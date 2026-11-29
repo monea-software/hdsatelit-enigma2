@@ -224,7 +224,18 @@ ICON_PARENT = 1
 ICON_CURRENT = 2
 
 class FileList(MenuList):
-	def __init__(self, directory, showDirectories = True, showFiles = True, showMountpoints = True, matchingPattern = None, useServiceRef = False, inhibitDirs = False, inhibitMounts = False, isTop = False, enableWrapAround = False, additionalExtensions = None, sortDirs = None, sortFiles = None, firstDirs = None, showCurrentDirectory = None):
+	# API1 (0.8.0): numele din alte imagini (FileCommander 8.0.1, raportul JRN1) pentru showMountpoints, acelasi atribut
+	@property
+	def showMountPoints(self):
+		return self.showMountpoints
+
+	@showMountPoints.setter
+	def showMountPoints(self, valoare):
+		self.showMountpoints = valoare
+
+	def __init__(self, directory, showDirectories = True, showFiles = True, showMountpoints = True, matchingPattern = None, useServiceRef = False, inhibitDirs = False, inhibitMounts = False, isTop = False, enableWrapAround = False, additionalExtensions = None, sortDirs = None, sortFiles = None, firstDirs = None, showCurrentDirectory = None, showMountPoints = None):
+		if showMountPoints is not None:  # API1: numele din alte imagini
+			showMountpoints = showMountPoints
 		# modul nou (vezi _schimbaDosarNou): numai cand apelantul da unul din argumentele noi
 		self.hdsModNou = not (sortDirs is None and sortFiles is None and firstDirs is None and showCurrentDirectory is None)
 		self.sortDirectories = sortDirs or "0.0"

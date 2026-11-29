@@ -5,7 +5,7 @@ intrarea standard (o comanda pe rand), starea iese pe iesirea standard (randuri 
 de enigma2, pornit la cerere; intra in imagine prin hdsatelit-base. Monea Software pentru HD Satelit."
 LICENSE = "GPL-2.0-only & MIT"
 LIC_FILES_CHKSUM = "file://hds-navigator.c;beginline=2;endline=3;md5=fb87bc14f85a0e8e73d2e038b3c2f7e1 \
-                    file://hds-hbbtv.js;beginline=4391;endline=4409;md5=a27e35cdfe59b078f9273144a89e57db"
+                    file://hds-hbbtv.js;beginline=4439;endline=4457;md5=a27e35cdfe59b078f9273144a89e57db"
 PV = "0.7.0"
 # r1: la repornirea pe procesor (GL cazut) procesele WebKit ale incercarii cu GL se culeg inainte de execv (nu mai raman
 # zombi pana la inchiderea aplicatiei)
@@ -86,7 +86,15 @@ PV = "0.7.0"
 # r33 (0.8.0, WKT1): pe ARM fara NEON (ZGEMMA H8.2H Plus, vfpv3d16) navigatorul porneste direct pe interpretorul
 # JavaScript (getauxval AT_HWCAP; bitii lipsa = JIT ca inainte): pe .129 DFG oprea procesul web (abort) la ZDF HbbTV, iar treapta de baza lasa
 # aplicatia ZDF goala la 66%; pe interpretor ZDF si ARD merg. Nota de licenta neschimbata (randurile 2-3).
-PR = "r33"
+# r34 (0.8.0, HBL2): copia de rezerva hds-hbbtv.js adusa la zi cu reparatiile facute de mana la Lanus (AS267, Octagon
+# SF8008): privateData, keyset si currentChannel si ca proprietati proprii (lansatorul Persidera, CANALE 237, cere
+# hasOwnProperty); tipul filmului <video> si din parametrii adresei (TRIS: stream-proxy.php?file=...index.m3u8 -> HLS pe
+# playerul receptorului); html si body transparente pe hbbtv.dorvan.it (ecranul alb al reclamei peste canal). Fundalul negru
+# al <video> (Sicilia 242 ALTRE TV) era deja reparat general (HBL1). Nota MIT neschimbata, mutata (4413-4431).
+# r35 (0.8.0, HBL3): peticul AS271 (Lanus, BABEL TV 244 si OnAir): src al copilului <source> tinut in data-hds-src,
+# prin atribut si proprietate, ca WebKit sa nu ia decodorul. La load(), sursa scoasa numai daca venea din <source>;
+# src direct + load (TRIS) ramane ca inainte. HBL1 si HBL2 pastrate. Nota MIT neschimbata, mutata (4439-4457).
+PR = "r35"
 
 SRC_URI = "file://hds-navigator.c file://hds-hbbtv.js"
 S = "${UNPACKDIR}"

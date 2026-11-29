@@ -223,16 +223,39 @@ def pregatesteNumeStick(cale):
 	return verificaNumeStick(cale)
 
 
+
+def _blocuri():
+	"""Tools.BlockDevices (0.8.0, MNT1), si cand fisierul ruleaza singur (python3 MediuImagine.py) sau e incarcat de
+	probe fara pachetul Tools: BlockDevices.py de langa"""
+	m = sys.modules.get("hds_block_devices")
+	if m is not None:
+		return m
+	try:
+		from Tools import BlockDevices as m
+		if hasattr(m, "sysBlockPath"):
+			return m
+	except ImportError:
+		pass
+	import importlib.util
+	baza = os.path.join(os.path.dirname(os.path.abspath(__file__)), "BlockDevices")
+	spec = importlib.util.spec_from_file_location("hds_block_devices", baza + (".py" if os.path.exists(baza + ".py") else ".pyc"))
+	m = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(m)
+	sys.modules["hds_block_devices"] = m
+	return m
+
+
 VITEZE_USB = ((20000, "USB 3.2"), (10000, "USB 3.1"), (5000, "USB 3.0"), (480, "USB 2.0"), (1, "USB 1.1"))
 
 
-def versiuneUsb(cale, clasa="/sys/class/block"):
+def versiuneUsb(cale, clasa="/sys/class/block", bloc="/sys/block"):
 	"""„USB 3.0” sau „USB 2.0”: viteza la care lucreaza acum stickul, din sysfs. Un stick USB 3 pus intr-un port USB 2
 	arata 2.0, adica exact ce conteaza pentru om. None cand nu e pe USB sau nu se poate citi."""
 	try:
 		with open("/proc/mounts", encoding="utf-8", errors="surrogateescape") as f:
 			montare = montareaCaii(posixpath.normpath(os.path.realpath(cale)), citesteMontari(f.read()))
-		loc = os.path.realpath(posixpath.join(clasa, posixpath.basename(montare[0])))
+		# 0.8.0 (MNT1): si pe sysfs-ul vechi (Vu+ Duo2, fara /sys/class/block): locul stickului din /sys/block/<disc>/device
+		loc = _blocuri().sysBlockDevicePath(posixpath.basename(montare[0]), None, None, clasa, bloc)
 		while len(loc) > 1:
 			fisier = posixpath.join(loc, "speed")
 			if os.path.exists(fisier):

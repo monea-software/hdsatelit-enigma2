@@ -346,14 +346,15 @@ def _desfacut(strofa, marime):
 		return LOC_FACTOR * marime
 
 
-def _instaleaza(rad, pachete, sursa=None):
+def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False):
 	"""Aceeasi semnatura si aceleasi fisiere verificate ca la actualizari, cu dependintele din indexurile semnate.
 	Intoarce {"puse": [...], "finale": [...] (nu se mai incearca pana la pornirea urmatoare), "amanat": True cand
 	merita reincercat (fara retea, opkg ocupat), "loc": (trebuie, liber) in octeti cand n-a incaput, "stick": motivul
 	cand fisierul de pe stick nu s-a putut folosi}.
 	sursa=(fel, cale) din candidatiStick: fisierul de completari de pe stick in locul serverului (fara credentiale, oricare
 	ar fi canalul receptorului: fisierul e facut din feedul public). Un fisier stricat, nesemnat, al altui receptor sau fara
-	pachetul cerut nu face nimic final: pachetele asteapta internetul sau alt stick."""
+	pachetul cerut nu face nimic final: pachetele asteapta internetul sau alt stick.
+	reinstaleaza=True reface fisiere sterse chiar daca versiunea figureaza deja in opkg; toate verificarile raman."""
 	rez = {"puse": [], "finale": [], "amanat": False, "loc": None, "stick": None}
 
 	def final(nume):
@@ -441,6 +442,10 @@ def _instaleaza(rad, pachete, sursa=None):
 				rez["stick"] = "fișierul nu are pachetele cerute"
 			return rez
 		inst = dict(A.instalate(rad, pc))
+		if reinstaleaza:
+			# EPF1: un ecran sters din galerie poate avea inca intrarea opkg.
+			for nume in pachete:
+				inst.pop(nume, None)
 		for virtual, furnizori in A.furnizate(rad, pc).items():
 			if virtual not in inst and furnizori:
 				inst[virtual] = furnizori[0][0] or inst.get(furnizori[0][1], "")
@@ -484,6 +489,8 @@ def _instaleaza(rad, pachete, sursa=None):
 		comanda = _r()._opkg(rad, None)
 		if not comanda:
 			return final(pachete)
+		if reinstaleaza:
+			comanda += ["--force-reinstall"]
 		if A.opkg_ocupat(rad) or _actualizare_in_lucru(A):
 			return amanat()
 		if pe_stick:

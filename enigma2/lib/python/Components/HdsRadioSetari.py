@@ -150,7 +150,7 @@ DESCRIERI = {
 	"cadre": N_("De câte ori pe secundă se mișcă barele. Mai puține cadre încarcă mai puțin receptorul."),
 	"odihna": N_("După atâtea minute fără nicio tastă rămân pe ecran doar numele postului, piesa și ceasul, care se mută încet, ca ecranul televizorului să nu se ardă. Orice tastă aduce ecranul întreg."),
 	"epg": N_("Câte emisiuni următoare se arată sub emisiunea de acum, când postul transmite programul."),
-	"imagini_dab": N_("Multe posturi DAB trimit imagini: sigla, coperta discului, știri. Cu Da, imaginea apare în locul barelor cât timp postul o trimite. Cu Nu rămân barele. Textul postului se vede oricum."),
+	"imagini_dab": N_("Multe posturi DAB trimit imagini: sigla, coperta discului, știri. Cu Da, imaginea apare lângă bare cât timp postul o trimite, iar barele se îngustează. Cu Nu, barele ocupă tot locul. Textul postului se vede oricum."),
 	"bara_la_zap": N_("Cu Da, la schimbarea postului de radio apare și bara obișnuită de jos. Ecranul radio are deja toate datele."),
 	"numai_sunet": N_("Unele canale TV, mai ales pe internet, trimit numai sunet. În locul ecranului negru se vede ecranul radio, protecția ecranului sau amândouă: întâi ecranul radio, apoi, după timpul ales mai jos, protecția. Tastele rămân cele de la televizor."),
 	"protectie": N_("După atâtea minute fără nicio tastă, pe ecranul întunecat rămâne numai o siglă care se mută, ca televizorul să nu se ardă. Merge la canalele numai cu sunet, la pauză și la posturile de radio fără ecranul radio. Prima tastă închide protecția și nu face altceva."),

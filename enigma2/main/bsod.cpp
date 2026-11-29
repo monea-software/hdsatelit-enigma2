@@ -3,6 +3,7 @@
 #include <csignal>
 #include <cstdio>
 #include <dlfcn.h>
+#include <execinfo.h>
 #include <fcntl.h>
 #include <fstream>
 #include <pthread.h>
@@ -374,6 +375,36 @@ void bsodFatal(const char *component)
 		xml.cDataFromString("enigma2crashlog", lines);
 		xml.close();
 		fflush(f);
+
+		/*
+		 * HDSatelit (FXC1, 28.11.2026): stiva firului care cade, cate un rand pe cadru in forma randului [bsod]
+		 * ("biblioteca+0xdeplasare (functia)"). Pana acum caderile native si eFatal (ASSERT) aveau numai PC si LR: din
+		 * jurnalele receptoarelor (JRN1, 28.11) semnalele 6 si o parte din semnalele 11 nu s-au putut duce la cauza. Ca in
+		 * OE-Alliance (bsod.cpp, print_backtrace: backtrace() si dladdr). Abia DUPA ce jurnalul si fisierul motivului sunt
+		 * pe disc: daca stiva e stricata si derularea ei cade, nu se pierde nimic din ce se scria si inainte. Nu la
+		 * exceptiile Python (component NULL), care au stiva lor. Components/HdsBetaTester.felJurnal o trimite odata cu
+		 * jurnalul.
+		 */
+		if (component)
+		{
+			void *cadre[32];
+			int n = backtrace(cadre, 32);
+			std::string stiva;
+			char rand[320];
+			for (int k = 1; k < n; ++k)
+			{
+				char loc[192];
+				Dl_info info;
+				hdsDescrieAdresa((unsigned long)cadre[k], loc, sizeof(loc));
+				snprintf(rand, sizeof(rand), "[bsod] stiva #%d %s (%s)\n", k, loc,
+					dladdr(cadre[k], &info) && info.dli_sname ? info.dli_sname : "?");
+				stiva += rand;
+			}
+			xml.open("crashlogs");
+			xml.cDataFromString("enigma2stiva", stiva);
+			xml.close();
+			fflush(f);
+		}
 
 		xml.open("image");
 		xml.string("receivermodel", hdsReceiverModel());
@@ -747,6 +778,12 @@ static void hdsSemnalDinAfara(int signum, siginfo_t *si, void *)
 
 void bsodCatchSignals()
 {
+	/* HDSatelit (FXC1): backtrace() incarca libgcc la prima chemare; facuta acum, nu in bsodFatal, la cadere */
+	{
+		void *cadre[2];
+		(void)backtrace(cadre, 2);
+	}
+
 	/* HDSatelit: who sent SIGHUP (see hdsSemnalDinAfara) */
 	struct sigaction act_hup;
 	act_hup.sa_sigaction = hdsSemnalDinAfara;

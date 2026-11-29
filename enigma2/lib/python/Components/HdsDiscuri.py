@@ -968,7 +968,10 @@ def formateaza(disc, sistem=EXT4, unelte=None, marime_mb=0, verifica_nume=True):
 	if u.ruleaza(comanda) != 0:
 		return E_MKFS, ""
 	# ca la un stick pus acum in receptor: udev (mount.sh) monteaza in /run/media, enigma2 pune legatura stabila
-	u.scrie(_cale(u.sys_class_block, part, "uevent"), "add")
+	# 0.8.0 (MNT1): pe sysfs-ul vechi (Vu+ Duo2, nucleul 3.13) nu exista /sys/class/block; partitia sta sub disc in /sys/block.
+	# Fara 'add' udev nu afla de sistemul de fisiere nou: nu il monteaza si nu scrie /dev/fstype.
+	if not u.scrie(_cale(u.sys_class_block, part, "uevent"), "add"):
+		u.scrie(_cale(u.sys_block, disc, part, "uevent"), "add")
 	montat = _cauta(u, lambda: [m[1] for m in montariDisc(disc, u) if os.path.basename(m[0]) == part],
 		ASTEAPTA_MONTAREA_S)
 	if not montat:

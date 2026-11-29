@@ -2025,6 +2025,17 @@ class ConfigFile:
 	# salveazaSchimbarile() without writing the same file again and again; None = not known yet (after the start).
 	_scris = None
 	_eroareScriere = False
+	# OPT1: semnul fisierului (_semnFisier) chiar dupa ultima noastra scriere a lui _scris; None = nestiut
+	_semnScris = None
+
+	@staticmethod
+	def _semnFisier(cale):
+		"""OPT1: (dispozitiv, inode, marime, ora schimbarii in ns) ale fisierului (urmand legatura), sau None."""
+		try:
+			st = os.stat(cale)
+			return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)
+		except (OSError, ValueError, TypeError):
+			return None
 
 	def load(self):
 		try:
@@ -2036,10 +2047,20 @@ class ConfigFile:
 #		config.save()
 		if _amanaScriereSetari(self.CONFIG_FILE):
 			self._scris = None
+			self._semnScris = None
 			return
+		# OPT1 (0.8.0, Eduard 28.11.2026 08:58): iesirea din orice meniu (Menu.menuClosedWithConfigFlush) scria si sincroniza
+		# fisierul pe flash (doua fsync) si cand nu se schimbase nimic; in jurnalele receptoarelor firul interfetei statea acolo
+		# pana la 37 s. Cand textul e chiar cel scris ultima data de noi si fisierul e neatins de atunci (acelasi semn: inode,
+		# marime, ora schimbarii), pe disc e deja exact acest text: nu se mai scrie. Orice alta situatie scrie, ca inainte.
+		if self._semnScris is not None and self._scris is not None and self._semnScris == self._semnFisier(self.CONFIG_FILE) \
+				and config.pickle() == self._scris:
+			return
+		self._semnScris = None
 		text = config.saveToFile(self.CONFIG_FILE)
 		if text is not None:
 			self._scris = text
+			self._semnScris = self._semnFisier(self.CONFIG_FILE)
 
 	def salveazaSchimbarile(self):
 		"""HDSatelit: the settings saved since the last write (element.save(): a menu confirmed with OK or Green, the
@@ -2072,6 +2093,7 @@ class ConfigFile:
 			self._eroareScriere = True
 			return False
 		self._scris = text
+		self._semnScris = self._semnFisier(self.CONFIG_FILE)
 		self._eroareScriere = False
 		return True
 

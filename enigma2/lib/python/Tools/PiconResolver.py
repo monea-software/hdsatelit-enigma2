@@ -130,6 +130,13 @@ _cautari = OrderedDict()
 _zavor = RLock()
 _generatie = 0
 _manager_disc = None
+# OPT1 (0.8.0, Eduard 28.11.2026 08:58): dosar -> lista de dosare de dinaintea lui resetPiconPath. Lista de canale cheama
+# resetPiconPath la fiecare deschidere (ServiceList.onShow), deci prima sigla de dupa refacea lista pe firul interfetei
+# (_cai_sigle: /proc/mounts, discurile, isdir pe fiecare montare): in jurnalele receptoarelor 0.7.9, 35 de receptoare cu
+# „isdir <- _existente <- Screen.show/execBegin” si 9 in _montari_sigle. Acum, cat firul de fundal reface lista, se foloseste
+# cea de dinainte (fara disc); daca lista noua iese alta, rezultatele cautarilor se uita (generatia creste), deci nicio sigla
+# nu ramane gasita sau negasita dupa lista veche. Fara lista veche (prima pornire) ramane ca inainte.
+_vechi = {}
 MAX_CAUTARI = 2048
 VIATA_CAUTARII = 60
 
@@ -265,6 +272,7 @@ def _existente(cai):
 
 def _reface(dosar):
 	"""Pe firul de fundal: lista intreaga (si montarile de retea), pusa in cache daca discurile nu s-au schimbat intre timp."""
+	global _generatie
 	try:
 		acum = time.time()
 		with _zavor:
@@ -274,6 +282,13 @@ def _reface(dosar):
 		with _zavor:
 			if generatie == _generatie:
 				_dosare[dosar] = (acum, gasite)
+				vechi = _vechi.pop(dosar, None)
+				if vechi is not None and list(vechi) != list(gasite):
+					# OPT1: cautarile facute cu lista veche nu mai sunt bune
+					_generatie += 1
+					_cautari.clear()
+					_index.clear()
+					_index_cerut.clear()
 	except Exception as e:
 		print("[PiconResolver] dosarele de sigle: %s" % e)
 
@@ -297,11 +312,16 @@ def dosare_sigle(dosar="picon"):
 	with _zavor:
 		e = _dosare.get(dosar)
 		generatie = _generatie
+		vechi = _vechi.get(dosar) if e is None else None
 	if e is not None and 0 <= acum - e[0] < 60:
 		return e[1]
 	if e is not None:
 		_porneste_refacerea(dosar)
 		return e[1]
+	if vechi is not None:
+		# OPT1: dupa resetPiconPath, lista de dinainte cat o reface firul (sus, la _vechi)
+		_porneste_refacerea(dosar)
+		return list(vechi)
 	locale, de_retea, _toate = _cai_sigle(dosar)
 	gasite = _existente(locale)
 	with _zavor:
@@ -319,11 +339,18 @@ def getPiconPath(context=None):
 	return dosare[0] if dosare else ""
 
 
-def resetPiconPath():
-	"""Uita dosarele si rezultatele, inclusiv lipsurile, pentru toate ecranele."""
+def resetPiconPath(lista_veche=False):
+	"""Uita dosarele si rezultatele, inclusiv lipsurile, pentru toate ecranele. `lista_veche` (OPT1): dosarele de pana acum
+	raman de folosit cat le reface firul de fundal (fara disc pe firul care cere sigla)."""
 	global _generatie
 	with _zavor:
 		_generatie += 1
+		# OPT1: cu lista_veche (deschiderea listei de canale, fara schimbare de discuri) lista de acum ramane de folosit cat o
+		# reface firul de fundal (sus, la _vechi); altfel (hotplug, pluginurile, instalarea siglelor) ca inainte
+		_vechi.clear()
+		if lista_veche:
+			for d, e in _dosare.items():
+				_vechi[d] = list(e[1])
 		_dosare.clear()
 		_cautari.clear()
 		# indexul se reciteste la prima lipsa de dupa (fara pauza): discurile s-au schimbat

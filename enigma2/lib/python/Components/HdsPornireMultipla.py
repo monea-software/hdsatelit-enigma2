@@ -138,6 +138,28 @@ ANDROID = "Android"
 _flagVechi = []   # [(dispozitivul, octetul de dinainte)]: ultima alegere, pentru inapoi()
 
 
+def _blocuri():
+	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
+	<fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+	import sys
+	m = sys.modules.get("hds_block_devices")
+	if m is not None:
+		return m
+	try:
+		from Tools import BlockDevices as m
+		if hasattr(m, "sysBlockPath"):
+			return m
+	except ImportError:
+		pass
+	import importlib.util
+	baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Tools", "BlockDevices")
+	spec = importlib.util.spec_from_file_location("hds_block_devices", baza + (".py" if os.path.exists(baza + ".py") else ".pyc"))
+	m = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(m)
+	sys.modules["hds_block_devices"] = m
+	return m
+
+
 def N_(text):
 	"""Marcaj pentru xgettext (--keyword=N_): textul se traduce la folosire."""
 	return text
@@ -758,14 +780,16 @@ def numeImagine(dosar):
 def _partitieNume(nume, radacina=None):
 	"""Partitia interna cu numele GPT cerut. Un nume repetat nu se foloseste."""
 	gasite = []
-	dosar = _cale(radacina, "sys/class/block")
+	# 0.8.0 (MNT1): si pe sysfs-ul vechi, fara /sys/class/block (partitiile sub disc in /sys/block)
+	B = _blocuri()
+	dosar, vechi = _cale(radacina, "sys/class/block"), _cale(radacina, "sys/block")
 	try:
-		partitii_ = os.listdir(dosar)
+		partitii_ = B.sysBlockNames(None, None, dosar, vechi)
 	except OSError:
 		partitii_ = []
 	emmc = sorted(part for part in partitii_ if re.fullmatch(r"mmcblk0p[1-9][0-9]*", part))
 	for part in emmc:
-		if _cheiValori(_text(os.path.join(dosar, part, "uevent"))).get("PARTNAME") == nume:
+		if _cheiValori(_text(B.sysBlockPath(part, None, dosar, vechi) + "/uevent")).get("PARTNAME") == nume:
 			gasite.append("/dev/" + part)
 	# Numai partitiile eMMC, date explicit: blkid fara dispozitive citeste si capatul romblock9 pe NAND (ZGEMMA H8:
 	# 3 randuri I/O error si ~0,5 s pe firul principal la fiecare cautare, 4 cautari la pornirea interfetei).

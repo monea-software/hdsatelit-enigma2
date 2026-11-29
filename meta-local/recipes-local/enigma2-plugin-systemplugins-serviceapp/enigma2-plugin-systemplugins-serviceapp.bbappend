@@ -18,7 +18,12 @@ SRC_URI = "git://github.com/oe-mirrors/serviceapp.git;branch=sig3;protocol=https
            file://0002-serviceapp-hds-exteplayer3-solose.patch \
            file://0003-serviceapp-hds-fara-listdir-pe-flux.patch \
            file://0004-serviceapp-hds-exteplayer3-reconectare.patch \
+           file://0005-serviceapp-hds-piste-fara-intrebari-repetate.patch \
            "
+# 28.11.2026 (EXP1, asistenta 827822, SF8008 0.7.9): 0005 = listele de piste (sunet, subtitrari) nu se mai cer playerului la
+# fiecare intrebare (o lista mai noua de 5 s se da din ce a trimis playerul singur), iar getterii scriu in jurnal numai cand se
+# schimba raspunsul: hds-interfata.log nu mai primeste sute de randuri pe secunda pe IPTV si firul principal nu mai asteapta
+# playerul de 15-20 de ori pe secunda. Verificarea aplicarii: runda-0013/EXP1/verifica_petice_serviceapp.sh. PR r12.
 # 15.11.2026 (SSE, TODO 14.11 22:37): 0002 = pe Vu+ Solo SE IPTV implicit prin exteplayer3 ("inlocuieste servicemp3" si
 # playerul exteplayer3, o singura data, numai daca omul nu a ales nimic in ServiceApp); se face din nou cu
 # lucru-sesiune/paralel-1111b/runda-0013/SSE/fa_petic_0002.py daca se schimba SRCREV. PR r9 (dupa r8).
@@ -46,7 +51,7 @@ RDEPENDS:${PN}:remove = "enigma2"
 # (meta-local/recipes-local/enigma2-hdsatelit, blocul NVK/SVA) cere interfetei pornite actualizarea rapida (tema si restul
 # setului din feedul semnat, apoi repornirea interfetei). Orice reteta care cere enigma2-hdsatelit cu versiune se sprijina
 # pe acelasi bloc (proba teste/test_sva_extensii_trag_imaginea_075.py).
-PR = "r11"
+PR = "r12"
 RDEPENDS:${PN}:append = " enigma2-hdsatelit (>= ${DISTRO_VERSION}) gstplayer"
 CXXFLAGS:remove = "-std=c++11"
 PACKAGE_ARCH = "${MACHINE_ARCH}"

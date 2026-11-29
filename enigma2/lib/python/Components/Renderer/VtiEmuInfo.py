@@ -2,6 +2,8 @@
 # Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Renderer/VtiEmuInfo.py.
 # Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
 # 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
+# Schimbat de HD Satelit (CAS2, 28.11.2026): config.misc.ecm_info, pe care imaginea nu il are, citit cu paza (lipsa = Nu, ca in
+# OE-Alliance); inainte textul cadea cu SetareLipsa la fiecare schimbare.
 from enigma import eLabel
 
 from Components.config import config
@@ -31,7 +33,11 @@ class VtiEmuInfo(VariableText, Renderer):
 		self.text = "not detected Softcam" if what[0] == self.CHANGED_CLEAR else self.getVtiEmuInfo()
 
 	def getVtiEmuInfo(self):
-		if config.misc.ecm_info.value:
+		try:
+			pornit = bool(config.misc.ecm_info.value)
+		except (AttributeError, KeyError):
+			pornit = False
+		if pornit:
 			try:
 				with open(resolveFilename(SCOPE_SYSETC, "/tmp/.emu.info")) as fd:
 					emuversion = fd.readline()

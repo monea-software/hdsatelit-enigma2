@@ -50,6 +50,14 @@ def parseUevent(data):
 	return event
 
 
+def physicalDevpath(event):
+	"""DEVPATH of a block event when it tells where the device sits (/devices/..., current kernels); None on old sysfs
+	(kernel 3.13 of the Vu+ Duo2: /block/sdb/sdb1, without the bus), so Harddisk finds the place from
+	/sys/block/<disk>/device (0.8.0, MNT1: a stick plugged in again was "not a USB or SATA disk")"""
+	devpath = event.get("DEVPATH") or ""
+	return devpath if devpath.startswith("/devices/") else None
+
+
 def handleEvent(event):
 	if event.get("SUBSYSTEM") == "usb":
 		usbEvent(event)
@@ -64,7 +72,7 @@ def handleEvent(event):
 	action = event.get("ACTION")
 	if action == "add":
 		print("[Hotplug] added %s" % device)
-		harddiskmanager.addHotplugPartition(device, event.get("DEVPATH"))
+		harddiskmanager.addHotplugPartition(device, physicalDevpath(event))
 		harddiskmanager.scheduleMount(device, MOUNT_WAIT_MS)
 		notifyListeners(device, "1")
 		storageNotice("add", device)
@@ -77,7 +85,7 @@ def handleEvent(event):
 		# card readers and optical drives: the medium changed, the device stays
 		print("[Hotplug] medium changed on %s" % device)
 		harddiskmanager.removeHotplugPartition(device)
-		harddiskmanager.addHotplugPartition(device, event.get("DEVPATH"))
+		harddiskmanager.addHotplugPartition(device, physicalDevpath(event))
 		harddiskmanager.scheduleMount(device, MOUNT_WAIT_MS)
 		notifyListeners(device, "1")
 		storageNotice("add", device)

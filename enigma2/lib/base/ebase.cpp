@@ -4,6 +4,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
+#include <dlfcn.h>
+#include <execinfo.h>
 
 #include <lib/base/eerror.h>
 #include <lib/base/elock.h>
@@ -60,6 +62,26 @@ static inline void numara(std::atomic<unsigned int> &x, unsigned int n = 1)
 {
 	x.fetch_add(n, std::memory_order_relaxed);
 }
+}
+
+/*
+ * HDSatelit (FXC1): stiva firului de acum in jurnal, cate un rand pe cadru, "biblioteca+0xdeplasare (functia)", in
+ * aceeasi forma ca randul [bsod] din main/bsod.cpp (se duce la functie cu binarul publicat al modelului).
+ */
+static void hdsStivaInJurnal(const char *de_ce)
+{
+	void *cadre[24];
+	int n = backtrace(cadre, 24);
+	eWarning("[eMainloop] stiva (%s), %d cadre:", de_ce, n);
+	for (int k = 1; k < n; ++k)
+	{
+		Dl_info info;
+		if (dladdr(cadre[k], &info) && info.dli_fname)
+			eWarning("[eMainloop]   #%d %s+0x%lx (%s)", k, info.dli_fname,
+				(unsigned long)cadre[k] - (unsigned long)info.dli_fbase, info.dli_sname ? info.dli_sname : "?");
+		else
+			eWarning("[eMainloop]   #%d %p", k, cadre[k]);
+	}
 }
 
 DEFINE_REF(eSocketNotifier);
@@ -213,6 +235,22 @@ eMainloop::~eMainloop()
 void eMainloop::addSocketNotifier(eSocketNotifier *sn)
 {
 	int fd = sn->getFD();
+	/*
+	 * HDSatelit (FXC1, 28.11.2026; JRN1 A1, 7 receptoare, "ASSERTION notifiers.find(fd) == notifiers.end()"):
+	 * - fd < 0: o pompa de mesaje al carei pipe() a cazut (EMFILE, "Too many open files", vazut inainte de cadere pe
+	 *   vuzero4k si sf8008) are fd -1. poll() sare oricum peste descriptorii negativi; in harta, a doua pompa cazuta dadea
+	 *   ASSERT. Nu se urmareste nimic, se scrie in jurnal.
+	 * - fd deja in harta, cu ALT notificator: nucleul nu da niciodata un numar de descriptor care e inca deschis, deci
+	 *   notificatorul vechi a ramas pe un descriptor inchis de altcineva (inainte sa fie oprit). Pana acum enigma2 cadea
+	 *   (la iesire, la zap dupa pauza emisiunii, la ePopen); acum cel vechi se scoate din harta (nu mai e chemat), iar in
+	 *   jurnal raman descriptorul, cele doua notificatoare cu evenimentele cerute (semnul celui ramas) si stiva celui care
+	 *   adauga (cine inchide nu se vede de aici).
+	 */
+	if (fd < 0)
+	{
+		eWarning("[eMainloop] notificator %p fara descriptor (fd %d, de pilda un pipe cazut): nu se urmareste", (void*)sn, fd);
+		return;
+	}
 	if (m_inActivate && m_inActivate->ref.count == 1)
 	{
 		/*  when the current active SocketNotifier's refcount is one,
@@ -224,17 +262,32 @@ void eMainloop::addSocketNotifier(eSocketNotifier *sn)
 		*/
 		m_inActivate->stop();
 	}
-	ASSERT(notifiers.find(fd) == notifiers.end());
+	std::map<int, eSocketNotifier*>::iterator ramas(notifiers.find(fd));
+	if (ramas != notifiers.end() && ramas->second != sn)
+	{
+		eSocketNotifier *vechi = ramas->second;
+		eWarning("[eMainloop] fd %d: notificatorul %p (evenimente 0x%x) ramas pe un descriptor inchis; scos, in locul lui %p (evenimente 0x%x)",
+			fd, (void*)vechi, vechi->getRequested(), (void*)sn, sn->getRequested());
+		hdsStivaInJurnal("notificator ramas");
+		vechi->state = 0; /* oprit: stop() lui nu mai scoate din harta notificatorul nou de pe acelasi numar */
+		notifiers.erase(ramas);
+	}
 	notifiers[fd]=sn;
 }
 
 void eMainloop::removeSocketNotifier(eSocketNotifier *sn)
 {
 	int fd = sn->getFD();
+	if (fd < 0)
+		return; /* nu a intrat in harta (addSocketNotifier) */
 	std::map<int,eSocketNotifier*>::iterator i(notifiers.find(fd));
 	if (i != notifiers.end())
 	{
-		notifiers.erase(i);
+		/* pe acelasi numar poate sta acum alt notificator (vezi addSocketNotifier): numai al lui se scoate */
+		if (i->second == sn)
+			notifiers.erase(i);
+		else
+			eWarning("[eMainloop] fd %d: notificatorul %p se opreste, dar pe numar e acum %p; acela ramane", fd, (void*)sn, (void*)i->second);
 		return;
 	}
 	for (i = notifiers.begin(); i != notifiers.end(); ++i)

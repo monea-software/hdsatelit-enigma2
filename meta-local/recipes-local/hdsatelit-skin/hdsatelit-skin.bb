@@ -7,7 +7,12 @@ LICENSE = "CLOSED"
 # cu o versiune anume (hdsatelit-base o cere fara versiune).
 PV = "${DISTRO_VERSION}"
 # PR: urcat la fiecare actualizare din meniu cu aceeasi versiune a imaginii (opkg nu ia acelasi PV-PR); r1 = actualizarea 0.7.5 (2), 15.11.2026
-PR = "r1"
+# UPD2 (28.11.2026): r2 = Actualizarea 2 de 0.8.0: skin.xml cu schimbarile de tema facute numai in imagine-mica-075 (HDSatelit/skin.xml):
+# LOC1 21bcc6712, FX4 1ae572237, FX1 00a1539d8 si f53b019d9 (codecul, procesorul/memoria/temperatura in bara), DAB1 de23a8a7c si fd4a50318;
+# 0.8.0-r1 publicat (din stratul lantului a0b0aaba) nu le avea, deci bifele din meniu nu aratau nimic (AS276).
+# UPD3: r3 include HdsVremea si indiciile tastaturii din e5ab38fc9/cf98d0ba9.
+# Lista meteo pastreaza cele 6 optiuni actuale; OSD este generat de cod dupa zile si scara, fara un ecran static in tema.
+PR = "r3"
 
 # arborele de instalare al skinului (dosarul skin/usr al sursei), pus sau montat doar-citire in /hds/skin;
 # o cale file:// absoluta se despacheteaza cu tot cu cale, deci sursa ajunge in skin/hds/skin

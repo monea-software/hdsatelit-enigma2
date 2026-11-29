@@ -45,6 +45,35 @@ PAS_MS = 250
 VARSTA_LUCRU_S = 600
 
 SYS_BLOCK = "/sys/class/block/"
+# 0.8.0 (MNT1): sysfs-ul vechi (Vu+ Duo2, nucleul 3.13) nu are /sys/class/block; partitia sta atunci sub disc aici
+SYS_BLOCK_VECHI = "/sys/block/"
+
+
+def _blocuri():
+	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
+	<fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+	import sys
+	m = sys.modules.get("hds_block_devices")
+	if m is not None:
+		return m
+	try:
+		from Tools import BlockDevices as m
+		if hasattr(m, "sysBlockPath"):
+			return m
+	except ImportError:
+		pass
+	import importlib.util
+	baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Tools", "BlockDevices")
+	spec = importlib.util.spec_from_file_location("hds_block_devices", baza + (".py" if os.path.exists(baza + ".py") else ".pyc"))
+	m = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(m)
+	sys.modules["hds_block_devices"] = m
+	return m
+
+
+def _bloc(dispozitiv):
+	"""Dosarul din sysfs al discului sau partitiei, pe ambele forme (Tools.BlockDevices.sysBlockPath)."""
+	return _blocuri().sysBlockPath(dispozitiv, os.path.exists, SYS_BLOCK, SYS_BLOCK_VECHI)
 MEDIA = "/media/"
 HDD = "/media/hdd"
 _DISPOZITIV_RX = re.compile(r"^(sd[a-z]+[0-9]*|mmcblk[0-9]+(p[0-9]+)?|nvme[0-9]+n[0-9]+(p[0-9]+)?)$")
@@ -94,7 +123,7 @@ def _marime(dispozitiv):
 	"""3,8 GB / 224 GB / 734 MB, ca in Locul inregistrarilor si in navigatorul de fisiere (HdsNavigator.formatSize): o
 	zecimala sub 10, cu virgula. Inainte zecimalele se taiau si un stick de 4 GB (3,8 GB) aparea ca 3 GB."""
 	try:
-		with open(SYS_BLOCK + dispozitiv + "/size") as f:
+		with open(_bloc(dispozitiv) + "/size") as f:
 			n = float(int(f.read().strip()) * 512)
 	except (OSError, ValueError):
 		return ""
@@ -111,7 +140,7 @@ def _marime(dispozitiv):
 
 
 def _prezent(dispozitiv):
-	return os.path.exists(SYS_BLOCK + dispozitiv)
+	return os.path.exists(_bloc(dispozitiv))
 
 
 def _feluri(p):

@@ -48,6 +48,28 @@ _SUBDOSAR_RX = re.compile(r"(?:^|\s)rootsubdir=((?:[A-Za-z0-9_-]{1,40}/)?[A-Za-z
 _DOSAR_IMAGINE_RX = re.compile(r"^(linuxrootfs[0-9]+|userdata[0-9]*)$")
 
 
+def _blocuri():
+	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
+	<fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+	import sys
+	m = sys.modules.get("hds_block_devices")
+	if m is not None:
+		return m
+	try:
+		from Tools import BlockDevices as m
+		if hasattr(m, "sysBlockPath"):
+			return m
+	except ImportError:
+		pass
+	import importlib.util
+	baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Tools", "BlockDevices")
+	spec = importlib.util.spec_from_file_location("hds_block_devices", baza + (".py" if os.path.exists(baza + ".py") else ".pyc"))
+	m = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(m)
+	sys.modules["hds_block_devices"] = m
+	return m
+
+
 def _(text):
 	try:
 		import builtins
@@ -165,7 +187,8 @@ def _afla(cmdline, st_dev, statvfs, realpath, citeste):
 	if not mare:
 		# overlay, ubifs, nfs: fara dispozitiv de bloc
 		return None
-	real = realpath("/sys/dev/block/%d:%d" % (mare, mic))
+	# 0.8.0 (MNT1): pe sysfs-ul vechi (Vu+ Duo2) legatura duce in /sys/block/sda/sda1; locul pe magistrala din .../device
+	real = _blocuri().physicalBlockPath(realpath("/sys/dev/block/%d:%d" % (mare, mic)), realpath)
 	parti = real.split("/")
 	if "block" not in parti or parti.index("block") + 1 >= len(parti):
 		return None

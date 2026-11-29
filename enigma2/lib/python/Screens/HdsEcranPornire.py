@@ -1155,7 +1155,8 @@ class HdsEcranPornire(Screen):
 		enigma2 nu asteapta dupa memoria flash. Numai scrie fisierul: nu reporneste interfata, nu atinge showiframe;
 		ecranul se vede la urmatoarea pornire. Rezultatul il arata _bate, pe firul enigma2."""
 		mesaj = _("Se descarcă și se pune sigla. Așteaptă câteva clipe...") \
-			if sursa == "comunitate" else _("Se pune ecranul...")
+			if sursa == "comunitate" or (sursa == "galerie" and ecrane.caleEcran(sursa, id_ecran) is None) \
+			else _("Se pune ecranul...")
 		lucrare = self._incepeLucrul(mesaj, 100)
 		fir = threading.Thread(target=self._firPunere, args=(lucrare, sursa, id_ecran))
 		fir.daemon = True

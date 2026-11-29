@@ -439,6 +439,18 @@
         trimite("distruge");
     };
     var aplicatie = new Application();
+    /* HBL2 (0.8.0; AS267, Lanus, Octagon SF8008): privateData, keyset si currentChannel sunt si proprietati PROPRII ale
+     * obiectelor, nu numai getteri pe prototip. Lansatorul de retea Persidera (networklauncher2: CANALE 237 si celelalte
+     * canale ale multiplexului) cere application.hasOwnProperty('privateData') si
+     * privateData.hasOwnProperty('currentChannel'); cu getterii numai pe prototip raspunsul era false, lansatorul nu gasea
+     * adresa aplicatiei canalului si ramanea pe ecran gol. Probat la Lanus (saltul la aplicatia canalului). */
+    try {
+        Object.defineProperty(aplicatie, "privateData", { get: function () { return dateAplicatie; }, enumerable: true });
+        Object.defineProperty(dateAplicatie, "keyset", { get: function () { return keyset; }, enumerable: true });
+        Object.defineProperty(dateAplicatie, "currentChannel", { get: canalCurent, enumerable: true });
+    } catch (x) {
+        /* ramane pe prototip */
+    }
 
     /* ------------------------------------------------------------ elementele <object> */
 
@@ -3306,7 +3318,17 @@
                 return t;
             var cale = u.split(/[?#]/)[0];
             var e = /\.([A-Za-z0-9]{1,5})$/.exec(cale.slice(cale.lastIndexOf("/") + 1));
-            return e && VIDEO_TIPURI[e[1].toLowerCase()] || "";
+            var din = e && VIDEO_TIPURI[e[1].toLowerCase()] || "";
+            if (!din && u.indexOf("?") >= 0) {
+                /* HBL2 (0.8.0; AS267, Lanus, TRIS: Tris HD): calea fara extensie cunoscuta (un proxy, de pilda
+                 * stream-proxy.php?file=hls%2Femissione%2Flive%2Findex.m3u8): extensia se cauta si in parametrii
+                 * adresei, decodati. Inainte tipul era "", <video> ramanea la WebKit, care n-are video (cod 4). */
+                var q = u.split("#")[0].slice(u.indexOf("?") + 1);
+                try { q = decodeURIComponent(q); } catch (x) { /* ramane cum e */ }
+                var m = /\.(m3u8|m3u|mpd|mp4|m4v|ts|mp3)(?=$|[&?#;])/i.exec(q);
+                din = m && VIDEO_TIPURI[m[1].toLowerCase()] || "";
+            }
+            return din;
         }
         /* adresa intreaga, daca filmul merge pe playerul receptorului (http/https si tip cunoscut); altfel "" */
         function adresa(u, tip) {
@@ -3336,7 +3358,7 @@
                 if (!c || String(c.tagName || "").toUpperCase() !== "SOURCE")
                     continue;
                 var t = atribut(c, "type");
-                u = adresa(atribut(c, "src"), t);
+                u = adresa(atribut(c, "src") || atribut(c, "data-hds-src"), t);   /* AS271 */
                 if (u)
                     return { u: u, tip: tipDe(u, t) };
             }
@@ -3370,6 +3392,7 @@
         }
         function puneSursa(el, u, tip) {
             var a = av(el);
+            a.dinSource = false;   /* AS271 */
             if (avActiv === el && avInMers(a.joc))
                 avOpresteTot(el);
             /* filmul de dinainte (terminat, cazut) nu-si lasa starea sursei noi: ended, error, currentTime, duration */
@@ -3523,6 +3546,7 @@
                     if (!h)
                         return playNativ.apply(this, arguments);
                     puneSursa(this, h.u, h.tip);
+                    av(this).dinSource = true;   /* AS271 */
                 }
                 porneste(this);
                 return typeof Promise === "function" ? Promise.resolve() : undefined;
@@ -3549,14 +3573,28 @@
                     if (!h)
                         return loadNativ.apply(this, arguments);
                     puneSursa(this, h.u, h.tip);   /* puneSursa porneste singura filmul cu autoplay */
+                    av(this).dinSource = true;   /* AS271 */
                     return;
                 }
                 videoTrimite(this, ["emptied"]);
-                puneSursa(this, a.html5Src, a.html5Tip);   /* opreste filmul, loadstart..canplaythrough, autoplay */
+                /* AS271: pagina a scos src si <source> (babel: pause, scoate copiii, load, remove): sursa scoasa */
+                if (a.dinSource && !sursaDinHtml(this)) {
+                    scoateSursa(this);
+                    return;
+                }
+                var dsAS271 = a.dinSource, hAS271 = dsAS271 ? sursaDinHtml(this) : null;
+                puneSursa(this, hAS271 ? hAS271.u : a.html5Src, hAS271 ? hAS271.tip : a.html5Tip);
+                a.dinSource = dsAS271;   /* opreste filmul, loadstart..canplaythrough, autoplay */
             };
             if (E && E.setAttribute) {
                 var setAttrNativ = E.setAttribute;
                 E.setAttribute = function (n, v) {
+                    /* AS271: <source src> pe care il reda playerul receptorului: tinut in data-hds-src, ca WebKit sa nu-si
+                     * inceapa singur selectia resursei (ar lua decodorul si ar opri filmul de pe player) */
+                    if (String(n).toLowerCase() === "src" && String(this.tagName || "").toUpperCase() === "SOURCE" &&
+                        adresa(v, atribut(this, "type"))) {
+                        return setAttrNativ.call(this, "data-hds-src", v);
+                    }
                     if (this instanceof M && String(n).toLowerCase() === "src") {
                         var t = atribut(this, "type") || av(this).tipCerut, x = adresa(v, t);
                         if (x) {
@@ -3567,6 +3605,16 @@
                     }
                     return setAttrNativ.apply(this, arguments);
                 };
+            }
+            /* AS271: la fel pentru proprietatea src a lui <source> */
+            var SE = window.HTMLSourceElement, dS = SE && SE.prototype ? Object.getOwnPropertyDescriptor(SE.prototype, "src") : null;
+            if (dS && dS.set && dS.configurable) {
+                Object.defineProperty(SE.prototype, "src", { configurable: true, enumerable: dS.enumerable,
+                    get: function () { var h = atribut(this, "data-hds-src"); return h ? adresa(h, atribut(this, "type")) || h : dS.get.call(this); },
+                    set: function (v) {
+                        if (adresa(v, atribut(this, "type"))) { this.setAttribute("src", v); return; }
+                        dS.set.call(this, v);
+                    } });
             }
             if (E && E.removeAttribute) {
                 var removeNativ = E.removeAttribute;
@@ -7034,4 +7082,35 @@
             clearInterval(t);
         }
     }, 100);
+})();
+
+/* HBL2 (0.8.0; AS267, Lanus, CANALE 237): aplicatia de reclama de pe hbbtv.dorvan.it ("HbbTV Silent Ad", pornita din
+ * lansatorul de retea Persidera) are body cu fundal deschis pe tot ecranul si nu leaga obiectul video/broadcast, deci
+ * gaura stratului nu se face, iar canalul e acoperit de un ecran alb cat timp aplicatia nu are nimic de aratat. Aici html
+ * si body sunt transparente pe gazdele dorvan.it; ce deseneaza aplicatia peste canal ramane. Probat la Lanus (canalul se
+ * vede). Numai pe gazda aplicatiei: o regula pentru orice pagina ar schimba purtarea tuturor aplicatiilor. */
+(function () {
+    var loc = typeof window !== "undefined" && window.location;
+    if (!loc || !/(^|\.)dorvan\.it$/i.test(loc.hostname || ""))
+        return;
+    function pune() {
+        try {
+            var d = window.document;
+            if (!d || (typeof d.getElementById === "function" && d.getElementById("hbl2-fundal")))
+                return;
+            var s = d.createElement("style");
+            s.id = "hbl2-fundal";
+            s.textContent = "html,body{background:transparent !important;background-color:transparent !important}";
+            (d.head || d.documentElement).appendChild(s);
+        } catch (x) {
+            /* nimic */
+        }
+    }
+    try {
+        if (window.document && window.document.documentElement)
+            pune();
+        window.document.addEventListener("DOMContentLoaded", pune, false);
+    } catch (x) {
+        /* nimic */
+    }
 })();

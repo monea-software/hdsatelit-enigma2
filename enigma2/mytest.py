@@ -496,6 +496,12 @@ class Session:
 
 	def create(self, screen, arguments, **kwargs):
 		# creates an instance of 'screen' (which is a class)
+		# API1 (0.8.0, Eduard 28.11 11:53): unele pluginuri deschid ca ecran Console din Components (rularea comenzilor in fundal,
+		# fara fereastra) in loc de ecranul Console din Screens; cadea la orice imagine („Console.__init__() takes from 1 to 2
+		# positional arguments”, JRN1). Se deschide ecranul Console cu aceleasi argumente (titlul, comenzile ...).
+		if getattr(screen, "__module__", None) == "Components.Console" and getattr(screen, "__name__", None) == "Console":
+			from Screens.Console import Console as EcranConsola
+			screen = EcranConsola
 		return screen(self, *arguments, **kwargs)
 
 	def instantiateDialog(self, screen, *arguments, **kwargs):

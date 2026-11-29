@@ -179,7 +179,7 @@ def stare(sesiune=None, S=None, RD=None, DES=None, E=None):
 		"bare": RD.text_bare(analiza or {"stare": "asteapta"}, fel),
 		"bare_detaliu": RD.text_bare_detaliu(analiza or {"stare": "asteapta"}, fel),
 	}
-	# imaginea trimisa de un post DAB (MOT SlideShow), cand se vede si pe televizor: pagina o arata in locul barelor si o cere
+	# imaginea trimisa de un post DAB (MOT SlideShow), cand se vede si pe televizor: pagina o arata langa bare si o cere
 	# din nou (GET /api/radio-imagine) numai cand se schimba versiunea
 	rez["imagine"] = versiune_imagine((d.get("rds") or {}).get("imagine"))
 	return rez
@@ -676,7 +676,9 @@ PAGINA = """<!DOCTYPE html>
   .mesaj-bare{color:var(--text);font-size:1rem;line-height:1.45;text-align:center;margin:0;padding:28px 8px;background:#0a0f1a;border-radius:8px;}
   .mesaj{margin:10px 0 0;line-height:1.45;font-size:.92rem;min-height:1.3em;}
   .eroare{color:#ffb4a8;}
-  .imagine-post{display:block;max-width:100%;max-height:360px;margin:0 auto 8px;border-radius:8px;background:#0a0f1a;}
+  .bare-imagine{display:flex;gap:10px;align-items:stretch;}
+  .bare-imagine canvas{flex:1 1 auto;min-width:0;}
+  .imagine-post{flex:0 0 auto;width:32%;max-width:240px;height:180px;object-fit:contain;border-radius:8px;background:#0a0f1a;}
   .ascuns{display:none;}
   @media (max-width:560px){ .setare{grid-template-columns:1fr;} .post img{width:80px;height:48px;} }
 </style>
@@ -702,8 +704,7 @@ PAGINA = """<!DOCTYPE html>
   <section class="card" id="cardSunet">
     <h2>Sunetul</h2>
     <p class="mesaj-bare ascuns" id="mesajBare"></p>
-    <img id="imaginePost" class="imagine-post ascuns" alt="">
-    <canvas id="bare" width="900" height="180" aria-label="Barele de frecvență ale sunetului"></canvas>
+    <div class="bare-imagine"><canvas id="bare" width="900" height="180" aria-label="Barele de frecvență ale sunetului"></canvas><img id="imaginePost" class="imagine-post ascuns" alt=""></div>
     <div class="nivel" id="nivelBare"><b>__NIVEL_S__</b><div><span id="nivelS"></span></div><b>__NIVEL_D__</b><div><span id="nivelD"></span></div></div>
     <div class="taste-viz">
       <button type="button" id="egalizator"><span class="patrat" style="background:#22a84a"></span><span id="txEgal">Egalizator</span></button>
@@ -812,8 +813,8 @@ function arataPost(d){
   arataSemnal(d.semnal || {});
   arataAlegeri(d.alegeri || {});
 }
-// imaginea trimisa de un post DAB (sigla, coperta, stiri), ca pe televizor: in locul barelor, cat timp postul o trimite; se
-// cere din nou numai cand se schimba versiunea (ora fisierului)
+// imaginea trimisa de un post DAB (sigla, coperta, stiri), ca pe televizor: langa bare (in dreapta lor), cat timp postul o
+// trimite; barele raman. Se cere din nou numai cand se schimba versiunea (ora fisierului)
 function arataImagine(ver){
   if(ver === IMAGINE){ return; }
   IMAGINE = ver;
@@ -822,7 +823,6 @@ function arataImagine(ver){
   if(ver){
     img.onerror = function(){ img.classList.add("ascuns"); };
     img.src = adresa("/api/radio-imagine?v=" + encodeURIComponent(ver));
-    ["bare", "nivelBare", "mesajBare"].forEach(function(id){ $(id).classList.add("ascuns"); });
   }
 }
 // semnalul si calitatea ca bare, ca pe televizor (aceleasi cuvinte si aceleasi valori, din /api/radio); o valoare pe
@@ -946,7 +946,7 @@ function deseneaza(b, faraBare){
   }
 }
 function benzi(){
-  if(CERERE_BENZI || document.hidden || !DATE || !DATE.radio || IMAGINE){ return; }
+  if(CERERE_BENZI || document.hidden || !DATE || !DATE.radio){ return; }
   CERERE_BENZI = true;
   cerere("/api/radio-benzi").then(function(b){
     if(!b.result){ return; }

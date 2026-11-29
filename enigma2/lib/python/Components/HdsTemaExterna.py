@@ -848,6 +848,11 @@ def _puneDecor(enigma):
 		for n in nume:
 			if not hasattr(c, n):
 				setattr(c, n, nimic)
+	# API1 (0.8.0): eLabel.setWrap(n) din alte imagini (randatoarele Obsidian): 0 = un singur rand, altfel textul se rupe pe
+	# randuri; la noi aceeasi alegere e setNoWrap
+	e = getattr(enigma, "eLabel", None)
+	if e is not None and not hasattr(e, "setWrap") and hasattr(e, "setNoWrap"):
+		e.setWrap = lambda self, n: self.setNoWrap(0 if n else 1)
 	l = getattr(enigma, "eListbox", None)
 	if l is not None and not hasattr(l, "orVertical"):
 		l.orVertical = 0
@@ -921,6 +926,36 @@ def puneNumeLipsa(skin_globale=None):
 				("swap_time_display_on_vfd", lambda: ConfigSelection(default="0", choices=[("0", "0")]))):
 			if _lipseste(u, n):
 				setattr(u, n, f())
+		# API1 (0.8.0): setarile listei de canale si ale barei pe care le citesc fisierele temelor (convertoarele, randatoarele si
+		# pluginurile lor de setari), cu valorile din fabrica de acolo. Imaginea nu le foloseste (lista noastra are
+		# setarile ei, HdsAspectLista); fara ele convertorul sau randatorul temei cadea la citire.
+		from Components.config import ConfigSelectionNumber
+		for n, f in (("show_infobar_channel_number", lambda: ConfigYesNo(default=False)),
+				("swap_time_remaining_on_vfd", lambda: ConfigSelection(default="0", choices=[("0", "0")])),
+				("service_icon_enable", lambda: ConfigYesNo(default=False)),
+				("servicename_fontsize", lambda: ConfigSelectionNumber(-10, 10, 1, default=0)),
+				("serviceinfo_fontsize", lambda: ConfigSelectionNumber(-10, 10, 1, default=0)),
+				("servicenum_fontsize", lambda: ConfigSelectionNumber(-10, 10, 1, default=0)),
+				("progressinfo_fontsize", lambda: ConfigSelectionNumber(-10, 10, 1, default=0)),
+				("servicelist_column", lambda: ConfigSelection(default="-1", choices=[("-1", "-1")])),
+				("servicelist_picon_downsize", lambda: ConfigSelectionNumber(-10, 0, 1, default=-2)),
+				("servicelist_picon_ratio", lambda: ConfigSelection(default="167", choices=[("167", "167")])),
+				("serviceitems_per_page_twolines", lambda: ConfigSelectionNumber(4, 20, 1, default=12)),
+				("servicelist_mode", lambda: ConfigSelection(default="standard", choices=[("standard", "standard")])),
+				("servicelistpreview_mode", lambda: ConfigYesNo(default=False)),
+				("show_channel_numbers_in_servicelist", lambda: ConfigYesNo(default=True)),
+				("use_pig", lambda: ConfigYesNo(default=False)),
+				("use_extended_pig", lambda: ConfigYesNo(default=False)),
+				("use_extended_pig_channelselection", lambda: ConfigYesNo(default=False)),
+				("numberzap_show_picon", lambda: ConfigYesNo(default=False)),
+				("numberzap_show_servicename", lambda: ConfigYesNo(default=False)),
+				("movieplayer_pvrstate", lambda: ConfigYesNo(default=False))):
+			if _lipseste(u, n):
+				setattr(u, n, f())
+		if not _lipseste(config, "autolanguage"):
+			for n in ("audio_epglanguage", "audio_epglanguage_alternative"):
+				if _lipseste(config.autolanguage, n):
+					setattr(config.autolanguage, n, ConfigSelection(default="", choices=[("", "")]))
 	except Exception as e:
 		_jurnal("config: %r" % (e,))
 	for nume, continut in (("Tools.GetEcmInfo", {"GetEcmInfo": GetEcmInfo}), ("Tools.TextBoundary", {"getTextBoundarySize": getTextBoundarySize}),
@@ -933,6 +968,12 @@ def puneNumeLipsa(skin_globale=None):
 			sys.modules[nume] = m
 			import Tools
 			setattr(Tools, nume.split(".")[1], m)
+	# API1 (0.8.0): releul sub numele vechi, cerut de teme (puneReleuNumeVechi, la coada fisierului)
+	try:
+		from Components.config import config
+		puneReleuNumeVechi(config)
+	except Exception as e:
+		_jurnal("releul: %r" % (e,))
 
 
 class GetEcmInfo(object):
@@ -1157,8 +1198,16 @@ def motivEcran(ecran, element, cautaPanou, dosar=None, detaliu=None):
 				lipsa += l
 				if w.attrib.get("render") == "Listbox":
 					return "componente", sorted(set(l))
+	# API1 (0.8.0): un ecran care da aceeasi lista sub doua nume (hdsListeEchivalente, de pilda SkinSelector: SkinList si skins)
+	# e bun cand tema are oricare dintre ele
+	alternative = {}
+	for grup in getattr(ecran, "hdsListeEchivalente", ()):
+		for c in grup:
+			alternative[c] = grup
 	for cheie in ecran:
 		if cheie in nume or not esteLista(cheie, ecran[cheie]):
+			continue
+		if cheie in alternative and any(c != cheie and (c in nume or c in surse) for c in alternative[cheie]):
 			continue
 		if cheie not in surse:
 			_puneDetaliu(detaliu, textDetaliuLista(cheie, panou, nume))
@@ -1778,3 +1827,80 @@ def stivaDinTema(stiva, dosar_tema, info=None):
 		if _faraPyc(f) in pachet:
 			return True
 	return False
+
+
+# API1 (0.8.0, Eduard 28.11 11:53): releul de flux al modulului de acces sub numele de dinainte, NUMAI sub tema externa. Setarile
+# imaginii sunt config.misc.acces_streamrelay_url / _port (Components/HdsMutareSetari.py a mutat valorile vechi la ele); temele
+# scrise pentru alte imagini (convertorul Aglare ServName3, AJPanel) citesc config.misc.<numele vechi>_streamrelay_url.getHTML()
+# (gazda) si _port.value si cadeau. Elementele de aici nu se salveaza niciodata si arata mereu valoarea de acum a setarii
+# imaginii: url = gazda din adresa releului (ca lista de 4 numere cand e o adresa IPv4, ca acolo), port = portul.
+PREFIX_RELEU_VECHI = "softcam"
+
+
+def _gazdaReleu(config):
+	try:
+		from urllib.parse import urlparse
+		text = str(config.misc.acces_streamrelay_url.value or "")
+		return urlparse(text if "//" in text else "//" + text).hostname or "127.0.0.1"
+	except Exception:
+		return "127.0.0.1"
+
+
+def puneReleuNumeVechi(config):
+	from Components.config import ConfigElement
+
+	class ReleuNumeVechi(ConfigElement):
+		"""Setarea releului sub numele vechi: numai citire, nesalvata, valoarea de acum a setarii imaginii."""
+
+		def __init__(self, citeste, text):
+			ConfigElement.__init__(self)
+			self.__dict__["_citeste"] = citeste
+			self.__dict__["_text"] = text
+			self.save_disabled = True
+
+		value = property(lambda self: self._citeste(), lambda self, v: None)
+		saved_value = property(lambda self: None, lambda self, v: None)
+
+		def getText(self):
+			return self._text()
+
+		getHTML = getText
+		getMulti = lambda self, selected: ("text", self._text())
+
+		def tostring(self, v):
+			return str(v)
+
+		def save(self):
+			pass
+
+		def load(self):
+			pass
+
+		def cancel(self):
+			pass
+
+	try:
+		m = config.misc
+		if _lipseste(m, "acces_streamrelay_url") or _lipseste(m, "acces_streamrelay_port"):
+			return False
+
+		def url():
+			g = _gazdaReleu(config)
+			parti = g.split(".")
+			return [int(x) for x in parti] if len(parti) == 4 and all(x.isdigit() for x in parti) else g
+
+		def port():
+			try:
+				return int(m.acces_streamrelay_port.value)
+			except (TypeError, ValueError):
+				return 17999
+		pus = False
+		for fel, citeste, text in (("url", url, lambda: _gazdaReleu(config)), ("port", port, lambda: str(port()))):
+			nume = "%s_streamrelay_%s" % (PREFIX_RELEU_VECHI, fel)
+			if _lipseste(m, nume):
+				setattr(m, nume, ReleuNumeVechi(citeste, text))
+				pus = True
+		return pus
+	except Exception as e:
+		_jurnal("releul sub numele vechi: %r" % (e,))
+		return False

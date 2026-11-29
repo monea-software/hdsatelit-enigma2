@@ -582,7 +582,19 @@ class ServiceList(HTMLComponent, GUIComponent):
 			filtrare_veche = getattr(self, "hdsFiltrareVariante", False)
 			self.hdsFiltrareVariante = True
 			try:
-				for s in ascunse:
+				# OPT1 (0.8.0): aceleasi randuri scoase dintr-o trecere, in C++ (eListboxServiceContent.hdsRemoveServices),
+				# fara mutarea cursorului rand cu rand (jurnalele receptoarelor: firul interfetei tinut aici pana la 54 s);
+				# fara metoda (enigma2 mai vechi decat Python-ul), ca inainte
+				scoate = getattr(l, "hdsRemoveServices", None)
+				ascunse_ramase = ascunse
+				if scoate is not None and not any("\n" in s for s in ascunse):
+					try:
+						scoate("\n".join(ascunse))
+						ascunse_ramase = ()
+					except Exception as e:
+						# bucla veche: o referinta deja scoasa nu mai e gasita (setCurrent), deci nimic scos de doua ori
+						print("[ServiceList] variantele, intr-o trecere: %s" % e)
+				for s in ascunse_ramase:
 					r = eServiceReference(s)
 					l.setCurrent(r)
 					c = eServiceReference()
@@ -732,7 +744,12 @@ class ServiceList(HTMLComponent, GUIComponent):
 			self.setMode(self.mode)
 		if self.hdsSigleCeas is not None:
 			from Tools.PiconResolver import resetPiconPath
-			resetPiconPath()
+			# OPT1 (0.8.0): siglele se cauta din nou, dar dosarele de sigle se refac pe firul de fundal; pana atunci cele de
+			# dinainte (deschiderea listei nu schimba discurile; hotplug-ul le uita singur, ca inainte)
+			try:
+				resetPiconPath(lista_veche=True)
+			except TypeError:  # un PiconResolver vechi, fara argument
+				resetPiconPath()
 			self.hdsSigleCeas.start(1500, False)
 			self.hdsSigle()
 
@@ -889,6 +906,11 @@ class ServiceList(HTMLComponent, GUIComponent):
 #just for movemode.. only one marked entry..
 	def setCurrentMarked(self, state):
 		self.l.setCurrentMarked(state)
+
+	def setItemsPerPage(self):
+		# API1 (0.8.0): numele din OE-Alliance (in lista lor noua, tot fara efect). La noi inaltimea randului o dau tema si
+		# setarile listei (setMode, HdsListaSetari); pluginurile care o invelesc nu mai cad.
+		pass
 
 	def setMode(self, mode):
 		self.mode = mode

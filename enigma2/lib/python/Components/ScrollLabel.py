@@ -70,7 +70,13 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 			text = ""
 		elif isinstance(text, str):
 			# Filtram caracterele surogate (U+D800 pana la U+DFFF) pentru compatibilitate garantata cu SWIG std::string
-			text = "".join(c for c in text if ord(c) < 0xD800 or ord(c) > 0xDFFF)
+			# OPT1 (0.8.0): fara bucla Python pe fiecare caracter (jurnalele receptoarelor: firul interfetei tinut pana la 45 s
+			# la consolele care rescriu tot textul la fiecare bucata, 19 receptoare). encode() in C spune daca sunt surogate;
+			# numai atunci o expresie le scoate. Acelasi text la iesire.
+			try:
+				text.encode("utf-8")
+			except UnicodeEncodeError:
+				text = __import__("re").sub("[\ud800-\udfff]", "", text)
 		elif isinstance(text, bytes):
 			text = text.decode("utf-8", "replace")
 		else:

@@ -837,6 +837,15 @@ int ePicLoad::startThread(int what, const char *file, int x, int y, bool async)
 		m_filepara = NULL;
 	}
 	
+	/* HDSatelit (FXC1, 28.11.2026): fara pipe (EMFILE, "Too many open files") pompele nu duc mesaje: firul pornit n-ar
+	   primi nici poza de decodat, nici "quit", iar ~ePicLoad (waitFinished: quit, apoi kill = join) ar bloca firul
+	   interfetei pentru totdeauna. Cererea se refuza ca orice poza care nu se poate citi. */
+	if (async && (!msg_thread.merge() || !msg_main.merge()))
+	{
+		eWarning("[Picload] %s: fara pipe pentru firul de decodare (prea multe fisiere deschise), poza nu se decodeaza", file);
+		return 1;
+	}
+
 	int file_id = -1;
 	unsigned char id[10];
 	int fd = ::open(file, O_RDONLY);

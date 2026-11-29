@@ -989,6 +989,21 @@ def mostraSistem(proc=None, ceas=None):
 		m["scris"] = scris
 	except Exception:
 		pass
+	# OPT1 (0.8.0, Eduard 28.11.2026 08:58): memoria si swap-ul, ca randul „ocupat” sa spuna si daca receptorul era fara memorie
+	# (pana acum jurnalele trimise nu aveau niciun semn despre memorie: JRN1, O5). kB din /proc/meminfo.
+	try:
+		mem = {}
+		for rand in _citeste(proc + "/meminfo").splitlines():
+			cheie, _sep, rest = rand.partition(":")
+			if cheie in ("MemTotal", "MemAvailable", "MemFree", "Buffers", "Cached", "SwapTotal", "SwapFree"):
+				mem[cheie] = int(rest.split()[0])
+		if "MemTotal" in mem:
+			liber = mem.get("MemAvailable")
+			if liber is None:
+				liber = mem.get("MemFree", 0) + mem.get("Buffers", 0) + mem.get("Cached", 0)
+			m["memorie"] = (liber, mem["MemTotal"], mem.get("SwapTotal", 0), mem.get("SwapFree", 0))
+	except Exception:
+		pass
 	procese = {}
 	try:
 		for n in os.listdir(proc):
@@ -1021,6 +1036,15 @@ def textSistem(veche, noua):
 				parti.append("iowait %d%%" % int(round(100.0 * (noua["cpu"][1] - veche["cpu"][1]) / total)))
 		if "scris" in veche and "scris" in noua:
 			parti.append("scris %.1f MB in %d s" % ((noua["scris"] - veche["scris"]) * 512 / 1048576.0, int(round(dt))))
+	if noua.get("memorie"):
+		# OPT1: memoria libera acum si swap-ul folosit (din mostra noua; nu cere o mostra veche)
+		liber, total, swap_total, swap_liber = noua["memorie"]
+		parti.append("memorie libera %d din %d MB" % (liber // 1024, total // 1024))
+		if swap_total > 0:
+			parti.append("swap folosit %d din %d MB" % ((swap_total - swap_liber) // 1024, swap_total // 1024))
+		else:
+			parti.append("fara swap")
+	if veche and dt > 0:
 		vp, np_ = veche.get("procese") or {}, noua.get("procese") or {}
 		if np_:
 			try:

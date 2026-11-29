@@ -7,7 +7,8 @@
 # (Screens/HdsEcranPornire.py) si pentru interfata web (HdsWebControl/ecran_pornire_web.py).
 #
 # Galeria o instaleaza reteta hdsatelit-bootlogo in /usr/share/hdsatelit/ecrane-pornire/: cate un .mvi pentru fiecare
-# ecran, ecrane.json (grupele, ecranele, ecranul implicit si „inlocuiri”: ecranul scos din galerie -> cel care ii ia
+# ecran (suplimentele vin din feed pe flash mic), feed.json cu numele pachetelor,
+# ecrane.json (grupele, ecranele, ecranul implicit si „inlocuiri”: ecranul scos din galerie -> cel care ii ia
 # locul) si mici/<id>.jpg, previzualizarile de 480x270. Pozele nu au niciun text: randul cu siturile si versiunea
 # imaginii se scrie pe OSD, peste poza, la pornire (Components/HdsSemnaturaPornire.py). La fel poza omului: se aduce
 # la 1920x1080 si se codeaza fara niciun rand scris in ea.
@@ -22,13 +23,15 @@
 # 3. Memoria flash nu se umple: inainte de a primi o poza se verifica spatiul liber, se tin cel mult MAX_PROPRII
 #    ecrane proprii, iar poza sursa se pastreaza doar daca e mica.
 # 4. Punerea unui ecran nu reporneste interfata si nu atinge showiframe (vezi aplica() si nota de langa ea).
-# 5. Pachetul hdsatelit-bootlogo e proprietarul lui /usr/share/backdrop.mvi, deci o actualizare a lui pune la loc
-#    ecranul implicit. verificaLaPornire() pune din nou ecranul ales de om (sau pe cel care ii ia locul, daca a fost
-#    scos din galerie), pe un fir separat, si scrie pe flash numai cand fisierul chiar difera.
+# 5. Alegerea din galerie se pastreaza independent de opkg in ecrane-pastrate, langa setari. Reteta salveaza si
+#    alegerea versiunii vechi la prima migrare. verificaLaPornire() reface fundalul dupa o actualizare, fara retea.
 # 6. Ecranele din galerie se pot sterge, ca sa se elibereze loc (nu ecranul implicit, nici cel pus sau ales acum).
 #    Fisierele (.mvi si poza mica) se sterg de pe disc, iar id-ul se tine minte in ecrane-sterse.json, langa alegere:
 #    o actualizare a pachetului le aduce inapoi, iar verificaLaPornire() le sterge din nou. „Pune la loc” goleste
-#    lista; ecranele revin cu urmatoarea actualizare a pachetului (sau indata, daca fisierele sunt inca pe disc).
+#    lista; ecranele din feed redevin vizibile imediat si se descarca la alegere. Miniaturile lor si copiile
+#    pastrate ale alegerilor omului nu se sterg.
+# 7. Fara internet, alegerea unui supliment ramane in ecran-pornire-asteptare.json. Un fir separat reincearca la
+#    un minut si dupa repornire. Descarcarea nu tine zavorul comun al galeriei si nu blocheaza interfata.
 #
 # Numele grupelor si ale ecranelor: in ecrane.json in romana (si engleza, pentru cine citeste fisierul); pe televizor
 # se traduc in limba interfetei ca orice text (_t pe numele romanesc, NUME_GALERIE le arata lui xgettext), iar pagina
@@ -158,11 +161,111 @@ def caleEcran(sursa, id_ecran):
 			return None
 	if sursa not in SURSE or not _idBun(id_ecran):
 		return None
+	if sursa == "galerie":
+		pastrat = _calePastrat(id_ecran)
+		if pastrat and os.path.isfile(pastrat):
+			return pastrat
 	dosar = CALE_GALERIE if sursa == "galerie" else CALE_PROPRII
 	cale = _inDosar(dosar, id_ecran + ".mvi")
 	if cale is None or not os.path.isfile(cale):
 		return None
 	return cale
+
+
+def _calePastrat(id_ecran):
+	if not _idBun(id_ecran):
+		return None
+	return _inDosar(os.path.join(os.path.dirname(CALE_ALES), "ecrane-pastrate"), id_ecran + ".mvi")
+
+
+def _pachetFeed(id_ecran):
+	"""Numele vine numai din catalogul instalat de imagine, niciodata dintr-o cerere web."""
+	if not _idBun(id_ecran):
+		return None
+	try:
+		with open(os.path.join(CALE_GALERIE, "feed.json"), encoding="utf-8") as f:
+			feed = json.load(f)
+	except (OSError, ValueError):
+		return None
+	nume = "hdsatelit-ecrane-pornire-" + id_ecran
+	return nume if isinstance(feed, dict) and feed.get(id_ecran) == nume else None
+
+
+def _caleAsteptareFeed():
+	return os.path.join(os.path.dirname(CALE_ALES), "ecran-pornire-asteptare.json")
+
+
+def _dateAsteptareFeed():
+	try:
+		with open(_caleAsteptareFeed(), encoding="utf-8") as f:
+			date = json.load(f)
+		ident = date.get("id") if isinstance(date, dict) else None
+		return date if _pachetFeed(ident) else None
+	except (OSError, ValueError):
+		return None
+
+
+def _asteptareFeed():
+	return (_dateAsteptareFeed() or {}).get("id")
+
+
+def _contextAlegere():
+	# Si galeria separata a comunitatii poate schimba fundalul in timpul descarcarii.
+	sigla = _galerieSigle.status().get("roles", {}).get("backdrop") if _galerieSigle is not None else None
+	return {"alegere": _ales(), "sigla": sigla}
+
+
+def _scrieAsteptareFeed(ident):
+	cale = _caleAsteptareFeed()
+	if ident is None:
+		try:
+			os.unlink(cale)
+		except FileNotFoundError:
+			pass
+		return
+	os.makedirs(os.path.dirname(cale), exist_ok=True)
+	with open(cale + ".nou", "w", encoding="utf-8") as f:
+		json.dump({"id": ident, "context": _contextAlegere()}, f)
+		f.flush()
+		os.fsync(f.fileno())
+	os.replace(cale + ".nou", cale)
+
+
+def _instaleazaFeed(pachet):
+	# Instalatorul existent verifica semnaturile, baza, arhitectura, spatiul si lacatul opkg.
+	from Components import HdsLimbaRestaurare
+	return HdsLimbaRestaurare._instaleaza("/", [pachet], reinstaleaza=True)
+
+
+_FIR_FEED = None
+_ZAVOR_CERERI = threading.RLock()
+
+
+def _reiaFeed():
+	with _ZAVOR_CERERI:
+		date = _dateAsteptareFeed()
+		if date:
+			if "context" in date and date["context"] != _contextAlegere():
+				_scrieAsteptareFeed(None)
+				return True, ""
+			return aplica("galerie", date["id"])
+	return True, ""
+
+
+def _pornesteReluareFeed():
+	"""O singura asteptare in fundal, inclusiv dupa repornire; nu tine firul interfetei."""
+	global _FIR_FEED
+	if _FIR_FEED is not None and _FIR_FEED.is_alive():
+		return
+	def lucru():
+		while True:
+			threading.Event().wait(60)
+			try:
+				_reiaFeed()
+			except Exception as eroare:
+				print("[HdsEcranePornire] ecranul din feed asteapta: %s" % eroare)
+	_FIR_FEED = threading.Thread(target=lucru, name="HdsEcranFeed", daemon=True)
+	_FIR_FEED.start()
 
 
 def caleMic(sursa, id_ecran):
@@ -334,8 +437,13 @@ def _scrieSterse(ids):
 
 def _stergeFisiereleGaleriei(id_ecran):
 	"""Sterge .mvi si poza mica ale unui ecran din galerie. Intoarce cati octeti s-au eliberat."""
+	ales = _ales()
+	if ales and ales["sursa"] == "galerie" and ales["id"] == id_ecran:
+		return 0
 	eliberat = 0
 	for dosar, nume in ((CALE_GALERIE, id_ecran + ".mvi"), (CALE_GALERIE_MICI, id_ecran + ".jpg")):
+		if dosar == CALE_GALERIE_MICI and _pachetFeed(id_ecran):
+			continue  # miniatura ramane disponibila pentru alegerea din feed
 		cale = _inDosar(dosar, nume)
 		if cale and os.path.isfile(cale):
 			try:
@@ -372,6 +480,8 @@ def laLoc():
 		return False, _t("Nu am putut scrie lista ecranelor șterse.")
 	lipsa = [i for i in ids if caleEcran("galerie", i) is None]
 	if lipsa:
+		if all(_pachetFeed(i) for i in lipsa):
+			return True, _t("Ecranele sunt din nou în galerie. Se descarcă atunci când le alegi.")
 		return True, _t("Ecranele șterse revin la următoarea actualizare a imaginii.")
 	return True, _t("Ecranele șterse sunt din nou în galerie.")
 
@@ -469,9 +579,9 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 
 	iesire = []
 	for e in date["ecrane"]:
-		if e["id"] in date_sterse and e["id"] != date["implicit"]:
+		if e["id"] in date_sterse and e["id"] != date["implicit"] and not folosit("galerie", e["id"]):
 			continue  # sters de om; fisierul poate fi inca pe disc pana la verificarea de la pornire
-		if caleEcran("galerie", e["id"]) is None:
+		if caleEcran("galerie", e["id"]) is None and not _pachetFeed(e["id"]):
 			continue  # scris in lista, dar fisierul nu e instalat: nu-l aratam
 		iesire.append({
 			"id": e["id"],
@@ -480,6 +590,7 @@ def lista(limba=None, comunitate=False, rezolutie="1920x1080", contributor=None,
 			"nume": _t(_ro(e)) if limba is None else _inLimba(e, limba),
 			"grup": e.get("grup", ""),
 			"are_poza": caleMic("galerie", e["id"]) is not None,
+			"de_descarcat": caleEcran("galerie", e["id"]) is None,
 			# se poate sterge: nu ecranul din fabrica, nici cel pus sau ales acum (vezi sterge())
 			"se_sterge": e["id"] != date["implicit"] and not folosit("galerie", e["id"]),
 		})
@@ -766,6 +877,20 @@ def _copiazaAtomic(sursa, tinta):
 
 
 def aplica(sursa, id_ecran, rezolutie="1920x1080", anunta=True):
+	# Pornirea tine deja zavorul fisierelor; nu asteapta dupa o descarcare in curs.
+	if not anunta:
+		return _aplica(sursa, id_ecran, rezolutie, anunta)
+	with _ZAVOR_CERERI:
+		rezultat = _aplica(sursa, id_ecran, rezolutie, anunta)
+		if rezultat[0] and anunta:
+			try:
+				_scrieAsteptareFeed(None)
+			except OSError:
+				pass
+		return rezultat
+
+
+def _aplica(sursa, id_ecran, rezolutie="1920x1080", anunta=True):
 	"""Pune ecranul ales pe locul ecranului activ. Intoarce (bun, mesaj). Numai scrie fisierul (vezi sus): nu reporneste
 	interfata si nu atinge showiframe; ecranul se vede la urmatoarea pornire. Se cheama de pe un fir separat (ecranul
 	de pe televizor si web-ul), nu de pe firul enigma2."""
@@ -776,6 +901,25 @@ def aplica(sursa, id_ecran, rezolutie="1920x1080", anunta=True):
 				"Se vede la următoarea pornire a receptorului.")
 		return False, r.get("message", "")
 	cale = caleEcran(sursa, id_ecran)
+	context_descarcare = None
+	if anunta and sursa == "galerie" and _pachetFeed(id_ecran) and id_ecran not in sterse() and (
+			cale is None or (cale != _calePastrat(id_ecran) and not _pareEcranBun(cale))):
+		try:
+			_scrieAsteptareFeed(id_ecran)
+		except OSError:
+			return False, _t("Nu am putut păstra alegerea ecranului. Verifică locul liber din receptor.")
+		try:
+			context_descarcare = _contextAlegere()
+			rez = _instaleazaFeed(_pachetFeed(id_ecran))
+			cale = caleEcran(sursa, id_ecran)
+			if cale is None:
+				if rez.get("loc"):
+					return False, _t("Nu mai este loc în memoria receptorului pentru acest ecran.")
+				_pornesteReluareFeed()
+				return False, _t("Ecranul se descarcă la prima conexiune la internet.")
+		except (OSError, ImportError, ValueError):
+			_pornesteReluareFeed()
+			return False, _t("Ecranul se descarcă la prima conexiune la internet.")
 	if cale is None:
 		return False, _t("Ecranul cerut nu există.")
 	if not _pareEcranBun(cale):
@@ -783,6 +927,20 @@ def aplica(sursa, id_ecran, rezolutie="1920x1080", anunta=True):
 		# receptorul ar porni fara imagine
 		return False, _t("Fișierul acelui ecran nu este întreg. Alege altul sau pune-l din nou.")
 	with _ZAVOR_PUNERE:
+		if context_descarcare is not None and context_descarcare != _contextAlegere():
+			_scrieAsteptareFeed(None)
+			return False, _t("Ai ales între timp alt ecran. Alegerea nouă a fost păstrată.")
+		if sursa == "galerie" and (_pachetFeed(id_ecran) or os.path.isfile(os.path.join(CALE_GALERIE, "feed.json"))):
+			try:
+				pastrat = _calePastrat(id_ecran)
+				if pastrat is None:
+					raise OSError("cale nesigura")
+				if not os.path.isfile(pastrat):
+					os.makedirs(os.path.dirname(pastrat), exist_ok=True)
+					_copiazaAtomic(cale, pastrat)
+				cale = pastrat
+			except OSError as eroare:
+				return False, _t("Nu am putut păstra ecranul ales: %s") % eroare
 		if _galerieSigle is not None and _galerieSigle.managesBackdrop():
 			try:
 				with open(cale, "rb") as fisier:
@@ -866,6 +1024,8 @@ def verificaLaPornire():
 			ce, sursa, id_ecran = _verifica()
 			if ce not in ("nimic", "la-zi"):
 				print("[HdsEcranePornire] la pornire: %s %s/%s" % (ce, sursa, id_ecran))
+			if _asteptareFeed():
+				_pornesteReluareFeed()
 		except Exception as eroare:
 			print("[HdsEcranePornire] verificarea de la pornire: %s" % eroare)
 	t = threading.Thread(target=fir, name="HdsEcranePornire")

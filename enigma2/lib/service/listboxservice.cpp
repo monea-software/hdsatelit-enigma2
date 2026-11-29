@@ -58,6 +58,55 @@ void eListboxServiceContent::removeCurrent()
 	}
 }
 
+/* HDSatelit 0.8.0 (OPT1, Eduard 28.11.2026 08:58): Components/ServiceList.hdsVarianteUnice hid the other variants of a
+   channel with setCurrent (a walk from the start of the list) + removeCurrent for every hidden reference, each move
+   sending selectionChanged to Python twice: in the logs sent by the receivers this held the interface thread a median
+   7 s, up to 54 s (48 receivers). Here the same rows go out in a single pass: for each reference only its first row (as
+   setCurrent finds it), compared with operator== through operator< (the same fields). */
+int eListboxServiceContent::hdsRemoveServices(const std::string &refs)
+{
+	std::multiset<eServiceReference> wanted;
+	size_t start = 0;
+	while (start < refs.size())
+	{
+		size_t end = refs.find('\n', start);
+		if (end == std::string::npos)
+			end = refs.size();
+		if (end > start)
+		{
+			eServiceReference ref(refs.substr(start, end - start));
+			if (ref.valid())
+				wanted.insert(ref);
+		}
+		start = end + 1;
+	}
+	int removed = 0;
+	for (list::iterator i(m_list.begin()); i != m_list.end() && !wanted.empty(); )
+	{
+		std::multiset<eServiceReference>::iterator w = wanted.find(*i);
+		if (w == wanted.end())
+		{
+			++i;
+			continue;
+		}
+		/* the same reference twice in `refs`: the loop removed its first row twice, so the next row goes too */
+		wanted.erase(w);
+		if (i == m_saved_cursor)
+			m_saved_cursor = m_list.end();
+		m_hidden_numbered.erase(&*i);
+		i = m_list.erase(i);
+		++removed;
+	}
+	if (removed)
+	{
+		/* the cursor may have been on a removed row: on the first row, as FillFinished leaves it */
+		m_size = m_list.size();
+		m_cursor = m_list.begin();
+		m_cursor_number = 0;
+	}
+	return removed;
+}
+
 void eListboxServiceContent::FillFinished()
 {
 	m_size = m_list.size();
@@ -383,7 +432,7 @@ void eListboxServiceContent::sort()
 DEFINE_REF(eListboxServiceContent);
 
 eListboxServiceContent::eListboxServiceContent()
-	:m_visual_mode(visModeSimple), m_progressbar_height(6), m_progressbar_border_width(1), m_size(0), m_current_marked(false), m_numberoffset(0), m_hide_number_marker(false), m_itemheight(25), m_service_marks(0), m_progress_percent(false), m_picon_scale(100), m_info_column(0), m_picons_enabled(false), m_picon_clock(0)
+	:m_visual_mode(visModeSimple), m_progressbar_height(6), m_progressbar_border_width(1), m_size(0), m_current_marked(false), m_numberoffset(0), m_hide_number_marker(false), m_itemheight(25), m_service_marks(0), m_progress_percent(false), m_picon_scale(100), m_info_column(0), m_column_width(0), m_picons_enabled(false), m_picon_clock(0)
 {
 	memset(m_color_set, 0, sizeof(m_color_set));
 	cursorHome();
@@ -800,6 +849,16 @@ void eListboxServiceContent::setPiconScale(int percent)
 	if (percent == m_picon_scale)
 		return;
 	m_picon_scale = percent;
+	if (m_listbox && m_listbox->isVisible())
+		m_listbox->invalidate();
+}
+
+void eListboxServiceContent::setColumnWidth(int value)
+{
+	value = value > 0 ? value : 0;
+	if (value == m_column_width)
+		return;
+	m_column_width = value;
 	if (m_listbox && m_listbox->isVisible())
 		m_listbox->invalidate();
 }
@@ -1450,6 +1509,10 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				/* HDSatelit 0.7.5 (LCS): with the event column (setInfoColumn) the name ends before the column */
 				if (e == celServiceName && m_info_column > area.left() + xoffs + 8)
 					tmp.setWidth(std::min(tmp.width(), m_info_column - 8 - area.left() - xoffs));
+				/* HDSatelit 0.8.0 (API1): setColumnWidth, from the themes written for other images: the width of the name column
+				   after the number and the picon (setInfoColumn, when set, stays first) */
+				else if (e == celServiceName && m_info_column <= 0 && m_column_width > 8)
+					tmp.setWidth(std::min(tmp.width(), m_column_width - 8));
 				if (tmp.width() <= 0)
 					continue;
 
@@ -1463,6 +1526,8 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 					int name_width = bbox.width()+8;
 					if (m_info_column > area.left() + xoffs + 8 && m_info_column < area.left() + area.width())
 						name_width = m_info_column - area.left() - xoffs;
+					else if (m_info_column <= 0 && m_column_width > 8 && xoffs + m_column_width < area.width())
+						name_width = m_column_width;
 					m_element_position[celServiceInfo].setLeft(area.left()+name_width+xoffs);
 					m_element_position[celServiceInfo].setTop(area.top());
 					m_element_position[celServiceInfo].setWidth(area.width()-(name_width+xoffs));

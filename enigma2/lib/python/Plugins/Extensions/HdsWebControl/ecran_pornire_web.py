@@ -777,7 +777,7 @@ document.getElementById("fabrica").onclick = function(){
 
 function puneEcranul(sursa, id, buton){
   buton.disabled = true;
-  document.getElementById("ce").textContent = "Se pune...";
+  document.getElementById("ce").textContent = "Se descarcă dacă lipsește și se pune ecranul...";
   return cerere("/api/ecran-alege?sursa=" + encodeURIComponent(sursa) + "&id=" + encodeURIComponent(id), "POST")
     .then(function(d){
       var mesaj = d.message || (d.result ? "Gata." : "Nu s-a putut.");

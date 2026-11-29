@@ -1587,7 +1587,9 @@ RESULT eDVBCAService::unregister_service( const eServiceReferenceDVB &ref, int d
 			bool freed = false;
 			int iter = 0,
 				used_demux_slots = 0,
-				max_demux_slots = sizeof(caservice->m_used_demux)/sizeof(int);
+				/* CAS2 (0.8.0): m_used_demux is uint8_t[32]; /sizeof(int) looked at 8 slots only, so a slot after the 8th was
+				   never freed and a service still in use (recordings, streams, PiP of one channel) could be removed */
+				max_demux_slots = sizeof(caservice->m_used_demux);
 			while ( iter < max_demux_slots )
 			{
 				if ( caservice->m_used_demux[iter] != 0xFF )

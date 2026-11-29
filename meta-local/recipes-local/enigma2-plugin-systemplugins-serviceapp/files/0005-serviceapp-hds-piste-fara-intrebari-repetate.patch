@@ -1,0 +1,218 @@
+ServiceApp: listele de piste nu se mai cer playerului la fiecare intrebare si nu mai umplu jurnalul (HD Satelit, 28.11.2026, EXP1, asistenta 827822)
+
+Pe IPTV prin exteplayer3 (4097 cu "inlocuieste servicemp3" sau 5002), bara canalului, afisajul din fata si monitoarele
+imaginii intreaba pistele de sunet si subtitrarile de 15-20 de ori pe secunda (getNumberOfTracks, getCurrentTrack,
+getTrackInfo, getSubtitleList). Fiecare getNumberOfTracks / subtitleGetNumberOfTracks trimitea o cerere playerului si tinea
+firul principal pana la raspuns (pana la 500 ms, cu un fir ajutator si 7 randuri de jurnal), deci hds-interfata.log primea
+sute de randuri pe secunda si se rotea in ~1 minut (pornirea unui canal nu se mai putea citi).
+Playerul trimite singur listele la pornire si cand se schimba pistele ("a_l", "s_l" -> recvAudioTracksList /
+recvSubtitleTracksList); acum o lista mai noua de 5 s se da din ce avem, fara cerere noua, iar una mai veche se cere din nou ca
+inainte. Lungimea unui flux in direct (nu are) se cere playerului cel mult o data la 2 s, nu la fiecare getLength. Getterii scriu
+in jurnal numai cand se schimba raspunsul (numarul pistelor), randul "stream, no external subtitle search" (peticul 0003) o
+singura data pe canal. Se aplica dupa 0001-0004.
+diff --git a/src/serviceapp/extplayer.cpp b/src/serviceapp/extplayer.cpp
+index d3dc022..82b56aa 100644
+--- a/src/serviceapp/extplayer.cpp
++++ b/src/serviceapp/extplayer.cpp
+@@ -3,6 +3,26 @@
+ #include <cJSON/cJSON.h>
+ #include <error.h>
+ 
++/* HD Satelit (28.11.2026): every audioGetNumberOfTracks / subtitleGetNumberOfTracks asked the player again and made the
++   main thread wait for the answer (up to 500 ms, plus a helper thread and 7 log lines each time). The bar, the front
++   display and the image's monitors ask many times a second, so on IPTV the interface log got hundreds of lines a second
++   and rotated in about a minute. The player sends its lists by itself at the start and when the tracks change ("a_l",
++   "s_l": recvAudioTracksList / recvSubtitleTracksList), so a list younger than HDS_LIST_FRESH_MS is answered from what
++   we have, without a new request; an older one is asked for again as before. */
++#define HDS_LIST_FRESH_MS 5000
++#define HDS_LENGTH_ASK_MS 2000
++static int64_t hdsNowMs()
++{
++	struct timespec ts;
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++
++static bool hdsListFresh(int64_t when)
++{
++	return when > 0 && hdsNowMs() - when < HDS_LIST_FRESH_MS;
++}
++
+ void PlayerApp::handleJsonStr(const std::string& data)
+ {
+ 	eLog(5, "PlayerApp::handleJsonStr: %s", data.c_str());
+@@ -294,9 +314,16 @@ int PlayerBackend::getLength(int& mseconds)
+ 	{
+ 		return -1;
+ 	}
+-	if (!mLengthInMs) 
++	if (!mLengthInMs)
+ 	{
+-		mMessageThread.send(Message(Message::tGetLength));
++		/* HD Satelit: a live stream has no length, so every getLength (several a second) asked the player again and
++		   logged "gotMessage - tGetLength"; now at most once per HDS_LENGTH_ASK_MS */
++		int64_t now = hdsNowMs();
++		if (!mLengthAskMs || now - mLengthAskMs >= HDS_LENGTH_ASK_MS)
++		{
++			mLengthAskMs = now;
++			mMessageThread.send(Message(Message::tGetLength));
++		}
+ 		return -2;
+ 	}
+ 	mseconds = mLengthInMs;
+@@ -315,7 +342,7 @@ int PlayerBackend::getErrorMessage(errorMessage& error)
+ 
+ int PlayerBackend::audioGetNumberOfTracks(int timeout)
+ {
+-	if (!mWaitForUpdate)
++	if (!mWaitForUpdate && !hdsListFresh(mAudioListMs))
+ 	{
+ 		Message m (Message::tAudioList);
+ 		sendMessage(m, timeout);
+@@ -360,7 +387,7 @@ int PlayerBackend::audioGetTrackInfo(audioStream& trackInfo, int trackNum)
+ 
+ int PlayerBackend::subtitleGetNumberOfTracks(int timeout)
+ {
+-	if (!mWaitForUpdate)
++	if (!mWaitForUpdate && !hdsListFresh(mSubtitleListMs))
+ 	{
+ 		Message m(Message::tSubtitleList);
+ 		sendMessage(m, timeout);
+@@ -581,8 +608,11 @@ void PlayerBackend::recvResumed(int status)
+ 
+ void PlayerBackend::recvAudioTracksList(int status, std::vector<audioStream>& streams)
+ {
+-	if(!status) 
++	if(!status)
++	{
+ 		mAudioStreams = streams;
++		mAudioListMs = hdsNowMs();
++	}
+ 	recvMessage();
+ }
+ 
+@@ -623,8 +653,11 @@ void PlayerBackend::recvAudioTrackSelected(int status, int trackId)
+ 
+ void PlayerBackend::recvSubtitleTracksList(int status, std::vector<subtitleStream>& streams)
+ { 
+-	if(!status) 
++	if(!status)
++	{
+ 		mSubtitleStreams = streams;
++		mSubtitleListMs = hdsNowMs();
++	}
+ 	recvMessage();
+ }
+ 
+diff --git a/src/serviceapp/extplayer.h b/src/serviceapp/extplayer.h
+index 986f74c..f93dd99 100644
+--- a/src/serviceapp/extplayer.h
++++ b/src/serviceapp/extplayer.h
+@@ -245,6 +245,9 @@ class PlayerBackend: public sigc::trackable, public eThread, public eMainloop, p
+ 	pthread_mutex_t mWaitMutex;
+ 	pthread_cond_t mWaitCond;
+ 	bool mWaitForUpdate;
++	/* HD Satelit: when the last audio / subtitle list came from the player (monotonic ms, 0 = never) */
++	volatile int64_t mAudioListMs, mSubtitleListMs;
++	int64_t mLengthAskMs;    /* main thread only: when the length was last asked for */
+ 
+ 	pthread_mutex_t mWaitForStopMutex;
+ 	pthread_cond_t mWaitForStopCond;
+@@ -294,6 +297,9 @@ public:
+ 		mMessageThread(this, 1),
+ 		mTimerDelay(100), // updated play position timer
+ 		mWaitForUpdate(false),
++		mAudioListMs(0),
++		mSubtitleListMs(0),
++		mLengthAskMs(0),
+ 		mWaitForStop(false)
+ 
+ 	{
+diff --git a/src/serviceapp/serviceapp.cpp b/src/serviceapp/serviceapp.cpp
+index 9124afe..d775186 100644
+--- a/src/serviceapp/serviceapp.cpp
++++ b/src/serviceapp/serviceapp.cpp
+@@ -214,6 +214,9 @@ eServiceApp::eServiceApp(eServiceReference ref):
+ 	m_resolve_uri("resolve://"),
+ 	m_event_started(false),
+ 	m_paused(false),
++	m_hds_audio_logged(-1),
++	m_hds_subs_logged(-1),
++	m_hds_stream_logged(false),
+ 	m_framerate(-1),
+ 	m_width(-1),
+ 	m_height(-1),
+@@ -882,8 +885,15 @@ RESULT eServiceApp::isCurrentlySeekable()
+ // __iAudioTrackSelection
+ int eServiceApp::getNumberOfTracks()
+ {
+-	eDebug("eServiceApp::getNumberOfTracks");
+-	return player->audioGetNumberOfTracks(500);
++	/* HD Satelit (28.11.2026): the bar, the front display and the image's monitors ask for the tracks many times a
++	   second; one line per call (plus the getters below) filled the interface log with hundreds of lines a second. */
++	int n = player->audioGetNumberOfTracks(500);
++	if (n != m_hds_audio_logged)
++	{
++		eDebug("eServiceApp::getNumberOfTracks = %d", n);
++		m_hds_audio_logged = n;
++	}
++	return n;
+ }
+ 
+ RESULT eServiceApp::selectTrack(unsigned int i)
+@@ -898,7 +908,6 @@ RESULT eServiceApp::selectTrack(unsigned int i)
+ 
+ RESULT eServiceApp::getTrackInfo(iAudioTrackInfo &trackInfo, unsigned int n)
+ {
+-	eDebug("eServiceApp::getTrackInfo = %d", n);
+ 	audioStream track;
+ 	if (player->audioGetTrackInfo(track, n) < 0)
+ 	{
+@@ -940,7 +949,6 @@ RESULT eServiceApp::getTrackInfo(iAudioTrackInfo &trackInfo, unsigned int n)
+ 
+ int eServiceApp::getCurrentTrack()
+ {
+-	eDebug("eServiceApp::getCurrentTrack");
+ 	return player->audioGetCurrentTrackNum();
+ }
+ 
+@@ -1091,7 +1099,11 @@ RESULT eServiceApp::getSubtitleTrackList(std::vector<struct SubtitleTrack> &subt
+ 	m_subtitle_tracks.clear();
+ 	m_subtitle_streams.clear();
+ 	int embedded_track_num = player->subtitleGetNumberOfTracks(500);
+-	eDebug("eServiceApp::getSubtitleList - found embedded tracks (%d)", embedded_track_num);
++	if (embedded_track_num != m_hds_subs_logged)
++	{
++		eDebug("eServiceApp::getSubtitleList - found embedded tracks (%d)", embedded_track_num);
++		m_hds_subs_logged = embedded_track_num;
++	}
+ 	int pid = 0;
+ 	for (; pid < embedded_track_num; pid++)
+ 	{
+@@ -1106,7 +1118,11 @@ RESULT eServiceApp::getSubtitleTrackList(std::vector<struct SubtitleTrack> &subt
+ 	   la fiecare getSubtitleList "listDir(<adresa>) - error in opendir" in jurnalul interfetei, cu adresa liniei. */
+ 	if (m_ref.path.find("://") != std::string::npos)
+ 	{
+-		eDebug("eServiceApp::getSubtitleList - stream, no external subtitle search");
++		if (!m_hds_stream_logged)
++		{
++			eDebug("eServiceApp::getSubtitleList - stream, no external subtitle search");
++			m_hds_stream_logged = true;
++		}
+ 		return 0;
+ 	}
+ 	std::string basename, extension;
+diff --git a/src/serviceapp/serviceapp.h b/src/serviceapp/serviceapp.h
+index b76db05..2f2b281 100644
+--- a/src/serviceapp/serviceapp.h
++++ b/src/serviceapp/serviceapp.h
+@@ -62,6 +62,9 @@ class eServiceApp : public sigc::trackable,
+ 
+ 	bool m_event_started;
+ 	bool m_paused;
++	/* HD Satelit: the track getters write to the log only when the answer changes */
++	int m_hds_audio_logged, m_hds_subs_logged;
++	bool m_hds_stream_logged;
+ 	int m_framerate, m_width, m_height, m_progressive;
+ 
+ 	typedef std::map<uint32_t, subtitleMessage> subtitle_pages_map;

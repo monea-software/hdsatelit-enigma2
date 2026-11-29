@@ -1,0 +1,32 @@
+exteplayer3: prima pista intra in aceeasi fereastra de 33 de biti ca baza ceasului (HD Satelit, 28.11.2026, EXP1, asistenta 827822)
+
+Pe HLS in direct cu sunetul mult in urma imaginii (camerele web publice BH Telecom: ~134 s in PTS), ffmpeg da uneori primul
+PTS audio deja mutat cu +2^33 (corectia de intoarcere a ceasului MPEG-TS), iar pe cel video nu. pts_clock_update lua sunetul
+ca baza si dadea primului pachet video offset = -baza fara sa-l aduca langa baza: PTS video negativ, calcConvertedPts intorcea
+INVALID_PTS_VALUE si FFMPEGThread sarea peste fiecare pachet video; decodorul nu primea niciun cadru (ecran negru, xres 0),
+fara revenire. Pe SF8008 0.7.9: 10 porniri negre din 21; negru exact cand primul PTS audio era peste 2^33 (10 din 10 porniri cu jurnal).
+Acum primul PTS al unei piste, cand ar iesi inaintea bazei si dupa aducerea in fereastra (pts_clock_difference, aceeasi
+aritmetica folosita deja pentru pachetele urmatoare) iese la sau dupa baza, se ia adus. Orice alta pornire ramane neschimbata
+(proba pe PC: runda-0013/EXP1/test_pts_clock.c, cu PTS-urile din jurnalele receptorului).
+diff --git a/include/pts_clock.h b/include/pts_clock.h
+index c615034..710f396 100644
+--- a/include/pts_clock.h
++++ b/include/pts_clock.h
+@@ -78,6 +78,17 @@ static inline int64_t pts_clock_update(PtsClock *clock, int kind,
+         clock->base = raw;
+         clock->base_ready = 1;
+     }
++    /* HD Satelit: the first timestamp of the second track is brought into the same 33-bit window as the base.
++     * ffmpeg's MPEG-TS wrap correction sometimes hands over the first audio PTS already moved by +2^33 while the
++     * video PTS is not (live HLS whose audio lags the picture by minutes): raw - base was then negative, every video
++     * packet got INVALID_PTS_VALUE and was skipped, and the picture stayed black. Only a first sample that would come
++     * out before the base and lands at or after it once unwrapped is changed; every other start is unchanged. */
++    if (!self->ready && raw < clock->base)
++    {
++        int64_t unwrapped = clock->base + pts_clock_difference(raw, clock->base);
++        if (unwrapped >= clock->base)
++            raw = unwrapped;
++    }
+     for (i = 0; i < 4; i++)
+         if (self->cache[i].stream == stream)
+             entry = &self->cache[i];

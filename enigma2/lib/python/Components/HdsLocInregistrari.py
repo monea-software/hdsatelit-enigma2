@@ -155,6 +155,28 @@ LIBER_MINIM_RETINUT = 1024 ** 3
 _DISC_RX = re.compile(r"^(sd[a-z]+|hd[a-z]+|vd[a-z]+|mmcblk[0-9]+|nvme[0-9]+n[0-9]+)")
 
 
+def _blocuri():
+	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
+	<fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+	import sys
+	m = sys.modules.get("hds_block_devices")
+	if m is not None:
+		return m
+	try:
+		from Tools import BlockDevices as m
+		if hasattr(m, "sysBlockPath"):
+			return m
+	except ImportError:
+		pass
+	import importlib.util
+	baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Tools", "BlockDevices")
+	spec = importlib.util.spec_from_file_location("hds_block_devices", baza + (".py" if os.path.exists(baza + ".py") else ".pyc"))
+	m = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(m)
+	sys.modules["hds_block_devices"] = m
+	return m
+
+
 def _(text):
 	try:
 		import builtins
@@ -516,9 +538,10 @@ def fisaDisc(d, cu_liber=True):
 
 
 def _marimeNecitit(dispozitiv, citeste=None):
-	"""Marimea unei partitii nemontate, din /sys/class/block/<partitie>/size (sectoare de 512 octeti), sau None."""
+	"""Marimea unei partitii nemontate, din /sys/class/block/<partitie>/size (pe sysfs-ul vechi /sys/block/<disc>/<partitie>; sectoare de 512 octeti), sau None."""
 	try:
-		text = (citeste or _stocare()._citesteSys)("/sys/class/block/%s/size" % dispozitiv)
+		# 0.8.0 (MNT1): si pe sysfs-ul vechi (Vu+ Duo2): /sys/block/<disc>/<partitie>
+		text = (citeste or _stocare()._citesteSys)(_blocuri().sysBlockPath(dispozitiv) + "/size")
 		return int(text) * 512 if text else None
 	except (ValueError, TypeError, AttributeError):
 		return None

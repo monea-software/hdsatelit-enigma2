@@ -20,17 +20,62 @@ sunetul pierdut la zap si dupa stand-by, forumul 588). De aceea: codat=, iar
 AC3/DTS trimis neschimbat se scrie „direct”. Campul dupa= spune ce a fost
 inaintea zap-ului: zap (alt canal), standby (iesirea din stand-by) sau flux
 (un post sau un canal pe internet, de pilda Radio online).
+
+La pornirea unei inregistrari (RecordTimer, dupa record_service.start) pleaca
+o serie noua, dupa=inregistrare, de 30 de secunde (TIMPI_INREGISTRARE_MS), cu
+inregistrare=acelasi_canal sau alt_canal (fara referinte in jurnal). Pe un
+SF8008 (0.7.9) sunetul canalului privit disparea la cateva secunde dupa REC pe
+acelasi canal codat, iar proba spunea „start/pcm”: starea placii nu arata daca
+mai vin cadre de sunet. De aceea campurile cadre_sunet si cadre_imagine: pe
+placile HiSilicon (/proc/msp/sync00, AudLastPts si VidLastPts) „vin” cand
+PTS-ul ultimului cadru a crescut fata de citirea de dinainte, „oprite” cand a
+ramas acelasi, „lipsa” cand decodorul n-a primit niciun cadru (-1); altfel ?.
+Citirea se face pe firul lucratorului, ca cea a placii.
 """
 
 from collections import deque
+import os
+import re
 import sys
 import threading
 import time
 
 PORNIT = True
 TIMPI_MS = (0, 250, 500, 1000, 2000, 3000, 4000, 5000, 6000, 8000)
+# dupa pornirea unei inregistrari sunetul pierea dupa „cateva secunde”: seria tine 30 s
+TIMPI_INREGISTRARE_MS = (0, 1000, 2000, 3000, 5000, 8000, 12000, 16000, 22000, 30000)
 MAX_RANDURI_ORA = 600
+CEAS_DECODOR = "/proc/msp/sync00"  # HiSilicon: ceasul decodorului principal (AudLastPts, VidLastPts)
 _monoton = time.monotonic
+_PTS = re.compile(r"(AudLastPts|VidLastPts)\s*:\s*(-?\d+)")
+
+
+def citesteCeasDecodor(cale=None):
+	"""{"sunet": PTS, "imagine": PTS} din ceasul decodorului HiSilicon, sau None (alta placa, fisier necitit).
+	Numai pe firul lucratorului: un fisier /proc al driverului poate sta (avplay00 sta, sync00 nu, masurat 28.11)."""
+	cale = cale or CEAS_DECODOR
+	if not os.path.exists(cale):
+		return None
+	try:
+		with open(cale) as f:
+			text = f.read(8192)
+	except (IOError, OSError):
+		return None
+	gasite = dict(_PTS.findall(text))
+	if "AudLastPts" not in gasite and "VidLastPts" not in gasite:
+		return None
+	return {"sunet": int(gasite.get("AudLastPts", -1)), "imagine": int(gasite.get("VidLastPts", -1))}
+
+
+def cadre(inainte, acum):
+	"""Starea cadrelor dintre doua citiri ale aceluiasi PTS: vin / oprite / lipsa / ?."""
+	if acum is None:
+		return None
+	if acum < 0:
+		return "lipsa"
+	if inainte is None or inainte < 0:
+		return None
+	return "vin" if acum != inainte else "oprite"
 
 
 def _numar(v, minim=0, maxim=2147483647):
@@ -125,28 +170,33 @@ class JurnalZapAudio:
 		return service, ref
 
 	@_sigur
-	def incepe(self, nav):
+	def incepe(self, nav, inregistrare=None):
+		"""inregistrare: None la un zap; "acelasi_canal" / "alt_canal" la pornirea unei inregistrari (laInregistrare)."""
 		if self.serie is not None:
-			self.inchide("zap-nou")
+			self.inchide("inregistrare" if inregistrare else "zap-nou")
 		if not PORNIT or nav is None:
 			return
 		acum = _monoton()
 		self._curataLimita(acum)
+		timpi = TIMPI_INREGISTRARE_MS if inregistrare else TIMPI_MS
 		# Rezervam toate probele si un rand de eroare/inchidere. Nicio serie
 		# noua nu consuma locul inchiderii seriei curente.
-		if len(self.randuri) + len(TIMPI_MS) + 1 > MAX_RANDURI_ORA:
+		if len(self.randuri) + len(timpi) + 1 > MAX_RANDURI_ORA:
 			return
 		if self._principal(nav) is None:
 			# un post sau un canal pe internet (4097, 5001...); fisierele si timeshift-ul nu schimba ce a fost inainte
-			if self._eFlux(nav):
+			if not inregistrare and self._eFlux(nav):
 				self._dinainte = "flux"
 			return
 		self.seq += 1
 		self._driver = None
 		self.serie = {"nav": nav, "t0": acum, "i": 0, "pista": None,
 			"format": None, "intarziere": None, "schimbari": [None, None, None],
-			"stabil": None, "repetari": 0, "lipsa_format": True, "dupa": self._dinainte or "zap"}
-		self._dinainte = None
+			"stabil": None, "repetari": 0, "lipsa_format": True,
+			"dupa": "inregistrare" if inregistrare else (self._dinainte or "zap"),
+			"timpi": timpi, "inregistrare": inregistrare, "pts": {}}
+		if not inregistrare:
+			self._dinainte = None
 		if self.ceas is None:
 			from enigma import eTimer
 			self.ceas = eTimer()
@@ -162,7 +212,7 @@ class JurnalZapAudio:
 	@_sigur
 	def inchide(self, motiv="standby"):
 		if self.serie is not None:
-			self._scrie("intrerupt", (("motiv", "standby" if motiv == "standby" else "zap-nou"),))
+			self._scrie("intrerupt", (("motiv", motiv if motiv in ("standby", "inregistrare") else "zap-nou"),))
 		if motiv == "standby":
 			self._dinainte = "standby"
 		self._opreste()
@@ -194,9 +244,9 @@ class JurnalZapAudio:
 			# Pe acest fir citestePlaca -> HdsProcFundal executa cititorul
 			# existent direct. Stampila apartine acestei citiri, nu cache-ului.
 			placa = HdsSetariSunet.citestePlaca()
-			date = (fmt, placa, _monoton(), False, seq)
+			date = (fmt, placa, _monoton(), False, seq, citesteCeasDecodor())
 		except Exception:
-			date = (None, None, None, True, seq)
+			date = (None, None, None, True, seq, None)
 		# Un raspuns lent al zap-ului vechi nu apartine noii serii.
 		# Generatia se verifica si la consum, nu doar inainte de publicare.
 		self._driver = date
@@ -293,7 +343,27 @@ class JurnalZapAudio:
 				("mut" + sufix + "_placa", _numar(p.get("mut"), maxim=1)),
 				("volum" + sufix + "_placa", _numar(p.get("volum"), maxim=100)),
 				("intarziere" + sufix + "_placa_ms", intarziere)))
+		campuri.extend(self._cadre(date[5] if date and len(date) > 5 else None, t))
 		return campuri, tuple(formate), tuple(intarzieri)
+
+	def _cadre(self, ceas, t):
+		"""cadre_sunet / cadre_imagine: PTS-ul ultimului cadru fata de citirea de dinainte a aceleiasi serii. O citire
+		noua (alt t) se compara; aceeasi citire (lucratorul n-a terminat inca una noua) nu spune nimic nou: ?."""
+		s = self.serie
+		pts = s.setdefault("pts", {}) if s is not None else {}
+		rez = []
+		for cheie in ("sunet", "imagine"):
+			acum = ceas.get(cheie) if ceas else None
+			inainte = pts.get(cheie)
+			if acum is None or t is None:
+				stare = None
+			elif inainte is not None and inainte[1] == t:
+				stare = None if acum >= 0 else "lipsa"
+			else:
+				stare = cadre(inainte[0] if inainte else None, acum)
+				pts[cheie] = (acum, t)
+			rez.append(("cadre_" + cheie, stare))
+		return rez
 
 	def _schimbari(self, pista, formate, intarzieri, dt):
 		s = self.serie
@@ -326,9 +396,10 @@ class JurnalZapAudio:
 		if not PORNIT:
 			self.inchide()
 			return
+		timpi = s.get("timpi") or TIMPI_MS
 		dt = max(0, round((_monoton() - s["t0"]) * 1000))
-		if dt < TIMPI_MS[s["i"]]:
-			self.ceas.start(TIMPI_MS[s["i"]] - dt, True)
+		if dt < timpi[s["i"]]:
+			self.ceas.start(timpi[s["i"]] - dt, True)
 			return
 		principal = self._principal(s["nav"])
 		if principal is None:
@@ -340,10 +411,12 @@ class JurnalZapAudio:
 		dorite = dict(campuri)
 		intarzieri += (dorite["intarziere_dorita_ms"], dorite["intarziere_optic_dorita_ms"])
 		p = self._schimbari(pista, formate, intarzieri, dt)
-		final = dt >= TIMPI_MS[-1]
+		final = dt >= timpi[-1]
 		faza = "final" if final else ("start" if s["i"] == 0 else "proba")
 		if s["i"] == 0 or final:
 			campuri.insert(0, ("dupa", s["dupa"]))
+			if s.get("inregistrare"):
+				campuri.insert(1, ("inregistrare", s["inregistrare"]))
 		campuri.append(("pista", p))
 		campuri.extend(driver)
 		if final:
@@ -357,10 +430,25 @@ class JurnalZapAudio:
 		s["i"] += 1
 		# Daca bucla UI a intarziat, sarim probele ratate; nu inventam trecutul
 		# si nu scriem rafale de randuri cu aceeasi citire.
-		while s["i"] < len(TIMPI_MS) - 1 and TIMPI_MS[s["i"]] <= dt:
+		while s["i"] < len(timpi) - 1 and timpi[s["i"]] <= dt:
 			s["i"] += 1
-		ramase = TIMPI_MS[s["i"]] - round((_monoton() - s["t0"]) * 1000)
+		ramase = timpi[s["i"]] - round((_monoton() - s["t0"]) * 1000)
 		self.ceas.start(max(1, ramase), True)
+
+	@_sigur
+	def laInregistrare(self, nav, ref_inregistrare):
+		"""O inregistrare tocmai a pornit (RecordTimer): o serie de 30 s pe canalul privit, daca e un canal DVB live.
+		Referintele se compara aici si nu se scriu in jurnal."""
+		if not PORNIT or nav is None:
+			return
+		privit = nav.getCurrentlyPlayingServiceReference()
+		acelasi = False
+		try:
+			acelasi = privit is not None and ref_inregistrare is not None and \
+				privit.toCompareString() == ref_inregistrare.toCompareString()
+		except Exception:
+			acelasi = False
+		self.incepe(nav, "acelasi_canal" if acelasi else "alt_canal")
 
 
 _jurnal = JurnalZapAudio()
@@ -372,6 +460,17 @@ def incepe(nav=None):
 			import NavigationInstance
 			nav = NavigationInstance.instance
 		_jurnal.incepe(nav)
+	except Exception:
+		_jurnal._eroare()
+
+
+def laInregistrare(ref_inregistrare=None, nav=None):
+	"""Din RecordTimer, dupa ce record_service.start() a mers."""
+	try:
+		if nav is None:
+			import NavigationInstance
+			nav = NavigationInstance.instance
+		_jurnal.laInregistrare(nav, ref_inregistrare)
 	except Exception:
 		_jurnal._eroare()
 

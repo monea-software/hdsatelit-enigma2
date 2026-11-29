@@ -2,9 +2,24 @@
 # Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Converter/VtiInfo.py.
 # Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
 # 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
+# Schimbat de HD Satelit (CAS2, 28.11.2026): /tmp/ecm.info se ia din memoria comuna Components/HdsEcm.text (nu se mai deschide la
+# fiecare bataie); config.misc.ecm_info si config.softcam.hideServerName, pe care imaginea nu le are, se citesc cu paza (ca in
+# Tools/GetEcmInfo.py), cu valorile din fabrica ale OE-Alliance (Nu): textul EcmInfo cadea la fiecare bataie cu AttributeError.
 from enigma import iPlayableService, iServiceInformation
 
+from Components import HdsEcm
 from Components.config import config
+
+
+def _setare(cale, implicit=False):
+	"""Valoarea config.<cale> sau `implicit` cand imaginea n-o are."""
+	try:
+		el = config
+		for parte in cale.split("."):
+			el = getattr(el, parte)
+		return bool(el.value)
+	except (AttributeError, KeyError):
+		return implicit
 from Components.Element import cached
 from Components.Converter.Converter import Converter
 from Components.Converter.Poll import Poll
@@ -41,14 +56,13 @@ class VtiInfo(Poll, Converter):
 			frontendInfo = service.frontendInfo()
 			if frontendInfo:
 				try:
-					with open(f"/tmp/ecm{frontendInfo.getAll(False).get('tuner_number')}.info") as fd:
-						ecm = fd.readlines()
+					t = HdsEcm.text(f"/tmp/ecm{frontendInfo.getAll(False).get('tuner_number')}.info")
 				except Exception:
-					try:
-						with open("/tmp/ecm.info") as fd:
-							ecm = fd.readlines()
-					except OSError:
-						pass
+					t = None
+				if t is None:
+					t = HdsEcm.text()
+				if t is not None:
+					ecm = t.splitlines(True)
 			for line in ecm or ():
 				index = line.lower().find("msec")
 				if index != -1:
@@ -63,7 +77,7 @@ class VtiInfo(Poll, Converter):
 							end = line.find(",")
 							if end != -1:
 								info["caid"] = line[start + 5:end]
-			if info.get("from") and config.softcam.hideServerName.value:
+			if info.get("from") and _setare("softcam.hideServerName"):
 				info["from"] = "•" * len(info["from"])
 		return info
 
@@ -90,7 +104,7 @@ class VtiInfo(Poll, Converter):
 			info = service.info()
 			match self.type:
 				case self.ECMINFO:
-					if config.misc.ecm_info.value and info and info.getInfoObject(iServiceInformation.sCAIDs):
+					if _setare("misc.ecm_info") and info and info.getInfoObject(iServiceInformation.sCAIDs):
 						ecmInfo = self.ecmfile()
 						if ecmInfo:
 							caid = f"CAID: {ecmInfo.get('caid', '').lstrip('0x').upper().zfill(4)}"

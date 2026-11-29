@@ -55,12 +55,17 @@ public:
 	}
 	eFixedMessagePump(eMainloop *context, int mt): eMessagePump(mt)
 	{
+		/* HDSatelit (FXC1): pipe() cazut (EMFILE) = fd -1; fara notificator pe -1 (al doilea dadea ASSERT in ebase.cpp).
+		   Pompa ramane muta (send scrie in -1 si intoarce eroare), ca in eMessagePump. */
+		if (getOutputFD() < 0)
+			return;
 		sn=eSocketNotifier::create(context, getOutputFD(), eSocketNotifier::Read);
 		CONNECT(sn->activated, eFixedMessagePump<T>::do_recv);
 		sn->start();
 	}
 	void start() { if (sn) sn->start(); }
 	void stop() { if (sn) sn->stop(); }
+	bool merge() const { return sn; } /* HDSatelit (FXC1): false = pipe() a cazut, pompa nu duce niciun mesaj */
 };
 #endif
 
@@ -82,6 +87,8 @@ public:
 	ePythonMessagePump()
 		:eMessagePump(1)
 	{
+		if (getOutputFD() < 0) /* HDSatelit (FXC1): pipe() cazut, ca la eFixedMessagePump */
+			return;
 		sn=eSocketNotifier::create(eApp, getOutputFD(), eSocketNotifier::Read);
 		CONNECT(sn->activated, ePythonMessagePump::do_recv);
 		sn->start();

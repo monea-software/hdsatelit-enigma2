@@ -117,6 +117,12 @@ MOTOR_PE_ZI = 12
 # hds-decodor). Un singur fisier, deci cel mult o data pe pachet: practic in fiecare pachet in care s-a schimbat.
 JURNALE_HDMI = ("hds-hdmi.log",)
 HDMI_PE_ZI = 6
+# o inregistrare de la ultimul pachet (hds-inregistrari.log schimbat): jurnalul inregistrarilor si al decodorului pleaca pe
+# locul lor, langa celelalte (SF8008 0.7.9, 26.11.2026: sunetul canalului privit a pierit la REC pe acelasi canal codat, iar
+# in pachetele omului nu erau nici hds-inregistrari.log, nici hds-decodor.log, deci nu se vedea clipa in care a pierit).
+# Fara o inregistrare noua cele doua merg ca pana acum, printre cele obisnuite.
+JURNALE_INREGISTRARE = ("hds-inregistrari.log", "hds-decodor.log")
+INREGISTRARE_PE_ZI = 12
 PAZNIC_RANDURI = 1000
 ECRANE_MAX = 150
 MESAJE_PE_ZI = 10
@@ -1225,6 +1231,8 @@ def curataExceptie(text):
 _CDATA_JURNAL = re.compile(r"<enigma2crashlog>\s*<!\[CDATA\[(.*?)\]\]>\s*</enigma2crashlog>", re.S)
 _VERSIUNE_XML = re.compile(r"<version>(.*?)</version>", re.S)
 _DATA_XML = re.compile(r"<crashdate>(.*?)</crashdate>", re.S)
+# FXC1 (0.8.0): stiva firului care a cazut, scrisa de main/bsod.cpp dupa jurnal (caderile native si eFatal)
+_CDATA_STIVA = re.compile(r"<enigma2stiva>\s*<!\[CDATA\[(.*?)\]\]>\s*</enigma2stiva>", re.S)
 
 
 def felJurnal(nume, text):
@@ -1248,6 +1256,9 @@ def felJurnal(nume, text):
 			parti.append(m.group(1).replace("]]]]><![CDATA[>", "]]>"))
 		else:
 			parti.append(text.split("<image>")[0])
+		stiva = _CDATA_STIVA.search(text)
+		if stiva:
+			parti.append(stiva.group(1).replace("]]]]><![CDATA[>", "]]>"))
 		return "nucleu", "\n".join(parti)
 	if nume.startswith("hds-actualizari") or nume.startswith("hds-actualizare"):
 		return "actualizare", text
@@ -1322,6 +1333,17 @@ def esteMotor(nume):
 def esteHdmi(nume):
 	"""Jurnalul HDMI: modul aplicat, conectarea televizorului, trecerea (limita HDMI_PE_ZI, langa celelalte)."""
 	return nume in JURNALE_HDMI
+
+
+def inregistrareRecenta(nume_schimbate):
+	"""hds-inregistrari.log s-a schimbat de la ultimul pachet (o inregistrare a pornit, s-a oprit sau a cazut;
+	HdsJurnalInregistrari scrie la fiecare). `nume_schimbate`: numele jurnalelor noi sau schimbate ale pachetului."""
+	return JURNALE_INREGISTRARE[0] in nume_schimbate
+
+
+def esteInregistrare(nume, recenta):
+	"""Jurnalele inregistrarii si decodorului cand o inregistrare e din ultima ora (limita INREGISTRARE_PE_ZI)."""
+	return bool(recenta) and nume in JURNALE_INREGISTRARE
 
 
 # stivele firelor Python ale enigma2 (faulthandler, scrise de paznic inainte sa opreasca o interfata care nu mai
@@ -1410,11 +1432,13 @@ def culegeJurnale(stare, dosar_logs=None, cale_paznic=None, acum=None, maxim=JUR
 		stare["rare_azi"] = 0
 		stare["motor_azi"] = 0
 		stare["hdmi_azi"] = 0
+		stare["inregistrare_azi"] = 0
 	ramase = max(0, maxim - int(stare.get("jurnale_azi", 0)))
 	ramase_caderi = max(0, CADERI_PE_ZI - int(stare.get("caderi_azi", 0)))
 	ramase_rare = max(0, RARE_PE_ZI - int(stare.get("rare_azi", 0)))
 	ramase_motor = max(0, MOTOR_PE_ZI - int(stare.get("motor_azi", 0)))
 	ramase_hdmi = max(0, HDMI_PE_ZI - int(stare.get("hdmi_azi", 0)))
+	ramase_inregistrare = max(0, INREGISTRARE_PE_ZI - int(stare.get("inregistrare_azi", 0)))
 	noi = []
 	try:
 		nume_fisiere = os.listdir(dosar_logs)
@@ -1436,16 +1460,21 @@ def culegeJurnale(stare, dosar_logs=None, cale_paznic=None, acum=None, maxim=JUR
 		noi.append((st.st_mtime, nume, cale_fisier, semn))
 	# intai caderile si blocajele (limita lor), apoi jurnalele obisnuite (limita lor); in fiecare grup, cele mai noi intai
 	noi.sort(key=lambda x: (not esteCadere(x[1]), -x[0]))
+	# o inregistrare de la ultimul pachet incoace (jurnalul ei s-a schimbat), oricat de demult a fost trimis acela: la Catalin
+	# pachetul urmator a venit la ~20 de ore dupa REC
+	recenta = inregistrareRecenta([x[1] for x in noi])
 	jurnale = []
-	obisnuite = caderi = rare = motor = hdmi = 0
+	obisnuite = caderi = rare = motor = hdmi = inregistrare = 0
 	for mtime, nume, cale_fisier, semn in noi:
 		cadere = esteCadere(nume)
 		rar = not cadere and esteRar(nume)
 		de_motor = not cadere and not rar and esteMotor(nume)
 		de_hdmi = not cadere and not rar and not de_motor and esteHdmi(nume)
+		de_inregistrare = not cadere and not rar and not de_motor and not de_hdmi and esteInregistrare(nume, recenta)
 		if ((cadere and caderi >= ramase_caderi) or (rar and rare >= ramase_rare) or
 				(de_motor and motor >= ramase_motor) or (de_hdmi and hdmi >= ramase_hdmi) or
-				(not cadere and not rar and not de_motor and not de_hdmi and obisnuite >= ramase)):
+				(de_inregistrare and inregistrare >= ramase_inregistrare) or
+				(not cadere and not rar and not de_motor and not de_hdmi and not de_inregistrare and obisnuite >= ramase)):
 			continue
 		crash = nume.startswith("enigma2_crash_")
 		text = _citesteCadere(cale_fisier) if crash else _citesteCoada(cale_fisier, 4 * JURNAL_MAX)
@@ -1473,6 +1502,8 @@ def culegeJurnale(stare, dosar_logs=None, cale_paznic=None, acum=None, maxim=JUR
 			motor += 1
 		elif de_hdmi:
 			hdmi += 1
+		elif de_inregistrare:
+			inregistrare += 1
 		else:
 			obisnuite += 1
 	# numele care nu mai exista ies din stare
@@ -1487,6 +1518,7 @@ def culegeJurnale(stare, dosar_logs=None, cale_paznic=None, acum=None, maxim=JUR
 	stare["rare_azi"] = int(stare.get("rare_azi", 0)) + rare
 	stare["motor_azi"] = int(stare.get("motor_azi", 0)) + motor
 	stare["hdmi_azi"] = int(stare.get("hdmi_azi", 0)) + hdmi
+	stare["inregistrare_azi"] = int(stare.get("inregistrare_azi", 0)) + inregistrare
 	return {"jurnale": jurnale, "paznic": paznic}
 
 
@@ -2780,7 +2812,8 @@ class Lucru(threading.Thread):
 				stare = citesteStare()
 				self.puse = culegeSiPune(inst, self.sarcini, stare, self.es, self.utilizare_, self.pornire_s,
 					self.reporniri, cerut=not self.auto_zilnic and len(self.sarcini) > 1)
-				chei = ("jurnale", "jurnale_zi", "jurnale_azi", "caderi_azi", "rare_azi", "motor_azi", "hdmi_azi", "paznic",
+				chei = ("jurnale", "jurnale_zi", "jurnale_azi", "caderi_azi", "rare_azi", "motor_azi", "hdmi_azi",
+					"inregistrare_azi", "paznic",
 					"canale_semn", "receptor_suma", "probe_suma", "ultim")
 				auto = self.auto_zilnic
 

@@ -160,9 +160,25 @@ CXXFLAGS:append:h8se = " -DHDS_FARA_MEMORIE_ES=1"
 # REL80 (28.11.2026): 0.8.0 se publica cu imaginile intregi din lant (enigma2 0.8.0+git0+4d3bb21c95-r0) si cu o actualizare a
 # bazei 0.8.0 din varful de dupa lant: PR r1 (r2 pe ZGEMMA) face pachetul nou sa treaca peste cel din imagine oricum ar iesi
 # prefixul hash-ului git (opkg compara hash-ul ca text si cifre: 3f... ar fi mai vechi decat 4d...).
-PR = "r1"
-PR:h8 = "r2"
-PR:h8se = "r2"
+# UPD2 (28.11.2026): Actualizarea 2 de 0.8.0 (varful de dupa HBL3): PR r2 (r3 pe ZGEMMA) trece peste r1 din feed si r2 din imaginile ZGEMMA.
+PR = "r2"
+PR:h8 = "r3"
+PR:h8se = "r3"
+# UPD2 (28.11.2026): PR-ul NU ajunge: opkg compara intai versiunea (PV), iar acolo hash-ul git e text: 0.8.0+git0+a1cb8819c8 iese
+# MAI VECHI decat 0.8.0+git0+c5710f67b5 (a < c), deci actualizarea n-ar fi luat pachetul. Versiunea din pachet (PKGV) primeste
+# numaratoarea git 1 in loc de 0: 0.8.0+git1+a1cb8819c8-r2 > 0.8.0+git0+c5710f67b5-r1. In 6.0 PV e 0.8.0+git, iar hash-ul il lipeste
+# package_setup_pkgv ("+git${PRSERV_PV_AUTOINC}+<hash>", 0 fara server PR), deci numaratoarea se pune dupa el. Inceputul ramane
+# 0.8.0+git (HdsActualizari arata omului partea dinaintea lui +git); PV ramane (AC_INIT, /etc/image-version, garda de mai jos).
+# La 0.8.1 blocul se scoate (0.8.1+git0 > 0.8.0+git1).
+python package_setup_pkgv:append() {
+    v = d.getVar('PKGV', False)
+    if '+git${PRSERV_PV_AUTOINC}+' in v:
+        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git1+', 1))
+    elif '+gitAUTOINC+' in v:
+        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git1+', 1))
+    else:
+        bb.fatal('UPD2: PKGV fara +git<numar>+: %s' % v)
+}
 do_configure:append:h8() {
 	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
 		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"

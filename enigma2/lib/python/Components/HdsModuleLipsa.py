@@ -455,6 +455,12 @@ def porneste(session):
 		HdsSrvid.porneste()
 	except Exception as e:
 		_jurnal("HdsSrvid: %r" % (e,))
+	try:
+		# 0.8.0 (CAS1): ordinea sistemelor de acces invatata pe canal (Components/HdsOrdineAcces.py)
+		from Components import HdsOrdineAcces
+		HdsOrdineAcces.porneste(session)
+	except Exception as e:
+		_jurnal("HdsOrdineAcces: %r" % (e,))
 	if _coada:
 		_programeaza(INTARZIERE_PORNIRE_MS)
 

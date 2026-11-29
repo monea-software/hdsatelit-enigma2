@@ -186,6 +186,44 @@ def stare(cale=None, acum=None):
 	return _stare["val"]
 
 
+# ---------------------------------------------------------------- textul brut, pentru convertoarele temelor straine
+# CAS2 (28.11.2026): convertoarele aduse pentru temele altor imagini (Converter/ExtremeInfo, Converter/VtiInfo) deschideau
+# fisierul la fiecare indicator si la fiecare bataie (ExtremeInfo la 500 ms, cate o deschidere pentru fiecare indicator de sistem,
+# intai /tmp/ecm<tuner>.info, care de obicei lipseste). text() le da acelasi text, dintr-o memorie comuna: un stat cel mult o data
+# la TINUT_TEXT_S pe fisier si o citire numai cand s-au schimbat data sau marimea. Ce arata tema ramane acelasi.
+TINUT_TEXT_S = 0.25
+TEXT_MAXIM = 65536
+_texte = {}
+
+
+def text(cale=None, acum=None):
+	"""Textul fisierului `cale` (implicit FISIER) sau None cand lipseste; din memorie cat nu s-a schimbat."""
+	cale = cale or FISIER
+	acum = time.time() if acum is None else acum
+	m = _texte.get(cale)
+	if m is not None and 0.0 <= acum - m[0] < TINUT_TEXT_S:
+		return m[2]
+	try:
+		st = os.stat(cale)
+		sig = (st.st_mtime, st.st_size)
+	except Exception:
+		sig = None
+	if sig is None:
+		val = None
+	elif m is not None and m[1] == sig:
+		val = m[2]
+	else:
+		try:
+			with open(cale, "rb") as f:
+				val = f.read(TEXT_MAXIM).decode("utf-8", "replace")
+		except Exception:
+			val, sig = None, None
+	if cale not in _texte and len(_texte) >= 16:
+		_texte.clear()
+	_texte[cale] = (acum, sig, val)
+	return val
+
+
 def instantaneu():
 	"""Copy of the last stare() result for the standard file, from memory only: no stat, open or read."""
 	try:

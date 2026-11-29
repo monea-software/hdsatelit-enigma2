@@ -5,6 +5,14 @@ class SubtitleDisplay(Screen):
 	# the window of the subtitles (the service puts an eSubtitleWidget in it)
 	def __init__(self, session, *args, **kwargs):
 		Screen.__init__(self, session, *args, **kwargs)
+		# API1 (0.8.0): temele facute pentru alte imagini pun in ecran un text cu numele subtitles; la noi subtitrarea o deseneaza
+		# nucleul (eSubtitleWidget), deci elementul ramane ascuns si temei nu-i mai lipseste nimic (hd_glass17, MaxyPro: 14 receptoare)
+		try:
+			from Components.Label import Label
+			self["subtitles"] = Label()
+			self.onLayoutFinish.append(self["subtitles"].hide)
+		except Exception as e:
+			print("[SubtitleDisplay] the subtitles element of other themes was not set: %s" % e)
 		# HDSatelit: the look of the text subtitles chosen by the user (Components/HdsSubtitrariAspect.py:
 		# font, weight, size and color of the letters, outline, shadow, background, height, line spacing), set before
 		# the first subtitle. Never stops the subtitles.

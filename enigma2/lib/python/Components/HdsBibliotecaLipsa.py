@@ -523,22 +523,100 @@ def dupaCadereModul(fel, sufix):
 		return []
 
 
-def verificaAlese():
-	"""La pornirea interfetei: modulul ales al fiecarui fel, daca nu ruleaza si ii lipseste o biblioteca din feed."""
+# OPT1 (0.8.0, Eduard 28.11.2026 08:58, „din jurnale facem si optimizarea”): verificaAlese tinea firul interfetei la fiecare pornire,
+# masurat in jurnalele trimise de receptoare: 215 receptoare, mediana 6 s, pana la 53 s (cadrul de jos al tuturor randurilor
+# „firul principal ocupat” cu HdsInterfeteCam/HdsModuleAcces: HdsModuleLipsa.porneste -> verificaAlese). Citea pe firul enigma2
+# /etc/init.d, scripturile modulelor (de doua ori), tot /proc (pornite), antetele ELF si toate info/*.list (legaturiStraine), cat
+# lucreaza celelalte fire ale pornirii (fiecare apel de sistem asteapta lacatul Python). Acum citirile merg pe un fir
+# (HdsModuleAcces.CitirePeFir); punerea in coada (HdsModuleLipsa.cereBiblioteca, care schimba coada si porneste un eTimer) ramane
+# pe firul enigma2, in apelul inapoi. Acelasi rezultat: aceleasi pachete, in aceeasi ordine, cu aceeasi pornire din nou dupa
+# instalare; coada pornea si inainte la PAS_URMATOR_MS dupa cerere (_stare["pornit"] e pus inainte de verificaAlese). Cu RADACINA
+# pusa (probele de pe PC) citirea ramane pe loc, ca rezultatul sa se vada imediat.
+_citiriAlese = []   # CitirePeFir in curs, tinute pana la apelul inapoi (ceasul lor nu are alt stapan)
+
+
+def _aleseFaraBiblioteci():
+	"""Numai citiri (merge pe un fir): [(fel, sufix, [(calea programului, [(biblioteca, pachet)])])] pentru modulul ales al
+	fiecarui fel care nu ruleaza, cu bibliotecile din harta care ii lipsesc (lipsa()). Arunca la o eroare (o prinde chematorul)."""
+	try:
+		from Components.HdsModuleAcces import SistemAcces, citeste, feluri
+	except ImportError:
+		from HdsModuleAcces import SistemAcces, citeste, feluri
+	sistem = SistemAcces(RADACINA or "/")
+	rez = []
+	for fel in feluri(sistem):
+		st = citeste(sistem, fel)
+		e = st.ales_emulator()
+		if e is None or e.pids:
+			continue
+		try:
+			cai = [(cale, lipsa(cale)) for cale in _executabileModul(fel, e.sufix)]
+		except Exception as eroare:
+			_jurnal("dupaCadereModul: %r" % (eroare,))
+			continue
+		rez.append((fel, e.sufix, cai))
+	return rez
+
+
+def _cereAlese(alese):
+	"""Pe firul enigma2: pachetele puse in coada pentru `alese` (din _aleseFaraBiblioteci), ca dupaCadereModul: dupa o
+	instalare reusita modulul porneste din nou. -> [pachete puse]"""
 	try:
 		try:
-			from Components.HdsModuleAcces import SistemAcces, citeste, feluri
+			from Components import HdsModuleLipsa
 		except ImportError:
-			from HdsModuleAcces import SistemAcces, citeste, feluri
-		sistem = SistemAcces(RADACINA or "/")
-		puse = []
-		for fel in feluri(sistem):
-			st = citeste(sistem, fel)
-			e = st.ales_emulator()
-			if e is None or e.pids:
-				continue
-			puse += dupaCadereModul(fel, e.sufix)
-		return puse
+			import HdsModuleLipsa
+	except Exception as e:
+		_jurnal("cerePentru: %r" % (e,))
+		return []
+	puse = []
+	for fel, sufix, cai in alese or []:
+		def din_nou(fel=fel, sufix=sufix):
+			_pornesteDinNou(fel, sufix)
+		try:
+			for cale, lipsuri in cai:
+				for bib, _pachet in lipsuri:
+					p = HdsModuleLipsa.cereBiblioteca(bib, cale, sufix, dupa=din_nou)
+					if p and p not in puse:
+						puse.append(p)
+		except Exception as e:
+			_jurnal("cerePentru: %r" % (e,))
+	return puse
+
+
+def verificaAlese(cititor=None):
+	"""La pornirea interfetei: modulul ales al fiecarui fel, daca nu ruleaza si ii lipseste o biblioteca din feed. Pe receptor
+	citirea merge pe un fir (OPT1, sus) si intoarce [] pe loc; pachetele intra in coada cand se termina citirea. Cu RADACINA
+	(probe) sau fara enigma: pe loc, intoarce pachetele puse. `cititor`: o clasa CitirePeFir de proba."""
+	try:
+		try:
+			from Components import HdsModuleAcces as M
+		except ImportError:
+			import HdsModuleAcces as M
+		if cititor is None and (RADACINA or not M.citire_pe_fir(M.SistemAcces(RADACINA or "/"))):
+			return _cereAlese(_aleseFaraBiblioteci())
+		try:
+			c = (cititor or M.CitirePeFir)()
+		except Exception:
+			return _cereAlese(_aleseFaraBiblioteci())
+		_citiriAlese.append(c)
+
+		def gata(rezultat, eroare):
+			if c in _citiriAlese:
+				_citiriAlese.remove(c)
+			if eroare is not None:
+				_jurnal("verificaAlese: %r" % (eroare,))
+				return
+			_cereAlese(rezultat)
+		try:
+			c.porneste(_aleseFaraBiblioteci, gata)
+		except Exception as e:
+			# fara eTimer (de pilda o proba fara enigma): pe loc, ca inainte
+			if c in _citiriAlese:
+				_citiriAlese.remove(c)
+			_jurnal("verificaAlese pe fir: %r" % (e,))
+			return _cereAlese(_aleseFaraBiblioteci())
+		return []
 	except Exception as e:
 		_jurnal("verificaAlese: %r" % (e,))
 		return []

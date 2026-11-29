@@ -37,6 +37,28 @@ MOUNTS_FILE = "/proc/mounts"
 
 _OCTAL = re.compile(r"\\([0-7]{3})")
 
+def _blocuri():
+	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
+	<fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+	import sys
+	m = sys.modules.get("hds_block_devices")
+	if m is not None:
+		return m
+	try:
+		from Tools import BlockDevices as m
+		if hasattr(m, "sysBlockPath"):
+			return m
+	except ImportError:
+		pass
+	import importlib.util
+	baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Tools", "BlockDevices")
+	spec = importlib.util.spec_from_file_location("hds_block_devices", baza + (".py" if os.path.exists(baza + ".py") else ".pyc"))
+	m = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(m)
+	sys.modules["hds_block_devices"] = m
+	return m
+
+
 def _octal(s):
 	# /proc/mounts writes spaces and tabs in paths as octal escapes (a space is backslash 040)
 	return _OCTAL.sub(lambda m: chr(int(m.group(1), 8)), s)
@@ -74,7 +96,8 @@ def _usbDisk(device):
 	if not name:
 		return False
 	try:
-		return "/usb" in os.path.realpath("/sys/block/" + name)
+		# 0.8.0 (MNT1): pe sysfs-ul vechi (Vu+ Duo2) /sys/block/sda e un dosar adevarat; locul vine din .../device
+		return "/usb" in _blocuri().physicalBlockPath(os.path.realpath("/sys/block/" + name))
 	except OSError:
 		return False
 

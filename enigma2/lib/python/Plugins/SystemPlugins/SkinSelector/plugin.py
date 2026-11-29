@@ -9,6 +9,7 @@ from Components.ActionMap import NumberActionMap
 from Components.Pixmap import Pixmap
 from Components.Sources.StaticText import StaticText
 from Components.MenuList import MenuList
+from Components.Sources.List import List
 from Components.config import config, configfile
 # the list, the preview, the choice, the safe start and the menu layout are shared with the web interface (/skin):
 # Components/HdsSkinuri.py
@@ -52,6 +53,13 @@ class SkinSelector(Screen):
 			self["introduction"] = StaticText(HdsSkinuri.textStareTema(_) or _("Aplică acum repornește interfața. La următoarea pornire păstrează alegerea fără repornire."))
 		self["SkinList"] = MenuList(self.skinlist)
 		self["Preview"] = Pixmap()
+		# API1 (0.8.0): temele facute pentru alte imagini dau ecranul de alegere cu lista "skins" (sablon pe randuri: 1 = numele,
+		# 2 = semnul), poza "preview" si textul "description" (Aglare-FHD, Luka-FHD, MaxyPro, CreamLineFHD: ~35 de
+		# receptoare treceau pe ecranul nostru). Se tin la zi impreuna cu ale noastre; ecranul lucreaza cu lista pe care o
+		# deseneaza tema (hdsListeEchivalente, Components/HdsTemaExterna.motivEcran).
+		self["skins"] = List(self._randuriTema())
+		self["preview"] = Pixmap()
+		self["description"] = StaticText(self["introduction"].getText())
 		# HDSatelit: aspectul meniului (lista sau dale) pe tasta galbena; meniul ramane deocamdata lista (Screens/Menu.py)
 		self["key_yellow"] = StaticText("")
 		self._actualizeazaAspectMeniu()
@@ -86,9 +94,53 @@ class SkinSelector(Screen):
 			print("[SkinSelector] temele incomplete: %s" % e)
 		return lista
 
+	hdsListeEchivalente = (("SkinList", "skins"),)
+
+	def _randuriTema(self):
+		# 0 cheia de ordine, 1 numele, 2 semnul, 3 dosarul, 4 fisierul, 5 rezolutia, 6 poza, 7 numele cu semnul (forma de acolo)
+		rez = []
+		for x in self.skinlist:
+			nume = self.incomplete.get(x, x)
+			try:
+				fisier = HdsSkinuri.fisier(nume)
+			except Exception:
+				fisier = ""
+			rez.append((str(x).upper(), x, "", nume, fisier, "", "", x))
+		return rez
+
+	def _peTema(self):
+		"""True cand pe ecran e lista "skins" a temei (lista noastra nu are fereastra)."""
+		return self["SkinList"].instance is None and "skins" in self
+
+	def _lista_activa(self):
+		return self["skins"] if self._peTema() else self["SkinList"]
+
+	def _index(self):
+		return (self["skins"].getIndex() or 0) if self._peTema() else self["SkinList"].getSelectionIndex()
+
+	def _laIndex(self, idx):
+		if self._peTema():
+			self["skins"].setIndex(idx)
+		else:
+			self["SkinList"].moveToIndex(idx)
+
+	def _ales(self):
+		if self._peTema():
+			r = self["skins"].getCurrent()
+			return r[1] if r else None
+		return self["SkinList"].getCurrent()
+
+	def _text(self, text):
+		self["introduction"].setText(text)
+		self["description"].setText(text)
+
+	def _listaNoua(self):
+		self["SkinList"].setList(self.skinlist)
+		self["skins"].setList(self._randuriTema())
+
 	def _curent(self):
 		"""(dosarul temei de pe randul ales, e incompleta)"""
-		x = self["SkinList"].getCurrent()
+		x = self._ales()
 		if x in self.incomplete:
 			return self.incomplete[x], True
 		return x, False
@@ -101,7 +153,28 @@ class SkinSelector(Screen):
 		HdsSkinuri.comutaAspect(config)
 		self._actualizeazaAspectMeniu()
 
+	def _ascundeDubluri(self):
+		"""API1: o tema care deseneaza ambele forme (tema HD Satelit are SkinList si skins, Preview si preview,
+		introduction si description, fiecare cu conditional) ar arata lista, poza si textul de doua ori: ramane forma noastra."""
+		def ascunde(element, vazute):
+			if id(element) in vazute:
+				return
+			vazute.add(id(element))
+			if getattr(element, "instance", None) is not None and hasattr(element, "hide"):
+				element.hide()
+			for jos in getattr(element, "downstream_elements", ()):
+				ascunde(jos, vazute)
+		if self["SkinList"].instance is not None:
+			for nume in ("skins", "description"):
+				ascunde(self[nume], set())
+		if self["Preview"].instance is not None and self["preview"].instance is not None:
+			self["preview"].hide()
+
 	def layoutFinished(self):
+		try:
+			self._ascundeDubluri()
+		except Exception as e:
+			print("[SkinSelector] formele duble: %s" % e)
 		tmp = HdsSkinuri.curent(config)
 		if tmp is not None:
 			idx = 0
@@ -110,7 +183,7 @@ class SkinSelector(Screen):
 					break
 				idx += 1
 			if idx < len(self.skinlist):
-				self["SkinList"].moveToIndex(idx)
+				self._laIndex(idx)
 		self._planuriStergere()
 		self.loadPreview()
 
@@ -137,7 +210,7 @@ class SkinSelector(Screen):
 		# planul se face din nou acum: intre timp tema poate fi fost stearsa sau aleasa din pagina web
 		p = HdsTemaStergere.planCurent(nume, config, self.root, _)
 		if not p["poate"]:
-			self["introduction"].setText(p["motiv"])
+			self._text(p["motiv"])
 			return
 		self.deSters = p
 		if p["fel"] == HdsTemaStergere.FEL_PACHET and not p["pe_ecran"]:
@@ -146,11 +219,11 @@ class SkinSelector(Screen):
 			from Components.Ipkg import opkgArguments
 			motiv = L.motivOcupat(None)
 			if motiv is not None:
-				self["introduction"].setText(motiv[0])
+				self._text(motiv[0])
 				return
 			plan, eroare = HdsTemaStergere.planPachet(p, argumente=opkgArguments, traducere=_)
 			if plan is None:
-				self["introduction"].setText(eroare[0])
+				self._text(eroare[0])
 				return
 			from Screens.HdsExtensii import HdsExtensiiActiune
 			plan.setdefault("titluri", L.titluri(L.catalogLaZi() or L.incarcaCatalog()))
@@ -167,7 +240,7 @@ class SkinSelector(Screen):
 		if p["pe_ecran"]:
 			# tema de pe ecran: interfata trece pe tema urmatoare, iar tema se sterge la pornire (HdsTemaStergere.laPornire)
 			if not HdsTemaStergere.programeaza(p, config):
-				self["introduction"].setText(HdsSkinuri.textMotiv(HdsSkinuri.MOTIV_SCRIERE, "", _))
+				self._text(HdsSkinuri.textMotiv(HdsSkinuri.MOTIV_SCRIERE, "", _))
 				return
 			configfile.save()
 			self.session.open(TryQuitMainloop, 3)
@@ -190,30 +263,30 @@ class SkinSelector(Screen):
 
 	def _dupaStergere(self, mesaj):
 		"""lista se reface, selectia trece pe randul vecin"""
-		idx = self["SkinList"].getSelectionIndex()
+		idx = self._index()
 		self.skinlist = self._lista()
-		self["SkinList"].setList(self.skinlist)
+		self._listaNoua()
 		if self.skinlist:
-			self["SkinList"].moveToIndex(max(0, min(idx, len(self.skinlist) - 1)))
+			self._laIndex(max(0, min(idx, len(self.skinlist) - 1)))
 		self._planuriStergere()
 		self.loadPreview()
 		if mesaj:
-			self["introduction"].setText(mesaj)
+			self._text(mesaj)
 
 	def up(self):
-		self["SkinList"].up()
+		self._lista_activa().up()
 		self.loadPreview()
 
 	def down(self):
-		self["SkinList"].down()
+		self._lista_activa().down()
 		self.loadPreview()
 
 	def left(self):
-		self["SkinList"].pageUp()
+		self._lista_activa().pageUp()
 		self.loadPreview()
 
 	def right(self):
-		self["SkinList"].pageDown()
+		self._lista_activa().pageDown()
 		self.loadPreview()
 
 	def info(self):
@@ -222,13 +295,21 @@ class SkinSelector(Screen):
 
 
 	def ok(self, acum=True):
-		nume = self["SkinList"].getCurrent()
+		lista = self["SkinList"]
+		if getattr(lista, "instance", 1) is None and "skins" in self:  # API1: lista temei e pe ecran
+			rand = self["skins"].getCurrent()
+			nume = rand[1] if rand else None
+		else:
+			nume = self["SkinList"].getCurrent()
 		if not nume:
 			return
 		incomplete = getattr(self, "incomplete", None) or {}
 		if nume in incomplete:
-			self["introduction"].setText(_("Tema %s e incompletă: lipsește skin.xml, deci nu se mai poate folosi. Tasta "
-				"roșie șterge ce a rămas din ea.") % incomplete[nume])
+			text = _("Tema %s e incompletă: lipsește skin.xml, deci nu se mai poate folosi. Tasta "
+				"roșie șterge ce a rămas din ea.") % incomplete[nume]
+			self["introduction"].setText(text)
+			if "description" in self:
+				self["description"].setText(text)
 			return
 		print("Skinselector: Selected Skin: " + self.root + HdsSkinuri.fisier(nume))
 		bun, mesaj, avertisment = HdsSkinuri.alege(nume, config, self.root, _)
@@ -237,7 +318,10 @@ class SkinSelector(Screen):
 			return
 		configfile.save()
 		text = _("Skinul %s este păstrat pentru următoarea pornire a interfeței.") % nume
-		self["introduction"].setText((avertisment + "\n" + text) if avertisment else text)
+		text = (avertisment + "\n" + text) if avertisment else text
+		self["introduction"].setText(text)
+		if "description" in self:  # API1: textul ecranului temelor altor imagini
+			self["description"].setText(text)
 		if acum:
 			self.restartGUI(True)
 
@@ -263,10 +347,14 @@ class SkinSelector(Screen):
 				poza = skin.incarcaPixmapScalat(self.previewPath, max(1, int(round(m[0] * fx))), max(1, int(round(m[1] * fy))))
 		except Exception as e:
 			print("[SkinSelector] poza skinului ramane la marimea ei: %s" % e)
+		# API1: poza in fereastra pe care o are tema (Preview la noi, preview la temele altor imagini)
+		fereastra = self["Preview"].instance or self["preview"].instance
+		if fereastra is None:
+			return
 		if poza is not None:
-			self["Preview"].instance.setPixmap(poza)
+			fereastra.setPixmap(poza)
 		else:
-			self["Preview"].instance.setPixmapFromFile(self.previewPath)
+			fereastra.setPixmapFromFile(self.previewPath)
 
 	def restartGUI(self, answer = False):
 		# HDSatelit: intrebarea inchisa fara raspuns (de pilda de o proba) = Nu, fara TypeError in callback

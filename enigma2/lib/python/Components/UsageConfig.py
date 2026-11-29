@@ -514,6 +514,45 @@ def InitUsageConfig():
 			config.misc.hds_fluxuri_retea_acasa, config.misc.hds_streamrelay_icam, config.misc.hds_streamrelay_icam_caid):
 		_el.hdsStare = _stareStreamRelay
 	_mutaSetarileVechi()
+	# 0.8.0 (CAS1, Eduard 28.11.2026, dupa AS270): ordinea sistemelor de acces invatata pe canal (Components/HdsOrdineAcces.py).
+	# Da din fabrica: cand o regula „P:” din fisierul <x>.dvbapi al omului pune intai pe un canal un sistem care nu raspunde,
+	# receptorul scrie in capul fisierului, intr-un bloc al lui, „I: CAID:000000:SID” (sistemul ocolit numai pe canalul acela;
+	# randurile omului raman). Nu: blocul iese, modulul foloseste numai regulile omului. Ecranul: Acces conditionat > Ordinea sistemelor de acces;
+	# in web /setari?id=hds_acces_ordine.
+	config.misc.hds_acces_ordine = ConfigYesNo(default=True)
+
+	def _ordineAcces(el):
+		try:
+			from Components import HdsOrdineAcces
+			HdsOrdineAcces.setareSchimbata(el)
+		except Exception as e:
+			print("[UsageConfig] ordinea sistemelor de acces: %s" % e)
+	config.misc.hds_acces_ordine.addNotifier(_ordineAcces, initial_call=False)
+
+	def _stareOrdineAcces():
+		try:
+			from Components import HdsOrdineAcces
+			return HdsOrdineAcces.liniiStare(_)
+		except Exception as e:
+			print("[UsageConfig] starea ordinii sistemelor de acces: %s" % e)
+			return []
+	config.misc.hds_acces_ordine.hdsStare = _stareOrdineAcces
+	# 0.8.0 (CAS2, Eduard 28.11.2026; propunerea CAS1): SoftCSA si in configurarea scrisa de om. Da din fabrica: la pornirea
+	# modulului (scriptul softcam.init al pachetelor oscam, oscam-emu si ncam din feed) [dvbapi] din <x>.conf-ul omului trece o
+	# singura data pe pmt_mode = 6 si extended_cw_api = 1 cand imaginea are SoftCSA, [dvbapi] e pornit si nu e pus listen_port;
+	# copia de dinainte ramane langa fisier (<x>.conf.hds-inainte). Scriptul citeste randul din /etc/enigma2/settings (lipsa = Da),
+	# deci setarea se salveaza pe loc. Nu: configurarea omului ramane cum a scris-o. Ecranul: Acces conditionat > Ordinea
+	# sistemelor de acces (aceeasi sectiune); in web /setari?id=hds_acces_ordine.
+	config.misc.hds_acces_softcsa_om = ConfigYesNo(default=True)
+
+	def _softCsaOm(el):
+		try:
+			el.save()
+			from Components.config import configfile
+			configfile.save()
+		except Exception as e:
+			print("[UsageConfig] SoftCSA in configurarea omului: %s" % e)
+	config.misc.hds_acces_softcsa_om.addNotifier(_softCsaOm, initial_call=False)
 
 	config.seek = ConfigSubsection()
 	config.seek.selfdefined_13 = ConfigNumber(default=15)

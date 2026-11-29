@@ -184,7 +184,7 @@ SKIN_ECRAN = """
 	<widget name="piesa" position="296,506" size="1544,96" font="Regular;38" foregroundColor="#00F5B83D" backgroundColor="#000A0F1A" transparent="1" valign="top" />
 	<widget name="radiotext" position="296,556" size="1544,80" font="Regular;30" foregroundColor="#00C9D2E3" backgroundColor="#000A0F1A" transparent="1" valign="top" />
 	<widget source="bare" render="Canvas" position="112,628" size="1728,236" />
-	<widget name="imaginePost" position="112,628" size="1728,236" alphatest="blend" zPosition="1" />
+	<widget name="imaginePost" position="1526,628" size="314,236" alphatest="blend" zPosition="1" />
 	<widget name="zonaBareMari" position="112,316" size="1728,548" backgroundColor="#000A0F1A" transparent="1" zPosition="0" />
 	<widget name="mesajBare" position="112,724" size="1728,44" font="Regular;30" foregroundColor="#00AEB9CC" backgroundColor="#000A0F1A" transparent="1" halign="center" valign="center" noWrap="1" zPosition="2" />
 	<widget name="anunt" position="112,714" size="1728,64" font="Regular;34" foregroundColor="#00F2F4F8" backgroundColor="#00232C40" halign="center" valign="center" noWrap="1" zPosition="4" />
@@ -456,6 +456,8 @@ class HdsEcranRadio(Screen):
 	# distanta dintre textele RDS si panoul barelor, cand textele coboara barele; intre piesa si textul radio (cat
 	# spatiul dintre doua randuri ale piesei, ca textul radio sa nu para al treilea rand al ei)
 	SPATIU_BARE = 16
+	# intre barele ingustate si imaginea postului DAB din dreapta lor
+	SPATIU_IMAGINE = 24
 	SPATIU_TEXTE = 20
 	# randul semnalului: intre text si satelit
 	SPATIU_SATELIT = 32
@@ -486,10 +488,11 @@ class HdsEcranRadio(Screen):
 		self["semnalBara"] = Progress(0)
 		self["calitateBara"] = Progress(0)
 		self["bare"] = CanvasSource()
-		# imaginea trimisa de un post DAB (MOT SlideShow), in locul panoului barelor (setarea „Imaginile posturilor DAB”)
+		# imaginea trimisa de un post DAB (MOT SlideShow), langa bare (setarea „Imaginile posturilor DAB”)
 		self["imaginePost"] = Pixmap() if Pixmap is not None else Label(u"")
 		self.imagine_cheie = None    # (cale, mtime, x, y, l, i) a imaginii aratate
 		self.imagine_rea = None      # (cale, mtime) care nu s-a putut decoda: nu se incearca la fiecare secunda
+		self.loc_imagine = 0         # latimea casetei imaginii in dreapta barelor (0 = barele pe tot locul)
 		self.__urmaritor = ServiceEventTracker(screen=self, eventmap={
 			iPlayableService.evStart: leg.laStart,
 			iPlayableService.evEnd: leg.laSfarsit,
@@ -586,6 +589,8 @@ class HdsEcranRadio(Screen):
 		if r is None:
 			return False
 		x, y, l, i = self._dreptunghiBare(strans)
+		if self.loc_imagine:
+			l = max(80, l - self.loc_imagine - self.SPATIU_IMAGINE)   # imaginea postului DAB sta in dreapta barelor
 		inst = r.instance
 		try:
 			p = inst.position()
@@ -612,6 +617,9 @@ class HdsEcranRadio(Screen):
 					p = self[nume].instance.position()
 					# anuntul isi pastreaza locul pe orizontala (e centrat dupa latimea textului, anunta)
 					self[nume].instance.move(ePoint(p.x() if nume == "anunt" else g[0], g[1] + dy))
+					if nume == "mesajBare":
+						# mesajul sta deasupra barelor, nu si a imaginii postului (cat barele, cand imaginea se vede)
+						self[nume].instance.resize(eSize(min(g[2], l), g[3]))
 				except Exception:
 					pass
 		self["linieMijloc"].setVisible(not strans)
@@ -624,14 +632,21 @@ class HdsEcranRadio(Screen):
 			return False
 		return self._aseazaBare(strans)
 
+	def _casetaImagine(self, zona):
+		"""(x, y, l, i) locul imaginii postului DAB: in dreapta panoului barelor, cat inaltimea lui si 4:3 (marimea obisnuita a
+		imaginilor SlideShow, 320 x 240), dar cel mult o treime din latime; barele raman in rest."""
+		x, y, l, i = zona
+		w = max(1, min(l // 3, int(i * 4 / 3)))
+		return (x + l - w, y, w, i)
+
 	def arataImagine(self, cale):
-		"""Imaginea postului DAB (MOT SlideShow, Hds/DabT2/dab/motor/pad.py) in locul panoului barelor, cat de mare incape,
-		centrata; "" o ascunde si barele revin. Se decodeaza numai cand fisierul sau locul panoului se schimba (o data pe
-		imagine, nu la fiecare secunda). Un skin fara „imaginePost” ramane cu barele. -> True cand imaginea se vede."""
+		"""Imaginea postului DAB (MOT SlideShow, Hds/DabT2/dab/motor/pad.py) ALATURI de bare (Eduard, 28.11.2026: vizualizatorul
+		ramane): in dreapta panoului, centrata in caseta ei, iar barele se ingusteaza cat ea. "" o ascunde si barele iau iar tot
+		locul. Se decodeaza numai cand fisierul sau locul se schimba (o data pe imagine, nu la fiecare secunda); barele se
+		reasaza numai cand imaginea apare sau dispare. Un skin fara „imaginePost” ramane ca inainte. -> True cand se vede."""
 		inst = getattr(self["imaginePost"], "instance", None)
 		if inst is None or "bare" not in self.geom:
 			return False
-		r = _instanta_canvas(self, self["bare"])
 		mt = None
 		if cale:
 			try:
@@ -639,38 +654,46 @@ class HdsEcranRadio(Screen):
 			except OSError:
 				mt = None
 		if mt is None or (cale, mt) == self.imagine_rea:
-			if self.imagine_cheie is not None:
-				self.imagine_cheie = None
-				self["imaginePost"].hide()
-				if r is not None:
-					r.instance.show()
+			self._faraImagine()
 			return False
-		x, y, l, i = self._dreptunghiBare(self.stransa)
-		cheie = (cale, mt, x, y, l, i)
+		cx, cy, cl, ci = self._casetaImagine(self._dreptunghiBare(self.stransa))
+		cheie = (cale, mt, cx, cy, cl, ci)
 		if cheie == self.imagine_cheie:
 			return True
-		ptr = decodeaza_imagine(cale, l, i)
+		ptr = decodeaza_imagine(cale, cl, ci)
 		try:
 			m = ptr.size()
-			pl, pi = min(l, m.width()), min(i, m.height())
+			pl, pi = min(cl, m.width()), min(ci, m.height())
 		except Exception:
 			pl = pi = 0
 		if not pl or not pi:
 			self.imagine_rea = (cale, mt)
-			return self.arataImagine(u"")
+			self._faraImagine()
+			return False
 		try:
-			inst.move(ePoint(x + (l - pl) // 2, y + (i - pi) // 2))
+			inst.move(ePoint(cx + (cl - pl) // 2, cy + (ci - pi) // 2))
 			inst.resize(eSize(pl, pi))
 			inst.setPixmap(ptr)
 		except Exception as e:
 			_jurnal("imaginea postului: %s" % e)
 			self.imagine_rea = (cale, mt)
-			return self.arataImagine(u"")
+			self._faraImagine()
+			return False
 		self["imaginePost"].show()
-		if r is not None:
-			r.instance.hide()
 		self.imagine_cheie = cheie
+		if self.loc_imagine != cl:
+			self.loc_imagine = cl
+			self._aseazaBare(self.stransa)
 		return True
+
+	def _faraImagine(self):
+		"""Fara imagine: caseta se ascunde, iar barele iau iar tot locul."""
+		if self.imagine_cheie is not None:
+			self.imagine_cheie = None
+			self["imaginePost"].hide()
+		if self.loc_imagine:
+			self.loc_imagine = 0
+			self._aseazaBare(self.stransa)
 
 	def _inaltimeRand(self, nume):
 		return _inaltime_rand(self, nume)
@@ -1235,7 +1258,7 @@ class LegaturaRadio(object):
 		self.fara_pid = False
 		self._harta = None
 		self.mesaj_aratat = False
-		self.imagine_aratata = False  # imaginea postului DAB se vede in locul barelor (fara cadre de desen)
+		self.imagine_aratata = False  # imaginea postului DAB se vede langa bare (barele raman desenate)
 		# asezarea stransa: postul de acum, cand a pornit, daca a trimis program sau text radio; ce s-a vazut la un post
 		# se tine minte (in memorie), ca la urmatoarea pornire lui sa inceapa direct cu asezarea potrivita
 		self.asezare_ref = None
@@ -1816,11 +1839,6 @@ class LegaturaRadio(object):
 
 	def _mesajBare(self, analiza):
 		e = self.ecran
-		if self.imagine_aratata:
-			# imaginea postului sta in locul barelor: fara mesajul lor si fara tastele care schimba vizualizarea
-			e.arataTasteViz(False)
-			self._ascundeMesajBare()
-			return
 		fel = S.valoare("vizualizator")
 		text = RD.text_bare(analiza, fel)
 		stare = (analiza or {}).get("stare")
@@ -1852,9 +1870,7 @@ class LegaturaRadio(object):
 		if not (self.vizibil or self.in_odihna):
 			self.tCadru.stop()
 			return
-		if (not self._inFata() or self.imagine_aratata) and not self.in_odihna:
-			# imaginea postului DAB sta in locul barelor: fara cadre de desen (analizorul merge mai departe pentru
-			# debitul, esantionarea si modul din randul sunetului)
+		if not self._inFata() and not self.in_odihna:
 			self.tCadru.start(MS_ASTEPTARE, True)
 			return
 		fps = CADRE_ODIHNA if self.in_odihna else S.numar_cadre()
@@ -1876,7 +1892,7 @@ class LegaturaRadio(object):
 			sursa = self.odihna["bareMici"]
 			fel = "bare"
 		else:
-			if not self._inFata() or self.imagine_aratata:
+			if not self._inFata():
 				return
 			p = self.ecran.panza
 			sursa = self.ecran["bare"]

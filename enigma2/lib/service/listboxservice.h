@@ -21,6 +21,10 @@ public:
 
 	void addService(const eServiceReference &ref, bool beforeCurrent=false);
 	void removeCurrent();
+	/* HDSatelit 0.8.0 (OPT1): the first row of each reference in `refs` (one per line, as eServiceReference(text) reads
+	   them) goes out of the list in one pass, like setCurrent + removeCurrent for each, without moving the selection
+	   row by row; the cursor goes to the first row, call FillFinished after. Returns how many rows went out. */
+	int hdsRemoveServices(const std::string &refs);
 	void FillFinished();
 
 	void setIgnoreService( const eServiceReference &service );
@@ -169,6 +173,8 @@ public:
 	void setProgressPercent(bool percent);
 	void setPiconScale(int percent);
 	void setInfoColumn(int x);
+		/* the width of the name column from the start of the name (other images; -1 or 0 = no column) */
+	void setColumnWidth(int value);
 		/* HDSatelit 0.7.4: the row drawn from the serviceList template of the skin (themes written for the OE-Alliance
 		   standard, when the theme's settings choose a style: Components/HdsServiceListSablon.py). For every row that is
 		   painted, func(service, flags, number) gives the row as a MultiContent entry ([None, tuple, ...], the tuples of
@@ -252,7 +258,7 @@ private:
 	std::string m_mark_crypted, m_mark_satellite, m_mark_cable, m_mark_terrestrial;
 	std::string m_type_sd, m_type_hd, m_type_uhd, m_type_radio, m_type_data;
 	bool m_progress_percent;
-	int m_picon_scale, m_info_column;
+	int m_picon_scale, m_info_column, m_column_width;
 	std::string serviceTypeLabel(const eServiceReference &ref) const;
 	std::string serviceMarks(const eServiceReference &ref) const;
 	bool m_picons_enabled;

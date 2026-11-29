@@ -428,6 +428,96 @@ CONSTANTE = (("iRecordableService", "evGstRecordEnded", 100), ("iRecordableServi
 ALIASURI = (("SCALE_ASPECT", "BT_KEEP_ASPECT_RATIO"),)
 
 
+# ------------------------------------------------------------------ requestTsidOnid fara argument (API1, 0.8.0)
+# La noi canalul primeste functia odata cu cererea: rawchannel.requestTsidOnid(functie). In alte imagini cererea e fara argument
+# si raspunsul vine pe semnalul canalului receivedTsidOnid (connect / get().append), cu (tsid, onid). TerrestrialScan cadea cu
+# "iDVBChannelPtr_requestTsidOnid expected 2 arguments, got 1" (4-6 receptoare). Aici cererea fara argument trece semnalul ca
+# functie; cererea cu functie merge ca pana acum.
+
+class _Legatura(object):
+	def __init__(self, semnal, fnc):
+		self._semnal, self._fnc = semnal, fnc
+
+	def disconnect(self):
+		if self._fnc in self._semnal:
+			self._semnal.remove(self._fnc)
+
+
+class SemnalTsidOnid(list):
+	"""Semnalul receivedTsidOnid: o lista de functii chemate cu (tsid, onid)."""
+
+	def get(self):
+		return self
+
+	def connect(self, fnc):
+		self.append(fnc)
+		return _Legatura(self, fnc)
+
+	def __call__(self, tsid, onid):
+		for fnc in list(self):
+			fnc(tsid, onid)
+
+
+_SEMNALE = {}
+
+
+def _semnalTsidOnid(canal):
+	try:
+		s = canal.__dict__.get("_hdsSemnalTsidOnid")
+		if s is None:
+			s = SemnalTsidOnid()
+			canal.__dict__["_hdsSemnalTsidOnid"] = s
+		return s
+	except (AttributeError, TypeError):
+		return _SEMNALE.setdefault(id(canal), SemnalTsidOnid())
+
+
+def completeazaTsidOnid(enigma):
+	"""Intoarce True cand a pus forma fara argument pe iDVBChannelPtr."""
+	clasa = getattr(enigma, "iDVBChannelPtr", None)
+	vechi = getattr(clasa, "requestTsidOnid", None)
+	if vechi is None or getattr(vechi, "_hdsFaraArgument", False):
+		return False
+
+	def requestTsidOnid(self, callback=None):
+		if callback is None:
+			return vechi(self, _semnalTsidOnid(self))
+		return vechi(self, callback)
+	requestTsidOnid._hdsFaraArgument = True
+	clasa.requestTsidOnid = requestTsidOnid
+	if not hasattr(clasa, "receivedTsidOnid"):
+		clasa.receivedTsidOnid = property(_semnalTsidOnid)
+	return True
+
+
+# ------------------------------------------------------------------ iTimeshiftService.isTimeshiftEnabled (API1, 0.8.0)
+# IPAudio (plugin.py:262 ts.isTimeshiftEnabled()) si subtitrarile Obsidian (live.py:973) intreaba interfata pauzei a canalului
+# de acum daca pauza a pornit (bufferul se scrie), nu numai daca se reda din el (isTimeshiftActive). Nucleul nostru nu are
+# numele; starea o tine bara canalului (InfoBarTimeshift.timeshift_enabled), pentru canalul de pe ecran, singurul pe care il
+# intreaba pluginurile. Fara bara (inainte de pornirea ei): cat se reda din buffer.
+
+def _timeshiftPornit(self):
+	try:
+		from Screens.InfoBar import InfoBar
+		bara = InfoBar.instance
+	except Exception:
+		bara = None
+	if bara is not None and hasattr(bara, "timeshift_enabled"):
+		return bool(bara.timeshift_enabled)
+	try:
+		return bool(self.isTimeshiftActive())
+	except Exception:
+		return False
+
+
+def completeazaTimeshift(enigma):
+	clasa = getattr(enigma, "iTimeshiftServicePtr", None)
+	if clasa is None or hasattr(clasa, "isTimeshiftEnabled"):
+		return False
+	clasa.isTimeshiftEnabled = _timeshiftPornit
+	return True
+
+
 def completeaza(enigma=None):
 	"""Pune numele, constantele si aliasurile care lipsesc. Intoarce lista celor puse."""
 	puse = []
@@ -452,6 +542,10 @@ def completeaza(enigma=None):
 			if c is not None and not hasattr(c, nume):
 				setattr(c, nume, valoare)
 				puse.append("%s.%s" % (clasa, nume))
+		if completeazaTsidOnid(enigma):
+			puse.append("iDVBChannelPtr.requestTsidOnid()")
+		if completeazaTimeshift(enigma):
+			puse.append("iTimeshiftServicePtr.isTimeshiftEnabled")
 	except Exception as e:
 		print("[HdsEnigmaCompat] %r" % (e,))
 	return puse

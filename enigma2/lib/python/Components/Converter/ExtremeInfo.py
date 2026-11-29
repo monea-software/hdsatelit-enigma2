@@ -2,8 +2,11 @@
 # Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Converter/ExtremeInfo.py.
 # Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
 # 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
+# Schimbat de HD Satelit (CAS2, 28.11.2026): /tmp/ecm.info (si /tmp/ecm<tuner>.info) se iau din memoria comuna
+# Components/HdsEcm.text, nu se mai deschid la fiecare indicator si la fiecare bataie (getBoolean bate la 500 ms); textul e acelasi.
 from enigma import eDVBFrontendParametersCable, eDVBFrontendParametersSatellite, eServiceCenter, eServiceReference, iServiceInformation
 
+from Components import HdsEcm
 from ServiceReference import isRadioServiceReference
 from Components.Element import cached
 from Components.Converter.Converter import Converter
@@ -217,14 +220,13 @@ class ExtremeInfo(Poll, Converter):
 			frontendInfo = service.frontendInfo()
 			if frontendInfo:
 				try:
-					with open(f"/tmp/ecm{frontendInfo.getAll(False).get('tuner_number')}.info") as fd:
-						ecm = fd.readlines()
+					t = HdsEcm.text(f"/tmp/ecm{frontendInfo.getAll(False).get('tuner_number')}.info")
 				except Exception:
-					try:
-						with open("/tmp/ecm.info") as fd:
-							ecm = fd.readlines()
-					except OSError:
-						pass
+					t = None
+				if t is None:
+					t = HdsEcm.text()
+				if t is not None:
+					ecm = t.splitlines(True)
 			for line in ecm or ():
 				index = line.lower().find("msec")
 				if index != -1:
@@ -393,12 +395,8 @@ class ExtremeInfo(Poll, Converter):
 		return text
 
 	def getecminfo(self):
-		try:
-			with open("/tmp/ecm.info") as fd:
-				content = fd.read().split("\n")
-		except OSError:
-			content = []
-		return content
+		t = HdsEcm.text()
+		return t.split("\n") if t is not None else []
 
 	def getEmu(self):
 		return any(x.startswith(("source:", "reader:")) and self.parseEcmInfoLine(x) == "emu" for x in self.getecminfo())

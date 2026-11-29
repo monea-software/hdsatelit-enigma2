@@ -16,6 +16,40 @@ def MajorMinor(path):
 	rdev = stat(path).st_rdev
 	return (major(rdev),minor(rdev))
 
+def sysBlockPath(name):
+	"""sysfs folder of a block device: /sys/class/block/<name>, or on old sysfs (no /sys/class/block, Vu+ Duo2 with
+	kernel 3.13) /sys/block/<disk> and /sys/block/<disk>/<partition>; Tools.BlockDevices.sysBlockPath with this module's
+	path and constants (probes replace them)"""
+	return _blocuri().sysBlockPath(name, path.exists, SYS_CLASS_BLOCK, SYS_BLOCK_DIR)
+
+def _blocuri():
+	"""Tools.BlockDevices; when this file is loaded without the Tools package (probes on a PC give their own small
+	Tools.BlockDevices), the file next to Components"""
+	import os as _os
+	import sys as _sys
+	m = _sys.modules.get("hds_block_devices")
+	if m is not None:
+		return m
+	try:
+		from Tools import BlockDevices as m
+		if hasattr(m, "sysBlockPath"):
+			return m
+	except ImportError:
+		pass
+	import importlib.util
+	# lib/python: next to this file, else the folder of the Components package (code run without __file__)
+	radacini = [_os.path.dirname(_os.path.dirname(_os.path.abspath(globals()["__file__"])))] if "__file__" in globals() else []
+	radacini += [_os.path.dirname(_os.path.abspath(p)) for p in getattr(_sys.modules.get("Components"), "__path__", None) or []]
+	baza = next((_os.path.join(r, "Tools", "BlockDevices") for r in radacini
+		if _os.path.exists(_os.path.join(r, "Tools", "BlockDevices.py")) or _os.path.exists(_os.path.join(r, "Tools", "BlockDevices.pyc"))), None)
+	if baza is None:
+		raise ImportError("Tools.BlockDevices not found")
+	spec = importlib.util.spec_from_file_location("hds_block_devices", baza + (".py" if _os.path.exists(baza + ".py") else ".pyc"))
+	m = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(m)
+	_sys.modules["hds_block_devices"] = m
+	return m
+
 def readFile(filename):
 	file = open(filename, encoding="utf-8", errors="replace")
 	with file:
@@ -104,6 +138,8 @@ SYSTEM_MOUNT_BASE = "/run/media/"
 # after every start, so a link never outlives the mount and nothing is written to the internal flash.
 # A partition nothing has mounted after a short wait is mounted by enigma2 directly on the stable name.
 SYS_CLASS_BLOCK = "/sys/class/block/"
+# 0.8.0 (MNT1): old sysfs (kernel 3.13 of the Vu+ Duo2) has no /sys/class/block; partitions are then under their disk here
+SYS_BLOCK_DIR = "/sys/block/"
 UUID_DIR = "/dev/disk/by-uuid/"
 # written by udev (write-deviceinfo.rules, device-info.sh) for every partition with a filesystem
 FSTYPE_DIR = "/dev/fstype/"
@@ -133,6 +169,8 @@ UTF8_FS = ("vfat",)
 # udev runs mount.sh before device-info.sh: a known type means mount.sh is done; while it is not known yet (udev
 # busy, the receiver loaded), look again every 2 s, up to this many times
 FSTYPE_RETRIES = 5
+# 0.8.0 (MNT1): what a mount plan returns when its deadline passed (HarddiskManager.mountIfNeeded tries it again)
+LATE_PLAN = {"late": True}
 # Montarea din fstab are prioritate fata de incercarea Hotplug.
 FSTAB_MOUNT_PENDING = "/dev/.hds-mountall-activ"
 GONE_CHECK_MS = 3000
@@ -389,7 +427,7 @@ def _storagePathNamePeFir(place, device=None, mounts=None):
 		return place
 	base = re.sub(r"p[0-9]+$", "", device) if device.startswith(("mmcblk", "nvme")) else re.sub(r"[0-9]+$", "", device)
 	model = ""
-	for root in ("/sys/block/" + base, SYS_CLASS_BLOCK + base):
+	for root in ("/sys/block/" + base, sysBlockPath(base)):
 		try:
 			model = readFile(root + "/device/model")
 			if model:
@@ -401,7 +439,7 @@ def _storagePathNamePeFir(place, device=None, mounts=None):
 		return place
 	# Kernel sector counts are always in 512-byte units, including 4K-sector drives.
 	size = 0
-	for filename in (SYS_CLASS_BLOCK + device + "/size", "/sys/block/" + base + "/size"):
+	for filename in (sysBlockPath(device) + "/size", "/sys/block/" + base + "/size"):
 		try:
 			size = int(readFile(filename)) * 512
 			if size > 0:
@@ -467,7 +505,7 @@ def isBootSlot(device):
 		return False
 	try:
 		from Components.HdsPornireMultipla import _cheiValori, _text
-		name = _cheiValori(_text(SYS_CLASS_BLOCK + device + "/uevent")).get("PARTNAME", "")
+		name = _cheiValori(_text(sysBlockPath(device) + "/uevent")).get("PARTNAME", "")
 		if re.fullmatch(r"(?:rootfs|kernel)[0-9]+", name):
 			_boot_slots.add(device)
 			return True
@@ -478,6 +516,19 @@ def isBootSlot(device):
 		return False
 	except (ImportError, OSError, ValueError):
 		return False
+
+def probeFsType(device):
+	"""filesystem type on /dev/<device> read by blkid (only when udev has none); "" when there is none or blkid fails.
+	Called only on the reading thread."""
+	if not DEVICE_NAME_RX.fullmatch(device or ""):
+		return ""
+	try:
+		data = subprocess.run(["blkid", "-p", "-s", "TYPE", "-o", "value", "/dev/" + device],
+			stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=2)
+		value = data.stdout.decode("utf-8", "replace").strip() if data.returncode == 0 else ""
+		return value if re.fullmatch(r"[A-Za-z0-9_]{1,32}", value) else ""
+	except (OSError, subprocess.SubprocessError):
+		return ""
 
 def probeBootSlot(device):
 	# Se cheama numai pe firul de citire, o data la conectare.
@@ -1171,7 +1222,12 @@ class HarddiskManager:
 			finally:
 				self._mount_plan_queue.pop(0)
 				self._startMountPlan()
-		executa(self, key, reader, gata, termen=termen)
+		if not executa(self, key, reader, gata, termen=termen):
+			# 0.8.0 (MNT1): the same work is already running outside the queue; gata would never come and the queue would
+			# stop for every disk
+			print("[Harddisk] %s: the same work is already running, skipped" % (key,))
+			self._mount_plan_queue.pop(0)
+			self._startMountPlan()
 
 	def systemMountPlan(self, root):
 		with self.media_allocation_lock:
@@ -1235,8 +1291,9 @@ class HarddiskManager:
 		return True
 
 	def getPartitionInfo(self, part):
-		"""a partition lives under its disk in sysfs (/sys/class/block/sda1 -> .../block/sda/sda1)"""
-		diskpath = path.dirname(path.realpath("/sys/class/block/" + part))
+		"""a partition lives under its disk in sysfs (/sys/class/block/sda1 -> .../block/sda/sda1; on old sysfs
+		/sys/block/sda/sda1)"""
+		diskpath = path.dirname(path.realpath(sysBlockPath(part)))
 		disk = path.basename(diskpath)
 		error = False
 		removable = False
@@ -1246,7 +1303,7 @@ class HarddiskManager:
 			error = True
 		blacklisted = isSpecialMmcArea(disk) or disk == getattr(self, "system_disk", None) or isBootSlot(part)
 		try:
-			medium_found = int(readFile(SYS_CLASS_BLOCK + part + "/size")) > 0
+			medium_found = int(readFile(sysBlockPath(part) + "/size")) > 0
 		except (OSError, ValueError):
 			medium_found = False
 		return error, blacklisted, removable, False, [], medium_found
@@ -1256,7 +1313,7 @@ class HarddiskManager:
 		if re.fullmatch(r"(?:romblock|mtdblock)[0-9]+", blockdev):
 			return False, True, False, False, [], False
 		devpath = "/sys/block/" + blockdev
-		if not path.exists(devpath) and path.exists("/sys/class/block/%s/partition" % blockdev):
+		if not path.exists(devpath) and path.exists(sysBlockPath(blockdev) + "/partition"):
 			return self.getPartitionInfo(blockdev)
 		error = False
 		removable = False
@@ -1325,6 +1382,11 @@ class HarddiskManager:
 	def addHotplugPartition(self, device, physdev = None):
 		storageNamesChanged()
 		_not_boot_slots.discard(device)
+		# 0.8.0 (MNT1, AS268, Vu+ Duo2 cu nucleul 3.13): pe sysfs-ul vechi DEVPATH-ul evenimentului e /block/sdb/sdb1, fara
+		# locul pe magistrala (fara /usb): stickul iesea 'not a USB or SATA disk'. Un DEVPATH care nu e sub /devices/ nu
+		# spune unde sta discul, deci locul se afla din /sys/block/<disc>/device, ca la pornire.
+		if physdev and not physdev.startswith("/devices/"):
+			physdev = None
 		if not physdev:
 			dev, part = self.splitDeviceName(device)
 			try:
@@ -2067,7 +2129,7 @@ class HarddiskManager:
 		eroare = (rez or {}).get("eroare") or ""
 		if eroare:
 			stare = "%s: %s" % (stare, eroare)
-		if n >= len(self.MOUNT_RETRY_DELAYS_MS) or not path.exists(SYS_CLASS_BLOCK + device):
+		if n >= len(self.MOUNT_RETRY_DELAYS_MS) or not path.exists(sysBlockPath(device)):
 			print("[Harddisk] %s: %s a ramas fara raspuns (%s) si dupa %d reincercari; partitia ramane in afara listei" % (
 				device, ce, stare, n))
 			self.mount_retries.pop(device, None)
@@ -2108,7 +2170,7 @@ class HarddiskManager:
 			if not source.startswith("/dev/") or not (isUnder(mountpoint, MEDIA_ROOT) or isUnder(mountpoint, SYSTEM_MOUNT_BASE)):
 				continue
 			name = source[len("/dev/"):]
-			if DEVICE_NAME_RX.match(name) and not path.exists(SYS_CLASS_BLOCK + name):
+			if DEVICE_NAME_RX.match(name) and not path.exists(sysBlockPath(name)):
 				print("[Harddisk] %s is gone, unmounting %s" % (source, mountpoint))
 				gone.append(mountpoint)
 		try:
@@ -2143,7 +2205,15 @@ class HarddiskManager:
 					self.pending.pop(device, None)
 				return
 			plan = rez["valoare"] or {}
-			if plan.get("exclude"):
+			if plan.get("late"):
+				# 0.8.0 (MNT1): the plan passed its deadline (slow start, a disk spinning up): tried again, with a line in
+				# the log, instead of leaving the partition waiting forever without a word; the short pass at start that only
+				# names mounted partitions leaves it to the pass that mounts
+				if mountedOnly:
+					print("[Harddisk] %s: naming pass late, left to the mount pass" % device)
+				elif not self.retryLater(device, "planul de montare", {"stare": "termen"}):
+					self.pending.pop(device, None)
+			elif plan.get("exclude"):
 				print("[Harddisk] %s este un loc de pornire al unei imagini; nu intra in lista discurilor" % device)
 				self.pending.pop(device, None)
 			elif plan.get("retry"):
@@ -2155,7 +2225,12 @@ class HarddiskManager:
 				self.busy[device] = target
 				if not self.run(plan["args"], self.mountFinished, [device, target]):
 					self.busy.pop(device, None)
-		self._queueMountPlan(("disc", device), lambda: self.mountPlan(device, p, quiet, mountedOnly), gata, termen=4)
+		if not self._queueMountPlan(("disc", device), lambda: self.mountPlan(device, p, quiet, mountedOnly), gata, termen=4):
+			# 0.8.0 (MNT1): a plan for this partition is still waiting in the queue (the pass at start that only names the
+			# mounted ones); this request was lost without a word: it comes again after that one
+			if not mountedOnly:
+				print("[Harddisk] %s: a mount plan is still waiting, trying again in 2 s" % device)
+				self.scheduleMount(device, 2000)
 
 	def mountPlan(self, device, p, quiet, mountedOnly):
 		with self.media_allocation_lock:
@@ -2163,16 +2238,22 @@ class HarddiskManager:
 
 	def _mountPlan(self, device, p, quiet, mountedOnly):
 		from Components.HdsStocareMontare import inTermen
-		if not inTermen() or self.pending.get(device) is not p:
+		if not inTermen():
+			return LATE_PLAN
+		if self.pending.get(device) is not p:
 			return
 		if not getattr(p, "slot_checked", False):
 			if probeBootSlot(device):
 				return {"exclude": True}
-			if not inTermen() or self.pending.get(device) is not p:
+			if not inTermen():
+				return LATE_PLAN
+			if self.pending.get(device) is not p:
 				return
 			p.slot_checked = True
 		mountpoints = findMountpoints(device)
-		if not inTermen() or self.pending.get(device) is not p:
+		if not inTermen():
+			return LATE_PLAN
+		if self.pending.get(device) is not p:
 			return
 		if mountpoints:
 			stable = None
@@ -2186,8 +2267,9 @@ class HarddiskManager:
 		if path.isdir(FSTAB_MOUNT_PENDING):
 			return {"retry": True}
 		if not getattr(p, "usb", False) and not getattr(p, "sata", False):
-			# internal flash and eMMC partitions are never mounted from here
-			if not quiet:
+			# internal flash and eMMC partitions are never mounted from here (at start quietly: there are many); a USB-like
+			# name is always written in the log (0.8.0, MNT1: on the Vu+ Duo2 nothing said why a stick stayed unmounted)
+			if not quiet or device.startswith("sd"):
 				print("[Harddisk] %s is not a USB or SATA disk, not mounted" % device)
 			return
 		if not DEVICE_NAME_RX.match(device):
@@ -2200,15 +2282,26 @@ class HarddiskManager:
 			if tries < FSTYPE_RETRIES:
 				self.fstype_tries[device] = tries + 1
 				return {"retry": True}
-			return
+			# 0.8.0 (MNT1): udev may never learn about a filesystem made after it saw the partition (formatted from the menu
+			# on old sysfs, where the "add" written after mkfs had no file to go to): ask blkid, as the base system does
+			fstype = probeFsType(device)
+			if not inTermen():
+				return LATE_PLAN
+			if not fstype:
+				print("[Harddisk] %s: no filesystem known (udev and blkid), not mounted" % device)
+				return
+			print("[Harddisk] %s: filesystem %s found by blkid (udev had none)" % (device, fstype))
 		if fstype in NOT_MOUNTED_FS:
+			print("[Harddisk] %s holds %s, not mounted" % (device, fstype))
 			return
 		name = self.freeMediaName(deviceUuid(device))
 		if name is None:
 			print("[Harddisk] no free name under %s for %s" % (MEDIA_ROOT, device))
 			return
 		target = MEDIA_ROOT + name
-		if not inTermen() or self.pending.get(device) is not p:
+		if not inTermen():
+			return LATE_PLAN
+		if self.pending.get(device) is not p:
 			return
 		try:
 			if path.islink(target):
@@ -2219,7 +2312,9 @@ class HarddiskManager:
 			print("[Harddisk] could not prepare %s: %s" % (target, err))
 			return
 		print("[Harddisk] mounting %s on %s" % (device, target))
-		if not inTermen() or self.pending.get(device) is not p:
+		if not inTermen():
+			return LATE_PLAN
+		if self.pending.get(device) is not p:
 			return
 		self.busy[device] = target
 		return {"args": mountArguments(device, fstype, target), "target": target}
@@ -2235,7 +2330,7 @@ class HarddiskManager:
 		mountpoints = findMountpoints(device)
 		if device not in self.pending:
 			# pulled out while mounting: nothing stays on the stable name
-			if target in mountpoints and not path.exists(SYS_CLASS_BLOCK + device):
+			if target in mountpoints and not path.exists(sysBlockPath(device)):
 				self.lazyUnmount(target, self.unmountFinished, [target])
 			return
 		if target in mountpoints:
@@ -2341,7 +2436,7 @@ class HarddiskManager:
 		"""after a removal: the system's own unmount fails while files are still open; the device is gone, so any mount
 		of it left under /media or /run/media is unmounted lazily"""
 		self.mount_timers.pop("gone:" + device, None)
-		if path.exists(SYS_CLASS_BLOCK + device):
+		if path.exists(sysBlockPath(device)):
 			return
 		for mountpoint in findMountpoints(device):
 			if isUnder(mountpoint, MEDIA_ROOT) or isUnder(mountpoint, SYSTEM_MOUNT_BASE):

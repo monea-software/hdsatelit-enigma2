@@ -20,6 +20,28 @@ _USB = re.compile(r"/usb[0-9]+/")
 _MARCA = "# hdsatelit: swap pentru radacina USB"
 
 
+def _blocuri():
+    """Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
+    <fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+    import sys
+    m = sys.modules.get("hds_block_devices")
+    if m is not None:
+        return m
+    try:
+        from Tools import BlockDevices as m
+        if hasattr(m, "sysBlockPath"):
+            return m
+    except ImportError:
+        pass
+    import importlib.util
+    baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Tools", "BlockDevices")
+    spec = importlib.util.spec_from_file_location("hds_block_devices", baza + (".py" if os.path.exists(baza + ".py") else ".pyc"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    sys.modules["hds_block_devices"] = m
+    return m
+
+
 def _cale(rad, cale):
     return os.path.join(rad, cale.lstrip("/"))
 
@@ -52,7 +74,9 @@ def descrieRadacina(rad="/", devnum=None, realpath=None):
             return {"fel": "nand"}
         if fel != "ext4":
             return necunoscut
+        # 0.8.0 (MNT1): pe sysfs-ul vechi (Vu+ Duo2) legatura duce in /sys/block/sda/sda1; locul pe magistrala din .../device
         real = (realpath or os.path.realpath)(_cale(rad, "sys/dev/block/" + numar))
+        real = _blocuri().physicalBlockPath(real, realpath or os.path.realpath, _cale(rad, "sys/block"))
         real = real.replace("\\", "/")
         if not _USB.search(real):
             return necunoscut

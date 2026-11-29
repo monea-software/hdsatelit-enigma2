@@ -248,6 +248,10 @@ class ConfigListScreen:
 		self.allowDefault = allowDefault
 		if not isinstance(getattr(self, "onSave", None), type([])):
 			self.onSave = []
+		# API1 (0.8.0): lista de functii la schimbarea randului, ca in OE-Alliance; pluginurile (Blindscan) o parcurg direct.
+		# Lista facuta deja de ecran (inainte de __init__) ramane a lui.
+		if not isinstance(getattr(self, "onChangedEntry", None), type([])):
+			self.onChangedEntry = []
 		self.cancelMsg = _("Really close without saving settings?")
 		self.restartMsg = _("Repornești interfața acum?")
 		self.closeParameters = ()

@@ -26,13 +26,15 @@ class RdsInfoDisplay(Screen):
 		self["RadioText"] = Label()
 		self["RtpText"] = Label()
 		self["RassLogo"] = Pixmap()
+		# API1 (0.8.0): poza postului DAB din temele altor imagini (MaxyPro: 6 receptoare); ascunsa, imaginea DAB o arata in alt loc
+		self["DabImage"] = Pixmap()
 
 		self.onLayoutFinish.append(self.hideWidgets)
 		self.rassInteractivePossible=False
 		self.onRassInteractivePossibilityChanged = [ ]
 
 	def hideWidgets(self):
-		for x in (self["RadioText"],self["RtpText"],self["RassLogo"]):
+		for x in (self["RadioText"],self["RtpText"],self["RassLogo"],self["DabImage"]):
 			x.hide()
 
 	# textele trec prin Components/HdsRdsText.py: decodate in setul lor de caractere (EBU Latin, ISO-8859, UTF-8) si

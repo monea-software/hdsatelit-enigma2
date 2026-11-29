@@ -373,6 +373,12 @@
 			<item level="0" text="Întârzierea la schimbarea canalului (ms)" stare="netestat" description="Cât așteaptă receptorul, de la un canal prin releu la altul, ca releul să lase canalul vechi. Canalele se pun în Stream Relay din meniul listei de canale.">config.misc.acces_streamrelay_delay</item>
 			<item level="0" text="Fluxuri pentru alte aparate din rețeaua de acasă" stare="netestat" description="Pornită (din fabrică), fluxurile canalelor le pot cere și aparatele din rețeaua de acasă (adrese 192.168.x.x, 10.x.x.x, 172.16-31.x.x, 169.254.x.x): VLC, Kodi, aplicațiile de telefon, un releu Stream Relay de pe alt receptor; din internet, niciodată. Oprită, fluxurile rămân numai pe acest receptor.">config.misc.hds_fluxuri_retea_acasa</item>
 		</setup>
+		<!-- ordinea sistemelor de acces invatata pe canal (0.8.0, CAS1, Components/HdsOrdineAcces.py, config.misc.hds_acces_ordine);
+		     deasupra ajutorului, starea (hdsStare): cate canale are blocul. In web: /setari?id=hds_acces_ordine -->
+		<setup key="hds_acces_ordine" title="Ordinea sistemelor de acces">
+			<item level="0" text="Ordinea învățată pe canal" stare="netestat" description="Da (din fabrică): când un canal are mai multe sisteme de acces și o regulă din fișierul modulului (oscam.dvbapi sau ncam.dvbapi) pune întâi un sistem care nu răspunde, receptorul ocolește acel sistem numai pe canalul acela, iar data viitoare canalul pornește direct pe sistemul care merge. Regulile tale rămân neatinse; ale receptorului stau într-un bloc separat, în capul fișierului. Nu: blocul se scoate și modulul folosește numai regulile tale.">config.misc.hds_acces_ordine</item>
+			<item level="0" text="SoftCSA și în configurarea ta" stare="netestat" description="Da (din fabrică): la pornirea modulului (OSCam, OSCam-emu sau NCam din feed), configurarea scrisă de tine primește o singură dată în [dvbapi] pmt_mode = 6 și extended_cw_api = 1, ca receptorul să descifreze singur și canalele ICAM (Sky Deutschland). Nu se schimbă nimic dacă ai pus listen_port; copia de dinainte rămâne lângă fișier (oscam.conf.hds-inainte). Nu: configurarea ta rămâne cum ai scris-o.">config.misc.hds_acces_softcsa_om</item>
+		</setup>
 		<!-- tunerul de rezerva din retea (0.7.7, Components/HdsTunerRezerva.py; in OE-Alliance "fallback tuner"): un rand cu
 		     receptoarele gasite singur in casa, Oprit si Alta adresa; randul adresei numai la Alta adresa. Deasupra ajutorului,
 		     starea (hdsStare): ce s-a gasit, ce receptor e folosit, ultima pornire prin rezerva. In web: /setari?id=hds_tuner_rezerva

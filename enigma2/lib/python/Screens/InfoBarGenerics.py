@@ -178,6 +178,9 @@ class InfoBarShowHide:
 
 		self.onShow.append(self.__onShow)
 		self.onHide.append(self.__onHide)
+		# API1 (0.8.0): functiile pluginurilor chemate la aratarea (True) si ascunderea (False) barei, ca in OE-Alliance
+		# (Bitrate si pluginurile de setari ale temelor: connectShowHideNotifier / disconnectShowHideNotifier)
+		self.onShowHideNotifiers = []
 		# instantiateDialog(SecondInfoBar) de mai sus
 		# ruleaza in acest mixin, folosit si de MoviePlayer (Screens/InfoBar.py) -- instantiat DIN
 		# NOU la fiecare redare de inregistrare, niciodata sters (lipsea perechea deleteDialog),
@@ -207,7 +210,23 @@ class InfoBarShowHide:
 
 	def __onShow(self):
 		self.__state = self.STATE_SHOWN
+		self._hdsAnuntaAratarea(True)
 		self.startHideTimer()
+
+	def _hdsAnuntaAratarea(self, aratata):
+		for fnc in list(getattr(self, "onShowHideNotifiers", ())):
+			try:
+				fnc(aratata)
+			except Exception as e:
+				print("[InfoBarGenerics] onShowHideNotifiers %r: %s" % (fnc, e))
+
+	def connectShowHideNotifier(self, fnc):
+		if fnc not in self.onShowHideNotifiers:
+			self.onShowHideNotifiers.append(fnc)
+
+	def disconnectShowHideNotifier(self, fnc):
+		if fnc in self.onShowHideNotifiers:
+			self.onShowHideNotifiers.remove(fnc)
 
 	def startHideTimer(self):
 		if self.__state == self.STATE_SHOWN and not self.__locked:
@@ -221,6 +240,7 @@ class InfoBarShowHide:
 
 	def __onHide(self):
 		self.__state = self.STATE_HIDDEN
+		self._hdsAnuntaAratarea(False)
 
 	def _hdsBareSuprapuse(self):
 		"""True cand prima bara si a doua se acopera pe ecran, dupa ferestrele puse de skinul activ (pozitia si marimea

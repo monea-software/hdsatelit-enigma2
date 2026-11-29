@@ -508,6 +508,13 @@ class RecordTimerEntry(timer.TimerEntry, object):
 					self.begin = time() + self.backoff
 					return False
 
+				# HDSatelit: 30 s de probe ale sunetului canalului privit dupa pornirea inregistrarii (cadrele de sunet,
+				# nu numai starea placii), in hds-zap.log: Components/HdsJurnalZapAudio.py
+				try:
+					from Components import HdsJurnalZapAudio
+					HdsJurnalZapAudio.laInregistrare(self.service_ref.ref)
+				except Exception as e:
+					print("[RecordTimer] HdsJurnalZapAudio: %r" % (e,))
 				return True
 		elif next_state == self.StateEnded:
 			old_end = self.end

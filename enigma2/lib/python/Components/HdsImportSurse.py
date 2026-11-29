@@ -188,6 +188,28 @@ _TIPAR_NUME_BUCHET = re.compile('^userbouquet\\.[^\\x00-\\x1f\\x7f-\\x9f/\\\\":%
 	'\\.(tv|radio)\\Z')
 
 
+def _blocuri():
+	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
+	<fisier>.py) sau e incarcat fara pachetul Tools: fisierul din Tools de langa"""
+	import sys
+	m = sys.modules.get("hds_block_devices")
+	if m is not None:
+		return m
+	try:
+		from Tools import BlockDevices as m
+		if hasattr(m, "sysBlockPath"):
+			return m
+	except ImportError:
+		pass
+	import importlib.util
+	baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Tools", "BlockDevices")
+	spec = importlib.util.spec_from_file_location("hds_block_devices", baza + (".py" if os.path.exists(baza + ".py") else ".pyc"))
+	m = importlib.util.module_from_spec(spec)
+	spec.loader.exec_module(m)
+	sys.modules["hds_block_devices"] = m
+	return m
+
+
 class _NumeBuchet(object):
 	"""TIPAR_BUCHET: match(nume) ca la un tipar re (None sau potrivirea), cu lungimea numarata in octeti UTF-8."""
 
@@ -587,7 +609,8 @@ def este_amovibil(disc, sys_block=CALE_SYS_BLOCK, citeste=None, realpath=None):
 	if citeste(posixpath.join(sys_block, disc, "removable")) == "1":
 		return True
 	try:
-		if "/usb" in realpath(posixpath.join(sys_block, disc)):
+		# 0.8.0 (MNT1): si pe sysfs-ul vechi (Vu+ Duo2), unde locul discului vine numai din /sys/block/<disc>/device
+		if "/usb" in _blocuri().physicalBlockPath(realpath(posixpath.join(sys_block, disc)), realpath, sys_block):
 			return True
 	except (OSError, ValueError):
 		pass

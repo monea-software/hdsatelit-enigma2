@@ -85,6 +85,14 @@ inline PyObject *signalArgs(std::initializer_list<PyObject *> values)
 	return args;
 }
 
+/*
+ * PSIGNAL_DUPA_PYTHON (HDSatelit, FXC1, 28.11.2026; JRN1 A2, sf8008 0.7.9, semnal 11 la enigma2+0x12e0b4): o functie Python
+ * chemata de semnal poate elibera chiar obiectul care tine semnalul. ePicLoad.PictureData: functia pozei sterge sau
+ * inlocuieste obiectul ePicLoad (in jurnal "[Picload] decode thread ... got quit msg", "thread joined" chiar inainte de
+ * cadere), iar dupa intoarcere emiterea sigc de mai jos citea semnalul din memoria eliberata. Cand semnalul nu are si
+ * functii C++ legate (aflat INAINTE de Python), nu mai e nimic de chemat dupa Python, deci nu se mai atinge obiectul.
+ * Cu functii C++ legate purtarea ramane cea de pana acum.
+ */
 template <class R>
 class PSignal0: public PSignal, public sigc::signal<R()>
 {
@@ -93,12 +101,15 @@ public:
 	{
 		if (m_list)
 		{
+			const bool cpp = !this->empty(); /* FXC1: citit inaintea functiilor Python (vezi PSIGNAL_DUPA_PYTHON) */
 			PyObject *pArgs = signalArgs({});
 			if (pArgs)
 			{
 				callPython(pArgs);
 				Org_Py_DECREF(pArgs);
 			}
+			if (!cpp)
+				return R();
 		}
 		return sigc::signal<R()>::operator()();
 	}
@@ -112,12 +123,15 @@ public:
 	{
 		if (m_list)
 		{
+			const bool cpp = !this->empty(); /* FXC1: citit inaintea functiilor Python (vezi PSIGNAL_DUPA_PYTHON) */
 			PyObject *pArgs = signalArgs({PyFrom(a0)});
 			if (pArgs)
 			{
 				callPython(pArgs);
 				Org_Py_DECREF(pArgs);
 			}
+			if (!cpp)
+				return R();
 		}
 		return sigc::signal<R(V0)>::operator()(a0);
 	}
@@ -131,12 +145,15 @@ public:
 	{
 		if (m_list)
 		{
+			const bool cpp = !this->empty(); /* FXC1: citit inaintea functiilor Python (vezi PSIGNAL_DUPA_PYTHON) */
 			PyObject *pArgs = signalArgs({PyFrom(a0), PyFrom(a1)});
 			if (pArgs)
 			{
 				callPython(pArgs);
 				Org_Py_DECREF(pArgs);
 			}
+			if (!cpp)
+				return R();
 		}
 		return sigc::signal<R(V0, V1)>::operator()(a0, a1);
 	}
@@ -150,12 +167,15 @@ public:
 	{
 		if (m_list)
 		{
+			const bool cpp = !this->empty(); /* FXC1: citit inaintea functiilor Python (vezi PSIGNAL_DUPA_PYTHON) */
 			PyObject *pArgs = signalArgs({PyFrom(a0), PyFrom(a1), PyFrom(a2)});
 			if (pArgs)
 			{
 				callPython(pArgs);
 				Org_Py_DECREF(pArgs);
 			}
+			if (!cpp)
+				return R();
 		}
 		return sigc::signal<R(V0, V1, V2)>::operator()(a0, a1, a2);
 	}

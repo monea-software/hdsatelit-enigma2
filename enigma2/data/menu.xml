@@ -560,6 +560,11 @@ deschide(self.session, "afisaj")
 			<item level="0" text="Stream Relay" entryID="hds_stream_relay" description="Reglezi releul prin care trec canalele alese din lista de canale." pictograma="transmisie" weight="30" web="/setari?id=hds_stream_relay" stare="netestat">
 				<setup id="hds_stream_relay" />
 			</item>
+			<!-- ordinea sistemelor de acces invatata pe canal (0.8.0, CAS1, Components/HdsOrdineAcces.py): sectiunea hds_acces_ordine
+			     din setup.xml; in web /setari?id=hds_acces_ordine -->
+			<item level="0" text="Ordinea sistemelor de acces" entryID="hds_acces_ordine" description="Canalele cu mai multe sisteme de acces pornesc direct pe cel care merge." pictograma="decriptare-info" weight="35" web="/setari?id=hds_acces_ordine" stare="netestat">
+				<setup id="hds_acces_ordine" />
+			</item>
 			<!-- Sloturile CI apar dupa detectia hardware, inclusiv cand nu au modul introdus.
 			     Aceeasi intrare este folosita in lista si in meniul cu dale. -->
 			<item level="0" text="Common Interface" entryID="ci_setup" description="Vezi și reglezi modulele CI puse în sloturile receptorului." web="/common-interface"

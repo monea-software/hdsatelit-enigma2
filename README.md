@@ -3,8 +3,6 @@
 Sursa imaginii Enigma2 HD Satelit 0.8.0 (beta) pentru receptorul de satelit Amiko Viper 4K V20, făcută de Monea
 Software pentru HD Satelit. Interfața e enigma2 pe Python 3, cu skinul HDSatelit și interfața web proprie.
 
-Aceeași sursă este a tuturor modelelor cu imaginea 0.8.0: Amiko Viper 4K V10, V20, V30 și V40, Octagon SF8008 4K UHD, Octagon SF8008 MINI 4K, Uclan Ustym 4K PRO, Protek 4K X2, GigaBlue UHD TRIO 4K, Vu+ Solo4K, Vu+ Uno4K SE, Vu+ Duo4K și Vu+ Solo SE. Rețetele lor sunt în `meta-local/`.
-
 Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 
 [English below](#hd-satelit-080-beta-for-the-amiko-viper-4k-v20)
@@ -18,7 +16,7 @@ Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsat
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 
 Sunt fișierele din care s-a construit versiunea 0.8.0. Arborele git al dosarului `enigma2/` este
-`30d494814eab3901ff4290fbed6494bb3bea3dcf`, același cu cel construit (`git rev-parse HEAD:enigma2`). Depozitul are câte un comit pe versiune.
+`5532eb946534e8e42f100307b11213af80e0ad11`, același cu cel construit (`git rev-parse HEAD:enigma2`). Aceasta este revizia sursei pentru a doua actualizare 0.8.0, etichetată `v0.8.0-s1`. Eticheta `v0.8.0` păstrează sursa lansării inițiale.
 
 ## Construirea
 
@@ -73,7 +71,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-11-28 07:25:40 +0200" git commit -m "HD Satelit 0.8.0"
+   GIT_COMMITTER_DATE="2026-11-28 17:03:04 +0200" git commit -m "HD Satelit 0.8.0"
    ```
 
    `-f` adaugă și fișierele pe care `.gitignore` din cod le-ar sări; `git config` e numai pentru `git commit` pe un
@@ -129,8 +127,6 @@ Source code of the HD Satelit Enigma2 image 0.8.0 (beta) for the Amiko Viper 4K 
 Monea Software for HD Satelit. The user interface is enigma2 on Python 3, with the HDSatelit skin and its own web
 interface.
 
-The same source covers all models with the 0.8.0 image: Amiko Viper 4K V10, V20, V30 and V40, Octagon SF8008 4K UHD, Octagon SF8008 MINI 4K, Uclan Ustym 4K PRO, Protek 4K X2, GigaBlue UHD TRIO 4K, Vu+ Solo4K, Vu+ Uno4K SE, Vu+ Duo4K and Vu+ Solo SE. Their recipes are in `meta-local/`.
-
 The ready-built image and the steps to install it from a USB stick:
 https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 
@@ -142,8 +138,8 @@ https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 
-These are the files version 0.8.0 was built from. The git tree of the `enigma2/` folder is `30d494814eab3901ff4290fbed6494bb3bea3dcf`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`). The repository has one commit per version.
+These are the files version 0.8.0 was built from. The git tree of the `enigma2/` folder is `5532eb946534e8e42f100307b11213af80e0ad11`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`). This is the source revision for the second 0.8.0 software update, tagged `v0.8.0-s1`. The `v0.8.0` tag preserves the source of the initial release.
 
 ## Building
 
@@ -199,7 +195,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-11-28 07:25:40 +0200" git commit -m "HD Satelit 0.8.0"
+   GIT_COMMITTER_DATE="2026-11-28 17:03:04 +0200" git commit -m "HD Satelit 0.8.0"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`

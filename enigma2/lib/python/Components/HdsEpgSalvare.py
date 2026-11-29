@@ -100,9 +100,14 @@ def muta_vechiul(cale, vechi=CALE_VECHE):
 	fisier si cea veche are. Copia se face in <cale>.nou, cu fsync, si se muta peste (os.replace), apoi cel vechi se
 	sterge. -> True daca s-a mutat. Nu arunca: pornirea nu depinde de el."""
 	try:
-		if not cale or os.path.realpath(cale) == os.path.realpath(vechi):
+		# OPT1 (0.8.0): intai `cale` (memoria interna, are de obicei fisierul): fara realpath pe calea veche (/hdd -> /media/hdd,
+		# un disc adormit sau o montare in lucru tine stat-ul secunde intregi; jurnalele receptoarelor: 55 de receptoare, la
+		# ~21 s dupa pornire). Acelasi rezultat: cu `cale` existenta se intorcea oricum False.
+		if not cale or os.path.exists(cale):
 			return False
-		if os.path.exists(cale) or not os.path.isfile(vechi):
+		if os.path.realpath(cale) == os.path.realpath(vechi):
+			return False
+		if not os.path.isfile(vechi):
 			return False
 		dosar = os.path.dirname(cale)
 		if dosar and not os.path.isdir(dosar):
@@ -250,15 +255,16 @@ def _nume_disc(punct, cu_nume=True):
 	return punct
 
 
-def alegeri(pastrat=None, lista=None, cu_nume=True):
+def alegeri(pastrat=None, lista=None, cu_nume=True, nume=None):
 	"""Alegerile setarii: memoria interna, fiecare disc montat (cu numele lui) si cel ales, chiar daca lipseste acum.
-	cu_nume=False: fara Components.Harddisk (la pornire, inainte sa fie incarcat; numele vin la _leaga)."""
+	cu_nume=False: fara Components.Harddisk (la pornire, inainte sa fie incarcat; numele vin la _leaga). `nume`: {punct: nume}
+	aflate deja (pe un fir, _reimprospateaza_pe_fir), in locul lui _nume_disc."""
 	if lista is None:
 		lista = montari()
 	rez = [(INTERN, _t("Memoria internă"))]
 	puncte = [p for p, _ro in lista]
 	for punct in puncte:
-		rez.append((punct, _nume_disc(punct, cu_nume)))
+		rez.append((punct, nume[punct] if nume is not None and punct in nume else _nume_disc(punct, cu_nume)))
 	if pastrat and pastrat != INTERN and pastrat not in puncte and pastrat.startswith(MEDIA + "/"):
 		rez.append((pastrat, _t("%s (nu e conectat acum)") % pastrat))
 	return rez
@@ -448,16 +454,60 @@ def aplica(motiv="auto"):
 	return tinta
 
 
-def _reimprospateaza():
+def _reimprospateaza(lista=None, nume=None):
 	try:
 		from Components.config import config
 		el = config.misc.hds_epg_loc
 		pastrat = el.value if el.value != INTERN else el.saved_value
-		el.setChoices(alegeri(pastrat), default=INTERN)
+		el.setChoices(alegeri(pastrat, lista=lista, nume=nume), default=INTERN)
 		if pastrat and el.value != pastrat:
 			el.value = pastrat
 	except Exception as e:
 		_jurnal("alegerile: %r" % (e,))
+
+
+# OPT1 (0.8.0, Eduard 28.11.2026 08:58): la pornire (porneste -> _leaga) alegerile cu numele discurilor citeau /proc/mounts
+# (montari) si, pentru fiecare disc, inca o data prin Components.Harddisk (getMountedPartitions) pe firul interfetei; citirea lui
+# /proc/mounts sta secunde intregi cat o montare (stick, disc, retea) tine lacatul montarilor. In jurnalele receptoarelor: 92 de
+# receptoare, mediana 4 s, pana la 11 s, la ~20 s dupa pornire. Acum citirile (montarile si numele) merg pe un fir, iar alegerile
+# se pun pe firul interfetei (reactor.callFromThread, ca la _la_disc). Ce vede omul ramane: pana atunci alegerile sunt cele puse
+# la creeaza_setarea (aceleasi locuri, fara numele discurilor), apoi aceleasi ca inainte.
+def _citeste_alegerile():
+	"""Pe fir: (lista montarilor, {punct: numele discului})."""
+	lista = montari()
+	return lista, dict((punct, _nume_disc(punct)) for punct, _ro in lista)
+
+
+def _reimprospateaza_pe_fir():
+	# numai pe receptor (montarile adevarate); probele de pe PC (MONTARI pus pe un fisier) vad alegerile pe loc, ca inainte
+	if MONTARI != "/proc/mounts" or not os.path.exists(MONTARI):
+		_reimprospateaza()
+		return
+	try:
+		from twisted.internet import reactor
+	except ImportError:
+		_reimprospateaza()
+		return
+
+	def pune(lista, nume):
+		if not inchis():
+			_reimprospateaza(lista, nume)
+
+	def lucru():
+		try:
+			lista, nume = _citeste_alegerile()
+		except Exception as e:
+			_jurnal("alegerile: %r" % (e,))
+			return
+		if not inchis():
+			reactor.callFromThread(pune, lista, nume)
+	try:
+		t = threading.Thread(target=lucru, name="HdsEpgAlegeri")
+		t.daemon = True
+		t.start()
+	except Exception as e:
+		_jurnal("alegerile pe fir: %r" % (e,))
+		_reimprospateaza()
 
 
 def _cand_salveaza(el):
@@ -606,7 +656,7 @@ def _leaga():
 			_stare["legat_pluginuri"] = True
 		except Exception as e:
 			_jurnal("pluginurile: %r" % (e,))
-	_reimprospateaza()
+	_reimprospateaza_pe_fir()
 	_oglindeste(_stare["cale"] or cale_pentru(INTERN)[0])
 
 

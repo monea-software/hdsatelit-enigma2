@@ -539,6 +539,14 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 		"""Leaga numai intrarea usoara; ferestrele radio se fac la prima folosire."""
 		self.hdsListaRadioDeschisa = False
 		self.hdsRadio = None
+		# FXC1 (28.11.2026, JRN1 A7): config.hds_radio (numai setarile, nu ferestrele) se face aici, cu limba activa, cum
+		# se facea inainte de RDI5 (ca068148e, 20.11): Preferinte afisaj are randul config.hds_radio.numai_sunet, iar fara
+		# sectiune ecranul cadea cu SetareLipsa hds_radio cat radioul nu fusese deschis (6 receptoare, 0.7.8-0.7.9)
+		try:
+			from Components import HdsRadioSetari
+			HdsRadioSetari.initConfig()
+		except Exception as e:
+			print("[InfoBar] setarile radioului:", e)
 		try:
 			from Components.HdsRadioMeniu import LegaturaRadioLenesa
 		except ImportError as e:

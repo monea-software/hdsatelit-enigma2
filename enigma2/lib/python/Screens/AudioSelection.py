@@ -535,9 +535,13 @@ class AudioSelection(Screen, ConfigListScreen):
 		return l
 
 	def subtitlesEnabled(self):
-		return self.infobar.subtitles_enabled
+		# API1 (0.8.0): playerele pluginurilor (TVGardenPlayer) deschid lista de sunet fara subtitles_enabled: atunci subtitrarea
+		# e oprita, nu o cadere a interfetei (4 receptoare, JRN1)
+		return getattr(self.infobar, "subtitles_enabled", False)
 
 	def enableSubtitle(self, subtitles):
+		if not hasattr(self.infobar, "subtitles_enabled"):
+			self.infobar.subtitles_enabled = False
 		if subtitles and self.infobar.subtitles_enabled and _aceeasiSubtitrare(self.infobar.selected_subtitle, subtitles):
 			return
 		if subtitles or self.infobar.subtitles_enabled:
