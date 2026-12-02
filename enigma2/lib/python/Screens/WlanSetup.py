@@ -21,7 +21,7 @@ from Tools.ScaledSkin import scaledSkin
 
 STATUS_REFRESH_MS = 2000
 
-# the texts, the status lines and the connection itself are shared with the web interface (/retea):
+# the texts, the status lines and the connection itself are shared with the web interface (/network):
 # Components/HdsWlan.py
 securityText = HdsWlan.securityText
 reasonText = HdsWlan.reasonText

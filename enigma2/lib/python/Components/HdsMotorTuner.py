@@ -627,7 +627,11 @@ class TunerMotor(object):
 			calitate = _gasire().la_suta(d.get("tuner_signal_quality"))
 		except Exception:
 			calitate = None
-		return {"prins": prins, "calitate": calitate if prins else None, "citit": True}
+		try:
+			putere = _gasire().la_suta(d.get("tuner_signal_power"))
+		except Exception:
+			putere = None
+		return {"prins": prins, "calitate": calitate if prins else None, "putere": putere, "citit": True}
 
 	def elibereaza(self, reda_canalul=True, la_standby=False):
 		"""Tunerul dat inapoi (nucleul inchide frontendul dupa 3 s, dvb.h:41-47). Cat e deschis ecranul Standby programul

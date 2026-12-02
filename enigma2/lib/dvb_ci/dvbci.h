@@ -9,6 +9,7 @@
 #include <lib/python/python.h>
 #include <set>
 #include <queue>
+#include <lib/dvb_ci/hdsoperatorretry.h>
 
 class eDVBCISession;
 class eDVBCIApplicationManagerSession;
@@ -70,6 +71,9 @@ class eDVBCISlot: public iObject, public sigc::trackable
 	   commitul 29d951a6ec2e019680741efdad5ca7e7902b20e4, lib/dvb_ci/dvbci.cpp: openDevice, closeDevice, setEnabled) */
 	eMainloop *m_context;
 	ePtr<eTimer> startup_timeout;
+	ePtr<eTimer> operator_timeout;
+	HdsOperatorRetry operator_retry;
+	void operatorTimeout();
 	void openDevice();
 	void closeDevice();
 	/* CI+ (din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e019680741efdad5ca7e7902b20e4, lib/dvb_ci/dvbci.h):
@@ -104,6 +108,8 @@ public:
 	
 	int send(const unsigned char *data, size_t len);
 
+	void operatorProfileExited();
+	void applicationInfoReceived();
 	void setAppManager( eDVBCIApplicationManagerSession *session );
 	void setMMIManager( eDVBCIMMISession *session );
 	void setCAManager( eDVBCICAManagerSession *session );
@@ -123,7 +129,7 @@ public:
 	int getCaAles() { return m_ca_ales; }
 	void setCaAles(int fel);
 	void setCheieCiplusRefuzata(bool refuzata);
-	bool getIsOperatorProfileDisabled() { return m_operator_profiles_disabled; }
+	bool getIsOperatorProfileDisabled() { return m_operator_profiles_disabled || operator_retry.disabled(); }
 	bool ciplusRoutingDone() { return m_ciPlusRoutingDone; }
 	void setCIPlusRoutingDone() { m_ciPlusRoutingDone = true; }
 	int getCIPlusRoutingTunerNum() { return m_ciplus_routing_tunernum; }

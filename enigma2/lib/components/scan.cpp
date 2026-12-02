@@ -13,30 +13,16 @@ DEFINE_REF(eComponentScan);
 void eComponentScan::scanEvent(int evt)
 {
 //	eDebug("scan event %d!", evt);
-	
+
 	switch(evt)
 	{
 		case eDVBScan::evtFinish:
 		{
 			m_done = 1;
-			ePtr<iDVBChannelList> db;
-			ePtr<eDVBResourceManager> res;
-			
-			int err;
-			if ((err = eDVBResourceManager::getInstance(res)) != 0)
-			{
-				eDebug("no resource manager");
-				m_failed = 2;
-			} else if ((err = res->getChannelList(db)) != 0)
-			{
-				m_failed = 3;
-				eDebug("no channel list");
-			} else
-			{
-				m_scan->insertInto(db);
-				db->flush();
-				eDebug("scan done!");
-			}
+			if (m_defer)
+				m_scan->releaseResources();
+			else
+				m_failed = saveResults();
 			break;
 		}
 		case eDVBScan::evtNewService:
@@ -95,10 +81,10 @@ int eComponentScan::start(int feid, int flags)
 
 	if (m_done != -1)
 		return -1;
-	
+
 	m_done = 0;
 	ePtr<eDVBResourceManager> mgr;
-	
+
 	eDVBResourceManager::getInstance(mgr);
 
 	eUsePtr<iDVBChannel> channel;
@@ -113,43 +99,9 @@ int eComponentScan::start(int feid, int flags)
 	m_scan = new eDVBScan(channel);
 	m_scan->connectEvent(sigc::mem_fun(*this, &eComponentScan::scanEvent), m_scan_event_connection);
 
-	if (!(flags & scanRemoveServices))
-	{
-		ePtr<iDVBChannelList> db;
-		ePtr<eDVBResourceManager> res;
-		int err;
-		if ((err = eDVBResourceManager::getInstance(res)) != 0)
-			eDebug("no resource manager");
-		else if ((err = res->getChannelList(db)) != 0)
-			eDebug("no channel list");
-		else
-		{
-			if (m_initial.size() > 1)
-			{
-				ePtr<iDVBFrontendParameters> tp = m_initial.first();
-				int type;
-				if (tp && !tp->getSystem(type))
-				{
-					switch(type)
-					{
-						case iDVBFrontend::feSatellite:
-						{
-							eDVBFrontendParametersSatellite parm;
-							tp->getDVBS(parm);
-							db->removeFlags(eDVBService::dxNewFound, -1, -1, -1, parm.orbital_position);
-							break;
-						}
-						case iDVBFrontend::feCable:
-							db->removeFlags(eDVBService::dxNewFound, 0xFFFF0000, -1, -1, -1);
-							break;
-						case iDVBFrontend::feTerrestrial:
-							db->removeFlags(eDVBService::dxNewFound, 0xEEEE0000, -1, -1, -1);
-							break;
-					}
-				}
-			}
-		}
-	}
+	m_flags = flags;
+	if (!m_defer) clearNewFlags();
+
 	m_scan->start(m_initial, flags);
 
 	return 0;
@@ -268,3 +220,76 @@ RESULT eComponentScan::getCurrentTransponder(ePtr<iDVBFrontendParameters> &tp)
 	return -1;
 }
 
+
+void eComponentScan::deferResults(bool defer)
+{
+	if (m_done == -1) m_defer = defer;
+}
+
+int eComponentScan::saveResults()
+{
+	if (!m_scan || m_done != 1 || m_failed) return -1;
+	if (m_saved) return 0;
+	ePtr<iDVBChannelList> db;
+	ePtr<eDVBResourceManager> res;
+
+	int err;
+	if ((err = eDVBResourceManager::getInstance(res)) != 0)
+	{
+		eDebug("no resource manager");
+		return 2;
+	} else if ((err = res->getChannelList(db)) != 0)
+	{
+		return 3;
+		eDebug("no channel list");
+	} else
+	{
+		if (m_defer) clearNewFlags();
+		m_scan->insertInto(db);
+		m_saved = true;
+		db->flush();
+		eDebug("scan done!");
+	}
+	return m_failed ? -1 : 0;
+}
+
+void eComponentScan::clearNewFlags()
+{
+	if (!(m_flags & scanRemoveServices))
+	{
+		ePtr<iDVBChannelList> db;
+		ePtr<eDVBResourceManager> res;
+		int err;
+		if ((err = eDVBResourceManager::getInstance(res)) != 0)
+			eDebug("no resource manager");
+		else if ((err = res->getChannelList(db)) != 0)
+			eDebug("no channel list");
+		else
+		{
+			if (m_initial.size() > 1)
+			{
+				ePtr<iDVBFrontendParameters> tp = m_initial.first();
+				int type;
+				if (tp && !tp->getSystem(type))
+				{
+					switch(type)
+					{
+						case iDVBFrontend::feSatellite:
+						{
+							eDVBFrontendParametersSatellite parm;
+							tp->getDVBS(parm);
+							db->removeFlags(eDVBService::dxNewFound, -1, -1, -1, parm.orbital_position);
+							break;
+						}
+						case iDVBFrontend::feCable:
+							db->removeFlags(eDVBService::dxNewFound, 0xFFFF0000, -1, -1, -1);
+							break;
+						case iDVBFrontend::feTerrestrial:
+							db->removeFlags(eDVBService::dxNewFound, 0xEEEE0000, -1, -1, -1);
+							break;
+					}
+				}
+			}
+		}
+	}
+}

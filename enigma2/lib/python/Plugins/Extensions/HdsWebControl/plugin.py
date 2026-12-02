@@ -37,10 +37,10 @@
 # (Components/HdsParolaLocala.esteAdresaLocala: 10/8, 172.16/12, 192.168/16, 169.254/16, 127/8, ::1, fe80::/10,
 # fc00::/7). Codul de 6 cifre de pe televizor (asocierea) s-a scos de tot. Numai daca omul isi pune parola din
 # reteaua de acasa (Setari > Retea > Parola receptorului, o singura parola pentru tot) si bifeaza interfata web,
-# pagina cere parola lui (_PAGINA_ASOCIERE, POST /intra); dupa ea browserul primeste un cookie HttpOnly,
+# pagina cere parola lui (_PAGINA_ASOCIERE, POST /login); dupa ea browserul primeste un cookie HttpOnly,
 # SameSite=Strict, valabil un an, iar receptorul pastreaza doar amprenta lui (asociere.py,
 # /etc/enigma2/hdswebcontrol-browsere.json). Jetonul ?token= ramane pentru scripturi si uneltele noastre (lista API in
-# /programatori). Comenzile care schimba ceva cerute dintr-un browser (cookie sau intrat liber) cer POST + antetul
+# /developers). Comenzile care schimba ceva cerute dintr-un browser (cookie sau intrat liber) cer POST + antetul
 # X-HDS-CSRF + Origin/Referer egal cu Host, ca o pagina de pe internet deschisa in acelasi browser sa nu poata comanda
 # receptorul (protectie fata de afara casei, nu fata de om). Programele din casa folosesc rutele aplicatiilor
 # (aplicatii_web.py) sau ?token=.
@@ -82,7 +82,7 @@
 # implicita e cea REALA, curenta a semnalului (fara `-r`) -- `grab` insusi suporta pana la
 # 3840 latime pe cutii UHD (`-r`, cf. `grab -h`), acoperind cerinta "pana la 2160p".
 #
-# GET /panou: primul ecran real
+# GET /panel: primul ecran real
 # al unui tablou de bord modern -- HTML/CSS/JS de sine statator, fara framework/build, STRICT
 # peste API-urile deja existente mai sus (statusinfo/remotecontrol/screenshot), niciun endpoint
 # nou de backend. Cere acelasi jeton (`?token=...`) ca restul API-ului -- vezi mecanismul de mai
@@ -112,7 +112,7 @@ from Plugins.Plugin import PluginDescriptor
 from .asociere import (Asociere, NUME_COOKIE, ANTET_CSRF, DURATA_SESIUNE_S, TIP_BROWSER, TIP_APLICATIE,
 	acelasiOrigin, csrfPentru, formatSecretValid, gazdaPermisa)
 
-# cookie-ul sesiunii pe HTTPS (https_web.py, panoul calculatorului din /fisiere): alt nume si Secure, vezi _numeCookie
+# cookie-ul sesiunii pe HTTPS (https_web.py, panoul calculatorului din /files): alt nume si Secure, vezi _numeCookie
 NUME_COOKIE_HTTPS = NUME_COOKIE + "_s"
 
 def _t(text):
@@ -178,7 +178,7 @@ _FAVICON_PNG_B64 = (
 # deschide pe televizor ecranul de scanare (ServiceScan) si ecranele antenei; fara ea paginile spun de ce nu pot.
 _sesiune = None
 
-# pagina /telecomenzi exista (telecomenzi_web.py). Ecranul „Telecomenzi” de pe televizor arata
+# pagina /remotes exista (telecomenzi_web.py). Ecranul „Telecomenzi” de pe televizor arata
 # randul „asociază din pagina web: <adresa>” numai cu acest semn (Components/HdsTelecomenziDate.adresa_pagina_web).
 ARE_PAGINA_TELECOMENZI = True
 
@@ -336,51 +336,51 @@ TERMEN_CERERE_S = 20
 # Poza se trimite ca octeti bruti (Content-Type: application/octet-stream), NU ca formular
 # multipart: asa Twisted nu parseaza nimic pe firul enigma2 si nu scrie nimic in /tmp.
 MAX_CORP_POZA = 8 * 1024 * 1024
-CALE_URCARE_POZA = b"/api/ecran-urca"
+CALE_URCARE_POZA = b"/api/screen-upload"
 # 8 MB in 20 de secunde ar cere peste 400 KB/s; pe o retea fara fir slaba nu e sigur. Doar pentru
 # calea de urcare, si doar o data, termenul conexiunii se pune la 60 s (setTimeout, nu resetTimeout:
 # asteptarea tot nu se reia la fiecare octet, deci paza de mai sus ramane).
 TERMEN_URCARE_S = 60
 
-# URCAREA UNUI FISIER DIN TELEFON PENTRU PLAYER (/api/media-urca, media_web.py): fisierul vine pe bucati de cel mult
+# URCAREA UNUI FISIER DIN TELEFON PENTRU PLAYER (/api/media-upload, media_web.py): fisierul vine pe bucati de cel mult
 # 4 MiB (octeti bruti, ca poza), fiecare bucata o cerere, scrisa de media_web pe un disc montat. Limita mare numai pe
 # calea asta, cu cookie-ul de sesiune sau pentru browserul intrat liber (corpMareMedia); acelasi termen lungit al
 # conexiunii. Pagina afla de la /api/media-player cat de mare poate fi bucata ei (media_web.marimeBucata).
 MAX_CORP_MEDIA = 4 * 1024 * 1024
-CALE_URCARE_MEDIA = b"/api/media-urca"
-# arhiva de sigle trimisa din calculator (piconuri_web.py, POST /api/piconuri-urca): aceleasi bucati de cel mult 4 MiB
+CALE_URCARE_MEDIA = b"/api/media-upload"
+# arhiva de sigle trimisa din calculator (piconuri_web.py, POST /api/picons-upload): aceleasi bucati de cel mult 4 MiB
 # (Components/HdsPiconInstalare.MAX_BUCATA), aceeasi conditie (corpMareMedia)
-CALE_URCARE_PICON = b"/api/piconuri-urca"
-# playlistul M3U al listei filtrate din /canale (tv_web.py, POST /api/tv-m3u): pana la acces_extern.MAX_CANALE referinte
+CALE_URCARE_PICON = b"/api/picons-upload"
+# playlistul M3U al listei filtrate din /channels (tv_web.py, POST /api/tv-m3u): pana la acces_extern.MAX_CANALE referinte
 # in corp (~54 de octeti fiecare, cu ":" si "," codate); aceeasi conditie ca la urcari (corpMareMedia)
 CALE_M3U = b"/api/tv-m3u"
 MAX_CORP_M3U = 256 * 1024
 # editorul de canale (editor_canale_web.py): o operatie poate avea mii de chei de canale (alegerea a 2000 de canale),
 # iar importul aduce o arhiva cu lista intreaga (lamedb, buchete; cateva MB) sau un m3u; aceeasi conditie ca la urcari
-CALE_EDITOR_OP = b"/api/editor-canale-op"
+CALE_EDITOR_OP = b"/api/channel-editor-op"
 MAX_CORP_EDITOR_OP = 1024 * 1024
-CALE_EDITOR_IMPORT = b"/api/editor-canale-import"
+CALE_EDITOR_IMPORT = b"/api/channel-editor-import"
 MAX_CORP_EDITOR_IMPORT = 16 * 1024 * 1024
-# poza urcata de pe calculator in capturile receptorului (forum_web.py, POST /api/captura-urca): pagina o micsoreaza la
+# poza urcata de pe calculator in capturile receptorului (forum_web.py, POST /api/capture-upload): pagina o micsoreaza la
 # cel mult 1920 px latime si o trimite ca octeti bruti; limita = forum_web.URCARE_MAX (peste HdsCapturi.ADAUGA_MAX, cat
 # primeste forumul pe o poza); aceeasi conditie ca la urcari (corpMareMedia)
-CALE_URCARE_CAPTURA = b"/api/captura-urca"
+CALE_URCARE_CAPTURA = b"/api/capture-upload"
 MAX_CORP_CAPTURA = 4 * 1024 * 1024
 # Extensiile trimise din browser se pastreaza in /tmp; acelasi plafon si in extensii_web.MAX_IPK.
-CALE_URCARE_IPK = b"/api/extensii-urca"
+CALE_URCARE_IPK = b"/api/extensions-upload"
 # 0.7.5 (MA9): arhiva de copie a altei imagini trimisa din calculator la /import (scanare_import_web.py), cat
 # HdsImportSurse.MAX_ARHIVA
-CALE_IMPORT_INCARCA = b"/api/import-incarca"
+CALE_IMPORT_INCARCA = b"/api/import-load"
 MAX_CORP_IMPORT = 32 * 1024 * 1024
 MAX_CORP_IPK = 16 * 1024 * 1024
 # Adauga VPN din pagina (vpn_web.adauga): toate fisierele unui furnizor sau arhiva lui .zip intr-o cerere, in base64;
 # vpn_web.MAX_URCARE (6 MiB de fisiere) creste cu 4/3 la base64 si inca putin la codarea corpului
-CALE_VPN_ADAUGA = b"/api/vpn-adauga"
+CALE_VPN_ADAUGA = b"/api/vpn-add"
 MAX_CORP_VPN = 10 * 1024 * 1024
-# Fisierul cu adrese sau lista de canale .m3u ales in pagina /iptv (internet_web.fisierIptv, POST /api/iptv-fisier; CRF, TODO
+# Fisierul cu adrese sau lista de canale .m3u ales in pagina /iptv (internet_web.fisierIptv, POST /api/iptv-file; CRF, TODO
 # 15.11 02:20): textul vine in formular (URLSearchParams), unde orice octet afara de litere, cifre si *-._ devine %XX, deci corpul
 # are cel mult de trei ori internet_web.MAX_FISIER (4 MiB), plus numele fisierului; aceeasi conditie ca la urcari (corpMareMedia)
-CALE_IPTV_FISIER = b"/api/iptv-fisier"
+CALE_IPTV_FISIER = b"/api/iptv-file"
 MAX_CORP_IPTV_FISIER = 13 * 1024 * 1024
 
 
@@ -734,8 +734,8 @@ def adresaWeb():
 # Imaginea ecranului de pe prima pagina web: la cate secunde o cere pagina (1-10) sau 0 = oprita (o captura numai la
 # deschiderea paginii si dupa o tasta a telecomenzii de pe ea). Receptorul nu face capturi singur: le cere numai pagina,
 # cat e deschisa, vazuta (nu intr-o fila ascunsa) si fara imaginea live pornita (scriptul _PAGINA_PANOU, planificaCaptura).
-# Aceeasi setare pe televizor (Interfata web, Screens/HdsWebControlSetup.py), in /interfata-web si in lista de langa
-# imagine (POST /api/interfata-web-seteaza?captura_interval=N).
+# Aceeasi setare pe televizor (Interfata web, Screens/HdsWebControlSetup.py), in /interface-web si in lista de langa
+# imagine (POST /api/interface-web-set?captura_interval=N).
 INTERVAL_CAPTURA_IMPLICIT = 3
 INTERVAL_CAPTURA_MAX = 10
 
@@ -755,7 +755,7 @@ def intervalCaptura():
 
 
 def seteazaIntervalCaptura(valoare):
-	"""POST /api/interfata-web-seteaza?captura_interval=0..10. Salvat pe disc; prima pagina il ia pe loc (lista ei) sau
+	"""POST /api/interface-web-set?captura_interval=0..10. Salvat pe disc; prima pagina il ia pe loc (lista ei) sau
 	la urmatoarea deschidere."""
 	if isinstance(valoare, bytes):
 		valoare = valoare.decode("ascii", "replace")
@@ -793,6 +793,15 @@ def initConfigHdsWebControl():
 	if "fisiere_afara" not in config.plugins.hdswebcontrol.content.items:
 		# Separat de aplicatii; se poate porni doar local, dupa parola root.
 		config.plugins.hdswebcontrol.fisiere_afara = ConfigYesNo(default=False)
+	if "terminal" not in config.plugins.hdswebcontrol.content.items:
+		config.plugins.hdswebcontrol.terminal = ConfigYesNo(default=False)
+		def terminalSchimbat(element):
+			if not element.value:
+				import sys
+				terminal = sys.modules.get("Components.HdsTerminal")
+				if terminal is not None:
+					terminal.manager.closeAll()
+		config.plugins.hdswebcontrol.terminal.addNotifier(terminalSchimbat, initial_call=False)
 	if "captura_interval" not in config.plugins.hdswebcontrol.content.items:
 		# la cate secunde cere prima pagina imaginea ecranului (0 = oprita); vezi intervalCaptura(). Importul aici: un
 		# Components.config fara alegeri (cel inlocuit din probele de pe PC) lasa setarea deoparte, cu cele 3 s implicite
@@ -815,50 +824,22 @@ def _jurnal(text):
 	print("[HdsWebControl] %s" % text)
 
 
-# procesele grab care nu au iesit nici dupa kill() (blocate in driver, starea D); cat traieste unul, nu porneste altul
-_grab_ramase = []
 _lacat_captura = threading.Lock()
 # asteptarile de captura in curs: fara o referinta pastrata aici, eTimer-ul lor ar fi cules de GC si n-ar mai bate
 _asteptari_captura = set()
 
 
 def _ruleazaGrab(comanda, timeout_s, asteptare_oprire_s=2):
-	"""Ruleaza in firul separat al capturii (vezi _AsteptareCaptura); nu atinge `request` si nici reactorul. Intoarce
-	(stare, rezultat): ("ok", CompletedProcess), ("lipsa", None) cand grab nu exista, ("timeout", None) cand nu
-	termina in timeout_s. Popen + communicate(timeout) in loc de subprocess.run(timeout=): la depasire run() face kill()
-	urmat de un wait() fara margine, care sta pe loc cat procesul e blocat in nucleu (starea D, driverul video). Aici,
-	dupa kill(), asteptarea e marginita la asteptare_oprire_s; procesul care tot nu iese ramane in _grab_ramase, iar
-	pipe-urile lui se inchid."""
-	try:
-		proces = subprocess.Popen(comanda, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-	except FileNotFoundError:
-		return ("lipsa", None)
-	try:
-		iesire, erori = proces.communicate(timeout=timeout_s)
-	except subprocess.TimeoutExpired:
-		try:
-			proces.kill()
-		except OSError:
-			pass
-		try:
-			proces.communicate(timeout=asteptare_oprire_s)
-		except subprocess.TimeoutExpired:
-			with _lacat_captura:
-				_grab_ramase.append(proces)
-			for flux in (proces.stdout, proces.stderr):
-				try:
-					flux.close()
-				except Exception:
-					pass
-		return ("timeout", None)
-	return ("ok", subprocess.CompletedProcess(comanda, proces.returncode, iesire, erori))
+	from Components import HdsCapturi
+	stare, cod, iesire, erori = HdsCapturi.ruleazaGrabDetaliat(comanda, timeout_s, asteptare_oprire_s)
+	if stare == "ok":
+		return "ok", subprocess.CompletedProcess(comanda, cod, iesire, erori)
+	return ("timeout" if stare == "termen" else stare), None
 
 
 def _grabRamasInViata():
-	"""Pe firul enigma2: True cat un grab oprit cu kill() n-a iesit inca. poll() il si culege cand a iesit."""
-	with _lacat_captura:
-		_grab_ramase[:] = [p for p in _grab_ramase if p.poll() is None]
-		return bool(_grab_ramase)
+	from Components import HdsCapturi
+	return HdsCapturi.grabRamasInViata()
 
 
 class _AsteptareCaptura(object):
@@ -1046,7 +1027,7 @@ def _numeCaptura(mod, extensie, acum=None):
 #
 # texte simple, in romana, fara jeton/token in paginile obisnuite. Panoul primeste de la server
 # un singur obiect de configurare (__CONFIG__, JSON scapat pentru <script>): in modul obisnuit doar tokenul
-# CSRF al sesiunii si numele browserului; in modul jeton (cineva a deschis /panou?token=<jeton valid>, ca
+# CSRF al sesiunii si numele browserului; in modul jeton (cineva a deschis /panel?token=<jeton valid>, ca
 # uneltele vechi) jetonul, fiindca pagina il avea deja in adresa. Jetonul nu e niciodata copiat din cerere,
 # ci luat din configurarea serverului, doar dupa ce cererea a trecut verificarea.
 _STIL_COMUN = """
@@ -1065,47 +1046,48 @@ _STIL_COMUN = """
 # noua fara intrare in menu.xml se adauga aici. Randurile au forma de odinioara (doua spatii, <a href="/cale">Nume</a>,
 # cate unul pe rand): _legaturiDisponibile le scoate sau le marcheaza dupa receptor si dupa menu.xml, rand cu rand.
 _REGISTRU_PAGINI = """<footer>
-  <a href="/fisiere">Fișiere</a>
-  <a href="/canale">Canale</a>
-  <a href="/jurnal">Ce e nou</a>
-  <a href="/licente">Licențe</a>
-  <a href="/scanare">Scanare</a>
-  <a href="/antena">Orientarea și setarea antenei</a>
-  <a href="/antena/lnb">Configurare LNB</a>
+  <a href="/files">Fișiere</a>
+  <a href="/channels">Canale</a>
+  <a href="/log">Ce e nou</a>
+  <a href="/licences">Licențe</a>
+  <a href="/scan">Scanare</a>
+  <a href="/antenna">Orientarea și setarea antenei</a>
+  <a href="/antenna/lnb">Configurare LNB</a>
   <a href="/motor">Rotirea antenei</a>
-  <a href="/antena/semnal">Găsire semnal</a>
-  <a href="/ecrane">Ecranul de pornire</a>
-  <a href="/acces-conditionat">Acces condiționat</a>
-  <a href="/piste">Sunet și subtitrări</a>
-  <a href="/subtitrari">Aspectul subtitrărilor</a>
-  <a href="/traducere-subtitrari">Traducerea subtitrărilor</a>
-  <a href="/traducere-configurare">Traducerea subtitrărilor: configurare pas cu pas</a>
-  <a href="/accel">Accelerare 2D pe placa video</a>
-  <a href="/cautare">Căutare canale</a>
-  <a href="/ceas">Data și ora</a>
-  <a href="/paznic">Paznicul receptorului</a>
-  <a href="/forum-receptor">Forumul receptorului</a>
+  <a href="/antenna/signal">Găsire semnal</a>
+  <a href="/screens">Ecranul de pornire</a>
+  <a href="/conditional-access">Acces condiționat</a>
+  <a href="/tracks">Sunet și subtitrări</a>
+  <a href="/subtitles">Aspectul subtitrărilor</a>
+  <a href="/translation-subtitles">Traducerea subtitrărilor</a>
+  <a href="/translation-configuration">Traducerea subtitrărilor: configurare pas cu pas</a>
+  <a href="/acceleration">Accelerare 2D pe placa video</a>
+  <a href="/search">Căutare canale</a>
+  <a href="/clock">Data și ora</a>
+  <a href="/watchdog">Paznicul receptorului</a>
+  <a href="/forum-receiver">Forumul receptorului</a>
   <a href="/tv">TV în browser</a>
-  <a href="/mod-sigur">Mod sigur și opririle interfeței</a>
-  <a href="/procesor">Procesor</a>
-  <a href="/afisaj">Afișajul din față</a>
-  <a href="/copie-setari">Copia setărilor</a>
-  <a href="/setari-din-copie">Setările importate</a>
+  <a href="/safe-mode">Mod sigur și opririle interfeței</a>
+  <a href="/cpu">Procesor</a>
+  <a href="/display">Afișajul din față</a>
+  <a href="/settings-backup">Copia setărilor</a>
+  <a href="/settings-from-backup">Setările importate</a>
   <a href="/import">Import canale și setări</a>
-  <a href="/limba-interfata">Limba meniurilor</a>
-  <a href="/limbi">Limba sunetului și a subtitrărilor</a>
-  <a href="/temporizatoare">Înregistrări programate</a>
-  <a href="/stocare">Locul înregistrărilor</a>
-  <a href="/filme">Filmul de acum</a>
-  <a href="/subtitrari-film">Subtitrările filmului</a>
+  <a href="/language-interface">Limba meniurilor</a>
+  <a href="/languages">Limba sunetului și a subtitrărilor</a>
+  <a href="/timers">Înregistrări programate</a>
+  <a href="/storage">Locul înregistrărilor</a>
+  <a href="/movies">Filmul de acum</a>
+  <a href="/subtitles-movie">Subtitrările filmului</a>
   <a href="/teletext">Teletext</a>
-  <a href="/descarcare-subtitrari">Descărcare subtitrări</a>
-  <a href="/telecomenzi">Telecomenzi</a>
-  <a href="/telecomanda-tv">Telecomanda televizorului</a>
-  <a href="/informatii">Informații despre receptor</a>
-  <a href="/acces-ssh">Parola receptorului</a>
-  <a href="/meniu">Tot meniul receptorului</a>
-  <a href="/programatori">Pentru programatori</a>
+  <a href="/download-subtitles">Descărcare subtitrări</a>
+  <a href="/remotes">Telecomenzi</a>
+  <a href="/remote-tv">Telecomanda televizorului</a>
+  <a href="/information">Informații despre receptor</a>
+  <a href="/ssh-access">Parola receptorului</a>
+  <a href="/terminal">Terminal</a>
+  <a href="/menu">Tot meniul receptorului</a>
+  <a href="/developers">Pentru programatori</a>
 </footer>"""
 
 # ------------------------------------------------------------------- telecomanda din panou
@@ -1410,8 +1392,8 @@ _PAGINA_PANOU = """<!DOCTYPE html>
 </head>
 <body>
 <h1>Panou de control HD Satelit</h1>
-<form class="cauta-setari" id="cautaSetari" action="/cauta-setari" method="get" role="search"><input type="search" name="q" maxlength="60" placeholder="Caută în meniu: scrie un cuvânt, de exemplu subtitrări" aria-label="Caută în meniu" autocomplete="off"><button type="submit">Caută</button></form>
-<p id="bandaModSigur" style="display:none;max-width:1360px;margin:0 auto 12px;padding:10px 14px;border:1px solid #f5b83d;border-radius:8px;background:#2b2107;line-height:1.45"><a href="/mod-sigur" id="bandaModSigurText" style="color:#f5b83d"></a></p>
+<form class="cauta-setari" id="cautaSetari" action="/search-settings" method="get" role="search"><input type="search" name="q" maxlength="60" placeholder="Caută în meniu: scrie un cuvânt, de exemplu subtitrări" aria-label="Caută în meniu" autocomplete="off"><button type="submit">Caută</button></form>
+<p id="bandaModSigur" style="display:none;max-width:1360px;margin:0 auto 12px;padding:10px 14px;border:1px solid #f5b83d;border-radius:8px;background:#2b2107;line-height:1.45"><a href="/safe-mode" id="bandaModSigurText" style="color:#f5b83d"></a></p>
 <p id="bandaAltaImagine" style="display:none;max-width:1360px;margin:0 auto 12px;padding:10px 14px;border:1px solid #f5b83d;border-radius:8px;background:#2b2107;line-height:1.45"><a href="/import" id="bandaAltaImagineText" style="color:#f5b83d"></a></p>
 <div class="card card-ecran">
   <h2>Ecranul receptorului</h2>
@@ -1452,9 +1434,9 @@ _PAGINA_PANOU = """<!DOCTYPE html>
       <div class="status-linie"><span>Standby</span><span id="stStandby">-</span></div>
       <div class="status-linie cu-nota"><span>HbbTV</span><span id="stHbbtv">-</span><small class="nota-rand" id="stHbbtvText"></small></div>
       <div class="status-linie" id="stRadio" style="display:none"><a href="/radio">Radio: vezi pagina radio (postul, piesa, barele)</a></div>
-      <div class="status-linie"><a href="/canale">Lista de canale: alege și pornește un canal</a></div>
+      <div class="status-linie"><a href="/channels">Lista de canale: alege și pornește un canal</a></div>
       <div class="status-linie"><a href="/tv">TV în browser: privește canalul live pe acest PC sau telefon</a></div>
-      <div class="status-linie"><a href="/ghid">Ghidul canalului: emisiunile și înregistrarea lor</a></div>__INTERFETE_WEB__
+      <div class="status-linie"><a href="/guide">Ghidul canalului: emisiunile și înregistrarea lor</a></div>__INTERFETE_WEB__
       <div id="interfeteModule"></div>
       <div id="conflictePorturi"></div>
       <small class="nota-rand" id="stareConflictePorturi" role="status"></small>
@@ -1520,7 +1502,7 @@ function arataInterfeteModule(interfete){
 }
 function citesteInterfeteModule(){
   if(document.hidden){ setTimeout(citesteInterfeteModule, 5000); return; }
-  cerere("/api/acces-conditionat-interfete").then(function(d){ if(d.result){ arataInterfeteModule(d.interfete); } })
+  cerere("/api/conditional-access-interfaces").then(function(d){ if(d.result){ arataInterfeteModule(d.interfete); } })
     .catch(function(){ arataInterfeteModule([]); })
     .then(function(){ setTimeout(citesteInterfeteModule, 5000); });
 }
@@ -1545,7 +1527,7 @@ function arataConflictePorturi(d){
   });
 }
 function incarcaConflictePorturi(){
-  return cerere("/api/porturi-conflicte").then(function(d){ if(d.result){ arataConflictePorturi(d); } })
+  return cerere("/api/ports-conflicts").then(function(d){ if(d.result){ arataConflictePorturi(d); } })
     .catch(function(){});
 }
 function citesteConflictePorturi(){
@@ -1557,14 +1539,14 @@ function schimbaPortul(port, buton){
   buton.disabled = true;
   st.textContent = "Se trimite...";
   st.classList.remove("eroare");
-  cerere("/api/porturi-conflicte-schimba?port=" + encodeURIComponent(port), "POST").then(function(r){
+  cerere("/api/ports-conflicts-change?port=" + encodeURIComponent(port), "POST").then(function(r){
     st.textContent = r.message || "";
     st.classList.toggle("eroare", !r.result);
     setTimeout(incarcaConflictePorturi, 3000);
   }).catch(function(){ st.textContent = "Receptorul nu răspunde."; st.classList.add("eroare"); buton.disabled = false; });
 }
 citesteConflictePorturi();
-// Caseta Mesaj pe televizor: POST /api/mesaj-televizor, aceeasi fereastra ca mesajul aplicatiilor de telefon
+// Caseta Mesaj pe televizor: POST /api/message-tv, aceeasi fereastra ca mesajul aplicatiilor de telefon
 // (aplicatii_web.trimiteMesaj); campul se goleste numai dupa ce mesajul a aparut, la o eroare textul ramane
 function trimiteMesajTv(){
   var camp = document.getElementById("textMesajTv"), st = document.getElementById("stareMesajTv");
@@ -1572,7 +1554,7 @@ function trimiteMesajTv(){
   if(!text){ camp.focus(); return false; }
   st.textContent = "Se trimite...";
   st.classList.remove("eroare");
-  cerere("/api/mesaj-televizor?text=" + encodeURIComponent(text), "POST").then(function(d){
+  cerere("/api/message-tv?text=" + encodeURIComponent(text), "POST").then(function(d){
     st.textContent = d.message || "";
     st.classList.toggle("eroare", !d.result);
     if(d.result){ camp.value = ""; }
@@ -1581,7 +1563,7 @@ function trimiteMesajTv(){
 }
 // Telecomanda de langa ecran (tastele le face _htmlTelecomanda din plugin.py): compacta sau toate tastele telecomenzii
 // Viper, cu aceleasi coduri ca telecomanda fizica. Alegerea ramane in acest browser (localStorage; fara el, compacta).
-// O tasta tinuta 0,7 s pleaca drept apasare lunga, ca in pagina /telecomenzi; din tastatura (Enter, spatiu), apasare
+// O tasta tinuta 0,7 s pleaca drept apasare lunga, ca in pagina /remotes; din tastatura (Enter, spatiu), apasare
 // scurta. Dupa fiecare tasta, captura de langa ea vine mai repede (grabesteCaptura).
 var TL_CHEIE = "hdsTelecomanda";
 function tlModCitit(){
@@ -1701,7 +1683,7 @@ window.HDS_LIVE_TASTA = function(cod, lung){
 window.HDS_LIVE_TASTA_TRIMISA = function(cod, lung){
   if(live.pornit && live.player && live.player.tastaTrimisa){ live.player.tastaTrimisa(cod, lung); }
 };
-// Imaginea live in panou: playerul comun (/tv/player.js, acelasi ca in pagina /tv si in "Vezi live" din /canale), cu
+// Imaginea live in panou: playerul comun (/tv/player.js, acelasi ca in pagina /tv si in "Vezi live" din /channels), cu
 // stratul receptorului peste imagine si butoanele sub ea. Cat merge, caseta capturilor sta ascunsa si capturile nu se cer.
 function stareLive(text, eroare){
   var s = document.getElementById("stareLive");
@@ -1860,7 +1842,7 @@ function descarcaCaptura(mod){
 // Capturile ecranului le cere NUMAI aceasta pagina (receptorul nu face capturi singur), si numai cat e vazuta: fila
 // ascunsa (alta fila, fereastra micsorata, ecranul telefonului stins) nu cere nimic, iar la intoarcere vine una pe loc;
 // cat merge imaginea live, niciuna. Intervalul e setarea receptorului (CFG.captura_interval: 1-10 s, 0 = oprita, implicit
-// 3), aceeasi ca pe televizor (Interfata web) si in /interfata-web; lista de langa imagine o schimba pe receptor. Oprita:
+// 3), aceeasi ca pe televizor (Interfata web) si in /interface-web; lista de langa imagine o schimba pe receptor. Oprita:
 // o captura la deschiderea paginii si dupa fiecare tasta a telecomenzii de aici; descarcarile merg ca inainte.
 // Bifa de dinainte (cheia hdsCapturiAuto din browser): „nu” = Oprita, trecuta o data pe receptor, apoi cheia se sterge.
 var intervalCapturaS = (CFG.captura_interval >= 0 && CFG.captura_interval <= 10) ? CFG.captura_interval : 3;
@@ -1879,7 +1861,7 @@ function alegeIntervalCaptura(v){
   intervalCapturaS = n;
   arataIntervalCaptura();
   try { localStorage.removeItem("hdsCapturiAuto"); } catch(e) {}
-  cerere("/api/interfata-web-seteaza?captura_interval=" + n, "POST").catch(function(){});
+  cerere("/api/interface-web-set?captura_interval=" + n, "POST").catch(function(){});
   if(!n){ clearTimeout(ceasCaptura); } else if(!capturaInLucru){ planificaCaptura(); }
 }
 function planificaCaptura(){
@@ -1978,7 +1960,7 @@ function actualizeazaStare(){
   if(CFG.jeton || !CFG.browser){ buton.style.display = "none"; return; }
   buton.addEventListener("click", function(){
     if(!confirm("Deconectezi acest browser? Cu parola pusă, o va cere din nou.")){ return; }
-    cerere("/deconectare", "POST").catch(function(){}).then(function(){ location.replace("/"); });
+    cerere("/disconnect", "POST").catch(function(){}).then(function(){ location.replace("/"); });
   });
 })();
 arataIntervalCaptura();
@@ -2029,7 +2011,7 @@ _PAGINA_ASOCIERE = """<!DOCTYPE html>
 var stare = document.getElementById("stare");
 document.getElementById("formular").addEventListener("submit", function(e){
   e.preventDefault();
-  fetch("/intra", {
+  fetch("/login", {
     method: "POST", cache: "no-store", credentials: "same-origin",
     headers: {"Content-Type": "application/x-www-form-urlencoded"},
     body: new URLSearchParams({parola: document.getElementById("parola").value}).toString()
@@ -2073,175 +2055,175 @@ _PAGINA_PROGRAMATORI = """<!DOCTYPE html>
   <li><code>GET /api/remotecontrol?command=&lt;cod&gt;&amp;lung=1</code>: apasă o tastă ca de pe telecomanda receptorului (coduri de tastă Linux, de exemplu 352 pentru OK); cu <code>lung=1</code>, apăsare lungă</li>
   <li><code>GET /api/mouse?fel=clic|dublu|drag|dragend|rotita|dreapta|mijloc|lateral_spate|lateral_fata|pagina|capat|text&amp;xp=&amp;yp=</code>: mouse-ul pe ecranul televizorului, ca în emulator și ca un mouse pus în receptor: <code>xp</code>, <code>yp</code> = locul în procente din ecran (sau <code>x</code>, <code>y</code> în pixelii ecranului, 1920x1080); <code>clic</code> alege rândul de sub mouse, iar pe rândul ales sau cu <code>clicuri=2</code> dă OK; un buton colorat = tasta lui; <code>drag</code> (cu <code>x0p</code>, <code>y0p</code> = locul apăsării, <code>nou=1</code> la prima mișcare) și <code>dragend</code> = trasul pe bara de derulare; <code>rotita&amp;pasi=-12..12</code> = sus/jos (3 pași sau mai mulți = o pagină), iar cât te uiți la televizor sau la un film, fără listă sub mouse, volumul (pașii negativi = mai tare); <code>dreapta</code> = Ieșire; din fabrică <code>mijloc</code> (clicul pe rotiță) = Meniu, <code>lateral_spate</code> (butonul lateral din spate) = Înapoi, ca <code>dreapta</code>, și <code>lateral_fata</code> (cel din față) = Sunet oprit; <code>pagina</code> și <code>capat</code> (cu <code>pasi=-1|1</code>) = Page Up/Down și Home/End; <code>text&amp;text=</code> = literele scrise la tastatură. Răspunsul spune ce s-a făcut (<code>facut</code>: selectie, ok, buton, bara, derulare, tasta, text, navigator, nimic; ecranele cu gesturile lor pot da și altele). Din browser, cu POST și antetul <code>X-HDS-CSRF</code>, ca <code>remotecontrol</code></li>
   <li>Mouse-ul în Aplicații, în navigatorul web și în YouTube (<code>/api/mouse</code> și mouse-ul pus în receptor): în Aplicații, <code>clic</code> pe un card îl alege și îl deschide, ca OK (pe cardul navigatorului de instalat, primul clic numai îl alege); cât o pagină web sau o aplicație e pe ecran, <code>clic</code> apasă în pagină, în locul cerut, <code>rotita</code> o derulează, iar <code>dreapta</code> și butonul pus pe Înapoi duc la pagina de dinainte (<code>facut</code>: navigator); al doilea clic al unui dublu clic, venit pe ecranul deschis de primul, nu mai apasă nimic</li>
-  <li><code>GET /api/taste-rapide</code>, <code>POST /api/taste-rapide-seteaza?&lt;cheie&gt;=&lt;valoare&gt;</code>: butoanele colorate și tastele rapide, ca pe televizor și în pagina <code>/taste-rapide</code>, cu alegerile fiecăreia; mouse-ul ca telecomandă: <code>hds_mouse_rotita=volum|obisnuit</code> (rotița cât te uiți la televizor: volumul sau sus/jos), <code>hds_mouse_mijloc</code>, <code>hds_mouse_spate</code> și <code>hds_mouse_fata=meniu|mut|inapoi|nimic</code> (clicul pe rotiță și butoanele laterale), pentru <code>/api/mouse</code> și pentru mouse-ul pus în receptor</li>
+  <li><code>GET /api/shortcuts</code>, <code>POST /api/shortcuts-set?&lt;cheie&gt;=&lt;valoare&gt;</code>: butoanele colorate și tastele rapide, ca pe televizor și în pagina <code>/shortcuts</code>, cu alegerile fiecăreia; mouse-ul ca telecomandă: <code>hds_mouse_rotita=volum|obisnuit</code> (rotița cât te uiți la televizor: volumul sau sus/jos), <code>hds_mouse_mijloc</code>, <code>hds_mouse_spate</code> și <code>hds_mouse_fata=meniu|mut|inapoi|nimic</code> (clicul pe rotiță și butoanele laterale), pentru <code>/api/mouse</code> și pentru mouse-ul pus în receptor</li>
   <li><code>GET /api/zap?sRef=&lt;referință&gt;</code>: schimbă canalul</li>
   <li><code>GET /api/screenshot?format=jpg|png&amp;quality=N&amp;width=N&amp;mode=all|video|osd&amp;download=1</code>: imaginea de pe ecran; <code>mode</code>: <code>all</code> cu afișajul OSD (implicit), <code>video</code> numai imaginea canalului, <code>osd</code> numai afișajul OSD; <code>download=1</code>: descărcare ca fișier, cu data și ora receptorului în nume</li>
-  <li><code>GET /api/jurnal</code>: jurnalul de versiuni (ce s-a schimbat la fiecare actualizare)</li>
+  <li><code>GET /api/log</code>: jurnalul de versiuni (ce s-a schimbat la fiecare actualizare)</li>
   <li><code>GET /api/motor</code>: starea rotirii antenei (de unde, pana unde, poziția estimată, cât mai are de mers)</li>
-  <li><code>GET /api/fonturi?cauta=&lt;text&gt;</code>: familiile libere de pe Google Fonts și fonturile deja descărcate</li>
-  <li><code>POST /api/fonturi-descarca?familie=&lt;Familia&gt;&amp;mare=1</code>: descarcă, verifică și înregistrează un font</li>
-  <li><code>POST /api/fonturi-sterge?alias=&lt;NumeInSkin&gt;</code>: șterge un font descărcat</li>
-  <li><code>GET /api/interfete-cam?reincarca=1</code>: modulele de acces condiționat instalate și interfețele lor web, cu numele date de fiecare modul (fără <code>reincarca</code> poate veni o căutare făcută cu câteva secunde înainte)</li>
-  <li><code>GET /api/navigator</code>: navigatorul web de pe televizor (deschis sau nu, modul, desenul, felul câmpului ales, mărirea; fără adrese), setările lui și favoritele</li>
-  <li><code>POST /api/navigator-deschide?adresa=&lt;adresă&gt;</code>, <code>POST /api/navigator-cam?port=&lt;port&gt;</code>, <code>POST /api/navigator-inchide</code>: navigatorul pe televizor</li>
-  <li><code>POST /api/navigator-text</code>: text trimis în câmpul ales pe televizor; numai din browserul asociat, cu textul în corpul cererii (cu <code>?token=</code> se refuză)</li>
-  <li><code>GET /api/acces-conditionat</code>: modulele de acces condiționat pe feluri (câmpul <code>fel</code>: numele felului, așa cum îl are receptorul; întâi modulele obișnuite, apoi serverele de carduri), cel ales la pornirea receptorului, cele care rulează, procesul care lucrează și memoria lui, comanda în curs sau ultimul rezultat, dacă receptorul decriptează acum</li>
-  <li><code>POST /api/acces-conditionat-comanda?cerere=alege|porneste|opreste|reporneste&amp;fel=&lt;fel&gt;&amp;sufix=&lt;nume&gt;</code> (<code>fel</code> ca în <code>GET /api/acces-conditionat</code>): pornește comanda prin scriptul modulului, pe rând, una singură deodată (și cu televizorul); rezultatul vine prin <code>GET /api/acces-conditionat</code></li>
-  <li><code>GET /api/subtitrari-aspect</code>: aspectul subtitrărilor text (fontul, grosimea, mărimea și culoarea literelor, conturul, umbra, fundalul, înălțimea, distanța dintre rânduri) și mărirea subtitrărilor DVB, cu alegerile posibile (<code>alegeri</code>), stilurile gata făcute și valorile de la început</li>
-  <li><code>POST /api/subtitrari-aspect-seteaza?stil_font=&lt;skin|ingust|tiresias_info|tiresias_pc|google:Alias&gt;&amp;grosime=&lt;automata|normala|ingrosata|foarte_ingrosata&gt;&amp;marime=&lt;60..200&gt;&amp;culoare=&lt;emisiune|%23rrggbb&gt;&amp;contur=&lt;fara|subtire|normal|gros|foarte_gros&gt;&amp;culoare_contur=&lt;%23rrggbb&gt;&amp;umbra=0|1&amp;culoare_umbra=&lt;%23rrggbb&gt;&amp;directie_umbra=&lt;sus|sus_dreapta|dreapta|jos_dreapta|jos|jos_stanga|stanga|sus_stanga&gt;&amp;distanta_umbra=&lt;50|100|150|200|300&gt;&amp;umbra_moale=&lt;tare|moale|foarte_moale&gt;&amp;fundal=&lt;niciunul|rand|cutie&gt;&amp;culoare_fundal=&lt;%23rrggbb&gt;&amp;opacitate_fundal=&lt;10..100&gt;&amp;jos=&lt;2..25&gt;&amp;spatiere=&lt;80|90|100|110|125|150&gt;&amp;marire_dvb=&lt;clara|ocr&gt;</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>alegeri</code>; o valoare greșită nu schimbă nimic); sau <code>stil=&lt;cheie&gt;</code>, un stil gata făcut</li>
-  <li><code>POST /api/subtitrari-aspect-implicite</code>: toate înapoi la valorile de la început</li>
-  <li><code>GET /api/subtitrari-ocr</code>: contorul recunoașterii textului din subtitrările DVB (pagini citite ca text, rămase imagine și de ce, timpul mediu, ultimele pagini, viteza serviciului)</li>
-  <li><code>POST /api/subtitrari-ocr-zero</code>: contorul recunoașterii textului pus la zero</li>
-  <li><code>GET /api/traducere-subtitrari</code>: traducerea automată a subtitrărilor text: valorile (<code>pornit</code>, <code>serviciu</code>, <code>limba</code>, <code>afisare</code>, <code>tarziu</code>, <code>citire</code>, <code>dvb</code>, <code>bara</code>, <code>epg</code>, <code>regiune</code>, <code>adresa_libre</code>, <code>adresa_openai</code>, <code>model_gemini</code>, <code>model_openai</code>, <code>model_groq</code>, <code>model_cloudflare</code>, <code>cont_cloudflare</code> și, pentru adresa proprie, <code>propriu_adresa</code>, <code>propriu_metoda</code>, <code>propriu_corp</code>, <code>propriu_tip_corp</code>, <code>propriu_antet</code>, <code>propriu_raspuns</code>, <code>propriu_cale</code>), alegerile posibile (<code>alegeri</code>), ce cere fiecare serviciu (<code>cere</code>), care serviciu are cheie (<code>chei</code>) și valorile salvate (<code>chei_valori</code>), dacă cheile trebuie puse din nou (<code>chei_din_nou</code>, textul notei, gol când nu e cazul), starea cheii serviciului ales, ca pe televizor (<code>cheie_fel</code> și <code>cheie_text</code>, cu valoarea întreagă), textele paginii în limba receptorului (<code>texte</code>), ce lipsește, confidențialitatea, instrucțiunile pas cu pas (cu <code>pagina_cheie</code>, adresa oficială pentru codul QR) și starea (contorul, proba, pauza după erori)</li>
-  <li><code>POST /api/traducere-subtitrari-seteaza?pornit=0|1&amp;serviciu=&lt;gemini|libre|openai|azure|deepl|groq|cloudflare|google|propriu&gt;&amp;limba=&lt;meniu|ro|en|de|...&gt;&amp;afisare=&lt;inlocuieste|sub&gt;&amp;tarziu=&lt;inlocuieste|sare&gt;&amp;citire=&lt;normal|lung|foarte_lung&gt;&amp;dvb=0|1&amp;bara=0|1&amp;epg=0|1&amp;regiune=..&amp;adresa_libre=..&amp;adresa_openai=..&amp;model_gemini=..&amp;model_openai=..&amp;model_groq=..&amp;model_cloudflare=..&amp;cont_cloudflare=..&amp;propriu_adresa=..&amp;propriu_metoda=GET|POST&amp;propriu_corp=..&amp;propriu_tip_corp=json|formular&amp;propriu_antet=..&amp;propriu_raspuns=json|text&amp;propriu_cale=..</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>alegeri</code>); o valoare greșită refuză tot. Adresa proprie: adresa e un șablon cu <code>{text}</code>, <code>{sursa}</code>, <code>{tinta}</code> (http:// numai pentru un server din rețeaua de acasă); adresa receptorului însuși (127.0.0.1, localhost, IP-ul lui) e refuzată, și la <code>adresa_libre</code> și <code>adresa_openai</code>; calea în JSON are chei și numere despărțite prin punct, <code>*</code> = toate elementele</li>
-  <li><code>POST /api/traducere-subtitrari-cheie</code>, corpul <code>serviciu=&lt;cod&gt;&amp;cheie=&lt;cheia&gt;</code>: pune cheia unui serviciu (goală = o șterge); la <code>serviciu=propriu</code> cheia este valoarea antetului adresei proprii (de exemplu <code>Bearer</code> și cheia); numai în corpul cererii, niciodată în adresă; răspunsul spune doar care serviciu are cheie</li>
-  <li><code>POST /api/traducere-subtitrari-proba</code>: probează traducerea cu serviciul ales; rezultatul vine în <code>stare.proba</code> din <code>GET /api/traducere-subtitrari</code></li>
-  <li><code>POST /api/traducere-subtitrari-zero</code>: contorul traducerii pus la zero</li>
-  <li><code>GET /api/traducere-configurare</code>: configurarea pas cu pas a traducerii: ce e pus acum (<code>acum</code>: serviciul, dacă are cheie, pornită sau nu, ultima probă, <code>chei_din_nou</code>), lucrarea configurării (<code>configurare</code>: starea, pasul, proba, modelul și modelele, mesajul și ce să faci), căutarea serverelor din casă (<code>cautare</code>: progresul și serverele găsite), instrucțiunile și pagina cheii fiecărui serviciu, regiunile Azure; niciodată o cheie</li>
-  <li><code>POST /api/traducere-configurare-cheie</code>, corpul <code>cheie=&lt;cheia&gt;&amp;serviciu=&lt;auto|gemini|azure|deepl|groq|cloudflare|google&gt;&amp;regiune=..&amp;cont=..&amp;fara_proba=0|1</code>: probează cheia pe loc și, dacă merge, o salvează și pornește traducerea; numai în corpul cererii, niciodată în adresă; rezultatul vine în <code>configurare</code> din <code>GET /api/traducere-configurare</code></li>
-  <li><code>POST /api/traducere-configurare-server?serviciu=&lt;libre|openai&gt;&amp;adresa=..&amp;model=..</code>: folosește serverul din casă (adresa completată de receptor, modelul ales singur dacă lipsește) și îl probează</li>
-  <li><code>POST /api/traducere-configurare-model?model=..</code>: alt model pentru serviciul ales acum, cu probă</li>
-  <li><code>POST /api/traducere-configurare-cauta</code>: caută în rețeaua de acasă serverele Ollama (11434) și LibreTranslate (5000); rezultatul vine în <code>cautare</code></li>
-  <li><code>GET /api/ocr-limbi</code>: limbile recunoașterii textului (în imagine, descărcate, de descărcat, cu mărimea și starea fiecăreia) și locul pentru modelele noi</li>
-  <li><code>POST /api/ocr-limbi-descarca?model=slk[&amp;intern=1]</code>: descarcă modelul unei limbi (pe stick sau disc; în memoria internă numai cu intern=1)</li>
-  <li><code>POST /api/ocr-limbi-opreste?model=slk</code>: oprește descărcarea</li>
-  <li><code>POST /api/ocr-limbi-sterge?model=slk</code>: șterge un model descărcat (sau îl scoate din listă când stickul lui nu e pus)</li>
-  <li><code>POST /api/ocr-limbi-intreaba</code>: receptorul întreabă din nou pentru limbile cu "Nu mai întreba"</li>
-  <li><code>GET /api/accel</code>: accelerarea 2D pe placa video: dacă receptorul o are (<code>disponibila</code>), setarea pentru următoarea pornire (implicit pornită) și ce s-a hotărât la pornirea de acum</li>
-  <li><code>POST /api/accel-seteaza?pornita=0|1</code>: pornește sau oprește accelerarea de la următoarea pornire a interfeței (refuzat pe un receptor fără accelerarea 2D)</li>
-  <li><code>POST /api/accel-reporneste</code>: repornește interfața (enigma2)</li>
-  <li><code>GET /api/ceas</code>: ora receptorului, fusul orar, sursa orei (<code>auto</code>: Internet, apoi transponder; <code>ntp</code>; <code>dvb</code>), serverul NTP, alegerile lor și ultima sincronizare</li>
-  <li><code>POST /api/ceas-seteaza?sursa=auto|ntp|dvb&amp;server=&lt;server&gt;&amp;fus=&lt;fus orar&gt;</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>/api/ceas</code>)</li>
-  <li><code>POST /api/ceas-sincronizeaza</code>: o sincronizare a orei prin Internet, acum</li>
+  <li><code>GET /api/fonts?cauta=&lt;text&gt;</code>: familiile libere de pe Google Fonts și fonturile deja descărcate</li>
+  <li><code>POST /api/fonts-download?familie=&lt;Familia&gt;&amp;mare=1</code>: descarcă, verifică și înregistrează un font</li>
+  <li><code>POST /api/fonts-delete?alias=&lt;NumeInSkin&gt;</code>: șterge un font descărcat</li>
+  <li><code>GET /api/interfaces-cam?reincarca=1</code>: modulele de acces condiționat instalate și interfețele lor web, cu numele date de fiecare modul (fără <code>reincarca</code> poate veni o căutare făcută cu câteva secunde înainte)</li>
+  <li><code>GET /api/browser</code>: navigatorul web de pe televizor (deschis sau nu, modul, desenul, felul câmpului ales, mărirea; fără adrese), setările lui și favoritele</li>
+  <li><code>POST /api/browser-open?adresa=&lt;adresă&gt;</code>, <code>POST /api/browser-cam?port=&lt;port&gt;</code>, <code>POST /api/browser-close</code>: navigatorul pe televizor</li>
+  <li><code>POST /api/browser-text</code>: text trimis în câmpul ales pe televizor; numai din browserul asociat, cu textul în corpul cererii (cu <code>?token=</code> se refuză)</li>
+  <li><code>GET /api/conditional-access</code>: modulele de acces condiționat pe feluri (câmpul <code>fel</code>: numele felului, așa cum îl are receptorul; întâi modulele obișnuite, apoi serverele de carduri), cel ales la pornirea receptorului, cele care rulează, procesul care lucrează și memoria lui, comanda în curs sau ultimul rezultat, dacă receptorul decriptează acum</li>
+  <li><code>POST /api/conditional-access-command?cerere=alege|porneste|opreste|reporneste&amp;fel=&lt;fel&gt;&amp;sufix=&lt;nume&gt;</code> (<code>fel</code> ca în <code>GET /api/conditional-access</code>): pornește comanda prin scriptul modulului, pe rând, una singură deodată (și cu televizorul); rezultatul vine prin <code>GET /api/conditional-access</code></li>
+  <li><code>GET /api/subtitles-aspect</code>: aspectul subtitrărilor text (fontul, grosimea, mărimea și culoarea literelor, conturul, umbra, fundalul, înălțimea, distanța dintre rânduri) și mărirea subtitrărilor DVB, cu alegerile posibile (<code>alegeri</code>), stilurile gata făcute și valorile de la început</li>
+  <li><code>POST /api/subtitles-aspect-set?stil_font=&lt;skin|ingust|tiresias_info|tiresias_pc|google:Alias&gt;&amp;grosime=&lt;automata|normala|ingrosata|foarte_ingrosata&gt;&amp;marime=&lt;60..200&gt;&amp;culoare=&lt;emisiune|%23rrggbb&gt;&amp;contur=&lt;fara|subtire|normal|gros|foarte_gros&gt;&amp;culoare_contur=&lt;%23rrggbb&gt;&amp;umbra=0|1&amp;culoare_umbra=&lt;%23rrggbb&gt;&amp;directie_umbra=&lt;sus|sus_dreapta|dreapta|jos_dreapta|jos|jos_stanga|stanga|sus_stanga&gt;&amp;distanta_umbra=&lt;50|100|150|200|300&gt;&amp;umbra_moale=&lt;tare|moale|foarte_moale&gt;&amp;fundal=&lt;niciunul|rand|cutie&gt;&amp;culoare_fundal=&lt;%23rrggbb&gt;&amp;opacitate_fundal=&lt;10..100&gt;&amp;jos=&lt;2..25&gt;&amp;spatiere=&lt;80|90|100|110|125|150&gt;&amp;marire_dvb=&lt;clara|ocr&gt;</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>alegeri</code>; o valoare greșită nu schimbă nimic); sau <code>stil=&lt;cheie&gt;</code>, un stil gata făcut</li>
+  <li><code>POST /api/subtitles-aspect-defaults</code>: toate înapoi la valorile de la început</li>
+  <li><code>GET /api/subtitles-ocr</code>: contorul recunoașterii textului din subtitrările DVB (pagini citite ca text, rămase imagine și de ce, timpul mediu, ultimele pagini, viteza serviciului)</li>
+  <li><code>POST /api/subtitles-ocr-zero</code>: contorul recunoașterii textului pus la zero</li>
+  <li><code>GET /api/translation-subtitles</code>: traducerea automată a subtitrărilor text: valorile (<code>pornit</code>, <code>serviciu</code>, <code>limba</code>, <code>afisare</code>, <code>tarziu</code>, <code>citire</code>, <code>dvb</code>, <code>bara</code>, <code>epg</code>, <code>regiune</code>, <code>adresa_libre</code>, <code>adresa_openai</code>, <code>model_gemini</code>, <code>model_openai</code>, <code>model_groq</code>, <code>model_cloudflare</code>, <code>cont_cloudflare</code> și, pentru adresa proprie, <code>propriu_adresa</code>, <code>propriu_metoda</code>, <code>propriu_corp</code>, <code>propriu_tip_corp</code>, <code>propriu_antet</code>, <code>propriu_raspuns</code>, <code>propriu_cale</code>), alegerile posibile (<code>alegeri</code>), ce cere fiecare serviciu (<code>cere</code>), care serviciu are cheie (<code>chei</code>) și valorile salvate (<code>chei_valori</code>), dacă cheile trebuie puse din nou (<code>chei_din_nou</code>, textul notei, gol când nu e cazul), starea cheii serviciului ales, ca pe televizor (<code>cheie_fel</code> și <code>cheie_text</code>, cu valoarea întreagă), textele paginii în limba receptorului (<code>texte</code>), ce lipsește, confidențialitatea, instrucțiunile pas cu pas (cu <code>pagina_cheie</code>, adresa oficială pentru codul QR) și starea (contorul, proba, pauza după erori)</li>
+  <li><code>POST /api/translation-subtitles-set?pornit=0|1&amp;serviciu=&lt;gemini|libre|openai|azure|deepl|groq|cloudflare|google|propriu&gt;&amp;limba=&lt;meniu|ro|en|de|...&gt;&amp;afisare=&lt;inlocuieste|sub&gt;&amp;tarziu=&lt;inlocuieste|sare&gt;&amp;citire=&lt;normal|lung|foarte_lung&gt;&amp;dvb=0|1&amp;bara=0|1&amp;epg=0|1&amp;regiune=..&amp;adresa_libre=..&amp;adresa_openai=..&amp;model_gemini=..&amp;model_openai=..&amp;model_groq=..&amp;model_cloudflare=..&amp;cont_cloudflare=..&amp;propriu_adresa=..&amp;propriu_metoda=GET|POST&amp;propriu_corp=..&amp;propriu_tip_corp=json|formular&amp;propriu_antet=..&amp;propriu_raspuns=json|text&amp;propriu_cale=..</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>alegeri</code>); o valoare greșită refuză tot. Adresa proprie: adresa e un șablon cu <code>{text}</code>, <code>{sursa}</code>, <code>{tinta}</code> (http:// numai pentru un server din rețeaua de acasă); adresa receptorului însuși (127.0.0.1, localhost, IP-ul lui) e refuzată, și la <code>adresa_libre</code> și <code>adresa_openai</code>; calea în JSON are chei și numere despărțite prin punct, <code>*</code> = toate elementele</li>
+  <li><code>POST /api/translation-subtitles-key</code>, corpul <code>serviciu=&lt;cod&gt;&amp;cheie=&lt;cheia&gt;</code>: pune cheia unui serviciu (goală = o șterge); la <code>serviciu=propriu</code> cheia este valoarea antetului adresei proprii (de exemplu <code>Bearer</code> și cheia); numai în corpul cererii, niciodată în adresă; răspunsul spune doar care serviciu are cheie</li>
+  <li><code>POST /api/translation-subtitles-test</code>: probează traducerea cu serviciul ales; rezultatul vine în <code>stare.proba</code> din <code>GET /api/translation-subtitles</code></li>
+  <li><code>POST /api/translation-subtitles-zero</code>: contorul traducerii pus la zero</li>
+  <li><code>GET /api/translation-configuration</code>: configurarea pas cu pas a traducerii: ce e pus acum (<code>acum</code>: serviciul, dacă are cheie, pornită sau nu, ultima probă, <code>chei_din_nou</code>), lucrarea configurării (<code>configurare</code>: starea, pasul, proba, modelul și modelele, mesajul și ce să faci), căutarea serverelor din casă (<code>cautare</code>: progresul și serverele găsite), instrucțiunile și pagina cheii fiecărui serviciu, regiunile Azure; niciodată o cheie</li>
+  <li><code>POST /api/translation-configuration-key</code>, corpul <code>cheie=&lt;cheia&gt;&amp;serviciu=&lt;auto|gemini|azure|deepl|groq|cloudflare|google&gt;&amp;regiune=..&amp;cont=..&amp;fara_proba=0|1</code>: probează cheia pe loc și, dacă merge, o salvează și pornește traducerea; numai în corpul cererii, niciodată în adresă; rezultatul vine în <code>configurare</code> din <code>GET /api/translation-configuration</code></li>
+  <li><code>POST /api/translation-configuration-server?serviciu=&lt;libre|openai&gt;&amp;adresa=..&amp;model=..</code>: folosește serverul din casă (adresa completată de receptor, modelul ales singur dacă lipsește) și îl probează</li>
+  <li><code>POST /api/translation-configuration-model?model=..</code>: alt model pentru serviciul ales acum, cu probă</li>
+  <li><code>POST /api/translation-configuration-search</code>: caută în rețeaua de acasă serverele Ollama (11434) și LibreTranslate (5000); rezultatul vine în <code>cautare</code></li>
+  <li><code>GET /api/ocr-languages</code>: limbile recunoașterii textului (în imagine, descărcate, de descărcat, cu mărimea și starea fiecăreia) și locul pentru modelele noi</li>
+  <li><code>POST /api/ocr-languages-download?model=slk[&amp;intern=1]</code>: descarcă modelul unei limbi (pe stick sau disc; în memoria internă numai cu intern=1)</li>
+  <li><code>POST /api/ocr-languages-stop?model=slk</code>: oprește descărcarea</li>
+  <li><code>POST /api/ocr-languages-delete?model=slk</code>: șterge un model descărcat (sau îl scoate din listă când stickul lui nu e pus)</li>
+  <li><code>POST /api/ocr-languages-ask</code>: receptorul întreabă din nou pentru limbile cu "Nu mai întreba"</li>
+  <li><code>GET /api/acceleration</code>: accelerarea 2D pe placa video: dacă receptorul o are (<code>disponibila</code>), setarea pentru următoarea pornire (implicit pornită) și ce s-a hotărât la pornirea de acum</li>
+  <li><code>POST /api/acceleration-set?pornita=0|1</code>: pornește sau oprește accelerarea de la următoarea pornire a interfeței (refuzat pe un receptor fără accelerarea 2D)</li>
+  <li><code>POST /api/acceleration-restart</code>: repornește interfața (enigma2)</li>
+  <li><code>GET /api/clock</code>: ora receptorului, fusul orar, sursa orei (<code>auto</code>: Internet, apoi transponder; <code>ntp</code>; <code>dvb</code>), serverul NTP, alegerile lor și ultima sincronizare</li>
+  <li><code>POST /api/clock-set?sursa=auto|ntp|dvb&amp;server=&lt;server&gt;&amp;fus=&lt;fus orar&gt;</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>/api/clock</code>)</li>
+  <li><code>POST /api/clock-sync</code>: o sincronizare a orei prin Internet, acum</li>
   <li><code>GET /api/video</code>: setările video ca în Setări &gt; Video: rezoluțiile, frecvențele fiecărei rezoluții (cu <code>auto</code> = automat după canal), culorile HDMI, <code>zapmode</code> (ce se vede la schimbarea canalului) și încercarea în curs</li>
-  <li><code>POST /api/video-seteaza?rezolutie=&lt;2160p|1080p|...&gt;&amp;frecventa=&lt;mod|auto&gt;&amp;colorspace=..&amp;colordepth=..&amp;hdrtype=..&amp;zapmode=&lt;mute|hold|mutetilllock|holdtilllock&gt;&amp;culori_hdmi=&lt;ycbcr|rgb&gt;</code>: un mod nou se încearcă (aceeași întrebare pe televizor, 20 s, fără răspuns revine); zapmode se salvează direct; culori_hdmi=ycbcr se încearcă la fel (aceeași întrebare), rgb se salvează și se aplică după o repornire</li>
-  <li><code>POST /api/video-confirma</code> și <code>POST /api/video-revino</code>: păstrează modul încercat sau revine la cel de dinainte</li>
-  <li><code>POST /api/video-reporneste</code>: repornește receptorul (culorile „Ca la calculator” se aplică numai după o repornire); cu o înregistrare în curs, întrebarea apare pe televizor</li>
-  <li><code>GET /api/sunet</code>: ieșirea sunetului (Automat / Manual), AC3 și DTS downmix, pista AC3, ce primește televizorul (EDID), ce se trimite acum și de ce, ce arată driverul pe HDMI și optic</li>
-  <li><code>POST /api/sunet-seteaza?iesire=&lt;auto|manual&gt;&amp;ac3=&lt;da|nu&gt;&amp;dts=&lt;da|nu&gt;&amp;pista=&lt;da|nu&gt;</code>: oricare dintre ele, salvate; ac3 / dts sunt setările pentru Manual</li>
-  <li><code>GET /api/paznic</code>: paznicul receptorului: starea, setările (<code>interfata</code>, <code>asteptare</code> în secunde), alegerile și ultimele rânduri din jurnalul lui</li>
-  <li><code>POST /api/paznic-seteaza?interfata=0|1&amp;asteptare=60|120|300</code>: repornirea interfeței când nu mai răspunde și așteptarea dinaintea ei</li>
-  <li><code>GET /api/tv-stare</code>: TV în browser: transmisiile de acum (canal, browser, de când, octeți), setările, memoria driverului video (câte canale noi se mai pot deschide până la repornire), transmisia acestui browser și motivul ultimei opriri</li>
-  <li><code>GET /api/tv-canale?hevc=0|1&amp;ac3=0|1&amp;wasm=0|1</code>: canalele de pe frecvența televizorului și din lista lui, fiecare cu merge acum sau motivul, codecul imaginii și felul sunetului; cu <code>wasm=1</code> (browserul are playerul MPEG-2) merg și canalele cu imagine MPEG-2; <code>ac3=1</code>: pagina redă sunetul AC-3, cu decodorul browserului sau cu decodorul wasm al paginii</li>
-  <li><code>POST /api/tv-porneste?ref=&lt;referință&gt;&amp;hevc=0|1&amp;ac3=0|1&amp;wasm=0|1</code>, <code>POST /api/tv-opreste?id=</code>, <code>POST /api/tv-seteaza?permis=0|1&amp;standby=0|1&amp;sesiuni_max=1|2&amp;asteptare=10|20|60</code>; <code>GET /api/tv-flux</code>: fluxul TS al transmisiei acestui browser. Pornirea și fluxul merg numai din browserul conectat, cu antetul <code>X-HDS-CSRF</code>, niciodată cu <code>?token=</code></li>
-  <li><code>GET /api/procesor</code>: procesorul: modul de lucru, modurile care există pe receptor, frecvența setată și cea de acum, temperatura, tensiunea, procentul folosit și timpul pe fiecare treaptă</li>
-  <li><code>POST /api/procesor-seteaza?mod=automat|racoros|normal|performanta</code>: salvează modul și îl aplică pe loc</li>
-  <li><code>GET /api/calitate-imagine</code>: calitatea imaginii: „Reglajele după canal”, profilul canalului de acum, cele 9 profiluri (SD, HD, 4K x SDR, HDR10, HLG) cu reglajele lor, ieșirea HDR (alegerile primite de televizor, ce e scris acum, întrebarea în curs) și textul brut al blocului de calitate</li>
-  <li><code>POST /api/calitate-imagine-seteaza?profil=hd_sdr&amp;claritate=0..100&amp;...&amp;pornit=0|1[&amp;incearca=1|&amp;renunta=1]</code>: salvează reglajele unui profil (multipli de 5); cu <code>incearca=1</code> se văd pe loc fără să se salveze, <code>renunta=1</code> pune înapoi ce e salvat; <code>POST /api/calitate-imagine-implicite?profil=&lt;profil&gt;|toate</code>; <code>POST /api/calitate-imagine-hdr?iesire=auto|hdr10|hlg|none</code> (canalul pornește din nou, întrebarea apare pe televizor); <code>POST /api/calitate-imagine-comparatie?reglaj=&lt;cheie&gt;&amp;pornit=0|1</code> (jumătate de ecran, 60 s)</li>
-  <li><code>GET /api/afisaj[?grupa=ceas|receptor|...][&amp;catalog=1][&amp;orase=1]</code>: afișajul din față: ce arată acum (măștile celor 4 cifre și textul), lista de rotire, mesajele scurte, așteptarea, setările, minutarul și cronometrul; cu <code>grupa</code> alegerile grupei cu desenul valorii de acum, cu <code>catalog=1</code> toate alegerile (căutarea), cu <code>orase=1</code> fusurile pentru ora din alt oraș</li>
-  <li><code>POST /api/afisaj-seteaza?lista=ceas.ora:24@5,canal.nume:derulat&amp;evenimente=evenimente.volum:n&amp;asteptare=ora|ora_data|rec|stins&amp;viteza=200|300|450|600&amp;luminozitate=neschimbat|1..7&amp;luminozitate_noapte=la_fel|1..7&amp;noapte_de_la=18..23|0&amp;noapte_pana_la=5..9&amp;text=...&amp;oras=Asia/Tokyo</code>: salvează și aplică pe loc (oricare dintre ele); <code>previzualizare=1&amp;lista=...</code> arată lista pe afișaj fără salvare (cel mult 2 minute fără o cerere nouă), <code>previzualizare=0</code> revine; <code>minutar=0|1..120</code> și <code>cronometru=porneste|opreste|zero</code> pornesc ceasurile afișajului pe loc; <code>functionare=ora|canal|stins</code> merge ca înainte</li>
-  <li><code>GET /api/acces-ssh</code>: parola din rețeaua de acasă: dacă e pusă (<code>parola_pusa</code> și <code>parola</code>), unde se cere (<code>unde</code>), dacă merge FTP (<code>ftp</code>), cheile SSH (tipul, amprenta, comentariul), stările neobișnuite (<code>alarme</code>), lucrarea în curs și rezultatul ultimei comenzi</li>
-  <li><code>GET /api/acces-ssh-brut?pagina=&lt;n&gt;</code>: fișierele serverelor SSH și FTP ca text (fără /etc/shadow și fără parolă)</li>
-  <li><code>POST /api/acces-ssh-pune</code> (corp: <code>parola=</code>): parola ta, orice text (prima dată se cere peste tot); <code>POST /api/acces-ssh-sterge-parola</code>: parola ștearsă; <code>POST /api/acces-ssh-unde?unde=web,ftp,ssh,module,pluginuri</code>: unde se cere</li>
-  <li><code>POST /api/acces-ssh-adauga</code> (corp: <code>cheie=</code>), <code>POST /api/acces-ssh-stick</code>, <code>POST /api/acces-ssh-sterge?amprenta=SHA256:..&amp;confirmat=1</code>: cheile publice lipite, cele din dosarul hdsatelit/ssh de pe stick, ștergerea unei chei</li>
+  <li><code>POST /api/video-set?rezolutie=&lt;2160p|1080p|...&gt;&amp;frecventa=&lt;mod|auto&gt;&amp;colorspace=..&amp;colordepth=..&amp;hdrtype=..&amp;zapmode=&lt;mute|hold|mutetilllock|holdtilllock&gt;&amp;culori_hdmi=&lt;ycbcr|rgb&gt;</code>: un mod nou se încearcă (aceeași întrebare pe televizor, 20 s, fără răspuns revine); zapmode se salvează direct; culori_hdmi=ycbcr se încearcă la fel (aceeași întrebare), rgb se salvează și se aplică după o repornire</li>
+  <li><code>POST /api/video-confirm</code> și <code>POST /api/video-return</code>: păstrează modul încercat sau revine la cel de dinainte</li>
+  <li><code>POST /api/video-restart</code>: repornește receptorul (culorile „Ca la calculator” se aplică numai după o repornire); cu o înregistrare în curs, întrebarea apare pe televizor</li>
+  <li><code>GET /api/audio</code>: ieșirea sunetului (Automat / Manual), AC3 și DTS downmix, pista AC3, ce primește televizorul (EDID), ce se trimite acum și de ce, ce arată driverul pe HDMI și optic</li>
+  <li><code>POST /api/audio-set?iesire=&lt;auto|manual&gt;&amp;ac3=&lt;da|nu&gt;&amp;dts=&lt;da|nu&gt;&amp;pista=&lt;da|nu&gt;</code>: oricare dintre ele, salvate; ac3 / dts sunt setările pentru Manual</li>
+  <li><code>GET /api/watchdog</code>: paznicul receptorului: starea, setările (<code>interfata</code>, <code>asteptare</code> în secunde), alegerile și ultimele rânduri din jurnalul lui</li>
+  <li><code>POST /api/watchdog-set?interfata=0|1&amp;asteptare=60|120|300</code>: repornirea interfeței când nu mai răspunde și așteptarea dinaintea ei</li>
+  <li><code>GET /api/tv-state</code>: TV în browser: transmisiile de acum (canal, browser, de când, octeți), setările, memoria driverului video (câte canale noi se mai pot deschide până la repornire), transmisia acestui browser și motivul ultimei opriri</li>
+  <li><code>GET /api/tv-channels?hevc=0|1&amp;ac3=0|1&amp;wasm=0|1</code>: canalele de pe frecvența televizorului și din lista lui, fiecare cu merge acum sau motivul, codecul imaginii și felul sunetului; cu <code>wasm=1</code> (browserul are playerul MPEG-2) merg și canalele cu imagine MPEG-2; <code>ac3=1</code>: pagina redă sunetul AC-3, cu decodorul browserului sau cu decodorul wasm al paginii</li>
+  <li><code>POST /api/tv-start?ref=&lt;referință&gt;&amp;hevc=0|1&amp;ac3=0|1&amp;wasm=0|1</code>, <code>POST /api/tv-stop?id=</code>, <code>POST /api/tv-set?permis=0|1&amp;standby=0|1&amp;sesiuni_max=1|2&amp;asteptare=10|20|60</code>; <code>GET /api/tv-stream</code>: fluxul TS al transmisiei acestui browser. Pornirea și fluxul merg numai din browserul conectat, cu antetul <code>X-HDS-CSRF</code>, niciodată cu <code>?token=</code></li>
+  <li><code>GET /api/cpu</code>: procesorul: modul de lucru, modurile care există pe receptor, frecvența setată și cea de acum, temperatura, tensiunea, procentul folosit și timpul pe fiecare treaptă</li>
+  <li><code>POST /api/cpu-set?mod=automat|racoros|normal|performanta</code>: salvează modul și îl aplică pe loc</li>
+  <li><code>GET /api/picture-quality</code>: calitatea imaginii: „Reglajele după canal”, profilul canalului de acum, cele 9 profiluri (SD, HD, 4K x SDR, HDR10, HLG) cu reglajele lor, ieșirea HDR (alegerile primite de televizor, ce e scris acum, întrebarea în curs) și textul brut al blocului de calitate</li>
+  <li><code>POST /api/picture-quality-set?profil=hd_sdr&amp;claritate=0..100&amp;...&amp;pornit=0|1[&amp;incearca=1|&amp;renunta=1]</code>: salvează reglajele unui profil (multipli de 5); cu <code>incearca=1</code> se văd pe loc fără să se salveze, <code>renunta=1</code> pune înapoi ce e salvat; <code>POST /api/picture-quality-defaults?profil=&lt;profil&gt;|toate</code>; <code>POST /api/picture-quality-hdr?iesire=auto|hdr10|hlg|none</code> (canalul pornește din nou, întrebarea apare pe televizor); <code>POST /api/picture-quality-compare?reglaj=&lt;cheie&gt;&amp;pornit=0|1</code> (jumătate de ecran, 60 s)</li>
+  <li><code>GET /api/display[?grupa=ceas|receptor|...][&amp;catalog=1][&amp;orase=1]</code>: afișajul din față: ce arată acum (măștile celor 4 cifre și textul), lista de rotire, mesajele scurte, așteptarea, setările, minutarul și cronometrul; cu <code>grupa</code> alegerile grupei cu desenul valorii de acum, cu <code>catalog=1</code> toate alegerile (căutarea), cu <code>orase=1</code> fusurile pentru ora din alt oraș</li>
+  <li><code>POST /api/display-set?lista=ceas.ora:24@5,canal.nume:derulat&amp;evenimente=evenimente.volum:n&amp;asteptare=ora|ora_data|rec|stins&amp;viteza=200|300|450|600&amp;luminozitate=neschimbat|1..7&amp;luminozitate_noapte=la_fel|1..7&amp;noapte_de_la=18..23|0&amp;noapte_pana_la=5..9&amp;text=...&amp;oras=Asia/Tokyo</code>: salvează și aplică pe loc (oricare dintre ele); <code>previzualizare=1&amp;lista=...</code> arată lista pe afișaj fără salvare (cel mult 2 minute fără o cerere nouă), <code>previzualizare=0</code> revine; <code>minutar=0|1..120</code> și <code>cronometru=porneste|opreste|zero</code> pornesc ceasurile afișajului pe loc; <code>functionare=ora|canal|stins</code> merge ca înainte</li>
+  <li><code>GET /api/ssh-access</code>: parola din rețeaua de acasă: dacă e pusă (<code>parola_pusa</code> și <code>parola</code>), unde se cere (<code>unde</code>), dacă merge FTP (<code>ftp</code>), cheile SSH (tipul, amprenta, comentariul), stările neobișnuite (<code>alarme</code>), lucrarea în curs și rezultatul ultimei comenzi</li>
+  <li><code>GET /api/ssh-access-raw?pagina=&lt;n&gt;</code>: fișierele serverelor SSH și FTP ca text (fără /etc/shadow și fără parolă)</li>
+  <li><code>POST /api/ssh-access-set</code> (corp: <code>parola=</code>): parola ta, orice text (prima dată se cere peste tot); <code>POST /api/ssh-access-delete-password</code>: parola ștearsă; <code>POST /api/ssh-access-location?unde=web,ftp,ssh,module,pluginuri</code>: unde se cere</li>
+  <li><code>POST /api/ssh-access-add</code> (corp: <code>cheie=</code>), <code>POST /api/ssh-access-stick</code>, <code>POST /api/ssh-access-delete?amprenta=SHA256:..&amp;confirmat=1</code>: cheile publice lipite, cele din dosarul hdsatelit/ssh de pe stick, ștergerea unei chei</li>
   <li>Fără parolă pusă, în rețeaua de acasă totul merge fără parolă; unde un program cere neapărat parolă, merge utilizatorul <code>root</code> cu orice parolă. Schimbările se fac dintr-un browser, nu cu <code>?token=</code></li>
-  <li><code>GET /api/setari-din-copie</code>: setările importate: câte așteaptă repornirea interfeței (<code>asteapta</code>), proba lor (<code>garda</code>), scoase după opriri neașteptate (<code>cazut</code>), textele stării</li>
-  <li><code>POST /api/setari-din-copie-reporneste</code>: repornește interfața, ca setările importate să se unească</li>
-  <li><code>GET /api/copie-setari[?cauta=1]</code>: copia setărilor: stickurile și discurile (<code>implicit</code> = stickul de actualizare), copiile găsite (data, versiunea imaginii, acest receptor sau altul), copia automată, ultimul rezultat; niciodată conținutul copiei</li>
-  <li><code>POST /api/copie-setari-fa?mediu=&lt;id&gt;</code>, <code>POST /api/copie-setari-pune?copie=&lt;id&gt;</code> (repornește interfața; copia se pune la loc înainte să pornească), <code>POST /api/copie-setari-sterge?copie=&lt;id&gt;</code>, <code>POST /api/copie-setari-automat?automat=oprita|zilnic&amp;pastrate=1-10</code>, <code>POST /api/copie-setari-anuleaza</code></li>
-  <li><code>GET /api/cautare-canale?text=&lt;nume&gt;&amp;tip=..&amp;rez=..&amp;acces=..&amp;sistem=..&amp;cod=..&amp;poz=..&amp;are=ttx,subdvb,subttx,hbbtv&amp;lsunet=&lt;limbă&gt;&amp;lsub=&lt;limbă&gt;</code>: căutarea de canale, cu aceleași rânduri de filtre ca pe televizor și pistele știute ale fiecărui canal</li>
-  <li><code>POST /api/cautare-actualizeaza?fel=gasite|fara|toate</code>: întrebarea (durata, motorul); cu <code>confirmat=1</code> pornește pe televizor citirea pistelor, transponder cu transponder</li>
-  <li><code>GET /api/cautare-actualizeaza-stare</code>: cât a citit (transponderul, canalele) sau rezultatul</li>
-  <li><code>POST /api/cautare-actualizeaza-opreste</code>: oprește citirea și revine la canalul de dinainte</li>
-  <li><code>POST /api/cautare-actualizeaza-sari</code>: sare peste satelitul pe care e antena acum și trece la următorul (tasta GALBEN de pe televizor)</li>
-  <li><code>POST /api/cautare-culegere?mod=oprita|canal|transponder</code>: citirea pistelor în timpul vizionării (oprită, numai canalul privit, tot transponderul), aceeași setare ca pe televizor</li>
-  <li><code>GET /api/scanare</code>: secțiunile „Scanare” și „Orientarea și setarea antenei”, cu felurile de scanare, în ordinea din meniul receptorului; cu <code>scaner=satelit|cablu|terestru&amp;fel=&lt;fel&gt;</code>, câmpurile felului și ce s-ar căuta</li>
-  <li><code>POST /api/scanare-porneste?scaner=&lt;scaner&gt;&amp;fel=&lt;fel&gt;&amp;...</code>: pornește căutarea pe televizor (cu <code>confirmat=1</code> după o întrebare)</li>
-  <li><code>GET /api/scanare-stare</code>: starea căutării (procent, canale găsite, transpondere, timp rămas, rezultat)</li>
-  <li><code>GET /api/scanare-ultima</code>: rezultatul ultimei scanări de canale, ținut până la scanarea următoare: <code>inceput</code>, <code>sfarsit</code>, <code>stare</code> (in_curs, terminata, oprita), <code>fel</code>, <code>pozitii</code>, <code>doar_libere</code>, <code>eroare</code>, <code>transpondere</code> (<code>tp</code> ns:tsid:onid, <code>poz</code>, <code>f_khz</code>, <code>pol</code>, <code>sr</code>, <code>semnal</code>, iar când se știu <code>tsid</code>, <code>onid</code>, <code>nid</code> și, la cablu, <code>mod</code>), <code>servicii</code> (<code>cheie</code> sid:ns:tsid:onid, <code>tip</code>, <code>nume</code>, <code>furnizor</code>, <code>caid</code>, iar când operatorul trimite numerele canalelor <code>lcn</code> și <code>lcn_vizibil</code>): toate serviciile citite din SDT, vechi și noi, și <code>retele</code> (<code>nid</code>, <code>nume</code>, <code>pds</code>, <code>multiplexuri</code>, <code>lcn</code>, <code>privati</code>): rețelele din tabela NIT; câmpurile din tabela NIT (<code>nid</code>, <code>lcn</code>, <code>retele</code>) apar la căutarea în rețea și la scanarea pe cablu pe o singură frecvență; numai citire, lista de canale nu se schimbă; fără nicio scanare de la pornire, <code>result</code> false</li>
-  <li><code>POST /api/scanare-opreste</code>: oprește căutarea sau închide rezultatul rămas pe televizor</li>
-  <li><code>POST /api/scanare-fluxuri</code>: alegerea de la sfârșitul scanării DAB+ / DVB-T2 de pe televizor (<code>actiune=asculta&amp;post=N</code>, <code>inapoi</code>, <code>din_nou</code>, <code>porneste</code>)</li>
+  <li><code>GET /api/settings-from-backup</code>: setările importate: câte așteaptă repornirea interfeței (<code>asteapta</code>), proba lor (<code>garda</code>), scoase după opriri neașteptate (<code>cazut</code>), textele stării</li>
+  <li><code>POST /api/settings-from-backup-restart</code>: repornește interfața, ca setările importate să se unească</li>
+  <li><code>GET /api/settings-backup[?cauta=1]</code>: copia setărilor: stickurile și discurile (<code>implicit</code> = stickul de actualizare), copiile găsite (data, versiunea imaginii, acest receptor sau altul), copia automată, ultimul rezultat; niciodată conținutul copiei</li>
+  <li><code>POST /api/settings-backup-execute?mediu=&lt;id&gt;</code>, <code>POST /api/settings-backup-set?copie=&lt;id&gt;</code> (repornește interfața; copia se pune la loc înainte să pornească), <code>POST /api/settings-backup-delete?copie=&lt;id&gt;</code>, <code>POST /api/settings-backup-automatic?automat=oprita|zilnic&amp;pastrate=1-10</code>, <code>POST /api/settings-backup-cancel</code></li>
+  <li><code>GET /api/search-channels?text=&lt;nume&gt;&amp;tip=..&amp;rez=..&amp;acces=..&amp;sistem=..&amp;cod=..&amp;poz=..&amp;are=ttx,subdvb,subttx,hbbtv&amp;lsunet=&lt;limbă&gt;&amp;lsub=&lt;limbă&gt;</code>: căutarea de canale, cu aceleași rânduri de filtre ca pe televizor și pistele știute ale fiecărui canal</li>
+  <li><code>POST /api/search-update?fel=gasite|fara|toate</code>: întrebarea (durata, motorul); cu <code>confirmat=1</code> pornește pe televizor citirea pistelor, transponder cu transponder</li>
+  <li><code>GET /api/search-update-state</code>: cât a citit (transponderul, canalele) sau rezultatul</li>
+  <li><code>POST /api/search-update-stop</code>: oprește citirea și revine la canalul de dinainte</li>
+  <li><code>POST /api/search-update-skip</code>: sare peste satelitul pe care e antena acum și trece la următorul (tasta GALBEN de pe televizor)</li>
+  <li><code>POST /api/search-collection?mod=oprita|canal|transponder</code>: citirea pistelor în timpul vizionării (oprită, numai canalul privit, tot transponderul), aceeași setare ca pe televizor</li>
+  <li><code>GET /api/scan</code>: secțiunile „Scanare” și „Orientarea și setarea antenei”, cu felurile de scanare, în ordinea din meniul receptorului; cu <code>scaner=satelit|cablu|terestru&amp;fel=&lt;fel&gt;</code>, câmpurile felului și ce s-ar căuta</li>
+  <li><code>POST /api/scan-start?scaner=&lt;scaner&gt;&amp;fel=&lt;fel&gt;&amp;...</code>: pornește căutarea pe televizor (cu <code>confirmat=1</code> după o întrebare)</li>
+  <li><code>GET /api/scan-state</code>: starea căutării (procent, canale găsite, transpondere, timp rămas, rezultat)</li>
+  <li><code>GET /api/scan-latest</code>: rezultatul ultimei scanări de canale, ținut până la scanarea următoare: <code>inceput</code>, <code>sfarsit</code>, <code>stare</code> (in_curs, terminata, oprita), <code>fel</code>, <code>pozitii</code>, <code>doar_libere</code>, <code>eroare</code>, <code>transpondere</code> (<code>tp</code> ns:tsid:onid, <code>poz</code>, <code>f_khz</code>, <code>pol</code>, <code>sr</code>, <code>semnal</code>, iar când se știu <code>tsid</code>, <code>onid</code>, <code>nid</code> și, la cablu, <code>mod</code>), <code>servicii</code> (<code>cheie</code> sid:ns:tsid:onid, <code>tip</code>, <code>nume</code>, <code>furnizor</code>, <code>caid</code>, iar când operatorul trimite numerele canalelor <code>lcn</code> și <code>lcn_vizibil</code>): toate serviciile citite din SDT, vechi și noi, și <code>retele</code> (<code>nid</code>, <code>nume</code>, <code>pds</code>, <code>multiplexuri</code>, <code>lcn</code>, <code>privati</code>): rețelele din tabela NIT; câmpurile din tabela NIT (<code>nid</code>, <code>lcn</code>, <code>retele</code>) apar la căutarea în rețea și la scanarea pe cablu pe o singură frecvență; numai citire, lista de canale nu se schimbă; fără nicio scanare de la pornire, <code>result</code> false</li>
+  <li><code>POST /api/scan-stop</code>: oprește căutarea sau închide rezultatul rămas pe televizor</li>
+  <li><code>POST /api/scan-streams</code>: alegerea de la sfârșitul scanării DAB+ / DVB-T2 de pe televizor (<code>actiune=asculta&amp;post=N</code>, <code>inapoi</code>, <code>din_nou</code>, <code>porneste</code>)</li>
   <li><code>GET /api/dabt2?fel=dab|t2</code>: fereastra „Fluxuri și setări” a DAB+ / DVB-T2 din satelit: fluxurile cu poziția, numele, numărul de posturi și starea, setările, Despre, lucrul în curs și <code>repunere</code> (canalul de dinainte, pornit din nou după „Învață posturile”: starea și mesajul)</li>
-  <li><code>POST /api/dabt2-actiune?fel=dab|t2&amp;actiune=actualizeaza|buchete|invata|sterge&amp;flux=..</code>: actualizează lista, reface buchetele, învață posturile unui flux, șterge un flux adăugat de mână</li>
-  <li><code>POST /api/dabt2-seteaza?cheie=tasta|dosar|latime|nedecodabile&amp;valoare=..</code>: setările ferestrei, aceleași ca pe televizor</li>
+  <li><code>POST /api/dabt2-action?fel=dab|t2&amp;actiune=actualizeaza|buchete|invata|sterge&amp;flux=..</code>: actualizează lista, reface buchetele, învață posturile unui flux, șterge un flux adăugat de mână</li>
+  <li><code>POST /api/dabt2-set?cheie=tasta|dosar|latime|nedecodabile&amp;valoare=..</code>: setările ferestrei, aceleași ca pe televizor</li>
   <li><code>POST /api/dabt2-manual?fel=dab|t2&amp;nume=..&amp;grade=..&amp;emisfera=E|V&amp;frecventa=..&amp;...</code>: un flux adăugat de mână, cu aceleași câmpuri și limite ca „Adaugă manual”</li>
-  <li><code>POST /api/dabt2-televizor?fel=dab|t2</code>: deschide fereastra pe televizor</li>
-  <li><code>GET /api/dab-terestru</code>, <code>POST /api/dab-terestru-fa?actiune=pregateste|cauta|opreste|asculta|opreste_radio|favorit|seteaza</code>: radioul DAB+ prin stick USB: starea stickului, căutarea, posturile, opțiunile</li>
-  <li><code>GET /api/oarba</code>: căutarea oarbă pe satelit: satelitul pe care stă antena, alegerile (<code>banda</code>, <code>polarizari</code>, <code>rata_min</code>), previzualizarea și starea căutării (<code>faza</code>, <code>procent</code>, <code>text</code>, <code>randuri</code> cu <code>mhz</code>, <code>pol</code>, <code>ksym</code>, <code>stare</code> gasit|nou|cunoscut|negasit|neverificat); numai citire</li>
-  <li><code>POST /api/oarba-porneste?banda=toata|joasa|inalta&amp;polarizari=ambele|H|V&amp;trepte=1|2|3&amp;rata_min=0|100|1000|2000|5000&amp;pozitie=&lt;satelitul, în zecimi de grad, din alegerile lui GET /api/oarba&gt;</code>: pornește căutarea oarbă (pe televizor se deschide ecranul ei)</li>
-  <li><code>POST /api/oarba-opreste</code>: oprește căutarea oarbă după bucata de bandă în curs</li>
-  <li><code>POST /api/oarba-scaneaza</code>: „Scanează canalele” pe transponderele cunoscute și pe cele noi găsite</li>
-  <li><code>POST /api/oarba-pastreaza?cheie=&lt;din sectiuni, GET /api/oarba&gt;&amp;da=1|0</code>: după căutare, un transponder nou merge (1) sau nu (0) la „Scanează canalele”</li>
-  <li><code>POST /api/oarba-televizor</code>: deschide pe televizor ecranul căutării oarbe</li>
-  <li><code>POST /api/scanare-televizor?id=&lt;entryID&gt;</code>: deschide pe televizor ecranul unei intrări din cele două secțiuni</li>
-  <li><code>GET /api/antena?lat=&lt;grade&gt;&amp;lon=&lt;grade&gt;</code>: tunerele, LNB-ul, semnalul canalului curent și unghiurile antenei spre fiecare satelit (numai citire)</li>
+  <li><code>POST /api/dabt2-tv?fel=dab|t2</code>: deschide fereastra pe televizor</li>
+  <li><code>GET /api/dab-terrestrial</code>, <code>POST /api/dab-terrestrial-execute?actiune=pregateste|cauta|opreste|asculta|opreste_radio|favorit|seteaza</code>: radioul DAB+ prin stick USB: starea stickului, căutarea, posturile, opțiunile</li>
+  <li><code>GET /api/blind</code>: căutarea oarbă pe satelit: satelitul pe care stă antena, alegerile (<code>banda</code>, <code>polarizari</code>, <code>rata_min</code>), previzualizarea și starea căutării (<code>faza</code>, <code>procent</code>, <code>text</code>, <code>randuri</code> cu <code>mhz</code>, <code>pol</code>, <code>ksym</code>, <code>stare</code> gasit|nou|cunoscut|negasit|neverificat); numai citire</li>
+  <li><code>POST /api/blind-start?banda=toata|joasa|inalta&amp;polarizari=ambele|H|V&amp;trepte=1|2|3&amp;rata_min=0|100|1000|2000|5000&amp;pozitie=&lt;satelitul, în zecimi de grad, din alegerile lui GET /api/blind&gt;</code>: pornește căutarea oarbă (pe televizor se deschide ecranul ei)</li>
+  <li><code>POST /api/blind-stop</code>: oprește căutarea oarbă după bucata de bandă în curs</li>
+  <li><code>POST /api/blind-scan</code>: „Scanează canalele” pe transponderele cunoscute și pe cele noi găsite</li>
+  <li><code>POST /api/blind-keep?cheie=&lt;din sectiuni, GET /api/blind&gt;&amp;da=1|0</code>: după căutare, un transponder nou merge (1) sau nu (0) la „Scanează canalele”</li>
+  <li><code>POST /api/blind-tv</code>: deschide pe televizor ecranul căutării oarbe</li>
+  <li><code>POST /api/scan-tv?id=&lt;entryID&gt;</code>: deschide pe televizor ecranul unei intrări din cele două secțiuni</li>
+  <li><code>GET /api/antenna?lat=&lt;grade&gt;&amp;lon=&lt;grade&gt;</code>: tunerele, LNB-ul, semnalul canalului curent și unghiurile antenei spre fiecare satelit (numai citire)</li>
   <li><code>GET /api/lnb?slot=N</code>: LNB-urile tunerului, cu valorile, alegerile și „Probă de calcul” (numai citire)</li>
   <li><code>POST /api/lnb-plan</code>: ce s-ar schimba pentru câmpurile trimise (<code>l_&lt;lnb&gt;_&lt;câmp&gt;</code>), sau pentru „Ce era înainte” cu <code>fel=inainte</code>; nu scrie nimic</li>
-  <li><code>POST /api/lnb-aplica</code>: aplică planul văzut (<code>semn=</code>), verifică semnalul și așteaptă răspunsul 60 de secunde</li>
-  <li><code>POST /api/lnb-raspuns?raspuns=pastrez|revin</code>: răspunsul la „Păstrezi noile setări?”</li>
-  <li><code>GET /api/lnb-stare</code>: verificarea semnalului, întrebarea și secundele rămase</li>
+  <li><code>POST /api/lnb-apply</code>: aplică planul văzut (<code>semn=</code>), verifică semnalul și așteaptă răspunsul 60 de secunde</li>
+  <li><code>POST /api/lnb-response?raspuns=pastrez|revin</code>: răspunsul la „Păstrezi noile setări?”</li>
+  <li><code>GET /api/lnb-state</code>: verificarea semnalului, întrebarea și secundele rămase</li>
   <li><code>GET /api/unicable</code>: LNB-urile Unicable (I și II, JESS) ale tunerelor, cu rândurile lor: produsul, banda de utilizator și frecvențele (numai citire)</li>
-  <li><code>POST /api/unicable-seteaza?slot=N&amp;lnb=L&amp;camp=&lt;câmp&gt;&amp;valoare=&lt;valoare&gt;</code>: schimbă un rând Unicable; canalul se oprește pentru aplicare și se reia singur</li>
-  <li><code>GET /api/gasire-semnal</code>: tunerele, sateliții, transponderul de la care pornește măsurarea și starea ei</li>
-  <li><code>GET /api/gasire-semnal-transpondere?slot=N&amp;poz=P</code>: transponderele unui satelit</li>
-  <li><code>GET /api/gasire-semnal-stare</code>: nivelul, calitatea, BER-ul și verdictul măsurării</li>
-  <li><code>POST /api/gasire-semnal-porneste</code>, <code>-reacordeaza</code>, <code>-opreste</code>: pornește, acordează din nou sau oprește măsurarea</li>
-  <li><code>GET /api/motor-comenzi</code>: tunerele cu motor, sateliții și starea comenzilor</li>
-  <li><code>GET /api/motor-comenzi?urma=N</code>: urma comenzilor trimise motorului (ultimele N, implicit 100, cel mult 500, cele mai noi întâi): ora, comanda, unghiul, cine a cerut-o (televizorul, ecranul sau pagina motorului, Găsire semnal, reacordarea), poziția crezută de receptor; numai citire, din <code>/home/root/logs/hds-motor.log</code></li>
-  <li><code>POST /api/motor-comanda?actiune=&lt;comanda&gt;</code>: pas, mișcare fără oprire, poziții memorate, mergi la satelit, limite, oprire</li>
-  <li><code>GET /api/locul[?tara=RO]</code>: locul antenei pentru motorul USALS, țările și orașele unei țări (tabelul din imagine)</li>
-  <li><code>POST /api/locul-seteaza</code>: locul antenei din tabel (<code>tara</code>, <code>oras</code>) sau scris (<code>lat</code>, <code>lon</code>, grade, nord și est pozitive)</li>
-  <li><code>POST /api/locul-internet</code>, <code>GET /api/locul-internet-stare</code>: locul antenei aflat după adresa de internet a receptorului, de serverul HD Satelit, numai din browserul conectat; locul găsit se scrie singur, fără întrebare (cu <code>singur=1</code> numai cât locul e cel după internet)</li>
-  <li><code>GET /api/limbi</code>: limba sunetului și a subtitrărilor: cele 7 setări cu alegerile lor, ce se ține minte pe canalul de acum și canalele cu alegeri de mână</li>
-  <li><code>POST /api/limbi-seteaza?audio1=..&amp;audio2=..&amp;audio3=..&amp;fara_subtitrari=0|1&amp;sub1=..&amp;sub2=..&amp;sub3=..&amp;tradu_orice=0|1</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>/api/limbi</code>; <code>tradu_orice</code> = „Tradu automat din orice subtitrare disponibilă”, contează cu traducerea subtitrărilor pornită) și le aplică pe canalul de acum</li>
-  <li><code>POST /api/limbi-uita?cheie=&lt;cheia canalului&gt;</code>, <code>POST /api/limbi-uita-toate?confirmat=1</code>: uită alegerile de mână ale unui canal sau ale tuturor</li>
-  <li><code>GET /api/limba-interfata</code>: limba meniurilor de acum și lista limbilor, cu numele de pe televizor</li>
-  <li><code>POST /api/limba-interfata-seteaza?limba=ro_RO</code>: schimbă limba meniurilor și o salvează, ca OK în ecranul limbii de pe televizor</li>
-  <li><code>GET /api/temporizatoare</code>: înregistrările programate (aceeași ordine, stare și detalii ca pe televizor), locul înregistrărilor și spațiul liber</li>
-  <li><code>POST /api/temporizatoare-adauga?ref=&lt;canal&gt;&amp;zi=AAAA-LL-ZZ&amp;inceput=HH:MM&amp;sfarsit=HH:MM&amp;nume=..&amp;doar_comuta=0|1</code>: pune o înregistrare (sau doar schimbarea canalului); la suprapunere nu pune nimic și spune cu ce se suprapune</li>
-  <li><code>POST /api/temporizatoare-sterge?id=..&amp;confirmat=1</code>, <code>POST /api/temporizatoare-opreste?id=..&amp;oprit=1|0</code>, <code>POST /api/temporizatoare-curata?confirmat=1</code>: șterge una, o oprește sau o pornește din nou, șterge cele terminate</li>
-  <li><code>POST /api/temporizatoare-modifica?id=..&amp;zi=..&amp;inceput=..&amp;sfarsit=..&amp;repetare=o_data|zilnic|luni_vineri|zile&amp;zile=0,1,..&amp;dupa=nimic|asteptare|oprire|automat&amp;loc=..</code>: aceleași câmpuri ca fereastra de pe televizor, cu aceeași verificare a suprapunerii; <code>POST /api/temporizatoare-opreste?id=..&amp;alegere=stoponlycurrent|stopall|stoponlycoming</code>: una repetată care merge acum</li>
-  <li><code>GET /api/temporizatoare-jurnal?id=..</code>, <code>POST /api/temporizatoare-jurnal-goleste?id=..&amp;confirmat=1</code>: jurnalul unei înregistrări, pe înțelesul oricui, cu mesajul tehnic; golirea lui</li>
-  <li><code>GET /api/telecomenzi</code>: telecomenzile asociate, tastele lor și captura paginii (cititorul, proba, asocierea)</li>
-  <li><code>POST /api/telecomenzi-captura?fel=cititor|proba|proba-noua|asociere|oprit</code>: pornește sau oprește captura paginii (cititorul și proba numai ascultă, cel mult 2 minute)</li>
-  <li><code>POST /api/telecomenzi-asociere?pas=inapoi|sari|gata|continua|anuleaza|proba|inchide&amp;pastreaza=0|1</code>: pașii asocierii unei telecomenzi noi</li>
-  <li><code>POST /api/telecomenzi-schimba?actiune=activa|neasociate|redenumeste|sterge-tasta|sterge|sterge-tot&amp;id=..&amp;cod=..&amp;nume=..&amp;confirmat=1</code>: aceleași schimbări ca în lista de pe televizor</li>
-  <li><code>GET /api/telecomenzi-export?format=json|csv</code>: codurile telecomenzii receptorului și ale celor asociate, pentru aplicații</li>
-  <li><code>GET /api/meniu</code>: tot meniul receptorului (tasta MENU), cu aceleași intrări ca pe televizor pentru nivelul ales</li>
-  <li><code>POST /api/meniu-televizor?id=&lt;entryID&gt;</code>: deschide pe televizor ecranul unei intrări (nu oprirea sau repornirea)</li>
-  <li><code>GET /api/setari</code>: ecranele de setări din meniu; cu <code>id=&lt;cheie&gt;</code>, rândurile lor (aceleași ca pe televizor, cu alegerile)</li>
-  <li><code>GET /api/cauta-setari?q=&lt;text&gt;</code>: „Caută în meniu”: meniurile și setările care au textul în nume (fără diacritice), cu drumul din meniu, valoarea de acum și pagina web</li>
-  <li><code>POST /api/cauta-setari-televizor?cheie=&lt;cheie&gt;</code>: deschide pe televizor un rezultat al căutării, cu rândul găsit ales</li>
-  <li><code>POST /api/setari-seteaza?id=&lt;cheie&gt;&amp;r&lt;N&gt;=&lt;valoare&gt;</code>: schimbă și salvează rândurile trimise (o valoare greșită nu schimbă nimic; la o alegere multiplă, ca vitezele de derulare, alegerile despărțite prin virgulă, de pildă <code>r20=2,8,16</code>; gol = nicio alegere)</li>
-  <li><code>GET /api/informatii?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi</code>: ecranele „System Information”, cu aceleași texte ca pe televizor</li>
-  <li><code>GET /api/canale-buchete?fila=tv|radio</code>: listele de ales și lista pe care stă televizorul</li>
-  <li><code>GET /api/canale-lista?fila=&amp;buchet=&amp;text=&amp;&lt;grupă&gt;=v1,v2&amp;de_la=&amp;cate=</code>: rândurile, pe pagini de cel mult 200, cu grupele de filtre și numerele lor</li>
-  <li><code>GET /api/canale-epg?refs=r1,r2</code>: emisiunea de acum și cea următoare, cel mult 50 de canale</li>
-  <li><code>GET /api/canale-acum</code>: canalul de pe televizor</li>
-  <li><code>POST /api/canale-porneste?fila=&amp;buchet=&amp;ref=</code>: pornește canalul prin lista de pe televizor</li>
-  <li><code>GET /api/canale-sigla?p=&lt;nume&gt;</code>: sigla canalului; la listele de canale, 503 când receptorul are prea multe cereri în lucru și 504 când nu termină în 10 s</li>
-  <li><code>GET /api/stocare</code>: locul înregistrărilor, spațiul liber și discurile conectate</li>
-  <li><code>POST /api/stocare-foloseste?punct=/media/usb</code>: folosește discul pentru înregistrări (face dosarul movie, fără formatare)</li>
-  <li><code>GET /api/subtitrari-film</code>: filmul care merge, subtitrările lui, întârzierea, codarea și cadrele pe secundă</li>
-  <li><code>POST /api/subtitrari-film-alege?id=&lt;id&gt;|oprit</code>, <code>POST /api/subtitrari-film-intarziere?ms=N</code> (sau <code>pas=</code>), <code>POST /api/subtitrari-film-codare?cod=..</code>, <code>POST /api/subtitrari-film-fps?fps=..</code>: aceleași alegeri ca tasta SUB la un film din fișier</li>
+  <li><code>POST /api/unicable-set?slot=N&amp;lnb=L&amp;camp=&lt;câmp&gt;&amp;valoare=&lt;valoare&gt;</code>: schimbă un rând Unicable; canalul se oprește pentru aplicare și se reia singur</li>
+  <li><code>GET /api/find-signal</code>: tunerele, sateliții, transponderul de la care pornește măsurarea și starea ei</li>
+  <li><code>GET /api/find-signal-transponders?slot=N&amp;poz=P</code>: transponderele unui satelit</li>
+  <li><code>GET /api/find-signal-state</code>: nivelul, calitatea, BER-ul și verdictul măsurării</li>
+  <li><code>POST /api/find-signal-start</code>, <code>-reacordeaza</code>, <code>-opreste</code>: pornește, acordează din nou sau oprește măsurarea</li>
+  <li><code>GET /api/motor-commands</code>: tunerele cu motor, sateliții și starea comenzilor</li>
+  <li><code>GET /api/motor-commands?urma=N</code>: urma comenzilor trimise motorului (ultimele N, implicit 100, cel mult 500, cele mai noi întâi): ora, comanda, unghiul, cine a cerut-o (televizorul, ecranul sau pagina motorului, Găsire semnal, reacordarea), poziția crezută de receptor; numai citire, din <code>/home/root/logs/hds-motor.log</code></li>
+  <li><code>POST /api/motor-command?actiune=&lt;comanda&gt;</code>: pas, mișcare fără oprire, poziții memorate, mergi la satelit, limite, oprire</li>
+  <li><code>GET /api/location[?tara=RO]</code>: locul antenei pentru motorul USALS, țările și orașele unei țări (tabelul din imagine)</li>
+  <li><code>POST /api/location-set</code>: locul antenei din tabel (<code>tara</code>, <code>oras</code>) sau scris (<code>lat</code>, <code>lon</code>, grade, nord și est pozitive)</li>
+  <li><code>POST /api/location-internet</code>, <code>GET /api/location-internet-state</code>: locul antenei aflat după adresa de internet a receptorului, de serverul HD Satelit, numai din browserul conectat; locul găsit se scrie singur, fără întrebare (cu <code>singur=1</code> numai cât locul e cel după internet)</li>
+  <li><code>GET /api/languages</code>: limba sunetului și a subtitrărilor: cele 7 setări cu alegerile lor, ce se ține minte pe canalul de acum și canalele cu alegeri de mână</li>
+  <li><code>POST /api/languages-set?audio1=..&amp;audio2=..&amp;audio3=..&amp;fara_subtitrari=0|1&amp;sub1=..&amp;sub2=..&amp;sub3=..&amp;tradu_orice=0|1</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>/api/languages</code>; <code>tradu_orice</code> = „Tradu automat din orice subtitrare disponibilă”, contează cu traducerea subtitrărilor pornită) și le aplică pe canalul de acum</li>
+  <li><code>POST /api/languages-forget?cheie=&lt;cheia canalului&gt;</code>, <code>POST /api/languages-forget-all?confirmat=1</code>: uită alegerile de mână ale unui canal sau ale tuturor</li>
+  <li><code>GET /api/language-interface</code>: limba meniurilor de acum și lista limbilor, cu numele de pe televizor</li>
+  <li><code>POST /api/language-interface-set?limba=ro_RO</code>: schimbă limba meniurilor și o salvează, ca OK în ecranul limbii de pe televizor</li>
+  <li><code>GET /api/timers</code>: înregistrările programate (aceeași ordine, stare și detalii ca pe televizor), locul înregistrărilor și spațiul liber</li>
+  <li><code>POST /api/timers-add?ref=&lt;canal&gt;&amp;zi=AAAA-LL-ZZ&amp;inceput=HH:MM&amp;sfarsit=HH:MM&amp;nume=..&amp;doar_comuta=0|1</code>: pune o înregistrare (sau doar schimbarea canalului); la suprapunere nu pune nimic și spune cu ce se suprapune</li>
+  <li><code>POST /api/timers-delete?id=..&amp;confirmat=1</code>, <code>POST /api/timers-stop?id=..&amp;oprit=1|0</code>, <code>POST /api/timers-clean?confirmat=1</code>: șterge una, o oprește sau o pornește din nou, șterge cele terminate</li>
+  <li><code>POST /api/timers-edit?id=..&amp;zi=..&amp;inceput=..&amp;sfarsit=..&amp;repetare=o_data|zilnic|luni_vineri|zile&amp;zile=0,1,..&amp;dupa=nimic|asteptare|oprire|automat&amp;loc=..</code>: aceleași câmpuri ca fereastra de pe televizor, cu aceeași verificare a suprapunerii; <code>POST /api/timers-stop?id=..&amp;alegere=stoponlycurrent|stopall|stoponlycoming</code>: una repetată care merge acum</li>
+  <li><code>GET /api/timers-log?id=..</code>, <code>POST /api/timers-log-clear?id=..&amp;confirmat=1</code>: jurnalul unei înregistrări, pe înțelesul oricui, cu mesajul tehnic; golirea lui</li>
+  <li><code>GET /api/remotes</code>: telecomenzile asociate, tastele lor și captura paginii (cititorul, proba, asocierea)</li>
+  <li><code>POST /api/remotes-capture?fel=cititor|proba|proba-noua|asociere|oprit</code>: pornește sau oprește captura paginii (cititorul și proba numai ascultă, cel mult 2 minute)</li>
+  <li><code>POST /api/remotes-pairing?pas=inapoi|sari|gata|continua|anuleaza|proba|inchide&amp;pastreaza=0|1</code>: pașii asocierii unei telecomenzi noi</li>
+  <li><code>POST /api/remotes-change?actiune=activa|neasociate|redenumeste|sterge-tasta|sterge|sterge-tot&amp;id=..&amp;cod=..&amp;nume=..&amp;confirmat=1</code>: aceleași schimbări ca în lista de pe televizor</li>
+  <li><code>GET /api/remotes-export?format=json|csv</code>: codurile telecomenzii receptorului și ale celor asociate, pentru aplicații</li>
+  <li><code>GET /api/menu</code>: tot meniul receptorului (tasta MENU), cu aceleași intrări ca pe televizor pentru nivelul ales</li>
+  <li><code>POST /api/menu-tv?id=&lt;entryID&gt;</code>: deschide pe televizor ecranul unei intrări (nu oprirea sau repornirea)</li>
+  <li><code>GET /api/receiver-settings</code>: ecranele de setări din meniu; cu <code>id=&lt;cheie&gt;</code>, rândurile lor (aceleași ca pe televizor, cu alegerile)</li>
+  <li><code>GET /api/search-settings?q=&lt;text&gt;</code>: „Caută în meniu”: meniurile și setările care au textul în nume (fără diacritice), cu drumul din meniu, valoarea de acum și pagina web</li>
+  <li><code>POST /api/search-settings-tv?cheie=&lt;cheie&gt;</code>: deschide pe televizor un rezultat al căutării, cu rândul găsit ales</li>
+  <li><code>POST /api/settings-set?id=&lt;cheie&gt;&amp;r&lt;N&gt;=&lt;valoare&gt;</code>: schimbă și salvează rândurile trimise (o valoare greșită nu schimbă nimic; la o alegere multiplă, ca vitezele de derulare, alegerile despărțite prin virgulă, de pildă <code>r20=2,8,16</code>; gol = nicio alegere)</li>
+  <li><code>GET /api/information?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi</code>: ecranele „System Information”, cu aceleași texte ca pe televizor</li>
+  <li><code>GET /api/channels-bouquets?fila=tv|radio</code>: listele de ales și lista pe care stă televizorul</li>
+  <li><code>GET /api/channels-list?fila=&amp;buchet=&amp;text=&amp;&lt;grupă&gt;=v1,v2&amp;de_la=&amp;cate=</code>: rândurile, pe pagini de cel mult 200, cu grupele de filtre și numerele lor</li>
+  <li><code>GET /api/channels-epg?refs=r1,r2</code>: emisiunea de acum și cea următoare, cel mult 50 de canale</li>
+  <li><code>GET /api/channels-now</code>: canalul de pe televizor</li>
+  <li><code>POST /api/channels-start?fila=&amp;buchet=&amp;ref=</code>: pornește canalul prin lista de pe televizor</li>
+  <li><code>GET /api/channels-logo?p=&lt;nume&gt;</code>: sigla canalului; la listele de canale, 503 când receptorul are prea multe cereri în lucru și 504 când nu termină în 10 s</li>
+  <li><code>GET /api/storage</code>: locul înregistrărilor, spațiul liber și discurile conectate</li>
+  <li><code>POST /api/storage-use?punct=/media/usb</code>: folosește discul pentru înregistrări (face dosarul movie, fără formatare)</li>
+  <li><code>GET /api/subtitles-movie</code>: filmul care merge, subtitrările lui, întârzierea, codarea și cadrele pe secundă</li>
+  <li><code>POST /api/subtitles-movie-select?id=&lt;id&gt;|oprit</code>, <code>POST /api/subtitles-movie-delay?ms=N</code> (sau <code>pas=</code>), <code>POST /api/subtitles-movie-encoding?cod=..</code>, <code>POST /api/subtitles-movie-fps?fps=..</code>: aceleași alegeri ca tasta SUB la un film din fișier</li>
   <li><code>GET /api/teletext?pagina=N&amp;sub=S&amp;ascuns=0|1&amp;copie=&lt;ref&gt;</code>: o pagină de teletext, ca pe televizor la tasta TEXT: cele 25 de rânduri a câte 40 de celule (litera, culoarea, fundalul, mozaicul, atributele), textul paginii, subpaginile, paginile tastelor colorate, paginile vecine și pagina de pe televizor; fără <code>pagina</code>, pagina de pe televizor sau cea de pornire; <code>sub=-1</code> = cea mai nouă; <code>ascuns=1</code> arată ce e ascuns; cu <code>copie</code>, paginile din copia salvată a canalului, fără tuner (<code>sursa</code>: <code>direct</code> sau <code>copie</code>); <code>hd</code> = setarea Teletext neted, <code>optiuni</code> = conturul literelor, umbra literelor și formele în relief (<code>contur</code>, <code>umbra</code>, <code>relief</code>, ca pe televizor). Pagina lipsă: <code>gasita</code> fals și mesajul că se caută</li>
-  <li><code>GET /api/teletext-copii</code> (cu <code>?canale=1</code> și canalele care au teletext): copiile de teletext salvate (canalul, data, paginile, mărimea), dosarul, spațiul folosit și cel ales, urmăritorul (caruselul canalului de acum, reîmprospătarea în lucru) și setările</li>
-  <li><code>POST /api/teletext-salveaza</code>, <code>POST /api/teletext-sterge?ref=</code>, <code>POST /api/teletext-reimprospateaza?ref=</code> (receptorul trece pe canal, așteaptă o trecere completă a teletextului, face copia și se întoarce la canalul de dinainte; răspunde pe loc), <code>POST /api/teletext-setari?hd=0|1&amp;contur=0|1&amp;umbra=0|1&amp;relief=0|1&amp;copie_automata=0|1&amp;spatiu=5|10|20|50|100</code> (<code>hd</code> = Teletext neted): aceleași alegeri ca meniul teletextului de pe televizor</li>
-  <li><code>GET /api/teletext-descarca?ref=&lt;ref&gt;&amp;fel=html|date</code> (fără <code>ref</code>: canalul de acum): <code>date</code> = fișierul copiei (.ttx, comprimat), <code>html</code> = o singură pagină HTML cu toate paginile, care se citește fără receptor</li>
-  <li><code>GET /api/filme</code>: filmul care merge (poziția, lungimea, starea, locul ținut minte, mesajul de refuz) și setările filmelor; <code>GET /api/filme-lista</code>: filmele din dosarul listei de filme, cu locul rămas</li>
-  <li><code>POST /api/filme-comanda?fa=pauza|redare|inainte|inapoi</code>, <code>?fa=salt&amp;secunde=-60</code>, <code>?fa=la&amp;secunde=N</code>, <code>POST /api/filme-seteaza?pornire=&amp;oprire=&amp;sfarsit=</code>, <code>POST /api/filme-porneste?cale=..&amp;de_la=loc|inceput</code>: aceleași comenzi ca pe telecomandă în player și în lista de filme</li>
-  <li><code>GET /api/descarcare-subtitrari</code> și <code>POST /api/descarcare-subtitrari-cauta</code>, <code>-descarca</code>, <code>-aplica</code>, <code>-verifica</code>, <code>-conturi</code>: descărcarea subtitrărilor (numele, parolele și cheile numai în corpul cererii); pe un canal TV sau la o înregistrare și <code>-film</code> (<code>fapta=identifica|alege|titlu|local</code>: filmul din ghid, identificat în Wikidata) și <code>-potrivire</code> (<code>fapta=urmatoarea|dinainte|plus|minus|reclama|acum|viteza|opreste</code>: potrivirea subtitrării pe canal)</li>
-  <li><code>GET /api/import-surse?cauta=1</code>: copiile de canale și setări găsite pe stick-uri și pe receptor, starea căutării și a importului</li>
+  <li><code>GET /api/teletext-backups</code> (cu <code>?canale=1</code> și canalele care au teletext): copiile de teletext salvate (canalul, data, paginile, mărimea), dosarul, spațiul folosit și cel ales, urmăritorul (caruselul canalului de acum, reîmprospătarea în lucru) și setările</li>
+  <li><code>POST /api/teletext-save</code>, <code>POST /api/teletext-delete?ref=</code>, <code>POST /api/teletext-refresh?ref=</code> (receptorul trece pe canal, așteaptă o trecere completă a teletextului, face copia și se întoarce la canalul de dinainte; răspunde pe loc), <code>POST /api/teletext-settings?hd=0|1&amp;contur=0|1&amp;umbra=0|1&amp;relief=0|1&amp;copie_automata=0|1&amp;spatiu=5|10|20|50|100</code> (<code>hd</code> = Teletext neted): aceleași alegeri ca meniul teletextului de pe televizor</li>
+  <li><code>GET /api/teletext-download?ref=&lt;ref&gt;&amp;fel=html|date</code> (fără <code>ref</code>: canalul de acum): <code>date</code> = fișierul copiei (.ttx, comprimat), <code>html</code> = o singură pagină HTML cu toate paginile, care se citește fără receptor</li>
+  <li><code>GET /api/movies</code>: filmul care merge (poziția, lungimea, starea, locul ținut minte, mesajul de refuz) și setările filmelor; <code>GET /api/movies-list</code>: filmele din dosarul listei de filme, cu locul rămas</li>
+  <li><code>POST /api/movies-command?fa=pauza|redare|inainte|inapoi</code>, <code>?fa=salt&amp;secunde=-60</code>, <code>?fa=la&amp;secunde=N</code>, <code>POST /api/movies-set?pornire=&amp;oprire=&amp;sfarsit=</code>, <code>POST /api/movies-start?cale=..&amp;de_la=loc|inceput</code>: aceleași comenzi ca pe telecomandă în player și în lista de filme</li>
+  <li><code>GET /api/download-subtitles</code> și <code>POST /api/download-subtitles-search</code>, <code>-descarca</code>, <code>-aplica</code>, <code>-verifica</code>, <code>-conturi</code>: descărcarea subtitrărilor (numele, parolele și cheile numai în corpul cererii); pe un canal TV sau la o înregistrare și <code>-film</code> (<code>fapta=identifica|alege|titlu|local</code>: filmul din ghid, identificat în Wikidata) și <code>-potrivire</code> (<code>fapta=urmatoarea|dinainte|plus|minus|reclama|acum|viteza|opreste</code>: potrivirea subtitrării pe canal)</li>
+  <li><code>GET /api/import-sources?cauta=1</code>: copiile de canale și setări găsite pe stick-uri și pe receptor, starea căutării și a importului</li>
   <li><code>POST /api/import?sursa=&lt;id&gt;&amp;canale=1&amp;tunere=1&amp;temporizatoare=0&amp;generale=0</code>: pornește importul (întâi copia de siguranță)</li>
-  <li><code>POST /api/import-alta-imagine?raspuns=da|nu|ascunde</code>: răspunsul la întrebarea de la prima pornire (canalele și setările din altă imagine, găsite pe stick sau disc); starea în <code>/api/import-surse</code> (<code>alta_imagine</code>)</li>
-  <li><code>GET /api/liste-implicite</code>: listele de canale gata făcute și drumurile spre scanare și import</li>
-  <li><code>GET /api/radio</code>, <code>GET /api/radio-benzi</code>: postul de radio care merge, cu textele ecranului radio; barele și nivelul sunetului</li>
-  <li><code>POST /api/radio-seteaza?ecran=0|1&amp;vizualizator=..&amp;culori=..&amp;bare=..&amp;cadre=..&amp;odihna=..&amp;epg=..&amp;bara_la_zap=0|1</code>: setările ecranului radio</li>
-  <li><code>POST /api/radio-urmatoarea?ce=vizualizator|culori</code>: vizualizarea sau culorile următoare (ca tastele galbenă și albastră pe ecranul radio)</li>
-  <li><code>GET /api/ghid?ref=&amp;de_la=&amp;cate=</code>, <code>GET /api/ghid-emisiune?ref=&amp;id=</code>: ghidul unui canal (fără <code>ref</code>, canalul de pe televizor) și o emisiune cu descrierile</li>
-  <li><code>POST /api/ghid-temporizator?ref=&amp;id=&amp;fel=inregistrare|comutare|scoate</code>: pune sau scoate înregistrarea unei emisiuni (409 la suprapunere)</li>
-  <li><code>GET /api/ecran-negru</code>, <code>GET /api/ecran-negru-flux</code>: mesajul de pe ecranul negru (de ce nu se vede imaginea) și analiza fluxului canalului</li>
-  <li><code>POST /api/ecran-negru-fapta?fapta=&lt;id&gt;|ascunde</code>: fapta mesajului de acum, pe televizor, sau ascunderea lui</li>
+  <li><code>POST /api/import-other-image?raspuns=da|nu|ascunde</code>: răspunsul la întrebarea de la prima pornire (canalele și setările din altă imagine, găsite pe stick sau disc); starea în <code>/api/import-sources</code> (<code>alta_imagine</code>)</li>
+  <li><code>GET /api/lists-defaults</code>: listele de canale gata făcute și drumurile spre scanare și import</li>
+  <li><code>GET /api/radio</code>, <code>GET /api/radio-bands</code>: postul de radio care merge, cu textele ecranului radio; barele și nivelul sunetului</li>
+  <li><code>POST /api/radio-set?ecran=0|1&amp;vizualizator=..&amp;culori=..&amp;bare=..&amp;cadre=..&amp;odihna=..&amp;epg=..&amp;bara_la_zap=0|1</code>: setările ecranului radio</li>
+  <li><code>POST /api/radio-next?ce=vizualizator|culori</code>: vizualizarea sau culorile următoare (ca tastele galbenă și albastră pe ecranul radio)</li>
+  <li><code>GET /api/guide?ref=&amp;de_la=&amp;cate=</code>, <code>GET /api/guide-programme?ref=&amp;id=</code>: ghidul unui canal (fără <code>ref</code>, canalul de pe televizor) și o emisiune cu descrierile</li>
+  <li><code>POST /api/guide-timer?ref=&amp;id=&amp;fel=inregistrare|comutare|scoate</code>: pune sau scoate înregistrarea unei emisiuni (409 la suprapunere)</li>
+  <li><code>GET /api/screen-black</code>, <code>GET /api/screen-black-stream</code>: mesajul de pe ecranul negru (de ce nu se vede imaginea) și analiza fluxului canalului</li>
+  <li><code>POST /api/screen-black-operation?fapta=&lt;id&gt;|ascunde</code>: fapta mesajului de acum, pe televizor, sau ascunderea lui</li>
   <li><code>GET /api/standby-tv</code>: ieșirea HDMI în standby (oprită sau pornită, oprirea din nou după aprinderea televizorului) și starea CEC</li>
-  <li><code>GET /api/acces-canal</code>: accesul canalului care rulează (criptat sau liber), sistemele, CAID-urile și ce decriptează modulul acum</li>
-  <li><code>GET /api/stare-retea</code>: legătura cu routerul și internetul (cablu sau Wi-Fi, treptele semnalului Wi-Fi, internetul merge, routerul nu are internet sau receptorul nu e conectat la router), cu desenul pictogramei și textul ei, ca pictograma din bara de pe televizor</li>
-  <li><code>GET /api/pasi-decriptare</code>: pașii decriptării canalului de pe televizor (cererea către modulul de acces, răspunsurile și timpul lor, imaginea decriptată, mesajele modulului CI), numai cu setarea Arată pașii decriptării pornită</li>
-  <li><code>POST /api/ecran-sterge?sursa=galerie|propriu&amp;id=..</code>, <code>POST /api/ecran-la-loc</code>: șterge un ecran de pornire din galerie (nu cel din fabrică și nici cel pus) sau pune la loc ecranele șterse</li>
-  <li><code>GET /api/egalizator</code>: egalizatorul posturilor de radio: pornit sau oprit, benzile, presetarea, modul de noapte, reglajele postului de acum și dacă merge la acest post; <code>POST /api/egalizator-seteaza</code>: schimbă și aplică pe loc</li>
-  <li><code>GET /api/licente</code>, <code>GET /api/licente-text?id=..</code>: programele din imagine cu licența fiecăruia și textul unei licențe</li>
-  <li><code>GET /api/mod-sigur</code>, <code>POST /api/mod-sigur-alege</code>, <code>GET /api/mod-sigur-brut?pagina=&lt;n&gt;</code>: modul sigur (opririle interfeței, alegerile de după ele) și fișierele lui ca text</li>
-  <li><code>GET /api/paza-model</code>: paza de model (receptorul pentru care e făcută imaginea și amprenta acestuia); <code>GET /api/actualizare-pachete</code>: pachetele de actualizare găsite și verdictul pazei pentru fiecare</li>
-  <li><code>GET /api/actualizari</code>, <code>POST /api/actualizari-cauta</code>, <code>POST /api/actualizari-instaleaza?actualizare=&lt;n&gt;</code>, <code>POST /api/actualizari-zilnic?zilnic=0|1</code>, <code>POST /api/actualizari-reporneste</code>: actualizările prin pachete de pe stb.hdsatelit.com (starea, căutarea, instalarea, verificarea zilnică, repornirea interfeței după instalare)</li>
+  <li><code>GET /api/access-channel</code>: accesul canalului care rulează (criptat sau liber), sistemele, CAID-urile și ce decriptează modulul acum</li>
+  <li><code>GET /api/state-network</code>: legătura cu routerul și internetul (cablu sau Wi-Fi, treptele semnalului Wi-Fi, internetul merge, routerul nu are internet sau receptorul nu e conectat la router), cu desenul pictogramei și textul ei, ca pictograma din bara de pe televizor</li>
+  <li><code>GET /api/steps-decryption</code>: pașii decriptării canalului de pe televizor (cererea către modulul de acces, răspunsurile și timpul lor, imaginea decriptată, mesajele modulului CI), numai cu setarea Arată pașii decriptării pornită</li>
+  <li><code>POST /api/screen-delete?sursa=galerie|propriu&amp;id=..</code>, <code>POST /api/screen-at-location</code>: șterge un ecran de pornire din galerie (nu cel din fabrică și nici cel pus) sau pune la loc ecranele șterse</li>
+  <li><code>GET /api/equalizer</code>: egalizatorul posturilor de radio: pornit sau oprit, benzile, presetarea, modul de noapte, reglajele postului de acum și dacă merge la acest post; <code>POST /api/equalizer-set</code>: schimbă și aplică pe loc</li>
+  <li><code>GET /api/licences</code>, <code>GET /api/licences-text?id=..</code>: programele din imagine cu licența fiecăruia și textul unei licențe</li>
+  <li><code>GET /api/safe-mode</code>, <code>POST /api/safe-mode-select</code>, <code>GET /api/safe-mode-raw?pagina=&lt;n&gt;</code>: modul sigur (opririle interfeței, alegerile de după ele) și fișierele lui ca text</li>
+  <li><code>GET /api/protection-model</code>: paza de model (receptorul pentru care e făcută imaginea și amprenta acestuia); <code>GET /api/update-packages</code>: pachetele de actualizare găsite și verdictul pazei pentru fiecare</li>
+  <li><code>GET /api/updates</code>, <code>POST /api/updates-search</code>, <code>POST /api/updates-install?actualizare=&lt;n&gt;</code>, <code>POST /api/updates-daily?zilnic=0|1</code>, <code>POST /api/updates-restart</code>: actualizările prin pachete de pe stb.hdsatelit.com (starea, căutarea, instalarea, verificarea zilnică, repornirea interfeței după instalare)</li>
 </ul>
 <h2>Acces</h2>
 <p>Din scripturi: adaugă parametrul <code>token=&lt;cheie&gt;</code> la oricare adresă de mai sus (GET sau POST). Cheia pentru scripturi se vede întreagă pe receptor și în pagina Interfața web. Tot acolo se poate face o cheie nouă.</p>
@@ -2257,7 +2239,7 @@ _PAGINA_PROGRAMATORI = """<!DOCTYPE html>
 </html>
 """
 
-# modelele de adrese din /programatori (<cheie>, <referință>...): cuvintele romanesti se traduc dupa traducerea
+# modelele de adrese din /developers (<cheie>, <referință>...): cuvintele romanesti se traduc dupa traducerea
 # paginii, deci randurile lungi din po raman cum sunt; numele la fel in engleza (id, ref, port, lnb) si listele de
 # valori ale API-ului (da|nu, auto|manual) raman neschimbate
 _MODELE_PROGRAMATORI = (N_("referință"), N_("adresă"), N_("nume"), N_("limbă"), N_("câmp"), N_("grupă"),
@@ -2267,7 +2249,7 @@ _MODELE_PROGRAMATORI = (N_("referință"), N_("adresă"), N_("nume"), N_("limbă
 
 
 def _paginaProgramatori():
-	"""/programatori in limba receptorului: pagina tradusa, apoi cuvintele din modelele de adrese."""
+	"""/developers in limba receptorului: pagina tradusa, apoi cuvintele din modelele de adrese."""
 	pagina = _traducePagina(_PAGINA_PROGRAMATORI)
 	for model in _MODELE_PROGRAMATORI:
 		tradus = _t(model)
@@ -2278,13 +2260,13 @@ def _paginaProgramatori():
 
 
 def stareInterfataWeb(browser=None):
-	"""GET /api/interfata-web: setarile interfetei web care se schimba si din web: daca in casa se cere parola omului
-	(parola_web; se pune in Setari > Retea > Parola receptorului, pagina /acces-ssh) si aplicatiile de telefon."""
+	"""GET /api/interface-web: setarile interfetei web care se schimba si din web: daca in casa se cere parola omului
+	(parola_web; se pune in Setari > Retea > Parola receptorului, pagina /ssh-access) si aplicatiile de telefon."""
 	liber = bool(browser and browser.get("liber"))
 	rez = {"result": True, "parola_web": parolaWebCeruta(), "liber": liber,
 		"drum": _drumSetariWeb()}
 	# aplicatiile de telefon: cele doua setari si aplicatiile vazute; parola NU (o da numai POST
-	# /api/interfata-web-secrete, la butonul "Arată")
+	# /api/interface-web-secrets, la butonul "Arată")
 	from . import aplicatii_web
 	rez.update(aplicatii_web.stareSetari(aplicatiiPornite(), aplicatiiAfara()))
 	rez["parola_aplicatii"] = aplicatii_web.parola(creeaza=False)
@@ -2297,9 +2279,9 @@ SECRETE = ("parola", "cheie")
 
 
 def secreteInterfataWeb(ce):
-	"""POST /api/interfata-web-secrete?ce=parola|cheie: parola pentru aplicatii sau cheia pentru scripturi, intreaga,
-	numai la cererea omului (butonul "Arată" din /setari si /interfata-web; pe televizor Albastru > Alte optiuni).
-	Paginile nu le au in HTML si nici in GET /api/interfata-web: se vad numai dupa apasare, deci nu ajung singure in
+	"""POST /api/interface-web-secrets?ce=parola|cheie: parola pentru aplicatii sau cheia pentru scripturi, intreaga,
+	numai la cererea omului (butonul "Arată" din /settings si /interface-web; pe televizor Albastru > Alte optiuni).
+	Paginile nu le au in HTML si nici in GET /api/interface-web: se vad numai dupa apasare, deci nu ajung singure in
 	capturi. Cine are voie: un browser care a trecut poarta (POST, aceeasi origine, antetul CSRF); cererile cu ?token=
 	(scripturile) sunt refuzate inainte (resursa)."""
 	if ce == "parola":
@@ -2312,7 +2294,7 @@ def secreteInterfataWeb(ce):
 
 
 def _drumSetariWeb():
-	"""Unde e acelasi rand pe televizor (numele din meniu), pentru nota din pagina /setari."""
+	"""Unde e acelasi rand pe televizor (numele din meniu), pentru nota din pagina /settings."""
 	try:
 		from .meniu_web import drumText
 		return drumText("hds_webcontrol_setup")
@@ -2322,7 +2304,7 @@ def _drumSetariWeb():
 
 
 def seteazaAplicatii(argumente):
-	"""POST /api/interfata-web-seteaza?aplicatii=0|1, ?aplicatii_afara=0|1 sau ?parola_aplicatii_noua=1
+	"""POST /api/interface-web-set?aplicatii=0|1, ?aplicatii_afara=0|1 sau ?parola_aplicatii_noua=1
 	(aplicatii_web.py). Salvat pe disc; se aplica de la cererea urmatoare."""
 	from . import aplicatii_web
 	initConfigHdsWebControl()
@@ -2342,7 +2324,7 @@ def seteazaAplicatii(argumente):
 
 def _configPanou(csrf, jeton, browser):
 	"""Obiectul __CONFIG__ al panoului, ca JSON sigur in interiorul unui <script>. `parola_web`: daca in reteaua
-	locala se cere parola omului (pagina /setari arata starea, discret)."""
+	locala se cere parola omului (pagina /settings arata starea, discret)."""
 	text = json.dumps({"csrf": csrf, "jeton": jeton, "browser": browser, "parola_web": parolaWebCeruta(),
 		"captura_interval": intervalCaptura()})
 	return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
@@ -2359,7 +2341,7 @@ def _anteteHtml(request):
 
 
 def _paginaPrincipala(request):
-	"""GET / si GET /panou: panoul pentru orice browser din casa (sau pentru ?token= valid, ca uneltele vechi);
+	"""GET / si GET /panel: panoul pentru orice browser din casa (sau pentru ?token= valid, ca uneltele vechi);
 	cand omul si-a pus parola pentru interfata web, intai pagina parolei."""
 	if not _esteAdresaLocala(_adresaClient(request)):
 		request.setResponseCode(403)
@@ -2437,7 +2419,7 @@ _DESCARCARE_PUSA = {"pagina": False}
 
 
 def _legaturiDisponibile(pagina):
-	"""Panoul si /ecrane: legatura spre /accel numai pe un receptor cu accelerarea 2D (regula:
+	"""Panoul si /screens: legatura spre /acceleration numai pe un receptor cu accelerarea 2D (regula:
 	meniul si web-ul arata doar ce exista pe receptor), la fel ca randul din setup.xml (accel_web.py)."""
 	try:
 		from . import accel_web
@@ -2449,7 +2431,7 @@ def _legaturiDisponibile(pagina):
 		# "Descărcare subtitrări" e in imagine din 0.3.2: legatura lipseste numai daca importul paginii a cazut
 		if not _DESCARCARE_PUSA["pagina"]:
 			# dupa adresa, nu dupa text: panoul e tradus in limba receptorului
-			pagina = re.sub(r'  <a href="/descarcare-subtitrari">[^<]*</a>\n', "", pagina)
+			pagina = re.sub(r'  <a href="/download-subtitles">[^<]*</a>\n', "", pagina)
 	except Exception as eroare:
 		print("[HdsWebControl] legaturile panoului: %s" % eroare)
 	return _semneLegaturi(pagina)
@@ -2457,7 +2439,7 @@ def _legaturiDisponibile(pagina):
 
 def _semneLegaturi(pagina):
 	"""legaturile primesc semnul „(în lucru)” / „(netestat)” al intrarii de pe televizor care
-	are aceeasi pagina (atributul web= si stare= din menu.xml), iar /accel pe cel al randului din setup.xml.
+	are aceeasi pagina (atributul web= si stare= din menu.xml), iar /acceleration pe cel al randului din setup.xml.
 	Starea se scrie numai in menu.xml / setup.xml (Components/HdsStareMeniu.py)."""
 	try:
 		from Components import HdsStareMeniu
@@ -2465,7 +2447,7 @@ def _semneLegaturi(pagina):
 		stari = HdsStareMeniu.stariWeb(scanare_web._caleMeniu())
 		s = HdsStareMeniu.stareSetare(_caleSetup(), "config.usage.hds_accel_2d")
 		if s:
-			stari["/accel"] = s
+			stari["/acceleration"] = s
 		# semnul in limba paginii (panoul e tradus)
 		return HdsStareMeniu.semneInLegaturi(pagina, stari, _t)
 	except Exception as eroare:
@@ -2610,7 +2592,7 @@ function deseneaza(d){
 function incarca(){
   if(ocupat){ return; }
   ocupat = true;
-  cerere("/api/fonturi?cauta=" + encodeURIComponent(ultima)).then(function(d){
+  cerere("/api/fonts?cauta=" + encodeURIComponent(ultima)).then(function(d){
     ocupat = false;
     if(!d.result){ stare(d.message || "Lista nu s-a putut citi."); return; }
     deseneaza(d);
@@ -2629,9 +2611,9 @@ document.addEventListener("click", function(e){
   if(familie){
     e.target.disabled = true;
     stare("Se descarcă „" + familie + "”...");
-    cerere("/api/fonturi-descarca?familie=" + encodeURIComponent(familie), "POST").then(function(d){
+    cerere("/api/fonts-download?familie=" + encodeURIComponent(familie), "POST").then(function(d){
       if(!d.result && d.confirmare_ceruta && confirm(d.message + "\\n" + "Descarci totuși?")){
-        return cerere("/api/fonturi-descarca?mare=1&familie=" + encodeURIComponent(familie), "POST");
+        return cerere("/api/fonts-download?mare=1&familie=" + encodeURIComponent(familie), "POST");
       }
       return d;
     }).then(function(d){ stare(d.message || ""); incarca(); })
@@ -2639,7 +2621,7 @@ document.addEventListener("click", function(e){
   }
   if(alias){
     if(!confirm("Ștergi fontul " + alias + "? Un skin care îl folosește va rămâne fără el.")){ return; }
-    cerere("/api/fonturi-sterge?alias=" + encodeURIComponent(alias), "POST")
+    cerere("/api/fonts-delete?alias=" + encodeURIComponent(alias), "POST")
       .then(function(d){ stare(d.message || ""); incarca(); })
       .catch(function(){ stare("Ștergerea a eșuat."); });
   }
@@ -2787,7 +2769,7 @@ def _rezultatCamPentruWeb(date):
 
 
 def _interfeteCamPentruWeb(reincarca=False, port_web=None):
-	"""Corpul raspunsului pentru GET /api/interfete-cam. Blocanta (cautarea deschide conexiuni locale spre porturile
+	"""Corpul raspunsului pentru GET /api/interfaces-cam. Blocanta (cautarea deschide conexiuni locale spre porturile
 	cam-urilor, cel mult cateva secunde): se cheama NUMAI de pe firul separat al resursei, niciodata de pe firul
 	enigma2. Nu atinge `request`, deci merge si pe PC, fara Twisted (teste/test_interfete_cam_web.py).
 	`HdsInterfeteCam.rezultat()` tine singur o singura cautare deodata (doua browsere primesc aceeasi) si pastreaza
@@ -2860,7 +2842,7 @@ _PAGINA_INTERFETE_CAM = """<!DOCTYPE html>
 </div>
 <div id="lista"></div>
 <footer>
-  <a id="module" href="/acces-conditionat">Module de acces condiționat</a>
+  <a id="module" href="/conditional-access">Module de acces condiționat</a>
 </footer>
 </main>
 <script>
@@ -2869,7 +2851,7 @@ function adresa(cale){
   if(!CFG.jeton){ return cale; }
   return cale + (cale.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(CFG.jeton);
 }
-document.getElementById("module").href = adresa("/acces-conditionat");
+document.getElementById("module").href = adresa("/conditional-access");
 var SURSE = {
   titlu: "Numele e titlul paginii lui.",
   server: "Numele e cel trimis de serverul lui.",
@@ -2979,7 +2961,7 @@ function cauta(dinNou){
   var buton = document.getElementById("cautaDinNou");
   buton.disabled = true;
   stare("Se caută modulele de pe receptor...");
-  fetch(adresa("/api/interfete-cam" + (dinNou ? "?reincarca=1" : "")), {cache: "no-store", credentials: "same-origin"}).then(function(r){
+  fetch(adresa("/api/interfaces-cam" + (dinNou ? "?reincarca=1" : "")), {cache: "no-store", credentials: "same-origin"}).then(function(r){
     if(r.status === 401 && !CFG.jeton){ location.replace("/"); throw new Error("browser deconectat"); }
     if(r.status === 504){ throw new Error("căutarea a durat prea mult"); }
     return r.json();
@@ -3000,7 +2982,7 @@ cauta(false);
 
 
 def _paginaInterfeteCam(request):
-	"""GET /interfete-cam: aceeasi poarta ca panoul (reteaua locala, apoi ?token= sau cookie-ul browserului
+	"""GET /interfaces-cam: aceeasi poarta ca panoul (reteaua locala, apoi ?token= sau cookie-ul browserului
 	asociat); un browser neconectat primeste pagina de asociere, exact ca la „/". Antetul Host e verificat inainte,
 	in _CerereHds.process, pentru orice cale."""
 	if not _esteAdresaLocala(_adresaClient(request)):
@@ -3068,6 +3050,7 @@ def _construiesteResurse():
 	"""Construieste arborele de resurse Twisted. Import intarziat al twisted.web,
 	ca fisierul sa poata fi macar incarcat (py_compile/import de test) chiar si
 	fara pachetul twisted instalat pe masina care verifica sintaxa."""
+	from .rute_amanate import rute as _ruteAmanate
 	from twisted.web import resource
 	from twisted.web.server import NOT_DONE_YET
 	from twisted.internet import reactor
@@ -3114,6 +3097,9 @@ def _construiesteResurse():
 			import NavigationInstance
 			from ServiceReference import ServiceReference
 			from . import radio_web
+			# REP0112A: grupele web se incarca la prima cerere (21c0399c2), deci aceste doua module nu mai sunt nume ale
+			# constructiei; importul aici, la cerere, pastreaza raspunsul din 0.8.0 fara sa le incarce la pornire
+			from . import mod_sigur_web, scanare_import_web
 			try:
 				from enigma import eDVBVolumecontrol
 			except ImportError:
@@ -3218,7 +3204,7 @@ def _construiesteResurse():
 			return self._raspunde(request, {"result": True, "sRef": text})
 
 	class MesajTelevizorResource(HdsJsonResource):
-		"""POST /api/mesaj-televizor?text=: caseta Mesaj pe televizor de pe prima pagina. Aceeasi functie ca mesajul
+		"""POST /api/message-tv?text=: caseta Mesaj pe televizor de pe prima pagina. Aceeasi functie ca mesajul
 		aplicatiilor de telefon (aplicatii_web.trimiteMesaj: curatarea textului, cel mult un mesaj la 2 s, fereastra
 		pe televizor), cu poarta panoului (cookie, POST, aceeasi origine, antetul CSRF) in locul barierei aplicatiilor;
 		fereastra se inchide singura dupa MESAJ_TV_S secunde (omul din fata televizorului poate sa nu aiba
@@ -3274,7 +3260,7 @@ def _construiesteResurse():
 			from Components.HdsCapturi import felPoza
 			global _captura_in_curs
 			if _captura_in_curs:
-				# bariera serverului, independenta de reprogramarea din /panou (vezi nota de la `_captura_in_curs`)
+				# bariera serverului, independenta de reprogramarea din /panel (vezi nota de la `_captura_in_curs`)
 				request.setResponseCode(503)
 				request.setHeader(b"content-type", b"application/json; charset=utf-8")
 				request.setHeader(b"retry-after", b"1")
@@ -3381,6 +3367,9 @@ def _construiesteResurse():
 						_eroareJson(500, "unealta 'grab' nu e disponibila pe acest sistem")
 					elif stare == "timeout":
 						_eroareJson(504, "captura a durat prea mult (peste %ds)" % timeout_s)
+					elif stare in ("ramas", "ocupat"):
+						request.setHeader(b"retry-after", b"5" if stare == "ramas" else b"1")
+						_eroareJson(503, _("A previous screenshot is still running. Please try again shortly."))
 					elif rezultat.returncode != 0 or not rezultat.stdout:
 						_jurnal("screenshot: grab a esuat, cod=%s, stderr=%r" % (rezultat.returncode, rezultat.stderr[:200]))
 						_eroareJson(502, "captura de ecran a esuat")
@@ -3455,8 +3444,8 @@ def _construiesteResurse():
 			return _paginaMotor(request)
 
 	class DashboardResource(resource.Resource):
-		"""GET /panou: aceeasi pagina ca "/" (vezi _paginaPrincipala). Ramane pentru semnele de carte vechi
-		si pentru uneltele care deschid /panou?token=... (mod jeton, ca inainte)."""
+		"""GET /panel: aceeasi pagina ca "/" (vezi _paginaPrincipala). Ramane pentru semnele de carte vechi
+		si pentru uneltele care deschid /panel?token=... (mod jeton, ca inainte)."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -3470,7 +3459,7 @@ def _construiesteResurse():
 		return json.dumps(corp, ensure_ascii=False).encode("utf-8", "replace")
 
 	def _poartaAsociere(request):
-		"""Cererea de intrare cu parola (/intra) nu are inca un cookie, deci nimic de furat, dar o pagina straina ar
+		"""Cererea de intrare cu parola (/login) nu are inca un cookie, deci nimic de furat, dar o pagina straina ar
 		putea incerca parole prin browserul omului. De aceea: doar din reteaua locala si
 		doar dintr-o pagina servita chiar de receptor (Origin/Referer egal cu Host). Intoarce None sau
 		raspunsul de eroare gata facut."""
@@ -3478,7 +3467,7 @@ def _construiesteResurse():
 		return None
 
 	class IntraResource(resource.Resource):
-		"""POST /intra cu parola=<text>: parola din reteaua de acasa (numai cand omul si-a pus-o si a bifat interfata
+		"""POST /login cu parola=<text>: parola din reteaua de acasa (numai cand omul si-a pus-o si a bifat interfata
 		web). La parola buna, cookie-ul sesiunii (un an), ca dupa vechiul cod. Poarta: reteaua locala si aceeasi origine
 		(o pagina de pe internet nu poate incerca parole prin browserul omului)."""
 		isLeaf = True
@@ -3534,17 +3523,17 @@ def _construiesteResurse():
 			return _json(request, {"result": True, "destinatie": "/"})
 
 	class InterfataWebResource(HdsJsonResource):
-		"""GET /api/interfata-web: parola in reteaua locala (ceruta sau nu) si daca browserul a intrat liber."""
+		"""GET /api/interface-web: parola in reteaua locala (ceruta sau nu) si daca browserul a intrat liber."""
 
 		def render_GET(self, request):
 			_secret, browser = _sesiuneDinCerere(request)
 			return self._raspunde(request, stareInterfataWeb(browser=browser))
 
 	class InterfataWebSeteazaResource(HdsJsonResource):
-		"""POST /api/interfata-web-seteaza?aplicatii=0|1, aplicatii_afara=0|1, parola_aplicatii_noua=1,
+		"""POST /api/interface-web-set?aplicatii=0|1, aplicatii_afara=0|1, parola_aplicatii_noua=1,
 		captura_interval=0..10 (imaginea ecranului de pe prima pagina; 0 = oprita). Poarta comuna
 		(schimbaCeva): din browser cer POST, aceeasi origine si antetul CSRF. Parola din reteaua de acasa se pune in
-		/acces-ssh (Parola receptorului), nu aici."""
+		/ssh-access (Parola receptorului), nu aici."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -3558,7 +3547,7 @@ def _construiesteResurse():
 			return self.render_POST(request)
 
 	class InterfataWebSecreteResource(HdsJsonResource):
-		"""POST /api/interfata-web-secrete?ce=parola|cheie: parola pentru aplicatii sau cheia pentru scripturi, la
+		"""POST /api/interface-web-secrets?ce=parola|cheie: parola pentru aplicatii sau cheia pentru scripturi, la
 		butonul "Arată" (secreteInterfataWeb). Numai din browser: POST, aceeasi origine, antetul CSRF (schimbaCeva);
 		cu ?token= se refuza (un script nu are nevoie sa citeasca parola sau cheia)."""
 		schimbaCeva = True
@@ -3575,7 +3564,7 @@ def _construiesteResurse():
 			return self._raspunde(request, rezultat, 200 if rezultat["result"] else 400)
 
 	class DeconectareResource(resource.Resource):
-		"""POST /deconectare: scoate browserul curent (butonul din subsolul panoului) si sterge cookie-ul.
+		"""POST /disconnect: scoate browserul curent (butonul din subsolul panoului) si sterge cookie-ul.
 		Aceleasi conditii ca o comanda din panou: cookie, POST, aceeasi origine, antetul CSRF."""
 		isLeaf = True
 
@@ -3676,11 +3665,13 @@ def _construiesteResurse():
 			return NOT_DONE_YET
 
 	class FonturiResource(_FonturiFirResource):
-		"""GET /api/fonturi[?cauta=text][&reincarca=1]: familiile libere de pe Google Fonts si
+		"""GET /api/fonts[?cauta=text][&reincarca=1]: familiile libere de pe Google Fonts si
 		fonturile deja descarcate pe receptor. Numai citire."""
 
 		def _lucru(self, request):
 			from Components import HdsFonturiGoogle as fg
+			# REP0112A: la cerere, ca in StatusInfoResource (mod_sigur_web nu mai e incarcat la constructie)
+			from . import mod_sigur_web
 			cauta = request.args.get(b"cauta", [b""])[0].decode("utf-8", "replace")
 			reincarca = bool(request.args.get(b"reincarca"))
 			lista, eroare = fg.listaFamilii(reincarca)
@@ -3727,7 +3718,7 @@ def _construiesteResurse():
 			return self._porneste(request)
 
 	class FonturiDescarcaResource(_FonturiFirResource):
-		"""POST /api/fonturi-descarca?familie=<Familia>[&mare=1]: descarca, verifica si inregistreaza.
+		"""POST /api/fonts-download?familie=<Familia>[&mare=1]: descarca, verifica si inregistreaza.
 
 		Schimba ceva pe receptor, deci cere POST + CSRF cand accesul e prin cookie (ca zap/remotecontrol).
 		Fisierul NU ajunge la addFont daca nu trece verificatorul din modul -- addFont pe un fisier care
@@ -3780,7 +3771,7 @@ def _construiesteResurse():
 			return self._porneste(request)
 
 	class FonturiStergeResource(HdsJsonResource):
-		"""POST /api/fonturi-sterge?alias=<NumeInSkin>: sterge un font descarcat. Nu atinge internetul,
+		"""POST /api/fonts-delete?alias=<NumeInSkin>: sterge un font descarcat. Nu atinge internetul,
 		deci raspunde direct."""
 		schimbaCeva = True
 
@@ -3799,7 +3790,7 @@ def _construiesteResurse():
 			return self._raspunde(request, {"result": bool(bun), "message": mesaj, "alias": alias})
 
 	class FonturiPaginaResource(resource.Resource):
-		"""GET /fonturi: pagina simpla peste API-ul de mai sus, aceeasi poarta ca panoul."""
+		"""GET /fonts: pagina simpla peste API-ul de mai sus, aceeasi poarta ca panoul."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -3819,7 +3810,7 @@ def _construiesteResurse():
 			return _traducePagina(_PAGINA_ASOCIERE).encode("utf-8")
 
 	class ProgramatoriResource(resource.Resource):
-		"""GET /programatori: lista API-ului si regulile de acces (fosta pagina "/")."""
+		"""GET /developers: lista API-ului si regulile de acces (fosta pagina "/")."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -3835,7 +3826,7 @@ def _construiesteResurse():
 	# spre porturile cam-urilor si poate tine cateva secunde, deci NU se face pe firul enigma2: acelasi tipar ca la
 	# fonturi (fir separat + eTimer; paznicul opreste enigma2 dupa 60 s fara raspuns la /api/statusinfo).
 	class InterfeteCamResource(_FonturiFirResource):
-		"""GET /api/interfete-cam[?reincarca=1]: cam-urile instalate si interfetele lor web, cu numele date de
+		"""GET /api/interfaces-cam[?reincarca=1]: cam-urile instalate si interfetele lor web, cu numele date de
 		fiecare cam. Numai citire (`schimbaCeva` ramane False). Poarta: cea din HdsJsonResource.render (reteaua
 		locala, apoi ?token= sau cookie-ul browserului asociat); antetul Host e verificat inainte, in
 		_CerereHds.process. `reincarca` si portul nostru se citesc aici, pe firul reactorului: firul de lucru nu
@@ -3857,7 +3848,7 @@ def _construiesteResurse():
 			return self._porneste(request)
 
 	class InterfeteCamPaginaResource(resource.Resource):
-		"""GET /interfete-cam: pagina „Interfețe CAM" (vezi _paginaInterfeteCam)."""
+		"""GET /interfaces-cam: pagina „Interfețe CAM" (vezi _paginaInterfeteCam)."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -3867,39 +3858,46 @@ def _construiesteResurse():
 	# Aceleasi doua sectiuni ca la tasta MENU pe televizor („Scanare" si „Orientarea și setarea antenei"), cu
 	# pornirea cautarii din browser si starea ei. Totul e in scanare_web.py; resursele lui primesc HdsJsonResource,
 	# deci trec prin aceeasi poarta. Import intarziat, ca la twisted: fisierul se incarca abia aici.
-	from . import scanare_web
-	_SCANARE, _SCANARE_PAGINA = scanare_web.rute(HdsJsonResource, resource, NOT_DONE_YET)
+	_SCANARE, _SCANARE_PAGINA = _ruteAmanate(
+		'scanare_web', (b'scan', b'scan-start', b'scan-state', b'scan-latest', b'scan-stop', b'scan-streams', b'scan-tv', b'antenna', b'tuner-linked', b'tuner-b-test'),
+		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
 
 	# ---------------------------------------------------------------- Configurare LNB, Găsire semnal, motorul
-	# Aceleasi ecrane ca pe televizor, din aceleasi module (antena_web.py). /antena/lnb si /antena/semnal (adresele din
-	# menu.xml) sunt paginile lor; restul lui /antena ramane pagina din scanare_web.py.
-	from . import antena_web
-	_ANTENA, _ANTENA_PAGINA = antena_web.rute(HdsJsonResource, resource, NOT_DONE_YET, _SCANARE_PAGINA)
+	# Aceleasi ecrane ca pe televizor, din aceleasi module (antena_web.py). /antenna/lnb si /antenna/signal (adresele din
+	# menu.xml) sunt paginile lor; restul lui /antenna ramane pagina din scanare_web.py.
+	_ANTENA, _ANTENA_PAGINA = _ruteAmanate(
+		'antena_web', (b'lnb', b'unicable', b'unicable-set', b'lnb-plan', b'lnb-apply', b'lnb-response', b'lnb-state', b'find-signal', b'find-signal-transponders', b'find-signal-state', b'find-signal-display', b'find-signal-start', b'find-signal-retune', b'find-signal-stop', b'motor-commands', b'motor-command', b'location', b'location-set', b'location-internet', b'location-internet-state'),
+		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET, _SCANARE_PAGINA), resource)
 
 	# ---------------------------------------------------------------- Sunet si subtitrari
 	# Pistele audio si subtitrarile din afisajul detaliat, aceeasi alegere ca pe televizor (Components/HdsPisteLimbi.py).
-	from . import piste
-	_PISTE, _PISTE_PAGINA = piste.rute(HdsJsonResource, resource)
+	_PISTE, _PISTE_PAGINA = _ruteAmanate(
+		'piste', (b'tracks', b'track-audio', b'subtitle', b'channel-audio', b'downmix'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- Aspectul subtitrarilor
 	# Aceleasi 17 setari ca ecranul de pe televizor (Screens/HdsSubtitrariAspect.py: cele 16 ale stilului literelor si
 	# marirea subtitrarilor DVB), din acelasi modul (Components/HdsSubtitrariAspect.py); o subtitrare text de pe ecran
 	# se reface pe loc.
-	from . import subtitrari_web
-	_SUBTITRARI, _SUBTITRARI_PAGINA = subtitrari_web.rute(HdsJsonResource, resource)
+	_SUBTITRARI, _SUBTITRARI_PAGINA = _ruteAmanate(
+		'subtitrari_web', (b'subtitles-aspect', b'subtitles-aspect-set', b'subtitles-aspect-defaults', b'subtitles-ocr', b'subtitles-ocr-zero'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Traducerea subtitrarilor (traducere_subtitrari_web.py)
 	# Aceleasi setari, chei, proba si contor ca ecranul de pe televizor (Screens/HdsTraducereSubtitrari.py), din acelasi
 	# modul (Components/HdsTraducereSubtitrari.py); cheile numai scrise si sterse, niciodata aratate.
-	from . import traducere_subtitrari_web
-	_TRADUCERE, _TRADUCERE_PAGINA = traducere_subtitrari_web.rute(HdsJsonResource, resource)
+	_TRADUCERE, _TRADUCERE_PAGINA = _ruteAmanate(
+		'traducere_subtitrari_web', (b'translation-subtitles', b'translation-subtitles-set', b'translation-subtitles-key', b'translation-subtitles-test', b'translation-subtitles-zero'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Configurarea traducerii pas cu pas (traducere_configurare_web.py)
 	# Pagina deschisa si de telefonul care scaneaza codul QR de pe televizor (adresa simpla a paginii): recunoasterea
 	# cheii, proba pe loc, cautarea serverului din casa (Components/HdsConfigurareTraducere.py); cheia numai din
 	# corpul POST.
-	from . import vorbire_web
-	_VORBIRE, _VORBIRE_PAGINA = vorbire_web.rute(HdsJsonResource, resource)
-	from . import traducere_configurare_web
-	_CONFIGURARE, _CONFIGURARE_PAGINA = traducere_configurare_web.rute(HdsJsonResource, resource)
+	_VORBIRE, _VORBIRE_PAGINA = _ruteAmanate(
+		'vorbire_web', (b'speech', b'speech-set', b'speech-key', b'speech-test'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
+	_CONFIGURARE, _CONFIGURARE_PAGINA = _ruteAmanate(
+		'traducere_configurare_web', (b'translation-configuration', b'translation-configuration-key', b'translation-configuration-server', b'translation-configuration-model', b'translation-configuration-search'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Traducerea paginilor HbbTV (traducere_hbbtv_web.py)
 	# Calea locala a scriptului din paginile HbbTV ("Tradu HbbTV"), cu poarta ei: numai 127.0.0.1 (navigatorul
 	# receptorului) si cheia pornirii aplicatiei de acum (Components/HdsHbbtvPornire.cheieTraducere).
@@ -3907,13 +3905,15 @@ def _construiesteResurse():
 	_TRADUCERE_HBBTV = traducere_hbbtv_web.rute(resource)
 	# ---------------------------------------------------------------- Limbile recunoasterii textului (ocr_limbi_web.py)
 	# Aceleasi limbi, stari si descarcari ca ecranul de pe televizor (Screens/HdsOcrLimbi.py, Components/HdsOcrModele.py).
-	from . import ocr_limbi_web
-	_OCR_LIMBI, _OCR_LIMBI_PAGINA = ocr_limbi_web.rute(HdsJsonResource, resource)
+	_OCR_LIMBI, _OCR_LIMBI_PAGINA = _ruteAmanate(
+		'ocr_limbi_web', (b'ocr-languages', b'ocr-languages-download', b'ocr-languages-stop', b'ocr-languages-delete', b'ocr-languages-ask'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- Accelerare 2D pe placa video
 	# Aceeasi setare ca pe televizor (Components/HdsAccel2D.py), starea reala de la pornire si repornirea interfetei.
-	from . import accel_web
-	_ACCEL, _ACCEL_PAGINA = accel_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_ACCEL, _ACCEL_PAGINA = _ruteAmanate(
+		'accel_web', (b'acceleration', b'acceleration-set', b'acceleration-restart'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# ---------------------------------------------------------------- Mouse pe ecranul receptorului (mouse_web.py)
 	# Clicul, rotita si trasul din caseta ecranului (captura, imaginea live, ecranul intreg); ce se face pe televizor e
 	# in Components/HdsMouseEcran.py. Tastele pleaca prin _trimiteTasta, ca telecomanda din web.
@@ -3923,135 +3923,168 @@ def _construiesteResurse():
 	# ---------------------------------------------------------------- Cautare canale
 	# Aceleasi randuri de filtre ca pe televizor (Screens/HdsCautareCanale.py), cu pistele canalelor
 	# (Components/HdsPisteCanale.py) si „Actualizeaza pistele”.
-	from . import cautare_web
-	_CAUTARE, _CAUTARE_PAGINA = cautare_web.rute(HdsJsonResource, resource)
+	_CAUTARE, _CAUTARE_PAGINA = _ruteAmanate(
+		'cautare_web', (b'search-channels', b'search-update', b'search-update-state', b'search-update-stop', b'search-update-skip', b'search-collection', b'history-signal', b'history-signal-delete'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Caută setări
 	# Perechea ecranului „Caută setări” de pe televizor (Screens/HdsCautaSetari.py): acelasi index
 	# (Components/HdsCautaSetari.py), legaturile spre paginile web si „Deschide pe televizor” cu randul ales.
-	from . import cauta_setari_web
-	_CAUTA_SETARI, _CAUTA_SETARI_PAGINA = cauta_setari_web.rute(HdsJsonResource, resource)
+	_CAUTA_SETARI, _CAUTA_SETARI_PAGINA = _ruteAmanate(
+		'cauta_setari_web', (b'search-settings', b'search-settings-tv'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Ecranul de pornire, Ce e nou
 	# (ecran_pornire_web.py, jurnal_web.py: aceleasi date ca ecranele de pe televizor)
-	from . import ecran_pornire_web, jurnal_web
-	_ECRANE, _ECRANE_PAGINA = ecran_pornire_web.rute(HdsJsonResource, resource)
-	from . import galerie_sigle_web
-	_SIGLE, _SIGLE_PAGINA = galerie_sigle_web.rute(HdsJsonResource, resource)
+	_ECRANE, _ECRANE_PAGINA = _ruteAmanate(
+		'ecran_pornire_web', (b'screens', b'screen-photo', b'screen-select', b'screen-delete', b'screen-at-location', b'screen-upload'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
+	_SIGLE, _SIGLE_PAGINA = _ruteAmanate(
+		'galerie_sigle_web', (b'logos-startup', b'logos-photo', b'logos-set', b'logos-back'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# siglele canalelor puse fara FTP (piconuri_web.py: aceleasi functii ca ecranul Screens/HdsPiconuri.py)
-	from . import piconuri_web
-	_PICONURI, _PICONURI_PAGINA = piconuri_web.rute(HdsJsonResource, resource)
+	_PICONURI, _PICONURI_PAGINA = _ruteAmanate(
+		'piconuri_web', (b'picons', b'picons-state', b'picons-address', b'picons-upload', b'picons-update', b'picons-uninstall', b'picons-stop', b'picons-running'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# mozaicul: canalele transponderului pe 2, 4 sau 9 celule (mozaic_web.py, perechea ecranului Screens/HdsMozaic.py)
-	from . import mozaic_web
-	_MOZAIC, _MOZAIC_PAGINA = mozaic_web.rute(HdsJsonResource, resource)
+	_QUADPIP, _QUADPIP_PAGINA = _ruteAmanate(
+		'quadpip_web', (b'quadpip', b'quadpip-command'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
+	_MOZAIC, _MOZAIC_PAGINA = _ruteAmanate(
+		'mozaic_web', (b'mosaic', b'mosaic-photo', b'mosaic-zap', b'mosaic-layout', b'mosaic-open'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# Despre film: afisul, descrierea si notele filmului (despre_film_web.py, perechea ecranului Screens/HdsDespreFilm.py)
-	from . import despre_film_web
-	_DESPRE_FILM, _DESPRE_FILM_PAGINA = despre_film_web.rute(HdsJsonResource, resource)
+	_DESPRE_FILM, _DESPRE_FILM_PAGINA = _ruteAmanate(
+		'despre_film_web', (b'about-movie-now', b'about-movie', b'about-movie-select', b'about-movie-display', b'about-movie-key', b'poster'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# Sport azi: meciurile si cursele de azi din ghid (sport_azi_web.py, perechea ecranului Screens/HdsSportAzi.py)
-	from . import sport_azi_web
-	_SPORT_AZI, _SPORT_AZI_PAGINA = sport_azi_web.rute(HdsJsonResource, resource)
+	_SPORT_AZI, _SPORT_AZI_PAGINA = _ruteAmanate(
+		'sport_azi_web', (b'sports-today', b'sports-today-zap'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# YouTube without an account: the lists and play on the TV (youtube_web.py, pair of Screens/HdsYouTube.py, YTN1 0.8.0)
-	from . import youtube_web
-	_YOUTUBE, _YOUTUBE_PAGINA = youtube_web.rute(HdsJsonResource, resource)
+	_YOUTUBE, _YOUTUBE_PAGINA = _ruteAmanate(
+		'youtube_web', (b'youtube', b'youtube-play', b'youtube-queue', b'youtube-settings', b'youtube-account', b'youtube-account-page'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# Ghidul TV din internet: EPG Import cu sursele tarii intr-un pas (ghid_internet_web.py, perechea ecranului
 	# Screens/HdsGhidInternet.py)
-	from . import ghid_internet_web
-	_GHID_INTERNET, _GHID_INTERNET_PAGINA = ghid_internet_web.rute(HdsJsonResource, resource)
+	_GHID_INTERNET, _GHID_INTERNET_PAGINA = _ruteAmanate(
+		'ghid_internet_web', (b'guide-internet', b'guide-internet-start'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# screensaverele la alegere (screensaver_web.py: aceleasi date ca ecranul HdsScreensaverAlegere)
-	from . import screensaver_web
-	_SSV, _SSV_PAGINA = screensaver_web.rute(HdsJsonResource, resource)
-	_JURNAL, _JURNAL_PAGINA = jurnal_web.rute(HdsJsonResource, resource)
+	_SSV, _SSV_PAGINA = _ruteAmanate(
+		'screensaver_web', (b'screensaver', b'screensaver-photo', b'screensaver-select', b'screensaver-test', b'screensaver-after'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
+	_JURNAL, _JURNAL_PAGINA = _ruteAmanate(
+		'jurnal_web', (b'log',),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- Data si ora, paznicul receptorului
 	# Aceleasi setari si aceeasi stare ca ecranele „Data si ora” (Screens/Time.py, Components/HdsCeas.py) si „Paznicul
 	# receptorului” (Screens/HdsPaznic.py, Components/HdsPaznic.py).
-	from . import ceas_web
-	from . import paznic_web
-	_CEAS, _CEAS_PAGINA = ceas_web.rute(HdsJsonResource, resource)
+	_CEAS, _CEAS_PAGINA = _ruteAmanate(
+		'ceas_web', (b'clock', b'clock-set', b'clock-sync'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	from . import functii_imagine_web
 	_FUNCTII_IMAGINE, _FUNCTII_IMAGINE_PAGINA = functii_imagine_web.rute(
 		HdsJsonResource, resource, sesiune=lambda: _sesiune)
-	_PAZNIC, _PAZNIC_PAGINA = paznic_web.rute(HdsJsonResource, resource)
+	_PAZNIC, _PAZNIC_PAGINA = _ruteAmanate(
+		'paznic_web', (b'watchdog', b'watchdog-set'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Jurnalele celorlalte sloturi (sloturi_web.py)
 	# Aceeasi cautare si acelasi buton ca ecranul de pe receptor (Screens/HdsJurnaleSloturi.py,
 	# Components/HdsJurnaleSloturi.py): pasii pornirilor, rapoartele si caderile altor sloturi, pe stick si trimise.
-	from . import sloturi_web
-	_SLOTURI, _SLOTURI_PAGINA = sloturi_web.rute(HdsJsonResource, resource)
+	_SLOTURI, _SLOTURI_PAGINA = _ruteAmanate(
+		'sloturi_web', (b'logs-slots', b'logs-slots-set', b'logs-slots-search'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Beta tester (betatester_web.py)
 	# Acelasi acord si acelasi meniu al testerului ca ecranele de pe televizor (Screens/HdsBetaTester.py,
 	# Components/HdsBetaTester.py).
-	from . import betatester_web
-	_BETA, _BETA_PAGINA = betatester_web.rute(HdsJsonResource, resource)
+	_BETA, _BETA_PAGINA = _ruteAmanate(
+		'betatester_web', (b'beta-tester', b'beta-tester-execute', b'beta-tester-job'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Forumul receptorului (forum_web.py)
 	# Acelasi forum al modelului ca ecranul de pe televizor (Screens/HdsForumReceptor.py), plus galeria capturilor
 	# (Components/HdsForumReceptor.py, Components/HdsCapturi.py).
-	from . import forum_web
-	_FORUM, _FORUM_PAGINA = forum_web.rute(HdsJsonResource, resource)
+	_FORUM, _FORUM_PAGINA = _ruteAmanate(
+		'forum_web', (b'forum-receiver', b'forum-receiver-execute', b'forum-receiver-job', b'forum-receiver-photo', b'captures', b'capture-photo', b'capture-execute', b'capture-upload', b'capture-delete'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- TV in browser (tv_web.py)
 	# Pagina /tv si perechea ecranului "Transmisie in retea" (Screens/HdsTransmisie.py, Components/HdsTransmisie.py).
-	# Fluxul /api/tv-flux il scrie firul sesiunii pe soclul cererii (NOT_DONE_YET).
+	# Fluxul /api/tv-stream il scrie firul sesiunii pe soclul cererii (NOT_DONE_YET).
 	from . import tv_web
 	_TV, _TV_PAGINA = tv_web.rute(HdsJsonResource, resource, NOT_DONE_YET)
-	# fluxul pentru playerele externe (VLC, Kodi): /tv-extern/<cheie>/<canal>.ts, cu cheia playlistului (acces_extern.py)
+	# fluxul pentru playerele externe (VLC, Kodi): /tv-external/<cheie>/<canal>.ts, cu cheia playlistului (acces_extern.py)
 	_TV_EXTERN = tv_web.ruteExterne(resource, NOT_DONE_YET)
 
 	# ---------------------------------------------------------------- Procesor (modul de lucru si paza de caldura)
 	# Acelasi mod si aceleasi citiri ca ecranul „Procesor” de pe televizor (Screens/HdsProcesor.py,
 	# Components/HdsProcesor.py).
-	from . import procesor_web
-	_PROCESOR, _PROCESOR_PAGINA = procesor_web.rute(HdsJsonResource, resource)
+	_PROCESOR, _PROCESOR_PAGINA = _ruteAmanate(
+		'procesor_web', (b'cpu', b'cpu-set'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- Afisajul din fata (4 cifre)
 	# Aceleasi setari si acelasi text ca ecranul „Afișajul din față” (Screens/HdsAfisaj.py, Components/HdsAfisaj.py).
-	from . import afisaj_web
-	_AFISAJ, _AFISAJ_PAGINA = afisaj_web.rute(HdsJsonResource, resource)
+	_AFISAJ, _AFISAJ_PAGINA = _ruteAmanate(
+		'afisaj_web', (b'display', b'display-set'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
+
+	_NOUTATI_SATELITI, _NOUTATI_SATELITI_PAGINA = _ruteAmanate(
+		'noutati_sateliti_web', (b'satellite-changes', b'satellite-changes-set'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- Setarile importate
 	# Aceeasi stare ca descrierea ecranului „Import Canale si Setari” (Components/HdsSetariDinCopie.py): setarile care
 	# asteapta repornirea interfetei, proba lor si garda de caderi; repornirea interfetei.
-	from . import setari_copie_web
-	_SETARI_COPIE, _SETARI_COPIE_PAGINA = setari_copie_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_SETARI_COPIE, _SETARI_COPIE_PAGINA = _ruteAmanate(
+		'setari_copie_web', (b'settings-from-backup', b'settings-from-backup-restart'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 
 	# ---------------------------------------------------------------- Copia setarilor (copie_setari_web.py)
 	# Perechea ecranului „Copia setărilor” (Screens/HdsCopieSetari.py, Components/HdsCopieSetari.py): copia pe stick sau
 	# disc, copia automata, copiile gasite, punerea la loc (la repornirea interfetei, prin enigma2.sh) si stergerea.
-	from . import copie_setari_web
-	_COPIE_SETARI, _COPIE_SETARI_PAGINA = copie_setari_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_COPIE_SETARI, _COPIE_SETARI_PAGINA = _ruteAmanate(
+		'copie_setari_web', (b'settings-backup', b'settings-backup-execute', b'settings-backup-set', b'settings-backup-delete', b'settings-backup-automatic', b'settings-backup-cancel', b'settings-backup-modules'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 
 	# ---------------------------------------------------------------- Copia completa a imaginii (copie_imagine_web.py)
 	# Perechea ecranului „Copia completă a imaginii” (Screens/HdsCopieImagine.py, Components/HdsCopieImagine.py).
-	from . import copie_imagine_web
-	_COPIE_IMAGINE, _COPIE_IMAGINE_PAGINA = copie_imagine_web.rute(HdsJsonResource, resource)
+	_COPIE_IMAGINE, _COPIE_IMAGINE_PAGINA = _ruteAmanate(
+		'copie_imagine_web', (b'image-backup', b'image-backup-execute', b'image-backup-stop'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- Modul sigur (mod_sigur_web.py)
 	# Perechea mesajului modului sigur si a ecranului „Ce s-a întâmplat” (Screens/HdsModSigur.py): starea, alegerile
 	# (numai in modul sigur, apoi repornirea interfetei, ca pe televizor) si textul brut al fisierelor.
-	from . import mod_sigur_web
-	_MOD_SIGUR, _MOD_SIGUR_PAGINA = mod_sigur_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_MOD_SIGUR, _MOD_SIGUR_PAGINA = _ruteAmanate(
+		'mod_sigur_web', (b'safe-mode', b'safe-mode-select', b'safe-mode-raw'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 
 	# ---------------------------------------------------------------- Import canale și setări, Liste implicite de canale
 	# Aceleași surse, alegeri și import ca ecranul de pe televizor (Plugins/Extensions/HdsImportSetari,
 	# Components/HdsImportSurse.py) și aceleași rânduri ca „Liste implicite de canale” (Screens/HdsListeImplicite.py).
-	from . import scanare_import_web
-	from . import scanare_liste_web
-	_IMPORT, _IMPORT_PAGINA = scanare_import_web.rute(HdsJsonResource, resource)
-	_LISTE_IMPLICITE, _LISTE_IMPLICITE_PAGINA = scanare_liste_web.rute(HdsJsonResource, resource)
+	_IMPORT, _IMPORT_PAGINA = _ruteAmanate(
+		'scanare_import_web', (b'import-sources', b'import', b'import-other-image', b'import-load'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
+	_LISTE_IMPLICITE, _LISTE_IMPLICITE_PAGINA = _ruteAmanate(
+		'scanare_liste_web', (b'lists-defaults',),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# Liste de canale de pe internet (liste_internet_web.py; Screens/HdsListeInternet.py, Components/HdsListeInternet.py)
-	from . import liste_internet_web
-	_LISTE_INTERNET, _LISTE_INTERNET_PAGINA = liste_internet_web.rute(HdsJsonResource, resource)
+	_LISTE_INTERNET, _LISTE_INTERNET_PAGINA = _ruteAmanate(
+		'liste_internet_web', (b'lists-internet', b'lists-internet-install', b'lists-internet-set-at-location'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- regula web pentru ce e deja pe receptor
 	# Limba sunetului si a subtitrarilor (Components/HdsPisteLimbi.py), Telecomenzi (Components/HdsTelecomenziDate.py),
 	# ecranele de setari din setup.xml (setari_web.py), tot meniul cu „Deschide pe televizor” (meniu_web.py) si
 	# ecranele System Information (informatii_web.py).
-	from . import limbi_web
-	from . import telecomenzi_web
 	from . import meniu_web
-	from . import setari_web
-	from . import informatii_web
-	_LIMBI, _LIMBI_PAGINA = limbi_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_LIMBI, _LIMBI_PAGINA = _ruteAmanate(
+		'limbi_web', (b'languages', b'languages-set', b'languages-forget', b'languages-forget-all'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# ---------------------------------------------------------------- navigatorul web (navigator_web.py)
-	from . import navigator_web
-	_NAVIGATOR, _NAVIGATOR_PAGINA = navigator_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_NAVIGATOR, _NAVIGATOR_PAGINA = _ruteAmanate(
+		'navigator_web', (b'browser', b'browser-text', b'browser-open', b'browser-cam', b'browser-close', b'browser-set', b'browser-favourite-add', b'browser-favourite-delete', b'browser-delete-data', b'browser-delete-hbbtv'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	_BROWSER_MARGINI, _BROWSER_MARGINI_PAGINA = {}, None
 	try:
 		from Plugins.Extensions.HdsatelitBrowser import margini_web
@@ -4061,30 +4094,39 @@ def _construiesteResurse():
 		_BROWSER_MARGINI, _BROWSER_MARGINI_PAGINA = margini_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
 	# ---------------------------------------------------------------- meniul „Aplicații” (aplicatii_tv_web.py, 0.7.5)
 	# Perechea ecranului Screens/HdsAplicatii.py (cardurile, „Deschide pe televizor”, ordinea, ascunderea).
-	from . import aplicatii_tv_web
-	_APLICATII_TV, _APLICATII_TV_PAGINA = aplicatii_tv_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_APLICATII_TV, _APLICATII_TV_PAGINA = _ruteAmanate(
+		'aplicatii_tv_web', (b'tv-apps', b'tv-apps-open', b'tv-apps-move', b'tv-apps-hide', b'tv-apps-browser', b'tv-apps-photo'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# ---------------------------------------------------------------- DAB+ si DVB-T2 din satelit (dabt2_web.py)
 	# Fereastra „Fluxuri și setări” (Hds/DabT2/ecrane.EcranPrincipal): fluxurile, actiunile, setarile, Despre.
-	from . import dabt2_web
-	_DABT2, _DABT2_PAGINA = dabt2_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_DABT2, _DABT2_PAGINA = _ruteAmanate(
+		'dabt2_web', (b'dabt2', b'dabt2-action', b'dabt2-set', b'dabt2-manual', b'dabt2-tv'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# ---------------------------------------------------------------- radioul DAB+ prin stick USB (dab_usb_web.py)
 	# Perechea ecranului de pe televizor; merge si fara pluginul DabTerestru: atunci il instaleaza.
-	from . import dab_usb_web
-	_DAB_USB, _DAB_USB_PAGINA = dab_usb_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_DAB_USB, _DAB_USB_PAGINA = _ruteAmanate(
+		'dab_usb_web', (b'dab-terrestrial', b'dab-terrestrial-execute', b'dab-terrestrial-image'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# ---------------------------------------------------------------- cautarea oarba pe satelit (oarba_web.py)
 	# Aceeasi cautare ca ecranul „Căutare oarbă pe satelit” (Screens/ScanerOarba.py), din Components/HdsCautareOarba.py.
-	from . import oarba_web
-	_OARBA, _OARBA_PAGINA = oarba_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_OARBA, _OARBA_PAGINA = _ruteAmanate(
+		'oarba_web', (b'blind', b'blind-start', b'blind-stop', b'blind-scan', b'blind-keep', b'blind-tv', b'blind-satbase', b'blind-satbase-apply'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# ---------------------------------------------------------------- Parola receptorului (acces_ssh_web.py)
 	# Aceeasi stare si aceleasi comenzi ca ecranul "Parola receptorului" al receptorului (Screens/HdsAccesSsh.py,
 	# Components/HdsAccesSsh.py): parola din reteaua de acasa (una singura, numai daca o vrea omul), cheile SSH,
 	# textul brut.
-	from . import acces_ssh_web
-	_ACCES_SSH, _ACCES_SSH_PAGINA = acces_ssh_web.rute(HdsJsonResource, resource)
+	_ACCES_SSH, _ACCES_SSH_PAGINA = _ruteAmanate(
+		'acces_ssh_web', (b'ssh-access', b'ssh-access-raw', b'ssh-access-set', b'ssh-access-delete-password', b'ssh-access-location', b'ssh-access-add', b'ssh-access-stick', b'ssh-access-delete'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
+	_TERMINAL, _TERMINAL_PAGINA = _ruteAmanate(
+		'terminal_web', (b'terminal-state', b'terminal-setting', b'terminal-open', b'terminal-read', b'terminal-input', b'terminal-close'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- paza de model (paza_model_web.py)
 	# Perechea mesajului de pe televizor (Screens/HdsPazaModel.py): starea pazei si amprenta receptorului.
-	from . import paza_model_web
-	_PAZA_MODEL, _PAZA_MODEL_PAGINA = paza_model_web.rute(HdsJsonResource, resource)
+	_PAZA_MODEL, _PAZA_MODEL_PAGINA = _ruteAmanate(
+		'paza_model_web', (b'protection-model',),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- actualizare software (actualizare_web.py)
 	# Perechea ecranului de actualizare (Screens/HdsSoftwareUpdate.py): pachetele gasite si verdictul pazei de model,
 	# numai citire; lista se face pe un fir separat, raspunsul pleaca dupa (NOT_DONE_YET).
@@ -4093,18 +4135,22 @@ def _construiesteResurse():
 	# ---------------------------------------------------------------- actualizari prin pachete (actualizari_web.py)
 	# Perechea ecranului "Actualizare software" (Screens/HdsActualizari.py): starea, cautarea, instalarea si
 	# repornirea pe calea sigura; aceeasi lucrare ca pe televizor (Components/HdsActualizari.py).
-	from . import actualizari_web
-	_ACTUALIZARI, _ACTUALIZARI_PAGINA = actualizari_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
-	from . import partea_doua_web
-	_PARTEA_DOUA, _PARTEA_DOUA_PAGINA = partea_doua_web.rute(HdsJsonResource, resource)
+	_ACTUALIZARI, _ACTUALIZARI_PAGINA = _ruteAmanate(
+		'actualizari_web', (b'updates', b'updates-search', b'updates-install', b'updates-daily', b'updates-auto-restart', b'updates-automatic', b'updates-restart', b'updates-quick', b'updates-repair'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
+	_PARTEA_DOUA, _PARTEA_DOUA_PAGINA = _ruteAmanate(
+		'partea_doua_web', (b'part-two', b'part-two-start'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- imaginea de pe internet (imagine_online_web.py)
 	# Perechea ferestrei „Imagine nouă de pe internet” (Screens/HdsImagineOnline.py): aceeasi lucrare ca pe televizor.
-	from . import imagine_online_web
-	_IMAGINE_ONLINE, _IMAGINE_ONLINE_PAGINA = imagine_online_web.rute(HdsJsonResource, resource)
+	_IMAGINE_ONLINE, _IMAGINE_ONLINE_PAGINA = _ruteAmanate(
+		'imagine_online_web', (b'image-online', b'image-online-search', b'image-online-start', b'image-online-stop', b'image-online-standby', b'image-online-external'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- egalizatorul (egalizator_web.py)
 	# Perechea ecranului Meniu > Audio > Egalizator (Screens/HdsEgalizator.py, Components/HdsEgalizator.py).
-	from . import egalizator_web
-	_EGALIZATOR, _EGALIZATOR_PAGINA = egalizator_web.rute(HdsJsonResource, resource)
+	_EGALIZATOR, _EGALIZATOR_PAGINA = _ruteAmanate(
+		'egalizator_web', (b'equalizer', b'equalizer-set'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- calitatea imaginii (calitate_imagine_web.py)
 	# Perechea ecranului „Calitatea imaginii” (Screens/HdsCalitateImagine.py, Components/HdsCalitateImagine.py): profilurile,
 	# reglajele blocului de calitate al placii, comparatia pe jumatate de ecran si iesirea HDR (cu intrebarea pe televizor).
@@ -4112,34 +4158,46 @@ def _construiesteResurse():
 	_CALITATE, _CALITATE_PAGINA = calitate_imagine_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
 	# ---------------------------------------------------------------- limba meniurilor (limba_interfata_web.py)
 	# Perechea ecranului limbii de pe televizor (Screens/LanguageSelection.py): aceeasi lista si aceeasi schimbare.
-	from . import limba_interfata_web
-	_LIMBA_INTERFATA, _LIMBA_INTERFATA_PAGINA = limba_interfata_web.rute(HdsJsonResource, resource)
+	_LIMBA_INTERFATA, _LIMBA_INTERFATA_PAGINA = _ruteAmanate(
+		'limba_interfata_web', (b'language-interface', b'language-interface-set'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- locul inregistrarilor (stocare_web.py)
 	# Acelasi ecran ca pe televizor (Screens/HdsLocInregistrari.py, Components/HdsLocInregistrari.py): locul, discurile
 	# si „Folosește pentru înregistrări”.
-	from . import stocare_web
-	_STOCARE, _STOCARE_PAGINA = stocare_web.rute(HdsJsonResource, resource)
+	_STOCARE, _STOCARE_PAGINA = _ruteAmanate(
+		'stocare_web', (b'storage', b'storage-use', b'storage-name-media', b'storage-notices'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- montarea discurilor (montare_web.py, 0.7.5)
 	# Perechea ecranului „Montarea discurilor” (Screens/HdsMontareDiscuri.py): locul in /media, demontarea, montarea la loc.
-	from . import montare_web
-	_MONTARE, _MONTARE_PAGINA = montare_web.rute(HdsJsonResource, resource)
+	_MONTARE, _MONTARE_PAGINA = _ruteAmanate(
+		'montare_web', (b'mount-disks', b'mount-disks-work'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- locurile din retea (locuri_retea_web.py)
 	# Perechea ecranelor Media > Locuri din retea (Screens/HdsLocuriRetea.py, Components/HdsStocareRetea.py): SMB, NFS,
 	# FTP, WebDAV, DLNA; parolele nu se arata niciodata, filmul porneste pe televizor.
-	from . import locuri_retea_web
-	_LOCURI_RETEA, _LOCURI_RETEA_PAGINA = locuri_retea_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
-	_TELECOMENZI, _TELECOMENZI_PAGINA = telecomenzi_web.rute(HdsJsonResource, resource)
+	_LOCURI_RETEA, _LOCURI_RETEA_PAGINA = _ruteAmanate(
+		'locuri_retea_web', (b'locations-network', b'locations-network-job', b'locations-network-save', b'locations-network-execute', b'locations-network-search', b'locations-network-browse', b'locations-network-folders', b'locations-network-play'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
+	_TELECOMENZI, _TELECOMENZI_PAGINA = _ruteAmanate(
+		'telecomenzi_web', (b'remotes', b'remotes-capture', b'remotes-pairing', b'remotes-change', b'remotes-export'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	_MENIU, _MENIU_PAGINA = meniu_web.rute(HdsJsonResource, resource)
-	_SETARI, _SETARI_PAGINA = setari_web.rute(HdsJsonResource, resource, chei=meniu_web.cheiSetup)
-	_INFORMATII, _INFORMATII_PAGINA = informatii_web.rute(HdsJsonResource, resource)
+	_SETARI, _SETARI_PAGINA = _ruteAmanate(
+		'setari_web', (b'receiver-settings', b'settings-set', b'theme-web', b'theme-web-set', b'settings-opened', b'settings-opened-command'),
+		lambda modul: modul.rute(HdsJsonResource, resource, chei=meniu_web.cheiSetup), resource)
+	_INFORMATII, _INFORMATII_PAGINA = _ruteAmanate(
+		'informatii_web', (b'information', b'memory-clear-cache'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Licente (licente_web.py)
 	# Aceleasi randuri si texte ca ecranul „Licențe” de pe televizor (Screens/HdsLicente.py, Components/HdsLicente.py).
-	from . import licente_web
-	_LICENTE, _LICENTE_PAGINA = licente_web.rute(HdsJsonResource, resource)
+	_LICENTE, _LICENTE_PAGINA = _ruteAmanate(
+		'licente_web', (b'licences', b'licences-text'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Ajutor (ajutor_web.py)
 	# Aceleasi pagini ca ajutorul de pe televizor (Screens/HdsAjutor.py, Components/HdsAjutor.py, pachetul hdsatelit-ajutor).
-	from . import ajutor_web
-	_AJUTOR, _AJUTOR_PAGINA = ajutor_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_AJUTOR, _AJUTOR_PAGINA = _ruteAmanate(
+		'ajutor_web', (b'help', b'help-page', b'help-search', b'help-screen'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# ---------------------------------------------------------------- aspectul ecranului (aspect_web.py)
 	# Perechile web ale ecranelor de aspect si de informatii (lista in aspect_web.MODULE); legate dupa celelalte
 	# rute, deci o ruta cu acelasi nume o inlocuieste pe cea veche.
@@ -4153,24 +4211,28 @@ def _construiesteResurse():
 	# ---------------------------------------------------------------- Video (video_web.py)
 	# Aceleasi randuri ca Setari > Video (Screens/VideoSetup.py, Components/VideoOutput.py): rezolutia, frecventa,
 	# culorile HDMI si „La schimbarea canalului”; un mod nou se incearca cu aceeasi intrebare pe televizor.
-	from . import video_web
-	_VIDEO, _VIDEO_PAGINA = video_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_VIDEO, _VIDEO_PAGINA = _ruteAmanate(
+		'video_web', (b'video', b'video-set', b'video-confirm', b'video-return', b'video-restart'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 
 	# ---------------------------------------------------------------- Iesirea sunetului (sunet_web.py)
 	# Aceleasi randuri ca in Setari A/V (Ieșirea sunetului, AC3 / DTS downmix, pista AC3) si ce se trimite acum
 	# spre televizor si de ce (Components/HdsSunet.py).
-	from . import sunet_web
-	_SUNET, _SUNET_PAGINA = sunet_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_SUNET, _SUNET_PAGINA = _ruteAmanate(
+		'sunet_web', (b'audio', b'audio-set'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# ---------------------------------------------------------------- Volum si intarziere (volum_intarziere_web.py)
 	# Perechea ecranului Meniu > Audio & Sound Tracks > Volum și întârziere (Components/HdsSetariSunet.py): pasul
 	# volumului, volumul tinut minte pe canal, volumul egal, intarzierea pe HDMI, pe optic si pe pista.
-	from . import volum_intarziere_web
-	_VOLUM_INTARZIERE, _VOLUM_INTARZIERE_PAGINA = volum_intarziere_web.rute(HdsJsonResource, resource,
-		sesiune=lambda: _sesiune)
+	_VOLUM_INTARZIERE, _VOLUM_INTARZIERE_PAGINA = _ruteAmanate(
+		'volum_intarziere_web', (b'volume-delay', b'volume-delay-set'),
+		lambda modul: modul.rute(HdsJsonResource, resource,
+		sesiune=lambda: _sesiune), resource)
 	# ---------------------------------------------------------------- lista de canale (canale_web.py)
 	# Alegerea si pornirea canalului pe televizor, cu buchetele, cautarea si filtrele de pe televizor.
-	from . import canale_web
-	_CANALE, _CANALE_PAGINA = canale_web.rute(HdsJsonResource, resource, NOT_DONE_YET)
+	_CANALE, _CANALE_PAGINA = _ruteAmanate(
+		'canale_web', (b'channels-bouquets', b'channels-repair-bouquets', b'channels-bouquet-repair-status', b'channels-list', b'channels-epg', b'channels-now', b'channels-history', b'channels-history-start', b'channels-start', b'channels-export', b'channels-favourite', b'channels-startup', b'channels-rename-bouquet', b'channels-stream-relay', b'channels-window-iptv', b'channels-window-iptv-change', b'channels-logo'),
+		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
 	# ---------------------------------------------------------------- editorul de canale (editor_canale_web.py)
 	# Perechea ecranelor Screens/HdsEditorCanale*.py: aceeasi sesiune, aceleasi operatii, aceeasi anulare si aceleasi
 	# copii de siguranta (Components/HdsEditorCanale.py). Importul e pazit: un modul care nu se incarca nu strica restul.
@@ -4184,8 +4246,9 @@ def _construiesteResurse():
 	# ---------------------------------------------------------------- Inregistrari programate (temporizatoare_web.py)
 	# Aceeasi lista, aceleasi texte si acelasi loc al inregistrarilor ca ecranul de pe televizor (Screens/TimerEdit.py,
 	# Components/HdsInregistrariProgramate.py); punerea si scoaterea prin Components/HdsTemporizare.py.
-	from . import temporizatoare_web
-	_TEMPORIZATOARE, _TEMPORIZATOARE_PAGINA = temporizatoare_web.rute(HdsJsonResource, resource)
+	_TEMPORIZATOARE, _TEMPORIZATOARE_PAGINA = _ruteAmanate(
+		'temporizatoare_web', (b'timers', b'timers-add', b'timers-edit', b'timers-delete', b'timers-stop', b'timers-clean', b'timers-log', b'timers-log-clear'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- tasta PORTAL, starea HbbTV (portal_web.py)
 	# Aceeasi stare si acelasi mesaj ca pe televizor dupa tasta PORTAL (Components/HdsPortal.py); randul „HbbTV” din
@@ -4194,19 +4257,22 @@ def _construiesteResurse():
 	_PORTAL = portal_web.rute(HdsJsonResource, resource)
 	# ---------------------------------------------------------------- Subtitrarile filmului (subtitrari_film_web.py)
 	# Perechea tastei SUB la un film din fisier: alegerea, intarzierea, codarea, fps-ul (Components/HdsSubtitrariFilm.py).
-	from . import subtitrari_film_web
-	_SUBTITRARI_FILM, _SUBTITRARI_FILM_PAGINA = subtitrari_film_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_SUBTITRARI_FILM, _SUBTITRARI_FILM_PAGINA = _ruteAmanate(
+		'subtitrari_film_web', (b'subtitles-movie', b'subtitles-movie-select', b'subtitles-movie-delay', b'subtitles-movie-encoding', b'subtitles-movie-fps'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# ---------------------------------------------------------------- Teletextul (teletext_web.py)
 	# Perechea ecranului de pe tasta TEXT (Screens/HdsTeletext.py): aceeasi pagina, din acelasi modul comun
 	# (Components/HdsTeletext.py) si din aceeasi memorie a nucleului (eHdsTeletext); copiile salvate, descarcarea
 	# si setarile teletextului (Components/HdsTeletextCopie.py). Pagina descarcata se face pe felii (NOT_DONE_YET).
-	from . import teletext_web
-	_TELETEXT, _TELETEXT_PAGINA = teletext_web.rute(HdsJsonResource, resource, NOT_DONE_YET=NOT_DONE_YET)
+	_TELETEXT, _TELETEXT_PAGINA = _ruteAmanate(
+		'teletext_web', (b'teletext', b'teletext-backups', b'teletext-save', b'teletext-delete', b'teletext-refresh', b'teletext-settings', b'teletext-download'),
+		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET=NOT_DONE_YET), resource)
 	# ---------------------------------------------------------------- Filmul de acum (filme_web.py)
 	# Perechea playerului de filme si a listei de filme: pozitia, pauza, salturile, derularea, setarile la pornirea,
 	# oprirea si sfarsitul unui film, lista filmelor din dosar (citita pe un fir) si pornirea unui film.
-	from . import filme_web
-	_FILME, _FILME_PAGINA = filme_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune, NOT_DONE_YET=NOT_DONE_YET)
+	_FILME, _FILME_PAGINA = _ruteAmanate(
+		'filme_web', (b'filme-software', b'filme-software-alege', b'movies', b'movies-command', b'movies-set', b'movies-list', b'movies-start', b'movies-list-command'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune, NOT_DONE_YET=NOT_DONE_YET), resource)
 	# ---------------------------------------------------------------- Descarcarea subtitrarilor (descarcare_subtitrari_web.py)
 	# Din 0.3.2 in imagine (Components/HdsSubtitrariInternet), nu mai e plugin separat: pagina si rutele exista mereu.
 	# Importul ramane pazit: un modul care nu se incarca nu strica restul paginilor (si legatura din panou dispare).
@@ -4218,8 +4284,9 @@ def _construiesteResurse():
 	_DESCARCARE_PUSA["pagina"] = _DESCARCARE_PAGINA is not None
 	# ---------------------------------------------------------------- ecranul radio (radio_web.py)
 	# Datele postului de radio, barele din sunetul lui si setarile ecranului radio (Screens/HdsEcranRadio.py).
-	from . import radio_web
-	_RADIO, _RADIO_PAGINA = radio_web.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune)
+	_RADIO, _RADIO_PAGINA = _ruteAmanate(
+		'radio_web', (b'radio', b'radio-bands', b'radio-set', b'radio-next', b'radio-image'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# ---------------------------------------------------------------- ghidul canalului (ghid_web.py)
 	# Perechea primei pagini a celei de-a doua bare: emisiunile, descrierea, temporizatorul si inregistrarea.
 	from . import ghid_web
@@ -4238,22 +4305,24 @@ def _construiesteResurse():
 	from . import pasi_decriptare_web
 	_PASI_DECRIPTARE = pasi_decriptare_web.rute(HdsJsonResource)
 	# ---------------------------------------------------------------- standby si televizorul (standby_tv_web.py)
-	# Starea iesirii HDMI in standby si a CEC (Components/HdsStandbyTv.py); setarile sunt in /setari?id=hds_standby_tv.
+	# Starea iesirii HDMI in standby si a CEC (Components/HdsStandbyTv.py); setarile sunt in /settings?id=hds_standby_tv.
 	from . import standby_tv_web
 	_STANDBY_TV = standby_tv_web.rute(HdsJsonResource)
 	# pagina tastelor televizorului prin CEC (tabelul si tastele panoului Mai multe taste)
 	_TELECOMANDA_TV_PAGINA = standby_tv_web.pagina_resursa(resource)
 	# ---------------------------------------------------------------- culegerea canal cu canal (culegere_canale_web.py)
 	# Perechea ecranului „Scanare detaliată” (Screens/HdsCulegereTotala.py, Meniu > Scanare); logica intr-un singur
-	# loc, Components/HdsCulegereTotala.py. Pagina are doua adrese: /scanare-detaliata si cea veche, /culegere-canale
+	# loc, Components/HdsCulegereTotala.py. Pagina are doua adrese: /detailed-scan si cea veche, /collection-channels
 	# (legaturile salvate merg mai departe).
-	from . import culegere_canale_web
-	_CULEGERE_CANALE, _CULEGERE_CANALE_PAGINA = culegere_canale_web.rute(HdsJsonResource, resource)
+	_CULEGERE_CANALE, _CULEGERE_CANALE_PAGINA = _ruteAmanate(
+		'culegere_canale_web', (b'collection-channels', b'collection-channels-start', b'collection-channels-stop'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Acces condiționat (acces_conditionat_web.py)
 	# Modulele de acces conditionat (alegerea, pornirea, oprirea, repornirea, pe Components/HdsModuleAcces.py), perechea
-	# ecranelor CamSetup si CamInfo; interfetele web ale modulelor raman pe /interfete-cam.
-	from . import acces_conditionat_web
-	_ACCES, _ACCES_PAGINA = acces_conditionat_web.rute(HdsJsonResource, resource)
+	# ecranelor CamSetup si CamInfo; interfetele web ale modulelor raman pe /interfaces-cam.
+	_ACCES, _ACCES_PAGINA = _ruteAmanate(
+		'acces_conditionat_web', (b'conditional-access-keys', b'conditional-access-keys-request', b'conditional-access', b'conditional-access-command', b'conditional-access-replace', b'conditional-access-interfaces', b'conditional-access-panel', b'conditional-access-folders', b'conditional-access-log', b'conditional-access-custom', b'conditional-access-custom-add'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- paznicul porturilor (porturi_web.py, 0.7.4)
 	# Conflictele de porturi (doua servicii pe acelasi port, un port tinut de alt program, un port al receptorului) si
 	# schimbarea portului, perechea intrebarii de pe televizor (Components/HdsPorturi.py); randul din panou mai jos.
@@ -4272,13 +4341,14 @@ def _construiesteResurse():
 		jetonValid=_jetonValid, jeton=_jetonConfigurat, trimiteTasta=_trimiteTasta, zap=zapReferinta,
 		captura=ScreenshotResource))
 
-	from . import bluetooth_web
-	_BLUETOOTH, _BLUETOOTH_PAGINA = bluetooth_web.rute(HdsJsonResource, resource)
+	_BLUETOOTH, _BLUETOOTH_PAGINA = _ruteAmanate(
+		'bluetooth_web', (b'bluetooth', b'bluetooth-command', b'bluetooth-audio', b'bluetooth-audio-command'),
+		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- cadrul paginilor (cadru_web.py)
-	# Antetul, meniul pe grupe si temele se pun pe pagini in _CerereHds.render; aici numai /cadru, fonturile skinului.
+	# Antetul, meniul pe grupe si temele se pun pe pagini in _CerereHds.render; aici numai /frame, fonturile skinului.
 	from . import cadru_web
-	_CADRU = cadru_web.rute(resource)
+	_CADRU = cadru_web.rute(resource, pe_fir=True)
 
 	class ApiResource(resource.Resource):
 		def __init__(self):
@@ -4289,27 +4359,29 @@ def _construiesteResurse():
 				self.putChild(nume, resursa)
 			self.putChild(b"statusinfo", _APLICATII["alege"](b"statusinfo", StatusInfoResource()))
 			self.putChild(b"remotecontrol", _APLICATII["alege"](b"remotecontrol", RemoteControlResource()))
-			self.putChild(b"taste-context", TasteContextResource())
+			self.putChild(b"context-keys", TasteContextResource())
 			self.putChild(b"mouse", _MOUSE[b"mouse"])
 			self.putChild(b"zap", _APLICATII["alege"](b"zap", ZapResource()))
-			self.putChild(b"mesaj-televizor", MesajTelevizorResource())
+			self.putChild(b"message-tv", MesajTelevizorResource())
 			self.putChild(b"screenshot", ScreenshotResource())
-			self.putChild(b"jurnal", _JURNAL[b"jurnal"])
+			self.putChild(b"log", _JURNAL[b"log"])
 			self.putChild(b"motor", MotorResource())
-			self.putChild(b"fonturi", FonturiResource())
-			self.putChild(b"fonturi-descarca", FonturiDescarcaResource())
-			self.putChild(b"fonturi-sterge", FonturiStergeResource())
-			self.putChild(b"ecrane", _ECRANE[b"ecrane"])
-			self.putChild(b"ecran-poza", _ECRANE[b"ecran-poza"])
-			self.putChild(b"ecran-alege", _ECRANE[b"ecran-alege"])
-			self.putChild(b"ecran-urca", _ECRANE[b"ecran-urca"])
-			self.putChild(b"ecran-sterge", _ECRANE[b"ecran-sterge"])
-			self.putChild(b"ecran-la-loc", _ECRANE[b"ecran-la-loc"])
+			self.putChild(b"fonts", FonturiResource())
+			self.putChild(b"fonts-download", FonturiDescarcaResource())
+			self.putChild(b"fonts-delete", FonturiStergeResource())
+			self.putChild(b"screens", _ECRANE[b"screens"])
+			self.putChild(b"screen-photo", _ECRANE[b"screen-photo"])
+			self.putChild(b"screen-select", _ECRANE[b"screen-select"])
+			self.putChild(b"screen-upload", _ECRANE[b"screen-upload"])
+			self.putChild(b"screen-delete", _ECRANE[b"screen-delete"])
+			self.putChild(b"screen-at-location", _ECRANE[b"screen-at-location"])
 			for nume, resursa in _SIGLE.items():
 				self.putChild(nume, resursa)
 			for nume, resursa in _PICONURI.items():
 				self.putChild(nume, resursa)
 			for nume, resursa in _MOZAIC.items():
+				self.putChild(nume, resursa)
+			for nume, resursa in _QUADPIP.items():
 				self.putChild(nume, resursa)
 			for nume, resursa in _DESPRE_FILM.items():
 				self.putChild(nume, resursa)
@@ -4321,83 +4393,83 @@ def _construiesteResurse():
 				self.putChild(nume, resursa)
 			for nume, resursa in _SSV.items():
 				self.putChild(nume, resursa)
-			self.putChild(b"interfete-cam", InterfeteCamResource())
+			self.putChild(b"interfaces-cam", InterfeteCamResource())
 			# modulele de acces conditionat (acces_conditionat_web.py)
 			for nume_ruta, resursa in _ACCES.items():
 				self.putChild(nume_ruta, resursa)
 			# paznicul porturilor (porturi_web.py): conflictele si schimbarea portului
 			for nume_ruta, resursa in _PORTURI.items():
 				self.putChild(nume_ruta, resursa)
-			# starea interfetei web si aplicatiile de telefon (pagina /setari, caseta Interfata web)
-			self.putChild(b"interfata-web", InterfataWebResource())
-			self.putChild(b"interfata-web-seteaza", InterfataWebSeteazaResource())
+			# starea interfetei web si aplicatiile de telefon (pagina /settings, caseta Interfata web)
+			self.putChild(b"interface-web", InterfataWebResource())
+			self.putChild(b"interface-web-set", InterfataWebSeteazaResource())
 			# parola pentru aplicatii si cheia pentru scripturi, numai la butonul "Arată"
-			self.putChild(b"interfata-web-secrete", InterfataWebSecreteResource())
+			self.putChild(b"interface-web-secrets", InterfataWebSecreteResource())
 			# scanarea si antena (scanare_web.py)
-			self.putChild(b"scanare", _SCANARE[b"scanare"])
-			self.putChild(b"scanare-porneste", _SCANARE[b"scanare-porneste"])
-			self.putChild(b"scanare-stare", _SCANARE[b"scanare-stare"])
-			self.putChild(b"scanare-ultima", _SCANARE[b"scanare-ultima"])
-			self.putChild(b"scanare-opreste", _SCANARE[b"scanare-opreste"])
-			self.putChild(b"scanare-fluxuri", _SCANARE[b"scanare-fluxuri"])
-			self.putChild(b"scanare-televizor", _SCANARE[b"scanare-televizor"])
-			self.putChild(b"antena", _SCANARE[b"antena"])
+			self.putChild(b"scan", _SCANARE[b"scan"])
+			self.putChild(b"scan-start", _SCANARE[b"scan-start"])
+			self.putChild(b"scan-state", _SCANARE[b"scan-state"])
+			self.putChild(b"scan-latest", _SCANARE[b"scan-latest"])
+			self.putChild(b"scan-stop", _SCANARE[b"scan-stop"])
+			self.putChild(b"scan-streams", _SCANARE[b"scan-streams"])
+			self.putChild(b"scan-tv", _SCANARE[b"scan-tv"])
+			self.putChild(b"antenna", _SCANARE[b"antenna"])
 			# tunerul combinat DVB-T2/C: "Legat la" din cartela tunerelor (scanare_web.TunerLegatResource)
-			self.putChild(b"tuner-legat", _SCANARE[b"tuner-legat"])
+			self.putChild(b"tuner-linked", _SCANARE[b"tuner-linked"])
 			# tunerul B porneste singur: "Încearcă din nou" din cartela tunerelor (scanare_web.TunerBProbaResource)
-			self.putChild(b"tuner-b-proba", _SCANARE[b"tuner-b-proba"])
-			self.putChild(b"piste", _PISTE[b"piste"])
-			self.putChild(b"pista-audio", _PISTE[b"pista-audio"])
-			for nume in (b"ghid", b"ghid-emisiune", b"ghid-temporizator", b"ghid-grila"):
+			self.putChild(b"tuner-b-test", _SCANARE[b"tuner-b-test"])
+			self.putChild(b"tracks", _PISTE[b"tracks"])
+			self.putChild(b"track-audio", _PISTE[b"track-audio"])
+			for nume in (b"guide", b"guide-programme", b"guide-timer", b"guide-grid"):
 				self.putChild(nume, _GHID[nume])
-			for nume in (b"ecran-negru", b"ecran-negru-fapta", b"ecran-negru-flux"):
+			for nume in (b"screen-black", b"screen-black-operation", b"screen-black-stream"):
 				self.putChild(nume, _ECRAN_NEGRU[nume])
-			self.putChild(b"acces-canal", _ACCES_CANAL[b"acces-canal"])
-			self.putChild(b"stare-retea", _STARE_RETEA[b"stare-retea"])
-			self.putChild(b"pasi-decriptare", _PASI_DECRIPTARE[b"pasi-decriptare"])
-			self.putChild(b"subtitrare", _PISTE[b"subtitrare"])
-			self.putChild(b"canal-audio", _PISTE[b"canal-audio"])
+			self.putChild(b"access-channel", _ACCES_CANAL[b"access-channel"])
+			self.putChild(b"state-network", _STARE_RETEA[b"state-network"])
+			self.putChild(b"steps-decryption", _PASI_DECRIPTARE[b"steps-decryption"])
+			self.putChild(b"subtitle", _PISTE[b"subtitle"])
+			self.putChild(b"channel-audio", _PISTE[b"channel-audio"])
 			self.putChild(b"downmix", _PISTE[b"downmix"])
 			# aspectul subtitrarilor text (subtitrari_web.py)
-			self.putChild(b"subtitrari-aspect", _SUBTITRARI[b"subtitrari-aspect"])
-			self.putChild(b"subtitrari-aspect-seteaza", _SUBTITRARI[b"subtitrari-aspect-seteaza"])
-			self.putChild(b"subtitrari-aspect-implicite", _SUBTITRARI[b"subtitrari-aspect-implicite"])
-			self.putChild(b"subtitrari-ocr", _SUBTITRARI[b"subtitrari-ocr"])
-			self.putChild(b"subtitrari-ocr-zero", _SUBTITRARI[b"subtitrari-ocr-zero"])
+			self.putChild(b"subtitles-aspect", _SUBTITRARI[b"subtitles-aspect"])
+			self.putChild(b"subtitles-aspect-set", _SUBTITRARI[b"subtitles-aspect-set"])
+			self.putChild(b"subtitles-aspect-defaults", _SUBTITRARI[b"subtitles-aspect-defaults"])
+			self.putChild(b"subtitles-ocr", _SUBTITRARI[b"subtitles-ocr"])
+			self.putChild(b"subtitles-ocr-zero", _SUBTITRARI[b"subtitles-ocr-zero"])
 			# traducerea subtitrarilor (traducere_subtitrari_web.py)
 			for nume, resursa in _VORBIRE.items():
 				self.putChild(nume, resursa)
-			self.putChild(b"traducere-subtitrari", _TRADUCERE[b"traducere-subtitrari"])
-			self.putChild(b"traducere-subtitrari-seteaza", _TRADUCERE[b"traducere-subtitrari-seteaza"])
-			self.putChild(b"traducere-subtitrari-cheie", _TRADUCERE[b"traducere-subtitrari-cheie"])
-			self.putChild(b"traducere-subtitrari-proba", _TRADUCERE[b"traducere-subtitrari-proba"])
-			self.putChild(b"traducere-subtitrari-zero", _TRADUCERE[b"traducere-subtitrari-zero"])
+			self.putChild(b"translation-subtitles", _TRADUCERE[b"translation-subtitles"])
+			self.putChild(b"translation-subtitles-set", _TRADUCERE[b"translation-subtitles-set"])
+			self.putChild(b"translation-subtitles-key", _TRADUCERE[b"translation-subtitles-key"])
+			self.putChild(b"translation-subtitles-test", _TRADUCERE[b"translation-subtitles-test"])
+			self.putChild(b"translation-subtitles-zero", _TRADUCERE[b"translation-subtitles-zero"])
 			# configurarea traducerii pas cu pas (traducere_configurare_web.py)
-			self.putChild(b"traducere-configurare", _CONFIGURARE[b"traducere-configurare"])
-			self.putChild(b"traducere-configurare-cheie", _CONFIGURARE[b"traducere-configurare-cheie"])
-			self.putChild(b"traducere-configurare-server", _CONFIGURARE[b"traducere-configurare-server"])
-			self.putChild(b"traducere-configurare-model", _CONFIGURARE[b"traducere-configurare-model"])
-			self.putChild(b"traducere-configurare-cauta", _CONFIGURARE[b"traducere-configurare-cauta"])
+			self.putChild(b"translation-configuration", _CONFIGURARE[b"translation-configuration"])
+			self.putChild(b"translation-configuration-key", _CONFIGURARE[b"translation-configuration-key"])
+			self.putChild(b"translation-configuration-server", _CONFIGURARE[b"translation-configuration-server"])
+			self.putChild(b"translation-configuration-model", _CONFIGURARE[b"translation-configuration-model"])
+			self.putChild(b"translation-configuration-search", _CONFIGURARE[b"translation-configuration-search"])
 			# traducerea textelor din paginile HbbTV (traducere_hbbtv_web.py)
 			for nume_ruta, resursa in _TRADUCERE_HBBTV.items():
 				self.putChild(nume_ruta, resursa)
 			# accelerarea 2D pe placa video (accel_web.py)
-			self.putChild(b"accel", _ACCEL[b"accel"])
-			self.putChild(b"accel-seteaza", _ACCEL[b"accel-seteaza"])
-			self.putChild(b"accel-reporneste", _ACCEL[b"accel-reporneste"])
+			self.putChild(b"acceleration", _ACCEL[b"acceleration"])
+			self.putChild(b"acceleration-set", _ACCEL[b"acceleration-set"])
+			self.putChild(b"acceleration-restart", _ACCEL[b"acceleration-restart"])
 			# cautarea de canale (cautare_web.py)
-			self.putChild(b"cautare-canale", _CAUTARE[b"cautare-canale"])
-			self.putChild(b"cautare-actualizeaza", _CAUTARE[b"cautare-actualizeaza"])
-			self.putChild(b"cautare-actualizeaza-stare", _CAUTARE[b"cautare-actualizeaza-stare"])
-			self.putChild(b"cautare-actualizeaza-opreste", _CAUTARE[b"cautare-actualizeaza-opreste"])
-			self.putChild(b"cautare-actualizeaza-sari", _CAUTARE[b"cautare-actualizeaza-sari"])
-			self.putChild(b"cautare-culegere", _CAUTARE[b"cautare-culegere"])
-			self.putChild(b"istoric-semnal", _CAUTARE[b"istoric-semnal"])
-			self.putChild(b"istoric-semnal-sterge", _CAUTARE[b"istoric-semnal-sterge"])
+			self.putChild(b"search-channels", _CAUTARE[b"search-channels"])
+			self.putChild(b"search-update", _CAUTARE[b"search-update"])
+			self.putChild(b"search-update-state", _CAUTARE[b"search-update-state"])
+			self.putChild(b"search-update-stop", _CAUTARE[b"search-update-stop"])
+			self.putChild(b"search-update-skip", _CAUTARE[b"search-update-skip"])
+			self.putChild(b"search-collection", _CAUTARE[b"search-collection"])
+			self.putChild(b"history-signal", _CAUTARE[b"history-signal"])
+			self.putChild(b"history-signal-delete", _CAUTARE[b"history-signal-delete"])
 			# data si ora (ceas_web.py), paznicul receptorului (paznic_web.py)
-			self.putChild(b"ceas", _CEAS[b"ceas"])
-			self.putChild(b"ceas-seteaza", _CEAS[b"ceas-seteaza"])
-			self.putChild(b"ceas-sincronizeaza", _CEAS[b"ceas-sincronizeaza"])
+			self.putChild(b"clock", _CEAS[b"clock"])
+			self.putChild(b"clock-set", _CEAS[b"clock-set"])
+			self.putChild(b"clock-sync", _CEAS[b"clock-sync"])
 			for nume_ruta, resursa in _FUNCTII_IMAGINE.items():
 				self.putChild(nume_ruta, resursa)
 			# setarile video (video_web.py)
@@ -4409,9 +4481,9 @@ def _construiesteResurse():
 			# volumul si intarzierea sunetului (volum_intarziere_web.py)
 			for nume_ruta, resursa in _VOLUM_INTARZIERE.items():
 				self.putChild(nume_ruta, resursa)
-			self.putChild(b"paznic", _PAZNIC[b"paznic"])
-			self.putChild(b"paznic-seteaza", _PAZNIC[b"paznic-seteaza"])
-			# jurnalele celorlalte sloturi (sloturi_web.py): /api/jurnale-sloturi, -pune, -cauta
+			self.putChild(b"watchdog", _PAZNIC[b"watchdog"])
+			self.putChild(b"watchdog-set", _PAZNIC[b"watchdog-set"])
+			# jurnalele celorlalte sloturi (sloturi_web.py): /api/logs-slots, -pune, -cauta
 			for nume_ruta, resursa in _SLOTURI.items():
 				self.putChild(nume_ruta, resursa)
 			# beta tester (betatester_web.py)
@@ -4424,62 +4496,65 @@ def _construiesteResurse():
 			for nume_ruta, resursa in _TV.items():
 				self.putChild(nume_ruta, resursa)
 			# modul procesorului (procesor_web.py)
-			self.putChild(b"procesor", _PROCESOR[b"procesor"])
-			self.putChild(b"procesor-seteaza", _PROCESOR[b"procesor-seteaza"])
+			self.putChild(b"cpu", _PROCESOR[b"cpu"])
+			self.putChild(b"cpu-set", _PROCESOR[b"cpu-set"])
 			# afisajul din fata (afisaj_web.py)
-			self.putChild(b"afisaj", _AFISAJ[b"afisaj"])
-			self.putChild(b"afisaj-seteaza", _AFISAJ[b"afisaj-seteaza"])
-			self.putChild(b"setari-din-copie", _SETARI_COPIE[b"setari-din-copie"])
-			self.putChild(b"setari-din-copie-reporneste", _SETARI_COPIE[b"setari-din-copie-reporneste"])
-			# copia setarilor (copie_setari_web.py): /api/copie-setari, -fa, -pune, -sterge, -automat, -anuleaza
+			self.putChild(b"display", _AFISAJ[b"display"])
+			self.putChild(b"display-set", _AFISAJ[b"display-set"])
+			self.putChild(b"settings-from-backup", _SETARI_COPIE[b"settings-from-backup"])
+			self.putChild(b"settings-from-backup-restart", _SETARI_COPIE[b"settings-from-backup-restart"])
+			for nume, resursa in _NOUTATI_SATELITI.items():
+				self.putChild(nume, resursa)
+			# copia setarilor (copie_setari_web.py): /api/settings-backup, -fa, -pune, -sterge, -automat, -anuleaza
 			for nume_ruta, resursa in _COPIE_SETARI.items():
 				self.putChild(nume_ruta, resursa)
-			# copia completa a imaginii (copie_imagine_web.py): /api/copie-imagine, -fa, -opreste
+			# copia completa a imaginii (copie_imagine_web.py): /api/image-backup, -fa, -opreste
 			for nume_ruta, resursa in _COPIE_IMAGINE.items():
 				self.putChild(nume_ruta, resursa)
-			# modul sigur (mod_sigur_web.py): /api/mod-sigur, /api/mod-sigur-alege, /api/mod-sigur-brut
+			# modul sigur (mod_sigur_web.py): /api/safe-mode, /api/safe-mode-select, /api/safe-mode-raw
 			for nume_ruta, resursa in _MOD_SIGUR.items():
 				self.putChild(nume_ruta, resursa)
-			# radioul DAB+ prin stick USB (dab_usb_web.py): /api/dab-terestru, /api/dab-terestru-fa, /api/dab-terestru-imagine
+			# radioul DAB+ prin stick USB (dab_usb_web.py): /api/dab-terrestrial, /api/dab-terrestrial-execute, /api/dab-terrestrial-image
 			for nume_ruta, resursa in _DAB_USB.items():
 				self.putChild(nume_ruta, resursa)
 			# importul canalelor și listele implicite (scanare_import_web.py, scanare_liste_web.py)
 			for nume_ruta, resursa in _IMPORT.items():
 				self.putChild(nume_ruta, resursa)
-			self.putChild(b"liste-implicite", _LISTE_IMPLICITE[b"liste-implicite"])
+			self.putChild(b"lists-defaults", _LISTE_IMPLICITE[b"lists-defaults"])
 			for nume_ruta, resursa in _LISTE_INTERNET.items():
 				self.putChild(nume_ruta, resursa)
 			# Configurare LNB, Găsire semnal si comenzile motorului (antena_web.py)
 			self.putChild(b"lnb", _ANTENA[b"lnb"])
 			self.putChild(b"unicable", _ANTENA[b"unicable"])
-			self.putChild(b"unicable-seteaza", _ANTENA[b"unicable-seteaza"])
+			self.putChild(b"unicable-set", _ANTENA[b"unicable-set"])
 			self.putChild(b"lnb-plan", _ANTENA[b"lnb-plan"])
-			self.putChild(b"lnb-aplica", _ANTENA[b"lnb-aplica"])
-			self.putChild(b"lnb-raspuns", _ANTENA[b"lnb-raspuns"])
-			self.putChild(b"lnb-stare", _ANTENA[b"lnb-stare"])
-			self.putChild(b"gasire-semnal", _ANTENA[b"gasire-semnal"])
-			self.putChild(b"gasire-semnal-transpondere", _ANTENA[b"gasire-semnal-transpondere"])
-			self.putChild(b"gasire-semnal-stare", _ANTENA[b"gasire-semnal-stare"])
-			self.putChild(b"gasire-semnal-porneste", _ANTENA[b"gasire-semnal-porneste"])
-			self.putChild(b"gasire-semnal-reacordeaza", _ANTENA[b"gasire-semnal-reacordeaza"])
-			self.putChild(b"gasire-semnal-opreste", _ANTENA[b"gasire-semnal-opreste"])
-			self.putChild(b"motor-comenzi", _ANTENA[b"motor-comenzi"])
-			self.putChild(b"motor-comanda", _ANTENA[b"motor-comanda"])
-			# locul antenei pentru motorul USALS (antena_web.py; pagina e /antena/locul)
-			self.putChild(b"locul", _ANTENA[b"locul"])
-			self.putChild(b"locul-seteaza", _ANTENA[b"locul-seteaza"])
+			self.putChild(b"lnb-apply", _ANTENA[b"lnb-apply"])
+			self.putChild(b"lnb-response", _ANTENA[b"lnb-response"])
+			self.putChild(b"lnb-state", _ANTENA[b"lnb-state"])
+			self.putChild(b"find-signal", _ANTENA[b"find-signal"])
+			self.putChild(b"find-signal-transponders", _ANTENA[b"find-signal-transponders"])
+			self.putChild(b"find-signal-state", _ANTENA[b"find-signal-state"])
+			self.putChild(b"find-signal-display", _ANTENA[b"find-signal-display"])
+			self.putChild(b"find-signal-start", _ANTENA[b"find-signal-start"])
+			self.putChild(b"find-signal-retune", _ANTENA[b"find-signal-retune"])
+			self.putChild(b"find-signal-stop", _ANTENA[b"find-signal-stop"])
+			self.putChild(b"motor-commands", _ANTENA[b"motor-commands"])
+			self.putChild(b"motor-command", _ANTENA[b"motor-command"])
+			# locul antenei pentru motorul USALS (antena_web.py; pagina e /antenna/location)
+			self.putChild(b"location", _ANTENA[b"location"])
+			self.putChild(b"location-set", _ANTENA[b"location-set"])
 			# locul antenei dupa adresa de internet: pornirea cautarii (POST) si starea ei (GET)
-			self.putChild(b"locul-internet", _ANTENA[b"locul-internet"])
-			self.putChild(b"locul-internet-stare", _ANTENA[b"locul-internet-stare"])
+			self.putChild(b"location-internet", _ANTENA[b"location-internet"])
+			self.putChild(b"location-internet-state", _ANTENA[b"location-internet-state"])
 			# imaginea de pe internet (imagine_online_web.py)
 			for nume_ruta, resursa in _IMAGINE_ONLINE.items():
 				self.putChild(nume_ruta, resursa)
 			# limbile, telecomenzile, meniul, setarile din setup.xml, informatiile
-			for rute_lot in (_LIMBI, _LIMBA_INTERFATA, _STOCARE, _MONTARE, _LOCURI_RETEA, _TELECOMENZI, _MENIU, _SETARI, _INFORMATII, _CANALE, _EDITOR_CANALE, _TEMPORIZATOARE, _SUBTITRARI_FILM, _FILME, _DESCARCARE, _RADIO, _PAZA_MODEL, _ACTUALIZARE, _ACTUALIZARI, _PARTEA_DOUA, _LICENTE, _OCR_LIMBI, _EGALIZATOR, _ACCES_SSH, _DABT2, _STANDBY_TV, _CULEGERE_CANALE, _CAUTA_SETARI, _NAVIGATOR, _APLICATII_TV, _OARBA):
+			for rute_lot in (_LIMBI, _LIMBA_INTERFATA, _STOCARE, _MONTARE, _LOCURI_RETEA, _TELECOMENZI, _MENIU, _SETARI, _INFORMATII, _CANALE, _EDITOR_CANALE, _TEMPORIZATOARE, _SUBTITRARI_FILM, _FILME, _DESCARCARE, _RADIO, _PAZA_MODEL, _ACTUALIZARE, _ACTUALIZARI, _PARTEA_DOUA, _LICENTE, _OCR_LIMBI, _EGALIZATOR, _ACCES_SSH, _TERMINAL, _DABT2, _STANDBY_TV, _CULEGERE_CANALE, _CAUTA_SETARI, _NAVIGATOR, _APLICATII_TV, _OARBA):
 				for nume_ruta, resursa in rute_lot.items():
 					self.putChild(nume_ruta, resursa)
 			self.putChild(b"portal", _PORTAL[b"portal"])
-			# calitatea imaginii (calitate_imagine_web.py): /api/calitate-imagine, -seteaza, -implicite, -hdr, -comparatie
+			# calitatea imaginii (calitate_imagine_web.py): /api/picture-quality, -seteaza, -implicite, -hdr, -comparatie
 			for nume_ruta, resursa in _CALITATE.items():
 				self.putChild(nume_ruta, resursa)
 			# teletextul (teletext_web.py): /api/teletext, -copii, -salveaza, -sterge, -reimprospateaza, -setari, -descarca
@@ -4494,9 +4569,15 @@ def _construiesteResurse():
 				self.putChild(nume_ruta, resursa)
 			for nume_ruta, resursa in _FISIERE_API.items():
 				self.putChild(nume_ruta, resursa)
-			# ajutorul (ajutor_web.py): /api/ajutor, /api/ajutor-pagina, /api/ajutor-cauta, /api/ajutor-ecran
+			# ajutorul (ajutor_web.py): /api/help, /api/help-page, /api/help-search, /api/help-screen
 			for nume_ruta, resursa in _AJUTOR.items():
 				self.putChild(nume_ruta, resursa)
+			try:
+				from Plugins.Extensions.HdsAvioane.web import rute as rute_avioane
+				for nume_ruta, resursa in rute_avioane(HdsJsonResource, resource)[0].items():
+					self.putChild(nume_ruta, resursa)
+			except ImportError:
+				pass
 
 	class FaviconResource(resource.Resource):
 		"""GET /favicon.ico: iconita paginilor (PNG), fara asociere (browserul o cere si pe pagina de asociere); poarta
@@ -4513,122 +4594,130 @@ def _construiesteResurse():
 			return FaviconResource._date
 
 	class HdsWebRoot(resource.Resource):
-		"""Radacina site-ului. '/' (si '/panou') = panoul (cu parola omului pusa pentru web, intai pagina parolei);
-		'/intra' = parola din reteaua de acasa; '/t/<orice>' = adresele codurilor QR vechi, spre '/'; '/deconectare';
-		'/programatori' = lista API; '/jurnal' = jurnalul de versiuni; '/api/...' = resursele de mai sus. Streaming (Faza 2, viitor) se adauga
+		"""Radacina site-ului. '/' (si '/panel') = panoul (cu parola omului pusa pentru web, intai pagina parolei);
+		'/login' = parola din reteaua de acasa; '/t/<orice>' = adresele codurilor QR vechi, spre '/'; '/disconnect';
+		'/developers' = lista API; '/log' = jurnalul de versiuni; '/api/...' = resursele de mai sus. Streaming (Faza 2, viitor) se adauga
 		aici mai tarziu cu putChild(), fara sa schimbe API-urile deja existente."""
 
 		def __init__(self):
 			resource.Resource.__init__(self)
 			self.putChild(b"api", ApiResource())
-			self.putChild(b"panou", DashboardResource())
-			self.putChild(b"fisiere", _FISIERE_PAGINA)
-			self.putChild(b"intra", IntraResource())
-			self.putChild(b"scriere-secret", ScriereSecretResource())
+			self.putChild(b"panel", DashboardResource())
+			self.putChild(b"files", _FISIERE_PAGINA)
+			self.putChild(b"login", IntraResource())
+			self.putChild(b"write-secret", ScriereSecretResource())
 			# adresele codurilor QR vechi de pe televizor (/t/<jeton>): direct la prima pagina
 			self.putChild(b"t", JetonQrResource())
-			self.putChild(b"deconectare", DeconectareResource())
-			self.putChild(b"programatori", ProgramatoriResource())
-			self.putChild(b"jurnal", _JURNAL_PAGINA)
+			self.putChild(b"disconnect", DeconectareResource())
+			self.putChild(b"developers", ProgramatoriResource())
+			self.putChild(b"log", _JURNAL_PAGINA)
 			self.putChild(b"motor", MotorPaginaResource())
-			self.putChild(b"fonturi", FonturiPaginaResource())
-			self.putChild(b"ecrane", _ECRANE_PAGINA)
+			self.putChild(b"fonts", FonturiPaginaResource())
+			self.putChild(b"screens", _ECRANE_PAGINA)
 			self.putChild(b"bluetooth", _BLUETOOTH_PAGINA)
-			self.putChild(b"sigle-pornire", _ECRANE_PAGINA)
-			self.putChild(b"piconuri", _PICONURI_PAGINA)
-			self.putChild(b"mozaic", _MOZAIC_PAGINA)
-			self.putChild(b"despre-film", _DESPRE_FILM_PAGINA)
-			self.putChild(b"sport-azi", _SPORT_AZI_PAGINA)
+			self.putChild(b"logos-startup", _ECRANE_PAGINA)
+			self.putChild(b"picons", _PICONURI_PAGINA)
+			self.putChild(b"mosaic", _MOZAIC_PAGINA)
+			self.putChild(b"about-movie", _DESPRE_FILM_PAGINA)
+			self.putChild(b"sports-today", _SPORT_AZI_PAGINA)
+			self.putChild(b"quadpip", _QUADPIP_PAGINA)
 			self.putChild(b"youtube", _YOUTUBE_PAGINA)
-			self.putChild(b"ghid-internet", _GHID_INTERNET_PAGINA)
+			self.putChild(b"guide-internet", _GHID_INTERNET_PAGINA)
 			self.putChild(b"screensaver", _SSV_PAGINA)
-			self.putChild(b"interfete-cam", InterfeteCamPaginaResource())
-			self.putChild(b"acces-conditionat", _ACCES_PAGINA)
-			# aceeasi pagina pentru amandoua sectiunile; restul adresei alege grupul si felul (/scanare/satelit/operator)
-			self.putChild(b"scanare", _SCANARE_PAGINA)
-			# /antena/lnb si /antena/semnal: paginile din antena_web.py; restul lui /antena ramane pagina de scanare
-			self.putChild(b"antena", _ANTENA_PAGINA)
-			self.putChild(b"piste", _PISTE_PAGINA)
-			self.putChild(b"subtitrari", _SUBTITRARI_PAGINA)
-			self.putChild(b"vorbire", _VORBIRE_PAGINA)
-			self.putChild(b"traducere-subtitrari", _TRADUCERE_PAGINA)
-			self.putChild(b"traducere-configurare", _CONFIGURARE_PAGINA)
-			self.putChild(b"ocr-limbi", _OCR_LIMBI_PAGINA)
-			self.putChild(b"accel", _ACCEL_PAGINA)
-			self.putChild(b"cautare", _CAUTARE_PAGINA)
+			self.putChild(b"interfaces-cam", InterfeteCamPaginaResource())
+			self.putChild(b"conditional-access", _ACCES_PAGINA)
+			# aceeasi pagina pentru amandoua sectiunile; restul adresei alege grupul si felul (/scan/satelit/operator)
+			self.putChild(b"scan", _SCANARE_PAGINA)
+			# /antenna/lnb si /antenna/signal: paginile din antena_web.py; restul lui /antenna ramane pagina de scanare
+			self.putChild(b"antenna", _ANTENA_PAGINA)
+			self.putChild(b"tracks", _PISTE_PAGINA)
+			self.putChild(b"subtitles", _SUBTITRARI_PAGINA)
+			self.putChild(b"speech", _VORBIRE_PAGINA)
+			self.putChild(b"translation-subtitles", _TRADUCERE_PAGINA)
+			self.putChild(b"translation-configuration", _CONFIGURARE_PAGINA)
+			self.putChild(b"ocr-languages", _OCR_LIMBI_PAGINA)
+			self.putChild(b"acceleration", _ACCEL_PAGINA)
+			self.putChild(b"search", _CAUTARE_PAGINA)
 			self.putChild(b"dabt2", _DABT2_PAGINA)
-			self.putChild(b"dab-terestru", _DAB_USB_PAGINA)
-			self.putChild(b"oarba", _OARBA_PAGINA)
-			self.putChild(b"ceas", _CEAS_PAGINA)
-			self.putChild(b"functii-imagine", _FUNCTII_IMAGINE_PAGINA)
+			self.putChild(b"dab-terrestrial", _DAB_USB_PAGINA)
+			self.putChild(b"blind", _OARBA_PAGINA)
+			self.putChild(b"clock", _CEAS_PAGINA)
+			self.putChild(b"image-features", _FUNCTII_IMAGINE_PAGINA)
 			self.putChild(b"video", _VIDEO_PAGINA)
-			self.putChild(b"sunet", _SUNET_PAGINA)
-			self.putChild(b"volum-intarziere", _VOLUM_INTARZIERE_PAGINA)
-			self.putChild(b"paznic", _PAZNIC_PAGINA)
-			self.putChild(b"jurnale-sloturi", _SLOTURI_PAGINA)
+			self.putChild(b"audio", _SUNET_PAGINA)
+			self.putChild(b"volume-delay", _VOLUM_INTARZIERE_PAGINA)
+			self.putChild(b"watchdog", _PAZNIC_PAGINA)
+			self.putChild(b"logs-slots", _SLOTURI_PAGINA)
 			self.putChild(b"beta-tester", _BETA_PAGINA)
-			self.putChild(b"forum-receptor", _FORUM_PAGINA)
+			self.putChild(b"forum-receiver", _FORUM_PAGINA)
 			self.putChild(b"tv", _TV_PAGINA)
-			self.putChild(b"tv-extern", _TV_EXTERN)
-			self.putChild(b"procesor", _PROCESOR_PAGINA)
-			self.putChild(b"afisaj", _AFISAJ_PAGINA)
-			self.putChild(b"setari-din-copie", _SETARI_COPIE_PAGINA)
-			self.putChild(b"copie-setari", _COPIE_SETARI_PAGINA)
-			self.putChild(b"copie-imagine", _COPIE_IMAGINE_PAGINA)
-			self.putChild(b"mod-sigur", _MOD_SIGUR_PAGINA)
+			self.putChild(b"tv-external", _TV_EXTERN)
+			self.putChild(b"cpu", _PROCESOR_PAGINA)
+			self.putChild(b"display", _AFISAJ_PAGINA)
+			self.putChild(b"settings-from-backup", _SETARI_COPIE_PAGINA)
+			self.putChild(b"settings-backup", _COPIE_SETARI_PAGINA)
+			self.putChild(b"image-backup", _COPIE_IMAGINE_PAGINA)
+			self.putChild(b"safe-mode", _MOD_SIGUR_PAGINA)
+			self.putChild(b"satellite-changes", _NOUTATI_SATELITI_PAGINA)
 			self.putChild(b"import", _IMPORT_PAGINA)
-			self.putChild(b"liste-implicite", _LISTE_IMPLICITE_PAGINA)
-			self.putChild(b"liste-internet", _LISTE_INTERNET_PAGINA)
-			self.putChild(b"limbi", _LIMBI_PAGINA)
-			self.putChild(b"navigator", _NAVIGATOR_PAGINA)
+			self.putChild(b"lists-defaults", _LISTE_IMPLICITE_PAGINA)
+			self.putChild(b"lists-internet", _LISTE_INTERNET_PAGINA)
+			self.putChild(b"languages", _LIMBI_PAGINA)
+			self.putChild(b"browser", _NAVIGATOR_PAGINA)
 			if _BROWSER_MARGINI_PAGINA is not None:
-				self.putChild(b"browser-margini", _BROWSER_MARGINI_PAGINA)
-			self.putChild(b"aplicatii-tv", _APLICATII_TV_PAGINA)
-			self.putChild(b"acces-ssh", _ACCES_SSH_PAGINA)
-			self.putChild(b"egalizator", _EGALIZATOR_PAGINA)
-			self.putChild(b"calitate-imagine", _CALITATE_PAGINA)
+				self.putChild(b"browser-margins", _BROWSER_MARGINI_PAGINA)
+			self.putChild(b"tv-apps", _APLICATII_TV_PAGINA)
+			self.putChild(b"ssh-access", _ACCES_SSH_PAGINA)
+			self.putChild(b"terminal", _TERMINAL_PAGINA)
+			self.putChild(b"equalizer", _EGALIZATOR_PAGINA)
+			self.putChild(b"picture-quality", _CALITATE_PAGINA)
 			self.putChild(b"favicon.ico", FaviconResource())
 			# fonturile skinului pentru cadrul paginilor (cadru_web.py), fara poarta, ca iconita
-			self.putChild(b"cadru", _CADRU)
-			self.putChild(b"limba-interfata", _LIMBA_INTERFATA_PAGINA)
-			self.putChild(b"stocare", _STOCARE_PAGINA)
-			self.putChild(b"montare-discuri", _MONTARE_PAGINA)
-			self.putChild(b"locuri-retea", _LOCURI_RETEA_PAGINA)
-			self.putChild(b"telecomenzi", _TELECOMENZI_PAGINA)
-			self.putChild(b"telecomanda-tv", _TELECOMANDA_TV_PAGINA)
-			self.putChild(b"meniu", _MENIU_PAGINA)
+			self.putChild(b"frame", _CADRU)
+			self.putChild(b"language-interface", _LIMBA_INTERFATA_PAGINA)
+			self.putChild(b"storage", _STOCARE_PAGINA)
+			self.putChild(b"mount-disks", _MONTARE_PAGINA)
+			self.putChild(b"locations-network", _LOCURI_RETEA_PAGINA)
+			self.putChild(b"remotes", _TELECOMENZI_PAGINA)
+			self.putChild(b"remote-tv", _TELECOMANDA_TV_PAGINA)
+			self.putChild(b"menu", _MENIU_PAGINA)
 			# MNH: aceeasi pagina, deschisa pe fila Aranjeaza (ordinea si ascunderea intrarilor din meniu)
-			self.putChild(b"meniuri", _MENIU_PAGINA)
-			self.putChild(b"setari", _SETARI_PAGINA)
-			self.putChild(b"cauta-setari", _CAUTA_SETARI_PAGINA)
-			self.putChild(b"informatii", _INFORMATII_PAGINA)
-			self.putChild(b"licente", _LICENTE_PAGINA)
-			self.putChild(b"ajutor", _AJUTOR_PAGINA)
-			self.putChild(b"canale", _CANALE_PAGINA)
+			self.putChild(b"menus", _MENIU_PAGINA)
+			self.putChild(b"settings", _SETARI_PAGINA)
+			self.putChild(b"search-settings", _CAUTA_SETARI_PAGINA)
+			self.putChild(b"information", _INFORMATII_PAGINA)
+			self.putChild(b"licences", _LICENTE_PAGINA)
+			self.putChild(b"help", _AJUTOR_PAGINA)
+			self.putChild(b"channels", _CANALE_PAGINA)
 			if _EDITOR_CANALE_PAGINA is not None:
-				self.putChild(b"editor-canale", _EDITOR_CANALE_PAGINA)
-			self.putChild(b"temporizatoare", _TEMPORIZATOARE_PAGINA)
-			self.putChild(b"subtitrari-film", _SUBTITRARI_FILM_PAGINA)
+				self.putChild(b"channel-editor", _EDITOR_CANALE_PAGINA)
+			self.putChild(b"timers", _TEMPORIZATOARE_PAGINA)
+			self.putChild(b"subtitles-movie", _SUBTITRARI_FILM_PAGINA)
 			self.putChild(b"teletext", _TELETEXT_PAGINA)
-			self.putChild(b"filme", _FILME_PAGINA)
+			self.putChild(b"movies", _FILME_PAGINA)
 			if _DESCARCARE_PAGINA is not None:
-				self.putChild(b"descarcare-subtitrari", _DESCARCARE_PAGINA)
+				self.putChild(b"download-subtitles", _DESCARCARE_PAGINA)
 			self.putChild(b"radio", _RADIO_PAGINA)
-			self.putChild(b"paza-model", _PAZA_MODEL_PAGINA)
-			self.putChild(b"actualizare", _ACTUALIZARE_PAGINA)
-			self.putChild(b"actualizari", _ACTUALIZARI_PAGINA)
-			self.putChild(b"partea-doua", _PARTEA_DOUA_PAGINA)
-			self.putChild(b"imagine-online", _IMAGINE_ONLINE_PAGINA)
-			self.putChild(b"ghid", _GHID_PAGINA)
+			self.putChild(b"protection-model", _PAZA_MODEL_PAGINA)
+			self.putChild(b"update", _ACTUALIZARE_PAGINA)
+			self.putChild(b"updates", _ACTUALIZARI_PAGINA)
+			self.putChild(b"part-two", _PARTEA_DOUA_PAGINA)
+			self.putChild(b"image-online", _IMAGINE_ONLINE_PAGINA)
+			self.putChild(b"guide", _GHID_PAGINA)
 			# ghidul grafic (grila canale x ore, RW2): ghid_web.PAGINA_GRAFIC_RESURSA, facuta de ghid_web.rute
-			self.putChild(b"ghid-grafic", ghid_web.PAGINA_GRAFIC_RESURSA)
-			self.putChild(b"scanare-detaliata", _CULEGERE_CANALE_PAGINA)
-			self.putChild(b"culegere-canale", _CULEGERE_CANALE_PAGINA)   # adresa veche a aceleiasi pagini
+			self.putChild(b"graphical-guide", ghid_web.PAGINA_GRAFIC_RESURSA)
+			self.putChild(b"detailed-scan", _CULEGERE_CANALE_PAGINA)
+			self.putChild(b"collection-channels", _CULEGERE_CANALE_PAGINA)   # adresa veche a aceleiasi pagini
 			# aplicatiile de telefon (aplicatii_web.py): 404 cat setarea e oprita
 			for nume_ruta in ("web", "picon", "file", "grab"):
 				self.putChild(nume_ruta.encode("ascii"), _APLICATII[nume_ruta])
 			for nume_ruta, resursa in _ASPECT_PAGINI.items():
 				self.putChild(nume_ruta, resursa)
+			try:
+				from Plugins.Extensions.HdsAvioane.web import rute as rute_avioane
+				self.putChild(b"avioane", rute_avioane(HdsJsonResource, resource)[1])
+			except ImportError:
+				pass
 
 		def getChild(self, name, request):
 			# Twisted cere un copil si pentru segmentul gol al lui "/" (path exact radacina);
@@ -4639,7 +4728,14 @@ def _construiesteResurse():
 
 		def render_GET(self, request):
 			return _paginaPrincipala(request)
-	return HdsWebRoot()
+	radacina = HdsWebRoot()
+	# Adresele vechi (rute_vechi.py) nu au voie sa opreasca interfata web: la o eroare raman numai cele noi.
+	try:
+		from .rute_vechi import instaleaza
+		instaleaza(radacina, resource)
+	except Exception as eroare:
+		_jurnal("adresele vechi nu sunt legate: %s" % eroare)
+	return radacina
 
 
 def _construiesteServer(radacina):
@@ -4650,6 +4746,7 @@ def _construiesteServer(radacina):
 	TimeoutMixin, WrappingFactory)."""
 	from twisted.protocols import policies
 	from twisted.web import http, server
+	from .rute_vechi import caleApi as _caleApiVeche
 
 	class _CerereHds(server.Request):
 		"""Twisted citea corpul intreg (in memorie sau intr-un fisier din /tmp, tot RAM pe receptor) si
@@ -4678,6 +4775,7 @@ def _construiesteServer(radacina):
 				cale = cale.split(b"?", 1)[0]
 				if len(cale) > 1 and cale.endswith(b"/"):
 					cale = cale[:-1]
+				cale = _caleApiVeche(cale)
 				if cale in (CALE_URCARE_POZA, CALE_URCARE_MEDIA, CALE_URCARE_PICON) and corpMareMedia(self._areCookieDeSesiune(),
 						self._adresaCanal(), _acelasiOriginCerere(self)):
 					return MAX_CORP_POZA if cale == CALE_URCARE_POZA else MAX_CORP_MEDIA
@@ -4706,7 +4804,7 @@ def _construiesteServer(radacina):
 					return MAX_CORP_IPTV_FISIER
 				# Numai editorul (limitat la 1 MiB de fisier) are JSON mai mare.
 				# Urcarile folosesc bucati <=64 KiB si bugetul comun de RAM.
-				if cale == b"/api/fisiere-save" and corpMareMedia(self._areCookieDeSesiune(), self._adresaCanal(),
+				if cale == b"/api/files-save" and corpMareMedia(self._areCookieDeSesiune(), self._adresaCanal(),
 						_acelasiOriginCerere(self)):
 					from .fisiere_web import MAX_SAVE_BODY
 					return MAX_SAVE_BODY
@@ -4801,7 +4899,7 @@ def _construiesteServer(radacina):
 			if self._respinsa:
 				return  # raspunsul 413 a plecat deja, conexiunea se inchide
 			try:
-				server.Request.requestReceived(self, command, path, version)
+				server.Request.requestReceived(self, command, _caleApiVeche(path), version)
 			except Exception:
 				self._elibereazaCorp()
 				raise
@@ -4828,7 +4926,12 @@ def _construiesteServer(radacina):
 		def render(self, resrc):
 			# cadrul comun al paginilor (cadru_web.imbracaRaspuns): numai pe o pagina HTML intreaga, pentru o cerere care
 			# a trecut poarta; JSON, imaginile, NOT_DONE_YET, erorile si pagina de asociere trec neatinse
-			server.Request.render(self, _CuCadru(resrc))
+			try:
+				from Components.HdsApelLent import cheama
+			except ImportError:
+				server.Request.render(self, _CuCadru(resrc))
+			else:
+				cheama(server.Request.render, self, _CuCadru(resrc))
 
 		def process(self):
 			if _gazdaPermisaCerere(self):
@@ -4856,7 +4959,9 @@ def _construiesteServer(radacina):
 
 		def render(self, request):
 			from . import cadru_web
-			corp = cadru_web.imbracaRaspuns(request, self.resursa.render(request))
+			from Components.HdsApelLent import identificaCerere
+			identificaCerere(request, self.resursa)
+			corp = cadru_web.imbracaRaspunsAsync(request, self.resursa.render(request))
 			if isinstance(corp, bytes) and corp.startswith(b"<!DOCTYPE html>"):
 				from .asistenta_web import protejeazaScrierea
 				corp = protejeazaScrierea(corp.decode("utf-8", "surrogateescape")).encode("utf-8", "surrogateescape")
@@ -4941,7 +5046,7 @@ def porneste(reason, session=None, **kwargs):
 		_scriePortulAcum(port)
 		if port == PORT_IMPLICIT:
 			_pornesteTrimitereaDin8080()
-		# aceeasi interfata si pe HTTPS 443, cu certificatul facut de receptor (panoul calculatorului din /fisiere)
+		# aceeasi interfata si pe HTTPS 443, cu certificatul facut de receptor (panoul calculatorului din /files)
 		try:
 			from . import https_web
 			https_web.porneste(reactor, lambda: _construiesteServer(radacina))
@@ -5085,9 +5190,9 @@ TEXTE_PAGINA = {
 			"<code>dreapta</code> și butonul pus pe Înapoi duc la pagina de dinainte (<code>facut</code>: "
 			"navigator); al doilea clic al unui dublu clic, venit pe ecranul deschis de primul, nu mai apasă "
 			"nimic"),
-		N_("<code>GET /api/taste-rapide</code>, <code>POST "
-			"/api/taste-rapide-seteaza?&lt;cheie&gt;=&lt;valoare&gt;</code>: butoanele colorate și tastele "
-			"rapide, ca pe televizor și în pagina <code>/taste-rapide</code>, cu alegerile fiecăreia; mouse-ul ca "
+		N_("<code>GET /api/shortcuts</code>, <code>POST "
+			"/api/shortcuts-set?&lt;cheie&gt;=&lt;valoare&gt;</code>: butoanele colorate și tastele "
+			"rapide, ca pe televizor și în pagina <code>/shortcuts</code>, cu alegerile fiecăreia; mouse-ul ca "
 			"telecomandă: <code>hds_mouse_rotita=volum|obisnuit</code> (rotița cât te uiți la televizor: volumul "
 			"sau sus/jos), <code>hds_mouse_mijloc</code>, <code>hds_mouse_spate</code> și "
 			"<code>hds_mouse_fata=meniu|mut|inapoi|nimic</code> (clicul pe rotiță și butoanele laterale), pentru "
@@ -5095,42 +5200,42 @@ TEXTE_PAGINA = {
 		N_("<code>GET /api/zap?sRef=&lt;referință&gt;</code>: schimbă canalul"),
 		N_("<code>GET "
 			"/api/screenshot?format=jpg|png&amp;quality=N&amp;width=N&amp;mode=all|video|osd&amp;download=1</code>: imaginea de pe ecran; <code>mode</code>: <code>all</code> cu afișajul OSD (implicit), <code>video</code> numai imaginea canalului, <code>osd</code> numai afișajul OSD; <code>download=1</code>: descărcare ca fișier, cu data și ora receptorului în nume"),
-		N_("<code>GET /api/jurnal</code>: jurnalul de versiuni (ce s-a schimbat la fiecare actualizare)"),
+		N_("<code>GET /api/log</code>: jurnalul de versiuni (ce s-a schimbat la fiecare actualizare)"),
 		N_("<code>GET /api/motor</code>: starea rotirii antenei (de unde, pana unde, poziția estimată, cât "
 			"mai are de mers)"),
-		N_("<code>GET /api/fonturi?cauta=&lt;text&gt;</code>: familiile libere de pe Google Fonts și "
+		N_("<code>GET /api/fonts?cauta=&lt;text&gt;</code>: familiile libere de pe Google Fonts și "
 			"fonturile deja descărcate"),
-		N_("<code>POST /api/fonturi-descarca?familie=&lt;Familia&gt;&amp;mare=1</code>: descarcă, verifică "
+		N_("<code>POST /api/fonts-download?familie=&lt;Familia&gt;&amp;mare=1</code>: descarcă, verifică "
 			"și înregistrează un font"),
-		N_("<code>POST /api/fonturi-sterge?alias=&lt;NumeInSkin&gt;</code>: șterge un font descărcat"),
-		N_("<code>GET /api/interfete-cam?reincarca=1</code>: modulele de acces condiționat instalate și "
+		N_("<code>POST /api/fonts-delete?alias=&lt;NumeInSkin&gt;</code>: șterge un font descărcat"),
+		N_("<code>GET /api/interfaces-cam?reincarca=1</code>: modulele de acces condiționat instalate și "
 			"interfețele lor web, cu numele date de fiecare modul (fără <code>reincarca</code> poate veni o "
 			"căutare făcută cu câteva secunde înainte)"),
-		N_("<code>GET /api/navigator</code>: navigatorul web de pe televizor (deschis sau nu, modul, "
+		N_("<code>GET /api/browser</code>: navigatorul web de pe televizor (deschis sau nu, modul, "
 			"desenul, felul câmpului ales, mărirea; fără adrese), setările lui și favoritele"),
-		N_("<code>POST /api/navigator-deschide?adresa=&lt;adresă&gt;</code>, <code>POST "
-			"/api/navigator-cam?port=&lt;port&gt;</code>, <code>POST /api/navigator-inchide</code>: "
+		N_("<code>POST /api/browser-open?adresa=&lt;adresă&gt;</code>, <code>POST "
+			"/api/browser-cam?port=&lt;port&gt;</code>, <code>POST /api/browser-close</code>: "
 			"navigatorul pe televizor"),
-		N_("<code>POST /api/navigator-text</code>: text trimis în câmpul ales pe televizor; numai din "
+		N_("<code>POST /api/browser-text</code>: text trimis în câmpul ales pe televizor; numai din "
 			"browserul asociat, cu textul în corpul cererii (cu <code>?token=</code> se refuză)"),
-		N_("<code>GET /api/acces-conditionat</code>: modulele de acces condiționat pe feluri (câmpul "
+		N_("<code>GET /api/conditional-access</code>: modulele de acces condiționat pe feluri (câmpul "
 			"<code>fel</code>: numele felului, așa cum îl are receptorul; întâi modulele obișnuite, apoi "
 			"serverele de carduri), cel ales la pornirea receptorului, cele care rulează, procesul care "
 			"lucrează și memoria lui, comanda în curs sau ultimul rezultat, dacă receptorul decriptează acum"),
 		N_("<code>POST "
-			"/api/acces-conditionat-comanda?cerere=alege|porneste|opreste|reporneste&amp;fel=&lt;fel&gt;&amp;sufix=&lt;nume&gt;</code> (<code>fel</code> ca în <code>GET /api/acces-conditionat</code>): pornește comanda prin scriptul modulului, pe rând, una singură deodată (și cu televizorul); rezultatul vine prin <code>GET /api/acces-conditionat</code>"),
-		N_("<code>GET /api/subtitrari-aspect</code>: aspectul subtitrărilor text (fontul, grosimea, mărimea "
+			"/api/conditional-access-command?cerere=alege|porneste|opreste|reporneste&amp;fel=&lt;fel&gt;&amp;sufix=&lt;nume&gt;</code> (<code>fel</code> ca în <code>GET /api/conditional-access</code>): pornește comanda prin scriptul modulului, pe rând, una singură deodată (și cu televizorul); rezultatul vine prin <code>GET /api/conditional-access</code>"),
+		N_("<code>GET /api/subtitles-aspect</code>: aspectul subtitrărilor text (fontul, grosimea, mărimea "
 			"și culoarea literelor, conturul, umbra, fundalul, înălțimea, distanța dintre rânduri) și "
 			"mărirea subtitrărilor DVB, cu alegerile posibile (<code>alegeri</code>), stilurile gata făcute "
 			"și valorile de la început"),
 		N_("<code>POST "
-			"/api/subtitrari-aspect-seteaza?stil_font=&lt;skin|ingust|tiresias_info|tiresias_pc|google:Alias&gt;&amp;grosime=&lt;automata|normala|ingrosata|foarte_ingrosata&gt;&amp;marime=&lt;60..200&gt;&amp;culoare=&lt;emisiune|%23rrggbb&gt;&amp;contur=&lt;fara|subtire|normal|gros|foarte_gros&gt;&amp;culoare_contur=&lt;%23rrggbb&gt;&amp;umbra=0|1&amp;culoare_umbra=&lt;%23rrggbb&gt;&amp;directie_umbra=&lt;sus|sus_dreapta|dreapta|jos_dreapta|jos|jos_stanga|stanga|sus_stanga&gt;&amp;distanta_umbra=&lt;50|100|150|200|300&gt;&amp;umbra_moale=&lt;tare|moale|foarte_moale&gt;&amp;fundal=&lt;niciunul|rand|cutie&gt;&amp;culoare_fundal=&lt;%23rrggbb&gt;&amp;opacitate_fundal=&lt;10..100&gt;&amp;jos=&lt;2..25&gt;&amp;spatiere=&lt;80|90|100|110|125|150&gt;&amp;marire_dvb=&lt;clara|ocr&gt;</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>alegeri</code>; o valoare greșită nu schimbă nimic); sau <code>stil=&lt;cheie&gt;</code>, un stil gata făcut"),
-		N_("<code>POST /api/subtitrari-aspect-implicite</code>: toate înapoi la valorile de la început"),
-		N_("<code>GET /api/subtitrari-ocr</code>: contorul recunoașterii textului din subtitrările DVB "
+			"/api/subtitles-aspect-set?stil_font=&lt;skin|ingust|tiresias_info|tiresias_pc|google:Alias&gt;&amp;grosime=&lt;automata|normala|ingrosata|foarte_ingrosata&gt;&amp;marime=&lt;60..200&gt;&amp;culoare=&lt;emisiune|%23rrggbb&gt;&amp;contur=&lt;fara|subtire|normal|gros|foarte_gros&gt;&amp;culoare_contur=&lt;%23rrggbb&gt;&amp;umbra=0|1&amp;culoare_umbra=&lt;%23rrggbb&gt;&amp;directie_umbra=&lt;sus|sus_dreapta|dreapta|jos_dreapta|jos|jos_stanga|stanga|sus_stanga&gt;&amp;distanta_umbra=&lt;50|100|150|200|300&gt;&amp;umbra_moale=&lt;tare|moale|foarte_moale&gt;&amp;fundal=&lt;niciunul|rand|cutie&gt;&amp;culoare_fundal=&lt;%23rrggbb&gt;&amp;opacitate_fundal=&lt;10..100&gt;&amp;jos=&lt;2..25&gt;&amp;spatiere=&lt;80|90|100|110|125|150&gt;&amp;marire_dvb=&lt;clara|ocr&gt;</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>alegeri</code>; o valoare greșită nu schimbă nimic); sau <code>stil=&lt;cheie&gt;</code>, un stil gata făcut"),
+		N_("<code>POST /api/subtitles-aspect-defaults</code>: toate înapoi la valorile de la început"),
+		N_("<code>GET /api/subtitles-ocr</code>: contorul recunoașterii textului din subtitrările DVB "
 			"(pagini citite ca text, rămase imagine și de ce, timpul mediu, ultimele pagini, viteza "
 			"serviciului)"),
-		N_("<code>POST /api/subtitrari-ocr-zero</code>: contorul recunoașterii textului pus la zero"),
-		N_("<code>GET /api/traducere-subtitrari</code>: traducerea automată a subtitrărilor text: valorile "
+		N_("<code>POST /api/subtitles-ocr-zero</code>: contorul recunoașterii textului pus la zero"),
+		N_("<code>GET /api/translation-subtitles</code>: traducerea automată a subtitrărilor text: valorile "
 			"(<code>pornit</code>, <code>serviciu</code>, <code>limba</code>, <code>afisare</code>, "
 			"<code>tarziu</code>, <code>citire</code>, <code>dvb</code>, <code>bara</code>, "
 			"<code>epg</code>, <code>regiune</code>, <code>adresa_libre</code>, <code>adresa_openai</code>, "
@@ -5146,152 +5251,153 @@ TEXTE_PAGINA = {
 			"<code>pagina_cheie</code>, adresa oficială pentru codul QR) și starea (contorul, proba, pauza "
 			"după erori)"),
 		N_("<code>POST "
-			"/api/traducere-subtitrari-seteaza?pornit=0|1&amp;serviciu=&lt;gemini|libre|openai|azure|deepl|groq|cloudflare|google|propriu&gt;&amp;limba=&lt;meniu|ro|en|de|...&gt;&amp;afisare=&lt;inlocuieste|sub&gt;&amp;tarziu=&lt;inlocuieste|sare&gt;&amp;citire=&lt;normal|lung|foarte_lung&gt;&amp;dvb=0|1&amp;bara=0|1&amp;epg=0|1&amp;regiune=..&amp;adresa_libre=..&amp;adresa_openai=..&amp;model_gemini=..&amp;model_openai=..&amp;model_groq=..&amp;model_cloudflare=..&amp;cont_cloudflare=..&amp;propriu_adresa=..&amp;propriu_metoda=GET|POST&amp;propriu_corp=..&amp;propriu_tip_corp=json|formular&amp;propriu_antet=..&amp;propriu_raspuns=json|text&amp;propriu_cale=..</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>alegeri</code>); o valoare greșită refuză tot. Adresa proprie: adresa e un șablon cu <code>{text}</code>, <code>{sursa}</code>, <code>{tinta}</code> (http:// numai pentru un server din rețeaua de acasă); adresa receptorului însuși (127.0.0.1, localhost, IP-ul lui) e refuzată, și la <code>adresa_libre</code> și <code>adresa_openai</code>; calea în JSON are chei și numere despărțite prin punct, <code>*</code> = toate elementele"),
-		N_("<code>POST /api/traducere-subtitrari-cheie</code>, corpul "
+			"/api/translation-subtitles-set?pornit=0|1&amp;serviciu=&lt;gemini|libre|openai|azure|deepl|groq|cloudflare|google|propriu&gt;&amp;limba=&lt;meniu|ro|en|de|...&gt;&amp;afisare=&lt;inlocuieste|sub&gt;&amp;tarziu=&lt;inlocuieste|sare&gt;&amp;citire=&lt;normal|lung|foarte_lung&gt;&amp;dvb=0|1&amp;bara=0|1&amp;epg=0|1&amp;regiune=..&amp;adresa_libre=..&amp;adresa_openai=..&amp;model_gemini=..&amp;model_openai=..&amp;model_groq=..&amp;model_cloudflare=..&amp;cont_cloudflare=..&amp;propriu_adresa=..&amp;propriu_metoda=GET|POST&amp;propriu_corp=..&amp;propriu_tip_corp=json|formular&amp;propriu_antet=..&amp;propriu_raspuns=json|text&amp;propriu_cale=..</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>alegeri</code>); o valoare greșită refuză tot. Adresa proprie: adresa e un șablon cu <code>{text}</code>, <code>{sursa}</code>, <code>{tinta}</code> (http:// numai pentru un server din rețeaua de acasă); adresa receptorului însuși (127.0.0.1, localhost, IP-ul lui) e refuzată, și la <code>adresa_libre</code> și <code>adresa_openai</code>; calea în JSON are chei și numere despărțite prin punct, <code>*</code> = toate elementele"),
+		N_("<code>POST /api/translation-subtitles-key</code>, corpul "
 			"<code>serviciu=&lt;cod&gt;&amp;cheie=&lt;cheia&gt;</code>: pune cheia unui serviciu (goală = o "
 			"șterge); la <code>serviciu=propriu</code> cheia este valoarea antetului adresei proprii (de "
 			"exemplu <code>Bearer</code> și cheia); numai în corpul cererii, niciodată în adresă; răspunsul "
 			"spune doar care serviciu are cheie"),
-		N_("<code>POST /api/traducere-subtitrari-proba</code>: probează traducerea cu serviciul ales; "
-			"rezultatul vine în <code>stare.proba</code> din <code>GET /api/traducere-subtitrari</code>"),
-		N_("<code>POST /api/traducere-subtitrari-zero</code>: contorul traducerii pus la zero"),
-		N_("<code>GET /api/traducere-configurare</code>: configurarea pas cu pas a traducerii: ce e pus "
+		N_("<code>POST /api/translation-subtitles-test</code>: probează traducerea cu serviciul ales; "
+			"rezultatul vine în <code>stare.proba</code> din <code>GET /api/translation-subtitles</code>"),
+		N_("<code>POST /api/translation-subtitles-zero</code>: contorul traducerii pus la zero"),
+		N_("<code>GET /api/translation-configuration</code>: configurarea pas cu pas a traducerii: ce e pus "
 			"acum (<code>acum</code>: serviciul, dacă are cheie, pornită sau nu, ultima probă, "
 			"<code>chei_din_nou</code>), lucrarea configurării (<code>configurare</code>: starea, pasul, "
 			"proba, modelul și modelele, mesajul și ce să faci), căutarea serverelor din casă "
 			"(<code>cautare</code>: progresul și serverele găsite), instrucțiunile și pagina cheii fiecărui "
 			"serviciu, regiunile Azure; niciodată o cheie"),
-		N_("<code>POST /api/traducere-configurare-cheie</code>, corpul "
-			"<code>cheie=&lt;cheia&gt;&amp;serviciu=&lt;auto|gemini|azure|deepl|groq|cloudflare|google&gt;&amp;regiune=..&amp;cont=..&amp;fara_proba=0|1</code>: probează cheia pe loc și, dacă merge, o salvează și pornește traducerea; numai în corpul cererii, niciodată în adresă; rezultatul vine în <code>configurare</code> din <code>GET /api/traducere-configurare</code>"),
+		N_("<code>POST /api/translation-configuration-key</code>, corpul "
+			"<code>cheie=&lt;cheia&gt;&amp;serviciu=&lt;auto|gemini|azure|deepl|groq|cloudflare|google&gt;&amp;regiune=..&amp;cont=..&amp;fara_proba=0|1</code>: probează cheia pe loc și, dacă merge, o salvează și pornește traducerea; numai în corpul cererii, niciodată în adresă; rezultatul vine în <code>configurare</code> din <code>GET /api/translation-configuration</code>"),
 		N_("<code>POST "
-			"/api/traducere-configurare-server?serviciu=&lt;libre|openai&gt;&amp;adresa=..&amp;model=..</code>: folosește serverul din casă (adresa completată de receptor, modelul ales singur dacă lipsește) și îl probează"),
-		N_("<code>POST /api/traducere-configurare-model?model=..</code>: alt model pentru serviciul ales "
+			"/api/translation-configuration-server?serviciu=&lt;libre|openai&gt;&amp;adresa=..&amp;model=..</code>: folosește serverul din casă (adresa completată de receptor, modelul ales singur dacă lipsește) și îl probează"),
+		N_("<code>POST /api/translation-configuration-model?model=..</code>: alt model pentru serviciul ales "
 			"acum, cu probă"),
-		N_("<code>POST /api/traducere-configurare-cauta</code>: caută în rețeaua de acasă serverele Ollama "
+		N_("<code>POST /api/translation-configuration-search</code>: caută în rețeaua de acasă serverele Ollama "
 			"(11434) și LibreTranslate (5000); rezultatul vine în <code>cautare</code>"),
-		N_("<code>GET /api/ocr-limbi</code>: limbile recunoașterii textului (în imagine, descărcate, de "
+		N_("<code>GET /api/ocr-languages</code>: limbile recunoașterii textului (în imagine, descărcate, de "
 			"descărcat, cu mărimea și starea fiecăreia) și locul pentru modelele noi"),
-		N_("<code>POST /api/ocr-limbi-descarca?model=slk[&amp;intern=1]</code>: descarcă modelul unei limbi "
+		N_("<code>POST /api/ocr-languages-download?model=slk[&amp;intern=1]</code>: descarcă modelul unei limbi "
 			"(pe stick sau disc; în memoria internă numai cu intern=1)"),
-		N_("<code>POST /api/ocr-limbi-opreste?model=slk</code>: oprește descărcarea"),
-		N_("<code>POST /api/ocr-limbi-sterge?model=slk</code>: șterge un model descărcat (sau îl scoate din "
+		N_("<code>POST /api/ocr-languages-stop?model=slk</code>: oprește descărcarea"),
+		N_("<code>POST /api/ocr-languages-delete?model=slk</code>: șterge un model descărcat (sau îl scoate din "
 			"listă când stickul lui nu e pus)"),
-		N_("<code>POST /api/ocr-limbi-intreaba</code>: receptorul întreabă din nou pentru limbile cu \"Nu "
+		N_("<code>POST /api/ocr-languages-ask</code>: receptorul întreabă din nou pentru limbile cu \"Nu "
 			"mai întreba\""),
-		N_("<code>GET /api/accel</code>: accelerarea 2D pe placa video: dacă receptorul o are "
+		N_("<code>GET /api/acceleration</code>: accelerarea 2D pe placa video: dacă receptorul o are "
 			"(<code>disponibila</code>), setarea pentru următoarea pornire (implicit pornită) și ce s-a "
 			"hotărât la pornirea de acum"),
-		N_("<code>POST /api/accel-seteaza?pornita=0|1</code>: pornește sau oprește accelerarea de la "
+		N_("<code>POST /api/acceleration-set?pornita=0|1</code>: pornește sau oprește accelerarea de la "
 			"următoarea pornire a interfeței (refuzat pe un receptor fără accelerarea 2D)"),
-		N_("<code>POST /api/accel-reporneste</code>: repornește interfața (enigma2)"),
-		N_("<code>GET /api/ceas</code>: ora receptorului, fusul orar, sursa orei (<code>auto</code>: "
+		N_("<code>POST /api/acceleration-restart</code>: repornește interfața (enigma2)"),
+		N_("<code>GET /api/clock</code>: ora receptorului, fusul orar, sursa orei (<code>auto</code>: "
 			"Internet, apoi transponder; <code>ntp</code>; <code>dvb</code>), serverul NTP, alegerile lor și "
 			"ultima sincronizare"),
-		N_("<code>POST /api/ceas-seteaza?sursa=auto|ntp|dvb&amp;server=&lt;server&gt;&amp;fus=&lt;fus "
+		N_("<code>POST /api/clock-set?sursa=auto|ntp|dvb&amp;server=&lt;server&gt;&amp;fus=&lt;fus "
 			"orar&gt;</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în "
-			"<code>/api/ceas</code>)"),
-		N_("<code>POST /api/ceas-sincronizeaza</code>: o sincronizare a orei prin Internet, acum"),
+			"<code>/api/clock</code>)"),
+		N_("<code>POST /api/clock-sync</code>: o sincronizare a orei prin Internet, acum"),
 		N_("<code>GET /api/video</code>: setările video ca în Setări &gt; Video: rezoluțiile, frecvențele "
 			"fiecărei rezoluții (cu <code>auto</code> = automat după canal), culorile HDMI, "
 			"<code>zapmode</code> (ce se vede la schimbarea canalului) și încercarea în curs"),
 		N_("<code>POST "
-			"/api/video-seteaza?rezolutie=&lt;2160p|1080p|...&gt;&amp;frecventa=&lt;mod|auto&gt;&amp;colorspace=..&amp;colordepth=..&amp;hdrtype=..&amp;zapmode=&lt;mute|hold|mutetilllock|holdtilllock&gt;&amp;culori_hdmi=&lt;ycbcr|rgb&gt;</code>: un mod nou se încearcă (aceeași întrebare pe televizor, 20 s, fără răspuns revine); zapmode se salvează direct; culori_hdmi=ycbcr se încearcă la fel (aceeași întrebare), rgb se salvează și se aplică după o repornire"),
-		N_("<code>POST /api/video-confirma</code> și <code>POST /api/video-revino</code>: păstrează modul "
+			"/api/video-set?rezolutie=&lt;2160p|1080p|...&gt;&amp;frecventa=&lt;mod|auto&gt;&amp;colorspace=..&amp;colordepth=..&amp;hdrtype=..&amp;zapmode=&lt;mute|hold|mutetilllock|holdtilllock&gt;&amp;culori_hdmi=&lt;ycbcr|rgb&gt;</code>: un mod nou se încearcă (aceeași întrebare pe televizor, 20 s, fără răspuns revine); zapmode se salvează direct; culori_hdmi=ycbcr se încearcă la fel (aceeași întrebare), rgb se salvează și se aplică după o repornire"),
+		N_("<code>POST /api/video-confirm</code> și <code>POST /api/video-return</code>: păstrează modul "
 			"încercat sau revine la cel de dinainte"),
-		N_("<code>POST /api/video-reporneste</code>: repornește receptorul (culorile „Ca la calculator” se "
+		N_("<code>POST /api/video-restart</code>: repornește receptorul (culorile „Ca la calculator” se "
 			"aplică numai după o repornire); cu o înregistrare în curs, întrebarea apare pe televizor"),
-		N_("<code>GET /api/sunet</code>: ieșirea sunetului (Automat / Manual), AC3 și DTS downmix, pista "
+		N_("<code>GET /api/audio</code>: ieșirea sunetului (Automat / Manual), AC3 și DTS downmix, pista "
 			"AC3, ce primește televizorul (EDID), ce se trimite acum și de ce, ce arată driverul pe HDMI și "
 			"optic"),
 		N_("<code>POST "
-			"/api/sunet-seteaza?iesire=&lt;auto|manual&gt;&amp;ac3=&lt;da|nu&gt;&amp;dts=&lt;da|nu&gt;&amp;pista=&lt;da|nu&gt;</code>: oricare dintre ele, salvate; ac3 / dts sunt setările pentru Manual"),
-		N_("<code>GET /api/paznic</code>: paznicul receptorului: starea, setările (<code>interfata</code>, "
+			"/api/audio-set?iesire=&lt;auto|manual&gt;&amp;ac3=&lt;da|nu&gt;&amp;dts=&lt;da|nu&gt;&amp;pista=&lt;da|nu&gt;</code>: oricare dintre ele, salvate; ac3 / dts sunt setările pentru Manual"),
+		N_("<code>GET /api/watchdog</code>: paznicul receptorului: starea, setările (<code>interfata</code>, "
 			"<code>asteptare</code> în secunde), alegerile și ultimele rânduri din jurnalul lui"),
-		N_("<code>POST /api/paznic-seteaza?interfata=0|1&amp;asteptare=60|120|300</code>: repornirea "
+		N_("<code>POST /api/watchdog-set?interfata=0|1&amp;asteptare=60|120|300</code>: repornirea "
 			"interfeței când nu mai răspunde și așteptarea dinaintea ei"),
-		N_("<code>GET /api/tv-stare</code>: TV în browser: transmisiile de acum (canal, browser, de când, "
+		N_("<code>GET /api/tv-state</code>: TV în browser: transmisiile de acum (canal, browser, de când, "
 			"octeți), setările, memoria driverului video (câte canale noi se mai pot deschide până la "
 			"repornire), transmisia acestui browser și motivul ultimei opriri"),
-		N_("<code>GET /api/tv-canale?hevc=0|1&amp;ac3=0|1&amp;wasm=0|1</code>: canalele de pe frecvența "
+		N_("<code>GET /api/tv-channels?hevc=0|1&amp;ac3=0|1&amp;wasm=0|1</code>: canalele de pe frecvența "
 			"televizorului și din lista lui, fiecare cu merge acum sau motivul, codecul imaginii și felul "
 			"sunetului; cu <code>wasm=1</code> (browserul are playerul MPEG-2) merg și canalele cu imagine "
 			"MPEG-2; <code>ac3=1</code>: pagina redă sunetul AC-3, cu decodorul browserului sau cu decodorul "
 			"wasm al paginii"),
-		N_("<code>POST /api/tv-porneste?ref=&lt;referință&gt;&amp;hevc=0|1&amp;ac3=0|1&amp;wasm=0|1</code>, "
-			"<code>POST /api/tv-opreste?id=</code>, <code>POST "
-			"/api/tv-seteaza?permis=0|1&amp;standby=0|1&amp;sesiuni_max=1|2&amp;asteptare=10|20|60</code>; "
-			"<code>GET /api/tv-flux</code>: fluxul TS al transmisiei acestui browser. Pornirea și fluxul "
+		N_("<code>POST /api/tv-start?ref=&lt;referință&gt;&amp;hevc=0|1&amp;ac3=0|1&amp;wasm=0|1</code>, "
+			"<code>POST /api/tv-stop?id=</code>, <code>POST "
+			"/api/tv-set?permis=0|1&amp;standby=0|1&amp;sesiuni_max=1|2&amp;asteptare=10|20|60</code>; "
+			"<code>GET /api/tv-stream</code>: fluxul TS al transmisiei acestui browser. Pornirea și fluxul "
 			"merg numai din browserul conectat, cu antetul <code>X-HDS-CSRF</code>, niciodată cu "
 			"<code>?token=</code>"),
-		N_("<code>GET /api/procesor</code>: procesorul: modul de lucru, modurile care există pe receptor, "
+		N_("<code>GET /api/cpu</code>: procesorul: modul de lucru, modurile care există pe receptor, "
 			"frecvența setată și cea de acum, temperatura, tensiunea, procentul folosit și timpul pe fiecare "
 			"treaptă"),
-		N_("<code>POST /api/procesor-seteaza?mod=automat|racoros|normal|performanta</code>: salvează modul "
+		N_("<code>POST /api/cpu-set?mod=automat|racoros|normal|performanta</code>: salvează modul "
 			"și îl aplică pe loc"),
-		N_("<code>GET /api/calitate-imagine</code>: calitatea imaginii: „Reglajele după canal”, profilul "
+		N_("<code>GET /api/picture-quality</code>: calitatea imaginii: „Reglajele după canal”, profilul "
 			"canalului de acum, cele 9 profiluri (SD, HD, 4K x SDR, HDR10, HLG) cu reglajele lor, ieșirea "
 			"HDR (alegerile primite de televizor, ce e scris acum, întrebarea în curs) și textul brut al "
 			"blocului de calitate"),
 		N_("<code>POST "
-			"/api/calitate-imagine-seteaza?profil=hd_sdr&amp;claritate=0..100&amp;...&amp;pornit=0|1[&amp;incearca=1|&amp;renunta=1]</code>: salvează reglajele unui profil (multipli de 5); cu <code>incearca=1</code> se văd pe loc fără să se salveze, <code>renunta=1</code> pune înapoi ce e salvat; <code>POST /api/calitate-imagine-implicite?profil=&lt;profil&gt;|toate</code>; <code>POST /api/calitate-imagine-hdr?iesire=auto|hdr10|hlg|none</code> (canalul pornește din nou, întrebarea apare pe televizor); <code>POST /api/calitate-imagine-comparatie?reglaj=&lt;cheie&gt;&amp;pornit=0|1</code> (jumătate de ecran, 60 s)"),
-		N_("<code>GET /api/afisaj[?grupa=ceas|receptor|...][&amp;catalog=1][&amp;orase=1]</code>: afișajul "
+			"/api/picture-quality-set?profil=hd_sdr&amp;claritate=0..100&amp;...&amp;pornit=0|1[&amp;incearca=1|&amp;renunta=1]</code>: salvează reglajele unui profil (multipli de 5); cu <code>incearca=1</code> se văd pe loc fără să se salveze, <code>renunta=1</code> pune înapoi ce e salvat; <code>POST /api/picture-quality-defaults?profil=&lt;profil&gt;|toate</code>; <code>POST /api/picture-quality-hdr?iesire=auto|hdr10|hlg|none</code> (canalul pornește din nou, întrebarea apare pe televizor); <code>POST /api/picture-quality-compare?reglaj=&lt;cheie&gt;&amp;pornit=0|1</code> (jumătate de ecran, 60 s)"),
+		N_("<code>GET /api/display[?grupa=ceas|receptor|...][&amp;catalog=1][&amp;orase=1]</code>: afișajul "
 			"din față: ce arată acum (măștile celor 4 cifre și textul), lista de rotire, mesajele scurte, "
 			"așteptarea, setările, minutarul și cronometrul; cu <code>grupa</code> alegerile grupei cu "
 			"desenul valorii de acum, cu <code>catalog=1</code> toate alegerile (căutarea), cu "
 			"<code>orase=1</code> fusurile pentru ora din alt oraș"),
 		N_("<code>POST "
-			"/api/afisaj-seteaza?lista=ceas.ora:24@5,canal.nume:derulat&amp;evenimente=evenimente.volum:n&amp;asteptare=ora|ora_data|rec|stins&amp;viteza=200|300|450|600&amp;luminozitate=neschimbat|1..7&amp;luminozitate_noapte=la_fel|1..7&amp;noapte_de_la=18..23|0&amp;noapte_pana_la=5..9&amp;text=...&amp;oras=Asia/Tokyo</code>: salvează și aplică pe loc (oricare dintre ele); <code>previzualizare=1&amp;lista=...</code> arată lista pe afișaj fără salvare (cel mult 2 minute fără o cerere nouă), <code>previzualizare=0</code> revine; <code>minutar=0|1..120</code> și <code>cronometru=porneste|opreste|zero</code> pornesc ceasurile afișajului pe loc; <code>functionare=ora|canal|stins</code> merge ca înainte"),
-		N_("<code>GET /api/acces-ssh</code>: parola din rețeaua de acasă: dacă e pusă (<code>parola_pusa</code> și <code>parola</code>), unde se cere (<code>unde</code>), dacă merge FTP (<code>ftp</code>), cheile SS"
+			"/api/display-set?lista=ceas.ora:24@5,canal.nume:derulat&amp;evenimente=evenimente.volum:n&amp;asteptare=ora|ora_data|rec|stins&amp;viteza=200|300|450|600&amp;luminozitate=neschimbat|1..7&amp;luminozitate_noapte=la_fel|1..7&amp;noapte_de_la=18..23|0&amp;noapte_pana_la=5..9&amp;text=...&amp;oras=Asia/Tokyo</code>: salvează și aplică pe loc (oricare dintre ele); <code>previzualizare=1&amp;lista=...</code> arată lista pe afișaj fără salvare (cel mult 2 minute fără o cerere nouă), <code>previzualizare=0</code> revine; <code>minutar=0|1..120</code> și <code>cronometru=porneste|opreste|zero</code> pornesc ceasurile afișajului pe loc; <code>functionare=ora|canal|stins</code> merge ca înainte"),
+		N_("<code>GET /api/ssh-access</code>: parola din rețeaua de acasă: dacă e pusă (<code>parola_pusa</code> și <code>parola</code>), unde se cere (<code>unde</code>), dacă merge FTP (<code>ftp</code>), cheile SS"
 			"H (tipul, amprenta, comentariul), stările neobișnuite (<code>alarme</code>), lucrarea în curs și rez"
 			"ultatul ultimei comenzi"),
-		N_("<code>GET /api/acces-ssh-brut?pagina=&lt;n&gt;</code>: fișierele serverelor SSH și FTP ca text (fără"
+		N_("<code>GET /api/ssh-access-raw?pagina=&lt;n&gt;</code>: fișierele serverelor SSH și FTP ca text (fără"
 			" /etc/shadow și fără parolă)"),
-		N_("<code>POST /api/acces-ssh-pune</code> (corp: <code>parola=</code>): parola ta, orice text (prima dat"
-			"ă se cere peste tot); <code>POST /api/acces-ssh-sterge-parola</code>: parola ștearsă; <code>POST /ap"
-			"i/acces-ssh-unde?unde=web,ftp,ssh,module,pluginuri</code>: unde se cere"),
-		N_("<code>POST /api/acces-ssh-adauga</code> (corp: <code>cheie=</code>), <code>POST "
-			"/api/acces-ssh-stick</code>, <code>POST "
-			"/api/acces-ssh-sterge?amprenta=SHA256:..&amp;confirmat=1</code>: cheile publice lipite, cele "
+		N_(('<code>POST /api/ssh-access-set</code> (corp: <code>parola=</code>): parola ta, orice text '
+			 '(prima dată se cere peste tot); <code>POST /api/ssh-access-delete-password</code>: parola '
+			 'ștearsă; <code>POST /api/ssh-access-location?unde=web,ftp,ssh,module,pluginuri</code>: unde '
+			 'se cere')),
+		N_("<code>POST /api/ssh-access-add</code> (corp: <code>cheie=</code>), <code>POST "
+			"/api/ssh-access-stick</code>, <code>POST "
+			"/api/ssh-access-delete?amprenta=SHA256:..&amp;confirmat=1</code>: cheile publice lipite, cele "
 			"din dosarul hdsatelit/ssh de pe stick, ștergerea unei chei"),
 		N_("Fără parolă pusă, în rețeaua de acasă totul merge fără parolă; unde un program cere neapărat parolă,"
 			" merge utilizatorul <code>root</code> cu orice parolă. Schimbările se fac dintr-un browser, nu cu <c"
 			"ode>?token=</code>"),
-		N_("<code>GET /api/setari-din-copie</code>: setările importate: câte așteaptă repornirea interfeței "
+		N_("<code>GET /api/settings-from-backup</code>: setările importate: câte așteaptă repornirea interfeței "
 			"(<code>asteapta</code>), proba lor (<code>garda</code>), scoase după opriri neașteptate "
 			"(<code>cazut</code>), textele stării"),
-		N_("<code>POST /api/setari-din-copie-reporneste</code>: repornește interfața, ca setările importate "
+		N_("<code>POST /api/settings-from-backup-restart</code>: repornește interfața, ca setările importate "
 			"să se unească"),
-		N_("<code>GET /api/copie-setari[?cauta=1]</code>: copia setărilor: stickurile și discurile "
+		N_("<code>GET /api/settings-backup[?cauta=1]</code>: copia setărilor: stickurile și discurile "
 			"(<code>implicit</code> = stickul de actualizare), copiile găsite (data, versiunea imaginii, "
 			"acest receptor sau altul), copia automată, ultimul rezultat; niciodată conținutul copiei"),
-		N_("<code>POST /api/copie-setari-fa?mediu=&lt;id&gt;</code>, <code>POST "
-			"/api/copie-setari-pune?copie=&lt;id&gt;</code> (repornește interfața; copia se pune la loc "
-			"înainte să pornească), <code>POST /api/copie-setari-sterge?copie=&lt;id&gt;</code>, <code>POST "
-			"/api/copie-setari-automat?automat=oprita|zilnic&amp;pastrate=1-10</code>, <code>POST "
-			"/api/copie-setari-anuleaza</code>"),
+		N_("<code>POST /api/settings-backup-execute?mediu=&lt;id&gt;</code>, <code>POST "
+			"/api/settings-backup-set?copie=&lt;id&gt;</code> (repornește interfața; copia se pune la loc "
+			"înainte să pornească), <code>POST /api/settings-backup-delete?copie=&lt;id&gt;</code>, <code>POST "
+			"/api/settings-backup-automatic?automat=oprita|zilnic&amp;pastrate=1-10</code>, <code>POST "
+			"/api/settings-backup-cancel</code>"),
 		N_("<code>GET "
-			"/api/cautare-canale?text=&lt;nume&gt;&amp;tip=..&amp;rez=..&amp;acces=..&amp;sistem=..&amp;cod=..&amp;poz=..&amp;are=ttx,subdvb,subttx,hbbtv&amp;lsunet=&lt;limbă&gt;&amp;lsub=&lt;limbă&gt;</code>: căutarea de canale, cu aceleași rânduri de filtre ca pe televizor și pistele știute ale fiecărui canal"),
-		N_("<code>POST /api/cautare-actualizeaza?fel=gasite|fara|toate</code>: întrebarea (durata, "
+			"/api/search-channels?text=&lt;nume&gt;&amp;tip=..&amp;rez=..&amp;acces=..&amp;sistem=..&amp;cod=..&amp;poz=..&amp;are=ttx,subdvb,subttx,hbbtv&amp;lsunet=&lt;limbă&gt;&amp;lsub=&lt;limbă&gt;</code>: căutarea de canale, cu aceleași rânduri de filtre ca pe televizor și pistele știute ale fiecărui canal"),
+		N_("<code>POST /api/search-update?fel=gasite|fara|toate</code>: întrebarea (durata, "
 			"motorul); cu <code>confirmat=1</code> pornește pe televizor citirea pistelor, transponder cu "
 			"transponder"),
-		N_("<code>GET /api/cautare-actualizeaza-stare</code>: cât a citit (transponderul, canalele) sau "
+		N_("<code>GET /api/search-update-state</code>: cât a citit (transponderul, canalele) sau "
 			"rezultatul"),
-		N_("<code>POST /api/cautare-actualizeaza-opreste</code>: oprește citirea și revine la canalul de "
+		N_("<code>POST /api/search-update-stop</code>: oprește citirea și revine la canalul de "
 			"dinainte"),
-		N_("<code>POST /api/cautare-actualizeaza-sari</code>: sare peste satelitul pe care e antena acum și "
+		N_("<code>POST /api/search-update-skip</code>: sare peste satelitul pe care e antena acum și "
 			"trece la următorul (tasta GALBEN de pe televizor)"),
-		N_("<code>POST /api/cautare-culegere?mod=oprita|canal|transponder</code>: citirea pistelor în "
+		N_("<code>POST /api/search-collection?mod=oprita|canal|transponder</code>: citirea pistelor în "
 			"timpul vizionării (oprită, numai canalul privit, tot transponderul), aceeași setare ca pe "
 			"televizor"),
-		N_("<code>GET /api/scanare</code>: secțiunile „Scanare” și „Orientarea și setarea antenei”, cu "
+		N_("<code>GET /api/scan</code>: secțiunile „Scanare” și „Orientarea și setarea antenei”, cu "
 			"felurile de scanare, în ordinea din meniul receptorului; cu "
 			"<code>scaner=satelit|cablu|terestru&amp;fel=&lt;fel&gt;</code>, câmpurile felului și ce s-ar "
 			"căuta"),
-		N_("<code>POST /api/scanare-porneste?scaner=&lt;scaner&gt;&amp;fel=&lt;fel&gt;&amp;...</code>: "
+		N_("<code>POST /api/scan-start?scaner=&lt;scaner&gt;&amp;fel=&lt;fel&gt;&amp;...</code>: "
 			"pornește căutarea pe televizor (cu <code>confirmat=1</code> după o întrebare)"),
-		N_("<code>GET /api/scanare-stare</code>: starea căutării (procent, canale găsite, transpondere, "
+		N_("<code>GET /api/scan-state</code>: starea căutării (procent, canale găsite, transpondere, "
 			"timp rămas, rezultat)"),
-		N_("<code>GET /api/scanare-ultima</code>: rezultatul ultimei scanări de canale, ținut până la scanarea "
+		N_("<code>GET /api/scan-latest</code>: rezultatul ultimei scanări de canale, ținut până la scanarea "
 			"următoare: <code>inceput</code>, <code>sfarsit</code>, <code>stare</code> (in_curs, terminata, "
 			"oprita), <code>fel</code>, <code>pozitii</code>, <code>doar_libere</code>, <code>eroare</code>, "
 			"<code>transpondere</code> (<code>tp</code> ns:tsid:onid, <code>poz</code>, <code>f_khz</code>, "
@@ -5305,9 +5411,9 @@ TEXTE_PAGINA = {
 			"(<code>nid</code>, <code>lcn</code>, <code>retele</code>) apar la căutarea în rețea și la scanarea "
 			"pe cablu pe o singură frecvență; numai citire, lista de canale nu se schimbă; fără nicio scanare de "
 			"la pornire, <code>result</code> false"),
-		N_("<code>POST /api/scanare-opreste</code>: oprește căutarea sau închide rezultatul rămas pe "
+		N_("<code>POST /api/scan-stop</code>: oprește căutarea sau închide rezultatul rămas pe "
 			"televizor"),
-		N_("<code>POST /api/scanare-fluxuri</code>: alegerea de la sfârșitul scanării DAB+ / DVB-T2 de pe "
+		N_("<code>POST /api/scan-streams</code>: alegerea de la sfârșitul scanării DAB+ / DVB-T2 de pe "
 			"televizor (<code>actiune=asculta&amp;post=N</code>, <code>inapoi</code>, <code>din_nou</code>, "
 			"<code>porneste</code>)"),
 		N_("<code>GET /api/dabt2?fel=dab|t2</code>: fereastra „Fluxuri și setări” a DAB+ / DVB-T2 din "
@@ -5315,134 +5421,134 @@ TEXTE_PAGINA = {
 			"în curs și <code>repunere</code> (canalul de dinainte, pornit din nou după „Învață posturile”: "
 			"starea și mesajul)"),
 		N_("<code>POST "
-			"/api/dabt2-actiune?fel=dab|t2&amp;actiune=actualizeaza|buchete|invata|sterge&amp;flux=..</code>: actualizează lista, reface buchetele, învață posturile unui flux, șterge un flux adăugat de mână"),
-		N_("<code>POST /api/dabt2-seteaza?cheie=tasta|dosar|latime|nedecodabile&amp;valoare=..</code>: "
+			"/api/dabt2-action?fel=dab|t2&amp;actiune=actualizeaza|buchete|invata|sterge&amp;flux=..</code>: actualizează lista, reface buchetele, învață posturile unui flux, șterge un flux adăugat de mână"),
+		N_("<code>POST /api/dabt2-set?cheie=tasta|dosar|latime|nedecodabile&amp;valoare=..</code>: "
 			"setările ferestrei, aceleași ca pe televizor"),
 		N_("<code>POST "
 			"/api/dabt2-manual?fel=dab|t2&amp;nume=..&amp;grade=..&amp;emisfera=E|V&amp;frecventa=..&amp;...</code>: un flux adăugat de mână, cu aceleași câmpuri și limite ca „Adaugă manual”"),
-		N_("<code>POST /api/dabt2-televizor?fel=dab|t2</code>: deschide fereastra pe televizor"),
-		N_("<code>GET /api/dab-terestru</code>, <code>POST /api/dab-terestru-fa?actiune=pregateste|cauta|opreste|asculta|opreste_radio|favorit|seteaza</code>: "
+		N_("<code>POST /api/dabt2-tv?fel=dab|t2</code>: deschide fereastra pe televizor"),
+		N_("<code>GET /api/dab-terrestrial</code>, <code>POST /api/dab-terrestrial-execute?actiune=pregateste|cauta|opreste|asculta|opreste_radio|favorit|seteaza</code>: "
 			"radioul DAB+ prin stick USB: starea stickului, căutarea, posturile, opțiunile"),
-		N_("<code>GET /api/oarba</code>: căutarea oarbă pe satelit: satelitul pe care stă antena, alegerile "
+		N_("<code>GET /api/blind</code>: căutarea oarbă pe satelit: satelitul pe care stă antena, alegerile "
 			"(<code>banda</code>, <code>polarizari</code>, <code>rata_min</code>), previzualizarea și starea căutării "
 			"(<code>faza</code>, <code>procent</code>, <code>text</code>, <code>randuri</code> cu <code>mhz</code>, "
 			"<code>pol</code>, <code>ksym</code>, <code>stare</code> gasit|nou|cunoscut|negasit|neverificat); numai citire"),
 		N_("<code>POST "
-			"/api/oarba-porneste?banda=toata|joasa|inalta&amp;polarizari=ambele|H|V&amp;trepte=1|2|3&amp;rata_min=0|100|1000|2000|5000"
-			"&amp;pozitie=&lt;satelitul, în zecimi de grad, din alegerile lui GET /api/oarba&gt;</code>: "
+			"/api/blind-start?banda=toata|joasa|inalta&amp;polarizari=ambele|H|V&amp;trepte=1|2|3&amp;rata_min=0|100|1000|2000|5000"
+			"&amp;pozitie=&lt;satelitul, în zecimi de grad, din alegerile lui GET /api/blind&gt;</code>: "
 			"pornește căutarea oarbă (pe televizor se deschide ecranul ei)"),
-		N_("<code>POST /api/oarba-opreste</code>: oprește căutarea oarbă după bucata de bandă în curs"),
-		N_("<code>POST /api/oarba-scaneaza</code>: „Scanează canalele” pe transponderele cunoscute și pe cele noi "
+		N_("<code>POST /api/blind-stop</code>: oprește căutarea oarbă după bucata de bandă în curs"),
+		N_("<code>POST /api/blind-scan</code>: „Scanează canalele” pe transponderele cunoscute și pe cele noi "
 			"găsite"),
-		N_("<code>POST /api/oarba-pastreaza?cheie=&lt;din sectiuni, GET /api/oarba&gt;&amp;da=1|0</code>: după "
+		N_("<code>POST /api/blind-keep?cheie=&lt;din sectiuni, GET /api/blind&gt;&amp;da=1|0</code>: după "
 			"căutare, un transponder nou merge (1) sau nu (0) la „Scanează canalele”"),
-		N_("<code>POST /api/oarba-televizor</code>: deschide pe televizor ecranul căutării oarbe"),
-		N_("<code>POST /api/scanare-televizor?id=&lt;entryID&gt;</code>: deschide pe televizor ecranul unei "
+		N_("<code>POST /api/blind-tv</code>: deschide pe televizor ecranul căutării oarbe"),
+		N_("<code>POST /api/scan-tv?id=&lt;entryID&gt;</code>: deschide pe televizor ecranul unei "
 			"intrări din cele două secțiuni"),
-		N_("<code>GET /api/antena?lat=&lt;grade&gt;&amp;lon=&lt;grade&gt;</code>: tunerele, LNB-ul, "
+		N_("<code>GET /api/antenna?lat=&lt;grade&gt;&amp;lon=&lt;grade&gt;</code>: tunerele, LNB-ul, "
 			"semnalul canalului curent și unghiurile antenei spre fiecare satelit (numai citire)"),
 		N_("<code>GET /api/lnb?slot=N</code>: LNB-urile tunerului, cu valorile, alegerile și „Probă de "
 			"calcul” (numai citire)"),
 		N_("<code>POST /api/lnb-plan</code>: ce s-ar schimba pentru câmpurile trimise "
 			"(<code>l_&lt;lnb&gt;_&lt;câmp&gt;</code>), sau pentru „Ce era înainte” cu "
 			"<code>fel=inainte</code>; nu scrie nimic"),
-		N_("<code>POST /api/lnb-aplica</code>: aplică planul văzut (<code>semn=</code>), verifică semnalul "
+		N_("<code>POST /api/lnb-apply</code>: aplică planul văzut (<code>semn=</code>), verifică semnalul "
 			"și așteaptă răspunsul 60 de secunde"),
-		N_("<code>POST /api/lnb-raspuns?raspuns=pastrez|revin</code>: răspunsul la „Păstrezi noile setări?”"),
-		N_("<code>GET /api/lnb-stare</code>: verificarea semnalului, întrebarea și secundele rămase"),
+		N_("<code>POST /api/lnb-response?raspuns=pastrez|revin</code>: răspunsul la „Păstrezi noile setări?”"),
+		N_("<code>GET /api/lnb-state</code>: verificarea semnalului, întrebarea și secundele rămase"),
 		N_("<code>GET /api/unicable</code>: LNB-urile Unicable (I și II, JESS) ale tunerelor, cu rândurile lor: "
 			"produsul, banda de utilizator și frecvențele (numai citire)"),
-		N_("<code>POST /api/unicable-seteaza?slot=N&amp;lnb=L&amp;camp=&lt;câmp&gt;&amp;valoare=&lt;valoare&gt;</code>: "
+		N_("<code>POST /api/unicable-set?slot=N&amp;lnb=L&amp;camp=&lt;câmp&gt;&amp;valoare=&lt;valoare&gt;</code>: "
 			"schimbă un rând Unicable; canalul se oprește pentru aplicare și se reia singur"),
-		N_("<code>GET /api/gasire-semnal</code>: tunerele, sateliții, transponderul de la care pornește "
+		N_("<code>GET /api/find-signal</code>: tunerele, sateliții, transponderul de la care pornește "
 			"măsurarea și starea ei"),
-		N_("<code>GET /api/gasire-semnal-transpondere?slot=N&amp;poz=P</code>: transponderele unui satelit"),
-		N_("<code>GET /api/gasire-semnal-stare</code>: nivelul, calitatea, BER-ul și verdictul măsurării"),
-		N_("<code>POST /api/gasire-semnal-porneste</code>, <code>-reacordeaza</code>, "
+		N_("<code>GET /api/find-signal-transponders?slot=N&amp;poz=P</code>: transponderele unui satelit"),
+		N_("<code>GET /api/find-signal-state</code>: nivelul, calitatea, BER-ul și verdictul măsurării"),
+		N_("<code>POST /api/find-signal-start</code>, <code>-reacordeaza</code>, "
 			"<code>-opreste</code>: pornește, acordează din nou sau oprește măsurarea"),
-		N_("<code>GET /api/motor-comenzi</code>: tunerele cu motor, sateliții și starea comenzilor"),
-		N_("<code>GET /api/motor-comenzi?urma=N</code>: urma comenzilor trimise motorului (ultimele N, "
+		N_("<code>GET /api/motor-commands</code>: tunerele cu motor, sateliții și starea comenzilor"),
+		N_("<code>GET /api/motor-commands?urma=N</code>: urma comenzilor trimise motorului (ultimele N, "
 			"implicit 100, cel mult 500, cele mai noi întâi): ora, comanda, unghiul, cine a cerut-o "
 			"(televizorul, ecranul sau pagina motorului, Găsire semnal, reacordarea), poziția crezută de "
 			"receptor; numai citire, din <code>/home/root/logs/hds-motor.log</code>"),
-		N_("<code>POST /api/motor-comanda?actiune=&lt;comanda&gt;</code>: pas, mișcare fără oprire, poziții "
+		N_("<code>POST /api/motor-command?actiune=&lt;comanda&gt;</code>: pas, mișcare fără oprire, poziții "
 			"memorate, mergi la satelit, limite, oprire"),
-		N_("<code>GET /api/locul[?tara=RO]</code>: locul antenei pentru motorul USALS, țările și orașele "
+		N_("<code>GET /api/location[?tara=RO]</code>: locul antenei pentru motorul USALS, țările și orașele "
 			"unei țări (tabelul din imagine)"),
-		N_("<code>POST /api/locul-seteaza</code>: locul antenei din tabel (<code>tara</code>, "
+		N_("<code>POST /api/location-set</code>: locul antenei din tabel (<code>tara</code>, "
 			"<code>oras</code>) sau scris (<code>lat</code>, <code>lon</code>, grade, nord și est pozitive)"),
-		N_("<code>POST /api/locul-internet</code>, <code>GET /api/locul-internet-stare</code>: locul "
+		N_("<code>POST /api/location-internet</code>, <code>GET /api/location-internet-state</code>: locul "
 			"antenei aflat după adresa de internet a receptorului, de serverul HD Satelit, numai din browserul "
 			"conectat; locul găsit se scrie singur, fără întrebare (cu <code>singur=1</code> numai cât locul e cel "
 			"după internet)"),
-		N_("<code>GET /api/limbi</code>: limba sunetului și a subtitrărilor: cele 7 setări cu alegerile "
+		N_("<code>GET /api/languages</code>: limba sunetului și a subtitrărilor: cele 7 setări cu alegerile "
 			"lor, ce se ține minte pe canalul de acum și canalele cu alegeri de mână"),
 		N_("<code>POST "
-			"/api/limbi-seteaza?audio1=..&amp;audio2=..&amp;audio3=..&amp;fara_subtitrari=0|1&amp;sub1=..&amp;sub2=..&amp;sub3=..&amp;tradu_orice=0|1</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>/api/limbi</code>; <code>tradu_orice</code> = „Tradu automat din orice subtitrare disponibilă”, contează cu traducerea subtitrărilor pornită) și le aplică pe canalul de acum"),
-		N_("<code>POST /api/limbi-uita?cheie=&lt;cheia canalului&gt;</code>, <code>POST "
-			"/api/limbi-uita-toate?confirmat=1</code>: uită alegerile de mână ale unui canal sau ale tuturor"),
-		N_("<code>GET /api/limba-interfata</code>: limba meniurilor de acum și lista limbilor, cu numele de "
+			"/api/languages-set?audio1=..&amp;audio2=..&amp;audio3=..&amp;fara_subtitrari=0|1&amp;sub1=..&amp;sub2=..&amp;sub3=..&amp;tradu_orice=0|1</code>: schimbă și salvează oricare dintre ele (valorile exacte sunt în <code>/api/languages</code>; <code>tradu_orice</code> = „Tradu automat din orice subtitrare disponibilă”, contează cu traducerea subtitrărilor pornită) și le aplică pe canalul de acum"),
+		N_("<code>POST /api/languages-forget?cheie=&lt;cheia canalului&gt;</code>, <code>POST "
+			"/api/languages-forget-all?confirmat=1</code>: uită alegerile de mână ale unui canal sau ale tuturor"),
+		N_("<code>GET /api/language-interface</code>: limba meniurilor de acum și lista limbilor, cu numele de "
 			"pe televizor"),
-		N_("<code>POST /api/limba-interfata-seteaza?limba=ro_RO</code>: schimbă limba meniurilor și o "
+		N_("<code>POST /api/language-interface-set?limba=ro_RO</code>: schimbă limba meniurilor și o "
 			"salvează, ca OK în ecranul limbii de pe televizor"),
-		N_("<code>GET /api/temporizatoare</code>: înregistrările programate (aceeași ordine, stare și "
+		N_("<code>GET /api/timers</code>: înregistrările programate (aceeași ordine, stare și "
 			"detalii ca pe televizor), locul înregistrărilor și spațiul liber"),
 		N_("<code>POST "
-			"/api/temporizatoare-adauga?ref=&lt;canal&gt;&amp;zi=AAAA-LL-ZZ&amp;inceput=HH:MM&amp;sfarsit=HH:MM&amp;nume=..&amp;doar_comuta=0|1</code>: pune o înregistrare (sau doar schimbarea canalului); la suprapunere nu pune nimic și spune cu ce se suprapune"),
-		N_("<code>POST /api/temporizatoare-sterge?id=..&amp;confirmat=1</code>, <code>POST "
-			"/api/temporizatoare-opreste?id=..&amp;oprit=1|0</code>, <code>POST "
-			"/api/temporizatoare-curata?confirmat=1</code>: șterge una, o oprește sau o pornește din nou, "
+			"/api/timers-add?ref=&lt;canal&gt;&amp;zi=AAAA-LL-ZZ&amp;inceput=HH:MM&amp;sfarsit=HH:MM&amp;nume=..&amp;doar_comuta=0|1</code>: pune o înregistrare (sau doar schimbarea canalului); la suprapunere nu pune nimic și spune cu ce se suprapune"),
+		N_("<code>POST /api/timers-delete?id=..&amp;confirmat=1</code>, <code>POST "
+			"/api/timers-stop?id=..&amp;oprit=1|0</code>, <code>POST "
+			"/api/timers-clean?confirmat=1</code>: șterge una, o oprește sau o pornește din nou, "
 			"șterge cele terminate"),
 		N_("<code>POST "
-			"/api/temporizatoare-modifica?id=..&amp;zi=..&amp;inceput=..&amp;sfarsit=..&amp;repetare=o_data|zilnic|luni_vineri|zile&amp;zile=0,1,..&amp;dupa=nimic|asteptare|oprire|automat&amp;loc=..</code>: aceleași câmpuri ca fereastra de pe televizor, cu aceeași verificare a suprapunerii; <code>POST /api/temporizatoare-opreste?id=..&amp;alegere=stoponlycurrent|stopall|stoponlycoming</code>: una repetată care merge acum"),
-		N_("<code>GET /api/temporizatoare-jurnal?id=..</code>, <code>POST "
-			"/api/temporizatoare-jurnal-goleste?id=..&amp;confirmat=1</code>: jurnalul unei înregistrări, pe "
+			"/api/timers-edit?id=..&amp;zi=..&amp;inceput=..&amp;sfarsit=..&amp;repetare=o_data|zilnic|luni_vineri|zile&amp;zile=0,1,..&amp;dupa=nimic|asteptare|oprire|automat&amp;loc=..</code>: aceleași câmpuri ca fereastra de pe televizor, cu aceeași verificare a suprapunerii; <code>POST /api/timers-stop?id=..&amp;alegere=stoponlycurrent|stopall|stoponlycoming</code>: una repetată care merge acum"),
+		N_("<code>GET /api/timers-log?id=..</code>, <code>POST "
+			"/api/timers-log-clear?id=..&amp;confirmat=1</code>: jurnalul unei înregistrări, pe "
 			"înțelesul oricui, cu mesajul tehnic; golirea lui"),
-		N_("<code>GET /api/telecomenzi</code>: telecomenzile asociate, tastele lor și captura paginii "
+		N_("<code>GET /api/remotes</code>: telecomenzile asociate, tastele lor și captura paginii "
 			"(cititorul, proba, asocierea)"),
-		N_("<code>POST /api/telecomenzi-captura?fel=cititor|proba|proba-noua|asociere|oprit</code>: "
+		N_("<code>POST /api/remotes-capture?fel=cititor|proba|proba-noua|asociere|oprit</code>: "
 			"pornește sau oprește captura paginii (cititorul și proba numai ascultă, cel mult 2 minute)"),
 		N_("<code>POST "
-			"/api/telecomenzi-asociere?pas=inapoi|sari|gata|continua|anuleaza|proba|inchide&amp;pastreaza=0|1</code>: pașii asocierii unei telecomenzi noi"),
+			"/api/remotes-pairing?pas=inapoi|sari|gata|continua|anuleaza|proba|inchide&amp;pastreaza=0|1</code>: pașii asocierii unei telecomenzi noi"),
 		N_("<code>POST "
-			"/api/telecomenzi-schimba?actiune=activa|neasociate|redenumeste|sterge-tasta|sterge|sterge-tot&amp;id=..&amp;cod=..&amp;nume=..&amp;confirmat=1</code>: aceleași schimbări ca în lista de pe televizor"),
-		N_("<code>GET /api/telecomenzi-export?format=json|csv</code>: codurile telecomenzii receptorului și "
+			"/api/remotes-change?actiune=activa|neasociate|redenumeste|sterge-tasta|sterge|sterge-tot&amp;id=..&amp;cod=..&amp;nume=..&amp;confirmat=1</code>: aceleași schimbări ca în lista de pe televizor"),
+		N_("<code>GET /api/remotes-export?format=json|csv</code>: codurile telecomenzii receptorului și "
 			"ale celor asociate, pentru aplicații"),
-		N_("<code>GET /api/meniu</code>: tot meniul receptorului (tasta MENU), cu aceleași intrări ca pe "
+		N_("<code>GET /api/menu</code>: tot meniul receptorului (tasta MENU), cu aceleași intrări ca pe "
 			"televizor pentru nivelul ales"),
-		N_("<code>POST /api/meniu-televizor?id=&lt;entryID&gt;</code>: deschide pe televizor ecranul unei "
+		N_("<code>POST /api/menu-tv?id=&lt;entryID&gt;</code>: deschide pe televizor ecranul unei "
 			"intrări (nu oprirea sau repornirea)"),
-		N_("<code>GET /api/setari</code>: ecranele de setări din meniu; cu <code>id=&lt;cheie&gt;</code>, "
+		N_("<code>GET /api/receiver-settings</code>: ecranele de setări din meniu; cu <code>id=&lt;cheie&gt;</code>, "
 			"rândurile lor (aceleași ca pe televizor, cu alegerile)"),
-		N_("<code>GET /api/cauta-setari?q=&lt;text&gt;</code>: „Caută în meniu”: meniurile și setările care "
+		N_("<code>GET /api/search-settings?q=&lt;text&gt;</code>: „Caută în meniu”: meniurile și setările care "
 			"au textul în nume (fără diacritice), cu drumul din meniu, valoarea de acum și pagina web"),
-		N_("<code>POST /api/cauta-setari-televizor?cheie=&lt;cheie&gt;</code>: deschide pe televizor un "
+		N_("<code>POST /api/search-settings-tv?cheie=&lt;cheie&gt;</code>: deschide pe televizor un "
 			"rezultat al căutării, cu rândul găsit ales"),
-		N_("<code>POST /api/setari-seteaza?id=&lt;cheie&gt;&amp;r&lt;N&gt;=&lt;valoare&gt;</code>: schimbă "
+		N_("<code>POST /api/settings-set?id=&lt;cheie&gt;&amp;r&lt;N&gt;=&lt;valoare&gt;</code>: schimbă "
 			"și salvează rândurile trimise (o valoare greșită nu schimbă nimic; la o alegere multiplă, ca "
 			"vitezele de derulare, alegerile despărțite prin virgulă, de pildă <code>r20=2,8,16</code>; gol "
 			"= nicio alegere)"),
-		N_("<code>GET /api/informatii?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi</code>: "
+		N_("<code>GET /api/information?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi</code>: "
 			"ecranele „System Information”, cu aceleași texte ca pe televizor"),
-		N_("<code>GET /api/canale-buchete?fila=tv|radio</code>: listele de ales și lista pe care stă "
+		N_("<code>GET /api/channels-bouquets?fila=tv|radio</code>: listele de ales și lista pe care stă "
 			"televizorul"),
 		N_("<code>GET "
-			"/api/canale-lista?fila=&amp;buchet=&amp;text=&amp;&lt;grupă&gt;=v1,v2&amp;de_la=&amp;cate=</code>: rândurile, pe pagini de cel mult 200, cu grupele de filtre și numerele lor"),
-		N_("<code>GET /api/canale-epg?refs=r1,r2</code>: emisiunea de acum și cea următoare, cel mult 50 de "
+			"/api/channels-list?fila=&amp;buchet=&amp;text=&amp;&lt;grupă&gt;=v1,v2&amp;de_la=&amp;cate=</code>: rândurile, pe pagini de cel mult 200, cu grupele de filtre și numerele lor"),
+		N_("<code>GET /api/channels-epg?refs=r1,r2</code>: emisiunea de acum și cea următoare, cel mult 50 de "
 			"canale"),
-		N_("<code>GET /api/canale-acum</code>: canalul de pe televizor"),
-		N_("<code>POST /api/canale-porneste?fila=&amp;buchet=&amp;ref=</code>: pornește canalul prin lista "
+		N_("<code>GET /api/channels-now</code>: canalul de pe televizor"),
+		N_("<code>POST /api/channels-start?fila=&amp;buchet=&amp;ref=</code>: pornește canalul prin lista "
 			"de pe televizor"),
-		N_("<code>GET /api/canale-sigla?p=&lt;nume&gt;</code>: sigla canalului; la listele de canale, 503 "
+		N_("<code>GET /api/channels-logo?p=&lt;nume&gt;</code>: sigla canalului; la listele de canale, 503 "
 			"când receptorul are prea multe cereri în lucru și 504 când nu termină în 10 s"),
-		N_("<code>GET /api/stocare</code>: locul înregistrărilor, spațiul liber și discurile conectate"),
-		N_("<code>POST /api/stocare-foloseste?punct=/media/usb</code>: folosește discul pentru înregistrări "
+		N_("<code>GET /api/storage</code>: locul înregistrărilor, spațiul liber și discurile conectate"),
+		N_("<code>POST /api/storage-use?punct=/media/usb</code>: folosește discul pentru înregistrări "
 			"(face dosarul movie, fără formatare)"),
-		N_("<code>GET /api/subtitrari-film</code>: filmul care merge, subtitrările lui, întârzierea, "
+		N_("<code>GET /api/subtitles-movie</code>: filmul care merge, subtitrările lui, întârzierea, "
 			"codarea și cadrele pe secundă"),
-		N_("<code>POST /api/subtitrari-film-alege?id=&lt;id&gt;|oprit</code>, <code>POST "
-			"/api/subtitrari-film-intarziere?ms=N</code> (sau <code>pas=</code>), <code>POST "
-			"/api/subtitrari-film-codare?cod=..</code>, <code>POST /api/subtitrari-film-fps?fps=..</code>: "
+		N_("<code>POST /api/subtitles-movie-select?id=&lt;id&gt;|oprit</code>, <code>POST "
+			"/api/subtitles-movie-delay?ms=N</code> (sau <code>pas=</code>), <code>POST "
+			"/api/subtitles-movie-encoding?cod=..</code>, <code>POST /api/subtitles-movie-fps?fps=..</code>: "
 			"aceleași alegeri ca tasta SUB la un film din fișier"),
 		N_("<code>GET /api/teletext?pagina=N&amp;sub=S&amp;ascuns=0|1&amp;copie=&lt;ref&gt;</code>: o "
 			"pagină de teletext, ca pe televizor la tasta TEXT: cele 25 de rânduri a câte 40 de celule "
@@ -5454,84 +5560,84 @@ TEXTE_PAGINA = {
 			"Teletext neted, <code>optiuni</code> = conturul literelor, umbra literelor și formele în relief "
 			"(<code>contur</code>, <code>umbra</code>, <code>relief</code>, ca pe televizor). Pagina lipsă: "
 			"<code>gasita</code> fals și mesajul că se caută"),
-		N_("<code>GET /api/teletext-copii</code> (cu <code>?canale=1</code> și canalele care au teletext): "
+		N_("<code>GET /api/teletext-backups</code> (cu <code>?canale=1</code> și canalele care au teletext): "
 			"copiile de teletext salvate (canalul, data, paginile, mărimea), dosarul, spațiul folosit și cel "
 			"ales, urmăritorul (caruselul canalului de acum, reîmprospătarea în lucru) și setările"),
-		N_("<code>POST /api/teletext-salveaza</code>, <code>POST /api/teletext-sterge?ref=</code>, "
-			"<code>POST /api/teletext-reimprospateaza?ref=</code> (receptorul trece pe canal, așteaptă o "
+		N_("<code>POST /api/teletext-save</code>, <code>POST /api/teletext-delete?ref=</code>, "
+			"<code>POST /api/teletext-refresh?ref=</code> (receptorul trece pe canal, așteaptă o "
 			"trecere completă a teletextului, face copia și se întoarce la canalul de dinainte; răspunde pe "
 			"loc), <code>POST "
-			"/api/teletext-setari?hd=0|1&amp;contur=0|1&amp;umbra=0|1&amp;relief=0|1&amp;copie_automata=0|1&amp;spatiu=5|10|20|50|100</code> (<code>hd</code> = Teletext neted): aceleași alegeri ca meniul teletextului de pe televizor"),
-		N_("<code>GET /api/teletext-descarca?ref=&lt;ref&gt;&amp;fel=html|date</code> (fără "
+			"/api/teletext-settings?hd=0|1&amp;contur=0|1&amp;umbra=0|1&amp;relief=0|1&amp;copie_automata=0|1&amp;spatiu=5|10|20|50|100</code> (<code>hd</code> = Teletext neted): aceleași alegeri ca meniul teletextului de pe televizor"),
+		N_("<code>GET /api/teletext-download?ref=&lt;ref&gt;&amp;fel=html|date</code> (fără "
 			"<code>ref</code>: canalul de acum): <code>date</code> = fișierul copiei (.ttx, comprimat), "
 			"<code>html</code> = o singură pagină HTML cu toate paginile, care se citește fără receptor"),
-		N_("<code>GET /api/filme</code>: filmul care merge (poziția, lungimea, starea, locul ținut minte, "
-			"mesajul de refuz) și setările filmelor; <code>GET /api/filme-lista</code>: filmele din dosarul "
+		N_("<code>GET /api/movies</code>: filmul care merge (poziția, lungimea, starea, locul ținut minte, "
+			"mesajul de refuz) și setările filmelor; <code>GET /api/movies-list</code>: filmele din dosarul "
 			"listei de filme, cu locul rămas"),
-		N_("<code>POST /api/filme-comanda?fa=pauza|redare|inainte|inapoi</code>, "
+		N_("<code>POST /api/movies-command?fa=pauza|redare|inainte|inapoi</code>, "
 			"<code>?fa=salt&amp;secunde=-60</code>, <code>?fa=la&amp;secunde=N</code>, <code>POST "
-			"/api/filme-seteaza?pornire=&amp;oprire=&amp;sfarsit=</code>, <code>POST "
-			"/api/filme-porneste?cale=..&amp;de_la=loc|inceput</code>: aceleași comenzi ca pe telecomandă în "
+			"/api/movies-set?pornire=&amp;oprire=&amp;sfarsit=</code>, <code>POST "
+			"/api/movies-start?cale=..&amp;de_la=loc|inceput</code>: aceleași comenzi ca pe telecomandă în "
 			"player și în lista de filme"),
-		N_("<code>GET /api/descarcare-subtitrari</code> și <code>POST "
-			"/api/descarcare-subtitrari-cauta</code>, <code>-descarca</code>, <code>-aplica</code>, "
+		N_("<code>GET /api/download-subtitles</code> și <code>POST "
+			"/api/download-subtitles-search</code>, <code>-descarca</code>, <code>-aplica</code>, "
 			"<code>-verifica</code>, <code>-conturi</code>: descărcarea subtitrărilor (numele, parolele și "
 			"cheile numai în corpul cererii); pe un canal TV sau la o înregistrare și <code>-film</code> "
 			"(<code>fapta=identifica|alege|titlu|local</code>: filmul din ghid, identificat în Wikidata) și "
 			"<code>-potrivire</code> "
 			"(<code>fapta=urmatoarea|dinainte|plus|minus|reclama|acum|viteza|opreste</code>: potrivirea "
 			"subtitrării pe canal)"),
-		N_("<code>GET /api/import-surse?cauta=1</code>: copiile de canale și setări găsite pe stick-uri și "
+		N_("<code>GET /api/import-sources?cauta=1</code>: copiile de canale și setări găsite pe stick-uri și "
 			"pe receptor, starea căutării și a importului"),
 		N_("<code>POST "
 			"/api/import?sursa=&lt;id&gt;&amp;canale=1&amp;tunere=1&amp;temporizatoare=0&amp;generale=0</code>: pornește importul (întâi copia de siguranță)"),
-		N_("<code>POST /api/import-alta-imagine?raspuns=da|nu|ascunde</code>: răspunsul la întrebarea de la "
+		N_("<code>POST /api/import-other-image?raspuns=da|nu|ascunde</code>: răspunsul la întrebarea de la "
 			"prima pornire (canalele și setările din altă imagine, găsite pe stick sau disc); starea în "
-			"<code>/api/import-surse</code> (<code>alta_imagine</code>)"),
-		N_("<code>GET /api/liste-implicite</code>: listele de canale gata făcute și drumurile spre scanare "
+			"<code>/api/import-sources</code> (<code>alta_imagine</code>)"),
+		N_("<code>GET /api/lists-defaults</code>: listele de canale gata făcute și drumurile spre scanare "
 			"și import"),
-		N_("<code>GET /api/radio</code>, <code>GET /api/radio-benzi</code>: postul de radio care merge, cu "
+		N_("<code>GET /api/radio</code>, <code>GET /api/radio-bands</code>: postul de radio care merge, cu "
 			"textele ecranului radio; barele și nivelul sunetului"),
 		N_("<code>POST "
-			"/api/radio-seteaza?ecran=0|1&amp;vizualizator=..&amp;culori=..&amp;bare=..&amp;cadre=..&amp;odihna=..&amp;epg=..&amp;bara_la_zap=0|1</code>: setările ecranului radio"),
-		N_("<code>POST /api/radio-urmatoarea?ce=vizualizator|culori</code>: vizualizarea sau culorile "
+			"/api/radio-set?ecran=0|1&amp;vizualizator=..&amp;culori=..&amp;bare=..&amp;cadre=..&amp;odihna=..&amp;epg=..&amp;bara_la_zap=0|1</code>: setările ecranului radio"),
+		N_("<code>POST /api/radio-next?ce=vizualizator|culori</code>: vizualizarea sau culorile "
 			"următoare (ca tastele galbenă și albastră pe ecranul radio)"),
-		N_("<code>GET /api/ghid?ref=&amp;de_la=&amp;cate=</code>, <code>GET "
-			"/api/ghid-emisiune?ref=&amp;id=</code>: ghidul unui canal (fără <code>ref</code>, canalul de pe "
+		N_("<code>GET /api/guide?ref=&amp;de_la=&amp;cate=</code>, <code>GET "
+			"/api/guide-programme?ref=&amp;id=</code>: ghidul unui canal (fără <code>ref</code>, canalul de pe "
 			"televizor) și o emisiune cu descrierile"),
-		N_("<code>POST /api/ghid-temporizator?ref=&amp;id=&amp;fel=inregistrare|comutare|scoate</code>: "
+		N_("<code>POST /api/guide-timer?ref=&amp;id=&amp;fel=inregistrare|comutare|scoate</code>: "
 			"pune sau scoate înregistrarea unei emisiuni (409 la suprapunere)"),
-		N_("<code>GET /api/ecran-negru</code>, <code>GET /api/ecran-negru-flux</code>: mesajul de pe "
+		N_("<code>GET /api/screen-black</code>, <code>GET /api/screen-black-stream</code>: mesajul de pe "
 			"ecranul negru (de ce nu se vede imaginea) și analiza fluxului canalului"),
-		N_("<code>POST /api/ecran-negru-fapta?fapta=&lt;id&gt;|ascunde</code>: fapta mesajului de acum, pe "
+		N_("<code>POST /api/screen-black-operation?fapta=&lt;id&gt;|ascunde</code>: fapta mesajului de acum, pe "
 			"televizor, sau ascunderea lui"),
 		N_("<code>GET /api/standby-tv</code>: ieșirea HDMI în standby (oprită sau pornită, oprirea din nou "
 			"după aprinderea televizorului) și starea CEC"),
-		N_("<code>GET /api/acces-canal</code>: accesul canalului care rulează (criptat sau liber), "
+		N_("<code>GET /api/access-channel</code>: accesul canalului care rulează (criptat sau liber), "
 			"sistemele, CAID-urile și ce decriptează modulul acum"),
-		N_("<code>GET /api/stare-retea</code>: legătura cu routerul și internetul (cablu sau Wi-Fi, "
+		N_("<code>GET /api/state-network</code>: legătura cu routerul și internetul (cablu sau Wi-Fi, "
 			"treptele semnalului Wi-Fi, internetul merge, routerul nu are internet sau receptorul nu e "
 			"conectat la router), cu desenul pictogramei și textul ei, ca pictograma din bara de pe televizor"),
-		N_("<code>GET /api/pasi-decriptare</code>: pașii decriptării canalului de pe televizor (cererea "
+		N_("<code>GET /api/steps-decryption</code>: pașii decriptării canalului de pe televizor (cererea "
 			"către modulul de acces, răspunsurile și timpul lor, imaginea decriptată, mesajele modulului "
 			"CI), numai cu setarea Arată pașii decriptării pornită"),
-		N_("<code>POST /api/ecran-sterge?sursa=galerie|propriu&amp;id=..</code>, <code>POST "
-			"/api/ecran-la-loc</code>: șterge un ecran de pornire din galerie (nu cel din fabrică și nici "
+		N_("<code>POST /api/screen-delete?sursa=galerie|propriu&amp;id=..</code>, <code>POST "
+			"/api/screen-at-location</code>: șterge un ecran de pornire din galerie (nu cel din fabrică și nici "
 			"cel pus) sau pune la loc ecranele șterse"),
-		N_("<code>GET /api/egalizator</code>: egalizatorul posturilor de radio: pornit sau oprit, benzile, "
+		N_("<code>GET /api/equalizer</code>: egalizatorul posturilor de radio: pornit sau oprit, benzile, "
 			"presetarea, modul de noapte, reglajele postului de acum și dacă merge la acest post; <code>POST "
-			"/api/egalizator-seteaza</code>: schimbă și aplică pe loc"),
-		N_("<code>GET /api/licente</code>, <code>GET /api/licente-text?id=..</code>: programele din imagine "
+			"/api/equalizer-set</code>: schimbă și aplică pe loc"),
+		N_("<code>GET /api/licences</code>, <code>GET /api/licences-text?id=..</code>: programele din imagine "
 			"cu licența fiecăruia și textul unei licențe"),
-		N_("<code>GET /api/mod-sigur</code>, <code>POST /api/mod-sigur-alege</code>, <code>GET "
-			"/api/mod-sigur-brut?pagina=&lt;n&gt;</code>: modul sigur (opririle interfeței, alegerile de "
+		N_("<code>GET /api/safe-mode</code>, <code>POST /api/safe-mode-select</code>, <code>GET "
+			"/api/safe-mode-raw?pagina=&lt;n&gt;</code>: modul sigur (opririle interfeței, alegerile de "
 			"după ele) și fișierele lui ca text"),
-		N_("<code>GET /api/paza-model</code>: paza de model (receptorul pentru care e făcută imaginea și "
-			"amprenta acestuia); <code>GET /api/actualizare-pachete</code>: pachetele de actualizare găsite "
+		N_("<code>GET /api/protection-model</code>: paza de model (receptorul pentru care e făcută imaginea și "
+			"amprenta acestuia); <code>GET /api/update-packages</code>: pachetele de actualizare găsite "
 			"și verdictul pazei pentru fiecare"),
-		N_("<code>GET /api/actualizari</code>, <code>POST /api/actualizari-cauta</code>, <code>POST "
-			"/api/actualizari-instaleaza?actualizare=&lt;n&gt;</code>, <code>POST "
-			"/api/actualizari-zilnic?zilnic=0|1</code>, <code>POST /api/actualizari-reporneste</code>: "
+		N_("<code>GET /api/updates</code>, <code>POST /api/updates-search</code>, <code>POST "
+			"/api/updates-install?actualizare=&lt;n&gt;</code>, <code>POST "
+			"/api/updates-daily?zilnic=0|1</code>, <code>POST /api/updates-restart</code>: "
 			"actualizările prin pachete de pe stb.hdsatelit.com (starea, căutarea, instalarea, verificarea "
 			"zilnică, repornirea interfeței după instalare)"),
 		N_("Acces"),
@@ -5649,6 +5755,7 @@ TEXTE_PAGINA = {
 		N_("Numele e cel din pachetul lui."),
 		N_("Numele e cel al programului care rulează."),
 		N_("Interfața web"),
+		N_("Terminal"),
 		N_("portul"),
 		N_("conexiune criptată"),
 		N_("cere parolă"),

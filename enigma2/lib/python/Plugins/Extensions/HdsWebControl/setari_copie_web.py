@@ -10,9 +10,9 @@
 # repornirea interfetei, dupa care tools/enigma2.sh le uneste peste settings.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/setari-din-copie              starea (numere si texte; niciodata cheile sau valorile)
-#   POST /api/setari-din-copie-reporneste   reporneste interfata (TryQuitMainloop 3, ca din meniu)
-#   GET  /setari-din-copie                  pagina
+#   GET  /api/settings-from-backup              starea (numere si texte; niciodata cheile sau valorile)
+#   POST /api/settings-from-backup-restart   reporneste interfata (TryQuitMainloop 3, ca din meniu)
+#   GET  /settings-from-backup                  pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; citirea e scurta (un fisier mic si doua stat). Fisierul nu
 # importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (M).
@@ -36,7 +36,7 @@ def _m(M=None):
 
 
 def stare(M=None):
-	"""Pentru GET /api/setari-din-copie."""
+	"""Pentru GET /api/settings-from-backup."""
 	M = _m(M)
 	st = M.stare()
 	return {
@@ -49,7 +49,7 @@ def stare(M=None):
 
 
 def reporneste(sesiune):
-	"""POST /api/setari-din-copie-reporneste: aceeasi repornire ca /api/accel-reporneste."""
+	"""POST /api/settings-from-backup-restart: aceeasi repornire ca /api/acceleration-restart."""
 	from .accel_web import reporneste as _reporneste
 	return _reporneste(sesiune)
 
@@ -59,7 +59,7 @@ def rute(baza, resource, M=None, sesiune=None):
 	`sesiune` e o functie care intoarce sesiunea enigma2 (plugin._sesiune se pune abia la pornirea sesiunii)."""
 
 	class StareResource(baza):
-		"""GET /api/setari-din-copie: numai citire."""
+		"""GET /api/settings-from-backup: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -80,21 +80,21 @@ def rute(baza, resource, M=None, sesiune=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /setari-din-copie: pagina „Setările importate”."""
+		"""GET /settings-from-backup: pagina „Setările importate”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"setari-din-copie": StareResource(),
-		b"setari-din-copie-reporneste": ReporniresResource(),
+		b"settings-from-backup": StareResource(),
+		b"settings-from-backup-restart": ReporniresResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic si /accel."""
+	"""Aceeasi poarta ca /watchdog si /acceleration."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -176,7 +176,7 @@ function arata(d){
   $("reporneste").disabled = !d.asteapta;
 }
 function citeste(){
-  return cerere("/api/setari-din-copie").then(function(d){
+  return cerere("/api/settings-from-backup").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi starea."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -185,7 +185,7 @@ function citeste(){
 $("reporneste").addEventListener("click", function(){
   $("reporneste").disabled = true;
   mesaj("Se repornește interfața...");
-  cerere("/api/setari-din-copie-reporneste", "POST").then(function(d){
+  cerere("/api/settings-from-backup-restart", "POST").then(function(d){
     mesaj(d.message, !d.result);
     if(d.result){ setTimeout(function(){ location.reload(); }, 15000); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });

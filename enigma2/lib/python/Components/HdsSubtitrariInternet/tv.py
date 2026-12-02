@@ -5,7 +5,7 @@
 # tv.py: subtitrari de pe internet pe un canal TV in direct si pe o inregistrare .ts (serviciul DVB,
 # lib/service/servicedvb.cpp), pentru filmele date fara subtitrare.
 #
-# DRUMUL (tasta SUB > "Caută subtitrări pe internet", sau pagina web /descarcare-subtitrari):
+# DRUMUL (tasta SUB > "Caută subtitrări pe internet", sau pagina web /download-subtitles):
 # 1. filmul de acum din EIT (canal: emisiunea care merge; inregistrare: emisiunea din .eit), identificat in Wikidata
 #    fara cheie (identificare.py): ID-ul IMDb, titlul original, anul; omul alege cand nu e sigur sau scrie titlul;
 # 2. cautarea la sursele imaginii dupa ID (lucru.py, surse/*), plus fisierele deja pe receptor (descarcate inainte pentru

@@ -542,7 +542,7 @@ class Network:
 		# HDSatelit (support session 906594, Realtek RTL8822CU on SF8008): ifdown/ifup does not reinitialise the chip of a
 		# USB WiFi adapter (the driver closes and opens it with the chip left powered), so a chip gone deaf only came back
 		# after rebooting the receiver. Here the chip of every USB WiFi adapter is started again between stop and start
-		# (tools/hds-wifi-reporneste.py: driver unbind and bind, firmware loaded again); the web page /retea goes through
+		# (tools/hds-wifi-reporneste.py: driver unbind and bind, firmware loaded again); the web page /network goes through
 		# this same function. The WiFi watchdog (Components/HdsPazaWifi.py) starts its countdown again.
 		hdsWifi = []
 		try:

@@ -4,7 +4,7 @@
 """Modulele de acces instalate pe receptor: lista, alegerea, pornirea, oprirea si repornirea lor. Doar in imaginea
 HDSatelit.
 
-Il folosesc ecranul „Module de acces condiționat” (Screens/CamSetup.py) si pagina web /acces-conditionat
+Il folosesc ecranul „Module de acces condiționat” (Screens/CamSetup.py) si pagina web /conditional-access
 (Plugins/Extensions/HdsWebControl/acces_conditionat_web.py). Citirea (felurile, scripturile instalate, legatura aleasa,
 ce proces porneste un script) vine din Components/HdsInterfeteCam.py; aici se adauga numai ce schimba ceva: legatura
 aleasa si comenzile scripturilor.
@@ -869,7 +869,7 @@ def interfata_modul(sistem, pids, cale_script=None, citite=None):
 def interfete_web(sistem=None, stari=None):
 	"""Modulele active care au interfata web: [{fel, sufix, versiune, eticheta, protocol, port}], portul/protocolul din
 	configurarea lor, fara conexiuni. Se cheama pe un fir separat. O singura sursa pentru ecran, pagina Acces
-	condiționat, prima pagina web si bara de sus (GET /api/acces-conditionat-interfete); adresa o face fiecare din
+	condiționat, prima pagina web si bara de sus (GET /api/conditional-access-interfaces); adresa o face fiecare din
 	adresa receptorului: <protocol>://<gazda>:<port>/. Intai modulele din lista (felurile in ordinea lor), apoi cele
 	pornite de alt program (pornite_de_alt_program): acestea au fel '', sufixul si eticheta = numele procesului si
 	pid = primul lor PID (al randului lor din ecran si din pagina Acces condiționat)."""
@@ -904,6 +904,116 @@ PANOU_PERMIS = '127.0.0.1,192.168.0.0-192.168.255.255,10.0.0.0-10.255.255.255,17
 PANOU_COPIE = '.fara-panou'
 # the configuration files whose web panel is httpport in [webif] (OSCam and its forks, NCam), by name
 CONFIGURARI_WEBIF = ('oscam.conf', 'ncam.conf')
+
+
+def fara_dvbapi(sistem=None, stari=None):
+	"""Running OSCam/NCam with a proven active directory and missing/disabled DVB API. Worker only."""
+	_ = _tr_dvbapi
+	sistem = sistem or SistemAcces()
+	stari = feluri_de_aratat(sistem) if stari is None else stari
+	rez = []
+	for st in stari:
+		for e in st.emulatoare:
+			if not e.pids:
+				continue
+			cale = None
+			for pid in e.pids[:PROGRAME_MAXIM]:
+				try:
+					base = '/proc/%d' % pid
+					exe = sistem.legatura(base + '/exe').removesuffix(_STERS)
+					nume = next((n for n in nume_configurari_web(sistem.citeste(base + '/comm', 256).strip(), exe)
+						if n in CONFIGURARI_WEBIF), None)
+					if not nume:
+						continue
+					dosar = dosar_configurare_web(sistem.citeste(base + '/cmdline', 8192).split('\0')[1:])
+					if not dosar and e.cale:
+						dosar = dosar_ales_ultima_data(sistem, sistem.citeste(e.cale, SCRIPT_CONFIG_MAXIM))
+					if dosar:
+						cale = posixpath.join(dosar, nume)
+						break
+				except (OSError, ValueError):
+					continue
+			if not cale:
+				continue
+			randuri = _citeste_configurare(sistem, cale)
+			if randuri is None and os.path.lexists(sistem.cale(cale)):
+				continue  # unreadable or symbolic: do not offer to replace it
+			if _dvbapi_pornit(randuri or []):
+				continue
+			rez.append({'fel': st.fel, 'sufix': e.sufix, 'cale': cale,
+				'eticheta': eticheta_modul(e), 'tip': 'dvbapi',
+				'mesaj': (_('Module cannot decrypt: configuration missing in %s.') if randuri is None else
+					_('Module cannot decrypt: DVB API is disabled in %s.')) % cale})
+	return rez
+
+
+def _tr_dvbapi(text):
+	try:
+		return _(text)
+	except NameError:
+		return text
+
+
+def _dvbapi_pornit(randuri):
+	sectiune, enabled = '', ''
+	for rand in randuri:
+		r = rand.split('#', 1)[0].split(';', 1)[0].strip().lower()
+		if r.startswith('[') and r.endswith(']'):
+			sectiune = r[1:-1].strip()
+		elif sectiune == 'dvbapi' and re.match(r'^enabled\s*=', r):
+			enabled = r.split('=', 1)[1].strip()
+	return enabled == '1'
+
+
+def completeaza_dvbapi(cale, sistem=None):
+	"""Only called after an explicit action; preserve all other settings and a byte-exact backup."""
+	sistem = sistem or SistemAcces()
+	# Resolve the running module again: never accept a path supplied by the browser.
+	if not any(x['cale'] == cale for x in fara_dvbapi(sistem)):
+		return False
+	p = sistem.cale(cale)
+	randuri = _citeste_configurare(sistem, cale)
+	if randuri is None and os.path.lexists(p):
+		return False
+	noi, sectiune, exista = [], '', False
+	for rand in randuri or ['[global]', '']:
+		r = rand.split('#', 1)[0].split(';', 1)[0].strip().lower()
+		if r.startswith('[') and r.endswith(']'):
+			sectiune = r[1:-1].strip()
+			noi.append(rand)
+			if sectiune == 'dvbapi':
+				exista = True
+				noi.append('enabled = 1')
+			continue
+		if sectiune == 'dvbapi' and re.match(r'^enabled\s*=', r):
+			continue
+		noi.append(rand)
+	if not exista:
+		noi += ['', '[dvbapi]', 'enabled = 1', '']
+	try:
+		import tempfile
+		import shutil
+		dosar = os.path.dirname(p)
+		os.makedirs(dosar, exist_ok=True)
+		if os.path.realpath(dosar) != os.path.abspath(dosar):
+			return False
+		mod = os.stat(p).st_mode & 0o777 if randuri is not None else 0o600
+		copie = p + '.fara-dvbapi'
+		if randuri is not None and not os.path.lexists(copie):
+			shutil.copy2(p, copie)
+		fd, nou = tempfile.mkstemp(prefix='.hds-dvbapi-', dir=dosar)
+		try:
+			with os.fdopen(fd, 'w', encoding='utf-8', errors='surrogateescape', newline='') as f:
+				f.write('\n'.join(noi))
+			os.chmod(nou, mod)
+			os.replace(nou, p)
+		finally:
+			if os.path.exists(nou):
+				os.unlink(nou)
+	except (OSError, ValueError):
+		return False
+	_jurnal('DVB API activat in %s; modulul trebuie repornit' % cale)
+	return True
 
 
 def configurare_modul(sistem, pids, cale_script=None):
@@ -950,6 +1060,82 @@ def _citeste_configurare(sistem, cale):
 			return f.read().split('\n')
 	except (OSError, IOError, ValueError):
 		return None
+
+
+_ACCES_LOCAL_REZULTATE = {}
+
+
+def _loc_acces_local(sistem, script, pids=()):
+	"""Configurarea procesului are intaietate; altfel numai dosarul declarat de script."""
+	cale = configurare_modul(sistem, list(pids), script) if pids else None
+	if cale and posixpath.basename(cale) in ('oscam.conf', 'ncam.conf'):
+		return posixpath.dirname(cale), posixpath.basename(cale)[:-5]
+	try:
+		text = sistem.citeste(script, SCRIPT_CONFIG_MAXIM)
+	except (OSError, ValueError):
+		return None
+	dosar = dosar_ales_ultima_data(sistem, text) or dosar_configurare_din_script(text)
+	if dosar:
+		# Prefixul familiei vine din executabil/sufix, nu din fisiere straine gasite langa el.
+		_dosare, valori = _citeste_script_config(text)
+		nume = posixpath.basename(valori.get('CONF', ''))[:-5]
+		if nume not in ('oscam', 'ncam'):
+			nume = 'ncam' if 'ncam' in script.lower() else 'oscam'
+		if re.search(r'(?i)(?:oscam|ncam)', script + '\n' + text) and \
+				os.path.isfile(sistem.cale(posixpath.join(dosar, nume + '.conf'))):
+			return dosar, nume
+	return None
+
+
+def pregateste_acces_local(sistem, script):
+	"""Aceeasi potrivire ca la pornirea din rc; pe firul de lucru, inainte de script."""
+	loc = _loc_acces_local(sistem, script)
+	if loc is None:
+		return
+	m = _modul_pregatire('HdsAccesLocal')
+	# Grupurile raman comune familiei. Protocolul se potriveste numai celor trei
+	# module cunoscute: variantele vechi si programele proprii isi pastreaza protocolul.
+	sufix = posixpath.basename(script).split('.', 1)[-1].lower()
+	rez = m.potriveste(sistem.cale(loc[0]), loc[1], sistem.radacina.rstrip('/\\'),
+		nativ=sufix in ('oscam', 'oscam-emu', 'ncam'))
+	_ACCES_LOCAL_REZULTATE[(sistem.radacina, loc[0])] = rez
+	if rez:
+		_jurnal(m.text(rez))
+	return rez
+
+
+def semn_acces_local(sistem, loc):
+	"""Numai marimea si data celor trei fisiere, pentru importurile facute cu modulul pornit."""
+	rez = []
+	for ext in ('conf', 'user', 'server'):
+		try:
+			s = os.stat(sistem.cale(posixpath.join(loc[0], loc[1] + '.' + ext)))
+			rez.append((s.st_mtime_ns, s.st_size))
+		except OSError:
+			rez.append(None)
+	return tuple(rez)
+
+
+def rand_acces_local(sistem, emulator, traduce=lambda x: x):
+	"""Numai raportul fara date private. Folosit pe firul citirii ecranului si al paginii web."""
+	loc = _loc_acces_local(sistem, emulator.cale, emulator.pids)
+	if loc is None:
+		return ''
+	m = _modul_pregatire('HdsAccesLocal')
+	rez = _ACCES_LOCAL_REZULTATE.get((sistem.radacina, loc[0]))
+	if not rez or not rez.get('eroare'):
+		rez = m.citeste_stare(sistem.cale(loc[0]), sistem.radacina.rstrip('/\\'))
+	return m.text(rez, traduce)
+
+
+def argv_pregatit(sistem, fel, sufix, cuvant):
+	argv = argv_script(sistem, fel, sufix, cuvant)
+	if argv and cuvant in ('start', 'restart'):
+		try:
+			pregateste_acces_local(sistem, DOSAR_SCRIPTURI + '/' + fel + '.' + sufix)
+		except Exception:
+			_jurnal('Potrivirea accesului local nu a terminat; modulul porneste cu fisierele existente.')
+	return argv
 
 
 def _are_global(randuri):
@@ -1505,7 +1691,7 @@ class Operatie(object):
 			return
 		fel = self.fel
 		cuvant = 'start' if fel_pas == 'leaga' else actiune
-		self._pe_fir(lambda s: argv_script(s, fel, sufix, cuvant),
+		self._pe_fir(lambda s: argv_pregatit(s, fel, sufix, cuvant) if fel_pas == 'script' else argv_script(s, fel, sufix, cuvant),
 			lambda argv: self._fa_pasul(fel_pas, sufix, actiune, argv), sufix)
 
 	def _fa_pasul(self, fel_pas, sufix, actiune, argv):
@@ -1637,7 +1823,7 @@ def _dupa_operatie(rezultat):
 
 # ---------------------------------------------------------------- citirea pe un fir (0.7.7)
 # Blocajul de 4-7 s al ecranului modulelor, masurat pe doua receptoare (0.7.6, Python 3.14): o reimprospatare a ecranului
-# (la 5 s) si o cerere a paginii web /acces-conditionat (la 5 s) fac pe firul enigma2 ~1200 de apeluri de sistem (felurile,
+# (la 5 s) si o cerere a paginii web /conditional-access (la 5 s) fac pe firul enigma2 ~1200 de apeluri de sistem (felurile,
 # scripturile citite de doua ori, /proc pentru trei cautari). Singure tin 0,3-0,4 s; cat alt fir Python calculeaza (in primele
 # minute dupa pornirea interfetei, importul ghidului IPTV, HdsIptvEpg, ~3 minute la ~97%), fiecare apel asteapta lacatul Python
 # ~5 ms, deci 4,8-7,4 s. Acum: (1) o citire tine minte ce a citit (SistemCuMemorie), deci aceleasi legaturi, dosare si fisiere
@@ -1732,7 +1918,7 @@ class ModuleCitite(object):
 
 # PSC6 (TODO 17.11 15:10, MG4): pe receptor pregatirea (HdsAdaptorModule si HdsPazaScripturi: listari, citiri de scripturi, starea
 # opkg, copii) mergea pe firul enigma2 dupa orice schimbare in /etc/init.d, din reimprospatarea ecranului modulelor, din GET
-# /acces-conditionat si din Informatii despre decriptare; fiecare apel de sistem asteapta lacatul Python cat lucreaza alt fir
+# /conditional-access si din Informatii despre decriptare; fiecare apel de sistem asteapta lacatul Python cat lucreaza alt fir
 # (ghidul IPTV). Acum ea merge pe un fir (CitirePeFir), una singura odata; o schimbare vazuta cat merge se tine minte si aduce o
 # singura rulare dupa ea (oricate cereri ar veni intre timp). Pe firul enigma2 raman semn_scripturi (doua os.stat) si, la
 # sfarsit, reinstalarea automata a scripturilor sterse fara copie (HdsPazaScripturi.reinstaleaza_daca_lipsesc, eTimer-ul
@@ -1872,6 +2058,23 @@ class CitirePeFir(object):
 SEMN_NICIUNUL = '/etc/enigma2/.hds-modul-niciunul.'      # + fel
 FISIER_STIUTE = '/etc/enigma2/.hds-module-stiute.json'
 FISIER_INCERCARI = '/tmp/.hds-paza-module.json'
+def _optimizareAcces(nume):
+	try:
+		from Components.HdsSoftCsa import optimizare
+		return optimizare(nume)
+	except ImportError:
+		return False
+
+
+def _paza_fara_pid():
+	"""Contract explicit: modulul ales ramane pornit pana la Stop din imagine."""
+	try:
+		from Components.config import config
+		return bool(config.misc.hds_acces_paza_fara_pid.value)
+	except Exception:
+		return False
+
+
 PAS_PAZA_S = 15.0
 PAS_COMPLET_S = 120.0
 INCERCARI_PE_ORA = 3
@@ -2008,6 +2211,7 @@ class PazaModule(object):
 		self.generatie = None
 		self.ultima = None
 		self.in_lucru = False   # o operatie pornita de paza, pana la la_final
+		self.asteapta_legatura = False
 
 	# ------------------------------------------------ ceasul
 	def porneste(self):
@@ -2019,6 +2223,25 @@ class PazaModule(object):
 		self.ceas_pas = fabrica()
 		self.ceas_pas.callback.append(self.pas)
 		self.ceas_pas.start(int(PAS_PAZA_S * 1000), False)
+		try:
+			from enigma import eHdsAccesEvents
+			self.evenimente = eHdsAccesEvents.getInstance()
+			self.evenimente.lost.get().append(self.legatura_pierduta)
+		except (ImportError, AttributeError):
+			pass
+
+	def legatura_pierduta(self):
+		"""Soclul inchis cere confirmarea procesului, fara a porni un proces viu."""
+		if not _optimizareAcces("hds_acces_evenimente") or in_curs() is not None:
+			return
+		if self.cititor.in_curs():
+			self.asteapta_legatura = True
+			return
+		for v in self.vii.values():
+			if not any(self._viu(pid, v['exe']) for pid in v['pids']):
+				v['lipsa'] = max(v['lipsa'], 1)
+		self.acum()
+
 
 	def pas(self):
 		"""Verificarea usoara; citirea intreaga numai cand s-a schimbat ceva. Nu arunca."""
@@ -2064,6 +2287,9 @@ class PazaModule(object):
 			elif rezultat is not None and g == generatie():
 				self.semn, self.generatie, self.ultima = semn, g, self.ceas()
 				self.hotaraste(rezultat)
+			if self.asteapta_legatura:
+				self.asteapta_legatura = False
+				self.legatura_pierduta()
 		try:
 			if citire_pe_fir(sistem):
 				self.cititor.porneste(lucru, gata)
@@ -2116,9 +2342,9 @@ class PazaModule(object):
 				motiv = 'ruleaza un modul pornit de alt program'
 			elif f['pornite']:
 				motiv = 'ruleaza alt modul al felului'
-			elif not v['pid_fisier']:
+			elif not v['pid_fisier'] and not _paza_fara_pid():
 				motiv = 'fara fisier pid nu se poate deosebi caderea de oprirea voita'
-			elif not c['fisiere_pid'].get(v['pid_fisier']):
+			elif v['pid_fisier'] and not c['fisiere_pid'].get(v['pid_fisier']):
 				motiv = 'oprit curat (fisierul pid %s a fost sters)' % v['pid_fisier']
 			if motiv:
 				_jurnal("paza: %s nu mai ruleaza; nu il pornesc: %s" % (nume, motiv))
@@ -2126,7 +2352,10 @@ class PazaModule(object):
 			if not self._incercare_permisa(nume):
 				_jurnal("paza: %s a cazut, dar a fost pornit de %d ori in ultima ora: astept" % (nume, INCERCARI_PE_ORA))
 				continue
-			_jurnal("paza: %s a cazut (fisierul pid %s a ramas): il pornesc din nou" % (nume, v['pid_fisier']))
+			if v['pid_fisier']:
+				_jurnal("paza: %s a cazut (fisierul pid %s a ramas): il pornesc din nou" % (nume, v['pid_fisier']))
+			else:
+				_jurnal("paza: %s nu mai ruleaza, fara fisier pid; mentinerea pornirii este aleasa: il pornesc din nou" % nume)
 			actiuni.append(('porneste', fel, v['sufix']))
 
 	def _alegeri(self, c, actiuni):
@@ -2222,6 +2451,7 @@ def paza():
 	try:
 		if _paza[0] is None:
 			_paza[0] = PazaModule()
+			_paza[0].acum()
 		_paza[0].porneste()
 	except Exception as e:
 		_jurnal("paza: %r" % (e,))
@@ -2375,7 +2605,7 @@ def de_pornit_dupa_interfata(sistem=None, pregateste=True):
 	return rez
 
 
-def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, intarziere=INTARZIERE_INTERFATA, cititor=None):
+def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, intarziere=None, cititor=None):
 	"""Din HdsModuleLipsa.porneste (dupa crearea sesiunii, la fiecare pornire a interfetei): peste `intarziere` secunde,
 	modulele alese care nu ruleaza pornesc din nou, unul dupa altul. Daca alta comanda a modulelor ruleaza chiar atunci
 	(„ocupat”, de pilda biblioteca lipsa adusa din feed), inca o incercare peste 10 s. `operatie` si `temporizator` sunt
@@ -2476,6 +2706,10 @@ def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, inta
 		urmatorul()
 
 	try:
+		if intarziere is None:
+			if _optimizareAcces("hds_acces_pornire_rapida"):
+				pune_ceas(0, lambda: verifica(2))
+			intarziere = INTARZIERE_INTERFATA
 		pune_ceas(intarziere, lambda: verifica(2))
 	except Exception as e:
 		_jurnal("dupa pornirea interfetei: %r" % (e,))

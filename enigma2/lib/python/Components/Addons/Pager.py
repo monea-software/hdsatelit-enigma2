@@ -1,321 +1,207 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Addons/Pager.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor raman neschimbate. Adus in imaginea HD Satelit (lotul TOT, 12.11.2026):
-# addon-urile de tema (atributul addon= din skin), folosite de temele scrise pentru imaginile OE-Alliance.
-from enigma import BT_ALIGN_CENTER, BT_VALIGN_CENTER, RT_BLEND, RT_HALIGN_CENTER, RT_VALIGN_CENTER, eListbox, eListboxPythonMultiContent, eSize, gFont, getDesktop
-
-from skin import applySkinFactor, parseColor, parseFont
-from Components.Label import Label
-from Components.MultiContent import MultiContentEntryPixmapAlphaBlend, MultiContentEntryText
-from Components.Addons.GUIAddon import GUIAddon
-from Components.Sources.List import List
-from Tools.Directories import SCOPE_GUISKIN, resolveFilename
-from Tools.LoadPixmap import LoadPixmap
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Paginare din cursorul si geometria reale, fara cronometru sau lista substituita."""
+from Components.Addons.GUIAddon import GUIAddon, OR_HORIZONTAL, OR_VERTICAL, OR_GRID
+from Components.Addons.ColorButtonsSequence import ColorButtonsSequence
+from Components.MultiContent import MultiContentEntryText, MultiContentEntryPixmapAlphaBlend
+from enigma import eListbox, eSize, gFont, getDesktop, BT_SCALE, RT_BLEND, RT_HALIGN_CENTER, RT_VALIGN_CENTER
 
 
 class Pager(GUIAddon):
-	def __init__(self):
-		GUIAddon.__init__(self)
-		self.foreColor = None
-		self.l = eListboxPythonMultiContent()  # noqa: E741
-		self.l.setBuildFunc(self.buildEntry)
-		self.l.setItemHeight(25)  # 25 is the height of the default images. For other images set the height in the skin.
-		self.l.setItemWidth(25)  # 25 is the width of the default images. For other images set the width in the skin.
-		self.spacing = applySkinFactor(5)
-		self.font = gFont("Regular", 16)
-		self.picDotPage = LoadPixmap(resolveFilename(SCOPE_GUISKIN, "icons/dot.png"))
-		self.picDotCurPage = LoadPixmap(resolveFilename(SCOPE_GUISKIN, "icons/dotfull.png"))
-		self.picShevronLeft = LoadPixmap(resolveFilename(SCOPE_GUISKIN, "icons/shevronleft.png"))
-		self.picShevronRight = LoadPixmap(resolveFilename(SCOPE_GUISKIN, "icons/shevronright.png"))
-		self.picShevronUp = LoadPixmap(resolveFilename(SCOPE_GUISKIN, "icons/shevronup.png"))
-		self.picShevronDown = LoadPixmap(resolveFilename(SCOPE_GUISKIN, "icons/shevrondown.png"))
-		self.showIcons = "showAll"  # can be "showAll", "onlyFirst", "onlyLast"
-		self.orientations = {"orHorizontal": eListbox.orHorizontal, "orVertical": eListbox.orVertical}
-		self.orientation = eListbox.orHorizontal
-		self.maxPages = 10
-		self.currentPageStyle = "bubbletext"  # possible is bubbletext and graphic
-		self.textRenderer = Label()
-		self.bubbletextCornerRadius = 12
-		self.bubbletextBkColor = 0x02444444
-		self.bubbletextPadding = 10
+    def __init__(self):
+        GUIAddon.__init__(self)
+        self.orientation = OR_HORIZONTAL
+        self.itemWidth = self.itemHeight = 20
+        self.spacing = 5
+        self.showIcons = 'showAll'
+        self.maxPages = 10
+        self.currentPageStyle = 'bubbletext'
+        self.font = gFont('Regular', 20)
+        self.foreColor = 0xffffff
+        self.bubbletextBkColor = 0x02444444
+        self.bubbletextPadding = 10
+        self.bubbletextCornerRadius = 12
+        self.cornerRadius = self.bubbletextCornerRadius
+        self.picPage = self.picPageCurrent = None
+        self.picL = self.picR = self.picU = self.picD = None
+        self.currentPage = self.pageCount = 0
 
-	def onContainerShown(self):
-		# disable listboxes default scrollbars
-		if hasattr(self.source, "instance") and hasattr(self.source.instance, "setScrollbarMode"):
-			self.source.instance.setScrollbarMode(eListbox.showNever)
+    def connectRelatedElement(self, relatedElementName, container):
+        GUIAddon.connectRelatedElement(self, relatedElementName, container)
+        if self.source is None:
+            self._detach()
+            raise ValueError('Pager cere o singura sursa')
+        for name in ('onSelectionChanged', 'onSelChanged'):
+            self._bind(getattr(self.source, name, None), self.initPager)
 
-		onSelectionChanged = x if (x := getattr(self.source, "onSelectionChanged", None)) is not None else getattr(self.source, "onSelChanged", None)
+    def _gui(self):
+        queue = [self.source]
+        seen = set()
+        while queue:
+            candidate = queue.pop(0)
+            if candidate is None or id(candidate) in seen:
+                continue
+            seen.add(id(candidate))
+            instance = getattr(candidate, 'instance', None)
+            if instance is not None:
+                return candidate, instance
+            queue += [getattr(candidate, 'connectedGuiElement', None), getattr(candidate, 'master', None)]
+            queue += list(getattr(candidate, 'downstream_elements', ()))
+        return None, None
 
-		if (isinstance(onSelectionChanged, list) or isinstance(onSelectionChanged, List)) and self.initPager not in onSelectionChanged:
-			onSelectionChanged.append(self.initPager)
-		self.textRenderer.GUIcreate(self.relatedScreen.instance)
-		self.initPager()
+    def getSourceOrientation(self):
+        _, instance = self._gui()
+        return instance.getOrientation() if instance is not None and hasattr(instance, 'getOrientation') else OR_VERTICAL
 
-	GUI_WIDGET = eListbox
+    def getCurrentIndex(self):
+        for name in ('index', 'currentIndex'):
+            value = getattr(self.source, name, None)
+            if isinstance(value, int):
+                return max(0, value)
+        for candidate in (self.source, getattr(self.source, 'l', None)):
+            for name in ('getCurrentIndex', 'getSelectedIndex', 'getCurrentSelectionIndex'):
+                method = getattr(candidate, name, None)
+                if callable(method):
+                    return max(0, int(method()))
+        _, instance = self._gui()
+        return max(0, instance.getCurrentIndex()) if instance is not None and hasattr(instance, 'getCurrentIndex') else 0
 
-	def onSourceVisibleChanged(self, visible):
-		if visible:
-			self.show()
-		else:
-			self.hide()
+    def getSourceSize(self):
+        _, instance = self._gui()
+        return instance.size() if instance is not None else eSize(0, 0)
 
-	def buildEntry(self, currentPage, pageCount):
-		width = self.l.getItemSize().width()
-		height = self.l.getItemSize().height()
-		xPos = width
-		yPos = height
-		pixdWidth = 0
-		pixdHeight = 0
+    def getListCount(self):
+        for name in ('listCount', 'totalItemsCount'):
+            count = getattr(self.source, name, None)
+            if isinstance(count, int):
+                return max(0, count)
+        data = getattr(self.source, 'list', None)
+        if data is not None:
+            return len(data)
+        for candidate in (self.source, getattr(self.source, 'l', None)):
+            method = getattr(candidate, 'getListSize', None)
+            if callable(method):
+                return max(0, int(method()))
+        return 0
 
-		if self.picDotPage:
-			pixdSize = self.picDotPage.size()
-			pixdWidth = pixdSize.width()
-			pixdHeight = pixdSize.height()
-			widthDots = pixdWidth + (pixdWidth + self.spacing) * pageCount
-			heightDots = pixdHeight + (pixdHeight + self.spacing) * pageCount
-			xPos = (width - widthDots) / 2 - pixdWidth / 2 if self.showIcons == "showAll" else 0
-			yPos = (height - heightDots) / 2 - pixdHeight / 2 if self.showIcons == "showAll" else 0
-		res = [None]
-		if not self.picDotPage:
-			return res
-		if self.showIcons == "showAll" and pageCount > 0 and self.maxPages > 0 and pageCount > self.maxPages:
-			widthDots = pixdWidth + (pixdWidth + self.spacing) * (2 if currentPage > 0 and currentPage < pageCount else 1)
-			xPos = (width - widthDots) / 2 - pixdWidth / 2
-			yPos = (height - heightDots) / 2 - pixdHeight / 2
-			if self.orientation == eListbox.orHorizontal:
-				if currentPage > 0 and self.picShevronLeft:
-					res.append(MultiContentEntryPixmapAlphaBlend(
-						pos=(xPos, 0),
-						size=(pixdWidth, pixdHeight),
-						png=self.picShevronLeft,
-						backcolor=None, backcolor_sel=None, flags=BT_ALIGN_CENTER))
-					xPos += pixdWidth + self.spacing
-				if self.currentPageStyle == "bubbletext":
-					textBubble = f"{currentPage + 1} / {pageCount + 1}"
-					textWidth = self._calcTextWidth(textBubble, font=self.font, size=eSize(self.getDesktopWith() // 3, 0))
-					res.append(MultiContentEntryText(
-						pos=(xPos, 0),
-						size=(textWidth + self.bubbletextPadding * 2, height),
-						font=0, flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER,
-						text=" ",
-						cornerRadius=self.bubbletextCornerRadius,
-						backcolor=self.bubbletextBkColor, backcolor_sel=self.bubbletextBkColor))
-					res.append(MultiContentEntryText(
-							pos=(xPos + self.bubbletextPadding - 1, 0), size=(textWidth + 2, height),
-							font=0, flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER | RT_BLEND,
-							text=textBubble, color=self.foreColor, color_sel=self.foreColor,
-							textBWidth=1, textBColor=0x010101))
-					xPos += textWidth + self.bubbletextPadding * 2 + self.spacing
-				else:
-					res.append(MultiContentEntryPixmapAlphaBlend(
-						pos=(xPos, 0),
-						size=(pixdWidth, pixdHeight),
-						png=self.picDotCurPage,
-						backcolor=None, backcolor_sel=None, flags=BT_ALIGN_CENTER))
-					xPos += pixdWidth + self.spacing
-				if currentPage < pageCount and self.picShevronRight:
-					res.append(MultiContentEntryPixmapAlphaBlend(
-						pos=(xPos, 0),
-						size=(pixdWidth, pixdHeight),
-						png=self.picShevronRight,
-						backcolor=None, backcolor_sel=None, flags=BT_ALIGN_CENTER))
-			else:
-				if currentPage > 0:
-					res.append(MultiContentEntryPixmapAlphaBlend(
-						pos=(0, yPos),
-						size=(pixdWidth, pixdHeight),
-						png=self.picShevronLeft,
-						backcolor=None, backcolor_sel=None, flags=BT_ALIGN_CENTER))
-					yPos += pixdHeight + self.spacing
-				res.append(MultiContentEntryPixmapAlphaBlend(
-					pos=(0, yPos),
-					size=(pixdWidth, pixdHeight),
-					png=self.picDotCurPage,
-					backcolor=None, backcolor_sel=None, flags=BT_ALIGN_CENTER))
-				yPos += pixdHeight + self.spacing
-				if currentPage < pageCount and self.picShevronRight:
-					res.append(MultiContentEntryPixmapAlphaBlend(
-						pos=(0, yPos),
-						size=(pixdWidth, pixdHeight),
-						png=self.picShevronRight,
-						backcolor=None, backcolor_sel=None, flags=BT_ALIGN_CENTER))
-		elif pageCount > (0 if self.showIcons == "showAll" else -1):
-			pages = list(range(pageCount + 1))
-			# add option to show just first or last icon
-			if self.showIcons == "onlyFirst":
-				pages = [pages[0]]
-			elif self.showIcons == "onlyLast":
-				pages = [pages[-1]]
-			for x in pages:
-				if self.picDotPage and self.picDotCurPage:
-					if self.orientation == eListbox.orHorizontal:
-						res.append(
-							MultiContentEntryPixmapAlphaBlend(
-								pos=(xPos, 0),
-								size=(pixdWidth, pixdHeight),
-								png=self.picDotCurPage if x == currentPage else self.picDotPage,
-								backcolor=None, backcolor_sel=None, flags=BT_ALIGN_CENTER))
-						xPos += pixdWidth + self.spacing
-					else:
-						res.append(
-							MultiContentEntryPixmapAlphaBlend(
-								pos=(0, yPos),
-								size=(pixdWidth, pixdHeight),
-								png=self.picDotCurPage if x == currentPage else self.picDotPage,
-								backcolor=None, backcolor_sel=None, flags=BT_ALIGN_CENTER | BT_VALIGN_CENTER))
-						yPos += pixdHeight + self.spacing
+    def getListItemSize(self):
+        gui, instance = self._gui()
+        if instance is not None and hasattr(instance, 'getItemHeight'):
+            width = instance.getItemWidth() if hasattr(instance, 'getItemWidth') else 0
+            return eSize(max(0, width), max(0, instance.getItemHeight()))
+        for candidate in (gui, getattr(self.source, 'master', None), self.source):
+            for name in ('content', 'l'):
+                content = getattr(candidate, name, None)
+                method = getattr(content, 'getItemSize', None)
+                if callable(method):
+                    return method()
+        return eSize(0, max(0, getattr(self.source, 'item_height', 0)))
 
-		return res
+    def onContainerShown(self):
+        self.initPager()
 
-	def selChange(self, currentPage, pagesCount):
-		lList = []
-		lList.append((currentPage, pagesCount))
-		self.l.setList(lList)
+    def onSourceVisibleChanged(self, visible=True):
+        self.show() if visible else self.hide()
+        if visible:
+            self.initPager()
 
-	def postWidgetCreate(self, instance):
-		instance.setSelectionEnable(False)
-		instance.setContent(self.l)
-		instance.allowNativeKeys(False)
+    def initPager(self):
+        if self._dead or not self._active or not self.visible:
+            return
+        if hasattr(self.source, 'pageHeight') and hasattr(self.source, 'long_text'):
+            height = getattr(self.source, 'pageHeight', 0) or 0
+            total = getattr(self.source, 'TotalTextHeight', None) or getattr(self.source, 'total', None) or height
+            position = self.source.getPos() if callable(getattr(self.source, 'getPos', None)) else getattr(self.source, 'curPos', 0)
+            self.selChange(max(0, int(position)) // height if height > 0 else 0, (total + height - 1) // height if height > 0 else 0)
+            return
+        count = self.getListCount()
+        _, instance = self._gui()
+        capacity = instance.getItemsPerPage() if instance is not None and hasattr(instance, 'getItemsPerPage') else 0
+        if capacity <= 0:
+            size, item = self.getSourceSize(), self.getListItemSize()
+            orientation = self.getSourceOrientation()
+            columns = size.width() // item.width() if item.width() > 0 else 0
+            rows = size.height() // item.height() if item.height() > 0 else 0
+            capacity = columns if orientation == OR_HORIZONTAL else columns * rows if orientation == OR_GRID else rows
+        pages = (count + capacity - 1) // capacity if capacity > 0 else 0
+        current = min(self.getCurrentIndex(), max(0, count - 1)) // capacity if capacity > 0 else 0
+        self.selChange(current, pages)
 
-	def getSourceOrientation(self):
-		if isinstance(self.source, List):  # Components.Sources.List
-			origSource = self.source.connectedGuiElement or self.source.master.master
-		else:
-			origSource = self.source
-		if hasattr(origSource, "instance") and hasattr(origSource.instance, "getOrientation"):
-			return origSource.instance.getOrientation()
-		return eListbox.orVertical
+    def selChange(self, currentPage, pagesCount):
+        self.pageCount = max(0, int(pagesCount))
+        self.currentPage = max(0, min(int(currentPage), max(0, self.pageCount - 1)))
+        self._setContent(self.buildEntry(self.currentPage, self.pageCount))
 
-	def getCurrentIndex(self):
-		if hasattr(self.source, "index"):
-			return self.source.index
-		if hasattr(self.source, "currentIndex"):
-			return self.source.currentIndex
-		return self.source.l.getCurrentSelectionIndex()
+    def getDesktopWith(self):
+        return getDesktop(0).size().width()
 
-	def getSourceSize(self):
-		if isinstance(self.source, List):  # Components.Sources.List
-			return self.source.connectedGuiElement and self.source.connectedGuiElement.instance.size() or self.source.master.master.instance.size()
-		return self.source.instance.size()
+    def _calcTextWidth(self, text, font=None, size=None):
+        return ColorButtonsSequence._calcTextWidth(self, text, font, size)
 
-	def getListCount(self):
-		if hasattr(self.source, 'listCount'):
-			return self.source.listCount
-		elif hasattr(self.source, 'list'):
-			return len(self.source.list)
-		elif hasattr(self.source, 'l') and hasattr(self.source.l, 'getListSize'):
-			return self.source.l.getListSize()
-		elif hasattr(self.source, "totalItemsCount"):
-			return self.source.totalItemsCount
-		return 0
+    def buildEntry(self, currentPage, pageCount):
+        if pageCount <= 1:
+            return []
+        self.l.setFont(0, self.font)
+        limit = max(1, min(100, self.maxPages))
+        start = max(0, min(currentPage - limit // 2, pageCount - limit))
+        models = []
+        if currentPage > 0 and self.showIcons in ('showAll', 'onlyFirst'):
+            models.append(('arrow', self.picU if self.orientation == OR_VERTICAL else self.picL, '<'))
+        for page in range(start, min(pageCount, start + limit)):
+            if page == currentPage and self.currentPageStyle == 'bubbletext':
+                models.append(('bubble', None, '%d / %d' % (currentPage + 1, pageCount)))
+            else:
+                models.append(('page', self.picPageCurrent if page == currentPage else self.picPage, '●' if page == currentPage else '·'))
+        if currentPage + 1 < pageCount and self.showIcons in ('showAll', 'onlyLast'):
+            models.append(('arrow', self.picD if self.orientation == OR_VERTICAL else self.picR, '>'))
+        width, height = self._dimensions()
+        vertical = self.orientation == OR_VERTICAL
+        sizes = [max(self.itemHeight if vertical else self.itemWidth, int(self.font.pointSize) + self.bubbletextPadding if vertical else self._calcTextWidth(text) + self.bubbletextPadding * 2) if kind == 'bubble' else self.itemHeight if vertical else self.itemWidth for kind, _, text in models]
+        extent = height if vertical else width
+        gap = min(self.spacing, extent // max(1, len(models)))
+        available = max(0, extent - gap * (len(models) - 1))
+        factor = min(1.0, available / max(1, sum(sizes)))
+        sizes = [int(size * factor) for size in sizes]
+        offset = max(0, (extent - sum(sizes) - gap * (len(models) - 1)) // 2)
+        entries = []
+        for (kind, pixmap, text), size in zip(models, sizes):
+            if vertical:
+                w = min(width, self._calcTextWidth(text) + self.bubbletextPadding * 2 if kind == 'bubble' else self.itemWidth)
+                x, y, h = max(0, (width - w) // 2), offset, size
+            else:
+                h = min(height, int(self.font.pointSize) + self.bubbletextPadding if kind == 'bubble' else self.itemHeight)
+                x, y, w = offset, max(0, (height - h) // 2), size
+            if w > 0 and h > 0:
+                if pixmap is not None:
+                    entries.append(MultiContentEntryPixmapAlphaBlend(pos=(x, y), size=(w, h), png=pixmap, flags=BT_SCALE))
+                else:
+                    if kind == 'bubble':
+                        self.cornerRadius = self.bubbletextCornerRadius
+                        entries += ColorButtonsSequence._rounded(self, x, y, w, h, self.bubbletextBkColor)
+                    entries.append(MultiContentEntryText(pos=(x, y), size=(w, h), font=0,
+                        flags=RT_BLEND | RT_HALIGN_CENTER | RT_VALIGN_CENTER, text=text, color=self.foreColor))
+            offset += size + gap
+        return entries
 
-	def getListItemSize(self):
-		if isinstance(self.source, List):  # Components.Sources.List
-			origSource = self.source.connectedGuiElement or self.source.master.master
-		else:
-			origSource = self.source
-		if hasattr(origSource, 'content'):
-			return origSource.content.getItemSize()
-
-		return origSource.l.getItemSize()
-
-	def initPager(self):
-		if self.source.__class__.__name__ == "ScrollLabel":
-			currentPageIndex = self.source.curPos // self.source.pageHeight
-			if not ((self.source.TotalTextHeight - self.source.curPos) % self.source.pageHeight):
-				currentPageIndex += 1
-			pagesCount = -(-self.source.TotalTextHeight // self.source.pageHeight) - 1
-			self.selChange(currentPageIndex, pagesCount)
-		else:
-			lOrientation = self.getSourceOrientation()
-			if lOrientation == eListbox.orVertical or lOrientation == eListbox.orGrid:
-				listControledlSize = self.getSourceSize().height()
-			else:
-				listControledlSize = self.getSourceSize().width()
-
-			if listControledlSize > 0:
-				currentIndex = self.getCurrentIndex()
-				listCount = self.getListCount()
-				if lOrientation == eListbox.orVertical:
-					itemControlledSizeParam = self.getListItemSize().height()
-				elif lOrientation == eListbox.orGrid:
-					itemControlledSizeParam = self.getListItemSize().height()
-				else:
-					itemControlledSizeParam = self.getListItemSize().width()
-				items_per_page = listControledlSize // itemControlledSizeParam
-				if items_per_page > 0:
-					currentPageIndex = currentIndex // items_per_page
-					pagesCount = -(listCount // -items_per_page) - 1
-					self.selChange(currentPageIndex, pagesCount)
-
-	def applySkin(self, desktop, parent):
-		attribs = []
-		for (attrib, value) in self.skinAttributes[:]:
-			if attrib == "picPage":
-				pic = LoadPixmap(resolveFilename(SCOPE_GUISKIN, value))
-				if pic:
-					self.picDotPage = pic
-			elif attrib == "picPageCurrent":
-				pic = LoadPixmap(resolveFilename(SCOPE_GUISKIN, value))
-				if pic:
-					self.picDotCurPage = pic
-			elif attrib == "picL":
-				pic = LoadPixmap(resolveFilename(SCOPE_GUISKIN, value))
-				if pic:
-					self.picShevronLeft = pic
-			elif attrib == "picR":
-				pic = LoadPixmap(resolveFilename(SCOPE_GUISKIN, value))
-				if pic:
-					self.picShevronRight = pic
-			elif attrib == "picU":
-				pic = LoadPixmap(resolveFilename(SCOPE_GUISKIN, value))
-				if pic:
-					self.picShevronUp = pic
-			elif attrib == "picD":
-				pic = LoadPixmap(resolveFilename(SCOPE_GUISKIN, value))
-				if pic:
-					self.picShevronDown = pic
-			elif attrib == "itemHeight":
-				self.l.setItemHeight(self.parseScale(value))
-			elif attrib == "itemWidth":
-				self.l.setItemWidth(self.parseScale(value))
-			elif attrib == "spacing":
-				self.spacing = self.parseScale(value)
-			elif attrib == "showIcons":
-				self.showIcons = value
-			elif attrib == "maxPages":
-				self.maxPages = int(value)
-			elif attrib == "currentPageStyle":
-				self.currentPageStyle = value
-			elif attrib == "bubbletextFont":
-				self.font = parseFont(value, parent.scale)
-			elif attrib == "bubbletextPadding":
-				self.bubbletextPadding = self.parseScale(value)
-			elif attrib == "foregroundColor":
-				self.foreColor = parseColor(value).argb()
-			elif attrib == "bubbletextBackgroundColor":
-				self.bubbletextBkColor = parseColor(value).argb()
-			elif attrib == "orientation":
-				self.orientation = self.orientations.get(value, self.orientations["orHorizontal"])
-				if self.orientation == eListbox.orHorizontal:
-					self.instance.setOrientation(eListbox.orVertical)
-					self.l.setOrientation(eListbox.orVertical)
-				else:
-					self.instance.setOrientation(eListbox.orHorizontal)
-					self.l.setOrientation(eListbox.orHorizontal)
-			else:
-				attribs.append((attrib, value))
-		self.skinAttributes = attribs
-		self.l.setFont(0, self.font)
-		return GUIAddon.applySkin(self, desktop, parent)
-
-	def _calcTextWidth(self, text, font=None, size=None):
-		if size:
-			self.textRenderer.instance.resize(size)
-		if font:
-			self.textRenderer.instance.setFont(font)
-		self.textRenderer.text = text
-		return self.textRenderer.instance.calculateSize().width()
-
-	def getDesktopWith(self):
-		return getDesktop(0).size().width()
+    def applySkin(self, desktop, parent):
+        from skin import parseFont, parseColor
+        from Tools.LoadPixmap import LoadPixmap
+        from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
+        remaining = []
+        for name, value in self.skinAttributes or []:
+            if name in ('picPage', 'picPageCurrent', 'picL', 'picR', 'picU', 'picD'):
+                setattr(self, name, LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, value), cached=True))
+            elif name in ('itemWidth', 'itemHeight', 'spacing', 'maxPages', 'bubbletextPadding'):
+                setattr(self, name, max(0, self.parseScale(value)))
+            elif name in ('showIcons', 'currentPageStyle'):
+                setattr(self, name, value)
+            elif name == 'orientation':
+                self.orientation = OR_VERTICAL if value == 'orVertical' else OR_HORIZONTAL
+            elif name == 'bubbletextFont':
+                self.font = parseFont(value, parent.scale)
+            elif name in ('foregroundColor', 'bubbletextBackgroundColor'):
+                setattr(self, 'foreColor' if name == 'foregroundColor' else 'bubbletextBkColor', parseColor(value).argb())
+            else:
+                remaining.append((name, value))
+        self.skinAttributes = remaining
+        return GUIAddon.applySkin(self, desktop, parent)

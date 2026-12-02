@@ -154,7 +154,7 @@ def _ciplus_slot(ui, slot, lipsa):
 		cod = 0
 	# 3 (HD Satelit 0.7.5): cheia CI+ a modulului refuzata de driver pe toate dispozitivele potrivite, ca pe televizor
 	return {3: _t("CI+: receptorul nu primește cheia CI+ a modulului (imaginea se oprește)"),
-		2: _t("CI+: autentificat, descifrare CI+"), 1: _t("CI+: autentificare în curs")}.get(
+		2: _t("CI+: autentificat; redarea canalului se verifică separat"), 1: _t("CI+: autentificare în curs")}.get(
 		cod, _t("CI+: certificatele sunt puse; modulul lucrează ca CI simplu"))
 
 
@@ -293,6 +293,7 @@ def _pin_pastrat(config, slot):
 
 def stare():
 	ui, config, debit = _ci()
+	alocari_meniu = getattr(getattr(config, "usage", None), "hds_ci_alocari_meniu", None)
 	lipsa = ciplus_lipsa()
 	sysinfo = _sysinfo()
 	helper = _helper_pornit(config, sysinfo)
@@ -303,16 +304,22 @@ def stare():
 			continue
 		text = {0: _t("no module found"), 1: _t("init module"), 2: _t("Modul pregătit."), 3: _t("modul oprit")}
 		oprit = _oprit(config, slot)
+		owners = []
+		if cod == 4:
+			from Components import HdsCiOcupat
+			owners = HdsCiOcupat.query(slot)["rows"]
+			text[4] = _t("Another program is using this CI slot.")
 		sloturi.append({"slot": slot, "titlu": _t("Slot %d") % (slot + 1),
+			"ocupanti": owners,
 			"stare": cod, "text": text.get(cod, _t("Stare CI necunoscută.")),
 			"modul": ui.getAppName(slot) if cod == 2 else "",
 			# alocarile tin de slot: si cu modulul in initializare (CI+ neautentificat) sau scos
-			"alocare": cod != 3,
+			"alocare": cod != 3 and (alocari_meniu is None or alocari_meniu.value),
 			"oprit": oprit,
 			"oprit_text": _t("Slot %d oprit: modulul nu primește niciun canal.") % (slot + 1) if oprit else "",
 			"pin": _pin_pastrat(config, slot),
 			"ciplus": _ciplus_slot(ui, slot, lipsa) if cod != 3 else "",
-			"reset_init": cod != 3 and not helper,
+			"reset_init": cod != 3 and (cod == 4 or not helper),
 			"setari": _setari(config, slot, debit, not lipsa) if cod != 3 else {}})
 	return {"result": True, "sloturi": sloturi,
 		"comune": _comune(config, bool(sysinfo.get("CIPlusHelper"))) if sloturi else {},
@@ -410,6 +417,19 @@ def comanda(date):
 	if ui.getState(slot) == -1:
 		return {"result": False, "message": _t("Slot CI nevalid.")}
 	actiune = date.get("actiune", "")
+	if actiune == "opreste-ocupant":
+		if ui.getState(slot) != 4 or set(date) - {"actiune", "slot", "token", "pid", "start"}:
+			return {"result": False, "message": _t("The CI slot is not busy.")}
+		try:
+			pid = int(date.get("pid", ""))
+		except ValueError:
+			return {"result": False, "message": _t("Invalid process.")}
+		from Components import HdsCiOcupat
+		def retry():
+			ui.setEnabled(slot, False)
+			ui.setEnabled(slot, True)
+		ok = HdsCiOcupat.recover(slot, pid, date.get("start", ""), retry)
+		return {"result": ok, "message": _t("Stopping the selected program; the CI slot will reopen after release.")}
 	if actiune == "reset":
 		ui.setReset(slot)
 		try:
@@ -532,7 +552,7 @@ def rute(baza, resource):
 			from .meniu_comun_web import pagina
 			return pagina(request, pagina_text)
 
-	return ({b"ci": Stare(), b"ci-comanda": Comanda(), b"ci-alocare": Alocare(), b"ci-alegeri": Alegeri()},
+	return ({b"ci": Stare(), b"ci-command": Comanda(), b"ci-allocation": Alocare(), b"ci-choices": Alegeri()},
 		{b"common-interface": Pagina()})
 
 
@@ -590,7 +610,7 @@ function trimite(slot, actiune, formular, initiale){
   }
   if(slot !== "comune"){ date.set("slot", slot); }
   date.set("actiune", actiune);
-  cerere("/api/ci-comanda", "POST", date).then(function(d){
+  cerere("/api/ci-command", "POST", date).then(function(d){
     mesaj(d.message, !d.result);
     if(d.result){
       if(initiale){ Object.keys(initiale).forEach(function(n){ if(date.has(n)){ initiale[n] = date.get(n); } }); }
@@ -606,7 +626,7 @@ function deschideAlocare(s, card, buton){
   if(ocupat || editoare[s.slot]){ return; }
   ocupat = true;
   editoare[s.slot] = {};
-  cerere("/api/ci-alocare?slot=" + s.slot).then(function(d){
+  cerere("/api/ci-allocation?slot=" + s.slot).then(function(d){
     if(!d.result){ delete editoare[s.slot]; mesaj(d.message, true); return; }
     var formular = el("form"), lista = el("ul"), draft = {rev:0, salvata:0, revizie:d.revizie, neaplicata:d.neaplicata};
     formular.className = "alocare"; editoare[s.slot] = draft; buton.disabled = true;
@@ -648,7 +668,7 @@ function deschideAlocare(s, card, buton){
       var numar = ++generatie, tip = fel.value, text = cautare.value;
       adaugaAles.disabled = true; inapoi.disabled = true; inainte.disabled = true; rezultate.disabled = true;
       var date = new URLSearchParams({slot:s.slot, fel:tip, text:text, de_la:start});
-      cerere("/api/ci-alegeri?" + date.toString()).then(function(r){
+      cerere("/api/ci-choices?" + date.toString()).then(function(r){
         if(numar !== generatie || editoare[s.slot] !== draft || fel.value !== tip || cautare.value !== text){ return; }
         if(!r.result){ mesaj(r.message, true); return; }
         deLa = start; optiuni = r.alegeri; rezultate.textContent = "";
@@ -708,7 +728,7 @@ function deschideAlocare(s, card, buton){
       inchide.disabled = true; reincearca.disabled = true; salveaza.disabled = true;
       var date = new URLSearchParams({slot:s.slot, actiune:aplicaDoar ? "alocare-aplica" : "alocare-salveaza", revizie:draft.revizie});
       if(!aplicaDoar){ date.set("reguli", JSON.stringify(reguli)); }
-      cerere("/api/ci-comanda", "POST", date).then(function(r){
+      cerere("/api/ci-command", "POST", date).then(function(r){
         if(editoare[s.slot] !== draft){ return; }
         mesaj(r.message, !r.result); stareEditor.textContent = r.message;
         if(r.salvat){
@@ -731,7 +751,7 @@ function comutaSlotul(s, buton, text){
   if(ocupat){ return; }
   ocupat = true;
   var date = new URLSearchParams({slot:s.slot, actiune:s.oprit ? "porneste" : "opreste"});
-  cerere("/api/ci-comanda", "POST", date).then(function(d){
+  cerere("/api/ci-command", "POST", date).then(function(d){
     mesaj(d.message, !d.result);
     if(d.result){
       s.oprit = d.oprit; buton.textContent = d.oprit ? "Pornește slotul" : "Oprește slotul";
@@ -770,7 +790,7 @@ function codPin(s, card){
   pastreaza.addEventListener("click", function(){
     var date = new URLSearchParams({slot:s.slot, actiune:"pin", pin:camp.value});
     if(ocupat){ return; } ocupat = true;
-    cerere("/api/ci-comanda", "POST", date).then(function(d){
+    cerere("/api/ci-command", "POST", date).then(function(d){
       mesaj(d.message, !d.result); if(d.result){ camp.value = ""; return citeste(); }
     }).catch(nimicNuRaspunde).then(function(){ ocupat = false; });
   });
@@ -806,7 +826,7 @@ function cardCiplus(c, loc){
           var octeti = new Uint8Array(buf), text = "";
           for(var i = 0; i < octeti.length; i++){ text += String.fromCharCode(octeti[i]); }
           var date = new URLSearchParams({actiune:"ciplus-incarca", fisier:f.name, date:btoa(text)});
-          return cerere("/api/ci-comanda", "POST", date).then(function(r){ mesaj(r.message, !r.result); });
+          return cerere("/api/ci-command", "POST", date).then(function(r){ mesaj(r.message, !r.result); });
         });
       });
     }, Promise.resolve()).catch(nimicNuRaspunde).then(function(){ ocupat = false; alege.value = ""; return citeste(); });
@@ -849,6 +869,15 @@ function arata(d){
     var oprire = el("button", s.oprit ? "Pornește slotul" : "Oprește slotul"); oprire.type = "button";
     oprire.addEventListener("click", function(){ comutaSlotul(s, oprire, opritText); });
     butoane.appendChild(oprire);
+    (s.ocupanti || []).forEach(function(row){
+      var b = el("button", "Stop process" + " " + row.name + " (PID " + row.pid + ")"); b.type = "button";
+      b.addEventListener("click", function(){
+        if(ocupat){return;} ocupat=true; b.disabled=true;
+        var data=new URLSearchParams({slot:s.slot,actiune:"opreste-ocupant",pid:row.pid,start:row.start});
+        cerere("/api/ci-command","POST",data).then(function(d){mesaj(d.message,!d.result);})
+          .catch(nimicNuRaspunde).then(function(){ocupat=false;});
+      }); butoane.appendChild(b);
+    });
     card.appendChild(butoane);
     if(Object.keys(s.setari).length){ card.appendChild(formularSetari(s.slot, s.setari, "salveaza")); }
     if(s.setari.use_static_pin && s.setari.use_static_pin.valoare === "true"){ codPin(s, card); }
@@ -883,7 +912,7 @@ bucla();
 
 TEXTE_PAGINA = {
 	"html": (N_("Common Interface"), N_("Se citesc sloturile CI...")),
-	"js": (N_("Reset"), N_("Init"), N_("Salvează"), N_("Alocă canale modulului"),
+	"js": (N_("Stop process"), N_("Reset"), N_("Init"), N_("Salvează"), N_("Alocă canale modulului"),
 		N_("Șterge"), N_("Canal"), N_("Furnizor"), N_("Nu sunt alocări. Se păstrează alegerea automată a modulului."),
 		N_("Canale"), N_("Furnizori"), N_("Adaugă din lista receptorului"), N_("Caută după nume"), N_("Caută"),
 		N_("Adaugă selecția"), N_("Înapoi"), N_("Mai multe"), N_("Canale sau furnizori"),

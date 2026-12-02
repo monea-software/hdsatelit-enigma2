@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsWlan.py: logica ecranelor Wi-Fi (Screens/WlanSetup.py), aceeasi pe televizor si in interfata web
-# (Plugins/Extensions/HdsWebControl/retea_web.py, pagina /retea):
+# (Plugins/Extensions/HdsWebControl/retea_web.py, pagina /network):
 # - textele securitatii, ale motivelor de refuz al parolei si ale starii legaturii (securityText, reasonText, stateText),
 #   randurile ecranului "WiFi status" (statusLines) si reteaua la care e legata placa acum (connectedSsid);
 # - ConectareWlan: conectarea la o retea (inainte in WlanConnectScreen): setarile vechi tinute minte, blocul retelei
@@ -169,6 +169,7 @@ class ConectareWlan(object):
 		self.text = ""
 		self.address = ""
 		self.backup = {}
+		self._wpa2_tried = False
 		self.oldUp = self.oldDhcp = self.oldConfigStrings = None
 		self.control = control(iface)
 		self.timer = timer()
@@ -254,6 +255,8 @@ class ConectareWlan(object):
 				self.phase = "address"
 				self.seconds = 0
 			elif self.seconds >= ASSOCIATE_TIMEOUT:
+				if self.retryWpa2():
+					return
 				self.fail(_("Could not connect to %s. Check the password and the signal.") % self.name)
 				return
 			else:
@@ -266,6 +269,22 @@ class ConectareWlan(object):
 			self.fail(_("Connected to %s, but no IP address was received.") % self.name)
 		else:
 			self.setText(_("Connected to %s, waiting for an IP address (%d s)...") % (self.name, self.seconds))
+
+	def retryWpa2(self):
+		if self.security != WlanTools.SECURITY_WPA2_WPA3 or self._wpa2_tried:
+			return False
+		self._wpa2_tried = True
+		try:
+			with open(WlanTools.SUPPLICANT_CONF, encoding="utf-8") as stream:
+				text = WlanTools.wpa2Fallback(stream.read(), self.ssid)
+			if text is None or not WlanTools.writeConfAtomic(WlanTools.SUPPLICANT_CONF, text):
+				return False
+		except OSError:
+			return False
+		self.timer.stop()
+		self.setText(_("Trying WPA2 on %s...") % self.name)
+		self.net().deactivateInterface(self.iface, self.deactivated)
+		return True
 
 	def succeed(self, address):
 		self.running = False

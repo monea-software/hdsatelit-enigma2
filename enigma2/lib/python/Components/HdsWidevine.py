@@ -14,7 +14,7 @@
 # Folosire:
 #   instaleaza(session, gata=None)       ecranul: licenta, „Nu accept” / „Accept”, apoi descarcarea in fundal si un
 #                                        mesaj la sfarsit; gata(True|False, text) la sfarsit (sau gata(False, ...) la refuz)
-#   pornesteDescarcarea(accept, gata)    fara ecran (pagina web /aplicatii-tv, dupa ce omul a bifat acceptul acolo)
+#   pornesteDescarcarea(accept, gata)    fara ecran (pagina web /tv-apps, dupa ce omul a bifat acceptul acolo)
 #   stare()                              {"faza": nimic|lucreaza|gata|eroare, "procent": n, "mesaj": text}, pentru web
 #   instalat(), versiune(), textLicenta()
 # Programul care descarca: Components/HdsWidevineGoogle.py (python3, in afara enigma2), pornit cu eConsoleAppContainer.

@@ -3,6 +3,7 @@ DESCRIPTION = "Baza OE-Alliance, driverele masinii, enigma2 HDSatelit si feedul 
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 PV = "0.1.0"
+PR = "r3.opn1"
 
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 inherit packagegroup
@@ -68,8 +69,9 @@ ALLOW_EMPTY:${PN} = "1"
 #     -bad-mpegtsdemux: TS din fisiere si IPTV; -bad-opusparse: Opus in TS (opusdec e deja in -base);
 #     -bad-videoparsersbad: parserele video (MPEG-2, H.264, H.265, VC-1) pentru fisiere; -ugly-dvdsub: subtitrarile
 #     DVD din .vob (dvdsubparse lipeste pachetele; desenul il face decodorul propriu din enigma2);
-#   - gstreamer1.0-libav, numai peste FFmpeg-ul nostru restrans si LGPL (recipes-local/ffmpeg): WMA 1/2, ALAC,
-#     TrueHD/MLP si DTS fara LBR pe procesor, codorul AC3; fara decodoare video in software.
+#   - gstreamer1.0-libav, peste FFmpeg-ul imaginii, din COD1 (27.11.2026) cel al OE-A intreg (recipes-local/ffmpeg):
+#     toate decodoarele FFmpeg pe procesor, pentru formatele pe care placa nu le ia (WMA, ALAC, TrueHD, DTS, AC-4,
+#     H.266/VVC ...); formatele placii raman pe placa.
 # Formatele pe care nu le acopera nici acestea, nici -good si dvbmediasink nu se redau (esec clar, cu numele
 # formatului pe ecran).
 #
@@ -89,7 +91,7 @@ ALLOW_EMPTY:${PN} = "1"
 # acum: mount -t auto ajunge la ajutorul mount.ntfs-3g.
 #
 # VPN: openvpn, wireguard-tools si kernel-module-tun. Pornirea ramane la om (ecranul VPN din enigma2); imaginea nu
-# porneste nicio conexiune singura. Modulul WireGuard din afara nucleului, openresolv si utilitarele FUSE cu setuid nu
+# porneste nicio conexiune singura. Modulul WireGuard din afara nucleului si utilitarele FUSE cu setuid nu
 # intra (BAD_RECOMMENDATIONS in hdsatelit-image.bb): nucleul are WireGuard, iar montarea FUSE se face ca root.
 #
 # Modulele Python mici cerute de pluginurile altor echipe (06.11.2026, lotul module-lipsa-071): python3-sqlite3, python3-xmlrpc si
@@ -165,6 +167,8 @@ ALLOW_EMPTY:${PN} = "1"
 # in recipes-local/libdvbcsa; o va folosi programul care descifreaza mai tarziu inregistrarile, care nu e inca in
 # imagine (fara /usr/bin/hds-decodare alegerea ramane ascunsa in enigma2).
 RDEPENDS:${PN} = "\
+    ffmpeg \
+    hds-software-video \
     gstreamer1.0-plugins-base \
     gstreamer1.0-plugins-good \
     gstreamer1.0-plugin-dvbmediasink \
@@ -209,6 +213,7 @@ RDEPENDS:${PN} = "\
     rc-local \
     wireless-tools \
     wpa-supplicant \
+    hdsatelit-wifi-usb \
     rt8188fu \
     firmware-rt8188fu \
     iproute2 \
@@ -223,7 +228,6 @@ RDEPENDS:${PN} = "\
     glibc-gconv-iso8859-15 \
     glibc-gconv-iso8859-16 \
     glibc-gconv-utf-16 \
-    hds-navigator \
     gstreamer1.0-plugins-ugly-asf \
     gstreamer1.0-plugins-ugly-dvdsub \
     gstreamer1.0-plugins-bad-mpegpsdemux \
@@ -233,6 +237,7 @@ RDEPENDS:${PN} = "\
     gstreamer1.0-plugins-bad-dash \
     gstreamer1.0-plugins-bad-hls \
     gstreamer1.0-libav \
+    gstreamer1.0-plugin-hds-mpegh \
     libdvdread \
     libdvdnav \
     libdreamdvd \
@@ -242,6 +247,8 @@ RDEPENDS:${PN} = "\
     ntfs-3g \
     openvpn \
     ${HDS_WIREGUARD} \
+    openresolv \
+    hds-ceas-pornire \
     kernel-module-tun \
 "
 # wireguard-tools numai pe nucleele de la 3.10 in sus, ca in OE-Alliance (packagegroup-oea-feed-core): pe nucleele mai vechi
@@ -251,3 +258,7 @@ HDS_WIREGUARD = "${@'' if bb.utils.vercmp_string_op(d.getVar('PREFERRED_VERSION_
 
 # modulele Python mici cerute de pluginurile altor echipe (comentariul de sus, 06.11.2026)
 RDEPENDS:${PN} += "python3-sqlite3 python3-xmlrpc python3-zoneinfo python3-tmdbsimple python3-backports-lzma python3-mutagen"
+
+# TD8B: prezent din fabrica, dar poate fi dezinstalat fara a scoate grupul imaginii.
+RRECOMMENDS:${PN} += "hds-navigator"
+RRECOMMENDS:${PN}:remove:hdsflashmic = "hds-navigator"

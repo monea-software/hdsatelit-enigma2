@@ -17,10 +17,11 @@
 # linux-vuplus_4.1.45.bbappend. Vu+ Solo4K, Ultimo4K, Uno4K (3.14.28) nu au mn88472.
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-SRC_URI += "file://mn88472-dvbv5-statistici.patch"
+SRC_URI += "file://mn88472-dvbv5-statistici.patch file://mn88472-plp-implicit.patch"
 # CST8 (22.11.2026): PKGR pe un pachet facut abia la impachetare (kernel-module-*, din PACKAGES_DYNAMIC) nu intra in
 # semnatura sarcinilor, deci un sstate mai vechi cu acelasi petic (constructia de proba XBS8) da pachetul fara .hds1
 # (masurat: kernel-module-mn88472-4.1.20-1.9_4.1.20-r12.rginput1). Variabila de mai jos il pune in semnatura lui do_package.
-HDS_MN88472_PKGR = "hds1"
+HDS_MN88472_PKGR = "hds3"
+inherit hds-xbox-kernel
 do_package[vardeps] += "HDS_MN88472_PKGR"
 PKGR:kernel-module-mn88472-4.1.20-1.9 = "${PR}.${HDS_MN88472_PKGR}"

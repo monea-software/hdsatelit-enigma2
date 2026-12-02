@@ -12,7 +12,7 @@ def InitSetupDevices():
 	config.timezone = ConfigSubsection();
 	config.timezone.val = ConfigSelection(default = timezones.getDefaultTimezone(), choices = timezones.getTimezoneList())
 	config.timezone.val.addNotifier(timezoneNotifier)
-	# Nu = fusul ales de om (ecranul Data si ora sau pagina web /ceas): nu se mai schimba dupa internet
+	# Nu = fusul ales de om (ecranul Data si ora sau pagina web /clock): nu se mai schimba dupa internet
 	config.timezone.automat = ConfigYesNo(default = True)
 
 

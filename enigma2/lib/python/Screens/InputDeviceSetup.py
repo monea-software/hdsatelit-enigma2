@@ -3,7 +3,7 @@ from .Screen import Screen
 from Screens.HelpMenu import HelpableScreen
 from Screens.MessageBox import MessageBox
 from Components.InputDevice import iInputDevices
-# the logic of this screen is shared with the web interface (/dispozitive-intrare): Components/HdsDispozitiveIntrare.py
+# the logic of this screen is shared with the web interface (/input-devices): Components/HdsDispozitiveIntrare.py
 from Components import HdsDispozitiveIntrare
 from Components.Sources.StaticText import StaticText
 from Components.Sources.Boolean import Boolean
@@ -194,7 +194,7 @@ class InputDeviceSetup(Screen, ConfigListScreen):
 
 	def createSetup(self):
 		self.list = [ ]
-		# HDSatelit: aceleasi texte ca in pagina web /dispozitive-intrare (traduse in 13 limbi). Inainte erau in englezeste,
+		# HDSatelit: aceleasi texte ca in pagina web /input-devices (traduse in 13 limbi). Inainte erau in englezeste,
 		# in siruri date lui exec, deci xgettext nu le vedea si ecranul le arata netraduse, in orice limba.
 		s = getattr(config.inputDevices, self.inputDevice)
 		self.enableEntry = getConfigListEntry(_("Schimbi intervalul și întârzierea repetării?"), s.enabled)

@@ -32,7 +32,7 @@
 # implicita prin Wi-Fi pleaca de la ea: receptorul raspunde la aceeasi adresa si pe Wi-Fi (muta_adresa_fixa); la
 # intoarcere se ia de pe Wi-Fi. Altfel receptorul are adresa primita pe Wi-Fi. Se anunta: mesajul de pe televizor
 # (adresa), numele hdsatelit.local (avahi il publica din nou cu adresa rutei implicite: /etc/init.d/hds-nume-local),
-# pagina /retea (cardul trecerii).
+# pagina /network (cardul trecerii).
 #
 # NUCLEUL (pregateste_nucleul, la pornire): rutele unei placi fara legatura (cablul scos) nu se mai folosesc
 # (ignore_routes_with_linkdown), altfel ruta prin cablul scos castiga si nimic nu iese pe Wi-Fi; fiecare placa raspunde
@@ -689,7 +689,7 @@ class Lucru(object):
 	def trece(self, din, spre, poarta_statica=""):
 		"""De pe calea `din` (sau None) pe calea `spre`; la esec totul ramane ca inainte.
 		{"bun", "pornita_de_noi", "mutate": [(placa, poarta, metrica veche)], "ssid_vechi", "adresa", "adresa_fixa",
-		"motiv" (la esec: pasul care n-a mers, pentru jurnal, /retea si mesajul de pe televizor)}."""
+		"motiv" (la esec: pasul care n-a mers, pentru jurnal, /network si mesajul de pe televizor)}."""
 		rez = {"bun": False, "pornita_de_noi": False, "mutate": [], "ssid_vechi": None, "adresa": "",
 			"adresa_fixa": None, "motiv": ""}
 		placa = spre["placa"]

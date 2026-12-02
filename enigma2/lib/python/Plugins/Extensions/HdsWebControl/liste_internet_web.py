@@ -11,10 +11,10 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/liste-internet[?citeste=1]       listele (citite de la autori daca nu sunt tinute minte), antena, starea
-#   POST /api/liste-internet-instaleaza?id=<id> descarca si instaleaza lista (copia de siguranta intai)
-#   POST /api/liste-internet-pune-la-loc        pune la loc lista de dinainte de ultima instalare
-#   GET  /liste-internet                        pagina
+#   GET  /api/lists-internet[?citeste=1]       listele (citite de la autori daca nu sunt tinute minte), antena, starea
+#   POST /api/lists-internet-install?id=<id> descarca si instaleaza lista (copia de siguranta intai)
+#   POST /api/lists-internet-set-at-location        pune la loc lista de dinainte de ultima instalare
+#   GET  /lists-internet                        pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 si raspund pe loc (citirea, descarcarea si importul merg
 # pe firul lor; pagina intreaba din nou). Fisierul nu importa nimic din enigma2 la incarcare: probele dau modulul (M).
@@ -50,7 +50,7 @@ def argumente(request):
 
 
 def stare(a, M=None):
-	"""GET /api/liste-internet."""
+	"""GET /api/lists-internet."""
 	M = _m(M)
 	M.porneste_citirea(fortat=a.get("citeste") == "1")
 	ant = M.antena()
@@ -71,8 +71,15 @@ def stare(a, M=None):
 
 
 def instaleaza(a, M=None):
-	"""POST /api/liste-internet-instaleaza."""
+	"""POST /api/lists-internet-install."""
 	M = _m(M)
+	if "satbase" in a:
+		if a.get("satbase") not in ("da", "nu") or a.get("id") or a.get("automat"):
+			return {"result": False, "message": _t("Alege Da sau Nu.")}
+		rez = M.seteaza_satbase(a["satbase"] == "da")
+		if rez["result"]:
+			M.porneste_citirea(fortat=True)
+		return rez
 	if "automat" in a:
 		if a.get("automat") not in ("da", "nu") or a.get("id"):
 			return {"result": False, "message": _t("Alege Da sau Nu pentru actualizarea automată.")}
@@ -91,7 +98,7 @@ def instaleaza(a, M=None):
 
 
 def pune_la_loc(a, M=None):
-	"""POST /api/liste-internet-pune-la-loc."""
+	"""POST /api/lists-internet-set-at-location."""
 	M = _m(M)
 	fel, _l = M.porneste_punerea_la_loc()
 	if fel == "nimic":
@@ -138,21 +145,21 @@ def rute(baza, resource, M=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /liste-internet: pagina."""
+		"""GET /lists-internet: pagina."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	return {
-		b"liste-internet": StareResource(),
-		b"liste-internet-instaleaza": InstaleazaResource(),
-		b"liste-internet-pune-la-loc": PuneLaLocResource(),
+		b"lists-internet": StareResource(),
+		b"lists-internet-install": InstaleazaResource(),
+		b"lists-internet-set-at-location": PuneLaLocResource(),
 	}, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /liste-implicite: reteaua locala, apoi ?token= sau cookie-ul browserului asociat."""
+	"""Aceeasi poarta ca /lists-defaults: reteaua locala, apoi ?token= sau cookie-ul browserului asociat."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -212,6 +219,7 @@ PAGINA = """<!DOCTYPE html>
     <button id="pune" type="button" hidden>Pune la loc lista de dinainte</button>
   </div>
   <p><label>Actualizare automată <select id="automat"><option value="nu">Nu</option><option value="da">Da</option></select></label></p>
+  <p><label>Liste SatBase <select id="satbase"><option value="nu">Nu</option><option value="da">Da</option></select></label></p>
   <div id="liste"></div>
 </section>
 <p class="mesaj" id="mesaj"></p>
@@ -266,6 +274,8 @@ function arata(d){
   $("pune").hidden = !d.poate_pune_la_loc;
   $("pune").disabled = !!d.lucreaza;
   $("automat").value = d.automat ? "da" : "nu";
+  $("satbase").value = d.satbase ? "da" : "nu";
+  $("satbase").disabled = !!d.lucreaza || !!d.citeste;
   $("automat").disabled = !!d.lucreaza || !d.automat_incarcat;
   deseneaza();
   var m = [];
@@ -277,7 +287,7 @@ function arata(d){
   if(d.citeste || d.lucreaza || !d.automat_incarcat){ asteapta = setTimeout(citeste, 1500); }
 }
 function citeste(forta){
-  cerere("/api/liste-internet" + (forta ? "?citeste=1" : "")).then(function(d){
+  cerere("/api/lists-internet" + (forta ? "?citeste=1" : "")).then(function(d){
     if(!d.result){ mesaj(d.message || "", true); return; }
     arata(d);
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
@@ -289,11 +299,12 @@ function porneste(cale){
     if(d.result){ date.lucreaza = "da"; deseneaza(); $("pune").disabled = true; clearTimeout(asteapta); asteapta = setTimeout(citeste, 1500); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
-function instaleaza(id){ porneste("/api/liste-internet-instaleaza?id=" + encodeURIComponent(id)); }
+function instaleaza(id){ porneste("/api/lists-internet-install?id=" + encodeURIComponent(id)); }
 $("fel").onchange = function(){ felAles = this.value; deseneaza(); };
 $("autor").onchange = function(){ autorAles = this.value; deseneaza(); };
-$("pune").onclick = function(){ porneste("/api/liste-internet-pune-la-loc"); };
-$("automat").onchange = function(){ this.disabled = true; porneste("/api/liste-internet-instaleaza?automat=" + this.value); };
+$("pune").onclick = function(){ porneste("/api/lists-internet-set-at-location"); };
+$("automat").onchange = function(){ this.disabled = true; porneste("/api/lists-internet-install?automat=" + this.value); };
+$("satbase").onchange = function(){ this.disabled = true; porneste("/api/lists-internet-install?satbase=" + this.value); };
 citeste(false);
 </script>
 </body>
@@ -316,6 +327,7 @@ TEXTE_PAGINA = {
 		N_("Autor"),
 		N_("Pune la loc lista de dinainte"),
 		N_("Actualizare automată"),
+		N_("Liste SatBase"),
 		N_("Da"),
 		N_("Nu"),
 	),

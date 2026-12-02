@@ -16,11 +16,11 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/stocare                         locul inregistrarilor, discurile, citirea si pregatirea in curs
-#   POST /api/stocare-foloseste?punct=/media/usb   foloseste discul pentru inregistrari (numai un disc din lista)
-#   POST /api/stocare-nume-media?dispozitiv=sda1&nume=usb2   numele din /media (gol: Automat)
-#   POST /api/stocare-anunturi?pornit=1|0     optiunea „Anunț pe ecran când pui sau scoți o stocare” (Components/HdsAnuntStocare)
-#   GET  /stocare                             pagina
+#   GET  /api/storage                         locul inregistrarilor, discurile, citirea si pregatirea in curs
+#   POST /api/storage-use?punct=/media/usb   foloseste discul pentru inregistrari (numai un disc din lista)
+#   POST /api/storage-name-media?dispozitiv=sda1&nume=usb2   numele din /media (gol: Automat)
+#   POST /api/storage-notices?pornit=1|0     optiunea „Anunț pe ecran când pui sau scoți o stocare” (Components/HdsAnuntStocare)
+#   GET  /storage                             pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; aici se citesc numai /proc/mounts si /sys, spatiul liber
 # se citeste pe un fir (Components/HdsLocInregistrari.cereStare), iar pagina intreaba din nou cat timp citirea sau
@@ -66,7 +66,7 @@ def _anunturi(A=None):
 
 
 def seteazaAnunturi(argumente, L=None, A=None):
-	"""POST /api/stocare-anunturi?pornit=1|0: aceeasi optiune ca in meniu (Oprirea automată a discului)."""
+	"""POST /api/storage-notices?pornit=1|0: aceeasi optiune ca in meniu (Oprirea automată a discului)."""
 	valoare = argumente.get("pornit", "")
 	if valoare not in ("0", "1"):
 		rez = stare(L, A=A)
@@ -136,7 +136,7 @@ def _necitit(L, n):
 
 
 def stare(L=None, acum=None, din_nou=False, A=None):
-	"""Pentru GET /api/stocare. Culege intai o pregatire terminata (setarile se pun pe firul acesta); rezultatul ei se
+	"""Pentru GET /api/storage. Culege intai o pregatire terminata (setarile se pun pe firul acesta); rezultatul ei se
 	da cel mult VARSTA_LUCRU secunde de la pornire (pagina il arata numai daca ea a cerut-o; lucrul in curs il arata
 	oricum). `detaliu` are numai explicatiile despre loc: starea fiecarui disc e in tabelul paginii."""
 	L = _l(L)
@@ -182,8 +182,8 @@ def stare(L=None, acum=None, din_nou=False, A=None):
 
 
 def foloseste(argumente, L=None):
-	"""POST /api/stocare-foloseste?punct=...: numai un disc din lista de acum (candidati), niciodata o cale oarecare
-	din cerere; pregatirea merge pe un fir, pagina urmareste /api/stocare."""
+	"""POST /api/storage-use?punct=...: numai un disc din lista de acum (candidati), niciodata o cale oarecare
+	din cerere; pregatirea merge pe un fir, pagina urmareste /api/storage."""
 	L = _l(L)
 	punct = argumente.get("punct", "")
 	cand = L.candidati()
@@ -218,7 +218,7 @@ def argumente(request):
 
 
 def alegeNumeMedia(argumente, L=None):
-	"""POST /api/stocare-nume-media: aceeasi alegere ca pe televizor, numai pentru o partitie din lista de acum."""
+	"""POST /api/storage-name-media: aceeasi alegere ca pe televizor, numai pentru o partitie din lista de acum."""
 	L = _l(L)
 	dispozitiv = argumente.get("dispozitiv", "")
 	cand = L.candidati()
@@ -237,7 +237,7 @@ def rute(baza, resource, L=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/stocare: citeste; culege o pregatire terminata."""
+		"""GET /api/storage: citeste; culege o pregatire terminata."""
 
 		def render_GET(self, request):
 			try:
@@ -282,23 +282,23 @@ def rute(baza, resource, L=None):
 			return self.render_POST(request)
 
 	class PaginaResource(resource.Resource):
-		"""GET /stocare: pagina „Locul înregistrărilor”."""
+		"""GET /storage: pagina „Locul înregistrărilor”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"stocare": StareResource(),
-		b"stocare-foloseste": FolosesteResource(),
-		b"stocare-nume-media": NumeMediaResource(),
-		b"stocare-anunturi": AnunturiResource(),
+		b"storage": StareResource(),
+		b"storage-use": FolosesteResource(),
+		b"storage-name-media": NumeMediaResource(),
+		b"storage-notices": AnunturiResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /limbi si /paznic."""
+	"""Aceeasi poarta ca /languages si /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -417,7 +417,7 @@ PAGINA = """<!DOCTYPE html>
     <ul id="necitite"></ul>
     <p class="nota">Verifică mai întâi mesajul discului. Pentru un disc fără sistem de fișiere, poți folosi Formatează din pagina Discurile. Formatarea șterge tot de pe el.</p>
   </section>
-  <p class="nota">Locul fiecărui fel de înregistrare (programate, imediate, timeshift) se alege în <a data-cale="/locuri-inregistrari" href="/locuri-inregistrari" style="color:inherit">Locurile înregistrărilor</a>; formatarea și verificarea discurilor în <a data-cale="/discuri" href="/discuri" style="color:inherit">Discurile</a>.</p>
+  <p class="nota">Locul fiecărui fel de înregistrare (programate, imediate, timeshift) se alege în <a data-cale="/recording-locations" href="/recording-locations" style="color:inherit">Locurile înregistrărilor</a>; formatarea și verificarea discurilor în <a data-cale="/disks" href="/disks" style="color:inherit">Discurile</a>.</p>
   <p class="nota">Același ecran este pe televizor, în __DRUM_MENIU__.</p>
 </div>
 </main>
@@ -528,7 +528,7 @@ function arata(d){
     }
     if(k.repara){
       // verificarea se face in pagina Discurile; aici numai drumul spre ea
-      var rp = document.createElement("a"); rp.href = adresa("/discuri?f=verificare"); rp.textContent = k.repara; rp.style.color = "inherit";
+      var rp = document.createElement("a"); rp.href = adresa("/disks?f=verificare"); rp.textContent = k.repara; rp.style.color = "inherit";
       a.appendChild(rp);
     }
     tr.appendChild(n); tr.appendChild(l); tr.appendChild(s); tr.appendChild(a); corp.appendChild(tr);
@@ -551,7 +551,7 @@ function arata(d){
     eroareMontare(li, k.eroare_montare);
     if(k.disc && !(k.eroare_montare && k.eroare_montare.motiv)){
       // formatarea se face in pagina Discurile, cu intrebarea ei; aici numai drumul spre ea
-      var a = document.createElement("a"); a.href = adresa("/discuri?f=formatare"); a.textContent = "Formatează";
+      var a = document.createElement("a"); a.href = adresa("/disks?f=formatare"); a.textContent = "Formatează";
       a.style.color = "inherit"; a.style.marginLeft = "12px";
       li.appendChild(a);
     }
@@ -596,7 +596,7 @@ function arataAnunturi(a){
 function schimbaAnunturi(){
   var q = new URLSearchParams(); q.set("pornit", $("anuntPornit").checked ? "1" : "0");
   var m = $("mesajAnunturi");
-  cerere("/api/stocare-anunturi", "POST", q).then(function(d){
+  cerere("/api/storage-notices", "POST", q).then(function(d){
     m.classList.remove("ascuns"); m.classList.toggle("eroare", !d.result);
     m.textContent = d.message || "";
     if(d.anunturi){ arataAnunturi(d.anunturi); }
@@ -606,7 +606,7 @@ function schimbaAnunturi(){
 }
 function programeaza(ms){ if(CEAS){ clearTimeout(CEAS); } CEAS = setTimeout(citeste, ms); }
 function citeste(dinNou){
-  return cerere("/api/stocare" + (dinNou === true ? "?nou=1" : "")).then(function(d){
+  return cerere("/api/storage" + (dinNou === true ? "?nou=1" : "")).then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi discurile."; return; }
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă este pornit și în aceeași rețea."; });
@@ -618,7 +618,7 @@ function foloseste(k){
   LUCRU_LA_CERERE = (ULTIMA && ULTIMA.lucru) ? ULTIMA.lucru.timp : null;
   RASPUNS = {punct: k.punct, text: "Se trimite...", detaliu: "", eroare: false};
   if(ULTIMA){ arata(ULTIMA); }
-  cerere("/api/stocare-foloseste", "POST", q).then(function(d){
+  cerere("/api/storage-use", "POST", q).then(function(d){
     RASPUNS = d.result ? null : {punct: k.punct, text: d.message || "Receptorul nu a putut porni pregătirea.", detaliu: "", eroare: true};
     if(d.discuri){ arata(d); } else { citeste(); }
   }).catch(function(){
@@ -631,7 +631,7 @@ function schimbaNumeMedia(k, nume){
   NUME_OCUPAT = k.dispozitiv;
   NUME_RASPUNS = {dispozitiv: k.dispozitiv, text: "Se trimite...", detaliu: "", eroare: false};
   if(ULTIMA){ arata(ULTIMA); }
-  cerere("/api/stocare-nume-media", "POST", q).then(function(d){
+  cerere("/api/storage-name-media", "POST", q).then(function(d){
     if(!d.in_lucru){ NUME_OCUPAT = null; }
     NUME_RASPUNS = {dispozitiv: k.dispozitiv, text: d.message || "Numele nu se poate schimba acum.", detaliu: "", eroare: !d.result, amanat: !!d.amanat};
     if(d.discuri){ arata(d); } else { citeste(); }
@@ -694,9 +694,9 @@ TEXTE_PAGINA = {
 		N_("Discuri pe care receptorul nu le poate citi"),
 		N_("Verifică mai întâi mesajul discului. Pentru un disc fără sistem de fișiere, poți folosi Formatează din pagina Discurile. Formatarea șterge tot de pe el."),
 		N_("Locul fiecărui fel de înregistrare (programate, imediate, timeshift) se alege în <a "
-			"data-cale=\"/locuri-inregistrari\" href=\"/locuri-inregistrari\" style=\"color:inherit\">Locurile "
-			"înregistrărilor</a>; formatarea și verificarea discurilor în <a data-cale=\"/discuri\" "
-			"href=\"/discuri\" style=\"color:inherit\">Discurile</a>."),
+			"data-cale=\"/recording-locations\" href=\"/recording-locations\" style=\"color:inherit\">Locurile "
+			"înregistrărilor</a>; formatarea și verificarea discurilor în <a data-cale=\"/disks\" "
+			"href=\"/disks\" style=\"color:inherit\">Discurile</a>."),
 		N_("Același ecran este pe televizor, în __DRUM_MENIU__."),
 	),
 	"js": (

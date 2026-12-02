@@ -665,6 +665,12 @@ def _ocupat():
 		return False
 
 
+def _privirePaza(director, acum, ultima, omul):
+	omul = omul or editorul_a_salvat_dupa(ultima, director)
+	rezultat, puse = pazeste(director, acum, omul)
+	return acum, rezultat, puse
+
+
 def laMinut():
 	"""Ceasul pazei: asteapta cat lucreaza importul sau editorul (si tine minte ca omul a lucrat), apoi pazeste."""
 	director = _PAZA["director"]
@@ -673,8 +679,14 @@ def laMinut():
 			_PAZA["omul"] = True
 			return ""
 		acum = time.time()
-		omul = _PAZA["omul"] or editorul_a_salvat_dupa(_PAZA["ultima"], director)
-		rezultat, puse = pazeste(director, acum, omul)
+		return _incheiePaza(_privirePaza(director, acum, _PAZA["ultima"], _PAZA["omul"]))
+	except Exception as e:
+		return _eroarePaza(e)
+
+
+def _incheiePaza(privire):
+	acum, rezultat, puse = privire
+	try:
 		_PAZA["erori"] = 0
 		if rezultat == "asteapta":
 			return rezultat
@@ -692,11 +704,75 @@ def laMinut():
 				_opresteCeasul("alt program rescrie lista in fiecare minut")
 		return rezultat
 	except Exception as e:
-		_jurnal("paza buchetelor imaginii: %s" % e)
-		_PAZA["erori"] += 1
-		if _PAZA["erori"] >= MAX_LA_RAND:
-			_opresteCeasul("erori la rand")
+		return _eroarePaza(e)
+
+
+def _eroarePaza(e):
+	_jurnal("paza buchetelor imaginii: %s" % e)
+	_PAZA["erori"] += 1
+	if _PAZA["erori"] >= MAX_LA_RAND:
+		_opresteCeasul("erori la rand")
+	return ""
+
+
+def laMinutFundal():
+	"""O singura privire de disc; rezultatul si reincarcarea raman pe interfata."""
+	if _PAZA.get("lucru") is not None:
 		return ""
+	from Components import HdsReparaBuchete
+	if _ocupat() or HdsReparaBuchete._editor_ocupat():
+		_PAZA["omul"] = True
+		return ""
+	try:
+		from Components import HdsImportSurse
+		from enigma import eTimer
+		import _thread
+		if not HdsImportSurse.ocupa():
+			_PAZA["omul"] = True
+			return ""
+		cutie = []
+		_PAZA["lucru"] = cutie
+		_PAZA["rezervare"] = HdsImportSurse
+		args = (_PAZA["director"], time.time(), _PAZA["ultima"], _PAZA["omul"])
+
+		def lucru():
+			try:
+				cutie.append((True, _privirePaza(*args)))
+			except Exception as eroare:
+				cutie.append((False, eroare))
+
+		ceas = eTimer()
+		_PAZA["preluare"] = ceas
+		ceas.callback.append(_preiaPaza)
+		ceas.start(100, False)
+		_thread.start_new_thread(lucru, ())
+	except Exception as eroare:
+		_elibereazaPaza()
+		_eroarePaza(eroare)
+	return ""
+
+
+def _elibereazaPaza():
+	ceas = _PAZA.pop("preluare", None)
+	try:
+		if ceas is not None:
+			ceas.stop()
+	finally:
+		rezervare = _PAZA.pop("rezervare", None)
+		if rezervare is not None:
+			rezervare.elibereaza()
+		_PAZA["lucru"] = None
+
+
+def _preiaPaza():
+	cutie = _PAZA.get("lucru")
+	if not cutie:
+		return ""
+	ok, rezultat = cutie[0]
+	try:
+		return _incheiePaza(rezultat) if ok else _eroarePaza(rezultat)
+	finally:
+		_elibereazaPaza()
 
 
 def _opresteCeasul(motiv):
@@ -719,7 +795,7 @@ def pornestePaza(director=DIRECTOR):
 		return
 	try:
 		_PAZA["ceas"] = eTimer()
-		_PAZA["ceas"].callback.append(laMinut)
+		_PAZA["ceas"].callback.append(laMinutFundal)
 		_PAZA["ceas"].start(PAS_PAZA_S * 1000, False)
 	except Exception as e:
 		_jurnal("ceasul pazei: %s" % e)

@@ -5,13 +5,13 @@
 # TempFanControl.py: ecranul „Ventilatorul”: temperatura placii, turatia si purtarea ventilatorului. Cod propriu, scris de
 # la zero (0.8.0, RW1).
 #
-# Totul vine din Components/HdsVentilator.py: din fabrica „Automat” (driverul il regleaza dupa temperatura, nimic scris);
+# Shared state comes from Components/HdsVentilator.py. Default keeps the current driver values;
 # pe modelele care au de unde, si „Turație maximă” sau „Pornit mereu”, salvate si scrise la VERDE. Valorile se citesc din
 # nou la 3 secunde cat e deschis ecranul. Components/FanControl.py (nucleul) nu se mai importa de aici.
 #
 # Numele „TempFanControl” are panoul gata in skin-ul HDSatelit (HDSatelit/skin.xml): lista „config” in stanga, randurile
 # SensorFanText0-9 si SensorTempText0-5 in dreapta, fiecare ascuns cand nu e folosit (conditional=).
-# In web: /ventilator (Plugins/Extensions/HdsWebControl/ventilator_web.py), cu aceleasi alegeri.
+# In web: /fan (Plugins/Extensions/HdsWebControl/ventilator_web.py), cu aceleasi alegeri.
 
 from .Screen import Screen
 from Components.ActionMap import ActionMap
@@ -31,11 +31,14 @@ def randuriVentilator(s):
 		return [_("Niciun ventilator detectat pe acest receptor."), _("Nimic de reglat aici.")]
 	rez = []
 	if s["mod"] == "auto":
-		rez.append(_("Reglat de receptor după temperatură."))
+		rez.append(_("Driver settings are kept."))
+		rez.append(_("Temperature control is not verified."))
 	else:
 		rez.append(dict(s["alegeri"]).get(s["mod"], s["mod"]))
 	if s["turatie"] is not None:
 		rez.append(_("Turație curentă: %d RPM") % s["turatie"])
+	elif s.get("turatie_neconfirmata"):
+		rez.append(_("The driver reports 0 RPM; the fan speed is not confirmed."))
 	d = s.get("driver") or {}
 	if "pwm" in d:
 		rez.append("PWM: %s" % d["pwm"])
@@ -100,7 +103,14 @@ class TempFanControl(Screen, ConfigListScreen):
 		self._ceas.start(REIMPROSPATARE_MS, True)
 
 	def salveaza(self):
-		V.seteaza(self._cfg.mod.value, self._cfg)
+		try:
+			bun = V.seteaza(self._cfg.mod.value, self._cfg)
+		except Exception as eroare:
+			from Screens.MessageBox import MessageBox
+			self.session.open(MessageBox, str(eroare), type=MessageBox.TYPE_ERROR)
+			return
+		if not bun:
+			return
 		self.close(True)
 
 	def anuleaza(self):

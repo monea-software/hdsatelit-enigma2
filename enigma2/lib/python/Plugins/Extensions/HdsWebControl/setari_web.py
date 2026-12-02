@@ -27,21 +27,21 @@
 # Se deschid numai ecranele la care duce o intrare de meniu pe care o vede si televizorul (meniu_web.cheiSetup).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/setari                           lista ecranelor de setari din meniu
-#   GET  /api/setari?id=<cheie>                randurile ecranului
-#   POST /api/setari-seteaza?id=<cheie>&r<N>=<valoare>...   schimba si salveaza randurile trimise (N = numarul
+#   GET  /api/receiver-settings                           lista ecranelor de setari din meniu
+#   GET  /api/receiver-settings?id=<cheie>                randurile ecranului
+#   POST /api/settings-set?id=<cheie>&r<N>=<valoare>...   schimba si salveaza randurile trimise (N = numarul
 #                                               randului in lista de mai sus); o valoare straina nu schimba nimic
-#   GET  /setari                               pagina (?id=<cheie> alege ecranul)
+#   GET  /settings                               pagina (?id=<cheie> alege ecranul)
 #
 # Sub lista ecranelor, caseta discreta „Interfața web” cu nota parolei din reteaua de acasa (codul de pe
-# televizor s-a scos; parola, una singura si numai daca o vrea omul, se pune in /acces-ssh, Parola receptorului).
-# Rutele ei sunt in plugin.py (/api/interfata-web, /api/interfata-web-seteaza).
+# televizor s-a scos; parola, una singura si numai daca o vrea omul, se pune in /ssh-access, Parola receptorului).
+# Rutele ei sunt in plugin.py (/api/interface-web, /api/interface-web-set).
 # tot acolo randurile „Aplicații de telefon” (pornit din fabrica, din casa fara
 # parola) si „Acces din afara casei” (oprit din fabrica; pornit, din afara numai cu utilizatorul root si parola pentru
 # aplicatii), aceleasi ca pe televizor, cu parola, aplicatiile conectate si „Fă altă parolă pentru aplicații”
 # (aplicatii_web.py). Cu parola omului bifata la interfata web, notele spun ca aplicatiile o cer si din casa. Parola
-# pentru aplicatii (facuta de receptor) nu se arata: pagina n-o are in HTML si nici in GET /api/interfata-web; butonul
-# "Arată parola" o cere cu POST /api/interfata-web-secrete?ce=parola (plugin.py), "Ascunde parola" o scoate din nou.
+# pentru aplicatii (facuta de receptor) nu se arata: pagina n-o are in HTML si nici in GET /api/interface-web; butonul
+# "Arată parola" o cere cu POST /api/interface-web-secrets?ce=parola (plugin.py), "Ascunde parola" o scoate din nou.
 #
 # primul rand al casetei e „Tema interfeței web” (Clasic sau Pro, cadru_web.py),
 # aplicata pe loc si tinuta minte in acest browser (cookie-ul hds_tema), nu pe receptor.
@@ -52,13 +52,13 @@
 # televizor: familia, apoi varianta); 3. unde se tine minte: alegerea se aplica pe loc in acest browser (cookie-urile
 # hds_tema si hds_culori), iar „Fă-le implicite pe receptor” le pune pentru browserele fara alegere proprie.
 # Tema si culorile web sunt ale interfetei web: nu schimba nimic pe televizor (skinul isi are alegerea lui).
-# Rutele: GET /api/tema-web (implicitele de pe receptor si paletele) si POST /api/tema-web-seteaza?tema=&culori=.
+# Rutele: GET /api/theme-web (implicitele de pe receptor si paletele) si POST /api/theme-web-set?tema=&culori=.
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; setup.xml (~10 KB) se citeste numai cand se schimba.
 #
 # 0.7.6 (SXW): SETARILE PLUGINURILOR. Un plugin cu setup.xml in dosarul lui (Plugins/<Categorie>/<Nume>/setup.xml,
 # de pilda TransCodingSetup: portul, debitul, rezolutia) isi deschide ecranul pe televizor cu Setup(plugin=...); aici
-# aceleasi ecrane apar in /setari, in grupa Pluginuri, cu numele pluginului. Se arata toate ecranele
+# aceleasi ecrane apar in /settings, in grupa Pluginuri, cu numele pluginului. Se arata toate ecranele
 # care au macar un rand config.* care exista acum (pluginul incarcat; toate setarile la vedere, fara alt semn in xml). Id-ul ecranului e
 # "<Categorie>/<Nume>/<cheie>" (cheile imaginii n-au '/'); se deschid numai ecranele gasite pe disc, caile nu se fac
 # din cerere. Ca pe televizor (Setup.includeElement): level= nu ascunde nimic la pluginuri, requires= cu ';', '!' si
@@ -252,7 +252,7 @@ def titlu(cheie):
 
 
 def listaPluginuri(config=None, SystemInfo=None):
-	"""[{id, text: numele pluginului, titlu}] ecranele pluginurilor care au acum macar un rand (GET /api/setari)."""
+	"""[{id, text: numele pluginului, titlu}] ecranele pluginurilor care au acum macar un rand (GET /api/receiver-settings)."""
 	config = _config(config)
 	rez = []
 	for id_ecran, (plugin, nod) in _ecranePlugin().items():
@@ -423,6 +423,7 @@ def _randuriNod(nod, plugin, config, SystemInfo=None):
 	nivel = _nivel(config)
 	rez = []
 	vazute = set()
+	elemente = set()
 	for x in _itemi(nod, plugin):
 		try:
 			nivel_rand = int(x.get("level", 0))
@@ -436,9 +437,10 @@ def _randuriNod(nod, plugin, config, SystemInfo=None):
 		if plugin and cale in vazute:
 			continue
 		el = _element(config, cale)
-		if el is None or _fel(el, x, plugin) is None:
+		if el is None or id(el) in elemente or _fel(el, x, plugin) is None:
 			continue
 		vazute.add(cale)
+		elemente.add(id(el))
 		rez.append((x, el))
 		if len(rez) >= MAX_RANDURI:
 			break
@@ -499,7 +501,7 @@ def _descriere(el, fel, plugin=None):
 
 
 def ecran(cheie, config=None, SystemInfo=None):
-	"""GET /api/setari?id=<cheie>."""
+	"""GET /api/receiver-settings?id=<cheie>."""
 	config = _config(config)
 	nod, plugin = _nodEcran(cheie)
 	if nod is None:
@@ -509,6 +511,8 @@ def ecran(cheie, config=None, SystemInfo=None):
 	stare = []
 	for i, (x, el) in enumerate(_randuriNod(nod, plugin, config, SystemInfo)):
 		r = _descriere(el, _fel(el, x, plugin), plugin)
+		if cheie == "sec" and r.get("fel") == "numar":
+			r["implicit"] = str(el.default)
 		r.update(nr=i, text=_textStare(x, tradu, plugin), ajutor=tradu(x.get("description")) if x.get("description") else "",
 			setare=(x.text or "").strip())
 		randuri.append(r)
@@ -588,7 +592,7 @@ def _valoareNoua(el, fel, text, plugin=None):
 
 
 def seteaza(cheie, valori, config=None, SystemInfo=None, configfile=None, la_gata=None):
-	"""POST /api/setari-seteaza: {"r<N>": text}. Toate valorile trebuie sa fie bune, altfel nu se schimba nimic."""
+	"""POST /api/settings-set: {"r<N>": text}. Toate valorile trebuie sa fie bune, altfel nu se schimba nimic."""
 	if cheie == "hds_lista_canale" and la_gata is None:
 		from twisted.internet.defer import Deferred
 		d = Deferred()
@@ -759,7 +763,7 @@ def rute(baza, resource, chei=None):
 			return pagina(request)
 
 	class TemaWebResource(baza):
-		"""GET /api/tema-web: implicitele interfetei web de pe receptor (tema, culorile) si paletele de ales."""
+		"""GET /api/theme-web: implicitele interfetei web de pe receptor (tema, culorile) si paletele de ales."""
 
 		def render_GET(self, request):
 			try:
@@ -768,7 +772,7 @@ def rute(baza, resource, chei=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class TemaWebSeteazaResource(baza):
-		"""POST /api/tema-web-seteaza?tema=clasic|pro&culori=<id>: implicitele pentru browserele fara alegere proprie.
+		"""POST /api/theme-web-set?tema=clasic|pro&culori=<id>: implicitele pentru browserele fara alegere proprie.
 		Numai interfata web: skinul si alegerea de pe televizor raman neatinse."""
 		schimbaCeva = True
 
@@ -788,8 +792,8 @@ def rute(baza, resource, chei=None):
 		def render_GET(self, request):
 			return self.render_POST(request)
 
-	api = {b"setari": StareResource(), b"setari-seteaza": SeteazaResource(), b"tema-web": TemaWebResource(),
-		b"tema-web-seteaza": TemaWebSeteazaResource()}
+	api = {b"receiver-settings": StareResource(), b"settings-set": SeteazaResource(), b"theme-web": TemaWebResource(),
+		b"theme-web-set": TemaWebSeteazaResource()}
 	from . import setari_deschise_web
 	api.update(setari_deschise_web.rute(baza))
 	return api, PaginaResource()
@@ -801,7 +805,7 @@ def _cadru():
 
 
 def stareTemaWeb():
-	"""Pentru /api/tema-web: implicitele de pe receptor si alegerile (paletele de pe televizor, pe familii)."""
+	"""Pentru /api/theme-web: implicitele de pe receptor si alegerile (paletele de pe televizor, pe familii)."""
 	C = _cadru()
 	tema, culori = C.implicite()
 	rez = {"result": True, "tema_implicita": tema, "culori_implicite": culori,
@@ -940,10 +944,10 @@ PAGINA = """<!DOCTYPE html>
 </head>
 <body>
 <main>
-<p><a class="inapoi" id="inapoi" href="/meniu">Înapoi la meniu</a></p>
+<p><a class="inapoi" id="inapoi" href="/menu">Înapoi la meniu</a></p>
 <h1 id="titlu">Setări</h1>
-<p><a href="/setari?deschis=1">Setările deschise pe televizor</a></p>
-<form class="cauta-setari" action="/cauta-setari" method="get" role="search"><input type="search" name="q" maxlength="60" placeholder="Caută în meniu: scrie un cuvânt, de exemplu subtitrări" aria-label="Caută în meniu" autocomplete="off"><button type="submit">Caută</button></form>
+<p><a href="/settings?deschis=1">Setările deschise pe televizor</a></p>
+<form class="cauta-setari" action="/search-settings" method="get" role="search"><input type="search" name="q" maxlength="60" placeholder="Caută în meniu: scrie un cuvânt, de exemplu subtitrări" aria-label="Caută în meniu" autocomplete="off"><button type="submit">Caută</button></form>
 <p class="mesaj" id="incarcare">Se citesc setările...</p>
 <section class="card ascuns" id="lista"><ul class="ecrane" id="ecrane"></ul>
 <h2 class="ascuns" id="pluginuriTitlu">Pluginuri</h2><ul class="ecrane" id="pluginuri"></ul></section>
@@ -979,7 +983,7 @@ PAGINA = """<!DOCTYPE html>
     <p class="ajutor" id="aplicatiiNota"></p></div>
   <div class="rand"><label for="aplicatiiAfara">Acces din afara casei</label>
     <select id="aplicatiiAfara"><option value="0">Nu</option><option value="1">Da</option></select>
-    <p class="ajutor" id="aplicatiiAfaraNota" data-hds-secret="1"></p></div>
+    <p class="ajutor" id="aplicatiiAfaraNota"></p></div>
   <div class="butoane"><button type="button" id="codReteaSalveaza">Salvează</button>
     <button type="button" class="ascuns" id="arataParola">Arată parola</button>
     <button type="button" class="ascuns" id="parolaAplicatii">Fă altă parolă pentru aplicații</button></div>
@@ -987,7 +991,7 @@ PAGINA = """<!DOCTYPE html>
 </section>
 <div id="continut" class="ascuns">
   <section class="card"><div id="stare" class="ascuns"></div><div id="randuri"></div>
-    <div class="butoane"><button type="button" class="verde" id="salveaza">Salvează</button><button type="button" class="rosu" id="renunta">Renunță</button></div>
+    <div class="butoane"><button type="button" class="verde" id="salveaza">Salvează</button><button type="button" class="rosu" id="renunta">Renunță</button><button type="button" id="secDefaults" hidden>Restore defaults</button></div>
   </section>
   <p class="nota">Aceleași rânduri, cu aceleași alegeri, sunt pe televizor în ecranul cu același nume. Setările fără listă de alegeri se schimbă de pe televizor.</p>
 </div>
@@ -996,7 +1000,7 @@ PAGINA = """<!DOCTYPE html>
 <script>
 var CFG = __CONFIG__;
 var ID = new URLSearchParams(location.search).get("id") || "";
-// venit din „Caută setări” (/setari?id=...&setare=config...): randul cautat e ales si adus in fata o data
+// venit din „Caută setări” (/settings?id=...&setare=config...): randul cautat e ales si adus in fata o data
 var SETARE = new URLSearchParams(location.search).get("setare") || "";
 var SETARE_ARATATA = false;
 var DATE = null;
@@ -1078,6 +1082,7 @@ document.addEventListener("keydown", function(e){
 });
 function arata(d){
   DATE = d;
+  $("secDefaults").hidden=d.id!=="sec";
   $("titlu").textContent = d.titlu;
   document.title = d.titlu;
   var st = $("stare"); st.textContent = "";
@@ -1102,11 +1107,11 @@ function arata(d){
 }
 function notaCodRetea(d){
   var n = d.parola_web
-    ? "Ai pus parolă pentru interfața web: browserele și aplicațiile din casă o cer. O scoți sau o schimbi în Parola receptorului (/acces-ssh)."
-    : "Din rețeaua de acasă nu se cere nici cod, nici parolă. O parolă (una singură, pentru tot) pui numai dacă vrei, în Parola receptorului (/acces-ssh). Din afara rețelei locale receptorul nu răspunde.";
+    ? "Ai pus parolă pentru interfața web: browserele și aplicațiile din casă o cer. O scoți sau o schimbi în Parola receptorului (/ssh-access)."
+    : "Din rețeaua de acasă nu se cere nici cod, nici parolă. O parolă (una singură, pentru tot) pui numai dacă vrei, în Parola receptorului (/ssh-access). Din afara rețelei locale receptorul nu răspunde.";
   $("codReteaNota").textContent = n;
 }
-// parola pentru aplicatii (facuta de receptor): nu se arata pana la butonul Arată parola (POST /api/interfata-web-secrete);
+// parola pentru aplicatii (facuta de receptor): nu se arata pana la butonul Arată parola (POST /api/interface-web-secrets);
 // ULTIMA = ultima stare citita
 var PAROLA = "", NEARATATA = "(se arată la buton)", ULTIMA = null;
 var TURA_PAROLA = 0, CEAS_PAROLA = null, PAROLA_PANA = 0, PLECATA = false;
@@ -1146,7 +1151,7 @@ function notaAplicatii(d){
   $("arataParola").textContent = PAROLA ? "Ascunde parola" : "Arată parola";
 }
 function citesteInterfataWeb(){
-  cerere("/api/interfata-web").then(function(d){
+  cerere("/api/interface-web").then(function(d){
     if(!d.result){ return; }
     notaCodRetea(d);
     $("aplicatii").value = d.aplicatii ? "1" : "0";
@@ -1160,7 +1165,7 @@ function citesteInterfataWeb(){
 }
 // aspectul interfetei web (cadru_web.py): tema si schema de culori, aplicate pe loc in acest browser (cookie-urile
 // hds_tema si hds_culori); „Fă-le implicite pe receptor” le pune pentru browserele fara alegere proprie
-// (/api/tema-web-seteaza). Nimic de aici nu schimba tema sau culorile de pe televizor.
+// (/api/theme-web-set). Nimic de aici nu schimba tema sau culorile de pe televizor.
 var ASPECT = null;
 function cookieAspect(nume){
   var m = document.cookie.match(new RegExp("(?:^|; )" + nume + "=([a-z0-9-]{1,40})(?:;|$)"));
@@ -1276,7 +1281,7 @@ function citesteAspect(){
   Array.prototype.forEach.call(document.querySelectorAll('input[name="temaWeb"]'), function(r){ r.checked = r.value === temaAcum(); });
   marcheazaTema();
   stareAspect();
-  cerere("/api/tema-web").then(function(d){
+  cerere("/api/theme-web").then(function(d){
     if(!d.result){ $("culoriAlegere").textContent = d.message || "Receptorul nu a putut citi paletele."; return; }
     arataCulori(d);
     if(location.hash === "#aspectWeb"){ $("aspectWeb").scrollIntoView({block: "start"}); }
@@ -1294,7 +1299,7 @@ Array.prototype.forEach.call(document.querySelectorAll('input[name="temaWeb"]'),
 $("aspectImplicit").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("tema", temaAcum()); q.set("culori", culoriAcum());
   var m = $("aspectMesaj"); m.textContent = "Se salvează..."; m.classList.remove("eroare");
-  cerere("/api/tema-web-seteaza", "POST", q).then(function(d){
+  cerere("/api/theme-web-set", "POST", q).then(function(d){
     m.textContent = d.message || ""; m.classList.toggle("eroare", !d.result);
     if(d.result && ASPECT){ ASPECT.tema_implicita = d.tema_implicita; ASPECT.culori_implicite = d.culori_implicite; stareAspect(); }
   }).catch(function(){ m.textContent = "Receptorul nu răspunde."; m.classList.add("eroare"); });
@@ -1316,7 +1321,7 @@ $("codReteaSalveaza").addEventListener("click", function(){
   cereri.forEach(function(q){
     lant = lant.then(function(bun){
       if(!bun){ return false; }
-      return cerere("/api/interfata-web-seteaza", "POST", q).then(function(d){ mesaje.push(d.message || ""); return !!d.result; });
+      return cerere("/api/interface-web-set", "POST", q).then(function(d){ mesaje.push(d.message || ""); return !!d.result; });
     });
   });
   lant.then(function(bun){
@@ -1329,7 +1334,7 @@ $("arataParola").addEventListener("click", function(){
   if(PAROLA){ ascundeParola(); return; }
   var tura = ++TURA_PAROLA;
   var q = new URLSearchParams(); q.set("ce", "parola");
-  cerere("/api/interfata-web-secrete", "POST", q).then(function(d){
+  cerere("/api/interface-web-secrets", "POST", q).then(function(d){
     if(PLECATA || tura !== TURA_PAROLA){ return; }
     if(!d.result){ m.textContent = d.message || ""; m.classList.add("eroare"); return; }
     PAROLA = d.parola_aplicatii || "";
@@ -1345,7 +1350,7 @@ $("parolaAplicatii").addEventListener("click", function(){
   ascundeParola();
   var q = new URLSearchParams(); q.set("parola_aplicatii_noua", "1");
   m.textContent = "Se face parola nouă..."; m.classList.remove("eroare");
-  cerere("/api/interfata-web-seteaza", "POST", q).then(function(d){
+  cerere("/api/interface-web-set", "POST", q).then(function(d){
     ascundeParola();
     m.textContent = d.message || ""; m.classList.toggle("eroare", !d.result);
     citesteInterfataWeb();
@@ -1355,22 +1360,26 @@ function citeste(){
   if(!ID){
     citesteAspect();
     citesteInterfataWeb();
-    return cerere("/api/setari").then(function(d){
+    return cerere("/api/receiver-settings").then(function(d){
       $("incarcare").classList.add("ascuns"); $("lista").classList.remove("ascuns");
-      function puneEcrane(ul, lista){ ul.textContent = ""; (lista || []).forEach(function(e){ var li = document.createElement("li"); var a = document.createElement("a"); a.href = adresa("/setari?id=" + encodeURIComponent(e.id)); a.textContent = e.text + (e.titlu && e.titlu !== e.text ? " (" + e.titlu + ")" : ""); li.appendChild(a); ul.appendChild(li); }); }
+      function puneEcrane(ul, lista){ ul.textContent = ""; (lista || []).forEach(function(e){ var li = document.createElement("li"); var a = document.createElement("a"); a.href = adresa("/settings?id=" + encodeURIComponent(e.id)); a.textContent = e.text + (e.titlu && e.titlu !== e.text ? " (" + e.titlu + ")" : ""); li.appendChild(a); ul.appendChild(li); }); }
       puneEcrane($("ecrane"), d.ecrane);
       puneEcrane($("pluginuri"), d.pluginuri);
       $("pluginuriTitlu").classList.toggle("ascuns", !(d.pluginuri || []).length);
     });
   }
-  return cerere("/api/setari?id=" + encodeURIComponent(ID)).then(function(d){
+  return cerere("/api/receiver-settings?id=" + encodeURIComponent(ID)).then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi setările."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
 }
-$("inapoi").href = adresa("/meniu");
+$("inapoi").href = adresa("/menu");
 $("renunta").addEventListener("click", function(){ if(DATE){ arata(DATE); mesaj("Nu s-a schimbat nimic."); } });
+$("secDefaults").addEventListener("click", function(){
+  if(!DATE||DATE.id!=="sec"){return;}
+  DATE.randuri.forEach(function(r){var c=$("r"+r.nr);if(c&&r.implicit!==undefined){c.value=r.implicit;}});
+});
 $("salveaza").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("id", ID); var n = 0;
   DATE.randuri.forEach(function(r){
@@ -1381,7 +1390,7 @@ $("salveaza").addEventListener("click", function(){
   });
   if(!n){ mesaj("Nu ai schimbat nimic."); return; }
   mesaj("Se salvează...");
-  cerere("/api/setari-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.randuri){ arata(d); } })
+  cerere("/api/settings-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.randuri){ arata(d); } })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
 citeste();
@@ -1445,9 +1454,9 @@ TEXTE_PAGINA = {
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Niciun rând de arătat."),
 		N_("Ai pus parolă pentru interfața web: browserele și aplicațiile din casă o cer. O scoți sau o schimbi în "
-			"Parola receptorului (/acces-ssh)."),
+			"Parola receptorului (/ssh-access)."),
 		N_("Din rețeaua de acasă nu se cere nici cod, nici parolă. O parolă (una singură, pentru tot) pui numai "
-			"dacă vrei, în Parola receptorului (/acces-ssh). Din afara rețelei locale receptorul nu răspunde."),
+			"dacă vrei, în Parola receptorului (/ssh-access). Din afara rețelei locale receptorul nu răspunde."),
 		N_("(se arată la buton)"),
 		N_("Pornit: aplicațiile obișnuite de telefon pentru receptoare Enigma2 (canale, telecomandă, ghid, "
 			"înregistrări, liste m3u) intră și din casă cu utilizatorul root și parola ta (pusă în Parola receptorului)."),
@@ -1490,7 +1499,7 @@ TEXTE_PAGINA = {
 }
 
 
-TEXTE_PAGINA["html"] += (N_("Renunță"),)
+TEXTE_PAGINA["html"] += (N_("Renunță"), N_("Restore defaults"))
 TEXTE_PAGINA["html"] += (N_("Setările deschise pe televizor"),)
 # 0.7.6 (SXW): grupa ecranelor de setari ale pluginurilor instalate (setup.xml din dosarul pluginului)
 TEXTE_PAGINA["html"] += (N_("Pluginuri"),)

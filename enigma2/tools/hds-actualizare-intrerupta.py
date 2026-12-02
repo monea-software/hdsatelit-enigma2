@@ -146,6 +146,8 @@ INFO = '/var/lib/opkg/info'
 
 # randurile lui opkg care arata ca a ajuns la pachete (nu numai la descarcare): numai atunci se numara incercarea
 _A_LUCRAT = re.compile(r'^(Upgrading|Installing|Configuring|Removing obsolete) ')
+_COBORARE = re.compile(r'allow downgrade of (\S+) to (\S+)')
+_coborari_cerute = []
 
 
 def c(cale):
@@ -603,10 +605,31 @@ def scrie_pe_pornire(descarcari):
 		pass
 
 
+def optionalPlugins():
+	import importlib.util
+	for suffix in ('.py', '.pyc'):
+		file = c('/usr/lib/enigma2/python/Components/HdsPluginPolicy' + suffix)
+		if os.path.isfile(file):
+			try:
+				spec = importlib.util.spec_from_file_location('hds_optional_plugins', file)
+				module = importlib.util.module_from_spec(spec)
+				spec.loader.exec_module(module)
+				return module
+			except Exception as error:
+				jurnal('optional plugin policy unavailable during recovery: %s' % error)
+	return None
+
+
 def ruleaza_opkg(argumente):
 	"""(cod, a_lucrat): opkg cu randurile in jurnal, fara termen (nu se opreste niciodata la jumatate)"""
+	argumente = list(argumente)
+	if 'install' in argumente:
+		module = optionalPlugins()
+		if module is not None:
+			argumente.extend(module.recommendationOptions(RADACINA or '/'))
 	jurnal('opkg %s' % ' '.join(argumente))
 	a_lucrat = False
+	_coborari_cerute[:] = []
 	try:
 		p = subprocess.Popen(OPKG + list(argumente), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
 			stderr=subprocess.STDOUT)
@@ -616,6 +639,9 @@ def ruleaza_opkg(argumente):
 	for rand in p.stdout:
 		rand = rand.decode('utf-8', 'replace').rstrip()
 		if rand:
+			for cerere in _COBORARE.findall(rand):
+				if cerere not in _coborari_cerute and len(_coborari_cerute) < 33:
+					_coborari_cerute.append(cerere)
 			if _A_LUCRAT.match(rand):
 				a_lucrat = True
 			jurnal(rand, sincron=False)
@@ -625,6 +651,36 @@ def ruleaza_opkg(argumente):
 	except (AttributeError, OSError):
 		pass
 	return cod, a_lucrat
+
+
+def coborari_straine(cerute, intrari, inst, arh):
+	"""Accepta numai pachete straine, coborate exact la versiunea din listele semnate."""
+	if not cerute or len(cerute) > 32:
+		return []
+	arhitecturi = {'all', 'noarch'}
+	for rand in arh:
+		parti = rand.split()
+		if len(parti) == 3 and parti[0] == 'arch':
+			arhitecturi.add(parti[1])
+	rez = []
+	for de_la, la in cerute:
+		gasite = set()
+		for x in intrari:
+			nume, versiune = x['nume'], x['versiune']
+			veche = (inst.get(nume) or ('', False))[0]
+			if not veche or compara_versiuni(veche, versiune) <= 0:
+				continue
+			if any(y['nume'] == nume and y['versiune'] == veche for y in intrari):
+				continue
+			if any(la == '%s-%s.%s' % (nume, versiune, a) for a in arhitecturi) and \
+					any(de_la == '%s-%s.%s' % (nume, veche, a) for a in arhitecturi):
+				gasite.add((nume, versiune))
+		if len(gasite) != 1:
+			return []
+		for pereche in gasite:
+			if pereche not in rez:
+				rez.append(pereche)
+	return rez
 
 
 def configurare_proprie(randuri, arh, surse):
@@ -897,6 +953,15 @@ def _termina_opkg(optiuni, randuri, arh, semn, ramase, inst, img):
 	if nume:
 		asteapta_reteaua()
 	cod, a_lucrat = ruleaza_opkg(['-f', conf, 'install'] + _optiuni_reinstalare(lipsa, tinta, inst) + fisiere + nume)
+	if cod > 0:
+		coborari = coborari_straine(_coborari_cerute, intrari, inst, arh)
+		if coborari:
+			jurnal('reiau o data cu versiunile semnate ale pachetelor straine: %s' %
+				', '.join(n for n, _v in coborari))
+			cod, lucrat_din_nou = ruleaza_opkg(['-f', conf, 'install', '--force-downgrade'] +
+				_optiuni_reinstalare(lipsa, tinta, inst) + fisiere + nume +
+				['%s=%s' % (n, v) for n, v in coborari])
+			a_lucrat = a_lucrat or lucrat_din_nou
 	inst = instalate(optiuni)
 	lipsa = nesatisfacute(tinta, inst)
 	if lipsa and all((inst.get(n) or ('', False))[0] == tinta[n] for n in lipsa):
@@ -1063,6 +1128,13 @@ def main(argv):
 	except Exception as e:  # pornirea interfetei nu depinde de acest program
 		jurnal('eroare neprevazuta: %r' % (e,))
 		return 0
+	finally:
+		try:
+			module = optionalPlugins()
+			if module is not None:
+				module.apply(RADACINA or '/')
+		except Exception as error:
+			jurnal('optional plugin choices: %s' % error)
 
 
 if __name__ == '__main__':

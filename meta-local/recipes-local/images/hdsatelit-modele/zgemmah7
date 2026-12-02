@@ -1,0 +1,16 @@
+# HD Satelit: familia Zgemma H7, alfa neconfirmata pe hardware.
+# Datele GPT/STARTUP sunt din studiul propriu si BSP OE-Alliance.
+format=1
+distro=hdsatelit
+model=Zgemma H7
+machine=h7
+machinebuild=zgemmah7
+chip=-
+boxtype=h7,H7,zgemmah7
+hw=-
+partitions=-
+kernel_part=mmcblk0p2
+kernel_kib=8192
+rootfs_part=mmcblk0p3
+confirmat=nu
+familie=broadcom

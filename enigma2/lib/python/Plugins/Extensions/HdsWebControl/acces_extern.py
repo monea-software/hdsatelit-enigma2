@@ -4,7 +4,7 @@
 #
 # acces_extern.py: adresele de flux pentru playerele externe din reteaua de acasa (VLC, Kodi cu PVR IPTV Simple, mai
 # tarziu Emby), folosite de playlisturile M3U descarcate din interfata web (tv_web.py: POST /api/tv-m3u, fluxul
-# GET /tv-extern/<cheie>/<canal>.ts).
+# GET /tv-external/<cheie>/<canal>.ts).
 #
 # DE CE O CHEIE IN ADRESA: un player extern nu trimite cookie-ul browserului si nici antetul CSRF, iar jetonul API
 # general (care deschide tot API-ul) nu are voie sa ajunga intr-un fisier. Fiecare playlist primeste deci o cheie a
@@ -22,9 +22,9 @@
 #
 # CHEILE DE APARAT (aparate_web.py): un aparat din casa care tine o lista de canale pe
 # termen lung (un player cu lista IPTV, un server media, un televizor cu aplicatie IPTV) primeste o cheie "aparat", cu un
-# nume dat de om. Cheia nu expira; adresele ei sunt /tv-extern/<cheie>/canale.m3u, /tv-extern/<cheie>/ghid.xml,
-# /tv-extern/<cheie>/sigla/<nume>.png si fluxul oricarui canal TV (canale None). `sursa` spune de unde vine lista
-# (toate canalele TV, un buchet, un satelit sau filtrul din /canale) si se citeste din nou la fiecare cerere. Cel mult
+# nume dat de om. Cheia nu expira; adresele ei sunt /tv-external/<cheie>/canale.m3u, /tv-external/<cheie>/ghid.xml,
+# /tv-external/<cheie>/logo/<nume>.png si fluxul oricarui canal TV (canale None). `sursa` spune de unde vine lista
+# (toate canalele TV, un buchet, un satelit sau filtrul din /channels) si se citeste din nou la fiecare cerere. Cel mult
 # MAX_APARATE aparate (al MAX_APARATE+1-lea se refuza cu motivul); cand se umple MAX_CHEI iese cea mai veche cheie care
 # NU e de aparat (un aparat nu dispare niciodata pe tacute). Ultima folosire a unui aparat se scrie pe disc cel mult o
 # data la FOLOSIT_SALVARE_S (lista aparatelor o arata si dupa repornire, fara scrieri la fiecare cerere). Secretul unei
@@ -406,7 +406,7 @@ def gazdaBuna(gazda):
 
 
 def adresaFlux(gazda, cheie_text, ref):
-	return "http://%s/tv-extern/%s/%s.ts" % (gazda, cheie_text, codCanal(ref))
+	return "http://%s/tv-external/%s/%s.ts" % (gazda, cheie_text, codCanal(ref))
 
 
 _RE_CONTROL = re.compile(r"[\x00-\x1f\x7f]")

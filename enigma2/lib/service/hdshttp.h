@@ -70,6 +70,22 @@ static inline GstContext *pregateste(std::string &uri, const std::string &agent)
 
 static inline void aplica(GstElement *element, GstContext *context)
 {
+	/* Content decoding belongs to the HTTP source. Some CDNs send gzip even
+	   when identity was requested; passing those bytes to a demuxer fails. */
+	GstElementFactory *factory = gst_element_get_factory(element);
+	if (factory && !strcmp(gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)), "souphttpsrc"))
+	{
+		GParamSpec *compression = g_object_class_find_property(G_OBJECT_GET_CLASS(element), "compress");
+		GParamSpec *sizeFix = g_object_class_find_property(G_OBJECT_GET_CLASS(element), "hds-decoded-content-size");
+		if (compression && G_PARAM_SPEC_VALUE_TYPE(compression) == G_TYPE_BOOLEAN && (compression->flags & G_PARAM_WRITABLE)
+			&& sizeFix && G_PARAM_SPEC_VALUE_TYPE(sizeFix) == G_TYPE_BOOLEAN && (sizeFix->flags & G_PARAM_READABLE))
+		{
+			gboolean supported = FALSE;
+			g_object_get(element, "hds-decoded-content-size", &supported, NULL);
+			if (supported)
+				g_object_set(element, "compress", TRUE, NULL);
+		}
+	}
 	if (!context) return;
 	const GstStructure *headers = gst_context_get_structure(context);
 	GObjectClass *klass = G_OBJECT_GET_CLASS(element);

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsSamba.py: setarea "Partajare în rețea (Samba)" (Setari > Retea si Internet, sectiunea hds_samba din setup.xml; in
-# web cardul Samba din pagina /retea, retea_web.py). 0.7.5/0.7.6, MA9 si SMB, TODO 15.11 06:20 (tfrc, TODO 09.11 17:30).
+# web cardul Samba din pagina /network, retea_web.py). 0.7.5/0.7.6, MA9 si SMB, TODO 15.11 06:20 (tfrc, TODO 09.11 17:30).
 #
 # Ce face: dosarele receptorului se vad din calculatorul sau telefonul din casa, ca \\hdsatelit.local\Harddisk.
 #   - Da/Nu (config.usage.hds_samba, din fabrica Nu) si dosarul (config.usage.hds_samba_dosar, din fabrica /media/hdd).

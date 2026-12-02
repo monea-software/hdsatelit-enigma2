@@ -30,7 +30,7 @@
 # (o ora); o instalare cazuta cu listele inca proaspete se reia o data, dupa o descarcare noua a listelor (care, fara
 # internet, cade si intra in aceeasi reincercare). Dupa ora, pachetul nu ramane tinut minte: o conectare noua sau pornirea
 # il cer din nou.
-# Pe ecran: mesajul mic al imaginii (Screens/HdsAnuntRetea), nemodal. In pagina web: /retea, cardul "Adaptoare USB"
+# Pe ecran: mesajul mic al imaginii (Screens/HdsAnuntRetea), nemodal. In pagina web: /network, cardul "Adaptoare USB"
 # (stareWeb(): ce se instaleaza acum si ultimele mesaje, aceleasi texte ca pe televizor).
 # Tunerele DVB pe USB (VU+ Turbo / Turbo2 pe Vu+, "fel": "tuner" in harta, 12.11.2026): puntea vtuner
 # (lib/dvb/hdsvtuner.cpp) leaga tunerele USB numai la pornirea interfetei, deci un tuner bagat din mers (driverul abia
@@ -84,6 +84,10 @@ _asteapta = {}       # devpath -> modalias, in asteptarea driverului de la udev
 _coada = []          # [{"pachet", "nume", "dispozitive": {devpath: modalias}}]
 _rezultat = {}       # pachet -> {"stare": instalat | esuat | lipsa | refuzat | nu_porneste, "motiv"}
 _ultimele = []       # [{"cand", "text", "stare"}] pentru pagina web, cel mult MAX_ULTIMELE
+_usb_generatie = 0
+_usb_citire = False
+_usb_inchis = False
+_usb_iesire = None
 _stare = {"sesiune": None, "pornit": False, "ceas": None, "lucrare": None, "liste": False, "esecuri_liste": 0,
 	"masina": None, "ceasuri": [], "forteaza": False, "tuner": None, "stick": None}
 
@@ -261,12 +265,14 @@ def numeDispozitiv(devpath, pachet=None):
 
 def eveniment(ev):
 	"""Din Hotplug.handleEvent, pentru SUBSYSTEM == "usb"."""
+	global _usb_generatie
 	try:
 		if ev.get("SUBSYSTEM") != "usb":
 			return
 		devpath = ev.get("DEVPATH") or ""
 		if not devpath.startswith("/devices/"):
 			return
+		_usb_generatie += 1
 		actiune = ev.get("ACTION")
 		if actiune == "remove":
 			_asteapta.pop(devpath, None)
@@ -304,12 +310,13 @@ def _comutare(devpath, produs):
 	return cere(pachet, devpath, "", numeDispozitiv(devpath))
 
 
-def verifica(devpath, modalias=None, laPornire=False):
+def verifica(devpath, modalias=None, laPornire=False, decizii=None):
 	"""Interfata USB fara driver dupa asteptare: pachetul din harta in coada (sau modulul deja instalat pornit din nou).
 	laPornire: trecerea prin stickurile ramase in mufa la pornire (un tuner cu driver e deja legat de punte)."""
 	try:
-		modalias = modalias or _asteapta.pop(devpath, None)
-		_asteapta.pop(devpath, None)
+		if decizii is None:
+			modalias = modalias or _asteapta.pop(devpath, None)
+			_asteapta.pop(devpath, None)
 		baza = _c("/sys" + devpath)
 		if not modalias or not os.path.isdir(baza):
 			return None
@@ -324,6 +331,9 @@ def verifica(devpath, modalias=None, laPornire=False):
 		pachete = pachetePentru(modalias)
 		gata = [p for p in pachete if instalat(p)]
 		if gata and gata[0] not in _rezultat:
+			if decizii is not None:
+				decizii.append(("instalat", gata[0], devpath, modalias))
+				return None
 			# driverul e pe receptor (de pilda instalat cand stickul nu era in mufa): udev il incarca la un "add" nou
 			_rezultat[gata[0]] = {"stare": "instalat", "motiv": ""}
 			_jurnal("%s e instalat, interfata %s fara driver: add din nou" % (gata[0], devpath))
@@ -334,6 +344,9 @@ def verifica(devpath, modalias=None, laPornire=False):
 			# in mufa (si driverele din imagine, care nu sunt in harta); udev il incarca la un "add" nou (forum 1024)
 			modul = modulNepornit(modalias)
 			if modul:
+				if decizii is not None:
+					decizii.append(("reincarca", modul, devpath, modalias))
+					return None
 				_pornite.add(devpath)
 				_jurnal("modulul %s e pe receptor, nepornit; interfata %s fara driver: add din nou" % (modul, devpath))
 				_reincarca({devpath: modalias})
@@ -344,6 +357,9 @@ def verifica(devpath, modalias=None, laPornire=False):
 		# pachet numai cand cel dinainte e pe receptor si stickul tot n-are driver
 		for p in pachete:
 			if not instalat(p) and p not in _rezultat:
+				if decizii is not None:
+					decizii.append(("cere", p, devpath, modalias, numeDispozitiv(devpath, p)))
+					return p
 				return cere(p, devpath, modalias, numeDispozitiv(devpath, p))
 		return None
 	except Exception as e:
@@ -351,7 +367,7 @@ def verifica(devpath, modalias=None, laPornire=False):
 		return None
 
 
-def trecereLaPornire():
+def trecereLaPornire(decizii=None):
 	"""Stickurile ramase in mufa la pornire: interfetele fara driver si stickurile CD."""
 	n = 0
 	# aliasurile modulelor se citesc din nou la fiecare trecere (numai daca o interfata n-are driver): o instalare facuta
@@ -368,12 +384,19 @@ def trecereLaPornire():
 			if os.path.exists(_c("/sys%s/bInterfaceNumber" % devpath)):
 				# interfata (1-1:1.0): are modalias; dispozitivul intreg (1-1) are idVendor
 				modalias = _citeste("/sys%s/modalias" % devpath)
-				if modalias and verifica(devpath, modalias, laPornire=True):
+				if modalias and verifica(devpath, modalias, laPornire=True, decizii=decizii):
 					n += 1
 			else:
 				v, p = _citeste("/sys%s/idVendor" % devpath), _citeste("/sys%s/idProduct" % devpath)
-				if v and p and _comutare(devpath, "%s/%s" % (v, p)):
-					n += 1
+				if v and p:
+					if decizii is None:
+						if _comutare(devpath, "%s/%s" % (v, p)):
+							n += 1
+					else:
+						pachet = COMUTARE.get(_idDinProdus("%s/%s" % (v, p)))
+						if pachet and not instalat(pachet):
+							decizii.append(("cere", pachet, devpath, "", numeDispozitiv(devpath)))
+							n += 1
 	except OSError as e:
 		_jurnal("trecerea la pornire: %s" % e)
 	return n
@@ -408,10 +431,69 @@ def porneste(session):
 
 
 def _dupaPornire():
+	global _usb_citire, _usb_iesire
+	if _usb_inchis or _usb_citire:
+		return
+	if RADACINA:
+		_dupaPornireDirect()
+		return
+	try:
+		from twisted.internet import reactor
+		if _usb_iesire is None:
+			_usb_iesire = reactor.addSystemEventTrigger("before", "shutdown", _inchidePornirea)
+		_usb_citire = True
+		reactor.callInThread(_citestePornirea, reactor, _usb_generatie)
+	except Exception as e:
+		_usb_citire = False
+		_jurnal("citirea USB la pornire: %r" % (e,))
+		_intarzie(5000, _dupaPornire)
+
+
+def _dupaPornireDirect():
 	if harta():
 		trecereLaPornire()
 	if _coada:
 		_programeaza(PAS_URMATOR_MS)
+
+
+def _citestePornirea(reactor, generatie):
+	decizii = []
+	try:
+		if harta():
+			trecereLaPornire(decizii=decizii)
+	except Exception as e:
+		_jurnal("citirea USB la pornire: %r" % (e,))
+		reactor.callFromThread(_aplicaPornirea, None, generatie)
+		return
+	reactor.callFromThread(_aplicaPornirea, decizii, generatie)
+
+
+def _aplicaPornirea(decizii, generatie=None):
+	"""Coada si ceasurile apartin interfetei, nu lucratorului care a citit sysfs."""
+	global _usb_citire
+	_usb_citire = False
+	if _usb_inchis:
+		return
+	if decizii is None or (generatie is not None and generatie != _usb_generatie):
+		_intarzie(1000, _dupaPornire)
+		return
+	for d in decizii:
+		fel, pachet, devpath, modalias = d[:4]
+		if fel == "cere":
+			cere(pachet, devpath, modalias, d[4])
+		elif fel == "instalat" and pachet not in _rezultat:
+			_rezultat[pachet] = {"stare": "instalat", "motiv": ""}
+			_reincarca({devpath: modalias})
+		elif fel == "reincarca" and devpath not in _pornite:
+			_pornite.add(devpath)
+			_reincarca({devpath: modalias})
+	if _coada:
+		_programeaza(PAS_URMATOR_MS)
+
+
+def _inchidePornirea():
+	global _usb_inchis
+	_usb_inchis = True
 
 
 def _intarzie(ms, functie):
@@ -819,7 +901,7 @@ def repornesteInterfata():
 # ---------------------------------------------------------------- pagina web
 
 def stareWeb():
-	"""Pentru /api/retea (cardul "Adaptoare USB" din /retea): ce se instaleaza acum si ultimele mesaje."""
+	"""Pentru /api/network (cardul "Adaptoare USB" din /network): ce se instaleaza acum si ultimele mesaje."""
 	lucru = _stare["lucrare"]
 	return {
 		"lucru": _seInstaleaza(lucru["nume"]) if lucru else "",
@@ -833,6 +915,8 @@ def stareWeb():
 
 def _reseteaza():
 	"""numai pentru probe: starea modulului ca la pornire"""
+	global _usb_generatie, _usb_citire, _usb_inchis, _usb_iesire
+	_usb_generatie, _usb_citire, _usb_inchis, _usb_iesire = 0, False, False, None
 	_harta[0] = None
 	_index[0] = None
 	_aliasuri[0] = None

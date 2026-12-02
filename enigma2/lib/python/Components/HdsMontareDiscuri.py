@@ -4,7 +4,7 @@
 #
 # HdsMontareDiscuri.py: „Montarea discurilor” (0.7.5, cererea tamiciav7 si darog69: un stick apare ca /media/hdd si omul
 # nu are cum sa-l treaca pe /media/usb sau /media/mmc, nici sa-l demonteze). O singura logica pentru ecranul de pe
-# televizor (Screens/HdsMontareDiscuri.py) si pagina web /montare-discuri (HdsWebControl/montare_web.py):
+# televizor (Screens/HdsMontareDiscuri.py) si pagina web /mount-disks (HdsWebControl/montare_web.py):
 #   - lista(): stick-urile, hard diskurile USB/SATA si cardurile SD ale receptorului (nu memoria interna), cu locul de
 #     acum din /media si alegerile de loc; discul de pe care porneste imaginea are un rand numai de citit (vezi mai jos,
 #     sectiunea discul de pornire);
@@ -22,6 +22,14 @@
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau managerul de discuri, firul si ceasul lor.
 
 import os
+import base64
+import ast
+import json
+import threading
+import copy
+import sys
+import tempfile
+import uuid
 import re
 import subprocess
 import time
@@ -29,7 +37,8 @@ import time
 LOC = "loc"
 DEMONTARE = "demontare"
 MONTARE = "montare"
-FELURI = (LOC, DEMONTARE, MONTARE)
+SCHIMB_HDD = "schimb_hdd"
+FELURI = (LOC, DEMONTARE, MONTARE, SCHIMB_HDD)
 
 IN_LUCRU = "in_lucru"
 GATA = "gata"
@@ -177,7 +186,7 @@ def _partitiiAle(hm, sarite=None):
 
 
 # ------------------------------------------------------------------ discurile montate pe care managerul nu le stie
-# 0.7.7 (DRG, darog69, Vu+ Duo4K, forum 789 #2619): pagina /montare-discuri spunea "niciun disc" desi hard diskul era in
+# 0.7.7 (DRG, darog69, Vu+ Duo4K, forum 789 #2619): pagina /mount-disks spunea "niciun disc" desi hard diskul era in
 # /media/hdd si stickul in /media/usb. Lista vine din managerul de discuri, care la pornire putea scoate o partitie din
 # liste cand pregatirea ei trecea de termen (Harddisk.retryLater o reia acum). Ca pagina si ecranul sa nu mai spuna
 # "niciun disc" cand un disc e montat: lista ia si discurile montate in /media sau /run/media pe care managerul nu le
@@ -458,7 +467,7 @@ def lista(hm=None):
 		rez.append({"dispozitiv": dev, "nume": _numele(p, dev, eticheta), "eticheta": eticheta, "marime": _marime(dev),
 			"sistem": H.deviceFsType(dev), "stare": "montat" if listat else "se_monteaza", "loc": loc,
 			"locuri": [m for m in H.findMountpoints(dev)], "ales": info.get("valoare", ""), "alegeri": alegeri, "sd": sd,
-			"poate_demonta": listat, "poate_monta": False})
+			"poate_demonta": listat, "poate_monta": False, "schimb_hdd": mediu and listat and loc.rstrip("/") != HDD})
 	if pornire and pornire not in partitii and _prezent(pornire):
 		# lasat deoparte de _partitiiAle (de pilda pe un card SD) sau iesit din manager (prima montare cazuta, ori scos din
 		# liste): in al doilea caz reparaNecunoscute il monteaza la loc
@@ -668,6 +677,8 @@ def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None):
 	"""Porneste lucrarea (pe firul interfetei). -> (bun, mesaj): bun=False cu motivul cand nu porneste. Starea se
 	citeste cu stareLucru() (ecranul si pagina o urmaresc)."""
 	hm = _hm(hm)
+	if fel == SCHIMB_HDD:
+		return _pornesteSchimb(dispozitiv, hm)
 	if fel not in FELURI or not dispozitivBun(dispozitiv):
 		return False, _("Discul ales nu mai este conectat. Alege din nou.")
 	if fel in (LOC, DEMONTARE) and estePornirea(dispozitiv, hm, _partitiiAle(hm).get(dispozitiv)):
@@ -719,6 +730,9 @@ def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None):
 def pas(hm=None, stare=None, acum=None):
 	"""Un pas al lucrarii, pe firul interfetei (eTimer-ul lui porneste, sau probele)."""
 	hm = _hm(hm)
+	if getattr(hm, "_hds_schimb", None) is not None:
+		_pasSchimb(hm)
+		return
 	l = _stare["lucru"]
 	if l is None or l["stare"] != IN_LUCRU:
 		ceas = _stare.get("ceas")
@@ -843,3 +857,1162 @@ def _asteaptaNumele(l, hm, acum):
 def textLucru(l=None):
 	l = l if l is not None else stareLucru()
 	return (l or {}).get("mesaj", "")
+
+# ------------------------------------------------------------------ recoverable explicit hdd exchange
+
+_HDD_JOURNAL = "/etc/enigma2/hds-hdd-transactie.json"
+_schimb = None
+_iesireSchimb = None
+_caiNerecuperate = ()
+_TERMEN_OPRIRE_S = 2.0
+_REIA_SALVAREA_S = 5.0
+
+
+class RefuzSchimb(Exception):
+	pass
+
+
+def _mutaHdd(cale, mutari):
+	if isinstance(cale, (list, tuple)):
+		return type(cale)(_mutaHdd(x, mutari) for x in cale)
+	if isinstance(cale, str):
+		for vechi, nou in sorted(mutari, key=lambda x: -len(x[0])):
+			if cale == vechi or cale.startswith(vechi + "/"):
+				return nou + cale[len(vechi):]
+	return cale
+
+
+def schimbPeCale(cale):
+	l = _schimb
+	locuri = l["locuri"] if l is not None else _caiNerecuperate
+	return any(cale == x or cale.startswith(x + "/") for x in locuri)
+
+
+class _HddIO:
+	"""Only disk operations. No native objects are used by this adapter."""
+	def __init__(self, H=None):
+		self.H = H or _H()
+
+	def citeste(self, cale):
+		try:
+			with open(cale, "rb") as f:
+				return f.read()
+		except FileNotFoundError:
+			return None
+
+	def scrie(self, cale, data):
+		# The journal and its temporary copy may contain saved settings.
+		vechi = os.stat(cale) if os.path.exists(cale) else None
+		mod = vechi.st_mode & 0o7777 if vechi is not None else 0o600
+		fd, nou = tempfile.mkstemp(prefix=".hds-hdd-", dir=os.path.dirname(cale))
+		try:
+			with os.fdopen(fd, "wb") as f:
+				f.write(data)
+				f.flush()
+				os.fsync(f.fileno())
+			os.chmod(nou, mod)
+			if vechi is not None and hasattr(os, "chown"):
+				os.chown(nou, vechi.st_uid, vechi.st_gid)
+			os.replace(nou, cale)
+			self.sincronizeaza(os.path.dirname(cale))
+			if self.citeste(cale) != data:
+				raise OSError("Write verification failed")
+		finally:
+			if os.path.exists(nou):
+				os.unlink(nou)
+
+	def sincronizeaza(self, dosar):
+		if os.name == "posix":
+			fd = os.open(dosar or ".", os.O_RDONLY)
+			try:
+				os.fsync(fd)
+			finally:
+				os.close(fd)
+
+	def sterge(self, cale):
+		if os.path.lexists(cale):
+			os.unlink(cale)
+		self.sincronizeaza(os.path.dirname(cale))
+
+	def fel(self, cale):
+		if any(m.rstrip("/") == cale for s, m in self.H.readMounts()):
+			return "montare"
+		if os.path.islink(cale):
+			return "legatura"
+		if os.path.isdir(cale):
+			return "dosar" if os.listdir(cale) else "gol"
+		return "fisier" if os.path.lexists(cale) else "liber"
+
+	def proprietar(self, cale):
+		if os.path.islink(cale) and not os.path.exists(cale):
+			return ""
+		real = os.path.realpath(cale)
+		randuri = [(s, m.rstrip("/")) for s, m in self.H.readMounts() if real == m.rstrip("/") or real.startswith(m.rstrip("/") + "/")]
+		if not randuri:
+			return ""
+		sursa, loc = max(randuri, key=lambda x: len(x[1]))
+		return os.path.basename(os.path.realpath(sursa)) if sursa.startswith("/dev/") else ""
+
+	def identitate(self, dev):
+		return self.H.deviceUuid(dev) if _prezent(dev) else None
+
+	def amprenta(self, cale):
+		if self.fel(cale) == "liber":
+			return None
+		s = os.lstat(cale)
+		if self.fel(cale) == "montare":
+			s = os.stat(cale)
+		return [self.fel(cale), s.st_dev, s.st_ino, self.proprietar(cale) if self.fel(cale) == "montare" else ""]
+
+	def muta(self, sursa, tinta, fel):
+		# Replayed after a crash: the move may already have completed.
+		if fel == "montare":
+			if self.fel(sursa) != "montare" and self.fel(tinta) == "montare":
+				return
+			if self.fel(tinta) not in ("liber", "gol"):
+				raise OSError("Destination contains data")
+			os.makedirs(tinta, exist_ok=True)
+			cod, _iesire = _ruleaza(("mount", "--move", sursa, tinta))
+			if cod or self.fel(sursa) == "montare" or self.fel(tinta) != "montare":
+				raise OSError("Mount move refused")
+		else:
+			if not os.path.lexists(sursa) and os.path.lexists(tinta):
+				return
+			if self.fel(tinta) == "gol":
+				os.rmdir(tinta)
+			if os.path.lexists(tinta):
+				raise OSError("Destination is occupied")
+			os.rename(sursa, tinta)
+		self.sincronizeaza(MEDIA.rstrip("/"))
+
+	def legaturi(self, mutari, sarite):
+		rez = []
+		for nume in os.listdir(MEDIA):
+			cale = MEDIA + nume
+			if cale in sarite or not os.path.islink(cale):
+				continue
+			vechi = os.readlink(cale)
+			absolut = os.path.normpath(os.path.join(MEDIA, vechi))
+			nou = _mutaHdd(absolut, mutari)
+			if nou != absolut:
+				rez.append((cale, vechi, nou))
+		return rez
+
+	def temporarLegatura(self, cale):
+		return os.path.join(os.path.dirname(cale), ".hds-schimb-alias-" + uuid.uuid4().hex)
+
+	def leaga(self, cale, tinta, precedent=None, temporar=None):
+		nou = temporar or self.temporarLegatura(cale)
+		if os.path.lexists(nou):
+			if not os.path.islink(nou) or os.readlink(nou) not in (tinta, precedent):
+				raise OSError("Temporary link occupied")
+			os.unlink(nou)
+		try:
+			os.symlink(tinta, nou)
+			if precedent is not None and self.tinta(cale) != precedent:
+				raise OSError("Alias changed outside transaction")
+			os.replace(nou, cale)
+			self.sincronizeaza(MEDIA.rstrip("/"))
+		finally:
+			if os.path.islink(nou):
+				os.unlink(nou)
+
+	def curataLegatura(self, cale, tinte, temporar=None):
+		if temporar is None:
+			return
+		nou = temporar
+		if os.path.lexists(nou):
+			if not os.path.islink(nou) or os.readlink(nou) not in tinte:
+				raise OSError("Temporary link changed outside transaction")
+			os.unlink(nou)
+
+	def tinta(self, cale):
+		return os.readlink(cale) if os.path.islink(cale) else None
+
+	def ancora(self, sursa, tinta):
+		if self.fel(tinta) != "liber":
+			raise OSError("Anchor occupied")
+		os.mkdir(tinta)
+		cod, _iesire = _ruleaza(("mount", "--bind", sursa, tinta))
+		if cod or self.fel(tinta) != "montare":
+			raise OSError("Anchor mount refused")
+
+	def scoateGol(self, cale):
+		if self.fel(cale) == "gol":
+			os.rmdir(cale)
+
+	def scoateAncora(self, cale):
+		if self.fel(cale) == "montare":
+			cod, _iesire = _ruleaza(("umount", cale))
+			if cod or self.fel(cale) == "montare":
+				raise OSError("Anchor unmount refused")
+		if self.fel(cale) == "gol":
+			os.rmdir(cale)
+
+
+class TranzactieHdd:
+	"""Write-ahead undo journal. Every mutation is replayable in reverse order."""
+	def __init__(self, io=None, jurnal=None):
+		self.io = io or _HddIO()
+		self.jurnal = jurnal or _HDD_JOURNAL
+		self.date = {"versiune": 1, "gata": False, "operatii": [], "fisiere": {}, "ancore": []}
+
+	def retine(self):
+		data = json.dumps(self.date, ensure_ascii=True, sort_keys=True).encode("ascii")
+		self.io.scrie(self.jurnal, data)
+		if self.io.citeste(self.jurnal) != data:
+			raise OSError("Journal write not verified")
+
+	def fisier(self, cale):
+		if cale not in self.date["fisiere"]:
+			data = self.io.citeste(cale)
+			self.date["fisiere"][cale] = {"vechi": self._text(data), "nou": self._text(data)}
+
+	@staticmethod
+	def _text(data):
+		return None if data is None else base64.b64encode(data).decode("ascii")
+
+	@staticmethod
+	def _octeti(text):
+		return None if text is None else base64.b64decode(text, validate=True)
+
+	def scrie(self, cale, data):
+		self.fisier(cale)
+		valori = self.date["fisiere"][cale]
+		if self.io.citeste(cale) != self._octeti(valori["nou"]):
+			raise OSError("File changed outside transaction")
+		# A crash after this intent can leave either the verified predecessor or new bytes.
+		valori["precedent"] = valori["nou"]
+		valori["nou"] = self._text(data)
+		self.retine()
+		self.io.scrie(cale, data)
+		if self.io.citeste(cale) != data:
+			raise OSError("Transaction write not verified")
+
+	def muta(self, sursa, tinta):
+		fel = self.io.fel(sursa)
+		if fel == "liber":
+			return
+		if fel == "fisier" or self.io.fel(tinta) not in ("liber", "gol"):
+			raise OSError("Unsafe media destination")
+		op = {"sursa": sursa, "tinta": tinta, "fel": fel, "gol": self.io.fel(tinta) == "gol", "amprenta": self.io.amprenta(sursa)}
+		self.date["operatii"].append(op)
+		self.retine()
+		self.io.muta(sursa, tinta, fel)
+
+	def leaga(self, cale, vechi, nou):
+		op = {"sursa": cale, "fel": "alias", "vechi": vechi, "nou": nou}
+		if hasattr(self.io, "temporarLegatura"):
+			op["temporar"] = self.io.temporarLegatura(cale)
+		self.date["operatii"].append(op)
+		self.retine()
+		self._leagaOp(op, nou, vechi)
+
+	def _leagaOp(self, op, tinta, precedent):
+		kwargs = {"temporar": op["temporar"]} if "temporar" in op else {}
+		self.io.leaga(op["sursa"], tinta, precedent, **kwargs)
+
+	def ancora(self, sursa, tinta):
+		if self.io.fel(tinta) != "liber":
+			raise OSError("Anchor already occupied")
+		self.date["ancore"].append({"cale": tinta, "dev": self.io.proprietar(sursa)})
+		self.retine()
+		self.io.ancora(sursa, tinta)
+
+	def curata(self):
+		for ancora in reversed(self.date["ancore"]):
+			cale = ancora["cale"]
+			if self.io.fel(cale) == "montare" and self.io.proprietar(cale) != ancora["dev"]:
+				raise OSError("Anchor replaced outside transaction")
+			if self.io.fel(cale) not in ("liber", "gol", "montare"):
+				raise OSError("Anchor contains unrelated data")
+			self.io.scoateAncora(cale)
+		for op in self.date["operatii"]:
+			if op["fel"] == "alias":
+				kwargs = {"temporar": op["temporar"]} if "temporar" in op else {}
+				self.io.curataLegatura(op["sursa"], (op["vechi"], op["nou"]), **kwargs)
+		self.io.sterge(self.jurnal)
+
+	def confirma(self):
+		self.date["gata"] = True
+		self.retine()
+		self.curata()
+
+	def revino(self):
+		# Keep the journal on every refusal; the next instance retries it.
+		for op in reversed(self.date["operatii"]):
+			if op["fel"] == "alias":
+				actual = self.io.tinta(op["sursa"])
+				if actual == op["nou"]:
+					self._leagaOp(op, op["vechi"], op["nou"])
+				elif actual != op["vechi"]:
+					raise OSError("Alias changed outside transaction")
+			elif self.io.amprenta(op["sursa"]) == op["amprenta"]:
+				continue
+			elif self.io.amprenta(op["tinta"]) == op["amprenta"]:
+				self.io.muta(op["tinta"], op["sursa"], op["fel"])
+				if not op["gol"]:
+					self.io.scoateGol(op["tinta"])
+			elif op["fel"] == "montare" and self.io.fel(op["sursa"]) in ("liber", "gol") and self.io.fel(op["tinta"]) in ("liber", "gol"):
+				# Kernel mounts have disappeared after a complete reboot.
+				if not op["gol"]:
+					self.io.scoateGol(op["tinta"])
+			else:
+				raise OSError("Media object changed outside transaction")
+		for cale, valori in self.date["fisiere"].items():
+			vechi, nou = self._octeti(valori["vechi"]), self._octeti(valori["nou"])
+			actual = self.io.citeste(cale)
+			if actual not in (vechi, nou, self._octeti(valori.get("precedent", valori["vechi"]))):
+				raise OSError("File changed outside transaction")
+			if actual != vechi:
+				if vechi is None:
+					self.io.sterge(cale)
+				else:
+					self.io.scrie(cale, vechi)
+			if self.io.citeste(cale) != vechi:
+				raise OSError("Recovery write not verified")
+		self.curata()
+
+	def recupereaza(self):
+		data = self.io.citeste(self.jurnal)
+		if data is None:
+			return True
+		self.date = json.loads(data.decode("ascii"))
+		self._valideazaJurnal()
+		if self.date["gata"]:
+			for cale, valori in self.date["fisiere"].items():
+				actual = self.io.citeste(cale)
+				nou = self._octeti(valori["nou"])
+				if actual not in (nou, self._octeti(valori["vechi"]), self._octeti(valori.get("precedent", valori["vechi"]))):
+					raise OSError("Committed file changed outside transaction")
+				if actual != nou:
+					if nou is None:
+						self.io.sterge(cale)
+					else:
+						self.io.scrie(cale, nou)
+				if self.io.citeste(cale) != nou:
+					raise OSError("Committed write not verified")
+			self.curata()
+		else:
+			self.revino()
+		return True
+
+	def _valideazaJurnal(self):
+		if self.date.get("versiune") != 1:
+			raise ValueError("Unknown hdd transaction")
+		# Recovery accepts only names created by this component.
+		def media(cale):
+			if not isinstance(cale, str) or os.path.dirname(cale) != MEDIA.rstrip("/"):
+				return False
+			nume = os.path.basename(cale)
+			return nume not in (".", "..") and 1 <= len(nume) <= 255 and all(ord(c) >= 32 and c not in "/\\\x7f" for c in nume)
+		for op in self.date["operatii"]:
+			if not media(op["sursa"]) or op["fel"] not in ("alias", "legatura", "montare", "dosar", "gol"):
+				raise ValueError("Invalid recovery operation")
+			if op["fel"] != "alias" and not media(op["tinta"]):
+				raise ValueError("Invalid recovery destination")
+			if "temporar" in op and (not media(op["temporar"]) or not re.fullmatch(r"\.hds-schimb-alias-[0-9a-f]{32}", os.path.basename(op["temporar"]))):
+				raise ValueError("Invalid temporary recovery link")
+		for ancora in self.date["ancore"]:
+			cale = ancora["cale"]
+			if not media(cale) or not os.path.basename(cale).startswith("hds-schimb-"):
+				raise ValueError("Invalid recovery anchor")
+		allowed = {"settings", "timers.xml", "hds-media-names.json", "hds-disc-hdd"}
+		for cale in self.date["fisiere"]:
+			if os.path.dirname(cale) != os.path.dirname(self.jurnal) or os.path.basename(cale) not in allowed:
+				raise ValueError("Invalid recovery file")
+
+
+def recupereazaHdd(io=None, jurnal=None, doar_verifica=False):
+	try:
+		if doar_verifica:
+			return (io or _HddIO()).citeste(jurnal or _HDD_JOURNAL) is None
+		return TranzactieHdd(io, jurnal).recupereaza()
+	except Exception as e:
+		_jurnal("recuperarea schimbului hdd: %s" % type(e).__name__)
+		return False
+
+
+def _planSchimb(hm, dispozitiv, io):
+	H = _H()
+	p = _partitiaListata(hm, dispozitiv)
+	if p is None or estePornirea(dispozitiv, hm, p):
+		raise RefuzSchimb(textPornire())
+	sursa = (p.mountpoint or "").rstrip("/")
+	if not sursa.startswith(MEDIA) or os.path.dirname(sursa) != MEDIA.rstrip("/") or sursa == HDD:
+		raise RefuzSchimb(_("The selected disk is no longer mounted at the displayed location. Select it again."))
+	uuid = io.identitate(dispozitiv)
+	if not uuid or io.proprietar(sursa) != dispozitiv:
+		raise RefuzSchimb(_("Discul ales nu mai este conectat. Alege din nou."))
+	fel = io.fel(HDD)
+	ocupant = io.proprietar(HDD) if fel in ("montare", "legatura") else ""
+	if ocupant and estePornirea(ocupant, hm):
+		raise RefuzSchimb(textPornire())
+	if fel == "montare" and not ocupant or fel == "fisier":
+		raise RefuzSchimb(_("/media/hdd is used by the system and cannot be reassigned safely."))
+	if ocupant and not io.identitate(ocupant):
+		raise RefuzSchimb(_("The disk currently using /media/hdd could not be identified. Its data have been kept."))
+	if ocupant == dispozitiv:
+		raise RefuzSchimb(_("This disk already uses /media/hdd."))
+	liber = None
+	for nume in list(getattr(H, "MEDIA_NAMES", ("usb2", "usb3", "usb4"))):
+		cale = MEDIA + nume
+		if cale not in (sursa, HDD) and io.fel(cale) == "liber" and hm.mediaAssignmentFree(nume, ""):
+			liber = cale
+			break
+	if fel != "liber" and liber is None:
+		raise RefuzSchimb(_("There is no free name under /media for the data currently at /media/hdd."))
+	mutari_fizice = ([(HDD, liber), ("/hdd", liber)] if fel != "liber" else []) + [(sursa, HDD)]
+	# A bare folder is not a recording disk. The factory /hdd path stays usable.
+	mutari = ([(HDD, liber), ("/hdd", liber)] if ocupant else []) + [(sursa, HDD)]
+	return {"disc": dispozitiv, "uuid": uuid, "sursa": sursa, "ocupant": ocupant, "ocupant_uuid": io.identitate(ocupant) if ocupant else "",
+		"liber": liber, "fel": fel, "mutari": mutari, "epg_mutari": mutari_fizice,
+		"aliasuri": io.legaturi(mutari_fizice, (HDD, sursa, liber)),
+		"ancora": MEDIA + "hds-schimb-ales", "ancora_veche": MEDIA + "hds-schimb-vechi"}
+
+
+def textSchimbHdd(rand):
+	return _("Use /media/hdd for this disk (keep existing data)")
+
+
+def _descrieSchimb(plan):
+	if plan["fel"] == "liber":
+		return _("The selected disk will use /media/hdd. Nothing will be formatted.")
+	if plan["ocupant"]:
+		return _("/media/hdd is used by %s. It will remain accessible at %s; the selected disk will use /media/hdd. Nothing will be formatted.") % (plan["ocupant"], plan["liber"])
+	return _("A folder or link already exists at /media/hdd. It will be kept at %s, then the selected disk will use /media/hdd. Nothing will be deleted.") % plan["liber"]
+
+
+def _setariSchimb():
+	from Components.config import config, configfile
+	campuri = []
+	for grup, nume in (("usage", ("default_path", "instantrec_path", "timer_path", "timeshift_path", "allowed_timeshift_paths")),
+			("movielist", ("videodirs", "last_videodir", "last_timer_videodir")),
+			("misc", ("hds_epg_loc", "epgcache_filename", "epgcachepath"))):
+		for cheie in nume:
+			el = getattr(getattr(config, grup, None), cheie, None)
+			if el is not None:
+				campuri.append(el)
+	el = getattr(getattr(getattr(config, "plugins", None), "epgimport", None), "pathdb", None)
+	if el is not None:
+		campuri.append(el)
+	return config, configfile, campuri
+
+
+def _timerBytes(timer):
+	"""Run the existing serializer on main, with a private memory-only IO table."""
+	# Do not change the global method, its globals or the saveTimer contract.
+	import types
+	buf = []
+	class Fisier:
+		def write(self, data):
+			buf.append(data)
+		def flush(self):
+			pass
+		def fileno(self):
+			return 0
+		def close(self):
+			pass
+	func = getattr(timer, "_hds_original_saveTimer", timer.saveTimer).__func__
+	if func.__module__ != "RecordTimer":
+		raise RuntimeError("Timer serializer changed by a plugin")
+	globale = dict(func.__globals__)
+	globale["open"] = lambda *a, **k: Fisier()
+	globale["os"] = types.SimpleNamespace(path=os.path, fsync=lambda *a: None, replace=lambda *a: None,
+		unlink=lambda *a: None, open=lambda *a: 0, close=lambda *a: None, O_RDONLY=os.O_RDONLY)
+	copie = types.FunctionType(func.__code__, globale, func.__name__, func.__defaults__, func.__closure__)
+	copie(timer)
+	if not buf or not all(isinstance(x, bytes) for x in buf):
+		raise RuntimeError("Timer snapshot missing")
+	return b"".join(buf)
+
+
+def _elementeSchimb(l, mutari):
+	# Save current and saved values independently, preserving an open screen's draft.
+	from Components import HdsEpgSalvare as E
+	precedent = E._stare["scriu"]
+	E._stare["scriu"] = True
+	try:
+		for el in l["elemente"]:
+			grup = getattr(l["config"], "misc", None)
+			epg = [getattr(grup, n, None) for n in ("hds_epg_loc", "epgcache_filename", "epgcachepath")]
+			epg.append(getattr(getattr(getattr(l["config"], "plugins", None), "epgimport", None), "pathdb", None))
+			mutari_element = l["plan"]["epg_mutari"] if any(el is e for e in epg) else mutari
+			locatii = copy.deepcopy(el.locations) if hasattr(el, "locations") else None
+			vechi = [x[0] for x in locatii if x[3]] if locatii is not None else copy.deepcopy(el.value)
+			salvat = el.saved_value
+			nou = _mutaHdd(vechi, mutari_element)
+			valoare_salvata = (ast.literal_eval(salvat) if locatii is not None else el.fromstring(salvat)) if salvat is not None else el.default
+			nou_salvat = _mutaHdd(valoare_salvata, mutari_element)
+			if nou == vechi and nou_salvat == valoare_salvata:
+				continue
+			alegeri = None
+			if hasattr(el, "choices") and isinstance(nou, str):
+				lipsa = [x for x in dict.fromkeys((nou, nou_salvat)) if x not in el.choices]
+				if lipsa:
+					alegeri = copy.deepcopy(el.choices)
+					el.setChoices(list(el.choices.choices) + [(x, x) for x in lipsa], default=el.default)
+			if locatii is None:
+				el.value = nou
+			else:
+				# ConfigLocations.value consults mounts; update its plain rows only.
+				el.locations = [[_mutaHdd(x[0], mutari_element), _mutaHdd(x[1], mutari_element)] + x[2:] for x in locatii]
+			el.saved_value = el.tostring(nou_salvat) if nou_salvat != el.default or getattr(el, "save_forced", False) else None
+			l["memorie"].append((el, vechi, salvat, copy.deepcopy(nou), el.saved_value, alegeri, locatii, copy.deepcopy(el.locations) if locatii is not None else None))
+		for timer in l["temporizatoare"]:
+			vechi = getattr(timer, "dirname", None)
+			nou = _mutaHdd(vechi, mutari)
+			if nou != vechi:
+				timer.dirname = nou
+				l["timer_memorie"].append((timer, vechi, nou))
+	finally:
+		E._stare["scriu"] = precedent
+
+
+def _revinoMemorie(l):
+	from Components import HdsEpgSalvare as E
+	precedent = E._stare["scriu"]
+	E._stare["scriu"] = True
+	try:
+		for el, vechi, salvat, nou, nou_salvat, alegeri, locatii, locatii_noi in reversed(l["memorie"]):
+			if alegeri is not None:
+				el.choices = alegeri
+			if locatii is not None:
+				if el.locations == locatii_noi:
+					el.locations = locatii
+			elif el.value == nou:
+				el.value = vechi
+			if el.saved_value == nou_salvat:
+				el.saved_value = salvat
+		for timer, vechi, nou in l["timer_memorie"]:
+			if timer.dirname == nou:
+				timer.dirname = vechi
+	finally:
+		E._stare["scriu"] = precedent
+
+
+def _epgSchimb(l, cale):
+	from Components import HdsEpgSalvare as E
+	cache = E._cache()
+	if cache is None and E.inchis():
+		from enigma import eEPGCache
+		cache = eEPGCache.getInstance()
+	if cache is not None and cale:
+		cache.setCacheFile(cale)
+
+
+def _leagaIesireaSchimb():
+	global _iesireSchimb
+	if _iesireSchimb is not None:
+		return
+	from Components.PluginComponent import plugins
+	from Plugins.Plugin import PluginDescriptor
+	def iesire(reason, **kwargs):
+		if reason == 1:
+			incheieSchimbul()
+	p = PluginDescriptor(name="HDS HDD", where=PluginDescriptor.WHERE_AUTOSTART, fnc=iesire, needsRestart=False, internal=True)
+	plugins.addPlugin(p)
+	from Components import HdsEpgSalvare as E
+	E._la_oprire.append(incheieSchimbul)
+	_iesireSchimb = p
+
+
+def incheieSchimbul():
+	"""Drain completed steps; retain the journal and reservations on a bounded exit."""
+	l = _schimb
+	if l is None:
+		return True
+	pana = time.monotonic() + _TERMEN_OPRIRE_S
+	while _schimb is l:
+		l["notificare"].clear()
+		_pasSchimb(l["hm"])
+		if _schimb is l:
+			if time.monotonic() >= pana:
+				l["oprire_abandonata"] = True
+				l["bun"] = False
+				l["hm"].media_recovery_error = True
+				l["mesaj"] = _("Disk exchange is pending recovery. The journal and original data have been kept.")
+				if _stare.get("ceas") is not None:
+					_stare["ceas"].stop()
+				l["poarta"].set()
+				_jurnal("hdd exchange shutdown deadline reached; journal and writers retained")
+				return False
+			l["notificare"].wait(0.02)
+	return True
+
+
+def _pornesteSchimb(dispozitiv, hm):
+	global _schimb
+	if getattr(hm, "media_recovery_error", False):
+		return False, _("A previous disk exchange must be recovered before another mount. Data have been kept.")
+	if inLucru() or _schimb is not None:
+		return False, _("Se lucrează deja la un disc. Așteaptă să se termine.")
+	if not dispozitivBun(dispozitiv) or _partitiaListata(hm, dispozitiv) is None:
+		return False, _("Discul ales nu mai este conectat. Alege din nou.")
+	if estePornirea(dispozitiv, hm, _partitiaListata(hm, dispozitiv)):
+		return False, textPornire()
+	if getattr(hm, "busy", {}) or getattr(hm, "_mount_plan_queue", []):
+		return False, _("A disk is being mounted. Wait until it finishes, then select it again.")
+	try:
+		from Components.config import TranzactieSetari
+		_leagaIesireaSchimb()
+		config, configfile, elemente = _setariSchimb()
+		rezervare = TranzactieSetari()
+	except Exception:
+		return False, _("Other settings are being saved. Try again when they finish.")
+	try:
+		import NavigationInstance
+		timers = NavigationInstance.instance.RecordTimer
+	except (ImportError, AttributeError):
+		timers = None
+	if timers is not None:
+		try:
+			baza_timers = _timerBytes(timers)
+		except Exception:
+			rezervare.inchide()
+			return False, _("A plugin is saving the timers. The disk exchange cannot start safely yet.")
+	try:
+		baza_config = config.pickle().encode("utf-8", "surrogateescape")
+	except Exception:
+		rezervare.inchide()
+		return False, _("Settings could not be prepared for the disk exchange. Data have been kept.")
+	_stare["gen"] += 1
+	l = {"fel": SCHIMB_HDD, "dispozitiv": dispozitiv, "hm": hm, "stare": IN_LUCRU,
+		"mesaj": _("Preparing to use /media/hdd..."), "gen": _stare["gen"], "timp": time.time(), "sfarsit": None,
+		"rezervare": rezervare, "config": config, "configfile": configfile, "elemente": elemente,
+		"timers": timers, "temporizatoare": list(timers.timer_list) if timers else [],
+		"memorie": [], "timer_memorie": [], "inregistrari": _inregistrari(), "locuri": (HDD, "/hdd", _partitiaListata(hm, dispozitiv).mountpoint),
+		"raspuns": None, "cerere": None, "poarta": threading.Event(), "notificare": threading.Event(),
+		"sfarsit_fir": threading.Event(), "epg": None, "epg_pusa": False, "manager_pus": False, "timer_salvat": None, "timer_dernier": None, "timer_nou": False, "memorie_aplicata": False, "rezervare_inchisa": False,
+		"fisier_config": configfile.CONFIG_FILE, "fisier_timer": timers.Filename if timers is not None else None,
+		"salvari_straine": {}, "baza_config": baza_config, "baza_timers": baza_timers if timers is not None else None}
+	if timers is not None:
+		l["timer_original"] = timers.saveTimer
+		timers._hds_original_saveTimer = timers.saveTimer
+		def salveaza():
+			l["timer_salvat"] = _timerBytes(timers)
+			l["timer_dernier"] = l["timer_salvat"]
+			l["timer_nou"] = l["memorie_aplicata"]
+		l["timer_writer"] = salveaza
+		timers.saveTimer = salveaza
+	_stare["lucru"] = _schimb = l
+	hm._hds_schimb = l
+	try:
+		_stare["ceas"] = _ceasNou(lambda: _pasSchimb(hm))
+		l["fir"] = threading.Thread(target=_firSchimb, args=(l,), name="hds-hdd", daemon=False)
+		l["fir"].start()
+		_stare["ceas"].start(PAS_MS, False)
+	except Exception:
+		if l.get("fir") is not None and l["fir"].is_alive():
+			incheieSchimbul()
+			return True, l["mesaj"]
+		_elibereazaTimers(l)
+		rezervare.inchide(fortat=True)
+		_schimb = hm._hds_schimb = None
+		_stare["lucru"] = None
+		return False, _("The disk exchange could not start. Please try again.")
+	return True, l["mesaj"]
+
+
+def _intreaba(l, fel, date=None):
+	if l.get("oprire_abandonata"):
+		raise OSError("Hdd exchange shutdown pending recovery")
+	l["cerere"] = (fel, date)
+	l["notificare"].set()
+	l["poarta"].wait()
+	l["poarta"].clear()
+	if l.get("oprire_abandonata"):
+		raise OSError("Hdd exchange shutdown pending recovery")
+	rez = l["raspuns"]
+	l["raspuns"] = None
+	if isinstance(rez, Exception):
+		raise rez
+	return rez
+
+
+def _raspundeSchimb(l, raspuns):
+	l["cerere"] = None
+	l["notificare"].clear()
+	l["raspuns"] = raspuns
+	l["poarta"].set()
+
+
+def _firSchimb(l):
+	# Wait for earlier settings writers before reading any journal or undo snapshot.
+	return l["rezervare"].ruleaza(_schimbaPeDisc, l)
+
+
+def _schimbaPeDisc(l):
+	hm = l["hm"]
+	H = _H()
+	io = _HddIO(H)
+	t = TranzactieHdd(io)
+	try:
+		with hm.media_name_lock, hm.media_allocation_lock:
+			if not t.recupereaza():
+				raise OSError("Previous exchange pending")
+			t = TranzactieHdd(io)
+			l["tranzactie_proprie"] = True
+			p = l["plan"] = _planSchimb(hm, l["dispozitiv"], io)
+			for cale in (H.MEDIA_NAMES_FILE, H.HDD_UUID_FILE, l["fisier_config"]):
+				if os.path.dirname(cale) != os.path.dirname(_HDD_JOURNAL) or os.path.islink(cale):
+					raise OSError("Configuration storage is not local")
+				t.fisier(cale)
+			if l["fisier_timer"] is not None:
+				if os.path.dirname(l["fisier_timer"]) != os.path.dirname(_HDD_JOURNAL) or os.path.islink(l["fisier_timer"]):
+					raise OSError("Timer storage is not local")
+				t.fisier(l["fisier_timer"])
+			for dev in (p["disc"], p["ocupant"]):
+				if dev and _citesteFolosire(dev, l["inregistrari"]):
+					raise RefuzSchimb(_("A recording, timeshift or another program is using this disk. Wait until it finishes."))
+			t.retine()
+			t.ancora(p["sursa"], p["ancora"])
+			if p["fel"] in ("montare", "dosar", "gol") or p["ocupant"]:
+				t.ancora(HDD, p["ancora_veche"])
+			_intreaba(l, "pregatit", p)
+			if io.identitate(p["disc"]) != p["uuid"] or io.proprietar(p["sursa"]) != p["disc"]:
+				raise OSError("Selected disk disappeared")
+			if p["ocupant"] and io.identitate(p["ocupant"]) != p["ocupant_uuid"]:
+				raise OSError("Occupant disappeared")
+			if p["fel"] != "liber":
+				t.muta(HDD, p["liber"])
+			t.muta(p["sursa"], HDD)
+			for cale, vechi, nou in p["aliasuri"]:
+				t.leaga(cale, vechi, nou)
+			if io.proprietar(HDD) != p["disc"] or io.identitate(p["disc"]) != p["uuid"]:
+				raise OSError("Selected disk not mounted at hdd")
+			scrieri = _intreaba(l, "mutat", p)
+			if l["fisier_timer"] is not None:
+				cale = l["fisier_timer"]
+				baza = l["timer_inainte"] or t._octeti(t.date["fisiere"][cale]["vechi"]) or l["baza_timers"]
+				scrieri.append((cale, _caiTimerSalvate(baza, p["mutari"])))
+			values = dict(hm.media_names)
+			if p["ocupant_uuid"]:
+				values[p["ocupant_uuid"]] = os.path.basename(p["liber"])
+			values[p["uuid"]] = "hdd"
+			scrieri += [(H.MEDIA_NAMES_FILE, (json.dumps(values, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")),
+				(H.HDD_UUID_FILE, (p["uuid"] + "\n").encode("ascii"))]
+			while True:
+				if io.identitate(p["disc"]) != p["uuid"] or p["ocupant"] and io.identitate(p["ocupant"]) != p["ocupant_uuid"]:
+					raise RefuzSchimb(_("A disk was disconnected during the exchange. Data have been kept."))
+				_scrieLot(t, scrieri)
+				scrieri = _intreaba(l, "scris", values)
+				if scrieri is None:
+					break
+			# Commit stays journaled until main consumes all queued final saves.
+			t.date["gata"] = True
+			t.retine()
+			while True:
+				scrieri = _intreaba(l, "comis", values)
+				if scrieri is None:
+					break
+				_scrieLot(t, scrieri)
+			t.curata()
+			l["jurnal_eliberat"] = True
+			l["bun"] = True
+	except Exception as e:
+		l["eroare"] = type(e).__name__
+		if isinstance(e, RefuzSchimb):
+			l["motiv"] = str(e)
+		try:
+			jurnal = io.citeste(t.jurnal)
+			durabil = json.loads(jurnal.decode("ascii")) if jurnal else t.date
+			l["comis"] = bool(durabil.get("gata")) if l.get("tranzactie_proprie") else False
+			if l["comis"]:
+				while True:
+					scrieri = _intreaba(l, "comis", values)
+					if scrieri is None:
+						break
+					_scrieLot(t, scrieri)
+			else:
+				_intreaba(l, "revenire")
+				if l.get("tranzactie_proprie"):
+					t.date["gata"] = False
+					t.revino()
+					l["jurnal_eliberat"] = True
+				while True:
+					scrieri = _intreaba(l, "revenit")
+					if scrieri is None:
+						break
+					for rand in scrieri:
+						cale, data = rand[:2]
+						data = _dateScriere(io, cale, data, rand[2] if len(rand) > 2 else False)
+						io.scrie(cale, data)
+						if io.citeste(cale) != data:
+							raise OSError("Final rollback save failed")
+		except Exception as recuperare:
+			l["eroare"] += "/" + type(recuperare).__name__
+		l["bun"] = False
+	finally:
+		try:
+			l["recuperare_necesara"] = (io.citeste(_HDD_JOURNAL) is not None or
+				l.get("tranzactie_proprie") and not l.get("jurnal_eliberat"))
+		except Exception:
+			l["recuperare_necesara"] = True
+		l["sfarsit_fir"].set()
+		l["notificare"].set()
+
+
+def _pasSchimb(hm):
+	global _schimb, _caiNerecuperate
+	l = getattr(hm, "_hds_schimb", None)
+	if l is None or l.get("oprire_abandonata"):
+		return
+	if l["sfarsit_fir"].is_set():
+		hm.media_recovery_error = bool(l.get("recuperare_necesara"))
+		if hm.media_recovery_error:
+			_caiNerecuperate = l["locuri"]
+		else:
+			_caiNerecuperate = ()
+		if not l.get("bun") and not l.get("comis"):
+			if not l.get("memorie_revenita_final"):
+				_revinoMemorie(l)
+				# Keep the cache on its original disk anchor if physical undo failed.
+				if not hm.media_recovery_error:
+					if l["epg_pusa"]:
+						_epgSchimb(l, l["epg"])
+					_restoreEpg(l)
+				l["memorie_revenita_final"] = True
+			if not l.get("refuz_logat"):
+				_jurnal("schimb hdd refuzat: %s" % l.get("eroare", "eroare"))
+				l["refuz_logat"] = True
+			mesaj = l.get("motiv") or _("The disk exchange did not finish. Data have been kept; the original locations will be recovered before the next mount.")
+		elif l.get("bun"):
+			mesaj = _descrieSchimb(l["plan"]) + " " + _("The disk exchange is complete.")
+		else:
+			mesaj = _("The disks have been exchanged. The final save will be checked again at the next startup.")
+		if not l["rezervare_inchisa"] and not _inchideRezervareaSchimb(l):
+			return
+		if l.get("salvare_esuata"):
+			mesaj = _("Some settings could not be saved. Check the disk and save again.")
+		_elibereazaTimers(l)
+		l["sfarsit"] = time.time()
+		_stare["lucru"] = l
+		_schimb = hm._hds_schimb = None
+		_termina(l, l.get("bun", False), mesaj)
+		return
+	cerere = l.get("cerere")
+	if cerere is None:
+		return
+	fel, p = cerere
+	try:
+		if fel == "revenire":
+			_revinoMemorie(l)
+			l["memorie"], l["timer_memorie"] = [], []
+			l["scrieri_revenire"] = []
+			try:
+				actual = l["config"].pickle().encode("utf-8", "surrogateescape")
+				if actual != l["baza_config"]:
+					l["scrieri_revenire"] = [(l["configfile"].CONFIG_FILE, actual)]
+			except Exception as e:
+				_jurnal("snapshot la revenire: %s" % type(e).__name__)
+			if l["timer_dernier"] is not None:
+				l["timer_salvat"] = _caiTimerSalvate(l["timer_dernier"], [(b, a) for a, b in l["plan"]["mutari"]]) if l["timer_nou"] else l["timer_dernier"]
+			_raspundeSchimb(l, True)
+		elif fel == "revenit":
+			scrieri = l.pop("scrieri_revenire", []) + _culegeSalvariSchimb(l, True)
+			if l["timer_salvat"] is not None:
+				scrieri.append((l["timers"].Filename, l["timer_salvat"]))
+				l["timer_salvat"] = None
+			if scrieri:
+				_raspundeSchimb(l, scrieri)
+			else:
+				_raspundeSchimb(l, None)
+		elif fel == "pregatit":
+			for dev in (p["disc"], p["ocupant"]):
+				if dev and estePornirea(dev, hm):
+					raise RefuzSchimb(textPornire())
+				if dev and hm.mediaNameBusy(dev):
+					raise RefuzSchimb(_("O înregistrare sau timeshift-ul scrie acum pe acest disc. Încearcă după ce se termină."))
+			l["locuri"] = tuple(set(l["locuri"]) | {a for a, b, c in p["aliasuri"]})
+			if p["liber"]:
+				l["locuri"] += (p["liber"],)
+			from Components import HdsEpgSalvare as E
+			l["epg"] = E._stare["cale"]
+			l["epg_scriu"] = E._stare["scriu"]
+			ancore = [(p["sursa"], p["ancora"])]
+			if p["fel"] in ("montare", "dosar", "gol") or p["ocupant"]:
+				ancore += [(HDD, p["ancora_veche"]), ("/hdd", p["ancora_veche"])]
+			cale = _mutaHdd(l["epg"], ancore)
+			if cale == l["epg"] and _mutaHdd(l["epg"], p["epg_mutari"]) != l["epg"]:
+				raise RuntimeError("EPG location is being refreshed")
+			if cale != l["epg"]:
+				_epgSchimb(l, cale)
+				l["epg_pusa"] = True
+			# The existing EPG monitor must not reload either disk during a move.
+			E._stare["cale"] = None
+			E._stare["scriu"] = True
+			l["mesaj"] = _descrieSchimb(p)
+			_raspundeSchimb(l, True)
+		elif fel == "mutat":
+			if l["timers"] is not None:
+				l["temporizatoare"] = list(l["timers"].timer_list) + list(l["timers"].processed_timers)
+			_elementeSchimb(l, p["mutari"])
+			scrieri = [(l["configfile"].CONFIG_FILE, l["config"].pickle().encode("utf-8", "surrogateescape"))]
+			l["timer_inainte"] = l["timer_salvat"]
+			l["timer_salvat"] = None
+			l["memorie_aplicata"] = True
+			_raspundeSchimb(l, scrieri)
+		elif fel in ("scris", "comis"):
+			scrieri = _culegeSalvariSchimb(l, fel == "comis")
+			if l["timer_salvat"] is not None:
+				scrieri.append((l["timers"].Filename, l["timer_salvat"]))
+				l["timer_salvat"] = None
+			if scrieri:
+				_raspundeSchimb(l, scrieri)
+			elif fel == "scris":
+				_raspundeSchimb(l, None)
+			else:
+				p = l["plan"]
+				if not l["manager_pus"]:
+					_hmDupaSchimb(hm, p, pvalori=cerere[1])
+					cale = _mutaHdd(l["epg"], p["epg_mutari"])
+					_epgSchimb(l, cale)
+					_restoreEpg(l, cale)
+					l["manager_pus"] = True
+					try:
+						_H().storageNamesChanged()
+						for part in list(hm.partitions):
+							if getattr(part, "device", None) in (p["disc"], p["ocupant"]):
+								hm.on_partition_list_change("change", part)
+					except Exception as e:
+						_jurnal("notificarea schimbului: %s" % type(e).__name__)
+				scrieri = _culegeSalvariSchimb(l, True)
+				if l["timer_salvat"] is not None:
+					scrieri.append((l["fisier_timer"], l["timer_salvat"]))
+					l["timer_salvat"] = None
+				if scrieri:
+					_raspundeSchimb(l, scrieri)
+					return
+				# Keep both writers reserved until the worker has retired the journal.
+				_raspundeSchimb(l, None)
+	except Exception as e:
+		_raspundeSchimb(l, e)
+
+
+def _restoreEpg(l, cale=None):
+	if "epg_scriu" in l:
+		from Components import HdsEpgSalvare as E
+		E._stare["cale"] = l["epg"] if cale is None else cale
+		E._stare["scriu"] = l["epg_scriu"]
+
+
+def _inchideRezervareaSchimb(l):
+	# Even a failed rollback must keep an owner until the last queued save is consumed.
+	if time.monotonic() < l.get("reia_final_dupa", 0):
+		return False
+	scrieri = l.pop("scrieri_finale", [])
+	try:
+		scrieri += _culegeSalvariSchimb(l, True)
+		if l["timer_salvat"] is not None:
+			scrieri.append((l["fisier_timer"], l["timer_salvat"]))
+			l["timer_salvat"] = None
+		if not scrieri and (not l.get("recuperare_necesara") or l.get("fisiere_eliberate")):
+			l["rezervare_inchisa"] = l["rezervare"].inchide()
+			return l["rezervare_inchisa"]
+	except Exception:
+		l["salvare_esuata"] = True
+		l["bun"] = False
+		if not scrieri and (not l.get("recuperare_necesara") or l.get("fisiere_eliberate")):
+			l["rezervare_inchisa"] = l["rezervare"].inchide(fortat=True)
+			return l["rezervare_inchisa"]
+		# Snapshot failure cannot release writers while file replay is still possible.
+	l["sfarsit_fir"].clear()
+	l["notificare"].clear()
+	def salveaza():
+		try:
+			io = _HddIO()
+			t = TranzactieHdd(io)
+			data = io.citeste(t.jurnal)
+			if data is not None:
+				t.date = json.loads(data.decode("ascii"))
+				t._valideazaJurnal()
+				# An undo can fail on a mount before it reaches the saved files.
+				# Restore/verify the chosen direction, then durably retire file replay.
+				for cale, valori in t.date["fisiere"].items():
+					actual = io.citeste(cale)
+					if actual not in tuple(t._octeti(valori[k]) for k in ("vechi", "nou", "precedent") if k in valori):
+						raise OSError("Pending recovery file changed externally")
+					tinta = t._octeti(valori["nou" if t.date["gata"] else "vechi"])
+					if actual != tinta:
+						if tinta is None:
+							io.sterge(cale)
+						else:
+							io.scrie(cale, tinta)
+					if io.citeste(cale) != tinta:
+						raise OSError("Pending recovery direction not verified")
+				# New ordinary saves must never be compared with obsolete journal bytes.
+				t.date["fisiere"] = {}
+				t.retine()
+			# Also retry a failed directory fsync after an unlink that already happened.
+			if hasattr(io, "sincronizeaza"):
+				io.sincronizeaza(os.path.dirname(t.jurnal))
+			l["recuperare_necesara"] = data is not None
+			l["fisiere_eliberate"] = True
+			for rand in scrieri:
+				cale, data = rand[:2]
+				data = _dateScriere(io, cale, data, rand[2] if len(rand) > 2 else False)
+				io.scrie(cale, data)
+				if io.citeste(cale) != data:
+					raise OSError("Final failure save not verified")
+		except Exception:
+			l["salvare_esuata"] = True
+			l["bun"] = False
+			l["esecuri_finale"] = l.get("esecuri_finale", 0) + 1
+			l["reia_final_dupa"] = time.monotonic() + (_REIA_SALVAREA_S if l["esecuri_finale"] > 1 else 0)
+			l["scrieri_finale"] = scrieri
+		finally:
+			l["sfarsit_fir"].set()
+			l["notificare"].set()
+	l["fir"] = threading.Thread(target=l["rezervare"].ruleaza, args=(salveaza,), name="hds-hdd-final", daemon=False)
+	try:
+		l["fir"].start()
+	except Exception:
+		l["salvare_esuata"] = True
+		l["bun"] = False
+		l["esecuri_finale"] = l.get("esecuri_finale", 0) + 1
+		l["reia_final_dupa"] = time.monotonic() + (_REIA_SALVAREA_S if l["esecuri_finale"] > 1 else 0)
+		l["scrieri_finale"] = scrieri
+		l["sfarsit_fir"].set()
+		l["notificare"].set()
+	return False
+
+
+def _hmDupaSchimb(hm, plan, pvalori):
+	hm.media_names = pvalori
+	hm.hdd_uuid = plan["uuid"]
+	for p in hm.partitions:
+		if getattr(p, "device", None) == plan["disc"]:
+			p.mountpoint = HDD
+		elif plan["ocupant"] and getattr(p, "device", None) == plan["ocupant"]:
+			p.mountpoint = plan["liber"]
+	for nom in ("aliases", "chosen_aliases", "label_aliases", "media_stable"):
+		d = getattr(hm, nom, {})
+		for dev, cale in list(d.items()):
+			d[dev] = _mutaHdd(cale, plan["mutari"])
+	for dev, liens in getattr(hm, "media_alias_targets", {}).items():
+		hm.media_alias_targets[dev] = {_mutaHdd(a, plan["mutari"]): _mutaHdd(b, plan["mutari"]) for a, b in liens.items()}
+
+
+
+def _elibereazaTimers(l):
+	timers = l.get("timers")
+	if timers is not None and timers.saveTimer is l.get("timer_writer"):
+		timers.saveTimer = l["timer_original"]
+		del timers._hds_original_saveTimer
+
+
+
+def recuperareLaPornire(hm=None, continua=None):
+	"""Bounded startup wait; slow recovery resumes enumeration on main, never on IO."""
+	rezultat = []
+	gata = threading.Event()
+	def citeste():
+		try:
+			# Replay belongs to the launcher, before any settings consumer exists.
+			bun = recupereazaHdd(_HddIO(sys.modules.get("Components.Harddisk")), None, True)
+			metadata = (hm.readHddUuid(), hm.readMediaNames()) if bun and hm is not None else ("", {})
+			rezultat.append((bun, metadata))
+		except Exception:
+			rezultat.append((False, ("", {})))
+		finally:
+			gata.set()
+	fir = threading.Thread(target=citeste, name="hds-hdd-recovery", daemon=True)
+	fir.start()
+	gata.wait(0.02)
+	def consuma():
+		if not gata.is_set():
+			return
+		if getattr(hm, "_hds_recovery_timer", None) is not None:
+			hm._hds_recovery_timer.stop()
+			hm._hds_recovery_timer = None
+		bun, metadata = rezultat[0]
+		hm.media_recovery_error = not bun
+		hm.hdd_uuid, hm.media_names = metadata
+		if continua is not None:
+			continua()
+	if hm is not None:
+		if gata.is_set():
+			consuma()
+		else:
+			hm._hds_recovery_delayed = True
+			hm._hds_recovery_timer = _ceasNou(consuma)
+			hm._hds_recovery_timer.start(PAS_MS, False)
+	return bool(gata.is_set() and rezultat and rezultat[0][0])
+
+
+
+def _caiTimerSalvate(data, mutari):
+	from xml.etree import ElementTree as ET
+	from xml.sax.saxutils import escape
+	ET.fromstring(data)
+	text = data.decode("utf-8", "surrogateescape")
+	def rand(m):
+		tag = m.group(0)
+		node = ET.fromstring(tag[:-1].rstrip("/") + "/>")
+		vechi = node.get("location")
+		if node.get("location_raw"):
+			vechi = base64.b64decode(node.get("location_raw"), validate=True).decode("utf-8", "surrogateescape")
+		nou = _mutaHdd(vechi, mutari)
+		if nou == vechi:
+			return tag
+		sigur = "".join(c if ord(c) >= 32 and not 0xD800 <= ord(c) <= 0xDFFF and ord(c) not in (0xFFFE, 0xFFFF) else "?" for c in nou)
+		atribut = ' location="' + escape(sigur, {'"': '&quot;'}) + '"'
+		if sigur != nou:
+			atribut += ' location_raw="' + base64.b64encode(nou.encode("utf-8", "surrogateescape")).decode("ascii") + '"'
+		tag = re.sub(r"\s+location(?:_raw)?=([\"']).*?\1", "", tag, flags=re.S)
+		final = "/>" if tag.endswith("/>") else ">"
+		return tag[:-len(final)] + atribut + final
+	return re.sub(r"<timer(?=\s|>)[^>]*>", rand, text).encode("utf-8", "surrogateescape")
+
+
+def _dateScriere(io, cale, data, canal=False):
+	if canal:
+		from Components.config import _canalDinBaza
+		baza = io.citeste(cale) or b""
+		data = _canalDinBaza(data.decode("utf-8", "surrogateescape"), baza.decode("utf-8", "surrogateescape")).encode("utf-8", "surrogateescape")
+	return data
+
+
+def _scrieLot(t, scrieri):
+	for rand in scrieri:
+		cale, data = rand[:2]
+		data = _dateScriere(t.io, cale, data, rand[2] if len(rand) > 2 else False)
+		if cale in t.date["fisiere"]:
+			t.scrie(cale, data)
+		else:
+			t.io.scrie(cale, data)
+			if t.io.citeste(cale) != data:
+				raise OSError("Independent save not verified")
+
+
+
+def _culegeSalvariSchimb(l, final):
+	rez = []
+	for cale, data, canal in l["rezervare"].preia():
+		if cale == l["fisier_config"]:
+			rez.append((cale, data, canal))
+		else:
+			l["salvari_straine"][cale] = l["salvari_straine"].get(cale, True) and canal
+	if final and l["salvari_straine"]:
+		data = l["config"].pickle().encode("utf-8", "surrogateescape")
+		rez.extend((cale, data, canal) for cale, canal in l["salvari_straine"].items())
+		l["salvari_straine"].clear()
+	return rez
+
+
+def _recupereazaInainteDeInterfata(jurnal):
+	"""Standalone launcher entry: no Enigma2 module or object may be imported."""
+	class Montari:
+		@staticmethod
+		def readMounts():
+			with open("/proc/mounts", encoding="utf-8", errors="surrogateescape") as f:
+				return [(p[0], re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), p[1]))
+					for p in (line.split() for line in f) if len(p) >= 2]
+	return recupereazaHdd(_HddIO(Montari), jurnal)
+
+
+if __name__ == "__main__":
+	if len(sys.argv) != 3 or sys.argv[1] != "recupereaza-hdd":
+		raise SystemExit(2)
+	raise SystemExit(0 if _recupereazaInainteDeInterfata(sys.argv[2]) else 1)

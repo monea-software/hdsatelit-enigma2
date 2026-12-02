@@ -71,7 +71,7 @@ except ImportError:
 # HDSatelit 0.7.7 (DRG, darog69, forum 789 #2379: „o descriere scurta pentru fiecare intrare din meniu, ca la alte imagini”):
 # atributul description din menu.xml (o propozitie, extrasa pentru traducere de po/xml2po.py), aratat pentru intrarea
 # aleasa: in lista sub intrari (sursa description, care exista acum si in tema noastra), in dale pe randul de jos
-# (dala_descriere, deruleaza cand nu incape), in temele straine care au elementul description; in web pe pagina /meniu.
+# (dala_descriere, deruleaza cand nu incape), in temele straine care au elementul description; in web pe pagina /menu.
 # Randul „Caută în meniu” ia descrierea intrarii hds_cauta_setari (acelasi ecran). Pana la traducere, o limba a meniului
 # alta decat romana nu primeste fraza in romana (textDescriere da "").
 _DESCRIERI = {}
@@ -431,7 +431,7 @@ class Menu(Screen):
 			self.session.openWithCallback(self.menuClosed, Menu, nod)
 
 	def menuClosedWithConfigFlush(self, *res):
-		configfile.save()
+		getattr(configfile, "saveInBackground", configfile.save)()
 		self.menuClosed(*res)
 
 	def menuClosed(self, *res):
@@ -597,12 +597,13 @@ class Menu(Screen):
 		self._dalaMut = False
 		self._dalaInstanta = None
 		self._alesInitial = self._indexDupaEntryID(alegere)
-		if self._alesInitial is None and len(list) > 1:
+		if self._alesInitial is None and list:
 			# cursorul pe primul rand de sub cautare, ca inainte: MENU, OK duce tot unde ducea
-			self._alesInitial = 1
+			self._alesInitial = min(self._inceputIntrari(), len(list) - 1)
 
 		self._surseJos()
 		self.onExecBegin.append(self._actualizeazaTasteMeniu)
+		self.onExecBegin.append(self._actualizeazaCautarea)
 		self._panouMeniu()
 		# panoul radio online din tema Pro nu are voie sa strice meniul
 		try:
@@ -672,6 +673,10 @@ class Menu(Screen):
 			"pageUp": self._mutareInceput, "moveTop": self._mutareInceput,
 			"pageDown": self._mutareSfarsit, "moveEnd": self._mutareSfarsit}, -1)
 		self["mutare"].setEnabled(False)
+		self["sortare_culori"] = ActionMap(["ColorActions"], {
+			"red": self._sortareFabrica, "green": self.mutareGata,
+			"yellow": self._sortareAscunde, "blue": self.nothing}, -2)
+		self["sortare_culori"].setEnabled(False)
 
 		a = parent.get("title", "") or None
 		a = a and _(a)
@@ -788,7 +793,8 @@ class Menu(Screen):
 		return textDescriere(descrieriMeniu().get(x[2], ""))
 
 	def _puneDescrierea(self, *argumente):
-		text = self.descriereAleasa()
+		text = (_("UP/DOWN: choose. LEFT/RIGHT: move. YELLOW: show/hide. RED: defaults. GREEN: save. EXIT: cancel.")
+			if (getattr(self, "_mutare", None) or {}).get("sortare") else self.descriereAleasa())
 		for nume in ("description", "dala_descriere"):
 			if nume in self:
 				try:
@@ -817,11 +823,28 @@ class Menu(Screen):
 		return None
 
 	# ------------------------------------------------------------ ordinea si ascunderea (HdsMeniuOrdine)
+	def _inceputIntrari(self):
+		return int(bool(self._flatlist and self._flatlist[0][2] == ID_RAND_CAUTARE))
+
+	def _arataCautarea(self):
+		try:
+			return self._cheieMeniu != "mainmenu" or bool(config.usage.hds_cautare_principal.value)
+		except AttributeError:
+			return True
+
+	def _actualizeazaCautarea(self):
+		if getattr(self, "_mutare", None) is not None or bool(self._inceputIntrari()) == self._arataCautarea():
+			return
+		curent = self._intrareCurenta()
+		cheie = HdsMeniuOrdine.cheieTuplu(curent) if curent and curent[2] != ID_RAND_CAUTARE else None
+		self._refaLista(cheie)
+
 	def _cifreExtinse(self):
-		return HdsDale.cifreExtinse(len(self._flatlist) - 1)
+		return HdsDale.cifreExtinse(len(self._flatlist) - self._inceputIntrari())
 
 	def _cifraIntrare(self, i):
-		return HdsDale.cifraIntrare(i - 1, len(self._flatlist) - 1)
+		inceput = self._inceputIntrari()
+		return HdsDale.cifraIntrare(i - inceput, len(self._flatlist) - inceput)
 
 	def _listaAfisata(self):
 		# In lista cu cel mult noua randuri nu se deseneaza cifre (ca inainte). Cu al zecelea rand cifrele se scriu in
@@ -844,16 +867,18 @@ class Menu(Screen):
 			vazute, semne = self._listaToata, [False] * len(self._listaToata)
 		list = [_cuSemnAscuns(x) if ascunsa else x for x, ascunsa in zip(vazute, semne)]
 		# "Cauta in meniu", primul rand (vezi ID_RAND_CAUTARE)
-		list.insert(0, intrareMeniu(_("Caută în meniu"), self.cautaSetari, ID_RAND_CAUTARE, 0, glif="cauta"))
+		if self._arataCautarea():
+			list.insert(0, intrareMeniu(_("Caută în meniu"), self.cautaSetari, ID_RAND_CAUTARE, 0, glif="cauta"))
 		return list
 
 	def _refaLista(self, cheie=None):
 		"""Randurile din nou, pe loc (dupa o mutare, o ascundere, Arata intrarile ascunse, Ordinea din fabrica), cu
 		cursorul pe intrarea `cheie` (sau pe primul rand de sub cautare)."""
 		lista = self._listaVazuta()
-		i = 1 if len(lista) > 1 else 0
+		inceput = int(bool(lista and lista[0][2] == ID_RAND_CAUTARE))
+		i = min(inceput, max(0, len(lista) - 1))
 		if cheie is not None:
-			for k in range(1, len(lista)):
+			for k in range(inceput, len(lista)):
 				if HdsMeniuOrdine.cheieTuplu(lista[k]) == cheie:
 					i = k
 					break
@@ -878,7 +903,7 @@ class Menu(Screen):
 			self["menu"].setIndex(i)
 
 	def _cheiVazute(self):
-		return [HdsMeniuOrdine.cheieTuplu(x) for x in self._flatlist[1:]]
+		return [HdsMeniuOrdine.cheieTuplu(x) for x in self._flatlist[self._inceputIntrari():]]
 
 	def _optiuniOrdine(self):
 		"""Randurile din MENU pentru intrarea aleasa: muta, ascunde sau arata, apoi cele pentru tot meniul."""
@@ -895,6 +920,8 @@ class Menu(Screen):
 			i = chei.index(cheie)
 			# 0.8.0 FX3: with Sortare automata A-Z the order is the alphabet, so there is nothing to move
 			az = HdsMeniuOrdine.sortareAZ()
+			if HdsMeniuOrdine.sortareRapida() and not az:
+				rez.append((_("Sorting"), boundFunction(self.pornesteSortarea, cheie)))
 			if len(chei) > 1 and not az:
 				# MNA: mutarea cu sagetile, prima; pasii de mai jos raman (merg si fara harta de mutare)
 				rez.append((_("Mută „%s” cu săgețile") % nume, boundFunction(self.pornesteMutarea, cheie)))
@@ -961,10 +988,52 @@ class Menu(Screen):
 		self._refaLista(HdsMeniuOrdine.cheieTuplu(curent) if curent is not None else None)
 
 	# ------------------------------------------------------------ modul de mutare cu sagetile (MNA)
+	def pornesteSortarea(self, cheie):
+		if not HdsMeniuOrdine.sortareRapida() or HdsMeniuOrdine.sortareAZ() or self._mutare is not None:
+			return False
+		toate = [HdsMeniuOrdine.cheieTuplu(x) for x in self._listaToata]
+		if cheie not in toate or HdsMeniuOrdine.setari() is None:
+			return False
+		randuri, _semne = HdsMeniuOrdine.aplica(self._cheieMeniu, self._listaToata, aratate=toate)
+		self._mutare = {"cheie": cheie, "randuri": randuri, "schimbat": False, "sortare": True,
+			"ascunse": HdsMeniuOrdine.ascunse(self._cheieMeniu), "fabrica": False,
+			"baza": (HdsMeniuOrdine.ordine(self._cheieMeniu), HdsMeniuOrdine.ascunse(self._cheieMeniu))}
+		self["mutare"].setEnabled(True)
+		self["sortare_culori"].setEnabled(True)
+		self["actions"].setEnabled(False)
+		if self._modDale:
+			self["dala_sageti"].setEnabled(False)
+		self._mutareTexte()
+		self._mutareArata()
+		return True
+
+	def _sortareAlege(self, pas):
+		m = self._mutare
+		chei = [HdsMeniuOrdine.cheieTuplu(x) for x in m["randuri"]]
+		i = max(0, min(len(chei) - 1, chei.index(m["cheie"]) + pas))
+		m["cheie"] = chei[i]
+		self._mutareArata()
+
+	def _sortareAscunde(self):
+		m = self._mutare
+		if not m or not m.get("sortare"):
+			return
+		m["ascunse"].symmetric_difference_update((m["cheie"],))
+		m["schimbat"], m["fabrica"] = True, False
+		self._mutareArata()
+
+	def _sortareFabrica(self):
+		m = self._mutare
+		if not m or not m.get("sortare"):
+			return
+		m["randuri"], m["ascunse"] = list(self._listaToata), set()
+		m["schimbat"], m["fabrica"] = True, True
+		self._mutareArata()
+
 	def pornesteMutarea(self, cheie):
 		"""MENU > Muta "X" cu sagetile: sagetile muta intrarea pe loc, OK salveaza ordinea (o singura scriere), EXIT o
 		lasa cum era. Fara setari (ordinea nu se poate salva) nu porneste."""
-		randuri = list(self._flatlist[1:])
+		randuri = list(self._flatlist[self._inceputIntrari():])
 		chei = [HdsMeniuOrdine.cheieTuplu(x) for x in randuri]
 		if self._mutare is not None or cheie not in chei or len(chei) < 2 or HdsMeniuOrdine.setari() is None:
 			return False
@@ -984,21 +1053,32 @@ class Menu(Screen):
 		semn = _("%s (se mută)")
 		if semn.count("%s") != 1:
 			semn = "%s (se mută)"
-		lista = [self._flatlist[0]]
-		ales = 1
+		inceput = self._inceputIntrari()
+		lista = list(self._flatlist[:inceput])
+		ales = inceput
 		for k, x in enumerate(m["randuri"]):
+			if m.get("sortare") and HdsMeniuOrdine.cheieTuplu(x) in m["ascunse"]:
+				x = _cuSemnAscuns(x)
 			if HdsMeniuOrdine.cheieTuplu(x) == m["cheie"]:
 				# numele cu semnul mutarii; a opta valoare pastreaza cheia (ca _cuSemnAscuns)
 				x = (semn % x[0], x[1], x[2], x[3], semn % (x[4] if len(x) > 4 else x[0])) + tuple(x[5:7]) + \
 					(HdsMeniuOrdine.cheieTuplu(x),)
-				ales = k + 1
+				ales = k + inceput
 			lista.append(x)
 		self._puneLista(lista, ales)
+		self._puneDescrierea()
 
 	def _mutareTexte(self, nume=None):
 		"""Titlul si linia de jos: in mod, ce fac tastele acum; dupa, cele obisnuite (_surseJos)."""
 		mut = self._mutare is not None
 		titlu = (_("Mută „%s” cu săgețile") % nume) if mut else self.menu_title
+		sortare = bool((self._mutare or {}).get("sortare"))
+		if sortare:
+			titlu = _("Sorting")
+		for culoare, text in (("red", _("Defaults")), ("green", _("Save")), ("yellow", _("Show/hide"))):
+			for sursa in (culoare, "key_" + culoare):
+				if sursa in self:
+					self[sursa].setText(text if sortare else "")
 		try:
 			self.setTitle(titlu)
 			self["title"].setText(titlu)
@@ -1029,13 +1109,23 @@ class Menu(Screen):
 			return
 		randuri.insert(j, randuri.pop(i))
 		m["schimbat"] = True
+		if m.get("sortare"):
+			m["fabrica"] = False
 		self._mutareArata()
 
 	def _mutareSus(self):
-		self._mutarePas(-HdsDale.COLOANE if self._modDale else -1)
+		pas = -HdsDale.COLOANE if self._modDale else -1
+		if (self._mutare or {}).get("sortare"):
+			self._sortareAlege(-1)
+		else:
+			self._mutarePas(pas)
 
 	def _mutareJos(self):
-		self._mutarePas(HdsDale.COLOANE if self._modDale else 1)
+		pas = HdsDale.COLOANE if self._modDale else 1
+		if (self._mutare or {}).get("sortare"):
+			self._sortareAlege(1)
+		else:
+			self._mutarePas(pas)
 
 	def _mutareStanga(self):
 		self._mutarePas(-1)
@@ -1045,18 +1135,32 @@ class Menu(Screen):
 
 	def _mutareInceput(self):
 		if self._mutare is not None:
-			self._mutarePas(-len(self._mutare["randuri"]))
+			if self._mutare.get("sortare"):
+				self._sortareAlege(-len(self._mutare["randuri"]))
+			else:
+				self._mutarePas(-len(self._mutare["randuri"]))
 
 	def _mutareSfarsit(self):
 		if self._mutare is not None:
-			self._mutarePas(len(self._mutare["randuri"]))
+			if self._mutare.get("sortare"):
+				self._sortareAlege(len(self._mutare["randuri"]))
+			else:
+				self._mutarePas(len(self._mutare["randuri"]))
 
 	def mutareGata(self):
 		m = self._mutare
 		if m is None:
 			return
 		if m["schimbat"]:
-			HdsMeniuOrdine.salveazaOrdinea(self._cheieMeniu, [HdsMeniuOrdine.cheieTuplu(x) for x in m["randuri"]])
+			chei = [HdsMeniuOrdine.cheieTuplu(x) for x in m["randuri"]]
+			if m.get("sortare"):
+				if not HdsMeniuOrdine.salveazaAranjarea(self._cheieMeniu, chei, m["ascunse"], m["baza"], m["fabrica"]):
+					from Screens.MessageBox import MessageBox
+					self.session.open(MessageBox, _("Menu changes could not be saved. The settings may have changed elsewhere. Cancel and open Sorting again."), type=MessageBox.TYPE_ERROR)
+					return
+				self._aratate.difference_update(m["ascunse"])
+			else:
+				HdsMeniuOrdine.salveazaOrdinea(self._cheieMeniu, chei)
 		self._mutareIesi()
 
 	def mutareRenunta(self):
@@ -1070,6 +1174,7 @@ class Menu(Screen):
 			return
 		self._mutare = None
 		self["mutare"].setEnabled(False)
+		self["sortare_culori"].setEnabled(False)
 		self["actions"].setEnabled(True)
 		if self._modDale:
 			self["dala_sageti"].setEnabled(True)
@@ -1113,6 +1218,8 @@ class Menu(Screen):
 
 	def _actualizeazaTasteMeniu(self):
 		"""La revenirea din setari, tastele desenate au acelasi sens ca harta de actiuni."""
+		if getattr(self, "_mutare", None) is not None:
+			return
 		cauta = sens_tasta("menu", "text", config=config) == "search_settings"
 		aspect = sens_tasta("menu", "yellow", config=config) == "toggle_layout"
 		self["dala_t_text"].setText("TEXT" if cauta else "MENU")
@@ -1457,15 +1564,16 @@ class Menu(Screen):
 		# 0 nu ajunge la randul cautarii, nici la campul ecranului ei.
 		if number == 0 and not self._cifreExtinse():
 			return 0
-		i = HdsDale.dupaCifra(number, len(self._flatlist) - 1)
+		inceput = self._inceputIntrari()
+		i = HdsDale.dupaCifra(number, len(self._flatlist) - inceput)
 		if i is None:
 			return
 		if self._modDale:
 			# cifra tinteste intrarea din lista plata (ca in modul lista), nu randul din grila
-			self._dalaMuta(i + 1)
+			self._dalaMuta(i + inceput)
 			self.okbuttonClick()
 			return
-		self["menu"].setIndex(i + 1)
+		self["menu"].setIndex(i + inceput)
 		self.okbuttonClick()
 
 	def keyGalben(self):
@@ -1480,7 +1588,7 @@ class Menu(Screen):
 		try:
 			from Components import HdsSkinuri
 			HdsSkinuri.comutaAspect()
-			configfile.save()
+			getattr(configfile, "saveInBackground", configfile.save)()
 		except Exception as e:
 			print("[Menu] aspectul meniului nu s-a schimbat: %s" % e)
 			return

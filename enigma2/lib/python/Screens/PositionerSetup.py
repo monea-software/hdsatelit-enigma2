@@ -106,7 +106,7 @@ def directieInCuvinte(azimut, elevatie, numar=None):
 		cuvant, prescurtare, scrie(azimut, 0), scrie(elevatie, 0))
 
 
-# Busola desenata pe televizor (INB, 15.11.2026; TODO 14.11 22:14): aceeasi busola ca in pagina web /antena/calculator
+# Busola desenata pe televizor (INB, 15.11.2026; TODO 14.11 22:14): aceeasi busola ca in pagina web /antenna/calculator
 # (scanare_web.py, busola()): nordul sus, sageata spre satelit; langa ea elevatia (sfertul de cerc de la orizont in sus)
 # si rotirea LNB-ului vazut din spatele antenei. Culorile, opace, din tema HDSatelit (hdsPanelDialog, hdsText, hdsText2).
 BUSOLA_CULORI = {
@@ -259,7 +259,7 @@ class HdsPositionerSetup(Screen, ConfigListScreen):
 			}, -2)
 
 		# locul: cel unic al antenei (Components/HdsLocul.py), nu o copie a calculatorului; randul doar il arata, OK il schimba.
-		# Importul aici: pagina web /antena (scanare_web) incarca modulul numai pentru calculeazaUnghiuri.
+		# Importul aici: pagina web /antenna (scanare_web) incarca modulul numai pentru calculeazaUnghiuri.
 		from Components.config import ConfigSelection, NoSave
 		self._loc = NoSave(ConfigSelection([("loc", "")], "loc"))
 		self.list = [getConfigListEntry(_("Locul tău"), self._loc)]

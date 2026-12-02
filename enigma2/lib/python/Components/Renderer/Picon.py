@@ -25,7 +25,7 @@ from Tools.Directories import fileExists, SCOPE_SKIN_IMAGE, SCOPE_CURRENT_SKIN, 
 from Tools.PiconResolver import (CAI_SIGLE, RADACINI_MEDIA, DOSARE_SIGLE,
 	searchPaths, TIPURI_FLUX, TIPURI_RADIO, sigle_pornite, nume_sigle,
 	nume_dupa_canal, nume_cautate_canal, nume_canal, generatie_sigle,
-	dosare_sigle, getPiconPath, resetPiconPath, cauta_sigla, getPiconName as _getPiconName)
+	dosare_sigle, getPiconPath, resetPiconPath, cauta_sigla_fundal as cauta_sigla, getPiconName as _getPiconName)
 from Tools import PiconResolver as _PiconResolver
 try:
 	from Tools.PiconResolver import revizie_index, sigla_din_index, cere_index, nume_memorat
@@ -37,6 +37,28 @@ except ImportError:
 # ("infobar" / "channelselection") se primeste, dar imaginea are aceleasi sigle peste tot.
 lastPiconPath = None
 piconPathCache = {}
+
+
+class PiconLocator:
+	"""Adapteaza contractul OE-Alliance la cautarea comuna a imaginii."""
+	def addSearchPath(self, path):
+		return _PiconResolver.adaugaCaleSigle(path)
+
+	@property
+	def searchPaths(self):
+		return dosare_sigle("picon")
+
+	def getPiconName(self, serviceName):
+		return _getPiconName(serviceName)
+
+
+piconLocator = PiconLocator()
+
+
+def invalidateListPicons():
+	"""Listele vad generatia noua la urmatorul tic, fara mutarea cursorului."""
+	piconPathCache.clear()
+	resetPiconPath()
 
 
 def getPiconName(serviceName, mode=None):
@@ -177,6 +199,12 @@ class Picon(Renderer):
 			if pngname == "": # no picon for service found
 				pngname = self.implicita(sref)
 				are = self.hdsImplicitaOm
+				# Pe discul rapid rezultatul poate sosi in timpul pregatirii imaginii implicite.
+				if sref and sigle_pornite():
+					gata = cauta_sigla(sref, self.path)
+					if gata:
+						pngname, are = gata, True
+						self.hdsAdevarata = True
 			if self.pngname != pngname:
 				if pngname.lower().endswith(".jpg"):
 					from enigma import loadJPG
@@ -199,11 +227,12 @@ class Picon(Renderer):
 	def hdsSigleTic(self):
 		try:
 			from Components import HdsIptvSigle
-			generatie = (generatie_sigle(), HdsIptvSigle.generatie())
+			generatie = (generatie_sigle(), HdsIptvSigle.generatie(), _PiconResolver.revizie_fundal())
 			if generatie != self.hdsSigleGeneratie:
+				veche = self.hdsSigleGeneratie
 				self.hdsSigleGeneratie = generatie
-				self.nameCache.clear()
-				self.pngname = ""
+				if isinstance(veche, tuple) and veche[:2] != generatie[:2]:
+					self.nameCache.clear()
 				self.changed((self.CHANGED_DEFAULT,))
 				return
 		except Exception:
@@ -280,7 +309,7 @@ class Picon(Renderer):
 				return png
 		if sigle_pornite():
 			pngname = self.nameCache.get("default_om")
-			if pngname is None:
+			if not pngname:
 				pngname = self.findPicon("picon_default")
 				self.nameCache["default_om"] = pngname
 			if not pngname:
@@ -309,8 +338,12 @@ class Picon(Renderer):
 		return pngname
 
 	def findPicon(self, serviceName):
-		for path in dosare_sigle(self.path):
-			pngname = path + serviceName + ".png"
-			if fileExists(pngname):
-				return pngname
-		return ""
+		return _PiconResolver.cauta_sigla_fundal("", self.path, fisier=serviceName)
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['Picon.__init__'])

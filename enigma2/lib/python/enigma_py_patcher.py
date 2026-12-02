@@ -41,3 +41,16 @@ except Exception as _hdsEroare:
 """)
 
 os.remove("enigma.py.org")
+
+# SWIG_PropagateClientData porneste cast la head si il incrementeaza. Diferenta
+# este nenegativa; conversia explicita pastreaza comparatia cu numarul unsigned
+# de intrari inclusiv pe MIPS32, unde ptrdiff_t este int si -Werror o respinge.
+# Se corecteaza numai sursa generata; avertismentele compilatorului raman active.
+if os.path.isfile("enigma_python.cpp"):
+	with open("enigma_python.cpp", "r") as source:
+		code = source.read()
+	old = "(cast - head) <= head->value"
+	if old in code:
+		code = code.replace(old, "static_cast<size_t>(cast - head) <= head->value")
+		with open("enigma_python.cpp", "w") as dest:
+			dest.write(code)

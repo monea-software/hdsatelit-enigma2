@@ -12,3 +12,28 @@ KCFLAGS:append:u571 = " -mlong-calls"
 # ZER1: fara depanare in driverul Wi-Fi livrat.
 PR:append = ".hdszer1"
 EXTRA_OEMAKE:append = " CONFIG_RTW_DEBUG=n"
+
+FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+SRC_URI += "file://0001-hds-mercusys-usb-ids.patch"
+PR:append = ".hds1"
+
+# ZeroCD switches to Wi-Fi through the existing 40-realtek-zerocd udev rule.
+# These must be installed with the driver, including on models without the optional driver feed.
+RDEPENDS:${PN}:append = " usb-modeswitch usb-modeswitch-data linux-firmware-8821cu"
+
+SRCREV = "7f3b3d614ccf2a169173a60d8640b74006ad6c86"
+
+# Match the version embedded by the maintained driver source.
+PV = "5.12.0.4+git"
+PKGV = "5.12.0.4+git${GITPKGV}"
+PR:append = ".wif2"
+SRC_URI += "file://0002-hds-usb-rxagg-mode.patch"
+
+# Every installation of this USB driver receives the tested transport profile.
+RDEPENDS:${PN}:append = " hdsatelit-wifi-8821cu"
+PR:append = ".wif2b"
+python populate_packages:append() {
+    for package in d.getVar("PACKAGES").split():
+        if package in ("kernel-module-8821cu", "kernel-module-8821cu-" + d.getVar("KERNEL_VERSION")):
+            d.appendVar("RDEPENDS:" + package, " hdsatelit-wifi-8821cu")
+}

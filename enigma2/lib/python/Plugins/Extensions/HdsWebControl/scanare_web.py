@@ -22,7 +22,7 @@
 #   cautarea pornita; ii citeste starea (stare_web) si ii trimite alegerile de la sfarsit (Ascultă un post, Înapoi
 #   la canalul meu, Caută din nou), deci televizorul si pagina arata acelasi lucru;
 # - calculatorul de unghiuri foloseste formula din Screens/PositionerSetup.py;
-# - rezultatul ultimei scanari (GET /api/scanare-ultima: transponderele si toate serviciile citite din SDT) il tine
+# - rezultatul ultimei scanari (GET /api/scan-latest: transponderele si toate serviciile citite din SDT) il tine
 #   Components/HdsScanareUltima.py, scris de Components/ServiceScan.py din nucleu; aici numai se trimite.
 #
 # FIRUL ENIGMA2: tot ce atinge config, nimmanager, sesiunea sau ecranele ruleaza pe firul principal (reactorul e
@@ -32,7 +32,7 @@
 #
 # POARTA: resursele API mostenesc HdsJsonResource din plugin.py (reteaua locala, apoi ?token= sau cookie-ul
 # browserului asociat; cu cookie, ce schimba ceva cere POST, aceeasi origine si antetul CSRF al panoului). Antetul
-# Host e verificat inainte, in _CerereHds.process. Pagina are aceeasi poarta ca /ecrane.
+# Host e verificat inainte, in _CerereHds.process. Pagina are aceeasi poarta ca /screens.
 #
 # TEXTE: pagina si mesajele de aici sunt in romana, ca restul interfetei web. Textele care vin din scanere (motive,
 # previzualizari) si din menu.xml trec prin _(), deci vin in limba aleasa pe receptor.
@@ -61,7 +61,7 @@ TINTE_SCANARE = {
 	("ScanerTerestru", "ScanerTerestru"): "terestru",
 }
 # „Mai mulți sateliți" si „Căutare oarbă" au ecranul lor, fara argument. Căutarea oarbă se face cu un program
-# (ScanerOarba + hds-blindscan), nu cu ServiceScan; are pagina ei, /oarba (oarba_web.py), la care duce butonul
+# (ScanerOarba + hds-blindscan), nu cu ServiceScan; are pagina ei, /blind (oarba_web.py), la care duce butonul
 # felului (web= din menu.xml).
 TINTE_FEL_FIX = {("ScanerMaiMultiSateliti", "ScanerMaiMultiSateliti"): ("satelit", "mai_multi"),
                  ("ScanerOarba", "ScanerOarba"): ("satelit", "oarba")}
@@ -77,7 +77,7 @@ TINTE_ANTENA = {
 }
 
 # Fluxul (ISI) si secventa PLS se cer ca pe televizor: randurile vin din ScanerSatelit.campuri_manual (cu
-# „Multistream” pe Da). T2-MI PLP-ID nu e aici: DVB-T2 prin satelit are felul lui.
+# „Multistream” pe Da); PLP si PID apar numai cu T2-MI pe Da.
 
 
 # LNB-ul pe care il pune nucleul in modul simplu (Components/NimManager.py, addLNBSimple: 9750/10600/11700 MHz)
@@ -303,7 +303,7 @@ def _cautaVizibil(nod, id_intrare, nivel):
 def _intrareDupaId(id_intrare, nivel=None):
 	"""(nodul intrarii, sectiunea ei) pentru un entryID din cele doua sectiuni, altfel (None, None). Numai intrarile
 	pe care le arata si televizorul: level= fata de nivelul utilizatorului si requires=, cu aceleasi reguli ca
-	Menu.py: /api/scanare-televizor nu deschide ce televizorul ascunde (de exemplu „Liste implicite de canale”,
+	Menu.py: /api/scan-tv nu deschide ce televizorul ascunde (de exemplu „Liste implicite de canale”,
 	level 1, pentru un utilizator pe nivelul simplu). `nivel`: alt nivel decat al utilizatorului (NIVEL_ORICE: fara
 	filtrul de nivel, requires= ramane)."""
 	radacina = _radacinaMeniu()
@@ -916,6 +916,13 @@ def _citesteDialog(dlg):
 	except AttributeError:
 		gata = False                # starea se pune abia la pornirea cautarii (CScan.doRun)
 	st["gata"] = gata
+	st["confirm_result"] = bool(gata and getattr(cscan, "confirmResults", False) and not cscan.confirmResolved)
+	st["keep_label"] = _t("Keep and play")
+	st["dab_dupa_terestru"] = bool(gata and getattr(dlg, "hdsDabDupaTerestru", lambda: False)())
+	if st["dab_dupa_terestru"]:
+		st["keep_label"] = _t("Continuă cu DAB+")
+	st["discard_label"] = _t("Discard")
+	st["signal_text"] = cscan.signalText() if hasattr(cscan, "signalText") else ""
 	st["eroare"] = gata and getattr(cscan, "state", None) == getattr(cscan, "Error", 4)
 	if gata:
 		st["retea_gasita"] = _reteaGasita(cscan)
@@ -1067,7 +1074,7 @@ def N_(text):
 
 
 MESAJ_FARA_SCANARE = N_("Nicio scanare de canale de la pornirea receptorului.")
-# /api/scanare-televizor pentru o intrare ascunsa de nivelul de meniu: numele ei, nivelul cerut (Intermediar sau
+# /api/scan-tv pentru o intrare ascunsa de nivelul de meniu: numele ei, nivelul cerut (Intermediar sau
 # Expert), randul unde se alege nivelul (Mod de configurare) si drumul din meniu pana la el (deschidePeTelevizor)
 TXT_NIVEL_ASCUNS = N_("„%s” se vede numai cu nivelul de meniu %s. Îl alegi la rândul „%s”, în %s.")
 NIVEL_ORICE = 99            # _intrareDupaId fara filtrul de nivel (nivelurile de meniu sunt 0, 1, 2)
@@ -1321,7 +1328,7 @@ def porneste(scaner, fel, cerere=None, confirmat=False):
 						M._descriere_tp(tp), motiv)}
 			from enigma import eDVBFrontendParametersSatellite
 			lista = [{"transponders": [M.in_parametri(eDVBFrontendParametersSatellite, tp) for tp in rez["transpondere"]],
-				"feid": rez["slot"], "flags": rez["flags"], "hds_fel": "satelit/%s" % fel}]   # felul, pentru /api/scanare-ultima
+				"feid": rez["slot"], "flags": rez["flags"], "hds_fel": "satelit/%s" % fel}]   # felul, pentru /api/scan-latest
 			# cu motor, mai multi sateliti pe rand: cate o trecere pe satelit, ca pe televizor (ScanerMaiMultiSateliti)
 			if fel == "mai_multi" and hasattr(M, "treceri_pe_satelit") and M.roteste(M._nimmanager(), rez["slot"]):
 				treceri = M.treceri_pe_satelit(lista[0]["transponders"], rez["slot"], rez["flags"], lista[0]["hds_fel"])
@@ -1356,7 +1363,7 @@ def porneste(scaner, fel, cerere=None, confirmat=False):
 	return {"result": True, "message": rez.get("text", ""), "stare": stare()}
 
 
-def opreste():
+def opreste(keep=False):
 	"""Opreste cautarea (sau inchide rezultatul ramas pe televizor), ca tasta Exit in ServiceScan. La scanarea
 	DVB-T2 / DAB+: in timpul ei o opreste, iar la sfarsit inseamna „Înapoi la canalul meu" (acelasi lucru ca EXIT
 	pe televizor, unde e scris pe tasta rosie)."""
@@ -1388,7 +1395,20 @@ def opreste():
 			"întâi (tasta Exit), apoi încearcă din nou.")), "stare": stare()}
 	gata = _gataDialog(dlg)
 	try:
-		dlg.close()
+		cscan = dlg.get("scan")
+		if cscan is not None and getattr(cscan, "confirmResults", False):
+			if keep and not gata:
+				return {"result": False, "message": _t("The scan is still running."), "stare": stare()}
+			if keep:
+				if dlg.ok() is False:
+					return {"result": False, "message": _t("The scan results could not be saved. Please try again."), "stare": stare()}
+			else:
+				dlg.cancel()
+		else:
+			if keep and gata and hasattr(dlg, "hdsDabDupaTerestru"):
+				dlg.ok()
+			else:
+				dlg.close()
 	except Exception as eroare:
 		_jurnal("inchiderea ferestrei de scanare: %s" % eroare)
 		return {"result": False, "message": _t("Fereastra de căutare nu s-a închis (%s).") % eroare, "stare": stare()}
@@ -1604,6 +1624,11 @@ def _tunere():
 				cfg = None
 			if cfg is not None:
 				t["diseqc"] = _valoareConfig(cfg, "diseqcMode", "") if t["mod"] == "simple" else ""
+				try:
+					from Components import HdsProbaPorturi
+					t['proba_porturi'] = HdsProbaPorturi.text(n.slot)
+				except ImportError:
+					pass
 				if t["mod"] in ("equal", "loopthrough", "satposdepends"):
 					# litera tunerului legat, pentru oricate tunere (Vu+ Ultimo 4K: E..H), ca Satconfig.literaTunerLegat
 					try:
@@ -1653,8 +1678,8 @@ def _tunere():
 
 
 def probaTunerB():
-	"""POST /api/tuner-b-proba: proba automata a tunerului B, acum (ca OK pe randul din Setari tuner). Proba merge in
-	fundal; pagina citeste rezultatul din /api/antena."""
+	"""POST /api/tuner-b-test: proba automata a tunerului B, acum (ca OK pe randul din Setari tuner). Proba merge in
+	fundal; pagina citeste rezultatul din /api/antenna."""
 	from Components import HdsTunerB
 	motiv = HdsTunerB.incearca_proba1(de_om=True)
 	if motiv:
@@ -1710,6 +1735,8 @@ def seteazaContractTuner(slot, cerere):
 	from twisted.internet.threads import deferToThread
 	configfile = C.configfile
 	preferat = "preferat" in cerere
+	if not preferat and hasattr(N, 'hdsFbcOcupat') and N.hdsFbcOcupat():
+		return {"result": False, "message": _t('Oprește redarea și înregistrările FBC înainte de schimbarea tunerelor.')}
 	try:
 		if not preferat:
 			slot = int(slot)
@@ -1819,6 +1846,12 @@ def seteazaContractTuner(slot, cerere):
 			e.saved_value = saved
 		if preferat and noi[0][1] != old[0][2]:
 			N.hdsAplicaTunerPreferat()
+		if not preferat:
+			try:
+				from Components import HdsProbaPorturi
+				HdsProbaPorturi.dupaSalvare(_sesiune(), slot)
+			except Exception as eroare:
+				print('[HdsWebControl] port check: %s' % type(eroare).__name__)
 		termina({"result": True})
 	def esec(_f):
 		termina(revenire())
@@ -1830,7 +1863,7 @@ def seteazaContractTuner(slot, cerere):
 
 
 def seteazaLegat(slot, valoare):
-	"""POST /api/tuner-legat?slot=&fel=terestru|cablu: ce e legat la tunerul combinat, ca randul "Legat la" din ecranul
+	"""POST /api/tuner-linked?slot=&fel=terestru|cablu: ce e legat la tunerul combinat, ca randul "Legat la" din ecranul
 	tunerului de pe televizor (Screens/Satconfig.py). Numai alegerea se schimba: tunerul ramane bun pentru amandoua."""
 	try:
 		slot = int(slot)
@@ -1873,7 +1906,7 @@ def seteazaSatelitFix(slot, pozitie):
 	if plan.get("oprire"):
 		return {"result": False, "message": plan["oprire"]}
 	bun, mesaj = A.aplica(plan, "web")
-	return {"result": bun, "message": mesaj, "pagina": "/antena/lnb"}
+	return {"result": bun, "message": mesaj, "pagina": "/antenna/lnb"}
 
 
 def _semnal():
@@ -1978,7 +2011,7 @@ def _calculator(lat=None, lon=None):
 		if loc is None:
 			rez.update(sursa="nestabilit", sateliti=[], eroare=_t("Locul antenei nu e stabilit. Alege-l în pagina "
 				"Locul "
-				"antenei (/antena/locul); aici se poate calcula și pentru un loc scris mai sus."), latitudine=0.0,
+				"antenei (/antenna/location); aici se poate calcula și pentru un loc scris mai sus."), latitudine=0.0,
 				longitudine=0.0)
 			return rez
 		rez["latitudine"], rez["longitudine"] = loc
@@ -2031,7 +2064,7 @@ def antena(lat=None, lon=None, doar=""):
 	except Exception as eroare:
 		_jurnal("locul antenei: %s" % eroare)
 		rez["locul"] = {"stabilit": False, "text": ""}
-	# 0.7.7: tunerul de rezerva din retea (Components/HdsTunerRezerva.py), sub tunere; alegerea in /setari?id=hds_tuner_rezerva
+	# 0.7.7: tunerul de rezerva din retea (Components/HdsTunerRezerva.py), sub tunere; alegerea in /settings?id=hds_tuner_rezerva
 	try:
 		from Components import HdsTunerRezerva
 		rez["rezerva"] = HdsTunerRezerva.stareWeb()
@@ -2137,7 +2170,7 @@ def rute(baza, resource, NOT_DONE_YET):
 			return NOT_DONE_YET
 
 	class ScanareResource(_PeFir):
-		"""GET /api/scanare: fara `scaner`, cele doua sectiuni din menu.xml si starea cautarii; cu `scaner` si `fel`,
+		"""GET /api/scan: fara `scaner`, cele doua sectiuni din menu.xml si starea cautarii; cu `scaner` si `fel`,
 		randurile felului, cu valorile date si previzualizarea. Numai citire."""
 
 		def render_GET(self, request):
@@ -2152,7 +2185,7 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self._peFir(request, lambda: incalzeste(scaner, cai), lambda: campuri(scaner, fel, cerere))
 
 	class PornesteResource(_PeFir):
-		"""POST /api/scanare-porneste?scaner=&fel=&...: porneste cautarea pe televizor. Cu `confirmat=1` dupa o
+		"""POST /api/scan-start?scaner=&fel=&...: porneste cautarea pe televizor. Cu `confirmat=1` dupa o
 		intrebare. `actiune=parametri` pastreaza numai alegerile, fara pornire. Cu cookie cere POST, origine si CSRF."""
 		schimbaCeva = True
 
@@ -2201,7 +2234,7 @@ def rute(baza, resource, NOT_DONE_YET):
 				lambda: salveazaParametrii(scaner, fel, cerere, client, versiune))
 
 	class StareResource(baza):
-		"""GET /api/scanare-stare: starea cautarii (procent, canale, transpondere, timp ramas, rezultat)."""
+		"""GET /api/scan-state: starea cautarii (procent, canale, transpondere, timp ramas, rezultat)."""
 
 		def render_GET(self, request):
 			st = stare()
@@ -2209,7 +2242,7 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self._raspunde(request, st)
 
 	class UltimaResource(baza):
-		"""GET /api/scanare-ultima: rezultatul ultimei scanari de servicii (transponderele incercate si toate serviciile
+		"""GET /api/scan-latest: rezultatul ultimei scanari de servicii (transponderele incercate si toate serviciile
 		citite din SDT, vechi si noi), tinut pana la scanarea urmatoare. Numai citire: lista de canale si lamedb nu se
 		ating. Fara nicio scanare de la pornire: 200 cu result false (ruta exista, nu e nimic de dat)."""
 
@@ -2223,17 +2256,17 @@ def rute(baza, resource, NOT_DONE_YET):
 			return octeti
 
 	class OpresteResource(baza):
-		"""POST /api/scanare-opreste: opreste cautarea sau inchide rezultatul ramas pe televizor."""
+		"""POST /api/scan-stop: opreste cautarea sau inchide rezultatul ramas pe televizor."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
-			return self._raspunde(request, opreste())
+			return self._raspunde(request, opreste(keep=argumente(request).get("actiune") == "keep"))
 
 		def render_GET(self, request):
 			return self.render_POST(request)
 
 	class FluxuriResource(baza):
-		"""POST /api/scanare-fluxuri?actiune=asculta&post=<n> | inapoi | din_nou | porneste: alegerea pentru ecranul
+		"""POST /api/scan-streams?actiune=asculta&post=<n> | inapoi | din_nou | porneste: alegerea pentru ecranul
 		scanarii DVB-T2 / DAB+ de pe televizor. Schimba ceva pe receptor: cu cookie cere POST si antetul CSRF."""
 		schimbaCeva = True
 
@@ -2245,7 +2278,7 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self.render_POST(request)     # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class TelevizorResource(baza):
-		"""POST /api/scanare-televizor?id=<entryID>: deschide pe televizor ecranul unei intrari din cele doua sectiuni."""
+		"""POST /api/scan-tv?id=<entryID>: deschide pe televizor ecranul unei intrari din cele doua sectiuni."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -2255,14 +2288,14 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self.render_POST(request)
 
 	class AntenaResource(baza):
-		"""GET /api/antena[?lat=&lon=][&doar=semnal]: tunerele, LNB-ul, semnalul si unghiurile. Numai citire."""
+		"""GET /api/antenna[?lat=&lon=][&doar=semnal]: tunerele, LNB-ul, semnalul si unghiurile. Numai citire."""
 
 		def render_GET(self, request):
 			cerere = argumente(request)
 			return self._raspunde(request, antena(cerere.get("lat"), cerere.get("lon"), cerere.get("doar", "")))
 
 	class TunerLegatResource(baza):
-		"""POST /api/tuner-legat?slot=&fel=terestru|cablu: ce e legat la tunerul combinat DVB-T2/C. Schimba o setare:
+		"""POST /api/tuner-linked?slot=&fel=terestru|cablu: ce e legat la tunerul combinat DVB-T2/C. Schimba o setare:
 		cu cookie cere POST, aceeasi origine si antetul CSRF."""
 		schimbaCeva = True
 
@@ -2289,7 +2322,7 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self.render_POST(request)     # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class TunerBProbaResource(baza):
-		"""POST /api/tuner-b-proba: proba automata a tunerului B, acum. Cu cookie cere POST, aceeasi origine si CSRF."""
+		"""POST /api/tuner-b-test: proba automata a tunerului B, acum. Cu cookie cere POST, aceeasi origine si CSRF."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -2299,29 +2332,29 @@ def rute(baza, resource, NOT_DONE_YET):
 			return self.render_POST(request)     # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /scanare[/...] si /antena[/...]: aceeasi pagina, cu sectiunea si felul luate din adresa."""
+		"""GET /scan[/...] si /antenna[/...]: aceeasi pagina, cu sectiunea si felul luate din adresa."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"scanare": ScanareResource(),
-		b"scanare-porneste": PornesteResource(),
-		b"scanare-stare": StareResource(),
-		b"scanare-ultima": UltimaResource(),
-		b"scanare-opreste": OpresteResource(),
-		b"scanare-fluxuri": FluxuriResource(),
-		b"scanare-televizor": TelevizorResource(),
-		b"antena": AntenaResource(),
-		b"tuner-legat": TunerLegatResource(),
-		b"tuner-b-proba": TunerBProbaResource(),
+		b"scan": ScanareResource(),
+		b"scan-start": PornesteResource(),
+		b"scan-state": StareResource(),
+		b"scan-latest": UltimaResource(),
+		b"scan-stop": OpresteResource(),
+		b"scan-streams": FluxuriResource(),
+		b"scan-tv": TelevizorResource(),
+		b"antenna": AntenaResource(),
+		b"tuner-linked": TunerLegatResource(),
+		b"tuner-b-test": TunerBProbaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /ecrane: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
+	"""Aceeasi poarta ca /screens: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
 	neconectat primeste pagina de asociere. Pagina porneste cautari, deci cu cookie primeste tokenul CSRF."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
@@ -2434,7 +2467,7 @@ PAGINA = """<!DOCTYPE html>
 <body>
 <main>
 <h1>Scanare și antenă</h1>
-<p><a href="/setari?id=hds_tuner_aspect">Așezarea setărilor tunerului</a></p>
+<p><a href="/settings?id=hds_tuner_aspect">Așezarea setărilor tunerului</a></p>
 <div class="file" role="tablist" id="sectiuni"></div>
 <div class="mesaj" id="incarcare" role="status">Se citește meniul receptorului...</div>
 
@@ -2468,22 +2501,24 @@ PAGINA = """<!DOCTYPE html>
   <h2 id="titluStare">Căutarea de pe televizor</h2>
   <div class="bara"><div id="bara"></div></div>
   <div id="liniiStare"></div>
+  <p class="nota ascuns" id="scanSignal"></p>
   <div class="casete ascuns" id="casete"></div>
   <ul class="rezultat" id="rezultat"></ul>
   <div class="retea ascuns" id="reteaGasita"><small id="reteaTitlu"></small><b id="reteaNume"></b><div id="reteaDate"></div><p class="nota" id="reteaIndiciu"></p><details id="reteaFrecvente"><summary id="reteaFrecventeTitlu"></summary><div class="tabel"><table><thead><tr id="reteaFrecventeCap"></tr></thead><tbody id="reteaFrecventeRanduri"></tbody></table></div></details></div>
   <div class="posturi ascuns" id="posturiGasite"></div>
   <details class="ascuns" id="textBrut"><summary>Text brut</summary><p class="nota">Răspunsul detectorului și notele scanării, așa cum le arată televizorul pe tasta albastră.</p><pre class="brut" id="textBrutPre"></pre></details>
-  <p class="nota ascuns" id="pisteDupa">Poți citi teletextul, subtitrările, limbile sunetului și HbbTV pentru canalele acestei scanări din <a href="/cautare?dupa_scanare=1">Căutare canale</a>, cu "Actualizează pistele". Citirea pornește numai dacă o alegi.</p>
+  <p class="nota ascuns" id="pisteDupa">Poți citi teletextul, subtitrările, limbile sunetului și HbbTV pentru canalele acestei scanări din <a href="/search?dupa_scanare=1">Căutare canale</a>, cu "Actualizează pistele". Citirea pornește numai dacă o alegi.</p>
   <div class="butoane">
     <button type="button" class="buton ascuns" id="dinNou">Caută din nou</button>
     <button type="button" class="buton secundar ascuns" id="opreste">Oprește căutarea</button>
+    <button type="button" class="buton ascuns" id="keepResult"></button>
   </div>
   <div class="mesaj" id="mesajStare" role="status"></div>
 </div>
 
 <footer>
   <a href="/motor">Rotirea antenei</a>
-  <a href="/programatori">Pentru programatori</a>
+  <a href="/developers">Pentru programatori</a>
 </footer>
 </main>
 <script>
@@ -2546,7 +2581,7 @@ function buton(text, secundar, apasare){
   return b;
 }
 
-// ---- adresa paginii: /scanare/<scaner>/<fel> si /antena/<cartela>
+// ---- adresa paginii: /scan/<scaner>/<fel> si /antenna/<cartela>
 function dinAdresa(){
   var p = location.pathname.split("/").filter(function(x){ return x; });
   return {sectiune: p[0] === "antena" ? "antena" : "scanare",
@@ -2577,7 +2612,7 @@ function grupuriScanare(){
 }
 function legaturaScanare(x, clasa){
   var a = el("a", clasa, x.text);
-  a.href = x.web ? adresa(x.web) : adresa("/meniu") + "#i-" + encodeURIComponent(x.id || "");
+  a.href = x.web ? adresa(x.web) : adresa("/menu") + "#i-" + encodeURIComponent(x.id || "");
   return a;
 }
 function grup(cheie){
@@ -2642,8 +2677,8 @@ function alegeGrupul(cheie, fel){
   if(ales){ alegeFelul(ales); } else { S.fel = ""; arata($("formular"), false); scrieAdresa(); }
 }
 function alegeFelul(x, modificat){
-  // felul cu pagina lui (web= din menu.xml, in afara lui /scanare: Căutare oarbă -> /oarba) se deschide acolo
-  if(x.web && x.web.indexOf("/scanare") !== 0){ location.href = x.web; return; }
+  // felul cu pagina lui (web= din menu.xml, in afara lui /scan: Căutare oarbă -> /blind) se deschide acolo
+  if(x.web && x.web.indexOf("/scan") !== 0){ location.href = x.web; return; }
   S.scaner = x.scaner;
   S.fel = x.fel;
   S.valori = {};
@@ -2692,7 +2727,7 @@ function pastreazaParametrii(){
   var p = parametri(), semn = p.toString(), nr = versiuneParametri(p);
   p.set("actiune", "parametri");
   mesaj($("stareParametri"), "Se păstrează alegerile...");
-  cerere("/api/scanare-porneste", "POST", p, true).then(function(d){
+  cerere("/api/scan-start", "POST", p, true).then(function(d){
     if(nr !== PASTRARE.versiune || semn !== parametri().toString() || d.depasit){ return; }
     mesaj($("stareParametri"), d.result ? "Alegerile au fost păstrate." :
       "Alegerile nu s-au păstrat: " + (d.message || ""), !d.result);
@@ -2723,7 +2758,7 @@ window.addEventListener("pagehide", function(){
 function incarcaCampuri(){
   var nr = ++S.nrCampuri;
   mesaj($("previz"), "Se pregătește...");
-  cerere("/api/scanare?" + parametri().toString()).then(function(d){
+  cerere("/api/scan?" + parametri().toString()).then(function(d){
     if(nr !== S.nrCampuri){ return; }
     if(!d.result){ goleste($("campuri")); mesaj($("previz"), d.message, true); return; }
     S.campuri = d;
@@ -2870,7 +2905,7 @@ function cauta(confirmat, alegere){
   if(alegere){ p.set("mod", alegere.mod); p.set("fec", alegere.fec); }
   $("cauta").disabled = true;
   mesaj($("mesajCautare"), "Se pornește căutarea pe televizor...");
-  cerere("/api/scanare-porneste", "POST", p).then(function(d){
+  cerere("/api/scan-start", "POST", p).then(function(d){
     $("cauta").disabled = false;
     if(d.result){
       arata($("intrebare"), false);
@@ -2942,7 +2977,7 @@ function planificaStarea(ms){
 }
 function incarcaStarea(){
   S.ceasStare = null;
-  cerere("/api/scanare-stare").then(function(d){
+  cerere("/api/scan-state").then(function(d){
     deseneazaStarea(d);
     if(d.activ){ planificaStarea(document.hidden ? 5000 : (d.in_curs ? 1500 : 4000)); }
   }).catch(function(){ planificaStarea(5000); });
@@ -2977,6 +3012,8 @@ function deseneazaStarea(d){
   var card = $("cardStare");
   if(!d || (!d.activ && !d.inchisa)){ arata(card, false); return; }
   arata(card, true);
+  $("scanSignal").textContent = d.signal_text || "";
+  arata($("scanSignal"), !!d.signal_text);
   var titlu = d.titlu ? "Căutarea: " + d.titlu : "Căutarea de pe televizor";
   if(d.activ && d.din_web === false){ titlu += " (pornită din telecomandă)"; }
   $("titluStare").textContent = titlu;
@@ -3044,6 +3081,9 @@ function deseneazaStarea(d){
   var b = $("opreste");
   arata(b, !!d.activ);
   b.textContent = d.in_curs ? "Oprește căutarea" : "Închide rezultatul pe televizor";
+  arata($("keepResult"), !!(d.confirm_result || d.dab_dupa_terestru));
+  $("keepResult").textContent = d.keep_label || "";
+  if(d.confirm_result){ b.textContent = d.discard_label || ""; }
   if(f){
     if(f.fata === "sfarsit"){ b.textContent = f.text_inapoi || "Înapoi la canalul meu"; }
     else if(f.fata === "inainte"){ b.textContent = "Renunță"; }
@@ -3097,7 +3137,7 @@ function alegeFlux(actiune, post, b){
   p.set("actiune", actiune);
   if(post !== null && post !== undefined){ p.set("post", String(post)); }
   if(b){ b.disabled = true; }
-  cerere("/api/scanare-fluxuri", "POST", p).then(function(d){
+  cerere("/api/scan-streams", "POST", p).then(function(d){
     if(b){ b.disabled = false; }
     mesaj($("mesajStare"), d.message, !d.result);
     if(d.stare){ deseneazaStarea(d.stare); }
@@ -3108,10 +3148,19 @@ function alegeFlux(actiune, post, b){
   });
 }
 $("dinNou").addEventListener("click", function(){ alegeFlux(this.getAttribute("data-actiune") || "din_nou", null, this); });
+$("keepResult").addEventListener("click", function(){
+  const b = this; b.disabled = true;
+  cerere("/api/scan-stop", "POST", new URLSearchParams({actiune: "keep"})).then(function(d){
+    b.disabled = false;
+    mesaj($("mesajStare"), d.message, !d.result);
+    if(d.stare){ deseneazaStarea(d.stare); }
+    planificaStarea(1000);
+  }).catch(function(){ b.disabled = false; });
+});
 $("opreste").addEventListener("click", function(){
   var b = $("opreste");
   b.disabled = true;
-  cerere("/api/scanare-opreste", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/scan-stop", "POST", new URLSearchParams()).then(function(d){
     b.disabled = false;
     mesaj($("mesajStare"), d.message, !d.result);
     if(d.stare){ deseneazaStarea(d.stare); }
@@ -3131,7 +3180,7 @@ var LNB = {universal_lnb: "universal", c_band: "banda C", c_band_5750: "Banda C 
   jess: "JESS"};
 
 function incarcaAntena(lat, lon){
-  var cale = "/api/antena";
+  var cale = "/api/antenna";
   if(lat !== undefined){ cale += "?lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon); }
   cerere(cale).then(function(d){
     if(!d.result){ mesaj($("incarcare"), d.message, true); arata($("incarcare"), true); return; }
@@ -3188,7 +3237,7 @@ function deseneazaAntena(satelitAles){
     if(tinta){ tinta.classList.add("evidentiat"); tinta.scrollIntoView({block: "start"}); }
   }
 }
-// pagina web a unei intrari (web= din menu.xml), cand intrarea are una: /antena/lnb si /antena/semnal (antena_web.py)
+// pagina web a unei intrari (web= din menu.xml), cand intrarea are una: /antenna/lnb si /antenna/signal (antena_web.py)
 function legaturaPagina(c, x, text){
   if(!x.web){ return; }
   var a = el("a", "buton", text);
@@ -3221,13 +3270,14 @@ function cartelaTunere(c){
     if(t.fbc){ c.appendChild(el("p", "nota", t.fbc)); }
     if(t.satelit){
       if(t.diseqc){ linie(c, "Comutare", DISEQC[t.diseqc] || t.diseqc); }
+      if(t.proba_porturi){ linie(c, "DiSEqC", t.proba_porturi); }
       linie(c, "Motor", t.motor ? "da" : "nu");
       if(t.usals){ linie(c, "Locul pentru USALS", t.usals_text); }
       if(t.loc_nestabilit){
         var fara = el("p", "nota eroare", "Motorul USALS are nevoie de locul antenei ca să știe încotro să rotească antena. Alege țara și orașul sau scrie coordonatele.");
         c.appendChild(fara);
         var alege = el("a", "buton", "Alege locul antenei");
-        alege.href = adresa("/antena/locul");
+        alege.href = adresa("/antenna/location");
         c.appendChild(alege);
       }
       if(t.sateliti && t.sateliti.length){
@@ -3247,7 +3297,7 @@ function cartelaTunere(c){
         aplica.onclick = function(){
           aplica.disabled = true;
           var p = new URLSearchParams({slot: t.slot, fel: "satelit", pozitie: select.value});
-          cerere("/api/tuner-legat", "POST", p).then(function(d){
+          cerere("/api/tuner-linked", "POST", p).then(function(d){
             if(d.result){ location.href = adresa(d.pagina); return; }
             mesaj(stare, d.message, true); aplica.disabled = false;
           }).catch(function(){ mesaj(stare, "Receptorul nu răspunde.", true); aplica.disabled = false; });
@@ -3259,7 +3309,7 @@ function cartelaTunere(c){
   if(S.antena.rezerva){ randRezerva(c, S.antena.rezerva); }
   c.appendChild(el("p", "nota", "Configurarea completă a tunerului se face pe televizor, în Setări tuner. Dacă LNB-ul este deja configurat, poți schimba Unicable I / II (JESS) din legătura de mai jos."));
   var unicable = el("a", "buton", "Unicable I / II (JESS)");
-  unicable.href = adresa("/antena/lnb") + "#cardUnicable";
+  unicable.href = adresa("/antenna/lnb") + "#cardUnicable";
   c.appendChild(butoane([unicable]));
 }
 var PREFERAT = {generatie: 0, activ: true};
@@ -3283,7 +3333,7 @@ function randTunerPreferat(c, p){
     var generatie = PREFERAT.generatie;
     function actual(){ return PREFERAT.activ && generatie === PREFERAT.generatie && c.isConnected && S.sectiune === "antena"; }
     salvare.disabled = anulare.disabled = select.disabled = true;
-    cerere("/api/tuner-legat", "POST", new URLSearchParams({preferat: select.value, anterior: p.valoare})).then(function(d){
+    cerere("/api/tuner-linked", "POST", new URLSearchParams({preferat: select.value, anterior: p.valoare})).then(function(d){
       if(!actual()){ return; }
       if(d.result){ incarcaAntena(); } else { mesaj(stare, d.message, true); }
     }).catch(function(){ if(actual()){ mesaj(stare, "Receptorul nu răspunde.", true); } }).finally(function(){
@@ -3311,7 +3361,7 @@ function randAuto(c, t){
   b.onclick = function(){
     b.disabled = true;
     mesaj(stare, "Se probează...");
-    cerere("/api/tuner-b-proba", "POST", new URLSearchParams()).then(function(d){
+    cerere("/api/tuner-b-test", "POST", new URLSearchParams()).then(function(d){
       if(!d.result){ mesaj(stare, d.message, true); b.disabled = false; return; }
       setTimeout(incarcaAntena, 12000);
     }).catch(function(){ mesaj(stare, "Receptorul nu răspunde.", true); b.disabled = false; });
@@ -3343,7 +3393,7 @@ function randContractTuner(c, t, tip){
     p.set("anterior", tip ? t.tip : t.mod);
     if(!tip){ p.set("intrare_anterioara", t.intrare_fbc); }
     if(!intrare.hidden){ p.set("intrare", intrare.value); }
-    cerere("/api/tuner-legat", "POST", p).then(function(d){
+    cerere("/api/tuner-linked", "POST", p).then(function(d){
       if(d.result){ incarcaAntena(); return; }
       mesaj(stare, d.message, true); b.disabled = false;
     }).catch(function(){ mesaj(stare, "Receptorul nu răspunde.", true); b.disabled = false; });
@@ -3364,7 +3414,7 @@ function randLegat(c, t){
       p.set("slot", t.slot);
       p.set("fel", a.valoare);
       mesaj(stare, "Se salvează...");
-      cerere("/api/tuner-legat", "POST", p).then(function(d){
+      cerere("/api/tuner-linked", "POST", p).then(function(d){
         if(!d.result){ mesaj(stare, d.message, true); return; }
         incarcaAntena();
       }).catch(function(){ mesaj(stare, "Receptorul nu răspunde.", true); });
@@ -3517,7 +3567,7 @@ function incarcaSemnalul(){
   S.ceasSemnal = null;
   if(S.sectiune !== "antena"){ return; }
   if(document.hidden){ planificaSemnalul(5000); return; }
-  cerere("/api/antena?doar=semnal").then(function(d){
+  cerere("/api/antenna?doar=semnal").then(function(d){
     if(d.result){ deseneazaSemnalul(d.semnal); }
     planificaSemnalul(2000);
   }).catch(function(){ planificaSemnalul(5000); });
@@ -3526,14 +3576,14 @@ function deschidePeTelevizor(id, m){
   var p = new URLSearchParams();
   p.set("id", id);
   mesaj(m, "Se deschide pe televizor...");
-  cerere("/api/scanare-televizor", "POST", p).then(function(d){
+  cerere("/api/scan-tv", "POST", p).then(function(d){
     mesaj(m, d.message, !d.result);
   }).catch(function(){ mesaj(m, "Receptorul nu răspunde.", true); });
 }
 
 // ---- pornirea paginii
 function pornestePagina(){
-  cerere("/api/scanare").then(function(d){
+  cerere("/api/scan").then(function(d){
     if(!d.result){ mesaj($("incarcare"), d.message || "Meniul receptorului nu se poate citi.", true); return; }
     if(!d.sectiuni || !d.sectiuni.length){
       mesaj($("incarcare"), "Meniul receptorului nu se poate citi, deci nu am ce arăta. Detalii în jurnalul receptorului.", true);
@@ -3578,7 +3628,7 @@ TEXTE_PAGINA = {
 		N_("Text brut"),
 		N_("Răspunsul detectorului și notele scanării, așa cum le arată televizorul pe tasta albastră."),
 		N_('Poți citi teletextul, subtitrările, limbile sunetului și HbbTV pentru canalele acestei scanări din '
-			'<a href="/cautare?dupa_scanare=1">Căutare canale</a>, cu "Actualizează pistele". '
+			'<a href="/search?dupa_scanare=1">Căutare canale</a>, cu "Actualizează pistele". '
 			'Citirea pornește numai dacă o alegi.'),
 		N_("Caută din nou"),
 		N_("Oprește căutarea"),

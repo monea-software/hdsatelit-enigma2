@@ -146,3 +146,11 @@ class MenuList(HTMLComponent, GUIComponent):
 		harta lor NavigationActions. La noi lista nativa nu se poate dezlega din Python; harta NavigationActions se leaga
 		inaintea ei (Components/ActionMap.py), deci aici ramane numai alegerea."""
 		self.navigareAutomata = bool(enabled)
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['MenuList.postWidgetCreate'])

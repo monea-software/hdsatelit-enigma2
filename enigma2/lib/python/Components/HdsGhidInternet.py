@@ -6,7 +6,7 @@
 #
 # De ce (TODO 14.11 22:14, INS): ca sa aiba ghidul din internet, omul trebuia sa instaleze EPG Import din Extensii, sa
 # gaseasca printre ~80 de surse pe cele ale tarii lui, sa le bifeze, sa porneasca importul si sa-l programeze. Acum un
-# singur rand ("Ghidul TV din internet", in Media, in meniul ghidului si in pagina web /ghid-internet) si un OK:
+# singur rand ("Ghidul TV din internet", in Media, in meniul ghidului si in pagina web /guide-internet) si un OK:
 #   1. EPG Import si lista surselor (epgimport-sources) se instaleaza din feed, daca lipsesc (opkg update, apoi lucrarea
 #      opkg obisnuita a Extensiilor, Components/HdsExtensiiLucru.Lucrare); pluginul intra in liste fara repornirea
 #      interfetei (PluginComponent.activeazaAcum, ca la Components/HdsModuleLipsa.py);
@@ -27,7 +27,7 @@
 # stranse; in alegere se scrie descrierea EXACTA din fisier (EPG Import compara sirurile intregi, iar unele au doua
 # spatii: "Deutschland - Basis  (xz)").
 #
-# Tarile fara sursa libera in lista OE-Alliance (Ungaria, tarile baltice, ...) primesc un mesaj clar.
+# Tarile fara sursa libera in lista instalata primesc un mesaj clar.
 #
 # Rusia, Ucraina, Belarus, Kazahstan (GTR, TODO 15.11 07:51): russian.sources.xml are cate o sursa pentru fiecare satelit
 # (AMOS 4.0W, Astra 19.2E, Express 80.0E...), nu pe tara. Pentru ele se bifeaza, tot intr-un singur pas si fara
@@ -75,6 +75,7 @@ SURSE_TARII = {
 	"LI": ("Switzerland - Basis",) + _DACH,
 	"CZ": ("Ceska - Bazicky",) + _CZSK,
 	"SK": ("Slovensko - Bazicky",) + _CZSK,
+	"HU": ("Hungary - Magyar EPG (EPGShare01)",),
 	"PL": ("Polska - Podstawowy", "Polska - Dodatkowy"),
 	"RO": ("Romania - Baza", "Romania - Sport/Film"),
 	"MD": ("Romania - Baza", "Romania - Sport/Film"),
@@ -384,6 +385,56 @@ def taraOmului(server="", fus="", limba="", zone=None):
 
 _STARE = {"faza": "", "mesaj": "", "tara": "", "lucru": None}
 _ASCULTATORI = []
+_HU_IMPORT_PORNIT = False
+_HU_TIMER = None
+
+
+def pornesteImportAles(session):
+	"""O sursa maghiara deja aleasa este importata dupa pornire, fara un OK suplimentar."""
+	global _HU_TIMER
+	if _HU_TIMER is not None:
+		return
+	from enigma import eTimer
+	_HU_TIMER = eTimer()
+	incercari = [0]
+
+	def incearca():
+		global _HU_IMPORT_PORNIT
+		incercari[0] += 1
+		if _HU_IMPORT_PORNIT:
+			return
+		try:
+			descrieri = sursePentru("HU", citesteSurse())
+			if not any(d in citesteAlegerea() for d in descrieri) or not instalat():
+				return
+			activeazaPlugin(session)
+			import importlib
+			p = importlib.import_module(MODUL_PLUGIN)
+			c = _config().plugins.epgimport
+			if not c.enabled.value:
+				from Components.config import configfile
+				c.enabled.value = True
+				c.enabled.save()
+				configfile.save()
+			timer = getattr(p, "autoStartTimer", None)
+			if timer is None:
+				p.autostart(0, session=session)
+				timer = getattr(p, "autoStartTimer", None)
+			if timer is None:
+				raise RuntimeError("EPG Import nu este inca pregatit")
+			timer.update()
+			imp = getattr(p, "epgimport", None)
+			if imp is None or not imp.isImportRunning():
+				timer.runImport()
+			_HU_IMPORT_PORNIT = True
+			print("[HdsGhidInternet] sursa HU aleasa: import automat si programare zilnica")
+		except Exception as e:
+			print("[HdsGhidInternet] import automat HU: %r" % (e,))
+			if incercari[0] < 5:
+				_HU_TIMER.start(60000, True)
+
+	_HU_TIMER.callback.append(incearca)
+	_HU_TIMER.start(60000, True)
 
 GATA = "gata"
 EROARE = "eroare"
@@ -529,6 +580,7 @@ def stare():
 	pe_satelit = peSatelit(tara)
 	pozitii = pozitiiTunere() if pe_satelit else set()
 	return {
+		"multiple": multipleTari(), "countries": tariAlese(tara),
 		"tara": tara, "nume": numeTara(tara) if tara else "", "sigur": t["sigur"] or bool(_STARE["tara"]),
 		"candidati": [{"cod": c, "nume": numeTara(c), "are": areSursa(c)} for c in t["candidati"]],
 		"tari": [{"cod": c, "nume": numeTara(c)} for c in tariCuSursa(lista)],
@@ -661,10 +713,69 @@ def activeazaPlugin(session, plugins=None):
 	return []
 
 
+def multipleTari():
+	try:
+		return bool(_config().usage.hds_epg_multiple_countries.value)
+	except (AttributeError, KeyError):
+		return False
+
+
+def tariAlese(tara):
+	"""Singura tara pana la activarea explicita a selectiei multiple."""
+	try:
+		u = _config().usage
+		if multipleTari():
+			return list(dict.fromkeys(([tara] if tara else []) + [x for x in u.hds_epg_countries.value.split(',') if areSursa(x)]))
+	except (AttributeError, KeyError):
+		pass
+	return [tara] if tara else []
+
+
+def seteazaTari(tari, multiplu):
+	valori = list(dict.fromkeys(str(t).upper() for t in tari))
+	if any(not areSursa(t) for t in valori):
+		raise ValueError(_t("Choose countries from the list."))
+	from Components.config import configfile
+	u = _config().usage
+	u.hds_epg_multiple_countries.value = bool(multiplu)
+	u.hds_epg_countries.value = ','.join(valori)
+	u.hds_epg_multiple_countries.save()
+	u.hds_epg_countries.save()
+	configfile.save()
+
+
+def descarcaAcum(session=None):
+	"""Importa alegerea existenta fara s-o rescrie si fara sa schimbe programarea."""
+	if inLucru():
+		return _t("The TV guide is already being prepared.")
+	if not instalat() or not citesteAlegerea():
+		return _t("Choose the guide countries and start the guide first.")
+	activeazaPlugin(session)
+	try:
+		import importlib
+		p = importlib.import_module(MODUL_PLUGIN)
+		if getattr(p, "epgimport", None) is not None and p.epgimport.isImportRunning():
+			return _t("An import is already running.")
+		timer = getattr(p, "autoStartTimer", None)
+		if timer is None and session is not None:
+			p.autostart(0, session=session)
+			timer = getattr(p, "autoStartTimer", None)
+		if timer is None:
+			return _t("The guide importer is not ready yet.")
+		timer.runImport()
+		return None
+	except Exception as e:
+		print("[HdsGhidInternet] import now: %r" % (e,))
+		return _t("The guide import could not start.")
+
+
 def _aplica(tara, session):
 	_pune("aplic", _t("Se bifează sursele..."), tara)
 	pe_satelit = peSatelit(tara)
-	alese = sursePentru(tara, citesteSurse(), pozitiiTunere() if pe_satelit else None)
+	tari = tariAlese(tara)
+	surse = citesteSurse()
+	pozitii = pozitiiTunere() if any(peSatelit(t) for t in tari) else None
+	alese = list(dict.fromkeys(d for t in tari for d in sursePentru(t, surse, pozitii if peSatelit(t) else None)))
 	if not alese:
 		if pe_satelit:
 			_pune(EROARE, _t(TEXT_FARA_SATELIT) % numeTara(tara))
@@ -672,6 +783,8 @@ def _aplica(tara, session):
 			_pune(EROARE, _t("Lista surselor EPG Import nu are încă surse pentru %s.") % numeTara(tara))
 		return
 	try:
+		if len(tari) > 1:
+			alese = list(dict.fromkeys(citesteAlegerea() + alese))
 		scrieAlegerea(alese)
 	except OSError as e:
 		_pune(EROARE, _t("Alegerea surselor nu s-a putut scrie: %s") % e)

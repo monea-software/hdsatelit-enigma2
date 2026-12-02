@@ -75,7 +75,7 @@ def _jurnal(text):
 
 def hbbtv_pornit(config=None):
 	"""Setarea principala „HbbTV” (config.plugins.hdsnavigator.hbbtv, 0.2.8: omul poate opri HbbTV de tot, daca
-	i se pare ca ingreuneaza receptorul), PORNITA din fabrica (Eduard, 09.11.2026; intre 08.10 si 09.11 a fost oprita). Oprita: fara semnul rosu, ROSU
+	i se pare ca ingreuneaza receptorul), PORNITA din fabrica. Oprita: fara semnul rosu, ROSU
 	si Portal nu pornesc nimic, pornirea automata nu se face, iar nucleul nu mai citeste AIT-ul (lib/service/servicedvb.cpp
 	nu mai cere filtrul). Cat setarea nu exista sau nu se poate citi: pornit, ca din fabrica."""
 	try:
@@ -193,6 +193,14 @@ def din_info(info, info_const):
 	rez = {"pid": -1, "versiune": -1, "aplicatii": []}
 	if info is None or info_const is None:
 		return rez
+
+	try:
+		from Components.HdsDvbIHbbtv import din_info as din_info_ip
+		internet = din_info_ip(info, info_const)
+		if internet is not None:
+			return internet
+	except ImportError:
+		pass
 	w = getattr(info_const, "sAITPID", None)
 	if w is None:
 		return rez

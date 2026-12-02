@@ -1,0 +1,674 @@
+{
+ "sursa": "https://enosat.euweb.cz/abertis30w.htm",
+ "verificat": "2026-11-29",
+ "transpondere": [
+  {
+   "frecventa": 11222000,
+   "tsid": 60020,
+   "onid": 1,
+   "posturi": [
+    {
+     "sid": 200,
+     "apid": 201,
+     "nume": "RNE Radio 2 Nacion"
+    },
+    {
+     "sid": 300,
+     "apid": 301,
+     "nume": "RNE Radio 3 Nacion"
+    },
+    {
+     "sid": 470,
+     "apid": 471,
+     "nume": "RNE Radio 5 Valencia"
+    },
+    {
+     "sid": 570,
+     "apid": 571,
+     "nume": "RNE Radio 1 Valencia"
+    },
+    {
+     "sid": 1140,
+     "apid": 1141,
+     "nume": "RNE Radio 1 Alican"
+    },
+    {
+     "sid": 1150,
+     "apid": 1151,
+     "nume": "RNE Radio 1 Castel"
+    },
+    {
+     "sid": 1660,
+     "apid": 1661,
+     "nume": "RNE Radio 5 Alican"
+    },
+    {
+     "sid": 1670,
+     "apid": 1671,
+     "nume": "RNE Radio 5 Castel"
+    }
+   ]
+  },
+  {
+   "frecventa": 11302000,
+   "tsid": 60022,
+   "onid": 1,
+   "posturi": [
+    {
+     "sid": 100,
+     "apid": 101,
+     "nume": "RNE Radio 1 Nacion"
+    },
+    {
+     "sid": 140,
+     "apid": 141,
+     "nume": "RNE Radio 5 Cyleon"
+    },
+    {
+     "sid": 150,
+     "apid": 151,
+     "nume": "RNE Radio 5 Extrem"
+    },
+    {
+     "sid": 160,
+     "apid": 161,
+     "nume": "RNE Radio 5 Galici"
+    },
+    {
+     "sid": 200,
+     "apid": 201,
+     "nume": "RNE Radio 2 Nacion"
+    },
+    {
+     "sid": 220,
+     "apid": 221,
+     "nume": "RNE Radio 5 Asturi"
+    },
+    {
+     "sid": 250,
+     "apid": 251,
+     "nume": "RNE Radio 1 Cyleon"
+    },
+    {
+     "sid": 260,
+     "apid": 261,
+     "nume": "RNE Radio 1 Galici"
+    },
+    {
+     "sid": 300,
+     "apid": 301,
+     "nume": "RNE Radio 3 Nacion"
+    },
+    {
+     "sid": 330,
+     "apid": 331,
+     "nume": "RNE Radio 1 Cantab"
+    },
+    {
+     "sid": 340,
+     "apid": 341,
+     "nume": "RNE Radio 1 Extrem"
+    },
+    {
+     "sid": 350,
+     "apid": 351,
+     "nume": "RNE Radio 1 Navarr"
+    },
+    {
+     "sid": 360,
+     "apid": 361,
+     "nume": "RNE Radio 1 Vitori"
+    },
+    {
+     "sid": 400,
+     "apid": 401,
+     "nume": "RNE Radio 4 Catalu"
+    },
+    {
+     "sid": 410,
+     "apid": 411,
+     "nume": "RNE Radio 1 Asturi"
+    },
+    {
+     "sid": 440,
+     "apid": 441,
+     "nume": "RNE Radio 5 Laroj"
+    },
+    {
+     "sid": 460,
+     "apid": 461,
+     "nume": "RNE Radio 5 Vitori"
+    },
+    {
+     "sid": 500,
+     "apid": 501,
+     "nume": "RNE Radio 5 Nacion"
+    },
+    {
+     "sid": 520,
+     "apid": 521,
+     "nume": "RNE Radio 5 Cantab"
+    },
+    {
+     "sid": 540,
+     "apid": 541,
+     "nume": "RNE Radio 1 Laroj"
+    },
+    {
+     "sid": 560,
+     "apid": 561,
+     "nume": "RNE Radio 5 Navarr"
+    },
+    {
+     "sid": 750,
+     "apid": 751,
+     "nume": "RNE Radio 1 Gijon"
+    },
+    {
+     "sid": 840,
+     "apid": 841,
+     "nume": "RNE Radio 1 Avila"
+    },
+    {
+     "sid": 850,
+     "apid": 851,
+     "nume": "RNE Radio 1 Burgos"
+    },
+    {
+     "sid": 860,
+     "apid": 861,
+     "nume": "RNE Radio 1 Leon"
+    },
+    {
+     "sid": 870,
+     "apid": 871,
+     "nume": "RNE Radio 1 Ponfer"
+    },
+    {
+     "sid": 910,
+     "apid": 911,
+     "nume": "RNE Radio 1 Palenc"
+    },
+    {
+     "sid": 920,
+     "apid": 921,
+     "nume": "RNE Radio 1 Salama"
+    },
+    {
+     "sid": 930,
+     "apid": 931,
+     "nume": "RNE Radio 1 Segovi"
+    },
+    {
+     "sid": 940,
+     "apid": 941,
+     "nume": "RNE Radio 1 Soria"
+    },
+    {
+     "sid": 950,
+     "apid": 951,
+     "nume": "RNE Radio 1 Zamora"
+    },
+    {
+     "sid": 1020,
+     "apid": 1021,
+     "nume": "RNE Radio 1 Merida"
+    },
+    {
+     "sid": 1030,
+     "apid": 1031,
+     "nume": "RNE Radio 1 Santia"
+    },
+    {
+     "sid": 1040,
+     "apid": 1041,
+     "nume": "RNE Radio 1 Lugo"
+    },
+    {
+     "sid": 1050,
+     "apid": 1051,
+     "nume": "RNE Radio 1 Orense"
+    },
+    {
+     "sid": 1060,
+     "apid": 1061,
+     "nume": "RNE Radio 1 Pontev"
+    },
+    {
+     "sid": 1070,
+     "apid": 1071,
+     "nume": "RNE Radio 1 Vigo"
+    },
+    {
+     "sid": 1120,
+     "apid": 1121,
+     "nume": "RNE Radio 1 Bilbao"
+    },
+    {
+     "sid": 1130,
+     "apid": 1131,
+     "nume": "RNE Radio 1 Sanseb"
+    },
+    {
+     "sid": 1330,
+     "apid": 1331,
+     "nume": "RNE Radio 5 Gijon"
+    },
+    {
+     "sid": 1410,
+     "apid": 1411,
+     "nume": "RNE Radio 5 Avila"
+    },
+    {
+     "sid": 1420,
+     "apid": 1421,
+     "nume": "RNE Radio 5 Burgos"
+    },
+    {
+     "sid": 1430,
+     "apid": 1431,
+     "nume": "RNE Radio 5 Leon"
+    },
+    {
+     "sid": 1440,
+     "apid": 1441,
+     "nume": "RNE Radio 5 Ponfer"
+    },
+    {
+     "sid": 1450,
+     "apid": 1451,
+     "nume": "RNE Radio 5 Palenc"
+    },
+    {
+     "sid": 1460,
+     "apid": 1461,
+     "nume": "RNE Radio 5 Salama"
+    },
+    {
+     "sid": 1470,
+     "apid": 1471,
+     "nume": "RNE Radio 5 Segov"
+    },
+    {
+     "sid": 1500,
+     "apid": 1501,
+     "nume": "RNE Radio 5 Soria"
+    },
+    {
+     "sid": 1510,
+     "apid": 1511,
+     "nume": "RNE Radio 5 Zamora"
+    },
+    {
+     "sid": 1550,
+     "apid": 1551,
+     "nume": "RNE Radio 5 Merida"
+    },
+    {
+     "sid": 1560,
+     "apid": 1561,
+     "nume": "RNE Radio 5 Santia"
+    },
+    {
+     "sid": 1570,
+     "apid": 1571,
+     "nume": "RNE Radio 5 Lugo"
+    },
+    {
+     "sid": 1600,
+     "apid": 1601,
+     "nume": "RNE Radio 5 Orense"
+    },
+    {
+     "sid": 1610,
+     "apid": 1611,
+     "nume": "RNE Radio 5 Pontev"
+    },
+    {
+     "sid": 1620,
+     "apid": 1621,
+     "nume": "RNE Radio 5 Vigo"
+    },
+    {
+     "sid": 1640,
+     "apid": 1641,
+     "nume": "RNE Radio 5 Bilbao"
+    },
+    {
+     "sid": 1650,
+     "apid": 1651,
+     "nume": "RNE Radio 5 Sanseb"
+    }
+   ]
+  },
+  {
+   "frecventa": 11382000,
+   "tsid": 60025,
+   "onid": 1,
+   "posturi": [
+    {
+     "sid": 100,
+     "apid": 101,
+     "nume": "RNE Radio 1 Nacion"
+    },
+    {
+     "sid": 110,
+     "apid": 111,
+     "nume": "RNE Radio 5 Andalu"
+    },
+    {
+     "sid": 120,
+     "apid": 121,
+     "nume": "RNE Radio 5 Balear"
+    },
+    {
+     "sid": 130,
+     "apid": 131,
+     "nume": "RNE Radio 1 Clmanc"
+    },
+    {
+     "sid": 200,
+     "apid": 201,
+     "nume": "RNE Radio 2 Nacion"
+    },
+    {
+     "sid": 210,
+     "apid": 211,
+     "nume": "RNE Radio 1 Madrid"
+    },
+    {
+     "sid": 230,
+     "apid": 231,
+     "nume": "RNE Radio 1 Balear"
+    },
+    {
+     "sid": 240,
+     "apid": 241,
+     "nume": "RNE Radio 5 Clmanc"
+    },
+    {
+     "sid": 300,
+     "apid": 301,
+     "nume": "RNE Radio 3 Nacion"
+    },
+    {
+     "sid": 310,
+     "apid": 311,
+     "nume": "RNE Radio 5 Madrid"
+    },
+    {
+     "sid": 320,
+     "apid": 321,
+     "nume": "RNE Radio 1 Andalu"
+    },
+    {
+     "sid": 400,
+     "apid": 401,
+     "nume": "RNE Radio 4 Catalu"
+    },
+    {
+     "sid": 420,
+     "apid": 421,
+     "nume": "RNE Radio 5 Aragon"
+    },
+    {
+     "sid": 430,
+     "apid": 431,
+     "nume": "RNE Radio 1 Catalu"
+    },
+    {
+     "sid": 450,
+     "apid": 451,
+     "nume": "RNE Radio 1 Murcia"
+    },
+    {
+     "sid": 500,
+     "apid": 501,
+     "nume": "RNE Radio 5 Nacion"
+    },
+    {
+     "sid": 510,
+     "apid": 511,
+     "nume": "RNE Radio 1 Aragon"
+    },
+    {
+     "sid": 530,
+     "apid": 531,
+     "nume": "RNE Radio 5 Catalu"
+    },
+    {
+     "sid": 550,
+     "apid": 551,
+     "nume": "RNE Radio 5 Murcia"
+    },
+    {
+     "sid": 610,
+     "apid": 611,
+     "nume": "RNE Radio 1 Almeri"
+    },
+    {
+     "sid": 620,
+     "apid": 621,
+     "nume": "RNE Radio 1 Cadiz"
+    },
+    {
+     "sid": 630,
+     "apid": 631,
+     "nume": "RNE Radio 1 Malaga"
+    },
+    {
+     "sid": 640,
+     "apid": 641,
+     "nume": "RNE Radio 1 Cordob"
+    },
+    {
+     "sid": 650,
+     "apid": 651,
+     "nume": "RNE Radio 1 Granad"
+    },
+    {
+     "sid": 660,
+     "apid": 661,
+     "nume": "RNE Radio 1 Huelva"
+    },
+    {
+     "sid": 670,
+     "apid": 671,
+     "nume": "RNE Radio 1 Jean"
+    },
+    {
+     "sid": 710,
+     "apid": 711,
+     "nume": "RNE Radio 1 Ceuta"
+    },
+    {
+     "sid": 720,
+     "apid": 721,
+     "nume": "RNE Radio 1 Melill"
+    },
+    {
+     "sid": 730,
+     "apid": 731,
+     "nume": "RNE Radio 1 Huesca"
+    },
+    {
+     "sid": 740,
+     "apid": 741,
+     "nume": "RNE Radio 1 Teruel"
+    },
+    {
+     "sid": 770,
+     "apid": 771,
+     "nume": "RNE Radio 1 Albace"
+    },
+    {
+     "sid": 810,
+     "apid": 811,
+     "nume": "RNE Radio 1 C Real"
+    },
+    {
+     "sid": 820,
+     "apid": 821,
+     "nume": "RNE Radio 1 Cuenca"
+    },
+    {
+     "sid": 830,
+     "apid": 831,
+     "nume": "RNE Radio 1 Guadal"
+    },
+    {
+     "sid": 960,
+     "apid": 961,
+     "nume": "RNE Radio 1 Tarrag"
+    },
+    {
+     "sid": 970,
+     "apid": 971,
+     "nume": "RNE Radio 1 Girona"
+    },
+    {
+     "sid": 1010,
+     "apid": 1011,
+     "nume": "RNE Radio 1 Lleida"
+    },
+    {
+     "sid": 1110,
+     "apid": 1111,
+     "nume": "RNE Radio 1 Cartag"
+    },
+    {
+     "sid": 1160,
+     "apid": 1161,
+     "nume": "RNE Radio 5 Almeri"
+    },
+    {
+     "sid": 1170,
+     "apid": 1171,
+     "nume": "RNE Radio 5 Cadiz"
+    },
+    {
+     "sid": 1210,
+     "apid": 1211,
+     "nume": "RNE Radio 5 Malaga"
+    },
+    {
+     "sid": 1220,
+     "apid": 1221,
+     "nume": "RNE Radio 5 Cordob"
+    },
+    {
+     "sid": 1230,
+     "apid": 1231,
+     "nume": "RNE Radio 5 Granad"
+    },
+    {
+     "sid": 1240,
+     "apid": 1241,
+     "nume": "RNE Radio 5 Huelva"
+    },
+    {
+     "sid": 1250,
+     "apid": 1251,
+     "nume": "RNE Radio 5 Jean"
+    },
+    {
+     "sid": 1260,
+     "apid": 1261,
+     "nume": "RNE Radio 5 Ceuta"
+    },
+    {
+     "sid": 1270,
+     "apid": 1271,
+     "nume": "RNE Radio 5 Melill"
+    },
+    {
+     "sid": 1310,
+     "apid": 1311,
+     "nume": "RNE Radio 5 Huesca"
+    },
+    {
+     "sid": 1320,
+     "apid": 1321,
+     "nume": "RNE Radio 5 Teruel"
+    },
+    {
+     "sid": 1340,
+     "apid": 1341,
+     "nume": "RNE Radio 5 Albace"
+    },
+    {
+     "sid": 1350,
+     "apid": 1351,
+     "nume": "RNE Radio 5 C Real"
+    },
+    {
+     "sid": 1360,
+     "apid": 1361,
+     "nume": "RNE Radio 5 Cuenca"
+    },
+    {
+     "sid": 1370,
+     "apid": 1371,
+     "nume": "RNE Radio 5 Guadal"
+    },
+    {
+     "sid": 1520,
+     "apid": 1521,
+     "nume": "RNE Radio 5 Tarrag"
+    },
+    {
+     "sid": 1530,
+     "apid": 1531,
+     "nume": "RNE Radio 5 Girona"
+    },
+    {
+     "sid": 1540,
+     "apid": 1541,
+     "nume": "RNE Radio 5 Lleida"
+    },
+    {
+     "sid": 1630,
+     "apid": 1631,
+     "nume": "RNE Radio 5 Cartag"
+    }
+   ]
+  },
+  {
+   "frecventa": 11674850,
+   "tsid": 60004,
+   "onid": null,
+   "posturi": [
+    {
+     "sid": 170,
+     "apid": 171,
+     "nume": "RNE 170"
+    },
+    {
+     "sid": 200,
+     "apid": 201,
+     "nume": "RNE 200"
+    },
+    {
+     "sid": 270,
+     "apid": 271,
+     "nume": "RNE 270"
+    },
+    {
+     "sid": 300,
+     "apid": 301,
+     "nume": "RNE 300"
+    },
+    {
+     "sid": 370,
+     "apid": 371,
+     "nume": "RNE 370"
+    },
+    {
+     "sid": 760,
+     "apid": 761,
+     "nume": "RNE 760"
+    }
+   ]
+  }
+ ]
+}

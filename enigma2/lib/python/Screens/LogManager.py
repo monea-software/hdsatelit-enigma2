@@ -10,7 +10,7 @@ mostenite din Screen) -- inaccesibile si nefunctionale.
 Scrise acum de la zero, cod propriu.
 De asemenea, comentariul vechi "config.logmanager e initializat in config.py" era
 fals -- config.logmanager nu exista nicaieri; acum il face Components/HdsJurnale.initConfig(), chemat la incarcarea
-acestui fisier (si de pagina web /jurnale-sistem).
+acestui fisier (si de pagina web /system-logs).
 Si AutoLogManager/LogManagerPoller de mai jos nu sunt apelate de nicaieri -- raman
 scrise, gata de folosit cand cineva le adauga in mytest.py, dar nu pornesc
 singure la pornirea reala a receptorului inca.
@@ -29,7 +29,7 @@ from Components.config import config
 from Components import HdsJurnale
 
 # Logica (lista, citirea, stergerea, setarile config.logmanager) e in Components/HdsJurnale.py, folosita si de pagina
-# web /jurnale-sistem (HdsWebControl/jurnale_sistem_web.py).
+# web /system-logs (HdsWebControl/jurnale_sistem_web.py).
 CALE_JURNALE = HdsJurnale.CALE_JURNALE
 MARIME_MAX_AFISATA = HdsJurnale.MARIME_MAX_AFISATA  # un jurnal mai mare se citeste doar pe ultima portiune
 
@@ -292,7 +292,7 @@ class HdsLogManager(Screen):
     def _informatii(self):
         self.session.open(LogInfo)
 
-    # ---- "Jurnal detaliat" (randul 825 din TODO, P4; perechea web: /jurnale-sistem)
+    # ---- "Jurnal detaliat" (randul 825 din TODO, P4; perechea web: /system-logs)
     @staticmethod
     def _textVerde():
         return _("Detaliat: Da") if HdsJurnale.jurnalDetaliat() else _("Detaliat: Nu")

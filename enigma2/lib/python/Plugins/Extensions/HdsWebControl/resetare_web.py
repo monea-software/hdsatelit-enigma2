@@ -3,23 +3,23 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # resetare_web.py: doua intrari din Meniu > Setari > Sistem & Dispozitive in interfata web (HdsWebControl):
-# - /resetare-fabrica: Revenire la setarile din fabrica (factory_reset; pe televizor codul din data/menu.xml, cu
+# - /reset-factory: Revenire la setarile din fabrica (factory_reset; pe televizor codul din data/menu.xml, cu
 #   intrebarea din Screens/FactoryReset.py). Aici: ce se pierde si ce ramane, o bifa obligatorie (Inteleg ca se pierd
 #   toate setarile, verificata si aici, nu numai in pagina), confirmarea in doi pasi, apoi aceiasi pasi ca pe televizor
 #   (Components/HdsResetareFabrica.reseteaza), pornit dupa 1,5 s ca raspunsul sa plece inainte de iesirea interfetei.
-# - /curatenie: Curatenia discului (hds_cleanup_wizard, Screens/CleanupWizard.py): aceleasi doua categorii, cu dosarul si
+# - /cleanup: Curatenia discului (hds_cleanup_wizard, Screens/CleanupWizard.py): aceleasi doua categorii, cu dosarul si
 #   marimea, golirea uneia cu confirmare in doi pasi si rezultatul (fisiere sterse, spatiu eliberat), din aceeasi logica
 #   (Components/HdsCuratenie.py).
 # Ambele actiuni se fac numai din browserul conectat (nu cu ?token=).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/resetare-fabrica                              daca exista valorile din fabrica, inregistrarile in curs
-#   POST /api/resetare-fabrica-fa?inteleg=1&pas=intreaba    intrebarea si codul
-#   POST /api/resetare-fabrica-fa?inteleg=1&cod=<cod>       resetarea (peste 1,5 s; interfata iese si porneste din nou)
-#   POST /api/resetare-fabrica-fa?pas=renunta               codul nu mai e bun
-#   GET  /api/curatenie                                     categoriile cu marimile (pe un fir)
-#   POST /api/curatenie-goleste?categorie=tmp|opkg_cache&pas=intreaba|renunta, sau &cod=<cod> (golirea, pe un fir)
-#   GET  /resetare-fabrica, GET /curatenie                  paginile
+#   GET  /api/reset-factory                              daca exista valorile din fabrica, inregistrarile in curs
+#   POST /api/reset-factory-execute?inteleg=1&pas=intreaba    intrebarea si codul
+#   POST /api/reset-factory-execute?inteleg=1&cod=<cod>       resetarea (peste 1,5 s; interfata iese si porneste din nou)
+#   POST /api/reset-factory-execute?pas=renunta               codul nu mai e bun
+#   GET  /api/cleanup                                     categoriile cu marimile (pe un fir)
+#   POST /api/cleanup-clear?categorie=tmp|opkg_cache&pas=intreaba|renunta, sau &cod=<cod> (golirea, pe un fir)
+#   GET  /reset-factory, GET /cleanup                  paginile
 #
 # FIRUL: marimile si golirea citesc dosare intregi, deci merg pe un fir (meniu_comun_web.peFir), cate una odata;
 # raspunsul pleaca din firul enigma2. Resetarea ruleaza pe firul enigma2, ca pe televizor (ea opreste interfata).
@@ -76,7 +76,7 @@ def _inregistrari(sesiune):
 # ------------------------------------------------------------------ revenirea la setarile din fabrica
 
 def stareResetare(R=None, sesiune=None):
-	"""Pentru GET /api/resetare-fabrica."""
+	"""Pentru GET /api/reset-factory."""
 	return {"result": True, "implicite": bool(_r(R).implicitele()), "inregistrari": _inregistrari(sesiune)}
 
 
@@ -94,7 +94,7 @@ def _detaliiResetare(R, sesiune):
 
 
 def reseteaza(argumente, R=None, A=None, sesiune=None, fabrica_ceas=None, iesire=None):
-	"""POST /api/resetare-fabrica-fa, in doi pasi si numai cu bifa (inteleg=1). Refuzul pentru ?token= il da resursa."""
+	"""POST /api/reset-factory-execute, in doi pasi si numai cu bifa (inteleg=1). Refuzul pentru ?token= il da resursa."""
 	R = _r(R)
 	MC = _mc()
 	pas = argumente.get("pas", "")
@@ -121,7 +121,7 @@ def reseteaza(argumente, R=None, A=None, sesiune=None, fabrica_ceas=None, iesire
 # ------------------------------------------------------------------ curatenia discului
 
 def marimi(Cu=None):
-	"""Pentru GET /api/curatenie (pe un fir: citeste dosare intregi)."""
+	"""Pentru GET /api/cleanup (pe un fir: citeste dosare intregi)."""
 	return {"result": True, "categorii": _cu(Cu).marimi()}
 
 
@@ -131,7 +131,7 @@ def _ocupatDisc():
 
 
 def golesteIntrebare(argumente, Cu=None):
-	"""Pasii fara fir ai lui POST /api/curatenie-goleste: cheia, renuntarea, intrebarea, codul. -> (raspuns, None) sau
+	"""Pasii fara fir ai lui POST /api/cleanup-clear: cheia, renuntarea, intrebarea, codul. -> (raspuns, None) sau
 	(None, cheia) cand codul e bun si golirea poate porni."""
 	Cu = _cu(Cu)
 	MC = _mc()
@@ -193,7 +193,7 @@ def rute(baza, resource, R=None, Cu=None, A=None, sesiune=None, fabrica_ceas=Non
 			return None
 
 	class StareResetareResource(baza):
-		"""GET /api/resetare-fabrica: numai citire."""
+		"""GET /api/reset-factory: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -218,7 +218,7 @@ def rute(baza, resource, R=None, Cu=None, A=None, sesiune=None, fabrica_ceas=Non
 			return self.render_POST(request)   # cu ?token= refuzat; din browser poarta cere POST
 
 	class CuratenieResource(baza):
-		"""GET /api/curatenie: numai citire, pe un fir."""
+		"""GET /api/cleanup: numai citire, pe un fir."""
 
 		def render_GET(self, request):
 			if _FIR["marimi"][0] or _FIR["golire"][0]:
@@ -244,27 +244,48 @@ def rute(baza, resource, R=None, Cu=None, A=None, sesiune=None, fabrica_ceas=Non
 		def render_GET(self, request):
 			return self.render_POST(request)   # cu ?token= refuzat; din browser poarta cere POST
 
+	class AutomataResource(baza):
+		schimbaCeva = True
+
+		def render_GET(self, request):
+			from Components import HdsCuratenieAutomata as A
+			return self._raspunde(request, {"result": True, "pornit": A.stare()})
+
+		def render_POST(self, request):
+			refuz = MC.numaiBrowser(request)
+			if refuz:
+				return self._eroare(request, refuz, 403)
+			try:
+				arg = MC.argumente(request, ("pornit",), 3)
+				if arg.get("pornit") not in ("da", "nu"):
+					return self._eroare(request, _t("Alege Da sau Nu."), 400)
+				from Components import HdsCuratenieAutomata as A
+				return self._raspunde(request, A.alege(arg["pornit"] == "da"))
+			except Exception:
+				return self._eroare(request, _t("Setarea nu s-a putut salva."), 500)
+
 	class PaginaResetare(resource.Resource):
-		"""GET /resetare-fabrica."""
+		"""GET /reset-factory."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return MC.pagina(request, pagina_resetare)
 
 	class PaginaCuratenie(resource.Resource):
-		"""GET /curatenie."""
+		"""GET /cleanup."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return MC.pagina(request, pagina_curatenie)
 
 	api = {
-		b"resetare-fabrica": StareResetareResource(),
-		b"resetare-fabrica-fa": ReseteazaResource(),
-		b"curatenie": CuratenieResource(),
-		b"curatenie-goleste": GolesteResource(),
+		b"reset-factory": StareResetareResource(),
+		b"reset-factory-execute": ReseteazaResource(),
+		b"cleanup": CuratenieResource(),
+		b"cleanup-clear": GolesteResource(),
+		b"cleanup-automatic": AutomataResource(),
 	}
-	return api, {b"resetare-fabrica": PaginaResetare(), b"curatenie": PaginaCuratenie()}
+	return api, {b"reset-factory": PaginaResetare(), b"cleanup": PaginaCuratenie()}
 
 
 def pagina_resetare(stil, config_pagina):
@@ -308,12 +329,12 @@ __STIL_PAGINI__
 <p class="mesaj" id="mesaj"></p>
 <div id="confirmare" class="card ascuns"></div>
 <p class="nota">Pentru a face loc pe disc fără să pierzi setările, folosește curățenia discului. Același ecran e pe televizor, în __DRUM_MENIU__.</p>
-<div class="butoane"><a class="legatura" href="/curatenie">Curățenia discului</a></div>
+<div class="butoane"><a class="legatura" href="/cleanup">Curățenia discului</a></div>
 </main>
 <script>__SCRIPT_COMUN__
 var asteapta = false;
 function citeste(){
-  cerere("/api/resetare-fabrica").then(function(d){
+  cerere("/api/reset-factory").then(function(d){
     if(!d.result){ mesaj(d.message, true); return; }
     $("faraImplicite").classList.toggle("ascuns", !!d.implicite);
     $("cuInregistrari").classList.toggle("ascuns", !d.inregistrari);
@@ -335,7 +356,7 @@ $("inteleg").addEventListener("change", function(){ $("reseteaza").disabled = !$
 $("reseteaza").addEventListener("click", function(){
   if(!$("inteleg").checked){ return; }
   var q = new URLSearchParams(); q.set("inteleg", "1");
-  cuConfirmare("/api/resetare-fabrica-fa", q, function(d){
+  cuConfirmare("/api/reset-factory-execute", q, function(d){
     if(d.result && d.reseteaza){ $("reseteaza").disabled = true; $("inteleg").disabled = true; asteaptaRevenirea(); }
   });
 });
@@ -363,12 +384,19 @@ __STIL_PAGINI__
 <main>
 <h1>Curățenia discului</h1>
 <section class="card">
+  <h2>Curățare automată</h2>
+  <p>Programările încheiate și jurnalele de cădere se păstrează 14 zile. Copiile automate păstrează numărul ales la Copia setărilor. Copiile făcute de mână rămân.</p>
+  <label for="automat">Curățare automată</label>
+  <select id="automat"><option value="nu">Nu</option><option value="da">Da</option></select>
+  <button type="button" id="salveaza_automat">Salvează</button>
+</section>
+<section class="card">
   <h2>Ce se poate goli</h2>
   <p class="mesaj" id="incarcare">Se calculează mărimile...</p>
   <div id="randuri"></div>
   <div class="butoane"><button type="button" id="din_nou">Calculează din nou</button></div>
   <p class="nota">Șterge doar fișiere temporare și pachete descărcate; nu atinge niciodată canale, înregistrări, programări sau setări. Fișierele folosite acum de programe și steagul probei prin stick rămân.</p>
-  <div class="butoane"><a class="legatura" href="/resetare-fabrica">Resetarea completă: Revenire la setările din fabrică</a></div>
+  <div class="butoane"><a class="legatura" href="/reset-factory">Resetarea completă: Revenire la setările din fabrică</a></div>
 </section>
 <p class="mesaj" id="mesaj"></p>
 <div id="confirmare" class="card ascuns"></div>
@@ -376,6 +404,15 @@ __STIL_PAGINI__
 </main>
 <script>__SCRIPT_COMUN__
 var lucreaza = false;
+cerere("/api/cleanup-automatic").then(function(d){
+  if(d.result){ $("automat").value = d.pornit ? "da" : "nu"; }
+});
+$("salveaza_automat").addEventListener("click", function(){
+  var q = new URLSearchParams(); q.set("pornit", $("automat").value);
+  cerere("/api/cleanup-automatic", "POST", q).then(function(d){
+    mesaj(d.result ? "Setarea a fost salvată." : d.message || "Setarea nu s-a putut salva.");
+  }).catch(function(){ mesaj("Setarea nu s-a putut salva."); });
+});
 function arata(categorii){
   var r = $("randuri"); r.textContent = "";
   categorii.forEach(function(c){
@@ -394,7 +431,7 @@ function arata(categorii){
 }
 function citeste(){
   $("incarcare").classList.remove("ascuns"); $("incarcare").textContent = "Se calculează mărimile...";
-  return cerere("/api/curatenie").then(function(d){
+  return cerere("/api/cleanup").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi mărimile."; return; }
     $("incarcare").classList.add("ascuns");
     arata(d.categorii || []);
@@ -402,7 +439,7 @@ function citeste(){
 }
 function goleste(cheie){
   var q = new URLSearchParams(); q.set("categorie", cheie);
-  cuConfirmare("/api/curatenie-goleste", q, function(d){
+  cuConfirmare("/api/cleanup-clear", q, function(d){
     if(d.categorii){ arata(d.categorii); }
   });
 }
@@ -424,6 +461,10 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
+		N_("Curățare automată"),
+		N_("Programările încheiate și jurnalele de cădere se păstrează 14 zile. Copiile automate păstrează "
+			"numărul ales la Copia setărilor. Copiile făcute de mână rămân."),
+		N_("Nu"), N_("Da"), N_("Salvează"),
 		N_("Revenire la setările din fabrică"),
 		N_("Ce se pierde"),
 		N_("La revenirea la setările din fabrică se pierd TOATE setările receptorului."),
@@ -449,6 +490,8 @@ TEXTE_PAGINA = {
 		N_("Același ecran e pe televizor, în __DRUM_MENIU__."),
 	),
 	"js": (
+		N_("Setarea a fost salvată."),
+		N_("Setarea nu s-a putut salva."),
 		N_("(nu există pe acest receptor)"),
 		N_("Golește"),
 		N_("Se calculează mărimile..."),

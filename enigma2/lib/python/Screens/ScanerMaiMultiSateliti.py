@@ -73,7 +73,7 @@ def are_motor(slot):
 
 class ScanerMaiMultiSateliti(ScanSetup):
     permiteMultisat = True
-    hdsFel = 'satelit/mai_multi'    # felul scanarii in /api/scanare-ultima (ScanSetup.startScan il pune in lista)
+    hdsFel = 'satelit/mai_multi'    # felul scanarii in /api/scan-latest (ScanSetup.startScan il pune in lista)
 
     def __init__(self, session):
         ScanSetup.__init__(self, session)

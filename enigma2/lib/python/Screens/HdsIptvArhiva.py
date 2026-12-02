@@ -8,8 +8,8 @@
 # direct: canalul ales din nou in lista.
 # Lista se cere serverului NUMAI cand se deschide ecranul, pe un fir (Components/HdsIptvClient.programeArhiva); nimic in fundal.
 # Redarea trece prin releu (Components/HdsIptvAdrese.py) cu cheia a<id>-<AAAALLZZHHMM>-<minute>: parola nu intra in referinta.
-# Optional: config.usage.hds_iptv_arhiva (Da din fabrica; Meniu > Setari > Surse Internet > functii, web /setari?id=hds_iptv_functii).
-# Pereche web: /iptv, sectiunea „Emisiunile trecute” a canalului de pe televizor (HdsWebControl/internet_web.py, /api/iptv-arhiva).
+# Optional: config.usage.hds_iptv_arhiva (Da din fabrica; Meniu > Setari > Surse Internet > functii, web /settings?id=hds_iptv_functii).
+# Pereche web: /iptv, sectiunea „Emisiunile trecute” a canalului de pe televizor (HdsWebControl/internet_web.py, /api/iptv-archive).
 # Partea de sus (fara enigma2) se probeaza pe PC: depozitul de unelte, teste/test_iptv_ipi_075.py.
 
 import os

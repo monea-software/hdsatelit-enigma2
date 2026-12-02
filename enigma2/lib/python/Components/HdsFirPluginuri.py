@@ -104,7 +104,7 @@ _JMX_FISIERE = ("globalfunctions.py", "downloads.py", "buildxml.py")
 _JMX_PRINCIPAL = (("globalfunctions", "refreshBouquets"),)
 
 RETETE = (
-	# JediMakerXtream 6.32 si 6.37 (Maintainer: kiddac; pachetele din oglinda publica, autorul a scos depozitul):
+	# JediMakerXtream 6.32, 6.34 and 6.37; exact package bytes, including CRLF.
 	# buildbouquet.py la fel in amandoua (in afara de pauza, 5 / 10 ms)
 	Reteta("JediMakerXtream", "Plugins.Extensions.JediMakerXtream.buildbouquet", "JediMakerXtream_BuildBouquets",
 		pasi=("downloadrytec", "downloadLive", "downloadVod", "downloadSeries", "downloadgetfile", "deleteBouquets",
@@ -118,7 +118,7 @@ RETETE = (
 			"deleteBouquets", "buildBouquets", "process_category", "buildM3uBouquets", "m3u_process_category",
 			"updateBouquetJsonFile"),
 		fisiere=("update.py",) + _JMX_FISIERE,
-		amprente={"29964ab32d8c04c7": "6.32", "7cc345ee041d946a": "6.37"},
+		amprente={"29964ab32d8c04c7": "6.32", "5be22af592802934": "6.34", "7cc345ee041d946a": "6.37"},
 		principal=_JMX_PRINCIPAL),
 	# Bouquet Maker Xtream 1.82-20261108 (github.com/kiddac/Bouquet_Maker_Xtream, cad9baaaf): numai caile rulate in proba
 	# de PC (xtream live si VOD, lista M3U externa), alese dupa graful apelurilor. Serialele (downloadXtreamSeries,

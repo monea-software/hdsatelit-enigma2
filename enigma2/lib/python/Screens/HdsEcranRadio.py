@@ -2111,7 +2111,7 @@ class LegaturaRadio(object):
 			return 1
 		if getattr(self.infobar, "shown", False):
 			return 0              # bara e deschisa: EXIT o inchide, ca de obicei
-		if self.radio:
+		if self.radio and not self.numai_sunet:
 			for f in list(LA_EXIT):
 				try:
 					if f():

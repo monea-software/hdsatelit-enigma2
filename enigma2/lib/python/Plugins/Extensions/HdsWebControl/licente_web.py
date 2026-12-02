@@ -11,13 +11,13 @@
 # prin traducerea receptorului (_t), in limba interfetei, ca si randurile.
 #
 # Rute (poarta comuna a HdsJsonResource):
-#   GET /api/licente                 starea, textele de sus si randurile (fara textele licentelor)
-#   GET /api/licente-text?id=<id>    textul unei licente (id = 16 cifre hexa, din randuri)
-#   GET /licente                     pagina (adresa din menu.xml)
+#   GET /api/licences                 starea, textele de sus si randurile (fara textele licentelor)
+#   GET /api/licences-text?id=<id>    textul unei licente (id = 16 cifre hexa, din randuri)
+#   GET /licences                     pagina (adresa din menu.xml)
 #
 # FIRUL: render_GET ruleaza pe firul enigma2. lista.json si starea pachetelor se citesc pe firul modulului (cereStare
 # nu asteapta, listaTinuta face numai un stat); pana atunci raspunsul spune „se_citeste” si pagina intreaba din nou.
-# Raspunsul /api/licente se tine in memorie cat timp lista, starea si limba sunt aceleasi (randurile nu se refac la
+# Raspunsul /api/licences se tine in memorie cat timp lista, starea si limba sunt aceleasi (randurile nu se refac la
 # fiecare cerere). Un text are cel mult HdsLicente.MAX_TEXT. Fisierul nu importa nimic din enigma2 la incarcare:
 # probele de pe PC dau modulul lor (L).
 
@@ -58,7 +58,7 @@ def _limba():
 	return cod or "ro"
 
 
-# ultimul raspuns /api/licente: obiectele din care s-a facut (lista, starea, limba) si raspunsul
+# ultimul raspuns /api/licences: obiectele din care s-a facut (lista, starea, limba) si raspunsul
 _tinut = {"lista": None, "stare": None, "limba": None, "se_citeste": None, "raspuns": None}
 
 
@@ -73,7 +73,7 @@ def _randWeb(L, r):
 
 
 def licente(L=None):
-	"""GET /api/licente"""
+	"""GET /api/licences"""
 	L = _l(L)
 	lista, eroare, gata = L.listaTinuta()
 	st, se_citeste = L.cereStare(din_nou=not gata)
@@ -105,7 +105,7 @@ def licente(L=None):
 
 
 def textLicenta(id_text, L=None):
-	"""GET /api/licente-text?id=<id>"""
+	"""GET /api/licences-text?id=<id>"""
 	L = _l(L)
 	if not isinstance(id_text, str) or not L.ID_TEXT.match(id_text):
 		return {"result": False, "message": _t("Adresa textului nu e bună.")}, 400
@@ -144,7 +144,7 @@ def rute(baza, resource, L=None):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"licente": LicenteResource(), b"licente-text": TextResource()}, PaginaResource()
+	return {b"licences": LicenteResource(), b"licences-text": TextResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -325,7 +325,7 @@ function arataText(file, b, pre, idRand, id){
   Array.prototype.forEach.call(file.children, function(x){ x.className = (x === b) ? "ales" : ""; });
   DESCHISE[idRand] = id;
   pre.textContent = T.citesteText;
-  cerere("/api/licente-text?id=" + encodeURIComponent(id)).then(function(d){
+  cerere("/api/licences-text?id=" + encodeURIComponent(id)).then(function(d){
     pre.textContent = d.result ? d.text : (d.message || T.textRau);
   }).catch(function(){ pre.textContent = T.nuRaspunde; });
 }
@@ -354,7 +354,7 @@ function lista(){
   $("numar").textContent = n === RANDURI.length ? f(T.randuri, n) : f(T.dinRanduri, n, RANDURI.length);
 }
 function citeste(){
-  cerere("/api/licente").then(function(d){
+  cerere("/api/licences").then(function(d){
     if(!d.result){ mesaj(d.message || T.eroare); return; }
     sus(d);
     var areLista = d.stare !== "se_citeste" && d.randuri.length > 0;

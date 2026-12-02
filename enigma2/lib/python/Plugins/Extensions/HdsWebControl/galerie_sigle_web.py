@@ -116,8 +116,8 @@ def rute(baza, resource, modul=None, fabrica_ceas=None):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"sigle-pornire": ListaResource(), b"sigle-poza": PozaResource(),
-		b"sigle-pune": PuneResource(), b"sigle-inapoi": InapoiResource()}, PaginaResource()
+	return {b"logos-startup": ListaResource(), b"logos-photo": PozaResource(),
+		b"logos-set": PuneResource(), b"logos-back": InapoiResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -226,7 +226,7 @@ function eroare(e){
 }
 async function reincarca(){
  if(OCUPAT){return;}ocupat(true);mesaj("Se încarcă galeria de pe internet...");
- try{DATE=await cere("/api/sigle-pornire");
+ try{DATE=await cere("/api/logos-startup");
   var roluri=DATE.available_roles||["backdrop","radio"];
   if(roluri.indexOf(ROL)<0){ROL=roluri[0]||"backdrop";}
   document.querySelectorAll("[data-rol]").forEach(function(b){
@@ -257,7 +257,7 @@ function deseneaza(){
   while(coada.length&&generatie===GENERATIE){
    var v=coada.shift();
    try{
-    var d=await cere("/api/sigle-poza?id="+encodeURIComponent(v.item.id));
+    var d=await cere("/api/logos-photo?id="+encodeURIComponent(v.item.id));
     if(generatie!==GENERATIE){return;}
     var img=document.createElement("img");img.alt=v.item.title;
     img.src="data:"+d.mime+";base64,"+d.data;
@@ -272,14 +272,14 @@ async function pune(item){
  if(OCUPAT){return;}ocupat(true);var rol=ROL;
  mesaj("Se descarcă și se pune sigla. Așteaptă câteva clipe...");
  try{
-  var d=await cere("/api/sigle-pune?id="+encodeURIComponent(item.id)+"&rol="+encodeURIComponent(rol),true);
+  var d=await cere("/api/logos-set?id="+encodeURIComponent(item.id)+"&rol="+encodeURIComponent(rol),true);
   ALEASA[rol]=item.id;deseneaza();mesaj(d.message||"Sigla a fost pusă. Se vede la următoarea pornire.","bun");
  }catch(e){mesaj(eroare(e),"rau");}finally{ocupat(false);}
 }
 async function inapoi(){
  if(OCUPAT){return;}ocupat(true);mesaj("Se pune înapoi sigla HD Satelit...");
  try{
-  var d=await cere("/api/sigle-inapoi?rol="+encodeURIComponent(ROL),true);
+  var d=await cere("/api/logos-back?rol="+encodeURIComponent(ROL),true);
   delete ALEASA[ROL];if(DATE){deseneaza();}mesaj(d.message||"Sigla HD Satelit a fost pusă înapoi.","bun");
  }catch(e){mesaj(eroare(e),"rau");}finally{ocupat(false);}
 }

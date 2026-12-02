@@ -17,49 +17,49 @@
 #                   campuri text obisnuite, se vad cat le scrii, fara stelute si fara buton Arata / Ascunde; dupa
 #                   adaugare campurile se golesc, iar lista surselor nu are nici parola, nici adresa cu parola.
 #                   Logica si verificarea textelor: Components/HdsIptvSurse (aceleasi pe televizor).
-#   /interfata-web  Interfata web (Screens/HdsWebControlSetup.py): pornirea si portul (oprirea si mutarea cu confirmare
+#   /interface-web  Interfata web (Screens/HdsWebControlSetup.py): pornirea si portul (oprirea si mutarea cu confirmare
 #                   si avertismentul ca pagina se pierde sau se muta), browserele intrate cu parola (deconectarea, cu
 #                   confirmare), cheia pentru scripturi (nu se arata pana la butonul Arata cheia, care o cere
-#                   intreaga prin POST /api/interfata-web-secrete?ce=cheie, din plugin.py; tasta Cheie noua pentru
+#                   intreaga prin POST /api/interface-web-secrets?ce=cheie, din plugin.py; tasta Cheie noua pentru
 #                   panoul web cu confirmare: cheie noua si toate aparatele asociate deconectate, in afara de browserul
 #                   care cere, ca pe televizor, cheieNouaPanou). Parola pentru aplicatii la fel: nu se arata pana la butonul
 #                   Arata parola (?ce=parola); nici HTML-ul, nici GET-urile paginii nu au parola sau cheia.
 #                   Randurile aplicatii, aplicatii_afara, captura_interval (la cate secunde cere prima pagina imaginea
-#                   ecranului) si parola pentru aplicatii merg prin rutele care exista deja (plugin.py: /api/interfata-web, /api/interfata-web-seteaza).
+#                   ecranului) si parola pentru aplicatii merg prin rutele care exista deja (plugin.py: /api/interface-web, /api/interface-web-set).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
 #   GET  /api/dvb-i                 starea
-#   POST /api/dvb-i-seteaza         activ=0|1 | predefinita=<cheie>&bifata=0|1 | adauga_url=<adresa>
-#   POST /api/dvb-i-sterge          index=N, in doi pasi (pas=intreaba, cod=..., pas=renunta)
-#   POST /api/dvb-i-reincarca       reincarcarea acum
-#   POST /api/dvb-i-cauta           cele mai noi liste acum: registrele, apoi reincarcarea (buchetul DVB-I gol din Canale)
+#   POST /api/dvb-i-set         activ=0|1 | predefinita=<cheie>&bifata=0|1 | adauga_url=<adresa>
+#   POST /api/dvb-i-delete          index=N, in doi pasi (pas=intreaba, cod=..., pas=renunta)
+#   POST /api/dvb-i-reload       reincarcarea acum
+#   POST /api/dvb-i-search           cele mai noi liste acum: registrele, apoi reincarcarea (buchetul DVB-I gol din Canale)
 #   GET  /api/mabr                  starea
-#   POST /api/mabr-seteaza          activ=0|1 | autodiscover=0|1 | adauga=<adresa:port>
-#   POST /api/mabr-sterge           index=N, in doi pasi
-#   POST /api/mabr-cauta            cautarea SAP (5 secunde, pe fir); rezultatul vine in GET
+#   POST /api/mabr-set          activ=0|1 | autodiscover=0|1 | adauga=<adresa:port>
+#   POST /api/mabr-delete           index=N, in doi pasi
+#   POST /api/mabr-search            cautarea SAP (5 secunde, pe fir); rezultatul vine in GET
 #   GET  /api/iptv-4k               cautarea canalelor 4K reale (Components/HdsIptv4K.py): starea, textul de sus, canalele 4K
-#   POST /api/iptv-4k-porneste      porneste cautarea (toti candidatii); /api/iptv-4k-opreste o opreste. Pagina: /iptv-4k
+#   POST /api/iptv-4k-start      porneste cautarea (toti candidatii); /api/iptv-4k-stop o opreste. Pagina: /iptv-4k
 #   GET  /api/iptv                  sursele si starea lor (fara parole si fara adrese cu parola)
-#   GET  /api/iptv-cont             id=<sursa Xtream>: starea contului (expira, conexiunile, proba), ceruta pe un fir numai cand pagina
+#   GET  /api/iptv-account             id=<sursa Xtream>: starea contului (expira, conexiunile, proba), ceruta pe un fir numai cand pagina
 #                                   e deschisa (0.7.5, IPI; config.usage.hds_iptv_cont); {"asteapta": true} cat se asteapta serverul
-#   GET  /api/iptv-arhiva           emisiunile trecute ale canalului de pe televizor, cand furnizorul tine arhiva (0.7.5, IPI;
+#   GET  /api/iptv-archive           emisiunile trecute ale canalului de pe televizor, cand furnizorul tine arhiva (0.7.5, IPI;
 #                                   Screens/HdsIptvArhiva.py; config.usage.hds_iptv_arhiva): {"canal": ""} fara arhiva, {"asteapta": true}
-#   POST /api/iptv-arhiva-porneste  canal=<sursa/cheie>, i=<randul>: porneste emisiunea pe televizor (numai din lista data mai sus)
-#   GET  /api/iptv-grupe            id=<sursa>: tarile si grupele, cu ce se vede
-#   POST /api/iptv-grupe-schimba    id=<sursa>, cheie=<rand> sau tot=ascunde|arata
-#   POST /api/iptv-adauga           fel=m3u|xtream|stalker|demo, nume, adresa | server, utilizator, parola (numai din corp) |
+#   POST /api/iptv-archive-start  canal=<sursa/cheie>, i=<randul>: porneste emisiunea pe televizor (numai din lista data mai sus)
+#   GET  /api/iptv-groups            id=<sursa>: tarile si grupele, cu ce se vede
+#   POST /api/iptv-groups-change    id=<sursa>, cheie=<rand> sau tot=ascunde|arata
+#   POST /api/iptv-add           fel=m3u|xtream|stalker|demo, nume, adresa | server, utilizator, parola (numai din corp) |
 #                                   portal, mac; lista se aduce pe firul de lucru, rezultatul vine in GET
-#   POST /api/iptv-actualizeaza     [id=<sursa>] o sursa sau toate
-#   POST /api/iptv-fisier           text=<continutul unui fisier cu adrese, cate una pe rand> (fisierul ales in browser; aceeasi
+#   POST /api/iptv-update     [id=<sursa>] o sursa sau toate
+#   POST /api/iptv-file           text=<continutul unui fisier cu adrese, cate una pe rand> (fisierul ales in browser; aceeasi
 #                                   citire ca /etc/enigma2/iptv.txt pus prin FTP, Components/HdsIptvFisier.py)
-#   POST /api/iptv-sterge           id=<sursa>, in doi pasi
-#   GET  /api/iptv-sursa-canale     id=<sursa>[&grupa=<n>&de_la=<n>]: grupele sursei sau canalele unei grupe (butonul Deschide, FLM2
+#   POST /api/iptv-delete           id=<sursa>, in doi pasi
+#   GET  /api/iptv-source-channels     id=<sursa>[&grupa=<n>&de_la=<n>]: grupele sursei sau canalele unei grupe (butonul Deschide, FLM2
 #                                   0.7.7; fisierul se citeste pe un fir, primul raspuns poate fi {"asteapta": true})
-#   POST /api/iptv-sursa-porneste   id=<sursa>&cheie=<canal>: canalul porneste pe televizor (filmele si serialele: /api/vod*)
-#   GET  /api/interfata-web-detalii pornirea, portul, browserele (fara cheie)
-#   POST /api/interfata-web-actiune fapta=activ&valoare=0|1 | fapta=port&valoare=N | fapta=deconecteaza |
+#   POST /api/iptv-source-start   id=<sursa>&cheie=<canal>: canalul porneste pe televizor (filmele si serialele: /api/vod*)
+#   GET  /api/interface-web-details pornirea, portul, browserele (fara cheie)
+#   POST /api/interface-web-action fapta=activ&valoare=0|1 | fapta=port&valoare=N | fapta=deconecteaza |
 #                                   fapta=cheie; cele periculoase in doi pasi (browser_nou, codul de pe televizor, s-a scos)
-#   GET  /dvb-i, /mabr, /iptv, /interfata-web   paginile
+#   GET  /dvb-i, /mabr, /iptv, /interface-web   paginile
 # Actiunile in doi pasi se refuza cand vin cu ?token= (meniu_comun_web.numaiBrowser).
 #
 # FIRUL: totul ruleaza pe firul enigma2 si e scurt (fisiere mici); reincarcarea DVB-I si cautarea SAP merg pe firele
@@ -184,11 +184,11 @@ def _canaleDvbi(DD):
 		st, cod, ora = DD.stareUrl(c.get("url", ""))
 		n[st] = n.get(st, 0) + 1
 		# DVI2: oprit pentru tara, cu tara listei cand se stie: eticheta gata tradusa, ca in lista de canale
-		tara = doar(c.get("url", ""), stare=st) if doar is not None and st == "oprit_tara" else ""
+		tara = doar(c.get("url", ""), stare=st, cod=cod) if doar is not None and st == "oprit_tara" else ""
 		rez.append({"id": c.get("id"), "nr": c.get("nr"), "lcn": c.get("lcn"), "nume": c.get("nume", ""),
 			"tip": c.get("tip", "tv"), "url": c.get("url", ""), "sat": bool(c.get("sat")), "stare": st, "cod": cod,
 			"ora": ora, "ascuns": bool(c.get("ascuns")),
-			"eticheta": (_t(DD.T_DOAR_IN) % tara) if tara else ""})
+			"eticheta": _t(DD.T_ACCES_REFUZAT) if DD.accesRefuzat(c.get("url", ""), cod) else ((_t(DD.T_DOAR_IN) % tara) if tara else "")})
 	return rez, n
 
 
@@ -275,7 +275,7 @@ def _registruDvbi():
 
 
 def seteazaDvbi(arg, D=None, cale=None):
-	"""POST /api/dvb-i-seteaza: o singura schimbare pe cerere; o valoare straina nu schimba nimic."""
+	"""POST /api/dvb-i-set: o singura schimbare pe cerere; o valoare straina nu schimba nimic."""
 	D = _dvbi(D)
 	cfg = D.citeste(cale)
 	reincarca = False
@@ -364,7 +364,7 @@ def seteazaDvbi(arg, D=None, cale=None):
 
 
 def incearcaDvbi(D=None, cale=None, P=None):
-	"""POST /api/dvb-i-incearca: canalele incercate din nou din casa (Galben pe televizor)"""
+	"""POST /api/dvb-i-try: canalele incercate din nou din casa (Galben pe televizor)"""
 	D = _dvbi(D)
 	P = P if P is not None else _pluginDvbi()
 	if P is None or not P.incearca_acum(forteaza=True):
@@ -373,7 +373,7 @@ def incearcaDvbi(D=None, cale=None, P=None):
 
 
 def registreDvbi(D=None, cale=None):
-	"""POST /api/dvb-i-registre: registrele DVB-I intrebate din nou (tarile si listele lor)"""
+	"""POST /api/dvb-i-registers: registrele DVB-I intrebate din nou (tarile si listele lor)"""
 	D = _dvbi(D)
 	if not D.intreabaRegistrele():
 		return _cuMesaj(stareDvbi(D, cale), False, _t("Registrele se întreabă deja."))
@@ -381,7 +381,7 @@ def registreDvbi(D=None, cale=None):
 
 
 def stergeDvbi(arg, D=None, cale=None):
-	"""POST /api/dvb-i-sterge?index=N: o adresa proprie scoasa, in doi pasi (tinta = adresa insasi)."""
+	"""POST /api/dvb-i-delete?index=N: o adresa proprie scoasa, in doi pasi (tinta = adresa insasi)."""
 	D = _dvbi(D)
 	cfg = D.citeste(cale)
 	url_uri = cfg.get("url_uri", [])
@@ -400,7 +400,7 @@ def stergeDvbi(arg, D=None, cale=None):
 
 
 def cautaDvbi(D=None, cale=None):
-	"""POST /api/dvb-i-cauta: cele mai noi liste DVB-I acum (registrele intrebate din nou, apoi reincarcarea), ca OK in
+	"""POST /api/dvb-i-search: cele mai noi liste DVB-I acum (registrele intrebate din nou, apoi reincarcarea), ca OK in
 	buchetul DVB-I gol din lista de canale; rezultatul se vede in GET /api/dvb-i si in lista."""
 	D = _dvbi(D)
 	if not D.cautaAcum():
@@ -409,7 +409,7 @@ def cautaDvbi(D=None, cale=None):
 
 
 def reincarcaDvbi(D=None, cale=None):
-	"""POST /api/dvb-i-reincarca: ca DVB-I Reload Now; rezultatul se vede in GET /api/dvb-i."""
+	"""POST /api/dvb-i-reload: ca DVB-I Reload Now; rezultatul se vede in GET /api/dvb-i."""
 	D = _dvbi(D)
 	if not D.reincarca():
 		return _cuMesaj(stareDvbi(D, cale), False, _t("O reîncărcare e deja în curs."))
@@ -443,7 +443,7 @@ def stareMabr(S=None, cale=None):
 
 
 def seteazaMabr(arg, S=None, cale=None):
-	"""POST /api/mabr-seteaza: o singura schimbare pe cerere."""
+	"""POST /api/mabr-set: o singura schimbare pe cerere."""
 	S = _mabr(S)
 	cfg = S.citeste(cale)
 	cheie = "activ" if "activ" in arg else ("autodiscover" if "autodiscover" in arg else None)
@@ -466,7 +466,7 @@ def seteazaMabr(arg, S=None, cale=None):
 
 
 def stergeMabr(arg, S=None, cale=None):
-	"""POST /api/mabr-sterge?index=N: un grup scos, in doi pasi (tinta = adresa:port)."""
+	"""POST /api/mabr-delete?index=N: un grup scos, in doi pasi (tinta = adresa:port)."""
 	S = _mabr(S)
 	cfg = S.citeste(cale)
 	grupuri = cfg.get("grupuri", [])
@@ -485,7 +485,7 @@ def stergeMabr(arg, S=None, cale=None):
 
 
 def cautaMabr(S=None, cale=None):
-	"""POST /api/mabr-cauta: ca Albastru (Cauta SAP) pe televizor."""
+	"""POST /api/mabr-search: ca Albastru (Cauta SAP) pe televizor."""
 	S = _mabr(S)
 	cfg = S.citeste(cale)
 	if not S.cauta(cfg.get("interfata", "")):
@@ -523,7 +523,7 @@ _cont_web = {}       # sursa -> None (se asteapta serverul) | dict | False (nu s
 
 
 def stareContIptv(arg, I=None, fir=None):
-	"""GET /api/iptv-cont: starea contului Xtream (HdsIptvClient.stareContXtream), fara date de acces. Cererea spre server merge pe
+	"""GET /api/iptv-account: starea contului Xtream (HdsIptvClient.stareContXtream), fara date de acces. Cererea spre server merge pe
 	un fir (termen 8 s), ca serverul web sa nu stea: primul raspuns e {"asteapta": true}, pagina intreaba din nou."""
 	S, C, L = _iptv(I)
 	sid = arg.get("id", "")
@@ -569,7 +569,7 @@ def _refTv():
 
 
 def arhivaIptv(arg, ref_text=None, fir=None):
-	"""GET /api/iptv-arhiva: emisiunile trecute ale canalului de pe televizor (Screens/HdsIptvArhiva.py). Serverul se intreaba pe un fir,
+	"""GET /api/iptv-archive: emisiunile trecute ale canalului de pe televizor (Screens/HdsIptvArhiva.py). Serverul se intreaba pe un fir,
 	numai cand pagina e deschisa; primul raspuns e {"asteapta": true}. Fara date de acces si fara adrese."""
 	from Screens import HdsIptvArhiva as H
 	from Components import HdsIptvClient as C
@@ -608,7 +608,7 @@ def arhivaIptv(arg, ref_text=None, fir=None):
 
 
 def pornesteArhivaIptv(arg, nav=None):
-	"""POST /api/iptv-arhiva-porneste: emisiunea aleasa din lista data de /api/iptv-arhiva porneste pe televizor (fara sa fie tinuta minte
+	"""POST /api/iptv-archive-start: emisiunea aleasa din lista data de /api/iptv-archive porneste pe televizor (fara sa fie tinuta minte
 	ca ultimul canal: dupa o repornire receptorul porneste pe canalul in direct)."""
 	from Screens import HdsIptvArhiva as H
 	v = _arhiva_web.get(arg.get("canal", ""))
@@ -686,7 +686,7 @@ def stareListeM3u(F=None):
 
 
 def schimbaListeM3u(arg, F=None):
-	"""POST /api/iptv-optiuni cu liste_m3u=1: automat=0/1 (aceeasi setare ca pe televizor) sau jeton + da=0/1 (raspunsul la o
+	"""POST /api/iptv-options cu liste_m3u=1: automat=0/1 (aceeasi setare ca pe televizor) sau jeton + da=0/1 (raspunsul la o
 	cerere). Raspunsul e numai memorie: verificarea fisierului se face pe firul de fundal al listelor."""
 	if F is None:
 		from Components import HdsIptvFisier as F
@@ -709,7 +709,7 @@ def N_(text):
 
 
 # XTP0 (0.8.0): "player" (4097/5001/5002) se alege si la adaugare, ca pe televizor (HdsIptvClient.verificaOptiuni)
-CHEI_IPTV = ("fel", "nume", "adresa", "server", "utilizator", "parola", "portal", "mac", "user_agent", "referer", "x_user_agent", "stb_type",
+CHEI_IPTV = ("epg_personal", "fel", "nume", "adresa", "server", "utilizator", "parola", "portal", "mac", "user_agent", "referer", "x_user_agent", "stb_type",
 	"player")
 
 
@@ -736,7 +736,7 @@ def macIptv(arg, I=None):
 
 
 def adaugaIptv(arg, din_adresa=(), I=None):
-	"""POST /api/iptv-adauga. Parola si adresa M3U se iau numai din corp, niciodata din URL. Se intoarce imediat: lista o aduce firul de
+	"""POST /api/iptv-add. Parola si adresa M3U se iau numai din corp, niciodata din URL. Se intoarce imediat: lista o aduce firul de
 	lucru, iar pagina urmareste rezultatul."""
 	S, C, L = _iptv(I)
 	fel = arg.get("fel", "")
@@ -762,7 +762,7 @@ MAX_FISIER = 4 * 1024 * 1024
 
 
 def fisierIptv(arg, I=None):
-	"""POST /api/iptv-fisier: adresele din fisierul ales in browser, ca la /etc/enigma2/iptv.txt pus prin FTP. Sursele noi intra in
+	"""POST /api/iptv-file: adresele din fisierul ales in browser, ca la /etc/enigma2/iptv.txt pus prin FTP. Sursele noi intra in
 	lista si firul de lucru le aduce canalele, ca la Adauga. Un fisier care e chiar o lista de canale (#EXTINF, sub MAX_FISIER) se pune
 	in IPTV din copia lui de pe receptor (HdsIptvFisier.preiaPlaylistText, CRF, forum 1274)."""
 	S, C, L = _iptv(I)
@@ -885,7 +885,7 @@ def _exportaTransferWeb(request):
 
 
 def actualizeazaIptv(arg, I=None):
-	"""POST /api/iptv-actualizeaza: o sursa (id=) sau toate."""
+	"""POST /api/iptv-update: o sursa (id=) sau toate."""
 	S, C, L = _iptv(I)
 	sid = arg.get("id", "")
 	if sid:
@@ -899,7 +899,7 @@ def actualizeazaIptv(arg, I=None):
 
 # 0.7.7 (FLM2, Eduard 16.11 11:01): butonul "Deschide" de pe o sursa din /iptv, perechea paginii sursei de pe televizor
 # (Screens/IptvSetup.IptvCont): canalele, pe grupe, si pornirea lor pe televizor; filmele si serialele vin prin /api/vod si
-# /api/vod-reda (HdsWebControl/filme_seriale_web.py, aceleasi ca in Filme si seriale)
+# /api/vod-play (HdsWebControl/filme_seriale_web.py, aceleasi ca in Filme si seriale)
 PE_PAGINA_WEB = 300
 _canale_web = {}     # sursa -> [semnul fisierului, None (se citeste) | grupele (HdsIptvSurse.grupeCanale)]
 
@@ -934,7 +934,7 @@ def _grupeWeb(S, s, fir=None):
 
 
 def canaleSursaIptv(arg, I=None, fir=None):
-	"""GET /api/iptv-sursa-canale?id=<sursa>[&grupa=<numarul grupei>&de_la=<n>]: grupele sursei cu cate canale au, sau canalele
+	"""GET /api/iptv-source-channels?id=<sursa>[&grupa=<numarul grupei>&de_la=<n>]: grupele sursei cu cate canale au, sau canalele
 	unei grupe (cate PE_PAGINA_WEB: cheie si nume, fara adrese). Primul raspuns poate fi {"asteapta": true}."""
 	S, C, L = _iptv(I)
 	s = S.sursa(arg.get("id", ""))
@@ -961,7 +961,7 @@ def canaleSursaIptv(arg, I=None, fir=None):
 
 
 def pornesteCanalSursaIptv(arg, I=None, nav=None):
-	"""POST /api/iptv-sursa-porneste?id=<sursa>&cheie=<canal>: canalul porneste pe televizor (ca OK pe el in pagina sursei)."""
+	"""POST /api/iptv-source-start?id=<sursa>&cheie=<canal>: canalul porneste pe televizor (ca OK pe el in pagina sursei)."""
 	S, C, L = _iptv(I)
 	sid, cheie = arg.get("id", ""), arg.get("cheie", "")
 	v = _canale_web.get(sid)
@@ -987,7 +987,7 @@ def pornesteCanalSursaIptv(arg, I=None, nav=None):
 
 
 def stergeIptv(arg, I=None):
-	"""POST /api/iptv-sterge?id=<sursa>: o sursa scoasa, in doi pasi (tinta = identificatorul ei)."""
+	"""POST /api/iptv-delete?id=<sursa>: o sursa scoasa, in doi pasi (tinta = identificatorul ei)."""
 	S, C, L = _iptv(I)
 	sid = arg.get("id", "")
 	s = S.sursa(sid)
@@ -1003,7 +1003,7 @@ def stergeIptv(arg, I=None):
 
 
 def grupeIptv(arg, I=None):
-	"""GET /api/iptv-grupe?id=<sursa>: tarile si grupele, cu ce se vede; aceeasi lista ca ecranul Grupele de pe televizor."""
+	"""GET /api/iptv-groups?id=<sursa>: tarile si grupele, cu ce se vede; aceeasi lista ca ecranul Grupele de pe televizor."""
 	S, C, L = _iptv(I)
 	s = S.sursa(arg.get("id", ""))
 	if not s:
@@ -1018,7 +1018,7 @@ def grupeIptv(arg, I=None):
 
 
 def schimbaGrupeIptv(arg, I=None):
-	"""POST /api/iptv-grupe: id=<sursa> si cheie=<randul> (schimba bifa) sau tot=ascunde|arata. Se aplica pe loc, ca pe televizor."""
+	"""POST /api/iptv-groups: id=<sursa> si cheie=<randul> (schimba bifa) sau tot=ascunde|arata. Se aplica pe loc, ca pe televizor."""
 	S, C, L = _iptv(I)
 	s = S.sursa(arg.get("id", ""))
 	if not s:
@@ -1128,7 +1128,7 @@ def cheieNoua(config=None, configfile=None):
 
 
 def cheieNouaPanou(config=None, configfile=None, asociere=None, pastreaza=None):
-	"""Tasta Cheie noua pentru panoul web, aceeasi pe televizor (Albastru > Alte optiuni) si in web (/interfata-web): cheie
+	"""Tasta Cheie noua pentru panoul web, aceeasi pe televizor (Albastru > Alte optiuni) si in web (/interface-web): cheie
 	noua (cheieNoua: secrets, salvata pe disc; cheia veche e refuzata la cererea urmatoare, fiindca poarta citeste
 	setarea la fiecare cerere) si toate aparatele asociate deconectate, fiindca cine avea cheia veche putea cere capturi
 	de ecran, deci putea citi codul de asociere si asocia un aparat. `pastreaza`: secretul browserului care a cerut
@@ -1177,7 +1177,7 @@ def _drumText(id_intrare):
 
 
 def stareInterfataWeb(P=None):
-	"""GET /api/interfata-web-detalii: ce arata ecranul de pe televizor, in afara randurilor din /api/interfata-web."""
+	"""GET /api/interface-web-details: ce arata ecranul de pe televizor, in afara randurilor din /api/interface-web."""
 	P = _plugin(P)
 	c = _cfgWeb(P)
 	return {"result": True, "activ": bool(c.activ.value), "port": int(c.port.value), "port_folosit": int(P.portFolosit()),
@@ -1192,7 +1192,7 @@ def _salveazaElement(el, valoare, configfile=None):
 
 
 def actiuneInterfataWeb(arg, P=None, configfile=None, adresa_client="", secret_cerere=None):
-	"""POST /api/interfata-web-actiune. Oprirea, portul nou, deconectarea, cheia noua si codul nou: in doi pasi.
+	"""POST /api/interface-web-action. Oprirea, portul nou, deconectarea, cheia noua si codul nou: in doi pasi.
 	`secret_cerere`: secretul browserului asociat care a trimis cererea (la cheia noua ramane conectat)."""
 	P = _plugin(P)
 	c = _cfgWeb(P)
@@ -1482,12 +1482,12 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 		return anteteIptv(_argumente(request, ("id", "user_agent", "referer", "x_user_agent", "stb_type"), 2048), _dinAdresa(request), I)
 
 	def iptv_optiuni(request):
-		# POST /api/iptv-optiuni cu liste_m3u=1: setarea Da/Nu sau raspunsul la o cerere, numai din pagina (nu din adresa)
+		# POST /api/iptv-options cu liste_m3u=1: setarea Da/Nu sau raspunsul la o cerere, numai din pagina (nu din adresa)
 		if _argumente(request, ("liste_m3u",), 1).get("liste_m3u") == "1":
 			if {"automat", "jeton", "da"}.intersection(_dinAdresa(request)):
 				return {"result": False, "message": _t(N_("Trimite răspunsul din pagină."))}
 			return schimbaListeM3u(_argumente(request, ("automat", "jeton", "da"), 64))
-		return optiuniIptv(_argumente(request, ("id", "player", "piconuri")), I)
+		return optiuniIptv(_argumente(request, ("id", "player", "piconuri", "epg_personal"), 2048), I)
 
 	def iptv_sursa_canale(request):
 		return canaleSursaIptv(_argumente(request, ("id", "grupa", "de_la")), I)
@@ -1524,40 +1524,40 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 
 	api = {
 		b"dvb-i": _citire(dvbi),
-		b"dvb-i-seteaza": _schimbare(dvbi_seteaza),
-		b"dvb-i-sterge": _schimbare(dvbi_sterge, True),
-		b"dvb-i-reincarca": _schimbare(dvbi_reincarca),
-		b"dvb-i-cauta": _schimbare(dvbi_cauta),
-		b"dvb-i-incearca": _schimbare(dvbi_incearca),
-		b"dvb-i-registre": _schimbare(dvbi_registre),
+		b"dvb-i-set": _schimbare(dvbi_seteaza),
+		b"dvb-i-delete": _schimbare(dvbi_sterge, True),
+		b"dvb-i-reload": _schimbare(dvbi_reincarca),
+		b"dvb-i-search": _schimbare(dvbi_cauta),
+		b"dvb-i-try": _schimbare(dvbi_incearca),
+		b"dvb-i-registers": _schimbare(dvbi_registre),
 		b"mabr": _citire(mabr),
-		b"mabr-seteaza": _schimbare(mabr_seteaza),
-		b"mabr-sterge": _schimbare(mabr_sterge, True),
-		b"mabr-cauta": _schimbare(mabr_cauta),
+		b"mabr-set": _schimbare(mabr_seteaza),
+		b"mabr-delete": _schimbare(mabr_sterge, True),
+		b"mabr-search": _schimbare(mabr_cauta),
 		b"iptv": _citire(iptv),
-		b"iptv-grupe": _citire(iptv_grupe),
-		b"iptv-grupe-schimba": _schimbare(iptv_grupe_schimba),
-		b"iptv-adauga": _schimbare(iptv_adauga),
+		b"iptv-groups": _citire(iptv_grupe),
+		b"iptv-groups-change": _schimbare(iptv_grupe_schimba),
+		b"iptv-add": _schimbare(iptv_adauga),
 		b"iptv-mac": _schimbare(iptv_mac),
-		b"iptv-mac-nou": _schimbare(lambda request: macNouIptv()),
-		b"iptv-actualizeaza": _schimbare(iptv_actualizeaza),
-		b"iptv-fisier": FisierIptv(),
+		b"iptv-mac-new": _schimbare(lambda request: macNouIptv()),
+		b"iptv-update": _schimbare(iptv_actualizeaza),
+		b"iptv-file": FisierIptv(),
 		b"iptv-stalker-export": ExportStalker(),
-		b"iptv-sterge": _schimbare(iptv_sterge, True),
-		b"sursa-antete": _schimbare(sursa_antete),
-		b"iptv-optiuni": _schimbare(iptv_optiuni),
-		b"iptv-sursa-canale": _citire(iptv_sursa_canale),
-		b"iptv-sursa-porneste": _schimbare(iptv_sursa_porneste),
-		b"seriale": _citire(seriale),
-		b"seriale-reda": _schimbare(seriale_reda),
-		b"interfata-web-detalii": _citire(interfata_web),
+		b"iptv-delete": _schimbare(iptv_sterge, True),
+		b"source-headers": _schimbare(sursa_antete),
+		b"iptv-options": _schimbare(iptv_optiuni),
+		b"iptv-source-channels": _citire(iptv_sursa_canale),
+		b"iptv-source-start": _schimbare(iptv_sursa_porneste),
+		b"series": _citire(seriale),
+		b"series-play": _schimbare(seriale_reda),
+		b"interface-web-details": _citire(interfata_web),
 		b"iptv-4k": _citire(iptv_4k),
-		b"iptv-4k-porneste": _schimbare(iptv_4k_porneste),
-		b"iptv-4k-opreste": _schimbare(iptv_4k_opreste),
-		b"iptv-cont": _citire(iptv_cont),
-		b"iptv-arhiva": _citire(iptv_arhiva),
-		b"iptv-arhiva-porneste": _schimbare(iptv_arhiva_porneste),
-		b"interfata-web-actiune": _schimbare(interfata_web_actiune, True),
+		b"iptv-4k-start": _schimbare(iptv_4k_porneste),
+		b"iptv-4k-stop": _schimbare(iptv_4k_opreste),
+		b"iptv-account": _citire(iptv_cont),
+		b"iptv-archive": _citire(iptv_arhiva),
+		b"iptv-archive-start": _schimbare(iptv_arhiva_porneste),
+		b"interface-web-action": _schimbare(interfata_web_actiune, True),
 	}
 
 	def _pagina(sablon, cu_csrf=True):
@@ -1570,10 +1570,10 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 
 	pagini = {
 		b"dvb-i": _pagina(pagina_dvbi),
-		b"dvb-i-priveste": _pagina(pagina_dvbi_priveste, False),
+		b"dvb-i-watch": _pagina(pagina_dvbi_priveste, False),
 		b"mabr": _pagina(pagina_mabr),
 		b"iptv": _pagina(pagina_iptv),
-		b"interfata-web": _pagina(pagina_interfata_web),
+		b"interface-web": _pagina(pagina_interfata_web),
 		b"iptv-4k": _pagina(pagina_iptv_4k),
 	}
 	return api, pagini
@@ -1768,8 +1768,8 @@ PAGINA_DVBI = "<!DOCTYPE html>" + _CAP + "DVB-I: Configurare" + _STIL + """<h1>C
       <div class="rand"><label for="rezerva">Trecere singură pe internet când satelitul nu se recepționează</label>
         <select id="rezerva"><option value="1">Da</option><option value="0">Nu</option></select></div>
       <p class="nota">Canalul de satelit care are și adresă de internet în listele DVB-I trece singur pe internet când satelitul nu se recepționează și se întoarce pe satelit când semnalul revine.</p>
-      <p class="nota">Aceeași alegere se găsește în Meniu > Setări > Setări listă de canale: „Când canalul nu pornește, treci singur pe sursa DVB-I a postului”. Este pornită din fabrică și independentă de trecerea pe alt canal cu același nume.</p>
-      <p><a href="/setari?id=hds_lista_canale">Setări listă de canale</a></p>
+      <p class="nota">The same option is in Menu > Settings > Channel list settings: "When a channel fails to start, automatically switch to the station's DVB-I source". It is enabled by default and independent of switching to another channel with the same name.</p>
+      <p><a href="/settings?id=hds_lista_canale">Setări listă de canale</a></p>
     </section>
     <section class="card" id="cardListe">
       <h2>Listele țării</h2>
@@ -1842,7 +1842,7 @@ function arataListe(d){
   var bifa = function(x){
     var e = document.createElement("label"); e.className = "bifa";
     var c = document.createElement("input"); c.type = "checkbox"; c.checked = !!x.aleasa;
-    c.addEventListener("change", function(){ var q = new URLSearchParams(); q.set("lista", x.adresa); q.set("bifata", c.checked ? "1" : "0"); trimite("/api/dvb-i-seteaza", q); });
+    c.addEventListener("change", function(){ var q = new URLSearchParams(); q.set("lista", x.adresa); q.set("bifata", c.checked ? "1" : "0"); trimite("/api/dvb-i-set", q); });
     var s = document.createElement("span"); s.className = "dvbi-lista";
     var n = document.createElement("b"); n.textContent = x.lista || x.adresa; s.appendChild(n);
     var f = document.createElement("small"); f.textContent = "Furnizor: " + (x.furnizor || "?") + (x.proba ? " · listă de probă" : ""); s.appendChild(f);
@@ -1886,7 +1886,7 @@ function arataCanale(d){
     if(x.ascuns){ stare.appendChild(insigna("nu e în lista de canale", "slab gol")); }
     r.appendChild(stare);
     var b = document.createElement("a"); b.className = "dvbi-priveste"; b.textContent = "Privește"; b.target = "_blank"; b.rel = "noopener";
-    b.href = adresa("/dvb-i-priveste?id=" + encodeURIComponent(String(x.id))); r.appendChild(b);
+    b.href = adresa("/dvb-i-watch?id=" + encodeURIComponent(String(x.id))); r.appendChild(b);
     return r;
   };
   pune("canale", c.map(rand));
@@ -1925,13 +1925,13 @@ function arata(d){
   pune("predefinite", (d.predefinite || []).map(function(p){
     var l = document.createElement("label"); l.className = "bifa";
     var c = document.createElement("input"); c.type = "checkbox"; c.checked = !!p.bifata;
-    c.addEventListener("change", function(){ var q = new URLSearchParams(); q.set("predefinita", p.cheie); q.set("bifata", c.checked ? "1" : "0"); trimite("/api/dvb-i-seteaza", q); });
+    c.addEventListener("change", function(){ var q = new URLSearchParams(); q.set("predefinita", p.cheie); q.set("bifata", c.checked ? "1" : "0"); trimite("/api/dvb-i-set", q); });
     var s = document.createElement("span"); s.textContent = p.descriere + (p.tara ? " (" + p.tara + ")" : "");
     l.appendChild(c); l.appendChild(s); return l;
   }));
   var nuR = d.adrese_nu_raspund || {};
   var a = (d.url_uri || []).map(function(u, i){
-    return rand(nuR[u] ? u + " · " + nuR[u] : u, "Șterge", function(){ var q = new URLSearchParams(); q.set("index", String(i)); cuConfirmare("/api/dvb-i-sterge", q, dupa); });
+    return rand(nuR[u] ? u + " · " + nuR[u] : u, "Șterge", function(){ var q = new URLSearchParams(); q.set("index", String(i)); cuConfirmare("/api/dvb-i-delete", q, dupa); });
   });
   pune("adrese", a.length ? a : [gol("Nicio adresă proprie.")]);
 }
@@ -1949,18 +1949,18 @@ function citeste(){
     }
   }).catch(faraRaspuns);
 }
-function reincarca(){ trimite("/api/dvb-i-reincarca", new URLSearchParams()); }
+function reincarca(){ trimite("/api/dvb-i-reload", new URLSearchParams()); }
 ["activ", "rezerva", "toate_tarile", "liste_proba", "in_lista", "tara", "regiune"].forEach(function(id){
-  $(id).addEventListener("change", function(){ var q = new URLSearchParams(); q.set(id, $(id).value); trimite("/api/dvb-i-seteaza", q); });
+  $(id).addEventListener("change", function(){ var q = new URLSearchParams(); q.set(id, $(id).value); trimite("/api/dvb-i-set", q); });
 });
 $("reincarca").addEventListener("click", reincarca);
-$("incearca").addEventListener("click", function(){ trimite("/api/dvb-i-incearca", new URLSearchParams()); });
-$("registre").addEventListener("click", function(){ trimite("/api/dvb-i-registre", new URLSearchParams()); });
+$("incearca").addEventListener("click", function(){ trimite("/api/dvb-i-try", new URLSearchParams()); });
+$("registre").addEventListener("click", function(){ trimite("/api/dvb-i-registers", new URLSearchParams()); });
 $("adauga").addEventListener("click", function(){
   var u = $("url").value.trim();
   if(!u){ mesaj("Scrie întâi adresa listei.", true); return; }
   var q = new URLSearchParams(); q.set("adauga_url", u);
-  trimite("/api/dvb-i-seteaza", q).then(function(d){ if(d && d.result){ $("url").value = ""; } });
+  trimite("/api/dvb-i-set", q).then(function(d){ if(d && d.result){ $("url").value = ""; } });
 });
 citeste();
 setInterval(function(){ if(!CEAS){ citeste(); } }, 15000);""" + _SFARSIT
@@ -2003,7 +2003,7 @@ function arataCanal(c){
     return;
   }
   v.addEventListener("error", function(){
-    nuMerge(c.stare === "oprit_tara" ? "Televiziunea nu dă fluxul în țara din care vine cererea. În browser fluxul trece prin internetul acestui calculator sau telefon: aici ar trebui pornit un VPN cu o adresă din țara canalului." :
+    nuMerge(c.cod === 401 || c.cod === 403 ? "Serverul a refuzat accesul. Codul HTTP nu spune singur cauza refuzului." : c.stare === "oprit_tara" ? "Televiziunea nu dă fluxul în țara din care vine cererea. În browser fluxul trece prin internetul acestui calculator sau telefon: aici ar trebui pornit un VPN cu o adresă din țara canalului." :
       "Fluxul nu a pornit în browser. Adresa de mai jos se poate încerca într-un player, de pildă VLC.");
   });
   v.src = c.url;
@@ -2067,7 +2067,7 @@ function arata(d){
   if(semn === DATE){ return; }
   DATE = semn;
   var g = (d.grupuri || []).map(function(x, i){
-    return rand(x.text, "Șterge", function(){ var q = new URLSearchParams(); q.set("index", String(i)); cuConfirmare("/api/mabr-sterge", q, dupa); });
+    return rand(x.text, "Șterge", function(){ var q = new URLSearchParams(); q.set("index", String(i)); cuConfirmare("/api/mabr-delete", q, dupa); });
   });
   pune("grupuri", g.length ? g : [gol("Niciun grup adăugat de mână.")]);
 }
@@ -2083,13 +2083,13 @@ function citeste(){
   }).catch(faraRaspuns);
 }
 ["activ", "autodiscover"].forEach(function(id){
-  $(id).addEventListener("change", function(){ var q = new URLSearchParams(); q.set(id, $(id).value); trimite("/api/mabr-seteaza", q); });
+  $(id).addEventListener("change", function(){ var q = new URLSearchParams(); q.set(id, $(id).value); trimite("/api/mabr-set", q); });
 });
 $("adauga").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("adauga", $("grup").value.trim());
-  trimite("/api/mabr-seteaza", q).then(function(d){ if(d && d.result){ $("grup").value = ""; } });
+  trimite("/api/mabr-set", q).then(function(d){ if(d && d.result){ $("grup").value = ""; } });
 });
-$("cauta").addEventListener("click", function(){ trimite("/api/mabr-cauta", new URLSearchParams()); });
+$("cauta").addEventListener("click", function(){ trimite("/api/mabr-search", new URLSearchParams()); });
 citeste();""" + _SFARSIT
 
 
@@ -2114,7 +2114,7 @@ PAGINA_IPTV = "<!DOCTYPE html>" + _CAP + "IPTV" + _STIL + """<h1>IPTV</h1>
     <div class="rand"><label for="fel">Ce ai primit</label>
       <select id="fel"><option value="m3u">Playlist: o adresă sau un fișier de pe stick</option><option value="xtream">Cont: server, utilizator și parolă</option><option value="stalker">Portal: adresa portalului și adresa MAC</option><option value="demo">Listă demo: canale gratuite care permit asta</option></select></div>
     <div class="rand camp" data-fel="m3u"><label for="adresa">Adresa listei</label>
-      <input type="text" inputmode="url" id="adresa" data-hds-secret="1" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://"></div>
+      <input type="text" inputmode="url" id="adresa" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://"></div>
     <div class="rand camp" data-fel="xtream"><label for="server">Server</label>
       <input type="text" id="server" maxlength="512" autocomplete="off" placeholder="http://"></div>
     <div class="rand camp" data-fel="xtream"><label for="utilizator">Utilizator</label>
@@ -2132,6 +2132,7 @@ PAGINA_IPTV = "<!DOCTYPE html>" + _CAP + "IPTV" + _STIL + """<h1>IPTV</h1>
     <div class="rand" id="rNume"><label for="nume">Nume (opțional)</label>
       <input type="text" id="nume" maxlength="100" autocomplete="off"></div>
     <div class="rand" id="rPlayer"><label for="playerNou">Player în buchete</label><select id="playerNou"><option value="4097">4097 (implicit)</option><option value="5001">5001 (gstreamer)</option><option value="5002">5002 (exteplayer3)</option></select></div>
+    <div class="rand"><label for="epg_personal">Adresa ghidului (XMLTV)</label><input type="text" id="epg_personal" maxlength="2048" autocomplete="off"><small>Gol folosește ghidul furnizorului.</small></div>
     <div class="rand" id="rAgent"><label for="user_agent">Agent utilizator (opțional)</label>
       <input type="text" id="user_agent" maxlength="2048" autocomplete="off"></div>
     <div class="rand" id="rReferer"><label for="referer">Referer (opțional)</label>
@@ -2182,6 +2183,7 @@ PAGINA_IPTV = "<!DOCTYPE html>" + _CAP + "IPTV" + _STIL + """<h1>IPTV</h1>
     <p id="optiuniNume"></p>
     <div class="rand"><label for="optiuniPlayer">Player în buchete</label><select id="optiuniPlayer"><option value="4097">4097 (implicit)</option><option value="5001">5001 (gstreamer)</option><option value="5002">5002 (exteplayer3)</option></select></div>
     <div class="rand"><label for="optiuniPiconuri">Descarcă piconurile sursei</label><select id="optiuniPiconuri"><option value="0">Nu</option><option value="1">Da</option></select></div>
+    <div class="rand"><label for="optiuniEpg">Adresa ghidului (XMLTV)</label><input type="text" id="optiuniEpg" maxlength="2048" autocomplete="off"><small>Gol folosește ghidul furnizorului.</small></div>
     <p class="nota">Setările se aplică acestei surse. Piconurile existente se păstrează.</p>
     <p class="nota">Playerul ales trebuie să fie instalat pe receptor.</p>
     <div class="butoane"><button type="button" id="optiuniSalveaza">Salvează</button><button type="button" id="optiuniInchide">Închide</button></div>
@@ -2244,7 +2246,7 @@ function stareCont(id, incercari){
   if(CONT[id] && incercari === 0){ return; }
   CONT[id] = CONT[id] || {text: "", rau: false};
   var q = new URLSearchParams(); q.set("id", id);
-  cerere("/api/iptv-cont?" + q.toString()).then(function(d){
+  cerere("/api/iptv-account?" + q.toString()).then(function(d){
     if(d && d.asteapta && incercari < 12){ setTimeout(function(){ stareCont(id, incercari + 1); }, 1000); return; }
     if(!d || !d.text){ return; }
     CONT[id] = {text: d.text, rau: !!d.stare && d.stare !== "activ"};
@@ -2282,11 +2284,11 @@ function randSursa(x){
   }
   var a = el("button", "", "Actualizează");
   a.type = "button";
-  a.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("id", x.id); trimite("/api/iptv-actualizeaza", q); });
+  a.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("id", x.id); trimite("/api/iptv-update", q); });
   b.appendChild(a);
   var r = el("button", "rosu", "Șterge");
   r.type = "button";
-  r.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("id", x.id); cuConfirmare("/api/iptv-sterge", q, dupa); });
+  r.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("id", x.id); cuConfirmare("/api/iptv-delete", q, dupa); });
   b.appendChild(r);
   d.appendChild(b);
   return d;
@@ -2341,7 +2343,7 @@ function urmareste(){
       var r = d.rezultat;
       if(ASTEPT && r && !r.lucreaza){
         ASTEPT = null;
-        if(r.result){ mesaj("Gata. Canalele sunt în lista de canale, la Sateliți, pe rândul IPTV."); MAC_NOU_REV++; $("macVechi").textContent = ""; ["adresa", "server", "utilizator", "parola", "portal", "mac", "nume", "user_agent", "referer", "x_user_agent", "stb_type"].forEach(function(c){ $(c).value = ""; }); $("mac").value = d.mac_receptor || ""; $("playerNou").value = "4097"; }
+        if(r.result){ mesaj("Gata. Canalele sunt în lista de canale, la Sateliți, pe rândul IPTV."); MAC_NOU_REV++; $("macVechi").textContent = ""; ["epg_personal", "adresa", "server", "utilizator", "parola", "portal", "mac", "nume", "user_agent", "referer", "x_user_agent", "stb_type"].forEach(function(c){ $(c).value = ""; }); $("mac").value = d.mac_receptor || ""; $("playerNou").value = "4097"; }
         else { mesaj(r.message, true); }
       }
       dupa(d);
@@ -2369,7 +2371,7 @@ function arataListeM3u(d){
       buton.addEventListener("click", function(){
         var q = new URLSearchParams(); q.set("liste_m3u", "1"); q.set("jeton", x.jeton); q.set("da", b[0]);
         M3U_TURA++;
-        cerere("/api/iptv-optiuni", "POST", q).then(function(rez){ mesaj(rez.message, !rez.result); arataListeM3u(rez); }).catch(nimicNuRaspunde);
+        cerere("/api/iptv-options", "POST", q).then(function(rez){ mesaj(rez.message, !rez.result); arataListeM3u(rez); }).catch(nimicNuRaspunde);
       });
       r.appendChild(buton);
     });
@@ -2383,7 +2385,7 @@ function citesteListeM3u(){
 $("m3uAutomat").addEventListener("change", function(){
   var camp = this, q = new URLSearchParams(); q.set("liste_m3u", "1"); q.set("automat", camp.value);
   M3U_TURA++; camp.disabled = true;
-  cerere("/api/iptv-optiuni", "POST", q).then(function(d){ if(!d.result){ mesaj(d.message, true); } arataListeM3u(d); })
+  cerere("/api/iptv-options", "POST", q).then(function(d){ if(!d.result){ mesaj(d.message, true); } arataListeM3u(d); })
     .catch(nimicNuRaspunde).finally(function(){ camp.disabled = false; });
 });
 citesteListeM3u();
@@ -2395,24 +2397,24 @@ function citeste(){
   }).catch(faraRaspuns);
 }
 $("fel").addEventListener("change", function(){ MAC_NOU_REV++; arataCampuri(); });
-$("actualizeaza").addEventListener("click", function(){ trimite("/api/iptv-actualizeaza", new URLSearchParams()); });
+$("actualizeaza").addEventListener("click", function(){ trimite("/api/iptv-update", new URLSearchParams()); });
 $("adauga").addEventListener("click", function(){
   MAC_NOU_REV++;
   var f = $("fel").value, q = new URLSearchParams();
   q.set("fel", f); q.set("nume", $("nume").value.trim());
   if(f !== "demo" && $("playerNou").value !== "4097"){ q.set("player", $("playerNou").value); }  // 4097: sursa adaugata din nou isi pastreaza playerul
-  q.set("user_agent", $("user_agent").value.trim()); q.set("referer", $("referer").value.trim());
+  q.set("epg_personal", $("epg_personal").value.trim()); q.set("user_agent", $("user_agent").value.trim()); q.set("referer", $("referer").value.trim());
   document.querySelectorAll(".camp").forEach(function(r){
     if(r.getAttribute("data-fel") === f){ r.querySelectorAll("input").forEach(function(i){ q.set(i.id, i.id === "parola" ? i.value : i.value.trim()); }); }
   });
-  trimite("/api/iptv-adauga", q).then(function(d){ if(d && d.result && d.id){ ASTEPT = d.id; $("parola").value = ""; $("adresa").value = ""; urmareste(); } });
+  trimite("/api/iptv-add", q).then(function(d){ if(d && d.result && d.id){ ASTEPT = d.id; $("parola").value = ""; $("adresa").value = ""; urmareste(); } });
 });
 $("fisierAdrese").addEventListener("change", function(){
   var f = this.files && this.files[0], el = this;
   if(!f){ return; }
   if(f.size > __MAX_FISIER__){ mesaj("Fișierul e prea mare pentru pagina web. Pune-l pe un stick sau prin FTP în /etc/enigma2: receptorul îl ia singur.", true); el.value = ""; return; }
   var r = new FileReader();
-  r.onload = function(){ var q = new URLSearchParams(); q.set("text", String(r.result || "")); q.set("nume", f.name || ""); trimite("/api/iptv-fisier", q).then(function(d){ el.value = ""; if(d && d.result){ urmareste(); } }); };
+  r.onload = function(){ var q = new URLSearchParams(); q.set("text", String(r.result || "")); q.set("nume", f.name || ""); trimite("/api/iptv-file", q).then(function(d){ el.value = ""; if(d && d.result){ urmareste(); } }); };
   r.onerror = function(){ mesaj("Fișierul nu s-a putut citi.", true); el.value = ""; };
   r.readAsText(f);
 });
@@ -2445,7 +2447,7 @@ function formularStalker(date){
 }
 function pregatesteStalker(text, nume, tura){
   var q = new URLSearchParams(); q.set("tip", "surse"); q.set("pas", "citeste"); q.set("text", text); q.set("nume", nume);
-  cerere("/api/iptv-fisier", "POST", q).then(function(d){
+  cerere("/api/iptv-file", "POST", q).then(function(d){
     if(tura !== STALKER_TURA){ return; }
     if(d.ocupat){ STALKER_TIMER=setTimeout(function(){ if(tura === STALKER_TURA){ pregatesteStalker(text,nume,tura); } },500); return; }
     $("stalkerRezumat").textContent = d.message || "";
@@ -2506,7 +2508,7 @@ $("stalkerAdauga").addEventListener("click", function(){
   q.set("completari", corecturiStalker());
   function gata(d){
     if(d.ocupat && tura === STALKER_TURA){
-      STALKER_TIMER=setTimeout(function(){ cerere("/api/iptv-fisier","POST",q).then(gata).catch(esec); },500);
+      STALKER_TIMER=setTimeout(function(){ cerere("/api/iptv-file","POST",q).then(gata).catch(esec); },500);
       return;
     }
     STALKER_OCUPAT = false;
@@ -2518,7 +2520,7 @@ $("stalkerAdauga").addEventListener("click", function(){
     } else { formularStalker(d.incomplete); $("stalkerAdauga").disabled = false; }
   }
   function esec(){ STALKER_OCUPAT = false; $("stalkerAdauga").disabled = STALKER_TEXT === null; nimicNuRaspunde(); }
-  cerere("/api/iptv-fisier", "POST", q).then(gata).catch(esec);
+  cerere("/api/iptv-file", "POST", q).then(gata).catch(esec);
 });
 $("stalkerExport").addEventListener("click", function(){
   var b = this; b.disabled = true;
@@ -2572,11 +2574,11 @@ async function ruleazaTransfer(transfer, tura, pas){
       q.set("pas",pas); q.set("tip","surse");
       q.set("meta",JSON.stringify(e.meta));
       q.set("text",JSON.stringify(e.meta));
-      var d=e.n ? await trimiteListaTransfer(transfer.f,e,tura,pas) : await cerere("/api/iptv-fisier","POST",q);
+      var d=e.n ? await trimiteListaTransfer(transfer.f,e,tura,pas) : await cerere("/api/iptv-file","POST",q);
       while(d.ocupat && tura === STALKER_TURA){
         await new Promise(function(gata){ setTimeout(gata,500); });
         if(tura !== STALKER_TURA){ return; }
-        d=await cerere("/api/iptv-fisier","POST",q);
+        d=await cerere("/api/iptv-file","POST",q);
       }
       if(!d.result || !d.import_stalker || (!d.amprenta_transfer && !(d.import_stalker.neacceptate || []).length) || (d.incomplete || []).length){ throw Error(); }
       if(i === 0){ total=d.import_stalker.total; maxim=d.import_stalker.maxim; libere=Math.max(0,maxim-total); }
@@ -2615,25 +2617,25 @@ async function trimiteListaTransfer(f,e,tura,pas){
       var sir="";
       for(var k=0;k<b.length;k+=8192){ sir+=String.fromCharCode.apply(null,b.subarray(k,k+8192)); }
       var q=new URLSearchParams({tip:"transfer_bucata",pas:pas,meta:JSON.stringify(e.meta),jeton:jeton,pozitie:String(pos),text:btoa(sir)});
-      d=await cerere("/api/iptv-fisier","POST",q);
+      d=await cerere("/api/iptv-file","POST",q);
       while(d.ocupat && tura === STALKER_TURA){
         await new Promise(function(gata){setTimeout(gata,500);});
         if(tura !== STALKER_TURA){ throw Error(); }
-        d=await cerere("/api/iptv-fisier","POST",q);
+        d=await cerere("/api/iptv-file","POST",q);
       }
       if(!d.result){ throw Error(); }
       jeton=d.jeton || "";
     }
     return d;
   } finally {
-    if(jeton){ await cerere("/api/iptv-fisier","POST",new URLSearchParams({tip:"transfer_bucata",pas:"anuleaza",jeton:jeton})); }
+    if(jeton){ await cerere("/api/iptv-file","POST",new URLSearchParams({tip:"transfer_bucata",pas:"anuleaza",jeton:jeton})); }
   }
 }
 function faMac(camp, vechi, buton, valid){
   if(buton.disabled){ return; }
   var initial = camp.value;
   buton.disabled = true;
-  trimite("/api/iptv-mac-nou", new URLSearchParams()).then(function(d){
+  trimite("/api/iptv-mac-new", new URLSearchParams()).then(function(d){
     if(d && d.result && valid() && camp.value === initial){
       if(!vechi.textContent && initial){ vechi.textContent = "Adresa de dinainte:" + " " + initial; }
       camp.value = d.mac;
@@ -2696,11 +2698,11 @@ function arataGrupe(d){
 }
 function schimbaGrupe(k, v){
   var q = new URLSearchParams(); q.set("id", GRUPE_ID); q.set(k, v);
-  return trimite("/api/iptv-grupe-schimba", q).then(function(d){ if(d && d.result){ arataGrupe(d); } });
+  return trimite("/api/iptv-groups-change", q).then(function(d){ if(d && d.result){ arataGrupe(d); } });
 }
 function deschideGrupe(x){
   GRUPE_ID = x.id; $("grupeTitlu").textContent = "Grupele" + ": " + x.nume;
-  cerere("/api/iptv-grupe?id=" + encodeURIComponent(x.id)).then(function(d){ if(d && d.result){ arataGrupe(d); } });
+  cerere("/api/iptv-groups?id=" + encodeURIComponent(x.id)).then(function(d){ if(d && d.result){ arataGrupe(d); } });
   $("cardGrupe").classList.remove("ascuns"); $("cardGrupe").scrollIntoView({block:"start",behavior:"smooth"});
 }
 $("grupeInchide").addEventListener("click", function(){ $("cardGrupe").classList.add("ascuns"); GRUPE_ID = ""; });
@@ -2709,15 +2711,15 @@ $("grupeAscunde").addEventListener("click", function(){ schimbaGrupe("tot", "asc
 $("grupeArata").addEventListener("click", function(){ schimbaGrupe("tot", "arata"); });
 var OPTIUNI_ID = "";
 function deschideOptiuni(x){
-  OPTIUNI_ID = x.id; $("optiuniNume").textContent = x.nume;
+  OPTIUNI_ID = x.id; $("optiuniNume").textContent = x.nume; $("optiuniEpg").value = x.epg_personal || "";
   $("optiuniPlayer").value = x.player || "4097"; $("optiuniPiconuri").value = x.piconuri ? "1" : "0";
   $("cardOptiuni").classList.remove("ascuns"); $("cardOptiuni").scrollIntoView({block:"start",behavior:"smooth"});
 }
 $("optiuniInchide").addEventListener("click", function(){ $("cardOptiuni").classList.add("ascuns"); OPTIUNI_ID = ""; });
 $("optiuniSalveaza").addEventListener("click", function(){
   if(!OPTIUNI_ID){ return; }
-  var q = new URLSearchParams(); q.set("id", OPTIUNI_ID); q.set("player", $("optiuniPlayer").value); q.set("piconuri", $("optiuniPiconuri").value);
-  trimite("/api/iptv-optiuni", q).then(function(d){ if(d && d.result){ $("optiuniInchide").click(); } });
+  var q = new URLSearchParams(); q.set("epg_personal", $("optiuniEpg").value.trim()); q.set("id", OPTIUNI_ID); q.set("player", $("optiuniPlayer").value); q.set("piconuri", $("optiuniPiconuri").value);
+  trimite("/api/iptv-options", q).then(function(d){ if(d && d.result){ $("optiuniInchide").click(); } });
 });
 function deschideAntete(x){
   ANTETE_ID = x.id; $("anteteTitlu").textContent = "Antetele sursei" + ": " + x.nume;
@@ -2735,11 +2737,11 @@ $("anteteSalveaza").addEventListener("click", function(){
     if($("anteteIdentitateImplicit").checked || $("anteteXAgent").value.trim()){ q.set("x_user_agent", $("anteteXAgent").value.trim()); }
     if($("anteteIdentitateImplicit").checked || $("anteteTip").value.trim()){ q.set("stb_type", $("anteteTip").value.trim()); }
   }
-  trimite("/api/sursa-antete", q).then(function(d){ if(d && d.result){ $("anteteInchide").click(); } });
+  trimite("/api/source-headers", q).then(function(d){ if(d && d.result){ $("anteteInchide").click(); } });
 });
 var CT = null, CT_TURA = 0;
 function deschideCont(x){
-  if(x.neconectata){ var q = new URLSearchParams(); q.set("id", x.id); trimite("/api/iptv-actualizeaza", q); }
+  if(x.neconectata){ var q = new URLSearchParams(); q.set("id", x.id); trimite("/api/iptv-update", q); }
   CT = {id:x.id, nume:x.nume, fel:x.fel, filme:x.filme_sursa || 0, canale:x.canale_text || "", drum:[], pagina:null};
   $("contText").value = ""; $("cardCont").classList.remove("ascuns");
   $("cardCont").scrollIntoView({block:"start",behavior:"smooth"});
@@ -2760,7 +2762,7 @@ function faraRaspunsCont(tura){ if(CT && tura === CT_TURA){ $("contNota").textCo
 function cerereCanale(q, gata){
   var tura = incarcareCont(); q.set("id", CT.id);
   (function una(n){
-    cerere("/api/iptv-sursa-canale?" + q.toString()).then(function(d){
+    cerere("/api/iptv-source-channels?" + q.toString()).then(function(d){
       if(!CT || tura !== CT_TURA){ return; }
       if(d.asteapta && n < 120){ setTimeout(function(){ una(n + 1); }, 500); return; }
       if(!d.result){ $("contNota").textContent = d.message || ""; return; }
@@ -2800,7 +2802,7 @@ function canaleCont(i, de_la){
     listaCont((d.canale || []).map(function(c){
       return rand(c.nume, "Pornește pe televizor", function(){
         var p = new URLSearchParams(); p.set("id", CT.id); p.set("cheie", c.cheie);
-        cerere("/api/iptv-sursa-porneste", "POST", p).then(function(r){ mesaj(r.message, !r.result); }).catch(nimicNuRaspunde);
+        cerere("/api/iptv-source-start", "POST", p).then(function(r){ mesaj(r.message, !r.result); }).catch(nimicNuRaspunde);
       });
     }));
   });
@@ -2842,7 +2844,7 @@ function sezoaneCont(t){
 function redaCont(t, extra){
   var q = new URLSearchParams(); q.set("id", CT.id); q.set("cheie", t.cheie); q.set("de_la", "1"); q.set("nume", t.nume || ""); q.set("poza", t.poza || "");
   Object.keys(extra).forEach(function(k){ q.set(k, extra[k]); });
-  cerere("/api/vod-reda", "POST", q).then(function(r){ mesaj(r.message, !r.result); }).catch(nimicNuRaspunde);
+  cerere("/api/vod-play", "POST", q).then(function(r){ mesaj(r.message, !r.result); }).catch(nimicNuRaspunde);
 }
 $("contInapoi").addEventListener("click", function(){
   if(!CT){ return; }
@@ -2859,7 +2861,7 @@ $("contPrecedenta").addEventListener("click", function(){ var p = CT && CT.pagin
 $("contUrmatoarea").addEventListener("click", function(){ var p = CT && CT.pagina; if(p && p.de_la + PE_PAGINA < p.toate){ canaleCont(p.grupa, p.de_la + PE_PAGINA); } });
 var ARHIVA = "";
 function arhiva(incercari){
-  cerere("/api/iptv-arhiva").then(function(d){
+  cerere("/api/iptv-archive").then(function(d){
     if(d.asteapta){ if(incercari < 20){ setTimeout(function(){ arhiva(incercari + 1); }, 1000); } return; }
     var card = $("cardArhiva");
     if(!d.canal){ card.classList.add("ascuns"); ARHIVA = ""; return; }
@@ -2872,7 +2874,7 @@ function arhiva(incercari){
       if(p.descriere){ s.appendChild(document.createElement("br")); s.appendChild(el("small", "", p.descriere)); }
       r.appendChild(s);
       var b = el("button", "", "Pornește pe televizor"); b.type = "button";
-      b.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("canal", ARHIVA); q.set("i", String(i)); trimite("/api/iptv-arhiva-porneste", q); });
+      b.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("canal", ARHIVA); q.set("i", String(i)); trimite("/api/iptv-archive-start", q); });
       r.appendChild(b);
       return r;
     });
@@ -2889,7 +2891,7 @@ PAGINA_INTERFATA_WEB = "<!DOCTYPE html>" + _CAP + "Interfața web" + _STIL + """
 <div id="continut" class="ascuns">
   <section class="card">
     <h2>Pornire și port</h2>
-    <div class="rand"><label for="activ">Activează HdsWebControl</label>
+    <div class="rand"><label for="activ">Enable the web interface</label>
       <select id="activ"><option value="1">Da</option><option value="0">Nu</option></select></div>
     <div class="rand"><label for="port">Port TCP</label>
       <input type="number" id="port" min="80" max="65535" step="1" inputmode="numeric"></div>
@@ -2905,18 +2907,19 @@ PAGINA_INTERFATA_WEB = "<!DOCTYPE html>" + _CAP + "Interfața web" + _STIL + """
       <select id="aplicatii"><option value="0">Nu</option><option value="1">Da</option></select></div>
     <div class="rand"><label for="aplicatiiAfara">Acces din afara casei</label>
       <select id="aplicatiiAfara"><option value="0">Nu</option><option value="1">Da</option></select></div>
-    <p class="nota" id="aplicatiiNota" data-hds-secret="1"></p>
+    <p class="nota" id="aplicatiiNota"></p>
     <div class="butoane"><button type="button" class="ascuns" id="arataParola">Arată parola</button>
       <button type="button" class="ascuns" id="parolaAplicatii">Parolă nouă pentru aplicații</button></div>
   </section>
   <section class="card">
     <h2>Browsere conectate</h2>
+    <p><a href="/terminal">Terminal</a></p>
     <div id="browsere"></div>
     <div class="butoane"><button type="button" class="rosu" id="deconecteaza">Deconectează browserele</button></div>
   </section>
   <section class="card">
     <h2>Cheia pentru scripturi</h2>
-    <div class="status-linie"><span>Cheia</span><span id="cheie" data-hds-secret="1"></span></div>
+    <div class="status-linie"><span>Cheia</span><span id="cheie"></span></div>
     <p class="nota">Doar pentru programatori. Browserul obișnuit nu are nevoie de ea. Cheia se vede întreagă mai sus.</p>
     <div class="butoane"><button type="button" id="arataCheie">Arată cheia</button>
       <button type="button" class="rosu" id="cheieNoua">Cheie nouă pentru panoul web</button></div>
@@ -2958,7 +2961,7 @@ function arata(d){
 function aCheie(d){ return d.cheie || (A && A.cheie) || ""; }
 function arataAcces(a){
   $("cheie").textContent = a.cheie || CHEIE || NEARATATA;
-  $("parolaLocala").textContent = a.parola_web ? "Ai pus parolă pentru interfața web: browserele și aplicațiile din casă o cer. O scoți sau o schimbi în Parola receptorului (/acces-ssh)." : "Din rețeaua de acasă nu se cere nici cod, nici parolă. O parolă (una singură, pentru tot) pui numai dacă vrei, în Parola receptorului (/acces-ssh).";
+  $("parolaLocala").textContent = a.parola_web ? "Ai pus parolă pentru interfața web: browserele și aplicațiile din casă o cer. O scoți sau o schimbi în Parola receptorului (/ssh-access)." : "Din rețeaua de acasă nu se cere nici cod, nici parolă. O parolă (una singură, pentru tot) pui numai dacă vrei, în Parola receptorului (/ssh-access).";
   $("aplicatii").value = a.aplicatii ? "1" : "0";
   $("aplicatiiAfara").value = a.aplicatii_afara ? "1" : "0";
   // la cate secunde cere prima pagina imaginea ecranului (0 = oprita; plugin.intervalCaptura)
@@ -2978,11 +2981,11 @@ function arataAcces(a){
   $("arataParola").classList.toggle("ascuns", !a.aplicatii);
   $("arataParola").textContent = PAROLA ? "Ascunde parola" : "Arată parola";
 }
-// parola pentru aplicatii si cheia pentru scripturi: numai la butoanele Arată (POST /api/interfata-web-secrete)
+// parola pentru aplicatii si cheia pentru scripturi: numai la butoanele Arată (POST /api/interface-web-secrets)
 function secret(ce, gata){
   var s = SECRETE[ce], tura = ++s.tura;
   var q = new URLSearchParams(); q.set("ce", ce);
-  cerere("/api/interfata-web-secrete", "POST", q).then(function(d){
+  cerere("/api/interface-web-secrets", "POST", q).then(function(d){
     if(PLECATA || tura !== s.tura){ return; }
     if(!d.result){ mesaj(d.message, true); return; }
     gata(d);
@@ -2992,14 +2995,14 @@ function secret(ce, gata){
   }).catch(nimicNuRaspunde);
 }
 function citesteAcces(){
-  return cerere("/api/interfata-web").then(function(a){ if(a.result){ arataAcces(a); } });
+  return cerere("/api/interface-web").then(function(a){ if(a.result){ arataAcces(a); } });
 }
 function dupa(d){
   if(d && d.browsere){ arata(d); }
   if(d && d.result && d.reincarca){ ascundeSecret("cheie"); setTimeout(function(){ location.reload(); }, 1500); }
 }
 function citeste(){
-  return cerere("/api/interfata-web-detalii").then(function(d){
+  return cerere("/api/interface-web-details").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi setările."; return; }
     arataPagina(); arata(d); return citesteAcces();
   }).catch(faraRaspuns);
@@ -3011,26 +3014,26 @@ function actiune(fapta, valoare){
 $("activ").addEventListener("change", function(){
   if($("activ").value === "1"){
     mesaj("Se salvează...");
-    cerere("/api/interfata-web-actiune", "POST", actiune("activ", "1")).then(function(d){ mesaj(d.message, !d.result); dupa(d); }).catch(nimicNuRaspunde);
+    cerere("/api/interface-web-action", "POST", actiune("activ", "1")).then(function(d){ mesaj(d.message, !d.result); dupa(d); }).catch(nimicNuRaspunde);
   } else {
     $("activ").value = "1";
-    cuConfirmare("/api/interfata-web-actiune", actiune("activ", "0"), dupa);
+    cuConfirmare("/api/interface-web-action", actiune("activ", "0"), dupa);
   }
 });
-$("schimbaPort").addEventListener("click", function(){ cuConfirmare("/api/interfata-web-actiune", actiune("port", $("port").value.trim()), dupa); });
+$("schimbaPort").addEventListener("click", function(){ cuConfirmare("/api/interface-web-action", actiune("port", $("port").value.trim()), dupa); });
 ["aplicatii", "aplicatiiAfara", "capturaInterval"].forEach(function(id){
   var cheie = {aplicatii: "aplicatii", aplicatiiAfara: "aplicatii_afara", capturaInterval: "captura_interval"}[id];
   $(id).addEventListener("change", function(){
     var q = new URLSearchParams(); q.set(cheie, $(id).value);
     mesaj("Se salvează...");
-    cerere("/api/interfata-web-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteAcces(); }).catch(nimicNuRaspunde);
+    cerere("/api/interface-web-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteAcces(); }).catch(nimicNuRaspunde);
   });
 });
 $("parolaAplicatii").addEventListener("click", function(){
   if(!confirm("Faci o parolă nouă pentru aplicații? Din afara casei, aplicațiile care o folosesc pe cea veche nu mai primesc răspuns până nu scrii în ele parola nouă.")){ return; }
   ascundeSecret("parola");
   var q = new URLSearchParams(); q.set("parola_aplicatii_noua", "1");
-  cerere("/api/interfata-web-seteaza", "POST", q).then(function(d){ ascundeSecret("parola"); mesaj(d.message, !d.result); citesteAcces(); }).catch(nimicNuRaspunde);
+  cerere("/api/interface-web-set", "POST", q).then(function(d){ ascundeSecret("parola"); mesaj(d.message, !d.result); citesteAcces(); }).catch(nimicNuRaspunde);
 });
 $("arataParola").addEventListener("click", function(){
   if(PAROLA){ ascundeSecret("parola"); return; }
@@ -3040,8 +3043,8 @@ $("arataCheie").addEventListener("click", function(){
   if(CHEIE){ ascundeSecret("cheie"); return; }
   secret("cheie", function(d){ CHEIE = d.cheie || ""; if(D){ arata(D); } });
 });
-$("deconecteaza").addEventListener("click", function(){ cuConfirmare("/api/interfata-web-actiune", actiune("deconecteaza"), dupa); });
-$("cheieNoua").addEventListener("click", function(){ cuConfirmare("/api/interfata-web-actiune", actiune("cheie"), dupa); });
+$("deconecteaza").addEventListener("click", function(){ cuConfirmare("/api/interface-web-action", actiune("deconecteaza"), dupa); });
+$("cheieNoua").addEventListener("click", function(){ cuConfirmare("/api/interface-web-action", actiune("cheie"), dupa); });
 citeste();""" + _SFARSIT
 
 
@@ -3087,7 +3090,7 @@ TEXTE_PAGINA = {
 		N_("Trecere singură pe internet când satelitul nu se recepționează"),
 		N_("Da"),
 		N_("Nu"),
-		N_("Aceeași alegere se găsește în Meniu > Setări > Setări listă de canale: „Când canalul nu pornește, treci singur pe sursa DVB-I a postului”. Este pornită din fabrică și independentă de trecerea pe alt canal cu același nume."),
+		N_("The same option is in Menu > Settings > Channel list settings: \"When a channel fails to start, automatically switch to the station's DVB-I source\". It is enabled by default and independent of switching to another channel with the same name."),
 		N_("Setări listă de canale"),
 		N_("Canalul de satelit care are și adresă de internet în listele DVB-I trece singur pe internet "
 			"când satelitul nu se recepționează și se întoarce pe satelit când semnalul revine."),
@@ -3110,6 +3113,7 @@ TEXTE_PAGINA = {
 		N_("Bifa pornește sau oprește o listă, ca OK pe televizor."),
 		N_("Adrese proprii"),
 		N_("Adresă nouă (http:// sau https://)"),
+		N_("Adresa ghidului (XMLTV)"), N_("Gol folosește ghidul furnizorului."),
 		N_("Adaugă adresa"),
 		N_("Pe televizor, ALBASTRU deschide direct tastatura."),
 		N_("Aceleași setări sunt pe televizor, în __DRUM_MENIU__."),
@@ -3191,7 +3195,7 @@ TEXTE_PAGINA = {
 		N_("Interfața web"),
 		N_("Interfața web HD Satelit"),
 		N_("Pornire și port"),
-		N_("Activează HdsWebControl"),
+		N_("Enable the web interface"),
 		N_("Port TCP"),
 		N_("Schimbă portul"),
 		# 0.7.5 (SCR): la cate secunde cere prima pagina imaginea ecranului (1-10 s raman "N s")
@@ -3349,9 +3353,9 @@ TEXTE_PAGINA = {
 		# 0.7.4 (lotul h2 al traducerilor): textele sablonului care lipseau din lista
 		N_("(se arată la buton)"),
 		N_("Ai pus parolă pentru interfața web: browserele și aplicațiile din casă o cer. O scoți sau o "
-			"schimbi în Parola receptorului (/acces-ssh)."),
+			"schimbi în Parola receptorului (/ssh-access)."),
 		N_("Din rețeaua de acasă nu se cere nici cod, nici parolă. O parolă (una singură, pentru tot) pui "
-			"numai dacă vrei, în Parola receptorului (/acces-ssh)."),
+			"numai dacă vrei, în Parola receptorului (/ssh-access)."),
 		N_("Aplicații de telefon: și acasă scrii utilizatorul root și parola ta (pusă în Parola "
 			"receptorului)."),
 		# 0.7.5 (PRB, 14.11.2026): textele sablonului care lipseau din lista
@@ -3413,8 +3417,8 @@ function citeste(){
     arataPagina(); arata(d);
   }).catch(faraRaspuns);
 }
-$("porneste").addEventListener("click", function(){ trimite("/api/iptv-4k-porneste"); });
-$("opreste").addEventListener("click", function(){ trimite("/api/iptv-4k-opreste"); });
+$("porneste").addEventListener("click", function(){ trimite("/api/iptv-4k-start"); });
+$("opreste").addEventListener("click", function(){ trimite("/api/iptv-4k-stop"); });
 citeste();""" + _SFARSIT
 
 

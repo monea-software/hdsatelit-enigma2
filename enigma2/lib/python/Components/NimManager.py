@@ -383,14 +383,93 @@ class SecConfigure:
 		print("link tuner", nim1, "to tuner", nim2)
 		if nim2 == (nim1 - 1):
 			self.linkInternally(nim1)
-		legatura = sec.setTunerLinked(nim1, nim2)
+		# Fiecare tuner are un singur urmator in nucleu. Un set FBC se leaga in lant.
+		nod = nim2
+		pe_slot = {t.slot: t for t in self.NimManager.nim_slots}
+		sursa, tinta = pe_slot.get(nim1), pe_slot.get(nim2)
+		set_id = getattr(sursa, "fbc_set_id", None)
+		if set_id is not None and set_id >= 0 and getattr(tinta, "fbc_set_id", None) == set_id:
+			urmator = getattr(self, "hdsUrmator", {})
+			vazute = {nim1}
+			while nod in urmator:
+				if nod in vazute:
+					print("[HdsFbc] legatura circulara refuzata: %d spre %d" % (nim1, nim2))
+					return
+				vazute.add(nod)
+				nod = urmator[nod]
+			if nod in vazute:
+				return
+		legatura = sec.setTunerLinked(nim1, nod)
 		if legatura in (0, None):
+			# urmatorul din lantul nucleului (sec.cpp setTunerLinked tine un singur LINKED_NEXT_PTR pe tuner)
+			urmator = getattr(self, "hdsUrmator", None)
+			if urmator is not None:
+				urmator[nod] = nim1
 			from Components.HdsFbc import ruteaza
 			try:
-				ruteaza(self.NimManager.nim_slots, nim1, self.getRoot(nim1, nim2))
+				# mufa e a capului fizic (HdsFbc.capulLantului: se opreste la al doilea cablu, "equal to"); fara FBC, getRoot
+				radacina = self.hdsCapFbc(nim1)
+				ruteaza(self.NimManager.nim_slots, nim1, self.getRoot(nim1, nim2) if radacina is None else radacina)
 			except (ValueError, KeyError, IndexError) as eroare:
 				print("[HdsFbc] legatura %d spre %d nu are radacina valida: %s" %
 					(nim1, nim2, eroare))
+
+	def hdsCapFbc(self, slotid):
+		"""Radacina FBC a carei mufa o foloseste tunerul legat `slotid` (Components/HdsFbc.capulLantului), sau None."""
+		from Components.HdsFbc import capulLantului
+
+		def mod(s):
+			try:
+				return self.NimManager.getNimConfig(s).configMode.value
+			except (KeyError, IndexError, AttributeError):
+				return None
+
+		def legatDe(s):
+			try:
+				return int(self.NimManager.getNimConfig(s).connectedTo.value)
+			except (KeyError, IndexError, AttributeError, TypeError, ValueError):
+				return None
+
+		def legatUnicable(s):
+			try:
+				avansat = self.NimManager.getNimConfig(s).advanced
+				if avansat.unicableconnected.value:
+					return int(avansat.unicableconnectedTo.value)
+			except (KeyError, IndexError, AttributeError, TypeError, ValueError):
+				pass
+			return None
+
+		return capulLantului(self.NimManager.nim_slots, slotid, mod, legatDe, legatUnicable)
+
+	def hdsCapLegareFbc(self, slotid):
+		"""Capul de care se leaga in nucleu un demodulator legat pus "equal to" / "second cable", sau None. Nu un cap
+		"second cable of motorized LNB": legat de el, demodulatorul ar trimite comanda de motor pe al doilea cablu (in sec.cpp
+		numai tunerul cu SATPOS_DEPENDS_PTR propriu le opreste); acolo ramane ca pana acum."""
+		cap = self.hdsCapFbc(slotid)
+		if cap is None or self.NimManager.getNimConfig(cap).configMode.value == "satposdepends":
+			return None
+		return cap
+
+	def hdsLeagaFbc(self, sec, slotid):
+		"""Demodulatorul FBC legat `slotid` pus "equal to" / "second cable of motorized LNB" (HdsFbc.legatInNucleu): legat
+		in nucleu la coada lantului capului lui, ca un "loopthrough", apoi pus pe mufa capului. La coada, nu de cap: sec.cpp
+		tine un singur urmator pe tuner, iar canTune si closeFrontend vad lantul numai asa. Intoarce capul sau None."""
+		cap = self.hdsCapLegareFbc(slotid)
+		if cap is None:
+			return None
+		coada, vazute = cap, set([cap])
+		while coada in self.hdsUrmator and self.hdsUrmator[coada] not in vazute:
+			coada = self.hdsUrmator[coada]
+			vazute.add(coada)
+		print("[HdsFbc] tunerul %s (%s) legat in nucleu de %s, pe mufa lui %s" % (chr(ord("A") + slotid),
+			self.NimManager.getNimConfig(slotid).configMode.value, chr(ord("A") + coada), chr(ord("A") + cap)))
+		legatura = sec.setTunerLinked(slotid, coada)
+		if legatura not in (0, None):
+			return None
+		self.hdsUrmator[coada] = slotid
+		from Components.HdsFbc import ruteaza
+		ruteaza(self.NimManager.nim_slots, slotid, cap)
+		return cap
 		
 	def getRoot(self, slotid, connto):
 		visited = []
@@ -402,6 +481,18 @@ class SecConfigure:
 		return connto
 
 	def update(self):
+		if hdsFbcOcupat():
+			if getattr(self, 'hdsFbcReconfig', None) is None:
+				from enigma import eTimer
+				self.hdsFbcReconfig = eTimer()
+				self.hdsFbcReconfig.callback.append(self.hdsReincearcaFbc)
+				print('[NimManager] FBC reconfiguration deferred until active leases are released')
+			self.hdsFbcReconfig.start(2000, True)
+			return False
+		if getattr(self, 'hdsFbcReconfig', None) is not None:
+			self.hdsFbcReconfig.stop()
+			self.hdsFbcReconfig.callback.remove(self.hdsReincearcaFbc)
+			self.hdsFbcReconfig = None
 		sec = secClass.getInstance()
 		self.configuredSatellites = set()
 		self.hdsLocStabilit = self.hdsLocStabilitCitit()
@@ -420,10 +511,14 @@ class SecConfigure:
 		self.linked = { }
 		self.satposdepends = { }
 		self.equal = { }
+		self.hdsUrmator = { }
 
 		nim_slots = self.NimManager.nim_slots
-		from Components.HdsFbc import ruteazaIndependente
+		from Components.HdsFbc import ruteazaIndependente, legatInNucleu
 		ruteazaIndependente(nim_slots)
+		# demodulatoarele FBC legate (C..H) puse "equal to" / "second cable", cu capul in acelasi set: legate in nucleu
+		hds_fbc_legate = [slot.slot for slot in nim_slots if slot.isCompatible("DVB-S")
+			and legatInNucleu(slot, slot.config.configMode.value) and self.hdsCapLegareFbc(slot.slot) is not None]
 
 		used_nim_slots = [ ]
 
@@ -442,7 +537,13 @@ class SecConfigure:
 			if slot.isCompatible("DVB-S"):
 				# save what nim we link to/are equal to/satposdepends to.
 				# this is stored in the *value* (not index!) of the config list
-				if nim.configMode.value == "equal":
+				if x in hds_fbc_legate:
+					# LNB-urile radacinii il primesc in masca (ca un loopthrough); legatura din nucleu se face la sfarsit
+					connto = self.getRoot(x, int(nim.connectedTo.value))
+					if connto not in self.linked:
+						self.linked[connto] = []
+					self.linked[connto].append(x)
+				elif nim.configMode.value == "equal":
 					connto = self.getRoot(x, int(nim.connectedTo.value))
 					if connto not in self.equal:
 						self.equal[connto] = []
@@ -468,7 +569,7 @@ class SecConfigure:
 				print("slot: " + str(x) + " configmode: " + str(nim.configMode.value))
 				if slot.isFBCLink() and nim.configMode.value == "advanced" and hdsEroareFbc(self.NimManager, x):
 					continue
-				if nim.configMode.value in ( "loopthrough", "satposdepends", "nothing" ):
+				if nim.configMode.value in ( "loopthrough", "satposdepends", "nothing", "automatic" ) or x in hds_fbc_legate:
 					pass
 				else:
 					sec.setSlotNotLinked(x)
@@ -533,6 +634,14 @@ class SecConfigure:
 								diseqc13V = nim.diseqc13V.value)
 					elif nim.configMode.value == "advanced": #advanced config
 						self.updateAdvanced(sec, x)
+		# dupa toate legaturile omului (loopthrough, Unicable legat), ca fiecare sa intre la coada lantului, nu peste el
+		for x in hds_fbc_legate:
+			self.hdsLeagaFbc(sec, x)
+		manager = eDVBResourceManager.getInstance()
+		if hasattr(manager, 'setHdsFbcAuto'):
+			for slot in nim_slots:
+				roots = hdsRadaciniAuto(self.NimManager, slot.slot) if slot.config.configMode.value == 'automatic' else []
+				manager.setHdsFbcAuto(slot.slot, sum(1 << n for n in roots))
 		HdsMotorPozitie.dupaReconfigurare(hds_perechi)
 		# HDSatelit: setarile tunerelor in hds-tuner.log (Components/HdsJurnalTuner.py), numai cand s-au schimbat
 		try:
@@ -544,6 +653,12 @@ class SecConfigure:
 			print("[NimManager] tunerul %s: %d sateliti USALS sub orizont din locul antenei nu se dau nucleului (%s)" % (
 				chr(ord("A") + slotid), len(orbitale), " ".join(str(o) for o in sorted(orbitale)[:40])))
 		print("sec config completed")
+
+	def hdsReincearcaFbc(self):
+		try:
+			self.update()
+		except Exception as e:
+			print('[NimManager] deferred FBC reconfiguration failed: %s' % type(e).__name__)
 
 	def updateAdvanced(self, sec, slotid):
 		try:
@@ -951,11 +1066,29 @@ def hdsTinteleFbc(manager, slotid):
 		and (slot.fbc_set_id is not None or (n.description or "").strip().lower() == (slot.description or "").strip().lower())]
 
 
+def hdsFbcOcupat():
+	manager = eDVBResourceManager.getInstance()
+	return bool(manager and hasattr(manager, 'hdsFbcAutoOcupat') and manager.hdsFbcAutoOcupat())
+
+
+def hdsRadaciniAuto(manager, slotid):
+	"""First supported lease profile: confirmed FBC group, independent fixed LNBs."""
+	from Components.HdsFbc import _grupa
+	slot = manager.nim_slots[slotid]
+	if not slot.isFBCLink() or slot.fbc_set_id is None or not _grupa(manager.nim_slots, slot.fbc_set_id):
+		return []
+	return [n for n in hdsTinteleFbc(manager, slotid) if 0 <= n < 31
+		and manager.nim_slots[n].config.configMode.value == 'simple'
+		and manager.nim_slots[n].config.diseqcMode.value in ('single', 'toneburst_a_b', 'diseqc_a_b', 'diseqc_a_b_c_d')]
+
+
 def hdsAlegeriModTuner(manager, slotid):
 	"""Shared TV/web choices. Advanced on a linked demodulator requires SCR."""
 	slot = manager.nim_slots[slotid]
 	if slot.isFBCLink():
 		choices = {"nothing": _("not configured"), "advanced": _("Avansat (numai Unicable / JESS)")}
+		if hdsRadaciniAuto(manager, slotid):
+			choices['automatic'] = _('Automat, între intrările fixe FBC')
 		if hdsTinteleFbc(manager, slotid):
 			choices["equal"] = _("equal to")
 			choices["loopthrough"] = _("loopthrough to")
@@ -987,6 +1120,8 @@ def hdsEroareFbc(manager, slotid):
 	mode = cfg.configMode.value
 	if mode == "nothing":
 		return ""
+	if mode == 'automatic':
+		return '' if hdsRadaciniAuto(manager, slotid) else _('Modul automat cere o intrare FBC configurată pentru antenă fixă.')
 	if mode in ("equal", "loopthrough"):
 		if cfg.connectedTo.value in [str(n) for n in hdsTinteleFbc(manager, slotid)]:
 			return ""
@@ -1009,7 +1144,7 @@ def hdsEroareFbc(manager, slotid):
 	return ""
 
 
-HDS_MODURI_SATELIT = ("simple", "advanced", "equal", "satposdepends", "loopthrough")  # configMode de satelit
+HDS_MODURI_SATELIT = ("simple", "advanced", "equal", "satposdepends", "loopthrough", "automatic")  # configMode de satelit
 HDS_MASCA_TIP = {"DVB-S": 1, "DVB-S2": 1, "DVB-C": 2, "DVB-T": 4, "DVB-C/T": 6}  # 1 << feSatellite/feCable/feTerrestrial
 
 
@@ -1315,7 +1450,7 @@ class NimManager:
 			# satelitii pe care omul are canale sau ii are la tunere (unire, nimic sters; Components/HdsSatelitiImagine.py)
 			try:
 				from Components.HdsSatelitiImagine import uneste_la_pornire
-				uneste_la_pornire()
+				uneste_la_pornire(la_baza_schimbata=db.reloadServicelist)
 			except Exception as e:
 				print("[NimManager] unirea cu lista satelitilor imaginii: %s" % e)
 			print("Reading satellites.xml")
@@ -1639,6 +1774,11 @@ class NimManager:
 
 	def getSatListForNim(self, slotid):
 		list = []
+		if config.Nims[slotid].configMode.value == 'automatic':
+			found = {}
+			for root in hdsRadaciniAuto(self, slotid):
+				for sat in self.getSatListForNim(root): found[sat[0]] = sat
+			return [found[n] for n in sorted(found)]
 		if self.nim_slots[slotid].isCompatible("DVB-S"):
 			nim = config.Nims[slotid]
 			#print "slotid:", slotid
@@ -2464,7 +2604,10 @@ def InitNimManager(nimmgr):
 			if len(nimmgr.canConnectTo(x)) > 0:
 				config_mode_choices.append(("loopthrough", _("loopthrough to")))
 			nim.advanced = ConfigNothing()
-			tmp = ConfigSelection(config_mode_choices, "simple" if x == primul_satelit else "nothing")
+			choices = list(config_mode_choices)
+			if slot.isFBCLink():
+				choices.append(('automatic', _('Automat, între intrările fixe FBC')))
+			tmp = ConfigSelection(choices, "simple" if x == primul_satelit else "nothing")
 			# pe primul tuner modul se scrie mereu in settings, si cand e cel implicit: settings ramane ca pana acum
 			# (config.Nims.0.configMode=simple), iar o copie sau o versiune mai veche, cu implicitul "nothing", il
 			# citeste la fel

@@ -12,11 +12,11 @@
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
 #   GET  /api/dabt2?fel=dab|t2                         fluxurile, starea, setarile, Despre, lucrul in curs si
 #                                                      repunerea canalului de dinainte dupa invatare (ca pe televizor)
-#   POST /api/dabt2-actiune?fel=&actiune=actualizeaza|buchete|invata|sterge[&flux=]
-#   POST /api/dabt2-seteaza?cheie=tasta|dosar|latime|nedecodabile|liste_zilnic|rezerva|sunet&valoare=
+#   POST /api/dabt2-action?fel=&actiune=actualizeaza|buchete|invata|sterge[&flux=]
+#   POST /api/dabt2-set?cheie=tasta|dosar|latime|nedecodabile|liste_zilnic|rezerva|sunet&valoare=
 #   POST /api/dabt2-manual?fel=&nume=&grade=&emisfera=E|V&frecventa=&pol=&sr=&sistem=&modulatie=&fec=&pid=
 #                          [&fel_dab=&ip=&port=]  (DAB)   [&plp=]  (DVB-T2)
-#   POST /api/dabt2-televizor?fel=                     deschide fereastra pe televizor
+#   POST /api/dabt2-tv?fel=                     deschide fereastra pe televizor
 #   GET  /dabt2                                        pagina (?fel=t2 pentru DVB-T2)
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Citirile sunt mici (listele sunt tinute in memorie de
@@ -259,11 +259,20 @@ def _actualizat(fel, D, ok, rez):
 		pass
 	if ok:
 		ctrl.lista(forteaza=True)
-		r = ctrl.reface_buchete()
-		_LUCRU[fel] = {"in_curs": False, "eroare": False,
-			"mesaj": _text(_("Lista actualizata. Intrari in buchet: %d.") % r.get("intrari", 0))}
+		if hasattr(ctrl, "reface_in_fundal"):
+			if ctrl.reface_in_fundal(lambda bun, r: _lista_refacuta(fel, D, bun, r)) is False:
+				_lista_refacuta(fel, D, False, None)
+		else:
+			_lista_refacuta(fel, D, True, ctrl.reface_buchete())
 	else:
 		_LUCRU[fel] = {"in_curs": False, "eroare": True, "mesaj": _text(D.ecrane.text_actualizare_esuata())}
+
+
+def _lista_refacuta(fel, D, ok, r):
+	_ = D.limba._
+	_LUCRU[fel] = {"in_curs": False, "eroare": not ok,
+		"mesaj": _text(_("Lista actualizata. Intrari in buchet: %d.") % r.get("intrari", 0)) if ok else
+			_text(D.ecrane.text_actualizare_esuata())}
 
 
 def _invatat(fel, D, ok, rez):
@@ -276,7 +285,7 @@ def _invatat(fel, D, ok, rez):
 
 
 def actiune(fel, ce, flux="", D=None, sesiune=None):
-	"""POST /api/dabt2-actiune."""
+	"""POST /api/dabt2-action."""
 	D = _d(D)
 	fel = fel_din(fel)
 	if ce not in ACTIUNI:
@@ -337,7 +346,7 @@ def actiune(fel, ce, flux="", D=None, sesiune=None):
 
 
 def seteaza(argumente, D=None, configfile=None):
-	"""POST /api/dabt2-seteaza: o cheie sau o valoare straina nu schimba nimic."""
+	"""POST /api/dabt2-set: o cheie sau o valoare straina nu schimba nimic."""
 	D = _d(D)
 	fel = fel_din(argumente.get("fel"))
 	cheie, valoare = argumente.get("cheie"), argumente.get("valoare", "")
@@ -496,7 +505,7 @@ def manual(argumente, D=None):
 
 
 def televizor(fel, sesiune=None, D=None):
-	"""POST /api/dabt2-televizor: fereastra „Fluxuri și setări” a felului, deschisa pe televizor."""
+	"""POST /api/dabt2-tv: fereastra „Fluxuri și setări” a felului, deschisa pe televizor."""
 	fel = fel_din(fel)
 	refuz = _ocupat(sesiune)
 	if refuz:
@@ -611,16 +620,16 @@ def rute(baza, resource, sesiune=None, D=None):
 
 	api = {
 		b"dabt2": StareResource(),
-		b"dabt2-actiune": ActiuneResource(),
-		b"dabt2-seteaza": SeteazaResource(),
+		b"dabt2-action": ActiuneResource(),
+		b"dabt2-set": SeteazaResource(),
 		b"dabt2-manual": ManualResource(),
-		b"dabt2-televizor": TelevizorResource(),
+		b"dabt2-tv": TelevizorResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic si /ceas."""
+	"""Aceeasi poarta ca /watchdog si /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -860,15 +869,15 @@ function trimite(cale, q, text){
 }
 function faActiunea(ce, flux){
   var q = new URLSearchParams(); q.set("fel", FEL); q.set("actiune", ce); if(flux){ q.set("flux", flux); }
-  trimite("/api/dabt2-actiune", q);
+  trimite("/api/dabt2-action", q);
 }
 function seteaza(cheie, valoare){
   var q = new URLSearchParams(); q.set("fel", FEL); q.set("cheie", cheie); q.set("valoare", valoare);
-  trimite("/api/dabt2-seteaza", q, "Se salvează...");
+  trimite("/api/dabt2-set", q, "Se salvează...");
 }
 $("actualizeaza").addEventListener("click", function(){ faActiunea("actualizeaza"); });
 $("buchete").addEventListener("click", function(){ faActiunea("buchete"); });
-$("televizor").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fel", FEL); trimite("/api/dabt2-televizor", q, "Se deschide pe televizor..."); });
+$("televizor").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fel", FEL); trimite("/api/dabt2-tv", q, "Se deschide pe televizor..."); });
 ["tasta", "dosar", "latime", "nedecodabile", "liste_zilnic", "rezerva", "sunet"].forEach(function(c){ $("s_" + c).addEventListener("change", function(){ seteaza(c, this.value); }); });
 $("adauga").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("fel", FEL);

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsAplicatii: meniul „Aplicații” (0.7.5), ca pe televizoarele smart: o grila de carduri; fiecare card e o aplicatie.
-# Ecranul e Screens/HdsAplicatii.py, perechea web HdsWebControl/aplicatii_tv_web.py (/aplicatii-tv). Aici stau partile
+# Ecranul e Screens/HdsAplicatii.py, perechea web HdsWebControl/aplicatii_tv_web.py (/tv-apps). Aici stau partile
 # fara ecran (lista, ordinea, ascunderea, mutarea in grila, harta tastelor, linia de comanda), ca probele de pe PC sa
 # le foloseasca direct. Modulul nu importa nimic din enigma2 la incarcare.
 #
@@ -187,6 +187,9 @@ SCURTATURI_DRM = (
 	{"id": "hbo-max", "titlu": "HBO Max", "url": "https://play.hbomax.com/", "drm": "widevine", "vizibil": "0",
 		"descriere": N_("Contul tău HBO Max, în navigatorul HD Satelit Browser, cu modulul Widevine. Cel mult 720p."),
 		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "culoare": "#2A1B7A"},
+	{"id": "skyshowtime", "titlu": "SkyShowtime", "url": "https://www.skyshowtime.com/", "drm": "widevine", "vizibil": "0",
+		"descriere": N_("Your SkyShowtime account in HD Satelit Browser with Widevine."),
+		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "culoare": "#185D73"},
 )
 # Modulul Widevine si instalatorul lui (coordonatorul, 13.11.2026 09:30): O SINGURA cale, comuna pentru HD Satelit Browser
 # (--widevine-cdm-path) si Media Center (legatura din dosarul lui cdm, facuta de pachetul KOD); instalatorul e
@@ -331,6 +334,15 @@ TEXTE_STARE = {
 }
 
 MAGAZIN_IMAGINE = (
+	{
+		"id": "iptv",
+		"fel": FEL_IMAGINE,
+		"titlu": N_("IPTV (M3U / Stalker / Xtream)"),
+		"titlu_tradus": "1",
+		"descriere": N_("Add or manage your internet TV playlists and accounts."),
+		"pornire": "Screens.IptvSetup:deschideDinAplicatii",
+		"culoare": "#237B67",
+	},
 	# 0.7.8 (CR3, Eduard 16.11.2026 16:25 si 18.11.2026: "nu gasesc meniul cu filme si seriale"): ecranul imaginii
 	# Screens/HdsFilmeSeriale (pana acum numai in Setari > Surse de pe internet) ca aplicatie; merge si fara navigator
 	# (Vu+ Solo SE). Titlul si descrierea sunt cele ale intrarii din meniu (deja traduse).
@@ -471,6 +483,12 @@ def stareMagazin(a, catalog=None, exista=os.path.exists):
 	f = fel(a)
 	if a.get("vizibil") == "0" and not vizibilePrinFeed().get(a.get("id")):
 		return None
+	pachet = pachetDinCatalog(a, catalog)
+	if a.get("id") in ("navigator", "youtube") and pachet is not None:
+		if pachet.instalat:
+			return ACTUALIZARE if pachet.actualizare else INSTALAT
+		if a.get("id") == "youtube" and pachet.se_poate_instala:
+			return DISPONIBIL
 	if a.get("id") == "youtube" and youtubeNativ(exista):
 		# YTN9 (0.8.0, Eduard 26.11 21:50): YouTube nativ (Screens/HdsYouTube) nu cere navigatorul, deci cardul se arata
 		# si pe receptoarele fara navigator (ZGEMMA H8, Vu+ Solo SE si celelalte MIPS)
@@ -626,8 +644,15 @@ TEXT_NAVIGATOR_FARA_INSTALATOR = N_("Navigatorul web nu se poate instala din ace
 TEXT_NAVIGATOR_PORNIT = N_("Se instalează navigatorul web. Durează câteva minute; un mesaj îți spune când e gata.")
 
 
+PACHETE_GESTIONABILE = {"navigator": "hds-navigator", "youtube": "enigma2-hdsatelit-youtube"}
+
+
+def numePachet(a):
+	return PACHETE_GESTIONABILE.get(a.get("id"), a.get("pachet") or "")
+
+
 def pachetDinCatalog(a, catalog):
-	return catalog.pachete.get(a.get("pachet") or "") if catalog is not None else None
+	return catalog.pachete.get(numePachet(a)) if catalog is not None else None
 
 
 def pozaPentru(a, exista=os.path.exists):
@@ -652,6 +677,13 @@ def actiuni(a, stare_):
 		return ["instaleaza-widevine"]
 	if stare_ in (CERE_NAVIGATOR, NU_INCAPE):
 		return ["instaleaza-navigator"]
+	if a.get("gestionabil") and a.get("id") in PACHETE_GESTIONABILE:
+		if stare_ == DISPONIBIL:
+			return ["instaleaza"]
+		if stare_ == ACTUALIZARE:
+			return ["porneste", "actualizeaza", "dezinstaleaza"]
+		if stare_ == INSTALAT:
+			return ["porneste", "dezinstaleaza"]
 	if f != FEL_PACHET:
 		return ["porneste"]
 	if stare_ == DISPONIBIL:
@@ -816,6 +848,15 @@ def tastaPentruNavigator(harta, cod):
 	return "navigator", cod
 
 
+def exitInapoi():
+	"""Opt-in back-then-close behavior, shared by TV apps using the browser."""
+	try:
+		from Components.config import config
+		return bool(config.usage.hds_aplicatii_exit_inapoi.value)
+	except (ImportError, AttributeError):
+		return False
+
+
 _optiuni_program = {}
 
 
@@ -962,7 +1003,7 @@ DOSAR_SCRIPTURI = "/usr/share/hds-navigator/aplicatii"
 
 # Agentul televizorului pentru aplicatiile cu agent "tv" (YouTube; Eduard, 31.10.2026 14:35-14:38: „pui agent de LG sau
 # Samsung cum face toată lumea”, o setare in setarile navigatorului, lista intr-un fisier din feed). Setarea e
-# config.plugins.hdsnavigator.agent_tv (HdsNavigator/setari.py), pe televizor si in /navigator. „implicit” = agentul
+# config.plugins.hdsnavigator.agent_tv (HdsNavigator/setari.py), pe televizor si in /browser. „implicit” = agentul
 # navigatorului cu adaosul scurtaturii (probat pe receptorul de probe, 13.11.2026). LG si Samsung: probate pe PC (WebKit, 13.11.2026:
 # interfata TV si Escape = inapoi); doi agenti de tip Chrome fara semn de televizor (Hisense, RDK) au fost trimisi la
 # youtube.com pentru PC, de aceea lista se poate schimba fara imagine noua: un pachet din feed pune FISIER_AGENTI
@@ -1102,12 +1143,13 @@ def initConfig(config=None):
 	"""config.plugins.hdsaplicatii: ordinea si cele ascunse (siruri de id-uri), create o singura data."""
 	if _config[0] is not None:
 		return _config[0]
-	from Components.config import ConfigSubsection, ConfigText
+	from Components.config import ConfigSubsection, ConfigText, ConfigYesNo
 	if config is None:
 		from Components.config import config
 	c = ConfigSubsection()
 	c.ordine = ConfigText(default="", fixed_size=False)
 	c.ascunse = ConfigText(default="", fixed_size=False)
+	c.iptv = ConfigYesNo(default=False)
 	# Valoarea goala pastreaza alegerea veche a catalogului pana alege omul.
 	c.browser = ConfigText(default="", fixed_size=False)
 	c.browser_aplicatii = ConfigText(default="{}", fixed_size=False)
@@ -1123,9 +1165,15 @@ def listaPentruOm(cu_ascunse=False, catalog=None, exista=os.path.exists):
 	lista = ordonate(toate(), c.ordine.value) if cu_ascunse else vizibile(toate(), c.ordine.value, c.ascunse.value)
 	r = []
 	for a in lista:
+		if a["id"] == "iptv" and not cu_ascunse and not c.iptv.value:
+			continue
 		s = stareMagazin(a, catalog, exista)
 		if s is not None:
 			a = dict(a, stare=s)
+			if a.get("id") in PACHETE_GESTIONABILE:
+				p = pachetDinCatalog(a, catalog)
+				a["gestionabil"] = p is not None
+				a["pachet"] = numePachet(a)
 			r.append(a)
 	return r
 
@@ -1161,11 +1209,17 @@ def schimbaSiSalveaza(id_, vecin):
 
 def ascundeSiSalveaza(id_, da=True):
 	c = initConfig()
+	if id_ == "iptv":
+		c.iptv.value = not da
+		c.iptv.save()
+		return
 	c.ascunse.value = ascunde(c.ascunse.value, id_, da)
 	c.ascunse.save()
 
 
 def esteAscunsa(id_):
+	if id_ == "iptv":
+		return not initConfig().iptv.value
 	return id_ in listaId(initConfig().ascunse.value)
 
 
@@ -1173,3 +1227,5 @@ def arataToate():
 	c = initConfig()
 	c.ascunse.value = ""
 	c.ascunse.save()
+	c.iptv.value = True
+	c.iptv.save()

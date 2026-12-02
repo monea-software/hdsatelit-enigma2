@@ -2,7 +2,7 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 """Logica gestionarului de extensii, comuna ecranului de pe televizor (Screens/HdsExtensii.py) si paginii web
-/extensii (Plugins/Extensions/HdsWebControl/extensii_web.py). Doar in imaginea HDSatelit.
+/extensions (Plugins/Extensions/HdsWebControl/extensii_web.py). Doar in imaginea HDSatelit.
 
 Datele (catalogul din fisierele opkg, sursele, fisierele .ipk, iesirea opkg pe romaneste) sunt in
 Components/HdsPachete.py. Aici sunt cele care stateau in ecran si de care are nevoie si pagina:
@@ -126,7 +126,7 @@ def __getattr__(nume):
 
 
 # eticheta filei Surse, aceeasi pe televizor si in pagina web (tradusa la folosire)
-ETICHETA_SURSE = N_('Surse feeduri')
+ETICHETA_SURSE = N_('Extension sources')
 ETICHETA_FISIERE = N_('Instalează de pe stick')
 TEXT_FARA_FISIERE = N_('Pune fișierul .ipk pe stick sau în /tmp prin FTP. '
 	'Lista se reface singură când introduci stickul.')
@@ -185,8 +185,16 @@ def categoriePlugin(cale):
 	return 'extensions'
 
 
+def versiuneLocala(p, dosar=None):
+	return getattr(p, 'versiune_plugin', '') if p is not None and p.versiune_instalata else ''
+
+
 def textVersiuni(p):
+	locala = versiuneLocala(p)
+	if locala:
+		return _t('Plugin: %s; pachet: %s') % (locala, p.versiune_instalata)
 	return p.versiune or p.versiune_instalata or ''
+
 
 
 def varstaLista(catalog, nume):
@@ -316,7 +324,7 @@ def culoareNota(catalog, pachete):
 
 def adaugaSursa(catalog, nume, adresa):
 	"""Scrie sursa noua in fisierul utilizatorului (dupa intrebare). None sau textul erorii."""
-	motiv = P.verifica_sursa(nume, adresa, catalog.configurare.nume_surse())
+	motiv = P.verifica_sursa(nume, adresa, catalog.configurare.nume_surse(), noua=True)
 	if motiv:
 		return motiv
 	eroare = P.scrie_surse_utilizator(P.citeste_surse_utilizator() + [(nume, adresa)])
@@ -698,7 +706,7 @@ def randuriInstalate(catalog, pluginuri, plugins):
 # ------------------------------------------------------------ ordinea si ascunderea pluginurilor in Instalate (0.7.5)
 # Cerute de hoolman (LinuxSat 164121, 14.11.2026 04:16): pluginurile se pot muta si ascunde, ca in alte imagini. Acelasi fel
 # ca in meniul Aplicatii (Screens/HdsAplicatii.py): MENU pe randul pluginului, "Mută mai sus", "Mută mai jos", "Mută la
-# început", "Ascunde extensia", iar "Arată toate extensiile (N ascunse)" le aduce inapoi; in pagina web /extensii aceleasi
+# început", "Ascunde extensia", iar "Arată toate extensiile (N ascunse)" le aduce inapoi; in pagina web /extensions aceleasi
 # butoane. Cheia unui plugin e dosarul lui sub Plugins (Extensions/XStreamity): toate randurile aceluiasi plugin se muta si
 # se ascund impreuna. Ordinea si cele ascunse stau in config.plugins.hdsextensii (doua siruri de chei, cu "|" intre ele).
 # Numai fila Instalate se schimba: lista comuna a pluginurilor (tasta albastra, celelalte meniuri) ramane cum e, iar
@@ -740,13 +748,8 @@ def configExtensii(config=None):
 	if _CONFIG_EXTENSII[0] is not None:
 		return _CONFIG_EXTENSII[0]
 	try:
-		from Components.config import ConfigSubsection, ConfigText
-		if config is None:
-			from Components.config import config
-		c = ConfigSubsection()
-		c.ordine = ConfigText(default='', fixed_size=False)
-		c.ascunse = ConfigText(default='', fixed_size=False)
-		config.plugins.hdsextensii = c
+		from Components.HdsPluginPolicy import extensionConfig
+		c = extensionConfig(config)
 	except Exception as e:
 		_jurnal('setarile ordinii: %s' % e)
 		return None
@@ -1099,7 +1102,7 @@ def textGolDisponibile(catalog):
 def file(catalog, nrInstalate, nrFisiere=None):
 	"""Cele trei file permanente, in aceeasi ordine pe televizor si in web. Numarul fisierelor vine din cautarea
 	in fundal; None inseamna ca prima cautare nu s-a terminat. Surse feeduri se deschide cu tasta verde."""
-	return [('instalate', _t('Instalate'), nrInstalate), ('disponibile', _t('Disponibile'), len(deDescarcat(catalog))),
+	return [('instalate', _t('Installed plugins'), nrInstalate), ('disponibile', _t('Disponibile'), len(deDescarcat(catalog))),
 		('fisiere', _t(ETICHETA_FISIERE), nrFisiere)]
 
 
@@ -1386,6 +1389,50 @@ def _insignaIndisponibil(e):
 	return _t('Nu pornește'), 'rau'
 
 
+FUNCTII_INCLUSE = {
+	'enigma2-plugin-extensions-epgtranslator': N_('TV guide translation is already available in the image.'),
+}
+
+
+def notaFunctieInclusa(p):
+	if p is None or p.nume not in FUNCTII_INCLUSE:
+		return ''
+	try:
+		from Components.config import config
+		el = getattr(config.usage, 'hds_extensii_incluse', None)
+		if el is not None and el.value:
+			return _t(FUNCTII_INCLUSE[p.nume])
+	except (ImportError, AttributeError):
+		pass
+	return ''
+
+
+def cuFunctieInclusa(p, text):
+	nota = notaFunctieInclusa(p)
+	return (nota + ('\n' + text if text else '')) if nota else text
+
+
+def descrierePlugin(text):
+	"""Own catalogue wording for descriptions reported in the screen review."""
+	text = (text or '').strip()
+	if '\n' in text:
+		return '\n'.join(descrierePlugin(line) for line in text.splitlines())
+	known = {
+		'Translate your EPG': N_('Translates programme guide descriptions.'),
+		'EPG Translator: Translate your EPG': N_('Translates programme guide descriptions.'),
+		'ZDF Mediathek Plugin fur Enigma2': N_('Watch programmes from the ZDF video library.'),
+		'ZDF Mediathek Plugin für Enigma2': N_('Watch programmes from the ZDF video library.'),
+		'ARD Mediathek Plugin fur Enigma2': N_('Watch programmes from the ARD video library.'),
+		'ARD Mediathek Plugin für Enigma2': N_('Watch programmes from the ARD video library.'),
+	}
+	if text in known:
+		return _t(known[text])
+	version = re.fullmatch(r'Panel All-In-One v([0-9]+(?:\.[0-9]+){1,3})', text)
+	if version:
+		return _t('Tools and settings panel (version %s).') % version.group(1)
+	return text
+
+
 def descriereRand(catalog, fel, obj, extra):
 	"""(icoana, titlu, subtitlu, insigna, culoarea insignei, textul mic din dreapta) al unui rand din lista. Culoarea e
 	o cheie ('bun', 'chihlimbar', 'rau') sau None. Randul cautarii in retea il face fiecare capat. Textele sunt
@@ -1401,19 +1448,20 @@ def descriereRand(catalog, fel, obj, extra):
 		if p is not None and p.actualizare:
 			insigna, culoare = _t('De actualizat'), 'chihlimbar'
 		mic = []
-		sub = obj.description or ''
+		sub = descrierePlugin(obj.description)
 		if p is not None:
 			# de unde vine pachetul, sub nume (0.6.6): feedurile stau amestecate in liste
 			sub = cuSursa(sursaPachet(catalog, p)[0], sub)
 			if p.versiune_instalata:
-				mic.append(p.versiune_instalata)
+				locala = versiuneLocala(p, getattr(obj, 'path', None))
+				mic.append((_t('Plugin: %s; pachet: %s') % (locala, p.versiune_instalata)) if locala else p.versiune_instalata)
 		# ultima deschidere a cazut: motivul sta sub nume pana la o deschidere reusita
 		motiv = motivDeschidere(obj)
 		if motiv:
 			sub = motiv
 			if not insigna:
 				insigna, culoare = _t('Nu pornește'), 'rau'
-		return (P.ICOANE.get(cat, 'extensii'), obj.name or '', sub, insigna, culoare, ' · '.join(mic))
+		return (P.ICOANE.get(cat, 'extensii'), obj.name or '', cuFunctieInclusa(p, sub), insigna, culoare, ' · '.join(mic))
 	if fel == 'indisponibil':
 		p = extra
 		cat = p.categorie if p is not None else categoriePlugin(obj['path'])
@@ -1433,7 +1481,7 @@ def descriereRand(catalog, fel, obj, extra):
 		else:
 			insigna = culoare = None
 		mic = [x for x in (textVersiuni(p), P.marime_text(p.marime or p.marime_instalat)) if x]
-		return (P.ICOANE.get(p.categorie, 'altele'), p.titlu, cuSursa(sursaPachet(catalog, p)[0], p.subtitlu), insigna,
+		return (P.ICOANE.get(p.categorie, 'altele'), p.titlu, cuFunctieInclusa(p, cuSursa(sursaPachet(catalog, p)[0], p.subtitlu)), insigna,
 			culoare, ' · '.join(mic))
 	if fel == 'fisier':
 		f = obj
@@ -1518,11 +1566,15 @@ def detalii(catalog, fel, obj, extra):
 			(_t('Feed'), s),
 			(_t('Adresa'), P.gazda(adresa) if adresa and not _hds else ''),
 			(_t('Locul'), _t(P.ETICHETE.get(cat, N_('Extensii'))))]
+		locala = versiuneLocala(p, getattr(obj, 'path', None)) if fel == 'plugin' else versiuneLocala(p)
+		if locala:
+			rand.insert(1, (_t('Versiunea pluginului'), locala))
 		d['etichete'] = [a for a, b in rand if b]
 		d['valori'] = [b for a, b in rand if b]
-		text = obj.description or ''
-		if p is not None and p.descriere and p.descriere != text:
-			text = (text + '\n' + p.descriere).strip()
+		text = descrierePlugin(obj.description)
+		package_text = descrierePlugin(p.descriere) if p is not None else ''
+		if package_text and package_text != text:
+			text = (text + '\n' + package_text).strip()
 		# ce nu merge se vede intai: ultima deschidere cazuta, un keymap stricat (pluginul se deschide mai departe)
 		motiv = motivDeschidere(obj)
 		if motiv:
@@ -1572,6 +1624,9 @@ def detalii(catalog, fel, obj, extra):
 			(_t('Feed'), s),
 			(_t('Adresa'), P.gazda(adresa) if adresa and not hds else ''),
 			(_t('Categoria'), _t(P.ETICHETE.get(p.categorie, N_('Altele'))))]
+		locala = versiuneLocala(p, getattr(obj, 'path', None)) if fel == 'plugin' else versiuneLocala(p)
+		if locala:
+			rand.insert(1, (_t('Versiunea pluginului'), locala))
 		d['etichete'] = [a for a, b in rand if b]
 		d['valori'] = [b for a, b in rand if b]
 		text = p.descriere
@@ -1683,6 +1738,8 @@ def detalii(catalog, fel, obj, extra):
 			descriere=_t('Arată numai extensiile dintr-un feed (HD Satelit, Monea Software, feedurile tale) sau de un anumit '
 			'fel. Filtrul rămâne cât stai în Extensii și se aplică în toate filele cu extensii.'),
 			indiciu=_t('OK alege · Roșu arată tot') if activ else _t('OK alege'))
+	if fel in ('plugin', 'pachet'):
+		d['descriere'] = cuFunctieInclusa(extra if fel == 'plugin' else obj, d['descriere'])
 	return d
 
 
@@ -2134,7 +2191,7 @@ def _nota(catalog, pachete, nota):
 TEXT_IMAGINE = N_('%s cere o versiune mai nouă a imaginii; o primești din Actualizare software.')
 TEXT_IMAGINE_TOATE = N_('Celelalte extensii le actualizezi aici după aceea.')
 BUTON_IMAGINE = N_('Actualizare software')
-LEGATURA_IMAGINE = '/actualizari'
+LEGATURA_IMAGINE = '/updates'
 # indexul listelor opkg (nume -> (versiune, Depends)), tinut minte cat timp listele si starea nu se schimba
 _INDEX_LISTE = {'semn': None, 'index': None}
 
@@ -2389,7 +2446,16 @@ def planActualizare(catalog, pachete, argumente=None, nota=None):
 
 
 def planStergere(catalog, p, argumente=None):
-	a = (argumente or opkgArguments)('remove', [p.nume], ('--autoremove',))
+	try:
+		from Components.HdsPluginPolicy import PROTECTED
+	except ImportError:
+		from HdsPluginPolicy import PROTECTED
+	if p.nume in PROTECTED:
+		return None, (_t('This component is required by the image and cannot be removed.'), 'rau')
+	optiuni = ('--autoremove',)
+	if getattr(p, 'destinatie', '') == 'hdsstick':
+		optiuni += ('--dest=hdsstick',)
+	a = (argumente or opkgArguments)('remove', [p.nume], optiuni)
 	if a is None:
 		return None, (_t('Numele extensiei nu este valid. Nu se șterge.'), 'rau')
 	s, _hds = randSursa(catalog, p)
@@ -2414,8 +2480,11 @@ def planStergere(catalog, p, argumente=None):
 
 def _tinta(p):
 	"""un pachet al planului: numele, titlul, versiunea de dupa (la) si de dinainte (de), daca e modul de acces"""
-	return {'nume': p.nume, 'titlu': p.titlu, 'la': p.versiune or '', 'de': p.versiune_instalata or '',
+	r = {'nume': p.nume, 'titlu': p.titlu, 'la': p.versiune or '', 'de': p.versiune_instalata or '',
 		'acces': p.categorie == 'acces'}
+	if getattr(p, 'destinatie', '') == 'hdsstick':
+		r['destinatie'] = 'hdsstick'
+	return r
 
 
 def versiuneScurta(versiune):
@@ -2456,13 +2525,26 @@ def rezultatePachete(plan, radacina='/'):
 	except Exception as e:
 		_jurnal('starea pachetelor: %s' % e)
 		return [], plan.get('tinte') or []
+	pe_stick = {}
+	S = None
+	if any(t.get('destinatie') == 'hdsstick' for t in plan.get('tinte') or []):
+		from Components import HdsAplicatiiStick as S
+		if not S.gasesteStick(radacina):
+			return [], plan.get('tinte') or []
+		pe_stick = S.instalate(radacina)
 	bune, rele = [], []
 	for t in plan.get('tinte') or []:
 		if plan.get('fel') == 'sterge':
-			facut = t['nume'] not in inst
+			facut = t['nume'] not in (pe_stick if t.get('destinatie') == 'hdsstick' else inst)
 		else:
 			facut = inst.get(t['nume']) == t['la'] if t['la'] else t['nume'] in inst
 		(bune if facut else rele).append(t)
+	if S is not None and plan.get('fel') == 'sterge' and bune:
+		try:
+			S.reconciliaza(radacina)
+		except OSError as e:
+			_jurnal('application links after remove: %s' % e)
+			return [], plan.get('tinte') or []
 	return bune, rele
 
 
@@ -3728,7 +3810,7 @@ def numaiEroriVechi(linii, vechi):
 			continue
 		if not colectate and not re.search(r"error|failed|cannot|can't|returned|fatal", linie, re.I):
 			continue
-		m = re.fullmatch(r'\s*\*?\s*(?:pkg_run_script: package [\"\x27]?([a-z0-9+.-]+)[\"\x27]? postinst script '
+		m = re.fullmatch(r'\s*(?:\*\s*|error:\s*)?(?:pkg_run_script: package [\"\x27]?([a-z0-9+.-]+)[\"\x27]? postinst script '
 			 r'returned status [0-9]+\.?|opkg_configure: ([a-z0-9+.-]+)\.postinst returned [0-9]+\.?)\s*', linie)
 		if not m or (m.group(1) or m.group(2)) not in vechi:
 			return False
@@ -4221,6 +4303,12 @@ class Lucrare(object):
 			for t in rele:
 				self._scrie('eroare', _t(nefacut.get(fel, '%s')) % numeCuVersiune(t['titlu'], t['de'] if fel == 'sterge' else t['la']))
 		if reusit:
+			if fel in ('instaleaza', 'fisier'):
+				try:
+					from Components.HdsPluginPolicy import clear
+					clear([t['nume'] for t in bune], self.radacina)
+				except Exception as error:
+					scrieJurnal('optional plugin choices: %s' % error)
 			if len(tinte) == 1 and bune:
 				# cu numele si versiunea: "Gata. Alfa 2.26.09-11968 a fost instalat."
 				t = tinte[0]
@@ -4269,6 +4357,8 @@ class Lucrare(object):
 			texte = {'instaleaza': _t('%s nu a fost instalat.'), 'fisier': _t('%s nu a fost instalat.'),
 				'actualizeaza': _t('%s nu a fost actualizat.'), 'sterge': _t('%s nu a fost șters.')}
 			titlu = (texte.get(fel) or _t('%s: nu a reușit.')) % nume
+			if cod == 255 and tinteFacute:
+				titlu = _t('Lucrarea pentru %s s-a încheiat cu erori.') % nume
 			stare, culoare = motiv, 'rau'
 			butoane = [N_('Închide')]
 		# 0.7.7 (UPD, TODO 16.11 00:10): programul imaginii s-a schimbat pe disc sub interfata (lucrarea a tras

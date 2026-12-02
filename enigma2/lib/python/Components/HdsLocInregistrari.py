@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsLocInregistrari.py: locul inregistrarilor si discurile conectate. O singura logica pentru ecranul de pe televizor
-# (Screens/HdsLocInregistrari.py) si pentru pagina web /stocare (Plugins/Extensions/HdsWebControl/stocare_web.py).
+# (Screens/HdsLocInregistrari.py) si pentru pagina web /storage (Plugins/Extensions/HdsWebControl/stocare_web.py).
 #
 # - candidati(): partitiile montate pe care se poate inregistra, din harddiskmanager.getMountedPartitions(), fara
 #   radacina, fara ce sta in RAM si fara partajari de retea (statvfs pe o partajare cazuta poate bloca un fir la
@@ -214,11 +214,18 @@ def _stocare():
 
 
 def marime(octeti):
-	"""4,3 GB / 734 MB, ca in navigatorul de fisiere."""
+	"""Decimal units, like the physical capacity beside the recording device."""
 	if octeti is None:
 		return ""
-	from Components import HdsNavigator
-	return HdsNavigator.formatSize(octeti)
+	n = max(0, float(octeti))
+	for unit in ("B", "kB", "MB", "GB", "TB"):
+		if n < 1000 or unit == "TB":
+			break
+		n /= 1000.0
+	if unit == "B":
+		return "%d B" % n
+	from Components.HdsGrade import numar
+	return "%s %s" % (numar(n, 1), unit)
 
 
 def _cuPunct(fraza):
@@ -663,7 +670,11 @@ def _necititePeFir(hm=None, fel_fs=None):
 	asteptare = getattr(hm, "pending", None) or {}
 	ocupate = set(getattr(hm, "busy", None) or {}) | set(getattr(hm, "mount_timers", None) or {})
 	for dispozitiv in sorted(asteptare.keys()):
+		if discul(dispozitiv) == getattr(hm, "system_disk", None):
+			continue
 		p = asteptare[dispozitiv]
+		if discul(dispozitiv) == getattr(hm, "system_disk", None) or getattr(p, "system_disk", False):
+			continue
 		if not getattr(p, "usb", False) or getattr(p, "has_partitions", False) or getattr(p, "is_cdrom", False):
 			continue
 		if dispozitiv in ocupate:
@@ -1721,6 +1732,9 @@ def alegeInFundal(cale, scop=SCOP_TEMPORIZATOR, arata=True, ceas=None, acum=None
 	singur (cel tinut minte, singurul bun sau, la un temporizator, cel cu cel mai mult loc liber) se pregateste (pe un
 	fir) si primeste setarile, apoi un mesaj scurt. Pentru intrebare si pentru „niciun disc”, ecranul „Locul
 	înregistrărilor” in notificari, daca `arata`. Una singura deodata: False daca alta e in curs sau nu a putut porni."""
+	montare = sys.modules.get("Components.HdsMontareDiscuri")
+	if montare is not None and montare.schimbPeCale(cale or ""):
+		return False
 	acum = time.time() if acum is None else acum
 	if _fundal["pas"] is not None and 0 <= acum - _fundal["timp"] < TERMEN_FUNDAL_S:
 		return False

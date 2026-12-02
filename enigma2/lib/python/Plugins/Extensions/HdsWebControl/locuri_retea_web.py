@@ -13,16 +13,16 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/locuri-retea                    locurile (fara parole), cautarea in casa
-#   POST /api/locuri-retea-salveaza           adauga (fara id) sau schimba un loc; parola: gol = neschimbata,
+#   GET  /api/locations-network                    locurile (fara parole), cautarea in casa
+#   POST /api/locations-network-save           adauga (fara id) sau schimba un loc; parola: gol = neschimbata,
 #                                             sterge_parola=1 = stearsa
-#   POST /api/locuri-retea-fa?fa=monteaza|demonteaza|viteza|sterge&id=...
-#   POST /api/locuri-retea-cauta              porneste cautarea in casa (rezultatul in /api/locuri-retea)
-#   POST /api/locuri-retea-rasfoieste?id=&cale=   porneste citirea dosarului -> {lucrare}
-#   POST /api/locuri-retea-dosare?fel=&gazda=&utilizator=&id=&port=   lista dosarelor serverului (NFS, SMB) -> {lucrare}
-#   POST /api/locuri-retea-reda?lucrare=&index=   porneste pe televizor fisierul din dosarul citit de acea lucrare
-#   GET  /api/locuri-retea-lucrare?lucrare=   rezultatul unei lucrari (gata sau nu)
-#   GET  /locuri-retea                        pagina
+#   POST /api/locations-network-execute?fa=monteaza|demonteaza|viteza|sterge&id=...
+#   POST /api/locations-network-search              porneste cautarea in casa (rezultatul in /api/locations-network)
+#   POST /api/locations-network-browse?id=&cale=   porneste citirea dosarului -> {lucrare}
+#   POST /api/locations-network-folders?fel=&gazda=&utilizator=&id=&port=   lista dosarelor serverului (NFS, SMB) -> {lucrare}
+#   POST /api/locations-network-play?lucrare=&index=   porneste pe televizor fisierul din dosarul citit de acea lucrare
+#   GET  /api/locations-network-job?lucrare=   rezultatul unei lucrari (gata sau nu)
+#   GET  /locations-network                        pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; lucrarile din retea ruleaza pe firele componentei, iar
 # rezultatul lor se tine aici (LUCRARI, cel mult MAX_LUCRARI, cele mai vechi pleaca) pana il cere pagina.
@@ -272,20 +272,20 @@ def rute(baza, resource, sesiune=None, S=None):
 			return pagina(request)
 
 	api = {
-		b"locuri-retea": StareResource(),
-		b"locuri-retea-lucrare": LucrareResource(),
-		b"locuri-retea-salveaza": faraDeGet(lambda a: salveaza(a, S, sesiune() if callable(sesiune) else sesiune), cuGet=False),
-		b"locuri-retea-fa": faraDeGet(lambda a: fa(a, S, sesiune() if callable(sesiune) else sesiune)),
-		b"locuri-retea-cauta": faraDeGet(lambda a: cauta(S)),
-		b"locuri-retea-rasfoieste": faraDeGet(lambda a: rasfoieste(a, S)),
-		b"locuri-retea-dosare": faraDeGet(lambda a: dosare(a, S), cuGet=False),
-		b"locuri-retea-reda": faraDeGet(lambda a: reda(a, sesiune, S)),
+		b"locations-network": StareResource(),
+		b"locations-network-job": LucrareResource(),
+		b"locations-network-save": faraDeGet(lambda a: salveaza(a, S, sesiune() if callable(sesiune) else sesiune), cuGet=False),
+		b"locations-network-execute": faraDeGet(lambda a: fa(a, S, sesiune() if callable(sesiune) else sesiune)),
+		b"locations-network-search": faraDeGet(lambda a: cauta(S)),
+		b"locations-network-browse": faraDeGet(lambda a: rasfoieste(a, S)),
+		b"locations-network-folders": faraDeGet(lambda a: dosare(a, S), cuGet=False),
+		b"locations-network-play": faraDeGet(lambda a: reda(a, sesiune, S)),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /stocare."""
+	"""Aceeasi poarta ca /storage."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -516,14 +516,14 @@ function arata(d){
 }
 function programeaza(ms){ if(CEAS){ clearTimeout(CEAS); } CEAS = setTimeout(citeste, ms); }
 function citeste(){
-  return cerere("/api/locuri-retea").then(function(d){
+  return cerere("/api/locations-network").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi locurile."; programeaza(10000); return; }
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă este pornit și în aceeași rețea."; programeaza(10000); });
 }
 function asteapta(lucrare, gata, pas){
   pas = pas || 0;
-  cerere("/api/locuri-retea-lucrare?lucrare=" + encodeURIComponent(lucrare)).then(function(r){
+  cerere("/api/locations-network-job?lucrare=" + encodeURIComponent(lucrare)).then(function(r){
     if(r.result && !r.gata && pas < 360){ setTimeout(function(){ asteapta(lucrare, gata, pas + 1); }, 500); return; }
     gata(r);
   }).catch(function(){ gata({result: false, message: "Receptorul nu răspunde."}); });
@@ -531,7 +531,7 @@ function asteapta(lucrare, gata, pas){
 function fa(l, ce){
   var q = new URLSearchParams(); q.set("id", l.id); q.set("fa", ce);
   mesaj("mesajSus", ce === "viteza" ? "Se verifică scrierea și viteza (până la un minut)..." : "", false);
-  cerere("/api/locuri-retea-fa", "POST", q).then(function(d){
+  cerere("/api/locations-network-execute", "POST", q).then(function(d){
     if(!d.result){ mesaj("mesajSus", d.message, true); return; }
     arata(d);
     if(d.lucrare){
@@ -606,7 +606,7 @@ $("formular").addEventListener("submit", function(ev){
   q.set("tls_oricare", $("f_tls").checked ? "1" : "0");
   blocheazaFormular(true);
   mesaj("mesajFormular", "Se salvează și se conectează locul...", false);
-  cerere("/api/locuri-retea-salveaza", "POST", q).then(function(d){
+  cerere("/api/locations-network-save", "POST", q).then(function(d){
     if(!d.result || !d.lucrare){ blocheazaFormular(false); mesaj("mesajFormular", d.message, true); return; }
     if(d.locuri){ arata(d); }
     asteapta(d.lucrare, function(r){
@@ -626,7 +626,7 @@ function ceDosare(automat){
   if($("f_id").value){ q.set("id", $("f_id").value); }
   if($("f_parola").value){ q.set("parola", $("f_parola").value); }
   mesaj("mesajFormular", "Se cere lista dosarelor de la server...", false);
-  cerere("/api/locuri-retea-dosare", "POST", q).then(function(d){
+  cerere("/api/locations-network-folders", "POST", q).then(function(d){
     if(!d.result){ mesaj("mesajFormular", d.message, true); return; }
     asteapta(d.lucrare, function(r){
       if(!r.gata || !r.ok){
@@ -651,7 +651,7 @@ function ceDosare(automat){
 $("alegeDosar").addEventListener("click", function(){ ceDosare(false); });
 function cautaServere(){
   $("cauta").disabled = true;
-  cerere("/api/locuri-retea-cauta", "POST", new URLSearchParams()).then(function(d){ if(d.locuri){ arata(d); } programeaza(1000); });
+  cerere("/api/locations-network-search", "POST", new URLSearchParams()).then(function(d){ if(d.locuri){ arata(d); } programeaza(1000); });
 }
 $("cauta").addEventListener("click", cautaServere);
 function rasfoieste(l, cale, drum){
@@ -661,7 +661,7 @@ function rasfoieste(l, cale, drum){
   $("rasfoireStare").textContent = "Se citește dosarul...";
   $("intrari").textContent = "";
   var q = new URLSearchParams(); q.set("id", l.id); q.set("cale", cale);
-  cerere("/api/locuri-retea-rasfoieste", "POST", q).then(function(d){
+  cerere("/api/locations-network-browse", "POST", q).then(function(d){
     if(!d.result){ $("rasfoireStare").textContent = d.message; return; }
     asteapta(d.lucrare, function(r){
       if(!r.gata || !r.ok){ $("rasfoireStare").textContent = r.mesaj || r.message || "Dosarul nu s-a putut citi."; return; }
@@ -697,7 +697,7 @@ function deseneazaDrum(){
 function reda(k){
   var q = new URLSearchParams(); q.set("lucrare", RASFOIRE.lucrare); q.set("index", k);
   $("rasfoireStare").textContent = "Se pregătește filmul...";
-  cerere("/api/locuri-retea-reda", "POST", q).then(function(d){
+  cerere("/api/locations-network-play", "POST", q).then(function(d){
     if(!d.result){ $("rasfoireStare").textContent = d.message; return; }
     asteapta(d.lucrare, function(r){ $("rasfoireStare").textContent = r.mesaj || (r.ok ? "" : "Filmul nu a pornit."); });
   });

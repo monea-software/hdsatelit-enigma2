@@ -13,6 +13,31 @@
 #include <cstring>
 #include <sys/stat.h>
 
+PyObject *eListboxServiceContent::getList()
+{
+	// Copii ale referintelor desenate, fara miscarea cursorului listei.
+	PyObject *rows = PyList_New(0);
+	if (!rows)
+		return NULL;
+	for (list::const_iterator row = m_list.begin(); row != m_list.end(); ++row)
+	{
+		PyObject *reference = New_eServiceReference(*row);
+		if (!reference)
+		{
+			Py_DECREF(rows);
+			return NULL;
+		}
+		int added = PyList_Append(rows, reference);
+		Py_DECREF(reference);
+		if (added < 0)
+		{
+			Py_DECREF(rows);
+			return NULL;
+		}
+	}
+	return rows;
+}
+
 void eListboxServiceContent::addService(const eServiceReference &service, bool beforeCurrent)
 {
 	if (beforeCurrent && m_size)
@@ -432,7 +457,7 @@ void eListboxServiceContent::sort()
 DEFINE_REF(eListboxServiceContent);
 
 eListboxServiceContent::eListboxServiceContent()
-	:m_visual_mode(visModeSimple), m_progressbar_height(6), m_progressbar_border_width(1), m_size(0), m_current_marked(false), m_numberoffset(0), m_hide_number_marker(false), m_itemheight(25), m_service_marks(0), m_progress_percent(false), m_picon_scale(100), m_info_column(0), m_column_width(0), m_picons_enabled(false), m_picon_clock(0)
+	:m_visual_mode(visModeSimple), m_progressbar_height(6), m_progressbar_border_width(1), m_size(0), m_current_marked(false), m_numberoffset(0), m_hide_number_marker(false), m_itemheight(25), m_service_marks(0), m_progress_percent(false), m_name_centered(false), m_picon_scale(100), m_info_column(0), m_column_width(0), m_picons_enabled(false), m_picon_clock(0)
 {
 	memset(m_color_set, 0, sizeof(m_color_set));
 	cursorHome();
@@ -830,6 +855,15 @@ void eListboxServiceContent::setServiceTypeLabels(const std::string &sd, const s
 	m_type_uhd = uhd;
 	m_type_radio = radio;
 	m_type_data = data;
+	if (m_listbox && m_listbox->isVisible())
+		m_listbox->invalidate();
+}
+
+void eListboxServiceContent::setNameCentered(bool centered)
+{
+	if (m_name_centered == centered)
+		return;
+	m_name_centered = centered;
 	if (m_listbox && m_listbox->isVisible())
 		m_listbox->invalidate();
 }
@@ -1540,7 +1574,9 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				if (overflow <= 1)
 				{
 					overflow = 0;
-					if (flags & gPainter::RT_HALIGN_RIGHT)
+					if (e == celServiceName && m_name_centered)
+						para->realign(eTextPara::dirCenter);
+					else if (flags & gPainter::RT_HALIGN_RIGHT)
 						para->realign(eTextPara::dirRight);
 					else if (flags & gPainter::RT_HALIGN_CENTER)
 						para->realign(eTextPara::dirCenter);

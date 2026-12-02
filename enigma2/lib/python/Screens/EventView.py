@@ -29,6 +29,7 @@ except Exception:
 class EventViewBase:
 	ADD_TIMER = 0
 	REMOVE_TIMER = 1
+	_ghidInchis = True
 	
 	def __init__(self, Event, Ref, callback=None, similarEPGCB=None):
 		self.similarEPGCB = similarEPGCB
@@ -37,6 +38,7 @@ class EventViewBase:
 		self.isRecording = (not Ref.ref.flags & eServiceReference.isGroup) and Ref.ref.getPath()
 		self.event = Event
 		self["Event"] = HdsSursaEvent()
+		self["Event"].service = Ref.ref
 		self["Service"] = HdsSursaServiciu()
 		self["epg_description"] = ScrollLabel()
 		# the HDSatelit skin draws the text in FullDescription (the widget of the newer images); epg_description stays
@@ -45,6 +47,7 @@ class EventViewBase:
 		self["datetime"] = Label()
 		self["channel"] = Label()
 		self["duration"] = Label()
+		self["epg_eventname"] = Label()
 		self["key_red"] = Button("")
 		if similarEPGCB is not None:
 			self.SimilarBroadcastTimer = eTimer()
@@ -57,8 +60,8 @@ class EventViewBase:
 		else:
 			self["key_green"] = Button(_("Înregistrează"))
 		self["hds_timer_hint"] = Label("" if self.isRecording else _("MENU: editează înregistrarea."))
-		self.ghidTimer = GhidTimer(self.session, self.hdsTimerSchimbat)
 		self._ghidInchis = False
+		self.ghidTimer = GhidTimer(self.session, self.hdsTimerSchimbat)
 		self["key_yellow"] = Button("")
 		self["key_blue"] = Button("")
 		self["actions"] = ActionMap(["OkCancelActions", "EventViewActions"],
@@ -94,6 +97,11 @@ class EventViewBase:
 
 	def hdsLaInchidere(self):
 		self._ghidInchis = True
+		ceas = getattr(self, "SimilarBroadcastTimer", None)
+		if ceas is not None:
+			ceas.stop()
+			if self.getSimilarEvents in ceas.callback:
+				ceas.callback.remove(self.getSimilarEvents)
 		if _E is not None:
 			_E.arataOriginal(False)
 
@@ -130,6 +138,8 @@ class EventViewBase:
 		return name, short, ext, ""
 
 	def onCreate(self):
+		if self._ghidInchis:
+			return
 		self.setService(self.currentService)
 		self.setEvent(self.event)
 
@@ -154,7 +164,10 @@ class EventViewBase:
 			self.setEvent(self.event)
 
 	def setService(self, service):
+		if self._ghidInchis:
+			return
 		self.currentService=service
+		self["Event"].service = service.ref
 		try:
 			self["Service"].newService(service.ref)
 		except Exception:
@@ -177,14 +190,18 @@ class EventViewBase:
 			return 1
 
 	def setEvent(self, event):
+		if self._ghidInchis:
+			return
 		self.event = event
 		try:
 			self["Event"].newEvent(event)
 		except Exception:
 			pass
 		if event is None:
+			self["epg_eventname"].setText("")
 			return
 		name, short, ext, note = self.hdsTexte(event)
+		self["epg_eventname"].setText(name)
 		text = name
 		if note:
 			# the line about the translation at the top: a long description would hide it at the end
@@ -235,6 +252,8 @@ class EventViewBase:
 		self["FullDescription"].pageDown()
 
 	def getSimilarEvents(self):
+		if self._ghidInchis:
+			return
 	 # search similar broadcastings
 		refstr = str(self.currentService)
 		id = self.event.getEventId()

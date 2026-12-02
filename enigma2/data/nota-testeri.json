@@ -1,18 +1,19 @@
 {
- "versiune": 4,
- "data": "2026-11-20",
+ "versiune": 5,
+ "data": "2026-11-29",
  "ro": {
   "titlu": "Notă de confidențialitate pentru beta testeri",
-  "versiune_text": "Versiunea 4, 20 noiembrie 2026",
+  "versiune_text": "Versiunea 5, 29 noiembrie 2026",
   "rezumat": "Ce date trimite receptorul tău când ești beta tester al imaginii HD Satelit, cine le primește, de ce, cât timp le păstrăm și cum renunți oricând.",
   "sectiuni": [
    {
     "titlu": "Pe scurt",
     "paragrafe": [
-     "Datele sunt anonime: receptorul primește un identificator întâmplător, fără adresa IP, fără parole și fără listele tale de canale. Le folosim numai ca să îmbunătățim imaginea pe modelul tău de receptor. Numele și e-mailul sunt opționale.",
+     "Receptorul primește un identificator întâmplător. Numele și e-mailul sunt opționale. Folosim datele ca să îmbunătățim imaginea pe modelul tău. Jurnalele pot cuprinde datele tehnice descrise mai jos; parolele sunt mascate.",
      "Receptorul trimite și o amprentă calculată din placa lui, ca să fie numărat o singură dată chiar dacă e instalat în mai multe sloturi sau reinstalat. Din amprentă nu se pot afla adresa MAC sau seria, iar acestea nu pleacă de pe receptor.",
-     "Nu pleacă nimic până nu bifezi „Am citit Nota de confidențialitate și sunt de acord să trimit datele bifate mai sus.” și apeși „Sunt de acord”. Felurile de date le alegi tu și le poți schimba oricând.",
-     "Dacă lași bifată „Trimite automat în fiecare zi”, receptorul trimite singur, o dată pe zi, noaptea, numai felurile bifate de tine. Bifa o scoți oricând."
+     "Datele programului de testeri pleacă după acord, numai pentru felurile bifate. Separat, o pornire ratată poate trimite automat raportul tehnic descris mai jos. Asistența pornește numai când o ceri tu.",
+     "Dacă lași bifată „Trimite automat în fiecare zi”, receptorul trimite singur, o dată pe zi, noaptea, numai felurile bifate de tine. Bifa o scoți oricând.",
+     "Separat de înscrierea ca tester, la o pornire ratată receptorul poate trimite automat un raport tehnic anonim, fără date personale, pentru repararea pornirii. Dacă scrii pe forumul receptorului, mesajul apare public cu numele ales de tine sau cu un nume automat."
     ]
    },
    {
@@ -42,7 +43,7 @@
     "tabel": [
      [
       "Jurnalele de cădere și de erori",
-      "Ce s-a întâmplat când interfața s-a oprit sau un ecran a căzut, fără setările și fără rețeaua ta."
+      "Ce s-a întâmplat la oprirea interfeței sau căderea unui ecran; parolele sunt mascate, alte date tehnice din jurnal pot rămâne."
      ],
      [
       "Canalele scanate",
@@ -74,8 +75,7 @@
     "titlu": "Jurnalele de cădere și de erori",
     "paragrafe": [
      "Ce conțin: jurnalele noi, scrise când interfața s-a oprit sau un ecran a căzut. Din cele scrise de sistem pleacă numai ultimele rânduri ale jurnalului interfeței și versiunea; din cele ale unui ecran căzut, numele ecranului și urma erorii. Pleacă și celelalte jurnale de erori ale imaginii, pe care receptorul le păstrează după repornire: jurnalul actualizării (ce s-a instalat și cu ce rezultat) și jurnalele extensiilor (instalare, actualizare, ștergere). Plus rândurile noi ale paznicului receptorului: când a repornit interfața și de ce. Jurnalul sistemului nu pleacă.",
-     "Când un canal nu merge (fără semnal, fără imagine, eroare de decodare), jurnalul păstrează numele și datele tehnice ale acelui canal, ca să putem afla de ce. Ce canale urmărești când totul merge nu se trimite.",
-     "Înainte să plece, receptorul le curăță: scoate rândurile cu parole, chei, jetoane și Wi-Fi, iar adresele IP și MAC, adresele de e-mail, adresele web și căile spre filmele tale le înlocuiește cu un semn. Setările, rețeaua și lista pachetelor instalate nu pleacă.",
+     "Jurnalele se trimit echipei cu parolele mascate prin ***. Pot conține numele canalelor, adrese de rețea, căi de fișiere și alte date tehnice prezente în jurnal. Nu presupune că textul întreg este anonim. Nu scrie parole sau date personale în mesaje.",
      "Cât de des: numai jurnalele noi de la ultima trimitere. Cu trimiterea automată, receptorul le caută la 5 minute după fiecare pornire a interfeței (deci și după o oprire neașteptată sau după o actualizare care nu a reușit) și o dată pe zi, noaptea; altfel, când apeși „Trimite acum”. Pleacă cel mult 3 jurnale pe zi. Cât de mare: dintr-un jurnal pleacă cel mult ultimii 64 KB de text; un pachet are de obicei 3-20 KB, comprimat."
     ]
    },
@@ -141,13 +141,12 @@
    {
     "titlu": "Ce nu trimite receptorul",
     "lista": [
-     "adresa IP: serverul nu o scrie nicăieri (vezi mai jos, la anonimizare);",
+     "adresa conexiunii nu este păstrată ca un câmp al profilului; adrese tehnice pot exista în jurnalele trimise;",
      "adresa MAC și seria receptorului sau a dispozitivelor USB (amprenta e calculată din placă, dar nu le dezvăluie);",
      "parolele, cheile și jetoanele;",
      "numele rețelei Wi-Fi;",
      "listele tale de canale: favoritele, canalele de cablu și terestre, fluxurile de pe internet;",
-     "numele filmelor și ale înregistrărilor tale;",
-     "nimic înainte să apeși „Sunt de acord”."
+     "numele filmelor și ale înregistrărilor tale;"
     ]
    },
    {
@@ -155,7 +154,7 @@
     "paragrafe": [
      "Identificatorul: la înscriere, receptorul face la întâmplare un număr de 32 de cifre hexazecimale. Nu vine din adresa MAC, din serie sau din altceva al receptorului, deci nu duce la tine. Îl vezi în meniul testerului și în pagina web a receptorului; notează-l dacă vrei să ne poți cere ceva și fără receptor. Când ieși din program cu ștergerea datelor, identificatorul anonim rămâne pe receptor pe termen nedeterminat. Profilul și datele personale se șterg.",
      "Amprenta: receptorul o calculează din adresa MAC a plăcii de rețea și din seria memoriei interne, cu o funcție care merge într-un singur sens (PBKDF2-SHA256, 100.000 de treceri); pleacă numai rezultatul, 32 de cifre hexazecimale. E aceeași în orice slot și după orice reinstalare, așa că serverul numără receptorul tău o singură dată. Din ea nu se pot afla adresa MAC sau seria, iar acestea nu pleacă de pe receptor. Nu o folosim la nimic altceva.",
-     "Adresa IP: programul serverului nu o citește și nu o scrie, iar jurnalul serverului web e oprit pentru adresele programului. Serverul web o folosește numai în memorie, ca să oprească cererile prea dese venite de la aceeași adresă, fără să o lege de date.",
+     "Adresa IP: programul serverului nu o citește și nu o scrie, iar jurnalul serverului web e oprit pentru adresele programului. Serverul web o folosește numai în memorie, ca să oprească cererile prea dese venite de la aceeași adresă, fără să o lege de date. Aceasta nu exclude adresele tehnice care apar în textul jurnalelor trimise.",
      "Ora: ora la care s-au cules datele pleacă rotunjită la minut, în UTC, fără fusul tău orar.",
      "Drumul: datele pleacă numai prin HTTPS, cu certificatul serverului verificat. Legătura trece prin Cloudflare, care apără tot site-ul stb.hdsatelit.com, ca la orice pagină a lui."
     ]
@@ -181,9 +180,9 @@
    {
     "titlu": "Asistența de la distanță (opțională)",
     "paragrafe": [
-     "Separat de datele de mai sus, poți porni Asistența de la distanță, din Meniu > Setări > Asistență de la distanță (până la 0.6.12, din meniul testerului) sau din pagina /asistenta a interfeței web. O pornești numai tu, pentru cât alegi (din 0.6.13, Start o pornește pentru 2 ore), și o oprești oricând, de pe receptor sau din interfața web; la sfârșitul duratei alese se oprește singură.",
-     "Cât e pornită, vezi un semn pe ecran, iar echipa HD Satelit se poate conecta oricând și poate cere numai operațiile dintr-o listă fixă, scrisă în imagine: citiri ale stării și ale jurnalelor receptorului, o captură a meniurilor și un mesaj pe ecran. Nu poate rula comenzi, nu poate schimba setări sau fișiere și nu ajunge la alte aparate din casa ta. Fiecare cerere apare în jurnalul de pe ecran.",
-     "Ce ajunge la noi: modelul și versiunea receptorului, țara, ora și durata pornirii, ce ai ales la „Cu ce te ajutăm?” și rândul scris de tine, dacă le-ai dat, și răspunsurile la cererile din jurnal. Nu păstrăm adresa ta de internet. Datele stau pe serverul nostru 30 de zile, apoi se șterg."
+     "Separat de datele de mai sus, poți porni Asistența de la distanță, din Meniu > Setări > Asistență de la distanță (până la 0.6.12, din meniul testerului) sau din pagina /asistenta a interfeței web. O pornești numai tu și alegi durata: 2 ore (implicit), 24 de ore, o săptămână, o lună sau permanent. Poți schimba durata cât este pornită și o oprești oricând, de pe receptor sau din interfața web; la sfârșitul duratei alese se oprește singură. Dacă alegi permanent, rămâne pornită până o oprești tu.",
+     "Cât e pornită, vezi un semn pe ecran. Echipa poate vedea ecranele, setările și imaginea canalului și poate controla receptorul prin toate meniurile, inclusiv cele ale modulelor de acces, poate instala pachete și reporni interfața. Cererile apar în jurnal. Poți opri oricând.",
+     "Ce ajunge la noi: modelul și versiunea receptorului, țara, ora și durata pornirii, ce ai ales la „Cu ce te ajutăm?” și rândul scris de tine, dacă le-ai dat, și răspunsurile la cererile din jurnal. Nu păstrăm adresa ta de internet. Datele stau pe serverul nostru 30 de zile, apoi se șterg. Receptorul trimite și amprenta plăcii; dacă ești înscris ca tester, trimite numele înscrierii sau numele public. Asistența permite accesul la setări și fișiere, conform informării afișate la pornirea ei."
     ]
    },
    {
@@ -220,7 +219,7 @@
     "titlu": "Cum renunți și cum ceri ștergerea",
     "pasi": [
      "Debifezi un fel de date în meniul testerului, la „Datele pe care le trimit”, pe receptor sau în interfața web: felul acela nu mai pleacă, iar serverul îl refuză și el.",
-     "Scoți bifa „Trimite automat în fiecare zi”: nu mai pleacă nimic singur, numai ce trimiți tu. Dacă debifezi și toate felurile, nu mai pleacă deloc date. Ce ai trimis rămâne anonim până la termenele de mai sus.",
+     "Scoți bifa „Trimite automat în fiecare zi”: nu mai pleacă nimic singur, numai ce trimiți tu. Dacă debifezi și toate felurile, nu mai pleacă deloc date. Ce ai trimis rămâne păstrat până la termenele de mai sus.",
      "Alegi „Pune pe pauză (păstrezi înscrierea)”: trimiterea se oprește și ieși din numărătoarea testerilor activi. Identificatorul, profilul, numele, e-mailul, contul legat și alegerile tale rămân; când pornești din nou, continui aceeași înscriere. Pauza nu este ștergerea datelor.",
      "Alegi „Ieși din program și șterge datele”, pe receptor sau în interfața web: serverul șterge tot ce ține de identificatorul tău (amprenta, pachetele, canalele, datele receptorului, rezultatele probelor, mesajele, numele și e-mailul, numele public și legarea unui cont). Receptorul șterge datele personale, cheia profilului și pachetele personale, dar păstrează identificatorul anonim pe termen nedeterminat. Fără internet, cererea de ștergere rămâne salvată și pleacă prima când revine legătura. Reînscrierea folosește același identificator, cu un acord nou și fără profilul șters.",
      "Fără receptor (l-ai dat altcuiva, l-ai refăcut sau nu mai pornește): ne scrii la contact@hdsatelit.com cu identificatorul, iar noi ștergem datele."
@@ -245,24 +244,28 @@
    {
     "titlu": "Când se schimbă nota",
     "paragrafe": [
-     "Nota are o versiune; aceasta e versiunea 4, din 20 noiembrie 2026. Față de versiunea 3, precizează că identificatorul anonim rămâne local pe termen nedeterminat și după ștergerea datelor. Versiunea 3 a adăugat modulele de acces instalate și pauza care păstrează înscrierea. Dacă schimbăm ce date pleacă sau ce facem cu ele, scriem o versiune nouă, iar receptorul îți spune singur și îți cere din nou acordul, cu bifele tale de până atunci: apeși „Accept” pe ecranul notei noi, pe receptor sau în interfața web. Până nu îl dai, nu mai trimite nimic, afară de ștergere, dacă o ceri.",
+     "Versiunea 5, din 29 noiembrie 2026, corectează descrierea asistenței complete, a jurnalelor cu parole mascate și a raportului tehnic de pornire. Versiunea 4 a precizat păstrarea identificatorului local; versiunea 3 a adăugat modulele de acces și pauza. Schimbarea notei cere din nou acordul pentru datele bifate. Până accepți, programul testerilor oprește trimiterea, cu excepția cererii de ștergere.",
      "Jos în meniul testerului vezi data acordului tău și versiunea notei pe care ai acceptat-o."
     ]
    }
+  ],
+  "noutati": [
+   "Nota descrie asistența completă, jurnalele cu parole mascate și raportul tehnic automat de pornire. Asistența pornește numai când o ceri tu și o poți opri oricând."
   ]
  },
  "en": {
   "titlu": "Privacy notice for beta testers",
-  "versiune_text": "Version 4, 20 November 2026",
+  "versiune_text": "Version 5, 29 November 2026",
   "rezumat": "What data your receiver sends when you are a beta tester of the HD Satelit image, who receives it, why, how long we keep it and how you can stop at any time.",
   "sectiuni": [
    {
     "titlu": "In short",
     "paragrafe": [
-     "The data is anonymous: the receiver gets a random identifier, with no IP address, no passwords and no channel lists of yours. We use it only to improve the image on your receiver model. Name and e-mail are optional.",
+     "The receiver gets a random identifier. Name and email are optional. We use the data to improve the image on your model. Logs can include the technical details described below; passwords are masked.",
      "The receiver also sends a fingerprint calculated from its board, so that it is counted only once even when it is installed in several slots or reinstalled. The fingerprint does not reveal the MAC address or the serial number, and these never leave the receiver.",
-     "Nothing is sent until you tick “I have read the Privacy notice and I agree to send the data ticked above.” and press “I agree”. You choose the kinds of data and can change them at any time.",
-     "If you leave “Send automatically every day” ticked, the receiver sends by itself, once a day, at night, only the kinds you ticked. You can untick it at any time."
+     "Tester programme data is sent after consent, only for the ticked kinds. Separately, a failed start can automatically send the technical report described below. Remote assistance starts only when you request it.",
+     "If you leave “Send automatically every day” ticked, the receiver sends by itself, once a day, at night, only the kinds you ticked. You can untick it at any time.",
+     "Separately from tester registration, after a failed start the receiver can automatically send an anonymous technical report without personal data to help fix start-up. If you write on the receiver forum, your message is public under your chosen name or an automatic name."
     ]
    },
    {
@@ -292,7 +295,7 @@
     "tabel": [
      [
       "Crash and error logs",
-      "What happened when the interface stopped or a screen crashed, without your settings and without your network."
+      "What happened when the interface stopped or a screen crashed; passwords are masked, other technical details in the log can remain."
      ],
      [
       "Scanned channels",
@@ -324,8 +327,7 @@
     "titlu": "Crash and error logs",
     "paragrafe": [
      "What they contain: the new logs written when the interface stopped or a screen crashed. From those written by the system, only the last lines of the interface log and the version are sent; from those of a crashed screen, the screen's name and the error trace. The image's other error logs, which the receiver keeps after a restart, are sent too: the update log (what was installed and with what result) and the logs of the extensions (installing, updating, removing). Plus the new lines of the receiver's watchdog: when the interface restarted and why. The system log is not sent.",
-     "When a channel does not work (no signal, no picture, decoding error), the log keeps the name and technical data of that channel, so that we can find out why. Which channels you watch when everything works is not sent.",
-     "Before they leave, the receiver cleans them: it removes the lines with passwords, keys, tokens and Wi-Fi, and replaces IP and MAC addresses, e-mail addresses, web addresses and the paths to your films with a placeholder. The settings, the network and the list of installed packages are not sent.",
+     "Logs are sent to the team with passwords replaced by ***. They may contain channel names, network addresses, file paths and other technical details present in the log. Do not assume the full text is anonymous. Do not write passwords or personal details in messages.",
      "How often: only the logs that are new since the last sending. With automatic sending, the receiver looks for them 5 minutes after each start of the interface (so also after an unexpected stop or after an update that failed) and once a day, at night; otherwise, when you press “Send now”. At most 3 logs a day are sent. How big: at most the last 64 KB of text of a log are sent; a package is usually 3-20 KB, compressed."
     ]
    },
@@ -391,7 +393,7 @@
    {
     "titlu": "What the receiver does not send",
     "lista": [
-     "the IP address: the server does not write it anywhere (see below, under anonymisation);",
+     "the connection address is not kept as a profile field; technical addresses can appear in submitted logs;",
      "the MAC address and the serial number of the receiver or of USB devices (the fingerprint is calculated from the board, but does not reveal them);",
      "passwords, keys and tokens;",
      "the name of your Wi-Fi network;",
@@ -405,7 +407,7 @@
     "paragrafe": [
      "The identifier: when you sign up, the receiver picks at random a number of 32 hexadecimal digits. It does not come from the MAC address, the serial number or anything else of the receiver, so it does not lead to you. You can see it in the tester menu and on the receiver's web page; write it down if you want to be able to ask us something without the receiver. When you leave the programme and delete the data, the anonymous identifier stays on the receiver indefinitely. The profile and the personal data are deleted.",
      "The fingerprint: the receiver calculates it from the MAC address of the network card and the serial number of the internal memory, with a one-way function (PBKDF2-SHA256, 100,000 rounds); only the result leaves, 32 hexadecimal digits. It is the same in every slot and after every reinstall, so the server counts your receiver only once. It does not reveal the MAC address or the serial number, and these never leave the receiver. We use it for nothing else.",
-     "The IP address: the server program does not read it or write it, and the web server's log is off for the programme's addresses. The web server uses it only in memory, to stop requests that come too often from the same address, without linking it to the data.",
+     "The IP address: the server program does not read it or write it, and the web server's log is off for the programme's addresses. The web server uses it only in memory, to stop requests that come too often from the same address, without linking it to the data. This does not exclude technical addresses in the text of submitted logs.",
      "The time: the time the data was collected is sent rounded to the minute, in UTC, without your time zone.",
      "The way: the data is sent only over HTTPS, with the server's certificate checked. The connection goes through Cloudflare, which protects the whole stb.hdsatelit.com site, as with any of its pages."
     ]
@@ -431,9 +433,9 @@
    {
     "titlu": "Remote assistance (optional)",
     "paragrafe": [
-     "Separately from the data above, you can turn on Remote assistance, from Menu > Settings > Remote assistance (up to 0.6.12, from the tester menu) or from the /asistenta page of the web interface. Only you turn it on, for as long as you choose (from 0.6.13, Start turns it on for 2 hours), and you turn it off at any time, on the receiver or in the web interface; at the end of the chosen time it stops by itself.",
-     "While it is on, you see a sign on the screen, and the HD Satelit team can connect at any time and can only ask for the operations in a fixed list written into the image: reads of the receiver's status and logs, a capture of the menus and a message on the screen. It cannot run commands, cannot change settings or files and cannot reach other devices in your home. Every request appears in the log on the screen.",
-     "What reaches us: the receiver model and version, the country, the time and length of the session, what you chose under “What can we help you with?” and the line you wrote, if you gave them, and the answers to the requests in the log. We do not keep your internet address. The data stays on our server for 30 days, then it is deleted."
+     "Separately from the data above, you can turn on Remote assistance, from Menu > Settings > Remote assistance (up to 0.6.12, from the tester menu) or from the /asistenta page of the web interface. Only you turn it on and choose its duration: 2 hours (default), 24 hours, one week, one month or permanent. You can change the duration while it is running and turn it off at any time, on the receiver or in the web interface; at the end of the chosen time it stops by itself. If you choose permanent, it stays on until you turn it off.",
+     "While it is on, you see a sign on the screen. The team can see screens, settings and the channel picture and control the receiver through all menus, including access module menus, install packages and restart the interface. Requests appear in the log. You can stop at any time.",
+     "What reaches us: the receiver model and version, the country, the time and length of the session, what you chose under “What can we help you with?” and the line you wrote, if you gave them, and the answers to the requests in the log. We do not keep your internet address. The data stays on our server for 30 days, then it is deleted. The receiver also sends its board fingerprint and, for a registered tester, the registration name or public name. Assistance allows access to settings and files as described in the information shown when starting it."
     ]
    },
    {
@@ -470,7 +472,7 @@
     "titlu": "How to stop and ask for deletion",
     "pasi": [
      "Untick a kind of data in the tester menu, under “The data I send”, on the receiver or in the web interface: that kind is no longer sent, and the server refuses it too.",
-     "Untick “Send automatically every day”: nothing is sent by itself any more, only what you send yourself. If you also untick all the kinds, no data is sent at all. What you sent stays anonymous until the terms above.",
+     "Untick “Send automatically every day”: nothing is sent by itself any more, only what you send yourself. If you also untick all the kinds, no data is sent at all. What you sent is kept until the terms above.",
      "Choose “Pause (keep your sign-up)”: sending stops and you leave the count of active testers. The identifier, the profile, the name, the e-mail, the linked account and your choices remain; when you start again, you continue the same sign-up. Pausing is not deleting the data.",
      "Choose “Leave the programme and delete the data”, on the receiver or in the web interface: the server deletes everything linked to your identifier (the fingerprint, the packages, the channels, the receiver details, the test results, the messages, the name and the e-mail, the public name and a linked account). The receiver deletes the personal data, the profile key and the personal packages, but keeps the anonymous identifier indefinitely. Without internet, the deletion request stays saved and is sent first when the connection returns. Signing up again uses the same identifier, with a new consent and without the deleted profile.",
      "Without the receiver (you gave it away, restored it or it no longer starts): write to us at contact@hdsatelit.com with the identifier, and we delete the data."
@@ -495,10 +497,252 @@
    {
     "titlu": "When the notice changes",
     "paragrafe": [
-     "The notice has a version; this is version 4, of 20 November 2026. Compared with version 3, it states that the anonymous identifier stays locally, on the receiver, indefinitely, also after the data is deleted. Version 3 added the installed access modules and the pause, which keeps your sign-up. If we change what data is sent or what we do with it, we write a new version, and the receiver tells you by itself and asks for your consent again, with your ticks so far: you press “Accept” on the new notice screen, on the receiver or in the web interface. Until you give it, it sends nothing, except a deletion, if you ask for one.",
+     "Version 5, dated 29 November 2026, corrects the description of full assistance, logs with masked passwords and the technical start-up report. Version 4 clarified retention of the local identifier; version 3 added access modules and pausing. A new notice requires renewed consent for the ticked data. Until you accept, the tester programme stops sending, except for a deletion request.",
      "At the bottom of the tester menu you can see the date of your consent and the version of the notice you accepted."
     ]
    }
+  ],
+  "noutati": [
+   "The notice describes full assistance, logs with masked passwords and the automatic technical start-up report. Assistance starts only when you request it and you can stop it at any time."
+  ]
+ },
+ "ru": {
+  "titlu": "Уведомление о конфиденциальности для бета-тестеров",
+  "versiune_text": "Версия 5, 29 ноября 2026 года",
+  "rezumat": "Какие данные отправляет ресивер HD Satelit, кто их получает, зачем, как долго хранит и как прекратить участие.",
+  "sectiuni": [
+   {
+    "titlu": "Кратко",
+    "paragrafe": [
+     "Ресивер получает случайный идентификатор. Имя и электронная почта необязательны. Данные нужны для улучшения образа на вашей модели. Журналы могут содержать технические сведения о вашей сети и каналах; пароли маскируются.",
+     "Отпечаток платы позволяет считать ресивер один раз после переустановки и при установке в нескольких слотах. MAC-адрес и серийный номер непосредственно не отправляются.",
+     "Данные программы тестирования отправляются после согласия и только для отмеченных категорий. Категории можно менять в любое время. Отдельный технический отчёт о неудачном запуске может отправляться автоматически без регистрации. Удалённая помощь включается только по вашему запросу.",
+     "При отметке «Отправлять автоматически каждый день» выбранные данные отправляются ночью. Отметку можно снять в любое время. Сообщение на форуме ресивера публикуется под выбранным или автоматически назначенным именем."
+    ]
+   },
+   {
+    "titlu": "Кто получает данные",
+    "paragrafe": [
+     "Получатель: Eduard Monea, частное лицо, разработчик образа HD Satelit. Monea Software и HD Satelit являются его торговыми обозначениями, а не компаниями.",
+     "По вопросам о данных пишите на contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Написать на contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Без оплаты и других вознаграждений",
+    "paragrafe": [
+     "Участие добровольное, без денежного или иного вознаграждения. Польза для вас: улучшение программы на вашем ресивере с учётом ваших пожеланий. Разработка ведётся частным лицом с очень ограниченными средствами на тестовые ресиверы и дорогие инструменты. Если производители предоставят спонсорскую помощь, ресиверы или призы, мы будем предлагать их тестерам через конкурсы по мере возможностей бюджета. Пока вклад каждого улучшает свободное программное обеспечение для всех."
+    ]
+   },
+   {
+    "titlu": "Какие данные отправляются",
+    "paragrafe": [
+     "При регистрации показаны шесть категорий, изначально отмеченных, и отдельная отметка ежедневной отправки. Любую категорию можно отключить при регистрации или позднее в меню тестера «Отправляемые данные» на ресивере и в веб-интерфейсе."
+    ],
+    "tabel": [
+     [
+      "Журналы сбоев и ошибок",
+      "Что произошло при остановке интерфейса или сбое экрана; пароли маскируются."
+     ],
+     [
+      "Найденные каналы",
+      "Спутники, частоты и найденные каналы для общей базы и SatBase; без избранного, кабельных и эфирных каналов."
+     ],
+     [
+      "Память, процессор, температура и запуск",
+      "Нагрузка в течение дня и длительность запуска."
+     ],
+     [
+      "Используемые экраны и функции",
+      "Какие экраны открываются и сколько раз."
+     ],
+     [
+      "Сведения о ресивере",
+      "Память, тюнеры, сетевые платы без MAC-адреса, HDMI, драйверы и установленные модули доступа."
+     ],
+     [
+      "Результаты проверок",
+      "Результаты проверок, запущенных вами из меню тестера."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "В начале каждого пакета: случайный идентификатор, отпечаток платы, модель и результат проверки модели (чип, тип платы и внутренняя память, округлённая до ГБ), версия образа, язык меню, часы работы и время сбора. Если проверка не распознала модель, её поле пустое. Это характеристики модели, а не уникальные номера устройства.",
+     "Кнопка согласия отправляет ваши отметки, версию уведомления, необязательные имя и почту и первый пакет выбранных данных. Дальнейшая отправка описана ниже."
+    ]
+   },
+   {
+    "titlu": "Журналы сбоев и ошибок",
+    "paragrafe": [
+     "Передаются новые журналы остановки интерфейса и сбоев экранов: последние строки журнала интерфейса и версия, имя экрана и стек ошибки. Также журналы обновления, установки, обновления и удаления расширений и новые строки сторожа о перезапуске интерфейса и его причине. Системный журнал целиком не отправляется.",
+     "Журналы передаются команде с паролями, заменёнными на ***. Они могут содержать названия каналов, сетевые адреса, пути файлов и другие технические сведения. Не считайте полный текст анонимным и не пишите пароли или личные сведения в сообщениях.",
+     "Отправляются только новые журналы. Автоматическая проверка: через 5 минут после каждого запуска интерфейса, включая сбой и неудачное обновление, и ночью раз в день; иначе по кнопке «Отправить сейчас». До 3 журналов в день, последние 64 КБ каждого, обычно 3–20 КБ после сжатия."
+    ]
+   },
+   {
+    "titlu": "Найденные каналы",
+    "paragrafe": [
+     "Только спутниковые: позиция, частота, символьная скорость, поляризация, FEC, DVB-S/S2, модуляция, roll-off, pilot; SID, TSID, ONID, тип, название и провайдер службы.",
+     "Не передаются кабельные и эфирные каналы (они раскрыли бы оператора и регион), избранное, PID и интернет-потоки.",
+     "При регистрации, затем автоматически после изменения списка сканированием, не чаще раза в неделю; вручную после изменения списка. Обычно 20–150 КБ в сжатом виде; список больше 512 КБ не отправляется.",
+     "Используются в общей базе ресиверов и SatBase (satbase.hdsatelit.com) для актуальных частот."
+    ]
+   },
+   {
+    "titlu": "Память, процессор, температура и запуск",
+    "paragrafe": [
+     "Объём, свободная, минимальная и средняя память за день, максимум памяти интерфейса; средняя и пиковая нагрузка процессора и его температура; время запуска, число перезапусков интерфейса и время работы. Измеряются каждые 10 минут только во время участия.",
+     "Раз в день автоматически либо по кнопке отправки: накопленное с предыдущей отправки, меньше 1 КБ."
+    ]
+   },
+   {
+    "titlu": "Используемые экраны и функции",
+    "paragrafe": [
+     "Число открытий экранов по программному имени (например, ChannelSelection), до 150 экранов, число переключений каналов и запусков записи. Только во время участия. Названия просмотренных каналов, записей и файлов этой категорией не передаются.",
+     "Раз в день либо вручную: счётчики с прошлой отправки, 1–4 КБ."
+    ]
+   },
+   {
+    "titlu": "Сведения о ресивере",
+    "paragrafe": [
+     "Устройство платы: проверенная модель, чип, тип и системное имя платы, процессор и число ядер; RAM, внутренняя память, имена и размеры разделов без содержимого; тюнеры, их места, типы, режимы и названия; Wi-Fi, Bluetooth и Ethernet, подключение, код продукта, имя и драйвер; режимы HDMI, HDR, CEC, передняя панель, пульт, версии драйверов; типы, коды и имена USB-устройств; имена пакетов, установка которых не завершилась.",
+     "Для модулей доступа: имя и версия пакета, источник той же версии, выбран ли модуль и работает ли. Без конфигураций, ключей, серверов, считывателей и каналов, открываемых ими.",
+     "В этой категории нет MAC-адресов, имени вашей сети, IP-адресов, серийных номеров USB и имён файлов на них.",
+     "При регистрации и только после изменений: ресивер сравнивает контрольную сумму с последним пакетом. Сервер хранит только последний пакет. Данные помогают адаптировать образ и заполнить каталог моделей сайта."
+    ]
+   },
+   {
+    "titlu": "Результаты проверок",
+    "paragrafe": [
+     "Проверки из меню тестера: что запускалось, что удалось или нет и почему, длительность и измерения, модель и версия образа. Сервер принимает известные поля и заменяет текст, похожий на IP или MAC-адрес.",
+     "При вашей отправке из экрана проверок; автоматически раз в день, только если результат изменился. До 128 КБ. Нужны для определения работоспособности каждой модели."
+    ]
+   },
+   {
+    "titlu": "Автоматическая отправка",
+    "paragrafe": [
+     "При отметке ежедневной отправки выбранные категории отправляются ночью и после неожиданной остановки интерфейса либо неудачного обновления, без повторной отправки одного пакета. Отметка включена изначально и меняется в меню данных тестера. Без неё отправляются только данные, отправленные вами вручную, и ваши сообщения; отдельный отчёт о неудачном запуске описан выше.",
+     "Между 03:00 и 06:00 по часам ресивера, в случайную минуту, не раньше чем через 20 часов после прошлой отправки. Если прошло больше 26 часов, через 5–35 минут после следующего запуска. Новые журналы проверяются и через 5 минут после запуска интерфейса. При записи и установке пакетов отправка откладывается на 10 минут.",
+     "«Отправить сейчас» на ресивере или в веб-интерфейсе собирает все выбранные категории независимо от автоматической отметки.",
+     "Без интернета очередь хранит до 20 пакетов и 1 МБ; при превышении удаляются старые пакеты. Повторная попытка через час. Очередь и последнюю отправку видно в меню тестера."
+    ]
+   },
+   {
+    "titlu": "Сообщения из меню тестера",
+    "paragrafe": [
+     "После регистрации можно отправить тип сообщения (ошибка, идея, вопрос), текст и необязательное название экрана или функции.",
+     "Только с вашей отметкой прикладываются журнал последней ошибки с маскировкой и снимок меню без картинки канала. На ресивере есть 15 секунд после отправки, чтобы открыть нужный экран; из веб-интерфейса снимок делается сразу.",
+     "Текст до 4000 знаков, снимок до 400 КБ, до 10 сообщений в день. Ответы доступны в меню «Ответы команды».",
+     "Сообщения сами не публикуются на форуме. Полезный другим вопрос мы можем изложить без ваших данных и прислать ссылку. Не указывайте пароли и сведения, которыми не хотите делиться."
+    ]
+   },
+   {
+    "titlu": "Что не отправляется",
+    "paragrafe": [
+     "Поля категорий не включают непосредственно MAC-адрес и серийные номера платы и USB, пароли, ключи и токены, избранное, кабельные и эфирные списки и интернет-потоки, имена фильмов и записей. Отпечаток платы вычисляется локально. В журналах маскируются пароли, но технические адреса и пути могут сохраняться, как описано выше.",
+     "Программа тестирования требует согласия. Отдельный отчёт о неудачном запуске и помощь по вашему запросу описаны отдельно. Сервер программы не сохраняет адрес подключения как поле профиля; технические адреса могут присутствовать внутри журнала."
+    ]
+   },
+   {
+    "titlu": "Идентификатор, отпечаток и передача",
+    "paragrafe": [
+     "Идентификатор: случайные 32 шестнадцатеричных знака, не MAC и не серийный номер. Видно в меню тестера и веб-интерфейсе. Сохраните его для обращений без ресивера. При выходе с удалением данных он остаётся локально бессрочно, а профиль и личные сведения удаляются.",
+     "Отпечаток: PBKDF2-SHA256, 100 000 проходов по MAC и серийному номеру внутренней памяти; передаются только 32 шестнадцатеричных знака результата. Одинаков после переустановки и в разных слотах, нужен только для подсчёта устройства один раз; исходные значения не передаются.",
+     "Программа сервера не читает и не записывает IP подключения; журнал веб-сервера для адресов программы отключён. Веб-сервер временно использует адрес для ограничения частоты запросов, не связывая с профилем. Технические адреса внутри присланных журналов могут сохраняться.",
+     "Время сбора округлено до минуты в UTC, без вашего часового пояса.",
+     "Передача по HTTPS с проверкой сертификата. Через Cloudflare, защищающий stb.hdsatelit.com."
+    ]
+   },
+   {
+    "titlu": "Имя и электронная почта (необязательно)",
+    "paragrafe": [
+     "Можно оставить пустыми. Отправляются с согласием при регистрации и изменении отметок, хранятся отдельно. Имя нужно для обращения по найденной проблеме, почта для ответов команды.",
+     "Ответы на сообщения отправляются также по указанной почте, не чаще одного письма за 10 минут. Отписаться можно по ссылке в письме.",
+     "Публично не показываются и другим не передаются. Это не публичное имя. При удалении в меню данных удаляются и на сервере."
+    ]
+   },
+   {
+    "titlu": "Публичное имя и привязка учётной записи (необязательно)",
+    "paragrafe": [
+     "В меню публичности можно выбрать имя из 2–40 букв, цифр, пробелов, точек и дефисов. Сервер показывает его в публичном списке тестеров модели. Без имени вы публично не отображаетесь.",
+     "Для профиля ресивер создаёт секретный ключ, который остаётся на ресивере и не показывается на экране или в веб-интерфейсе. Сервер хранит SHA-256 ключа. Пароль на ресивере вводить не требуется.",
+     "Когда эти способы включены на сервере, можно привязать существующий форумный аккаунт QR-кодом с авторизованного телефона или шестизначным кодом либо запросить почтой ссылку создания аккаунта и задать пароль на другом устройстве. Одноразовые коды действуют 10 минут, число попыток ограничено.",
+     "Сервер тестеров связывает имя форумного аккаунта с идентификатором. Форум не видит идентификатор и отправленные данные. Почта используется для аккаунта и ответов.",
+     "Публичное имя и привязку можно убрать на ресивере или в веб-интерфейсе. Выход из программы удаляет их, но форумный аккаунт остаётся вашим."
+    ]
+   },
+   {
+    "titlu": "Удалённая помощь (по желанию)",
+    "paragrafe": [
+     "Отдельно от тестирования вы включаете помощь через Меню > Настройки > Удалённая помощь или /asistenta. Только вы включаете её и выбираете срок: 2 часа по умолчанию, 24 часа, неделя, месяц или постоянно. Срок меняется во время работы; выключить можно на ресивере и в веб-интерфейсе. По окончании срока помощь отключается, постоянная работает до вашего выключения.",
+     "Пока она включена, виден значок. Команда может подключиться в любое время, видеть экраны, настройки и картинку канала и управлять всеми меню, включая модули доступа, устанавливать пакеты и перезапускать интерфейс. Запросы видны в журнале. Выключить можно в любое время.",
+     "Передаются модель, версия, страна, время и срок сессии, выбранная тема помощи и введённый текст, ответы на запросы; журналы могут показывать каналы и время их открытия. Также отпечаток платы, а у зарегистрированного тестера имя регистрации или публичное имя. Команда имеет доступ к настройкам и файлам. Адрес подключения не сохраняется как поле сессии. Данные на сервере Hetzner в Германии, через Cloudflare, хранятся 30 дней, затем удаляются. Только для исправления образа. Оператор: Monea Eduard, contact@hdsatelit.com. Можно запросить копию или удаление. Пользуйтесь, если вам не меньше 16 лет или есть согласие родителя."
+    ]
+   },
+   {
+    "titlu": "Для чего используются данные",
+    "paragrafe": [
+     "Для поиска и исправления сбоев, оценки нагрузки и важных экранов, проверок и адаптации образа к модели. Найденные каналы также обновляют общую базу и SatBase, сведения об устройстве дополняют каталог сайта. Данные не продаются и не используются для рекламы.",
+     "Основание программы тестирования: ваше согласие на ресивере или в веб-интерфейсе. Отметка чтения уведомления изначально снята, без неё кнопка согласия не работает. Согласие можно отозвать. Отдельный технический отчёт о неудачном запуске описан выше.",
+     "Сервер автоматически считает каждое устройство один раз по отпечатку и показывает число на странице модели. Модель в альфа-стадии может стать бета после нескольких часов работы у тестера. Число и дата не определяют вашу личность."
+    ]
+   },
+   {
+    "titlu": "Где хранятся данные",
+    "paragrafe": [
+     "На сервере stb.hdsatelit.com у Hetzner в Германии, в ЕС. Читают только разработчики образа."
+    ]
+   },
+   {
+    "titlu": "Сроки хранения",
+    "paragrafe": [
+     "Журналы сбоев и результаты проверок: 6 месяцев. Память, процессор, температура, запуск и использование экранов: 12 месяцев. Найденные каналы и сведения об устройстве: только последний пакет во время участия.",
+     "Согласие, имя, почта, публичное имя, привязка аккаунта, сообщения, ответы и приложенные журналы: до выхода или 12 месяцев без связи. Приложенные снимки: 6 месяцев. Отпечаток: во время участия; после выхода ещё 12 месяцев только его контрольная сумма без идентификатора и других данных, чтобы повторная регистрация не считалась новым устройством. Ежедневные резервные копии могут содержать удалённые данные до 14 дней.",
+     "Случайный идентификатор остаётся на ресивере бессрочно и после удаления данных. Имя, почта, публичное имя, привязка, ключ профиля и личные пакеты удаляются. Оставшийся идентификатор не сохраняет профиль и регистрацию на сервере.",
+     "Отсутствие связи означает отсутствие пакетов, согласия и сообщений. Сервер ежедневно удаляет просроченное. Остаются общие числа тестеров моделей и даты подтверждения моделей."
+    ]
+   },
+   {
+    "titlu": "Как прекратить участие и удалить данные",
+    "paragrafe": [],
+    "pasi": [
+     "Снимите отметку категории в меню данных на ресивере или в веб-интерфейсе: отправка категории прекращается, сервер также отказывает в её приёме.",
+     "Снимите ежедневную отправку: программа отправляет только по вашей команде. При снятии всех категорий программа их не отправляет. Старые данные хранятся до указанных сроков. Отдельный отчёт о запуске описан выше.",
+     "Пауза с сохранением регистрации останавливает отправку и подсчёт в активных тестерах. Идентификатор, профиль, имя, почта, аккаунт и выборы сохраняются. Возобновление продолжает ту же регистрацию. Пауза не удаляет данные.",
+     "Выход с удалением стирает на сервере данные идентификатора: отпечаток, пакеты, каналы, устройство, проверки, сообщения, имя, почту, публичность и привязку. Ресивер удаляет личные данные, ключ и пакеты, сохраняя случайный идентификатор бессрочно. Без интернета запрос сохраняется и отправляется первым при восстановлении связи. Повторная регистрация использует тот же идентификатор, новое согласие и не восстанавливает удалённый профиль.",
+     "Без ресивера напишите на contact@hdsatelit.com с идентификатором для удаления."
+    ],
+    "paragrafe_dupa": [
+     "Отзыв согласия не изменяет обработку, выполненную до отзыва."
+    ]
+   },
+   {
+    "titlu": "Ваши права",
+    "paragrafe": [
+     "Можно узнать и получить копию данных вашего идентификатора, исправить имя, почту и публичное имя, запросить удаление и отозвать согласие. Отзыв не меняет прежнюю обработку. Пишите на contact@hdsatelit.com с идентификатором; ответ в течение месяца. Последний пакет виден на ресивере в меню отправляемых данных.",
+     "Можно подать жалобу в орган защиты данных своей страны; в Румынии это ANSPDCP (dataprotection.ro)."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Изменения уведомления",
+    "paragrafe": [
+     "Версия 5 от 29 ноября 2026 года исправляет описание полной помощи, журналов с маскировкой паролей и технического отчёта о запуске. Версия 4 уточнила бессрочное локальное хранение идентификатора, версия 3 добавила модули доступа и паузу. Новое уведомление требует повторного согласия на выбранные категории. До согласия программа тестирования не отправляет их, кроме запроса удаления.",
+     "Дата согласия и принятая версия показаны внизу меню тестера."
+    ]
+   }
+  ],
+  "noutati": [
+   "Уведомление описывает полную удалённую помощь, журналы с маскировкой паролей и автоматический технический отчёт о запуске. Помощь включается только по вашему запросу, выключить её можно в любое время."
   ]
  }
 }

@@ -47,6 +47,7 @@ def N_(text):
 
 # aceleasi texte ca in catalog.json (grupuri si descrierea fiecarei operatii), ca sa fie traduse in cele 13 limbi
 TEXTE_CATALOG = (
+	N_("Observe video PTS for a few seconds and report pauses longer than 150 ms"),
 	N_("legăturile tunerelor, valorile și alegerile driverului, numai citire"),
 	N_('pune la loc buchetele care lipsesc din listă și curăță descrierile orfane, cu copie de siguranță'),
 	N_("Informații"), N_("Semnal"), N_("Jurnale"), N_("Setări"), N_("Probe"),

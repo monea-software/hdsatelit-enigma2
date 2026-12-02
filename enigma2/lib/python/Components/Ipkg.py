@@ -27,10 +27,13 @@ _COMMANDS = ('update', 'upgrade', 'install', 'remove', 'list', 'list_installed',
 # (Components/HdsExtensiiLucru.py, packages made only for Python 2)
 # --force-overwrite and --force-reinstall: only for skins (enigma2-plugin-skins-*), as in OE-Alliance (HdsExtensiiLucru.optiuniTema)
 _OPTIONS = ('--autoremove', '--noaction', '--force-depends', '--download-only', '--force-overwrite', '--force-reinstall',
-	'--force-downgrade')
+	'--force-downgrade', '--dest=hdsstick')
 # HDSatelit 0.7.5: the packages of the image skin (HDSatelit) are never removed from the image (the skin list and the
 # web page /skin cannot delete it, and the receiver falls back to it when the skin on screen is deleted)
-PROTECTED_REMOVE = frozenset(('hdsatelit-skin', 'enigma2', 'enigma2-hdsatelit'))
+PROTECTED_REMOVE = frozenset(('hdsatelit-skin', 'enigma2', 'enigma2-hdsatelit',
+	'enigma2-plugin-extensions-pictureplayer', 'enigma2-plugin-systemplugins-hotplug',
+	'enigma2-plugin-systemplugins-videomode', 'enigma2-plugin-systemplugins-skinselector',
+	'enigma2-plugin-extensions-hdswebcontrol', 'enigma2-plugin-extensions-hdsatelit-comun'))
 _PROGRAMS = ('/usr/bin/opkg', '/bin/opkg', '/usr/sbin/opkg', '/usr/local/bin/opkg')
 
 
@@ -81,7 +84,7 @@ def opkgArguments(command, packages = (), options = (), roots = PACKAGE_FILE_ROO
 		packages = (packages,)
 	arguments = [command]
 	for option in options:
-		if option not in _OPTIONS:
+		if option not in _OPTIONS and not (isinstance(option, str) and option.startswith('--add-ignore-recommends=') and isPackageName(option.partition('=')[2])):
 			return None
 		arguments.append(option)
 	for package in packages:
@@ -223,6 +226,8 @@ class IpkgComponent:
 		self._lockRetries = 0
 		self._lockCaught = False
 		self._argumenteCmd = None
+		self._networkRetries = 0
+		self._networkFailure = False
 		self._prefixCmd = []
 		self._program = None
 		self.setCurrentCommand()
@@ -239,6 +244,8 @@ class IpkgComponent:
 		self.cache = None
 		self._lockRetries = 0
 		self._lockCaught = False
+		self._networkRetries = 0
+		self._networkFailure = False
 		program = opkgProgram()
 		if not isinstance(arguments, (list, tuple)) or not arguments or program is None:
 			print("[Ipkg] not run:", arguments, "(opkg missing)" if program is None else "(refused)")
@@ -271,6 +278,7 @@ class IpkgComponent:
 			optiune in arguments for optiune in ('--download-only', '--noaction'))
 		print("[Ipkg] executing", program, list(prefix) + list(arguments))
 		self._lockCaught = False
+		self._networkFailure = False
 		self._program = program
 		self._argumenteCmd = list(arguments)
 		self._prefixCmd = list(prefix)
@@ -320,6 +328,8 @@ class IpkgComponent:
 		if a is None:
 			return
 		S = _surse()
+		if a['etapa'] == 'retea':
+			a['etapa'], a['inceput'] = 'zavor', time.time()
 		if a['etapa'] == 'proba':
 			if 'p' not in a['rezultat']:
 				a['ceas'].start(100, True)
@@ -403,6 +413,25 @@ class IpkgComponent:
 			self._startWait(self._program, arguments, self._prefixCmd)
 			return
 		self._lockCaught = False
+		argumente = self._argumenteCmd or []
+		if (retval != 0 and not oprit and self._networkFailure and self._networkRetries < 1 and argumente and
+				(argumente[0] == 'update' or '--download-only' in argumente)):
+			# Numai descarcarile se reiau. Scripturile unei instalari nu se executa a doua oara.
+			try:
+				ceas = _timer()
+			except ImportError:
+				ceas = None
+			if ceas is not None:
+				self._networkRetries += 1
+				self.retval = None
+				self._pycRamase = None
+				ceas.callback.append(self._waitTick)
+				self._asteptare = {'etapa': 'retea', 'program': self._program, 'argumente': list(argumente),
+					'prefix': list(self._prefixCmd), 'ceas': ceas, 'fir': None, 'rezultat': None,
+					'inceput': time.time(), 'anuntat': False}
+				print('[Ipkg] network interrupted; retrying the download once in 2 s')
+				ceas.start(2000, True)
+				return
 		if oprit or not self._pregatesteInventar:
 			self._termina(retval)
 			return
@@ -513,6 +542,8 @@ class IpkgComponent:
 
 	def parseLine(self, data):
 		token = self._inventarToken
+		if re.search(r'\bwget returned 4\b', data.lower()):
+			self._networkFailure = True
 		if self._argumenteCmd and self._argumenteCmd[0] in _LOCKING and ('lock' in data):
 			try:
 				S = _surse()

@@ -30,6 +30,7 @@ public:
 	void setIgnoreService( const eServiceReference &service );
 	void setRoot(const eServiceReference &ref, bool justSet=false);
 	void getCurrent(eServiceReference &ref);
+	PyObject *getList();
 	
 	int getNextBeginningWithChar(char c);
 	int getPrevMarkerPos();
@@ -171,6 +172,7 @@ public:
 		   the picons in percent of their usual place (70..160); the column where the event begins on every row (0 =
 		   right after the name, as before) */
 	void setProgressPercent(bool percent);
+	void setNameCentered(bool centered);
 	void setPiconScale(int percent);
 	void setInfoColumn(int x);
 		/* the width of the name column from the start of the name (other images; -1 or 0 = no column) */
@@ -258,6 +260,7 @@ private:
 	std::string m_mark_crypted, m_mark_satellite, m_mark_cable, m_mark_terrestrial;
 	std::string m_type_sd, m_type_hd, m_type_uhd, m_type_radio, m_type_data;
 	bool m_progress_percent;
+	bool m_name_centered;
 	int m_picon_scale, m_info_column, m_column_width;
 	std::string serviceTypeLabel(const eServiceReference &ref) const;
 	std::string serviceMarks(const eServiceReference &ref) const;

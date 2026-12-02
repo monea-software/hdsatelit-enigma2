@@ -6,7 +6,7 @@
 De ce (Pete29871, LinuxSat 164155 #970561, Octagon SF8008, 15.11.2026): redenumirea unui buchet era numai in
 MENU > Editor > MENU pe buchet > Redenumește buchetul, greu de gasit. Acum: in lista buchetelor, MENU pe buchet >
 Redenumește buchetul (Screens/ChannelSelection.py, ChannelContextMenu), tastatura cu numele de acum, OK, gata. In web:
-butonul "Redenumește buchetul" de langa lista aleasa pe /canale (HdsWebControl/canale_web.py).
+butonul "Redenumește buchetul" de langa lista aleasa pe /channels (HdsWebControl/canale_web.py).
 
 Cum merge (regula 1f: o tastatura, nimic de confirmat; numele nou vazut in lista e confirmarea):
 - aceeasi functie ca editorul de canale: Components/HdsEditorCanale.Sesiune.redenumeste_buchet (numele curatat,

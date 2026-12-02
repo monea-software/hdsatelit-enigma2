@@ -10,22 +10,22 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/calitate-imagine              „Reglajele după canal”, profilul de acum, cele 9 profiluri cu reglajele lor
+#   GET  /api/picture-quality              „Reglajele după canal”, profilul de acum, cele 9 profiluri cu reglajele lor
 #                                           (valoarea salvata, eticheta, descrierea, comparatia), iesirea HDR (alegerile
 #                                           primite de televizor, ce e scris acum, intrebarea in curs), textul brut
-#   POST /api/calitate-imagine-seteaza      profil=<sd_sdr|...>, <reglaj>=0..100 (multiplu de 5), pornit=0|1; cu
+#   POST /api/picture-quality-set      profil=<sd_sdr|...>, <reglaj>=0..100 (multiplu de 5), pornit=0|1; cu
 #   incearca=1
 #                                           valorile se vad pe loc fara sa se salveze (numai pentru profilul de acum;
 #                                           revin
 #                                           singure dupa 3 minute fara „Păstrează”); renunta=1 pune inapoi ce e salvat.
 #                                           O singura valoare gresita nu schimba nimic. fereastra=jos|colt: where the TV
 #                                           screen sits (saved at once, used when the TV screen opens next).
-#   POST /api/calitate-imagine-implicite    profil=<profil>|toate: valorile din fabrica, salvate
-#   POST /api/calitate-imagine-hdr          iesire=auto|hdr10|hlg|none: canalul porneste din nou si pe televizor apare
+#   POST /api/picture-quality-defaults    profil=<profil>|toate: valorile din fabrica, salvate
+#   POST /api/picture-quality-hdr          iesire=auto|hdr10|hlg|none: canalul porneste din nou si pe televizor apare
 #                                           intrebarea (20 s; fara raspuns revine iesirea de dinainte)
-#   POST /api/calitate-imagine-comparatie   reglaj=<cheie>&pornit=0|1: jumatate de ecran cu reglajul, jumatate fara;
+#   POST /api/picture-quality-compare   reglaj=<cheie>&pornit=0|1: jumatate de ecran cu reglajul, jumatate fara;
 #                                           se opreste singura dupa 60 de secunde
-#   GET  /calitate-imagine                  pagina
+#   GET  /picture-quality                  pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (cateva scrieri scurte in /proc). Fisierul nu importa nimic
 # din enigma2 la incarcare: probele de pe PC dau modulul lor (M), setarile lor si sesiunea lor.
@@ -61,7 +61,7 @@ def _config():
 
 
 def stare(M=None):
-	"""Pentru GET /api/calitate-imagine."""
+	"""Pentru GET /api/picture-quality."""
 	M = _m(M)
 	M.initConfig()
 	c = M.calitate()
@@ -148,7 +148,7 @@ def _citeste(argumente, M):
 
 
 def seteaza(argumente, M=None):
-	"""POST /api/calitate-imagine-seteaza."""
+	"""POST /api/picture-quality-set."""
 	M = _m(M)
 	M.initConfig()
 	c = M.calitate()
@@ -194,7 +194,7 @@ def seteaza(argumente, M=None):
 
 
 def implicite(argumente, M=None):
-	"""POST /api/calitate-imagine-implicite."""
+	"""POST /api/picture-quality-defaults."""
 	M = _m(M)
 	M.initConfig()
 	profil = argumente.get("profil")
@@ -226,7 +226,7 @@ def _ocupat(sesiune):
 
 
 def hdr(argumente, M=None, sesiune=None):
-	"""POST /api/calitate-imagine-hdr."""
+	"""POST /api/picture-quality-hdr."""
 	M = _m(M)
 	M.initConfig()
 	c = M.calitate()
@@ -241,7 +241,7 @@ def hdr(argumente, M=None, sesiune=None):
 
 
 def comparatie(argumente, M=None):
-	"""POST /api/calitate-imagine-comparatie."""
+	"""POST /api/picture-quality-compare."""
 	M = _m(M)
 	M.initConfig()
 	c = M.calitate()
@@ -286,7 +286,7 @@ def rute(baza, resource, M=None, sesiune=None):
 			return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class StareResource(baza):
-		"""GET /api/calitate-imagine: numai citire."""
+		"""GET /api/picture-quality: numai citire."""
 
 		def render_GET(self, request):
 			return _raspunsSigur(self, request, lambda: stare(M))
@@ -318,18 +318,18 @@ def rute(baza, resource, M=None, sesiune=None):
 			return comparatie(a, M=M)
 
 	class PaginaResource(resource.Resource):
-		"""GET /calitate-imagine: pagina „Calitatea imaginii”."""
+		"""GET /picture-quality: pagina „Calitatea imaginii”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"calitate-imagine": StareResource(),
-		b"calitate-imagine-seteaza": SeteazaResource(),
-		b"calitate-imagine-implicite": ImpliciteResource(),
-		b"calitate-imagine-hdr": HdrResource(),
-		b"calitate-imagine-comparatie": ComparatieResource(),
+		b"picture-quality": StareResource(),
+		b"picture-quality-set": SeteazaResource(),
+		b"picture-quality-defaults": ImpliciteResource(),
+		b"picture-quality-hdr": HdrResource(),
+		b"picture-quality-compare": ComparatieResource(),
 	}
 	# PQ2 (0.8.0): the pep_* adjustments of the boards without /proc/msp/pq (reglaje_imagine_web.py), same page
 	try:
@@ -342,7 +342,7 @@ def rute(baza, resource, M=None, sesiune=None):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /egalizator si /procesor."""
+	"""Aceeasi poarta ca /equalizer si /cpu."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -393,6 +393,7 @@ def N_(text):
 
 # etichetele fixe ale paginii: __T_<CHEIE>__ in PAGINA, traduse si scapate pentru HTML
 ETICHETE = {
+	"CALIBRATION": N_("Test image"),
 	"TITLU": N_("Calitatea imaginii"),
 	"INCARCARE": N_("Se citesc reglajele..."),
 	"ACUM": N_("Acum"),
@@ -497,6 +498,7 @@ PAGINA = """<!DOCTYPE html>
 <body>
 <main>
 <h1>__T_TITLU__</h1>
+<p><a class="buton" href="/calibration">__T_CALIBRATION__</a></p>
 <p class="mesaj" id="incarcare">__T_INCARCARE__</p>
 <div id="continut" class="ascuns">
   <section class="card">
@@ -655,14 +657,14 @@ function schimbare(){
   SCHIMBAT = true; $("nepastrat").textContent = TXT.nepastrat;
   arataStinse();
   clearTimeout(CEAS_INCERCARE);
-  CEAS_INCERCARE = setTimeout(function(){ var v = valori(); v.incearca = "1"; trimite("/api/calitate-imagine-seteaza", v).then(function(d){ if(d && !d.result){ mesaj("mesaj", d.message, true); } }); }, 250);
+  CEAS_INCERCARE = setTimeout(function(){ var v = valori(); v.incearca = "1"; trimite("/api/picture-quality-set", v).then(function(d){ if(d && !d.result){ mesaj("mesaj", d.message, true); } }); }, 250);
 }
 function comparatie(cheie){
   var porneste = D.comparatie !== cheie;
-  trimite("/api/calitate-imagine-comparatie", {reglaj: cheie, pornit: porneste ? "1" : "0"}).then(function(d){ mesaj("mesaj", d.message, !d.result); });
+  trimite("/api/picture-quality-compare", {reglaj: cheie, pornit: porneste ? "1" : "0"}).then(function(d){ mesaj("mesaj", d.message, !d.result); });
 }
 function citeste(cuReglaje){
-  return cerere("/api/calitate-imagine").then(function(d){
+  return cerere("/api/picture-quality").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || TXT.necitit; return; }
     if(!d.oferit){ $("incarcare").textContent = TXT.lipsa; return; }
     var prima = !D; D = d;
@@ -674,30 +676,30 @@ function citeste(cuReglaje){
 }
 $("pornit").addEventListener("change", schimbare);
 $("fereastra").addEventListener("change", function(){
-  trimite("/api/calitate-imagine-seteaza", {fereastra: $("fereastra").value}).then(function(d){ mesaj("mesaj_fereastra", d.message, !d.result); });
+  trimite("/api/picture-quality-set", {fereastra: $("fereastra").value}).then(function(d){ mesaj("mesaj_fereastra", d.message, !d.result); });
 });
 $("profil").addEventListener("change", function(){
-  if(SCHIMBAT){ trimite("/api/calitate-imagine-seteaza", {renunta: "1"}); }
+  if(SCHIMBAT){ trimite("/api/picture-quality-set", {renunta: "1"}); }
   PROFIL = $("profil").value; construiesteLista(); SCHIMBAT = false; $("nepastrat").textContent = ""; arataStinse();
 });
 $("pastreaza").addEventListener("click", function(){
-  trimite("/api/calitate-imagine-seteaza", valori()).then(function(d){ mesaj("mesaj", d.message, !d.result); if(d.result){ arataReglaje(d); } });
+  trimite("/api/picture-quality-set", valori()).then(function(d){ mesaj("mesaj", d.message, !d.result); if(d.result){ arataReglaje(d); } });
 });
 $("renunta").addEventListener("click", function(){
-  trimite("/api/calitate-imagine-seteaza", {renunta: "1"}).then(function(d){ mesaj("mesaj", d.message, !d.result); if(d.result){ arataReglaje(d); } });
+  trimite("/api/picture-quality-set", {renunta: "1"}).then(function(d){ mesaj("mesaj", d.message, !d.result); if(d.result){ arataReglaje(d); } });
 });
 $("implicite").addEventListener("click", function(){
   if(!confirm(fmt(TXT.confirma_profil, (profilDate(PROFIL) || {}).nume))){ return; }
-  trimite("/api/calitate-imagine-implicite", {profil: PROFIL}).then(function(d){ mesaj("mesaj", d.message, !d.result); if(d.result){ arataReglaje(d); } });
+  trimite("/api/picture-quality-defaults", {profil: PROFIL}).then(function(d){ mesaj("mesaj", d.message, !d.result); if(d.result){ arataReglaje(d); } });
 });
 $("implicite_toate").addEventListener("click", function(){
   if(!confirm(TXT.confirma_toate)){ return; }
-  trimite("/api/calitate-imagine-implicite", {profil: "toate"}).then(function(d){ mesaj("mesaj", d.message, !d.result); if(d.result){ arataReglaje(d); } });
+  trimite("/api/picture-quality-defaults", {profil: "toate"}).then(function(d){ mesaj("mesaj", d.message, !d.result); if(d.result){ arataReglaje(d); } });
 });
 $("incearca_hdr").addEventListener("click", function(){
   var ales = document.querySelector("input[name=hdr]:checked");
   if(!ales){ mesaj("mesaj_hdr", TXT.alege_iesire, true); return; }
-  trimite("/api/calitate-imagine-hdr", {iesire: ales.value}).then(function(d){ mesaj("mesaj_hdr", d.message, !d.result); });
+  trimite("/api/picture-quality-hdr", {iesire: ales.value}).then(function(d){ mesaj("mesaj_hdr", d.message, !d.result); });
 });
 citeste(true);
 setInterval(function(){ if(!document.hidden){ citeste(false); } }, 2000);

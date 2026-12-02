@@ -36,7 +36,7 @@
 #      ora e sigura (vezi mai jos), in formatul scriptului din OE (`date -u '+%Y-%m-%d %H:%M:%S'`), atomic (.nou + fsync
 #      + rename). Fara „force” nu se scrie o ora mai veche decat cea salvata (ca `fake-hwclock save`); ora sigura se
 #      scrie oricum.
-#   5. Starea pentru ecranul „Data si ora” (Screens/Time.py) si pagina web /ceas (HdsWebControl/ceas_web.py).
+#   5. Starea pentru ecranul „Data si ora” (Screens/Time.py) si pagina web /clock (HdsWebControl/ceas_web.py).
 #   6. A treia sursa, ora prin HTTPS de la serverul nostru (din 0.7.6, CLK; greseala 1265: un Ustym 4K PRO a ramas cu ~4 h
 #      48 min in urma, fara NTP si fara satelit): dupa FIECARE incercare NTP nereusita, cat ora nu e sigura si sursa e
 #      "auto" sau "ntp", o cerere HEAD catre ADRESA_HTTPS (feedul nostru), pe un fir. Din antetul Date al raspunsului
@@ -58,7 +58,7 @@
 #     scria orice ora (meta-local, fake-hwclock.bbappend), deci salvarile de aici sunt singurele. Ora sigura se scrie
 #     „fortat” (e mai buna decat orice ora salvata inainte, chiar din viitor, de exemplu una pusa cu mana cu
 #     `fake-hwclock save` sau ramasa de la o imagine mai veche).
-#   - starea (provizorie, sigura si de unde) se vede pe ecranul „Data si ora” si in /ceas.
+#   - starea (provizorie, sigura si de unde) se vede pe ecranul „Data si ora” si in /clock.
 #
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
 
@@ -78,7 +78,7 @@ NUME_STARI = ("necunoscuta", "salvata", "provizorie", "sigura_internet", "sigura
 PROGRAME_NTPDATE = ("/usr/bin/ntpdate", "/usr/sbin/ntpdate")
 PROGRAME_NTPD = ("/usr/sbin/ntpd", "/usr/bin/ntpd", "/sbin/ntpd", "/bin/ntpd")
 
-PRIMA_INCERCARE_S = 5            # dupa pornirea enigma2 (reteaua poate veni mai tarziu: urmeaza INCERCARI_S)
+PRIMA_INCERCARE_S = 0            # reteaua este deja pornita; reluarile acopera legatura intarziata
 INCERCARI_S = (20, 40, 80, 160, 300, 600, 900)   # dupa esecuri la rand; apoi la fiecare 900 s
 DUPA_SUCCES_S = 3600             # sincronizarea periodica
 NTP_RECENT_S = 3 * 3600          # in „auto”, ora din transponder sta oprita cat ultima reusita NTP e mai noua de atat
@@ -90,6 +90,7 @@ SERVERE_REZERVA = ("pool.ntp.org", "time.cloudflare.com", "time.google.com")
 SEMN_OPRIRE_BRUSCA = "/var/run/hds-oprire-brusca"   # scris de hds-jurnal (stratul) dupa o oprire necurata
 CADERI = "/home/root/logs/hds-caderi.log"
 SALVARE_S = 30 * 60              # fake-hwclock salvat periodic
+SALVARE_OPRIRE_S = 2.0           # discul blocat nu tine firul care inchide interfata
 
 MODURI = ("auto", "ntp", "dvb")
 MOD_IMPLICIT = "auto"
@@ -148,10 +149,38 @@ def initConfig():
 	from Components.config import config
 	if "hds_time" in config.content.items:
 		return
-	from Components.config import ConfigSubsection, ConfigSelection
+	from Components.config import ConfigSubsection, ConfigSelection, ConfigYesNo
 	config.hds_time = ConfigSubsection()
 	config.hds_time.sync_mode = ConfigSelection(default=MOD_IMPLICIT, choices=alegeriMod())
 	config.hds_time.ntp_server = ConfigSelection(default=SERVER_IMPLICIT, choices=list(SERVERE))
+	config.hds_time.ntp_tara = ConfigYesNo(default=False)
+
+
+def serverTara(tara):
+	"""Pool regional dintr-un cod ISO; fara tara verificata se foloseste pool-ul global."""
+	if isinstance(tara, str) and len(tara) == 2 and tara.isascii() and tara.isalpha():
+		return tara.lower() + ".pool.ntp.org"
+	return "pool.ntp.org"
+
+
+def taraNtp():
+	"""Numai raspunsuri deja primite la geolocalizare; nu porneste cereri sau citiri de disc."""
+	try:
+		from Components import HdsLimbaTara
+		tara = HdsLimbaTara.stare().get("tara")
+		if tara:
+			return tara
+	except (ImportError, AttributeError):
+		pass
+	try:
+		import json
+		from Components import HdsFusTara
+		raspuns = HdsFusTara.stare().get("raspuns")
+		if raspuns and raspuns[0] == 200:
+			return json.loads(raspuns[1]).get("tara", "")
+	except (ImportError, AttributeError, ValueError, TypeError):
+		pass
+	return ""
 
 
 def _config():
@@ -253,7 +282,7 @@ def dataDinAntet(text):
 		return None
 
 
-# motivele nereusitei, pentru om (ecranul "Data si ora", /ceas)
+# motivele nereusitei, pentru om (ecranul "Data si ora", /clock)
 def _motivHttps(cod):
 	return {
 		"context": _("Certificatul nu se poate verifica pe acest receptor fără oră."),
@@ -311,6 +340,24 @@ def citesteDataHttps(adresa=None, timp=TIMP_CERERE_HTTPS_S, mono=None, deschide=
 	if data is None:
 		return {"ok": False, "cod": "fara_data", "detaliu": repr(antet)[:80]}
 	return {"ok": True, "ora_server": data + 0.5 + dus_intors / 2.0, "mono": m1, "dus_intors": dus_intors}
+
+
+def oraPornirii(cale="/run/hds-ceas-pornire.json", boot="/proc/sys/kernel/random/boot_id", mono=None, perete=None):
+	"""Numai confirmarea acestei porniri, inca proaspata si potrivita cu ceasul actual."""
+	import json
+	try:
+		with open(cale) as f:
+			r = json.load(f)
+		with open(boot) as f:
+			identitate = f.read().strip()
+		varsta = (time.monotonic() if mono is None else mono) - float(r["mono"])
+		acum = time.time() if perete is None else perete
+		if r.get("boot") == identitate and r.get("sursa") in ("ntp", "https") and 0 <= varsta <= 120 and \
+				abs(acum - float(r["ora"]) - varsta) <= 2:
+			return r
+	except (OSError, ValueError, TypeError, KeyError):
+		pass
+	return None
 
 
 def puneCeas(secunde):
@@ -397,6 +444,43 @@ def salveazaOraSigura(acum=None, cale_ceas=None, cale_sigura=None):
 	if scris1 and scris2:
 		return True, motiv1
 	return False, motiv1 if not scris1 else motiv2
+
+
+_salvareOprire = [None]
+
+
+def salveazaLaOprire(acum=None, cale_ceas=None, cale_sigura=None, suport=None):
+	"""Salvarea finala are termen; fisierele vechi raman pana la inlocuirea atomica."""
+	import threading
+	suport = _salvareOprire if suport is None else suport
+	stare = suport[0]
+	if stare is None:
+		# Starea orei si valoarea ei sunt deja citite pe firul interfetei.
+		argumente = (time.time() if acum is None else acum, cale_ceas, cale_sigura)
+		rezultat = [False]
+
+		def scrie():
+			try:
+				scris, motiv = salveazaOraSigura(*argumente)
+				rezultat[0] = scris
+				if not scris:
+					_jurnal("la oprire: fake-hwclock nesalvat: %s" % motiv)
+			except Exception as e:
+				_jurnal("la oprire: salvarea ceasului: %r" % (e,))
+
+		fir = threading.Thread(target=scrie, name="HdsCeas-oprire", daemon=True)
+		try:
+			fir.start()
+		except RuntimeError as e:
+			_jurnal("la oprire: firul salvarii ceasului nu a pornit: %s" % e)
+			return False
+		stare = (fir, rezultat)
+		suport[0] = stare
+	fir, rezultat = stare
+	fir.join(SALVARE_OPRIRE_S)
+	if fir.is_alive():
+		_jurnal("la oprire: discul inca asteapta salvarea ceasului dupa %.1f s; continua inchiderea" % SALVARE_OPRIRE_S)
+	return rezultat[0]
 
 
 # ---------------------------------------------------------------- oprirea brusca de dinainte (punctul 7 din cap)
@@ -561,6 +645,8 @@ class Sincronizator(object):
 		return v if v in MODURI else MOD_IMPLICIT
 
 	def server(self):
+		if bool(getattr(getattr(self.cfg(), "ntp_tara", None), "value", False)):
+			return serverTara(taraNtp())
 		return (self.cfg().ntp_server.value or "").strip()
 
 	def serverIncercare(self):
@@ -580,11 +666,24 @@ class Sincronizator(object):
 		try:
 			c.sync_mode.addNotifier(self._modSchimbat, initial_call=False)
 			c.ntp_server.addNotifier(self._serverSchimbat, initial_call=False)
+			if hasattr(c, "ntp_tara"):
+				c.ntp_tara.addNotifier(self._serverSchimbat, initial_call=False)
 		except (AttributeError, TypeError):
 			pass
 		self.aplicaSursa()
 		if self.mod() in ("auto", "ntp"):
-			self.timerNtp.start(PRIMA_INCERCARE_S * 1000, True)
+			r = oraPornirii(mono=self.mono(), perete=self.perete())
+			if r is not None:
+				h = self.handler()
+				if h is not None and hasattr(h, "hdsConfirmTime"):
+					h.hdsConfirmTime()
+				if r["sursa"] == "ntp":
+					self.ntp_reusit_mono = self.mono()
+					self._rezultat("reusit", self.server(), "ntpd", "")
+				else:
+					self._rezultatHttps("reusit")
+				self.aplicaSursa()
+			self.timerNtp.start((DUPA_SUCCES_S if r is not None else PRIMA_INCERCARE_S) * 1000, True)
 		self.timerSalvare.start(SALVARE_S * 1000, False)
 		# in „auto”, ora din transponder porneste singura cand NTP nu mai e proaspat; tot aici, starea orei (rezerva
 		# pentru semnalul de mai jos)
@@ -596,6 +695,8 @@ class Sincronizator(object):
 		except Exception as e:
 			_jurnal("m_timeUpdated: %r" % (e,))
 		self.verificaStare()
+		# La pornire nu asteptam expirarea UDP pentru a incerca si ora HTTPS.
+		self._dupaEsecNtp()
 		_jurnal("pornit: sursa %s, server %s, ora %s" % (self.mod(), self.server(), self.numeStare()))
 
 	def _modSchimbat(self, element=None):
@@ -931,7 +1032,9 @@ class Sincronizator(object):
 			except Exception:
 				pass
 		if self.oraSigura():
-			if self._salveazaSigur("la oprire"):
+			if not hasattr(self, "_salvareLaOprire"):
+				self._salvareLaOprire = [None]
+			if salveazaLaOprire(self.perete(), self.cale_ceas, self.cale_sigura, self._salvareLaOprire):
 				_jurnal("la oprire: ora sigura salvata (%s)" % self.numeStare())
 		else:
 			self.nesalvat_scris = None
@@ -954,7 +1057,7 @@ class Sincronizator(object):
 		u = dict(self.ultima)
 		hs = dict(self.https)
 		salvat = citesteCeasSalvat(self.cale_ceas)
-		# randul HTTPS sta langa cel NTP in ultima_text (ecranul "Data si ora", /ceas si asistenta il arata fara alt camp)
+		# randul HTTPS sta langa cel NTP in ultima_text (ecranul "Data si ora", /clock si asistenta il arata fara alt camp)
 		ultima_text = textUltima(u, self.perete())
 		text_https = textHttps(hs, self.perete())
 		if text_https:
@@ -962,7 +1065,9 @@ class Sincronizator(object):
 		return {
 			"mod": self.mod(),
 			"mod_text": textMod(self.mod()),
-			"server": self.server(),
+			"server": self.cfg().ntp_server.value,
+			"server_tara": bool(getattr(getattr(self.cfg(), "ntp_tara", None), "value", False)),
+			"server_efectiv": self.server(),
 			"in_curs": self.inCurs(),
 			"confirmata": confirmata,
 			"stare_cod": cod,
@@ -1026,7 +1131,7 @@ def textHttps(hs, acum):
 
 
 def textStare(cod):
-	"""Starea orei pe ecranul „Data si ora” si in /ceas."""
+	"""Starea orei pe ecranul „Data si ora” si in /clock."""
 	if cod == SIGURA_RTC:
 		return _("Ora sigură (ceasul receptorului)")
 	if cod == SIGURA_TRANSPONDERE:
@@ -1084,7 +1189,7 @@ def laOprire():
 	if _unic[0] is not None:
 		_unic[0].laOprire()
 	elif oraSigura(_handler()):
-		salveazaOraSigura()
+		salveazaLaOprire()
 	else:
 		_jurnal("la oprire: fake-hwclock nescris, ora nu e sigura")
 
@@ -1144,7 +1249,7 @@ def textFus():
 		return ""
 
 
-def seteaza(mod=None, server=None, fus=None, fus_automat=None):
+def seteaza(mod=None, server=None, fus=None, fus_automat=None, server_tara=None):
 	"""Schimba si salveaza setarile ceasului (web). Intoarce (reusit, mesaj). O valoare straina nu schimba nimic.
 	Un fus ales de om ramane (config.timezone.automat Nu); fus_automat True il intoarce la cel aflat dupa internet."""
 	from Components.config import config, configfile
@@ -1153,6 +1258,8 @@ def seteaza(mod=None, server=None, fus=None, fus_automat=None):
 		return False, _("Sursa aleasă nu este una din cele permise.")
 	if server is not None and server not in [s[0] for s in SERVERE]:
 		return False, _("Serverul NTP ales nu este unul din cele permise.")
+	if server_tara is not None and not isinstance(server_tara, bool):
+		return False, _("Invalid choice for the regional NTP server.")
 	if fus is not None:
 		lista = fusuri()
 		if fus not in lista:
@@ -1168,6 +1275,9 @@ def seteaza(mod=None, server=None, fus=None, fus_automat=None):
 	if server is not None and server != c.ntp_server.value:
 		c.ntp_server.value = server
 		c.ntp_server.save()
+	if server_tara is not None:
+		c.ntp_tara.value = server_tara
+		c.ntp_tara.save()
 	if mod is not None and mod != c.sync_mode.value:
 		c.sync_mode.value = mod
 		c.sync_mode.save()

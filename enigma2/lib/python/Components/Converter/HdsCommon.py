@@ -1379,6 +1379,18 @@ def fe_pentru(service, sref):
 	"""frontendInfo de citit pentru serviciul redat: al lui; la Stream Relay, al tunerului care tine canalul; la alte
 	fluxuri, niciunul (zerourile canalului PVR nu sunt o masura)."""
 	if ref_din_flux(sref):
+		if flux_releu(sref):
+			# Releele DAB/T2 au o sesiune reala pe purtator. Folosim
+			# valorile normalizate de driverul imaginii, nu ioctl-ul brut.
+			p = rj_dict(receptie(sref) or {}, "purtator")
+			ref = p.get("sref")
+			if ref:
+				try:
+					from Hds.DabT2 import server8001
+					return server8001.frontend_sesiune(ref)
+				except Exception as e:
+					log_once("fe_purtator", e)
+			return None
 		return fe_releu(sref)
 	return service and service.frontendInfo()
 
@@ -1529,6 +1541,12 @@ def hbbtv_semnalat(r):
 	sAITPID din PMT (lib/dvb/pmt.cpp): 0 = fara AIT HbbTV, peste 0 = PID-ul AIT. Cat PMT-ul nu e citit (-1), si pe
 	imaginile fara sAITPID, raspunsul vine din baza pistelor (Components/HdsPisteCanale.py, citita din PMT); un canal
 	pe care baza nu-l stie e „nu se stie”, nu „nu”. Daca AIT-ul are si o aplicatie de pornit la ROSU: hbbtv_rosu."""
+	try:
+		from Components.HdsDvbIHbbtv import din_info
+		if din_info(r.info(), _ISI) is not None:
+			return True
+	except (ImportError, AttributeError):
+		pass
 	# Nucleul nostru are sHBBTVUrl in enum (din OE-Alliance), dar servicedvb nu-l completeaza (mereu ""): un URL gol nu
 	# inseamna „nu” cand nucleul da si sAITPID, care hotaraste mai jos (14.11.2026, Eduard: semnul rosu fara textul HbbTV).
 	if isi("sHBBTVUrl") is not None:
@@ -1558,9 +1576,6 @@ def hbbtv_rosu(r):
 	sAITPID / sHBBTVAit sau fara modul: False."""
 	if isi("sAITPID") is None or isi("sHBBTVAit") is None:
 		return False
-	if r.geti("sAITPID") <= 0:
-		return False
-
 	def fn():
 		from Components import HdsHbbtv
 		return HdsHbbtv.arata_semn(r.info(), _ISI)
@@ -1573,9 +1588,6 @@ def rosu_deschide_hbbtv(r):
 	Pe imaginile fara sAITPID / sHBBTVAit sau fara modul: False."""
 	if isi("sAITPID") is None or isi("sHBBTVAit") is None:
 		return False
-	if r.geti("sAITPID") <= 0:
-		return False
-
 	def fn():
 		from Components import HdsHbbtv
 		if not HdsHbbtv.hbbtv_pornit():
@@ -1843,6 +1855,9 @@ class Reader(object):
 							lang = u(v)
 						else:
 							pid = ival({"p": v}, "p")
+				piste = _pl()
+				if piste is not None and callable(getattr(piste, "limbaAudio", None)):
+					lang = piste.limbaAudio(s, k, lang)
 				nume, varianta = limba_pistei(lang, componente, vazute)
 				limbi.append(nume)
 				# pistele „Audiodeskription” / „Originalton” raman deosebite: varianta langa limba
@@ -3354,7 +3369,9 @@ def epg_help_text(r):
 		return u""
 	if _epg_keys.get("desc"):
 		return tr("epg_help_desc")
-	return tr("epg_help_moved") if epg_moved() else tr("epg_help")
+	if epg_moved() or optiune_usage("hds_bara_epg_ok_descriere", False):
+		return tr("epg_help_moved")
+	return tr("epg_help") + u" · INFO"
 
 
 def ca_help_text(r):
@@ -3496,7 +3513,7 @@ def epg_short_fits(text):
 
 
 def epg_descrieri(ev):
-	"""(randul scurt, zona mare) ale emisiunii, pentru ghidul din panoul info si pagina web /ghid: o singura decizie.
+	"""(randul scurt, zona mare) ale emisiunii, pentru ghidul din panoul info si pagina web /guide: o singura decizie.
 	Randul scurt: textul scurt pe un rand (epg_short_line), gol cand repeta titlul. Zona mare: descrierea lunga, goala
 	cand lipseste sau repeta textul scurt ori titlul. Cand zona mare e goala si textul scurt nu incape pe randul lui,
 	zona mare primeste textul scurt, cu randurile lui din EIT, iar randul scurt ramane gol."""
@@ -4189,6 +4206,7 @@ def tuner_state(service, sref):
 	if _state_memo["ref"] == sref and 0.0 <= now - _state_memo["t"] < 0.9:
 		return _state_memo["val"]
 	val = u""
+	_state_memo["reincercare"] = 0
 	try:
 		fe = fe_releu(sref)
 		if fe is None and ref_din_flux(sref):
@@ -4204,6 +4222,7 @@ def tuner_state(service, sref):
 				d = fe.getAll(False)
 			if isinstance(d, dict):
 				val = u(d.get("tuner_state")).upper()
+				_state_memo["reincercare"] = max(0, ival(d, "hds_reincercare_s", 0))
 	except Exception as e:
 		log_once("tuner_state", e)
 		val = u""
@@ -4211,6 +4230,11 @@ def tuner_state(service, sref):
 	_state_memo["ref"] = sref
 	_state_memo["val"] = val
 	return val
+
+
+def tuner_reincercare(service, sref):
+	tuner_state(service, sref)
+	return _state_memo.get("reincercare", 0)
 
 
 # ---------------------------------------------------------------- receptorul (fisiere citite rar, memo pe modul)
@@ -4242,8 +4266,6 @@ def _procFundal(functie, *argumente):
 def read_small_direct(path, limit=16384):
 	"""Continutul unui fisier mic ca text, sau None daca lipseste."""
 	try:
-		if not os.path.exists(path):
-			return None
 		f = open(path, "rb")
 		try:
 			return f.read(limit).decode("utf-8", "replace")
@@ -5302,7 +5324,7 @@ def ecm_rows(r, cititor=True):
 	if "local" in d:
 		where = tr("ecm_local") if d["local"] else tr("ecm_net")
 	rows.append(join([(u"%s: %s" % (tr("ecm_protocol"), d["protocol"])) if d.get("protocol") else u"", where,
-		(u"%s: %s" % (tr("ecm_reader"), src["cititor"])) if src.get("cititor") else u""]))
+		(u"%s: %s" % (tr("ecm_reader"), src["cititor"])) if src.get("cititor") else u"", src.get("server", u"")]))
 	return [x for x in rows if x][:ECM_ROWS]
 
 
@@ -5335,9 +5357,8 @@ def _ecm_redeseneaza():
 
 
 def ecm_sursa():
-	"""Hop-urile si eticheta cititorului ({"hops": n, "cititor": t}) din modulul imaginii (HdsEcm.sursa): numai cu
-	alegerea „Arată hop-urile și cititorul” si cat nimic de pe ecran nu pleaca de pe receptor; altfel {}. Fara adrese,
-	porturi sau randurile from/source."""
+	"""Hop-uri/cititor si gazda serverului, fiecare numai cu alegerea sa pornita.
+	HdsEcm.sursa le ascunde la capturi/asistenta; nu transmite porturi sau autentificare."""
 	m = _ecm()
 	if m is None or not hasattr(m, "sursa"):
 		return {}
@@ -5387,6 +5408,8 @@ def ecm_line(r, cititor=True):
 		parts.append(u"%s: %d" % (tr("ecm_hop"), src["hops"]))
 	if src.get("cititor"):
 		parts.append(src["cititor"])
+	if src.get("server"):
+		parts.append(src["server"])
 	# who decodes: from memory only (the ECM snapshot read just above, the CAM field result)
 	parts.append(decodor_nume(decodor_memorie(r)))
 	return join(parts)
@@ -5920,7 +5943,7 @@ def parse_fit(tokens):
 # Cererea lui baderwabas (LinuxSat 164126, 14.11.2026): in lista de canale, sub cursor, frecventa si parametrii
 # transponderului canalului ales, fara sa-l pornesti. Datele vin din lista de canale a receptorului (lamedb, prin
 # eStaticServiceDVBInformation.getInfoObject(ref, sTransponderData)), deci tunerul nu se atinge. Screens/ChannelSelection.py
-# (SelectionEventInfo, sursa hdsTpAles) le pune in panoul listei; pagina web /canale le are din indexul canalelor.
+# (SelectionEventInfo, sursa hdsTpAles) le pune in panoul listei; pagina web /channels le are din indexul canalelor.
 
 # eServiceReference: idDVB si steagurile care nu sunt un canal (dosar, marcaj, grup de alternative)
 _REF_DVB = 1
@@ -6022,3 +6045,11 @@ def snr_db_serviciu(service):
 	except Exception as e:
 		log_once("snr_db_serviciu", e)
 		return None
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['Reader.__init__', 'parse_fit', 'parse_page_filters', 'page_subscribe'])

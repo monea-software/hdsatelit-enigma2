@@ -559,6 +559,23 @@ rp_proc_dosar() {
 	done
 }
 
+# PiG: OSD and video have independent driver rectangles. Only known geometry nodes,
+# never video/alpha or video/zapmode. Missing readback remains explicit.
+rp_geometrie_osd() {
+	printf 'uptime='
+	rp_uptime
+	for rp_g in /proc/stb/fb/dst_left /proc/stb/fb/dst_top /proc/stb/fb/dst_width /proc/stb/fb/dst_height \
+		/sys/class/graphics/fb0/virtual_size /sys/class/graphics/fb0/bits_per_pixel /sys/class/graphics/fb0/blank; do
+		printf '%s: ' "$rp_g"
+		if [ -f "$R$rp_g" ] && [ -r "$R$rp_g" ]; then
+			head -c 80 "$R$rp_g" 2>/dev/null | tr '\n' ' '
+			echo
+		else
+			echo '(necitit)'
+		fi
+	done
+}
+
 # the Python stacks of enigma2 kept by the watchdog: the last three $L/enigma2-stive-*.txt (before the SIGTERM of an
 # interface that no longer answers, and when it never answered after a start): the stacks of all threads read from Python
 # by the stack thread of the image (Components/HdsPaznic.py, textStive), or faulthandler of mytest.py when that thread
@@ -802,6 +819,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")' "$PYTHON_E2" 2>&1 | head -n 12
 	for rp_d in video vmpeg/0 vmpeg/1 hdmi info fp audio; do
 		[ -d "$R/proc/stb/$rp_d" ] && rp_proc_dosar "$rp_cipul" "$R/proc/stb/$rp_d"
 	done
+	rp_sectiune "geometria OSD pentru PiG (720x576)"
+	rp_geometrie_osd
 	rp_sectiune "decodoarele (cine tine video0 si audio0)"
 	rp_decodor_tinut
 	for rp_f in "$R"/proc/msp/vdec00 "$R"/proc/msp/vdec01 "$R"/proc/msp/win0000 "$R"/proc/msp/win0100 \

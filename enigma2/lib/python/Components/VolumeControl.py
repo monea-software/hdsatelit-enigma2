@@ -34,6 +34,28 @@ def _inStandby():
 
 
 #TODO .. move this to a own .py file
+def initAudioConfig():
+	"""Setarile se citesc inainte sa poata porni primul canal, nu dupa primul ecran."""
+	if "audio" not in config.content.items:
+		config.audio = ConfigSubsection()
+	if "volume" not in config.audio.content.items:
+		config.audio.volume = ConfigInteger(default=100, limits=(0, 100))
+	if "hds_mut" not in config.audio.content.items:
+		config.audio.hds_mut = ConfigYesNo(default=False)
+	config.audio.hds_mut.save_forced = True
+
+
+def pregatesteSunet():
+	"""Nivelul salvat ajunge in driver inainte de Navigation si de pornirea decodorului."""
+	initAudioConfig()
+	vc = eDVBVolumecontrol.getInstance()
+	vol = config.audio.volume.value
+	vc.setVolume(vol, vol)
+	mut = bool(config.audio.hds_mut.value) or vol == 0
+	if bool(vc.isMuted()) != mut:
+		vc.volumeToggleMute()
+
+
 class VolumeControl:
 	instance = None
 	# HDSatelit 0.8.0 (VLY0): cine vrea sa stie volumul nou dupa VOL+/VOL-/MUTE (fn(nivel, mut, ms)). Cat navigatorul web tine
@@ -51,13 +73,10 @@ class VolumeControl:
 		assert not VolumeControl.instance, "only one VolumeControl instance is allowed!"
 		VolumeControl.instance = self
 
-		config.audio = ConfigSubsection()
-		config.audio.volume = ConfigInteger(default = 100, limits = (0, 100))
+		initAudioConfig()
 		# HDSatelit: mutul tinut minte separat; volumul salvat ramane nivelul ales si cat sunetul e pe mut. Scris o data,
 		# ramane in setari si cand e Nu (save_forced): asa se stie ca volumul salvat e nivelul, nu 0 pentru mut ca inainte
 		# (Components/HdsSetariSunet.mutLaPornire il pune la loc la primul canal dupa pornire)
-		config.audio.hds_mut = ConfigYesNo(default = False)
-		config.audio.hds_mut.save_forced = True
 
 		self.session = session
 		self.volumeDialog = self._faVolum()

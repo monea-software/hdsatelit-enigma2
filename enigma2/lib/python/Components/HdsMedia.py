@@ -4,7 +4,7 @@
 #
 # HdsMedia.py: fisierele pe care le arata playerul media (Plugins/Extensions/MediaPlayer) si vizualizatorul de poze
 # (Plugins/Extensions/PicturePlayer), intr-un singur loc pentru ecranele de pe televizor si pentru interfata web
-# (Plugins/Extensions/HdsWebControl/media_web.py, paginile /player si /poze).
+# (Plugins/Extensions/HdsWebControl/media_web.py, paginile /player si /photos).
 #
 # - Extensiile fiecarui ecran si modelul (regex) listei lui de fisiere: ecranele de pe televizor iau MODEL_PLAYER si
 #   MODEL_POZE de aici (aceleasi modele ca inainte, deci televizorul arata aceleasi fisiere). Pagina web foloseste

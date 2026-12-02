@@ -14,13 +14,14 @@ transponder cunoscut al satelitului cu 'găsit' / 'se caută', cele noi cu 'nou'
 ServiceScan obisnuit pe cunoscute si noi.
 
 Tot lucrul e in Components/HdsCautareOarba.py: o singura cautare pe receptor, aceeasi pe care o vede si o porneste
-pagina web /oarba; ecranul doar o arata. EXIT in timpul cautarii o opreste curat (dupa bucata de banda in curs).
+pagina web /blind; ecranul doar o arata. EXIT in timpul cautarii o opreste curat (dupa bucata de banda in curs).
 
-0.8.0 (AMR4, el bandido, LegitFTA post-110268): lista nu mai amesteca ce a gasit cautarea cu ce era in lista
+Lista nu mai amesteca ce a gasit cautarea cu ce era in lista
 satelitului. Cat merge cautarea: numai purtatoarele gasite pana acum, cea mai noua sus (frecventa, polarizarea, rata,
 sistemul), iar caseta Durata e cronometrul (cat a trecut, cat mai tine treapta). La sfarsit, pe sectiuni cu numaratori:
 Noi (fiecare „se păstrează” din fabrica; Albastru o lasa deoparte sau o pune la loc), Deja în listă, Căzute la acordare
-(dupa „Scanează canalele”) si, jos, Din listă, negăsite. OK sau Verde: „Scanează canalele” cu cele pastrate, o tasta.
+(dupa „Scanează canalele”), Din listă, negăsite si separat cele incarcate efectiv in lista de canale.
+OK sau Verde: „Scanează canalele” cu cele pastrate, o tasta.
 """
 from __future__ import absolute_import, unicode_literals
 
@@ -30,13 +31,18 @@ from Components.Label import Label
 from Components.Sources.List import List
 from Components.Sources.StaticText import StaticText
 from Components import HdsCautareOarba as O
+from Components import HdsSatbaseContributii as SB
 from Components.HdsCursorLista import pune_randurile
 
 RAND_CAUTA = '_cauta'
+RAND_SATBASE = 'satbase'
+RAND_CONTRIBUTII = '_contributii'
+RAND_NAVIGATOR = '_navigator'
 # 0.8.0 (AMR4): randurile de cap ale sectiunilor raportului si cele din lista satelitului negasite (chei proprii, ca
 # HdsCursorLista sa tina cursorul pe acelasi rand cand lista se reface)
 RAND_SECTIUNE = '_sectiune_'
 RAND_LISTA = '_lista_'
+RAND_INCARCAT = '_incarcat_'
 # 0.7.7 (M30): la antena cu motor randul "Satelit" are zeci de sateliti; de la atatia alegeri, OK deschide lista lor
 PRAG_LISTA_SATELITI = 8
 # DSG2: casetele cautarii, in ordinea din skin (HdsCautareOarba.casete)
@@ -154,6 +160,9 @@ class ScanerOarba(Screen):
         for cheie, eticheta, lista in self._campuri():
             valoare = self._text_satelit() if cheie == 'pozitie' else _nume_valoare(lista, self._config.get(cheie))
             randuri.append((eticheta, cheie, valoare, self._culoare_valorii))
+        randuri.append((_(SB.TEXT_BIFA), RAND_SATBASE, _('Da') if SB.trimite_pornit() else _('Nu'), self._culoare_valorii))
+        randuri.append((_(SB.TEXT_CONTRIBUTII), RAND_CONTRIBUTII, '', self._culoare_valorii))
+        randuri.append((_(SB.TEXT_NAVIGATOR), RAND_NAVIGATOR, '', self._culoare_valorii))
         randuri.append((_('Caută acum'), RAND_CAUTA, '', self._culoare_valorii))
         pune_randurile(self['lista'], randuri)
         self.hdsArataCasetele(None)
@@ -168,6 +177,13 @@ class ScanerOarba(Screen):
         """Randul de stare de sub alegeri: aducerea programului Vu+ (pasul sau esecul), refuzul ultimei porniri sau ajutorul."""
         if self._i.in_curs():
             return self._i.text()
+        try:
+            rand = self._rand()
+        except Exception:
+            rand = None           # lista nu e inca facuta
+        if rand and rand[1] in (RAND_SATBASE, RAND_CONTRIBUTII):
+            # 0.7.8 (SBT): ce pleaca si randul despre nume, pe acelasi ecran cu bifa; vazut = id-ul de tester poate pleca
+            return '%s %s' % (_(SB.TEXT_EXPLICATIE), _(SB.TEXT_NUME))
         return self._mesaj or self._i.text() or _('Sus/Jos alege rândul, Stânga/Dreapta sau OK schimbă, Verde '
                                                   'pornește, EXIT oprește.')
 
@@ -183,7 +199,7 @@ class ScanerOarba(Screen):
 
     @staticmethod
     def _cu_sistem(sistem, text):
-        """'DVB-S2, text' cand sistemul e stiut, altfel numai textul."""
+        """Sistemul masurat, sau cel salvat dupa scanare din NIT, urmat de starea purtatoarei."""
         return ', '.join(x for x in (sistem, text) if x)
 
     def _randuri_raport(self, c):
@@ -193,7 +209,7 @@ class ScanerOarba(Screen):
         sect = c.sectiuni_acum()
         self._noi = dict((r['cheie'], r) for r in dict(sect).get('noi', []))
         for cheie, lista in sect:
-            if not lista and cheie not in ('noi', 'in_lista'):
+            if not lista and cheie not in ('noi', 'in_lista', 'incarcate'):
                 continue
             rez.append((O.titlu_sectiune(cheie, len(lista), c.faza == O.OPRIT), RAND_SECTIUNE + cheie, '',
                         self._culoare_valorii))
@@ -205,7 +221,9 @@ class ScanerOarba(Screen):
                     rez.append((O.text_tp(r['tp']), r['cheie'],
                                 self._cu_sistem(r['sistem'], O.text_pastrat(r['pastrat'])), self._culoare_valorii))
                 else:
-                    rez.append((O.text_tp(r['tp']), r['cheie'], r['sistem'], self._culoare_valorii))
+                    rez.append((O.text_tp(r['tp']),
+                                RAND_INCARCAT + r['cheie'] if cheie == 'incarcate' else r['cheie'],
+                                r['sistem'], self._culoare_valorii))
         return rez
 
     def _index(self):
@@ -336,10 +354,15 @@ class ScanerOarba(Screen):
 
     def _sus(self):
         self['lista'].selectPrevious()
-        self._eticheta_albastra()
+        self._stare_rand()
 
     def _jos(self):
         self['lista'].selectNext()
+        self._stare_rand()
+
+    def _stare_rand(self):
+        if not self._fata_lista():
+            self['stare'].setText(self._text_alegeri())
         self._eticheta_albastra()
 
     def _alegeri_satelit(self):
@@ -378,6 +401,10 @@ class ScanerOarba(Screen):
         if rand and rand[1] == 'pozitie':
             self._schimba_satelitul(pas)
             return
+        if rand and rand[1] == RAND_SATBASE:
+            SB.pune_trimite(not SB.trimite_pornit())
+            self._arata_alegerile()
+            return
         optiuni = O.ALEGERI.get(rand[1]) if rand else None
         if not optiuni:
             return
@@ -398,6 +425,8 @@ class ScanerOarba(Screen):
         rand = self._rand()
         if rand and rand[1] == RAND_CAUTA:
             self.cauta()
+        elif rand and rand[1] in (RAND_CONTRIBUTII, RAND_NAVIGATOR):
+            self._satbase(rand[1])
         elif rand and rand[1] == 'pozitie' and len(self._alegeri_satelit()) > PRAG_LISTA_SATELITI:
             self._lista_satelitilor()
         else:
@@ -420,6 +449,20 @@ class ScanerOarba(Screen):
         except Exception as e:
             print('[ScanerOarba] lista satelitilor: %s' % e)
             self._schimba_satelitul(1)
+
+    def _satbase(self, rand):
+        """0.7.8 (SBT): Contribuțiile mele la SatBase; SatBase in navigator (fara navigator: acelasi ecran, cu codul QR)."""
+        try:
+            from Screens.HdsSatbaseContributii import HdsSatbaseContributii
+            if rand == RAND_NAVIGATOR:
+                r = SB.deschide_navigator(self.session)
+                if r != 'qr':
+                    if r:
+                        self['stare'].setText(r)
+                    return
+            self.session.open(HdsSatbaseContributii, rand == RAND_NAVIGATOR)
+        except Exception as e:
+            print('[ScanerOarba] SatBase: %s' % e)
 
     def _satelit_din_lista(self, ales):
         if ales and not self._fata_lista():

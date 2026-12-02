@@ -1,55 +1,32 @@
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# Fragmentele se includ numai din Makefile.am de la radacina.
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
-installdir = $(pkgdatadir)/skin_default/spinner
+hds_data_skin_default_spinner_installdir = $(pkgdatadir)/skin_default/spinner
 
 # HDSatelit: 50 de cadre netezite (animatie-ocupat/unelte/fa_cadre.py), o tura pe secunda
-dist_install_DATA = \
-	wait1.png \
-	wait2.png \
-	wait3.png \
-	wait4.png \
-	wait5.png \
-	wait6.png \
-	wait7.png \
-	wait8.png \
-	wait9.png \
-	wait10.png \
-	wait11.png \
-	wait12.png \
-	wait13.png \
-	wait14.png \
-	wait15.png \
-	wait16.png \
-	wait17.png \
-	wait18.png \
-	wait19.png \
-	wait20.png \
-	wait21.png \
-	wait22.png \
-	wait23.png \
-	wait24.png \
-	wait25.png \
-	wait26.png \
-	wait27.png \
-	wait28.png \
-	wait29.png \
-	wait30.png \
-	wait31.png \
-	wait32.png \
-	wait33.png \
-	wait34.png \
-	wait35.png \
-	wait36.png \
-	wait37.png \
-	wait38.png \
-	wait39.png \
-	wait40.png \
-	wait41.png \
-	wait42.png \
-	wait43.png \
-	wait44.png \
-	wait45.png \
-	wait46.png \
-	wait47.png \
-	wait48.png \
-	wait49.png \
-	wait50.png
+dist_hds_data_skin_default_spinner_install_DATA = \
+	data/skin_default/spinner/wait1.png data/skin_default/spinner/wait2.png \
+	data/skin_default/spinner/wait3.png data/skin_default/spinner/wait4.png \
+	data/skin_default/spinner/wait5.png data/skin_default/spinner/wait6.png \
+	data/skin_default/spinner/wait7.png data/skin_default/spinner/wait8.png \
+	data/skin_default/spinner/wait9.png data/skin_default/spinner/wait10.png \
+	data/skin_default/spinner/wait11.png data/skin_default/spinner/wait12.png \
+	data/skin_default/spinner/wait13.png data/skin_default/spinner/wait14.png \
+	data/skin_default/spinner/wait15.png data/skin_default/spinner/wait16.png \
+	data/skin_default/spinner/wait17.png data/skin_default/spinner/wait18.png \
+	data/skin_default/spinner/wait19.png data/skin_default/spinner/wait20.png \
+	data/skin_default/spinner/wait21.png data/skin_default/spinner/wait22.png \
+	data/skin_default/spinner/wait23.png data/skin_default/spinner/wait24.png \
+	data/skin_default/spinner/wait25.png data/skin_default/spinner/wait26.png \
+	data/skin_default/spinner/wait27.png data/skin_default/spinner/wait28.png \
+	data/skin_default/spinner/wait29.png data/skin_default/spinner/wait30.png \
+	data/skin_default/spinner/wait31.png data/skin_default/spinner/wait32.png \
+	data/skin_default/spinner/wait33.png data/skin_default/spinner/wait34.png \
+	data/skin_default/spinner/wait35.png data/skin_default/spinner/wait36.png \
+	data/skin_default/spinner/wait37.png data/skin_default/spinner/wait38.png \
+	data/skin_default/spinner/wait39.png data/skin_default/spinner/wait40.png \
+	data/skin_default/spinner/wait41.png data/skin_default/spinner/wait42.png \
+	data/skin_default/spinner/wait43.png data/skin_default/spinner/wait44.png \
+	data/skin_default/spinner/wait45.png data/skin_default/spinner/wait46.png \
+	data/skin_default/spinner/wait47.png data/skin_default/spinner/wait48.png \
+	data/skin_default/spinner/wait49.png data/skin_default/spinner/wait50.png

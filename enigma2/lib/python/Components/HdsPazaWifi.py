@@ -25,7 +25,7 @@
 # NU: cat lucreaza trecerea pe alta retea (Components/HdsComutareRetea.py) sau cat receptorul sta pe alta cale dupa ea
 # (rutele le tine ea, iar intoarcerea pe Wi-Fi tot ea o face), sau se instaleaza o actualizare (acelasi motiv_ocupat);
 # orice lucru de retea al omului (Repornire retea, placa oprita/pornita, conectarea: Components/Network.py; cautarea
-# retelelor: Components/WlanControl.py, NU si citirea starii, ceruta mereu de bara si de pagina /retea) muta
+# retelelor: Components/WlanControl.py, NU si citirea starii, ceruta mereu de bara si de pagina /network) muta
 # numaratoarea de la capat; o singura repornire odata. Dupa repornire: setarile nucleului ale placii si IPv6 oprit, din
 # nou (dupa_repornire).
 # JURNAL: hds-retea.log (HdsJurnal "retea", "wifi"): incercarea (cat a stat fara legatura, felul, codul programului) si
@@ -363,7 +363,7 @@ def amana():
 
 def initConfig():
 	"""config.usage.hds_retea_repara ("Repara singur reteaua", Da din fabrica; setup.xml hds_retea_comutare, randul 2, si
-	cardul din pagina web /retea). Nu = semnul SEMN_OPRIT, citit de paznicul retelei la fiecare ceas si de tic(): nici
+	cardul din pagina web /network). Nu = semnul SEMN_OPRIT, citit de paznicul retelei la fiecare ceas si de tic(): nici
 	paznicul retelei, nici repornirea cipului Wi-Fi. Chemata din Components/UsageConfig.py."""
 	from Components.config import config, ConfigYesNo
 	u = config.usage

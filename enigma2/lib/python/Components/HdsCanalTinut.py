@@ -22,7 +22,7 @@
 #   - numai dupa ce canalul tinut minte a ramas SCRIERE_DUPA_S secunde (60) pe ecran: ceasul o ia de la capat la
 #     fiecare schimbare (si din lista), deci un sir de zap-uri rapide da o singura scriere, si numai cand canalul e altul
 #     decat cel scris deja; o oprire fara iesire curata mai devreme porneste pe canalul de dinainte;
-#   - inainte de orice repornire ceruta (Screens/Standby.TryQuitMainloop: actualizarea, /api/accel-reporneste, meniul,
+#   - inainte de orice repornire ceruta (Screens/Standby.TryQuitMainloop: actualizarea, /api/acceleration-restart, meniul,
 #     repornirea pentru memorie), pe loc, oricat a stat canalul pe ecran.
 # Fisierul are canalul si calea lui in lista (buchetul), TV si radio, plus "baza": canalul din settings in clipa
 # scrierii. La pornirea interfetei (la_pornire, din InfoBarGenerics, inainte ca lista de canale sa fie facuta si

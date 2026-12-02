@@ -21,7 +21,7 @@ START_WAIT_MS = 1500
 def amanaPazaWifi():
 	# HDSatelit: the user scans or starts a supplicant for scanning now, so the WiFi watchdog (Components/HdsPazaWifi.py)
 	# starts its countdown again. Only here, not in status(): the status bar, the WiFi status screen and the web page
-	# /retea ask for the status all the time and would keep the watchdog waiting forever
+	# /network ask for the status all the time and would keep the watchdog waiting forever
 	try:
 		from Components import HdsPazaWifi
 		HdsPazaWifi.amana()

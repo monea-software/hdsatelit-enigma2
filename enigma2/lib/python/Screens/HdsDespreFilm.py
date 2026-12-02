@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Ecranul Despre film: afisul, titlul, anul, genul, durata, notele, descrierea, regia si actorii filmului din ghid sau
 dintr-o inregistrare. Se deschide din ecranul de informatii al emisiunii (INFO): tasta albastra unde e libera (lista
-inregistrarilor), TEXT peste tot. Logica si cererile: Components/HdsDespreFilm.py; pagina web: /despre-film."""
+inregistrarilor), TEXT peste tot. Logica si cererile: Components/HdsDespreFilm.py; pagina web: /about-movie."""
 from Components.ActionMap import ActionMap
 from Components.Label import Label
 from Components.Pixmap import Pixmap

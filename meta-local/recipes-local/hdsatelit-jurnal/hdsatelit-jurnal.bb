@@ -16,7 +16,7 @@ PV = "0.1.0"
 #     (proba: teste/test_rfu_oprire_brusca_075.py)
 # r5 (0.7.8, GBT, asistenta 751207): tot dupa o oprire necurata, ora ultimului semn de viata in /var/run/hds-oprire-brusca;
 #     HdsCeas scrie la prima ora sigura cat a stat receptorul fara nucleu pornit (proba: teste/test_gbt_semn_oprire_078.py)
-PR = "r6"
+PR = "r7"
 
 SRC_URI = "file://hds-jurnal file://hds-wifi-jurnal file://hds-rtl8188fu.conf"
 S = "${UNPACKDIR}"

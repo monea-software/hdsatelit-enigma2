@@ -503,10 +503,14 @@ def initConfig():
 	config.hds_calitate.iesire_hdr = ConfigSelection(default=HDR_IMPLICIT, choices=list(IESIRI_HDR))
 	# where the TV screen sits: wide at the bottom (factory) or small in the top left corner (FAA7MED, forum 588 #3888)
 	config.hds_calitate.fereastra = ConfigSelection(default=FEREASTRA_JOS, choices=list(FERESTRE))
+	# Perechile text sunt identice la toate profilurile. Fiecare element isi
+	# pastreaza lista editabila, fara a recrea mii de perechi la pornire.
+	culori = [(str(v), str(v)) for v in VALORI]
+	module = [(str(v), N_("Oprit") if v == 0 else str(v)) for v in VALORI]
 	for profil in PROFILURI:
 		clasa = profil.split("_")[0]
 		for cheie in PE_CLASA[clasa]:
-			alegeri = [(str(v), N_("Oprit") if (v == 0 and REGLAJ[cheie][3] == MODUL) else str(v)) for v in VALORI]
+			alegeri = list(module if REGLAJ[cheie][3] == MODUL else culori)
 			setattr(config.hds_calitate, "%s_%s" % (profil, cheie),
 				ConfigSelection(default=str(FABRICA), choices=alegeri))
 
@@ -583,7 +587,10 @@ class Calitate(object):
 		self.firTv = False          # firul care citeste televizorul dupa zap-uri merge
 		self.ultimulZap = 0.0       # ceasul (monoton) al ultimului evStart
 		self.tvCitit = 0.0          # ceasul ultimei citiri a televizorului
-		self.oferit = self.simulare or citestePq(self.driver.citeste()) is not None
+		# Detectia cere numai prezenta sectiunii, nu valorile fiecarui profil.
+		# Analiza completa ramane la citesteStarea, cand valorile sunt folosite.
+		text = None if self.simulare else self.driver.citeste()
+		self.oferit = self.simulare or bool(text and "Algorithm Information" in text)
 
 	# ---- ce exista
 
@@ -1115,3 +1122,11 @@ def anuleaza():
 	c = calitate()
 	c.opresteComparatia()
 	c.renunta()
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['_citesteText_direct', '_scrieText', 'porneste'])

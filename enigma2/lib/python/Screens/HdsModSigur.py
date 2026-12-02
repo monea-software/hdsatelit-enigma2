@@ -39,7 +39,7 @@ from Components import HdsMarireText as MT
 # lib/gdi/grc.h: alinierea verticala implicita (sus); cu ea textele de aceeasi marime stau pe aceeasi linie de baza
 RT_VALIGN_TOP = 0
 
-PAGINA_WEB = "/mod-sigur"
+PAGINA_WEB = "/safe-mode"
 # cate litere incap in coloana valorilor (fontul Regular, 28 px la 1920)
 MAX_VALOARE = 78
 # cat se vede textul alegerii inainte de repornire
@@ -97,7 +97,7 @@ def _sus(h, px):
 
 
 def adresaWeb():
-	"""http://<ip>[:port]/mod-sigur, sau "" cat timp receptorul nu are adresa in retea"""
+	"""http://<ip>[:port]/safe-mode, sau "" cat timp receptorul nu are adresa in retea"""
 	try:
 		from Screens.HdsPazaModel import adresaIp, portWeb
 		ip = adresaIp()
@@ -114,7 +114,7 @@ def textNota(adresa):
 		"Informații despre sistem > Mod sigur.")
 	if adresa:
 		return taste + "\n" + _("Aceleași alegeri sunt și în interfața web: %s") % adresa
-	return taste + "\n" + _("Aceleași alegeri sunt și în interfața web, la pagina /mod-sigur.")
+	return taste + "\n" + _("Aceleași alegeri sunt și în interfața web, la pagina /safe-mode.")
 
 
 def skinEcran(latime, inaltime):

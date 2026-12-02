@@ -11,6 +11,7 @@ from Tools.Directories import fileExists, resolveFilename, SCOPE_PLUGINS
 from Tools.HardwareInfo import HardwareInfo, getModelName
 
 SystemInfo = { }
+SystemInfo["HdsIrCodeSet"] = getModelName() in ("hd51", "ax51", "mutant51") and os.path.exists("/proc/stb/ir/rc/type")
 
 #FIXMEE...
 def getNumVideoDecoders():
@@ -20,6 +21,9 @@ def getNumVideoDecoders():
 	return idx
 
 SystemInfo["NumVideoDecoders"] = getNumVideoDecoders()
+# No model is enabled until the four-window driver path passes hardware tests.
+from Components.HdsQuadPip import capabilitati as _hdsQuadPipCapabilitati
+SystemInfo["HdsQuadPip"] = _hdsQuadPipCapabilitati()["disponibil"]
 SystemInfo["CanMeasureFrontendInputPower"] = _can_measure
 
 
@@ -145,7 +149,7 @@ SystemInfo["HdsSkinSetari"] = fileExists(resolveFilename(SCOPE_PLUGINS, "Extensi
 # modulul nici nu se incarca
 SystemInfo["HdsVpn"] = os.access("/usr/sbin/openvpn", os.X_OK) or os.access("/usr/bin/wg", os.X_OK)
 # inregistrarile "Decodează mai târziu" (Components/HdsDecodare.py) numai cu programul de decodare pe receptor (aceeasi
-# cale ca HdsDecodare.CALE_PROGRAM): fara el randurile din setup.xml (requires="HdsDecodare") si din /setari lipsesc
+# cale ca HdsDecodare.CALE_PROGRAM): fara el randurile din setup.xml (requires="HdsDecodare") si din /settings lipsesc
 SystemInfo["HdsDecodare"] = os.access("/usr/bin/hds-decodare", os.X_OK)
 # Radio DAB+ prin USB (data/menu.xml, requires="HdsDabUsb"; 10.11.2026, 0.7.3): randul si pagina din meniul web numai cu
 # pluginul DabTerestru instalat (aceeasi cale ca Components/HdsDabUsb.PLUGIN). Pachetele lui nu sunt inca in feed, deci
@@ -155,6 +159,8 @@ SystemInfo["HdsDabUsb"] = os.path.isfile("/usr/lib/enigma2/python/Plugins/Extens
 # cu lansatorul pe receptor (aceeasi cale ca HdsNavigator/lansator.CALE_LANSATOR). Pe Vu+ Solo SE si celelalte MIPS
 # navigatorul nu e in imagine pana trece poarta WPE WebKit pentru mips32el; intrarile revin singure cand pachetul e pus.
 SystemInfo["HdsNavigator"] = os.access("/usr/bin/hds-navigator", os.X_OK)
+_yt_baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Screens", "HdsYouTube.")
+SystemInfo["HdsYouTube"] = os.path.exists(_yt_baza + "py") or os.path.exists(_yt_baza + "pyc")
 # Lista imaginilor din meniul de oprire: bootoptions sau kexec deja instalat.
 # Aceeasi capacitate arata lista si in interfata web.
 try:
@@ -166,7 +172,7 @@ except Exception as _e:
 	SystemInfo["HdsMultiboot"] = False
 	SystemInfo["HdsMultibootEroare"] = type(_e).__name__
 # ZGEMMA H8.2H Plus / H8.2H SE: imaginile de pe stick (Components/HdsPornireStick.py, MB1 27.11.2026): intrarea Imagini pe
-# stick din meniul Putere si cardul "stick" din /alimentare. Separat de HdsMultiboot: acela deschide si drumurile de
+# stick din meniul Putere si cardul "stick" din /power. Separat de HdsMultiboot: acela deschide si drumurile de
 # scriere ale actualizarii (HdsSoftwareUpdate), care pe NAND ar scrie memoria interna.
 try:
 	from Components import HdsPornireStick as _pornireStick
@@ -175,7 +181,7 @@ except Exception as _e:
 	print("[SystemInfo] HdsPornireStick: %r" % (_e,))
 	SystemInfo["HdsPornireStick"] = False
 # Vu+ 4K pornit direct din flash, fara pornire multipla: intrarea Pornire multipla Vu+ (Kexec) din meniul Putere si
-# cardul ei din /alimentare (Components/HdsPornireMultipla.py, kexecInstalabil; KXC 15.11.2026); pana la prima
+# cardul ei din /power (Components/HdsPornireMultipla.py, kexecInstalabil; KXC 15.11.2026); pana la prima
 # proba a unui tester numai cu pachetul kexec-multiboot al masinii instalat sau cu /etc/enigma2/hds-kexec-proba (KXH).
 try:
 	if not SystemInfo["HdsMultibootEroare"] and not SystemInfo["HdsMultiboot"]:
@@ -195,6 +201,20 @@ _pmZavor = _pmThreading.Lock()
 _pmCitire = None
 _pmCand = 0
 SystemInfo["HdsMultibootCitire"] = False
+
+
+def _sloturiCompatPornireMultipla():
+	"""Inventarul cerut de extensii, numai din fisierele STARTUP deja accesibile."""
+	dosar = _pornireMultipla.dosarBoot()
+	if not dosar:
+		return {}
+	rez = {}
+	for loc, nume, date in _pornireMultipla.startupuri(dosar):
+		startup = _pornireMultipla.citesteStartup(date) or {}
+		parametri = startup.get("p") or {}
+		rez[loc] = {"startupfile": nume, "device": parametri.get("root", ""),
+			"rootsubdir": parametri.get("rootsubdir", "")}
+	return rez
 
 
 def recitestePornireMultipla(porneste=True, proaspat=False):
@@ -224,12 +244,18 @@ def recitestePornireMultipla(porneste=True, proaspat=False):
 		def citeste():
 			try:
 				disponibil = bool(_pornireMultipla.disponibil())
-				instalabil = bool(not disponibil and _pornireMultipla.kexecInstalabil())
+				instalabil = bool(_pornireMultipla.kexecInstalabil())
 				rezultat = {"HdsMultiboot": disponibil, "HdsKexecInstalabil": instalabil, "HdsMultibootEroare": ""}
+				try:
+					rezultat["canMultiBoot"] = _sloturiCompatPornireMultipla() if disponibil else {}
+				except Exception:
+					# O lista necitita nu anuleaza capacitatea aparatului deja verificata.
+					rezultat["canMultiBoot"] = {}
 			except Exception as eroare:
 				# Read failure is distinct from a successful unsupported result.
 				print("[SystemInfo] HdsMultiboot: %s" % type(eroare).__name__)
-				rezultat = {"HdsMultiboot": False, "HdsKexecInstalabil": False, "HdsMultibootEroare": type(eroare).__name__}
+				rezultat = {"HdsMultiboot": False, "HdsKexecInstalabil": False, "HdsMultibootEroare": type(eroare).__name__,
+					"canMultiBoot": {}}
 			with _pmZavor:
 				citire["rezultat"] = rezultat
 
@@ -238,8 +264,30 @@ def recitestePornireMultipla(porneste=True, proaspat=False):
 		try:
 			fir.start()
 		except RuntimeError:
-			citire["rezultat"] = {"HdsMultiboot": False, "HdsKexecInstalabil": False, "HdsMultibootEroare": "RuntimeError"}
+			citire["rezultat"] = {"HdsMultiboot": False, "HdsKexecInstalabil": False, "HdsMultibootEroare": "RuntimeError",
+				"canMultiBoot": {}}
 		return True
+
+
+def _pornesteSloturiCompat():
+	"""Pregateste inventarul extensiilor si fara deschiderea meniului de pornire multipla."""
+	if not SystemInfo.get("HdsMultiboot"):
+		return
+	vechi = SystemInfo.get("canMultiBoot")
+	def citeste():
+		try:
+			sloturi = _sloturiCompatPornireMultipla()
+		except Exception as eroare:
+			print("[SystemInfo] inventarul locurilor: %s" % type(eroare).__name__)
+			return
+		with _pmZavor:
+			if SystemInfo.get("canMultiBoot") is vechi and _pmCitire is None:
+				SystemInfo["canMultiBoot"] = sloturi
+	fir = _pmThreading.Thread(target=citeste, name="HdsMultiboot-inventar", daemon=True)
+	try:
+		fir.start()
+	except RuntimeError:
+		pass
 
 
 class BoxInfoClass:
@@ -583,7 +631,7 @@ for _k, _v in (
 	("Blindscan", _oeaPlugin("Blindscan")),
 	("Satfinder", _oeaPlugin("Satfinder")),
 	("BoxName", getBoxName()),
-	("canMultiBoot", _multiboot),
+	("canMultiBoot", {}),
 	("HasNewNativeMultiboot", os.path.exists("/.newMB")),
 	("HasKexecMultiboot", "kexec=1" in _cmdline),
 	("cankexec", False),
@@ -825,3 +873,5 @@ def _hdsAdaptorBluetooth():
 # screen brings BlueZ itself when a headset is chosen (BTF1; freak-sat, SF8008: without bluetoothctl the menu was hidden).
 SystemInfo["HdsBluetooth"] = getModelName() == "gbquad4kpro" or os.path.isfile("/usr/bin/bluetoothctl") or \
 	_hdsAdaptorBluetooth()
+
+_pornesteSloturiCompat()

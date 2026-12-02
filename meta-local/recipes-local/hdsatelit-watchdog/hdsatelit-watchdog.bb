@@ -90,9 +90,9 @@ PV = "0.1.0"
 # r21 (25.11.2026, 0.8.0, WDG0, gol gasit de JHD9): o tema straina in proba (/tmp/hds-skin-proba) care nu ajunge la prima
 # bataie in 360 s de la incarcare e oprita ca un blocaj moale (semnul paznicului), iar la pornirea urmatoare tema e
 # refuzata si revine HD Satelit. Fara importuri noi.
-PR = "r24"
+PR = "r26"
 
-SRC_URI = "file://hds-watchdog.py"
+SRC_URI = "file://hds-watchdog.py file://hds-servicii-pregateste"
 S = "${UNPACKDIR}"
 
 inherit allarch
@@ -103,6 +103,8 @@ do_compile[noexec] = "1"
 do_install() {
     install -d ${D}${bindir}
     install -m 0755 ${S}/hds-watchdog.py ${D}${bindir}/hds-watchdog.py
+    install -m 0755 ${S}/hds-servicii-pregateste ${D}${bindir}/hds-servicii-pregateste
+    sh -n ${D}${bindir}/hds-servicii-pregateste || bbfatal "hds-servicii-pregateste: eroare de sintaxa"
     # paza: scriptul instalat trebuie sa fie Python valid, cu sfarsit de rand LF si cu adresa pazita;
     # altfel constructia se opreste (un paznic care nu porneste nu mai hraneste nici watchdogul HW)
     if grep -q "$(printf '\r')" ${D}${bindir}/hds-watchdog.py; then
@@ -114,7 +116,7 @@ do_install() {
         ${D}${bindir}/hds-watchdog.py || bbfatal "hds-watchdog.py: eroare de sintaxa Python"
 }
 
-FILES:${PN} = "${bindir}/hds-watchdog.py"
+FILES:${PN} = "${bindir}/hds-watchdog.py ${bindir}/hds-servicii-pregateste"
 
 # python3-core: struct/signal/os/sys (module built-in, verificat ca NU au reteta separata in
 # python3-manifest.json -- vin cu core). python3-fcntl: verificat DIRECT in python3-manifest.json
@@ -129,7 +131,7 @@ FILES:${PN} = "${bindir}/hds-watchdog.py"
 # tmp/pkgdata/u57/runtime/python3-misc (FILES_INFO) are os.pyc, struct.pyc, signal.pyc, subprocess.pyc,
 # selectors.pyc, threading.pyc; python3-core are numai _posixsubprocess, select si fcntl (.so).
 # iproute2-ip: /sbin/ip.iproute2 (stie "blackhole" si "show exact"), acelasi ca in hdsatelit-netguard.
-RDEPENDS:${PN} = "python3-core python3-misc python3-fcntl python3-netclient iproute2-ip"
+RDEPENDS:${PN} = "python3-core python3-misc python3-fcntl python3-netclient iproute2-ip shadow"
 
 # Paznicul care merge se opreste curat dupa instalare, ca init sa-l porneasca din nou cu scriptul nou (r10). Numai pe
 # receptor ($D gol): la construirea imaginii nu ruleaza nimic, iar o imagine noua n-are un paznic vechi. Procesul se

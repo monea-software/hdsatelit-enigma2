@@ -12,16 +12,23 @@
 
 int bidirpipe(int pfd[], const char *cmd , const char * const argv[], const char *cwd )
 {
-	int pfdin[2];  /* from child to parent */
-	int pfdout[2]; /* from parent to child */
-	int pfderr[2]; /* stderr from child to parent */
+	int pfdin[2] = {-1, -1};  /* from child to parent */
+	int pfdout[2] = {-1, -1}; /* from parent to child */
+	int pfderr[2] = {-1, -1}; /* stderr from child to parent */
 	int pid;       /* child's pid */
 
 	if ( pipe(pfdin) == -1 || pipe(pfdout) == -1 || pipe(pfderr) == -1)
-		return(-1);
+		goto failed;
+	for (int i = 0; i < 2; ++i)
+	{
+		if (fcntl(pfdin[i], F_SETFD, FD_CLOEXEC) < 0 ||
+			fcntl(pfdout[i], F_SETFD, FD_CLOEXEC) < 0 ||
+			fcntl(pfderr[i], F_SETFD, FD_CLOEXEC) < 0)
+			goto failed;
+	}
 
 	if ( ( pid = vfork() ) == -1 )
-		return(-1);
+		goto failed;
 	else if (pid == 0) /* child process */
 	{
 		setsid();
@@ -46,14 +53,27 @@ int bidirpipe(int pfd[], const char *cmd , const char * const argv[], const char
 				/* the vfork will actually suspend the parent thread until execvp is called. thus it's ok to use the shared arg/cmdline pointers here. */
 		_exit(127); /* program not found or not executable: same code as /bin/sh gives, not a false success */
 	}
-	if (close(pfdout[0]) == -1 || close(pfdin[1]) == -1 || close(pfderr[1]) == -1)
-			return(-1);
+	close(pfdout[0]);
+	close(pfdin[1]);
+	close(pfderr[1]);
 
 	pfd[0] = pfdin[0];
 	pfd[1] = pfdout[1];
 	pfd[2] = pfderr[0];
 
 	return(pid);
+failed:
+	{
+		const int saved = errno;
+		for (int i = 0; i < 2; ++i)
+		{
+			if (pfdin[i] >= 0) close(pfdin[i]);
+			if (pfdout[i] >= 0) close(pfdout[i]);
+			if (pfderr[i] >= 0) close(pfderr[i]);
+		}
+		errno = saved;
+		return -1;
+	}
 }
 
 DEFINE_REF(eConsoleAppContainer);
@@ -156,8 +176,11 @@ void eConsoleAppContainer::kill()
 
 	for (int i=0; i < 3; ++i)
 	{
-		if ( filefd[i] > 0 )
+		if ( filefd[i] >= 0 )
+		{
 			close(filefd[i]);
+			filefd[i] = -1;
+		}
 	}
 }
 
@@ -234,7 +257,7 @@ void eConsoleAppContainer::readyRead(int what)
 			std::pair<const char*, int> data(buf, rd);
 			/*emit*/ dataAvail(data);
 			stdoutAvail(data);
-			if ( filefd[1] > 0 )
+			if ( filefd[1] >= 0 )
 				{ if (::write(filefd[1], buf, rd) < 0) eDebug("[eConsoleAppContainer] write to output file failed (%m)"); }
 			if (!hungup)
 				break;
@@ -315,15 +338,21 @@ void eConsoleAppContainer::readyWrite(int what)
 			d.dataSent += wr;
 		if (d.dataSent == d.len)
 		{
+			char *data = d.data;
 			outbuf.pop();
-			delete [] d.data;
+			delete [] data;
 			if ( filefd[0] == -1 )
-			/* emit */ dataSent(0);
+			{
+				if (outbuf.empty() && out)
+					out->stop();
+				/* emit */ dataSent(0);
+				return; /* callbacks may delete this container */
+			}
 		}
 	}
 	if ( !outbuf.size() )
 	{
-		if ( filefd[0] > 0 )
+		if ( filefd[0] >= 0 )
 		{
 			char readbuf[32*1024];
 			int rsize = read(filefd[0], readbuf, 32*1024);
@@ -333,11 +362,10 @@ void eConsoleAppContainer::readyWrite(int what)
 			{
 				close(filefd[0]);
 				filefd[0] = -1;
-				::close(fd[1]);
+				sendEOF();
 				eDebug("readFromFile done - closing eConsoleAppContainer stdin pipe");
-				fd[1]=-1;
 				dataSent(0);
-				out->stop();
+				return; /* the callback may destroy this container or start another command */
 			}
 		}
 		else
@@ -666,7 +694,9 @@ eConsolePy_readFromFile(eConsolePy* self, PyObject *args)
 			int rsize = read(fd, readbuf, 32*1024);
 			self->cont->setFileFD(0, fd);
 			eDebug("eConsoleAppContainer::readFromFile open(%s, O_RDONLY)=%d, read: %d", filename, fd, rsize);
-			self->cont->write(readbuf, rsize);
+			/* a read error (a directory, EIO) gave new char[-1], an abort; an empty write still starts the writer,
+			   which reads the file again and sends EOF */
+			self->cont->write(readbuf, rsize > 0 ? rsize : 0);
 		}
 		else
 		{

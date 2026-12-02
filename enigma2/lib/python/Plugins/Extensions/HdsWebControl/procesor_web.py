@@ -10,11 +10,11 @@
 # timpul pe fiecare treapta, motivul pentru care plafonul e mai jos (galben; cateva minute dupa revenire, verde, ca
 # receptorul s-a racit: citire.racit), pragul pazei driverului si, fara semnul probei de caldura, cand apare modul
 # Performanta. Pe un receptor fara cpufreq pagina spune ca frecventa nu se poate citi sau schimba, iar legatura spre
-# /procesor nu apare in panou si in /ecrane (faraLegaturaDacaLipseste, chemata din plugin.py), ca intrarea din meniu
+# /cpu nu apare in panou si in /screens (faraLegaturaDacaLipseste, chemata din plugin.py), ca intrarea din meniu
 # (requires="HdsProcesor"). Cand receptorul nu mai raspunde dupa ce pagina s-a incarcat, mesajul se vede sub modul de
 # lucru si citirile raman pe gri pana la urmatoarea citire buna.
 #
-# Graficul temperaturii, ca pe televizor: /api/procesor da in „grafic” punctele ultimei ore din istoricul pazei
+# Graficul temperaturii, ca pe televizor: /api/cpu da in „grafic” punctele ultimei ore din istoricul pazei
 # (HdsProcesor.istoricGrafic: cea mai mare temperatura din minut, frecventa, caldura, modul), orele, textele traduse si,
 # pentru fiecare alegere („60”, „30”), scara, bucatile de timp ale modurilor cu pragurile lor si liniile care ajung in
 # dreapta, exact ca pe televizor; scriptul face SVG-ul la latimea paginii (si din nou la redimensionare), cu alegerea
@@ -23,9 +23,9 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/procesor                                           modul, modurile, citirile
-#   POST /api/procesor-seteaza?mod=automat|racoros|normal|performanta   salveaza si aplica pe loc
-#   GET  /procesor                                               pagina (se improspateaza la 2 s numai cat fila se vede)
+#   GET  /api/cpu                                           modul, modurile, citirile
+#   POST /api/cpu-set?mod=automat|racoros|normal|performanta   salveaza si aplica pe loc
+#   GET  /cpu                                               pagina (se improspateaza la 2 s numai cat fila se vede)
 #
 # Modurile din lista sunt exact alegerile setarii de pe televizor (HdsProcesor.moduri dupa initConfig), deci modul
 # salvat e mereu printre ele. Etichetele paginii si mesajele din script trec prin _t() (ETICHETE, TEXTE_JS), iar
@@ -121,7 +121,7 @@ def grafic(M):
 
 
 def stare(M=None):
-	"""Pentru GET /api/procesor."""
+	"""Pentru GET /api/cpu."""
 	M = _m(M)
 	d = M.citire(1.0)
 	t = d.get("temperatura")
@@ -168,7 +168,7 @@ def stare(M=None):
 
 
 def seteaza(argumente, M=None):
-	"""POST /api/procesor-seteaza?mod=...: aceeasi functie ca OK pe televizor; o valoare straina nu schimba nimic."""
+	"""POST /api/cpu-set?mod=...: aceeasi functie ca OK pe televizor; o valoare straina nu schimba nimic."""
 	M = _m(M)
 	mod = argumente.get("mod")
 	if mod not in M.MODURI:
@@ -182,11 +182,11 @@ def seteaza(argumente, M=None):
 	return rez
 
 
-LEGATURA = '<a href="/procesor">Procesor</a>'
+LEGATURA = '<a href="/cpu">Procesor</a>'
 
 
 def faraLegaturaDacaLipseste(pagina, M=None):
-	"""Panoul si /ecrane: legatura spre /procesor ramane numai pe un receptor cu cpufreq (meniul si web-ul arata doar
+	"""Panoul si /screens: legatura spre /cpu ramane numai pe un receptor cu cpufreq (meniul si web-ul arata doar
 	ce exista pe receptor); aceeasi hotarare ca intrarea din menu.xml (requires="HdsProcesor")."""
 	try:
 		if _m(M).disponibil():
@@ -218,7 +218,7 @@ def rute(baza, resource, M=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/procesor: numai citire."""
+		"""GET /api/cpu: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -239,21 +239,21 @@ def rute(baza, resource, M=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /procesor: pagina „Procesor”."""
+		"""GET /cpu: pagina „Procesor”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"procesor": StareResource(),
-		b"procesor-seteaza": SeteazaResource(),
+		b"cpu": StareResource(),
+		b"cpu-set": SeteazaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic si /accel."""
+	"""Aceeasi poarta ca /watchdog si /acceleration."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -656,7 +656,7 @@ function nuRaspunde(text){
   $("continut").classList.add("vechi");
 }
 function citeste(){
-  return cerere("/api/procesor").then(function(d){
+  return cerere("/api/cpu").then(function(d){
     if(!d.result){ nuRaspunde(d.message || TXT.necitit); return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     incarcat = true;
@@ -668,7 +668,7 @@ $("mod").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("mod", $("mod").value);
   descrie($("mod").value);
   mesaj(TXT.se_salveaza);
-  cerere("/api/procesor-seteaza", "POST", q).then(function(d){
+  cerere("/api/cpu-set", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     $("mod").blur();
     if(d.moduri){ arata(d); }

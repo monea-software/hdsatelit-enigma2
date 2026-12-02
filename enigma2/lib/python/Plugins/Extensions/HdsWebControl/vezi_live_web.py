@@ -3,17 +3,17 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # vezi_live_web.py: "Vezi live" si playlisturile M3U din paginile cu liste de canale ale interfetei web (HdsWebControl):
-# /canale (canale_web.py) si /cautare (cautare_web.py). Acelasi cod in amandoua, pus in pagina la servire (inPagina):
+# /channels (canale_web.py) si /search (cautare_web.py). Acelasi cod in amandoua, pus in pagina la servire (inPagina):
 #   __LIVE_STIL__    fereastra (dialogul) si butoanele "Vezi live" / "Ghid" ale randurilor
 #   __LIVE_DIALOG__  fereastra "Vezi live", copil direct al paginii (dupa </main>), peste antetul si barele cadrului
 #   __LIVE_JS__      liveDeschide (playerul comun /tv/player.js, HdsPlayer), liveInchide, liveButon, liveDescarca
 #   __LIVE_TEXTE__   textele scriptului (TL), traduse in limba interfetei; __L_<cheie>__ textele din HTML
 #
-# Playerul e cel din panou si din /tv: verifica intai canalul (/api/tv-verifica) si, daca nu se poate reda acum in
+# Playerul e cel din panou si din /tv: verifica intai canalul (/api/tv-check) si, daca nu se poate reda acum in
 # browser, arata motivul fara sa porneasca nimic; "Descarca playlist (M3U)" (al canalului) ramane sub imagine. Un canal
 # pe care transmisia nu-l poate lua fara televizor (receptor cu motor sau cu un singur tuner de satelit, alta
-# frecventa) muta televizorul pe el prin functia paginii (mutaTv: /api/canale-porneste in /canale, /api/zap in
-# /cautare), apoi imaginea urmeaza televizorul; canalul de pe televizor urmeaza si el televizorul. Mesajele pentru
+# frecventa) muta televizorul pe el prin functia paginii (mutaTv: /api/channels-start in /channels, /api/zap in
+# /search), apoi imaginea urmeaza televizorul; canalul de pe televizor urmeaza si el televizorul. Mesajele pentru
 # canalele criptate si pentru eroarea de decodare sunt ale playerului.
 # Playlistul unei liste (liveDescarca): referintele stranse de pagina, POST /api/tv-m3u (tv_web.py, acces_extern.py),
 # cel mult MAX_EXPORT canale; adresele au cheia playlistului, nu jetonul API.

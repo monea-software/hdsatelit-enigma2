@@ -27,3 +27,12 @@ kernel_do_configure:append() {
 	grep -q '^CONFIG_SATA_AHCI_PLATFORM=y$' ${B}/.config || bbfatal "defconfig: lipseste CONFIG_SATA_AHCI_PLATFORM=y"
 	grep -q '^CONFIG_INITRAMFS_SOURCE=.*initramfs-subdirboot.cpio.gz' ${B}/.config || bbfatal "defconfig: initramfs-ul nu e cel din nucleu"
 }
+
+inherit hds-xbox-kernel
+
+# The vendor MN88472 has no DVBv5 signal statistics; update its module only.
+FILESEXTRAPATHS:append := ":${THISDIR}/../linux-vuplus/files"
+SRC_URI += "file://mn88472-dvbv5-statistici.patch"
+HDS_OCTAGON_MN88472_PKGR = "hdsstat1"
+do_package[vardeps] += "HDS_OCTAGON_MN88472_PKGR"
+PKGR:kernel-module-mn88472-4.4.35 = "${PR}.${HDS_OCTAGON_MN88472_PKGR}"

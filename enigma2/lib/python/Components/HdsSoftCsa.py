@@ -22,7 +22,7 @@
 # gata(): numai raspunsul da / nu (Components/HdsStreamRelay.py: canalele CSA-ALT nu mai trec prin releu).
 # canalCsaAlt(ref): 2 (au venit cuvinte de control prin soclu pentru canal), 1 (ECM-ul spune CSA-ALT), 0 (nu e CSA-ALT),
 #   -1 (necunoscut), ce a aflat nucleul pe acest receptor de la pornire.
-# textStare(_): randul pentru „Despre imagine” (Screens/Information.py, deci si pagina web /informatii/despre).
+# textStare(_): randul pentru „Despre imagine” (Screens/Information.py, deci si pagina web /information/about).
 #
 # MODULUL CARE NU STIE ICAM (11.11.2026, proba pe SF8008): OSCam, OSCam-emu si NCam se leaga cu protocolul 3 si dau
 # imagine pe Sky Deutschland; OSCam-smod nu (fara protocolul 3, iar releul lui nu descifreaza ICAM), iar omul vede negru.
@@ -39,7 +39,7 @@
 # Partea de sus nu importa nimic din enigma2 (probele de pe PC); legatura cu nucleul are import tarziu.
 
 GOL = {"biblioteca": 0, "receptor": 0, "versiune": "", "client": 0, "protocol": -1, "modul": "", "extins": 0, "gata": 0,
-	"cuvinte": 0, "ecm": 0, "descifrate": 0, "anulate": 0, "chei": 0, "active": 0, "conexiune": 0, "dovedit": 0}
+	"cuvinte": 0, "ecm": 0, "descifrate": 0, "anulate": 0, "chei": 0, "active": 0, "conexiune": 0, "dovedit": 0, "cale_biblioteca": "", "lot": 0, "diagnostic": 0}
 
 
 def N_(text):
@@ -49,13 +49,15 @@ def N_(text):
 
 TEXT_LIPSESTE = N_("lipsește (fără libdvbcsa)")
 TEXT_ALT_RECEPTOR = N_("nu e încă pe acest model de receptor")
-TEXT_GATA = N_("pregătită (libdvbcsa %s, modulul de acces legat cu protocolul 3)")
-TEXT_FARA_EXTINSE = N_("libdvbcsa %s; modulul de acces legat nu anunță cuvintele extinse")
-TEXT_FARA_MODUL = N_("libdvbcsa %s; niciun modul de acces legat cu protocolul 3")
+TEXT_GATA = N_("Ready for the active access module")
+TEXT_FARA_EXTINSE = N_("The active access module does not provide the required keys")
+TEXT_FARA_MODUL = N_("Ready, waiting for a compatible access module")
 # canalul ICAM negru cu un modul care nu il descifreaza (motivul ecranului negru) si randul din ecranul modulelor; numele
 # modulelor stau numai in text (cerute de Eduard, 11.11.2026), nu in cod
 TEXT_ICAM_CANAL = N_("Canalul folosește ICAM (Sky Deutschland), iar modulul de acces pornit nu îl poate descifra. Alege OSCam, OSCam-emu sau NCam în ecranul modulelor.")
 TEXT_ICAM_MODUL = N_("Canalele ICAM (Sky Deutschland) nu se descifrează cu modulul pornit: pentru ele alege OSCam, OSCam-emu sau NCam.")
+TEXT_PROFIL_SOCKET = N_("SoftCSA nu este pregătită: verifică pmt_mode = 6 în secțiunea [dvbapi] a modulului.")
+TEXT_PROFIL_EXTINS = N_("SoftCSA nu este pregătită: modulul trebuie să anunțe protocolul 3 și extended_cw_api = 1.")
 TEXT_FAPTA_MODULE = N_("Deschide modulele de acces")
 
 
@@ -86,6 +88,29 @@ def stare(nucleu=None):
 	return rez
 
 
+def optimizare(nume):
+	"""Optiunile CAS3, Da din fabrica; import tarziu pentru probele PC."""
+	try:
+		from Components.config import config
+		return bool(getattr(config.misc, nume).value)
+	except Exception:
+		return True
+
+
+def serviciu(ref, nucleu=None):
+	"""ECM, cuvinte si progres numai pentru serviciul cerut, fara datele cititorului."""
+	n = nucleu if nucleu is not None else _nucleu()
+	f = getattr(n, "hdsAccesServiciu", None) if n is not None else None
+	if f is None or not ref:
+		return {}
+	try:
+		text = ref if isinstance(ref, str) else ref.toString()
+		d = f(text)
+		return dict(d) if isinstance(d, dict) else {}
+	except Exception:
+		return {}
+
+
 def gata(nucleu=None):
 	return bool(stare(nucleu).get("gata"))
 
@@ -113,10 +138,10 @@ def textStare(traducere=None, s=None):
 	if not s.get("biblioteca"):
 		return t(TEXT_LIPSESTE)
 	if s.get("gata"):
-		return t(TEXT_GATA) % versiune
+		return t(TEXT_GATA)
 	if s.get("client") and int(s.get("protocol") or 0) >= 3:
-		return t(TEXT_FARA_EXTINSE) % versiune
-	return t(TEXT_FARA_MODUL) % versiune
+		return t(TEXT_FARA_EXTINSE)
+	return t(TEXT_FARA_MODUL)
 
 
 def _caidIcam():
@@ -173,4 +198,8 @@ def randModul(traducere=None, ruleaza=True, s=None, nucleu=None):
 	if not _softCsaLipseste(s):
 		return ""
 	t = traducere or (lambda x: x)
-	return t(TEXT_ICAM_MODUL)
+	if not s.get("diagnostic"):
+		return t(TEXT_ICAM_MODUL)
+	if s.get("client"):
+		return t(TEXT_PROFIL_EXTINS)
+	return t(TEXT_PROFIL_SOCKET)

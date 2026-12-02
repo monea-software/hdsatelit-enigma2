@@ -34,6 +34,8 @@ class Pixmap(Renderer):
 		self.changed((self.CHANGED_DEFAULT,))
 
 	def changed(self, what):
+		if what[0] == self.CHANGED_CLEAR and self.instance:
+			self.instance.setPixmap(None)
 		if what[0] != self.CHANGED_CLEAR:
 			if self.pixmaps and self.instance and self.source and hasattr(self.source, "text") and not hasattr(self.source, "pixmap"):
 				text = self.source.text

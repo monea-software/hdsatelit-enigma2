@@ -171,6 +171,10 @@ public:
 			}
 	#else
 		#warning use non optimized implementation of refcounting.
+		/* HDSatelit (JR2C): Release decides on the value it decremented under the lock. Reading ref again after the
+		   unlock let two threads that release at the same time (the main thread and gRC, which releases the gDC,
+		   pixmaps and fonts of every painted command) both see 0 and delete the object twice. The members stay the
+		   same, so classes compiled on the old headers keep their layout. */
 		#define DECLARE_REF(x) 			\
 			public: void AddRef(); 		\
 					void Release();		\
@@ -184,11 +188,12 @@ public:
 			} \
 			void c::Release() \
 	 		{ \
+				int remaining_refs; \
 				{ \
 					eSingleLocker l(ref_lock); \
-					--ref; \
+					remaining_refs = --ref.count; \
 				} \
-				if (!ref) \
+				if (!remaining_refs) \
 					delete this; \
 			}
 	#endif

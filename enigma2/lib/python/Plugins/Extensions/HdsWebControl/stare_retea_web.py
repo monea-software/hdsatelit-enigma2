@@ -5,7 +5,7 @@
 # stare_retea_web.py: pictograma retelei in antetul paginilor web (HdsWebControl), perechea pictogramei din barele de
 # pe televizor (din 0.4.4). Aceeasi stare, prin aceeasi functie: Components/HdsStareRetea.stare().
 #
-#   GET /api/stare-retea   (poarta comuna a HdsJsonResource: retea locala, apoi cookie-ul browserului sau ?token=)
+#   GET /api/state-network   (poarta comuna a HdsJsonResource: retea locala, apoi cookie-ul browserului sau ?token=)
 #       -> {"result": true, "cod": "ok"|"fara_internet"|"fara_router"|"verific", "fel": "cablu"|"wifi",
 #           "treapta": 0..4, "pictograma": <cheia>, "titlu": <textul la trecerea mouse-ului>, "svg": <desenul>}
 #
@@ -124,17 +124,25 @@ SVG = dict((k, svg(k)) for k in CHEI)
 
 
 def stare(R=None):
-	"""Raspunsul pentru GET /api/stare-retea (si pentru antetul facut pe receptor). `R` = HdsStareRetea (probele)."""
+	"""Raspunsul pentru GET /api/state-network (si pentru antetul facut pe receptor). `R` = HdsStareRetea (probele)."""
 	if R is None:
 		from Components import HdsStareRetea as R
 	st = R.stare()
+	try:
+		from Components import HdsDiagnosticHttps
+		diagnostic = HdsDiagnosticHttps.mesaj()
+	except ImportError:
+		diagnostic = ""
+	if hasattr(R, "diagnostic"):
+		diagnostic = R.diagnostic()
 	cheie = R.cheie_pictograma(st)
 	try:
 		treapta = int(st.get("treapta") or 0)
 	except (TypeError, ValueError):
 		treapta = 0
 	return {"result": True, "cod": st.get("cod") or "verific", "fel": st.get("fel") or "cablu", "treapta": treapta,
-		"pictograma": cheie, "titlu": R.text_ajutor(st), "svg": SVG.get(cheie, ""), "aratata": aratata(R)}
+		"pictograma": cheie, "titlu": diagnostic or R.text_ajutor(st), "diagnostic_https": diagnostic,
+		"svg": SVG.get(cheie, ""), "aratata": aratata(R)}
 
 
 def aratata(R):
@@ -156,12 +164,12 @@ def rute(baza):
 				print("[HdsWebControl] stare retea: %s" % eroare)
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
-	return {b"stare-retea": StareReteaResource()}
+	return {b"state-network": StareReteaResource()}
 
 
 # ---------------------------------------------------------------- antetul paginilor (cadru_web.antetHtml)
 # Desenele stau o singura data in pagina, ca <symbol id="hr-<cheie>"> (langa iconitele cadrului); pictograma din antet
-# si cea din cardul paginii /retea sunt un <svg><use href="#hr-<cheie>"/></svg>, iar scriptul schimba numai href-ul
+# si cea din cardul paginii /network sunt un <svg><use href="#hr-<cheie>"/></svg>, iar scriptul schimba numai href-ul
 # (fara innerHTML).
 
 SIMBOLURI = ('<svg class="hds-simboluri" aria-hidden="true" focusable="false" width="0" height="0" fill="none">%s</svg>'

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsAspectLista.py (0.7.5): „Aspectul listei de canale” (config.usage.hds_aspect_lista; Setări > Personalizare, langa
-# „Rânduri pe pagină” si „Mărimea textului în lista de canale”; in web /setari?id=usage).
+# „Rânduri pe pagină” si „Mărimea textului în lista de canale”; in web /settings?id=usage).
 #   „Obișnuit” (din fabrica): ecranele de pana acum ale temei (HdsListaCanale, HdsListaCanaleRadio, HdsListaCanaleSimpla).
 #   „Lista mare”: aceleasi ecrane cu „Mare” in nume (HdsListaCanaleMare...): pe tot ecranul, lista pe ~2/3 in stanga, imaginea
 #   canalului si ghidul in dreapta, tastele colorate in dreapta jos. Daca tema nu are ecranul mare (o tema straina), skin.readSkin

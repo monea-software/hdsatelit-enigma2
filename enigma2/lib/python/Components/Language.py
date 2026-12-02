@@ -209,7 +209,7 @@ class Language:
 			self.toate[cheie] = ((_(name), lang, country))
 			self.toatelist.append(cheie)
 			# numai limbile traduse complet si cu catalogul pe receptor (areCatalog)
-			if cheie in LIMBI_COMPLETE and areCatalog(lang, self.cataloage):
+			if cheie in LIMBI_COMPLETE and (self.cataloage is None or areCatalog(lang, self.cataloage)):
 				self.lang[cheie] = self.toate[cheie]
 				self.langlist.append(cheie)
 		except:
@@ -246,7 +246,7 @@ class Language:
 		# Un catalog nou de pe stick sau din feed apare fara a salva o limba inexistenta.
 		self.cataloage = cataloageDisponibile()
 		self.langlist = [x for x in self.toatelist if x in LIMBI_COMPLETE and
-			areCatalog(self.toate[x][1], self.cataloage)]
+			(self.cataloage is None or areCatalog(self.toate[x][1], self.cataloage))]
 		self.lang = {x: self.toate[x] for x in self.langlist}
 		if suplimentare:
 			# lista lunga, pe orice receptor: si limbile fara catalog (etichetaFaraCatalog), care vin din feed sau,
@@ -295,3 +295,11 @@ class Language:
 		print("}", file=l)
 
 language = Language()
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['Language.getLanguageList'])

@@ -36,7 +36,7 @@ def hds_fisier_buchet(cale):
 
 
 def _cauta_sigla_lista(sref, nume):
-	from Tools.PiconResolver import cauta_sigla
+	from Tools.PiconResolver import cauta_sigla_fundal as cauta_sigla
 	gasita = cauta_sigla(sref, nume=nume or None)
 	# 0.7.5 (LCS, tfrc LinuxSat 164126): cu Siglă pentru canalele fără siglă pornita, randul fara sigla primeste sigla
 	# lipsei, deci acelasi loc ca celelalte, iar numele sta in rand cu ele (nucleul lasa locul numai cand are o imagine)
@@ -132,6 +132,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 		self.hdsNumite = set()
 		self.hdsSigleCeas = None
 		self.hdsSigleStare = None
+		self.hdsCuloriProgresTema = {}
 		self.hdsSigleCai = False
 		# ecranul listei de canale al imaginii (weakref), pus de Screens/ChannelSelection.py: da randurile in plus ale
 		# listei buchetelor (hdsRanduriBuchete); fara el (alte ecrane cu ServiceList) lista buchetelor e cea din fisier
@@ -171,6 +172,8 @@ class ServiceList(HTMLComponent, GUIComponent):
 	def applySkinAttribute(self, attrib, value):
 		"""applies one list attribute; returns False when it belongs to the generic widget attributes"""
 		if attrib in self.COLOR_ATTRIBUTES:
+			if attrib in ("colorEventProgressbar", "colorEventProgressbarSelected"):
+				self.hdsCuloriProgresTema[attrib] = parseColor(value)
 			self.l.setColor(self.COLOR_ATTRIBUTES[attrib], parseColor(value))
 		elif attrib == "picServiceEventProgressbar":
 			pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, value))
@@ -197,6 +200,18 @@ class ServiceList(HTMLComponent, GUIComponent):
 		else:
 			return False
 		return True
+
+	def hdsCuloareProgres(self):
+		"""Aceeasi culoare pentru bara si procent; tema ramane alegerea din fabrica."""
+		aleasa = getattr(getattr(config.usage, "hds_lista_culoare_progres", None), "value", "tema")
+		if aleasa not in ("tema", "fca311", "ffffff", "4fd18b", "9fb4ff", "ff6b5e", "f1c40f"):
+			aleasa = "tema"
+		for atribut in ("colorEventProgressbar", "colorEventProgressbarSelected"):
+			culoare = self.hdsCuloriProgresTema.get(atribut)
+			if aleasa != "tema":
+				culoare = parseColor("#00" + aleasa)
+			if culoare is not None:
+				self.l.setColor(self.COLOR_ATTRIBUTES[atribut], culoare)
 
 	# atribute ale skinurilor facute pentru mai multe imagini, pe care lista de aici nu le deseneaza: se primesc fara
 	# efect (eListbox nu le are; ajunse la el, jurnalul ar scrie 'attribute ... is not supported yet').
@@ -285,17 +300,93 @@ class ServiceList(HTMLComponent, GUIComponent):
 	ETICHETE_STARI_DVBI = {"oprit_tara": N_("oprit în țara ta"), "adresa_moarta": N_("adresă moartă"),
 		"nu_raspunde": N_("nu răspunde"), "drm": N_("protejat (DRM)")}
 
+
+	def _hdsOprestePasi(self, nume=None):
+		pasi = getattr(self, "_hdsPasi", {})
+		for k in list(pasi) if nume is None else [nume]:
+			vechi = pasi.pop(k, None)
+			if vechi is not None:
+				vechi[0].stop()
+				vechi[0].callback[:] = []
+				vechi[1].close()
+
+	def _hdsPornestePasi(self, nume, pasi):
+		"""Cel mult 32 intrari sau 8 ms intre doua reveniri la bucla interfetei."""
+		from enigma import eTimer
+		from time import monotonic
+		self._hdsOprestePasi(nume)
+		if not hasattr(self, "_hdsPasi"):
+			self._hdsPasi = {}
+		ceas = eTimer()
+		lucrare = (ceas, pasi)
+		self._hdsPasi[nume] = lucrare
+		root, lista, widget = self.root, self.l, self.instance
+
+		def pas():
+			if self._hdsPasi.get(nume) is not lucrare:
+				return
+			if self.root is not root or self.l is not lista or self.instance is not widget:
+				self._hdsOprestePasi(nume)
+				return
+			inceput = monotonic()
+			try:
+				for _ in range(32):
+					next(pasi)
+					if monotonic() - inceput >= 0.008:
+						break
+			except StopIteration:
+				self._hdsOprestePasi(nume)
+				return
+			except Exception as e:
+				self._hdsOprestePasi(nume)
+				print("[ServiceList] %s: %s" % (nume, e))
+				return
+			ceas.start(1, True)
+		ceas.callback.append(pas)
+		pas()
+
 	def hdsEticheteDvbI(self):
+		self._hdsPornestePasi("etichete", self._hdsEticheteDvbIPasi())
+
+	def hdsNumeleFurnizorilor(self):
+		self._hdsPornestePasi("furnizori", self._hdsNumeleFurnizorilorPasi())
+
+	def _hdsDateDvbIPasi(self):
+		"""Importul si citirea starii sunt pure; o singura citire activa pe lista."""
+		import _thread
+		lectura = getattr(self, "_hdsDvbILectura", None)
+		if lectura is None:
+			lectura = self._hdsDvbILectura = {"activ": False, "rezultat": None}
+		cerere = object()
+		while True:
+			rezultat = lectura["rezultat"]
+			if rezultat is not None and rezultat[0] is cerere:
+				if rezultat[2] is not None:
+					print("[ServiceList] datele DVB-I: %s" % rezultat[2])
+				return rezultat[1]
+			if not lectura["activ"]:
+				lectura["activ"] = True
+				def citeste():
+					try:
+						from Components import HdsDvbIDate as DD
+						date = (DD, DD.legaturi(), set(c.get("url", "") for c in DD.canale()))
+						lectura["rezultat"] = (cerere, date, None)
+					except Exception as e:
+						lectura["rezultat"] = (cerere, (None, {}, set()), e)
+					finally:
+						lectura["activ"] = False
+				try:
+					_thread.start_new_thread(citeste, ())
+				except Exception as e:
+					lectura["rezultat"] = (cerere, (None, {}, set()), e)
+					lectura["activ"] = False
+			yield
+
+	def _hdsEticheteDvbIPasi(self):
 		l = self.l
 		if not hasattr(l, "setRefLabel") or self.root is None:
 			return
-		try:
-			from Components import HdsDvbIDate as DD
-			legaturi = DD.legaturi()
-			urluri = set(c.get("url", "") for c in DD.canale())
-		except Exception as e:
-			print("[ServiceList] etichetele DVB-I: %s" % e)
-			legaturi, urluri = {}, set()
+		DD, legaturi, urluri = yield from self._hdsDateDvbIPasi()
 		noi = {}
 		# canalele de internet care n-au pornit ultima data (Components/HdsIptvSurse.py, un fisier mic): numai in buchete
 		# plus timpul de pornire al celor care merg si ce trimit de fapt canalele „4K” verificate (0.7.5, fiecare cu Da/Nu)
@@ -318,7 +409,9 @@ class ServiceList(HTMLComponent, GUIComponent):
 				if not s.valid():
 					break
 				randuri.append(s)
+				yield
 			for s in randuri + list(self.hdsAdaugate):
+				yield
 				if s.flags & (eServiceReference.isMarker | eServiceReference.isDirectory):
 					continue
 				if s.type == 1 and legaturi:
@@ -340,11 +433,13 @@ class ServiceList(HTMLComponent, GUIComponent):
 				elif s.type == 4097 and urluri:
 					url = s.getPath()
 					if url in urluri:
-						stare = DD.stareUrl(url)[0]
+						stare, cod_http, _ora = DD.stareUrl(url)
 						# DVI2: oprit pentru tara, cu tara listei cand se stie ("merge doar în Germania")
-						tara = DD.doarIn(url, stare=stare) if stare == "oprit_tara" and hasattr(DD, "doarIn") else ""
+						tara = DD.doarIn(url, stare=stare, cod=cod_http) if stare == "oprit_tara" and hasattr(DD, "doarIn") else ""
 						if tara:
 							noi[s.toString()] = (s, _(DD.T_DOAR_IN) % tara)
+						elif DD.accesRefuzat(url, cod_http):
+							noi[s.toString()] = (s, _(DD.T_ACCES_REFUZAT))
 						elif stare in self.ETICHETE_STARI_DVBI:
 							noi[s.toString()] = (s, _(self.ETICHETE_STARI_DVBI[stare]))
 		vechi = self.hdsEticheteDate
@@ -422,7 +517,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 		if self.instance is None or not hasattr(self.l, "addPiconPath"):
 			return
 		try:
-			from Tools.PiconResolver import dosare_sigle, generatie_sigle, sigle_pornite
+			from Tools.PiconResolver import dosare_sigle, generatie_sigle, sigle_pornite, revizie_fundal
 			from Components import HdsIptvSigle as S
 			if not self.hdsSigleCai:
 				if hasattr(self.l, "setPiconResolver"):
@@ -433,7 +528,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 				self.hdsSigleCai = True
 			pornite = sigle_pornite()
 			self.l.setPiconsEnabled(pornite)
-			stare = (pornite, generatie_sigle(), S.generatie())
+			stare = (pornite, generatie_sigle(), S.generatie(), revizie_fundal())
 			if stare != self.hdsSigleStare:
 				self.hdsSigleStare = stare
 				self.l.invalidatePicons()
@@ -518,7 +613,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 	# furnizor" (Components/HdsFurnizori.py), apoi lista se sorteaza pentru om: furnizorii dupa nume, transponderele de la
 	# vest la est, la urma cele fara furnizor. Numai numele randului: drumul lui ((provider == "...")) ramane al nucleului.
 
-	def hdsNumeleFurnizorilor(self):
+	def _hdsNumeleFurnizorilorPasi(self):
 		root = self.root
 		if root is None or self.instance is None or "FROM PROVIDERS" not in (root.getPath() or ""):
 			return
@@ -539,14 +634,18 @@ class ServiceList(HTMLComponent, GUIComponent):
 					s = eServiceReference(s.toString())
 					s.setName(aratat)
 				randuri.append((HdsFurnizori.cheie_ordine(nume, aratat), s))
+				yield
 			if not randuri:
 				return
 			randuri.sort(key=lambda x: x[0])
 			# cursorul pe primul rand (FillFinished), ca la o lista noua; intoarcerea dintr-un furnizor il pune apoi pe el
+			acum = self.getCurrent()
 			self.l.setRoot(root, True)
 			for _cheie, s in randuri:
 				self.l.addService(s)
 			self.l.FillFinished()
+			if acum is not None and acum.valid():
+				self.l.setCurrent(acum)
 		except Exception as e:
 			print("[ServiceList] numele furnizorilor: %s" % e)
 
@@ -562,18 +661,28 @@ class ServiceList(HTMLComponent, GUIComponent):
 		cale = root.getPath() or ""
 		return bool(cale) and "FROM " not in cale and "ORDER BY" in cale
 
-	def hdsVarianteUnice(self):
+	def hdsVarianteUnice(self, ascunse_gata=None):
+		if getattr(self, "_hdsVarianteAsteapta", None) is not None:
+			self._hdsAnuleazaVariante()
 		root = self.root
-		if self.instance is None or not self.hdsListaDinLamedb(root):
+		if self.instance is None or (ascunse_gata is None and not self.hdsListaDinLamedb(root)):
 			return
 		try:
 			from Components import HdsVarianteCanal
 		except ImportError:
 			return
 		try:
-			lista = eServiceCenter.getInstance().list(root)
-			texte = (lista.getContent("S", False) or []) if lista is not None else []
-			ascunse = HdsVarianteCanal.ascunse(texte)
+			if ascunse_gata is None:
+				lista = eServiceCenter.getInstance().list(root)
+				texte = (lista.getContent("S", False) or []) if lista is not None else []
+				try:
+					cauta = getattr(HdsVarianteCanal, "ascunseGata", HdsVarianteCanal.ascunse)
+					ascunse = cauta(texte)
+				except HdsVarianteCanal.VarianteInLucru:
+					self._hdsAmanaVariante(texte)
+					return
+			else:
+				ascunse = ascunse_gata
 			if not ascunse:
 				return
 			l = self.l
@@ -609,15 +718,55 @@ class ServiceList(HTMLComponent, GUIComponent):
 		except Exception as e:
 			print("[ServiceList] variantele: %s" % e)
 
+	def _hdsAnuleazaVariante(self):
+		self._hdsVarianteAsteapta = None
+		ceas = getattr(self, "_hdsVarianteCeas", None)
+		if ceas is not None:
+			ceas.stop()
+
+	def _hdsAmanaVariante(self, texte):
+		if getattr(self, "_hdsVarianteCeas", None) is None:
+			from enigma import eTimer
+			self._hdsVarianteCeas = eTimer()
+			self._hdsVarianteCeas.callback.append(self._hdsReiaVariante)
+		self._hdsVarianteAsteapta = (self.root, self.instance, tuple(texte))
+		self._hdsVarianteCeas.start(100, True)
+
+	def _hdsReiaVariante(self):
+		cerere = getattr(self, "_hdsVarianteAsteapta", None)
+		self._hdsVarianteAsteapta = None
+		if not cerere or self.instance is None or self.instance is not cerere[1] or self.root is not cerere[0]:
+			return
+		from Components import HdsVarianteCanal as V
+		try:
+			ascunse = V.ascunseGata(cerere[2])
+		except V.VarianteInLucru:
+			self._hdsAmanaVariante(cerere[2])
+			return
+		except Exception as eroare:
+			print("[ServiceList] variantele: %s" % eroare)
+			return
+		curent = self.getCurrent()
+		self.hdsVarianteUnice(ascunse_gata=ascunse)
+		if curent is not None and curent.valid():
+			self.setCurrent(curent)
+
 	def hdsFaraVariante(self, refs):
 		"""Canalele unui bloc pus din Python (lista "Sateliți", ChannelSelection.hdsCanaleLoc) fara variantele ascunse;
 		locul lor se tine in hdsAscunse."""
+		if getattr(self, "_hdsVarianteAsteapta", None) is not None:
+			self._hdsAnuleazaVariante()
 		if not refs:
 			return refs
 		try:
 			from Components import HdsVarianteCanal
 			texte = [r.toCompareString() for r in refs]
-			ascunse = HdsVarianteCanal.ascunse(texte)
+			try:
+				cauta = getattr(HdsVarianteCanal, "ascunseGata", HdsVarianteCanal.ascunse)
+				ascunse = cauta(texte)
+			except HdsVarianteCanal.VarianteInLucru:
+				self._hdsAmanaVariante(texte)
+				return refs
 		except Exception as e:
 			print("[ServiceList] variantele: %s" % e)
 			return refs
@@ -726,6 +875,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 			self.hdsSigle()
 
 	def preWidgetRemove(self, instance):
+		self._hdsOprestePasi()
 		instance.setContent(None)
 		instance.selectionChanged.get().remove(self.selectionChanged)
 		self.hdsLeagaInregistrarile(False)
@@ -761,6 +911,10 @@ class ServiceList(HTMLComponent, GUIComponent):
 	def getRoot(self):
 		return self.root
 
+	def getList(self):
+		"""Referintele randurilor, in ordinea afisata, fara schimbarea selectiei."""
+		return self.l.getList()
+
 	def getRootServices(self):
 		serviceHandler = eServiceCenter.getInstance()
 		list = serviceHandler.list(self.root)
@@ -793,6 +947,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 		self.moveToIndex(index)
 
 	def setRoot(self, root, justSet=False):
+		self._hdsOprestePasi()
 		self.root = root
 		self.hdsAdaugate = []
 		if hasattr(self.l, "invalidatePicons"):
@@ -924,22 +1079,22 @@ class ServiceList(HTMLComponent, GUIComponent):
 		if doua:
 			inaltime *= 2
 		# HDSatelit 0.7.5: marimea textului (config.usage.hds_marime_text_lista), 10% pe pas fata de tema: 100 la
-		# „După temă”, 70..170 la -3..+7
+		# „După temă”, 70..200 la -3..+10
 		marime = getattr(getattr(config.usage, "hds_marime_text_lista", None), "value", "tema")
 		try:
-			procent = 100 if marime == "tema" else min(170, max(70, 100 + 10 * int(marime)))
+			procent = 100 if marime == "tema" else min(200, max(70, 100 + 10 * int(marime)))
 		except ValueError:
 			procent = 100
 		u = config.usage
 
 		# 0.7.5 (LCS, Ozgur e-mailul 6323): numele, descrierea si bara de progres cu marimea lor, separat de textul listei
-		# (Ca textul listei = procentul de mai sus; altfel 10% pe pas, 70..170)
+		# (Ca textul listei = procentul de mai sus; altfel 10% pe pas, 70..200)
 		def _procent(nume):
 			v = getattr(getattr(u, nume, None), "value", "text")
 			if v in (None, "", "text"):
 				return procent
 			try:
-				return min(170, max(70, 100 + 10 * int(v)))
+				return min(200, max(70, 100 + 10 * int(v)))
 			except (TypeError, ValueError):
 				return procent
 		p_nume, p_info, p_bara = _procent("hds_lista_marime_nume"), _procent("hds_lista_marime_info"), _procent("hds_lista_marime_bara")
@@ -996,6 +1151,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 			"hds_lista_progres_forma", None), "value", "bara") == "procent")
 		if hasattr(self.l, "setProgressPercent"):
 			self.l.setProgressPercent(ca_procent)
+		self.hdsCuloareProgres()
 		latime_bara = font_info.pointSize * 5 // 2 + 8 if ca_procent else 52 * p_bara // 100
 		bara = min(latime_bara, max(0, latime - inceput - 10)) if progres else 0
 		if hasattr(self.l, "setProgressbarHeight"):
@@ -1005,6 +1161,9 @@ class ServiceList(HTMLComponent, GUIComponent):
 		if mode != self.MODE_NORMAL:
 			self.l.setElementFont(self.l.celServiceNumber, font_numar)
 			self.l.setElementPosition(self.l.celServiceNumber, eRect(0, 0, nr, inaltime))
+		centrat = getattr(getattr(u, "hds_lista_nume_centrat", None), "value", False)
+		if hasattr(self.l, "setNameCentered"):
+			self.l.setNameCentered(bool(centrat))
 		self.l.setElementFont(self.l.celServiceName, font_nume)
 		latime_nume = max(0, latime - inceput - (bara + 10 if dreapta else 0))
 		self.l.setElementPosition(self.l.celServiceName, eRect(inceput, 0, latime_nume, inaltime))
@@ -1017,7 +1176,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 			# emisiunea de la 45% din locul numelui (dupa bara din stanga, cand e acolo); 0 = imediat dupa nume
 			start = inceput + (bara + 10 if bara and not dreapta else 0)
 			coloane = getattr(getattr(u, "hds_lista_coloane", None), "value", False)
-			self.l.setInfoColumn(start + max(0, inceput + latime_nume - start) * 45 // 100 if coloane else 0)
+			self.l.setInfoColumn(start + max(0, inceput + latime_nume - start) * 45 // 100 if coloane or centrat else 0)
 		self.hdsDouaRanduri = None
 		if doua:
 			from Components.HdsAspectLista import sablonDouaRanduri
@@ -1120,3 +1279,11 @@ class PiconLoader:
 			return None
 		cale = getPiconName(service)
 		return LoadPixmap(path=cale, cached=True) if cale else None
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['ServiceList.setMode', 'ServiceList.hdsSigle'])

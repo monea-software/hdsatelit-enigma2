@@ -330,6 +330,8 @@ hds_AsCharPtr(PyObject *obj, char **cptr, int *alloc)
 %include <lib/base/eerror.h>
 
 %immutable eSocketNotifier::activated;
+%immutable eHdsAccesEvents::changed;
+%immutable eHdsAccesEvents::lost;
 %include <lib/base/ebase.h>
 %include <lib/base/smartptr.h>
 %include <lib/service/event.h>
@@ -439,6 +441,7 @@ HDS_CONSTRUCTOR_INTREGI(eSize, 2)
 %include <lib/dvb_ci/dvbci.h>
 %include <lib/dvb_ci/dvbci_ui.h>
 %include <lib/dvb/db.h>
+%include <lib/dvb/cahandler.h>
 %include <lib/python/python.h>
 %include <lib/gdi/picload.h>
 /**************  eptr  **************/

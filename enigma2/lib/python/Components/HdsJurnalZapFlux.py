@@ -26,8 +26,9 @@
 # Wi-Fi-ul sau VPN-ul, nu suma lor) si /proc/net/tcp, tcp6 (cea mai mare coada de primire a unei legaturi TCP stabilite spre
 # o adresa din afara receptorului; numai marimea, niciodata adresa). In hds-zap.log, modulul "redare":
 #   AVERT "oprire: fara date de N s, la +T de la pornire | ultimele secunde (Mb/s): ... | coada X: <cauza>" cand, dupa ce au
-#         venit date, nu mai vine nimic (sub PRAG_ZERO_BPS) mai mult de PRAG_OPRIRE_S; coada goala = nu vine nimic din retea
-#         (serverul sau drumul pana la el), coada plina = datele au ajuns, dar playerul nu le citeste;
+#         venit date, nu mai vine nimic (sub PRAG_ZERO_BPS) mai mult de PRAG_OPRIRE_S. Pozitia playerului in avans anuleaza
+#         alarma: un flux poate reda din tampon fara date noi. Traficul si coada TCP sunt globale, nu identifica sursa
+#         sau soclul canalului, deci nu dovedesc singure o cadere a retelei ori un blocaj al playerului;
 #   INFO  "oprirea s-a terminat dupa D" cand datele vin din nou;
 #   INFO  "debit 1 min: 4,1-17,0 Mb/s (medie 9,2) | coada pana la 2,6 MB | opriri 0", la minutul cu ceva de vazut (o oprire,
 #         debitul cazut sub jumatate din medie) si oricum din MINUTE_RAND in MINUTE_RAND minute (hds-zap.log e comun cu zap-urile
@@ -75,7 +76,7 @@ SERIE = 10                    # secundele din urma scrise in randul opririi
 MINUT_S = 60.0
 MINUTE_RAND = 5               # randul pe minut si fara nimic de vazut, o data la atatea minute
 MAX_OPRIRI_ORA = 40           # randurile opririlor pe ora; peste, numai numaratoarea din rezumat
-COADA_PLINA = 64 * 1024       # o coada de primire mai mare in timpul unei opriri: datele stau la receptor, playerul nu citeste
+COADA_PLINA = 64 * 1024       # coada TCP globala ocupata, fara atribuirea ei canalului
 CAUTA_PLAYER_S = 20.0
 PLAYERE = ("exteplayer3", "gstplayer")    # inceputul lui /proc/<pid>/comm (gstplayer_gst-1.0 apare taiat la 15 caractere)
 MESAJ_S = 8
@@ -125,11 +126,11 @@ def gazdaPort(cale):
 
 
 def pragOprire(cale):
-	"""Seconds without data that make a stop for this address: PRAG_OPRIRE_HLS_S for an HLS list, else PRAG_OPRIRE_S."""
+	"""Seconds without data that make a stop for this address: PRAG_OPRIRE_HLS_S for HLS/DASH segments, else PRAG_OPRIRE_S."""
 	try:
 		cale = unquote(cale or "").lower()
 		baza = cale.split("?", 1)[0].split("#", 1)[0]
-		if ".m3u8" in baza or cale.startswith("hls"):
+		if baza.endswith((".m3u8", ".mpd")) or cale.startswith(("hls://", "hls+")):
 			return PRAG_OPRIRE_HLS_S
 	except Exception:
 		pass
@@ -281,13 +282,16 @@ def coadaMaxima(text):
 
 class Esantionare(object):
 	"""Debitul si opririle unui flux, din citirile /proc date de `citeste` (cale -> text) si procesele date de `procese`
-	(-> lista de pid). Nimic din enigma2: probele dau citiri false si ceasul."""
+	(-> lista de pid). observa: pozitia memorata de player sau None. Nimic din enigma2: probele dau citirile si ceasul."""
 
-	def __init__(self, ceas, citeste, procese=None, prag_oprire=PRAG_OPRIRE_S):
+	def __init__(self, ceas, citeste, procese=None, prag_oprire=PRAG_OPRIRE_S, observa=None):
 		self.ceas = ceas
 		self.citeste = citeste
 		self.procese = procese
 		self.prag_oprire = prag_oprire
+		self.observa = observa
+		self.pozitie = None
+		self.a_avansat = False
 		self.t0 = ceas()
 		self.prev = None
 		self.serie = deque(maxlen=SERIE)
@@ -352,6 +356,18 @@ class Esantionare(object):
 		acum = self.ceas()
 		rez = []
 		self._cautaPlayer(acum)
+		avans = False
+		pauza = False
+		if self.observa is not None:
+			try:
+				pozitie = self.observa()
+				if isinstance(pozitie, tuple):
+					pozitie, pauza = pozitie
+				avans = pozitie is not None and self.pozitie is not None and pozitie != self.pozitie
+				self.pozitie = pozitie
+			except Exception:
+				self.pozitie = None
+		self.a_avansat = self.a_avansat or avans
 		try:
 			dev = octetiInterfete(self.citeste("/proc/net/dev"))
 		except Exception:
@@ -386,7 +402,7 @@ class Esantionare(object):
 		m["suma"] += bps
 		m["n"] += 1
 		m["coada"] = max(m["coada"], coada)
-		if bps >= PRAG_DATE_BPS:
+		if avans or pauza or bps >= PRAG_DATE_BPS:
 			if self.oprire is not None:
 				durata = self.zero_s          # secundele fara date (cea de acum a adus date)
 				self.cea_mai_lunga = max(self.cea_mai_lunga, durata)
@@ -411,8 +427,10 @@ class Esantionare(object):
 				m["opriri"] += 1
 				self.oprire = {"t": inceput, "coada": coada, "scris": self._poateOprire(acum)}
 				if self.oprire["scris"]:
-					cauza = ("datele au ajuns, playerul nu le citeste" if coada >= COADA_PLINA else
-						"nu vine nimic din retea (serverul sau drumul pana la el)")
+					# Contoarele includ celelalte procese, VPN-ul si descarcarile.
+					# O coada globala nu identifica soclul canalului si nici cauza.
+					cauza = ("coada TCP globala ocupata; cauza redarii neconfirmata" if coada >= COADA_PLINA else
+						"trafic global redus; cauza redarii neconfirmata")
 					rez.append(("AVERT", "oprire: fara date de %s, la +%s de la pornire | ultimele secunde (Mb/s): %s | "
 						"coada %s: %s" % (_durata(self.zero_s), _durata(inceput - self.t0),
 						" ".join(_mb(b) for b in self.serie), _octeti(coada), cauza)))
@@ -511,7 +529,7 @@ class Urmaritor(object):
 					# ServiceApp: orice iesire a playerului extern (si fluxul care nu s-a deschis) ajunge aici
 					self.curent["motiv"] = "playerul extern (%s) s-a oprit singur" % es.player
 				else:
-					self.curent["motiv"] = "sfarsitul fluxului (serverul a inchis)"
+					self.curent["motiv"] = "playerul a semnalat sfarsitul fluxului (EOS sau termen de conectare)"
 			self._oprireSingura(nav, None)
 		elif ev == E["user"] + PORNIT_REDARE or ev == E.get("video"):
 			self._pornitRedarea()
@@ -524,7 +542,7 @@ class Urmaritor(object):
 				self._pornitRedarea()
 		elif ev - E["user"] in ERORI:
 			if not self.curent.get("motiv"):
-				self.curent["motiv"] = "eroarea playerului: %s (cod %d)" % (ERORI[ev - E["user"]], ev - E["user"])
+				self.curent["motiv"] = motivPlayer(nav, ev - E["user"])
 			self._oprireSingura(nav, ev - E["user"])
 
 	def _oprireSingura(self, nav, cod):
@@ -564,7 +582,8 @@ class Urmaritor(object):
 		self._rand("INFO", "flux pornit: %s | %s | %s" % (nume, tip, gp))
 		din_tuner = gp.startswith("local:") and gp[6:].isdigit() and int(gp[6:]) in porturiDinTuner()
 		if self._citeste is not None and not din_tuner:
-			self.curent["es"] = Esantionare(self.ceas, self._citeste, self._procese, pragOprire(adresa))
+			self.curent["es"] = Esantionare(self.ceas, self._citeste, self._procese, pragOprire(adresa),
+				lambda: pozitieRedare(nav))
 			if self.temporizator is not None:
 				self.temporizator.start()
 
@@ -591,10 +610,58 @@ class Urmaritor(object):
 			rezumat = es.rezumat()
 			if rezumat:
 				parti.append(rezumat)
+			if redare is not None and not es.a_avansat:
+				parti.append("pornirea semnalata de player; avansul nu a fost observat")
 		self._rand("AVERT" if motiv_singur or redare is None else "INFO", " | ".join(parti))
 
 
 # ------------------------------------------------------------------ pe receptor
+
+def motivPlayer(nav, cod):
+	"""Cauza structurata a playerului, numai campuri cunoscute, fara textul sursei."""
+	motiv = "eroarea playerului: %s (cod %d)" % (ERORI[cod], cod)
+	try:
+		from enigma import iServiceInformation
+		service = nav.getCurrentService()
+		info = service and service.info()
+		campuri = (info.getInfoString(iServiceInformation.sUser + 15) if info else "").split("|", 3)
+		fel = campuri[0]
+		if fel in ("eroare", "fisier", "format", "negociere", "componenta", "lipsa", "nimic", "pornire", "video", "sunet"):
+			motiv += "; motiv=" + fel
+		if len(campuri) > 1:
+			format_media = campuri[1].split(",", 1)[0].strip()
+			if format_media in ("video/x-h264", "video/x-h265", "video/mpeg", "video/x-vp8", "video/x-vp9",
+					"video/x-av1", "video/x-divx", "video/x-xvid", "audio/mpeg", "audio/x-ac3", "audio/x-eac3",
+					"audio/x-dts", "audio/x-raw"):
+				motiv += "; format=" + format_media
+		if len(campuri) == 4:
+			detaliu = campuri[3]
+			if detaliu == "stream-error dns":
+				motiv += "; DNS negasit"
+			elif detaliu.startswith("stream-error http-"):
+				status = detaliu[len("stream-error http-"):]
+				if len(status) == 3 and status.isascii() and status.isdigit() and 300 <= int(status) <= 599:
+					motiv += "; HTTP " + status
+	except Exception:
+		pass
+	return motiv
+
+
+def pozitieRedare(nav):
+	"""Observatia deja culeasa de veghea IPTV; jurnalul nu cere din nou PTS-ul driverului."""
+	try:
+		from Components import HdsIptvReconectare as R
+		leg = R._legaturaActiva()
+		if leg is None or leg.session.nav is not nav or not leg.decizie.pornit:
+			return None
+		d = leg.decizie
+		if d.ceas() - d.ultima_miscare > 3 * R.VERIFICA_MS / 1000.0:
+			return None
+		pauza = getattr(leg.infobar, "seekstate", (0,))[0] == 1
+		return d.pozitie, pauza
+	except Exception:
+		return None
+
 
 def _citesteFisier(cale):
 	with open(cale) as f:

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsControlParental: regulile ecranului Control parental (Screens/ParentalControlSetup.py, Meniu > Setari > Sistem &
-# Dispozitive > Control parental) scrise o singura data, pentru pagina web /control-parental
+# Dispozitive > Control parental) scrise o singura data, pentru pagina web /parental-control
 # (HdsWebControl/parental_web.py): ce randuri se vad, cand cere ecranul PIN-ul, cum se numara incercarile, cand lipseste
 # un PIN, schimbarea unui PIN si listele de canale si buchete. Setarile sunt aceleasi config.ParentalControl.* ca pe
 # televizor (Components/ParentalControl.py le face la pornire), iar listele sunt ale lui parentalControl.
@@ -151,7 +151,7 @@ def buchete(eServiceCenter=None, eServiceReference=None, grupe=None):
 # 0.7.5 (IPI, ideea 10 din cercetarea 90): grupele IPTV (subbouquet.hdsiptv_*, legate in IPTV, nu in bouquets.tv) se pot bloca cu PIN
 # ca orice buchet: ParentalControl.protectService pe 'FROM BOUQUET "<grupa>"' pune in lista fiecare canal al grupei, iar la fiecare
 # pornire a interfetei grupa se citeste din nou (canalele noi din lista furnizorului intra si ele). Fara alta setare: blocarea e a omului,
-# din editorul de buchete (televizor) sau din /control-parental (web), cu Control parental pornit.
+# din editorul de buchete (televizor) sau din /parental-control (web), cu Control parental pornit.
 REF_GRUPA = '1:7:1:0:0:0:0:0:0:0:FROM BOUQUET "%s" ORDER BY bouquet'
 
 

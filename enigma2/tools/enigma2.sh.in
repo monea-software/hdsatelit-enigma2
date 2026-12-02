@@ -173,7 +173,7 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				# Known startup values, mirrored in HdsPazaModel. Unknown values only warn.
 				n = split("H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse " \
 					"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 duo2 duo4k duo4kse gbmv200 " \
-					"gigablue h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro " \
+					"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro " \
 					"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini sf8008 sf8008m sh1 zgemmass " \
 					"solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro viper4k vuplus zero zero4k", X, " ")
 				for (j = 1; j <= n; j++) TIPURI[X[j]] = 1
@@ -979,6 +979,19 @@ if [ -f "$HDS_PORNIRE_CADERI" ] && [ "$hds_paza" = potrivit ] && [ -f "$HDS_ACT_
 	fi
 fi
 
+# Recover before settings merges, safe-mode restore, copy restore and the startup hook.
+# They are legitimate writers; replay must finish before they replace journaled bytes.
+# This separate process owns all recovery IO; no interface thread is waiting on it.
+# A failed replay leaves the journal intact and prevents stale settings being saved.
+HDS_HDD_JURNAL=${HDS_HDD_JURNAL:-/etc/enigma2/hds-hdd-transactie.json}
+HDS_HDD_MODUL=${HDS_HDD_MODUL:-@libdir@/enigma2/python/Components/HdsMontareDiscuri.py}
+if [ "$hds_paza" = potrivit ] && [ -e "$HDS_HDD_JURNAL" ]; then
+	if ! python3 -E -s -B "$HDS_HDD_MODUL" recupereaza-hdd "$HDS_HDD_JURNAL"; then
+		echo '[hds-hdd] recovery pending; Enigma2 settings remain unopened'
+		exit 1
+	fi
+fi
+
 # Settings put back while enigma2 was running (Components/HdsSetariDinCopie.py) wait in settings.din-copie, one
 # "config.<name>=value" line per key: at its clean end enigma2 writes its tree from memory over settings, so they
 # are merged here, before enigma2 reads settings. Keys from the file win, every other line of settings stays; lines
@@ -1249,6 +1262,13 @@ fi
 # hook to execute scripts always before enigma2 start (not on another receiver: see the model guard above)
 if [ "$hds_paza" = potrivit ] && [ -x @bindir@/enigma2_pre_start.sh ]; then
 	@bindir@/enigma2_pre_start.sh
+fi
+
+# Old FAT names can change their byte representation after mounting with UTF-8.
+# Repair only proven references, after restoration and before settings are loaded.
+HDS_FAT_PROGRAM=${HDS_FAT_PROGRAM:-@bindir@/hds-migra-cai-fat.py}
+if [ "$hds_paza" = potrivit ] && [ -f "$HDS_FAT_PROGRAM" ]; then
+	python3 -E -s -B "$HDS_FAT_PROGRAM" --etc "${HDS_SETARI%/*}"
 fi
 
 # Snapshot of settings for safe mode (Components/HdsModSigur.py), taken after the hook: the hook can merge the settings
@@ -1561,6 +1581,24 @@ HDS_OPKG_INFO=${HDS_OPKG_INFO:-/var/lib/opkg/info}
 # (the guard of the trial packages, unelte/proba_receptor/paza.py): "ora=<seconds since 1970>" and "de=<who>"; read only
 # when it is at most 120 s old, then removed
 HDS_REPORNIRE_CERUTA=${HDS_REPORNIRE_CERUTA:-/tmp/hds-repornire-ceruta}
+# JS2 (29.11.2026): the same mark for an end by SIGKILL (137) or by another signal sent with killall/pkill/kill: the
+# interface writes it before a command of a plugin that stops enigma2 (Components/HdsRepornireCeruta.py: "plugin X:
+# killall -9 enigma2"). On the receivers 0.8.0 such restarts were 79 "unexpected" ends a day on 31 receivers.
+HDS_OPKG_STARE=${HDS_OPKG_STARE:-/var/lib/opkg/status}
+# the mark, at most 120 s old: ceruta=", ceruta de <who>" (ceruta_de: who) and true; the mark is removed in any case
+hds_ceruta_semn() {
+	[ -f "$HDS_REPORNIRE_CERUTA" ] || return 1
+	ceruta_ora=$(sed -n 's/^ora=//p' "$HDS_REPORNIRE_CERUTA" | head -n 1 | tr -cd '0-9' | cut -c1-12 | sed 's/^0*//')
+	ceruta_de=$(sed -n 's/^de=//p' "$HDS_REPORNIRE_CERUTA" | head -n 1 | tr -cd 'A-Za-z0-9 ._+:/-' | cut -c1-80)
+	ceruta_acum=$(date +%s)
+	rm -f "$HDS_REPORNIRE_CERUTA"
+	if [ -n "$ceruta_ora" ] && [ -n "$ceruta_de" ] && [ "$((ceruta_acum - ceruta_ora))" -ge 0 ] &&
+		[ "$((ceruta_acum - ceruta_ora))" -le 120 ]; then
+		ceruta=", ceruta de $ceruta_de"
+		return 0
+	fi
+	return 1
+}
 if [ "$ret" -gt 128 ] || [ "$ret" -eq 5 ]; then
 	acum=$(cut -d. -f1 /proc/uptime 2>/dev/null)
 	[ -n "$acum" ] || acum=$(date +%s)
@@ -1643,6 +1681,19 @@ if [ "$ret" -gt 128 ] || [ "$ret" -eq 5 ]; then
 			[ -n "$motiv_de_la_uid" ] && [ "$motiv_de_la_uid" != 0 ] && cauza_rand="$cauza_rand, uid $motiv_de_la_uid"
 			[ -n "$motiv_parinte" ] && cauza_rand="$cauza_rand; pornit de ${motiv_parinte_nume:-?}, pid $motiv_parinte"
 			cauza_rand="$cauza_rand)"
+			# JS2: sent with killall, pkill or kill (a package script or a plugin that restarts the interface, as
+			# "killall -1 enigma2" from a postinst): asked for, like a SIGTERM from outside; the plugin is named when
+			# the interface wrote the mark before the command
+			case $motiv_de_la_nume in
+				killall|pkill|kill)
+					cauza="oprire"
+					ceruta=", ceruta de $motiv_de_la_nume${motiv_parinte_nume:+ pornit de $motiv_parinte_nume}"
+					hds_ceruta_semn
+					# the plain word "oprire", as for 143 (HdsModSigur, HdsTemaExterna); the sender stays in the
+					# parenthesis and the pids in the archive of the cause (the motive file)
+					cauza_rand=""
+					;;
+			esac
 		else
 			cauza_rand="extern: $motiv_nume_semnal trimis de nucleu (cod ${motiv_cod:-?}; de obicei un terminal inchis)"
 		fi
@@ -1699,23 +1750,32 @@ if [ "$ret" -gt 128 ] || [ "$ret" -eq 5 ]; then
 		# it was already not counted (the word "oprire" in HDS_CADERI)
 		cauza="oprire"
 		ceruta=" la cerere"
-		if [ -f "$HDS_REPORNIRE_CERUTA" ]; then
-			ceruta_ora=$(sed -n 's/^ora=//p' "$HDS_REPORNIRE_CERUTA" | head -n 1 | tr -cd '0-9' | cut -c1-12)
-			ceruta_de=$(sed -n 's/^de=//p' "$HDS_REPORNIRE_CERUTA" | head -n 1 | tr -cd 'A-Za-z0-9 ._+:/-' | cut -c1-80)
-			ceruta_acum=$(date +%s)
-			if [ -n "$ceruta_ora" ] && [ -n "$ceruta_de" ] && [ "$((ceruta_acum - ceruta_ora))" -ge 0 ] &&
-				[ "$((ceruta_acum - ceruta_ora))" -le 120 ]; then
-				ceruta=", ceruta de $ceruta_de"
-			fi
-			rm -f "$HDS_REPORNIRE_CERUTA"
-		fi
+		hds_ceruta_semn
 	elif hds_oom_acum; then
 		cauza="memorie"
 	elif [ "$ret" -eq 137 ]; then
 		# Un semn vechi sau nepotrivit nu dovedeste interventia paznicului.
 		# Cauzele confirmate au fost verificate mai sus.
 		cauza="oprire"
-		cauza_rand="oprita cu SIGKILL din afara (de obicei un plugin sau o comanda care reporneste interfata)"
+		if hds_ceruta_semn; then
+			# JS2: the plugin that gave "killall -9 enigma2" is known: a restart asked for, not an unexpected end. The cause is
+			# the plain word "oprire", as for 143 (who asked stays in the parenthesis): Components/HdsModSigur.CAUZA reads
+			# "; cauza: <word>[: ...]" and HdsTemaExterna.cauzaCaderii takes anything but "oprire" for a crash of the theme
+			cauza_rand=""
+		else
+			cauza_rand="oprita cu SIGKILL din afara (de obicei un plugin sau o comanda care reporneste interfata)"
+			# JS2: a package script (postinst) or a panel that installs and then restarts with killall -9: opkg wrote its
+			# status in the last 2 minutes; the line says so, with the last package it touched
+			hds_opkg_t=$(stat -c %Y "$HDS_OPKG_STARE" 2>/dev/null | tr -cd 0-9 | cut -c1-12 | sed 's/^0*//')
+			hds_opkg_acum=$(date +%s)
+			if [ -n "$hds_opkg_t" ] && [ "$((hds_opkg_acum - hds_opkg_t))" -ge 0 ] &&
+				[ "$((hds_opkg_acum - hds_opkg_t))" -le 120 ]; then
+				hds_opkg_ultim=$(ls -t "$HDS_OPKG_INFO"/*.control 2>/dev/null | head -n 1)
+				hds_opkg_ultim=${hds_opkg_ultim##*/}
+				hds_opkg_ultim=$(printf '%s' "${hds_opkg_ultim%.control}" | tr -cd 'A-Za-z0-9._+-' | cut -c1-80)
+				cauza_rand="$cauza_rand; opkg a lucrat in ultimele 2 minute${hds_opkg_ultim:+, ultimul pachet $hds_opkg_ultim}"
+			fi
+		fi
 	else
 		cauza="necunoscuta"
 	fi

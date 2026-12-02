@@ -10,10 +10,10 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/egalizator             setarile (si cele obisnuite, „globale”), presetarile, postul de acum, starea in
+#   GET  /api/equalizer             setarile (si cele obisnuite, „globale”), presetarile, postul de acum, starea in
 #                                    cuvinte, datele tehnice pe randuri („tehnic”), starea motorului (bruta, pentru
 #                                    „Text brut”)
-#   POST /api/egalizator-seteaza     pornit=0|1, presetare=<cheie>, benzi=b0,...,b9 (-24..18), noapte=0|1, nivel=-12..12,
+#   POST /api/equalizer-set     pornit=0|1, presetare=<cheie>, benzi=b0,...,b9 (-24..18), noapte=0|1, nivel=-12..12,
 #                                    pe_post=0|1, volum=auto|aici|placa, placa=<nume ALSA>, tv=0|1|placa (si la canalele
 #                                    TV; "placa" numai pe HiSilicon: egalizatorul placii, 5 benzi, fara intarziere),
 #                                    potrivire_tv=-300..300 (ms, din 10 in 10: sunetul fata de imagine la TV); cu
@@ -24,7 +24,7 @@
 #                                    salveaza_manual=1 memoreaza benzile, nivelul si comprimarea in Manual.
 #                                    noapte ramane citibil pentru compatibilitate; pagina il alege prin presetare.
 #                                    efect=<identificator din efecte> alege efectul si pastreaza restul in Manual.
-#   GET  /egalizator                 pagina
+#   GET  /equalizer                 pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte (motorul noteaza setarile si raspunde
 # din memorie). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (E).
@@ -52,7 +52,7 @@ def _e(E=None):
 
 
 def stare(E=None):
-	"""Pentru GET /api/egalizator."""
+	"""Pentru GET /api/equalizer."""
 	E = _e(E)
 	s = E.stareCompleta()
 	s["result"] = True
@@ -131,7 +131,7 @@ def _citeste(argumente, E):
 
 
 def seteaza(argumente, E=None):
-	"""POST /api/egalizator-seteaza."""
+	"""POST /api/equalizer-set."""
 	E = _e(E)
 	v, eroare = _citeste(argumente, E)
 	if eroare:
@@ -204,7 +204,7 @@ def rute(baza, resource, E=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/egalizator: numai citire."""
+		"""GET /api/equalizer: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -225,21 +225,21 @@ def rute(baza, resource, E=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /egalizator: pagina „Egalizator”."""
+		"""GET /equalizer: pagina „Egalizator”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"egalizator": StareResource(),
-		b"egalizator-seteaza": SeteazaResource(),
+		b"equalizer": StareResource(),
+		b"equalizer-set": SeteazaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /limbi si /paznic."""
+	"""Aceeasi poarta ca /languages si /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -538,7 +538,7 @@ function deseneaza(){
 }
 function trimite(valori){
   var q = new URLSearchParams(); Object.keys(valori).forEach(function(k){ q.set(k, valori[k]); });
-  COADA = COADA.then(function(){ return cerere("/api/egalizator-seteaza", "POST", q); }).then(function(d){
+  COADA = COADA.then(function(){ return cerere("/api/equalizer-set", "POST", q); }).then(function(d){
     if(!d.result){ mesaj(d.message, true); return d; }
     D = d; arataStarea(d); return d;
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
@@ -558,7 +558,7 @@ function schimbare(){
 }
 function citeste(cuReglaje){
   var r = REVIZIE;
-  return cerere("/api/egalizator").then(function(d){
+  return cerere("/api/equalizer").then(function(d){
     if(r !== REVIZIE){ return; }
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi reglajele."; return; }
     var prima = !D; D = d;

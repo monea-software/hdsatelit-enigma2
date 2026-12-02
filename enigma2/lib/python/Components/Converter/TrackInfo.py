@@ -1,124 +1,88 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Converter/TrackInfo.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
-# 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
-from Components.Element import cached
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Pista audio curenta si subtitrarea efectiv pornita, din serviciul imaginii."""
+import sys
 from Components.Converter.Converter import Converter
 from Components.Converter.Poll import Poll
-from Tools.Directories import isPluginInstalled
-from Tools.ISO639 import LanguageCodes
+from Components.Converter import HdsCommon as C
+from Components.Element import cached
 
 
 class TrackInfo(Poll, Converter):
-	AUDIO = 0
-	SUBTITLE = 1
-	AUDIO_CODEC = 2
-	AUDIO_LANG = 3
-	SUBTITLE_TYPE = 4
-	SUBTITLE_LANG = 5
-
 	def __init__(self, token):
+		if token not in ("Audio", "AudioCodec", "AudioLang", "Subtitle", "SubtitleLang", "SubtitleType"):
+			raise ValueError("Tip de pista necunoscut: %s" % token)
 		Converter.__init__(self, token)
 		Poll.__init__(self)
-		self.poll_interval = 1500
-		self.poll_enabled = True
-		self.type = {
-			"Audio": self.AUDIO,
-			"AudioCodec": self.AUDIO_CODEC,
-			"AudioLang": self.AUDIO_LANG,
-			"Subtitle": self.SUBTITLE,
-			"SubtitleLang": self.SUBTITLE_LANG,
-			"SubtitleType": self.SUBTITLE_TYPE
-		}.get(token, self.AUDIO)
+		self._fel = token
+		self._gol = False
+		self.poll_interval = 1000
 
-	def changed(self, what):
-		if what[0] != self.CHANGED_SPECIFIC or what[1] == self.type:
-			Converter.changed(self, what)
+	def _audio(self, service):
+		try:
+			audio = service.audioTracks()
+			if audio is None:
+				return "", ""
+			numar, index = int(audio.getNumberOfTracks()), int(audio.getCurrentTrack())
+			if not 0 <= index < numar:
+				return "", ""
+			pista = audio.getTrackInfo(index)
+			return C.audio_codec(pista.getDescription()), C.language_name(pista.getLanguage())
+		except (AttributeError, TypeError, ValueError, RuntimeError):
+			return "", ""
+
+	def _subtitrare(self, service):
+		# Lista/cache-ul serviciului poate exista si cu subtitrarile oprite.
+		modul = sys.modules.get("Components.HdsPisteLimbi")
+		bara = modul.infobarActiv() if modul is not None else C._proprietar(None)
+		if bara is None:
+			return None
+		navigare = getattr(self.source, "navcore", None)
+		if navigare is not None and navigare is not getattr(getattr(bara, "session", None), "nav", None):
+			return None
+		pista = C.piste_subtitrare_pornita(bara)
+		if not isinstance(pista, (tuple, list)) or len(pista) < 4:
+			return None
+		try:
+			sub = service.subtitle()
+			lista = sub.getSubtitleList() if sub is not None else []
+			for rand in (lista or [])[:256]:
+				if isinstance(rand, (tuple, list)) and len(rand) >= 5 and C.same_sub(pista, rand):
+					return rand
+			# Fisierele de langa film pot fi pornite fara sa fie in lista motorului.
+			return pista if len(pista) >= 5 and int(pista[0]) == 2 else None
+		except (AttributeError, TypeError, ValueError, RuntimeError):
+			return None
 
 	@cached
 	def getText(self):
-		text = ""
-		service = self.source.service
-		match self.type:
-			case self.AUDIO | self.AUDIO_CODEC | self.AUDIO_LANG:
-				audio = service and service.audioTracks()
-				if audio:
-					try:
-						trackInfo = audio.getTrackInfo(audio.getCurrentTrack())
-						description = trackInfo.getDescription().replace(" audio", "") or ""
-						language = " / ".join(_(LanguageCodes[x][0]) if x in LanguageCodes else x for x in trackInfo.getLanguage().split("/")) or _("Unknown")
-						match self.type:
-							case self.AUDIO:
-								text = f"{description} | {language}"
-							case self.AUDIO_CODEC:
-								text = description
-							case _:
-								text = language
-					except Exception:
-						pass
-			case self.SUBTITLE | self.SUBTITLE_LANG | self.SUBTITLE_TYPE:
-				from Screens.InfoBar import InfoBar, MoviePlayer  # Prevent circular import.
-				text = _("None")
-				subtitle = service and service.subtitle()
-				selectedSubtitle = None
-				externalSubtitle = None
-				enabled = False
-				for player in (MoviePlayer.instance, InfoBar.instance):
-					if player and not selectedSubtitle:
-						selectedSubtitle = player.selected_subtitle
-						enabled = player.subtitle_window.shown
-				if not selectedSubtitle:  # For Kodi and SubsSupport.
-					try:
-						from Plugins.Extensions.Kodi.plugin import KodiVideoPlayer
-						kodi = KodiVideoPlayer.instance
-					except ImportError:
-						kodi = None
-					if kodi and isPluginInstalled("SubsSupport"):
-						if kodi.embeddedEnabled:
-							selectedSubtitle = kodi.selected_subtitle
-							enabled = kodi.subtitle_window.shown
-						else:
-							externalSubtitle = kodi.getSubsPath()
-				if externalSubtitle:
-					match self.type:
-						case self.SUBTITLE:
-							text = f"{_('External')} | {externalSubtitle}"
-						case self.SUBTITLE_TYPE:
-							text = _("External")
-						case _:
-							text = externalSubtitle
-				elif selectedSubtitle and enabled:
-					for subtitleEntry in (subtitle and subtitle.getSubtitleList()) or ():
-						if subtitleEntry[:4] == selectedSubtitle[:4]:
-							language = _("Unknown")
-							try:
-								if subtitleEntry[4] != "und":
-									language = _(LanguageCodes[subtitleEntry[4]][0]) if subtitleEntry[4] in LanguageCodes else subtitleEntry[4]
-							except Exception:
-								pass
-							match selectedSubtitle[0]:
-								case 0:
-									description = "DVB"
-								case 1:
-									description = _("teletext")
-								case 2:
-									types = (_("unknown"), _("embedded"), _("SSA file"), _("ASS file"), _("SRT file"), _("VOB file"), _("PGS file"), "WebVTT")
-									try:
-										description = types[subtitleEntry[2]]
-									except Exception:
-										description = f"{_('unknown')}: {subtitleEntry[2]}"
-								case 3:
-									description = "PGS"
-								case _:
-									description = _("unknown")
-							match self.type:
-								case self.SUBTITLE:
-									text = f"{description} | {language}"
-								case self.SUBTITLE_TYPE:
-									text = description
-								case _:
-									text = language
-							break
-		return text
+		service = getattr(self.source, "service", None)
+		if self._gol or service is None:
+			return ""
+		if self._fel.startswith("Audio"):
+			codec, limba = self._audio(service)
+			return codec if self._fel == "AudioCodec" else limba if self._fel == "AudioLang" else " | ".join(v for v in (codec, limba) if v)
+		pista = self._subtitrare(service)
+		if pista is None:
+			return ""
+		try:
+			fel = int(pista[0])
+			tip = {0: "DVB", 1: "teletext"}.get(fel, "")
+			if fel == 2:
+				tip = C.SUB_FILE_KIND.get(int(pista[2]), "")
+			limba = C.language_name(pista[4])
+			return tip if self._fel == "SubtitleType" else limba if self._fel == "SubtitleLang" else " | ".join(v for v in (tip, limba) if v)
+		except (TypeError, ValueError):
+			return ""
 
 	text = property(getText)
+
+	def changed(self, what):
+		if what[0] != self.CHANGED_POLL:
+			self._gol = what[0] == self.CHANGED_CLEAR
+		Converter.changed(self, what)
+
+	def doSuspend(self, suspended):
+		self.poll_enabled = not suspended and self._fel.startswith("Subtitle")
+		if not suspended:
+			self.poll()

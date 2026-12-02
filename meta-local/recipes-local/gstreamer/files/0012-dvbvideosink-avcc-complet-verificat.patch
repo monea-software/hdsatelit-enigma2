@@ -1,0 +1,181 @@
+From: HD Satelit <hdsatelit@localhost>
+Subject: [PATCH] dvbvideosink: every SPS/PPS of avcC, checked lengths
+
+Own parser (hds-avcc.h); original sink authors and license remain. avcC with one SPS and one PPS,
+avc3, NAL length sizes 1-4, bytes after the PPS group and codec_data that is not avcC behave as before.
+Upstream-Status: Pending
+
+--- a/gstdvbvideosink.c
++++ b/gstdvbvideosink.c
+@@ -73,6 +73,7 @@
+ 
+ #include "common.h"
+ #include "gstdvbvideosink.h"
++#include "hds-avcc.h"
+ #include "gstdvbsink-marshal.h"
+ 
+ #ifndef VIDEO_SET_CODEC_DATA
+@@ -1495,120 +1496,55 @@
+ 		const GValue *cd_data = gst_structure_get_value(structure, "codec_data");
+ 		self->stream_type = STREAMTYPE_MPEG4_H264;
+ 		self->codec_type = CT_H264;
++		self->h264_nal_len_size = 0;
+ 		if (cd_data)
+ 		{
+-			unsigned char tmp[2048];
+-			unsigned int tmp_len = 0;
+-			GstBuffer *codec_data = gst_value_get_buffer(cd_data);
+-			guint8 *data;
+-			gsize cd_len;
+-			unsigned int cd_pos = 0;
+-			GstMapInfo codecdatamap;
+-			gst_buffer_map(codec_data, &codecdatamap, GST_MAP_READ);
+-			data = codecdatamap.data;
+-			cd_len = codecdatamap.size;
+-			GST_INFO_OBJECT (self, "H264 have codec data..!");
+-			if (cd_len >= 7 && data[0] == 1 && (data[5] & 0x1f) == 0)
+-			{
+-				/* avc3 (ISO/IEC 14496-15): avcC fara SPS (de obicei si fara PPS), parametrii vin in flux, inaintea
+-				 * cadrelor IDR. Lungimea prefixului NAL se ia totusi de aici si codec_data se face si gol (ca la H.265),
+-				 * ca render sa puna start code in locul prefixelor de lungime; altfel placa primea prefixele si imaginea
+-				 * ramanea neagra, cu sunet (filmele DVB-DASH cu avc3). Un PPS din avcC, daca e, merge inainte. */
+-				unsigned int num_pps = data[6];
+-				unsigned int i;
+-				cd_pos = 7;
+-				for (i = 0; i < num_pps && cd_pos + 2 <= cd_len; i++)
+-				{
+-					unsigned int len = (data[cd_pos] << 8) | data[cd_pos + 1];
+-					cd_pos += 2;
+-					if (cd_pos + len > cd_len || tmp_len + 4 + len >= sizeof(tmp))
+-						break;
+-					memcpy(tmp + tmp_len, "\x00\x00\x00\x01", 4);
+-					tmp_len += 4;
+-					memcpy(tmp + tmp_len, data + cd_pos, len);
+-					tmp_len += len;
+-					cd_pos += len;
+-				}
+-				self->codec_data = gst_buffer_new_and_alloc(tmp_len);
+-				if (tmp_len)
+-					gst_buffer_fill(self->codec_data, 0, tmp, tmp_len);
+-				self->h264_nal_len_size = (data[4] & 0x03) + 1;
+-				GST_INFO_OBJECT (self, "H264 avcC without SPS (avc3): %u PPS, NAL length size %d", i, self->h264_nal_len_size);
+-			}
+-			else if (cd_len > 7 && data[0] == 1)
+-			{
+-				unsigned short len = (data[6] << 8) | data[7];
+-				if (cd_len >= (len + 8))
+-				{
+-					unsigned int i=0;
+-					uint8_t profile_num[] = { 66, 77, 88, 100 };
+-					uint8_t profile_cmp[2] = { 0x67, 0x00 };
+-					const char *profile_str[] = { "baseline", "main", "extended", "high" };
+-					memcpy(tmp, "\x00\x00\x00\x01", 4);
+-					tmp_len += 4;
+-					memcpy(tmp + tmp_len, data + 8, len);
+-					for (i = 0; i < 4; ++i)
++			/* avcC without SPS (avc3), several SPS/PPS and records over 2048 bytes: one checked parser (hds-avcc.h).
++			 * codec_data that is not an avcC version 1 record is ignored with a warning, as before. */
++			GstBuffer *input = gst_value_get_buffer(cd_data);
++			GstMapInfo mapped;
++			size_t size = 0;
++			unsigned length_size = 0;
++			if (!input || !gst_buffer_map(input, &mapped, GST_MAP_READ))
++			{
++				GST_WARNING_OBJECT (self, "H264 codec_data cannot be read, ignored");
++			}
++			else if (mapped.size < 7 || mapped.data[0] != 1)
++			{
++				GST_WARNING_OBJECT (self, "H264 codec_data is not an avcC version 1 record (%" G_GSIZE_FORMAT " bytes), ignored", mapped.size);
++				gst_buffer_unmap(input, &mapped);
++			}
++			else if (!hds_avcc_decode(mapped.data, mapped.size, NULL, 0, &size, &length_size))
++			{
++				GST_ELEMENT_ERROR(self, STREAM, FORMAT, ("Invalid H.264 configuration"),
++					("avcC with a truncated, empty or mistyped SPS/PPS, %" G_GSIZE_FORMAT " bytes", mapped.size));
++				gst_buffer_unmap(input, &mapped);
++				return FALSE;
++			}
++			else
++			{
++				self->codec_data = gst_buffer_new_allocate(NULL, size, NULL);
++				if (self->codec_data && size)
++				{
++					GstMapInfo output;
++					int ok = gst_buffer_map(self->codec_data, &output, GST_MAP_WRITE);
++					if (ok)
+ 					{
+-						profile_cmp[1] = profile_num[i];
+-						if (!memcmp(tmp+tmp_len, profile_cmp, 2))
+-						{
+-							uint8_t level_org = tmp[tmp_len + 3];
+-							if (level_org > 0x29)
+-							{
+-								GST_INFO_OBJECT (self, "H264 %s profile@%d.%d patched down to 4.1!", profile_str[i], level_org / 10 , level_org % 10);
+-								tmp[tmp_len+3] = 0x29; // level 4.1
+-							}
+-							else
+-							{
+-								GST_INFO_OBJECT (self, "H264 %s profile@%d.%d", profile_str[i], level_org / 10 , level_org % 10);
+-							}
+-							break;
+-						}
++						ok = hds_avcc_decode(mapped.data, mapped.size, output.data, output.size, &size, &length_size);
++						gst_buffer_unmap(self->codec_data, &output);
+ 					}
+-					tmp_len += len;
+-					cd_pos = 8 + len;
+-					if (cd_len > (cd_pos + 2))
++					if (!ok)
+ 					{
+-						len = (data[cd_pos + 1] << 8) | data[cd_pos + 2];
+-						cd_pos += 3;
+-						if ((cd_len >= (cd_pos+len)) && (tmp_len+len+4 < 2048))
+-						{
+-							memcpy(tmp+tmp_len, "\x00\x00\x00\x01", 4);
+-							tmp_len += 4;
+-							memcpy(tmp+tmp_len, data+cd_pos, len);
+-							tmp_len += len;
+-							self->codec_data = gst_buffer_new_and_alloc(tmp_len);
+-							gst_buffer_fill(self->codec_data, 0, tmp, tmp_len);
+-							self->h264_nal_len_size = (data[4] & 0x03) + 1;
+-						}
+-						else
+-						{
+-							GST_WARNING_OBJECT (self, "codec_data too short(4)");
+-						}
++						gst_buffer_unref(self->codec_data);
++						self->codec_data = NULL;
+ 					}
+-					else
+-					{
+-						GST_WARNING_OBJECT (self, "codec_data too short(3)");
+-					}
+-				}
+-				else
+-				{
+-					GST_WARNING_OBJECT (self, "codec_data too short(2)");
+-				}
+-			}
+-			else if (cd_len <= 7)
+-			{
+-				GST_WARNING_OBJECT (self, "codec_data too short(1)");
+-			}
+-			else
+-			{
+-				GST_WARNING_OBJECT (self, "wrong avcC version %d!", data[0]);
+-			}
+-			gst_buffer_unmap(codec_data, &codecdatamap);
+-		}
+-		else
+-		{
+-			self->h264_nal_len_size = 0;
++				}
++				gst_buffer_unmap(input, &mapped);
++				if (!self->codec_data)
++					return FALSE;
++				self->h264_nal_len_size = length_size;
++				GST_INFO_OBJECT (self, "H264 avcC: %" G_GSIZE_FORMAT " bytes of SPS/PPS, NAL length size %u", size, length_size);
++			}
+ 		}
+ 		GST_INFO_OBJECT (self, "MIMETYPE video/x-h264 -> STREAMTYPE_MPEG4_H264");
+ 	}

@@ -214,7 +214,7 @@ class _Postere(object):
 		# in cap "de neales", iar moveSelection (STANGA/DREAPTA intre episoadele serialului, HdsSerialPagina._muta) se
 		# intorcea pe loc; randurile ecranului principal mutau cu moveToIndex, de aceea acolo mergea.
 		e = [True,
-			MultiContentEntryRectangle(pos=(0, 0), size=(self.l, self.ph + 2 * y0), backgroundColor=C_FOND,
+			MultiContentEntryRectangle(pos=(0, 0), size=(self.l, self.h), backgroundColor=C_FOND,
 				backgroundColorSelected=C_ALES),
 			self._text(pos=(px0, y0), size=(self.pl, self.ph), font=1, flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER | RT_WRAP,
 				text=t.get("nume", ""), color=C_TEXT2, color_sel=C_TEXT, backcolor=C_PANOU, backcolor_sel=C_PANOU)]
@@ -230,7 +230,8 @@ class _Postere(object):
 			h = MT.inaltimeCod(int(40 * s))
 			y = y0 + self.ph - (int(14 * s) + h if MT.marit() else int(54 * s))
 			e.append(self._text(pos=(px0 + int(12 * s), y), size=(self.pl - int(24 * s), h),
-				font=1, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=t.get("nume", ""), color=C_TEXT, color_sel=C_TEXT))
+				font=1, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=t.get("nume", ""), color=C_TEXT, color_sel=C_TEXT,
+				backcolor=C_PANOU, backcolor_sel=C_PANOU))
 		if progres > 0:
 			e.append(MultiContentEntryProgress(pos=(px0, y0 + self.ph - int(8 * s)), size=(self.pl, int(8 * s)),
 				percent=int(progres * 100), borderWidth=0, foreColor=C_VERDE if progres >= 1 else C_ALES,
@@ -240,7 +241,8 @@ class _Postere(object):
 			# cu marginea posterului de o parte si de alta: titlurile vecine nu se mai lipesc intr-un singur sir (FSV, 15.11.2026);
 			# cel ales, daca nu incape, deruleaza (lista orizontala)
 			e.append(self._text(pos=(x0, self.ph + 2 * y0 + int(4 * s)), size=(self.l - 2 * x0, self.h - self.ph - 2 * y0 - int(4 * s)),
-				font=0, flags=RT_HALIGN_CENTER | RT_VALIGN_TOP | RT_WRAP, text=sub or t.get("nume", ""), color=C_TEXT2, color_sel=C_TEXT))
+				font=0, flags=RT_HALIGN_CENTER | RT_VALIGN_TOP | RT_WRAP, text=sub or t.get("nume", ""), color=C_TEXT2, color_sel=C_TEXT,
+				backcolor=C_FOND, backcolor_sel=C_ALES))
 		if px:
 			del e[2]
 			self.cuPoza.add(id(t))

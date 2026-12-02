@@ -60,7 +60,7 @@ Imaginea construită conține și programele altora, fiecare cu licența lui:
   sau mai nouă), construit de fabricantul driverului.
 
 Lista completă a programelor din imagine și a licențelor lor, cu textul fiecărei licențe, se face la fiecare
-construire și se vede pe receptor (Meniu > Informații sistem > Licențe) și în interfața web (pagina `/licente`).
+construire și se vede pe receptor (Meniu > Informații sistem > Licențe) și în interfața web (pagina `/licences`).
 Sursele componentelor GPL și LGPL se publică împreună cu fiecare versiune, la https://hdsatelit.com/codul-sursa/.
 
 „Enigma” și „Dreambox” sunt mărci ale Dream Property GmbH; celelalte nume de produse aparțin deținătorilor lor.
@@ -162,7 +162,7 @@ libraries and their audio and video programs), binary archives downloaded at bui
 from their source servers. These are closed: they are not in this repository and their source is not available to
 us. The AC3, E-AC3, DTS and TrueHD audio decoders of the HiSilicon driver contain FFmpeg 3.3.2 (LGPL 2.1 or later), built by the driver manufacturer. The full list of
 the programs in the image and their licenses, with the text of each license, is produced at every build and shown on
-the receiver (Menu > System information > Licenses) and in the web interface (the `/licente` page); the sources of
+the receiver (Menu > System information > Licenses) and in the web interface (the `/licences` page); the sources of
 the GPL and LGPL components are published with every version, at https://hdsatelit.com/codul-sursa/.
 
 "Enigma" and "Dreambox" are trademarks of Dream Property GmbH; other product names belong to their owners.

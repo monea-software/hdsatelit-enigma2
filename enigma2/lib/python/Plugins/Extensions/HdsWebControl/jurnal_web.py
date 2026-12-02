@@ -12,9 +12,9 @@
 # telefonul, ecranul care se arata singur la prima pornire dupa o actualizare nu s-ar mai arata.
 #
 # Rute (prin poarta comuna a HdsJsonResource):
-#   GET /api/jurnal     {"versiune", "data", "build", "vazut", "titlu_sus", "sus": [versiuni], "jos": [versiuni],
+#   GET /api/log     {"versiune", "data", "build", "vazut", "titlu_sus", "sus": [versiuni], "jos": [versiuni],
 #                        "noutati": [intrari nevazute, cu versiunea], "versiuni": [toate versiunile instalate]}
-#   GET /jurnal         pagina
+#   GET /log         pagina
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau un modul fals.
 
 
@@ -41,7 +41,7 @@ def _J():
 
 
 def date(J=None):
-	"""Corpul lui GET /api/jurnal. Un fisier lipsa sau stricat inseamna liste goale, nu eroare."""
+	"""Corpul lui GET /api/log. Un fisier lipsa sau stricat inseamna liste goale, nu eroare."""
 	J = J or _J()
 	lista = J.versiuni()
 	curent = J.build_curent()
@@ -89,10 +89,10 @@ def date(J=None):
 
 
 def rute(baza, resource, J=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii /jurnal). `baza` e HdsJsonResource din plugin.py."""
+	"""Resursele: ({nume: resursa de sub /api}, resursa paginii /log). `baza` e HdsJsonResource din plugin.py."""
 
 	class JurnalResource(baza):
-		"""GET /api/jurnal: numai citire."""
+		"""GET /api/log: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -101,13 +101,13 @@ def rute(baza, resource, J=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PaginaResource(resource.Resource):
-		"""GET /jurnal: pagina „Ce e nou”."""
+		"""GET /log: pagina „Ce e nou”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"jurnal": JurnalResource()}, PaginaResource()
+	return {b"log": JurnalResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -179,7 +179,7 @@ PAGINA = """<!DOCTYPE html>
   <h2>Versiunile de dinainte</h2>
   <div id="jos"><p class="gol">Se încarcă...</p></div>
 </div>
-<footer><a href="/meniu">Tot meniul receptorului</a></footer>
+<footer><a href="/menu">Tot meniul receptorului</a></footer>
 </main>
 <script>
 var CFG = __CONFIG__;
@@ -274,7 +274,7 @@ function arata(d){
     document.getElementById("cardJos").style.display = "none";
   }
 }
-fetch(adresa("/api/jurnal"), {cache: "no-store", credentials: "same-origin"}).then(function(r){
+fetch(adresa("/api/log"), {cache: "no-store", credentials: "same-origin"}).then(function(r){
   if(r.status === 401 && !CFG.jeton){ location.replace("/"); throw new Error("browser deconectat"); }
   if(!r.ok){ throw new Error("HTTP " + r.status); }
   return r.json();

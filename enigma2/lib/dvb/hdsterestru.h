@@ -56,6 +56,15 @@ namespace hdster
 		return (sistemNormalizat(sistem) == SISTEM_T2 && plp >= 0 && plp <= 255) ? plp : PLP_IMPLICIT;
 	}
 
+	/* MN88472 din nucleele vechi scrie stream_id direct intr-un registru de 8 biti:
+	   NO_STREAM_ID_FILTER devine PLP 255. Implicitul acestui demodulator este PLP 0.
+	   Identificam driverul din FE_GET_INFO, nu din descrierea aleasa pentru interfata. */
+	inline int plpPentruDriver(int sistem, int plp, bool mn88472)
+	{
+		int ales = plpNormalizat(sistem, plp);
+		return mn88472 && sistem == SISTEM_T2 && ales < 0 ? 0 : ales;
+	}
+
 	/* DTV_BANDWIDTH_HZ: Auto (si orice valoare necunoscuta) e 0, adica: driverul o afla */
 	inline unsigned int latimeHz(int bandwidth)
 	{

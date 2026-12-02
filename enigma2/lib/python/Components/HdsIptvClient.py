@@ -414,12 +414,64 @@ def citesteBuchet(text):
 	return canale, sarite, True
 
 
+def canaleDinLineup(octeti, filtru=None):
+	"""Lista HTTP a unui tuner de retea, conform campurilor publice GuideNumber/GuideName/URL.
+	Pastreaza semnalizarea protectiei si codecurile; nu transforma un flux protejat in flux liber.
+	"""
+	if len(octeti) > MAX_LISTA:
+		raise EroareIptv(E_PREA_MARE)
+	try:
+		lista = json.loads(_text(octeti).lstrip("\ufeff"))
+	except (ValueError, TypeError):
+		raise EroareIptv(E_NU_E_LISTA)
+	if not isinstance(lista, list) or not lista or not any(isinstance(c, dict) and
+		all(k in c for k in ("GuideNumber", "GuideName", "URL")) for c in lista):
+		raise EroareIptv(E_NU_E_LISTA)
+	filtru = filtru or I.Filtru()
+	rez, vazute, sarite, protejate = [], {}, 0, 0
+	for c in lista:
+		if not isinstance(c, dict):
+			sarite += 1
+			continue
+		numar = str(c.get("GuideNumber", ""))
+		url = c.get("URL")
+		nume = I.numeCurat(c.get("GuideName") if isinstance(c.get("GuideName"), str) else "")
+		if not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5})?", numar) or not isinstance(url, str) or not nume:
+			sarite += 1
+			continue
+		url = I.fluxBun(url)
+		if not url or not I.adresaDirecta(url)[1]:
+			sarite += 1
+			continue
+		tags = c.get("Tags", "")
+		tags = {x.strip().lower() for x in tags.split(",")} if isinstance(tags, str) else set()
+		drm = "drm" in tags or c.get("DRM") in (True, 1, "1")
+		cheie = I.cheieDinNume("hdhr:" + numar, nume, vazute)
+		if not filtru.primeste("Tuner de rețea", cheie, len(rez) >= I.MAX_CANALE):
+			continue
+		meta = {"tvg_id": "hdhr:" + numar, "hdhr_numar": numar, "hdhr_drm": drm}
+		for field, key in (("VideoCodec", "hdhr_video"), ("AudioCodec", "hdhr_audio")):
+			if isinstance(c.get(field), str) and re.fullmatch(r"[A-Za-z0-9 ._+-]{1,32}", c[field]):
+				meta[key] = c[field]
+		rez.append([cheie, nume, "Tuner de rețea", url, meta])
+		protejate += int(drm)
+	if not rez and not filtru.grupe:
+		raise EroareIptv(E_FARA_CANALE)
+	_jurnal("tuner retea: canale=%d protejate=%d sarite=%d; codecurile declarate sunt pastrate in lista" %
+		(len(rez), protejate, sarite))
+	return rez, {"taiate": filtru.taiate, "sarite": sarite, "vii": len(rez), "filme": 0,
+		"taiate_filme": 0, "epg_url": "", "hdhr_protejate": protejate}
+
+
 def canaleDinM3U(octeti, filtru=None, filme=None):
 	"""Un playlist M3U sau o lista Enigma2. -> (canale pentru HdsIptvSurse.scrieCanale, cate s-au taiat la plafon, cate s-au sarit).
 	Filmele (dupa adresa) nu intra in canale: merg in `filme` (HdsIptvSurse.ScriitorFilme; 0.7.7, FLM2). Arunca EroareIptv daca nu
 	e lista."""
 	text = _text(octeti)
 	inceput = text[:256].lstrip()
+	if inceput.startswith("["):
+		canale, info = canaleDinLineup(octeti, filtru)
+		return canale, info["taiate"], info["sarite"]
 	if inceput.startswith("<"):
 		raise EroareIptv(E_NU_E_LISTA)
 	filme = filme if filme is not None else I.ScriitorFilme()
@@ -505,7 +557,10 @@ def aducePlaylist(s):
 					break
 				prima += b
 			flux = CuInceput(prima, f)
-			if prima.lstrip(b"\xef\xbb\xbf \t\r\n").startswith((b"#NAME", b"#SERVICE")):
+			if prima.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"["):
+				b = flux.read(MAX_LISTA + 1)
+				canale, info = canaleDinLineup(b, filtru)
+			elif prima.lstrip(b"\xef\xbb\xbf \t\r\n").startswith((b"#NAME", b"#SERVICE")):
 				b = flux.read(MAX_LISTA + 1)
 				if len(b) > MAX_LISTA:
 					raise EroareIptv(E_PREA_MARE)
@@ -595,7 +650,7 @@ def _stareCont(s):
 	return None
 
 
-# 0.7.5 (IPI): starea contului Xtream aratata omului (Screens/IptvSetup.py, web /api/iptv-cont). Se cere NUMAI cand omul deschide IPTV
+# 0.7.5 (IPI): starea contului Xtream aratata omului (Screens/IptvSetup.py, web /api/iptv-account). Se cere NUMAI cand omul deschide IPTV
 # pe televizor sau in web (config.usage.hds_iptv_cont), niciodata in fundal; raspunsul se tine minte un minut pe sursa.
 T_CONT_ACTIV = N_("Contul e activ până la %s (%s).")
 T_CONT_ACTIV_FARA_DATA = N_("Contul e activ, fără dată de expirare.")
@@ -927,7 +982,7 @@ def xtreamAdresa(s, cheie):
 
 # ------------------------------------------------------------------ arhiva (0.7.5, IPI): emisiunile trecute ale canalelor Xtream
 # Furnizorul tine o arhiva pe canalele cu tv_archive=1 (tv_archive_duration zile). Lista emisiunilor din arhiva se cere NUMAI cand omul
-# deschide „Emisiunile trecute” (Screens/HdsIptvArhiva.py, web /api/iptv-arhiva), pe un fir: get_simple_data_table da emisiunile cu
+# deschide „Emisiunile trecute” (Screens/HdsIptvArhiva.py, web /api/iptv-archive), pe un fir: get_simple_data_table da emisiunile cu
 # has_archive=1. O emisiune se reda prin releu (Components/HdsIptvAdrese.py) cu cheia a<id>-<AAAALLZZHHMM>-<minute>; adresa adevarata
 # (/timeshift/...) o face xtreamAdresa, cu ora de inceput SCRISA DE SERVER (campul „start”, ora lui), nu socotita pe receptor: altfel o
 # zona orara diferita muta emisiunea. Parola nu intra in referinta. Optional: config.usage.hds_iptv_arhiva (Da din fabrica).
@@ -1504,7 +1559,16 @@ def verificaOptiuni(date, veche=None):
 	piconuri = date.get("piconuri", veche.get("piconuri") is True)
 	if player not in I.PLAYERE or str(piconuri).lower() not in ("true", "false", "1", "0"):
 		return None, E_OPTIUNI
-	return {"player": player, "piconuri": str(piconuri).lower() in ("true", "1")}, None
+	epg = date.get("epg_personal", veche.get("epg_personal", ""))
+	if not isinstance(epg, str):
+		return None, N_("Scrie o adresă HTTP sau HTTPS pentru ghidul XMLTV.")
+	epg = epg.strip()
+	if epg and (not epg.lower().startswith(("http://", "https://")) or I.adresaListaBuna(epg) is None):
+		return None, N_("Scrie o adresă HTTP sau HTTPS pentru ghidul XMLTV.")
+	rez = {"player": player, "piconuri": str(piconuri).lower() in ("true", "1")}
+	if "epg_personal" in date or "epg_personal" in veche:
+		rez["epg_personal"] = epg
+	return rez, None
 
 
 def salveazaOptiuni(sursa_id, date):
@@ -1514,7 +1578,11 @@ def salveazaOptiuni(sursa_id, date):
 	optiuni, eroare = verificaOptiuni(date, s)
 	if eroare:
 		return eroare
+	epg_schimbat = s.get("epg_personal", "") != optiuni.get("epg_personal", "")
 	s = I.actualizeazaSursa(sursa_id, **optiuni)
+	if epg_schimbat:
+		from Components import HdsIptvEpg
+		HdsIptvEpg.cere(s)
 	from Components import HdsIptvLucru as L
 	L.cere(L._REFACERE, din_nou=True)
 	cerePiconuri(s)

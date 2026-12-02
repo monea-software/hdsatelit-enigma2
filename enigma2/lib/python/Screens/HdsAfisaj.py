@@ -180,6 +180,8 @@ def setariDisponibile():
 		k = [c[0] for c in SETARILE].index("luminozitate_noapte") + 1
 		comune = SETARILE[:k] + ((LUMINA_ASTEPTARE, "Luminozitatea în așteptare (0-10)", alegeriLuminaAsteptare),) + \
 			SETARILE[k:]
+	if getattr(A, "monocromDisponibil", lambda: False)():
+		comune = comune + (("mono_hds", "Tema HD Satelit pe afișajul monocrom", A.alegeriMonocrom),)
 	if getattr(A, "esteColor", lambda: False)():
 		return comune + tuple((k, e, getattr(A, a)) for k, e, a in SETARI_COLOR) + leduri
 	return comune + leduri
@@ -446,7 +448,7 @@ class Lucru(object):
 		self.lista = A.citesteLista(c.lista.value)
 		self.evenimente = A.citesteEvenimente(c.evenimente.value)
 		self.asteptare = c.asteptare.value
-		self.setari = dict((k, A.stare().get("tema_afisaj", "") if k == "tema_afisaj" else
+		self.setari = dict((k, A.stare().get(k, "") if k in ("tema_afisaj", "mono_hds") else
 			str(luminaAsteptare().value) if k == LUMINA_ASTEPTARE else getattr(c, k).value)
 			for k, _e, _a in setariDisponibile())
 		self.personaj = dict((k, getattr(c, k).value) for k in P.CHEI)

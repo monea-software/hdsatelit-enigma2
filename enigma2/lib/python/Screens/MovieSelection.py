@@ -238,6 +238,7 @@ class MovieContextMenu(Screen):
 
 		menu = [(_("delete..."), self.delete)]
 		menu.append((_("Mută"), boundFunction(self.dinLista, csel.mutaFilm)))
+		menu.append((_("Formatele fișierelor"), self.formateFisiere))
 		menu.extend([(p.description, boundFunction(self.execPlugin, p)) for p in plugins.getPlugins(PluginDescriptor.WHERE_MOVIELIST)])
 
 		if config.movielist.moviesort.value == MovieList.SORT_ALPHANUMERIC:
@@ -266,6 +267,10 @@ class MovieContextMenu(Screen):
 
 	def okbuttonClick(self):
 		self["menu"].getCurrent()[1]()
+
+	def formateFisiere(self):
+		from Components.HdsFilmRedare import ajutorFormate
+		self.session.open(MessageBox, ajutorFormate(), MessageBox.TYPE_INFO)
 
 	def cancelClick(self):
 		self.close(False)

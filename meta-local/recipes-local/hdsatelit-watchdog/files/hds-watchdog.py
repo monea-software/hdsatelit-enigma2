@@ -429,7 +429,10 @@ SERVICII_INTERVAL_S = 60     # o privire in /proc si o conexiune la un soclu loc
 SERVICII_PORNIRE_S = 180     # dupa pornirea receptorului: pana atunci serviciile le porneste rc5 (S02dbus-1, S21, S22)
 SERVICII_RC_MAX_S = 900      # r16: cat ruleaza rc/rcS se asteapta, dar nu mai mult de atat de la pornire (rc agatat)
 SERVICII_CONFIRMARI = 3      # soclul D-Bus refuzat de atatea ori la rand, cu procesul inca acolo
-SERVICII_MAX_ORA = 3         # porniri ale aceluiasi serviciu in ultima ora
+SERVICII_MAX_ORA = 3         # incercari rapide in ora curenta, apoi pauza SERVICII_REINCERCARE_S
+SERVICII_REINCERCARE_S = 300 # dupa primele trei incercari: pauza scurta, fara abandon pana la ora urmatoare
+SERVICII_PREGATESTE = os.environ.get("HDS_WATCHDOG_SERVICII_PREGATESTE", "/usr/bin/hds-servicii-pregateste")
+_srv_in_asteptare = {}
 SERVICII_TIMEOUT_S = 10      # scriptul de pornire (dbus-1 se desprinde singur cu --fork, avahi cu -D, numele local
                               # porneste un proces in fundal: toate ies sub o secunda); mult sub pragul HW de 60 s
 SERVICII_SOCLU_S = 2.0       # conexiunea de proba la soclul D-Bus
@@ -483,6 +486,9 @@ TIMEOUT_OPRIRE_S = (3600, 1800, 1200, 900, 600, 420, 300, 240, 180, 120)
 
 _tracking = {}          # (pid, tid) -> (wchan, numaratoarea la rand, schimbarile de context sau None)
 _running = True
+_io_oprire = None
+IO_OPRIRE_S = 30
+IO_WCHAN = ("sleep_on_page_killable", "__lock_page_killable", "wait_on_page_bit_killable")
 
 
 def log(msg):
@@ -1195,10 +1201,11 @@ def cere_stivele(pid, anunta=True, oprire=True):
     blocat). Partea noua se copiaza in CRASH_LOG_DIR/enigma2-stive-<data>.txt, cu ultimele CRASH_LOG_PASTRATE pastrate.
     -> calea copiei sau None. anunta=False: apelantul scrie randul cu motivul. Nu arunca."""
     global _ultimul_nucleu
+    # inainte de cerere si de semnal (semnalul scoate firele din apelul in care stau): ce vede nucleul la fiecare fir
+    nucleu, _ultimul_nucleu = fire_in_nucleu(pid, PROC_DIR)
+    salveaza_context_proces(pid, "stive cerute; oprire=%s" % bool(oprire))
     if not _prinde_semnalul(pid, STIVE_SEMNAL):
         return None
-    # inainte de cerere si de semnal (semnalul scoate firele din apelul in care stau): ce vede nucleul la fiecare fir
-    nucleu, _ultimul_nucleu = fire_in_nucleu(pid)
     inainte = max(_marime(STIVE_PATH), 0)
     semn = "%d" % int(time.monotonic() * 1000)
     trimisa = _trimite_cererea_stivelor(pid, semn)
@@ -1320,6 +1327,86 @@ def fire_in_nucleu(pid, radacina="/proc"):
         if tid == pid:
             principal = "stare=%s wchan=%s apel=%s" % (stare, wchan, apel)
     return "\n".join(randuri), principal
+
+
+def salveaza_context_proces(pid, motiv, dosar=None):
+    """Stivele din /proc si dispozitivele asteptate, chiar fara Python sau /dev/kmsg."""
+    dosar = dosar or CRASH_LOG_DIR
+    text, _principal = fire_in_nucleu(pid, PROC_DIR)
+    if not text:
+        return None
+    parti = ["motiv: %s\n== firele vazute de nucleu\n%s" % (motiv, text[:16384])]
+    try:
+        fire = sorted(int(x) for x in os.listdir("%s/%d/task" % (PROC_DIR, pid)) if x.isdigit())
+        fire = ([pid] if pid in fire else []) + [tid for tid in fire if tid != pid]
+        buget = 24576
+        for tid in fire[:16]:
+            baza = "%s/%d/task/%d/" % (PROC_DIR, pid, tid)
+            stiva = _citeste_scurt(baza + "stack", min(8192, buget)) if buget > 0 else ""
+            if stiva:
+                parti.append("== stiva nucleului tid=%d\n%s" % (tid, stiva))
+                buget -= len(stiva)
+        parti.append("== memorie\n" + _citeste_scurt(os.path.join(PROC_DIR, "meminfo"), 4096))
+        os.makedirs(dosar, exist_ok=True)
+        cale = os.path.join(dosar, "enigma2-stive-%s-%d-nucleu.txt" % (time.strftime("%Y%m%d-%H%M%S"), pid))
+        with open(cale, "w", encoding="utf-8") as f:
+            f.write("\n".join(parti) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        vechi = sorted(n for n in os.listdir(dosar) if n.startswith(STIVE_PREFIX) and n.endswith("-nucleu.txt"))
+        for nume in vechi[:-CRASH_LOG_PASTRATE]:
+            try:
+                os.remove(os.path.join(dosar, nume))
+            except OSError:
+                pass
+        return cale
+    except OSError:
+        return None
+
+
+def recuperare_io(acum, sanatos, pids, opkg=False):
+    """O asteptare killable confirmata primeste o sansa fara resetarea placii."""
+    global _io_oprire, _sigterm
+    if _io_oprire is not None:
+        pid, pornire, cand = _io_oprire
+        if pid not in pids or citeste_pornirea_enigma2(pid) != pornire:
+            log("recuperare I/O: procesul vechi a iesit; placa nu a fost repornita")
+            _io_oprire = None
+            return False
+        # Un SIGKILL trimis ramane in asteptare chiar daca firul si-a schimbat wchan-ul.
+        if acum - cand < IO_OPRIRE_S:
+            return True
+        return False
+    if sanatos or opkg:
+        return False
+    for pid in pids:
+        if read_proc_state(pid, pid) != ("D", _tracking.get((pid, pid), (None,))[0]):
+            continue
+        wchan, numar, _schimbari = _tracking.get((pid, pid), (None, 0, None))
+        if wchan not in IO_WCHAN or numar < CONFIRM_HANG_CHECKS:
+            continue
+        pornire = citeste_pornirea_enigma2(pid)
+        if pornire is None:
+            continue
+        # Fara semnul corelat, enigma2.sh ar numara 137 drept o cadere a temei.
+        if not scrie_semn_oprire(pid, sigkill=True, motiv="blocaj-moale"):
+            continue
+        salveaza_context_proces(pid, "asteptare I/O killable: %s" % wchan)
+        scrie_jurnal_caderi("recuperare I/O: enigma2 pid=%d in %s; SIGKILL inainte de repornirea placii" % (pid, wchan))
+        # Scrierea contextului poate dura. Procesul care a plecat intre timp nu
+        # mai cere reset, iar un numar PID refolosit nu trebuie semnalizat.
+        if citeste_pornirea_enigma2(pid) != pornire or not proces_enigma2_viu(pid):
+            return True
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError as e:
+            if e.errno == errno.ESRCH:
+                return True
+            continue
+        _io_oprire = (pid, pornire, acum)
+        _sigterm = (pid, float("inf"))
+        return True
+    return False
 
 
 def uptime_secunde():
@@ -1713,6 +1800,9 @@ def salveaza_firele_blocate(reason, kmsg=None, dosar=None, sysrq=None):
     sysrq = sysrq or SYSRQ_TRIGGER_PATH
     termen = time.time() + BLOCAJ_TERMEN_S
     fd = None
+    context, stive = [], []
+    for pid in find_target_pids(TARGET_PROCESS):
+        salveaza_context_proces(pid, reason, dosar)
     try:
         fd = os.open(kmsg, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
         context = _kmsg_randuri(_kmsg_citeste(fd, termen - BLOCAJ_ASTEPTARE_S - 0.5))[-BLOCAJ_CONTEXT:]
@@ -1725,7 +1815,8 @@ def salveaza_firele_blocate(reason, kmsg=None, dosar=None, sysrq=None):
         stive = _kmsg_randuri(_kmsg_citeste(fd, termen))
     except OSError as e:
         log("jurnalul nucleului nu se poate citi pentru stivele firelor blocate: %s" % e)
-        return None
+        context = randuri_mesaje("kernel:")
+        stive = ["/dev/kmsg indisponibil; context din messages; stivele /proc sunt pastrate separat"]
     finally:
         if fd is not None:
             try:
@@ -2705,7 +2796,7 @@ def hotarare_servicii(stari, uptime_s, refuzuri, porniri, acum, rc_ruleaza=False
 
     def poate(cheie):
         recente = [t for t in porniri.get(cheie, []) if acum - t < 3600]
-        return len(recente) < SERVICII_MAX_ORA
+        return len(recente) < SERVICII_MAX_ORA or acum - max(recente) >= SERVICII_REINCERCARE_S
 
     dbus = stari.get("dbus") or {}
     dbus_bun = True
@@ -2765,8 +2856,8 @@ def hotarare_servicii(stari, uptime_s, refuzuri, porniri, acum, rc_ruleaza=False
         de_pornit = de_pornit[:1]
     elif limitate:
         stare = "esec"
-        detaliu = "cazute: %s; pornite de %d ori in ultima ora, nu mai incerc pana trece ora" % (
-            ", ".join(limitate), SERVICII_MAX_ORA)
+        detaliu = "cazute: %s; incercarile rapide s-au terminat, reincerc la %d s" % (
+            ", ".join(limitate), SERVICII_REINCERCARE_S)
     elif cazute or (not dbus_bun):
         stare = "esec" if cazute else "ok"
         detaliu = ("cazute: %s (fara D-Bus nu se pot porni)" % ", ".join(cazute)) if cazute else \
@@ -2778,7 +2869,7 @@ def hotarare_servicii(stari, uptime_s, refuzuri, porniri, acum, rc_ruleaza=False
     return de_pornit, refuzuri, stare, detaliu
 
 
-def _porneste_serviciul(script, actiune):
+def _ruleaza_script_serviciu(argumente):
     """Ruleaza /etc/init.d/<script> <actiune>. -> (pornit, cod): pornit False cand nu s-a rulat nimic (un script de
     data trecuta e tot agatat sau programul nu a pornit).
 
@@ -2790,9 +2881,8 @@ def _porneste_serviciul(script, actiune):
             _srv_copii_blocati.remove(copil)
     if _srv_copii_blocati:
         return False, "script de data trecuta tot agatat (pid %d)" % _srv_copii_blocati[0].pid
-    cale = os.path.join(INIT_DIR, script)
     try:
-        copil = subprocess.Popen([cale, actiune], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        copil = subprocess.Popen(argumente, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL)
     except OSError as e:
         return False, "eroare: %s" % e
@@ -2808,6 +2898,36 @@ def _porneste_serviciul(script, actiune):
         except subprocess.TimeoutExpired:
             _srv_copii_blocati.append(copil)  # stare D: poll() la verificarile urmatoare
         return True, "timp depasit (%ds)" % SERVICII_TIMEOUT_S
+
+
+def curata_pid_serviciu(cheie):
+    """Un pid mort sau refolosit nu trebuie sa pacaleasca avahi-daemon -c."""
+    if cheie != "avahi" or _procese_cu_numele("avahi-daemon"):
+        return
+    for cale in AVAHI_PID:
+        try:
+            with open(cale) as f:
+                continut = f.read(64)
+            if _procese_cu_numele("avahi-daemon"):
+                return
+            with open(cale) as f:
+                if f.read(64) != continut:
+                    continue
+            os.unlink(cale)
+            jurnal_servicii("avahi: fisierul pid fara demon viu a fost retras")
+        except OSError:
+            pass
+
+
+def _porneste_serviciul(script, actiune):
+    cheie = {"dbus-1": "dbus", "avahi-daemon": "avahi"}.get(script)
+    if cheie and os.path.isfile(SERVICII_PREGATESTE):
+        pornit, cod = _ruleaza_script_serviciu([SERVICII_PREGATESTE, cheie])
+        if not pornit or cod != 0:
+            return pornit, "pregatirea %s: %s" % (cheie, cod)
+    if cheie:
+        curata_pid_serviciu(cheie)
+    return _ruleaza_script_serviciu([os.path.join(INIT_DIR, script), actiune])
 
 
 def jurnal_servicii(text):
@@ -2857,6 +2977,8 @@ def motiv_lipsa(cheie, uptime=None):
     try:
         if cheie == "avahi":
             cai, cuvant = AVAHI_PID, "avahi-daemon"
+        elif cheie == "dbus":
+            cai, cuvant = (os.path.join(os.path.dirname(c), "pid") for c in DBUS_SOCLURI), "dbus-daemon"
         else:
             cai, cuvant = (NUME_LOCAL_PID,), "hds-nume-local"
         parti = ["uptime=%s" % ("%ds" % uptime if uptime is not None else "?")]
@@ -2950,6 +3072,17 @@ def pas_servicii(acum):
     la schimbarea starii. Intoarce starea (servicii, detaliu, ora)."""
     global _srv_refuzuri, _srv_stare, _srv_reporniri, _srv_anuntat, _srv_lipsa, _srv_motiv_scris
     stari = citeste_servicii()
+    for cheie, (script, actiune, cod) in list(_srv_in_asteptare.items()):
+        d = stari.get(cheie) or {}
+        if d.get("proces") and d.get("raspunde"):
+            _srv_reporniri += 1
+            _srv_stare = (_srv_stare[0], _srv_stare[1], int(time.time()))
+            jurnal_servicii("%s cazut; pornit din nou de paznic (%s %s, cod %s; proces confirmat)" %
+                            (cheie, script, actiune, cod))
+        else:
+            jurnal_servicii("%s: comanda %s %s a dat %s, dar serviciul nu merge; %s" %
+                            (cheie, script, actiune, cod, motiv_lipsa(cheie, uptime_secunde())))
+        del _srv_in_asteptare[cheie]
     uptime = uptime_secunde()
     # r16: rc citit numai dupa SERVICII_PORNIRE_S si pana la SERVICII_RC_MAX_S (dupa aceea nu mai conteaza)
     rc = uptime is not None and SERVICII_PORNIRE_S <= uptime < SERVICII_RC_MAX_S and rc_in_lucru()
@@ -2961,6 +3094,10 @@ def pas_servicii(acum):
     # r17: cazute = fara proces si acum, si la verificarea de dinainte (ca in hotarare_servicii); o data pe cadere,
     # inaintea randului pornirii, de ce lipseste
     cazute = _srv_lipsa & lipsa_inainte
+    if not rc and (uptime is None or uptime >= SERVICII_PORNIRE_S):
+        dbus = stari.get("dbus") or {}
+        if dbus.get("instalat") and (not dbus.get("proces") or not dbus.get("raspunde")):
+            cazute.add("dbus")
     for cheie in sorted(cazute - _srv_motiv_scris):
         motiv = motiv_lipsa(cheie, uptime)
         log("servicii: %s cazut, de ce: %s" % (cheie, motiv))
@@ -2973,9 +3110,12 @@ def pas_servicii(acum):
         if pornit:
             _srv_porniri.setdefault(cheie, []).append(acum)
             _srv_porniri[cheie] = [t for t in _srv_porniri[cheie] if acum - t < 3600]
-            _srv_reporniri += 1
             log("servicii: %s cazut, %s %s -> %s" % (cheie, script, actiune, cod))
-            jurnal_servicii("%s cazut; pornit din nou de paznic (%s %s, cod %s)" % (cheie, script, actiune, cod))
+            _srv_in_asteptare[cheie] = (script, actiune, cod)
+            jurnal_servicii("%s cazut; comanda de recuperare trimisa (%s %s, cod %s); verific procesul la trecerea urmatoare" %
+                            (cheie, script, actiune, cod))
+            detaliu = "%s: comanda de recuperare a dat %s; procesul se verifica din nou" % (cheie, cod)
+            stare = "esec"  # Ecranul si web-ul nu anunta serviciul ca mergand inainte de confirmare.
         else:
             log("servicii: %s cazut, nu pornesc acum: %s" % (cheie, cod))
             jurnal_servicii("%s cazut; nu l-am pornit acum: %s" % (cheie, cod))
@@ -3010,6 +3150,52 @@ def pas_servicii(acum):
 URMA_TACERE_S = 45
 URMA_MOSTRA_S = 30
 _urma = {"cheie": None, "mostra": None, "mostra_cheie": None}
+URMA_SISTEM_PATH = os.environ.get("HDS_WATCHDOG_URMA_SISTEM", "/home/root/logs/.hds-inainte-oprire")
+URMA_SISTEM_INTERVAL_S = 60
+_urma_sistem_la = 0.0
+_urma_sistem_lacat = _thread.allocate_lock()
+
+
+def _scrie_urma_sistem(acum, pid, bataie):
+    """O singura scriere in fundal; niciun fir nou cat discul nu raspunde."""
+    try:
+        boot = _citeste_scurt(os.path.join(PROC_DIR, "sys/kernel/random/boot_id"), 64)
+        nucleu, principal = fire_in_nucleu(pid, PROC_DIR) if pid else ("", "")
+        parti = ["boot=%s\nuptime=%.1f\npid=%s" % (boot, acum, pid or "absent")]
+        if bataie and bataie.get("pid") == pid:
+            parti.append("bataie_veche=%.1fs\nocupat=%s" % (max(0, acum - bataie["bataie"]), bataie.get("ocupat", [])))
+        parti.append("firul principal: " + principal)
+        parti.append("== memorie\n" + _citeste_scurt(os.path.join(PROC_DIR, "meminfo"), 4096))
+        parti.append("== presiunea I/O\n" + _citeste_scurt(os.path.join(PROC_DIR, "pressure/io"), 1024))
+        parti.append("== fire\n" + nucleu)
+        # Numai erorile nucleului, fara adresele fluxurilor sau liniile comenzilor.
+        mesaje = randuri_mesaje("kernel:")
+        parti.append("== ultimele mesaje ale nucleului\n" + "\n".join(mesaje))
+        text = "\n".join(parti)[:16384] + "\n"
+        nou = URMA_SISTEM_PATH + ".nou"
+        os.makedirs(os.path.dirname(URMA_SISTEM_PATH), exist_ok=True)
+        with open(nou, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(nou, URMA_SISTEM_PATH)
+    except Exception:
+        pass
+    finally:
+        _urma_sistem_lacat.release()
+
+
+def pas_urma_sistem(acum, pid, bataie):
+    global _urma_sistem_la
+    if acum < _urma_sistem_la or not _urma_sistem_lacat.acquire(False):
+        return False
+    _urma_sistem_la = acum + URMA_SISTEM_INTERVAL_S
+    try:
+        _thread.start_new_thread(_scrie_urma_sistem, (acum, pid, dict(bataie) if bataie else None))
+    except Exception:
+        _urma_sistem_lacat.release()
+        return False
+    return True
 
 
 def cpu_procese(radacina=None):
@@ -3157,6 +3343,9 @@ def un_pas(fd, confirmed, urmatoarea_netguard):
     # lung, ca la scanare (05.10.2026 12:52: un minut in driver la trecerea pe 36,0E a dat repornirea dura)
     lung = bool(motive) or culegere_de_noapte() or bool(opkg)
     healthy, detail = check_health(CONFIRM_HANG_CHECKS_OCUPAT if lung else CONFIRM_HANG_CHECKS, pids)
+    io_asteapta = recuperare_io(acum, healthy, pids, opkg=bool(opkg)) if not confirmed else False
+    if io_asteapta:
+        healthy, detail = True, "astept iesirea interfetei dupa intreruperea I/O, fara resetarea placii"
     if healthy and not confirmed:
         # gardat si pe `not confirmed`, nu doar pe `healthy` (bug gasit 21.09.2026, verificare
         # adversariala separata): fara asta, daca sysrq esueaza sa reporneasca efectiv (ambele
@@ -3165,6 +3354,7 @@ def un_pas(fd, confirmed, urmatoarea_netguard):
         # expira oricum) s-ar fi dezactivat tacit. Odata confirmat, NU mai hranim niciodata, orice
         # ar arata `check_health()` dupa -- exact ce zicea deja comentariul de mai jos, acum si in cod.
         pet(fd)
+        pas_urma_sistem(acum, pid_enigma2, proprie)
     elif not confirmed:
         confirmed = True
         log(detail)

@@ -2,17 +2,17 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Pagina web "Despre film", http://hdsatelit.local/despre-film: perechea ecranului Screens/HdsDespreFilm.py (regula din
+# Pagina web "Despre film", http://hdsatelit.local/about-movie: perechea ecranului Screens/HdsDespreFilm.py (regula din
 # 24.09.2026). Aceeasi fisa (afisul, titlul, anul, genul, durata, notele, descrierea, regia, actorii), pentru emisiunea de
 # pe televizor sau pentru un titlu scris de om. Datele: Components/HdsDespreFilm.py (Wikidata si Wikipedia, fara cheie).
 #
-#   GET /api/despre-film-acum                      fisa emisiunii de acum de pe canalul de pe televizor
-#   GET /api/despre-film?titlu=&an=                fisa unui titlu scris (anul ajuta cand sunt mai multe filme)
-#   GET /api/despre-film-alege?qid=&titlu=&an=     fisa filmului ales din lista (cand nu e sigur care e)
-#   GET /api/despre-film-afis?f=<nume>.jpg         afisul, numai din dosarul afiselor (CSP-ul paginilor: img-src 'self')
-#   GET /api/despre-film-alege?tmdb=&titlu=&an=    la fel, pentru un film gasit numai in TMDB (cu cheia omului)
-#   GET  /api/despre-film-cheie                    cheia TMDB a omului: daca e pusa si ultimele 4 semne, niciodata cheia
-#   POST /api/despre-film-cheie  (corp: cheie=)    pune cheia (verificata la TMDB; o cheie refuzata nu se scrie); goala = sterge
+#   GET /api/about-movie-now                      fisa emisiunii de acum de pe canalul de pe televizor
+#   GET /api/about-movie?titlu=&an=                fisa unui titlu scris (anul ajuta cand sunt mai multe filme)
+#   GET /api/about-movie-select?qid=&titlu=&an=     fisa filmului ales din lista (cand nu e sigur care e)
+#   GET /api/about-movie-display?f=<nume>.jpg         afisul, numai din dosarul afiselor (CSP-ul paginilor: img-src 'self')
+#   GET /api/about-movie-select?tmdb=&titlu=&an=    la fel, pentru un film gasit numai in TMDB (cu cheia omului)
+#   GET  /api/about-movie-key                    cheia TMDB a omului: daca e pusa si ultimele 4 semne, niciodata cheia
+#   POST /api/about-movie-key  (corp: cheie=)    pune cheia (verificata la TMDB; o cheie refuzata nu se scrie); goala = sterge
 # TMDB (INB, 15.11.2026): a doua sursa, numai cu cheia omului (Components/HdsDespreFilm.py, partea TMDB).
 
 import os
@@ -198,8 +198,28 @@ def rute(baza, resource):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"despre-film-acum": AcumResource(), b"despre-film": TitluResource(), b"despre-film-alege": AlegeResource(),
-		b"despre-film-afis": AfisResource(), b"despre-film-cheie": CheieResource()}, PaginaResource()
+	class PosterResource(baza):
+		def render_GET(self, request):
+			from Components import HdsPostere as P
+			if not P.activ():
+				return self._raspunde(request, {"result": True, "afis": ""})
+			D = _D()
+			info = D.dinText(_arg(request, b"titlu"), _arg(request, b"scurta"), _arg(request, b"lunga"))
+			viu = [True]
+			request.notifyFinish().addErrback(lambda _e: viu.__setitem__(0, False))
+			def gata(rez):
+				if not viu[0]:
+					return
+				ocupat = rez is None
+				rez = rez if isinstance(rez, dict) else {}
+				corp = self._raspunde(request, {"result": True, "in_lucru": ocupat, "afis": os.path.basename(rez.get("cale") or ""), "surse": rez.get("surse", "")})
+				request.write(corp)
+				request.finish()
+			D.Cautare(gata).porneste(P.cauta, info)
+			return NOT_DONE_YET
+
+	return {b"about-movie-now": AcumResource(), b"about-movie": TitluResource(), b"about-movie-select": AlegeResource(),
+		b"about-movie-display": AfisResource(), b"about-movie-key": CheieResource(), b"poster": PosterResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -307,7 +327,7 @@ function arata(d){
   var l=el("lista");l.textContent="";
   d.candidati.forEach(function(c){var b=document.createElement("button");b.type="button";b.textContent=c.text;
    var ales=c.qid?("qid="+encodeURIComponent(c.qid)):("tmdb="+encodeURIComponent(c.tmdb));
-   b.addEventListener("click",function(){porneste("/api/despre-film-alege?"+ales+"&titlu="+encodeURIComponent(c.titlu)+"&an="+(c.an||""));});
+   b.addEventListener("click",function(){porneste("/api/about-movie-select?"+ales+"&titlu="+encodeURIComponent(c.titlu)+"&an="+(c.an||""));});
    l.appendChild(b);});
   l.hidden=false;return;
  }
@@ -321,31 +341,31 @@ function arata(d){
  el("f-actori").textContent=f.actori.length?("Cu: "+f.actori.join(", ")):"";
  el("f-surse").textContent="Sursa: "+f.surse.join(", ");
  var at=el("f-atribuire");at.textContent=f.atribuire||"";at.hidden=!f.atribuire;
- var a=el("afis");if(f.afis){a.src=adresa("/api/despre-film-afis?f="+encodeURIComponent(f.afis));a.hidden=false;}else{a.hidden=true;}
+ var a=el("afis");if(f.afis){a.src=adresa("/api/about-movie-display?f="+encodeURIComponent(f.afis));a.hidden=false;}else{a.hidden=true;}
  el("fisa").hidden=false;
 }
 async function porneste(cale){
  mesaj("Caut filmul în Wikidata și Wikipedia...",false);
  try{arata(await cere(cale));}catch(e){mesaj(eroare(e),true);}
 }
-el("acum").addEventListener("click",function(){porneste("/api/despre-film-acum");});
+el("acum").addEventListener("click",function(){porneste("/api/about-movie-now");});
 el("cauta").addEventListener("submit",function(ev){ev.preventDefault();var t=el("titlu").value.trim();
  if(!t){mesaj("Scrie titlul filmului.",true);return;}
- porneste("/api/despre-film?titlu="+encodeURIComponent(t)+"&an="+encodeURIComponent(el("an").value.trim()));});
+ porneste("/api/about-movie?titlu="+encodeURIComponent(t)+"&an="+encodeURIComponent(el("an").value.trim()));});
 function stareCheie(d){
  el("cheie-stare").textContent=d.text||"";el("cheie-sterge").hidden=!d.pusa;
 }
 async function trimiteCheie(valoare){
  var corp=new URLSearchParams();corp.set("cheie",valoare);
- try{var d=await cere("/api/despre-film-cheie",corp);stareCheie(d);el("cheie").value="";mesaj(d.message||"",false);
-  porneste("/api/despre-film-acum");}
+ try{var d=await cere("/api/about-movie-key",corp);stareCheie(d);el("cheie").value="";mesaj(d.message||"",false);
+  porneste("/api/about-movie-now");}
  catch(e){mesaj(eroare(e),true);}
 }
 el("cheie-form").addEventListener("submit",function(ev){ev.preventDefault();var v=el("cheie").value.trim();
  if(!v){mesaj("Scrie cheia sau apasă Șterge cheia.",true);return;}trimiteCheie(v);});
 el("cheie-sterge").addEventListener("click",function(){trimiteCheie("");});
-cere("/api/despre-film-cheie").then(stareCheie).catch(function(){});
-porneste("/api/despre-film-acum");
+cere("/api/about-movie-key").then(stareCheie).catch(function(){});
+porneste("/api/about-movie-now");
 </script>
 </body>
 </html>"""

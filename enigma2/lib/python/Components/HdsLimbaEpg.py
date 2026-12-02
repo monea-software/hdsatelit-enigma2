@@ -16,7 +16,7 @@
 # Emisiunea de acum de pe bara canalului privit se schimba la urmatoarea actualizare trimisa de canal.
 # Fara traducere: textul e cel trimis de canal. Daca un canal trimite o emisiune numai in maghiara, ramane in maghiara
 # (traducerea automata a ghidului e in Components/HdsTraducereEpg.py, separata).
-# In web: aceleasi doua randuri, pe pagina generica /setari?id=usage (din data/setup.xml).
+# In web: aceleasi doua randuri, pe pagina generica /settings?id=usage (din data/setup.xml).
 # Modulul nu importa nimic din enigma la incarcare (probele de pe PC: teste/test_limba_epg_sz_074.py).
 
 # (coduri ISO 639-2, numele limbii ca in lista limbilor meniului, deci deja tradus)

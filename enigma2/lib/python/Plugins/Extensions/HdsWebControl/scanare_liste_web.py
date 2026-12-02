@@ -11,8 +11,8 @@
 # când imaginea are pachete, rândul lui spune că se deschide de pe televizor.
 #
 # Rute (poarta comuna a HdsJsonResource):
-#   GET  /api/liste-implicite      textul, rândurile (cheia, textul, explicația, pagina web)
-#   GET  /liste-implicite          pagina
+#   GET  /api/lists-defaults      textul, rândurile (cheia, textul, explicația, pagina web)
+#   GET  /lists-defaults          pagina
 #
 # FIRUL: render_GET rulează pe firul enigma2; citește cel mult câteva fișiere .info mici. Fișierul nu importă nimic din
 # enigma2 la încărcare: probele de pe PC dau modulul lor (M).
@@ -36,7 +36,7 @@ def _m(M=None):
 
 
 def stare(M=None):
-	"""GET /api/liste-implicite."""
+	"""GET /api/lists-defaults."""
 	M = _m(M)
 	cu_liste = M.are_liste()
 	return {
@@ -52,7 +52,7 @@ def rute(baza, resource, M=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/liste-implicite: numai citire."""
+		"""GET /api/lists-defaults: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -61,17 +61,17 @@ def rute(baza, resource, M=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PaginaResource(resource.Resource):
-		"""GET /liste-implicite: pagina."""
+		"""GET /lists-defaults: pagina."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"liste-implicite": StareResource()}, PaginaResource()
+	return {b"lists-defaults": StareResource()}, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /setari-din-copie: reteaua locala, apoi ?token= sau cookie-ul browserului asociat."""
+	"""Aceeasi poarta ca /settings-from-backup: reteaua locala, apoi ?token= sau cookie-ul browserului asociat."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -127,7 +127,7 @@ function adresa(cale){
   if(!CFG.jeton){ return cale; }
   return cale + (cale.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(CFG.jeton);
 }
-fetch(adresa("/api/liste-implicite"), {cache: "no-store", credentials: "same-origin"}).then(function(r){
+fetch(adresa("/api/lists-defaults"), {cache: "no-store", credentials: "same-origin"}).then(function(r){
   if(r.status === 401 && !CFG.jeton){ location.replace("/"); throw new Error("browser deconectat"); }
   return r.json();
 }).then(function(d){

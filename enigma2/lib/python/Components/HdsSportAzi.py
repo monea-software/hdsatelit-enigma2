@@ -10,7 +10,7 @@
   (fotbal, liga, tenis, Formula 1, handbal...). Genul DVB nu e in ghidul nostru, deci dupa nume si cuvinte.
 - Aceeasi emisiune pe mai multe canale (HD, SD, alt operator) apare o data, cu celelalte canale langa.
 - "In direct" dupa cuvintele din titlu sau din textul scurt (live, direct, en vivo, (L)).
-Ecranul: Screens/HdsSportAzi.py; pagina web: /sport-azi (sport_azi_web.py)."""
+Ecranul: Screens/HdsSportAzi.py; pagina web: /sports-today (sport_azi_web.py)."""
 import re
 import time
 

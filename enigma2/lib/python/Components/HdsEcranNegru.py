@@ -253,6 +253,8 @@ DETALII = {
 	FORMAT: N_("nicio pistă video cunoscută în PMT (de exemplu AVS2, VVC sau AV1)"),
 }
 D_ACORDARE = N_("acordarea a eșuat")
+T_REINCEARCA_ACORDAREA = N_("Nu am prins semnalul. Reîncerc automat acordarea, fără să rotesc antena.")
+D_REINCEARCA_SERVICIUL = N_("Reîncerc automat pornirea canalului.")
 D_TUNER_PE = N_("tunerul %s nu recepționează pe %s")
 D_TIP_SERVICIU = N_("tipul serviciului %s, fără piste video și audio")
 D_FURNIZOR = N_("Furnizor: %s")
@@ -325,6 +327,8 @@ def _verdict(cod, d, text=None, fapta=None, detaliu=u"", etichete=None, bare=Fal
 	if bare:
 		v["semnal"] = _procent(d.get("nivel"))
 		v["calitate"] = _procent(d.get("calitate"))
+	if d.get("reincercare_serviciu") and cod in (FARA_TUNER, TUNER_NESETAT, FRECVENTA_GOALA, POST_MUTAT, FARA_PMT, FARA_SEMNAL):
+		v["text"] += u"\n" + _t(D_REINCEARCA_SERVICIUL)
 	return v
 
 
@@ -481,6 +485,8 @@ def analizeaza(d):
 			# antena a avut semnal aici dupa ultima mutare: nu e o eroare, receptorul reacordeaza singur (MOT1)
 			return _verdict(FARA_SEMNAL, d, text=_t(T_SEMNAL_SLAB), titlu=_t(T_SEMNAL_SLAB_TITLU), detaliu=_detaliu(*parti),
 				bare=True)
+		elif d.get("reincercare_acordare"):
+			text = _t(T_REINCEARCA_ACORDAREA)
 		return _verdict(FARA_SEMNAL, d, text=text, detaliu=_detaliu(*parti), bare=True)
 	if prins is False:
 		return None
@@ -514,6 +520,10 @@ def analizeaza(d):
 		detaliu = _detaliu(a["codec"]) if a.get("codec") else _detaliu(_t(DETALII[FORMAT]))
 		return _verdict(FORMAT, d, text=text, fapta=F_ANALIZA, fapta_text=fapta_text, detaliu=detaliu)
 	furnizor = _curat(d.get("furnizor") or u"", 60)
+	pid = (d.get('analiza') or {}).get('diagnostic_pid') or {}
+	if pid.get('stare') in ('pid_lipsa', 'video_lipsa', 'video_prezent') and pid.get('text'):
+		return _verdict(FARA_IMAGINE, d, text=pid['text'], fapta=F_ANALIZA,
+			fapta_text=_t(T_ARATA_ANALIZA), detaliu=_detaliu(_t(D_PISTA_FARA_IMAGINE) % d['video_pid']))
 	if d.get("criptat"):
 		text = _t(T_CRIPTAT_ECM) if (d.get("ecm") or -1) > 0 else _t(TEXTE[CRIPTAT])
 		fapta = None
@@ -527,7 +537,7 @@ def analizeaza(d):
 		if d.get("pasi"):
 			v["pasi"] = list(d["pasi"])
 		return v
-	return _verdict(FARA_IMAGINE, d, fapta=_fapta_cautare(d),
+	return _verdict(FARA_IMAGINE, d, fapta=F_ANALIZA,
 		detaliu=_detaliu(_t(D_PISTA_FARA_IMAGINE) % d["video_pid"]))
 
 
@@ -1348,6 +1358,8 @@ class Urmaritor(object):
 		d["furnizor"] = r.gets("sProvider")
 		stare_dvb = r.geti("sDVBState")
 		d["eroare"] = eroare_acordare(stare_dvb)
+		paza = getattr(nav, "hdsReincercareAcordare", None)
+		d["reincercare_serviciu"] = bool(paza is not None and paza.asteptare_s)
 		if d["eroare"] == E_FARA_PAT:
 			d["t2_criptat"] = t2_releu_criptat(sref)
 			d["t2_porneste"] = t2_releu_porneste(sref)
@@ -1376,6 +1388,7 @@ class Urmaritor(object):
 			d["nivel"] = C.percent16(fe.get("power", -1))
 			d["calitate"] = C.percent16(fe.get("quality", -1))
 			d["stare_tuner"] = C.tuner_state(service, sref)
+			d["reincercare_acordare"] = C.tuner_reincercare(service, sref)
 		tp = r.tp()
 		d["tp_text"] = C.tp_line(tp, d["fel"], True)
 		d["tp_cautare"] = bool(tp) and C.ival(tp, "frequency") > 0

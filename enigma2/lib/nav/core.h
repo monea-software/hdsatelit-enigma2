@@ -12,6 +12,7 @@ class eNavigation: public iObject, public sigc::trackable
 {
 	DECLARE_REF(eNavigation);
 	ePtr<iServiceHandler> m_servicehandler;
+	int m_video_target;
 
 	ePtr<iPlayableService> m_runningService;
 	sigc::signal<void(int)> m_event;
@@ -37,7 +38,7 @@ public:
 	PyObject *getRecordings(bool simulate=false);
 	
 	RESULT pause(int p);
-	eNavigation(iServiceHandler *serviceHandler);
+	eNavigation(iServiceHandler *serviceHandler, int video_target=0);
 	virtual ~eNavigation();
 };
 

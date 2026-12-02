@@ -253,6 +253,7 @@ int eDVBServiceRecord::doPrepare()
 		const char *hds_cine = m_streaming ? "flux (streamserver)"
 			: (m_filename.compare(0, 14, "/proc/self/fd/") == 0 ? "inregistrare intr-o teava (transmisie)" : "inregistrare");
 		hdsurma::Motiv hds_motiv(hds_cine, hds_ref.c_str());
+		m_service_handler.setAccessUsage(m_streaming ? (1u << 7) : (1u << 1));
 		return m_service_handler.tune(m_ref, 0, 0, m_simulate);
 	}
 	return 0;

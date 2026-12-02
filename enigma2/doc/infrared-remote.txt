@@ -1,0 +1,29 @@
+Infrared remote control
+=======================
+
+HD51 / AX HD51 exposes /proc/stb/ir/rc/type for selecting a driver code set.
+The receiver's current code set is retained by default. Nothing is written at
+startup without a saved choice or an interrupted test to recover.
+
+Open Remote controls > Pair a new remote and choose Infrared remote control,
+or use the Infrared remote control entry beside Bluetooth. The same test is
+available at http://hdsatelit.local/infrared and from /telecomenzi.
+Choose Yes and a code set, test, then confirm within 20 seconds using the new
+remote. Without confirmation the previous code set is restored. Choosing No
+tests a return to the original code set. A web confirmation is also available.
+The test is exclusive between TV and web; a stale confirmation cannot retain
+another test. An interrupted test is recovered when the interface restarts.
+
+The backend and interfaces are original implementations. Hardware facts only:
+driver node and code sets 8 (VU+ 0001), 16 (HD51), 18 (Formuler F1/F3/F4),
+20 (Zgemma Star), 21 (Zgemma H2/H3/H5/H7). Public ABI references consulted:
+https://github.com/oe-alliance/remotes/blob/master/remotes.xml
+https://github.com/neutrino-images/ni-neutrino-plugins/tree/master/scripts-lua/plugins/rcu_switcher
+No code, classes, functions, skin assets or remote graphics were copied.
+
+PC probes exercise rollback, restart recovery, saving, driver rejection,
+external changes, unsupported models and the real web handlers. They do not
+prove reception of a physical remote. Integration must verify all five code
+sets on HD51, especially Formuler and Zgemma variants, including POWER,
+EXIT, arrows and OK. These are code-set choices, not arbitrary raw IR learning.
+Bluetooth and USB button learning continue through their existing interfaces.

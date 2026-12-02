@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsPisteCanale - baza pistelor fiecarui canal (limbile, formatul si canalele sunetului, subtitrarile DVB si
-# teletext, teletextul, HbbTV), pentru cautarea de canale (Screens/HdsCautareCanale.py, pagina web /cautare).
+# teletext, teletextul, HbbTV), pentru cautarea de canale (Screens/HdsCautareCanale.py, pagina web /search).
 # Cautarea poate cere canalele cu teletext, subtitrari DVB, o limba a sunetului sau a subtitrarii, HbbTV, un format
 # de sunet (MPEG, AAC, AC3, AC3+, DTS), sunet mono, stereo sau pe mai multe canale si numarul pistelor de sunet.
 #
@@ -1510,7 +1510,7 @@ class CititorTransponder(object):
 # ------------------------------------------------------------------ comutatorul culegerii (setarea)
 # Culegerea putea porni singura la fiecare pornire si citi PMT-ul brut al transponderului din Python, fara nicio
 # oprire. De aceea e o setare, pe televizor
-# (Meniu > Setari > Personalizare, data/setup.xml) si in web (/cautare), cu trei trepte:
+# (Meniu > Setari > Personalizare, data/setup.xml) si in web (/search), cu trei trepte:
 #   „oprita”       nimic nu se citeste singur; „Actualizeaza pistele” (MENU in cautare) merge in continuare;
 #   „canal”        numai canalul privit, prin nucleu (ce stie deja enigma2 din PMT: limbile, subtitrarile, teletextul);
 #   „transponder”  si PMT-ul brut al tuturor canalelor de pe transponder, citit din Python direct din demux (asa se

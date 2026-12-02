@@ -35,7 +35,7 @@
 # motivul. Un pachet pe care feedul nu-l are se tine minte pe disc (LIPSA_FISIER): o zi, fara opkg update la fiecare pornire
 # (0.7.5, vezi REINCERCARE_S). O singura incercare pe pachet si sesiune; cel mult MAX_PE_PLUGIN pachete pentru acelasi plugin; un pachet deja instalat, cu
 # pluginul cazut tot pe el, nu se mai instaleaza (fara bucla). Ce se intampla se vede si in pagina web: motivul din lista pluginurilor
-# care nu se deschid (textStare) si lucrarea in curs din /extensii.
+# care nu se deschid (textStare) si lucrarea in curs din /extensions.
 # Nu importa nimic din enigma la incarcare (probele de pe PC); RADACINA pune un dosar in fata cailor de sistem, numai la probe. Nu arunca.
 import json
 import os
@@ -320,13 +320,24 @@ def cereBiblioteca(biblioteca, cale, nume, cand="program", dupa=None):
 		return None
 
 
+def _bibliotecaPluginDinEroare(eroare, cale):
+	prima = bibliotecaDinEroare(eroare)
+	if prima is not None:
+		return prima
+	if not str(eroare or "").endswith(": undefined symbol: swr_convert"):
+		return None
+	# Un modul media omite DT_NEEDED pentru swresample: dlopen spune simbolul, nu biblioteca.
+	from Components.HdsBiblioteciMedia import necesara
+	return necesara(_c(cale) if cale else "", eroare)
+
+
 def cereBibliotecilePluginului(eroare, cale, nume, cand="incarcare"):
 	"""0.7.8 (CM1): pluginul de la `cale` a cazut fiindca un modul .so al lui nu gaseste o biblioteca. In coada: biblioteca din
 	mesajul lui dlopen (care o spune numai pe prima) si cele care mai lipsesc modulelor .so ale pluginului, cand feedul nostru le
 	are (pachetBiblioteca), fiecare o data, cu randul in jurnal, ca la modulele de acces. Dupa instalare pluginul porneste ca dupa
 	un modul instalat (dupaLucrare). Intoarce primul pachet pus in coada, sau None."""
 	try:
-		prima = bibliotecaDinEroare(eroare)
+		prima = _bibliotecaPluginDinEroare(eroare, cale)
 		if prima is None:
 			return None
 		cale = cale or nume or ""
@@ -401,7 +412,7 @@ def dupaCitire(plugins):
 			modul = e.get("modul") or modulDinEroare(e.get("mesaj"))
 			if modul:
 				cere(ImportError("No module named '%s'" % modul), e.get("path"), e.get("nume"), "incarcare")
-			elif bibliotecaDinEroare(e.get("mesaj")):
+			else:
 				# 0.7.8 (CM1): un modul .so al pluginului fara biblioteca (mesajul lui dlopen, pastrat in erori)
 				cere(ImportError(e.get("mesaj")), e.get("path"), e.get("nume"), "incarcare")
 	except Exception as e:
@@ -432,10 +443,65 @@ def textStare(modul):
 
 # ---------------------------------------------------------------- lucrul, unul odata
 
+_serviciiInCurs = False
+_serviciiPornite = False
+_serviciiOprite = False
+_modulePregatite = False
+
+
+def _opresteServiciilePornirii():
+	global _serviciiOprite
+	_serviciiOprite = True
+
+
+def _incarcaModulePornire():
+	global _serviciiInCurs
+	if _serviciiInCurs:
+		return True
+	try:
+		from twisted.internet import reactor
+	except ImportError:
+		return False
+	_serviciiInCurs = True
+
+	def lucru():
+		# Aceste module proprii nu folosesc enigma2/config la import. Pornirea
+		# lor (ceasurile si evenimentele) se face abia in apelul inapoi.
+		import importlib
+		for nume in ("HdsModuleAcces", "HdsBibliotecaLipsa", "HdsSrvid", "HdsOrdineAcces"):
+			try:
+				importlib.import_module("Components." + nume)
+			except Exception as e:
+				_jurnal("incarcarea %s: %s" % (nume, type(e).__name__))
+		reactor.callFromThread(gata)
+
+	def gata():
+		global _serviciiInCurs, _modulePregatite
+		_serviciiInCurs = False
+		_modulePregatite = True
+		if not _serviciiOprite:
+			porneste(_stare["sesiune"])
+
+	try:
+		reactor.addSystemEventTrigger("before", "shutdown", _opresteServiciilePornirii)
+		reactor.callInThread(lucru)
+	except Exception as e:
+		_serviciiInCurs = False
+		_jurnal("incarcarea serviciilor pe fir: %s" % type(e).__name__)
+	return True
+
+
 def porneste(session):
-	"""Din mytest.py, dupa crearea sesiunii: coada (cererile de la pornire) incepe dupa INTARZIERE_PORNIRE_MS."""
-	_stare["sesiune"] = session
-	_stare["pornit"] = True
+	"""Coada si serviciile dupa sesiune; importurile grele se pregatesc pe fir."""
+	global _serviciiPornite
+	_stare["sesiune"], _stare["pornit"] = session, True
+	if _coada:
+		_programeaza(INTARZIERE_PORNIRE_MS)
+	if _serviciiPornite or _serviciiOprite:
+		return
+	if not _modulePregatite and not RADACINA and _incarcaModulePornire():
+		return
+	_serviciiPornite = True
 	try:
 		# modulul de acces ales care n-a pornit la pornirea receptorului fiindca ii lipseste o biblioteca din feed (0.7.4, P4)
 		from Components import HdsBibliotecaLipsa
@@ -452,7 +518,12 @@ def porneste(session):
 		# 0.7.7 (MGR/PLAN-078 punctul 5): oscam.srvid2 din lista de canale in dosarul modulului ales, cand omul nu are fisierul lui
 		# (Components/HdsSrvid.py), pe un fir, dupa lucrul greu de la pornire
 		from Components import HdsSrvid
-		HdsSrvid.porneste()
+		try:
+			from twisted.internet import reactor
+		except ImportError:
+			HdsSrvid.porneste()
+		else:
+			reactor.callInThread(HdsSrvid.porneste)
 	except Exception as e:
 		_jurnal("HdsSrvid: %r" % (e,))
 	try:
@@ -856,9 +927,13 @@ def _pornesteLucrarea(el, versiune):
 
 
 def _uitaImporturiLipsa(el):
-	"""Remove only negative entries for the requested modules after a successful install."""
+	"""Dupa instalare, reciteste dosarele modulelor si scoate numai intrarile negative cerute."""
 	if el.get("fel") in ("biblioteca", "pachet"):
 		return False
+	# FileFinder poate tine minte lipsa chiar dupa instalare daca ora dosarului
+	# nu s-a schimbat la rezolutia sistemului de fisiere. Modulele vii nu se reincarca.
+	from importlib import invalidate_caches
+	invalidate_caches()
 	schimbat = False
 	for modul in el.get("module", (el["modul"],)):
 		if modul in sys.modules and sys.modules[modul] is None:
@@ -1011,13 +1086,16 @@ def dupaLucrare(el, lucrare, plugins=None):
 
 def _bibliotecaInCoada(eroare):
 	"""eroarea unui plugin din lista e o biblioteca lipsa al carei pachet asteapta deja in coada"""
-	b = bibliotecaDinEroare((eroare or {}).get("mesaj"))
+	b = _bibliotecaPluginDinEroare((eroare or {}).get("mesaj"), (eroare or {}).get("path"))
 	p = pachetBiblioteca(b) if b else None
 	return p is not None and any(x["pachet"] == p for x in _coada)
 
 
 def _reseteaza():
 	"""numai pentru probe: starea modulului ca la pornire"""
+	global _serviciiInCurs, _serviciiPornite, _serviciiOprite, _modulePregatite
+	_serviciiInCurs = _serviciiPornite = _serviciiOprite = False
+	_modulePregatite = False
 	_harta[0] = None
 	_bibliotecileHartii[0] = None
 	_feed.update(semn=None, module={}, biblioteci={})

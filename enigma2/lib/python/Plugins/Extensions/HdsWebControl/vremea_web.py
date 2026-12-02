@@ -152,8 +152,8 @@ def rute(baza, resource, V=None, pe_fir=None, neterminat=None):
 			from .meniu_comun_web import pagina
 			return pagina(request, pagina_text)
 
-	return ({b"vremea": StareResource(), b"vremea-seteaza": SeteazaResource(),
-		b"vremea-orase": OraseResource()}, {b"vremea": PaginaResource()})
+	return ({b"weather": StareResource(), b"weather-set": SeteazaResource(),
+		b"weather-cities": OraseResource()}, {b"weather": PaginaResource()})
 
 
 def pagina_text(stil, config_pagina):
@@ -234,8 +234,8 @@ PAGINA = """<!DOCTYPE html>
 <p class="nota"><button type="button" id="orasAcum" class="ascuns" aria-controls="nume"
   title="Caută un oraș după nume"></button> <span id="acum"></span></p>
 <nav class="legaturi">
-  <a id="temaLegatura" href="/tema-tv">Tema interfeței</a>
-  <a id="afisajLegatura" href="/afisaj">Afișajul din față</a>
+  <a id="temaLegatura" href="/theme-tv">Tema interfeței</a>
+  <a id="afisajLegatura" href="/display">Afișajul din față</a>
 </nav>
 </main>
 <script>
@@ -276,7 +276,7 @@ function cauta(){
   }
   $("cauta").disabled = true; $("salveaza").disabled = true;
   $("rezultate").textContent = "Se caută orașele...";
-  cerere("/api/vremea-orase?q=" + encodeURIComponent(nume)).then(function(d){
+  cerere("/api/weather-cities?q=" + encodeURIComponent(nume)).then(function(d){
     if(!d.result){
       $("rezultate").textContent = d.message || "Receptorul nu răspunde."; return;
     }
@@ -309,15 +309,15 @@ $("setari").addEventListener("submit", function(e){
   ["unitate", "oras", "tema", "zile", "scara", "loc_bara"].forEach(function(k){ q.set(k, $(k).value); });
   $("salveaza").disabled = true; $("cauta").disabled = true; $("anuleaza").disabled = true;
   mesaj("Se salvează...");
-  cerere("/api/vremea-seteaza", "POST", q).then(function(d){
+  cerere("/api/weather-set", "POST", q).then(function(d){
     if(d.result){ arata(d); $("rezultate").textContent = ""; }
     mesaj(d.message || (d.result ? "Setările au fost salvate." : "Setările nu au fost salvate."), !d.result);
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); })
     .finally(function(){ $("salveaza").disabled = false; $("cauta").disabled = false; $("anuleaza").disabled = false; });
 });
-$("temaLegatura").href = adresa("/tema-tv");
-$("afisajLegatura").href = adresa("/afisaj");
-cerere("/api/vremea").then(function(d){
+$("temaLegatura").href = adresa("/theme-tv");
+$("afisajLegatura").href = adresa("/display");
+cerere("/api/weather").then(function(d){
   if(d.result){
     arata(d); mesaj("");
     if(cautareInitiala){

@@ -76,6 +76,10 @@ class About(Screen):
 		]
 		if fp_str:
 			lines.append("  " + fp_str)
+		from Components.HdsJurnalSistem import anuntSpatiuPartajat
+		partajat = anuntSpatiuPartajat()
+		if partajat:
+			lines.append('  ' + partajat)
 
 		lines.append("")
 		lines.append(_("TUNERE DETECTATE"))
@@ -97,8 +101,18 @@ class About(Screen):
 		# "Despre imagine" (Screens/Information.py, HdsAbout), fara nume de comunitati sau situri straine
 		lines.append("")
 		lines.append(_("SURSA LISTEI DE CANALE"))
-		lines.append("  " + _("Lista inițială de sateliți/cablu/terestru (transpondere) provine din"))
-		lines.append("  " + _("pachetul tuxbox-common (cod deschis, date tehnice publice); licența e la Licențe"))
+		# 0.7.8: lista de sateliti din SatBase (capul fisierului imaginii o spune); cablul si terestrul raman din tuxbox-common
+		try:
+			from Components.HdsSatbaseContributii import sursa_listei, TEXT_LISTA
+			lista_satbase = sursa_listei()
+		except Exception:
+			lista_satbase = None
+		if lista_satbase:
+			lines.append("  " + _(TEXT_LISTA) + ": " + lista_satbase)
+			lines.append("  " + _("Listele de cablu și terestru") + ": " + _("pachetul tuxbox-common (cod deschis, date tehnice publice); licența e la Licențe"))
+		else:
+			lines.append("  " + _("Lista inițială de sateliți/cablu/terestru (transpondere) provine din"))
+			lines.append("  " + _("pachetul tuxbox-common (cod deschis, date tehnice publice); licența e la Licențe"))
 
 		clean_lines = []
 		for line in lines:

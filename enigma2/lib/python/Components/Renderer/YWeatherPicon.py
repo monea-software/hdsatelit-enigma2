@@ -1,70 +1,61 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL-2.0 ale unui enigma2 public (commitul 73ab10edaeee, 15.11.2026), fisierul
-# lib/python/Components/Renderer/YWeatherPicon.py. Licenta GPL-2.0 (ca enigma2); nota autorului de mai jos ramane.
-# Adus in imaginea HD Satelit (TPF, 15.11.2026) pentru temele care il cer (1 tema din feeduri, 5 folosiri): poza vremii dupa
-# textul sursei (de pilda <convert type="YWeather"> al imaginii), din dosarul piconYWeather al temei sau al pluginului de vreme.
-#
-# Schimbat pentru imaginea HD Satelit: fara trecerea prin poza picon_default.png din dosarul relativ (LoadPixmap pe o cale
-# relativa intorcea None si setPixmap(None) la fiecare schimbare); poza se pune direct din fisier.
-#
-# (c) 2boom mod 2012
-
-from Components.Renderer.Renderer import Renderer
-from enigma import ePixmap
-from Tools.Directories import fileExists, SCOPE_SKIN_IMAGE, SCOPE_CURRENT_SKIN, resolveFilename
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Pictograma codului meteo din tema, apoi imaginea reala a prognozei sursei."""
+import os
+import re
+from Components.Renderer.HdsRandatoareStraine import NitroPiconUni
+from Tools.Directories import fileExists
 
 
-class YWeatherPicon(Renderer):
-	__module__ = __name__
-	searchPaths = ('/usr/lib/enigma2/python/Plugins/Extensions/iSkin/Weather/%s/', '/usr/lib/enigma2/python/Plugins/Extensions/YahooWeather/%s/', '/usr/share/enigma2/%s/', '/media/cf/%s/', '/media/sda1/%s/', '/media/usb/%s/', '/media/hdd/%s/')
+class YWeatherPicon(NitroPiconUni):
+	# Atributul path din tema; gol = dosarul din 0.8.0. O cale relativa se cauta intai in tema curenta, apoi in
+	# locurile in care temele si pluginurile de vreme au pus pictogramele pana la 0.8.0 (pluginurile, stickul, discul).
+	DOSAR_IMPLICIT = "piconYWeather"
+	LOCURI_VECHI = (
+		"/usr/lib/enigma2/python/Plugins/Extensions/iSkin/Weather",
+		"/usr/lib/enigma2/python/Plugins/Extensions/YahooWeather",
+		"/usr/share/enigma2",
+		"/media/cf",
+		"/media/sda1",
+		"/media/usb",
+		"/media/hdd",
+	)
 
 	def __init__(self):
-		Renderer.__init__(self)
-		self.path = 'piconYWeather'
-		self.nameCache = {}
-		self.pngname = ''
+		NitroPiconUni.__init__(self)
+		self._icon_folder = ""
 
 	def applySkin(self, desktop, parent):
-		attribs = []
-		for (attrib, value,) in self.skinAttributes:
-			if (attrib == 'path'):
-				self.path = value
-			else:
-				attribs.append((attrib, value))
-		self.skinAttributes = attribs
-		return Renderer.applySkin(self, desktop, parent)
-
-	GUI_WIDGET = ePixmap
-
-	def changed(self, what):
-		if self.instance:
-			pngname = ''
-			if (what[0] != self.CHANGED_CLEAR):
-				sname = self.source.text or ''
-				pngname = self.nameCache.get(sname, '')
-				if (pngname == '') and sname:
-					pngname = self.findPicon(sname)
-					if (pngname != ''):
-						self.nameCache[sname] = pngname
-			if (pngname == ''):
-				pngname = self.nameCache.get('default', '')
-				if (pngname == ''):
-					pngname = self.findPicon('picon_default')
-					if (pngname == ''):
-						tmp = resolveFilename(SCOPE_CURRENT_SKIN, 'picon_default.png')
-						if fileExists(tmp):
-							pngname = tmp
-						else:
-							pngname = resolveFilename(SCOPE_SKIN_IMAGE, 'skin_default/picon_default.png')
-					self.nameCache['default'] = pngname
-			if (self.pngname != pngname):
-				self.pngname = pngname
-				self.instance.setScale(1)
-				self.instance.setPixmapFromFile(self.pngname)
+		# NitroPiconUni scoate atributul path din lista; il pastram intai, asa cum e scris in tema
+		for a, v in self.skinAttributes or []:
+			if a == "path":
+				self._icon_folder = v
+		return NitroPiconUni.applySkin(self, desktop, parent)
 
 	def findPicon(self, serviceName):
-		for path in self.searchPaths:
-			pngname = (((path % self.path) + serviceName) + '.png')
-			if fileExists(pngname):
-				return pngname
-		return ''
+		cod = str("" if serviceName is None else serviceName).strip()
+		if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cod):
+			return ""
+		dosar = self._icon_folder or self.DOSAR_IMPLICIT
+		if os.path.isabs(dosar):
+			cai = [os.path.join(dosar, cod + ".png")]
+		else:
+			cai = []
+			try:
+				from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
+				cai.append(os.path.join(resolveFilename(SCOPE_CURRENT_SKIN, dosar), cod + ".png"))
+			except Exception:
+				# fara tema curenta raman locurile vechi; randatorul nu are voie sa arunce in changed()
+				pass
+			cai.extend("%s/%s/%s.png" % (loc, dosar, cod) for loc in self.LOCURI_VECHI)
+		for cale in cai:
+			if fileExists(cale):
+				return cale
+		return ""
+
+	def _filename(self):
+		cale = self.findPicon(getattr(self.source, "text", ""))
+		if cale:
+			return cale
+		cale = getattr(self.source, "iconfilename", "") or ""
+		return cale if isinstance(cale, str) and os.path.isfile(cale) else ""

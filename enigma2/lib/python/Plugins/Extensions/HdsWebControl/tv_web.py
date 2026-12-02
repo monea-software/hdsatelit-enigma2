@@ -8,14 +8,14 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi cookie-ul browserului asociat sau browserul "liber" din
 # casa; ce schimba ceva cere POST, aceeasi origine si antetul X-HDS-CSRF al paginii):
-#   GET  /api/tv-stare                         sesiunile, setarile, memoria driverului, sesiunea acestui browser
-#   GET  /api/tv-canale?hevc=&h264=&ac3=&wasm= canalele de pe frecventa televizorului si din lista lui, cu ce merge
-#   POST /api/tv-porneste?ref=&hevc=0|1&h264=0|1&ac3=0|1&wasm=0|1  porneste (sau reia) transmisia acestui browser
-#   POST /api/tv-opreste?id=                   opreste o transmisie (fara id: a acestui browser)
-#   POST /api/tv-seteaza?permis=0|1&standby=0|1&sesiuni_max=1|2&asteptare=10|20|60
-#   GET  /api/tv-flux                          TS-ul sesiunii acestui browser (video/mp2t), cu antetul X-HDS-CSRF
+#   GET  /api/tv-state                         sesiunile, setarile, memoria driverului, sesiunea acestui browser
+#   GET  /api/tv-channels?hevc=&h264=&ac3=&wasm= canalele de pe frecventa televizorului si din lista lui, cu ce merge
+#   POST /api/tv-start?ref=&hevc=0|1&h264=0|1&ac3=0|1&wasm=0|1  porneste (sau reia) transmisia acestui browser
+#   POST /api/tv-stop?id=                   opreste o transmisie (fara id: a acestui browser)
+#   POST /api/tv-set?permis=0|1&standby=0|1&sesiuni_max=1|2&asteptare=10|20|60
+#   GET  /api/tv-stream                          TS-ul sesiunii acestui browser (video/mp2t), cu antetul X-HDS-CSRF
 #   GET  /tv                                   pagina; /tv/mpegts.js si /tv/mpegts-licenta.txt (biblioteca, Apache-2.0)
-#   GET  /tv/player.js                         playerul comun (panou, /tv, /canale): imaginea, stratul receptorului
+#   GET  /tv/player.js                         playerul comun (panou, /tv, /channels): imaginea, stratul receptorului
 #                                              peste ea, butoanele sub ea, ecranul intreg
 #   GET  /tv/hds-player.js, /tv/hds-worker.js  playerul wasm al canalelor MPEG-2 / MPEG-1 (cod propriu, GPL-2.0-only)
 #   GET  /tv/hds-sunet.js                       sunetul AC-3 decodat in pagina (acelasi decodor), dat lui mpegts.js ca FLAC
@@ -26,18 +26,18 @@
 #                                              Antetul x-hds-video (si pe 304): fereastra imaginii pe televizor, "x,y,l,h"
 #                                              in procente din ecran ("0,0,100,100" = ecran intreg; lista de canale o
 #                                              micsoreaza), ca pagina sa puna imaginea din browser in acelasi loc
-#   POST /api/tv-pista?pid=                    pista audio a fluxului acestui browser (se aplica la reconectare)
-#   GET  /api/tv-verifica?ref=&hevc=&h264=&ac3=&wasm=  merge canalul acum in browser? (fara sa porneasca nimic) si in VLC?
+#   POST /api/tv-track?pid=                    pista audio a fluxului acestui browser (se aplica la reconectare)
+#   GET  /api/tv-check?ref=&hevc=&h264=&ac3=&wasm=  merge canalul acum in browser? (fara sa porneasca nimic) si in VLC?
 #                                              muta_tv: televizorul poate trece pe canal ("Vezi live", motor / un tuner)
-#   GET  /api/tv-urmeaza?ref=&standby=0|1      cererea lunga a paginii care urmeaza televizorul: raspunde cand
+#   GET  /api/tv-upcoming?ref=&standby=0|1      cererea lunga a paginii care urmeaza televizorul: raspunde cand
 #                                              televizorul nu mai e pe `ref` / `standby` sau dupa URMEAZA_S
 #   POST /api/tv-m3u  ref= sau canale=r1,r2,..&grup=&nume=  playlist M3U pentru playerele externe (acces_extern.py)
-#   GET  /api/tv-acces                         adresele date playerelor externe (fara chei); POST /api/tv-acces-revoca?id=
-#   GET  /tv-extern/<cheie>/<canal>.ts         fluxul pentru VLC / Kodi: numai din reteaua locala, numai canalele cheii
-#   GET  /tv-extern/<cheie>/canale.m3u | ghid.xml | sigla/<nume>.png   aparatele din casa (aparate_web.py): playlistul
+#   GET  /api/tv-access                         adresele date playerelor externe (fara chei); POST /api/tv-access-revoke?id=
+#   GET  /tv-external/<cheie>/<canal>.ts         fluxul pentru VLC / Kodi: numai din reteaua locala, numai canalele cheii
+#   GET  /tv-external/<cheie>/channels.m3u | ghid.xml | sigla/<nume>.png   aparatele din casa (aparate_web.py): playlistul
 #                                              care nu se schimba, ghidul XMLTV si siglele, numai cu cheia unui aparat
-#   POST /api/tv-aparat-adauga?nume=&sursa=..   cheia unui aparat (adresele se dau o singura data); POST
-#        /api/tv-aparat-redenumeste?id=&nume=; /api/tv-acces da si aparatele, /api/tv-acces-revoca le revoca
+#   POST /api/tv-device-add?nume=&sursa=..   cheia unui aparat (adresele se dau o singura data); POST
+#        /api/tv-device-rename?id=&nume=; /api/tv-access da si aparatele, /api/tv-access-revoke le revoca
 #
 # MPEG-2 IN BROWSER: pagina trimite wasm=1 cand browserul are playerul wasm (WebAssembly,
 # WebGL, Worker); atunci potrivire() lasa canalele cu imagine MPEG-2 / MPEG-1, iar sesiunea pastreaza in PMT sunetul
@@ -70,7 +70,7 @@
 # managerului raman aceleasi (o sesiune pe cheie, criptatele serializate, numai frecventa televizorului pe receptoarele
 # cu motor). Sesiunea unui aparat din casa poarta numele lui (lista transmisiilor, pe televizor si in /tv).
 #
-# URMEAZA TELEVIZORUL (Components/HdsTransmisie.py, URMEAZA TELEVIZORUL): /api/tv-urmeaza tine cererea deschisa pana
+# URMEAZA TELEVIZORUL (Components/HdsTransmisie.py, URMEAZA TELEVIZORUL): /api/tv-upcoming tine cererea deschisa pana
 # cand extensia de zap (sau ceasul, la standby si la termen) o anunta; pornirea cu urmeaza=1 ia canalul de ACUM al
 # televizorului. Opririle au cod in starea paginii (oprita.cod). "Vezi live" pe un canal de pe alta frecventa, pe un
 # receptor cu motor sau cu un singur tuner de satelit: verifica() raspunde muta_tv (televizorul poate trece pe el; zap-ul
@@ -85,7 +85,7 @@
 #
 # AVERTIZAREA SUNETULUI: baza de canale poate avea alte piste decat are canalul acum (Das Erste HD: numai AC-3 in baza,
 # trei piste MP2 si una AC-3 in PMT), deci pornirea da numai avertizarile imaginii (MPEG-2 decodat in browser, formatul
-# necunoscut). Cea despre sunet vine din PMT-ul fluxului: /api/tv-stare, a_mea.avertizare (HdsTransmisie.avertizarePmt;
+# necunoscut). Cea despre sunet vine din PMT-ul fluxului: /api/tv-state, a_mea.avertizare (HdsTransmisie.avertizarePmt;
 # null cat PMT-ul nu s-a citit), iar player.js reface randul de stare cand se schimba. Lista pistelor (a_mea.piste) are
 # limba, felul si rolul (descriere audio, vorbire clara), tot din PMT.
 #
@@ -366,7 +366,7 @@ def _numePagina(nume):
 # ---------------------------------------------------------------- starea si canalele
 
 def stare(cine, H=None, M=None, ref_tv=None, nume_tv=None):
-	"""Pentru GET /api/tv-stare."""
+	"""Pentru GET /api/tv-state."""
 	T = _T(H)
 	m = _m(H, M)
 	d = m.stare()
@@ -444,7 +444,7 @@ def interogareTransponder(ref, T):
 
 def canale(H=None, M=None, ref_tv=None, continut=None, radacina=None, hevc=False, ac3=False, serviciu=None, baza=None,
 		wasm=False, h264=True):
-	"""Pentru GET /api/tv-canale: intai canalele de pe frecventa televizorului (merg mereu, tunerul e impartit),
+	"""Pentru GET /api/tv-channels: intai canalele de pe frecventa televizorului (merg mereu, tunerul e impartit),
 	apoi cele din lista de pe televizor, fiecare cu merge acum sau motivul. Codecul numai la cele care merg.
 	`wasm` = browserul are playerul wasm (canalele MPEG-2 merg); `h264` False = browserul nu decodeaza H.264 (h264=0)."""
 	T = _T(H)
@@ -500,7 +500,7 @@ def canale(H=None, M=None, ref_tv=None, continut=None, radacina=None, hevc=False
 
 def porneste(argumente_, cine, browser_nume, adresa, H=None, M=None, ref_tv=None, serviciu=None, baza=None,
 		fereastra=""):
-	"""POST /api/tv-porneste. `fereastra` = antetul X-HDS-Fereastra; `preia=1` = omul a ales sa ia transmisia din alta
+	"""POST /api/tv-start. `fereastra` = antetul X-HDS-Fereastra; `preia=1` = omul a ales sa ia transmisia din alta
 	fereastra a acestui browser; `wasm=1` = pagina are playerul wasm (imaginea MPEG-2 se decodeaza in browser);
 	`urmeaza=1` = pagina urmeaza televizorul: canalul e cel de ACUM al televizorului (fara ref, ales aici)."""
 	T = _T(H)
@@ -564,7 +564,7 @@ def porneste(argumente_, cine, browser_nume, adresa, H=None, M=None, ref_tv=None
 
 
 def opreste(argumente_, cine, H=None, M=None, fereastra=""):
-	"""POST /api/tv-opreste: o sesiune dupa id (din lista sesiunilor) sau sesiunea acestui browser."""
+	"""POST /api/tv-stop: o sesiune dupa id (din lista sesiunilor) sau sesiunea acestui browser."""
 	m = _m(H, M)
 	sid = argumente_.get("id", "")
 	if not sid:
@@ -581,7 +581,7 @@ def opreste(argumente_, cine, H=None, M=None, fereastra=""):
 
 
 def seteaza(argumente_, H=None, config=None, salveaza=None):
-	"""POST /api/tv-seteaza: o valoare straina nu schimba nimic."""
+	"""POST /api/tv-set: o valoare straina nu schimba nimic."""
 	T = _T(H)
 	if config is None:
 		T.initConfig()
@@ -609,7 +609,7 @@ def seteaza(argumente_, H=None, config=None, salveaza=None):
 
 
 def verifica(argumente_, cine, H=None, M=None, ref_tv=None, serviciu=None, baza=None):
-	"""GET /api/tv-verifica: merge canalul acum in browser (aceleasi verificari ca pornirea, fara inregistrare) si intr-un
+	"""GET /api/tv-check: merge canalul acum in browser (aceleasi verificari ca pornirea, fara inregistrare) si intr-un
 	player extern (VLC reda si MPEG-2, deci acolo conteaza numai tunerul, antena, limitele si memoria)."""
 	T = _T(H)
 	from . import radio_live_web
@@ -656,7 +656,7 @@ def verifica(argumente_, cine, H=None, M=None, ref_tv=None, serviciu=None, baza=
 
 
 def urmeaza(ref_stiut, standby_stiut, cheie, scrie, H=None, M=None, nume_canal=None):
-	"""GET /api/tv-urmeaza: -> (raspunsul pe loc, None) cand televizorul nu mai e pe `ref_stiut` / `standby_stiut` (sau
+	"""GET /api/tv-upcoming: -> (raspunsul pe loc, None) cand televizorul nu mai e pe `ref_stiut` / `standby_stiut` (sau
 	sunt deja prea multe cereri lungi: "plin", pagina intreaba din nou peste o secunda), altfel (None, (intrarea, gata)):
 	raspunsul il trimite scrie(dict) mai tarziu, o singura data (dupa un zap, la standby, la URMEAZA_S).
 	`cheie` = (browserul, fereastra): o cerere noua a aceleiasi ferestre o inlocuieste pe cea veche."""
@@ -699,7 +699,7 @@ def argLung(request, nume, maxim=REF_MAXIM):
 
 
 def alegePista(argumente_, cine, H=None, M=None):
-	"""POST /api/tv-pista?pid=: pista audio a fluxului acestui browser; pagina reconecteaza fluxul dupa raspuns."""
+	"""POST /api/tv-track?pid=: pista audio a fluxului acestui browser; pagina reconecteaza fluxul dupa raspuns."""
 	m = _m(H, M)
 	ok, motiv = m.alegePista(cine, argumente_.get("pid", ""))
 	if not ok:
@@ -746,7 +746,7 @@ def m3u(argumente_, corp, cine, browser_nume, gazda, H=None, A=None, nume_canal=
 
 
 def accesLista(A=None, AW=None):
-	"""GET /api/tv-acces: playlisturile date (fara aparate) si aparatele din casa, fara chei. La un aparat al carui
+	"""GET /api/tv-access: playlisturile date (fara aparate) si aparatele din casa, fara chei. La un aparat al carui
 	playlist din memorie e taiat (aparate_web.MAX_CANALE_APARAT): "taiat": [canale in playlist, canale in sursa]."""
 	if A is None:
 		from . import acces_extern as A
@@ -764,7 +764,7 @@ def accesLista(A=None, AW=None):
 
 
 def accesRevoca(argumente_, A=None, H=None, M=None):
-	"""POST /api/tv-acces-revoca?id=: cheia nu mai deschide nimic, iar transmisia ei in curs (sesiunea "x:<id>") se
+	"""POST /api/tv-access-revoke?id=: cheia nu mai deschide nimic, iar transmisia ei in curs (sesiunea "x:<id>") se
 	opreste pe loc."""
 	if A is None:
 		from . import acces_extern as A
@@ -914,12 +914,32 @@ def fereastraStrat(S):
 		return None
 
 
+def textSubtitrareWeb():
+	"""Only the visible live subtitle window; no OCR history or preview window."""
+	try:
+		from Components import HdsSubtitrariAspect
+		if not HdsSubtitrariAspect.initConfig().hds_web_text.value:
+			return False, ""
+		from Screens.InfoBar import InfoBar
+		from enigma import eSubtitleWidget
+		window = getattr(InfoBar.instance, "subtitle_window", None)
+		text = eSubtitleWidget.getWebText(window.instance) if window is not None else ""
+		return True, str(text).encode("utf-8", "replace")[:2048].decode("utf-8", "ignore")
+	except (ImportError, AttributeError, RuntimeError):
+		return False, ""
+
+
 def scrieOsd(request, rez, fereastra=None):
 	"""Raspunsul stratului (pe firul enigma2): 200 cu BGRA gzip, 304, sau eroare JSON. `fereastra` (fereastraStrat): pe
 	orice raspuns, in antetul x-hds-video; pe 304 tot el spune paginii ca lista s-a inchis cand stratul nu s-a mai
 	schimbat (evideo.cpp pune ecranul intreg la 100 ms dupa ce ecranul cu fereastra a disparut)."""
 	request.setHeader(b"cache-control", b"no-store, private")
 	cod = rez.get("cod")
+	if cod in (200, 304):
+		import base64
+		on, text = textSubtitrareWeb()
+		request.setHeader(b"x-hds-caption-on", b"1" if on else b"0")
+		request.setHeader(b"x-hds-caption", base64.b64encode(text.encode("utf-8")))
 	if fereastra:
 		request.setHeader(b"x-hds-video", fereastra.encode("ascii"))
 	if cod == 304:
@@ -1001,7 +1021,7 @@ ANTET_FLUX_EXTERN = (b"HTTP/1.1 200 OK\r\n"
 
 
 def verificaExtern(request, H=None, A=None, noteaza=True):
-	"""Verificarile adresei /tv-extern/<cheie>/<canal>.ts care nu pornesc nimic, aceleasi pentru GET si HEAD:
+	"""Verificarile adresei /tv-external/<cheie>/<canal>.ts care nu pornesc nimic, aceleasi pentru GET si HEAD:
 	-> (None, adresa clientului, cheia, referinta) cand adresa e buna, altfel (cod, text pentru om, None, None): 403 din
 	afara retelei locale, 404 adresa gresita, 403 cheie gresita, revocata, expirata sau canal care nu e in playlist.
 	noteaza=False (HEAD): ora folosirii cheii nu se schimba."""
@@ -1025,7 +1045,7 @@ def verificaExtern(request, H=None, A=None, noteaza=True):
 
 
 def fluxExtern(request, H=None, M=None, A=None, amanat=None, termen=None):
-	"""GET /tv-extern/<cheie>/<canal>.ts. -> (None, amanat) cand fluxul a pornit, altfel (cod, text pentru om).
+	"""GET /tv-external/<cheie>/<canal>.ts. -> (None, amanat) cand fluxul a pornit, altfel (cod, text pentru om).
 	Sesiunea are cheia ei de client ("x:<id>"), separata de a browserului: o comutare in Kodi inlocuieste numai
 	sesiunea acestei chei. Daca limita de sesiuni o opreste si cealalta sesiune e a browserului care a dat cheia, dar
 	fara nimeni care se uita, aceea se opreste; cu cineva in fata imaginii raspunsul e 503 cu motivul (nimic furat).
@@ -1164,7 +1184,7 @@ def _asteaptaExtern(request, H, M, A, amanat, m, cine, termen):
 
 
 def scrieExtern(request, cod, corp):
-	"""Raspunsul text al /tv-extern (si cel amanat): codul, textul pentru om; la 503 Retry-After (2 s sau cat a pus
+	"""Raspunsul text al /tv-external (si cel amanat): codul, textul pentru om; la 503 Retry-After (2 s sau cat a pus
 	fluxExtern in request.hds_retry)."""
 	request.setResponseCode(cod)
 	request.setHeader(b"content-type", b"text/plain; charset=utf-8")
@@ -1175,7 +1195,7 @@ def scrieExtern(request, cod, corp):
 
 
 def ruteExterne(resource, amanat, H=None, M=None, A=None, C=None, F=None):
-	"""-> resursa /tv-extern (fluxul pentru playerele externe; nu e sub /api: fara cookie, fara antete, cu cheia
+	"""-> resursa /tv-external (fluxul pentru playerele externe; nu e sub /api: fara cookie, fara antete, cu cheia
 	playlistului in adresa). canale.m3u, ghid.xml si sigla/<nume>.png ale aparatelor din casa: aparate_web.py (C =
 	canale_web si F = furnizorul lui, in probe)."""
 
@@ -1298,7 +1318,7 @@ def rute(baza, resource, amanat, H=None, M=None, O=None, A=None):
 			return self.render_POST(request)
 
 	class FluxResource(baza):
-		"""GET /api/tv-flux: numai browserul care a pornit sesiunea, cu antetul CSRF al paginii."""
+		"""GET /api/tv-stream: numai browserul care a pornit sesiunea, cu antetul CSRF al paginii."""
 
 		def render_GET(self, request):
 			from . import plugin as P
@@ -1371,7 +1391,7 @@ def rute(baza, resource, amanat, H=None, M=None, O=None, A=None):
 			return amanat
 
 	class UrmeazaResource(baza):
-		"""GET /api/tv-urmeaza?ref=&standby=0|1: cererea lunga a paginii care urmeaza televizorul (urmeaza()). Numai
+		"""GET /api/tv-upcoming?ref=&standby=0|1: cererea lunga a paginii care urmeaza televizorul (urmeaza()). Numai
 		citire; raspunsul amanat pleaca de pe firul enigma2 (extensia de zap prin coada managerului, ceasul lui)."""
 
 		def render_GET(self, request):
@@ -1464,7 +1484,7 @@ def rute(baza, resource, amanat, H=None, M=None, O=None, A=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class AparatAdaugaResource(baza):
-		"""POST /api/tv-aparat-adauga: cheia unui aparat din casa (aparate_web.py); numai din browser, nu cu ?token=.
+		"""POST /api/tv-device-add: cheia unui aparat din casa (aparate_web.py); numai din browser, nu cu ?token=.
 		Raspunsul are adresele aparatului (cu cheia), date numai acum."""
 		schimbaCeva = True
 
@@ -1484,7 +1504,7 @@ def rute(baza, resource, amanat, H=None, M=None, O=None, A=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class AparatRedenumesteResource(baza):
-		"""POST /api/tv-aparat-redenumeste?id=&nume="""
+		"""POST /api/tv-device-rename?id=&nume="""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -1524,22 +1544,22 @@ def rute(baza, resource, amanat, H=None, M=None, O=None, A=None):
 			return osdPeFir(request, S, latime, etag, amanat)
 
 	api = {
-		b"tv-stare": StareResource(),
-		b"tv-canale": CanaleResource(),
-		b"tv-porneste": PornesteResource(),
-		b"tv-opreste": OpresteResource(),
-		b"tv-seteaza": SeteazaResource(),
-		b"tv-flux": FluxResource(),
+		b"tv-state": StareResource(),
+		b"tv-channels": CanaleResource(),
+		b"tv-start": PornesteResource(),
+		b"tv-stop": OpresteResource(),
+		b"tv-set": SeteazaResource(),
+		b"tv-stream": FluxResource(),
 		b"tv-osd": OsdResource(),
-		b"tv-pista": PistaResource(),
-		b"tv-verifica": VerificaResource(),
+		b"tv-track": PistaResource(),
+		b"tv-check": VerificaResource(),
 		b"tv-radio": RadioResource(),
-		b"tv-urmeaza": UrmeazaResource(),
+		b"tv-upcoming": UrmeazaResource(),
 		b"tv-m3u": M3uResource(),
-		b"tv-acces": AccesResource(),
-		b"tv-acces-revoca": AccesRevocaResource(),
-		b"tv-aparat-adauga": AparatAdaugaResource(),
-		b"tv-aparat-redenumeste": AparatRedenumesteResource(),
+		b"tv-access": AccesResource(),
+		b"tv-access-revoke": AccesRevocaResource(),
+		b"tv-device-add": AparatAdaugaResource(),
+		b"tv-device-rename": AparatRedenumesteResource(),
 	}
 	return api, PaginaResource()
 
@@ -1628,7 +1648,7 @@ def playerTradus(date):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic; CSP propriu: scriptul mpegts.js de pe receptor si redarea prin MediaSource (blob:)."""
+	"""Aceeasi poarta ca /watchdog; CSP propriu: scriptul mpegts.js de pe receptor si redarea prin MediaSource (blob:)."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -1741,7 +1761,7 @@ __APARATE_CARD__
   <div class="rand dupa-permis"><label for="standby">Permite transmisia în standby</label><select id="standby"><option value="1">Da</option><option value="0">Nu</option></select></div>
   <div class="rand dupa-permis"><label for="sesiuni_max">Cel mult transmisii odată</label><select id="sesiuni_max"><option value="1">1</option><option value="2">2</option></select></div>
   <div class="rand dupa-permis"><label for="asteptare">Oprire când nu se mai uită nimeni, după</label><select id="asteptare"></select></div>
-  <p class="nota">Aceleași setări sunt pe televizor, în __DRUM_MENIU__. Redarea folosește biblioteca mpegts.js (Apache-2.0), venită cu imaginea: <a href="/tv/mpegts-licenta.txt">licența</a>. Canalele cu imagine MPEG-2 și sunetul AC-3 (unde browserul nu îl redă singur) se decodează în browser, pe procesorul calculatorului, cu decodorul FFmpeg (LGPL-2.1) venit tot cu imaginea: <a href="/tv/tv-wasm/ffmpeg-licenta.txt">licența și sursa</a>; toate licențele sunt în <a href="/licente">Licențe</a>.</p>
+  <p class="nota">Aceleași setări sunt pe televizor, în __DRUM_MENIU__. Redarea folosește biblioteca mpegts.js (Apache-2.0), venită cu imaginea: <a href="/tv/mpegts-licenta.txt">licența</a>. Canalele cu imagine MPEG-2 și sunetul AC-3 (unde browserul nu îl redă singur) se decodează în browser, pe procesorul calculatorului, cu decodorul FFmpeg (LGPL-2.1) venit tot cu imaginea: <a href="/tv/tv-wasm/ffmpeg-licenta.txt">licența și sursa</a>; toate licențele sunt în <a href="/licences">Licențe</a>.</p>
 </section>
 </main>
 <script src="/tv/mpegts.js"></script>
@@ -1792,7 +1812,7 @@ function porneste(ref, nume){
 }
 function opreste(id){
   var q = new URLSearchParams(); if(id){ q.set("id", id); }
-  cerere("/api/tv-opreste", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteStarea(); })
+  cerere("/api/tv-stop", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteStarea(); })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 function randCanal(c){
@@ -1815,7 +1835,7 @@ function citesteCanalele(){
   // ce poate browserul: aceleasi verificari ca playerul comun (HEVC prin MediaSource, AC-3 prin MediaSource sau prin
   // decodorul wasm al paginii, MPEG-2 prin playerul wasm, H.264 prin MediaSource: Opera pe Linux nu-l are)
   var pt = (window.HdsPlayer && HdsPlayer.poate) ? HdsPlayer.poate() : {hevc: false, h264: true, ac3: false, wasm: false};
-  return cerere("/api/tv-canale?hevc=" + (pt.hevc ? "1" : "0") + "&h264=" + (pt.h264 === false ? "0" : "1") + "&ac3=" + (pt.ac3 ? "1" : "0") + "&wasm=" + (pt.wasm ? "1" : "0")).then(function(d){
+  return cerere("/api/tv-channels?hevc=" + (pt.hevc ? "1" : "0") + "&h264=" + (pt.h264 === false ? "0" : "1") + "&ac3=" + (pt.ac3 ? "1" : "0") + "&wasm=" + (pt.wasm ? "1" : "0")).then(function(d){
     var merg = $("merg"), nu = $("nuMergLista"); merg.textContent = ""; nu.textContent = "";
     var nr_nu = 0;
     (d.canale || []).forEach(function(c){ if(c.merge){ merg.appendChild(randCanal(c)); } else { nu.appendChild(randCanal(c)); nr_nu++; } });
@@ -1870,7 +1890,7 @@ function intreabaRevoca(li, buton, a){
   da.addEventListener("click", function(){
     da.disabled = nu.disabled = true;
     var p = new URLSearchParams(); p.set("id", a.id);
-    cerere("/api/tv-acces-revoca", "POST", p).then(function(d){ mesaj(d.message, !d.result); citesteAdresele(); })
+    cerere("/api/tv-access-revoke", "POST", p).then(function(d){ mesaj(d.message, !d.result); citesteAdresele(); })
       .catch(function(){ mesaj("Receptorul nu răspunde.", true); da.disabled = nu.disabled = false; });
   });
   r.appendChild(nu); r.appendChild(da); q.appendChild(r);
@@ -1879,7 +1899,7 @@ function intreabaRevoca(li, buton, a){
   nu.focus();
 }
 function citesteAdresele(){
-  return cerere("/api/tv-acces").then(function(d){
+  return cerere("/api/tv-access").then(function(d){
     var ul = $("adrese"); ul.textContent = "";
     (d.adrese || []).forEach(function(a){
       var li = document.createElement("li"), st = document.createElement("div");
@@ -1900,7 +1920,7 @@ function citesteAdresele(){
   }).catch(function(){});
 }
 function citesteStarea(){
-  return cerere("/api/tv-stare").then(function(d){
+  return cerere("/api/tv-state").then(function(d){
     if(!d.result){ return; }
     ultimaStare = d;
     arataSetari(d); arataSesiunile(d); arataMemoria(d);
@@ -1960,7 +1980,7 @@ function redenumesteAparat(li, butoane, a){
     e.preventDefault();
     da.disabled = nu.disabled = true;
     var p = new URLSearchParams(); p.set("id", a.id); p.set("nume", camp.value);
-    cerere("/api/tv-aparat-redenumeste", "POST", p).then(function(d){
+    cerere("/api/tv-device-rename", "POST", p).then(function(d){
       if(!d.result){ da.disabled = nu.disabled = false; aparatStare(cardAparate(), d.message, true); camp.focus(); return; }
       aparatStare(cardAparate(), d.message);
       citesteAdresele();
@@ -1982,7 +2002,7 @@ function intreabaRevocaAparat(li, butoane, a){
   da.addEventListener("click", function(){
     da.disabled = nu.disabled = true;
     var p = new URLSearchParams(); p.set("id", a.id);
-    cerere("/api/tv-acces-revoca", "POST", p).then(function(d){ aparatStare(cardAparate(), d.message, !d.result); citesteAdresele(); })
+    cerere("/api/tv-access-revoke", "POST", p).then(function(d){ aparatStare(cardAparate(), d.message, !d.result); citesteAdresele(); })
       .catch(function(){ aparatStare(cardAparate(), TA.nu_raspunde, true); da.disabled = nu.disabled = false; });
   });
   r.appendChild(nu); r.appendChild(da); q.appendChild(r);
@@ -2012,7 +2032,7 @@ function umpleSursele(){
   // umplere alegerea pregatita e Favorite (lista de pe televizor), nu toate canalele
   var s = $("aparatSursa");
   var nimic = function(){ return {}; };
-  Promise.all([cerere("/api/canale-buchete?fila=tv").catch(nimic), cerere("/api/canale-lista?fila=tv&buchet=toate&grupe=1").catch(nimic)])
+  Promise.all([cerere("/api/channels-bouquets?fila=tv").catch(nimic), cerere("/api/channels-list?fila=tv&buchet=toate&grupe=1").catch(nimic)])
     .then(function(r){
       var ales = s.value;
       while(s.children.length > 1){ s.removeChild(s.lastChild); }
@@ -2049,7 +2069,7 @@ $("formAparat").addEventListener("submit", function(e){
 });
 function trimiteSetarea(cheie, valoare){
   var q = new URLSearchParams(); q.set(cheie, valoare);
-  cerere("/api/tv-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteStarea(); })
+  cerere("/api/tv-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteStarea(); })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 ["permis", "standby", "sesiuni_max", "asteptare"].forEach(function(k){ $(k).addEventListener("change", function(){ trimiteSetarea(k, $(k).value); }); });
@@ -2109,14 +2129,14 @@ TEXTE_PAGINA = {
 			"imagine MPEG-2 și sunetul AC-3 (unde browserul nu îl redă singur) se decodează în browser, pe "
 			"procesorul calculatorului, cu decodorul FFmpeg (LGPL-2.1) venit tot cu imaginea: <a "
 			"href=\"/tv/tv-wasm/ffmpeg-licenta.txt\">licența și sursa</a>; toate licențele sunt în <a "
-			"href=\"/licente\">Licențe</a>."),
+			"href=\"/licences\">Licențe</a>."),
 		# aceeasi nota cand decodorul wasm are si H.264 (sablonPagina)
 		N_("Aceleași setări sunt pe televizor, în __DRUM_MENIU__. Redarea folosește biblioteca mpegts.js "
 			"(Apache-2.0), venită cu imaginea: <a href=\"/tv/mpegts-licenta.txt\">licența</a>. Imaginea MPEG-2 sau "
 			"H.264 și sunetul pe care browserul nu le redă singur se decodează în browser, pe procesorul "
 			"calculatorului, cu decodorul din browser (FFmpeg, LGPL-2.1) venit tot cu imaginea: <a "
 			"href=\"/tv/tv-wasm/ffmpeg-licenta.txt\">licența și sursa</a>; toate licențele sunt în <a "
-			"href=\"/licente\">Licențe</a>."),
+			"href=\"/licences\">Licențe</a>."),
 	),
 	"js": (
 		N_("browser deconectat"),

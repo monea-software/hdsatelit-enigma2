@@ -12,7 +12,7 @@
 # lasa lista pe ecran. Cu HbbTV oprit din setari (config.plugins.hdsnavigator.hbbtv) nu porneste nicio aplicatie:
 # lista si mesajul text_oprit().
 #
-# DE UNDE SE STIE: aceeasi sursa ca afisajul HbbTV din a doua bara si pagina web /piste,
+# DE UNDE SE STIE: aceeasi sursa ca afisajul HbbTV din a doua bara si pagina web /tracks,
 # Components/Converter/HdsCommon.hbbtv_semnalat, pe acelasi HdsCommon.Reader: un nucleu care citeste AIT-ul
 # (sHBBTVUrl) raspunde el; nucleul imaginii nu il citeste (lib/dvb/pmt.cpp nu parcurge stream_type 0x05 / descriptorul
 # 0x6F), deci raspunsul vine din baza pistelor (Components/HdsPisteCanale.py, „hb”), scris din PMT-ul brut la

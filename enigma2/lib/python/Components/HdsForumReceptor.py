@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsForumReceptor.py: forumul modelului pe receptor (ecranele din Screens/HdsForumReceptor.py si pagina web
-# /forum-receptor). Clientul rutelor forumului pentru receptoare (SERVER_FORUM: subiect, poza, mesaj) si al jetonului de
+# /forum-receiver). Clientul rutelor forumului pentru receptoare (SERVER_FORUM: subiect, poza, mesaj) si al jetonului de
 # forum de la serverul testerilor (forum-jeton, cu identificatorul si cheia profilului din Components/HdsBetaTester.py).
 #
 # - citeste(inainte=None): subiectul modelului, cel mult 20 de mesaje; cu jetonul (numai beta testerii inscrisi) vin si
@@ -129,6 +129,8 @@ def _beta():
 # ------------------------------------------------------------------ textele pentru om
 
 ERORI = {
+	"cont": N_("Verifică numele și parola contului HD Satelit, apoi încearcă din nou."),
+	"cont_expirat": N_("Contul a fost deconectat. Conectează-l din nou sau alege Nu la scrierea cu contul tău."),
 	"jeton": N_("Legătura cu forumul a expirat. Încearcă din nou."),
 	"fara_acord": N_("Serverul nu are încă acordul tău. Mai încearcă peste câteva minute."),
 	"cheie": N_("Profilul e legat de alt receptor."),
@@ -444,6 +446,7 @@ class Lucrare(threading.Thread):
 			_jurnal("%s: %s: %s" % (self.name, type(e).__name__, e))
 			self.cod = "server"
 			self.mesaj = textEroare("server")
+		self._functie = None
 		self.gata = True
 
 
@@ -461,6 +464,42 @@ def _forum(ctx):
 	return ctx["forum"]
 
 
+def _cuCont(ctx,corp):
+	from Components import HdsForumCont as C
+	try: corp.update(C.campuri(ctx))
+	except ValueError: raise EroareForum('cont_expirat') from None
+	return corp
+
+
+def contStare():
+	from Components import HdsForumCont as C
+	ctx=_context()
+	row=C.citeste(ctx['id'])
+	return {'activ':row['activ'],'nume':row['nume'],'conectat':bool(row['jeton'])}
+
+
+def contComanda(ce,nume='',parola='',activ=False,porneste=True):
+	from Components import HdsForumCont as C
+	ctx=_context()
+	def lucru(l):
+		try:
+			_actual(ctx)
+			if not ctx.get('inscris'): raise EroareForum('neinscris')
+			cere=lambda route,body:cereForum(route,body,_forum(ctx))
+			if ce=='conecteaza': return C.conecteaza(ctx,nume,parola,C.posteazaWww,cere,jeton,_actual)
+			if ce=='deconecteaza': return C.deconecteaza(ctx,cere,jeton,_actual)
+			if ce=='activeaza': return C.activeaza(ctx,activ,_actual)
+			raise EroareForum('cont')
+		except ValueError as error:
+			code=str(error)
+			raise EroareForum(code if code in ERORI or code=='disc' else 'server') from None
+		except EroareForum:
+			raise
+		except Exception:
+			raise EroareForum('server') from None
+	return _porneste(lucru,'hds-forum-cont',porneste)
+
+
 def _citeste(lucrare, ctx, inainte):
 	_forum(ctx)
 	model = _model(ctx)
@@ -472,6 +511,7 @@ def _citeste(lucrare, ctx, inainte):
 			corp["jeton"] = jeton(ctx)
 		except EroareForum as e:
 			lucrare.cod_jeton = e.cod
+		_cuCont(ctx,corp)
 	try:
 		r = cereForum("subiect", corp, ctx["forum"])
 	except EroareForum as e:
@@ -663,6 +703,7 @@ def _urcaPoza(ctx, cale_poza, ritm=None):
 	for i, bucata in enumerate(bucati):
 		corp = {"v": PROTOCOL, "jeton": jeton(ctx), "incarcare": incarcare, "bucata": i, "bucati": len(bucati),
 			"date": base64.b64encode(bucata).decode("ascii")}
+		_cuCont(ctx,corp)
 		try:
 			r = cereForum("poza", corp, ctx["forum"], ritm)
 		except EroareForum as e:
@@ -694,6 +735,7 @@ def _trimite(lucrare, ctx, text, cai_poze, ritm=None):
 		ids.append(_urcaPoza(ctx, c, ritm))
 	lucrare.pas = _t("Se trimite mesajul...")
 	corp = {"v": PROTOCOL, "jeton": jeton(ctx), "model": model, "limba": ctx["limba"], "text": text, "poze": ids}
+	_cuCont(ctx,corp)
 	try:
 		r = cereForum("mesaj", corp, ctx["forum"], ritm)
 	except EroareForum as e:

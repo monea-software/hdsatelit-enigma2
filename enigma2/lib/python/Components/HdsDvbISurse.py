@@ -144,6 +144,8 @@ class Surse(object):
 		acum = self.ceas() if acum is None else acum
 		if not rezultate:
 			return None
+		from Components import HdsDiagnosticHttps
+		HdsDiagnosticHttps.noteaza(rezultate)
 		if not any(ok for _a, ok, _e in rezultate):
 			return self._faraRetea(rezultate, acum)
 		if self.retea is not None:

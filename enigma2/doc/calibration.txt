@@ -1,0 +1,42 @@
+Display calibration
+===================
+
+Menu > Video offers Display calibration. Picture adjustment screens also open
+it with INFO or the Test image button. WebControl uses /calibration and the
+same selection/close and delay controller. EXIT closes the native screen.
+
+Eleven RGB patterns use native video files at the current output dimensions
+and nominal refresh rate, so picture adjustment applies to them too. The same
+own geometry model generates the videos, native PNG fallback and web preview.
+Full-field dead-pixel colours use the OSD. If a matching RGB video is absent,
+the OSD fallback is labelled clearly; its size can differ from HDMI output.
+RGB near-black/near-white tests must not be confused with video PLUGE,
+video clipping or HDR signalling. The browser preview is not a reference.
+
+Seven additional native video tests come from hds-calibration-assets:
+SMPTE bars, PLUGE, black/white clipping, motion, PCM synchronisation, AC-3
+bitstream synchronisation and HDR10 PQ. All 435 files cover 720x480, 720x576, 1280x720,
+1920x1080 and 3840x2160 at nominal 24/25/30/50/60 fps, with HDR at 1080/2160.
+Output mode chooses the exact coded dimensions and nominal rate, including
+after an output change at the next file restart. Actual HDMI
+timing, processing, tone mapping and passthrough still require display tests.
+Unknown output names or missing files produce a clear message instead of
+silently scaling another test. A decoder error returns to the static bars.
+
+The flash and 10 ms tone are muxed with common media timestamps. PCM audio
+uses lossless FLAC storage and decodes to stereo 48 kHz PCM. The bitstream test
+uses AC-3; select passthrough in audio settings to test the external decoder.
+LEFT/RIGHT adjusts the current output by 5 ms. Positive delay makes audio later.
+UP/DOWN chooses another test. GREEN saves both outputs; YELLOW resets the
+current one. EXIT reverts unsaved owned changes and restores the previous
+service only while calibration still owns playback. A later zap is preserved.
+The native service applies the global delay plus its existing per-channel delay.
+
+Files repeat every four seconds. Judge synchronisation between flashes within
+each file, and ignore restart gaps. No encoder runs on the receiver. The source
+generator and provenance are installed in /usr/share/doc/hds-calibration-assets.
+
+PC verification: all files' dimensions, rates and codecs; native playbin
+EOS in SD/HD/4K60; decoded PCM/AC-3 sample correlation; exact PLUGE/clipping
+levels; HDR10 10-bit PQ/BT2020 and mastering/content-light metadata. These
+checks do not measure the physical HDMI or analogue output.

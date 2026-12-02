@@ -37,7 +37,7 @@ SUMMARY = "Driverele USB din feedul imaginii HDSatelit"
 DESCRIPTION = "Metapachet gol pentru constructia si culegerea driverelor USB care nu sunt in imagine; receptorul le instaleaza singur cand omul baga stickul."
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
-PV = "0.1.5"
+PV = "0.1.6"
 
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 inherit packagegroup
@@ -72,6 +72,8 @@ RDEPENDS:${PN}:append:viper4k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} ax88
 # Novaler Multibox 4K SE (MNS, 12.11.2026; linux-maxytec 4.4.35): MT7601U si R8723AU =m in nucleu, AX88179 nu; rtl8192eu
 # si rt8822cu nu vin cu masina (la imaginea publica a masinii vin din packagegroup-oea-wifi)
 RDEPENDS:${PN}:append:multiboxse = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} ax88179-178a kernel-module-r8723au"
+# Novaler Multibox 4K (ALF, 16.11.2026): acelasi nucleu ca Multibox 4K SE (defconfig identic), deci aceleasi drivere din feed
+RDEPENDS:${PN}:append:multibox = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} ax88179-178a kernel-module-r8723au"
 # Amiko Viper 4K V20, V30, Protek 4K X2 (u57) si V40 (u571): AX88179 e in nucleu, MT7601U lipseste din nucleu (driverul
 # din afara); modulele din afara cu -mlong-calls (bbappend-urile din recipes-local/<reteta>)
 RDEPENDS:${PN}:append:u57 = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt7601u kernel-module-r8723au"
@@ -137,6 +139,7 @@ RDEPENDS:${PN}:append:vuduo4kse = " ${HDS_DF_VU4K}"
 #   ax51 (4.10.12) si gbquad4kpro (4.1.20-1.9): dvb-usb-dib0700, dib7000p, mn88472 si tda18250 toate =m.
 # NU pe Viper 4K V20/V30/V40 si Protek 4K X2 (u57, u571): nucleul lor n-are DVB deloc (nici dvb-core, nici dvb-usb).
 # NU pe Vu+ Solo4K, Ultimo4K (3.14.28), Solo SE, Solo2, Duo2, Zero (3.13.5): fara mn88472 si tda18250 in nucleu.
+RDEPENDS:${PN}:append = "${HDS_XBOX_IN_IMAGINE}"
 HDS_DF_XBOX = "enigma2-plugin-drivers-dvb-usb-dib0700"
 HDS_DF_XBOX_TDAM = "${HDS_DF_XBOX} kernel-module-tda18250"
 RDEPENDS:${PN}:append:vuuno4kse = " ${HDS_DF_XBOX_TDAM}"
@@ -206,3 +209,6 @@ RDEPENDS:${PN}:append:vusolose = " ${HDS_DF_SERIAL}"
 # Dreambox DM900 si DM920 (DM9, 16.11.2026): aceleasi module ca in HDS_SERIAL_USB din hdsatelit-base.bbappend (=m in 3.14)
 RDEPENDS:${PN}:append:dm900 = " ${HDS_DF_SERIAL}"
 RDEPENDS:${PN}:append:dm920 = " ${HDS_DF_SERIAL}"
+
+# H7: acelasi defconfig ca H17, verificat din nou pentru portul V13.
+RDEPENDS:${PN}:append:zgemmah7 = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} rt8723a ax88179-178a"

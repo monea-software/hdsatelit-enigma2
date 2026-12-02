@@ -115,9 +115,9 @@ FTC_FaceID fontRenderClass::getFaceID(const std::string &face)
 	return 0;
 }
 
-FT_Error fontRenderClass::getGlyphBitmap(FTC_Image_Desc *font, FT_ULong glyph_index, FTC_SBit *sbit)
+FT_Error fontRenderClass::getGlyphBitmap(FTC_Image_Desc *font, FT_ULong glyph_index, HdsFontBitmap *sbit)
 {
-	FT_Error res=FTC_SBit_Cache_Lookup(sbitsCache, font, glyph_index, sbit);
+	FT_Error res=hdsFontBitmap(sbitsCache, imageCache, font, glyph_index, sbit);
 	return res;
 }
 
@@ -221,6 +221,10 @@ fontRenderClass::fontRenderClass(): fb(fbClass::getInstance())
 	std::string fallback = eEnv::resolve("${datadir}/fonts/fallback.font");
 	if (::access(fallback.c_str(), R_OK) == 0 && !AddFont(fallback, "Fallback", 100).empty())
 		eTextPara::setFallbackFont("Fallback");
+	/* Optional fourth font, shared by every skin. Existing glyphs keep their font. */
+	std::string emoji = eEnv::resolve("${datadir}/fonts/emoji.font");
+	if (::access(emoji.c_str(), R_OK) == 0 && !AddFont(emoji, "Emoji", 85).empty())
+		eTextPara::setEmojiFont("Emoji");
 	return;
 }
 
@@ -313,7 +317,7 @@ Font::Font(fontRenderClass *render, FTC_FaceID faceid, int isize, int tw): tabwi
 //	font.image_type |= ftc_image_flag_autohinted;
 }
 
-FT_Error Font::getGlyphBitmap(FT_ULong glyph_index, FTC_SBit *sbit)
+FT_Error Font::getGlyphBitmap(FT_ULong glyph_index, HdsFontBitmap *sbit)
 {
 	return renderer->getGlyphBitmap(&font, glyph_index, sbit);
 }
@@ -326,8 +330,9 @@ DEFINE_REF(eTextPara);
 
 int eTextPara::appendGlyph(Font *current_font, FT_Face current_face, FT_UInt glyphIndex, int flags, int rflags)
 {
-	FTC_SBit glyph;
-	if (current_font->getGlyphBitmap(glyphIndex, &glyph))
+	HdsFontBitmap glyph_view;
+	HdsFontBitmap *glyph = &glyph_view;
+	if (current_font->getGlyphBitmap(glyphIndex, glyph))
 		return 1;
 
 	int nx=cursor.x();
@@ -491,7 +496,21 @@ void eTextPara::setFont(const gFont *font)
 
 std::string eTextPara::replacement_facename;
 std::string eTextPara::fallback_facename;
+std::string eTextPara::emoji_facename;
 std::set<int> eTextPara::forced_replaces;
+
+/* Only pictographs, never letters, punctuation or the private skin icon area. */
+static inline bool hdsEmojiCode(unsigned long chr)
+{
+	return (chr >= 0x1F300 && chr <= 0x1FAFF) || (chr >= 0x2600 && chr <= 0x27BF) || chr == 0x2B50;
+}
+
+/* The direct mapper has no OpenType sequence shaping. These controls have no
+ * visible glyph or advance; joined emoji retain their individual pictographs. */
+static inline bool hdsEmojiControl(unsigned long chr)
+{
+	return chr == 0xFE0F || chr == 0x200D;
+}
 
 /* HDSatelit: the symbol blocks U+2190-2BFF (arrows, math, technical signs, enclosed numbers, box lines, blocks, geometric
    shapes, dingbats, braille...) and U+1F000-1FAFF. */
@@ -543,6 +562,34 @@ bool eTextPara::hdsFallbackFace()
 	return true;
 }
 
+/* Called with ftlock held. Size to the surrounding font's em and use the same
+ * cursor baseline. Refresh the text faces after a possible cache eviction. */
+bool eTextPara::hdsEmojiFace()
+{
+	if (emoji_facename.empty() || !current_font)
+		return false;
+	FTC_Manager manager = fontRenderClass::instance->cacheManager;
+	if (!emoji_font)
+		fontRenderClass::instance->getFont(emoji_font, emoji_facename, current_font->height);
+	if (!emoji_font)
+		return false;
+	if (FTC_Manager_LookupFace(manager, emoji_font->scaler.face_id, &emoji_face) != 0 ||
+	    FTC_Manager_LookupSize(manager, &emoji_font->scaler, &emoji_font->size) != 0)
+	{
+		emoji_font = 0;
+		emoji_face = 0;
+		return false;
+	}
+	if (replacement_font &&
+	    (FTC_Manager_LookupFace(manager, replacement_font->scaler.face_id, &replacement_face) != 0 ||
+	     FTC_Manager_LookupSize(manager, &replacement_font->scaler, &replacement_font->size) != 0))
+		replacement_face = 0;
+	if (FTC_Manager_LookupFace(manager, current_font->scaler.face_id, &current_face) != 0 ||
+	    FTC_Manager_LookupSize(manager, &current_font->scaler, &current_font->size) != 0)
+		return false;
+	return true;
+}
+
 void eTextPara::setFont(Font *fnt, Font *replacement)
 {
 	if (!fnt)
@@ -551,6 +598,8 @@ void eTextPara::setFont(Font *fnt, Font *replacement)
 	replacement_font=replacement;
 	fallback_font=0;
 	fallback_face=0;
+	emoji_font=0;
+	emoji_face=0;
 	singleLock s(ftlock);
 
 			// we ask for replacment_font first becauseof the cache
@@ -604,8 +653,12 @@ int eTextPara::missingGlyphs(const std::string &face, const std::vector<unsigned
 		return -1;
 	std::vector<unsigned long> missing;
 	for (std::vector<unsigned long>::const_iterator i(codes.begin()); i != codes.end(); ++i)
+	{
+		if (!emoji_facename.empty() && hdsEmojiControl(*i))
+			continue;
 		if (forced_replaces.find(*i) != forced_replaces.end() || !FT_Get_Char_Index(ft_face, *i))
 			missing.push_back(*i);
+	}
 	if (missing.empty())
 		return 0;
 	FT_Face ft_replacement = 0;
@@ -617,14 +670,22 @@ int eTextPara::missingGlyphs(const std::string &face, const std::vector<unsigned
 				still.push_back(*i);
 		missing.swap(still);
 	}
+	if (missing.empty())
+		return 0;
 	/* HDSatelit: what the fallback font draws is not missing (renderString takes it from there); with own, only its symbols */
 	FTC_FaceID fallback_id = fallback_facename.empty() ? 0 : render->getFaceID(fallback_facename);
 	FT_Face ft_fallback = 0;
-	if (missing.empty() || !fallback_id || FTC_Manager_LookupFace(render->cacheManager, fallback_id, &ft_fallback) != 0 || !ft_fallback)
-		return missing.size();
-	int count = 0;
+	bool have_fallback = fallback_id && FTC_Manager_LookupFace(render->cacheManager, fallback_id, &ft_fallback) == 0 && ft_fallback;
+	std::vector<unsigned long> still;
 	for (std::vector<unsigned long>::const_iterator i(missing.begin()); i != missing.end(); ++i)
-		if (!(own ? hdsFallbackSymbol(*i) : hdsFallbackAny(*i)) || !FT_Get_Char_Index(ft_fallback, *i))
+		if (!have_fallback || !(own ? hdsFallbackSymbol(*i) : hdsFallbackAny(*i)) || !FT_Get_Char_Index(ft_fallback, *i))
+			still.push_back(*i);
+	FTC_FaceID emoji_id = emoji_facename.empty() ? 0 : render->getFaceID(emoji_facename);
+	FT_Face ft_emoji = 0;
+	bool have_emoji = !still.empty() && emoji_id && FTC_Manager_LookupFace(render->cacheManager, emoji_id, &ft_emoji) == 0 && ft_emoji;
+	int count = 0;
+	for (std::vector<unsigned long>::const_iterator i(still.begin()); i != still.end(); ++i)
+		if (!have_emoji || !hdsEmojiCode(*i) || !FT_Get_Char_Index(ft_emoji, *i))
 			count++;
 	return count;
 }
@@ -722,6 +783,11 @@ int eTextPara::renderString(const char *string, int rflags)
 		int flags = nextflags;
 		nextflags = 0;
 		unsigned long chr = *i;
+		if (!(rflags&RS_DIRECT) && !emoji_facename.empty() && hdsEmojiControl(chr))
+		{
+			nextflags = flags;
+			continue;
+		}
 
 		if (!(rflags&RS_DIRECT))
 		{
@@ -841,7 +907,18 @@ nprint:	isprintable=0;
 					if (!(rflags&RS_DIRECT) && hdsFallbackAny(chr) && hdsFallbackFace())
 						index = FT_Get_Char_Index(fallback_face, chr);
 					if (!index)
-						eDebug("unicode U+%4lx not present", chr);
+					{
+						if (!(rflags&RS_DIRECT) && hdsEmojiCode(chr) && hdsEmojiFace())
+							index = FT_Get_Char_Index(emoji_face, chr);
+						if (!index)
+							eDebug("unicode U+%4lx not present", chr);
+						else
+						{
+							previous = 0;
+							appendGlyph(emoji_font, emoji_face, index, flags, rflags);
+							previous = 0;
+						}
+					}
 					else
 					{
 						previous = 0;
@@ -1043,8 +1120,9 @@ void eTextPara::blit(gDC &dc, const ePoint &offset, const gRGB &background, cons
 				lookup32 = lookup32_invert;
 			}
 
-			static FTC_SBit glyph_bitmap;
-			if (fontRenderClass::instance->getGlyphBitmap(&i->font->font, i->glyph_index, &glyph_bitmap))
+			HdsFontBitmap bitmap_view;
+			HdsFontBitmap *glyph_bitmap = &bitmap_view;
+			if (fontRenderClass::instance->getGlyphBitmap(&i->font->font, i->glyph_index, glyph_bitmap))
 				continue;
 			int rx=i->x+glyph_bitmap->left + offset.x();
 			int ry=(doTopBottomReordering ? line_offs : i->y) - glyph_bitmap->top + offset.y();
@@ -1239,6 +1317,8 @@ void eTextPara::clear()
 	replacement_font = 0;
 	fallback_font = 0;
 	fallback_face = 0;
+	emoji_font = 0;
+	emoji_face = 0;
 
 	glyphs.clear();
 }

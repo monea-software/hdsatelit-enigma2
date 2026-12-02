@@ -5,7 +5,7 @@
 
 In casa fisierele nu cer parola ("totul fara parole pe local"): o adresa din reteaua
 de acasa primeste singura sesiunea ei (Sessions.liber). Cand omul si-a pus parola din reteaua de acasa pentru
-interfata web, browserul a scris-o o data la intrare (plugin.py, /intra), deci nu se mai cere a doua oara aici. Din
+interfata web, browserul a scris-o o data la intrare (plugin.py, /login), deci nu se mai cere a doua oara aici. Din
 afara casei (cu accesul extern pornit) ramane logarea cu parola lui root, ca inainte.
 
 Toate operatiile de disc si verificarea parolei ruleaza in fire limitate.
@@ -690,4 +690,4 @@ def rute(resource, P, service=None, timer_factory=None, salturi=SALTURI):
             return pagina_text(P._STIL_COMUN, P._configPanou(P.csrfPentru(secret), "", browser.get("nume", "")), https).encode("utf-8")
 
     actions = ("status", "login", "logout", "access", "list", "editor", "save", "shortcuts", "operate", "job", "cancel", "upload-start", "upload-chunk", "upload-commit", "upload-abort", "download", "salt")
-    return {("fisiere-" + action).encode("ascii"): Endpoint(action) for action in actions}, Page()
+    return {("files-" + action).encode("ascii"): Endpoint(action) for action in actions}, Page()

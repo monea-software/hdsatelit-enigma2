@@ -27,7 +27,7 @@ on a PC without enigma2.
 - Dish motor: `hdsrotire.cpp/.h` (motor turned on 18 V on tuners that cannot measure the motor current),
   `hdsurmamotor.cpp/.h` (trace of the motor commands).
 - Scanning: `hdsfastscan.cpp/.h` and `hdsfastscantabele.cpp/.h` (FastScan of the M7 operators), `hdsretea.cpp/.h`
-  (what the NIT says, for `/api/scanare-ultima`), `hdsgrad.h`, `hdslistetext.h`.
+  (what the NIT says, for `/api/scan-latest`), `hdsgrad.h`, `hdslistetext.h`.
 - HbbTV and teletext: `hdsait.cpp/.h` (the AIT, application table), `hdsteletext.cpp/.h` (whole teletext pages).
 - Sound: `hdsspectru.cpp/.h` (sound level on 32 bands from the compressed frames, for the radio screen).
 - Logs: `hdsjurnaltuner.cpp/.h`, `hdsjurnaldecodor.cpp/.h` (tuner and decoder logs, same format as

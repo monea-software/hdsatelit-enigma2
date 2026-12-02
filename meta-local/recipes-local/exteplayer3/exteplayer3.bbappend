@@ -25,7 +25,7 @@ SRC_URI:append = " file://0002-linuxdvb-fara-pornire-dupa-oprire.patch"
 # Proba dupa constructie: runda-0013/EXP1/proba_exp1.sh pe .134 (cele 7 camere, de 3 ori): 0 negre din 21; proba pe PC:
 # runda-0013/EXP1/verifica_petice.sh (peticele 0001-0003 pe SRCREV si test_pts_clock.c).
 SRC_URI:append = " file://0003-pts-clock-prima-pista-in-fereastra-33-biti.patch"
-PR:append = ".hds4"
+PR:append = ".hds5"
 # SRCREV fixat (inainte in strat-60/recipes-local/exteplayer3/exteplayer3.bbappend, care avea acelasi nume si, pus PESTE
 # acest fisier de pregateste-strat-60.sh, il inlocuia intreg: peticele 0001 si 0002, PR-ul si exteplayer3 cu extension_picky
 # nu ajungeau in constructiile 6.0; feedul 0.7.9 are exteplayer3 ...-r0, fara .hds). Comiterea pachetelor ServiceApp probate
@@ -46,3 +46,12 @@ do_install:append() {
 	chmod 0755 ${D}${bindir}/exteplayer3
 }
 RDEPENDS:${PN}:append = " busybox"
+
+# Toate aplicatiile primesc acelasi libavcodec, inclusiv AC-4, MPEG-H, AVS3 si VVC.
+DEPENDS:remove = "ffmpeg-ext"
+DEPENDS:append = " ffmpeg"
+RDEPENDS:${PN}:remove = "ffmpeg-ext-libs"
+LDFLAGS:remove = "-L${STAGING_LIBDIR}/ffmpeg-ext -Wl,-rpath,/usr/lib/ffmpeg-ext -Wl,-rpath-link,${STAGING_LIBDIR}/ffmpeg-ext"
+do_configure:append() {
+    export PKG_CONFIG_PATH="${STAGING_LIBDIR}/pkgconfig:${PKG_CONFIG_PATH}"
+}

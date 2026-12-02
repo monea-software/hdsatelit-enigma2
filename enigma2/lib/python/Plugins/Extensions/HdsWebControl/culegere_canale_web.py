@@ -11,12 +11,12 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/culegere-canale?pozitie=toti|192&fta=0|1&necunoscute=0|1     alegerile, planul (cate canale, cat dureaza,
+#   GET  /api/collection-channels?pozitie=toti|192&fta=0|1&necunoscute=0|1     alegerile, planul (cate canale, cat dureaza,
 #        reluarea) si trecerea in curs sau ultima; cu doar_stare=1 numai trecerea (pagina o cere la 3 s cat merge si
 #        la 15 s altfel; planul, care citeste baza, numai la o schimbare a alegerilor si la sfarsitul unei treceri)
-#   POST /api/culegere-canale-porneste?pozitie=..&fta=..&necunoscute=..&de_la_capat=0|1   porneste pe televizor
-#   POST /api/culegere-canale-opreste                                       opreste; canalul de dinainte revine
-#   GET  /scanare-detaliata si /culegere-canale (adresa veche)               pagina
+#   POST /api/collection-channels-start?pozitie=..&fta=..&necunoscute=..&de_la_capat=0|1   porneste pe televizor
+#   POST /api/collection-channels-stop                                       opreste; canalul de dinainte revine
+#   GET  /detailed-scan si /collection-channels (adresa veche)               pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Planul citeste lamedb numai cand s-a schimbat (tinut in
 # memorie de modul) si randurile bazei care au grupele cerute; cat merge trecerea pagina cere numai starea. Fisierul nu
@@ -98,7 +98,7 @@ def rulare(C):
 
 
 def stare(argumente_, M=None):
-	"""GET /api/culegere-canale."""
+	"""GET /api/collection-channels."""
 	M = _m(M)
 	C = M.C
 	rez = {"result": True, "titlu": _t(C.TITLU), "rulare": rulare(C), "indiciu": _t(C.T_INDICIU)}
@@ -129,7 +129,7 @@ def stare(argumente_, M=None):
 
 
 def porneste(argumente_, M=None):
-	"""POST /api/culegere-canale-porneste: ecranul de progres pe televizor, cu alegerile din cerere."""
+	"""POST /api/collection-channels-start: ecranul de progres pe televizor, cu alegerile din cerere."""
 	M = _m(M)
 	C = M.C
 	sesiune = M.sesiune()
@@ -143,7 +143,7 @@ def porneste(argumente_, M=None):
 
 
 def opreste(M=None):
-	"""POST /api/culegere-canale-opreste."""
+	"""POST /api/collection-channels-stop."""
 	M = _m(M)
 	C = M.C
 	if M.S.opreste_de_oriunde():
@@ -187,22 +187,22 @@ def rute(baza, resource, M=None):
 			return opreste(M)
 
 	class PaginaResource(resource.Resource):
-		"""GET /scanare-detaliata si adresa veche /culegere-canale: pagina."""
+		"""GET /detailed-scan si adresa veche /collection-channels: pagina."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"culegere-canale": StareResource(),
-		b"culegere-canale-porneste": PornesteResource(),
-		b"culegere-canale-opreste": OpresteResource(),
+		b"collection-channels": StareResource(),
+		b"collection-channels-start": PornesteResource(),
+		b"collection-channels-stop": OpresteResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser neconectat
+	"""Aceeasi poarta ca /watchdog: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser neconectat
 	primeste pagina de asociere. Pagina porneste si opreste trecerea, deci cu cookie primeste tokenul CSRF."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
@@ -371,7 +371,7 @@ function arata(d){
 }
 function citeste(cuAlegeri){
   var n = ++ultimaCerere;
-  return cerere("/api/culegere-canale" + (cuAlegeri ? "?" + alese().toString() : "")).then(function(d){
+  return cerere("/api/collection-channels" + (cuAlegeri ? "?" + alese().toString() : "")).then(function(d){
     if(n !== ultimaCerere){ return; }
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi lista de canale."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
@@ -379,7 +379,7 @@ function citeste(cuAlegeri){
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
 }
 function citesteStarea(){
-  return cerere("/api/culegere-canale?doar_stare=1").then(function(d){
+  return cerere("/api/collection-channels?doar_stare=1").then(function(d){
     if(!d.result){ return; }
     $("indiciu").textContent = d.indiciu || "";
     // planul se cere din nou numai cand o trecere tocmai s-a terminat (reluarea si numarul canalelor s-au schimbat)
@@ -389,7 +389,7 @@ function citesteStarea(){
 function porneste(deLaCapat){
   var q = alese(); q.set("de_la_capat", deLaCapat ? "1" : "0");
   mesaj("Se pornește pe televizor...");
-  cerere("/api/culegere-canale-porneste", "POST", q).then(function(d){
+  cerere("/api/collection-channels-start", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     if(d.rulare){ arataRulare(d.rulare); }
     setTimeout(citesteStarea, 1500);
@@ -400,7 +400,7 @@ $("porneste").addEventListener("click", function(){ porneste(false); });
 $("capat").addEventListener("click", function(){ porneste(true); });
 $("opreste").addEventListener("click", function(){
   mesaj("Se oprește...");
-  cerere("/api/culegere-canale-opreste", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/collection-channels-stop", "POST", new URLSearchParams()).then(function(d){
     mesaj(d.message, !d.result); setTimeout(function(){ citeste(true); }, 1000);
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });

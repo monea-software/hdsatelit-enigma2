@@ -12,7 +12,7 @@
 # pe care le caută asistentul vechi), primul rând deschide asistentul vechi. Căutarea pachetelor citește numai
 # fișierele .info mici, fără mount (asistentul vechi încerca la deschidere un mount pe /dev/mtdblock6).
 #
-# Aceleași rânduri și texte le folosește pagina web /liste-implicite (HdsWebControl/scanare_liste_web.py), prin
+# Aceleași rânduri și texte le folosește pagina web /lists-defaults (HdsWebControl/scanare_liste_web.py), prin
 # funcțiile de modul de mai jos, care nu cer ecran.
 
 import os
@@ -26,10 +26,10 @@ MARIME_INFO = 64 * 1024
 # (cheia, tipul de tuner cerut sau None, modulul și clasa ecranului, felul dat ecranului, pagina web)
 ACTIUNI = (
 	# listele gata facute ale autorilor cunoscuti, descarcate de pe internet (Components/HdsListeInternet.py)
-	("internet", "DVB-S", "Screens.HdsListeInternet", "HdsListeInternet", None, "/liste-internet"),
-	("satelit", "DVB-S", "Screens.ScanerSatelit", "ScanerSatelit", "satelit", "/scanare/satelit/satelit"),
-	("cablu", "DVB-C", "Screens.ScanerCablu", "ScanerCablu", "operator", "/scanare/cablu/operator"),
-	("terestru", "DVB-T", "Screens.ScanerTerestru", "ScanerTerestru", "regiune", "/scanare/terestru/regiune"),
+	("internet", "DVB-S", "Screens.HdsListeInternet", "HdsListeInternet", None, "/lists-internet"),
+	("satelit", "DVB-S", "Screens.ScanerSatelit", "ScanerSatelit", "satelit", "/scan/satelit/satelit"),
+	("cablu", "DVB-C", "Screens.ScanerCablu", "ScanerCablu", "operator", "/scan/cablu/operator"),
+	("terestru", "DVB-T", "Screens.ScanerTerestru", "ScanerTerestru", "regiune", "/scan/terestru/regiune"),
 	("import", None, "Plugins.Extensions.HdsImportSetari.plugin", "HdsImportSetariScreen", None, "/import"),
 )
 
@@ -65,8 +65,7 @@ def texte_actiune(cheie):
 		"pachete": (_t("Instalează listele din imagine"),
 			_t("Deschide asistentul listelor gata făcute din imagine.")),
 		"internet": (_t("Descarcă o listă de canale de pe internet"),
-			_t("Listele gata făcute ale autorilor cunoscuți, după sateliții antenei tale. Lista de acum se păstrează și "
-				"se pune la loc cu un buton.")),
+			_t("Download a channel list matching your satellites. Your current list is kept; press YELLOW to restore it.")),
 		"satelit": (_t("Caută canalele pe satelit"),
 			_t("Deschide Scanare, Satelit, După satelit: toate transponderele unui satelit al antenei.")),
 		"cablu": (_t("Caută canalele prin cablu"),
@@ -82,8 +81,7 @@ def text_intro(cu_liste):
 	if cu_liste:
 		return _t("Imaginea are liste de canale gata făcute. Canalele se pot găsi și cu o scanare sau se pot aduce "
 			"dintr-o copie de pe stick.")
-	return _t("Această imagine nu are încă liste de canale gata făcute. Canalele se găsesc cu o scanare, pe satelit, "
-		"prin cablu sau terestru, sau se aduc dintr-o copie de pe stick.")
+	return _t("Download a ready-made channel list, scan for channels or import a backup from USB storage.")
 
 
 def actiuni(are_tuner, cu_liste=False):

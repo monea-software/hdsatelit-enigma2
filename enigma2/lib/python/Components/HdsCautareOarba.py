@@ -934,6 +934,7 @@ def mesaj_eroare(cod):
 # ---------------------------------------------------------------- lista de la sfarsit
 CHEI_SCANARE = ('frequency', 'symbol_rate', 'polarisation', 'fec', 'inversion', 'orbital_position', 'system',
                 'modulation', 'rolloff', 'pilot', 'is_id', 'pls_mode', 'pls_code', 't2mi_plp_id', 't2mi_pid')
+NIT_INFORMATIV = 128  # eComponentScan.hdsNitInformativ: citire NIT fara extinderea cautarii
 
 
 def _curat(tp):
@@ -1000,15 +1001,15 @@ def text_stare(stare):
 
 
 # ---------------------------------------------------------------- raportul pe sectiuni (0.8.0, AMR4)
-# Cerut de el bandido (LegitFTA, post-110268, America de Nord): sa se vada separat purtatoarele gasite de cautare si
-# transponderele care vin din lista. Pana acum lista arata toate cunoscutele satelitului amestecate cu ce gasea cautarea. Acum: cat merge cautarea, NUMAI purtatoarele gasite pana atunci (cea mai noua sus,
+# Cat merge cautarea, NUMAI purtatoarele gasite pana atunci (cea mai noua sus,
 # cu sistemul); la sfarsit, separat si numarate: cele noi (omul alege ce pastreaza; din fabrica toate), cele gasite care
 # erau deja in lista, cele cazute la acordare (acordate de "Scanează canalele" si fara semnal; cautarea oarba insasi nu
-# acordeaza) si, jos, cunoscutele din lista pe care cautarea nu le-a gasit. Aceleasi pe televizor si in pagina /oarba.
+# acordeaza) si, jos, cunoscutele din lista pe care cautarea nu le-a gasit. Aceleasi pe televizor si in pagina /blind.
 SISTEM_TEXT = {0: 'DVB-S', 1: 'DVB-S2'}
 SECTIUNI = ('noi', 'in_lista', 'cazute', 'negasite')
 TITLURI_SECTIUNI = {'noi': N_('Noi: %d'), 'in_lista': N_('Deja în listă: %d'), 'cazute': N_('Căzute la acordare: %d'),
-                    'negasite': N_('Din listă, negăsite: %d'), 'neverificate': N_('Din listă, neverificate: %d')}
+                    'negasite': N_('Din listă, negăsite: %d'), 'neverificate': N_('Din listă, neverificate: %d'),
+                    'incarcate': N_('Încărcate în lista de canale: %d')}
 TEXT_PASTRAT = N_('se păstrează')
 TEXT_LASAT = N_('nu se păstrează')
 # cat merge cautarea, pe televizor: starea scurta a unei purtatori gasite (randul are loc putin, in orice limba)
@@ -1131,8 +1132,39 @@ def ceas_text(secunde):
     return '%d:%02d' % (secunde // 60, secunde % 60)
 
 
+def incarcate_la_scanare(scanare, orbpos, dupa):
+    """Purtatoarele scrise de scanarea de canale, separat de detectia oarba.
+    Un ID propriu de transponder exista in raport numai pentru m_new_channels.
+    La incheierea fara eroare acestea au trecut prin insertInto si flush.
+    Semnalul singur sau intentia de a pastra nu dovedesc incarcarea."""
+    if (not isinstance(scanare, dict) or scanare.get('fel') != FEL_SCANARE or
+            scanare.get('stare') != 'terminata' or scanare.get('eroare') or
+            str(scanare.get('inceput') or '') < dupa or orbpos is None):
+        return []
+    rez, vazute = [], set()
+    for t in scanare.get('transpondere') or []:
+        try:
+            if not t.get('tp') or not t.get('semnal') or int(t.get('poz')) != int(orbpos):
+                continue
+            tp = {'frequency': int(t['f_khz']), 'symbol_rate': int(t['sr']) * 1000,
+                  'polarisation': POLARIZARI.index(t['pol'])}
+            if tp['frequency'] <= 0 or tp['symbol_rate'] <= 0:
+                continue
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+        cheie = cheie_tp(tp)
+        if cheie not in vazute:
+            vazute.add(cheie)
+            sistem = t.get('sistem_sat', -1)
+            if sistem in (SISTEM_DVB_S, SISTEM_DVB_S2):
+                tp['system'] = sistem
+            rez.append({'tp': tp, 'cheie': cheie, 'stare': 'gasit', 'provenienta': 'scanare',
+                        'sistem': SISTEM_TEXT.get(sistem, ''), 'alege': False, 'pastrat': False})
+    return sorted(rez, key=lambda r: (r['tp']['frequency'], r['tp']['polarisation']))
+
+
 def casete(st):
-    """DSG2 (14.11.2026): casetele cautarii, pe televizor (Screens/ScanerOarba) si in pagina /oarba:
+    """DSG2 (14.11.2026): casetele cautarii, pe televizor (Screens/ScanerOarba) si in pagina /blind:
     [(cheie, cifra, eticheta, randul mic)] din stare(): Transpondere (gasite, cu cele noi), Progres, Durata. [] cand nu
     s-a pornit nicio cautare sau la eroare (atunci ramane numai randul de stare, care spune de ce). Aceleasi numere ca
     randul de stare, care ramane intreg sub casete. 0.8.0 (AMR4): Durata e cronometrul (m:ss), iar randul ei mic spune
@@ -1169,12 +1201,13 @@ class Cautare(object):
         self._scanare_ultima = scanare_ultima
         self._ascultatori = []
         self._ascultatori_ceas = []
-        self._cazute_tinute = (None, None, set())
         self._proces = None
         self.faza = NIMIC
         self._goleste()
 
     def _goleste(self):
+        self._cazute_tinute = (None, None, set())
+        self._incarcate_tinute = []
         self.etapa = 0
         self.trepte = 3
         self.cerere = {}
@@ -1532,14 +1565,20 @@ class Cautare(object):
     def cazute(self):
         """Cheile celor gasite pe care "Scanează canalele" le-a acordat fara semnal (cazute_la_acordare); set() inainte
         de scanare. Rezultatul scanarii se citeste o data pe fiecare scanare noua (aceiasi octeti = acelasi raspuns)."""
-        if not self.gata_sau_oprita() or self._scanare_ultima is None or not self.gasite:
+        if not self.gata_sau_oprita() or self._scanare_ultima is None:
+            self._cazute_tinute = (None, None, set())
+            self._incarcate_tinute = []
             return set()
         try:
             brut = self._scanare_ultima()
         except Exception as e:
             print('[HdsCautareOarba] rezultatul scanarii: %s' % e)
+            self._cazute_tinute = (None, None, set())
+            self._incarcate_tinute = []
             return set()
         if not brut:
+            self._cazute_tinute = (None, None, set())
+            self._incarcate_tinute = []
             return set()
         semn = (self.orbpos, len(self.gasite), self.t_sfarsit)
         tinut, semn_tinut, rez = self._cazute_tinute
@@ -1551,15 +1590,22 @@ class Cautare(object):
             print('[HdsCautareOarba] rezultatul scanarii nu se poate citi: %s' % e)
             scanare = None
         rez = cazute_la_acordare(scanare, self.gasite, self.orbpos, ora_iso(self.t_sfarsit) if self.t_sfarsit else '')
+        self._incarcate_tinute = incarcate_la_scanare(scanare, self.orbpos,
+                                                    ora_iso(self.t_sfarsit) if self.t_sfarsit else '')
         self._cazute_tinute = (brut, semn, set(rez))
         return rez
+
+    def incarcate(self):
+        self.cazute()
+        return list(self._incarcate_tinute)
 
     def sectiuni_acum(self, r=None):
         """Raportul de la sfarsit (sectiuni()); [] cat merge cautarea sau fara cautare. r: randuri_acum() deja socotite."""
         if not self.gata_sau_oprita():
             return []
-        return sectiuni(self.cunoscute, self.gasite, self.rata_min(), gata=self.faza == GATA,
-                        oprita=self.faza == OPRIT, lasate=self.lasate, cazute=self.cazute(), randuri_gata=r)
+        rez = sectiuni(self.cunoscute, self.gasite, self.rata_min(), gata=self.faza == GATA,
+                       oprita=self.faza == OPRIT, lasate=self.lasate, cazute=self.cazute(), randuri_gata=r)
+        return rez + [('incarcate', list(self._incarcate_tinute))]
 
     def pastreaza(self, cheie, da=None):
         """Alegerea omului in raport: purtatoarea noua `cheie` se pastreaza (merge la "Scanează canalele", ca pana acum)
@@ -1766,6 +1812,14 @@ def _porneste_ceasul():
 def _dupa_schimbare(c):
     if c.in_curs():
         return
+    # 0.7.8 (SBT): ce a gasit cautarea pleaca la SatBase, cu bifa "Trimit ce găsesc la SatBase" (o singura data pe cautare)
+    if c.faza in (GATA, OPRIT) and getattr(c, '_satbase_trimis', None) != c.t_inceput:
+        c._satbase_trimis = c.t_inceput
+        try:
+            from Components import HdsSatbaseContributii
+            HdsSatbaseContributii.dupa_cautarea_oarba(c)
+        except Exception as e:
+            print('[HdsCautareOarba] SatBase: %s' % e)
     if _COMUNA['ceas'] is not None:
         _COMUNA['ceas'].stop()
     try:
@@ -1989,7 +2043,7 @@ def tp_rotire(poz, cunoscute):
 # ZGEMMA H8.2H Plus si SE driverul tunerului lucreaza prin programul producatorului, fara libhi_msp.so si fara /proc/msp/tuner
 # ("SONDA 1 proc-tuner-lipsa"): pana acum omul afla abia dupa ce antena cu motor se rotise pana la un minut. Sonda merge pe un
 # fir separat (nicio asteptare pe firul interfetei), pornita de prima citire a antenei (deschiderea ecranului sau a paginii
-# /oarba); la pornirea cautarii raspunsul e de obicei gata, iar un tuner fara cautare oarba primeste mesajul pe loc, fara
+# /blind); la pornirea cautarii raspunsul e de obicei gata, iar un tuner fara cautare oarba primeste mesajul pe loc, fara
 # rotire si fara oprirea canalului. Raspunsul se tine minte pe tuner pana la repornirea interfetei (placa nu se schimba). Cat
 # sonda nu a raspuns (sau n-a putut porni) nu se opreste nimic: cautarea merge ca inainte, iar programul isi spune singur
 # eroarea.
@@ -2616,7 +2670,7 @@ def scaneaza_canalele(sesiune):
             slot = antena(sesiune)['slot']
         parametri = [S.in_parametri(eDVBFrontendParametersSatellite, tp) for tp in lista
                      if not S.motiv_refuz(tp)]
-        sesiune.open(ServiceScan, [{"transponders": parametri, "feid": slot, "flags": 0,
+        sesiune.open(ServiceScan, [{"transponders": parametri, "feid": slot, "flags": NIT_INFORMATIV,
                                     "hds_fel": "satelit/oarba"}])
     except Exception as e:
         print('[HdsCautareOarba] ServiceScan: %s' % e)

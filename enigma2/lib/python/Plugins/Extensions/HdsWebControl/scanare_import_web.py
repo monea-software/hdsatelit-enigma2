@@ -9,19 +9,19 @@
 # același import, din același modul (Components/HdsImportSurse.py): căutarea, dezarhivarea, copia de siguranță și
 # scrierea fișierelor pe firul importului, reîncărcarea listei de canale pe firul enigma2, un singur import odată
 # pentru televizor și web. Setările merg în settings.din-copie și intră la următoarea pornire a interfeței (pagina
-# /setari-din-copie arată starea lor și o repornește).
+# /settings-from-backup arată starea lor și o repornește).
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/import-surse[?cauta=1]      sursele găsite (fără căutare nouă, afară de prima cerere și de cauta=1),
+#   GET  /api/import-sources[?cauta=1]      sursele găsite (fără căutare nouă, afară de prima cerere și de cauta=1),
 #                                          starea căutării și a importului, rezultatul ultimului import
 #   POST /api/import?sursa=<id>&canale=1&tunere=1&temporizatoare=0&retea=0&picon=1&generale=1&acces=1&pachete=1
 #                                          pornește importul (modulele de acces: fișierele copiate ca atare și
 #                                          pachetele instalate din nou, ca pe televizor; pluginurile: numai oferta,
-#                                          instalate apoi prin /api/extensii-instaleaza, ca la Extensii)
-#   POST /api/import-alta-imagine?raspuns=da|nu|ascunde   răspunsul la întrebarea primei porniri (copia altei imagini,
+#                                          instalate apoi prin /api/extensions-install, ca la Extensii)
+#   POST /api/import-other-image?raspuns=da|nu|ascunde   răspunsul la întrebarea primei porniri (copia altei imagini,
 #                                          Components/HdsImportAltaImagine.py) sau ascunderea rezumatului ei
-#   POST /api/import-incarca?nume=<fisier>  arhiva de copie trimisa din calculator, octeti bruti in corp
+#   POST /api/import-load?nume=<fisier>  arhiva de copie trimisa din calculator, octeti bruti in corp
 #                                          (application/octet-stream, cel mult 32 MB, plugin.py CALE_IMPORT_INCARCA): scrisa in
 #                                          /tmp (HdsImportSurse.salveaza_din_calculator, pe un fir separat), verificata, apoi
 #                                          apare in lista surselor, pe televizor si aici (Bogdanici13, forum 795; TODO 09.11 16:54)
@@ -29,8 +29,8 @@
 #
 # Întrebarea primei porniri (Components/HdsImportAltaImagine.py): pe televizor e o casetă Da/Nu; aici aceeași
 # întrebare, cu sursa, în cartea de sus a paginii, cât timp e deschisă, apoi rezumatul (ce s-a adus și ce nu) și
-# repornirea interfeței (/api/setari-din-copie-reporneste) când setările antenei o așteaptă. Starea vine în
-# /api/import-surse ("alta_imagine"); răspunsul dat într-o parte închide întrebarea din cealaltă.
+# repornirea interfeței (/api/settings-from-backup-restart) când setările antenei o așteaptă. Starea vine în
+# /api/import-sources ("alta_imagine"); răspunsul dat într-o parte închide întrebarea din cealaltă.
 #
 # FIRUL: render_GET / render_POST rulează pe firul enigma2; răspund pe loc (căutarea și dezarhivarea merg pe firul
 # lor, iar pagina întreabă din nou). Fișierul nu importă nimic din enigma2 la încărcare: probele de pe PC dau
@@ -87,7 +87,7 @@ def stare_alta_imagine(A=None):
 
 
 def alta_imagine(a, A=None):
-	"""POST /api/import-alta-imagine?raspuns=da|nu|ascunde: răspunsul la întrebarea primei porniri (același ca pe
+	"""POST /api/import-other-image?raspuns=da|nu|ascunde: răspunsul la întrebarea primei porniri (același ca pe
 	televizor) sau ascunderea rezumatului din pagină."""
 	A = _a(A)
 	raspuns = a.get("raspuns", "")
@@ -136,7 +136,7 @@ def sursa_publica(M, s):
 
 
 def surse(a, M=None, texte_setari=None, A=None):
-	"""GET /api/import-surse: prima cerere (sau cauta=1) pornește căutarea; celelalte citesc starea comună."""
+	"""GET /api/import-sources: prima cerere (sau cauta=1) pornește căutarea; celelalte citesc starea comună."""
 	M = _m(M)
 	st = M.stare()
 	if a.get("cauta") == "1" or (st["surse"] is None and not st["cauta"]):
@@ -202,7 +202,7 @@ class _Incarcare(object):
 
 
 def incarca(a, octeti, M=None):
-	"""Lucrul rutei POST /api/import-incarca (pe un fir separat): arhiva scrisa si verificata; id-ul sursei ei, ca pagina
+	"""Lucrul rutei POST /api/import-load (pe un fir separat): arhiva scrisa si verificata; id-ul sursei ei, ca pagina
 	sa o aleaga singura dupa cautarea noua."""
 	import time
 	M = _m(M)
@@ -222,7 +222,7 @@ def rute(baza, resource, M=None, A=None, fabrica_ceas=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class SurseResource(baza):
-		"""GET /api/import-surse: numai citire (căutarea citește discurile, nu scrie nimic)."""
+		"""GET /api/import-sources: numai citire (căutarea citește discurile, nu scrie nimic)."""
 
 		def render_GET(self, request):
 			try:
@@ -255,7 +255,7 @@ def rute(baza, resource, M=None, A=None, fabrica_ceas=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class IncarcaResource(baza):
-		"""POST /api/import-incarca: arhiva din calculator, octeti bruti in corp."""
+		"""POST /api/import-load: arhiva din calculator, octeti bruti in corp."""
 		schimbaCeva = True
 
 		def render_GET(self, request):
@@ -285,16 +285,16 @@ def rute(baza, resource, M=None, A=None, fabrica_ceas=None):
 			return pagina(request)
 
 	api = {
-		b"import-surse": SurseResource(),
+		b"import-sources": SurseResource(),
 		b"import": ImportResource(),
-		b"import-alta-imagine": AltaImagineResource(),
-		b"import-incarca": IncarcaResource(),
+		b"import-other-image": AltaImagineResource(),
+		b"import-load": IncarcaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /setari-din-copie: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
+	"""Aceeasi poarta ca /settings-from-backup: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
 	neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
@@ -395,7 +395,7 @@ PAGINA = """<!DOCTYPE html>
 <section class="card ascuns" id="card-setari">
   <h2>Setările importate</h2>
   <div id="setari"></div>
-  <p class="nota"><a href="/setari-din-copie">Setările importate</a>: starea lor și repornirea interfeței.</p>
+  <p class="nota"><a href="/settings-from-backup">Setările importate</a>: starea lor și repornirea interfeței.</p>
 </section>
 <p class="nota">Înainte de import, receptorul păstrează canalele și setările de acum într-o copie de siguranță, care
 apare apoi în lista de mai sus („Copiile de siguranță de pe receptor”; se păstrează ultimele cinci): cu ea importul se
@@ -506,7 +506,7 @@ function desenAlta(a){
     $("alta-reporneste").classList.toggle("ascuns", !(r.ok && r.repornire));
   }
 }
-// oferta pluginurilor din copie: aceeasi intrebare ca la Extensii si aplicatii (/api/extensii-instaleaza, doi pasi)
+// oferta pluginurilor din copie: aceeasi intrebare ca la Extensii si aplicatii (/api/extensions-install, doi pasi)
 var pluginuriVazute = false;
 function mesajPluginuri(text, eroare){ var m = $("mesaj-pluginuri"); m.textContent = text || ""; m.classList.toggle("eroare", !!eroare); }
 function desenPluginuri(oferite){
@@ -521,7 +521,7 @@ function desenPluginuri(oferite){
   });
 }
 function instaleazaPlugin(nume, b){
-  var q = "/api/extensii-instaleaza?pachet=" + encodeURIComponent(nume);
+  var q = "/api/extensions-install?pachet=" + encodeURIComponent(nume);
   b.disabled = true;
   cerere(q + "&pas=intreaba", "POST").then(function(d){
     if(!d.result || !d.confirmare){ mesajPluginuri(d.message, true); b.disabled = false; return; }
@@ -536,7 +536,7 @@ function instaleazaPlugin(nume, b){
 }
 function raspundeAlta(r){
   $("alta-da").disabled = true; $("alta-nu").disabled = true;
-  cerere("/api/import-alta-imagine?raspuns=" + r, "POST").then(function(d){
+  cerere("/api/import-other-image?raspuns=" + r, "POST").then(function(d){
     mesajAlta(d.message, !d.result);
     if(d.alta_imagine){ desenAlta(d.alta_imagine); }
     programeaza(800);
@@ -545,7 +545,7 @@ function raspundeAlta(r){
   });
 }
 function citeste(cauta){
-  return cerere("/api/import-surse" + (cauta ? "?cauta=1" : "")).then(function(d){
+  return cerere("/api/import-sources" + (cauta ? "?cauta=1" : "")).then(function(d){
     if(!d.result){ mesaj(d.message || "Receptorul nu a putut citi sursele.", true); return d; }
     if(!alegeri){ alegeri = d.implicite || {canale: true, tunere: true}; }
     if(d.alegeri){ ORDINE = d.alegeri; ETICHETE = d.etichete || {}; AJUTOR = d.ajutor || {}; CAMP = d.campuri || {}; }
@@ -567,11 +567,11 @@ function citeste(cauta){
 $("alta-da").addEventListener("click", function(){ raspundeAlta("da"); });
 $("alta-nu").addEventListener("click", function(){ raspundeAlta("nu"); });
 $("alta-ascunde").addEventListener("click", function(){
-  cerere("/api/import-alta-imagine?raspuns=ascunde", "POST").then(function(d){ mesajAlta(""); desenAlta(d.alta_imagine); }).catch(function(){});
+  cerere("/api/import-other-image?raspuns=ascunde", "POST").then(function(d){ mesajAlta(""); desenAlta(d.alta_imagine); }).catch(function(){});
 });
 $("alta-reporneste").addEventListener("click", function(){
   if(!confirm("Interfața repornește acum, ca să intre setările antenei. Continui?")){ return; }
-  cerere("/api/setari-din-copie-reporneste", "POST").then(function(d){ mesajAlta(d.message || "", !d.result); }).catch(function(){ mesajAlta("Interfața repornește..."); });
+  cerere("/api/settings-from-backup-restart", "POST").then(function(d){ mesajAlta(d.message || "", !d.result); }).catch(function(){ mesajAlta("Interfața repornește..."); });
 });
 $("cauta").addEventListener("click", function(){ asteapta = "cauta"; mesaj(""); $("surse").textContent = "Se caută..."; citeste(true); });
 $("importa").addEventListener("click", function(){
@@ -597,7 +597,7 @@ $("fisier-calculator").addEventListener("change", function(){
   b.disabled = true; mesaj("Se trimite arhiva...");
   var optiuni = {method: "POST", cache: "no-store", credentials: "same-origin", headers: {"Content-Type": "application/octet-stream"}, body: f};
   if(CFG.csrf){ optiuni.headers["X-HDS-CSRF"] = CFG.csrf; }
-  fetch(adresa("/api/import-incarca?nume=" + encodeURIComponent(f.name)), optiuni).then(function(r){
+  fetch(adresa("/api/import-load?nume=" + encodeURIComponent(f.name)), optiuni).then(function(r){
     return r.json().catch(function(){ return {result: false, message: "Receptorul a răspuns neașteptat (HTTP " + r.status + ")."}; });
   }).then(function(d){
     b.disabled = false; intrare.value = "";
@@ -642,7 +642,7 @@ TEXTE_PAGINA = {
 		N_("Setările importate"),
 		N_("Pluginurile din copie"),
 		N_("Sunt în sursele receptorului și nu sunt instalate. Fiecare are întrebarea lui, ca la Extensii."),
-		N_("<a href=\"/setari-din-copie\">Setările importate</a>: starea lor și repornirea interfeței."),
+		N_("<a href=\"/settings-from-backup\">Setările importate</a>: starea lor și repornirea interfeței."),
 		N_("Înainte de import, receptorul păstrează canalele și setările de acum într-o copie de siguranță, "
 			"care apare apoi în lista de mai sus („Copiile de siguranță de pe receptor”; se păstrează "
 			"ultimele cinci): cu ea importul se poate întoarce. Setările alese intră la următoarea pornire a "

@@ -4,7 +4,7 @@
 #
 # HdsPornireStick.py: pornirea multipla de pe stick a receptoarelor ZGEMMA H8.2H Plus (h8) si H8.2H SE (h8se), fara ecran.
 # Il folosesc ecranul Screens/HdsPornireMultipla.HdsPornireStick (Meniu > Standby si repornire > Imagini pe stick) si
-# cardul "stick" din pagina web /alimentare (HdsWebControl/alimentare_web.py), deci amandoua arata si fac la fel.
+# cardul "stick" din pagina web /power (HdsWebControl/alimentare_web.py), deci amandoua arata si fac la fel.
 # (MB1, 27.11.2026; Eduard 19:47: „sa il faci inainte de lansare”.)
 #
 # Cum porneste receptorul (dovedit de USB1 pe .129 in 27.11, nimic scris pe mtd0-8): nucleul din mtd8 are un initramfs
@@ -184,10 +184,22 @@ def model(radacina=None):
 
 def disponibil(radacina=None):
 	"""ZGEMMA H8.2H Plus / H8.2H SE (memoria NAND cu ubi0:rootfs). Nu cere stickul: fara el ecranul arata Pregateste."""
+	if model(radacina).get("machine") == "u57":
+		from Components import HdsUsbV20
+		return HdsUsbV20.disponibil(radacina)
 	if model(radacina).get("machine") not in MASINI:
 		return False
 	mtd = _text(_cale(radacina, "proc/mtd"))
 	return '"kernel"' in mtd and '"rootfs"' in mtd
+
+
+def modulPentruModel(radacina=None):
+	"""Ecran comun, mecanism propriu fiecarui receptor."""
+	from Components import HdsUsbV20
+	if HdsUsbV20.disponibil(radacina):
+		return HdsUsbV20
+	import sys
+	return sys.modules[__name__]
 
 
 def _nucleu(radacina=None):

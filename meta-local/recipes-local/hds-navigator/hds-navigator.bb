@@ -5,7 +5,7 @@ intrarea standard (o comanda pe rand), starea iese pe iesirea standard (randuri 
 de enigma2, pornit la cerere; intra in imagine prin hdsatelit-base. Monea Software pentru HD Satelit."
 LICENSE = "GPL-2.0-only & MIT"
 LIC_FILES_CHKSUM = "file://hds-navigator.c;beginline=2;endline=3;md5=fb87bc14f85a0e8e73d2e038b3c2f7e1 \
-                    file://hds-hbbtv.js;beginline=4439;endline=4457;md5=a27e35cdfe59b078f9273144a89e57db"
+                    file://hds-hbbtv.js;beginline=5172;endline=5190;md5=a27e35cdfe59b078f9273144a89e57db"
 PV = "0.7.0"
 # r1: la repornirea pe procesor (GL cazut) procesele WebKit ale incercarii cu GL se culeg inainte de execv (nu mai raman
 # zombi pana la inchiderea aplicatiei)
@@ -14,7 +14,7 @@ PV = "0.7.0"
 # r3 (versiunea 0.6.7): SCRIPT_MENIURI, in afara modului HbbTV: meniurile paginilor care se deschid numai sub mouse
 # (reguli CSS :hover, ca "other files" din interfata web a unui modul) se deschid si la focalizarea data de sageti
 # (aceleasi reguli copiate cu :focus-within intr-o foaie a lansatorului)
-# r4 (0.7.4, NB): EXIT inchide de pe orice pagina, Inapoi/RECALL (KEY_BACK, KEY_LAST) si „<” merg o pagina inapoi si
+# r4 (0.7.4, NB): EXIT inchide de pe orice pagina, Inapoi/RECALL (KEY_BACK, KEY_LAST) si Ă˘â‚¬Ĺľ<Ă˘â‚¬ĹĄ merg o pagina inapoi si
 # ies de pe prima; marginile paginii (--margine-x/-y); pe procesor nice 10 (si, in afara HbbTV, un fir de pictura si
 # 25 de cadre pe secunda)
 # r5 (0.7.5, HBB): adaptarile pe situri in hds-hbbtv.js; hub-ul TVP cu sectiunea lipsa la post trece pe pagina
@@ -94,9 +94,16 @@ PV = "0.7.0"
 # r35 (0.8.0, HBL3): peticul AS271 (Lanus, BABEL TV 244 si OnAir): src al copilului <source> tinut in data-hds-src,
 # prin atribut si proprietate, ca WebKit sa nu ia decodorul. La load(), sursa scoasa numai daca venea din <source>;
 # src direct + load (TRIS) ramane ca inainte. HBL1 si HBL2 pastrate. Nota MIT neschimbata, mutata (4439-4457).
-PR = "r35"
+# r36: masurarea tastelor asteapta primul cadru pana la termenul de trei secunde.
+# r37: network/media diagnostics and console capture resume after their budget window.
+# r38: optional persistent cache with a disk-space guard, off by default in the interface.
+# r39: assistance messages on the page surface leave focus and keys with the application.
+# r43: pagina de pornire MEGA merge direct la portalul aceluiasi post, cu parametrii pastrati.
+# r37 (TD2B): native DASH choices and continuity; same bridge as enigma2, original MIT notice retained.
+# r44.uni1: reuneste TD2 cu cache, redare si ASR1.
+PR = "r49.uni1"
 
-SRC_URI = "file://hds-navigator.c file://hds-hbbtv.js"
+SRC_URI = "file://hds-navigator.c file://hds-public-html.h file://hds-hbbtv.js file://hds-video-fallback.js"
 S = "${UNPACKDIR}"
 
 # freetype: textele de ajutor desenate de lansator peste pagina (libfreetype6 e deja in imagine, a enigma2)
@@ -110,7 +117,8 @@ inherit pkgconfig useradd
 # dispozitivul il cere; altfel desenul trece singur pe procesor (rezerva lansatorului). Dosarul lui, cu datele
 # aplicatiilor HbbTV, il face enigma2 la prima pornire (Components/HdsHbbtvPornire.py).
 USERADD_PACKAGES = "${PN}"
-USERADD_PARAM:${PN} = "--system --home-dir /var/lib/hds-navigator --no-create-home --shell /bin/false --user-group --groups video hdsnav"
+GROUPADD_PARAM:${PN} = "--system hdsnav"
+USERADD_PARAM:${PN} = "--system --home-dir /var/lib/hds-navigator --no-create-home --shell /bin/false --gid hdsnav --groups video hdsnav"
 
 do_configure[noexec] = "1"
 
@@ -130,9 +138,55 @@ do_install() {
     install -d ${D}${bindir} ${D}${datadir}/hds-navigator
     install -m 0755 ${B}/hds-navigator ${D}${bindir}/hds-navigator
     install -m 0644 ${S}/hds-hbbtv.js ${D}${datadir}/hds-navigator/hds-hbbtv.js
+    install -m 0644 ${S}/hds-video-fallback.js ${D}${datadir}/hds-navigator/hds-video-fallback.js
 }
 
 FILES:${PN} = "${bindir}/hds-navigator ${datadir}/hds-navigator"
 # DejaVu Sans si Serif (meta-oe, ttf-dejavu): fonturile cerute de paginile obisnuite (sans-serif, serif) cu litere
 # romanesti, grecesti si chirilice; pe receptor sunt numai fonturile enigma2. 4,5 MB instalate (masurat, 0.2.6).
 RDEPENDS:${PN} = "wpewebkit ttf-dejavu-sans ttf-dejavu-serif"
+RDEPENDS:${PN} += "gstreamer1.0-libav hds-software-video"
+
+# Alegerea explicita de a scoate aplicatia ramane dupa repornire (NAV10).
+pkg_postrm:${PN}() {
+    if [ -z "$D" ] && [ "$1" = "remove" ]; then
+        install -d /etc/enigma2
+        touch /etc/enigma2/hds-navigator-scos
+    fi
+}
+pkg_postinst:${PN}:append() {
+    if [ -z "$D" ]; then
+        rm -f /etc/enigma2/hds-navigator-scos
+    fi
+}
+
+PR:append = ".td8b1"
+PR:append = ".codec1"
+
+PR:append = ".drm1"
+PR:append = ".health1"
+
+PR:append = ".tdr2"
+
+PR:append = ".tdr3"
+# COD4B: software video stays in the page through the guarded local relay.
+PR:append = ".cod4b1"
+
+# TDR7: diagnosticulDRM si timpiiDASH, peste toate repararile unite.
+PR:append = ".tdr7"
+PR:append = ".spatial1"
+PR:append = ".bara1"
+PR:append = ".cadre1"
+PR:append = ".acces1"
+
+# TDR6: diagnosticul resurselor si textul nativ, peste toate completarile unite.
+PR:append = ".tdr6"
+
+# Reluarea HbbTV dupa eroarea de decodare, fara schimbarea setarilor.
+PR:append = ".asi1"
+
+# DASH first; the verified HLS source remains a fallback.
+PR:append = ".dsh1"
+
+# FIX3: pozitia si evenimentele paginii la reluarea dupa o eroare MSE.
+PR:append = ".fix3"

@@ -13,24 +13,24 @@
 # stelute, fara buton Arata); dupa salvare campul ramane gol, cu indemnul "Scrie alta ca s-o schimbi".
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/descarcare-subtitrari                      filmul, sursele, conturile (fara valori secrete), lucrarea,
+#   GET  /api/download-subtitles                      filmul, sursele, conturile (fara valori secrete), lucrarea,
 #                                                        rezultatul verificarii; numai citeste
-#   POST /api/descarcare-subtitrari-cauta                corpul: text=&limbi=ron,eng
-#   POST /api/descarcare-subtitrari-descarca             corpul: index=N
-#   POST /api/descarcare-subtitrari-aplica               pune in film subtitrarea descarcata (lucru.aplica), o data
-#   POST /api/descarcare-subtitrari-verifica             „Verifică sursele”, pe fir; rezultatul vine in GET
-#   POST /api/descarcare-subtitrari-film                 filmul de pe un canal TV sau din inregistrare (tv.py):
+#   POST /api/download-subtitles-search                corpul: text=&limbi=ron,eng
+#   POST /api/download-subtitles-download             corpul: index=N
+#   POST /api/download-subtitles-apply               pune in film subtitrarea descarcata (lucru.aplica), o data
+#   POST /api/download-subtitles-check             „Verifică sursele”, pe fir; rezultatul vine in GET
+#   POST /api/download-subtitles-movie                 filmul de pe un canal TV sau din inregistrare (tv.py):
 #        fapta=identifica | alege&index=N | titlu&text=... | local&index=N (o subtitrare deja pe receptor, pusa pe canal)
-#   POST /api/descarcare-subtitrari-potrivire            potrivirea subtitrarii de pe internet pe canal, ca bara de pe
+#   POST /api/download-subtitles-match            potrivirea subtitrarii de pe internet pe canal, ca bara de pe
 #        televizor: fapta=urmatoarea | dinainte | plus | minus | reclama | acum | viteza&viteza=auto|23.976|24|1 | opreste
 # Fara film din fisier, GET da in "tv" filmul de pe canal (emisiunea, identificarea, fisierele de pe receptor, potrivirea);
 # cautarea (POST -cauta) foloseste atunci filmul identificat (ID-ul IMDb), iar -aplica pune subtitrarea pe canal.
-#   POST /api/descarcare-subtitrari-conturi              corpul: os_utilizator=&os_parola=&os_cheie_aplicatie=&
+#   POST /api/download-subtitles-accounts              corpul: os_utilizator=&os_parola=&os_cheie_aplicatie=&
 #        subsro_cheie=&subdl_cheie= (un camp gol nu schimba nimic; sterge=os sterge contul OpenSubtitles; din 0.3.0.2
 #        sterge=<camp>, de exemplu sterge=subsro_cheie, sterge numai acea parola sau cheie). Numele,
 #        parolele si cheile se iau NUMAI din corpul cererii: scrise in adresa (care poate ajunge in istoricul
 #        browserului sau in jurnale) se ignora.
-#   GET  /descarcare-subtitrari                          pagina
+#   GET  /download-subtitles                          pagina
 # Pe firul enigma2 numai citirea starii si pornirea lucrarilor (reteaua merge pe firul lucrarii). Cand descarcarea s-a
 # terminat, pagina vede „salvat” neaplicat si cere aplicarea prin POST (un GET nu schimba nimic).
 
@@ -142,7 +142,7 @@ def _index(argumente):
 
 
 def film(argumente, LU=None, sesiune=None, cale_film=None, TV=None):
-	"""POST /api/descarcare-subtitrari-film: filmul de pe canal. fapta=identifica (din nou), alege&index=N (unul dintre
+	"""POST /api/download-subtitles-movie: filmul de pe canal. fapta=identifica (din nou), alege&index=N (unul dintre
 	filmele gasite), titlu&text=... (titlul scris de om, identificarea din nou), local&index=N (o subtitrare deja pe
 	receptor pusa pe canal)."""
 	LU = _lu(LU)
@@ -174,7 +174,7 @@ def film(argumente, LU=None, sesiune=None, cale_film=None, TV=None):
 
 
 def potrivire(argumente, LU=None, sesiune=None, cale_film=None, TV=None):
-	"""POST /api/descarcare-subtitrari-potrivire: reglajul subtitrarii de pe internet pe canal, ca bara de pe televizor.
+	"""POST /api/download-subtitles-match: reglajul subtitrarii de pe internet pe canal, ca bara de pe televizor.
 	fapta=urmatoarea | dinainte (replica aleasa incepe acum) | plus | minus (0,5 s) | reclama (ceasul sta / merge) |
 	acum (filmul incepe acum) | viteza&viteza=auto|23.976|24|1 | opreste."""
 	LU = _lu(LU)
@@ -353,14 +353,14 @@ def rute(baza, resource, sesiune=None, LU=None):
 			return pagina(request)
 
 	api = {
-		b"descarcare-subtitrari": StareResource(),
-		b"descarcare-subtitrari-cauta": CautaResource(),
-		b"descarcare-subtitrari-descarca": DescarcaResource(),
-		b"descarcare-subtitrari-conturi": ConturiResource(),
-		b"descarcare-subtitrari-aplica": AplicaResource(),
-		b"descarcare-subtitrari-verifica": VerificaResource(),
-		b"descarcare-subtitrari-film": FilmResource(),
-		b"descarcare-subtitrari-potrivire": PotrivireResource(),
+		b"download-subtitles": StareResource(),
+		b"download-subtitles-search": CautaResource(),
+		b"download-subtitles-download": DescarcaResource(),
+		b"download-subtitles-accounts": ConturiResource(),
+		b"download-subtitles-apply": AplicaResource(),
+		b"download-subtitles-check": VerificaResource(),
+		b"download-subtitles-movie": FilmResource(),
+		b"download-subtitles-match": PotrivireResource(),
 	}
 	return api, PaginaResource()
 
@@ -464,6 +464,7 @@ PAGINA = """<!DOCTYPE html>
     <div class="camp"><label for="os_utilizator">OpenSubtitles: nume de utilizator</label><input type="text" id="os_utilizator" autocomplete="off"></div>
     <div class="camp"><label for="os_parola">OpenSubtitles: parola <span class="detalii" id="st_os_parola"></span></label><input type="text" id="os_parola" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="ascuns" id="sterge_os_parola">Șterge</button></div>
     <div class="camp"><label for="os_cheie_aplicatie">OpenSubtitles: cheia aplicației <span class="detalii" id="st_os_cheie_aplicatie"></span></label><input type="text" id="os_cheie_aplicatie" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="ascuns" id="sterge_os_cheie_aplicatie">Șterge</button></div>
+    <p class="nota">Create an API key in your OpenSubtitles.com profile under API Consumers (https://www.opensubtitles.com/en/consumers). Enter it here if the image does not supply an application key.</p>
     <div class="camp"><label for="subsro_cheie">subs.ro: cheia API <span class="detalii" id="st_subsro_cheie"></span></label><input type="text" id="subsro_cheie" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="ascuns" id="sterge_subsro_cheie">Șterge</button></div>
     <div class="camp"><label for="subdl_cheie">SubDL: cheia API <span class="detalii" id="st_subdl_cheie"></span></label><input type="text" id="subdl_cheie" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="ascuns" id="sterge_subdl_cheie">Șterge</button></div>
     <div class="butoane"><button type="button" class="verde" id="salveaza">Salvează</button><button type="button" id="verifica">Verifică sursele</button><button type="button" id="stergeOs">Șterge contul OpenSubtitles</button></div>
@@ -529,7 +530,7 @@ function aratTv(t){
       var s = document.createElement("div"); s.className = "titlu";
       s.textContent = (x.original || x.titlu) + " (" + (x.an || "?") + ")" + (x.regizor ? ", regia " + x.regizor : "") + ", IMDb " + x.imdb;
       rand.appendChild(s);
-      rand.appendChild(buton("Acesta e", "", function(){ trimite("/api/descarcare-subtitrari-film", {fapta: "alege", index: k}); }));
+      rand.appendChild(buton("Acesta e", "", function(){ trimite("/api/download-subtitles-movie", {fapta: "alege", index: k}); }));
       c.appendChild(rand);
     });
   }
@@ -538,12 +539,12 @@ function aratTv(t){
     var rand = document.createElement("div"); rand.className = "rand";
     var s = document.createElement("div"); s.className = "titlu"; s.textContent = "Pe receptor: " + x.nume;
     rand.appendChild(s);
-    rand.appendChild(buton("Pune pe canal", "", function(){ trimite("/api/descarcare-subtitrari-film", {fapta: "local", index: k}); }));
+    rand.appendChild(buton("Pune pe canal", "", function(){ trimite("/api/download-subtitles-movie", {fapta: "local", index: k}); }));
     l.appendChild(rand);
   });
   if(idf.stare === "nepornita" && IDENTIFICARE_CERUTA !== t.emisiune){
     IDENTIFICARE_CERUTA = t.emisiune;
-    trimite("/api/descarcare-subtitrari-film", {fapta: "identifica"});
+    trimite("/api/download-subtitles-movie", {fapta: "identifica"});
   }
   if(t.subtitrare){
     $("ptPozitie").textContent = "Filmul la " + (t.pozitie_text || "") + " · " + (t.viteza_text || "") + " · " + t.subtitrare.nume;
@@ -589,12 +590,12 @@ function arata(d){
     det.textContent = parti.join(", ");
     st.appendChild(t); st.appendChild(det);
     var b = document.createElement("button"); b.type = "button"; b.textContent = "Descarcă"; b.disabled = l.in_curs;
-    b.addEventListener("click", function(){ trimite("/api/descarcare-subtitrari-descarca", {index: x.index}); });
+    b.addEventListener("click", function(){ trimite("/api/download-subtitles-download", {index: x.index}); });
     rand.appendChild(st); rand.appendChild(b); r.appendChild(rand);
   });
   if(l.salvat && !l.aplicat && APLICAT_CERUT !== l.salvat){
     APLICAT_CERUT = l.salvat;
-    trimite("/api/descarcare-subtitrari-aplica", {});
+    trimite("/api/download-subtitles-apply", {});
   }
   $("verifica").disabled = !!d.verificare_in_curs;
   var v = $("verificare"); v.textContent = d.verificare_in_curs ? "Se verifică sursele..." : (d.verificare || "");
@@ -620,7 +621,7 @@ function arata(d){
   });
 }
 function citeste(){
-  return cerere("/api/descarcare-subtitrari").then(function(d){
+  return cerere("/api/download-subtitles").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi starea."; return; }
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde."; });
@@ -634,31 +635,31 @@ function trimite(cale, valori){
     if(d.lucrare){ arata(d); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
-$("cauta").addEventListener("click", function(){ trimite("/api/descarcare-subtitrari-cauta", {text: $("text").value, limbi: $("limbi").value}); });
+$("cauta").addEventListener("click", function(){ trimite("/api/download-subtitles-search", {text: $("text").value, limbi: $("limbi").value}); });
 $("salveaza").addEventListener("click", function(){
   var v = {};
   CAMPURI.forEach(function(c){ var x = $(c).value.trim(); if(x && !(c === "os_utilizator" && DATE && x === DATE.conturi.os_utilizator_text)){ v[c] = x; } });
-  trimite("/api/descarcare-subtitrari-conturi", v).then(function(){ CAMPURI.forEach(function(c){ if(c !== "os_utilizator"){ $(c).value = ""; } }); });
+  trimite("/api/download-subtitles-accounts", v).then(function(){ CAMPURI.forEach(function(c){ if(c !== "os_utilizator"){ $(c).value = ""; } }); });
 });
-$("verifica").addEventListener("click", function(){ trimite("/api/descarcare-subtitrari-verifica", {}); });
+$("verifica").addEventListener("click", function(){ trimite("/api/download-subtitles-check", {}); });
 $("tvCautaFilm").addEventListener("click", function(){
   var x = $("tvTitlu").value.trim();
   if(!x){ mesaj("Scrie titlul filmului.", true); return; }
-  trimite("/api/descarcare-subtitrari-film", {fapta: "titlu", text: x});
+  trimite("/api/download-subtitles-movie", {fapta: "titlu", text: x});
 });
 Array.prototype.forEach.call(document.querySelectorAll("button[data-fapta]"), function(b){
-  b.addEventListener("click", function(){ trimite("/api/descarcare-subtitrari-potrivire", {fapta: b.getAttribute("data-fapta")}); });
+  b.addEventListener("click", function(){ trimite("/api/download-subtitles-match", {fapta: b.getAttribute("data-fapta")}); });
 });
-$("ptReclama").addEventListener("click", function(){ trimite("/api/descarcare-subtitrari-potrivire", {fapta: "reclama"}); });
-$("ptViteza").addEventListener("change", function(){ trimite("/api/descarcare-subtitrari-potrivire", {fapta: "viteza", viteza: $("ptViteza").value}); });
+$("ptReclama").addEventListener("click", function(){ trimite("/api/download-subtitles-match", {fapta: "reclama"}); });
+$("ptViteza").addEventListener("change", function(){ trimite("/api/download-subtitles-match", {fapta: "viteza", viteza: $("ptViteza").value}); });
 $("stergeOs").addEventListener("click", function(){
   if(!confirm("Ștergi contul OpenSubtitles de pe receptor?")){ return; }
-  trimite("/api/descarcare-subtitrari-conturi", {sterge: "os"}).then(function(){ $("os_utilizator").value = ""; });
+  trimite("/api/download-subtitles-accounts", {sterge: "os"}).then(function(){ $("os_utilizator").value = ""; });
 });
 Object.keys(SECRETE).forEach(function(c){
   $("sterge_" + c).addEventListener("click", function(){
     if(!confirm("Ștergi de pe receptor " + SECRETE[c] + "?")){ return; }
-    trimite("/api/descarcare-subtitrari-conturi", {sterge: c}).then(function(){ $(c).value = ""; });
+    trimite("/api/download-subtitles-accounts", {sterge: c}).then(function(){ $(c).value = ""; });
   });
 });
 citeste();
@@ -707,6 +708,7 @@ TEXTE_PAGINA = {
 		N_("OpenSubtitles: parola <span class=\"detalii\" id=\"st_os_parola\"></span>"),
 		N_("Șterge"),
 		N_("OpenSubtitles: cheia aplicației <span class=\"detalii\" id=\"st_os_cheie_aplicatie\"></span>"),
+		N_("Create an API key in your OpenSubtitles.com profile under API Consumers (https://www.opensubtitles.com/en/consumers). Enter it here if the image does not supply an application key."),
 		N_("subs.ro: cheia API <span class=\"detalii\" id=\"st_subsro_cheie\"></span>"),
 		N_("SubDL: cheia API <span class=\"detalii\" id=\"st_subdl_cheie\"></span>"),
 		N_("Salvează"),

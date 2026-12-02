@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsEditorSateliti.py: lista satelitilor si a transponderelor lor (satellites.xml) pentru editorul de canale (pagina
-# web /editor-canale, modul avansat): citirea, satelit nou / schimbat / sters, transponder nou / schimbat / sters,
+# web /channel-editor, modul avansat): citirea, satelit nou / schimbat / sters, transponder nou / schimbat / sters,
 # scrierea cu copie de siguranta si reincarcarea in NimManager.
 #
 # LOCUL: nucleul citeste /etc/enigma2/satellites.xml cand exista, altfel /etc/tuxbox/satellites.xml (lib/dvb/db.cpp,

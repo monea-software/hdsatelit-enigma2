@@ -21,7 +21,7 @@
 #   telefon: glisarea spre dreapta si tasta Inapoi a telefonului = clic dreapta, atingerea tinuta = clic pe rotita).
 #   De ce IESIRE la dreapta: Inapoi se foloseste mult mai des decat MENIU, deci
 #   sta pe butonul cel mai la indemana.
-# - mouse-ul ca telecomanda (0.7.7, setarile din Butoane colorate si taste rapide si /taste-rapide, PROFIL_SETARI din
+# - mouse-ul ca telecomanda (0.7.7, setarile din Butoane colorate si taste rapide si /shortcuts, PROFIL_SETARI din
 #   Components/HdsTasteRapide.py, citite la fiecare gest): rotita cat te uiti la televizor sau la un film (bara, fara
 #   lista sub mouse) = volumul (hds_mouse_rotita; "obisnuit" = sagetile SUS/JOS, ca inainte); clicul pe rotita
 #   (hds_mouse_mijloc, din fabrica MENIU) si butoanele laterale ale mouse-urilor cu 5 butoane (gesturile lateral_spate,

@@ -20,7 +20,7 @@
 # "Text brut" (randul lui sau tasta albastra) arata fisierele de setari ale serverelor SSH si FTP, cu litere de latime
 # fixa (Stanga/Dreapta intre ele, Sus/Jos derulare, OK sau EXIT inapoi), fara /etc/shadow si fara fisierul parolei.
 #
-# Toata logica e in Components/HdsAccesSsh.py si Components/HdsParolaLocala.py (aceleasi in pagina web /acces-ssh):
+# Toata logica e in Components/HdsAccesSsh.py si Components/HdsParolaLocala.py (aceleasi in pagina web /ssh-access):
 # ecranul citeste stare() la fiecare CITIRE_MS (cateva fisiere mici) si porneste lucrarile pe firul lor; rezultatul il
 # ia din stare() la citirea urmatoare. O lucrare pornita din web se vede si aici.
 #

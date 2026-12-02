@@ -6,7 +6,7 @@
 #
 # Pe televizor: tasta TIMER sau Meniu > Înregistrări (Screens/TimerEdit.py, TimerEditList), fereastra unei inregistrari
 # (Screens/TimerEntry.py, TimerEntry) si jurnalul ei (TimerLog). Aici: aceeasi lista, cu aceeasi stare si aceleasi
-# detalii, locul inregistrarilor noi cu spatiul liber (si drumul spre /stocare cand trebuie ales), adaugarea si
+# detalii, locul inregistrarilor noi cu spatiul liber (si drumul spre /storage cand trebuie ales), adaugarea si
 # modificarea cu aceleasi campuri ca fereastra (canal, ce face, repetarea si zilele, ziua, orele, nume, descriere,
 # „După înregistrare”, locul), stergerea, oprirea / pornirea din nou (si cele trei alegeri pentru una repetata care
 # merge acum), „Șterge cele terminate” si jurnalul unei inregistrari pe intelesul oricui.
@@ -27,20 +27,20 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/temporizatoare                          lista, locul, orele implicite, locurile de ales
-#   POST /api/temporizatoare-adauga?ref=&zi=AAAA-LL-ZZ&inceput=HH:MM&sfarsit=HH:MM&nume=&descriere=&doar_comuta=0|1
+#   GET  /api/timers                          lista, locul, orele implicite, locurile de ales
+#   POST /api/timers-add?ref=&zi=AAAA-LL-ZZ&inceput=HH:MM&sfarsit=HH:MM&nume=&descriere=&doar_comuta=0|1
 #        &repetare=o_data|zilnic|luni_vineri|zile&zile=0,1,..(0 = luni)&dupa=nimic|asteptare|oprire|automat&loc=
 #        &decodare=acum|maitarziu (numai cu programul de decodare pe receptor, DECODAREA mai jos)
-#   POST /api/temporizatoare-modifica?id=&... (aceleasi campuri; ref, nume, loc lipsa = neschimbate)
-#   POST /api/temporizatoare-sterge?id=&confirmat=1            sterge una (Rosu)
-#   POST /api/temporizatoare-opreste?id=&oprit=1|0             o opreste sau o porneste din nou (Galben)
-#   POST /api/temporizatoare-opreste?id=&alegere=stoponlycurrent|stopall|stoponlycoming   una repetata care merge acum
-#   POST /api/temporizatoare-curata?confirmat=1                sterge cele terminate (Albastru)
-#   GET  /api/temporizatoare-jurnal?id=                        jurnalul unei inregistrari (INFO pe televizor)
-#   POST /api/temporizatoare-jurnal-goleste?id=&confirmat=1    goleste jurnalul
-#   GET  /temporizatoare                                      pagina
+#   POST /api/timers-edit?id=&... (aceleasi campuri; ref, nume, loc lipsa = neschimbate)
+#   POST /api/timers-delete?id=&confirmat=1            sterge una (Rosu)
+#   POST /api/timers-stop?id=&oprit=1|0             o opreste sau o porneste din nou (Galben)
+#   POST /api/timers-stop?id=&alegere=stoponlycurrent|stopall|stoponlycoming   una repetata care merge acum
+#   POST /api/timers-clean?confirmat=1                sterge cele terminate (Albastru)
+#   GET  /api/timers-log?id=                        jurnalul unei inregistrari (INFO pe televizor)
+#   POST /api/timers-log-clear?id=&confirmat=1    goleste jurnalul
+#   GET  /timers                                      pagina
 # Canalul se alege in pagina din listele de pe televizor, prin rutele paginii „Canale” (canale_web.py:
-# /api/canale-buchete, /api/canale-lista, /api/canale-acum), nu dintr-o lista facuta a doua oara aici.
+# /api/channels-bouquets, /api/channels-list, /api/channels-now), nu dintr-o lista facuta a doua oara aici.
 #
 # DECODAREA: alegerea "Decriptează acum" / "Decodează mai târziu" a unei inregistrari (Components/HdsDecodare.py, ca
 # randul "Decriptarea" din fereastra de pe televizor) exista in raspuns ("decodare") si in formular numai cu programul de
@@ -273,7 +273,7 @@ def _oreImplicite(H, acum=None):
 
 
 def stare(rt=None, H=None, L=None, acum=None, locuri=None):
-	"""Pentru GET /api/temporizatoare."""
+	"""Pentru GET /api/timers."""
 	H = _hip(H)
 	rt = _rt(rt)
 	lista = H.listaDin(rt, False)
@@ -455,7 +455,7 @@ def _mesajGata(intr, H, nume):
 
 def adauga(argumente, rt=None, H=None, T=None, fabrica=None, serviciu=None, acum=None, nume_din_ghid=None,
 		loc_nou=None, locuri=None):
-	"""POST /api/temporizatoare-adauga. `fabrica` (probele) primeste aceleasi argumente ca RecordTimerEntry,
+	"""POST /api/timers-add. `fabrica` (probele) primeste aceleasi argumente ca RecordTimerEntry,
 	`serviciu` face ServiceReference, `nume_din_ghid(ref, moment)` da titlul emisiunii din ghid (sau "")."""
 	H = _hip(H)
 	T = _ht(T)
@@ -529,7 +529,7 @@ def adauga(argumente, rt=None, H=None, T=None, fabrica=None, serviciu=None, acum
 
 
 def modifica(argumente, rt=None, H=None, verificare=None, serviciu=None, acum=None, locuri=None):
-	"""POST /api/temporizatoare-modifica (Verde in fereastra unei inregistrari). Verificarea suprapunerii ca pe
+	"""POST /api/timers-edit (Verde in fereastra unei inregistrari). Verificarea suprapunerii ca pe
 	televizor; la suprapunere nu se schimba nimic. `verificare` (TimerSanityCheck) si `serviciu` sunt pentru probe."""
 	H = _hip(H)
 	rt = _rt(rt)
@@ -559,7 +559,7 @@ def modifica(argumente, rt=None, H=None, verificare=None, serviciu=None, acum=No
 
 
 def sterge(argumente, rt=None, H=None, T=None):
-	"""POST /api/temporizatoare-sterge?id=&confirmat=1 (Rosu pe televizor)."""
+	"""POST /api/timers-delete?id=&confirmat=1 (Rosu pe televizor)."""
 	H = _hip(H)
 	T = _ht(T)
 	rt = _rt(rt)
@@ -577,7 +577,7 @@ def sterge(argumente, rt=None, H=None, T=None):
 
 
 def opreste(argumente, rt=None, H=None, verificare=None):
-	"""POST /api/temporizatoare-opreste?id=&oprit=1|0 (Galben pe televizor), sau &alegere= pentru una repetata care
+	"""POST /api/timers-stop?id=&oprit=1|0 (Galben pe televizor), sau &alegere= pentru una repetata care
 	merge acum. Pornirea din nou trece prin aceeasi verificare de suprapunere ca pe televizor (TimerSanityCheck);
 	`verificare` e pentru probe."""
 	H = _hip(H)
@@ -634,7 +634,7 @@ def opreste(argumente, rt=None, H=None, verificare=None):
 
 
 def curata(argumente, rt=None, H=None):
-	"""POST /api/temporizatoare-curata?confirmat=1 (Albastru pe televizor)."""
+	"""POST /api/timers-clean?confirmat=1 (Albastru pe televizor)."""
 	H = _hip(H)
 	rt = _rt(rt)
 	if argumente.get("confirmat") != "1":
@@ -648,7 +648,7 @@ def curata(argumente, rt=None, H=None):
 
 
 def jurnal(argumente, rt=None, H=None):
-	"""GET /api/temporizatoare-jurnal?id= (INFO pe televizor): randurile pe intelesul oricui, cu mesajul original."""
+	"""GET /api/timers-log?id= (INFO pe televizor): randurile pe intelesul oricui, cu mesajul original."""
 	H = _hip(H)
 	rt = _rt(rt)
 	id_ = argumente.get("id", "")
@@ -663,7 +663,7 @@ def jurnal(argumente, rt=None, H=None):
 
 
 def golesteJurnal(argumente, rt=None, H=None):
-	"""POST /api/temporizatoare-jurnal-goleste?id=&confirmat=1 (Albastru in jurnalul de pe televizor)."""
+	"""POST /api/timers-log-clear?id=&confirmat=1 (Albastru in jurnalul de pe televizor)."""
 	H = _hip(H)
 	rt = _rt(rt)
 	if argumente.get("confirmat") != "1":
@@ -720,11 +720,11 @@ def rute(baza, resource, rt=None, H=None, T=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class StareResource(_Citeste):
-		"""GET /api/temporizatoare: numai citire."""
+		"""GET /api/timers: numai citire."""
 		lucru = staticmethod(lambda a: stare(rt, H))
 
 	class JurnalResource(_Citeste):
-		"""GET /api/temporizatoare-jurnal: numai citire."""
+		"""GET /api/timers-log: numai citire."""
 		lucru = staticmethod(lambda a: jurnal(a, rt=rt, H=H))
 
 	class _Schimba(baza):
@@ -759,27 +759,27 @@ def rute(baza, resource, rt=None, H=None, T=None):
 		lucru = staticmethod(lambda a: golesteJurnal(a, rt=rt, H=H))
 
 	class PaginaResource(resource.Resource):
-		"""GET /temporizatoare: pagina „Înregistrări programate”."""
+		"""GET /timers: pagina „Înregistrări programate”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"temporizatoare": StareResource(),
-		b"temporizatoare-adauga": AdaugaResource(),
-		b"temporizatoare-modifica": ModificaResource(),
-		b"temporizatoare-sterge": StergeResource(),
-		b"temporizatoare-opreste": OpresteResource(),
-		b"temporizatoare-curata": CurataResource(),
-		b"temporizatoare-jurnal": JurnalResource(),
-		b"temporizatoare-jurnal-goleste": GolesteResource(),
+		b"timers": StareResource(),
+		b"timers-add": AdaugaResource(),
+		b"timers-edit": ModificaResource(),
+		b"timers-delete": StergeResource(),
+		b"timers-stop": OpresteResource(),
+		b"timers-clean": CurataResource(),
+		b"timers-log": JurnalResource(),
+		b"timers-log-clear": GolesteResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /limbi si /ceas."""
+	"""Aceeasi poarta ca /languages si /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -876,7 +876,7 @@ PAGINA = """<!DOCTYPE html>
     <h2>Unde se salvează</h2>
     <p class="loc" id="loc"></p>
     <p class="nota" id="locDetaliu"></p>
-    <a class="buton ascuns" id="alegeLoc" href="/stocare">Alege locul înregistrărilor</a>
+    <a class="buton ascuns" id="alegeLoc" href="/storage">Alege locul înregistrărilor</a>
   </section>
   <section class="card">
     <h2>Lista</h2>
@@ -952,7 +952,7 @@ function arataJurnal(r, t){
   if(vechi){ vechi.remove(); return; }
   var j = document.createElement("div"); j.className = "jurnal"; j.textContent = "Se citește jurnalul...";
   r.appendChild(j);
-  cerere("/api/temporizatoare-jurnal?id=" + t.id).then(function(d){
+  cerere("/api/timers-log?id=" + t.id).then(function(d){
     j.textContent = "";
     if(!d.result){ j.textContent = d.message || ""; return; }
     if(d.gol){ j.textContent = d.gol; return; }
@@ -965,7 +965,7 @@ function arataJurnal(r, t){
     });
     j.appendChild(buton("Golește jurnalul", "albastru", function(){
       if(!confirm("Golești jurnalul înregistrării „" + (t.nume || t.canal) + "”?")){ return; }
-      trimite("/api/temporizatoare-jurnal-goleste", {id: t.id, confirmat: "1"}).then(function(){ j.remove(); });
+      trimite("/api/timers-log-clear", {id: t.id, confirmat: "1"}).then(function(){ j.remove(); });
     }));
   }).catch(function(){ j.textContent = "Receptorul nu răspunde."; });
 }
@@ -974,7 +974,7 @@ function arataAlegeri(r, t){
   if(vechi){ vechi.remove(); return; }
   var a = document.createElement("div"); a.className = "alegeri";
   (DATE.alegeri_repetata || []).forEach(function(x){
-    a.appendChild(buton(x[0], "galben", function(){ trimite("/api/temporizatoare-opreste", {id: t.id, alegere: x[1]}); }));
+    a.appendChild(buton(x[0], "galben", function(){ trimite("/api/timers-stop", {id: t.id, alegere: x[1]}); }));
   });
   a.appendChild(buton("Renunță", "", function(){ a.remove(); }));
   r.appendChild(a);
@@ -1003,13 +1003,13 @@ function arataLista(d){
     st.appendChild(de);
     var ac = document.createElement("div"); ac.className = "actiuni";
     ac.appendChild(buton("Modifică", "", function(){ incepeModificarea(t); }));
-    if(t.galben === "opreste"){ ac.appendChild(buton("Oprește", "galben", function(){ trimite("/api/temporizatoare-opreste", {id: t.id, oprit: "1"}); })); }
-    if(t.galben === "porneste"){ ac.appendChild(buton("Pornește", "galben", function(){ trimite("/api/temporizatoare-opreste", {id: t.id, oprit: "0"}); })); }
+    if(t.galben === "opreste"){ ac.appendChild(buton("Oprește", "galben", function(){ trimite("/api/timers-stop", {id: t.id, oprit: "1"}); })); }
+    if(t.galben === "porneste"){ ac.appendChild(buton("Pornește", "galben", function(){ trimite("/api/timers-stop", {id: t.id, oprit: "0"}); })); }
     if(t.galben === "repetata"){ ac.appendChild(buton("Oprește...", "galben", function(){ arataAlegeri(r, t); })); }
     ac.appendChild(buton("Jurnalul", "", function(){ arataJurnal(r, t); }));
     ac.appendChild(buton("Șterge", "rosu", function(){
       if(!confirm("Ștergi înregistrarea programată „" + (t.nume || t.canal) + "”?")){ return; }
-      trimite("/api/temporizatoare-sterge", {id: t.id, confirmat: "1"});
+      trimite("/api/timers-delete", {id: t.id, confirmat: "1"});
     }));
     r.appendChild(st); r.appendChild(ac); c.appendChild(r);
   });
@@ -1022,7 +1022,7 @@ function umpleLocuri(d, ales){
   s.value = ales || "";
 }
 function citeste(){
-  return cerere("/api/temporizatoare").then(function(d){
+  return cerere("/api/timers").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi lista."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     DATE = d; arataLista(d);
@@ -1044,8 +1044,8 @@ function trimite(cale, valori){
 var CANAL_ACUM = null;
 function incarcaBuchete(cuAcum){
   var fila = $("fila").value;
-  var p = cuAcum ? cerere("/api/canale-acum").then(function(a){ CANAL_ACUM = a && a.ref; }).catch(function(){}) : Promise.resolve();
-  return p.then(function(){ return cerere("/api/canale-buchete?fila=" + fila); }).then(function(d){
+  var p = cuAcum ? cerere("/api/channels-now").then(function(a){ CANAL_ACUM = a && a.ref; }).catch(function(){}) : Promise.resolve();
+  return p.then(function(){ return cerere("/api/channels-bouquets?fila=" + fila); }).then(function(d){
     var s = $("buchet"); s.textContent = "";
     if(!d.result){ mesaj(d.message || "Lista de canale nu s-a putut citi.", true); return; }
     (d.buchete || []).forEach(function(b){ var o = document.createElement("option"); o.value = b.id; o.textContent = b.nume + " (" + b.numar + ")"; s.appendChild(o); });
@@ -1065,7 +1065,7 @@ function incarcaCanale(){
   var fila = $("fila").value, buchet = $("buchet").value;
   var grup = s;
   function pagina(deLa){
-    return cerere("/api/canale-lista?fila=" + fila + "&buchet=" + encodeURIComponent(buchet) + "&de_la=" + deLa + "&cate=200").then(function(d){
+    return cerere("/api/channels-list?fila=" + fila + "&buchet=" + encodeURIComponent(buchet) + "&de_la=" + deLa + "&cate=200").then(function(d){
       if(!d.result){ mesaj(d.message || "Lista de canale nu s-a putut citi.", true); return; }
       (d.randuri || []).forEach(function(r){
         if(r.m){ grup = document.createElement("optgroup"); grup.label = r.nume; s.appendChild(grup); return; }
@@ -1144,14 +1144,14 @@ $("adauga").addEventListener("click", function(){
   if($("canal").value){ v.ref = $("canal").value; }
   if(EDITEZ){
     v.id = EDITEZ.id;
-    trimite("/api/temporizatoare-modifica", v).then(function(d){ if(d && d.result){ gataModificarea(); } });
+    trimite("/api/timers-edit", v).then(function(d){ if(d && d.result){ gataModificarea(); } });
   } else {
-    trimite("/api/temporizatoare-adauga", v).then(function(d){ if(d && d.result){ $("nume").value = ""; $("descriere").value = ""; } });
+    trimite("/api/timers-add", v).then(function(d){ if(d && d.result){ $("nume").value = ""; $("descriere").value = ""; } });
   }
 });
 $("curata").addEventListener("click", function(){
   if(!confirm("Ștergi din listă înregistrările terminate?")){ return; }
-  trimite("/api/temporizatoare-curata", {confirmat: "1"});
+  trimite("/api/timers-clean", {confirmat: "1"});
 });
 zileAlese([]); arataCampuri();
 citeste();

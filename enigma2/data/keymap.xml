@@ -183,6 +183,10 @@
 		<key id="KEY_FAVORITES" mapto="fav_l" flags="l" />
 		<key id="KEY_FAVORITES" mapto="fav_b" flags="b" />
 		<key id="KEY_EPG" mapto="epg_m" flags="m" />
+		<key id="KEY_PROGRAM" mapto="program_m" flags="m" />
+		<key id="KEY_PROGRAM" mapto="program_r" flags="r" />
+		<key id="KEY_PROGRAM" mapto="program_l" flags="l" />
+		<key id="KEY_PROGRAM" mapto="program_b" flags="b" />
 		<key id="KEY_EPG" mapto="epg_r" flags="r" />
 		<key id="KEY_EPG" mapto="epg_l" flags="l" />
 		<key id="KEY_EPG" mapto="epg_b" flags="b" />

@@ -22,18 +22,20 @@
 # EXT-X-KEY / EXT-X-SESSION-KEY METHOD=SAMPLE-AES(-CTR) si KEYFORMAT de DRM (Widevine, PlayReady, FairPlay, urn:uuid:)
 # da starea DRM, ascunsa din buchet ca celelalte stari care nu merg (canalul ramane in starea DVB-I si in pagina web,
 # cu motivul). AES-128 (HLS cu cheie simpla) merge cu GStreamer: ramane MERGE. Ce nu se poate citi ramane MERGE.
-# O lista HLS principala (numai EXT-X-STREAM-INF) nu are de obicei cheia: lista media nu se mai cere (TODO).
+# La HLS se citeste si lista media a primei variante, fara segmente video sau chei.
 from __future__ import absolute_import, unicode_literals
 
 import re
+import time
+import zlib
 
 try:
 	from urllib.request import Request, urlopen
 	from urllib.error import HTTPError, URLError
-	from urllib.parse import urlsplit
+	from urllib.parse import urlsplit, urljoin
 except ImportError:  # Python 2
 	from urllib2 import Request, urlopen, HTTPError, URLError
-	from urlparse import urlsplit
+	from urlparse import urlsplit, urljoin
 
 MERGE = "merge"
 OPRIT_TARA = "oprit_tara"
@@ -127,6 +129,22 @@ def protejat(octeti):
 	return False
 
 
+def _listaMedia(octeti, baza):
+	"""Prima varianta HLS, relativa la URL-ul de dupa redirectare; None pentru lista media."""
+	text = _text(octeti).lstrip(u"\ufeff \t\r\n")
+	if not text.startswith("#EXTM3U"):
+		return None
+	asteapta = False
+	for rand in text.splitlines():
+		rand = rand.strip()
+		if rand.startswith("#EXT-X-STREAM-INF:"):
+			asteapta = True
+		elif asteapta and rand and not rand.startswith("#"):
+			adresa = urljoin(baza, rand)
+			return adresa if urlsplit(adresa).scheme.lower() in ("http", "https") else ""
+	return "" if asteapta else None
+
+
 def incearca(url, termen=8, deschide=None):
 	"""(stare, cod) pentru adresa fluxului; cod 0 cand nu s-a primit niciun raspuns HTTP. 'deschide' inlocuieste
 	urlopen in teste. Nu arunca."""
@@ -134,17 +152,46 @@ def incearca(url, termen=8, deschide=None):
 		return NU_RASPUNDE, 0
 	deschide = deschide or urlopen
 	try:
-		cerere = Request(url, headers={"User-Agent": "HDSatelit", "Range": "bytes=0-%d" % (CITITI - 1)})
-		r = deschide(cerere, timeout=termen)
-		try:
-			cod = int(getattr(r, "status", None) or r.getcode())
-			inceput = r.read(CITITI)
-		finally:
-			r.close()
-		stare = stareDinCod(cod)
-		if stare == MERGE and protejat(inceput):
-			return DRM, cod
-		return stare, cod
+		pana = time.monotonic() + max(0, float(termen))
+		vazute = set()
+		for _nivel in range(3):
+			ramas = pana - time.monotonic()
+			if url in vazute or ramas <= 0:
+				return NU_RASPUNDE, 0
+			vazute.add(url)
+			cerere = Request(url, headers={"User-Agent": "HDSatelit", "Range": "bytes=0-%d" % (CITITI - 1), "Accept-Encoding": "identity"})
+			r = deschide(cerere, timeout=ramas)
+			try:
+				cod = int(getattr(r, "status", None) or r.getcode())
+				if stareDinCod(cod) != MERGE:
+					return stareDinCod(cod), cod
+				inceput = r.read(CITITI)
+				headere = getattr(r, "headers", {})
+				compresie = (headere.get("Content-Encoding", "") or "").strip().lower()
+				if compresie in ("gzip", "x-gzip", "deflate"):
+					try:
+						inceput = zlib.decompressobj(31 if compresie != "deflate" else 15).decompress(inceput, CITITI)
+					except zlib.error:
+						return NU_RASPUNDE, cod
+					if not inceput:
+						return NU_RASPUNDE, cod
+				elif compresie not in ("", "identity"):
+					return NU_RASPUNDE, cod
+				baza = r.geturl() if hasattr(r, "geturl") else url
+			finally:
+				r.close()
+			stare = stareDinCod(cod)
+			if stare != MERGE:
+				return stare, cod
+			if protejat(inceput):
+				return DRM, cod
+			urmatoarea = _listaMedia(inceput, baza)
+			if urmatoarea is None:
+				return stare, cod
+			if not urmatoarea:
+				return NU_RASPUNDE, 0
+			url = urmatoarea
+		return NU_RASPUNDE, 0
 	except HTTPError as e:
 		return stareDinCod(int(e.code)), int(e.code)
 	except (URLError, IOError, ValueError, OSError):

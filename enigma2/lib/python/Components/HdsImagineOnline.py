@@ -42,6 +42,7 @@ import json
 import os
 import posixpath
 import re
+import selectors
 import shlex
 import shutil
 import socket
@@ -100,6 +101,8 @@ MARIME_JURNAL = 256 * 1024
 REZERVA_LOC = 128 * 1024 * 1024
 BLOC = 1024 * 1024
 FSYNC_LA = 32 * 1024 * 1024
+TIMP_CITIRE_FARA_PROGRES = 90
+PYTHON_CITIRE = "/usr/bin/python3"
 INCERCARI_FARA_PROGRES = 6
 INCERCARI_DESCARCARE = 30
 PAUZA_INCERCARE_S = 20
@@ -157,6 +160,8 @@ T_NESCRIS = N_("Imaginea nouă nu s-a instalat. Receptorul a rămas pe %s.")
 P_CAUT = N_("Se caută imaginea nouă...")
 P_DESCARC = N_("Se descarcă imaginea pe stick: %d%% (%d din %d MB).")
 P_VERIFIC = N_("Se verifică imaginea de pe stick...")
+P_VERIFIC_PROGRES = N_("Se verifică imaginea: %d%% (%d din %d MB).")
+T_MEDIU_LENT = N_("Discul nu mai răspunde la verificarea imaginii. Nu s-a instalat nimic. Verifică legătura discului și apasă din nou.")
 P_PREGATESC = N_("Se pregătește imaginea pe stick...")
 P_COPIE = N_("Se face copia completă pe stick...")
 P_INAINTE = N_("Se verifică totul înainte de instalare...")
@@ -236,6 +241,8 @@ def _paza():
 
 def _mediu():
 	"""Tools/MediuImagine; pe imaginile fara paza numelui de stick (puntea), copia de langa acest fisier."""
+	if PAZA_PROPRIE:
+		return _langa("MediuImagine")
 	try:
 		from Tools import MediuImagine as M
 		if hasattr(M, "verificaNumeStick") and hasattr(M, "ofgwriteReparat") and hasattr(M, "mutaMontarea"):
@@ -618,7 +625,7 @@ def pe_tinta(tinta, dispozitiv):
 	return bool(dispozitiv) and real(dispozitiv) in tinte
 
 
-def tinta_scriere(cmdline, reguli=None):
+def tinta_scriere(cmdline, reguli=None, rad=None):
 	"""Locul din care ruleaza imaginea, din /proc/cmdline si partitiile date de bootloader:
 	{"bun": True, "kernel", "radacina", "subdosar", "loc", "argumente"} sau {"bun": False, "motiv"}. Se scrie numai aici:
 	nucleul si radacina se dau explicit programului de scriere, cu -m<N> numai cand sistemul sta in subdosarul
@@ -627,6 +634,14 @@ def tinta_scriere(cmdline, reguli=None):
 	„fel”); de pe un disc USB fara pornire multipla nu se scrie."""
 	H = _paza()
 	reguli = reguli or {}
+	if reguli.get("machine") in ("osmio4k", "osmio4kplus", "osmini4k"):
+		from Tools.BlockDevices import nativeImagePair
+		pereche = nativeImagePair(cmdline, reguli)
+		if not pereche:
+			return _refuz_loc("partitiile nu sunt ale imaginii pornite")
+		nucleu, rad = pereche
+		return {"bun": True, "kernel": nucleu, "radacina": rad, "subdosar": "", "loc": 0,
+			"argumente": ["-k" + nucleu[5:], "-r" + rad[5:]]}
 	radacina = _camp(cmdline, "root")
 	kernel = _camp(cmdline, "kernel")
 	subdosar = _camp(cmdline, "rootsubdir")
@@ -634,6 +649,14 @@ def tinta_scriere(cmdline, reguli=None):
 		return _loc_pornire_multipla(cmdline)
 	if not _RX_MMC.match(radacina):
 		return _refuz_loc("radacina necunoscuta")
+	if reguli.get("familie") == "broadcom" and subdosar and not H.partitiiDinCmdline(cmdline):
+		from Components.HdsPornireMultipla import locGptPornit
+		loc_gpt = locGptPornit(cmdline, rad)
+		if not loc_gpt:
+			return _refuz_loc("locul pornit nu este confirmat de partitiile GPT")
+		loc, kernel, _marime, radacina, subdosar = loc_gpt
+		return {"bun": True, "kernel": kernel, "radacina": radacina, "subdosar": subdosar, "loc": int(loc),
+			"argumente": ["-k" + kernel[5:], "-r" + radacina[5:], "-m" + loc]}
 	partitii = H.partitiiDinCmdline(cmdline) or []
 	nume = dict((i + 1, p[0]) for i, p in enumerate(partitii))
 
@@ -693,7 +716,7 @@ def citeste_tinta(rad=None, verifica_radacina=True):
 			cmdline = f.read(8192)
 	except (IOError, OSError, ValueError):
 		return _refuz_loc("/proc/cmdline")
-	tinta = tinta_scriere(cmdline, _paza().citesteReguli(rad))
+	tinta = tinta_scriere(cmdline, _paza().citesteReguli(rad), rad=rad)
 	if tinta.get("bun") and verifica_radacina and not radacina_e_aceea(tinta, _STAT):
 		return _refuz_loc("sistemul nu ruleaza de pe dispozitivul din /proc/cmdline")
 	return tinta
@@ -784,13 +807,38 @@ def loc_necesar(imagine):
 
 
 def stickuri(rad=None):
-	"""Punctele de montare ale stickurilor USB, cu locul liber: [(punct, liber)]. Discurile si memoria interna nu intra."""
+	"""Mediile montate pentru imagine: stick sau HDD, cu aceeasi paza fata de sistemul care se rescrie."""
 	C = _modul("HdsCopieSetari")
 	rez = []
 	for m in C.medii(rad or _rad()):
-		if m.get("fel") == "stick" and e_pe_stick(m["punct"]):
+		if m.get("fel") in ("stick", "disc") and e_pe_stick(m["punct"]):
 			rez.append((m["punct"], loc_liber(m["punct"])))
+	# Montarile facute manual nu apar neaparat in lista gestionarului de discuri.
+	if not os.environ.get("HDS_COPIE_MEDII") and "HDS_COPIE_MEDII" not in os.environ:
+		for _dispozitiv, punct, _tip in _mediu().citesteMontari(_montari()):
+			if punct not in [p for p, _liber in rez] and e_pe_stick(punct):
+				rez.append((punct, loc_liber(punct)))
 	return rez
+
+
+def arhiva_locala(imagine, punct):
+	"""Arhiva deja luata pe mediul ales, inclusiv din meniul vechi. Suma se cere oricum inainte de extragere."""
+	for dosar in (DOSAR_PE_STICK, "", "images", "downloaded_images", "imagebackups"):
+		cale = os.path.join(punct, dosar, imagine["fisier"])
+		if os.path.isfile(cale) and os.path.getsize(cale) == imagine["marime"]:
+			return cale
+	return None
+
+
+def arhiva_montata(imagine):
+	"""Cauta aceeasi arhiva pe celelalte medii montate, inclusiv un loc din retea. Se copiaza pe mediul sigur."""
+	for _dispozitiv, punct, tip in _mediu().citesteMontari(_montari()):
+		if punct in ("/", "/boot") or tip in ("proc", "sysfs", "devtmpfs", "tmpfs", "cgroup", "cgroup2"):
+			continue
+		cale = arhiva_locala(imagine, punct)
+		if cale:
+			return cale
+	return None
 
 
 def dosar_imagine(punct):
@@ -821,13 +869,16 @@ def alege_stick(imagine, rad=None):
 		if liber is None:
 			return 0
 		n = 0
+		cale = arhiva_locala(imagine, punct)
+		if cale:
+			n = os.path.getsize(cale)
 		for sufix in ("", SUFIX_PARTIAL):
 			try:
 				n = max(n, os.path.getsize(os.path.join(dosar_imagine(punct), imagine["fisier"] + sufix)))
 			except OSError:
 				pass
 		return liber + n
-	lista.sort(key=lambda x: loc_real(x[0], x[1]), reverse=True)
+	lista.sort(key=lambda x: (bool(arhiva_locala(imagine, x[0])), loc_real(x[0], x[1])), reverse=True)
 	punct, liber = lista[0]
 	if loc_real(punct, liber) < loc_necesar(imagine):
 		return None, _t(T_FARA_LOC) % (loc_necesar(imagine) // (1024 * 1024) + 1)
@@ -996,24 +1047,78 @@ def goleste_cache(cale):
 		os.close(fd)
 
 
-def suma_de_pe_stick(cale, oprit=None):
-	"""(sha256, marime) citite din fisierul de pe stick, dupa golirea cache-ului."""
-	goleste_cache(cale)
-	h = hashlib.sha256()
-	n = 0
-	with open(cale, "rb") as f:
-		while True:
-			if oprit is not None and oprit():
-				return None, n
-			bucata = f.read(BLOC)
-			if not bucata:
-				break
-			h.update(bucata)
-			n += len(bucata)
-	return h.hexdigest(), n
+_CITESTE_ARHIVA = """
+import os, sys, hashlib
+dest = None
+if len(sys.argv) > 2:
+ flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, 'O_NOFOLLOW', 0)
+ dest = os.fdopen(os.open(sys.argv[2], flags, 0o600), 'wb')
+with open(sys.argv[1], 'rb') as f:
+ print('0', flush=True)
+ os.fsync(f.fileno())
+ if hasattr(os, 'posix_fadvise'):
+  os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+ h, n = hashlib.sha256(), 0
+ while True:
+  b = f.read(1024 * 1024)
+  if not b: break
+  if dest: dest.write(b)
+  h.update(b)
+  n += len(b)
+  print(n, flush=True)
+ if dest:
+  dest.flush()
+  os.fsync(dest.fileno())
+  dest.close()
+ print('sha256 ' + h.hexdigest(), flush=True)
+"""
 
 
-def _nume_din_zip(z, cu_marcaj=True):
+def suma_de_pe_stick(cale, oprit=None, progres=None, copie=None):
+	"""Citire din mediu, cu progres si termen de inactivitate inclusiv pentru fsync/open/read blocate in nucleu.
+	Procesul separat poate fi oprit fara sa tina ocupat lucratorul interfetei. Nu scrie pe receptor sau in arhiva."""
+	# Enigma2 incorporeaza Python; sys.executable nu este neaparat interpretul Python.
+	argumente = [PYTHON_CITIRE, "-u", "-c", _CITESTE_ARHIVA, cale] + ([copie] if copie else [])
+	p = subprocess.Popen(argumente, stdout=subprocess.PIPE,
+		stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+	n, suma, ramas, ultima = 0, None, b"", time.monotonic()
+	try:
+		with selectors.DefaultSelector() as selector:
+			selector.register(p.stdout, selectors.EVENT_READ)
+			while True:
+				if oprit is not None and oprit():
+					return None, n
+				if time.monotonic() - ultima > TIMP_CITIRE_FARA_PROGRES:
+					raise OSError(errno.ETIMEDOUT, "citirea arhivei fara progres, %d octeti" % n)
+				if not selector.select(0.2):
+					continue
+				b = os.read(p.stdout.fileno(), 65536)
+				if not b:
+					break
+				ultima = time.monotonic()
+				randuri = (ramas + b).split(b"\n")
+				ramas = randuri.pop()
+				for rand in randuri:
+					if rand.startswith(b"sha256 "):
+						suma = rand[7:].decode("ascii")
+					elif rand.isdigit():
+						n = int(rand)
+						if progres is not None:
+							progres(n)
+		if not suma or not _RX_SHA256.fullmatch(suma) or p.wait(timeout=1) != 0:
+			raise OSError(errno.EIO, "citirea arhivei a esuat la %d octeti" % n)
+		return suma, n
+	finally:
+		if p.poll() is None:
+			p.kill()
+		try:
+			p.wait(timeout=1)
+		except subprocess.TimeoutExpired:
+			_jurnal("citirea discului asteapta nucleul; proces oprit, instalarea nu porneste")
+		p.stdout.close()
+
+
+def _nume_din_zip(z, cu_marcaj=True, masina=None):
 	"""{nume din NUME_PACHET: numele adevarat din arhiva}: dosarul care are si nucleul, si sistemul, si marcajul. Arhivele
 	publice il tin in dosarul pe care il cauta Maintenance Mode (amiko/viper4kv20, octagon/sf8008) sau in e2/update; cu mai
 	multe dosare se ia primul, iar marcajul si sumele hotarasc oricum daca e cel bun. Imaginile altora n-au marcaj: acolo
@@ -1035,6 +1140,11 @@ def _nume_din_zip(z, cu_marcaj=True):
 			dosare[d]["vuplus"] = True
 	cerute = ("kernel.bin", "rootfs.tar.bz2") + ((NUME_MARCAJ,) if cu_marcaj else ())
 	bune = [d for d in ordine if all(x in dosare[d] for x in cerute)]
+	if masina and re.fullmatch(r"vu[a-z0-9]+", masina):
+		# Arhivele pentru doua modele pot contine aceleasi nume de fisiere, inclusiv fara marcaj.
+		# Forma Vu+ foloseste vuplus/<machinebuild fara prefixul vu>, ca exportul copiei proprii.
+		bune = [d for d in bune if not dosare[d].get("vuplus") or
+			[dpart for dpart in d.split("/") if dpart][-2:] == ["vuplus", masina[2:]]]
 	if not cu_marcaj:
 		bune.sort(key=lambda d: 0 if d == "/".join(SUBCALE_UPDATE) or d.endswith("/" + "/".join(SUBCALE_UPDATE)) else 1)
 	return dosare[bune[0]] if bune else {}
@@ -1048,13 +1158,13 @@ def dosar_curat(punct):
 	return os.path.join(punct, FOLDER_CURAT, *SUBCALE_UPDATE)
 
 
-def scoate_pachetul(cale_zip, punct, oprit=None, cu_marcaj=True):
+def scoate_pachetul(cale_zip, punct, oprit=None, cu_marcaj=True, masina=None):
 	"""Numai cele patru fisiere ale pachetului in dosarul curat de pe stick (golit intai). Intoarce dosarul."""
 	tinta = dosar_curat(punct)
 	shutil.rmtree(tinta, ignore_errors=True)
 	os.makedirs(tinta, exist_ok=True)
 	with zipfile.ZipFile(cale_zip) as z:
-		nume = _nume_din_zip(z, cu_marcaj)
+		nume = _nume_din_zip(z, cu_marcaj, masina)
 		if not nume:
 			raise ValueError("arhiva nu are pachetul")
 		if nume.get("vuplus") and not getattr(_paza(), "SCRIERE_VUPLUS", False):
@@ -1739,7 +1849,29 @@ class ImagineOnline(object):
 				return None, None, _t(T_FARA_LOC) % (loc_necesar(imagine) // (1024 * 1024) + 1)
 		curata_imaginile_vechi(punct, imagine["fisier"])
 		dosar = dosar_imagine(punct)
-		cale, cod = descarca(imagine, dosar, credentiale, self._progres, self._oprit)
+		os.makedirs(dosar, exist_ok=True)
+		cale = arhiva_locala(imagine, punct)
+		cod = None
+		if cale is None:
+			sursa = arhiva_montata(imagine)
+			if sursa:
+				cale = os.path.join(dosar, imagine["fisier"])
+				partial = cale + SUFIX_PARTIAL
+				try:
+					suma, marime = suma_de_pe_stick(sursa, self._oprit,
+						lambda n: self._progres(n, imagine["marime"]), copie=partial)
+					if suma is None:
+						return None, None, _t(T_OPRIT)
+					if marime != imagine["marime"] or (imagine.get("sha256") and suma != imagine["sha256"]):
+						_sterge(partial)
+						return None, None, _t(T_NEPOTRIVIT)
+					os.replace(partial, cale)
+					_jurnal("arhiva existenta copiata pe mediul instalarii: %s" % sursa)
+				except OSError as e:
+					_jurnal("copierea arhivei existente: %s" % e)
+					return None, None, _t(T_MEDIU_LENT if e.errno == errno.ETIMEDOUT else T_STICK_STRICAT)
+			else:
+				cale, cod = descarca(imagine, dosar, credentiale, self._progres, self._oprit)
 		if cod:
 			_jurnal("descarcarea: %s" % cod)
 			return None, None, {"retea": _t(T_FARA_RETEA), "lipsa": _t(T_FARA_FISIER), "oprit": _t(T_OPRIT),
@@ -1747,9 +1879,14 @@ class ImagineOnline(object):
 				_t(T_STICK_STRICAT))
 		self.pas, self.progres = _t(P_VERIFIC), (0, 0)
 		try:
-			suma, marime = suma_de_pe_stick(cale, self._oprit)
-		except (IOError, OSError):
-			return None, None, _t(T_STICK_STRICAT)
+			def progres(n):
+				self.progres = (n, imagine["marime"])
+				self.pas = _t(P_VERIFIC_PROGRES) % (n * 100 // max(1, imagine["marime"]),
+					n // (1024 * 1024), imagine["marime"] // (1024 * 1024))
+			suma, marime = suma_de_pe_stick(cale, self._oprit, progres)
+		except (IOError, OSError) as e:
+			_jurnal("verificarea arhivei %s: %s" % (cale, e))
+			return None, None, _t(T_MEDIU_LENT if e.errno == errno.ETIMEDOUT else T_STICK_STRICAT)
 		if suma is None:
 			return None, None, _t(T_OPRIT)
 		if marime != imagine["marime"] or (imagine.get("sha256") and suma != imagine["sha256"]) or (not straina and not imagine.get("sha256")):
@@ -1758,7 +1895,7 @@ class ImagineOnline(object):
 			return None, None, _t(T_NEPOTRIVIT)
 		self.pas = _t(P_PREGATESC)
 		try:
-			pachet = scoate_pachetul(cale, punct, self._oprit, cu_marcaj=not straina)
+			pachet = scoate_pachetul(cale, punct, self._oprit, cu_marcaj=not straina, masina=imagine.get("masina"))
 		except (IOError, OSError) as e:
 			return None, None, _t(T_FARA_LOC) % (loc_necesar(imagine) // (1024 * 1024) + 1) if e.errno == errno.ENOSPC else \
 				_t(T_STICK_STRICAT)
@@ -2040,10 +2177,38 @@ class Verificare(object):
 		self.ceas.startLongTimer(int(intarziere))
 
 	def _dupa_pornire(self):
+		if getattr(self, "_dupaPornireInCurs", False) or getattr(self, "_dupaPornireOprit", False):
+			return
 		try:
-			dupa_pornire()
+			from twisted.internet import reactor
+		except ImportError:
+			return dupa_pornire()
+		self._dupaPornireInCurs = True
+
+		def lucru():
+			rezultat = None
+			try:
+				rezultat = _pregateste_dupa_pornire()
+			except Exception as e:
+				_jurnal("dupa pornire: %s" % type(e).__name__)
+			reactor.callFromThread(gata, rezultat)
+
+		def gata(rezultat):
+			self._dupaPornireInCurs = False
+			if rezultat is not None and not getattr(self, "_dupaPornireOprit", False):
+				try:
+					_publica_dupa_pornire(rezultat)
+				except Exception as e:
+					_jurnal("dupa pornire: %s" % type(e).__name__)
+
+		try:
+			if not getattr(self, "_dupaPornireLegat", False):
+				reactor.addSystemEventTrigger("before", "shutdown", lambda: setattr(self, "_dupaPornireOprit", True))
+				self._dupaPornireLegat = True
+			reactor.callInThread(lucru)
 		except Exception as e:
-			_jurnal("dupa pornire: %s" % e)
+			self._dupaPornireInCurs = False
+			_jurnal("verificarea dupa pornire pe fir: %s" % type(e).__name__)
 
 	def _zilnic(self):
 		try:
@@ -2208,7 +2373,15 @@ _verificare = []
 
 def dupa_pornire():
 	"""Ce a ramas de la o scriere facuta de aici (pe stick) si intoarcerea in standby dupa o actualizare pornita de acolo."""
+	return _publica_dupa_pornire(_pregateste_dupa_pornire())
+
+
+def _pregateste_dupa_pornire():
+	"""Citirile, verificarile si cererile pe disc, fara notificari sau ceasuri."""
 	pune_standby = False
+	r = None
+	fel = ""
+	asteapta = False
 	cale = os.path.join(_rad(), STANDBY_DUPA_REPORNIRE.lstrip("/"))
 	if os.path.exists(cale):
 		_sterge(cale)
@@ -2218,26 +2391,34 @@ def dupa_pornire():
 		if r is None:
 			continue
 		pune_standby = pune_standby or r["din_standby"]
-		if not r["bun"]:
-			try:
-				from Tools import Notifications
-				from Screens.MessageBox import MessageBox
-				Notifications.AddPopup(_t(T_NESCRIS) % (r["acum"] or "?"), MessageBox.TYPE_INFO, 30, "HdsImagineOnline")
-			except Exception as e:
-				_jurnal("mesajul: %s" % e)
-		elif r.get("copie"):
+		if r["bun"] and r.get("copie"):
 			fel, _cale_copie = restaurare_ramasa(r["copie"])
 			if fel:
 				# setarile intai: fara standby pana nu revin; repornirea (ceruta) sau cautarea stickului (lipsa) o face
 				# _AsteptareCopie
 				pune_standby = False
-				_arata_restaurarea(fel)
-				_asteapta_copia(repornesc=fel == "ceruta")
 		break
 	else:
 		# o copie asteptata de la o pornire de dinainte (stickul inca nebagat)
 		if copie_asteptata() is not None:
-			_asteapta_copia()
+			asteapta = True
+	return pune_standby, r, fel, asteapta
+
+
+def _publica_dupa_pornire(rezultat):
+	pune_standby, r, fel, asteapta = rezultat
+	if r is not None and not r["bun"]:
+		try:
+			from Tools import Notifications
+			from Screens.MessageBox import MessageBox
+			Notifications.AddPopup(_t(T_NESCRIS) % (r["acum"] or "?"), MessageBox.TYPE_INFO, 30, "HdsImagineOnline")
+		except Exception as e:
+			_jurnal("mesajul: %s" % e)
+	if fel:
+		_arata_restaurarea(fel)
+		_asteapta_copia(repornesc=fel == "ceruta")
+	elif asteapta:
+		_asteapta_copia()
 	if pune_standby:
 		try:
 			from Tools import Notifications

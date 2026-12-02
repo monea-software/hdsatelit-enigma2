@@ -39,6 +39,7 @@ Alegerea dintre candidati (numai din feedurile noastre, numai pentru Python 3) o
 care stie feedurile.
 Modulul nu depinde de enigma, ca sa poata fi incercat si pe PC."""
 import ast
+import hashlib
 import io
 import os
 import re
@@ -48,6 +49,8 @@ import tarfile
 import time
 import warnings
 import zlib
+from collections import OrderedDict
+from threading import Lock
 
 _ceas = getattr(time, 'monotonic', time.time)
 
@@ -287,10 +290,31 @@ class _Importuri(ast.NodeVisitor):
 		self.generic_visit(nod)
 
 
+_verdicturiSursa = OrderedDict()
+_lacatVerdicturi = Lock()
+
+
 def din_sursa(date, nume='plugin.py'):
 	"""(cod, detaliu) cand sursa .py (octeti) e numai pentru Python 2, altfel None. Numai se compileaza (in arbore, fara
 	sa ruleze nimic); o eroare care nu e de sintaxa (octeti nuli, recursie prea adanca) nu spune nimic."""
-	return din_sursa_arbore(date, nume)[0]
+	# Numai verdictul se pastreaza: arborii returnati raman independenti si pot fi schimbati de apelant.
+	# Sursele nu raman in memorie. Continutul, numele si gramatica identifica exact verificarea.
+	cheie = None
+	if isinstance(date, (bytes, str)) and isinstance(nume, str):
+		amprenta = hashlib.sha256(date if isinstance(date, bytes) else date.encode('utf-8', 'surrogatepass')).digest()
+		cheie = (type(date), amprenta, nume, GRAMATICA)
+		with _lacatVerdicturi:
+			if cheie in _verdicturiSursa:
+				_verdicturiSursa.move_to_end(cheie)
+				return _verdicturiSursa[cheie]
+	rezultat, arbore = din_sursa_arbore(date, nume)
+	# O eroare temporara de memorie/recursie nu este un verdict de tinut minte.
+	if cheie is not None and (arbore is not None or rezultat is not None):
+		with _lacatVerdicturi:
+			_verdicturiSursa[cheie] = rezultat
+			if len(_verdicturiSursa) > 256:
+				_verdicturiSursa.popitem(last=False)
+	return rezultat
 
 
 def din_sursa_arbore(date, nume='plugin.py'):
@@ -424,6 +448,11 @@ def alt_python_pyc(v):
 		return ''
 	for cale, ver in getattr(v, 'pyc_alt', ()):
 		if cale.rsplit('/', 1)[-1] in _INTRARI_PLUGIN and cale[:-1] not in v.surse:
+			# Sursa pentru aceste doua versiuni se recupereaza automat la
+			# incarcare (HdsPycCompat); instalarea trebuie sa ajunga pana acolo.
+			# Modulele native raman verificate separat in alt_python().
+			if ver in ('3.11', '3.12'):
+				continue
 			return ver
 	return ''
 

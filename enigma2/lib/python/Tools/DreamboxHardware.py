@@ -1,6 +1,7 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 from fcntl import ioctl
 from struct import pack, unpack
+from os.path import isdir
 
 def getFPVersion():
 	ret = None
@@ -25,6 +26,9 @@ def setFPWakeuptime(wutime):
 			print("setFPWakeupTime failed!")
 
 def setRTCtime(wutime):
+	# This driver node changes the Linux clock instead of a hardware RTC.
+	if isdir("/sys/module/hi_dvb"):
+		return
 	try:
 		open("/proc/stb/fp/rtc", "w").write(str(wutime))
 	except IOError:

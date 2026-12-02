@@ -8,6 +8,9 @@
 # cu 0.6.0, 02.11.2026). Aici devin dependente cerute pe fata. Pe 5.6 reteta ramane neschimbata (aceleasi semnaturi).
 RDEPENDS:${PN}:append = " python3-html python3-compile"
 
+# Install on all models, including updates of an existing image.
+RDEPENDS:${PN}:append = " hdsatelit-fonturi-emoji"
+
 # Pluginurile altora cer de obicei „Depends: enigma2” (AIO Panel, Levi45, NeoRadio, EPGImport 2.6 cu enigma2 >= 2.5). In 0.7.3
 # numele venea de aici (RPROVIDES enigma2), dar fara versiune: „enigma2 (>= 2.5)” cadea, iar pachetul de compatibilitate din
 # feedul extern se batea cu el. Din 0.7.4 numele il da pachetul real enigma2 2.7+hds1 (meta-local/.../hds-enigma2-compat.bb,

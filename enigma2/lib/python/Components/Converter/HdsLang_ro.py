@@ -167,7 +167,7 @@ T = {
 	"lang_qaa": u"originală",
 	"lang_mul": u"mai multe limbi",
 	"lang_und": u"nedeclarată",
-	"set_title": u"Setări skin HDSatelit",
+	"set_title": u"Setările temei HD Satelit",
 	"set_palette": u"Paletă de culori",
 	"set_colors": u"Culori pe roluri",
 	"set_transparency": u"Opacitatea panourilor",
@@ -309,4 +309,6 @@ T = {
 	"set_grid_value_alpha": u"Culoarea aleasă: {0}, transparență {1}",
 	"set_grid_help": u"Săgețile te mută pe grilă, pe rândul transparenței și pe banda de jos; culoarea se vede pe loc în dreapta. OK sau Verde păstrează culoarea, Albastru deschide codul hex și R, V, B.",
 	"set_advanced": u"Avansat",
+	'role_hdsCryptBadge': u'Eticheta CRIPTAT',
+	'role_hdsFtaBadge': u'Eticheta FTA',
 }

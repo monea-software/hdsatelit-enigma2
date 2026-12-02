@@ -17,7 +17,7 @@
 #   un rand in caseta de detalii; un stick pus de nucleu pe numai citire are un rand de reparat: un singur OK, verificarea existenta;
 # - numai cu un mesaj (`mesaj` = (text, detaliu)): ce a ales receptorul in fundal (Components/HdsLocInregistrari
 #   .anuntaScurt), cu randul „Închide”; se inchide singur dupa MESAJ_FUNDAL_S, fara nicio citire.
-# Numai sagetile si OK. Logica si textele sunt in Components/HdsLocInregistrari.py (aceleasi in pagina web /stocare):
+# Numai sagetile si OK. Logica si textele sunt in Components/HdsLocInregistrari.py (aceleasi in pagina web /storage):
 # citirea discurilor si pregatirea discului ales merg pe fire, ecranul le culege dintr-un eTimer. Un disc pus sau scos
 # cat timp ecranul e deschis se vede pe loc (harddiskmanager.on_partition_list_change).
 #

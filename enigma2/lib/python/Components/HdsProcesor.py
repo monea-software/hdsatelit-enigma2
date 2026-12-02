@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsProcesor.py: modul de lucru al procesorului (plafonul de frecventa), paza de caldura si citirile pentru ecranul
-# „Procesor” (Screens/HdsProcesor.py), pagina web /procesor (HdsWebControl/procesor_web.py), „Informatii” si bara.
+# „Procesor” (Screens/HdsProcesor.py), pagina web /cpu (HdsWebControl/procesor_web.py), „Informatii” si bara.
 #
 # Ce se schimba: numai scaling_max_freq din politica cpufreq (o singura politica pentru toate nucleele pe Hi3798MV200).
 # Guvernorul (interactive, cu valorile puse de scriptul fabricantului) ramane cum e: el alege treapta dupa sarcina, sub
@@ -1655,7 +1655,8 @@ def randuriInformatii(d=None):
 		rez.append((_("Modul procesorului"), numeMod(d.get("mod"))))
 		rez.append((_("Frecvența setată"), textFrecventaSetata(d, True)))
 		rez.append((_("Frecvența de acum"), textFrecventa(d.get("frecventa_khz"))))
-	rez.append((_("Temperatura"), textTemperatura(d.get("temperatura"))))
+	if d.get("temperatura") is not None:
+		rez.append((_("Temperatura"), textTemperatura(d["temperatura"])))
 	if d.get("tensiune_mv"):
 		rez.append((_("Tensiunea"), textTensiune(d.get("tensiune_mv"))))
 	if d.get("folosit_procent") is not None:
@@ -2289,3 +2290,11 @@ def laOprire():
 	del _ceas_mesaje[:]
 	if _unic[0] is not None and _unic[0].pornit:
 		_unic[0].laOprire()
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['_citeste_direct'])

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Setarile comune ale ecranului si paginii /taste-rapide.
+# Setarile comune ale ecranului si paginii /shortcuts.
 # Functia obisnuita lasa tasta pe hartile barei, dupa telecomanda si canal.
 # Numele setarilor vechi raman valabile. Nicio dependenta nativa la import.
 
@@ -149,7 +149,7 @@ SCURTE = [
 
 # VERDE scurt deschide din fabrica Extensii si aplicatii (PluginBrowser), ca in celelalte imagini Enigma2; subcanalele
 # raman in Lista extensiilor (ALBASTRU) cand canalul le are. Cine a ales altceva pentru VERDE isi pastreaza alegerea
-# (config salveaza numai valorile diferite de fabrica). Aceeasi valoare pe televizor, in web (/taste-rapide) si in ajutor.
+# (config salveaza numai valorile diferite de fabrica). Aceeasi valoare pe televizor, in web (/shortcuts) si in ajutor.
 VALORI_IMPLICITE = dict((k, "default") for k, _text in SCURTE + BUTOANE)
 VALORI_IMPLICITE.update(red="none", green="none", yellow="none",
 	blue="none", green_short="plugins", yellow_short="audio", blue_short="extensions")
@@ -197,7 +197,11 @@ def _config(config=None):
 
 # Setarile gesturilor din liste si meniuri. Nu se face migrare.
 PROFIL_SETARI = (
+	("hds_program_epg", False, _("Use PROGRAM as an additional EPG key")),
 	("hds_asezare_taste", "obisnuita", _("Așezarea tastelor")),
+	("hds_neutrino_ok_bara", False, _("OK shows the info bar in the Neutrino key layout")),
+	("hds_info_cauta_canale", False, _("INFO searches channels while watching TV")),
+	("hds_rosu_rotire_antena", False, _("RED opens dish rotation while watching TV")),
 	("hds_fav_scurt_adauga", False, _("FAV scurt adaugă sau scoate canalul din Favorite")),
 	("hds_ok_lung_cauta", False, _("OK lung caută în lista de canale")),
 	("hds_text_lista_cauta", False, _("TEXT caută în lista de canale")),
@@ -220,7 +224,7 @@ PROFIL_SETARI = (
 	("hds_mouse_spate", "inapoi", _("Butonul lateral din spate al mouse-ului")),
 	("hds_mouse_fata", "mut", _("Butonul lateral din față al mouse-ului")),
 )
-# alegerile se traduc la afisare (initConfigProfil, cand se deschide ecranul sau pagina /taste-rapide), nu la import:
+# alegerile se traduc la afisare (initConfigProfil, cand se deschide ecranul sau pagina /shortcuts), nu la import:
 # atunci limba poate lipsi inca si alegerile ramaneau in romana (asistenta 946155, 14.11.2026)
 ALEGERI_CH = (("device", N_("După telecomandă")),
 	("zap", N_("Schimbă canalul")), ("list", N_("Deschide lista de canale")))
@@ -240,7 +244,7 @@ ALEGERI_PROFIL = {"hds_ch_privire": ALEGERI_CH,
 	"hds_mouse_fata": (("mut", N_("Sunet oprit")), ("inapoi", N_("Înapoi")), ("meniu", N_("Meniu")), ("nimic", N_("Nimic")))}
 
 # KEY1 (tamiciav7): cat se tine tasta pentru randurile de apasare lunga; apasarea lunga vine dupa 4 repetari
-# (main/enigma.cpp), cam o secunda. Acelasi text sub lista din Butoane colorate si in pagina web /taste-rapide.
+# (main/enigma.cpp), cam o secunda. Acelasi text sub lista din Butoane colorate si in pagina web /shortcuts.
 NOTA_APASARE_LUNGA = _("Apăsare lungă: ține tasta apăsată ~1 s.")
 
 ASEZARE_AJUTOR = _("Felul Neutrino: sus/jos schimbă canalul, stânga/dreapta volumul, OK deschide lista. "
@@ -286,6 +290,8 @@ def actiune_asezare(buton, config=None):
 	if not asezare_neutrino(config):
 		return None
 	buchete = optiune("hds_asezare_taste", config) == "neutrino_buchete"
+	if buton == "ok_short" and optiune("hds_neutrino_ok_bara", config):
+		return "infobar"
 	return {"up_short": "zap_next", "down_short": "zap_previous", "ok_short": "channellist",
 		"left_short": "channellist" if buchete else "volume_down",
 		"right_short": "channellist" if buchete else "volume_up",
@@ -298,6 +304,14 @@ def actiune_efectiva(buton, config=None, aplica_asezare=True):
 		return asezare
 	valoare = actiune_aleasa(buton, config)
 	return FUNCTII_OBISNUITE.get(buton, "default") if valoare == "default" else valoare
+
+
+def scurtatura_privire(buton, config=None):
+	for key, setting, action in (("info_short", "hds_info_cauta_canale", "search_channels"),
+		("red_short", "hds_rosu_rotire_antena", "dish_motor")):
+		if buton == key and optiune(setting, config):
+			return action
+	return None
 
 
 TEXTE_ACTIUNI = {
@@ -342,6 +356,8 @@ TEXTE_ACTIUNI = {
 	"back": _("Înapoi"),
 	"channel_history": _("Canale recente"),
 	"mozaic": _("Mozaic: toate canalele transponderului"),
+	"infobar": _("Show the info bar"),
+	"dish_motor": _("Dish rotation"),
 	"infobar_fixed": _("Bara de informații fixă (a doua apăsare o ascunde)"),
 	"vpn": _("VPN"),
 	"my_key_profiles": _("Profilurile mele"), "key_defaults": _("Valori implicite"),
@@ -379,6 +395,9 @@ def sens_tasta(context, key, lung=False, config=None, **stare):
 			"show_menu" if lung else "standby")
 		return "shutdown_menu" if x == "show_menu" else x
 	if context in ("live", "radio", "timeshift"):
+		shortcut = scurtatura_privire(key + "_short", config) if not lung and context != "timeshift" else None
+		if shortcut is not None:
+			return shortcut
 		if key == "red" and stare.get("hbbtv"):
 			return "none" if lung else "hbbtv"
 		if context == "radio" and _valoare(config, "hds_radio", "taste_colorate", False):
@@ -612,8 +631,9 @@ def pluginuri_alocabile(pluginuri=None):
 		f = p.fnc
 		f = getattr(f, "func", f)
 		cale = (p.path or "").replace("\\", "/").split("/Plugins/")[-1]
-		ident = "\n".join((cale, getattr(f, "__module__", ""),
-			getattr(f, "__qualname__", getattr(f, "__name__", ""))))
+		# Unele apelabile native au __module__ sau __qualname__ explicit None.
+		ident = "\n".join((cale, str(getattr(f, "__module__", "") or ""),
+			str(getattr(f, "__qualname__", getattr(f, "__name__", "")) or "")))
 		grupe.setdefault(ident, []).append(p)
 	rez = {}
 	ambigue = set()
@@ -1182,7 +1202,7 @@ def actiune_aleasa(buton, config=None):
 def actiuni_harta(trateaza):
 	return dict((tasta + "_" + faza,
 		lambda t=tasta, f=faza: trateaza(t, f))
-		for tasta, _scurta, _lunga, _elib in LEGATURI_TASTE
+		for tasta, _scurta, _lunga, _elib in LEGATURI_TASTE + [("program", None, None, False)]
 		for faza in ("m", "r", "l", "b"))
 
 
@@ -1242,6 +1262,14 @@ class AlocareTaste(object):
 		self._scurta_asteptata("fara semn %d ms" % self.FARA_SEMN_MS)
 
 	def eveniment(self, tasta, faza):
+		if tasta == "program":
+			try:
+				activ = bool(_config(self.config).usage.hds_program_epg.value)
+			except (AttributeError, KeyError):
+				activ = False
+			if not activ:
+				return 0
+			tasta = "epg"
 		avea_asteptare = self.asteptata is not None
 		if faza == "m":
 			# O alta apasare poate ascunde eliberarea celei dinainte.
@@ -1357,7 +1385,7 @@ class ApasareLunga(object):
 # extensiilor, Screens/InfoBarGenerics.InfoBarExtensions), cu scurtaturi gata facute (actualizarea softului, informatiile
 # de sistem, procesorul, repornirea retelei, testul de viteza) si alegerea omului dintre meniuri, functii si pluginuri.
 # Pe televizor: Butoane colorate si taste rapide > Lista butonului albastru (Screens/ButtonSetup.HdsListaAlbastra); in web:
-# /lista-albastra (Plugins/Extensions/HdsWebControl/intrari_web.py). Aceeasi logica pentru amandoua, aici.
+# /list-blue (Plugins/Extensions/HdsWebControl/intrari_web.py). Aceeasi logica pentru amandoua, aici.
 #
 # Doua setari text, goale din fabrica: config.hds_albastru.randuri (randurile puse sau mutate de om, in ordinea lor) si
 # config.hds_albastru.ascunse (randurile care se pun singure, scoase de om). Cat amandoua sunt goale, sursa_listei intoarce

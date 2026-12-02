@@ -13,22 +13,31 @@ import re
 
 class HdsVorbire(Screen, ConfigListScreen):
 	def __init__(self, session):
-		self.skin = '''<screen position="center,center" size="1080,670" title="Subtitrări din vorbire">
-<widget name="config" position="25,50" size="730,180" scrollbarMode="showOnDemand" />
+		self.skin = '''<screen position="center,center" size="1080,710" title="Subtitrări din vorbire">
+<widget name="config" position="25,50" size="730,180" scrollbarMode="showOnDemand" font="Regular;30" secondfont="Regular;28" itemHeight="52" />
 <widget source="qr" render="Canvas" position="790,50" size="260,260" />
+<widget source="global.CurrentTime" render="Label" position="900,2" size="150,40" font="Regular;25" halign="right"><convert type="ClockToText">Default</convert></widget>
 <widget source="stare" render="Label" position="25,236" size="730,90" font="Regular;24" foregroundColor="#00f0c674" />
 <widget source="ajutor" render="Label" position="25,330" size="1030,240" font="Regular;22" />
-<widget source="adresa" render="Label" position="25,575" size="1030,40" font="Regular;25" />
-<widget source="jos" render="Label" position="25,620" size="1030,40" font="Regular;25" />
+<widget source="jos" render="Label" position="25,575" size="1030,35" font="Regular;22" />
+<widget source="adresa" render="Label" position="25,615" size="1030,40" font="Regular;25" />
+<eLabel position="25,662" size="4,32" backgroundColor="#0046B06A" />
+<widget source="key_green" render="Label" position="40,660" size="210,40" font="Regular;25" />
+<eLabel position="275,662" size="4,32" backgroundColor="#00E8B93A" />
+<widget source="key_yellow" render="Label" position="290,660" size="400,40" font="Regular;25" />
+<widget source="key_exit" render="Label" position="730,660" size="320,40" font="Regular;25" halign="right" />
 </screen>'''
 		from enigma import getDesktop
 		marime = getDesktop(0).size()
-		scara = min(1.0, (marime.width() - 40) / 1080.0, (marime.height() - 40) / 670.0)
+		scara = min(1.0, (marime.width() - 40) / 1080.0, (marime.height() - 90) / 710.0)
 		self.skin = re.sub(r'(position|size)="([0-9]+),([0-9]+)"', lambda m:
 			'%s="%d,%d"' % (m[1], int(int(m[2]) * scara), int(int(m[3]) * scara)), self.skin)
 		self.skin = self.skin.replace("Regular;25", "Regular;%d" % max(16, int(25 * scara)))
 		self.skin = self.skin.replace("Regular;24", "Regular;%d" % max(15, int(24 * scara)))
 		self.skin = self.skin.replace("Regular;22", "Regular;%d" % max(14, int(22 * scara)))
+		self.skin = self.skin.replace("Regular;30", "Regular;%d" % max(16, int(30 * scara)))
+		self.skin = self.skin.replace("Regular;28", "Regular;%d" % max(16, int(28 * scara)))
+		self.skin = self.skin.replace('itemHeight="52"', 'itemHeight="%d"' % max(30, int(52 * scara)))
 		Screen.__init__(self, session)
 		self.setTitle(_("Subtitrări din vorbire"))
 		s = self.ciorna = V.ciorna()
@@ -47,8 +56,11 @@ class HdsVorbire(Screen, ConfigListScreen):
 		self["qr"] = CanvasSource()
 		self["stare"] = StaticText("")
 		self["ajutor"] = StaticText(_("Scanează codul cu telefonul. Pe pagina deschisă alegi Gemini (gratuit, fără card), îți faci cheia și o lipești acolo. Subtitrările pornesc singure.") + "\n\n" + V.confidentialitate())
-		self["adresa"] = StaticText("http://hdsatelit.local/vorbire")
-		self["jos"] = StaticText(_("Verde: salvează. Galben: cheile traducerii. Ieșire: renunță."))
+		self["adresa"] = StaticText("")
+		self["jos"] = StaticText("")
+		self["key_green"] = StaticText(_("Save"))
+		self["key_yellow"] = StaticText(_("Translation keys"))
+		self["key_exit"] = StaticText(_("EXIT: cancel"))
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions"], {"ok": self.salveaza,
 			"green": self.salveaza, "yellow": self.chei, "cancel": self.anuleaza}, -1)
 		self.onLayoutFinish.append(self.qr)
@@ -57,7 +69,14 @@ class HdsVorbire(Screen, ConfigListScreen):
 
 	def qr(self):
 		from Screens.HdsTraducereSubtitrari import _deseneazaQr
-		_deseneazaQr(self, "qr", "http://hdsatelit.local/vorbire")
+		from Screens.HdsWebTelefon import adresaWeb
+		address = adresaWeb()
+		if address:
+			address = address.rstrip("/") + "/speech"
+			self["adresa"].setText(address)
+			_deseneazaQr(self, "qr", address)
+		else:
+			self["adresa"].setText(_("Connect the receiver to your home network to open the phone page."))
 
 	def chei(self):
 		from Screens.HdsTraducereSubtitrari import HdsTraducereSubtitrari

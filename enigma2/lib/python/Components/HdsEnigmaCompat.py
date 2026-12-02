@@ -365,7 +365,12 @@ def eGetEnigmaDebugLvl():
 	return 0
 
 
-NUME = ("getBoxType", "getBoxBrand", "checkInternetAccess", "detectImageType", "getPeerStreamingBoxes", "setSpinnerOnOff", "getBsodCounter",
+def loadSVG(filename, width=0, height=0, cached=True):
+	from Tools.HdsSvg import loadSVG as incarca
+	return incarca(filename, width, height, cached)
+
+
+NUME = ("loadSVG", "getBoxType", "getBoxBrand", "checkInternetAccess", "detectImageType", "getPeerStreamingBoxes", "setSpinnerOnOff", "getBsodCounter",
 	"getE2Rev", "eGetEnigmaDebugLvl", "setPreferredTuner")
 
 
@@ -399,6 +404,14 @@ def completeazaTwisted():
 			if f is not None and not getattr(f, "_textOcteti", False):
 				setattr(client, nume, _primulOcteti(f))
 				schimbate.append(nume)
+		fabrica = getattr(client, "HTTPClientFactory", None)
+		pune_adresa = getattr(fabrica, "setURL", None)
+		if pune_adresa is not None and not getattr(pune_adresa, "_textOcteti", False):
+			def setURL(self, url):
+				return pune_adresa(self, _octeti(url))
+			setURL._textOcteti = True
+			fabrica.setURL = setURL
+			schimbate.append("HTTPClientFactory.setURL")
 	except Exception as e:
 		print("[HdsEnigmaCompat] twisted.web.client: %r" % (e,))
 	try:
@@ -518,9 +531,26 @@ def completeazaTimeshift(enigma):
 	return True
 
 
+def _firViu(self):
+	return self.is_alive()
+
+
+def completeazaFire():
+	"""Numele istoric, cu aceeasi stare reala a firului; fara modificarea pluginului."""
+	import threading
+	if not hasattr(threading.Thread, "isAlive"):
+		threading.Thread.isAlive = _firViu
+		return ["threading.Thread.isAlive"]
+	return []
+
+
 def completeaza(enigma=None):
 	"""Pune numele, constantele si aliasurile care lipsesc. Intoarce lista celor puse."""
-	puse = []
+	from Tools.HdsUrlOpener import instaleaza
+	instaleaza()
+	from Tools.HdsLocaleCompat import instaleaza as cataloage
+	cataloage()
+	puse = completeazaFire()
 	try:
 		if enigma is None:
 			import enigma
@@ -536,6 +566,13 @@ def completeaza(enigma=None):
 		for nume, original in ALIASURI:
 			if not hasattr(enigma, nume) and hasattr(enigma, original):
 				setattr(enigma, nume, getattr(enigma, original))
+				puse.append(nume)
+		# Mastile sunt implementate de widgetul nativ; pluginurile le importa si din modul.
+		widget = getattr(enigma, "eWidget", None)
+		for nume in ("RADIUS_ALL", "RADIUS_TOP_LEFT", "RADIUS_TOP_RIGHT", "RADIUS_TOP",
+			"RADIUS_BOTTOM_LEFT", "RADIUS_BOTTOM_RIGHT", "RADIUS_BOTTOM", "RADIUS_LEFT", "RADIUS_RIGHT"):
+			if not hasattr(enigma, nume) and widget is not None and hasattr(widget, nume):
+				setattr(enigma, nume, getattr(widget, nume))
 				puse.append(nume)
 		for clasa, nume, valoare in CONSTANTE:
 			c = getattr(enigma, clasa, None)

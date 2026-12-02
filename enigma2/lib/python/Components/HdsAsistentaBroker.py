@@ -117,11 +117,10 @@ def _citeste(cale, maxim=RASPUNS_MAX, lista=False):
 def _citesteCoada(cale, maxim=RASPUNS_MAX):
 	"""Ultimii `maxim` octeti ai unui fisier obisnuit (fara primul rand, taiat, cand fisierul e mai mare)."""
 	try:
-		with open(cale, "rb") as f:
-			f.seek(0, os.SEEK_END)
-			marime = f.tell()
-			f.seek(max(0, marime - maxim))
-			date = f.read(maxim)
+		marime = os.path.getsize(cale)
+		cod, date, eroare = _citesteBucati(cale, max(0, marime - maxim), maxim, TERMEN_CITIRE_S, mascat=True)
+		if eroare:
+			return "(nu se poate citi %s: %s)" % (os.path.basename(cale), eroare)
 		text = date.decode("utf-8", "replace")
 		if marime > maxim:
 			text = text.split("\n", 1)[-1]
@@ -133,7 +132,7 @@ def _citesteCoada(cale, maxim=RASPUNS_MAX):
 BUCATA_CITIRE = 16384     # cat cere o citire din fisier (o citire de 16 KiB din /proc/bus/nim_sockets merge pe Vu+ 4K)
 
 
-def _citesteBucati(cale, de_la=0, maxim=RASPUNS_MAX, termen=10):
+def _citesteBucati(cale, de_la=0, maxim=RASPUNS_MAX, termen=10, mascat=False):
 	"""Octetii unui fisier de la `de_la`, cel mult `maxim`, cititi in Python cu citiri de BUCATA_CITIRE, pe un fir cu
 	termen (un disc care nu raspunde nu tine sesiunea). -> (cod, octeti, eroare): cod 0 bun, 1 eroare (octetii de pana
 	atunci raman: un driver care da eroare la a doua citire lasa totusi textul primei), 124 dupa termen.
@@ -144,6 +143,32 @@ def _citesteBucati(cale, de_la=0, maxim=RASPUNS_MAX, termen=10):
 
 	def lucru():
 		try:
+			if mascat:
+				# Offsetul ramane in octetii fisierului original. Masca vede insa randul intreg,
+				# inclusiv eticheta dinaintea offsetului si valoarea de dupa limita ceruta.
+				with open(cale, "rb") as f:
+					inceput = de_la
+					while inceput > 0:
+						f.seek(max(0, inceput - BUCATA_CITIRE))
+						b = f.read(min(BUCATA_CITIRE, inceput))
+						nl = b.rfind(b"\n")
+						inceput = inceput - len(b) + nl + 1 if nl >= 0 else inceput - len(b)
+						if nl >= 0:
+							break
+					f.seek(inceput)
+					pana = de_la + maxim
+					randuri = []
+					capat = inceput
+					while capat < pana:
+						rand = f.readline()
+						if not rand:
+							break
+						randuri.append(rand)
+						capat += len(rand)
+					stare["randuri"] = randuri
+					stare["inceput"] = inceput
+				stare["gata"] = True
+				return
 			fd = os.open(cale, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
 			try:
 				ramas = maxim
@@ -174,6 +199,26 @@ def _citesteBucati(cale, de_la=0, maxim=RASPUNS_MAX, termen=10):
 	fir.daemon = True
 	fir.start()
 	fir.join(termen)
+	if mascat and stare["gata"] and not stare["eroare"]:
+		# Termenul este al citirii de pe disc, nu al filtrarii textului deja citit.
+		randuri = stare.get("randuri", [])
+		inceput = stare.get("inceput", de_la)
+		pana = de_la + maxim
+		intreg = b"".join(randuri)
+		curat = mascheaza(intreg.decode("utf-8", "replace")).encode("utf-8", "replace")
+		curate = curat.splitlines(True)
+		if len(curate) != len(randuri):
+			# O parola intre ghilimele poate ocupa mai multe randuri.
+			curate = [b"***" for rand in randuri]
+		for rand, curat in zip(randuri, curate):
+			# Spatiile pastreaza pozitia randului urmator dupa o parola scurtata la ***.
+			if curat != rand:
+				final = b"\n" if rand.endswith(b"\n") else b""
+				n = len(rand) - len(final)
+				curat = curat.rstrip(b"\n")[:n].ljust(n, b" ") + final
+			stare["bucati"].append(curat[max(0, de_la - inceput):pana - inceput])
+			inceput += len(rand)
+
 	octeti = b"".join(stare["bucati"])
 	if not stare["gata"]:
 		return 124, octeti, "termen"
@@ -433,7 +478,7 @@ def op_tunere(ctx, args):
 
 
 # ---------------------------------------------------------------- citirea unui fisier sau a unui dosar (op "citeste")
-# Eduard, 01.11.2026 23:40 si REGULA 0 (21.11.2026): asistenta vede tot ce e pe receptor, integral, inclusiv parolele.
+# Citirea asistentei respecta filtrarea secretelor si a conturilor IPTV din mascheaza().
 # Caile primite au trecut de tiparul din catalog; aici: realpath (legaturile simbolice si ".." se rezolva; in probe locul
 # real trebuie sa ramana in dosarul probei), apoi LOCURI_NESIGURE pe calea ceruta si pe cea reala (citiri care agata
 # nucleul). Numai fisiere obisnuite (si cele din /proc, /sys) si dosare: un FIFO sau un socket din /tmp ar tine sesiunea
@@ -576,6 +621,16 @@ def op_citeste(ctx, args):
 	# un fisier mai mare decat plafonul (un jurnal care creste): ultimul MB, unde e ce s-a intamplat acum, nu primul
 	# (asistenta 252913); fisierele din /proc si /sys au marimea 0 si raman pe head
 	coada = st.st_size > RASPUNS_MAX
+	if st.st_size > 0 and not _sub(real, ("/proc", "/sys")):
+		inceput = max(0, st.st_size - COADA_MAX) if coada else 0
+		cod, octeti, eroare = _citesteBucati(real_plin, inceput,
+			COADA_MAX if coada else RASPUNS_MAX + 1, TERMEN_CITIRE_S, mascat=True)
+		if eroare:
+			return Rezultat(1, text="(%s: citirea s-a oprit: %s)" % (cerut, eroare))
+		text = octeti.decode("utf-8", "replace").replace("\x00", " ")
+		if coada:
+			text = "(fisierul are %d octeti: se arata ultimii %d)\n%s" % (st.st_size, COADA_MAX, text.split("\n", 1)[-1])
+		return Rezultat(cod, text=text)
 	unealta = "tail" if coada else "head"
 	cod, text = ruleaza([unealta, "-c", str(COADA_MAX if coada else RASPUNS_MAX + 1), real_plin],
 		termen=TERMEN_CITIRE_S)
@@ -627,7 +682,7 @@ def _bucataDeLa(real_plin, cerut, de_la, marime):
 	"""Bucata de cel mult COADA_MAX octeti a unui fisier, de la octetul de_la, cu randul de sus (_capBucata)."""
 	if marime and de_la >= marime:
 		return Rezultat(1, text="(fisierul are %d octeti: de la %d nu mai e nimic)" % (marime, de_la))
-	cod, octeti, eroare = _citesteBucati(real_plin, de_la, COADA_MAX, TERMEN_CITIRE_S)
+	cod, octeti, eroare = _citesteBucati(real_plin, de_la, COADA_MAX, TERMEN_CITIRE_S, mascat=True)
 	if cod == 124 and not octeti:
 		return Rezultat(1, text="(%s nu s-a putut citi in %d s)" % (cerut, TERMEN_CITIRE_S))
 	text = octeti.decode("utf-8", "replace").replace("\x00", " ")
@@ -1055,33 +1110,51 @@ def _cuControl(ctx, nume, *a):
 def referinta_din_buchete(ctx, referinta):
 	"""PRT9 (0.8.0): o referinta IPTV asa cum o vede echipa (contul liniei *** dupa mascheaza, in buchete si in iesirea
 	canalului) devine cea adevarata din buchetele receptorului, ca op zap sa porneasca canalul fara adresa intreaga
-	(AS188, 24.11.2026: agentul a ocolit prin /api/zap). Fara *** sau fara pereche: referinta ramane cum e."""
+	(AS188, 24.11.2026: agentul a ocolit prin /api/zap). Fara pereche unica intoarce None; stelutele nu ajung la player."""
 	if "***" not in referinta:
 		return referinta
 	cautata = referinta.strip()
 	# partea dinaintea primului *** e neschimbata de mascare: numai randurile care o au trec prin mascheaza (buchete mari)
 	inceput = cautata.split("***", 1)[0]
+	campuri = cautata.split(":", 10)
+	identitate = ":".join(campuri[:10]) + ":" if len(campuri) == 11 else None
+	exacte, dupa_id = set(), set()
 	dosar = ctx.get("buchete") or os.path.dirname(ctx.get("lamedb", "/etc/enigma2/lamedb"))
 	try:
 		nume = sorted(os.listdir(dosar))
 	except OSError:
-		return referinta
+		return None
 	for n in nume:
 		if not n.endswith((".tv", ".radio")):
 			continue
 		text = _citeste(os.path.join(dosar, n), 8 * 1024 * 1024)
 		for rand in (text or "").splitlines():
-			if not rand.startswith("#SERVICE ") or inceput not in rand:
+			if not rand.startswith("#SERVICE "):
 				continue
 			adevarata = rand[len("#SERVICE "):].strip()
-			if mascheaza(adevarata).strip() == cautata or mascheaza(rand)[len("#SERVICE "):].strip() == cautata:
-				return adevarata
-	return referinta
+			if "***" in adevarata:
+				continue
+			if identitate and adevarata.startswith(identitate):
+				dupa_id.add(adevarata)
+			if inceput in rand and (mascheaza(adevarata).strip() == cautata or
+					mascheaza(rand)[len("#SERVICE "):].strip() == cautata):
+				exacte.add(adevarata)
+	potriviri = exacte or dupa_id
+	return next(iter(potriviri)) if len(potriviri) == 1 else None
 
 
 def op_zap(ctx, args):
 	"""Porneste canalul cu referinta data (ca din lista de canale); o referinta IPTV cu *** se ia din buchete."""
-	return _cuControl(ctx, "zap", referinta_din_buchete(ctx, args[0]))
+	referinta = referinta_din_buchete(ctx, args[0])
+	if referinta is None:
+		return Rezultat(1, text=_("The masked channel reference was not found uniquely in the bouquets. No channel was changed."))
+	return _cuControl(ctx, "zap", referinta)
+
+
+def op_imagine_vie(ctx, args):
+	secunde = int(args[0]) if args else 5
+	dupa = int(args[1]) if len(args) > 1 else 0
+	return _cuControl(ctx, "imagine_vie", secunde, dupa)
 
 
 def op_reporneste(ctx, args):
@@ -1371,6 +1444,65 @@ _SCRIERE_BOOT = re.compile(r"(?:>\s*['\"]?/boot(?:/|\s|$|['\"]))|"
 	r"[^;&|\n]*\s['\"]?/boot(?:/|\s|$|['\"])")
 
 
+def _scriereBoot(text):
+	"""Separate input files from write targets; copying a file out of /boot is a read."""
+	import shlex
+	def boot(value):
+		return value == "/boot" or value.startswith("/boot/")
+	if re.search(r">\s*['\"]?/boot(?:/|\s|$|['\"])", text):
+		return True
+	try:
+		words = shlex.split(text)
+	except ValueError:
+		return bool(_SCRIERE_BOOT.search(text))
+	commands = ("cp", "mv", "rm", "tee", "install", "ln", "touch", "truncate", "rsync", "tar", "unzip",
+		"mkdir", "rmdir", "chmod", "chown", "sed")
+	for index, word in enumerate(words):
+		command = os.path.basename(word)
+		if command not in commands:
+			continue
+		args = words[index + 1:]
+		if command in ("cp", "install", "ln", "rsync"):
+			for i, arg in enumerate(args):
+				if command == "rsync" and arg.startswith(("--backup-dir=", "--temp-dir=")) and boot(arg.split("=", 1)[1]):
+					return True
+				if arg in ("-t", "--target-directory") and i + 1 < len(args):
+					return boot(args[i + 1])
+				if arg.startswith("--target-directory="):
+					return boot(arg.split("=", 1)[1])
+			operands = [x for x in args if not x.startswith("-")]
+			return bool(operands and boot(operands[-1]))
+		if command == "sed":
+			return any(x.startswith("-i") or x.startswith("--in-place") for x in args) and any(boot(x) for x in args)
+		if command == "tar":
+			flags = "".join(x.lstrip("-") for x in args if x.startswith("-") and not x.startswith("--"))
+			if args and not args[0].startswith(("-", "/")):
+				flags += args[0]
+			writing = any(c in flags for c in "cruA") or any(x in args for x in ("--create", "--append", "--update", "--concatenate"))
+			extracting = "x" in flags or "--extract" in args or "--get" in args
+			for i, arg in enumerate(args):
+				if writing and re.match(r"^-?[a-zA-Z]*f/boot(?:/|$)", arg):
+					return True
+				if extracting and arg.startswith("-C") and boot(arg[2:]):
+					return True
+				if (writing and (arg == "--file" or (arg.startswith("-") or i == 0) and "f" in arg)) or \
+						(extracting and arg in ("-C", "--directory")):
+					if i + 1 < len(args) and boot(args[i + 1]):
+						return True
+				if writing and arg.startswith("--file=") or extracting and arg.startswith("--directory="):
+					if boot(arg.split("=", 1)[1]):
+						return True
+			return False
+		if command == "unzip":
+			if any(x in args for x in ("-l", "-t", "-v", "-Z", "-p")):
+				return False
+			return any(arg == "-d" and i + 1 < len(args) and boot(args[i + 1]) or arg.startswith("-d") and boot(arg[2:])
+				for i, arg in enumerate(args))
+		# mv removes its source; these commands modify every named operand.
+		return any(boot(arg) for arg in args)
+	return False
+
+
 def _comandaOprita(comanda, realpath=None):
 	"""Motivul pentru care o comanda nu se ruleaza (flash sau scriere pe pornire), sau "" (aproape orice comanda)."""
 	text = _faraLegaturi(comanda or "", realpath)
@@ -1380,7 +1512,7 @@ def _comandaOprita(comanda, realpath=None):
 		m = _SCRIERE_BRUTA.search(bucata)
 		if m and not (_TABEL.search(m.group(0)) and _CITIRE_TABEL.search(bucata)):
 			return "scrierea bruta pe dispozitivele de pornire nu se face prin asistenta"
-		if _SCRIERE_BOOT.search(bucata):
+		if _scriereBoot(bucata):
 			return "scrierea in /boot (partitia de pornire) nu se face prin asistenta"
 	return ""
 
@@ -1756,6 +1888,7 @@ TABEL = {
 	"flux": op_flux,
 	"transpondere": op_transpondere,
 	"zap": op_zap,
+	"imagine-vie": op_imagine_vie,
 	"reporneste": op_reporneste,
 	"setare-scrie": op_setare_scrie,
 	"instaleaza": op_instaleaza,

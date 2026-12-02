@@ -12,7 +12,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171d
 # tools/hds-nume-local si tools/hds-nume-local.py din arborele imaginii (tools/Makefile.am le tine numai in EXTRA_DIST:
 # le instaleaza un singur pachet, acesta). O schimbare acolo se copiaza din nou aici, cu PV mai mare; proba
 # receptor/imagine-hdsatelit/teste/test_nume_local_reteta_074.py (uneltele noastre) le compara.
-PV = "0.2.2"
+PV = "0.2.3"
 # 0.2.1 (14.11.2026, Eduard): al doilea receptor ia hdsatelit2.local, nu hdsatelit-2.local (mai usor de scris).
 # 0.2.2 (15.11.2026, AJU, TODO 13.11 11:26, Ozgur, Vu+ Solo SE): "start" asteapta serviciul pana la 10 s (era 1 s, iar pe
 # Solo SE Python porneste mai greu: "Serviciul nu a confirmat pornirea" la fiecare actualizare, desi paznicul il vedea
@@ -27,7 +27,8 @@ SRC_URI = "file://hds-nume-local \
 "
 S = "${UNPACKDIR}"
 
-inherit allarch update-rc.d
+inherit update-rc.d
+PACKAGE_ARCH = "${MACHINE_ARCH}"
 
 do_configure[noexec] = "1"
 do_compile[noexec] = "1"
@@ -106,3 +107,16 @@ fi
 
 FILES:${PN} = "${sysconfdir}/init.d/hds-nume-local ${bindir}/hds-nume-local.py \
                ${sysconfdir}/udhcpc.d/60hds-nume-local ${sysconfdir}/network/if-up.d/hds-nume-local"
+
+# Serviciul DNS-SD identifica numai receptoarele acestei imagini, fara scanare de adrese IP.
+do_install:append() {
+    install -d ${D}${sysconfdir}/avahi/services
+    cat > ${D}${sysconfdir}/avahi/services/hdsatelit.service <<EOF
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<service-group><name replace-wildcards="yes">HD Satelit %h</name><service>
+<type>_hdsatelit._tcp</type><port>80</port><txt-record>model=${MACHINEBUILD}</txt-record>
+</service></service-group>
+EOF
+}
+FILES:${PN} += "${sysconfdir}/avahi/services/hdsatelit.service"

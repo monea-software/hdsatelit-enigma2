@@ -12,7 +12,7 @@
 # pentru tara aleasa. "Servere pe tara" (3, 10 sau Toate; tamiciav7, LinuxSat 164122): STANGA/DREAPTA schimba alegerea
 # (tinuta minte, F.seteazaServerePeTara), OK da lista celor trei si, cu tara aleasa, pune VPN-ul ca alegerea tarii.
 #
-# Toata logica e in Components/HdsVpnFurnizori.py (aceeasi in pagina web /vpn-furnizor): ecranul citeste stare() la
+# Toata logica e in Components/HdsVpnFurnizori.py (aceeasi in pagina web /vpn-provider): ecranul citeste stare() la
 # fiecare CITIRE_MS si porneste lucrarile (lista tarilor, configurarea) pe firul lor; nicio cerere pe internet pe firul
 # enigma2. Skinul se face la deschidere dupa marimea ecranului si marimea literelor, cu culorile ecranului VPN; un bloc
 # <screen name="HdsVpnFurnizor"> din skin are intaietate.

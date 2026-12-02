@@ -24,13 +24,14 @@
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
 
 import os
+import sys
 import re
 
 # Sistemele de fisiere care stau in RAM: nu supravietuiesc nici macar unei reporniri (ca in HdsFonturiGoogle.py).
 FS_IN_MEMORIE = ("tmpfs", "ramfs", "devtmpfs", "overlay", "squashfs", "rootfs")
 # Sub atat nu e un loc de inregistrari (tmpfs-ul de /media are 64 KB; un minut HD are ~50 MB).
 MINIM_DISC = 64 * 1024 * 1024
-# Discul de pe care porneste imaginea e un loc de inregistrari numai de la aceasta marime (cam patru ore pe un canal HD)
+# Recommended capacity only; boot-device identity must never depend on this threshold.
 MINIM_RADACINA = 16 * 1000 ** 3
 # Pe discul imaginii nu se porneste o inregistrare sub atat: el tine si setarile receptorului
 LIBER_MINIM_RADACINA = 2 * 1024 ** 3
@@ -161,7 +162,7 @@ def uitaRadacina():
 
 
 def discRadacina(cmdline=None, st_dev=None, statvfs=None, realpath=None, citeste=None):
-	"""{partitie, disc, subdosar, real} cand imaginea porneste de pe un disc extern destul de mare, dintr-un subdosar al
+	"""{partitie, disc, subdosar, real} cand imaginea porneste de pe un disc extern, dintr-un subdosar al
 	partitiei, altfel None. Numele vine din numerele radacinii (stat, /sys/dev/block), nu din /proc/mounts si nici din
 	root= : acolo pot sta /dev/root sau UUID=... Numai /sys si /proc, deci merge pe firul enigma2; o singura data."""
 	proba = cmdline is not None or st_dev is not None
@@ -180,7 +181,6 @@ def discRadacina(cmdline=None, st_dev=None, statvfs=None, realpath=None, citeste
 def _afla(cmdline, st_dev, statvfs, realpath, citeste):
 	citeste = citeste or _citesteSys
 	realpath = realpath or os.path.realpath
-	statvfs = statvfs or getattr(os, "statvfs", None)
 	if st_dev is None:
 		st_dev = os.stat("/").st_dev
 	mare, mic = os.major(st_dev), os.minor(st_dev)
@@ -200,9 +200,8 @@ def _afla(cmdline, st_dev, statvfs, realpath, citeste):
 	if gasit is None:
 		# imaginea ocupa toata partitia: scrierea unei imagini sterge tot de pe ea, deci acolo nu e niciun loc care ramane
 		return None
-	s = statvfs("/")
-	if s.f_blocks * s.f_frsize < MINIM_RADACINA:
-		return None
+	# Identitatea discului protejeaza si montarea, si formatarea. Spatiul
+	# disponibil se verifica separat, la pornirea unei inregistrari.
 	return {"partitie": partitie, "disc": disc, "subdosar": gasit.group(1), "real": real}
 
 
@@ -222,6 +221,9 @@ def verificaDisc(cale, montari=None, dev_radacina=None, statvfs=None, realpath=N
 	rezultatul lui _optiuniMontari). Citirea atinge discul si se cheama pe firul de lucru; pentru culegere se
 	foloseste cereVerificare."""
 	if not cale:
+		return False, "lipsa"
+	montare = sys.modules.get("Components.HdsMontareDiscuri")
+	if montare is not None and montare.schimbPeCale(cale):
 		return False, "lipsa"
 	statvfs = statvfs or getattr(os, "statvfs", None)
 	if not cale or not os.path.isdir(cale):

@@ -118,6 +118,16 @@ def _inaltimeEcran(nr):
 
 
 def _cautaSuprascriere(scope, base):
+	from sys import modules
+	memorie = modules.get("Tools.HdsCautareTema")
+	if memorie is None:
+		return _cautaSuprascriereDirect(scope, base)
+	cheie = (scope, base, _dosarSkin("primary_skin"), _dosarSkin("display_skin"),
+		_inaltimeEcran(0) if scope == SCOPE_CURRENT_SKIN else 0)
+	return memorie.retine("suprascriere", cheie, _cautaSuprascriereDirect, scope, base)
+
+
+def _cautaSuprascriereDirect(scope, base):
 	"""Ordinea standard pentru locurile pe care cautarea noastra nu le avea; "" cand fisierul nu e in niciunul."""
 	config_dir = defaultPaths[SCOPE_CONFIG][0]
 	skin_dir = defaultPaths[SCOPE_SKIN][0]
@@ -805,3 +815,11 @@ _sanitizeFilenameVechi = sanitizeFilename
 def sanitizeFilename(filename, maximum=255, maxlen=None):
 	"""Un nume de fisier fara semne interzise, cat incape pe disc (maxlen= e numele argumentului la standard)."""
 	return _sanitizeFilenameVechi(filename, maxlen if maxlen is not None else maximum)
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['_cautaSuprascriere'])

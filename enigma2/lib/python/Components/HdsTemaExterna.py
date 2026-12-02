@@ -67,13 +67,15 @@ MAX_ANUNTATE = 40
 
 
 # ce dau modulele noastre, cu numele din XML
-CONVERTOARE_NOASTRE = frozenset(("ClientsStreaming", "CpuUsage", "CryptoInfo", "EventInfo", "ExtendedServiceInfo", "HddState", "LayoutInfo", "MovieReference",
+CONVERTOARE_NOASTRE = frozenset(("E2MDBEventInfo", "RaedQuickServName2", "PinguServiceInfo", "FhromaExtra", "ClientsStreaming", "CpuUsage", "CryptoInfo", "EventInfo", "ExtendedServiceInfo", "HddState", "LayoutInfo", "MovieReference",
 	"PliExtraInfo", "RotorPosition", "ServiceName2", "ServiceOrbitalPosition", "StreamInfo", "TransponderInfo", "VAudioInfo", "VNetSpeedInfo", "VServiceInfo",
-	"SCServicePosition", "AnalogClock", "ConfigEntryTestVisible", "ConverterRotator", "TextCase", "ReceiverInfo", "YWeather", "PumServiceInfos"))
+	"SCServicePosition", "AnalogClock", "ConfigEntryTestVisible", "ConverterRotator", "TextCase", "ReceiverInfo", "YWeather", "PumServiceInfos", "AglareServiceInfoEX", "OAWeather", "MSNWeather", "RouteInfo", "MXRouteInfo", "MetrixHDChannelCryptoInfo", "pliCaidDisplay", "MetrixHDRefString", "EMCClockToText", "xtraInfo", "AXBlueRefString", "AXBluePrimeTime",
+	"AXBlueServiceName", "AXBlueServiceNameEventNobile", "AXBlueServiceInfo", "AXBlueCryptInfo", "AXBlueEmuInfo", "AXBlueCPUInfo", "AXBlueSTBinfo", "AXBlueBlinkingClock", "AXBlueReceiverInfo",
+	"NitroAccess", "NitroBase", "NitroCPU", "NitroSpace", "NitroFHDReceiverInfo", "NitroExtra", "NitroTemp", "NitroMSNWeather", "EventName2", "MaggyEventName", "ServiceInfoEX", "PaxRefString", "PaxCaidDisplay", "pCaidInfo2", "HddSleepingState"))
 # RunningText nu e aici: imaginea il are ca fisier (Components/Renderer/RunningText.py), cu optiunile lui
 RANDATOARE_NOASTRE = frozenset(("ChannelNumber", "CiModuleControl", "NextEpgInfo", "NextEvents", "PiconBg", "Rectangle", "RegularLabel",
-	"VRunningText", "VVolumeText", "VideoSize", "VolumeText", "Cover", "AudioIcon", "SingleEpgList", "AnalogClockLCD", "RatingIconLabel", "Bhclock",
-	"xtraPoster", "xtraNextEvents"))
+	"VRunningText", "VVolumeText", "VideoSize", "VolumeText", "Volume2Text", "Cover", "AudioIcon", "SingleEpgList", "AnalogClockLCD", "RatingIconLabel", "Bhclock",
+	"xtraPoster", "xtraNextEvents", "xtraBanner", "xtraBackdrop", "xtraParental", "xtraStar", "xtraStar2", "OAWeatherPixmap", "MSNWeatherPixmap", "AXBlueEmptyEpg", "AXBlueNextEvents", "AXBluePrimeTime", "AXBlueRunningText", "AXBlueVolume", "NitroFHDRun", "NitroCI", "NitroRoll", "NitroPiconUni", "MaggyRunningText", "EGPoster", "PosterX"))
 MODULE_NOASTRE = {"Converter": ("HdsConvertoareStraine", CONVERTOARE_NOASTRE), "Renderer": ("HdsRandatoareStraine", RANDATOARE_NOASTRE)}
 # importuri scrise pentru Python 2 in fisierele aduse de teme ("from Poll import Poll")
 IMPORTURI_VECHI = {"Poll": "Components.Converter.Poll", "Converter": "Components.Converter.Converter", "Renderer": "Components.Renderer.Renderer"}
@@ -977,34 +979,10 @@ def puneNumeLipsa(skin_globale=None):
 
 
 class GetEcmInfo(object):
-	"""Ce cer fisierele aduse de teme despre decodare, din /tmp/ecm.info, cand exista; altfel gol."""
-	CALE = "/tmp/ecm.info"
-
-	def __init__(self):
-		self.date = {}
-
-	def pollEcmData(self):
-		self.date = {}
-		try:
-			with open(self.CALE, encoding="utf-8", errors="replace") as f:
-				for r in f:
-					k, sep, v = r.partition(":")
-					if sep:
-						self.date[k.strip().lower()] = v.strip()
-		except (IOError, OSError):
-			pass
-		return self.date
-
-	def getEcmData(self):
-		self.pollEcmData()
-		return (self.date.get("from", ""), self.date.get("caid", "0"), self.date.get("provid", "0"), self.date.get("pid", "0"))
-
-	def getInfo(self, membru, gol=""):
-		return self.pollEcmData().get(str(membru).lower(), gol)
-
-	def getText(self):
-		self.pollEcmData()
-		return " ".join("%s: %s" % (k, v) for k, v in sorted(self.date.items())[:4])
+	"""Compatibilitate amanata, fara importarea motorului la incarcarea modulului."""
+	def __new__(cls, *args, **kwargs):
+		from Components.HdsEcmTema import GetEcmInfo as Implementare
+		return Implementare(*args, **kwargs)
 
 
 def getTextBoundarySize(instance, font, targetSize, text, nowrap=False):
@@ -1097,6 +1075,23 @@ def fontDinImagine(nume, skinuri):
 
 # ------------------------------------------------------------------ rezerva unui ecran
 
+def panouStandard(nume, latime):
+	"""Panoul de data cerut de Fury; desen propriu, sursa de timp a imaginii."""
+	if nume != "p700_DateMid":
+		return None
+	from xml.etree.ElementTree import Element, SubElement
+	panou = Element("screen", {"name": nume, "hdsPanouStandard": "data"})
+	widget = SubElement(panou, "widget", {
+		"source": "global.CurrentTime", "render": "Label",
+		"position": "40%,2%", "size": "26%,9%",
+		"font": "Regular;%d" % max(16, min(36, int(latime) // 50)),
+		"halign": "center", "valign": "center", "noWrap": "1",
+		"transparent": "1", "foregroundColor": "#f0f0f0",
+		"shadowColor": "#000000", "shadowOffset": "1,1"})
+	SubElement(widget, "convert", {"type": "ClockToText"}).text = "DateNoDay"
+	return panou
+
+
 def strangeCopii(element, cautaPanou, copii, _vazute=None):
 	"""Elementele unui ecran, cu panourile puse la loc, in `copii`. Un panou care lipseste se sare, ca la expandPanels si in
 	OE-Alliance, iar strangerea merge mai departe. Intoarce numele primului panou care lipseste, sau None."""
@@ -1167,6 +1162,226 @@ def esteLista(cheie, componenta):
 	return componenta.__class__.__name__ == "List" and hasattr(componenta, "list")
 
 
+def numeListaEchivalent(ecran, nume, prezente=()):
+	"""Leaga numele vechi al unei liste de aceeasi lista a ecranului, fara a dubla componenta GUI.
+
+	Perechile sunt contracte de ecran cunoscute, nu o alegere dupa prima lista gasita. Daca tema
+	arata deja ambele nume sau ecranul le are separat, nu se amesteca doua liste independente.
+	"""
+	if nume in ecran:
+		return nume
+	clasa = ecran.__class__.__name__
+	perechi = {
+		"DreamExplorerII": (("filelist", "TEMPfl"),),
+		"TagEditor": (("taglist", "tags"),),
+		"LocationBox": (("bookmarklist", "booklist"),),
+		"CleanupWizard": (("config", "lista"),),
+		"CiSelection": (("config", "entries"),),
+	}
+	for grup in perechi.get(clasa, ()):
+		if nume not in grup:
+			continue
+		for alt in grup:
+			if alt != nume and alt in ecran and alt not in prezente and esteLista(alt, ecran[alt]):
+				return alt
+	return nume
+
+
+def _completeazaListaLipsa(ecran, copii, element):
+	"""Aseaza lista GUI reala omisa de sabloane cunoscute, intr-un dreptunghi liber."""
+	chei = {"MSNweatherNP": "currentData_allInfoList", "AutoBouquetsMaker_Menu": "config",
+		"AtileHD_Config": "config", "AltCamManager": "list"}
+	cheie = chei.get(ecran.__class__.__name__)
+	if element is None or not cheie or cheie not in ecran:
+		return copii
+	componenta = ecran[cheie]
+	sursa_meteo = ecran.__class__.__name__ == "MSNweatherNP" and esteLista(cheie, componenta) \
+		and not hasattr(componenta, "GUIcreate") and hasattr(componenta, "list")
+	if not esteLista(cheie, componenta) or not (hasattr(componenta, "GUIcreate") or sursa_meteo):
+		return copii
+	if any(w.tag == "widget" and cheie in (w.get("name"), w.get("source")) for w, _cale in copii):
+		return copii
+	if sursa_meteo:
+		prezente = {w.get("source") for w, _cale in copii if w.tag == "widget" and w.get("render") == "Listbox"}
+		if {"currentData_infoList", "currentData_WeatherinfoList"}.issubset(prezente):
+			return copii
+	if ecran.__class__.__name__ == "AltCamManager":
+		anonime = [w for w, _cale in copii if w.tag == "widget" and not any(w.get(k) for k in ("name", "source", "render", "addon"))
+			and "itemHeight" in w.attrib and "scrollbarMode" in w.attrib]
+		if len(anonime) == 1:
+			rez = []
+			for w, cale in copii:
+				if w is anonime[0]:
+					w = copy.copy(w)
+					w.attrib = dict(w.attrib)
+					w.set("name", cheie)
+				rez.append((w, cale))
+			return rez
+	try:
+		if not element.get("size") and element.get("position") == "fill":
+			from enigma import getDesktop
+			marime = getDesktop(0).size()
+			latime, inaltime = marime.width(), marime.height()
+		else:
+			latime, inaltime = (int(v.strip()) for v in element.get("size", "").split(","))
+	except (ValueError, TypeError, AttributeError, ImportError, RuntimeError):
+		return copii
+	if not (480 <= latime <= 7680 and 240 <= inaltime <= 4320):
+		return copii
+	# Marginile lasa loc titlului si decorului. Numai widgeturile ocupa loc pentru continut;
+	# imaginile/eLabel de fundal nu elimina intreaga suprafata a ferestrei.
+	margine = max(12, latime // 40)
+	zone = [(margine, max(40, inaltime // 12), latime - margine, inaltime - max(40, inaltime // 12))]
+	for widget, _cale in copii:
+		if widget.tag != "widget":
+			continue
+		try:
+			atribute = dict(rezolvaRelative(list(widget.attrib.items()), latime, inaltime))
+			x, y = (int(v.strip()) for v in atribute["position"].split(","))
+			w, h = (int(v.strip()) for v in atribute["size"].split(","))
+		except (ValueError, TypeError, KeyError):
+			return copii
+		if w <= 0 or h <= 0:
+			continue
+		x1, y1, x2, y2 = x - 8, y - 8, x + w + 8, y + h + 8
+		noi = []
+		for a, b, c, d in zone:
+			if x2 <= a or x1 >= c or y2 <= b or y1 >= d:
+				noi.append((a, b, c, d))
+				continue
+			for zona in ((a, b, c, min(d, y1)), (a, max(b, y2), c, d),
+				(a, b, min(c, x1), d), (max(a, x2), b, c, d)):
+				if zona[2] > zona[0] and zona[3] > zona[1]:
+					noi.append(zona)
+		zone = sorted(set(noi), key=lambda z: (z[2] - z[0]) * (z[3] - z[1]), reverse=True)[:16]
+	if not zone:
+		return copii
+	a, b, c, d = max(zone, key=lambda z: (z[2] - z[0]) * (z[3] - z[1]))
+	if c - a < latime // 3 or d - b < max(100, inaltime // 5):
+		return copii
+	widget = ET.Element("widget", {"name": cheie, "position": "%d,%d" % (a, b),
+		"size": "%d,%d" % (c - a, d - b), "scrollbarMode": "showOnDemand", "zPosition": "2"})
+	if sursa_meteo:
+		del widget.attrib["name"]
+		widget.set("source", cheie)
+		widget.set("render", "Listbox")
+		latime_rand = c - a
+		inaltime_rand = max(30, min(52, inaltime // 20))
+		coloana = latime_rand * 45 // 100
+		ET.SubElement(widget, "convert", {"type": "TemplatedMultiContent"}).text = \
+			'{"template":[MultiContentEntryText(pos=(4,0),size=(%d,%d),font=0,flags=RT_HALIGN_LEFT|RT_VALIGN_CENTER,text=0),' \
+			'MultiContentEntryText(pos=(%d,0),size=(%d,%d),font=0,flags=RT_HALIGN_LEFT|RT_VALIGN_CENTER,text=1)],' \
+			'"fonts":[gFont("Regular",%d)],"itemHeight":%d}' % \
+			(coloana - 8, inaltime_rand, coloana + 4, latime_rand - coloana - 8, inaltime_rand,
+			inaltime_rand - 8, inaltime_rand)
+	return copii + [(widget, None)]
+
+
+def _completeazaAnteteFisiere(ecran, copii, element):
+	"""Antetele cu surse distincte primesc cate un rand din propriul panou de fisiere."""
+	if ecran.__class__.__name__ != "FileCommanderScreen" or element is None:
+		return copii
+	try:
+		latime, inaltime = (int(v.strip()) for v in element.get("size", "").split(","))
+	except (ValueError, TypeError):
+		return copii
+	if not (480 <= latime <= 7680 and 240 <= inaltime <= 4320):
+		return copii
+
+	def dreptunghi(widget):
+		atribute = dict(rezolvaRelative(list(widget.attrib.items()), latime, inaltime))
+		x, y = (int(v.strip()) for v in atribute["position"].split(","))
+		w, h = (int(v.strip()) for v in atribute["size"].split(","))
+		if x < 0 or y < 0 or w <= 0 or h <= 0 or x + w > latime or y + h > inaltime:
+			raise ValueError("geometrie in afara ecranului")
+		return x, y, w, h
+
+	rez = list(copii)
+	for parte in ("left", "right"):
+		baza = "list_" + parte
+		sursa = baza + "_head2"
+		if sursa not in ecran or baza not in ecran or not esteLista(sursa, ecran[sursa]) \
+				or not hasattr(ecran[baza], "GUIcreate"):
+			continue
+		if any(w.tag == "widget" and sursa in (w.get("name"), w.get("source")) for w, _ in rez):
+			continue
+		ancore = [(i, w, cale) for i, (w, cale) in enumerate(rez) if w.tag == "widget" and w.get("name") == baza]
+		if len(ancore) != 1:
+			continue
+		i, corp, cale = ancore[0]
+		try:
+			x, y, w, h = dreptunghi(corp)
+			rand = max(24, min(44, inaltime // 24))
+			if w < 280 or h < rand * 5:
+				continue
+			ocupat = False
+			for alt, _ in rez:
+				if alt.tag != "widget" or alt is corp:
+					continue
+				a, b, c, d = dreptunghi(alt)
+				if min(x + w, a + c) > max(x, a) and min(y + rand, b + d) > max(y, b):
+					ocupat = True
+					break
+			if ocupat:
+				continue
+		except (ValueError, TypeError, KeyError):
+			continue
+		antet = ET.Element("widget", {"source": sursa, "render": "Listbox", "position": "%d,%d" % (x, y),
+			"size": "%d,%d" % (w, rand), "selectionDisabled": "1", "scrollbarMode": "showNever"})
+		for cheie in ("foregroundColor", "backgroundColor", "transparent", "zPosition"):
+			if cheie in corp.attrib:
+				antet.set(cheie, corp.get(cheie))
+		coloane = (0, w * 28 // 100, w * 53 // 100, w)
+		intrari = []
+		for index, camp in enumerate((1, 11, 15)):
+			intrari.append("MultiContentEntryText(pos=(%d,0),size=(%d,%d),font=0,flags=RT_HALIGN_LEFT|RT_VALIGN_CENTER,text=%d)" %
+				(coloane[index] + 3, coloane[index + 1] - coloane[index] - 6, rand, camp))
+		ET.SubElement(antet, "convert", {"type": "TemplatedMultiContent"}).text = \
+			'{"template":[%s],"fonts":[gFont("Regular",%d)],"itemHeight":%d,"selectionEnabled":False}' % \
+			(",".join(intrari), rand - 6, rand)
+		nou = copy.copy(corp)
+		nou.attrib = dict(corp.attrib)
+		nou.set("position", "%d,%d" % (x, y + rand))
+		nou.set("size", "%d,%d" % (w, h - rand))
+		rez[i] = (nou, cale)
+		rez.append((antet, None))
+	return rez
+
+
+def potrivesteListe(ecran, copii, element=None):
+	"""Copii (widget, cale) cu listele cunoscute legate la numele real; XML-ul temei ramane neatins."""
+	prezente = {w.get("name") or w.get("source") for w, _cale in copii if w.tag == "widget"}
+	rez = []
+	for widget, cale in copii:
+		w = widget
+		if widget.tag == "widget":
+			# Sablonul asistentului rezerva acelasi loc pentru lista simpla si configurare.
+			# Curatenia noastra are un singur pas, cu lista categoriilor in locul config.
+			if ecran.__class__.__name__ == "CleanupWizard" and widget.get("source") == "list" \
+					and "config" in prezente and "lista" in ecran:
+				continue
+			atribut = "name" if widget.get("name") else "source"
+			nume = widget.get(atribut)
+			nou = numeListaEchivalent(ecran, nume, prezente)
+			if ecran.__class__.__name__ == "CleanupWizard" and nume == "text" \
+					and "ghid" in ecran and "ghid" not in prezente:
+				nou = "ghid"
+			if atribut == "name" and nou != nume and not hasattr(ecran[nou], "GUIcreate"):
+				nou = nume
+			if nou != nume:
+				w = copy.copy(widget)
+				w.attrib = dict(widget.attrib)
+				w.set(atribut, nou)
+		rez.append((w, cale))
+	return _completeazaListaLipsa(ecran, _completeazaAnteteFisiere(ecran, rez, element), element)
+
+
+def pregatesteDateTema(ecran, copii):
+	if ecran.__class__.__name__ == "InfoBarMetrixWeather1" or hasattr(ecran, "_hdsCampuriMeteo"):
+		from Components.HdsCampuriMeteoTema import pregateste
+		pregateste(ecran, [w.get("name") for w, _cale in copii if w.tag == "widget"])
+
+
 def motivEcran(ecran, element, cautaPanou, dosar=None, detaliu=None):
 	"""De ce ecranul temei nu se poate folosi: ("panou", nume), ("lista", cheie), ("componente", [nume]) sau None. Fara sa se
 	construiasca nimic, deci fara nimic de desfacut. `detaliu` (o lista, optional) primeste textul pentru raport: ce nu are
@@ -1179,6 +1394,7 @@ def motivEcran(ecran, element, cautaPanou, dosar=None, detaliu=None):
 	intr-o varianta a temei Maxy-FHD)."""
 	copii = []
 	panou = strangeCopii(element, cautaPanou, copii)
+	copii = [w for w, _cale in potrivesteListe(ecran, [(w, None) for w in copii], element)]
 	nume, surse, surseLista = set(), set(), set()
 	lipsa = []
 	cuSursa = 0
@@ -1204,8 +1420,18 @@ def motivEcran(ecran, element, cautaPanou, dosar=None, detaliu=None):
 	for grup in getattr(ecran, "hdsListeEchivalente", ()):
 		for c in grup:
 			alternative[c] = grup
+	meteo_acoperite = set()
+	if ecran.__class__.__name__ == "MSNweatherNP" and ("currentData_allInfoList" in surseLista or
+			{"currentData_infoList", "currentData_WeatherinfoList"}.issubset(surseLista)):
+		# Cele doua forme publice ale vremii curente; prognozele au propriile ferestre in plugin.
+		meteo_acoperite = {"currentData_infoList", "currentData_WeatherinfoList", "currentData_allInfoList",
+			"dailyData_infoList", "hourlyData_infoList"}
 	for cheie in ecran:
 		if cheie in nume or not esteLista(cheie, ecran[cheie]):
+			continue
+		if cheie in getattr(ecran, "hdsListeOptionale", ()):
+			continue
+		if cheie in meteo_acoperite and not hasattr(ecran[cheie], "GUIcreate"):
 			continue
 		if cheie in alternative and any(c != cheie and (c in nume or c in surse) for c in alternative[cheie]):
 			continue
@@ -1643,6 +1869,15 @@ def _sesiune():
 		return None
 
 
+def mesajeCompatibilitate():
+	"""Alegerea se citeste din memorie, inclusiv pentru un mesaj care asteapta deja raspunsul raportului."""
+	try:
+		from Components.config import config
+		return bool(config.usage.hds_teme_mesaje.value)
+	except (ImportError, AttributeError):
+		return True
+
+
 def _ticAnunt():
 	"""Mesajul se arata dupa ce vine raspunsul serverului (sau dupa cel mult cat asteapta si pluginurile)."""
 	from Components import HdsPluginExtern as P
@@ -1657,6 +1892,8 @@ def _ticAnunt():
 					_mesajRefuz(a["text"] + ("\n\n" + textEchipa(primit) if lucru is not None else ""))
 				except Exception as e:
 					_jurnal("mesajul temei retrase: %r" % (e,))
+				continue
+			if not mesajeCompatibilitate():
 				continue
 			sesiune = _sesiune()
 			if sesiune is None:
@@ -1673,6 +1910,8 @@ def _ticAnunt():
 
 def anunta(text, lucru, fereastra=False):
 	"""Mesajul pe televizor (firul enigma2): dupa raspunsul serverului la raportul `lucru`. `fereastra`: o fereastra cu OK, nu mesajul mic."""
+	if not fereastra and not mesajeCompatibilitate():
+		return
 	from enigma import eTimer
 	from Components import HdsPluginExtern as P
 	_Anunt.lista.append({"text": text, "lucru": lucru, "termen": time.monotonic() + P.ASTEPTARE_RASPUNS_S, "fereastra": fereastra})
@@ -1904,3 +2143,11 @@ def puneReleuNumeVechi(config):
 	except Exception as e:
 		_jurnal("releul sub numele vechi: %r" % (e,))
 		return False
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['modulExista'])

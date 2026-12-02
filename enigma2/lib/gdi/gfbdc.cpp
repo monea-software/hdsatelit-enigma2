@@ -169,10 +169,16 @@ void gFBDC::setResolution(int xres, int yres)
 		// latimii vechi: randuri suprapuse). skin.py vede refuzul prin gMainDC.resolutionX()/resolutionY().
 		xres = fb->getXRes();
 		yres = fb->getYRes();
+		if (fb->getBpp() != 32 || fb->Stride() < (unsigned long long)xres * 4)
+			eFatal("[gFBDC] framebuffer format rejected: bpp=%u stride=%u", fb->getBpp(), fb->Stride());
 		if (xres <= 0 || yres <= 0 || ((m_xres == xres) && (m_yres == yres) && m_pixmap))
 			return;
 	}
 
+	// The board may accept an ioctl while adjusting just one dimension.
+	if (fb->getBpp() != 32 || fb->Stride() < (unsigned long long)xres * 4)
+		eFatal("[gFBDC] formatul framebufferului nu permite randuri ARGB32: %dx%d stride=%u bpp=%u",
+			xres, yres, fb->Stride(), fb->getBpp());
 	m_xres = xres; m_yres = yres;
 
 	for (int y=0; y<m_yres; y++)	// make whole screen transparent
@@ -234,7 +240,6 @@ void gFBDC::setResolution(int xres, int yres)
 	{
 		surface.clut.colors = 256;
 		surface.clut.data = new gRGB[surface.clut.colors];
-		memset(surface.clut.data, 0, sizeof(*surface.clut.data)*surface.clut.colors);
 	}
 
 	surface_back.clut = surface.clut;

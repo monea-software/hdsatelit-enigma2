@@ -1,0 +1,25 @@
+From: HD Satelit <contact@hdsatelit.com>
+Subject: [PATCH] runtime: compare nonnegative cast distance as size_t
+
+The loop starts at head and only increments cast. Its distance is therefore
+nonnegative. On 32 bit targets ptrdiff_t is signed int whereas value is
+unsigned int; strict builds reject the comparison. Convert the distance to
+size_t without changing the loop bounds or disabling diagnostics.
+
+Upstream-Status: Pending
+---
+ Lib/swiginit.swg | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/Lib/swiginit.swg b/Lib/swiginit.swg
+--- a/Lib/swiginit.swg
++++ b/Lib/swiginit.swg
+@@ -384,7 +384,7 @@ SWIG_PropagateClientData(void) {
+       swig_cast_info *head, *cast;
+       head = swig_module.types[i]->cast;
+       while (head) {
+-        for (cast = head; (cast - head) <= head->value; cast++) {
++        for (cast = head; (size_t)(cast - head) <= head->value; cast++) {
+           if (!cast->converter) {
+             if (cast->type && !cast->type->clientdata)
+               SWIG_TypeClientData(cast->type, swig_module.types[i]->clientdata);

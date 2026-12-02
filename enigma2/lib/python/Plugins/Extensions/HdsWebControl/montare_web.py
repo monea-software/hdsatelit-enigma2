@@ -2,12 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# montare_web.py: pagina /montare-discuri, perechea ecranului „Montarea discurilor” de pe televizor
+# montare_web.py: pagina /mount-disks, perechea ecranului „Montarea discurilor” de pe televizor
 # (Screens/HdsMontareDiscuri.py). Aceeasi logica (Components/HdsMontareDiscuri.py): locul fiecarui disc in /media (hdd,
 # usb, usb2.., mmc, eticheta; ramane si dupa repornire), demontarea ca sa-l scoti in siguranta si montarea la loc.
-#   GET  /api/montare-discuri                                           discurile si lucrarea de acum
-#   POST /api/montare-discuri-lucru?disc=<sdb1>&fel=loc&nume=<usb|gol>  locul ales, aplicat pe loc
-#   POST /api/montare-discuri-lucru?disc=<sdb1>&fel=demontare|montare
+#   GET  /api/mount-disks                                           discurile si lucrarea de acum
+#   POST /api/mount-disks-work?disc=<sdb1>&fel=loc&nume=<usb|gol>  locul ales, aplicat pe loc
+#   POST /api/mount-disks-work?disc=<sdb1>&fel=demontare|montare
 # Fara confirmare (nimic nu se pierde); refuzul (o inregistrare sau timeshift-ul scrie pe disc, swap pornit pe el) vine
 # cu motivul, ca pe televizor. Citirea discurilor merge pe un fir, cu termen (HdsStocareDisc.cere); pagina intreaba din
 # nou cat asteapta. Fisierul nu importa nimic din enigma2 la incarcare (probele de pe PC dau modulul M).
@@ -51,7 +51,7 @@ CHEIE_CITIRE = ("montare-discuri-web",)
 
 
 def stare(M=None, cere=None, citireTerminata=None):
-	"""GET /api/montare-discuri: {"result", "discuri": [...], "asteapta", "lucru"}."""
+	"""GET /api/mount-disks: {"result", "discuri": [...], "asteapta", "lucru"}."""
 	M = _m(M)
 	if cere is None:
 		from Components.HdsStocareDisc import cere, stare as citireTerminata
@@ -81,7 +81,7 @@ def stare(M=None, cere=None, citireTerminata=None):
 
 
 def lucru(argumente, M=None):
-	"""POST /api/montare-discuri-lucru: aceeasi lucrare ca pe televizor."""
+	"""POST /api/mount-disks-work: aceeasi lucrare ca pe televizor."""
 	M = _m(M)
 	fel = argumente.get("fel", "")
 	disc = argumente.get("disc", "")
@@ -128,8 +128,8 @@ def rute(baza, resource, M=None):
 			return _c().pagina(request, pagina)
 
 	api = {
-		b"montare-discuri": Stare(),
-		b"montare-discuri-lucru": Lucru(),
+		b"mount-disks": Stare(),
+		b"mount-disks-work": Lucru(),
 	}
 	return api, Pagina()
 
@@ -179,7 +179,7 @@ function trimite(k, fel, nume){
   var q = new URLSearchParams(); q.set("disc", k.dispozitiv); q.set("fel", fel);
   if(nume !== null){ q.set("nume", nume); }
   mesaj("Se lucrează...");
-  cerere("/api/montare-discuri-lucru", "POST", q).then(function(d){ mesaj(d.message, !d.result); SEMN = null; citeste(); }).catch(nimicNuRaspunde);
+  cerere("/api/mount-disks-work", "POST", q).then(function(d){ mesaj(d.message, !d.result); SEMN = null; citeste(); }).catch(nimicNuRaspunde);
 }
 function buton(text, apasat){
   var b = document.createElement("button"); b.type = "button"; b.textContent = text; b.addEventListener("click", apasat); return b;
@@ -197,6 +197,7 @@ function disc(k, ocupat){
     s.addEventListener("change", function(){ trimite(k, "loc", s.value); });
     camp.appendChild(s);
   }
+  if(k.schimb_hdd){ var h = buton("Use /media/hdd (keep existing data)", function(){ trimite(k, "schimb_hdd", null); }); h.disabled = ocupat; camp.appendChild(h); }
   if(k.poate_demonta){ var b = buton("Demontează", function(){ trimite(k, "demontare", null); }); b.disabled = ocupat; camp.appendChild(b); }
   if(k.poate_monta){ var c = buton("Montează la loc", function(){ trimite(k, "montare", null); }); c.disabled = ocupat; camp.appendChild(c); }
   div.appendChild(camp);
@@ -219,7 +220,7 @@ function arata(d){
 var SEMN_LUCRU = null;
 function citeste(){
   if(document.hidden){ programeaza(citeste, 4000); return; }
-  cerere("/api/montare-discuri").then(function(d){
+  cerere("/api/mount-disks").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi discurile."; programeaza(citeste, 5000); return; }
     if(d.asteapta){ programeaza(citeste, 700); return; }
     arata(d);
@@ -248,6 +249,7 @@ TEXTE_PAGINA = {
 		N_("Se lucrează..."),
 		N_("Locul de montare"),
 		N_("Automat (primul nume liber)"),
+		N_("Use /media/hdd (keep existing data)"),
 		N_("Demontează"),
 		N_("Montează la loc"),
 		N_("Receptorul nu a putut citi discurile."),

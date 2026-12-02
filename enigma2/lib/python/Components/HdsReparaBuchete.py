@@ -397,6 +397,12 @@ def _repara(director, ocupat):
     return rezultat
 
 
+
+def lucreaza():
+    """Rezervarea listei, inclusiv privirea periodica pe disc."""
+    return _LUCRU is not None or O._PAZA.get("lucru") is not None
+
+
 def _ocupat():
     import sys
     imp = sys.modules.get("Components.HdsImportSurse")

@@ -67,6 +67,9 @@ public:
 	/* everything off the screen now (a jump in the film, a stop, another subtitle file); with the translation on, the
 	   display queue too */
 	void clearPage();
+	/* Snapshot of currently displayed text belonging to this subtitle window, on the UI thread.
+	 * Bitmap pages and previews in other windows are never returned. */
+	static std::string getWebText(eWidget *parent);
 	/* the line of the subtitle has ended (servicemp3: the end of a line of a subtitle file, the empty page of a PGS or
 	   DVB film subtitle). Without the display queue this is clearPage(); with it only the original of the last page
 	   ends: its translation stays as long as the original stayed and at least its reading time. */

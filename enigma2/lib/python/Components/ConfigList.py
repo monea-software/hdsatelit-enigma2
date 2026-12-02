@@ -77,7 +77,8 @@ class ConfigList(HTMLComponent, GUIComponent, object):
 	def __init__(self, list, session = None):
 		GUIComponent.__init__(self)
 		self.l = eListboxPythonConfigContent()
-		self.l.setSeperation(200)
+		from skin import getParameter
+		self.l.setSeperation(max(0, getParameter("ConfigListSeperator", 200)))
 		self.timer = eTimer()
 		self.list = list
 		self.onSelectionChanged = [ ]
@@ -306,6 +307,35 @@ class ConfigListScreen:
 			adauga(self, "HelpWindow", Pixmap, ascuns=True)
 		except Exception as e:
 			print("[ConfigList] HelpWindow: %r" % (e,))
+		self._hdsDescriereTemaStraina()
+
+	def _hdsDescriereTemaStraina(self):
+		"""Temele altor imagini pun pe ecranele de setari „description” (Label), textul randului ales; Obsidian-FHD refuza
+		altfel ecranul tunerului (NimSetup: „component 'description' not found”). Numai sub o tema straina, numai cand
+		ecranul nu are deja unul; se scrie numai cat e tot al nostru (un ecran care isi pune singur „description” il pastreaza)."""
+		try:
+			from Components.HdsNumeStandard import adauga
+			from Components.Label import Label
+			descriere = adauga(self, "description", lambda: Label(" "))
+			if descriere is None:
+				return
+			self._hdsDescriere = descriere
+			self["config"].onSelectionChanged.append(self._hdsScrieDescriere)
+			# o metoda: GUISkin cheama din onLayoutFinish numai metodele (restul e cod din skin)
+			pornire = getattr(self, "onLayoutFinish", None)
+			if isinstance(pornire, list):
+				pornire.append(self._hdsScrieDescriere)
+		except Exception as e:
+			print("[ConfigList] description: %r" % (e,))
+
+	def _hdsScrieDescriere(self):
+		try:
+			element = getattr(self, "_hdsDescriere", None)
+			if element is not None and self.get("description") is element:
+				text = self.getCurrentDescription()
+				element.setText(text if isinstance(text, str) and text else " ")
+		except Exception as e:
+			print("[ConfigList] description: %r" % (e,))
 
 	# numele cerute de pluginuri
 	def getCurrentEntry(self):
@@ -436,9 +466,17 @@ class ConfigListScreen:
 		propriu) primeste purtarea de pana acum (valoarea schimbata, tastatura)."""
 		try:
 			import sys
-			return sys._getframe(2).f_locals.get("self") is self.get("config_actions")
+			cadru = sys._getframe(2)
+			modul = sys.modules.get("Components.HdsApelLent")
+			# Masurarea dispecerului adauga exact acest apel, fara sa schimbe
+			# proprietarul tastei. Un handler al pluginului ramane handlerul lui.
+			if cadru.f_code is getattr(getattr(modul, "cheama", None), "__code__", None):
+				cadru = cadru.f_back
+			return cadru is not None and cadru.f_locals.get("self") is self.get("config_actions")
 		except Exception:
 			return False
+		finally:
+			cadru = None
 
 	def _okAlEcranului(self):
 		"""FUR: True cand ecranul e al unui plugin strain (nu al imaginii: skin.modulImagine) si are, in afara de
@@ -543,7 +581,12 @@ class ConfigListScreen:
 				el.value = raspuns[1]
 				self["config"].invalidate(cur)
 				self.__changed()
-		self.session.openWithCallback(ales, ChoiceBox, title=cur[0], list=alegeri, selection=el.index)
+		try:
+			selectat = el.index
+		except ValueError:
+			# A saved/default value may be absent from a plugin's choices. Moving the cursor does not change that value.
+			selectat = 0
+		self.session.openWithCallback(ales, ChoiceBox, title=cur[0], list=alegeri, selection=selectat)
 		return 1
 
 	def keyLeft(self):

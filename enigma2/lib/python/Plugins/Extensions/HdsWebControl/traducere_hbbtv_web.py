@@ -5,7 +5,7 @@
 # traducere_hbbtv_web.py: calea locala prin care scriptul din paginile HbbTV (HdsNavigator/hds-hbbtv.js) cere
 # traducerea textelor vazute ("Tradu HbbTV", Components/HdsTraducereTexte.py, instanta "hbbtv").
 #
-#   POST /api/traducere-hbbtv   corpul (text simplu, JSON): {"k": cheia pornirii, "t": [texte]}
+#   POST /api/translation-hbbtv   corpul (text simplu, JSON): {"k": cheia pornirii, "t": [texte]}
 #                               raspunsul: {"result": true, "t": [traducerea | 0 | null]}: traducerea textului, 0 =
 #                               ramane originalul (deja in limba ta, intors neschimbat), null = inca se traduce (se
 #                               cere din nou mai tarziu); {"result": false, "oprit": true} cand setarea e oprita sau
@@ -147,4 +147,4 @@ def rute(resource):
 			request.setHeader(b"allow", b"POST, OPTIONS")
 			return b'{"result": false}'
 
-	return {b"traducere-hbbtv": TraducereHbbtvResource()}
+	return {b"translation-hbbtv": TraducereHbbtvResource()}

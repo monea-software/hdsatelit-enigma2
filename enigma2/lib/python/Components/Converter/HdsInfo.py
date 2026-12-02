@@ -324,6 +324,7 @@ M_EPG = M_BASE | EV_EPG
 # nume -> (metoda, e boolean, masca de evenimente)
 TYPES = {
 	"TechLeft": ("_tech_left", False, M_BASE),
+	"BarLeft": ("_bar_left", False, M_BASE),
 	"TechRight": ("_tech_right", False, M_VIDEO),
 	"Satellite": ("_satellite", False, M_BASE),
 	# canalele de internet (Components/HdsIptvAdrese.py): IsIptv = canalul redat e de internet; IptvStare = randul cu starea fluxului
@@ -529,7 +530,7 @@ TYPES = {
 
 # tipurile cu cronometru (textul se schimba cu minutul)
 # MI9 (0.7.6): si debitul (Bitrate, si TechRight pe radio), cat timp enigma2 il masoara pe DVB (BITRATE_PAS_S)
-TIMED = ("_remaining", "_elapsed", "_tech_left", "_iptv_stare", "_bitrate", "_tech_right")
+TIMED = ("_remaining", "_elapsed", "_tech_left", "_bar_left", "_iptv_stare", "_bitrate", "_tech_right")
 
 # Flag,<x>: eticheta flag_<x> cand conditia e adevarata, altfel ""
 # (pe o imagine veche un Label pus dupa ConditionalShowHide nu merge, deci textul vine gata filtrat)
@@ -666,6 +667,8 @@ def _deplasare(centru, buchet, fa_ref):
 	pe lista buchetelor TV sau radio, dupa buchet); cu un singur buchet: 0."""
 	try:
 		from Components.config import config
+		if getattr(config.usage, "alternative_number_mode", None) and config.usage.alternative_number_mode.value:
+			return 0
 		if not config.usage.multibouquet.value:
 			return 0
 	except Exception:
@@ -732,7 +735,13 @@ def _canale_buchet(centru, b, cb, citite=None):
 		v = _NUMAR_BUCHET.get(cb)
 		if v is not None and v[0] == semn:
 			return v[1]
-	n = _canale(_continut(centru, b, "S"))
+	try:
+		from enigma import hdsNumarCanale
+		n = hdsNumarCanale(b, MAX_NUMARATE)
+	except Exception:
+		n = -1
+	if n < 0:
+		n = _canale(_continut(centru, b, "S"))
 	if citite is not None:
 		citite[0] += 1
 	if semn is not None:
@@ -815,6 +824,12 @@ def _radacini(fa_ref):
 	radio_deschis = r is not None
 	r = lista_tv.getRoot() if lista_tv is not None else None
 	out.append(r if r is not None else _capat(config.tv.lastroot.value, fa_ref))
+	# O lista temporara (transponder, cautare, toate canalele) nu schimba
+	# numarul canalului din buchetul din care a pornit.
+	if r is not None and not este_buchet(r):
+		buchet = _capat(config.tv.lastroot.value, fa_ref)
+		if buchet is not None and este_buchet(buchet):
+			out.append(buchet)
 	if not radio_deschis:
 		out.append(_capat(config.radio.lastroot.value, fa_ref))
 	return [x for x in out if x is not None]
@@ -1467,10 +1482,32 @@ class HdsInfo(Converter):
 			plp = C.ival(t2, "plp_id")
 			if self._t2_abertis(r):
 				pid = C.ival(t2, "t2mi_pid")
-				return C.join([self._t2_name(r), C.carrier_short(tp), (u"PID %d" % pid) if pid > 0 else u""])
+				return C.join([C.system_text(tp, C.tp_kind(tp)), C.carrier_short(tp), (u"PID %d" % pid) if pid > 0 else u""])
 			return C.join([self._t2_name(r), C.carrier_short(tp), (u"PLP %d" % plp) if plp >= 0 else u""])
 		host = r.ref()["host"]
 		return C.join([C.tr("rec_ip"), C.tr("local_stream") if C.is_local_host(host) else host])
+
+	def _bar_left(self, r):
+		# The existing technical row remains the factory choice. The short row uses
+		# the current reception, including a relayed carrier, rather than a spare tuner.
+		if not C.optiune_usage("hds_bara_stanga_personalizata", False):
+			text = self._tech_left(r)
+		else:
+			mode = C.optiune_usage("hds_bara_stanga", "full")
+			if mode == "access":
+				text = self._access_text(r, True)
+			elif mode == "type":
+				if self._is_iptv(r) or r.kind() == "ip":
+					text = u"IPTV"
+				else:
+					tp, kind = self._etp(r)
+					n, unused = self._tuner_n(r, DVB_KINDS)
+					text = C.join([chr(65 + n) if 0 <= n <= 25 else u"", C.system_text(tp, kind)])
+			else:
+				text = C.join([self._tuner_full(r), self._tech_left(r)])
+		# Apply a choice made in the web page while the bar is still visible.
+		self._due = C._now() + 2
+		return text
 
 	def _tech_right(self, r):
 		self._due = None   # MI9: pe radio, _bitrate porneste ceasul cat timp debitul se masoara
@@ -1622,6 +1659,15 @@ class HdsInfo(Converter):
 		return C.VIDEO_CODEC.get(r.geti("sVideoType"), u"")
 
 	def _video_codec_bar(self, r):
+		ref = getattr(getattr(self, "source", None), "serviceref", None)
+		try:
+			# The marker belongs only to the explicitly selected software service.
+			if ref is not None and ref.getData(7) in (0x48445357, 0x48445359):
+				return _("Imagine prin procesor (576p)")
+			if ref is not None and ref.getData(7) in (0x48445356, 0x48445358):
+				return _("Software video (720p)")
+		except (AttributeError, TypeError):
+			pass
 		if not C.optiune_usage("hds_codec_bara", False):
 			return u""
 		return self._video_codec(r)
@@ -2566,3 +2612,11 @@ class HdsInfo(Converter):
 
 	def _is_dab(self, r):
 		return r.is_dab()
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['HdsInfo.__init__', 'HdsInfo._setup'])

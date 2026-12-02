@@ -4,13 +4,13 @@
 #
 # HdsJurnale.py: jurnalele sistemului si jurnalele de cadere. O singura logica pentru ecranele de pe televizor
 # (Screens/LogManager.py: HdsLogManager, LogInfo, HdsLogManagerViewLog; Screens/HdsCrashlogAutoSubmit.py) si pentru
-# paginile web /jurnale-sistem si /jurnale-cadere (Plugins/Extensions/HdsWebControl/jurnale_sistem_web.py).
+# paginile web /system-logs si /crash-logs (Plugins/Extensions/HdsWebControl/jurnale_sistem_web.py).
 #
 # - initConfig(): config.logmanager (debugloglimit, daysloglimit), facute la prima folosire; pe televizor nu se schimba
 #   din niciun ecran, ecranul "Informatii" le arata. initConfigCadere(): config.plugins.crashlogautosubmit
 #   (sendAnonCrashlog, addNetwork), cu numele cerute de main/bsod.cpp, care le citeste direct din /etc/enigma2/settings.
 # - initConfigDetaliat(), puneJurnalDetaliat(): "Jurnal detaliat" (config.crash.enabledebug, citit de tools/enigma2.sh.in
-#   la pornirea interfetei), schimbat din Manager jurnale (VERDE) si din /jurnale-sistem; pazaDetaliat() si porneste()
+#   la pornirea interfetei), schimbat din Manager jurnale (VERDE) si din /system-logs; pazaDetaliat() si porneste()
 #   (din mytest.py) tin enigma2-debug.log sub PLAFON_DETALIAT.
 #   Verificarea se face in config.content.items: ConfigSubsection.__getattr__ arunca KeyError, nu AttributeError.
 # - listaJurnale(): fisierele din CALE_JURNALE, cele mai noi primele. citesteJurnal(): textul unui jurnal, cel mult

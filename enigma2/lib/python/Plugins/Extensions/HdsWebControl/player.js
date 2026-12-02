@@ -1,12 +1,12 @@
 /* Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  * SPDX-License-Identifier: GPL-2.0-only
  *
- * player.js: playerul comun al interfetei web (panoul, pagina /tv, dialogul "Vezi live" din /canale). Servit de
+ * player.js: playerul comun al interfetei web (panoul, pagina /tv, dialogul "Vezi live" din /channels). Servit de
  * tv_web.py la /tv/player.js; foloseste mpegts.js (/tv/mpegts.js, Apache-2.0) pentru imagine.
  *
  * Canalele cu imagine MPEG-2 / MPEG-1 (pe care browserele nu o redau) merg prin playerul wasm (/tv/hds-player.js,
  * window.HdsPlayerWasm: decodorul FFmpeg in WebAssembly, imaginea pe un al doilea <canvas>, sunetul cu Web Audio), pe
- * acelasi /api/tv-flux; restul, prin mpegts.js si elementul <video>. Butoanele (redare, sunet, volum, ecran intreg) si
+ * acelasi /api/tv-stream; restul, prin mpegts.js si elementul <video>. Butoanele (redare, sunet, volum, ecran intreg) si
  * stratul receptorului merg la fel cu amandoua: _media() da elementul <video> sau playerul wasm, care are aceleasi
  * proprietati (paused, muted, volume, play(), pause()). Pagina trimite wasm=1 cand browserul are WebAssembly, WebGL si
  * Worker; un canal la care formatul nu se stia trece singur pe playerul wasm cand fluxul arata MPEG-2.
@@ -18,7 +18,7 @@
  * decodeaza pagina, cu acelasi decodor wasm, si il da lui MediaSource ca FLAC (/tv/hds-sunet.js, convertorul trecut
  * lui mpegts.js prin config.hdsSunetAc3); pagina trimite atunci ac3=1, ca receptorul sa lase AC-3 in PMT.
  *
- * Ce face: imaginea live a unui canal (transmisia din HdsTransmisie, /api/tv-flux) si PESTE ea stratul grafic al
+ * Ce face: imaginea live a unui canal (transmisia din HdsTransmisie, /api/tv-stream) si PESTE ea stratul grafic al
  * receptorului (meniurile, bara de informatii, subtitrarea, ghidul: /api/tv-osd, BGRA brut comprimat, desenat pe un
  * canvas de aceeasi marime), ca pe televizor. Butoanele stau SUB imagine (redare, sunet, pista audio, subtitrarea,
  * afisajul receptorului, ecran intreg, oprire); pe ecran intreg intra tot playerul (imaginea, stratul si bara), iar
@@ -39,7 +39,7 @@
  *
  * URMEAZA TELEVIZORUL: porneste("") (caseta din panou, "Pornește canalul de pe televizor" din /tv) nu leaga imaginea
  * de un canal, ci de ce merge pe televizor; la fel "Vezi live" pe canalul de pe televizor (urmeazaPeTv) si dupa ce
- * televizorul a trecut pe canalul ales (mutaTv). O cerere lunga (/api/tv-urmeaza) primeste raspuns cand televizorul
+ * televizorul a trecut pe canalul ales (mutaTv). O cerere lunga (/api/tv-upcoming) primeste raspuns cand televizorul
  * trece pe alt canal (receptorul il afla la inceputul zap-ului, din orice parte vine: telecomanda, panoul, ghidul),
  * intra sau iese din standby. Atunci pagina arata semnul "Se schimbă canalul..." cu numele canalului si porneste singura
  * canalul de ACUM al televizorului (urmeaza=1: il alege receptorul, nu pagina). Sesiunea veche nu se opreste din pagina:
@@ -60,7 +60,7 @@
  * iau numai prin tx(cheie) si txs(cheie, valoare) (cu %s), niciodata scrise direct.
  *
  * PASII DECRIPTARII: cat pagina asteapta un canal criptat ("Se decriptează..." sau pauza dintre pornirile criptate), in
- * josul imaginii stau randurile vii ale televizorului (/api/pasi-decriptare, Components/HdsPasiDecriptare.py: cererea
+ * josul imaginii stau randurile vii ale televizorului (/api/steps-decryption, Components/HdsPasiDecriptare.py: cererea
  * catre modulul de acces, raspunsurile si timpul lor, imaginea decriptata), cerute o data pe secunda, numai cand sunt
  * ale canalului acestui player (aceeasi referinta) si numai cu setarea lor pornita pe receptor. Textele vin traduse de la
  * receptor. Imaginea venita, oprirea sau alta pornire le ascund.
@@ -587,6 +587,11 @@
     vorbire.appendChild(vorbireText);
     vorbire.style.cssText = "position:absolute;left:5%;right:5%;bottom:8%;text-align:center;white-space:pre-line;pointer-events:none;z-index:4;color:white;font-size:26px;text-shadow:1px 1px 2px black";
     ecran.appendChild(vorbire);
+    var caption = el("div", "hp-caption"), captionText = el("span");
+    caption.setAttribute("translate", "yes"); captionText.setAttribute("translate", "yes");
+    caption.style.cssText = "position:absolute;left:5%;right:5%;bottom:2%;text-align:center;white-space:pre-line;pointer-events:none;z-index:5;color:white;font-size:26px;text-shadow:1px 1px 2px black";
+    captionText.style.background = "rgba(0,0,0,.8)";
+    caption.appendChild(captionText); ecran.appendChild(caption);
     var mesaj = el("div", "hp-mesaj hp-ascuns");
     mesaj.setAttribute("role", "status");
     // semnul trecerii pe alt canal: roata, titlul (ce se intampla) si numele canalului
@@ -653,7 +658,7 @@
     r.appendChild(extra);
     gazda.appendChild(r);
 
-    this.e = {vorbire: vorbire, vorbireText: vorbireText, radacina: r, ecran: ecran, cadru: cadru, video: video, imagine: imagine, canvas: canvas, mesaj: mesaj, bara: bara, reda: bReda,
+    this.e = {captionText: captionText, vorbire: vorbire, vorbireText: vorbireText, radacina: r, ecran: ecran, cadru: cadru, video: video, imagine: imagine, canvas: canvas, mesaj: mesaj, bara: bara, reda: bReda,
       mut: bMut, volum: volum, pista: selPista, sub: selSub, bifa: bifa, comutator: comutator, plin: bPlin, stop: bStop,
       stare: stare, detalii: detalii, tehnic: tehnic, extra: extra, semn: semn, semnTitlu: semnTitlu, semnSub: semnSub,
       pasi: pasi, audio: audio, radio: radio, radioNume: radioNume, radioDetalii: radioDetalii, radioSigla: radioSigla,
@@ -672,7 +677,8 @@
 
     bReda.addEventListener("click", function(){ self.comutaRedarea(); });
     video.addEventListener("play", function(){ self._butoane(); });
-    video.addEventListener("pause", function(){ self._butoane(); });
+    video.addEventListener("pause", function(){ self._caption(""); self._captionQueued=undefined; self.coada.forEach(function(c){c.caption=undefined;}); self._butoane(); });
+    video.addEventListener("play", function(){ self._captionQueued=undefined; });
     video.addEventListener("volumechange", function(){ self._butoane(); });
     ["play", "pause", "volumechange"].forEach(function(tip){ audio.addEventListener(tip, function(){ self._butoane(); }); });
     video.addEventListener("click", function(){ if(video.paused){ self.comutaRedarea(); } });
@@ -739,6 +745,8 @@
     this._piste([]);
     this._subtitrari(null);
     this.e.vorbireText.textContent = "";
+    this._caption("");
+    this._captionQueued = undefined;
   };
 
   // ------------------------------------------------------------ cererile
@@ -832,7 +840,7 @@
       var sigla = this.e.radioSigla;
       sigla.classList.toggle("hp-ascuns", !this._radioSigla);
       sigla.onerror = function(){ sigla.classList.add("hp-ascuns"); };
-      if(this._radioSigla){ sigla.src = "/api/canale-sigla?p=" + encodeURIComponent(this._radioSigla); }
+      if(this._radioSigla){ sigla.src = "/api/channels-logo?p=" + encodeURIComponent(this._radioSigla); }
       else { sigla.removeAttribute("src"); }
     }
     this._radioDeruleaza();
@@ -1173,10 +1181,10 @@
         // tv-verifica: tv-porneste face aceleasi verificari)
         return incarcaRedarea().then(function(){
           var q = q0(); q.set("urmeaza", "1");
-          return self._cerere("/api/tv-porneste?" + q.toString(), "POST");
+          return self._cerere("/api/tv-start?" + q.toString(), "POST");
         });
       }
-      return self._cerere("/api/tv-stare").then(function(st){
+      return self._cerere("/api/tv-state").then(function(st){
         verificaViu();
         self.ultimaStare = st;
         var tv = st.tv && st.tv.ref;
@@ -1186,7 +1194,7 @@
           self.nume = self.nume || (st.tv && st.tv.nume) || "";
         }
         var q = q0(); q.delete("preia"); q.set("ref", self.ref);
-        return self._cerere("/api/tv-verifica?" + q.toString());
+        return self._cerere("/api/tv-check?" + q.toString());
       }).then(function(v){
         verificaViu();
         if(!v.result){ throw new Error(v.message || tx("neverificat")); }
@@ -1211,13 +1219,13 @@
         }
         if(v.pe_tv && self.o.urmeazaPeTv){ self.urmeaza = true; }
         // imaginea MPEG-2 / MPEG-1: playerul wasm (HdsPlayerWasm, /tv/hds-player.js) in locul lui mpegts.js, pe acelasi
-        // /api/tv-flux; receptorul trimite fluxul la fel
+        // /api/tv-stream; receptorul trimite fluxul la fel
         return incarcaRedarea().then(function(){
           self.cuWasm = peWasm(v);
           if(!self.cuWasm && !mse){ throw faraMse(); }
           if(faraH264(v.video)){ throw new Error(tx(self.o.m3u ? "h264_m3u" : "h264")); }
           var q = q0(); q.set("ref", self.ref);
-          return self._cerere("/api/tv-porneste?" + q.toString(), "POST").then(function(d){ d._verificare = v; return d; });
+          return self._cerere("/api/tv-start?" + q.toString(), "POST").then(function(d){ d._verificare = v; return d; });
         });
       });
     }).then(function(d){
@@ -1337,7 +1345,7 @@
       faraAc3Wasm();
       self._dinNou();
     }}) : null;
-    self.jucator = mpegts.createPlayer({type: "mpegts", isLive: true, url: "/api/tv-flux", hasVideo: !self.radio}, {
+    self.jucator = mpegts.createPlayer({type: "mpegts", isLive: true, url: "/api/tv-stream", hasVideo: !self.radio}, {
       enableWorker: false, enableStashBuffer: false, lazyLoad: false, autoCleanupSourceBuffer: true,
       liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 3.0, liveBufferLatencyMinRemain: 0.8,
       headers: self._antete(), hdsSunetAc3: self._sunetAc3 || undefined
@@ -1423,7 +1431,7 @@
         laEveniment: function(tip, d){ if(self.jucator === j){ self._laWasm(j, tip, d); } }});
       self.jucator = j;
       self.felJucator = "wasm";
-      j.porneste("/api/tv-flux");
+      j.porneste("/api/tv-stream");
       self._paziAntena();
       self._paziCadrele();
       self._butoane();
@@ -1491,7 +1499,7 @@
 
   Player.prototype._elibereaza = function(id, pleaca){
     if(!id){ return Promise.resolve(); }
-    var cale = "/api/tv-opreste?id=" + encodeURIComponent(id);
+    var cale = "/api/tv-stop?id=" + encodeURIComponent(id);
     return fetch(cale, {method: "POST", cache: "no-store", credentials: "same-origin", headers: this._antete(), keepalive: !!pleaca}).catch(function(){});
   };
   Player.prototype.opreste = function(trimite, pleaca){
@@ -1527,6 +1535,8 @@
     this._piste([]);
     this._subtitrari(null);
     this.e.vorbireText.textContent = "";
+    this._caption("");
+    this._captionQueued = undefined;
     this.mesaj("");
     if(trimite && d && d.id && !d.online){ this._elibereaza(d.id, pleaca); }
   };
@@ -1546,7 +1556,7 @@
 
   // ------------------------------------------------------------ urmeaza televizorul
   // Cererea lunga: raspunde cand televizorul nu mai e pe ce stie pagina (alt canal, standby) sau dupa ~25 s; urmatoarea
-  // pleaca imediat. O eroare (receptorul nu raspunde, ruta lipseste): starea o data pe secunda, din /api/tv-stare.
+  // pleaca imediat. O eroare (receptorul nu raspunde, ruta lipseste): starea o data pe secunda, din /api/tv-state.
   Player.prototype._asculta = function(){
     var self = this;
     if(self._ascult || !self.urmeaza || self.distrus){ return; }
@@ -1566,7 +1576,7 @@
         if(opritor){ try { opritor.abort(); } catch(e) {} }
         pas();
       }, ASCULTARE_MS);
-      self._cerere("/api/tv-urmeaza?" + q.toString(), "GET", null, opritor && opritor.signal).then(function(d){
+      self._cerere("/api/tv-upcoming?" + q.toString(), "GET", null, opritor && opritor.signal).then(function(d){
         if(a !== nr || !viu()){ return; }
         nr++;
         clearTimeout(self._ceasAscult);
@@ -1581,7 +1591,7 @@
       });
     }
     function rezerva(){
-      return self._cerere("/api/tv-stare").then(function(st){
+      return self._cerere("/api/tv-state").then(function(st){
         if(!viu()){ return; }
         if(st.result && st.tv){ self._laTv(st.tv.ref || "", st.tv.nume || "", !!st.in_standby); }
         self._ceasAscult = setTimeout(pas, 1000);
@@ -1666,7 +1676,7 @@
   Player.prototype.tastaTrimisa = function(cod, lung){
     var self = this;
     if(!self.urmeaza || self.distrus){ return; }
-    self._cerere("/api/tv-stare").then(function(st){
+    self._cerere("/api/tv-state").then(function(st){
       if(st.result && st.tv && self.urmeaza){ self._laTv(st.tv.ref || "", st.tv.nume || "", !!st.in_standby); }
     }).catch(function(){});
   };
@@ -1696,7 +1706,7 @@
         self.mesaj(tx("nu_a_trecut"), tx("incearca"), function(){ self.porneste(ref, nume); });
       }, MUTARE_MS);
       // zap-ul s-a facut cand a raspuns ruta; starea spune pe loc daca televizorul e deja pe canal
-      self._cerere("/api/tv-stare").then(function(st){
+      self._cerere("/api/tv-state").then(function(st){
         if(st.result && st.tv){ self._laTv(st.tv.ref || "", st.tv.nume || "", !!st.in_standby); }
       }).catch(function(){});
       self._asculta();
@@ -1748,7 +1758,7 @@
     // (EarlyEof) cere starea, iar raspunsul ("oprita: zap", fara sesiune) venea dupa ce canalul nou pornise deja si il
     // oprea cu mesajul zap-ului (proba de noapte 13-14.10, RTL Television)
     var porniri = self._porniri;
-    return self._cerere("/api/tv-stare").then(function(d){
+    return self._cerere("/api/tv-state").then(function(d){
       // o pornire in lucru sau un canal criptat care asteapta: starea veche nu mai conteaza
       if(!d.result || !self.pornit || self.inLucru || self._reia || porniri !== self._porniri){ return; }
       self.ultimaStare = d;
@@ -1859,7 +1869,7 @@
     clearTimeout(self._ceasPasi); self._ceasPasi = null;
     if(!self._pasiAsteapta()){ self._pasiArata(null); return; }
     if(document.hidden){ self._ceasPasi = setTimeout(function(){ self._pasi(); }, PASI_MS); return; }
-    self._cerere("/api/pasi-decriptare").then(function(d){
+    self._cerere("/api/steps-decryption").then(function(d){
       if(!self._pasiAsteapta()){ self._pasiArata(null); return; }
       self._pasiArata(d);
       if(d && d.result && !d.pornit){ return; }
@@ -2024,14 +2034,14 @@
     // pistele fluxului vin cu primul PMT (cateva secunde); subtitrarile sunt ale televizorului
     setTimeout(function(){ if(self.pornit){ self._citesteStarea(); } }, 2500);
     if(!self.peTv){ self._subtitrari(null); return; }
-    self._cerere("/api/piste").then(function(d){ if(self.pornit && d.result){ self._subtitrari(d); } }).catch(function(){});
+    self._cerere("/api/tracks").then(function(d){ if(self.pornit && d.result){ self._subtitrari(d); } }).catch(function(){});
   };
 
   Player.prototype.alegePista = function(pid){
     var self = this;
     if(!pid){ return; }
     var q = new URLSearchParams(); q.set("pid", pid);
-    self._cerere("/api/tv-pista?" + q.toString(), "POST").then(function(d){
+    self._cerere("/api/tv-track?" + q.toString(), "POST").then(function(d){
       if(!d.result){ self.stare(d.message || tx("pista_rea"), true); return; }
       self.stare(d.message || "");
       self._dupaPista = true;
@@ -2043,7 +2053,7 @@
     var self = this;
     if(!id){ return; }
     var q = new URLSearchParams(); q.set("id", id);
-    self._cerere("/api/subtitrare?" + q.toString(), "POST").then(function(d){
+    self._cerere("/api/subtitle?" + q.toString(), "POST").then(function(d){
       self.stare(d.message || (d.result ? tx("sub_schimbata") : tx("sub_neschimbata")), !d.result);
       setTimeout(function(){ self._citestePistele(); }, 600);
     }).catch(function(){ self.stare(tx("nu_raspunde"), true); });
@@ -2056,7 +2066,7 @@
     if(this.felJucator === "wasm"){
       // playerul wasm reia singur din direct (ce se vede acum pe televizor)
       var j = this.jucator;
-      if(j.paused){ j.play(); } else { j.pause(); }
+      if(j.paused){ this._captionQueued=undefined; j.play(); } else { this._caption(""); this._captionQueued=undefined; this.coada.forEach(function(c){c.caption=undefined;}); j.pause(); }
       return;
     }
     if(v.paused){
@@ -2075,6 +2085,14 @@
   };
 
   // ------------------------------------------------------------ stratul receptorului
+  Player.prototype._caption = function(text){
+    text = String(text || "").slice(0, 2048);
+    if(this.e.captionText.parentNode){this.e.captionText.parentNode.style.display = text ? "" : "none";}
+    if(!text || this._captionOriginal !== text){
+      this._captionOriginal = text;
+      this.e.captionText.textContent = text;
+    }
+  };
   Player.prototype._stratPornit = function(){
     return this.pornit && !this.radio && this.e.bifa.checked && !this.distrus;
   };
@@ -2085,6 +2103,8 @@
     } else {
       clearTimeout(this.ceasStrat); this.ceasStrat = null;
       this.coada = [];
+      this._caption("");
+    this._captionQueued = undefined;
       this.e.canvas.classList.add("hp-ascuns");
       // la repornirea stratului se cere cadrul intreg, nu ramane unul vechi
       this.ctx.clearRect(0, 0, this.e.canvas.width, this.e.canvas.height);
@@ -2103,8 +2123,17 @@
     var latime = Math.round((self.e.cadru.clientWidth || 960) * (window.devicePixelRatio || 1));
     var antete = self._antete();
     if(self.etag){ antete["If-None-Match"] = self.etag; }
-    var urmatoarea = 300, fereastra;
+    var urmatoarea = 300, fereastra, caption = "", captionChanged = false, generation = self._generatie;
     fetch("/api/tv-osd?l=" + latime, {cache: "no-store", credentials: "same-origin", headers: antete}).then(function(r){
+      if(generation !== self._generatie){ return null; }
+      self._captionOn = r.headers.get("x-hds-caption-on") === "1";
+      if(self._captionOn && self.peTv && (r.status === 200 || r.status === 304)){
+        try {
+          var raw = r.headers.get("x-hds-caption") || "";
+          if(raw.length <= 3072){caption = new TextDecoder("utf-8", {fatal:true}).decode(Uint8Array.from(atob(raw),function(c){return c.charCodeAt(0);}));}
+        } catch(e) { caption = ""; }
+      } else { self._caption(""); }
+      captionChanged = self._captionQueued !== caption;
       // fereastra imaginii pe televizor: si pe 304 (lista s-a inchis, iar stratul gol nu s-a mai schimbat)
       fereastra = fereastraDin(r.headers.get("x-hds-video"));
       if(r.status === 304){ return null; }
@@ -2128,11 +2157,12 @@
       return r.arrayBuffer().then(function(b){ return {l: +m[1], h: +m[2], gol: gol, date: b}; });
     }).then(function(c){
       var noua = fereastra !== undefined && cheieFereastra(fereastra) !== self._fereastraCoada;
-      if(c || noua){ self._puneInCoada(c, fereastra); }
+      if(generation !== self._generatie){ return; }
+      if(c || noua || captionChanged){ self._puneInCoada(c, fereastra, caption); }
       // fereastra si stratul se schimba aproape odata (la inchiderea listei, fereastra vine ~100 ms dupa strat): dupa o
       // fereastra noua sau un cadru nou cu imaginea micsorata, cererea urmatoare vine mai repede
       if(urmatoarea === 300 && (noua || (c && fereastra))){ urmatoarea = 150; }
-    }).catch(function(){ urmatoarea = 2000; }).then(function(){
+    }).catch(function(){ self._captionOn = false; self._caption(""); urmatoarea = 2000; }).then(function(){
       self._stratInLucru = false;
       if(self._stratPornit() && !document.hidden){
         self.ceasStrat = setTimeout(function(){ self._stratAcum(); }, urmatoarea);
@@ -2151,20 +2181,22 @@
   };
   // c: cadrul stratului (null = numai fereastra s-a schimbat); fereastra: a televizorului, cand a venit cadrul (undefined =
   // nu se stie). Amandoua se arata cu intarzierea imaginii: lista si imaginea micsorata apar impreuna, ca pe televizor.
-  Player.prototype._puneInCoada = function(c, fereastra){
+  Player.prototype._puneInCoada = function(c, fereastra, caption){
     var self = this;
     var cadru = c ? self._cadruImagine(c) : null;
     if(fereastra !== undefined){ self._fereastraCoada = cheieFereastra(fereastra); }
     var cand = Math.max(self.ultimAfisat, Date.now() + self._intarziere());
     self.ultimAfisat = cand;
     if(self.coada.length >= 8){ self.coada.shift(); }
-    var intrare = {cadru: cadru, fereastra: fereastra};
+    self._captionQueued = caption;
+    var intrare = {cadru: cadru, fereastra: fereastra, caption: caption};
     self.coada.push(intrare);
     setTimeout(function(){
       var i = self.coada.indexOf(intrare);
       if(i < 0 || !self._stratPornit()){ return; }
       self.coada.splice(0, i + 1);
       if(intrare.cadru){ self._deseneaza(intrare.cadru); }
+      if(intrare.caption !== undefined){ self._caption(self._captionOn && !self._media().paused ? intrare.caption : ""); }
       if(intrare.fereastra !== undefined){ self._fereastra(intrare.fereastra); }
     }, Math.max(0, cand - Date.now()));
   };

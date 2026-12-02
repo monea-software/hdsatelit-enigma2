@@ -68,6 +68,8 @@ int eThread::runAsync(int prio, int policy)
 	{
 		pthread_attr_destroy(&attr);
 		m_alive = 0;
+		the_thread = 0;
+		hasStarted(); /* release sync() also when there is no worker to initialize it */
 		eDebug("couldn't create new thread");
 		return -1;
 	}

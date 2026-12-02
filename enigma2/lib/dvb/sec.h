@@ -334,6 +334,7 @@ private:
 	int m_rotorMoving;
 	int m_not_linked_slot_mask;
 	bool m_canMeasureInputPower;
+	bool hdsMultipleRotors(int slot_mask) const;
 	/* HDSatelit: ce stie motorul despre miscarea curenta, ca ecranul de pe televizor si
 	   interfata web sa arate cifre adevarate (de unde, pana unde, cat a trecut), nu o animatie oarba.
 	   Se completeaza in prepare(), unde curRotorPos / orbital_position / RotorCmd / mrt sunt cunoscute;

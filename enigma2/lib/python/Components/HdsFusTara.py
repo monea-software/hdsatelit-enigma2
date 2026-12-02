@@ -9,7 +9,7 @@
 # pana la o repornire; iar la fiecare pornire cu internet suprascria fusul, si cand omul alesese altul (cu VPN: fus
 # gresit). Acum:
 #   - config.timezone.automat (Da implicit): Nu = fusul ales de om, nu se mai atinge. Devine Nu singur cand omul alege
-#     un fus pe televizor (Screens/Time.py) sau in pagina web /ceas (Components/HdsCeas.seteaza); randul
+#     un fus pe televizor (Screens/Time.py) sau in pagina web /clock (Components/HdsCeas.seteaza); randul
 #     "Fus orar dupa internet" il intoarce la Da;
 #   - raspunsul vine de la serverul nostru (HdsLoculInternet.ADRESA, /receptor/locul): tara si coordonatele orasului.
 #     Cererea e HdsLoculInternet._citesteUrl, care iese pe langa VPN-ul receptorului (ocolesteVpn), deci fusul e al

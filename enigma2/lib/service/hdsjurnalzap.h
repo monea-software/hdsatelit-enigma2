@@ -35,6 +35,9 @@
  *         FARA_IMAGINE_MS de la cerere (la un canal criptat: fara acces sau raspuns lent al modulului; cu
  *         evenimentul video venit, dar fara cadre noi: „eveniment video fara cadre noi”), oprit de om
  *         fara imagine dupa mai mult de PRAG_OPRIRE_MS.
+ *         Fara o pereche valida de PTS, oprirea spune „inainte de confirmarea imaginii”; o citire indisponibila
+ *         rupe perechea si nu dovedeste nici PTS fix, nici refuzul accesului. Revenirea dupa avertisment pastreaza
+ *         eticheta „imagine tarzie”, inclusiv fara eveniment video, cu timpul confirmarii masurat.
  * Exemplu: "2026-10-29T08:14:04Z [INFO] [zap] A reusit: acordare 118 ms, program 302 ms, imagine 846 ms | video H264
  *   1920x1080 | sunet AAC | criptat nu | zap_t0 ... | marcaje: ... | canal: nume="TVR 1" ref=1:0:19:..."
  *

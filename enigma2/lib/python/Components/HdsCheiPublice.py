@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsCheiPublice.py: cheile publice ale omului (fisierul SoftCam.Key) aduse dintr-o apasare, ca la ceilalti manageri de module
-# (0.7.7). In ecranul modulelor de acces (Screens/CamSetup.py) un rand la coada listei si in pagina web /acces-conditionat
+# (0.7.7). In ecranul modulelor de acces (Screens/CamSetup.py) un rand la coada listei si in pagina web /conditional-access
 # (HdsWebControl/acces_conditionat_web.py) un card: OK (sau butonul) descarca fisierul de la adresa din setare, il pune unde il
 # citesc modulele instalate si reporneste modulul care ruleaza, ca sa citeasca cheile noi.
 #

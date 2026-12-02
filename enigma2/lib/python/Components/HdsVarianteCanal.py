@@ -419,6 +419,12 @@ def _noteRezerva():
 		return True
 
 
+def toateVariantele():
+	c = sys.modules.get("Components.config")
+	el = getattr(getattr(getattr(c, "config", None), "usage", None), "hds_lista_toate_variantele", None)
+	return bool(el.value) if el is not None else False
+
+
 class Variante(object):
 	"""Grupele unui lamedb, cu ordinea variantelor (stare: alegerile si notele; stiute(): cheile cu imagine masurata)."""
 
@@ -482,6 +488,8 @@ class Variante(object):
 	def ascunse(self, texte):
 		"""texte: referintele unei liste (in orice ordine) -> {referinta ascunsa: referinta aratata in locul ei}: dintre
 		variantele aceleiasi grupe aflate in lista ramane prima in ordine, celelalte se ascund."""
+		if toateVariantele():
+			return {}
 		pe_ref = self.pe_ref
 		pe_grupa = {}
 		for s in texte:
@@ -505,6 +513,8 @@ class Variante(object):
 
 	def ascunse_pe_pozitii(self, tip):
 		"""{pozitie: cate variante se ascund} in lista unui satelit, pentru felul dat ('tv' / 'radio')."""
+		if toateVariantele():
+			return {}
 		rez = {}
 		for g, lista in self.grupe.items():
 			if lista[0].tip == tip:
@@ -518,11 +528,21 @@ class Variante(object):
 
 
 def locuri_din_canale(canale, stare_=None, stiute=None):
+	pasi = locuri_din_canale_pasi(canale, stare_, stiute)
+	while True:
+		try:
+			next(pasi)
+		except StopIteration as gata:
+			return gata.value
+
+
+def locuri_din_canale_pasi(canale, stare_=None, stiute=None):
 	"""Canalele editorului de canale (Components/HdsEditorCanale.CanalInfo: cheie, ref, nume, poz, tip, acces, furnizor,
 	frecv, sid, stype, tp_cheie, tp_text) -> {cheie: (numarul grupei, locul in grupa)}, numai pentru grupele cu cel putin
 	doua variante; aceeasi grupa si aceeasi ordine ca listele (grupe_din_lamedb, Variante.ordine)."""
 	pe_grupa = {}
 	for c in canale:
+		yield
 		poz = getattr(c, "poz", None)
 		if not isinstance(poz, int) or isinstance(poz, bool) or not 0 <= poz < 3600:
 			continue
@@ -533,10 +553,12 @@ def locuri_din_canale(canale, stare_=None, stiute=None):
 		pe_grupa.setdefault(cheie_grupa(nume, poz, tip), []).append(c)
 	grupe = {}
 	for g, lista in pe_grupa.items():
+		yield
 		if len(lista) < 2:
 			continue
 		variante = []
 		for c in lista:
+			yield
 			furnizor = getattr(c, "furnizor", "") or ""
 			if furnizor.startswith("DVB-") and X._FURNIZOR_SCANARE.match(furnizor):
 				furnizor = ""
@@ -552,6 +574,7 @@ def locuri_din_canale(canale, stare_=None, stiute=None):
 	rez = {}
 	for n, g in enumerate(sorted(grupe), 1):
 		for loc, x in enumerate(v.ordine(g)):
+			yield
 			rez[x.cheie] = (n, loc)
 	return rez
 
@@ -630,7 +653,11 @@ def _stiute():
 	return _STIUTE["set"]
 
 
-def variante(director=None, fundal=False):
+
+class VarianteInLucru(Exception):
+	"""Indexul este pregatit de alt apelant; interfata poate reveni mai tarziu."""
+
+def variante(director=None, fundal=False, asteapta=True):
 	"""Grupele lamedb-ului de acum (citite din nou numai cand se schimba fisierul). Sigura pe fire: o cerere venita in
 	timpul citirii altui fir (firul grupelor) asteapta rezultatul aceleia. fundal=True (firul grupelor): fara lamedb nu
 	face nimic (None)."""
@@ -641,7 +668,9 @@ def variante(director=None, fundal=False):
 		return m_v
 	if fundal and sem is None:
 		return None
-	with _LACAT:
+	if not _LACAT.acquire(asteapta):
+		raise VarianteInLucru()
+	try:
 		# poate le-a citit chiar acum alt fir, cat asteptam lacatul
 		cale, sem = _sem_lamedb(director)
 		m_sem, m_v = _MEMORIE["t"]
@@ -669,6 +698,8 @@ def variante(director=None, fundal=False):
 					if numere[tip].get(poz, 0) > n:
 						numere[tip][poz] -= n
 			_NUMERE = (sem, numere)
+	finally:
+		_LACAT.release()
 	durata = (time.time() - inceput) * 1000
 	_jurnal("%d grupe, %d variante in %.0f ms%s%s" % (len(grupe), sum(len(l) for l in grupe.values()), durata,
 		" (pe fir, inainte de deschiderea listei)" if fundal else "",
@@ -755,6 +786,11 @@ def ascunse(texte):
 		_jurnal("ascunse: %r" % (e,))
 		return {}
 
+
+
+def ascunseGata(texte):
+	"""Aceeasi filtrare, fara asteptarea indexului ocupat pe firul interfetei."""
+	return variante(asteapta=False).ascunse(texte)
 
 def ascunse_pe_pozitii(tip):
 	try:

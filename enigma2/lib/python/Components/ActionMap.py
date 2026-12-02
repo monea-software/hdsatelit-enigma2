@@ -222,7 +222,12 @@ class ActionMap:
 		if action in self.actions and action not in getattr(self, "disbledActions", ()):
 			if straina and _tasta["steag"] == 3:
 				_tasta["lunga_folosita"] = True
-			res = self.actions[action]()
+			try:
+				from Components.HdsApelLent import cheama
+			except ImportError:
+				res = self.actions[action]()
+			else:
+				res = cheama(self.actions[action])
 			if res is not None:
 				return res
 			return 1
@@ -238,7 +243,12 @@ class NumberActionMap(ActionMap):
 	def action(self, contexts, action):
 		numbers = ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")
 		if (action in numbers and action in self.actions):
-			res = self.actions[action](int(action))
+			try:
+				from Components.HdsApelLent import cheama
+			except ImportError:
+				res = self.actions[action](int(action))
+			else:
+				res = cheama(self.actions[action], int(action))
 			if res is not None:
 				return res
 			return 1

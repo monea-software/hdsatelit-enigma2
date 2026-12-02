@@ -55,7 +55,7 @@ class TemplatedMultiContent(StringList):
 
 	def _fitRows(self):
 		# The widget exists on show, after its skin size has been applied.
-		if getattr(self, "_textPercent", 100) <= 100 or not self.content or not self.source:
+		if not self.content or not self.source:
 			return
 		from enigma import eListbox, eSize
 		for renderer in self.downstream_elements:

@@ -212,13 +212,16 @@ class CamInfo(Screen):
 			return
 		cheie = (self.daemon_name, self.daemon_pid)
 		if cheie != w["cheie"]:
-			w.update(cheie=cheie, cautata=False, interfata=None, rezultat=None, oprit=False)
+			w.update(cheie=cheie, cautata=False, interfata=None, rezultat=None, oprit=False, dvbapi=[])
 		if w["oprit"] or (w["cautata"] and not w["interfata"]):
 			return
 		lucru = {"cheie": cheie, "cautata": w["cautata"], "interfata": w["interfata"], "rezultat": None, "gata": False}
 
 		def citeste():
 			try:
+				from Components import HdsModuleAcces
+				lucru["dvbapi"] = [x["mesaj"] for x in HdsModuleAcces.fara_dvbapi()
+					if x["sufix"] == cheie[0]]
 				from Components import HdsJurnalModul
 				if not lucru["cautata"]:
 					lucru["interfata"] = HdsJurnalModul.interfata_pentru(cheie[0], cheie[1])
@@ -250,6 +253,7 @@ class CamInfo(Screen):
 		if lucru["cheie"] != w["cheie"]:
 			return
 		rez = lucru["rezultat"]
+		w["dvbapi"] = lucru.get("dvbapi", [])
 		w.update(cautata=True, interfata=lucru["interfata"], rezultat=rez)
 		if rez and rez.get("eroare") == "parola":
 			w["oprit"] = True    # failban: fara alte incercari pana la redeschidere
@@ -276,6 +280,7 @@ class CamInfo(Screen):
 	def scrie(self):
 		lines = self.randuriProces()
 		if self.daemon_name is not None:
+			lines += self.web.get("dvbapi", [])
 			lines.append("")
 			lines += self.randuriEcm()
 			web = self.randuriWeb()

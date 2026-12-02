@@ -25,12 +25,19 @@ void eNavigation::recordEvent(iRecordableService* service, int event)
 
 RESULT eNavigation::playService(const eServiceReference &service)
 {
+	if (m_video_target < 0 || m_video_target > 3)
+		return -1;
 	stopService();
 	
 	ASSERT(m_servicehandler);
 	RESULT res = m_servicehandler->play(service, m_runningService);
 	if (m_runningService)
 	{
+		if (m_video_target && m_runningService->setTarget(m_video_target))
+		{
+			m_runningService = 0;
+			return -1;
+		}
 		m_runningService->connectEvent(sigc::mem_fun(*this, &eNavigation::serviceEvent), m_service_event_conn);
 		res = m_runningService->start();
 	}
@@ -150,7 +157,7 @@ RESULT eNavigation::pause(int dop)
 		return p->unpause();
 }
 
-eNavigation::eNavigation(iServiceHandler *serviceHandler)
+eNavigation::eNavigation(iServiceHandler *serviceHandler, int video_target): m_video_target(video_target)
 {
 	ASSERT(serviceHandler);
 	m_servicehandler = serviceHandler;

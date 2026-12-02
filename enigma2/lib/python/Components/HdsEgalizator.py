@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsEgalizator.py: setarile egalizatorului din procesor si legatura lor cu motorul din nucleu (eHdsEgalizator,
-# lib/service/hdsegalizator.cpp). Ecranul: Meniu > Audio > Egalizator (Screens/HdsEgalizator.py); web: /egalizator
+# lib/service/hdsegalizator.cpp). Ecranul: Meniu > Audio > Egalizator (Screens/HdsEgalizator.py); web: /equalizer
 # (Plugins/Extensions/HdsWebControl/egalizator_web.py). Amandoua folosesc numai functiile de aici.
 #
 # Setarile (config.hds_egalizator): pornit (global), presetarea, cele 10 benzi (text "b0,b1,...,b9" in dB, -24..+18),
@@ -816,9 +816,11 @@ class LucratorPlaca(object):
 			self.are_cerere = True
 			self.cerute += 1
 			if self.fir is None:
-				self.fir = threading.Thread(target=self._bucla, name="hds-egal-placa")
-				self.fir.daemon = True
-				self.fir.start()
+				import _thread
+				def incepe():
+					threading.current_thread().name = "hds-egal-placa"
+					self._bucla()
+				self.fir = _thread.start_new_thread(incepe, ())
 			self.cv.notify()
 
 	def asteapta(self, timp=5.0):
@@ -1211,11 +1213,14 @@ def _textStare(st=None, format_pistei=None, trimis=None):
 
 def textStare(st=None, format_pistei=None, trimis=None):
 	st_ = stareMotor() if st is None else st
+	if st_ and st_.get("post") in (None, "nimic", "tv") and (st_.get("pornit") in (False, 0)):
+		return _t("The equalizer is off. Sound plays as usual."), None, u""
 	if st_ and st_.get("post") == "tv" and _prinPlacaActiv():
 		return _t(TEXT_PRIN_PLACA), True, u""
 	text, bine, detaliu = _textStare(st, format_pistei, trimis)
 	if bine is not True:
-		text += u" " + _t("Efectele speciale nu se aud aici.")
+		text += u" " + (_t("Special effects are inactive for this playback.") if st_ and st_.get("post") in (None, "nimic", "tv")
+			else _t("Efectele speciale nu se aud aici."))
 	return text, bine, detaliu
 
 
@@ -1389,9 +1394,19 @@ def geometriePanzei(W, H):
 	g["y_eticheta"] = H - g["h_text"]
 	g["y_jos"] = g["y_eticheta"] - g["raza"] - 4
 	inalt = g["y_jos"] - g["y_sus"]
-	g["y_zero"] = g["y_sus"] + int(round(DB_MAX * inalt / float(DB_MAX - DB_MIN)))
-	g["y_nivel_zero"] = g["y_sus"] + int(round(NIVEL_MAX * inalt / float(NIVEL_MAX - NIVEL_MIN)))
+	g["y_zero"] = g["y_sus"] + int(round(inalt / 2.0))
+	g["y_nivel_zero"] = g["y_zero"]
 	return g
+
+
+def pozitieDb(g, db, nivel=False):
+	"""Both scales share zero; each half spans its own positive or negative range."""
+	low, high = (NIVEL_MIN, NIVEL_MAX) if nivel else (DB_MIN, DB_MAX)
+	db = max(low, min(high, db))
+	zero = g["y_zero"]
+	if db >= 0:
+		return zero - int(round(db * (zero - g["y_sus"]) / float(high)))
+	return zero + int(round(db * (g["y_jos"] - zero) / float(low)))
 
 
 # ---------------------------------------------------------------- pornirea si evenimentele
@@ -1576,3 +1591,11 @@ def porneste():
 		_legaNavigarea()
 	except ImportError:
 		pass
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['motor', 'cascaPrinMotor', 'peqExista'])

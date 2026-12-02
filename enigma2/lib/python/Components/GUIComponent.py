@@ -120,3 +120,11 @@ class GUIComponent(object):
 	
 	def preWidgetRemove(self, instance):
 		pass
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['GUIComponent.GUIcreate', 'GUIComponent.applySkin', 'GUIComponent.show', 'GUIComponent.setVisible'])

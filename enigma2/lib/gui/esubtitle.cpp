@@ -379,6 +379,25 @@ void eSubtitleWidget::clearPage()
 	m_visible_region = gRegion();
 }
 
+std::string eSubtitleWidget::getWebText(eWidget *parent)
+{
+	if (!parent || !parent->isVisible()) return std::string();
+	for (auto *w : s_widgets)
+	{
+		if ((w->getParent() != parent && w->getParent() != parent->child()) || !w->isVisible() || !w->m_text_ok || w->m_pixmap)
+			continue;
+		std::string text;
+		for (const auto &element : w->m_text_elements)
+		{
+			if (text.size() + element.text.size() + 1 > 4096) break;
+			if (!text.empty()) text += char(10);
+			text += element.text;
+		}
+		return text;
+	}
+	return std::string();
+}
+
 void eSubtitleWidget::setTextElements(const std::vector<eTextElement> &elements)
 {
 	invalidate(m_visible_region);  // invalidate old visible regions

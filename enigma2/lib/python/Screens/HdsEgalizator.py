@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsEgalizator.py: ecranul „Egalizator”. Meniu > Audio & Sound Tracks > Egalizator (si, dupa legare, tasta VERDE pe
-# ecranul radio). Setarile si motorul sunt in Components/HdsEgalizator.py; pagina web /egalizator e perechea lui.
+# ecranul radio). Setarile si motorul sunt in Components/HdsEgalizator.py; pagina web /equalizer e perechea lui.
 #
 # Doua zone: sase casete sus (ultima, La canalele TV: egalizatorul si la canalele TV, perechea setarii din pagina web;
 # pe HiSilicon trei alegeri: Da, Prin placa (egalizatorul placii, 5 benzi, fara intarziere), Nu),
@@ -122,11 +122,11 @@ def _fontCaseta(text, latime, marime, obisnuit, hds=True, fata="HdsBold"):
 class HdsEgalizator(Screen):
 	skin = """
 	<screen name="HdsEgalizator" position="center,center" size="1180,680" title="Egalizator">
-		<widget source="stare" render="Label" position="20,4" size="1140,70" font="Regular;24" halign="left" valign="top" transparent="1" />
-		<widget source="stare_bine" render="Label" position="20,4" size="1140,70" font="Regular;24" halign="left" valign="top" foregroundColor="#0066d18b" transparent="1" />
-		<widget source="stare_rau" render="Label" position="20,4" size="1140,70" font="Regular;24" halign="left" valign="top" foregroundColor="#00ffd24d" transparent="1" />
-		<widget source="detaliu" render="Label" position="20,74" size="1140,24" font="Regular;17" halign="left" valign="center" foregroundColor="#00a8a8a8" transparent="1" noWrap="1" />
-		<widget source="desen" render="Canvas" position="20,100" size="1140,418" />
+		<widget source="stare" render="Label" position="20,4" size="1140,124" font="Regular;24" halign="left" valign="top" transparent="1" />
+		<widget source="stare_bine" render="Label" position="20,4" size="1140,124" font="Regular;24" halign="left" valign="top" foregroundColor="#0066d18b" transparent="1" />
+		<widget source="stare_rau" render="Label" position="20,4" size="1140,124" font="Regular;24" halign="left" valign="top" foregroundColor="#00ffd24d" transparent="1" />
+		<widget source="detaliu" render="Label" position="20,128" size="1140,24" font="Regular;17" halign="left" valign="center" foregroundColor="#00a8a8a8" transparent="1" noWrap="1" />
+		<widget source="desen" render="Canvas" position="20,154" size="1140,364" />
 		<widget source="descriere" render="Label" position="20,526" size="1140,56" font="Regular;19" halign="left" valign="top" transparent="1" />
 		<widget source="nota" render="Label" position="20,586" size="1140,24" font="Regular;17" halign="left" valign="center" foregroundColor="#00a8a8a8" transparent="1" noWrap="1" />
 		<widget source="key_red" render="Label" position="20,626" size="270,40" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#9f1313" transparent="0" />
@@ -515,7 +515,7 @@ class HdsEgalizator(Screen):
 		casete = (
 			(POZ_PORNIT, _("Egalizator"), _("Pornit") if pornit else _("Oprit")),
 			(POZ_PRESETARE, _("Presetare"), E.numePresetare(self.v["presetare"])),
-			(POZ_MANUAL, _("Reglaj manual"), _("Comprimare activă") if self.v["noapte"] else _("OK / Jos")),
+			(POZ_MANUAL, _("Reglaj manual"), _("Comprimare activă") if self.v["noapte"] else _("OK: adjust")),
 			(POZ_POST, _("Pentru acest post"), (_("Da") if self.v["pe_post"] else _("Nu")) if self.post.get("cheie") else _("Fără post")),
 			(POZ_EFECTE, _("Efecte speciale"), E.numeEfect(self.v["efect"])),
 			(POZ_TV, _("La canalele TV"), tv_valoare),
@@ -542,8 +542,7 @@ class HdsEgalizator(Screen):
 		inalt = y_jos - y_sus
 
 		def y_db(db, nivel=False):
-			jos, sus = (E.NIVEL_MIN, E.NIVEL_MAX) if nivel else (E.DB_MIN, E.DB_MAX)
-			return y_sus + int(round((sus - db) * inalt / float(sus - jos)))
+			return E.pozitieDb(g, db, nivel)
 
 		# scala din stanga si linia de 0 dB
 		for db, text in ((E.DB_MAX, u"+18"), (0, u"0"), (E.DB_MIN, u"−24")):
@@ -583,7 +582,9 @@ class HdsEgalizator(Screen):
 				c.fill(cx - 6, zero, 12, yv - zero, culoare)
 			if nivel:
 				for db, text in ((E.NIVEL_MAX, u"+12"), (0, u"0"), (E.NIVEL_MIN, u"−12")):
-					x_text = cx + g["raza"] + 6
+					x_text = cx + g["raza"] + 12
+					c.fill(x_text - 2, y_db(db, True) - h_text // 2,
+						x0 + w_col - x_text - 2, h_text, fond)
 					c.writeText(x_text, y_db(db, True) - h_text // 2, x0 + w_col - x_text - 4, h_text,
 						TEXT_SLAB, fond, f_mic, text, RT_HALIGN_LEFT | RT_VALIGN_CENTER)
 			butoane.append((cx, yv, ales))

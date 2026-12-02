@@ -120,7 +120,7 @@ def _pozaScalata(cale, fx, fy):
 
 
 def _adresa_web():
-	"""Adresa paginii /telecomenzi (IP și portul serverului web), sau '' dacă serverul nu merge ori pagina nu există
+	"""Adresa paginii /remotes (IP și portul serverului web), sau '' dacă serverul nu merge ori pagina nu există
 	încă (revizia, P21). Pluginul web se ia numai dacă e deja încărcat; nu se importă de aici."""
 	return D.adresa_pagina_web(sys.modules.get(D.MODUL_WEB))
 
@@ -243,10 +243,12 @@ class HdsTelecomenzi(Screen):
 		MT.randuriCod(self['lista'], self.rand)
 		try:
 			cale = self.cale_desen[:-5] + '.png'
-			poza = None
-			if (self.fx, self.fy) != (1.0, 1.0):
-				poza = _pozaScalata(cale, self.fx, self.fy)
-			self['telecomanda'].instance.setPixmap(poza or LoadPixmap(cale))
+			from enigma import getDesktop
+			# Pixmap potriveste originalul compatibil cu framebufferul; nu trece prin
+			# decodorul de fotografii, care poate intoarce alt format de pixeli.
+			poza = LoadPixmap(cale, desktop=getDesktop(0))
+			self['telecomanda'].instance.setScale(1)
+			self['telecomanda'].instance.setPixmap(poza)
 			if not self.profil.viper:
 				self['telecomanda'].hide()
 		except Exception as e:
@@ -637,6 +639,35 @@ class HdsTelecomenzi(Screen):
 
 	# ------------------------------------------------------------------ asocierea
 
+	def alegeAsociere(self):
+		options = []
+		try:
+			from Components.SystemInfo import SystemInfo
+			if SystemInfo.get('HdsIrCodeSet', False):
+				options.append((_('Infrared remote control'), 'ir'))
+			if SystemInfo.get('HdsBluetooth', False):
+				options.append((_('Bluetooth pairing'), 'bluetooth'))
+		except ImportError:
+			pass
+		if not options:
+			self.porniAsociere()
+			return
+		from Screens.ChoiceBox import ChoiceBox
+		options.append((_('USB button learning'), 'usb'))
+		self.session.openWithCallback(self._asociereAleasa, ChoiceBox, title=_('Remote control type'), list=options)
+
+	def _asociereAleasa(self, answer):
+		if not answer:
+			return
+		if answer[1] == 'ir':
+			from Screens.HdsTelecomandaIR import HdsTelecomandaIR
+			self.session.open(HdsTelecomandaIR)
+		elif answer[1] == 'bluetooth':
+			from Screens.HdsBluetooth import HdsBluetooth
+			self.session.open(HdsBluetooth)
+		elif answer[1] == 'usb':
+			self.porniAsociere()
+
 	def porniAsociere(self):
 		if self._captura_web() == eRCMapper.captureOff:
 			self._reincarca()
@@ -910,7 +941,7 @@ class HdsTelecomenzi(Screen):
 			elif c == RAND_PROBA_NOUA:
 				self.porniProba(noua=True)
 			elif c == RAND_ASOCIERE:
-				self.porniAsociere()
+				self.alegeAsociere()
 			elif c == RAND_STERGE_TOT:
 				if not self._nu_se_poate_schimba():
 					self.session.openWithCallback(self._stergeTot, MessageBox, _('Ștergi toate asocierile?'),

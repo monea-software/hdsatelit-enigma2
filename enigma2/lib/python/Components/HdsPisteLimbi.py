@@ -1473,6 +1473,31 @@ def cheieCanal(ref):
 	return cheieDinReferinta(text)
 
 
+_AUDIO_DATE = {"owner": None, "ptr": None, "tracks": []}
+
+
+def inregistreazaAudio(service, tracks=(), owner=None):
+	"""Metadata from an image player, only for its exact native service instance."""
+	if service is None:
+		if _AUDIO_DATE["owner"] == owner:
+			_AUDIO_DATE.update(owner=None, ptr=None, tracks=[])
+		return
+	_AUDIO_DATE.update(owner=owner, ptr=service.getPtrString(), tracks=list(tracks)[:MAX_PISTE])
+
+
+def limbaAudio(service, index, native=u""):
+	if any(language not in ("und", "unk") for language in limbiDinText(native)):
+		return native
+	try:
+		tracks = _AUDIO_DATE["tracks"]
+		if service.getPtrString() == _AUDIO_DATE["ptr"] and 0 <= index < len(tracks):
+			language = tracks[index].get("limba") or ""
+			return limbaCanonica(language) or limbaCanonica(language.split("-",1)[0]) or native
+	except (AttributeError, TypeError):
+		pass
+	return native
+
+
 def pisteAudio(service):
 	"""Serviciul care merge -> (lista pistelor audio in forma comuna, indexul celei pornite sau -1)."""
 	audio = service and service.audioTracks()
@@ -1493,7 +1518,7 @@ def pisteAudio(service):
 			pid = info.getPID()
 		except Exception:
 			pid = None
-		piste.append(pistaAudio(i, info.getLanguage(), info.getDescription(), pid))
+		piste.append(pistaAudio(i, limbaAudio(service, i, info.getLanguage()), info.getDescription(), pid))
 	try:
 		curenta = int(audio.getCurrentTrack())
 	except Exception:

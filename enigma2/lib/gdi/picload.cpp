@@ -586,7 +586,7 @@ ERROR_R:
 //---------------------------------------------------------------------------------------------
 
 ePicLoad::ePicLoad()
-	:msg_thread(this,1), msg_main(eApp,1)
+	:msg_thread(this,1,true), msg_main(eApp,1,true)
 {
 	CONNECT(msg_thread.recv_msg, ePicLoad::gotMessage);
 	CONNECT(msg_main.recv_msg, ePicLoad::gotMessage);
@@ -604,27 +604,31 @@ ePicLoad::ePicLoad()
 
 void ePicLoad::waitFinished()
 {
-	msg_thread.send(Message(Message::quit));
-	kill();
+	if (threadrunning)
+	{
+		msg_thread.send(Message(Message::quit));
+		kill();
+		threadrunning = false;
+	}
 }
 
 ePicLoad::~ePicLoad()
 {
 	if (threadrunning)
 		waitFinished();
+	msg_thread.closePump();
+	msg_main.closePump();
 	if(m_filepara != NULL)
 		delete m_filepara;
 }
 
 void ePicLoad::thread_finished()
 {
-	threadrunning=false;
 }
 
 void ePicLoad::thread()
 {
 	hasStarted();
-	threadrunning=true;
 	errno = 0;
 	if (nice(4) == -1 && errno) /* -1 is also a valid priority */
 		eDebug("[ePicLoad] nice failed (%m)");
@@ -667,6 +671,7 @@ void ePicLoad::decodeThumb()
 			{
 				if(exif->m_exifinfo->Thumnailstate==2)
 				{
+					free((void *)m_filepara->file);
 					m_filepara->file = strdup(THUMBNAILTMPFILE);
 					exif_thumbnail = true;
 					eDebug("[Picload] Exif Thumbnail found");
@@ -711,6 +716,7 @@ void ePicLoad::decodeThumb()
 			if(!access(cachefile.c_str(), R_OK))
 			{
 				cachefile_found = true;
+				free((void *)m_filepara->file);
 				m_filepara->file = strdup(cachefile.c_str());
 				m_filepara->id = F_JPEG;
 				eDebug("[Picload] Cache File found");
@@ -803,6 +809,11 @@ void ePicLoad::gotMessage(const Message &msg)
 			quit(0);
 			break;
 		case Message::decode_finished: // called from main thread
+			/* Finished loaders can be kept by a plugin's cache or Python callback cycle.
+			   They must not keep a worker and four pipe descriptors for every picture. */
+			waitFinished();
+			msg_thread.closePump();
+			msg_main.closePump();
 			//eDebug("[Picload] decode finished... %s", m_filepara->file);
 			if(m_filepara->callback)
 			{
@@ -824,10 +835,13 @@ void ePicLoad::gotMessage(const Message &msg)
 
 int ePicLoad::startThread(int what, const char *file, int x, int y, bool async)
 {
-	if(async && threadrunning && m_filepara != NULL)
+	/* the worker owns m_filepara until decode_finished: a synchronous call deleted it under the worker; it is refused
+	   now and leaves the running request's PictureData as it was (an asynchronous one still cancels it, as before) */
+	if(threadrunning && m_filepara != NULL)
 	{
 		eDebug("[Picload] thread running");
-		m_filepara->callback = false;
+		if (async)
+			m_filepara->callback = false;
 		return 1;
 	}
 	
@@ -837,15 +851,6 @@ int ePicLoad::startThread(int what, const char *file, int x, int y, bool async)
 		m_filepara = NULL;
 	}
 	
-	/* HDSatelit (FXC1, 28.11.2026): fara pipe (EMFILE, "Too many open files") pompele nu duc mesaje: firul pornit n-ar
-	   primi nici poza de decodat, nici "quit", iar ~ePicLoad (waitFinished: quit, apoi kill = join) ar bloca firul
-	   interfetei pentru totdeauna. Cererea se refuza ca orice poza care nu se poate citi. */
-	if (async && (!msg_thread.merge() || !msg_main.merge()))
-	{
-		eWarning("[Picload] %s: fara pipe pentru firul de decodare (prea multe fisiere deschise), poza nu se decodeaza", file);
-		return 1;
-	}
-
 	int file_id = -1;
 	unsigned char id[10];
 	int fd = ::open(file, O_RDONLY);
@@ -883,11 +888,32 @@ int ePicLoad::startThread(int what, const char *file, int x, int y, bool async)
 	}
 	
 	if (async) {
+		msg_thread.openPump(this);
+		msg_main.openPump(eApp);
+		/* A partial allocation must not keep pipes or start a worker which cannot receive quit. */
+		if (!msg_thread.merge() || !msg_main.merge())
+		{
+			msg_thread.closePump();
+			msg_main.closePump();
+			delete m_filepara;
+			m_filepara = NULL;
+			eWarning("[Picload] %s: fara pipe pentru firul de decodare (prea multe fisiere deschise), poza nu se decodeaza", file);
+			return 1;
+		}
 		if(what==1)
 			msg_thread.send(Message(Message::decode_Pic));
 		else
 			msg_thread.send(Message(Message::decode_Thumb));
-		run();
+		reset();
+		if (run())
+		{
+			msg_thread.closePump();
+			msg_main.closePump();
+			delete m_filepara;
+			m_filepara = NULL;
+			return 1;
+		}
+		threadrunning = true;
 	}
 	else if (what == 1)
 		decodePic();
@@ -973,6 +999,9 @@ int ePicLoad::getData(ePtr<gPixmap> &result)
 {
 	result = 0;
 	if (m_filepara == NULL)
+		return 0;
+	/* asked before PictureData: the worker still writes m_filepara, nothing is given and nothing is freed */
+	if (threadrunning)
 		return 0;
 	if(m_filepara->pic_buffer == NULL)
 	{

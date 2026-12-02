@@ -17,9 +17,9 @@
 #
 # MENIUL PE GRUPE se face la rulare din data/menu.xml (meniu_web.arbore: aceleasi reguli ca televizorul, level=,
 # requires=, weight=, numele traduse si semnele „(în lucru)” / „(netestat)”). La fiecare intrare: pagina ei (web=),
-# pagina de setari (<setup id> -> /setari?id=), altfel, daca ecranul se poate deschide din web, legatura spre /meniu
+# pagina de setari (<setup id> -> /settings?id=), altfel, daca ecranul se poate deschide din web, legatura spre /menu
 # cu semnul TV (acolo e „Deschide pe televizor”); intrarile care nu se deschid din web (cod, oprire, repornire) nu se
-# arata, iar o grupa fara nimic de aratat nu se arata deloc (ele raman in /meniu, cu motivul). In plus fata de
+# arata, iar o grupa fara nimic de aratat nu se arata deloc (ele raman in /menu, cu motivul). In plus fata de
 # televizor: Panou sus, apoi meniul TV, apoi Alte pagini cu paginile din afara meniului TV.
 # Scurtaturile tastelor telecomenzii se adauga numai la final, daca nu sunt deja in meniul TV.
 # Alte pagini foloseste si legaturile din registrul paginilor web
@@ -39,7 +39,7 @@
 # - Pe telefon (ambele teme, ca in ecranele Stitch de telefon): bara de jos Telecomanda (panoul), Canale, Ghid TV,
 #   Radio, Mai mult (deschide meniul), fiecare numai cand ruta exista.
 # Fontul e al skinului (HdsRegular, HdsBold, HdsCond; Open Sans, OFL) in locul celor din Stitch (Plus Jakarta Sans,
-# Outfit), servit de /cadru/<nume>.ttf; iconitele sunt SVG in pagina, desenate aici. Nimic de pe internet.
+# Outfit), servit de /frame/<nume>.ttf; iconitele sunt SVG in pagina, desenate aici. Nimic de pe internet.
 #
 # CULORILE (alegerea de culori in web, independenta de televizor): „Ca pe televizor” (implicit) =
 # blocul <colors> al skinului HDSatelit (skin.xml), pe care panoul skinului il rescrie la alegerea paletei; sau oricare
@@ -48,7 +48,7 @@
 # Contrastul WCAG AA (4,5:1; 7:1 pentru textul de baza) se calculeaza si se impune la fiecare pereche text / fundal
 # (PERECHI), pe orice paleta, inchisa sau luminoasa.
 #
-# ALEGEREA: in /setari, caseta „Aspectul interfeței web” (setari_web.py). Implicitele (tema si culorile) se tin pe
+# ALEGEREA: in /settings, caseta „Aspectul interfeței web” (setari_web.py). Implicitele (tema si culorile) se tin pe
 # receptor (config.plugins.hdswebcontrol.tema_web si culori_web, facute aici la nevoie); fiecare browser poate alege
 # altceva (cookie-urile hds_tema si hds_culori), care au intaietate. Tema web si tema skinului de pe televizor sunt
 # setari INDEPENDENTE.
@@ -192,36 +192,36 @@ PRINCIPAL = (
 )
 # Paginile tastelor, fara loc in MENU, apar la final numai cand ruta exista.
 PAGINI_TASTE = (
-	("/canale", N_("Canale")),
-	("/cautare", N_("Căutare canale")),
-	("/ghid", N_("Ghidul canalului")),
-	("/ghid-grafic", N_("Ghid grafic")),
-	("/ghid-internet", N_("Ghidul TV din internet")),
+	("/channels", N_("Canale")),
+	("/search", N_("Căutare canale")),
+	("/guide", N_("Ghidul canalului")),
+	("/graphical-guide", N_("Ghid grafic")),
+	("/guide-internet", N_("Ghidul TV din internet")),
 	("/radio", N_("Radio")),
-	("/filme", N_("Filmul de acum")),
-	("/despre-film", N_("Despre film")),
-	("/piste", N_("Sunet și subtitrări")),
+	("/movies", N_("Filmul de acum")),
+	("/about-movie", N_("Despre film")),
+	("/tracks", N_("Sunet și subtitrări")),
 	("/teletext", N_("Teletext")),
-	("/mozaic", N_("Mozaic")),
+	("/mosaic", N_("Mozaic")),
 )
 # bara de jos de pe telefon (ecranele Stitch de telefon): (cale, text, iconita); „Mai mult” deschide meniul
 BARA_JOS = (
 	("/", N_("Telecomandă"), "telecomanda"),
-	("/canale", N_("Canale"), "canale"),
-	("/ghid", N_("Ghid TV"), "ghid"),
+	("/channels", N_("Canale"), "canale"),
+	("/guide", N_("Ghid TV"), "ghid"),
 	("/radio", N_("Radio"), "radio"),
 )
 # paginile deschise dintr-o alta pagina (nu din meniu): calea lor trece prin pagina-parinte
 PARINTI = {
-	"/interfete-cam": "/acces-conditionat",
-	"/ocr-limbi": "/subtitrari",
-	"/traducere-configurare": "/traducere-subtitrari",
-	"/setari-din-copie": "/import",
-	"/playlisturi": "/canale",
+	"/interfaces-cam": "/conditional-access",
+	"/ocr-languages": "/subtitles",
+	"/translation-configuration": "/translation-subtitles",
+	"/settings-from-backup": "/import",
+	"/playlists": "/channels",
 }
 # rutele care nu sunt pagini (nu se imbraca niciodata, oricare ar fi raspunsul)
-FARA_CADRU = ("api", "web", "picon", "file", "grab", "t", "asociere", "deconectare", "cadru", "favicon.ico",
-	"paza-model")
+FARA_CADRU = ("api", "web", "picon", "file", "grab", "t", "asociere", "disconnect", "frame", "favicon.ico",
+	"protection-model")
 MAX_PAGINA = 4 * 1024 * 1024
 DURATA_CACHE_S = 60
 
@@ -547,7 +547,7 @@ def _mostre(c):
 
 
 def listaCulori():
-	"""Pentru /api/tema-web: „Ca pe televizor”, paleta skinului si familiile cu variantele lor, fiecare cu mostrele."""
+	"""Pentru /api/theme-web: „Ca pe televizor”, paleta skinului si familiile cu variantele lor, fiecare cu mostrele."""
 	tv = culoriSkin()
 	fam = {}
 	ordine = []
@@ -782,8 +782,8 @@ ICONITE = {
 }
 # iconita grupei sau a intrarii de sus din meniu (dupa entryID / key din menu.xml si dupa calea paginii)
 ICONITE_MENIU = {
-	"/": "panou", "/canale": "canale", "/ghid": "ghid", "/radio": "radio", "/filme": "filme", "/piste": "sunet",
-	"/teletext": "teletext", "/cautare": "cautare",
+	"/": "panou", "/channels": "canale", "/guide": "ghid", "/radio": "radio", "/movies": "filme", "/tracks": "sunet",
+	"/teletext": "teletext", "/search": "cautare",
 	"hds_scanare": "scanare", "hds_antena": "antena", "info_screen": "informatii", "setup_selection": "setari",
 	"hds_media": "media", "timer_edit": "temporizator", "plugin_selection": "aplicatii",
 	"hds_aplicatii": "canale",   # meniul „Aplicații” (0.7.5): televizorul cu semnul de redare
@@ -812,9 +812,9 @@ def _ic(nume, clasa="hds-ic"):
 # <style>-urile paginii, deci cu un selector cel putin la fel de tare castiga; regulile componentelor (butoane,
 # carduri, campuri, randuri, tabele) au prefixul temei si bat regulile paginilor (h1, .card, button, .taste button).
 STIL_COMUN = """
-@font-face{font-family:"Hds";src:url("/cadru/HdsRegular.ttf") format("truetype");font-weight:300 500;font-display:swap;}
-@font-face{font-family:"Hds";src:url("/cadru/HdsBold.ttf") format("truetype");font-weight:600 800;font-display:swap;}
-@font-face{font-family:"HdsCond";src:url("/cadru/HdsCond.ttf") format("truetype");font-weight:400 700;font-display:swap;}
+@font-face{font-family:"Hds";src:url("/frame/HdsRegular.ttf") format("truetype");font-weight:300 500;font-display:swap;}
+@font-face{font-family:"Hds";src:url("/frame/HdsBold.ttf") format("truetype");font-weight:600 800;font-display:swap;}
+@font-face{font-family:"HdsCond";src:url("/frame/HdsCond.ttf") format("truetype");font-weight:400 700;font-display:swap;}
 html.hds-cadru{--font:"Hds",system-ui,"Segoe UI",Roboto,sans-serif;--font-ingust:"HdsCond","Hds",system-ui,sans-serif;
   --lat-meniu:256px;--st:16px;--cadru-stanga:0px;--cadru-jos:0px;--h-antet:56px;}
 html.hds-cadru body{font-family:var(--font);background:var(--fundal);color:var(--text);padding-top:0;
@@ -1314,7 +1314,7 @@ def culoriPeTema(css):
 
 # ------------------------------------------------------------------ meniul pe grupe
 def _cale(href):
-	"""Calea fara fragment (pentru potrivirea cu pagina curenta); /setari?id= isi pastreaza id-ul."""
+	"""Calea fara fragment (pentru potrivirea cu pagina curenta); /settings?id= isi pastreaza id-ul."""
 	return (href or "").split("#", 1)[0]
 
 
@@ -1325,7 +1325,7 @@ def _intrare(c):
 		comun["pictograma"] = c["pictograma"]
 	if c.get("web"):
 		return dict(comun, href=c["web"], tv=False)
-	# setup_web (setarile web ale unui plugin, FWC4) ramane numai butonul in plus din /meniu: meniul de sus duce, ca
+	# setup_web (setarile web ale unui plugin, FWC4) ramane numai butonul in plus din /menu: meniul de sus duce, ca
 	# inainte, la setarile imaginii sau la randul intrarii (deschiderea pe televizor)
 	if c.get("setup"):
 		from .meniu_web import hrefIntrare
@@ -1356,7 +1356,7 @@ def _grupa(g, adancime):
 
 
 def _toateCaile(lista, rez):
-	"""Caile paginilor din meniu (fara intrarile TV, care duc numai la o ancora din /meniu)."""
+	"""Caile paginilor din meniu (fara intrarile TV, care duc numai la o ancora din /menu)."""
 	for x in lista:
 		if x.get("href") and not x.get("tv"):
 			rez.add(_cale(x["href"]).split("?", 1)[0])
@@ -1424,7 +1424,7 @@ def _gaseste(lista, cale, parinti):
 
 
 def _hrefGrupa(x):
-	"""O grupa din cale fara pagina ei: /meniu#g-<id> deschide grupa in meniul complet (meniu_web.py), ca toate
+	"""O grupa din cale fara pagina ei: /menu#g-<id> deschide grupa in meniul complet (meniu_web.py), ca toate
 	treptele caii sa fie clicabile; "" cand grupa n-are id."""
 	from .meniu_web import hrefIntrare
 	return hrefIntrare(dict(x, tip="grup"))
@@ -1433,13 +1433,13 @@ def _hrefGrupa(x):
 def drumPagina(grupe, cale, titlu=""):
 	"""Calea din antet: [(text, href sau "")]. Pagina din meniu: „Meniu” sau „Panou”, grupele, pagina; altfel
 	pagina-parinte (PARINTI) si titlul paginii."""
-	if cale in ("/", "/panou"):
+	if cale in ("/", "/panel"):
 		return [(_t("Panou"), "")]
 	lant = _gaseste(grupe, cale, [])
 	if lant is None and "?" in cale:
 		lant = _gaseste(grupe, cale.split("?", 1)[0], [])
 	if lant is not None:
-		rad = (_t("Panou"), "/") if lant[0].get("fel") in ("principal", "alte") else (_t("Meniu"), "/meniu")
+		rad = (_t("Panou"), "/") if lant[0].get("fel") in ("principal", "alte") else (_t("Meniu"), "/menu")
 		drum = [rad]
 		for x in lant[1:-1] if lant[0].get("fel") in ("principal", "alte") else lant[:-1]:
 			drum.append((x["text"], x.get("href") or _hrefGrupa(x)))
@@ -1469,7 +1469,7 @@ def _iconita(x, sus):
 	glif = x.get("pictograma") or ""
 	if calePictograma("meniu-" + glif + ".png"):
 		return ('<span class="hds-ic hds-pictograma" aria-hidden="true" '
-			'style="--hds-pictograma:url(/cadru/meniu-%s.png)"></span>' % glif)
+			'style="--hds-pictograma:url(/frame/meniu-%s.png)"></span>' % glif)
 	if not sus:
 		return u""
 	nume = ICONITE_MENIU.get(x.get("id") or "") or ICONITE_MENIU.get(_cale(x.get("href") or "")) or "alte"
@@ -1477,7 +1477,7 @@ def _iconita(x, sus):
 
 
 def _legaturaHtml(x, cale, jeton, clasa="", sus=False):
-	# o intrare TV duce la o ancora din /meniu: nu e pagina curenta nici cand esti pe /meniu
+	# o intrare TV duce la o ancora din /menu: nu e pagina curenta nici cand esti pe /menu
 	curent = not x.get("tv") and _cale(x["href"]) == cale
 	semn = ""
 	if x.get("tv"):
@@ -1530,7 +1530,7 @@ def baraJosHtml(cale, rute, jeton=""):
 		ruta = href.strip("/").split("/", 1)[0]
 		if href != "/" and ruta not in rute:
 			continue
-		curent = cale == href or (href == "/" and cale == "/panou")
+		curent = cale == href or (href == "/" and cale == "/panel")
 		parti.append(u'<a href="%s"%s>%s<span>%s</span></a>' % (_e(_cuJeton(href, jeton)),
 			' aria-current="page"' if curent else "", _ic(ic), _e(_t(text))))
 	parti.append(u'<button type="button" class="hds-b" id="hdsJosMeniu" aria-controls="hdsMeniu" aria-expanded="false">%s<span>%s'
@@ -1546,9 +1546,9 @@ def baraJosHtml(cale, rute, jeton=""):
 # subsectiuni deschide in jos submeniul lui la mouse (CSS :hover), la tastatura (focusul in el) si la atingere (prima
 # atingere il deschide, a doua deschide pagina). Submeniul cu subgrupe (Setări, Scanare) e pe coloane: titlul subgrupei
 # si intrarile ei sub el. Pe telefon bara nu se vede (raman sertarul si bara de jos); casuta si butonul modulului raman
-# sus. Intrarea de sus spre /cauta-setari nu are buton: casuta e chiar ea.
+# sus. Intrarea de sus spre /search-settings nu are buton: casuta e chiar ea.
 LAT_BARA = 960
-CALE_CAUTA = "/cauta-setari"
+CALE_CAUTA = "/search-settings"
 
 
 def _baraLegatura(x, cale, jeton, clasa="hds-bara-leg"):
@@ -1643,7 +1643,7 @@ def baraHtml(grupe, cale, jeton=""):
 
 
 def randSusHtml(ctx):
-	"""Randul de sub antet: casuta „Caută în meniu” (propunerile vin din /api/cauta-setari), butonul modulului de
+	"""Randul de sub antet: casuta „Caută în meniu” (propunerile vin din /api/search-settings), butonul modulului de
 	acces care ruleaza (ascuns pana il gaseste scriptul) si bara sectiunilor (ctx["bara_html"])."""
 	jeton = ctx.get("jeton") or ""
 	jeton_formular = u'<input type="hidden" name="token" value="%s">' % _e(jeton) if jeton else u""
@@ -1808,8 +1808,8 @@ SCRIPT_DERULANT = u"""<script>
 
 
 # Scriptul randului de sub antet (randSusHtml), lipit la inceputul lui SCRIPT_CADRU (in acelasi <script>): submeniurile
-# barei la atingere si la tastatura, propunerile casutei „Caută în meniu” (/api/cauta-setari) si butonul modulului de acces
-# care ruleaza (/api/acces-conditionat-interfete, la 30 s, oprit cat fila e ascunsa; un raspuns „ocupat” lasa butonul cum
+# barei la atingere si la tastatura, propunerile casutei „Caută în meniu” (/api/search-settings) si butonul modulului de acces
+# care ruleaza (/api/conditional-access-interfaces, la 30 s, oprit cat fila e ascunsa; un raspuns „ocupat” lasa butonul cum
 # era, numai o lista goala il ascunde). Textele vin traduse in atributele data-t-* ale randului.
 SCRIPT_BARA = u"""(function(){
   var R = document.getElementById("hdsRandSus"), A = document.getElementById("hdsAntet");
@@ -1893,7 +1893,7 @@ SCRIPT_BARA = u"""(function(){
     var deschideRez = function(i){
       var x = rez[i];
       if(!x){ return; }
-      location.href = cuJeton(x.web || ("/cauta-setari?q=" + encodeURIComponent(T.value.trim() || x.titlu || "")));
+      location.href = cuJeton(x.web || ("/search-settings?q=" + encodeURIComponent(T.value.trim() || x.titlu || "")));
     };
     var alege = function(i){
       ales = i;
@@ -1928,7 +1928,7 @@ SCRIPT_BARA = u"""(function(){
       if(text.length < 2){ nr++; inchideL(); return; }
       ceas = setTimeout(function(){
         var eu = ++nr;
-        api("/api/cauta-setari?q=" + encodeURIComponent(text)).then(function(d){
+        api("/api/search-settings?q=" + encodeURIComponent(text)).then(function(d){
           if(eu === nr && d && d.result){ arata(d.rezultate); }
         }).catch(function(){});
       }, 220);
@@ -1961,7 +1961,7 @@ SCRIPT_BARA = u"""(function(){
   };
   var modul = function(){
     if(document.hidden){ return; }
-    api("/api/acces-conditionat-interfete").then(function(d){
+    api("/api/conditional-access-interfaces").then(function(d){
       if(!d || !d.result){ return; }
       var gasit = null;
       (d.interfete || []).some(function(i){ var u = adresa(i); if(u){ gasit = {i: i, u: u}; } return !!u; });
@@ -2029,7 +2029,7 @@ SCRIPT_CADRU = u"""<script>
   var R = document.getElementById("hdsRetea");
   function retea(){
     if(!R || document.hidden){ return; }
-    fetch("/api/stare-retea" + (J ? "?token=" + encodeURIComponent(J) : ""),
+    fetch("/api/state-network" + (J ? "?token=" + encodeURIComponent(J) : ""),
       {cache: "no-store", credentials: "same-origin", headers: J ? {} : {"X-HDS-CSRF": K}})
       .then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
         if(!d || !d.result){ return; }
@@ -2104,7 +2104,7 @@ def antetHtml(ctx):
 	return u"".join((
 		_simboluri(),
 		u'<header class="hds-antet" id="hdsAntet" data-jeton="%s" data-csrf="%s" data-panou="%s" data-t-standby="%s" '
-		u'data-t-fara="%s">' % (_e(jeton), _e(ctx.get("csrf") or ""), "1" if cale in ("/", "/panou") else "0",
+		u'data-t-fara="%s">' % (_e(jeton), _e(ctx.get("csrf") or ""), "1" if cale in ("/", "/panel") else "0",
 			_e(_t("Standby")), _e(_t("Niciun canal"))),
 		u'<div class="hds-antet-bara">',
 		u'<button type="button" class="hds-b hds-buton-meniu" id="hdsMeniuButon" aria-controls="hdsMeniu" aria-expanded="false">'
@@ -2116,7 +2116,7 @@ def antetHtml(ctx):
 		u'<div class="hds-dreapta"><span class="hds-receptor hds-derulant">%s</span>' % receptor,
 		u'<span class="hds-stare" id="hdsStare" role="status"><span class="hds-punct" id="hdsStarePunct"></span>'
 		u'<span id="hdsStareText" class="hds-derulant">%s</span></span>' % _e(_t("Se citește starea...")),
-		_pictogramaRetea(),
+		ctx["pictograma_retea"] if "pictograma_retea" in ctx else _pictogramaRetea(),
 		u'<span class="hds-ceas" id="hdsCeas"></span></div>',
 		u"</div></header>",
 		randSusHtml(ctx),
@@ -2126,13 +2126,13 @@ def antetHtml(ctx):
 		u'<span class="hds-punct"></span></strong><small class="hds-derulant">%s</small></div>' % (_ic("satelit"), receptor),
 		u'<button type="button" class="hds-b hds-meniu-inchide" id="hdsMeniuInchide" aria-label="%s">%s</button></div>'
 		% (_e(_t("Închide meniul")), _ic("inchide")),
-		u'<form class="hds-cauta" action="/cauta-setari" method="get" role="search">'
+		u'<form class="hds-cauta" action="/search-settings" method="get" role="search">'
 		u'<input type="search" name="q" maxlength="60" placeholder="%s" aria-label="%s" autocomplete="off">%s'
 		u'<button type="submit" class="hds-b">%s</button></form>' % (_e(_t("Caută în meniu")), _e(_t("Caută în meniu")), jeton_formular,
 			_e(_t("Caută"))),
 		ctx.get("meniu_html") or u"",
 		u'<p class="hds-meniu-jos">%s <a href="%s">%s</a></p>' % (_e(_t("Tema interfeței web: %s.") % nume_tema),
-			_e(_cuJeton("/setari#aspectWeb", jeton)), _e(_t("Schimbă tema și culorile"))),
+			_e(_cuJeton("/settings#aspectWeb", jeton)), _e(_t("Schimbă tema și culorile"))),
 		u"</nav>",
 		baraJosHtml(cale, rute, jeton),
 		SCRIPT_CADRU,
@@ -2220,7 +2220,12 @@ def numeReceptor():
 		return ""
 	if not nume or nume == "localhost":
 		return ""
-	return nume[:40]
+	try:
+		from Components.HdsPazaModel import citesteReguli
+		model = (citesteReguli() or {}).get("model") or ""
+	except Exception:
+		model = ""
+	return ((model[:80] + " · ") if model else "") + nume[:40]
 
 
 def _cookie(request, nume):
@@ -2251,22 +2256,22 @@ def culoriDinCerere(request):
 
 
 def caleCerere(request):
-	"""Calea paginii, ca in href-urile meniului: /setari?id=<cheie> pastreaza id-ul, restul fara argumente."""
+	"""Calea paginii, ca in href-urile meniului: /settings?id=<cheie> pastreaza id-ul, restul fara argumente."""
 	cale = getattr(request, "path", b"/") or b"/"
 	if isinstance(cale, bytes):
 		cale = cale.decode("utf-8", "replace")
 	cale = cale.split("?", 1)[0]
 	if len(cale) > 1 and cale.endswith("/"):
 		cale = cale[:-1]
-	if cale == "/setari":
+	if cale == "/settings":
 		ident = (getattr(request, "args", None) or {}).get(b"id")
 		if ident:
 			v = ident[0].decode("utf-8", "replace") if isinstance(ident[0], bytes) else str(ident[0])
 			if re.match(r"^[A-Za-z0-9_.-]{1,64}$", v):
-				return "/setari?id=" + v
+				return "/settings?id=" + v
 			if len(v) <= 80 and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*", v):
 				from urllib.parse import quote
-				return "/setari?id=" + quote(v, safe="")
+				return "/settings?id=" + quote(v, safe="")
 	return cale or "/"
 
 
@@ -2346,8 +2351,133 @@ def context(request, html, P, jeton="", csrf=""):
 		"nume": numeReceptor(),
 		"versiune": versiuneImagine(),
 		"stil": stil(c),
-		"banda_nota": bandaNota(cale) + bandaSpatiu(),
+		"banda_nota": bandaNota(cale) + bandaSpatiu() + (bandaReceptoare() if cale == "/" else ""),
 	}
+
+
+def _culoriPeFir(aleasa, implicita):
+	culori = aleasa if aleasa and _RE_ID_PALETA.match(aleasa) and culoareValida(aleasa) else implicita
+	if not culoareValida(culori):
+		culori = CULORI_TV
+	return culori, culoriPaleta(culori) or culoriSkin(), versiuneImagine()
+
+
+def _cadruPeFir(corp, foto):
+	"""Numai fisiere si siruri, pe fotografia valorilor facuta de interfata."""
+	culori, c, versiune = _culoriPeFir(foto["aleasa"], foto["implicita"])
+	grupe = foto["grupe"]
+	if grupe is None:
+		grupe = meniu(foto["arbore"], foto["legaturi"], foto["rute"])
+	html = corp.decode("utf-8", "surrogateescape")
+	ctx = dict(foto["context"])
+	ctx.update(culori=culori)
+	ctx["versiune"] = versiune
+	ctx.update(drum=drumPagina(grupe, ctx["cale"], titluPagina(html)),
+		meniu_html=meniuHtml(grupe, ctx["cale"], ctx["jeton"]),
+		bara_html=baraHtml(grupe, ctx["cale"], ctx["jeton"]), stil=stil(c))
+	return imbraca(html, ctx).encode("utf-8", "surrogateescape"), grupe
+
+
+def imbracaRaspunsAsync(request, corp):
+	"""Aceeasi poarta si acelasi context Enigma2; citirea skinului si a versiunii se face pe lucrator."""
+	try:
+		return _incepeCadruAsync(request, corp)
+	except Exception as eroare:
+		_jurnal("pagina ramane fara cadru: %s" % eroare)
+		return corp
+
+
+def _incepeCadruAsync(request, corp):
+	if not deImbracat(request, corp):
+		return corp
+	from . import plugin as P
+	if corp == P._PAGINA_ASOCIERE.encode("utf-8"):
+		return corp
+	mod, eroare = P._verificaAcces(request)
+	if eroare is not None:
+		return corp
+	from . import paza_model_web
+	if paza_model_web.inPaza():
+		return corp
+	jeton = P._jetonConfigurat() if mod == "jeton" else ""
+	secret, _browser = P._sesiuneDinCerere(request) if not jeton else (None, None)
+	csrf = P.csrfPentru(secret) if secret else ""
+	# Numai valorile primitive trec pe lucrator, nici cererea, nici configurarea vie.
+	s = _configWeb()
+	implicita = s.culori_web.value if s is not None else CULORI_TV
+	aleasa = _cookie(request, COOKIE_CULORI)
+	tema = _cookie(request, COOKIE_TEMA)
+	if tema not in TEME:
+		tema = s.tema_web.value if s is not None and s.tema_web.value in TEME else TEMA_IMPLICITA
+	rute = _ruteRadacina(request)
+	cheie = _cheieCache(rute, None)
+	acum = time.monotonic()
+	grupe = _CACHE["grupe"] if (_CACHE["cheie"] == cheie and acum - _CACHE["cand"] < DURATA_CACHE_S) else None
+	arbore, legaturi = None, None
+	if grupe is None:
+		from . import meniu_web
+		a = meniu_web.arbore()
+		arbore = a.get("meniu") if a.get("result") else None
+		legaturi = tuple(_registruPanou(P))
+	cale = caleCerere(request)
+	foto = {"aleasa": aleasa, "implicita": implicita, "grupe": grupe, "arbore": arbore,
+		"legaturi": legaturi, "rute": rute,
+		"context": {"tema": tema, "jeton": jeton, "csrf": csrf, "cale": cale, "rute": rute,
+			"nume": numeReceptor(), "pictograma_retea": _pictogramaRetea(),
+			"banda_nota": bandaNota(cale) + bandaSpatiu() + (bandaReceptoare() if cale == "/" else "")}}
+	from . import canale_web
+	from twisted.web.server import NOT_DONE_YET
+	plecat = [False]
+	request.notifyFinish().addErrback(lambda _eroare: plecat.__setitem__(0, True))
+
+	def trimite(date):
+		if plecat[0] or getattr(request, "finished", False):
+			return
+		request.setHeader(b"content-length", str(len(date)).encode("ascii"))
+		if getattr(request, "method", b"GET") != b"HEAD":
+			request.write(date)
+		request.finish()
+
+	def gata(rezultat):
+		if plecat[0]:
+			return
+		date, noi = rezultat
+		if acum >= _CACHE["cand"]:
+			_CACHE.update(cheie=cheie, cand=acum, grupe=noi)
+		from .asistenta_web import protejeazaScrierea
+		date = protejeazaScrierea(date.decode("utf-8", "surrogateescape")).encode("utf-8", "surrogateescape")
+		trimite(date)
+
+	def cazut(eroare):
+		_jurnal("citirea cadrului: %s" % type(eroare).__name__)
+		trimite(corp)
+
+	def preda(rezultat, eroare):
+		if eroare is not None:
+			cazut(eroare)
+			return
+		try:
+			gata(rezultat)
+		except Exception as e:
+			cazut(e)
+
+	# Fir separat de sigle si inregistrari; eTimer preda rezultatul si cand
+	# trezirea Twisted intarzie. La termen ramane pagina fara cadrul comun.
+	canale_web._m().in_fir(lambda: _cadruPeFir(corp, foto), preda, fel="cadru", termen_s=12)
+	return NOT_DONE_YET
+
+
+def bandaReceptoare():
+	"""Lista se completeaza dupa descoperirea DNS-SD, fara sa intarzie pagina."""
+	return '<aside id="hds-receptoare" hidden><strong>%s</strong><ul></ul></aside><script>(function(){' \
+		'function read(){fetch("/frame/receptoare-locale").then(function(r){return r.json();}).then(function(d){' \
+		'var box=document.getElementById("hds-receptoare");if(!box)return;var rows=d.receivers||[];' \
+		'box.hidden=rows.length<2;var list=box.querySelector("ul");list.textContent="";rows.forEach(function(row){' \
+		'var li=document.createElement("li"),a=document.createElement("a");a.href=row.url;' \
+		'a.textContent=(row.model||row.name)+" · "+row.host;li.appendChild(a);list.appendChild(li);});' \
+		'}).catch(function(){});}read();setTimeout(read,2000);setTimeout(read,7000);' \
+		'var timer=setInterval(read,30000);window.addEventListener("pagehide",function(){clearInterval(timer);});' \
+		'})();</script>' % _e(_t("Receivers on your network"))
 
 
 def bandaSpatiu():
@@ -2439,14 +2569,34 @@ def imbracaRaspuns(request, corp):
 
 # ------------------------------------------------------------------ fonturile si pictogramele TV
 _FONTURI_CITITE = {}
+_PICTOGRAME_CITITE = None
 
 
 def calePictograma(nume):
 	"""Numai un glif local al meniului TV, fara cai primite de la client."""
+	global _PICTOGRAME_CITITE
 	if not re.fullmatch(r"meniu-[a-z0-9-]{1,40}\.png", nume):
 		return None
-	cale = os.path.join(os.path.dirname(_caleSkin()), "meniu", "deschis", nume[6:])
-	return cale if os.path.isfile(cale) else None
+	memo = _PICTOGRAME_CITITE
+	if memo is not None and memo[0] == CALE_SKIN and time.monotonic() < memo[1]:
+		return memo[2].get(nume)
+	# Meniul cere sute de glifuri pe fiecare pagina. Citim directorul o data,
+	# fara cate un stat pentru fiecare legatura; schimbarile apar in cel mult doua secunde.
+	dosar = os.path.join(os.path.dirname(_caleSkin()), "meniu", "deschis")
+	gasite = {}
+	try:
+		with os.scandir(dosar) as fisiere:
+			for fisier in fisiere:
+				try:
+					if re.fullmatch(r"[a-z0-9-]{1,40}\.png", fisier.name) and fisier.is_file():
+						gasite["meniu-" + fisier.name] = fisier.path
+				except OSError:
+					continue
+	except OSError:
+		pass
+	# Publicam fotografia numai dupa citire. Celelalte fire folosesc dictionarul complet.
+	_PICTOGRAME_CITITE = (CALE_SKIN, time.monotonic() + 2.0, gasite)
+	return gasite.get(nume)
 
 
 def caleFont(nume, dosare=None):
@@ -2459,8 +2609,22 @@ def caleFont(nume, dosare=None):
 	return None
 
 
-def rute(resource):
-	"""Resursa /cadru: fonturile si pictogramele locale, fara setari sau actiuni."""
+def _citesteFont(nume):
+	date = _FONTURI_CITITE.get(nume)
+	if date is None:
+		cale = caleFont(nume) or calePictograma(nume)
+		if cale is not None:
+			try:
+				with open(cale, "rb") as f:
+					date = f.read(512 * 1024)
+				_FONTURI_CITITE[nume] = date
+			except (IOError, OSError) as eroare:
+				_jurnal("fontul %s: %s" % (nume, eroare))
+	return date
+
+
+def rute(resource, pe_fir=False):
+	"""Resursa /frame: fonturile si pictogramele locale, fara setari sau actiuni."""
 	class CadruResource(resource.Resource):
 		isLeaf = True
 
@@ -2468,25 +2632,43 @@ def rute(resource):
 			nume = (getattr(request, "postpath", None) or [b""])[0]
 			if isinstance(nume, bytes):
 				nume = nume.decode("ascii", "replace")
-			date = _FONTURI_CITITE.get(nume)
-			if date is None:
-				cale = caleFont(nume)
-				if cale is None:
-					cale = calePictograma(nume)
-				if cale is not None:
-					try:
-						with open(cale, "rb") as f:
-							date = f.read(512 * 1024)
-						_FONTURI_CITITE[nume] = date
-					except (IOError, OSError) as eroare:
-						_jurnal("fontul %s: %s" % (nume, eroare))
-			if date is None:
-				request.setResponseCode(404)
-				request.setHeader(b"content-type", b"text/plain; charset=utf-8")
-				return b"nu exista"
-			request.setHeader(b"content-type", b"image/png" if nume.endswith(".png") else b"font/ttf")
-			request.setHeader(b"cache-control", b"public, max-age=604800")
-			return date
+			if nume == "receptoare-locale":
+				from . import receptoare_locale
+				import json
+				request.setHeader(b"content-type", b"application/json; charset=utf-8")
+				request.setHeader(b"cache-control", b"no-store")
+				return json.dumps({"receivers": receptoare_locale.get()}, ensure_ascii=False).encode("utf-8")
+			def pregateste(date):
+				if date is None:
+					request.setResponseCode(404)
+					request.setHeader(b"content-type", b"text/plain; charset=utf-8")
+					return b"nu exista"
+				request.setHeader(b"content-type", b"image/png" if nume.endswith(".png") else b"font/ttf")
+				request.setHeader(b"cache-control", b"public, max-age=604800")
+				return date
+
+			if not pe_fir:
+				return pregateste(_citesteFont(nume))
+			from twisted.internet.threads import deferToThread
+			from twisted.web.server import NOT_DONE_YET
+			plecat = [False]
+			request.notifyFinish().addErrback(lambda _eroare: plecat.__setitem__(0, True))
+
+			def gata(date):
+				if plecat[0] or getattr(request, "finished", False):
+					return
+				date = pregateste(date)
+				request.setHeader(b"content-length", str(len(date)).encode("ascii"))
+				if getattr(request, "method", b"GET") != b"HEAD":
+					request.write(date)
+				request.finish()
+
+			def cazut(eroare):
+				_jurnal("citirea pictogramei: %s" % eroare.type.__name__)
+				gata(None)
+
+			deferToThread(_citesteFont, nume).addCallback(gata).addErrback(cazut)
+			return NOT_DONE_YET
 
 	return CadruResource()
 

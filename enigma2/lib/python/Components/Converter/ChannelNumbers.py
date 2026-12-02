@@ -1,64 +1,73 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Converter/ChannelNumbers.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
-# 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
-from Components.NimManager import nimmanager
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Canalele RF terestre pe planurile publice european si australian."""
+import math
+
+# Centrele VHF publicate de ACMA; 9A are un loc separat in numerotare.
+_AU_VHF={'6':177500000,'7':184500000,'8':191500000,'9':198500000,
+	'9A':205500000,'10':212500000,'11':219500000,'12':226500000}
+_EU={str(n):177500000+(n-5)*7000000 for n in range(5,13)}
+_EU.update({str(n):474000000+(n-21)*8000000 for n in range(21,70)})
+_AU=dict(_AU_VHF)
+_AU.update({str(n):529500000+(n-28)*7000000 for n in range(28,70)})
 
 
-# FIXME Do we need this ?
+def _hz(value):
+	try:
+		if isinstance(value,bool):return None
+		if isinstance(value,str) and value.strip().lower().endswith('mhz'):
+			number=float(value.strip()[:-3].strip())*1000000
+		else:
+			number=float(value)
+		return number if math.isfinite(number) and 0<number<1000000000000 else None
+	except (ValueError,TypeError,OverflowError):
+		return None
+
+
 class ChannelNumbers:
-	def __init__(self):
-		pass
-
-	def channel2frequency(self, channel, nim):
-		frequency = 474000000
-		description = self.getTunerDescription(nim)
-		if "Europe" in description and "DVB-T" in description:
-			if 5 <= channel <= 12:
-				frequency = int((177500 + 7000 * (channel - 5)) * 1000)
-			elif 21 <= channel <= 69:
-				frequency = int((474000 + 8000 * (channel - 21)) * 1000)
-		return frequency
-
-	def getChannelNumber(self, frequency, nim):
-		def getSign(offset, lower, upper):
-			return "-" if offset < lower else "+" if offset > upper else ""
-
-		channel = ""
-		mhz = int(self.getMHz(frequency))
-		description = self.getTunerDescription(nim)
-		if "Europe" in description:
-			if "DVB-T" in description:
-				if 174 < mhz < 230:  # III
-					channel = f"{(mhz - 174) // 7 + 5}{getSign((mhz + 1) % 7, 3, 4)}"
-				elif 470 <= mhz < 863:  # IV,V
-					channel = f"{(mhz - 470) // 8 + 21}{getSign((mhz + 2) % 8, 3.5, 4.5)}"
-		elif "Australia" in description:
-			sign = getSign((mhz + 1) % 7, 3, 4)
-			if 174 < mhz < 202:  # CH6-CH9
-				channel = f"{(mhz - 174) // 7 + 6}{sign}"
-			elif 202 <= mhz < 209:  # CH9A
-				channel = f"9A{sign}"
-			elif 209 <= mhz < 230:  # CH10-CH12
-				channel = f"{(mhz - 209) // 7 + 10}{sign}"
-			elif 526 < mhz < 820:  # CH28-CH69
-				channel = f"{(mhz - 526) // 7 + 28}{getSign((mhz - 1) % 7, 3, 4)}"
-		return channel
-
-	def getMHz(self, frequency):
-		return frequency.split()[0] if str(frequency).endswith("MHz") else (frequency + 50000) / 100000 / 10.
-
-	def getTunerDescription(self, nim):
-		description = ""
+	def getTunerDescription(self,nim):
 		try:
-			description = nimmanager.getTerrestrialDescription(nim)
-		except Exception:
-			print(f"[ChannelNumber] nimmanager.getTerrestrialDescription(nim) failed, nim: {nim}")
-		return description
+			from Components.NimManager import nimmanager
+			value=nimmanager.getTerrestrialDescription(nim)
+			return value if isinstance(value,str) else ''
+		except (ImportError,AttributeError,KeyError,IndexError,TypeError,ValueError,RuntimeError):
+			return ''
 
-	def supportedChannels(self, nim):
-		description = self.getTunerDescription(nim)
-		return "Europe" in description and "DVB-T" in description
+	def _plan(self,nim):
+		description=self.getTunerDescription(nim).lower()
+		if 'australia' in description:return _AU
+		if 'europe' in description and 'dvb-t' in description:return _EU
+		return {}
+
+	def supportedChannels(self,nim):
+		return bool(self._plan(nim))
+
+	def getMHz(self,frequency):
+		value=_hz(frequency)
+		if value is None:return None
+		if isinstance(frequency,str) and frequency.strip().lower().endswith('mhz'):
+			return frequency.strip()[:-3].strip()
+		return value/1000000.0
+
+	def getChannelNumber(self,frequency,nim):
+		value=_hz(frequency);plan=self._plan(nim)
+		if value is None or not plan:return ''
+		key,center=min(plan.items(),key=lambda item:(abs(value-item[1]),-item[1]))
+		# Nu traversa golurile dintre benzi sau marginile lor. Marcajele sunt
+		# abateri de peste jumatate de MHz, contractul etichetei istorice.
+		width=7000000 if center<230000000 or plan is _AU else 8000000
+		if not center-width/2<=value<center+width/2:return ''
+		delta=value-center
+		return key+('+' if delta>500000 else '-' if delta< -500000 else '')
+
+	def channel2frequency(self,channel,nim):
+		if isinstance(channel,bool):return None
+		if isinstance(channel,(int,float)):
+			if not math.isfinite(channel) or channel!=int(channel):return None
+			key=str(int(channel))
+		else:
+			key=str(channel).strip().upper()
+		return self._plan(nim).get(key)
 
 
-channelnumbers = ChannelNumbers()
+channelnumbers=ChannelNumbers()

@@ -11,7 +11,7 @@
 # O singura lista, folosita de:
 #   - Screens/HdsStartWizard.py, pagina 2 (titlul() in FeatureTitle, text() in FeatureText);
 #   - Screens/Information.py, HdsAbout ("Despre imagine"), cu randuriContact();
-#   - interfata web, /informatii/despre: HdsWebControl/informatii_web.py ia textul chiar din HdsAbout.populate, deci
+#   - interfata web, /information/about: HdsWebControl/informatii_web.py ia textul chiar din HdsAbout.populate, deci
 #     aceeasi lista si acelasi contact, fara cod separat.
 #
 # Fiecare functie are dovada:

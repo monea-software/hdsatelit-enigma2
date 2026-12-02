@@ -6,7 +6,7 @@
 #
 # Codul de 6 cifre aratat pe televizor si scris in browser s-a scos de tot. In casa interfata web merge fara nimic de
 # scris. Numai cand omul si-a pus parola din reteaua de acasa (Components/HdsParolaLocala.py) si a bifat interfata web,
-# browserul scrie o data parola (plugin.py, POST /intra) si primeste aici un secret aleator (cookie HttpOnly,
+# browserul scrie o data parola (plugin.py, POST /login) si primeste aici un secret aleator (cookie HttpOnly,
 # SameSite=Strict, valabil un an, adaugaSesiune); pe disc sta DOAR amprenta lui (sha256).
 #
 # Modulul nu importa nimic din enigma2 sau Twisted, ca sa poata fi testat pe PC. Toate apelurile vin de pe firul
@@ -309,7 +309,7 @@ class Asociere(object):
 
 	# ------------------------------------------------------------------ intrarea cu parola din reteaua de acasa
 	def adaugaSesiune(self, user_agent="", adresa=""):
-		"""Un browser a scris parola buna (plugin.py, POST /intra): (secret, intrarea fara amprenta). Secretul exista in
+		"""Un browser a scris parola buna (plugin.py, POST /login): (secret, intrarea fara amprenta). Secretul exista in
 		clar numai acum, pentru cookie."""
 		with self._lacat:
 			secret = secrets.token_urlsafe(32)

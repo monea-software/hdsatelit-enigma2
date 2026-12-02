@@ -24,7 +24,7 @@
 # Rezultatele se tin VARSTA_MAXIMA_LOC secunde; cel mult un fir de citire pe loc.
 #
 # Locul inregistrarilor NOI (lista de pe televizor si pagina web, stareLocNou): aceeasi logica si aceleasi texte ca
-# ecranul „Locul înregistrărilor” si pagina /stocare (Components/HdsLocInregistrari.py: discurile conectate, „Folosește
+# ecranul „Locul înregistrărilor” si pagina /storage (Components/HdsLocInregistrari.py: discurile conectate, „Folosește
 # <disc> pentru înregistrări”, discul ales singur la prima inregistrare, intrebarea cand sunt mai multe); fara acel
 # modul, citirea de mai sus. textLocProgramare: acelasi loc, pe scurt, in raspunsul unei programari din web.
 #
@@ -559,7 +559,7 @@ def stareLocNou(din_nou=False, L=None, cale=None):
 		rez["text"] = t.get("text", "")
 		# sub lista de pe televizor e un singur rand (cu „OK deschide meniul...” dupa el): ce e de facut; explicatiile
 		# intregi (sfatul despre memoria interna, discurile rele sau necitite) sunt in ecranul „Locul înregistrărilor” si
-		# in pagina /stocare
+		# in pagina /storage
 		rez["detaliu"] = t.get("detaliu", "") if t.get("cauta") else _("Conectează un stick USB sau un hard disk extern.")
 	return rez
 

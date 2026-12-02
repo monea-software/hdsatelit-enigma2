@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsEditorCanale.py: editorul de canale, partea comuna a ecranelor de pe televizor (Screens/HdsEditorCanale*.py) si a
-# paginii web /editor-canale (Plugins/Extensions/HdsWebControl/editor_canale_web.py).
+# paginii web /channel-editor (Plugins/Extensions/HdsWebControl/editor_canale_web.py).
 #
 # SESIUNEA: o singura editare odata, a televizorului sau a unui browser (zavorul _ZAVOR). Cine vine al doilea primeste
 # Ocupat (cine, nume, de cand, cate schimbari nesalvate) si poate prelua sesiunea; sesiunea luata ridica Preluat la
@@ -313,6 +313,60 @@ def _nucleu():
 
 # ---------------------------------------------------------------- firul
 
+
+def termina_pasi(pasi):
+	"""API sincron pentru unelte si apelantii care cer rezultatul pe loc."""
+	while True:
+		try:
+			next(pasi)
+		except StopIteration as gata:
+			return gata.value
+
+
+class CitirePasi:
+	"""Citire pe firul interfetei: cel mult 256 pasi sau 8 ms, cu anulare."""
+	def __init__(self, pasi, la_gata, la_eroare, verifica=None):
+		from enigma import eTimer
+		self.pasi, self.la_gata, self.la_eroare = pasi, la_gata, la_eroare
+		self.verifica = verifica
+		self.terminat = False
+		self.ceas = eTimer()
+		self.ceas.callback.append(self._pas)
+		self.ceas.start(1, True)
+
+	def opreste(self, *args):
+		if self.terminat:
+			return
+		self.terminat = True
+		self.ceas.stop()
+		self.ceas.callback[:] = []
+		self.pasi.close()
+		self.la_gata = self.la_eroare = self.verifica = None
+
+	def _pas(self):
+		if self.terminat:
+			return
+		try:
+			if self.verifica is not None:
+				self.verifica()
+			inceput = time.monotonic()
+			for _ in range(256):
+				next(self.pasi)
+				if time.monotonic() - inceput >= 0.008:
+					break
+		except StopIteration as gata:
+			callback = self.la_gata
+			self.opreste()
+			callback(gata.value)
+			return
+		except Exception as eroare:
+			callback = self.la_eroare
+			self.opreste()
+			callback(eroare)
+			return
+		self.ceas.start(1, True)
+
+
 class _Fir(object):
 	"""functie() pe un fir; la_gata(rezultat) sau la_eroare(Eroare) pe firul enigma2 (printr-un eTimer). Fara eTimer
 	(pe PC) totul ruleaza pe loc."""
@@ -412,7 +466,7 @@ def ocupat_de():
 def _verifica_liber(cine, id_client):
 	import sys
 	r = sys.modules.get("Components.HdsReparaBuchete")
-	if r is not None and r._LUCRU is not None:
+	if r is not None and r.lucreaza():
 		raise Eroare(_t("Lista de canale se repară acum. Încearcă din nou peste câteva secunde."))
 	s = sesiune()
 	if s is None:
@@ -845,6 +899,9 @@ class Sesiune(object):
 		return rez
 
 	def _numere(self):
+		return termina_pasi(self._numere_pasi())
+
+	def _numere_pasi(self):
 		"""{id intrare: numarul de pe telecomanda} (ca zapToNumber: buchet dupa buchet, fara marcaje si dosare)."""
 		c = self._cache.get("numere")
 		if c is None:
@@ -855,12 +912,14 @@ class Sesiune(object):
 				if rad is None:
 					continue
 				for i in rad.intrari:
+					yield
 					if i.fel != "subbuchet":
 						continue
 					b = self.d.buchete.get(i.fisier)
 					if b is None:
 						continue
 					for j in b.intrari:
+						yield
 						if j.fel in ("canal", "flux", "alternative", "altul"):
 							n += 1
 							c[j.id] = n
@@ -868,11 +927,15 @@ class Sesiune(object):
 		return c
 
 	def intrari(self, buchet_id):
+		return termina_pasi(self.intrari_pasi(buchet_id))
+
+	def intrari_pasi(self, buchet_id):
 		b = self._b(buchet_id)
-		numere = self._numere()
+		numere = yield from self._numere_pasi()
 		rez = []
 		for i in b.intrari:
 			rez.append(self._info_intrare(i, numere))
+			yield
 		return rez
 
 	def _info_intrare(self, i, numere=None):
@@ -983,9 +1046,15 @@ class Sesiune(object):
 		return self._canal(s) if s is not None else None
 
 	def _toate_canalele(self):
+		return termina_pasi(self._toate_canalele_pasi())
+
+	def _toate_canalele_pasi(self):
 		cheie = (id(self.d.lamedb), self.d.lamedb.versiune_date, self._v_par)
 		if self._toate is None or self._toate[0] != cheie:
-			c = [self._canal(s) for s in self.d.lamedb.servicii.values()]
+			c = []
+			for serviciu in self.d.lamedb.servicii.values():
+				c.append(self._canal(serviciu))
+				yield
 			c.sort(key=lambda v: v.ordine)
 			self._toate = (cheie, c)
 		return self._toate[1]
@@ -994,6 +1063,15 @@ class Sesiune(object):
 		if radio is None:
 			return list(self._toate_canalele())
 		return [v for v in self._toate_canalele() if (v.tip == "radio") == bool(radio)]
+
+	def toate_pasi(self, radio=False):
+		canale = yield from self._toate_canalele_pasi()
+		rez = []
+		for v in canale:
+			if radio is None or (v.tip == "radio") == bool(radio):
+				rez.append(v)
+			yield
+		return rez
 
 	def sateliti(self, radio=False):
 		n = {}
@@ -1057,6 +1135,9 @@ class Sesiune(object):
 			if any(i.ref == ref for i in b.intrari)]
 
 	def _harta_buchete(self):
+		return termina_pasi(self._harta_buchete_pasi())
+
+	def _harta_buchete_pasi(self):
 		"""{cheie canal: [id buchet]} (fara radacini si fara buchetele nelegate, care nu se vad pe televizor: un canal
 		numai intr-un buchet nelegat e „în niciun buchet”)."""
 		c = self._cache.get("in_buchete")
@@ -1064,9 +1145,11 @@ class Sesiune(object):
 			c = {}
 			legate = self._parinti()
 			for b in self.d.buchete.values():
+				yield
 				if b.id in ("bouquets.tv", "bouquets.radio") or b.id not in legate:
 					continue
 				for i in b.intrari:
+					yield
 					k = i.cheie
 					if k:
 						l = c.setdefault(k, [])
@@ -2272,6 +2355,9 @@ class Sesiune(object):
 
 	def importa_m3u(self, text, nume, radio=False, pe_grupe=False):
 		bucati = U.citeste_m3u(text)
+		from Components import HdsImportCopii as copii
+		if copii.activ():
+			bucati = [(g, n, url) for g, n, url in bucati if not copii.explicit(g, True) and not copii.explicit(n)]
 		if not bucati:
 			raise Eroare(_t("Fișierul nu are niciun flux."))
 		if pe_grupe:
@@ -2319,6 +2405,9 @@ class Sesiune(object):
 		transponderele noi se adauga, buchetele noi se adauga, iar intr-un buchet care exista deja (acelasi fisier) se
 		adauga la sfarsit numai randurile care lipsesc (nimic din ce are omul nu se pierde)."""
 		alta = D.citeste_dosar(director, None, "/nu-exista")
+		from Components import HdsImportCopii as copii
+		if copii.activ():
+			copii.filtreaza(alta)
 		rez = {"servicii": 0, "transpondere": 0, "buchete": 0}
 		with self._in_pas(_t("Listă importată")) as pas:
 			if "lamedb" in ce and alta.lamedb.servicii:

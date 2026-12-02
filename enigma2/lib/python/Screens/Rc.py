@@ -57,13 +57,13 @@ class Rc:
 
 	def selectKey(self, key):
 		rc = self.rcs[config.misc.rcused.value]
-		if key in rc:
+		if key in rc and self["rc"].instance is not None:
 			rcpos = self["rc"].getPosition()
 			pos = rc[key]
 			selectPics = self.getSelectPic(pos)
 			selectPic = None
 			for x in selectPics[0]:
-				if x not in self.selectedKeys:
+				if x not in self.selectedKeys and self[x].instance is not None:
 					selectPic = x
 					break
 			if selectPic is not None:

@@ -65,6 +65,9 @@ class Navigation:
 	# le cheama variabila locala `simulate` spune daca e doar o verificare.
 	playServiceExtensions = []
 	recordServiceExtensions = []
+	# Fabrica optionala pentru inregistrari oferite de imagine, inaintea fabricii native.
+	# f(nav, ref, simulate) -> serviciu sau None. Simularea creeaza numai un maner rece.
+	recordServiceFactories = []
 	# playServiceUltima: f(nav, playref, event, infobar), ca extensiile, chemata ULTIMA, numai cand nicio extensie n-a
 	# schimbat referinta si n-a luat-o asincron (transmisia in browser, releele DAB+ / DVB-T2 si fluxurile 8001 cerute din
 	# retea si-au lasat deja tunerul in extensiile lor). O pune numai tunerul de rezerva din retea
@@ -147,6 +150,7 @@ class Navigation:
 			if self._tamponAmana():
 				return
 		elif i in _EV_SERVICIU_NOU:
+			self.hdsServiciuPornitLa = _monoton() if i == iPlayableService.evStart else None
 			# alt serviciu (sau niciunul): evBuffering amanat al celui vechi nu mai ajunge, iar primul al celui nou trece pe loc
 			if self._tamponAmanat:
 				self._tamponCeas.stop()
@@ -187,6 +191,13 @@ class Navigation:
 			self.hdsCazutLa = _monoton()
 		elif i in (getattr(P, "evTunedIn", None), getattr(P, "evUpdatedInfo", None), getattr(P, "evEnd", None)):
 			self.hdsCazutLa = None
+		if i == getattr(P, "evTuneFailed", None) or (getattr(self, "hdsReincercareAcordare", None) is not None and
+				i in (getattr(P, "evEnd", None), getattr(P, "evUpdatedInfo", None))):
+			try:
+				from Components.HdsReincercareAcordare import eveniment
+				eveniment(self, i)
+			except Exception as e:
+				print("[Navigation] recuperarea acordarii:", e)
 		m = _masura
 		# un plugin extern cazut intr-un ascultator nu mai opreste ceilalti ascultatori (HdsPluginExtern.ascultatorCazut)
 		if m is not None and m.activ():
@@ -542,6 +553,20 @@ class Navigation:
 		if ref:
 			if ref.flags & eServiceReference.isGroup:
 				ref = self.celMaiBunDinGrup(ref, eServiceReference(), simulate, True)
+			for factory in tuple(getattr(Navigation, "recordServiceFactories", ())):
+				try:
+					service = factory(self, ref, simulate) if ref else None
+				except Exception as error:
+					print("[Navigation] fabrica de inregistrare a esuat: %s" % type(error).__name__)
+					continue
+				if service is not None:
+					if not hasattr(self, "_hdsRecordServices"):
+						from weakref import WeakSet
+						self._hdsRecordServices = WeakSet()
+					self._hdsRecordServices.add(service)
+					if simulate:
+						_simulate.noteaza(True)
+					return service
 			if ref and Navigation.recordServiceExtensions:
 				ref = self._extensiiInregistrare(ref, simulate)
 			service = ref and self.pnav and self.pnav.recordService(ref, simulate)
@@ -568,11 +593,22 @@ class Navigation:
 		return ref
 
 	def stopRecordService(self, service):
+		owned = getattr(self, "_hdsRecordServices", ())
+		if any(item is service for item in owned):
+			ret = service.stop()
+			owned.discard(service)
+			return ret
 		ret = self.pnav and self.pnav.stopRecordService(service)
 		return ret
 
 	def getRecordings(self, simulate=False):
-		return self.pnav and self.pnav.getRecordings(simulate)
+		native = self.pnav and self.pnav.getRecordings(simulate)
+		owned = []
+		for service in tuple(getattr(self, "_hdsRecordServices", ())):
+			active = (service.simulated and not service.done) if simulate else service.isRunning()
+			if active:
+				owned.append(service)
+		return list(native or ()) + owned if owned else native
 
 	def getCurrentService(self):
 		if not self.currentlyPlayingService:
@@ -598,7 +634,10 @@ class Navigation:
 		return self.pnav and self.pnav.pause(p)
 
 	def shutdown(self):
+		self._hdsShuttingDown = True
 		self.RecordTimer.shutdown()
+		for service in tuple(getattr(self, "_hdsRecordServices", ())):
+			service.stop()
 		self.ServiceHandler = None
 		self.pnav = None
 

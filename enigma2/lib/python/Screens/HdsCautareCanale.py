@@ -91,7 +91,7 @@ CULORI = {
 _NIMIC = object()          # „nimic pus inca pe ecran” (vezi HdsCautareCanale._pune)
 ngettext = X.ngettext      # pluralele traduse (numele scurt, ca xgettext sa gaseasca apelurile)
 
-# filtrele pe doua coloane (Components/HdsIndexCanale.py, aceleasi si in pagina /cautare): randul k are grupul k din
+# filtrele pe doua coloane (Components/HdsIndexCanale.py, aceleasi si in pagina /search): randul k are grupul k din
 # stanga si grupul k din dreapta (dintre cele vizibile)
 COLOANA_STANGA = X.COLOANA_STANGA
 COLOANA_DREAPTA = X.COLOANA_DREAPTA
@@ -173,7 +173,7 @@ def porneste_culegator(session):
 
 def index_cu_piste(fortat=False):
 	"""Indexul cautarii cu masuratorile si cu pistele din baza (acelasi pentru ecran si pentru pagina web), facut pe
-	loc, pe firul care cheama (pentru apelantii care il vor imediat, de ex. pagina Canale; ecranul si /cautare folosesc
+	loc, pe firul care cheama (pentru apelantii care il vor imediat, de ex. pagina Canale; ecranul si /search folosesc
 	cere_index / index_pentru_web)."""
 	b = P.baza()
 	return X.incarca(X.DIRECTOR, _pozitii_feed(), masurari_curente(), fortat, piste=b.trasaturi(),
@@ -199,11 +199,11 @@ class _Pregatire(object):
 	fisiere si obiecte noi); apoi, pe firul enigma2, masuratorile si pistele (priviri peste baza unica, care se citesc
 	numai de aici) in felii de cel mult FELIE_S (Index.aplica_treptat). La sfarsit indexul intra in memorie si merge la
 	ascultatori. Indexul vechi din memorie nu se atinge cat timp se pregateste cel nou. Firul face pauze (HdsIndexCanale.Ritm)
-	numai cat nu-l asteapta nimeni: nici un ascultator, nici o cerere din pagina /cautare (grabita)."""
+	numai cat nu-l asteapta nimeni: nici un ascultator, nici o cerere din pagina /search (grabita)."""
 
 	def __init__(self, fir=None, ceas=None):
 		self.ascultatori = []
-		# 0.7.7 (EPG3): o cerere din pagina /cautare (index_pentru_web) care a gasit pregatirea in lucru; ca un ecran care
+		# 0.7.7 (EPG3): o cerere din pagina /search (index_pentru_web) care a gasit pregatirea in lucru; ca un ecran care
 		# asteapta, opreste pauzele firului (HdsIndexCanale.Ritm)
 		self.grabita = False
 		self.gata = False
@@ -214,10 +214,25 @@ class _Pregatire(object):
 		self._ceas.callback.append(self._tic)
 		t0 = _timp()
 		self._inceput = t0
-		(fir or _fir_implicit)(self._construieste)
+		self._fir = fir or _fir_implicit
+		self._fir(self._construieste)
 		self._ceas.start(40, False)
 
 	def _construieste(self):
+		# Chiar si verificarea semnaturii poate astepta discul; niciun stat al buchetelor pe interfata.
+		try:
+			if X.din_memorie() is not None:
+				sem = X.semnatura(X.DIRECTOR, self._pozitii)
+				index = X.din_memorie(sem)
+				if index is not None:
+					self._rez.update(candidat=(sem, index), gata=True)
+					return
+		except Exception as e:
+			self._rez.update(eroare=e, gata=True)
+			return
+		self._construiesteComplet()
+
+	def _construiesteComplet(self):
 		# pe fir: nimic din enigma2, nimic comun. 0.7.7 (EPG3): cu pauze (HdsIndexCanale.Ritm), ca firul enigma2 sa nu
 		# astepte lacatul Python cat se face indexul dupa pornire (INCALZIRE_MS); fara pauze cat cineva il asteapta
 		try:
@@ -239,6 +254,17 @@ class _Pregatire(object):
 					return
 				if "eroare" in self._rez:
 					raise self._rez["eroare"]
+				candidat = self._rez.get("candidat")
+				if candidat is not None:
+					self.sem, self.index = candidat
+					b = P.baza()
+					if self.index.la_zi(masurari_curente(), b.versiune, P.limba_receptor()):
+						self._rez["reutilizat"] = True
+						self._sfarsit(self.index)
+						return
+					self._rez = {}
+					self._fir(self._construiesteComplet)
+					return
 				self.sem, self.index = self._rez["index"]
 				b = P.baza()
 				self._lucru = self.index.aplica_treptat(masurari_curente(), b.trasaturi(), b.versiune,
@@ -269,9 +295,10 @@ class _Pregatire(object):
 			_pregatire[0] = None
 		if index is not None:
 			X.pune_in_memorie(self.sem, index)
-			_jurnal('index: %d canale pregatite in %.0f ms (piste stiute la %d; pauzele firului %.0f ms)' % (
-				len(index.canale), (_timp() - self._inceput) * 1000, index.canale_cu_piste(),
-				self._rez.get("pauze", 0.0) * 1000))
+			if not self._rez.get("reutilizat"):
+				_jurnal('index: %d canale pregatite in %.0f ms (piste stiute la %d; pauzele firului %.0f ms)' % (
+					len(index.canale), (_timp() - self._inceput) * 1000, index.canale_cu_piste(),
+					self._rez.get("pauze", 0.0) * 1000))
 		ascultatori, self.ascultatori = self.ascultatori, []
 		for f in ascultatori:
 			try:
@@ -298,11 +325,8 @@ def _dormi(secunde):
 
 
 def _fir_implicit(functie):
-	import threading
-	t = threading.Thread(target=functie, name="HdsCautareIndex")
-	t.daemon = True
-	t.start()
-	return t
+	import _thread
+	return _thread.start_new_thread(functie, ())
 
 
 def porneste_pregatirea(la_gata=None):
@@ -323,15 +347,11 @@ def nu_mai_astepta(la_gata):
 
 
 def cere_index(la_gata):
-	"""Indexul la zi pentru ecran: la_gata(index) pe loc daca indexul din memorie e la zi (sau fara pregatirea in
-	fundal, IN_FUNDAL = False), altfel dupa pregatirea in fundal. -> indexul vechi din memorie, de folosit pana atunci,
+	"""Indexul la zi pentru ecran: fisierele se verifica in fundal, la_gata(index) vine pe interfata dupa verificare
+	(sau pe loc cu IN_FUNDAL = False). -> indexul vechi din memorie, de folosit pana atunci,
 	sau None (niciunul inca: „Se pregătește lista de canale…”)."""
 	if not IN_FUNDAL:
 		index = index_cu_piste()
-		la_gata(index)
-		return index
-	index = index_la_zi()
-	if index is not None:
 		la_gata(index)
 		return index
 	porneste_pregatirea(la_gata)
@@ -339,13 +359,10 @@ def cere_index(la_gata):
 
 
 def index_pentru_web():
-	"""Indexul pentru pagina /cautare: cel din memorie, pe loc (la zi sau vechi, iar cel vechi porneste pregatirea unuia
+	"""Indexul pentru pagina /search: cel din memorie, pe loc (la zi sau vechi, iar cel vechi porneste pregatirea unuia
 	nou); None cat inca nu exista niciunul (pagina intreaba din nou peste putin)."""
 	if not IN_FUNDAL:
 		return index_cu_piste()
-	index = index_la_zi()
-	if index is not None:
-		return index
 	porneste_pregatirea().grabita = True
 	return X.din_memorie()
 
@@ -355,7 +372,7 @@ def _incalzeste():
 		return
 	try:
 		ceas = eTimer()
-		ceas.callback.append(lambda: index_la_zi() is None and porneste_pregatirea())
+		ceas.callback.append(porneste_pregatirea)
 		ceas.start(INCALZIRE_MS, True)
 		_ceasIncalzire.append(ceas)
 	except Exception as e:
@@ -416,7 +433,7 @@ def opreste_actualizare():
 
 
 def sari_pozitia_actualizare():
-	"""„Sari peste satelitul acesta” (tasta GALBEN pe televizor, butonul din /cautare). -> textul pozitiei lasate, sau
+	"""„Sari peste satelitul acesta” (tasta GALBEN pe televizor, butonul din /search). -> textul pozitiei lasate, sau
 	None (nicio trecere in lucru)."""
 	ecran = _actualizare['ecran']
 	if ecran is not None:

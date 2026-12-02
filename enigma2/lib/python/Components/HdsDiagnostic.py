@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsDiagnostic.py: diagnosticul pornirii. Codurile de eroare, ce se arata pe ecranul de pe televizor
-# (Screens/HdsPazaModel.py), in pagina web /paza-model (paza_model_web.py) si in textul de copiat, si o comanda pentru
+# (Screens/HdsPazaModel.py), in pagina web /protection-model (paza_model_web.py) si in textul de copiat, si o comanda pentru
 # calea de rezerva din enigma2.sh, cand interfata nu porneste.
 #
 # Ecranul apare singur numai cand pornirea nu reuseste (paza de model: alt receptor sau amprenta necitita). Cand
 # receptorul porneste normal nu se arata nimic in plus; datele raman de citit oricand in meniu (Informatii despre
-# sistem > Diagnosticul pornirii) si in interfata web (/paza-model).
+# sistem > Diagnosticul pornirii) si in interfata web (/protection-model).
 #
 # CODURILE (CODURI): stabile, un numar nu se schimba si nu se refoloseste; un caz nou primeste un numar nou. Forma: E si
 # trei cifre (incape pe afisajul din fata de patru cifre). Ultimele doua cifre spun cheia pazei de model
@@ -29,6 +29,7 @@
 
 import os
 import re
+import json
 import sys
 
 def _t(text):
@@ -100,7 +101,7 @@ TITLU_MENIU = "Diagnosticul pornirii"
 FORUM = "https://stb.hdsatelit.com/forum/"
 FORUM_SCURT = "stb.hdsatelit.com/forum"
 EMAIL = "contact@hdsatelit.com"
-PAGINA_WEB = "/paza-model"
+PAGINA_WEB = "/protection-model"
 
 # modul sigur (enigma2.sh, Components/HdsModSigur.py): semnul din RAM si pragul treptei a doua
 SEMN_MOD_SIGUR = "/tmp/hds-mod-sigur"
@@ -251,7 +252,7 @@ ETICHETE_TV = {
 	"kernel": N_("Nucleu și sistem"),
 	"partitii": N_("Partiții"),
 	"tunere": N_("Tunere"),
-	"pornire": N_("Model (încărcător)"),
+	"pornire": N_("Bootloader information"),
 }
 ORDINE_TV = ("cip", "boxtype", "model_id", "eticheta", "hw", "emmc", "kernel", "partitii")
 # valorile numai informative din amprenta (Components/HdsPazaModel.informatiiPornire, cand exista): ce spune
@@ -311,7 +312,7 @@ def randuri(v, M=None, tv=False):
 			cod = codCheie(cheie, nep[cheie])
 		elif cheie in avert:
 			stare, cod = STARE_AVERTISMENT, ""
-		elif nu_se_aplica or (cheie in ("eticheta", "model_id") and not citit):
+		elif nu_se_aplica or (cheie in ("eticheta", "model_id", "hw") and not citit and not cerut):
 			# modelul placii necitit hotaraste numai cu model_id= in reguli (atunci e in nepotriviri, E208)
 			stare, cod = STARE_INFO, ""
 		elif not citit:
@@ -322,7 +323,7 @@ def randuri(v, M=None, tv=False):
 		if v.get("partitii_informative") and cheie in ("kernel", "partitii"):
 			cerut, stare, cod = "", STARE_INFO, ""
 		if not citit:
-			citit = _t("lipsește (nu se verifică)") if cheie in ("eticheta", "model_id") else _t("nu s-a putut citi")
+			citit = _t("lipsește (nu se verifică)") if cheie in ("eticheta", "model_id", "hw") and not cerut else _t("nu s-a putut citi")
 		if cheie == "emmc" and liber:
 			citit = _t("%(marime)s, liber %(liber)d MiB") % {"marime": citit, "liber": liber[0]}
 		if tv:
@@ -457,10 +458,10 @@ def notaSlot(v):
 # locuri), plus nucleul pornit (/proc/sys/kernel/osrelease) fata de dosarele din /lib/modules ale imaginii. Se spune
 # numai pe dovada: nucleul unui singur loc cu sistemul altui singur loc, sau un nucleu pornit fara modulele lui in
 # imagine. O pornire neclara (pe care garda scrierii o opreste) nu da nimic aici. Il folosesc pagina de rezerva
-# (tools/hds-rezerva-ecran.py), raportul pornirii ratate (textComplet prin --rezerva) si pagina web /paza-model.
+# (tools/hds-rezerva-ecran.py), raportul pornirii ratate (textComplet prin --rezerva) si pagina web /protection-model.
 TEXT_AMESTEC = N_("Receptorul a pornit cu nucleul locului %(nucleu)s și cu sistemul locului %(sistem)s; locul acestui software este %(sistem)s.")
 TEXT_NUCLEU_STRAIN = N_("Nucleul pornit (%(pornit)s) nu este al acestui software (%(imagine)s), deci driverele nu se încarcă.")
-# numai unde interfata merge (pagina web /paza-model); pe pagina de rezerva meniul nu se poate deschide
+# numai unde interfata merge (pagina web /protection-model); pe pagina de rezerva meniul nu se poate deschide
 TEXT_ALEGE_LOCUL = N_("Ca să pornească normal, alege locul %(sistem)s la Meniu > Standby și repornire > Repornește în altă imagine.")
 
 
@@ -490,6 +491,18 @@ def pornireAmestecata(radacina=None, P=None):
 	nucleele pentru care imaginea are module, cand nucleul pornit nu e printre ele). Numai citire, fara montare."""
 	rez = {}
 	pornit, module = _nucleePornire(radacina)
+	try:
+		with open(os.path.join(radacina or '/', 'var/run/hds-module-actualizare.json'), encoding='utf-8') as f:
+			avertismente = json.loads(f.read(65536))
+		if isinstance(avertismente, list):
+			rez['module_actualizare'] = [x for x in avertismente[:64] if isinstance(x, dict)
+				and x.get('pornit') == pornit and isinstance(x.get('cerut'), list)
+				and all(isinstance(n, str) and re.match(r'^[0-9][A-Za-z0-9+._-]*$', n) for n in x['cerut'])
+				and pornit not in x['cerut'] and re.match(r'^kernel-module-[a-z0-9+._-]+$', x.get('modul', ''))]
+			if not rez['module_actualizare']:
+				del rez['module_actualizare']
+	except (OSError, ValueError, TypeError):
+		pass
 	if pornit and module and pornit not in module:
 		rez["pornit"], rez["imagine"] = pornit, " ".join(module)[:60]
 	try:
@@ -540,6 +553,9 @@ def datePornireAmestecata(pa):
 		rez.append("pornire_amestecata=nucleul locului %s, sistemul locului %s" % (pa["nucleu"], pa["sistem"]))
 	if pa.get("pornit") and pa.get("imagine"):
 		rez.append("nucleu_pornit=%s | module_imagine=%s" % (pa["pornit"], pa["imagine"]))
+	for x in pa.get('module_actualizare', ()):
+		rez.append('modul_actualizare=%s | nucleu_cerut=%s | nucleu_pornit=%s' %
+			(x['modul'], ','.join(x['cerut']), x['pornit']))
 	return rez
 
 
@@ -592,7 +608,7 @@ def adresaMail(v, M=None, cu_corp=True, maxim=1800):
 	return t
 
 
-def dateCheie(v, M=None, adresa=""):
+def dateCheie(v, M=None, adresa="", radacina=None):
 	"""Randurile „cheie=valoare” ale diagnosticului (aceleasi in orice limba, pentru noi): codurile, software-ul,
 	verdictul si valorile citite fata de cele cerute"""
 	M = _m(M)
@@ -618,6 +634,15 @@ def dateCheie(v, M=None, adresa=""):
 		r.append("partitii_citite=%s" % a_v.get("partitii"))
 	if reguli.get("partitions"):
 		r.append("partitii_cerute=%s" % reguli.get("partitions"))
+	gpt = a.get("gpt_runtime") or {}
+	if gpt:
+		r.append("gpt_runtime=%s" % ("confirmat" if gpt.get("runtime_verified") else "neconfirmat"))
+		for key in ("error", "disk", "kernel", "root", "subdir"):
+			if gpt.get(key):
+				r.append("gpt_%s=%s" % (key, M.curat(str(gpt[key]), 80)))
+		for part in gpt.get("partitions", []):
+			r.append("gpt_partitie=%s start=%s sectoare=%s eticheta=%s" % (
+				part["device"], part["start_sectors"], part["size_sectors"], part["label"] or "-"))
 	for cheie, nume in (("eticheta", "eticheta_bruta"), ("board_revision", "board_revision"), ("dt", "dt")):
 		if a.get(cheie):
 			r.append("%s=%s" % (nume, M.curat(a.get(cheie), 120)))
@@ -641,11 +666,22 @@ def dateCheie(v, M=None, adresa=""):
 		pass
 	if adresa:
 		r.append("adresa=%s" % adresa)
+	if reguli.get("machinebuild") in ("zgemmah82hplus", "zgemmah8se", "viper4k"):
+		try:
+			from Components.HdsAfisajDetectie import diagnostic
+			panou = diagnostic(radacina or "/")
+			r.append("panou_noduri=%s" % (" ".join(panou["nodes"]) or "-"))
+			for fb in panou["framebuffers"]:
+				r.append("panou_fb%d=bpp:%s stride:%s virtual:%s driver:%s" % (
+					fb["fb"], fb["bpp"], fb["stride"], fb.get("virtual", "-"), fb.get("driver", "-")))
+			r.append("panou_abi=neconfirmat")
+		except (ImportError, OSError) as e:
+			r.append("panou_diagnostic=%s" % type(e).__name__)
 	return r
 
 
 def textComplet(v, M=None, adresa="", jurnale_=None, radacina=None, interfata=True):
-	"""Textul de copiat (butonul Copiaza tot, /paza-model/text): titlul, codurile cu ce inseamna, pornirea amestecata
+	"""Textul de copiat (butonul Copiaza tot, /protection-model/text): titlul, codurile cu ce inseamna, pornirea amestecata
 	(pornireAmestecata; drumul din meniu numai cu `interfata`), rugamintea, apoi randurile cheie=valoare si, daca sunt
 	date, jurnalele"""
 	M = _m(M)
@@ -669,7 +705,7 @@ def textComplet(v, M=None, adresa="", jurnale_=None, radacina=None, interfata=Tr
 	if notaSlot(v):
 		r.append(notaSlot(v))
 	r.append("")
-	r.extend(dateCheie(v, M, adresa))
+	r.extend(dateCheie(v, M, adresa, radacina))
 	r.extend(datePornireAmestecata(pa))
 	for titlu_j, text_j in jurnale_ or []:
 		r.append("")

@@ -21,7 +21,7 @@
 # „se descarcă, 45%”; cand trece in alta grupa (descarcata), cursorul ramane in locul lui, pe randul de langa, nu sare
 # dupa limba.
 #
-# Datele si textele sunt in Components/HdsOcrModele.py (aceleasi in pagina web /ocr-limbi). Starea stickurilor se
+# Datele si textele sunt in Components/HdsOcrModele.py (aceleasi in pagina web /ocr-languages). Starea stickurilor se
 # citeste pe un fir; ecranul o culege dintr-un eTimer (PAS_MS). Randurile se socotesc din nou numai cand s-a schimbat
 # starea citita, generatia modelelor sau o lucrare (masurat pe x86: 0,6 ms pentru 55 de randuri), iar lista se
 # deseneaza din nou numai cand difera ceva pe ea. Descarcarea pornita de propunere (descarca=True) asteapta ca ecranul

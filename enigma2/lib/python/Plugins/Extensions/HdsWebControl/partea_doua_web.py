@@ -45,7 +45,7 @@ def rute(baza, resource, P=None):
 		def render_GET(self, request):
 			from .meniu_comun_web import pagina
 			return pagina(request, pagina_text)
-	return {b"partea-doua": Stare(), b"partea-doua-porneste": Porneste()}, Pagina()
+	return {b"part-two": Stare(), b"part-two-start": Porneste()}, Pagina()
 
 
 def pagina_text(stil, configurare):
@@ -83,7 +83,7 @@ function arata(d){
   $("porneste").disabled=trimitere || !!d.ocupat || !d.descris || (!d.montat && (!!d.legat || !(d.candidati || []).length));
   $("porneste").textContent=d.ocupat ? "Asteapta..." : (d.montat ? "Actualizeaza partea a doua" : (d.actiune_unic || "Instaleaza pe stick"));
 }
-function citeste(){cerere("/api/partea-doua").then(arata).catch(nimicNuRaspunde);}
+function citeste(){cerere("/api/part-two").then(arata).catch(nimicNuRaspunde);}
 $("porneste").addEventListener("click",function(){
   if(!ultima || $("porneste").disabled){return;}
   var q=new URLSearchParams();
@@ -95,7 +95,7 @@ $("porneste").addEventListener("click",function(){
   }
   trimitere=true;
   $("porneste").disabled=true;
-  cerere("/api/partea-doua-porneste","POST",q).then(function(d){trimitere=false;mesaj(d.message,!d.result);citeste();}).catch(function(e){trimitere=false;nimicNuRaspunde(e);citeste();});
+  cerere("/api/part-two-start","POST",q).then(function(d){trimitere=false;mesaj(d.message,!d.result);citeste();}).catch(function(e){trimitere=false;nimicNuRaspunde(e);citeste();});
 });
 citeste();setInterval(citeste,3000);
 </script></body></html>"""

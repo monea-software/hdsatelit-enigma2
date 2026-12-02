@@ -15,8 +15,9 @@ LIPSA_S = 10		# seconds the missing-key message stays on the TV
 LIPSA_DIN_NOU_S = 600.0	# and again after this long while the key is still missing (or after speech is turned on again)
 # A reader that gets no sound right after a zap is tried again: some drivers give nothing to a PES filter opened while
 # the decoder starts (ZGEMMA H8.2H Plus), and a slow internet stream may need more than the reader waits (measured:
-# 8 s to PLAYING). Pauses before each new try; after the last one the channel is left alone until the next zap.
+# 8 s to PLAYING). After the short retries, keep trying at a low rate on the same channel.
 PAUZE_REINCERCARE = (2.0, 4.0, 8.0)
+PAUZA_RECUPERARE = 60.0
 
 
 def textCurent(v):
@@ -82,7 +83,7 @@ def stare():
 		"text": textCurent(v), "motiv": v.motiv if v else "oprit",
 		"intarziere": round(v.intarziere, 1) if v else 0,
 		"indiciu": bool(v and v.lucrator and time.monotonic() - v.pornit_la < 8),
-		"proba": {"text": _proba["text"] if time.monotonic() < _proba["pana"] else "", "lucreaza": _proba["lucreaza"]}, "confidentialitate": V.confidentialitate(), "configurare": "/traducere-configurare",
+		"proba": {"text": _proba["text"] if time.monotonic() < _proba["pana"] else "", "lucreaza": _proba["lucreaza"]}, "confidentialitate": V.confidentialitate(), "configurare": "/translation-configuration",
 		"sursa": "post" if v and getattr(v, "post_activ", False) else "vorbire",
 		"chei": {c["serviciu"]: bool(c.get("cheie")) for c in cfg.get("recunoastere", [])}}, **V.stareSalvare())
 
@@ -486,8 +487,9 @@ class Legatura(object):
 			self.bifat = self.semn
 			self.opreste()
 			n = esec[1] + 1 if esec and esec[0] == canal else 1
-			if not proba and n <= len(PAUZE_REINCERCARE):
-				self.esec = (canal, n, time.monotonic() + PAUZE_REINCERCARE[n - 1])
+			if not proba:
+				pauza = PAUZE_REINCERCARE[n - 1] if n <= len(PAUZE_REINCERCARE) else PAUZA_RECUPERARE
+				self.esec = (canal, min(n, len(PAUZE_REINCERCARE) + 1), time.monotonic() + pauza)
 			else:
 				self.anulat = canal
 			self.motiv = "sunet"

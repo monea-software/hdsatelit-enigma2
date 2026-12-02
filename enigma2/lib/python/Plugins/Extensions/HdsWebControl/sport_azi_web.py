@@ -2,12 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Pagina web "Sport azi", http://hdsatelit.local/sport-azi: perechea ecranului Screens/HdsSportAzi.py (regula din
+# Pagina web "Sport azi", http://hdsatelit.local/sports-today: perechea ecranului Screens/HdsSportAzi.py (regula din
 # 24.09.2026). Aceeasi lista (meciurile, cursele si galele de azi din ghid, cu ora si canalul), acelasi filtru "numai
 # in direct"; butonul "Pe televizor" la ce a inceput. Datele: Components/HdsSportAzi.py, fara internet.
 #
-#   GET  /api/sport-azi            randurile de sport de acum pana la sfarsitul zilei
-#   POST /api/sport-azi-zap?ref=   canalul pe televizor (numai un canal din listele omului)
+#   GET  /api/sports-today            randurile de sport de acum pana la sfarsitul zilei
+#   POST /api/sports-today-zap?ref=   canalul pe televizor (numai un canal din listele omului)
 
 
 def _t(text):
@@ -68,7 +68,7 @@ def rute(baza, resource):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"sport-azi": DateResource(), b"sport-azi-zap": ZapResource()}, PaginaResource()
+	return {b"sports-today": DateResource(), b"sports-today-zap": ZapResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -147,12 +147,12 @@ function deseneaza(){
   var c=document.createElement("div");c.className="canal";c.textContent=r.ora+" - "+r.sfarsit+"  ·  "+r.canal+(r.alte.length?"  ·  "+"Și pe: "+r.alte.join(", "):"");
   m.appendChild(t);m.appendChild(c);li.appendChild(o);li.appendChild(m);
   if(r.acum){var b=document.createElement("button");b.type="button";b.textContent="Pe televizor";
-   b.addEventListener("click",async function(){try{await cere("/api/sport-azi-zap?ref="+encodeURIComponent(r.ref),true);mesaj("Canalul e pe televizor.",false);}catch(e){mesaj(eroare(e),true);}});
+   b.addEventListener("click",async function(){try{await cere("/api/sports-today-zap?ref="+encodeURIComponent(r.ref),true);mesaj("Canalul e pe televizor.",false);}catch(e){mesaj(eroare(e),true);}});
    li.appendChild(b);}
   l.appendChild(li);
  });
 }
-async function citeste(){try{R=(await cere("/api/sport-azi")).randuri;deseneaza();}catch(e){mesaj(eroare(e),true);}}
+async function citeste(){try{R=(await cere("/api/sports-today")).randuri;deseneaza();}catch(e){mesaj(eroare(e),true);}}
 el("toate").addEventListener("click",function(){DIRECT=false;deseneaza();});
 el("direct").addEventListener("click",function(){DIRECT=true;deseneaza();});
 citeste();

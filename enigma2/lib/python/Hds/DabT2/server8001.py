@@ -117,6 +117,48 @@ REF_BUNA = re.compile(r'^1:0:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:
                       r'[0-9A-Fa-f]{1,8}:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:0:?$')
 ANTET_200 = b'HTTP/1.0 200 OK\r\nConnection: Close\r\nContent-Type: video/mpeg\r\nServer: HDSatelit\r\n\r\n'
 RASPUNS_400 = b'HTTP/1.0 400 Bad Request\r\nConnection: Close\r\n\r\n'
+RASPUNS_403 = b'HTTP/1.0 403 Forbidden\r\nConnection: Close\r\n\r\n'
+
+
+def paza_browser_pornita():
+    try:
+        from Components.config import config
+        return bool(config.misc.hds_fluxuri_paza_browser.value)
+    except Exception:
+        return False
+
+
+def cerere_browser_straina(date):
+    """Fetch Metadata identifica browserul; clientii IPTV fara aceste antete raman acceptati."""
+    from urllib.parse import urlsplit
+    raw = bytes(date).replace(b'\r\n', b'\n')
+    if b'\n\n' not in raw:
+        raise ValueError('antete incomplete')
+    headers = {}
+    for line in raw.split(b'\n\n', 1)[0].split(b'\n')[1:]:
+        name, sep, value = line.partition(b':')
+        if not sep or name.strip() != name or not name:
+            raise ValueError('antet invalid')
+        key = name.lower()
+        if key in headers and key in (b'host', b'origin', b'referer', b'sec-fetch-site'):
+            raise ValueError('antet repetat')
+        headers[key] = value.strip().decode('ascii')
+    site = headers.get(b'sec-fetch-site')
+    if site is None:
+        return False
+    if site == 'cross-site':
+        return True
+    origin = headers.get(b'origin') or headers.get(b'referer')
+    if not origin:
+        return False
+    if origin == 'null':
+        return True
+    try:
+        source = urlsplit(origin)
+        target = urlsplit('http://' + headers.get(b'host', ''))
+        return source.scheme not in ('http', 'https') or not source.hostname or source.hostname != target.hostname
+    except ValueError:
+        return True
 
 
 def ref_din_cerere(date):
@@ -178,6 +220,7 @@ class Sesiune(object):
         self.conn = conn
         self.adresa = adresa
         self.ref = None
+        self.refuz_browser = False
         self.rec = None                      # numai firul principal
         self.r = None                        # capatul de citire: il inchide firul sesiunii
         self.w = None                        # capatul de scriere: il inchide firul principal, dupa rec.stop()
@@ -201,10 +244,17 @@ class Sesiune(object):
         self.conn.settimeout(TERMEN_CERERE_S)
         date = bytearray()
         while b'\r\n\r\n' not in date and b'\n\n' not in date and len(date) < 4096:
-            b = self.conn.recv(4096)
+            b = self.conn.recv(4096 - len(date))
             if not b:
                 break
             date += b
+        if paza_browser_pornita():
+            try:
+                self.refuz_browser = cerere_browser_straina(date)
+            except (ValueError, UnicodeError):
+                return None
+            if self.refuz_browser:
+                return None
         return ref_din_cerere(date)
 
     def _trimite(self, date):
@@ -287,7 +337,9 @@ class Sesiune(object):
             except (OSError, socket.error):
                 self.ref = None
             if not self.ref:
-                self._trimite(RASPUNS_400)
+                if self.refuz_browser:
+                    motiv = 'pagina straina din browser, refuzata de paza fluxului'
+                self._trimite(RASPUNS_403 if self.refuz_browser else RASPUNS_400)
                 return
             self.server.cere('porneste', self)
             if not self.pornita.wait(TERMEN_PORNIRE_S):

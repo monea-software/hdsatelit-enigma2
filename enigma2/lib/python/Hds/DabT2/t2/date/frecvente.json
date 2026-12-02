@@ -1,6 +1,6 @@
 {
  "versiune": 1,
- "actualizat": "2026-11-23",
+ "actualizat": "2026-11-29",
  "transpondere": [
   {
    "id": "p390_11760h",
@@ -771,7 +771,44 @@
      "confirmat": "2026-09-14",
      "verificat_pe_receptor": "2026-09-15",
      "stare_verificare": "fara_semnal_in_zona_testata",
-     "antena_verificare": "90 cm"
+     "antena_verificare": "90 cm",
+     "programe": [
+      {
+       "sid": 4001,
+       "tip": 1,
+       "nume": "O Kanal"
+      },
+      {
+       "sid": 4002,
+       "tip": 1,
+       "nume": "ATV"
+      },
+      {
+       "sid": 4003,
+       "tip": 1,
+       "nume": "NOVA BH"
+      },
+      {
+       "sid": 4004,
+       "tip": 1,
+       "nume": "BN TV"
+      },
+      {
+       "sid": 4005,
+       "tip": 1,
+       "nume": "O Music"
+      },
+      {
+       "sid": 4006,
+       "tip": 1,
+       "nume": "OBN"
+      },
+      {
+       "sid": 4007,
+       "tip": 1,
+       "nume": "N1"
+      }
+     ]
     }
    ]
   },

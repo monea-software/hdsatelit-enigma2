@@ -20,6 +20,7 @@
 #include <lib/service/hdsegalizator.h>
 #include <lib/service/hdsradioonline.h>
 #include <lib/service/hdshttp.h>
+#include <lib/service/hdssoftwarevideo.h>
 #include <lib/service/service.h>
 #include <lib/gdi/gpixmap.h>
 
@@ -43,6 +44,10 @@
 
 #define HTTP_TIMEOUT 15
 #define HTTP_PORNIRE 25
+/* COD3: the local relay of the separate FFmpeg process (DASH reading with retries, decoding of AVS3/H.266/AV1 slower
+   than real time) was measured on SF8008 to start in more than 15 s; the player then reconnected in a loop. */
+#define HTTP_TIMEOUT_RELEU 60
+#define HTTP_PORNIRE_RELEU 90
 
 /* the film files played here: the extension, the container and whether it carries a picture */
 static const struct
@@ -120,6 +125,8 @@ struct eServiceMP3::FirFilm
 {
 	std::mutex lacat;
 	std::condition_variable semnal;
+	/* Set by the bus sync callback before the main loop sees the error. */
+	std::atomic<bool> salturi_oprite{false};
 	GstElement *pipeline;
 	GstElement *text_sink = NULL;     /* referinta proprie pana la distrugerea cozii */
 	bool schimba_subtitrarea = false, subtitrare_in_lucru = false;
@@ -161,7 +168,7 @@ static pts_t pozitiePistaFilm(GstElement *pipeline);
    interfata poate alege alta pista, relua filmul sau opri chiar in timpul schimbarii. */
 static bool schimbaPistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f, std::unique_lock<std::mutex> &l)
 {
-	if (!f->schimba_subtitrarea || f->pauza)
+	if (!f->schimba_subtitrarea || f->pauza || f->salturi_oprite.load())
 		return false;
 	unsigned generatie = f->subtitrare_generatie;
 	l.unlock();
@@ -202,7 +209,7 @@ static bool schimbaPistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f, std::uniqu
 	l.lock();
 	f->subtitrare_in_lucru = false;
 	/* O alegere noua, saltul cerut de om sau oprirea au prioritate. */
-	if (!f->opreste && generatie == f->subtitrare_generatie && !f->salt && pozitie > 90000)
+	if (!f->opreste && !f->salturi_oprite.load() && generatie == f->subtitrare_generatie && !f->salt && pozitie > 90000)
 	{
 		f->salt = true;
 		f->salt_derulare = false;
@@ -461,6 +468,8 @@ static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 		{
 			f->salt = false;
 			f->salt_derulare = false;
+			if (f->salturi_oprite.load())
+				continue;
 			gint64 ns = f->salt_ns;
 			int fel = f->salt_fel;
 			l.unlock();
@@ -469,7 +478,7 @@ static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 			l.lock();
 			continue;
 		}
-		if (f->schimba_subtitrarea && !f->pauza)
+		if (f->schimba_subtitrarea && !f->pauza && !f->salturi_oprite.load())
 			f->semnal.wait_for(l, std::chrono::milliseconds(20));
 		else
 			f->semnal.wait(l);
@@ -672,6 +681,9 @@ eServiceFactoryMP3::eServiceFactoryMP3()
 		for (unsigned int i = 0; i < sizeof(felurileFilmelor) / sizeof(felurileFilmelor[0]); ++i)
 			extensions.push_back(felurileFilmelor[i].extensie);
 		sc->addServiceFactory(eServiceFactoryMP3::id, this, extensions);
+		// An explicit software choice survives a plugin replacing the ordinary player.
+		std::list<std::string> softwareExtensions;
+		sc->addServiceFactory(HDS_SOFTWARE_VIDEO_HANDLER, this, softwareExtensions);
 	}
 
 	m_service_info = new eStaticServiceMP3Info();
@@ -683,7 +695,10 @@ eServiceFactoryMP3::~eServiceFactoryMP3()
 	
 	eServiceCenter::getPrivInstance(sc);
 	if (sc)
+	{
 		sc->removeServiceFactory(eServiceFactoryMP3::id);
+		sc->removeServiceFactory(HDS_SOFTWARE_VIDEO_HANDLER);
+	}
 }
 
 DEFINE_REF(eServiceFactoryMP3)
@@ -1000,6 +1015,9 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 
 	eDebug("eServiceMP3::playbin uri=%s", m_sourceinfo.is_streaming ? "[stream]" : uri);
 
+	const unsigned softwareMode = static_cast<unsigned>(m_ref.getData(7));
+	const bool softwareVideo = softwareMode == HDS_SOFTWARE_VIDEO || softwareMode == HDS_SOFTWARE_VIDEO_LOW;
+	bool softwareVideoReady = false;
 	m_gst_playbin = gst_element_factory_make("playbin", "playbin");  // GST1.0: "playbin2" -> "playbin"
 	if (!m_gst_playbin)
 	{
@@ -1010,13 +1028,14 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 	{
 		if (anteteHTTP) gst_element_set_context(m_gst_playbin, anteteHTTP);
 		g_object_set (G_OBJECT (m_gst_playbin), "uri", uri, NULL);
-		int flags = 0x47; // ( GST_PLAY_FLAG_VIDEO | GST_PLAY_FLAG_AUDIO | GST_PLAY_FLAG_NATIVE_VIDEO | GST_PLAY_FLAG_TEXT );
+		int flags = softwareVideo ? 0x07 : 0x47; // ( GST_PLAY_FLAG_VIDEO | GST_PLAY_FLAG_AUDIO | GST_PLAY_FLAG_NATIVE_VIDEO | GST_PLAY_FLAG_TEXT );
 		g_object_set (G_OBJECT (m_gst_playbin), "flags", flags, NULL);
 		/* The sinks of the decoder of the receiver are set here, not left to the ranks: the registry of the receiver
 		   also has pulsesink (a higher rank, no sound server) and alsasink, and playbin could give the sound to one of
 		   them. The names keep "videosink" and "audiosink": the errors of the sinks are told apart by them
 		   (GST_MESSAGE_ERROR). Without dvbmediasink (the emulator on the PC) playbin chooses by rank, as before. */
-		GstElement *sinkImagine = gst_element_factory_make("dvbvideosink", "dvbvideosink");
+		GstElement *sinkImagine = softwareVideo ? hdsSoftwareVideoSink("dvbvideosink", softwareMode == HDS_SOFTWARE_VIDEO_LOW) : gst_element_factory_make("dvbvideosink", "dvbvideosink");
+		softwareVideoReady = sinkImagine != nullptr;
 		if (sinkImagine)
 			g_object_set (G_OBJECT (m_gst_playbin), "video-sink", sinkImagine, NULL);
 		else
@@ -1029,6 +1048,13 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 			g_object_set (G_OBJECT (m_gst_playbin), "audio-sink", sinkSunet, NULL);
 		else
 			eDebug("eServiceMP3::dvbaudiosink is missing: playbin chooses the sound sink by rank");
+	}
+	if (softwareVideo && !softwareVideoReady && m_gst_playbin)
+	{
+		gst_object_unref(m_gst_playbin);
+		m_gst_playbin = nullptr;
+		m_refuz = "componenta|video/x-hds-software|0|software video components missing";
+		m_errorInfo.error_message = "software video components missing";
 	}
 #if HAVE_HISILICON
 	/* The sinks write the file to video0 and audio0: without the memory the video driver shares with the platform
@@ -1420,10 +1446,39 @@ static std::string hdsDetaliuFlux(const GError *err, const gchar *debug)
 	return "stream-error";
 }
 
-/* the reason of a refusal, kept for sUser+15; the first one stays */
+/* m_refuz is "lipsa|audio/...|1|": only the sound has no way while a picture plays, the film goes on (the only refusal
+   a later terminal one may replace) */
+static bool refuzNeterminal(const std::string &refuz)
+{
+	if (refuz.compare(0, 12, "lipsa|audio/") != 0)
+		return false;
+	size_t p = refuz.find('|', 6);
+	return p != std::string::npos && refuz.compare(p, 3, "|1|") == 0;
+}
+
+/* the reason of a refusal, kept for sUser+15; the first one stays (a later terminal one replaces only the sound that
+   has no way next to a playing picture) */
 void eServiceMP3::refuza(const char *fel, const std::string &capuri, const std::string &text)
 {
-	if (!m_refuz.empty())
+	/* A missing audio track may leave a playable picture. All terminal refusals
+	   cancel queued jumps as well as the timer that would enqueue another one. */
+	bool terminal = strcmp(fel, "lipsa") || capuri.find("audio/") != 0 || m_n_video <= 0;
+	if (terminal)
+	{
+		if (m_streamingsrc_timeout)
+			m_streamingsrc_timeout->stop();
+		if (m_fir)
+		{
+			m_fir->salturi_oprite.store(true);
+			std::lock_guard<std::mutex> l(m_fir->lacat);
+			m_fir->salt = false;
+			m_fir->salt_derulare = false;
+			m_fir->schimba_subtitrarea = false;
+		}
+		m_pending_seek = -1;
+		trickStop();
+	}
+	if (!m_refuz.empty() && !(terminal && refuzNeterminal(m_refuz)))
 		return;
 	std::string t = text;
 	std::replace(t.begin(), t.end(), '|', '/');
@@ -1436,6 +1491,9 @@ void eServiceMP3::refuza(const char *fel, const std::string &capuri, const std::
 
 void eServiceMP3::sourceTimeout()
 {
+	/* A queued connection timeout can outlive the refusal, stop or first playback. */
+	if (m_state != stRunning || m_prerolled || (!m_refuz.empty() && !refuzNeterminal(m_refuz)))
+		return;
 	eDebug("eServiceMP3::http source timeout! issuing eof...");
 	m_event((iPlayableService*)this, evEOF);
 }
@@ -1594,7 +1652,7 @@ RESULT eServiceMP3::setSlowMotion(int ratio)
 RESULT eServiceMP3::setFastForward(int ratio)
 {
 	eDebug("eServiceMP3::setFastForward ratio=%i", ratio);
-	if (!m_gst_playbin || m_state != stRunning)
+	if (!m_gst_playbin || m_state != stRunning || (m_fir && m_fir->salturi_oprite.load()))
 		return -1;
 	if (ratio == 0 || ratio == 1)
 	{
@@ -1660,7 +1718,7 @@ RESULT eServiceMP3::setFastForward(int ratio)
    seekTo(-1)), evSOF at the beginning (it plays on from 0). */
 void eServiceMP3::trickTick()
 {
-	if (!m_currentTrickRatio || m_state != stRunning || !m_fir)
+	if (!m_currentTrickRatio || m_state != stRunning || !m_fir || m_fir->salturi_oprite.load())
 	{
 		m_trick_timer->stop();
 		return;
@@ -1696,6 +1754,8 @@ void eServiceMP3::trickTick()
 		fel |= GST_SEEK_FLAG_SNAP_BEFORE;
 	}
 	std::lock_guard<std::mutex> l(m_fir->lacat);
+	if (m_fir->salturi_oprite.load() || m_fir->opreste)
+		return;
 	m_fir->salt = true;
 	m_fir->salt_derulare = true;
 	m_fir->salt_ns = (gint64)m_trick_target * 11111LL;
@@ -1813,6 +1873,8 @@ RESULT eServiceMP3::seekToImpl(pts_t to)
 	if (!m_fir)
 		return -1;
 	std::lock_guard<std::mutex> l(m_fir->lacat);
+	if (m_fir->salturi_oprite.load() || m_fir->opreste)
+		return -1;
 	m_fir->salt = true;
 	m_fir->salt_derulare = false;
 	m_fir->salt_ns = (gint64)to * 11111LL;
@@ -1826,7 +1888,7 @@ RESULT eServiceMP3::seekTo(pts_t to)
 {
 	RESULT ret = -1;
 
-	if (!m_gst_playbin || m_state != stRunning)
+	if (!m_gst_playbin || m_state != stRunning || (m_fir && m_fir->salturi_oprite.load()))
 		return -1;
 	if (to < 0)
 	{
@@ -1890,7 +1952,7 @@ RESULT eServiceMP3::seekTo(pts_t to)
 
 RESULT eServiceMP3::seekRelative(int direction, pts_t to)
 {
-	if (!m_gst_playbin || m_state != stRunning)
+	if (!m_gst_playbin || m_state != stRunning || (m_fir && m_fir->salturi_oprite.load()))
 		return -1;
 
 	pts_t ppos;
@@ -1901,9 +1963,7 @@ RESULT eServiceMP3::seekRelative(int direction, pts_t to)
 	ppos += to * direction;
 	if (ppos < 0)
 		ppos = 0;
-	seekTo(ppos);
-
-	return 0;
+	return seekTo(ppos);
 }
 
 RESULT eServiceMP3::getPlayPosition(pts_t &pts)
@@ -1985,7 +2045,7 @@ RESULT eServiceMP3::isCurrentlySeekable()
 {
 	/* 1 = jumps, 2 = fast winding. A film file has both (winding by jumps between key frames, trickTick); a stream from
 	   the network only the jumps, each of them waits for the network. */
-	if (!m_gst_playbin || m_state != stRunning)
+	if (!m_gst_playbin || m_state != stRunning || (m_fir && m_fir->salturi_oprite.load()))
 		return 0;
 	if (m_sourceinfo.is_streaming)
 		return 1;
@@ -2989,7 +3049,11 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 			const char *fel = "eroare";
 			int eveniment = evUser+16;
 			const std::string &lipsa = m_errorInfo.missing_codec;
-			if ( err->domain == GST_STREAM_ERROR && err->code == GST_STREAM_ERROR_CODEC_NOT_FOUND )
+			/* a local film that already played and whose demuxer then failed: the file is damaged (a file that never
+			   opened keeps the old reasons below: a missing component, the negotiation, an unknown format) */
+			if (!m_sourceinfo.is_streaming && m_prerolled && err->domain == GST_STREAM_ERROR && err->code == GST_STREAM_ERROR_DEMUX)
+				fel = "stricat";
+			else if ( err->domain == GST_STREAM_ERROR && err->code == GST_STREAM_ERROR_CODEC_NOT_FOUND )
 			{
 				if ( g_strrstr(sourceName, "videosink") )
 				{
@@ -3025,7 +3089,7 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 				fel = "fisier";
 			std::string detaliu_flux = m_sourceinfo.is_streaming ? hdsDetaliuFlux(err, debug) : std::string();
 			g_free (debug);
-			bool primul = m_refuz.empty();
+			bool primul = m_refuz.empty() || refuzNeterminal(m_refuz);
 			refuza(fel, m_capuri_lipsa.empty() ? lipsa : m_capuri_lipsa,
 				m_sourceinfo.is_streaming ? detaliu_flux : std::string(err->message ? err->message : ""));
 			if ( primul )
@@ -3382,10 +3446,13 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 					{
 						/* only until the first start: HLS makes a new source for every list and segment, and a timer started after
 						   PLAYING was never stopped, so a playing channel got evEOF after 10 s */
+						const unsigned modVideo = static_cast<unsigned>(m_ref.getData(7));
+						const bool releu = modVideo == HDS_SOFTWARE_VIDEO_EXTERNAL || modVideo == HDS_SOFTWARE_VIDEO_EXTERNAL_LOW;
+						const int asteptare = releu ? HTTP_TIMEOUT_RELEU : HTTP_TIMEOUT;
 						if ( GST_STATE(m_gst_playbin) != GST_STATE_PLAYING )
-							m_streamingsrc_timeout->start(HTTP_PORNIRE*1000, true);
-						g_object_set (G_OBJECT (owner), "timeout", HTTP_TIMEOUT, NULL);
-						eDebug("eServiceMP3::GST_STREAM_STATUS_TYPE_CREATE -> setting timeout on %s to %is", name, HTTP_TIMEOUT);
+							m_streamingsrc_timeout->start((releu ? HTTP_PORNIRE_RELEU : HTTP_PORNIRE)*1000, true);
+						g_object_set (G_OBJECT (owner), "timeout", asteptare, NULL);
+						eDebug("eServiceMP3::GST_STREAM_STATUS_TYPE_CREATE -> setting timeout on %s to %is", name, asteptare);
 					}
 					
 				}
@@ -3405,7 +3472,23 @@ GstBusSyncReply eServiceMP3::gstBusSyncHandler(GstBus *bus, GstMessage *message,
 	Poarta *poarta = (Poarta*)user_data;
 	std::lock_guard<std::mutex> l(poarta->lacat);
 	if (poarta->serviciu)
+	{
+		/* A demuxer that found its index broken (qtdemux: "This file is corrupt") must get no
+		   more jumps: each one reads the broken sample table again (dm920, 0.7.9). Do not wait
+		   for the main loop: fast winding can already have a jump queued on the film thread.
+		   Never take its queue lock from GStreamer. Only this error: the others reach refuza(),
+		   and some (the equalizer branch of gstBusCall) leave the film playing. */
+		if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR && poarta->serviciu->m_fir)
+		{
+			GError *err = NULL;
+			gst_message_parse_error(message, &err, NULL);
+			if (err && err->domain == GST_STREAM_ERROR && err->code == GST_STREAM_ERROR_DEMUX)
+				poarta->serviciu->m_fir->salturi_oprite.store(true);
+			if (err)
+				g_error_free(err);
+		}
 		poarta->serviciu->m_pump.send(Message(1));
+	}
 		/* wake */
 	return GST_BUS_PASS;
 }

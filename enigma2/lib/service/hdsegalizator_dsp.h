@@ -58,7 +58,8 @@
 
 namespace hdsegal
 {
-	enum { BENZI = 10, CANALE = 2, RATA = 48000 };
+	enum { BENZI = 10, CANALE = 2 };
+	static constexpr int RATA = 48000;
 
 	static const double CASTIG_MINIM_DB = -24.0;
 	static const double CASTIG_MAXIM_DB = 18.0;

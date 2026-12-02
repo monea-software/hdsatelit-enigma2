@@ -12,29 +12,29 @@
 # aratat si textele rezultatelor sunt cele ale ecranului (CamSetup.pid_de_aratat, text_rezultat, text_pas).
 # Randurile din /tmp/ecm.info nu ajung in pagina (pot avea numele si adresele cititoarelor): pagina spune numai daca
 # receptorul decripteaza acum si deschide pe televizor ecranul cu toate detaliile. Pagina nu trece spre modul (fara
-# proxy): interfetele web ale modulelor sunt pe /interfete-cam.
+# proxy): interfetele web ale modulelor sunt pe /interfaces-cam.
 # 0.2.8 (perechea butonului Albastru din ecranul de pe televizor): „Deschide pe televizor” pe
 # cardul „Pagina web a modulului” deschide interfata web a modulului care ruleaza PE TELEVIZOR, in navigatorul imaginii,
-# prin ruta navigatorului (POST /api/navigator-cam, navigator_web.py, aceeasi poarta si acelasi CSRF). Pentru butonul
+# prin ruta navigatorului (POST /api/browser-cam, navigator_web.py, aceeasi poarta si acelasi CSRF). Pentru butonul
 # din randul unui modul activ se primesc numai portul si protocolul configurate; gazda este cea din browser.
 # Utilizatorul si parola interfetei nu se citesc aici. Textele noi ale cardului se traduc (TEXTE_CAM, 13 limbi);
 # restul paginii e scris in romana, ca pana acum.
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/acces-conditionat            modulele pe feluri, cine e ales, cine ruleaza, comanda in curs / ultima
-#   GET  /api/acces-conditionat-interfete  portul si protocolul configurate ale modulelor active, citite pe un fir
+#   GET  /api/conditional-access            modulele pe feluri, cine e ales, cine ruleaza, comanda in curs / ultima
+#   GET  /api/conditional-access-interfaces  portul si protocolul configurate ale modulelor active, citite pe un fir
 #                                          0.8.0 OSC0: si fara_panou [{fel, sufix, eticheta, cale}] = modulele care ruleaza
 #                                          fara panou web pentru ca configurarea lor nu il are, si port_panou
-#   POST /api/acces-conditionat-panou?fel=<fel>&sufix=<x>   0.8.0 OSC0: [webif] adaugat in configurarea modulului
+#   POST /api/conditional-access-panel?fel=<fel>&sufix=<x>   0.8.0 OSC0: [webif] adaugat in configurarea modulului
 #                                          (HdsModuleAcces.porneste_panou_web, pe un fir); pagina il reporneste apoi cu
 #                                          acces-conditionat-comanda (cerere=reporneste)
-#   GET  /api/acces-conditionat-dosare     dosarele de setari ale tuturor modulelor, citite pe un fir
-#   POST /api/acces-conditionat-comanda?cerere=alege|porneste|opreste|reporneste&fel=<fel>[&sufix=<x>]
+#   GET  /api/conditional-access-folders     dosarele de setari ale tuturor modulelor, citite pe un fir
+#   POST /api/conditional-access-command?cerere=alege|porneste|opreste|reporneste&fel=<fel>[&sufix=<x>]
 #                                          porneste comanda si raspunde pe loc; rezultatul vine apoi prin GET; <fel> e
 #                                          numele felului asa cum il da GET (campul "fel"), citit de pe receptor
-#   GET  /acces-conditionat                pagina
-# „Deschide pe televizor” foloseste ruta meniului: POST /api/meniu-televizor?id=cam_setup|cam_info (meniu_web.py).
+#   GET  /conditional-access                pagina
+# „Deschide pe televizor” foloseste ruta meniului: POST /api/menu-tv?id=cam_setup|cam_info (meniu_web.py).
 # Rutele nu s-au schimbat la trecerea pe nume neutre; numai valoarea lui fel vine acum de pe receptor (aceeasi ca
 # inainte pe acelasi receptor), deci paginile si aplicatiile care o iau din GET merg mai departe fara redirectare.
 #
@@ -51,24 +51,24 @@
 # 0.7.7 (16.11.2026; LinuxSat 164183 #970691 si #970816): la un modul care nu ruleaza, GET da si "nepornit" {motiv, text, buton}:
 # de ce nu poate porni (Components/HdsModulNepornit.diagnosticPeEcran, aceeasi fraza ca pe televizor) si butonul
 # „Pune <modul> din feedul HD Satelit”; "inlocuire" = mersul acelei lucrari (HdsModulNepornit.stareWeb).
-#   POST /api/acces-conditionat-inlocuieste?fel=<fel>&sufix=<x>   pachetul nostru al modulului, instalat, ales si pornit
+#   POST /api/conditional-access-replace?fel=<fel>&sufix=<x>   pachetul nostru al modulului, instalat, ales si pornit
 #                                          (HdsModulNepornit.porneste, pe un fir; raspunde pe loc, mersul vine prin GET;
 #                                          0.7.7, MG4: verificarea si starea din raspuns vin din citirea modulelor de pe fir)
 # 0.7.7: GET da si "din_feed": modulele din feedurile HD Satelit care nu sunt instalate (HdsModulNepornit.dinFeed), cu
 # {pachet, fel, nume, versiune, descriere, buton}; in pagina, cate un rand sub modulele instalate ale felului, cu butonul
 # "Pune <modul> din feedul HD Satelit", ca pe televizor.
-#   POST /api/acces-conditionat-inlocuieste?fel=<fel>&pachet=<pachet>   modulul din feed (numai un pachet din "din_feed"),
+#   POST /api/conditional-access-replace?fel=<fel>&pachet=<pachet>   modulul din feed (numai un pachet din "din_feed"),
 #                                          instalat, ales si pornit (HdsModulNepornit.porneste cu pachetul)
 # 0.7.7 (MGR/PLAN-078 punctul 3): cardul cu cititoarele, clientii si jurnalul modulului care ruleaza, aceleasi randuri ca pe
 # televizor in Informatii despre decriptare (Components/HdsJurnalModul.py, din interfata web a modulului, pe receptor).
 # Spre deosebire de ecm.info (de mai sus), randurile acestea au numele cititoarelor si jurnalul modulului (fara adresele
 # cititoarelor), deci le primesc NUMAI cererile din reteaua de acasa, ca pagina modulului insusi, oricum ar intra cererea.
-#   GET  /api/acces-conditionat-jurnal     {result, modul, linii}: linii = textele ecranului (titlurile fara spatii in fata,
+#   GET  /api/conditional-access-log     {result, modul, linii}: linii = textele ecranului (titlurile fara spatii in fata,
 #                                          randurile cu doua spatii in fata), pe un fir; o citire odata
 import re
 import time
 
-ARGUMENTE = ("cerere", "fel", "sufix", "pachet")
+ARGUMENTE = ("cerere", "fel", "sufix", "pachet", "tip")
 MAX_VALOARE = 64
 # acelasi tipar ca HdsModuleAcces._SUFIX_BUN (Operatie il verifica din nou pe lista citita chiar atunci)
 _SUFIX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
@@ -88,8 +88,8 @@ ETICHETA_ALTE = N_("Servere de carduri")
 _STARE = {"pas": None, "ultima": None}
 _STEAG_WEB = [False]
 # 0.8.0: the person's own program (Components/HdsModulPropriu.py), one search or copy at a time, on a thread
-#   GET  /api/acces-conditionat-propriu            {result, candidati: [{cale, nume, marime, loc}], message}
-#   POST /api/acces-conditionat-propriu?cale=<one of candidati>   copied to /usr/<kind>s and given its start script
+#   GET  /api/conditional-access-custom            {result, candidati: [{cale, nume, marime, loc}], message}
+#   POST /api/conditional-access-custom?cale=<one of candidati>   copied to /usr/<kind>s and given its start script
 _STEAG_PROPRIU = [False]
 CALE_MAXIM = 512
 _STEAG_DOSARE = [False]
@@ -156,6 +156,10 @@ def _modul(H, E, sistem, e, N=None, citita=None):
 	m = {"sufix": e.sufix, "descriere": e.descriere or "", "ales": bool(e.ales), "ruleaza": bool(e.pids),
 		"versiune": getattr(e, "versiune", "") or ""}
 	cheie = (getattr(e, "fel", ""), e.sufix)
+	if citita is not None:
+		m['acces_local'] = citita.get('acces_local', {}).get(cheie, '')
+	elif hasattr(H, 'rand_acces_local'):
+		m['acces_local'] = H.rand_acces_local(sistem, e, _t)
 	if e.pids:
 		if citita is not None and cheie in citita.get("pid", {}):
 			pid = citita["pid"][cheie]
@@ -189,7 +193,7 @@ def _comanda(H):
 
 
 def stare(H=None, E=None, SR=None, SC=None, N=None, citita=None):
-	"""Pentru GET /api/acces-conditionat. `SR` e Components.HdsStreamRelay, `SC` Components.HdsSoftCsa, `N`
+	"""Pentru GET /api/conditional-access. `SR` e Components.HdsStreamRelay, `SC` Components.HdsSoftCsa, `N`
 	Components.HdsModulNepornit (probele dau unele false). `citita` (0.7.7): citirea modulelor facuta pe un fir
 	(Screens/CamSetup.citesteEcranul, vezi _stareDinFir); fara ea, citirea se face aici."""
 	H = _h(H)
@@ -239,7 +243,7 @@ def _dinFeed(N, feluri):
 
 
 def inlocuieste(argumente, H=None, E=None, N=None, cu_stare=True, citita=None):
-	"""POST /api/acces-conditionat-inlocuieste: „Pune <modul> din feedul HD Satelit” pentru un modul instalat care nu ruleaza
+	"""POST /api/conditional-access-replace: „Pune <modul> din feedul HD Satelit” pentru un modul instalat care nu ruleaza
 	(Components/HdsModulNepornit.porneste, pe un fir), sau, cu `pachet`, pentru un modul din feed care nu e instalat (numai un
 	pachet din lista "din_feed" de acum). Raspunde pe loc; mersul vine prin GET ("inlocuire").
 	0.7.7 (MG4): `citita` = citirea modulelor facuta pe un fir (Screens/CamSetup.citesteEcranul, prin _stareDinFir): felurile si
@@ -354,7 +358,7 @@ def _cuMesaj(rez, reusit, mesaj):
 
 
 def comanda(argumente, H=None, E=None, ceas=None, cu_stare=True, feluri_citite=None):
-	"""POST /api/acces-conditionat-comanda. Verifica cererea, porneste HdsModuleAcces.Operatie si raspunde pe loc;
+	"""POST /api/conditional-access-command. Verifica cererea, porneste HdsModuleAcces.Operatie si raspunde pe loc;
 	pasii si rezultatul (text_pas, text_rezultat) se tin aici pentru GET. Refuza cand ruleaza deja o comanda (de pe
 	televizor sau din web). Felul trebuie sa fie unul de pe receptor (HdsModuleAcces.feluri); fara fel, primul.
 	0.7.7 (IPE): `cu_stare`=False da numai result si message, fara starea modulelor: ComandaResource o adauga din citirea
@@ -437,8 +441,8 @@ def argumente(request):
 # ---------------------------------------------------------------- cheile publice (0.7.7)
 # Cardul "Cheile publice (SoftCam.Key)", perechea randului din ecranul modulelor: aceeasi lucrare si aceleasi texte, traduse pe
 # receptor (Components/HdsCheiPublice.py). Nimic nu se aduce singur, numai la butonul omului.
-#   GET  /api/acces-conditionat-chei          {in_lucru, ok, mesaj, adresa, adresa_fabrica, ultima, fisiere, texte}, din memorie
-#   POST /api/acces-conditionat-chei-cerere?cerere=adu|adresa[&adresa=<adresa>]
+#   GET  /api/conditional-access-keys          {in_lucru, ok, mesaj, adresa, adresa_fabrica, ultima, fisiere, texte}, din memorie
+#   POST /api/conditional-access-keys-request?cerere=adu|adresa[&adresa=<adresa>]
 #                                          adu: descarca acum, pe un fir (raspunde pe loc; mersul vine prin GET);
 #                                          adresa: adresa noua a omului (gol = cea din fabrica)
 # Adresa nu trece prin argumente(), care taie la MAX_VALOARE: se citeste aici, cel mult HdsCheiPublice.ADRESA_MAXIM.
@@ -465,7 +469,7 @@ def argument_lung(request, nume, maxim):
 
 
 def cerere_chei(cerere, adresa="", K=None):
-	"""POST /api/acces-conditionat-chei-cerere."""
+	"""POST /api/conditional-access-keys-request."""
 	K = _chei(K)
 	if cerere == "adu":
 		if not K.porneste():
@@ -504,6 +508,10 @@ def interfete_web(H=None):
 	except Exception:
 		return {"result": False, "interfete": [], "message": _t("Adresele interfețelor web nu s-au putut citi.")}
 	rez = {"result": True, "interfete": lista}
+	try:
+		rez["fara_dvbapi"] = M.fara_dvbapi()
+	except Exception:
+		rez["fara_dvbapi"] = []
 	# 0.8.0 OSC0: modulele care ruleaza fara panou web in configurare (o eroare aici nu strica adresele)
 	try:
 		rez["fara_panou"] = M.fara_panou_web(interfete=lista)
@@ -514,10 +522,17 @@ def interfete_web(H=None):
 
 
 def panou_web(a, H=None):
-	"""POST /api/acces-conditionat-panou (0.8.0 OSC0): panoul web adaugat in configurarea modulului (fel, sufix) care
+	"""POST /api/conditional-access-panel (0.8.0 OSC0): panoul web adaugat in configurarea modulului (fel, sufix) care
 	ruleaza fara el. Pe un fir (citeste /proc si configurarea)."""
 	M = _h(H)
 	fel, sufix = a.get("fel") or "", a.get("sufix") or ""
+	if a.get("tip") == "dvbapi":
+		for x in M.fara_dvbapi():
+			if (x.get("fel"), x.get("sufix")) == (fel, sufix):
+				ok = M.completeaza_dvbapi(x["cale"])
+				return {"result": ok, "message": _t("DVB API enabled. Restart the module to read the settings.") if ok else
+					_t("DVB API could not be enabled in %s.") % x["cale"]}
+		return {"result": False, "message": _t("Module configuration changed. Refresh the page.")}
 	x = None
 	for y in M.fara_panou_web():
 		if y.get("fel") == fel and y.get("sufix") == sufix:
@@ -539,7 +554,7 @@ def dosare_configurare(H=None):
 		return {"result": False, "dosare": []}
 
 
-# 0.7.7: GET /api/acces-conditionat citeste modulele pe un fir (Screens/CamSetup.citesteEcranul,
+# 0.7.7: GET /api/conditional-access citeste modulele pe un fir (Screens/CamSetup.citesteEcranul,
 # Components/HdsModuleAcces.CitirePeFir) si raspunde de pe firul enigma2. Pagina intreaba la 5 s, iar citirea facuta pe firul
 # enigma2 il tinea 0,3-0,4 s, si 4,8-7,4 s cat calcula alt fir Python (masurat pe receptorul de probe; HdsModuleAcces, citirea pe un fir).
 # Cererile venite cat merge o citire primesc aceeasi citire.
@@ -653,7 +668,7 @@ def modul_aratat(H, E):
 
 
 def jurnal_modul(H=None, E=None, J=None, ceas=None):
-	"""GET /api/acces-conditionat-jurnal, pe un fir: randurile cititoarelor, clientilor si jurnalului modulului care
+	"""GET /api/conditional-access-log, pe un fir: randurile cititoarelor, clientilor si jurnalului modulului care
 	ruleaza (HdsJurnalModul.randuri_text, aceleasi ca pe televizor); linii [] cand nu ruleaza niciun modul sau modulul
 	nu are interfata web din familia lui. O eroare (un proces disparut in timpul citirii) da {"result": False}."""
 	try:
@@ -700,7 +715,7 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/acces-conditionat: numai citire (0.7.7: pe un fir, _stareDinFir)."""
+		"""GET /api/conditional-access: numai citire (0.7.7: pe un fir, _stareDinFir)."""
 
 		def render_GET(self, request):
 			try:
@@ -741,7 +756,7 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class CheiResource(baza):
-		"""GET /api/acces-conditionat-chei: starea cheilor publice, din memorie."""
+		"""GET /api/conditional-access-keys: starea cheilor publice, din memorie."""
 
 		def render_GET(self, request):
 			try:
@@ -773,7 +788,7 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 			return lucru(request, lambda: interfete_web(H), _STEAG_WEB, 10)
 
 	class PanouResource(baza):
-		"""POST /api/acces-conditionat-panou (0.8.0 OSC0)."""
+		"""POST /api/conditional-access-panel (0.8.0 OSC0)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -790,7 +805,7 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PropriuResource(baza):
-		"""GET / POST /api/acces-conditionat-propriu (0.8.0): the person's own OSCam or NCam program."""
+		"""GET / POST /api/conditional-access-custom (0.8.0): the person's own OSCam or NCam program."""
 
 		def _lucreaza(self, request, cale):
 			if _STEAG_PROPRIU[0]:
@@ -828,7 +843,7 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 			return lucru(request, lambda: dosare_configurare(H), _STEAG_DOSARE, 10)
 
 	class JurnalResource(baza):
-		"""GET /api/acces-conditionat-jurnal (0.7.7): numai din reteaua de acasa, pe un fir, o citire odata."""
+		"""GET /api/conditional-access-log (0.7.7): numai din reteaua de acasa, pe un fir, o citire odata."""
 
 		def render_GET(self, request):
 			if not din_casa(request):
@@ -842,30 +857,30 @@ def rute(baza, resource, H=None, E=None, pe_fir=None):
 			return lucru(request, lambda: jurnal_modul(H, E), _STEAG_JURNAL, 15)
 
 	class PaginaResource(resource.Resource):
-		"""GET /acces-conditionat: pagina „Acces condiționat”."""
+		"""GET /conditional-access: pagina „Acces condiționat”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"acces-conditionat-chei": CheiResource(),
-		b"acces-conditionat-chei-cerere": CheiCerereResource(),
-		b"acces-conditionat": StareResource(),
-		b"acces-conditionat-comanda": ComandaResource(),
-		b"acces-conditionat-inlocuieste": InlocuiesteResource(),
-		b"acces-conditionat-interfete": InterfeteWebResource(),
-		b"acces-conditionat-panou": PanouResource(),
-		b"acces-conditionat-dosare": DosareResource(),
-		b"acces-conditionat-jurnal": JurnalResource(),
-		b"acces-conditionat-propriu": PropriuResource(),
-		b"acces-conditionat-propriu-adauga": PropriuAdaugaResource(),
+		b"conditional-access-keys": CheiResource(),
+		b"conditional-access-keys-request": CheiCerereResource(),
+		b"conditional-access": StareResource(),
+		b"conditional-access-command": ComandaResource(),
+		b"conditional-access-replace": InlocuiesteResource(),
+		b"conditional-access-interfaces": InterfeteWebResource(),
+		b"conditional-access-panel": PanouResource(),
+		b"conditional-access-folders": DosareResource(),
+		b"conditional-access-log": JurnalResource(),
+		b"conditional-access-custom": PropriuResource(),
+		b"conditional-access-custom-add": PropriuAdaugaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /ceas, /limbi, /video si /sunet."""
+	"""Aceeasi poarta ca /clock, /languages, /video si /audio."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -981,7 +996,7 @@ PAGINA = """<!DOCTYPE html>
   <section class="card ascuns" id="releu">
     <h2>Stream Relay</h2>
     <div id="releuStare"></div>
-    <div class="legaturi"><a id="releuCanale" href="/canale">Lista de canale</a><a id="releuSetari" href="/setari?id=hds_stream_relay">Setările Stream Relay</a></div>
+    <div class="legaturi"><a id="releuCanale" href="/channels">Lista de canale</a><a id="releuSetari" href="/settings?id=hds_stream_relay">Setările Stream Relay</a></div>
   </section>
   <section class="card ascuns" id="jurnalCard">
     <h2 id="jurnalTitlu"></h2>
@@ -1002,7 +1017,7 @@ PAGINA = """<!DOCTYPE html>
     <div class="butoane"><button type="button" id="camTv">__T_CAM_TV__</button></div>
     <p class="nota ascuns" id="camFara">__T_CAM_FARA__</p>
     <p class="nota">__T_CAM_TELEFON__</p>
-    <div class="legaturi"><a id="interfete" href="/interfete-cam">Interfețele web ale modulelor</a></div>
+    <div class="legaturi"><a id="interfete" href="/interfaces-cam">Interfețele web ale modulelor</a></div>
   </section>
   <p class="nota">Aceleași comenzi sunt pe televizor, în __DRUM_MENIU__.</p>
   <p class="mesaj" id="mesaj"></p>
@@ -1013,6 +1028,7 @@ var CFG = __CONFIG__;
 var D = null;
 var INTERFETE = [];
 var FARA_PANOU = [];   // 0.8.0 OSC0: modulele care ruleaza fara panou web in configurare
+var FARA_DVBAPI = [];
 var PORT_PANOU = 8888;
 var interfeteInLucru = false;
 var DOSARE = null;
@@ -1039,9 +1055,9 @@ function adresa(cale){
   if(!CFG.jeton){ return cale; }
   return cale + (cale.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(CFG.jeton);
 }
-$("interfete").href = adresa("/interfete-cam");
-$("releuCanale").href = adresa("/canale");
-$("releuSetari").href = adresa("/setari?id=hds_stream_relay");
+$("interfete").href = adresa("/interfaces-cam");
+$("releuCanale").href = adresa("/channels");
+$("releuSetari").href = adresa("/settings?id=hds_stream_relay");
 function cerere(cale, metoda, date){
   var optiuni = {method: metoda || "GET", cache: "no-store", credentials: "same-origin", headers: {}};
   if(CFG.csrf){ optiuni.headers["X-HDS-CSRF"] = CFG.csrf; }
@@ -1096,7 +1112,7 @@ function detaliuDosar(f, m){
     var cale = el(d.exista ? "a" : "span", "cale-dosar hds-derulant", d.dosar);
     cale.title = d.dosar;
     // Exploratorul merge din browser, fara jetonul panoului; din casa fara autentificare.
-    if(d.exista){ cale.href = "/fisiere?cale=" + encodeURIComponent(d.dosar); }
+    if(d.exista){ cale.href = "/files?cale=" + encodeURIComponent(d.dosar); }
     loc.appendChild(cale);
     if(!d.exista){ loc.appendChild(el("div", "hds-derulant", "Dosarul nu există încă.")); }
   } else {
@@ -1113,6 +1129,7 @@ function randModul(f, m){
   nume.appendChild(el("span", "semn" + (m.ruleaza ? " pornit" : ""), m.ruleaza ? "rulează" : "oprit"));
   stanga.appendChild(nume);
   if(m.descriere){ stanga.appendChild(el("div", "detaliu", m.descriere)); }
+  if(m.acces_local){ stanga.appendChild(el("div", "detaliu", m.acces_local)); }
   var proces = el("div", "detaliu", detaliiProces(m) + (m.ales ? " Pornește la fiecare pornire a receptorului." : ""));
   stanga.appendChild(proces);
   randuriProcese.push({fel: f.fel, sufix: m.sufix, element: proces});
@@ -1135,6 +1152,14 @@ function randModul(f, m){
     b.appendChild(buton("Pornește", "verde", f.fel, "porneste", m.sufix));
   }
   if(m.ruleaza){
+    FARA_DVBAPI.forEach(function(x){
+      if(x.fel !== f.fel || x.sufix !== m.sufix){ return; }
+      stanga.appendChild(el("div", "detaliu", x.mesaj));
+      var bd = el("button", "verde", "Enable DVB API");
+      bd.type = "button";
+      bd.addEventListener("click", function(){ pornestePanoul(f.fel, m.sufix, "dvbapi"); });
+      b.appendChild(bd);
+    });
     INTERFETE.forEach(function(i){
       if(i.fel !== f.fel || i.sufix !== m.sufix){ return; }
       var adresaWeb = adresaInterfataModul(i);
@@ -1294,7 +1319,7 @@ function arata(d){
 }
 $("camTv").addEventListener("click", function(){
   mesaj("Se deschide pe televizor...");
-  cerere("/api/navigator-cam", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); })
+  cerere("/api/browser-cam", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
 var jurnalInLucru = false, jurnalCitit = 0;
@@ -1305,7 +1330,7 @@ function citesteJurnal(){
   var generatie = paginaGeneratie;
   jurnalInLucru = true;
   jurnalCitit = Date.now();
-  cerere("/api/acces-conditionat-jurnal").then(function(d){
+  cerere("/api/conditional-access-log").then(function(d){
     if(paginaInchisa || generatie !== paginaGeneratie){ return; }
     if(d.ocupat){ return; }
     var linii = d.result ? (d.linii || []) : [];
@@ -1325,7 +1350,7 @@ function citeste(){
   citesteInterfete();
   citesteDosare();
   citesteJurnal();
-  return cerere("/api/acces-conditionat").then(function(d){
+  return cerere("/api/conditional-access").then(function(d){
     if(paginaInchisa || generatie !== paginaGeneratie){ return; }
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi modulele."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
@@ -1340,11 +1365,12 @@ function citesteInterfete(){
   if(paginaInchisa || interfeteInLucru){ return; }
   var generatie = paginaGeneratie;
   interfeteInLucru = true;
-  cerere("/api/acces-conditionat-interfete").then(function(d){
+  cerere("/api/conditional-access-interfaces").then(function(d){
     if(paginaInchisa || generatie !== paginaGeneratie){ return; }
     if(d.result){
       INTERFETE = d.interfete || [];
       FARA_PANOU = d.fara_panou || [];
+      FARA_DVBAPI = d.fara_dvbapi || [];
       if(d.port_panou){ PORT_PANOU = d.port_panou; }
       if(D){ arata(D); }
     }
@@ -1354,7 +1380,7 @@ function citesteDosare(){
   if(paginaInchisa || dosareInLucru){ return; }
   var generatie = paginaGeneratie;
   dosareInLucru = true;
-  return cerere("/api/acces-conditionat-dosare").then(function(d){
+  return cerere("/api/conditional-access-folders").then(function(d){
     if(paginaInchisa || generatie !== paginaGeneratie){ return; }
     if(d.result){ DOSARE = d.dosare || []; dosareEroare = false; }
     else if(!d.ocupat){ dosareEroare = true; }
@@ -1366,17 +1392,22 @@ function citesteDosare(){
     if(D){ arata(D); }
   });
 }
-function pornestePanoul(fel, sufix){
+function pornestePanoul(fel, sufix, tip){
   // 0.8.0 OSC0: [webif] adaugat in configurare, apoi modulul repornit (aceeasi comanda ca butonul Repornește)
   var q = new URLSearchParams();
   q.set("fel", fel); q.set("sufix", sufix);
+  if(tip){ q.set("tip", tip); }
   mesaj("Se trimite...");
-  cerere("/api/acces-conditionat-panou", "POST", q).then(function(d){
+  cerere("/api/conditional-access-panel", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     if(d.result){
-      FARA_PANOU = FARA_PANOU.filter(function(x){ return x.fel !== fel || x.sufix !== sufix; });
+      if(tip === "dvbapi"){
+        FARA_DVBAPI = FARA_DVBAPI.filter(function(x){ return x.fel !== fel || x.sufix !== sufix; });
+      } else {
+        FARA_PANOU = FARA_PANOU.filter(function(x){ return x.fel !== fel || x.sufix !== sufix; });
+      }
       if(trimitereInCurs){
-        mesaj("Panoul web e pornit pe portul " + (d.port || PORT_PANOU) + ". Apasă Repornește ca modulul să-l citească.");
+        mesaj(tip === "dvbapi" ? d.message : "Panoul web e pornit pe portul " + (d.port || PORT_PANOU) + ". Apasă Repornește ca modulul să-l citească.");
       } else {
         trimite("reporneste", fel, sufix);
       }
@@ -1390,7 +1421,7 @@ function inlocuieste(fel, sufix, pachet){
   q.set("fel", fel);
   if(pachet){ q.set("pachet", pachet); } else { q.set("sufix", sufix); }
   mesaj("Se trimite...");
-  cerere("/api/acces-conditionat-inlocuieste", "POST", q).then(function(d){
+  cerere("/api/conditional-access-replace", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     asteptInlocuire = !!d.result;
     if(d.feluri){ arata(d); }
@@ -1406,7 +1437,7 @@ function trimite(cerereNume, fel, sufix){
   q.set("cerere", cerereNume); q.set("fel", fel);
   if(sufix){ q.set("sufix", sufix); }
   mesaj("Se trimite...");
-  cerere("/api/acces-conditionat-comanda", "POST", q).then(function(d){
+  cerere("/api/conditional-access-command", "POST", q).then(function(d){
     trimitereInCurs = false;
     if(paginaInchisa || generatie !== paginaGeneratie){ return; }
     mesaj(d.message, !d.result);
@@ -1427,7 +1458,7 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-televizor]"), func
   b.addEventListener("click", function(){
     var q = new URLSearchParams(); q.set("id", b.getAttribute("data-televizor"));
     mesaj("Se deschide pe televizor...");
-    cerere("/api/meniu-televizor", "POST", q).then(function(d){ mesaj(d.message, !d.result); })
+    cerere("/api/menu-tv", "POST", q).then(function(d){ mesaj(d.message, !d.result); })
       .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
   });
 });
@@ -1460,10 +1491,10 @@ function arataChei(d){
 }
 function citesteChei(){
   cheiAstept = false;
-  cerere("/api/acces-conditionat-chei").then(arataChei).catch(function(){});
+  cerere("/api/conditional-access-keys").then(arataChei).catch(function(){});
 }
 function cerereChei(q){
-  cerere("/api/acces-conditionat-chei-cerere", "POST", q).then(function(d){
+  cerere("/api/conditional-access-keys-request", "POST", q).then(function(d){
     // adresa salvata: campul ia adresa de pe receptor; adresa refuzata ramane in camp, cu mesajul
     if(q.get("cerere") === "adresa" && d.result){ cheiAdresaAtinsa = false; }
     arataChei(d);
@@ -1492,7 +1523,7 @@ function arataPropriu(d){
     b.addEventListener("click", function(){
       b.disabled = true; propriuMesaj("Se trimite...", false);
       var q = new URLSearchParams(); q.set("cale", x.cale);
-      cerere("/api/acces-conditionat-propriu-adauga", "POST", q).then(function(r2){
+      cerere("/api/conditional-access-custom-add", "POST", q).then(function(r2){
         propriuMesaj(r2.message, !r2.result);
         if(r2.result){ l.textContent = ""; citeste(); } else { b.disabled = false; }
       }).catch(function(){ b.disabled = false; propriuMesaj("Receptorul nu răspunde.", true); });
@@ -1502,7 +1533,7 @@ function arataPropriu(d){
 }
 $("propriuCauta").addEventListener("click", function(){
   $("propriuCauta").disabled = true; propriuMesaj("Se trimite...", false);
-  cerere("/api/acces-conditionat-propriu").then(arataPropriu).catch(function(){ arataPropriu(null); });
+  cerere("/api/conditional-access-custom").then(arataPropriu).catch(function(){ arataPropriu(null); });
 });
 </script>
 </body>
@@ -1537,6 +1568,7 @@ TEXTE_PAGINA = {
 		N_("Caută"),
 	),
 	"js": (
+		N_("Enable DVB API"),
 		N_("browser deconectat"),
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Nu rulează."),

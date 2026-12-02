@@ -29,6 +29,22 @@ def _cale(radacina, cale):
 	return os.path.join(radacina, cale.lstrip('/')) if radacina and radacina != '/' else cale
 
 
+def pachetProtejat(name):
+	try:
+		from Components.HdsPluginPolicy import PROTECTED
+	except ImportError:
+		from HdsPluginPolicy import PROTECTED
+	return name in PROTECTED
+
+
+def arataPacheteImagine(radacina='/'):
+	try:
+		from Components.HdsPluginPolicy import option
+	except ImportError:
+		from HdsPluginPolicy import option
+	return option('hds_extensii_imagine', radacina)
+
+
 def pacheteImagine(radacina=''):
 	"""Pachetele puse la constructie, din acelasi manifest ca modul sigur."""
 	m = _modSigur()
@@ -79,26 +95,35 @@ ID_MENIU_REFERINTA = {
 	"video_audio": ("video_menu",),
 	"harddisk": ("rec", "timermenu"),
 	"setup": ("epg",),
+	"hds_epg": ("epg",),
 }
 
 
-# Meniul principal are numai intrarile din menu.xml: intrarile puse de extensii pe "mainmenu" (WHERE_MENU) nu apar acolo,
-# nici pe televizor, nici in web, nici in cautarea din meniu. Extensia se deschide din Extensii (plugin_selection): randul
-# ei din lista pluginurilor (WHERE_PLUGINMENU) sau, fara el, randul pachetului din Instalate, al carui OK cheama intrarea
-# de meniu a pluginului direct (Components/HdsExtensiiLucru.intrareMeniu), deci si pe cea de pe "mainmenu".
+# The same preference controls TV, web and menu search. Extensions remains available in either mode.
 MENIU_PRINCIPAL = "mainmenu"
+
+
+def pluginuriInPrincipal():
+	try:
+		from Components.config import config
+		return bool(config.usage.hds_pluginuri_meniu_principal.value)
+	except (ImportError, AttributeError, KeyError):
+		return True
 
 
 def meniuriUtilizator(plugins, menuid):
 	"""Intrarile de meniu adaugate de pluginurile omului, in ordinea lor (si cele cerute pe id-urile de referinta ale
-	meniului; o intrare data de acelasi plugin pe doua id-uri apare o singura data). Pentru meniul principal: niciuna
-	(MENIU_PRINCIPAL)."""
-	if menuid == MENIU_PRINCIPAL:
+	meniului; o intrare data de acelasi plugin pe doua id-uri apare o singura data)."""
+	if menuid == MENIU_PRINCIPAL and not pluginuriInPrincipal():
 		return []
 	from Plugins.Plugin import PluginDescriptor
+	from Components.HdsPluginPolicy import hiddenPluginPaths
+	ascunse = hiddenPluginPaths()
 	iduri = (menuid,) + ID_MENIU_REFERINTA.get(menuid, ())
 	rez = []
 	for plugin in plugins.getPlugins(PluginDescriptor.WHERE_MENU):
+		if _cheie(getattr(plugin, 'path', '')) in ascunse:
+			continue
 		if pluginImagine(getattr(plugin, 'path', '')):
 			continue
 		vazute = set()
@@ -115,5 +140,7 @@ def meniuriUtilizator(plugins, menuid):
 				if cheie in vazute:
 					continue
 				vazute.add(cheie)
+				if getattr(plugin, 'path', '').replace('\\', '/').rstrip('/').lower().endswith('/m3uiptv') and x[0] == 'IPTV':
+					x = (_("M3UIPTV settings"),) + tuple(x[1:])
 				rez.append(x)
 	return rez

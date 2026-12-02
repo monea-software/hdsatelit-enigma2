@@ -22,9 +22,12 @@ class Screen(dict, GUISkin):
 	# si iese, in loc de AttributeError (care opreste enigma2 din ceasul firului)
 	inchis = True
 	_inchis = True
+	# Dupa doClose atributele instantei dispar; raspunsurile intarziate pot verifica starea.
+	closing = True
 
 	def __init__(self, session, parent = None, mandatoryWidgets = None, enableHelp = False):
 		dict.__init__(self)
+		self.closing = False
 		self.skinName = self.__class__.__name__
 		self.session = session
 		self.parent = parent
@@ -141,6 +144,7 @@ class Screen(dict, GUISkin):
 	
 	# never call this directly - it will be called from the session!
 	def doClose(self):
+		self.closing = True
 		self.hide()
 		for x in self.onClose:
 			x()

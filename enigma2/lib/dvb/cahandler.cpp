@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 #include <mutex>
+#include <time.h>
 
 #include <lib/dvb/cahandler.h>
 #include <lib/dvb/pmt.h>
@@ -27,6 +28,21 @@
 #include <lib/base/init.h>
 #include <lib/base/init_num.h>
 #include <lib/python/python.h>
+
+namespace {
+int64_t accessNowMs()
+{
+	timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return int64_t(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+}
+}
+
+eHdsAccesEvents *eHdsAccesEvents::getInstance()
+{
+	static eHdsAccesEvents *events = new eHdsAccesEvents;
+	return events;
+}
 
 ePMTClient::ePMTClient(eDVBCAHandler *handler, int fd)
 	: parent(handler), m_fd(fd), m_in(1024), receivedLength(0), receivedData(NULL), m_protocolVersion(-1),
@@ -40,11 +56,15 @@ ePMTClient::ePMTClient(eDVBCAHandler *handler, int fd)
 	m_sn = eSocketNotifier::create(eApp, m_fd, eSocketNotifier::Read | eSocketNotifier::Priority |
 		eSocketNotifier::Error | eSocketNotifier::Hungup);
 	CONNECT(m_sn->activated, ePMTClient::notifier);
+	m_write_timeout = eTimer::create(eApp);
+	CONNECT(m_write_timeout->timeout, ePMTClient::closeClient);
 }
 
 ePMTClient::~ePMTClient()
 {
+	m_write_timeout->stop();
 	m_sn = 0;
+	eDVBCWHandler::getInstance()->removeConnection(m_fd);
 	/* only our end of the socket pair: the thread of eDVBCWHandler sees it closed and closes the softcam socket itself
 	   (closing that one from here could hit a descriptor number already reused while the thread still polls it) */
 	if (m_fd >= 0)
@@ -56,6 +76,8 @@ void ePMTClient::notifier(int what)
 {
 	if (m_closed)
 		return;
+	if (what & eSocketNotifier::Write)
+		flushOutput();
 	if (what & (eSocketNotifier::Read | eSocketNotifier::Priority))
 	{
 		char buf[4096];
@@ -79,115 +101,91 @@ void ePMTClient::notifier(int what)
 			dataAvailable();
 	}
 	if (what & (eSocketNotifier::Hungup | eSocketNotifier::Error))
-	{
-		m_closed = true;
-		m_sn->stop();
-		if (parent)
-			parent->connectionLost(this);
-	}
+		closeClient();
+}
+
+void ePMTClient::closeClient()
+{
+	if (m_closed) return;
+	m_closed = true;
+	m_write_timeout->stop();
+	m_sn->stop();
+	::shutdown(m_fd, SHUT_RDWR);
+	if (parent) parent->connectionLost(this);
 }
 
 void ePMTClient::dataAvailable()
 {
-	while (1)
+	while (!m_closed && m_in.size())
 	{
-		/* this handler might be called multiple times (by the socket notifier), till we have the complete message */
-
-		if (receivedLength < 1)
-		{
-			if (bytesAvailable() < 6) return;
-			receivedLength = readBlock((char*)receivedHeader, 1);
-			// check softcam protocol version -> version 3 starts with 0xA5
-			if ((m_protocolVersion == 3 || m_protocolVersion == -1) && receivedHeader[0] == 0xA5)
-			{
-				// Softcam protocol 3: read 4 byte msgid + first byte of tag
-				readBlock((char*)receivedHeader, 5);
-				receivedTag[0] = receivedHeader[4];
-			}
-			else if (m_protocolVersion == 3 && receivedHeader[0] != 0xA5)
-			{
-				eDebug("[ePMTClient] Error: Packet malformed! Byte %02X read instead of 0xA5 (message start) -> skip available bytes", receivedHeader[0]);
-				m_in.clear();
-				// Reset state machine after error to allow recovery
-				receivedLength = 0;
-				memset(receivedHeader, 0, 5);
-				continue; // Try to parse next packet
-			}
-			else
-				receivedTag[0] = receivedHeader[0];
-		}
-
-		if (receivedLength < 4)
-		{
-			if (bytesAvailable() < 3) return;
-			receivedLength += readBlock((char*)receivedTag + receivedLength, 4 - receivedLength);
-			if (receivedLength < 4) return;
-		}
-
-		if (receivedTag[0] == 0x40 && receivedTag[1] == 0x10 && receivedTag[2] == 0x6F && receivedTag[3] == 0x86) // DVBAPI_CA_SET_DESCR (0x40106F86)
-		{
-			if (!processCaSetDescrPacket()) return;
-		}
-		else if (receivedTag[0] == 0x40 && receivedTag[1] == 0x0C && receivedTag[2] == 0x6F && receivedTag[3] == 0x88) // DVBAPI_CA_SET_DESCR_MODE (0x400C6F88)
-		{
-			// CA_SET_DESCR_MODE packet structure (after 0xA5 + msgid + tag): adapter index (1) + ca_descr_mode (12)
-			int skipLength = 13;
-			if (bytesAvailable() < skipLength)
-				return;
-			char skipBuf[16];
-			readBlock(skipBuf, skipLength);
-		}
-		else if (receivedTag[0] == 0xFF && receivedTag[1] == 0xFF && receivedTag[2] == 0x00 && receivedTag[3] == 0x02) // DVBAPI_SERVER_INFO (0xFFFF0002)
-		{
-			if (!processServerInfoPacket()) return;
-		}
-		else if (receivedTag[0] == 0xFF && receivedTag[1] == 0xFF && receivedTag[2] == 0x00 && receivedTag[3] == 0x03) // DVBAPI_ECM_INFO (0xFFFF0003)
-		{
-			if (!processEcmInfoPacket()) return;
-		}
-		else
-		{
-			// Unknown packet type - log and skip
-			eDebug("[ePMTClient] Unknown packet tag: %02X %02X %02X %02X (msgid: %02X%02X%02X%02X) - skipping",
-				receivedTag[0], receivedTag[1], receivedTag[2], receivedTag[3],
-				receivedHeader[0], receivedHeader[1], receivedHeader[2], receivedHeader[3]);
-		}
-
+		uint8_t frame[2048];
+		int n = std::min(m_in.size(), int(sizeof(frame)));
+		m_in.peek(frame, n);
+		size_t header = 0;
+		uint32_t tag = 0;
+		int size = hdsdvbapi::frameSize(frame, n, m_protocolVersion, header, tag);
+		if (!size) return;
+		if (size < 0) { closeClient(); return; }
+		m_in.skip(header);
+		memset(receivedHeader, 0, sizeof(receivedHeader));
+		if (header == 9) memcpy(receivedHeader, frame + 1, 4);
+		receivedLength = 4;
+		if (tag == 0x40106F86) processCaSetDescrPacket();
+		else if (tag == 0xFFFF0002) processServerInfoPacket();
+		else if (tag == 0xFFFF0003) processEcmInfoPacket();
+		else m_in.skip(size - header);
 		delete[] receivedData;
 		receivedData = NULL;
 		receivedLength = 0;
-		memset(receivedHeader, 0, 5);
-		receivedTag[0] = 0;
 	}
 }
 
 int ePMTClient::writeBlock(const char *data, int len)
 {
-	int done = 0, waits = 0;
-	while (done < len && !m_closed)
+	return enqueue(data, len);
+}
+
+int ePMTClient::enqueue(const char *data, int len, uint32_t service)
+{
+	if (m_closed || len <= 0) return -1;
+	if (size_t(len) > hdsdvbapi::Output::limit - m_output_size)
 	{
-		ssize_t w = ::write(m_fd, data + done, len - done);
-		if (w > 0)
-		{
-			done += w;
-			continue;
-		}
-		if (w < 0 && errno == EINTR)
-			continue;
-		if (w < 0 && errno == EAGAIN && ++waits <= 10)
-		{
-			/* the socket pair is drained by the thread of eDVBCWHandler: wait for it a moment */
-			struct pollfd pfd;
-			pfd.fd = m_fd;
-			pfd.events = POLLOUT;
-			pfd.revents = 0;
-			poll(&pfd, 1, 50);
-			continue;
-		}
-		eDebug("[ePMTClient] write failed after %d of %d bytes (%m)", done, len);
-		break;
+		closeClient();
+		return -1;
 	}
-	return done;
+	OutputBlock block;
+	block.service = service;
+	block.bytes.append(data, len);
+	m_output.push_back(std::move(block));
+	m_output_size += len;
+	if (m_output.size() == 1) m_write_timeout->start(5000, true);
+	flushOutput();
+	return m_closed ? -1 : len; // accepted in the bounded queue, completion is signalled below
+}
+
+void ePMTClient::flushOutput()
+{
+	if (m_closed) return;
+	while (!m_output.empty())
+	{
+		auto &block = m_output.front();
+		size_t before = block.bytes.size();
+		int result = block.bytes.flush(m_fd);
+		m_output_size -= before - block.bytes.size();
+		if (block.bytes.size() < before) m_write_timeout->start(5000, true);
+		if (result < 0) { closeClient(); return; }
+		if (result > 0) break;
+		uint32_t service = block.service;
+		m_output.pop_front();
+		if (service)
+		{
+			if (parent) parent->noteCapmt(this, service);
+			eDVBCAService::notifyCapmtDelivered(service);
+		}
+	}
+	m_sn->setRequested(eSocketNotifier::Read | eSocketNotifier::Priority | eSocketNotifier::Error |
+		eSocketNotifier::Hungup | (m_output.empty() ? 0 : eSocketNotifier::Write));
+	if (m_output.empty()) m_write_timeout->stop();
 }
 
 void ePMTClient::sendClientInfo()
@@ -236,6 +234,8 @@ bool ePMTClient::processCaSetDescrPacket()
 		descr.parity = ntohl(descr.parity);
 		memcpy(&serviceId, receivedHeader, sizeof(uint32_t)); // msgid
 		serviceId = ntohl(serviceId);
+		if (descr.parity >= 2 || !eDVBCWHandler::getInstance()->acceptsCw(m_fd, serviceId))
+			return true;
 		parent->m_cw_count++;
 
 		eServiceReferenceDVB service;
@@ -245,10 +245,16 @@ bool ePMTClient::processCaSetDescrPacket()
 			eDebug("[ePMTClient] CaSetDescr: ServiceId %u, Parity %u, service %s", serviceId, descr.parity, service.toString().c_str());
 			// Get CAID from ECM_INFO (if available)
 			uint16_t caid = 0;
-			std::map<uint32_t, uint16_t>::const_iterator it = parent->m_service_caid.find(serviceId);
-			if (it != parent->m_service_caid.end())
+			std::map<uint32_t, uint16_t>::const_iterator it = m_caids.find(serviceId);
+			if (it != m_caids.end())
 				caid = it->second;
 			parent->noteCw(service);
+			auto &state = parent->m_service_state[serviceId];
+			if (state.generation != m_generation) state = eDVBCAHandler::ServiceState();
+			state.fd = m_fd; state.generation = m_generation;
+			state.cw_at = accessNowMs(); ++state.words;
+			state.caid = caid;
+			eHdsAccesEvents::getInstance()->changed();
 			parent->receivedCw(service, descr.parity, (const char*)descr.cw, caid, serviceId);
 		}
 		else
@@ -310,121 +316,40 @@ bool ePMTClient::processServerInfoPacket()
 
 bool ePMTClient::processEcmInfoPacket()
 {
-	// ECM_INFO packet structure (Protocol 3):
-	// - adapter index: 1 byte
-	// - program number: 2 bytes
-	// - caid: 2 bytes
-	// - pid: 2 bytes
-	// - provid: 4 bytes
-	// - ecmTime: 4 bytes
-	// = 15 bytes fixed part
-	// - cardsystem: 1 byte len + string
-	// - reader: 1 byte len + string
-	// - from: 1 byte len + string
-	// - protocol: 1 byte len + string
-	// - hops: 1 byte
-	// Note: serviceId is in msgid (receivedHeader[0-3])
-	int readDataLength = receivedLength - 4;
-	int fixDataLength = 15;
-	int read, pos = 0, i = 0, old_pos = 0;
-	uint32_t serviceId, providerId, ecmTime;
-	uint16_t program, caid, pid;
-	int hops = -1;
-	unsigned char cardsystem[257];
-	unsigned char reader[257];
-	unsigned char from[257];
-	unsigned char protocol[257];
-	unsigned char* dest = cardsystem;
-
-	cardsystem[0] = reader[0] = from[0] = protocol[0] = '\0';
-	if (receivedData == NULL)
+	// dataAvailable has already checked the complete frame, including all four strings.
+	uint8_t data[15];
+	if (bytesAvailable() < int(sizeof(data))) return false;
+	readBlock(reinterpret_cast<char*>(data), sizeof(data));
+	for (int i = 0; i < 4; ++i)
 	{
-		receivedData = new unsigned char[1041];
-		memset(receivedData, 0 , 1041);
+		uint8_t length;
+		readBlock(reinterpret_cast<char*>(&length), 1);
+		m_in.skip(length); // Reader/source names are neither retained nor logged.
 	}
-	if (readDataLength < fixDataLength)
+	m_in.skip(1); // hops
+	uint32_t serviceId = hdsdvbapi::word(receivedHeader);
+	uint16_t program = (uint16_t(data[1]) << 8) | data[2];
+	uint16_t caid = (uint16_t(data[3]) << 8) | data[4];
+	uint16_t pid = (uint16_t(data[5]) << 8) | data[6];
+	uint32_t provider = hdsdvbapi::word(data + 7);
+	uint32_t ms = hdsdvbapi::word(data + 11);
+	++parent->m_ecm_info_count;
+	eServiceReferenceDVB service;
+	if (m_protocolVersion == 3 && !parent->getServiceReference(service, serviceId) && service.getServiceID().get() == program)
 	{
-		if (bytesAvailable() < fixDataLength - readDataLength) return false;
-		read = readBlock((char*)receivedData + readDataLength, fixDataLength - readDataLength);
-		receivedLength += read;
-		readDataLength += read;
+		m_caids[serviceId] = caid;
+		parent->noteEcm(this, serviceId, program, caid, pid, provider, ms);
+		eDebug("[ePMTClient] ECM Info msgid %u sid %04X caid %04X pid %04X prov %06X %ums",
+			serviceId, program, caid, pid, provider, ms);
 	}
-	if (readDataLength >= fixDataLength)
-	{
-		readDataLength -= fixDataLength;
-		while (bytesAvailable())
-		{
-			// read cardsystem name, reader, from, protocol strings
-			while (pos < readDataLength && i < 4)
-			{
-				old_pos = pos + 1;
-				pos += receivedData[fixDataLength + pos] + 1; // 1 byte string len
-				i++;
-			}
-			if (pos == readDataLength && i > 0) // string i fully read
-			{
-				if (i == 1)
-					dest = cardsystem;
-				else if (i == 2)
-					dest = reader;
-				else if (i == 3)
-					dest = from;
-				else if (i == 4)
-					dest = protocol;
-
-				unsigned char* str = receivedData + fixDataLength + old_pos;
-				if (pos - old_pos > 0)
-				{
-					memcpy(dest, str, pos - old_pos);
-					dest[pos - old_pos] = '\0';
-				}
-				else
-					dest[0] = '\0';
-
-				if (i == 4)
-				{
-					read = readBlock((char*)receivedData + fixDataLength + readDataLength, 1);
-					hops = receivedData[fixDataLength + readDataLength];
-
-					// Extract fixed fields
-					memcpy(&serviceId, receivedHeader, sizeof(uint32_t)); // msgid
-					serviceId = ntohl(serviceId);
-
-					memcpy(&program, receivedData + 1, sizeof(uint16_t));
-					program = ntohs(program);
-					memcpy(&caid, receivedData + 3, sizeof(uint16_t));
-					caid = ntohs(caid);
-					memcpy(&pid, receivedData + 5, sizeof(uint16_t));
-					pid = ntohs(pid);
-					memcpy(&providerId, receivedData + 7, sizeof(uint32_t));
-					providerId = ntohl(providerId);
-					memcpy(&ecmTime, receivedData + 11, sizeof(uint32_t));
-					ecmTime = ntohl(ecmTime);
-
-					// Store CAID for this service (will be sent with next CW)
-					parent->m_service_caid[serviceId] = caid;
-					parent->m_ecm_info_count++;
-					eDebug("[ePMTClient] ECM Info msgid %u | sid %04X caid %04X pid %04X prov %06X | %ums | %s via %s hops %d", serviceId, program, caid, pid, providerId, ecmTime, reader, protocol, hops);
-
-					return true;
-				}
-			}
-
-			int bytesToRead = (pos == readDataLength) ? 1 : pos - readDataLength;
-			if (bytesAvailable() < bytesToRead) return false;
-			read = readBlock((char*)receivedData + fixDataLength + readDataLength, bytesToRead);
-			receivedLength += read;
-			readDataLength += read;
-		}
-	}
-	return false;
+	return true;
 }
 
-int ePMTClient::writeCAPMTObject(const char* capmt, int len)
+int ePMTClient::writeCAPMTObject(const char* capmt, int len, uint32_t service)
 {
 	if (m_protocolVersion == 3)
-		return writeBlock(capmt, len + 5);
-	return writeBlock(capmt + 5, len); // skip the protocol 3 header
+		return enqueue(capmt, len + 5, service);
+	return enqueue(capmt + 5, len, service); // skip the protocol 3 header
 }
 
 /*
@@ -668,6 +593,11 @@ void eDVBCAHandler::newConnection(int socket)
 
 void eDVBCAHandler::connectionLost(ePMTClient *client)
 {
+	for (auto it = m_service_state.begin(); it != m_service_state.end(); )
+		if (it->second.fd == client->fd()) it = m_service_state.erase(it);
+		else ++it;
+	eHdsAccesEvents::getInstance()->changed();
+	eHdsAccesEvents::getInstance()->lost();
 	eDebug("[eDVBCAHandler] client disconnected");
 	/* deleted from the main loop, outside the callback of its own socket notifier */
 	m_cleanup->start(0, true);
@@ -693,6 +623,8 @@ void eDVBCAHandler::cleanupClients()
 	m_protocol3_established = any;
 	if (had && !any)
 	{
+		m_cw_connection = 0;
+		m_cw_services.clear();
 		eDebug("[eDVBCAHandler] last Protocol 3 client disconnected, falling back to legacy sendCAPMT");
 		eDVBCAService::resendLegacy();
 	}
@@ -744,16 +676,20 @@ void eDVBCAHandler::writeStat()
 
 bool eDVBCAHandler::cwReceivedFor(const eServiceReferenceDVB &service) const
 {
-	return m_cw_services.count(tripletKey(service)) > 0;
+	auto id = m_service_ids.find(service);
+	if (id == m_service_ids.end()) return false;
+	auto state = m_service_state.find(id->second);
+	return state != m_service_state.end() && state->second.cw_at &&
+		accessNowMs() - state->second.cw_at < 20000;
 }
 
 void eDVBCAHandler::serverInfoReceived(ePMTClient *client)
 {
-	m_connection++;
-	m_cw_connection = 0;
+	client->setGeneration(++m_connection);
 	m_protocol3_established = true;
-	distributeCAPMT();
+	distributeCAPMT(client);
 	softcamConnected();
+	eHdsAccesEvents::getInstance()->changed();
 }
 
 uint32_t eDVBCAHandler::serviceId(const eServiceReferenceDVB &ref)
@@ -777,16 +713,16 @@ void eDVBCAHandler::capmtBuilt(eDVBCAService *service, bool isUpdate)
 	if (!m_protocol3_established)
 		return;
 	int list_management = isUpdate ? LIST_UPDATE : (eDVBCAService::numberOfBuiltServices() == 1 ? LIST_ONLY : LIST_ADD);
-	bool sent = false;
 	for (std::list<ePMTClient*>::iterator it = clients.begin(); it != clients.end(); ++it)
-		if ((*it)->ready() && service->writeCAPMTObject(*it, list_management) > 0)
-			sent = true;
-	if (sent)
-		service->notifyCapmtSent();
+		if ((*it)->ready())
+			service->writeCAPMTObject(*it, list_management);
 }
 
 void eDVBCAHandler::serviceRemoved(eDVBCAService *service)
 {
+	m_service_state.erase(service->getId());
+	eServiceReferenceDVB ref;
+	if (!getServiceReference(ref, service->getId())) m_cw_services.erase(tripletKey(ref));
 	/* the softcam stops descrambling this service (switching to a free service would leave it descrambling) */
 	if (!m_protocol3_established || service->getCAPMTVersion() < 0)
 		return;
@@ -822,9 +758,12 @@ void eDVBCAHandler::serviceGone()
 		delete *it;
 	clients.clear();
 	m_protocol3_established = false;
+	m_service_state.clear();
+	m_cw_services.clear();
+	m_cw_connection = 0;
 }
 
-void eDVBCAHandler::distributeCAPMT()
+void eDVBCAHandler::distributeCAPMT(ePMTClient *only)
 {
 	/* the list of CA PMT objects to each connected client; only services with a CA PMT built */
 	std::vector<eDVBCAService*> ready_services;
@@ -833,7 +772,7 @@ void eDVBCAHandler::distributeCAPMT()
 		return;
 	for (std::list<ePMTClient*>::iterator it = clients.begin(); it != clients.end(); ++it)
 	{
-		if (!(*it)->ready())
+		if (!(*it)->ready() || (only && *it != only))
 			continue;
 		for (size_t idx = 0; idx < ready_services.size(); ++idx)
 		{
@@ -905,8 +844,11 @@ PyObject *hdsSoftCsaStare()
 	eDVBCAHandler *h = eDVBCAHandler::getInstance();
 	bool lib = eDVBCSAEngine::isAvailable();
 	PutToDict(r, "biblioteca", (long)lib);
+	PutToDict(r, "diagnostic", 1L);
 	PutToDict(r, "receptor", (long)recorderCanDescramble());
 	PutToDict(r, "versiune", lib ? eDVBCSAEngine::getLibraryVersion().c_str() : "");
+	PutToDict(r, "cale_biblioteca", lib ? eDVBCSAEngine::getLibraryPath().c_str() : "");
+	PutToDict(r, "lot", (long)(lib ? eDVBCSAEngine::getBatchSize() : 0));
 	PutToDict(r, "client", (long)(h && h->clientConnected()));
 	PutToDict(r, "protocol", (long)(h ? h->protocolVersion() : -1));
 	std::string info = h ? h->serverInfo() : std::string();
@@ -924,6 +866,95 @@ PyObject *hdsSoftCsaStare()
 	PutToDict(r, "conexiune", (long)(h ? h->connection() : 0));
 	PutToDict(r, "dovedit", (long)(h && h->clientConnected() && h->cwProven()));
 	return r;
+}
+
+unsigned long eDVBCAHandler::cwGeneration(uint32_t id) const
+{
+	auto it = m_service_state.find(id);
+	if (it != m_service_state.end() && it->second.cw_at && accessNowMs() - it->second.cw_at < 20000 &&
+		eDVBCWHandler::getInstance()->acceptsCw(it->second.fd, id)) return it->second.generation;
+	return 0;
+}
+
+bool eDVBCAHandler::cwProven() const
+{
+	for (const auto &entry : m_service_state)
+		if (entry.second.cw_at && accessNowMs() - entry.second.cw_at < 20000) return true;
+	return false;
+}
+
+void eDVBCAHandler::noteCapmt(ePMTClient *client, uint32_t id)
+{
+	eServiceReferenceDVB ref;
+	if (getServiceReference(ref, id)) return;
+	auto &state = m_service_state[id];
+	if (state.fd != client->fd() && state.cw_at) return;
+	if (state.generation != client->generation()) state = ServiceState();
+	state.fd = client->fd(); state.generation = client->generation();
+	state.capmt_at = accessNowMs();
+	eHdsAccesEvents::getInstance()->changed();
+}
+
+void eDVBCAHandler::noteEcm(ePMTClient *client, uint32_t id, uint16_t program, uint16_t caid,
+	uint16_t pid, uint32_t provider, uint32_t ms)
+{
+	eServiceReferenceDVB ref;
+	if (client->protocolVersion() != 3 || getServiceReference(ref, id) || ref.getServiceID().get() != program)
+		return;
+	auto old = m_service_state.find(id);
+	if (old != m_service_state.end() && old->second.fd != client->fd() && old->second.cw_at)
+		return;
+	auto &state = m_service_state[id];
+	if (state.generation != client->generation()) state = ServiceState();
+	state.fd = client->fd(); state.generation = client->generation();
+	state.caid = caid; state.pid = pid; state.provider = provider;
+	state.ecm_ms = ms; state.ecm_at = accessNowMs();
+	eHdsAccesEvents::getInstance()->changed();
+}
+
+PyObject *eDVBCAHandler::serviceState(const eServiceReferenceDVB &ref) const
+{
+	ePyObject result = PyDict_New();
+	PutToDict(result, "ref", ref.toString().c_str());
+	PutToDict(result, "sid", (long)ref.getServiceID().get());
+	PutToDict(result, "tsid", (long)ref.getTransportStreamID().get());
+	PutToDict(result, "onid", (long)ref.getOriginalNetworkID().get());
+	unsigned long packets, good, bad;
+	eDVBCSASession::serviceProgress(ref, packets, good, bad);
+	PutToDict(result, "pachete", (long)packets);
+	PutToDict(result, "pes_bune", (long)good);
+	PutToDict(result, "pes_gresite", (long)bad);
+	auto id = m_service_ids.find(ref);
+	if (id != m_service_ids.end())
+	{
+		auto it = m_service_state.find(id->second);
+		if (it != m_service_state.end())
+		{
+			const auto &state = it->second;
+			PutToDict(result, "conexiune", (long)state.generation);
+			PutToDict(result, "caid", (long)state.caid);
+			PutToDict(result, "pid", (long)state.pid);
+			PutToDict(result, "provid", (long)state.provider);
+			PutToDict(result, "ecm_ms", (long)state.ecm_ms);
+			PutToDict(result, "capmt_varsta_ms", (long)(state.capmt_at ? accessNowMs() - state.capmt_at : -1));
+			PutToDict(result, "ecm_varsta_ms", (long)(state.ecm_at ? accessNowMs() - state.ecm_at : -1));
+			PutToDict(result, "cw_varsta_ms", (long)(state.cw_at ? accessNowMs() - state.cw_at : -1));
+			PutToDict(result, "cuvinte", (long)state.words);
+		}
+	}
+	return result;
+}
+
+PyObject *hdsAccesServiciu(const char *text)
+{
+	if (text && *text)
+	{
+		eServiceReference ref{std::string(text)};
+		auto handler = eDVBCAHandler::getInstance();
+		if (handler && ref.type == eServiceReference::idDVB)
+			return handler->serviceState(static_cast<const eServiceReferenceDVB&>(ref));
+	}
+	return PyDict_New();
 }
 
 int hdsSoftCsaCanal(const char *ref)

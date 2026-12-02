@@ -1,0 +1,200 @@
+From: Monea Software <build@hdsatelit.invalid>
+Subject: [PATCH] GStreamer: stop board pipelines before the receiver exits the browser
+
+Receive opreste on the existing authenticated decoder loan. Stop pipeline tasks,
+lock the board sinks at NULL and let their state transitions stop and close the
+devices. Only then acknowledge with gata. Do not wait for WebKit object finalizers
+or terminate a web process while its sinks still write to the board.
+
+Upstream-Status: Inappropriate [receiver decoder ownership]
+
+--- a/Source/WebCore/platform/gstreamer/GStreamerHdsDvbDecoder.cpp
++++ b/Source/WebCore/platform/gstreamer/GStreamerHdsDvbDecoder.cpp
+@@ -23,6 +23,7 @@
+ #if USE(GSTREAMER)
+ 
+ #include "GStreamerCommon.h"
++#include "GStreamerHdsDvbStop.h"
+ #include <errno.h>
+ #include <poll.h>
+ #include <string.h>
+@@ -67,6 +68,10 @@
+ 
+ void HdsDvbDecoder::closeLocked()
+ {
++    if (m_commandWatch) {
++        g_source_remove(m_commandWatch);
++        m_commandWatch = 0;
++    }
+     if (m_socket >= 0)
+         close(m_socket);
+     m_socket = -1;
+@@ -96,6 +101,8 @@
+ 
+ bool HdsDvbDecoder::borrowLocked()
+ {
++    if (m_stopRequested)
++        return false;
+     if (m_socket >= 0)
+         return true;
+     if (m_socketPath.isNull())
+@@ -154,6 +161,9 @@
+         return false;
+     }
+ 
++    m_command.clear();
++    m_commandWatch = g_timeout_add(100, commandReady, this);
++    sendLocked("oprire-disponibila\n");
+     GST_INFO("The receiver lent its decoder");
+     sendRectangleLocked();
+     return true;
+@@ -189,6 +199,7 @@
+     if (gstObjectHasProperty(sink, "e2-async"_s))
+         g_object_set(sink, "e2-async", TRUE, nullptr);
+ 
++    m_sinkRefs.push_back(std::make_unique<SinkWeak>(sink));
+     m_sinkCount++;
+     g_object_weak_ref(G_OBJECT(sink), sinkFinalized, this);
+     GST_DEBUG("%s created, %u board sinks", factoryName.characters(), m_sinkCount);
+@@ -201,8 +212,62 @@
+     Locker locker { decoder.m_lock };
+     if (!decoder.m_sinkCount)
+         return;
+-    if (!--decoder.m_sinkCount)
++    if (!--decoder.m_sinkCount) {
++        decoder.m_sinkRefs.clear();
+         decoder.giveBackLocked();
++    }
++}
++
++
++gboolean HdsDvbDecoder::commandReady(gpointer data)
++{
++    return static_cast<HdsDvbDecoder*>(data)->readCommand();
++}
++
++gboolean HdsDvbDecoder::readCommand()
++{
++    std::vector<GstElement*> sinks;
++    {
++        Locker locker { m_lock };
++        char buffer[64];
++        auto count = recv(m_socket, buffer, sizeof(buffer), MSG_DONTWAIT);
++        if (count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
++            return G_SOURCE_CONTINUE;
++        if (count <= 0) {
++            m_commandWatch = 0;
++            return G_SOURCE_REMOVE;
++        }
++        m_command.append(buffer, count);
++        if (m_command.size() > 64) {
++            GST_WARNING("Decoder command too long");
++            m_commandWatch = 0;
++            return G_SOURCE_REMOVE;
++        }
++        if (m_command.find('\n') == std::string::npos)
++            return G_SOURCE_CONTINUE;
++        if (m_command != "opreste\n") {
++            GST_WARNING("Unknown decoder command");
++            m_command.clear();
++            return G_SOURCE_CONTINUE;
++        }
++        m_stopRequested = true;
++        m_commandWatch = 0;
++        for (const auto& weak : m_sinkRefs) {
++            if (auto* sink = g_weak_ref_get(&weak->ref))
++                sinks.push_back(GST_ELEMENT(sink));
++        }
++    }
++    // State transitions can finalize elements. Never hold the decoder lock around them.
++    bool stopped = hdsStopBoardPipelines(sinks);
++    for (auto* sink : sinks)
++        gst_object_unref(sink);
++    if (stopped) {
++        Locker locker { m_lock };
++        giveBackLocked();
++        GST_INFO("Board pipelines stopped before exit");
++    } else
++        GST_WARNING("Board pipeline did not reach NULL; decoder loan kept");
++    return G_SOURCE_REMOVE;
+ }
+ 
+ void HdsDvbDecoder::sendRectangleLocked()
+--- a/Source/WebCore/platform/gstreamer/GStreamerHdsDvbDecoder.h
++++ b/Source/WebCore/platform/gstreamer/GStreamerHdsDvbDecoder.h
+@@ -24,6 +24,9 @@
+ #include "IntRect.h"
+ #include <gst/gst.h>
+ #include <optional>
++#include <memory>
++#include <string>
++#include <vector>
+ #include <wtf/Forward.h>
+ #include <wtf/Lock.h>
+ #include <wtf/Noncopyable.h>
+@@ -65,6 +68,17 @@
+     void sendRectangleLocked();
+     void closeLocked();
+     static void sinkFinalized(gpointer, GObject*);
++    static gboolean commandReady(gpointer);
++    gboolean readCommand();
++    struct SinkWeak {
++        explicit SinkWeak(GstElement* sink) { g_weak_ref_init(&ref, G_OBJECT(sink)); }
++        ~SinkWeak() { g_weak_ref_clear(&ref); }
++        GWeakRef ref;
++    };
++    std::vector<std::unique_ptr<SinkWeak>> m_sinkRefs;
++    std::string m_command;
++    guint m_commandWatch { 0 };
++    bool m_stopRequested { false };
+ 
+     CString m_socketPath;
+     Lock m_lock;
+--- /dev/null
++++ b/Source/WebCore/platform/gstreamer/GStreamerHdsDvbStop.h
+@@ -0,0 +1,45 @@
++/* Copyright (C) 2026 moneasoftware.com & hdsatelit.com
++ * SPDX-License-Identifier: LGPL-2.0-or-later
++ */
++#pragma once
++#include <gst/gst.h>
++#include <vector>
++
++namespace WebCore {
++// Keep board sinks locked at NULL: a page timer must not reopen them after the loan is returned.
++// The caller holds a strong reference to every sink until this function returns.
++inline bool hdsStopBoardPipelines(const std::vector<GstElement*>& sinks)
++{
++    std::vector<GstElement*> roots;
++    for (auto* sink : sinks) {
++        GstObject* root = GST_OBJECT(gst_object_ref(sink));
++        while (GstObject* parent = gst_object_get_parent(root)) {
++            gst_object_unref(root);
++            root = parent;
++        }
++        if (GST_IS_ELEMENT(root))
++            roots.push_back(GST_ELEMENT(root));
++        else
++            gst_object_unref(root);
++
++    }
++    bool stopped = true;
++    // Stop streaming tasks first, then lock and stop the sinks. The sink's own
++    // state transition performs VIDEO_STOP, restores DEMUX and closes its descriptor.
++    for (auto* root : roots) {
++        if (gst_element_set_state(root, GST_STATE_NULL) == GST_STATE_CHANGE_FAILURE)
++            stopped = false;
++        gst_object_unref(root);
++    }
++    for (auto* sink : sinks) {
++        gst_element_set_locked_state(sink, TRUE);
++        GstState state = GST_STATE_VOID_PENDING;
++        auto result = gst_element_set_state(sink, GST_STATE_NULL);
++        if (result == GST_STATE_CHANGE_FAILURE
++            || gst_element_get_state(sink, &state, nullptr, 2 * GST_SECOND) == GST_STATE_CHANGE_FAILURE
++            || state != GST_STATE_NULL)
++            stopped = false;
++    }
++    return stopped;
++}
++} // namespace WebCore

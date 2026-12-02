@@ -15,10 +15,10 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/sunet                                      setarile, televizorul, ce se trimite acum si de ce
-#   POST /api/sunet-seteaza?iesire=auto|manual&ac3=da|nu&dts=da|nu&pista=da|nu&dts_ac3=da|nu
+#   GET  /api/audio                                      setarile, televizorul, ce se trimite acum si de ce
+#   POST /api/audio-set?iesire=auto|manual&ac3=da|nu&dts=da|nu&pista=da|nu&dts_ac3=da|nu
 #                                                        oricare dintre ele; toate verificate inainte de orice schimbare
-#   GET  /sunet                                          pagina
+#   GET  /audio                                          pagina
 # ac3 / dts sunt setarile pentru Manual („da” = downmix, stereo). Trimise cand iesirea e pe Automat si fara iesire=,
 # trec iesirea pe Manual, ca schimbarea lor de pe televizor; cu iesire= in aceeasi cerere se tin minte fara sa atinga
 # driverul (HdsSunet.pastreaza), apoi iesirea pune comutatoarele o singura data. „pista” exista numai cand
@@ -149,7 +149,7 @@ def _rand(cheie, element, eticheta, descriere):
 
 
 def stare(H=None, cfg=None, sesiune=None):
-	"""Pentru GET /api/sunet."""
+	"""Pentru GET /api/audio."""
 	H = _h(H)
 	cfg = _cfg(cfg)
 	if _element(cfg, "hds_sunet_iesire") is None or not H.areComutatoare():
@@ -182,7 +182,7 @@ def _cuMesaj(rez, reusit, mesaj):
 
 
 def seteaza(argumente, H=None, cfg=None, sesiune=None, configfile=None):
-	"""POST /api/sunet-seteaza. Toate valorile primite trebuie sa existe, altfel nu se schimba nimic. Ordinea:
+	"""POST /api/audio-set. Toate valorile primite trebuie sa existe, altfel nu se schimba nimic. Ordinea:
 	randurile AC3 / DTS (setarile pentru Manual), pista, apoi iesirea."""
 	H = _h(H)
 	cfg = _cfg(cfg)
@@ -271,7 +271,7 @@ def rute(baza, resource, sesiune=None, H=None, cfg=None, configfile=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/sunet: numai citire."""
+		"""GET /api/audio: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -292,21 +292,21 @@ def rute(baza, resource, sesiune=None, H=None, cfg=None, configfile=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /sunet: pagina „Ieșirea sunetului”."""
+		"""GET /audio: pagina „Ieșirea sunetului”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"sunet": StareResource(),
-		b"sunet-seteaza": SeteazaResource(),
+		b"audio": StareResource(),
+		b"audio-set": SeteazaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /ceas, /limbi si /video."""
+	"""Aceeasi poarta ca /clock, /languages si /video."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -461,7 +461,7 @@ function arata(d){
   if(d.ocupat){ mesaj(d.ocupat, true); }
 }
 function citeste(){
-  return cerere("/api/sunet").then(function(d){
+  return cerere("/api/audio").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi setările sunetului."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -476,7 +476,7 @@ $("salveaza").addEventListener("click", function(){
     q.set(n, valoare(n));
   });
   mesaj("Se trimite...");
-  cerere("/api/sunet-seteaza", "POST", q).then(function(d){
+  cerere("/api/audio-set", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     if(d.randuri){ schimbat = false; arata(d); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });

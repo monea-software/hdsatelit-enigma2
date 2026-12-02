@@ -47,6 +47,7 @@ public:
 	void citesteModulPlacii(); // HD Satelit: xRes/yRes/bpp/stride/paginile de pe placa (dupa un SetMode refuzat)
 	unsigned int getXRes() { return xRes; }
 	unsigned int getYRes() { return yRes; }
+	unsigned int getBpp() { return bpp; }
 	int Available() { return available; }
 	
 	int getNumPages() { return m_number_of_pages; }

@@ -127,7 +127,7 @@ def rute(baza, resource, D=None, M=None, sesiune=None, plugin_web=None):
 		def render_GET(self, request):
 			return M.pagina(request, pagina_text)
 
-	return {b"radio-online": StareResource(), b"radio-online-instaleaza": InstaleazaResource()}, {b"radio-online": PaginaResource()}
+	return {b"radio-online": StareResource(), b"radio-online-install": InstaleazaResource()}, {b"radio-online": PaginaResource()}
 
 
 def texte():
@@ -181,7 +181,7 @@ function intreaba(){
  if(ocupat||pleaca)return;
  intrebat=true;ocupat=true;butoane(false);mesaj("");
  var q=new URLSearchParams();q.set("pas","intreaba");
- return cerere("/api/radio-online-instaleaza","POST",q).then(function(d){
+ return cerere("/api/radio-online-install","POST",q).then(function(d){
   if(!d.result||!d.confirmare){mesaj(d.message||T.neasteptat);$("incearca").hidden=false;return}
   cod=d.confirmare.cod;$("intrebare").textContent=d.confirmare.intrebare;$("confirmare").hidden=false;$("incearca").hidden=true;$("nu").focus()
  }).catch(function(){mesaj(T.nuRaspunde);$("incearca").hidden=false}).finally(function(){ocupat=false;butoane(true)})
@@ -189,7 +189,7 @@ function intreaba(){
 function confirma(){
  if(ocupat||!cod)return;
  var q=new URLSearchParams();q.set("cod",cod);cod="";ocupat=true;butoane(false);$("confirmare").hidden=true;
- return cerere("/api/radio-online-instaleaza","POST",q).then(function(d){
+ return cerere("/api/radio-online-install","POST",q).then(function(d){
   if(!d.result){mesaj(d.message||T.neasteptat);$("incearca").hidden=false;return}
   return citeste()
  }).catch(function(){mesaj(T.nuRaspunde);$("incearca").hidden=false}).finally(function(){ocupat=false;butoane(true)})
@@ -198,7 +198,7 @@ function renunta(){
  if(ocupat)return;
  cod="";intrebat=true;$("confirmare").hidden=true;$("incearca").hidden=false;mesaj("");
  var q=new URLSearchParams();q.set("pas","renunta");
- return cerere("/api/radio-online-instaleaza","POST",q).catch(function(){})
+ return cerere("/api/radio-online-install","POST",q).catch(function(){})
 }
 function citeste(){
  if(citire||pleaca||blocat)return Promise.resolve();citire=true;

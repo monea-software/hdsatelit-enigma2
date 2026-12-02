@@ -8,6 +8,8 @@ from Components.Sources.TunerInfo import TunerInfo
 from Components.Sources.Boolean import Boolean
 from Components.Sources.RecordState import RecordState
 from Components.Sources.Clock import Clock
+from Components.Sources.OAWeather import OAWeather
+from Components.Sources.MSNWeather import MSNWeather
 from Components.Converter.Combine import Combine
 from Components.Renderer.FrontpanelLed import FrontpanelLed
 
@@ -15,10 +17,14 @@ class SessionGlobals(Screen):
 	def __init__(self, session):
 		Screen.__init__(self, session)
 		self["CurrentService"] = CurrentService(session.nav)
+		self["OAWeather"] = OAWeather()
+		self["MSNWeather"] = MSNWeather()
 		self["Event_Now"] = EventInfo(session.nav, EventInfo.NOW)
 		self["Event_Next"] = EventInfo(session.nav, EventInfo.NEXT)
 		self["FrontendStatus"] = FrontendStatus(service_source = session.nav.getCurrentService)
 		self["FrontendInfo"] = FrontendInfo(navcore = session.nav)
+		# Un alt nume al sursei tunerului, cerut de teme; instanta separata pentru ciclul de viata GUI.
+		self["furyFrontendInfo"] = FrontendInfo(navcore = session.nav)
 		self["VideoPicture"] = Source()
 		self["TunerInfo"] = TunerInfo()
 		self["RecordState"] = RecordState(session)

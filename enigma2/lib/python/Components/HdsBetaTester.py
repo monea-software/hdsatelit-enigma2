@@ -52,7 +52,7 @@ except ImportError:
 
 # Nota 4: identificatorul anonim ramane local si dupa stergerea datelor personale.
 # Nota 3: modulele de acces si pauza; pragul NOTA_MODULE ramane separat.
-NOTA = 4
+NOTA = 5
 PROTOCOL = 1
 SERVER = "https://stb.hdsatelit.com/api/testeri/"
 ADRESA_NOTA = "https://stb.hdsatelit.com/testeri/confidentialitate/"
@@ -196,7 +196,8 @@ INTREBARE_RAND = N_("Ai folosit cu interes imaginea E2 HD Satelit peste o oră. 
 NOTA_SCURTA = N_("Datele le primește Eduard Monea, persoană fizică (mărcile Monea Software și HD Satelit), "
 	"contact@hdsatelit.com. Pleacă numai felurile bifate de tine, cu un identificator întâmplător și o amprentă "
 	"calculată din placă, ca receptorul să fie numărat o singură dată (din ea nu se pot afla adresa MAC sau "
-	"seria), fără adresa IP, fără parole și fără listele tale de canale, numai ca să îmbunătățim imaginea pe "
+	"seria). Jurnalele au parolele mascate, dar pot conține nume de canale, adrese tehnice și căi de fișiere. "
+	"Folosim datele ca să îmbunătățim imaginea pe "
 	"modelul tău de receptor. Jurnalele se păstrează 6 luni, celelalte date 12 luni. Poți debifa oricând un fel de "
 	"date sau poți ieși din program cu ștergerea datelor. La o pornire ratată, receptorul trimite singur un raport "
 	"tehnic anonim, fără date personale. Dacă scrii pe forumul receptorului, mesajul tău apare public, cu numele "
@@ -443,8 +444,11 @@ def amprenta(radacina=""):
 	global _amprenta
 	with _LACAT_AMPRENTA:
 		if _amprenta is None:
+			from Tools.BlockDevices import internalMmcDisk
+			disc = internalMmcDisk(radacina)
+			cale_cid = "/sys/block/%s/device/cid" % disc if disc else ""
 			_amprenta = calculeazaAmprenta(_citesteText(_cale(radacina, CALE_MAC), 64),
-				_citesteText(_cale(radacina, CALE_CID), 128))
+				_citesteText(_cale(radacina, cale_cid), 128) if cale_cid else "")
 		return _amprenta
 
 
@@ -1010,13 +1014,20 @@ def acceptaNotaNoua(b=None):
 
 def noutatiNota():
 	"""Ce e nou in nota de acum, tradus: [text]."""
+	d = _documentNota(CALE_NOTA)
+	if d:
+		n = d.get(limbaNotei()) or {}
+		texte = n.get("noutati")
+		if isinstance(texte, list) and texte and all(isinstance(t, str) for t in texte):
+			return list(texte)
 	return [_t(t) for t in NOTA_NOUTATI]
 
 
 def limbaNotei(limba_=None):
-	"""Nota intreaga e in romana si engleza: romana pentru meniurile in romana, engleza pentru restul."""
+	"""Limba copiei livrate; engleza pentru limbile fara traducere integrala."""
 	limba_ = limba() if limba_ is None else limba_
-	return "ro" if (limba_ or "").lower().startswith("ro") else "en"
+	cod = (limba_ or "").lower().replace("-", "_").split("_")[0]
+	return cod if cod in ("ro", "ru") else "en"
 
 
 def adresaNotei(limba_=None):
@@ -1035,10 +1046,7 @@ def _randuriNota(valoare):
 	return rez
 
 
-def textNota(limba_=None, cale_nota=None):
-	"""Nota intreaga, din copia din imagine, in limba notei: (titlu, text), sau None cand copia lipseste, nu se poate
-	citi sau e a altei versiuni decat NOTA (atunci ecranul deschide pagina notei in navigator)."""
-	cale_nota = cale_nota or CALE_NOTA
+def _documentNota(cale_nota):
 	try:
 		if os.path.getsize(cale_nota) > NOTA_TEXT_MAX:
 			return None
@@ -1047,6 +1055,14 @@ def textNota(limba_=None, cale_nota=None):
 	except (OSError, IOError, ValueError):
 		return None
 	if not isinstance(d, dict) or d.get("versiune") != NOTA:
+		return None
+	return d
+
+
+def textNota(limba_=None, cale_nota=None):
+	"""Nota livrata in limba meniului; None cand lipseste ori versiunea nu corespunde."""
+	d = _documentNota(cale_nota or CALE_NOTA)
+	if d is None:
 		return None
 	n = d.get(limbaNotei(limba_)) or {}
 	if not isinstance(n, dict) or not isinstance(n.get("sectiuni"), list):
@@ -1781,6 +1797,31 @@ def procentOcupat(inainte, acum):
 	return round(100.0 * (total - liber) / total, 1)
 
 
+def memorieVideo(radacina=""):
+	"""Numeric MMZ occupancy only, without physical addresses or allocation names."""
+	limita = 65536
+	t = _citesteText(_cale(radacina, "/proc/media-mem"), limita + 1)
+	if not t:
+		return {}
+	zone, blocuri = [], []
+	intreg = len(t) <= limita
+	for rand in t[:limita].splitlines():
+		fel = "ZONE" if re.match(r"^\s*\+?-*ZONE\s*:", rand) else "MMB" if re.match(r"^\s*\+?-*MMB\s*:", rand) else ""
+		if not fel:
+			continue
+		m = re.search(r"\bnBYTES\s*=\s*([0-9]{1,10})\s*KB\b", rand)
+		if not m:
+			intreg = False
+			continue
+		(zone if fel == "ZONE" else blocuri).append(int(m.group(1)))
+	if not zone:
+		return {"citit": False}
+	total, folosit = sum(zone), sum(blocuri)
+	intreg = intreg and folosit <= total
+	return {"citit": True, "intreg": bool(intreg), "zone": len(zone), "blocuri": len(blocuri),
+		"rezervata_kb": total, "folosita_kb": folosit if intreg else None}
+
+
 class Esantioane(object):
 	"""Esantioanele din zi (in memorie, la ESANTION_S): memoria disponibila, incarcarea, procesorul ocupat, temperatura,
 	memoria interfetei. Dupa trimitere se iau de la capat."""
@@ -1791,6 +1832,7 @@ class Esantioane(object):
 		self.ocupat = []
 		self.temperatura = []
 		self.rss_max = None
+		self.video_max_kb = None
 
 	def adauga(self, memorie_kb=None, incarcare=None, temperatura=None, rss_kb=None, ocupat=None):
 		if memorie_kb is not None:
@@ -1810,6 +1852,9 @@ class Esantioane(object):
 		"""Un esantion. stat_inainte: citirea _statProcesor de la ticul dinainte (procesorul ocupat de atunci pana acum;
 		None = fara procesor in acest esantion). -> citirea _statProcesor de acum."""
 		m = _meminfo(radacina)
+		v = memorieVideo(radacina)
+		if v.get("folosita_kb") is not None:
+			self.video_max_kb = max(self.video_max_kb or 0, v["folosita_kb"])
 		t = None
 		try:
 			from Components import HdsProcesor
@@ -1837,7 +1882,8 @@ def dateSistem(es, pornire_s=None, reporniri=None, radacina=""):
 	return {
 		"memorie": {"total_kb": m.get("MemTotal"), "disponibila_kb": m.get("MemAvailable"),
 			"minima_kb": min(es.memorie) if es.memorie else None,
-			"medie_kb": int(_medie(es.memorie, 0)) if es.memorie else None, "interfata_max_kb": es.rss_max},
+			"medie_kb": int(_medie(es.memorie, 0)) if es.memorie else None, "interfata_max_kb": es.rss_max,
+			"video": dict(memorieVideo(radacina), maxima_esantionata_kb=getattr(es, "video_max_kb", None))},
 		"procesor": {"incarcare_medie": _medie(incarcari), "incarcare_max": max(incarcari) if incarcari else None,
 			"nuclee": nuclee, "ocupat_medie": _medie(es.ocupat), "ocupat_max": max(es.ocupat) if es.ocupat else None},
 		"temperatura": {"medie": _medie(es.temperatura), "max": max(es.temperatura) if es.temperatura else None},
@@ -1994,6 +2040,8 @@ def _tunere(radacina=""):
 
 def _partitii(radacina=""):
 	"""(emmc_kib, partitiile discului intern) din /proc/partitions."""
+	from Tools.BlockDevices import internalMmcDisk
+	disc = internalMmcDisk(radacina)
 	emmc = None
 	lista = []
 	for rand in (_citesteText(_cale(radacina, "/proc/partitions"), 16384) or "").splitlines():
@@ -2001,9 +2049,9 @@ def _partitii(radacina=""):
 		if len(p) != 4 or not p[2].isdigit():
 			continue
 		nume = p[3]
-		if nume == "mmcblk0":
+		if disc and nume == disc:
 			emmc = int(p[2])
-		elif re.match(r"\Ammcblk0p\d+\Z", nume) or re.match(r"\Amtdblock\d+\Z", nume):
+		elif (disc and re.fullmatch(re.escape(disc) + r"p\d+", nume)) or re.match(r"\Amtdblock\d+\Z", nume):
 			lista.append({"nume": nume, "kib": int(p[2])})
 	return emmc, lista[:40]
 

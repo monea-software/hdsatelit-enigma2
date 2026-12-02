@@ -3,7 +3,7 @@ from .Screen import Screen
 from Components.VolumeBar import VolumeBar
 
 # VOL8 (ozgurc67, Vu+ Solo SE): bara la mijloc, aleasa in Meniu > Audio & Sound Tracks > Volum și întârziere ("Locul barei
-# de volum") sau in web (/volum-intarziere). Numai cu tema HD Satelit (Clasic sau Pro): ecranul "VolumeMijloc" al temei,
+# de volum") sau in web (/volume-delay). Numai cu tema HD Satelit (Clasic sau Pro): ecranul "VolumeMijloc" al temei,
 # daca il are vreodata, altfel cel scris aici (scris pe 1920x1080; skin.py il mareste la 2K si il micsoreaza la 720p,
 # ca pe celelalte ecrane din cod cu resolution=). Cu o tema straina ramane mereu ecranul "Volume" al temei.
 # Asezarea (1920x1080): caseta de 960x120 centrata pe orizontala, in treimea de jos (y 752..872), iconita, bara lata si,

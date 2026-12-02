@@ -12,6 +12,11 @@ import enigma
 enigma.eTimer = eBaseImpl.eTimer
 enigma.eSocketNotifier = eBaseImpl.eSocketNotifier
 enigma.eConsoleAppContainer = eConsoleImpl.eConsoleAppContainer
+try:
+	from Tools import HdsPornirePython
+	HdsPornirePython.porneste(enigma.eTimer)
+except Exception as e:
+	print("[mytest] intervalul Python la pornire:", type(e).__name__)
 # Jurnalul obisnuit al interfetei ramane pe receptor, cu scrieri grupate.
 try:
 	from Tools import HdsJurnalInterfata
@@ -26,6 +31,14 @@ try:
 	HdsEnigmaCompat.completeaza(enigma)
 except Exception as e:
 	print("[mytest] numele enigma pentru pluginuri:", e)
+
+# HDSatelit: o comanda a unui plugin care opreste interfata (killall -9 enigma2) lasa inainte semnul repornirii cerute, cu
+# pluginul care a dat-o: tools/enigma2.sh scrie atunci „oprita la cerere”, nu „s-a oprit neasteptat” (Components/HdsRepornireCeruta.py)
+try:
+	from Components import HdsRepornireCeruta
+	HdsRepornireCeruta.instaleaza(enigma)
+except Exception as e:
+	print("[mytest] repornirile cerute de pluginuri:", e)
 
 # HDSatelit: stivele Python in /tmp/enigma2-stive.txt, cerute de hds-watchdog inainte de SIGTERM-ul unei interfete care nu
 # mai raspunde (si la o pornire fara nicio bataie); copia ramane in /home/root/logs (enigma2-stive-*.txt): un blocaj lasa
@@ -364,7 +377,8 @@ class Session:
 
 		self.popCurrent()
 		if callback is not None:
-			callback(*retval)
+			from Tools.HdsRezultatDialog import argumente
+			callback(*argumente(callback, retval))
 
 	def execBegin(self, first=True, do_show = True):
 		assert not self.in_exec 
@@ -833,7 +847,65 @@ def _pasIesire(nume):
 	except Exception:
 		pass
 
+def _hdsPornesteStocareRetea():
+	"""Modulul locurilor de retea nu creeaza obiecte native la import."""
+	from twisted.internet import reactor
+	from importlib import import_module
+	stare = {"oprit": False}
+
+	def gata(modul):
+		if not stare["oprit"]:
+			try:
+				modul.laPornire()
+			except Exception as e:
+				print("[mytest] locurile din retea: %s" % type(e).__name__)
+
+	def lucru():
+		try:
+			modul = import_module("Components.HdsStocareRetea")
+		except Exception as e:
+			print("[mytest] importul locurilor din retea: %s" % type(e).__name__)
+			return
+		reactor.callFromThread(gata, modul)
+
+	reactor.addSystemEventTrigger("before", "shutdown", lambda: stare.update(oprit=True))
+	reactor.callInThread(lucru)
+
+
+def _hdsPornesteVpn():
+	"""Citirea procesului si a starii VPN foloseste zavorul lucrarilor de retea."""
+	from twisted.internet import reactor
+	from importlib import import_module
+	from time import sleep
+	stare = {"oprit": False}
+
+	def lucru():
+		try:
+			if stare["oprit"]:
+				return
+			HdsVpn = import_module("Components.HdsVpn")
+			while not stare["oprit"]:
+				with HdsVpn._LACAT_RETEA:
+					if stare["oprit"]:
+						return
+					if not HdsVpn.LUCRARI.stare()["lucreaza"]:
+						HdsVpn.porneste()
+						return
+				sleep(0.2)
+		except Exception as e:
+			print("[mytest] pornirea VPN pe fir: %s" % type(e).__name__)
+
+	reactor.addSystemEventTrigger("before", "shutdown", lambda: stare.update(oprit=True))
+	reactor.callInThread(lucru)
+
+
 def runScreenTest():
+	try:
+		from Components import HdsPornireMultipla
+		HdsPornireMultipla.reiaPornireIntrerupta()
+	except Exception as e:
+		print("[mytest] revenirea STARTUP:", e)
+
 	config.misc.startCounter.value += 1
 	# Queue the startup warning after the main map has recovered.
 	keymapWarning = keymapparser.recoveryMessage(_)
@@ -873,6 +945,11 @@ def runScreenTest():
 		Notifications.AddPopup(text, MessageBox.TYPE_WARNING, 20, "skin_warnings")
 
 	profile("Init:Session")
+	try:
+		from Components.VolumeControl import pregatesteSunet
+		pregatesteSunet()
+	except Exception as e:
+		print("[mytest] volumul salvat inaintea primului canal:", e)
 	nav = Navigation(config.misc.isNextRecordTimerAfterEventActionAuto.value)
 	session = Session(desktop = getDesktop(0), summary_desktop = getDesktop(1), navigation = nav)
 	from Components import HdsJurnalAfisaj
@@ -1075,8 +1152,7 @@ def runScreenTest():
 	try:
 		from Components.SystemInfo import SystemInfo as infoSistem   # alt nume: runScreenTest nu are SystemInfo local
 		if infoSistem.get("HdsVpn"):
-			from Components import HdsVpn
-			HdsVpn.porneste()
+			_hdsPornesteVpn()
 	except Exception as e:
 		print("[mytest] VPN-ul:", e)
 	# HDSatelit: Asistenta de la distanta (Components/HdsAsistenta.py, Screens/HdsAsistentaSemn.py): oprita din
@@ -1084,7 +1160,8 @@ def runScreenTest():
 	# e disponibila), pregateste semnul de pe ecran si reia o sesiune ramasa dupa o repornire a interfetei (fisierul
 	# de stare exista numai daca omul a pornit asistenta in aceasta pornire). Pornirea nu depinde de ea.
 	try:
-		from Components import HdsAsistenta as _asist
+		from Components.HdsMasuraTema import importaLaPornire
+		_asist = importaLaPornire("Components.HdsAsistenta")
 		from Components.SystemInfo import SystemInfo as infoSistem
 		infoSistem["HdsAsistenta"] = _asist.disponibil()
 		from Screens import HdsAsistentaSemn
@@ -1109,8 +1186,7 @@ def runScreenTest():
 	# repornire" se monteaza in fundal, la 30 s dupa pornire, intr-un proces copil cu termen; nimic altceva nu se cauta
 	# si nu se monteaza singur. Pornirea nu depinde de ele.
 	try:
-		from Components import HdsStocareRetea
-		HdsStocareRetea.laPornire()
+		_hdsPornesteStocareRetea()
 	except Exception as e:
 		print("[mytest] locurile din retea:", e)
 	# HDSatelit: afisajul din fata (4 cifre): lista de rotire, mesajele scurte si asteptarea (Components/HdsAfisaj.py); fara afisaj
@@ -1150,7 +1226,8 @@ def runScreenTest():
 	# HDSatelit: the Bluetooth headset chosen for the film and IPTV sound (Components/HdsBluetoothSunet.py, BTF1) is
 	# linked again after a restart, on its own thread; nothing at all while the option is No
 	try:
-		from Components import HdsBluetoothSunet
+		from Components.HdsMasuraTema import importaLaPornire
+		HdsBluetoothSunet = importaLaPornire("Components.HdsBluetoothSunet")
 		HdsBluetoothSunet.porneste()
 	except Exception as e:
 		print("[mytest] sunetul in casca Bluetooth:", e)
@@ -1161,6 +1238,11 @@ def runScreenTest():
 		HdsCalitateImagine.porneste(session)
 	except Exception as e:
 		print("[mytest] calitatea imaginii:", e)
+	try:
+		from Components import HdsVideoContinut
+		HdsVideoContinut.porneste(session)
+	except Exception as e:
+		print("[mytest] content video settings:", e)
 	# HDSatelit (PQ2, 0.8.0): luminozitatea, contrastul, culorile si zgomotul pe placile fara /proc/msp/pq, prin
 	# /proc/stb/vmpeg/0/pep_* (Components/HdsReglajeImagine.py): valorile din fabrica citite inaintea oricarei scrieri,
 	# apoi numai reglajele salvate altfel; fara nimic salvat nu se scrie nimic
@@ -1256,6 +1338,11 @@ def runScreenTest():
 		else:
 			session.open(screen, *args)
 		if screen is Screens.InfoBar.InfoBar:
+			try:
+				from Components import HdsPornireMultipla
+				HdsPornireMultipla.pornesteRecuperare(session)
+			except Exception as e:
+				print("[mytest] intrebarea Recovery:", e)
 			# HDSatelit 0.7.6 (ASF, asistenta 222923): ferestrele deschise de pluginuri la sessionstart, ramase sub InfoBar,
 			# se aduc deasupra cand InfoBar e ecranul de sus (Components/HdsDeschidereAmanata.py)
 			if HdsDeschidereAmanata is not None:
@@ -1281,6 +1368,11 @@ def runScreenTest():
 	try:
 		if HdsBetaTester is not None:
 			HdsBetaTester.porneste(session)
+		try:
+			from Components import HdsSatbaseContributii
+			HdsSatbaseContributii.porneste()
+		except Exception as error:
+			print("[mytest] SatBase: %s" % error)
 	except Exception as e:
 		print("[mytest] beta tester:", e)
 	# HDSatelit: jurnalele retelei si ale discurilor (Components/HdsJurnalSistem.py): numai schimbarile, la 30 s
@@ -1310,6 +1402,16 @@ def runScreenTest():
 		HdsModuleLipsa.porneste(session)
 	except Exception as e:
 		print("[mytest] modulele lipsa ale pluginurilor:", e)
+	try:
+		from Components import HdsGhidInternet
+		HdsGhidInternet.pornesteImportAles(session)
+	except Exception as e:
+		print("[mytest] importul ghidului ales:", e)
+	try:
+		from Components import HdsPycCompat
+		HdsPycCompat.porneste(session)
+	except Exception as e:
+		print("[mytest] adaptarea bytecode:", e)
 	# HDSatelit 0.7.4: paznicul porturilor (Components/HdsPorturi.py): la un minut dupa pornire (modulul de acces a pornit
 	# si si-a deschis porturile), daca doua servicii cer acelasi port sau un port al receptorului, o intrebare cu
 	# "Schimbă portul" si "Nu acum". Pornirea receptorului nu depinde de el.
@@ -1325,6 +1427,12 @@ def runScreenTest():
 		HdsOprireAutomata.porneste(session)
 	except Exception as e:
 		print("[mytest] oprirea automata:", e)
+
+	try:
+		from Components import HdsCuratenieAutomata
+		HdsCuratenieAutomata.porneste(session)
+	except Exception as e:
+		print("[mytest] curatenia automata:", e)
 
 	runNextScreen(session, screensToRun)
 
@@ -1416,6 +1524,11 @@ def runScreenTest():
 	try:
 		if HdsBetaTester is not None:
 			HdsBetaTester.opreste()
+		try:
+			from Components import HdsSatbaseContributii
+			HdsSatbaseContributii.opreste()
+		except Exception as error:
+			print("[mytest] SatBase stop: %s" % error)
 	except Exception as e:
 		print("[mytest] beta tester la oprire:", e)
 	_pasIesire("beta tester")
@@ -1483,6 +1596,11 @@ def runScreenTest():
 	profile("configfile.save")
 	configfile.save()
 	_pasIesire("setarile")
+	try:
+		from Components import HdsStandbyTv as _standbyFinal
+		_standbyFinal.incheieOprirea()
+	except Exception as e:
+		print('[mytest] final shutdown display: %s' % type(e).__name__)
 
 	return 0
 
@@ -1539,6 +1657,11 @@ Components.InputDevice.InitInputDevices()
 # HDSatelit: telecomenzile asociate (ecranul Telecomenzi) se pun in eRCMapper la pornire. Un fisier
 # de asocieri stricat se muta deoparte cu un rand in jurnal; telecomanda receptorului merge oricum.
 profile("HdsTelecomenzi")
+try:
+	from Components.HdsTelecomandaIR import controller as _hds_ir_controller
+	_hds_ir_controller().startup()
+except Exception as _hds_ir_error:
+	print("[HdsTelecomandaIR] startup: %s" % _hds_ir_error.__class__.__name__)
 try:
 	from Components.HdsTelecomenziDate import porneste as _porneste_telecomenzi
 	_porneste_telecomenzi()

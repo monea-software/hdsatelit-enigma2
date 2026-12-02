@@ -20,15 +20,15 @@
 #   GET  /api/teletext?pagina=N&sub=S&ascuns=0|1&copie=<ref>   pagina N (100-899), subpagina S (-1 = cea mai noua),
 #            ce e ascuns (1 = se arata), copia canalului <ref> (fara: canalul de acum); fara ?pagina: pagina de pe
 #            televizor cand ecranul e deschis, altfel pagina de pornire a serviciului
-#   GET  /api/teletext-copii[?canale=1]       copiile, dosarul, spatiul, urmaritorul, setarile; cu canale=1 si canalele
+#   GET  /api/teletext-backups[?canale=1]       copiile, dosarul, spatiul, urmaritorul, setarile; cu canale=1 si canalele
 #            care au teletext (din lamedb; lista poate fi mare)
-#   POST /api/teletext-salveaza               copia canalului de acum
-#   POST /api/teletext-sterge?ref=            sterge copia unui canal
-#   POST /api/teletext-reimprospateaza?ref=   zap pe canal, o trecere completa a caruselului, copia, inapoi la canalul
-#            de dinainte; raspunde pe loc, starea se vede apoi in /api/teletext-copii (urmaritor.reimprospatare)
-#   POST /api/teletext-setari?hd=0|1&contur=0|1&umbra=0|1&relief=0|1&copie_automata=0|1&spatiu=N   setarile (hd =
+#   POST /api/teletext-save               copia canalului de acum
+#   POST /api/teletext-delete?ref=            sterge copia unui canal
+#   POST /api/teletext-refresh?ref=   zap pe canal, o trecere completa a caruselului, copia, inapoi la canalul
+#            de dinainte; raspunde pe loc, starea se vede apoi in /api/teletext-backups (urmaritor.reimprospatare)
+#   POST /api/teletext-settings?hd=0|1&contur=0|1&umbra=0|1&relief=0|1&copie_automata=0|1&spatiu=N   setarile (hd =
 #            teletextul neted; o valoare gresita nu schimba nimic)
-#   GET  /api/teletext-descarca?ref=<ref>&fel=html|date   copia (fara ref: canalul de acum): fel=date fisierul .ttx
+#   GET  /api/teletext-download?ref=<ref>&fel=html|date   copia (fara ref: canalul de acum): fel=date fisierul .ttx
 #            (comprimat zlib, ca pe disc), fel=html o singura pagina HTML care se citeste fara receptor (toate paginile
 #            si subpaginile, desenatorul, navigarea; nicio cerere spre retea)
 #   GET  /teletext                            pagina
@@ -464,7 +464,7 @@ def _stare_urmaritor(u, K=None):
 
 
 def copii(argumente, E=None):
-	"""GET /api/teletext-copii: numai citire."""
+	"""GET /api/teletext-backups: numai citire."""
 	E = E or Mediu()
 	K = E.K()
 	d = E.dosar()
@@ -489,7 +489,7 @@ def _cu_copii(E, reusit, mesaj, **altele):
 
 
 def salveaza(argumente, E=None):
-	"""POST /api/teletext-salveaza: copia canalului de acum, ca "Salveaza acum copia canalului" de pe televizor."""
+	"""POST /api/teletext-save: copia canalului de acum, ca "Salveaza acum copia canalului" de pe televizor."""
 	E = E or Mediu()
 	K = E.K()
 	u = E.urmaritor()
@@ -506,7 +506,7 @@ def salveaza(argumente, E=None):
 
 
 def sterge(argumente, E=None):
-	"""POST /api/teletext-sterge?ref=: sterge copia unui canal."""
+	"""POST /api/teletext-delete?ref=: sterge copia unui canal."""
 	E = E or Mediu()
 	ref = argumente.get("ref", "")
 	if not ref or not E.K().sterge(ref, E.dosar()):
@@ -517,7 +517,7 @@ def sterge(argumente, E=None):
 
 
 def reimprospateaza(argumente, E=None):
-	"""POST /api/teletext-reimprospateaza?ref=: porneste reimprospatarea si raspunde pe loc."""
+	"""POST /api/teletext-refresh?ref=: porneste reimprospatarea si raspunde pe loc."""
 	E = E or Mediu()
 	ref = argumente.get("ref", "")
 	if not ref or not E.K().ref_salvabila(ref):
@@ -538,7 +538,7 @@ def reimprospateaza(argumente, E=None):
 
 
 def seteaza(argumente, E=None):
-	"""POST /api/teletext-setari: hd (teletextul neted), contur, umbra, relief, copie_automata, spatiu; o valoare
+	"""POST /api/teletext-settings: hd (teletextul neted), contur, umbra, relief, copie_automata, spatiu; o valoare
 	gresita nu schimba nimic."""
 	E = E or Mediu()
 	s = E.setari()
@@ -831,7 +831,7 @@ def rute(baza, resource, NOT_DONE_YET=None, mediu=None):
 			return self._raspunde(request, rez, 200 if rez["result"] else 400)
 
 	class CopiiResource(baza):
-		"""GET /api/teletext-copii: numai citire."""
+		"""GET /api/teletext-backups: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -865,7 +865,7 @@ def rute(baza, resource, NOT_DONE_YET=None, mediu=None):
 		lucru = staticmethod(seteaza)
 
 	class DescarcaResource(baza):
-		"""GET /api/teletext-descarca: fisierul (attachment); erorile in JSON."""
+		"""GET /api/teletext-download: fisierul (attachment); erorile in JSON."""
 
 		def _fisier(self, request, rez):
 			if isinstance(rez, dict):
@@ -918,18 +918,18 @@ def rute(baza, resource, NOT_DONE_YET=None, mediu=None):
 
 	api = {
 		b"teletext": TeletextResource(),
-		b"teletext-copii": CopiiResource(),
-		b"teletext-salveaza": SalveazaResource(),
-		b"teletext-sterge": StergeResource(),
-		b"teletext-reimprospateaza": ReimprospateazaResource(),
-		b"teletext-setari": SetariResource(),
-		b"teletext-descarca": DescarcaResource(),
+		b"teletext-backups": CopiiResource(),
+		b"teletext-save": SalveazaResource(),
+		b"teletext-delete": StergeResource(),
+		b"teletext-refresh": ReimprospateazaResource(),
+		b"teletext-settings": SetariResource(),
+		b"teletext-download": DescarcaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /piste si /subtitrari-film."""
+	"""Aceeasi poarta ca /tracks si /subtitles-movie."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -1902,7 +1902,7 @@ function marime(o){
   return Math.max(1, Math.round(o / 1024)) + " KB";
 }
 function legatura(ref, fel){
-  return adresa("/api/teletext-descarca?" + (ref ? "ref=" + encodeURIComponent(ref) + "&" : "") + "fel=" + fel);
+  return adresa("/api/teletext-download?" + (ref ? "ref=" + encodeURIComponent(ref) + "&" : "") + "fel=" + fel);
 }
 function numeCanal(ref){
   var i;
@@ -1950,11 +1950,11 @@ function arataCopii(d){
     b.appendChild(buton(TXT.deschide, function(){ alegeSursa(c.ref); window.scrollTo(0, 0); }));
     b.appendChild(legaturaButon(TXT.descarca_pagina, legatura(c.ref, "html")));
     b.appendChild(legaturaButon(TXT.descarca_date, legatura(c.ref, "date")));
-    b.appendChild(buton(TXT.reimprospateaza, function(){ trimite("/api/teletext-reimprospateaza", {ref: c.ref}); }));
+    b.appendChild(buton(TXT.reimprospateaza, function(){ trimite("/api/teletext-refresh", {ref: c.ref}); }));
     b.appendChild(buton(TXT.sterge, function(){
       if(window.confirm(fmt(TXT.intreaba_sterge, c.nume || c.ref))){
         if(ALES.copie === c.ref){ alegeSursa(""); }
-        trimite("/api/teletext-sterge", {ref: c.ref});
+        trimite("/api/teletext-delete", {ref: c.ref});
       }
     }));
     r.appendChild(t); r.appendChild(det); r.appendChild(b); l.appendChild(r);
@@ -1990,7 +1990,7 @@ function arataCopii(d){
 }
 function citesteCopii(cu_canale){
   if(document.hidden && !cu_canale){ return; }
-  return cerere("/api/teletext-copii" + (cu_canale ? "?canale=1" : "")).then(function(d){
+  return cerere("/api/teletext-backups" + (cu_canale ? "?canale=1" : "")).then(function(d){
     if(cu_canale && d && d.canale_cu_teletext){ CANALE = d.canale_cu_teletext; }
     arataCopii(d);
   }).catch(function(){});
@@ -2009,14 +2009,14 @@ function arataCanale(){
     var areCopie = COPII && COPII.copii.some(function(x){ return x.ref === c[0]; });
     var det = document.createElement("div"); det.className = "detalii"; det.textContent = areCopie ? TXT.are_copie : TXT.fara_copie;
     var b = document.createElement("div"); b.className = "butoane";
-    b.appendChild(buton(TXT.reimprospateaza, function(){ trimite("/api/teletext-reimprospateaza", {ref: c[0]}); }));
+    b.appendChild(buton(TXT.reimprospateaza, function(){ trimite("/api/teletext-refresh", {ref: c[0]}); }));
     r.appendChild(t); r.appendChild(det); r.appendChild(b); l.appendChild(r);
   });
   if(gasite.length > 30){ var n = document.createElement("p"); n.className = "nota"; n.textContent = fmt(TXT.inca_canale, gasite.length - 30); l.appendChild(n); }
 }
 function seteaza(cheie, valoare){
   var v = {}; v[cheie] = valoare;
-  trimite("/api/teletext-setari", v, $("mesajSetari")).then(function(d){
+  trimite("/api/teletext-settings", v, $("mesajSetari")).then(function(d){
     // pagina se redeseneaza cu setarea noua: felul (daca nu e ales altfel aici) si optiunile
     if(d && d.result && ((cheie === "hd" && HD === null) || ["contur", "umbra", "relief"].indexOf(cheie) !== -1)){ citeste(false); }
   });
@@ -2041,7 +2041,7 @@ $("spreTv").addEventListener("click", function(e){ e.preventDefault(); if(DATE &
 $("sursa").addEventListener("change", function(){ alegeSursa($("sursa").value); });
 $("modClasic").addEventListener("click", function(){ puneHd(false); });
 $("modHd").addEventListener("click", function(){ puneHd(true); });
-$("salveaza").addEventListener("click", function(){ trimite("/api/teletext-salveaza", {}); });
+$("salveaza").addEventListener("click", function(){ trimite("/api/teletext-save", {}); });
 $("acumHtml").href = legatura("", "html");
 $("acumDate").href = legatura("", "date");
 $("cauta").addEventListener("click", function(){ if(CANALE){ arataCanale(); } else { citesteCopii(true); } });

@@ -5,7 +5,7 @@
 # opensubtitles.py: sursa OpenSubtitles.com, prin API-ul lor oficial REST v1 (https://api.opensubtitles.com/api/v1).
 #
 # Regulile lor, respectate aici:
-# - o singura cheie de aplicatie („Api-Key”), a HD Satelit; utilizatorul NU pune o cheie a lui. Cheia nu e in cod: vine
+# - o cheie de aplicatie („Api-Key”), a proiectului sau scrisa de utilizator. Cheia nu e in cod: vine
 #   din setarile descarcarii (conturi, criptat) sau din fisierul FISIER_CHEIE pus de imagine; fara ea sursa nu cauta;
 # - fiecare om cu contul lui (nume de utilizator, nu adresa de e-mail, si parola); descarcarea cere contul (20 pe zi cu
 #   un cont gratuit, 1000 cu VIP; contorul se reface la miezul noptii UTC);
@@ -107,7 +107,7 @@ def uitaJetonul():
 def autentifica(conturi):
 	"""-> (jeton, adresa de baza) sau ridica EroareSursa. Refoloseste jetonul tinut minte."""
 	if not configurat(conturi):
-		raise EroareSursa(_t("Cheia aplicației OpenSubtitles lipsește; o pune HD Satelit."))
+		raise EroareSursa(_t("An OpenSubtitles application key is required. Create one in your OpenSubtitles.com profile under API Consumers and enter it in subtitle download settings."))
 	utilizator = (conturi or {}).get("os_utilizator", "")
 	parola = (conturi or {}).get("os_parola", "")
 	if not utilizator or not parola:
@@ -147,7 +147,7 @@ def _limbiOs(limbi):
 
 def cauta(film, limbi, conturi, amprenta=None):
 	if not configurat(conturi):
-		raise EroareSursa(_t("Cheia aplicației OpenSubtitles lipsește; o pune HD Satelit."))
+		raise EroareSursa(_t("An OpenSubtitles application key is required. Create one in your OpenSubtitles.com profile under API Consumers and enter it in subtitle download settings."))
 	imdb = imdbBun(film.get("imdb"))
 	tmdb = (u"%s" % (film.get("tmdb") or u"")).strip()
 	if imdb or tmdb.isdigit():

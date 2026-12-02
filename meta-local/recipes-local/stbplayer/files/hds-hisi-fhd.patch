@@ -1,0 +1,23 @@
+From: HD Satelit
+Subject: [PATCH] hisi: report the Hi3716MV430 FHD decoder capabilities
+
+Upstream-Status: Inappropriate [machine-specific decoder limits]
+---
+diff --git a/backends/hisi_dvb.c b/backends/hisi_dvb.c
+--- a/backends/hisi_dvb.c
++++ b/backends/hisi_dvb.c
+@@ -1090,8 +1090,14 @@
+ #if !STBP_HISI_LINUX_DVB
+   capabilities->feature_mask |= STBP_FEATURE_VIDEO_RECT | STBP_FEATURE_VISIBILITY;
+ #endif
++#if defined(HDS_HISI_FHD)
++  capabilities->codec_mask &= ~STBP_CODEC_BIT(STBP_CODEC_VP9);
++  capabilities->max_width = 1920;
++  capabilities->max_height = 1080;
++#else
+   capabilities->max_width = 3840;
+   capabilities->max_height = 2160;
++#endif
+   capabilities->max_packet_size = HISI_MAX_PACKET_SIZE;
+   capabilities->preferred_queue_bytes = HISI_VIDEO_BUFFER_SIZE;
+   return STBP_OK;

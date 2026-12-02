@@ -6,13 +6,13 @@
 #
 # Pe televizor: Meniu > Interfata si aspect > Marginile ecranului (Screens/OSDCalibration.py). Aici: aceleasi patru
 # margini, aceleasi limite (0 - 5% din latura), aceeasi scriere in driver, din aceeasi logica (Components/HdsMargini.py);
-# un desen al ecranului cu marginile alese si butonul care deschide cadrul de proba pe televizor (/api/meniu-televizor,
+# un desen al ecranului cu marginile alese si butonul care deschide cadrul de proba pe televizor (/api/menu-tv,
 # meniu_web.py).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/margini-ecran                                       marginile, limitele, daca receptorul are driverul
-#   POST /api/margini-ecran-seteaza?sus=&dreapta=&jos=&stanga=     salveaza si aplica (o latura lipsa ramane cum e)
-#   GET  /margini-ecran                                           pagina
+#   GET  /api/screen-margins                                       marginile, limitele, daca receptorul are driverul
+#   POST /api/screen-margins-set?sus=&dreapta=&jos=&stanga=     salveaza si aplica (o latura lipsa ramane cum e)
+#   GET  /screen-margins                                           pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (setari si cinci fisiere mici din /proc). Modulul nu importa
 # nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (M) si setarile lor (config).
@@ -33,7 +33,7 @@ def _t(text):
 
 
 def stare(M=None, config=None, latime=None, inaltime=None, cale=None):
-	"""GET /api/margini-ecran."""
+	"""GET /api/screen-margins."""
 	M = _m(M)
 	rez = M.stare(config, latime, inaltime, cale or M.CALE_FB, traducere=_t)
 	rez["result"] = True
@@ -41,7 +41,7 @@ def stare(M=None, config=None, latime=None, inaltime=None, cale=None):
 
 
 def seteaza(argumente, M=None, config=None, latime=None, inaltime=None, cale=None, configfile=None):
-	"""POST /api/margini-ecran-seteaza."""
+	"""POST /api/screen-margins-set."""
 	M = _m(M)
 	if not any(argumente.get(l) not in (None, "") for l in M.LATURI):
 		rez = stare(M, config, latime, inaltime, cale)
@@ -99,12 +99,12 @@ def rute(baza, resource, M=None):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return ({b"margini-ecran": StareResource(), b"margini-ecran-seteaza": SeteazaResource()},
-		{b"margini-ecran": PaginaResource()})
+	return ({b"screen-margins": StareResource(), b"screen-margins-set": SeteazaResource()},
+		{b"screen-margins": PaginaResource()})
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic: numai din casa, cu browserul asociat sau ?token=."""
+	"""Aceeasi poarta ca /watchdog: numai din casa, cu browserul asociat sau ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -241,7 +241,7 @@ function arata(d){
   desen();
 }
 function citeste(){
-  return cerere("/api/margini-ecran").then(function(d){
+  return cerere("/api/screen-margins").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi marginile."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -250,14 +250,14 @@ function citeste(){
 function trimite(v){
   var q = new URLSearchParams(); Object.keys(v).forEach(function(k){ q.set(k, v[k]); });
   mesaj("Se salvează...");
-  cerere("/api/margini-ecran-seteaza", "POST", q).then(function(d){ if(d.margini){ arata(d); } mesaj(d.message, !d.result); })
+  cerere("/api/screen-margins-set", "POST", q).then(function(d){ if(d.margini){ arata(d); } mesaj(d.message, !d.result); })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 $("salveaza").addEventListener("click", function(){ trimite(valori()); });
 $("implicite").addEventListener("click", function(){ trimite({sus: 0, dreapta: 0, jos: 0, stanga: 0}); });
 $("televizor").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("id", "hds_osd_calibration");
-  cerere("/api/meniu-televizor", "POST", q).then(function(d){ mesaj(d.message, !d.result); }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
+  cerere("/api/menu-tv", "POST", q).then(function(d){ mesaj(d.message, !d.result); }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
 citeste();
 </script>

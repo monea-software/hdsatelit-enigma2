@@ -1,16 +1,30 @@
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# Fragmentele se includ numai din Makefile.am de la radacina.
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
-installdir = $(pkglibdir)/python/Tools
+hds_lib_python_Tools_installdir = $(pkglibdir)/python/Tools
 
-install_PYTHON = \
-	CIHelper.py Conversions.py CountryCodes.py \
-	FuzzyDate.py XMLTools.py Directories.py NumericalTextInput.py \
-	KeyBindings.py BoundFunction.py ISO639.py Notifications.py __init__.py \
-	RedirectOutput.py DreamboxHardware.py StbHardware.py Import.py Event.py CList.py \
-	LoadPixmap.py Profile.py HardwareInfo.py Transponder.py ASCIItranslit.py \
-	Downloader.py ScaledSkin.py BlockDevices.py HdsPreFlight.py HdsJurnalInterfata.py HdsNumeData.py MediuImagine.py \
-	Alternatives.py Hex2strColor.py Trashcan.py FallbackTimer.py TextBoundary.py \
-	Weatherinfo.py Unicable.py \
-	Log.py LogConfig.py PiconResolver.py \
-	CopyFiles.py IO.py \
-	OEMInfo.py MultiBoot.py \
-	GetEcmInfo.py WeatherID.py
+hds_lib_python_Tools_install_PYTHON = \
+	lib/python/Tools/CIHelper.py lib/python/Tools/HdsSmoke.py lib/python/Tools/Conversions.py \
+	lib/python/Tools/CountryCodes.py lib/python/Tools/FuzzyDate.py lib/python/Tools/XMLTools.py \
+	lib/python/Tools/Directories.py lib/python/Tools/NumericalTextInput.py lib/python/Tools/KeyBindings.py \
+	lib/python/Tools/BoundFunction.py lib/python/Tools/ISO639.py lib/python/Tools/Notifications.py \
+	lib/python/Tools/__init__.py lib/python/Tools/RedirectOutput.py lib/python/Tools/DreamboxHardware.py \
+	lib/python/Tools/StbHardware.py lib/python/Tools/Import.py lib/python/Tools/Event.py \
+	lib/python/Tools/CList.py lib/python/Tools/LoadPixmap.py lib/python/Tools/Profile.py \
+	lib/python/Tools/HardwareInfo.py lib/python/Tools/Transponder.py lib/python/Tools/ASCIItranslit.py \
+	lib/python/Tools/Downloader.py lib/python/Tools/ScaledSkin.py lib/python/Tools/BlockDevices.py \
+	lib/python/Tools/HdsPreFlight.py lib/python/Tools/HdsJurnalInterfata.py lib/python/Tools/HdsNumeData.py \
+	lib/python/Tools/MediuImagine.py lib/python/Tools/Alternatives.py lib/python/Tools/Hex2strColor.py \
+	lib/python/Tools/Trashcan.py lib/python/Tools/FallbackTimer.py lib/python/Tools/TextBoundary.py \
+	lib/python/Tools/Weatherinfo.py lib/python/Tools/Unicable.py lib/python/Tools/Log.py \
+	lib/python/Tools/LogConfig.py lib/python/Tools/PiconResolver.py lib/python/Tools/HdsPornirePython.py \
+	lib/python/Tools/HdsCautareTema.py lib/python/Tools/CopyFiles.py lib/python/Tools/IO.py \
+	lib/python/Tools/OEMInfo.py lib/python/Tools/MultiBoot.py lib/python/Tools/GetEcmInfo.py \
+	lib/python/Tools/WeatherID.py
+
+hds_lib_python_Tools_install_PYTHON += \
+	lib/python/Tools/HdsFluxProxy.py \
+	lib/python/Tools/HdsLocaleCompat.py \
+	lib/python/Tools/HdsRezultatDialog.py \
+	lib/python/Tools/HdsSvg.py \
+	lib/python/Tools/HdsUrlOpener.py

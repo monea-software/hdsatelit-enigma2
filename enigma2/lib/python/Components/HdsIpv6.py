@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsIpv6.py: setarea "IPv6" (Setari > Retea si Internet > IPv6, sectiunea hds_ipv6 din setup.xml; in web cardul IPv6
-# din pagina /retea, retea_web.py).
+# din pagina /network, retea_web.py).
 #
 # IPv6 e OPRIT din fabrica. Adevarul e fisierul-semn /etc/hds-ipv6-pornit: exista = IPv6 pornit, lipseste = oprit;
 # din fabrica nu exista. Acelasi semn il citeste stratul imaginii la pornirea sistemului, inainte de retea si de

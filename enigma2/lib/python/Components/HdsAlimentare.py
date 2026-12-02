@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsAlimentare.py: logica grupului Meniu > Standby si repornire, aceeasi pentru televizor si pentru pagina web
-# /alimentare (HdsWebControl/alimentare_web.py).
+# /power (HdsWebControl/alimentare_web.py).
 #
 # - Oprirea programata (Screens/SleepTimerEdit.py): setarile config.SleepTimer.action si ask (SleepTimer.py) si
 #   defaulttime (aici, initConfig: inainte se facea la importul ecranului, deci nu exista pana la prima deschidere a

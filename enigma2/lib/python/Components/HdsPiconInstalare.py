@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsPiconInstalare.py: siglele canalelor (piconurile) puse pe receptor din telecomanda sau din web, fara FTP si fara SSH
-# (cererea dorinelu, forumul 795 #2463 si #2474; 0.7.5). Ecranul: Screens/HdsPiconuri.py; pagina web: /piconuri
+# (cererea dorinelu, forumul 795 #2463 si #2474; 0.7.5). Ecranul: Screens/HdsPiconuri.py; pagina web: /picons
 # (Plugins/Extensions/HdsWebControl/piconuri_web.py).
 #
 # SURSA o alege omul: o adresa scrisa de el (arhiva zip, tar, tar.gz, tar.bz2, tar.xz sau pachet ipk), o arhiva sau un
@@ -791,7 +791,7 @@ def instaleaza_din_adresa(adresa, dosar, numai_lista=True, servicii=None, progre
 		shutil.rmtree(temp, ignore_errors=True)
 
 
-# arhiva trimisa din calculator (pagina web /piconuri): pe bucati, scrisa in fisierul temporar al locului ales
+# arhiva trimisa din calculator (pagina web /picons): pe bucati, scrisa in fisierul temporar al locului ales
 MAX_BUCATA = 4 * 1024 * 1024
 
 

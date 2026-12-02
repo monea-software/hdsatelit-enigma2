@@ -29,7 +29,7 @@
 # DIN FABRICA nu se scrie nimic pe pini: pornit si standby „Ca din fabrică”, „Sigla arată ce face receptorul” Nu. Singura
 # scriere din fabrica e suspendled „on” (randul opririi complete, „Aprinsă”): asa il pune imaginea producatorului, iar
 # driverul porneste cu „off” (pe 0.7.8 sigla ramanea stinsa la oprirea completa). Orice alegere schimbata (pe televizor sau
-# in web, /setari?id=hds_led_sigla) se vede pe loc PREVIZUALIZARE_S secunde.
+# in web, /settings?id=hds_led_sigla) se vede pe loc PREVIZUALIZARE_S secunde.
 # Pe un model fara pinii masurati (PLACI) raman numai randul opririi complete (suspendled) si nimic din rest.
 #
 # FIRUL: totul pe firul enigma2 (eTimer); ceasul starilor bate numai cand ceva nu e „din fabrica”, iar ceasul efectului

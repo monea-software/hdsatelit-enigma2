@@ -20,15 +20,15 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/filme                                            filmul de acum si setarile
-#   POST /api/filme-comanda?fa=pauza|redare|inainte|inapoi     pauza, redare, derulare (ca >> si << pe telecomanda)
-#   POST /api/filme-comanda?fa=salt&secunde=-60..               salt inainte sau inapoi
-#   POST /api/filme-comanda?fa=la&secunde=N                     sari la o pozitie
-#   POST /api/filme-seteaza?pornire=ask&oprire=..&sfarsit=..    setarile (oricare dintre ele)
-#   GET  /api/filme-lista                                      filmele din dosarul listei de filme
-#   POST /api/filme-porneste?cale=..&de_la=loc|inceput          porneste pe televizor un film de sub locurile filmelor
+#   GET  /api/movies                                            filmul de acum si setarile
+#   POST /api/movies-command?fa=pauza|redare|inainte|inapoi     pauza, redare, derulare (ca >> si << pe telecomanda)
+#   POST /api/movies-command?fa=salt&secunde=-60..               salt inainte sau inapoi
+#   POST /api/movies-command?fa=la&secunde=N                     sari la o pozitie
+#   POST /api/movies-set?pornire=ask&oprire=..&sfarsit=..    setarile (oricare dintre ele)
+#   GET  /api/movies-list                                      filmele din dosarul listei de filme
+#   POST /api/movies-start?cale=..&de_la=loc|inceput          porneste pe televizor un film de sub locurile filmelor
 #                                                              (si din subdosare: PORNIREA, mai jos)
-#   GET  /filme                                                pagina
+#   GET  /movies                                                pagina
 #
 # DECODAREA: o inregistrare "Decodează mai târziu" inca nedecodata (Components/HdsDecodare.py, numai cu programul de
 # decodare pe receptor) are in lista "semn_decodare" (acelasi semn ca lista de pe televizor), iar pornirea ei raspunde cu
@@ -268,6 +268,7 @@ def _descriereFilm(sesiune, bara, F):
 		"loc": ultima // 90000 if ultima is not None else None,
 		"text_loc": F.textTimp(ultima, lungime) if ultima is not None else "",
 		"refuz": verdict,
+		"ajutor_formate": F.ajutorFormate() if hasattr(F, "ajutorFormate") else "",
 	}
 
 
@@ -286,7 +287,7 @@ def _alegeri(element):
 
 
 def stare(sesiune=None, bara=None, cfg=None, F=None):
-	"""Pentru GET /api/filme."""
+	"""Pentru GET /api/movies."""
 	F = _f(F)
 	c = _config(cfg)
 	if bara is None:
@@ -314,7 +315,7 @@ def _secunde(text, minim, maxim):
 
 
 def comanda(argumente, sesiune=None, bara=None, cfg=None, F=None):
-	"""POST /api/filme-comanda: ca tastele playerului de pe televizor."""
+	"""POST /api/movies-command: ca tastele playerului de pe televizor."""
 	F = _f(F)
 	if bara is None:
 		bara = baraFilmului()
@@ -391,7 +392,7 @@ def comanda(argumente, sesiune=None, bara=None, cfg=None, F=None):
 
 
 def seteaza(argumente, sesiune=None, bara=None, cfg=None, F=None, configfile=None):
-	"""POST /api/filme-seteaza: fiecare valoare trimisa trebuie sa fie printre alegeri, altfel nu se schimba nimic."""
+	"""POST /api/movies-set: fiecare valoare trimisa trebuie sa fie printre alegeri, altfel nu se schimba nimic."""
 	c = _config(cfg)
 	noi = {}
 	for nume, cheie, eticheta in SETARI:
@@ -711,7 +712,7 @@ class _FirLista(object):
 _firLista = _FirLista()
 
 
-# PORNIREA (/api/filme-porneste): orice film de sub locurile filmelor (locuriFilme: dosarele filmelor din setari,
+# PORNIREA (/api/movies-start): orice film de sub locurile filmelor (locuriFilme: dosarele filmelor din setari,
 # dosarul implicit si dosarul de acum al listei de pe televizor), si din subdosarele lor, cu aceleasi paze ca dosarul
 # unei inregistrari puse din aplicatii (dirname la /api/timeradd, aplicatii_web.dosarCerut si _radacina): textul caii
 # absolut, fara „..”, fara caractere de control, cel mult MAX_CALE; calea REALA (dupa toate legaturile) sub calea reala
@@ -769,7 +770,7 @@ def filmSubLocuri(disc, locuri):
 
 
 def porneste(argumente, sesiune=None, cfg=None, deschide=None, F=None):
-	"""POST /api/filme-porneste: un film de sub locurile filmelor (PORNIREA, sus), pornit pe televizor. de_la=loc reia
+	"""POST /api/movies-start: un film de sub locurile filmelor (PORNIREA, sus), pornit pe televizor. de_la=loc reia
 	de unde s-a ramas, de_la=inceput porneste de la inceput, fara ele intrebarea de pe televizor ramane cum e setata."""
 	cale = caleCeruta(argumente.get("cale", ""))
 	ext = _extensie(cale or "")
@@ -854,7 +855,7 @@ def deschideFilmul(sesiune, cale, mod, dupaLista=False):
 
 def argumente(request):
 	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
-	permise = set(x[0] for x in SETARI) | set(("fa", "secunde", "cale", "de_la", "destinatie", "confirmat", "ordine"))
+	permise = set(x[0] for x in SETARI) | set(("fa", "secunde", "cale", "de_la", "destinatie", "confirmat", "ordine", "id", "channel", "tine"))
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -866,6 +867,22 @@ def argumente(request):
 			v = v.decode("utf-8", "replace")
 		rez[cheie] = str(v).strip()
 	return rez
+
+
+def softwareStare(sesiune=None):
+	from Components import HdsSoftwareVideo
+	return dict(result=True, **HdsSoftwareVideo.state(sesiune)) if sesiune else {"result": False}
+
+
+def softwareAlege(argumente, sesiune=None):
+	from Components import HdsSoftwareVideo
+	if not sesiune or argumente.get("fa") not in ("play", "lower", "stop", "reset") or argumente.get("tine", "0") not in ("0", "1"):
+		return {"result": False, "message": _t(N_("Invalid software playback choice."))}
+	state = HdsSoftwareVideo.state(sesiune)
+	if argumente.get("channel") != state.get("channel") or (argumente["fa"] != "reset" and (not state.get("pending") or argumente.get("id") != state.get("id"))):
+		return {"result": False, "message": _t(N_("The channel changed. Read the current choice again."))}
+	result = HdsSoftwareVideo.choose(sesiune, argumente["fa"], argumente.get("tine") == "1", choice_id=argumente.get("id"))
+	return {"result": result, "message": "" if result else _t(N_("The channel changed. Read the current choice again."))}
 
 
 def rute(baza, resource, sesiune=None, NOT_DONE_YET=None):
@@ -880,7 +897,7 @@ def rute(baza, resource, sesiune=None, NOT_DONE_YET=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/filme: numai citire."""
+		"""GET /api/movies: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -888,8 +905,12 @@ def rute(baza, resource, sesiune=None, NOT_DONE_YET=None):
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
+	class SoftwareStareResource(baza):
+		def render_GET(self, request):
+			return self._raspunde(request, softwareStare(_ses()))
+
 	class ListaResource(baza):
-		"""GET /api/filme-lista: numai citire; discul se citeste pe firul listei."""
+		"""GET /api/movies-list: numai citire; discul se citeste pe firul listei."""
 
 		def render_GET(self, request):
 			try:
@@ -937,26 +958,31 @@ def rute(baza, resource, sesiune=None, NOT_DONE_YET=None):
 	class ListaComandaResource(_Schimba):
 		lucru = staticmethod(listaComanda)
 
+	class SoftwareAlegeResource(_Schimba):
+		lucru = staticmethod(softwareAlege)
+
 	class PaginaResource(resource.Resource):
-		"""GET /filme: pagina „Filmul de acum”."""
+		"""GET /movies: pagina „Filmul de acum”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"filme": StareResource(),
-		b"filme-comanda": ComandaResource(),
-		b"filme-seteaza": SeteazaResource(),
-		b"filme-lista": ListaResource(),
-		b"filme-porneste": PornesteResource(),
-		b"filme-lista-comanda": ListaComandaResource(),
+		b"filme-software": SoftwareStareResource(),
+		b"filme-software-alege": SoftwareAlegeResource(),
+		b"movies": StareResource(),
+		b"movies-command": ComandaResource(),
+		b"movies-set": SeteazaResource(),
+		b"movies-list": ListaResource(),
+		b"movies-start": PornesteResource(),
+		b"movies-list-command": ListaComandaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /limbi."""
+	"""Aceeasi poarta ca /languages."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -1000,6 +1026,8 @@ PAGINA = """<!DOCTYPE html>
   h1{font-size:1.25rem;margin:0 0 14px;}
   h2{font-size:.95rem;margin:0 0 10px;color:var(--text-slab);text-transform:uppercase;letter-spacing:.04em;}
   .card{background:var(--panou);border:1px solid var(--bordura);border-radius:10px;padding:16px;margin:0 0 12px;}
+  #softwareRemember{width:auto;min-height:0;}
+  #softwareChoice label{display:block;min-height:44px;line-height:44px;}
   .rand{display:grid;grid-template-columns:1fr minmax(160px,300px);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bordura);}
   .rand:last-child{border-bottom:0;}
   select,input{min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid var(--bordura);background:#0f1216;color:var(--text);font:inherit;width:100%;box-sizing:border-box;}
@@ -1031,7 +1059,20 @@ PAGINA = """<!DOCTYPE html>
 <body>
 <main>
 <h1>Filmul de acum</h1>
-<p><a id="editorMarcaje" href="/functii-imagine?id=marcaje">Editor marcaje</a></p>
+<section class="card ascuns" id="softwareVideo">
+  <h2>Imagine decodată de procesor</h2>
+  <p id="softwareText"></p>
+  <div id="softwareChoice">
+    <label><input type="checkbox" id="softwareRemember"> Ține minte pentru acest canal</label>
+    <div class="butoane">
+      <button type="button" data-software="play">Redă așa, sacadat</button>
+      <button type="button" data-software="lower">Redă la rezoluție mai mică (576p)</button>
+      <button type="button" data-software="stop">Nu reda canalul</button>
+    </div>
+  </div>
+  <button type="button" id="softwareReset" data-software="reset">Întreabă din nou pentru acest canal</button>
+</section>
+<p><a id="editorMarcaje" href="/image-features?id=marcaje">Editor marcaje</a></p>
 <p class="mesaj" id="incarcare">Se citește filmul...</p>
 <div id="continut" class="ascuns">
   <section class="card">
@@ -1095,7 +1136,7 @@ function adresa(cale){
   if(!CFG.jeton){ return cale; }
   return cale + (cale.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(CFG.jeton);
 }
-$("editorMarcaje").href=adresa("/functii-imagine?id=marcaje");
+$("editorMarcaje").href=adresa("/image-features?id=marcaje");
 function cerere(cale, metoda, date){
   var optiuni = {method: metoda || "GET", cache: "no-store", credentials: "same-origin", headers: {}};
   if(CFG.csrf){ optiuni.headers["X-HDS-CSRF"] = CFG.csrf; }
@@ -1137,6 +1178,7 @@ function arataFilm(f){
   if(f.imagine){ formate.push("imagine " + f.imagine); }
   if(f.sunet){ formate.push("sunet " + f.sunet); }
   $("formate").textContent = formate.length ? ("Formatul: " + formate.join(", ") + ".") : "";
+  if(f.ajutor_formate){ $("formate").textContent += " " + f.ajutor_formate; }
   var r = f.refuz;
   $("refuz").classList.toggle("ascuns", !r);
   if(r){
@@ -1169,7 +1211,7 @@ function arata(d, cuSetari){
   if(cuSetari || (!SCHIMBAT && !areFocus() && setariDiferite(d))){ arataSetari(d); }
 }
 function citeste(cuSetari){
-  return cerere("/api/filme").then(function(d){
+  return cerere("/api/movies").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi filmul."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d, cuSetari);
@@ -1194,7 +1236,7 @@ function data(s){
 function pornesteFilm(f, deLa){
   var v = {cale: f.cale};
   if(deLa){ v.de_la = deLa; }
-  trimite("/api/filme-porneste", v, false, "mesajLista").then(function(){ setTimeout(function(){ citeste(false); }, 1500); });
+  trimite("/api/movies-start", v, false, "mesajLista").then(function(){ setTimeout(function(){ citeste(false); }, 1500); });
 }
 function randFilm(f){
   var r = el("div", "film");
@@ -1217,7 +1259,7 @@ function randFilm(f){
   var sterge = el("button", "rosu", "Șterge"); sterge.type = "button";
   sterge.addEventListener("click", function(){
     if(!window.confirm("Ștergi filmul și fișierele asociate?" + " " + f.nume)){ return; }
-    trimite("/api/filme-lista-comanda", {fa:"sterge", cale:f.cale, confirmat:"1"}, false, "mesajLista")
+    trimite("/api/movies-list-command", {fa:"sterge", cale:f.cale, confirmat:"1"}, false, "mesajLista")
       .then(function(d){ if(d && d.result){ citesteLista(); } });
   });
   b.appendChild(sterge);
@@ -1226,7 +1268,7 @@ function randFilm(f){
   b.appendChild(destinatie);
   var muta = el("button", "verde", "Mută"); muta.type = "button";
   muta.addEventListener("click", function(){
-    trimite("/api/filme-lista-comanda", {fa:"muta", cale:f.cale, destinatie:destinatie.value}, false, "mesajLista")
+    trimite("/api/movies-list-command", {fa:"muta", cale:f.cale, destinatie:destinatie.value}, false, "mesajLista")
       .then(function(d){ if(d && d.result){ citesteLista(); } });
   });
   b.appendChild(muta);
@@ -1236,7 +1278,7 @@ function randFilm(f){
 function citesteLista(){
   mesaj("mesajLista", "Se citește lista...");
   $("bLista").disabled = true;
-  return cerere("/api/filme-lista").then(function(d){
+  return cerere("/api/movies-list").then(function(d){
     LISTA = d;
     $("bLista").disabled = false;
     var c = $("listaFilme"); c.textContent = "";
@@ -1255,27 +1297,48 @@ Array.prototype.forEach.call(document.querySelectorAll("button[data-fa]"), funct
   b.addEventListener("click", function(){
     var v = {fa: b.getAttribute("data-fa")};
     if(b.getAttribute("data-s")){ v.secunde = b.getAttribute("data-s"); }
-    trimite("/api/filme-comanda", v, false, "mesaj");
+    trimite("/api/movies-command", v, false, "mesaj");
   });
 });
 $("bPauza").addEventListener("click", function(){
-  trimite("/api/filme-comanda", {fa: (DATE && DATE.film && DATE.film.pauza) ? "redare" : "pauza"}, false, "mesaj");
+  trimite("/api/movies-command", {fa: (DATE && DATE.film && DATE.film.pauza) ? "redare" : "pauza"}, false, "mesaj");
 });
 $("bLa").addEventListener("click", function(){
   var s = secunde($("la").value);
   if(s === null){ mesaj("mesaj", "Scrie locul ca minute:secunde sau ore:minute:secunde, de exemplu 1:05:30.", true); return; }
-  trimite("/api/filme-comanda", {fa: "la", secunde: String(s)}, false, "mesaj");
+  trimite("/api/movies-command", {fa: "la", secunde: String(s)}, false, "mesaj");
 });
 $("salveaza").addEventListener("click", function(){
   var v = {};
   (DATE.ordine || []).forEach(function(n){ var s = $("s_" + n); if(s){ v[n] = s.value; } });
-  trimite("/api/filme-seteaza", v, true, "mesajSetari");
+  trimite("/api/movies-set", v, true, "mesajSetari");
 });
 $("bLista").addEventListener("click", citesteLista);
-$("locFilme").addEventListener("change", function(){ trimite("/api/filme-lista-comanda", {fa:"dosar", destinatie:this.value}, false, "mesajLista").then(citesteLista); });
-$("sortFilme").addEventListener("change", function(){ trimite("/api/filme-lista-comanda", {fa:"sortare", ordine:this.value}, false, "mesajLista").then(citesteLista); });
-citeste(true).then(citesteLista);
-setInterval(function(){ citeste(false); }, 2000);
+$("locFilme").addEventListener("change", function(){ trimite("/api/movies-list-command", {fa:"dosar", destinatie:this.value}, false, "mesajLista").then(citesteLista); });
+$("sortFilme").addEventListener("change", function(){ trimite("/api/movies-list-command", {fa:"sortare", ordine:this.value}, false, "mesajLista").then(citesteLista); });
+var softwareData = {};
+function software(){
+  return cerere("/api/filme-software").then(function(d){
+    softwareData = d;
+    $("softwareVideo").classList.toggle("ascuns", !d.pending && !d.active && !d.remembered);
+    $("softwareChoice").classList.toggle("ascuns", !d.pending);
+    $("softwareReset").classList.toggle("ascuns", !d.remembered && !d.active);
+    $("softwareText").textContent = d.text || (d.active ? "Imaginea se decodează prin procesor la %sp și poate merge sacadat.".replace("%s", String(d.output_height || 720)) : "Alegerea de redare este păstrată pentru acest canal.");
+  }).catch(function(){});
+}
+Array.prototype.forEach.call(document.querySelectorAll("[data-software]"), function(button){
+  button.addEventListener("click", function(){
+    var data = new URLSearchParams();
+    data.set("fa", button.getAttribute("data-software"));
+    data.set("tine", $("softwareRemember").checked ? "1" : "0");
+    data.set("id", softwareData.id || ""); data.set("channel", softwareData.channel || "");
+    cerere("/api/filme-software-alege", "POST", data).then(function(d){
+      if(d.result){ software(); }else{ $("softwareText").textContent = d.message || "The channel changed. Read the current choice again."; }
+    });
+  });
+});
+citeste(true).then(citesteLista); software();
+setInterval(function(){ citeste(false); software(); }, 2000);
 </script>
 </body>
 </html>
@@ -1340,10 +1403,16 @@ TEXTE_PAGINA = {
 
 
 TEXTE_PAGINA["html"] += (
+	N_("Imagine decodată de procesor"), N_("Ține minte pentru acest canal"),
+	N_("Redă așa, sacadat"), N_("Redă la rezoluție mai mică (576p)"), N_("Nu reda canalul"),
+	N_("Întreabă din nou pentru acest canal"),
 	N_("Stop"), N_("Dosar / marcaje"), N_("Sortare"), N_("Cele mai noi"), N_("Alfabetic"),
 	N_("SUBT scurt"), N_("SUBT lung"),
 )
 TEXTE_PAGINA["js"] += (
+	N_("Imaginea se decodează prin procesor la %sp și poate merge sacadat."),
+	N_("Alegerea de redare este păstrată pentru acest canal."),
+	N_("The channel changed. Read the current choice again."),
 	N_("Șterge"), N_("Mută"), N_("Destinația filmului"), N_("Ștergi filmul și fișierele asociate?"),
 )
 

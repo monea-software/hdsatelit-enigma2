@@ -62,6 +62,16 @@ FAMILII = (
 		"ucraineană și sârbă."),
 	 "limbi": "bg ca cs da de en es et fi fr fy hr hu is it lt lv nl no pl pt ro ru sk sl sq sr sv tr uk uz"},
 )
+FAMILIE_CJK = {
+	"id": "notocjk", "nume": "Noto Sans CJK SC Regular", "autor": "The Noto Project Authors",
+	"fisiere": {"regular": "NotoSansCJKsc-Regular.otf", "bold": "NotoSansCJKsc-Regular.otf", "cond": "NotoSansCJKsc-Regular.otf"},
+	"licenta": "NotoSansCJK-OFL.txt",
+	"descriere": "简体中文 · 繁體中文 · 日本語 · 한국어",
+	"limbi": "zh en ru",
+}
+# Pachetul optional nu mareste imaginea de baza si nu ofera o alegere fara fisier instalat.
+if os.path.isfile(os.path.join(DIR_FONTURI, FAMILIE_CJK["fisiere"]["regular"])):
+	FAMILII += (FAMILIE_CJK,)
 LIMBI_FARA_LITERE_PROPRII = ("ar",)
 
 
@@ -91,9 +101,11 @@ def cale(fid, rol, dir_fonturi=DIR_FONTURI, dir_skin=DIR_SKIN):
 def marime(fid, dir_fonturi=DIR_FONTURI, dir_skin=DIR_SKIN):
 	"""Octetii fisierelor familiei de pe disc (0 cand lipsesc)."""
 	total = 0
+	vazute = set()
 	for rol in ROLURI:
 		p = cale(fid, rol, dir_fonturi, dir_skin)
-		if p and os.path.isfile(p):
+		if p and p not in vazute and os.path.isfile(p):
+			vazute.add(p)
 			total += os.path.getsize(p)
 	return total
 
@@ -109,10 +121,12 @@ def disponibil(fid, dir_fonturi=DIR_FONTURI, dir_skin=DIR_SKIN, verifica=None):
 	if f is None:
 		return False, N_("Fontul acesta nu există în imagine.")
 	verifica = verifica or _verificare()
+	vazute = set()
 	for rol in ROLURI:
 		p = cale(fid, rol, dir_fonturi, dir_skin)
-		if p is None:
+		if p is None or p in vazute:
 			continue
+		vazute.add(p)
 		if not os.path.isfile(p):
 			return False, N_("Lipsește un fișier al fontului.")
 		r = verifica(p)
@@ -254,6 +268,8 @@ def textLitere(fid, traducere=None):
 		parti.append(t(N_("chirilice")))
 	if "el" in limbi:
 		parti.append(t(N_("grecești")))
+	if "zh" in limbi:
+		parti.append("CJK")
 	return ", ".join(parti)
 
 

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Preserve the active resolver when installing DNS support on a running receiver.
+set -eu
+command -v resolvconf >/dev/null 2>&1 || exit 0
+if resolvconf -l 2>/dev/null | grep -q '^nameserver[[:space:]]'; then
+    # Existing registrations include the normal network and any active VPN.
+    # Rebuild from them without saving the VPN DNS as the normal network DNS.
+    resolvconf -u
+    exit 0
+fi
+tmp=$(mktemp /tmp/hds-dns.XXXXXX)
+trap 'rm -f "$tmp"' EXIT HUP INT TERM
+if [ -r /etc/resolv.conf ]; then
+    awk '$1 == "nameserver" || $1 == "search" || $1 == "domain" || $1 == "options" { print }' /etc/resolv.conf > "$tmp"
+fi
+[ -s "$tmp" ] || exit 0
+iface=$(ip -o route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="dev") {print $(i+1); exit}}')
+case "$iface" in
+    ''|*[!a-zA-Z0-9_.:-]*) iface=lo ;;
+esac
+if ! resolvconf -a "$iface" < "$tmp"; then
+    # The first registration is stored even when the old header is unmanaged.
+    resolvconf -u
+fi
+resolvconf -u

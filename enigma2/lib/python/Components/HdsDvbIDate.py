@@ -37,7 +37,10 @@ T_PRIN_INTERNET = N_("prin internet")
 
 CALE_STARE = "/etc/enigma2/hdsdvbi-stare.json"
 CALE_INCERCARI = "/etc/enigma2/hdsdvbi-incercari.json"
-MAX_INCERCARI = 2000
+# Toate tarile pot aduna mii de posturi radio si TV. Plafonul vechi
+# elimina rezultatele chiar din lotul abia verificat (de ex. 2900 canale).
+# Listele mai multor tari trebuie sa isi pastreze diagnosticul dupa verificare.
+MAX_INCERCARI = 20000
 
 _CACHE = {}
 
@@ -158,11 +161,13 @@ def canalUrl(url, cale=None):
 T_DOAR_IN = N_("merge doar în %s")
 
 
-def doarIn(url, cale=None, stare=None):
+def doarIn(url, cale=None, stare=None, cod=None):
 	"""DVI2: numele tarii (tradus) pentru eticheta "merge doar în <țara>" a unui canal oprit pentru tara omului, sau ""
 	(alta stare, tara listei necunoscuta sau chiar tara aleasa). stare: starea incercarii, cand cel care cheama o are deja
 	(lista de canale: o citire de fisier mai putin pe rand)"""
 	if (stare if stare is not None else stareUrl(url)[0]) != "oprit_tara":
+		return ""
+	if accesRefuzat(url, cod):
 		return ""
 	c = canalUrl(url, cale)
 	tara = (c or {}).get("tara") or ""
@@ -213,13 +218,14 @@ def stareUrl(url, cale=None):
 
 # DRM1: al patrulea camp al unei incercari = felul ei; FEL_INCERCARE: incercarea care se uita si in manifest dupa DRM.
 # O incercare cu trei campuri e scrisa de o imagine de dinainte (0.7.9 si mai vechi): "merge" al ei nu stie de DRM.
-FEL_INCERCARE = 2
+FEL_INCERCARE = 3
 
 
 def incercareVeche(url, cale=None):
-	"""True cand adresa are o incercare scrisa inainte ca incercarea sa se uite dupa DRM (trei campuri)"""
+	"""True pentru incercarile fara DRM sau fara citirea listei media HLS."""
 	v = incercari(cale).get(url)
-	return isinstance(v, list) and len(v) == 3
+	return isinstance(v, list) and len(v) >= 3 and (len(v) == 3 or
+		not isinstance(v[3], int) or v[3] < FEL_INCERCARE)
 
 
 STARE_DRM = "drm"   # Components/HdsDvbIIncercare.DRM (aici fara import: lista de canale si playerul intreaba des)
@@ -294,3 +300,11 @@ def rezumat(cale_stare=None, cale_incercari=None):
 		st = stareUrl(c.get("url", ""), cale_incercari)[0]
 		n[st] = n.get(st, 0) + 1
 	return n
+
+
+T_ACCES_REFUZAT = N_("acces refuzat")
+
+
+def accesRefuzat(url, cod=None):
+	"""401/403 nu dovedesc o restrictie geografica."""
+	return (stareUrl(url)[1] if cod is None else cod) in (401, 403)

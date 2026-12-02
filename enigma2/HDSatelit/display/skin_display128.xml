@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tema monocroma proprie: 128x64, margini doua puncte, fara comenzi pentru driver. -->
+<skin>
+  <output id="1"><resolution xres="128" yres="64" bpp="8" /></output>
+  <windowstyle id="1">
+    <color name="Background" color="#000000" />
+    <color name="LabelForeground" color="#ffffff" />
+  </windowstyle>
+  <screen name="InfoBarSummary" id="1" position="0,0" size="128,64" flags="wfNoBorder" backgroundColor="#000000">
+    <widget source="session.CurrentService" render="Label" position="2,1" size="124,17" font="Regular;14" noWrap="1" foregroundColor="#ffffff" backgroundColor="#000000"><convert type="ServiceName">Name</convert></widget>
+    <widget source="session.Event_Now" render="Label" position="2,19" size="124,28" font="Regular;12" foregroundColor="#ffffff" backgroundColor="#000000"><convert type="EventName">Name</convert></widget>
+    <widget source="global.CurrentTime" render="Label" position="2,48" size="46,14" font="Regular;12" foregroundColor="#ffffff" backgroundColor="#000000"><convert type="ClockToText">Format:%H:%M</convert></widget>
+    <widget source="session.Event_Now" render="Progress" position="52,52" size="74,6" borderWidth="1" foregroundColor="#ffffff" backgroundColor="#000000"><convert type="EventTime">Progress</convert></widget>
+  </screen>
+  <screen name="ChannelSelection_summary" id="1" position="0,0" size="128,64" flags="wfNoBorder" backgroundColor="#000000">
+    <widget source="parent.ServiceEvent" render="Label" position="2,2" size="124,30" font="Regular;14" foregroundColor="#ffffff" backgroundColor="#000000"><convert type="ServiceName">Name</convert></widget>
+    <widget source="parent.ServiceEvent" render="Label" position="2,34" size="124,28" font="Regular;12" foregroundColor="#ffffff" backgroundColor="#000000"><convert type="EventName">Name</convert></widget>
+  </screen>
+  <screen name="SimpleSummary" id="1" position="0,0" size="128,64" flags="wfNoBorder" backgroundColor="#000000">
+    <widget source="parent.Title" render="Label" position="2,2" size="124,60" font="Regular;14" foregroundColor="#ffffff" backgroundColor="#000000" />
+  </screen>
+  <screen name="StandbySummary" id="1" position="0,0" size="128,64" flags="wfNoBorder" backgroundColor="#000000">
+    <widget source="global.CurrentTime" render="Label" position="2,6" size="124,32" font="Regular;28" halign="center" foregroundColor="#ffffff" backgroundColor="#000000"><convert type="ClockToText">Format:%H:%M</convert></widget>
+    <widget source="global.CurrentTime" render="Label" position="2,42" size="124,18" font="Regular;14" halign="center" foregroundColor="#ffffff" backgroundColor="#000000"><convert type="ClockToText">Format:%d.%m.%Y</convert></widget>
+  </screen>
+</skin>

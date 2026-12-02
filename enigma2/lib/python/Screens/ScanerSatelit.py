@@ -86,7 +86,7 @@ CANALE_DE_CAUTAT = [('0', _('Toate')), ('1', _('Numai cele libere'))]
 # Randurile de actiune de la sfarsitul listei ecranului (numai sagetile si OK): la felurile din PROFIL_FEL
 # „Fluxuri și setări” (fereastra HdsComun a felului, ca Albastru), apoi „Caută acum” (ca Verde), mereu ultimul, deci
 # SUS de pe primul rand ajunge pe el. Nu sunt campuri: nu intra in _CAMPURI, in configuratia salvata sau in ce
-# citeste pagina web /scanare.
+# citeste pagina web /scan.
 RAND_CAUTA = '_cauta'
 RAND_FLUXURI = '_fluxuri'
 
@@ -464,6 +464,11 @@ def transponder_manual(c, transpondere_xml, slot=None):
           'polarisation': pol, 'fec': _int(c.get('fec'), 0), 'inversion': _int(c.get('inversare'), 2),
           'orbital_position': _int(c.get('pozitie'), 192), 'system': sistem,
           'modulation': _int(c.get('mod'), 0), 'rolloff': _int(c.get('rolloff'), 0), 'pilot': _int(c.get('pilot'), 2)}
+    if _da(c.get('t2mi')):
+        plp, pid = _int(c.get('t2mi_plp'), -1), _int(c.get('t2mi_pid'), -1)
+        if sistem != SISTEM_DVB_S2 or not 0 <= plp <= 255 or not 32 <= pid <= 8190:
+            return None, note, _('T2-MI requires DVB-S2, a PLP from 0 to 255 and a PID from 32 to 8190.'), None
+        tp.update(t2mi_plp_id=plp, t2mi_pid=pid)
     if tp['inversion'] not in (0, 1, 2):
         tp['inversion'] = 2
     if tp['pilot'] not in (0, 1, 2):
@@ -554,6 +559,8 @@ def text_manual(tp, nume, note, cu_retea=False):
         (_('Se adaugă și transponderele anunțate în semnal.') if cu_retea else _('Numai acest transponder.'))
     if note:
         text += ' ' + ' '.join(note)
+    if tp.get('t2mi_plp_id', -1) >= 0:
+        text += ' ' + _('T2-MI PLP %d, PID %d.') % (tp['t2mi_plp_id'], tp['t2mi_pid'])
     return text
 
 
@@ -915,7 +922,7 @@ def _pozitie_nevazuta(orbpos, sateliti, motor, ce, fel_json=None, multistream=Fa
 
 
 # felurile care pot purta in data/menu.xml semnul „(în lucru)”: pagina web a intrarii (cheia din stariWeb)
-PAGINI_IN_LUCRU = {'dvbt2': '/scanare/satelit/dvbt2', 'dab': '/scanare/satelit/dab'}
+PAGINI_IN_LUCRU = {'dvbt2': '/scan/satelit/dvbt2', 'dab': '/scan/satelit/dab'}
 
 
 def text_in_lucru(fel, cale_meniu=None):
@@ -2104,6 +2111,7 @@ def _citeste_config():
         'pol': '0', 'fec': '0', 'mod': '0',
         'rolloff': '0', 'pilot': '2', 'inversare': '2',
         'multistream': '0', 'is_id': '', 'pls_mod': '1', 'pls_cod': '0',
+        't2mi': '0', 't2mi_plp': '0', 't2mi_pid': '4096',
         'pozitie': '192',
         # felul de scanare (FELURI). Gol = se ia din randul vechi 'tip', daca exista, altfel "satelit".
         # Cheile trebuie sa existe aici, altfel filtrul "if k in c" de mai jos le arunca la citirea fisierului.
@@ -2160,7 +2168,7 @@ class HdsScanareOperator(Screen):
     porneste din nou la inchidere. Pentru interfata web aceeasi stare ca ServiceScan (hdsStareWeb)."""
     hdsScanareOperator = True
     skin = """
-    <screen name="HdsScanareOperator" position="center,center" size="1160,420" title="Căutare după operator">
+    <screen name="HdsScanareOperator" resolution="1920,1080" position="center,center" size="1160,420" title="Căutare după operator">
         <widget name="scan_state" position="30,25" size="1100,210" font="Regular;30" valign="top" />
         <widget name="scan_result" position="30,245" size="1100,110" font="Regular;28" valign="top" />
         <widget name="progres" position="30,375" size="1100,16" borderWidth="2" />
@@ -2279,8 +2287,7 @@ class ScanerSatelit(Screen):
             'stare_y': 856, 'stare_h': 64}
 
     # ---- Parametrii transponderului, la felul „Cu date introduse manual". La multistream (randul „Multistream” pe Da)
-    # se adauga fluxul si secventa PLS (_CAMPURI_MULTISTREAM, campuri_manual); T2-MI nu e aici: driverul nu-l
-    # foloseste, DVB-T2 prin satelit are felul lui.
+    # se adauga fluxul si secventa PLS (_CAMPURI_MULTISTREAM, campuri_manual).
     _CAMPURI_MANUAL = [
         ('frecventa',  _('Frecvența (MHz)'),                     'numeric',  None),
         ('sr',         _('Rata de simbol (kSymb/s)'),            'numeric',  None),
@@ -2291,6 +2298,7 @@ class ScanerSatelit(Screen):
         ('rolloff',    _('Factorul de rotunjire (roll-off)'),    'lista',    ROLLOFF),
         ('pilot',      _('Pilot'),                               'lista',    PILOT),
         ('inversare',  _('Inversare spectru'),                   'lista',    INVERSARE),
+        ('t2mi',       _('T2-MI'),                              'lista',    DA_NU),
         ('multistream', _('Multistream'),                        'lista',    DA_NU),
     ]
     _CAMPURI_MULTISTREAM = [
@@ -2306,6 +2314,9 @@ class ScanerSatelit(Screen):
         campuri = list(cls._CAMPURI_MANUAL)
         if _da((c or {}).get('multistream')):
             campuri += cls._CAMPURI_MULTISTREAM
+        if _da((c or {}).get('t2mi')):
+            campuri += [('t2mi_plp', _('T2-MI PLP (0-255)'), 'numeric', None),
+                        ('t2mi_pid', _('T2-MI PID (32-8190)'), 'numeric', None)]
         # dorinelu (forum 795 #2462): un transponder nou, care nu e inca in satellites.xml, aduce si restul retelei
         # din NIT, ca la "Dupa transponder"; aceeasi cheie "retea" in fisierul de parametri
         campuri.append(('retea', _('Căutare în rețea'), 'lista', DA_NU))
@@ -2600,7 +2611,7 @@ class ScanerSatelit(Screen):
             schimbat = False
             for c, _e, tip, lista in self._campuri():
                 if tip != 'lista' or c not in ('fel', 'pozitie', 'transponder', 'retea', 'libere', 'sistem', 'rolloff',
-                                               'multistream', 'pls_mod', 'tuner') + tuple(CAMP_OPERATOR.values()):
+                                               'multistream', 'pls_mod', 't2mi', 'tuner') + tuple(CAMP_OPERATOR.values()):
                     continue
                 coduri = [str(x[0]) for x in lista or []]
                 if not coduri or str(self._config.get(c)) in coduri:
@@ -2656,6 +2667,9 @@ class ScanerSatelit(Screen):
             self._intrari.append((eticheta, cheie, val_afisaj, self._culoare_valorii))
         if self._fel() in PROFIL_FEL:
             self._intrari.append((_('Fluxuri și setări'), RAND_FLUXURI, '', self._culoare_valorii))
+        from Components import HdsSatbaseContributii as SB
+        self._intrari.append((_(SB.TEXT_BIFA), '_satbase', _('Da') if SB.trimite_pornit() else _('Nu'), self._culoare_valorii))
+        self._intrari.append((_(SB.TEXT_CONTRIBUTII), '_satbase_contributii', '', self._culoare_valorii))
         self._intrari.append((_('Caută acum'), RAND_CAUTA, '', self._culoare_valorii))
 
     def _reactualizeaza(self):
@@ -2694,6 +2708,12 @@ class ScanerSatelit(Screen):
         QPSK, 8PSK sau APSK. Valorile se compara ca text: codurile sunt numere la unele campuri, siruri la altele."""
         selectat = self['lista'].getCurrent()
         if not selectat:
+            return
+        if selectat[1] == '_satbase':
+            from Components import HdsSatbaseContributii as SB
+            SB.pune_trimite(not SB.trimite_pornit())
+            self._reactualizeaza()
+            self.scrie_stare(_(SB.TEXT_EXPLICATIE) + ' ' + _(SB.TEXT_NUME))
             return
         for c, _etich, tip, lista in self._CAMPURI:
             if c == selectat[1]:
@@ -2751,11 +2771,21 @@ class ScanerSatelit(Screen):
         if not selectat:
             return
         cheie = selectat[1]
+        if cheie == '_satbase_contributii':
+            from Screens.HdsSatbaseContributii import HdsSatbaseContributii
+            self.session.open(HdsSatbaseContributii)
+            return
         if cheie == RAND_CAUTA:
             self.cauta()
             return
         if cheie == RAND_FLUXURI:
             self.albastru()
+            return
+        if selectat[1] == '_satbase':
+            from Components import HdsSatbaseContributii as SB
+            SB.pune_trimite(not SB.trimite_pornit())
+            self._reactualizeaza()
+            self.scrie_stare(_(SB.TEXT_EXPLICATIE) + ' ' + _(SB.TEXT_NUME))
             return
         for c, _etich, tip, lista in self._CAMPURI:
             if c == cheie:
@@ -2898,7 +2928,7 @@ class ScanerSatelit(Screen):
         from Screens.ServiceScan import ServiceScan
         parametri = [in_parametri(eDVBFrontendParametersSatellite, tp) for tp in lista_tp]
         self.scrie_stare(text)
-        # hds_fel: felul scanarii in /api/scanare-ultima (Components/HdsScanareUltima.py)
+        # hds_fel: felul scanarii in /api/scan-latest (Components/HdsScanareUltima.py)
         self.session.open(ServiceScan, [{"transponders": parametri, "feid": slot_sat, "flags": flags,
                                          "hds_fel": "satelit/%s" % self._fel()}])
 
@@ -2915,8 +2945,7 @@ class ScanerSatelit(Screen):
             return flags | 1                           # lib/dvb/scan.h: scanNetworkSearch = 1
 
     def _porneste_manual(self, tp, note, slot_sat, text=None, flags=0):
-        """Un singur transponder; cu "Cautare in retea" pe Da (flags) si transponderele din NIT-ul lui. IS-ID, codul
-        PLS si T2-MI PLP-ID nu se trimit: nu exista in eDVBFrontendParametersSatellite (lib/dvb/frontendparms.h)."""
+        """Un singur transponder, inclusiv ISI/PLS si T2-MI alese explicit; optional si NIT-ul lui."""
         try:
             if text is None:
                 orbpos = tp['orbital_position']

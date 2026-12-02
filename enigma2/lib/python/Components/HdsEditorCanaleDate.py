@@ -2,7 +2,7 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsEditorCanaleDate.py: datele editorului de canale (ecranele de pe televizor si pagina web /editor-canale): lista de
+# HdsEditorCanaleDate.py: datele editorului de canale (ecranele de pe televizor si pagina web /channel-editor): lista de
 # servicii (lamedb), buchetele, controlul parental (blacklist, whitelist) si numele pozitiilor din satellites.xml.
 #
 # Citirea si scrierea urmeaza lib/dvb/db.cpp al imaginii:

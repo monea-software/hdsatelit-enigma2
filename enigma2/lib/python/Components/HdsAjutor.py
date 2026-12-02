@@ -15,7 +15,7 @@
 #
 # Folosesc modulul: tasta HELP pe orice ecran (porneste(), din mytest.py: o legare globala a tastelor, cu prioritatea
 # imediat dupa navigator si HbbTV, care o primesc intai cat sunt pe ecran), ecranele Screens/HdsAjutor.py („Ajutor” din
-# meniul principal: capitolele, paginile, cautarea) si pagina web /ajutor (HdsWebControl/ajutor_web.py).
+# meniul principal: capitolele, paginile, cautarea) si pagina web /help (HdsWebControl/ajutor_web.py).
 #
 # Ecranul -> pagina (pagina_ecranului): numele clasei ecranului si ale bazelor ei, cheia setup.xml a ecranului Setup,
 # intrarea de meniu care l-a deschis (meniul de dedesubt are cursorul pe ea), argumentul cu care s-a deschis (felul
@@ -395,7 +395,7 @@ def actualizeaza_taste(pg, context=None, dialog=None, config=None, pagina_key=No
 			return e
 		pg = dict(pg, p=acces(pg.get("p", [])), taste_acces_corectat=True)
 	if context is None:
-		if pagina_key.endswith("/cauta-setari") and pg is not None:
+		if pagina_key.endswith("/search-settings") and pg is not None:
 			def cautare(e):
 				if isinstance(e, list):
 					return [cautare(x) for x in e]

@@ -106,7 +106,7 @@
 #   pentruNucleu(widget)              functia de dat nucleului (eSubtitleWidget)
 #   esteOcrPornit(), cerutDeTraducere(), legaNucleul(), pistaAleasa(pista), pistaOprita(), urmaresteOprirea(), opreste()
 #   contor(), puneContorulLaZero(), textContorScurt(), textContorDetalii()
-#                                     contorul pentru „Aspectul subtitrărilor" si pagina web /subtitrari
+#                                     contorul pentru „Aspectul subtitrărilor" si pagina web /subtitles
 #   textGhicire(s)                    fraza despre limba unei piste DVB fara limba (ghicita sau nu), si in
 #                                     textContorDetalii; stare() are fara_limba, limba_ghicita, sursa_ghicire
 
@@ -367,12 +367,15 @@ LIMBA_MODEL = {
 	"heb": "heb", "he": "heb", "iw": "heb",
 	"per": "fas", "fas": "fas", "fa": "fas",
 	"kur": "kmr", "kmr": "kmr", "ku": "kmr",
+	"chi": "chi_sim", "zho": "chi_sim", "zh": "chi_sim",
+	"ja": "jpn", "ko": "kor", "hi": "hin", "vi": "vie", "th": "tha",
 }
+LIMBA_MODEL.update({'afr': 'afr', 'amh': 'amh', 'ara': 'ara', 'asm': 'asm', 'aze': 'aze', 'zzaa': 'aze_cyrl', 'bel': 'bel', 'ben': 'ben', 'bod': 'bod', 'bos': 'bos', 'bre': 'bre', 'bul': 'bul', 'cat': 'cat', 'ceb': 'ceb', 'ces': 'ces', 'zzab': 'chi_sim', 'zzac': 'chi_sim_vert', 'zzad': 'chi_tra', 'zzae': 'chi_tra_vert', 'chr': 'chr', 'cos': 'cos', 'cym': 'cym', 'dan': 'dan', 'deu': 'deu', 'zzaf': 'deu_latf', 'div': 'div', 'dzo': 'dzo', 'ell': 'ell', 'eng': 'eng', 'enm': 'enm', 'epo': 'epo', 'equ': 'equ', 'est': 'est', 'eus': 'eus', 'fao': 'fao', 'fas': 'fas', 'fil': 'fil', 'fin': 'fin', 'fra': 'fra', 'frk': 'frk', 'frm': 'frm', 'fry': 'fry', 'gla': 'gla', 'gle': 'gle', 'glg': 'glg', 'grc': 'grc', 'guj': 'guj', 'hat': 'hat', 'heb': 'heb', 'hin': 'hin', 'hrv': 'hrv', 'hun': 'hun', 'hye': 'hye', 'iku': 'iku', 'ind': 'ind', 'isl': 'isl', 'ita': 'ita', 'zzag': 'ita_old', 'jav': 'jav', 'jpn': 'jpn', 'zzah': 'jpn_vert', 'kan': 'kan', 'kat': 'kat', 'zzai': 'kat_old', 'kaz': 'kaz', 'khm': 'khm', 'kir': 'kir', 'kmr': 'kmr', 'kor': 'kor', 'zzaj': 'kor_vert', 'lao': 'lao', 'lat': 'lat', 'lav': 'lav', 'lit': 'lit', 'ltz': 'ltz', 'mal': 'mal', 'mar': 'mar', 'mkd': 'mkd', 'mlt': 'mlt', 'mon': 'mon', 'mri': 'mri', 'msa': 'msa', 'mya': 'mya', 'nep': 'nep', 'nld': 'nld', 'nor': 'nor', 'oci': 'oci', 'ori': 'ori', 'osd': 'osd', 'pan': 'pan', 'pol': 'pol', 'por': 'por', 'pus': 'pus', 'que': 'que', 'ron': 'ron', 'rus': 'rus', 'san': 'san', 'sin': 'sin', 'slk': 'slk', 'slv': 'slv', 'snd': 'snd', 'spa': 'spa', 'zzak': 'spa_old', 'sqi': 'sqi', 'srp': 'srp', 'srpl': 'srp_latn', 'sun': 'sun', 'swa': 'swa', 'swe': 'swe', 'syr': 'syr', 'tam': 'tam', 'tat': 'tat', 'tel': 'tel', 'tgk': 'tgk', 'tha': 'tha', 'tir': 'tir', 'ton': 'ton', 'tur': 'tur', 'uig': 'uig', 'ukr': 'ukr', 'urd': 'urd', 'uzb': 'uzb', 'zzal': 'uzb_cyrl', 'vie': 'vie', 'yid': 'yid', 'yor': 'yor'})
 # o limba cu mai multe modele: primul care e pe receptor; pentru propunerea de descarcare, primul din lista. Sarba de
 # pe canalele regionale (filme, seriale) e de obicei cu litere latine, iar cea a televiziunii publice cu chirilice.
 VARIANTE = {"srp": ("srp_latn", "srp")}
 # codul trimis serviciului cand numele modelului nu incape in cele 4 litere ale protocolului (LANG_MAP din hds-ocr.cpp)
-COD_PROTOCOL = {"srp_latn": "srpl"}
+COD_PROTOCOL = {'srp_latn': 'srpl', 'aze_cyrl': 'zzaa', 'chi_sim': 'zzab', 'chi_sim_vert': 'zzac', 'chi_tra': 'zzad', 'chi_tra_vert': 'zzae', 'deu_latf': 'zzaf', 'ita_old': 'zzag', 'jpn_vert': 'zzah', 'kat_old': 'zzai', 'kor_vert': 'zzaj', 'spa_old': 'zzak', 'uzb_cyrl': 'zzal'}
 FARA_LIMBA = frozenset(("", "und", "unk", "mis", "mul", "zxx", "xxx", "---", "nar", "orig", "original", "ov", "vo"))
 # modelul pentru o pista fara limba cand limba nu se poate ghici dupa canal: niciunul (poza). Inainte era
 # romana; acum limba ghicita (OcrSubtitrari.limba_ghicita) se da ca `implicit` functiilor de mai jos.
@@ -1828,7 +1831,7 @@ def textContorDetalii(s=None, cuOk=True):
 # ------------------------------------------------------------------ limba ghicita: textele (televizor si web)
 
 # o fraza pentru fiecare sursa a ghicirii (Components/HdsOcrLimbaGhicita.SURSE); %s = numele limbii. Aceleasi fraze in
-# mesajul scurt de pe televizor, in ajutorul randului "Recunoașterea textului" si in pagina web /subtitrari.
+# mesajul scurt de pe televizor, in ajutorul randului "Recunoașterea textului" si in pagina web /subtitles.
 _TEXT_GHICIRE = {
 	"ghid": N_("Postul nu a declarat limba subtitrării. Limba ghicită după ghidul TV: %s."),
 	"sunet": N_("Postul nu a declarat limba subtitrării. Limba ghicită după sunet: %s."),
@@ -2104,6 +2107,10 @@ def _propune(model, ghicita=False):
 	if not model:
 		return False
 	try:
+		from Components.HdsSubtitrariAspect import initConfig
+		if initConfig().hds_modele_auto.value:
+			from Components import HdsLimbaRestaurare
+			return HdsLimbaRestaurare.cereModelOcr(model)
 		from Components import HdsOcrModele
 		if ghicita:
 			return HdsOcrModele.propune(model, ghicita=True)

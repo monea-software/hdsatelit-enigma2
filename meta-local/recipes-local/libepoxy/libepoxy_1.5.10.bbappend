@@ -31,3 +31,6 @@ CFLAGS:append:dm900 = " -DBROADCOM_PLATFORM"
 CFLAGS:append:dm920 = " -DBROADCOM_PLATFORM"
 CFLAGS:append:vuduo4k = " -DBROADCOM_PLATFORM"
 CFLAGS:append:vuduo4kse = " -DBROADCOM_PLATFORM"
+
+# H7: acelasi defconfig ca H17, verificat din nou pentru portul V13.
+CFLAGS:append:zgemmah7 = " -DBROADCOM_PLATFORM"

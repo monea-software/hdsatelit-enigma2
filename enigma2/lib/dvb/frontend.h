@@ -120,6 +120,11 @@ private:
 	ePtr<eSocketNotifier> m_sn;
 	int m_tuning;
 	ePtr<eTimer> m_timeout, m_tuneTimer;
+	ePtr<eTimer> m_hds_usb_recovery;
+	bool m_hds_usb_removed = false;
+	std::string m_hds_usb_identity;
+	void hdsUsbRemoved();
+	void hdsUsbRecover();
 
 	eSecCommandList m_sec_sequence;
 
@@ -155,6 +160,7 @@ private:
 	/* XBS8: de unde a venit calitatea si contoarele erorilor cand driverul da numai statistici DVBv5
 	   (lib/dvb/hdsstatdvb5.h) */
 	hdsstat::Stare m_hds_stat;
+	bool m_hds_mn88472;
 	unsigned int hdsCitesteBrut(int fel, bool direct, int &err);
 	int hdsCiteste(int type, bool direct);
 
@@ -210,6 +216,10 @@ public:
 	RESULT hdsSendDiseqc(const eDVBDiseqcCommand &diseqc, const hdsurma::Acordare *acordare);
 	hdsurma::Acordare &hdsAcordare() { return m_hds_acordare; }
 	const TimpiZap &hdsTimpiZap() const { return m_hds_timpi_zap; }
+	bool hdsComandaAcceptata() const { return !m_hds_fara_prindere; }
+	int m_hds_reincercare_s = 0;
+	RESULT hdsReiaScanarea(const iDVBFrontendParameters &parametri);
+	bool hdsPlsRootNativ(const eDVBFrontendParametersSatellite &sat) const;
 	/* HDSatelit (0.7.4, viteza zap): false cand exista /tmp/hds-zap-vechi; atunci zap-ul merge ca in 0.7.3 (secventa SEC
 	   numai prin ceas, PMT-ul numai dupa PAT). Pentru masurarea inainte/dupa pe aceeasi imagine; fisierul nu-l pune nimeni
 	   din imagine. */
@@ -232,6 +242,9 @@ public:
 
 	int isCompatibleWith(ePtr<iDVBFrontendParameters> &feparm);
 	int getDVBID() { return m_dvbid; }
+	int hdsFbcAutoMask = 0;
+	int hdsFbcRootSlot = -1;
+	void hdsFbcLeaseStop();
 	int getSlotID() { return m_slotid; }
 	bool setSlotInfo(ePyObject obj); // get a tuple (slotid, slotdescr)
 	void setHdsTipuriAlese(int masca) { m_hds_tipuri_alese = masca < 0 ? -1 : masca; }

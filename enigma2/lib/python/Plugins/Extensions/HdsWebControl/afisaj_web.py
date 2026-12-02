@@ -15,20 +15,20 @@
 # le scrie o singura data (o scriere in setari, nu cate una pe clic).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/afisaj                     starea afisajului, setarile, lista de rotire, grupele (cu cate bifate)
-#   GET  /api/afisaj?grupa=<id>          in plus alegerile grupei, cu desenele valorii de acum (sau ale exemplului)
-#   GET  /api/afisaj?catalog=1           in plus toate alegerile (id, nume, grupa, desenul exemplului): cautarea
-#   GET  /api/afisaj?orase=1             in plus fusurile pentru „Ora din alt oraș” (cateva sute; pagina le cere o data)
-#   POST /api/afisaj-seteaza?lista=..&evenimente=..&asteptare=..&viteza=..&luminozitate=..&luminozitate_noapte=..
+#   GET  /api/display                     starea afisajului, setarile, lista de rotire, grupele (cu cate bifate)
+#   GET  /api/display?grupa=<id>          in plus alegerile grupei, cu desenele valorii de acum (sau ale exemplului)
+#   GET  /api/display?catalog=1           in plus toate alegerile (id, nume, grupa, desenul exemplului): cautarea
+#   GET  /api/display?orase=1             in plus fusurile pentru „Ora din alt oraș” (cateva sute; pagina le cere o data)
+#   POST /api/display-set?lista=..&evenimente=..&asteptare=..&viteza=..&luminozitate=..&luminozitate_noapte=..
 #        &noapte_de_la=..&noapte_pana_la=..&text=..&personaj=..&personaj_ritm=..&personaj_noaptea=..
 #                                                          salveaza si aplica (oricare dintre ele)
-#   POST /api/afisaj-seteaza?personaj_arata=<expresia>  expresia personajului o data pe afisaj, acum, fara salvare
-#   POST /api/afisaj-seteaza?previzualizare=1&lista=..&asteptare=..   afisajul arata lista, fara salvare
-#   POST /api/afisaj-seteaza?previzualizare=0                         afisajul revine la lista salvata
-#   POST /api/afisaj-seteaza?functionare=ora|canal|stins              forma veche (scripturi)
-#   POST /api/afisaj-seteaza?minutar=<minute>  |  ?cronometru=porneste|opreste|zero
+#   POST /api/display-set?personaj_arata=<expresia>  expresia personajului o data pe afisaj, acum, fara salvare
+#   POST /api/display-set?previzualizare=1&lista=..&asteptare=..   afisajul arata lista, fara salvare
+#   POST /api/display-set?previzualizare=0                         afisajul revine la lista salvata
+#   POST /api/display-set?functionare=ora|canal|stins              forma veche (scripturi)
+#   POST /api/display-set?minutar=<minute>  |  ?cronometru=porneste|opreste|zero
 #        ceasurile afisajului, pe loc, fara salvare (nu sunt setari)
-#   GET  /afisaj                         pagina
+#   GET  /display                         pagina
 #
 # Etichetele paginii, notele si mesajele din script trec prin _t() (ETICHETE, NOTA, TEXTE_JS si, pentru personaj,
 # HdsAfisajPersonaj.ETICHETE_WEB in locul __P_<CHEIE>__), iar lang e limba receptorului; numele alegerilor, ale
@@ -37,7 +37,7 @@
 # (valorile din memorie, tunerul tinut minte 0,5 s); catalogul foloseste numai exemplele si se tine minte pe limba.
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulele lor (A, D).
 
-LEGATURA = '<a href="/afisaj">Afișajul din față</a>'
+LEGATURA = '<a href="/display">Afișajul din față</a>'
 # previzualizarea din pagina tine atat fara o cerere noua a paginii (pagina o reinnoieste la 10 s cat are schimbari
 # nesalvate): o pagina inchisa fara „Salvează” sau „Renunță” nu lasa afisajul pe lista nesalvata
 TERMEN_PREVIZUALIZARE_S = 120
@@ -227,7 +227,7 @@ def _puneLuminaAsteptare(valoare):
 
 
 def stare(A=None, D=None, grupa=None, cu_catalog=False, cu_orase=False, alegere_color=None):
-	"""Pentru GET /api/afisaj. Fusurile orasului (cateva sute) numai cu cu_orase: pagina le cere o singura data."""
+	"""Pentru GET /api/display. Fusurile orasului (cateva sute) numai cu cu_orase: pagina le cere o singura data."""
 	A, D = _a(A), _d(D)
 	if alegere_color:
 		d, f = D.alegere(alegere_color)
@@ -256,6 +256,8 @@ def stare(A=None, D=None, grupa=None, cu_catalog=False, cu_orase=False, alegere_
 		"noapte_pana_la": [list(a) for a in A.alegeriNoaptePanaLa()],
 		"minutar": [list(a) for a in A.alegeriMinutar()],
 	}
+	if s.get("mono_disponibil"):
+		rez["alegeri_setari"]["mono_hds"] = [list(a) for a in A.alegeriMonocrom()]
 	la = _luminaAsteptare()
 	if la is not None:
 		rez["lumina_asteptare"] = str(la.value)
@@ -318,11 +320,11 @@ MESAJ_PREVIZUALIZARE = N_("Afișajul arată lista de pe pagină. Nu e salvată �
 MESAJ_FARA_PREVIZUALIZARE = N_("Afișajul arată din nou lista salvată.")
 CHEI_SETEAZA = ("lista", "evenimente", "asteptare", "viteza", "luminozitate", "luminozitate_noapte", "noapte_de_la",
 	"noapte_pana_la", "text", "functionare", "oras", "personaj", "personaj_ritm", "personaj_noaptea", "color_live",
-	"color_picon", "control_afisaj", "tema_afisaj", "color_bara", "color_animatii")
+	"color_picon", "control_afisaj", "tema_afisaj", "color_bara", "color_animatii", "mono_hds")
 
 
 def seteaza(argumente, A=None, D=None):
-	"""POST /api/afisaj-seteaza: o valoare straina nu schimba nimic."""
+	"""POST /api/display-set: o valoare straina nu schimba nimic."""
 	A, D = _a(A), _d(D)
 	if "personaj_arata" in argumente:
 		# o expresie a personajului, o data pe afisaj, acum (previzualizarea, fara salvare)
@@ -385,7 +387,7 @@ def seteaza(argumente, A=None, D=None):
 
 
 def faraLegaturaDacaLipseste(pagina, A=None):
-	"""Panoul si /ecrane: legatura spre /afisaj ramane numai pe un receptor cu afisaj in fata; aceeasi hotarare ca
+	"""Panoul si /screens: legatura spre /display ramane numai pe un receptor cu afisaj in fata; aceeasi hotarare ca
 	intrarea din menu.xml (requires="HdsAfisaj")."""
 	try:
 		modul = _a(A)
@@ -431,7 +433,7 @@ def rute(baza, resource, A=None, D=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/afisaj: numai citire."""
+		"""GET /api/display: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -456,21 +458,21 @@ def rute(baza, resource, A=None, D=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /afisaj: pagina „Afișajul din față”."""
+		"""GET /display: pagina „Afișajul din față”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"afisaj": StareResource(),
-		b"afisaj-seteaza": SeteazaResource(),
+		b"display": StareResource(),
+		b"display-set": SeteazaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic si /procesor."""
+	"""Aceeasi poarta ca /watchdog si /cpu."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -826,7 +828,7 @@ PAGINA = """<!DOCTYPE html>
   </div>
   <section class="card">
     <h2>__T_SETARI__</h2>
-    <p><a id="vremeaLegatura" href="/vremea" target="_blank" rel="noopener">__T_VREMEA__</a></p>
+    <p><a id="vremeaLegatura" href="/weather" target="_blank" rel="noopener">__T_VREMEA__</a></p>
     <div id="leduriSectiune" class="ascuns">
       <h3>__T_LEDURI__</h3>
       <p class="nota">__T_LEDURI_NOTA__</p>
@@ -845,6 +847,7 @@ PAGINA = """<!DOCTYPE html>
       <div class="setare"><label for="s_luminozitate">__T_LUMINA_ZI__</label><select id="s_luminozitate" data-cheie="luminozitate"></select></div>
       <div class="setare"><label for="s_luminozitate_noapte">__T_LUMINA_NOAPTE__</label><select id="s_luminozitate_noapte" data-cheie="luminozitate_noapte"></select></div>
       <div class="setare lumina-asteptare-setare ascuns"><label for="s_lumina_asteptare">__T_LUMINA_ASTEPTARE__</label><select id="s_lumina_asteptare" data-cheie="lumina_asteptare"></select></div>
+      <div class="setare mono-setare ascuns"><label for="s_mono_hds">Tema HD Satelit pe afișajul monocrom</label><select id="s_mono_hds" data-cheie="mono_hds"></select></div>
       <div class="setare"><label for="s_noapte_de_la">__T_NOAPTE_DE_LA__</label><select id="s_noapte_de_la" data-cheie="noapte_de_la"></select></div>
       <div class="setare"><label for="s_noapte_pana_la">__T_NOAPTE_PANA_LA__</label><select id="s_noapte_pana_la" data-cheie="noapte_pana_la"></select></div>
       <div class="setare"><label for="s_text">__T_TEXT__</label><input id="s_text" maxlength="60" data-cheie="text"></div>
@@ -922,7 +925,7 @@ function adresa(cale){
   if(!CFG.jeton){ return cale; }
   return cale + (cale.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(CFG.jeton);
 }
-$("vremeaLegatura").href = adresa("/vremea");
+$("vremeaLegatura").href = adresa("/weather");
 function optiuniCerere(metoda, date){
   var optiuni = {method: metoda || "GET", cache: "no-store", credentials: "same-origin", headers: {}};
   if(CFG.csrf){ optiuni.headers["X-HDS-CSRF"] = CFG.csrf; }
@@ -964,7 +967,7 @@ function svg(masti, inaltime, exemplu){
   return p.join("");
 }
 function pozaColor(cale, clasa, nume){
-  var p = el("img", clasa); p.src = adresa("/afisaj?imagine=" + encodeURIComponent(cale)); p.alt = nume || "";
+  var p = el("img", clasa); p.src = adresa("/display?imagine=" + encodeURIComponent(cale)); p.alt = nume || "";
   p.addEventListener("error", function(){
     if(p.parentNode){ p.parentNode.replaceChild(el("span", "color-text", TXT.poza_lipsa), p); }
   });
@@ -991,7 +994,7 @@ function cadruColor(c, alegere, expresie, n, nume, extra){
   if(extra && extra.tema){ q.set("tema", extra.tema); revizie += ":" + extra.tema; }
   if(extra && extra.picon){ q.set("picon", extra.picon); revizie += ":" + extra.picon; }
   q.set("n", String(n)); q.set("v", revizie);
-  var url = adresa("/afisaj?" + q.toString());
+  var url = adresa("/display?" + q.toString());
   c.classList.add("color"); c.removeAttribute("aria-hidden"); c.setAttribute("aria-label", nume || TXT.acum);
   var lat = Number(S.color.latime) || 480, inalt = Number(S.color.inaltime) || 320;
   c.style.aspectRatio = lat + " / " + inalt;
@@ -1052,7 +1055,7 @@ function lucruDinStare(s){
   var ev = {}; (s.evenimente || "").split(",").forEach(function(p){ if(p){ var q = p.split(":"); ev[q[0]] = q[1]; } });
   var leduri = {}; (s.leduri || []).forEach(function(c){ leduri[c.cheie] = c.valoare; });
   return {lista: (s.lista_intrari || []).map(function(i){ return {id: i.id, durata: i.durata, eticheta: i.eticheta}; }),
-    evenimente: ev, leduri: leduri, setari: {control_afisaj: s.control_afisaj || "auto",
+    evenimente: ev, leduri: leduri, setari: {control_afisaj: s.control_afisaj || "auto", mono_hds: s.mono_hds || "nu",
     asteptare: s.asteptare, viteza: s.viteza, luminozitate: s.luminozitate,
     luminozitate_noapte: s.luminozitate_noapte, noapte_de_la: s.noapte_de_la, noapte_pana_la: s.noapte_pana_la, text: s.text_tau || "",
     oras: s.oras || "", personaj: s.personaj, personaj_ritm: s.personaj_ritm, personaj_noaptea: s.personaj_noaptea,
@@ -1067,6 +1070,7 @@ function schimbat(){ return S && (textLista() !== S.lista || textEvenimente() !=
     "personaj_noaptea"].some(function(k){ return LUCRU.setari[k] !== S[k]; }) ||
   (LUCRU.setari.oras || "") !== (S.oras || "") ||
   (LUCRU.setari.control_afisaj || "auto") !== (S.control_afisaj || "auto") ||
+  (S.mono_disponibil && LUCRU.setari.mono_hds !== (S.mono_hds || "nu")) ||
   (S.color && (LUCRU.setari.tema_afisaj || "") !== (S.tema_afisaj || "")) ||
   (S.color && ["color_live", "color_picon", "color_animatii"].some(function(k){ return LUCRU.setari[k] !== (S[k] || "nu"); })) ||
   (S.color && LUCRU.setari.color_bara !== (S.color_bara || "da")) ||
@@ -1146,7 +1150,7 @@ function deseneazaAlegeri(){
   if(!lista.length){
     if(q && pareOras(q)){
       var a = el("a", "rand", TXT.oras_vremea.replace("%s", q));
-      a.href = adresa("/vremea?q=" + encodeURIComponent(q)); a.target = "_blank"; a.rel = "noopener";
+      a.href = adresa("/weather?q=" + encodeURIComponent(q)); a.target = "_blank"; a.rel = "noopener";
       c.appendChild(a);
     } else { c.appendChild(el("p", "nota", TXT.nimic)); }
     return;
@@ -1204,6 +1208,7 @@ function deseneazaSetari(){
   deseneazaPresetari();
   $("s_control_stare").textContent = (S.compatibilitate && S.compatibilitate.text) || "";
   document.querySelectorAll(".color-setare").forEach(function(e){ e.classList.toggle("ascuns", !S.color); });
+  document.querySelectorAll(".mono-setare").forEach(function(e){ e.classList.toggle("ascuns", !S.mono_disponibil); });
   document.querySelectorAll(".lumina-asteptare-setare").forEach(function(e){ e.classList.toggle("ascuns", S.lumina_asteptare === undefined); });
   document.querySelectorAll(".setare select[data-cheie]").forEach(function(s){
     var cheie = s.dataset.cheie; if(document.activeElement === s){ return; }
@@ -1259,7 +1264,7 @@ function deseneazaCeasuri(){
 }
 function ceas(cheie, valoare){
   var q = new URLSearchParams(); q.set(cheie, valoare);
-  cerere("/api/afisaj-seteaza", "POST", q).then(function(d){
+  cerere("/api/display-set", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     if(d.result){ S.minutar_text = d.minutar_text; S.cronometru_text = d.cronometru_text; $("c_minutar").blur(); deseneazaCeasuri(); }
   }).catch(function(){ mesaj(TXT.nu_raspunde, true); });
@@ -1288,14 +1293,14 @@ function deseneazaPersonaj(){
 }
 function arataPeAfisaj(id){
   var q = new URLSearchParams(); q.set("personaj_arata", id);
-  cerere("/api/afisaj-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); }).catch(function(){ mesaj(TXT.nu_raspunde, true); });
+  cerere("/api/display-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); }).catch(function(){ mesaj(TXT.nu_raspunde, true); });
 }
 function deseneazaTot(){ pastreaza(function(){ deseneazaGrupe(); deseneazaAlegeri(); deseneazaRotirea(); deseneazaSetari(); deseneazaPersonaj(); }); }
 // ---------------------------------------------------------------- previzualizarea pe afisajul adevarat
 function trimitePrevizualizarea(){
   var q = new URLSearchParams(); q.set("previzualizare", "1"); q.set("lista", textLista()); q.set("asteptare", LUCRU.setari.asteptare);
   PREV = true;
-  return cerere("/api/afisaj-seteaza", "POST", q).then(function(d){
+  return cerere("/api/display-set", "POST", q).then(function(d){
     if(!d.result){ mesaj(d.message, true); }
     else { S.masti = d.masti; S.text = d.text; S.color_text = d.color_text; S.color_imagine = d.color_imagine; }
   }).catch(function(){});
@@ -1303,7 +1308,7 @@ function trimitePrevizualizarea(){
 function opresteSubPrevizualizarea(){
   var q = new URLSearchParams(); q.set("previzualizare", "0");
   PREV = false;
-  return cerere("/api/afisaj-seteaza", "POST", q).catch(function(){});
+  return cerere("/api/display-set", "POST", q).catch(function(){});
 }
 function dupaSchimbare(){
   pastreaza(function(){ deseneazaGrupe(); deseneazaAlegeri(); deseneazaRotirea(); });
@@ -1344,12 +1349,12 @@ function primeste(d){
   else if(d.color){ arataMare(); }
 }
 function citesteGrupa(g){
-  cerere("/api/afisaj?grupa=" + encodeURIComponent(g)).then(function(d){ if(d.result){ primeste(d); } }).catch(function(){ mesaj(TXT.nu_raspunde, true); });
+  cerere("/api/display?grupa=" + encodeURIComponent(g)).then(function(d){ if(d.result){ primeste(d); } }).catch(function(){ mesaj(TXT.nu_raspunde, true); });
 }
 function citeste(){
   var q = []; if(GRUPA){ q.push("grupa=" + encodeURIComponent(GRUPA.id)); } if(!ORASE){ q.push("orase=1"); }
   if(S && S.color && ALES && ALES.id && ALES.grupa !== "personaj"){ q.push("alegere_color=" + encodeURIComponent(ALES.id)); }
-  var cale = "/api/afisaj" + (q.length ? "?" + q.join("&") : "");
+  var cale = "/api/display" + (q.length ? "?" + q.join("&") : "");
   return cerere(cale).then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || TXT.necitit; return; }
     primeste(d);
@@ -1357,7 +1362,7 @@ function citeste(){
   }).catch(function(){ $("incarcare").textContent = TXT.nu_raspunde_retea; });
 }
 $("cauta").addEventListener("input", function(){
-  if(!CATALOG){ cerere("/api/afisaj?catalog=1").then(function(d){ if(d.result){ tine(d.catalog); if(GRUPA){ tine(GRUPA.alegeri); } CATALOG = d.catalog; pastreaza(function(){ deseneazaAlegeri(); deseneazaGrupe(); }); } }); }
+  if(!CATALOG){ cerere("/api/display?catalog=1").then(function(d){ if(d.result){ tine(d.catalog); if(GRUPA){ tine(GRUPA.alegeri); } CATALOG = d.catalog; pastreaza(function(){ deseneazaAlegeri(); deseneazaGrupe(); }); } }); }
   deseneazaAlegeri(); deseneazaGrupe();
 });
 document.querySelectorAll(".setare select[data-cheie]").forEach(function(s){ s.addEventListener("change", function(){
@@ -1378,9 +1383,10 @@ $("salveaza").addEventListener("click", function(){
     ["color_live", "color_picon", "color_animatii"].forEach(function(k){ q.set(k, LUCRU.setari[k] || "nu"); });
     q.set("color_bara", LUCRU.setari.color_bara || "da");
   }
+  if(S.mono_disponibil){q.set("mono_hds",LUCRU.setari.mono_hds || "nu");}
   if(S.lumina_asteptare !== undefined){ q.set("lumina_asteptare", LUCRU.setari.lumina_asteptare || S.lumina_asteptare); }
   mesaj(TXT.se_salveaza);
-  cerere("/api/afisaj-seteaza", "POST", q).then(function(d){
+  cerere("/api/display-set", "POST", q).then(function(d){
     var cedat = d.compatibilitate && d.compatibilitate.cedat;
     mesaj(d.message, !d.result || (d.leduri || []).some(function(c){ return c.eroare; }) ||
       (d.pornit && !d.scris && !cedat));
@@ -1390,7 +1396,7 @@ $("salveaza").addEventListener("click", function(){
 $("renunta").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("previzualizare", "0");
   PREV = false;
-  cerere("/api/afisaj-seteaza", "POST", q).then(function(d){ S = null; ALES = null; primeste(d); mesaj(d.message); }).catch(function(){ mesaj(TXT.nu_raspunde, true); });
+  cerere("/api/display-set", "POST", q).then(function(d){ S = null; ALES = null; primeste(d); mesaj(d.message); }).catch(function(){ mesaj(TXT.nu_raspunde, true); });
 });
 // pagina inchisa sau parasita cu o previzualizare trimisa: afisajul revine la lista salvata (fetch cu keepalive, ca sa
 // plece si cand pagina se inchide, cu antetul CSRF cerut de poarta); receptorul o opreste oricum singur, la termen
@@ -1398,7 +1404,7 @@ window.addEventListener("pagehide", function(){
   if(!PREV){ return; }
   var q = new URLSearchParams(); q.set("previzualizare", "0");
   var o = optiuniCerere("POST", q); o.keepalive = true;
-  try { fetch(adresa("/api/afisaj-seteaza"), o); } catch(e){}
+  try { fetch(adresa("/api/display-set"), o); } catch(e){}
   PREV = false;
 });
 document.addEventListener("visibilitychange", function(){ if(!document.hidden && LUCRU && vizibilSchimbat()){ trimitePrevizualizarea(); } });

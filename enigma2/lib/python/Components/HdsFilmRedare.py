@@ -69,6 +69,9 @@ FORMATE_VIDEO = (
 	("video/x-av1", "AV1"),
 	("video/x-theora", "Theora"),
 	("video/x-h266", "H.266 (VVC)"),
+	("video/x-gst-fourcc-avs3", "AVS3"),
+	("video/x-avs3", "AVS3"),
+	("video/x-avs2", "AVS2"),
 	("video/x-cavs", "AVS"),
 	("video/x-pn-realvideo", "RealVideo"),
 	("video/x-wmv", "WMV"),
@@ -109,6 +112,8 @@ FORMATE_SUNET = (
 	("audio/x-alac", "ALAC"),
 	("audio/x-pn-realaudio", "RealAudio"),
 	("audio/x-eac3", "E-AC-3"),
+	("audio/x-ac4", "AC-4"),
+	("audio/x-mpeg-h", "MPEG-H"),
 	("audio/x-ac3", "AC-3"),
 	("audio/x-dts", "DTS"),
 	("audio/x-opus", "Opus"),
@@ -131,7 +136,7 @@ CONTAINERE = (
 )
 # numele din etichetele fisierului (GST_TAG_VIDEO_CODEC, litere mici), pentru „negociere”, cand tipul fara drum nu se
 # stie: imaginea acestor formate nu are drum spre decodorul placii (decodata in cadre brute, pe care nu le ia nimeni)...
-IMAGINE_FARA_DRUM = ("theora", "av1", "vvc", "h.266", "h266", "prores", "dirac", "ffv", "realvideo", "jpeg", "png",
+IMAGINE_FARA_DRUM = ("theora", "av1", "vvc", "h.266", "h266", "avs3", "avs2", "prores", "dirac", "ffv", "realvideo", "jpeg", "png",
 	"cinepak", "indeo", "huffyuv", "dnxhd", "snow", "avs")
 # ...iar a acestora are (dvbvideosink): cand imaginea e una dintre ele, sunetul e cel fara drum
 IMAGINE_CU_DRUM = ("h.264", "h264", "avc", "h.265", "h265", "hevc", "mpeg", "divx", "xvid", "3ivx", "vc-1", "vc1",
@@ -149,6 +154,7 @@ TXT_FORMATE_NECUNOSCUTE = N_("Imaginea sau sunetul este într-un format pe care 
 TXT_UNUL = N_("Receptorul nu cunoaște unul dintre aceste formate.")
 TXT_CONTAINER = N_("Fișierele %s au nevoie de o componentă care nu este încă în programul receptorului.")
 TXT_NEDESCHIS = N_("Fișierul nu se poate deschide: poate fi deteriorat sau într-un format necunoscut.")
+TXT_STRICAT = N_("Fișierul este deteriorat și redarea a fost oprită.")
 TXT_NECITIT = N_("Fișierul nu se poate citi. Verifică dacă stick-ul sau discul este încă legat la receptor.")
 TXT_RETEA = N_("Legătura cu serverul filmului s-a întrerupt. Verifică rețeaua și încearcă încă o dată.")
 TXT_NEPORNIT = N_("Filmul nu a pornit în 30 de secunde, așa că a fost oprit. Încearcă încă o dată.")
@@ -337,6 +343,19 @@ def _formateCunoscute(codec_video, codec_sunet):
 	return _t(TXT_FORMATE) % (v or "-", s or "-")
 
 
+def ajutorFormate(video=None, sunet=None):
+	"""Extensiile recunoscute de lista, fara a promite decodarea oricarei piste din container."""
+	if video is None or sunet is None:
+		try:
+			from Components.FileList import MOVIE_EXTENSIONS, AUDIO_EXTENSIONS
+			video, sunet = MOVIE_EXTENSIONS, AUDIO_EXTENSIONS
+		except ImportError:
+			return _t("MP4 și MKV sunt containere. Redarea depinde de pistele din fișier și de decodoarele receptorului. Formatul pistelor apare la informațiile filmului.")
+	def lista(valori):
+		return ", ".join(sorted(v.lstrip(".").upper() for v in valori))
+	return _t("Fișiere video recunoscute în listă: %s.\nFișiere audio: %s.\n\nMP4 și MKV sunt containere. Redarea imaginii și a sunetului depinde de pistele din fișier și de decodoarele receptorului. Formatul pistelor și motivul unui refuz apar la informațiile filmului și în pagina web Filme.") % (lista(video), lista(sunet))
+
+
 def esteSchema(capuri):
 	"""„capuri” e schema unei adrese (http, https, rtmp...), nu un tip GStreamer (acelea au „/”)."""
 	return _fara_spatii(capuri).lower() in SCHEME
@@ -402,6 +421,8 @@ def verdict(motiv, codec_video="", codec_sunet="", flux=False, canal=False, serv
 		if formate:
 			return Verdict(fel, True, _t(TXT_REFUZ), formate + " " + _t(TXT_UNUL), detaliu)
 		return Verdict(fel, True, _t(TXT_REFUZ), _t(TXT_FORMATE_NECUNOSCUTE), detaliu)
+	if fel == "stricat":
+		return Verdict(fel, True, _t(TXT_REFUZ), _t(TXT_STRICAT), detaliu)
 	if fel == "format":
 		return Verdict(fel, True, _t(TXT_REFUZ), _t(TXT_NEDESCHIS), detaliu)
 	if flux and server and fel in ("fisier", "eroare"):

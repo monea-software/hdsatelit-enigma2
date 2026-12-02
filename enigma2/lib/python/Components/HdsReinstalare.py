@@ -254,6 +254,29 @@ def tinta_acces(nume, acum, disponibile):
 
 # ---------------------------------------------------------------- coada (scrisa de punerea la loc, fara retea)
 
+def _policy():
+	try:
+		from Components import HdsPluginPolicy as module
+	except ImportError:
+		import HdsPluginPolicy as module
+	return module
+
+
+def adauga_exacta(rad, wanted):
+	if not isinstance(wanted, list) or len(wanted) > MAX_PACHETE or not all(_policy().removable(n) for n in wanted):
+		raise ValueError('invalid plugin selection')
+	adauga(rad, [(n, FEL_PLUGIN) for n in wanted])
+	queue = citeste(rad) or {}
+	queue['exact'] = sorted(set(wanted))
+	queue.setdefault('pachete', [])
+	queue.setdefault('legaturi', {})
+	queue.setdefault('feluri', {})
+	queue.setdefault('incercari', 0)
+	for key in ('puse', 'lipsa', 'nereusite', 'ipk_lipsa'):
+		queue.setdefault(key, [])
+	_scrie_json(os.path.join(dosar(rad), COADA), queue)
+
+
 def citeste(rad="/"):
 	return _citeste_json(os.path.join(dosar(rad), COADA))
 
@@ -524,10 +547,23 @@ def lucreaza(rad="/", opkg=None, porneste_modulul=None):
 	rad = rad or "/"
 	cale = os.path.join(dosar(rad), COADA)
 	coada = citeste(rad)
-	if not coada or not coada.get("pachete"):
+	if not coada or (not coada.get("pachete") and coada.get("exact") is None):
 		return None
 	alegeri = _alegeri_acum(rad, coada.get("legaturi"))
 	comanda = _opkg(rad, opkg)
+	removed, not_removed = [], []
+	if coada.get('exact') is not None:
+		wanted = coada['exact']
+		if not isinstance(wanted, list) or len(wanted) > MAX_PACHETE or not all(_policy().removable(n) for n in wanted):
+			raise ValueError('invalid plugin selection')
+		if comanda is None:
+			return {'stare': 'amanat'}
+		for name in _policy().extras(coada['exact'], instalate(rad)):
+			code = _ruleaza(comanda + ['remove', name], TERMEN_INSTALARE_S)
+			if code == 0 and name not in instalate(rad):
+				removed.append(name)
+			else:
+				not_removed.append(name)
 	boot = _boot_id(rad)
 	if boot != coada.get("boot") or not boot:
 		coada["incercari"] = int(coada.get("incercari") or 0) + 1
@@ -539,7 +575,7 @@ def lucreaza(rad="/", opkg=None, porneste_modulul=None):
 	actualizat = comanda is not None and _ruleaza(comanda + _argumenteUpdate(rad), TERMEN_UPDATE_S) == 0
 	disponibile = _in_liste(rad)
 	acum = instalate(rad)
-	pachete = sorted(coada["pachete"], key=lambda p: 0 if p[1] == FEL_ACCES else 1)
+	pachete = sorted(coada.get("pachete", []), key=lambda p: 0 if p[1] == FEL_ACCES else 1)
 	amanate = []
 	acces_puse = 0
 	acces_noi = []
@@ -616,6 +652,8 @@ def lucreaza(rad="/", opkg=None, porneste_modulul=None):
 		"ipk_lipsa": coada["ipk_lipsa"],
 		"pluginuri": [n for n in coada["puse"] if feluri.get(n) == FEL_PLUGIN], "cand": int(time.time()),
 		"aratat": False}
+	rez['sterse_exact'] = removed
+	rez['nesterse_exact'] = not_removed
 	# modulele de acces din copie care nu sunt pe receptor: cele care exista (sau pot exista) in feed se pun la un Da
 	# (intrebarea de pe televizor si butonul din pagina web, pune_modulele); cele pe care feedul nu le are, numai spuse
 	rez["acces_de_pus"] = [n for n in coada["nereusite"] if feluri.get(n) == FEL_ACCES] + [n for n in
@@ -654,6 +692,10 @@ def nota_coada(rad="/"):
 def randuri_mesaj(rez):
 	"""Cate un rand pentru fiecare fel de rezultat, cu felul lui: [(succes / avertisment / eroare, text)]."""
 	randuri = []
+	if rez.get('sterse_exact'):
+		randuri.append(('succes', _('Extra optional plugins removed: %s.') % ', '.join(rez['sterse_exact'])))
+	if rez.get('nesterse_exact'):
+		randuri.append(('avertisment', _('These plugins could not be removed; package dependencies remain protected: %s.') % ', '.join(rez['nesterse_exact'])))
 	acces_lipsa = set(rez.get("acces_lipsa") or [])
 	acces_de_pus = set(rez.get("acces_de_pus") or [])
 	lipsa = [n for n in rez.get("lipsa") or [] if n not in acces_lipsa]

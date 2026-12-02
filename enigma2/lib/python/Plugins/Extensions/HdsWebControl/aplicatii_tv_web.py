@@ -4,7 +4,7 @@
 #
 # aplicatii_tv_web.py: „Aplicații” in interfata web (HdsWebControl), perechea meniului de pe televizor (Meniu >
 # Aplicații, Screens/HdsAplicatii.py). Numele „aplicatii_web.py” e al rutelor pentru aplicatiile de telefon, deci
-# aici e /aplicatii-tv.
+# aici e /tv-apps.
 # Aceleasi lucruri ca pe televizor, din aceeasi logica (Components/HdsAplicatii.py, setarile config.plugins.hdsaplicatii):
 #   - cardurile in ordinea omului, cu cele ascunse (marcate), descrierea si nota despre video;
 #   - „Deschide pe televizor” (navigatorul imaginii, modul aplicatie, Plugins/Extensions/HdsNavigator.deschideAplicatie);
@@ -12,16 +12,16 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/aplicatii-tv              lista (toate, cu „ascunsa”), daca navigatorul exista, daca are video
-#   POST /api/aplicatii-tv-deschide     id=...: aplicatia pe televizor
-#   POST /api/aplicatii-tv-muta         id=..., pas=-1|1: un loc la stanga sau la dreapta intre cele vazute
-#   POST /api/aplicatii-tv-ascunde      id=..., da=1|0: ascunde sau arata din nou
-#   GET  /api/aplicatii-tv-poza         id=...: poza cardului (aceeasi ca pe televizor)
+#   GET  /api/tv-apps              lista (toate, cu „ascunsa”), daca navigatorul exista, daca are video
+#   POST /api/tv-apps-open     id=...: aplicatia pe televizor
+#   POST /api/tv-apps-move         id=..., pas=-1|1: un loc la stanga sau la dreapta intre cele vazute
+#   POST /api/tv-apps-hide      id=..., da=1|0: ascunde sau arata din nou
+#   GET  /api/tv-apps-photo         id=...: poza cardului (aceeasi ca pe televizor)
 # Magazinul (runda 2): instalarea, actualizarea si stergerea unei aplicatii din feed folosesc rutele Extensiilor
-# (/api/extensii-instaleaza|actualizeaza|sterge?pachet=<nume>, cu confirmarea in doi pasi a paginilor), deci aceeasi
-# lucrare opkg, aceleasi mesaje si aceeasi paza „o lucrare odata” ca pe televizor si in /extensii; starea lucrarii vine in
-# GET /api/aplicatii-tv („lucrare”), iar pagina o urmareste pana se termina.
-#   GET  /aplicatii-tv                  pagina
+# (/api/extensions-install|actualizeaza|sterge?pachet=<nume>, cu confirmarea in doi pasi a paginilor), deci aceeasi
+# lucrare opkg, aceleasi mesaje si aceeasi paza „o lucrare odata” ca pe televizor si in /extensions; starea lucrarii vine in
+# GET /api/tv-apps („lucrare”), iar pagina o urmareste pana se termina.
+#   GET  /tv-apps                  pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; nimic nu asteapta.
 
@@ -102,7 +102,7 @@ def _titlu(a):
 
 
 def stare(N=None, sesiune=None):
-	"""GET /api/aplicatii-tv: toate cardurile (si cele ascunse, marcate), cu starea din magazin si actiunile lor."""
+	"""GET /api/tv-apps: toate cardurile (si cele ascunse, marcate), cu starea din magazin si actiunile lor."""
 	N = _n(N)
 	A = N.A
 	video = A.areVideo()
@@ -133,7 +133,7 @@ def stare(N=None, sesiune=None):
 			"stare": text_stare,
 			"fel_stare": s or "",
 			"actiuni": A.actiuni(a, s),
-			"pachet": a.get("pachet", "") if A.fel(a) == A.FEL_PACHET else "",
+			"pachet": a.get("pachet", "") if A.fel(a) == A.FEL_PACHET or a.get("gestionabil") else "",
 			# 0.7.8 (CR3): aplicatiile din imagine (Filme si seriale) pornesc si fara navigator
 			"imagine": A.fel(a) == A.FEL_IMAGINE,
 			"poza": bool(A.pozaPentru(a)),
@@ -166,7 +166,7 @@ def _cuStare(rez, N, sesiune):
 
 
 def deschide(argumente, N=None, sesiune=None):
-	"""POST /api/aplicatii-tv-deschide: aplicatia porneste pe televizor (scurtatura in navigator, pluginul ei)."""
+	"""POST /api/tv-apps-open: aplicatia porneste pe televizor (scurtatura in navigator, pluginul ei)."""
 	N = _n(N)
 	A = N.A
 	a = A.gaseste(argumente.get("id", ""))
@@ -207,7 +207,7 @@ def deschide(argumente, N=None, sesiune=None):
 
 
 def muta(argumente, N=None, sesiune=None):
-	"""POST /api/aplicatii-tv-muta: un loc intre cele vazute, ca MENU pe televizor (schimbul cu vecinul vazut)."""
+	"""POST /api/tv-apps-move: un loc intre cele vazute, ca MENU pe televizor (schimbul cu vecinul vazut)."""
 	N = _n(N)
 	A = N.A
 	id_ = argumente.get("id", "")
@@ -226,7 +226,7 @@ def muta(argumente, N=None, sesiune=None):
 
 
 def poza(id_, N=None):
-	"""GET /api/aplicatii-tv-poza?id=...: poza cardului (numai calea data de HdsAplicatii.pozaPentru), sau None."""
+	"""GET /api/tv-apps-photo?id=...: poza cardului (numai calea data de HdsAplicatii.pozaPentru), sau None."""
 	N = _n(N)
 	a = N.A.gaseste(id_)
 	cale = N.A.pozaPentru(a) if a is not None else None
@@ -240,7 +240,7 @@ def poza(id_, N=None):
 
 
 def ascunde(argumente, N=None, sesiune=None):
-	"""POST /api/aplicatii-tv-ascunde."""
+	"""POST /api/tv-apps-hide."""
 	N = _n(N)
 	id_ = argumente.get("id", "")
 	if N.A.gaseste(id_) is None:
@@ -308,7 +308,7 @@ def rute(baza, resource, sesiune=None, N=None):
 		lucru = staticmethod(browser)
 
 	class PozaResource(baza):
-		"""GET /api/aplicatii-tv-poza?id=...: poza cardului (PNG sau JPEG), dupa aceeasi poarta."""
+		"""GET /api/tv-apps-photo?id=...: poza cardului (PNG sau JPEG), dupa aceeasi poarta."""
 
 		def render_GET(self, request):
 			id_ = (request.args.get(b"id") or [b""])[0].decode("utf-8", "replace")[:40]
@@ -326,18 +326,18 @@ def rute(baza, resource, sesiune=None, N=None):
 			return pagina(request)
 
 	api = {
-		b"aplicatii-tv": StareResource(),
-		b"aplicatii-tv-deschide": DeschideResource(),
-		b"aplicatii-tv-muta": MutaResource(),
-		b"aplicatii-tv-ascunde": AscundeResource(),
-		b"aplicatii-tv-browser": BrowserResource(),
-		b"aplicatii-tv-poza": PozaResource(),
+		b"tv-apps": StareResource(),
+		b"tv-apps-open": DeschideResource(),
+		b"tv-apps-move": MutaResource(),
+		b"tv-apps-hide": AscundeResource(),
+		b"tv-apps-browser": BrowserResource(),
+		b"tv-apps-photo": PozaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /navigator."""
+	"""Aceeasi poarta ca /browser."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -475,10 +475,10 @@ function trimite(cale, campuri){
   Object.keys(campuri).forEach(function(k){ q.set(k, campuri[k]); });
   cerere(cale, "POST", q).then(function(d){ mesaj(d.message, !d.result); arata(d); }).catch(nimicNuRaspunde);
 }
-function citeste(){ cerere("/api/aplicatii-tv").then(arata).catch(nimicNuRaspunde); }
+function citeste(){ cerere("/api/tv-apps").then(arata).catch(nimicNuRaspunde); }
 // instalarea, actualizarea si stergerea: rutele Extensiilor, cu confirmarea comuna; apoi lucrarea se urmareste aici
 // 0.7.6 (EX2): cand aplicatia cere o versiune mai noua a imaginii, refuzul are "imagine" (legatura si textul butonului,
-// ca in /extensii): sub mesaj apare butonul spre Actualizare software
+// ca in /extensions): sub mesaj apare butonul spre Actualizare software
 var IMAGINE = "";
 function arataImagine(x){ IMAGINE = x && x.legatura ? x.legatura : ""; $("imagineBara").classList.toggle("ascuns", !IMAGINE); if(IMAGINE){ $("imagine").textContent = x.text; } }
 function opkg(ruta, pachet){
@@ -500,7 +500,7 @@ function alegeBrowser(select, alegeri, ales, id){
   select.value = alegeri.some(function(a){ return a[0] === ales; }) ? ales : (alegeri.length ? alegeri[0][0] : "");
   select.onchange = function(){
     var campuri = {motor: select.value}; if(id){ campuri.id = id; }
-    trimite("/api/aplicatii-tv-browser", campuri);
+    trimite("/api/tv-apps-browser", campuri);
   };
 }
 function arata(d){
@@ -525,7 +525,7 @@ function arata(d){
     var c = document.createElement("section"); c.className = "app" + (a.ascunsa ? " ascunsa" : "");
     var p = document.createElement("div"); p.className = "poster"; p.style.backgroundColor = a.culoare;
     if(a.poza){
-      p.style.backgroundImage = "url('" + adresa("/api/aplicatii-tv-poza?id=" + encodeURIComponent(a.id)) + "')";
+      p.style.backgroundImage = "url('" + adresa("/api/tv-apps-photo?id=" + encodeURIComponent(a.id)) + "')";
       var n = document.createElement("span"); n.className = "nume"; n.textContent = a.titlu; p.appendChild(n);
     } else { p.textContent = a.titlu; }
     var x = document.createElement("div"); x.className = "detalii";
@@ -539,24 +539,24 @@ function arata(d){
     var b = document.createElement("div"); b.className = "butoane";
     (a.actiuni || []).forEach(function(act){
       var bt;
-      if(act === "porneste"){ bt = buton(TXT.deschide, "albastru", function(){ trimite("/api/aplicatii-tv-deschide", {id: a.id}); }); }
-      else if(act === "instaleaza"){ bt = buton(TXT.instaleaza, "verde", function(){ opkg("/api/extensii-instaleaza", a.pachet); }); }
-      else if(act === "actualizeaza"){ bt = buton(TXT.actualizeaza, "verde", function(){ opkg("/api/extensii-actualizeaza", a.pachet); }); }
-      else if(act === "instaleaza-navigator"){ bt = buton(TXT.navigator, "verde", function(){ trimite("/api/aplicatii-tv-deschide", {id: a.id}); }); }
-      else if(act === "instaleaza-widevine"){ bt = buton(TXT.widevine, "verde", function(){ trimite("/api/aplicatii-tv-deschide", {id: a.id}); }); }
-      else if(act === "dezinstaleaza"){ bt = buton(TXT.dezinstaleaza, "", function(){ opkg("/api/extensii-sterge", a.pachet); }); }
+      if(act === "porneste"){ bt = buton(TXT.deschide, "albastru", function(){ trimite("/api/tv-apps-open", {id: a.id}); }); }
+      else if(act === "instaleaza"){ bt = buton(TXT.instaleaza, "verde", function(){ opkg("/api/extensions-install", a.pachet); }); }
+      else if(act === "actualizeaza"){ bt = buton(TXT.actualizeaza, "verde", function(){ opkg("/api/extensions-update", a.pachet); }); }
+      else if(act === "instaleaza-navigator"){ bt = buton(TXT.navigator, "verde", function(){ trimite("/api/tv-apps-open", {id: a.id}); }); }
+      else if(act === "instaleaza-widevine"){ bt = buton(TXT.widevine, "verde", function(){ trimite("/api/tv-apps-open", {id: a.id}); }); }
+      else if(act === "dezinstaleaza"){ bt = buton(TXT.dezinstaleaza, "", function(){ opkg("/api/extensions-delete", a.pachet); }); }
       if(bt){ bt.disabled = inLucru || (act === "porneste" && d.instalat === false && !a.pachet && !a.imagine); b.appendChild(bt); }
     });
     var i = vazute.indexOf(a.id);
     if(!a.ascunsa){
-      var st = buton("\\u2190", "", function(){ trimite("/api/aplicatii-tv-muta", {id: a.id, pas: "-1"}); });
+      var st = buton("\\u2190", "", function(){ trimite("/api/tv-apps-move", {id: a.id, pas: "-1"}); });
       st.title = TXT.stanga; st.setAttribute("aria-label", TXT.stanga); st.disabled = i <= 0;
-      var dr = buton("\\u2192", "", function(){ trimite("/api/aplicatii-tv-muta", {id: a.id, pas: "1"}); });
+      var dr = buton("\\u2192", "", function(){ trimite("/api/tv-apps-move", {id: a.id, pas: "1"}); });
       dr.title = TXT.dreapta; dr.setAttribute("aria-label", TXT.dreapta); dr.disabled = i < 0 || i >= vazute.length - 1;
       b.appendChild(st); b.appendChild(dr);
     }
     b.appendChild(buton(a.ascunsa ? TXT.arata : TXT.ascunde, "", function(){
-      trimite("/api/aplicatii-tv-ascunde", {id: a.id, da: a.ascunsa ? "0" : "1"});
+      trimite("/api/tv-apps-hide", {id: a.id, da: a.ascunsa ? "0" : "1"});
     }));
     x.appendChild(s); x.appendChild(t); x.appendChild(b);
     c.appendChild(p); c.appendChild(x); g.appendChild(c);

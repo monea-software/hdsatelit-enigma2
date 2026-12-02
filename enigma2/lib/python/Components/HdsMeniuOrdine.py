@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsMeniuOrdine: ordinea si ascunderea intrarilor din meniurile receptorului (tasta MENU), aceeasi pentru televizor
-# (Screens/Menu.py) si pentru interfata web (HdsWebControl/meniu_web.py: /meniu si fila Aranjeaza, /meniuri).
+# (Screens/Menu.py) si pentru interfata web (HdsWebControl/meniu_web.py: /menu si fila Aranjeaza, /menus).
 # Cerut pe LinuxSat (tamiciav7, 14.11.2026 20:03), dupa ordonarea pluginurilor din Extensii (EXD, hoolman).
 #
 # - Fiecare meniu are ordinea lui, dupa key-ul nodului <menu> din menu.xml (mainmenu, setup, gui_menu...): aceeasi
@@ -72,8 +72,10 @@ def _salveazaFisierul():
 	try:
 		from Components.config import configfile
 		configfile.save()
+		return True
 	except Exception as eroare:
 		print("[HdsMeniuOrdine] salvarea setarilor: %s" % eroare)
+		return False
 
 
 def _toate(fel):
@@ -155,7 +157,7 @@ def numeTuplu(t):
 
 # 0.8.0 FX3: "Sortare automată A-Z" for every menu (Nu from the factory): the
 # entries in alphabetical order of their shown name, in place of the person's order (kept, it comes back with Nu);
-# hidden entries stay hidden. The same on TV (MENU in a menu) and on the web page /meniu (fila Aranjează).
+# hidden entries stay hidden. The same on TV (MENU in a menu) and on the web page /menu (fila Aranjează).
 def _sortare():
 	c = setari()
 	if c is None:
@@ -234,6 +236,54 @@ def salveazaOrdinea(meniu, chei_noi):
 	_scrie(setari().ordine, toate)
 	_salveazaFisierul()
 	return True
+
+
+def sortareRapida():
+	try:
+		from Components.config import config
+		return bool(config.usage.hds_sortare_rapida.value)
+	except (AttributeError, ImportError):
+		return False
+
+
+def salveazaAranjarea(meniu, chei, asc, baza, fabrica=False):
+	"""Save one editing session once; reject concurrent edits of the same menu."""
+	c = setari()
+	if c is None or not meniu or sortareAZ() or (ordine(meniu), ascunse(meniu)) != baza:
+		return False
+	if len(chei) > MAX_INTRARI or len(set(chei)) != len(chei) or any(
+			not isinstance(k, str) or not k or len(k) > MAX_CHEIE or k == ID_CAUTARE for k in chei):
+		return False
+	o, a = _toate("ordine"), _toate("ascunse")
+	if fabrica:
+		o.pop(meniu, None)
+		a.pop(meniu, None)
+	else:
+		# Preserve temporarily unavailable plugin entries, as in salveazaOrdinea.
+		noua = list(chei)
+		veche = o.get(meniu, [])
+		for i, k in enumerate(veche):
+			if k not in noua:
+				poz = 0
+				for j in range(i - 1, -1, -1):
+					if veche[j] in noua:
+						poz = noua.index(veche[j]) + 1
+						break
+				noua.insert(poz, k)
+		o[meniu] = noua[:MAX_INTRARI]
+		a[meniu] = sorted((set(asc) & set(chei)) | (ascunse(meniu) - set(chei)))[:MAX_INTRARI]
+	vechi = c.ordine.value, c.ascunse.value
+	try:
+		_scrie(c.ordine, o)
+		_scrie(c.ascunse, a)
+		if _salveazaFisierul():
+			return True
+	except Exception as eroare:
+		print("[HdsMeniuOrdine] aranjarea: %s" % eroare)
+	for element, valoare in zip((c.ordine, c.ascunse), vechi):
+		element.value = valoare
+		element.save()
+	return False
 
 
 def muta(meniu, chei, cheie_, pas):

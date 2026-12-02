@@ -12,7 +12,7 @@
 # Pornirea spune ce lipseste pistei de subtitrare, inclusiv OCR pentru imagini.
 # Randul canalului de acum (sub pornire, cu traducerea pornita): Nu = pe canalul care merge subtitrarile nu se mai
 # traduc (T.puneOpritPeCanal, la VERDE, ca restul); lista canalelor oprite, cu Scoate, e in pagina web.
-# Aceleasi reglaje si actiuni sunt in HdsWebControl, /traducere-subtitrari.
+# Aceleasi reglaje si actiuni sunt in HdsWebControl, /translation-subtitles.
 
 from __future__ import absolute_import
 
@@ -382,11 +382,11 @@ def _skinTelefon(latime, inaltime):
 
 
 class HdsTraducereTelefon(Screen):
-	"""Codul QR care deschide pe telefon pagina pas cu pas a receptorului: adresa simpla http://<IP>/traducere-configurare,
+	"""Codul QR care deschide pe telefon pagina pas cu pas a receptorului: adresa simpla http://<IP>/translation-configuration,
 	aceeasi de fiecare data (oricate scanari, oricate telefoane, buna de favorite). In reteaua de acasa interfata web nu
 	cere nimic; numai cu parola pusa de om pentru web pagina cere parola lui. Ecranul arata rezultatul probei pornite
 	de pe telefon."""
-	DESTINATIE = "/traducere-configurare"
+	DESTINATIE = "/translation-configuration"
 
 	def __init__(self, session):
 		marime = getDesktop(0).size()
@@ -532,7 +532,7 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 		self._elemente = (s.pornit, s.serviciu, s.limba, s.afisare, s.tarziu, s.dvb, s.regiune, s.adresa_libre,
 			s.adresa_openai, s.model_gemini, s.model_openai) + self._fixe + self._propriu + tuple(
 			e for e in (_camp(s, "rezerve"), _camp(s, "bara"), _camp(s, "epg"), _camp(s, "citire"), _camp(s, "teletext"),
-				_camp(s, "teletext_mod"), _camp(s, "hbbtv")) if e is not None)
+				_camp(s, "teletext_mod"), _camp(s, "hbbtv"), _camp(s, "hds_fara_cheie")) if e is not None)
 		self._texte = (s.regiune, s.adresa_libre, s.adresa_openai, s.model_gemini, s.model_openai) + self._fixe + tuple(
 			e for e in self._propriu if not hasattr(e, "choices"))
 		C = _C()
@@ -583,6 +583,8 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 		if self.randCanal is not None and s.pornit.value:
 			lista.append(getConfigListEntry(_("Traducerea pe canalul de acum"), self.randCanal))
 		lista.append(getConfigListEntry(_("Serviciul"), s.serviciu))
+		if _camp(s, "hds_fara_cheie") is not None:
+			lista.append(getConfigListEntry(_("HD Satelit fără cheie, ca rezervă"), s.hds_fara_cheie))
 		if _camp(s, "rezerve") is not None:
 			self._puneValoare(self.randRezerve, "rezerve", self._textRezerve())
 			lista.append(getConfigListEntry(_("Serviciile de rezervă"), self.randRezerve))
@@ -598,11 +600,11 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 			r = self.randChei[idx]
 			txt = self._textCheieIndice(idx)
 			self._puneValoare(r, "cheie", txt)
-			eticheta = (_("Valoarea antetului %d") if serv == "propriu" else _("Cheia API %d")) % (idx + 1)
+			eticheta = (_("Valoarea antetului %d") if serv == "propriu" else _("Service access key %d")) % (idx + 1)
 			lista.append(getConfigListEntry(eticheta, r))
 		lista.append(getConfigListEntry(_("Adaugă încă o cheie"), self.randAdaugaCheie))
 		if serv == "azure":
-			lista.append(getConfigListEntry(_("Regiunea (numai dacă resursa nu e Global)"), self._proxi(s.regiune, _("Global"))))
+			lista.append(getConfigListEntry(_("Azure resource region"), self._proxi(s.regiune, _("Global"))))
 		if serv == "libre":
 			lista.append(getConfigListEntry(_("Adresa serverului"), self._proxi(s.adresa_libre, _("lipsește (OK o scrie)"))))
 		if serv == "openai":
@@ -653,7 +655,7 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 		if not self._toate:
 			vizibile = self._numeVizibile()
 			elemente = [getattr(s, n) for n in vizibile if _camp(s, n) is not None]
-			butoane = (self.randCauta, self.randProba, self.randChei[0], self.randCanal)
+			butoane = (self.randTelefon, self.randCauta, self.randProba, self.randChei[0], self.randCanal)
 			lista = [r for r in lista if self._real(r[1]) in elemente or r[1] in butoane]
 		ascunse = self._ascunseSchimbate()
 		text = (_("%d reglaje ascunse schimbate") % ascunse) if ascunse and not self._toate else _("OK le deschide")
@@ -884,7 +886,10 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 			return (nume + u": " if nume else u"") + _("Nu: pe canalul acesta subtitrările nu se mai traduc și nu mai "
 				"pornesc singure pentru traducere.")
 		if e is s.pornit and hasattr(T, "diagnosticPornire"):
-			return T.diagnosticPornire(s=s)["mesaj"]
+			text = T.diagnosticPornire(s=s)["mesaj"]
+			if not s.pornit.value:
+				text += " " + _("Choose a service, add its access key from your phone, then enable translation.")
+			return text
 		if self._textProba is not None and e in (s.serviciu, self.randProba):
 			return self._textProba
 		cfg = self._configuratiaLocala()
@@ -1526,6 +1531,33 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 				self["proba"].arataTraducerea(p["original"], p["traducere"])
 
 	def salveaza(self):
+		if getattr(self, "_salvareInLucru", False):
+			return
+		cfg = self._configuratiaLocala()
+		if self._eroareEditarii:
+			self._mesaj(self._eroareEditarii)
+			return
+		initiale = _copieSetari(self.setari)
+		for n, v in self._initiale.items():
+			getattr(initiale, n).value = v
+		if T.cereProbaSalvare(T.configuratia(initiale, serviciu=cfg["serviciu"]), cfg):
+			self._salvareInLucru = True
+			self._mesaj(_("Checking the model and server before saving... EXIT cancels."))
+			def gata(rez):
+				self._salvareInLucru = False
+				if self._ecranInchis:
+					return
+				if cfg != self._configuratiaLocala():
+					self._mesaj(_("Translation settings changed during the test. Save again to check the new values."))
+				elif rez.get("stare") != "ok":
+					self._mesaj(_("Settings were not saved: %s") % rez.get("traducere", ""))
+				else:
+					self._salveazaVerificat()
+			T.instanta().proba(gata, cfg)
+			return
+		self._salveazaVerificat()
+
+	def _salveazaVerificat(self):
 		try:
 			finale = _copieSetari(self._globale)
 			schimbate = [(n, e.value) for n, e in self.setari.dict().items() if e.value != self._initiale[n]]

@@ -340,3 +340,11 @@ def retine_vazuta(build=None):
 		return True
 	except Exception:
 		return False
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['versiuni'])

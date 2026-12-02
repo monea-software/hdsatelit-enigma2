@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120">
+<rect x="3" y="3" width="314" height="114" rx="20" fill="#164a7b"/>
+<path d="M26 86h64a36 36 0 0 0-64-48z" fill="#53b9ef"/>
+<circle cx="60" cy="62" r="9" fill="#fff"/>
+<path d="M60 62l31-31" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+<text x="108" y="57" font-family="DejaVu Sans,sans-serif" font-size="30" font-weight="bold" fill="#fff">HD Satelit</text>
+<text x="109" y="84" font-family="DejaVu Sans,sans-serif" font-size="14" fill="#bce4ff">Enigma2</text>
+</svg>

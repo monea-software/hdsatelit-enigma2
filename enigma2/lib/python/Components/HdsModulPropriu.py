@@ -4,7 +4,7 @@
 #
 # HdsModulPropriu.py: the person's own access module program (an OSCam or NCam binary they built or downloaded, not a
 # package) added to the list of access modules (0.8.0, FAA7MED, GigaBlue UHD TRIO 4K, forum 588 #3895 and #3966:
-# "I have oscam in binary for how can i install it"). The list (Screens/CamSetup.py, web /acces-conditionat) shows only
+# "I have oscam in binary for how can i install it"). The list (Screens/CamSetup.py, web /conditional-access) shows only
 # modules with a start script /etc/init.d/<kind>.<name>; a bare binary had no way in.
 #
 #   - candidati(): the files that look like such a program (name starting with oscam or ncam, an ELF for this receiver's

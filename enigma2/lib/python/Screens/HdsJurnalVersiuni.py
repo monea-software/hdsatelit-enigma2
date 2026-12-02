@@ -217,6 +217,9 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		self['stare'] = Label('')
 		self['ajutor'] = Label(_('Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide'))
 		self['key_red'] = Label(_('Închide'))
+		self['key_green'] = Label('')
+		self['key_yellow'] = Label('')
+		self['key_blue'] = Label('')
 		self['masura'] = Label('')
 
 		self['actiuni'] = HelpableActionMap(self, 'OkCancelActions', {

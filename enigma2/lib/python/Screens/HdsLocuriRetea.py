@@ -12,7 +12,7 @@
 #   - HdsLocReteaCautare: serverele gasite in casa (SSDP, NetBIOS, mDNS), numai la cerere; OK adauga serverul ales;
 #   - HdsLocReteaRasfoire: dosarele si filmele unui loc; OK intra in dosar sau porneste filmul (cu subtitrarile de
 #     langa el), INAPOI urca un dosar.
-# Toata logica e in Components/HdsStocareRetea.py (aceeasi in pagina web /locuri-retea): ecranele pornesc lucrarile,
+# Toata logica e in Components/HdsStocareRetea.py (aceeasi in pagina web /locations-network): ecranele pornesc lucrarile,
 # care merg pe fire si in procese copil, si citesc starea la CITIRE_MS cat lucreaza ceva. Nimic din retea nu ruleaza pe
 # firul enigma2.
 # Designul: acelasi tipar ca "Ce aparate sunt in retea" (Screens/HdsUnelteRetea.py, din ecranul Stitch al proiectului

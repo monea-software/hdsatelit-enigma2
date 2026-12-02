@@ -8,7 +8,7 @@
 #
 # Nimic nou pentru om: aceleasi date si aceleasi taste ca lista clasica a placilor (Screens/NetworkSetup.py, din care
 # NetworkOverview mosteneste tot: citirea placilor, starea pe loc, OK = setarile placii, galben = placa implicita, albastru =
-# asistentul retelei), numai aspectul temei alese. Perechea din web e aceeasi pagina /retea (aceleasi functii, HdsRetea).
+# asistentul retelei), numai aspectul temei alese. Perechea din web e aceeasi pagina /network (aceleasi functii, HdsRetea).
 #
 # Contractul ecranului (documentatia standardului, network/screen-contracts): sursele adapterList si savedList (List cu
 # indexNames; randul 0 e antetul, desenat cu primul <rowtemplate>), savedLabel, key_red..key_blue, key_menu, key_info.

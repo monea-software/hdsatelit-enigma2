@@ -11,8 +11,8 @@
 #
 # SETAREA: un singur rand, "Tuner de rezervă din rețea": Oprit / fiecare receptor gasit singur in casa / Altă adresă
 # (randul adresei apare numai atunci). Pe televizor: Meniu > Tunere si scanare > Tuner de rezerva din retea (locul din
-# OE-Alliance) si ultimul rand din Setari tuner (Screens/Satconfig.py); in web /setari?id=hds_tuner_rezerva
-# si cartela tunerelor din /antena/tuner (scanare_web.py). config.usage.hds_tuner_rezerva tine alegerea (adresa
+# OE-Alliance) si ultimul rand din Setari tuner (Screens/Satconfig.py); in web /settings?id=hds_tuner_rezerva
+# si cartela tunerelor din /antenna/tuner (scanare_web.py). config.usage.hds_tuner_rezerva tine alegerea (adresa
 # receptorului, "" sau ALTA), config.usage.hds_tuner_rezerva_adresa adresa scrisa de om. La salvare se scriu si numele
 # OE-Alliance (remote_fallback_enabled, remote_fallback = http://<gazda>:<port>), pe care le citeste zap-ul si pe care le
 # cunosc pluginurile scrise pentru celelalte imagini; o copie de setari adusa din alta imagine OE-Alliance (numai cu
@@ -603,11 +603,11 @@ def stareScurta():
 
 
 def stareWeb():
-	"""Pentru cartela tunerelor din /antena/tuner: {"pornit", "text", "linii", "adresa"}."""
+	"""Pentru cartela tunerelor din /antenna/tuner: {"pornit", "text", "linii", "adresa"}."""
 	cautaDacaE()
 	url = urlFolosit()
 	return {"pornit": bool(url), "text": numeAles(url) if url else _t(T_OPRIT), "linii": liniiStare(),
-		"adresa": "/setari?id=hds_tuner_rezerva"}
+		"adresa": "/settings?id=hds_tuner_rezerva"}
 
 
 # ------------------------------------------------------------------ zap-ul

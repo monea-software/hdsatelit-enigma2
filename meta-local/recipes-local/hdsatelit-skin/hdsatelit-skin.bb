@@ -12,14 +12,20 @@ PV = "${DISTRO_VERSION}"
 # 0.8.0-r1 publicat (din stratul lantului a0b0aaba) nu le avea, deci bifele din meniu nu aratau nimic (AS276).
 # UPD3: r3 include HdsVremea si indiciile tastaturii din e5ab38fc9/cf98d0ba9.
 # Lista meteo pastreaza cele 6 optiuni actuale; OSD este generat de cod dupa zile si scara, fara un ecran static in tema.
-PR = "r3"
+PR = "r3.hds1"
+PR:append = ".prm2pal1.tdn3badge1.tdn3bara1.tdn3bprev1"
 
 # arborele de instalare al skinului (dosarul skin/usr al sursei), pus sau montat doar-citire in /hds/skin;
 # o cale file:// absoluta se despacheteaza cu tot cu cale, deci sursa ajunge in skin/hds/skin
 SRC_URI = "file:///hds/skin;subdir=skin"
 S = "${UNPACKDIR}/skin/hds/skin"
 
-inherit allarch
+inherit allarch python3native
+
+# Acelasi compilator ca pentru programul imaginii. Sursele temei ramaneau
+# fara .pyc si se compilau pe flash dupa instalare sau actualizare.
+FILESEXTRAPATHS:prepend := "${THISDIR}/../enigma2-hdsatelit/files:"
+SRC_URI += " file://hds-pyc-pornire.py"
 
 do_configure[noexec] = "1"
 do_compile[noexec] = "1"
@@ -30,7 +36,7 @@ do_install() {
     if [ -d ${S}/lib/enigma2/python ]; then
         cp -R --no-preserve=ownership ${S}/lib/enigma2/python ${D}${libdir}/enigma2/
         find ${D}${libdir}/enigma2/python -name "__pycache__" -type d -prune -exec rm -rf {} +
-        # .pyc vechi puse langa .py: Python 3 nu le foloseste, doar ocupa loc
+        # Copiile din sursa se scot; compilatele pentru Python-ul imaginii se refac mai jos.
         find ${D}${libdir}/enigma2/python -name "*.pyc" -type f -delete
         # do_rootfs esua (20.09.2026): Components/Converter/Hds*.py (47 fisiere) sunt o COPIE VECHE,
         # ramasa in arborele skinului dintr-o vreme cand codul convertoarelor traia aici; codul CHIAR
@@ -46,6 +52,10 @@ do_install() {
     fi
     find ${D} -type d -exec chmod 0755 {} +
     find ${D} -type f -exec chmod 0644 {} +
+}
+
+do_install:append() {
+    ${PYTHON} ${UNPACKDIR}/hds-pyc-pornire.py ${D} ${libdir}/enigma2/python ${SOURCE_DATE_EPOCH} ${PYTHON_BASEVERSION}
 }
 
 FILES:${PN} = "${datadir}/enigma2/HDSatelit ${libdir}/enigma2/python"

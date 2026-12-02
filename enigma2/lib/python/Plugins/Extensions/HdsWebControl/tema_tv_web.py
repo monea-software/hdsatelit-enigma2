@@ -10,22 +10,22 @@
 # interfetei web, cookie-ul hds_tema si config.plugins.hdswebcontrol.tema_web) nu se citeste si nu se schimba.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/tema-tv                        temele, tema aleasa, tema de pe ecran acum, daca trebuie repornit
-#   POST /api/tema-tv-seteaza?tema=clasic|pro   alege tema (se vede pe televizor dupa repornirea interfetei)
-#   POST /api/tema-tv-reporneste             reporneste interfata (TryQuitMainloop 3)
-#   POST /api/tema-tv-reincarca              RLS6: tema citita din nou (si skin_user*.xml), fara repornire (skin.reincarcaTema)
-#   GET  /api/tema-tv-poza?id=clasic|pro     previzualizarea temei (JPEG din pachetul skinului)
-#   POST /api/tema-tv-rezolutie?rezolutie=auto|1080|1440&aplicare=acum|pornire   0.7.5: rezolutia interfetei temei HD
+#   GET  /api/theme-tv                        temele, tema aleasa, tema de pe ecran acum, daca trebuie repornit
+#   POST /api/theme-tv-set?tema=clasic|pro   alege tema (se vede pe televizor dupa repornirea interfetei)
+#   POST /api/theme-tv-restart             reporneste interfata (TryQuitMainloop 3)
+#   POST /api/theme-tv-reload              RLS6: tema citita din nou (si skin_user*.xml), fara repornire (skin.reincarcaTema)
+#   GET  /api/theme-tv-photo?id=clasic|pro     previzualizarea temei (JPEG din pachetul skinului)
+#   POST /api/theme-tv-resolution?rezolutie=auto|1080|1440&aplicare=acum|pornire   0.7.5: rezolutia interfetei temei HD
 #                                            Satelit, 1080p sau 2K (Components/HdsRezolutieTv.py; perechea ecranului
 #                                            „Rezoluția interfeței”); in pagina numai unde placa poate 2K. 0.7.7 (SK2): si
 #                                            Automată (2K numai pe iesirea 2160p), cu ce foloseste acum
-#   GET  /api/tema-tv-fundal                 0.7.6 (TPR): fundalurile temei Pro (din receptor si de pe server, citite pe un
+#   GET  /api/theme-tv-background                 0.7.6 (TPR): fundalurile temei Pro (din receptor si de pe server, citite pe un
 #                                            fir), fundalul ales, lucrul in curs (Components/HdsFundalPro.py; perechea
 #                                            ecranului "Fundalul temei Pro")
-#   POST /api/tema-tv-fundal-alege?fundal=<id>   pune fundalul ("" = Pro fara fundal); cel de pe server se descarca, apoi
+#   POST /api/theme-tv-background-select?fundal=<id>   pune fundalul ("" = Pro fara fundal); cel de pe server se descarca, apoi
 #                                            interfata reporneste singura
-#   GET  /api/tema-tv-fundal-poza?fundal=<id>    previzualizarea unui fundal (JPEG)
-#   GET  /tema-tv                            pagina
+#   GET  /api/theme-tv-background-photo?fundal=<id>    previzualizarea unui fundal (JPEG)
+#   GET  /theme-tv                            pagina
 #
 # Modulul nu importa nimic din enigma2 la incarcare (probele de pe PC dau config si caile).
 
@@ -63,7 +63,7 @@ def _peEcran():
 
 
 def stareRezolutie(R=None, config=None, latime=None, **cai):
-	"""partea „Rezoluția interfeței” din GET /api/tema-tv: se_alege (placa poate 2K sau e deja pe 2K), aleasa,
+	"""partea „Rezoluția interfeței” din GET /api/theme-tv: se_alege (placa poate 2K sau e deja pe 2K), aleasa,
 	pe_ecran, motivul unei intoarceri pe 1080p; la Automată aleasa (SK2) si eticheta „(aleasă, acum 2K)” ca pe televizor"""
 	R = _rezolutie(R)
 	latime = _peEcran() if latime is None else latime
@@ -80,7 +80,7 @@ def stareRezolutie(R=None, config=None, latime=None, **cai):
 
 
 def stare(T=None, R=None, **cai):
-	"""GET /api/tema-tv."""
+	"""GET /api/theme-tv."""
 	T = _tema(T)
 	rez = T.stare(traducere=_t, **{k: v for k, v in cai.items() if k not in ("hifb", "proc", "limita", "refuz", "latime")})
 	try:
@@ -93,7 +93,7 @@ def stare(T=None, R=None, **cai):
 
 
 def seteazaRezolutie(argumente, R=None, config=None, sesiune=None, **cai):
-	"""POST /api/tema-tv-rezolutie: aceeasi alegere ca pe televizor; aplicare=acum reporneste interfata."""
+	"""POST /api/theme-tv-resolution: aceeasi alegere ca pe televizor; aplicare=acum reporneste interfata."""
 	R = _rezolutie(R)
 	mod = argumente.get("aplicare", "pornire")
 	if mod not in ("acum", "pornire"):
@@ -112,7 +112,7 @@ def seteazaRezolutie(argumente, R=None, config=None, sesiune=None, **cai):
 
 
 def seteaza(argumente, T=None, config=None, configfile=None, sesiune=None, **cai):
-	"""POST /api/tema-tv-seteaza."""
+	"""POST /api/theme-tv-set."""
 	T = _tema(T)
 	mod = argumente.get("aplicare", "pornire")
 	if mod not in ("acum", "pornire"):
@@ -135,7 +135,7 @@ _CEAS = {}
 
 
 def reporneste(sesiune, dupa_ms=1500):
-	"""POST /api/tema-tv-reporneste: aceeasi cale ca "Repornește interfața" din meniu (TryQuitMainloop 3), dupa
+	"""POST /api/theme-tv-restart: aceeasi cale ca "Repornește interfața" din meniu (TryQuitMainloop 3), dupa
 	`dupa_ms`, ca raspunsul cererii sa plece inainte ca interfata sa se opreasca (in emulator, fara asteptare, cererea
 	ramanea fara raspuns)."""
 	if sesiune is None:
@@ -159,7 +159,7 @@ def reporneste(sesiune, dupa_ms=1500):
 
 
 def reincarca(functie=None):
-	"""POST /api/tema-tv-reincarca: aceeasi actiune ca tasta "Reincarca tema" (skin.reincarcaTema), pe firul interfetei
+	"""POST /api/theme-tv-reload: aceeasi actiune ca tasta "Reincarca tema" (skin.reincarcaTema), pe firul interfetei
 	(cererile web ruleaza in bucla enigma2)."""
 	if functie is None:
 		from skin import reincarcaTema as functie
@@ -206,7 +206,7 @@ def _fundal(F=None):
 
 
 def stareFundal(F=None, **cai):
-	"""GET /api/tema-tv-fundal: randurile (id, nume, sursa, aleasa, are_poza), nota, lucrul in curs; porneste citirea
+	"""GET /api/theme-tv-background: randurile (id, nume, sursa, aleasa, are_poza), nota, lucrul in curs; porneste citirea
 	catalogului de pe server pe un fir cand nu e proaspat"""
 	F = _fundal(F)
 	F.citesteServer()
@@ -221,7 +221,7 @@ def stareFundal(F=None, **cai):
 
 
 def alegeFundal(argumente, F=None, sesiune=None, **cai):
-	"""POST /api/tema-tv-fundal-alege: acelasi pas ca OK pe televizor"""
+	"""POST /api/theme-tv-background-select: acelasi pas ca OK pe televizor"""
 	F = _fundal(F)
 	id_ = argumente.get("fundal", "")
 	if id_ and not F.valid(id_):
@@ -321,17 +321,17 @@ def rute(baza, resource, T=None):
 			request.setHeader(b"cache-control", b"private, max-age=3600")
 			return date
 
-	return ({b"tema-tv": StareResource(), b"tema-tv-seteaza": _scrie(lambda a: seteaza(a, T, sesiune=_sesiune())),
-		b"tema-tv-reporneste": _scrie(lambda a: reporneste(_sesiune())), b"tema-tv-poza": PozaResource(),
-		b"tema-tv-reincarca": _scrie(lambda a: reincarca()),
-		b"tema-tv-rezolutie": _scrie(lambda a: seteazaRezolutie(a, sesiune=_sesiune())),
-		b"tema-tv-fundal": StareFundalResource(), b"tema-tv-fundal-alege": _scrie(lambda a: alegeFundal(a, sesiune=_sesiune())),
-		b"tema-tv-fundal-poza": PozaFundalResource()},
-		{b"tema-tv": PaginaResource()})
+	return ({b"theme-tv": StareResource(), b"theme-tv-set": _scrie(lambda a: seteaza(a, T, sesiune=_sesiune())),
+		b"theme-tv-restart": _scrie(lambda a: reporneste(_sesiune())), b"theme-tv-photo": PozaResource(),
+		b"theme-tv-reload": _scrie(lambda a: reincarca()),
+		b"theme-tv-resolution": _scrie(lambda a: seteazaRezolutie(a, sesiune=_sesiune())),
+		b"theme-tv-background": StareFundalResource(), b"theme-tv-background-select": _scrie(lambda a: alegeFundal(a, sesiune=_sesiune())),
+		b"theme-tv-background-photo": PozaFundalResource()},
+		{b"theme-tv": PaginaResource()})
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic: numai din casa, cu browserul asociat sau ?token=."""
+	"""Aceeasi poarta ca /watchdog: numai din casa, cu browserul asociat sau ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -403,7 +403,7 @@ PAGINA = """<!DOCTYPE html>
 <h1>Tema interfeței de pe televizor</h1>
 <p class="sub">Cum arată meniurile, lista de canale, ghidul și barele de informații pe televizor. Tema paginilor web e o altă setare și rămâne cum e.</p>
 <p class="nota">Aplică acum repornește interfața. La următoarea pornire păstrează alegerea fără repornire.</p>
-<p><a id="vremeaLegatura" href="/vremea">Vremea pe televizor și pe afișaj</a></p>
+<p><a id="vremeaLegatura" href="/weather">Vremea pe televizor și pe afișaj</a></p>
 <p class="mesaj" id="incarcare">Se citește tema...</p>
 <div id="continut" class="ascuns">
   <p class="mesaj eroare ascuns" id="altSkin"></p>
@@ -441,7 +441,7 @@ function adresa(cale){
   if(!CFG.jeton){ return cale; }
   return cale + (cale.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(CFG.jeton);
 }
-$("vremeaLegatura").href = adresa("/vremea");
+$("vremeaLegatura").href = adresa("/weather");
 function cerere(cale, metoda, date){
   var optiuni = {method: metoda || "GET", cache: "no-store", credentials: "same-origin", headers: {}};
   if(CFG.csrf){ optiuni.headers["X-HDS-CSRF"] = CFG.csrf; }
@@ -468,7 +468,7 @@ function arata(d){
     else if(t.activa){ e.textContent = "pe ecran până la repornire"; }
     cap.appendChild(e); card.appendChild(cap);
     var img = document.createElement("img"); img.className = "poza"; img.alt = "Previzualizarea temei " + t.nume;
-    img.src = adresa("/api/tema-tv-poza?id=" + encodeURIComponent(t.id));
+    img.src = adresa("/api/theme-tv-photo?id=" + encodeURIComponent(t.id));
     img.addEventListener("error", function(){ img.classList.add("ascuns"); });
     card.appendChild(img);
     var s = document.createElement("p"); s.className = "scurt"; s.textContent = t.scurt; card.appendChild(s);
@@ -513,13 +513,13 @@ function arataRezolutie(r){
 function alegeRezolutie(id){
   var q = new URLSearchParams(); q.set("rezolutie", id); q.set("aplicare", "acum");
   mesaj("Se salvează rezoluția...");
-  cerere("/api/tema-tv-rezolutie", "POST", q).then(function(d){
+  cerere("/api/theme-tv-resolution", "POST", q).then(function(d){
     if(d.rezolutie){ arataRezolutie(d.rezolutie); } mesaj(d.message, !d.result);
     if(d.result && d.reporneste){ setTimeout(function(){ location.reload(); }, 20000); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 function citeste(){
-  return cerere("/api/tema-tv").then(function(d){
+  return cerere("/api/theme-tv").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi tema."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -530,7 +530,7 @@ function citeste(){
 function alege(id, aplicare){
   var q = new URLSearchParams(); q.set("tema", id); q.set("aplicare", aplicare);
   mesaj("Se salvează tema...");
-  cerere("/api/tema-tv-seteaza", "POST", q).then(function(d){
+  cerere("/api/theme-tv-set", "POST", q).then(function(d){
     if(d.teme){ arata(d); } mesaj(d.message, !d.result);
     if(d.result && d.reporneste){ setTimeout(function(){ location.reload(); }, 15000); }
   })
@@ -548,7 +548,7 @@ function arataFundal(d){
     var h = document.createElement("h2"); h.textContent = r.nume; card.appendChild(h);
     if(r.are_poza){
       var img = document.createElement("img"); img.className = "poza"; img.alt = "Previzualizarea fundalului " + r.nume;
-      img.src = adresa("/api/tema-tv-fundal-poza?fundal=" + encodeURIComponent(r.id));
+      img.src = adresa("/api/theme-tv-background-photo?fundal=" + encodeURIComponent(r.id));
       img.addEventListener("error", function(){ img.classList.add("ascuns"); });
       card.appendChild(img);
     }
@@ -567,12 +567,12 @@ function arataFundal(d){
   if(d.lucru.bun && d.lucru.repornire){ setTimeout(function(){ location.reload(); }, 20000); }
 }
 function citesteFundal(){
-  return cerere("/api/tema-tv-fundal").then(arataFundal).catch(function(){});
+  return cerere("/api/theme-tv-background").then(arataFundal).catch(function(){});
 }
 function alegeFundal(id){
   var q = new URLSearchParams(); q.set("fundal", id);
   var m = $("fundal_mesaj"); m.textContent = "Se pune fundalul..."; m.classList.remove("eroare");
-  cerere("/api/tema-tv-fundal-alege", "POST", q).then(function(d){
+  cerere("/api/theme-tv-background-select", "POST", q).then(function(d){
     m.textContent = d.message || ""; m.classList.toggle("eroare", !d.result);
     if(d.result){ setTimeout(citesteFundal, 1500); }
   }).catch(function(){ m.textContent = "Receptorul nu răspunde."; m.classList.add("eroare"); });
@@ -580,14 +580,14 @@ function alegeFundal(id){
 citesteFundal();
 $("reporneste").addEventListener("click", function(){
   mesaj("Se repornește interfața...");
-  cerere("/api/tema-tv-reporneste", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/theme-tv-restart", "POST", new URLSearchParams()).then(function(d){
     mesaj(d.message, !d.result);
     if(d.result){ setTimeout(function(){ location.reload(); }, 15000); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
 $("reincarca").addEventListener("click", function(){
   mesaj("Se reîncarcă tema...");
-  cerere("/api/tema-tv-reincarca", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/theme-tv-reload", "POST", new URLSearchParams()).then(function(d){
     mesaj(d.message, !d.result);
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });

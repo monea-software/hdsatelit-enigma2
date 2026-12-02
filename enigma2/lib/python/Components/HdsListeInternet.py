@@ -4,14 +4,14 @@
 #
 # HdsListeInternet.py: listele de canale gata facute ale autorilor cunoscuti, alese, descarcate si instalate din
 # receptor, fara ecran. Le folosesc ecranul "Liste de canale de pe internet" (Screens/HdsListeInternet.py, deschis din
-# Meniu > Scanare > Liste implicite de canale) si pagina web /liste-internet (HdsWebControl/liste_internet_web.py),
+# Meniu > Scanare > Liste implicite de canale) si pagina web /lists-internet (HdsWebControl/liste_internet_web.py),
 # deci amandoua vad aceleasi liste si fac aceeasi instalare.
 #
 # Autorii (AUTORI, un rand fiecare, deci unul se poate opri cu un singur rand): fiecare cu adresa lui publica
 # oficiala, citita direct de receptor; pe serverele noastre nu sta nicio copie a listelor. Cei din AUTORI isi tin listele
 # ca arhive zip intr-un depozit GitHub (lista fisierelor prin api.github.com, fisierele de pe raw.githubusercontent.com)
 # si le dau anume pentru incarcatoarele de liste din receptoare. Un al treilea autor (VHANNIBAL, cu lista de pe situl lui
-# pe care o citeste pluginul lui oficial) e scris mai jos, dar e oprit: situl lui interzice publicarea listelor in pluginuri.
+# pe care o citeste pluginul lui oficial) se citeste direct de la autor. Nicio lista a lui nu se distribuie cu imaginea.
 # Numai HTTPS verificat, fara proxy din mediu si fara redirectionari, numai spre GAZDE, cu termen si cu marimea
 # limitata. Cand o lista nu se poate citi (fara internet, GitHub care cere o pauza dupa multe cereri), ceilalti autori
 # raman; catalogul citit se tine minte TINUT_MINTE_S secunde.
@@ -57,13 +57,16 @@ from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Requ
 # ---------------------------------------------------------------- autorii
 
 # (cheia, numele aratat, felul listei, depozitul GitHub sau adresa listei)
-VHANNIBAL = {"cheie": "vhannibal", "nume": "Vhannibal", "fel": "vhannibal", "lista": "https://www.vhannibal.net/asd.php", "baza": "https://www.vhannibal.net/"}
+VHANNIBAL = {"cheie": "vhannibal", "nume": "Vhannibal", "fel": "vhannibal", "lista": "https://www.vhannibal.net/", "baza": "https://www.vhannibal.net/",
+	"pagini": ("hot_bird.php", "dual_feed.php", "motor.php", "quadri_trial.php")}
 AUTORI = (
 	{"cheie": "ciefp", "nume": "Ciefp", "fel": "github", "depozit": "ciefp/ciefpsettings-enigma2-zipped", "ramura": "master"},
 	{"cheie": "morpheus883", "nume": "Morpheus883", "fel": "github", "depozit": "morpheus883/enigma2-zipped", "ramura": "master"},
-	# VHANNIBAL,  scos pana la hotarare: vhannibal.net interzice publicarea listelor lor in pluginuri
+	VHANNIBAL,
 )
-GAZDE = ("api.github.com", "raw.githubusercontent.com") + (("www.vhannibal.net",) if VHANNIBAL in AUTORI else ())
+SATBASE = {"cheie": "satbase", "nume": "SatBase", "fel": "satbase",
+	"lista": "https://satbase.hdsatelit.com/date/enigma2/catalog.json"}
+GAZDE = ("api.github.com", "raw.githubusercontent.com", "satbase.hdsatelit.com") + (("www.vhannibal.net",) if VHANNIBAL in AUTORI else ())
 API_GITHUB = "https://api.github.com/repos/%s/contents/?ref=%s"
 RAW_GITHUB = "https://raw.githubusercontent.com/%s/%s/%s"
 AGENT = "HDSatelit-Liste/1 (+https://www.hdsatelit.com)"
@@ -88,6 +91,8 @@ TIPAR_MORPHEUS = re.compile(r"^E2_Morph883_([A-Za-z0-9.\-]+)_(\d{2})(\d{2})(\d{2
 TIPAR_POZ = re.compile(r"^([0-9]{1,3}(?:\.[0-9])?)([EeWw])$")
 TIPAR_RAND_VH = re.compile(r'<td>\s*<a href="(autosetting/download\.php\?id=(\d{1,4})&(?:amp;)?action=download)">(.+?)</a>\s*</td>'
 	r'\s*<td>\s*(\d{6})\s*</td>', re.S | re.I)
+TIPAR_DATA_VH = re.compile(r'Aggiornato il (\d{2})/(\d{2})/(\d{2})', re.I)
+TIPAR_LINK_VH = re.compile(r'<a\s+href="(download_setting\.php\?id=(\d{1,4})&(?:amp;)?action=download)"[^>]*>(.*?)</a>', re.S | re.I)
 TIPAR_NUMAR_VH = re.compile(r"([0-9]{1,3}(?:[.,][0-9])?)\s*(?:°|&deg;|\xb0)?\s*([EW])?", re.I)
 TIPAR_RAND_INDEX = re.compile(r'^#SERVICE:?\s+1:7:\d+:.*FROM BOUQUET\s+"([^"]+)"', re.I)
 
@@ -125,10 +130,43 @@ def _I():
 
 
 def _autor(cheie):
-	for a in AUTORI + (VHANNIBAL,):
+	for a in AUTORI + (VHANNIBAL, SATBASE):
 		if a["cheie"] == cheie:
 			return a
 	raise KeyError(cheie)
+
+
+def _satbase_config():
+	from Components.config import config, ConfigYesNo
+	if "hds_liste_satbase" not in config.usage.content.items:
+		config.usage.hds_liste_satbase = ConfigYesNo(default=False)
+	return config.usage.hds_liste_satbase
+
+
+def satbase_pornit():
+	try:
+		return bool(_satbase_config().value)
+	except (ImportError, AttributeError, KeyError):
+		return False
+
+
+def autori_activi():
+	return AUTORI + ((SATBASE,) if satbase_pornit() else ())
+
+
+def seteaza_satbase(pornit):
+	if type(pornit) is not bool:
+		raise ValueError("bool required")
+	if _STARE["lucreaza"] or _STARE["citeste"]:
+		return {"result": False, "message": _("Se lucrează la liste. Încearcă din nou după terminare.")}
+	c = _satbase_config(); c.value = pornit; c.save()
+	from Components.config import configfile
+	configfile.save()
+	_STARE["cand"] = _STARE["incercat"] = 0
+	if not pornit:
+		_STARE["liste"] = [l for l in _STARE["liste"] if l["autor"] != "satbase"]
+		_STARE["erori"].pop("satbase", None)
+	return {"result": True, "satbase": pornit}
 
 
 # ---------------------------------------------------------------- texte (aceleasi pe televizor si in web)
@@ -146,7 +184,7 @@ def text_fel(fel):
 def text_autor(cheie):
 	if not cheie:
 		return _("Toți autorii")
-	for a in AUTORI:
+	for a in autori_activi():
 		if a["cheie"] == cheie:
 			return a["nume"]
 	return cheie
@@ -154,7 +192,7 @@ def text_autor(cheie):
 
 def text_intro():
 	return _("Listele gata făcute de %s, după sateliții antenei tale. Lista de acum se păstrează și se pune la loc cu "
-		"un buton.") % ", ".join(a["nume"] for a in AUTORI)
+		"un buton.") % ", ".join(a["nume"] for a in autori_activi())
 
 
 def text_instalata(semn):
@@ -268,6 +306,44 @@ def _lista(autor, id_lista, nume, url, zi, luna, an, pozitii, motor=False, marim
 	}
 
 
+def liste_satbase(raw, autor=SATBASE):
+	try:
+		data = json.loads(raw.decode("utf-8"))
+		rows = data["liste"]
+		if data.get("format") != 1 or not isinstance(rows, list) or len(rows) > 512:
+			raise ValueError("catalog")
+		result, seen = [], set()
+		for r in rows:
+			ident, sha = r["id"], r["sha256"]
+			if not isinstance(ident, str) or not re.fullmatch(r"(?:satelit|pachet)-[a-z0-9-]{1,40}", ident):
+				raise ValueError("id")
+			if ident in seen or not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha):
+				raise ValueError("digest")
+			seen.add(ident)
+			url = "https://satbase.hdsatelit.com/date/enigma2/" + ident + "-" + sha[:16] + ".zip"
+			if r["url"] != url:
+				raise ValueError("url")
+			positions = r["pozitii"]
+			if not isinstance(positions, list) or not positions or len(positions) > 100:
+				raise ValueError("positions")
+			if any(type(p) is not int or not 0 <= p < 3600 for p in positions):
+				raise ValueError("position")
+			size = r["marime"]
+			if type(size) is not int or not 1 <= size <= MAX_DESCARCARE:
+				raise ValueError("size")
+			name = r["nume"]
+			if not isinstance(name, str) or not name or len(name) > 160 or any(ord(c) < 32 for c in name):
+				raise ValueError("name")
+			date = datetime.date.fromisoformat(r["data"])
+			l = _lista(autor, ident, name, url, date.day, date.month, date.year, positions, marime=size,
+				extra=_("Canale din catalogul SatBase, cu parametri DVB verificați."))
+			l["sha256"] = sha
+			result.append(l)
+		return result
+	except (ValueError, TypeError, KeyError, AttributeError):
+		raise EroareDescarcare(_("Lista autorului nu se poate citi."))
+
+
 def liste_ciefp(intrari, autor=None):
 	"""Lista fisierelor din depozitul lui Ciefp (raspunsul api.github.com/.../contents) -> listele cunoscute."""
 	autor = autor or _autor("ciefp")
@@ -359,6 +435,10 @@ def varianta(lista):
 		return autor + ":" + nume.rsplit("-", 1)[0]
 	if autor == "morpheus883" and TIPAR_MORPHEUS.match(nume):
 		return autor + ":" + nume.rsplit("_", 1)[0]
+	if autor == "vhannibal" and re.fullmatch(r"[0-9]{1,4}", nume):
+		return id_lista
+	if autor == "satbase" and re.fullmatch(r"(?:satelit|pachet)-[a-z0-9-]{1,40}", nume):
+		return id_lista
 	return ""
 
 
@@ -391,7 +471,16 @@ def liste_vhannibal(text, autor=None):
 	if isinstance(text, bytes):
 		text = text.decode("latin-1", "replace")
 	rez = []
-	for cale, id_vh, nume, data in TIPAR_RAND_VH.findall(text):
+	randuri = TIPAR_RAND_VH.findall(text)
+	# The main catalogue is current; the older machine-readable page can lag months.
+	for rand in re.findall(r'<tr\b[^>]*>(.*?)</tr>', text, re.S | re.I):
+		data = TIPAR_DATA_VH.search(rand)
+		link = TIPAR_LINK_VH.search(rand)
+		if data and link:
+			zi, luna, an = data.groups()
+			randuri.append((*link.groups(), an + luna + zi))
+	vazute = set()
+	for cale, id_vh, nume, data in randuri:
 		nume = html.unescape(re.sub(r"<[^>]+>", "", nume)).strip()
 		if not nume or "picon" in nume.lower():
 			continue
@@ -409,6 +498,9 @@ def liste_vhannibal(text, autor=None):
 			if motor:
 				poz = []
 		an, luna, zi = 2000 + int(data[0:2]), int(data[2:4]), int(data[4:6])
+		if not _data_valida(zi, luna, an) or id_vh in vazute:
+			continue
+		vazute.add(id_vh)
 		url = autor["baza"] + html.unescape(cale)
 		rez.append(_lista(autor, id_vh, nume, url, zi, luna, an, poz, motor, 0, terestru,
 			extra=", ".join(text_pozitie(p) for p in poz)))
@@ -479,6 +571,8 @@ def citeste(url, limita, termen_s=TERMEN_S, total_s=TERMEN_TOTAL_S, accept=None,
 def catalog_autor(autor, citeste_url=None):
 	"""Listele unui autor (citite acum de la el)."""
 	citeste_url = citeste_url or citeste
+	if autor["fel"] == "satbase":
+		return liste_satbase(citeste_url(autor["lista"], MAX_CATALOG), autor)
 	if autor["fel"] == "github":
 		date = citeste_url(API_GITHUB % (autor["depozit"], autor["ramura"]), MAX_CATALOG,
 			accept="application/vnd.github+json")
@@ -492,14 +586,18 @@ def catalog_autor(autor, citeste_url=None):
 			return liste_ciefp(intrari, autor)
 		return liste_morpheus(intrari, autor)
 	if autor["fel"] == "vhannibal":
-		return liste_vhannibal(citeste_url(autor["lista"], MAX_CATALOG), autor)
+		liste = {}
+		for url in [autor["lista"]] + [autor["baza"] + pagina for pagina in autor.get("pagini", ())]:
+			for lista in liste_vhannibal(citeste_url(url, MAX_CATALOG), autor):
+				liste[lista["id"]] = lista
+		return list(liste.values())
 	return []
 
 
 def catalog(autori=None, citeste_url=None):
 	"""(listele tuturor autorilor, {cheia autorului: textul erorii}). Ruleaza pe un fir separat."""
 	liste, erori = [], {}
-	for autor in autori or AUTORI:
+	for autor in autori or autori_activi():
 		try:
 			liste.extend(catalog_autor(autor, citeste_url)[:MAX_LISTE])
 		except EroareDescarcare as eroare:
@@ -544,7 +642,7 @@ def fel_implicit(ant):
 def filtreaza(liste, fel="toate", autor="", ant=None):
 	"""Listele felului si autorului alese, intai cele potrivite antenei, apoi dupa autor, apoi dupa numarul
 	satelitilor."""
-	ordine_autor = dict((a["cheie"], i) for i, a in enumerate(AUTORI))
+	ordine_autor = dict((a["cheie"], i) for i, a in enumerate(autori_activi()))
 	rez = [l for l in liste if (fel in ("", "toate") or l["fel"] == fel) and (not autor or l["autor"] == autor)]
 	rez.sort(key=lambda l: (potrivire(l, ant), ordine_autor.get(l["autor"], 99), l["terestru"], len(l["pozitii"]),
 		l["nume"].lower()))
@@ -948,6 +1046,8 @@ def _instaleaza(lista, text_setari, dest, dosar, citeste_url, dest_tmp, anulat=N
 				sha = hashlib.sha1(b"blob " + str(len(date)).encode("ascii") + b"\0" + date).hexdigest()
 				if sha != lista["sha"]:
 					raise EroareDescarcare(text_schimbata())
+			if lista.get("sha256") and hashlib.sha256(date).hexdigest() != lista["sha256"]:
+				raise EroareDescarcare(text_schimbata())
 			lucru = tempfile.mkdtemp(prefix=os.path.basename(dosar) + "-", dir=os.path.dirname(dosar))
 			cale = _salveaza_arhiva(lista, date, lucru)
 		except EroareDescarcare as eroare:
@@ -979,7 +1079,8 @@ def _instaleaza(lista, text_setari, dest, dosar, citeste_url, dest_tmp, anulat=N
 					os.remove(cale_b)
 			nume_pastrate = pastrate_in_pregatire(pregatit, pastrate)
 			lista_instalata = {"id": lista["id"], "autor": lista["autor_nume"], "nume": lista["nume"], "data": lista["data"]}
-			lista_instalata.update(varianta=varianta(lista), sha=lista.get("sha", ""), timp=lista.get("timp", 0))
+			lista_instalata.update(varianta=varianta(lista), sha=lista.get("sha", ""),
+				sha256=lista.get("sha256", ""), timp=lista.get("timp", 0))
 			def semn_instalare(copie):
 				_scrie_semn(copie, {"lista": lista_instalata,
 					"cand": int(time.time()), "fisiere_noi": sorted(fisiere_lista(dest) - inainte)})
@@ -1119,6 +1220,8 @@ def _cauta_actualizarea(dest, citeste_catalog=None):
 	if not cheie:
 		return None
 	autor = _autor(cheie.split(":", 1)[0])
+	if autor["cheie"] == "satbase" and not satbase_pornit():
+		return None
 	noi = (citeste_catalog or catalog_autor)(autor)
 	aceleasi = [l for l in noi if varianta(l) == cheie]
 	if not aceleasi:
@@ -1126,6 +1229,8 @@ def _cauta_actualizarea(dest, citeste_catalog=None):
 	noua = max(aceleasi, key=lambda l: l["timp"])
 	vechi = time.mktime(time.strptime(instalata["data"], "%d.%m.%Y"))
 	zi_noua = time.mktime(time.strptime(noua["data"], "%d.%m.%Y"))
+	if instalata.get("sha256") and noua.get("sha256"):
+		return noua if zi_noua >= vechi and noua["sha256"] != instalata["sha256"] else None
 	if instalata.get("sha") and noua.get("sha") == instalata["sha"]:
 		return None
 	if zi_noua < vechi or (zi_noua == vechi and (not instalata.get("sha") or not noua.get("sha"))):
@@ -1307,7 +1412,7 @@ def porneste_citirea(la_sfarsit=None, fortat=False):
 			liste, erori = rez
 		else:
 			_jurnal("catalogul: %s" % eroare)
-			liste, erori = [], dict((a["cheie"], "") for a in AUTORI)
+			liste, erori = [], dict((a["cheie"], "") for a in autori_activi())
 		toate = uneste(_STARE["liste"], liste, erori)
 		_STARE.update(liste=toate, erori=erori, cand=time.time() if liste else _STARE["cand"], citeste=False)
 		for l in lucrare:
@@ -1387,13 +1492,14 @@ def stare_publica(ant=None):
 	erori = _STARE.get("erori") or {}
 	return {
 		"automat": _AUTOMAT,
+		"satbase": satbase_pornit(),
 		"automat_incarcat": _AUTO_INCARCAT,
 		"citeste": _STARE["citeste"],
 		"lucreaza": _STARE["lucreaza"],
 		"liste": [lista_publica(l, ant) for l in filtreaza(_STARE["liste"], "toate", "", ant)],
 		"erori": [_("Nu am putut citi listele de la %s.") % text_autor(c) + (" " + t if t else "")
 			for c, t in sorted(erori.items()) if c],
-		"autori": [{"cheie": a["cheie"], "nume": a["nume"]} for a in AUTORI],
+		"autori": [{"cheie": a["cheie"], "nume": a["nume"]} for a in autori_activi()],
 		"feluri": [{"cheie": f, "nume": text_fel(f)} for f in FELURI],
 		"fel_implicit": fel_implicit(ant),
 		"instalata": (semn or {}).get("lista"),

@@ -756,6 +756,13 @@ def surse_feed(radacina='/', conf=None):
 
 def canalul(radacina='/', conf=None):
 	"""(canal, surse, baza_feedului): canalul de proba cand are surse si parola, altfel cel public, altfel (None, [], '')"""
+	if conf is None:
+		try:
+			from Components.HdsFeedMigratie import repair
+		except ImportError:
+			pass
+		else:
+			repair(radacina)
 	s = surse_feed(radacina, conf)
 	if s['proba']:
 		if citeste_netrc(radacina) is None:
@@ -1192,7 +1199,7 @@ def descarca_stare(adresa, credentiale=None, timp=TIMP_STARE, deschide=None):
 	g = valideaza_stare(d)
 	if g:
 		return {'eroare': 'stare.json: %s' % ', '.join(g)}, EROARE
-	return d, None
+	return descarca_noutati_limba(d, adresa, credentiale, deschide=deschide), None
 
 
 # ---------------------------------------------------------------- "Ce e nou" pe versiuni
@@ -1227,7 +1234,7 @@ def versiuni_stare(stare):
 		if not isinstance(data, str) or len(data) > MAX_DATA:
 			return None
 		intrare = {'versiune': v, 'data': data}
-		for limba in LIMBI_NOUTATI:
+		for limba in set(LIMBI_NOUTATI) | {k for k in x if isinstance(k, str) and re.fullmatch(r'[a-z]{2,3}', k)}:
 			randuri = x.get(limba, [])
 			if not _randuri_bune(randuri):
 				return None
@@ -1251,12 +1258,47 @@ def versiuni_noi(stare, instalata, pana_la=None):
 
 
 def limba_noutati():
-	"""'ro' cand interfata e in romana, altfel 'en' (noutatile au textele in cele doua limbi, ca jurnalul versiunilor)"""
+	"""The menu language, using the same language keys as the version journal."""
 	try:
 		from Components.Language import language
-		return 'ro' if str(language.getLanguage() or '').startswith('ro') else 'en'
+		return str(language.getLanguage() or 'en').replace('-', '_').split('_')[0].lower()
 	except Exception:
 		return 'ro'
+
+
+def descarca_noutati_limba(stare, adresa, credentiale=None, limba=None, deschide=None):
+	"""Load the menu language on the update worker, authenticated by the signed state.
+
+	Separate files keep the state within the limit of older receivers. Missing notes
+	never prevent an update. Only the current language is downloaded.
+	"""
+	limba = limba or limba_noutati()
+	meta = (stare.get('noutati_limbi') or {}).get(limba) if isinstance(stare.get('noutati_limbi', {}), dict) else None
+	if not isinstance(meta, dict) or not re.fullmatch(r'[a-z]{2,3}', limba):
+		return stare
+	sha = meta.get('sha256')
+	marime = meta.get('marime')
+	if not isinstance(sha, str) or not re.fullmatch(r'[0-9a-f]{64}', sha) or \
+			not isinstance(marime, int) or isinstance(marime, bool) or not 0 < marime <= 256 * 1024 or \
+			meta.get('fisier') != 'noutati-%s.json' % sha:
+		return stare
+	corp, eroare = _cere(adresa.rsplit('/', 1)[0] + '/' + meta['fisier'], credentiale,
+		timp=5, deschide=deschide, maxim=marime)
+	if eroare or len(corp) != marime or hashlib.sha256(corp).hexdigest() != sha:
+		print('[HdsActualizari] translated release notes unavailable or invalid: %s' % limba)
+		return stare
+	try:
+		date = json.loads(corp.decode('utf-8'))
+		if not isinstance(date, dict) or len(date) > MAX_VERSIUNI or \
+				any(not isinstance(v, str) or not _VERSIUNE.fullmatch(v) or not _randuri_bune(r)
+					for v, r in date.items()):
+			return stare
+	except (ValueError, UnicodeDecodeError):
+		return stare
+	nou = dict(stare)
+	nou['versiuni'] = [dict(v, **{limba: date[v['versiune']]}) if v.get('versiune') in date else dict(v)
+		for v in stare.get('versiuni') or []]
+	return nou
 
 
 def noutati(server, limba=None):
@@ -1320,6 +1362,25 @@ def pachete_din_feed(radacina, surse, conf=None):
 	return rez
 
 
+def titlu_strain(nume, versiune=''):
+	"""Titlul unui pachet care nu e al nostru in lista actualizarilor: numele lui, afara de lista satelitilor din SatBase
+	(pachetul tuxbox-common cu "+sb" in versiune, din 0.7.8), care se vede "Lista de sateliți (SatBase)"."""
+	if nume == 'tuxbox-common':
+		try:
+			from Components.HdsSatbaseContributii import TITLU_ACTUALIZARE, versiune_satbase
+			if versiune_satbase(versiune):
+				return _(TITLU_ACTUALIZARE)
+		except Exception:
+			return nume
+	return nume
+
+
+def jurnal_satbase(plan):
+	"""Called only after every planned package is confirmed installed."""
+	return [titlu_strain(p['nume'], p.get('la', '')) + ': ' + p.get('la', '') for p in plan
+		if p.get('nume') == 'tuxbox-common' and titlu_strain(p['nume'], p.get('la', '')) != p['nume']]
+
+
 def planul(feed, inst):
 	"""Pachetele instalate pentru care feedul are o versiune mai noua: [{nume, titlu, de_la, la, marime, depends,
 	arhitectura}], dupa nume. Cele neinstalate (extensii numai in feed) nu intra: se pun din Extensii. Arhitectura e
@@ -1328,7 +1389,7 @@ def planul(feed, inst):
 	rez = []
 	for n, s in feed.items():
 		if n in inst and P.compara_versiuni(s.get('version', ''), inst[n]) > 0:
-			rez.append({'nume': n, 'titlu': P.nume_scurt(n) if n.startswith(P.PREFIX) else n, 'de_la': inst[n],
+			rez.append({'nume': n, 'titlu': P.nume_scurt(n) if n.startswith(P.PREFIX) else titlu_strain(n, s.get('version', '')), 'de_la': inst[n],
 				'la': s.get('version', ''), 'marime': P._int(s.get('size')), 'depends': s.get('depends', ''),
 				'arhitectura': s.get('architecture', '')})
 	rez.sort(key=lambda x: x['nume'])
@@ -1515,13 +1576,22 @@ def _randuri_info(radacina, conf, nume, fel):
 def fisiere_lipsa(radacina, conf, nume, ignorate=()):
 	"""Fisierele si legaturile pachetului instalat `nume` (info/<nume>.list) care lipsesc de pe disc, fara cele care nu
 	intra in reparatie (vezi mai sus) si fara `ignorate`"""
+	lista = os.path.join(conf.info_dir, nume + '.list')
+	if nume == 'enigma2-hdsatelit' and not os.path.isfile(_cale(radacina, lista)):
+		# Fara inventarul programului nu putem declara imaginea intreaga.
+		return [lista]
 	conffiles = set(r.split()[0] for r in _randuri_info(radacina, conf, nume, 'conffiles') if r.strip())
+	try:
+		from Components.HdsPluginPolicy import ignoredPaths
+	except ImportError:
+		from HdsPluginPolicy import ignoredPaths
+	ignored_prefixes = ignoredPaths(radacina)
 	rez = []
 	for r in _randuri_info(radacina, conf, nume, 'list'):
 		parti = r.split('\t')
 		cale = parti[0].strip()
 		mod = parti[1].strip() if len(parti) > 1 else ''
-		if not cale.startswith('/') or mod.startswith('04') or cale in conffiles or cale in ignorate:
+		if not cale.startswith('/') or mod.startswith('04') or cale in conffiles or cale in ignorate or cale.startswith(ignored_prefixes):
 			continue
 		if cale.startswith(DOSARE_FARA_REPARATIE) or _RC_PORNIRE.match(cale) or '/__pycache__/' in cale:
 			continue
@@ -2359,6 +2429,37 @@ def _feed_fara_dimensiuni(stare):
 	return bool(pachete) and not any('instalare' in p for p in pachete)
 
 
+def noteaza_module_dependinte(pachete, radacina='/'):
+	"""Diagnostic only: a dependency cannot establish which kernel was booted."""
+	try:
+		with open(_cale(radacina, '/proc/sys/kernel/osrelease'), encoding='ascii') as f:
+			pornit = f.read(256).strip()
+	except (OSError, UnicodeError):
+		return []
+	if not pornit or 'microsoft' in pornit.lower():
+		return []
+	avertismente = []
+	for p in pachete:
+		if not p['nume'].startswith('kernel-module-'):
+			continue
+		cerute = {n[7:] for grup in _dependinte(p.get('depends')) for n, _op, _v in grup
+			if re.match(r'^kernel-[0-9][A-Za-z0-9+._-]*$', n)}
+		if cerute and pornit not in cerute:
+			avertismente.append({'modul': p['nume'], 'cerut': sorted(cerute), 'pornit': pornit})
+	cale = _cale(radacina, '/var/run/hds-module-actualizare.json')
+	try:
+		os.makedirs(os.path.dirname(cale), exist_ok=True)
+		with open(cale + '.nou', 'w', encoding='utf-8') as f:
+			json.dump(avertismente, f, sort_keys=True)
+		os.replace(cale + '.nou', cale)
+	except OSError as e:
+		print('[HdsActualizari] diagnostic module: %s' % type(e).__name__)
+	for x in avertismente:
+		print('[HdsActualizari] kernel-module dependency: %s requires %s; running %s; module cannot be loaded by this kernel' %
+			(x['modul'], ','.join(x['cerut']), pornit))
+	return avertismente
+
+
 def verifica_loc_radacina(semnat, rezultat, radacina='/'):
 	"""Intoarce (octeti necesari, problema), pentru radacina, separat de descarcare."""
 	stare = (semnat or {}).get('stare') or {}
@@ -2372,6 +2473,7 @@ def verifica_loc_radacina(semnat, rezultat, radacina='/'):
 			# sa mearga si acolo. Un feed care are dimensiunile, dar nu la pachetul cerut, se refuza ca pana acum.
 			return None, None
 		return None, ('dimensiuni', 'metadate de instalare sau dependinte lipsa ori necunoscute')
+	noteaza_module_dependinte(pachete, radacina)
 	nevoie = LOC_IN_PLUS
 	try:
 		bloc = max(4096, os.statvfs(radacina).f_frsize)
@@ -2457,7 +2559,7 @@ def descarca_pachete(intrari, adresa_baza, credentiale=None, dosar=None, deschid
 	return cai, None
 
 
-def argumente_instalare(cai, dosar=None, reinstaleaza=False, downgrade=False):
+def argumente_instalare(cai, dosar=None, reinstaleaza=False, downgrade=False, radacina="/"):
 	"""Argumentele opkg pentru pachetele verificate (install <cale>...), primite numai din dosarul lor: pe receptor /tmp
 	e o legatura spre /var/volatile/tmp, iar radacinile implicite din Components/Ipkg.py n-ar primi calea reala. None
 	cand o cale e refuzata. reinstaleaza: planul are un pachet ramas la jumatate cu aceeasi versiune (planul_reinstalarii),
@@ -2469,6 +2571,11 @@ def argumente_instalare(cai, dosar=None, reinstaleaza=False, downgrade=False):
 	# imaginii in lista ei; fara optiune, actualizarea imaginii ar cadea pe aceeasi ciocnire. Pachetele imaginii sunt semnate si
 	# verificate mai sus, deci ele iau fisierul inapoi.
 	optiuni = ['--force-overwrite']
+	try:
+		from Components.HdsPluginPolicy import recommendationOptions
+	except ImportError:
+		from HdsPluginPolicy import recommendationOptions
+	optiuni.extend(recommendationOptions(radacina))
 	if reinstaleaza:
 		optiuni.append('--force-reinstall')
 	if downgrade:
@@ -2731,7 +2838,7 @@ def _sterge_semnul_standby(cale):
 
 
 def text_pana_la_repornire(a=None):
-	"""0.7.8 (RIA): randul din Informatii > Despre imagine (si pagina web /informatii/despre) cat o actualizare instalata
+	"""0.7.8 (RIA): randul din Informatii > Despre imagine (si pagina web /information/about) cat o actualizare instalata
 	asteapta repornirea interfetei: de ce asteapta (TEXTE_ASTEPTARE) sau ca trebuie repornita; '' altfel. Textele sunt
 	cele deja traduse."""
 	a = a or actualizari
@@ -3258,9 +3365,9 @@ class Actualizari(object):
 		"""opkg install pe pachetele verificate (fisierele din DOSAR_PACHETE)"""
 		from Components.Ipkg import IpkgComponent
 		if any(p.get('reinstaleaza') for p in self._de_instalat or []):
-			argumente = argumente_instalare(cai, reinstaleaza=True)
+			argumente = argumente_instalare(cai, reinstaleaza=True, radacina=self.radacina)
 		else:
-			argumente = argumente_instalare(cai)
+			argumente = argumente_instalare(cai, radacina=self.radacina)
 		if argumente is None:
 			return self._descarcare_cazuta(('descarcare', 'opkg nu primeste pachetele descarcate'), nume)
 		try:
@@ -3387,7 +3494,7 @@ class Actualizari(object):
 			argumente = None
 			if inlocuite:
 				argumente = argumente_instalare(cai, reinstaleaza=any(p.get('reinstaleaza') for p in self._de_instalat or []),
-					downgrade=True)
+					downgrade=True, radacina=self.radacina)
 				if argumente is None:
 					motiv = 'opkg nu primeste pachetele descarcate'
 			if not argumente:
@@ -3405,6 +3512,11 @@ class Actualizari(object):
 	def _inceput_opkg(self):
 		"""Inainte de opkg: semnul pe memoria interna (tools/hds-actualizare-intrerupta.py termina la pornire o instalare
 		oprita) si semnul "ocupat" al paznicului (nu reporneste interfata, pragul lung la blocajele de nucleu)"""
+		try:
+			from Components.HdsPluginPolicy import remember
+			remember(self.radacina)
+		except Exception as error:
+			self._jurnal('optional plugin choices: %s' % error)
 		if not scrie_semnul_in_curs((self.rezultat.get('server') or {}).get('versiune'), self._de_instalat, self.radacina):
 			self._jurnal('semnul instalarii in curs nu se poate scrie')
 		if getattr(self, '_repara_principal', False):
@@ -3474,6 +3586,11 @@ class Actualizari(object):
 				os.sync()
 			except (AttributeError, OSError):
 				pass
+			try:
+				from Components.HdsPluginPolicy import apply
+				apply(radacina)
+			except Exception as error:
+				self._jurnal('optional plugin removals: %s' % error)
 			conf = P.citeste_configurarea(radacina)
 			inst = instalate(radacina, conf)
 			reparatie = None
@@ -3531,6 +3648,8 @@ class Actualizari(object):
 			# pachete neconfigurate de dinainte: opkg iese cu 255 si cand cade numai configurarea altui pachet din
 			# receptor (straine), ramas asa de la o instalare de dinainte, nu a actualizarii
 			if eroare is None and ramase == [] and (cod == 0 or noi == []):
+				for line in jurnal_satbase(planificate):
+					self._jurnal(line)
 				self.pas = ''
 				self.repornire = True
 				self.rezultat = dict(self.rezultat, stare='instalata', poate_instala=False,
@@ -4309,6 +4428,14 @@ def arata_nota_automata(radacina=None):
 	return True
 
 
+def _stareZilnicaPeFir(radacina, canal, baza, credentiale, muta):
+	rez = stare_cu_feedul_unic(radacina, canal, baza, credentiale, muta)
+	stare, cod, baza_dupa, _nota = rez
+	if not cod and (not stare.get('canal') or stare.get('canal') == canal):
+		tine_minte_indexurile(radacina, canal, baza_dupa, stare)
+	return rez
+
+
 class VerificareZilnica(object):
 	"""La 5 minute dupa pornire si apoi o data pe zi, numai cu internetul activ: stare.json al canalului; un anunt
 	pentru fiecare actualizare noua (o singura data). Nu porneste opkg. Din 0.8.0 (AUT1), cu Actualizari automate
@@ -4383,7 +4510,6 @@ class VerificareZilnica(object):
 				print('[HdsActualizari] verificarea zilnica: %s' % (curata(stare.get('eroare')) or cod))
 				return self.porneste(REINCERCARE)
 			self._pauza = 0
-			tine_minte_indexurile(self.radacina, canal, baza_dupa, stare)
 			text, cheie = text_anunt(stare, img, baza_dupa)
 			c = config_actualizari()
 			# o versiune noua are fereastra ei pe ecranul obisnuit (Components/HdsImagineOnline.py); ramane anuntul pentru
@@ -4419,7 +4545,7 @@ class VerificareZilnica(object):
 				except Exception as e:
 					print('[HdsActualizari] anuntul: %s' % e)
 			self.porneste(ZI)
-		self._lucrare = LucrareFundal(lambda: stare_cu_feedul_unic(radacina, canal, baza, credentiale, muta), gata)
+		self._lucrare = LucrareFundal(lambda: _stareZilnicaPeFir(radacina, canal, baza, credentiale, muta), gata)
 
 	# ---- 0.8.0 (AUT1): instalarea singura
 	def motiv_auto(self):

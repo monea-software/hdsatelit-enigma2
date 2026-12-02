@@ -167,9 +167,9 @@ def rute(baza, resource, F=None, S=None, sesiune=None):
 		def render_GET(self, request):
 			return pagina(request)
 
-	api = {b'functii-imagine': StareResource()}
+	api = {b'image-features': StareResource()}
 	for nume in ('deschide', 'schimba', 'salveaza', 'anuleaza', 'marcaje'):
-		api[('functii-imagine-' + nume).encode('ascii')] = SchimbaResource(nume)
+		api[({'deschide': 'image-features-open', 'schimba': 'image-features-change', 'salveaza': 'image-features-save', 'anuleaza': 'image-features-cancel', 'marcaje': 'image-features-bookmarks'})[nume].encode("ascii")] = SchimbaResource(nume)
 	return api, PaginaResource()
 
 
@@ -305,7 +305,7 @@ function arataMarcaje(d){
 function citeste(){
   if(OCUPAT){return;}
   var revizie=REVIZIE;
-  cerere("/api/functii-imagine?id="+encodeURIComponent(ID)).then(function(d){
+  cerere("/api/image-features?id="+encodeURIComponent(ID)).then(function(d){
     if(revizie!==REVIZIE||OCUPAT){return;}
     arata(d,false);if(!d.result){mesaj(d.message,true);}
   }).catch(function(){mesaj("Receptorul nu răspunde.",true);});
@@ -314,7 +314,7 @@ function actiune(nume,date){
   if(OCUPAT){return;}OCUPAT=true;REVIZIE++;
   var q=new URLSearchParams(date||{});q.set("id",ID);mesaj("Se aplică...");
   document.querySelectorAll("button,input,select").forEach(function(n){n.disabled=true;});
-  cerere("/api/functii-imagine-"+nume,"POST",q).then(function(d){
+  cerere((({"deschide":"/api/image-features-open","schimba":"/api/image-features-change","salveaza":"/api/image-features-save","anuleaza":"/api/image-features-cancel","marcaje":"/api/image-features-bookmarks"})[nume] || "/api/image-features-invalid"),"POST",q).then(function(d){
     arata(d,true);mesaj(d.message,!d.result);
   }).catch(function(){mesaj("Receptorul nu răspunde.",true);}).then(function(){
     OCUPAT=false;document.querySelectorAll("button,input,select").forEach(function(n){n.disabled=false;});

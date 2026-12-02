@@ -22,15 +22,15 @@
 #
 # Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
 # ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/ocr-limbi                          randurile, textul de sus, locul, descarcarile, limba pistei de acum,
+#   GET  /api/ocr-languages                          randurile, textul de sus, locul, descarcarile, limba pistei de acum,
 #                                                limbile fara intrebare
-#   POST /api/ocr-limbi-descarca?model=slk[&intern=1]   porneste descarcarea; fara intern=1, cand locul ar fi memoria
+#   POST /api/ocr-languages-download?model=slk[&intern=1]   porneste descarcarea; fara intern=1, cand locul ar fi memoria
 #                                                interna, intoarce intrebarea (cere_intern) si nu porneste nimic
-#   POST /api/ocr-limbi-opreste?model=slk        opreste descarcarea
-#   POST /api/ocr-limbi-sterge?model=slk         sterge un model descarcat (cele din imagine nu), sau il scoate din
+#   POST /api/ocr-languages-stop?model=slk        opreste descarcarea
+#   POST /api/ocr-languages-delete?model=slk         sterge un model descarcat (cele din imagine nu), sau il scoate din
 #                                                lista cand stickul lui nu e pus
-#   POST /api/ocr-limbi-intreaba                 receptorul intreaba din nou pentru limbile cu „Nu mai întreba”
-#   GET  /ocr-limbi                              pagina
+#   POST /api/ocr-languages-ask                 receptorul intreaba din nou pentru limbile cu „Nu mai întreba”
+#   GET  /ocr-languages                              pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (reactorul e bucla enigma2) si fac numai lucruri scurte
 # (depozitul citeste pe fir tot ce atinge un stick). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe
@@ -96,7 +96,7 @@ def _faraIntrebare(OM):
 
 
 def stare(D=None):
-	"""GET /api/ocr-limbi"""
+	"""GET /api/ocr-languages"""
 	OM, dep = _om(D)
 	inst, se_citeste = dep.cereStare()
 	randuri = dep.randuri(inst)
@@ -180,7 +180,7 @@ def rute(baza, resource, D=None):
 	dat de probe (implicit Components.HdsOcrModele.depozit())."""
 
 	class StareResource(baza):
-		"""GET /api/ocr-limbi: numai citire."""
+		"""GET /api/ocr-languages: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -220,24 +220,24 @@ def rute(baza, resource, D=None):
 			return intreaba(a, D)
 
 	class PaginaResource(resource.Resource):
-		"""GET /ocr-limbi: pagina „Limbile recunoașterii textului”."""
+		"""GET /ocr-languages: pagina „Limbile recunoașterii textului”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"ocr-limbi": StareResource(),
-		b"ocr-limbi-descarca": DescarcaResource(),
-		b"ocr-limbi-opreste": OpresteResource(),
-		b"ocr-limbi-sterge": StergeResource(),
-		b"ocr-limbi-intreaba": IntreabaResource(),
+		b"ocr-languages": StareResource(),
+		b"ocr-languages-download": DescarcaResource(),
+		b"ocr-languages-stop": OpresteResource(),
+		b"ocr-languages-delete": StergeResource(),
+		b"ocr-languages-ask": IntreabaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /subtitrari: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
+	"""Aceeasi poarta ca /subtitles: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
 	neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
@@ -319,7 +319,7 @@ PAGINA = """<!DOCTYPE html>
 </head>
 <body>
 <main>
-<p><a class="inapoi" href="/subtitrari">Aspectul subtitrărilor</a></p>
+<p><a class="inapoi" href="/subtitles">Aspectul subtitrărilor</a></p>
 <h1>Limbile recunoașterii textului</h1>
 <section class="card">
   <p class="sus" id="sus">Se citește lista limbilor...</p>
@@ -373,13 +373,13 @@ function butoane(r){
 }
 function apasa(inf, fel){
   var r = inf.r;
-  if(fel === "opreste"){ actiune("/api/ocr-limbi-opreste", r); return; }
-  if(fel === "scoate"){ actiune("/api/ocr-limbi-sterge", r); return; }
+  if(fel === "opreste"){ actiune("/api/ocr-languages-stop", r); return; }
+  if(fel === "scoate"){ actiune("/api/ocr-languages-delete", r); return; }
   if(fel === "sterge"){
-    if(confirm(r.nume + ": ștergi modelul (" + r.marime_text + ")? Subtitrările în limba asta rămân imagine până îl descarci din nou.")){ actiune("/api/ocr-limbi-sterge", r); }
+    if(confirm(r.nume + ": ștergi modelul (" + r.marime_text + ")? Subtitrările în limba asta rămân imagine până îl descarci din nou.")){ actiune("/api/ocr-languages-delete", r); }
     return;
   }
-  actiune("/api/ocr-limbi-descarca", r);
+  actiune("/api/ocr-languages-download", r);
 }
 function faraLoc(){ return !!(ultim && ultim.loc && ultim.loc.fel === "fara_loc"); }
 function puneButoane(inf, r){
@@ -491,7 +491,7 @@ function planifica(){
 }
 function citeste(){
   if(document.hidden){ planifica(); return; }
-  cerere("/api/ocr-limbi").then(function(d){
+  cerere("/api/ocr-languages").then(function(d){
     if(!d.result){ $("sus").textContent = d.message || "Receptorul nu a putut citi lista."; ultimJson = null; planifica(); return; }
     pune(d);
   }).catch(function(){ $("sus").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; ultimJson = null; planifica(); });
@@ -510,7 +510,7 @@ function actiune(cale, r, intern){
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 $("cauta").addEventListener("input", filtreaza);
-if($("intreaba")){ $("intreaba").addEventListener("click", function(){ actiune("/api/ocr-limbi-intreaba", null); }); }
+if($("intreaba")){ $("intreaba").addEventListener("click", function(){ actiune("/api/ocr-languages-ask", null); }); }
 document.addEventListener("visibilitychange", function(){ if(!document.hidden){ citeste(); } });
 citeste();
 </script>

@@ -33,6 +33,7 @@ Nimic din enigma nu se importa aici: modulul se incarca si pe PC, in teste
 import json
 from types import MappingProxyType
 import threading
+import _thread
 import os
 import re
 import time
@@ -77,7 +78,7 @@ _GENERATIE_INDEX = 0
 # da (un poll, un fisier citit), iar la 58-100 s dupa pornire o cerere web astepta pana la 2,2-3,4 s (cel mai lung gol, in
 # toate cele 6 masurari fara pauze, pornit la ~70 s, spre sfarsitul indexului). Ritm: dupa ~PAS_LUCRU_S de lucru firul doarme
 # jumatate din cat a lucrat (cel mult PAUZA_MAX_S); fara pauze cand cineva asteapta indexul (ecranul cautarii deschis,
-# pagina /cautare): atunci merge cat poate de repede. Cu pauze, pe acelasi receptor, cel mai lung gol 0,2-1,5 s (3 masurari);
+# pagina /search): atunci merge cat poate de repede. Cu pauze, pe acelasi receptor, cel mai lung gol 0,2-1,5 s (3 masurari);
 # mediana si p90 ale cererilor nu s-au schimbat masurabil, iar indexul e gata la 82-89 s in loc de 72.
 # Bucatile sunt mai lungi decat la firul HdsIptvEpg (0,25 s): guvernatorul de frecventa (interactive, citeste sarcina la
 # 200 ms, tinta 90%) cobora ceasul la 400 MHz cu pauze dese, iar acelasi lucru lua de 3 ori mai mult procesor (proces separat,
@@ -138,12 +139,12 @@ GRUPURI_PISTE = ('are', 'fsunet', 'msunet', 'psunet', 'lsunet', 'lsub')
 GRUPURI_SUNET = ('fsunet', 'msunet', 'psunet')
 GRUPURI_IMAGINE = ('rez', 'cod')
 TIPURI_NUMAI_RADIO = frozenset(('radio', 'dab'))
-# filtrele pe doua coloane (ecranul de cautare si pagina /cautare): in stanga grupurile cu optiuni putine si scurte, in
+# filtrele pe doua coloane (ecranul de cautare si pagina /search): in stanga grupurile cu optiuni putine si scurte, in
 # dreapta cele cu multe optiuni; un grup care nu e aici merge in dreapta
 COLOANA_STANGA = ('tip', 'rez', 'acces', 'cod', 'msunet', 'psunet')
 COLOANA_DREAPTA = ('sistem', 'poz', 'are', 'fsunet', 'lsunet', 'lsub')
 # cautarea dupa piste (randurile de mai sus si "Actualizeaza pistele"): "netestat" punea semnul "(netestat)" pe
-# televizor (indiciul randurilor pistelor, titlul alegerii de la MENU) si in web (/cautare). Probata pe receptor:
+# televizor (indiciul randurilor pistelor, titlul alegerii de la MENU) si in web (/search). Probata pe receptor:
 # "Actualizeaza pistele" (2 transpondere, 3 canale citite) si filtrele pistelor (formatul sunetului, limba sunetului,
 # limba subtitrarii: fiecare canal gasit are pista ceruta, pistele stiute la 8017 canale din 8836), deci fara semn.
 # Un singur loc.
@@ -195,7 +196,7 @@ OPTIUNI_FIXE = {
 PREFIX_TITLU = {'lsunet': _('sunet %s'), 'lsub': _('subtitrare %s'), 'msunet': _('sunet %s'),
 	'psunet': _('piste de sunet: %s')}
 # textele cu _() de mai sus se traduc la incarcarea modulului, cand
-# limba receptorului poate sa nu fie inca pusa (in emulator /cautare scria „Has” in loc de „Are”, pe un receptor in
+# limba receptorului poate sa nu fie inca pusa (in emulator /search scria „Has” in loc de „Are”, pe un receptor in
 # romana). De aceea se traduc din nou la folosire, prin titlu(), eticheta optiunilor si eticheta_titlu(); _() din
 # dictionarele de sus ramane, ca textele sa fie gasite la extragerea traducerilor.
 _MSGID_TITLU = {'tip': 'Tip', 'rez': 'Rezoluție', 'acces': 'Acces', 'sistem': 'Sistem', 'cod': 'Codare',
@@ -1219,7 +1220,7 @@ def _text_lista_repede(text):
 # ---------------------------------------------------------------- buchetele DAB+ / DVB-T2 din satelit in lista de canale
 # Posturile nu sunt in lamedb (sunt fluxuri de la releele locale), deci nu apar in „Toate”, „Sateliți” sau „Furnizori”,
 # iar cu „mai multe buchete” oprit (implicit) nici buchetul lor nu se vede. Lista de canale le pune un dosar in
-# „Sateliți” si pagina /canale le pune in lista de buchete (Screens/ChannelSelection.py, canale_web.py).
+# „Sateliți” si pagina /channels le pune in lista de buchete (Screens/ChannelSelection.py, canale_web.py).
 # In plus: buchetul "Canale de pe internet (DVB-I)" (Plugins/SystemPlugins/HdsDvbI), mereu in lista, fara nicio
 # scanare: cu "mai multe buchete" oprit sta tot ca dosar in "Sateliti". Fluxurile de distributie de pe 30W (felul
 # abertis din Hds/DabT2) au buchetul lor, "Abertis 30°W" (Hds/DabT2/buchete.BUCHET_ABERTIS), facut numai cand are
@@ -1763,6 +1764,7 @@ class Index(object):
 		vederi = tuple(vederi)
 		pozitii = tuple(self.pozitii)
 		oprit, nume_gata, gata = threading.Event(), threading.Event(), threading.Event()
+		pornit = [False]
 		rez, nume = {}, {}
 
 		def verifica():
@@ -1774,9 +1776,10 @@ class Index(object):
 						(globala and B.baza_existenta() is not baza)):
 					raise RuntimeError(_('Baza canalelor s-a schimbat în timpul pregătirii indexului.'))
 				if any(vedere.versiune != ve for vedere, ve in versiuni):
-					raise _FotografieIndexSchimbata(gata if fir.ident is not None else None)
+					raise _FotografieIndexSchimbata(gata if pornit[0] else None)
 
 		def calculeaza():
+			threading.current_thread().name = 'HdsIndexAplicare'
 			# Short CPU bursts also bound GIL competition with the event loop.
 			ceas_ritm = [time.perf_counter(), 0]
 			def ritm():
@@ -1854,11 +1857,10 @@ class Index(object):
 			finally:
 				gata.set()
 
-		fir = threading.Thread(target=calculeaza, name='HdsIndexAplicare')
-		fir.daemon = True
 		try:
 			verifica()
-			fir.start()
+			_thread.start_new_thread(calculeaza, ())
+			pornit[0] = True
 			while not gata.is_set():
 				verifica()
 				if 'limbi' in rez and not nume_gata.is_set():

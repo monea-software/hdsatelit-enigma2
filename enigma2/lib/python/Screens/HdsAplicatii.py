@@ -16,7 +16,7 @@
 # instalarea, actualizarea si stergerea trec prin fereastra Extensiilor (Screens/HdsExtensii.HdsExtensiiActiune:
 # confirmarea cu sursa, versiunea si marimea, apoi progresul), cu planurile din Components/HdsExtensiiLucru.
 # Lista, ordinea, ascunderea si mutarea in grila sunt in Components/HdsAplicatii.py (probele de pe PC); perechea web
-# e /aplicatii-tv (HdsWebControl/aplicatii_tv_web.py), cu aceleasi carduri si aceleasi setari.
+# e /tv-apps (HdsWebControl/aplicatii_tv_web.py), cu aceleasi carduri si aceleasi setari.
 # Skinul: blocul HdsAplicatii din tema aleasa, altfel cel de mai jos, facut dupa marimea ecranului (1920x1080 sau
 # 1280x720), numai cu fontul „Regular” (merge cu orice tema) si culori scrise direct (ale temei Clasic).
 

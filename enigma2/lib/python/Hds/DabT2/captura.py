@@ -92,7 +92,7 @@ def configureaza():
         # lib/service/servicedvb.cpp, createTsSource -> eHdsFluxHttp::setStartReserve)
         config.plugins.hdscomun.rezerva = ConfigSelection(default='400', choices=variante_rezerva())
     if not _are(config.plugins.hdscomun, 'sunet'):
-        # 0.7.4: cine decodeaza sunetul posturilor DAB+ (releul il primeste in feed, iar la schimbare prin /sunet/<setare>)
+        # 0.7.4: cine decodeaza sunetul posturilor DAB+ (releul il primeste in feed, iar la schimbare prin /audio/<setare>)
         config.plugins.hdscomun.sunet = ConfigSelection(default='automat', choices=variante_sunet())
     return config.plugins.hdscomun
 

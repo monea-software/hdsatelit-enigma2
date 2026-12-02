@@ -21,7 +21,7 @@
 # daca e ceruta.
 #
 # randul „Actualizarea imaginii pe prima pagină web” (implicit 3 s): la cate secunde cere prima pagina web imaginea
-# ecranului, sau Oprită; aceeasi setare ca lista de langa imagine si /interfata-web (plugin.intervalCaptura).
+# ecranului, sau Oprită; aceeasi setare ca lista de langa imagine si /interface-web (plugin.intervalCaptura).
 #
 # randul „Aplicații de telefon” (pornit din fabrica) tine pornite rutele pentru aplicatiile obisnuite ale receptoarelor
 # Enigma2 (canale, telecomanda, ghid, inregistrari, liste m3u); din casa merg fara parola (cu parola omului bifata la
@@ -32,7 +32,7 @@
 # Parola pentru aplicatii si cheia pentru scripturi sunt facute de receptor (omul nu le scrie); se arata la cerere:
 # Albastru > Alte optiuni > "Arată parola și cheia". Pana atunci randul spune ca nu se arata, fara steluțe sau puncte
 # in locul lor. Si dupa schimbare se arata numai la cerere. Se ascund la iesirea din ecran sau dupa cinci minute.
-# In web la fel: butoanele "Arată" din /setari si /interfata-web (POST /api/interfata-web-secrete).
+# In web la fel: butoanele "Arată" din /settings si /interface-web (POST /api/interface-web-secrets).
 
 import time
 from enigma import eTimer
@@ -57,7 +57,7 @@ def _neaaratata():
 
 class HdsWebControlSetup(Screen, ConfigListScreen):
 	skin = """
-	<screen name="HdsWebControlSetup" resolution="1920,1080" position="center,center" size="1000,700" title="Interfața web HD Satelit (HdsWebControl)">
+	<screen name="HdsWebControlSetup" resolution="1920,1080" position="center,center" size="1000,700" title="Web interface">
 		<widget name="config" position="30,15" size="940,212" scrollbarMode="showOnDemand" font="Regular;24" secondfont="Regular;24" itemHeight="42" />
 		<widget source="ghid" render="Label" position="30,230" size="940,76" font="Regular;21" />
 		<widget source="browsere" render="Label" position="30,308" size="940,160" font="Regular;20" />
@@ -75,7 +75,7 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 		# on_change: la stanga/dreapta pe un rand, ghidul se reface (fara notificator pe setare: acela ramanea legat
 		# de ecranul inchis si cadea la urmatoarea schimbare, vazut in emulator)
 		ConfigListScreen.__init__(self, [], session=session, on_change=self._actualizeazaGhid)
-		self.setTitle(_("Interfața web HD Satelit (HdsWebControl)"))
+		self.setTitle(_("Web interface"))
 		initConfigHdsWebControl()
 
 		self._adresa = adresaWeb()
@@ -113,11 +113,13 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 		# Lipseste numai fara ConfigSelection (Components.config inlocuit in probele de pe PC).
 		interval = config.plugins.hdswebcontrol.content.items.get("captura_interval")
 		self._campuri = [config.plugins.hdswebcontrol.activ, config.plugins.hdswebcontrol.port,
+			config.plugins.hdswebcontrol.terminal,
 			config.plugins.hdswebcontrol.aplicatii,
 			config.plugins.hdswebcontrol.aplicatii_afara] + ([interval] if interval is not None else [])
 		self._initiale = [c.value for c in self._campuri]
 		self.list = [
-			getConfigListEntry(_("Activează HdsWebControl"), config.plugins.hdswebcontrol.activ),
+			getConfigListEntry(_("Enable the web interface"), config.plugins.hdswebcontrol.activ),
+			getConfigListEntry(_("Enable the web terminal"), config.plugins.hdswebcontrol.terminal),
 			getConfigListEntry(_("Port TCP"), config.plugins.hdswebcontrol.port),
 			getConfigListEntry(_("Aplicații de telefon"), config.plugins.hdswebcontrol.aplicatii),
 			getConfigListEntry(_("Acces din afara casei"), config.plugins.hdswebcontrol.aplicatii_afara),
@@ -329,7 +331,7 @@ class HdsWebControlSetup(Screen, ConfigListScreen):
 	def _regenereazaJeton(self, raspuns=True):
 		if not raspuns:
 			return
-		# aceeasi cheie noua ca in pagina web /interfata-web (HdsWebControl/internet_web.py): cheia si toate aparatele
+		# aceeasi cheie noua ca in pagina web /interface-web (HdsWebControl/internet_web.py): cheia si toate aparatele
 		# asociate; de la televizor nu ramane niciunul. Cheia nu se scrie in jurnal.
 		from Plugins.Extensions.HdsWebControl.internet_web import cheieNouaPanou
 		numar = cheieNouaPanou(config, configfile, obtineAsociere())

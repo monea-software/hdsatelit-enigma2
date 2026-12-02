@@ -14,7 +14,7 @@ HdsOprireAutomata.initConfig()
 
 # 0.7.7 (OSD; LinuxSat 164182, TODO 15.11 18:41 PSC11): sub durate, oprirea automata aleasa o data (Components/
 # HdsOprireAutomata.py): „Oprire automată fără taste” si, cand e pornita, „Felul opririi automate”. OK, stanga si dreapta
-# schimba valoarea pe loc (se salveaza pe loc, fara alt ecran); in web, acelasi card din /alimentare.
+# schimba valoarea pe loc (se salveaza pe loc, fara alt ecran); in web, acelasi card din /power.
 RAND_AUTO = "auto"
 RAND_AUTO_FEL = "auto_fel"
 

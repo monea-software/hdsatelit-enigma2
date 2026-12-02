@@ -4,21 +4,21 @@
 #
 # unelte_retea_web.py: perechea web a utilitarelor de retea de pe televizor (din 0.4.4), Meniu > Setari > Retea si
 # Internet:
-#   /wifi-canale     "Cat de aglomerat e Wi-Fi-ul" (Components/HdsWifiCanale.py; pe televizor HdsWifiCanaleScreen)
-#   /aparate-retea   "Ce aparate sunt in retea" (Components/HdsAparateRetea.py; pe televizor HdsAparateReteaScreen)
-# plus starea trecerii singure pe alta retea (Components/HdsComutareRetea.py), pentru cardul din /retea. Setarile
-# trecerii se schimba prin pagina generica a setarilor (/setari?id=hds_retea_comutare), ca pe televizor.
+#   /wifi-channels     "Cat de aglomerat e Wi-Fi-ul" (Components/HdsWifiCanale.py; pe televizor HdsWifiCanaleScreen)
+#   /network-devices   "Ce aparate sunt in retea" (Components/HdsAparateRetea.py; pe televizor HdsAparateReteaScreen)
+# plus starea trecerii singure pe alta retea (Components/HdsComutareRetea.py), pentru cardul din /network. Setarile
+# trecerii se schimba prin pagina generica a setarilor (/settings?id=hds_retea_comutare), ca pe televizor.
 # O SINGURA LOGICA: aceleasi module ca pe televizor; ultimul rezultat se vede si aici si pe televizor.
 #
 # Rute (poarta comuna a HdsJsonResource; cautarile pornesc numai cu POST, cookie, aceeasi origine si antetul CSRF,
 # fiindca trimit pachete in retea):
-#   GET  /api/wifi-canale                    placile Wi-Fi, cautarea in curs, ultimul rezultat (canalele 1-13, retelele,
+#   GET  /api/wifi-channels                    placile Wi-Fi, cautarea in curs, ultimul rezultat (canalele 1-13, retelele,
 #                                            canalul recomandat si explicatia)
-#   POST /api/wifi-canale-cauta?placa=       porneste o cautare
-#   GET  /api/aparate-retea                  cautarea in curs sau ultimul rezultat (aparatele, reteaua)
-#   POST /api/aparate-retea-cauta            porneste o cautare (cel mult una la 10 s)
-#   GET  /api/comutare-retea                 trecerea pe alta retea: pornita, caile in ordine, pe ce cale e acum
-#   GET  /wifi-canale, GET /aparate-retea    paginile
+#   POST /api/wifi-channels-search?placa=       porneste o cautare
+#   GET  /api/network-devices                  cautarea in curs sau ultimul rezultat (aparatele, reteaua)
+#   POST /api/network-devices-search            porneste o cautare (cel mult una la 10 s)
+#   GET  /api/switch-network                 trecerea pe alta retea: pornita, caile in ordine, pe ce cale e acum
+#   GET  /wifi-channels, GET /network-devices    paginile
 #
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC pun in DEP modulele lor.
 
@@ -152,13 +152,13 @@ def rute(baza, resource):
 		return Pagina()
 
 	api = {
-		b"wifi-canale": _citire(stareWifi),
-		b"wifi-canale-cauta": _scriere(cautaWifi),
-		b"aparate-retea": _citire(stareAparate),
-		b"aparate-retea-cauta": _scriere(cautaAparate),
-		b"comutare-retea": _citire(stareComutare),
+		b"wifi-channels": _citire(stareWifi),
+		b"wifi-channels-search": _scriere(cautaWifi),
+		b"network-devices": _citire(stareAparate),
+		b"network-devices-search": _scriere(cautaAparate),
+		b"switch-network": _citire(stareComutare),
 	}
-	return api, {b"wifi-canale": _pagina(pagina_wifi), b"aparate-retea": _pagina(pagina_aparate)}
+	return api, {b"wifi-channels": _pagina(pagina_wifi), b"network-devices": _pagina(pagina_aparate)}
 
 
 def pagina_wifi(stil, config_pagina):
@@ -221,7 +221,7 @@ __STIL_PAGINI__
   <table class="retele"><thead><tr><th>Rețeaua</th><th>Canalul</th><th>Semnalul</th></tr></thead><tbody id="retele"></tbody></table>
 </section>
 <p class="mesaj" id="mesaj"></p>
-<p class="nota">Același utilitar e pe televizor, în __DRUM_MENIU__. Placa Wi-Fi a receptorului recepționează numai rețelele de 2,4 GHz. Căutarea e aceeași ca la lista rețelelor Wi-Fi: nu trimite nimic altceva.</p>
+<p class="nota">Același utilitar e pe televizor, în __DRUM_MENIU__. Căutarea e aceeași ca la lista rețelelor Wi-Fi: nu trimite nimic altceva.</p>
 </main>
 <script>
 __SCRIPT_COMUN__
@@ -261,11 +261,11 @@ function arata(){
   $("cardRetele").classList.toggle("ascuns", !r.retele.length);
 }
 function citeste(){
-  return cerere("/api/wifi-canale").then(function(d){ if(!d.result){ mesaj(d.message, true); return; } D = d; arata(); }).catch(nimicNuRaspunde);
+  return cerere("/api/wifi-channels").then(function(d){ if(!d.result){ mesaj(d.message, true); return; } D = d; arata(); }).catch(nimicNuRaspunde);
 }
 function cauta(){
   var q = new URLSearchParams(); if($("placa").value){ q.set("placa", $("placa").value); }
-  cerere("/api/wifi-canale-cauta", "POST", q).then(function(d){ if(!d.result){ mesaj(d.message, true); } citeste(); }).catch(nimicNuRaspunde);
+  cerere("/api/wifi-channels-search", "POST", q).then(function(d){ if(!d.result){ mesaj(d.message, true); } citeste(); }).catch(nimicNuRaspunde);
 }
 $("cauta").addEventListener("click", cauta);
 citeste().then(function(){ if(D && D.placi.length && !D.lucreaza){ cauta(); } });
@@ -341,10 +341,10 @@ function arata(){
   $("tabel").classList.toggle("ascuns", !ap.length);
 }
 function citeste(){
-  return cerere("/api/aparate-retea").then(function(d){ if(!d.result){ mesaj(d.message, true); return; } D = d; arata(); }).catch(nimicNuRaspunde);
+  return cerere("/api/network-devices").then(function(d){ if(!d.result){ mesaj(d.message, true); return; } D = d; arata(); }).catch(nimicNuRaspunde);
 }
 function cauta(){
-  cerere("/api/aparate-retea-cauta", "POST", new URLSearchParams()).then(function(d){ if(!d.result){ mesaj(d.message, true); } citeste(); }).catch(nimicNuRaspunde);
+  cerere("/api/network-devices-search", "POST", new URLSearchParams()).then(function(d){ if(!d.result){ mesaj(d.message, true); } citeste(); }).catch(nimicNuRaspunde);
 }
 $("cauta").addEventListener("click", cauta);
 $("ordine").addEventListener("click", function(){ DUPA_NUME = !DUPA_NUME; scrie($("ordine"), DUPA_NUME ? "Ordinea: după adresă" : "Ordinea: după nume"); if(D){ arata(); } });
@@ -382,8 +382,7 @@ TEXTE_PAGINA = {
 		N_("Rețeaua"),
 		N_("Canalul"),
 		N_("Semnalul"),
-		N_("Același utilitar e pe televizor, în __DRUM_MENIU__. Placa Wi-Fi a receptorului recepționează "
-			"numai rețelele de 2,4 GHz. Căutarea e aceeași ca la lista rețelelor Wi-Fi: nu trimite nimic "
+		N_("Același utilitar e pe televizor, în __DRUM_MENIU__. Căutarea e aceeași ca la lista rețelelor Wi-Fi: nu trimite nimic "
 			"altceva."),
 		N_("Ce aparate sunt în rețea"),
 		N_("Ordinea: după nume"),

@@ -4,6 +4,60 @@ from .Screen import Screen
 from Components.Label import Label
 
 
+def leagaStareaPlayerului(ecran):
+	"""Componentele barei filmului urmaresc acelasi flux de stari ca fereastra PVR."""
+	from Components.HdsNumeStandard import adauga, temaStraina
+	from Components.Pixmap import MultiPixmap
+	if not temaStraina():
+		return
+	adauga(ecran, "speed", Label)
+	adauga(ecran, "statusicon", MultiPixmap, ascuns=True)
+
+	def schimbata(stare):
+		actualizeazaStareTema(ecran, stare[3])
+
+	def arata():
+		schimbata(ecran.seekstate)
+
+	def inchide():
+		for lista, callback in ((ecran.onPlayStateChanged, schimbata), (ecran.onShow, arata)):
+			if callback in lista:
+				lista.remove(callback)
+
+	ecran.onPlayStateChanged.append(schimbata)
+	ecran.onShow.append(arata)
+	ecran.onClose.append(inchide)
+
+
+def actualizeazaStareTema(ecran, stare):
+	"""Pictograma si viteza, din starea serviciului, pentru ambele ferestre de redare."""
+	if "statusicon" not in ecran:
+		return
+	viteza = ""
+	if stare == ">":
+		poza = 0
+	elif stare == "||":
+		poza = 1
+	elif stare == "END":
+		poza = 2
+	elif stare.startswith(">>") or stare.startswith("<<"):
+		poza = 3 if stare.startswith(">>") else 4
+		bucati = stare.split()
+		viteza = bucati[-1] if len(bucati) > 1 else ""
+	elif stare.startswith("/"):
+		poza = 5
+		viteza = stare
+	else:
+		return
+	try:
+		ecran["statusicon"].setPixmapNum(poza)
+		ecran["statusicon"].show()
+	except Exception as e:
+		print("[PVRState] statusicon: %s" % e)
+	if "speed" in ecran:
+		ecran["speed"].setText(viteza)
+
+
 def pozitiePunct(x_bara, latime_bara, pozitie, lungime):
 	"""x-ul punctului PTSSeekPointer ca in OE-Alliance (ptsSeekPointerSetCurrentPos): marginea din stanga a barei PTSSeekBack,
 	plus 8, plus procentul intreg redat din latimea barei; temele sunt desenate dupa formula asta. None cand nu se stie lungimea."""
@@ -95,31 +149,7 @@ class PVRState(Screen):
 		Fara tema straina (statusicon nepus de HdsNumeStandard) nu face nimic."""
 		if getattr(self, "hdsCeasPunct", None) is not None:
 			self.mutaPunct()
-		if "statusicon" not in self:
-			return
-		viteza = ""
-		if stare == ">":
-			poza = 0
-		elif stare == "||":
-			poza = 1
-		elif stare == "END":
-			poza = 2
-		elif stare.startswith(">>") or stare.startswith("<<"):
-			poza = 3 if stare.startswith(">>") else 4
-			bucati = stare.split()
-			viteza = bucati[-1] if len(bucati) > 1 else ""
-		elif stare.startswith("/"):
-			poza = 5
-			viteza = stare
-		else:
-			return
-		try:
-			self["statusicon"].setPixmapNum(poza)
-			self["statusicon"].show()
-		except Exception as e:
-			print("[PVRState] statusicon: %s" % e)
-		if "speed" in self:
-			self["speed"].setText(viteza)
+		actualizeazaStareTema(self, stare)
 
 class TimeshiftState(PVRState):
 	pass

@@ -27,10 +27,12 @@ from .Screen import Screen
 from Components.ActionMap import ActionMap
 from Components.MenuList import MenuList
 from Components.Label import Label
-from Components.Button import Button
+from Components.Pixmap import Pixmap
+from Components.Sources.StaticText import StaticText
+from Components.Sources.Boolean import Boolean
 from Screens.MessageBox import MessageBox
 # logica (categoriile, marimile, ce se pastreaza, golirea) e in Components/HdsCuratenie.py, folosita si de pagina web
-# /curatenie; numele de aici raman pentru cine le folosea
+# /cleanup; numele de aici raman pentru cine le folosea
 from Components import HdsCuratenie
 
 _marimeFolder = HdsCuratenie.marimeFolder
@@ -46,8 +48,8 @@ class CleanupWizard(Screen):
 	<screen name="CleanupWizard" resolution="1920,1080" position="center,center" size="900,420" title="Curățenia discului">
 		<widget name="lista" position="30,30" size="840,220" scrollbarMode="showOnDemand" font="Regular;22" itemHeight="42" />
 		<widget name="ghid" position="30,260" size="840,100" zPosition="1" font="Regular;18" halign="left" />
-		<widget name="buton_rosu" position="30,368" size="410,42" zPosition="1" backgroundColor="#9f1313" font="Regular;20" halign="center" valign="center" />
-		<widget name="buton_verde" position="460,368" size="410,42" zPosition="1" backgroundColor="#1f771f" font="Regular;20" halign="center" valign="center" />
+		<widget source="key_red" render="Label" position="30,368" size="410,42" zPosition="1" backgroundColor="#9f1313" font="Regular;20" halign="center" valign="center" />
+		<widget source="key_green" render="Label" position="460,368" size="410,42" zPosition="1" backgroundColor="#1f771f" font="Regular;20" halign="center" valign="center" />
 	</screen>
 	"""
 
@@ -58,8 +60,15 @@ class CleanupWizard(Screen):
 		self["ghid"] = Label(_(
 			"Șterge doar fișiere temporare și pachete descărcate; nu atinge niciodată canale, înregistrări, "
 			"programări sau setări. Fișierele folosite acum de programe și steagul probei prin stick rămân."))
-		self["buton_rosu"] = Button(_("Înapoi"))
-		self["buton_verde"] = Button(_("Curăță selecția"))
+		self["key_red"] = StaticText(_("Înapoi"))
+		self["key_green"] = StaticText(_("Curăță selecția"))
+		self["key_yellow"] = StaticText("")
+		self["key_blue"] = StaticText("")
+		self["languagetext"] = Label(_("Curățenia discului"))
+		self["VKeyIcon"] = Boolean(fixed=False)
+		# Decoratiile asistentului vin din XML; nu sunt actiuni sau categorii in plus.
+		for nume in ("wizard", "rc", "arrowdown", "arrowdown2", "arrowup", "arrowup2"):
+			self[nume] = Pixmap()
 
 		self["actiuni"] = ActionMap(
 			["OkCancelActions", "ColorActions", "DirectionActions"],
@@ -81,6 +90,8 @@ class CleanupWizard(Screen):
 
 	def _reincarcaListaSiMarimi(self):
 		randuri = [self._randCategorie(cheie, eticheta, cale) for cheie, eticheta, cale, _nume_excluse in CATEGORII]
+		from Components import HdsCuratenieAutomata as A
+		randuri.append(_("Curățare automată") + ": " + (_("Da") if A.stare() else _("Nu")))
 		self["lista"].setList(randuri)
 
 	def _sus(self):
@@ -91,6 +102,12 @@ class CleanupWizard(Screen):
 
 	def _confirmaCuratare(self):
 		index = self["lista"].getSelectionIndex()
+		if index == len(CATEGORII):
+			from Components import HdsCuratenieAutomata as A
+			from Screens.ChoiceBox import ChoiceBox
+			self.session.openWithCallback(self._alegeAutomat, ChoiceBox, title=_(A.DESCRIERE),
+				list=[(_("Nu"), False), (_("Da"), True)], selection=int(A.stare()))
+			return
 		if not (0 <= index < len(CATEGORII)):
 			return
 		cheie, eticheta, cale, nume_excluse = CATEGORII[index]
@@ -115,3 +132,9 @@ class CleanupWizard(Screen):
 		self._reincarcaListaSiMarimi()
 		self["ghid"].setText(_("%s: %d fișiere șterse, %s eliberați.") %
 			(eticheta, sterse, _formatMB(eliberati)))
+
+	def _alegeAutomat(self, raspuns):
+		if raspuns is not None:
+			from Components import HdsCuratenieAutomata as A
+			A.alege(bool(raspuns[1]))
+			self._reincarcaListaSiMarimi()

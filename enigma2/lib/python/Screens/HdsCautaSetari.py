@@ -11,7 +11,7 @@ Stanga/Dreapta trec cate o pagina, OK deschide ecranul cu cursorul pe randul gas
 EXIT inchide ecranul, MENU inchide si meniurile de sub el. La intoarcerea dintr-un ecran deschis de aici rezultatele raman,
 cu valorile citite din nou. Rezultatele vin pe masura ce scrii (cautarea cel mult o data la AMANARE_MS: o litera noua o
 amana pe cea care astepta). Ultimul text cautat ramane pana la repornirea interfetei.
-Indexul, regulile si deschiderea sunt in Components/HdsCautaSetari.py (aceleasi si pentru pagina web /cauta-setari).
+Indexul, regulile si deschiderea sunt in Components/HdsCautaSetari.py (aceleasi si pentru pagina web /search-settings).
 Lista de rezultate nu e transparenta (ca la cautarea de canale): pe receptor un element transparent redesenat la fiecare
 litera face clipire neagra.
 """
@@ -203,6 +203,12 @@ class HdsCautaSetari(Screen, HelpableScreen):
 			self.latime = r.instance.size().width()
 		except Exception:
 			pass
+		self._arataText()
+		self._roAnuleaza = C.pregatesteTraducereRo(self._indexPregatit)
+
+	def _indexPregatit(self):
+		if self.inchis:
+			return
 		try:
 			self.index = C.index()
 		except Exception as e:
@@ -331,6 +337,9 @@ class HdsCautaSetari(Screen, HelpableScreen):
 
 	def _laInchidere(self):
 		self.inchis = True
+		anuleaza = getattr(self, '_roAnuleaza', None)
+		if anuleaza is not None:
+			anuleaza()
 		if self.ceasText is not None:
 			self.ceasText.stop()
 		self.sms.nextKey()

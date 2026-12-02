@@ -9,7 +9,7 @@ source.
 - `enigma2.sh.in`: the start script of the interface: the checks before each start, the safe mode after repeated
   unclean ends (`Components/HdsModSigur.py`), the fallback below.
 - `hds-blindscan.c`: the blind scan on the satellite tuner, a separate process started on demand by
-  `lib/python/Components/HdsCautareOarba.py` (screen `Screens/ScanerOarba.py`, web page `/oarba`); on boards where it
+  `lib/python/Components/HdsCautareOarba.py` (screen `Screens/ScanerOarba.py`, web page `/blind`); on boards where it
   does not know the tuner path it refuses and touches nothing.
 - `hds-rezerva.sh.in`, `hds-rezerva-ecran.py`: what the receiver shows when enigma2 does not reach its interface: a
   picture on the TV and a web page, made without enigma2.

@@ -18,6 +18,7 @@ The client table is data: a feed package can replace it (FISIER_CLIENTI) when Yo
 image. No enigma2 imports here: the PC tests use the module directly (the http function is injectable).
 """
 import json
+import base64
 import os
 import re
 import threading
@@ -39,6 +40,60 @@ VISITOR_MAX_S = 3 * 24 * 3600
 MAX_ISTORIC = 20
 MAX_VAZUTE = 60
 MAX_POZE = 120                  # files in /tmp (RAM): ~15 KB each
+MAX_COADA = 200
+_STARE_LACATE = {}
+_CONT_CANALE = {}
+_CONT_LACAT = threading.Lock()
+_VIDEO_CAPS = None
+_VIDEO_CAPS_LACAT = threading.Lock()
+
+
+def citesteCapuriVideo(text):
+	"""Read only the hardware sink's input template, never software decoder availability."""
+	start = re.search(r"SINK template:\s*'sink'", text)
+	if not start:
+		return {}
+	text = re.split(r"\n\s*(?:SRC template:|Element has|Element Properties:)", text[start.end():], 1)[0]
+	rez = {}
+	for codec, name in (("vp9", "vp9"), ("av1", "av1")):
+		match = re.search(r"video/x-" + name + r"\b(.*?)(?=\n\s*(?:video/|audio/|application/)|\Z)", text, re.S)
+		if not match:
+			continue
+		caps = match.group(1)
+		limits = {}
+		for field in ("width", "height"):
+			n = re.search(field + r":\s*\[\s*\d+\s*,\s*(\d+)\s*\]", caps)
+			if not n:
+				n = re.search(field + r":\s*(\d+)\s*(?:\n|$)", caps)
+			if n:
+				limits[field] = int(n.group(1))
+		# An unspecified depth/profile is not proof of ten-bit support.
+		depth = re.search(r"bit-depth(?:-luma)?:\s*(?:10\b|\{[^}]*\b10\b|\[\s*(?:8|10)\s*,\s*(?:10|12)\s*\])", caps)
+		limits["hdr"] = bool(depth)
+		if limits.get("width", 0) >= 16 and limits.get("height", 0) >= 16:
+			rez[codec] = limits
+	return rez
+
+
+def capuriVideo():
+	"""One bounded registry inspection per process, called by playback workers."""
+	global _VIDEO_CAPS
+	with _VIDEO_CAPS_LACAT:
+		if _VIDEO_CAPS is None:
+			_VIDEO_CAPS = {}
+			try:
+				import subprocess
+				import tempfile
+				with tempfile.TemporaryFile() as output:
+					env = dict(os.environ, LC_ALL="C")
+					p = subprocess.run(["/usr/bin/gst-inspect-1.0", "dvbvideosink"], stdout=output,
+						stderr=subprocess.DEVNULL, timeout=3, env=env)
+					if p.returncode == 0 and output.tell() <= 256 * 1024:
+						output.seek(0)
+						_VIDEO_CAPS = citesteCapuriVideo(output.read().decode("utf-8", "replace"))
+			except (OSError, subprocess.SubprocessError):
+				pass
+		return dict(_VIDEO_CAPS)
 
 # search filters (the "sp" parameter of the search page): live now, channels, playlists
 FILTRE = {"film": "", "live": "EgJAAQ%3D%3D", "canal": "EgIQAg%3D%3D", "lista": "EgIQAw%3D%3D"}
@@ -366,7 +421,7 @@ class Stare(object):
 
 	def __init__(self, fisier=FISIER_STARE):
 		self.fisier = fisier
-		self.lacat = threading.Lock()
+		self.lacat = _STARE_LACATE.setdefault(os.path.abspath(fisier), threading.RLock())
 		self.d = {"vizitator": "", "vizitator_t": 0, "cautari": [], "vazute": []}
 		try:
 			with open(fisier, "rb") as f:
@@ -375,14 +430,30 @@ class Stare(object):
 				self.d.update(d)
 		except (IOError, OSError, ValueError):
 			pass
+		self._citita = dict(self.d)
+
+	def _reciteste(self):
+		# Several screens and web requests share this file; merge only fields changed by this instance.
+		schimbate = {k: v for k, v in self.d.items() if v != self._citita.get(k)}
+		try:
+			with open(self.fisier, "rb") as stream:
+				latest = json.loads(stream.read(256 * 1024).decode("utf-8"))
+			if isinstance(latest, dict):
+				self.d.update(latest)
+				self._citita = dict(latest)
+		except (IOError, OSError, ValueError):
+			pass
+		self.d.update(schimbate)
 
 	def scrie(self):
 		with self.lacat:
 			try:
+				self._reciteste()
 				tmp = self.fisier + ".tmp"
 				with open(tmp, "w") as f:
 					json.dump(self.d, f)
 				os.replace(tmp, self.fisier)
+				self._citita = dict(self.d)
 			except (IOError, OSError) as e:
 				print("[HdsYouTube] state not written: %s" % e)
 
@@ -422,6 +493,71 @@ class Stare(object):
 		self.d["vazute"] = ([mic] + [x for x in self.vazute() if x.get("id") != mic["id"]])[:MAX_VAZUTE]
 		self.scrie()
 
+	def sterge_vazute(self):
+		with self.lacat:
+			self._reciteste()
+			self._citita = dict(self.d)
+			self.d["vazute"] = []
+			self.scrie()
+
+	def coada(self):
+		with self.lacat:
+			self._reciteste()
+			values = self.d.get("coada") or []
+			if not isinstance(values, list):
+				return []
+			return [dict(e) for e in values if isinstance(e, dict) and
+				re.fullmatch(r"[A-Za-z0-9_-]{11}", str(e.get("id", "")))][:MAX_COADA]
+
+	def modifica_coada(self, operatie, element=None):
+		with self.lacat:
+			lista = self.coada()
+			self._citita = dict(self.d)
+			if operatie == "goleste":
+				lista = []
+			elif operatie == "sterge":
+				lista = [e for e in lista if e["id"] != (element or {}).get("id")]
+			elif operatie == "adauga":
+				vid = str((element or {}).get("id", ""))
+				if not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid):
+					raise ValueError("Invalid video id")
+				if not any(e["id"] == vid for e in lista):
+					if len(lista) >= MAX_COADA:
+						raise ValueError("The queue is full")
+					mic = {k: str((element or {}).get(k) or "")[:200] for k in ("id", "titlu", "autor", "autor_id")}
+					mic["fel"] = "film"
+					lista.append(mic)
+			else:
+				raise ValueError("Invalid queue action")
+			self.d["coada"] = lista
+			self.scrie()
+			return list(lista)
+
+
+def _canal_continuare(elemente, cont, cid, nume):
+	for e in elemente:
+		if e.get("fel") in ("film", "lista"):
+			e["autor_id"] = e.get("autor_id") or cid
+			e["autor"] = e.get("autor") or nume
+	if cont:
+		with _CONT_LACAT:
+			if len(_CONT_CANALE) >= 64:
+				_CONT_CANALE.pop(next(iter(_CONT_CANALE)), None)
+			_CONT_CANALE[cont] = cid, nume
+	return elemente, cont
+
+
+def _fila_canal(parametri):
+	from urllib.parse import unquote
+	try:
+		value = unquote(parametri)
+		raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+		if len(raw) > 2 and raw[0] == 0x12 and raw[1] < 128:
+			return raw[2:2 + raw[1]].decode("ascii")
+	except (ValueError, TypeError, UnicodeError):
+		pass
+	return ""
+
 
 def clienti(fisier=FISIER_CLIENTI):
 	"""the client table: the feed package's file when valid, else the built-in one"""
@@ -435,6 +571,13 @@ def clienti(fisier=FISIER_CLIENTI):
 	except (IOError, OSError, ValueError):
 		pass
 	return CLIENTI_IMPLICITI
+
+
+class ListaRedare(list):
+	"""A playlist page with its continuation, kept separate from the bounded saved queue."""
+	def __init__(self, filme, continuare=None):
+		list.__init__(self, filme)
+		self.continuare = continuare
 
 
 class YouTube(object):
@@ -508,10 +651,16 @@ class YouTube(object):
 	def continua(self, capat, token):
 		"""the next page of a list; capat: the endpoint of the first page ("browse", "search", "next"; "tv:<country>"
 		for a topic page)"""
+		if token.startswith("GACC."):
+			from Components.HdsYouTubeCont import account
+			return account().continua(token)
 		if capat.startswith("tv:"):
 			return elemente_tv(self._cere("browse", self._tv(), {"continuation": token}, self.stare.vizitator() or None,
 				gl=capat[3:] or None))
-		return self._date(capat, {"continuation": token})
+		e, cont = self._date(capat, {"continuation": token})
+		with _CONT_LACAT:
+			canal = _CONT_CANALE.get(token) if capat == "browse" else None
+		return _canal_continuare(e, cont, *canal) if canal else (e, cont)
 
 	def _tv(self):
 		return self.tabel.get("tv") or CLIENTI_IMPLICITI["tv"]
@@ -556,14 +705,43 @@ class YouTube(object):
 		jos, cont = self.rubrica("FEtopics_music", tara)
 		return sus + jos, cont
 
-	def canal(self, cid, toate=True):
+	def canal(self, cid, toate=True, fila=None):
 		"""a channel's films (the Videos tab); toate=False: the channel's home page (shelves, playlists)"""
 		corp = {"browseId": cid}
 		if toate:
 			corp["params"] = FILA_VIDEOS
-		return self._date("browse", corp)
+		j = self._cere("browse", self.tabel["date"], corp, self.stare.vizitator() or None)
+		header = j.get("header") or {}
+		nume = ((header.get("c4TabbedHeaderRenderer") or {}).get("title") or
+			(header.get("pageHeaderRenderer") or {}).get("pageTitle") or
+			((j.get("metadata") or {}).get("channelMetadataRenderer") or {}).get("title") or "")
+		if fila and fila != "videos":
+			if fila not in ("playlists", "streams"):
+				raise ValueError("Invalid channel page")
+			params = []
+			def find(value):
+				if isinstance(value, dict):
+					tab = value.get("tabRenderer") or {}
+					browse = (tab.get("endpoint") or {}).get("browseEndpoint") or {}
+					param = browse.get("params") or ""
+					if browse.get("browseId") == cid and _fila_canal(param) == fila:
+						params.append(param)
+					for item in value.values():
+						find(item)
+				elif isinstance(value, list):
+					for item in value:
+						find(item)
+			find(j.get("contents") or {})
+			if not params:
+				return [], None
+			j = self._cere("browse", self.tabel["date"], {"browseId": cid, "params": params[0]}, self.stare.vizitator() or None)
+		e, cont = elemente(j)
+		return _canal_continuare(e, cont, cid, nume)
 
 	def lista(self, pid):
+		if pid.startswith("GACC_"):
+			from Components.HdsYouTubeCont import account
+			return account().lista("items", pid[5:])
 		return self._date("browse", {"browseId": pid if pid.startswith("VL") else "VL" + pid})
 
 	def inrudite(self, vid):
@@ -590,6 +768,16 @@ class YouTube(object):
 			pagini += 1
 		return filme[:maxim]
 
+	def lista_redare(self, pid):
+		e, cont = self.lista(pid)
+		filme = [x for x in e if x.get("fel") == "film"]
+		seen = set()
+		while not filme and cont and cont not in seen:
+			seen.add(cont)
+			e, cont = self.continua("browse", cont)
+			filme = [x for x in e if x.get("fel") == "film"]
+		return ListaRedare(filme, cont if cont not in seen else None)
+
 	# --- playback ----------------------------------------------------------------------------------------------------
 	def _player(self, client, vid):
 		corp = {"videoId": vid, "contentCheckOk": True, "racyCheckOk": True}
@@ -605,7 +793,7 @@ class YouTube(object):
 			j = self._cere("player", client, corp, self.vizitator(nou=True))
 		return j
 
-	def redare(self, vid, inaltime=720, fps_max=30):
+	def redare(self, vid, inaltime=720, fps_max=30, piste_audio=False, multicanal=False, formate_avansate=False, hdr=False):
 		"""what the image's player gets for a film or a live: {"fel": "mpd"|"hls"|"url", "adresa", "titlu", "live",
 		"durata", "expira", "client"}. Raises EroareYouTube with YouTube's reason (or a short one) when nothing plays."""
 		motive = []
@@ -636,12 +824,16 @@ class YouTube(object):
 					return baza
 				motive.append("hls")
 				continue
-			v, a = alege_formate(sd.get("adaptiveFormats") or [], inaltime, fps_max)
+			v, a = alege_formate(sd.get("adaptiveFormats") or [], inaltime, fps_max, multicanal,
+				capuriVideo() if formate_avansate else None, hdr)
 			if v and a:
-				cale = self._scrie_mpd(vid, v, a)
+				piste = audio_limbi(sd.get("adaptiveFormats") or [], a, multicanal) if piste_audio else a
+				cale = self._scrie_mpd(vid, v, piste)
 				if cale:
 					baza.update({"fel": "mpd", "adresa": cale, "inaltime": int(v.get("height") or 0),
 						"video": info_format(v), "audio": info_format(a)})
+					baza["audio_limbi"] = [{"limba": ((f.get("audioTrack") or {}).get("id") or "").split(".",1)[0],
+						"nume": (f.get("audioTrack") or {}).get("displayName") or ""} for f in (piste if isinstance(piste,list) else [piste])]
 					return baza
 			if sd.get("hlsManifestUrl") and client.get("live"):
 				# a live that has just ended (isPostLiveDvr, seen in 0.8.0 tests): its streams are live
@@ -930,26 +1122,53 @@ def date_next(j):
 	return rez
 
 
-def alege_formate(af, inaltime=720, fps_max=30):
-	"""(video, audio) adaptiveFormats for the MPD: H.264 MP4 with index ranges, the largest height <= inaltime, frame rate
-	<= fps_max first (60 fps only when the film has nothing slower); AAC MP4 audio: the default track, 140 (128k) first"""
-	def bun(f, fel, codec):
-		m = f.get("mimeType", "")
-		return (m.startswith(fel + "/mp4") and codec in m and f.get("url") and
-			"start" in (f.get("initRange") or {}) and "start" in (f.get("indexRange") or {}))
-	video = [f for f in af if bun(f, "video", "avc1") and int(f.get("height") or 0) <= inaltime]
-	audio = [f for f in af if bun(f, "audio", "mp4a")]
+def _audio_bun(f, multicanal=False):
+	m = f.get("mimeType") or ""
+	return (m.startswith("audio/mp4") and ("mp4a" in m or (multicanal and any(c in m for c in ('"ac-3"', '"ec-3"'))))
+		and f.get("url") and "start" in (f.get("initRange") or {}) and "start" in (f.get("indexRange") or {}))
+
+
+def _audio_cheie(f, multicanal=False):
+	t = f.get("audioTrack") or {}
+	m = f.get("mimeType") or ""
+	surround = multicanal and int(f.get("audioChannels") or 2) >= 6
+	return (bool(t and not t.get("audioIsDefault")), bool(t.get("isAutoDubbed")), bool(f.get("isDrc")),
+		not surround, 0 if surround and '"ec-3"' in m else 1 if surround and '"ac-3"' in m else 2,
+		int(f.get("itag") or 0) != 140, -int(f.get("bitrate") or 0))
+
+
+def _video_bun(f, inaltime, capuri=None, hdr=False):
+	m = f.get("mimeType") or ""
+	if not (f.get("url") and "start" in (f.get("initRange") or {}) and "start" in (f.get("indexRange") or {})):
+		return False
+	if int(f.get("height") or 0) > inaltime:
+		return False
+	if m.startswith("video/mp4") and "avc1" in m:
+		return True
+	codec = "vp9" if ("vp9" in m or "vp09" in m) else "av1" if "av01" in m else ""
+	if not (codec and m.startswith(("video/mp4", "video/webm"))):
+		return False
+	cap = (capuri or {}).get(codec) or {}
+	if not (0 < int(f.get("width") or 0) <= cap.get("width", 0) and 0 < int(f.get("height") or 0) <= cap.get("height", 0)):
+		return False
+	color = f.get("colorInfo") or {}
+	tenbit = bool(re.search(r'(?:vp09\.0[23]|vp9\.[23]|av01\.[^.;"]+\.[^.;"]+\.1[02])', m))
+	is_hdr = "HDR" in (f.get("qualityLabel") or "").upper() or any("2084" in str(v) or "B67" in str(v) for v in color.values())
+	return not (tenbit or is_hdr) or bool(hdr and cap.get("hdr"))
+
+
+def alege_formate(af, inaltime=720, fps_max=30, multicanal=False, capuri=None, hdr=False):
+	"""Indexed MP4 streams: bounded H.264 and the default language's sound.
+	Stereo AAC is the API default; the TV/web setting can prefer 5.1 E-AC-3, AC-3 or AAC."""
+	video = [f for f in af if _video_bun(f, inaltime, capuri, hdr)]
+	audio = [f for f in af if _audio_bun(f, multicanal)]
 	if not video or not audio:
 		return None, None
 	incete = [f for f in video if int(f.get("fps") or 30) <= fps_max] or video
 	v = max(incete, key=lambda f: (int(f.get("height") or 0), int(f.get("bitrate") or 0)))
 	# several sound tracks on one film (an auto-dubbed language next to the original): the default one, not the
 	# auto-dubbed one, not the dynamic-range-compressed copy
-	def cheie(f):
-		t = f.get("audioTrack") or {}
-		return (t and not t.get("audioIsDefault"), bool(t.get("isAutoDubbed")), bool(f.get("isDrc")),
-			int(f.get("itag") or 0) != 140, -int(f.get("bitrate") or 0))
-	a = sorted(audio, key=cheie)[0]
+	a = min(audio, key=lambda f: _audio_cheie(f, multicanal))
 	return v, a
 
 
@@ -957,9 +1176,25 @@ def _xml(t):
 	return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
+def audio_limbi(formate, implicita, multicanal=False):
+	"""One representation per available language, with the selected default first."""
+	selected = [implicita]
+	seen = {(implicita.get("audioTrack") or {}).get("id") or ""}
+	groups = {}
+	for f in formate:
+		track = (f.get("audioTrack") or {}).get("id") or ""
+		if track in seen or not _audio_bun(f, multicanal):
+			continue
+		groups.setdefault(track, []).append(f)
+	for track, formats in groups.items():
+		selected.append(min(formats, key=lambda f: _audio_cheie(f, multicanal)))
+	return selected[:16]
+
+
 def text_mpd(v, a):
-	"""a static on-demand MPD with one H.264 and one AAC representation (SegmentBase: the index ranges of each file)"""
-	def rep(fel, f):
+	"""Static MP4 on-demand MPD; SegmentBase uses each original file's index and initialization ranges."""
+	audios = a if isinstance(a, list) else [a]
+	def rep(fel, f, index=None):
 		m = f.get("mimeType", "")
 		codecs = m.split('codecs="', 1)[1].split('"', 1)[0] if 'codecs="' in m else ""
 		if fel == "video":
@@ -967,17 +1202,23 @@ def text_mpd(v, a):
 				int(f.get("fps") or 30))
 		else:
 			extra = ' audioSamplingRate="%d"' % int(f.get("audioSampleRate") or 44100)
-		return ('<AdaptationSet mimeType="%s/mp4" segmentAlignment="true" startWithSAP="1">'
+		track = f.get("audioTrack") or {}
+		language = (track.get("id") or "").split(".", 1)[0] if fel == "audio" else ""
+		attributes = ' lang="%s"' % _xml(language) if language else ""
+		label = '<Label>%s</Label>' % _xml(track["displayName"]) if track.get("displayName") else ""
+		ident = f.get("itag", fel) if index is None else "%s-%d-%s" % (fel, index, f.get("itag", ""))
+		return ('<AdaptationSet mimeType="%s" segmentAlignment="true" startWithSAP="1"%s>%s'
 			'<Representation id="%s" codecs="%s" bandwidth="%d"%s><BaseURL>%s</BaseURL>'
 			'<SegmentBase indexRange="%d-%d"><Initialization range="%d-%d"/></SegmentBase>'
-			'</Representation></AdaptationSet>') % (fel, _xml(f.get("itag", fel)), _xml(codecs),
+			'</Representation></AdaptationSet>') % (_xml(m.split(";", 1)[0].strip()), attributes, label, _xml(ident), _xml(codecs),
 			int(f.get("bitrate") or 0), extra, _xml(f["url"]), int(f["indexRange"]["start"]), int(f["indexRange"]["end"]),
 			int(f["initRange"]["start"]), int(f["initRange"]["end"]))
-	durata = max(int(v.get("approxDurationMs") or 0), int(a.get("approxDurationMs") or 0)) / 1000.0
+	durata = max([int(v.get("approxDurationMs") or 0)] + [int(f.get("approxDurationMs") or 0) for f in audios]) / 1000.0
+	profile = "urn:mpeg:dash:profile:full:2011" if "/webm" in v.get("mimeType", "") else "urn:mpeg:dash:profile:isoff-on-demand:2011"
 	return ('<?xml version="1.0" encoding="UTF-8"?>\n'
 		'<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" '
-		'profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" minBufferTime="PT2S" '
-		'mediaPresentationDuration="PT%.3fS"><Period>%s%s</Period></MPD>\n') % (durata, rep("video", v), rep("audio", a))
+		'profiles="%s" minBufferTime="PT2S" '
+		'mediaPresentationDuration="PT%.3fS"><Period>%s%s</Period></MPD>\n') % (profile, durata, rep("video", v), ''.join(rep("audio", f, i if len(audios) > 1 else None) for i,f in enumerate(audios)))
 
 
 def varianta_hls(master, inaltime=720):

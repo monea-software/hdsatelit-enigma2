@@ -30,6 +30,12 @@ int eDVBCIApplicationManagerSession::receivedAPDU(const unsigned char *tag,const
 		{
 		case 0x21:
 		{
+			if (len < 6)
+			{
+				eDebug("CI application info too short: %d", len);
+				break;
+			}
+			slot->applicationInfoReceived();
 			int dl;
 			eDebug("application info:");
 			eDebug("  len: %d", len);

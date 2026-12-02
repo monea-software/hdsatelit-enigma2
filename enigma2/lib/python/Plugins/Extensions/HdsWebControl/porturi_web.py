@@ -7,9 +7,9 @@
 # schimbarea sunt in HdsPorturi; aici numai rutele.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/porturi-conflicte                 conflictele de acum, ca text de aratat: [{"port", "tip", "text",
+#   GET  /api/ports-conflicts                 conflictele de acum, ca text de aratat: [{"port", "tip", "text",
 #                                               "propunere"}], plus "buton" (textul butonului, tradus)
-#   POST /api/porturi-conflicte-schimba?port=N  muta serviciile din conflictul de pe portul N (fara port: toate) pe
+#   POST /api/ports-conflicts-change?port=N  muta serviciile din conflictul de pe portul N (fara port: toate) pe
 #                                               porturile libere urmatoare; raspunsul spune noile porturi
 # Panoul (plugin.py, cardul "Acum pe receptor", sub legaturile "interfața web a modulului") arata un rand de avertizare
 # cu butonul "Schimbă portul" pentru fiecare conflict. Amanarea "Nu acum" de pe televizor nu ascunde randul din panou.
@@ -40,7 +40,7 @@ def _p(P=None):
 
 
 def stare(P=None):
-	"""Pentru GET /api/porturi-conflicte (pe un fir separat)."""
+	"""Pentru GET /api/ports-conflicts (pe un fir separat)."""
 	P = _p(P)
 	try:
 		a = P.analiza_web()
@@ -65,7 +65,7 @@ def port_din_cerere(request):
 
 
 def schimba(port, P=None, pe_principal=None):
-	"""Pentru POST /api/porturi-conflicte-schimba (pe un fir separat): schimbarea, apoi ce trebuie pe firul enigma2."""
+	"""Pentru POST /api/ports-conflicts-change (pe un fir separat): schimbarea, apoi ce trebuie pe firul enigma2."""
 	P = _p(P)
 	try:
 		r = P.schimba_viu(port)
@@ -110,6 +110,6 @@ def rute(baza, P=None, pe_fir=None, pe_principal=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	return {
-		b"porturi-conflicte": ConflicteResource(),
-		b"porturi-conflicte-schimba": SchimbaResource(),
+		b"ports-conflicts": ConflicteResource(),
+		b"ports-conflicts-change": SchimbaResource(),
 	}

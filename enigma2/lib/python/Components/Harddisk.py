@@ -50,6 +50,36 @@ def _blocuri():
 	_sys.modules["hds_block_devices"] = m
 	return m
 
+def emptyDirectoryTree(place, mounts=None):
+	"""A mount may cover empty directories left by startup, never files, links or another mount.
+
+	Nothing is removed. Bound the inspection so an unexpected large tree cannot delay mounting.
+	"""
+	root = path.normpath(place)
+	prefix = path.join(root, "")
+	mounts = readMounts() if mounts is None else mounts
+	if path.islink(root) or any(path.normpath(m) == root or path.normpath(m).startswith(prefix)
+		for _source, m in mounts):
+		return False
+	try:
+		pending = [(root, 0)]
+		seen = 0
+		while pending:
+			folder, depth = pending.pop()
+			entries = listdir(folder)
+			seen += len(entries)
+			if seen > 256 or depth >= 8 and entries:
+				return False
+			for name in entries:
+				entry = path.join(folder, name)
+				if path.islink(entry) or not path.isdir(entry):
+					return False
+				pending.append((entry, depth + 1))
+		return True
+	except OSError:
+		return False
+
+
 def readFile(filename):
 	file = open(filename, encoding="utf-8", errors="replace")
 	with file:
@@ -74,10 +104,22 @@ def unescapeMountPath(p):
 	# spaces and tabs in paths are written as octal escapes, like \040
 	return OCTAL_ESCAPE_RX.sub(lambda m: chr(int(m.group(1), 8)), p)
 
+class _MountSnapshot(list):
+	"""Aliasurile sunt rezolvate o data pentru aceeasi citire a montarilor."""
+	def __init__(self, pairs=()):
+		list.__init__(self, pairs)
+		self.real_sources = {}
+
+	def realSource(self, source):
+		if source not in self.real_sources:
+			self.real_sources[source] = path.realpath(source)
+		return self.real_sources[source]
+
+
 def readMounts(mounts = None):
 	"""(source, mountpoint) pairs of the mounted filesystems; HDS_PROBA_MOUNTS replaces /proc/mounts in tests"""
 	name = mounts or environ.get("HDS_PROBA_MOUNTS") or MOUNTS_FILE
-	result = []
+	result = _MountSnapshot()
 	try:
 		with open(name, encoding="utf-8", errors="surrogateescape") as f:
 			for line in f:
@@ -92,9 +134,11 @@ def mountPairs(mounts = None):
 	"""mounts as (source, mountpoint) pairs, like readMounts(). Plugins written for other images pass the rows of their
 	getProcMounts() (source, mountpoint, type, options, ...; the mountpoint may keep \\040 for a space) to
 	getMountedPartitions and Partition.mounted; a pair already read here stays as it is; None or a file name is read."""
+	if isinstance(mounts, _MountSnapshot):
+		return mounts
 	if mounts is None or isinstance(mounts, str):
 		return readMounts(mounts)
-	perechi = []
+	perechi = _MountSnapshot()
 	for rand in mounts:
 		if isinstance(rand, (list, tuple)) and len(rand) >= 2:
 			perechi.append((rand[0], rand[1]) if len(rand) == 2 else (rand[0], unescapeMountPath(rand[1])))
@@ -108,8 +152,10 @@ def findMountpoints(device, mounts = None):
 def _mountpointsIn(device, pairs):
 	"""findMountpoints on (source, mountpoint) pairs already read (getMountedPartitions reads /proc/mounts once)"""
 	wanted = "/dev/" + device
+	real = pairs.realSource if isinstance(pairs, _MountSnapshot) else path.realpath
 	return [mountpoint for source, mountpoint in pairs
-		if source == wanted or (source.startswith("/dev/") and path.realpath(source) == wanted)]
+		if source == wanted or (source.startswith("/dev/") and real(source) == wanted)]
+
 
 def findMountpoint(device, mounts = None):
 	"""where /dev/<device> is mounted now, or None"""
@@ -1101,8 +1147,9 @@ class HarddiskManager:
 		self.mount_timers = {}
 		self.console = None
 		self.stale_checked = False
-		self.hdd_uuid = self.readHddUuid()
-		self.media_names = self.readMediaNames()
+		self.media_recovery_error = True
+		self.hdd_uuid = ""
+		self.media_names = {}
 		# before any disk is named at this start (SBD1)
 		self.card_names_mode = self.readCardMode()
 		self.label_aliases = {}
@@ -1144,6 +1191,14 @@ class HarddiskManager:
 		self.system_partition = external_root["partitie"] if external_root else None
 		if external_root:
 			self.system_disk = external_root["disc"]
+		from Components.HdsMontareDiscuri import recuperareLaPornire
+		recuperareLaPornire(self, lambda: self._enumeraDupaRecuperare(external_root))
+
+	def _enumeraDupaRecuperare(self, external_root):
+		# Called on main only after recovery and metadata reads finish on the worker.
+		if self.media_recovery_error:
+			self._initializing = False
+			return
 		self.enumerateBlockDevices()
 		if external_root:
 			# before the sticks, so /hdd/movie/ is on the disk; a stick that had /media/hdd gives it up, unless the name
@@ -1153,11 +1208,25 @@ class HarddiskManager:
 		# timer recording right after a wake-up needs /media/hdd) and before any listener, so a stick present at start
 		# does not raise an "add" event (the media scanner would walk it and show a message over the first screen).
 		# Links only: no command runs while the modules are still loading.
-		for device in sorted(self.pending.keys(), key = self.pendingOrder):
+		for device in self.pendingDevices():
 			if device in self.pending:
 				self.mountIfNeeded(device, True, True)
-		self.waitStableNames()
+		# Only module startup may wait; an eTimer continuation must serve remote and web.
+		if not getattr(self, "_hds_recovery_delayed", False):
+			self.waitStableNames()
 		self._initializing = False
+		# UsageConfig may have applied this before the delayed enumeration completed.
+		import sys
+		config = getattr(sys.modules.get("Components.config"), "config", None)
+		standby = getattr(getattr(config, "usage", None), "hdd_standby", None)
+		if standby is not None:
+			for name, hdd in self.HDDList():
+				hdd.setIdleTime(int(standby.value))
+		# Initial add notifications were suppressed; existing bars still need the count.
+		if getattr(self, "_hds_recovery_delayed", False) and getattr(self, "on_partition_list_change", None):
+			for part in self.partitions:
+				if getattr(part, "device", None):
+					self.on_partition_list_change("change", part)
 
 	def waitStableNames(self, termen = STABLE_NAMES_WAIT):
 		"""The plans above run one device after another (_queueMountPlan), and the next one starts from the answer of
@@ -1199,6 +1268,8 @@ class HarddiskManager:
 		return self._queueMountPlan(("sistem", root["partitie"]), lambda: self.systemMountPlan(root), gata)
 
 	def _queueMountPlan(self, key, reader, callback, termen=3):
+		if getattr(self, "media_recovery_error", False):
+			return False
 		# 09.11.2026: zavorul workerilor nu garanteaza ordinea cererilor.
 		# Coada pastreaza discul de pornire, apoi ordinea din pendingOrder,
 		# fara nicio asteptare pe firul interfetei.
@@ -1766,7 +1837,7 @@ class HarddiskManager:
 			if path.islink(place):
 				return not linkAlive(place, mounts)
 			if path.isdir(place):
-				return not listdir(place)
+				return emptyDirectoryTree(place, mounts)
 			return not path.lexists(place)
 		except OSError:
 			return False
@@ -1907,6 +1978,11 @@ class HarddiskManager:
 			return self.saveNextMediaName(device, value, valid)
 
 	def saveNextMediaName(self, device, value, valid=None):
+		if getattr(self, "media_recovery_error", False):
+			return {"result": False, "message": _("A previous disk exchange must be recovered before another mount. Data have been kept."), "amanat": False}
+		from Components.HdsMontareDiscuri import estePornirea, textPornire
+		if estePornirea(device, self):
+			return {"result": False, "message": textPornire(), "amanat": False}
 		info = self.mediaNameInfo(device)
 		if not isinstance(value, str) or not info["alegeri"]:
 			return {"result": False, "message": _("Discul nu are un UUID cunoscut sau nu mai este conectat."), "amanat": False}
@@ -1960,6 +2036,8 @@ class HarddiskManager:
 	def freeMediaName(self, uuid):
 		"""first free stable name: not mounted, not given or being mounted, not a link that still leads somewhere
 		(linkAlive), not a folder with files in it (an empty folder or a dead link is replaced)"""
+		if getattr(self, "media_recovery_error", False):
+			return None
 		mounts = readMounts()
 		mounted = set((mountpoint.rstrip("/") or "/") for source, mountpoint in mounts)
 		reserved = set(self.busy.values()) | set(self.aliases.values())
@@ -1990,7 +2068,7 @@ class HarddiskManager:
 						continue
 					return name
 				if path.isdir(place):
-					if listdir(place):
+					if not emptyDirectoryTree(place, mounts):
 						continue
 					return name
 				if path.lexists(place):
@@ -2029,8 +2107,8 @@ class HarddiskManager:
 		try:
 			if not path.isdir(alias):
 				makedirs(alias)
-			elif listdir(alias):
-				# a real folder with files in it is never covered
+			elif not emptyDirectoryTree(alias):
+				# Files, links and nested mounts are never covered.
 				return False
 			subprocess.run(["mount", "--bind", source, alias], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
 				timeout=BIND_TIMEOUT)
@@ -2125,7 +2203,7 @@ class HarddiskManager:
 		n = self.mount_retries.get(device, 0)
 		stare = (rez or {}).get("stare", "?")
 		# si textul erorii (de pilda eticheta indisponibila, din probeBootSlot): in jurnal se vede de ce pierde managerul un
-		# stick sau un disc (pagina /montare-discuri si ecranul de pe televizor ramaneau goale)
+		# stick sau un disc (pagina /mount-disks si ecranul de pe televizor ramaneau goale)
 		eroare = (rez or {}).get("eroare") or ""
 		if eroare:
 			stare = "%s: %s" % (stare, eroare)
@@ -2140,17 +2218,33 @@ class HarddiskManager:
 		self.scheduleMount(device, self.MOUNT_RETRY_DELAYS_MS[n])
 		return True
 
-	def pendingOrder(self, device):
+	def pendingOrder(self, device, uuids = None):
 		# the partition that had /media/hdd first, then fixed disks before sticks, then by name
 		p = self.pending[device]
-		return (deviceUuid(device) != self.hdd_uuid or not self.hdd_uuid, bool(getattr(p, "removable", True)), device)
+		owner = not self.hdd_uuid or (deviceUuid(device) if uuids is None else uuids.get(device)) != self.hdd_uuid
+		return (owner, bool(getattr(p, "removable", True)), device)
+
+	def pendingDevices(self):
+		"""O singura vedere a UUID-urilor pentru ordonarea aceleiasi cozi."""
+		uuids = {}
+		if self.hdd_uuid:
+			try:
+				names = listdir(UUID_DIR)
+			except OSError:
+				names = []
+			for name in names:
+				try:
+					uuids.setdefault(path.basename(readlink(UUID_DIR + name)), name)
+				except OSError:
+					pass
+		return sorted(self.pending, key=lambda device: self.pendingOrder(device, uuids))
 
 	def mountPending(self, mountedOnly = False):
 		self.mount_timers.pop(mountedOnly and "*mounted" or "*", None)
 		if not self.stale_checked:
 			self.stale_checked = True
 			self.cleanStale()
-		for device in sorted(self.pending.keys(), key = self.pendingOrder):
+		for device in self.pendingDevices():
 			if device in self.pending:
 				self.mountIfNeeded(device, True, mountedOnly)
 
@@ -2412,7 +2506,7 @@ class HarddiskManager:
 				self.mount_errors[device] = {"motiv": _("Discul nu răspunde la timp. Încearcă din nou."),
 					"detalii": rez.get("eroare", ""), "numai_citire": False}
 				# 0.7.7 (DRG): partitia ramane in asteptare si se anunta din nou; inainte ramanea in afara listelor pentru
-				# totdeauna, desi montarea /media/<nume> se facuse (darog69, Vu+ Duo4K: /montare-discuri fara discuri)
+				# totdeauna, desi montarea /media/<nume> se facuse (darog69, Vu+ Duo4K: /mount-disks fara discuri)
 				if self.retryLater(device, "anuntul montarii", rez):
 					self.pending[device] = p
 				return
@@ -2526,7 +2620,7 @@ class HarddiskManager:
 		# /proc/mounts read once for the whole list, not once per partition (ConfigLocations and FileList call this on the
 		# enigma2 thread); a Partition subclass from outside the image with the old mounted() signature is asked as before.
 		# mounts: what the caller read already, as in other images (NeoBoot passes the rows of getProcMounts())
-		mounts = mountPairs(mounts)
+		mounts = _MountSnapshot(mountPairs(mounts))
 		ale_noastre = (Partition.mounted, SystemDiskPartition.mounted)
 		parts = [x for x in self.partitions if (x.is_hotplug or not onlyhotplug) and
 			(x.mounted(mounts) if getattr(type(x), "mounted", None) in ale_noastre else x.mounted())]

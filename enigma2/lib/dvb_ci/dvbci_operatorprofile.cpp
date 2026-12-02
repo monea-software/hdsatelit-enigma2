@@ -61,6 +61,7 @@ int eDVBCIOperatorProfileSession::doAction()
 	{
 		const unsigned char tag[3] = {0x9f, 0x9c, 0x08};
 		sendAPDU(tag);
+		slot->operatorProfileExited();
 		m_privateListSelected = true;
 		state = stateFinal;
 		eDebug("[CI%d OP] private service list selected, operator_exit sent", slot->getSlotID());

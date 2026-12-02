@@ -11,13 +11,13 @@
 #
 # Cine are voie: ca la /vpn. Starea (GET) o vede oricine trece de poarta: nu are secrete. Orice schimbare (POST) cere
 # un browser (cel din casa), nu cheia pentru scripturi.
-#   GET  /api/vpn-furnizor?furnizor=..          starea (fara nume, parola, numar sau chei)
-#   POST /api/vpn-furnizor-tari                 furnizor=, din_nou=0|1: citeste lista tarilor (lucrare)
-#   POST /api/vpn-furnizor-configureaza         corp: furnizor=, tara=, nume=, parola=, numar= (contul numai in corp),
+#   GET  /api/vpn-provider?furnizor=..          starea (fara nume, parola, numar sau chei)
+#   POST /api/vpn-provider-countries                 furnizor=, din_nou=0|1: citeste lista tarilor (lucrare)
+#   POST /api/vpn-provider-configure         corp: furnizor=, tara=, nume=, parola=, numar= (contul numai in corp),
 #                                               servere=3|10|0 ("Servere pe tara" la NordVPN si IPVanish, 0 = toate;
 #                                               tinut minte pentru furnizor, ca randul de pe televizor)
-#   POST /api/vpn-furnizor-sterge               furnizor=, confirmat=1: sterge contul acestui furnizor de pe receptor
-#   GET  /vpn-furnizor                          pagina
+#   POST /api/vpn-provider-delete               furnizor=, confirmat=1: sterge contul acestui furnizor de pe receptor
+#   GET  /vpn-provider                          pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 si nu fac cereri pe internet: listele si configurarea merg
 # pe firul lucrarilor din Components/HdsVpn.py. Fisierul nu importa nimic din enigma2 la incarcare.
@@ -161,7 +161,7 @@ def rute(baza, resource, F=None, sesiune_cerere=None):
 		return {"result": False, "trebuie_cod": True, "message": _t(NEASOCIAT)}
 
 	class StareResource(baza):
-		"""GET /api/vpn-furnizor: numai citire."""
+		"""GET /api/vpn-provider: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -189,7 +189,7 @@ def rute(baza, resource, F=None, sesiune_cerere=None):
 		return type("Comanda", (_Comanda,), {"lucru": staticmethod(functie)})()
 
 	class PaginaResource(resource.Resource):
-		"""GET /vpn-furnizor: pagina."""
+		"""GET /vpn-provider: pagina."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -197,12 +197,12 @@ def rute(baza, resource, F=None, sesiune_cerere=None):
 			return poarta(request, pagina_text)
 
 	api = {
-		b"vpn-furnizor": StareResource(),
-		b"vpn-furnizor-tari": comanda(tari),
-		b"vpn-furnizor-configureaza": comanda(configureaza),
-		b"vpn-furnizor-sterge": comanda(sterge),
+		b"vpn-provider": StareResource(),
+		b"vpn-provider-countries": comanda(tari),
+		b"vpn-provider-configure": comanda(configureaza),
+		b"vpn-provider-delete": comanda(sterge),
 	}
-	return api, {b"vpn-furnizor": PaginaResource()}
+	return api, {b"vpn-provider": PaginaResource()}
 
 
 def _limba():
@@ -358,7 +358,7 @@ function arata(d){
     tari.unshift(["", d.tari ? TXT.alegeTara : TXT.seCitesc]);
     optiuni($("tara"), tari, tari.some(function(t){ return t[0] === alesTara; }) ? alesTara : "");
     arataServere(d);
-    if(!d.tari && !d.lucreaza && !CERUTE[d.furnizor] && d.asociat){ CERUTE[d.furnizor] = 1; trimite("/api/vpn-furnizor-tari", {furnizor: d.furnizor}); }
+    if(!d.tari && !d.lucreaza && !CERUTE[d.furnizor] && d.asociat){ CERUTE[d.furnizor] = 1; trimite("/api/vpn-provider-countries", {furnizor: d.furnizor}); }
   }
   if(d.nivel === "jeton"){ mesaj(TXT.numaiStarea); }
   if(!d.asociat){
@@ -393,7 +393,7 @@ function notaServere(){
   pune("notaServere", text);
 }
 function citeste(){
-  return cerere("/api/vpn-furnizor?furnizor=" + encodeURIComponent(ALES || "")).then(function(d){
+  return cerere("/api/vpn-provider?furnizor=" + encodeURIComponent(ALES || "")).then(function(d){
     if(d && d.result){ arata(d); } else { mesaj((d && d.message) || TXT.necitit, true); }
   }).catch(function(){ mesaj(TXT.nuRaspunde, true); });
 }
@@ -409,7 +409,7 @@ function trimite(cale, campuri){
 $("furnizor").addEventListener("change", function(){ ALES = this.value; $("tara").value = ""; mesaj(""); citeste(); });
 $("tara").addEventListener("change", notaServere);
 $("servere").addEventListener("change", function(){ if(D){ SERVERE[D.furnizor] = this.value; } notaServere(); });
-$("dinNou").addEventListener("click", function(){ if(ALES){ trimite("/api/vpn-furnizor-tari", {furnizor: ALES, din_nou: "1"}); } });
+$("dinNou").addEventListener("click", function(){ if(ALES){ trimite("/api/vpn-provider-countries", {furnizor: ALES, din_nou: "1"}); } });
 $("pune").addEventListener("click", function(){
   if(!D){ return; }
   var tara = $("tara").value;
@@ -419,12 +419,12 @@ $("pune").addEventListener("click", function(){
   if(D.fel_cont === "numar"){ c.numar = $("numar").value.trim(); }
   else { c.nume = $("nume").value.trim(); c.parola = $("parola").value; }
   if(!D.cont && !(c.numar || (c.nume && c.parola))){ mesaj(TXT.scrieContul, true); return; }
-  trimite("/api/vpn-furnizor-configureaza", c).then(function(r){
+  trimite("/api/vpn-provider-configure", c).then(function(r){
     if(r && r.result){ $("nume").value = ""; $("parola").value = ""; $("numar").value = ""; }
   });
 });
 $("sterge").addEventListener("click", function(){
-  if(D && confirm(TXT.intrebareSterge)){ trimite("/api/vpn-furnizor-sterge", {furnizor: D.furnizor, confirmat: "1"}); }
+  if(D && confirm(TXT.intrebareSterge)){ trimite("/api/vpn-provider-delete", {furnizor: D.furnizor, confirmat: "1"}); }
 });
 function planifica(){ setTimeout(function(){ citeste().then(planifica, planifica); }, (ASTEPT !== null || (D && D.lucreaza)) ? 800 : 2500); }
 citeste().then(planifica, planifica);

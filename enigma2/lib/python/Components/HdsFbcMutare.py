@@ -66,7 +66,8 @@ ESECURI_LA_PORNIRE = 3        # proba care nu poate porni pe A (canalul brut nu 
                               # pe o pornire, „nesigur” cu mesajul, ca omul sa nu ramana fara semnal si fara stire
 
 MUTAT, B_ARE_SEMNAL, NESIGUR, NU_E_CAZUL = "mutat", "b_are_semnal", "nesigur", "nu_e_cazul"
-FINALE = (MUTAT, B_ARE_SEMNAL, NESIGUR, NU_E_CAZUL)
+LEGAT_AUTO, FARA_CABLU = "legat_auto", "fara_cablu"
+FINALE = (MUTAT, B_ARE_SEMNAL, NESIGUR, NU_E_CAZUL, LEGAT_AUTO)
 CANDIDAT, LEGAT = "candidat", "legat"
 LEGATURI = ("equal", "loopthrough", "satposdepends")
 # valorile care tin de tunerul insusi, nu de antena: nu trec de pe B pe A
@@ -193,6 +194,27 @@ def poarta(a, b, cfg_de, altii):
 		if _unicable_legat(cfg) and _int(_valoare(cfg, "advanced.unicableconnectedTo")) == b:
 			return LEGAT
 	return CANDIDAT
+
+
+def poartaFaraCablu(a, b, cfg_de):
+	"""Doua radacini fizice: B egal cu A, A independent cu LNB universal. Nu schimba SCR sau demodulatoare interne."""
+	ca, cb = cfg_de(a), cfg_de(b)
+	if _valoare(cb, "configMode") != "equal" or _int(_valoare(cb, "connectedTo")) != a:
+		return False
+	mod = _valoare(ca, "configMode")
+	if mod == "simple":
+		return True
+	if mod != "advanced" or _unicable_legat(ca):
+		return False
+	try:
+		return not any(_valoare(lnb, "lof") == "unicable" for lnb in ca.advanced.lnb.values())
+	except AttributeError:
+		return False
+
+
+def text_legat(a, b):
+	return _("Tuner %(b)s could not receive the channel on its own input. It now uses the internal link to tuner %(a)s.") % {
+		"a": litera(a), "b": litera(b)}
 
 
 def cheie(a, b):
@@ -354,6 +376,13 @@ def de_judecat(scrie=False):
 			_jurnal("%s: nu e cazul (tunerul %s configurat sau %s neconfigurat)" % (k, litera(a), litera(b)))
 		elif fel is not None:
 			rez.append((a, b, fel))
+	# O configurare equal-to-A salvata inainte de corectia rutarii poate avea un singur cablu.
+	for b, a in perechi_inverse(nm.nim_slots):
+		k = cheie(a, b)
+		if (poartaFaraCablu(a, b, _cfg) and k not in _amanate and
+			semne.get(k, ("",))[0] not in (B_ARE_SEMNAL, LEGAT_AUTO) and
+			not any(x[:2] == (a, b) for x in rez)):
+			rez.append((a, b, FARA_CABLU))
 	if schimbat:
 		_scrie_semn(semne)
 	return rez
@@ -369,7 +398,13 @@ def stare_web(acum=None):
 		b, a = (_int(x) for x in k.split(">", 1))
 		if a is None or b is None:
 			continue
-		if rezultat == MUTAT and acum - (ora or 0) < ZILE_RAND_WEB * 86400:
+		if rezultat == LEGAT_AUTO:
+			try:
+				if _valoare(_cfg(b), "configMode") == "loopthrough" and _int(_valoare(_cfg(b), "connectedTo")) == a:
+					rez[b] = text_legat(a, b)
+			except Exception:
+				pass
+		elif rezultat == MUTAT and acum - (ora or 0) < ZILE_RAND_WEB * 86400:
 			rez[a] = text_mutat(a, b)
 		elif rezultat == NESIGUR:
 			try:
@@ -432,7 +467,7 @@ def _motiv_ocupat():
 	return motiv or ""
 
 
-def _clasa_proba():
+def _clasa_proba(fara_cablu=False):
 	from Components import HdsTunerB
 
 	class ProbaA(HdsTunerB.Proba):
@@ -443,6 +478,17 @@ def _clasa_proba():
 		def __init__(self, a, b, tp, ref, secunde, la_sfarsit):
 			HdsTunerB.Proba.__init__(self, 1, b, a, "equal", tp, (), la_sfarsit)
 			self.ref, self.secunde, self.slot_b = ref, secunde, b
+
+		def porneste(self):
+			if not fara_cablu:
+				return HdsTunerB.Proba.porneste(self)
+			# A ramane independent. A egal cu B ar face un ciclu cu B egal cu A.
+			from enigma import eTimer
+			self.ceas = eTimer()
+			self.ceas.callback.append(self._pas)
+			if not self._acord(self.b, self.t1):
+				return self._termina("cedat")
+			self._incepe_pas("b_t1", (self.b,))
 
 		def _incepe_pas(self, pas, sloturi):
 			HdsTunerB.Proba._incepe_pas(self, pas, sloturi)
@@ -567,13 +613,61 @@ def _muta(a, b):
 	return MUTAT, ""
 
 
-def _gata(a, b, fel, rezultat):
+def _leagaFaraCablu(a, b):
+	"""A a prins, B nu. Se schimba numai modul lui B, cu revenire la orice eroare."""
+	if not poartaFaraCablu(a, b, _cfg) or _motiv_ocupat():
+		return NESIGUR, "configurare schimbata sau receptor ocupat"
+	citire = citeste_canalul()
+	if citire is None or citire[0] or citire[1] != b:
+		return NESIGUR, "canal schimbat sau semnal revenit"
+	nm, nav, cb = _nm(), _nav(), _cfg(b)
+	ref = nav.getCurrentlyPlayingServiceReference()
+	inainte = _rand_tuner(b)
+	try:
+		nav.stopService()
+		cb.configMode.value = "loopthrough"
+		nm.sec.update()
+		from Components import HdsFbc
+		if not HdsFbc.ruteaza(nm.nim_slots, b, a):
+			raise RuntimeError("internal FBC route failed")
+		cb.configMode.save()
+		from Components.config import configfile
+		configfile.save()
+	except Exception as e:
+		cb.configMode.value = "equal"
+		cb.configMode.save()
+		try:
+			nm.sec.update()
+			from Components.config import configfile
+			configfile.save()
+		except Exception as revenire:
+			_jurnal_tuner("revenirea legaturii %s: %r" % (litera(b), revenire))
+		_reporneste(ref)
+		return NESIGUR, str(e)
+	_reporneste(ref)
+	_jurnal_tuner("tunerul %s fara semnal pe mufa lui, %s a prins: legat intern. Inainte: %s. Dupa: %s" % (
+		litera(b), litera(a), inainte, _rand_tuner(b)))
+	_arata(text_legat(a, b), 20)
+	return LEGAT_AUTO, ""
+
+
+def _gata(a, b, fel, rezultat, asteptat=None):
 	global _proba, _esecuri
 	_proba = None
 	_jurnal("proba tunerului %s cu setarile lui %s: %s" % (litera(a), litera(b), rezultat))
 	try:
 		if rezultat == "prins":
-			if fel == LEGAT:
+			if fel == FARA_CABLU:
+				if asteptat is not None and asteptat != (frunze_de_mutat(_cfg(a)), frunze_de_mutat(_cfg(b))):
+					_amana(a, b, "setarile schimbate in timpul probei")
+					_programeaza()
+					return
+				final, motiv = _leagaFaraCablu(a, b)
+				if final == LEGAT_AUTO:
+					_hotaraste(a, b, final, motiv)
+				else:
+					_amana(a, b, motiv)
+			elif fel == LEGAT:
 				_hotaraste(a, b, NESIGUR, "alt tuner e legat de %s" % litera(b))
 			else:
 				final, motiv = _muta(a, b)
@@ -581,7 +675,7 @@ def _gata(a, b, fel, rezultat):
 		elif rezultat == "b_prins":
 			_hotaraste(a, b, B_ARE_SEMNAL)
 		elif rezultat == "neprins":
-			if invers(a, b):
+			if fel == FARA_CABLU or invers(a, b):
 				_amana(a, b, "nici %s nu prinde" % litera(a))
 			else:
 				_hotaraste(a, b, NESIGUR, "nici %s nu prinde" % litera(a))
@@ -590,7 +684,7 @@ def _gata(a, b, fel, rezultat):
 			_esecuri += 1
 			_citiri.pop(cheie(a, b), None)
 			if _esecuri >= ESECURI_LA_PORNIRE:
-				if invers(a, b):
+				if fel == FARA_CABLU or invers(a, b):
 					_amana(a, b, "proba n-a putut porni pe %s" % litera(a))
 				else:
 					_hotaraste(a, b, NESIGUR, "proba n-a putut porni pe %s" % litera(a))
@@ -614,7 +708,9 @@ def _porneste_proba(a, b, fel, citire):
 		return False
 	secunde = PROBA_MOTOR_S if HdsTunerB.are_motor(_cfg(b)) else PROBA_S
 	_jurnal("proba: tunerul %s cu setarile lui %s, %d kHz, %d s" % (litera(a), litera(b), tp["frequency"], secunde))
-	_proba = _clasa_proba()(a, b, tp, ref, secunde, lambda rezultat: _gata(a, b, fel, rezultat))
+	clasa = _clasa_proba(fara_cablu=True) if fel == FARA_CABLU else _clasa_proba()
+	asteptat = (frunze_de_mutat(_cfg(a)), frunze_de_mutat(_cfg(b))) if fel == FARA_CABLU else None
+	_proba = clasa(a, b, tp, ref, secunde, lambda rezultat: _gata(a, b, fel, rezultat, asteptat))
 	_in_pornire = True
 	try:
 		_proba.porneste()

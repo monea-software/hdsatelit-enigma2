@@ -1313,12 +1313,13 @@ def _locuri_din_startup():
 
 
 def locuri_memorie(cale_mountinfo=CALE_MOUNTINFO, din_startup=None):
-	"""Partitiile memoriei de pe placa (/dev/mmcblk0pN) cu locurile altor imagini (subdosarele linuxrootfsN):
+	"""Partitiile memoriei de pe placa (/dev/mmcblk0pN) cu locurile altor imagini:
 	[{"dispozitiv", "fs", "baza", "monteaza", "subdosare", "acum"}]. Din randul lui / din mountinfo (campul root
 	/linuxrootfsN = rootsubdir: partitia radacinii) si din fisierele de pornire (_locuri_din_startup). "baza": unde se vede
 	toata partitia: o montare intreaga facuta deja de sistem (radacina flash la /boot la kexec), altfel DOSAR_MEMORIE, de
 	montat ("monteaza"). "acum": subdosarul locului pornit (numai pe partitia radacinii). Radacina montata intreaga ca /
-	(fara rootsubdir) nu intra: celelalte locuri ar fi chiar sub sistemul pornit."""
+	(fara rootsubdir) nu intra. Alte partitii intregi intra numai daca STARTUP le numeste explicit ca root;
+	o declaratie amestecata cu subdosare pastreaza numai cautarea subdosarelor."""
 	info = _montari_info(cale_mountinfo)
 	radacini = [x for x in info if x[1] == "/"]
 	if not radacini:
@@ -1326,9 +1327,19 @@ def locuri_memorie(cale_mountinfo=CALE_MOUNTINFO, din_startup=None):
 	camp_root, _p, _o, _fs, dev_rad = radacini[-1]
 	sub_acum = camp_root.strip("/")
 	perechi = [(dev_rad, None)] if sub_acum else []
+	intregi_startup = set()
+	cu_subdosar = set()
 	for dev, sub in (din_startup or _locuri_din_startup)():
 		if TIPAR_LOC_MEMORIE.match(sub or ""):
 			perechi.append((dev, sub))
+			cu_subdosar.add(dev)
+		elif sub == "" and TIPAR_PARTITIE_MEMORIE.match(dev or "") and dev != dev_rad:
+			intregi_startup.add(dev)
+	for dev in sorted(intregi_startup):
+		if dev in cu_subdosar:
+			_jurnal("memory slot mixed whole-root/subdirectory declaration: %s; whole-root ignored" % dev)
+		else:
+			perechi.append((dev, ""))
 	rez = []
 	pe_dispozitiv = {}
 	for dev, sub in perechi:
@@ -1342,6 +1353,8 @@ def locuri_memorie(cale_mountinfo=CALE_MOUNTINFO, din_startup=None):
 				"subdosare": [], "acum": sub_acum if dev == dev_rad else ""}
 			pe_dispozitiv[dev] = loc
 			rez.append(loc)
+		if sub == "":
+			pe_dispozitiv[dev]["intreg"] = True
 		if sub and sub not in pe_dispozitiv[dev]["subdosare"]:
 			pe_dispozitiv[dev]["subdosare"].append(sub)
 	return rez
@@ -1475,16 +1488,21 @@ def surse_memorie(termen, cautate=(), necitite=None, cale_mountinfo=CALE_MOUNTIN
 			if proprii is None:
 				proprii = _chei_proprii()
 			baza = loc["baza"]
-			try:
-				in_baza = [n for n in os.listdir(baza) if TIPAR_LOC_MEMORIE.match(n)]
-			except OSError:
-				in_baza = []
-			for sub in sorted(set(loc["subdosare"]) | set(in_baza), key=_numar_loc):
+			if loc.get("intreg"):
+				subdosare = [""]
+			else:
+				try:
+					in_baza = [n for n in os.listdir(baza) if TIPAR_LOC_MEMORIE.match(n)]
+				except OSError:
+					in_baza = []
+				subdosare = sorted(set(loc["subdosare"]) | set(in_baza), key=_numar_loc)
+			for sub in subdosare:
 				punct = os.path.join(baza, sub)
-				if sub == loc["acum"] or os.path.islink(punct) or not os.path.isdir(punct) or time.time() >= termen:
+				if (sub == loc["acum"] and not loc.get("intreg")) or os.path.islink(punct) or not os.path.isdir(punct) or time.time() >= termen:
 					continue
+				eticheta_loc = sub or posixpath.basename(dev)
 				sarite, cifre = [], {}
-				gasite = cauta_pe_mediu({"punct": punct, "dispozitiv": dev, "fel": "memorie", "eticheta": sub}, termen,
+				gasite = cauta_pe_mediu({"punct": punct, "dispozitiv": dev, "fel": "memorie", "eticheta": eticheta_loc}, termen,
 					necitite=sarite, proprii=proprii, stare=cifre)
 				_jurnal("locul %s din memorie (%s, %s): %d dosare citite, %d arhive cercetate, %d surse" % (sub, dev,
 					"montat numai pentru citit" if mem else baza, cifre.get("dosare", 0), cifre.get("arhive", 0),
@@ -2078,7 +2096,7 @@ def _litera_tuner(slot):
 	return chr(ord("A") + n) if 0 <= n < 26 else slot
 
 
-def chei_tuner_imagine(chei, toate=None, radacini=()):
+def chei_tuner_imagine(chei, toate=None, radacini=(), legate_fbc=()):
 	"""Cheile tunerelor din settings-ul altei imagini, aduse la forma acestei imagini. ({cheie: valoare}, note).
 	- unele imagini pun satelitul sub config.Nims.N.dvbs.* (cablul, terestrul, ATSC sub dvbc., dvbt., atsc.);
 	  imaginea și altele îl țin direct sub config.Nims.N. "dvbs." se scoate (cheia scrisă direct câștigă, dacă sunt
@@ -2119,6 +2137,7 @@ def chei_tuner_imagine(chei, toate=None, radacini=()):
 		return rez, note
 	single = cu_dvbs or any(k.startswith(SEMNE_SINGLE) for k in toate)
 	sloturi = {}
+	legate = {str(slot) for slot in legate_fbc}
 	for k in rez:
 		m = TIPAR_CHEIE_NIMS.match(k)
 		if m:
@@ -2126,6 +2145,10 @@ def chei_tuner_imagine(chei, toate=None, radacini=()):
 	for slot in sorted(sloturi, key=lambda s: int(s) if s.isdigit() else 999):
 		campuri = sloturi[slot]
 		if not campuri & set(CHEI_SATELIT):
+			continue
+		# A linked demodulator has no independent input. Leftover LNB keys
+		# cannot establish that an independent tuner was selected in the copy.
+		if slot in legate:
 			continue
 		cheie_mod = "config.Nims.%s.configMode" % slot
 		if cheie_mod not in rez:
@@ -2164,7 +2187,7 @@ def _citeste_settings(cale):
 	return toate
 
 
-def chei_setari_cu_note(cale, tunere, generale, radacini=()):
+def chei_setari_cu_note(cale, tunere, generale, radacini=(), legate_fbc=()):
 	"""({cheie: valoare}, note) din settings-ul sursei, numai cheile tunerelor (trecute prin chei_tuner_imagine).
 	Setările generale nu mai vin de aici, ci din lista albă HdsImportExtra.CHEI_SIGURE (_importa); `generale` a rămas
 	pentru apelanții vechi și nu mai adaugă nimic."""
@@ -2177,7 +2200,7 @@ def chei_setari_cu_note(cale, tunere, generale, radacini=()):
 		return chei, []
 	tuner = dict((k, v) for k, v in chei.items() if k.startswith(CHEI_TUNERE))
 	restul = dict((k, v) for k, v in chei.items() if not k.startswith(CHEI_TUNERE))
-	tuner, note = chei_tuner_imagine(tuner, toate, radacini)
+	tuner, note = chei_tuner_imagine(tuner, toate, radacini, legate_fbc)
 	restul.update(tuner)
 	return restul, note
 
@@ -2643,7 +2666,7 @@ def _importa(dosar, alegeri, dest, copie, setari, reincarca, text_setari, sursa=
 	cale_setari = _fisier_setari(dosar)
 	if (alegeri.get("tunere") or alegeri.get("generale")) and cale_setari:
 		chei, note_tunere = chei_setari_cu_note(cale_setari, alegeri.get("tunere"), False,
-			(context or {}).get("radacini_satelit", ()))
+			(context or {}).get("radacini_satelit", ()), (context or {}).get("legate_fbc", ()))
 		mesaje.extend(note_tunere)
 		rez["setari_antena"] = len(chei)
 		if alegeri.get("generale"):
@@ -2845,6 +2868,8 @@ def context_import(alegeri):
 			from Components.NimManager import nimmanager
 			context["radacini_satelit"] = tuple(t.slot for t in nimmanager.nim_slots
 				if t.isCompatible("DVB-S") and getattr(t, "fbc_role", 0) in (0, 1))
+			context["legate_fbc"] = tuple(t.slot for t in nimmanager.nim_slots
+				if t.isCompatible("DVB-S") and getattr(t, "fbc_role", 0) == 2)
 		except Exception as eroare:
 			_jurnal("topologia tunerelor: %s" % eroare.__class__.__name__)
 	if alegeri.get("generale"):

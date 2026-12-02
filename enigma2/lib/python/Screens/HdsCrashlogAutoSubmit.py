@@ -57,7 +57,7 @@ from Screens.MessageBox import MessageBox
 from .LogManager import HdsLogManagerViewLog
 
 # Logica (caile, cautarea, setarile config.plugins.crashlogautosubmit) e in Components/HdsJurnale.py, folosita si de
-# pagina web /jurnale-cadere (HdsWebControl/jurnale_sistem_web.py). CALE_PRINCIPALA e aceeasi cale ca in bsod.cpp.
+# pagina web /crash-logs (HdsWebControl/jurnale_sistem_web.py). CALE_PRINCIPALA e aceeasi cale ca in bsod.cpp.
 CALE_PRINCIPALA = HdsJurnale.CALE_PRINCIPALA
 
 # Numele EXACTE cerute de bsod.cpp, facute la incarcare, ca inainte (HdsJurnale.initConfigCadere verifica in

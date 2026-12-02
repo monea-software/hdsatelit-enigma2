@@ -81,7 +81,7 @@ MESAJ_SUB_ORIZONT = N_("Din locul antenei (%(loc)s), satelitul %(sat)s e sub ori
 MESAJ_DEPARTE = N_("Locul scris (%(scris)s) e departe de %(tara)s. Probabil emisfera (Nord sau Sud) ori partea față de Greenwich (Est sau Vest) e aleasă greșit. Salvez %(propus)s?")
 TEXT_NESTABILIT = N_("nestabilit")
 TEXT_MANA = N_("scris de mână")
-TEXT_MIGRARE = N_("din setările tunerului de dinainte")
+TEXT_MIGRARE = N_("from previous settings")
 
 
 def jurnal(text):
@@ -211,7 +211,7 @@ def _grade_():
 
 def textCoordonate(lat_mii, lon_mii, zecimale=2, cod=None):
 	"""„44,43 N, 26,11 E" in romana (V pentru vest, ca in Rotirea antenei), „44.43 N, 26.11 W" in engleza: literele si
-	separatorul zecimal ale limbii meniului, din Components/HdsGrade.py, ca pozitiile satelitilor si pagina /antena/locul.
+	separatorul zecimal ale limbii meniului, din Components/HdsGrade.py, ca pozitiile satelitilor si pagina /antenna/locul.
 	`cod` (limba, HdsGrade.limba()) se da o data pentru o lista lunga (LOC2: SUA are ~8.600 de locuri)"""
 	return _grade_().coordonate(int(lat_mii) / 1000.0, int(lon_mii) / 1000.0, zecimale, cod)
 
@@ -323,7 +323,7 @@ def numeTara(cod):
 # Toata lumea (LOC1, 26.11.2026; lme, Canada, LinuxSat 163972: "Canada & us are not even listed in the dish location
 # menu"): tabelul are acum fiecare tara cu orase in GeoNames (~245) si ~2900 de orase, deci listele se arata cu numele
 # tarii in limba meniului, in ordinea alfabetica a acelui nume, si se pot cauta dupa litere (Screens/HdsLocul.py,
-# HdsLoculAlegere; pagina /antena/locul).
+# HdsLoculAlegere; pagina /antenna/location).
 
 def _limbaMeniului():
 	try:

@@ -9,14 +9,14 @@
 # intre pagini, adresa paginii cu poze de pe site si paginile web ale ecranului. In plus fata de televizor: butonul
 # „Pagina ecranului de pe televizor” (pagina ecranului deschis acum pe televizor, cu aceleasi reguli ca tasta HELP).
 # Textele din jurul paginilor vin din datele ajutorului, in limba interfetei (13 limbi); sablonul paginii nu are niciun
-# text de ecran al lui (numai semnele __T_...__ si textele primite de la /api/ajutor), deci TEXTE_PAGINA e gol.
+# text de ecran al lui (numai semnele __T_...__ si textele primite de la /api/help), deci TEXTE_PAGINA e gol.
 #
 # Rute (poarta comuna a HdsJsonResource):
-#   GET /api/ajutor                    capitolele cu paginile lor, textele din jur, versiunea, limba paginilor
-#   GET /api/ajutor-pagina?p=<cheie>   o pagina („capitol/pagina”, ca adresa de pe site), cu titlurile paginilor legate
-#   GET /api/ajutor-cauta?q=<text>     paginile gasite (cel mult HdsAjutor.CAUTARE_MAXIM)
-#   GET /api/ajutor-ecran              cheia paginii ecranului de pe televizor ("" cand nu are)
-#   GET /ajutor                        pagina (adresa din menu.xml); #p=<cheie> deschide o pagina, #q=<text> cauta
+#   GET /api/help                    capitolele cu paginile lor, textele din jur, versiunea, limba paginilor
+#   GET /api/help-page?p=<cheie>   o pagina („capitol/pagina”, ca adresa de pe site), cu titlurile paginilor legate
+#   GET /api/help-search?q=<text>     paginile gasite (cel mult HdsAjutor.CAUTARE_MAXIM)
+#   GET /api/help-screen              cheia paginii ecranului de pe televizor ("" cand nu are)
+#   GET /help                        pagina (adresa din menu.xml); #p=<cheie> deschide o pagina, #q=<text> cauta
 #
 # FIRUL: render_GET ruleaza pe firul enigma2; o cerere citeste cel mult o pagina (cateva KB) sau textul de cautare al
 # unei limbi (~90 KB comprimat), fara nimic tinut in memorie. Fisierul nu importa nimic din enigma2 la incarcare:
@@ -73,7 +73,7 @@ def texte(A=None, limba=None):
 
 
 def stare(A=None):
-	"""GET /api/ajutor"""
+	"""GET /api/help"""
 	A = _a(A)
 	lb = _limba(A)
 	if not A.instalat():
@@ -97,7 +97,7 @@ def _index(A, cheie):
 
 
 def pagina_api(cheie, A=None):
-	"""GET /api/ajutor-pagina?p=<cheie>: ({...}, cod)"""
+	"""GET /api/help-page?p=<cheie>: ({...}, cod)"""
 	A = _a(A)
 	lb = _limba(A)
 	if not A.instalat():
@@ -119,7 +119,7 @@ def pagina_api(cheie, A=None):
 
 
 def cauta_api(text, A=None):
-	"""GET /api/ajutor-cauta?q=<text>"""
+	"""GET /api/help-search?q=<text>"""
 	A = _a(A)
 	lb = _limba(A)
 	text = (text or "")[:MAX_CAUTARE]
@@ -133,7 +133,7 @@ def cauta_api(text, A=None):
 
 
 def ecran_api(sesiune=None, A=None):
-	"""GET /api/ajutor-ecran: pagina ecranului de sus de pe televizor (aceleasi reguli ca tasta HELP)"""
+	"""GET /api/help-screen: pagina ecranului de sus de pe televizor (aceleasi reguli ca tasta HELP)"""
 	A = _a(A)
 	s = sesiune() if callable(sesiune) else sesiune
 	d = getattr(s, "current_dialog", None) if s is not None else None
@@ -187,8 +187,8 @@ def rute(baza, resource, sesiune=None, A=None):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"ajutor": StareResource(), b"ajutor-pagina": PaginaApiResource(), b"ajutor-cauta": CautaResource(),
-		b"ajutor-ecran": EcranResource()}, PaginaResource()
+	return {b"help": StareResource(), b"help-page": PaginaApiResource(), b"help-search": CautaResource(),
+		b"help-screen": EcranResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -215,7 +215,7 @@ def _e(text):
 def pagina_text(stil, config_pagina, limba="ro", A=None):
 	A = _a(A)
 	# titlul trece prin traducerea receptorului (msgid-ul „Ajutor” e in toate cele 13 limbi); celelalte texte le pune
-	# scriptul, din /api/ajutor (datele ajutorului, in limba interfetei)
+	# scriptul, din /api/help (datele ajutorului, in limba interfetei)
 	valori = {
 		"__STIL_COMUN__": stil,
 		"__LIMBA__": _e(limba or "ro"),
@@ -430,26 +430,26 @@ function urmeaza(){
   if(!DATE){ return; }
   var h = decodeURIComponent((location.hash || "").slice(1));
   if(h.indexOf("p=") === 0){
-    cerere("/api/ajutor-pagina?p=" + encodeURIComponent(h.slice(2))).then(function(d){
+    cerere("/api/help-page?p=" + encodeURIComponent(h.slice(2))).then(function(d){
       if(!d.result){ nota(d.message || T.pagina_lipsa); arata(""); return; }
       pagina(d);
     }).catch(function(){ nota(T.nu_raspunde); });
   } else if(h.indexOf("q=") === 0 && h.length > 2){
     var q = h.slice(2);
     if($("cauta").value !== q){ $("cauta").value = q; }
-    cerere("/api/ajutor-cauta?q=" + encodeURIComponent(q)).then(function(d){ rezultate(q, d); })
+    cerere("/api/help-search?q=" + encodeURIComponent(q)).then(function(d){ rezultate(q, d); })
       .catch(function(){ nota(T.nu_raspunde); });
   } else {
     cuprins();
   }
 }
 function porneste(){
-  cerere("/api/ajutor").then(function(d){
+  cerere("/api/help").then(function(d){
     T = d.texte || {};
     DATE = d;
     if(!d.instalat){
       nota(T.lipsa); $("cauta").hidden = true;
-      var a = el("a", "buton", T.actualizari); a.href = adresa("/actualizari");
+      var a = el("a", "buton", T.actualizari); a.href = adresa("/updates");
       $("pagina").textContent = ""; $("pagina").appendChild(a); arata("pagina");
       return;
     }
@@ -465,7 +465,7 @@ $("cauta").addEventListener("input", function(){
   amanare = setTimeout(function(){ location.hash = q ? "q=" + encodeURIComponent(q) : ""; }, 300);
 });
 $("ecranTv").addEventListener("click", function(){
-  cerere("/api/ajutor-ecran").then(function(d){
+  cerere("/api/help-screen").then(function(d){
     if(d.c){ location.hash = "p=" + d.c; } else { location.hash = ""; nota(T.fara_pagina); }
   }).catch(function(){ nota(T.nu_raspunde); });
 });
@@ -478,7 +478,7 @@ porneste();
 
 
 # ---------------------------------------------------------------- traducerea paginilor
-# Sablonul nu are niciun text de ecran al lui: toate vin din datele ajutorului (/api/ajutor, in limba interfetei).
+# Sablonul nu are niciun text de ecran al lui: toate vin din datele ajutorului (/api/help, in limba interfetei).
 def N_(text):
 	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire."""
 	return text

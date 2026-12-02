@@ -4,10 +4,9 @@
 #
 # HdsVentilator.py: ventilatorul receptorului si temperatura placii, scris de la zero (0.8.0, RW1).
 #
-# DIN FABRICA NU SE SCRIE NIMIC: „Automat” lasa ventilatorul in seama driverului si a microcontrolerului din fata, care il
-# regleaza singure dupa temperatura, la pornire, in standby si dupa repornire (asa face si imaginea producatorului pe
-# modelele de mai jos). Modulul nu scrie in /proc decat dupa ce omul alege altceva; la intoarcerea pe „Automat” pune la
-# loc exact valorile citite din driver inainte de prima scriere (VALORI_DRIVER, tinute in setari).
+# Default preserves the current driver values. The existence of control nodes does not prove
+# that a fan is fitted or that the driver regulates its temperature. Explicit changes retain
+# the original values until every restoration write succeeds.
 #
 # FAMILIILE, dupa nodurile pe care le face driverul (citite din modulele producatorilor, nu probate pe un receptor):
 # - „pwm”: /proc/stb/fp/fan_pwm si/sau fan_vlt, de obicei si fan_speed (turatia): Dreambox DM900/DM920 (fp_hwmon.ko),
@@ -41,9 +40,14 @@ NODURI_VU = ("/proc/stb/system/use_fan_timer", "/proc/stb/system/standby_fan_off
 SENZORI = "/proc/stb/sensors"
 TEMPERATURI_FP = ("/proc/stb/fp/temp_sensor_avs", "/proc/stb/fp/temp_sensor")
 TERMIC = "/sys/class/thermal"
+HWMON = "/sys/class/hwmon"
 
 MAXIM = "ff"
 _STANDBY_LEGAT = [False]
+
+
+class FanSettingError(OSError):
+	pass
 
 
 def _cale(cale):
@@ -65,7 +69,23 @@ def _citeste(cale):
 def _scrie(cale, text):
 	try:
 		with open(_cale(cale), "w") as f:
-			f.write(text)
+			if f.write(text) != len(text):
+				_jurnal("write-short: %s" % cale)
+				return False
+		citit = _citeste(cale)
+		if citit is None:
+			_jurnal("readback-unavailable: %s" % cale)
+			return False
+		if cale in (NOD_PWM, NOD_VLT):
+			try:
+				identic = int(citit, 16) == int(text, 16)
+			except ValueError:
+				identic = False
+		else:
+			identic = citit == text
+		if not identic:
+			_jurnal("readback-mismatch: %s requested=%s actual=%s" % (cale, text, citit))
+			return False
 		_jurnal("%s <- %s" % (cale, text))
 		return True
 	except (IOError, OSError) as e:
@@ -113,7 +133,7 @@ def alegeriMod():
 def alegeri(fam=None):
 	"""[(valoare, text)] pentru config.hds_ventilator.mod pe acest receptor; „auto” e mereu primul."""
 	fam = familie() if fam is None else fam
-	rez = [("auto", _t("Automat, după temperatură (din fabrică)"))]
+	rez = [("auto", _t("Keep driver settings (default)"))]
 	if fam == "pwm":
 		rez.append(("maxim", _t("Turație maximă")))
 	elif fam == "mod":
@@ -128,8 +148,9 @@ def turatie():
 	text = _citeste(NOD_TURATIE)
 	if not text:
 		return None
-	m = re.search(r"\d+", text)
-	return int(m.group(0)) if m else None
+	m = re.fullmatch(r"\s*(\d{1,10})\s*(?:rpm)?\s*", text, re.I)
+	valoare = int(m.group(1)) if m else None
+	return valoare if valoare is not None and valoare <= 100000 else None
 
 
 def _grade(text, impartitor=1):
@@ -137,7 +158,7 @@ def _grade(text, impartitor=1):
 		valoare = float(text.split()[0]) / impartitor
 	except (ValueError, IndexError, AttributeError):
 		return None
-	if valoare <= 0 or valoare > 150:
+	if not 0 < valoare <= 150:
 		return None
 	return int(round(valoare))
 
@@ -162,6 +183,21 @@ def temperaturi():
 			if g is not None:
 				rez.append((_t("Placa"), g))
 				break
+	# Some front-panel drivers expose their sensors only through the kernel hwmon ABI.
+	# Fixed sensor names keep enumeration bounded; unavailable readings remain unknown.
+	if not rez:
+		try:
+			dosare = sorted(d for d in os.listdir(_cale(HWMON)) if re.fullmatch(r"hwmon\d{1,4}", d))[:32]
+		except OSError:
+			dosare = []
+		for d in dosare:
+			baza = HWMON + "/" + d
+			for index in range(1, 33):
+				prefix = baza + "/temp%d" % index
+				g = _grade(_citeste(prefix + "_input"), 1000)
+				if g is not None:
+					nume = _citeste(prefix + "_label") or _citeste(baza + "/name") or d
+					rez.append((nume[:80], g))
 	try:
 		zone = sorted(z for z in os.listdir(_cale(TERMIC)) if z.startswith("thermal_zone"))
 	except OSError:
@@ -189,6 +225,13 @@ def stare():
 	fam = familie()
 	rez = {"familie": fam, "are": fam != "", "temperaturi": temperaturi(), "turatie": turatie(),
 		"driver": valoriDriver(), "alegeri": alegeri(fam), "mod": "auto"}
+	try:
+		maxim = int(rez["driver"].get("pwm", "0"), 16) == 255
+	except ValueError:
+		maxim = False
+	rez["turatie_neconfirmata"] = rez["turatie"] == 0 and maxim
+	if rez["turatie_neconfirmata"]:
+		rez["turatie"] = None
 	try:
 		rez["mod"] = _cfg().mod.value
 	except Exception:
@@ -220,10 +263,10 @@ def initConfig():
 		_jurnal("SystemInfo: %r" % (e,))
 
 
-def _tineMinteDriver(c):
+def _tineMinteDriver(c, valori=None):
 	if c.driver.value:
 		return
-	v = valoriDriver()
+	v = valoriDriver() if valori is None else valori
 	c.driver.value = ";".join("%s=%s" % (k, v[k]) for k in sorted(v))
 	c.driver.save()
 
@@ -245,37 +288,72 @@ def aplica(c=None):
 		tinute = _valoriTinute(c)
 		if not tinute:
 			return False
+		rezultate = []
 		for nume, cale in (("pwm", NOD_PWM), ("vlt", NOD_VLT), ("mod", NOD_MOD)):
-			if nume in tinute and _exista(cale):
-				_scrie(cale, tinute[nume])
+			if nume in tinute:
+				rezultate.append(_exista(cale) and _scrie(cale, tinute[nume]))
+		if not rezultate or not all(rezultate):
+			return False
 		c.driver.value = ""
 		c.driver.save()
 		return True
-	_tineMinteDriver(c)
+	# Nu schimba un nod pe care nu il putem pune la loc. Nodurile existente
+	# pot refuza citirea chiar daca celelalte valori sunt disponibile.
 	if mod == "maxim":
-		scris = False
+		noduri = [(nume, cale) for nume, cale in (("vlt", NOD_VLT), ("pwm", NOD_PWM)) if _exista(cale)]
+	else:
+		noduri = [("mod", NOD_MOD)]
+	valori = _valoriTinute(c) if c.driver.value else valoriDriver()
+	for nume, cale in noduri:
+		text = valori.get(nume, "")
+		try:
+			if nume in ("pwm", "vlt"):
+				bun = bool(text) and 0 <= int(text, 16) <= 255
+			else:
+				posibile = alegeriMod()
+				bun = bool(text) and (not posibile or text in posibile)
+		except (TypeError, ValueError):
+			bun = False
+		if not bun:
+			_jurnal("recovery-value-unavailable: %s; no control written" % cale)
+			return False
+	_tineMinteDriver(c, valori)
+	if not c.driver.value:
+		return False
+	if mod == "maxim":
+		rezultate = []
 		for cale in (NOD_VLT, NOD_PWM):
 			if _exista(cale):
-				scris = _scrie(cale, MAXIM) or scris
-		return scris
+				rezultate.append(_scrie(cale, MAXIM))
+		return bool(rezultate) and all(rezultate)
 	if mod == "pornit":
 		return _scrie(NOD_MOD, "on")
 	return False
 
 
 def seteaza(valoare, c=None, configfile=None):
-	"""Din ecran si din web: valoarea aleasa, salvata si aplicata pe loc. False cand nu e o alegere a receptorului."""
+	"""Apply first; a refused write keeps both the persisted mode and recovery values."""
 	c = c or _cfg()
-	if valoare not in [a[0] for a in alegeri()]:
+	alegerile = [a[0] for a in alegeri()]
+	if valoare not in alegerile:
 		return False
-	c.mod.value = valoare
-	c.mod.save()
-	aplica(c)
 	if configfile is None:
 		try:
 			from Components.config import configfile
 		except ImportError:
 			configfile = None
+	vechi = getattr(c.mod, "saved_value", None)
+	if vechi not in alegerile:
+		vechi = "auto"
+	restaurare = bool(c.driver.value)
+	c.mod.value = valoare
+	bun = aplica(c)
+	if not bun and not (valoare == "auto" and not restaurare):
+		c.mod.value = vechi
+		if configfile is not None:
+			configfile.save()
+		raise FanSettingError(_t("The fan setting could not be written. Previous driver values are kept for recovery."))
+	c.mod.save()
 	if configfile is not None:
 		configfile.save()
 	return True
@@ -308,9 +386,11 @@ def porneste(session=None):
 		c = _cfg()
 	except Exception:
 		return
-	if c.mod.value != "auto":
+	if c.mod.value != "auto" or getattr(getattr(c, "driver", None), "value", ""):
 		aplica(c)
-	if not _STANDBY_LEGAT[0] and areVentilator():
+	# Configurarea a detectat deja ventilatorul. Legatura nu citeste driverul;
+	# la iesirea din standby, modul auto nu scrie nimic nici fara ventilator.
+	if not _STANDBY_LEGAT[0]:
 		from Components.config import config
 		config.misc.standbyCounter.addNotifier(_laStandby, initial_call=False)
 		_STANDBY_LEGAT[0] = True

@@ -98,7 +98,7 @@ class Lucrare(object):
 			surse = self.surseConfigurate(date)
 			if not surse:
 				# din 0.3.2 descarcarea e in imagine (nu mai e plugin): setarile sunt la Descărcare subtitrări, in meniu
-				# si in interfata web (/descarcare-subtitrari)
+				# si in interfata web (/download-subtitles)
 				self._pune(faza="gata", eroare=True, mesaj=_t("Nicio sursă nu e pregătită. Scrie cheia sau contul unei "
 					"surse (OpenSubtitles, subs.ro, SubDL) la Descărcare subtitrări, în meniu sau în interfața web."))
 				return

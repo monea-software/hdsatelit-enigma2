@@ -8,7 +8,7 @@
 # deschidere ecranul cauta sloturile (Components/HdsJurnaleSloturi.py, prin tools/hds-raport.sh) si arata ce a gasit;
 # VERDE (sau OK) le pune pe stick si le trimite, intr-un singur raport, fara nicio alegere, si arata codul raportului
 # mare. ROSU inchide. Aceeasi pagina
-# in interfata web: /jurnale-sloturi (HdsWebControl/sloturi_web.py). Skinul HDSatelit are blocul lui
+# in interfata web: /logs-slots (HdsWebControl/sloturi_web.py). Skinul HDSatelit are blocul lui
 # (<screen name="HdsJurnaleSloturi">, cadrul comun HdsCadru1240); cel de aici e pentru celelalte skinuri.
 
 from .Screen import Screen

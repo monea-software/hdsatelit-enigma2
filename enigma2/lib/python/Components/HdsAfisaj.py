@@ -667,6 +667,8 @@ def valoareLumina(treapta, trepte):
 
 def disponibil(cale=None):
 	"""Receptorul are afisaj in fata (dispozitivul exista)."""
+	if cale is None and monocromDisponibil():
+		return True
 	if cale is None:
 		lcd = _lcdDuo2()
 		if lcd is not None:
@@ -694,8 +696,10 @@ def _lcdDuo2():
 
 
 def colorInfo():
+	if "info" in _COLOR:
+		return _COLOR["info"]
 	try:
-		from Components.HdsAfisajColor import detecteaza
+		from Components.HdsAfisajDetectie import detecteaza
 	except ImportError:
 		return None
 	if "info" not in _COLOR:
@@ -769,6 +773,26 @@ def alegeriColorAnimatii():
 def alegeriControlAfisaj():
 	return [("auto", _("Automat")),
 		("extern", _("Pluginul sau tema de afisaj"))]
+
+
+def monocromDisponibil():
+	try:
+		import skin
+		return skin.afisajMonocromDisponibil()
+	except Exception:
+		return False
+
+
+def alegeriMonocrom():
+	return [("nu", _("Nu")), ("da", _("Da"))]
+
+
+def monocromAles():
+	try:
+		import skin
+		return "da" if skin.config.skin.hds_mono.value else "nu"
+	except Exception:
+		return "nu"
 
 
 def alegeriTemaAfisaj():
@@ -942,12 +966,16 @@ def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozita
 		noapte_de_la=None, noapte_pana_la=None, text=None, functionare=None, oras=None, personaj=None, personaj_ritm=None,
 		personaj_noaptea=None, color_live=None, color_picon=None,
 		color_bara=None, color_animatii=None,
-		control_afisaj=None, tema_afisaj=None, leduri=None, color_tema=None):
+		control_afisaj=None, tema_afisaj=None, leduri=None, color_tema=None, mono_hds=None):
 	"""Schimba, salveaza si aplica pe loc (ecranul si pagina web). Intoarce (reusit, mesaj); o valoare straina nu
 	schimba nimic. `tema_afisaj` e valoarea listei „Tema afișajului”: fisierul temei de afisaj, cu „#tema” la temele
 	noastre mari (aplicate pe loc); numai o tema din afara (alt fisier) cere repornirea interfetei."""
 	from Components.config import configfile
 	c = _cfg()
+	if mono_hds is not None and mono_hds not in ("da", "nu"):
+		return False, _("Valoarea „%s” nu se poate alege aici.") % str(mono_hds)[:20]
+	if mono_hds == "da" and not monocromDisponibil():
+		return False, _("Receptorul acesta nu are afișaj în față.")
 	if tema_afisaj is not None and tema_afisaj not in dict(alegeriTemaAfisaj()):
 		return False, _("Tema de afisaj nu exista.")
 	tema_fisier, repornire = None, False
@@ -1019,6 +1047,11 @@ def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozita
 		el = getattr(c, cheie)
 		el.value = v
 		el.save()
+	if mono_hds is not None:
+		import skin
+		repornire = repornire or (skin.config.skin.hds_mono.value != (mono_hds == "da"))
+		skin.config.skin.hds_mono.value = mono_hds == "da"
+		skin.config.skin.hds_mono.save()
 	configfile.save()
 	leduri_ok = aplicaLeduri(forteaza=leduri is not None)
 	if _afisaj is None:
@@ -2115,7 +2148,8 @@ def porneste(session):
 		legaLedInAsteptare()
 	except Exception as e:
 		_jurnal("ledul in asteptare: %r" % (e,))
-	if _afisaj is not None or not disponibil():
+	if _afisaj is not None or not disponibil() or monocromDisponibil():
+		# Panoul bitmap este scris numai de desktopul LCD, niciodata cu textul celor patru cifre.
 		return
 	info = colorInfo()
 	if info is not None:
@@ -2253,6 +2287,8 @@ def stare():
 		"control_afisaj": c.control_afisaj.value,
 		"compatibilitate": compat,
 		"tema_afisaj": temaAfisajAleasa(),
+		"mono_disponibil": monocromDisponibil(),
+		"mono_hds": monocromAles(),
 		"masti": list(masti),
 		"desen": L.desenText(masti),
 		"text": text,
@@ -2288,3 +2324,11 @@ def stare():
 		"minutar_text": textMinutar(),
 		"cronometru_text": textCronometru(),
 	}
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['initConfig', '_scrieNod'])

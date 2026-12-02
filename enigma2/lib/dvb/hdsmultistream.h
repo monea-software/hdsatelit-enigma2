@@ -15,7 +15,8 @@
  *
  * Ce primeste driverul:
  *   - pana la DVB API 5.10 o singura proprietate, DTV_STREAM_ID = ISI | Gold << 8 | mod << 26. Modul trimis e mereu
- *     Gold (1): driverul tunerului u57 nu reinitializeaza secventa cand primeste Root cu ISI 0. Valoarea
+ *     Gold (1), cu exceptia alternativei Root native pentru profilul SIS/45308X de mai jos: driverul tunerului u57
+ *     nu reinitializeaza secventa cand primeste Root cu ISI 0. Valoarea
  *     0xFFFFFFFF inseamna „fara filtru si fara PLS" (pe unele drivere si 0; pe Dreambox DM820 0 e „fluxul 0, PLS
  *     Root 0", o secventa care nu prinde nimic), deci cu PLS si fara ISI se trimite ISI 0 (cu modul Gold pus, valoarea
  *     nu poate fi 0);
@@ -38,6 +39,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 
 namespace hdsms
 {
@@ -207,6 +209,63 @@ namespace hdsms
 	{
 		int isi = isiNormalizat(is_id);
 		return isi == ISI_FARA_FILTRU ? 0xFFFFFFFFU : (uint32_t)isi;
+	}
+
+	/* 30W 11329,5 H: TS cu o singura intrare, nu MIS sau T2-MI. Listele mai vechi au pus un ISI fictiv.
+	   Se recunoaste si frecventa rotunjita din meniul manual, dar nu purtatorii vecini sau alta rata. */
+	template<class Sat> inline bool purtatoarePlsSis(const Sat &p)
+	{
+		return (p.orbital_position == 3300 || p.orbital_position == -300) && p.polarisation == 0 &&
+			p.frequency >= 11328500 && p.frequency <= 11331000 &&
+			p.symbol_rate >= 9138000 && p.symbol_rate <= 9144000 && p.t2mi_plp_id < 0;
+	}
+
+	template<class Sat> inline bool completeazaPlsSis(Sat &p)
+	{
+		if (!purtatoarePlsSis(p))
+			return false;
+		const int gold = codGold(p.pls_mode, p.pls_code);
+		if (gold != 0 && gold != 174526)
+			return false;  /* o secventa explicita diferita ramane a utilizatorului */
+		p.is_id = ISI_FARA_FILTRU;
+		p.system = 1;
+		if (gold == 0)
+		{
+			p.pls_mode = MOD_GOLD;
+			p.pls_code = 174526;
+		}
+		return true;
+	}
+
+	template<class Sat> inline bool rootNativPlsSis(const Sat &p, const char *descriere, int api)
+	{
+		return api > 0 && api < API_PLS_SEPARAT && descriere && strstr(descriere, "Vuplus") &&
+			strstr(descriere, "45308X") && purtatoarePlsSis(p) && codGold(p.pls_mode, p.pls_code) == 174526;
+	}
+
+	/* Doar profilul de compatibilitate ales de frontend poate trimite Root nativ pe API-ul vechi.
+	   Restul tunerelor pastreaza conversia in Gold, inclusiv secventa implicita. */
+	inline uint32_t streamIdCompatibil(int is_id, int pls_mode, int pls_code, bool root_nativ)
+	{
+		if (root_nativ && pls_mode == MOD_ROOT && pls_code > 1 && pls_code <= PLS_MASCA)
+		{
+			const int isi = isiNormalizat(is_id);
+			return (uint32_t)(isi < 0 ? 0 : isi) | ((uint32_t)pls_code << 8);
+		}
+		return streamIdImpachetat(is_id, pls_mode, pls_code);
+	}
+
+	/* O singura alternativa, numai dupa lipsa ambelor tabele. Root-ul marcheaza alternativa deja incercata;
+	   acelasi cod se salveaza in lamedb numai daca scanarea citeste servicii. */
+	template<class Sat> inline bool reiaPlsSis(Sat &p, bool root_nativ, bool pat, bool sdt)
+	{
+		if (!root_nativ || pat || sdt || !purtatoarePlsSis(p) || p.pls_mode == MOD_ROOT ||
+			codGold(p.pls_mode, p.pls_code) != 174526)
+			return false;
+		p.is_id = ISI_FARA_FILTRU;
+		p.pls_mode = MOD_ROOT;
+		p.pls_code = 242965;
+		return true;
 	}
 
 	/* versiunea DVB API citita din frontend (major << 8 | minor); 0 = necitita, se ia forma veche */

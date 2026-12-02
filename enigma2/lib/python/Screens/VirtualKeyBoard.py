@@ -47,12 +47,13 @@ def antetPesteCamp(antet, camp):
 
 
 def _dinTastatura():
-	"""Ultima tasta a venit de la o tastatura adevarata (Components/HdsTastaturaUsb.py); fara modul, False."""
+	"""Citeste starea nativa deja incarcata, fara import de pe disc la desenarea tastaturii."""
 	try:
-		from Components.HdsTastaturaUsb import dinTastatura
-	except ImportError:
+		from enigma import eRCMapper
+		mapper = eRCMapper.getInstance()
+		return bool(mapper is not None and hasattr(mapper, "lastKeyFromKeyboard") and mapper.lastKeyFromKeyboard())
+	except Exception:
 		return False
-	return dinTastatura()
 
 
 class VirtualKeyBoardList(MenuList):
@@ -237,14 +238,19 @@ class VirtualKeyBoard(Screen):
 		
 		self["country"] = StaticText("")
 		self["key_green"] = StaticText(_("Confirm"))
+		self["key_red"] = StaticText(_("Șterge"))
+		self["key_blue"] = StaticText("")
 		self["key_yellow"] = StaticText("")
 		self["language"] = Label("")
+		self["locale"] = Label("")
 		self["header"] = Label(title)
+		self["prompt"] = Label(title)
 		# HDSatelit: campul pe un rand; cand textul nu mai incape, se vede coada lui, ce scrii acum
 		# (Components/HdsCampText.py)
 		self["text"] = CampText(self.text)
 		self["list"] = VirtualKeyBoardList([])
-		
+		self._hdsNumeTemeStraine(title)
+
 		self["actions"] = ActionMap(["OkCancelActions", "WizardActions", "ColorActions", "KeyboardInputActions", "InputBoxActions", "InputAsciiActions", "MenuActions"],
 			{
 				"gotAsciiCode": self.keyGotAscii,
@@ -480,6 +486,26 @@ class VirtualKeyBoard(Screen):
 			self.punModTastatura(False)
 		return True
 	
+	def _hdsNumeTemeStraine(self, title):
+		"""Temele scrise pentru celelalte imagini (OE-Alliance) asaza pe tastatura si prompt, mode, locale (Label) si
+		key_red, key_blue (StaticText). Fara ele tastatura temei era refuzata („component 'prompt' not found”) si sub tema
+		omului se vedea tastatura noastra. Numai sub o tema straina (HdsNumeStandard), cu datele noastre: prompt = titlul,
+		locale = limba tastaturii, key_red = ce face rosu aici (sterge ultima litera); mode si key_blue goale (nu avem
+		suprascriere, albastrul nu face nimic)."""
+		try:
+			from Components.HdsNumeStandard import adauga
+			adauga(self, "prompt", lambda: Label(title))
+			adauga(self, "mode", lambda: Label(""))
+			adauga(self, "locale", lambda: Label(""))
+			adauga(self, "key_red", lambda: StaticText(_("Delete")))
+			adauga(self, "key_blue", lambda: StaticText(""))
+		except Exception as e:
+			print("[VirtualKeyBoard] numele temelor straine: %r" % (e,))
+
+	def _hdsLocale(self):
+		if "locale" in self:
+			self["locale"].setText(self.lang or "")
+
 	def switchLang(self):
 		self.lang = self.nextLang
 		self.setLang()
@@ -490,7 +516,7 @@ class VirtualKeyBoard(Screen):
 	def setLang(self):
 		# Codurile scurte si cele cu cratima folosesc aceeasi asezare ca limba completa.
 		cod = (self.lang or "en_EN").replace('-', '_').split('_', 1)[0].lower()
-		self.lang = {"ar": "ar_AE", "de": "de_DE", "es": "es_ES", "fi": "fi_FI", "sv": "sv_SE",
+		self.lang = {"pl": "pl_PL", "ar": "ar_AE", "de": "de_DE", "es": "es_ES", "fi": "fi_FI", "sv": "sv_SE",
 			"sk": "sk_SK", "cs": "cs_CZ", "uk": "uk_UA", "ru": "ru_RU", "ro": "ro_RO", "fr": "fr_FR"}.get(cod, "en_EN")
 		if self.lang.replace('-', '_').split('_', 1)[0].lower() == 'ar':
 			self.lang = 'ar_AE'
@@ -641,6 +667,23 @@ class VirtualKeyBoard(Screen):
 				["Ф", "Ы", "В", "А", "П", "Р", "О", "Л", "Д", "Ж", "Э", "Ё"],
 				["Я", "Ч", "С", "М", "И", "Т", "Ь", "Б", "Ю", "/", "+", "CLEAR"],
 				["SHIFT", "SPACE", "'", "=", "\\", "OK"]]
+			self.nextLang = 'pl_PL'
+		elif self.lang == 'pl_PL':
+			# AS284: QWERTY z polskimi literami, male i wielkie.
+			self.keys_list = [
+				['EXIT', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'BACKSPACE'],
+				['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '\u0105', '\u0107'],
+				['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '\u0119', '\u0142', '\u0144'],
+				['z', 'x', 'c', 'v', 'b', 'n', 'm', '\xf3', '\u015b', '\u017a', '\u017c', 'CLEAR'],
+				['SHIFT', 'SPACE', '@', '.', '-', '_', '/', ':', ',', 'OK'],
+			]
+			self.shiftkeys_list = [
+				['EXIT', '!', '"', '#', '$', '%', '&', '*', '(', ')', '=', 'BACKSPACE'],
+				['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '\u0104', '\u0106'],
+				['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', '\u0118', '\u0141', '\u0143'],
+				['Z', 'X', 'C', 'V', 'B', 'N', 'M', '\xd3', '\u015a', '\u0179', '\u017b', 'CLEAR'],
+				['SHIFT', 'SPACE', '?', '+', '[', ']', '{', '}', '\\', 'OK'],
+			]
 			self.nextLang = 'ro_RO'
 		elif self.lang == 'ro_RO':
 			# HDSatelit: tastatura romaneasca (QWERTY, cu a, i, a cu caciula, s si t cu virgula dedesubt), tot 5 randuri de
@@ -676,9 +719,11 @@ class VirtualKeyBoard(Screen):
 		self["country"].setText(self.lang)
 		nume = {"en_EN": _("English"), "de_DE": _("German"), "es_ES": _("Spanish"), "fi_FI": _("Finnish"),
 			"sv_SE": _("Swedish"), "sk_SK": _("Slovakian"), "cs_CZ": _("Czech"), "uk_UA": _("Ukrainian"),
-			"ru_RU": _("Russian"), "ro_RO": _("Romanian"), "ar_AE": _("Arabic"), "fr_FR": _("French")}[self.lang]
+			"ru_RU": _("Russian"), "ro_RO": _("Romanian"), "ar_AE": _("Arabic"), "fr_FR": _("French"), "pl_PL": "Polski"}[self.lang]
 		self["language"].setText(nume)
+		self["locale"].setText(nume)
 		self["key_yellow"].setText(nume)
+		self._hdsLocale()
 		if hasattr(self["text"], "setRtl"):
 			self["text"].setRtl(self.lang == 'ar_AE')
 		self.max_key=47+len(self.keys_list[4])

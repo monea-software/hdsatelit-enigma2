@@ -56,9 +56,11 @@ struct gDesenNetezit
 	/* numai dreptunghi: colturile rotunjite (1 stanga sus, 2 dreapta sus, 4 stanga jos, 8 dreapta jos, ca RADIUS_* din
 	   ewidget.h); celelalte raman drepte. 15 = toate, ca inainte. */
 	int colturi;
+	/* Zero length keeps the gradient relative to the shape. Otherwise use this independent interval. */
+	float gradient_lungime, gradient_decalaj;
 
 	gDesenNetezit(): forma(0), x0(0), y0(0), x1(0), y1(0), raza(0), grosime(0), start(0), unghi_arc(0),
-		capete_rotunde(1), gradient_vertical(0), culoare_pictor(0), colturi(15)
+		capete_rotunde(1), gradient_vertical(0), culoare_pictor(0), colturi(15), gradient_lungime(0), gradient_decalaj(0)
 	{
 	}
 };

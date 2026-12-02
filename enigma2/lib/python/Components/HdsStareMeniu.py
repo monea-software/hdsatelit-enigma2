@@ -88,8 +88,8 @@ def textNod(nod, traducere=None, text=None):
 
 
 # ------------------------------------------------------------------ interfata web
-# Paginile web scrise in romana (subsolul panoului si al lui /ecrane) primesc acelasi semn ca intrarea de pe
-# televizor care are pagina aceea (atributul web= din menu.xml); pagina /accel primeste semnul randului din setup.xml.
+# Paginile web scrise in romana (subsolul panoului si al lui /screens) primesc acelasi semn ca intrarea de pe
+# televizor care are pagina aceea (atributul web= din menu.xml); pagina /acceleration primeste semnul randului din setup.xml.
 # Fisierele se citesc o data si se recitesc numai cand se schimba (menu.xml ~30 KB, setup.xml ~20 KB).
 
 import os as _os

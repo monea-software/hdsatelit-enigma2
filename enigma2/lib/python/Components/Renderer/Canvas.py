@@ -24,6 +24,7 @@ class Canvas(Renderer):
 		if list[0] != self.sequence:
 			self.sequence = list[0]
 			self.draw_count = 0
+			self.instance.clear(gRGB(0xff000000))
 
 		self.draw(list[1][self.draw_count:])
 		self.draw_count = len(list[1])
@@ -63,5 +64,6 @@ class Canvas(Renderer):
 		for (attrib, value) in self.skinAttributes:
 			if attrib == "size":
 				self.instance.setSize(parseSize(value))
+				self.instance.clear(gRGB(0xff000000))
 
 		self.pull_updates()

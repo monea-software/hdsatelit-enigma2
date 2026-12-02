@@ -54,7 +54,7 @@ class eDVBScan: public sigc::trackable, public iObject
 	RESULT startFilter();	
 	enum { readyPAT=1, readySDT=2, readyNIT=4, readyBAT=8,
 	       validPAT=16, validSDT=32, validNIT=64, validBAT=128,
-	       /* HDSatelit (0.8.0): VCT-ul ATSC; in m_ready_all numai dupa o sectiune PSIP buna (lib/dvb/hdsvct.h) */
+	       /* VCT citit in paralel; ragaz scurt dupa tabelele obisnuite, daca inca lipseste */
 	       readyVCT=256, validVCT=512};
 
 		/* scan state variables */
@@ -86,6 +86,7 @@ class eDVBScan: public sigc::trackable, public iObject
 
 	std::list<ePtr<iDVBFrontendParameters> > m_ch_toScan, m_ch_scanned, m_ch_unavailable;
 	ePtr<iDVBFrontendParameters> m_ch_current;
+	bool m_hds_reincercat = false;
 	eDVBChannelID m_chid_current;
 	eTransportStreamID m_pat_tsid;
 
@@ -111,8 +112,8 @@ class eDVBScan: public sigc::trackable, public iObject
 	void hdsSatelitDinNit(SatelliteDeliverySystemDescriptor &d, eOriginalNetworkID onid, eTransportStreamID tsid,
 		bool s2_gasit, int s2_isi, int s2_gold, bool alta_retea);
 	/* HDSatelit (0.8.0, lib/dvb/hdsvct.h): numele canalelor din VCT-ul ATSC (TVCT/CVCT, PID 0x1FFB), numai la cautarea pornita
-	   cu start(), nu la actualizarea listei din fundal de la zap. Cititorul brut porneste odata cu PAT-ul; VCT-ul se asteapta
-	   numai dupa o sectiune PSIP buna, cel mult hdsvct::RAGAZ_MS de la ea. */
+	   cu start(), nu la actualizarea listei din fundal de la zap. Cititorul brut porneste odata cu PAT-ul; VCT-ul lipsa se
+	   asteapta cel mult hdsvct::RAGAZ_MS dupa celelalte tabele si PMT-uri. */
 	bool m_hds_cautare;
 	ePtr<iDVBSectionReader> m_hds_psip;
 	long long m_hds_psip_t0; /* cand a pornit cititorul (hdsjurnal::monotonMs), pentru ora sectiunilor */
@@ -126,6 +127,7 @@ class eDVBScan: public sigc::trackable, public iObject
 	void hdsOpresteVct();
 	void hdsSectiunePsip(const __u8 *data);
 	void hdsVctPlafon();
+	bool hdsAsteaptaVct();
 	const hdsvct::Canal *hdsCanalVct(int sid);
 	void hdsNumeleDinVct();
 	/* HDSatelit (0.8.0): NIT-ul altor retele (0x41) la cautarea in retea pe satelit: cules fara asteptare (cititor brut,
@@ -150,8 +152,11 @@ class eDVBScan: public sigc::trackable, public iObject
 	void hdsParametriNitAlt(iDVBChannelList *db);
 	/* HDSatelit (0.8.0, lib/dvb/hdsscanreguli.h): acelasi TSID si ONID pe doua transpondere prinse in aceeasi cautare
 	   (namespace-ul cu frecventa numai pentru al doilea) si, la sfarsit, ns_orb pentru cel pe care lista il avea deja */
-	eDVBNamespace hdsNamespaceLaColiziune(eDVBNamespace ns, eOriginalNetworkID onid, eTransportStreamID tsid,
+	bool hdsNamespaceLaColiziune(eDVBNamespace &ns, eOriginalNetworkID onid, eTransportStreamID tsid,
 		unsigned long hash);
+	bool hdsNamespaceFrecventa(const eDVBChannelID &orb, iDVBFrontendParameters *parametri, unsigned long hash,
+		iDVBChannelList *db, eDVBNamespace &ales, bool &in_lista, const eDVBChannelID *elibereaza=0) const;
+	bool m_hds_namespace_epuizat; /* salvarea se abandoneaza intreaga, inclusiv scanRemoveServices */
 	std::map<eDVBChannelID, std::list<eDVBChannelID> > m_hds_coliziuni; /* (ns_orb, tsid, onid) -> ceilalti, pe ns_frecventa */
 	std::map<eDVBChannelID, std::string> m_hds_continut; /* serviciile din SDT ale fiecarui transponder prins (SID si nume) */
 	std::string hdsContinutSdt();
@@ -168,6 +173,8 @@ class eDVBScan: public sigc::trackable, public iObject
 	ePyObject m_additional_tsid_onid_check_func;
 	bool m_show_add_tsid_onid_check_failed_msg;
 public:
+	/* A completed scan can retain its result while releasing the tuner for another pass. */
+	void releaseResources();
 	eDVBScan(iDVBChannel *channel, bool usePAT=true, bool debug=true );
 	~eDVBScan();
 

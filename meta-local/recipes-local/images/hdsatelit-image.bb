@@ -6,6 +6,25 @@ PV = "0.8.0"
 
 # hdsatelit-nume-local: numele hdsatelit.local in reteaua de acasa (avahi-publish), pe langa numele receptorului
 IMAGE_INSTALL = "hdsatelit-base hdsatelit-ssh hdsatelit-nume-local"
+
+# Tunerul Xbox trebuie sa porneasca fara o instalare manuala dupa prima pornire.
+# Pachetul gol sau o recomandare pierduta nu sunt dovada ca driverul e in rootfs.
+ROOTFS_POSTPROCESS_COMMAND += "hds_verifica_tunere_usb "
+python hds_verifica_tunere_usb() {
+    import pathlib
+    if d.getVar('HDS_XBOX_DISPONIBIL') != '1':
+        return
+    root = pathlib.Path(d.getVar('IMAGE_ROOTFS'))
+    modules = ['dvb-usb-dib0700', 'mn88472', 'dvb-usb-dvbsky',
+               'dib0070', 'dib0090', 'dib3000mc', 'dib7000m', 'dib7000p', 'dibx000_common']
+    if d.getVar('MACHINE') in d.getVar('HDS_XBOX_TDA_MODUL').split():
+        modules.append('tda18250')
+    missing = [name + '.ko' for name in modules if not list((root / 'lib/modules').glob('**/' + name + '.ko*'))]
+    missing += [name for name in ('dvb-usb-dib0700-1.20.fw', 'dvb-demod-mn88472-02.fw')
+                if not (root / 'lib/firmware' / name).is_file()]
+    if missing:
+        bb.fatal('Xbox USB: lipsesc din imagine: ' + ', '.join(missing))
+}
 # Completarile in imagine (0.7.5, HDS_COMPLETARI_IN_IMAGINE si HDS_COMPLETARI_PACHETE din conf/distro/hdsatelit.conf; Eduard
 # 13.11.2026 11:44): limbile din feed, recunoasterea textului si driverele USB din feed, pe masinile unde incap
 def hds_completari_in_imagine(d):
@@ -40,17 +59,17 @@ IMAGE_FEATURES += "package-management"
 BAD_RECOMMENDATIONS += "busybox-telnetd busybox-inetd"
 
 # VPN si exFAT (hdsatelit-base): recomandarile care nu intra. wireguard-tools recomanda modulul WireGuard din afara
-# nucleului (nucleul il are deja) si openresolv (ecranul VPN scrie singur DNS-ul); libfuse2 recomanda utilitarele FUSE,
+# nucleului (nucleul il are deja) si suportul DNS openresolv; libfuse2 recomanda utilitarele FUSE,
 # intre ele fusermount cu setuid (montarea exFAT se face ca root, prin mount.exfat-fuse).
 # BAD_RECOMMENDATIONS se potriveste numai pe numele adevarat al pachetului, nu pe ce ofera el (Provides): modulul
 # WireGuard din afara nucleului e in pachetul kernel-module-wireguard-4.4.35 (Provides: kernel-module-wireguard), deci
 # numele cu versiunea nucleului il tine afara (nucleul 4.4.35 are WireGuard inauntru: modules.builtin are
 # kernel/net/wireguard/wireguard.ko).
-BAD_RECOMMENDATIONS += "kernel-module-wireguard kernel-module-wireguard-4.4.35 wireguard-module openresolv fuse-utils libulockmgr"
+BAD_RECOMMENDATIONS += "kernel-module-wireguard kernel-module-wireguard-4.4.35 wireguard-module fuse-utils libulockmgr"
 # Primul Amiko Viper 4K (V10, masina viper4k, lotul imagine-060-v10): nucleul lui (linux-amiko 4.4.35, defconfig
 # viper4k) NU are WireGuard inauntru (fara CONFIG_WIREGUARD; V20 il are =y), deci acolo modulul din afara nucleului
 # (wireguard-module, pachetul kernel-module-wireguard, recomandat de wireguard-tools prin bbappend-ul OE-Alliance) intra
-# in imagine, iar ecranul VPN il gaseste sub /lib/modules (Components/HdsVpn.py, de la 0.6.3). openresolv ramane afara.
+# in imagine, iar ecranul VPN il gaseste sub /lib/modules (Components/HdsVpn.py, de la 0.6.3). openresolv intra pe toate modelele.
 # Numai pe viper4k: pe celelalte masini lista de mai sus ramane neschimbata.
 BAD_RECOMMENDATIONS:remove:viper4k = "kernel-module-wireguard kernel-module-wireguard-4.4.35 wireguard-module"
 # Octagon SF8008 (masina sf8008, lotul imagine-060-sf8008): nucleul lui (linux-octagon 4.4.35, defconfig sf8008) NU are
@@ -150,6 +169,10 @@ export IMAGE_BASENAME = "hdsatelit-image"
 inherit hds-zgemma-nand
 inherit image
 inherit hds-usb-image
+HDS_SMOKE_TOOL := "${THISDIR}/../../files/hds-smoke-gate.py"
+inherit hds-smoke
+HDS_VENDOR_TOOL := "${THISDIR}/../../files/hds-vendor-gate.py"
+inherit hds-vendor
 
 # Completarile in imagine (0.7.5, 13.11.2026; STADIU-CPL.md): radacina creste cu 78-87 MiB (SF8008 0.7.4: 497,9 + 78,1 MiB).
 # Clasele HiSilicon ale producatorilor (octagon-hisi.inc, uclan-hisi.inc, amiko-hisi.inc, gigablue-mv200.inc: 624288 KB;
@@ -550,6 +573,12 @@ IMAGEDIR:multiboxse = "multiboxse"
 # locul real; clasa masinii nu citeste MTD_ROOTFS (p23 e scris de mana in ea). enigma.info (alta reteta) ramane cu p20, ca
 # la imaginile publice ale masinii.
 MTD_ROOTFS:multiboxse = "mmcblk0p23"
+# Novaler Multibox 4K (ALF, 16.11.2026; masina multibox, MACHINEBUILD novaler4k, meta-maxytec): ca Multibox 4K SE de mai
+# sus, rand cu rand (multibox.conf e multiboxse.conf cu alt NAME; tabela din multibox-bootargs-20221130, sha256 c40e6de8, e
+# aceeasi): meniul de recuperare cauta pe stick dosarul multibox (IMAGEDIR din maxytec-oem.inc), iar sistemul e pe p23
+# (STARTUP_LINUX_1 al clasei maxytec-fastboot8gb_image), nu pe p20 cum scrie multibox.conf.
+IMAGEDIR:multibox = "multibox"
+MTD_ROOTFS:multibox = "mmcblk0p23"
 # AB-COM PULSe 4K si PULSe 4K MINI (MPU, 12.11.2026): meniul de recuperare al producatorului cauta pe stick dosarul
 # masinii (IMAGEDIR = "${MACHINE}" in pulse4k.conf si pulse4kmini.conf; IMAGE_CMD:abfastboot8gb:append din
 # abcom-hisil-3798mv200.inc face ${IMAGE_NAME}_mmc.zip cu pulse4k/{uImage,rootfs.tar.bz2,imageversion,
@@ -870,6 +899,50 @@ hds_reguli_model:h9combo() {
 # Novaler Multibox 4K SE (MNS, 12.11.2026): aceeasi asezare ca la SF8008, V10 si H9 COMBO (linuxkernel1 si userdata,
 # bootargs-ul producatorului), deci exact corpul functiei sf8008.
 hds_reguli_model:multiboxse() {
+	[ "${MACHINEBUILD}" = "${HDS_MODEL_MACHINEBUILD}" ] || bbfatal "paza de model: regulile sunt pentru ${HDS_MODEL_MACHINEBUILD}, constructia e pentru ${MACHINEBUILD}"
+	[ "${MTD_KERNEL}" = "${HDS_MODEL_KERNEL_PART}" ] || bbfatal "paza de model: nucleul masinii e pe ${MTD_KERNEL}, regulile spun ${HDS_MODEL_KERNEL_PART}"
+	[ "${MTD_ROOTFS}" = "${HDS_MODEL_ROOTFS_PART}" ] || bbfatal "paza de model: sistemul masinii e pe ${MTD_ROOTFS}, regulile spun ${HDS_MODEL_ROOTFS_PART}"
+	[ -n "${HDS_MODEL_KERNEL_NAME}" ] && [ -n "${HDS_MODEL_ROOTFS_NAME}" ] || bbfatal "paza de model: pe ${MACHINE} regulile trebuie sa aiba kernel_name= si rootfs_name="
+	hds_dosar="${HDS_MODEL_UPD_PATH}"
+	if [ -n "$hds_dosar" ]; then
+		case "$hds_dosar" in
+			/*[!A-Za-z0-9_./-]*|[!/]*) bbfatal "paza de model: dosarul de recuperare $hds_dosar nu e o cale sigura" ;;
+		esac
+		[ ${#hds_dosar} -le 60 ] || bbfatal "paza de model: dosarul de recuperare are peste 60 de caractere"
+	fi
+	case "${HDS_MODEL_CONFIRMAT}" in
+		''|nu) ;;
+		*) bbfatal "paza de model: confirmat=${HDS_MODEL_CONFIRMAT} (poate fi numai nu)" ;;
+	esac
+	printf '%s\n' \
+		"# HD Satelit: receptorul pentru care e construita imaginea (paza de model)" \
+		"format=1" \
+		"distro=${DISTRO_NAME}" \
+		"version=${DISTRO_VERSION}" \
+		"model=${HDS_MODEL_NUME}" \
+		"machine=${MACHINE}" \
+		"machinebuild=${MACHINEBUILD}" \
+		"chip=${HDS_MODEL_CIP}" \
+		"boxtype=${HDS_MODEL_BOXTYPE}" \
+		"hw=${HDS_MODEL_HW}" \
+		"partitions=${HDS_MODEL_PARTITII}" \
+		"kernel_name=${HDS_MODEL_KERNEL_NAME}" \
+		"rootfs_name=${HDS_MODEL_ROOTFS_NAME}" \
+		"kernel_part=${HDS_MODEL_KERNEL_PART}" \
+		"kernel_kib=${HDS_MODEL_KERNEL_KIB}" \
+		"rootfs_part=${HDS_MODEL_ROOTFS_PART}"
+	[ -z "$hds_dosar" ] || printf 'upd_path=%s\n' "$hds_dosar"
+	[ -z "${HDS_MODEL_EMMC_MIN}" ] || printf 'emmc_min_kib=%s\n' "${HDS_MODEL_EMMC_MIN}"
+	[ -z "${HDS_MODEL_EMMC_MAX}" ] || printf 'emmc_max_kib=%s\n' "${HDS_MODEL_EMMC_MAX}"
+	[ -z "${HDS_MODEL_STOCARE}" ] || printf 'stocare=%s\n' "${HDS_MODEL_STOCARE}"
+	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
+	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
+	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+}
+
+# Novaler Multibox 4K (ALF, 16.11.2026): aceeasi asezare ca la Multibox 4K SE (linuxkernel1 si userdata, bootargs-ul
+# producatorului), deci exact corpul functiei multiboxse.
+hds_reguli_model:multibox() {
 	[ "${MACHINEBUILD}" = "${HDS_MODEL_MACHINEBUILD}" ] || bbfatal "paza de model: regulile sunt pentru ${HDS_MODEL_MACHINEBUILD}, constructia e pentru ${MACHINEBUILD}"
 	[ "${MTD_KERNEL}" = "${HDS_MODEL_KERNEL_PART}" ] || bbfatal "paza de model: nucleul masinii e pe ${MTD_KERNEL}, regulile spun ${HDS_MODEL_KERNEL_PART}"
 	[ "${MTD_ROOTFS}" = "${HDS_MODEL_ROOTFS_PART}" ] || bbfatal "paza de model: sistemul masinii e pe ${MTD_ROOTFS}, regulile spun ${HDS_MODEL_ROOTFS_PART}"
@@ -1397,6 +1470,8 @@ HDS_MARCAJ_ZIP:h9combo = "${IMAGE_NAME}_multi.zip"
 # ${IMAGE_NAME}_recovery_emmc.zip (al producatorului, nu-l atingem) si ${IMAGE_NAME}_multi.zip cu
 # ${IMAGEDIR}/{uImage,rootfs.tar.bz2,imageversion}; marcajul il pune randul comun IMAGE_CMD:maxytecfastboot8gb:append.
 HDS_MARCAJ_ZIP:multiboxse = "${IMAGE_NAME}_multi.zip"
+# Novaler Multibox 4K (ALF): acelasi ${IMAGE_NAME}_multi.zip cu ${IMAGEDIR}/{uImage,rootfs.tar.bz2,imageversion} ca la SE.
+HDS_MARCAJ_ZIP:multibox = "${IMAGE_NAME}_multi.zip"
 # Zgemma H9 TWIN SE si H9 COMBO SE (MHS): aceeasi ${IMAGE_NAME}_multi.zip din airdigital-emmc.inc
 HDS_MARCAJ_ZIP:h9combose = "${IMAGE_NAME}_multi.zip"
 IMAGE_CMD:zgemmafastboot8gb:append = " hds_marcaj_model_zip; "
@@ -1404,7 +1479,7 @@ IMAGE_CMD:zgemmafastboot8gb:append = " hds_marcaj_model_zip; "
 # ${IMAGE_NAME}_recovery_emmc.zip (al producatorului, nu-l atingem) si ${IMAGE_NAME}_multi.zip cu
 # ${IMAGEDIR}/{uImage,rootfs.tar.bz2,imageversion}; randul retetei vine dupa al masinii, deci marcajul intra in zip-ul inchis.
 HDS_MARCAJ_ZIP:multiboxpro = "${IMAGE_NAME}_multi.zip"
-# Familia maxytec (Novaler Multibox 4K PRO si 4K SE): randul comun, o singura data
+# Familia maxytec (Novaler Multibox 4K PRO, 4K SE si 4K): randul comun, o singura data
 IMAGE_CMD:maxytecfastboot8gb:append = " hds_marcaj_model_zip; "
 # AB-COM PULSe 4K si PULSe 4K MINI (MPU): IMAGE_CMD:abfastboot8gb:append din abcom-hisil-3798mv200.inc (meta-abcom) face
 # ${IMAGE_NAME}_recovery_emmc.zip (al producatorului, nu-l atingem) si ${IMAGE_NAME}_mmc.zip cu
@@ -1490,3 +1565,9 @@ IMAGE_PREPROCESS_COMMAND:append:vuduo2 = " hds_copie_sistem_flash_mic"
 hds_copie_sistem_flash_mic() {
 	tar -cjf ${IMGDEPLOYDIR}/${IMAGE_NAME}.sistem.tar.bz2 -C ${IMAGE_ROOTFS} . || bbfatal "copia sistemului nu s-a facut"
 }
+
+# H7: acelasi defconfig ca H17, verificat din nou pentru portul V13.
+BAD_RECOMMENDATIONS:remove:h7 = "kernel-module-wireguard kernel-module-wireguard-4.4.35 wireguard-module"
+IMAGE_ROOTFS_SIZE:h7 = "655360"
+IMAGEDIR:zgemmah7 = "zgemma/h7"
+HDS_MARCAJ_ZIP:zgemmah7 = "${IMAGE_NAME}_multi.zip"

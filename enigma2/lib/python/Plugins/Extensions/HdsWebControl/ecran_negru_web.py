@@ -8,13 +8,13 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/ecran-negru                          {result, activ, vizibil, pornit, cod, canal, titlu, text,
+#   GET  /api/screen-black                          {result, activ, vizibil, pornit, cod, canal, titlu, text,
 #                                                   etichete, semnal, calitate, detaliu, fapta: {id, text} | null}
-#   POST /api/ecran-negru-fapta?fapta=<id>|ascunde  fapta mesajului de acum, pe televizor (cautarea din nou,
+#   POST /api/screen-black-operation?fapta=<id>|ascunde  fapta mesajului de acum, pe televizor (cautarea din nou,
 #                                                   ecranul de cautare, inregistrarile, codul pentru parinti, setarile
 #                                                   tunerului), sau ascunderea mesajului (ca EXIT); „analiza” porneste
 #                                                   analiza fluxului fara sa deschida ecranul ei pe televizor
-#   GET  /api/ecran-negru-flux                     analiza fluxului serviciului din mesaj (Components/HdsAnalizaFlux):
+#   GET  /api/screen-black-stream                     analiza fluxului serviciului din mesaj (Components/HdsAnalizaFlux):
 #                                                   {result, stare: nimic|citeste|gata|eroare|oprita, stare_text,
 #                                                   canal, sectiuni: [{titlu, randuri}]}, aceleasi texte ca ecranul ei
 # Panoul principal („Acum pe receptor”): in_panou(pagina) pune caseta sub randul „Standby”, stilul ei si citirea la
@@ -70,7 +70,7 @@ def _procent(v):
 
 
 def stare(E=None):
-	"""GET /api/ecran-negru -> (cod, corp)."""
+	"""GET /api/screen-black -> (cod, corp)."""
 	E = _e(E)
 	s = E.ultima_stare()
 	v = s.get("verdict")
@@ -101,7 +101,7 @@ def _a(A=None):
 
 
 def flux(E=None, A=None):
-	"""GET /api/ecran-negru-flux -> (cod, corp): analiza fluxului pentru serviciul mesajului de acum."""
+	"""GET /api/screen-black-stream -> (cod, corp): analiza fluxului pentru serviciul mesajului de acum."""
 	E = _e(E)
 	A = _a(A)
 	v = E.ultima_stare().get("verdict") or {}
@@ -124,7 +124,7 @@ def flux(E=None, A=None):
 
 
 def fapta(argumente_, E=None):
-	"""POST /api/ecran-negru-fapta -> (cod, corp). Fapta se face pe televizor numai daca e a mesajului de acum."""
+	"""POST /api/screen-black-operation -> (cod, corp). Fapta se face pe televizor numai daca e a mesajului de acum."""
 	E = _e(E)
 	f = argumente_.get("fapta") or ""
 	if f not in FAPTE_WEB:
@@ -183,7 +183,7 @@ def rute(baza, resource=None, E=None, A=None):
 		def render_GET(self, request):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
-	return {b"ecran-negru": StareResource(), b"ecran-negru-fapta": FaptaResource(), b"ecran-negru-flux": FluxResource()}
+	return {b"screen-black": StareResource(), b"screen-black-operation": FaptaResource(), b"screen-black-stream": FluxResource()}
 
 
 # ---------------------------------------------------------------- caseta din panoul principal
@@ -277,7 +277,7 @@ function enFluxCard(){
 }
 var enFluxCeas = null, enFluxUltim = null, enFluxPornit = false;
 function ecranNegruFlux(){
-  cerere("/api/ecran-negru-flux").then(function(d){
+  cerere("/api/screen-black-stream").then(function(d){
     var c = document.getElementById("enFlux"), card = enFluxCard(), b = document.getElementById("enFapta");
     clearTimeout(enFluxCeas);
     if(!d || !d.result || d.stare === "nimic"){ c.classList.add("ascuns"); card.classList.add("ascuns"); enFluxUltim = null; b.disabled = false; return; }
@@ -309,7 +309,7 @@ function ecranNegruFapta(f){
   var optiuni = {method: "POST", cache: "no-store", credentials: "same-origin", headers: {}};
   if(CFG.csrf){ optiuni.headers["X-HDS-CSRF"] = CFG.csrf; }
   m.textContent = "Se trimite...";
-  fetch(adresa("/api/ecran-negru-fapta?fapta=" + encodeURIComponent(f)), optiuni).then(function(r){
+  fetch(adresa("/api/screen-black-operation?fapta=" + encodeURIComponent(f)), optiuni).then(function(r){
     return r.json().catch(function(){ return {message: "Receptorul a răspuns neașteptat (HTTP " + r.status + ")."}; });
   }).then(function(d){
     m.textContent = d.message || "";
@@ -318,7 +318,7 @@ function ecranNegruFapta(f){
   }).catch(function(){ m.textContent = "Receptorul nu a primit cererea."; });
 }
 function actualizeazaEcranNegru(oData){
-  cerere("/api/ecran-negru").then(ecranNegruDeseneaza).catch(function(){}).then(function(){
+  cerere("/api/screen-black").then(ecranNegruDeseneaza).catch(function(){}).then(function(){
     if(!oData){ setTimeout(actualizeazaEcranNegru, 3000); }
   });
 }

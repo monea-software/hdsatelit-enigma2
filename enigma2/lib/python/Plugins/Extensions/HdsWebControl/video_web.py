@@ -26,7 +26,7 @@
 # impreuna cu un mod nou); fara „Da” nu se salveaza, dar iesirea ramane YCbCr pana la urmatoarea pornire (driverul nu
 # are drum inapoi). RGB se salveaza direct si se aplica la urmatoarea pornire. In ambele cazuri, cand iesirea e YCbCr
 # acum, mesajul intreaba daca receptorul reporneste acum, iar pagina arata butonul de repornire (POST
-# /api/video-reporneste, acelasi drum ca „Da” pe televizor: TryQuitMainloop 2). GET /api/video numai citeste: scrierile
+# /api/video-restart, acelasi drum ca „Da” pe televizor: TryQuitMainloop 2). GET /api/video numai citeste: scrierile
 # de YCbCr le fac privirile HdmiColors, pe ceasul lor.
 # Nu se schimba nimic cat e deschis pe televizor Setari > Video sau asistentul de pornire (ar strica ecranul deschis),
 # cat merge o cautare de canale sau o incercare, in standby si inainte ca interfata web sa aiba sesiunea enigma2.
@@ -34,12 +34,12 @@
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
 #   GET  /api/video                                        randurile, valorile, alegerile, incercarea in curs
-#   POST /api/video-seteaza?rezolutie=..&frecventa=..&colorspace=..&colordepth=..&hdrtype=..&zapmode=..&imagine43=..&imagine169=..&culori_hdmi=..&poza_canal=1|0&prima_imagine=1|0
+#   POST /api/video-set?rezolutie=..&frecventa=..&colorspace=..&colordepth=..&hdrtype=..&zapmode=..&imagine43=..&imagine169=..&culori_hdmi=..&poza_canal=1|0&prima_imagine=1|0
 #                                                          oricare dintre ele; un mod video nou sau YCbCr pornesc
 #                                                          incercarea
-#   POST /api/video-confirma                               pastreaza setarea incercata (ca „Da” pe televizor)
-#   POST /api/video-revino                                 setarea de dinainte, acum (ca „Nu” pe televizor)
-#   POST /api/video-reporneste                             reporneste receptorul (dupa culorile nepastrate sau RGB)
+#   POST /api/video-confirm                               pastreaza setarea incercata (ca „Da” pe televizor)
+#   POST /api/video-return                                 setarea de dinainte, acum (ca „Nu” pe televizor)
+#   POST /api/video-restart                             reporneste receptorul (dupa culorile nepastrate sau RGB)
 #   GET  /video                                            pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; scrierile sunt cateva fisiere din /proc/stb/video si
@@ -50,7 +50,7 @@ import time
 
 # ce se poate trimite si cat de lung
 ARGUMENTE = ("rezolutie", "frecventa", "colorspace", "colordepth", "hdrtype", "zapmode", "imagine43", "imagine169",
-	"culori_hdmi", "poza_canal", "prima_imagine")
+	"culori_hdmi", "poza_canal", "prima_imagine", "auto_resolution", "deinterlace", "hdmi_bandwidth")
 CULORI = (("colorspace", "HDMI color space"), ("colordepth", "Color depth"), ("hdrtype", "HDR type"))
 MAX_VALOARE = 40
 # ceasul de rezerva: atatea secunde dupa termenul intrebarii, modul revine si daca intrebarea nu s-a inchis singura
@@ -77,6 +77,27 @@ def _t(text):
 		return _(text)  # noqa: F821
 	except NameError:
 		return text
+
+
+def _continutElements():
+	try:
+		from Components import HdsVideoContinut
+		return HdsVideoContinut.elements()
+	except ImportError:
+		return []
+
+
+def _hdmiStare():
+	try:
+		from Components import HdsHdmiBanda
+		return HdsHdmiBanda.state()
+	except ImportError:
+		return {"status":"unknown"}
+
+
+def _continutStare():
+	return [{"cheie":key, "eticheta":_t(label), "valoare":"1" if el.value else "0",
+		"alegeri":[["0",_t("No")],["1",_t("Yes")]]} for key,label,el in _continutElements()]
 
 
 def _v(V=None):
@@ -247,6 +268,8 @@ def stare(V=None, S=None, sesiune=None, acum=None, reciteste=True):
 		"culori_hdmi": culori_hdmi,
 		"poza_canal": _pozaStare(),
 		"prima_imagine": _primaStare(),
+		"video_content": _continutStare(),
+		"hdmi_bandwidth": _hdmiStare(),
 		"avertisment": S.rateWarning(),
 		"incercare": _stareIncercare(S, acum),
 		"numaratoare": _numaratoare(S, acum),
@@ -306,7 +329,7 @@ def _alegeValoare(element, text):
 
 
 def seteaza(argumente, V=None, S=None, sesiune=None, configfile=None, acum=None, ceas=None):
-	"""POST /api/video-seteaza. Toate valorile primite trebuie sa existe, altfel nu se schimba nimic. zapmode se scrie
+	"""POST /api/video-set. Toate valorile primite trebuie sa existe, altfel nu se schimba nimic. zapmode se scrie
 	si se salveaza pe loc; un mod video sau o culoare noua porneste incercarea, cu intrebarea pe televizor."""
 	V = _v(V)
 	S = _s(S)
@@ -378,7 +401,19 @@ def seteaza(argumente, V=None, S=None, sesiune=None, configfile=None, acum=None,
 		culori_nou = _alegeValoare(culori, argumente["culori_hdmi"]) if culori is not None else None
 		if culori_nou is None:
 			return _cuMesaj(baza, False, _t("Alegerea „%s” nu există pentru „%s”.") % (argumente["culori_hdmi"][:MAX_VALOARE], _t("Culorile pe HDMI")))
+	content = {key:el for key,label,el in _continutElements()}
+	content_changes = []
+	for key in ("auto_resolution", "deinterlace", "hdmi_bandwidth"):
+		if key in argumente:
+			if key not in content or argumente[key] not in ("0", "1"):
+				return _cuMesaj(baza, False, _t("This video setting is unavailable."))
+			content_changes.append((content[key], argumente[key] == "1"))
 	fisier = _fisierSetari(configfile)
+	for element, value in content_changes:
+		if element.value != value:
+			element.value = value
+			element.save()
+			fisier.save()
 	if zap_nou is not None and zap_nou != zap.value:
 		zap.value = zap_nou             # notificatorul il scrie in driver
 		zap.save()
@@ -554,7 +589,7 @@ def _laTermen(numar):
 
 
 def raspunde(raspuns, V=None, S=None, sesiune=None, acum=None):
-	"""POST /api/video-confirma (raspuns True) si /api/video-revino (False)."""
+	"""POST /api/video-confirm (raspuns True) si /api/video-return (False)."""
 	V = _v(V)
 	S = _s(S)
 	acum = time.time() if acum is None else acum
@@ -580,7 +615,7 @@ def _repornireInCurs(sesiune):
 
 
 def reporneste(V=None, S=None, sesiune=None, acum=None, ceas=None):
-	"""POST /api/video-reporneste: repornirea receptorului, ca „Da” la intrebarea de repornire de pe televizor
+	"""POST /api/video-restart: repornirea receptorului, ca „Da” la intrebarea de repornire de pe televizor
 	(numai o repornire intreaga readuce iesirea la RGB). Deschide TryQuitMainloop(2) pe televizor dupa REPORNIRE_S, ca
 	raspunsul sa plece intai; cu o inregistrare in curs TryQuitMainloop intreaba acolo."""
 	V = _v(V)
@@ -682,16 +717,16 @@ def rute(baza, resource, sesiune=None, V=None, S=None, configfile=None, ceas=Non
 
 	api = {
 		b"video": StareResource(),
-		b"video-seteaza": SeteazaResource(),
-		b"video-confirma": ConfirmaResource(),
-		b"video-revino": RevinoResource(),
-		b"video-reporneste": ReportesteResource(),
+		b"video-set": SeteazaResource(),
+		b"video-confirm": ConfirmaResource(),
+		b"video-return": RevinoResource(),
+		b"video-restart": ReportesteResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /ceas si /limbi."""
+	"""Aceeasi poarta ca /clock si /languages."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -779,6 +814,7 @@ PAGINA = """<!DOCTYPE html>
       <select id="frecventa"></select>
     </div>
     <div id="culori"></div>
+    <div id="videoContent"></div>
     <p class="nota atentie" id="avertisment"></p>
     <div class="butoane"><button type="button" class="verde" id="incearca">Încearcă pe televizor</button></div>
     <p class="nota">Un mod nou se vede întâi pe televizor și rămâne numai dacă îl păstrezi, aici sau din telecomandă. Dacă televizorul rămâne negru, apasă Revino.</p>
@@ -934,6 +970,21 @@ function arata(d){
   } else {
     $("cardZap").classList.add("ascuns");
   }
+  var hs = $("hdmiBandwidthState");
+  if(!hs){hs=document.createElement("p");hs.id="hdmiBandwidthState";$("videoContent").appendChild(hs);}
+  hs.textContent = d.hdmi_bandwidth ? d.hdmi_bandwidth.reason : "";
+  (d.video_content || []).forEach(function(row){
+    var id = "content_" + row.cheie, s = $(id);
+    if(!s){
+      var box = document.createElement("div"), label = document.createElement("label");
+      box.className = "rand"; label.textContent = row.eticheta; label.htmlFor = id;
+      s = document.createElement("select"); s.id = id;
+      s.addEventListener("change",function(){var q=new URLSearchParams();q.set(row.cheie,s.value);trimite("/api/video-set",q);});
+      box.appendChild(label); box.appendChild(s); $("videoContent").appendChild(box);
+    }
+    s.disabled = blocat;
+    if(document.activeElement !== s){umple(s,row.alegeri,row.valoare);}
+  });
   if(d.prima_imagine){
     $("cardPrima").classList.remove("ascuns");
     $("primaEticheta").textContent = d.prima_imagine.eticheta;
@@ -993,37 +1044,37 @@ $("incearca").addEventListener("click", function(){
   q.set("rezolutie", $("rezolutie").value);
   q.set("frecventa", $("frecventa").value);
   Array.prototype.forEach.call(document.querySelectorAll("#culori select"), function(s){ q.set(s.dataset.nume, s.value); });
-  trimite("/api/video-seteaza", q);
+  trimite("/api/video-set", q);
 });
 $("zapmode").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("zapmode", $("zapmode").value);
-  trimite("/api/video-seteaza", q);
+  trimite("/api/video-set", q);
 });
 $("primaImagine").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("prima_imagine", $("primaImagine").value);
-  trimite("/api/video-seteaza", q);
+  trimite("/api/video-set", q);
 });
 $("pozaCanal").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("poza_canal", $("pozaCanal").value);
-  trimite("/api/video-seteaza", q);
+  trimite("/api/video-set", q);
 });
 $("imagine43").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("imagine43", $("imagine43").value);
-  trimite("/api/video-seteaza", q);
+  trimite("/api/video-set", q);
 });
 $("imagine169").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("imagine169", $("imagine169").value);
-  trimite("/api/video-seteaza", q);
+  trimite("/api/video-set", q);
 });
 $("culoriHdmi").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("culori_hdmi", $("culoriHdmi").value);
-  trimite("/api/video-seteaza", q);
+  trimite("/api/video-set", q);
 });
-$("pastreaza").addEventListener("click", function(){ trimite("/api/video-confirma", new URLSearchParams()); });
-$("revino").addEventListener("click", function(){ trimite("/api/video-revino", new URLSearchParams()); });
+$("pastreaza").addEventListener("click", function(){ trimite("/api/video-confirm", new URLSearchParams()); });
+$("revino").addEventListener("click", function(){ trimite("/api/video-return", new URLSearchParams()); });
 $("reporneste").addEventListener("click", function(){
   $("cardRepornire").classList.add("ascuns");
-  trimite("/api/video-reporneste", new URLSearchParams());
+  trimite("/api/video-restart", new URLSearchParams());
 });
 function bucla(){
   citeste().then(function(){

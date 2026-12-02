@@ -924,7 +924,7 @@ def stb_activ():
 
 
 def texte_despre(traducere=None, cale_imagine_=None, cale_stb=CALE_STB):
-	"""Randurile pentru "Despre imagine" (si pagina web /informatii/despre, care ia textul ecranului)."""
+	"""Randurile pentru "Despre imagine" (si pagina web /information/about, care ia textul ecranului)."""
 	tr = traducere or _t
 	rez = []
 	a = antet(cale_imagine_ or cale_imagine())

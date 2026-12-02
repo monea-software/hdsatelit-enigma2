@@ -6,7 +6,7 @@ primului si a ultimului semnal prins de acest receptor, in cate zile s-a prins s
 
 Folosit de "Actualizeaza pistele" (Components/HdsPisteCanale.py: intrebarea pentru pozitiile pe care receptorul nu a
 prins niciodata semnal), de ecranul motorului (Screens/HdsDishMotor.py: ultimul semnal pe pozitia tinta), de lista
-satelitilor si de pagina web (/api/istoric-semnal, HdsWebControl/istoric_semnal_web.py).
+satelitilor si de pagina web (/api/history-signal, HdsWebControl/istoric_semnal_web.py).
 
 FISIERUL: /etc/enigma2/hds_istoric_semnal.json, numai ASCII:
   {"fel": "hds-istoric-semnal", "v": 1, "scris": <secunde>,
@@ -887,6 +887,7 @@ class Urmaritor(object):
 		# pe_nav=False: evenimentele vin de la culegere (Components/HdsCulegereCanale.Culegere._eveniment), ca pe
 		# navigatie sa ramana un singur ascultator
 		self.pe_nav = pe_nav
+		self._prag_ref, self._prag_tp = None, None
 		if pe_nav:
 			self.nav.event.append(self._eveniment)
 
@@ -896,6 +897,7 @@ class Urmaritor(object):
 	def _eveniment(self, ev):
 		try:
 			if ev == getattr(self.ev, "evTunedIn", None):
+				self._prag_ref, self._prag_tp = None, None
 				self.ceas.start(VERIFICARE_MS, True)
 			elif ev == getattr(self.ev, "evEnd", None) or ev == getattr(self.ev, "evTuneFailed", None):
 				self.ceas.stop()
@@ -908,6 +910,7 @@ class Urmaritor(object):
 			service = self.nav.getCurrentService()
 			fe = service.frontendInfo() if service is not None else None
 			d = fe.getFrontendStatus() if fe is not None else None
+			self._noteazaPrag(ref, fe, d)
 			prins, cal, snr = calitate_din_stare(d)
 			if prins and ref is not None:
 				self.ist.noteaza_ref(ref.toString(), cal, snr)
@@ -916,6 +919,21 @@ class Urmaritor(object):
 				self.ceasScriere.start(int(ramas * 1000) + 500, True)
 		except Exception as e:
 			_jurnal("verificare: %s" % e)
+
+	def _noteazaPrag(self, ref, fe, d):
+		try:
+			# Aceeasi masuratoare, fara alta citire a driverului: pragul observat pe programul privit.
+			if ref is not None and fe is not None and hasattr(fe, "getTransponderData"):
+				if self._prag_ref != ref.toString():
+					self._prag_ref = ref.toString()
+					self._prag_tp = fe.getTransponderData(True)
+				from Components.HdsRezervaSemnal import store, key
+				if key(self._prag_tp):
+					from Components.HdsMotorStare import stareMotor
+					store().sample(("live", id(self)), self._prag_tp, d, moving=bool(stareMotor().get("se_misca")))
+					self.ceas.start(VERIFICARE_MS, True)
+		except Exception as e:
+			_jurnal("pragul observat: %s" % e)
 
 	def _scrie(self):
 		try:

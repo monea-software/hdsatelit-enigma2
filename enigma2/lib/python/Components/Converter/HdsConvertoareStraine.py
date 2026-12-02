@@ -17,6 +17,7 @@
 #
 # Datele vin din ce are imaginea (HdsCommon, HdsInfo, ghidul); o valoare pe care nu o stim ramane goala, nu se inventeaza.
 import os
+import re
 import time
 
 from enigma import iServiceInformation, iPlayableService
@@ -36,6 +37,7 @@ from Components.Converter.TunerInfo import TunerInfo as _TunerInfo
 from Components.Converter.StringList import StringList
 from Components.Converter.TemplatedMultiContent import TemplatedMultiContent as _TemplatedMultiContent
 from Components.Converter.ServicePosition import ServicePosition as _ServicePosition
+from Components.Converter.HdsInfo import HdsInfo as _HdsInfo
 
 try:
 	from Components.Converter import HdsCommon as C
@@ -215,7 +217,263 @@ class ServiceInfo(_ServiceInfo):
 	value = property(getValue)
 
 
+class PinguServiceInfo(ServiceInfo):
+	"""Contractul Pingu, pe informatiile serviciului din imagine."""
+	def __init__(self, argument):
+		self._pinguEditare = argument == "Editmode"
+		self._pinguSid = argument == "Sid"
+		if self._pinguEditare:
+			Converter.__init__(self, argument)
+			self.type = -1
+			self.hdsBool = self.hdsText = None
+			self.interesting_events = _EV_INFO
+		else:
+			ServiceInfo.__init__(self, argument)
+
+	def getServiceInfoHexString(self, info, camp):
+		return self.getServiceInfoString(info, camp, lambda valoare: format(valoare, "04x"))
+
+	@cached
+	def getBoolean(self):
+		if self._pinguEditare:
+			return bool(getattr(self.source, "editmode", False))
+		return ServiceInfo.getBoolean(self)
+
+	boolean = property(getBoolean)
+
+	@cached
+	def getText(self):
+		if self._pinguEditare:
+			return ""
+		if self._pinguSid:
+			service = self.source.service
+			info = service and service.info()
+			return self.getServiceInfoHexString(info, iServiceInformation.sSID) if info else ""
+		return ServiceInfo.getText(self)
+
+	text = property(getText)
+
+
+class AglareServiceInfoEX(_HdsInfo):
+	"""Informatiile media cerute de teme, din aceleasi date ca bara imaginii.
+
+	MediaInfoShort arata codecul si rezolutia scurta cu scanarea/cadrele. Instanta
+	foloseste evenimentele si memoria HdsInfo, inclusiv invalidarea la schimbarea canalului.
+	"""
+	def __init__(self, arg):
+		if arg in ("MediaInfoShort", "MediaInfo"):
+			_HdsInfo.__init__(self, "Video,Short" if arg == "MediaInfoShort" else "Video")
+		else:
+			_HdsInfo.__init__(self, arg)
+		self.converter_arguments = arg
+
+
+class NitroBase(_HdsInfo):
+	def __init__(self, arg):
+		_HdsInfo.__init__(self, "Pids" if arg == "PidInfo" else arg)
+
+
+class OAWeather(Converter):
+	"""Textele si pictogramele vremii din sursa sesiunii; nicio cerere HTTP in convertor."""
+	_FIELDS = {
+		"temperature_current": ("temp", "tempunit"), "temperature_high": ("maxTemp", "tempunit"),
+		"temperature_low": ("minTemp", "tempunit"), "temperature_text": ("text", None),
+		"pressure_current": ("pressure", "pressunit"), "pressure_average": ("pressure", "pressunit"),
+		"feelslike": ("feelsLike", "tempunit"), "feelslike_max": ("maxFeelsLike", "tempunit"),
+		"feelslike_min": ("minFeelsLike", "tempunit"), "winddisplay": ("windSpeed", "windunit"),
+		"windspeed": ("windSpeed", "windunit"), "winddisplay_max": ("maxWindSpeed", "windunit"),
+		"windspeed_max": ("maxWindSpeed", "windunit"), "windgusts": ("windGusts", "windunit"),
+		"windgusts_max": ("maxWindGusts", "windunit"), "visibility": ("visibility", "visibiliyunit"),
+		"visibility_max": ("maxVisibility", "visibiliyunit"), "uvindex": ("uvIndex", None),
+		"uvindex_max": ("maxUvIndex", None), "umbrellaindex": ("umbrellaIndex", None),
+		"weathericon": ("yahooCode", None), "yahoocode": ("yahooCode", None),
+		"meteocode": ("meteoCode", None), "weekday": ("day", None), "weekshortday": ("shortDay", None),
+		"date": ("date", None), "weathersource": ("source", None), "raintext": ("raintext", None),
+		"sunrise": ("sunrise", None), "sunset": ("sunset", None),
+	}
+	_METHODS = {
+		"city": "getCity", "cityarea": "getCityArea", "citycountry": "getCityCountry",
+		"citycountryarea": "CityCountryArea", "cityareacountry": "getCityAreaCountry",
+		"observationPoint": "getCityAreaCountry", "observationpoint": "getCityAreaCountry", "observationtime": "getObservationTime",
+		"humidity": "getHumidity", "winddir": "getWindDir", "winddirsign": "getWindDirSign",
+		"winddirarrow": "getWindDirArrow", "winddirname": "getWindDirName", "winddirshort": "getWindDirShort",
+	}
+
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		parts = [p.strip() for p in (arg or "").split(",")]
+		self.mode = parts[0]
+		period = parts[1] if len(parts) > 1 else "current"
+		self.day = int(period[3:]) if period.startswith("day") and period[3:].isdigit() else 0
+		self.iconpath = parts[2] if len(parts) > 2 else ""
+
+	@cached
+	def getText(self):
+		source = self.source
+		mode = self.mode
+		if mode in self._METHODS:
+			return str(getattr(source, self._METHODS[mode])() or "")
+		if mode == "isnight":
+			return "1" if source.getIsNight() else "0"
+		if mode == "temperature_high_low":
+			return source.getMaxMinTemp(self.day)
+		if mode in ("humidityfull", "feelslikefull", "precipitationfull"):
+			if mode == "humidityfull":
+				return source.getHumidity(True)
+			if mode == "feelslikefull":
+				return source.getFeeltemp(True)
+			return source.getPrecipitation(self.day, True)
+		if mode == "precipitation":
+			return source.getPrecipitation(self.day)
+		if mode.endswith("_dominant"):
+			method = {"winddir_dominant": "getDomWindDir", "winddirsign_dominant": "getDomWindDirSign",
+				"winddirarrow_dominant": "getDomWindDirArrow", "winddirname_dominant": "getDomWindDirName",
+				"winddirshort_dominant": "getDomWindDirShort"}.get(mode)
+			if method:
+				return str(getattr(source, method)(self.day) or "")
+		key, unit = self._FIELDS.get(mode, (mode, None))
+		value = source.getKeyforDay(key, self.day, "")
+		if value in (None, ""):
+			return ""
+		return str(value) + str(source.getVal(unit) or "") if unit else str(value)
+
+	text = property(getText)
+
+	@cached
+	def getBoolean(self):
+		return self.source.getIsNight() if self.mode == "isnight" else bool(self.getText())
+
+	boolean = property(getBoolean)
+
+	def getIconFilename(self):
+		from Components import HdsVremea
+		if self.mode == "logo":
+			candidate = os.path.join(self.source.pluginpath, "Images", self.source.logo + "_weather_logo.png")
+			return candidate if os.path.isfile(candidate) else ""
+		if self.mode == "moonphaseicon":
+			filename = self.source.getCurrentVal("moonphaseicon", "")
+			return filename if filename and os.path.isfile(filename) else ""
+		if self.mode not in ("weathericon", "yahoocode", "meteocode"):
+			return ""
+		code = self.source.getYahooCode(self.day)
+		if self.mode == "meteocode":
+			code = self.source.getMeteoCode(self.day)
+		folder = self.iconpath or self.source.iconpath
+		if folder and code and str(code).isalnum():
+			for suffix in (".png",):
+				candidate = os.path.join(folder, str(code) + suffix)
+				if os.path.isfile(candidate):
+					return candidate
+		wmo = self.source.getKeyforDay("ProviderCode", self.day, None)
+		if wmo is None:
+			return ""
+		try:
+			_state, icon = HdsVremea._stare(int(wmo), not (self.day == 0 and self.source.getIsNight()))
+		except (ValueError, TypeError):
+			return ""
+		candidate = os.path.join(HdsVremea.POZE, icon + ".png")
+		return candidate if os.path.isfile(candidate) else ""
+
+	iconfilename = property(getIconFilename)
+
+
+class MSNWeather(OAWeather):
+	"""Argumentele meteo istorice, cu index curent -1 si aceleasi date reale ale imaginii."""
+	def _ownIconFilename(self):
+		mode = self.mode
+		try:
+			if mode in ("code", "path"):
+				self.mode = "weathericon"
+			return OAWeather.getIconFilename(self)
+		finally:
+			self.mode = mode
+
+	def getIconFilename(self):
+		key = -1 if self.day == 0 else self.day
+		if self.mode == "path":
+			return self.source.getWeatherIconFilename(key)
+		if self.mode in ("code", "weathericon"):
+			filename = self.source.getKeyforDay("iconFilename", self.day)
+			if filename and os.path.isfile(filename):
+				return filename
+		return self._ownIconFilename()
+
+	iconfilename = property(getIconFilename)
+
+	@cached
+	def getText(self):
+		if self.mode == "winddisplay":
+			return self.source.getWinddisplay()
+		if self.mode == "code":
+			return str(self.source.getCode(-1 if self.day == 0 else self.day))
+		return OAWeather.getText(self)
+
+	text = property(getText)
+
+
 # ------------------------------------------------------------------ ghidul: emisiunile de acum si urmatoarele
+
+_nitroMeteo = None
+
+
+class NitroMSNWeather(Converter):
+	"""O singura sursa meteo proprie, activa numai cat se vede un consumator."""
+	def __init__(self, type):
+		global _nitroMeteo
+		Converter.__init__(self, type)
+		self._modTema = type
+		if _nitroMeteo is None:
+			from Components.Sources.MSNWeather import MSNWeather as Sursa
+			_nitroMeteo = Sursa()
+		self._vreme = _nitroMeteo
+		self.sources.append(self._vreme)
+		self._vreme.connectDownstream(self)
+
+	@cached
+	def getText(self):
+		s = self._vreme
+		if s is None:
+			return ""
+		if self._modTema == "Hightemp1":
+			return str(s.getMaxTemp(1) or "")
+		if self._modTema == "Lowtemp1":
+			return str(s.getMinTemp(1) or "")
+		if self._modTema == "Humidity":
+			return str(s.getHumidity(True) or "")
+		if self._modTema == "Skytext":
+			return str(s.getTemperature_Text(-1) or "")
+		if self._modTema == "city":
+			return str(s.getCity() or "")
+		if self._modTema == "Picon":
+			code = s.getCode(-1)
+			return "" if code in (None, "") else str(code)
+		return ""
+
+	text = property(getText)
+
+	def getIconFilename(self):
+		return self._vreme.getWeatherIconFilename(-1) if self._vreme is not None and self._modTema == "Picon" else ""
+
+	iconfilename = property(getIconFilename)
+
+	def destroy(self):
+		global _nitroMeteo
+		s = self._vreme
+		self._vreme = None
+		if s is not None:
+			if s in self.sources:
+				self.sources.remove(s)
+			if self in s.downstream_elements:
+				s.downstream_elements.remove(self)
+			if s.master is self:
+				s.master = s.downstream_elements[0] if s.downstream_elements else None
+			if s.downstream_elements:
+				s.checkSuspend()
+			else:
+				s.destroy()
+				if _nitroMeteo is s:
+					_nitroMeteo = None
+		Converter.destroy(self)
 
 def referintaCanal(source):
 	"""Referinta (text) a canalului sursei, sau None: cel redat (session.Event_Now, CurrentService) sau cel ales intr-o lista."""
@@ -343,6 +601,170 @@ class EventName(_EventName):
 	boolean = property(getBoolean)
 
 
+class EventName2(EventName):
+	"""Nume/descrierea urmatoarei emisiuni si programul serii din ghidul real."""
+	def __init__(self, type):
+		EventName.__init__(self, type)
+		self._modTema = type
+
+	@cached
+	def getText(self):
+		if self._modTema == "PrimeTimeWithDuration":
+			from Components.HdsGhidTema import textSeara
+			return textSeara(self.source, True)
+		if self._modTema not in ("NextName", "NextDescription"):
+			return EventName.getText(self)
+		from Components.HdsGhidTema import referinta
+		from enigma import eEPGCache
+		ref = referinta(self.source)
+		if not ref:
+			return ""
+		try:
+			event = getattr(self.source, "event", None)
+			dupa = event.getBeginTime() + event.getDuration() if event else time.time()
+			date = eEPGCache.getInstance().lookupEvent(["BDTSE", (ref, 0, -1, 24 * 60)]) or ()
+			for inceput, durata, titlu, scurt, lung in date[:512]:
+				if inceput >= dupa and durata > 0:
+					if self._modTema == "NextName":
+						return self._tr("titlu", titlu or "")
+					scurt, lung = scurt or "", lung or ""
+					text = "\n".join(t for t in (scurt, lung) if t) if scurt != lung else scurt
+					return self._tr("descriere", text)
+		except (AttributeError, TypeError, ValueError, RuntimeError):
+			pass
+		return ""
+
+	text = property(getText)
+
+
+class ServiceInfoEX(ServiceInfo):
+	"""Rezolutia si PID-urile folosesc aceleasi date native ca in imagine."""
+	def __init__(self, type):
+		ServiceInfo.__init__(self, {"yres": "VideoHeight", "xres": "VideoWidth"}.get(type, type))
+
+
+class MaggyEventName(Converter):
+	"""Indicatoare 5.1/2.0 numai cand descrierea pistei sau EIT le confirma."""
+	def __init__(self, type):
+		Converter.__init__(self, type)
+		self._modTema = type
+
+	@staticmethod
+	def _canale(text):
+		text = str(text or "").lower()
+		if re.search(r"(?<![\d.])5[.]1(?![\d.])", text):
+			return "5.1"
+		if re.search(r"(?<![\d.])2[.]0(?![\d.])", text) or "stereo" in text:
+			return "2.0"
+		return ""
+
+	@cached
+	def getBoolean(self):
+		cerut = {"DolbyA": "5.1", "DolbyB": "2.0"}.get(self._modTema)
+		if cerut is None:
+			return False
+		sursa = self.source
+		try:
+			if getattr(sursa, "now_or_next", None) == 0:
+				service = sursa.navcore.getCurrentService()
+				canale = self._canale(_descriereSunet(service))
+				if canale:
+					return canale == cerut
+			event = getattr(sursa, "event", None)
+			componente = event.getComponentData() if event is not None else ()
+			for _tag, tip, flux, _limba, text in (componente or ())[:256]:
+				if flux not in (2, 4, 6, 7):
+					continue
+				canale = self._canale(text)
+				if not canale and flux == 4 and (tip & 7) in (2, 3):
+					canale = "2.0"
+				if canale == cerut:
+					return True
+		except (AttributeError, TypeError, ValueError, RuntimeError):
+			pass
+		return False
+
+	boolean = property(getBoolean)
+
+
+class xtraInfo(Poll, Converter):
+	"""Fisa locala a emisiunii, citita asincron; nota are text si valoare 0..100."""
+	CAMPURI = {n.lower(): n for n in ("Title", "Year", "Rated", "Released", "Runtime", "Genre", "Director",
+		"Writer", "Actors", "Plot", "Language", "Country", "Awards", "Metascore", "imdbRating", "imdbVotes",
+		"imdbID", "Type", "Production", "totalSeasons")}
+
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		Poll.__init__(self)
+		self.fel = str(arg or "").strip().lower()
+		self._hds_media_cerut = None
+		self.poll_interval = 3000
+		self.poll_enabled = True
+
+	def _date(self):
+		from Components import HdsMediaTema as M
+		nume = M.titlu(self.source)
+		date = M.solicita(nume, self) or {}
+		return nume, {str(k).lower(): v for k, v in date.get("info", {}).items()}
+
+	@staticmethod
+	def _nota(info):
+		try:
+			valoare = info.get("imdbrating")
+			if isinstance(valoare, bool):
+				return None
+			n = float(str(valoare).replace(",", "."))
+			return n if 0 <= n <= 10 else None
+		except (ValueError, TypeError):
+			return None
+
+	def hdsMediaActualizata(self):
+		if getattr(self, "source", None) is not None:
+			self.changed((self.CHANGED_ALL,))
+
+	def destroy(self):
+		self._hds_media_cerut = None
+		Poll.destroy(self)
+
+	@cached
+	def getText(self):
+		nume, info = self._date()
+		if self.fel in ("imdbratingsimple", "imdbratingvalue", "imdbrating"):
+			n = self._nota(info)
+			return "%g" % n if n is not None else ""
+		if self.fel == "title":
+			return str(info.get("title") or nume)
+		cheie = "runtime" if self.fel == "duration" else self.fel
+		if cheie in self.CAMPURI:
+			valoare = info.get(cheie)
+			if valoare is None or valoare == "N/A":
+				return ""
+			return ", ".join(str(v) for v in valoare) if isinstance(valoare, list) else str(valoare)
+		if self.fel in ("info", "yeargenrecountry", "genrecountry"):
+			campuri = ("genre", "country") if self.fel == "genrecountry" else ("year", "genre", "country", "runtime")
+			return " | ".join(str(info[k]) for k in campuri if info.get(k) not in (None, "", "N/A"))
+		return ""
+
+	text = property(getText)
+
+	@cached
+	def getValue(self):
+		if self.fel not in ("imdbratingvalue", "imdbrating", "imdbratingsimple"):
+			return 0
+		_nume, info = self._date()
+		n = self._nota(info)
+		return int(round(n * 10)) if n is not None else 0
+
+	value = property(getValue)
+	range = 100
+
+	@cached
+	def getBoolean(self):
+		return bool(self.getText())
+
+	boolean = property(getBoolean)
+
+
 # EventInfo in forma OE-Alliance e un singur convertor pentru text SI pentru ore: tipurile de timp dau time (ClockToText,
 # RemainingToText) sau value/range (bara Progress). Aceste tipuri merg la EventTime de mai jos, care stie aceleasi forme.
 _EVENTINFO_ORE = {"StartTime": "StartTime", "EndTime": "EndTime", "Duration": "Duration", "Remaining": "Remaining",
@@ -448,6 +870,10 @@ class ClockToText(_ClockToText):
 		return _ClockToText.getText(self)
 
 	text = property(getText)
+
+
+class EMCClockToText(ClockToText):
+	"""Formatele de ceas din paginile playerului, pe ceasul si traducerile imaginii."""
 
 
 # ------------------------------------------------------------------ canalul
@@ -629,6 +1055,122 @@ class ServiceName2(_ServiceName):
 		Converter.changed(self, what)
 
 
+class RaedQuickServName2(ServiceName2):
+	"""Nume si formate de canal, din metadatele si lista de canale ale imaginii."""
+	_CAMPURI = {"s": "system", "f": "fec_inner", "i": "inversion", "M": "modulation", "r": "rolloff",
+		"o": "pilot", "c": "constellation", "l": "code_rate_lp", "h": "code_rate_hp", "m": "transmission_mode",
+		"g": "guard_interval", "b": "bandwidth", "e": "hierarchy_information"}
+
+	def _furnizor(self):
+		try:
+			service = self.source.service
+			if service is None:
+				return ""
+			if hasattr(service, "info"):
+				info = service.info()
+				value = info.getInfoString(iServiceInformation.sProvider) if info else ""
+			else:
+				info = self.source.info
+				value = info.getInfoString(service, iServiceInformation.sProvider) if info else ""
+			from Components.HdsFurnizori import aratat_in_informatii
+			return aratat_in_informatii(value) if value and value != "N/A" else ""
+		except (AttributeError, TypeError, RuntimeError):
+			return ""
+
+	def _buchet(self):
+		value = getattr(self.source, "bouquetName", None)
+		if isinstance(value, str):
+			return value
+		try:
+			import sys
+			from enigma import eServiceCenter
+			lista = getattr(self.source, "servicelist", None)
+			if lista is None:
+				modul = sys.modules.get("Screens.InfoBar")
+				bara = getattr(getattr(modul, "InfoBar", None), "instance", None)
+				lista = getattr(bara, "servicelist", None)
+			root = lista.getRoot() if lista is not None else None
+			info = eServiceCenter.getInstance().info(root) if root is not None else None
+			return info.getName(root) if info is not None else ""
+		except (AttributeError, TypeError, RuntimeError):
+			return ""
+
+	def _satelit(self, tp):
+		if C is None or C.tp_kind(tp) != "s":
+			return ""
+		return C.sat_name(tp.get("orbital_position")) or _pozitie(tp)
+
+	def _tipReferinta(self):
+		ref = referintaCanal(self.source) or ""
+		parts = ref.split(":")
+		if len(parts) < 10:
+			return ref
+		prefix = {("1", "134"): "Alter ", ("1", "64"): "Marker "}.get(tuple(parts[:2]), "")
+		if parts[0] == "4097":
+			prefix = "GStreamer "
+		elif parts[:2] == ["1", "7"]:
+			for marker, label in (("FROM BOUQUET", "Bouquet "), ("(provider == ", "Provider "),
+				("(satellitePosition == ", "Satellit "), ("(channelID == ", "Current tr ")):
+				if marker in ref:
+					prefix = label
+					break
+		payload = " ".join(parts[10:]) if "%3a//" in ref.lower() else ":".join(parts[:10])
+		return prefix + payload
+
+	def _camp(self, token, tp, human):
+		if token == "%":
+			return "%"
+		if token == "P":
+			return self._furnizor()
+		if token == "B":
+			return self._buchet()
+		if token == "S":
+			return self._satelit(tp)
+		if token == "O":
+			return _pozitie(tp).replace("°", "")
+		if token == "F":
+			mhz = C.to_mhz(tp.get("frequency")) if C is not None and tp else None
+			return C.fmt_mhz(mhz) if mhz is not None else ""
+		if token == "A":
+			return self._tipReferinta()
+		if token == "T":
+			return _randTransponder(tp)
+		if token == "t":
+			value = human.get("tuner_type")
+			return str(value) if value is not None else ""
+		if token in ("N", "n", "R", "F", "Y", "p"):
+			return self._literal(token, tp)
+		field = self._CAMPURI.get(token)
+		if field:
+			if token == "f" and C is not None and C.tp_kind(tp) == "t":
+				field = "code_rate_lp"
+			value = human.get(field)
+			return str(value) if value is not None else ""
+		return "%" + token
+
+	@cached
+	def getText(self):
+		mode = self.hdsArgument
+		if mode in ("", "Name", "Number", "Provider", "Reference", "OrbitalPos", "TpansponderInfo", "TransponderInfo"):
+			return ServiceName2.getText(self)
+		tp = transponder(self.source)
+		if mode == "Bouquet":
+			return self._buchet()
+		if mode == "Satellite":
+			return self._satelit(tp)
+		if mode == "AllReference":
+			ref = referintaCanal(self.source)
+			return ",,,".join((ref, self._furnizor(), self._camp("O", tp, {}))) if ref else ""
+		try:
+			from Tools.Transponder import ConvertToHumanReadable
+			human = ConvertToHumanReadable(tp) if tp else {}
+		except (ImportError, AttributeError, TypeError, ValueError):
+			human = {}
+		return re.sub(r"%([A-Za-z%])", lambda match: self._camp(match.group(1), tp, human), mode)
+
+	text = property(getText)
+
+
 class ExtendedServiceInfo(_ServiceName):
 	def __init__(self, type):
 		self.hdsNumar = (type or "").strip() == "ServiceNumber"
@@ -637,6 +1179,101 @@ class ExtendedServiceInfo(_ServiceName):
 	@cached
 	def getText(self):
 		return numarCanal(self.source) if self.hdsNumar else _ServiceName.getText(self)
+
+	text = property(getText)
+
+
+class MetrixHDRefString(Converter):
+	"""CurrentRef al canalului ales sau redat, folosit si pentru sigla canalului."""
+
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		self.fel = str(arg or "").strip()
+
+	@cached
+	def getText(self):
+		return (referintaCanal(self.source) or "") if self.fel in ("CurrentRef", "Reference", "") else ""
+
+	text = property(getText)
+
+
+class AXBlueRefString(MetrixHDRefString):
+	"""Referinta canalului ales in lista sau a celui redat, pentru sigla."""
+	def __init__(self, arg):
+		MetrixHDRefString.__init__(self, "CurrentRef" if arg == "ServicelistRef" else arg)
+
+
+class PaxRefString(AXBlueRefString):
+	"""Referinta nativa a canalului ales sau redat, pentru sigla si ghid."""
+
+
+class AXBlueServiceName(_ServiceName):
+	def __init__(self, arg):
+		self.cuBuchet = arg == "Bouquet"
+		_ServiceName.__init__(self, arg)
+
+	@cached
+	def getText(self):
+		if not self.cuBuchet:
+			return _ServiceName.getText(self)
+		try:
+			from Components.Converter.HdsInfo import _radacini, nume_curat
+			from enigma import eServiceReference, eServiceCenter
+			radacini = _radacini(eServiceReference)
+			if radacini:
+				ref = radacini[0]
+				info = eServiceCenter.getInstance().info(ref)
+				return nume_curat(info.getName(ref) or "") if info else ""
+		except (AttributeError, TypeError, RuntimeError):
+			pass
+		return ""
+
+	text = property(getText)
+
+
+class AXBlueServiceNameEventNobile(Converter):
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		self.fel = arg
+
+	@cached
+	def getText(self):
+		ev = getattr(self.source, "event", None)
+		if self.fel == "NextEvent":
+			from Components.HdsGhidTema import referinta
+			ref = referinta(self.source)
+			if ref:
+				from enigma import eEPGCache, eServiceReference
+				inceput = ev.getBeginTime() if ev else -1
+				ev = eEPGCache.getInstance().lookupEventTime(eServiceReference(ref), inceput, 1)
+			return ev.getEventName() or "" if ev else ""
+		if ev is None:
+			return ""
+		if self.fel == "ExtendedDescription":
+			return ev.getExtendedDescription() or ev.getShortDescription() or ""
+		if self.fel == "StartTime":
+			return _ora(ev.getBeginTime())
+		return ""
+
+	text = property(getText)
+
+
+class AXBlueServiceInfo(ServiceInfo):
+	"""Informatiile canalului, inclusiv HasHBBTV din PMT/AIT."""
+
+
+class AXBluePrimeTime(Poll, Converter):
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		Poll.__init__(self)
+		self.cuDurata = "noDuration" not in str(arg).split(",")
+		self.poll_interval = 60000
+		self.poll_enabled = True
+
+	@cached
+	def getText(self):
+		from Components.HdsGhidTema import textSeara
+		return textSeara(self.source, self.cuDurata)
 
 	text = property(getText)
 
@@ -900,6 +1537,262 @@ class CryptoInfo(Poll, Converter, object):
 	boolean = property(getBoolean)
 
 
+class pCaidInfo2(Poll, Converter):
+	"""Sabloanele publice R/C/T folosesc numai raspunsul ECM valid al canalului."""
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		Poll.__init__(self)
+		self._sablon = str(arg or "")
+		self._inchis = False
+		self.poll_interval = 2000
+		self.poll_enabled = True
+		if C is not None:
+			C.ecm_inregistreaza(self)
+
+	@cached
+	def getText(self):
+		if C is None or self._inchis:
+			return ""
+		try:
+			r = C.Reader(self.source, None)
+			if r.info() is None or not r.crypted():
+				return ""
+			d = C.ecm_info()
+			caid = C._ecm_caid(r, d)
+			if caid <= 0:
+				return ""
+			timp = "%d ms" % d["ms"] if d.get("ms", -1) >= 0 else ""
+			if self._sablon == "CryptInfo2":
+				return C.join([C.ecm_system_name(caid, d), "CAID %04X" % caid, timp])
+			campuri = {"C": "%04X" % caid, "T": timp}
+			if "%R" in self._sablon:
+				campuri["R"] = C.ecm_sursa().get("cititor", "")
+			return re.sub(r"%([RCT])", lambda m: str(campuri.get(m[1], "")), self._sablon)
+		except (AttributeError, KeyError, TypeError, ValueError, RuntimeError):
+			return ""
+
+	text = property(getText)
+
+	def _ecm_reimprospateaza(self):
+		if not self._inchis:
+			self.changed((self.CHANGED_ALL,))
+
+	def destroy(self):
+		self._inchis = True
+		Poll.destroy(self)
+
+
+class MetrixHDChannelCryptoInfo(Poll, Converter):
+	"""Semnul sistemului oferit de PMT (Crypt) sau folosit la decodare (Ecm)."""
+	SISTEME = {"Beta": (0x1700, 0x17ff), "Ird": (0x0600, 0x06ff),
+		"Seca": (0x0100, 0x01ff), "Via": (0x0500, 0x05ff),
+		"Nagra": (0x1800, 0x18ff), "Nds": (0x0900, 0x09ff),
+		"Conax": (0x0b00, 0x0bff), "Crw": (0x0d00, 0x0dff)}
+
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		Poll.__init__(self)
+		self.fel = str(arg or "").strip()
+		self.poll_interval = 2000
+		self.poll_enabled = True
+
+	def _citeste(self):
+		return C.Reader(self.source, None) if C is not None else None
+
+	@cached
+	def getBoolean(self):
+		try:
+			r = self._citeste()
+			if r is None or not r.crypted():
+				return False
+			ecm = self.fel.endswith("Ecm")
+			sufix = "Ecm" if ecm else "Crypt"
+			interval = self.SISTEME.get(self.fel[:-len(sufix)]) if self.fel.endswith(sufix) else None
+			if interval is None:
+				return False
+			caids = [C.ecm_active(r)] if ecm else r.caids()
+			return any(interval[0] <= caid <= interval[1] for caid in caids)
+		except Exception:
+			return False
+
+	boolean = property(getBoolean)
+
+
+class pliCaidDisplay(MetrixHDChannelCryptoInfo):
+	"""Randul Default: sistemul, CAID-ul si timpul raspunsului canalului curent."""
+
+	@cached
+	def getText(self):
+		try:
+			r = self._citeste()
+			if r is None or r.info() is None:
+				return ""
+			caid = C.ecm_active(r)
+			if caid <= 0:
+				return C.access_head(r)
+			d = C.ecm_info()
+			parti = [C.ecm_system_name(caid, d), "CAID %04X" % caid]
+			if d.get("ms", -1) >= 0:
+				parti.append("%d ms" % d["ms"])
+			return C.join(parti)
+		except Exception:
+			return ""
+
+	text = property(getText)
+
+
+class AXBlueCryptInfo(MetrixHDChannelCryptoInfo):
+	"""Aceeasi familie de semne PMT/ECM, cu numele cerut de XML."""
+
+
+class PaxCaidDisplay(pliCaidDisplay):
+	"""Rezumatul real al sistemului si timpului ECM, cu PMT separat de ECM."""
+
+
+class AXBlueEmuInfo(Poll, Converter):
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		Poll.__init__(self)
+		self.fel = str(arg or "").strip()
+		self._hdsAXClosed = False
+		self.poll_interval = 2000
+		self.poll_enabled = True
+		if C is not None and self.fel in ("Hops", "Address"):
+			C.ecm_inregistreaza(self)
+
+	def _ecm_reimprospateaza(self):
+		if not self._hdsAXClosed:
+			Converter.changed(self, (self.CHANGED_ALL,))
+
+	def destroy(self):
+		self._hdsAXClosed = True
+		Poll.destroy(self)
+
+	@cached
+	def getText(self):
+		if C is None:
+			return ""
+		try:
+			if self.fel == "Temp":
+				temp = C.procesor_temperatura()
+				if temp is None:
+					temp = C.temperature()
+				return "%s°C" % temp if temp is not None else ""
+			r = C.Reader(self.source, None)
+			if self.fel == "Emu":
+				return C.cam_name(r)
+			caid = C.ecm_active(r)
+			if caid <= 0:
+				return ""
+			if self.fel == "Caid":
+				return "%04X" % caid
+			if self.fel == "System":
+				return C.ecm_system_name(caid, C.ecm_info())
+			if self.fel in ("Provid", "Ecmpid"):
+				value = C.ecm_info().get("prov" if self.fel == "Provid" else "pid")
+				if type(value) is int:
+					if self.fel == "Provid" and 0 <= value <= 0xffffff:
+						return "%06X" % value
+					if self.fel == "Ecmpid" and 0 < value < 0x1fff:
+						return "%04X" % value
+				return ""
+			if self.fel == "Ecmtime":
+				ms = C.ecm_info().get("ms", -1)
+				return "%d ms" % ms if ms >= 0 else ""
+			if self.fel == "Hops":
+				hops = C.ecm_sursa().get("hops")
+				return str(hops) if type(hops) is int and hops >= 0 else ""
+			if self.fel == "Address":
+				server = C.ecm_sursa().get("server")
+				return server if isinstance(server, str) else ""
+		except (AttributeError, TypeError, ValueError, RuntimeError):
+			pass
+		return ""
+
+	text = property(getText)
+
+
+class AXBlueCPUInfo(Poll, Converter):
+	"""Procente masurate intre doua citiri, total $0 si nucleele $1..$64."""
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		Poll.__init__(self)
+		self.sablon = str(arg or "$0")
+		self.anterior = {}
+		self.poll_interval = 2000
+		self.poll_enabled = True
+
+	def _citeste(self):
+		date = {}
+		try:
+			with open("/proc/stat") as fisier:
+				text = fisier.read(32768)
+			for rand in text.splitlines():
+				parti = rand.split()
+				if not parti or not re.fullmatch(r"cpu(?:[0-9]{1,3})?", parti[0]):
+					break
+				index = int(parti[0][3:]) + 1 if parti[0] != "cpu" else 0
+				if index > 64 or len(parti) < 5:
+					continue
+				nr = [int(x) for x in parti[1:9]]
+				if any(x < 0 for x in nr):
+					continue
+				date[index] = sum(nr), nr[3] + (nr[4] if len(nr) > 4 else 0)
+		except (OSError, ValueError):
+			return {}
+		return date
+
+	@cached
+	def getText(self):
+		date = self._citeste()
+		vechi, self.anterior = self.anterior, date
+		procente = {}
+		for index, (total, liber) in date.items():
+			if index not in vechi:
+				continue
+			crestere, repaus = total - vechi[index][0], liber - vechi[index][1]
+			if crestere > 0 and 0 <= repaus <= crestere:
+				procente[index] = str(100 * (crestere - repaus) // crestere)
+		if not procente:
+			return ""
+		return re.sub(r"\$([0-9]{1,3})", lambda m: procente.get(int(m[1]), ""), self.sablon)
+
+	text = property(getText)
+
+
+class NitroCPU(AXBlueCPUInfo):
+	"""Sablonul cu procentul total si procentele nucleelor."""
+
+
+class AXBlueSTBinfo(Poll, Converter):
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		Poll.__init__(self)
+		self.fel = arg
+		self.poll_interval = 5000
+		self.poll_enabled = True
+
+	@cached
+	def getText(self):
+		if self.fel == "CPUtemp" and C is not None:
+			temp = C.procesor_temperatura()
+			if temp is None:
+				temp = C.temperature()
+			return "%s°C" % temp if temp is not None else ""
+		return ""
+
+	text = property(getText)
+
+
+class AXBlueBlinkingClock(Converter):
+	"""Activeaza Blink din ConditionalShowHide cand sursa are ceas."""
+	@cached
+	def getBoolean(self):
+		return getattr(self.source, "time", None) is not None
+
+	boolean = property(getBoolean)
+
+
 class HddState(Poll, Converter, object):
 	"""boolean: un disc din receptor se invarte acum; text gol (temele il folosesc ca semn)."""
 
@@ -924,6 +1817,20 @@ class HddState(Poll, Converter, object):
 		return ""
 
 	text = property(getText)
+
+
+class HddSleepingState(HddState):
+	"""Adevarat cand exista discuri si toate sunt adormite; nu trezeste discurile."""
+	@cached
+	def getBoolean(self):
+		try:
+			from Components.Harddisk import harddiskmanager
+			discuri = harddiskmanager.HDDList()
+			return bool(discuri) and all(disc.isSleeping() for _n, disc in discuri)
+		except (AttributeError, TypeError, RuntimeError):
+			return False
+
+	boolean = property(getBoolean)
 
 
 class VAudioInfo(Converter, object):
@@ -1075,6 +1982,50 @@ class TunerInfo(_TunerInfo):
 		return str(self._numar()) if self.hdsTuneri else _TunerInfo.getText(self)
 
 	text = property(getText)
+
+
+class RouteInfo(Poll, Converter):
+	"""Lan/Wifi: ruta folosita acum de nucleu, fara probe HTTP sau comenzi externe."""
+	RADACINA = ""
+
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		Poll.__init__(self)
+		self.fel = str(arg or "").strip().lower()
+		self.poll_interval = 3000
+		self.poll_enabled = True
+
+	def _ruta(self):
+		from Components.HdsRetea import _ruta_castigatoare, _fisier, SYS_NET
+		placa = _ruta_castigatoare(self.RADACINA)
+		if not placa or _fisier(self.RADACINA, SYS_NET + placa + "/carrier") == "0":
+			return "", False, False
+		baza = self.RADACINA + SYS_NET + placa
+		wifi = os.path.exists(baza + "/wireless") or os.path.exists(baza + "/phy80211")
+		# O ruta VPN nu este o legatura Ethernet. Tipul ARPHRD_ETHER este 1.
+		lan = not wifi and _fisier(self.RADACINA, SYS_NET + placa + "/type") == "1"
+		return placa, lan, wifi
+
+	@cached
+	def getBoolean(self):
+		placa, lan, wifi = self._ruta()
+		if self.fel in ("lan", "ethernet", "wired"):
+			return lan
+		if self.fel in ("wifi", "wlan", "wireless"):
+			return wifi
+		return bool(placa) if self.fel in ("", "default", "info", "connected") else False
+
+	boolean = property(getBoolean)
+
+	@cached
+	def getText(self):
+		return self._ruta()[0] if self.getBoolean() else ""
+
+	text = property(getText)
+
+
+class MXRouteInfo(RouteInfo):
+	"""Acelasi contract Lan/Wifi, cerut de variantele Maxy."""
 
 
 class VNetSpeedInfo(Poll, Converter, object):
@@ -1672,6 +2623,224 @@ class ReceiverInfo(Poll, Converter, object):
 			self.poll_enabled = True
 
 
+class AXBlueReceiverInfo(ReceiverInfo):
+	def __init__(self, arg):
+		parti = [x.strip() for x in str(arg or "").split(",")]
+		canonice = {n.lower(): n for n, _cod in self._TIPURI}
+		self.felValid = bool(parti and parti[0].lower() in canonice)
+		if self.felValid:
+			parti[0] = canonice[parti[0].lower()]
+		parti = ["Full" if x.lower() == "long" else x for x in parti]
+		ReceiverInfo.__init__(self, ",".join(parti))
+
+	@cached
+	def getText(self):
+		return ReceiverInfo.getText(self) if self.felValid else ""
+
+	text = property(getText)
+
+
+class NitroFHDReceiverInfo(AXBlueReceiverInfo):
+	def __init__(self, arg):
+		parti = str(arg or "").split(",")
+		if parti[0] in ("Flesh", "FleshInfo"):
+			parti[0] = "FlashInfo"
+		AXBlueReceiverInfo.__init__(self, ",".join(parti))
+
+	def getDiskInfo(self, path):
+		from Components.HdsSpatiuTema import instantaneu
+		fel = {self.FLASHINFO: "Flash", self.HDDINFO: "HDD", self.USBINFO: "USB"}.get(self.type)
+		if fel is None:
+			return ReceiverInfo.getDiskInfo(self, path)
+		date = instantaneu(fel)
+		return [date["total"], date["folosit"], date["liber"], date["procent"]] if date is not None else [0, 0, 0, 0]
+
+
+class NitroSpace(ReceiverInfo):
+	"""Spatiu real; discurile, inclusiv NFS/CIFS, se masoara numai in fundal."""
+	_DISCURI = {"FlashInfo": "Flash", "HDDSpace": "HDD", "USBSpace": "USB", "NetSpace": "Net"}
+
+	def __init__(self, arg):
+		self.fel = str(arg or "").split(",")[0].strip()
+		baza = {"RAMInfo": "MemTotal", "SwapInfo": "SwapTotal"}.get(self.fel, "FlashInfo")
+		ReceiverInfo.__init__(self, baza + ("," + str(arg).split(",", 1)[1] if "," in str(arg) else ""))
+		self.poll_interval = 5000
+
+	def _date(self):
+		if self.fel in self._DISCURI:
+			from Components.HdsSpatiuTema import instantaneu
+			return instantaneu(self._DISCURI[self.fel])
+		if self.fel in ("RAMInfo", "SwapInfo"):
+			total, folosit, liber, procent = self.getMemInfo("Mem" if self.fel == "RAMInfo" else "Swap")
+			if total > 0:
+				return dict(total=total, folosit=folosit, liber=liber, procent=procent)
+		return None
+
+	@cached
+	def getText(self):
+		date = self._date()
+		if date is None:
+			return ""
+		nume = self._DISCURI.get(self.fel, "RAM" if self.fel == "RAMInfo" else "Swap")
+		if self.shortFormat:
+			return "%s: %s (%d%%)" % (nume, self.getSizeStr(date["total"]), date["procent"])
+		if self.fullFormat:
+			return "%s: %s, %s %s, %s %s (%d%%)" % (nume, self.getSizeStr(date["total"]),
+				_("liber"), self.getSizeStr(date["liber"]), _("folosit"), self.getSizeStr(date["folosit"]), date["procent"])
+		return "%s: %s / %s (%d%%)" % (nume, self.getSizeStr(date["liber"]), self.getSizeStr(date["total"]), date["procent"])
+
+	text = property(getText)
+
+	@cached
+	def getValue(self):
+		date = self._date()
+		return date["procent"] if date is not None else 0
+
+	value = property(getValue)
+
+
+class NitroExtra(Poll, Converter):
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		Poll.__init__(self)
+		self.fel = str(arg or "").split(",")[0].strip()
+		self.poll_interval = 5000
+		self.poll_enabled = True
+
+	@cached
+	def getText(self):
+		if C is None:
+			return ""
+		if self.fel == "CPULoad":
+			procent = C.cpu_load()
+			return "%d%%" % procent if procent is not None else ""
+		if self.fel == "CPUSpeed":
+			return C.cpu_freq_text()
+		if self.fel == "Temperature":
+			temp = C.procesor_temperatura()
+			if temp is None:
+				temp = C.temperature()
+			return "%s°C" % temp if temp is not None else ""
+		if self.fel == "Uptime":
+			return C.uptime_text(C.uptime_seconds())
+		if self.fel == "HDDTemp":
+			text = ReceiverInfo.getHddTemp(self)
+			return text if text != "No info" else ""
+		if self.fel == "FanInfo":
+			import glob
+			for cale in sorted(glob.glob("/sys/class/hwmon/hwmon*/fan*_input"))[:32]:
+				try:
+					with open(cale) as fisier:
+						rpm = int(fisier.read(32).strip())
+					if 0 <= rpm <= 100000:
+						return "%d rpm" % rpm
+				except (OSError, ValueError):
+					pass
+		return ""
+
+	text = property(getText)
+
+
+class FhromaExtra(Poll, Converter):
+	"""Date de sistem cerute de Cobalt, pe citirile proprii ale imaginii."""
+	_MODURI = {x.lower(): x for x in ("CPULoad", "CPUSpeed", "Temperature", "FanSpeed", "HDDTemp")}
+
+	@classmethod
+	def mod(cls, argument):
+		if not isinstance(argument, str):
+			return None
+		text = argument.strip()
+		if not text or text.lower() == "total":
+			return "CPU"
+		if "$" in text:
+			return "CPU" if len(text) <= 256 else None
+		return cls._MODURI.get(text.lower())
+
+	def __init__(self, argument):
+		fel = self.mod(argument)
+		if fel is None:
+			raise ValueError("FhromaExtra: unsupported argument")
+		Converter.__init__(self, argument)
+		Poll.__init__(self)
+		self.type = fel
+		self.sfmt = argument if "$" in argument else "CPU: $0"
+		self.poll_interval = 2000
+		self.poll_enabled = True
+
+	@cached
+	def getText(self):
+		if C is None:
+			return ""
+		if self.type == "CPU":
+			from Components.HdsCpuTema import procentaje
+			date = procentaje()
+			if date.get("cpu") is None:
+				return ""
+			nuclee = sorted((n for n in date if n != "cpu"), key=lambda n: int(n[3:]))
+			def camp(match):
+				index = int(match.group(1))
+				valoare = date.get("cpu" if index == 0 else "cpu%d" % (index - 1))
+				return "%d%%" % valoare if valoare is not None else "n/a"
+			return re.sub(r"\$(\d+)", camp, self.sfmt.replace("$?", str(len(nuclee))))
+		if self.type == "CPULoad":
+			text = (C.read_small("/proc/loadavg", 128) or "").split()
+			try:
+				load = float(text[0])
+				return "CPU Load: %s" % text[0] if 0 <= load < 100000 else ""
+			except (IndexError, ValueError):
+				return ""
+		if self.type == "CPUSpeed":
+			freq = C.cpu_freq()
+			if freq and freq[0] > 0:
+				return "CPU Speed: %d MHz" % (freq[0] // 1000)
+			for line in (C.read_small("/proc/cpuinfo", 65536) or "").splitlines():
+				key, sep, value = line.partition(":")
+				if sep and key.strip().lower() == "cpu mhz":
+					try:
+						mhz = float(value.strip())
+						if 0 < mhz < 100000:
+							return "CPU Speed: %d MHz" % round(mhz)
+					except ValueError:
+						pass
+			return ""
+		if self.type == "Temperature":
+			temp = C.procesor_temperatura()
+			if temp is None:
+				temp = C.temperature()
+			return "CPU Temp: %s°C" % temp if temp is not None else ""
+		if self.type == "HDDTemp":
+			text = ReceiverInfo.getHddTemp(self)
+			return "HDD Temp: %s°C" % text.partition(":")[2] if text.startswith("Hdd C:") else ""
+		if self.type == "FanSpeed":
+			from glob import glob
+			paths = ["/proc/stb/fp/fan_speed"] + sorted(glob("/sys/class/hwmon/hwmon*/fan*_input"))[:32]
+			for path in paths:
+				try:
+					rpm = int((C.read_small(path, 32) or "").strip())
+					if 0 <= rpm <= 100000:
+						return "%d rpm" % rpm
+				except ValueError:
+					pass
+		return ""
+
+	text = property(getText)
+
+
+class NitroTemp(Poll, Converter):
+	def __init__(self, arg):
+		Converter.__init__(self, arg)
+		Poll.__init__(self)
+		self.fel = arg
+		self.poll_interval = 5000
+		self.poll_enabled = True
+
+	@cached
+	def getText(self):
+		return (C.net_default()[1] or "") if self.fel == "Iplocal" and C is not None else ""
+
+	text = property(getText)
+
+
 # ---------------------------------------------------------------- YWeather (agentul TM, 12.11.2026)
 
 # YWeather: cod nou, cu aceleasi argumente ca convertorul YWeather pe care il cer temele (city, country, direction, speed, humidity,
@@ -1785,6 +2954,25 @@ class YWeather(Poll, Converter, object):
 
 	text = property(getText)
 
+	def getIconFilename(self):
+		V, date, _unitate = self._date()
+		if V is None or not date or self.type not in ("picon", "picon2", "picon3", "picon4", "picon5"):
+			return ""
+		if self.type == "picon":
+			cale = date.get("pictograma") or ""
+		else:
+			zile = date.get("zile") or []
+			index = int(self.type[-1]) - 1
+			zi = zile[index] if index < len(zile) and isinstance(zile[index], dict) else {}
+			try:
+				_stare, nume = V._stare(int(zi["cod"]))
+			except (KeyError, ValueError, TypeError):
+				return ""
+			cale = os.path.join(V.POZE, nume + ".png")
+		return cale if isinstance(cale, str) and os.path.isfile(cale) else ""
+
+	iconfilename = property(getIconFilename)
+
 	def changed(self, what):
 		Converter.changed(self, (self.CHANGED_POLL,))
 
@@ -1811,3 +2999,15 @@ def sablonCurat(sablon):
 		else:
 			raise ValueError("sablonul nu are itemHeight")
 	return sablon
+
+
+from Components.Converter.HdsAccesTema import AccesTema
+from Components.Converter.HdsMetadateEvent import E2MDBEventInfo as _MetadateEvent
+
+class E2MDBEventInfo(_MetadateEvent):
+	"""Contractul de metadate al temei, pe furnizorii proprii ai imaginii."""
+	pass
+
+class NitroAccess(AccesTema):
+	"""Contractul de indicatoare Nitro pe motorul propriu al imaginii."""
+	pass

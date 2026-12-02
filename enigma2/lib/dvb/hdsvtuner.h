@@ -116,6 +116,16 @@ namespace hdsvtuner
 		}
 	}
 
+	/* FE_GET_INFO descrie sistemul curent, de exemplu DVB-C dupa cablu. Sistemele
+	   enumerate de frontend au prioritate pentru anuntarea unui tuner T2 combinat. */
+	inline const char *tipVtuner(int fe_type, bool poate2g, const unsigned char *delsys, unsigned int n)
+	{
+		for (unsigned int i = 0; i < n; ++i)
+			if (delsys[i] == 16) /* SYS_DVBT2 */
+				return "DVB-T2";
+		return tipVtuner(fe_type, poate2g);
+	}
+
 	/* sistemele de livrare (DTV_ENUM_DELSYS, numerele din linux/dvb/frontend.h) ca text pentru lista; fara dubluri */
 	inline std::string textSisteme(const unsigned char *delsys, int n, const char *tip)
 	{

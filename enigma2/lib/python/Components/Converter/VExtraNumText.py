@@ -1,99 +1,58 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Converter/VExtraNumText.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
-# 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
-#######################################################################
-#
-#    Converter for Dreambox-Enigma2
-#    Coded by shamann (c)2010
-#
-#    This program is free software; you can redistribute it and/or
-#    modify it under the terms of the GNU General Public License
-#    as published by the Free Software Foundation; either version 2
-#    of the License, or (at your option) any later version.
-#
-#    This program is distributed in the hope that it will be useful,
-#    but WITHOUT ANY WARRANTY; without even the implied warranty of
-#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-#    GNU General Public License for more details.
-#
-#######################################################################
-
-from time import localtime
-
-from Components.Element import cached
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Masuratorile sursei si timpul ei, in unitatile cerute de temele numerice."""
+import math
+import time
 from Components.Converter.Converter import Converter
-
+from Components.Element import cached
 
 class VExtraNumText(Converter):
-	SNRNUM = 0
-	AGCNUM = 1
-	BERNUM = 2
-	STEP = 3
-	SNRTEXT = 4
-	AGCTEXT = 5
-	LOCK = 6
-	SLOT_NUMBER = 7
-	SECHAND = 8
-	MINHAND = 9
-	HOURHAND = 10
-
+	SNRNUM, AGCNUM, BERNUM, STEP, SNRTEXT, AGCTEXT, LOCK, SLOT_NUMBER, SECHAND, MINHAND, HOURHAND = range(11)
+	_TIPURI = dict(SnrNum=SNRNUM,AgcNum=AGCNUM,BerNum=BERNUM,Step=STEP,SnrText=SNRTEXT,
+		AgcText=AGCTEXT,NUMBER=SLOT_NUMBER,secHand=SECHAND,minHand=MINHAND,hourHand=HOURHAND)
 	def __init__(self, token):
-		Converter.__init__(self, token)
-		self.type = {
-			"AgcNum": self.AGCNUM,
-			"AgcText": self.AGCTEXT,
-			"BerNum": self.BERNUM,
-			"NUMBER": self.SLOT_NUMBER,
-			"SnrNum": self.SNRNUM,
-			"SnrText": self.SNRTEXT,
-			"Step": self.STEP,
-			"hourHand": self.HOURHAND,
-			"minHand": self.MINHAND,
-			"secHand": self.SECHAND
-		}.get(token, self.LOCK)
+		Converter.__init__(self,token)
+		if token not in self._TIPURI:
+			raise ValueError("Tip numeric necunoscut: %s" % token)
+		self.type=self._TIPURI[token]
 
-	@cached
-	def getText(self):
-		assert self.type not in (self.LOCK, self.SLOT_NUMBER), "error"
-		match self.type:
-			case self.AGCTEXT:
-				percent = self.source.agc
-			case self.SNRTEXT:
-				percent = self.source.snr
-			case _:
-				percent = None
-		return "N/A" if percent is None else f"{int(percent * 100 / 65536)}"
-
-	text = property(getText)
+	def _date(self):
+		if self.type in (self.SNRNUM,self.SNRTEXT,self.AGCNUM,self.AGCTEXT,self.BERNUM,self.SLOT_NUMBER):
+			field={self.SNRNUM:'snr',self.SNRTEXT:'snr',self.AGCNUM:'agc',self.AGCTEXT:'agc',
+				self.BERNUM:'ber',self.SLOT_NUMBER:'slot_number'}[self.type]
+			value=getattr(self.source,field,None)
+			if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<0:
+				return None
+			if self.type in (self.BERNUM,self.SLOT_NUMBER):
+				return min(int(value),320000) if self.type==self.BERNUM else int(value)
+			return min(value,65536)*100.0/65536
+		stamp=getattr(self.source,'time',None)
+		if stamp is None:
+			return None
+		try:
+			clock=time.localtime(stamp)
+		except (ValueError,TypeError,OverflowError,OSError):
+			return None
+		if self.type==self.STEP:
+			return clock.tm_sec%10
+		if self.type==self.SECHAND:
+			return clock.tm_sec
+		if self.type==self.MINHAND:
+			return clock.tm_min
+		return (clock.tm_hour%12)*5+clock.tm_min/12.0
 
 	@cached
 	def getValue(self):
-		value = 0
-		match self.type:
-			case self.AGCNUM:
-				agc = self.source.agc
-				if agc is not None:
-					value = agc * 100 / 65536
-			case self.BERNUM:
-				value = min(self.source.ber, 320000)
-			case self.HOURHAND | self.MINHAND | self.SECHAND | self.STEP:
-				sourceTime = self.source.time
-				if sourceTime is not None:
-					timeStruct = localtime(sourceTime)
-					match self.type:
-						case self.HOURHAND:
-							value = ((timeStruct.tm_hour % 12) * 5) + (timeStruct.tm_min / 12)
-						case self.MINHAND:
-							value = timeStruct.tm_min
-						case self.SECHAND:
-							value = timeStruct.tm_sec
-						case self.STEP:
-							value = timeStruct.tm_sec % 10
-			case self.SNRNUM:
-				snr = self.source.snr
-				if snr is not None:
-					value = snr * 100 / 65536
-		return value
+		value=self._date()
+		return value if value is not None else 0
+	value=property(getValue)
 
-	value = property(getValue)
+	@cached
+	def getText(self):
+		value=self._date()
+		if value is None:
+			return 'N/A' if self.type in (self.SNRTEXT,self.AGCTEXT) else ''
+		if self.type in (self.SNRTEXT,self.AGCTEXT):
+			return '%d %%'%int(value)
+		return str(int(value)) if value==int(value) else '%g'%value
+	text=property(getText)

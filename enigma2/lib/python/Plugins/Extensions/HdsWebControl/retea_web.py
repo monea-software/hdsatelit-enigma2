@@ -2,12 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# retea_web.py: ecranele de retea de pe televizor in interfata web (HdsWebControl), paginile /retea si /dns.
+# retea_web.py: ecranele de retea de pe televizor in interfata web (HdsWebControl), paginile /network si /dns.
 #
 # Orice ecran sau setare de pe receptor are pereche in interfata web. Pe televizor: Meniu > Setari > Retea & Internet >
 # Network Connection Setup (Screens/NetworkSetup.py: lista placilor NetworkAdapterSelection, meniul placii
 # AdapterSetupConfiguration, setarile placii AdapterSetup, proba NetworkAdapterTest; pentru o placa Wi-Fi si ecranele
-# din Screens/WlanSetup.py) si DNS Server Settings (NameserverSetup). Aici, pe /retea, aceleasi lucruri:
+# din Screens/WlanSetup.py) si DNS Server Settings (NameserverSetup). Aici, pe /network, aceleasi lucruri:
 # - placile (numele de pe televizor, pornita, legatura, adresa, placa implicita) si, cu doua placi configurate, tasta
 #   galbena "Default" (placa implicita, apoi reteaua reporneste);
 # - setarile placii, aceleasi randuri: Use Interface, Use DHCP, IP Address, Netmask, Use a gateway, Gateway (randurile
@@ -30,18 +30,18 @@
 # unde ajunge receptorul cand cauta un nume). "Renunta" nu schimba nimic.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/retea                          placile, DNS, lucrarea in curs, proba, Wi-Fi (starea, cautarea, conectarea)
-#   POST /api/retea-placa?placa=&sus=0|1&dhcp=0|1&ip=&masca=&are_poarta=0|1&poarta=&alta=0|1   (+ pas / cod)
-#   POST /api/retea-implicita?placa=         (+ pas / cod)
-#   POST /api/retea-reporneste               (+ pas / cod)
-#   POST /api/retea-tuner-reporneste         (+ pas / cod) reporneste interfata dupa un tuner USB bagat din mers
-#   POST /api/retea-proba?placa=             porneste proba retelei
-#   POST /api/retea-wifi-cauta?placa=        cauta retelele Wi-Fi
-#   POST /api/retea-wifi-conecteaza?placa=&ssid=<hex>|nume_ascuns=&securitate=&parola=&ascunsa=0|1   (+ pas / cod)
-#   POST /api/retea-wifi-renunta             opreste conectarea in curs (setarile vechi inapoi)
+#   GET  /api/network                          placile, DNS, lucrarea in curs, proba, Wi-Fi (starea, cautarea, conectarea)
+#   POST /api/network-interface?placa=&sus=0|1&dhcp=0|1&ip=&masca=&are_poarta=0|1&poarta=&alta=0|1   (+ pas / cod)
+#   POST /api/network-default?placa=         (+ pas / cod)
+#   POST /api/network-restart               (+ pas / cod)
+#   POST /api/network-tuner-restart         (+ pas / cod) reporneste interfata dupa un tuner USB bagat din mers
+#   POST /api/network-test?placa=             porneste proba retelei
+#   POST /api/network-wifi-search?placa=        cauta retelele Wi-Fi
+#   POST /api/network-wifi-connect?placa=&ssid=<hex>|nume_ascuns=&securitate=&parola=&ascunsa=0|1   (+ pas / cod)
+#   POST /api/network-wifi-discard             opreste conectarea in curs (setarile vechi inapoi)
 #   GET  /api/dns                            serverele DNS
-#   POST /api/dns-seteaza?servere=a.b.c.d,e.f.g.h   lista noua, scrisa ca OK pe televizor (+ pas / cod)
-#   GET  /retea[?placa=], GET /dns           paginile
+#   POST /api/dns-set?servere=a.b.c.d,e.f.g.h   lista noua, scrisa ca OK pe televizor (+ pas / cod)
+#   GET  /network[?placa=], GET /dns           paginile
 #
 # FIRUL: totul pe firul enigma2. Comenzile (ip, ifup, ifdown, ethtool, ping, nslookup, wpa_cli) merg pe consola enigma2
 # (iNetwork, WlanControl), fara sa astepte: sfarsitul lor schimba starea de aici, iar pagina o citeste din nou la cateva
@@ -262,7 +262,7 @@ def _numeLocal():
 
 
 def stare(gazda=None):
-	"""Pentru GET /api/retea."""
+	"""Pentru GET /api/network."""
 	R = _dep("retea")
 	H = _dep("HdsRetea")
 	implicita = H.placaImplicita(R, _dep("cale_implicita"))
@@ -368,7 +368,7 @@ def _esuat(x, eroare):
 	x["mesaj"] = _t("Schimbarea nu s-a putut face: %s") % eroare
 
 
-def _url(gazda_port, ip_text, pagina="retea"):
+def _url(gazda_port, ip_text, pagina="network"):
 	port = gazda_port[1] if gazda_port else None
 	sufix = "" if port in (None, 80) else ":%d" % port
 	return "http://%s%s/%s" % (ip_text, sufix, pagina)
@@ -453,7 +453,7 @@ def _schimbata(v, R):
 
 
 def aplicaPlaca(request):
-	"""POST /api/retea-placa: ca OK in "Adapter settings", cu intrebarea si codul."""
+	"""POST /api/network-interface: ca OK in "Adapter settings", cu intrebarea si codul."""
 	R = _dep("retea")
 	H = _dep("HdsRetea")
 	a = _mc().argumente(request, CHEI_PLACA, 40)
@@ -519,7 +519,7 @@ def aplicaPlaca(request):
 
 
 def placaImplicita(request):
-	"""POST /api/retea-implicita: tasta galbena din lista placilor, cu intrebarea si codul."""
+	"""POST /api/network-default: tasta galbena din lista placilor, cu intrebarea si codul."""
 	R = _dep("retea")
 	H = _dep("HdsRetea")
 	a = _mc().argumente(request, ("placa", "pas", "cod"), 40)
@@ -553,7 +553,7 @@ def placaImplicita(request):
 
 
 def reporneste(request):
-	"""POST /api/retea-reporneste: Restart network, cu intrebarea si codul."""
+	"""POST /api/network-restart: Restart network, cu intrebarea si codul."""
 	R = _dep("retea")
 	H = _dep("HdsRetea")
 	a = _mc().argumente(request, ("pas", "cod"), 40)
@@ -575,7 +575,7 @@ def reporneste(request):
 
 
 def repornesteTuner(request):
-	"""POST /api/retea-tuner-reporneste: un tuner DVB pe USB (VU+ Turbo) bagat din mers apare in Setari tuner dupa
+	"""POST /api/network-tuner-restart: un tuner DVB pe USB (VU+ Turbo) bagat din mers apare in Setari tuner dupa
 	repornirea interfetei (Components/HdsDriverLipsa: aceeasi intrebare ca pe televizor), cu intrebarea si codul."""
 	a = _mc().argumente(request, ("pas", "cod"), 40)
 	try:
@@ -592,7 +592,7 @@ def repornesteTuner(request):
 # ------------------------------------------------------------------ proba retelei
 
 def proba(request):
-	"""POST /api/retea-proba?placa=: aceiasi pasi ca "Network test" (fara pauzele de 3 s dintre ei)."""
+	"""POST /api/network-test?placa=: aceiasi pasi ca "Network test" (fara pauzele de 3 s dintre ei)."""
 	R = _dep("retea")
 	H = _dep("HdsRetea")
 	a = _mc().argumente(request, ("placa",), 40)
@@ -671,7 +671,7 @@ def _placaWifi(a):
 
 
 def cautaWifi(request):
-	"""POST /api/retea-wifi-cauta: ca "WiFi networks" (si Galben, cauta din nou)."""
+	"""POST /api/network-wifi-search: ca "WiFi networks" (si Galben, cauta din nou)."""
 	import binascii
 	W = _dep("HdsWlan")
 	T = _dep("WlanTools")
@@ -740,7 +740,7 @@ def _parola(request):
 
 
 def conecteazaWifi(request):
-	"""POST /api/retea-wifi-conecteaza: ca alegerea unei retele (sau "Hidden network") si parola, cu intrebarea si
+	"""POST /api/network-wifi-connect: ca alegerea unei retele (sau "Hidden network") si parola, cu intrebarea si
 	codul; conectarea e a lui HdsWlan.ConectareWlan."""
 	import binascii
 	import hashlib
@@ -817,7 +817,7 @@ def conecteazaWifi(request):
 
 
 def renuntaWifi(request):
-	"""POST /api/retea-wifi-renunta: Rosu cat se conecteaza (setarile vechi inapoi)."""
+	"""POST /api/network-wifi-discard: Rosu cat se conecteaza (setarile vechi inapoi)."""
 	c = _OBIECTE["conectare"]
 	if c is None or not c.running:
 		return {"result": False, "message": _t("Nu se face nicio conectare acum.")}
@@ -834,7 +834,7 @@ def stareDns():
 
 
 def seteazaDns(request):
-	"""POST /api/dns-seteaza?servere=a.b.c.d,...: OK in "Nameserver settings", in doi pasi (pas=intreaba -> intrebarea
+	"""POST /api/dns-set?servere=a.b.c.d,...: OK in "Nameserver settings", in doi pasi (pas=intreaba -> intrebarea
 	cu lista noua si codul legat de ea; cod= -> scrierea; pas=renunta), numai din browserul conectat: serverele de nume
 	hotarasc unde ajunge receptorul cand cauta un nume (actualizari, liste, ceas). O adresa rea nu schimba nimic si nu
 	cere confirmare."""
@@ -914,19 +914,19 @@ def rute(baza, resource):
 		return Pagina()
 
 	api = {
-		b"retea": _citire(lambda r: stare(_gazda(r)[0])),
-		b"retea-placa": _scriere(aplicaPlaca),
-		b"retea-implicita": _scriere(placaImplicita),
-		b"retea-reporneste": _scriere(reporneste),
-		b"retea-tuner-reporneste": _scriere(repornesteTuner),
-		b"retea-proba": _scriere(proba),
-		b"retea-wifi-cauta": _scriere(cautaWifi),
-		b"retea-wifi-conecteaza": _scriere(conecteazaWifi),
-		b"retea-wifi-renunta": _scriere(renuntaWifi),
+		b"network": _citire(lambda r: stare(_gazda(r)[0])),
+		b"network-interface": _scriere(aplicaPlaca),
+		b"network-default": _scriere(placaImplicita),
+		b"network-restart": _scriere(reporneste),
+		b"network-tuner-restart": _scriere(repornesteTuner),
+		b"network-test": _scriere(proba),
+		b"network-wifi-search": _scriere(cautaWifi),
+		b"network-wifi-connect": _scriere(conecteazaWifi),
+		b"network-wifi-discard": _scriere(renuntaWifi),
 		b"dns": _citire(lambda r: stareDns()),
-		b"dns-seteaza": _scriere(seteazaDns),
+		b"dns-set": _scriere(seteazaDns),
 	}
-	return api, {b"retea": _pagina(pagina_retea), b"dns": _pagina(pagina_dns)}
+	return api, {b"network": _pagina(pagina_retea), b"dns": _pagina(pagina_dns)}
 
 
 def pagina_retea(stil, config_pagina):
@@ -1184,7 +1184,7 @@ function arataPlaci(){
     if(D.implicita_se_poate && !p.implicita){
       bs.appendChild(buton("Fă-o implicită", "", function(){
         var q = new URLSearchParams(); q.set("placa", p.nume);
-        cuConfirmare("/api/retea-implicita", q, function(){ citeste(); });
+        cuConfirmare("/api/network-default", q, function(){ citeste(); });
       }));
     }
     r.appendChild(bs); c.appendChild(r);
@@ -1318,7 +1318,7 @@ function arata(){
 }
 var ULTIM_MESAJ = null;
 function citeste(){
-  return cerere("/api/retea").then(function(d){
+  return cerere("/api/network").then(function(d){
     if(!d.result){ scrie($("incarcare"), d.message || "Receptorul nu a putut citi rețeaua."); return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     var gata = d.lucrare && d.lucrare.gata ? String(d.lucrare.nr) : "";
@@ -1350,19 +1350,19 @@ $("aplica").addEventListener("click", function(){
     if($("arePoarta").value === "1"){ q.set("poarta", $("poarta").value.trim()); }
   }
   if(p.opreste_alta){ q.set("alta", $("alta").value); }
-  cuConfirmare("/api/retea-placa", q, function(d){
+  cuConfirmare("/api/network-interface", q, function(d){
     if(d.result && d.url_nou && d.adresa_noua !== location.hostname){ scrie($("adresaNoua"), "Dacă browserul era legat prin această placă, pagina e acum la " + d.url_nou + "."); }
     citeste();
   });
 });
 $("pornesteProba").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("placa", ALEASA);
-  cerere("/api/retea-proba", "POST", q).then(function(d){ mesaj(d.message, !d.result); citeste(); }).catch(nimicNuRaspunde);
+  cerere("/api/network-test", "POST", q).then(function(d){ mesaj(d.message, !d.result); citeste(); }).catch(nimicNuRaspunde);
 });
-$("reporneste").addEventListener("click", function(){ cuConfirmare("/api/retea-reporneste", new URLSearchParams(), function(){ citeste(); }); });
+$("reporneste").addEventListener("click", function(){ cuConfirmare("/api/network-restart", new URLSearchParams(), function(){ citeste(); }); });
 $("cauta").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("placa", ALEASA); $("cauta").disabled = true;
-  cerere("/api/retea-wifi-cauta", "POST", q).then(function(d){ if(!d.result){ mesaj(d.message, true); } citeste(); }).catch(nimicNuRaspunde);
+  cerere("/api/network-wifi-search", "POST", q).then(function(d){ if(!d.result){ mesaj(d.message, true); } citeste(); }).catch(nimicNuRaspunde);
 });
 $("ascunsa").addEventListener("click", function(){
   var s = $("securitate"); s.textContent = "";
@@ -1377,20 +1377,20 @@ $("conecteaza").addEventListener("click", function(){
   if(ASCUNSA){ q.set("ascunsa", "1"); q.set("nume_ascuns", $("numeAscuns").value); q.set("securitate", $("securitate").value); }
   else { q.set("ascunsa", "0"); q.set("ssid", RETEA.ssid); q.set("securitate", RETEA.securitate); }
   if(!$("randParola").classList.contains("ascuns")){ q.set("parola", $("parola").value); }
-  cuConfirmare("/api/retea-wifi-conecteaza", q, function(d){
+  cuConfirmare("/api/network-wifi-connect", q, function(d){
     if(d.result){ $("formWifi").classList.add("ascuns"); $("parola").value = ""; }
     citeste();
   });
 });
 $("opresteConectarea").addEventListener("click", function(){
-  cerere("/api/retea-wifi-renunta", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); citeste(); }).catch(nimicNuRaspunde);
+  cerere("/api/network-wifi-discard", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); citeste(); }).catch(nimicNuRaspunde);
 });
 $("legaturaDns").href = adresa("/dns");
-// cardul Internetul: aceeasi stare ca pictograma din antet si din bara de pe televizor (/api/stare-retea; desenul e
+// cardul Internetul: aceeasi stare ca pictograma din antet si din bara de pe televizor (/api/state-network; desenul e
 // simbolul #hr-<cheie> pus de cadru in antet, aici la 80x60), setarea "Cat de des se verifica internetul" prin pagina
 // generica a setarilor (setup.xml hds_internet, randul 0)
 function citesteInternet(){
-  cerere("/api/stare-retea").then(function(d){
+  cerere("/api/state-network").then(function(d){
     if(!d || !d.result){ return; }
     var u = document.querySelector("#internetPictograma use");
     if(u && d.pictograma && document.getElementById("hr-" + d.pictograma)){ u.setAttribute("href", "#hr-" + d.pictograma); }
@@ -1398,7 +1398,7 @@ function citesteInternet(){
   }).catch(function(){});
 }
 function citesteIntervalul(){
-  cerere("/api/setari?id=hds_internet").then(function(d){
+  cerere("/api/receiver-settings?id=hds_internet").then(function(d){
     if(d && d.result && d.randuri && d.randuri[0]){ $("internetInterval").value = d.randuri[0].valoare; }
     if(d && d.result && d.randuri && d.randuri[1]){ umpleAlegeri($("internetPictogramaBare"), d.randuri[1]); }
   }).catch(function(){});
@@ -1406,18 +1406,18 @@ function citesteIntervalul(){
 // randul 1: pictograma in bare si in antet; dupa schimbare antetul se citeste pe loc (cadru_web.py, HDS_ANTET.retea)
 $("internetPictogramaBare").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("id", "hds_internet"); q.set("r1", $("internetPictogramaBare").value);
-  cerere("/api/setari-seteaza", "POST", q).then(function(d){
+  cerere("/api/settings-set", "POST", q).then(function(d){
     mesaj(d.message, !d.result); citesteIntervalul();
     if(window.HDS_ANTET && window.HDS_ANTET.retea){ window.HDS_ANTET.retea(); }
   }).catch(nimicNuRaspunde);
 });
 $("internetInterval").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("id", "hds_internet"); q.set("r0", $("internetInterval").value);
-  cerere("/api/setari-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteIntervalul(); }).catch(nimicNuRaspunde);
+  cerere("/api/settings-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteIntervalul(); }).catch(nimicNuRaspunde);
 });
 citesteInternet(); citesteIntervalul();
 setInterval(function(){ if(!document.hidden){ citesteInternet(); } }, 5000);
-// cardul Trecerea singura pe alta retea (Components/HdsComutareRetea.py): starea din /api/comutare-retea, cele doua
+// cardul Trecerea singura pe alta retea (Components/HdsComutareRetea.py): starea din /api/switch-network, cele doua
 // setari prin pagina generica a setarilor (setup.xml hds_retea_comutare: randul 0 pornita, randul 1 ordinea, randul 2
 // Repara singur reteaua, Components/HdsPazaWifi.py)
 function umpleAlegeri(s, r){
@@ -1426,10 +1426,10 @@ function umpleAlegeri(s, r){
   s.value = r.valoare;
 }
 function citesteComutarea(){
-  cerere("/api/setari?id=hds_retea_comutare").then(function(d){
+  cerere("/api/receiver-settings?id=hds_retea_comutare").then(function(d){
     if(d && d.result && d.randuri){ umpleAlegeri($("comutarePornita"), d.randuri[0]); umpleAlegeri($("comutareOrdine"), d.randuri[1]); umpleAlegeri($("comutareRepara"), d.randuri[2]); }
   }).catch(function(){});
-  cerere("/api/comutare-retea").then(function(d){
+  cerere("/api/switch-network").then(function(d){
     if(!d || !d.result){ return; }
     var linii = [];
     if(!d.pornita){ linii.push("Oprită: receptorul rămâne pe rețeaua lui."); }
@@ -1446,13 +1446,13 @@ function citesteComutarea(){
 }
 function seteazaComutarea(rand, valoare){
   var q = new URLSearchParams(); q.set("id", "hds_retea_comutare"); q.set("r" + rand, valoare);
-  cerere("/api/setari-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteComutarea(); }).catch(nimicNuRaspunde);
+  cerere("/api/settings-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteComutarea(); }).catch(nimicNuRaspunde);
 }
 $("comutarePornita").addEventListener("change", function(){ seteazaComutarea(0, $("comutarePornita").value); });
 $("comutareOrdine").addEventListener("change", function(){ seteazaComutarea(1, $("comutareOrdine").value); });
 $("comutareRepara").addEventListener("change", function(){ seteazaComutarea(2, $("comutareRepara").value); });
-$("spreCanale").addEventListener("click", function(){ location.href = adresa("/wifi-canale"); });
-$("spreAparate").addEventListener("click", function(){ location.href = adresa("/aparate-retea"); });
+$("spreCanale").addEventListener("click", function(){ location.href = adresa("/wifi-channels"); });
+$("spreAparate").addEventListener("click", function(){ location.href = adresa("/network-devices"); });
 citesteComutarea();
 // cardul "Adaptoare USB" (Components/HdsDriverLipsa.py): driverul unui stick instalat singur din feed; se vede numai cand
 // s-a intamplat ceva de la pornire (aceleasi texte ca mesajul de pe televizor)
@@ -1472,37 +1472,37 @@ function arataUsb(){
   // un tuner USB bagat din mers apare in Setari tuner abia dupa repornirea interfetei
   $("usbRepornire").classList.toggle("ascuns", !(u && u.repornire));
 }
-$("usbReporneste").addEventListener("click", function(){ cuConfirmare("/api/retea-tuner-reporneste", new URLSearchParams(), function(){ citeste(); }); });
-// cardul IPv6 (Components/HdsIpv6.py): starea de acum vine cu /api/retea (ipv6.linii, aceleasi randuri ca pe
+$("usbReporneste").addEventListener("click", function(){ cuConfirmare("/api/network-tuner-restart", new URLSearchParams(), function(){ citeste(); }); });
+// cardul IPv6 (Components/HdsIpv6.py): starea de acum vine cu /api/network (ipv6.linii, aceleasi randuri ca pe
 // televizor), setarea prin pagina generica a setarilor (setup.xml hds_ipv6, randul 0); receptorul o aplica pe loc
 function arataIpv6(){
   if(D && D.ipv6 && D.ipv6.linii){ scrie($("ipv6Stare"), D.ipv6.linii.join("\\n")); }
 }
 function citesteIpv6(){
-  cerere("/api/setari?id=hds_ipv6").then(function(d){
+  cerere("/api/receiver-settings?id=hds_ipv6").then(function(d){
     if(d && d.result && d.randuri){ umpleAlegeri($("ipv6Pornit"), d.randuri[0]); }
   }).catch(function(){});
 }
 $("ipv6Pornit").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("id", "hds_ipv6"); q.set("r0", $("ipv6Pornit").value);
-  cerere("/api/setari-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteIpv6(); citeste(); }).catch(nimicNuRaspunde);
+  cerere("/api/settings-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); citesteIpv6(); citeste(); }).catch(nimicNuRaspunde);
 });
 citesteIpv6();
 if(new URLSearchParams(location.search).get("f") === "ipv6" && $("cardIpv6").scrollIntoView){ $("cardIpv6").scrollIntoView(); }
-// cardul Samba (Components/HdsSamba.py): starea si adresa vin cu /api/retea (samba.linii, aceleasi randuri ca pe televizor),
+// cardul Samba (Components/HdsSamba.py): starea si adresa vin cu /api/network (samba.linii, aceleasi randuri ca pe televizor),
 // setarile prin pagina generica a setarilor (setup.xml hds_samba: randul 0 Da/Nu, randul 1 dosarul); receptorul le aplica
 // singur (instalarea din feed poate dura un minut, starea se citeste din nou)
 function arataSamba(){
   if(D && D.samba && D.samba.linii){ scrie($("sambaStare"), D.samba.linii.join("\\n")); }
 }
 function citesteSamba(){
-  cerere("/api/setari?id=hds_samba").then(function(d){
+  cerere("/api/receiver-settings?id=hds_samba").then(function(d){
     if(d && d.result && d.randuri){ umpleAlegeri($("sambaPornit"), d.randuri[0]); if(d.randuri[1]){ umpleAlegeri($("sambaDosar"), d.randuri[1]); } }
   }).catch(function(){});
 }
 function seteazaSamba(rand, valoare){
   var q = new URLSearchParams(); q.set("id", "hds_samba"); q.set(rand, valoare);
-  cerere("/api/setari-seteaza", "POST", q).then(function(d){
+  cerere("/api/settings-set", "POST", q).then(function(d){
     mesaj(d.message, !d.result); citesteSamba(); citeste();
     setTimeout(citeste, 5000); setTimeout(citeste, 30000);
   }).catch(nimicNuRaspunde);
@@ -1594,12 +1594,12 @@ function citeste(){
 }
 $("adauga").addEventListener("click", function(){ rand("").focus(); });
 $("renunta").addEventListener("click", function(){ mesaj("Nu s-a schimbat nimic."); citeste(); });
-$("spreRetea").addEventListener("click", function(){ location.href = adresa("/retea"); });
+$("spreRetea").addEventListener("click", function(){ location.href = adresa("/network"); });
 $("salveaza").addEventListener("click", function(){
   var lista = [];
   Array.prototype.forEach.call($("servere").querySelectorAll("input"), function(i){ var v = i.value.trim(); if(v){ lista.push(v); } });
   var q = new URLSearchParams(); q.set("servere", lista.join(","));
-  cuConfirmare("/api/dns-seteaza", q, function(d){ if(d.result && d.servere){ arata(d); } });
+  cuConfirmare("/api/dns-set", q, function(d){ if(d.result && d.servere){ arata(d); } });
 });
 citeste();
 </script>

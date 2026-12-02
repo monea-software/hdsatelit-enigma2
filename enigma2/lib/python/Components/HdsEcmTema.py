@@ -1,0 +1,167 @@
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Contractul ECM al temelor pe datele validate ale canalului si politica imaginii."""
+from types import SimpleNamespace
+import re
+
+
+def _comun():
+	from Components.Converter import HdsCommon
+	return HdsCommon
+
+
+def _cititor():
+	try:
+		from NavigationInstance import instance
+		if instance is not None:
+			return _comun().Reader(SimpleNamespace(service=instance.getCurrentService(), navcore=instance), None)
+	except (ImportError, AttributeError, RuntimeError):
+		pass
+	return None
+
+
+def _ascundeServerul():
+	# Adresele si cuvintele de control nu sunt date pentru tema.
+	return True
+
+
+def getCaidData():
+	"""Interval, nume/abrevieri si afisarea implicita: metadatele publice ale interfetei."""
+	def rand(start, end, name, short, label, visible):
+		return hex(start), hex(end), name, short, label, visible
+	return (
+		rand(256, 511, "Seca", "S", "SECA", True),
+		rand(1280, 1535, "Via", "V", "VIA", True),
+		rand(1536, 1791, "Irdeto", "I", "IRD", True),
+		rand(2304, 2559, "NDS", "Nd", "NDS", True),
+		rand(2816, 3071, "Conax", "Co", "CONAX", True),
+		rand(3328, 3583, "CryptoW", "Cw", "CRW", True),
+		rand(3584, 3839, "PowerVU", "P", "PV", False),
+		rand(4096, 4351, "Tandberg", "TB", "TAND", False),
+		rand(5888, 6143, "Beta", "B", "BETA", True),
+		rand(6144, 6399, "Nagra", "N", "NAGRA", True),
+		rand(9728, 9728, "Biss", "Bi", "BiSS", False),
+		rand(9984, 10000, "Dre3", "D3", "DRE3", False),
+		rand(19168, 19169, "Dre", "D", "DRE", False),
+		rand(19178, 19178, "Cryptoguard", "CG", "CG", False),
+		rand(19182, 19182, "BulCrypt", "B1", "BUL", False),
+		rand(21889, 21889, "BulCrypt", "B2", "BUL", False))
+
+
+def _numar(value):
+	try:
+		return int(value, 16) if isinstance(value, str) else int(value)
+	except (ValueError, TypeError):
+		return -1
+
+
+def createCurrentCaidLabel(info, currentCaid=None, currentDevice=None):
+	if info is None:
+		return ""
+	from enigma import iServiceInformation as I
+	try:
+		if info.getInfo(I.sIsCrypted) == 0:
+			return "FTA"
+		caids = info.getInfoObject(I.sCAIDs) or []
+	except (AttributeError, RuntimeError):
+		return ""
+	caids = [c for c in caids if isinstance(c, int) and 0 < c <= 0xffff]
+	if not caids:
+		return ""
+	C = _comun()
+	current = _numar(currentCaid)
+	if current not in caids:
+		reader = _cititor()
+		current = C.ecm_active(reader) if reader is not None else -1
+	if current in caids:
+		name = C.caid_name(current) or "%04X" % current
+		device = GetEcmInfo().createCurrentDevice(currentDevice, False)
+		return " / ".join(x for x in (name, device) if x)
+	names = []
+	for caid in caids:
+		name = C.caid_name(caid) or "%04X" % caid
+		if name not in names:
+			names.append(name)
+	return " / ".join(names)
+
+
+class GetEcmInfo:
+	def __init__(self):
+		self.textValue = ""
+		self._date = ("", "0", "0", "0")
+		self._info = {}
+		self._randuri = []
+		self._semn = ()
+
+	def pollEcmData(self):
+		C, reader = _comun(), _cititor()
+		info, text, caid, provid, pid, mtime, ref = {}, "", 0, 0, 0, None, ""
+		if reader is not None and reader.info() is not None:
+			ref = reader.sref()
+			from enigma import iServiceInformation as I
+			if reader.info().getInfo(I.sIsCrypted) == 0:
+				text, info = "FTA", {"using": "fta"}
+			elif reader.crypted() and reader.kind() in C.CAM_KINDS:
+				date = C.ecm_info()
+				active = C._ecm_caid(reader, date)
+				if active > 0:
+					caid, provid, pid = active, date.get("prov", 0), date.get("pid", 0)
+					mtime = date.get("mtime")
+					info = {"caid": "%04X" % caid, "provid": "%06X" % provid, "pid": "%04X" % pid}
+					parts = [C.ecm_system_name(caid, date)]
+					if date.get("ms", -1) >= 0:
+						ms = date["ms"]
+						parts.append("%d ms" % ms)
+						info.update({"msec": str(ms), "ecm time": "%g" % (ms / 1000.0)})
+					if date.get("protocol"):
+						info["protocol"] = info["using"] = date["protocol"]
+						parts.append(date["protocol"])
+					if "local" in date:
+						info["source"] = info["from"] = "local" if date["local"] else "network"
+					# Cititorul este disponibil numai prin alegerea si protectia capturii deja existente.
+					sursa = C.ecm_sursa()
+					if sursa.get("cititor"):
+						info["reader"] = sursa["cititor"]
+					if "hops" in sursa:
+						info["hops"] = str(sursa["hops"])
+					text = C.join(parts)
+				else:
+					decoder = C.decodor_memorie(reader)
+					if decoder.get("kind") == "ci":
+						text = C.decodor_nume(decoder)
+		data = (text, "%04X" % caid if caid else "0", "%06X" % provid if caid else "0", "%04X" % pid if caid else "0")
+		semn = (ref, mtime, data, tuple(sorted(info.items()))) if ref or text or info else ()
+		changed = semn != self._semn
+		self._semn, self._date, self._info, self.textValue = semn, data, info, text
+		self._randuri = ["%s: %s\n" % (key, value) for key, value in sorted(info.items())]
+		return changed
+
+	def getEcm(self):
+		changed = self.pollEcmData()
+		return changed, list(self._randuri)
+
+	def getEcmData(self):
+		self.pollEcmData()
+		return self._date
+
+	def getInfo(self, member, ifempty=""):
+		self.pollEcmData()
+		return str(self._info.get(str(member).lower(), ifempty))
+
+	def getText(self):
+		return self.getEcmData()
+
+	def createCurrentDevice(self, device, isLong):
+		kind = str(device or "").strip().lower()
+		match = re.fullmatch(r"(?:/dev)?/(sci|ttyusb)([0-9])", kind)
+		if match:
+			n = int(match[2]) + 1
+			if match[1] == "sci" and n <= 2:
+				return ("Card reader %d" if isLong else "CRD %d") % n
+			if match[1] == "ttyusb" and n <= 5:
+				return ("USB reader %d" if isLong else "USB %d") % n
+		if kind in ("emu", "emulator"):
+			return "Emulator" if isLong else "EMU"
+		if kind in ("const", "constcw"):
+			return "Constcw" if isLong else "CCW"
+		return ""

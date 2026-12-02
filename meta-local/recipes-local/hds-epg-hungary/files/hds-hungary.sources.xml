@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sources><sourcecat sourcecatname="Hungary XMLTV"><source type="gen_xmltv" nocheck="1" channels="/etc/epgimport/hds-hungary.channels.xml"><description>Hungary - Magyar EPG (EPGShare01)</description><url>https://epgshare01.online/epgshare01/epg_ripper_HU1.xml.gz</url></source></sourcecat></sources>

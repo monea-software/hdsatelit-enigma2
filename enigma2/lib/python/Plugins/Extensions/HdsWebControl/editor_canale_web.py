@@ -2,7 +2,7 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# editor_canale_web.py: editorul de canale in interfata web (HdsWebControl), pagina /editor-canale. Aceleasi date,
+# editor_canale_web.py: editorul de canale in interfata web (HdsWebControl), pagina /channel-editor. Aceleasi date,
 # aceleasi operatii, aceeasi anulare si aceleasi copii de siguranta ca ecranele de pe televizor: totul trece prin
 # Components/HdsEditorCanale.py (sesiunea, o singura editare odata: televizorul sau un browser).
 #
@@ -22,32 +22,32 @@
 # RUTELE (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; cele care
 # schimba ceva cer, cu cookie, POST, aceeasi origine si antetul CSRF al panoului). `eu` = numarul paginii deschise
 # (facut in pagina), ca sesiunea sa fie a ei; numele browserului vine din asociere.
-#   GET  /api/editor-canale-stare?eu=             cine editeaza, starea sesiunii (versiunea, anularea, nesalvate),
+#   GET  /api/channel-editor-state?eu=             cine editeaza, starea sesiunii (versiunea, anularea, nesalvate),
 #                                                  rezultatul ultimei lucrari in fundal (deschidere, salvare)
-#   POST /api/editor-canale-deschide?eu=&preia=   ia sesiunea (citirea in fundal) / o preia de la televizor
-#   POST /api/editor-canale-inchide?eu=
-#   GET  /api/editor-canale-buchete?eu=&radio=    buchetele (arborele) si cele nelegate
-#   GET  /api/editor-canale-intrari?eu=&buchet=   randurile unui buchet (si ale listei buchetelor)
-#   GET  /api/editor-canale-servicii?eu=&radio=&de_la=&cate=   canalele din lamedb, pe pagini, si pozitiile
-#   POST /api/editor-canale-op?eu=                o operatie (corpul JSON: {"op": ..., ...}), cu anulare
-#   POST /api/editor-canale-salveaza?eu=          salvarea (in fundal; rezultatul in -stare)
-#   GET  /api/editor-canale-copii?eu=             copiile de siguranta
-#   GET  /api/editor-canale-schimbari?eu=         ce s-a schimbat de la ultima salvare (numerele, buchetele)
-#   POST /api/editor-canale-intoarce?eu=&id=      intoarcerea la o copie (in fundal)
-#   GET  /api/editor-canale-unelte?eu=&fel=test|dubluri|moarte|goale|transpondere|probleme   grupele uneltelor
-#   GET  /api/editor-canale-unelte?eu=&fel=compara&id=   lista de acum fata de o copie de siguranta
-#   GET  /api/editor-canale-unelte?eu=&fel=verifica|compara_import|sigle_nefolosite|fluxuri
-#   GET  /api/editor-canale-detalii?eu=&cheie=    tot ce stie lamedb despre un canal (Mod avansat)
-#   GET  /api/editor-canale-transponder?eu=&tp=   parametrii unui transponder din lamedb (Mod avansat)
-#   GET  /api/editor-canale-copie?eu=&id=         o copie de siguranta, descarcata (tar.gz)
-#   GET  /api/editor-canale-sateliti?eu=[&poz=]   satellites.xml: satelitii, sau transponderele unuia (Mod avansat)
-#   POST /api/editor-canale-sateliti-op?eu=       o schimbare in satellites.xml (in memorie) / salvarea / renuntarea
-#   POST /api/editor-canale-sigla?eu=&fel=pune|copiaza|sterge|redenumeste|sterge_nefolosite   siglele canalelor
+#   POST /api/channel-editor-open?eu=&preia=   ia sesiunea (citirea in fundal) / o preia de la televizor
+#   POST /api/channel-editor-close?eu=
+#   GET  /api/channel-editor-bouquets?eu=&radio=    buchetele (arborele) si cele nelegate
+#   GET  /api/channel-editor-inputs?eu=&buchet=   randurile unui buchet (si ale listei buchetelor)
+#   GET  /api/channel-editor-services?eu=&radio=&de_la=&cate=   canalele din lamedb, pe pagini, si pozitiile
+#   POST /api/channel-editor-op?eu=                o operatie (corpul JSON: {"op": ..., ...}), cu anulare
+#   POST /api/channel-editor-save?eu=          salvarea (in fundal; rezultatul in -stare)
+#   GET  /api/channel-editor-backups?eu=             copiile de siguranta
+#   GET  /api/channel-editor-changes?eu=         ce s-a schimbat de la ultima salvare (numerele, buchetele)
+#   POST /api/channel-editor-return?eu=&id=      intoarcerea la o copie (in fundal)
+#   GET  /api/channel-editor-tools?eu=&fel=test|dubluri|moarte|goale|transpondere|probleme   grupele uneltelor
+#   GET  /api/channel-editor-tools?eu=&fel=compara&id=   lista de acum fata de o copie de siguranta
+#   GET  /api/channel-editor-tools?eu=&fel=verifica|compara_import|sigle_nefolosite|fluxuri
+#   GET  /api/channel-editor-details?eu=&cheie=    tot ce stie lamedb despre un canal (Mod avansat)
+#   GET  /api/channel-editor-transponder?eu=&tp=   parametrii unui transponder din lamedb (Mod avansat)
+#   GET  /api/channel-editor-backup?eu=&id=         o copie de siguranta, descarcata (tar.gz)
+#   GET  /api/channel-editor-satellites?eu=[&poz=]   satellites.xml: satelitii, sau transponderele unuia (Mod avansat)
+#   POST /api/channel-editor-satellites-op?eu=       o schimbare in satellites.xml (in memorie) / salvarea / renuntarea
+#   POST /api/channel-editor-logo?eu=&fel=pune|copiaza|sterge|redenumeste|sterge_nefolosite   siglele canalelor
 #                                                  (pune: PNG-ul in corp, prin editor-canale-import?fel=sigla)
-#   GET  /api/editor-canale-export?eu=&fel=tar.gz|zip|m3u&buchet=   lista sau buchetul, ca fisier
-#   POST /api/editor-canale-import?eu=&fel=arhiva|m3u&nume=   arhiva sau m3u in corp (octeti); arhiva: ce are
-#   POST /api/editor-canale-import-aplica?eu=     arhiva despachetata pusa in editor (corpul: mod, ce, buchete)
-#   GET  /editor-canale                           pagina
+#   GET  /api/channel-editor-export?eu=&fel=tar.gz|zip|m3u&buchet=   lista sau buchetul, ca fisier
+#   POST /api/channel-editor-import?eu=&fel=arhiva|m3u&nume=   arhiva sau m3u in corp (octeti); arhiva: ce are
+#   POST /api/channel-editor-import-apply?eu=     arhiva despachetata pusa in editor (corpul: mod, ce, buchete)
+#   GET  /channel-editor                           pagina
 #
 # FIRUL: operatiile sunt pe firul enigma2 si scurte (sub 50 ms pe o lista de 9000 de servicii, pe PC); citirea,
 # salvarea, intoarcerea si uneltele merg pe firul lor (HdsEditorCanale), iar raspunsul pleaca la sfarsit
@@ -65,8 +65,8 @@ MAX_PAGINA = 3000
 MAX_CORP_OP = 1024 * 1024
 MAX_CORP_IMPORT = 16 * 1024 * 1024
 DOSAR_IMPORT = "/tmp/hds-editor-import"
-CALE_OP = b"/api/editor-canale-op"
-CALE_IMPORT = b"/api/editor-canale-import"
+CALE_OP = b"/api/channel-editor-op"
+CALE_IMPORT = b"/api/channel-editor-import"
 _EU = re.compile(r"^[A-Za-z0-9]{6,40}$")
 # 0.7.7 (UTF): id-ul unui buchet e numele fisierului lui, judecat ca in editor (Components/HdsEditorCanaleDate.
 # _NUME_FISIER; scrisa si aici: fisierul nu importa alte module la incarcare): fara / \ " : %, caractere de control (si
@@ -279,8 +279,8 @@ def _poz_cod(poz):
 
 
 def sigle_stiute():
-	"""Siglele gasite pe disc de pagina /canale (canale_web: numele -> calea), cu cautarea lor pornita pe firul ei daca
-	nu s-a facut sau e veche. Pana vine rezultatul randurile pleaca fara sigla (nicio cerere la /api/canale-sigla care
+	"""Siglele gasite pe disc de pagina /channels (canale_web: numele -> calea), cu cautarea lor pornita pe firul ei daca
+	nu s-a facut sau e veche. Pana vine rezultatul randurile pleaca fara sigla (nicio cerere la /api/channels-logo care
 	ar da 404). Fara canale_web (probele de pe PC): None."""
 	try:
 		from . import canale_web as CW
@@ -344,6 +344,10 @@ def rand_serviciu(c, harta, sigle=None, varianta=None):
 
 
 def variante_editor(canale, versiune=None):
+	return _E().termina_pasi(variante_editor_pasi(canale, versiune))
+
+
+def variante_editor_pasi(canale, versiune=None):
 	"""{cheia canalului: (numarul grupei, locul in grupa)} pentru canalele editorului cu variante pe acelasi satelit,
 	cu aceeasi grupa si aceeasi ordine ca lista de pe televizor (Components/HdsVarianteCanal.py); {} fara modul."""
 	try:
@@ -357,7 +361,7 @@ def variante_editor(canale, versiune=None):
 		cheie = (versiune, len(canale), id(canale[0]) if canale else 0, V.stare().versiune)
 		if _VARIANTE_EDITOR[0] == cheie:
 			return _VARIANTE_EDITOR[1]
-		rez = V.locuri_din_canale(canale)
+		rez = yield from V.locuri_din_canale_pasi(canale)
 		_VARIANTE_EDITOR[:] = [cheie, rez]
 		return rez
 	except Exception as e:
@@ -420,6 +424,10 @@ def _nelegate_de_pus(s, radio, ordonat=True):
 
 
 def intrari(s, a):
+	return _E().termina_pasi(intrari_pasi(s, a))
+
+
+def intrari_pasi(s, a):
 	bid = a.get("buchet", "")
 	if not _ID_BUCHET.match(bid):
 		return 400, {"result": False, "message": _t("Buchetul nu e bun.")}
@@ -427,7 +435,11 @@ def intrari(s, a):
 	if b is None:
 		return 404, {"result": False, "message": _t("Buchetul nu mai există.")}
 	sigle = sigle_stiute()
-	randuri = [rand_intrare(x, sigle) for x in s.intrari(bid)]
+	intrari = yield from s.intrari_pasi(bid)
+	randuri = []
+	for x in intrari:
+		randuri.append(rand_intrare(x, sigle))
+		yield
 	r = {"result": True, "buchet": bid, "nume": b.nume, "radio": b.radio, "favorite": b.favorite,
 		"blocat": b.blocat, "parinte": b.parinte or "", "randuri": randuri}
 	if bid in ("bouquets.tv", "bouquets.radio"):
@@ -438,15 +450,22 @@ def intrari(s, a):
 
 
 def servicii(s, a):
+	return _E().termina_pasi(servicii_pasi(s, a))
+
+
+def servicii_pasi(s, a):
 	r = a.get("radio", "0")
 	radio = None if r == "2" else (r == "1")
-	toate = s.toate(radio)
+	toate = yield from s.toate_pasi(radio)
 	de_la = _intreg(a.get("de_la"), 0, 0, len(toate))
 	cate = _intreg(a.get("cate"), MAX_PAGINA, 1, MAX_PAGINA)
-	harta = s._harta_buchete()
+	harta = yield from s._harta_buchete_pasi()
 	sigle = sigle_stiute()
-	variante = variante_editor(toate, (radio, s.versiune()))
-	randuri = [rand_serviciu(c, harta, sigle, variante.get(c.cheie)) for c in toate[de_la:de_la + cate]]
+	variante = yield from variante_editor_pasi(toate, (radio, s.versiune()))
+	randuri = []
+	for c in toate[de_la:de_la + cate]:
+		randuri.append(rand_serviciu(c, harta, sigle, variante.get(c.cheie)))
+		yield
 	rez = {"result": True, "total": len(toate), "de_la": de_la, "randuri": randuri, "versiune": s.versiune()}
 	if de_la == 0:
 		rez["sateliti"] = [[_poz_cod(p), t, s.nume_satelit(p), n] for p, t, n in s.sateliti(radio)]
@@ -837,6 +856,35 @@ def rute(baza, resource, NOT_DONE_YET=None):
 				traceback.print_exc()
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
+		def _citestePasi(self, request, s, functie, sincron):
+			if NOT_DONE_YET is None:
+				return self._ruleaza(request, sincron)
+			try:
+				from enigma import eTimer
+			except ImportError:
+				return self._ruleaza(request, sincron)
+			versiune = s.versiune()
+			def verifica():
+				s._verifica(chiar_daca_lucreaza=not s.lucreaza())
+				if s.versiune() != versiune:
+					raise _E().Eroare(_t("Lista de canale s-a schimbat. Alege din nou canalul."))
+			def gata(rez):
+				if not getattr(request, "_disconnected", False):
+					_trimite(self, request, *rez)
+			def eroare(e):
+				def ridica():
+					raise e
+				if not getattr(request, "_disconnected", False):
+					request.write(self._ruleaza(request, ridica))
+					request.finish()
+			lucrare = _E().CitirePasi(functie(), gata, eroare, verifica)
+			try:
+				request.notifyFinish().addErrback(lucrare.opreste)
+			except Exception:
+				lucrare.opreste()
+				raise
+			return NOT_DONE_YET
+
 	class StareResource(_Baza):
 		def render_GET(self, request):
 			return self._ruleaza(request, lambda: stare(self._a(request)))
@@ -902,7 +950,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			s, err = self._sesiune(request, a)
 			if s is None:
 				return err
-			return self._ruleaza(request, lambda: intrari(s, a))
+			return self._citestePasi(request, s, lambda: intrari_pasi(s, a), lambda: intrari(s, a))
 
 	class ServiciiResource(_Baza):
 		def render_GET(self, request):
@@ -910,7 +958,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			s, err = self._sesiune(request, a)
 			if s is None:
 				return err
-			return self._ruleaza(request, lambda: servicii(s, a))
+			return self._citestePasi(request, s, lambda: servicii_pasi(s, a), lambda: servicii(s, a))
 
 	class OpResource(_Baza):
 		schimbaCeva = True
@@ -972,7 +1020,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self.render_POST(request)
 
 	class DetaliiResource(_Baza):
-		"""GET /api/editor-canale-detalii?cheie= (Mod avansat)."""
+		"""GET /api/channel-editor-details?cheie= (Mod avansat)."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -993,7 +1041,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class TransponderResource(_Baza):
-		"""GET /api/editor-canale-transponder?tp= (Mod avansat)."""
+		"""GET /api/channel-editor-transponder?tp= (Mod avansat)."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -1009,7 +1057,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class CopieResource(_Baza):
-		"""GET /api/editor-canale-copie?id=: copia de siguranta, ca fisier tar.gz."""
+		"""GET /api/channel-editor-backup?id=: copia de siguranta, ca fisier tar.gz."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -1034,7 +1082,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return date
 
 	class SatelitiResource(_Baza):
-		"""GET /api/editor-canale-sateliti[?poz=]: satellites.xml (cel schimbat in pagina, daca e unul nesalvat)."""
+		"""GET /api/channel-editor-satellites[?poz=]: satellites.xml (cel schimbat in pagina, daca e unul nesalvat)."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -1067,7 +1115,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class SatelitiOpResource(_Baza):
-		"""POST /api/editor-canale-sateliti-op: o schimbare in satellites.xml, tinuta in memorie pana la op=salveaza
+		"""POST /api/channel-editor-satellites-op: o schimbare in satellites.xml, tinuta in memorie pana la op=salveaza
 		(atunci copia fisierului vechi, scrierea, reincarcarea cand se poate) sau op=renunta."""
 		schimbaCeva = True
 
@@ -1146,7 +1194,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class SiglaResource(_Baza):
-		"""POST /api/editor-canale-sigla?fel=copiaza|sterge|redenumeste|sterge_nefolosite (corpul JSON)."""
+		"""POST /api/channel-editor-logo?fel=copiaza|sterge|redenumeste|sterge_nefolosite (corpul JSON)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -1180,7 +1228,7 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class SchimbariResource(_Baza):
-		"""GET /api/editor-canale-schimbari: ce s-a schimbat de la ultima salvare (numerele si buchetele)."""
+		"""GET /api/channel-editor-changes: ce s-a schimbat de la ultima salvare (numerele si buchetele)."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -1379,8 +1427,8 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return self._ruleaza(request, f)
 
 	class FiltreResource(_Baza):
-		"""GET /api/editor-canale-filtre: grupele filtrelor bazei noastre si mastile fiecarui canal (indexul cautarii,
-		pe felii, prin executorul paginii /canale)."""
+		"""GET /api/channel-editor-filters: grupele filtrelor bazei noastre si mastile fiecarui canal (indexul cautarii,
+		pe felii, prin executorul paginii /channels)."""
 
 		def render_GET(self, request):
 			a = self._a(request)
@@ -1409,28 +1457,28 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			return pagina(request)
 
 	api = {
-		b"editor-canale-stare": StareResource(),
-		b"editor-canale-deschide": DeschideResource(),
-		b"editor-canale-inchide": InchideResource(),
-		b"editor-canale-buchete": BucheteResource(),
-		b"editor-canale-intrari": IntrariResource(),
-		b"editor-canale-servicii": ServiciiResource(),
-		b"editor-canale-op": OpResource(),
-		b"editor-canale-salveaza": SalveazaResource(),
-		b"editor-canale-copii": CopiiResource(),
-		b"editor-canale-schimbari": SchimbariResource(),
-		b"editor-canale-detalii": DetaliiResource(),
-		b"editor-canale-transponder": TransponderResource(),
-		b"editor-canale-copie": CopieResource(),
-		b"editor-canale-sateliti": SatelitiResource(),
-		b"editor-canale-sateliti-op": SatelitiOpResource(),
-		b"editor-canale-sigla": SiglaResource(),
-		b"editor-canale-intoarce": IntoarceResource(),
-		b"editor-canale-unelte": UnelteResource(),
-		b"editor-canale-export": ExportResource(),
-		b"editor-canale-import": ImportResource(),
-		b"editor-canale-import-aplica": ImportAplicaResource(),
-		b"editor-canale-filtre": FiltreResource(),
+		b"channel-editor-state": StareResource(),
+		b"channel-editor-open": DeschideResource(),
+		b"channel-editor-close": InchideResource(),
+		b"channel-editor-bouquets": BucheteResource(),
+		b"channel-editor-inputs": IntrariResource(),
+		b"channel-editor-services": ServiciiResource(),
+		b"channel-editor-op": OpResource(),
+		b"channel-editor-save": SalveazaResource(),
+		b"channel-editor-backups": CopiiResource(),
+		b"channel-editor-changes": SchimbariResource(),
+		b"channel-editor-details": DetaliiResource(),
+		b"channel-editor-transponder": TransponderResource(),
+		b"channel-editor-backup": CopieResource(),
+		b"channel-editor-satellites": SatelitiResource(),
+		b"channel-editor-satellites-op": SatelitiOpResource(),
+		b"channel-editor-logo": SiglaResource(),
+		b"channel-editor-return": IntoarceResource(),
+		b"channel-editor-tools": UnelteResource(),
+		b"channel-editor-export": ExportResource(),
+		b"channel-editor-import": ImportResource(),
+		b"channel-editor-import-apply": ImportAplicaResource(),
+		b"channel-editor-filters": FiltreResource(),
 	}
 	return api, PaginaResource()
 
@@ -1499,7 +1547,7 @@ def grupa_json(g):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /canale: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
+	"""Aceeasi poarta ca /channels: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
 	neconectat primeste pagina de asociere."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
@@ -2257,7 +2305,7 @@ function deschide(preia){
   $("ocupat").classList.add("ascuns");
   $("incarcare").classList.remove("ascuns");
   $("incarcare").textContent = L("se_citeste");
-  cerere("/api/editor-canale-deschide" + (preia ? "?preia=1" : ""), "POST").then(function(r){
+  cerere("/api/channel-editor-open" + (preia ? "?preia=1" : ""), "POST").then(function(r){
     if(!r.result){
       if(r.message && !r.retea){ arataOcupat({mesaj: r.message}); } else { $("incarcare").textContent = r.message || L("eroare_retea"); }
       return;
@@ -2268,7 +2316,7 @@ function deschide(preia){
 function asteapta(dupa){
   S.lucru = true; puneStarea({});
   clearTimeout(S.ceas);
-  cerere("/api/editor-canale-stare").then(function(r){
+  cerere("/api/channel-editor-state").then(function(r){
     if(r.rezultat && r.rezultat.fel === "eroare"){ S.lucru = false; puneStarea({}); mesaj(r.rezultat.message, true);
       if(!r.a_mea){ arataOcupat(r.ocupat); } return; }
     if(!r.a_mea){ S.lucru = false; arataOcupat(r.ocupat); return; }
@@ -2283,7 +2331,7 @@ function bataie(){
   clearTimeout(S.ceas);
   S.ceas = setTimeout(function(){
     if(S.lucru){ return; }
-    cerere("/api/editor-canale-stare").then(function(r){
+    cerere("/api/channel-editor-state").then(function(r){
       if(r.result && !r.a_mea && S.gata){ S.gata = false; arataOcupat(r.ocupat); return; }
       if(r.result && r.a_mea && !r.lucreaza && r.versiune !== S.versiune){ puneStarea(r); incarcaBuchet(); incarcaServicii(); }
       bataie();
@@ -2303,7 +2351,7 @@ function incarcaTot(){
     setTimeout(function(){ foaie(L("ajutor"), [L("sfat_1"), L("ajutor_text"), L("ajutor_taste")], [{text: L("ok"), clasa: "principal"}]); }, 600);
   }
   incarcaArbore().then(incarcaBuchet).then(incarcaServicii).then(function(){
-    return cerere("/api/editor-canale-unelte?fel=probleme");
+    return cerere("/api/channel-editor-tools?fel=probleme");
   }).then(function(r){
     if(!r.result || !r.probleme){ return; }
     var p = r.probleme, parti = [];
@@ -2327,14 +2375,14 @@ $("listaSursa").addEventListener("scroll", function(){
 }, {passive: true});
 
 function incarcaArbore(){
-  return cerere("/api/editor-canale-buchete?radio=" + (S.radio ? 1 : 0)).then(function(r){
+  return cerere("/api/channel-editor-bouquets?radio=" + (S.radio ? 1 : 0)).then(function(r){
     if(r.result){ S.arbore = r.arbore; S.nelegate = r.nelegate; S.dePus = r.de_pus || 0; r.arbore.forEach(function(b){ S.numeDrum[b[0]] = b[1]; }); }
     return r;
   });
 }
 function incarcaBuchet(pastreaza){
   var bid = buchetAcum();
-  return cerere("/api/editor-canale-intrari?buchet=" + encodeURIComponent(bid)).then(function(r){
+  return cerere("/api/channel-editor-inputs?buchet=" + encodeURIComponent(bid)).then(function(r){
     if(r.pierdut){ S.gata = false; arataOcupat(r.ocupat); return; }
     if(!r.result){
       if(S.drum.length > 1){ S.drum.pop(); return incarcaBuchet(); }
@@ -2405,7 +2453,7 @@ function desenRandBuchet(i){
   if(r[8]){
     var img = el("img", "sigla"); img.alt = ""; img.loading = "lazy";
     img.onerror = function(){ img.style.visibility = "hidden"; };
-    img.src = adresa("/api/canale-sigla?p=" + encodeURIComponent(r[8]));
+    img.src = adresa("/api/channels-logo?p=" + encodeURIComponent(r[8]));
     d.appendChild(img);
   }
   var t = el("div", "txt");
@@ -2595,7 +2643,7 @@ function meniuBuchet(){
         cereText(L("redenumeste_buchet"), L("nume"), S.numeDrum[bid], function(v){ op({op: "redenumeste_buchet", buchet: bid, nume: v}).then(function(){ S.numeDrum[bid] = v; incarcaArbore(); deseneazaDrum(); }); });
       }});
       act.push({text: L("copiaza_buchet"), fa: function(){ op({op: "copiaza_buchet", buchet: bid}).then(function(){ incarcaArbore(); }); }});
-      act.push({text: L("exporta_buchet"), fa: function(){ descarca("/api/editor-canale-export?fel=m3u&buchet=" + encodeURIComponent(bid)); }});
+      act.push({text: L("exporta_buchet"), fa: function(){ descarca("/api/channel-editor-export?fel=m3u&buchet=" + encodeURIComponent(bid)); }});
       act.push({text: L("descarca_csv"), fa: descarcaCsv});
       act.push({text: L("lipeste_nume"), fa: lipesteNume});
       act.push({text: L("aranjeaza_dupa"), fa: function(){
@@ -2730,7 +2778,7 @@ function textRezumat(z){
   return p.join(" · ");
 }
 function arataSchimbari(){
-  cerere("/api/editor-canale-schimbari").then(function(r){
+  cerere("/api/channel-editor-changes").then(function(r){
     if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
     var t = textRezumat(r);
     foaie(L("schimbari"), [t || L("fara_schimbari")], r.nesalvate ?
@@ -2738,7 +2786,7 @@ function arataSchimbari(){
   });
 }
 function arataDetalii(cheie){
-  cerere("/api/editor-canale-detalii?cheie=" + encodeURIComponent(cheie)).then(function(r){
+  cerere("/api/channel-editor-details?cheie=" + encodeURIComponent(cheie)).then(function(r){
     if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
     var p = [];
     p.push(r.nume + " · " + textFurn(r.furnizor));
@@ -2771,7 +2819,7 @@ function arataDetalii(cheie){
   });
 }
 function scoateDinUnul(cheie){
-  cerere("/api/editor-canale-detalii?cheie=" + encodeURIComponent(cheie)).then(function(r){
+  cerere("/api/channel-editor-details?cheie=" + encodeURIComponent(cheie)).then(function(r){
     if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
     listaActiuni(L("din_care_buchet"), (r.buchete_id || []).map(function(bid, i){
       return {text: r.buchete[i] || bid, fa: function(){ op({op: "scoate_canale", buchet: bid, chei: [cheie]}).then(function(){ reimprospateazaNrBuchete(); }); }};
@@ -2790,7 +2838,7 @@ function puneSigla(cheie){
       c.getContext("2d").drawImage(img, Math.round((220 - w) / 2), Math.round((132 - h) / 2), w, h);
       URL.revokeObjectURL(u);
       c.toBlob(function(b){ b.arrayBuffer().then(function(buf){
-        cerere("/api/editor-canale-import?fel=sigla&cheie=" + encodeURIComponent(cheie), "POST", buf, "application/octet-stream").then(function(r){
+        cerere("/api/channel-editor-import?fel=sigla&cheie=" + encodeURIComponent(cheie), "POST", buf, "application/octet-stream").then(function(r){
           if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
           mesaj(L("sigla_pusa")); setTimeout(incarcaServicii, 1500); incarcaBuchet();
         });
@@ -2807,7 +2855,7 @@ function copiazaSigla(cheie){
     for(var i = 0; i < S.sv.length && l.length < 12; i++){ var x = S.sv[i]; if(x[13] && x[0] !== cheie && fara(x[2]).indexOf(q) !== -1){ l.push(x); } }
     if(!l.length){ mesaj(L("nimic_gasit"), true); return; }
     listaActiuni(L("copiaza_sigla"), l.map(function(x){ return {text: x[2] + " · " + (x[12] || ""), fa: function(){
-      cerere("/api/editor-canale-sigla?fel=copiaza", "POST", {din: x[0], la: cheie}).then(function(r){
+      cerere("/api/channel-editor-logo?fel=copiaza", "POST", {din: x[0], la: cheie}).then(function(r){
         if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
         mesaj(L("sigla_pusa")); setTimeout(incarcaServicii, 1500); incarcaBuchet();
       });
@@ -2816,7 +2864,7 @@ function copiazaSigla(cheie){
 }
 function stergeSigla(cheie){
   intreaba(L("sterge_sigla") + "?", L("sterge_sigla"), function(){
-    cerere("/api/editor-canale-sigla?fel=sterge", "POST", {chei: [cheie]}).then(function(r){
+    cerere("/api/channel-editor-logo?fel=sterge", "POST", {chei: [cheie]}).then(function(r){
       if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
       setTimeout(incarcaServicii, 1500); incarcaBuchet();
     });
@@ -2917,7 +2965,7 @@ function editeazaTp(tp, poz){
       }}]);
   }
   if(!tp){ arata({sistem: 1, modulatie: 2, fec: 0, rolloff: 0, pilot: 2}, 1, 1); return; }
-  cerere("/api/editor-canale-transponder?tp=" + encodeURIComponent(tp)).then(function(r){
+  cerere("/api/channel-editor-transponder?tp=" + encodeURIComponent(tp)).then(function(r){
     if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
     arata(r.campuri || {});
   });
@@ -2972,7 +3020,7 @@ function sigle(){
 }
 function redenumesteSigle(dupa){
   intreaba(L(dupa === "referinta" ? "redenumeste_sigle_ref" : "redenumeste_sigle_nume") + "?", L("ok"), function(){
-    cerere("/api/editor-canale-sigla?fel=redenumeste", "POST", {dupa: dupa}).then(function(r){
+    cerere("/api/channel-editor-logo?fel=redenumeste", "POST", {dupa: dupa}).then(function(r){
       if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
       mesaj(L("gata") + ": " + r.n); setTimeout(incarcaServicii, 1500);
     });
@@ -2998,7 +3046,7 @@ function satelitiXml(){
   arataVederea();
   capVedere(L("sateliti_xml"));
   var st = el("p", "", L("se_cauta")); $("vedere").appendChild(st);
-  cerere("/api/editor-canale-sateliti").then(function(r){
+  cerere("/api/channel-editor-satellites").then(function(r){
     // fara Mod avansat stergerea se scrie pe loc: nota despre Salvează e numai pentru modul avansat (SAT, 0.7.7)
     st.textContent = S.avansat ? L("sateliti_nota") : "";
     if(!r.result){ st.textContent = r.message || L("eroare_retea"); return; }
@@ -3006,7 +3054,7 @@ function satelitiXml(){
     if(S.avansat){ bara.appendChild(buton(L("satelit_nou"), function(){ editeazaSatelit(null); }, "principal")); }
     if(r.nesalvat){
       bara.appendChild(buton(L("salveaza_sateliti"), salveazaSateliti, "principal"));
-      bara.appendChild(buton(L("renunta_sateliti"), function(){ cerere("/api/editor-canale-sateliti-op", "POST", {op: "renunta"}).then(satelitiXml); }));
+      bara.appendChild(buton(L("renunta_sateliti"), function(){ cerere("/api/channel-editor-satellites-op", "POST", {op: "renunta"}).then(satelitiXml); }));
     }
     $("vedere").appendChild(bara);
     if(r.lipsa_imagine > 0){
@@ -3048,7 +3096,7 @@ function stergeDinLista(s, nesalvat){
   if(s.tunere){ text += " " + L("scos_tunere").replace("%s", s.tunere); }
   text += " " + L(reporneste ? "repornire_dupa" : "vede_dupa_repornire");
   intreaba(text, L("sterge"), function(){
-    cerere("/api/editor-canale-sateliti-op", "POST", {op: "sterge_din_lista", poz: s.poz, reporneste: reporneste}).then(function(r){
+    cerere("/api/channel-editor-satellites-op", "POST", {op: "sterge_din_lista", poz: s.poz, reporneste: reporneste}).then(function(r){
       if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
       var m = L("sters_din_lista") + (r.tunere ? " " + L("scos_tunere").replace("%s", r.tunere) : "");
       if(!reporneste){ mesaj(m + " " + L("vede_dupa_repornire")); satelitiXml(); return; }
@@ -3058,11 +3106,11 @@ function stergeDinLista(s, nesalvat){
   }, true);
 }
 function opSateliti(o, dupa, intrebare){
-  function fa(){ cerere("/api/editor-canale-sateliti-op", "POST", o).then(function(r){ if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; } dupa(); }); }
+  function fa(){ cerere("/api/channel-editor-satellites-op", "POST", o).then(function(r){ if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; } dupa(); }); }
   if(intrebare){ intreaba(intrebare + ": " + L("sterge") + "?", L("sterge"), fa, true); } else { fa(); }
 }
 function salveazaSateliti(){
-  cerere("/api/editor-canale-sateliti-op", "POST", {op: "salveaza"}).then(function(r){
+  cerere("/api/channel-editor-satellites-op", "POST", {op: "salveaza"}).then(function(r){
     if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
     mesaj(L(r.reincarcat ? "sateliti_reincarcat" : "sateliti_repornire") + (r.tunere ? " " + L("scos_tunere").replace("%s", r.tunere) : "")); satelitiXml();
   });
@@ -3077,7 +3125,7 @@ function editeazaSatelit(s){
 function satelitXml(poz){
   arataVederea();
   capVedere(L("transpondere_btn"));
-  cerere("/api/editor-canale-sateliti?poz=" + encodeURIComponent(poz)).then(function(r){
+  cerere("/api/channel-editor-satellites?poz=" + encodeURIComponent(poz)).then(function(r){
     if(!r.result){ $("vedere").appendChild(el("p", "", r.message || L("eroare_retea"))); return; }
     var s = r.satelit;
     $("vedere").appendChild(el("p", "", s.text + (s.nume ? "  " + s.nume : "") + " · " + L("sateliti_nota")));
@@ -3119,7 +3167,7 @@ function stergeDinReceptor(chei){
 // ---------------------------------------------------------------- operatiile
 function op(o, golesteSel){
   if(S.lucru){ return Promise.resolve(null); }
-  return cerere("/api/editor-canale-op", "POST", o).then(function(r){
+  return cerere("/api/channel-editor-op", "POST", o).then(function(r){
     if(r.pierdut){ S.gata = false; arataOcupat(r.ocupat); return null; }
     if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return null; }
     puneStarea(r);
@@ -3139,7 +3187,7 @@ $("reface").onclick = function(){ op({op: "reface"}).then(function(){ incarcaArb
 $("salveaza").onclick = salveaza;
 function salveaza(){
   if(S.lucru || !S.nesalvate){ return; }
-  cerere("/api/editor-canale-salveaza", "POST").then(function(r){
+  cerere("/api/channel-editor-save", "POST").then(function(r){
     if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
     mesaj(L("se_salveaza"));
     asteapta(function(st){
@@ -3159,7 +3207,7 @@ function salveaza(){
 function incarcaServicii(){
   var radio = S.radio, toate = [];
   function pagina(de_la){
-    return cerere("/api/editor-canale-servicii?radio=" + (radio ? 1 : 0) + "&de_la=" + de_la + "&cate=" + MAX_PAGINA).then(function(r){
+    return cerere("/api/channel-editor-services?radio=" + (radio ? 1 : 0) + "&de_la=" + de_la + "&cate=" + MAX_PAGINA).then(function(r){
       if(!r.result){ return; }
       if(r.sateliti){ S.sateliti = r.sateliti; }
       if(r.furnizori){ S.furnOrdine = {}; S.furnAratat = {}; r.furnizori.forEach(function(p, i){ S.furnOrdine[p[0]] = i; S.furnAratat[p[0]] = p[1]; }); }
@@ -3310,7 +3358,7 @@ function alegeBuchetSursa(bid, nume){
 function reiaBuchetSursa(){
   var bid = S.sursaBuchet;
   if(S.sursa !== "buchete" || !bid){ return Promise.resolve(); }
-  return cerere("/api/editor-canale-intrari?buchet=" + encodeURIComponent(bid)).then(function(r){
+  return cerere("/api/channel-editor-inputs?buchet=" + encodeURIComponent(bid)).then(function(r){
     if(bid !== S.sursaBuchet){ return; }
     if(!r.result){ S.sursaBuchet = null; S.sursaRanduri = null; filtreaza(); return; }
     S.sursaRanduri = r.randuri.filter(function(x){ return x[1] === "c" && x[5]; }).map(function(x){ return x[5]; });
@@ -3427,7 +3475,7 @@ function desenRandSursa(i){
   if(x[13]){
     var img = el("img", "sigla"); img.alt = ""; img.loading = "lazy";
     img.onerror = function(){ img.style.visibility = "hidden"; };
-    img.src = adresa("/api/canale-sigla?p=" + encodeURIComponent(x[13]));
+    img.src = adresa("/api/channels-logo?p=" + encodeURIComponent(x[13]));
     d.appendChild(img);
   }
   var t2 = el("div", "txt");
@@ -3587,7 +3635,7 @@ function filtreBaza(){
   }
   if(S.fb){ arata(); return; }
   mesaj(L("filtre_citire"));
-  cerere("/api/editor-canale-filtre").then(function(r){
+  cerere("/api/channel-editor-filters").then(function(r){
     if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
     S.fb = r; S.fsel = {}; arata();
   });
@@ -3600,8 +3648,8 @@ function aplicaFiltreBaza(){
   filtreaza();
   if(S.buchetNou){ buchetNouDinFiltre(0); }
 }
-// TODO 1904 (Eduard 29.10.2026): /editor-canale#buchet-nou, deschis din „Creează buchet nou” de pe /canale: filtrele,
-// apoi numele (propus din filtre), buchetul din canalele gasite, salvarea si inapoi la /canale. Ca pe televizor.
+// TODO 1904 (Eduard 29.10.2026): /channel-editor#buchet-nou, deschis din „Creează buchet nou” de pe /channels: filtrele,
+// apoi numele (propus din filtre), buchetul din canalele gasite, salvarea si inapoi la /channels. Ca pe televizor.
 S.buchetNou = location.hash === "#buchet-nou";
 function numeDinFiltre(){
   var parti = [];
@@ -3616,10 +3664,10 @@ function buchetNouDinFiltre(pas){
   cereText(L("buchet_nou"), L("nume"), numeDinFiltre(), function(v){
     op({op: "buchet_nou", nume: v, radio: S.radio, chei: chei}).then(function(r){
       if(!r || !r.buchet){ return; }
-      cerere("/api/editor-canale-salveaza", "POST").then(function(z){
+      cerere("/api/channel-editor-save", "POST").then(function(z){
         if(!z.result){ mesaj(z.message || L("eroare_retea"), true); return; }
         mesaj(L("se_salveaza"));
-        asteapta(function(){ location.href = "/canale"; });
+        asteapta(function(){ location.href = "/channels"; });
       });
     });
   });
@@ -3830,7 +3878,7 @@ function unealta(fel, titlu){
   arataVederea();
   capVedere(titlu);
   var stare = el("p", "", L("se_cauta")); $("vedere").appendChild(stare);
-  cerere("/api/editor-canale-unelte?fel=" + fel).then(function(r){
+  cerere("/api/channel-editor-tools?fel=" + fel).then(function(r){
     if(!r.result){ stare.textContent = r.message || L("eroare_retea"); return; }
     stare.parentNode.removeChild(stare);
     var bife = [], numaiVedere = fel.indexOf("compara") === 0 || fel === "verifica";
@@ -3919,7 +3967,7 @@ function unealta(fel, titlu){
         }, true);
       } else if(fel === "sigle_nefolosite"){
         intreaba(nAlese(alese.length) + ". " + L("sterge_siglele_bifate") + "?", L("sterge"), function(){
-          cerere("/api/editor-canale-sigla?fel=sterge_nefolosite", "POST", {cai: alese.map(function(x){ return x[0]; })}).then(function(r){
+          cerere("/api/channel-editor-logo?fel=sterge_nefolosite", "POST", {cai: alese.map(function(x){ return x[0]; })}).then(function(r){
             if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; } unealta(fel, titlu);
           });
         }, true);
@@ -3941,20 +3989,20 @@ function unealta(fel, titlu){
 function copii(){
   arataVederea();
   capVedere(L("copii"));
-  cerere("/api/editor-canale-copii").then(function(r){
+  cerere("/api/channel-editor-backups").then(function(r){
     if(!r.result){ $("vedere").appendChild(el("p", "", r.message || L("eroare_retea"))); return; }
     if(!r.copii.length){ $("vedere").appendChild(el("p", "", L("fara_copii"))); return; }
     r.copii.forEach(function(c){
       var g = el("div", "grupa"), d = new Date(c[1] * 1000);
       g.appendChild(el("h3", "", d.toLocaleDateString() + " " + d.toLocaleTimeString().slice(0, 5)));
       g.appendChild(el("p", "expl", [c[2], nCanale(c[5]), (c[3] / 1024).toFixed(0) + " KB"].filter(Boolean).join(" · ")));
-      g.appendChild(buton(L("descarca"), function(){ descarca("/api/editor-canale-copie?id=" + encodeURIComponent(c[0])); }));
+      g.appendChild(buton(L("descarca"), function(){ descarca("/api/channel-editor-backup?id=" + encodeURIComponent(c[0])); }));
       g.appendChild(buton(L("compara"), function(){
         unealta("compara&id=" + encodeURIComponent(c[0]), L("compara") + ": " + d.toLocaleDateString() + " " + d.toLocaleTimeString().slice(0, 5));
       }));
       g.appendChild(buton(L("intoarce"), function(){
         intreaba(L("q_intoarce"), L("intoarce"), function(){
-          cerere("/api/editor-canale-intoarce?id=" + encodeURIComponent(c[0]), "POST").then(function(r2){
+          cerere("/api/channel-editor-return?id=" + encodeURIComponent(c[0]), "POST").then(function(r2){
             if(!r2.result){ mesaj(r2.message || L("eroare_retea"), true); return; }
             mesaj(L("se_intoarce"));
             asteapta(function(st){
@@ -3990,7 +4038,7 @@ $("fisier").addEventListener("change", function(){
         {text: L("m3u_un_buchet"), clasa: "principal", fa: function(){ trimiteM3u(buf, nume.value, false); }}]);
       return;
     }
-    cerere("/api/editor-canale-import?fel=arhiva", "POST", buf, "application/octet-stream").then(function(r){
+    cerere("/api/channel-editor-import?fel=arhiva", "POST", buf, "application/octet-stream").then(function(r){
       if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
       var l = el("div", "lista-actiuni"), bife = [];
       r.buchete.forEach(function(b){
@@ -4000,7 +4048,7 @@ $("fisier").addEventListener("change", function(){
       });
       function aplica(mod){
         var alese = bife.filter(function(x){ return x[0].checked; }).map(function(x){ return x[1]; });
-        cerere("/api/editor-canale-import-aplica", "POST", {mod: mod, ce: ["lamedb", "buchete"], buchete: alese.length === bife.length ? [] : alese}).then(function(r2){
+        cerere("/api/channel-editor-import-apply", "POST", {mod: mod, ce: ["lamedb", "buchete"], buchete: alese.length === bife.length ? [] : alese}).then(function(r2){
           if(!r2.result){ mesaj(r2.message || L("eroare_retea"), true); return; }
           puneStarea(r2); S.drum = [radacina()]; incarcaArbore(); incarcaBuchet(); incarcaServicii();
           mesaj(r2.de_anulat || L("gata"));
@@ -4017,7 +4065,7 @@ $("fisier").addEventListener("change", function(){
   });
 });
 function trimiteM3u(buf, nume, grupe){
-  cerere("/api/editor-canale-import?fel=m3u&radio=" + (S.radio ? 1 : 0) + "&grupe=" + (grupe ? 1 : 0) + "&nume=" + encodeURIComponent(nume || ""), "POST", buf, "application/octet-stream").then(function(r){
+  cerere("/api/channel-editor-import?fel=m3u&radio=" + (S.radio ? 1 : 0) + "&grupe=" + (grupe ? 1 : 0) + "&nume=" + encodeURIComponent(nume || ""), "POST", buf, "application/octet-stream").then(function(r){
     if(!r.result){ mesaj(r.message || L("eroare_retea"), true); return; }
     puneStarea(r); incarcaArbore(); incarcaBuchet();
     if(r.buchet){ S.drum = [radacina(), r.buchet]; incarcaBuchet(); }
@@ -4052,12 +4100,12 @@ function meniuAvansat(){
     {text: L("copii"), fa: copii},
     {text: L("import_arhiva"), fa: function(){ importa("arhiva"); }},
     {text: L("import_m3u"), fa: function(){ importa("m3u"); }},
-    {text: L("export_zip"), fa: function(){ descarca("/api/editor-canale-export?fel=zip"); }},
-    {text: L("export_tar"), fa: function(){ descarca("/api/editor-canale-export?fel=tar.gz"); }}
+    {text: L("export_zip"), fa: function(){ descarca("/api/channel-editor-export?fel=zip"); }},
+    {text: L("export_tar"), fa: function(){ descarca("/api/channel-editor-export?fel=tar.gz"); }}
   ]);
 }
 function inchideEditorul(){
-  function inchide(){ cerere("/api/editor-canale-inchide", "POST").then(function(){ S.gata = false; S.plecat = true; location.href = "/canale"; }); }
+  function inchide(){ cerere("/api/channel-editor-close", "POST").then(function(){ S.gata = false; S.plecat = true; location.href = "/channels"; }); }
   if(S.nesalvate){ intreaba(L("q_iesire"), L("inchide_editor"), inchide, true); } else { inchide(); }
 }
 $("preia").onclick = function(){ intreaba(L("q_preia"), L("deschide_iar"), function(){ deschide(true); }, true); };

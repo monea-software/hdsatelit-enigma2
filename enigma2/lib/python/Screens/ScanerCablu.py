@@ -207,7 +207,7 @@ def note_tara(tara3):
 
 
 def text_nota_web(cheie):
-    """In pagina web /scanare randul care deschide alt fel nu se poate alege din lista: devine nota, cu drumul."""
+    """In pagina web /scan randul care deschide alt fel nu se poate alege din lista: devine nota, cu drumul."""
     if cheie == PREFIX_FEL + 'banda':
         return _('Orange: frecvențele nu sunt publice; caută cu Cablu, „Toată banda”.')
     return ''
@@ -377,7 +377,7 @@ def cerere_scanare(rez, clasa=None):
     if clasa is None:
         from enigma import eDVBFrontendParametersCable as clasa
     parametri = [liste.in_parametri(clasa, tp)[0] for tp in rez['transpondere']]
-    # hds_fel: felul scanarii in /api/scanare-ultima (Components/HdsScanareUltima.py)
+    # hds_fel: felul scanarii in /api/scan-latest (Components/HdsScanareUltima.py)
     return [{"transponders": parametri, "feid": rez['slot'], "flags": rez['flags'],
              "hds_fel": "cablu/%s" % rez.get('fel', '')}]
 
@@ -704,7 +704,7 @@ TASTE_RIDICATE = ('upUp', 'downUp', 'leftUp', 'rightUp')
 
 # Cheia randului de actiune de la sfarsitul listei scanerelor: OK pe el porneste cautarea (acelasi lucru ca Verde),
 # ca ecranul sa se poata folosi numai cu sagetile si OK. Randul e numai in lista ecranului, nu in campuri(fel), pe
-# care le citeste si pagina web /scanare; cheia nu ajunge niciodata in configuratia salvata.
+# care le citeste si pagina web /scan; cheia nu ajunge niciodata in configuratia salvata.
 RAND_CAUTA = '_cauta'
 
 

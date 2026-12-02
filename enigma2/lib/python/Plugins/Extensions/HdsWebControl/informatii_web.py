@@ -10,8 +10,8 @@
 # Informații HDMI din Components/HdsHdmiDate.py (citeste + coloane), ca pe televizor. Numai citire.
 #
 # Rute (poarta comuna a HdsJsonResource):
-#   GET /api/informatii?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi
-#   GET /informatii/<pagina>                 pagina (adresa din menu.xml; fara <pagina>, „Despre imagine”)
+#   GET /api/information?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi
+#   GET /information/<pagina>                 pagina (adresa din menu.xml; fara <pagina>, „Despre imagine”)
 #
 # FIRUL: render_GET ruleaza pe firul enigma2, ca ecranele de pe televizor (care citesc la fel, la deschidere).
 
@@ -30,6 +30,9 @@ PAGINI = (
 	("stocare", "HdsStorageInfo", N_("Discuri și stocare")),
 	("retea", "HdsNetworkInfo", N_("Rețea")),
 )
+_PAGE_PATHS = {'despre': 'about', 'receptor': 'receiver', 'tunere': 'tuners', 'memorie': 'memory', 'stocare': 'storage', 'retea': 'network', 'hdmi': 'hdmi'}
+_PAGE_IDS = {path: key for key, path in _PAGE_PATHS.items()}
+
 RADACINA_HDMI = "/"        # probele pun aici un dosar cu /proc/msp falsi
 
 
@@ -134,7 +137,7 @@ def _hdmi(D=None, O=None):
 
 
 def informatii(pagina, Information=None, D=None, O=None):
-	"""GET /api/informatii?pagina=..."""
+	"""GET /api/information?pagina=..."""
 	lista = paginiMeniu()
 	if pagina == "hdmi":
 		rez = _hdmi(D, O)
@@ -145,8 +148,12 @@ def informatii(pagina, Information=None, D=None, O=None):
 		cheie, clasa, titlu = gasit[0]
 		rez = {"result": True, "pagina": cheie, "titlu": _t(titlu), "text": _textEcran(clasa, Information)}
 	rez["pagini"] = lista
+	if rez.get("pagina") == "memorie":
+		from Components import HdsCacheMemorie as C
+		rez["cache_manual"] = C.permis()
+		rez["cache_ocupat"] = C.stare()["ocupat"]
 	for p in lista:
-		if p["href"] == "/informatii/" + rez["pagina"]:
+		if p["href"] == "/information/" + _PAGE_PATHS[rez["pagina"]]:
 			rez["titlu"] = p["titlu"]
 			break
 	return rez
@@ -159,11 +166,19 @@ def paginiMeniu():
 	except ImportError:
 		return []
 	g = sectiune("info_screen") or {}
-	return [{"id": c["web"].rsplit("/", 1)[-1], "titlu": c["text"], "href": c["web"]}
+	return [{"id": _PAGE_IDS.get(c["web"].rsplit("/", 1)[-1], c["web"].rsplit("/", 1)[-1]), "titlu": c["text"], "href": c["web"]}
 		for c in g.get("copii", []) if c.get("web")]
 
 
 def rute(baza, resource):
+	class GolesteCacheResource(baza):
+		schimbaCeva = True
+
+		def render_POST(self, request):
+			from Components import HdsCacheMemorie as C
+			ok, mesaj = C.porneste()
+			return self._raspunde(request, {"result": ok, "message": _t(mesaj)})
+
 	class InformatiiResource(baza):
 		def render_GET(self, request):
 			pagina = ""
@@ -181,10 +196,14 @@ def rute(baza, resource):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"informatii": InformatiiResource()}, PaginaResource()
+	return {b"information": InformatiiResource(), b"memory-clear-cache": GolesteCacheResource()}, PaginaResource()
 
 
 def pagina(request):
+	parts = getattr(request, "postpath", ())
+	if parts and (len(parts) != 1 or parts[0] not in {path.encode("ascii") for path in _PAGE_IDS}):
+		from twisted.web.resource import NoResource
+		return NoResource().render_GET(request)
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -197,7 +216,7 @@ def pagina(request):
 		secret, browser = P._sesiuneDinCerere(request)
 		if browser is None:
 			return P._PAGINA_ASOCIERE.encode("utf-8")
-		config_pagina = P._configPanou("", "", browser.get("nume", ""))   # numai citire: fara tokenul CSRF
+		config_pagina = P._configPanou(P.csrfPentru(secret), "", browser.get("nume", ""))
 	return pagina_text(P._STIL_COMUN, config_pagina).encode("utf-8", "replace")
 
 
@@ -253,15 +272,19 @@ PAGINA = """<!DOCTYPE html>
 </main>
 <script>
 var CFG = __CONFIG__;
-// pagina aleasa: /informatii/<pagina> (adresa din menu.xml, web=) sau /informatii?pagina=<pagina>
-var ALES = (location.pathname.split("/")[2] || new URLSearchParams(location.search).get("pagina") || "despre");
+// pagina aleasa: /information/<pagina> (adresa din menu.xml, web=) sau /information?pagina=<pagina>
+var PAGINI_URL = {"despre":"about","receptor":"receiver","tunere":"tuners","memorie":"memory","stocare":"storage","retea":"network","hdmi":"hdmi"};
+var PAGINI_ID = {"about":"despre","receiver":"receptor","tuners":"tunere","memory":"memorie","storage":"stocare","network":"retea","hdmi":"hdmi"};
+var ALES = (PAGINI_ID[location.pathname.split("/")[2]] || new URLSearchParams(location.search).get("pagina") || "despre");
 function $(id){ return document.getElementById(id); }
 function adresa(cale){
   if(!CFG.jeton){ return cale; }
   return cale + (cale.indexOf("?") === -1 ? "?" : "&") + "token=" + encodeURIComponent(CFG.jeton);
 }
-function cerere(cale){
-  return fetch(adresa(cale), {cache: "no-store", credentials: "same-origin"}).then(function(r){
+function cerere(cale, metoda){
+  var opt = {method: metoda || "GET", cache: "no-store", credentials: "same-origin", headers: {}};
+  if(metoda === "POST" && CFG.csrf){ opt.headers["X-HDS-CSRF"] = CFG.csrf; }
+  return fetch(adresa(cale), opt).then(function(r){
     if(r.status === 401 && !CFG.jeton){ location.replace("/"); throw new Error("browser deconectat"); }
     return r.json();
   });
@@ -270,13 +293,19 @@ function file(d){
   var n = $("file"); n.textContent = "";
   (d.pagini || []).forEach(function(p){
     var b = document.createElement("a"); b.href = adresa(p.href); b.textContent = p.titlu;
-    if(p.href === "/informatii/" + ALES){ b.setAttribute("aria-current", "page"); }
+    if(p.href === "/information/" + PAGINI_URL[ALES]){ b.setAttribute("aria-current", "page"); }
     n.appendChild(b);
   });
 }
 function arata(d){
   var c = $("continut"); c.textContent = "";
   $("titlu").textContent = d.titlu;
+  if(d.cache_manual){
+    var b = document.createElement("button"); b.type = "button";
+    b.textContent = "Clear memory cache"; b.disabled = !!d.cache_ocupat;
+    b.onclick = function(){ b.disabled = true; cerere("/api/memory-clear-cache", "POST").then(citeste).catch(citeste); };
+    c.appendChild(b);
+  }
   if(d.text !== undefined){ var pre = document.createElement("pre"); pre.className = "text"; pre.textContent = d.text; c.appendChild(pre); return; }
   var g = document.createElement("div"); g.className = "coloane";
   (d.coloane || []).forEach(function(col){
@@ -292,14 +321,14 @@ function arata(d){
   c.appendChild(g);
 }
 function citeste(){
-  cerere("/api/informatii?pagina=" + encodeURIComponent(ALES)).then(function(d){
+  cerere("/api/information?pagina=" + encodeURIComponent(ALES)).then(function(d){
     file(d);
     if(!d.result){ $("continut").textContent = d.message || "Receptorul nu a putut citi informațiile."; return; }
     arata(d);
   }).catch(function(){ $("continut").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
 }
 citeste();
-setInterval(function(){ if(ALES === "hdmi" || ALES === "memorie"){ citeste(); } }, 5000);
+setInterval(function(){ if(ALES === "hdmi" || ALES === "memorie" || ALES === "stocare"){ citeste(); } }, 5000);
 setInterval(function(){ if(ALES === "receptor" && document.visibilityState === "visible"){ citeste(); } }, 2000);
 </script>
 </body>
@@ -317,6 +346,7 @@ TEXTE_PAGINA = {
 		N_("Aceleași ecrane sunt pe televizor, în __DRUM_MENIU__."),
 	),
 	"js": (
+		N_("Clear memory cache"),
 		N_("browser deconectat"),
 		N_("Receptorul nu a putut citi informațiile."),
 		N_("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."),

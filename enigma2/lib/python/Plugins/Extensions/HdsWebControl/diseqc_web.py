@@ -16,12 +16,12 @@
 # interfata nepornita); in plus nu porneste peste o proba deschisa sau pe un tuner care inregistreaza.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/proba-diseqc[?plan=<n>]        tunerele, alegerile, proba de pe televizor (sau ultima inchisa) cu
+#   GET  /api/diseqc-test[?plan=<n>]        tunerele, alegerile, proba de pe televizor (sau ultima inchisa) cu
 #                                            planurile ei; plan=<n>: si rezultatul planului n, textul de pe ecran
-#   POST /api/proba-diseqc-porneste?tuner=<slot>&fel=quick|random|complete&esuate=<-1..8>&reusite=<-1..8>&jurnal=0|1
+#   POST /api/diseqc-test-start?tuner=<slot>&fel=quick|random|complete&esuate=<-1..8>&reusite=<-1..8>&jurnal=0|1
 #                                            pas=intreaba -> intrebarea; cod=<cod> -> ecranul probei pe televizor
-#   POST /api/proba-diseqc-opreste           inchide proba (ca EXIT); canalul de dinainte porneste din nou
-#   GET  /proba-diseqc                       pagina
+#   POST /api/diseqc-test-stop           inchide proba (ca EXIT); canalul de dinainte porneste din nou
+#   GET  /diseqc-test                       pagina
 #
 # FIRUL: totul pe firul enigma2, scurt (citeste starea ecranului). Pe PC si in emulator nu exista tuner: probele dau un
 # Mediu fals. Fisierul nu importa nimic din enigma2 la incarcare.
@@ -135,7 +135,7 @@ def _plan(arg):
 
 
 def stare(arg, M):
-	"""Corpul lui GET /api/proba-diseqc"""
+	"""Corpul lui GET /api/diseqc-test"""
 	D = M.D
 	s = M.sesiune()
 	rez = {
@@ -278,14 +278,14 @@ def rute(baza, resource, mediu=None):
 		return r
 
 	class PaginaResource(resource.Resource):
-		"""GET /proba-diseqc"""
+		"""GET /diseqc-test"""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return _comun().pagina(request, pagina_text)
 
-	return ({b"proba-diseqc": StareResource(), b"proba-diseqc-porneste": actiune(porneste),
-		b"proba-diseqc-opreste": actiune(opreste)}, {b"proba-diseqc": PaginaResource()})
+	return ({b"diseqc-test": StareResource(), b"diseqc-test-start": actiune(porneste),
+		b"diseqc-test-stop": actiune(opreste)}, {b"diseqc-test": PaginaResource()})
 
 
 def pagina_text(stil, config_pagina):
@@ -369,7 +369,7 @@ function optiuni(s, lista){ s.textContent = ""; lista.forEach(function(x){ var o
 function textOprire(k){ return k === "-1" ? "toate cele cunoscute" : k; }
 function programeaza(ms){ if(CEAS){ clearTimeout(CEAS); CEAS = null; } if(ms){ CEAS = setTimeout(citeste, ms); } }
 function citeste(){
-  var q = "/api/proba-diseqc" + (PLAN !== null ? "?plan=" + PLAN : "");
+  var q = "/api/diseqc-test" + (PLAN !== null ? "?plan=" + PLAN : "");
   return cerere(q).then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi starea."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
@@ -444,11 +444,11 @@ $("porneste").addEventListener("click", function(){
   q.set("tuner", $("tuner").value); q.set("fel", $("fel").value); q.set("esuate", $("esuate").value);
   q.set("reusite", $("reusite").value); q.set("jurnal", D && D.jurnal_disc ? $("jurnal").value : "0");
   PLAN = null;
-  cuConfirmare("/api/proba-diseqc-porneste", q, function(){ citeste(); });
+  cuConfirmare("/api/diseqc-test-start", q, function(){ citeste(); });
 });
 $("opreste").addEventListener("click", function(){
   mesaj("Se trimite...");
-  cerere("/api/proba-diseqc-opreste", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); citeste(); }).catch(nimicNuRaspunde);
+  cerere("/api/diseqc-test-stop", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); citeste(); }).catch(nimicNuRaspunde);
 });
 citeste();
 </script>

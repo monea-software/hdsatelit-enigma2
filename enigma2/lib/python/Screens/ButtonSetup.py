@@ -74,8 +74,14 @@ class HdsButtonSetup(Screen, ConfigListScreen):
 	def _randuri(self):
 		# textele traduse la afisare (text_tasta): listele se fac la import, uneori inainte de limba aleasa
 		t = HdsTasteRapide.text_tasta
-		return [(t(k, text), getattr(config.usage, k)) for k, _v, text in HdsTasteRapide.PROFIL_SETARI] + [
+		randuri = [(t(k, text), getattr(config.usage, k)) for k, _v, text in HdsTasteRapide.PROFIL_SETARI] + [
 			(t(k, text), getattr(config.hds_buttons, k)) for k, text in HdsTasteRapide.SCURTE + HdsTasteRapide.BUTOANE]
+		vazute, unice = set(), []
+		for rand in randuri:
+			if id(rand[1]) not in vazute:
+				unice.append(rand)
+				vazute.add(id(rand[1]))
+		return unice
 
 	def reface_lista(self):
 		self.list = [getConfigListEntry(text, element) for text, element in self._randuri()]
@@ -243,7 +249,7 @@ class HdsListaAlbastra(Screen):
 	22.11.2026). Sus, bifate, randurile listei, in ordinea lor; dedesubt tot ce se mai poate pune: scurtaturile gata
 	(actualizarea softului, informatiile de sistem, procesorul, repornirea retelei, testul de viteza), functiile tastelor,
 	meniurile si pluginurile. OK pune sau scoate randul, GALBEN si ALBASTRU il muta, ROSU pune lista din fabrica. Totul se
-	salveaza pe loc (Components/HdsTasteRapide.schimba_albastru, aceeasi ca pagina web /lista-albastra)."""
+	salveaza pe loc (Components/HdsTasteRapide.schimba_albastru, aceeasi ca pagina web /list-blue)."""
 
 	skin = """
 	<screen name="HdsListaAlbastra" resolution="1920,1080"

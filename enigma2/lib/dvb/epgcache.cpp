@@ -2197,7 +2197,7 @@ bool eEPGCache::channel_data::finishEPG()
 {
 	if (!isRunning)  // epg ready
 	{
-		eDebug("[EPGC] stop caching events(%ld)", ::time(0));
+		eDebug("[EPGC] stop caching events(%lld)", static_cast<long long>(::time(0)));
 		zapTimer->start(UPDATE_INTERVAL, 1);
 		eDebug("[EPGC] next update in %i min", UPDATE_INTERVAL / 60000);
 		for (unsigned int i=0; i < sizeof(seenSections)/sizeof(tidMap); ++i)
@@ -2217,7 +2217,7 @@ bool eEPGCache::channel_data::finishEPG()
 
 void eEPGCache::channel_data::startEPG()
 {
-	eDebug("[EPGC] start caching events(%ld)", ::time(0));
+	eDebug("[EPGC] start caching events(%lld)", static_cast<long long>(::time(0)));
 	state=0;
 	haveData=0;
 	for (unsigned int i=0; i < sizeof(seenSections)/sizeof(tidMap); ++i)
@@ -2482,7 +2482,7 @@ void eEPGCache::channel_data::readData( const __u8 *data)
 				break;
 			default: eDebugNoNewLine("unknown");break;
 		}
-		eDebug(" finished(%ld)", ::time(0));
+		eDebug(" finished(%lld)", static_cast<long long>(::time(0)));
 		if ( reader )
 			reader->stop();
 		isRunning &= ~source;
@@ -4428,8 +4428,8 @@ void eEPGCache::channel_data::readMHWData(const __u8 *data)
 				return;	// Continue reading of the current table.
 		}
 	}
-	eDebug("[EPGC] mhw finished(%ld) %d summaries not found",
-		::time(0),
+	eDebug("[EPGC] mhw finished(%lld) %zu summaries not found",
+		static_cast<long long>(::time(0)),
 		m_program_ids.size());
 	// Summaries have been read, titles that have summaries have been stored.
 	// Now store titles that do not have summaries.
@@ -4743,8 +4743,8 @@ start_summary:
 			// Now store titles that do not have summaries.
 			for (std::map<__u32, mhw_title_t>::iterator itTitle(m_titles.begin()); itTitle != m_titles.end(); itTitle++)
 				storeTitle( itTitle, "", data );
-			eDebug("[EPGC] mhw2 finished(%ld) %d summaries not found",
-				::time(0),
+			eDebug("[EPGC] mhw2 finished(%lld) %zu summaries not found",
+				static_cast<long long>(::time(0)),
 				m_program_ids.size());
 		}
 	}

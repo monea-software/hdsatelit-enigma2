@@ -2,7 +2,7 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 """HdsMultumiri: randul de multumiri pentru toti beta testerii, jos in "Despre imagine" (Screens/Information.py,
-HdsAbout.populate; pagina web /informatii/despre ia acelasi text).
+HdsAbout.populate; pagina web /information/about ia acelasi text).
 
 Numele vin de pe server (https://stb.hdsatelit.com/forum/testeri.json, lista publica a testerilor), deja in ordinea
 lor: cele mai multe XP de tester primul, la XP egal cine s-a inscris mai devreme. Imaginea ia numai campul "nume", in
@@ -262,7 +262,7 @@ def segmente(lista, trimis, traducere=None):
 
 
 def bucati_albastre(traducere=None):
-	"""Pentru tabelul de pe televizor (Screens/Information.py) si pagina web /informatii/despre: {text: bucati} cu
+	"""Pentru tabelul de pe televizor (Screens/Information.py) si pagina web /information/about: {text: bucati} cu
 	randul de multumiri si legenda, fiecare cum il scrie populate() (fara " • "), si bucatile lui [(text, albastru)];
 	{} cand nu e niciun nume albastru (nimic de colorat). Randul se potriveste numai daca textul e acelasi, deci o copie
 	schimbata intre timp nu coloreaza nimic gresit."""
@@ -361,7 +361,7 @@ def producatori(traducere=None):
 # ---------------------------------------------------------------- codul deschis luat de la altii
 
 # Proiectele de cod deschis din care imaginea a luat cod, date sau idei (citate in fisierele lor, cu licenta si commitul),
-# in „Despre imagine”, sectiunea „Mulțumiri”, sub producatori; pagina web /informatii/despre arata acelasi text. Numele nu se
+# in „Despre imagine”, sectiunea „Mulțumiri”, sub producatori; pagina web /information/about arata acelasi text. Numele nu se
 # traduc, ce am luat da. Regula (12.11.2026): un lot care citeaza o sursa noua in fisiere adauga aici un rand scurt.
 SUBTITLU_SURSE = N_("Cod deschis folosit în imagine")
 SURSE = (

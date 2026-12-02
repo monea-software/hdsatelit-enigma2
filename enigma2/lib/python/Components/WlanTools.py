@@ -241,6 +241,22 @@ def saePasswordValue(password):
 	return password.encode("utf-8").hex()
 
 
+def wpa2Fallback(text, ssid):
+	"""Retry only a mixed network, keeping its existing PSK and all other networks."""
+	for saved_ssid, block in parseConf(text)[1]:
+		if saved_ssid != ssid:
+			continue
+		values = dict(line.strip().split("=", 1) for line in block.splitlines() if "=" in line)
+		methods = values.get("key_mgmt", "").split()
+		if "SAE" not in methods or "WPA-PSK" not in methods or not values.get("psk"):
+			return None
+		lines = [line for line in block.splitlines()
+			if line.strip().split("=", 1)[0] not in ("key_mgmt", "sae_password", "proto", "ieee80211w")]
+		lines[-1:-1] = ["\tkey_mgmt=WPA-PSK", "\tproto=RSN", "\tieee80211w=1"]
+		return updateConf(text, ssid, "\n".join(lines) + "\n")
+	return None
+
+
 def ssidFromConfValue(value):
 	value = value.strip()
 	if len(value) >= 2 and value[0] == "\"" and value[-1] == "\"":

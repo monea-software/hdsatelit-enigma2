@@ -7,7 +7,7 @@
 # si adresa codului sursa al versiunii. OK pe un rand deschide textul licentei (HdsLicenteText). Numai sagetile si OK:
 # Sus/Jos randul, Stanga/Dreapta pagina, OK textul, EXIT inchide.
 #
-# Datele si textele sunt in Components/HdsLicente.py (aceleasi in pagina web /licente). Lista din imagine si starea
+# Datele si textele sunt in Components/HdsLicente.py (aceleasi in pagina web /licences). Lista din imagine si starea
 # pachetelor (instalate dupa construire, alt build) se citesc pe un fir; ecranul le culege dintr-un eTimer (pana atunci
 # „Se citește...”) si pune pachetele noi primele in lista. O lista citita o data ramane in memorie.
 #

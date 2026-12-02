@@ -14,24 +14,24 @@
 # hbbtv_semn: semnul rosu HbbTV din bara de informatii (Components/HdsHbbtv.semn_rosu_pornit), aici fiindca aplicatiile
 # HbbTV ruleaza in acelasi navigator; pornit din fabrica.
 # chenar: chenarul care pulseaza pe elementul ales in pagina, desenat de lansator peste pagina (--chenar); pornit din
-# fabrica. hbbtv_semn e si in pagina web /navigator, cu "Șterge datele HbbTV" (stergeDateleHbbtv:
+# fabrica. hbbtv_semn e si in pagina web /browser, cu "Șterge datele HbbTV" (stergeDateleHbbtv:
 # cookie-urile si datele aplicatiilor HbbTV, separate de ale navigatorului obisnuit).
 # Stilul chenarului (din 0.2.7: culoarea si forma alese de om din setarile navigatorului):
 # chenar_culoare, chenar_forma, chenar_grosime, chenar_puls (Da/Nu) si chenar_viteza, pe televizor sub "Chenarul pe
-# selecție" (ascunse cand chenarul e oprit; viteza numai cu pulsul pornit), in pagina web /navigator si in Caută
+# selecție" (ascunse cand chenarul e oprit; viteza numai cu pulsul pornit), in pagina web /browser si in Caută
 # setări. Valorile sunt chiar cuvintele lansatorului (lansator.stilChenar); cele din fabrica dau chenarul de dinainte.
-# Chenarul si stilul lui sunt acum si in pagina web /navigator; schimbate cat navigatorul e deschis, se vad pe loc.
+# Chenarul si stilul lui sunt acum si in pagina web /browser; schimbate cat navigatorul e deschis, se vad pe loc.
 # hbbtv (0.2.8; pornita din fabrica din nou din 0.7.3): setarea principala "HbbTV"; oprita, nimic HbbTV nu
 # mai porneste si nucleul nu mai citeste AIT-ul (Components/HdsHbbtv.hbbtv_pornit); pe televizor primul rand din
-# partea HbbTV (cu ea oprita semnul rosu si pornirea automata nu se mai vad), in /navigator si in Caută setări.
+# partea HbbTV (cu ea oprita semnul rosu si pornirea automata nu se mai vad), in /browser si in Caută setări.
 # hbbtv_autostart (0.2.8 a planului HbbTV): "Pornirea automată a aplicațiilor HbbTV", oprita din fabrica; cu ea
 # aplicatia AUTOSTART a canalului porneste singura, ascunsa, iar ROSU o arata (Components/HdsHbbtvPornire.py); pe
-# televizor sub "Semnul roșu HbbTV în bară", in pagina web /navigator (cardul HbbTV) si in Caută setări.
+# televizor sub "Semnul roșu HbbTV în bară", in pagina web /browser (cardul HbbTV) si in Caută setări.
 # hbbtv_clar: "HbbTV clar", oprita din fabrica. Oprita, aplicatia HbbTV se deseneaza la 1280x720 si o mareste
 # lansatorul la copiere (--marire-la-copiere, lansator.HBBTV_MARIRE_LA_COPIERE), ca tastele sa raspunda repede;
 # pornita, WebKit deseneaza la marimea intreaga a ecranului (mai clar, tastele cu 30-50 % mai lente, masurat).
 # Se foloseste la urmatoarea pornire a aplicatiei (Components/HdsHbbtvPornire._porneste). Pe televizor sub pornirea
-# automata (numai cu HbbTV pornit), in pagina web /navigator (cardul HbbTV) si in Caută setări.
+# automata (numai cu HbbTV pornit), in pagina web /browser (cardul HbbTV) si in Caută setări.
 #
 # Modulul nu importa enigma2 la incarcare: probele de pe PC dau setarile lor.
 
@@ -40,7 +40,7 @@ import os
 import re
 import shutil
 
-# pagina de pornire din fabrica (si cea folosita cand adresa salvata nu e buna); webul /navigator ia aceeasi constanta.
+# pagina de pornire din fabrica (si cea folosita cand adresa salvata nu e buna); webul /browser ia aceeasi constanta.
 # 0.7.7 (TVR, Eduard 16.11.2026 13:09): stirile HD Satelit facute pentru televizor de serverul nostru, in limba meniului, nu
 # www.hdsatelit.com (pagina grea, cu reclame, paza gazduirii). Cine n-a schimbat pagina primeste adresa noua singur (enigma2
 # nu salveaza valoarea egala cu cea din fabrica); cine si-a ales alta pagina o pastreaza.
@@ -69,14 +69,20 @@ def N_(text):
 
 
 ETICHETE = {
+	"hbbtv_cadre_reduse": N_("Mai puține cadre HbbTV pe procesor"),
+	"bara_fara_animatie": N_("Bara de derulare fără animație"),
+	"spatial_ecran": N_("Caută legăturile din apropierea ecranului"),
+	"cache_disc": N_("Keep browser cache on disk"),
 	"pagina_pornire": N_("Pagina de pornire"),
 	"marire": N_("Mărirea paginii"),
 	"font_minim": N_("Mărimea minimă a literelor"),
 	"desen": N_("Desenul paginii"),
 	"agent_tv": N_("Televizorul pentru YouTube"),
+	"opreste_iptv": N_("Stop IPTV while an application is open"),
 	"hbbtv": N_("HbbTV (aplicațiile canalelor)"),
 	"hbbtv_semn": N_("Semnul roșu HbbTV în bară"),
 	"hbbtv_autostart": N_("Pornirea automată a aplicațiilor HbbTV"),
+	"hbbtv_virtual": N_("Start virtual HbbTV channels automatically"),
 	"hbbtv_clar": N_("HbbTV clar"),
 	"chenar": N_("Chenarul pe selecție"),
 	"chenar_culoare": N_("Culoarea chenarului"),
@@ -88,6 +94,11 @@ ETICHETE = {
 }
 
 DESCRIERI = {
+	"hbbtv_cadre_reduse": N_("Da: aplicațiile HbbTV desenate pe procesor au cel mult 25 de cadre pe secundă. Reduce lucrul procesorului, dar animațiile pot fi mai puțin line. Nu: păstrează 60 de cadre. Se aplică la următoarea pornire a aplicației."),
+	"bara_fara_animatie": N_("Da: pe procesor, bara apare și se stinge fără cadre intermediare. Poate ajuta paginile lungi. Nu: păstrează animația barei. Se aplică la redeschiderea navigatorului și a aplicațiilor HbbTV."),
+	"spatial_ecran": N_("Da: săgețile caută legături pe ecran și încă un ecran în jurul lui. Ajută paginile cu multe legături. Nu: căutarea rămâne în tot documentul. Se aplică la următoarea deschidere a navigatorului."),
+	"opreste_iptv": N_("Stop the IPTV channel when opening an application and restore it on exit, even if no film was played. No keeps the channel playing until the application needs the decoder."),
+	"cache_disc": N_("Reuse downloaded browser resources after closing the application. Uses the profile disk only with at least 128 MB free; otherwise the cache stays in memory. Applies at the next launch."),
 	"pagina_pornire": N_("Pagina care se deschide când pornești navigatorul din meniu. Un cuvânt fără punct deschide căutarea Google."),
 	"marire": N_("Automată: pagina mai lată decât ecranul se micșorează până încape. Galben, în navigator, mărește pagina și ține minte mărirea pe fiecare site."),
 	"font_minim": N_("Literele mai mici decât atât se măresc, ca textul să se citească de la distanță (puncte CSS)."),
@@ -97,6 +108,7 @@ DESCRIERI = {
 	"hbbtv_semn": N_("Pe canalele cu aplicație HbbTV, bara de informații arată semnul HbbTV pe roșu. Apasă ROȘU ca să pornești aplicația."),
 	"hbbtv_autostart": N_("Da: pe canalele cu HbbTV, aplicația canalului pornește singură, ascunsă, iar ROȘU o arată pe loc. Ține memorie ocupată cât privești canalul și nu pornește în timpul unei înregistrări, în timeshift sau cu memorie puțină. Nu: aplicația pornește numai la ROȘU."),
 	"hbbtv_clar": N_("Da: aplicațiile HbbTV se desenează la mărimea întreagă a ecranului, deci textul și pozele sunt mai clare, dar tastele răspund mai încet. Nu: aplicația se desenează mai mic și se mărește, iar tastele răspund repede. Se folosește de la următoarea pornire a aplicației."),
+	"hbbtv_virtual": N_("Yes: TVP ABC 2, TVP Historia 2 and TVP Kultura 2 open their AUTOSTART application on screen when selected. No keeps RED to start. Other channels keep their current behaviour."),
 	"chenar": N_("Un chenar arată elementul ales în pagină, chiar dacă site-ul îl ascunde. Culoarea, forma, grosimea și pulsul lui se aleg mai jos."),
 	"chenar_culoare": N_("Contrast automat: galben pe paginile închise și albastru închis pe cele deschise, după cum arată pagina sub chenar."),
 	"chenar_forma": N_("Dreptunghi: chenarul obișnuit. Colțuri rotunjite: același chenar, cu colțurile rotunde. Subliniere: o linie sub element. Fundal colorat: elementul se colorează ușor."),
@@ -166,7 +178,7 @@ def alegeriDin(tabel):
 
 def randuriHbbtv(c):
 	"""Randurile HbbTV care se vad acum: semnul rosu, pornirea automata si HbbTV clar numai cu HbbTV pornit."""
-	return ["hbbtv_semn", "hbbtv_autostart", "hbbtv_clar"] if c.hbbtv.value else []
+	return ["hbbtv_semn", "hbbtv_autostart", "hbbtv_virtual", "hbbtv_clar", "hbbtv_cadre_reduse"] if c.hbbtv.value else []
 
 
 def randuriChenar(c):
@@ -198,12 +210,18 @@ def initConfig(config=None):
 	c.marire = ConfigSelection(choices=alegeriMarire(), default="auto")
 	c.font_minim = ConfigSelection(choices=alegeriFont(), default="14")
 	c.desen = ConfigSelection(choices=alegeriDesen(), default="auto")
+	c.cache_disc = ConfigYesNo(default=False)
+	c.spatial_ecran = ConfigYesNo(default=False)
+	c.bara_fara_animatie = ConfigYesNo(default=False)
 	# 0.7.5 (APL): agentul televizorului pentru aplicatiile din meniul „Aplicații” (Components/HdsAplicatii)
 	c.agent_tv = ConfigSelection(choices=alegeriAgentTv(), default="implicit")
+	c.opreste_iptv = ConfigYesNo(default=False)
 	c.hbbtv = ConfigYesNo(default=True)
 	c.hbbtv_semn = ConfigYesNo(default=True)
 	c.hbbtv_autostart = ConfigYesNo(default=False)
+	c.hbbtv_virtual = ConfigYesNo(default=False)
 	c.hbbtv_clar = ConfigYesNo(default=False)
+	c.hbbtv_cadre_reduse = ConfigYesNo(default=False)
 	c.chenar = ConfigYesNo(default=True)
 	f = STIL_FABRICA
 	c.chenar_culoare = ConfigSelection(choices=alegeriDin(CULORI_CHENAR), default=f["chenar_culoare"])

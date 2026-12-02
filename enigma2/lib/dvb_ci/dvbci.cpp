@@ -1214,6 +1214,8 @@ void eDVBCISlot::data(int what)
 	if(what == eSocketNotifier::Priority) {
 		if(state != stateRemoved) {
 			state = stateRemoved;
+			operator_timeout->stop();
+			operator_retry.removed();
 			hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d modul scos", getSlotID());
 			/* CI+: modulul scos in timpul autentificarii nu lasa tunerul legat de un slot gol (fara imagine) */
 			eDVBCIInterfaces::getInstance()->revertCIPlusRouting(getSlotID());
@@ -1284,8 +1286,9 @@ void eDVBCISlot::data(int what)
 DEFINE_REF(eDVBCISlot);
 
 eDVBCISlot::eDVBCISlot(eMainloop *context, int nr)
-	:startup_timeout(eTimer::create(context))
+	:startup_timeout(eTimer::create(context)), operator_timeout(eTimer::create(context))
 {
+	CONNECT(operator_timeout->timeout, eDVBCISlot::operatorTimeout);
 	application_manager = 0;
 	mmi_session = 0;
 	ca_manager = 0;
@@ -1355,6 +1358,7 @@ void eDVBCISlot::openDevice()
 //	possible_services.insert(eServiceReference("1:0:1:2A:4:85:C00000:0:0:0:"));
 
 	fd = ::open(filename, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+	int open_error = fd < 0 ? errno : 0;
 
 	eDebugCI("CI Slot %d has fd %d", getSlotID(), fd);
 	state = stateInvalid;
@@ -1365,6 +1369,12 @@ void eDVBCISlot::openDevice()
 		CONNECT(notifier->activated, eDVBCISlot::data);
 	} else
 	{
+		if (open_error == EBUSY)
+		{
+			hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d dispozitiv ocupat de alt proces; detalii si oprire in Common Interface", slotid);
+			eDVBCI_UI::getInstance()->setState(slotid, 4);
+		}
+		errno = open_error;
 		perror(filename);
 	}
 }
@@ -1417,6 +1427,31 @@ eDVBCISlot::~eDVBCISlot()
 void eDVBCISlot::setAppManager( eDVBCIApplicationManagerSession *session )
 {
 	application_manager=session;
+	if (!session)
+	{
+		operator_timeout->stop();
+		operator_retry.sessionClosed();
+	}
+}
+
+void eDVBCISlot::operatorProfileExited()
+{
+	if (operator_retry.exited())
+		operator_timeout->start(10000, true);
+}
+
+void eDVBCISlot::applicationInfoReceived()
+{
+	operator_timeout->stop();
+	operator_retry.applicationInfo();
+}
+
+void eDVBCISlot::operatorTimeout()
+{
+	if (fd < 0 || state != stateInserted || !operator_retry.expired())
+		return;
+	hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d fara Application Info la 10 s dupa operator_exit: reiau o data fara profil", slotid);
+	reset();
 }
 
 void eDVBCISlot::setMMIManager( eDVBCIMMISession *session )
@@ -1557,7 +1592,14 @@ int eDVBCISlot::reset()
 	hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI%d resetare ceruta", getSlotID());
 
 	if (fd < 0)  // slotul oprit sau inca neinceput (intarzierea pornirii)
+	{
+		if (state == stateInvalid)
+		{
+			openDevice();
+			return fd >= 0 ? 0 : -1;
+		}
 		return -1;
+	}
 
 	/* HD Satelit (CI+ pe AX HD51, forumul 479): dupa resetare modulul isi deschide sesiuni noi (transportul se reia de la
 	   zero); cele vechi se sterg aici, ca la scoaterea modulului. Altfel managerul CI+ vechi tinea deschis dispozitivul caN

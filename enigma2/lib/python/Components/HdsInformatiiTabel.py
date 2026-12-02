@@ -4,7 +4,7 @@
 #
 # HdsInformatiiTabel: ecranele "Informatii despre sistem" (Screens/Information.py) ca tabele, din textul pe care il
 # scrie populate() al fiecarui ecran (acelasi text e "textul brut" de pe tasta ALBASTRU si din pagina web). Folosit de
-# ecranul de pe televizor (doua coloane, ca Informatii HDMI) si de pagina web /informatii
+# ecranul de pe televizor (doua coloane, ca Informatii HDMI) si de pagina web /information
 # (HdsWebControl/informatii_tabel_web.py), deci amandoua arata aceleasi randuri. Ecranele de pe televizor rup textele
 # lungi pe mai multe randuri (rupt) si le deruleaza pe pagini; pagina web le rupe singura.
 #
@@ -122,7 +122,7 @@ def coloane(sect, n=2):
 # decat celula era taiat la margine, fara semn (de exemplu „HiSilicon Hi3798MV200
 # (15000 DMII” la 115% si 130% din marimea textului). Textul se masoara cu latimile literelor fontului
 # (Components/HdsLatimeText, tabelele facute din .ttf) la marimea de acum, cu marimea textului aplicata, si cand nu
-# incape se scurteaza cu „…” la capat. Textul intreg ramane in textul brut (ALBASTRU) si in pagina web /informatii.
+# incape se scurteaza cu „…” la capat. Textul intreg ramane in textul brut (ALBASTRU) si in pagina web /information.
 # Numele vechi de fonturi din skin („Regular”, „Bold”, „Fixed”) sunt aceleasi fisiere ca HdsRegular, HdsBold, HdsCond.
 FAMILII = {"Regular": "HdsRegular", "RegularHD": "HdsRegular", "Bold": "HdsBold", "Fixed": "HdsCond"}
 _LT = []

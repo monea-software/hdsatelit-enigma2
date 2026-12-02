@@ -37,7 +37,8 @@ public:
 	
 	~Cfilepara()
 	{
-		if(pic_buffer != NULL)	delete pic_buffer;
+		if(pic_buffer != NULL)	delete [] pic_buffer;
+		free((void *)file);
 		picinfo.clear();
 	}
 	

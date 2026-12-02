@@ -1,0 +1,85 @@
+Subject: [PATCH] safe unaligned word accesses on MIPS
+
+The AVS3 configuration from an MP4 packet can start three bytes after its
+allocation, and the block maps are written as 16, 32 and 64 bit words at
+any byte offset. MIPS traps on such accesses (SIGBUS before the first frame).
+Load bitstream words with memcpy and pack the access unions on MIPS so the
+compiler emits its safe unaligned load and store sequences there.
+
+Upstream-Status: Pending
+---
+--- a/source/decoder/bitstream.c
++++ b/source/decoder/bitstream.c
+@@ -31,6 +31,7 @@
+  **************************************************************************************/
+ 
+ #include "dec_type.h"
++#include <string.h>
+ 
+ static tab_u8 tbl_zero_count4[16] =
+ {
+@@ -221,6 +222,13 @@
+     return code;
+ }
+ 
++static uavs3d_always_inline unsigned int dec_bs_load_unaligned32(const u8 *src)
++{
++    unsigned int value;
++    memcpy(&value, src, sizeof(value));
++    return value;
++}
++
+ static uavs3d_always_inline int dec_bs_find_start_code(const u8 *src, int length, int *left)
+ {
+     int i;
+@@ -229,7 +237,7 @@
+     if (i > 0 && !src[i])  i--; \
+     while (src[i])         i++
+ 
+-#define AV_RN32A(x) (*(unsigned int*)(x))
++#define AV_RN32A(x) dec_bs_load_unaligned32(x)
+ 
+     for (i = 0; i + 1 < length; i += 5) {
+         if (!((~AV_RN32A(src + i) & (AV_RN32A(src + i) - 0x01000101U)) & 0x80008080U)) {
+--- a/source/decore/com_sys.h
++++ b/source/decore/com_sys.h
+@@ -178,18 +178,27 @@
+ 
+ #define uavs3d_prefetch(a,b) _mm_prefetch((const char*)a,b)
+ 
+-typedef union uavs3d_union16_t {
++/* MIPS cores trap on unaligned word accesses; the decoder uses these unions on
++ * map and coefficient pointers at any byte offset. Packed unions make the
++ * compiler emit safe unaligned loads and stores on such targets only. */
++#if defined(__mips__)
++#define UAVS3D_UNALIGNED_UNION __attribute__((packed, may_alias))
++#else
++#define UAVS3D_UNALIGNED_UNION
++#endif
++
++typedef union UAVS3D_UNALIGNED_UNION uavs3d_union16_t {
+     u16 i;
+     u8  c[2];
+ } uavs3d_union16_t;
+ 
+-typedef union uavs3d_union32_t {
++typedef union UAVS3D_UNALIGNED_UNION uavs3d_union32_t {
+     u32 i;
+     u16 b[2];
+     u8  c[4];
+ } uavs3d_union32_t;
+ 
+-typedef union uavs3d_union64_t {
++typedef union UAVS3D_UNALIGNED_UNION uavs3d_union64_t {
+     u64 i;
+     u32 a[2];
+     u16 b[4];
+@@ -200,7 +209,7 @@
+     u64    i[2];
+ } uavs3d_uint128_t;
+ 
+-typedef union uavs3d_union128_t {
++typedef union UAVS3D_UNALIGNED_UNION uavs3d_union128_t {
+     uavs3d_uint128_t i;
+     u64 a[2];
+     u32 b[4];

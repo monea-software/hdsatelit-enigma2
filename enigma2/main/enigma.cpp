@@ -2,6 +2,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <cstring>
 #include <sys/types.h>
 #include <sys/ioctl.h>
 #include <libsig_comp.h>
@@ -222,6 +223,21 @@ int exit_code;
 
 int main(int argc, char **argv)
 {
+	if (argc == 2 && !strcmp(argv[1], "--hds-smoke"))
+	{
+		const char *expected = getenv("HDS_SMOKE_EXPECTED_REV");
+		if (!expected || strlen(enigma2_rev) < 10 || strncmp(expected, enigma2_rev, strlen(enigma2_rev)))
+		{
+			fprintf(stderr, "HDS-SMOKE: source revision mismatch\n");
+			return 1;
+		}
+		setenv("PYTHONDONTWRITEBYTECODE", "1", 1);
+		ePython python;
+		if (PyRun_SimpleString("from Tools.HdsSmoke import run\nassert run() == 0\n") != 0)
+			return 1;
+		printf("HDS-SMOKE BUN %s\n", enigma2_rev);
+		return 0;
+	}
 #ifdef MEMLEAK_CHECK
 	atexit(DumpUnfreed);
 #endif

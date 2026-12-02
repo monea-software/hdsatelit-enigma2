@@ -23,7 +23,7 @@ class HdsBluetooth(Screen):
 	def __init__(self, session):
 		Screen.__init__(self, session)
 		self.setTitle(_("Telecomandă Bluetooth"))
-		self["nota"] = Label(_("Pune telecomanda în modul de asociere, apoi apasă GALBEN. Telecomanda cu infraroșu funcționează în continuare."))
+		self["nota"] = Label(_("Vu+ BLE: ține AUDIO + MENU apăsate 5 secunde, apoi apasă GALBEN. Pentru alte telecomenzi, folosește modul lor de asociere."))
 		self["lista"] = MenuList([])
 		self["stare"] = Label("")
 		# the film and IPTV sound in a headset: one row, only where an adapter exists (Components/HdsBluetoothSunet.py)

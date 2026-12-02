@@ -44,8 +44,10 @@ DOSAR = "/tmp/hds-decodor"
 CALE_SOCKET = DOSAR + "/sock"
 DISPOZITIVE = ("/dev/dvb/adapter0/video0", "/dev/dvb/adapter0/audio0")
 RAND_MAXIM = 64
+ACK_DEADLINE_S = 5.0  # Same deadline as the WebKit decoder loan peer; a late success is no longer usable.
 TAMPON_MAXIM = 4 * RAND_MAXIM
 CERE, FEREASTRA, GATA, INCHIS = "cere", "fereastra", "gata", "inchis"
+OPRIRE_DISPONIBILA = "oprire-disponibila"
 # NAV11: cat asteapta ia_inapoi ca procesele ramase cu dispozitivele sa le inchida singure (fara niciun semnal: procesul
 # web n-are tratare de SIGTERM, deci orice semnal e la fel de necurat ca SIGKILL), si pasul verificarii. Fara procese
 # ramase nu se asteapta deloc (cazul obisnuit: "gata" vine dupa inchiderea dispozitivelor).
@@ -155,7 +157,7 @@ def citeste_rand(rand):
 	if not isinstance(rand, str) or len(rand) > RAND_MAXIM:
 		return None
 	p = rand.strip().split(" ")
-	if p == [CERE] or p == [GATA]:
+	if p == [CERE] or p == [GATA] or p == [OPRIRE_DISPONIBILA]:
 		return p[0], ()
 	if len(p) == 5 and p[0] == FEREASTRA and all(x for x in p[1:]):
 		return FEREASTRA, tuple(p[1:])
@@ -323,6 +325,7 @@ class Server(object):
 		self._c = self._nc = None
 		self._buf = b""
 		self.imprumutat = False
+		self.poate_opri = False
 		self._refuz_spus = None         # HBW1: ultimul refuz scris in jurnal (o data pe motiv schimbat)
 
 	def _refuz(self, motiv, text):
@@ -376,10 +379,13 @@ class Server(object):
 				pass
 
 	def _scrie(self, conexiune, text):
+		if conexiune is None:
+			return False
+		date = (text + "\n").encode("ascii")
 		try:
-			conexiune.send((text + "\n").encode("ascii"))
+			return conexiune.send(date) == len(date)
 		except (OSError, socket.error):
-			pass
+			return False
 
 	def _laConectare(self, *_):
 		try:
@@ -433,6 +439,22 @@ class Server(object):
 				break
 		return self.imprumutat
 
+	def cere_oprire(self):
+		"""Ask the borrower to stop its pipelines before the launcher exits. Never releases the loan here."""
+		self.citeste_ramase()
+		if not self.imprumutat or self._c is None or not self.poate_opri:
+			return False
+		try:
+			# The socket is nonblocking; this short command is sent once, before any exit command.
+			if self._c.send(b"opreste\n") != 8:
+				_jurnal("oprirea decodorului: comanda incompleta")
+				return False
+		except (OSError, socket.error):
+			_jurnal("oprirea decodorului: legatura nu primeste comanda")
+			return False
+		_jurnal("oprirea curata a filmului ceruta; astept gata")
+		return True
+
 	def _comanda(self, rand):
 		c = citeste_rand(rand)
 		if c is None:
@@ -444,16 +466,28 @@ class Server(object):
 				self._refuz("imprumutat", "decodorul e deja dat pe aceasta legatura")
 				self._scrie(self._c, "nu ocupat")
 				return
+			inceput = time.monotonic()
 			r = self.a.laDecodorCere()
+			durata = time.monotonic() - inceput
+			if durata >= 1.0:
+				_jurnal("decoder loan preparation: %d ms" % int(round(durata * 1000)))
 			if r is True:
 				self.imprumutat = True
 				self._refuz_spus = None
-				self._scrie(self._c, "ok")
+				if durata >= ACK_DEADLINE_S:
+					_jurnal("decoder loan preparation exceeded the peer deadline; returning the decoder")
+					self._inchideClientul()
+					return
+				if not self._scrie(self._c, "ok"):
+					_jurnal("decoder loan acknowledgement was not delivered; closing the loan")
+					self._inchideClientul()
 			else:
 				self._scrie(self._c, "nu %s" % (r if isinstance(r, str) and r.isalpha() else "refuzat"))
 		elif cmd == FEREASTRA:
 			if self.imprumutat:
 				self.a.laDecodorFereastra(arg)
+		elif cmd == OPRIRE_DISPONIBILA:
+			self.poate_opri = self.imprumutat
 		elif cmd == GATA:
 			self._inchideClientul()
 
@@ -469,6 +503,7 @@ class Server(object):
 				pass
 		era = self.imprumutat
 		self.imprumutat = False
+		self.poate_opri = False
 		self._refuz_spus = None
 		self._buf = b""
 		if era and anunta:

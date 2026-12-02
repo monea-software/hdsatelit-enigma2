@@ -7,7 +7,7 @@
 # Doua randuri (sus/jos intre ele):
 # - „Modul de lucru” (config.hds_procesor.mod din Components/HdsProcesor.py): stanga/dreapta (si tastele < > ale
 #   telecomenzii, home/end) schimba alegerea si descrierea ei, fara sa aplice nimic; OK sau Verde salveaza si aplica pe
-#   loc (seteazaMod, aceeasi functie ca pagina web /procesor); EXIT sau Rosu renunta;
+#   loc (seteazaMod, aceeasi functie ca pagina web /cpu); EXIT sau Rosu renunta;
 # - „Graficul”: stanga/dreapta sau OK alege ultima ora sau ultimele 30 de minute; graficul se schimba pe loc. Alegerea
 #   sta numai in RAM cat merge enigma2 (nu e o setare, nu se scrie nimic). Verde salveaza modul si de pe randul acesta.
 # Descrierea de sub randuri e a randului ales.

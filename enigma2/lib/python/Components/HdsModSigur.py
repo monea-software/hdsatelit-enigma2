@@ -13,7 +13,7 @@
 #     HDSatelit/skin.xml asa cum e pe disc, deci cu paleta si afisajul alese in setarile skinului (HdsSkinSetari, al
 #     imaginii, le scrie chiar in skin.xml);
 #   - primul ecran e mesajul modului sigur (Screens/HdsModSigur.py), cu alegerile „Pornește normal”, „Pune înapoi
-#     setările de dinainte” si „Vezi ce s-a întâmplat”; aceleasi in interfata web (/mod-sigur).
+#     setările de dinainte” si „Vezi ce s-a întâmplat”; aceleasi in interfata web (/safe-mode).
 # Starea se ia din mediul procesului, nu din semn: procesul ramane in modul sigur pana la repornirea interfetei.
 #
 # Pluginurile imaginii: dosarele Plugins/<fel>/<nume> ale pachetelor care erau in imagine la construire, dupa listele
@@ -107,7 +107,7 @@ NUME_PLUGIN = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}$")
 RAPORT = re.compile(r"^enigma2_crash_(\d+)\.log$")
 # randurile care nu se arata niciodata: un raport poate avea settings intreg (sendAnonCrashlog=false), deci si
 # jetonul web, parolele, codurile PIN (ParentalControl setuppin/servicepin), cheia Wi-Fi (psk), alte chei si secrete.
-# Regula e aceeasi pentru /mod-sigur si pentru paginile jurnalelor (HdsJurnale.faraSecrete). Pe langa cuvintele de
+# Regula e aceeasi pentru /safe-mode si pentru paginile jurnalelor (HdsJurnale.faraSecrete). Pe langa cuvintele de
 # oriunde din rand: o cheie sau un PIN scrise cu spatii in jurul lui = sau : ("api_key = x", "pin = 1234", "cheie_api:
 # x"), parola in adresa ("&pwd=x", "?auth=x", "http://ion:parola@..."), antetele Authorization, Bearer si Cookie.
 # Cuvintele scurte (key, pin, pass, pwd) se iau numai cu = dupa ele, ca "KEY: 352" sau "keyboard = us" sa ramana.

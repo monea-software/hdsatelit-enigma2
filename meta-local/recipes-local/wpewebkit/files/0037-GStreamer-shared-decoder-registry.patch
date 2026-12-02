@@ -1,0 +1,63 @@
+Subject: [PATCH] hdsdvb: expose the complete shared decoder registry
+
+Keep compressed streams on the board sinks. Do not hide available software
+decoders or HEVC/AV1 parsers from the browser codec registry.
+
+Upstream-Status: Inappropriate [HD Satelit]
+---
+--- a/Source/WebCore/platform/gstreamer/GStreamerQuirkHdsDvb.cpp
++++ b/Source/WebCore/platform/gstreamer/GStreamerQuirkHdsDvb.cpp
+@@ -54,40 +54,6 @@
+     GRefPtr audioSinkFactory = adoptGRef(gst_element_factory_find("dvbaudiosink"));
+     if (!videoSinkFactory || !audioSinkFactory)
+         return false;
+-
+-    static std::once_flag rankFlag;
+-    std::call_once(rankFlag, [] {
+-        // Streams that would be decoded on the processor (the board takes compressed video only, and four processor
+-        // cores do not decode HD video), and the codecs whose way to the board decoder was not measured on the
+-        // receiver (HEVC, VP9, AV1): neither the codec registry nor decodebin may choose these elements.
+-        static const std::array<ASCIILiteral, 19> disabledElements {
+-            "h265parse"_s,
+-            "vp9parse"_s,
+-            "av1parse"_s,
+-            "theoraparse"_s,
+-            "vp8dec"_s,
+-            "vp9dec"_s,
+-            "theoradec"_s,
+-            "av1dec"_s,
+-            "dav1ddec"_s,
+-            "openh264dec"_s,
+-            "libde265dec"_s,
+-            "mpeg2dec"_s,
+-            "avdec_h264"_s,
+-            "avdec_h265"_s,
+-            "avdec_vp8"_s,
+-            "avdec_vp9"_s,
+-            "avdec_av1"_s,
+-            "avdec_mpeg2video"_s,
+-            "avdec_mpeg4"_s,
+-        };
+-        for (const auto& name : disabledElements) {
+-            if (GRefPtr factory = adoptGRef(gst_element_factory_find(name.characters()))) {
+-                gst_plugin_feature_set_rank(GST_PLUGIN_FEATURE_CAST(factory.get()), GST_RANK_NONE);
+-                GST_DEBUG("%s kept out", name.characters());
+-            }
+-        }
+-    });
+ 
+     GST_INFO("Receiver board quirk enabled");
+     return true;
+--- a/Source/WebCore/platform/gstreamer/GStreamerQuirkHdsDvb.h
++++ b/Source/WebCore/platform/gstreamer/GStreamerQuirkHdsDvb.h
+@@ -38,8 +38,8 @@
+ 
+     GstElement* createAudioSink() final;
+     std::optional<bool> isHardwareAccelerated(GstElementFactory*) final;
+-    std::optional<GstElementFactoryListType> audioVideoDecoderFactoryListType() const final { return GST_ELEMENT_FACTORY_TYPE_PARSER; }
+-    unsigned getAdditionalPlaybinFlags() const final { return getGstPlayFlag("text") | getGstPlayFlag("native-video") | getGstPlayFlag("native-audio"); }
++    std::optional<GstElementFactoryListType> audioVideoDecoderFactoryListType() const final { return GST_ELEMENT_FACTORY_TYPE_PARSER | GST_ELEMENT_FACTORY_TYPE_DECODER; }
++    unsigned getAdditionalPlaybinFlags() const final { return getGstPlayFlag("text") | getGstPlayFlag("native-video"); }
+ 
+     std::optional<GstClockTime> decoderPosition(GstElement* audioSink, GstElement* videoSink) const final;
+     GstSeekFlags playbackSeekFlags(GstSeekFlags) const final;

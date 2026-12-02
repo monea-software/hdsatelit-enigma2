@@ -37,3 +37,11 @@ class SubtitleDisplay(Screen):
 			HdsTraducereSubtitrari.legaNucleul()
 		except Exception as e:
 			print("[SubtitleDisplay] the translation of the subtitles was not set up: %s" % e)
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['SubtitleDisplay.__init__'])

@@ -5,7 +5,7 @@
 # HdsCautaSetari - „Caută setări”: cautarea in tot meniul receptorului, ca la telefoanele Android. Scrii cateva litere
 # si apar meniurile, ecranele si randurile de setari care le au in nume, cu locul lor in meniu si valoarea de acum;
 # OK deschide ecranul cu cursorul pe randul gasit. Ecranul de pe televizor e Screens/HdsCautaSetari.py, perechea web
-# HdsWebControl/cauta_setari_web.py (/cauta-setari); amandoua folosesc indexul de aici.
+# HdsWebControl/cauta_setari_web.py (/search-settings); amandoua folosesc indexul de aici.
 #
 # INDEXUL se face din fisierele imaginii, cu aceleasi reguli ca televizorul:
 # - data/menu.xml: fiecare <menu> si <item> pe care il arata Screens/Menu.py acum (level= fata de
@@ -132,7 +132,7 @@ REGISTRU = {
 		(N_("Modul de lucru"), "config.hds_procesor.mod", ""),
 	),
 	"hds_webcontrol_setup": (      # Screens/HdsWebControlSetup.py
-		(N_("Activează HdsWebControl"), "config.plugins.hdswebcontrol.activ", ""),
+		(N_("Enable the web interface"), "config.plugins.hdswebcontrol.activ", ""),
 		(N_("Port TCP"), "config.plugins.hdswebcontrol.port", ""),
 		(N_("Aplicații de telefon"), "config.plugins.hdswebcontrol.aplicatii",
 			N_("parolă aplicații telefon telecomandă")),
@@ -221,6 +221,9 @@ CUVINTE = {
 _EXTRA = {}                # inregistreaza(): randurile extensiilor, ca REGISTRU
 _VERSIUNE = [0]            # creste la fiecare inregistreaza(), ca indexul sa se refaca
 _TR_RO = []
+_RO_LECTURA = None
+_RO_CEAS = None
+_RO_ASCULTATORI = []
 _FISIERE = {}
 _INDEX = {"semn": None, "index": None}
 _XML_PLUGIN = {}
@@ -287,10 +290,71 @@ def _tr(text):
 
 
 def traducereRo():
+	"""API sincron pentru unelte; ecranele pregatesc catalogul pe lucrator."""
+	if not _TR_RO:
+		_TR_RO.append(_citesteTraducereRo())
+	return _TR_RO[0]
+
+
+def _publicaTraducereRo():
+	global _RO_LECTURA
+	if _RO_LECTURA is None:
+		return
+	if not _RO_LECTURA.done():
+		_RO_CEAS.start(50, True)
+		return
+	try:
+		ro = _RO_LECTURA.result()
+	except Exception as e:
+		_jurnal("catalogul romanesc pe lucrator: %s" % e)
+		ro = lambda text: text or ""
+	_RO_LECTURA = None
+	if not _TR_RO:
+		_TR_RO.append(ro)
+	ascultatori = list(_RO_ASCULTATORI)
+	_RO_ASCULTATORI[:] = []
+	for gata in ascultatori:
+		try:
+			gata()
+		except Exception as e:
+			_jurnal("publicarea catalogului: %s" % e)
+
+
+def pregatesteTraducereRo(la_gata):
+	"""Un singur catalog rece pe lucrator; callbackurile sunt numai pe interfata.
+	Intoarce dezabonarea ecranului sau cererii inchise intre timp."""
+	global _RO_LECTURA, _RO_CEAS
+	if _TR_RO:
+		la_gata()
+		return lambda *args: None
+	try:
+		from enigma import eTimer
+	except ImportError:
+		traducereRo()
+		la_gata()
+		return lambda *args: None
+	if _RO_CEAS is None:
+		_RO_CEAS = eTimer()
+		_RO_CEAS.callback.append(_publicaTraducereRo)
+	_RO_ASCULTATORI.append(la_gata)
+	if _RO_LECTURA is None:
+		try:
+			_RO_LECTURA = _lectorPlugin().submit(_citesteTraducereRo)
+		except Exception as e:
+			from concurrent.futures import Future
+			_RO_LECTURA = Future()
+			_RO_LECTURA.set_exception(e)
+			_publicaTraducereRo()
+	_RO_CEAS.start(50, True)
+	def anuleaza(*args):
+		if la_gata in _RO_ASCULTATORI:
+			_RO_ASCULTATORI.remove(la_gata)
+	return anuleaza
+
+
+def _citesteTraducereRo():
 	"""Traducerea romaneasca a imaginii (catalogul enigma2 „ro”), citita o data: textul romanesc se cauta si cand meniul
 	e in alta limba (titlurile scrise in engleza in menu.xml au traducerea lor romaneasca)."""
-	if _TR_RO:
-		return _TR_RO[0]
 	f = None
 	try:
 		import gettext
@@ -306,7 +370,6 @@ def traducereRo():
 			return f(text)
 		except Exception:
 			return text
-	_TR_RO.append(ro)
 	return ro
 
 

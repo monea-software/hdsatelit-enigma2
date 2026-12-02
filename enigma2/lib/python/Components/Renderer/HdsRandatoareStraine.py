@@ -22,6 +22,74 @@ from Components.VariableText import VariableText
 MAX_EMISIUNI = 10
 
 
+class OAWeatherPixmap(Renderer):
+	"""Pictograma reala aleasa de convertorul meteo, reincarcata numai la schimbarea caii."""
+	GUI_WIDGET = ePixmap
+
+	def __init__(self):
+		Renderer.__init__(self)
+		self._weather_path = None
+
+	def postWidgetCreate(self, instance):
+		instance.setScale(1)
+		self._weather_path = None
+		self.changed((self.CHANGED_DEFAULT,))
+
+	def changed(self, what):
+		if self.instance is None:
+			return
+		filename = "" if what[0] == self.CHANGED_CLEAR else self._filename()
+		if filename and filename != self._weather_path:
+			from Tools.LoadPixmap import LoadPixmap
+			pixmap = LoadPixmap(filename)
+			if pixmap is not None:
+				self.instance.setPixmap(pixmap)
+				self._weather_path = filename
+			else:
+				filename = ""
+		if filename:
+			self.instance.show()
+		else:
+			self._weather_path = None
+			self.instance.hide()
+
+	def _filename(self):
+		return getattr(self.source, "iconfilename", "")
+
+
+class MSNWeatherPixmap(OAWeatherPixmap):
+	"""Pictograma sursei meteo istorice, cu acelasi ciclu GUI si aceeasi decodare proprie."""
+	pass
+
+
+class NitroPiconUni(OAWeatherPixmap):
+	"""Pictograma codului meteo, din tema sau din serviciul propriu."""
+	def __init__(self):
+		OAWeatherPixmap.__init__(self)
+		self._caleTema = ""
+
+	def applySkin(self, desktop, parent):
+		atribute = []
+		for a, v in self.skinAttributes or []:
+			if a == "path":
+				from Tools.Directories import resolveFilename, SCOPE_SKIN_IMAGE
+				self._caleTema = resolveFilename(SCOPE_SKIN_IMAGE, v)
+			else:
+				atribute.append((a, v))
+		self.skinAttributes = atribute
+		rezultat = Renderer.applySkin(self, desktop, parent)
+		self.changed((self.CHANGED_DEFAULT,))
+		return rezultat
+
+	def _filename(self):
+		code = str(getattr(self.source, "text", ""))
+		if self._caleTema and code.isascii() and code.isdigit() and len(code) <= 4:
+			cale = os.path.join(self._caleTema, code + ".png")
+			if os.path.isfile(cale):
+				return cale
+		return OAWeatherPixmap._filename(self)
+
+
 def _evenimente(*nume):
 	try:
 		from enigma import iPlayableService as P
@@ -40,6 +108,9 @@ class _Eticheta(Renderer, VariableText):
 	def __init__(self):
 		Renderer.__init__(self)
 		VariableText.__init__(self)
+
+	def postWidgetCreate(self, instance):
+		VariableText.postWidgetCreate(self, instance)
 
 	# MI7 (15.11.2026), ca Label.connect (TSR): Renderer.connect cheama deja changed, deci textul se cerea de doua ori la
 	# legare. Legatura ca in Element.connect, fara cererea din mijloc; textul se cere o data, dupa legatura completa.
@@ -180,6 +251,67 @@ class VVolumeText(VolumeText):
 	pass
 
 
+class Volume2Text(VolumeText):
+	"""Volumul nativ actual, inclusiv zero, pentru sursa ceasului temei."""
+
+
+class AXBlueVolume(VolumeText):
+	"""Numarul volumului, cu sursa ceasului ceruta in XML."""
+
+
+class AXBlueEmptyEpg(Label):
+	def __init__(self):
+		Label.__init__(self)
+		self.emptyText = ""
+
+	def applySkin(self, desktop, parent):
+		atribute = []
+		for nume, valoare in self.skinAttributes or []:
+			if nume == "emptyText":
+				self.emptyText = valoare
+			else:
+				atribute.append((nume, valoare))
+		self.skinAttributes = atribute
+		rezultat = Label.applySkin(self, desktop, parent)
+		self.changed((self.CHANGED_DEFAULT,))
+		return rezultat
+
+	def changed(self, what):
+		if what[0] == self.CHANGED_CLEAR:
+			self.text = ""
+		else:
+			text = getattr(self.source, "text", "") or ""
+			self.text = text if text.strip() else self.emptyText
+
+
+class AXBlueNextEvents(NextEpgInfo):
+	"""Urmatoarele trei emisiuni din ghidul referintei primite prin convertor."""
+	def __init__(self):
+		NextEpgInfo.__init__(self)
+		self.cate = 3
+		self.faraEticheta = True
+
+	def _text(self):
+		from Components.HdsGhidTema import referinta
+		ref = referinta(self.source)
+		if not ref:
+			return ""
+		try:
+			from enigma import eEPGCache
+			date = eEPGCache.getInstance().lookupEvent(["BDT", (ref, 0, -1, 24 * 60)]) or ()
+			acum = time.time()
+			viitoare = [(b, t) for b, d, t in date if b > acum and d > 0 and t]
+			return randuri(viitoare, self.cate, self.spatii)
+		except (TypeError, ValueError, AttributeError, RuntimeError):
+			return ""
+
+
+class AXBluePrimeTime(_Eticheta):
+	def changed(self, what):
+		from Components.HdsGhidTema import textSeara
+		self.text = "" if what[0] == self.CHANGED_CLEAR else textSeara(self.source)
+
+
 try:
 	# randatorul imaginii (Components/Renderer/RunningText.py: movetype, direction, steptime, startdelay ...); VRunningText,
 	# numele din alte teme, e acelasi randator
@@ -195,6 +327,26 @@ except ImportError:
 				atribute.append(("noWrap", "1"))
 			self.skinAttributes = atribute
 			return Label.applySkin(self, desktop, parent)
+
+
+class AXBlueRunningText(RunningText):
+	"""Derularea proprie a imaginii, cu optiunile publice din tema."""
+
+
+class NitroFHDRun(RunningText):
+	"""Textul derulant foloseste implementarea proprie completa a imaginii."""
+
+
+class NitroRoll(RunningText):
+	"""Derularea orizontala a textului sursei, cu aceeasi oprire cand este ascuns."""
+
+
+class NitroRoll(RunningText):
+	"""Derularea textului lung al serviciului, pe motorul propriu."""
+
+
+class MaggyRunningText(RunningText):
+	"""Derularea proprie, inclusiv verticala, cu suspendare si eliberarea timerului."""
 
 
 class VRunningText(RunningText):
@@ -215,14 +367,87 @@ class PiconBg(Picon):
 
 
 class CiModuleControl(_Eticheta):
-	"""Starea sloturilor CI. Receptoarele imaginii nu au slot CI, deci eticheta ramane goala; atributele se primesc si se lasa deoparte."""
+	"""Sloturile CI reale: scoatere, initializare, numele modulului si slot oprit."""
+
+	def __init__(self):
+		_Eticheta.__init__(self)
+		from enigma import eTimer
+		self._ceas_ci = eTimer()
+		self._ceas_ci.callback.append(self._actualizeaza_ci)
+		self._vizibil_ci = True
+		self._toate_ci = False
+		self._culori_ci = {}
 
 	def applySkin(self, desktop, parent):
-		self.skinAttributes = [(a, v) for (a, v) in (self.skinAttributes or []) if a not in ("allVisible", "colors", "noneColor", "useColor", "activeColor")]
-		return Renderer.applySkin(self, desktop, parent)
+		atribute = []
+		for a, v in self.skinAttributes or []:
+			if a == "allVisible":
+				self._toate_ci = str(v).lower() not in ("", "0", "false", "no")
+			elif a in ("noneColor", "activeColor"):
+				try:
+					from skin import parseColor
+					self._culori_ci[a] = parseColor(v).argb()
+				except (ValueError, TypeError, AttributeError):
+					pass
+			elif a not in ("colors", "useColor"):
+				atribute.append((a, v))
+		self.skinAttributes = atribute
+		rezultat = Renderer.applySkin(self, desktop, parent)
+		self._actualizeaza_ci()
+		return rezultat
+
+	def postWidgetCreate(self, instance):
+		VariableText.postWidgetCreate(self, instance)
+
+	def preWidgetRemove(self, instance):
+		self.onHide()
+
+	def onShow(self):
+		self._vizibil_ci = True
+		Renderer.onShow(self)
+		self._actualizeaza_ci()
+		self._ceas_ci.start(2000, False)
+
+	def onHide(self):
+		self._vizibil_ci = False
+		self._ceas_ci.stop()
+		Renderer.onHide(self)
+
+	def _actualizeaza_ci(self):
+		if self._vizibil_ci:
+			self.changed((self.CHANGED_DEFAULT,))
 
 	def changed(self, what):
-		self.text = ""
+		if not self._vizibil_ci:
+			return
+		if what[0] == self.CHANGED_CLEAR:
+			self.text = ""
+			return
+		from Components.Converter import HdsCommon as C
+		randuri = []
+		ui = C._ci_ui()
+		for slot in range(C.cam_slots()):
+			stare = C._ci_state(ui, slot) if ui is not None else -1
+			if stare not in (1, 2) and not self._toate_ci:
+				continue
+			if stare == 2:
+				text = C.ci_module_name(slot)
+			else:
+				stari = {0: _("no module found"), 1: _("init module"), 3: _("modul oprit")}
+				text = "CI %d: %s" % (slot + 1, stari.get(stare, _("indisponibil")))
+			culoare = self._culori_ci.get("activeColor" if stare == 2 else "noneColor")
+			randuri.append(("\\c%08x%s\\C" % (culoare, text)) if culoare is not None else text)
+		self.text = " | ".join(randuri)
+
+	def destroy(self):
+		self._ceas_ci.stop()
+		if self._actualizeaza_ci in self._ceas_ci.callback:
+			self._ceas_ci.callback.remove(self._actualizeaza_ci)
+		Renderer.destroy(self)
+
+
+class NitroCI(CiModuleControl):
+	"""Starea CI din acelasi backend al imaginii, cu numele cerut de XML."""
 
 
 def _atributeProprii(randator, nume):
@@ -419,53 +644,80 @@ class AnalogClockLCD(Renderer):
 		self.positionwidth = 1
 		self.positionheight = 1
 		self.hdsPozitie = None
+		self._culoriAce = {}
 
 	def applySkin(self, desktop, parent):
 		a = _atributeProprii(self, ("bColor", "fColor", "hColor", "mColor", "sColor", "linesize", "linewidth", "positionwidth", "positionheight"))
 		for n in ("fColor", "hColor", "mColor", "sColor"):
 			if n in a:
-				self.fColor = _culoare(a[n], self.fColor)
+				culoare = _culoare(a[n], self.fColor)
+				if n == "fColor":
+					self.fColor = culoare
+				else:
+					self._culoriAce[{"hColor": "hour", "mColor": "min", "sColor": "sec"}[n]] = culoare
 		if "bColor" in a:
 			self.bColor = _culoare(a["bColor"], self.bColor)
 		for n in ("linesize", "linewidth", "positionwidth", "positionheight"):
 			try:
 				if n in a:
-					setattr(self, n, int(a[n]))
+					setattr(self, n, max(1, min(16 if n == "linewidth" else 2048, int(a[n]))))
 			except ValueError:
 				pass
-		return Renderer.applySkin(self, desktop, parent)
+		self.hdsPozitie = None
+		rezultat = Renderer.applySkin(self, desktop, parent)
+		if self.instance is not None:
+			marime = self.instance.size()
+			if not (0 < marime.width() <= 2048 and 0 < marime.height() <= 2048 and marime.width() * marime.height() <= 1024 * 1024):
+				self.instance.hide()
+				return rezultat
+			if "positionwidth" not in a:
+				self.positionwidth = marime.width()
+			if "positionheight" not in a:
+				self.positionheight = marime.height()
+			self.instance.setSize(marime)
+			self.changed((self.CHANGED_DEFAULT,))
+		return rezultat
 
 	def postWidgetCreate(self, instance):
 		for (n, v) in (self.skinAttributes or []):
 			if n == "size":
 				try:
 					l, i = (int(x) for x in v.split(","))
-					instance.setSize(eSize(l, i))
+					if 0 < l <= 2048 and 0 < i <= 2048 and l * i <= 1024 * 1024:
+						instance.setSize(eSize(l, i))
 				except Exception:
 					pass
 		instance.clear(self.bColor)
 
 	def changed(self, what):
-		if not self.instance or what[0] == self.CHANGED_CLEAR:
+		if not self.instance:
+			return
+		if what[0] == self.CHANGED_CLEAR:
+			self.hdsPozitie = None
+			self.instance.clear(self.bColor)
+			self.instance.hide()
 			return
 		try:
-			pozitie = int((getattr(self.source, "text", "") or "").split(",")[0])
+			parti = (getattr(self.source, "text", "") or "").split(",", 1)
+			pozitie = int(parti[0])
 		except ValueError:
 			return
-		if pozitie == self.hdsPozitie:
+		fel = parti[1].strip() if len(parti) > 1 else ""
+		if (pozitie, fel) == self.hdsPozitie:
 			return
-		self.hdsPozitie = pozitie
+		self.hdsPozitie = pozitie, fel
+		culoare = self._culoriAce.get(fel, self.fColor)
 		cx, cy = self.positionwidth / 2.0, self.positionheight / 2.0
 		unghi = math.radians(pozitie * 6)
 		x, y = cx + self.linesize * math.sin(unghi), cy - self.linesize * math.cos(unghi)
 		self.instance.clear(self.bColor)
 		try:
-			self.instance.drawLine(cx, cy, x, y, float(self.linewidth), self.fColor)
+			self.instance.drawLine(cx, cy, x, y, float(self.linewidth), culoare)
 		except Exception:
 			# punct cu punct, cand canvasul nu are drawLine
 			pasi = max(1, int(self.linesize))
 			for k in range(pasi + 1):
-				self.instance.fillRect(eRect(int(cx + (x - cx) * k / pasi), int(cy + (y - cy) * k / pasi), self.linewidth, self.linewidth), self.fColor)
+				self.instance.fillRect(eRect(int(cx + (x - cx) * k / pasi), int(cy + (y - cy) * k / pasi), self.linewidth, self.linewidth), culoare)
 		self.instance.show()
 
 
@@ -544,9 +796,7 @@ class RatingIconLabel(Renderer):
 
 # ---------------------------------------------------------------- Bhclock (agentul TM, 12.11.2026)
 
-# Bhclock: numele cerut de o tema pentru acul unui ceas analogic (eGauge legat de o valoare 0-59, de pilda ClockToText cu Hours,
-# Minutes sau Seconds pentru ac). Acelasi lucru il face EGclock (adus de TOT din OE-Alliance): acul pe eGauge sau, unde eGauge lipseste
-# (enigma2-ul nostru), desenat pe eCanvas. Cod nou: numai numele.
+# Bhclock este numele public al aceluiasi ac 0..59, desenat de implementarea proprie EGclock.
 from Components.Renderer.EGclock import EGclock as _EGclock
 
 
@@ -555,32 +805,305 @@ class Bhclock(_EGclock):
 
 
 
-# ---------------------------------------------------------------- xtraPoster, xtraNextEvents (agentul TPF, 15.11.2026)
-
-# Numele cerute de temele facute pentru pluginul xtraEvent (16 si 11 teme din feeduri; Premium-FHD le pune in bara canalului, a
-# doua bara si lista de canale): posterul emisiunii de acum sau al celor urmatoare, din pozele pe care le descarca pluginul. Fara
-# plugin nu avem pozele, deci elementul ramane ascuns si ecranul temei se poate folosi intreg (altfel lipsa randatorului il trece
-# pe rezerva). Cand pluginul e instalat, fisierele lui (Components/Renderer/xtraPoster.py ...) trec inaintea acestor nume.
-# Cod nou: numai locul pozei; atributele pluginului (nextEvent, usedImage, delayPic ...) si chenarul se lasa deoparte.
+# ---------------------------------------------------------------- pozele emisiunilor din cache-ul local
 class _PozaXtraEvent(Renderer):
 	GUI_WIDGET = ePixmap
-	ATRIBUTE = ("position", "size", "zPosition", "transparent", "alphatest", "backgroundColor", "scale")
+	FEL = "poster"
+	ATRIBUTE = ("position", "size", "zPosition", "transparent", "alphatest", "backgroundColor", "scale",
+		"cornerRadius", "cornerEdges", "borderWidth", "borderColor")
+
+	def __init__(self):
+		Renderer.__init__(self)
+		self._fel = self.FEL
+		self._index = 0
+		self._delay = 0
+		self._timer = None
+		self._imagine_key = None
+		self._hds_media_cerut = None
 
 	def applySkin(self, desktop, parent):
-		self.skinAttributes = [(a, v) for (a, v) in (self.skinAttributes or []) if a in self.ATRIBUTE]
+		atribute = []
+		for a, v in self.skinAttributes or ():
+			if a == "usedImage":
+				if v in ("poster", "banner", "backdrop"):
+					self._fel = v
+			elif a in ("nextEvent", "nexts", "delayPic"):
+				try:
+					n = int(v)
+					if a == "delayPic":
+						self._delay = max(0, min(5000, n))
+					else:
+						self._index = max(0, min(9, n))
+				except (ValueError, TypeError):
+					pass
+			elif a in self.ATRIBUTE:
+				atribute.append((a, v))
+		self.skinAttributes = atribute
 		return Renderer.applySkin(self, desktop, parent)
 
 	def postWidgetCreate(self, instance):
+		from enigma import eTimer
+		self._timer = eTimer()
+		self._timer.callback.append(self._incarca)
+		instance.setScale(1)
 		instance.hide()
+		self._imagine_key = None
+
+	def preWidgetRemove(self, instance):
+		self._hds_media_cerut = None
+		if self._timer is not None:
+			self._timer.stop()
+			if self._incarca in self._timer.callback:
+				self._timer.callback.remove(self._incarca)
+		self._timer = None
+		self._imagine_key = None
+
+	def onShow(self):
+		Renderer.onShow(self)
+		self.changed((self.CHANGED_DEFAULT,))
+
+	def onHide(self):
+		Renderer.onHide(self)
+		self._hds_media_cerut = None
+		if self._timer is not None:
+			self._timer.stop()
 
 	def changed(self, what):
-		if self.instance:
+		if self.instance is None:
+			return
+		if what[0] == self.CHANGED_CLEAR:
+			self._imagine_key = self._hds_media_cerut = None
 			self.instance.hide()
+			if self._timer is not None:
+				self._timer.stop()
+		elif not self.suspended and self._timer is not None:
+			self._timer.start(self._delay, True)
+
+	def hdsMediaActualizata(self):
+		if getattr(self, "instance", None) is not None and not self.suspended:
+			self._incarca()
+
+	def _incarca(self):
+		if self.instance is None or self.suspended:
+			return
+		from Components import HdsMediaTema as M
+		nume = M.titlu(self.source, self._index)
+		date = self._date(nume)
+		cale = (date or {}).get("poze", {}).get(self._fel)
+		semn = (date or {}).get("semne", {}).get(self._fel)
+		cheie = (cale, semn) if cale else None
+		if cheie != self._imagine_key and cale:
+			from Tools.LoadPixmap import LoadPixmap
+			try:
+				poza = LoadPixmap(cale, cached=False)
+			except Exception:
+				poza = None
+			if poza is not None:
+				self.instance.setPixmap(poza)
+				self._imagine_key = cheie
+			else:
+				cale = None
+		if cale:
+			self.instance.show()
+		else:
+			self._imagine_key = None
+			self.instance.hide()
+		if self._timer is not None:
+			self._timer.start(3000, True)
+
+	def _date(self, nume):
+		from Components import HdsMediaTema as M
+		return M.solicita(nume, self)
 
 
 class xtraPoster(_PozaXtraEvent):
 	pass
 
 
+class _AfisCautat(_PozaXtraEvent):
+	def __init__(self):
+		_PozaXtraEvent.__init__(self)
+		self._hds_afis_cerut = None
+
+	def changed(self, what):
+		if what[0] == self.CHANGED_CLEAR:
+			self._hds_afis_cerut = None
+		_PozaXtraEvent.changed(self, what)
+
+	def _date(self, nume):
+		from Components import HdsAfiseTema as A
+		cheie = A.descriere(self.source, self._index)
+		if cheie is None:
+			self._hds_afis_cerut = None
+			return {}
+		date = _PozaXtraEvent._date(self, cheie[0])
+		if date is None or date.get("poze", {}).get("poster"):
+			self._hds_afis_cerut = None
+			return date
+		return A.solicita(cheie, self)
+
+	def onHide(self):
+		self._hds_afis_cerut = None
+		self._hds_media_cerut = None
+		if self._timer is not None:
+			self._timer.stop()
+		Renderer.onHide(self)
+
+	def preWidgetRemove(self, instance):
+		self._hds_afis_cerut = None
+		_PozaXtraEvent.preWidgetRemove(self, instance)
+
+
+class EGPoster(_AfisCautat):
+	"""Afis real din cache local sau din cautarea proprie Despre film."""
+
+
+class PosterX(_AfisCautat):
+	"""Afisul emisiunii curente sau urmatoare, cu indexul nexts din XML."""
+	def applySkin(self, desktop, parent):
+		atribute = []
+		for a, v in self.skinAttributes or ():
+			if a == "nexts":
+				try:
+					self._index = max(0, min(24, int(v)))
+				except (TypeError, ValueError):
+					pass
+			else:
+				atribute.append((a, v))
+		self.skinAttributes = atribute
+		return _AfisCautat.applySkin(self, desktop, parent)
+
+
 class xtraNextEvents(_PozaXtraEvent):
 	pass
+
+
+class xtraBanner(_PozaXtraEvent):
+	FEL = "banner"
+
+
+class xtraBackdrop(_PozaXtraEvent):
+	FEL = "backdrop"
+
+
+def _poligonMedia(canvas, puncte, culoare):
+	if len(puncte) < 3:
+		return
+	if hasattr(canvas, "fillPolygon"):
+		canvas.fillPolygon(puncte, culoare)
+		return
+	# Canvas-ul vechi are numai fillRect; aceeasi forma, fara o biblioteca noua.
+	for y in range(max(0, int(min(p[1] for p in puncte))), int(math.ceil(max(p[1] for p in puncte)))):
+		sectiuni = []
+		for p, q in zip(puncte, puncte[1:] + puncte[:1]):
+			if (p[1] <= y + .5 < q[1]) or (q[1] <= y + .5 < p[1]):
+				sectiuni.append(p[0] + (y + .5 - p[1]) * (q[0] - p[0]) / (q[1] - p[1]))
+		sectiuni.sort()
+		for x0, x1 in zip(sectiuni[::2], sectiuni[1::2]):
+			stanga, dreapta = max(0, int(math.ceil(x0))), int(math.ceil(x1))
+			if dreapta > stanga:
+				canvas.fillRect(eRect(stanga, y, dreapta - stanga, 1), culoare)
+
+
+def _taieMedia(puncte, x):
+	rez = []
+	for p, q in zip(puncte, puncte[1:] + puncte[:1]):
+		inauntru, urmator = p[0] <= x, q[0] <= x
+		if inauntru:
+			rez.append(p)
+		if inauntru != urmator:
+			rez.append((x, p[1] + (x - p[0]) * (q[1] - p[1]) / (q[0] - p[0])))
+	return rez
+
+
+def varstaMedia(info, event=None):
+	"""Textul clasificarii din fisa, altfel varsta DVB. Nu traduce PG/R in varste inventate."""
+	valoare = next((v for k, v in info.items() if str(k).lower() == "rated"), None)
+	text = str(valoare or "").strip().upper()
+	m = re.fullmatch(r"(?:FSK[ _-]*)?(\d{1,2})\+?", text) or re.fullmatch(r"(?:PG-|TV-|NC-)(\d{1,2})", text)
+	if m and 0 <= int(m.group(1)) <= 21:
+		n = int(m.group(1))
+		return "%d+" % n, n
+	if text in ("G", "PG", "R", "U", "TV-Y", "TV-G", "TV-MA", "NR"):
+		return text, None
+	try:
+		d = event.getParentalData() if event is not None else None
+		n = d.getRating() if d is not None else 0
+		if 0 < n <= 15:
+			return "%d+" % (n + 3), n + 3
+	except Exception:
+		pass
+	return "", None
+
+
+class _InsignaMedia(_PozaXtraEvent):
+	GUI_WIDGET = eCanvas
+	STEA = False
+
+	def _incarca(self):
+		if self.instance is None or self.suspended:
+			return
+		w, h = self.instance.size().width(), self.instance.size().height()
+		if w <= 0 or h <= 0 or w * h > 1024 * 1024:
+			self._hds_media_cerut = None
+			self.instance.hide()
+			if self._timer is not None:
+				self._timer.stop()
+			return
+		from Components import HdsMediaTema as M
+		from Components.Converter.HdsConvertoareStraine import xtraInfo
+		date = M.solicita(M.titlu(self.source, self._index), self) or {}
+		info = date.get("info", {})
+		if self.STEA:
+			nota = xtraInfo._nota({str(k).lower(): v for k, v in info.items()})
+			cheie = ("stele", nota, w, h)
+			if nota is None:
+				cheie = None
+			elif cheie != self._imagine_key:
+				self.instance.setSize(eSize(w, h))
+				self.instance.clear(gRGB(0xff000000))
+				for n in range(5):
+					cx, cy = (n + .5) * w / 5, h / 2
+					r = min(h / 2, w / 10) * .92
+					puncte = []
+					for i in range(10):
+						unghi = -math.pi / 2 + i * math.pi / 5
+						raza = r if i % 2 == 0 else r * .43
+						puncte.append((cx + raza * math.cos(unghi), cy + raza * math.sin(unghi)))
+					_poligonMedia(self.instance, puncte, gRGB(0x405166))
+					fractie = max(0, min(1, nota / 2 - n))
+					if fractie > 0:
+						stanga, dreapta = min(p[0] for p in puncte), max(p[0] for p in puncte)
+						plin = puncte if fractie == 1 else _taieMedia(puncte, stanga + fractie * (dreapta - stanga))
+						_poligonMedia(self.instance, plin, gRGB(0xffc83d))
+		else:
+			event = getattr(self.source, "event", None) if self._index == 0 else None
+			text, varsta = varstaMedia(info, event)
+			cheie = (text, varsta, w, h) if text else None
+			if cheie is not None and cheie != self._imagine_key:
+				from enigma import gFont, RT_HALIGN_CENTER, RT_VALIGN_CENTER
+				bg = 0x4b6075 if varsta is None else 0xc52f3e if varsta >= 18 else 0xd97825 if varsta >= 16 else 0xe6b422 if varsta >= 12 else 0x299b68
+				fg = 0x181818 if varsta is not None and 12 <= varsta < 16 else 0xffffff
+				self.instance.setSize(eSize(w, h))
+				self.instance.clear(gRGB(bg))
+				self.instance.writeText(eRect(0, 0, w, h), gRGB(fg), gRGB(bg),
+					gFont("Regular", max(10, int(min(w, h) * .48))), text, RT_HALIGN_CENTER | RT_VALIGN_CENTER)
+		self._imagine_key = cheie
+		if cheie is None:
+			self.instance.hide()
+		else:
+			self.instance.show()
+		if self._timer is not None:
+			self._timer.start(3000, True)
+
+
+class xtraParental(_InsignaMedia):
+	"""Clasificarea reala din fisa sau din ghid, desenata nativ."""
+
+
+class xtraStar(_InsignaMedia):
+	STEA = True
+
+
+class xtraStar2(xtraStar):
+	"""Nota 0..10, inclusiv fractiunea de stea, fara un bitmap obligatoriu."""

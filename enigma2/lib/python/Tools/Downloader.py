@@ -20,6 +20,21 @@ class downloadWithProgress:
 	def addProgress(self, progress_callback):
 		self.lucru.addProgress(progress_callback)
 
+	def addEnd(self, end_callback):
+		def termina(result):
+			end_callback(result)
+			return result
+		self.deferred.addCallback(termina)
+
+	def addError(self, error_callback):
+		def esuat(error):
+			error_callback(error.value)
+			return error
+		self.deferred.addErrback(esuat)
+
+	def setAgent(self, userAgent):
+		self.lucru.setAgent(userAgent)
+
 
 class DownloadWithProgress:
 	"""Forma ceruta de pluginuri: addProgress, addEnd, addError, setAgent, start, stop. Descarcarea merge pe un fir, callback-urile pe firul principal."""

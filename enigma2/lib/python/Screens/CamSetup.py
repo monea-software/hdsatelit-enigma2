@@ -137,6 +137,8 @@ def randuri_interfata_web(interfata):
 def randuri_panou_oprit(x):
 	"""0.8.0 OSC0: randurile modulului care ruleaza fara panou web, pentru ca configurarea lui nu il are (un element din
 	HdsModuleAcces.fara_panou_web): de ce adresa nu se deschide si tasta care il porneste."""
+	if x.get("tip") == "dvbapi":
+		return [x["mesaj"], _("Blue: enable DVB API and restart the module. Existing settings are backed up.")]
 	return [_("Panoul web e oprit în configurarea modulului (%s), de aceea adresa lui nu se deschide.") % x["cale"],
 		_("Albastru: pornește panoul web pe portul %d. Restul configurării rămâne la fel, iar copia veche stă lângă ea.") %
 		HdsModuleAcces.PANOU_PORT]
@@ -220,9 +222,10 @@ def citesteEcranul(sistem=None):
 	sistem = HdsModuleAcces.SistemCuMemorie(sistem or HdsModuleAcces.SistemAcces())
 	stari = HdsModuleAcces.feluri_de_aratat(sistem, pregateste=False)
 	alte = HdsModuleAcces.pornite_de_alt_program(sistem, stari)
-	memorie, nepornit, pids = {}, {}, {}
+	memorie, nepornit, pids, acces_local = {}, {}, {}, {}
 	for st in stari:
 		for e in st.emulatoare:
+			acces_local[(st.fel, e.sufix)] = HdsModuleAcces.rand_acces_local(sistem, e, _)
 			if e.pids:
 				pid = pids[(st.fel, e.sufix)] = pid_de_aratat(sistem, e.pids)
 				memorie[(st.fel, e.sufix)] = HdsModuleAcces.memorie(sistem, pid) if pid is not None else []
@@ -230,7 +233,7 @@ def citesteEcranul(sistem=None):
 				nepornit[(st.fel, e.sufix)] = _nepornit(st.fel, e.sufix, sistem)
 	for a in alte:
 		memorie[(RAND_ALT, a["pids"][0])] = HdsModuleAcces.memorie(sistem, pid_de_aratat(sistem, a["pids"]))
-	return {"stari": stari, "alte": alte, "memorie": memorie, "nepornit": nepornit, "pid": pids}
+	return {"stari": stari, "alte": alte, "memorie": memorie, "nepornit": nepornit, "pid": pids, "acces_local": acces_local}
 
 
 def _alegere():
@@ -600,6 +603,10 @@ class CamSetup(Screen):
 				rezultat['fara'] = HdsModuleAcces.fara_panou_web(stari=stari, interfete=interfete)
 			except Exception:
 				rezultat['fara'] = []
+			try:
+				rezultat['dvbapi'] = HdsModuleAcces.fara_dvbapi(stari=stari)
+			except Exception:
+				rezultat['dvbapi'] = []
 			rezultat['gata'] = interfete
 		try:
 			fir = threading.Thread(target=citeste)
@@ -615,7 +622,7 @@ class CamSetup(Screen):
 			return
 		self.ceasWeb.stop()
 		self.interfeteWeb = rezultat['gata']
-		self.faraPanou = rezultat.get('fara') or []
+		self.faraPanou = (rezultat.get('dvbapi') or []) + (rezultat.get('fara') or [])
 		self.rezultatWeb = None
 		self.arataDetalii()
 
@@ -729,6 +736,9 @@ class CamSetup(Screen):
 		if e is not None:
 			if e.descriere:
 				randuri.append(_("Descriere: %s") % e.descriere)
+			potrivire = (getattr(self, 'citita', None) or {}).get('acces_local', {}).get((fel, sufix), '')
+			if potrivire:
+				randuri.append(potrivire)
 			if e.pids:
 				randuri.append(_("Rulează (PID %s).") % ", ".join(str(p) for p in e.pids))
 				randuri += ["  " + r for r in randuri_proces(self.memorieRand((fel, sufix), e.pids))]
@@ -744,7 +754,7 @@ class CamSetup(Screen):
 				if x is not None:
 					randuri += randuri_panou_oprit(x)
 					# Blue starts the web panel on this row (albastru), so the label says that
-					self["key_blue"].setText(_("Pornește panoul web"))
+					self["key_blue"].setText(_("Enable DVB API") if x.get("tip") == "dvbapi" else _("Pornește panoul web"))
 			else:
 				randuri.append(_("Nu rulează."))
 				# 0.7.7: de ce nu poate porni si ce se poate face dintr-o apasare (Components/HdsModulNepornit.py)
@@ -1077,7 +1087,8 @@ class CamSetup(Screen):
 
 		def scrie():
 			try:
-				rezultat["ok"] = HdsModuleAcces.porneste_panou_web(x["cale"])
+				rezultat["ok"] = (HdsModuleAcces.completeaza_dvbapi(x["cale"]) if x.get("tip") == "dvbapi" else
+					HdsModuleAcces.porneste_panou_web(x["cale"]))
 			except Exception:
 				rezultat["ok"] = False
 		try:
@@ -1095,6 +1106,16 @@ class CamSetup(Screen):
 		self.ceasPanou.stop()
 		self.rezultatPanou = None
 		x = rezultat["x"]
+		if x.get("tip") == "dvbapi":
+			if not rezultat["ok"]:
+				self["stare"].setText(_("DVB API could not be enabled in %s.") % x["cale"])
+				return
+			self.faraPanou = [y for y in self.faraPanou if y is not x]
+			if (self.operatie is not None and not self.operatie.gata) or HdsModuleAcces.in_curs() is not None:
+				self["stare"].setText(_("DVB API enabled. Restart the module to read the settings."))
+			else:
+				self.pornesteOperatia("reporneste", x["fel"], x["sufix"])
+			return
 		if not rezultat["ok"]:
 			self["stare"].setText(_("Panoul web nu a putut fi pornit în %s.") % x["cale"])
 			return

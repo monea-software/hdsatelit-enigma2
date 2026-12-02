@@ -401,6 +401,7 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 		
 		self.systemEntry = None
 		self.modulationEntry = None
+		self.t2miEntry = None
 		self.inputEntry = None
 		# pe satelit linia "Tip de scanare" nu se adauga, iar newConfig() o compara cu asta la fiecare
 		# stanga/dreapta; fara initializare ar cadea cu AttributeError.
@@ -456,6 +457,11 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 					self.list.append(self.modulationEntry)
 					self.list.append(getConfigListEntry(_('Roll-off'), self.scan_sat.rolloff))
 					self.list.append(getConfigListEntry(_('Pilot'), self.scan_sat.pilot))
+					self.t2miEntry = getConfigListEntry(_('T2-MI'), self.scan_sat.t2mi)
+					self.list.append(self.t2miEntry)
+					if self.scan_sat.t2mi.value:
+						self.list.append(getConfigListEntry(_('T2-MI PLP (0-255)'), self.scan_sat.t2mi_plp))
+						self.list.append(getConfigListEntry(_('T2-MI PID (32-8190)'), self.scan_sat.t2mi_pid))
 			elif self.scan_type.value == "single_satellite":
 				self.updateSatList()
 				print(self.scan_satselection[index_to_scan])
@@ -506,6 +512,10 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 		self.list.append(getConfigListEntry(_("Network scan"), self.scan_networkScan))
 		self.list.append(getConfigListEntry(_("Clear before scan"), self.scan_clearallservices))
 		self.list.append(getConfigListEntry(_("Only Free scan"), self.scan_onlyfree))
+		if nim.isCompatible("DVB-S"):
+			from Components import HdsSatbaseContributii as SB
+			self.list.append(getConfigListEntry(_(SB.TEXT_BIFA), SB.initConfig().trimite,
+				_(SB.TEXT_EXPLICATIE) + " " + _(SB.TEXT_NUME)))
 		self["config"].list = self.list
 		self["config"].l.setList(self.list)
 
@@ -521,7 +531,7 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 		if cur == self.typeOfScanEntry or \
 			cur == self.tunerEntry or \
 			cur == self.inputEntry or \
-			cur == self.systemEntry or \
+			cur == self.systemEntry or cur == self.t2miEntry or \
 			cur == self.cableCountryEntry or \
 			(self.modulationEntry and self.systemEntry[1].value == eDVBFrontendParametersSatellite.System_DVB_S2 and cur == self.modulationEntry):
 			self.createSetup()
@@ -693,6 +703,9 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 			self.scan_ber.enabled = False
 
 			# sat
+			self.scan_sat.t2mi = ConfigYesNo(default=False)
+			self.scan_sat.t2mi_plp = ConfigInteger(default=0, limits=(0, 255))
+			self.scan_sat.t2mi_pid = ConfigInteger(default=4096, limits=(32, 8190))
 			self.scan_sat.system = ConfigSelection(default = defaultSat["system"], choices = [
 				(eDVBFrontendParametersSatellite.System_DVB_S, _("DVB-S")),
 				(eDVBFrontendParametersSatellite.System_DVB_S2, _("DVB-S2"))])
@@ -908,6 +921,9 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 								self.scan_sat.modulation.value,
 								self.scan_sat.rolloff.value,
 								self.scan_sat.pilot.value)
+					if self.scan_sat.system.value == eDVBFrontendParametersSatellite.System_DVB_S2 and self.scan_sat.t2mi.value:
+						tlist[-1].t2mi_plp_id = self.scan_sat.t2mi_plp.value
+						tlist[-1].t2mi_pid = self.scan_sat.t2mi_pid.value
 				removeAll = False
 			# transponderele operatorilor de satelit (DTH) nu sunt aici: se scaneaza din
 			# Screens/ScanerSatelit.py, felul „După operator”.
@@ -998,8 +1014,10 @@ class ScanSetup(ConfigListScreen, Screen, CableTransponderSearchSupport):
 	def startScan(self, tlist, flags, feid):
 		if len(tlist):
 			# flags |= eComponentScan.scanSearchBAT
+			from Components import HdsSatbaseContributii as SB
+			SB.pune_trimite(SB.trimite_pornit())
 			lista = [{"transponders": tlist, "feid": feid, "flags": flags}]
-			# HDSatelit: felul scanarii pentru /api/scanare-ultima (Components/HdsScanareUltima.py), cand ecranul il are
+			# HDSatelit: felul scanarii pentru /api/scan-latest (Components/HdsScanareUltima.py), cand ecranul il are
 			if getattr(self, "hdsFel", None):
 				lista[0]["hds_fel"] = self.hdsFel
 			if self.finished_cb:

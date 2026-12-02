@@ -545,7 +545,10 @@ int eDVBBitrateCounter::getKbps()
 
 RESULT eDVBDemux::getMPEGDecoder(ePtr<iTSMPEGDecoder> &decoder, int primary)
 {
-	decoder = new eTSMPEGDecoder(this, primary ? 0 : 1);
+	/* 0/1 keep their original meaning. -2/-3 select extra live windows. */
+	if (primary < -3)
+		return -1;
+	decoder = new eTSMPEGDecoder(this, primary < 0 ? -primary : (primary ? 0 : 1));
 	return 0;
 }
 

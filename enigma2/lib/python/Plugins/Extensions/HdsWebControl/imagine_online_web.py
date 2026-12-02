@@ -7,13 +7,13 @@
 # odata: ce porneste pagina se vede si pe televizor, si invers).
 #
 # Rute (poarta comuna a HdsJsonResource; cele care schimba ceva cer POST + antetul CSRF al panoului, sau ?token=):
-#   GET  /api/imagine-online            starea: oferta (versiunile cu datele lor), faza, pasul, progresul, mesajul, setarea
-#   POST /api/imagine-online-cauta      citeste lista semnata
-#   POST /api/imagine-online-porneste   versiune=<x.y.z>&oferta=<amprenta>, cele aratate in pagina: un singur „Da”
-#   POST /api/imagine-online-opreste    opreste lucrarea inainte de scriere; fisierul inceput ramane pe stick
-#   POST /api/imagine-online-standby    valoare=amandoua|majore|minore|oprita
-#   POST /api/imagine-online-straina    id=<id>&confirmat=1: o imagine a altei echipe, data de un plugin, dupa avertismentul din pagina
-#   GET  /imagine-online                pagina (aceeasi poarta ca /paznic)
+#   GET  /api/image-online            starea: oferta (versiunile cu datele lor), faza, pasul, progresul, mesajul, setarea
+#   POST /api/image-online-search      citeste lista semnata
+#   POST /api/image-online-start   versiune=<x.y.z>&oferta=<amprenta>, cele aratate in pagina: un singur „Da”
+#   POST /api/image-online-stop    opreste lucrarea inainte de scriere; fisierul inceput ramane pe stick
+#   POST /api/image-online-standby    valoare=amandoua|majore|minore|oprita
+#   POST /api/image-online-external    id=<id>&confirmat=1: o imagine a altei echipe, data de un plugin, dupa avertismentul din pagina
+#   GET  /image-online                pagina (aceeasi poarta ca /watchdog)
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (IO).
 
 import json
@@ -148,19 +148,19 @@ def rute(baza, resource, IO=None):
 		return r
 
 	class PaginaResource(resource.Resource):
-		"""GET /imagine-online: pagina."""
+		"""GET /image-online: pagina."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"imagine-online": StareResource(),
-		b"imagine-online-cauta": actiune(lambda arg: cauta(IO)),
-		b"imagine-online-porneste": actiune(lambda arg: porneste(arg, IO)),
-		b"imagine-online-opreste": actiune(lambda arg: opreste(IO)),
-		b"imagine-online-standby": actiune(lambda arg: seteaza_standby(arg, IO)),
-		b"imagine-online-straina": actiune(lambda arg: porneste_straina(arg, IO)),
+		b"image-online": StareResource(),
+		b"image-online-search": actiune(lambda arg: cauta(IO)),
+		b"image-online-start": actiune(lambda arg: porneste(arg, IO)),
+		b"image-online-stop": actiune(lambda arg: opreste(IO)),
+		b"image-online-standby": actiune(lambda arg: seteaza_standby(arg, IO)),
+		b"image-online-external": actiune(lambda arg: porneste_straina(arg, IO)),
 	}
 	return api, PaginaResource()
 
@@ -176,7 +176,7 @@ def _limba():
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic."""
+	"""Aceeasi poarta ca /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -335,23 +335,23 @@ function avertisment(r, x, b){
   nu.addEventListener("click", inchide);
   da.addEventListener("click", function(){
     inchide();
-    cerere("/api/imagine-online-straina?confirmat=1&id=" + encodeURIComponent(x.id), "POST").then(arata);
+    cerere("/api/image-online-external?confirmat=1&id=" + encodeURIComponent(x.id), "POST").then(arata);
   });
   r.appendChild(nu); r.appendChild(da);
   nu.focus();
 }
 function citeste(){
-  cerere("/api/imagine-online").then(arata).catch(function(){ $("pas").textContent = T.nuRaspunde; });
+  cerere("/api/image-online").then(arata).catch(function(){ $("pas").textContent = T.nuRaspunde; });
 }
 $("da").addEventListener("click", function(){
-  cerere("/api/imagine-online-porneste?versiune=" + encodeURIComponent(versiune) + "&oferta=" + encodeURIComponent(oferta), "POST").then(arata);
+  cerere("/api/image-online-start?versiune=" + encodeURIComponent(versiune) + "&oferta=" + encodeURIComponent(oferta), "POST").then(arata);
 });
-$("opreste").addEventListener("click", function(){ cerere("/api/imagine-online-opreste", "POST").then(arata); });
+$("opreste").addEventListener("click", function(){ cerere("/api/image-online-stop", "POST").then(arata); });
 $("standby").addEventListener("change", function(){
-  cerere("/api/imagine-online-standby?valoare=" + encodeURIComponent(this.value), "POST").then(arata);
+  cerere("/api/image-online-standby?valoare=" + encodeURIComponent(this.value), "POST").then(arata);
 });
 $("text").textContent = T.caut;
-cerere("/api/imagine-online-cauta", "POST").then(arata).catch(citeste);
+cerere("/api/image-online-search", "POST").then(arata).catch(citeste);
 setInterval(citeste, 2000);
 </script>
 </body>

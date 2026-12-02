@@ -10,21 +10,21 @@
 # aceeasi lista (fiecare transponder cunoscut al satelitului cu 'găsit' / 'se caută', cele noi cu 'nou'), apoi
 # 'Scanează canalele' (ServiceScan pe televizor, ca la celelalte scanari).
 #
-# 0.8.0 (AMR4, el bandido, LegitFTA post-110268): ca pe televizor, lista nu mai amesteca ce a gasit cautarea cu ce era
+# Ca pe televizor, lista nu mai amesteca ce a gasit cautarea cu ce era
 # in lista satelitului: cat merge cautarea numai purtatoarele gasite pana acum (cea mai noua sus, cu sistemul) si
 # cronometrul in caseta Durata; la sfarsit sectiunile Noi (cu bifa „se păstrează”, din fabrica pusa), Deja în listă,
 # Căzute la acordare (dupa 'Scanează canalele') si Din listă, negăsite, fiecare cu numaratoarea.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/oarba                                       alegerile, previzualizarea si starea cautarii
-#   POST /api/oarba-porneste?banda=&polarizari=&trepte=&rata_min=  porneste cautarea (pe televizor si ecranul ei)
-#   POST /api/oarba-opreste                               o opreste curat (dupa bucata de banda in curs)
-#   POST /api/oarba-scaneaza                              'Scanează canalele' pe televizor
-#   POST /api/oarba-pastreaza?cheie=&da=1|0               0.8.0 (AMR4): o purtatoare noua din raport se pastreaza sau
+#   GET  /api/blind                                       alegerile, previzualizarea si starea cautarii
+#   POST /api/blind-start?banda=&polarizari=&trepte=&rata_min=  porneste cautarea (pe televizor si ecranul ei)
+#   POST /api/blind-stop                               o opreste curat (dupa bucata de banda in curs)
+#   POST /api/blind-scan                              'Scanează canalele' pe televizor
+#   POST /api/blind-keep?cheie=&da=1|0               0.8.0 (AMR4): o purtatoare noua din raport se pastreaza sau
 #                                                         nu (merge sau nu la 'Scanează canalele'); aceeasi alegere ca
 #                                                         Albastru pe televizor
-#   POST /api/oarba-televizor                             deschide ecranul pe televizor
-#   GET  /oarba                                           pagina
+#   POST /api/blind-tv                             deschide ecranul pe televizor
+#   GET  /blind                                           pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2, ca si programul (eConsoleAppContainer); citirea starii e
 # mica. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau creierul (O) si sesiunea lor.
@@ -236,7 +236,7 @@ def pastreaza(argumente, sesiune=None, O=None):
 
 
 def argumente_alegere(request):
-	"""0.8.0 (AMR4): cheia si bifa din cererea /api/oarba-pastreaza, ca text."""
+	"""0.8.0 (AMR4): cheia si bifa din cererea /api/blind-keep, ca text."""
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -274,6 +274,36 @@ def televizor(sesiune=None, O=None):
 	return {"result": True, "message": _t("S-a deschis pe televizor: %s.") % _t("Căutare oarbă pe satelit")}
 
 
+def _sb(SB=None):
+	if SB is not None:
+		return SB
+	from Components import HdsSatbaseContributii
+	return HdsSatbaseContributii
+
+
+def satbase(SB=None):
+	"""0.7.8 (SBT): cardul SatBase al paginii (perechea ecranului de pe televizor): bifa, ce pleaca, randul despre nume (vazut
+	aici, deci id-ul de tester poate pleca), contributiile acestui receptor (din cache; reimprospatate pe un fir)."""
+	SB = _sb(SB)
+	d, se_incarca = SB.contributii()
+	return {"result": True, "trimite": SB.trimite_pornit(), "se_incarca": bool(se_incarca and d is None),
+		"randuri": SB.randuri_contributii(d), "adresa": SB.ADRESA_SATBASE}
+
+
+def satbase_pune(request_args, SB=None):
+	SB = _sb(SB)
+	v = (request_args.get(b"trimite") or request_args.get("trimite") or [b""])[0]
+	if isinstance(v, bytes):
+		v = v.decode("ascii", "replace")
+	if v not in ("0", "1"):
+		return {"result": False, "message": _t("Cerere greșită.")}
+	SB.pune_trimite(v == "1")
+	if v == "1":
+		SB.trimite_pe_fir()
+	return dict(satbase(SB), message=_t("Salvat."))
+
+
+
 def argumente(request):
 	"""Argumentele cunoscute ale cererii ca text: {cheie: text}, fara token."""
 	rez = {}
@@ -307,7 +337,7 @@ def rute(baza, resource, sesiune=None, O=None):
 			return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class StareResource(baza):
-		"""GET /api/oarba: numai citire."""
+		"""GET /api/blind: numai citire."""
 
 		def render_GET(self, request):
 			return _cu_eroare(self, request, lambda: stare(_sesiune(), O, argumente(request)))
@@ -357,26 +387,44 @@ def rute(baza, resource, sesiune=None, O=None):
 		def render_GET(self, request):
 			return self.render_POST(request)
 
+	class SatbaseResource(baza):
+		"""GET /api/blind-satbase: numai citire (cu cookie GET-ul trece; schimbaCeva ramane False)."""
+
+		def render_GET(self, request):
+			return _cu_eroare(self, request, lambda: satbase())
+
+	class SatbasePuneResource(baza):
+		"""POST /api/blind-satbase-apply?trimite=1|0: bifa (din browser: POST, aceeasi origine, antetul CSRF)."""
+		schimbaCeva = True
+
+		def render_POST(self, request):
+			return _cu_eroare(self, request, lambda: satbase_pune(getattr(request, "args", None) or {}))
+
+		def render_GET(self, request):
+			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
+
 	class PaginaResource(resource.Resource):
-		"""GET /oarba: pagina."""
+		"""GET /blind: pagina."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"oarba": StareResource(),
-		b"oarba-porneste": PornesteResource(),
-		b"oarba-opreste": OpresteResource(),
-		b"oarba-scaneaza": ScaneazaResource(),
-		b"oarba-pastreaza": PastreazaResource(),
-		b"oarba-televizor": TelevizorResource(),
+		b"blind": StareResource(),
+		b"blind-start": PornesteResource(),
+		b"blind-stop": OpresteResource(),
+		b"blind-scan": ScaneazaResource(),
+		b"blind-keep": PastreazaResource(),
+		b"blind-tv": TelevizorResource(),
+		b"blind-satbase": SatbaseResource(),
+		b"blind-satbase-apply": SatbasePuneResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic si /dabt2."""
+	"""Aceeasi poarta ca /watchdog si /dabt2."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -475,6 +523,13 @@ PAGINA = """<!DOCTYPE html>
       <tbody id="randuri"></tbody>
     </table>
   </section>
+  <section class="card" id="satbase">
+    <div class="rand"><label for="sbTrimite">Trimit ce găsesc la SatBase</label><select id="sbTrimite"><option value="1">Da</option><option value="0">Nu</option></select></div>
+    <p class="nota">Ajuți lista comună de frecvențe pentru toți. Pleacă numai frecvențele găsite și țara, fără date despre tine. Dacă ești beta tester și ți-ai dat numele, el apare pe SatBase la ce trimiți primul sau corectezi; altfel contribuția e anonimă.</p>
+    <p class="acum"><b>Contribuțiile mele la SatBase</b></p>
+    <div id="sbRanduri" class="nota">Se încarcă...</div>
+    <div class="butoane"><a id="sbAdresa" href="https://satbase.hdsatelit.com/" target="_blank" rel="noopener"><button type="button">SatBase în navigator</button></a></div>
+  </section>
   <p class="mesaj" id="mesaj" role="status"></p>
 </div>
 </main>
@@ -553,7 +608,7 @@ function deseneaza(d){
     var corp = $("randuri"); corp.textContent = "";
     var n = 0;
     sectiuni.forEach(function(s){
-      if(s.titlu && (s.randuri.length || s.cheie === "noi" || s.cheie === "in_lista")){
+      if(s.titlu && (s.randuri.length || s.cheie === "noi" || s.cheie === "in_lista" || s.cheie === "incarcate")){
         var cap = el("tr", "sectiune"), td = el("td", "", s.titlu);
         td.colSpan = 5; cap.appendChild(td); corp.appendChild(cap); n++;
       }
@@ -570,7 +625,7 @@ function deseneaza(d){
           b.addEventListener("change", function(){ pastreaza(this.dataset.cheie, this.checked); });
           l.appendChild(b); l.appendChild(document.createTextNode(r.text_pastrat)); st.appendChild(l);
         } else {
-          st.textContent = s.cheie === "in_lista" || s.cheie === "cazute" ? "" : r.text_stare;
+          st.textContent = s.cheie === "in_lista" || s.cheie === "cazute" || s.cheie === "incarcate" ? "" : r.text_stare;
         }
         tr.appendChild(st);
         corp.appendChild(tr); n++;
@@ -588,7 +643,7 @@ function alese(){
   return q;
 }
 function citeste(){
-  return cerere("/api/oarba?" + alese().toString()).then(function(d){
+  return cerere("/api/blind?" + alese().toString()).then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi starea."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     deseneaza(d);
@@ -605,17 +660,30 @@ function trimite(cale, q, text){
 function pastreaza(cheie, da){
   var q = new URLSearchParams(); q.set("cheie", cheie); q.set("da", da ? "1" : "0");
   S.semn = "";
-  trimite("/api/oarba-pastreaza", q, " ");
+  trimite("/api/blind-keep", q, " ");
 }
-$("cauta").addEventListener("click", function(){ trimite("/api/oarba-porneste", alese(), "Se pornește căutarea..."); });
-$("opreste").addEventListener("click", function(){ trimite("/api/oarba-opreste", null, "Se oprește..."); });
-$("scaneaza").addEventListener("click", function(){ trimite("/api/oarba-scaneaza", null, "Se pornește scanarea canalelor..."); });
-$("televizor").addEventListener("click", function(){ trimite("/api/oarba-televizor", null, "Se deschide pe televizor..."); });
+$("cauta").addEventListener("click", function(){ trimite("/api/blind-start", alese(), "Se pornește căutarea..."); });
+$("opreste").addEventListener("click", function(){ trimite("/api/blind-stop", null, "Se oprește..."); });
+$("scaneaza").addEventListener("click", function(){ trimite("/api/blind-scan", null, "Se pornește scanarea canalelor..."); });
+$("televizor").addEventListener("click", function(){ trimite("/api/blind-tv", null, "Se deschide pe televizor..."); });
 // o alegere schimbata: numai previzualizarea (cat dureaza, cate treceri); se salveaza abia la 'Caută acum'
 document.addEventListener("change", function(e){
   if(e.target && e.target.id && e.target.id.indexOf("c_") === 0){ citeste(); }
 });
+function deseneazaSatbase(d){
+  if(!d || !d.result){ return; }
+  if(document.activeElement !== $("sbTrimite")){ $("sbTrimite").value = d.trimite ? "1" : "0"; }
+  var r = $("sbRanduri"); r.textContent = "";
+  (d.randuri || []).forEach(function(t){ r.appendChild(el("div", "", t)); });
+  if(d.se_incarca){ setTimeout(citesteSatbase, 1500); }
+}
+function citesteSatbase(){ return cerere("/api/blind-satbase").then(deseneazaSatbase).catch(function(){}); }
+$("sbTrimite").addEventListener("change", function(){
+  var q = new URLSearchParams(); q.set("trimite", $("sbTrimite").value);
+  cerere("/api/blind-satbase-apply", "POST", q).then(function(d){ mesaj(d.message, !d.result); deseneazaSatbase(d); }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
+});
 citeste();
+citesteSatbase();
 </script>
 </body>
 </html>
@@ -645,6 +713,10 @@ TEXTE_PAGINA = {
 		N_("Rata (kSym/s)"),
 		N_("Sistemul"),
 		N_("Starea"),
+		N_("Trimit ce găsesc la SatBase"),
+		N_("Da"), N_("Nu"), N_("Contribuțiile mele la SatBase"),
+		N_("SatBase în navigator"), N_("Se încarcă..."),
+		N_("Ajuți lista comună de frecvențe pentru toți. Pleacă numai frecvențele găsite și țara, fără date despre tine. Dacă ești beta tester și ți-ai dat numele, el apare pe SatBase la ce trimiți primul sau corectezi; altfel contribuția e anonimă."),
 	),
 	"js": (
 		N_("browser deconectat"),

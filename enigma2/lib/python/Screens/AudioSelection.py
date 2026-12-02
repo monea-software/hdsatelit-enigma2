@@ -221,7 +221,7 @@ class _ConfigIntarziere(ConfigElement):
 		return ("text", self.getText())
 
 # HDSatelit: primul rand din lista subtitrarilor
-# (tasta SUB) e „Fără subtitrări”, cu acelasi text ca pagina 3 si ca /piste in web. OK pe el opreste subtitrarea si tine
+# (tasta SUB) e „Fără subtitrări”, cu acelasi text ca pagina 3 si ca /tracks in web. OK pe el opreste subtitrarea si tine
 # minte alegerea pe canal (HdsPisteLimbi, ca alegerea „Fără subtitrări” din pagina 3). Randul are in locul tuplului
 # acest semn, pe care getSubtitleList nu il da niciodata.
 FARA_SUBTITRARI = "fara-subtitrari"
@@ -334,7 +334,8 @@ class AudioSelection(Screen, ConfigListScreen):
 				for x in range(n):
 					number = str(x + 1)
 					i = audio.getTrackInfo(x)
-					languages = i.getLanguage().split('/')
+					from Components.HdsPisteLimbi import limbaAudio
+					languages = limbaAudio(service, x, i.getLanguage()).split('/')
 					description = i.getDescription() or _("<unknown>")
 					selected = ""
 					language = ""
@@ -411,7 +412,7 @@ class AudioSelection(Screen, ConfigListScreen):
 					conflist.append(('',))
 
 			if self.subtitlesEnabled():
-				sel = self.infobar.selected_subtitle
+				sel = getattr(self.infobar, "selected_subtitle", None)
 			else:
 				sel = None
 
@@ -489,6 +490,17 @@ class AudioSelection(Screen, ConfigListScreen):
 		# bara) pluginul se cheama direct, cu sesiunea, ca InfoBarPlugins.runPlugin.
 		self.pluginRows = {}
 		pagina = self.settings.menupage.getValue()
+		if pagina == PAGE_AUDIO:
+			try:
+				from Components import HdsSoftwareVideo
+				software = HdsSoftwareVideo.state(self.session)
+				if software.get("remembered") or software.get("active"):
+					def resetSoftware(session, **kwargs):
+						HdsSoftwareVideo.choose(session, "reset")
+					self.pluginRows[len(conflist)] = resetSoftware
+					conflist.append(getConfigListEntry(_("Ask again for software decoding on this channel"), ConfigNothing()))
+			except Exception as error:
+				print("[AudioSelection] software video: %s" % type(error).__name__)
 		laFilm = getattr(self, "laFilm", False) if pagina == PAGE_SUBTITLES else False
 		laTv = getattr(self, "laTv", False) if pagina == PAGE_SUBTITLES else False
 		# 0.3.2: "Caută subtitrări pe internet" (descarcarea subtitrarilor, in imagine, nu plugin) e primul rand in locul
@@ -542,7 +554,7 @@ class AudioSelection(Screen, ConfigListScreen):
 	def enableSubtitle(self, subtitles):
 		if not hasattr(self.infobar, "subtitles_enabled"):
 			self.infobar.subtitles_enabled = False
-		if subtitles and self.infobar.subtitles_enabled and _aceeasiSubtitrare(self.infobar.selected_subtitle, subtitles):
+		if subtitles and self.infobar.subtitles_enabled and _aceeasiSubtitrare(getattr(self.infobar, "selected_subtitle", None), subtitles):
 			return
 		if subtitles or self.infobar.subtitles_enabled:
 			self.infobar.subtitles_enabled = False
@@ -742,7 +754,7 @@ class AudioSelection(Screen, ConfigListScreen):
 				_tineMinte("noteazaSubtitrare", self.session, None)
 				self.__updatedInfo()
 			elif self.settings.menupage.getValue() == PAGE_SUBTITLES and cur[0] is not None:
-				if self.subtitlesEnabled() and _aceeasiSubtitrare(self.infobar.selected_subtitle, cur[0]):
+				if self.subtitlesEnabled() and _aceeasiSubtitrare(getattr(self.infobar, "selected_subtitle", None), cur[0]):
 					self.enableSubtitle(None)
 					_tineMinte("noteazaSubtitrare", self.session, None)
 					selectedidx = self["streams"].getIndex()
@@ -774,7 +786,7 @@ def __getattr__(nume):
 	alte imagini. SubsSupport 2.0 il importa la pornire (plugin/subtitles.py) si il deschide din meniul subtitrarilor din
 	playerul lui cu session.open(QuickSubtitlesConfigMenu, self.infobar); o constructie cu importul nepazit nu pornea
 	deloc („cannot import name 'QuickSubtitlesConfigMenu'”, lordjedy, SF8008, 0.7.2). La noi aspectul subtitrarilor are un
-	singur ecran, „Aspectul subtitrărilor” (Screens/HdsSubtitrariAspect.py), acelasi din meniu si din web (/subtitrari):
+	singur ecran, „Aspectul subtitrărilor” (Screens/HdsSubtitrariAspect.py), acelasi din meniu si din web (/subtitles):
 	clasa e acel ecran, cu semnatura asteptata (session, infobar). Cu ea, SubsSupport nu mai pune stilul lui peste
 	subtitrarile din film si lasa stilul imaginii. Clasa se face la prima cerere (__getattr__ al modulului), ca
 	AudioSelection sa nu incarce ecranul aspectului la pornire; daca nu se poate face, numele lipseste ca inainte

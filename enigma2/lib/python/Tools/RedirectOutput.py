@@ -37,6 +37,12 @@ class EnigmaOutput:
 			except Exception:
 				pass
 
+
+def printException(kind, value, tb):
+	"""Keep uncaught tracebacks in the native crash ring even after sys.stderr is replaced."""
+	import traceback
+	traceback.print_exception(kind, value, tb, file=EnigmaOutput())
+
 if ePythonOutput is not None:
 	sys.stdout = sys.stderr = EnigmaOutput()
 

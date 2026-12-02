@@ -162,7 +162,9 @@ eDVBUsbAdapter::eDVBUsbAdapter(int nr)
 	if (nume.empty())
 		nume = "USB frontend";
 
-	type = hdsvtuner::tipVtuner(fe_info.type, (fe_info.caps & FE_CAN_2G_MODULATION) != 0);
+	type = hdsvtuner::tipVtuner(fe_info.type, (fe_info.caps & FE_CAN_2G_MODULATION) != 0,
+		prop[0].u.buffer.data, prop[0].u.buffer.len < sizeof(prop[0].u.buffer.data) ?
+		prop[0].u.buffer.len : sizeof(prop[0].u.buffer.data));
 	if (!type)
 	{
 		eWarning("[eDVBUsbAdapter] adapter%d: tipul 0x%x nu e suportat", nr, fe_info.type);
@@ -267,7 +269,7 @@ void *eDVBUsbAdapter::threadproc(void *arg)
 void *eDVBUsbAdapter::vtunerPump()
 {
 	int pidcount = 0;
-	if (m_vtunerFd < 0 || m_demuxFd < 0 || m_pipeFd[0] < 0)
+	if (m_vtunerFd < 0 || m_pipeFd[0] < 0)
 		return NULL;
 
 	struct vtuner_message
@@ -283,6 +285,40 @@ void *eDVBUsbAdapter::vtunerPump()
 	std::vector<unsigned short> scoase, puse;
 	while (m_running)
 	{
+		if (m_demuxFd < 0)
+		{
+			/* A timed wait on the stop pipe also lets destruction interrupt a missing USB device. */
+			struct pollfd wake = {m_pipeFd[0], POLLIN, 0};
+			if (::poll(&wake, 1, 1000) > 0 || !m_running)
+				break;
+			std::string demuxName = m_usbFrontendName.substr(0, m_usbFrontendName.rfind('/')) + "/demux0";
+			m_demuxFd = ::open(demuxName.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+			if (m_demuxFd < 0)
+				continue;
+			::ioctl(m_demuxFd, DMX_SET_BUFFER_SIZE, DEMUX_BUFFER_SIZE);
+			/* Restore every PID still requested by the virtual frontend, even without a new MSG_PIDLIST. */
+			pidcount = 0;
+			for (size_t i = 0; i < hdsvtuner::PIDURI; ++i)
+			{
+				unsigned short pid = m_pidList[i];
+				if (pid > 0x2000) continue;
+				if (pidcount)
+				{
+					if (::ioctl(m_demuxFd, DMX_ADD_PID, &pid) >= 0) ++pidcount;
+				}
+				else
+				{
+					struct dmx_pes_filter_params filter = {};
+					filter.pid = pid;
+					filter.input = DMX_IN_FRONTEND;
+					filter.output = DMX_OUT_TSDEMUX_TAP;
+					filter.pes_type = DMX_PES_OTHER;
+					if (::ioctl(m_demuxFd, DMX_SET_PES_FILTER, &filter) >= 0 && ::ioctl(m_demuxFd, DMX_START) >= 0)
+						pidcount = 1;
+				}
+			}
+			eDebug("[eDVBUsbAdapter] %s: USB demux reopened, %d PID filters restored", m_usbFrontendName.c_str(), pidcount);
+		}
 		struct pollfd pfd[3];
 		pfd[0].fd = m_pipeFd[0];
 		pfd[0].events = POLLIN;
@@ -311,9 +347,10 @@ void *eDVBUsbAdapter::vtunerPump()
 		   da EAGAIN; cu POLLERR si POLLIN e numai depasirea tamponului (citirea da EOVERFLOW, merge mai departe) */
 		if ((pfd[2].revents & (POLLHUP | POLLNVAL)) || ((pfd[2].revents & POLLERR) && !(pfd[2].revents & POLLIN)))
 		{
-			eWarning("[eDVBUsbAdapter] %s: demuxul stickului nu mai raspunde (0x%x), pompa se opreste (tunerul USB revine la "
-				"repornirea interfetei)", m_usbFrontendName.c_str(), pfd[2].revents);
-			break;
+			eWarning("[eDVBUsbAdapter] %s: USB demux removed (0x%x), waiting for its return", m_usbFrontendName.c_str(), pfd[2].revents);
+			::close(m_demuxFd);
+			m_demuxFd = -1;
+			continue;
 		}
 		if (pfd[1].revents & POLLPRI)
 		{
@@ -374,9 +411,10 @@ void *eDVBUsbAdapter::vtunerPump()
 			}
 			else if (size == 0 || (errno != EAGAIN && errno != EOVERFLOW))
 			{
-				eWarning("[eDVBUsbAdapter] %s: citirea demuxului (%s), pompa se opreste (tunerul USB revine la repornirea "
-					"interfetei)", m_usbFrontendName.c_str(), size == 0 ? "sfarsit" : strerror(errno));
-				break;
+				eWarning("[eDVBUsbAdapter] %s: USB demux read stopped (%s), waiting for its return",
+					m_usbFrontendName.c_str(), size == 0 ? "end of stream" : strerror(errno));
+				::close(m_demuxFd);
+				m_demuxFd = -1;
 			}
 		}
 	}

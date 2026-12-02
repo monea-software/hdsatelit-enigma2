@@ -10,6 +10,7 @@
 
 from collections import OrderedDict
 import os
+import threading
 
 from Screens.Screen import Screen
 from Components.Pixmap import Pixmap
@@ -28,10 +29,16 @@ def _bgr(cale="/proc/stb/lcd/colorformat"):
 
 _BGR = _bgr()
 _copii = OrderedDict()   # cadrul original -> copia cu rosul si albastrul schimbate
+_lacatCopii = threading.Lock()
 
 
 def cadruBgr(cale, bgr=None):
 	"""Calea de incarcat pe LCD: originalul, sau pe afisajul BGR copia lui cu rosul si albastrul schimbate."""
+	with _lacatCopii:
+		return _cadruBgr(cale, bgr)
+
+
+def _cadruBgr(cale, bgr):
 	if not (_BGR if bgr is None else bgr) or not cale:
 		return cale
 	nou = _copii.get(cale)
@@ -70,6 +77,7 @@ class HdsAfisajColor(Screen):
 		self["cadru"] = Pixmap()
 		self.animat = False
 		self._cale = None
+		self._caleLcd = None
 		self._pregatit = False
 		if hasattr(self, "onLayoutFinish"):
 			self.onLayoutFinish.append(self._gata)
@@ -79,10 +87,17 @@ class HdsAfisajColor(Screen):
 	def _gata(self):
 		self._pregatit = True
 		if self._cale:
-			self["cadru"].instance.setPixmapFromFile(cadruBgr(self._cale))
+			self["cadru"].instance.setPixmapFromFile(
+				self._caleLcd if self._caleLcd is not None else cadruBgr(self._cale))
 
-	def arataCadru(self, cale):
+	@staticmethod
+	def pregatesteCadru(cale):
+		"""Conversia este parte din lucrul PNG, fara acces la obiectele ecranului."""
+		return cadruBgr(cale)
+
+	def arataCadru(self, cale, pregatit=None):
 		if cale != self._cale:
 			self._cale = cale
+			self._caleLcd = pregatit
 			if self._pregatit:
-				self["cadru"].instance.setPixmapFromFile(cadruBgr(cale))
+				self["cadru"].instance.setPixmapFromFile(pregatit if pregatit is not None else cadruBgr(cale))

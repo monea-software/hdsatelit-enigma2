@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsImagineOnline: fereastra scurta pentru o versiune noua. Apare singura pe ecranul obisnuit (Components/HdsImagineOnline,
-# Verificare) sau din Meniu > Setari > Software, cu aceeasi logica ca pagina web /imagine-online. Spune versiunile cu datele
+# Verificare) sau din Meniu > Setari > Software, cu aceeasi logica ca pagina web /image-online. Spune versiunile cu datele
 # lor si are doua taste: VERDE (sau OK) „Da, actualizează”, ROSU „Nu acum”. O singura apasare: restul e al receptorului,
 # iar fereastra arata numai unde a ajuns. In timpul lucrului ROSU opreste (fisierul inceput ramane pe stick), EXIT numai
 # inchide fereastra. Fara stick spune o singura fraza si ramane deschisa, ca omul sa apese din nou. Din meniu, ALBASTRU

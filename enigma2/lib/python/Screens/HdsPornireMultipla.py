@@ -12,7 +12,7 @@
 # STARTUP scris sigur si repornirea receptorului in ea. Daca la repornire receptorul intreaba (o inregistrare, o lucrare) si
 # raspunzi Nu, STARTUP se pune la loc. Un loc care nu se alege spune de ce pe rand, iar OK arata motivul intreg. Cat ecranul
 # e deschis, lista se reface singura cand se pune sau se scoate un disc. ROSU inchide. Aceeasi lista si aceeasi alegere in
-# web: cardul flash din /alimentare (HdsWebControl/alimentare_web.py).
+# web: cardul flash din /power (HdsWebControl/alimentare_web.py).
 # Caseta notei are loc si pentru explicatia pornirii cazute, cu litere marite.
 # Pe receptoarele cu incarcatorul producatorului in STARTUP_RECOVERY (SF8008, Viper 4K V10 si inruditele) ultimul rand e
 # "Porneste in incarcator": o intrebare, apoi o singura pornire in incarcator (Components/HdsPornireMultipla.
@@ -155,7 +155,7 @@ class HdsPornireMultipla(Screen):
 
 	def butoane(self):
 		l = self._ales()
-		self["key_green"].setText(_(P.BUTON) if l and l.get("alegere") else "")
+		self["key_green"].setText(_(P.PASTREAZA) if l and l.get('pastreaza') else _(P.BUTON) if l and l.get("alegere") else "")
 
 	def alege(self):
 		from Screens.MessageBox import MessageBox
@@ -165,6 +165,11 @@ class HdsPornireMultipla(Screen):
 		if not l:
 			return
 		if l.get("acum"):
+			if l.get('pastreaza'):
+				ok, text = P.reporneste(self.session, l['loc'], asteptat=(l.get('date'), l['imagine']))
+				self.session.open(MessageBox, text, MessageBox.TYPE_INFO if ok else MessageBox.TYPE_ERROR, timeout=5)
+				self.citeste()
+				return
 			self.session.open(MessageBox, _(P.DEJA), MessageBox.TYPE_INFO, timeout=5)
 			return
 		if not l.get("alegere"):
@@ -197,7 +202,7 @@ class HdsPornireMultipla(Screen):
 	def confirmat(self, da, loc, asteptat=None):
 		if not da or self.inchis:
 			return
-		ok, text = P.reporneste(self.session, loc, asteptat=asteptat)
+		ok, text = P.repornesteFundal(self.session, loc, asteptat=asteptat, rezultat=self.dupaIncarcator)
 		if not ok:
 			from Screens.MessageBox import MessageBox
 			self.session.open(MessageBox, text, MessageBox.TYPE_ERROR, timeout=10)
@@ -208,12 +213,13 @@ class HdsKexecInstalare(Screen):
 	"""Pornire multipla Vu+ (Kexec), din meniul Putere numai pe Vu+ 4K pornit direct din flash, fara pornire multipla
 	(SystemInfo["HdsKexecInstalabil"]). VERDE: aduce pachetul kexec-multiboot-<masina> din feedul extern (daca nu e deja),
 	o singura intrebare, apoi Components/HdsPornireMultipla.kexecInstaleaza (verificarile si scrierea, acolo) si
-	repornirea. Aceeasi instalare in web: cardul kexec din /alimentare (HdsWebControl/alimentare_web.py)."""
+	repornirea. Aceeasi instalare in web: cardul kexec din /power (HdsWebControl/alimentare_web.py)."""
 	skin = """
 	<screen name="HdsKexecInstalare" resolution="1920,1080" position="center,center" size="1240,560" title="Pornire multiplă Vu+ (Kexec)">
 		<widget source="nota" render="Label" position="30,25" size="1180,450" font="Regular;28" halign="left" valign="top" />
 		<widget source="key_red" render="Label" position="30,505" size="260,40" zPosition="1" font="Regular;22" halign="center" valign="center" backgroundColor="#9f1313" transparent="0" />
 		<widget source="key_green" render="Label" position="310,505" size="260,40" zPosition="1" font="Regular;22" halign="center" valign="center" backgroundColor="#1f771f" transparent="0" />
+		<widget source="key_yellow" render="Label" position="590,505" size="350,40" zPosition="1" font="Regular;22" halign="center" valign="center" backgroundColor="#b08b00" transparent="0" />
 	</screen>
 	"""
 
@@ -222,22 +228,29 @@ class HdsKexecInstalare(Screen):
 		self.setTitle(_(P.KEXEC_TITLU))
 		self["key_red"] = StaticText(_("Close"))
 		self["key_green"] = StaticText("")
+		self["key_yellow"] = StaticText("")
 		self["nota"] = StaticText("")
 		self["actions"] = ActionMap(["SetupActions", "ColorActions"], {
 			"ok": self.instaleaza,
 			"green": self.instaleaza,
+			"yellow": self.scoate,
 			"cancel": self.inchide,
 			"red": self.inchide,
 		}, -2)
 		self.lucreaza = False
+		self.scoatere = False
 		self.arata()
 
 	def arata(self):
 		st = P.kexecStare()
 		self.stare = st
-		if st["instalabil"]:
-			self["nota"].setText(_(P.KEXEC_DESPRE))
-			self["key_green"].setText(_(P.KEXEC_BUTON))
+		self["key_yellow"].setText(_(P.KEXEC_SCOATE) if st.get("actualizare") and st.get("dezinstalabil") else "")
+		if st["instalabil"] or st.get('actualizare') and st['aratat']:
+			self["nota"].setText(_(P.KEXEC_ACT_DESPRE if st.get('actualizare') else P.KEXEC_DESPRE))
+			self["key_green"].setText(_(P.KEXEC_ACTUALIZARE if st.get('actualizare') else P.KEXEC_BUTON))
+		elif st.get("dezinstalabil"):
+			self["nota"].setText(_(P.KEXEC_SCOATE_INTREBARE))
+			self["key_green"].setText(_(P.KEXEC_SCOATE))
 		else:
 			self["nota"].setText(_(st["motiv"]))
 			self["key_green"].setText("")
@@ -248,16 +261,32 @@ class HdsKexecInstalare(Screen):
 
 	def instaleaza(self):
 		from Screens.MessageBox import MessageBox
-		if self.lucreaza or not self.stare.get("instalabil"):
+		if self.stare.get("dezinstalabil") and not self.stare.get("actualizare"):
+			self.scoate()
 			return
-		self.session.openWithCallback(self.confirmat, MessageBox, _(P.KEXEC_INTREBARE), MessageBox.TYPE_YESNO,
+		self.scoatere = False
+		if self.lucreaza or not (self.stare.get("instalabil") or self.stare.get('actualizare') and self.stare['aratat']):
+			return
+		intrebare = _(P.KEXEC_ACT_INTREBARE) if self.stare.get('actualizare') else _(P.KEXEC_INTREBARE)
+		self.session.openWithCallback(self.confirmat, MessageBox, intrebare, MessageBox.TYPE_YESNO,
 			default=False)
+
+	def scoate(self):
+		from Screens.MessageBox import MessageBox
+		if self.lucreaza or not self.stare.get("dezinstalabil"):
+			return
+		self.scoatere = True
+		self.session.openWithCallback(self.confirmat, MessageBox, _(P.KEXEC_SCOATE_INTREBARE), MessageBox.TYPE_YESNO, default=False)
 
 	def confirmat(self, da):
 		if not da:
 			return
 		self.lucreaza = True
 		self["key_green"].setText("")
+		self["key_yellow"].setText("")
+		if getattr(self,"scoatere",self.stare.get("dezinstalabil",False) and not self.stare.get("actualizare")):
+			self.scrie()
+			return
 		if P.kexecStare()["fisiere"]:
 			self.scrie()
 			return
@@ -271,7 +300,7 @@ class HdsKexecInstalare(Screen):
 		if not P.kexecStare()["fisiere"]:
 			self.lucreaza = False
 			self.arata()
-			self["nota"].setText(_(P.KEXEC_FARA_PACHET))
+			self["nota"].setText(_(P.KEXEC_FARA_MANIFEST if self.stare.get('actualizare') else P.KEXEC_FARA_PACHET))
 			return
 		self.scrie()
 
@@ -283,13 +312,27 @@ class HdsKexecInstalare(Screen):
 		self.ceas.start(300, True)   # textul apare inainte de scrierea partitiei (o secunda sau doua)
 
 	def scrieAcum(self):
-		ok, text = P.kexecInstaleaza()
+		if self.stare.get('actualizare') and not getattr(self,'scoatere',False):
+			from twisted.internet.threads import deferToThread
+			deferToThread(P.kexecActualizeaza).addCallbacks(self.actualizat,
+				lambda _f: self.actualizat((False, _(P.KEXEC_EROARE))))
+			return
+		ok, text = P.kexecDezinstaleaza() if getattr(self,"scoatere",self.stare.get("dezinstalabil",False) and not self.stare.get("actualizare")) else P.kexecInstaleaza()
 		self["nota"].setText(text)
 		if not ok:
 			self.lucreaza = False
 			return
+		if getattr(self,"scoatere",self.stare.get("dezinstalabil",False) and not self.stare.get("actualizare")):
+			self.lucreaza = False
+			self["key_green"].setText("")
+			self.stare = {}
+			return
 		from Screens.Standby import TryQuitMainloop
 		self.session.open(TryQuitMainloop, 2)
+
+	def actualizat(self, rezultat):
+		self.lucreaza = False
+		self['nota'].setText(rezultat[1])
 
 
 class HdsPornireStick(Screen):
@@ -298,7 +341,7 @@ class HdsPornireStick(Screen):
 	imaginea de acum inainte (repornire); GALBEN: o singura data; ALBASTRU: sterge locul; MENU: pune o imagine intr-un loc
 	liber (din feedul nostru, dintr-o arhiva de pe stick sau de la o adresa; cu sau fara setarile de acum) sau pregateste
 	stickul (singura intrebare: sterge stickul). Citirea listei si lucrarile lungi merg pe fire; nota arata progresul.
-	Aceleasi lucruri in web: cardul stick din /alimentare (HdsWebControl/alimentare_web.py)."""
+	Aceleasi lucruri in web: cardul stick din /power (HdsWebControl/alimentare_web.py)."""
 	skin = """
 	<screen name="HdsPornireStick" resolution="1920,1080" position="72,40" size="1240,1000" backgroundColor="hdsPanelDialog" flags="wfNoBorder" title="Imagini pe stick">
 		<panel name="HdsCadru1240" />
@@ -310,7 +353,8 @@ class HdsPornireStick(Screen):
 
 	def __init__(self, session):
 		Screen.__init__(self, session)
-		from Components import HdsPornireStick as S
+		from Components.HdsPornireStick import modulPentruModel
+		S = modulPentruModel()
 		self.S = S
 		self.skinName = ["HdsPornireStick"]
 		self.setTitle(_(S.TITLU))
@@ -404,7 +448,7 @@ class HdsPornireStick(Screen):
 	def butoane(self):
 		l = self._ales() or {}
 		de_acum = l.get("porneste") or (l.get("acum") and not l.get("implicit") and self.stare.get("stick"))
-		self["key_green"].setText(_("Pornește de acum") if de_acum else "")
+		self["key_green"].setText(_("Pornește o dată") if de_acum and self.stare.get("o_data_numai") else _("Pornește de acum") if de_acum else "")
 		self["key_yellow"].setText(_("Pornește o dată") if l.get("porneste") else "")
 		self["key_blue"].setText(_("Șterge locul") if l.get("sterge") else "")
 
@@ -448,6 +492,8 @@ class HdsPornireStick(Screen):
 			return
 		from Screens.ChoiceBox import ChoiceBox
 		alegeri = []
+		if self.stare.get("o_data_numai"):
+			alegeri.append((_(self.S.OPTIUNE) + ": " + (_("Yes") if self.stare.get("activat") else _("No")), "activare"))
 		if self.stare.get("stick"):
 			alegeri += [(_(self.S.SURSA_FEED), "feed"), (_(self.S.SURSA_ZIP), "zip"), (_(self.S.SURSA_ADRESA), "adresa")]
 		for d in self.stare.get("discuri", []):
@@ -465,6 +511,14 @@ class HdsPornireStick(Screen):
 		from Screens.MessageBox import MessageBox
 		from Screens.ChoiceBox import ChoiceBox
 		ce = ales[1]
+		if ce == "activare":
+			def salveazaActivarea(alegere):
+				if alegere:
+					self.S.seteaza(alegere[1])
+					self.citeste()
+			self.session.openWithCallback(salveazaActivarea, ChoiceBox, title=_(self.S.OPTIUNE),
+				list=[(_("No"), "nu"), (_("Yes"), "da")])
+			return
 		if ce.startswith("pregateste:"):
 			disc = ce.split(":", 1)[1]
 			d = [x for x in self.stare.get("discuri", []) if x["disc"] == disc]

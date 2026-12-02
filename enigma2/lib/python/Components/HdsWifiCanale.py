@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsWifiCanale.py: utilitarul "Cat de aglomerat e Wi-Fi-ul" (din 0.4.4), aceeasi logica pe televizor
-# (Screens/HdsUnelteRetea.py, HdsWifiCanaleScreen) si in interfata web (HdsWebControl/unelte_retea_web.py, /wifi-canale).
+# (Screens/HdsUnelteRetea.py, HdsWifiCanaleScreen) si in interfata web (HdsWebControl/unelte_retea_web.py, /wifi-channels).
 #
 # Din rezultatele unei cautari Wi-Fi (fiecare punct de acces auzit, cu frecventa si puterea semnalului) se socoteste,
 # pentru canalele 1-13 din banda de 2,4 GHz:

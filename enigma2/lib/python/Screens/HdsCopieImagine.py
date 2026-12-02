@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsCopieImagine: ecranul „Copia completă a imaginii” (Meniu > Setări > Software & Firmware, langa „Copia setărilor”).
-# Logica e in Components/HdsCopieImagine.py, aceeasi pentru pagina web /copie-imagine (HdsWebControl/copie_imagine_web.py).
+# Logica e in Components/HdsCopieImagine.py, aceeasi pentru pagina web /image-backup (HdsWebControl/copie_imagine_web.py).
 #
 # Cat mai putini pasi: stickul cu cel mai mult loc e ales singur, OK (sau VERDE) pe „Fă copia acum” o porneste, fara
 # intrebari (copia numai citeste de pe receptor). Copia merge pe firul ei: pasul, procentul si timpul ramas se vad aici
@@ -48,6 +48,7 @@ class HdsCopieImagineScreen(Screen):
 		self.suport, self.motiv = C.suport()
 		self.medii = []
 		self.id_mediu = None
+		self.id_loc = ""
 		self._inchis = False
 		self._mesaj = ""
 		self._semnal_medii = None
@@ -95,7 +96,7 @@ class HdsCopieImagineScreen(Screen):
 	# ---- starea ----
 	def _laInceput(self):
 		self.cautaDinNou()
-		if C.ocupat():
+		if C.ocupat() or self._surse().get("pending"):
 			self._ceas.start(1000, False)
 
 	def cautaDinNou(self):
@@ -119,6 +120,9 @@ class HdsCopieImagineScreen(Screen):
 		if self._inchis:
 			return
 		if not C.ocupat():
+			if self._surse().get("pending"):
+				self._arata()
+				return
 			self._ceas.stop()
 			r = C.stare()["rezultat"]
 			if r is not None:
@@ -134,6 +138,9 @@ class HdsCopieImagineScreen(Screen):
 		return None
 
 	# ---- desenul ----
+	def _surse(self):
+		return getattr(C, "locuriCopie", lambda: {})()
+
 	def _randuri(self):
 		m = self.mediu()
 		if C.ocupat():
@@ -146,7 +153,17 @@ class HdsCopieImagineScreen(Screen):
 			unde, culoare = m["nume"], self._culoare
 		else:
 			unde, culoare = _("niciun stick sau disc USB"), self._culoare_nota
-		return [fa, (_("Locul copiei"), "mediu", unde, culoare), (_("Caută din nou"), "cauta", "", self._culoare)]
+		rows = [fa, (_("Locul copiei"), "mediu", unde, culoare)]
+		sources = self._surse()
+		if sources.get('enabled'):
+			loc = C.stare().get('loc', '') if C.ocupat() else getattr(self, 'id_loc', '')
+			name = next((r['label'] for r in sources['rows'] if r['id'] == loc), _('Slot %s (unavailable)') % loc) if loc else sources['current']
+			rows.append((_('Source image'), 'sursa', name, self._culoare))
+		else:
+			self.id_loc = ''
+		rows.append((_("Use backup prefix in image copy names"), "backup", _("Yes") if C.backupName() else _("No"), self._culoare))
+		rows.append((_("Caută din nou"), "cauta", "", self._culoare))
+		return rows
 
 	def _textPreview(self):
 		if not self.suport:
@@ -160,6 +177,9 @@ class HdsCopieImagineScreen(Screen):
 		if self._mesaj:
 			return self._mesaj
 		despre = C.textDespre() + "\n" + C.textParole() + "\n"
+		partitii = getattr(C, "textPartitii", lambda: "")()
+		if partitii:
+			despre += partitii + "\n"
 		punere = C.textPunere()
 		if punere:
 			despre += punere + "\n"
@@ -173,6 +193,8 @@ class HdsCopieImagineScreen(Screen):
 		cheie = self._cheie()
 		if cheie == "fa":
 			return _("OK sau VERDE: copia se face acum pe locul ales la „Locul copiei”.")
+		if cheie == "backup":
+			return _("Change with left, right or OK.")
 		if cheie == "mediu":
 			return _("Schimbă cu stânga, dreapta sau OK.") if len(self.medii) > 1 else _("Numai acest loc e găsit.")
 		return _("Caută din nou stickurile și discurile.")
@@ -201,6 +223,15 @@ class HdsCopieImagineScreen(Screen):
 		self._arata()
 
 	def _schimba(self, pas):
+		if self._cheie() == 'sursa' and not C.ocupat():
+			s = self._surse()
+			ids = [''] + [r['id'] for r in s.get('rows', [])]
+			i = ids.index(self.id_loc) if self.id_loc in ids else 0
+			self.id_loc = ids[(i + pas) % len(ids)]
+		elif self._cheie() == "backup" and not C.ocupat():
+			C.setBackupName(not C.backupName())
+			self._arata()
+			return
 		if self._cheie() == "mediu" and self.medii and not C.ocupat():
 			ids = [m["id"] for m in self.medii]
 			i = ids.index(self.id_mediu) if self.id_mediu in ids else -1
@@ -218,7 +249,9 @@ class HdsCopieImagineScreen(Screen):
 		cheie = self._cheie()
 		if cheie == "fa":
 			self.faCopia()
-		elif cheie == "mediu":
+		elif cheie == "sursa":
+			self._schimba(1)
+		elif cheie in ("mediu", "backup"):
 			self._schimba(1)
 		elif cheie == "cauta":
 			self._mesaj = ""
@@ -239,7 +272,8 @@ class HdsCopieImagineScreen(Screen):
 		except Exception as eroare:
 			print("[HdsCopieImagine] setarile: %r" % (eroare,))
 		self._mesaj = ""
-		pornit, mesaj = C.porneste(m["id"])
+		loc = getattr(self, "id_loc", "")
+		pornit, mesaj = C.porneste(m["id"], loc=loc) if loc else C.porneste(m["id"])
 		if not pornit:
 			self._mesaj = mesaj
 		self._arata()

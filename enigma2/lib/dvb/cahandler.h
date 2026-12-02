@@ -5,9 +5,9 @@
 #ifndef __DVB_CAHANDLER_H_
 #define __DVB_CAHANDLER_H_
 
-#ifndef SWIG
-
 #include <lib/base/ebase.h>
+
+#ifndef SWIG
 #include <lib/base/buffer.h>
 #include <lib/dvb/idvb.h>
 #include <sigc++/sigc++.h>
@@ -15,6 +15,8 @@
 #include <map>
 #include <set>
 #include <string>
+#include <deque>
+#include <lib/dvb/hdsdvbapistream.h>
 
 /*
  * Two ways for a softcam to get the CA PMT objects:
@@ -62,6 +64,18 @@ class ePMTClient: public sigc::trackable
 	bool m_serverInfoReceived;
 	std::string m_serverInfo;
 	bool m_closed;
+	unsigned long m_generation = 0;
+	std::map<uint32_t, uint16_t> m_caids;
+	struct OutputBlock {
+		hdsdvbapi::Output bytes;
+		uint32_t service;
+	};
+	std::deque<OutputBlock> m_output;
+	size_t m_output_size = 0;
+	ePtr<eTimer> m_write_timeout;
+	int enqueue(const char *data, int len, uint32_t service = 0);
+	void flushOutput();
+	void closeClient();
 
 	void notifier(int what);
 	void dataAvailable();
@@ -76,12 +90,14 @@ public:
 	void sendClientInfo();
 	int writeBlock(const char *data, int len);
 	/* capmt: 5 bytes protocol 3 header, then the CA PMT object of len bytes; the header goes only with protocol 3 */
-	int writeCAPMTObject(const char *capmt, int len);
+	int writeCAPMTObject(const char *capmt, int len, uint32_t service = 0);
 	bool ready() const { return m_serverInfoReceived && !m_closed; }
 	bool closed() const { return m_closed; }
 	int protocolVersion() const { return m_protocolVersion; }
 	const std::string &serverInfo() const { return m_serverInfo; }
 	int fd() const { return m_fd; }
+	unsigned long generation() const { return m_generation; }
+	void setGeneration(unsigned long n) { m_generation = n; }
 };
 
 class eDVBCAHandler: public sigc::trackable
@@ -91,7 +107,6 @@ class eDVBCAHandler: public sigc::trackable
 	ePtr<eSocketNotifier> m_listen_sn;
 	std::list<ePMTClient*> clients;
 	ePtr<eTimer> serviceLeft, m_cleanup;
-	std::map<uint32_t, uint16_t> m_service_caid; /* service id -> CAID, from the softcam ECM_INFO */
 	std::map<eServiceReferenceDVB, uint32_t> m_service_ids;
 	uint32_t serviceIdCounter;
 	bool m_protocol3_established; /* SERVER_INFO received from at least one client */
@@ -102,6 +117,17 @@ class eDVBCAHandler: public sigc::trackable
 	unsigned long m_connection, m_cw_connection;
 	std::set<uint64_t> m_cw_services;
 	void noteCw(const eServiceReferenceDVB &service);
+	struct ServiceState {
+		int fd = -1;
+		unsigned long generation = 0, words = 0;
+		uint16_t caid = 0, pid = 0;
+		uint32_t provider = 0, ecm_ms = 0;
+		int64_t ecm_at = 0, cw_at = 0, capmt_at = 0;
+	};
+	std::map<uint32_t, ServiceState> m_service_state;
+	void noteCapmt(ePMTClient *client, uint32_t id);
+	void noteEcm(ePMTClient *client, uint32_t id, uint16_t program, uint16_t caid,
+		uint16_t pid, uint32_t provider, uint32_t ms);
 	/* /tmp/hds-softcsa.stat: the state and the counters (key=value), every 2 s when they changed; for the proofs and
 	   the reports of the testers, since the interface log leaves out the lines about access modules */
 	ePtr<eTimer> m_stat_timer;
@@ -118,7 +144,7 @@ class eDVBCAHandler: public sigc::trackable
 	void connectionLost(ePMTClient *client);
 	void cleanupClients();
 	void serviceGone();
-	void distributeCAPMT();
+	void distributeCAPMT(ePMTClient *only = nullptr);
 	void serverInfoReceived(ePMTClient *client);
 	static eDVBCAHandler *instance;
 public:
@@ -149,14 +175,28 @@ public:
 	unsigned long cwCount() const { return m_cw_count; }
 	unsigned long connection() const { return m_connection; }
 	/* control words came over the socket since the softcam connected (the softcam gives CSA-ALT to enigma2) */
-	bool cwProven() const { return m_cw_connection > 0; }
+	bool cwProven() const;
 	bool cwReceivedFor(const eServiceReferenceDVB &service) const;
+	unsigned long cwGeneration(uint32_t id) const;
 	unsigned long ecmInfoCount() const { return m_ecm_info_count; }
 	/* software descrambling can work: libdvbcsa loaded and a softcam with protocol 3 and the extended CW api */
 	bool softCsaReady() const;
+	PyObject *serviceState(const eServiceReferenceDVB &ref) const;
 };
 
 #endif /* SWIG */
+
+/* Main-loop events, available to Python without exposing socket internals. */
+class eHdsAccesEvents
+{
+	eHdsAccesEvents() {}
+public:
+	static eHdsAccesEvents *getInstance();
+	PSignal0<void> changed;
+	PSignal0<void> lost;
+};
+
+PyObject *hdsAccesServiciu(const char *ref);
 
 /* for Python: {"biblioteca": libdvbcsa loaded, "versiune": its version, "client": a softcam answered on the new socket,
    "protocol": its protocol, "modul": its info text, "extins": extended CW api announced, "gata": software descrambling

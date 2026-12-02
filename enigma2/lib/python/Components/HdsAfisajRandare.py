@@ -10,12 +10,13 @@ import json
 import os
 import re
 import tempfile
+import threading
 from collections import OrderedDict
 from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFont
 
-MARIMI = ((400, 240), (480, 320), (800, 480))
+MARIMI = ((96, 64), (400, 240), (480, 320), (800, 480))
 T, S, C, G, R = "#DCE9F4", "#A5B9CE", "#42DDE5", "#F2BD68", "#FF7D8D"
 # Temele mari (alese la „Tema afișajului”): literele cele mai mari care incap, citite de la cativa metri.
 TEME_MARI = ("picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune")
@@ -26,6 +27,7 @@ UNUL_DIN_DOUA = 0.85     # un rand ramane un rand cat timp e macar atat de mare 
 _CADRE = OrderedDict()
 _TEMP = None
 _LIVE = None
+_LACAT_CADRE = threading.RLock()
 
 
 def _(text):
@@ -756,10 +758,42 @@ def _temaPicon(c, tema, m, sus, lat, jos, ceasul):
 		_baraEmisiune(c, (m, jos - hb, lat, hb))
 
 
+def _compact(scena):
+	# A native layout for the small color panel. No large-screen resources are required.
+	im = Image.new("RGB", (96, 64), "black")
+	if scena.get("stins"):
+		return im
+	draw = ImageDraw.Draw(im)
+	def rand(text, y, size, culoare):
+		text = " ".join(str(text or "").split())
+		f = font(_familie(text, "condensed"), size)
+		text = _scurt(text, f, 92)
+		b = f.getbbox(text)
+		x = max(2, (96 - int(f.getlength(text))) // 2)
+		draw.text((x, y - b[1]), text, font=f, fill=culoare)
+	ceas = scena.get("ceas") or "--:--"
+	canal = scena.get("canal") or {}
+	rand(ceas, 2, 24, T)
+	rand(canal.get("nume") or scena.get("titlu") or "HD Satelit", 30, 12, C)
+	epg = canal.get("emisiune") or {}
+	detaliu = epg.get("titlu") if canal else scena.get("valoare")
+	rand(detaliu or scena.get("detaliu") or scena.get("data"), 46, 10, T)
+	progres = scena.get("progres")
+	if isinstance(progres, (int, float)) and 0 <= progres <= 1:
+		draw.rectangle((2, 61, 93, 63), fill=PISTA_BARA)
+		if progres > 0:
+			draw.rectangle((2, 61, 2 + int(91 * progres), 63), fill=C)
+	if scena.get("inregistrari"):
+		draw.rectangle((91, 2, 95, 6), fill=R)
+	return im
+
+
 def randeaza(scena, marime=(480, 320), audit=None):
 	marime = tuple(marime)
 	if marime not in MARIMI:
 		raise ValueError("Rezolutie fara compozitie nativa: %s" % (marime,))
+	if marime == (96, 64):
+		return _compact(scena)
 	s = scena
 	w, h = marime
 	if s.get("stins"):
@@ -915,38 +949,43 @@ def cadru(scena, marime=(480, 320)):
 		st = os.stat(imagine)
 		versiune = (st.st_mtime_ns, st.st_size)
 	cheie = json.dumps([marime, scena, versiune], sort_keys=True, ensure_ascii=False, default=str)
-	if cheie in _CADRE:
-		_CADRE.move_to_end(cheie)
-		return _CADRE[cheie]
+	with _LACAT_CADRE:
+		if cheie in _CADRE:
+			_CADRE.move_to_end(cheie)
+			return _CADRE[cheie]
 	im = randeaza(scena, marime)
 	b = io.BytesIO()
 	im.save(b, format="PNG", compress_level=1)
 	date = b.getvalue()
 	hash_ = hashlib.sha256(date).hexdigest()
-	if _TEMP is None:
-		_TEMP = tempfile.TemporaryDirectory(prefix="hds-afisaj-")
-	cale = os.path.join(_TEMP.name, hash_ + ".png")
-	if not os.path.exists(cale):
-		with open(cale, "wb") as f:
-			f.write(date)
-	rez = (date, cale, hash_)
-	_CADRE[cheie] = rez
-	while len(_CADRE) > 8:
-		_v, vechi = _CADRE.popitem(last=False)
-		if vechi[1] != _LIVE and not any(c[1] == vechi[1] for c in _CADRE.values()):
-			try:
-				os.unlink(vechi[1])
-			except OSError:
-				pass
+	# Numai memoria si fisierele temporare locale sunt sub lacat. Citirea
+	# imaginilor, fonturilor si randarea PIL de mai sus nu tin lacatul.
+	with _LACAT_CADRE:
+		if _TEMP is None:
+			_TEMP = tempfile.TemporaryDirectory(prefix="hds-afisaj-")
+		cale = os.path.join(_TEMP.name, hash_ + ".png")
+		if not os.path.exists(cale):
+			with open(cale, "wb") as f:
+				f.write(date)
+		rez = (date, cale, hash_)
+		_CADRE[cheie] = rez
+		while len(_CADRE) > 8:
+			_v, vechi = _CADRE.popitem(last=False)
+			if vechi[1] != _LIVE and not any(c[1] == vechi[1] for c in _CADRE.values()):
+				try:
+					os.unlink(vechi[1])
+				except OSError:
+					pass
 	return rez
 
 
 def pastreaza(cale):
 	"""Cadrul LCD ramane disponibil cand meniul cere multe previzualizari."""
 	global _LIVE
-	vechi, _LIVE = _LIVE, cale
-	if vechi and vechi != cale and not any(c[1] == vechi for c in _CADRE.values()):
-		try:
-			os.unlink(vechi)
-		except OSError:
-			pass
+	with _LACAT_CADRE:
+		vechi, _LIVE = _LIVE, cale
+		if vechi and vechi != cale and not any(c[1] == vechi for c in _CADRE.values()):
+			try:
+				os.unlink(vechi)
+			except OSError:
+				pass

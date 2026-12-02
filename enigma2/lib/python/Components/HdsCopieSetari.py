@@ -4,7 +4,7 @@
 #
 # HdsCopieSetari.py: copia setarilor receptorului pe un stick sau un disc si punerea ei la loc, de mana sau singura
 # la prima pornire dupa scrierea unei imagini noi. O singura logica pentru ecranul „Copia setărilor”
-# (Screens/HdsCopieSetari.py), pentru pagina web /copie-setari (Plugins/Extensions/HdsWebControl/copie_setari_web.py) si
+# (Screens/HdsCopieSetari.py), pentru pagina web /settings-backup (Plugins/Extensions/HdsWebControl/copie_setari_web.py) si
 # pentru tools/enigma2.sh.in, care ruleaza fisierul ca program („python3 ... HdsCopieSetari.py pornire”) inainte de
 # enigma2. La incarcare nu se importa nimic din enigma2 (probele de pe PC si enigma2.sh il folosesc direct).
 #
@@ -176,7 +176,7 @@ JETON = "config.plugins.hdswebcontrol.token"
 # ca in trusa: din setarile de acum raman modul video ales dupa flash si versiunea vazuta in „Ce e nou”; nu trec din
 # copie depanarea si comutatorul accelerarii 2D (accelerarea porneste dupa flash, oprirea automata ramane), nici setarea
 # IPv6 (urmeaza semnul /etc/hds-ipv6-pornit al receptorului, Components/HdsIpv6.py; dupa flash IPv6 e oprit)
-PASTREZ = ("config.av.hds_videomode", "config.hdsatelit.jurnal.ultimaVazuta")
+PASTREZ = ("config.av.hds_videomode", "config.hdsatelit.jurnal.ultimaVazuta", "config.usage.hds_import_copii")
 SCOT = ("config.crash.enabledebug", "config.usage.hds_accel_2d", "config.usage.hds_ipv6")
 CHEI_SCOASE_DIN_COPIE = (JETON, "config.crash.enabledebug")
 # semnele trecerilor o singura data ale lui Hds/DabT2/imagine.py (SEMN_PORT, SEMN_PORT_FORMA, SEMN_MARCAJE), sub
@@ -189,6 +189,7 @@ SEMNE_O_DATA = ("hdsdab/port-8898", "hdsdab/port-8898-ts", "hdsdab/marcaje-mux",
 # Plugins/Extensions/HdsWebControl/aplicatii_web.py, 0600) raman dupa o versiune noua pe acelasi receptor (aplicatiile
 # din afara casei nu trebuie scrise din nou), dar nu trec pe altul.
 FISIERE_PROPRII = ("hdswebcontrol-browsere.json", "hdswebcontrol-aplicatii.json", "hds-motor-pozitie.json",
+	"hds-youtube-account.json", "hds-youtube-oauth-client.json", "hds-forum-cont.json", "traducere-aparat",
 	"timers.xml", "hdsatelit/traducere-chei.bin", "hdsatelit/subtitrari-conturi.bin", "hds-disc-hdd",
 	"hds-procesor.probat", "hds-motor-viteza.json", "hdsatelit/retea-parole.bin")
 # semnele imaginii care au in nume felul unui modul de acces conditionat: Niciunul ales de om pentru un fel
@@ -313,6 +314,80 @@ CAMPURI_CONTROL = ("Package", "Version", "Architecture", "Maintainer", "Depends"
 SCRIPTURI_OPKG = ("preinst", "postinst", "prerm", "postrm")
 META_ACCES = "hds-copie/"
 PACHETE_ACCES = META_ACCES + "pachete.json"
+DOSAR_PANOURI = "etc/hdsatelit/module-panou.d/"
+
+
+def _manifest_panou(date):
+	"""A panel declares its complete installation without exposing configuration contents."""
+	if len(date) > 16384:
+		raise ValueError("panel manifest size")
+	p = json.loads(date.decode("utf-8"))
+	if not isinstance(p, dict) or set(p) - {"format", "id", "program", "script", "config", "porneste"}:
+		raise ValueError("panel manifest fields")
+	if p.get("format") != 1 or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", str(p.get("id", ""))):
+		raise ValueError("panel identity")
+	program, script, config = p.get("program"), p.get("script"), p.get("config", [])
+	if not isinstance(program, str) or not re.fullmatch(r"usr/(?:bin|sbin|softcams|cams)/[A-Za-z0-9_.+-]{1,80}", program):
+		raise ValueError("panel program")
+	if os.path.basename(program) in ("busybox", "enigma2", "python", "python3", "sh", "bash", "opkg", "init"):
+		raise ValueError("panel program kind")
+	if p["id"] in ("ssh", "dropbear", "enigma2", "network", "init.d", "hdsatelit", "opkg"):
+		raise ValueError("panel reserved identity")
+	if not isinstance(script, str) or not re.fullmatch(r"etc/init\.d/[A-Za-z0-9][A-Za-z0-9_.+-]{0,79}", script):
+		raise ValueError("panel service")
+	if os.path.basename(script) in ("rc", "rcS", "enigma2", "networking", "mountall", "reboot", "halt", "bootmisc"):
+		raise ValueError("panel system service")
+	if not isinstance(config, list) or not config or len(config) > 128 or len(set(config)) != len(config):
+		raise ValueError("panel configuration list")
+	for name in config:
+		if not isinstance(name, str) or _normalizat(name) != name or not name.startswith((DOSAR_CONFIG_ACCES, "etc/" + p["id"] + "/", "usr/keys/", "var/keys/")):
+			raise ValueError("panel configuration path")
+	if type(p.get("porneste", False)) is not bool:
+		raise ValueError("panel start choice")
+	return dict(p, config=config, porneste=p.get("porneste", False))
+
+
+def _fisiere_panou(p):
+	return [DOSAR_PANOURI + p["id"] + ".json", p["program"], p["script"]] + p["config"]
+
+
+def _panouri_copie(rad):
+	"""Only complete, regular installations are backed up. Discovery never runs a panel."""
+	d = _c(rad, DOSAR_PANOURI.rstrip("/"))
+	if not os.path.isdir(d):
+		return []
+	panouri = []
+	for name in sorted(os.listdir(d)):
+		if not name.endswith(".json"):
+			continue
+		if len(panouri) >= 32:
+			raise ValueError("too many panel manifests")
+		p = _manifest_panou(_citeste_mic(os.path.join(d, name), 16384) or b"")
+		if name != p["id"] + ".json":
+			raise ValueError("panel manifest filename")
+		for rel in _fisiere_panou(p):
+			file = _c(rad, rel)
+			if not os.path.isfile(file) or os.path.realpath(file) != os.path.abspath(file):
+				raise ValueError("incomplete panel installation")
+		panouri.append(p)
+	return panouri
+
+
+def _panouri_arhiva(membri):
+	panouri = []
+	files = {n: (m, data) for n, m, data in membri}
+	for name, m, data in membri:
+		if name.startswith(DOSAR_PANOURI) and not m.isdir():
+			if not m.isreg() or data is None:
+				raise ValueError("panel manifest type")
+			p = _manifest_panou(data)
+			if name != DOSAR_PANOURI + p["id"] + ".json" or len(panouri) >= 32:
+				raise ValueError("panel manifest filename")
+			for rel in _fisiere_panou(p):
+				if rel not in files or not files[rel][0].isreg() or files[rel][1] is None:
+					raise ValueError("incomplete panel archive")
+			panouri.append(p)
+	return panouri
 
 ANTET_LAMEDB = "eDVB services /4/"
 
@@ -739,10 +814,12 @@ def _exclus_setari(rel):
 	"""Membrii lui etc/enigma2 care nu intra in copie, pe fiecare nume din cale (ca --exclude din copie-de-mana.sh, dar
 	numele de module se recunosc dupa regula generala _nume_de_modul, mai larga decat cele doua nume ale scriptului).
 	Semnele imaginii cu felul in nume (SEMNE_ALEGERE_MODUL) si buchetele omului (TIPAR_BUCHET) intra."""
+	if rel.startswith(".hds-google-") and "/" not in rel:
+		return True
 	if semn_alegere_modul(rel) or TIPAR_BUCHET.match(rel):
 		return False
 	for nume in rel.split("/"):
-		if nume.startswith("settings") or nume == ".hds-setari-din-copie":
+		if nume.startswith("settings") or nume in (".hds-setari-din-copie", ".hds-fat-referinte"):
 			return True
 		if nume.endswith(".nou") or re.search(r"\.nou\.[0-9]+$", nume):
 			return True
@@ -1036,6 +1113,8 @@ def module_acces(rad=None):
 				cale = os.path.join(dosar, n)
 				if os.path.isfile(cale) and not os.path.islink(cale):
 					rez["config"].append(rel_dosar + "/" + n)
+	for panel in _panouri_copie(rad):
+		rez["libere"].extend(n for n in _fisiere_panou(panel) if n not in rez["libere"] and n not in rez["config"])
 	return rez
 
 
@@ -1849,6 +1928,18 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 	chei_module = fisiere_chei_module(rad)
 	pluginuri = _pluginuri_de_pus(rad, module)
 	try:
+		from Components.HdsPluginPolicy import snapshot, option
+	except ImportError:
+		from HdsPluginPolicy import snapshot, option
+	pluginuri_exacte = None
+	if option("hds_pluginuri_exacte", rad):
+		try:
+			pluginuri_exacte = snapshot(rad, _reinstalare().instalate(rad))
+		except Exception as error:
+			_jurnal("exact plugin snapshot: %s" % error)
+			mesaje.append(_("The exact plugin selection could not be saved. The backup was not created."))
+			return rez
+	try:
 		meta_pluginuri, surse_pluginuri = _date_pluginuri(rad, pluginuri, punct, reface_pachete)
 	except Exception as eroare:
 		_jurnal("inventarul pluginurilor: %s" % textEroare(eroare))
@@ -1999,6 +2090,8 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 			# pluginurile puse de om, ca dupa o imagine noua sa fie puse din nou din feeduri (Components/HdsReinstalare.py)
 			"pluginuri=%s" % ",".join(pluginuri),
 		]
+		if pluginuri_exacte is not None:
+			randuri.append("pluginuri_exacte=" + ",".join(pluginuri_exacte))
 		randuri += ["md5 %s %s" % (n, h) for n, h in md5]
 		_scrie_atomic(os.path.join(part, DESCRIERE), ("\n".join(randuri) + "\n").encode("ascii", "replace"))
 		_sincronizeaza()
@@ -2630,6 +2723,15 @@ def citeste_descriere(dosar):
 	d["versiune"] = re.sub(r"[^0-9A-Za-z.]", "", d.get("versiune", ""))[:16]
 	d["fel"] = "automata" if d.get("fel") == "automata" else "manuala"
 	d["are"] = [a for a in d.get("are", "").split(",") if a]
+	if 'pluginuri_exacte' in d:
+		try:
+			from Components.HdsPluginPolicy import removable
+		except ImportError:
+			from HdsPluginPolicy import removable
+		names = d['pluginuri_exacte'].split(',') if d['pluginuri_exacte'] else []
+		if len(names) > 200 or not all(removable(n) for n in names):
+			return None
+		d['pluginuri_exacte'] = sorted(set(names))
 	d["pluginuri"] = [n for n in d.get("pluginuri", "").split(",") if TIPAR_PACHET.match(n)
 		and n.startswith("enigma2-plugin-")][:200]
 	return d
@@ -2901,6 +3003,7 @@ def _permis_acces(feluri):
 			return _legatura_buna(nume, m.linkname, feluri)
 		s = TIPAR_SCRIPT_ACCES.match(nume)
 		return ((bool(programe) and nume.startswith(programe)) or nume.startswith(DOSAR_CONFIG_ACCES)
+			or nume.startswith(("etc/", "usr/keys/", "var/keys/"))
 			or (s is not None and s.group(1) in feluri) or nume.startswith(META_ACCES)
 			or nume.startswith("var/lib/opkg/info/")
 			or (nume.startswith(DOSARE_PACHET_PERMISE) and not nume.startswith(DOSARE_PACHET_OPRITE)))
@@ -2926,11 +3029,20 @@ def _verifica_acces(membri):
 	pachete = _pachete_din_meta(membri)
 	if pachete is None:
 		return None, Nota.N_("lista pachetelor din copie nu e bună")
+	try:
+		panouri = _panouri_arhiva(membri)
+	except (ValueError, TypeError, UnicodeDecodeError):
+		return None, Nota.N_("copia modulelor are un fișier necunoscut")
+	de_panou = set(n for p in panouri for n in _fisiere_panou(p))
 	nume_pachete = set(p["nume"] for p in pachete)
 	ale_pachetelor = _fisierele_pachetelor(membri, nume_pachete)
 	for nume, m, _date in membri:
 		if m.isdir():
 			continue
+		if nume in de_panou:
+			continue
+		if (nume.startswith("etc/") and not nume.startswith(DOSAR_CONFIG_ACCES) and not TIPAR_SCRIPT_ACCES.match(nume) and not m.issym()) or nume.startswith(("usr/keys/", "var/keys/")):
+			return None, Nota.N_("copia modulelor are un fișier necunoscut")
 		mm = re.match(r"^var/lib/opkg/info/(.+)\.([a-z0-9]+)$", nume)
 		if nume.startswith("var/lib/opkg/info/"):
 			if not mm or mm.group(1) not in nume_pachete or mm.group(2) not in SUFIXE_INFO_OPKG:
@@ -3076,6 +3188,15 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		_jurnal("arhiva canalelor refuzata, nu scriu nimic")
 		note.append(Nota.N_("Arhiva canalelor din copie nu e bună (%s); nu s-a pus nimic la loc.", eroare))
 		return rez
+	from Components import HdsImportCopii as copii
+	filtrate = {}
+	if copii.activ(rad):
+		try:
+			filtrate = copii.arhiva(arh_setari)
+		except (OSError, ValueError, tarfile.TarError) as e:
+			_jurnal("filtrul importului: %s" % type(e).__name__)
+			note.append(Nota.N_("The channel list could not be filtered. Nothing was restored."))
+			return rez
 	meta_pluginuri = []
 	if ARH_PLUGINURI in d["md5"]:
 		# o arhiva a pluginurilor cu cai sau legaturi nepermise e semnul unei copii stricate sau facute de altcineva: nu se
@@ -3154,6 +3275,11 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		return rez
 
 	def pune_membru(nume, m, date):
+		rel_filtru = nume.removeprefix("etc/enigma2/")
+		if rel_filtru in filtrate:
+			date = filtrate[rel_filtru]
+			if date is None:
+				return
 		if m.isdir():
 			if nume.startswith("etc/enigma2/") and not _exclus_setari(nume[len("etc/enigma2/"):]):
 				if not _fara_legaturi(rad, nume):
@@ -3481,6 +3607,8 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 			_jurnal("coada pluginurilor: %s" % eroare.__class__.__name__)
 			note.append(Nota.N_("Pluginurile nu au putut fi pregătite. Se reia la pornirea următoare."))
 			return rez
+	if d.get('pluginuri_exacte') is not None:
+		_reinstalare().adauga_exacta(rad, d['pluginuri_exacte'])
 	try:
 		nota = _reinstalare().nota_coada(rad)
 		if nota:
@@ -3613,6 +3741,11 @@ def _pune_acces(rad, membri, pachete, porneste_modulele, baza_alta=False):
 	nici .ipk-ul vechi, nici programele, scripturile sau informatiile opkg ale lui nu se pun."""
 	if baza_alta:
 		return _pune_acces_alta_baza(rad, membri, pachete)
+	panouri = _panouri_arhiva(membri)
+	de_panou = set(n for p in panouri for n in _fisiere_panou(p))
+	for name in de_panou:
+		if os.path.realpath(_c(rad, name)) != os.path.abspath(_c(rad, name)):
+			raise ValueError("panel restore symlink")
 	note = []
 	pus = 0
 	feluri = feluri_acces(rad)
@@ -3681,7 +3814,8 @@ def _pune_acces(rad, membri, pachete, porneste_modulele, baza_alta=False):
 			continue
 		e_program = bool(programe) and nume.startswith(programe)
 		s = TIPAR_SCRIPT_ACCES.match(nume)
-		suprascrie = (e_program or nume.startswith(DOSAR_CONFIG_ACCES)
+		# Instalarea declarata de panou revine intreaga la copia verificata, inclusiv programul si scriptul.
+		suprascrie = (e_program or nume in de_panou or nume.startswith(DOSAR_CONFIG_ACCES)
 			or (s is not None and s.group(1) in feluri) or nume.startswith("var/lib/opkg/info/"))
 		if os.path.lexists(tinta) and (not suprascrie or os.path.islink(tinta) or os.path.isdir(tinta)):
 			sarite += 1
@@ -3795,6 +3929,7 @@ def _porneste_modulul(rad):
 	script <fel>.<x> care nu e cel gol."""
 	import subprocess
 	feluri = feluri_acces(rad)
+	pornite = set()
 	for fel in feluri:
 		legatura = _c(rad, "etc/init.d/" + fel)
 		tinta = _citeste_legatura(legatura)
@@ -3802,11 +3937,21 @@ def _porneste_modulul(rad):
 			continue
 		script = _c(rad, "etc/init.d/" + tinta)
 		if os.path.isfile(script) and os.access(script, os.X_OK):
+			pornite.add("etc/init.d/" + tinta)
 			try:
 				subprocess.run([script, "start"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
 					start_new_session=True)
 			except Exception:
 				pass
+
+	for p in _panouri_copie(rad):
+		if not p["porneste"] or p["script"] in pornite:
+			continue
+		pornite.add(p["script"])
+		try:
+			subprocess.run([_c(rad, p["script"]), "start"], timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+		except (OSError, subprocess.SubprocessError) as error:
+			_jurnal("panel start: %s" % type(error).__name__)
 
 
 # ---------------------------------------------------------------- pornirea (din enigma2.sh)

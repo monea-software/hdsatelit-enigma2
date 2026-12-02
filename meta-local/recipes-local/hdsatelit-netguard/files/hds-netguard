@@ -50,6 +50,18 @@ has_blackhole() {
     return 1
 }
 
+# Ask the kernel in this process's namespace as well: a policy rule can bypass the main table.
+effective_blackhole() {
+    has_blackhole "$1" || return 1
+    guard_answer=$(LC_ALL=C "$IP" -4 route get "$1" 2>&1)
+    guard_rc=$?
+    [ "$guard_rc" -eq 2 ] || return 1
+    case "$guard_answer" in
+        *"RTNETLINK answers: Invalid argument"*) return 0 ;;
+    esac
+    return 1
+}
+
 case "$1" in
     start|"")
         bad=""
@@ -72,10 +84,10 @@ case "$1" in
     status)
         rc=0
         for a in $GUARD_IPS; do
-            if has_blackhole "$a"; then
-                echo "blackhole $a: pusa"
+            if effective_blackhole "$a"; then
+                echo "blackhole $a: pusa [kernel-route-lookup]"
             else
-                echo "blackhole $a: LIPSESTE"
+                echo "blackhole $a: LIPSESTE SAU NU ESTE EFECTIVA"
                 rc=1
             fi
         done

@@ -14,7 +14,7 @@ from Tools.BoundFunction import boundFunction
 from enigma import eServiceCenter, eTimer, eServiceReference
 from operator import itemgetter
 # HDSatelit: regulile ecranului (ce randuri se vad, cand cere PIN-ul, cand lipseste un PIN) stau in
-# Components/HdsControlParental.py, aceleasi pentru acest ecran si pentru pagina web /control-parental
+# Components/HdsControlParental.py, aceleasi pentru acest ecran si pentru pagina web /parental-control
 # (Plugins/Extensions/HdsWebControl/parental_web.py).
 from Components import HdsControlParental
 
@@ -332,7 +332,7 @@ class ParentalControlBouquetEditor(Screen):
 		list = serviceHandler.list(bouquetroot)
 		if list is not None:
 			self.bouquetlist = list.getContent("CN", True)
-		# 0.7.5: si grupele canalelor de internet (HdsControlParental.grupeIptv), ca in pagina web /control-parental
+		# 0.7.5: si grupele canalelor de internet (HdsControlParental.grupeIptv), ca in pagina web /parental-control
 		vazute = set(x[0] for x in self.bouquetlist or ())
 		self.bouquetlist = [tuple(x) for x in (self.bouquetlist or ())]
 		self.bouquetlist += [g for g in HdsControlParental.grupeIptv() if g[0] not in vazute]

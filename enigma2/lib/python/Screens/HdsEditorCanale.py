@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Editorul de canale pe televizor: buchetele si canalele lor, cu telecomanda, cu mouse-ul si cu tastatura puse in
 receptor. Doar in imaginea HDSatelit. Datele, operatiile, anularea, salvarea si copia de siguranta sunt ale partii
-comune (Components/HdsEditorCanale*.py, aceleasi ca in pagina web /editor-canale), prin Screens/HdsEditorCanaleLegatura.py;
+comune (Components/HdsEditorCanale*.py, aceleasi ca in pagina web /channel-editor), prin Screens/HdsEditorCanaleLegatura.py;
 logica modurilor si a tastelor, fara enigma, e in Screens/HdsEditorCanaleLogica.py.
 
 Ecranul: doua coloane, SURSA (stanga: toate canalele, satelitii, furnizorii, cautarea cu filtrele bazei noastre) si
@@ -882,6 +882,10 @@ class HdsEditorCanale(Screen, HelpableScreen):
 
 	def _laInchidere(self):
 		self.inchis = True
+		variante = getattr(self, '_varianteCitire', None)
+		if variante is not None:
+			variante[1].opreste()
+			self._varianteCitire = None
 		self.ceasCifre.stop()
 		self.ceasMesaj.stop()
 		self.ceasPornire.stop()
@@ -1025,11 +1029,11 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		if self.sursaDosar is not None:
 			canale = self._dinDosar(self.sursaDosar[0], self.sursaDosar[1])
 			if self.sursaDosar[0] in ('satelit', 'furnizor'):
-				canale = self._faraVariante(canale)
+				canale = self._faraVarianteAmanat(canale)
 		elif self.sursaFel == 'cautare':
 			canale = self._cautare()
 		else:
-			canale = self._faraVariante(s.toate(self.radio))
+			canale = self._faraVarianteAmanat()
 		return [('canal', c, False) for c in canale]
 
 	def _faraVariante(self, canale):
@@ -1064,6 +1068,60 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		for alte in self.varianteSursa.values():
 			alte.sort(key=lambda c: locuri[_g(c, 'cheie')][1])
 		return rez
+
+	def _faraVarianteAmanat(self, canale=None):
+		s = self.s
+		try:
+			from Components import HdsVarianteCanal as V
+			cheie = (s.versiune(), V.stare().versiune)
+			locuri = getattr(self, '_locuriVariante', None)
+			if locuri is None or locuri[0] != cheie:
+				self._pregatesteVariante(cheie, V)
+				return s.toate(self.radio) if canale is None else canale
+		except Exception as e:
+			_jurnal('pregatirea variantelor: %s' % e)
+			return s.toate(self.radio) if canale is None else canale
+		return self._faraVariante(s.toate(self.radio)) if canale is None else self._faraVariante(canale)
+
+	def _pregatesteVariante(self, cheie, V):
+		from Components import HdsEditorCanale as E
+		vechi = getattr(self, '_varianteCitire', None)
+		if vechi is not None:
+			if vechi[0] == cheie:
+				return
+			vechi[1].opreste()
+		sesiune = self.s
+		asteptat = [cheie]
+		def verifica():
+			if self.inchis or self.s is not sesiune:
+				raise RuntimeError('editor inchis')
+			sesiune._verifica()
+			if (sesiune.versiune(), V.stare().versiune) != asteptat[0]:
+				raise RuntimeError('lista schimbata')
+		def citeste():
+			# Prima citire a alegerilor creste versiunea chiar si fara fisier pe disc.
+			V.stare()._asigura()
+			asteptat[0] = (sesiune.versiune(), V.stare().versiune)
+			canale = yield from sesiune.toate_pasi(None)
+			return (yield from V.locuri_din_canale_pasi(canale))
+		def gata(locuri):
+			self._varianteCitire = None
+			self._locuriVariante = (asteptat[0], locuri)
+			# Selectia facuta intre pasi ramane pe canal sau pe reprezentantul grupei lui.
+			r = self._curent(L.SURSA)
+			ales = locuri.get(_g(r[1], 'cheie')) if r is not None and r[0] == 'canal' else None
+			self._incarcaSursa()
+			if ales is not None:
+				for fel, canal, _luat in self.randuri[L.SURSA]:
+					x = locuri.get(_g(canal, 'cheie')) if fel == 'canal' else None
+					if x is not None and x[0] == ales[0]:
+						self._laCheie(L.SURSA, _g(canal, 'ref'))
+						break
+		def eroare(e):
+			self._varianteCitire = None
+			if not self.inchis and self.s is sesiune:
+				_jurnal('citirea variantelor: %s' % e)
+		self._varianteCitire = (cheie, E.CitirePasi(citeste(), gata, eroare, verifica))
 
 	def _alteVariante(self, a=None):
 		"""MENU pe un canal al sursei: celelalte variante ale lui; cea aleasa intra in buchet ca OK pe rand."""
@@ -1651,6 +1709,8 @@ class HdsEditorCanale(Screen, HelpableScreen):
 		return u' · '.join(parti)
 
 	def _capBuchet(self):
+		if self.s is None:
+			return _("Loading bouquets...")
 		if self._laRadacina():
 			n = len(self.baza)
 			return u' · '.join((_('BUCHETELE'), _('Radio') if self.radio else 'TV',

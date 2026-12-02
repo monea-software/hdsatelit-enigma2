@@ -376,6 +376,7 @@ class RecordTimerEntry(timer.TimerEntry, object):
 			return True
 		loc = os.path.dirname(self.Filename) or "/"
 		bun, motiv = HdsStocare.verificaDisc(loc)
+		self.hdsMotivDisc = motiv
 		self.hdsFaraDisc = not bun
 		if bun:
 			self.hdsFaraDiscAratat = False
@@ -578,7 +579,7 @@ class RecordTimerEntry(timer.TimerEntry, object):
 
 	def failureCB(self, answer):
 		if answer == True:
-			self.log(13, "ok, zapped away")
+			self.log(9, "ok, zapped away")
 			#NavigationInstance.instance.stopUserServices()
 			NavigationInstance.instance.playService(self.service_ref.ref)
 			hdsTineMinte(self.service_ref.ref)

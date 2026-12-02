@@ -127,6 +127,8 @@ CALE_TUN = "/dev/net/tun"
 
 PROGRAM_OPENVPN = "/usr/sbin/openvpn"
 PROGRAM_WG = "/usr/bin/wg"
+PROGRAM_AWG = "/usr/bin/awg"
+PROGRAM_AWG_GO = "/usr/bin/amneziawg-go"
 PROGRAM_IP = "/sbin/ip"
 PROGRAM_OPKG = "/usr/bin/opkg"
 PROGRAM_MODPROBE = "/sbin/modprobe"
@@ -178,18 +180,18 @@ UA = "hdsatelit-receptor/1"
 # furnizorii cu fisiere OpenVPN si nume si parola (HMA, cei cu configurare oficiala pentru routere, oricare altul) si
 # WireGuard; textele de ajutor spun de unde ia omul datele (cercetarea: vpn/cercetare-logare-furnizori.md)
 # pia si mullvad: grupurile serverelor puse de HdsVpnFurnizori (furnizorii fara fisiere, cu contul si tara)
-FURNIZORI = ("hma", "nordvpn", "surfshark", "protonvpn", "pia", "openvpn", "wireguard", "mullvad", "ikev2", "openconnect",
+FURNIZORI = ("hma", "nordvpn", "surfshark", "protonvpn", "pia", "openvpn", "wireguard", "amneziawg", "warp", "mullvad", "ikev2", "openconnect",
 	"shadowsocks", "l2tp")
 FURNIZORI_SERVICIU = ("nordvpn", "surfshark", "protonvpn")
 MODURI = ("navigator", "tot", "ales")
 # felurile de VPN; fiecare grup (furnizor) are unul sau mai multe (primul e cel implicit)
-FELURI = ("openvpn", "wireguard", "ikev2", "openconnect", "shadowsocks", "l2tp")
-FELURI_FISIER = ("openvpn", "wireguard")
+FELURI = ("openvpn", "wireguard", "amneziawg", "ikev2", "openconnect", "shadowsocks", "l2tp")
+FELURI_FISIER = ("openvpn", "wireguard", "amneziawg")
 _FELURI_GRUP = {"hma": ("openvpn",), "nordvpn": ("openvpn",), "surfshark": ("openvpn",), "protonvpn": ("openvpn",),
-	"pia": ("openvpn",), "openvpn": ("openvpn",), "wireguard": ("wireguard",), "mullvad": ("wireguard",), "ikev2": ("ikev2",), "openconnect": ("openconnect",),
+	"pia": ("openvpn",), "openvpn": ("openvpn",), "wireguard": ("wireguard",), "amneziawg": ("amneziawg",), "warp": ("wireguard",), "mullvad": ("wireguard",), "ikev2": ("ikev2",), "openconnect": ("openconnect",),
 	"shadowsocks": ("shadowsocks",), "l2tp": ("l2tp",)}
 # grupul fiecarui fel cand fisierul adaugat nu se potriveste cu furnizorul ales
-GRUP_FEL = {"openvpn": "openvpn", "wireguard": "wireguard", "ikev2": "ikev2", "openconnect": "openconnect",
+GRUP_FEL = {"openvpn": "openvpn", "wireguard": "wireguard", "amneziawg": "amneziawg", "ikev2": "ikev2", "openconnect": "openconnect",
 	"shadowsocks": "shadowsocks", "l2tp": "l2tp"}
 # grupurile puse de alte module (HdsVpnFurnizori): cheie -> {"feluri", "text", "cum"}
 _GRUPURI_ADAUGATE = {}
@@ -457,7 +459,9 @@ def programe():
 	"""Felurile de VPN care pot porni acum (programele puse si nucleul in stare)."""
 	tun = areTun()
 	return {"openvpn": _executabil(PROGRAM_OPENVPN) and tun,
+		"warp": _executabil("/usr/bin/wgcf") and _executabil(PROGRAM_WG) and (areWireguardInNucleu() or _modulPeDisc("wireguard")),
 		"wireguard": _executabil(PROGRAM_WG) and (areWireguardInNucleu() or _modulPeDisc("wireguard")),
+		"amneziawg": _executabil(PROGRAM_AWG) and _executabil(PROGRAM_AWG_GO) and tun,
 		"openconnect": bool(_program("openconnect")) and tun,
 		"ikev2": bool(_program("charon") and _program("swanctl")) and tun,
 		"shadowsocks": bool(_program("ss-local") and _program("tun2socks")) and tun,
@@ -553,6 +557,10 @@ def pachete(fel):
 	WireGuard modulul era numai o recomandare a lui wireguard-tools)."""
 	# hds-vpn-nucleu-tun/-ipsec/-ppp: pachetele-umbrela ale stratului VPN, facute pe fiecare masina din .config-ul
 	# nucleului ei (aduc numai modulele care lipsesc; goale unde totul e in nucleu, ca tun pe SF8008)
+	if fel == "warp":
+		return ["wgcf"] + pachete("wireguard")
+	if fel == "amneziawg":
+		return ["amneziawg-tools", "amneziawg-go", "hds-vpn-nucleu-tun"]
 	if fel == "wireguard":
 		return ["wireguard-tools"] + ([_modulPachet("wireguard")] if wireguardIndisponibil() else [])
 	if fel == "openconnect":
@@ -1120,6 +1128,8 @@ def textSetconf(analiza, endpointuri):
 	r = ["[Interface]", "PrivateKey = %s" % analiza["cheie_privata"]] if analiza.get("cheie_privata") else ["[Interface]"]
 	if analiza.get("port"):
 		r.append("ListenPort = %s" % analiza["port"])
+	for key, value in (analiza.get("amneziawg") or {}).items():
+		r.append("%s = %s" % (key, value))
 	for p in analiza["peers"]:
 		r += ["", "[Peer]", "PublicKey = %s" % p["cheie"]]
 		if p.get("psk"):
@@ -1431,6 +1441,10 @@ def _refaProfil(lista, id_p, a):
 	return True
 
 
+def _areAmnezia(text):
+	return bool(re.search(r"(?im)^\s*(?:Jc|Jmin|Jmax|[SH][1-4]|I[1-5]|HeaderProtectionKey|ContentPaddingAddition|RandomTrailers|DisableCookies|RekeyAfterTime|RekeyTimeout|RejectAfterTime|KeepaliveTimeout|MaxHandshakeAttempts)\s*=", text or ""))
+
+
 def importa(fisiere, grup):
 	"""Importa fisierele (lista de (nume, octeti)): .ovpn, .conf, .zip si fisierele de alaturi (.crt, .key, .pem...).
 	(reusit, mesaj, {"adaugate", "la_fel", "refuzate", "motive"})."""
@@ -1467,12 +1481,19 @@ def importa(fisiere, grup):
 	feluri = feluriGrup(grup)
 	for nume, text in principale[:MAX_MEMBRI]:
 		este_wg = "[interface]" in text.lower()
-		if ("wireguard" if este_wg else "openvpn") not in feluri:
+		este_awg = este_wg and (grup == "amneziawg" or _areAmnezia(text))
+		fel_fisier = "amneziawg" if este_awg else "wireguard" if este_wg else "openvpn"
+		if fel_fisier not in feluri:
 			refuzate += 1
-			motive.append(_("%s: e un fișier WireGuard; alege furnizorul WireGuard.") % _numeCurat(nume) if este_wg else
+			motive.append(_("%s: this is an AmneziaWG profile; select AmneziaWG.") % _numeCurat(nume) if este_awg else
+				_("%s: e un fișier WireGuard; alege furnizorul WireGuard.") % _numeCurat(nume) if este_wg else
 				_("%s: e un fișier OpenVPN; alege un furnizor cu fișiere OpenVPN.") % _numeCurat(nume))
 			continue
-		a = analizeazaWg(text, nume) if este_wg else analizeazaOvpn(text, alaturi, nume)
+		if este_awg:
+			from Components import HdsAmneziaWG
+			a = HdsAmneziaWG.analyze(text, nume)
+		else:
+			a = analizeazaWg(text, nume) if este_wg else analizeazaOvpn(text, alaturi, nume)
 		if not a["ok"]:
 			refuzate += 1
 			motive.append("%s: %s" % (_numeCurat(nume), a["greseli"][0]))
@@ -1497,7 +1518,7 @@ def importa(fisiere, grup):
 		while titlu in titluri:
 			titlu = "%s %d" % (baza, k)
 			k += 1
-		p = {"id": id_p, "titlu": titlu, "fel": "wireguard" if este_wg else "openvpn", "grup": grup,
+		p = {"id": id_p, "titlu": titlu, "fel": fel_fisier, "grup": grup,
 			"fisier": "%s.%s" % (id_p, "conf" if este_wg else "ovpn"), "nume_fisier": _numeCurat(nume),
 			"gazde": ["%s:%s" % (r[0], r[1]) for r in a["remote"]][:16], "proto": a.get("proto", "udp"),
 			"remote": [list(r) for r in a["remote"]][:16],
@@ -1618,6 +1639,9 @@ def recunoaste(text, nume=""):
 	n = (nume or "").lower()
 	if not t:
 		return ""
+	if "[interface]" in t.lower():
+		if _areAmnezia(t):
+			return "amneziawg"
 	if re.match(r"(?i)^ss://", t):
 		return "shadowsocks"
 	if n.endswith(".mobileconfig") or "<plist" in t[:65536]:
@@ -2525,7 +2549,7 @@ def adaugaDePeStick(grup=None):
 # ---------------------------------------------------------------- setarile si contul
 
 SETARI_IMPLICITE = {"furnizor": "hma", "profil": "", "mod": "navigator", "oprire_totala": False, "la_pornire": False,
-	"pornit": False, "iptv": True, "adrese": [], "iconita_bara": False}
+	"pornit": False, "iptv": True, "adrese": [], "iconita_bara": False, "favorite": [], "recomandate": False, "pastreaza_tunel": False}
 _ICONITA_BARA = False
 # Bars that show the VPN badge register a callback here; it is called on the main loop when the option changes.
 _OBSERVATORI_ICONITA = []
@@ -2580,11 +2604,13 @@ def setari():
 		s["profil"] = date["profil"]
 	if date.get("mod") in MODURI:
 		s["mod"] = date["mod"]
-	for k in ("oprire_totala", "la_pornire", "pornit", "iptv", "iconita_bara"):
+	for k in ("oprire_totala", "la_pornire", "pornit", "iptv", "iconita_bara", "recomandate", "pastreaza_tunel"):
 		if isinstance(date.get(k), bool):
 			s[k] = date[k]
 	if isinstance(date.get("adrese"), list):
 		s["adrese"] = [a for a in date["adrese"] if isinstance(a, str) and adresaBuna(a)][:MAX_ADRESE]
+	if isinstance(date.get("favorite"), list):
+		s["favorite"] = list(dict.fromkeys(x for x in date["favorite"] if isinstance(x, str) and re.fullmatch(r"[0-9a-f]{12}", x)))[:MAX_MEMBRI]
 	return s
 
 
@@ -3022,12 +3048,12 @@ def _stareOpenvpn(timeout):
 	return "", ""
 
 
-def strangereMana(nume=INTERFATA_WG, netns=False):
+def strangereMana(nume=INTERFATA_WG, netns=False, amnezia=False):
 	"""Secunde de la ultima strangere de mana WireGuard (cea mai noua), None daca nu a fost. Numai
 	`wg show <if> latest-handshakes` (niciodata showconf sau dump, care au cheia privata); cu 
 etns, in NETNS."""
 	pre = [PROGRAM_IP, "netns", "exec", NETNS] if netns else []
-	cod, text = _ruleaza(pre + [PROGRAM_WG, "show", nume, "latest-handshakes"], 10)
+	cod, text = _ruleaza(pre + [PROGRAM_AWG if amnezia else PROGRAM_WG, "show", nume, "latest-handshakes"], 10)
 	if cod != 0:
 		return None
 	cel_mai_nou = 0
@@ -3230,6 +3256,10 @@ def _pornesteAcum():
 			reusit, mesaj = _pornesteOpenvpn(p, servere, navigator)
 		elif fel == "wireguard":
 			reusit, mesaj = _pornesteWg(p, servere, plan)
+		elif fel == "amneziawg":
+			reusit, mesaj = _pornesteWg(p, servere, plan, amnezia=True)
+			if not reusit:
+				_opresteProces("amneziawg-go")
 		else:
 			reusit, mesaj = {"openconnect": _pornesteOpenconnect, "shadowsocks": _pornesteSs, "ikev2": _pornesteIkev2,
 				"l2tp": _pornesteL2tp}[fel](p, servere, plan)
@@ -3276,8 +3306,12 @@ def _pornesteOpenvpn(p, servere, netns=False):
 	return True, _("Se conectează încă la %s.") % p["titlu"]
 
 
-def _pornesteWg(p, servere, plan):
-	a = analizeazaWg(textProfil(p))
+def _pornesteWg(p, servere, plan, amnezia=False):
+	if amnezia:
+		from Components import HdsAmneziaWG
+		a = HdsAmneziaWG.analyze(textProfil(p))
+	else:
+		a = analizeazaWg(textProfil(p))
 	if not a["ok"]:
 		return False, a["greseli"][0]
 	a["cheie_privata"] = cheiePrivataWg(textProfil(p))
@@ -3295,7 +3329,7 @@ def _pornesteWg(p, servere, plan):
 		endpointuri[(g, pt)] = ips[0]
 	navigator = plan["mod"] == "navigator"
 	incarcare = (0, "")
-	if not areWireguardInNucleu():
+	if not amnezia and not areWireguardInNucleu():
 		# modulul din feed (kernel-module-wireguard-<nucleu>) nu se incarca singur pe toate imaginile
 		incarcare = _ruleaza([PROGRAM_MODPROBE, "wireguard"], 20)
 		if incarcare[0] != 0:
@@ -3305,8 +3339,10 @@ def _pornesteWg(p, servere, plan):
 	if navigator:
 		_ip("-n", NETNS, "link", "del", INTERFATA_WG)
 	# interfata se face in namespace-ul de baza: acolo ramane socketul UDP (legatura criptata iese pe placa de retea)
-	cod, text = _ip("link", "add", "dev", INTERFATA_WG, "type", "wireguard")
+	cod, text = HdsAmneziaWG.startInterface() if amnezia else _ip("link", "add", "dev", INTERFATA_WG, "type", "wireguard")
 	if cod != 0:
+		if amnezia:
+			return False, text
 		# H51 (16.11.2026, LinuxSat 164155 #970748, AX HD51): cand modulul nu s-a incarcat, ip spune numai "Operation not
 		# supported"; motivul adevarat (modulul refuzat de nucleu, o dependinta lipsa) e in raspunsul lui modprobe
 		randuri = [r.strip() for r in (incarcare[1] or "").splitlines() if r.strip()]
@@ -3315,11 +3351,13 @@ def _pornesteWg(p, servere, plan):
 		return False, _("Nucleul nu a făcut interfața WireGuard: %s") % motiv
 	_scrieAtomic(CALE_WG_CONF, textSetconf(a, endpointuri), 0o600)
 	try:
-		cod, text = _ruleaza([PROGRAM_WG, "setconf", INTERFATA_WG, _cale(CALE_WG_CONF)])
+		cod, text = _ruleaza([PROGRAM_AWG if amnezia else PROGRAM_WG, "setconf", INTERFATA_WG, _cale(CALE_WG_CONF)])
 	finally:
 		_sterge(CALE_WG_CONF)
 	if cod != 0:
 		_ip("link", "del", INTERFATA_WG)
+		if amnezia:
+			return False, _("AmneziaWG rejected the configuration. Check the server parameters.")
 		return False, _("WireGuard nu a primit fișierul: %s") % ascunde(text.strip())[:80]
 	if navigator:
 		retele = [] if a["plin"] else [r for x in a["peers"] for r in x["permise"] if ":" not in r]
@@ -3330,7 +3368,7 @@ def _pornesteWg(p, servere, plan):
 			return False, _("Nucleul nu a făcut interfața WireGuard: %s") % NETNS
 		dns = a["dns"] or list(DNS_REZERVA)
 		scrieDnsNetns(dns)
-		_scrieAtomic(CALE_SUS, json.dumps({"fel": "wireguard", "dev": INTERFATA_WG, "dns": dns, "retele": retele,
+		_scrieAtomic(CALE_SUS, json.dumps({"fel": "amneziawg" if amnezia else "wireguard", "dev": INTERFATA_WG, "dns": dns, "retele": retele,
 			"netns": True, "cand": int(time.time())}), 0o600)
 		_initiazaWg(a, True)
 		return True, _("Pornit spre %s.") % p["titlu"]
@@ -3357,7 +3395,7 @@ def _pornesteWg(p, servere, plan):
 		return False, _("Rețeaua WireGuard nu a fost configurată complet. Vezi jurnalul VPN.")
 	if a["plin"] and plan["mod"] == "tot":
 		aplicaDns(dns)
-	_scrieAtomic(CALE_SUS, json.dumps({"fel": "wireguard", "dev": INTERFATA_WG, "dns": dns, "retele": retele,
+	_scrieAtomic(CALE_SUS, json.dumps({"fel": "amneziawg" if amnezia else "wireguard", "dev": INTERFATA_WG, "dns": dns, "retele": retele,
 		"cand": int(time.time())}), 0o600)
 	_initiazaWg(a, False)
 	return True, _("Pornit spre %s.") % p["titlu"]
@@ -3459,10 +3497,12 @@ def _susNetns(dev, mediu):
 
 # ce scrie in linia de comanda a fiecarui program (pid-ul din fisier e al lui numai daca are semnul)
 SEMNE_PROCES = {"openconnect": "--interface=" + INTERFATA_OC, "charon": "charon",
+	"amneziawg-go": "amneziawg-go",
 	"ss-local": DOSAR_RULARE + "/ss.json", "tun2socks": DOSAR_RULARE + "/tun2socks.yml",
 	"xl2tpd": DOSAR_RULARE + "/xl2tpd.conf"}
 # programele fiecarui fel, in ordinea opririi (charon la urma)
 PROCESE_FEL = {"openconnect": ("openconnect",), "shadowsocks": ("tun2socks", "ss-local"), "ikev2": ("charon",),
+	"amneziawg": ("amneziawg-go",),
 	"l2tp": ("xl2tpd", "charon")}
 # fisierele cu secrete din DOSAR_RULARE, sterse la oprire (si dupa folosire, unde se poate)
 FISIERE_SECRETE_RULARE = ("ss.json", "swanctl/swanctl.conf", "ppp.opt")
@@ -3573,7 +3613,7 @@ def _opresteProces(nume):
 
 
 def _opresteProtocoale():
-	for fel in ("openconnect", "shadowsocks", "l2tp", "ikev2"):
+	for fel in ("openconnect", "shadowsocks", "l2tp", "ikev2", "amneziawg"):
 		for nume in PROCESE_FEL[fel]:
 			if procesViu(nume) or os.path.exists(_cale(_calePid(nume))):
 				_opresteProces(nume)
@@ -4303,14 +4343,15 @@ def _citesteLegatura():
 	if interfataExista(INTERFATA_WG) or in_ns:
 		# WireGuard nu are o legatura: serverul a raspuns daca a fost o strangere de mana (se reface numai cand trece
 		# ceva prin tunel, deci una veche nu inseamna cadere)
-		v = strangereMana(netns=in_ns)
-		conectat = v is not None and sus.get("fel") == "wireguard"
+		fel_wg = "amneziawg" if (sus.get("fel") or _citestePlan().get("fel")) == "amneziawg" else "wireguard"
+		v = strangereMana(netns=in_ns, amnezia=True) if fel_wg == "amneziawg" else strangereMana(netns=in_ns)
+		conectat = v is not None and sus.get("fel") == fel_wg
 		_STARE.update(legatura="CONNECTED" if conectat else "WAIT", adresa_tunel="")
-		return "wireguard", conectat, True
+		return fel_wg, conectat, True
 	fel = felViu()
 	if fel:
 		# programele merg; legatura e gata cand scriptul lor a scris sus.json (la IPsec si cat charon o are stabilita)
-		conectat = sus.get("fel") == fel and (fel not in ("ikev2", "l2tp") or _STARE.get("sa_ok", True))
+		conectat = fel != "amneziawg" and sus.get("fel") == fel and (fel not in ("ikev2", "l2tp") or _STARE.get("sa_ok", True))
 		_STARE.update(legatura="CONNECTED" if conectat else "WAIT", adresa_tunel=sus.get("ip_local", "") if conectat
 			else "")
 		return fel, conectat, True
@@ -4352,7 +4393,7 @@ def pasPaza(acum=None, greu=True):
 		# A user job may have replaced the client while this guard was waiting for the lock.
 		if LUCRARI.stare()["lucreaza"] or not setari()["pornit"]:
 			return
-		if viu and not conectat and fel == "wireguard" and _STARE["neconectat_de"] and \
+		if viu and not conectat and fel in ("wireguard", "amneziawg") and _STARE["neconectat_de"] and \
 				acum - _STARE["neconectat_de"] >= TIMP_CONECTARE_S:
 			if _citestePlan() != plan:
 				return
@@ -4360,12 +4401,14 @@ def pasPaza(acum=None, greu=True):
 			if confirmare[1]:
 				_STARE.update(eroare="", eroare_cont=False, neconectat_de=0, reporniri=0)
 				return
-			if confirmare != ("wireguard", False, True):
+			if confirmare != (fel, False, True):
 				return
 			# AS205 (tamiciav7): a "new" file from the same city had the same Endpoint; what works is the file of one server
 			# with its name kept (the server is read from the name, NWG1)
 			motiv = _("Serverul WireGuard nu răspunde. Ia de la furnizor fișierul unui server anume și lasă-i numele "
 				"cum vine (de pildă fr1258-nordvpn.conf).")
+			if fel == "amneziawg":
+				motiv = _("The AmneziaWG server did not confirm the connection. Check the server address, keys and matching obfuscation parameters.")
 			if _STARE["eroare"] != motiv:
 				jurnal("WireGuard: fara confirmare dupa %d s" % TIMP_CONECTARE_S)
 			_STARE.update(eroare=motiv, eroare_cont=False)
@@ -4685,6 +4728,24 @@ def schimba(**schimbari):
 	"""Schimba setarile din ecran sau din pagina: (reusit, mesaj, numarul lucrarii de repornire sau None). Cu VPN-ul
 	pornit, o schimbare a serverului, a modului, a opririi totale sau a adreselor il reporneste."""
 	s = setari()
+	if "masoara" in schimbari:
+		if len(schimbari) != 1:
+			return False, _("Choose one VPN action at a time."), None
+		numar = LUCRARI.porneste("servere", _masoaraServere)
+		if numar is None:
+			return False, _("Wait for the current VPN task to finish."), None
+		return True, _("Measuring VPN servers in the background..."), numar
+	if "favorit_curent" in schimbari:
+		p = profil(s["profil"])
+		if p is None:
+			return False, _("Choose a server first."), None
+		favorite = list(s["favorite"])
+		if schimbari.pop("favorit_curent"):
+			if p["id"] not in favorite:
+				favorite.append(p["id"])
+		elif p["id"] in favorite:
+			favorite.remove(p["id"])
+		schimbari["favorite"] = favorite[:MAX_MEMBRI]
 	if "furnizor" in schimbari and not grupCunoscut(schimbari["furnizor"]):
 		return False, _("Furnizorul nu este cunoscut."), None
 	if "mod" in schimbari and schimbari["mod"] not in MODURI:
@@ -4696,7 +4757,12 @@ def schimba(**schimbari):
 			return False, _("Serverul nu este al acestui furnizor."), None
 	if "adrese" in schimbari:
 		schimbari["adrese"] = [a for a in schimbari["adrese"] if adresaBuna(a)][:MAX_ADRESE]
-	for k in ("oprire_totala", "la_pornire", "iptv", "iconita_bara"):
+	if s["pornit"] and s["pastreaza_tunel"] and set(schimbari) == {"profil"} and schimbari["profil"] != s["profil"]:
+		numar = LUCRARI.porneste("servere", _schimbaEndpointWg, s["profil"], schimbari["profil"])
+		if numar is None:
+			return False, _("Wait for the current VPN task to finish."), None
+		return numar is not None, _("Checking the new WireGuard endpoint; the current tunnel is kept."), numar
+	for k in ("oprire_totala", "la_pornire", "iptv", "iconita_bara", "recomandate", "pastreaza_tunel"):
 		if k in schimbari:
 			schimbari[k] = bool(schimbari[k])
 	if s["pornit"] and "furnizor" in schimbari and schimbari["furnizor"] != s["furnizor"]:
@@ -4711,6 +4777,114 @@ def schimba(**schimbari):
 			return True, _("Setarea este salvată; se aplică la următoarea pornire a VPN-ului."), None
 		return True, _("Setarea este salvată; VPN-ul pornește din nou."), numar
 	return True, _("Setarea este salvată."), None
+
+
+def _schimbaEndpointWg(vechi_id, nou_id):
+	"""Endpoint roaming for one compatible WireGuard peer, with an explicit rollback."""
+	with _LACAT_RETEA:
+		s = setari()
+		plan = _citestePlan()
+		vechi, nou = profil(vechi_id), profil(nou_id)
+		refuz = _("These servers need a new tunnel. The current connection is kept. Turn off Keep the WireGuard tunnel to connect normally.")
+		if not s["pornit"] or s["profil"] != vechi_id or not vechi or not nou or vechi["fel"] != "wireguard" or nou["fel"] != "wireguard" or plan.get("profil") != vechi_id or _STARE.get("legatura") != "CONNECTED":
+			return False, refuz
+		a, b = analizeazaWg(textProfil(vechi)), analizeazaWg(textProfil(nou))
+		if not a["ok"] or not b["ok"] or len(a["peers"]) != 1 or len(b["peers"]) != 1:
+			return False, refuz
+		if any(a.get(k) != b.get(k) for k in ("adrese", "dns", "mtu", "plin")) or cheiePrivataWg(textProfil(vechi)) != cheiePrivataWg(textProfil(nou)):
+			return False, refuz
+		pa, pb = a["peers"][0], b["peers"][0]
+		if {k:v for k,v in pa.items() if k != "endpoint"} != {k:v for k,v in pb.items() if k != "endpoint"}:
+			return False, refuz
+		servere, _rele = _rezolvaServere(nou)
+		if not servere:
+			return False, _("The new server address could not be found. The current connection is kept.")
+		ip, port, _protocol = servere[0]
+		pre = [PROGRAM_IP, "netns", "exec", NETNS] if plan["mod"] == "navigator" else []
+		def wg(*args):
+			return _ruleaza(pre + [PROGRAM_WG] + list(args), 3)
+		cod, endpoints = wg("show", INTERFATA_WG, "endpoints")
+		endpoints = [r.split() for r in endpoints.splitlines()]
+		old = next((r[1] for r in endpoints if len(r) == 2 and r[0] == pa["cheie"]), "")
+		if cod or not re.fullmatch(r"[0-9.]+:[0-9]{1,5}", old):
+			return False, refuz
+		def primit():
+			cod, text = wg("show", INTERFATA_WG, "transfer")
+			for r in text.splitlines():
+				p = r.split()
+				if cod == 0 and len(p) == 3 and p[0] == pa["cheie"] and p[1].isdigit():
+					return int(p[1])
+			return None
+		inainte = primit()
+		if inainte is None:
+			return False, refuz
+		ruta_noua = plan["mod"] == "tot" and ip not in plan.get("servere", [])
+		if ruta_noua and _ip("-4", "rule", "add", "to", ip+"/32", "lookup", "main", "priority", PRIO_SERVER)[0]:
+			return False, _("The new server route could not be prepared. The current connection is kept.")
+		def scoate_ruta():
+			if ruta_noua:
+				_ip("-4", "rule", "del", "to", ip+"/32", "lookup", "main", "priority", PRIO_SERVER)
+		cod, _text = wg("set", INTERFATA_WG, "peer", pa["cheie"], "endpoint", "%s:%s" % (ip,port))
+		if cod:
+			scoate_ruta()
+			return False, _("The new endpoint was refused. The current connection is kept.")
+		try:
+			_initiazaWg(b, plan["mod"] == "navigator")
+			limita = time.monotonic() + 8
+			while time.monotonic() < limita:
+				rx = primit()
+				if rx is not None and rx > inainte:
+					nou_plan = dict(plan, profil=nou_id, servere=[ip], cand=int(time.time()))
+					_scrieAtomic(CALE_PLAN, json.dumps(nou_plan), 0o600)
+					salveazaSetari(profil=nou_id)
+					if plan["mod"] == "tot":
+						for vechi_ip in plan.get("servere", []):
+							if vechi_ip != ip:
+								_ip("-4", "rule", "del", "to", vechi_ip+"/32", "lookup", "main", "priority", PRIO_SERVER)
+					_STARE.update(ip=None, viteza=None)
+					return True, _("WireGuard endpoint changed without removing the tunnel.")
+				time.sleep(0.25)
+		finally:
+			if setari()["profil"] == vechi_id:
+				ret, _text = wg("set", INTERFATA_WG, "peer", pa["cheie"], "endpoint", old)
+				if ret:
+					_STARE["eroare"] = _("The previous WireGuard endpoint could not be restored. Restart the VPN.")
+				else:
+					scoate_ruta()
+				_scrieAtomic(CALE_PLAN, json.dumps(plan), 0o600)
+		return False, _STARE.get("eroare") or _("The new endpoint did not reply. The previous endpoint was restored.")
+
+
+def _masoaraServere():
+	from Components import HdsVpnSelectie as S
+	s = setari()
+	p = profil(s["profil"]) or {}
+	n = S.masoara(__import__(__name__, fromlist=["stare"]), profiluriGrup(s["furnizor"]), p.get("tara", ""))
+	return True, _("VPN server measurements updated: %d ping replies. Unavailable values remain blank.") % n
+
+
+def selectieServere(lista, s):
+	try:
+		from Components import HdsVpnSelectie as S
+		date, cand = S.citeste()
+		lista = S.ordoneaza(lista, s["favorite"], s["recomandate"], date)
+	except ImportError:
+		date, cand = {}, 0
+	rez = []
+	for p in lista:
+		d = date.get(p["id"], {})
+		eticheta = p["titlu"]
+		if p["id"] in s["favorite"]:
+			eticheta = "* " + eticheta
+		mesuri = []
+		if d.get("ms") is not None:
+			mesuri.append("%g ms" % d["ms"])
+		if d.get("load") is not None:
+			mesuri.append(_("Load: %d%%") % d["load"])
+		if mesuri:
+			eticheta += " (" + ", ".join(mesuri) + ")"
+		rez.append(dict(p, eticheta=eticheta, favorit=p["id"] in s["favorite"], masurare=dict(d), masurat=cand))
+	return rez
 
 
 # ---------------------------------------------------------------- instalarea programelor (feedul de extensii)
@@ -4840,7 +5014,7 @@ def _lacatViu(cale):
 
 def instaleaza(fel):
 	"""Instaleaza programele VPN din feedul de extensii al bazei. (reusit, mesaj)."""
-	if fel not in FELURI:
+	if fel not in FELURI and fel != "warp":
 		return False, _("Felul VPN-ului nu este cunoscut.")
 	poate, motiv = nucleuPoate(fel)
 	if not poate:
@@ -4883,7 +5057,7 @@ def instaleaza(fel):
 	except Exception:
 		pass
 	_MODULE_DISC.clear()
-	if fel != "wireguard":
+	if fel not in ("wireguard", "warp"):
 		incarcaTun()
 	elif not areWireguardInNucleu():
 		_ruleaza([PROGRAM_MODPROBE, "wireguard"], 20)
@@ -4892,7 +5066,7 @@ def instaleaza(fel):
 	# instalarea a cazut: feedul nu ramane in sursele lui opkg (altfel fiecare opkg update de dupa il cere iar)
 	if stergeConfExtensii():
 		jurnal("instalarea a cazut: %s scos din sursele opkg" % CALE_CONF_EXTENSII)
-	if fel == "wireguard" and wireguardIndisponibil():
+	if fel in ("wireguard", "warp") and wireguardIndisponibil():
 		# feedul nu are modulul nucleului acestui receptor
 		return False, _(TEXT_WG_INDISPONIBIL)
 	if cod == -2:
@@ -4992,7 +5166,7 @@ def feluriAdauga():
 def stare():
 	"""Tot ce arata ecranul si pagina web, fara secrete."""
 	s = setari()
-	lista = ordineServere(profiluriGrup(s["furnizor"]))
+	lista = selectieServere(ordineServere(profiluriGrup(s["furnizor"])), s)
 	p = profil(s["profil"])
 	if p is not None and p.get("grup") != s["furnizor"]:
 		p = None
@@ -5023,10 +5197,11 @@ def stare():
 		"furnizor": s["furnizor"], "fel": fel, "mod": mod if mod in moduri else moduri[0],
 		"oprire_totala": s["oprire_totala"], "la_pornire": s["la_pornire"], "pornit": s["pornit"], "iptv": s["iptv"],
 		"adrese": list(s["adrese"]), "iconita_bara": s["iconita_bara"],
+		"recomandate": s["recomandate"], "favorit_curent": bool(p and p["id"] in s["favorite"]), "pastreaza_tunel": s["pastreaza_tunel"],
 		"profil": ({"id": p["id"], "titlu": p["titlu"], "fel": p["fel"], "gazde": list(p.get("gazde") or []),
 			"plin": p.get("plin", True), "cere_cont": bool(p.get("cere_cont")), "tara": p.get("tara") or "",
 			"nume_tara": numeTara(p.get("tara"))} if p else None),
-		"profiluri": [{"id": x["id"], "titlu": x["titlu"], "tara": x.get("tara") or ""} for x in lista],
+		"profiluri": [{k: x.get(k) for k in ("id", "titlu", "tara", "eticheta", "favorit", "masurare", "masurat")} for x in lista],
 		"tari": tariServere(lista),
 		"viteza": dict(_STARE["viteza"]) if _STARE.get("viteza") else None,
 		"nr_profiluri": len(lista),
@@ -5056,7 +5231,7 @@ def stare():
 
 def textFel(fel):
 	"""Numele felului de VPN (nume proprii, aceleasi in toate limbile)."""
-	return {"openvpn": "OpenVPN", "wireguard": "WireGuard", "ikev2": "IKEv2/IPsec",
+	return {"openvpn": "OpenVPN", "wireguard": "WireGuard", "amneziawg": "AmneziaWG", "ikev2": "IKEv2/IPsec",
 		"openconnect": "OpenConnect (Cisco AnyConnect, GlobalProtect, Fortinet)", "shadowsocks": "Shadowsocks",
 		"l2tp": "L2TP/IPsec"}.get(fel, fel)
 
@@ -5068,6 +5243,8 @@ def textFurnizor(f):
 	return {"hma": _("HMA (HideMyAss), fișiere OpenVPN"), "nordvpn": _("NordVPN, fișiere OpenVPN"),
 		"surfshark": _("Surfshark, fișiere OpenVPN"), "protonvpn": _("Proton VPN, fișiere OpenVPN"),
 		"openvpn": _("OpenVPN, fișier propriu"), "wireguard": _("WireGuard, fișier propriu"),
+		"amneziawg": _("AmneziaWG, own configuration file"),
+		"warp": "Cloudflare WARP",
 		"pia": _("PIA, fișiere OpenVPN"), "mullvad": _("Mullvad, WireGuard"),
 		"ikev2": _("IKEv2/IPsec, server propriu"), "openconnect": _("OpenConnect (Cisco AnyConnect și altele)"),
 		"shadowsocks": _("Shadowsocks, adresa ss://"), "l2tp": _("L2TP/IPsec, server propriu")}.get(f, f)
@@ -5179,6 +5356,8 @@ def textLucrare(nume):
 
 
 def textProgrameLipsa(fel):
+	if fel == "amneziawg":
+		return _("AmneziaWG requires amneziawg-go and amneziawg-tools from the image extension feed.")
 	if fel == "openconnect":
 		return _("Lipsește programul OpenConnect. Se instalează din feedul de extensii HD Satelit.")
 	if fel == "ikev2":
@@ -5195,6 +5374,10 @@ def textProgrameLipsa(fel):
 
 
 def textCumIeiFisierele(furnizor):
+	if furnizor == "warp":
+		return _("Create a WARP profile on this receiver, or import an existing WARP WireGuard configuration.")
+	if furnizor == "amneziawg":
+		return _("Export an AmneziaWG configuration from your provider or server and import the .conf file here.")
 	x = _GRUPURI_ADAUGATE.get(furnizor)
 	if isinstance(x, dict) and x.get("cum"):
 		return x["cum"]

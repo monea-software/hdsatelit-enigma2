@@ -4,7 +4,7 @@
 #
 # HdsRetele.py - retelele citite la scanare din tabela NIT, pastrate pe receptor: numele retelei, frecventele anuntate
 # si numerele canalelor date de operator. Le folosesc ecranele, nu numai rezultatul pentru programatori
-# (/api/scanare-ultima, Components/HdsScanareUltima.py, care tine numai ultima scanare si numai in /tmp):
+# (/api/scan-latest, Components/HdsScanareUltima.py, care tine numai ultima scanare si numai in /tmp):
 #   - sfarsitul scanarii (Components/ServiceScan.py): reteaua gasita, cate frecvente anunta, cate canale au numar;
 #   - lista de canale (Screens/ChannelSelection.py): lista retelei in ordinea numerelor operatorului, cu numarul lui
 #     langa canal, iar cifrele de pe telecomanda duc la el; listele omului (bouquets.tv, userbouquet.*) nu se ating;
@@ -27,7 +27,7 @@
 #     "nid": ID-ul retelei, "poz": pozitia orbitala in zecimi (satelit) sau null, "nume": numele din NIT,
 #     "actualizat": ora scanarii (locala, ISO), "pds": [private_data_specifier], "numere": cate numere a anuntat
 #     reteaua, "fara_canal": cate numere n-au avut canalul in scanare,
-#     "multiplexuri": [{"tsid", "onid", "f_khz", ...}] (frecventele anuntate, ca in /api/scanare-ultima),
+#     "multiplexuri": [{"tsid", "onid", "f_khz", ...}] (frecventele anuntate, ca in /api/scan-latest),
 #     "canale": [{"lcn", "cheie": "sid:ns:tsid:onid" (hexa), "nume", "tip"(, "ascuns": true)}] (in ordinea numerelor),
 #     "fara_numar": [{"cheie", "nume", "tip"}] (canalele retelei fara numar; numai cand reteaua are numere)}]}
 # Lista retelei in lista de canale are radacina o cerere a nucleului cu un semn al retelei (cale_lista,

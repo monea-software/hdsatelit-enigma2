@@ -32,7 +32,11 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=b4a4deb94acc9916ca04ba6c5e4d0700"
 # PR ".hds3" (0.7.5, 15.11.2026, SXP): copia listei satelitilor a imaginii, mai jos.
 # PR ".hds4" (0.7.7, 16.11.2026, SAT2): listele de cautare ca fisiere de configurare (CONFFILES, mai jos).
 # PR ".hds5" (0.8.0, 26.11.2026, FEC1): 5.0W 12564 V cu FEC 2/3 in loc de 3/4 (FEC-UL DE PE 5.0W, mai jos).
-PR:append = ".hds5"
+# PR .hds6: four 13E transponders, measured symbol rates and FEC from NIT.
+require tuxbox-common-satbase.inc
+PR:append = ".hds9+sb${HDS_SATBASE_VERSIUNE}"
+FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+SRC_URI += "file://hds-13e.py file://hds-satbase.py file://satellites-satbase.xml"
 
 # FEC-UL DE PE 5.0W (0.8.0, 26.11.2026, FEC1): in lista sursei, 5.0W Eutelsat 5 West B 12564 V (DVB-S2 8PSK 35300,
 # PLS Gold 131070, fluxurile 1, 3 si 5: Rai) are fec_inner="3" (3/4). Pe un DM920 (BCM45308X) cu antena pe 5.0W,
@@ -58,7 +62,7 @@ PR:append = ".hds5"
 # satelitii omului prin copia de mai jos (Components/HdsSatelitiImagine.py, la pornire). Aceeasi clasa (liste de cautare pe
 # care omul le poate schimba): cables.xml, terrestrial.xml, atsc.xml; timezone.xml ramane al pachetului (nu e o lista de
 # cautare). Probat cu opkg 0.10.0 pe pachetele adevarate (.hds3 -> .hds4 -> o lista noua; schimbat, neatins, sters).
-CONFFILES:${PN} = "${sysconfdir}/tuxbox/satellites.xml ${sysconfdir}/tuxbox/cables.xml ${sysconfdir}/tuxbox/terrestrial.xml \
+CONFFILES:${PN} = "${sysconfdir}/tuxbox/cables.xml ${sysconfdir}/tuxbox/terrestrial.xml \
 	${sysconfdir}/tuxbox/atsc.xml"
 
 # Copia listei satelitilor a imaginii: /usr/share/hdsatelit/satellites-imagine.xml, identica cu /etc/tuxbox/satellites.xml
@@ -66,7 +70,7 @@ CONFFILES:${PN} = "${sysconfdir}/tuxbox/satellites.xml ${sysconfdir}/tuxbox/cabl
 # /etc/tuxbox/satellites.xml; celelalte locuri (/etc/satellites.xml, /usr/share/tuxbox/satellites.xml) sunt legaturi spre
 # el, deci lista imaginii se pierdea. Copia nu e in /etc (nu e fisier de configurare) si n-o atinge nicio lista de canale;
 # din ea enigma2 (Components/HdsSatelitiImagine.py) pune la loc, la pornire, satelitii pe care omul are canale sau ii are
-# la tunere, fara sa stearga ce a adus omul, si tot din ea vine "Pune la loc sateliții din imagine" din editorul de canale.
+# la tunere, fara sa stearga ce a adus omul, si tot din ea vine "Pune la loc sateliÄŚâ€şii din imagine" din editorul de canale.
 FILES:${PN} += "${datadir}/hdsatelit/satellites-imagine.xml"
 
 # Sursa fixata la comiterea din imaginea 0.6.0 (pachetul tuxbox-common 1.0+git1030+194f4de0 din manifestul ei; lotul
@@ -76,6 +80,9 @@ FILES:${PN} += "${datadir}/hdsatelit/satellites-imagine.xml"
 # Cu ":pn-tuxbox-common", ca la dvbmediasink: distributia pune SRCREV:pn-tuxbox-common ?= AUTOREV
 # (unstable-versions.inc), iar varianta cu override castiga in fata unui SRCREV simplu.
 SRCREV:pn-tuxbox-common = "194f4de3c3e78d3f4823589f2f65dd0adf15fb32"
+
+FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+SRC_URI += "file://hds-cyprus-carrier.py"
 
 inherit hds-fara-nume
 
@@ -96,13 +103,20 @@ do_install:append() {
 	sed '1,/-->/d' "$f" > ${T}/terrestrial-date-instalat
 	cmp -s ${T}/terrestrial-date-sursa ${T}/terrestrial-date-instalat \
 		|| bbfatal "terrestrial.xml: s-a schimbat si altceva decat antetul (datele trebuie sa ramana ca in sursa)"
+	install -d ${D}${datadir}/tuxbox
+	# Sursa inghetata este verificata inaintea corecturilor RF locale, fara acces la retea.
+	# Normalizare exclusiv a copiei de lucru; sigiliul foloseste deja text LF.
+	python3 -c 'from pathlib import Path; import sys; p=Path(sys.argv[1]); Path(sys.argv[2]).write_text(p.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")' ${UNPACKDIR}/satellites-satbase.xml ${T}/satbase-lf.xml
+	python3 ${UNPACKDIR}/hds-satbase.py validate ${T}/satbase-lf.xml \
+		"${HDS_SATBASE_VERSIUNE}" "${HDS_SATBASE_SUMA}" || bbfatal "lista SatBase nu corespunde retetei"
+	install -m 0644 ${T}/satbase-lf.xml ${D}${datadir}/tuxbox/satbase.xml
 	# FEC 5.0W: inceput (FEC-UL DE PE 5.0W, mai sus)
-	s=${D}/etc/tuxbox/satellites.xml
+	s=${D}${datadir}/tuxbox/satbase.xml
 	tpa='<transponder frequency="12564000" symbol_rate="35300000" polarization="1" fec_inner="'
 	tpb='" system="1" modulation="2" is_id="[135]" pls_mode="1" pls_code="131070" />'
 	bloc5w='/^[[:space:]]*<sat [^>]*position="-50">$/,/^[[:space:]]*<\/sat>$/'
-	[ "$(sed -n "$bloc5w p" ${S}/src/satellites.xml | grep -c "$tpa"3"$tpb")" = 3 ] \
-		&& [ "$(sed -n "$bloc5w p" ${S}/src/satellites.xml | grep -c "$tpa"2"$tpb")" = 0 ] \
+	[ "$(sed -n "$bloc5w p" ${T}/satbase-lf.xml | grep -c "$tpa"3"$tpb")" = 3 ] \
+		&& [ "$(sed -n "$bloc5w p" ${T}/satbase-lf.xml | grep -c "$tpa"2"$tpb")" = 0 ] \
 		|| bbfatal "satellites.xml: 5.0W 12564 V nu mai e in sursa de 3 ori cu fec_inner 3; inlocuirea FEC trebuie refacuta"
 	sed -i "$bloc5w s|\($tpa\)3\($tpb\)|\12\2|" "$s"
 	python3 -c 'import sys, xml.etree.ElementTree as E; E.parse(sys.argv[1])' "$s" \
@@ -110,16 +124,64 @@ do_install:append() {
 	[ "$(sed -n "$bloc5w p" "$s" | grep -c "$tpa"2"$tpb")" = 3 ] \
 		|| bbfatal "satellites.xml: inlocuirea FEC pe 5.0W 12564 V nu s-a facut la toate trei fluxurile"
 	sed "$bloc5w s|\($tpa\)2\($tpb\)|\13\2|" "$s" > ${T}/satellites-inapoi
-	cmp -s ${S}/src/satellites.xml ${T}/satellites-inapoi \
+	cmp -s ${T}/satbase-lf.xml ${T}/satellites-inapoi \
 		|| bbfatal "satellites.xml: s-a schimbat si altceva decat FEC-ul de pe 5.0W 12564 V"
 	# FEC 5.0W: sfarsit
+	# 13E: 11804 V 29700 3/4; 11938/12130/12169 H 27500 3/4.
+	# The helper checks all four old rows before changing anything; other bytes stay intact.
+	python3 ${UNPACKDIR}/hds-13e.py "$s" || bbfatal "satellites.xml: 13E source changed; review measured tuning parameters"
 	for i in cables.xml atsc.xml timezone.xml; do
 		cmp -s ${S}/src/$i ${D}/etc/tuxbox/$i || bbfatal "$i nu mai e identic cu sursa"
 	done
-	hds_fara_nume ${D}/etc/tuxbox/satellites.xml ${D}/etc/tuxbox/cables.xml ${D}/etc/tuxbox/terrestrial.xml \
+	python3 ${UNPACKDIR}/hds-cyprus-carrier.py "${D}${datadir}/tuxbox/satbase.xml" \
+		|| bbfatal "satellites.xml: Cyprus carrier could not be added"
+	python3 ${UNPACKDIR}/hds-30w.py "$s" \
+		|| bbfatal "satellites.xml: MIS1 11329.5H could not be preserved"
+	python3 ${UNPACKDIR}/hds-satbase.py seal ${D}${datadir}/tuxbox/satbase.xml \
+		|| bbfatal "sigiliul listei SatBase nu s-a putut reface dupa corecturile RF"
+	hds_fara_nume ${D}${datadir}/tuxbox/satbase.xml ${D}/etc/tuxbox/cables.xml ${D}/etc/tuxbox/terrestrial.xml \
 		${D}/etc/tuxbox/atsc.xml ${D}/etc/tuxbox/timezone.xml
 	install -d ${D}${datadir}/hdsatelit
-	install -m 0644 ${D}/etc/tuxbox/satellites.xml ${D}${datadir}/hdsatelit/satellites-imagine.xml
-	cmp -s ${D}/etc/tuxbox/satellites.xml ${D}${datadir}/hdsatelit/satellites-imagine.xml \
+	install -m 0644 ${D}${datadir}/tuxbox/satbase.xml ${D}${datadir}/hdsatelit/satellites-imagine.xml
+	cmp -s ${D}${datadir}/tuxbox/satbase.xml ${D}${datadir}/hdsatelit/satellites-imagine.xml \
 		|| bbfatal "copia satellites-imagine.xml nu e identica cu lista instalata"
+	# The active /etc list belongs to the user, not to this package.
+	rm -f ${D}/etc/tuxbox/satellites.xml ${D}${datadir}/tuxbox/satellites.xml
+	[ ! -e ${D}/etc/tuxbox/satellites.xml ] || bbfatal "satellites.xml remained in package"
+
 }
+
+# opkg removes obsolete unmodified conffiles. Preserve the actual active file
+# before that step; never replace a file the user changed during installation.
+pkg_preinst:${PN} () {
+    [ -z "$D" ] || exit 0
+    f=/etc/tuxbox/satellites.xml
+    b=/etc/tuxbox/satellites.xml.hds-before-satbase
+    [ ! -f "$f.hds-migrated" ] || exit 0
+    if [ -f "$f" ]; then
+        if [ -e "$b" ]; then
+            cmp -s "$f" "$b" || { echo "SatBase: previous migration backup differs; keep both files" >&2; exit 1; }
+        else
+            cp -pL "$f" "$b.tmp" && mv "$b.tmp" "$b" || exit 1
+        fi
+    fi
+}
+
+pkg_postinst:${PN} () {
+    [ -z "$D" ] || exit 0
+    f=/etc/tuxbox/satellites.xml
+    b=/etc/tuxbox/satellites.xml.hds-before-satbase
+    [ ! -f "$f.hds-migrated" ] || exit 0
+    if [ ! -e "$f" ] && [ ! -L "$f" ] && [ -f "$b" ]; then
+        cp -p "$b" "$f.tmp" && mv "$f.tmp" "$f" || exit 1
+    fi
+    mkdir -p /etc/tuxbox || exit 1
+    printf 'SatBase migration 1\n' > "$f.hds-migrated" || exit 1
+    # Keep the migration backup for recovery; Enigma2 initializes only a missing list.
+}
+
+# MIS1: 11329,5H SIS fara ISI fictiv; pastreaza 13E, Cipru, FEC si CONFFILES.
+SRC_URI:append = " file://0001-hds-11330-sis-pls.patch"
+
+# Apply MIS1 to the canonical installed list as well as the upstream source.
+SRC_URI:append = " file://hds-30w.py"

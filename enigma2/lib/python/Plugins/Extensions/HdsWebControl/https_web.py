@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Interfata web si pe HTTPS, portul 443, cu certificatul facut de receptor.
 
-DE CE: panoul calculatorului din /fisiere (navigatorul cu doua panouri) foloseste alegerea dosarului din browser
+DE CE: panoul calculatorului din /files (navigatorul cu doua panouri) foloseste alegerea dosarului din browser
 (showDirectoryPicker), care merge numai intr-o pagina sigura (https sau localhost). Pe http://hdsatelit.local nu
 exista. Proba din 14.11.2026 (Chrome 157, adresa din casa): pe https cu un certificat facut de noi, dupa
 "Avansate" si "Acceseaza", pagina e sigura si alegerea dosarului se deschide. Deci nu trebuie un certificat
@@ -22,8 +22,8 @@ PORTUL: 443. Daca e ocupat (alt program al omului), HTTPS nu porneste, iar pagin
 nu trece pe alt port pe tacute. Aceleasi resurse si aceleasi porti ca pe HTTP (adresa din casa, browserul
 asociat, CSRF, accesul din afara casei), fiindca fabrica serverului e aceeasi (plugin._construiesteServer).
 
-FIRUL: pornirea initiala ramane pe firul enigma2. Verificarea periodica pregateste numele si certificatul
-pe lucratorul reactorului; numai fotografia completa si actuala poate schimba portul pe firul enigma2.
+FIRUL: pornirea si verificarea periodica pregatesc numele si certificatul pe lucratorul reactorului;
+numai fotografia completa si actuala poate schimba portul pe firul enigma2.
 """
 
 import datetime
@@ -265,7 +265,7 @@ def porneste(reactor, fabrica):
 	try:
 		if _inchidere is None:
 			_inchidere = reactor.addSystemEventTrigger("before", "shutdown", _inchide)
-		_asculta(reactor)
+		verifica(reactor)
 	except Exception as eroare:
 		_stare.update(pornit=False, port=None, motiv=_motiv(eroare))
 		_jurnal("nu porneste: %s" % eroare)
@@ -335,6 +335,8 @@ def _citireaGata(g, reactor, fotografie, eroare):
 		_cereCitirea()
 		return
 	if eroare is not None:
+		if not _stare["pornit"]:
+			_stare["motiv"] = _motiv(eroare)
 		_jurnal("verificarea: %s" % eroare)
 	elif fotografie is None:
 		# The network changed during the read. Never publish a mixed snapshot.
@@ -404,5 +406,5 @@ def stare(gazda_cerere=""):
 		gazda = gazda.split(":", 1)[0]
 		if not gazda or any(c in gazda for c in "\r\n /\\@?#"):
 			gazda = "hdsatelit.local"
-	return {"pornit": bool(_stare["pornit"]), "adresa": "https://%s/fisiere" % gazda,
+	return {"pornit": bool(_stare["pornit"]), "adresa": "https://%s/files" % gazda,
 		"motiv": "" if _stare["pornit"] else (_stare["motiv"] or _("Conexiunea criptată a receptorului nu a pornit."))}

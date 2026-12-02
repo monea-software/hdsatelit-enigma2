@@ -11,7 +11,7 @@
 # interfete web (nota de licenta din capul lui plugin.py).
 # Logica e a imaginii: buchetele si continutul lor din canale_web.py, pornirea
 # canalului si tastele din plugin.py (zapReferinta, _trimiteTasta), temporizatoarele prin Components/HdsTemporizare.py
-# si Components/HdsInregistrariProgramate.py (aceleasi reguli ca pagina /temporizatoare), captura prin
+# si Components/HdsInregistrariProgramate.py (aceleasi reguli ca pagina /timers), captura prin
 # ScreenshotResource, siglele din caile lui Renderer/Picon.py, citite pe firul pentru fisiere al listei de canale.
 #
 # Versiunea raportata (e2webifversion, webifver) e VERSIUNE_WEBIF, numai cifre: Kodi ramane pe setul clasic /web/*, iar
@@ -50,7 +50,7 @@
 # 5. DIN AFARA CASEI (cu Acces din afara casei pornit) si din casa, dintr-un browser, cu alt nume in Host:
 #    HTTP Basic, utilizatorul oricare (aplicatiile au root scris), parola = parola pentru aplicatii (12 litere si
 #    cifre in grupe de 4, facuta pe receptor, separata de parola root, aratata pe televizor in ecranul interfetei web
-#    si in /setari),
+#    si in /settings),
 #    sau cheia pentru scripturi (?token= merge si el); din casa merge si parola omului, cand e pusa. Fara antet: 401
 #    cu provocarea WWW-Authenticate (Kodi, VLC, libcurl trimit parola numai dupa ea). O cerere care arata a browser
 #    (User-Agent cu „Mozilla/”) primeste 401 fara provocare: browserul nu arata fereastra de parola, deci nici nu o
@@ -235,7 +235,7 @@ MAX_VAZUTE = 20
 PORT_FLUX = 8001
 # Adresele semnate pot depasi 4000 de caractere; pastram prelucrarea plafonata.
 MAX_REF = 8192
-# powerstate 3: TryQuitMainloop dupa atatea milisecunde, ca raspunsul catre aplicatie sa plece inainte (ca /alimentare)
+# powerstate 3: TryQuitMainloop dupa atatea milisecunde, ca raspunsul catre aplicatie sa plece inainte (ca /power)
 DUPA_REPORNIRE_MS = 1500
 MAX_ARG = 2048
 MAX_NUME = 200
@@ -469,13 +469,29 @@ def _ora(t):
 
 # ---------------------------------------------------------------- referintele
 
+_campuriMemo = {}
+
+
 def _campuri(ref):
+	memoreaza = isinstance(ref, str) and len(ref) <= MAX_REF
+	if memoreaza and ref in _campuriMemo:
+		rez = _campuriMemo[ref]
+	else:
+		rez = _campuriMemorate(ref)
+		if memoreaza:
+			if len(_campuriMemo) >= 2048:
+				_campuriMemo.clear()
+			_campuriMemo[ref] = rez
+	return (list(rez[0]), rez[1]) if rez is not None else None
+
+
+def _campuriMemorate(ref):
 	"""([tip, steaguri, 8 campuri], calea) din referinta; numele, dupa cale (al 12-lea camp), nu intra."""
 	parti = (ref or "").split(":")
 	if len(parti) < 11:
 		return None
 	try:
-		return [int(parti[0]), int(parti[1])] + [int(p or "0", 16) for p in parti[2:10]], parti[10]
+		return tuple([int(parti[0]), int(parti[1])] + [int(p or "0", 16) for p in parti[2:10]]), parti[10]
 	except ValueError:
 		return None
 
@@ -1232,7 +1248,7 @@ class _Furnizor(object):
 
 	def repornesteInterfata(self):
 		"""powerstate 3 (0.7.6, TODO 13.11 11:02): repornirea interfetei, ca Meniu > Standby si repornire > Reporneste
-		interfata si ca pagina /alimentare (Components/HdsAlimentare.deschide: TryQuitMainloop 3 peste DUPA_REPORNIRE_MS,
+		interfata si ca pagina /power (Components/HdsAlimentare.deschide: TryQuitMainloop 3 peste DUPA_REPORNIRE_MS,
 		ca raspunsul sa plece inainte). Intoarce (facut, intreaba): intreaba = True cand televizorul cere intai Da (o
 		inregistrare in curs sau aproape, o lucrare in fundal); facut = False cand o intrebare de oprire sau repornire
 		asteapta deja pe televizor sau nu e sesiune."""
@@ -2066,7 +2082,7 @@ def h_powerstate(c):
 
 def trimiteMesaj(M, text, tip=1, timeout=-1):
 	"""Mesajul pe televizor, pentru aplicatii (h_message: /api/message, /web/message) si pentru caseta Mesaj pe
-	televizor din panou (plugin.py, POST /api/mesaj-televizor): textul curatat (cel mult MAX_MESAJ semne, randurile
+	televizor din panou (plugin.py, POST /api/message-tv): textul curatat (cel mult MAX_MESAJ semne, randurile
 	raman), tipul 1/2/3 (altul: 1), timeout in secunde (cel mult o ora; altfel fereastra ramane pana la OK), cel mult
 	un mesaj la PAUZA_MESAJ_S pentru toti, apoi fereastra din Notifications. -> (bun, textul raspunsului)."""
 	text = curat(text, MAX_MESAJ, randuri=True)
@@ -2732,7 +2748,7 @@ def _campuriTemporizator(c, t=None):
 
 
 def _suprapuse(lista, M):
-	"""Acelasi text ca pagina /temporizatoare (temporizatoare_web._mesajSuprapunere): cu ce se suprapune (primul din
+	"""Acelasi text ca pagina /timers (temporizatoare_web._mesajSuprapunere): cu ce se suprapune (primul din
 	lista e chiar temporizatorul nou) sau, cand e singur, ca niciun tuner nu poate prinde canalul la ora aleasa."""
 	from . import temporizatoare_web
 	try:
@@ -4334,16 +4350,16 @@ def rute(resource, NOT_DONE_YET, L, M=None):
 	}
 
 
-# ---------------------------------------------------------------- setarile (ecranul de pe televizor si /setari)
+# ---------------------------------------------------------------- setarile (ecranul de pe televizor si /settings)
 
 def stareSetari(activ, afara=False):
-	"""Pentru GET /api/interfata-web: cele doua setari si aplicatiile vazute. Parola pentru aplicatii NU: e ascunsa
-	(puncte) si o da numai POST /api/interfata-web-secrete?ce=parola, la butonul "Arată" (plugin.py)."""
+	"""Pentru GET /api/interface-web: cele doua setari si aplicatiile vazute. Parola pentru aplicatii NU: e ascunsa
+	(puncte) si o da numai POST /api/interface-web-secrets?ce=parola, la butonul "Arată" (plugin.py)."""
 	return {"aplicatii": bool(activ), "aplicatii_afara": bool(afara), "aplicatii_vazute": vazute() if activ else []}
 
 
 def seteaza(cheie, text, aplicatii, afara, salveaza, cod_acasa=False):
-	"""POST /api/interfata-web-seteaza?aplicatii=0|1 sau ?aplicatii_afara=0|1 (`cheie`). `aplicatii` si `afara` sunt
+	"""POST /api/interface-web-set?aplicatii=0|1 sau ?aplicatii_afara=0|1 (`cheie`). `aplicatii` si `afara` sunt
 	config.plugins.hdswebcontrol.aplicatii si .aplicatii_afara, `salveaza` scrie setarile pe disc. `cod_acasa`: omul
 	si-a pus parola din reteaua de acasa pentru interfata web (atunci aplicatiile o cer si din casa, mesajul o spune)."""
 	element = afara if cheie == "aplicatii_afara" else aplicatii
@@ -4378,7 +4394,7 @@ def seteaza(cheie, text, aplicatii, afara, salveaza, cod_acasa=False):
 
 
 def parolaNouaWeb(activ, afara=False):
-	"""POST /api/interfata-web-seteaza?parola_aplicatii_noua=1. Raspunsul nu are parola noua (o arata butonul "Arată")."""
+	"""POST /api/interface-web-set?parola_aplicatii_noua=1. Raspunsul nu are parola noua (o arata butonul "Arată")."""
 	parolaNoua()
 	rez = {"result": True, "message": _t("Parola nouă pentru aplicații e făcută. O vezi cu butonul Arată; scrie-o în "
 		"aplicațiile pe care le folosești din afara casei.")}

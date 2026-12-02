@@ -9,19 +9,19 @@
 # setari pe care le arata acum meniul receptorului (level=, requires=, conditional=), cautate in limba meniului si in
 # romana, fara diacritice si fara majuscule. La fiecare rezultat: drumul din meniu, valoarea de acum (numai la setarile
 # simple: Da / Nu, alegeri, numere), descrierea, si
-# - pagina web potrivita: un rand din setup.xml duce la pagina generica /setari?id=<cheie>&setare=<setarea> (pagina il
-#   alege si il arata); o intrare, la pagina ei (web= din menu.xml) sau la /setari?id=<cheie> pentru un <setup>; un
-#   rand al ecranelor noastre, la pagina ecranului (web=); un meniu fara pagina, la /meniu;
+# - pagina web potrivita: un rand din setup.xml duce la pagina generica /settings?id=<cheie>&setare=<setarea> (pagina il
+#   alege si il arata); o intrare, la pagina ei (web= din menu.xml) sau la /settings?id=<cheie> pentru un <setup>; un
+#   rand al ecranelor noastre, la pagina ecranului (web=); un meniu fara pagina, la /menu;
 # - „Deschide pe televizor”: ecranul se deschide pe televizor cu cursorul pe rand (Components/HdsCautaSetari.deschide).
 #   Cererea trimite numai cheia rezultatului din index; modulul, ecranul si setarea vin din index, adica din fisierele
 #   imaginii, nu din retea. Nu se deschid din web intrarile <code>, oprirea si repornirea receptorului si extensiile
-#   (ca la /meniu); pentru ele ramane telecomanda.
-# Campul „Caută în meniu” e si in capul panoului, al paginii /meniu si al paginii /setari (trimite la pagina aceasta).
+#   (ca la /menu); pentru ele ramane telecomanda.
+# Campul „Caută în meniu” e si in capul panoului, al paginii /menu si al paginii /settings (trimite la pagina aceasta).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/cauta-setari?q=<text>                 rezultatele (cel mult 60, cele mai potrivite intai)
-#   POST /api/cauta-setari-televizor?cheie=<cheie>  deschide rezultatul pe televizor
-#   GET  /cauta-setari                              pagina (?q=<text> cauta pe loc)
+#   GET  /api/search-settings?q=<text>                 rezultatele (cel mult 60, cele mai potrivite intai)
+#   POST /api/search-settings-tv?cheie=<cheie>  deschide rezultatul pe televizor
+#   GET  /search-settings                              pagina (?q=<text> cauta pe loc)
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; indexul se face o data si se reface numai cand se schimba
 # ceva din ce il face (limba, nivelul, fisierele, SystemInfo).
@@ -58,13 +58,13 @@ def _paginaWeb(i):
 	"""Pagina web a rezultatului (vezi capul fisierului), sau "" cand ecranul n-are pereche decat pe televizor."""
 	from urllib.parse import quote
 	if i.fel == "rand" and i.setup:
-		return "/setari?id=%s&setare=%s" % (quote(i.setup, safe=""), quote(i.setare, safe=""))
+		return "/settings?id=%s&setare=%s" % (quote(i.setup, safe=""), quote(i.setare, safe=""))
 	if i.web:
 		return i.web
 	if i.fel == "intrare" and i.setup:
-		return "/setari?id=%s" % quote(i.setup, safe="")
+		return "/settings?id=%s" % quote(i.setup, safe="")
 	if i.fel == "grup":
-		return "/meniu"
+		return "/menu"
 	return ""
 
 
@@ -86,7 +86,7 @@ def rezultat(i, C, config=None):
 
 
 def cauta(text, config=None, SystemInfo=None):
-	"""GET /api/cauta-setari?q=: {"result", "text", "numar", "rezultate"}."""
+	"""GET /api/search-settings?q=: {"result", "text", "numar", "rezultate"}."""
 	C = _C()
 	text = (text or "")[:MAX_TEXT]
 	idx = C.index(config=config, SystemInfo=SystemInfo)
@@ -96,7 +96,7 @@ def cauta(text, config=None, SystemInfo=None):
 
 
 def deschide(cheie, sesiune=None, config=None, SystemInfo=None, laRezultat=None):
-	"""POST /api/cauta-setari-televizor?cheie=: deschide pe televizor un rezultat din indexul de acum."""
+	"""POST /api/search-settings-tv?cheie=: deschide pe televizor un rezultat din indexul de acum."""
 	C = _C()
 	idx = C.index(config=config, SystemInfo=SystemInfo)
 	i = idx.dupaCheie((cheie or "")[:MAX_CHEIE])
@@ -144,8 +144,37 @@ def argumente(request):
 
 
 def rute(baza, resource):
+	def dupaCatalog(obiect, request, functie):
+		imediate = []
+		asteapta = [False]
+		def gata():
+			if getattr(request, "_disconnected", False):
+				return
+			rezultat = functie()
+			if not asteapta[0]:
+				imediate.append(rezultat)
+			else:
+				from twisted.web.server import NOT_DONE_YET
+				if rezultat != NOT_DONE_YET:
+					request.write(rezultat)
+					request.finish()
+		anuleaza = _C().pregatesteTraducereRo(gata)
+		if imediate:
+			return imediate[0]
+		asteapta[0] = True
+		try:
+			request.notifyFinish().addErrback(anuleaza)
+		except Exception:
+			anuleaza()
+			raise
+		from twisted.web.server import NOT_DONE_YET
+		return NOT_DONE_YET
+
 	class CautaResource(baza):
 		def render_GET(self, request):
+			return dupaCatalog(self, request, lambda: self._cautaPregatit(request))
+
+		def _cautaPregatit(self, request):
 			try:
 				return self._raspunde(request, cauta(argumente(request).get("q", "")))
 			except Exception as eroare:
@@ -155,6 +184,9 @@ def rute(baza, resource):
 		schimbaCeva = True
 
 		def render_POST(self, request):
+			return dupaCatalog(self, request, lambda: self._deschidePregatit(request))
+
+		def _deschidePregatit(self, request):
 			try:
 				def gata(rez):
 					if not getattr(request, "_disconnected", False):
@@ -182,7 +214,7 @@ def rute(baza, resource):
 		def render_GET(self, request):
 			return pagina(request)
 
-	api = {b"cauta-setari": CautaResource(), b"cauta-setari-televizor": TelevizorResource()}
+	api = {b"search-settings": CautaResource(), b"search-settings-tv": TelevizorResource()}
 	return api, PaginaResource()
 
 
@@ -236,10 +268,10 @@ PAGINA = """<!DOCTYPE html>
 <body>
 <main>
 <h1>Caută în meniu</h1>
-<form class="cauta" id="forma" action="/cauta-setari" method="get" role="search">
+<form class="cauta" id="forma" action="/search-settings" method="get" role="search">
   <input type="search" id="text" name="q" maxlength="60" placeholder="Scrie un cuvânt, de exemplu subtitrări" aria-label="Caută în meniu" autocomplete="off" autofocus>
 </form>
-<div class="stare"><span id="numar"></span><a id="meniu" href="/meniu">Tot meniul receptorului</a></div>
+<div class="stare"><span id="numar"></span><a id="meniu" href="/menu">Tot meniul receptorului</a></div>
 <p class="mesaj" id="mesaj">Scrie câteva litere din numele meniului sau al setării.</p>
 <div id="rezultate"></div>
 <p class="nota">Aceleași rezultate ca pe televizor, la „Caută în meniu”, primul rând din orice pagină a meniului: meniurile și setările pe care le arată acum receptorul. Literele mari și diacriticele nu contează. La fiecare rezultat: pagina lui din interfața web, dacă are, sau „Deschide pe televizor”, cu rândul găsit deja ales.</p>
@@ -269,7 +301,7 @@ function element(tag, clasa, text){ var e = document.createElement(tag); if(clas
 function deschide(cheie){
   var q = new URLSearchParams(); q.set("cheie", cheie);
   mesaj("Se deschide pe televizor...");
-  cerere("/api/cauta-setari-televizor", "POST", q).then(function(d){ mesaj(d.message, !d.result); }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
+  cerere("/api/search-settings-tv", "POST", q).then(function(d){ mesaj(d.message, !d.result); }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 function rezultat(r){
   var div = element("div", "rezultat");
@@ -297,7 +329,7 @@ function cauta(){
   var nr = ++numarCerere;
   try { history.replaceState(null, "", adresa(location.pathname + (text ? "?q=" + encodeURIComponent(text) : ""))); } catch(e) {}
   if(!text){ $("rezultate").textContent = ""; $("numar").textContent = ""; mesaj("Scrie câteva litere din numele meniului sau al setării."); return; }
-  cerere("/api/cauta-setari?q=" + encodeURIComponent(text)).then(function(d){
+  cerere("/api/search-settings?q=" + encodeURIComponent(text)).then(function(d){
     if(nr !== numarCerere){ return; }
     if(!d.result){ mesaj(d.message, true); return; }
     arata(d);
@@ -306,7 +338,7 @@ function cauta(){
 }
 $("text").addEventListener("input", function(){ clearTimeout(ceas); ceas = setTimeout(cauta, 200); });
 $("forma").addEventListener("submit", function(ev){ ev.preventDefault(); clearTimeout(ceas); cauta(); });
-$("meniu").href = adresa("/meniu");
+$("meniu").href = adresa("/menu");
 var inceput = new URLSearchParams(location.search).get("q") || "";
 if(inceput){ $("text").value = inceput.slice(0, 60); cauta(); }
 </script>

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsCuratenie.py: curatenia discului (Meniu > Setari > Sistem & Dispozitive > Cleanup & Reset Wizard), aceeasi pentru
-# ecranul de pe televizor (Screens/CleanupWizard.py) si pentru pagina web /curatenie (HdsWebControl/resetare_web.py).
+# ecranul de pe televizor (Screens/CleanupWizard.py) si pentru pagina web /cleanup (HdsWebControl/resetare_web.py).
 # Codul e cel al ecranului, mutat aici fara schimbari; ecranul il foloseste, deci se poarta la fel.
 #
 # Numai doua categorii, strict regenerabile: fisierele temporare din /tmp si pachetele descarcate de opkg

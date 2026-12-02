@@ -11,7 +11,7 @@ from enigma import eListboxPythonMultiContent, eListbox, iServiceInformation, eS
 from Tools.Transponder import ConvertToHumanReadable
 import os
 # HDSatelit: randurile celor patru pagini (Serviciu, PID-uri, Multiplex, Stare tuner) si formatarea lor stau in
-# Components/HdsInformatiiCanal.py, aceleasi pentru acest ecran si pentru pagina web /informatii-canal
+# Components/HdsInformatiiCanal.py, aceleasi pentru acest ecran si pentru pagina web /channel-information
 # (Plugins/Extensions/HdsWebControl/canal_info_web.py). Aici raman desenul listei, getReceiverConnectionInfo si numele
 # receptorului, date componentei ca argumente.
 from Components import HdsInformatiiCanal as H
@@ -183,7 +183,7 @@ class ServiceInfo(Screen):
 	def __init__(self, session, serviceref=None):
 		Screen.__init__(self, session)
 		self.skinName = ["ServiceInfo", "ServiceInfoSimple"]
-		self.setTitle(_("Service info"))
+		self.setTitle(_("Channel Information"))
 
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"],
 		{

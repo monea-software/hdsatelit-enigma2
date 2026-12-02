@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsGhidGrila: logica ghidului TV grafic (grila canale x ore), aceeasi pentru ecranul de pe televizor
-# (Screens/HdsGhidGrafic.py) si pentru pagina web (HdsWebControl/ghid_web.py, /ghid?vedere=grila). Scris de la zero
+# (Screens/HdsGhidGrafic.py) si pentru pagina web (HdsWebControl/ghid_web.py, /guide?vedere=grila). Scris de la zero
 # (hotararea lui Eduard, 26.11.2026: ce era al pluginurilor Dream se rescrie, nimic copiat).
 #
 # Cum ramane rapid pe receptoarele slabe (ZGEMMA H8, Vu+ Solo SE):

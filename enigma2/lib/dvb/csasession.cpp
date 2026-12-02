@@ -9,10 +9,13 @@
 #include <lib/base/nconfig.h>
 #include <string.h>
 #include <map>
+#include <set>
 
 DEFINE_REF(eDVBCSASession);
 
 int eDVBCSASession::s_active_count = 0;
+
+static std::set<eDVBCSASession*> s_sessions;
 
 static const uint8_t DEFAULT_ECM_MODE = 0x04;
 
@@ -60,6 +63,18 @@ static bool dvbTripletMatch(const eServiceReferenceDVB& ref1, const eServiceRefe
 	return ref1.getServiceID() == ref2.getServiceID() &&
 	       ref1.getTransportStreamID() == ref2.getTransportStreamID() &&
 	       ref1.getOriginalNetworkID() == ref2.getOriginalNetworkID();
+}
+
+void eDVBCSASession::serviceProgress(const eServiceReferenceDVB &ref, unsigned long &packets, unsigned long &good, unsigned long &bad)
+{
+	packets = good = bad = 0;
+	for (const auto session : s_sessions)
+		if (session->m_active && session->m_engine && dvbTripletMatch(ref, session->m_service_ref))
+		{
+			packets += session->m_engine->packetsProcessed();
+			good += session->m_engine->pesVerified();
+			bad += session->m_engine->pesRejected();
+		}
 }
 
 int eDVBCSASession::cachedCsaAlt(const eServiceReferenceDVB& ref)
@@ -123,11 +138,13 @@ eDVBCSASession::eDVBCSASession(const eServiceReferenceDVB& ref)
 	, m_first_cw_signaled(false)
 	, m_pending_cw{}
 {
+	s_sessions.insert(this);
 	eDebug("[eDVBCSASession] Created for service %s", ref.toString().c_str());
 }
 
 eDVBCSASession::~eDVBCSASession()
 {
+	s_sessions.erase(this);
 	eDebug("[eDVBCSASession] Destroyed for service %s", m_service_ref.toString().c_str());
 	if (m_active)
 		s_active_count--;
@@ -367,7 +384,8 @@ void eDVBCSASession::setActive(bool active)
 		}
 
 		// Replay buffered CW that arrived before activation
-		if (m_pending_cw.valid)
+		if (m_pending_cw.valid && eDVBCAHandler::getInstance() && m_pending_cw.generation &&
+			eDVBCAHandler::getInstance()->cwGeneration(m_pending_cw.serviceId) == m_pending_cw.generation)
 		{
 			eDebug("[eDVBCSASession] Replaying buffered CW: parity=%d", m_pending_cw.parity);
 			onCwReceived(m_service_ref, m_pending_cw.parity, m_pending_cw.cw,
@@ -422,7 +440,9 @@ void eDVBCSASession::onCwReceived(eServiceReferenceDVB ref, int parity, const ch
 			memcpy(m_pending_cw.cw, cw, 8);
 			m_pending_cw.caid = caid;
 			m_pending_cw.serviceId = serviceId;
-			m_pending_cw.valid = true;
+			auto handler = eDVBCAHandler::getInstance();
+			m_pending_cw.generation = handler ? handler->cwGeneration(serviceId) : 0;
+			m_pending_cw.valid = m_pending_cw.generation != 0;
 			eDebug("[eDVBCSASession] CW buffered (session not yet active): parity=%d", parity);
 		}
 		return;
@@ -464,7 +484,7 @@ void eDVBCSASession::onCwReceived(eServiceReferenceDVB ref, int parity, const ch
 		// The first CW packet was already intercepted by eDVBCWHandler BEFORE this
 		// registration, so the engine missed it. Apply it now to avoid waiting
 		// for the next CW cycle.
-		m_engine->setKey(parity, ecm_mode, (const uint8_t*)cw);
+		// registerEngine replays only the current connection's fresh words.
 		eDebug("[eDVBCSASession] CW set: caid=0x%04X, parity=%d, hasEven=%d, hasOdd=%d",
 			caid, parity, m_engine->hasEvenKey(), m_engine->hasOddKey());
 
@@ -485,20 +505,14 @@ void eDVBCSASession::onCwReceived(eServiceReferenceDVB ref, int parity, const ch
 		m_cw_alt_service_id = serviceId;
 		eDVBCWHandler::getInstance()->registerEngine(serviceId, m_engine, ecm_mode);
 		// Apply this CW directly - CWHandler already intercepted and missed it
-		m_engine->setKey(parity, ecm_mode, (const uint8_t*)cw);
+		// registerEngine replays only the current connection's fresh words.
 		eDebug("[eDVBCSASession] CW set: caid=0x%04X, parity=%d, hasEven=%d, hasOdd=%d",
 			caid, parity, m_engine->hasEvenKey(), m_engine->hasOddKey());
 	}
 	else
 	{
 		eDVBCWHandler::getInstance()->updateEcmMode(m_cw_service_id, m_engine, ecm_mode);
-		// Set key if engine missed it (e.g. replayed CW from m_pending_cw)
-		if ((parity == 0 && !m_engine->hasEvenKey()) || (parity == 1 && !m_engine->hasOddKey()))
-		{
-			m_engine->setKey(parity, ecm_mode, (const uint8_t*)cw);
-			eDebug("[eDVBCSASession] CW set (missed by CWHandler): parity=%d, hasEven=%d, hasOdd=%d",
-				parity, m_engine->hasEvenKey(), m_engine->hasOddKey());
-		}
+
 	}
 
 	if (m_ecm_mode != ecm_mode)

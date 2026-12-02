@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Renaming a channel directly from the channel list (0.8.0, FX1; AS203, 25.11.2026: the rename was only in
 MENU > Editor > MENU on a channel). ChannelContextMenu > "Redenumește canalul": one keyboard, OK, done. The web side
-is the channel editor (/editor-canale, the same redenumeste / redenumeste_serviciu).
+is the channel editor (/channel-editor, the same redenumeste / redenumeste_serviciu).
 
 - In a user bouquet (userbouquet file): the name changes only in that bouquet (Sesiune.redenumeste, #DESCRIPTION),
   as "Numai în acest buchet" in the editor.

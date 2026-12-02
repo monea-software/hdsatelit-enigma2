@@ -91,6 +91,7 @@ public:
 	void armHolds();
 
 	// HDSatelit: sessions active now (main loop only), for hdsSoftCsaStare()
+	static void serviceProgress(const eServiceReferenceDVB &ref, unsigned long &packets, unsigned long &good, unsigned long &bad);
 	static int activeCount() { return s_active_count; }
 
 	/**
@@ -160,6 +161,7 @@ private:
 		uint16_t caid;
 		uint32_t serviceId;
 		bool valid;
+		unsigned long generation;
 	};
 	PendingCw m_pending_cw;
 

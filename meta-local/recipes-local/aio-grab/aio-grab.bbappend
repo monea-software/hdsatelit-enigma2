@@ -24,7 +24,14 @@
 # PR ".hds3" (0.8.0): capturile pe Dreambox DM900/DM920 (culori, IPTV SD/HD, jurnal), mai jos.
 # PR ".hds4" (0.8.0, FFM1): HEVC, UHD si 10 biti pe DM900/DM920 din memoria decodorului, mai jos.
 MAINTAINER = "Monea Software pentru HD Satelit"
-PR:append = ".hds4"
+PR:append = ".hds4.tdn3b1"
+
+# Varianta construita foloseste bibliotecile placii, inclusiv versiunea libjpeg.
+# Numai arhiva de executie este specifica placii; caile compilarii raman aceleasi.
+HDS_AIO_RUNTIME_ARCH = "${MACHINE_ARCH}"
+WORKDIR:${PN} := "${WORKDIR}"
+PACKAGE_ARCH:${PN} = "${HDS_AIO_RUNTIME_ARCH}"
+do_package_write_ipk[vardeps] += "HDS_AIO_RUNTIME_ARCH"
 
 # 0.7.5 (13.11.2026): grab cadea (Segmentation fault) cand interfata e mai mare decat 1920x1080 pe o placa fara e2egl:
 # tema la 2560x1440 pe HiSilicon, cu hi_fb peticit (clasa hisi-hifb-wqhd). Memoria capturii era fixa pentru 1920x1080
@@ -70,3 +77,8 @@ do_configure:prepend() {
 do_install:append() {
 	hds_fara_nume ${D}${bindir}/grab
 }
+
+# Captura intretesuta foloseste un cadru decodat, nu memoria cu campuri.
+SRC_URI:append = " file://grab-hevc-intretesut-cu-termen.patch"
+RDEPENDS:${PN}:append:dm900 = " ffmpeg"
+RDEPENDS:${PN}:append:dm920 = " ffmpeg"

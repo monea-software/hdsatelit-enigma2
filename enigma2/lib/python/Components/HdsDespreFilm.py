@@ -13,7 +13,7 @@ Fara nicio cheie si fara cont: datele vin din Wikidata (CC0) si din rezumatul Wi
 Totul pe un fir; ecranul primeste rezultatul prin `gata(fisa)` pe firul principal (cine apeleaza se ocupa de asta).
 Fisele gasite se tin minte pana la repornirea interfetei (cel mult MAX_FISE), ca a doua deschidere sa nu mai ceara nimic.
 4. TMDB (INB, 15.11.2026; TODO 14.11 22:14), a doua sursa, NUMAI cu cheia omului (pusa de el in ecran, Galben, sau in
-   pagina web /despre-film; niciodata o cheie a noastra). Fara cheie nu pleaca nicio cerere spre TMDB si totul ramane ca
+   pagina web /about-movie; niciodata o cheie a noastra). Fara cheie nu pleaca nicio cerere spre TMDB si totul ramane ca
    inainte. Cu cheie: cand fisa din Wikidata nu are afisul, descrierea sau notele, ele (si genurile, durata, regia, actorii
    lipsa) vin din TMDB, prin ID-ul TMDB din Wikidata (P4947) sau prin cautarea titlului cu anul; cand Wikidata nu gaseste
    deloc filmul, fisa vine intreaga din TMDB. Cheia sta in CALE_CHEIE_TMDB (0600), nu in /etc/enigma2/settings; ecranul si

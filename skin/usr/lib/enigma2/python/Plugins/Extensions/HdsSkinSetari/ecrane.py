@@ -412,6 +412,8 @@ class Baza(Screen, Previzualizare):
 
 
 def _nume_paleta(pid):
+	if pid.startswith("proprie-"):
+		return P.citeste_proprii().get(pid, {}).get("nume", pid)
 	if pid == P.ID_IMPLICIT:
 		return "HD Satelit"
 	try:
@@ -594,7 +596,7 @@ def skin_activ():
 
 # ---------------------------------------------------------------- alegerea paletei
 class HdsAlegePaleta(Baza):
-	skin = _skin_ecran("HdsAlegePaleta")
+	skin = _skin_ecran("HdsAlegePaleta").replace('size="980,790"', 'size="980,768"')
 
 	def __init__(self, session, stare):
 		Baza.__init__(self, session, stare)
@@ -609,9 +611,17 @@ class HdsAlegePaleta(Baza):
 		self.pozitie = pid
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], cu_ridicari({
 			"ok": self.alege, "cancel": self.close, "red": self.close, "green": self.alege,
+			"blue": self.proprie,
 			"up": lambda: self.muta(True), "down": lambda: self.muta(False),
 			"left": lambda: self.familie(-1), "right": lambda: self.familie(1),
 		}), -1)
+
+	def _gata(self):
+		from enigma import eSize
+		lista = self["lista"].instance
+		if lista is not None:
+			lista.resize(eSize(lista.size().width(), 12 * _px(64)))
+		Baza._gata(self)
 
 	def reface(self):
 		fam = self.familii[self.fam]
@@ -625,11 +635,21 @@ class HdsAlegePaleta(Baza):
 				sel = i
 		self["lista"].setList(lista)
 		lista_la(self["lista"], sel)
-		self["titlu"].setText("<  %s  (%d/%d)  >" % (_("fam_" + fam), self.fam + 1, len(self.familii)))
+		self["titlu"].setText("<  %s  (%d/%d)  >" % (_p("Palete proprii") if fam == "proprii" else _("fam_" + fam), self.fam + 1, len(self.familii)))
 		self["ajutor"].setText(_("set_help_list"))
 		self["tasta_rosu"].setText(_("set_exit"))
 		self["tasta_verde"].setText(_("set_choose"))
+		self["tasta_albastru"].setText(_p("Paletă proprie"))
 		self.selectie()
+
+	def proprie(self):
+		self.session.openWithCallback(self._dinProprie, HdsPaletaProprie, self.stare)
+
+	def _dinProprie(self, *args):
+		self.familii = self.stare.familii()
+		self.fam = self.familii.index("proprii") if "proprii" in self.familii else self.fam
+		self.pozitie = self.stare.conf["paleta"]
+		self.reface()
 
 	def familie(self, d):
 		self.fam = (self.fam + d) % len(self.familii)
@@ -651,6 +671,70 @@ class HdsAlegePaleta(Baza):
 		self.close()
 
 
+def _p(text):
+	"""Textele noi folosesc acelasi catalog ca imaginea si pagina web."""
+	try:
+		import builtins
+		return builtins._(text)
+	except (ImportError, AttributeError):
+		return text
+
+
+class HdsPaletaProprie(Baza):
+	skin = _skin_ecran("HdsPaletaProprie")
+
+	def __init__(self, session, stare):
+		import copy
+		self.parinte = stare
+		local = Stare()
+		local.conf = copy.deepcopy(stare.conf)
+		local._palete = stare.palete()
+		Baza.__init__(self, session, local)
+		self.nume = ""
+		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], cu_ridicari({
+			"ok": self.editeaza, "cancel": self.close, "red": self.close, "green": self.salveaza,
+			"up": lambda: self.muta(True), "down": lambda: self.muta(False),
+			"left": lambda: self.muta(True), "right": lambda: self.muta(False),
+		}), -1)
+
+	def reface(self):
+		pal = self.stare.paleta()
+		self["lista"].setList([rand(_p("Numele paletei"), self.nume)] +
+			[rand(_("role_" + r), P.hexa(pal[r]), culoare=pal[r]) for r in P.ROLURI_PROPRII])
+		self["titlu"].setText(_p("Paletă proprie"))
+		self["tasta_rosu"].setText(_("set_exit"))
+		self["tasta_verde"].setText(_("set_save"))
+		self.coloreaza(pal)
+
+	def editeaza(self):
+		i = self.index()
+		if i == 0:
+			from Screens.VirtualKeyBoard import VirtualKeyBoard
+			self.session.openWithCallback(self._nume, VirtualKeyBoard, title=_p("Numele paletei"), text=self.nume)
+		elif 1 <= i <= 7:
+			from .ecrane_culoare import HdsAlegeCuloare
+			self.session.openWithCallback(lambda *a: self.reface(), HdsAlegeCuloare, self.stare, P.ROLURI_PROPRII[i - 1])
+
+	def _nume(self, text):
+		if text is not None:
+			self.nume = text.strip()
+		self.reface()
+
+	def salveaza(self):
+		from Screens.MessageBox import MessageBox
+		try:
+			pal = self.stare.paleta()
+			pid = P.salveaza_proprie(self.nume, dict((r, "#%06x" % (pal[r] & 0xFFFFFF)) for r in P.ROLURI_PROPRII))
+		except (ValueError, IOError, OSError, P.EroareScriere) as e:
+			self.session.open(MessageBox, _p(str(e)), type=MessageBox.TYPE_ERROR)
+			return
+		self.parinte._palete = None
+		self.parinte.conf["paleta"] = pid
+		for r in P.ROLURI_PROPRII:
+			self.parinte.conf["roluri"].pop(r, None)
+		self.close()
+
+
 # ---------------------------------------------------------------- culorile pe roluri
 class HdsRoluri(Baza):
 	skin = _skin_ecran("HdsRoluri")
@@ -661,12 +745,14 @@ class HdsRoluri(Baza):
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions"], cu_ridicari({
 			"ok": self.editeaza, "cancel": self.close, "red": self.close, "green": self.editeaza,
 			"yellow": self.din_paleta,
+			"blue": self.previzualizeaza,
 			"up": lambda: self.muta(True), "down": lambda: self.muta(False),
 			"left": lambda: self.pagina(True), "right": lambda: self.pagina(False),
 		}), -1)
 
 	def pagina(self, sus):
 		lista_muta(self["lista"], "pageUp" if sus else "pageDown")
+		self.selectie()
 
 	def reface(self):
 		pal = self.stare.paleta()
@@ -690,7 +776,20 @@ class HdsRoluri(Baza):
 		self["tasta_rosu"].setText(_("set_exit"))
 		self["tasta_verde"].setText(_("set_edit"))
 		self["tasta_galben"].setText(_("set_from_palette"))
+		self["tasta_albastru"].setText(_("Preview"))
 		self.coloreaza(pal)
+		self.selectie()
+
+	def selectie(self):
+		rol = self.rol_ales()
+		if rol is not None:
+			nume = _tf("set_bg_all") if rol == P.ROL_FUNDAL else _("role_" + rol)
+			self["ajutor"].setText(_("Selected role: %s") % nume)
+
+	def previzualizeaza(self):
+		rol = self.rol_ales()
+		if rol is not None:
+			self.session.open(HdsRolPreviz, self.stare, rol)
 
 	def rol_ales(self):
 		"""Randul ales: P.ROL_FUNDAL (primul rand), un rol din P.EDITABILE sau None."""
@@ -718,6 +817,72 @@ class HdsRoluri(Baza):
 
 
 # ---------------------------------------------------------------- editorul unei culori
+def plan_complet(rol):
+	try:
+		from Components.HdsAspectPreviz import plan
+		return plan(rol)
+	except ImportError:
+		return []
+
+
+def skin_complet(elemente):
+	r = []
+	for e in elemente:
+		x, y = 96 + e["x"] * 880 // 960, 250 + e["y"] * 880 // 960
+		w, h = max(1, e["w"] * 880 // 960), max(1, e["h"] * 880 // 960)
+		r.append('<widget name="complet_%s" position="%d,%d" size="%d,%d" font="Regular;%d" transparent="0" valign="center" halign="%s" noWrap="1" zPosition="4" />' %
+			(e["nume"], x, y, w, h, max(1, e["font"] * 880 // 960), e.get("aliniere", "left")))
+		if e["chenar"]:
+			for k, (xx, yy, ww, hh) in enumerate(((x,y,w,3),(x,y+h-3,w,3),(x,y,3,h),(x+w-3,y,3,h))):
+				r.append('<widget name="contur_%s_%d" position="%d,%d" size="%d,%d" backgroundColor="#00FF3030" zPosition="8" />' % (e["nume"], k, xx, yy, ww, hh))
+	return "".join(r)
+
+
+class HdsRolPreviz(Screen, Previzualizare):
+	def __init__(self, session, stare, rol):
+		self.elemente_complete = plan_complet(rol)
+		self.completa = False
+		self.skin = _scaleaza('<screen position="0,0" size="1920,1080" flags="wfNoBorder" backgroundColor="#000C1220">'
+			'<widget name="titlu" position="96,70" size="980,160" font="Bold;40" />'
+			'<widget name="sample" position="96,270" size="880,440" />'
+			'<widget name="help" position="96,770" size="880,170" font="Regular;28" />' + skin_previzualizare() + skin_complet(self.elemente_complete) + '</screen>')
+		Screen.__init__(self, session)
+		self.stare, self.rol = stare, rol
+		self["titlu"] = Label(_("Selected role: %s") % (_tf("set_bg_all") if rol == P.ROL_FUNDAL else _("role_" + rol)))
+		self["sample"] = Label("")
+		for e in self.elemente_complete:
+			self["complet_" + e["nume"]] = Label(e["text"])
+			if e["chenar"]:
+				for k in range(4):
+					self["contur_%s_%d" % (e["nume"], k)] = Label("")
+		self["help"] = Label(_("OK or EXIT: back to the color list"))
+		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"], {"ok": self.close, "cancel": self.close,
+			"red": self.close, "blue": self.close, "green": self.schimbaPreviz}, -1)
+		self.pune_previzualizare()
+		self.onLayoutFinish.append(self.draw)
+
+	def draw(self):
+		pal = self.stare.paleta()
+		self.coloreaza(pal)
+		rol = "hdsPanel" if self.rol == P.ROL_FUNDAL else self.rol
+		self._culori("sample", P.peste(pal[rol], C_FUND))
+		for e in self.elemente_complete:
+			nume = "complet_" + e["nume"]
+			self._culori(nume, P.peste(pal.get(e["fund"], C_FUND), C_FUND), pal.get(e["culoare"], C_TEXT))
+			(self[nume].show if self.completa else self[nume].hide)()
+			if e["chenar"]:
+				for k in range(4):
+					w = self["contur_%s_%d" % (e["nume"], k)]
+					(w.show if self.completa else w.hide)()
+		(self["sample"].hide if self.completa else self["sample"].show)()
+		self["help"].setText(P.hexa(pal[rol]) + "\n" + _tr("Previzualizare completă cu chenar roșu") + ": " +
+			_tr("Da" if self.completa else "Nu") + " (" + _tr("Verde") + ")\n" + _("OK or EXIT: back to the color list"))
+
+	def schimbaPreviz(self):
+		self.completa = not self.completa and bool(self.elemente_complete)
+		self.draw()
+
+
 class HdsEditorCuloare(Baza):
 	skin = _skin_ecran("HdsEditorCuloare")
 	PAS = 5

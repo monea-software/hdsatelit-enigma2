@@ -12,13 +12,13 @@
 # cititorului, adresele si porturile nu ajung aici (ecm_rows nu le are).
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat):
-#   GET /api/acces-canal    {result, activ, canal, acces: "criptat" | "fta" | "", sisteme: [{nume, acum}],
+#   GET /api/access-channel    {result, activ, canal, acces: "criptat" | "fta" | "", sisteme: [{nume, acum}],
 #                            caids: [{caid, pid, sistem, acum}], acum: {sistem, caid} | null, cam, de_la_cam: [rand]}
 # „acces” e starea pe care o arata bara (Reader.acces: starea de acum, iar pana la analiza cea tinuta minte pe canal);
 # gol cat nu se stie, ca bara, care nu mai scrie FTA inainte de analiza.
 # Panoul principal („Acum pe receptor”): in_panou(pagina) pune randul „Acces” sub randul „Canal”: sistemul decriptat
 # acum intr-o caseta, celelalte ca text, apoi detaliile (CAID-urile si randurile de la cam) la cerere; citit la 5 s.
-# Sub rand, la canalul criptat, pasii decriptarii (pasi_decriptare_web.py, /api/pasi-decriptare, aceleasi randuri ca
+# Sub rand, la canalul criptat, pasii decriptarii (pasi_decriptare_web.py, /api/steps-decryption, aceleasi randuri ca
 # sub mesajul de pe televizor), numai cu setarea lor pornita; cititi la 2 s cat canalul e criptat, altfel deloc.
 #
 # FIRUL: render_GET ruleaza pe firul enigma2; o cerere citeste serviciul redat si fisierul de stare al camului (memorat
@@ -83,7 +83,7 @@ def _nume(C, caid):
 
 
 def stare(C=None, nav=None):
-	"""GET /api/acces-canal -> (cod, corp)."""
+	"""GET /api/access-channel -> (cod, corp)."""
 	C = _c(C)
 	nav = _nav(nav)
 	corp = {"result": True, "activ": False, "canal": u"", "acces": u"", "sisteme": [], "caids": [], "acum": None,
@@ -131,7 +131,7 @@ def rute(baza, C=None, nav=None):
 				print("[HdsWebControl] acces: %s" % eroare)
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
-	return {b"acces-canal": AccesResource()}
+	return {b"access-channel": AccesResource()}
 
 
 # ---------------------------------------------------------------- randul din panoul principal
@@ -196,7 +196,7 @@ function accesDeseneaza(d){
   });
 }
 function actualizeazaAcces(){
-  cerere("/api/acces-canal").then(accesDeseneaza).catch(function(){}).then(function(){ setTimeout(actualizeazaAcces, 5000); });
+  cerere("/api/access-channel").then(accesDeseneaza).catch(function(){}).then(function(){ setTimeout(actualizeazaAcces, 5000); });
 }
 // pasii decriptarii canalului de pe televizor: numai la canalul criptat, numai cu setarea lor pornita (altfel lista goala)
 function accesPasiDeseneaza(d){
@@ -214,7 +214,7 @@ function accesPasiDeseneaza(d){
 var accesPasiOprit = false;
 function actualizeazaPasi(){
   if(!accesCriptat || document.hidden){ setTimeout(actualizeazaPasi, ACCES_PASI_MS); return; }
-  cerere("/api/pasi-decriptare").then(function(d){
+  cerere("/api/steps-decryption").then(function(d){
     // setarea oprita: se intreaba din nou mai rar (poate fi pornita intre timp din Setari)
     accesPasiOprit = !(d && d.pornit);
     accesPasiDeseneaza(d);

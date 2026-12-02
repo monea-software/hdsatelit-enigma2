@@ -1504,6 +1504,10 @@ def InitVideoOutput(root=None, msp=MSP, pidFile=DAEMON_PID, timer=None):
 	"""msp, pidFile and timer: the HdmiColors sources (other ones only in the tests on a PC)"""
 	global videoOutput
 	videoOutput = VideoOutput(root)
+	from Components import HdsGeometrieVideo
+	HdsGeometrieVideo.initConfig(videoOutput.root)
+	from Components import HdsVideoContinut
+	HdsVideoContinut.initConfig()
 	SystemInfo["HdsVideoOutput"] = True
 	SystemInfo["HdsVideoSimulation"] = videoOutput.simulation
 	for name, attr, current, choices in VideoOutput.SETTINGS:

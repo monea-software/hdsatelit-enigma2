@@ -131,8 +131,7 @@
  *   resurse http://, ca la televizoare).
  * - Erorile JavaScript ale paginii (exceptiile neprinse, promisiunile respinse fara tratare, console.error, scripturile
  *   si foile de stil care nu s-au incarcat) merg pe iesirea de erori, cate un rand "hds-navigator: pagina: ...", fara
- *   adrese (numai numele fisierului), cel mult ERORI_JS_PE_DOCUMENT pe document, ERORI_JS_PE_SECUNDA pe secunda si
- *   ERORI_JS_MAXIM de la pornire: enigma2 le pune in jurnalul erorilor navigatorului.
+ *   adrese (numai numele fisierului), cu rafale limitate de ERORI_JS_PE_SECUNDA, fara plafon pe document sau sesiune: enigma2 le pune in jurnalul rotit al navigatorului.
  * - Cache-ul paginilor: modelul DOCUMENT_BROWSER (cel mult 20 MB pe disc cand dosarul cache-ului are sub 4 GB liberi,
  *   16 MB in memorie), in locul celui de navigator obisnuit (100 MB pe disc pe /tmp, care e memorie).
  * - Partile starii venite una dupa alta (la "HBBTV strat 1" enigma2 trimite sase) refac scriptul paginilor o singura
@@ -149,6 +148,7 @@
 #include <wpe/webkit.h>
 #include <wpe/wpe-platform.h>
 #include <libsoup/soup.h>
+#include "hds-public-html.h"
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -172,6 +172,7 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -211,9 +212,13 @@ static struct {
     char *gazda_certificat;
     int font_minim;
     gboolean marire_auto;
+    gboolean spatial_ecran;
+    gboolean bara_fara_animatie;
+    gboolean hbbtv_cadre_reduse;
     int oom;
     char *limba;
     char *cache;
+    gboolean cache_sur_disc;
     gboolean hbbtv;
     gboolean autoplay;
     char *agent_adaugat;
@@ -264,9 +269,13 @@ static GOptionEntry intrari_optiuni[] = {
     { "gazda-certificat", 0, 0, G_OPTION_ARG_STRING, &opt.gazda_certificat, "Gazda pentru --certificat-local (implicit 127.0.0.1)", "GAZDA" },
     { "font-minim", 0, 0, G_OPTION_ARG_INT, &opt.font_minim, "Marimea minima a literelor, in puncte CSS", "N" },
     { "marire-auto", 0, 0, G_OPTION_ARG_NONE, &opt.marire_auto, "Pagina mai lata decat ecranul se micsoreaza pana incape", NULL },
+    { "spatial-ecran", 0, 0, G_OPTION_ARG_NONE, &opt.spatial_ecran, "Cauta legaturile langa ecran", NULL },
+    { "bara-fara-animatie", 0, 0, G_OPTION_ARG_NONE, &opt.bara_fara_animatie, "Bara fara animatie pe procesor", NULL },
+    { "hbbtv-cadre-reduse", 0, 0, G_OPTION_ARG_NONE, &opt.hbbtv_cadre_reduse, "HbbTV cu 25 cadre pe procesor", NULL },
     { "oom", 0, 0, G_OPTION_ARG_INT, &opt.oom, "Valoarea scrisa in /proc/self/oom_score_adj la pornire", "N" },
     { "limba", 0, 0, G_OPTION_ARG_STRING, &opt.limba, "Limba preferata a paginilor (de exemplu ro)", "COD" },
     { "cache", 0, 0, G_OPTION_ARG_FILENAME, &opt.cache, "Dosarul cache-ului (implicit <date>/cache)", "CALE" },
+    { "cache-sur-disc", 0, 0, G_OPTION_ARG_NONE, &opt.cache_sur_disc, "Pastreaza cache-ul in profil cand discul are loc", NULL },
     { "hbbtv", 0, 0, G_OPTION_ARG_NONE, &opt.hbbtv, "Modul HbbTV: fundal transparent, tastele HbbTV, constantele VK_*", NULL },
     { "autoplay", 0, 0, G_OPTION_ARG_NONE, &opt.autoplay, "Filmele paginii pornesc si cu sunet, ca la televizoare (aplicatiile meniului Aplicatii)", NULL },
     { "agent-adaugat", 0, 0, G_OPTION_ARG_STRING, &opt.agent_adaugat, "Text adaugat la sfarsitul User-Agent-ului (partea HbbTV)", "TEXT" },
@@ -843,6 +852,13 @@ static void ecran_redeseneaza_tot(void)
 #define CADRE_PE_PROCESOR 25
 #define PRIORITATE_PE_PROCESOR 10
 
+static int cadre_pe_secunda(void)
+{
+    if (!opt.cpu)
+        return 60;
+    return !opt.hbbtv || opt.hbbtv_cadre_reduse ? CADRE_PE_PROCESOR : 60;
+}
+
 static gboolean hds_view_cadru_dispatch(GSource *s, GSourceFunc cb, gpointer data)
 {
     if (g_source_get_ready_time(s) == -1)
@@ -886,7 +902,7 @@ static gboolean hds_view_render_buffer(WPEView *v, WPEBuffer *tampon, const WPER
     gint64 acum = g_get_monotonic_time();
     if (!self->ultimul_cadru)
         self->ultimul_cadru = acum;
-    gint64 urmator = self->ultimul_cadru + G_USEC_PER_SEC / (opt.cpu && !opt.hbbtv ? CADRE_PE_PROCESOR : 60);
+    gint64 urmator = self->ultimul_cadru + G_USEC_PER_SEC / cadre_pe_secunda();
     self->ultimul_cadru = acum;
     g_source_set_ready_time(self->cadru, urmator <= acum ? 0 : urmator);
     return TRUE;
@@ -984,6 +1000,8 @@ static struct {
     gint64 ultim;                     /* pasul de dinainte */
     guint ceas;                       /* pasul miscarii cat o sageata e tinuta */
     guint ceas_ajutor;                /* cat se arata textul indicatorului */
+    guint ceas_mouse;
+    gboolean de_mouse;
     Zona zona;                        /* unde a fost desenata sageata */
     gboolean are_zona;
 } ind;
@@ -1079,7 +1097,8 @@ static gboolean masura_verifica(gpointer d)
     (void)d;
     gint64 acum = g_get_monotonic_time();
     gint64 ultim = masura.ultimul ? masura.ultimul : masura.tasta;
-    if (acum - ultim < MASURA_LINISTE_US && acum - masura.tasta < MASURA_MAXIM_US)
+    if (acum - masura.tasta < MASURA_MAXIM_US &&
+        (!masura.cadre || acum - ultim < MASURA_LINISTE_US))
         return G_SOURCE_CONTINUE;
     if (masura.cadre)
         stare_f("TIMP tasta-gata %d %u", (int)((masura.ultimul - masura.tasta) / 1000), masura.cadre);
@@ -1953,12 +1972,19 @@ static void strat_dupa_cadru(gboolean tot)
 /* Dreptunghiul elementului cu focalizare, de la SCRIPT_CHENAR: „x y latime inaltime latime-fereastra” in puncte CSS
  * ale ferestrei de sus (zecimale cu punct) sau „-” cand nu se vede niciun element. Pixelii de ecran pe punct CSS ies din
  * latimea ferestrei, deci cuprind si scara, si marirea paginii. */
+static void chenar_masurare(void);
+
 static void chenar_schimbat(WebKitUserContentManager *m, JSCValue *v, gpointer d)
 {
     (void)m; (void)d;
     if (!jsc_value_is_string(v))
         return;
     char *s = jsc_value_to_string(v);
+    if (!strcmp(s, "?")) {
+        g_free(s);
+        chenar_masurare();
+        return;
+    }
     char **c = g_strsplit(s, " ", 6);
     gboolean are = FALSE;
     Zona z = { 0, 0, 0, 0 };
@@ -2043,6 +2069,7 @@ static void chenar_comanda(const char *arg)
         return;
     }
     opt.chenar = pornit;
+    chenar_masurare();
     chenar.culoare = cu;
     chenar.forma = fo;
     chenar.grosime = gr;
@@ -2231,6 +2258,14 @@ static void ruleaza_js(const char *script, GAsyncReadyCallback gata, gpointer da
     webkit_web_view_evaluate_javascript(vedere, script, -1, NULL, NULL, NULL, gata, date);
 }
 
+static void chenar_masurare(void)
+{
+    if (!vedere || opt.hbbtv)
+        return;
+    ruleaza_js(opt.chenar ? "if(window.__hdsChenar)window.__hdsChenar(true);" :
+        "if(window.__hdsChenar)window.__hdsChenar(false);", NULL, NULL);
+}
+
 /* Documentul care are focalizarea, coborand prin cadrele din aceeasi origine. */
 #define JS_DOC_ACTIV \
     "var d=document;try{while(d.activeElement&&d.activeElement.contentDocument)d=d.activeElement.contentDocument;}catch(x){}"
@@ -2266,7 +2301,7 @@ static const char SCRIPT_CAMPURI[] =
  * trece pe gazda (tabindex -1 daca nu are), deci navigarea pleaca din acelasi loc, dar din documentul obisnuit; la o
  * gazda care trimite singura focalizarea inapoi in umbra (delegatesFocus), elementul pierde focalizarea. */
 static const char SCRIPT_CHENAR[] =
-    "(function(){if(window.__hdsChenar)return;var ultim='',cerut=0,sus=(window===window.top);"
+    "(function(){if(window.__hdsChenar)return;var ultim='',cerut=0,ceas=0,sus=(window===window.top);"
     "function trimite(t){if(t===ultim)return;ultim=t;"
     "try{window.webkit.messageHandlers.hdsnavchenar.postMessage(t);}catch(x){}}"
     "function activ(){var e=document.activeElement;"
@@ -2290,12 +2325,19 @@ static const char SCRIPT_CHENAR[] =
     "function curand(){if(!cerut){cerut=1;window.requestAnimationFrame(masoara);}}"
     "var tv=/(^|\\.)youtube\\.com$/i.test(location.hostname)&&/^\\/tv(?:\\/|$)/.test(location.pathname);"
     "if(!tv){"
-    "window.__hdsChenar=function(){ultim='';curand();};"
+    "window.__hdsChenar=function(da){ultim='';"
+    "if(typeof da==='boolean'){"
+    "if(da&&!ceas)ceas=setInterval(function(){if(!gol(activ()))curand();},300);"
+    "if(!da&&ceas){clearInterval(ceas);ceas=0;}"
+    "for(var i=0;i<window.frames.length;i++)try{window.frames[i].postMessage({hdsChenar:da},'*');}catch(x){}}"
+    "if(da!==false)curand();};"
+    "window.addEventListener('message',function(ev){if((ev.source===window.parent||ev.source===window.top)"
+    "&&ev.data&&typeof ev.data.hdsChenar==='boolean')window.__hdsChenar(ev.data.hdsChenar);});"
     "document.addEventListener('focusin',function(){ultim='';curand();},true);"
     "document.addEventListener('focusout',function(){setTimeout(curand,0);},true);"
     "document.addEventListener('scroll',curand,true);"
     "window.addEventListener('resize',curand);"
-    "setInterval(function(){if(!gol(activ()))curand();},300);}"
+    "try{window.webkit.messageHandlers.hdsnavchenar.postMessage('?');}catch(x){}}"
     "window.addEventListener('keydown',function(ev){if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight']"
     ".indexOf(ev.key)<0)return;var a=document.activeElement;if(!a||!a.shadowRoot||!a.shadowRoot.activeElement)return;"
     "try{if(a.shadowRoot.delegatesFocus){a.shadowRoot.activeElement.blur();return;}"
@@ -2613,10 +2655,31 @@ static void progres_schimbat(WebKitWebView *v, GParamSpec *p, gpointer d)
     }
 }
 
+static void diagnostic_acces_site(WebKitWebView *v)
+{
+    WebKitWebResource *resource = webkit_web_view_get_main_resource(v);
+    WebKitURIResponse *response = resource ? webkit_web_resource_get_response(resource) : NULL;
+    guint code = response ? webkit_uri_response_get_status_code(response) : 0;
+    if (code < 100 || code > 599)
+        return;
+    SoupMessageHeaders *headers = webkit_uri_response_get_http_headers(response);
+    const char *server = headers ? soup_message_headers_get_one(headers, "Server") : NULL;
+    const char *mitigated = headers ? soup_message_headers_get_one(headers, "cf-mitigated") : NULL;
+    char *lower = g_ascii_strdown(server ? server : "", -1);
+    gboolean challenge = mitigated && !g_ascii_strcasecmp(mitigated, "challenge");
+    const char *provider = challenge || strstr(lower, "cloudflare") ? "cloudflare" :
+        (strstr(lower, "bitninja") ? "bitninja" : "site");
+    /* Only fixed labels and status, never the URI, page text, cookies or raw headers. */
+    stare_f("ACCES-SITE %u %s %d", code, provider, challenge ? 1 : 0);
+    g_free(lower);
+}
+static unsigned erori_resurse;
+
 static void incarcare_schimbata(WebKitWebView *v, WebKitLoadEvent ev, gpointer d)
 {
     (void)d;
     if (ev == WEBKIT_LOAD_STARTED) {
+        erori_resurse = 0;
         ultim_progres = -1;
         pagina_angajata = FALSE;
         stare("INCARCARE");
@@ -2636,6 +2699,7 @@ static void incarcare_schimbata(WebKitWebView *v, WebKitLoadEvent ev, gpointer d
             strat_camp(FALSE);
         }
     } else if (ev == WEBKIT_LOAD_FINISHED) {
+        diagnostic_acces_site(v);
         stare("INCARCAT");
         pagina_incarcata = TRUE;
         if (cadre_primite)
@@ -2678,15 +2742,108 @@ static const char *fel_eroare_incarcare(const GError *e)
     return "alta";
 }
 
+#define HDS_NOVE_PUBLIC_URI "https://it.container.enhanced.live/nove"
+typedef struct {
+    WebKitWebView *view;
+    GCancellable *cancel;
+    guint64 generation;
+} HdsNoveHtml;
+static HdsNoveHtml *hds_nove_html;
+static guint64 hds_public_generation;
+
+static gboolean hds_nove_public(const char *uri)
+{
+    return uri && !strcmp(uri, HDS_NOVE_PUBLIC_URI);
+}
+
+static void hds_nove_html_ready(const char *html, gpointer data)
+{
+    HdsNoveHtml *job = data;
+    if (hds_nove_html == job)
+        hds_nove_html = NULL;
+    if (job->generation == hds_public_generation && !g_cancellable_is_cancelled(job->cancel)) {
+        if (html) {
+            stare("HBBTV-HTML incarcat");
+            webkit_web_view_load_html(job->view, html, HDS_NOVE_PUBLIC_URI);
+        } else {
+            stare("HBBTV-HTML refuzat");
+        }
+    }
+    g_object_unref(job->view);
+    g_object_unref(job->cancel);
+    g_free(job);
+}
+
+static void hds_nove_html_start(WebKitWebView *view)
+{
+    if (hds_nove_html)
+        g_cancellable_cancel(hds_nove_html->cancel);
+    HdsNoveHtml *job = g_new0(HdsNoveHtml, 1);
+    job->view = g_object_ref(view);
+    job->cancel = g_cancellable_new();
+    job->generation = hds_public_generation;
+    hds_nove_html = job;
+    stare("HBBTV-HTML mime public");
+    hds_public_html_fetch(HDS_NOVE_PUBLIC_URI, job->cancel, 20000, hds_nove_html_ready, job);
+}
+
 /* Pagina nu s-a incarcat: enigma2 afla felul (fara adresa); pagina de eroare a WebKit ramane pe ecran. */
 static gboolean incarcare_esuata(WebKitWebView *v, WebKitLoadEvent ev, const char *uri, GError *e, gpointer d)
 {
     (void)v; (void)ev; (void)uri; (void)d;
+    if (hds_nove_html && g_error_matches(e, WEBKIT_POLICY_ERROR,
+            WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))
+        return TRUE;
     if (g_error_matches(e, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED)
         || g_error_matches(e, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))
         return FALSE;
     stare_f("EROARE-INCARCARE %s", fel_eroare_incarcare(e));
     return FALSE;
+}
+
+/* Subresource failures often leave an otherwise loaded application waiting forever.
+ * Keep only the host, MIME and numeric status. Paths and error messages may contain credentials. */
+static void resursa_raport(WebKitWebResource *r, const char *fel, unsigned cod)
+{
+    if (!opt.hbbtv || erori_resurse >= 24)
+        return;
+    ++erori_resurse;
+    GUri *u = g_uri_parse(webkit_web_resource_get_uri(r), G_URI_FLAGS_PARSE_RELAXED, NULL);
+    const char *host = u ? g_uri_get_host(u) : NULL;
+    WebKitURIResponse *response = webkit_web_resource_get_response(r);
+    const char *mime = response ? webkit_uri_response_get_mime_type(response) : NULL;
+    char gazda[121], tip[81];
+    g_strlcpy(gazda, host ? host : "-", sizeof(gazda));
+    g_strlcpy(tip, mime ? mime : "-", sizeof(tip));
+    for (char *p = gazda; *p; ++p)
+        if (!g_ascii_isalnum(*p) && *p != '.' && *p != '-' && *p != ':') *p = '_';
+    for (char *p = tip; *p; ++p)
+        if (!g_ascii_isalnum(*p) && !strchr("/.-+", *p)) *p = '_';
+    stare_f("RESURSA-EROARE %s %u %s %s", fel, cod, gazda, tip);
+    if (u) g_uri_unref(u);
+}
+
+static void resursa_terminata(WebKitWebResource *r, gpointer data)
+{
+    (void)data;
+    WebKitURIResponse *response = webkit_web_resource_get_response(r);
+    unsigned cod = response ? webkit_uri_response_get_status_code(response) : 0;
+    if (cod >= 400) resursa_raport(r, "http", cod);
+}
+
+static void resursa_esuat(WebKitWebResource *r, GError *e, gpointer data)
+{
+    (void)data;
+    if (g_error_matches(e, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED)) return;
+    resursa_raport(r, fel_eroare_incarcare(e), e ? (unsigned)e->code : 0);
+}
+
+static void resursa_pornita(WebKitWebView *v, WebKitWebResource *r, WebKitURIRequest *req, gpointer data)
+{
+    (void)v; (void)req; (void)data;
+    if (!opt.hbbtv) return;
+    g_signal_connect(r, "finished", G_CALLBACK(resursa_terminata), NULL);
+    g_signal_connect(r, "failed", G_CALLBACK(resursa_esuat), NULL);
 }
 
 /* ---------------------------------------------------------------- ferestrele cerute de pagina, desenate de enigma2 */
@@ -2857,6 +3014,139 @@ static void raspuns_alegere(const char *arg)
 
 /* ---------------------------------------------------------------- campurile de text */
 
+typedef struct {
+    WebKitScriptMessageReply *reply;
+    JSCContext *context;
+    guint timeout;
+    char *request;
+} VideoReply;
+static GHashTable *video_replies;
+static guint video_request_id;
+
+static void video_reply_free(gpointer data)
+{
+    VideoReply *pending = data;
+    if (pending->timeout)
+        g_source_remove(pending->timeout);
+    webkit_script_message_reply_unref(pending->reply);
+    g_object_unref(pending->context);
+    elibereaza_secret(pending->request);
+    g_free(pending);
+}
+
+static gboolean video_reply_timeout(gpointer data)
+{
+    VideoReply *pending = g_hash_table_lookup(video_replies, data);
+    if (pending) {
+        pending->timeout = 0;
+        webkit_script_message_reply_return_error_message(pending->reply, "video-timeout");
+        g_hash_table_remove(video_replies, data);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+static void video_prepare_after_cache(GObject *manager, GAsyncResult *result, gpointer data)
+{
+    webkit_website_data_manager_clear_finish(WEBKIT_WEBSITE_DATA_MANAGER(manager), result, NULL);
+    VideoReply *pending = g_hash_table_lookup(video_replies, data);
+    if (pending && pending->request) {
+        stare_f("CERERE video-pagina %u %s", GPOINTER_TO_UINT(data), pending->request);
+        g_clear_pointer(&pending->request, g_free);
+    }
+}
+
+static gboolean video_relay_mesaj(WebKitUserContentManager *m, JSCValue *value, WebKitScriptMessageReply *reply, gpointer data)
+{
+    (void)m;
+    (void)data;
+    if (!jsc_value_is_string(value))
+        return FALSE;
+    char *request = jsc_value_to_string(value);
+    if (!request || strlen(request) > 32768 || strpbrk(request, "\r\n")) {
+        elibereaza_secret(request);
+        return FALSE;
+    }
+    if (!video_replies)
+        video_replies = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, video_reply_free);
+    if (g_hash_table_size(video_replies) >= 4) {
+        webkit_script_message_reply_return_error_message(reply, "video-busy");
+        elibereaza_secret(request);
+        return TRUE;
+    }
+    guint id = ++video_request_id;
+    VideoReply *pending = g_new0(VideoReply, 1);
+    pending->reply = webkit_script_message_reply_ref(reply);
+    pending->context = g_object_ref(jsc_value_get_context(value));
+    pending->timeout = g_timeout_add_seconds(45, video_reply_timeout, GUINT_TO_POINTER(id));
+    g_hash_table_insert(video_replies, GUINT_TO_POINTER(id), pending);
+    pending->request = b64(request);
+    if (g_str_has_prefix(request, "{\"action\":\"prepare\",")) {
+        /* The rejected native pipeline may have fetched the whole movie before emitting metadata. Release its
+         * unreferenced cache before starting the separate decoder, whose frame pool needs that memory. */
+        WebKitWebsiteDataManager *manager = webkit_network_session_get_website_data_manager(sesiune);
+        webkit_website_data_manager_clear(manager, WEBKIT_WEBSITE_DATA_MEMORY_CACHE, 0, NULL,
+            video_prepare_after_cache, GUINT_TO_POINTER(id));
+    } else {
+        stare_f("CERERE video-pagina %u %s", id, pending->request);
+        g_clear_pointer(&pending->request, g_free);
+    }
+    elibereaza_secret(request);
+    return TRUE;
+}
+
+static void video_relay_raspuns(const char *arg)
+{
+    char *end = NULL;
+    guint64 number = g_ascii_strtoull(arg, &end, 10);
+    if (!video_replies || !number || number > G_MAXUINT || !end || *end != ' ')
+        return;
+    gpointer key = GUINT_TO_POINTER((guint)number);
+    VideoReply *pending = g_hash_table_lookup(video_replies, key);
+    if (!pending)
+        return;
+    char *text = din_b64(end + 1);
+    if (text) {
+        JSCValue *value = jsc_value_new_string(pending->context, text);
+        webkit_script_message_reply_return_value(pending->reply, value);
+        g_object_unref(value);
+        elibereaza_secret(text);
+    } else
+        webkit_script_message_reply_return_error_message(pending->reply, "video-reply");
+    g_hash_table_remove(video_replies, key);
+}
+
+static void video_fallback_mesaj(WebKitUserContentManager *m, JSCValue *v, gpointer d)
+{
+    (void)m;
+    (void)d;
+    if (!jsc_value_is_string(v))
+        return;
+    char *url = jsc_value_to_string(v);
+    if (url && strlen(url) <= 16384 && !strpbrk(url, "\r\n") &&
+        (g_str_has_prefix(url, "https://") || g_str_has_prefix(url, "http://"))) {
+        char *encoded = b64(url);
+        stare_f("CERERE video %s", encoded);
+        elibereaza_secret(encoded);
+    }
+    elibereaza_secret(url);
+}
+
+static void video_fallback_incarca(WebKitUserContentManager *manager)
+{
+    char *source = NULL;
+    if (!g_file_get_contents("/usr/share/hds-navigator/hds-video-fallback.js", &source, NULL, NULL))
+        return;
+    g_signal_connect(manager, "script-message-received::hdsnavvideo", G_CALLBACK(video_fallback_mesaj), NULL);
+    webkit_user_content_manager_register_script_message_handler(manager, "hdsnavvideo", NULL);
+    g_signal_connect(manager, "script-message-with-reply-received::hdsnavrelay", G_CALLBACK(video_relay_mesaj), NULL);
+    webkit_user_content_manager_register_script_message_handler_with_reply(manager, "hdsnavrelay", NULL);
+    WebKitUserScript *script = webkit_user_script_new(source, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
+    webkit_user_content_manager_add_script(manager, script);
+    webkit_user_script_unref(script);
+    g_free(source);
+}
+
 static void camp_schimbat(WebKitUserContentManager *m, JSCValue *v, gpointer d)
 {
     (void)m; (void)d;
@@ -2966,8 +3256,24 @@ static void hbbtv_script_la_zi(void);
 static gboolean decide(WebKitWebView *v, WebKitPolicyDecision *dec, WebKitPolicyDecisionType tip, gpointer d)
 {
     (void)d;
+    if (tip == WEBKIT_POLICY_DECISION_TYPE_RESPONSE && opt.hbbtv) {
+        WebKitResponsePolicyDecision *response = WEBKIT_RESPONSE_POLICY_DECISION(dec);
+        WebKitURIResponse *reply = webkit_response_policy_decision_get_response(response);
+        const char *mime = webkit_uri_response_get_mime_type(reply);
+        if (webkit_response_policy_decision_is_main_frame_main_resource(response)
+            && !webkit_response_policy_decision_is_mime_type_supported(response)
+            && hds_nove_public(webkit_uri_response_get_uri(reply))
+            && mime && !g_ascii_strcasecmp(mime, "application/vnd.hbbtv.xhtml+xml")) {
+            hds_nove_html_start(v);
+            webkit_policy_decision_ignore(dec);
+            return TRUE;
+        }
+    }
     if (tip != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION && tip != WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION)
         return FALSE;
+    ++hds_public_generation;
+    if (hds_nove_html)
+        g_cancellable_cancel(hds_nove_html->cancel);
     hbbtv_script_la_zi();
     WebKitNavigationAction *a = webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(dec));
     WebKitURIRequest *cerere = webkit_navigation_action_get_request(a);
@@ -3246,6 +3552,11 @@ static void indicator_opreste_sagetile(void)
  * mijlocul ecranului) si jos apare cateva secunde textul indicatorului. */
 static void indicator_comuta(gboolean activ)
 {
+    ind.de_mouse = FALSE;
+    if (ind.ceas_mouse) {
+        g_source_remove(ind.ceas_mouse);
+        ind.ceas_mouse = 0;
+    }
     if (activ == ind.activ)
         return;
     indicator_opreste_sagetile();
@@ -3273,6 +3584,42 @@ static void indicator_comuta(gboolean activ)
     }
     stare_f("INDICATOR %d", activ ? 1 : 0);
     strat_deseneaza(TRUE);
+}
+
+static gboolean indicator_mouse_gata(gpointer d)
+{
+    (void)d;
+    ind.ceas_mouse = 0;
+    if (ind.de_mouse && !ind.apasat)
+        indicator_comuta(FALSE);
+    return G_SOURCE_REMOVE;
+}
+
+/* Mouse-ul adevarat nu cere explicatia modului de miscare din telecomanda. */
+static void indicator_mouse(void)
+{
+    gboolean ales_din_telecomanda = ind.activ && !ind.de_mouse;
+    if (!ind.activ) {
+        indicator_comuta(TRUE);
+        ind.de_mouse = TRUE;
+    }
+    if (ind.ceas_ajutor) {
+        g_source_remove(ind.ceas_ajutor);
+        ind.ceas_ajutor = 0;
+        strat_deseneaza(TRUE);
+    }
+    if (ales_din_telecomanda)
+        return;
+    if (ind.ceas_mouse)
+        g_source_remove(ind.ceas_mouse);
+    ind.ceas_mouse = g_timeout_add(8000, indicator_mouse_gata, NULL);
+}
+
+static void indicator_la_tasta(guint cod, int valoare)
+{
+    if (ind.de_mouse && valoare == 1 &&
+        (cod == KEY_UP || cod == KEY_DOWN || cod == KEY_LEFT || cod == KEY_RIGHT))
+        indicator_comuta(FALSE);
 }
 
 /* Tastele cat indicatorul e pornit: sagetile il misca (la apasare un pas mic, apoi ceasul), OK face clic. TRUE daca
@@ -3404,6 +3751,7 @@ static void tasta_telecomanda(guint cod, int valoare)
         tasta_hbbtv(cod, valoare);
         return;
     }
+    indicator_la_tasta(cod, valoare);
     if (ind.activ && indicator_tasta(cod, valoare))
         return;
     switch (cod) {
@@ -3443,7 +3791,7 @@ static void tasta_telecomanda(guint cod, int valoare)
         break;
     case KEY_0: keyval = WPE_KEY_0; break;
     case KEY_EXIT:
-        /* 0.7.4 (Eduard, 12.11.2026): EXIT inchide navigatorul de pe orice pagina */
+        /* 0.7.4 (12.11.2026): EXIT inchide navigatorul de pe orice pagina */
         if (valoare == 1)
             stare("TASTA iesire");
         return;
@@ -3498,18 +3846,63 @@ static void tasta_telecomanda(guint cod, int valoare)
     trimite_tasta(keyval, cod, apasat);
 }
 
+typedef struct {
+    double dx, dy, rotita;
+} MouseIntrare;
+static MouseIntrare intrari_mouse[INTRARI_MAXIM];
+
+/* Unele tastaturi trimit si REL_X/REL_Y pe acelasi evdev apucat pentru taste. */
+static gboolean mouse_intrare(MouseIntrare *m, const struct input_event *ev)
+{
+    if (ev->type == EV_REL) {
+        if (ev->code == REL_X) m->dx += ev->value;
+        else if (ev->code == REL_Y) m->dy += ev->value;
+        else if (ev->code == REL_WHEEL) m->rotita += ev->value;
+        return TRUE;
+    }
+    if (ev->type == EV_SYN && ev->code == SYN_REPORT) {
+        if (m->dx || m->dy || m->rotita) {
+            indicator_mouse();
+            indicator_muta(m->dx, m->dy);
+            if (m->rotita) indicator_deruleaza(0, -m->rotita * 60);
+            m->dx = m->dy = m->rotita = 0;
+        }
+        return TRUE;
+    }
+    if (ev->type == EV_SYN && ev->code == SYN_DROPPED) {
+        m->dx = m->dy = m->rotita = 0;
+        if (ind.apasat)
+            indicator_tasta(KEY_OK, 0);
+        return TRUE;
+    }
+    if (ev->type != EV_KEY || ev->code < BTN_MOUSE || ev->code > BTN_TASK)
+        return FALSE;
+    if (ev->code == BTN_LEFT) {
+        indicator_mouse();
+        indicator_tasta(KEY_OK, ev->value);
+    } else if (ev->code == BTN_RIGHT)
+        tasta_telecomanda(KEY_BACK, ev->value);
+    else if (ev->code == BTN_MIDDLE)
+        tasta_telecomanda(KEY_MENU, ev->value);
+    return TRUE;
+}
+
 static gboolean intrare_evdev(int fd, GIOCondition c, gpointer d)
 {
-    (void)d;
+    MouseIntrare *mouse = d;
     if (c & (G_IO_HUP | G_IO_ERR))
         return G_SOURCE_REMOVE;
     struct input_event ev[16];
     ssize_t n = read(fd, ev, sizeof(ev));
     if (n <= 0)
         return (n < 0 && errno == EAGAIN) ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
-    if (ecran.ascuns)
+    if (ecran.ascuns) {
+        mouse->dx = mouse->dy = mouse->rotita = 0;
         return G_SOURCE_CONTINUE;  /* tastele sunt ale enigma2 cat navigatorul e ascuns */
+    }
     for (ssize_t i = 0; i < n / (ssize_t)sizeof(ev[0]); i++) {
+        if (mouse_intrare(mouse, &ev[i]))
+            continue;
         if (ev[i].type == EV_KEY)
             tasta_telecomanda(ev[i].code, ev[i].value);
     }
@@ -3530,7 +3923,7 @@ static gboolean intrare_evdev(int fd, GIOCondition c, gpointer d)
 
 static const char *const PARTI_HBBTV[] = { "app", "canal", "config", "lista", "programe", "taste", NULL };
 static const char *const COMENZI_HBBTV[] = { "arata", "ascunde", "taste", "distruge", "aplicatie", "leaga", "canal",
-    "urmator", "anterior", "opreste", "elibereaza", "ecran-intreg", "fereastra", "tradu", "av", NULL };
+    "urmator", "anterior", "opreste", "elibereaza", "ecran-intreg", "fereastra", "tradu", "av", "drm-refuzat", NULL };
 
 static WebKitUserContentManager *continut_pagina;
 static WebKitUserScript *script_hbbtv;
@@ -3822,23 +4215,20 @@ static void hbbtv_strat_incarca(WebKitUserContentManager *c)
 
 /* ---------------------------------------------------------------- erorile JavaScript ale paginii (modul HbbTV) */
 
-/* HBT2 (0.8.0): 200 pe document, 100 pe secunda, 5000 de la pornire (pana in r24: 20, 10, 200; in secunda in care
- * aplicatia TVP GO cadea, randul cu prima eroare se pierdea la plafonul de 10 pe secunda) */
-#define ERORI_JS_PE_DOCUMENT 200
+/* Continuous diagnostics: a burst is bounded per second, never per page or process lifetime. */
 #define ERORI_JS_PE_SECUNDA 100
-#define ERORI_JS_MAXIM 5000
-#define ERORI_JS_SEMNE 200
+#define ERORI_JS_SEMNE 8192
 
 /* Injectat in toate cadrele, la inceputul documentului: exceptiile neprinse (ErrorEvent pe window), promisiunile
- * respinse fara tratare, console.error si scripturile sau foile de stil care nu s-au incarcat (evenimentul "error" al
+ * respinse fara tratare, console.log/warn/error si scripturile sau foile de stil care nu s-au incarcat (evenimentul "error" al
  * elementului, prins la capturare). Din adrese ramane numai numele fisierului; orice adresa din text devine <adresa>. */
 static const char SCRIPT_ERORI[] =
-    "(function(){if(window.__hdsErori)return;window.__hdsErori=1;var n=0,h=null;"
+    "(function(){if(window.__hdsErori)return;window.__hdsErori=1;var h=null;"
     "try{h=window.webkit.messageHandlers.hdsnaverori;}catch(x){h=null;}if(!h)return;"
-    "function a(s){return String(s).replace(/\\b[a-z][a-z0-9+.-]*:\\/\\/[^\\s'\")]*/gi,'<adresa>')"
+    "function a(s){return String(s).replace(/\\b(pass\\w*|parola)(\\s*[=:]\\s*)\\S+/gi,'$1$2<ascuns>').replace(/\\b[a-z][a-z0-9+.-]*:\\/\\/[^\\s'\")]*/gi,'<adresa>')"
     ".replace(/\\s+/g,' ').slice(0," G_STRINGIFY(ERORI_JS_SEMNE) ");}"
     "function f(u){u=String(u||'').split(/[?#]/)[0];return u.slice(u.lastIndexOf('/')+1).slice(0,60)||'-';}"
-    "function t(s){if(n>=" G_STRINGIFY(ERORI_JS_PE_DOCUMENT) ")return;n++;try{h.postMessage(String(s));}catch(x){}}"
+    "function t(s){try{h.postMessage(a(s));}catch(x){}}"
     "window.addEventListener('error',function(e){var g=e&&e.target;"
     "if(g&&g!==window&&g.tagName){var x=String(g.tagName).toLowerCase();"
     "if(x==='script')t('scriptul nu s-a incarcat: '+f(g.src));"
@@ -3846,27 +4236,23 @@ static const char SCRIPT_ERORI[] =
     "if(e)t('eroare: '+a(e.message)+' ('+f(e.filename)+':'+(e.lineno|0)+':'+(e.colno|0)+')');},true);"
     "window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;"
     "t('promisiune respinsa: '+a(r&&r.message?r.message:r));});"
-    "var c=window.console;if(c&&typeof c.error==='function'){var o=c.error;"
-    "c.error=function(){try{t('console.error: '+a(Array.prototype.slice.call(arguments).join(' ')));}catch(x){}"
-    "return o.apply(c,arguments);};}})();";
+    "var c=window.console;if(c)['log','info','warn','error','debug'].forEach(function(k){"
+    "if(typeof c[k]!=='function')return;var o=c[k];c[k]=function(){"
+    "try{t('console.'+k+': '+Array.prototype.slice.call(arguments).join(' '));}catch(x){}"
+    "return o.apply(c,arguments);};});})();";
 
-/* Cel mult ERORI_JS_PE_SECUNDA randuri pe secunda si ERORI_JS_MAXIM de la pornire (o pagina nu poate umple jurnalul). */
+/* A burst cannot flood stderr; diagnostics resume in the next second without restarting. */
 static gboolean erori_js_debit(void)
 {
     static gint64 inceput;
-    static int n, total;
+    static int n;
     gint64 acum = g_get_monotonic_time();
     if (acum - inceput >= G_USEC_PER_SEC) {
         inceput = acum;
         n = 0;
     }
-    if (total > ERORI_JS_MAXIM || ++n > ERORI_JS_PE_SECUNDA)
+    if (++n > ERORI_JS_PE_SECUNDA)
         return FALSE;
-    if (++total > ERORI_JS_MAXIM) {
-        fputs("hds-navigator: pagina: alte erori nescrise\n", stderr);
-        fflush(stderr);
-        return FALSE;
-    }
     return TRUE;
 }
 
@@ -4431,6 +4817,27 @@ static void insereaza_text(const char *text)
     g_string_free(s, TRUE);
 }
 
+/* A team message belongs to the page surface; it must not take focus or remote keys. */
+static void anunt_asistenta(const char *text)
+{
+    GString *s = g_string_new("(function(text){var old=window.__hdsAssistance;"
+        "if(old&&old.parentNode)old.parentNode.removeChild(old);"
+        "var n=document.createElement('div');n.textContent=text;n.setAttribute('role','status');"
+        "n.style.cssText='position:fixed!important;top:12px!important;left:10%!important;width:80%!important;"
+        "box-sizing:border-box!important;z-index:2147483647!important;pointer-events:none!important;"
+        "background:#101828!important;color:#fff!important;border:3px solid #3882cb!important;"
+        "padding:18px!important;font:22px sans-serif!important;white-space:pre-wrap!important;"
+        "max-height:60vh!important;overflow:hidden!important;text-align:left!important';"
+        "window.__hdsAssistance=n;(document.documentElement||document.body).appendChild(n);"
+        "setTimeout(function(){if(n.parentNode)n.parentNode.removeChild(n);"
+        "if(window.__hdsAssistance===n)window.__hdsAssistance=null;},30000);})(");
+    js_sir(s, text);
+    g_string_append(s, ");");
+    ruleaza_js(s->str, NULL, NULL);
+    memset(s->str, 0, s->len);
+    g_string_free(s, TRUE);
+}
+
 static void raspunde_favorit(void)
 {
     char *a = b64(webkit_web_view_get_uri(vedere));
@@ -4457,6 +4864,15 @@ static void comanda(char *rand)
 
     if (!strcmp(rand, "url") && arg)
         webkit_web_view_load_uri(vedere, arg);
+    else if (!strcmp(rand, "video-releu") && arg)
+        video_relay_raspuns(arg);
+    else if (!strcmp(rand, "anunt-asistenta") && arg) {
+        char *text = din_b64(arg);
+        if (text) {
+            anunt_asistenta(text);
+            elibereaza_secret(text);
+        }
+    }
     else if (!strcmp(rand, "inapoi"))
         webkit_web_view_go_back(vedere);
     else if (!strcmp(rand, "inainte"))
@@ -4504,8 +4920,12 @@ static void comanda(char *rand)
         tasta_telecomanda((guint)cod, val);
     } else if (!strcmp(rand, "captura") && arg)
         stare(ecran_scrie_ppm(arg) ? "CAPTURA scrisa" : "EROARE captura");
-    else if (!strcmp(rand, "indicator"))
-        indicator_comuta(arg ? atoi(arg) != 0 : !ind.activ);
+    else if (!strcmp(rand, "indicator")) {
+        if (arg && !strcmp(arg, "1 mouse"))
+            indicator_mouse();
+        else
+            indicator_comuta(arg ? atoi(arg) != 0 : !ind.activ);
+    }
     else if (!strcmp(rand, "scrie"))
         cere_scrisul();
     else if (!strcmp(rand, "chenar"))
@@ -4870,6 +5290,14 @@ int main(int argc, char **argv)
      * fara patch se comporta ca --pictura-cpu). */
     if (opt.pictura_cpu || opt.cpu)
         g_setenv("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1", TRUE);
+    if (opt.bara_fara_animatie && opt.cpu)
+        g_setenv("HDS_SCROLLBAR_WITHOUT_ANIMATION", "1", TRUE);
+    else
+        g_unsetenv("HDS_SCROLLBAR_WITHOUT_ANIMATION");
+    if (opt.spatial_ecran && !opt.hbbtv)
+        g_setenv("HDS_SPATIAL_NEAR_VIEWPORT", "1", TRUE);
+    else
+        g_unsetenv("HDS_SPATIAL_NEAR_VIEWPORT");
     if (opt.cpu) {
         g_setenv("WPE_DISABLE_HARDWARE_ACCELERATION", "1", TRUE);
         /* un singur fir de pictura si prioritate mai mica, mostenite de procesele WebKit (pornite dupa) */
@@ -4910,6 +5338,23 @@ int main(int argc, char **argv)
         dvb_inregistreaza(context);
     }
 
+    if (opt.cache_sur_disc && opt.date && !opt.efemer) {
+        struct statvfs disc;
+        char *loc = g_strdup(opt.date);
+        while (statvfs(loc, &disc) < 0 && errno == ENOENT && strcmp(loc, "/")) {
+            char *parinte = g_path_get_dirname(loc);
+            g_free(loc);
+            loc = parinte;
+        }
+        if (statvfs(loc, &disc) == 0 && (guint64)disc.f_bavail * disc.f_frsize >= 128ULL * 1024 * 1024) {
+            g_free(opt.cache);
+            opt.cache = g_build_filename(opt.date, "cache-persistent", NULL);
+            webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
+            stare("CACHE disc");
+        } else
+            stare("CACHE memorie spatiu-insuficient");
+        g_free(loc);
+    }
     if (opt.efemer || !opt.date)
         sesiune = webkit_network_session_new_ephemeral();
     else {
@@ -4969,6 +5414,8 @@ int main(int argc, char **argv)
     webkit_user_content_manager_add_script(continut, script);
     webkit_user_script_unref(script);
     script_aplicatie_incarca(continut);
+    if (!opt.hbbtv)
+        video_fallback_incarca(continut);
     if (opt.hbbtv) {
         WebKitUserScript *vk = webkit_user_script_new(SCRIPT_HBBTV_TASTE, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
             WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
@@ -5049,6 +5496,7 @@ int main(int argc, char **argv)
 
     g_signal_connect(vedere, "load-changed", G_CALLBACK(incarcare_schimbata), NULL);
     g_signal_connect(vedere, "load-failed", G_CALLBACK(incarcare_esuata), NULL);
+    g_signal_connect(vedere, "resource-load-started", G_CALLBACK(resursa_pornita), NULL);
     g_signal_connect(vedere, "load-failed-with-tls-errors", G_CALLBACK(eroare_tls), NULL);
     g_signal_connect(vedere, "web-process-terminated", G_CALLBACK(proces_web_oprit), NULL);
     g_signal_connect(vedere, "notify::estimated-load-progress", G_CALLBACK(progres_schimbat), NULL);
@@ -5059,7 +5507,7 @@ int main(int argc, char **argv)
     g_signal_connect(vedere, "decide-policy", G_CALLBACK(decide), NULL);
 
     for (int i = 0; i < n_intrari; i++)
-        g_unix_fd_add(intrari_fd[i], G_IO_IN | G_IO_HUP | G_IO_ERR, intrare_evdev, NULL);
+        g_unix_fd_add(intrari_fd[i], G_IO_IN | G_IO_HUP | G_IO_ERR, intrare_evdev, &intrari_mouse[i]);
     if (!ecran.ascuns)
         intrari_apuca(TRUE);
 
@@ -5072,6 +5520,7 @@ int main(int argc, char **argv)
         g_timeout_add_seconds(opt.iesire_dupa_s, iesire_programata, NULL);
 
     stare("PORNIT");
+    stare("CAPABILITATI anunt-asistenta");
     webkit_web_view_load_uri(vedere, opt.url);
 
     bucla = g_main_loop_new(NULL, FALSE);

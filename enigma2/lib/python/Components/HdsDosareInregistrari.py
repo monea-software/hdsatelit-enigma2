@@ -4,7 +4,7 @@
 #
 # HdsDosareInregistrari.py: dosarele inregistrarilor ("Recording Locations"). O singura logica pentru ecranul de pe
 # televizor (Screens/RecordPaths.py, RecordPathsSettings; entryID RecordPaths) si pentru pagina web
-# /locuri-inregistrari (Plugins/Extensions/HdsWebControl/disc_web.py).
+# /recording-locations (Plugins/Extensions/HdsWebControl/disc_web.py).
 #
 # Randurile ecranului (dupa config.usage.setup_level, ca pe televizor):
 #   - Expert: "Default movie location" (config.usage.default_path), "Timer record location" (timer_path), "Instant

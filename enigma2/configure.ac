@@ -12,7 +12,7 @@ AC_SYS_LARGEFILE
 
 AC_PROG_CC
 AC_PROG_CXX
-MM_AX_CXX_COMPILE_STDCXX([17], [noext], [mandatory])
+MM_AX_CXX_COMPILE_STDCXX([20], [noext], [mandatory])
 m4_ifdef([LT_INIT], [LT_INIT], [AC_PROG_LIBTOOL])
 AC_CONFIG_MACRO_DIR([m4])
 
@@ -182,6 +182,12 @@ case "$BOXTYPE" in
 		;;
 esac
 
+case "$BOXTYPE" in
+	dm7080|dm820|dm900|dm920)
+		AC_DEFINE([HAVE_HDS_DREAM_CADRU],[1],[Replace the retained frame when stopping the main Dream decoder])
+		;;
+esac
+
 AC_MSG_CHECKING([whether boxtype $BOXTYPE is a board with libreader])
 case "$BOXTYPE" in
 	viper4k|sf8008|sf8008m|ustym4kpro|gbmv200)
@@ -227,78 +233,13 @@ AC_SUBST(ENIGMA2_CFLAGS)
 
 CPPFLAGS="$CPPFLAGS $PYTHON_CPPFLAGS"
 CFLAGS="$CFLAGS $DEBUG_CFLAGS -Wall"
-CXXFLAGS="$CXXFLAGS $DEBUG_CFLAGS -Wall $BASE_CFLAGS $GSTREAMER_CFLAGS $ENIGMA2_CFLAGS $PTHREAD_CFLAGS"
+# Keep the locked reference-count fallback and compatibility APIs visible as warnings.
+# volatile reference counts predate C++20; OpenSSL/shared_ptr APIs remain ABI compatible.
+CXXFLAGS="$CXXFLAGS $DEBUG_CFLAGS -Wall -Werror -Wno-error=cpp -Wno-error=volatile -Wno-error=deprecated-declarations $BASE_CFLAGS $GSTREAMER_CFLAGS $ENIGMA2_CFLAGS $PTHREAD_CFLAGS"
 
 AC_CONFIG_FILES([
 Makefile
-data/Makefile
-data/fonts/Makefile
-data/hds-bara-pornire/Makefile
-data/countries/Makefile
-data/defaults/Makefile
-data/defaults/Dream/Makefile
-data/defaults/Dream/hdbouquets/Makefile
-data/defaults/Dream/sdbouquets/Makefile
-data/extensions/Makefile
-data/keymaps/Makefile
-data/skin_default/Makefile
-data/skin_default/menu/Makefile
-data/skin_default/icons/Makefile
-data/skin_default/buttons/Makefile
-data/skin_default/spinner/Makefile
-include/Makefile
-lib/Makefile
-lib/actions/Makefile
-lib/base/Makefile
 lib/base/eenv.cpp
-lib/driver/Makefile
-lib/dvb/Makefile
-lib/dvb/lowlevel/Makefile
-lib/dvb_ci/Makefile
-lib/gdi/Makefile
-lib/gui/Makefile
-lib/mmi/Makefile
-lib/nav/Makefile
-lib/python/Makefile
-lib/python/Components/Makefile
-lib/python/Components/Addons/Makefile
-lib/python/Components/Converter/Makefile
-lib/python/Components/Renderer/Makefile
-lib/python/Components/Sources/Makefile
-lib/python/Hds/Makefile
-lib/python/Hds/DabT2/Makefile
-lib/python/Hds/DabT2/t2/bin/Makefile
-lib/python/Screens/Makefile
-lib/python/Plugins/Makefile
-lib/python/Plugins/Extensions/Makefile
-lib/python/Plugins/Extensions/MediaPlayer/Makefile
-lib/python/Plugins/Extensions/MediaPlayer/meta/Makefile
-lib/python/Plugins/Extensions/MediaScanner/Makefile
-lib/python/Plugins/Extensions/MediaScanner/meta/Makefile
-lib/python/Plugins/Extensions/PicturePlayer/Makefile
-lib/python/Plugins/Extensions/PicturePlayer/meta/Makefile
-lib/python/Plugins/Extensions/PicturePlayer/data/Makefile
-lib/python/Plugins/Extensions/HdsImportSetari/Makefile
-lib/python/Plugins/Extensions/HdsLcdTv/Makefile
-lib/python/Plugins/Extensions/HdsWebControl/Makefile
-lib/python/Components/HdsSubtitrariInternet/Makefile
-lib/python/Components/HdsSubtitrariInternet/surse/Makefile
-lib/python/Plugins/Extensions/HdsCutListEditor/Makefile
-lib/python/Plugins/Extensions/HdsNavigator/Makefile
-lib/python/Plugins/SystemPlugins/DiseqcTester/Makefile
-lib/python/Plugins/SystemPlugins/DiseqcTester/meta/Makefile
-lib/python/Plugins/SystemPlugins/Hotplug/Makefile
-lib/python/Plugins/SystemPlugins/HdsDvbI/Makefile
-lib/python/Plugins/SystemPlugins/Satfinder/Makefile
-lib/python/Plugins/SystemPlugins/Makefile
-lib/python/Plugins/SystemPlugins/SkinSelector/Makefile
-lib/python/Plugins/SystemPlugins/SkinSelector/meta/Makefile
-lib/python/Tools/Makefile
-lib/service/Makefile
-lib/components/Makefile
-po/Makefile
-main/Makefile
-tools/Makefile
 tools/enigma2.sh
 tools/hds-rezerva.sh
 tools/hds-raport.sh

@@ -18,6 +18,7 @@ MODELE = {"vusolo4k": (480, 320, 32), "vuuno4kse": (400, 240, 32),
 	"gbquad4kpro": (400, 240, 16),
 	# Dream lcd.ko (20200321): 400x240, BGR_565_LE, 192000 bytes per frame.
 	"dm900": (400, 240, 16), "dm920": (400, 240, 16),
+	"dm820": (96, 64, 16),
 	# Vu+ Duo 4K Lite: placa GigaBlue UHD Quad 4K Pro (colorlcd400); valorile driverului au intaietate
 	"vuduo4klite": (400, 240, 16),
 	# Vu+ Ultimo4K (colorlcd800 in vuultimo4k.conf, OE-Alliance): 800x480; valorile driverului au intaietate, iar
@@ -50,6 +51,7 @@ def _model():
 
 def detecteaza(radacina="/proc/stb/lcd", model=None):
 	"""Datele driverului au intaietate; modelul e rezerva cand lipsesc."""
+	model = (_model() if model is None else model).lower().replace(" ", "")
 	texte = [_citeste(os.path.join(radacina, n)) for n in ("xres", "yres", "bpp")]
 	if all(texte):
 		for baza in (16, 10):
@@ -57,10 +59,10 @@ def detecteaza(radacina="/proc/stb/lcd", model=None):
 				x, y, b = [int(t, baza) for t in texte]
 			except ValueError:
 				continue
-			if 320 <= x <= 1920 and 180 <= y <= 1080 and b in (16, 24, 32):
+			compact = model == "dm820" and (x, y, b) == (96, 64, 16)
+			if compact or (320 <= x <= 1920 and 180 <= y <= 1080 and b in (16, 24, 32)):
 				return {"latime": x, "inaltime": y, "bpp": b}
 		return None
-	model = (_model() if model is None else model).lower().replace(" ", "")
 	marime = MODELE.get(model)
 	if marime:
 		return {"latime": marime[0], "inaltime": marime[1], "bpp": marime[2]}
@@ -283,10 +285,10 @@ class Afisaj(A.Afisaj):
 		return tema
 
 	def _sigla(self, acum):
-		from Tools.PiconResolver import cauta_sigla, generatie_sigle
+		from Tools.PiconResolver import cauta_sigla_fundal as cauta_sigla, generatie_sigle, revizie_fundal
 		ref = self.ctx.ref()
 		ref = ref.toString() if ref is not None else ""
-		g = generatie_sigle()
+		g = (generatie_sigle(), revizie_fundal())
 		if (ref != self._refPicon or acum - self._piconLa >= 60
 				or g != getattr(self, "_piconGeneratie", -1)):
 			self._picon = cauta_sigla(ref, nume=self.ctx.numeServiciu()) if ref else ""
@@ -386,9 +388,17 @@ class Afisaj(A.Afisaj):
 		return self._arataScena(scena, text, ms)
 
 	def _arataScena(self, scena, text, ms):
-		from Components import HdsAfisajRandare as R
 		self.color_scena = scena
 		self.color_imagine, self.color_text = scena.get("imagine", ""), scena.get("valoare", text)
+		if getattr(self, "session", None) is not None:
+			try:
+				from twisted.internet import reactor
+			except ImportError:
+				pass
+			else:
+				self._cereCadru(scena, reactor)
+				return ms
+		from Components import HdsAfisajRandare as R
 		try:
 			self.color_cadru = R.cadru(scena, (self.infoColor["latime"], self.infoColor["inaltime"]))
 		except OSError as eroare:
@@ -405,6 +415,72 @@ class Afisaj(A.Afisaj):
 			self.ecran.arataCadru(self.color_cadru[1])
 			self.ecran.show()
 		return ms
+
+	def _cereCadru(self, scena, reactor):
+		"""Scena se citeste in interfata; PIL si fisierele ei sunt ale lucratorului."""
+		if getattr(self, "_cadruOprit", False):
+			return
+		if scena == getattr(self, "_cadruUltimCerut", None):
+			return
+		from copy import deepcopy
+		self._cadruUltimCerut = deepcopy(scena)
+		self._cadruGeneratie = getattr(self, "_cadruGeneratie", 0) + 1
+		self._cadruCerut = (self._cadruGeneratie, self._cadruUltimCerut,
+			(self.infoColor["latime"], self.infoColor["inaltime"]))
+		self._pornesteCadru(reactor)
+
+	def _pornesteCadru(self, reactor):
+		if getattr(self, "_cadruPeFir", False) or getattr(self, "_cadruOprit", False):
+			return
+		cerere = getattr(self, "_cadruCerut", None)
+		if cerere is None:
+			return
+		self._cadruCerut = None
+		self._cadruPeFir = True
+		pregateste = getattr(self.ecran, "pregatesteCadru", None)
+
+		def lucru():
+			cadru = eroare = lcd = None
+			try:
+				from Components import HdsAfisajRandare as R
+				cadru = R.cadru(cerere[1], cerere[2])
+				R.pastreaza(cadru[1])
+				if pregateste is not None:
+					lcd = pregateste(cadru[1])
+			except Exception as e:
+				eroare = e
+			reactor.callFromThread(gata, cadru, eroare, lcd)
+
+		def gata(cadru, eroare, lcd):
+			self._cadruPeFir = False
+			if getattr(self, "_cadruOprit", False):
+				return
+			if eroare is not None:
+				self._cadruUltimCerut = None
+				semn = (type(eroare).__name__, getattr(eroare, "errno", None))
+				if getattr(self, "_eroareCadru", None) != semn:
+					A._jurnal("nu pot pregati cadrul LCD: %s" % semn[0])
+				self._eroareCadru = semn
+			elif cerere[0] == self._cadruGeneratie:
+				self._eroareCadru = None
+				from Components import HdsAfisajRandare as R
+				self.color_cadru = cadru
+				self.color_revizie = cadru[2]
+				R.pastreaza(cadru[1])
+				if self.ecran is not None:
+					if lcd is not None:
+						self.ecran.arataCadru(cadru[1], pregatit=lcd)
+					else:
+						self.ecran.arataCadru(cadru[1])
+					self.ecran.show()
+			self._pornesteCadru(reactor)
+
+		try:
+			reactor.callInThread(lucru)
+		except Exception as e:
+			self._cadruPeFir = False
+			self._cadruUltimCerut = None
+			A._jurnal("cadrul LCD pe fir: %s" % type(e).__name__)
 
 	def _trebuieNumar(self):
 		return True
@@ -480,6 +556,8 @@ class Afisaj(A.Afisaj):
 		A.Afisaj._iesiDinAsteptare(self)
 
 	def opreste(self):
+		self._cadruOprit = True
+		self._cadruCerut = None
 		if self.pastreazaLaOprire and self.color_scena:
 			from Components import HdsAfisajRandare as R
 			s = dict(self.color_scena, pagina="actualizare", progres=None,
@@ -516,7 +594,7 @@ def _siglaPrevizualizare(motor, ctx):
 	if motor is not None and hasattr(motor, "_sigla"):
 		return motor._sigla(motor.ceas())
 	try:
-		from Tools.PiconResolver import cauta_sigla
+		from Tools.PiconResolver import cauta_sigla_fundal as cauta_sigla
 		ref = ctx.ref()
 		ref = ref.toString() if ref is not None else ""
 		return cauta_sigla(ref, nume=ctx.numeServiciu()) if ref else ""
@@ -612,3 +690,11 @@ def vremeDeschisa(ecran, pornita):
 	else:
 		motor._vremeEcrane.discard(id(ecran))
 	motor.timer.start(0, True)
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['Afisaj.__init__'])

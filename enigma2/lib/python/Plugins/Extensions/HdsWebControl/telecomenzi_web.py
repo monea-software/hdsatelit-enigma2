@@ -21,7 +21,7 @@
 # asociaza ecranul (captureOthers), pagina nu schimba asocierile (ecranul scrie fisierul la fiecare buton); altfel
 # fisierul se citeste din nou inaintea oricarei schimbari, ca sa nu se scrie peste ecran.
 #
-# FARA ASTEPTARE LUNGA: proiectul cerea GET /api/telecomenzi/evenimente cu asteptare de pana la 25 s pe
+# FARA ASTEPTARE LUNGA: proiectul cerea GET /api/remotes/evenimente cu asteptare de pana la 25 s pe
 # reactor.callLater; in reactorul enigma2 callLater se intarzie cand bucla n-are alt motiv sa se trezeasca (nota din
 # ScreenshotResource, plugin.py). Aici tastele se prelucreaza pe loc, din semnalul rawKey (ca pe televizor), iar pagina
 # cere starea la o secunda cat tine captura; fiecare cerere e si semnul de viata (touch). Fara cereri 20 de secunde
@@ -29,12 +29,12 @@
 # nu tine copie.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/telecomenzi                         lista, captura paginii (texte, butoane aprinse), tabelul Viper
-#   POST /api/telecomenzi-captura?fel=cititor|proba|proba-noua|asociere|oprit
-#   POST /api/telecomenzi-asociere?pas=inapoi|sari|gata|continua|anuleaza|proba|inchide[&pastreaza=0|1]
-#   POST /api/telecomenzi-schimba?actiune=activa|neasociate|redenumeste|sterge-tasta|sterge|sterge-tot&id=&cod=&nume=
-#   GET  /api/telecomenzi-export?format=json|csv  codurile pentru aplicatii
-#   GET  /telecomenzi                             pagina (cu desenul SVG al telecomenzii, din /usr/share/enigma2)
+#   GET  /api/remotes                         lista, captura paginii (texte, butoane aprinse), tabelul Viper
+#   POST /api/remotes-capture?fel=cititor|proba|proba-noua|asociere|oprit
+#   POST /api/remotes-pairing?pas=inapoi|sari|gata|continua|anuleaza|proba|inchide[&pastreaza=0|1]
+#   POST /api/remotes-change?actiune=activa|neasociate|redenumeste|sterge-tasta|sterge|sterge-tot&id=&cod=&nume=
+#   GET  /api/remotes-export?format=json|csv  codurile pentru aplicatii
+#   GET  /remotes                             pagina (cu desenul SVG al telecomenzii, din /usr/share/enigma2)
 #
 # FIRUL: totul ruleaza pe firul enigma2 (reactorul e bucla enigma2); fisierul de asocieri are cel mult 1 MB. Functiile
 # legate de rawKey si captureEnded nu arunca niciodata (le cheama C++ din keyEvent) si nu se scot din lista din
@@ -353,7 +353,7 @@ def _raspuns(corp, cod=200):
 
 
 def porneste(fel):
-	"""POST /api/telecomenzi-captura?fel=..."""
+	"""POST /api/remotes-capture?fel=..."""
 	m = _mapper()
 	D = _d()
 	if m is None:
@@ -436,7 +436,7 @@ def _termina():
 
 
 def pas(actiune, pastreaza=None):
-	"""POST /api/telecomenzi-asociere?pas=..."""
+	"""POST /api/remotes-pairing?pas=..."""
 	D = _d()
 	m = _mapper()
 	a = S.asociere
@@ -504,7 +504,7 @@ def pas(actiune, pastreaza=None):
 
 # ------------------------------------------------------------------ schimbarile din lista
 def schimba(actiune, ident="", cod="", nume="", confirmat=""):
-	"""POST /api/telecomenzi-schimba: aceleasi schimbari ca tastele colorate din lista de pe televizor."""
+	"""POST /api/remotes-change: aceleasi schimbari ca tastele colorate din lista de pe televizor."""
 	D = _d()
 	m = _mapper()
 	if m is not None and m.getCaptureMode() == m.captureOthers and not S.captura:
@@ -752,7 +752,7 @@ def taste_model():
 
 
 def stare():
-	"""Pentru GET /api/telecomenzi. Prelucreaza tastele venite si da semnul de viata numai pentru captura paginii."""
+	"""Pentru GET /api/remotes. Prelucreaza tastele venite si da semnul de viata numai pentru captura paginii."""
 	D = _d()
 	_profil(D)
 	m = _mapper()
@@ -919,7 +919,7 @@ def rute(baza, resource):
 			return schimba(a.get("actiune", ""), a.get("id", ""), a.get("cod", ""), a.get("nume", ""), a.get("confirmat", ""))
 
 	class ExportResource(baza):
-		"""GET /api/telecomenzi-export?format=json|csv: fisier de salvat (codurile pentru aplicatii)."""
+		"""GET /api/remotes-export?format=json|csv: fisier de salvat (codurile pentru aplicatii)."""
 
 		def render_GET(self, request):
 			D = _d()
@@ -944,11 +944,11 @@ def rute(baza, resource):
 			return pagina(request)
 
 	api = {
-		b"telecomenzi": StareResource(),
-		b"telecomenzi-captura": CapturaResource(),
-		b"telecomenzi-asociere": AsociereResource(),
-		b"telecomenzi-schimba": SchimbaResource(),
-		b"telecomenzi-export": ExportResource(),
+		b"remotes": StareResource(),
+		b"remotes-capture": CapturaResource(),
+		b"remotes-pairing": AsociereResource(),
+		b"remotes-change": SchimbaResource(),
+		b"remotes-export": ExportResource(),
 	}
 	return api, PaginaResource()
 
@@ -1001,7 +1001,7 @@ def _citesteDesen(cale):
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic si /ceas."""
+	"""Aceeasi poarta ca /watchdog si /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -1049,7 +1049,7 @@ def _comenzi_virtuale():
 def pagina_text(stil, config_pagina, desen=None):
 	from html import escape
 	import json
-	wifi = '<p><a href="/retea">%s</a></p>' % escape(_("Configurează Wi-Fi")) if taste_model() else ""
+	wifi = '<p><a href="/network">%s</a></p>' % escape(_("Configurează Wi-Fi")) if taste_model() else ""
 	svg = _desen(reincarca=True) if desen is None else desen
 	if not svg:
 		svg = _comenzi_virtuale()
@@ -1110,6 +1110,7 @@ PAGINA = """<!DOCTYPE html>
 <body>
 <main>
 <h1>Telecomenzi</h1>
+<p><a href="/infrared">Infrared remote control</a> | <a href="/bluetooth">Bluetooth pairing</a></p>
 <p class="mesaj" id="incarcare">Se citesc telecomenzile...</p>
 <div id="continut" class="ascuns">
 <div class="grila">
@@ -1202,7 +1203,7 @@ function comandaTastatura(comanda, text){
   if(!TASTATURA || KBD_IN_CURS){ return; }
   KBD_IN_CURS = true; KBD_REV++;
   var q = new URLSearchParams(); q.set("ecran", TASTATURA.ecran); q.set("comanda", comanda); q.set("text", text || "");
-  return cerere("/api/telecomenzi-schimba", "POST", q).then(function(d){ arataTastatura(d); return d.result; }).catch(function(){
+  return cerere("/api/remotes-change", "POST", q).then(function(d){ arataTastatura(d); return d.result; }).catch(function(){
     mesaj(TEXT_KBD.esec, true); return false;
   }).finally(function(){ KBD_IN_CURS = false; });
 }
@@ -1214,14 +1215,14 @@ $("scrieText").addEventListener("submit", function(e){
 });
 function citesteTastatura(){
   var rev = KBD_REV;
-  if(!KBD_IN_CURS){ cerere("/api/telecomenzi?tastatura=1").then(function(d){ if(rev === KBD_REV && !KBD_IN_CURS){ arataTastatura(d); } }).catch(function(){}); }
+  if(!KBD_IN_CURS){ cerere("/api/remotes?tastatura=1").then(function(d){ if(rev === KBD_REV && !KBD_IN_CURS){ arataTastatura(d); } }).catch(function(){}); }
 }
 function post(cale, valori){
   var q = new URLSearchParams(); Object.keys(valori || {}).forEach(function(k){ q.set(k, valori[k]); });
   return cerere(cale, "POST", q).then(function(d){
     if(d.intrebare === "pastreaza"){
       var pastreaza = confirm(d.message + " (OK = da, Anulează = nu)");
-      return post("/api/telecomenzi-asociere", {pas: "anuleaza", pastreaza: pastreaza ? "1" : "0"});
+      return post("/api/remotes-pairing", {pas: "anuleaza", pastreaza: pastreaza ? "1" : "0"});
     }
     if(d.intrebare === "sterge" || d.intrebare === "sterge-tot"){
       if(!confirm(d.message)){ return d; }
@@ -1245,10 +1246,10 @@ function arataCaptura(d){
   if(!c){
     $("titluCaptura").textContent = "Utilitare";
     $("captura").classList.add("ascuns");
-    b.appendChild(buton("Cititor de coduri", "", function(){ post("/api/telecomenzi-captura", {fel: "cititor"}); }));
-    b.appendChild(buton(d.proba_inceputa ? "Proba tastelor: " + d.proba_text : "Proba tastelor", "", function(){ post("/api/telecomenzi-captura", {fel: "proba"}); }));
-    if(d.proba_inceputa){ b.appendChild(buton("Începe din nou", "", function(){ post("/api/telecomenzi-captura", {fel: "proba-noua"}); })); }
-    b.appendChild(buton("Asociază o telecomandă nouă", "verde", function(){ post("/api/telecomenzi-captura", {fel: "asociere"}); }));
+    b.appendChild(buton("Cititor de coduri", "", function(){ post("/api/remotes-capture", {fel: "cititor"}); }));
+    b.appendChild(buton(d.proba_inceputa ? "Proba tastelor: " + d.proba_text : "Proba tastelor", "", function(){ post("/api/remotes-capture", {fel: "proba"}); }));
+    if(d.proba_inceputa){ b.appendChild(buton("Începe din nou", "", function(){ post("/api/remotes-capture", {fel: "proba-noua"}); })); }
+    b.appendChild(buton("Asociază o telecomandă nouă", "verde", function(){ post("/api/remotes-capture", {fel: "asociere"}); }));
     clasa([], "cerut");
     return;
   }
@@ -1262,14 +1263,14 @@ function arataCaptura(d){
   if(d.mod === "asociere"){
     (c.butoane || []).forEach(function(n){
       var t = TEXT_BUTOANE[n];
-      b.appendChild(buton(t[0], t[1], function(){ post("/api/telecomenzi-asociere", {pas: n}); }));
+      b.appendChild(buton(t[0], t[1], function(){ post("/api/remotes-pairing", {pas: n}); }));
     });
     clasa(c.cerut ? [c.cerut] : [], "cerut");
   } else {
-    if(d.captura_pagina){ b.appendChild(buton("Oprește", "rosu", function(){ post("/api/telecomenzi-captura", {fel: "oprit"}); })); }
+    if(d.captura_pagina){ b.appendChild(buton("Oprește", "rosu", function(){ post("/api/remotes-capture", {fel: "oprit"}); })); }
     else {
-      b.appendChild(buton("Pornește din nou", "verde", function(){ post("/api/telecomenzi-captura", {fel: d.mod}); }));
-      b.appendChild(buton("Închide", "", function(){ post("/api/telecomenzi-captura", {fel: "oprit"}); }));
+      b.appendChild(buton("Pornește din nou", "verde", function(){ post("/api/remotes-capture", {fel: d.mod}); }));
+      b.appendChild(buton("Închide", "", function(){ post("/api/remotes-capture", {fel: "oprit"}); }));
     }
     clasa([], "cerut");
   }
@@ -1283,13 +1284,13 @@ function arataLista(d){
     if(t.dispozitiv){ var dv = document.createElement("p"); dv.className = "nota"; dv.textContent = "Dispozitiv: " + t.dispozitiv; div.appendChild(dv); }
     if(t.nota){ var no = document.createElement("p"); no.className = "nota"; no.textContent = t.nota; div.appendChild(no); }
     var bb = document.createElement("div"); bb.className = "butoane";
-    bb.appendChild(buton("Șterge telecomanda", "rosu", function(){ post("/api/telecomenzi-schimba", {actiune: "sterge", id: t.id}); }));
-    bb.appendChild(buton(t.activa ? "Oprește" : "Pornește", "verde", function(){ post("/api/telecomenzi-schimba", {actiune: "activa", id: t.id}); }));
+    bb.appendChild(buton("Șterge telecomanda", "rosu", function(){ post("/api/remotes-change", {actiune: "sterge", id: t.id}); }));
+    bb.appendChild(buton(t.activa ? "Oprește" : "Pornește", "verde", function(){ post("/api/remotes-change", {actiune: "activa", id: t.id}); }));
     bb.appendChild(buton("Redenumește", "galben", function(){
       var nume = prompt("Numele telecomenzii", t.nume);
-      if(nume && nume.trim()){ post("/api/telecomenzi-schimba", {actiune: "redenumeste", id: t.id, nume: nume.trim()}); }
+      if(nume && nume.trim()){ post("/api/remotes-change", {actiune: "redenumeste", id: t.id, nume: nume.trim()}); }
     }));
-    if(t.text_neasociate){ bb.appendChild(buton(t.text_neasociate, "albastru", function(){ post("/api/telecomenzi-schimba", {actiune: "neasociate", id: t.id}); })); }
+    if(t.text_neasociate){ bb.appendChild(buton(t.text_neasociate, "albastru", function(){ post("/api/remotes-change", {actiune: "neasociate", id: t.id}); })); }
     div.appendChild(bb);
     var det = document.createElement("details");
     var s = document.createElement("summary"); s.textContent = "Tastele asociate"; det.appendChild(s);
@@ -1298,7 +1299,7 @@ function arataLista(d){
     if(!t.taste.length){ var li0 = document.createElement("li"); li0.textContent = "Nicio tastă asociată."; ul.appendChild(li0); }
     t.taste.forEach(function(k){
       var li = document.createElement("li"); var sp = document.createElement("span"); sp.textContent = k.text; li.appendChild(sp);
-      li.appendChild(buton("Șterge asocierea tastei", "", function(){ post("/api/telecomenzi-schimba", {actiune: "sterge-tasta", id: t.id, cod: String(k.cod)}); }));
+      li.appendChild(buton("Șterge asocierea tastei", "", function(){ post("/api/remotes-change", {actiune: "sterge-tasta", id: t.id, cod: String(k.cod)}); }));
       ul.appendChild(li);
     });
     det.appendChild(ul); div.appendChild(det); l.appendChild(div);
@@ -1328,7 +1329,7 @@ function arata(d){
   planifica(d.captura_pagina ? 1000 : 5000);
 }
 function citeste(){
-  cerere("/api/telecomenzi").then(function(d){
+  cerere("/api/remotes").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi telecomenzile."; planifica(5000); return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -1340,7 +1341,7 @@ function tasta(cod, lung){
   cerere("/api/remotecontrol", "POST", q).then(function(d){ if(!d.result){ mesaj(d.message, true); } }).catch(function(){ mesaj("Tasta nu a ajuns la receptor.", true); });
 }
 function sensuriTelecomanda(){
-  cerere("/api/taste-context").then(function(d){
+  cerere("/api/context-keys").then(function(d){
     if(!d.result){ return; }
     document.querySelectorAll("#desen g.buton").forEach(function(g){
       var r = (d.taste || {})[g.getAttribute("data-cod")];
@@ -1370,9 +1371,9 @@ function leagaDesen(){
   });
 }
 leagaDesen();
-$("stergeTot").addEventListener("click", function(){ post("/api/telecomenzi-schimba", {actiune: "sterge-tot"}); });
-$("exportJson").href = adresa("/api/telecomenzi-export?format=json");
-$("exportCsv").href = adresa("/api/telecomenzi-export?format=csv");
+$("stergeTot").addEventListener("click", function(){ post("/api/remotes-change", {actiune: "sterge-tot"}); });
+$("exportJson").href = adresa("/api/remotes-export?format=json");
+$("exportCsv").href = adresa("/api/remotes-export?format=csv");
 citeste();
 citesteTastatura();
 setInterval(citesteTastatura, 1000);
@@ -1394,6 +1395,8 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
+		N_("Infrared remote control"),
+		N_("Bluetooth pairing"),
 		N_("Telecomenzi"),
 		N_("Se citesc telecomenzile..."),
 		N_("Apasă un buton pe desen: receptorul îl primește ca de pe telecomanda lui. Ținut apăsat = "

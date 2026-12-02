@@ -11,7 +11,7 @@
 # O SINGURA LOGICA: recunoasterea cheii, normalizarea adreselor, alegerea modelului, proba, salvarea si cautarea sunt
 # in Components/HdsConfigurareTraducere.py (C); setarile, cheile, numele serviciilor si instructiunile in
 # Components/HdsTraducereSubtitrari.py (T). Fisierul de fata verifica argumentele, porneste lucrarile si arata starea.
-# „Adresă proprie” nu se configureaza aici (pagina /traducere-subtitrari, toate setarile).
+# „Adresă proprie” nu se configureaza aici (pagina /translation-subtitles, toate setarile).
 #
 # CHEIA: se primeste NUMAI din corpul unei cereri POST; scrisa in adresa (care ramane in istoricul browserului si in
 # jurnale) e refuzata si nu porneste nimic. Twisted amesteca in request.args argumentele din adresa cu cele din corp,
@@ -21,20 +21,20 @@
 #
 # Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
 # ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/traducere-configurare           starea: ce e ales acum, lucrarea configurarii (pasul, proba, modelul,
+#   GET  /api/translation-configuration           starea: ce e ales acum, lucrarea configurarii (pasul, proba, modelul,
 #                                             eroarea si ce sa faci), cautarea in retea, instructiunile, regiunile Azure
-#   POST /api/traducere-configurare-cheie     corpul: cheie, serviciu (auto sau codul), regiune, fara_proba (0 / 1),
+#   POST /api/translation-configuration-key     corpul: cheie, serviciu (auto sau codul), regiune, fara_proba (0 / 1),
 #                                             cont (ID-ul contului Cloudflare, 32 de semne hex; gol = cel din setari)
-#   POST /api/traducere-configurare-server    serviciu (libre / openai), adresa, model (gol = il alege receptorul)
-#   POST /api/traducere-configurare-model     model: schimba modelul serviciului ales acum si probeaza din nou
-#   POST /api/traducere-configurare-cauta     cauta serverele din reteaua de acasa
-#   GET  /traducere-configurare               pagina
+#   POST /api/translation-configuration-server    serviciu (libre / openai), adresa, model (gol = il alege receptorul)
+#   POST /api/translation-configuration-model     model: schimba modelul serviciului ales acum si probeaza din nou
+#   POST /api/translation-configuration-search     cauta serverele din reteaua de acasa
+#   GET  /translation-configuration               pagina
 # Raspunsul fiecarei rute e starea intreaga, cu result si message.
 #
 # SERVICIUL PRINCIPAL: o cheie lipita pentru alt serviciu decat cel principal intra in rezerve cand principalul merge
 # (C, configurare.rezerva): rezultatul spune ca traducerea ramane pe principal si are butonul „Fă-l principal”. Cand
 # mai sunt servicii gata (acum.gata, din T.serviciiGata), „Acum pe receptor” spune care e principalul si le arata pe
-# fiecare cu „Fă-l principal”. Butonul trimite principal=<cod> la POST /api/traducere-subtitrari-seteaza (pagina cu
+# fiecare cu „Fă-l principal”. Butonul trimite principal=<cod> la POST /api/translation-subtitles-set (pagina cu
 # toate setarile, T.punePrincipal: principalul nou iese din rezerve, fostul intra primul; salvat pe loc), apoi pagina
 # isi citeste din nou starea.
 # UNDE LUCREAZA: numele serviciilor din Acum pe receptor, din rezerve si din cele gata au in paranteza pe internet
@@ -252,7 +252,7 @@ def acum(T):
 	chei = dict(T.chei().stare())
 	try:
 		cfg = T.configuratia(s)
-		# cu sfatul despre subtitrarile gata facute, ca in /traducere-subtitrari (SBR, lordjedy, TODO 15.11 06:40)
+		# cu sfatul despre subtitrarile gata facute, ca in /translation-subtitles (SBR, lordjedy, TODO 15.11 06:40)
 		lipsa = T.textCeLipsesteCuSfat(cfg, s) if hasattr(T, "textCeLipsesteCuSfat") else T.textCeLipseste(cfg)
 	except Exception:
 		cfg, lipsa = None, ""
@@ -421,7 +421,7 @@ def ascundeCheile(d, T, primite=()):
 
 
 def stare(T=None, C=None):
-	"""Pentru GET /api/traducere-configurare (si raspunsul celorlalte rute, cu „message”)."""
+	"""Pentru GET /api/translation-configuration (si raspunsul celorlalte rute, cu „message”)."""
 	T = _tr(T)
 	return ascundeCheile(_stareBruta(T, _cf(C)), T)
 
@@ -434,7 +434,7 @@ def _raspuns(T, C, rezultat, mesaj, primite=()):
 
 
 def cheie(argumente, din_adresa, T=None, C=None):
-	"""POST /api/traducere-configurare-cheie. `din_adresa` = numele argumentelor scrise in adresa. Toate verificarile
+	"""POST /api/translation-configuration-key. `din_adresa` = numele argumentelor scrise in adresa. Toate verificarile
 	se fac INAINTE de a porni ceva; mesajele nu repeta nimic din ce s-a primit."""
 	T = _tr(T)
 	C = _cf(C)
@@ -468,7 +468,7 @@ def cheie(argumente, din_adresa, T=None, C=None):
 
 
 def server(argumente, T=None, C=None):
-	"""POST /api/traducere-configurare-server: serverul din casa (LibreTranslate sau compatibil OpenAI / Ollama)."""
+	"""POST /api/translation-configuration-server: serverul din casa (LibreTranslate sau compatibil OpenAI / Ollama)."""
 	T = _tr(T)
 	C = _cf(C)
 	serviciu = argumente.get("serviciu", "")
@@ -492,7 +492,7 @@ def server(argumente, T=None, C=None):
 
 
 def model(argumente, T=None, C=None):
-	"""POST /api/traducere-configurare-model: alt model pentru serviciul ales acum, cu proba."""
+	"""POST /api/translation-configuration-model: alt model pentru serviciul ales acum, cu proba."""
 	T = _tr(T)
 	C = _cf(C)
 	nume = argumente.get("model", "").strip()
@@ -506,7 +506,7 @@ def model(argumente, T=None, C=None):
 
 
 def cauta(T=None, C=None):
-	"""POST /api/traducere-configurare-cauta: cautarea serverelor din reteaua de acasa."""
+	"""POST /api/translation-configuration-search: cautarea serverelor din reteaua de acasa."""
 	T = _tr(T)
 	C = _cf(C)
 	reusit, mesaj = C.cautare().porneste()
@@ -547,7 +547,7 @@ def rute(baza, resource, T=None, C=None):
 	incarcate la prima cerere)."""
 
 	class StareResource(baza):
-		"""GET /api/traducere-configurare: numai citire."""
+		"""GET /api/translation-configuration: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -583,7 +583,7 @@ def rute(baza, resource, T=None, C=None):
 			return cauta(T, C)
 
 	class CheieResource(baza):
-		"""POST /api/traducere-configurare-cheie: numai POST, cheia numai din corp; eroarea nu repeta nimic primit."""
+		"""POST /api/translation-configuration-key: numai POST, cheia numai din corp; eroarea nu repeta nimic primit."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -596,24 +596,24 @@ def rute(baza, resource, T=None, C=None):
 			return self._eroare(request, _t("Cheia se trimite numai cu POST, din pagină. Nu s-a salvat nimic."), 405)
 
 	class PaginaResource(resource.Resource):
-		"""GET /traducere-configurare: pagina „Traducerea subtitrărilor: configurare pas cu pas”."""
+		"""GET /translation-configuration: pagina „Traducerea subtitrărilor: configurare pas cu pas”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"traducere-configurare": StareResource(),
-		b"traducere-configurare-cheie": CheieResource(),
-		b"traducere-configurare-server": ServerResource(),
-		b"traducere-configurare-model": ModelResource(),
-		b"traducere-configurare-cauta": CautaResource(),
+		b"translation-configuration": StareResource(),
+		b"translation-configuration-key": CheieResource(),
+		b"translation-configuration-server": ServerResource(),
+		b"translation-configuration-model": ModelResource(),
+		b"translation-configuration-search": CautaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /traducere-subtitrari: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un
+	"""Aceeasi poarta ca /translation-subtitles: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un
 	browser neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul
 	CSRF."""
 	from . import plugin as P
@@ -745,7 +745,7 @@ PAGINA = r"""<!DOCTYPE html>
     </div>
     <p class="nota" id="nota-volum">Pentru subtitrări multe (filme întregi, zilnic) e recomandat Azure Translator, planul Free F0: 2 milioane de caractere pe lună; cardul se cere numai la înscriere, iar pe F0 nu se plătește nimic. Gemini e gratuit pentru folosire ocazională, dar la subtitrări continue poate da „prea multe cereri” după câteva minute.</p>
     <p class="nota">„Adresă proprie” (alt serviciu, cu adresa lui) și toate celelalte setări sunt pe pagina cu toate setările:</p>
-    <p><a class="leg" href="/traducere-subtitrari">Toate setările traducerii</a></p>
+    <p><a class="leg" href="/translation-subtitles">Toate setările traducerii</a></p>
   </section>
   <section class="card ascuns" id="card-cheie">
     <h2 id="cheie-titlu">2. Cheia</h2>
@@ -836,7 +836,7 @@ PAGINA = r"""<!DOCTYPE html>
       <div class="ascuns" id="rez-rezerve-bloc">
         <p class="nota">Dacă serviciul cade (cota terminată, prea multe cereri), receptorul trece singur la următorul din lista rezervelor.</p>
         <p id="rez-rezerve"></p>
-        <p><a class="leg" href="/traducere-subtitrari">Lista rezervelor, în toate setările</a></p>
+        <p><a class="leg" href="/translation-subtitles">Lista rezervelor, în toate setările</a></p>
       </div>
       <p class="nota ascuns" id="rez-mesaj-ok"></p>
     </div>
@@ -862,7 +862,7 @@ PAGINA = r"""<!DOCTYPE html>
     <p class="mesaj" id="mesaj-rezultat"></p>
   </section>
   <footer>
-    <p><a class="leg" href="/traducere-subtitrari">Toate setările traducerii</a><a class="leg" href="/">Panoul receptorului</a></p>
+    <p><a class="leg" href="/translation-subtitles">Toate setările traducerii</a><a class="leg" href="/">Panoul receptorului</a></p>
     <p class="nota">Aceleași setări sunt pe televizor, în __DRUM_MENIU__.</p>
   </footer>
 </div>
@@ -1041,7 +1041,7 @@ function faPrincipal(cod, buton, scrie){
   scrie("Se salvează...", false);
   if(buton){ buton.disabled = true; }
   var q = new URLSearchParams(); q.set("principal", cod);
-  cerere("/api/traducere-subtitrari-seteaza", "POST", q).then(function(d){
+  cerere("/api/translation-subtitles-set", "POST", q).then(function(d){
     if(buton){ buton.disabled = false; }
     scrie(d.message || (d.result ? "Salvat." : "Nu s-a schimbat nimic."), !d.result);
     return improspateaza();
@@ -1234,7 +1234,7 @@ function puneGasite(g){
       q.set("serviciu", FEL_SERVER[s.fel] || "openai"); q.set("adresa", s.adresa || "");
       var m = sel ? sel.value : (s.model_ales || "");
       if(m){ q.set("model", m); }
-      pornesteLucrare("/api/traducere-configurare-server", q, "mesaj-casa", "server", bt);
+      pornesteLucrare("/api/translation-configuration-server", q, "mesaj-casa", "server", bt);
     });
     div.appendChild(bt);
     cutie.appendChild(div);
@@ -1307,7 +1307,7 @@ function pas(){
 }
 function improspateaza(){
   if(citireStare){ return citireStare; }
-  citireStare = cerere("/api/traducere-configurare").then(function(d){
+  citireStare = cerere("/api/translation-configuration").then(function(d){
     if(d.result){
       conexiune("");
       if(urmarite.cautare && d.cautare && d.cautare.stare === "lucru"){ urmarite.cautare.vazut = true; }
@@ -1332,7 +1332,7 @@ function trimiteCheie(v, serviciu, regiune, faraProba, unde, buton, cont){
   if(regiune){ q.set("regiune", regiune); }
   if(cont){ q.set("cont", cont); }
   if(faraProba){ q.set("fara_proba", "1"); }
-  pornesteLucrare("/api/traducere-configurare-cheie", q, unde, "cheie", buton);
+  pornesteLucrare("/api/translation-configuration-key", q, unde, "cheie", buton);
 }
 function cheiaDinCamp(id, buton, unde){
   var i = $(id), v = i.value.trim();
@@ -1374,12 +1374,12 @@ $("rez-model-trimite").addEventListener("click", function(){
   var m = $("rez-modele").value;
   if(!m){ mesaj("mesaj-rezultat", "Alege un model.", true); return; }
   var q = new URLSearchParams(); q.set("model", m);
-  pornesteLucrare("/api/traducere-configurare-model", q, "mesaj-rezultat", "model", $("rez-model-trimite"));
+  pornesteLucrare("/api/translation-configuration-model", q, "mesaj-rezultat", "model", $("rez-model-trimite"));
 });
 $("cauta").addEventListener("click", function(){
   mesaj("cauta-progres", "Se pornește căutarea...");
   $("cauta").disabled = true;
-  cerere("/api/traducere-configurare-cauta", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/translation-configuration-search", "POST", new URLSearchParams()).then(function(d){
     if(d.result){ urmarite.cautare = {start: Date.now(), vazut: !!(d.cautare && d.cautare.stare === "lucru")}; gasiteAfisate = ""; }
     if(d.acum){ puneTot(d); }
     if(!d.result){ mesaj("cauta-progres", d.message || "Căutarea nu a pornit.", true); $("cauta").disabled = false; }
@@ -1393,7 +1393,7 @@ $("server-trimite").addEventListener("click", function(){
   q.set("serviciu", $("server-fel").value); q.set("adresa", a);
   var m = $("server-model").value.trim();
   if(m){ q.set("model", m); }
-  pornesteLucrare("/api/traducere-configurare-server", q, "mesaj-casa", "server", $("server-trimite"));
+  pornesteLucrare("/api/translation-configuration-server", q, "mesaj-casa", "server", $("server-trimite"));
 });
 document.addEventListener("visibilitychange", function(){
   if(ultim && document.visibilityState === "visible" && cronometru === null){ improspateaza().then(continua).catch(function(){}); }
@@ -1405,7 +1405,7 @@ function alegereDinAdresa(){
   return ALEGERI.indexOf(c) === -1 ? null : c;
 }
 function citeste(){
-  cerere("/api/traducere-configurare").then(function(d){
+  cerere("/api/translation-configuration").then(function(d){
     if(!d.result){
       $("incarcare").textContent = d.message || "Receptorul nu a putut citi starea.";
       setTimeout(citeste, URMARIRE_MS);

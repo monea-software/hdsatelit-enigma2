@@ -43,6 +43,7 @@ class EPGSelection(Screen):
 		if service is None:
 			service = []  # niciun canal pornit: ghidul gol, nu o cadere in fillMultiEPG
 		Screen.__init__(self, session)
+		self.setTitle(_("TV guide"))
 		self.bouquetChangeCB = bouquetChangeCB
 		self.serviceChangeCB = serviceChangeCB
 		self.ask_time = -1 #now
@@ -114,6 +115,8 @@ class EPGSelection(Screen):
 		self["actions"].csel = self
 		self.onLayoutFinish.append(self.onCreate)
 		self.onClose.append(self.hdsTimerInchis)
+		from Screens.HdsPoster import LeagaPoster
+		self.hdsPoster = LeagaPoster(self, lambda: (self["list"].getCurrent() or (None,))[0], "list")
 		self._ghidInchis = False
 
 	def hdsTimerInchis(self):
@@ -240,9 +243,9 @@ class EPGSelection(Screen):
 			service = self.currentService
 			self["Service"].newService(service.ref)
 			if self.saved_title is None:
-				self.saved_title = self.instance.getTitle()
+				self.saved_title = self.getTitle()
 			title = self.saved_title + ' - ' + service.getServiceName()
-			self.instance.setTitle(title)
+			self.setTitle(title)
 			l.fillSingleEPG(service)
 		else:
 			l.fillSimilarList(self.currentService, self.eventid)
@@ -347,6 +350,9 @@ class EPGSelection(Screen):
 				self["more_button_sel"].hide()
 
 	def onSelectionChanged(self):
+		poster = getattr(self, "hdsPoster", None)
+		if poster:
+			poster.schimba()
 		cur = self["list"].getCurrent()
 		if cur is None:
 			if self.key_green_choice != self.EMPTY:

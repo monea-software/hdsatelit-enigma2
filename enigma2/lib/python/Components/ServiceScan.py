@@ -18,6 +18,22 @@ SERVICE_TYPES_HD = (0x11, 0x19, 0x1c)
 SERVICE_TYPES_UHD = (0x1f, 0x20)
 SERVICE_TYPES_RADIO = (0x02, 0x0a)
 
+
+def confirmScanResults():
+	try:
+		from Components.config import config
+		return bool(config.usage.hds_scan_confirm.value)
+	except (AttributeError, KeyError):
+		return False
+
+
+def showScanSignal():
+	try:
+		from Components.config import config
+		return bool(config.usage.hds_scan_signal.value)
+	except (AttributeError, KeyError):
+		return False
+
 SCAN_ONLY_FREE = eComponentScan.scanOnlyFree
 
 ETA_SAMPLES = 10     # media pe ultimele N transpondere terminate
@@ -196,7 +212,7 @@ class ServiceScan:
 		self.posSeen = set()
 		self.rotorStart = None
 		self.motorCache = None
-		# rezultatul scanarii pentru /api/scanare-ultima (Components/HdsScanareUltima.py); None pana la prima trecere
+		# rezultatul scanarii pentru /api/scan-latest (Components/HdsScanareUltima.py); None pana la prima trecere
 		# sau pe un nucleu fara getFoundServices
 		self.hdsUltima = None
 		self.hdsFaraTv = []
@@ -207,9 +223,20 @@ class ServiceScan:
 		# cine tinea tunerul cand trecerea n-a putut porni (hdsCineTineTunerul), pentru randul de la sfarsit; None = nu se
 		# stie, ramane fraza generala
 		self.hdsMotivTuner = None
+		self.confirmResults = confirmScanResults()
+		self.confirmResolved = False
+		self.resultsKept = False
+		self.pendingResults = []
+		self.pendingNetwork = None
+		self.firstResult = None
 
 	def doRun(self):
 		self.scan = eComponentScan()
+		if self.confirmResults:
+			if hasattr(self.scan, "deferResults"):
+				self.scan.deferResults(True)
+			else:
+				self.confirmResults = False
 		self.frontendInfo.frontend_source = lambda : self.scan.getFrontend()
 		self.feid = self.scanList[self.run]["feid"]
 		self.flags = self.scanList[self.run]["flags"]
@@ -661,6 +688,13 @@ class ServiceScan:
 			counts["other"] += 1
 
 	def finishPass(self):
+		if self.confirmResults and self.state == self.Done and self.scan not in self.pendingResults:
+			self.pendingResults.append(self.scan)
+			if self.firstResult is None:
+				for item in self.scan.getFoundServices():
+					if item[4] in SERVICE_TYPES_TV + SERVICE_TYPES_RADIO:
+						self.firstResult = "1:0:%X:%X:%X:%X:%X:0:0:0:" % (item[4], item[0], item[2], item[3], item[1])
+						break
 		self.passFinished = True
 		self.learnPass()
 		# la eroare nucleul nu scrie canalele trecerii in lista (insertInto nu se cheama), deci nu se numara
@@ -690,10 +724,10 @@ class ServiceScan:
 			self.newServices = self.newServices + new if new >= 0 else None
 		if self.state == self.Error:
 			self.passErrors.append((self.run + 1, self.scanList[self.run]["feid"], self.errorText(self.errorcode)))
-		# rezultatul trecerii, inainte ca pagina sa vada "gata" in /api/scanare-stare (acelasi apel)
+		# rezultatul trecerii, inainte ca pagina sa vada "gata" in /api/scan-state (acelasi apel)
 		self.hdsUltimaTrecere("terminata" if self.run == len(self.scanList) - 1 else None)
 
-	# ---- HDSatelit: rezultatul ultimei scanari (Components/HdsScanareUltima.py, /api/scanare-ultima) ----
+	# ---- HDSatelit: rezultatul ultimei scanari (Components/HdsScanareUltima.py, /api/scan-latest) ----
 
 	def hdsUltimaIncepe(self):
 		"""La prima trecere: inregistrarea noua ia locul celei de dinainte. La trecerea urmatoare pozitiile ei intra in
@@ -745,14 +779,79 @@ class ServiceScan:
 			if self.state == self.Error:
 				eroare = "trecerea %d: %s" % (self.run + 1, self.Errors.get(getattr(self, "errorcode", 1), self.Errors[1]))
 			self.hdsUltima.trecere(self.run, transpondere, servicii, eroare, retele)
-			corp = self.hdsUltima.publica(stare)
+			public_state = "asteapta_alegerea" if self.confirmResults and stare == "terminata" else stare
+			corp = self.hdsUltima.publica(public_state)
 			self.hdsFaraTv = corp.get("pozitii_fara_tv", [])
 		except Exception as e:
 			print("[ServiceScan] rezultatul pentru web: %r" % (e,))
 			return
 		if stare == "terminata":
-			self.hdsPastreazaRetele(corp)
+			if self.confirmResults:
+				self.pendingNetwork = corp
+				from Components import HdsRetele
+				self.hdsRetele = HdsRetele.rezumat(corp)
+			else:
+				self.hdsPastreazaRetele(corp)
+				self.hdsFluxuriDupaScanare()
+
+		if stare in ("terminata", "oprita"):
+			self.hdsSatbase(corp)
+
+	def hdsSatbase(self, corp):
+		try:
+			from Components import HdsSatbaseContributii
+			HdsSatbaseContributii.dupa_scanare(corp)
+		except Exception as error:
+			print("[ServiceScan] SatBase: %s" % error)
+
+	def signalText(self):
+		if not showScanSignal() or self.isDone():
+			return ""
+		now = time.monotonic()
+		if now - getattr(self, "_scanSignalAt", -100) < 1:
+			return getattr(self, "_scanSignalText", "")
+		self._scanSignalAt, self._scanSignalText = now, ""
+		try:
+			frontend = self.scan.getFrontend()
+			if frontend is None:
+				return ""
+			status = {}
+			frontend.getFrontendStatus(status)
+			locked = bool(status.get("tuner_locked")) and status.get("tuner_state") != "TUNING"
+			def percent(key):
+				value = status.get(key)
+				if not isinstance(value, (int, float)):
+					return "?"
+				return max(0, min(100, int(value * 100 // 65536))) if locked else 0
+			self._scanSignalText = _("Signal quality: %s%%; level: %s%%") % (
+				percent("tuner_signal_quality"), percent("tuner_signal_power"))
+		except Exception as error:
+			print("[ServiceScan] signal: %s" % error)
+		return self._scanSignalText
+
+	def keepResults(self):
+		if not self.isDone() or self.confirmResolved:
+			return False
+		for scan in self.pendingResults:
+			if scan.saveResults() != 0:
+				return False
+		if self.pendingNetwork is not None:
+			self.hdsPastreazaRetele(self.pendingNetwork)
 			self.hdsFluxuriDupaScanare()
+		if getattr(self, "hdsUltima", None) is not None:
+			corp = self.hdsUltima.publica("terminata")
+			self.hdsSatbase(corp)
+		self.confirmResolved = True
+		self.resultsKept = True
+		self.pendingResults = []
+		return True
+
+	def discardResults(self):
+		if getattr(self, "hdsUltima", None) is not None:
+			self.hdsUltima.publica("renuntata")
+		self.confirmResolved = True
+		self.pendingResults = []
+		self.pendingNetwork = None
 
 	def hdsFluxuriDupaScanare(self):
 		"""La sfarsitul scanarii: fluxurile DVB-T2 prin satelit cu programele scrise in lista (30W) de pe pozitiile

@@ -562,9 +562,7 @@ def memorieTotalaMb(cale="/proc/meminfo"):
 
 def textStick():
 	# NAV10: si pe FAT32 (_FS_SWAP_AUTOMAT), iar stickul pus dupa pornire e folosit pe loc (laStick)
-	return _("Receptorul are putina memorie (%d MB), iar aplicatiile mari (navigatorul, HbbTV, YouTube) pot merge greu "
-		"sau se pot inchide. Pune in receptor un stick USB sau un disc cu cel putin 1 GB liber: receptorul isi face "
-		"singur memoria de schimb pe el, fara nimic de apasat.") % memorieTotalaMb()
+	return _("The receiver has little memory (%d MB), so large applications (browser, HbbTV, YouTube) may run slowly or close. Insert a USB stick or disk with at least 1 GB free: the receiver will create swap memory on it automatically, with no buttons to press.") % memorieTotalaMb()
 
 
 def anuntaStick():

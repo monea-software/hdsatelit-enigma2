@@ -24,13 +24,67 @@ DEFINE_REF(eDVBRegisteredDemux);
 
 DEFINE_REF(eDVBAllocatedFrontend);
 
-eDVBAllocatedFrontend::eDVBAllocatedFrontend(eDVBRegisteredFrontend *fe): m_fe(fe)
+namespace {
+struct HdsFbcChain {
+	eDVBRegisteredFrontend *get(eDVBRegisteredFrontend *n, int key) {
+		long value = -1; n->m_frontend->getData(key, value);
+		return value == -1 ? 0 : (eDVBRegisteredFrontend*)value;
+	}
+	eDVBRegisteredFrontend *prev(eDVBRegisteredFrontend *n) { return get(n, eDVBFrontend::LINKED_PREV_PTR); }
+	eDVBRegisteredFrontend *next(eDVBRegisteredFrontend *n) { return get(n, eDVBFrontend::LINKED_NEXT_PTR); }
+	void prev(eDVBRegisteredFrontend *n, eDVBRegisteredFrontend *v) { n->m_frontend->setData(eDVBFrontend::LINKED_PREV_PTR, v ? (long)v : -1); }
+	void next(eDVBRegisteredFrontend *n, eDVBRegisteredFrontend *v) { n->m_frontend->setData(eDVBFrontend::LINKED_NEXT_PTR, v ? (long)v : -1); }
+	void root(eDVBRegisteredFrontend *n, int slot) { n->m_frontend->hdsFbcRootSlot = slot; }
+	int slot(eDVBRegisteredFrontend *n) { return n->m_frontend->getSlotID(); }
+};
+struct HdsFbcProc {
+	bool read(int id, int key, int &value) {
+		char path[100]; if (id < 0 || id >= 64) return false;
+		snprintf(path, sizeof(path), "/proc/stb/frontend/%d/%s", id, key ? "fbc_link" : "fbc_connect");
+		FILE *f = fopen(path, "r"); if (!f) return false;
+		bool ok = fscanf(f, "%d", &value) == 1; fclose(f); return ok;
+	}
+	bool write(int id, int key, int value) {
+		char path[100]; if (id < 0 || id >= 64) return false;
+		snprintf(path, sizeof(path), "/proc/stb/frontend/%d/%s", id, key ? "fbc_link" : "fbc_connect");
+		FILE *f = fopen(path, "w"); if (!f) return false;
+		bool ok = fprintf(f, "%d", value) > 0;
+		return fclose(f) == 0 && ok;
+	}
+};
+}
+
+eDVBAllocatedFrontend::eDVBAllocatedFrontend(eDVBRegisteredFrontend *fe, eDVBRegisteredFrontend *root, int root_index): m_fe(fe), m_hds_root(0)
 {
+	if (root) {
+		HdsFbcProc io; HdsFbcChain chain;
+		if ((!fe->m_frontend->is_simulate() && !hdsfbclease::route(io, fe->m_frontend->getDVBID(), root_index, m_hds_route))
+			|| !hdsfbclease::attach(fe, root, chain)) {
+			hdsfbclease::restore(io, fe->m_frontend->getDVBID(), m_hds_route);
+			if (m_hds_route.saved) fe->m_frontend->hdsFbcAutoMask = 0;
+			m_fe = 0;
+			eWarning("[HdsFbc] allocation route refused: slot=%d root=%d", chain.slot(fe), chain.slot(root));
+			return;
+		}
+		m_hds_root = root;
+		eDebug("[HdsFbc] lease: slot=%d root=%d input=%d", chain.slot(fe), chain.slot(root), root_index);
+	}
 	m_fe->inc_use();
 }
 
 eDVBAllocatedFrontend::~eDVBAllocatedFrontend()
 {
+	if (!m_fe) return;
+	if (m_hds_root) {
+		HdsFbcProc io; HdsFbcChain chain;
+		m_fe->m_frontend->hdsFbcLeaseStop();
+		hdsfbclease::detach(m_fe, chain);
+		if (!hdsfbclease::restore(io, m_fe->m_frontend->getDVBID(), m_hds_route)) {
+			m_fe->m_frontend->hdsFbcAutoMask = 0;
+			eWarning("[HdsFbc] lease restore failed: slot=%d, automatic routing disabled", chain.slot(m_fe));
+		}
+		eDebug("[HdsFbc] released: slot=%d root=%d", chain.slot(m_fe), chain.slot(m_hds_root));
+	}
 	m_fe->dec_use();
 }
 
@@ -411,10 +465,66 @@ void eDVBResourceManager::setHdsTipuriAlese(int slot, int masca)
 			i->m_frontend->setHdsTipuriAlese(masca);
 }
 
+void eDVBResourceManager::setHdsFbcAuto(int slot, int roots)
+{
+	for (int simulation = 0; simulation < 2; ++simulation) {
+		eSmartPtrList<eDVBRegisteredFrontend> &all = simulation ? m_simulate_frontend : m_frontend;
+		for (eSmartPtrList<eDVBRegisteredFrontend>::iterator i(all.begin()); i != all.end(); ++i)
+			if (i->m_frontend->getSlotID() == slot)
+				i->m_frontend->hdsFbcAutoMask = roots > 0 ? roots : 0;
+	}
+}
+
+bool eDVBResourceManager::hdsFbcAutoOcupat()
+{
+	for (eSmartPtrList<eDVBRegisteredFrontend>::iterator i(m_frontend.begin()); i != m_frontend.end(); ++i)
+		if (i->m_inuse && i->m_frontend->hdsFbcRootSlot >= 0) return true;
+	return false;
+}
+
+int eDVBResourceManager::hdsFbcScor(eDVBRegisteredFrontend *frontend, ePtr<iDVBFrontendParameters> &feparm, bool simulate, eDVBRegisteredFrontend *&root, int &root_index)
+{
+	eSmartPtrList<eDVBRegisteredFrontend> &frontends = simulate ? m_simulate_frontend : m_frontend;
+	int c = frontend->m_frontend->isCompatibleWith(feparm);
+	root = 0;
+	root_index = -1;
+	if (!frontend->m_inuse && frontend->m_frontend->hdsFbcAutoMask) {
+		c = 0;
+		HdsFbcChain chain;
+		// canAllocateChannel temporarily lowers the use count of the current zap service.
+		const int old_root = frontend->m_frontend->hdsFbcRootSlot;
+		eDVBRegisteredFrontend *old_prev = chain.prev(frontend), *old_next = chain.next(frontend);
+		if (old_root >= 0) hdsfbclease::detach(frontend, chain);
+		int first = frontend->m_frontend->getDVBID(), count = 0;
+		for (eSmartPtrList<eDVBRegisteredFrontend>::iterator r(frontends.begin()); r != frontends.end(); ++r)
+			if (frontend->m_frontend->hdsSameFbcSet(*r->m_frontend)) {
+				first = std::min(first, r->m_frontend->getDVBID()); ++count;
+			}
+		for (eSmartPtrList<eDVBRegisteredFrontend>::iterator r(frontends.begin()); count == 8 && r != frontends.end(); ++r) {
+			int slot = r->m_frontend->getSlotID();
+			if (slot < 0 || slot >= 31 || !(frontend->m_frontend->hdsFbcAutoMask & (1 << slot))
+				|| !frontend->m_frontend->hdsSameFbcSet(*r->m_frontend)) continue;
+			if (!hdsfbclease::attach(frontend, (eDVBRegisteredFrontend*)*r, chain)) continue;
+			int score = frontend->m_frontend->isCompatibleWith(feparm);
+			hdsfbclease::detach(frontend, chain);
+			if (score > c) { c = score; root = *r; root_index = r->m_frontend->getDVBID() - first; }
+		}
+		if (old_root >= 0) {
+			chain.prev(frontend, old_prev); chain.next(frontend, old_next); chain.root(frontend, old_root);
+			if (old_prev) chain.next(old_prev, frontend);
+			if (old_next) chain.prev(old_next, frontend);
+		}
+	}
+
+	return c;
+}
+
 RESULT eDVBResourceManager::allocateFrontend(ePtr<eDVBAllocatedFrontend> &fe, ePtr<iDVBFrontendParameters> &feparm, bool simulate)
 {
 	eSmartPtrList<eDVBRegisteredFrontend> &frontends = simulate ? m_simulate_frontend : m_frontend;
 	ePtr<eDVBRegisteredFrontend> best;
+	eDVBRegisteredFrontend *best_root = 0;
+	int best_root_index = -1;
 	int bestval = 0;
 	int foundone = 0;
 	bool best_preferred = false;
@@ -422,7 +532,9 @@ RESULT eDVBResourceManager::allocateFrontend(ePtr<eDVBAllocatedFrontend> &fe, eP
 
 	for (eSmartPtrList<eDVBRegisteredFrontend>::iterator i(frontends.begin()); i != frontends.end(); ++i)
 	{
-		int c = i->m_frontend->isCompatibleWith(feparm);
+		eDVBRegisteredFrontend *root = 0;
+		int root_index = -1;
+		int c = hdsFbcScor(*i, feparm, simulate, root, root_index);
 
 		if (c)	/* if we have at least one frontend which is compatible with the source, flag this. */
 			foundone = 1;
@@ -436,6 +548,8 @@ RESULT eDVBResourceManager::allocateFrontend(ePtr<eDVBAllocatedFrontend> &fe, eP
 			{
 				bestval = c;
 				best = i;
+				best_root = root;
+				best_root_index = root_index;
 				best_preferred = preferred;
 			}
 		}
@@ -445,8 +559,10 @@ RESULT eDVBResourceManager::allocateFrontend(ePtr<eDVBAllocatedFrontend> &fe, eP
 
 	if (best)
 	{
-		fe = new eDVBAllocatedFrontend(best);
-		return 0;
+		fe = new eDVBAllocatedFrontend(best, best_root, best_root_index);
+		if (fe->hdsReady()) return 0;
+		fe = 0;
+		return errAllSourcesBusy;
 	}
 
 	fe = 0;
@@ -463,6 +579,7 @@ RESULT eDVBResourceManager::allocateFrontendByIndex(ePtr<eDVBAllocatedFrontend> 
 	for (eSmartPtrList<eDVBRegisteredFrontend>::iterator i(m_frontend.begin()); i != m_frontend.end(); ++i)
 		if (!i->m_inuse && i->m_frontend->getSlotID() == slot_index)
 		{
+			if (i->m_frontend->hdsFbcAutoMask) { fe = 0; return errAllSourcesBusy; }
 			// check if another slot linked to this is in use
 			long tmp;
 			i->m_frontend->getData(eDVBFrontend::SATPOS_DEPENDS_PTR, tmp);
@@ -965,7 +1082,9 @@ int eDVBResourceManager::canAllocateFrontend(ePtr<iDVBFrontendParameters> &fepar
 	for (eSmartPtrList<eDVBRegisteredFrontend>::iterator i(frontends.begin()); i != frontends.end(); ++i)
 		if (!i->m_inuse)
 		{
-			int c = i->m_frontend->isCompatibleWith(feparm);
+			eDVBRegisteredFrontend *root = 0;
+			int root_index = -1;
+			int c = hdsFbcScor(*i, feparm, simulate, root, root_index);
 			if (c > bestval)
 				bestval = c;
 		}
@@ -1302,8 +1421,9 @@ int eDVBChannelFilePush::filterRecordData(const unsigned char *_data, int len, s
 
 DEFINE_REF(eDVBChannel);
 
-eDVBChannel::eDVBChannel(eDVBResourceManager *mgr, eDVBAllocatedFrontend *frontend): m_state(state_idle), m_mgr(mgr), m_yielding_use_count(0), m_hds_unicable_reacordari(0)
+eDVBChannel::eDVBChannel(eDVBResourceManager *mgr, eDVBAllocatedFrontend *frontend): m_state(state_idle), m_mgr(mgr), m_yielding_use_count(0), m_hds_unicable_reacordari(0), m_hds_reacordare(eTimer::create(eApp)), m_hds_reacordari(0)
 {
+	CONNECT(m_hds_reacordare->timeout, eDVBChannel::hdsReincearcaAcordarea);
 	m_frontend = frontend;
 
 	m_pvr_thread = 0;
@@ -1317,6 +1437,9 @@ eDVBChannel::eDVBChannel(eDVBResourceManager *mgr, eDVBAllocatedFrontend *fronte
 
 eDVBChannel::~eDVBChannel()
 {
+	m_hds_reacordare->stop();
+	if (m_frontend)
+		m_frontend->get().m_hds_reincercare_s = 0;
 	if (m_channel_id)
 		m_mgr->removeChannel(this);
 
@@ -1336,6 +1459,9 @@ void eDVBChannel::frontendStateChanged(iDVBFrontend*fe)
 
 	if (state == iDVBFrontend::stateLock)
 	{
+		m_hds_reacordare->stop();
+		m_hds_reacordari = 0;
+		m_frontend->get().m_hds_reincercare_s = 0;
 		eDebug("OURSTATE: ok");
 		m_hds_unicable_reacordari = 0;
 		ourstate = state_ok;
@@ -1385,11 +1511,79 @@ void eDVBChannel::frontendStateChanged(iDVBFrontend*fe)
 	} else
 		eFatal("state unknown");
 
+	if (ourstate == state_failed)
+		hdsPlanificaReacordare();
 	if (ourstate != m_state)
 	{
 		m_state = ourstate;
 		m_stateChanged(this);
 	}
+}
+
+/* Numai canalul gestionat: cautarea si ecranele antenei isi hotarasc singure pasii. Dupa o pierdere lunga,
+   driverul poate renunta la cautare. Ceasul reia acordarea fara oprirea consumatorilor si fara miscarea antenei. */
+void eDVBChannel::hdsPlanificaReacordare()
+{
+	if (!m_frontend || !m_current_frontend_parameters || !m_channel_id ||
+		m_state == state_release || hdsNumaiInMemorie() || m_hds_reacordare->isActive() ||
+		!m_frontend->get().hdsComandaAcceptata())
+		return;
+	const int pauze[] = { 5000, 15000, 30000, 60000 };
+	int ms = pauze[m_hds_reacordari];
+	m_frontend->get().m_hds_reincercare_s = ms / 1000;
+	if (m_hds_reacordari < 3)
+		++m_hds_reacordari;
+	hdsjurnal::scrief("tuner", hdsjurnal::INFO, "recuperare", "slot=%d acordarea nu a prins; reincearc in %d s, fara comanda de motor",
+		m_frontend->get().getSlotID(), ms / 1000);
+	m_hds_reacordare->start(ms, true);
+}
+
+void eDVBChannel::hdsReincearcaAcordarea()
+{
+	if (m_frontend)
+		m_frontend->get().m_hds_reincercare_s = 0;
+	if (!m_frontend || !m_current_frontend_parameters || !m_channel_id || hdsNumaiInMemorie() ||
+		(m_state != state_failed && m_state != state_last_instance))
+		return;
+	int stare;
+	if (m_frontend->get().getState(stare) || stare != iDVBFrontend::stateFailed)
+		return;
+	ePtr<eDVBChannel> tine = this;
+	/* O comanda de comutator acceptata de ioctl se poate pierde pe cablu. Urmatoarea secventa o retrimite;
+	   pozitia motorului si banda Unicable raman cele alocate acestui canal. */
+	eDVBFrontend *sec_fe = m_frontend->operator eDVBFrontend*();
+	long precedent;
+	sec_fe->getData(eDVBFrontend::LINKED_PREV_PTR, precedent);
+	while (precedent != -1)
+	{
+		sec_fe = ((eDVBRegisteredFrontend*)precedent)->m_frontend;
+		sec_fe->getData(eDVBFrontend::LINKED_PREV_PTR, precedent);
+	}
+	sec_fe->setData(eDVBFrontend::CSW, -1);
+	sec_fe->setData(eDVBFrontend::UCSW, -1);
+	sec_fe->setData(eDVBFrontend::TONEBURST, -1);
+	eDVBFrontendParametersSatellite sat;
+	eDVBFrontendParameters fara_motor;
+	const iDVBFrontendParameters *parametri = m_current_frontend_parameters;
+	if (!parametri->getDVBS(sat))
+	{
+		fara_motor.setDVBS(sat, true);
+		parametri = &fara_motor;
+	}
+	hdsjurnal::scrief("tuner", hdsjurnal::INFO, "recuperare", "slot=%d reiau acordarea aceluiasi transponder, fara comanda de motor",
+		m_frontend->get().getSlotID());
+	int res = m_frontend->get().tune(*parametri);
+	if (res)
+	{
+		hdsjurnal::scrief("tuner", hdsjurnal::AVERT, "recuperare", "slot=%d reacordare refuzata, cod=%d",
+			m_frontend->get().getSlotID(), res);
+		hdsPlanificaReacordare();
+	}
+}
+
+bool eDVBChannel::hdsNumaiInMemorie()
+{
+	return m_use_count == 1 && m_mgr && m_mgr->m_cached_channel.operator->() == this;
 }
 
 void eDVBChannel::pvrEvent(int event)
@@ -1758,6 +1952,23 @@ void eDVBChannel::AddUse()
 	if (++m_use_count > 1 && m_state == state_last_instance)
 	{
 		m_state = state_ok;
+		/* Memoria canalului nu este dovada de prindere. Tunerul putea pierde semnalul cat nu avea consumatori. */
+		if (m_frontend)
+		{
+			int stare;
+			if (m_frontend->get().getState(stare))
+				m_state = state_unavailable;
+			else
+				switch (stare)
+				{
+				case iDVBFrontend::stateLock: m_state = state_ok; break;
+				case iDVBFrontend::stateTuning: m_state = state_tuning; break;
+				case iDVBFrontend::stateFailed: m_state = state_failed; break;
+				default: m_state = state_unavailable; break;
+				}
+			if (m_state == state_failed)
+				hdsPlanificaReacordare();
+		}
 		m_stateChanged(this);
 	}
 }
@@ -1766,11 +1977,16 @@ void eDVBChannel::ReleaseUse()
 {
 	if (!--m_use_count)
 	{
+		m_hds_reacordare->stop();
+		if (m_frontend)
+			m_frontend->get().m_hds_reincercare_s = 0;
 		m_state = state_release;
 		m_stateChanged(this);
 	}
 	else if (m_use_count == 1)
 	{
+		/* Un consumator poate fi o inregistrare dupa eliberarea memoriei. Ceasul verifica proprietarul la executie;
+		   cand a ramas numai memoria, nu acordeaza, iar distrugerea canalului il opreste. */
 		m_state = state_last_instance;
 		m_stateChanged(this);
 	}
@@ -1778,6 +1994,10 @@ void eDVBChannel::ReleaseUse()
 
 RESULT eDVBChannel::setChannel(const eDVBChannelID &channelid, ePtr<iDVBFrontendParameters> &feparm)
 {
+	m_hds_reacordare->stop();
+	m_hds_reacordari = 0;
+	if (m_frontend)
+		m_frontend->get().m_hds_reincercare_s = 0;
 	if (m_channel_id)
 		m_mgr->removeChannel(this);
 

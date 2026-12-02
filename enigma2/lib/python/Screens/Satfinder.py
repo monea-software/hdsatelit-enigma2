@@ -35,7 +35,7 @@ from Components.ActionMap import ActionMap
 from Components.Label import Label
 from Components.Sources.StaticText import StaticText
 from Components.Sources.Source import Source
-from Components.config import ConfigSelection, ConfigNumber, getConfigListEntry
+from Components.config import config, ConfigSelection, ConfigNumber, getConfigListEntry
 from Components import HdsGasireSemnal
 from enigma import eTimer
 
@@ -65,6 +65,8 @@ class SursaSemnal(Source):
 		self.frontend_type = {"T": "DVB-T", "C": "DVB-C"}.get(stare.get("fel"), "DVB-S")
 		if stare.get("calitate_db_tc") is not None:
 			self.snr_db = int(round(stare["calitate_db_tc"] * 100))
+		elif stare.get("calitate_db") is not None:
+			self.snr_db = int(round(stare["calitate_db"] * 100))
 		self.slot_number = stare.get("slot")
 		self.changed((self.CHANGED_ALL,))
 
@@ -97,6 +99,10 @@ class Satfinder(ConfigListScreen, Screen):
 		self._tpAles = None
 		self._numericSchimbat = False
 		self._inAlegere = None
+		from Components.HdsSemnalAfisaj import Bip
+		from Components.Sources.CanvasSource import CanvasSource
+		self._bip = Bip()
+		self["instrument"] = CanvasSource()
 		self._afisat = {}
 		self._valori = {}
 		self._fereastraCanale = None
@@ -153,6 +159,8 @@ class Satfinder(ConfigListScreen, Screen):
 		self.masurare.asculta(self._laStare)
 		self.onLayoutFinish.append(self._laAsezare)
 		self.onClose.append(self._laInchidere)
+		self.onHide.append(lambda: self._bip.actualizeaza({}, False))
+		self.onShow.append(lambda: self._laStare(self.masurare.stare()))
 
 	# ---------------------------------------------------------------- câmpurile
 	def _creeazaCampurile(self):
@@ -332,6 +340,8 @@ class Satfinder(ConfigListScreen, Screen):
 						lista.append(getConfigListEntry(_("Pilot"), self.cPilot))
 					else:
 						lista.append(getConfigListEntry("FEC", self.cFecS))
+		if self.tunere:
+			lista.extend(getConfigListEntry(_(text), getattr(config.usage, cheie)) for cheie, text in (("hds_finder_ac", "Instrument cu ac la găsirea semnalului"), ("hds_finder_led", "Bare cu LED-uri la găsirea semnalului"), ("hds_finder_bip", "Bip progresiv la găsirea semnalului")))
 		self.list = lista
 		self["config"].list = lista
 		self._tineMinteValorile()
@@ -447,6 +457,20 @@ class Satfinder(ConfigListScreen, Screen):
 		if "Frontend" in self:
 			self["Frontend"].pune(stare)
 		self._puneCanalele(stare)
+		from Components.HdsSemnalAfisaj import deseneaza
+		inst = self["instrument"]._instantaGui() if hasattr(self["instrument"], "_instantaGui") else None
+		# Canvas geometry is supplied by the renderer after skin scaling.
+		for renderer in self["instrument"].downstream_elements:
+			if getattr(renderer, "instance", None) is not None:
+				inst = renderer.instance
+		if inst is not None:
+			size = inst.size()
+			deseneaza(self["instrument"], stare, size.width(), size.height(), config.usage.hds_finder_ac.value, config.usage.hds_finder_led.value)
+		from enigma import eDVBVolumecontrol
+		mut = eDVBVolumecontrol.getInstance().isMuted()
+		self._bip.actualizeaza(stare, config.usage.hds_finder_bip.value and not mut)
+		if self._bip.eroare and config.usage.hds_finder_bip.value:
+			self["description"].setText(_("Sunetul finderului nu s-a pornit. Bipul este disponibil și în pagina web Găsire semnal.") + "\n" + "\n".join(stare["detalii"]))
 
 	# ---------------------------------------------------------------- tastele și schimbările
 	def _tineMinteValorile(self):
@@ -465,6 +489,12 @@ class Satfinder(ConfigListScreen, Screen):
 		self._laSchimbare(obiect)
 
 	def _laSchimbare(self, obiect):
+		if any(obiect is getattr(config.usage, k) for k in ("hds_finder_ac", "hds_finder_led", "hds_finder_bip")):
+			obiect.save()
+			from Components.config import configfile
+			configfile.save()
+			self._laStare(self.masurare.stare())
+			return
 		if obiect is self.cTuner:
 			self._pregatesteTuner()
 			self._construiesteLista()
@@ -670,6 +700,7 @@ class Satfinder(ConfigListScreen, Screen):
 		self._pornesteMasurarea()
 
 	def _laInchidere(self):
+		self._bip.opreste()
 		self._ceasAcord.stop()
 		self.masurare.nu_mai_asculta(self._laStare)
 		self.masurare.ecran_deschis = False

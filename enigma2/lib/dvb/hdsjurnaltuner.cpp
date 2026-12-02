@@ -320,7 +320,7 @@ static void textNivel(char *buf, size_t n, int nivel)
 		snprintf(buf, n, " nivel %d%%", (nivel * 100 + 32767) / 65535);
 }
 
-void faraSemnal(Stare &s, int slot, int status, int nivel)
+void faraSemnal(Stare &s, int slot, int status, int nivel, int eroare_stare)
 {
 	if (!s.pornit_ms)
 		return;
@@ -333,13 +333,17 @@ void faraSemnal(Stare &s, int slot, int status, int nivel)
 	if (status >= 0)  /* FE_HAS_SIGNAL 0x01, CARRIER 0x02, VITERBI 0x04, SYNC 0x08, LOCK 0x10 */
 		snprintf(st, sizeof(st), " stare semnal=%d purtatoare=%d viterbi=%d sincronizare=%d", !!(status & 1),
 			!!(status & 2), !!(status & 4), !!(status & 8));
+	else
+		snprintf(st, sizeof(st), " stare necitita errno=%d (nu dovedeste absenta semnalului)", eroare_stare);
 	char niv[24];
 	textNivel(niv, sizeof(niv), nivel);
 	char sar[48] = "";
 	if (sarite)
 		snprintf(sar, sizeof(sar), " (%lu reacordari nescrise)", sarite);
-	hdsjurnal::scrief(COMPONENTA, hdsjurnal::AVERT, "acordare", "%c %s | lnb %s | fara semnal dupa %ld ms%s%s%s%s",
-		litera(slot), s.parametri, s.lnb[0] ? s.lnb : "-", ms, st, niv, s.reacordare ? " dupa semnal pierdut" : "", sar);
+	hdsjurnal::scrief(COMPONENTA, hdsjurnal::AVERT, "acordare", "%c %s | lnb %s | fara semnal dupa %ld ms%s%s%s%s | %s",
+		litera(slot), s.parametri, s.lnb[0] ? s.lnb : "-", ms, st, niv, s.reacordare ? " dupa semnal pierdut" : "", sar,
+		status < 0 ? "starea driverului este necunoscuta" :
+		"fara LOCK; nivelul AGC nu confirma receptia; cauza fizica sau parametrii nu sunt stabiliti");
 }
 
 void pierdut(Stare &s, int slot)

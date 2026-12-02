@@ -21,11 +21,12 @@ rubrics, OK play/open, MENU options (country, channel of the film, related films
 from Applications, the youtube.com/tv page), EXIT back (inside a channel/playlist: to the previous list). The network
 work runs on one worker thread; results come back to the main loop through a timer.
 Web pair: HdsWebControl/youtube_web.py (/youtube: search and play on the TV)."""
+import os
 import threading
 from collections import OrderedDict
 
 from enigma import eServiceReference, eTimer, ePicLoad, eListboxPythonMultiContent, gFont, RT_HALIGN_CENTER, \
-	RT_VALIGN_CENTER, RT_WRAP, RT_HALIGN_LEFT, RT_VALIGN_TOP
+ RT_VALIGN_CENTER, RT_WRAP, RT_HALIGN_LEFT, RT_VALIGN_TOP
 
 from Components.ActionMap import ActionMap
 from Components.config import config, ConfigSubsection, ConfigSelection, ConfigText
@@ -35,9 +36,100 @@ from Components.Pixmap import Pixmap
 from Components.Sources.StaticText import StaticText
 from Components import HdsYouTube as Y
 from Components import HdsYouTubeDale as D
+from Components.ServiceEventTracker import InfoBarBase
 from Screens.MessageBox import MessageBox
 from Screens.Screen import Screen
+from Screens.InfoBarGenerics import InfoBarAudioSelection, InfoBarSubtitleSelection, InfoBarSubtitleSupport
 from Tools.ScaledSkin import scaledSkin
+
+
+class HdsYouTubeGoogle(Screen):
+	skin = """<screen name="HdsYouTubeGoogle" resolution="1920,1080" position="center,center" size="1000,560" title="Google account">
+		<widget name="text" position="35,30" size="930,395" font="Regular;27" />
+		<widget name="key_green" position="35,490" size="430,40" font="Regular;25" />
+		<widget name="key_yellow" position="500,490" size="430,40" font="Regular;25" />
+		<widget name="key_blue" position="35,445" size="900,36" font="Regular;25" />
+	</screen>"""
+
+	def __init__(self, session):
+		Screen.__init__(self, session)
+		from Components.HdsYouTubeCont import account
+		self.google = account()
+		self.contPagina = config.plugins.hdsyoutube.cont_pagina.value == "da"
+		self.busy, self.closed, self.error = False, False, ""
+		self.results = []
+		self["text"] = Label("")
+		self["key_green"] = Label(_('Link account'))
+		self["key_yellow"] = Label(_('Disconnect'))
+		self["key_blue"] = Label(_('Deschide contul în pagina YouTube'))
+		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"],
+		 {"ok":self.connect, "green":self.connect, "yellow":self.disconnect, "blue":self.pagina, "cancel":self.close}, -2)
+		self.timer = eTimer()
+		self.timer.callback.append(self.tick)
+		self.onLayoutFinish.append(self.tick)
+		self.onClose.append(self.stop)
+
+	def stop(self):
+		self.closed = True
+		self.timer.stop()
+
+	def connect(self):
+		if getattr(self, "contPagina", False):
+			self.pagina()
+			return
+		if not self.google.status()["linked"]:
+			self.work("start")
+
+	def pagina(self):
+		deschidePaginaCont(self.session)
+
+	def disconnect(self):
+		if getattr(self, "contPagina", False):
+			deschidePaginaCont(self.session, "disconnect")
+		else:
+			self.work("disconnect")
+
+	def work(self, action):
+		if self.busy or self.closed:
+			return
+		self.busy, self.error = True, ""
+		def run():
+			from Components.HdsYouTubeCont import Error
+			try:
+				getattr(self.google, action)()
+				result = ""
+			except Error as error:
+				result = _(str(error))
+			except Exception:
+				result = _("Google account linking is unavailable.")
+			if not self.closed:
+				self.results.append(result)
+		try:
+			threading.Thread(target=run, daemon=True).start()
+		except (RuntimeError, MemoryError):
+			self.busy = False
+			self.error = _('Conectarea contului Google nu este disponibilă acum.')
+
+	def tick(self):
+		if self.closed:
+			return
+		if self.results:
+			self.error = self.results.pop(0)
+			self.busy = False
+		state = self.google.status()
+		if getattr(self, "contPagina", False):
+			self["text"].setText(_('Contul se deschide în pagina oficială YouTube. Conectarea, istoricul și lista Vizionează mai târziu rămân în navigatorul receptorului.'))
+			self.timer.start(1000, True)
+			return
+		parts = [_('Google account linked.') if state["linked"] else _('No Google account is linked.')]
+		if state["pending"]:
+			parts += [_("Open this address on your phone or computer:"), state["url"], state["code"],
+				_("Code expires in %d seconds.") % state["seconds"]]
+		parts += [_(self.error or state["message"]), _(state["limitations"])]
+		self["text"].setText("\n\n".join(p for p in parts if p))
+		if state["pending"] and not self.busy and state.get("poll_after", 0) <= 0:
+			self.work("poll")
+		self.timer.start(1000, True)
 
 
 def N_(t):
@@ -45,11 +137,11 @@ def N_(t):
 
 
 config.plugins.hdsyoutube = ConfigSubsection()
-config.plugins.hdsyoutube.calitate = ConfigSelection(default="720", choices=[("480", "480p"), ("720", "720p"), ("1080", "1080p")])
+config.plugins.hdsyoutube.calitate = ConfigSelection(default="720", choices=[("480", "480p"), ("720", "720p"), ("1080", "1080p"), ("1440", "1440p"), ("2160", "2160p (4K)")])
 # how the YouTube card of Applications opens: "auto" = this screen on weak receivers (MIPS, little memory), the
 # youtube.com/tv page on the others; "nativ" = always this screen; "pagina" = always the page (the old behaviour)
 config.plugins.hdsyoutube.deschide = ConfigSelection(default="auto", choices=[
-	("auto", N_("Automat")), ("nativ", N_("Ecranul YouTube HD Satelit")), ("pagina", N_("Pagina youtube.com/tv"))])
+ ("auto", N_("Automat")), ("nativ", N_("Ecranul YouTube HD Satelit")), ("pagina", N_("Pagina youtube.com/tv"))])
 
 # the receiver's country for the music charts ("auto": where the receiver is, else its language); the other topic
 # pages follow the receiver's internet address (YouTube ignores the country there)
@@ -65,12 +157,28 @@ config.plugins.hdsyoutube.date_bara = ConfigSelection(default="da", choices=[("d
 # the next clip at the end of one (YTN8b): played by itself (Da/Nu), announced over the last seconds of the clip
 config.plugins.hdsyoutube.redare_auto = ConfigSelection(default="da", choices=[("da", N_("Da")), ("nu", N_("Nu"))])
 config.plugins.hdsyoutube.urmeaza = ConfigSelection(default="7", choices=[("5", "5 s"), ("7", "7 s"), ("10", "10 s")])
+config.plugins.hdsyoutube.repetare = ConfigSelection(default="nu", choices=[("da", N_("Yes")), ("nu", N_("No"))])
+config.plugins.hdsyoutube.amestecare = ConfigSelection(default="nu", choices=[("da", N_("Yes")), ("nu", N_("No"))])
+config.plugins.hdsyoutube.subtitrari = ConfigSelection(default="nu", choices=[("da", N_("Yes")), ("nu", N_("No"))])
+config.plugins.hdsyoutube.piste_audio = ConfigSelection(default="nu", choices=[("da", N_("Yes")), ("nu", N_("No"))])
+config.plugins.hdsyoutube.multicanal = ConfigSelection(default="da", choices=[("da", N_("Yes")), ("nu", N_("No"))])
+config.plugins.hdsyoutube.formate_avansate = ConfigSelection(default="nu", choices=[("da", N_("Yes")), ("nu", N_("No"))])
+config.plugins.hdsyoutube.hdr = ConfigSelection(default="nu", choices=[("da", N_("Yes")), ("nu", N_("No"))])
+config.plugins.hdsyoutube.cont_pagina = ConfigSelection(default="nu", choices=[("da", N_("Da")), ("nu", N_("Nu"))])
+config.plugins.hdsyoutube.bara_completa = ConfigSelection(default="nu", choices=[("da", N_("Da")), ("nu", N_("Nu"))])
+
+
+def optiuniRedare():
+	return {"piste_audio": config.plugins.hdsyoutube.piste_audio.value == "da",
+		"multicanal": config.plugins.hdsyoutube.multicanal.value == "da",
+		"formate_avansate": config.plugins.hdsyoutube.formate_avansate.value == "da",
+		"hdr": config.plugins.hdsyoutube.hdr.value == "da"}
 
 # the row of rubrics, left to right (LEFT/RIGHT move along it; the colour keys keep their four)
 FILE = ("acasa", "muzica", "jocuri", "stiri", "sport", "podcast", "live", "cauta", "istoric")
 TITLURI = {"acasa": N_("Acasă"), "muzica": N_("Muzică"), "jocuri": N_("Jocuri"), "stiri": N_("Știri"),
-	"sport": N_("Sport"), "podcast": N_("Podcasturi"), "live": N_("În direct"), "cauta": N_("Caută"),
-	"istoric": N_("Văzute")}
+ "sport": N_("Sport"), "podcast": N_("Podcasturi"), "live": N_("În direct"), "cauta": N_("Caută"),
+ "istoric": N_("Văzute")}
 CULORI_FILE = {"acasa": "#009F1313", "live": "#00A08500", "cauta": "#001F8B24", "istoric": "#00184C9E"}
 RUBRICI = dict(Y.RUBRICI)
 FILA_PAUZA_MS = 300            # LEFT/RIGHT: the list of a rubric loads after the key rests this long
@@ -208,9 +316,9 @@ def _skinFile():
 		x = FILE_X + i * latime
 		if f in CULORI_FILE:
 			r.append('<widget name="b%d" position="%d,%d" size="6,%d" backgroundColor="%s" zPosition="2" />' % (i, x,
-				FILE_Y, FILE_H, CULORI_FILE[f]))
+			 FILE_Y, FILE_H, CULORI_FILE[f]))
 		r.append('<widget name="f%d" position="%d,%d" size="%d,%d" font="{fRegular};26" foregroundColor="#00C9D2E3" '
-			'backgroundColor="#000A0F1A" valign="center" noWrap="1" zPosition="2" />' % (i, x + 12, FILE_Y, latime - 16, FILE_H))
+		 'backgroundColor="#000A0F1A" valign="center" noWrap="1" zPosition="2" />' % (i, x + 12, FILE_Y, latime - 16, FILE_H))
 	return "\n\t".join(r)
 
 
@@ -304,15 +412,15 @@ class HdsYouTube(Screen):
 		self["grila"] = MenuList([], content=eListboxPythonMultiContent)
 		self["poza"] = Pixmap()
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "MenuActions", "DirectionActions"], {
-			"ok": self.ok, "cancel": self.inapoi, "menu": self.meniu,
-			"red": lambda: self.fila("acasa"), "green": lambda: self.fila("cauta"),
-			"yellow": lambda: self.fila("live"), "blue": lambda: self.fila("istoric"),
-			"left": lambda: self.sageata("stanga"), "right": lambda: self.sageata("dreapta"),
-			"up": lambda: self.sageata("sus"), "down": lambda: self.sageata("jos"),
+		 "ok": self.ok, "cancel": self.inapoi, "menu": self.meniu,
+		 "red": lambda: self.fila("acasa"), "green": lambda: self.fila("cauta"),
+		 "yellow": lambda: self.fila("live"), "blue": lambda: self.fila("istoric"),
+		 "left": lambda: self.sageata("stanga"), "right": lambda: self.sageata("dreapta"),
+		 "up": lambda: self.sageata("sus"), "down": lambda: self.sageata("jos"),
 		}, -1)
 		# CH+/CH-: the rubrics from anywhere (in the grid the arrows move between tiles)
 		self["rubrici"] = ActionMap(["ChannelSelectBaseActions"], {
-			"nextBouquet": lambda: self.filaAlaturi(1), "prevBouquet": lambda: self.filaAlaturi(-1),
+		 "nextBouquet": lambda: self.filaAlaturi(1), "prevBouquet": lambda: self.filaAlaturi(-1),
 		}, -1)
 		self.dale = config.plugins.hdsyoutube.aspect.value != "lista"
 		self.focus = "grila"           # "grila" or "file" (the row of rubrics, reached with UP from the first row)
@@ -351,7 +459,7 @@ class HdsYouTube(Screen):
 			self.ceasPoza.callback.append(self._cerePoza)
 		except AttributeError:
 			self._legaturaCeas = self.ceasPoza.timeout.connect(self._cerePoza)
-		# the tile pictures: downloaded on two threads, decoded here one at a time at the tile's size
+  # the tile pictures: downloaded on two threads, decoded here one at a time at the tile's size
 		self.descarcator = Y.Descarcator(self.yt)
 		self.decodor = ePicLoad()
 		try:
@@ -373,7 +481,7 @@ class HdsYouTube(Screen):
 			self.__dict__.setdefault("_legaturi", []).append(c.timeout.connect(functie))
 		return c
 
-	# ------------------------------------------------------------------ lists
+ # ------------------------------------------------------------------ lists
 	def _pornire(self):
 		try:
 			m = self["poza"].instance.size()
@@ -441,7 +549,7 @@ class HdsYouTube(Screen):
 	def _filaAsteptata(self):
 		f, self.filaAsteptata = self.filaAsteptata, None
 		if f:
-			# the search tab shows the history; the keyboard opens only with OK (moving along the row must not open it)
+		 # the search tab shows the history; the keyboard opens only with OK (moving along the row must not open it)
 			self.fila(f, forteaza=True, faraTastatura=True)
 
 	def _marcheaza(self, f):
@@ -462,7 +570,7 @@ class HdsYouTube(Screen):
 		except Exception as e:
 			print("[HdsYouTube] tab colour: %s" % e)
 
-	# ------------------------------------------------------------------ the grid of tiles (YTN3)
+ # ------------------------------------------------------------------ the grid of tiles (YTN3)
 	def _s(self, v):
 		return int(round(v * self.scara))
 
@@ -476,7 +584,7 @@ class HdsYouTube(Screen):
 		s = self._s
 		regular, bold = _font("Regular"), _font("Bold")
 		self.fonturiGrila = [gFont(regular, s(D.FONT_TITLU)), gFont(regular, s(D.FONT_AUTOR)), gFont(bold, s(D.FONT_RAFT)),
-			gFont(bold, s(D.FONT_ETICHETA)), gFont(regular, s(D.FONT_MARE))]
+		 gFont(bold, s(D.FONT_ETICHETA)), gFont(regular, s(D.FONT_MARE))]
 		l = self["grila"].l
 		for i, f in enumerate(self.fonturiGrila):
 			l.setFont(i, f)
@@ -523,7 +631,7 @@ class HdsYouTube(Screen):
 
 	def sageata(self, directie):
 		if not self.dale:
-			# the list (YTN2): UP/DOWN in the list, LEFT/RIGHT the rubrics
+		 # the list (YTN2): UP/DOWN in the list, LEFT/RIGHT the rubrics
 			if directie == "sus":
 				self["lista"].up()
 			elif directie == "jos":
@@ -615,7 +723,7 @@ class HdsYouTube(Screen):
 		lat = s(D.LATIME_GRILA - 2 * D.CHENAR)
 		if rand["raft"]:
 			intrari.append((T, s(D.CHENAR), s(D.RAFT_Y), lat, s(D.RAFT_H), 2, RT_HALIGN_LEFT | RT_VALIGN_CENTER,
-				D.fara_taiere(D.taie_rand(rand["raft"], self.latimi[2], lat - D.REZERVA)), C_RAFT, C_RAFT, None, None))
+			 D.fara_taiere(D.taie_rand(rand["raft"], self.latimi[2], lat - D.REZERVA)), C_RAFT, C_RAFT, None, None))
 		pl, ph = s(D.POZA_L), s(D.POZA_H)
 		py = s(D.POZA_Y)
 		for k in range(self.grila.coloane):
@@ -630,10 +738,10 @@ class HdsYouTube(Screen):
 				intrari.append((T, x - c, py - c, pl + 2 * c, ph + 2 * c, 0, 0, "", None, None, C_CHENAR, C_CHENAR))
 			fel = e.get("fel")
 			if fel in ("cauta-nou", "cautare"):
-				# the search tab: "search something new" and the history as tiles with words, no picture
+			 # the search tab: "search something new" and the history as tiles with words, no picture
 				text = (u"+  " if fel == "cauta-nou" else u"» ") + (e.get("titlu") or "")
 				intrari.append((T, x, py, pl, ph, 4, RT_HALIGN_CENTER | RT_VALIGN_CENTER | RT_WRAP, text, C_TITLU_ALES,
-					C_TITLU_ALES, C_TEXT_LOC, C_TEXT_LOC))
+				 C_TITLU_ALES, C_TEXT_LOC, C_TEXT_LOC))
 				continue
 			u = D.poza_dala(e)
 			p = self.pixmapuri.get(u)
@@ -645,7 +753,7 @@ class HdsYouTube(Screen):
 				pw, pph = min(p[1], pl), min(p[2], ph)
 				# a square channel picture sits in the middle of the tile
 				intrari.append((eListboxPythonMultiContent.TYPE_PIXMAP, x + (pl - pw) // 2, py + (ph - pph) // 2, pw, pph,
-					p[0], None, None, 0))
+				 p[0], None, None, 0))
 			eticheta, fond = None, C_DURATA_FOND
 			if e.get("live"):
 				eticheta, fond = _(u"În direct").upper(), C_LIVE_FOND
@@ -655,11 +763,11 @@ class HdsYouTube(Screen):
 				el = min(pl - s(16), D.eticheta_latime(eticheta, self.latimi[3]))
 				eh = s(D.ETICHETA_H)
 				intrari.append((T, x + pl - el - s(8), py + ph - eh - s(8), el, eh, 3, RT_HALIGN_CENTER | RT_VALIGN_CENTER,
-					eticheta, C_DURATA, C_DURATA, fond, fond))
+				 eticheta, C_DURATA, C_DURATA, fond, fond))
 			titlu, _taiat = self._titlu(e)
 			ct = C_TITLU_ALES if aleasa else C_TITLU
 			intrari.append((T, x, s(D.TITLU_Y), pl, s(D.TITLU_H), 0, RT_HALIGN_LEFT | RT_VALIGN_TOP | RT_WRAP, D.fara_taiere(titlu), ct, ct,
-				None, None))
+			 None, None))
 			autor = e.get("autor") or ""
 			if fel == "canal":
 				autor = u"  ·  ".join(t for t in (_("Canal"), e.get("vizionari") or "") if t)
@@ -670,7 +778,7 @@ class HdsYouTube(Screen):
 				# right under the title, as on YouTube: one line higher when the title has one line
 				ay = D.AUTOR_Y if u"\n" in titlu else D.AUTOR_Y - D.TITLU_H // 2
 				intrari.append((T, x, s(ay), pl, s(D.AUTOR_H), 1, RT_HALIGN_LEFT | RT_VALIGN_CENTER,
-					D.fara_taiere(D.taie_rand(autor, self.latimi[1], pl - D.REZERVA)), ca, ca, None, None))
+				 D.fara_taiere(D.taie_rand(autor, self.latimi[1], pl - D.REZERVA)), ca, ca, None, None))
 		return intrari
 
 	def _selectieGrila(self):
@@ -682,7 +790,7 @@ class HdsYouTube(Screen):
 			self._maiMulte()
 		self.ceasCerePoze.start(PAUZA_POZE_MS, True)
 
-	# ------------------------------------------------------------------ the tile pictures
+ # ------------------------------------------------------------------ the tile pictures
 	def _cerePoze(self):
 		if not self.dale:
 			return
@@ -824,7 +932,7 @@ class HdsYouTube(Screen):
 			self.pornesc = False
 			self._stare("")
 			if ok:
-				self._reda(val[0], val[1])
+				self._reda(val[0], val[1], val[2] if len(val) > 2 else None)
 			else:
 				self.session.open(MessageBox, _(T_NU_PORNESTE) % val, MessageBox.TYPE_ERROR, timeout=10)
 			return
@@ -932,7 +1040,7 @@ class HdsYouTube(Screen):
 		self._stare(_(T_INCARC))
 		self.genLista = self.lucrator.porneste("mai", self.yt.continua, self.capat, self.cont)
 
-	# ------------------------------------------------------------------ thumbnail of the selected row
+ # ------------------------------------------------------------------ thumbnail of the selected row
 	def _cerePoza(self):
 		e = self.pozaCeruta
 		if e:
@@ -947,7 +1055,7 @@ class HdsYouTube(Screen):
 		except Exception as e:
 			print("[HdsYouTube] picture: %s" % e)
 
-	# ------------------------------------------------------------------ keys
+ # ------------------------------------------------------------------ keys
 	def ok(self):
 		if self.dale and self.focus == "file":
 			self.ceasFila.stop()
@@ -977,7 +1085,7 @@ class HdsYouTube(Screen):
 
 	def _deschide(self, titlu, capat, functie, *arg):
 		self.stiva.append((self.titluLista, [x for x in self.elemente if x["fel"] != "mai"], self.cont, self.capat,
-			self._index()))
+		 self._index()))
 		self._cere(titlu, capat, functie, *arg)
 
 	def inapoi(self):
@@ -999,7 +1107,7 @@ class HdsYouTube(Screen):
 	def _cauta(self, text):
 		self.yt.stare.adauga_cautare(text)
 		self.stiva.append((self.titluLista, [x for x in self.elemente if x["fel"] != "mai"], self.cont, self.capat,
-			self._index()))
+		 self._index()))
 		fel = "live" if self.filaCurenta == "live" else "film"
 		self._cere(u"%s: %s" % (_("Caută"), text), "search", self.yt.cauta, text, fel)
 
@@ -1011,22 +1119,64 @@ class HdsYouTube(Screen):
 		inaltime = int(config.plugins.hdsyoutube.calitate.value)
 
 		def lucru():
-			return e, self.yt.redare(e["id"], inaltime)
+			return e, self.yt.redare(e["id"], inaltime, **optiuniRedare())
 
 		self.lucrator.porneste("redare", lucru)
 
-	def _reda(self, e, r):
+	def _reda(self, e, r, coada=None):
 		self.yt.stare.adauga_vazut(e)
 		# the films of the list it was started from: CH+/CH- and the row of clips in the player go along it, then
 		# YouTube's related films (YTN8)
-		filme = [x for x in self.elemente if x.get("fel") == "film"]
+		filme = coada if coada is not None else [x for x in self.elemente if x.get("fel") == "film"]
 		i = next((k for k, x in enumerate(filme) if x.get("id") == e.get("id")), 0)
-		reda(self.session, r, sir=Sir(self.yt, filme, i, self))
+		reda(self.session, r, sir=Sir(self.yt, filme, i, self, strict=coada is not None or self.capat == "coada"))
+
+	def pornesteLista(self, pid=None):
+		if self.pornesc:
+			return
+		self.pornesc = True
+		self._stare(_("Loading the queue..."))
+		def lucru():
+			filme = self.yt.lista_redare(pid) if pid else self.yt.stare.coada()
+			if not filme:
+				raise Y.EroareYouTube(_("No playable videos in this list."))
+			e = filme[0]
+			return e, self.yt.redare(e["id"], int(config.plugins.hdsyoutube.calitate.value), **optiuniRedare()), filme
+		self.lucrator.porneste("redare", lucru)
 
 	def meniu(self):
 		from Screens.ChoiceBox import ChoiceBox
 		e = self._curent()
 		alegeri = []
+		if e and (e.get("autor_id") or e["fel"] == "canal"):
+			alegeri.extend([(_("Channel videos"), "canal-videos"), (_("Channel playlists"), "canal-playlists"), (_("Channel live streams"), "canal-streams")])
+		if e and e["fel"] == "lista":
+			alegeri.append((_("Play all"), "reda-lista"))
+		if e and e["fel"] == "film":
+			alegeri.append((_("Add to queue"), "adauga-coada"))
+			if self.capat == "coada":
+				alegeri.append((_("Remove from queue"), "sterge-coada"))
+		alegeri.append((_("Queue"), "coada"))
+		if self.yt.stare.coada():
+			alegeri.extend([(_("Play queue"), "reda-coada"), (_("Clear queue"), "goleste-coada")])
+		if self.yt.stare.vazute():
+			alegeri.append((_('Clear watched videos'), "sterge-vazute"))
+		alegeri.append((_('Repeat: %s') % _(config.plugins.hdsyoutube.repetare.getText()), "repetare"))
+		alegeri.append((_('Shuffle: %s') % _(config.plugins.hdsyoutube.amestecare.getText()), "amestecare"))
+		alegeri.append((_('Subtitles: %s') % _(config.plugins.hdsyoutube.subtitrari.getText()), "subtitrari"))
+		alegeri.append((_('Additional audio tracks (next video): %s') % _(config.plugins.hdsyoutube.piste_audio.getText()), "piste_audio"))
+		alegeri.append((_('Multichannel sound (5.1, next video): %s') % _(config.plugins.hdsyoutube.multicanal.getText()), "multicanal"))
+		alegeri.append((_('Hardware VP9/AV1 (next video): %s') % _(config.plugins.hdsyoutube.formate_avansate.getText()), "formate_avansate"))
+		alegeri.append((_('HDR on supported hardware (next video): %s') % _(config.plugins.hdsyoutube.hdr.getText()), "hdr"))
+		alegeri.extend([(_('Google account'), "google-account"), (_('Subscriptions'), "google-subscriptions"),
+		 (_('My playlists'), "google-playlists")])
+		alegeri.append((_('Pentru cont folosește pagina YouTube: %s') % _(config.plugins.hdsyoutube.cont_pagina.getText()), "cont_pagina"))
+		alegeri.extend([(_('Istoricul contului în pagina YouTube'), "pagina-history"),
+		 (_('Vizionează mai târziu în pagina YouTube'), "pagina-watch-later"),
+		 (_('Recomandările contului în pagina YouTube'), "pagina-home"),
+		 (_('Disconnect pagina contului YouTube'), "pagina-disconnect")])
+		if e and e["fel"] == "film":
+			alegeri.append((_('Deschide clipul în pagina contului YouTube'), "pagina-video"))
 		if e and e.get("autor_id") and e["fel"] != "canal":
 			alegeri.append((_("Canalul: %s") % (e.get("autor") or "?"), "canal"))
 		if e and e["fel"] == "film":
@@ -1035,10 +1185,11 @@ class HdsYouTube(Screen):
 			alegeri.append((_("Caută în direct"), "cauta-live"))
 		auto = (config.plugins.hdsyoutube.tara.value or "auto").lower() == "auto"
 		alegeri.append((u"%s: %s" % (_("Țara"), (u"%s (%s)" % (_("Automat"), numeTara(self.tara))) if auto else numeTara(self.tara)),
-			"tara"))
+		 "tara"))
 		alegeri.append((_("Calitatea: %s") % config.plugins.hdsyoutube.calitate.getText(), "calitate"))
 		alegeri.append((_(T_ASPECT) % _(config.plugins.hdsyoutube.aspect.getText()), "aspect"))
 		alegeri.append((_(T_DATE_BARA) % _(config.plugins.hdsyoutube.date_bara.getText()), "date_bara"))
+		alegeri.append((_('A doua bară cu toate componentele imaginii: %s') % _(config.plugins.hdsyoutube.bara_completa.getText()), "bara_completa"))
 		alegeri.append((_(T_REDARE_AUTO) % _(config.plugins.hdsyoutube.redare_auto.getText()), "redare_auto"))
 		alegeri.append((_(T_NUMARATOARE) % _(config.plugins.hdsyoutube.urmeaza.getText()), "urmeaza"))
 		alegeri.append((_("YouTube din Aplicații: %s") % _(config.plugins.hdsyoutube.deschide.getText()), "deschide"))
@@ -1053,7 +1204,41 @@ class HdsYouTube(Screen):
 		if not ales:
 			return
 		a, e = ales[1], self._curent()
-		if a == "canal" and e:
+		if a == "google-account":
+			self.session.openWithCallback(lambda *args:self.fila(self.filaCurenta, forteaza=True), HdsYouTubeGoogle)
+		elif a in ("google-subscriptions", "google-playlists"):
+			if config.plugins.hdsyoutube.cont_pagina.value == "da":
+				deschidePaginaCont(self.session, a[7:])
+				return
+			from Components.HdsYouTubeCont import account
+			self._deschide(_("Subscriptions") if a.endswith("subscriptions") else _("My playlists"),
+				"browse", account().lista, a[7:])
+		elif a in ("canal-videos", "canal-playlists", "canal-streams") and e:
+			cid = e["id"] if e["fel"] == "canal" else e["autor_id"]
+			self._deschide(e.get("autor") or e.get("titlu") or _("Channel"), "browse", self.yt.canal, cid, True, a[6:])
+		elif a.startswith("pagina-"):
+			deschidePaginaCont(self.session, a[7:], e["id"] if a == "pagina-video" and e else "")
+		elif a in ("repetare", "amestecare", "subtitrari", "piste_audio", "multicanal", "formate_avansate", "hdr", "cont_pagina", "bara_completa"):
+			self._schimba(getattr(config.plugins.hdsyoutube, a))
+		elif a == "reda-lista" and e:
+			self.pornesteLista(e["id"])
+		elif a == "reda-coada":
+			self.pornesteLista()
+		elif a == "coada":
+			self._deschide(_("Queue"), "coada", lambda: (self.yt.stare.coada(), None))
+		elif a in ("adauga-coada", "sterge-coada", "goleste-coada"):
+			op = {"adauga-coada": "adauga", "sterge-coada": "sterge", "goleste-coada": "goleste"}[a]
+			try:
+				self.yt.stare.modifica_coada(op, e)
+				if self.capat == "coada":
+					self._arata(_("Queue"), self.yt.stare.coada(), None, "coada")
+			except ValueError:
+				self._stare(_("The queue is full."))
+		elif a == "sterge-vazute":
+			self.yt.stare.sterge_vazute()
+			if self.filaCurenta == "istoric":
+				self.fila("istoric", forteaza=True)
+		elif a == "canal" and e:
 			self._deschide(e.get("autor") or _("Canal"), "browse", self.yt.canal, e["autor_id"])
 		elif a == "inrudite" and e:
 			self._deschide(_("Asemănătoare: %s") % e["titlu"], "next", self.yt.inrudite, e["id"])
@@ -1111,7 +1296,7 @@ class HdsYouTube(Screen):
 				if dupa:
 					dupa()
 		self.session.openWithCallback(gata, ChoiceBox, title=_("YouTube"),
-			list=[(_(t), v) for v, t in element.choices.choices], selection=[v for v, t in element.choices.choices].index(element.value))
+		 list=[(_(t), v) for v, t in element.choices.choices], selection=[v for v, t in element.choices.choices].index(element.value))
 
 	def _schimbaAspect(self):
 		"""the same list again in the other aspect, on the same item"""
@@ -1225,23 +1410,90 @@ class Sir(object):
 	"""the clips around the one playing (YTN8): the films of the list it was started from, then YouTube's related films
 	of the current clip; next/previous and the player's row of clips go along it"""
 
-	def __init__(self, yt, filme=(), i=0, ecran=None):
+	def __init__(self, yt, filme=(), i=0, ecran=None, strict=False):
 		self.yt = yt
 		self.filme = [x for x in filme if isinstance(x, dict) and x.get("id")]
 		self.i = max(0, min(int(i), len(self.filme) - 1)) if self.filme else 0
 		self.ecran = ecran           # the YouTube screen (its pictures), None from the web page
 		self.inrudite = []
 		self.detalii = {}
+		self.strict = strict
+		self.continuare = getattr(filme, "continuare", None)
+		self._pagina = None
+		self._oprit = False
+		self.eroare_lista = None
+		try:
+			if config.plugins.hdsyoutube.amestecare.value == "da":
+				import random
+				rest = self.filme[:self.i] + self.filme[self.i + 1:]
+				random.shuffle(rest)
+				self.filme = self.filme[self.i:self.i + 1] + rest
+				self.i = 0
+		except AttributeError:
+			pass
 
 	def curent(self):
 		return self.filme[self.i] if 0 <= self.i < len(self.filme) else None
 
 	def urmatorul(self):
 		"""the next film of the list, else the first related one not played yet"""
+		self._maiMulte()
 		if self.i + 1 < len(self.filme):
 			return self.filme[self.i + 1]
+		if self.asteapta():
+			return None
+		try:
+			if self.filme and config.plugins.hdsyoutube.repetare.value == "da":
+				return self.filme[0]
+		except AttributeError:
+			pass
+		if self.strict:
+			return None
 		ids = set(x.get("id") for x in self.filme)
 		return next((x for x in self.inrudite if x.get("id") not in ids and not x.get("live")), None)
+
+	def _maiMulte(self):
+		# Called on the GUI thread. Network results are applied here, never on the download thread.
+		if self._pagina is not None and self._pagina:
+			ok, value = self._pagina[0]
+			self._pagina = None
+			if not ok:
+				self.eroare_lista = value
+				self.continuare = None
+			else:
+				elements, cont = value
+				ids = set(e["id"] for e in self.filme)
+				next_films = [e for e in elements if e.get("fel") == "film" and e.get("id") not in ids]
+				try:
+					if config.plugins.hdsyoutube.amestecare.value == "da":
+						import random
+						random.shuffle(next_films)
+				except AttributeError:
+					pass
+				self.filme.extend(next_films)
+				# A repeated token must not cause a permanent background retry.
+				self.continuare = cont if cont != self.continuare else None
+		if self._oprit or self._pagina is not None or not self.continuare or len(self.filme) - self.i > 50:
+			return
+		result = []
+		self._pagina = result
+		cont = self.continuare
+		def lucru():
+			try:
+				value = True, self.yt.continua("browse", cont)
+			except Exception as error:
+				value = False, str(error)
+			if not self._oprit:
+				result.append(value)
+		worker = threading.Thread(target=lucru, name="HdsYouTubePlaylist")
+		worker.daemon = True
+		worker.start()
+
+	def asteapta(self):
+		return bool(self.continuare or self._pagina is not None)
+
+	def opreste(self):
+		self._oprit = True
 
 	def anteriorul(self):
 		return self.filme[self.i - 1] if self.i > 0 else None
@@ -1308,17 +1560,17 @@ def dateDetaliate(r, detalii=None, e=None):
 	clip = []
 	# YouTube's own texts ("Publicat pe ...", "10 K de vizionări") are shown as they come, without a label
 	for text in (detalii.get("data") or (e or {}).get("data"), (_("Vizionări") + u": " + _milioane(r["vizionari_nr"]))
-			if r.get("vizionari_nr") else (e or {}).get("vizionari")):
+	  if r.get("vizionari_nr") else (e or {}).get("vizionari")):
 		if text:
 			clip.append(text)
 	for eticheta, val in (
-			(_("Aprecieri"), detalii.get("aprecieri")),
-			(_("Durata"), _ceasText(r["durata"]) if r.get("durata") and not r.get("live") else (_("În direct") if r.get("live") else "")),
-			(_("Capitole"), u", ".join(u"%s %s" % (_ceasText(s), n) for s, n in (r.get("capitole") or [])[:4])),
-			(_("Subtitrări"), u", ".join(u"%s%s" % (s.get("nume") or s.get("limba"), u" (auto)" if s.get("automate") and
-				"auto" not in (s.get("nume") or "").lower() else "")
-				for s in (r.get("subtitrari") or [])[:6])),
-			(_("Piste audio"), u", ".join(p.get("nume", "") for p in (r.get("piste_audio") or [])[:5]))):
+	  (_("Aprecieri"), detalii.get("aprecieri")),
+	  (_("Durata"), _ceasText(r["durata"]) if r.get("durata") and not r.get("live") else (_("În direct") if r.get("live") else "")),
+	  (_("Capitole"), u", ".join(u"%s %s" % (_ceasText(s), n) for s, n in (r.get("capitole") or [])[:4])),
+	  (_("Subtitrări"), u", ".join(u"%s%s" % (s.get("nume") or s.get("limba"), u" (auto)" if s.get("automate") and
+	   "auto" not in (s.get("nume") or "").lower() else "")
+	   for s in (r.get("subtitrari") or [])[:6])),
+	  (_("Piste audio"), u", ".join(p.get("nume", "") for p in (r.get("piste_audio") or [])[:5]))):
 		if val:
 			clip.append(u"%s: %s" % (eticheta, val))
 	teh = [u"ID: %s" % r.get("id", "")]
@@ -1326,10 +1578,10 @@ def dateDetaliate(r, detalii=None, e=None):
 	teh.append(u"%s: %s   %s: %s" % (_("Tip"), fel, _("Client"), r.get("client", "")))
 	if v:
 		teh.append(u"%s: itag %s  %s  %sx%s  %s fps  %d kb/s" % (_("Video"), v.get("itag"), v.get("codec"), v.get("latime"),
-			v.get("inaltime"), v.get("fps"), (v.get("debit") or 0) // 1000))
+		 v.get("inaltime"), v.get("fps"), (v.get("debit") or 0) // 1000))
 	if a:
 		teh.append(u"%s: itag %s  %s  %d kb/s%s" % (_("Audio"), a.get("itag"), a.get("codec"), (a.get("debit") or 0) // 1000,
-			(u"  " + a["limba"]) if a.get("limba") else ""))
+		 (u"  " + a["limba"]) if a.get("limba") else ""))
 	if v.get("marime") or a.get("marime"):
 		teh.append((u"%s: %.1f MB" % (_("Mărime"), ((v.get("marime") or 0) + (a.get("marime") or 0)) / 1048576.0)).replace(".", ","))
 	try:
@@ -1405,7 +1657,7 @@ def _ceasText(s):
 	return "%d:%02d:%02d" % (s // 3600, s // 60 % 60, s % 60) if s >= 3600 else "%d:%02d" % (s // 60, s % 60)
 
 
-class HdsYouTubeRedare(Screen):
+class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtitleSelection, InfoBarSubtitleSupport):
 	"""a light player for weak receivers: the film runs as the current service (like a zap), this screen only shows the
 	title and the time for a few seconds and takes the keys. The image's MoviePlayer took ~5 s of the main thread just to
 	build its skin on a ZGEMMA (HdsPaznic). OK pause/continue, LEFT/RIGHT 10 s, UP/DOWN 1 minute, EXIT back to the
@@ -1414,17 +1666,31 @@ class HdsYouTubeRedare(Screen):
 
 	def __init__(self, session, serviciu, r, sir=None):
 		Screen.__init__(self, session)
+		InfoBarBase.__init__(self)
+		InfoBarSubtitleSupport.__init__(self)
+		InfoBarAudioSelection.__init__(self)
+		InfoBarSubtitleSelection.__init__(self)
+		self._captions = None
+		self._caption_service = None
+		self._caption_selected = None
+		self._caption_manual = False
+		self._caption_config = config.plugins.hdsyoutube.subtitrari.value
+		self._audio_meta_service = None
 		self.skin = scaledSkin(SKIN_REDARE.format(fRegular=_font("Regular"), fBold=_font("Bold")), 1920)
 		from Components.ProgressBar import ProgressBar
 		from Components.ServiceEventTracker import ServiceEventTracker
 		from enigma import iPlayableService
 		self.r, self.serviciu = r, serviciu
+		from Components.HdsYouTubeRenewal import Renewal
+		self._urlRenewal = Renewal()
+		self._resumeExpiryState = None
+		self._refreshFiles = []
 		self.sir = sir or Sir(Y.YouTube(limba()), [{"fel": "film", "id": r.get("id", ""), "titlu": r.get("titlu", "")}])
 		self.stare_ecran = "nimic"     # what is shown: "nimic", "bara1", "bara2", "rand", "urmeaza"
 		self["titlu"] = StaticText("")
 		for k in ("timp", "taste", "b1_fond", "b1_bara", "b2_fond", "b2_bara", "b2_titlu", "b2_canal", "b2_clip_t",
-				"b2_clip", "b2_teh_t", "b2_teh", "b2_desc_t", "b2_desc", "r_titlu", "u_fond", "u_bara", "u_eticheta", "u_titlu",
-				"u_canal", "u_numar", "u_taste"):
+		  "b2_clip", "b2_teh_t", "b2_teh", "b2_desc_t", "b2_desc", "r_titlu", "u_fond", "u_bara", "u_eticheta", "u_titlu",
+		  "u_canal", "u_numar", "u_taste"):
 			self[k] = Label("")
 		self["u_poza"] = Pixmap()
 		self.urmeazaGata = False       # the countdown runs: the next clip's addresses are fetched, not started yet
@@ -1435,16 +1701,16 @@ class HdsYouTubeRedare(Screen):
 		self.randul, self.randAles, self.randInceput = [], 0, 0
 		self._puneTitlul()
 		self["actiuni"] = ActionMap(["OkCancelActions", "DirectionActions", "InfoActions", "NumberActions"], {
-			"ok": self.ok, "cancel": self.iesire, "left": lambda: self.sageata(-1), "right": lambda: self.sageata(1),
-			"up": self.comutaRandul, "down": self.comutaRandul, "info": self.info,
-			"1": lambda: self.salt(-60), "3": lambda: self.salt(60), "4": lambda: self.salt(-300), "6": lambda: self.salt(300),
+		 "ok": self.ok, "cancel": self.iesire, "left": lambda: self.sageata(-1), "right": lambda: self.sageata(1),
+		 "up": self.comutaRandul, "down": self.comutaRandul, "info": self.info,
+		 "1": lambda: self.salt(-60), "3": lambda: self.salt(60), "4": lambda: self.salt(-300), "6": lambda: self.salt(300),
 		}, -1)
 		# << >> = 1 minute; CH+/CH- and >| |< = next/previous clip (only these actions of the contexts are taken)
 		self["salturi"] = ActionMap(["MediaPlayerSeekActions"], {
-			"seekBack": lambda: self.salt(-60), "seekFwd": lambda: self.salt(60)}, -1)
+		 "seekBack": lambda: self.salt(-60), "seekFwd": lambda: self.salt(60)}, -1)
 		self["clipuri"] = ActionMap(["ChannelSelectBaseActions", "MediaPlayerActions"], {
-			"nextBouquet": lambda: self.sari(1), "prevBouquet": lambda: self.sari(-1),
-			"next": lambda: self.sari(1), "previous": lambda: self.sari(-1)}, -1)
+		 "nextBouquet": lambda: self.sari(1), "prevBouquet": lambda: self.sari(-1),
+		 "next": lambda: self.sari(1), "previous": lambda: self.sari(-1)}, -1)
 		self.urmeazaE, self.urmeazaS = None, 0
 		self.schimb = None
 		self.inainte = session.nav.getCurrentlyPlayingServiceReference()
@@ -1460,7 +1726,7 @@ class HdsYouTubeRedare(Screen):
 		self.onLayoutFinish.append(self.porneste)
 		self.onClose.append(self.inchide)
 
-	# ------------------------------------------------------------------ what is shown (YTN8)
+ # ------------------------------------------------------------------ what is shown (YTN8)
 	def _puneTitlul(self):
 		r = self.r
 		self["titlu"].text = (u"● " if r.get("live") else u"") + (r.get("titlu") or u"")
@@ -1481,6 +1747,8 @@ class HdsYouTubeRedare(Screen):
 
 	def _aseaza(self, stare, secunde=0):
 		"""one of: nothing, bar 1 (for `secunde`, 0 = until a key), bar 2, the row of clips, the "next" countdown"""
+		if getattr(self, "_baraImaginii", None) is not None:
+			self._baraImaginii.ascunde()
 		self.stare_ecran = stare
 		b1 = stare in ("bara1", "rand")
 		for k in ("u_fond", "u_bara", "u_eticheta", "u_titlu", "u_canal", "u_numar", "u_taste"):
@@ -1489,7 +1757,7 @@ class HdsYouTubeRedare(Screen):
 			self["u_poza"].hide()
 		for k in ("b1_fond", "b1_bara", "timp", "progres", "taste"):
 			(self[k].show if b1 else self[k].hide)()
-		# the title moves (RunningText): emptied while bar 1 is not shown, put back with it
+  # the title moves (RunningText): emptied while bar 1 is not shown, put back with it
 		if b1:
 			if not self["titlu"].text and getattr(self, "_titluSalvat", ""):
 				self["titlu"].text = self._titluSalvat
@@ -1502,7 +1770,7 @@ class HdsYouTubeRedare(Screen):
 		for k in ("r_titlu", "rand"):
 			(self[k].show if stare == "rand" else self[k].hide)()
 		self["date"].text = (dateScurte(self.r, self.sir.curent()) if b1 and config.plugins.hdsyoutube.date_bara.value == "da"
-			else "")
+		 else "")
 		if stare == "nimic":
 			self.hide()
 		else:
@@ -1517,8 +1785,22 @@ class HdsYouTubeRedare(Screen):
 		elif self.stare_ecran == "bara1":
 			self._puneDetaliile()
 			self._aseaza("bara2")
+			if getattr(getattr(config.plugins.hdsyoutube, "bara_completa", None), "value", "nu") == "da":
+				self.hdsArataADoua()
 		elif self.stare_ecran == "bara2":
 			self._aseaza("nimic")
+
+	def hdsArataADoua(self):
+		from Components.HdsYouTubeBara import BaraCompleta
+		if getattr(self, "_baraImaginii", None) is None:
+			self._baraImaginii = BaraCompleta(self)
+		if self._baraImaginii.arata():
+			self.stare_ecran = "bara2"
+			self.hide()
+
+	def hdsScoateFixarea(self):
+		# This player keeps the complete page open until INFO/EXIT; it has no pinned-bar mode.
+		return None
 
 	def ok(self):
 		if self.stare_ecran == "rand":
@@ -1615,17 +1897,17 @@ class HdsYouTubeRedare(Screen):
 				el = s(16 + 12 * len(e["durata"]))
 				eh = s(D.ETICHETA_H)
 				intrari.append((T, x + pl - el - s(8), py + ph - eh - s(8), el, eh, 2, RT_HALIGN_CENTER | RT_VALIGN_CENTER,
-					e["durata"], C_DURATA, C_DURATA, C_DURATA_FOND, C_DURATA_FOND))
+				 e["durata"], C_DURATA, C_DURATA, C_DURATA_FOND, C_DURATA_FOND))
 			ct = C_TITLU_ALES if i == self.randAles else C_TITLU
 			intrari.append((T, x, py + ph + s(6), pl, s(D.TITLU_H), 0, RT_HALIGN_LEFT | RT_VALIGN_TOP | RT_WRAP,
-				D.fara_taiere(e.get("titlu") or ""), ct, ct, None, None))
+			 D.fara_taiere(e.get("titlu") or ""), ct, ct, None, None))
 		self["rand"].setList([intrari])
 
 	def _pozaRand(self, u):
 		if self.stare_ecran == "rand" and any(D.poza_dala(e) == u for e in self.randul[self.randInceput:self.randInceput + D.COLOANE]):
 			self._deseneazaRandul()
 
-	# ------------------------------------------------------------------ another clip without leaving (YTN8)
+ # ------------------------------------------------------------------ another clip without leaving (YTN8)
 	def sari(self, pas):
 		"""CH+/CH- (>| |<): the next / previous clip of the list (after its end: YouTube's related films)"""
 		e = self.sir.urmatorul() if pas > 0 else self.sir.anteriorul()
@@ -1648,7 +1930,7 @@ class HdsYouTubeRedare(Screen):
 
 		def lucru():
 			try:
-				rezultat.append((True, yt.redare(e["id"], int(config.plugins.hdsyoutube.calitate.value))))
+				rezultat.append((True, yt.redare(e["id"], int(config.plugins.hdsyoutube.calitate.value), **optiuniRedare())))
 			except Exception as x:
 				rezultat.append((False, str(x)))
 		fir = threading.Thread(target=lucru, name="HdsYouTubeClip")
@@ -1702,7 +1984,7 @@ class HdsYouTubeRedare(Screen):
 		fir.daemon = True
 		fir.start()
 
-	# ------------------------------------------------------------------ the end: "next" with a countdown
+ # ------------------------------------------------------------------ the end: "next" with a countdown
 	def _urmeazaAnunta(self, ramas):
 		"""the last seconds of the clip (YouTube TV's way): a small panel in the corner over the film with the next
 		clip's picture, title, channel and the seconds left, while the film keeps playing; the next clip's addresses
@@ -1724,10 +2006,18 @@ class HdsYouTubeRedare(Screen):
 
 	def _urmeazaPorneste(self):
 		"""the end of the clip: the next one at once (its addresses were fetched during the countdown), else the list"""
+		import time
+		if getattr(self, "asteaptaLista", None) is not None:
+			return
 		e = self.urmeazaE
 		jurnal("end of the clip: next %s (cancelled %s, addresses %s)" % ((e or {}).get("id"), self.urmeazaAnulat,
-			"ready" if self.schimb is not None and self.schimb[1] else "coming" if self.schimb is not None else "none"))
+		 "ready" if self.schimb is not None and self.schimb[1] else "coming" if self.schimb is not None else "none"))
 		if e is None or self.urmeazaAnulat or config.plugins.hdsyoutube.redare_auto.value != "da":
+			if e is None and not self.urmeazaAnulat and config.plugins.hdsyoutube.redare_auto.value == "da" and self.sir.asteapta():
+				self.asteaptaLista = time.time()
+				self["timp"].setText(_("Loading the queue..."))
+				self._aseaza("bara1", 30)
+				return
 			self.close()
 			return
 		self._urmeazaAcum()
@@ -1790,12 +2080,12 @@ class HdsYouTubeRedare(Screen):
 			self.pornesteClip(e)
 		elif self.schimb[1]:
 			self._schimbaGata()
-		# else: the addresses are still coming; pas() starts it when they are here
+  # else: the addresses are still coming; pas() starts it when they are here
 
 	def _urmeazaVerifica(self, poz, lung):
 		"""from pas(): the countdown starts URMEAZA seconds before the end and counts down over the film"""
 		if self.r.get("live") or self.pe_pauza or not lung or self.urmeazaAnulat or \
-				config.plugins.hdsyoutube.redare_auto.value != "da" or self.schimb is not None and not self.urmeazaE:
+    config.plugins.hdsyoutube.redare_auto.value != "da" or self.schimb is not None and not self.urmeazaE:
 			return
 		try:
 			n = int(config.plugins.hdsyoutube.urmeaza.value)
@@ -1803,7 +2093,7 @@ class HdsYouTubeRedare(Screen):
 			n = 7
 		ramas = lung - poz
 		if self.stare_ecran == "urmeaza" and ramas <= 1 and self.pasiPeLoc >= 2 and self.schimb is not None:
-			# the time stands at the end and no end event came (seen on a Vu+ after winding to the end): taken as the end
+		 # the time stands at the end and no end event came (seen on a Vu+ after winding to the end): taken as the end
 			jurnal("end of the clip by time (no end event)")
 			self._urmeazaPorneste()
 			return
@@ -1841,6 +2131,16 @@ class HdsYouTubeRedare(Screen):
 		no picture, only sound (seen on a ZGEMMA H8.2H: about one film in ten started right after another; the same
 		film played when started again). At most ASTEPTARE_DECODOR_S, then it starts anyway."""
 		import time
+		from Components.HdsPisteLimbi import inregistreazaAudio
+		inregistreazaAudio(None, owner=id(self))
+		self._audio_meta_service = None
+		if self._captions is not None:
+			self._captions.stop()
+		self._captions = None
+		self._caption_service = None
+		self._caption_selected = None
+		self._caption_manual = False
+		self._caption_config = config.plugins.hdsyoutube.subtitrari.value
 		self.astept = time.time()
 		self._incearcaPornirea()
 
@@ -1863,7 +2163,7 @@ class HdsYouTubeRedare(Screen):
 		self.astept = None
 		v = self.r.get("video") or {}
 		jurnal("start %s %s itag %s %s %sx%s" % (self.r.get("id"), self.r.get("fel"), v.get("itag"), v.get("codec"),
-			v.get("latime"), v.get("inaltime")))
+		 v.get("latime"), v.get("inaltime")))
 		self.session.nav.playService(self.serviciu)
 		self.pornit = time.time()
 		self.imagineVazuta = False
@@ -1881,7 +2181,7 @@ class HdsYouTubeRedare(Screen):
 				v = f.read().strip().lower()
 		except (IOError, OSError):
 			return None
-		# only the exact "no picture" value counts; anything else (an older width, 0 on some boards) is not proof
+  # only the exact "no picture" value counts; anything else (an older width, 0 on some boards) is not proof
 		return False if v == "ffffffff" else None
 
 	def _faraFluxVideo(self):
@@ -1934,7 +2234,7 @@ class HdsYouTubeRedare(Screen):
 
 		def lucru():
 			try:
-				rezultat.append(Y.YouTube(limba()).redare(vid, int(config.plugins.hdsyoutube.calitate.value)))
+				rezultat.append(Y.YouTube(limba()).redare(vid, int(config.plugins.hdsyoutube.calitate.value), **optiuniRedare()))
 			except Exception as e:
 				print("[HdsYouTube] restart: %s" % e)
 				rezultat.append(None)
@@ -1956,8 +2256,83 @@ class HdsYouTubeRedare(Screen):
 		self._pornesteServiciul()
 		self.arata()
 
+	def _refreshExpiry(self):
+		worker = getattr(self, "_urlRenewal", None)
+		if worker is None:
+			return False
+		if self._resumeExpiryState is not None:
+			self._resumeExpiry()
+		allowed = self._serviciuYouTube() is not None and self.reiau is None and self.schimb is None and \
+			self.stare_ecran != "urmeaza" and self.astept is None
+		def fetch(video_id):
+			from Components.HdsYouTubeRenewal import resolve
+			return resolve(video_id, Y.YouTube, limba(), int(config.plugins.hdsyoutube.calitate.value), optiuniRedare())
+		fresh = worker.step(self.r, fetch, allowed=allowed)
+		if fresh is None:
+			return False
+		from Components.HdsYouTubeRenewal import materialize
+		try:
+			fresh, path = materialize(fresh, Y.DOSAR_TMP)
+		except OSError:
+			return False
+		if path:
+			self._refreshFiles.append(path)
+			while len(self._refreshFiles) > 2:
+				try:
+					os.unlink(self._refreshFiles.pop(0))
+				except OSError:
+					pass
+		seek = self._cautare()
+		position = seek and seek.getPlayPosition()
+		import time
+		self._resumeExpiryState = (fresh["id"], position[1] if position and not position[0] else None,
+			self.pe_pauza, time.monotonic() + 15)
+		self.opritIntentionat = time.time()
+		self._dinNou(fresh)
+		return True
+
+	def _resumeExpiry(self):
+		import time
+		video_id, position, paused, deadline = self._resumeExpiryState
+		if video_id != self.r.get("id"):
+			self._resumeExpiryState = None
+			return
+		service = self._serviciuYouTube()
+		if service is None or self.astept is not None:
+			if time.monotonic() >= deadline:
+				self._resumeExpiryState = None
+			return
+		if paused:
+			pause = service.pause()
+			if pause is not None:
+				pause.pause()
+			self.pe_pauza = True
+		seek = service.seek()
+		if position is None or self.r.get("live") or (seek is not None and seek.seekTo(position) == 0) or \
+				time.monotonic() >= deadline:
+			self._resumeExpiryState = None
+
 	def pas(self):
 		import time
+		self._pisteAudioYouTube()
+		self._pisteYouTube()
+		if self._refreshExpiry():
+			return
+		if getattr(self, "asteaptaLista", None) is not None:
+			if self.urmeazaAnulat or config.plugins.hdsyoutube.redare_auto.value != "da":
+				self.close()
+				return
+			e = self.sir.urmatorul()
+			if e is not None:
+				self.asteaptaLista = None
+				self.urmeazaE = e
+				self._urmeazaAcum()
+			elif not self.sir.asteapta() or time.time() - self.asteaptaLista >= 30:
+				self.asteaptaLista = None
+				if self.sir.eroare_lista:
+					self.session.open(MessageBox, _("The playlist could not be loaded. Try again."), MessageBox.TYPE_ERROR, timeout=8)
+				self.close()
+			return
 		poza = getattr(self, "urmeazaPoza", None)
 		if poza:
 			self.urmeazaPoza = None
@@ -1970,7 +2345,7 @@ class HdsYouTubeRedare(Screen):
 		if getattr(self, "astept", None) is not None:
 			return                     # waiting for the video decoder: the checks count from the real start
 		if not getattr(self, "imagineVazuta", True) and not self.r.get("live"):
-			# the first seconds in the player's journal: time, sound position, the board's picture, the stream's size
+		 # the first seconds in the player's journal: time, sound position, the board's picture, the stream's size
 			dt = time.time() - self.pornit
 			fara = self._faraFluxVideo()
 			if not fara and self._areImagine() is not False:
@@ -1991,23 +2366,23 @@ class HdsYouTubeRedare(Screen):
 			# not reported while the picture plays; on a ZGEMMA the board's width can keep the last film's value for a
 			# moment, but it reads "no picture" by the 2nd second of sound when the stream is missing)
 			if self._faraFluxVideo() and self._areImagine() is False and self.reluari < RELUARI_MAX:
-				# the sound has played IMAGINE_RAPIDA_S and no video stream has reached the player (its size is still
-				# unknown, -1). Measured on a ZGEMMA H8.2H (journal of 40 starts): the picture stream of the MPD came 6-12 s
-				# late or not at all in about one start in ten, with the network fast (400 KB in 0.13 s from the same
-				# addresses) and the decoder free; the same start again on the same MPD did not always help, a new start
-				# (as when the person opens the film again) did. So: at once a new start with fresh addresses, before the
-				# person waits for it (the board's picture width is not used here: it keeps the last film's value)
+			 # the sound has played IMAGINE_RAPIDA_S and no video stream has reached the player (its size is still
+			 # unknown, -1). Measured on a ZGEMMA H8.2H (journal of 40 starts): the picture stream of the MPD came 6-12 s
+			 # late or not at all in about one start in ten, with the network fast (400 KB in 0.13 s from the same
+			 # addresses) and the decoder free; the same start again on the same MPD did not always help, a new start
+			 # (as when the person opens the film again) did. So: at once a new start with fresh addresses, before the
+			 # person waits for it (the board's picture width is not used here: it keeps the last film's value)
 				self.reluari += 1
 				self.reia("no video stream at %d s of sound, new start %d of %d" % (IMAGINE_RAPIDA_S, self.reluari, RELUARI_MAX))
 				return
 		if not self.imagineVerificata and time.time() - self.pornit >= VERIFICARE_IMAGINE_S and not self.pe_pauza and \
-				self._mergeSunetul():
+    self._mergeSunetul():
 			self.imagineVerificata = True
 			if self._areImagine() is False:
-				# sound without picture (seen on a ZGEMMA H8.2H: the same film played the next time): new starts with
-				# fresh addresses, up to RELUARI_MAX; only then the person is told instead of a black screen
+			 # sound without picture (seen on a ZGEMMA H8.2H: the same film played the next time): new starts with
+			 # fresh addresses, up to RELUARI_MAX; only then the person is told instead of a black screen
 				jurnal("no picture after %d s (new starts so far: %d): %s" % (VERIFICARE_IMAGINE_S, self.reluari,
-					self.r.get("titlu")))
+				 self.r.get("titlu")))
 				if self.reluari >= RELUARI_MAX:
 					self.blocat()
 					return
@@ -2072,15 +2447,15 @@ class HdsYouTubeRedare(Screen):
 	def sfarsit(self):
 		import time
 		if getattr(self, "astept", None) is not None or (self.schimb is not None and not self.urmeazaGata) or \
-				time.time() - getattr(self, "opritIntentionat", 0) < 5:
-			# the end of the film stopped on purpose a moment ago (another clip, a new start): not this film's end
+    time.time() - getattr(self, "opritIntentionat", 0) < 5:
+		 # the end of the film stopped on purpose a moment ago (another clip, a new start): not this film's end
 			jurnal("end event ignored (film stopped on purpose)")
 			return
 		jurnal("end event at %s s" % self._pozitie())
 		if time.time() - self.pornit < 8:
-			# the end within seconds of the start is a failure (address refused, stream cut), not the end of the film
+		 # the end within seconds of the start is a failure (address refused, stream cut), not the end of the film
 			self.session.openWithCallback(lambda *r: self.close(), MessageBox, _(T_NU_SE_REDA), MessageBox.TYPE_ERROR,
-				timeout=8)
+			 timeout=8)
 			return
 		if self.r.get("live") or (self.schimb is not None and not self.urmeazaGata):
 			self.close()
@@ -2101,24 +2476,123 @@ class HdsYouTubeRedare(Screen):
 		self.close()
 
 	def inchide(self):
+		if getattr(self, "_baraImaginii", None) is not None:
+			self._baraImaginii.sterge()
+			self._baraImaginii = None
+		self._urlRenewal.close()
+		self._resumeExpiryState = None
 		self.ceas.stop()
+		self.sir.opreste()
+		from Components.HdsPisteLimbi import inregistreazaAudio
+		inregistreazaAudio(None, owner=id(self))
+		if self._captions is not None:
+			self._captions.stop()
+		self.subtitle_window.hide()
+		if self.hdsVorbire:
+			self.hdsVorbire.suspenda()
+		self.session.deleteDialog(self.subtitle_window)
 		self.astept = None
 		if hasattr(self, "ceasDecodor"):
 			self.ceasDecodor.stop()
 		self.session.nav.stopService()
+		for path in self._refreshFiles:
+			try:
+				os.unlink(path)
+			except OSError:
+				pass
+		self._refreshFiles = []
 		if self.inainte is not None:
 			self.session.nav.playService(self.inainte)
 		if getattr(self, "fondAscuns", False) and _FOND["ecran"] is not None:
 			_FOND["ecran"].show()
 		ecran = self.sir.ecran
 		if ecran is not None and ecran.ascultatorPoze is not None:
-			# the row's pictures are no longer wanted: the screen asks again for those of its own tiles
+		 # the row's pictures are no longer wanted: the screen asks again for those of its own tiles
 			ecran.ascultatorPoze = None
 			try:
 				ecran._cerePoze()
 			except Exception as e:
 				print("[HdsYouTube] pictures back: %s" % e)
 		elibereazaMemoria()
+
+	def runPlugin(self, plugin):
+		plugin(session=self.session)
+
+	def subtitleSelection(self):
+		self._caption_manual = True
+		self._pisteYouTube()
+		InfoBarSubtitleSelection.subtitleSelection(self)
+
+	def _pisteYouTube(self):
+		configured = config.plugins.hdsyoutube.subtitrari.value
+		if configured != self._caption_config:
+			self._caption_config = configured
+			self._caption_manual = False
+			if configured == "nu":
+				self.setSubtitlesEnable(False)
+				if self._captions is not None:
+					self._captions.stop()
+				self._captions = None
+				self._caption_selected = None
+				subtitle = self.getCurrentServiceSubtitle()
+				if subtitle is not None:
+					subtitle.setExternalSubtitles([])
+		if configured != "da" and not self._caption_manual:
+			return
+		tracks = (self.r.get("subtitrari") or [])[:30]
+		if not tracks or getattr(self, "astept", None) is not None:
+			return
+		service = self._serviciuYouTube()
+		sub = service.subtitle() if service is not None else None
+		if sub is None:
+			return
+		if self._captions is None:
+			from Components.HdsYouTubeSubtitrari import Captions
+			self._captions = Captions(tracks)
+			sub.setExternalSubtitles([(p.get("nume") or p["limba"], p["limba"], 7, 0) for p in tracks])
+			self._caption_service = service.getPtrString()
+		if self._caption_service != service.getPtrString():
+			return
+		worker = self._captions
+		ready = worker.ready()
+		selected = self.selected_subtitle
+		index = selected[1] - 100 if selected and selected[0] == 2 and selected[1] >= 100 else None
+		if self._caption_selected != index:
+			if self._caption_selected is not None:
+				sub.setExternalSubtitleCues(self._caption_selected, [])
+			self._caption_selected = index
+			if index is not None and index in worker.cache:
+				if worker.cache[index]:
+					sub.setExternalSubtitleCues(index, worker.cache[index])
+				else:
+					worker.cache.pop(index, None)
+		if ready is not None:
+			i, lines, error = ready
+			if i == index:
+				sub.setExternalSubtitleCues(i, lines)
+				if error:
+					self.session.open(MessageBox, _("The subtitles could not be loaded. Select the track again to retry."), MessageBox.TYPE_INFO, timeout=8)
+		if index is not None:
+			worker.request(index)
+
+	def _serviciuYouTube(self):
+		ref = self.session.nav.getCurrentlyPlayingServiceReference()
+		if ref is None or ref.toString() != self.serviciu.toString():
+			return None
+		return self.session.nav.getCurrentService()
+
+	def _pisteAudioYouTube(self):
+		service = self._serviciuYouTube()
+		metadata = self.r.get("audio_limbi") or []
+		if service is None or not metadata or self._audio_meta_service == service.getPtrString():
+			return
+		audio = service.audioTracks()
+		if audio is None or audio.getNumberOfTracks() != len(metadata):
+			return
+		from Components.HdsPisteLimbi import inregistreazaAudio
+		inregistreazaAudio(service, metadata, id(self))
+		self._audio_meta_service = service.getPtrString()
+		self.hdsAlegeDinNou()
 
 
 def elibereazaMemoria(dupa_s=3):
@@ -2153,7 +2627,7 @@ def reda(session, r, dupa=None, sir=None):
 _CEASURI_WEB = []
 
 
-def redaId(session, vid, gata=None):
+def redaId(session, vid, gata=None, lista=None, coada=False):
 	"""plays a film by its id (the web page's "play on the TV"); on a thread, the player opens on the main loop.
 	gata(text_eroare_sau_None) is called on the main loop."""
 	rezultat = []
@@ -2161,9 +2635,13 @@ def redaId(session, vid, gata=None):
 	def lucru():
 		try:
 			yt = Y.YouTube(limba())
-			r = yt.redare(vid, int(config.plugins.hdsyoutube.calitate.value))
-			yt.stare.adauga_vazut({"fel": "film", "id": vid, "titlu": r.get("titlu", ""), "live": r.get("live")})
-			rezultat.append((True, r))
+			filme = yt.lista_redare(lista) if lista else yt.stare.coada() if coada else None
+			ales = filme[0]["id"] if filme else vid
+			if not ales or (filme is not None and not filme):
+				raise Y.EroareYouTube(_("No playable videos in this list."))
+			r = yt.redare(ales, int(config.plugins.hdsyoutube.calitate.value), **optiuniRedare())
+			yt.stare.adauga_vazut({"fel": "film", "id": ales, "titlu": r.get("titlu", ""), "live": r.get("live")})
+			rezultat.append((True, (r, filme, yt)))
 		except Exception as e:
 			rezultat.append((False, str(e)))
 
@@ -2177,7 +2655,8 @@ def redaId(session, vid, gata=None):
 			_CEASURI_WEB.remove(pereche)
 		ok, val = rezultat[0]
 		if ok:
-			reda(session, val)
+			r, filme, yt = val
+			reda(session, r, sir=Sir(yt, filme, strict=True) if filme is not None else None)
 		elif not gata:
 			session.open(MessageBox, _(T_NU_PORNESTE) % val, MessageBox.TYPE_ERROR, timeout=10)
 		if gata:
@@ -2194,6 +2673,14 @@ def redaId(session, vid, gata=None):
 	fir.daemon = True
 	fir.start()
 	ceas.start(100, False)
+
+
+def deschidePaginaCont(session, action="account", video=""):
+	from Components.HdsYouTubePagina import deschide
+	try:
+		deschide(session, action, video)
+	except Exception:
+		session.open(MessageBox, _('Pagina YouTube nu a putut fi deschisă pe receptor. Încearcă din nou din Aplicații.'), MessageBox.TYPE_INFO)
 
 
 def deschidePagina(session):

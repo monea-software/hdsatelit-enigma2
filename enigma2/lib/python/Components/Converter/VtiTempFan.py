@@ -1,60 +1,54 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Converter/VtiTempFan.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
-# 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
-from Components.Element import cached
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Temperatura si turatia masurate, pentru etichetele temelor."""
+import glob
+import re
 from Components.Converter.Converter import Converter
 from Components.Converter.Poll import Poll
+from Components.Converter import HdsCommon as C
+from Components.Element import cached
 
 
 class VtiTempFan(Poll, Converter):
-	TEMPINFO = 1
-	FANINFO = 2
-	ALL = 5
-
 	def __init__(self, token):
-		Poll.__init__(self)
+		if token not in ("FanInfo", "TempInfo"):
+			raise ValueError("Masuratoare necunoscuta: %s" % token)
 		Converter.__init__(self, token)
-		self.poll_interval = 30000
-		self.poll_enabled = True
-		self.type = {
-			"FanInfo": self.FANINFO,
-			"TempInfo": self.TEMPINFO
-		}.get(token, self.ALL)
-
-	def changed(self, what):
-		if what[0] == self.CHANGED_POLL:
-			Converter.changed(self, what)
+		Poll.__init__(self)
+		self._fel = token
+		self._gol = False
+		self.poll_interval = 5000
 
 	def fanfile(self):
-		text = None
-		try:
-			with open("/proc/stb/fp/fan_speed") as fd:
-				text = f"FAN: {fd.readline().strip()}"
-		except OSError:
-			pass
-		return text
+		cai = ["/proc/stb/fp/fan_speed"] + sorted(glob.glob("/sys/class/hwmon/hwmon*/fan*_input"))[:32]
+		for cale in cai:
+			text = (C.read_small(cale, 64) or "").strip()
+			potrivire = re.fullmatch(r"(\d+)\s*(?:rpm)?", text, re.I)
+			if potrivire is not None and int(potrivire[1]) <= 100000:
+				return "%d rpm" % int(potrivire[1])
+		return ""
+
+	def tempfile(self):
+		valoare = C.procesor_temperatura()
+		if valoare is None:
+			valoare = C.temperature()
+		return "%s°C" % valoare if valoare is not None else ""
 
 	@cached
 	def getText(self):
-		text = ""
-		match self.type:
-			case self.FANINFO:
-				text = self.fanfile()
-			case self.TEMPINFO:
-				text = self.tempfile()
-		return text
+		if self._gol:
+			return ""
+		text = self.fanfile() if self._fel == "FanInfo" else self.tempfile()
+		return (("FAN: " if self._fel == "FanInfo" else "TEMP: ") + text) if text else ""
 
 	text = property(getText)
 
-	def tempfile(self):
-		text = None
-		try:
-			with open("/proc/stb/sensors/temp0/value") as fd:
-				temp = fd.readline().strip()
-			with open("/proc/stb/sensors/temp0/unit") as fd:
-				unit = fd.readline().strip()
-			text = f"TEMP: {temp} °{unit}"
-		except OSError:
-			pass
-		return text
+	def changed(self, what):
+		if what[0] != self.CHANGED_POLL:
+			self._gol = what[0] == self.CHANGED_CLEAR
+		Converter.changed(self, what)
+
+	def doSuspend(self, suspended):
+		self.poll_enabled = not suspended
+		if not suspended:
+			self.poll()

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Ecranul Sport azi (MENU > Sport azi): meciurile, cursele si galele de azi din ghid, cu ora si canalul. OK pe o emisiune
 care a inceput = canalul pe televizor; pe una care incepe mai tarziu = informatiile ei (Verde = Inregistreaza, TEXT =
-Despre film). Galben = numai cele in direct. Logica: Components/HdsSportAzi.py; pagina web: /sport-azi."""
+Despre film). Galben = numai cele in direct. Logica: Components/HdsSportAzi.py; pagina web: /sports-today."""
 from Components.ActionMap import ActionMap
 from Components.Label import Label
 from Components.MenuList import MenuList

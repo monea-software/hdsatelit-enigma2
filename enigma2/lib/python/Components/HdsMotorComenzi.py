@@ -33,6 +33,7 @@ try:
 except ImportError:  # pe PC, in teste, Components e chiar dosarul modulului
 	import HdsGrade
 from Components import HdsMotorTuner as T
+from Components import HdsSemnalDetalii as SignalDetails
 
 # marimile pasului (Sus / Jos in ecran)
 PASI = (1, 2, 5, 10, 20)
@@ -73,6 +74,14 @@ def comenzi():
 	if _unic is None:
 		_unic = ComenziMotor()
 	return _unic
+
+
+def unghiManualPermis():
+	try:
+		from Components.config import config
+		return bool(config.usage.hds_motor_unghi_manual.value)
+	except (AttributeError, ImportError):
+		return False
 
 
 def _cfg(nume, implicit):
@@ -339,6 +348,8 @@ class ComenziMotor(object):
 		self._web_ultima = 0.0
 		self._semnal = None
 		self._semnal_la = -10.0
+		self._signal_history = SignalDetails.History()
+		self._signal_tp = None
 		self._masca_legata = None
 		self._standby_legat = False
 		self._asteptare_pana = 0.0
@@ -493,6 +504,9 @@ class ComenziMotor(object):
 		self._dupaMs(100, lambda: self._candNucleulLiber(functie))
 
 	def _acorda(self, tp, fara_motor):
+		if self._signal_tp != tp:
+			self._signal_history.reset()
+			self._signal_tp = dict(tp) if tp is not None else None
 		ok = self.tuner.acorda(tp, fara_motor)
 		self._tensiune_motor = False
 		self._nucleu_pana = T.acum() + ASTEPTARE_SECVENTA_S
@@ -906,6 +920,24 @@ class ComenziMotor(object):
 		return self._cere(stapan, lucru, "la_referinta" if pozitie == 0 else "la_pozitie")
 
 	# ------------------------------------------------------------------ mergi la satelit (nucleul calculeaza USALS)
+	def laUnghi(self, grade, stapan="ecran"):
+		"""Manual GotoX uses the same ownership, limits, stop and timeout as stored positions."""
+		oprit, rez = self._tastaInMiscare(stapan=stapan)
+		if oprit:
+			return rez
+		if not unghiManualPermis():
+			return False, _("Enable manual motor angles in General settings first.")
+		refuz = self._refuzLacat() or self._refuzFaraLimite()
+		if refuz:
+			return False, refuz
+		try:
+			octeti = DishMath.gotoMotorAngle(grade)
+		except (TypeError, ValueError, OverflowError):
+			return False, _("Enter a motor angle from -90 to 90 degrees (east +, west -).")
+		def lucru():
+			self._comanda(octeti, True, lambda: self._pornesteMiscare("unghi", None, octeti,
+				POZITIE_MAX_S, stapan=stapan))
+		return self._cere(stapan, lucru, "la_unghi")
 
 	def laSatelit(self, orbital, stapan="ecran"):
 		"""acord pe un transponder al satelitului cu comanda de motor lasata nucleului: el calculeaza unghiul USALS
@@ -1317,6 +1349,7 @@ class ComenziMotor(object):
 			self.tuner.elibereaza(reda_canalul=pune_programul, la_standby=la_standby)
 		self.tuner = None
 		self.stare = "liber"
+		SignalDetails.tone(0, False)
 		self.stapan = None
 		self.miscare = None
 		self.referinta = None
@@ -1537,11 +1570,18 @@ class ComenziMotor(object):
 		"""semnalul pe transponderul de referinta, citit cel mult o data pe secunda si numai cu tunerul liber de
 		secventa nucleului (altfel citirea ar minti)"""
 		if self.tuner is None or self.stare != "gata" or self._nucleulLucreaza():
+			SignalDetails.tone(0, False)
 			return None
 		acum = T.acum()
 		if self._semnal is None or acum - self._semnal_la >= 1.0:
 			self._semnal = self.tuner.semnal()
 			self._semnal_la = acum
+			value = (self._semnal or {}).get("calitate")
+			self._signal_history.sample(acum, value)
+			SignalDetails.tone(value, self.stapan == "ecran")
+			if self._semnal is not None and SignalDetails.enabled("hds_semnal_istoric"):
+				self._semnal["istoric_text"] = _("Last minute: %s; peak: %s%%") % (
+					self._signal_history.graph(acum), self._signal_history.peak if self._signal_history.peak is not None else "?")
 		return self._semnal
 
 	# ------------------------------------------------------------------ starea, pentru ecran, web si HdsMotorStare
@@ -1576,6 +1616,9 @@ class ComenziMotor(object):
 			"referinta": transponderText(self.referinta) if self.referinta else "",
 			"referinta_satelit": satelitText(self.referinta["orbital_position"]) if self.referinta else "",
 			"semnal": None,
+			"bare_semnal": SignalDetails.enabled("hds_motor_bare_semnal"),
+			"tone_yes": _("Phone signal tone: Yes"),
+			"tone_no": _("Phone signal tone: No"),
 		}
 		info = limiteInfo(slot, self.limite)
 		d["limite_stare"] = info["stare"]
@@ -1609,7 +1652,8 @@ def stareComenzi():
 		"pozitie_stiuta": -1, "eroare": False, "motiv": "", "motiv_de_acum_s": None, "lacat_proba": False,
 		"tuner_luat": False, "manual": False, "actiune": "", "directie": "", "comanda": "", "octeti": "", "pozitie": None,
 		"oprire_automata_s": None, "ultima_manuala_ms": -1, "ultima_oprire_ms": -1, "ultima_actiune": "", "referinta": "",
-		"referinta_satelit": "", "semnal": None}
+		"referinta_satelit": "", "semnal": None,
+		"bare_semnal": SignalDetails.enabled("hds_motor_bare_semnal")}
 	try:
 		if _unic is None:
 			info = limiteInfo(None, "necunoscut")

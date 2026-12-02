@@ -9,10 +9,10 @@
 # logica (Components/HdsJurnaleSloturi.py): o apasare pune pe stick si trimite tot ce au lasat celelalte sloturi.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/jurnale-sloturi          starea: sloturile gasite (cauta o data, la prima cerere) si rezultatul punerii
-#   POST /api/jurnale-sloturi-pune     porneste punerea pe stick si trimiterea (pe un fir; starea o spune GET)
-#   POST /api/jurnale-sloturi-cauta    cauta din nou (un stick pus intre timp)
-#   GET  /jurnale-sloturi              pagina
+#   GET  /api/logs-slots          starea: sloturile gasite (cauta o data, la prima cerere) si rezultatul punerii
+#   POST /api/logs-slots-set     porneste punerea pe stick si trimiterea (pe un fir; starea o spune GET)
+#   POST /api/logs-slots-search    cauta din nou (un stick pus intre timp)
+#   GET  /logs-slots              pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; lucrarea merge pe firul ei (Components/HdsJurnaleSloturi).
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (J).
@@ -77,7 +77,7 @@ def rute(baza, resource, J=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/jurnale-sloturi."""
+		"""GET /api/logs-slots."""
 
 		def render_GET(self, request):
 			try:
@@ -104,22 +104,22 @@ def rute(baza, resource, J=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PaginaResource(resource.Resource):
-		"""GET /jurnale-sloturi: pagina „Jurnalele celorlalte sloturi”."""
+		"""GET /logs-slots: pagina „Jurnalele celorlalte sloturi”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"jurnale-sloturi": StareResource(),
-		b"jurnale-sloturi-pune": PuneResource(),
-		b"jurnale-sloturi-cauta": CautaResource(),
+		b"logs-slots": StareResource(),
+		b"logs-slots-set": PuneResource(),
+		b"logs-slots-search": CautaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic."""
+	"""Aceeasi poarta ca /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -205,14 +205,14 @@ function arata(d){
   if(!d.merge && ceas){ clearInterval(ceas); ceas = null; }
 }
 function citeste(){
-  return cerere("/api/jurnale-sloturi").then(function(d){
+  return cerere("/api/logs-slots").then(function(d){
     if(!d.result){ $("sloturi").textContent = d.message || "Receptorul nu a putut citi starea."; return; }
     arata(d);
   }).catch(function(){ $("sloturi").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
 }
 $("pune").addEventListener("click", function(){
   $("pune").disabled = true;
-  cerere("/api/jurnale-sloturi-pune", "POST").then(function(d){
+  cerere("/api/logs-slots-set", "POST").then(function(d){
     $("rezultat").textContent = d.message || "";
     $("rezultat").classList.toggle("eroare", !d.result);
     if(!ceas){ ceas = setInterval(citeste, 1500); }

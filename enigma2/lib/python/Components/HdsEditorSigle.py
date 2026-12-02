@@ -29,7 +29,7 @@
 # pe ea nu se pune si nu se scoate nicio sigla.
 #
 # DUPA O SCHIMBARE: uita_memoria() (chemata de fiecare functie care schimba ceva pe disc) goleste siglele tinute minte
-# de pagina /canale si de editorul web (canale_web._MEMORIE: lista gasita, ora ei, octetii cititi) si lista dosarelor din
+# de pagina /channels si de editorul web (canale_web._MEMORIE: lista gasita, ora ei, octetii cititi) si lista dosarelor din
 # Tools/PiconResolver.py (tinuta un minut), ca sigla noua sa se vada la urmatoarea cerere.
 #
 # Functiile lucreaza pe disc (un stick sau un disc adormit raspunde in cateva secunde): se cheama de pe un fir de lucru,
@@ -792,7 +792,7 @@ def redenumeste(fel, perechi):
 # ---------------------------------------------------------------- memoria altor module
 
 def uita_memoria():
-	"""Uita siglele tinute minte in afara: lista gasita de pagina /canale (si de editorul web, care o foloseste),
+	"""Uita siglele tinute minte in afara: lista gasita de pagina /channels (si de editorul web, care o foloseste),
 	octetii cititi si listele dosarelor din Tools/PiconResolver.py si din rezerva locala. Numai modulele deja incarcate."""
 	_MEMORIE_DOSARE.clear()
 	for nume in MODULE_WEB:

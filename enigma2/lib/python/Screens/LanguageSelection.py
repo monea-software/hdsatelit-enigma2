@@ -14,7 +14,8 @@ def _cached(x):
 	if cod not in language.lang:
 		# limba salvata e ascunsa (Components/Language.py, LIMBI_COMPLETE): textele limbii in care sunt meniurile
 		cod = language.getLanguage()
-	return LANG_TEXT.get(cod, {}).get(x, "")
+	text = LANG_TEXT.get(cod, {}).get(x, "")
+	return text + "\n<  >  ^  v    OK" if x == "T1" else text
 
 from Screens.Rc import Rc
 
@@ -43,6 +44,7 @@ class LanguageSelection(Screen):
 		self["description"] = Label(_cached("T1"))
 
 		self.updateList()
+		self.onLayoutFinish.append(self._aseazaGrila)
 		self.onLayoutFinish.append(self.selectActiveLanguage)
 
 		self["actions"] = ActionMap(["OkCancelActions"], 
@@ -50,6 +52,11 @@ class LanguageSelection(Screen):
 			"ok": self.save,
 			"cancel": self.cancel,
 		}, -1)
+
+	def _aseazaGrila(self):
+		for converter in self["languages"].downstream_elements:
+			if hasattr(converter, "_fitRows"):
+				converter._fitRows()
 
 	def selectActiveLanguage(self):
 		activeLanguage = language.getActiveLanguage()
@@ -170,6 +177,8 @@ class LanguageWizard(LanguageSelection, Rc):
 		self.clearSelectedKeys()
 		self.selectKey("UP")
 		self.selectKey("DOWN")
+		self.selectKey("LEFT")
+		self.selectKey("RIGHT")
 		
 	def changed(self):
 		self.run(justlocal = True)

@@ -8,6 +8,7 @@
 #include <vector>
 #include <atomic>
 #include <mutex>
+#include <memory>
 #include <condition_variable>
 #include <stdint.h>
 #include <stddef.h>
@@ -92,13 +93,9 @@ extern std::atomic<csa_key_verdict_fn> g_csa_key_verdict;
 /**
  * eDVBCSAEngine - Low-Level CSA Descrambler
  *
- * Thread-safe wrapper around libdvbcsa using double-buffered keys.
- * setKey() from CWHandler thread and descramble() from recorder thread
- * can run concurrently without locks.
- *
- * Each parity (even/odd) has two key slots. setKey() writes into the
- * inactive slot, then atomically swaps the active index. descramble()
- * snapshots the active index once per call and uses it throughout.
+ * Each published key is an immutable generation. The recorder keeps shared ownership
+ * until all packets using that generation have finished, including key checks.
+ * Publication never waits for a decrypt call to finish.
  */
 class eDVBCSAEngine
 {
@@ -143,18 +140,24 @@ public:
 	bool hasOddKey() const { return m_key_odd_set; }
 	bool hasAnyKey() const { return hasEvenKey() || hasOddKey(); }
 	int getBatchSizeInstance() const { return m_batch_size; }
+	unsigned long packetsProcessed() const { return m_processed.load(std::memory_order_relaxed); }
+	unsigned long pesVerified() const { return m_verified.load(std::memory_order_relaxed); }
+	unsigned long pesRejected() const { return m_rejected.load(std::memory_order_relaxed); }
 
 private:
-	// Double-buffered keys: two slots per parity, atomic index selects active one.
-	// setKey() writes to inactive slot, then swaps index.
-	// descramble() reads active slot via snapshot of index.
-	dvbcsa_bs_key_t* m_key_even[2];
-	dvbcsa_bs_key_t* m_key_odd[2];
-	std::atomic<int> m_key_even_idx{0};    // active index for even key (0 or 1)
-	std::atomic<int> m_key_odd_idx{0};     // active index for odd key (0 or 1)
+	struct KeyGeneration
+	{
+		dvbcsa_bs_key_t* key;
+		uint8_t cw[8];
+		KeyGeneration(uint8_t mode, const uint8_t* word);
+		~KeyGeneration();
+	};
+	std::shared_ptr<KeyGeneration> m_keys[2];
+	std::mutex m_key_update_mutex; // serializes producers, never held during decrypt
 	std::atomic<bool> m_key_even_set{false};
 	std::atomic<bool> m_key_odd_set{false};
 	int m_batch_size;
+	std::atomic<unsigned long> m_processed{0}, m_verified{0}, m_rejected{0};
 	unsigned int m_bad_packets{0};  // Log rate limit only, races are harmless
 
 	// HDSatelit 0.7.4: the wait for the new key (descramble(), releaseHolds())
@@ -164,8 +167,6 @@ private:
 	std::atomic<unsigned> m_key_gen[2];          // bumped by setKey only when the control word of the parity changes
 	std::atomic<long long> m_key_changed_ms[2];  // monotonic ms of that change
 	uint8_t m_last_cw[2][8];                     // setKey thread only
-	uint8_t m_slot_cw[2][2][8];                  // the control word of each key slot [parity][slot], written before the
-	                                             // slot is published (read by checkKey for the verdict)
 	bool m_last_cw_set[2];
 	int m_parity{-1};                            // recorder thread only: the parity of the last scrambled packet
 	unsigned m_gen_at_end[2];                    // recorder thread only: m_key_gen when that parity last ended
@@ -176,7 +177,7 @@ private:
 	int keyWorks(int parity, const dvbcsa_bs_key_t* key, const unsigned char* packets, int from, int len);
 	// the key of the period begun at the last change of this parity is still to be checked (recorder thread only)
 	bool m_check_pending[2] = {false, false};
-	void checkKey(int parity, const dvbcsa_bs_key_t* key, const unsigned char* packets, int at);
+	void checkKey(int parity, const dvbcsa_bs_key_t* key, const unsigned char* packets, int at, const uint8_t* cw);
 	void waitForKey(int parity, unsigned gen_old);
 
 	// Pre-allocated batch arrays

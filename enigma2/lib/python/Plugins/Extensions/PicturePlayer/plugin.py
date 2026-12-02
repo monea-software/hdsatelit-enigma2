@@ -694,7 +694,7 @@ class Pic_Full_View(Screen):
 		self.renewTimer.stop()
 
 	def hdsShow(self, filelist, index, path):
-		"""HDSatelit, for the web interface (HdsWebControl/media_web.py, page /poze): another folder or picture in the
+		"""HDSatelit, for the web interface (HdsWebControl/media_web.py, page /photos): another folder or picture in the
 		open full view, as if it had been opened on it (a running slideshow keeps running). A fresh ePicLoad, so a
 		picture still being decoded for the old list cannot come up under the new one."""
 		self.filelist, self.dirlistcount = pictureRows(filelist, path)

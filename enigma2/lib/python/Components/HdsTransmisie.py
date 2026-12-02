@@ -70,14 +70,14 @@
 # sau a uneia aflate criptata dupa pornire, o porneste: _opresteInregistrarea).
 #
 # URMEAZA TELEVIZORUL: caseta live din panou (si "Vezi live" pe canalul televizorului) urmeaza ce merge pe televizor.
-# Pagina tine deschisa o cerere lunga (tv_web /api/tv-urmeaza, urmaresteTv): extensia de zap (_laZap, chemata la
+# Pagina tine deschisa o cerere lunga (tv_web /api/tv-upcoming, urmaresteTv): extensia de zap (_laZap, chemata la
 # inceputul fiecarui zap, din orice parte vine) o anunta pe firul principal, dupa zap; ceasul o anunta la standby si la
 # termen (URMEAZA_S). Pagina porneste apoi canalul de ACUM al televizorului (tv_web: urmeaza=1). Nimic nu se opreste din
 # pagina inaintea unui zap: pe aceeasi frecventa porneste intai inregistrarea noua (canalul de inregistrare al demuxului
 # ramane deschis, iar o pornire criptata nu asteapta pauza), pe alta frecventa zap-ul elibereaza singur tunerul
 # (cedeaza). Opririle au un cod pentru pagina (oprite: "zap", "standby", "fara_date", "nedecriptat" ...).
 # "Vezi live" pe un canal pe care transmisia nu-l poate lua fara televizor (motor, un singur tuner de satelit):
-# mutareTv spune daca televizorul poate trece pe el; zap-ul il face pagina canalelor (/api/canale-porneste).
+# mutareTv spune daca televizorul poate trece pe el; zap-ul il face pagina canalelor (/api/channels-start).
 #
 # DECRIPTAREA: sesiunea unui canal criptat (sau al carei flux iese criptat) are `decriptare`: "asteapta" cat camul inca
 # incearca, "merge" cand imaginea iese clara din inregistrare (bitii transport_scrambling_control ai imaginii, din
@@ -602,7 +602,9 @@ def peWasm(video, wasm, h264=True):
 
 def _seAudePeWasm(felurile):
 	"""Pe playerul wasm se aud MP2 / MP3 si AC-3, iar AAC ADTS numai cand decodorul il are."""
-	return any(f in ("MPEG", "MP2", "MP3", "AC3", "AC-3", "DD") or (f == "AAC" and wasmAre("aac")) for f in felurile)
+	return any(f in ("MPEG", "MP2", "MP3", "AC3", "AC-3", "DD") or (f == "AAC" and wasmAre("aac")) or
+		((f.startswith("AAC-HE") or f in ("HE-AAC", "LATM")) and wasmAre("aac_latm")) or
+		(f in ("AC3+", "E-AC3", "E-AC-3", "EAC3", "DD+") and wasmAre("eac3")) for f in felurile)
 
 
 def potrivire(video, audio, hevc=False, ac3=False, wasm=False, h264=True):
@@ -1056,7 +1058,7 @@ class Manager(object):
 		self._navigatie = navigatie
 		self._doar_frecventa_tv = doar_frecventa_tv or doarFrecventaTv
 		self._criptat = criptat or canalCriptat
-		self._doar_frecventa_citit = (None, True)   # (cand, valoare): /api/tv-canale o cere pentru fiecare canal
+		self._doar_frecventa_citit = (None, True)   # (cand, valoare): /api/tv-channels o cere pentru fiecare canal
 		self._cu_motor = cu_motor or cuMotor
 		self._cu_motor_citit = (None, True)
 		self._ultima_pornire = None      # ceasul monoton al ultimei inregistrari noi
@@ -2889,7 +2891,8 @@ class RescrierePsi(object):
 				fel = "E-AC3"
 			if fel is not None:
 				if cu_wasm:
-					merge = fel in ("MP2", "AC3") or (fel == "AAC" and aac_wasm)
+					merge = fel in ("MP2", "AC3") or (fel == "AAC" and aac_wasm) or \
+						(fel == "HE-AAC" and wasmAre("aac_latm")) or (fel == "E-AC3" and wasmAre("eac3"))
 				else:
 					merge = fel in ("MP2", "AAC") or (fel == "AC3" and self.ac3)
 				limba, rol = _limbaSiRol(descriptori)
@@ -2901,7 +2904,7 @@ class RescrierePsi(object):
 		for fel, pid, intrare in audio:
 			if self.pista is not None and pid == self.pista:
 				ales = (pid, intrare)
-		for dorit in (("MP2", "AC3") if cu_wasm and not aac_wasm else ("MP2", "AAC", "AC3")):
+		for dorit in ("MP2", "AAC", "AC3", "HE-AAC", "E-AC3"):
 			for fel, pid, intrare in audio:
 				if ales is None and fel == dorit:
 					ales = (pid, intrare)
@@ -3245,8 +3248,48 @@ class _FluxReleu(object):
 					continue
 				raise
 			vedere = vedere[n:]
+			if n == 0:
+				raise IOError("teava releului nu mai primeste date")
 		self.octeti += len(date)
 		return True
+
+	def _copiaFlux(self):
+		"""Socket local catre pipe, fara copiere prin Python cand nucleul permite."""
+		import socket
+		splice = getattr(os, "splice", None)
+		vedere = None
+		while not self.oprit:
+			if splice is not None:
+				try:
+					if not select.select([self.sock], [], [], 0.2)[0]:
+						continue
+					if not select.select([], [self.w], [], 0.2)[1]:
+						continue
+					n = splice(self.sock.fileno(), self.w, BLOC,
+						flags=getattr(os, "SPLICE_F_NONBLOCK", 2))
+					if n == 0:
+						raise IOError("releul a inchis fluxul")
+					self.octeti += n
+					continue
+				except OSError as e:
+					if self.oprit:
+						return
+					if e.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EINTR):
+						continue
+					if e.errno not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP, errno.EXDEV):
+						raise
+					# Un refuz nu consuma octeti. Se revine o singura data la citirea obisnuita.
+					splice = None
+			if vedere is None:
+				vedere = memoryview(bytearray(BLOC))
+			try:
+				n = self.sock.recv_into(vedere)
+			except socket.timeout:
+				continue
+			if not n:
+				raise IOError("releul a inchis fluxul")
+			if not self._scrie(vedere[:n]):
+				return
 
 	def _muta(self):
 		try:
@@ -3288,16 +3331,7 @@ class _FluxReleu(object):
 			self.sock.settimeout(CITIRE_RELEU_S)
 			if rest and not self._scrie(rest):
 				return
-			import socket
-			while not self.oprit:
-				try:
-					date = self.sock.recv(BLOC)
-				except socket.timeout:
-					continue
-				if not date:
-					raise IOError("releul a inchis fluxul")
-				if not self._scrie(date):
-					return
+			self._copiaFlux()
 		except Exception as e:
 			if not self.oprit:
 				self.eroare = -1

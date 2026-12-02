@@ -13,13 +13,13 @@
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
 #   GET  /api/beta-tester                   starea, textele, bifele, „Ce am trimis”, „Ce trimit acum”, raspunsurile
-#   POST /api/beta-tester-fa?fa=<ce>        acord, bife, mesaj, profil, leaga, cod-legare, profil-stare, dezleaga,
+#   POST /api/beta-tester-execute?fa=<ce>        acord, bife, mesaj, profil, leaga, cod-legare, profil-stare, dezleaga,
 #                                           raspunsuri, iesire (iesirea in doi pasi: pas=intreaba, apoi cod=),
 #                                           accepta-nota (acordul pe nota noua cu alegerile de dinainte),
 #                                           nota-mai-tarziu (banda notei noi revine maine)
 # Cat nota acceptata e mai veche, cadru_web.py pune sus pe orice pagina banda anuntului (bandaNota); pe /beta-tester,
 # in locul ei, caseta notei noi cu starea „Trimiterea e oprita pana accepti nota noua”.
-#   GET  /api/beta-tester-lucrare?n=<nr>    rezultatul unei cereri spre server pornite de fa (profil, raspunsuri)
+#   GET  /api/beta-tester-job?n=<nr>    rezultatul unei cereri spre server pornite de fa (profil, raspunsuri)
 #   GET  /beta-tester                       pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; cererile spre server ruleaza pe firul lor
@@ -28,6 +28,7 @@
 
 import itertools
 import json
+from html import escape
 
 CAMPURI = ("fa", "nume", "email", "nota", "fel", "text", "ecran", "jurnal", "captura", "nume_public", "cod", "pas",
 	"n", "automat") + ("jurnale", "canale", "sistem", "utilizare", "receptor", "probe")
@@ -83,7 +84,7 @@ def stare(B=None, b=None):
 		"antet": _t(B.ANTET_ACORD),
 		"bifa_nota": _t(B.BIFA_NOTA),
 		"nota_scurta": _t(B.NOTA_SCURTA),
-		"adresa_nota": B.ADRESA_NOTA,
+		"adresa_nota": "/beta-tester?nota=1",
 		"nume": b.nume.value if (inscris or pauza) else "",
 		"email": b.email.value if (inscris or pauza) else "",
 		"automat": bool(b.automat.value) if (inscris or pauza or B.notaVeche(b)) else True,
@@ -141,7 +142,7 @@ def stare(B=None, b=None):
 
 
 # paginile altor module, aratate in meniul testerului numai daca modulul exista (probele receptorului; asistenta de
-# la distanta e pentru oricine, in Setari: /asistenta)
+# la distanta e pentru oricine, in Setari: /assistance)
 PAGINI_ALTE = (
 	("/probe", "Probele receptorului", "Screens.HdsProbe"),
 )
@@ -245,13 +246,13 @@ def textNotaNoua(B):
 		"citeste": _t(B.NOTA_BUTOANE["citeste"][0]),
 		"accept": _t(B.NOTA_BUTOANE["accept"][0]),
 		"mai_tarziu": _t(B.NOTA_BUTOANE["mai_tarziu"][0]),
-		"adresa": B.adresaNotei(),
+		"adresa": "/beta-tester?nota=1",
 	}
 
 
 def bandaNota(B=None):
 	"""Banda anuntului notei noi, pusa de cadru_web sus pe orice pagina (HTML gata, tradus), cat nota acceptata e mai
-	veche si „Mai tarziu” din web nu s-a apasat azi; "" altfel. Accept si Mai tarziu merg prin /api/beta-tester-fa, cu
+	veche si „Mai tarziu” din web nu s-a apasat azi; "" altfel. Accept si Mai tarziu merg prin /api/beta-tester-execute, cu
 	jetonul sau antetul CSRF din antetul cadrului (#hdsAntet)."""
 	import html as _html
 	try:
@@ -294,7 +295,7 @@ BANDA_NOTA = """<section id="hdsNotaNoua" role="alert" style="margin:0 0 16px;pa
     b.addEventListener("click", function(){
       var q = new URLSearchParams(); q.set("fa", b.getAttribute("data-fa"));
       var h = {"Content-Type": "application/x-www-form-urlencoded"}; if(!J){ h["X-HDS-CSRF"] = K; }
-      fetch("/api/beta-tester-fa" + (J ? "?token=" + encodeURIComponent(J) : ""), {method: "POST", cache: "no-store",
+      fetch("/api/beta-tester-execute" + (J ? "?token=" + encodeURIComponent(J) : ""), {method: "POST", cache: "no-store",
         credentials: "same-origin", headers: h, body: q.toString()}).then(function(r){ return r.json(); }).then(function(d){
         M.textContent = d.message || "";
         if(d.result){ setTimeout(function(){ S.remove(); if(window.HDS_NOTA_GATA){ window.HDS_NOTA_GATA(); } }, 2500); }
@@ -332,7 +333,7 @@ def _lucrare(cerere, ruta):
 class _MesajCuCaptura(object):
 	"""Mesajul cu captura (0.7.5 FIR, TODO 15.11 06:15 (TRI, captura in fir)): grab-ul merge pe un fir separat
 	(B.capturaOsdInFundal), mesajul intra in coada la intoarcere, pe firul enigma2, iar pagina afla rezultatul prin
-	/api/beta-tester-lucrare, ca la profil. Inainte grab-ul rula aici, in cererea web, pe firul enigma2."""
+	/api/beta-tester-job, ca la profil. Inainte grab-ul rula aici, in cererea web, pe firul enigma2."""
 
 	def __init__(self):
 		self.gata, self.ok, self.mesaj = False, False, ""
@@ -342,7 +343,7 @@ class _MesajCuCaptura(object):
 
 
 def fa(arg, B=None, b=None, mc=None, captura=None):
-	"""POST /api/beta-tester-fa."""
+	"""POST /api/beta-tester-execute."""
 	B = _b(B)
 	b = b if b is not None else B.initConfig()
 	ce = arg.get("fa", "")
@@ -443,7 +444,7 @@ def fa(arg, B=None, b=None, mc=None, captura=None):
 
 
 def lucrare(arg, B=None, b=None):
-	"""GET /api/beta-tester-lucrare?n=: {gata, result, message, profil, adresa, cod}."""
+	"""GET /api/beta-tester-job?n=: {gata, result, message, profil, adresa, cod}."""
 	B = _b(B)
 	b = b if b is not None else B.initConfig()
 	try:
@@ -528,14 +529,34 @@ def rute(baza, resource, B=None):
 		isLeaf = True
 
 		def render_GET(self, request):
+			if request.args.get(b"nota") == [b"1"]:
+				return _mc().pagina(request, lambda stil, cfg: paginaNota(stil, cfg, B))
 			return _mc().pagina(request, pagina_text)
 
 	api = {
 		b"beta-tester": StareResource(),
-		b"beta-tester-fa": FaResource(),
-		b"beta-tester-lucrare": LucrareResource(),
+		b"beta-tester-execute": FaResource(),
+		b"beta-tester-job": LucrareResource(),
 	}
 	return api, PaginaResource()
+
+
+def paginaNota(stil, config_pagina, B=None):
+	"""Aceeasi copie si limba ca pe receptor, inclusiv fara acces la site."""
+	B = _b(B)
+	nota = B.textNota()
+	if nota is None:
+		titlu, text = _t("Nota de confidențialitate"), _t("Copia notei lipsește. Citește nota de pe site.")
+	else:
+		titlu, text = nota
+	corp = ('<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" '
+		'content="width=device-width,initial-scale=1"><title>%s</title><style>__STIL_COMUN__'
+		' main{max-width:60em;margin:auto;padding:1em}pre{white-space:pre-wrap;overflow-wrap:anywhere;'
+		'font:inherit;line-height:1.6}</style></head><body><main><a href="/beta-tester">%s</a>'
+		'<h1>%s</h1><pre>%s</pre><a href="%s">%s</a></main></body></html>') % (
+		escape(titlu), escape(_t("Înapoi")), escape(titlu), escape(text),
+		escape(B.adresaNotei(), quote=True), escape(_t("Nota de pe site")))
+	return _mc().sablon(corp, stil, config_pagina, {})
 
 
 def pagina_text(stil, config_pagina):
@@ -653,14 +674,14 @@ __STIL_PAGINI__
       </section>
     </div>
     <aside class="randuri">
-      <a class="rm" href="/forum-receptor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><div class="t"><b>Forumul receptorului</b><span data-rand="forum"></span></div><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="sageata"><path d="m9 6 6 6-6 6"/></svg></a>
+      <a class="rm" href="/forum-receiver"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><div class="t"><b>Forumul receptorului</b><span data-rand="forum"></span></div><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="sageata"><path d="m9 6 6 6-6 6"/></svg></a>
     </aside>
   </div>
 </div>
 <div id="meniu" class="ascuns">
   <div class="grila">
     <nav class="randuri" id="randuri">
-      <a class="rm" href="/forum-receptor" id="r-forum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><div class="t"><b>Forumul receptorului</b><span data-rand="forum"></span></div><span class="insigna ascuns" id="insignaForum"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="sageata"><path d="m9 6 6 6-6 6"/></svg></a>
+      <a class="rm" href="/forum-receiver" id="r-forum"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><div class="t"><b>Forumul receptorului</b><span data-rand="forum"></span></div><span class="insigna ascuns" id="insignaForum"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="sageata"><path d="m9 6 6 6-6 6"/></svg></a>
       <details class="rm" id="r-mesaj"><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="m10 13 4-4"/></svg><div class="t"><b>Trimite un mesaj</b><span data-rand="mesaj"></span></div><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="sageata"><path d="m9 6 6 6-6 6"/></svg></summary>
         <div class="corp">
           <div class="rand"><label for="felMesaj">Felul</label><select id="felMesaj"></select></div>
@@ -871,7 +892,7 @@ function canalTesteri(){
 }
 function fa(q, dupa){
   mesaj("Se trimite...");
-  return cerere("/api/beta-tester-fa", "POST", q).then(function(d){
+  return cerere("/api/beta-tester-execute", "POST", q).then(function(d){
     if(d.lucrare){ asteapta(d.lucrare, dupa); return; }
     mesaj(d.message, !d.result); citeste();
   }).catch(nimicNuRaspunde);
@@ -879,7 +900,7 @@ function fa(q, dupa){
 function asteapta(n, dupa, pas){
   pas = pas || 0;
   setTimeout(function(){
-    cerere("/api/beta-tester-lucrare?n=" + n).then(function(d){
+    cerere("/api/beta-tester-job?n=" + n).then(function(d){
       if(!d.gata && pas < 60){ asteapta(n, dupa, pas + 1); return; }
       mesaj(d.message, !d.result);
       if(d.profil){ $("profil").textContent = d.profil; }
@@ -926,10 +947,10 @@ $("codLegare").addEventListener("click", function(){
   });
 });
 function dupaStergere(d){ if(d.lucrare){ asteapta(d.lucrare); }else{ citeste(); } }
-$("iesire").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "iesire"); cuConfirmare("/api/beta-tester-fa", q, dupaStergere); });
+$("iesire").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "iesire"); cuConfirmare("/api/beta-tester-execute", q, dupaStergere); });
 $("pauza").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "pauza"); fa(q); });
-$("iesirePauza").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "iesire"); cuConfirmare("/api/beta-tester-fa", q, dupaStergere); });
-$("iesireVeche").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "iesire"); cuConfirmare("/api/beta-tester-fa", q, dupaStergere); });
+$("iesirePauza").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "iesire"); cuConfirmare("/api/beta-tester-execute", q, dupaStergere); });
+$("iesireVeche").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "iesire"); cuConfirmare("/api/beta-tester-execute", q, dupaStergere); });
 $("notaAccept").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("fa", "accepta-nota"); fa(q); });
 citeste();
 setInterval(function(){ if(STARE && STARE.inscris){ citeste(); } }, 30000);

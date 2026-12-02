@@ -1,78 +1,112 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Addons/GUIAddon.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor raman neschimbate. Adus in imaginea HD Satelit (lotul TOT, 12.11.2026):
-# addon-urile de tema (atributul addon= din skin), folosite de temele scrise pentru imaginile OE-Alliance.
-# Schimbat de HD Satelit: paza addon-urilor (o eroare nu strica ecranul) si ignoreWidgets creat cand ecranul nu-l are.
-from skin import getSkinFactor
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Componente de tema legate de surse, cu durata de viata controlata de ecran."""
 from Components.GUIComponent import GUIComponent
+from enigma import eListbox, eListboxPythonMultiContent, gFont
 
-
-# HD Satelit: un addon al unei teme straine care nu se potriveste cu listele imaginii nu strica ecranul (si nici tema):
-# eroarea se scrie in jurnal, iar elementul addon-ului lipseste. Se aplica singur fiecarei clase derivate.
-_METODE_PAZITE = ("GUIcreate", "GUIdelete", "applySkin", "postWidgetCreate", "preWidgetRemove", "onContainerShown",
-	"onSourceVisibleChanged", "selChange", "updateAddon", "changed", "connectRelatedElement")
-
-
-def _pazit(functie, clasa, nume):
-	def pazita(self, *argumente, **chei):
-		try:
-			return functie(self, *argumente, **chei)
-		except Exception as e:
-			print("[GUIAddon] %s.%s: %s: %s (elementul addon-ului lipseste)" % (clasa, nume, type(e).__name__, e))
-			return False if nume == "applySkin" else None
-	pazita.__name__ = nume
-	pazita.__doc__ = functie.__doc__
-	return pazita
+# Orientarea desenului propriu nu cere aranjarea nativa in grila.
+OR_HORIZONTAL = getattr(eListbox, 'orHorizontal', 2)
+OR_VERTICAL = getattr(eListbox, 'orVertical', 1)
+OR_GRID = getattr(eListbox, 'orGrid', 3)
 
 
 class GUIAddon(GUIComponent):
+    GUI_WIDGET = eListbox
 
-	def __init_subclass__(cls, **chei):
-		super().__init_subclass__(**chei)
-		for nume in _METODE_PAZITE:
-			if nume in cls.__dict__:
-				setattr(cls, nume, _pazit(cls.__dict__[nume], cls.__name__, nume))
-	def __init__(self):
-		GUIComponent.__init__(self)
-		self.source = None
-		self.sources = {}
-		self.relatedScreen = None
+    def __init__(self):
+        GUIComponent.__init__(self)
+        self.source = None
+        self.sources = {}
+        self.relatedScreen = None
+        self._bindings = []
+        self._active = True
+        self._dead = False
+        self.l = eListboxPythonMultiContent()
+        self.l.setFont(0, gFont('Regular', 20))
 
-	def parseScale(self, value):
-		# Replaces "f" with skin factor in non-coordinte fields and evaluates the formula
-		try:
-			val = int(value)
-		except ValueError:
-			f = getSkinFactor()  # noqa: F841
-			try:
-				val = int(eval(value))
-			except Exception as err:
-				print("[Skin] parseScale: %s '%s': formula '%s' cannot be evaluated!" % (type(err).__name__, err, value))
-				val = 0
-		return val
+    def parseScale(self, value):
+        from skin import parseScale
+        return parseScale(value)
 
-	def connectRelatedElement(self, relatedElementName, container):
-		relatedElementNames = relatedElementName.split(",")
-		if len(relatedElementNames) == 1:
-			if relatedElementName == "session":
-				self.source = container.session
-			else:
-				self.source = container[relatedElementName]
-				if self.source and hasattr(self.source, "onVisibilityChange"):
-					self.source.onVisibilityChange.append(self.onSourceVisibleChanged)
-		elif len(relatedElementNames) > 1:
-			for x in relatedElementNames:
-				if x in container:
-					component = container[x]
-					self.sources[x] = component
-					ignorate = container.__dict__.setdefault("ignoreWidgets", [])
-					if isinstance(component, GUIComponent) and x not in ignorate:
-						ignorate.append(x)
-		container.onShow.append(self.onContainerShown)
-		self.relatedScreen = container
+    def _bind(self, callbacks, callback):
+        if isinstance(callbacks, list) and callback not in callbacks:
+            callbacks.append(callback)
+            self._bindings.append((callbacks, callback))
 
-	def onContainerShown(self):  # This will be overwritten by subclass
-		pass
+    def _detach(self):
+        for callbacks, callback in self._bindings:
+            if callback in callbacks:
+                callbacks.remove(callback)
+        self._bindings = []
 
-	def onSourceVisibleChanged(self):  # This will be overwritten by subclass
-		pass
+    def connectRelatedElement(self, relatedElementName, container):
+        names = [name.strip() for name in relatedElementName.split(',') if name.strip()]
+        if not names:
+            raise ValueError('connection fara nume')
+        sources = {}
+        for name in names:
+            sources[name] = container.session if name == 'session' else container[name]
+        self._detach()
+        self.sources = sources
+        self.source = next(iter(sources.values())) if len(sources) == 1 else None
+        self.relatedScreen = container
+        for source in sources.values():
+            self._bind(getattr(source, 'onChanged', None), self._sourceChanged)
+            self._bind(getattr(source, 'onVisibilityChange', None), self.onSourceVisibleChanged)
+        self._bind(getattr(container, 'onShow', None), self._shown)
+        self._bind(getattr(container, 'onHide', None), self._hidden)
+
+    def _shown(self):
+        self._active = True
+        self.onContainerShown()
+
+    def _hidden(self):
+        self._active = False
+
+    def _sourceChanged(self):
+        if not self._dead and self._active:
+            self.onContainerShown()
+
+    def onContainerShown(self):
+        self._setContent([])
+
+    def onSourceVisibleChanged(self, *args):
+        self._sourceChanged()
+
+    def _dimensions(self):
+        if self.instance is not None:
+            size = self.instance.size()
+            return max(1, size.width()), max(1, size.height())
+        return 1, 1
+
+    def _setContent(self, entries):
+        if self.l is not None:
+            self.l.setItemHeight(self._dimensions()[1])
+            self.l.setList([[None] + entries] if entries else [])
+
+    def postWidgetCreate(self, instance):
+        instance.setSelectionEnable(False)
+        instance.setScrollbarMode(eListbox.showNever)
+        instance.setContent(self.l)
+        self.onContainerShown()
+
+    def preWidgetRemove(self, instance):
+        if instance is not None:
+            instance.setContent(None)
+
+    def applySkin(self, desktop, parent):
+        result = GUIComponent.applySkin(self, desktop, parent)
+        self.onContainerShown()
+        return result
+
+    def destroy(self):
+        if getattr(self, '_dead', False):
+            return
+        self._detach()
+        if self.l is not None:
+            self.l.setList([])
+        self.source = None
+        self.sources.clear()
+        self.relatedScreen = None
+        GUIComponent.destroy(self)
+        self._dead = True

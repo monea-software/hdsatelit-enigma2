@@ -517,11 +517,11 @@
           "mod": "gold",
           "cod": 174526
         },
-        "flux": 0
+        "flux": -1
       },
       "fel": "tv",
       "incredere": "probabil",
-      "sursa": "LyngSat Hispasat-30W-5 (actualizat 25.10.2026): 11330 H tp 128, DVB-S2 8PSK, SR 9140, FEC 3/4, PLS Gold 174526, Aragón TV (MPEG-4 HD) si trei radiouri Aragón Radio, fara criptare scrisa, ONID-TID 8916-1001. NEPOTRIVIRE: lista abertis-dtt.github.io (sat_data.json, 13.10.2026) scrie 11329.50 H, QPSK, SR 9142, fara PLS, ONID 8916, TSID 1001. Ales LyngSat (mai nou si cu PLS). Lipseste masurarea pe receptor: 30W se prinde in Gorj (11222/11302/11347/11382 H in lista scanata), dar transponderul multistream nu a fost acordat inca. Nu e un flux Abertis (acelea sunt aproape toate criptate BISS). Fluxul (is_id) 0 scris de noi, nu de surse (transponder cu un singur flux si cod PLS): pe HiSilicon PLS se aplica numai cu is_id >= 0, ca la hellas_sat_dtt_cy (39E 11760 H, dovedit pe receptor cu 0)."
+      "sursa": "Verificat 29.11.2026: https://kingofsat.fr/sat-hispasat1e (21.11.2026) si https://www.lyngsat.com/muxes/Hispasat-30W-5_Europe_11330-H.html. 11329.50/11330 H, DVB-S2 8PSK, SR 9140, FEC 3/4, PLS Gold 174526 = Root 242965. Transport Stream, SIS, CCM: fara selectie ISI, fara T2-MI sau GSE. Aragon TV HD SID 10162 si radiourile Zaragoza 10161, Huesca 10165, Teruel 10166; ONID 8916, TSID 1001. Receptia pe tunerul 45308X ramane de verificat cu alternativa Root nativa."
     },
     {
       "id": "cmm_tv_es",

@@ -7,7 +7,7 @@ lista: <nume>.pyc / <nume>.pyo langa sursa (pe receptor stau langa .py), __pycac
 .py2 ale traducatorului Python 2 (Components/HdsPython2Traducere.py). Raman ele si dosarul lor; pentru un plugin din
 Plugins/Extensions, un plugin.pyc ramas face din dosarul gol un plugin care apare in lista (cu codul vechi) fara pachet.
 
-O singura masura, in Components/Ipkg.py (IpkgComponent: Extensii, interfata web /api/extensii-sterge, temele, orice
+O singura masura, in Components/Ipkg.py (IpkgComponent: Extensii, interfata web /api/extensions-delete, temele, orice
 opkg remove pornit din interfata):
   instantaneu(argumente)  inainte de opkg: fisierele .py ale pachetelor cerute (si, la --autoremove, ale pachetelor
                           instalate ca dependinte, Auto-Installed: yes), din listele lor, cat inca exista;

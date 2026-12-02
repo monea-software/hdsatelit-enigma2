@@ -1,83 +1,58 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Converter/SmartInfo.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
-# 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
-from os.path import isfile
-from xml.etree.ElementTree import parse
-
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Datele reale ale transponderului, cu numele satelitului din imagine."""
+from Components.Converter.Converter import Converter
+from Components.Converter import HdsCommon as C
+from Components.Converter.HdsConvertoareStraine import transponder
+from Components.Element import cached
 from enigma import iServiceInformation
 
-from Components.Element import cached
-from Components.Converter.Converter import Converter
-from Components.Converter.Poll import Poll
+
+def _pozitie(date):
+	if not isinstance(date,dict) or C.tp_kind(date)!='s':
+		return ''
+	value=date.get('orbital_position')
+	if isinstance(value,bool) or not isinstance(value,int) or not 0<=value<=3600:
+		return ''
+	degrees=(3600-value if value>1800 else value)/10.0
+	return '%g%s'%(degrees,'W' if value>1800 else 'E')
 
 
-class SmartInfo(Poll, Converter):
-	EXPERTINFO = 0
+class SmartInfo(Converter):
+	EXPERTINFO=0
+	def __init__(self,tokens):
+		Converter.__init__(self,tokens)
+		self.type=self.EXPERTINFO
+		self.satNames={}
+		self._gol=False
 
-	def __init__(self, tokens):
-		Converter.__init__(self, tokens)
-		Poll.__init__(self)
-		self.type = self.EXPERTINFO
-		self.poll_interval = 30000
-		self.poll_enabled = True
-		self.ar_fec = ("Auto", "1/2", "2/3", "3/4", "5/6", "7/8", "3/5", "4/5", "8/9", "9/10", "None", "None", "None", "None", "None")
-		self.ar_pol = ("H", "V", "CL", "CR", "na", "na", "na", "na", "na", "na", "na", "na")
-		self.satNames = {}
-		self.readSatXml()
+	def readSatXml(self):
+		if not C._sat_xml['loaded']:
+			C._load_sat_xml()
+		self.satNames.clear()
+		for pos,name in C._sat_xml['names'].items():
+			key=_pozitie({'tuner_type':'DVB-S','orbital_position':pos})
+			if key:
+				self.satNames[key]=C._clean_sat(name)
+		return dict(self.satNames)
 
-	def changed(self, what):
-		Converter.changed(self, what)
-
-	def getOrbitalPosition(self, info):
-		orbital = ""
-		transponderData = info.getInfoObject(iServiceInformation.sTransponderData)
-		if transponderData is not None and not isinstance(transponderData, float) and transponderData.get("tuner_type") in ("DVB-S", "DVB-S2"):
-			position = int(transponderData["orbital_position"])
-			orbital = f"{float(3600 - position) / 10.0}W" if position > 1800 else f"{float(position) / 10.0}E"
-		return orbital
+	def getOrbitalPosition(self,info):
+		try:
+			return _pozitie(info.getInfoObject(iServiceInformation.sTransponderData)) if info is not None else ''
+		except (AttributeError,RuntimeError,TypeError):
+			return ''
 
 	@cached
 	def getText(self):
-		text = ""
-		service = self.source.service
-		info = service and service.info()
-		if info:
-			if self.type == self.EXPERTINFO:
-				orbital = self.getOrbitalPosition(info)
-				satName = self.satNames.get(orbital, orbital)
-				frontendInfo = service and service.frontendInfo()
-				if frontendInfo is not None:
-					frontendData = frontendInfo and frontendInfo.getAll(True)
-					if frontendData is not None:
-						tunerType = frontendData.get("tuner_type")
-						if tunerType in ("DVB-C", "DVB-S"):
-							frequency = f"{frontendData.get('frequency') / 1000} MHz"
-							symbolRate = f"{frontendData.get('symbol_rate') / 1000}"
-							try:
-								polarization = frontendData.get("polarization") if tunerType == "DVB-S" else 0
-								text = f"{frequency} {self.ar_pol[polarization]} {self.ar_fec[frontendData.get('fec_inner')]} {symbolRate} "
-							except Exception:
-								text = f"{frequency} {symbolRate} "
-						elif tunerType == "DVB-T":
-							text = f"{_('Frequency: ')}{frontendData.get('frequency') / 1000} MHz"
-					text = f"{text} {satName}"
-			else:
-				text = "n/a"
-		return text
+		if self._gol:
+			return ''
+		date=transponder(self.source)
+		kind=C.tp_kind(date)
+		if not kind or C.to_mhz(date.get('frequency')) is None:
+			return ''
+		return C.tp_line(date,kind)
+	text=property(getText)
 
-	text = property(getText)
-
-	def readSatXml(self):
-		# HDSatelit: intai /etc/enigma2/satellites.xml, cand exista (ca nucleul, lib/dvb/db.cpp)
-		satXml = parse("/etc/enigma2/satellites.xml" if isfile("/etc/enigma2/satellites.xml") else "/etc/tuxbox/satellites.xml").getroot()
-		if satXml is not None:
-			for sat in satXml.findall("sat"):
-				name = sat.get("name") or None
-				position = sat.get("position") or None
-				if name is not None and position is not None:
-					position = f"{position[:-1]}.{position[-1:]}"
-					position = f"{position[1:]}W" if position.startswith("-") else f"{position}E"
-					if position.startswith("."):
-						position = f"0{position}"
-					self.satNames[position] = name
+	def changed(self,what):
+		self._gol=what[0]==self.CHANGED_CLEAR
+		Converter.changed(self,what)

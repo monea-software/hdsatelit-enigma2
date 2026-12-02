@@ -7,25 +7,25 @@
 # odata: ce porneste pagina se vede si pe televizor, si invers).
 #
 # Rute (poarta comuna a HdsJsonResource; cele care schimba ceva cer POST + antetul CSRF al panoului, sau ?token=):
-#   GET  /api/actualizari                 starea: imaginea, canalul, rezultatul cautarii, progresul, jurnalul scurt
-#   POST /api/actualizari-cauta           porneste cautarea (stare.json, opkg update, planul)
-#   POST /api/actualizari-instaleaza      instaleaza planul; actualizare=<N> = numarul intern al publicarii aratate in
+#   GET  /api/updates                 starea: imaginea, canalul, rezultatul cautarii, progresul, jurnalul scurt
+#   POST /api/updates-search           porneste cautarea (stare.json, opkg update, planul)
+#   POST /api/updates-install      instaleaza planul; actualizare=<N> = numarul intern al publicarii aratate in
 #                                         pagina (cu versiunea ei), altfel nimic
-#   POST /api/actualizari-zilnic          zilnic=1|0: verificarea zilnica (numai anunta)
-#   POST /api/actualizari-repornire-singura  repornire_singura=1|0: dupa actualizare interfata se reporneste singura,
+#   POST /api/updates-daily          zilnic=1|0: verificarea zilnica (numai anunta)
+#   POST /api/updates-auto-restart  repornire_singura=1|0: dupa actualizare interfata se reporneste singura,
 #                                         cu numaratoarea pe televizor (1, din fabrica), sau se intreaba (0); 0.7.8 RIA
-#   POST /api/actualizari-automat         automat=1|0: Actualizari automate (0.8.0, AUT1; 1 din fabrica): versiunile noi
+#   POST /api/updates-automatic         automat=1|0: Actualizari automate (0.8.0, AUT1; 1 din fabrica): versiunile noi
 #                                         din feed se instaleaza singure in standby sau noaptea
-#   POST /api/actualizari-reporneste      reporneste interfata pe calea sigura (TryQuitMainloop 3), numai dupa instalare;
+#   POST /api/updates-restart      reporneste interfata pe calea sigura (TryQuitMainloop 3), numai dupa instalare;
 #                                         cu memoria decodorului farmitata si fara inregistrare tot receptorul
 #                                         (TryQuitMainloop 2, Components/HdsMemorieDriver.py; la fel actualizarea rapida)
-#   POST /api/actualizari-rapid           actualizarea rapida: cauta, instaleaza ce gaseste si reporneste interfata,
+#   POST /api/updates-quick           actualizarea rapida: cauta, instaleaza ce gaseste si reporneste interfata,
 #                                         totul pe receptor (Components/HdsActualizari.actualizeazaRapid); pagina numai
 #                                         urmareste pasii si asteapta sa revina interfata cu versiunea noua
-#   POST /api/actualizari-repara          "Repară imaginea" (0.7.8, RPR8): pune la loc din feedul semnat fisierele imaginii
+#   POST /api/updates-repair          "Repară imaginea" (0.7.8, RPR8): pune la loc din feedul semnat fisierele imaginii
 #                                         sterse si reporneste interfata (Components/HdsActualizari.reparaImaginea), ca
 #                                         randul cu acelasi nume de pe televizor; fara intrebari, pagina urmareste pasii
-#   GET  /actualizari                     pagina (aceeasi poarta ca /paznic)
+#   GET  /updates                     pagina (aceeasi poarta ca /watchdog)
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (A) si sesiunea.
 
 import json
@@ -55,7 +55,7 @@ def _a(A=None):
 
 
 def stare(A=None):
-	"""Corpul lui GET /api/actualizari"""
+	"""Corpul lui GET /api/updates"""
 	A = _a(A)
 	rez = A.actualizari.stare_publica()
 	r = rez.get("rezultat") or {}
@@ -189,7 +189,7 @@ def zilnic(arg, A=None):
 
 
 def automat(arg, A=None):
-	"""POST /api/actualizari-automat (0.8.0, AUT1): automat=1 (din fabrica: versiunile noi din feed se instaleaza singure in
+	"""POST /api/updates-automatic (0.8.0, AUT1): automat=1 (din fabrica: versiunile noi din feed se instaleaza singure in
 	standby sau noaptea, apoi se arata ce s-a schimbat) sau 0 (numai anuntul)"""
 	A = _a(A)
 	v = arg.get("automat")
@@ -206,7 +206,7 @@ def automat(arg, A=None):
 
 
 def repornire_singura(arg, A=None):
-	"""POST /api/actualizari-repornire-singura: repornire_singura=1 (din fabrica: dupa actualizare interfata se reporneste
+	"""POST /api/updates-auto-restart: repornire_singura=1 (din fabrica: dupa actualizare interfata se reporneste
 	singura, cu numaratoarea pe televizor) sau 0 (se intreaba pe televizor si ramane butonul din pagina)"""
 	A = _a(A)
 	v = arg.get("repornire_singura")
@@ -257,7 +257,7 @@ def _codRepornire(s, inregistrari=None):
 
 
 def rapid(sesiune, A=None):
-	"""POST /api/actualizari-rapid: cauta, instaleaza ce gaseste si reporneste interfata, pe receptor
+	"""POST /api/updates-quick: cauta, instaleaza ce gaseste si reporneste interfata, pe receptor
 	(Components/HdsActualizari.actualizeazaRapid); pagina numai urmareste pasii. Cand o cautare sau o instalare e deja
 	in lucru (sau o actualizare instalata asteapta repornirea), raspunsul spune asta si nu porneste nimic."""
 	A = _a(A)
@@ -269,7 +269,7 @@ def rapid(sesiune, A=None):
 
 
 def repara(sesiune, A=None):
-	"""POST /api/actualizari-repara (0.7.8, RPR8): "Repară imaginea", pe receptor (Components/HdsActualizari.reparaImaginea):
+	"""POST /api/updates-repair (0.7.8, RPR8): "Repară imaginea", pe receptor (Components/HdsActualizari.reparaImaginea):
 	cauta, pune la loc din feedul semnat fisierele imaginii sterse, spune ce a pus si reporneste interfata; pagina numai
 	urmareste pasii. Cand alta operatie e in lucru, raspunsul spune asta si nu porneste nimic."""
 	A = _a(A)
@@ -343,22 +343,22 @@ def rute(baza, resource, sesiune=None, A=None):
 		return r
 
 	class PaginaResource(resource.Resource):
-		"""GET /actualizari: pagina "Actualizare software"."""
+		"""GET /updates: pagina "Actualizare software"."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"actualizari": StareResource(),
-		b"actualizari-cauta": actiune(lambda arg: cauta(A)),
-		b"actualizari-instaleaza": actiune(lambda arg: instaleaza(arg, A)),
-		b"actualizari-zilnic": actiune(lambda arg: zilnic(arg, A)),
-		b"actualizari-repornire-singura": actiune(lambda arg: repornire_singura(arg, A)),
-		b"actualizari-automat": actiune(lambda arg: automat(arg, A)),
-		b"actualizari-reporneste": actiune(lambda arg: reporneste(sesiune, A)),
-		b"actualizari-rapid": actiune(lambda arg: rapid(sesiune, A)),
-		b"actualizari-repara": actiune(lambda arg: repara(sesiune, A)),
+		b"updates": StareResource(),
+		b"updates-search": actiune(lambda arg: cauta(A)),
+		b"updates-install": actiune(lambda arg: instaleaza(arg, A)),
+		b"updates-daily": actiune(lambda arg: zilnic(arg, A)),
+		b"updates-auto-restart": actiune(lambda arg: repornire_singura(arg, A)),
+		b"updates-automatic": actiune(lambda arg: automat(arg, A)),
+		b"updates-restart": actiune(lambda arg: reporneste(sesiune, A)),
+		b"updates-quick": actiune(lambda arg: rapid(sesiune, A)),
+		b"updates-repair": actiune(lambda arg: repara(sesiune, A)),
 	}
 	return api, PaginaResource()
 
@@ -374,7 +374,7 @@ def _limba():
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic."""
+	"""Aceeasi poarta ca /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -598,7 +598,7 @@ function rand(r, e, v, clasa){
 }
 // Actualizarea rapida cum o vede pagina. R tine minte de la apasare versiunea de dinainte (inainte), cea gasita pe
 // server (tinta), pasul (1 caut, 2 instalez, 3 repornesc), cand a inceput repornirea si cand a cazut prima cerere.
-// d = raspunsul lui /api/actualizari, sau null cand cererea a cazut (interfata oprita cat reporneste). Intoarce pasul
+// d = raspunsul lui /api/updates, sau null cand cererea a cazut (interfata oprita cat reporneste). Intoarce pasul
 // (4 = toti trei facuti, 0 = fara pasi), daca el a mers prost (rau), textul de sub pasi, detaliul pasului de acum,
 // peste cate ms se citeste din nou (0 = gata) si daca s-a terminat bine (bun).
 function pasRapid(R, d, acum){
@@ -749,7 +749,7 @@ function arata(d){
   if(peste){ CEAS = setTimeout(citeste, peste); }
 }
 function citeste(){
-  cerere("/api/actualizari").then(function(d){
+  cerere("/api/updates").then(function(d){
     if(!d.result){ $("mesaj").textContent = d.message || T.nuRaspunde; return; }
     arata(d);
   }).catch(function(){
@@ -772,18 +772,18 @@ $("rapid").addEventListener("click", function(){
   var nu = !!(ULTIMA && ULTIMA.repornire_singura === false);
   if(nu ? !confirm(T.rapidIntrebareNu) : !confirm(T.rapidIntrebare)){ return; }
   var inainte = (ULTIMA && ULTIMA.imagine_text) || "";
-  cerere("/api/actualizari-rapid", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/updates-quick", "POST", new URLSearchParams()).then(function(d){
     RAPID = d.result ? {inainte: d.imagine_text || inainte, pas: 1} : null;
     if(d.rezultat){ arata(d); }
     if(d.message){ $("mesaj").textContent = d.message; }
   }).catch(function(){ $("mesaj").textContent = T.nuRaspunde; });
 });
-$("cauta").addEventListener("click", function(){ RAPID = null; trimite("/api/actualizari-cauta", new URLSearchParams()); });
+$("cauta").addEventListener("click", function(){ RAPID = null; trimite("/api/updates-search", new URLSearchParams()); });
 // 0.7.8 (RPR8): "Repară imaginea", un singur pas, fara intrebare
 $("repara").addEventListener("click", function(){
   var inainte = (ULTIMA && ULTIMA.imagine_text) || "";
   var veche = (ULTIMA && ULTIMA.reparatie_ultima && ULTIMA.reparatie_ultima.cand) || 0;
-  cerere("/api/actualizari-repara", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/updates-repair", "POST", new URLSearchParams()).then(function(d){
     RAPID = d.result ? {inainte: d.imagine_text || inainte, pas: 1, repara: true, ultimaVeche: veche} : null;
     if(d.rezultat){ arata(d); }
     if(d.message){ $("mesaj").textContent = d.message; }
@@ -795,20 +795,20 @@ $("instaleaza").addEventListener("click", function(){
   if(!confirm((cuReceptor ? T.intrebareReceptor : T.intrebare).replace("%s", s.versiune || ""))){ return; }
   RAPID = null;
   var q = new URLSearchParams(); q.set("actualizare", String(s.actualizare));
-  trimite("/api/actualizari-instaleaza", q);
+  trimite("/api/updates-install", q);
 });
-$("reporneste").addEventListener("click", function(){ trimite("/api/actualizari-reporneste", new URLSearchParams()); });
+$("reporneste").addEventListener("click", function(){ trimite("/api/updates-restart", new URLSearchParams()); });
 $("repornireSingura").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("repornire_singura", ULTIMA && ULTIMA.repornire_singura ? "0" : "1");
-  trimite("/api/actualizari-repornire-singura", q);
+  trimite("/api/updates-auto-restart", q);
 });
 $("automat").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("automat", ULTIMA && ULTIMA.automat ? "0" : "1");
-  trimite("/api/actualizari-automat", q);
+  trimite("/api/updates-automatic", q);
 });
 $("zilnic").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("zilnic", ULTIMA && ULTIMA.zilnic ? "0" : "1");
-  trimite("/api/actualizari-zilnic", q);
+  trimite("/api/updates-daily", q);
 });
 $("mesaj").textContent = T.citeste;
 citeste();

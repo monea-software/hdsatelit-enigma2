@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsRetea.py: logica ecranelor de retea (Screens/NetworkSetup.py), aceeasi pe televizor si in interfata web
-# (Plugins/Extensions/HdsWebControl/retea_web.py, paginile /retea si /dns):
+# (Plugins/Extensions/HdsWebControl/retea_web.py, paginile /network si /dns):
 # - adaptoare(): placile din lista "Network Connection Setup" (cele citite de iNetwork, altfel cele configurate, altfel
 #   cele din /sys/class/net);
 # - placaImplicita() / alegePlacaImplicita(): placa implicita din /etc/default_gw (tasta galbena a listei, numai cu

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # standby_tv_web.py: iesirea HDMI si CEC in interfata web (HdsWebControl), perechea sectiunii „Standby și televizorul”
-# din Setari (Components/HdsStandbyTv.py). Setarile insele sunt in /setari?id=hds_standby_tv (setari_web.py, din
+# din Setari (Components/HdsStandbyTv.py). Setarile insele sunt in /settings?id=hds_standby_tv (setari_web.py, din
 # data/setup.xml); aici e numai starea, din HdsStandbyTv.stare(), deci nicio a doua logica.
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat):
@@ -13,9 +13,9 @@
 #                             adresa_fizica};
 #                             cu ?jurnal=1 si cec.jurnal: jurnalul CEC (HdsStandbyTv.jurnalCec: mesajele primite si
 #                             trimise si tastele date mai departe, cu ora), numai la cerere (panoul citeste la 5 s)
-#   GET  /api/telecomanda-tv {result, titlu, despre, coloane, randuri: [{cod, receptor, tv}], panou: [{cod, eticheta}],
+#   GET  /api/remote-tv {result, titlu, despre, coloane, randuri: [{cod, receptor, tv}], panou: [{cod, eticheta}],
 #                             pornita, ...}: tabelul tastelor televizorului (HdsStandbyTv.tabelTaste) si tastele panoului
-#                             "Mai multe taste"; pagina /telecomanda-tv (pagina_resursa, legata in plugin.py) il arata si
+#                             "Mai multe taste"; pagina /remote-tv (pagina_resursa, legata in plugin.py) il arata si
 #                             trimite tastele panoului prin /api/remotecontrol, ca telecomanda din web.
 # Panoul principal („Acum pe receptor”): in_panou(pagina) pune sub randul „Standby” randurile „Ieșirea HDMI” si „CEC”
 # (fiecare numai pe un receptor care are intrarea driverului), stilul si citirea la 5 secunde; fara ancorele panoului
@@ -170,6 +170,7 @@ def stare(T=None, jurnal=False):
 			"rescrieri_ora": int(s.get("rescrieri_ora") or 0), "text": text, "nota": nota},
 		"cec": {"disponibil": bool(s.get("cec_disponibil")), "pornit": bool(s.get("cec_deschis")),
 			"stinge": bool(s.get("cec_stinge")), "porneste": bool(s.get("cec_porneste")),
+			"stinge_orice_sursa": bool(s.get("cec_stinge_orice_sursa")),
 			"alta_sursa": bool(s.get("cec_alta_sursa")), "standby_peste": s.get("cec_standby_peste"),
 			"raspunde": s.get("cec_raspunde"), "text": textCec(s), "nume": s.get("nume_tv"),
 			"nume_implicit": s.get("nume_implicit"), "nume_cerut": s.get("nume_cerut"),
@@ -208,7 +209,7 @@ def rute(baza, resource=None, T=None):
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
 	class TabelResource(baza):
-		"""GET /api/telecomanda-tv: tabelul tastelor televizorului (pagina /telecomanda-tv)."""
+		"""GET /api/remote-tv: tabelul tastelor televizorului (pagina /remote-tv)."""
 
 		def render_GET(self, request):
 			try:
@@ -218,7 +219,7 @@ def rute(baza, resource=None, T=None):
 				print("[HdsWebControl] tastele televizorului: %s" % eroare)
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
-	return {b"standby-tv": StareResource(), b"telecomanda-tv": TabelResource()}
+	return {b"standby-tv": StareResource(), b"remote-tv": TabelResource()}
 
 
 # ---------------------------------------------------------------- randurile din panoul principal
@@ -283,7 +284,7 @@ def in_panou(pagina):
 		return pagina
 
 
-# ---------------------------------------------------------------- pagina /telecomanda-tv (tastele televizorului)
+# ---------------------------------------------------------------- pagina /remote-tv (tastele televizorului)
 
 T_PAGINA_TITLU = N_(u"Telecomanda televizorului")
 T_PAGINA_DESPRE = N_(u"Cu SIMPLINK (CEC) pornit pe televizor, tastele telecomenzii televizorului comandă receptorul cât televizorul îl arată. Puterea și volumul rămân ale televizorului.")
@@ -296,7 +297,7 @@ T_NETRIMISA = N_(u"Receptorul nu a primit tasta.")
 
 
 def tabel(T=None):
-	"""GET /api/telecomanda-tv: tabelul tastelor si tastele panoului (pentru pagina)."""
+	"""GET /api/remote-tv: tabelul tastelor si tastele panoului (pentru pagina)."""
 	M = _st(T)
 	rez = {"result": True, "titlu": _t(T_PAGINA_TITLU), "despre": _t(T_PAGINA_DESPRE),
 		"coloane": [_t(T_COL_RECEPTOR), _t(T_COL_TV)], "panou_text": _t(T_PAGINA_PANOU),
@@ -378,7 +379,7 @@ function arata(d){
     b.addEventListener("click", function(){ trimite(t); }); p.appendChild(b);
   });
 }
-cerere("/api/telecomanda-tv").then(function(d){ if(d && d.result){ arata(d); } }).catch(function(){});
+cerere("/api/remote-tv").then(function(d){ if(d && d.result){ arata(d); } }).catch(function(){});
 </script>
 </body>
 </html>
@@ -386,7 +387,7 @@ cerere("/api/telecomanda-tv").then(function(d){ if(d && d.result){ arata(d); } }
 
 
 def pagina_telecomanda(request):
-	"""GET /telecomanda-tv: pagina cu tabelul tastelor televizorului si tastele panoului (aceeasi poarta ca /setari)."""
+	"""GET /remote-tv: pagina cu tabelul tastelor televizorului si tastele panoului (aceeasi poarta ca /settings)."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -410,7 +411,7 @@ def pagina_text(stil, config_pagina):
 
 
 def pagina_resursa(resource):
-	"""Resursa paginii /telecomanda-tv (legata in plugin.py)."""
+	"""Resursa paginii /remote-tv (legata in plugin.py)."""
 
 	class PaginaResource(resource.Resource):
 		isLeaf = True

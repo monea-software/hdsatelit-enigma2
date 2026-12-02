@@ -1,0 +1,166 @@
+From: HD Satelit
+Subject: [PATCH] hisi: wait for the last H8 picture before reporting drained
+
+Upstream-Status: Inappropriate [H8 decoder compatibility]
+---
+--- a/backends/hisi_dvb.c
++++ b/backends/hisi_dvb.c
+@@ -25,6 +25,7 @@
+ #include <poll.h>
+ #include <pthread.h>
+ #include <stdint.h>
++#include <time.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -316,6 +317,10 @@
+   uint64_t packets_queued;
+   uint64_t packets_dropped;
+   int64_t last_pts_90k;
++#if defined(HDS_HISI_FHD)
++  uint64_t drain_deadline_ms;
++  int hds_eos_sent;
++#endif
+   unsigned int get_buffer_failures;
+ #if STBP_HISI_MV310
+   void* ffmpeg57_library;
+@@ -323,6 +328,39 @@
+   ffmpeg57_free_context_fn ffmpeg57_free_context;
+ #endif
+ };
++
++#if defined(HDS_HISI_FHD)
++static uint64_t hds_clock_ms(void)
++{
++  struct timespec value;
++  if (clock_gettime(CLOCK_MONOTONIC, &value) != 0)
++    return 0;
++  return (uint64_t)value.tv_sec * UINT64_C(1000) + (uint64_t)value.tv_nsec / UINT64_C(1000000);
++}
++
++static int hds_presented_pts(uint64_t* pts)
++{
++  uint32_t handles[19] = {1};
++  uint32_t frame[242] = {0};
++  const int fd = open("/dev/hi_vo", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
++  if (fd < 0)
++    return 0;
++  int valid = 0;
++  /* Hi3716 window queries: display 1, first main video window, last picture. */
++  if (ioctl(fd, 0xc04c242fUL, handles) == 0 && handles[1] > 0 && handles[1] <= 16)
++  {
++    frame[0] = handles[2];
++    if (ioctl(fd, 0xc3c82423UL, frame) == 0 && frame[73] != 0 &&
++        frame[74] != 0 && frame[77] != UINT32_MAX)
++    {
++      *pts = (uint64_t)frame[77] * UINT64_C(90);
++      valid = 1;
++    }
++  }
++  close(fd);
++  return valid;
++}
++#endif
+ 
+ static void hisi_log(struct hisi_instance* instance,
+                      enum stbp_log_level level,
+@@ -839,6 +877,9 @@
+     return STBP_ERROR_BACKEND;
+   }
+   instance->linux_dvb_mode = 1;
++#if defined(HDS_HISI_FHD)
++  instance->hds_eos_sent = 0;
++#endif
+ #if STBP_DVB_AUDIO_HISI_VIDEO_CLOCK
+   stbp_hisi_audio_clock_attach(instance->video_fd);
+ #endif
+@@ -856,6 +897,9 @@
+ 
+ static enum stbp_result flush_linux_dvb_video_locked(struct hisi_instance* instance)
+ {
++#if defined(HDS_HISI_FHD)
++  instance->hds_eos_sent = 0;
++#endif
+ #if STBP_DVB_AUDIO_HISI_PCM_TRACK
+   const enum stbp_result result = stbp_hisi_pcm_flush_video(instance->video_fd);
+   if (result != STBP_ERROR_UNSUPPORTED)
+@@ -1477,6 +1521,30 @@
+     state->can_accept_packet = instance->state == STBP_STATE_OPEN &&
+                                instance->pending == NULL &&
+                                dvb_can_accept_packet(instance->video_fd);
++#if defined(HDS_HISI_FHD)
++    /* Empty userspace buffers do not mean that the decoder presented its tail. */
++    if (instance->state == STBP_STATE_DRAINING && state->queued_bytes == 0 &&
++        instance->last_pts_90k != STBP_PTS_NONE && instance->drain_deadline_ms != 0)
++    {
++      uint64_t presented = 0;
++      const uint64_t current_ms = hds_clock_ms();
++      if (((instance->hds_eos_sent && hds_presented_pts(&presented)) ||
++           ioctl(instance->video_fd, VIDEO_GET_PTS, &presented) == 0) &&
++          (int64_t)presented < instance->last_pts_90k)
++      {
++        if (current_ms != 0 && current_ms < instance->drain_deadline_ms)
++        {
++          state->queued_bytes = 1;
++          state->queued_packets = 1;
++        }
++        else
++        {
++          instance->drain_deadline_ms = 0;
++          hisi_log(instance, STBP_LOG_WARNING, "Hi3716 video drain limit reached; allowing player exit");
++        }
++      }
++    }
++#endif
+     goto done;
+   }
+   result = HI_UNF_AVPLAY_IsBuffEmpty(instance->avplay, &empty);
+@@ -1580,7 +1648,47 @@
+   {
+     final_result = flush_dvb_pending_locked(instance);
+     if (final_result == STBP_OK)
+-      instance->state = STBP_STATE_DRAINING;
++    {
++#if defined(HDS_HISI_FHD)
++      if (!instance->hds_eos_sent)
++      {
++        static const uint8_t avc_end[] = {0,0,0,1,0x0a,0x80,0,0,0,1,0x0b,0x80};
++        static const uint8_t hevc_end[] = {0,0,0,1,0x48,1,0x80,0,0,0,1,0x4a,1,0x80};
++        struct stbp_packet tail = {0};
++        tail.struct_size = sizeof(tail);
++        tail.pts_90k = tail.dts_90k = STBP_PTS_NONE;
++        if (instance->codec == STBP_CODEC_H264)
++        {
++          tail.data = avc_end;
++          tail.size = sizeof(avc_end);
++        }
++        else if (instance->codec == STBP_CODEC_HEVC)
++        {
++          tail.data = hevc_end;
++          tail.size = sizeof(hevc_end);
++        }
++        if (tail.size != 0)
++        {
++          final_result = prepare_dvb_packet_locked(instance, &tail);
++          if (final_result == STBP_OK)
++          {
++            instance->hds_eos_sent = 1;
++            final_result = flush_dvb_pending_locked(instance);
++            if (final_result == STBP_AGAIN)
++              final_result = STBP_OK;
++          }
++        }
++      }
++#endif
++      if (final_result == STBP_OK)
++      {
++        instance->state = STBP_STATE_DRAINING;
++#if defined(HDS_HISI_FHD)
++        const uint64_t current_ms = hds_clock_ms();
++        instance->drain_deadline_ms = current_ms != 0 ? current_ms + UINT64_C(3000) : 0;
++#endif
++      }
++    }
+   }
+   else
+   {

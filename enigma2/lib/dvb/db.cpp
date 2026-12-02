@@ -2077,14 +2077,15 @@ RESULT eDVBDBQuery::getNextResult(eServiceReferenceDVB &ref)
 }
 
 eDVBDBBouquetQuery::eDVBDBBouquetQuery(eDVBDB *db, const eServiceReference &source, eDVBChannelQuery *query)
-	:eDVBDBQueryBase(db, source, query), m_cursor(db->m_bouquets[query->m_bouquet_name].m_services.begin())
+	:eDVBDBQueryBase(db, source, query),
+	m_snapshot(db->m_bouquets[query->m_bouquet_name].m_services), m_cursor(m_snapshot.begin())
 {
 }
 
 RESULT eDVBDBBouquetQuery::getNextResult(eServiceReferenceDVB &ref)
 {
-	eBouquet &bouquet = m_db->m_bouquets[m_query->m_bouquet_name];
-	std::list<eServiceReference> &list = bouquet.m_services;
+	/* A query may outlive a reload or an edit of its source bouquet. */
+	std::list<eServiceReference> &list = m_snapshot;
 	while (m_cursor != list.end())
 	{
 		ref = *((eServiceReferenceDVB*)&(*m_cursor));

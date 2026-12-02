@@ -114,6 +114,7 @@ public:
 
 class eDVBDBBouquetQuery: public eDVBDBQueryBase
 {
+	std::list<eServiceReference> m_snapshot;
 	std::list<eServiceReference>::iterator m_cursor;
 public:
 	eDVBDBBouquetQuery(eDVBDB *db, const eServiceReference &source, eDVBChannelQuery *query);

@@ -69,8 +69,8 @@ def recommendation():
 	"""the help line of the "Resolution" and "Frecventa" rows (the same advice as the start wizard); without 2160p in
 	the receiver (ZGEMMA H8.2H Plus is Full HD) only 1080p, not a mode the list does not have"""
 	if not has2160p():
-		return _("Recomandat: 1080p 50 Hz (Full HD); canalele din Europa au 50 Hz.")
-	return _("Recomandat: 1080p 50 Hz (Full HD) sau 2160p 50 Hz (4K UHD); canalele din Europa au 50 Hz.")
+		return _("Recommended: 1080p 50 Hz (Full HD); European channels use 50 Hz.")
+	return _("Recommended: 1080p 50 Hz (Full HD) or 2160p 50 Hz (4K UHD); European channels use 50 Hz.")
 
 
 def countdownText(seconds):
@@ -249,6 +249,9 @@ class VideoSetup(ConfigListScreen, Screen):
 			from Components import HdsPrimaImagine
 			self.primaEntry = getConfigListEntry(_(HdsPrimaImagine.ETICHETA), prima)
 			entries.append(self.primaEntry)
+		from Components import HdsVideoContinut
+		for key, label, setting in HdsVideoContinut.elements():
+			entries.append(getConfigListEntry(_(label), setting))
 		return entries
 
 	@staticmethod
@@ -336,6 +339,10 @@ class VideoSetup(ConfigListScreen, Screen):
 		"""under the list: what the zapmode row or the HDMI colours row does when it is the current row, otherwise the
 		rate warning; without the warning, the recommended mode on the "Resolution" and "Frecventa" rows"""
 		current = self["config"].getCurrent()
+		from Components import HdsVideoContinut
+		if current and any(current[1] is el for key, label, el in HdsVideoContinut.elements()):
+			self.showDescription(_(HdsVideoContinut.DESCRIPTION))
+			return
 		if current is not None and self.zapEntry is not None and current[1] is self.zapEntry[1]:
 			self.showDescription(VideoOutput.zapDescription())
 			return
@@ -401,8 +408,9 @@ class VideoSetup(ConfigListScreen, Screen):
 	def otherElements(self):
 		"""the settings saved with the video mode, without a question of their own: zapmode, the 4:3 picture, the pictures
 		wider than 16:9 and the HDMI colours"""
+		from Components import HdsVideoContinut
 		return [element for element in (self.zapElement(), self.pozaElement(), self.primaElement(),
-			VideoOutput.policyElement(), VideoOutput.policy169Element(), VideoOutput.colorElement()) if element is not None]
+			VideoOutput.policyElement(), VideoOutput.policy169Element(), VideoOutput.colorElement()) if element is not None] + [el for key, label, el in HdsVideoContinut.elements()]
 
 	def keySave(self):
 		output = VideoOutput.videoOutput

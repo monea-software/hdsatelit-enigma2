@@ -129,8 +129,9 @@ static bool hdsLcdGeometry(int &xres, int &yres, int &bpp, bool *littleEndian = 
 			size[i] = strtol(text[i], &end, bases[base]);
 			valid = valid && end != text[i] && *end == 0;
 		}
-		if (valid && size[0] >= 320 && size[0] <= 1920 &&
-			size[1] >= 180 && size[1] <= 1080 &&
+		const bool compact = !strcmp(model, "dm820") && size[0] == 96 && size[1] == 64 && size[2] == 16;
+		if (valid && (compact || (size[0] >= 320 && size[0] <= 1920 &&
+			size[1] >= 180 && size[1] <= 1080)) &&
 			(size[2] == 16 || size[2] == 24 || size[2] == 32))
 		{
 			xres = size[0]; yres = size[1]; bpp = size[2];
@@ -140,6 +141,12 @@ static bool hdsLcdGeometry(int &xres, int &yres, int &bpp, bool *littleEndian = 
 		}
 	}
 	return false;
+}
+
+static unsigned short hdsLcdRgb565(unsigned short value)
+{
+	// The drawing surface stores BGR565 in big-endian byte order.
+	return ((value & 0x001f) << 11) | (value & 0x07e0) | (value >> 11);
 }
 
 eDBoxLCD::eDBoxLCD()
@@ -194,7 +201,7 @@ eDBoxLCD::eDBoxLCD()
 	instance=this;
 
 	setSize(xres, yres, bpp);
-	if (littleEndian)
+	if (littleEndian || (color && xres == 96 && yres == 64 && bpp == 16))
 		hds_color_buffer = new unsigned char[_stride * res.height()];
 }
 
@@ -322,6 +329,7 @@ void eDBoxLCD::update()
 			if (hds_color_buffer)
 			{
 				const int padding = res.width() == 400 && res.height() == 240 ? 16 : 0;
+				const bool rgb565be = res.width() == 96 && res.height() == 64;
 				// Convert and align each physical row without changing drawing memory.
 				// Black padding is per row; no pixel is borrowed from the row above.
 				for (int row = 0; row < length; row += _stride)
@@ -330,8 +338,17 @@ void eDBoxLCD::update()
 					for (int x = padding; x < _stride; x += 2)
 					{
 						const int src = row + x - padding;
-						hds_color_buffer[row + x] = _buffer[src + 1];
-						hds_color_buffer[row + x + 1] = _buffer[src];
+						if (rgb565be)
+						{
+							const unsigned short pixel = hdsLcdRgb565((_buffer[src] << 8) | _buffer[src + 1]);
+							hds_color_buffer[row + x] = pixel >> 8;
+							hds_color_buffer[row + x + 1] = pixel & 0xff;
+						}
+						else
+						{
+							hds_color_buffer[row + x] = _buffer[src + 1];
+							hds_color_buffer[row + x + 1] = _buffer[src];
+						}
 					}
 				}
 				frame = hds_color_buffer;

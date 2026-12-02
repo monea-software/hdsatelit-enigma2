@@ -10,7 +10,7 @@
 # HdsCulegereTotalaMers  progresul, jos pe ecran, peste imagine: canalul, pozitia, rotirea antenei, cat a ramas si
 #                        numaratorile; orice tasta opreste (ascultatorul de taste al trecerii), la sfarsit rezultatul.
 # Toata logica (planul, judecata, oprirea, textele, starea) e in Components/HdsCulegereTotala.py; aceeasi pereche in
-# interfata web: /scanare-detaliata si adresa veche /culegere-canale (HdsWebControl/culegere_canale_web.py), care
+# interfata web: /detailed-scan si adresa veche /collection-channels (HdsWebControl/culegere_canale_web.py), care
 # porneste trecerea tot pe televizor, prin porneste_pe_televizor de mai jos.
 
 import time

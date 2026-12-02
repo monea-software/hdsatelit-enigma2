@@ -5,10 +5,10 @@
 # ventilator_web.py: pagina „Ventilatorul” din interfata web (HdsWebControl), perechea ecranului Screens/TempFanControl.py
 # (0.8.0, RW1). Cod propriu, scris de la zero.
 #
-#   GET  /api/ventilator                 temperatura, turatia, ce are driverul, alegerile si alegerea de acum (numai citire)
-#   POST /api/ventilator-seteaza?mod=..  alegerea (auto / maxim / pornit, cele pe care le are receptorul), salvata si
+#   GET  /api/fan                 temperatura, turatia, ce are driverul, alegerile si alegerea de acum (numai citire)
+#   POST /api/fan-set?mod=..  alegerea (auto / maxim / pornit, cele pe care le are receptorul), salvata si
 #                                        scrisa pe loc (Components/HdsVentilator.seteaza)
-#   GET  /ventilator                     pagina; valorile se citesc din nou la 5 secunde
+#   GET  /fan                     pagina; valorile se citesc din nou la 5 secunde
 #
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (V) si setarile lor.
 
@@ -31,20 +31,21 @@ def _v(V=None):
 
 
 def stare(V=None):
-	"""Pentru GET /api/ventilator."""
+	"""Pentru GET /api/fan."""
 	V = _v(V)
 	V.initConfig()
 	s = V.stare()
 	rez = {"result": True, "are": s["are"], "familie": s["familie"], "mod": s["mod"],
 		"alegeri": [[a, b] for a, b in s["alegeri"]], "turatie": s["turatie"],
-		"temperaturi": [[n, g] for n, g in s["temperaturi"]], "driver": s.get("driver") or {}}
+		"temperaturi": [[n, g] for n, g in s["temperaturi"]], "driver": s.get("driver") or {},
+		"turatie_neconfirmata": bool(s.get("turatie_neconfirmata"))}
 	if s.get("vu"):
 		rez["vu"] = s["vu"]
 	return rez
 
 
 def seteaza(argumente, V=None, configfile=None):
-	"""POST /api/ventilator-seteaza: mod=<una din alegerile receptorului>."""
+	"""POST /api/fan-set: mod=<una din alegerile receptorului>."""
 	V = _v(V)
 	V.initConfig()
 	if not V.areVentilator():
@@ -85,7 +86,7 @@ def rute(baza, resource, V=None, configfile=None):
 		def render_GET(self, request):
 			return _c().pagina(request, pagina)
 
-	return {b"ventilator": Stare(), b"ventilator-seteaza": Seteaza()}, {b"ventilator": Pagina()}
+	return {b"fan": Stare(), b"fan-set": Seteaza()}, {b"fan": Pagina()}
 
 
 def pagina(stil, config_pagina):
@@ -111,6 +112,7 @@ PAGINA = """<!DOCTYPE html>
     <div id="temperaturi"></div>
     <p class="nota ascuns" id="faraTemperatura">Temperatura nu se poate citi pe acest receptor.</p>
     <div class="status-linie ascuns" id="randTuratie"><span>Turația</span><span id="turatie"></span></div>
+    <p class="nota ascuns" id="turatieNeconfirmata">The driver reports 0 RPM; the fan speed is not confirmed.</p>
   </section>
   <section class="card" id="cardReglaj">
     <h2>Cum merge ventilatorul</h2>
@@ -118,7 +120,7 @@ PAGINA = """<!DOCTYPE html>
       <label for="mod">Ventilatorul</label>
       <select id="mod"></select>
     </div>
-    <p class="nota">Automat (din fabrică): receptorul îl reglează singur după temperatură, și în standby, și după repornire; nu se scrie nimic. Turație maximă și Pornit mereu se păstrează după standby și după repornire; la întoarcerea pe Automat se pun la loc valorile de dinainte.</p>
+    <p class="nota">Driver settings are kept by default. Maximum speed and Always on are applied only when selected. Returning to the default restores the saved driver values.</p>
   </section>
   <p class="nota ascuns" id="faraVentilator">Niciun ventilator detectat pe acest receptor.</p>
   <p class="mesaj" id="mesaj"></p>
@@ -145,6 +147,7 @@ function arata(d){
   $("faraTemperatura").classList.toggle("ascuns", (d.temperaturi || []).length > 0 || !d.are);
   $("randTuratie").classList.toggle("ascuns", d.turatie === null || d.turatie === undefined);
   $("turatie").textContent = (d.turatie === null || d.turatie === undefined) ? "" : d.turatie + " RPM";
+  $("turatieNeconfirmata").classList.toggle("ascuns", !d.turatie_neconfirmata);
   var sel = $("mod");
   $("cardReglaj").classList.toggle("ascuns", !d.are || (d.alegeri || []).length < 2);
   if(document.activeElement !== sel){
@@ -154,7 +157,7 @@ function arata(d){
   }
 }
 function citeste(){
-  return cerere("/api/ventilator").then(function(d){
+  return cerere("/api/fan").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi ventilatorul."; return; }
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
@@ -162,7 +165,7 @@ function citeste(){
 $("mod").addEventListener("change", function(){
   mesaj("Se salvează...");
   var q = new URLSearchParams(); q.set("mod", $("mod").value);
-  cerere("/api/ventilator-seteaza", "POST", q).then(function(d){
+  cerere("/api/fan-set", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     if(d.stare){ $("mod").blur(); arata(d.stare); }
   }).catch(nimicNuRaspunde);
@@ -188,10 +191,9 @@ TEXTE_PAGINA = {
 		N_("Temperatura"),
 		N_("Temperatura nu se poate citi pe acest receptor."),
 		N_("Turația"),
+		N_("The driver reports 0 RPM; the fan speed is not confirmed."),
 		N_("Cum merge ventilatorul"),
-		N_("Automat (din fabrică): receptorul îl reglează singur după temperatură, și în standby, și după repornire; "
-			"nu se scrie nimic. Turație maximă și Pornit mereu se păstrează după standby și după repornire; la "
-			"întoarcerea pe Automat se pun la loc valorile de dinainte."),
+		N_("Driver settings are kept by default. Maximum speed and Always on are applied only when selected. Returning to the default restores the saved driver values."),
 		N_("Niciun ventilator detectat pe acest receptor."),
 		N_("Aceleași setări sunt pe televizor, în __DRUM_MENIU__."),
 	),

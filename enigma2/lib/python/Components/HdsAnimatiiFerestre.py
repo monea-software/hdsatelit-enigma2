@@ -11,7 +11,7 @@
 # lui: config.misc.window_animation_default (0 oprita, 1 aparitie treptata, 7 alunecare scurta, 2 marire usoara: numerele
 # placii, simplefade, slidedrop, simplezoom) si config.misc.window_animation_speed (viteza AnimationSetup: 27 rapida ~150 ms,
 # 20 normala 200 ms, 16 lenta 250 ms). Randurile: Setari > Interfata > OSD Preferences (data/setup.xml, „usage”); in web,
-# aceeasi pagina /setari?id=usage.
+# aceeasi pagina /settings?id=usage.
 #
 # Ce ecrane: numai cele deschise modal din alt ecran (Session.open, mytest.py), deci meniurile, setarile, listele, mesajele
 # cu intrebare. NU: primul ecran si ecranele de dinainte de bara canalului (pornirea, asistentul), bara canalului si

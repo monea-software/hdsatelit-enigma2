@@ -241,7 +241,7 @@ class EroareEpg(Exception):
 
 def adresaEpg(s):
 	"""url-tvg al playlistului sau xmltv.php al contului. Numai http(s), fara fisiere locale."""
-	adresa = s.get("epg_url") or ""
+	adresa = s.get("epg_personal") or s.get("epg_url") or ""
 	if not adresa and s.get("fel") == "xtream":
 		baza = s.get("baza") or C._baze(s.get("server") or "")[0]
 		adresa = "%s/xmltv.php?%s" % (baza.rstrip("/"), urlencode({
@@ -411,6 +411,7 @@ class _Xmltv:
 		"""harta: (iduri, nume, larg) facute de un _Xmltv de dinainte pentru aceeasi lista (_hartaPastrata); atunci canale nu
 		se mai citeste. Harta nu se schimba dupa ce e facuta (numai se citeste), deci se poate folosi la mai multe importuri."""
 		self.sid, self.cache, self.acum = s["id"], cache, acum
+		self._inceput_monoton = time.monotonic()
 		self.iduri, self.nume, self.legate = {}, {}, {}
 		self.numar, self.loturi = {}, OrderedDict()
 		self.cu_canal = set()      # canalele din lista care au un <channel> in fisier (XMLTV le scrie inaintea emisiunilor)
@@ -619,7 +620,9 @@ class _Xmltv:
 			return None
 		if self.decalaj:
 			start, stop = start + self.decalaj, stop + self.decalaj
-		if stop <= start or stop - start > 24 * 3600 or stop <= self.acum or start > self.acum + ZILE * 86400:
+		# Emisiunile terminate cat se citeste ghidul nu consuma cota canalului.
+		acum = self.acum + max(0.0, time.monotonic() - self._inceput_monoton)
+		if stop <= start or stop - start > 24 * 3600 or stop <= acum or start > self.acum + ZILE * 86400:
 			return None
 		return start, stop
 

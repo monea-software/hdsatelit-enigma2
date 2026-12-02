@@ -19,6 +19,16 @@ DVBMEDIASINK_CONFIG:append = " --with-aac-loas --with-vb6"
 # TS scurte, servite repede pe HTTP, ramaneau fara marime (proba OCT pe SF8008). Peticul e facut pe sursa fixata in
 # recipes-local/hds-dts-ac3/gstreamer1.0-plugin-dvbmediasink.bbappend (SRCREV 66ff8288) si atinge numai gstdvbvideosink.c.
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+SRC_URI += "file://hds-aac-asc.h file://0011-dvbaudiosink-aac-config-sbr.patch"
+PR:append = ".prm2aac1"
+
+do_configure:prepend() {
+    install -m 0644 ${UNPACKDIR}/hds-aac-asc.h ${S}/hds-aac-asc.h
+}
+
+do_compile:append() {
+    grep -q 'hds_aac_adts_config' ${S}/gstdvbaudiosink.c || bbfatal "AAC: parserul AudioSpecificConfig lipseste"
+}
 SRC_URI += "file://0001-dvbvideosink-evenimente-video-dupa-eos.patch"
 
 # H.264 cu intrarea avc3 (filmele DVB-DASH, de pilda BBC; HbbTV): avcC fara SPS/PPS (parametrii vin in
@@ -38,6 +48,11 @@ SRC_URI += "file://0002-dvbvideosink-avc3-fara-parametri-in-avcc.patch"
 SRC_URI:append:u57 = " file://0004-dvbsink-asteapta-dupa-scrierea-refuzata.patch"
 
 PR:append = ".hds4"
+
+# AC-4 51200 Hz: playsink adds audioresample for PCM before the board in every player.
+SRC_URI:append = " file://0011-dvbaudiosink-rate-standard.patch"
+RDEPENDS:${PN}:append = " gstreamer1.0-plugins-base-audioresample"
+PR:append = ".cod4"
 
 do_configure:append() {
 	h=${B}/config.h
@@ -146,7 +161,10 @@ do_compile:append() {
 # h8: pe Octagon SF8008 placa decodeaza AC-3 si E-AC-3 (decodorul producatorului), iar pe h8se nu s-a masurat. Canalele DVB nu trec
 # prin GStreamer, deci nu se schimba aici. Atinge numai gstdvbaudiosink.c, dupa 0006.
 SRC_URI:append:h8 = " file://0009-dvbaudiosink-fara-dolby-pe-h8.patch"
+SRC_URI:append:h8 = " file://0010-dvbaudiosink-lpcm-prin-pcm-pe-h8.patch"
 CFLAGS:append:h8 = " -DHDS_FARA_DOLBY"
+RDEPENDS:${PN}:append:h8 = " gstreamer1.0-plugins-ugly-dvdlpcmdec"
+PR:append:h8 = ".1"
 RDEPENDS:${PN}:append:h8 = " gstreamer1.0-libav"
 PR:append:h8 = ".1"
 
@@ -155,4 +173,17 @@ do_compile:append:h8() {
 	if grep -aq 'audio/x-eac3, framed' ${B}/.libs/libgstdvbaudiosink.so; then
 		bbfatal "dvbmediasink: libgstdvbaudiosink.so mai ofera audio/x-eac3 in capsuri pe h8"
 	fi
+}
+
+# TD9 MP4 (TDR4B, TDR4C): avcC cu mai multe SPS/PPS ajunge intreg la placa (codul vechi lua numai primul SPS si citea PPS-ul
+# din locul gresit, cu un tampon de 2048 de octeti pe stiva). Parserul hds-avcc.h verifica fiecare lungime; purtarea veche
+# ramane pentru avcC cu un SPS si un PPS, avc3, lungimea NAL 1-4, coada de dupa PPS si codec_data care nu e avcC.
+# Eroare numai la SPS/PPS trunchiat, gol sau de alt tip. Peste 0001 si 0002, inaintea celor cu :append; numai set_caps.
+SRC_URI += "file://hds-avcc.h file://0012-dvbvideosink-avcc-complet-verificat.patch"
+PR:append = ".avcc1"
+do_configure:append() {
+    install -m 0644 ${UNPACKDIR}/hds-avcc.h ${S}/hds-avcc.h
+}
+do_compile:append() {
+    grep -q hds_avcc_decode ${S}/gstdvbvideosink.c || bbfatal "dvbmediasink: parserul avcC (hds-avcc.h) lipseste"
 }

@@ -15,8 +15,8 @@
 # (N/A si randurile goale); pagina spune in plus ca receptorul e in standby.
 #
 # Rute (poarta comuna a HdsJsonResource):
-#   GET  /api/informatii-canal    cele patru pagini: {"pagini": [{"id", "randuri": [[eticheta, valoare]]}], ...}
-#   GET  /informatii-canal        pagina
+#   GET  /api/channel-information    cele patru pagini: {"pagini": [{"id", "randuri": [[eticheta, valoare]]}], ...}
+#   GET  /channel-information        pagina
 #
 # FIRUL: pe firul enigma2, scurt (informatiile serviciului de acum si starea tunerului, ca ecranul). Fisierul nu
 # importa nimic din enigma2 la incarcare: probele de pe PC dau navigatia, serviciul si tunerele lor.
@@ -184,7 +184,7 @@ def randuriDecodor(service, ref, tip_text, C=None):
 
 
 def stare(mediu=None, H=None):
-	"""GET /api/informatii-canal: cele patru pagini ale ecranului, pentru canalul de acum."""
+	"""GET /api/channel-information: cele patru pagini ale ecranului, pentru canalul de acum."""
 	H = _h(H)
 	m = (mediu or Mediu()).completeaza()
 	nav = m.nav
@@ -244,7 +244,7 @@ def rute(baza, resource, mediu=None, H=None):
 		def render_GET(self, request):
 			return _M().pagina(request, pagina_text, False)
 
-	return {b"informatii-canal": StareResource()}, {b"informatii-canal": PaginaResource()}
+	return {b"channel-information": StareResource()}, {b"channel-information": PaginaResource()}
 
 
 def pagina_text(stil, config_pagina):
@@ -324,7 +324,7 @@ function arataPagina(p){
 }
 function citeste(){
   if(document.hidden){ return; }
-  cerere("/api/informatii-canal").then(function(d){
+  cerere("/api/channel-information").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi informațiile."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     $("standby").classList.toggle("ascuns", !d.standby);

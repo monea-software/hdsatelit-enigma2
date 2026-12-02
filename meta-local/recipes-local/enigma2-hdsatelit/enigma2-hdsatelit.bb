@@ -8,7 +8,7 @@ LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=730404357c1f5cc99e543a52ded00509 \
                     file://LICENSE.GPLv2;md5=eb723b61539feef013de476e68b5c50a \
                     file://LICENSE.original-2011;md5=c9e255efa454e0155c1fd758df7dcaf3 \
-                    file://doc/REMOVED-FILES;md5=50dd6b76008893f9dbfb075109c73463"
+                    file://doc/REMOVED-FILES;md5=cfb879c065356d51fef90e986f5c49df"
 
 # dependintele cerute de configure.ac din depozitul nostru
 # GStreamer PORNIT (21.09.2026, pilot automat): servicemp3.cpp a fost portat de la GStreamer 0.10 la
@@ -47,6 +47,19 @@ inherit autotools-brokensep pkgconfig python3native python3targetconfig
 SRC_URI = "git:///hds/hdsatelit-image;protocol=file;branch=main"
 SRCREV = "${AUTOREV}"
 PV = "0.8.0+git${SRCPV}"
+
+# Compilatele cu hash verificat cer citirea sursei la fiecare import. Data
+# comuna din staging pastreaza constructia reproductibila si permite Python
+# sa verifice numai data/marimea; o sursa editata pe receptor se recompileaza.
+SRC_URI += " file://hds-pyc-pornire.py"
+do_install:append() {
+    ${PYTHON} ${UNPACKDIR}/hds-pyc-pornire.py ${D} ${libdir}/enigma2/python ${SOURCE_DATE_EPOCH} ${PYTHON_BASEVERSION}
+}
+
+# Orice cale persistenta noua trebuie acoperita de copia setarilor sau motivata in inventar.
+do_configure:prepend() {
+    ${PYTHON} ${S}/tools/verifica-copie-setari.py ${S} || bbfatal "inventarul copiei setarilor nu a trecut"
+}
 
 # --with-boxtype=${MACHINE}: configure.ac defineste HAVE_HISILICON pentru masinile HiSilicon (u57 si celelalte u5x/u4x,
 # familia sf8008). Pe ele video0 si audio0 duc la acelasi player: lib/dvb/decoder.cpp pune atunci poza radio/RaSS pe
@@ -161,21 +174,24 @@ CXXFLAGS:append:h8se = " -DHDS_FARA_MEMORIE_ES=1"
 # bazei 0.8.0 din varful de dupa lant: PR r1 (r2 pe ZGEMMA) face pachetul nou sa treaca peste cel din imagine oricum ar iesi
 # prefixul hash-ului git (opkg compara hash-ul ca text si cifre: 3f... ar fi mai vechi decat 4d...).
 # UPD2 (28.11.2026): Actualizarea 2 de 0.8.0 (varful de dupa HBL3): PR r2 (r3 pe ZGEMMA) trece peste r1 din feed si r2 din imaginile ZGEMMA.
-PR = "r2"
-PR:h8 = "r3"
-PR:h8se = "r3"
+PR = "r6"
+PR:h8 = "r6"
+PR:h8se = "r6"
 # UPD2 (28.11.2026): PR-ul NU ajunge: opkg compara intai versiunea (PV), iar acolo hash-ul git e text: 0.8.0+git0+a1cb8819c8 iese
 # MAI VECHI decat 0.8.0+git0+c5710f67b5 (a < c), deci actualizarea n-ar fi luat pachetul. Versiunea din pachet (PKGV) primeste
 # numaratoarea git 1 in loc de 0: 0.8.0+git1+a1cb8819c8-r2 > 0.8.0+git0+c5710f67b5-r1. In 6.0 PV e 0.8.0+git, iar hash-ul il lipeste
 # package_setup_pkgv ("+git${PRSERV_PV_AUTOINC}+<hash>", 0 fara server PR), deci numaratoarea se pune dupa el. Inceputul ramane
 # 0.8.0+git (HdsActualizari arata omului partea dinaintea lui +git); PV ramane (AC_INIT, /etc/image-version, garda de mai jos).
-# La 0.8.1 blocul se scoate (0.8.1+git0 > 0.8.0+git1).
+# Actualizarea 3: git57 trece peste lotul verificat git56; PR r6 este comun modelelor.
+# Actualizarea 3 reparata (u3-reparatii, 01.12.2026): git58 trece peste git57 din eb7872284, care s-ar fi asezat
+# DEASUPRA lui git57+aec8ec7251 (hash-ul se compara ca text, a < e); pragul ABI git57 al ServiceApp ramane satisfacut.
+# La 0.8.1 blocul se scoate (0.8.1+git0 > 0.8.0+git58).
 python package_setup_pkgv:append() {
     v = d.getVar('PKGV', False)
     if '+git${PRSERV_PV_AUTOINC}+' in v:
-        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git1+', 1))
+        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git58+', 1))
     elif '+gitAUTOINC+' in v:
-        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git1+', 1))
+        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git58+', 1))
     else:
         bb.fatal('UPD2: PKGV fara +git<numar>+: %s' % v)
 }
@@ -199,6 +215,33 @@ do_configure:append:h8se() {
 # deploy/ipk/${MACHINE_ARCH}/ (u57), iar dosarul de lucru e work/${MACHINE_ARCH}-oe-linux-gnueabi/.
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 
+# TD8B: aplicatia nativa se poate scoate fara a sterge componentele interfetei.
+PACKAGES =+ "${PN}-youtube"
+SUMMARY:${PN}-youtube = "YouTube HD Satelit"
+FILES:${PN}-youtube = " \
+    ${libdir}/enigma2/python/Screens/HdsYouTube.* \
+    ${libdir}/enigma2/python/Screens/__pycache__/HdsYouTube.* \
+    ${libdir}/enigma2/python/Components/HdsYouTube.* \
+    ${libdir}/enigma2/python/Components/HdsYouTubeDale.* \
+    ${libdir}/enigma2/python/Components/__pycache__/HdsYouTube.* \
+    ${libdir}/enigma2/python/Components/__pycache__/HdsYouTubeDale.* \
+    "
+RDEPENDS:${PN}-youtube = "${PN} (= ${EXTENDPKGV})"
+RREPLACES:${PN}-youtube = "${PN} (< ${EXTENDPKGV})"
+RRECOMMENDS:${PN} += "${PN}-youtube"
+
+# Own fallback is optional when the installed Weather plugin supplies this API.
+PACKAGES =+ "${PN}-oaweather-compat"
+SUMMARY:${PN}-oaweather-compat = "HD Satelit Weather source compatibility"
+FILES:${PN}-oaweather-compat = " \
+    ${libdir}/enigma2/python/Components/Sources/OAWeather.* \
+    ${libdir}/enigma2/python/Components/Sources/__pycache__/OAWeather.* \
+    "
+RDEPENDS:${PN}-oaweather-compat = "${PN} (= ${EXTENDPKGV})"
+RCONFLICTS:${PN}-oaweather-compat = "enigma2-plugin-extensions-oaweather"
+RREPLACES:${PN}-oaweather-compat = "${PN} (< ${EXTENDPKGV})"
+RRECOMMENDS:${PN} += "${PN}-oaweather-compat"
+
 FILES:${PN} += " \
     ${libdir}/enigma2 \
     ${datadir}/enigma2 \
@@ -215,6 +258,11 @@ FILES:${PN} += " \
 # Pachetul tine de masina (PACKAGE_ARCH mai jos), deci impartirea de aici nu ajunge pe masinile cu eMMC; acolo e cea de
 # mai jos (imaginea mica).
 PACKAGES_DYNAMIC += "^${PN}-po-.*"
+# File manager is installed by default and can be removed from Extensions.
+PACKAGES =+ "enigma2-plugin-extensions-hdsfisiere"
+FILES:enigma2-plugin-extensions-hdsfisiere = "${libdir}/enigma2/python/Plugins/Extensions/HdsFisiere"
+RDEPENDS:enigma2-plugin-extensions-hdsfisiere = "${PN}"
+RRECOMMENDS:${PN} += "enigma2-plugin-extensions-hdsfisiere"
 # ${PN}-po-toate (componenta hdsatelit-partea-doua, 06.11.2026 seara): un pachet gol care depinde de TOATE limbile facute
 # aici, ca partea a doua de pe stick (hdsatelit-partea-doua-continut) sa le ceara fara sa stie lista; lista o da chiar
 # impartirea de mai jos, deci o limba noua intra singura.
@@ -295,7 +343,7 @@ FILES:${PN}-dbg += "${libdir}/enigma2/python/.debug ${libdir}/enigma2/python/*/.
 # pornire al modulelor de acces trece singur pe pmt_mode = 6 si extended_cw_api = 1.
 DEPENDS += "libdvbcsa"
 # :append, fiindca RDEPENDS:${PN} se pune mai jos cu "=" (lista modulelor Python)
-RDEPENDS:${PN}:append = " libdvbcsa"
+RDEPENDS:${PN}:append = " libdvbcsa hds-calibration-assets alsa-lib"
 FILES:${PN} += "${datadir}/hdsatelit/softcsa"
 
 # python3-cryptography: semnatura Ed25519 a actualizarilor (Components/HdsSemnatura.py); fara ea nicio actualizare
@@ -303,7 +351,7 @@ FILES:${PN} += "${datadir}/hdsatelit/softcsa"
 # separata (nu vine din python3), deci si in DEPENDS: numai pentru ordinea constructiei si proba QA build-deps.
 DEPENDS += "python3-cryptography"
 RDEPENDS:${PN} = " \
-    python3-core python3-codecs python3-xml python3-threading python3-fcntl python3-netclient \
+    python3-core python3-codecs python3-xml python3-threading python3-fcntl python3-netclient python3-netserver \
     python3-shell python3-pickle python3-email python3-mime python3-misc python3-math \
     python3-json python3-crypt python3-compression python3-multiprocessing \
     python3-cryptography \
@@ -441,6 +489,12 @@ true
 # /etc/hds-interfata-pornita. O instalare prin actualizare din meniu inseamna ca interfata a mers pe receptor, deci
 # semnul se pune atunci (numai pe receptor: la constructia imaginii $D e plin si nu se face nimic).
 pkg_postinst:${PN}() {
+# TD2: remove the obsolete native YouTube trial entry, now part of the image.
+# YTN1Proba cleanup begin
+if [ -e "$D${libdir}/enigma2/python/Plugins/Extensions/YTN1Proba" ] || [ -L "$D${libdir}/enigma2/python/Plugins/Extensions/YTN1Proba" ]; then
+	rm -rf -- "$D${libdir}/enigma2/python/Plugins/Extensions/YTN1Proba"
+fi
+# YTN1Proba cleanup end
 if [ -z "$D" ] && [ -f /etc/hdsatelit-model ] && [ ! -f /etc/hds-interfata-pornita ]; then
 	printf 'imagine=actualizare\n' > /etc/hds-interfata-pornita
 fi
@@ -525,11 +579,11 @@ fi
 # pornit de Extensii vechi (0.7.5 -> 0.7.6), deci de aici se termina actualizarea. Actualizari reporneste singura interfata
 # (semnul ei /etc/enigma2/hds-actualizare.in-curs sau pachetele din /tmp/hds-actualizare in linia de comanda a lui opkg):
 # atunci nimic. Altfel, pe fundal, dupa ce nu mai ruleaza niciun opkg (cel mult 20 de minute) si daca merge inca acelasi
-# enigma2: i se cere interfetei pornite actualizarea rapida a paginii web (POST /api/actualizari-rapid, si in 0.7.5: cauta in
+# enigma2: i se cere interfetei pornite actualizarea rapida a paginii web (POST /api/updates-quick, si in 0.7.5: cauta in
 # feedul semnat, pune tema si restul setului, apoi reporneste interfata pe calea sigura; pe o inregistrare in curs asteapta
-# sau intreaba pe televizor). Se urmareste cat lucreaza ea (GET /api/actualizari, "rapid": true, cel mult 30 de minute); daca
+# sau intreaba pe televizor). Se urmareste cat lucreaza ea (GET /api/updates, "rapid": true, cel mult 30 de minute); daca
 # s-a oprit fara repornire (nimic de pus, alta lucrare in curs), se cere numai repornirea interfetei
-# (POST /api/accel-reporneste = TryQuitMainloop 3), afara de cazul in care omul a raspuns Nu pe televizor. Portul si cheia
+# (POST /api/acceleration-restart = TryQuitMainloop 3), afara de cazul in care omul a raspuns Nu pe televizor. Portul si cheia
 # paginii, din setarile receptorului; nimic nu se scrie in jurnal.
 if [ -z "$D" ] && [ -f ${sysconfdir}/hdsatelit-model ]; then
 	vechi=$(pidof enigma2 || true)
@@ -558,14 +612,41 @@ if [ -z "$D" ] && [ -f ${sysconfdir}/hdsatelit-model ]; then
 		cheie=$(sed -n 's/^config\.plugins\.hdswebcontrol\.token=//p' ${sysconfdir}/enigma2/settings | tr -cd 'A-Za-z0-9_-')
 		gazda=127.0.0.1
 		[ -n "$port" ] && [ "$port" != 80 ] && gazda=127.0.0.1:$port
+		# The files are new, but the same GUI process can still expose the previous layout.
+		web_paths="${HDS_WEB_PATHS_TABLE:-${datadir}/enigma2/web-paths-english.tsv}"
+		web_legacy=
+		web_old_uri() {
+			hds_old=$(awk -F '	' -v target="$1" '$2 == target { print $1; exit }' "$web_paths" 2>/dev/null || true)
+			case "$hds_old" in /api/*) ;; *) return 0 ;; esac
+			case "$hds_old" in *[!A-Za-z0-9/_-]*) return 0 ;; esac
+			printf '%s\n' "$hds_old"
+		}
+		web_uri() {
+			if [ -n "$web_legacy" ]; then
+				hds_old=$(web_old_uri "$1")
+				if [ -n "$hds_old" ]; then printf '%s\n' "$hds_old"; return 0; fi
+			fi
+			printf '%s\n' "$1"
+		}
+		web_post() {
+			hds_target=$1
+			hds_path=$(web_uri "$hds_target")
+			if wget -q -O /dev/null --header "Origin: http://$gazda" --post-data= "http://$gazda$hds_path?token=$cheie"; then return 0; fi
+			[ -z "$web_legacy" ] || return 0
+			hds_path=$(web_old_uri "$hds_target")
+			[ -n "$hds_path" ] && [ "$hds_path" != "$hds_target" ] || return 0
+			if wget -q -O /dev/null --header "Origin: http://$gazda" --post-data= "http://$gazda$hds_path?token=$cheie"; then web_legacy=1; fi
+			return 0
+		}
 		# Origin ca o pagina a receptorului (paza cererilor straine din HdsWebControl/asociere.py)
-		wget -q -O /dev/null --header "Origin: http://$gazda" --post-data= "http://$gazda/api/actualizari-rapid?token=$cheie" || true
+		web_post "/api/updates-quick"
 		s=
 		i=0
 		while [ $i -lt 180 ]; do
 			sleep 10
 			[ "$(pidof enigma2 || true)" = "$vechi" ] || exit 0
-			s=$(wget -q -O - --header "Origin: http://$gazda" "http://$gazda/api/actualizari?token=$cheie" 2>/dev/null || true)
+			hds_status=$(web_uri "/api/updates")
+			s=$(wget -q -O - --header "Origin: http://$gazda" "http://$gazda$hds_status?token=$cheie" 2>/dev/null || true)
 			# fara raspuns (pagina ocupata o clipa) se mai asteapta; numai "rapid": false opreste urmarirea
 			case "$s" in
 			''|*'"rapid": true'*|*'"rapid":true'*) ;;
@@ -579,11 +660,17 @@ if [ -z "$D" ] && [ -f ${sysconfdir}/hdsatelit-model ]; then
 		case "$s" in
 		*'"rapid_pas": "refuzata"'*|*'"rapid_pas":"refuzata"'*) exit 0 ;;
 		esac
-		wget -q -O /dev/null --header "Origin: http://$gazda" --post-data= "http://$gazda/api/accel-reporneste?token=$cheie"
+		web_post "/api/acceleration-restart"
 		) > /dev/null 2>&1 < /dev/null &
 	fi
 fi
 true
+}
+
+# Current paths and the previous GUI layout during an in-place package upgrade.
+do_install:append() {
+    install -d ${D}${datadir}/enigma2
+    install -m 0644 ${S}/doc/web-paths-english.tsv ${D}${datadir}/enigma2/web-paths-english.tsv
 }
 
 # La scoaterea pachetului (fara semnul SoftCSA dupa el) modulul porneste din nou si revine pe pmt_mode = 0; altfel ar
@@ -596,3 +683,27 @@ if [ -z "$D" ] && [ ! -f ${datadir}/hdsatelit/softcsa ] && [ -f ${sysconfdir}/hd
 fi
 true
 }
+
+# Optional image plugins have separate ownership so normal opkg removal can persist.
+# The default image keeps both through recommendations; the user's update choice can ignore them individually.
+PACKAGES:prepend = "enigma2-plugin-extensions-mediascanner enigma2-plugin-extensions-hdscutlisteditor enigma2-plugin-systemplugins-diseqctester "
+FILES:enigma2-plugin-extensions-mediascanner = "${libdir}/enigma2/python/Plugins/Extensions/MediaScanner"
+FILES:enigma2-plugin-extensions-hdscutlisteditor = "${libdir}/enigma2/python/Plugins/Extensions/HdsCutListEditor"
+RDEPENDS:enigma2-plugin-extensions-mediascanner = "${PN}"
+RDEPENDS:enigma2-plugin-extensions-hdscutlisteditor = "${PN}"
+SUMMARY:enigma2-plugin-extensions-mediascanner = "MediaScanner"
+DESCRIPTION:enigma2-plugin-extensions-mediascanner = "Automatic media actions for connected storage. Optional plugin supplied with the image."
+SUMMARY:enigma2-plugin-extensions-hdscutlisteditor = "Recording cut editor"
+DESCRIPTION:enigma2-plugin-extensions-hdscutlisteditor = "Edit recording markers and cuts. Optional plugin supplied with the image."
+RRECOMMENDS:${PN} += "enigma2-plugin-extensions-mediascanner enigma2-plugin-extensions-hdscutlisteditor"
+
+# The extended DiSEqC test is optional; tuner configuration and normal scanning remain in the core.
+FILES:enigma2-plugin-systemplugins-diseqctester = "${libdir}/enigma2/python/Plugins/SystemPlugins/DiseqcTester"
+RDEPENDS:enigma2-plugin-systemplugins-diseqctester = "${PN}"
+SUMMARY:enigma2-plugin-systemplugins-diseqctester = "Extended DiSEqC test"
+RRECOMMENDS:${PN} += "enigma2-plugin-systemplugins-diseqctester"
+do_install:append() {
+    install -d ${D}${datadir}/hdsatelit
+    git -C ${S} rev-parse HEAD > ${D}${datadir}/hdsatelit/enigma-source
+}
+FILES:${PN} += "${datadir}/hdsatelit/enigma-source"

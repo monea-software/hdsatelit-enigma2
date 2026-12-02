@@ -1,6 +1,6 @@
 /*
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
- * SPDX-License-Identifier: GPL-2.0-only
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * hdsdtsac3: element GStreamer care primeste sunet DTS (audio/x-dts, cadre intregi, de la dcaparse) si da AC3
  * (audio/x-ac3, cadre intregi) pentru iesirea digitala a receptorului (HDMI sau optica), cand televizorul sau

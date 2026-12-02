@@ -11,7 +11,7 @@
 #     nevazuta in standby din Components/HdsMemorieDriver.py).
 # Paznicul placii (60 s) si oprirea la un blocaj de nucleu raman mereu pornite. In timpul unei scanari, al citirii
 # pistelor sau al unei rotiri de antena paznicul asteapta (semnul „ocupat”).
-# Aceleasi setari si aceeasi stare in interfata web: /paznic (HdsWebControl/paznic_web.py).
+# Aceleasi setari si aceeasi stare in interfata web: /watchdog (HdsWebControl/paznic_web.py).
 
 import time
 

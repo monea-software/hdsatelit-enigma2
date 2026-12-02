@@ -1,0 +1,24 @@
+Constructia foloseste un singur Makefile generat la radacina.
+
+Makefile.am include build/root.mk si fragmentele Makefile.am ale directoarelor.
+Aceste fragmente nu sunt configurate separat. Nu se adauga SUBDIRS sau comenzi
+make -C pentru construirea unei biblioteci ori pentru instalarea Python.
+
+Fisierele unei componente se adauga in lista existenta cu numele prefixat,
+de exemplu hds_lib_python_Components_install_PYTHON. Caile surselor pornesc de
+la radacina proiectului, iar directorul destinatiei ramane cel al componentei.
+Pentru fisierele instalate in subdirectoare se folosesc grupurile separate cu
+propriul ...dir. Automake face instalarea si compilarea Python obisnuite.
+
+Bibliotecile si executabilele au tinta cu calea completa si variabilele
+canonice Automake corespunzatoare. CPPFLAGS ale tintei pastreaza directoarele
+locale ale sursei si constructiei, ca fisierele generate sa mearga si atunci
+cand configure ruleaza din alt director. SWIG, actionids.h, version.h si
+fisierele po au reguli explicite, fara dependenta de directorul curent.
+
+Proba migrarii: compilari native complete in sursa si in director separat,
+smoke nativ reusit, 4517 fisiere instalate in ambele variante, aceleasi date,
+surse Python, antete si legaturi. Antetul actionids.h difera numai prin calea
+din comentarii. Nu se compara octetii ELF/ar ori pyc intre directoare diferite.
+Trei treceri fara modificari: 92 intrari in directoare inainte, una dupa;
+mediana pe PC de proba 1.071 s inainte si 0.527 s dupa. Nu este o masurare DVB.

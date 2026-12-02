@@ -383,7 +383,18 @@ class EcranPrincipal(Screen):
         jurnal.noteaza(self.profil.eticheta, 'actualizare: %s %s' % (ok, mesaj))
         if ok:
             self.ctrl.lista(forteaza=True)
-            r = self.ctrl.reface_buchete()
+            if self.ctrl.reface_in_fundal(self._lista_refacuta) is False:
+                self._lista_refacuta(False, None)
+            return
+        else:
+            self['stare'].setText(text_actualizare_esuata())
+        self.umple()
+
+    @_pazit
+    def _lista_refacuta(self, ok, r):
+        if getattr(self, '_inchis', False):
+            return
+        if ok:
             self['stare'].setText(_('Lista actualizata. Intrari in buchet: %d.') % r.get('intrari', 0))
         else:
             self['stare'].setText(text_actualizare_esuata())

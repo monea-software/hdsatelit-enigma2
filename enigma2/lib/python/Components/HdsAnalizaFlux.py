@@ -1263,6 +1263,9 @@ def _monoton():
 # ---------------------------------------------------------------- sursa: Linux DVB (linux/dvb/dmx.h)
 
 DMX_STOP = 0x6F2A                  # _IO('o', 42)
+DMX_START = 0x6F29
+DMX_ADD_PID = 0x40026F33           # _IOW('o', 51, __u16), HiSilicon ARM
+DMX_REMOVE_PID = 0x40026F34
 DMX_SET_FILTER = 0x403C6F2B        # _IOW('o', 43, struct dmx_sct_filter_params), 60 de octeti
 DMX_SET_PES_FILTER = 0x40146F2C    # _IOW('o', 44, struct dmx_pes_filter_params), 20 de octeti
 DMX_SET_BUFFER_SIZE = 0x6F2D       # _IO('o', 45)
@@ -1273,6 +1276,52 @@ DMX_OUT_TAP = 1
 DMX_PES_OTHER = 20
 FILTRU_SECTIUNE = struct.Struct("@H16s16s16sII")
 FILTRU_PES = struct.Struct("=H2xIIII")
+
+
+def numara_ts(buf, rez):
+	"""Numara numai pachetele TS complete; intoarce coada pentru citirea urmatoare."""
+	i = 0
+	while i + 188 <= len(buf):
+		if buf[i] != 0x47:
+			rez['erori'] += 1
+			i += 1
+			continue
+		pid = ((buf[i + 1] & 31) << 8) | buf[i + 2]
+		if buf[i + 1] & 0x80:
+			rez['erori'] += 1
+		elif pid in rez['pachete']:
+			rez['pachete'][pid] += 1
+		i += 188
+	return buf[i:]
+
+
+T_PID_LIPSA = N_("Tabelele canalului sosesc, dar PID-urile audio/video din PMT nu livrează pachete la ieșirea demultiplexorului. Verific fluxul primit și filtrarea tunerului.")
+T_VIDEO_LIPSA = N_("Tabelele canalului sosesc, dar PID-ul video din PMT nu livrează pachete la ieșirea demultiplexorului. Verific fluxul primit și filtrarea tunerului.")
+T_PID_PREZENT = N_("Pachetele video sosesc la demultiplexor. Dacă imaginea lipsește, verific accesul la canal, formatul video și decodarea.")
+T_PID_NEMASURAT = N_("Prezența pachetelor TS nu a fost verificată. Un debit PES nul nu dovedește că PID-urile lipsesc din flux.")
+
+
+def diagnostic_pid(d, p):
+	"""Zero e concludent numai intr-un grup TS valid, cu PAT si PMT primite in aceeasi fereastra."""
+	g = d.get('grup_ts') or {}
+	pmt = d.get('pmt') or {}
+	pachete = g.get('pachete') or {}
+	video = [x['pid'] for x in pmt.get('piste', []) if x['fel_pes'] == 'video']
+	av = [x['pid'] for x in pmt.get('piste', []) if x['fel_pes'] in ('video', 'audio')]
+	if not av:
+		return None
+	valid = (g.get('incheiata') and g.get('durata', 0) >= 1.0 and not g.get('erori') and
+		pachete.get(0, 0) > 0 and pachete.get(p.get('pmt_pid'), 0) > 0 and
+		all(pid in pachete for pid in av))
+	stare, text = 'nemasurat', T_PID_NEMASURAT
+	if valid and av and all(pachete[pid] == 0 for pid in av):
+		stare, text = 'pid_lipsa', T_PID_LIPSA
+	elif valid and video and all(pachete[pid] == 0 for pid in video):
+		stare, text = 'video_lipsa', T_VIDEO_LIPSA
+	elif valid and any(pachete[pid] > 0 for pid in video):
+		stare, text = 'video_prezent', T_PID_PREZENT
+	return {'stare': stare, 'text': _t(text), 'durata': g.get('durata'),
+		'pachete': [{'pid': pid, 'numar': n} for pid, n in sorted(pachete.items())]}
 
 
 def structura_sectiune(pid, tid=None, ext=None, crc=False):
@@ -1298,6 +1347,8 @@ class SursaDemux(object):
 
 	def __init__(self, demux, adaptor=ADAPTOR, os_=None, fcntl_=None, select_=None):
 		self.cale = DEMUX % (adaptor, demux)
+		self.demux = demux
+		self.adaptor = adaptor
 		self.os = os_ or os
 		if fcntl_ is None:
 			import fcntl as fcntl_
@@ -1324,6 +1375,50 @@ class SursaDemux(object):
 
 	def pes(self, pid, tampon=TAMPON_MASURA):
 		return self._deschide(tampon, structura_pes(pid), DMX_SET_PES_FILTER)
+
+	def masura_grup(self, pids, secunde, oprit, ceas):
+		"""TS brut pe HiSilicon: PID 0 deschide grupul, celelalte se adauga aceluiasi fd.
+		Fara paza existenta nu deschidem recorderul: ultimul filtru ar pierde tamponul driverului.
+		Nu folosim un filtru TS separat pe fiecare PID, care ar raporta fals zero pe acest driver."""
+		if self.adaptor != 0 or self.demux not in (0, 1):
+			return None
+		try:
+			with open('/proc/msp/demux_chan') as f:
+				paza = any(len(c) >= 4 and c[0] == str(self.demux) and
+					c[2].lower() in ('0xf', '0x000f') and c[3] == 'PST' for c in (r.split() for r in f))
+		except OSError:
+			return None
+		if not paza or oprit.is_set():
+			return None
+		fd = self._deschide(TAMPON_MASURA,
+			FILTRU_PES.pack(0, DMX_IN_FRONTEND, 3, DMX_PES_OTHER, 0), DMX_SET_PES_FILTER)
+		adaugate, rest = [], b''
+		rez = {'pachete': dict((p, 0) for p in pids), 'erori': 0, 'durata': 0.0, 'incheiata': False}
+		try:
+			self.fcntl.ioctl(fd, DMX_START)
+			for pid in sorted(set(pids) - {0}):
+				self.fcntl.ioctl(fd, DMX_ADD_PID, struct.pack('H', pid))
+				adaugate.append(pid)
+			t0 = ceas()
+			while not oprit.is_set() and ceas() - t0 < secunde:
+				if not self.asteapta([fd], POLL_MS):
+					continue
+				buf = self.citeste(fd)
+				if buf == b'':
+					rez['erori'] += 1
+				if not buf:
+					continue
+				rest = numara_ts(rest + buf, rez)
+			rez['durata'] = ceas() - t0
+			rez['incheiata'] = not oprit.is_set()
+		finally:
+			for pid in reversed(adaugate):
+				try:
+					self.fcntl.ioctl(fd, DMX_REMOVE_PID, struct.pack('H', pid))
+				except OSError:
+					pass
+			self.inchide(fd)
+		return rez
 
 	def asteapta(self, fds, ms):
 		if not fds:
@@ -1555,7 +1650,19 @@ class Analiza(object):
 
 	def ruleaza(self):
 		try:
+			inceput = self.ceas()
 			self._ruleaza()
+			pmt = self.date.get('pmt')
+			masoara = getattr(self.sursa, 'masura_grup', None)
+			ramas = TOTAL_S - (self.ceas() - inceput)
+			if pmt and masoara and ramas >= 1.0 and not self.oprit.is_set():
+				pids = [0, self.p.get('pmt_pid')]
+				pids += [p['pid'] for p in pmt['piste'][:MAX_PISTE] if p['fel_pes'] in ('video', 'audio')]
+				if all(isinstance(pid, int) and 0 <= pid < 8192 for pid in pids):
+					try:
+						self.date['grup_ts'] = masoara(pids, min(MASURA_S, ramas), self.oprit, self.ceas)
+					except Exception as e:
+						print('[HdsAnalizaFlux] masura TS indisponibila: %s' % type(e).__name__)
 		except Exception as e:
 			self.date["eroare"] = "%s: %s" % (type(e).__name__, e)
 			print("[HdsAnalizaFlux] %s" % self.date["eroare"])
@@ -1978,6 +2085,7 @@ def construieste(d, p, frecventa=(None, None), oprita=False):
 			"tip": serviciu.get("tip") if serviciu.get("tip") is not None else p.get("tip_serviciu")},
 		"feluri": feluri,
 		"piste": piste,
+		"diagnostic_pid": diagnostic_pid(d, p),
 		"debit_serviciu": debit_total if debit_stiut else None,
 		"debit_frecventa": frecventa[0],
 		"erori_ts": frecventa[1],
@@ -2078,6 +2186,8 @@ def sectiuni_text(rez):
 		return []
 	sect = []
 	scurt = []
+	if (rez.get('diagnostic_pid') or {}).get('text'):
+		scurt.append(rez['diagnostic_pid']['text'])
 	if rez.get("feluri"):
 		scurt.append(_t(T_CE_TRIMITE) % text_feluri(rez, 8))
 	sv = rez.get("serviciu") or {}
@@ -2350,4 +2460,5 @@ def pentru_verdict(sref):
 	for v in rez.get("video_necunoscut") or []:
 		codec = _t(T_PISTA_VIDEO) % (text_pid(v["pid"]), u"%s (stream_type 0x%02X)" % (v["codec"], v["stream_type"]))
 		break
-	return {"stare": s["stare"], "feluri": text_feluri(rez, 2) if rez else u"", "codec": codec}
+	return {"stare": s["stare"], "feluri": text_feluri(rez, 2) if rez else u"", "codec": codec,
+		"diagnostic_pid": rez.get('diagnostic_pid')}

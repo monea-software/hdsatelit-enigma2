@@ -9,6 +9,35 @@ extern "C" void eConsoleInit(void);
 extern void bsodFatal(const char *component);
 extern std::string bsodLogBuffer();
 
+static void hdsPrintPythonError()
+{
+	PyObject *kind = 0, *value = 0, *trace = 0;
+	PyErr_Fetch(&kind, &value, &trace);
+	if (!kind)
+		return;
+	PyErr_NormalizeException(&kind, &value, &trace);
+	PyObject *module = PyImport_ImportModule("Tools.RedirectOutput");
+	PyObject *writer = module ? PyObject_GetAttrString(module, "printException") : 0;
+	PyObject *result = writer ? PyObject_CallFunctionObjArgs(writer, kind, value ? value : Py_None,
+		trace ? trace : Py_None, NULL) : 0;
+	if (!result)
+	{
+		PyErr_Clear();
+		PyObject *text = PyObject_Str(value ? value : kind);
+		const char *message = text ? PyUnicode_AsUTF8(text) : 0;
+		ePythonOutput(message ? message : "Python exception (traceback formatter unavailable)");
+		ePythonOutput("\n");
+		Py_XDECREF(text);
+	}
+	Py_XDECREF(result);
+	Py_XDECREF(writer);
+	Py_XDECREF(module);
+	PyErr_Clear();
+	PyErr_Restore(kind, value, trace);
+	/* Preserve the existing interpreter hook and last-exception behaviour as well. */
+	PyErr_Print();
+}
+
 #define SKIP_PART2
 #include <lib/python/python.h>
 #undef SKIP_PART2
@@ -189,13 +218,13 @@ int ePython::execute(const std::string &pythonfile, const std::string &funcname)
 	Py_DECREF(pFunc);
 	if (!pValue)
 	{
-		PyErr_Print();
+		hdsPrintPythonError();
 		return 1;
 	}
 	long value = PyLong_AsLong(pValue);
 	if (PyErr_Occurred())
 	{
-		PyErr_Print();
+		hdsPrintPythonError();
 		Py_DECREF(pValue);
 		return 1;
 	}
@@ -215,7 +244,7 @@ static std::string hdsPythonText(ePyObject object)
 	const char *text = str ? PyUnicode_AsUTF8(str) : NULL;
 	std::string result = text ? text : "?";
 	if (PyErr_Occurred())
-		PyErr_Print();
+		hdsPrintPythonError();
 	if (str)
 		Py_DECREF(str);
 	return result;
@@ -266,7 +295,7 @@ static std::string hdsPluginExtern(ePyObject pFunc, ePyObject pArgs)
 	if (PyErr_Occurred())
 	{
 		eDebug("[ePython] Components.HdsPluginExtern did not decide, the error is handled as before:");
-		PyErr_Print();
+		hdsPrintPythonError();
 		name.clear();
 	}
 	if (result)
@@ -300,7 +329,7 @@ int ePython::call(ePyObject pFunc, ePyObject pArgs)
 			{
 				res = PyLong_AsLong(pValue);
 				if (PyErr_Occurred())
-					PyErr_Print();
+					hdsPrintPythonError();
 			}
 			else
 				res = 0;
@@ -308,7 +337,7 @@ int ePython::call(ePyObject pFunc, ePyObject pArgs)
 		} else
 		{
 			std::string plugin = hdsPluginExtern(pFunc, pArgs);
-		 	PyErr_Print();
+			hdsPrintPythonError();
 			std::string funcText = hdsPythonText(pFunc);
 			std::string argText = hdsPythonText(pArgs);
 			eDebug("(PyObject_CallObject(%s,%s) failed)",
@@ -337,6 +366,6 @@ ePyObject ePython::resolve(const std::string &pythonfile, const std::string &fun
 		Py_DECREF(pModule);
 	}
 	if (PyErr_Occurred())
-		PyErr_Print();
+		hdsPrintPythonError();
 	return pFunc;
 }

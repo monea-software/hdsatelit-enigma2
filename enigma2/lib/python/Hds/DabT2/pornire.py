@@ -311,6 +311,7 @@ class Controlor(object):
         self._timer_paza = None
         self._paza_abateri = 0
         self._la_invatat = None
+        self._scriere_invatare = None
         self._ref_inainte = None
         self._invata_prin_8001 = False   # invatarea curenta trece prin 8001 (repunerea asteapta eliberarea)
         self._lista = None
@@ -569,7 +570,7 @@ class Controlor(object):
         # lamedb.hds-tmp pot lasa lamedb trunchiat
         return _sub_zavor(self._reface_buchete)
 
-    def reface_in_fundal(self):
+    def reface_in_fundal(self, la_gata=None):
         """Dupa o lista noua (descarcarea zilnica): lista citita din nou, buchetul si purtatorii scrisi in fundal, sub
         zavorul scrierilor; reincarcarile enigma2 vin in firul principal (_servicii_scrise), numai daca s-a schimbat
         ceva."""
@@ -577,12 +578,20 @@ class Controlor(object):
         active = self.feeduri_active()
 
         def scrie():
-            rez = {'buchete': bool(buchete.reface(self.profil, lista, reincarca=False).get('schimbat'))}
+            rez = buchete.reface(self.profil, lista, reincarca=False)
             from . import lamedb
-            rez['lamedb'] = bool(lamedb.actualizeaza(lista, reincarca=False, active=active,
-                                                     tip=self.profil.tip).get('schimbat'))
+            rez['lamedb'] = lamedb.actualizeaza(lista, reincarca=False, active=active, tip=self.profil.tip)
             return rez
-        self.fundal_disc.lanseaza(_sub_zavor, self._servicii_scrise, scrie)
+
+        def gata(ok, rez):
+            if ok:
+                self._servicii_scrise(True, {'buchete': bool(rez.get('schimbat')),
+                                            'lamedb': bool((rez.get('lamedb') or {}).get('schimbat'))})
+            else:
+                self._servicii_scrise(False, rez)
+            if la_gata is not None:
+                la_gata(ok, rez)
+        return self.fundal_disc.lanseaza(_sub_zavor, gata, scrie)
 
     def _reface_buchete(self):
         rez = buchete.reface(self.profil, self.lista())
@@ -1759,6 +1768,17 @@ class Controlor(object):
             return
         self._opreste_timer(self._timer_asteptare)
         self._releu_gata = True
+        if self.mod == 'invata':
+            if self._scriere_invatare is not None:
+                return
+            token = self._scriere_invatare = object()
+            def salvate(ok, numar):
+                if self._scriere_invatare is not token or self.mod != 'invata':
+                    return
+                self._scriere_invatare = None
+                self._invatare_gata(ok, numar if ok else _('Programele au fost citite, dar nu au putut fi salvate. Incearca din nou.'))
+            self._memoreaza_servicii(servicii, salvate)
+            return
         self._memoreaza_servicii(servicii)
         self._ascunde()
         self._web_gata()
@@ -1766,9 +1786,6 @@ class Controlor(object):
             self.stare = 'canta'
             self._scrie_receptie(fortat=True)
             self._porneste_paza()
-            return
-        if self.mod == 'invata':
-            self._invatare_gata(True, len(servicii))
             return
         self._porneste_playerul()
 
@@ -1968,7 +1985,7 @@ class Controlor(object):
                 # pornire, aceeasi fraza ca la cautare; canalul ramane pornit (cheia poate veni din modulul de acces).
                 self._criptat_spus = True
                 nume = self.feed.get('nume') or self.feed.get('id') if self.feed else ''
-                jurnal.noteaza(self.et, 'fluxul pornit e criptat si nu iese nimic: %s' % nume)
+                jurnal.noteaza_criptat(self.et, nume)
                 self._popup(_('Fluxul %s e criptat si nu se poate desface.') % nume)
             if self.stare == 'canta' and self.fundal.in_curs() == 0 and acum - self._stare_la >= PAZA_STARE_S:
                 self._stare_la = acum
@@ -2215,26 +2232,40 @@ class Controlor(object):
             return
         self._memoreaza_servicii(servicii)
 
-    def _memoreaza_servicii(self, servicii):
+    def _memoreaza_servicii(self, servicii, dupa_salvare=None):
         """Serviciile invatate, buchetul si purtatorii se scriu in fundal; reincarcarile enigma2 vin in firul
         principal, doar daca s-a schimbat ceva."""
         try:
             fid = buchete._curata_id(self.feed.get('id'))
-            self._servicii_cache[fid] = list(servicii)[:500]
-            self.fundal_disc.lanseaza(_sub_zavor, self._servicii_scrise, self._scrie_servicii, fid, servicii,
-                                      self.lista(),
-                                      self.feeduri_active() | set([fid]))
+            def scrise(ok, rez):
+                self._servicii_scrise(ok, rez)
+                if ok:
+                    self._servicii_cache[fid] = buchete._servicii_curate(self.profil, servicii)[:500]
+                if dupa_salvare:
+                    dupa_salvare(ok and bool(rez.get('servicii')) if ok else False,
+                                  rez.get('servicii', 0) if ok else 0)
+            if not self.fundal_disc.lanseaza(_sub_zavor, scrise, self._scrie_servicii, fid, servicii,
+                                            self.lista(), self.feeduri_active() | set([fid])):
+                if dupa_salvare:
+                    dupa_salvare(False, 0)
         except Exception:
             jurnal.eroare(self.et, 'memorarea serviciilor')
+            if dupa_salvare:
+                dupa_salvare(False, 0)
 
     def _scrie_servicii(self, fid, servicii, lista, active):
         """In firul de fundal: doar fisiere, nimic din enigma2."""
-        rez = {'buchete': False, 'lamedb': False}
-        if buchete.salveaza_servicii(self.profil, fid, servicii):
-            rez['buchete'] = bool(buchete.reface(self.profil, lista, reincarca=False).get('schimbat'))
-            from . import lamedb
-            rez['lamedb'] = bool(lamedb.actualizeaza(lista, reincarca=False, active=active,
-                                                     tip=self.profil.tip).get('schimbat'))
+        rez = {'buchete': False, 'lamedb': False, 'servicii': 0}
+        buchete.salveaza_servicii(self.profil, fid, servicii)
+        memorate = (buchete.citeste_servicii(self.profil).get(fid) or {}).get('servicii') or []
+        curate = buchete._servicii_curate(self.profil, servicii)
+        if not curate or memorate != curate:
+            raise IOError('serviciile citite nu sunt confirmate pe disc')
+        rez['servicii'] = len(memorate)
+        rez['buchete'] = bool(buchete.reface(self.profil, lista, reincarca=False).get('schimbat'))
+        from . import lamedb
+        rez['lamedb'] = bool(lamedb.actualizeaza(lista, reincarca=False, active=active,
+                                                 tip=self.profil.tip).get('schimbat'))
         return rez
 
     def _servicii_scrise(self, ok, rez):
@@ -2338,6 +2369,7 @@ class Controlor(object):
         self.rotire = False           # randul de stare (TV, /dabt2, bataia) nu mai spune ca antena se roteste
         self.stare = 'oprit'
         self.mod = None
+        self._scriere_invatare = None
         self.feed = None
         self.tp = None
         self._playref = None

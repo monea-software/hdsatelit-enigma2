@@ -8,7 +8,7 @@
 #   - HdsAparateReteaScreen: "Ce aparate sunt in retea" (Components/HdsAparateRetea.py): numele, adresa, producatorul si
 #     adresa fizica a fiecarui aparat; Galben: ordinea dupa adresa sau dupa nume; OK: pagina web a aparatului in
 #     navigatorul receptorului (http://adresa/, sau https:// cand numai acolo raspunde; HdsAparateRetea.adresa_web).
-# Aceleasi date in interfata web: HdsWebControl/unelte_retea_web.py (/wifi-canale, /aparate-retea).
+# Aceleasi date in interfata web: HdsWebControl/unelte_retea_web.py (/wifi-channels, /network-devices).
 # Designul: ecranul Stitch "Ce aparate sunt in retea" (proiectul HD Satelit, sistemul HD Satelit Control) si culorile
 # aceluiasi sistem pentru grafic. Skinul e in cod, cu resolution="1920,1080" (merge in orice skin). Cardurile (eLabel)
 # se fac dupa widgeturile cu nume, deci widgeturile au zPosition="1", ca sa nu fie acoperite.
@@ -192,7 +192,6 @@ class HdsWifiCanaleScreen(Screen):
 		if not self.toate:
 			self._grafic(True)
 		sub = _("Rețele găsite pe 2,4 GHz: %d") % rez["numar"]
-		sub += " · " + _("placa Wi-Fi a receptorului recepționează numai 2,4 GHz")
 		self["subtitlu"].setText(sub)
 		for c in rez["canale"]:
 			i = c["canal"]

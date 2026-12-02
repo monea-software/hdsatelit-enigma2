@@ -1,198 +1,155 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Addons/ColorButtonsSequence.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor raman neschimbate. Adus in imaginea HD Satelit (lotul TOT, 12.11.2026):
-# addon-urile de tema (atributul addon= din skin), folosite de temele scrise pentru imaginile OE-Alliance.
-from enigma import BT_ALIGN_CENTER, BT_SCALE, RT_BLEND, RT_HALIGN_CENTER, RT_HALIGN_LEFT, RT_VALIGN_CENTER, eListbox, eListboxPythonMultiContent, eSize, gFont, getDesktop
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Taste colorate din textul real, randate cu primitivele native ale imaginii."""
+from math import sqrt
+from Components.Addons.ButtonSequence import ButtonSequence
+from Components.MultiContent import MultiContentEntryText, MultiContentEntryPixmapAlphaBlend
+from Components.Addons.GUIAddon import OR_HORIZONTAL, OR_VERTICAL, OR_GRID
+from enigma import BT_SCALE, eListbox, eSize, gFont, getDesktop, RT_BLEND, RT_HALIGN_LEFT, RT_HALIGN_CENTER, RT_VALIGN_CENTER
 
-from skin import applySkinFactor, parseColor, parseFont
-from Components.Label import Label
-from Components.MultiContent import MultiContentEntryPixmapAlphaBlend, MultiContentEntryText
-from Components.Addons.GUIAddon import GUIAddon
-from Tools.Directories import SCOPE_GUISKIN, resolveFilename
-from Tools.LoadPixmap import LoadPixmap
+_COLORS = {'key_red': 0xc62828, 'key_green': 0x287d32, 'key_yellow': 0xd29c00, 'key_blue': 0x205bbb}
 
 
-class ColorButtonsSequence(GUIAddon):
-	def __init__(self):
-		GUIAddon.__init__(self)
-		self.foreColor = None
-		self.font = gFont("Regular", 18)
-		self.l = eListboxPythonMultiContent()  # noqa: E741
-		self.l.setBuildFunc(self.buildEntry)
-		self.l.setItemHeight(35)
-		self.l.setItemWidth(35)
-		self.spacingButtons = applySkinFactor(40)
-		self.spacingPixmapText = applySkinFactor(10)
-		self.layoutStyle = "fixed"
-		self.colorIndicatorStyle = "pixmap"
-		self.orientations = {"orHorizontal": eListbox.orHorizontal, "orVertical": eListbox.orVertical}
-		self.orientation = eListbox.orHorizontal
-		self.renderType = "ImageTextRight"  # Currently supported are ImageTextRight, ImageTextOver and ColorTextOver
-		self.alignment = "left"
-		self.cornerRadius = 0
-		self.pixmaps = {}
-		self.colors = {}
-		self.textRenderer = Label()
+def _text(source):
+    value = source if isinstance(source, str) else getattr(source, 'text', '')
+    if isinstance(value, bytes):
+        return value.decode('utf-8', 'replace')
+    return str(value) if value is not None else ''
 
-	def onContainerShown(self):
-		for x, val in self.sources.items():
-			if self.constructColorButtonSequence not in val.onChanged:
-				val.onChanged.append(self.constructColorButtonSequence)
-		self.textRenderer.GUIcreate(self.relatedScreen.instance)
-		self.l.setItemHeight(self.instance.size().height())
-		self.l.setItemWidth(self.instance.size().width())
-		self.constructColorButtonSequence()
 
-	GUI_WIDGET = eListbox
+class ColorButtonsSequence(ButtonSequence):
+    def __init__(self):
+        ButtonSequence.__init__(self)
+        self.font = gFont('Regular', 20)
+        self.foreColor = 0xffffff
+        self.colors = {}
+        self.spacingButtons = 40
+        self.spacingPixmapText = 10
+        self.layoutStyle = 'fluid'
+        self.renderType = 'ImageTextRight'
+        self.cornerRadius = 0
+        self.colorIndicatorStyle = 'pixmap'
+        self.sequence = {}
 
-	def updateAddon(self, sequence):
-		lList = []
-		lList.append((sequence,))
-		self.l.setList(lList)
+    def onContainerShown(self):
+        self.constructColorButtonSequence()
 
-	def buildEntry(self, sequence):
-		res = [None]
-		if len(sequence) == 0:
-			return res
-		width = self.instance.size().width()
-		height = self.instance.size().height()
-		xPos = width if self.alignment == "right" else 0
-		yPos = 0
-		minSectorWidth = width // 4
+    def constructColorButtonSequence(self):
+        self.updateAddon({key: source for key, source in self.sources.items() if getattr(source, 'visible', True)})
 
-		pic = None
-		pixdWidth = 0
+    def updateAddon(self, sequence):
+        self.sequence = dict(sequence)
+        self._setContent(self.buildEntry(self.sequence))
 
-		for x, val in sequence.items():
-			textColor = self.foreColor
-			buttonBgColor = self.foreColor
+    def getDesktopWith(self):
+        return getDesktop(0).size().width()
 
-			if x in self.colors:
-				if self.renderType == "ImageTextRight":
-					textColor = parseColor(self.colors[x]).argb()
-				else:
-					buttonBgColor = parseColor(self.colors[x]).argb()
+    def _calcTextWidth(self, text, font=None, size=None):
+        font = font or self.font
+        if self.instance is not None:
+            from Tools.TextBoundary import getTextBoundarySize
+            return getTextBoundarySize(self.instance, font, size or eSize(max(1, self.getDesktopWith()), 0), text).width()
+        return len(text) * max(1, int(font.pointSize)) * 3 // 5
 
-			if self.renderType != "ImageTextOver" and x in self.pixmaps:
-				pic = LoadPixmap(resolveFilename(SCOPE_GUISKIN, self.pixmaps[x]))
-				if pic:
-					pixdSize = pic.size()
-					pixdWidth = pixdSize.width()
-					picXPos = (xPos - pixdWidth) if self.alignment == "right" else xPos
-					res.append(MultiContentEntryPixmapAlphaBlend(
-						pos=(picXPos, yPos),
-						size=(pixdWidth, height),
-						png=pic,
-						backcolor=None, backcolor_sel=None, flags=BT_ALIGN_CENTER))
-					if self.alignment == "right":
-						xPos -= pixdWidth + self.spacingPixmapText
-					else:
-						xPos += pixdWidth + self.spacingPixmapText
-			if hasattr(val, "text"):
-				buttonText = val.text
-			else:
-				buttonText = ""
+    def _available(self, key, source):
+        return bool(_text(source)) or bool(getattr(source, 'boolean', False))
 
-			if buttonText:
-				textWidth = self._calcTextWidth(buttonText, font=self.font, size=eSize(self.getDesktopWith() // 3, 0))
-			else:
-				textWidth = 0
-			if self.layoutStyle != "fluid":
-				if textWidth < (minSectorWidth - self.spacingButtons - (self.spacingPixmapText if pic else 0) - pixdWidth):
-					textWidth = minSectorWidth - self.spacingButtons - (self.spacingPixmapText if pic else 0) - pixdWidth
-			if buttonText:
-				textFlags = RT_HALIGN_LEFT | RT_VALIGN_CENTER
-				textPaddings = 0
-				backColor = None
-				if self.renderType in ["ColorTextOver", "ImageTextOver"]:
-					textFlags = RT_HALIGN_CENTER | RT_VALIGN_CENTER
-					textPaddings = self.spacingPixmapText
-					backColor = buttonBgColor
+    def _rounded(self, x, y, w, h, color):
+        radius = min(max(0, self.cornerRadius), w // 2, h // 2)
+        rows = []
+        def rectangle(px, py, pw, ph):
+            if pw > 0 and ph > 0:
+                rows.append(MultiContentEntryText(pos=(px, py), size=(pw, ph), text='', backcolor=color))
+        if radius == 0:
+            rectangle(x, y, w, h)
+        else:
+            rectangle(x, y + radius, w, h - radius * 2)
+            for row in range(radius):
+                inset = radius - int(sqrt(max(0, radius * radius - (radius - row - 0.5) ** 2)))
+                rectangle(x + inset, y + row, w - inset * 2, 1)
+                rectangle(x + inset, y + h - row - 1, w - inset * 2, 1)
+        return rows
 
-				if self.renderType == "ImageTextOver":
-					textFlags = textFlags | RT_BLEND
-					if x in self.pixmaps:
-						pic = LoadPixmap(resolveFilename(SCOPE_GUISKIN, self.pixmaps[x]))
-						if pic:
-							res.append(MultiContentEntryPixmapAlphaBlend(
-								pos=(xPos, yPos),
-								size=(textWidth + textPaddings * 2, height),
-								png=pic,
-								backcolor=0x000000, backcolor_sel=None, flags=BT_SCALE, cornerRadius=self.cornerRadius))
-						res.append(MultiContentEntryText(
-							pos=(xPos + textPaddings, yPos), size=(textWidth, height - 2),
-							font=0, flags=textFlags,
-							text=buttonText, color=textColor, color_sel=textColor))
-				else:
-					res.append(MultiContentEntryText(
-						pos=(xPos, yPos), size=(textWidth + textPaddings * 2, height - 2),
-						font=0, flags=textFlags,
-						text=buttonText, color=textColor, color_sel=textColor, backcolor=backColor, cornerRadius=self.cornerRadius))
+    def _cell(self, key, source, x, y, w, h):
+        text = _text(source)
+        pixmap = self.pixmaps.get(key)
+        color = self.colors.get(key, _COLORS.get(key, 0x444444))
+        entries = []
+        overlay = self.renderType in ('ColorTextOver', 'ImageTextOver')
+        if self.renderType == 'ColorTextOver':
+            entries += self._rounded(x, y, w, h, color)
+        text_x, text_w = x, w
+        if pixmap is not None and self.renderType != 'ColorTextOver':
+            size = pixmap.size()
+            if overlay:
+                px, py, pw, ph = x, y, w, h
+            else:
+                factor = min(1.0, h / max(1, size.height()), w / max(1, size.width()))
+                pw, ph = max(1, int(size.width() * factor)), max(1, int(size.height() * factor))
+                px, py = x, y + (h - ph) // 2
+                text_x = x + pw + (self.spacingPixmapText if text else 0)
+                text_w = max(0, w - (text_x - x))
+            entries.append(MultiContentEntryPixmapAlphaBlend(pos=(px, py), size=(pw, ph), png=pixmap, flags=BT_SCALE))
+        if text and text_w > 0:
+            entries.append(MultiContentEntryText(pos=(text_x, y), size=(text_w, h), font=0,
+                flags=RT_BLEND | RT_VALIGN_CENTER | (RT_HALIGN_CENTER if overlay else RT_HALIGN_LEFT),
+                text=text, color=self.foreColor if overlay else self.colors.get(key, self.foreColor)))
+        return entries
 
-				xPos += textWidth + textPaddings * 2 + self.spacingButtons
-			if xPos > width and self.layoutStyle != "fluid":
-				self.layoutStyle = "fluid"
-				return self.buildEntry(sequence)
+    def buildEntry(self, sequence):
+        return self._buildRegion(sequence, (0, 0) + self._dimensions())
 
-		return res
+    def _buildRegion(self, sequence, region, spacing=None, style=None):
+        self.l.setFont(0, self.font)
+        start_x, start_y, width, height = region
+        style = self.layoutStyle if style is None else style
+        vertical = self.orientation == OR_VERTICAL
+        active = [(key, source) for key, source in sequence.items() if self._available(key, source)]
+        if not active:
+            return []
+        items = list(sequence.items()) if style == 'fixed' else active
+        extent = height if vertical else width
+        gap = min(self.spacingButtons if spacing is None else spacing, extent // max(1, len(items)))
+        available = max(0, extent - gap * (len(items) - 1))
+        sizes = []
+        for key, source in items:
+            pixmap = self.pixmaps.get(key)
+            icon_width = pixmap.size().width() if pixmap is not None else 0
+            text = _text(source)
+            natural = max(1, int(self.font.pointSize) + 8) if vertical else self._calcTextWidth(text) + icon_width + (self.spacingPixmapText if icon_width and text else 0) + (16 if self.renderType != 'ImageTextRight' else 0)
+            sizes.append(max(1, natural))
+        if style in ('fixed', 'fluidfull') or sum(sizes) > available:
+            sizes = [available // len(items)] * len(items)
+        used = sum(sizes) + gap * (len(items) - 1)
+        offset = max(0, (extent - used) // 2 if self.alignment == 'center' else extent - used if self.alignment == 'right' else 0)
+        entries = []
+        for (key, source), size in zip(items, sizes):
+            if self._available(key, source) and size > 0:
+                entries += self._cell(key, source, start_x + (0 if vertical else offset), start_y + (offset if vertical else 0),
+                    width if vertical else size, size if vertical else height)
+            offset += size + gap
+        return entries
 
-	def postWidgetCreate(self, instance):
-		instance.setSelectionEnable(False)
-		instance.setContent(self.l)
-		instance.allowNativeKeys(False)
-
-	def constructColorButtonSequence(self):
-		sequence = {}
-		for x, val in self.sources.items():
-			if hasattr(val, "text") and val.text:
-				sequence[x] = val
-
-		self.updateAddon(sequence)
-
-	def applySkin(self, desktop, parent):
-		attribs = []
-		for (attrib, value) in self.skinAttributes[:]:
-			if attrib == "pixmaps":
-				self.pixmaps = {k: v for k, v in (item.split(':') for item in value.split(','))}
-			elif attrib == "spacing":
-				self.spacingButtons = self.parseScale(value)
-			elif attrib == "spacingPixmapText":
-				self.spacingPixmapText = self.parseScale(value)
-			elif attrib == "layoutStyle":
-				self.layoutStyle = value
-			elif attrib == "alignment":
-				self.alignment = value
-			elif attrib == "orientation":
-				self.orientation = self.orientations.get(value, self.orientations["orHorizontal"])
-				if self.orientation == eListbox.orHorizontal:
-					self.instance.setOrientation(eListbox.orVertical)
-					self.l.setOrientation(eListbox.orVertical)
-				else:
-					self.instance.setOrientation(eListbox.orHorizontal)
-					self.l.setOrientation(eListbox.orHorizontal)
-			elif attrib == "font":
-				self.font = parseFont(value, parent.scale)
-			elif attrib == "foregroundColor":
-				self.foreColor = parseColor(value).argb()
-			elif attrib == "textColors":
-				self.colors = {k: v for k, v in (item.split(':') for item in value.split(','))}
-			elif attrib == "buttonCornerRadius":
-				self.cornerRadius = self.parseScale(value)
-			elif attrib == "renderType":
-				self.renderType = value
-			else:
-				attribs.append((attrib, value))
-		self.skinAttributes = attribs
-		self.l.setFont(0, self.font)
-		return GUIAddon.applySkin(self, desktop, parent)
-
-	def _calcTextWidth(self, text, font=None, size=None):
-		if size:
-			self.textRenderer.instance.resize(size)
-		if font:
-			self.textRenderer.instance.setFont(font)
-		self.textRenderer.text = text
-		return self.textRenderer.instance.calculateSize().width()
-
-	def getDesktopWith(self):
-		return getDesktop(0).size().width()
+    def applySkin(self, desktop, parent):
+        from skin import parseFont, parseColor
+        remaining = []
+        for name, value in self.skinAttributes or []:
+            if name == 'font':
+                self.font = parseFont(value, parent.scale)
+            elif name == 'foregroundColor':
+                self.foreColor = parseColor(value).argb()
+            elif name == 'textColors':
+                self.colors = {}
+                for pair in value.split(','):
+                    key, sep, color = pair.partition(':')
+                    if sep:
+                        self.colors[key.strip()] = parseColor(color.strip()).argb()
+            elif name in ('spacing', 'spacingPixmapText', 'buttonCornerRadius'):
+                target = {'spacing': 'spacingButtons', 'spacingPixmapText': 'spacingPixmapText', 'buttonCornerRadius': 'cornerRadius'}[name]
+                setattr(self, target, max(0, self.parseScale(value)))
+            elif name in ('renderType', 'layoutStyle'):
+                setattr(self, name, value)
+            else:
+                remaining.append((name, value))
+        self.skinAttributes = remaining
+        return ButtonSequence.applySkin(self, desktop, parent)

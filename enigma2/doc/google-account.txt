@@ -1,0 +1,35 @@
+Google account support
+======================
+
+The native receiver and web page share one optional Google TV device flow.
+No account is contacted until the user requests linking or an account list.
+The image maintainer must enable YouTube Data API v3 and register an OAuth
+client of type "TVs and Limited Input devices" for the image's own project.
+No credentials from another application's project are included or accepted
+as defaults. Deploy the registered client_id and client_secret as JSON to
+/etc/enigma2/hds-youtube-oauth-client.json, readable only by the receiver owner.
+Without this file the receiver explains that linking is unavailable.
+
+Only youtube.readonly is requested. The displayed code is entered on Google's
+site on a separate device. Access and refresh tokens are stored separately in
+/etc/enigma2/hds-youtube-account.json using atomic replacement and mode 0600.
+Tokens are absent from status responses, playlist continuations and logs.
+Disconnect clears local authorization before attempting Google revocation.
+No account information is sent to an image-operated server.
+
+Subscriptions, owned playlists and playlist items use Google's Data API,
+including pagination. Their videos use the existing native playback path.
+Private video playback is not implemented. Google's Data API does not expose
+account watch history or Watch Later. The receiver's existing watch history
+continues to describe only playback on this receiver; it is not presented
+as the account's history.
+
+Primary protocol specifications:
+https://developers.google.com/identity/protocols/oauth2/limited-input-device
+https://developers.google.com/youtube/v3/docs/subscriptions/list
+https://developers.google.com/youtube/v3/docs/playlists/list
+https://developers.google.com/youtube/v3/docs/playlistItems/list
+
+Validation on a registered image-owned client and an authorized account is
+required before enabling this feature in a released image. Offline protocol
+tests do not establish Google acceptance or private playback support.

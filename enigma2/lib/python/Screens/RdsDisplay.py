@@ -173,7 +173,7 @@ class RassInteractive(Screen):
 			decoder.showRassInteractivePic(page, subpage)
 			page_diff = page - self.current_page
 			self.current_page = page
-			if page_diff:
+			if page_diff and self["Marker"].instance is not None:
 				current_pos = self["Marker"].getPosition()
 				y = current_pos[1]
 				y += page_diff * 25

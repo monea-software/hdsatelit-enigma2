@@ -44,6 +44,58 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <errno.h>
+#ifdef HAVE_HDS_DREAM_CADRU
+#include <lib/dvb/hdsdreamcadru.h>
+#include <lib/base/eenv.h>
+#include <fstream>
+#include <chrono>
+#include <thread>
+#include <poll.h>
+
+static void hdsInchideCadrul(int fd)
+{
+	static const std::vector<unsigned char> pachet = [] {
+		std::ifstream f(eEnv::resolve("${datadir}/enigma2/black.mvi"), std::ios::binary | std::ios::ate);
+		if (!f || f.tellg() < 8 || f.tellg() > 131072)
+			return std::vector<unsigned char>();
+		std::vector<unsigned char> cadru(static_cast<size_t>(f.tellg()));
+		f.seekg(0);
+		if (!f.read(reinterpret_cast<char *>(cadru.data()), cadru.size()))
+			return std::vector<unsigned char>();
+		return hdsdreamcadru::pachet(cadru);
+	}();
+	int flags = fcntl(fd, F_GETFL);
+	if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0)
+	{
+		eWarning("[HdsVideo] retained_frame flags failed (%m)");
+		return;
+	}
+	struct Operatii {
+		int fd;
+		bool comanda(unsigned long cod, int argument) { return ::ioctl(fd, cod, argument) == 0; }
+		bool scrie(const std::vector<unsigned char> &date) {
+			size_t poz = 0;
+			auto limita = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+			while (poz < date.size() && std::chrono::steady_clock::now() < limita) {
+				ssize_t n = ::write(fd, date.data() + poz, date.size() - poz);
+				if (n > 0) poz += n;
+				else if (n < 0 && errno == EINTR) continue;
+				else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+					pollfd gata = {fd, POLLOUT, 0};
+					::poll(&gata, 1, 10);
+				} else return false;
+			}
+			return poz == date.size();
+		}
+		void asteapta() { std::this_thread::sleep_for(std::chrono::milliseconds(150)); }
+	} op = {fd};
+	bool bun = hdsdreamcadru::inlocuieste(pachet, op);
+	if (fcntl(fd, F_SETFL, flags) < 0)
+		eWarning("[HdsVideo] retained_frame restore_flags failed (%m)");
+	if (!bun)
+		eWarning("[HdsVideo] retained_frame replacement failed");
+}
+#endif
 
 	/* these are quite new... */
 #ifndef AUDIO_GET_PTS
@@ -504,7 +556,13 @@ int eDVBVideo::setPid(int pid)
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
 	pes.output   = DMX_OUT_DECODER;
-	pes.pes_type = m_dev ? DMX_PES_VIDEO1 : DMX_PES_VIDEO0; /* FIXME */
+	pes.pes_type = m_dev ? DMX_PES_VIDEO1 : DMX_PES_VIDEO0;
+#if HAVE_DVB_API_VERSION >= 3
+	if (m_dev == 2)
+		pes.pes_type = DMX_PES_VIDEO2;
+	else if (m_dev == 3)
+		pes.pes_type = DMX_PES_VIDEO3;
+#endif
 	pes.flags    = 0;
 	eDebugNoNewLine("DMX_SET_PES_FILTER(0x%02x) - video - ", pid);
 	if (::ioctl(m_fd_demux, DMX_SET_PES_FILTER, &pes) < 0)
@@ -605,7 +663,13 @@ int eDVBVideo::startPid(int pid, int type)
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
 	pes.output   = DMX_OUT_DECODER;
-	pes.pes_type = m_dev ? DMX_PES_VIDEO1 : DMX_PES_VIDEO0; /* FIXME */
+	pes.pes_type = m_dev ? DMX_PES_VIDEO1 : DMX_PES_VIDEO0;
+#if HAVE_DVB_API_VERSION >= 3
+	if (m_dev == 2)
+		pes.pes_type = DMX_PES_VIDEO2;
+	else if (m_dev == 3)
+		pes.pes_type = DMX_PES_VIDEO3;
+#endif
 	pes.flags    = 0;
 	eDebugNoNewLine("DMX_SET_PES_FILTER(0x%02x) - video - ", pid);
 	if (::ioctl(m_fd_demux, DMX_SET_PES_FILTER, &pes) < 0)
@@ -649,6 +713,10 @@ void eDVBVideo::stop()
 		eDebug("failed (%m)");
 	else
 		eDebug("ok");
+#ifdef HAVE_HDS_DREAM_CADRU
+	if (m_fd >= 0 && m_dev == 0 && m_demux && m_demux->adapter == 0)
+		hdsInchideCadrul(m_fd);
+#endif
 #if HAVE_HISILICON_LIBREADER
 	if (m_hds_aspect_timer)
 		m_hds_aspect_timer->stop();
@@ -996,7 +1064,13 @@ int eDVBPCR::startPid(int pid)
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
 	pes.output   = DMX_OUT_DECODER;
-	pes.pes_type = m_dev ? DMX_PES_PCR1 : DMX_PES_PCR0; /* FIXME */
+	pes.pes_type = m_dev ? DMX_PES_PCR1 : DMX_PES_PCR0;
+#if HAVE_DVB_API_VERSION >= 3
+	if (m_dev == 2)
+		pes.pes_type = DMX_PES_PCR2;
+	else if (m_dev == 3)
+		pes.pes_type = DMX_PES_PCR3;
+#endif
 	pes.flags    = 0;
 	eDebugNoNewLine("DMX_SET_PES_FILTER(0x%02x) - pcr - ", pid);
 	if (::ioctl(m_fd_demux, DMX_SET_PES_FILTER, &pes) < 0)

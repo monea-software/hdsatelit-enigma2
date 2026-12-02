@@ -12,14 +12,14 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/copie-setari[?cauta=1]                 mediile, copiile, copia automata, lucrul in curs, ultimul rezultat
-#   POST /api/copie-setari-fa?mediu=<id>             face copia acum (pe firul ei)
-#   POST /api/copie-setari-pune?copie=<id>           cere punerea la loc si reporneste interfata
-#   POST /api/copie-setari-sterge?copie=<id>         sterge copia
-#   POST /api/copie-setari-automat?automat=oprita|zilnic&pastrate=<1-10>
-#   POST /api/copie-setari-module                    pune acum modulele de acces din copie care nu sunt instalate (Da-ul
+#   GET  /api/settings-backup[?cauta=1]                 mediile, copiile, copia automata, lucrul in curs, ultimul rezultat
+#   POST /api/settings-backup-execute?mediu=<id>             face copia acum (pe firul ei)
+#   POST /api/settings-backup-set?copie=<id>           cere punerea la loc si reporneste interfata
+#   POST /api/settings-backup-delete?copie=<id>         sterge copia
+#   POST /api/settings-backup-automatic?automat=oprita|zilnic&pastrate=<1-10>
+#   POST /api/settings-backup-modules                    pune acum modulele de acces din copie care nu sunt instalate (Da-ul
 #                                                    intrebarii de pe televizor, Components/HdsReinstalare.pune_modulele)
-#   GET  /copie-setari                               pagina
+#   GET  /settings-backup                               pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 si raspund pe loc; copia si cautarea merg pe firul lor, iar
 # pagina intreaba din nou. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (M).
@@ -75,7 +75,7 @@ def copie_publica(M, c):
 
 
 def stare(a, M=None):
-	"""GET /api/copie-setari: prima cerere (sau cauta=1) porneste cautarea; celelalte citesc starea comuna."""
+	"""GET /api/settings-backup: prima cerere (sau cauta=1) porneste cautarea; celelalte citesc starea comuna."""
 	M = _m(M)
 	st = M.stare()
 	schimbate = getattr(M, "medii_schimbate", lambda: False)()
@@ -230,7 +230,7 @@ def fa(a, M=None):
 
 
 def pune(a, sesiune, M=None):
-	"""POST /api/copie-setari-pune: cererea scrisa, apoi repornirea interfetei (ca din meniu); copia se pune la loc
+	"""POST /api/settings-backup-set: cererea scrisa, apoi repornirea interfetei (ca din meniu); copia se pune la loc
 	de enigma2.sh, inainte de pornirea interfetei."""
 	M = _m(M)
 	if sesiune is None:
@@ -268,7 +268,7 @@ def rute(baza, resource, M=None, sesiune=None):
 	e o functie care intoarce sesiunea enigma2 (plugin._sesiune se pune abia la pornirea sesiunii)."""
 
 	class StareResource(baza):
-		"""GET /api/copie-setari: numai citire (cautarea citeste mediile, nu scrie nimic)."""
+		"""GET /api/settings-backup: numai citire (cautarea citeste mediile, nu scrie nimic)."""
 
 		def render_GET(self, request):
 			try:
@@ -291,20 +291,20 @@ def rute(baza, resource, M=None, sesiune=None):
 		return Resursa()
 
 	class PaginaResource(resource.Resource):
-		"""GET /copie-setari: pagina „Copia setărilor”."""
+		"""GET /settings-backup: pagina „Copia setărilor”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"copie-setari": StareResource(),
-		b"copie-setari-fa": resursa(lambda a: fa(a, M)),
-		b"copie-setari-pune": resursa(lambda a: pune(a, sesiune() if sesiune else None, M)),
-		b"copie-setari-sterge": resursa(lambda a: sterge(a, M)),
-		b"copie-setari-automat": resursa(lambda a: automat(a, M)),
-		b"copie-setari-anuleaza": resursa(lambda a: anuleaza(a, M)),
-		b"copie-setari-module": resursa(lambda a: module(a, M)),
+		b"settings-backup": StareResource(),
+		b"settings-backup-execute": resursa(lambda a: fa(a, M)),
+		b"settings-backup-set": resursa(lambda a: pune(a, sesiune() if sesiune else None, M)),
+		b"settings-backup-delete": resursa(lambda a: sterge(a, M)),
+		b"settings-backup-automatic": resursa(lambda a: automat(a, M)),
+		b"settings-backup-cancel": resursa(lambda a: anuleaza(a, M)),
+		b"settings-backup-modules": resursa(lambda a: module(a, M)),
 	}
 	return api, PaginaResource()
 
@@ -472,7 +472,7 @@ function desenCopii(d){
       intrebare(r, x.intrebare_pune,
         "Da, pune la loc", function(){
           mesaj("mesaj-copii", "Se cere punerea la loc...");
-          cerere("/api/copie-setari-pune?copie=" + encodeURIComponent(x.id), "POST").then(function(d){
+          cerere("/api/settings-backup-set?copie=" + encodeURIComponent(x.id), "POST").then(function(d){
             mesaj("mesaj-copii", d.message, !d.result);
             if(d.result){ setTimeout(function(){ location.reload(); }, 20000); }
           }).catch(function(){ mesaj("mesaj-copii", "Receptorul nu răspunde.", true); });
@@ -480,7 +480,7 @@ function desenCopii(d){
     });
     sterge.addEventListener("click", function(){
       intrebare(r, x.intrebare_sterge, "Da, șterge", function(){
-        cerere("/api/copie-setari-sterge?copie=" + encodeURIComponent(x.id), "POST").then(function(d){
+        cerere("/api/settings-backup-delete?copie=" + encodeURIComponent(x.id), "POST").then(function(d){
           mesaj("mesaj-copii", d.message, !d.result); setTimeout(citeste, 600);
         }).catch(function(){ mesaj("mesaj-copii", "Receptorul nu răspunde.", true); });
       });
@@ -499,7 +499,7 @@ function desenAutomat(d){
 function citeste(cauta){
 	if(ceas){ clearTimeout(ceas); ceas = null; }
 	if(document.hidden){ ceas = setTimeout(function(){ citeste(); }, 3000); return; }
-  return cerere("/api/copie-setari" + (cauta ? "?cauta=1" : "")).then(function(d){
+  return cerere("/api/settings-backup" + (cauta ? "?cauta=1" : "")).then(function(d){
     if(!d.result){
       mesaj("mesaj-copie", d.message || "Receptorul nu a putut citi starea.", true);
       ceas = setTimeout(function(){ citeste(); }, 3000); return;
@@ -531,7 +531,7 @@ function citeste(cauta){
 }
 $("fa").addEventListener("click", function(){
   $("fa").disabled = true; mesaj("mesaj-copie", "Se face copia. Nu scoate stickul până nu scrie „Copia e gata”.");
-  cerere("/api/copie-setari-fa?mediu=" + encodeURIComponent(ales || ""), "POST").then(function(d){
+  cerere("/api/settings-backup-execute?mediu=" + encodeURIComponent(ales || ""), "POST").then(function(d){
     if(!d.result){ mesaj("mesaj-copie", d.message, true); $("fa").disabled = false; return; }
     asteapta = "copie"; setTimeout(citeste, 800);
   }).catch(function(){ mesaj("mesaj-copie", "Receptorul nu răspunde.", true); $("fa").disabled = false; });
@@ -539,19 +539,19 @@ $("fa").addEventListener("click", function(){
 $("cauta").addEventListener("click", function(){ mesaj("mesaj-copie", ""); citeste(true); });
 $("pune-module").addEventListener("click", function(){
   $("pune-module").disabled = true; mesaj("mesaj-module", "");
-  cerere("/api/copie-setari-module", "POST").then(function(d){
+  cerere("/api/settings-backup-modules", "POST").then(function(d){
     mesaj("mesaj-module", d.message, !d.result); citeste();
   }).catch(function(){ mesaj("mesaj-module", "Receptorul nu răspunde.", true); $("pune-module").disabled = false; });
 });
 function salveazaAutomat(){
-  cerere("/api/copie-setari-automat?automat=" + $("automat").value + "&pastrate=" + $("pastrate").value, "POST").then(function(d){
+  cerere("/api/settings-backup-automatic?automat=" + $("automat").value + "&pastrate=" + $("pastrate").value, "POST").then(function(d){
     mesaj("mesaj-automat", d.message, !d.result); citeste();
   }).catch(function(){ mesaj("mesaj-automat", "Receptorul nu răspunde.", true); });
 }
 $("automat").addEventListener("change", salveazaAutomat);
 $("pastrate").addEventListener("change", salveazaAutomat);
 $("anuleaza").addEventListener("click", function(){
-  cerere("/api/copie-setari-anuleaza", "POST").then(function(d){ mesaj("mesaj-copii", d.message, !d.result); citeste(); });
+  cerere("/api/settings-backup-cancel", "POST").then(function(d){ mesaj("mesaj-copii", d.message, !d.result); citeste(); });
 });
 citeste(false);
 </script>

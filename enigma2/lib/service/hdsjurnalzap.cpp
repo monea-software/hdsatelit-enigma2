@@ -397,6 +397,7 @@ void Zap::citestePts()
 		return;
 	long long pts = 0;
 	bool bun = m_citeste_pts(m_ctx, pts) && pts > 0;
+	bool pereche = bun && m_pts_bun;
 	long long acum = hdsjurnal::monotonMs();
 	if (bun && m_pts_bun && pts != m_pts)
 	{
@@ -430,6 +431,12 @@ void Zap::citestePts()
 		m_pts_bun = true;
 		++m_bune;
 	}
+	else
+	{
+		/* A failed reading breaks the pair, including the two movements required without a video event. */
+		m_pts_bun = false;
+		m_t_miscare = 0;
+	}
 	++m_citiri;
 	/* pana la termen, si macar doua citiri bune (o citire cazuta nu face din una singura un verdict) */
 	if (acum < m_termen_pts || (m_bune < 2 && m_citiri < MAX_CITIRI_RATATE))
@@ -442,7 +449,10 @@ void Zap::citestePts()
 	m_avert = true;
 	const char *cr = m_criptat == 1 ? "fara acces sau raspuns lent al modulului" : "";
 	char motiv[200];
-	if (m_t_eveniment)
+	if (!pereche)
+		snprintf(motiv, sizeof(motiv), "fara imagine confirmata: PTS video neconfirmat (citiri valide %d din %d, "
+			"ultima %s)", m_bune, m_citiri, bun ? "valida" : "indisponibila");
+	else if (m_t_eveniment)
 		snprintf(motiv, sizeof(motiv), "fara imagine: eveniment video la %ld ms, dar decodorul nu arata cadre noi "
 			"(PTS-ul video sta pe loc)%s%s", dupa(m_t0, m_t_eveniment), *cr ? "; criptat: " : "", cr);
 	else
@@ -474,10 +484,11 @@ void Zap::scrieImagine(long long t, int cum)
 	textCanalScurt(canal, sizeof(canal));
 	if (cum == FARA_EVENIMENT)
 	{
-		/* imaginea merge, numai evenimentul a lipsit: reusit, fara timpul primei imagini */
-		hdsjurnal::scrief(COMPONENTA, hdsjurnal::INFO, "zap", "%s reusit: %sprogram %ld ms, imagine fara "
+		/* Dupa avertisment este o revenire; confirmarea nu a avut loc la pragul de 6 s. */
+		hdsjurnal::scrief(COMPONENTA, hdsjurnal::INFO, "zap", "%s %s: %sprogram %ld ms, imagine fara "
 			"eveniment de la decodor (merge la %d ms) | video %s | sunet %s | criptat %s%s%s", cine,
-			acordare, dupa(m_t0, m_t_program), (int)FARA_IMAGINE_MS, codecVideo(m_vtip), sunet,
+			m_avert ? "imagine tarzie" : "reusit", acordare, dupa(m_t0, m_t_program),
+			m_avert ? (int)dupa(m_t0, m_t_cadre) : (int)FARA_IMAGINE_MS, codecVideo(m_vtip), sunet,
 			m_criptat ? "da" : "nu", marcaje, canal);
 		return;
 	}
@@ -519,7 +530,8 @@ void Zap::oprire()
 	if (m_activ && (m_t_eveniment || m_din_pts) && !m_t_imagine && !m_esec && m_pts_bun && m_citeste_pts)
 	{
 		long long pts = 0;
-		if (m_citeste_pts(m_ctx, pts) && pts > 0 && pts != m_pts)
+		bool bun = m_citeste_pts(m_ctx, pts) && pts > 0;
+		if (bun && pts != m_pts)
 		{
 			long long acum = hdsjurnal::monotonMs();
 			m_t_cadre = acum;
@@ -531,10 +543,18 @@ void Zap::oprire()
 			m_activ = false;
 			return;
 		}
+		/* Si ultima citire apartine verificarii: o valoare egala confirma perechea, un refuz o rupe. */
+		++m_citiri;
+		if (bun)
+			++m_bune;
+		else
+			m_pts_bun = false;
 	}
 	if (m_activ && !m_t_imagine && !m_avert && !m_esec && m_vpid > 0 && m_vpid < 0x2000 &&
 		hdsjurnal::monotonMs() - m_t0 >= PRAG_OPRIRE_MS)
-		scrieEsec(hdsjurnal::AVERT, m_t_eveniment ? "oprit fara imagine (eveniment video fara cadre noi)" :
+		/* Fara o pereche valida, oprirea ceruta nu dovedeste ca pe ecran n-a fost imagine. */
+		scrieEsec(hdsjurnal::AVERT, m_citiri < 2 || !m_pts_bun ? "oprit inainte de confirmarea imaginii" :
+			m_t_eveniment ? "oprit fara imagine (eveniment video fara cadre noi)" :
 			"oprit fara imagine");
 	m_activ = false;
 	m_sunet_asteptat = false;

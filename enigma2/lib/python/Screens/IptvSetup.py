@@ -68,7 +68,7 @@ def _transferInFir(ecran, lucru, gata):
 
 # 0.7.7 (FLM2, Eduard 16.11 11:01): aplicatia IPTV are pe loc tot ce da sursa: OK deschide pagina ei (IptvCont), cu Canale TV,
 # Filme si Seriale; bifele grupelor din lista de canale trec in MENU
-T_OK_SURSA = N_("OK: canalele, filmele și serialele. MENU: date de acces și grupele.")
+T_OK_SURSA = N_("OK: channels, movies and series. INFO: player and picons. MENU: access details and groups.")
 T_CANALE_TV = N_("Canale TV")
 T_FILME = N_("Filme")
 T_SERIALE = N_("Seriale")
@@ -280,11 +280,12 @@ class IptvSetup(_EcranCartele):
 		self["key_green"] = Button(_("Adaugă"))
 		self["key_yellow"] = Button(_("Actualizează"))
 		self["key_blue"] = Button(_("Șterge"))
-		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions"], {
+		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions", "InfoActions"], {
 			"cancel": self.close,
 			"red": self.close,
 			"ok": self._ok,
 			"menu": self._meniuSursa,
+			"info": self._playerSiPiconuri,
 			"green": self._adauga,
 			"yellow": self._actualizeaza,
 			"blue": self._sterge,
@@ -442,6 +443,11 @@ class IptvSetup(_EcranCartele):
 			actiuni.append((_("Player și piconuri"), "optiuni"))
 		actiuni.extend([(_("Importă surse IPTV din fișier"), "import_stalker"), (_("Exportă toate sursele IPTV"), "export_stalker")])
 		self.session.openWithCallback(self._alegeCont, ChoiceBox, title=p["nume"] if p else _("Surse IPTV"), list=actiuni)
+
+	def _playerSiPiconuri(self):
+		p = self._aleasa()
+		if p is not None and p.get("fel") != "demo":
+			self._alegeCont((None, "optiuni"))
 
 	def _alegeCont(self, ales=None):
 		if ales and ales[1] == "import_stalker":
@@ -803,7 +809,7 @@ def alegeriPlayer():
 	return [("4097", _("4097 (implicit)")), ("5001", "5001 (gstreamer)"), ("5002", "5002 (exteplayer3)")]
 
 
-_ANTETE = (("user_agent", N_("Agent utilizator (opțional)"), False), ("referer", N_("Referer (opțional)"), False))
+_ANTETE = (("epg_personal", N_("Adresa ghidului (XMLTV)"), False), ("user_agent", N_("Agent utilizator (opțional)"), False), ("referer", N_("Referer (opțional)"), False))
 
 
 class IptvDateAcces(Screen, ConfigListScreen):
@@ -1477,6 +1483,10 @@ class IptvDespre(Screen):
 			"left": self["text"].pageUp,
 			"right": self["text"].pageDown,
 		}, -2)
+
+
+def deschideDinAplicatii(session, **kwargs):
+	session.open(IptvSetup)
 
 
 def textDemo():

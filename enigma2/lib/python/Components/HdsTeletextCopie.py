@@ -193,7 +193,16 @@ def _max_octeti():
 		return int(SPATIU_IMPLICIT_MB) * 1024 * 1024
 
 
+import threading
+_lacatCopii = threading.RLock()
+
+
 def salveaza(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None):
+	with _lacatCopii:
+		return _salveaza(ref, nume, nucleu, d, acum, max_octeti)
+
+
+def _salveaza(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None):
 	"""Copia paginilor de acum ale canalului (nucleul viu) -> {"ref", "nume", "data", ...} sau None (fara pagini)."""
 	n = nucleu if nucleu is not None else _nucleu()
 	if n is None or not ref:
@@ -225,6 +234,11 @@ def salveaza(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None):
 
 
 def sterge(ref, d=None):
+	with _lacatCopii:
+		return _sterge(ref, d)
+
+
+def _sterge(ref, d=None):
 	d = d or dosar()
 	index = citeste_index(d)
 	c = index["copii"].pop(ref, None)
@@ -316,6 +330,7 @@ class Urmaritor(object):
 		self.complet = False
 		self.reimprospatare = None      # {"ref", "inapoi", "inceput", "gata"}
 		self.timer = None
+		self._copieInCurs = None
 
 	def _n(self):
 		return self.nucleu if self.nucleu is not None else _nucleu()
@@ -344,6 +359,7 @@ class Urmaritor(object):
 
 	def pas(self, ref=None, nume=None):
 		"""Chemat la 5 s (sau din probe cu ref si nume date)."""
+		explicit = ref is not None
 		if ref is None:
 			ref, nume = self._ref_acum()
 		acum = self.ceas()
@@ -356,12 +372,19 @@ class Urmaritor(object):
 			self.treceri = {}
 			self.salvat = False
 			self.complet = False
+		salvata = None
+		copiere = self._copieInCurs
+		if copiere is not None and copiere["gata"]:
+			self._copieInCurs = None
+			if copiere["vizita"] == (self.ref, self.inceput):
+				salvata = copiere["rezultat"]
+				self.salvat = salvata is not None
 		st = n.stare() if n is not None else (-1, 0, 0)
 		pid, subpagini = st[0], st[2]
 		if pid <= 0 or not ref_salvabila(ref):
 			self.complet = False
 			self.pagini = self.subpagini = 0
-			return self._reimprospatare_pas(acum, None)
+			return self._reimprospatare_pas(acum, salvata)
 		self.subpagini = subpagini
 		r = self.reimprospatare
 		if (self.salvat and self.complet and subpagini > 0 and st[1] == self.pagini
@@ -371,21 +394,49 @@ class Urmaritor(object):
 			# se uita omul la canal) nu mai schimba nimic, fiindca trecerile numai cresc. Se numara din nou cand numarul
 			# paginilor din nucleu se schimba (o pagina noua face caruselul necomplet pana vine a doua oara) si la o
 			# reimprospatare pe acelasi canal (salvat = False).
-			return self._reimprospatare_pas(acum, None)
+			return self._reimprospatare_pas(acum, salvata)
 		pagini = self._numara_treceri(n, acum)
 		self.pagini = len(pagini)
 		self.complet = subpagini > 0 and acum - self.inceput >= PE_CANAL_MIN_S and (
 			self._toate_primite_de_doua_ori(pagini) or acum - self.ultima_crestere >= FARA_PAGINI_NOI_S)
-		salvata = None
 		if self.complet and not self.salvat:
 			r = self.reimprospatare
 			fortat = r is not None and r["ref"] == ref and not r.get("gata")
 			if fortat or self._automat_trebuie(ref, acum):
-				salvata = salveaza(ref, self.nume, n, acum=acum)
-				self.salvat = salvata is not None
+				if explicit:
+					salvata = salveaza(ref, self.nume, n, acum=acum)
+					self.salvat = salvata is not None
+				elif self._copieInCurs is None:
+					self._copiazaInFundal(n, acum)
 			else:
 				self.salvat = True       # nimic de facut pe vizita asta (copia e proaspata sau copia automata e oprita)
 		return self._reimprospatare_pas(acum, salvata)
+
+	def _copiazaInFundal(self, n, acum):
+		# Nucleul se atinge numai aici, pe interfata. Lucratorul primeste o fotografie independenta.
+		stare = tuple(n.stare()[:3])
+		date = bytes(n.exporta())
+		limita = _max_octeti()
+		ref, nume = self.ref, self.nume
+		copiere = {"vizita": (ref, self.inceput), "gata": False, "rezultat": None}
+		self._copieInCurs = copiere
+		def scrie():
+			try:
+				class Fotografie:
+					def stare(self):
+						return stare
+					def exporta(self):
+						return date
+				copiere["rezultat"] = salveaza(ref, nume, Fotografie(), acum=acum, max_octeti=limita)
+			except Exception as e:
+				print("[HdsTeletextCopie] copia in fundal: %s" % type(e).__name__)
+			finally:
+				copiere["gata"] = True
+		try:
+			import _thread
+			_thread.start_new_thread(scrie, ())
+		except Exception:
+			self._copieInCurs = None
 
 	def _numara_treceri(self, n, acum):
 		"""Paginile de acum; pentru fiecare, de cate ori a venit: versiunea ei (lib/dvb/hdsteletext.cpp, versiunePagina)

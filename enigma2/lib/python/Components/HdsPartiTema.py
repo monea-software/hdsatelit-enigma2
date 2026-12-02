@@ -33,6 +33,7 @@ SKIN_IMAGINE = "HDSatelit/skin.xml"
 # temele pe care le anuntase deja (o singura data pe tema, si dupa repornire)
 ANUNTATE_FISIER = "/etc/enigma2/hds-parti-tema.json"
 DURATA_MESAJ_MS = 15000
+RESTART_ID = "hds-parti-tema-restart"
 
 
 def N_(text):
@@ -48,6 +49,31 @@ def _t(text):
 
 def _jurnal(text):
 	print("[HdsPartiTema] %s" % text)
+
+
+def intreabaRestart():
+	"""Queue one question, even when a skin plugin requests several reloads."""
+	try:
+		from Tools import Notifications
+		from Screens.MessageBox import MessageBox
+		if Notifications.isPendingOrVisibleNotificationID(RESTART_ID):
+			return False
+		Notifications.AddNotificationWithIDCallback(_raspunsRestart, RESTART_ID, MessageBox,
+			_("The skin changes will be visible after restarting the interface. Restart now?"),
+			type=MessageBox.TYPE_YESNO, timeout=-1, default=False)
+		return True
+	except Exception as eroare:
+		_jurnal("restart question: %r" % (eroare,))
+		return False
+
+
+def _raspunsRestart(da):
+	if da is not True:
+		return
+	# Use the normal exit path, including its recording and installation checks.
+	from Tools import Notifications
+	from Screens.Standby import TryQuitMainloop, QUIT_RESTART
+	Notifications.AddNotification(TryQuitMainloop, QUIT_RESTART)
 
 
 def _c(cale):

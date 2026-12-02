@@ -66,8 +66,8 @@ private:
 	eDVBServiceList(const eServiceReference &parent);
 	ePtr<iDVBChannelListQuery> m_query;
 	
-		/* for editing purposes. WARNING: lifetime issue! */
-	eBouquet *m_bouquet;
+	bool m_editing;
+	eBouquet *editableBouquet();
 };
 
 inline int eDVBServiceList::compareLessEqual(const eServiceReference &a, const eServiceReference &b)
@@ -212,6 +212,7 @@ protected:
 	
 	ePtr<iTSMPEGDecoder> m_decoder;
 	int m_is_primary;
+	int m_hds_video_target;
 	int m_have_video_pid;
 	int m_tune_state;
 	
@@ -242,6 +243,7 @@ protected:
 	ePtr<eHdsFluxHttp> m_hds_http;
 	int m_first_program_info;
 	bool m_hds_amana_gui, m_hds_seekable_amana;
+	bool m_hds_tuned_amana;
 	
 	std::string m_timeshift_file, m_timeshift_file_next;
 	int m_timeshift_fd;

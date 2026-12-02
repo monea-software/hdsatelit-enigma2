@@ -7,7 +7,7 @@
 # aceeasi functie: Components/HdsPasiDecriptare.date_web, deci nicio a doua logica.
 #
 # Ruta (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat):
-#   GET /api/pasi-decriptare   {result, pornit, ref, criptat, decriptat, pasi: [{t, text, fel}]}
+#   GET /api/steps-decryption   {result, pornit, ref, criptat, decriptat, pasi: [{t, text, fel}]}
 # "pornit" = setarea "Arata pasii decriptarii" (config.usage.hds_pasi_decriptare, oprita din fabrica); oprita: lista
 # goala. "ref" = canalul de pe televizor caruia ii sunt pasii: pagina TV (player.js) ii arata numai cand e canalul ei,
 # iar randul Acces din panou numai cand canalul de pe televizor e criptat. Raspunsurile modulului de acces au numai
@@ -49,7 +49,7 @@ def curat(text, n=200):
 
 
 def stare(P=None):
-	"""GET /api/pasi-decriptare -> (cod, corp)."""
+	"""GET /api/steps-decryption -> (cod, corp)."""
 	d = _p(P).date_web() or {}
 	corp = {"result": True, "pornit": bool(d.get("pornit")), "ref": curat(d.get("ref"), 512),
 		"criptat": bool(d.get("criptat")), "decriptat": bool(d.get("decriptat")), "pasi": []}
@@ -73,4 +73,4 @@ def rute(baza, P=None):
 				print("[HdsWebControl] pasii decriptarii: %s" % eroare)
 				return self._eroare(request, _t("Eroare pe receptor."), 500)
 
-	return {b"pasi-decriptare": PasiResource()}
+	return {b"steps-decryption": PasiResource()}

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsSageti.py - ce fac sagetile SUS si JOS la privit (fara niciun meniu deschis), dupa setarea "Săgețile sus și jos la
-# privit" (config.usage.hds_sageata_sus, Setari > Personalizare si /setari pe web).
+# privit" (config.usage.hds_sageata_sus, Setari > Personalizare si /settings pe web).
 #
 # O singura regula pentru bara TV (Screens/InfoBarGenerics.py, InfoBarChannelSelection.switchChannelUp/Down) si pentru
 # ecranul radio (Screens/HdsEcranRadio.py, listaSus/listaJos), ca cele doua sa nu se contrazica. Fiecare sageata face

@@ -2,20 +2,20 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# playlisturi_web.py: pagina /playlisturi a interfetei web: liste de canale gata facute pentru playerele din casa (VLC,
+# playlisturi_web.py: pagina /playlists a interfetei web: liste de canale gata facute pentru playerele din casa (VLC,
 # Kodi, Emby, Jellyfin, televizoare cu aplicatii IPTV), pe satelit, pe furnizor, dupa caracteristici (4K, HD, HEVC,
 # sunetul si subtitrarea in limba receptorului, teletext, HbbTV, 5.1, necriptate), listele de pe televizor si radioul.
 # Fiecare categorie se descarca ca fisier M3U sau devine sursa unui aparat din casa (adresa fixa, aparate_web.py).
-# Legata prin aspect_web.MODULE (plugin.py nu se schimba); in /canale un buton duce aici.
+# Legata prin aspect_web.MODULE (plugin.py nu se schimba); in /channels un buton duce aici.
 #
 # Rute (poarta comuna a HdsJsonResource; ce face o cheie cere POST, cookie, aceeasi origine si antetul CSRF):
-#   GET  /api/playlisturi?grupa=<satelit>   categoriile cu numarul de canale (grupa = un satelit din "Toate canalele":
+#   GET  /api/playlists?grupa=<satelit>   categoriile cu numarul de canale (grupa = un satelit din "Toate canalele":
 #                                           furnizorii, caracteristicile si radioul se numara numai pe el)
-#   POST /api/playlisturi-m3u               fisierul M3U al unei categorii: sursa=grupa|buchet|selectie|radio, id=,
+#   POST /api/playlists-m3u               fisierul M3U al unei categorii: sursa=grupa|buchet|selectie|radio, id=,
 #                                           filtre= (JSON {grup: [valori]}), furnizor=, grupa=, eticheta=
-#   GET  /playlisturi                       pagina
+#   GET  /playlists                       pagina
 #
-# O SINGURA LOGICA: categoriile se numara pe aceleasi liste ca /canale si /cautare (canale_web: "Toate canalele",
+# O SINGURA LOGICA: categoriile se numara pe aceleasi liste ca /channels si /search (canale_web: "Toate canalele",
 # grupele pe sateliti, indexul cautarii cu trasaturile canalelor, Index.conditii), iar continutul lor vine din acelasi
 # loc ca playlistul unui aparat (aparate_web.gen_lista_aparat, sursele "grupa", "buchet" si "selectie"): numarul din
 # pagina, fisierul si adresa fixa au aceleasi canale. Se numara numai canalele DVB (cele pe care le poate transmite
@@ -54,7 +54,7 @@ def _t(text):
 		return text
 
 
-# (id, eticheta, filtrele indexului): aceleasi grupe si valori ca filtrele din /canale si /cautare (HdsIndexCanale)
+# (id, eticheta, filtrele indexului): aceleasi grupe si valori ca filtrele din /channels si /search (HdsIndexCanale)
 CARACTERISTICI = (
 	("4k", N_("4K (UHD)"), {"rez": ["4k"]}),
 	("hd", N_("HD (720p și 1080)"), {"rez": ["720", "1080"]}),
@@ -181,7 +181,7 @@ def _unice(randuri, C, H, grupa=None):
 
 
 def gen_rezumat(argumente_, F, C=None, AW=None, A=None, H=None):
-	"""Generator (pe felii): GET /api/playlisturi -> (cod, raspuns)."""
+	"""Generator (pe felii): GET /api/playlists -> (cod, raspuns)."""
 	C, AW, A, H = _c(C), _aw(AW), _a(A), _h(H)
 	X = F.X
 	grupa = (argumente_ or {}).get("grupa") or ""
@@ -252,7 +252,7 @@ def gen_rezumat(argumente_, F, C=None, AW=None, A=None, H=None):
 # ---------------------------------------------------------------- fisierul M3U
 
 def campuriCerere(request):
-	"""Campurile POST /api/playlisturi-m3u, luate direct din request.args, fiecare cu limita lui."""
+	"""Campurile POST /api/playlists-m3u, luate direct din request.args, fiecare cu limita lui."""
 	rez = {}
 	for cheie, maxim in ((b"sursa", 16), (b"id", 128), (b"filtre", 8 * 1024), (b"furnizor", 300), (b"grupa", 32),
 			(b"eticheta", 300)):
@@ -284,7 +284,7 @@ def textM3u(gazda, cheie_text, canale, total, A):
 
 
 def gen_fisier(campuri, cine, browser_nume, gazda, F, C=None, AW=None, A=None, H=None):
-	"""Generator (pe felii): POST /api/playlisturi-m3u -> (cod, (text, numele fisierului, canale, total)) sau (cod, eroare)."""
+	"""Generator (pe felii): POST /api/playlists-m3u -> (cod, (text, numele fisierului, canale, total)) sau (cod, eroare)."""
 	C, AW, A, H = _c(C), _aw(AW), _a(A), _h(H)
 	if not A.gazdaBuna(gazda):
 		return 400, {"result": False, "message": _t("Adresa receptorului din cerere nu e bună.")}
@@ -355,7 +355,7 @@ def rute(baza, resource, M=None, C=None, AW=None, A=None, H=None):
 			_jurnal("raspunsul nu a plecat (browser plecat?): %r" % (e,))
 
 	class Rezumat(baza):
-		"""GET /api/playlisturi: numai citire."""
+		"""GET /api/playlists: numai citire."""
 
 		def render_GET(self, request):
 			a = {}
@@ -366,7 +366,7 @@ def rute(baza, resource, M=None, C=None, AW=None, A=None, H=None):
 				lambda cod, corp: _trimite(self, request, cod, corp))
 
 	class Fisier(baza):
-		"""POST /api/playlisturi-m3u: fisierul (descarcat de pagina prin fetch); numai din browser, nu cu ?token=."""
+		"""POST /api/playlists-m3u: fisierul (descarcat de pagina prin fetch); numai din browser, nu cu ?token=."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -406,7 +406,7 @@ def rute(baza, resource, M=None, C=None, AW=None, A=None, H=None):
 			from . import meniu_comun_web
 			return meniu_comun_web.pagina(request, pagina_text)
 
-	return {b"playlisturi": Rezumat(), b"playlisturi-m3u": Fisier()}, {b"playlisturi": Pagina()}
+	return {b"playlists": Rezumat(), b"playlists-m3u": Fisier()}, {b"playlists": Pagina()}
 
 
 # ---------------------------------------------------------------- pagina
@@ -514,7 +514,7 @@ __APARATE_STIL__
 <section class="card lista-card"><ul class="randuri" id="radio"></ul></section>
 <section class="card jos">
   <p class="nota" id="notaJos"></p>
-  <a href="/cautare">__P_alta_combinatie__</a>
+  <a href="/search">__P_alta_combinatie__</a>
 </section>
 </main>
 __APARATE_DIALOG__
@@ -537,7 +537,7 @@ function descarca(campuri, buton){
   buton.disabled = true; mesaj(TP.se_face);
   var optiuni = {method: "POST", cache: "no-store", credentials: "same-origin", headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: p.toString()};
   if(CFG.csrf){ optiuni.headers["X-HDS-CSRF"] = CFG.csrf; }
-  fetch(adresa("/api/playlisturi-m3u"), optiuni).then(function(r){
+  fetch(adresa("/api/playlists-m3u"), optiuni).then(function(r){
     var tip = r.headers.get("content-type") || "";
     if(tip.indexOf("json") >= 0 || !r.ok){
       return r.json().catch(function(){ return {message: TP.nu_raspunde}; }).then(function(d){ throw new Error(d.message || TP.nu_raspunde); });
@@ -619,7 +619,7 @@ function arata(){
 }
 function citeste(){
   var nr = ++CITESTE, g = grupaAleasa();
-  return cerere("/api/playlisturi" + (g ? "?grupa=" + encodeURIComponent(g) : "")).then(function(d){
+  return cerere("/api/playlists" + (g ? "?grupa=" + encodeURIComponent(g) : "")).then(function(d){
     if(nr !== CITESTE){ return; }
     if(!d.result){ mesaj(d.message || TP.nu_raspunde, true); return; }
     D = d; mesaj(""); arata();

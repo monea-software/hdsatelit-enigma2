@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsJurnaleSloturi.py: „Jurnalele celorlalte sloturi”, fara ecran. Il folosesc ecranul de pe receptor
-# (Screens/HdsJurnaleSloturi.py) si pagina web /jurnale-sloturi (Plugins/Extensions/HdsWebControl/sloturi_web.py), deci
+# (Screens/HdsJurnaleSloturi.py) si pagina web /logs-slots (Plugins/Extensions/HdsWebControl/sloturi_web.py), deci
 # amandoua vad acelasi lucru si fac acelasi lucru.
 #
 # Cand o imagine dintr-un alt slot nu porneste, pasii pornirilor ei, rapoartele porniri ratate si jurnalele de cadere

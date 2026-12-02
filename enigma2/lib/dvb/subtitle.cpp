@@ -13,6 +13,9 @@
 #include <lib/base/eerror.h>
 #include <lib/gdi/gpixmap.h>
 
+/* HDSatelit: the largest side of a subtitle region, in pixels (UHD subtitles are 3840 x 2160) */
+static const int SUBTITLE_REGION_MAX = 4096;
+
 void bitstream_init(bitstream *bit, const void *buffer, int size)
 {
 	bit->data = (__u8*) buffer;
@@ -499,6 +502,21 @@ int eDVBSubtitleParser::subtitle_process_segment(__u8 *segment)
 		region->height  = *segment++ << 8;
 		region->height |= *segment++;
 		processed_length += 2;
+
+		/* HDSatelit: width and height come from the stream, 16 bits each. A broken region (sf8008, 0.8.0: about
+		   65535 x 45000) made y * stride overflow int in gSurface: the accel memory refused the negative size and
+		   new[] of it threw std::bad_array_new_length, which nothing catches (std::terminate, signal 6). A region lies
+		   inside the display (EN 300 743, up to UHD): one of 0 or more than SUBTITLE_REGION_MAX pixels on a side is
+		   left out and taken out of the page, so no region without a buffer stays behind for the drawing. */
+		if (region->width <= 0 || region->height <= 0 ||
+			region->width > SUBTITLE_REGION_MAX || region->height > SUBTITLE_REGION_MAX)
+		{
+			eDebug("[eDVBSubtitleParser] region %d of page %d: %d x %d, not possible, left out", region_id, page_id,
+				region->width, region->height);
+			*pregion = region->next;
+			delete region;
+			break;
+		}
 
 		region->buffer = new gPixmap(eSize(region->width, region->height), 8, 1);
 		memset(region->buffer->surface->data, 0, region->height * region->buffer->surface->stride);

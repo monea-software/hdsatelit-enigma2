@@ -180,6 +180,7 @@ bool pregateste(const gDesenNetezit &d, float ox, float oy, Forma &f)
 	case gDesenNetezit::dreptunghi:
 	{
 		if (!finit(d.x0) || !finit(d.y0) || !finit(d.x1) || !finit(d.y1) || !finit(d.raza)
+			|| !finit(d.gradient_lungime) || !finit(d.gradient_decalaj) || d.gradient_lungime < 0.0f
 			|| d.x1 <= d.x0 || d.y1 <= d.y0 || d.raza < 0.0f)
 			return false;
 		f.x0 = d.x0 + ox; f.y0 = d.y0 + oy; f.x1 = d.x1 + ox; f.y1 = d.y1 + oy;
@@ -546,13 +547,15 @@ void dreptunghi(const Forma &f, const eRect &r, Pensula &p, const gDesenNetezit 
 	{
 		coloane.resize(x1 - x0);
 		for (int x = x0; x < x1; ++x)
-			coloane[x - x0] = culoareDegrade(d, n, f.x1 - f.x0, x - f.x0);
+			coloane[x - x0] = culoareDegrade(d, n, d.gradient_lungime > 0 ? d.gradient_lungime : f.x1 - f.x0,
+				x - f.x0 + (d.gradient_lungime > 0 ? d.gradient_decalaj : 0));
 	}
 	for (int y = y0; y < y1; ++y)
 	{
 		if (gradient && d.gradient_vertical)
 		{
-			CuloareDegrade c = culoareDegrade(d, n, f.y1 - f.y0, y - f.y0);
+			CuloareDegrade c = culoareDegrade(d, n, d.gradient_lungime > 0 ? d.gradient_lungime : f.y1 - f.y0,
+				y - f.y0 + (d.gradient_lungime > 0 ? d.gradient_decalaj : 0));
 			p.r = c.r; p.g = c.g; p.b = c.b; p.opac = c.opac;
 		}
 		/* Pixelii plini ai randului, [i0, i1): centrul la cel putin o jumatate de punct inauntru si in afara benzii

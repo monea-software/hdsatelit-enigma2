@@ -4,7 +4,7 @@
 #
 # HdsResetareFabrica.py: revenirea la setarile din fabrica (Meniu > Setari > Sistem & Dispozitive > Reset to Factory
 # Defaults), aceeasi pentru televizor (codul intrarii factory_reset din data/menu.xml, dupa Da in
-# Screens/FactoryReset.py) si pentru pagina web /resetare-fabrica (HdsWebControl/resetare_web.py).
+# Screens/FactoryReset.py) si pentru pagina web /reset-factory (HdsWebControl/resetare_web.py).
 #
 # Pasii, in ordinea de dinainte, cand erau scrisi in menu.xml ca comenzi de shell:
 #   1. scrierile bazei canalelor se opresc (Components.HdsCulegereCanale.Scrieri.opreste()); o eroare aici nu opreste

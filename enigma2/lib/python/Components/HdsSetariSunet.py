@@ -4,7 +4,7 @@
 #
 # HdsSetariSunet.py: volumul si intarzierea sunetului, prin driverul original al placii de sunet.
 # Pe televizor: Meniu > Audio & Sound Tracks > „Volum și întârziere” (data/setup.xml, hds_setari_sunet); intarzierea
-# pistei de acum si in ecranul AUDIO (Screens/AudioSelection.py). In web: /volum-intarziere (volum_intarziere_web.py). Toate
+# pistei de acum si in ecranul AUDIO (Screens/AudioSelection.py). In web: /volume-delay (volum_intarziere_web.py). Toate
 # folosesc numai functiile de aici.
 #
 # Ce face (verificat pe binarele receptorului):
@@ -150,6 +150,10 @@ RANDURI = (
 	("optic", "intarziere_optic", N_("Întârzierea sunetului pe optic"),
 		N_("La fel, pentru bara de sunet sau amplificatorul legat la ieșirea optică a receptorului."),
 		"HdsSunetIntarziere"),
+	("ac3", "av.generalAC3delay", N_("AC3 audio delay (ms)"),
+		N_("Adjust sound timing when voices do not match lip movements."), "HdsIntarziereGenerala"),
+	("pcm", "av.generalPCMdelay", N_("PCM audio delay (ms)"),
+		N_("Adjust sound timing when voices do not match lip movements."), "HdsIntarziereGenerala"),
 )
 LOC_VOLUM = (("dreapta", N_("Sus în dreapta")), ("mijloc", N_("La mijloc")))
 LOC_VOLUM_IMPLICIT = "dreapta"
@@ -615,6 +619,7 @@ def initConfig():
 		c.intarziere_optic = ConfigSelection(choices=alegeriIntarziere(), default="0")
 	_STARE["avl"] = list(iesiri)
 	SystemInfo["HdsSunetIntarziere"] = areIntarziere()
+	SystemInfo["HdsIntarziereGenerala"] = bool(SystemInfo.get("CanAC3Delay")) and not SystemInfo["HdsSunetIntarziere"]
 	SystemInfo["HdsSunetAvc"] = areAvc()
 	SystemInfo["HdsSunetAvl"] = bool(iesiri)
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsLicente.py: lista licentelor din imagine, citita pentru ecranul „Licențe” (Screens/HdsLicente.py) si pentru pagina
-# web /licente (Plugins/Extensions/HdsWebControl/licente_web.py). O singura logica si aceleasi texte in amandoua.
+# web /licences (Plugins/Extensions/HdsWebControl/licente_web.py). O singura logica si aceleasi texte in amandoua.
 #
 # Datele le face construirea (clasa hds-licente din stratul imaginii): /usr/share/hdsatelit/licente/lista.json (un rand
 # pe reteta, componentele din pachetele fabricantului, fonturile, listele de canale, pachetele din imagine, build-ul,
@@ -159,7 +159,7 @@ def limba():
 
 def textAutor():
 	"""Randul de sus care spune al cui e imaginea."""
-	return _t("Imaginea HDSatelit: Monea Software pentru HD Satelit.")
+	return _t("HD Satelit image: Monea Software for HD Satelit.")
 
 
 # ------------------------------------------------------------------ lista.json
@@ -418,6 +418,8 @@ def licentaOm(expresie):
 	datele raman neschimbate)."""
 	def cuvant(m):
 		atom = m.group(0)
+		if atom.startswith("LicenseRef-"):
+			atom = atom[len("LicenseRef-"):]
 		if atom in LICENTE_INCHISE or atom.startswith("Proprietary"):
 			return _t("închisă")
 		if atom.startswith("Commercial"):

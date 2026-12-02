@@ -1413,7 +1413,7 @@ def publica(s):
 		"epg_stare": s.get("epg_stare") or "", "epg_evenimente": int(s.get("epg_evenimente") or 0),
 		"epg_mesaj": s.get("epg_mesaj") or "",
 	}
-	rez.update({k: s.get(k) or "" for k in ("adresa", "server", "portal", "utilizator", "parola", "user_agent", "referer", "x_user_agent", "stb_type")})
+	rez.update({k: s.get(k) or "" for k in ("adresa", "server", "portal", "utilizator", "parola", "user_agent", "referer", "x_user_agent", "stb_type", "epg_personal")})
 	if "neconectata" in s:
 		rez["neconectata"] = bool(s["neconectata"])
 	# 0.7.7 (BQT): cate canale TV si filme au intrat si cate filme s-au taiat (HdsIptvClient.textTaiate); o sursa adusa de

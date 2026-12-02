@@ -216,6 +216,12 @@ RESULT eStaticServiceDVBBouquetInformation::getName(const eServiceReference &ref
 	if ( bouquet && bouquet->m_bouquet_name.length() )
 	{
 		name = bouquet->m_bouquet_name;
+		if (name == "Last Scanned" && ref.path.find("FROM BOUQUET \"userbouquet.LastScanned.") != std::string::npos)
+		{
+			std::string translated;
+			if (!ePythonConfigQuery::getConfigValue("config.usage.hds_last_scanned_name", translated) && !translated.empty())
+				name = translated;
+		}
 		return 0;
 	}
 	else
@@ -612,7 +618,7 @@ eServiceFactoryDVB::~eServiceFactoryDVB()
 
 DEFINE_REF(eDVBServiceList);
 
-eDVBServiceList::eDVBServiceList(const eServiceReference &parent): m_parent(parent)
+eDVBServiceList::eDVBServiceList(const eServiceReference &parent): m_parent(parent), m_editing(false)
 {
 }
 
@@ -672,6 +678,29 @@ RESULT eDVBServiceList::getContent(std::list<eServiceReference> &list, bool sort
 		list.sort(iListableServiceCompare(this));
 
 	return 0;
+}
+
+int hdsNumarCanale(const eServiceReference &ref, int maxRows)
+{
+	if (maxRows < 0)
+		return -1;
+	eServiceCenterPtr center;
+	eServiceCenter::getPrivInstance(center);
+	if (!center)
+		return -1;
+	ePtr<iListableService> list;
+	if (center->list(ref, list) || !list)
+		return -1;
+	int count = 0, rows = 0;
+	eServiceReference service;
+	while ((!maxRows || rows < maxRows) && !list->getNext(service))
+	{
+		++rows;
+		if (!(service.flags & (eServiceReference::isDirectory | eServiceReference::isMarker))
+			|| (service.flags & eServiceReference::isNumberedMarker))
+			++count;
+	}
+	return count;
 }
 
 //   The first argument of this function is a format string to specify the order and
@@ -824,6 +853,8 @@ RESULT eDVBServiceList::getNext(eServiceReference &ref)
 
 RESULT eDVBServiceList::startEdit(ePtr<iMutableServiceList> &res)
 {
+	res = 0;
+	m_editing = false;
 	if (m_parent.flags & eServiceReference::canDescent) // bouquet
 	{
 		ePtr<iDVBChannelList> db;
@@ -832,9 +863,11 @@ RESULT eDVBServiceList::startEdit(ePtr<iMutableServiceList> &res)
 		if (eDVBResourceManager::getInstance(resm) || resm->getChannelList(db))
 			return -1;
 
-		if (db->getBouquet(m_parent, m_bouquet) != 0)
+		eBouquet *bouquet = 0;
+		if (db->getBouquet(m_parent, bouquet) != 0 || !bouquet)
 			return -1;
 
+		m_editing = true;
 		res = this;
 		
 		return 0;
@@ -843,8 +876,23 @@ RESULT eDVBServiceList::startEdit(ePtr<iMutableServiceList> &res)
 	return -1;
 }
 
+eBouquet *eDVBServiceList::editableBouquet()
+{
+	/* reloadBouquets and removeBouquet can invalidate the object between editor calls. */
+	if (!m_editing)
+		return 0;
+	ePtr<iDVBChannelList> db;
+	ePtr<eDVBResourceManager> resm;
+	eBouquet *bouquet = 0;
+	if (eDVBResourceManager::getInstance(resm) || resm->getChannelList(db) ||
+		db->getBouquet(m_parent, bouquet))
+		return 0;
+	return bouquet;
+}
+
 RESULT eDVBServiceList::addService(eServiceReference &ref, eServiceReference before)
 {
+	eBouquet *m_bouquet = editableBouquet();
 	if (!m_bouquet)
 		return -1;
 	return m_bouquet->addService(ref, before);
@@ -852,6 +900,7 @@ RESULT eDVBServiceList::addService(eServiceReference &ref, eServiceReference bef
 
 RESULT eDVBServiceList::removeService(eServiceReference &ref)
 {
+	eBouquet *m_bouquet = editableBouquet();
 	if (!m_bouquet)
 		return -1;
 	return m_bouquet->removeService(ref);
@@ -859,6 +908,7 @@ RESULT eDVBServiceList::removeService(eServiceReference &ref)
 
 RESULT eDVBServiceList::moveService(eServiceReference &ref, int pos)
 {
+	eBouquet *m_bouquet = editableBouquet();
 	if (!m_bouquet)
 		return -1;
 	return m_bouquet->moveService(ref, pos);
@@ -866,6 +916,7 @@ RESULT eDVBServiceList::moveService(eServiceReference &ref, int pos)
 
 RESULT eDVBServiceList::flushChanges()
 {
+	eBouquet *m_bouquet = editableBouquet();
 	if (!m_bouquet)
 		return -1;
 	return m_bouquet->flushChanges();
@@ -873,6 +924,7 @@ RESULT eDVBServiceList::flushChanges()
 
 RESULT eDVBServiceList::setListName(const std::string &name)
 {
+	eBouquet *m_bouquet = editableBouquet();
 	if (!m_bouquet)
 		return -1;
 	return m_bouquet->setListName(name);
@@ -998,6 +1050,7 @@ eDVBServicePlay::eDVBServicePlay(const eServiceReference &ref, eDVBService *serv
 	m_reference(ref), m_dvb_service(service), m_have_video_pid(0), m_is_paused(0)
 {
 	m_is_primary = 1;
+	m_hds_video_target = 0;
 	m_is_pvr = !m_reference.path.empty();
 	m_is_stream = m_is_pvr && eHdsFluxHttp::accepts(m_reference.path);
 	/* an address this image cannot read on the DVB path (https://, rtsp://...): one line in the log (only the scheme,
@@ -1029,6 +1082,7 @@ eDVBServicePlay::eDVBServicePlay(const eServiceReference &ref, eDVBService *serv
 	m_tune_state = -1;
 	m_hds_sunet_procesor = m_hds_poza_radio = false;
 	m_hds_amana_gui = m_hds_seekable_amana = false;
+	m_hds_tuned_amana = false;
 	m_hds_ceas_erori = 0;
 	m_hds_ceas_imagine = eTimer::create(eApp);
 	CONNECT(m_hds_ceas_imagine->timeout, eDVBServicePlay::hdsCeasImagine);
@@ -1162,7 +1216,18 @@ void eDVBServicePlay::serviceEvent(int event)
 			else
 				m_event_handler.start(m_demux, sid);
 		}
-		m_event((iPlayableService*)this, evTunedIn);
+		/* Programul din cache poate porni fara Python. Ascultatorii acordarii vin dupa decodor si CA PMT,
+		   inaintea celorlalte notificari live; fara program, acordarea se anunta imediat. */
+		m_hds_tuned_amana = false;
+		if (m_demux && m_is_primary && !m_is_pvr && !m_is_stream && !m_timeshift_enabled && !m_timeshift_active &&
+			eDVBFrontend::hdsZapRapid())
+		{
+			eDVBServicePMTHandler::program p;
+			m_hds_tuned_amana = !m_service_handler.getProgramInfo(p) &&
+				(!p.videoStreams.empty() || !p.audioStreams.empty());
+		}
+		if (!m_hds_tuned_amana)
+			m_event((iPlayableService*)this, evTunedIn);
 		break;
 	}
 	case eDVBServicePMTHandler::eventNoResources:
@@ -1231,6 +1296,15 @@ void eDVBServicePlay::hdsInfoLiveReady()
 	m_hds_zap.programGata();
 	if (m_is_primary && !m_is_pvr && !m_is_stream && !m_timeshift_enabled && !m_timeshift_active)
 	{
+		if (m_hds_tuned_amana)
+		{
+			m_hds_tuned_amana = false;
+			m_event((iPlayableService*)this, evTunedIn);
+			/* Un ascultator al acordarii poate opri canalul sau cere altul. */
+			eUsePtr<iDVBChannel> channel;
+			if (m_service_handler.getChannel(channel) || !channel)
+				return;
+		}
 		if (m_hds_seekable_amana)
 		{
 			m_hds_seekable_amana = false;
@@ -1429,6 +1503,7 @@ RESULT eDVBServicePlay::stop()
 #endif
 	m_hds_zap.oprire();
 	m_hds_amana_gui = m_hds_seekable_amana = false;
+	m_hds_tuned_amana = false;
 
 		/* add bookmark for last play position */
 	if (m_is_pvr && !m_is_stream)
@@ -1490,6 +1565,14 @@ RESULT eDVBServicePlay::stop()
 
 RESULT eDVBServicePlay::setTarget(int target)
 {
+	/* Keep the legacy 0/1 targets; additional windows need distinct decoders. */
+	if (target < 0 || target > 3 || ((target > 1 || m_hds_video_target > 1) && m_decoder && target != m_hds_video_target))
+		return -1;
+#if HAVE_DVB_API_VERSION < 3
+	if (target > 1)
+		return -1;
+#endif
+	m_hds_video_target = target;
 	m_is_primary = !target;
 	return 0;
 }
@@ -3391,7 +3474,11 @@ void eDVBServicePlay::updateDecoder(bool sendSeekableStateChanged)
 			h.getDecodeDemux(m_decode_demux);
 		if (m_decode_demux)
 		{
-			m_decode_demux->getMPEGDecoder(m_decoder, m_is_primary);
+			/* Negative selectors preserve the legacy primary=0/1 demux API. */
+			if (m_hds_video_target > 1)
+				m_decode_demux->getMPEGDecoder(m_decoder, -m_hds_video_target);
+			else
+				m_decode_demux->getMPEGDecoder(m_decoder, m_is_primary);
 			if (m_decoder)
 				m_decoder->connectVideoEvent(sigc::mem_fun(*this, &eDVBServicePlay::video_event), m_video_event_connection);
 			if (m_decoder && m_soft_active && m_soft_decoder && !m_timeshift_active)

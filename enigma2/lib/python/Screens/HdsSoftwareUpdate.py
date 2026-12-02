@@ -486,6 +486,29 @@ def _candidatDinFolder(disc):
 	return None
 
 
+def _candidatiVuplus(disc):
+	"""Pachete despachetate in vuplus/<model>, numai directoare si fisiere reale de pe mediu."""
+	rezultat = []
+	radacina = os.path.join(disc.mountpoint, "vuplus")
+	if os.path.islink(radacina) or os.path.ismount(radacina):
+		return rezultat
+	try:
+		nume = sorted(os.listdir(radacina))
+	except OSError:
+		return rezultat
+	for model in nume:
+		cale = os.path.join(radacina, model)
+		if not os.path.isdir(cale) or os.path.islink(cale) or os.path.ismount(cale):
+			continue
+		fisiere = [os.path.join(cale, n) for n in (NUME_KERNEL_VUPLUS, NUME_ROOTFS, NUME_VERSIUNE, NUME_MARCAJ)]
+		if any(os.path.islink(p) for p in fisiere) or not all(os.path.isfile(p) for p in fisiere[:2]):
+			continue
+		rezultat.append({"tip": "folder", "disc": disc, "cale_update": cale, "cale_finala": None,
+			"cale_zip": None, "nucleu_in_zip": NUME_KERNEL_VUPLUS,
+			"versiune": _primaLinie(fisiere[2]), "marcaj": _textMarcaj(fisiere[3])})
+	return rezultat
+
+
 def numeNucleu(intrari, radacina):
 	"""Numele nucleului in dosarul `radacina` al arhivei: kernel.bin, sau kernel_auto.bin al arhivelor Vu+ 4K numai cand
 	dosarul nu are kernel.bin (un dosar cu amandoua ramane cu kernel.bin, ca pana acum)."""
@@ -495,6 +518,25 @@ def numeNucleu(intrari, radacina):
 def esteVuplus(c):
 	"""Pachetul are nucleul in kernel_auto.bin (arhivele Vu+ 4K de pe site)."""
 	return c.get("nucleu_in_zip") == NUME_KERNEL_VUPLUS
+
+
+def _scriereVuplusPermisa(c):
+	"""Only a verified full Kexec backup may replace the running Kexec slot."""
+	if getattr(HdsPazaModel, "SCRIERE_VUPLUS", False):
+		return True
+	try:
+		m = HdsPazaModel.cheiValori(c.get("marcaj") or "")
+		if m.get("copie_completa") != "da" or m.get("backup_boot") != "kexec-slot" or not _acelasiModel(c):
+			return False
+		if not (m.get("machinebuild", "").startswith("vu") and HdsPazaModel.broadcom(m) and not HdsPazaModel.nand(m)):
+			return False
+		cod, _text, _m = HdsPazaModel.verificaPachetLoc(c.get("marcaj"))
+		if cod != HdsPazaModel.PACHET_BUN:
+			return False
+		return tintaScrierii(_citesteCmdline())["fel"] in ("kexec", "kexec_usb")
+	except Exception as eroare:
+		print("[HdsSoftwareUpdate] Kexec backup gate: %s" % eroare.__class__.__name__)
+		return False
 
 
 def _acelasiModel(c):
@@ -625,11 +667,11 @@ def pazaPachet(c, a=None):
 	dupa avertisment), si in locul lui alt receptor cand marcajul e al aceluiasi model (pe un Broadcom pornit din alt loc paza
 	stricta refuza si arhiva lui); celelalte refuzuri (alt model, marcaj stricat) raman, ca omul sa afle motivul adevarat."""
 	try:
-		cod, text, _marcaj = HdsPazaModel.verificaPachet(c.get("marcaj"), a=a)
+		cod, text, _marcaj = HdsPazaModel.verificaPachetLoc(c.get("marcaj"), a=a)
 	except Exception as eroare:
 		print("[HdsSoftwareUpdate] paza de model: %s" % eroare)
 		cod, text = HdsPazaModel.REFUZ_NECITIT, HdsPazaModel.textRefuz(HdsPazaModel.REFUZ_NECITIT)
-	if esteVuplus(c) and not getattr(HdsPazaModel, "SCRIERE_VUPLUS", False) and \
+	if esteVuplus(c) and not _scriereVuplusPermisa(c) and \
 			(cod in (HdsPazaModel.PACHET_BUN, HdsPazaModel.REFUZ_FARA_MARCAJ) or
 			(cod == HdsPazaModel.REFUZ_ALT_RECEPTOR and _acelasiModel(c))):
 		return HdsPazaModel.REFUZ_VUPLUS, HdsPazaModel.textRefuz(HdsPazaModel.REFUZ_VUPLUS)
@@ -647,6 +689,7 @@ def cautaCandidati(discuri=None):
 		c = _candidatDinFolder(disc)
 		if c:
 			candidati.append(c)
+		candidati.extend(_candidatiVuplus(disc))
 		candidati.extend(_candidatiDinZipuri(disc))
 	if candidati:
 		try:
@@ -863,7 +906,10 @@ def discuriPornire(mounts="/proc/mounts", st_dev=None, realpath=None, major=None
 				if d:
 					rez.add(d)
 		except (IOError, OSError):
-			continue
+			# Fara lista nu putem exclude fisierele STARTUP de pe acest disc.
+			d = _discDe(dispozitiv)
+			if d:
+				rez.add(d)
 	return rez
 
 
@@ -940,6 +986,14 @@ def reparaTip(info, mounts="/proc/mounts", st_dev=None, realpath=None, major=Non
 		with open(info["disc"], "r+b") as f:
 			inceput = f.read(1024)
 			if not tabelaMbrCurata(inceput) or inceput[:512] != info["mbr"] or bytearray(inceput)[loc] != info["tip"]:
+				return False, schimbata
+			# Sectorul trebuie sa apartina chiar discului deschis pentru scriere,
+			# nu altui dispozitiv care a primit intre timp numele partitiei.
+			lba = int.from_bytes(inceput[loc + 4:loc + 8], "little")
+			if lba < 2:
+				return False, schimbata
+			f.seek(lba * 512)
+			if f.read(512) != info["sector"]:
 				return False, schimbata
 			f.seek(loc)
 			f.write(bytearray([info["bun"]]))
@@ -1166,7 +1220,7 @@ def esteCopieCompleta(c):
 	return HdsPazaModel.cheiValori(c.get("marcaj") or "").get("copie_completa") == "da"
 
 
-_COPIE_RX = re.compile(r"-copie-(20\d{6})-(\d{2})(\d{2})")
+_COPIE_RX = re.compile(r"(?:-copie-|^backup_.*-)(20\d{6})-(\d{2})(\d{2})")
 
 
 def _compatibil(c):
@@ -1451,13 +1505,20 @@ def _extrageZip(candidat, tinta, oprit=None, progres=None):
 	OSError/KeyError/zipfile.BadZipFile la orice problema; apelantul le arata. Nucleul Vu+ (kernel_auto.bin) intra in
 	dosarul curat ca kernel.bin, numai cu poarta HdsPazaModel.SCRIERE_VUPLUS deschisa."""
 	radacina = candidat["radacina_in_zip"]
-	if esteVuplus(candidat) and not getattr(HdsPazaModel, "SCRIERE_VUPLUS", False):
+	if esteVuplus(candidat) and not _scriereVuplusPermisa(candidat):
 		raise OSError("arhiva Vu+: instalarea din meniu este oprita")
 	nucleu = candidat.get("nucleu_in_zip") or NUME_KERNEL
 	with zipfile.ZipFile(candidat["cale_zip"]) as z:
 		originale = {}
 		for n in z.namelist():
 			originale.setdefault(n.replace("\\", "/"), n)
+		if esteVuplus(candidat) and not getattr(HdsPazaModel, "SCRIERE_VUPLUS", False):
+			nume_marcaj = originale.get(radacina + NUME_MARCAJ)
+			if not nume_marcaj or z.getinfo(nume_marcaj).file_size > HdsPazaModel.MARIME_MAXIMA_TEXT:
+				raise OSError(_("Marcajul copiei Kexec lipsește sau este prea mare. Reîncarcă lista și verifică din nou fișierul."))
+			actual = dict(candidat, marcaj=z.read(nume_marcaj).decode("utf-8", "replace"))
+			if not _scriereVuplusPermisa(actual):
+				raise OSError(_("Marcajul copiei Kexec s-a schimbat. Reîncarcă lista și verifică din nou fișierul."))
 		alese = [(nume_scurt, originale.get(radacina + (nucleu if nume_scurt == NUME_KERNEL else nume_scurt)))
 			for nume_scurt in NUME_PACHET]
 		alese = [(scurt, n) for scurt, n in alese if n is not None]
@@ -1470,11 +1531,18 @@ def _extrageZip(candidat, tinta, oprit=None, progres=None):
 
 def _copiazaDosar(candidat, tinta, oprit=None, progres=None):
 	"""Copiaza din dosarul e2/update de pe stick numai cele patru fisiere ale pachetului (NUME_PACHET) in `tinta`."""
-	alese = [n for n in NUME_PACHET if os.path.isfile(os.path.join(candidat["cale_update"], n))]
+	if esteVuplus(candidat) and not _scriereVuplusPermisa(candidat):
+		raise ValueError(HdsPazaModel.textRefuz(HdsPazaModel.REFUZ_VUPLUS))
+	if esteVuplus(candidat) and not _scriereVuplusPermisa(dict(candidat,
+			marcaj=_textMarcaj(os.path.join(candidat["cale_update"], NUME_MARCAJ)))):
+		raise ValueError(HdsPazaModel.textRefuz(HdsPazaModel.REFUZ_VUPLUS))
+	nucleu = candidat.get("nucleu_in_zip", NUME_KERNEL)
+	alese = [(n, nucleu if n == NUME_KERNEL else n) for n in NUME_PACHET
+		if os.path.isfile(os.path.join(candidat["cale_update"], nucleu if n == NUME_KERNEL else n))]
 	if progres is not None:
-		progres["total"] = sum(os.path.getsize(os.path.join(candidat["cale_update"], n)) for n in alese)
-	for nume_scurt in alese:
-		with open(os.path.join(candidat["cale_update"], nume_scurt), "rb") as sursa, \
+		progres["total"] = sum(os.path.getsize(os.path.join(candidat["cale_update"], n)) for _scurt, n in alese)
+	for nume_scurt, nume_sursa in alese:
+		with open(os.path.join(candidat["cale_update"], nume_sursa), "rb") as sursa, \
 				open(os.path.join(tinta, nume_scurt), "wb") as dest:
 			_copiaza(sursa, dest, oprit, progres)
 
@@ -1690,6 +1758,13 @@ _SUBDOSAR_KEXEC_USB = re.compile(r"^(?:([A-Za-z0-9_-]{1,40})/)?linuxrootfs([1-9]
 _EXTERNE = ("/dev/sd", "/dev/nvme", "/dev/mmcblk1", "/dev/disk/", "/dev/mapper/", "UUID=", "PARTUUID=")
 
 
+def _discExternPornire(dispozitiv):
+	from Tools.BlockDevices import isInternalMmcPartition
+	if dispozitiv.startswith("/dev/mmcblk"):
+		return not isInternalMmcPartition(dispozitiv)
+	return dispozitiv.startswith(_EXTERNE)
+
+
 def _textDiscExtern():
 	return _("Imaginea rulează de pe un disc extern. Pornește imaginea din memoria internă și verifică din nou.")
 
@@ -1726,7 +1801,7 @@ def _tintaKexec(p):
 				argumente += " -s%s/linuxrootfs" % m.group(1)
 			return {"fel": "kexec_usb", "argumente": "%s -m%s" % (argumente, m.group(2)), "subdosar": sub,
 				"radacina": root, "nucleu": "/oldroot_remount/%s/zImage" % sub, "loc": m.group(2)}
-	if root.startswith(_EXTERNE):
+	if _discExternPornire(root):
 		raise ValueError(_textDiscExtern())
 	raise ValueError(_textLocNesigur())
 
@@ -1846,18 +1921,36 @@ def tintaScrierii(cmdline, multiboot=None):
 	if any(sum(k == cheie for k, _v in campuri) > 1 for cheie in chei):
 		raise ValueError(_("Pornirea receptorului este neclară. Instalarea este oprită."))
 	p = dict(campuri)
+	from Components.HdsPazaModel import citesteReguli
+	from Tools.BlockDevices import nativeImagePair
+	reguli = citesteReguli() or {}
+	if reguli.get("machine") in ("osmio4k", "osmio4kplus", "osmini4k"):
+		pereche = nativeImagePair(cmdline, reguli)
+		if not pereche:
+			raise ValueError(_textLocNesigur())
+		nucleu, rad = pereche
+		return {"fel": "unic", "argumente": "-r%s -k%s" % (rad[5:], nucleu[5:]), "subdosar": "",
+			"radacina": rad, "nucleu": nucleu, "loc": ""}
 	if p.get("kexec") == "1":
 		return _tintaKexec(p)
 	root = p.get("root", "")
 	if _radacinaMutataDeInitramfs(root):
 		raise ValueError(_textDiscExtern())
-	if any(d.startswith(_EXTERNE) for d in (root, p.get("kernel", ""))):
+	if any(_discExternPornire(d) for d in (root, p.get("kernel", ""))):
 		t = _tintaLocUsb(p, multiboot)
 		if t:
 			return t
 		raise ValueError(_textDiscExtern())
 	if "rootsubdir" not in p:
 		return {"fel": "unic", "argumente": "-r -k", "subdosar": "", "radacina": root, "nucleu": p.get("kernel", ""), "loc": ""}
+	if re.fullmatch(r"linuxrootfs[5-8]", p["rootsubdir"]):
+		from Components.HdsPornireMultipla import locGptPornit
+		loc_gpt = locGptPornit(cmdline)
+		if not loc_gpt:
+			raise ValueError(_textLocNesigur())
+		loc, kernel, _marime, root, sub = loc_gpt
+		return {"fel": "memorie", "argumente": "-r -k -m" + loc, "subdosar": sub, "radacina": root,
+			"nucleu": kernel, "loc": loc}
 	m = re.fullmatch(r"linuxrootfs([1-4])", p["rootsubdir"])
 	if not m or not re.fullmatch(_BLOC_EMMC, root) or not re.fullmatch(_BLOC_EMMC, p.get("kernel", "")) or \
 			p.get("kernel") == root or p.get("rootfstype", "ext4") != "ext4":
@@ -2116,6 +2209,7 @@ class HdsSoftwareUpdate(Screen):
 		# USB6: stickurile cu tipul partitiei gresit (tipuriGresite, citite pe un fir separat)
 		self._tipuri = []
 		self._lucrareTip = None
+		self._lucrareCautare = None
 		self._notaTip = ""   # textul ultimei reparari, pastrat peste redesenarea listei
 		self._candidatAles = None
 		self._ultimaIesire = ""
@@ -2279,6 +2373,9 @@ class HdsSoftwareUpdate(Screen):
 		if getattr(self, "_lucrareTip", None) is not None:
 			self._lucrareTip.opreste()
 			self._lucrareTip = None
+		if getattr(self, "_lucrareCautare", None) is not None:
+			self._lucrareCautare.opreste()
+			self._lucrareCautare = None
 		if not self._scriereRealaPornita:
 			elibereazaDupaLucrare(self, lucrare)
 
@@ -2314,15 +2411,31 @@ class HdsSoftwareUpdate(Screen):
 		self["iesire"].hide()
 		self["lista"].show()
 		self["detaliu"].setText(_("Se caută software de receptor pe stick și pe disc…"))
-		eroare_cautare = None
+		self._ocupat = True
+		self._notaCautare = ""
+		self["lista"].setList([])
+		self._buton("key_green", "")
 		try:
-			self._candidati = cautaCandidati()
+			from collections import namedtuple
+			Disc = namedtuple("DiscCautare", "mountpoint description device")
+			discuri = tuple(Disc(d.mountpoint, getattr(d, "description", ""), getattr(d, "device", None))
+				for d in _discuriMontate())
+			self._lucrareCautare = HdsPazaModel.LucrareFundal(
+				lambda: cautaCandidati(discuri), self._dupaCautare)
 		except Exception as eroare:
-			self._candidati = []
-			eroare_cautare = eroare
+			self._dupaCautare(None, str(eroare))
+
+	def _dupaCautare(self, candidati, eroare_cautare):
+		self._lucrareCautare = None
+		if self._opreste:
+			return
+		self._ocupat = False
+		self._candidati = candidati or []
 		self._reparari = self._randuriReparare()
 		cauta_din_nou = self._randSimplu(_("Caută din nou software de receptor"))
 		self._arataLista(eroare_cautare, cauta_din_nou)
+		if getattr(self, "_notaCautare", ""):
+			self["detaliu"].setText(self._notaCautare)
 		self._pornesteTipuri()
 
 	def _arataLista(self, eroare_cautare=None, cauta_din_nou=None):
@@ -2454,6 +2567,7 @@ class HdsSoftwareUpdate(Screen):
 			if reusit is False:
 				text += "\n" + _("Dacă stickul nu se repară, pune alt stick (sau formatează-l pe calculator, cu FAT32), "
 					"copiază din nou arhiva de pe site și încearcă iar.")
+			self._notaCautare = text
 			self["detaliu"].setText(text)
 
 	# -------------------------------------------------------------- faza 2: alegere si verificare directa
@@ -2675,7 +2789,7 @@ class HdsSoftwareUpdate(Screen):
 	def _pornesteSumele(self, cale):
 		"""Marcajul din dosarul pachetului fata de receptor (repede), apoi sumele SHA-256 pe un fir separat; simularea
 		porneste numai dupa ce sumele ies bune."""
-		cod, text, marcaj = HdsPazaModel.verificaPachet(_textMarcaj(os.path.join(cale, NUME_MARCAJ)))
+		cod, text, marcaj = HdsPazaModel.verificaPachetLoc(_textMarcaj(os.path.join(cale, NUME_MARCAJ)))
 		if self._primitDupaAvertisment(cod):
 			# fara semn nu sunt sume de verificat; se tine minte numai ca fisierele nu se schimba pana la scriere
 			self._semnVerificat = (cale, HdsPazaModel.semnFisiere(cale))
@@ -2732,7 +2846,12 @@ class HdsSoftwareUpdate(Screen):
 				"Imaginea USB se instalează din managerul de multi-imagine.")
 			self._arataRefuzPaza(text)
 			return text
-		cod, text, _marcaj = HdsPazaModel.verificaPachet(_textMarcaj(os.path.join(cale, NUME_MARCAJ)))
+		if esteVuplus(self._candidatAles or {}) and not _scriereVuplusPermisa(dict(self._candidatAles,
+				marcaj=_textMarcaj(os.path.join(cale, NUME_MARCAJ)))):
+			text = HdsPazaModel.textRefuz(HdsPazaModel.REFUZ_VUPLUS)
+			self._arataRefuzPaza(text)
+			return text
+		cod, text, _marcaj = HdsPazaModel.verificaPachetLoc(_textMarcaj(os.path.join(cale, NUME_MARCAJ)))
 		trece = cod == HdsPazaModel.PACHET_BUN or self._primitDupaAvertisment(cod)
 		if trece and (not self._semnVerificat or self._semnVerificat[0] != cale or
 				HdsPazaModel.semnFisiere(cale) != self._semnVerificat[1]):

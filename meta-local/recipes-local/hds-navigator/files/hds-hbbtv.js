@@ -70,6 +70,12 @@
  * si in 2.0 (anexa A.2.5), deci aplicatiile merg pe el. De acolo, aici: application/oipfDrmAgent "fara DRM" (anexa A.1 il cere
  * numai cu DRM sau CI Plus, dar paginile il pun des) si Keyset.supportsPointer (DAE 7.2.5.2).
  */
+/* Programul de pornire MEGA raspunde cu Connect Error; portalul aceluiasi post functioneaza. */
+(function () {
+    if (location.hostname === "megatv-ctv.com" && location.pathname === "/home/index.php") {
+        location.replace(location.protocol + "//megatv-ctv.com/" + location.search);
+    }
+})();
 (function () {
     "use strict";
 
@@ -80,6 +86,123 @@
     } catch (x) {
         return;
     }
+
+    /* Aplicatia Nove vine prin HTTPS, dar cere SDK-ul si configuratia prin HTTP.
+     * Copiile HTTPS exista. Pastram verificarea TLS si protectia continutului mixt. */
+    (function () {
+        if (location.protocol !== "https:" || location.hostname !== "it.container.enhanced.live" ||
+                location.pathname !== "/nove")
+            return;
+        var observer = null;
+        function pune() {
+            if (!document.head)
+                return false;
+            var meta = document.createElementNS("http://www.w3.org/1999/xhtml", "meta");
+            meta.setAttribute("http-equiv", "Content-Security-Policy");
+            meta.setAttribute("content", "upgrade-insecure-requests");
+            document.head.insertBefore(meta, document.head.firstChild);
+            if (observer)
+                observer.disconnect();
+            return true;
+        }
+        if (!pune() && window.MutationObserver) {
+            observer = new MutationObserver(pune);
+            observer.observe(document, {childList: true, subtree: true});
+        }
+    })();
+
+    /* AS281: documentele XHTML refacute raman XML; innerHTML cu << sau <img> nu trebuie sa opreasca aplicatia. */
+    (function () {
+        var proto = window.Element && Element.prototype;
+        var prop = proto && Object.getOwnPropertyDescriptor(proto, "innerHTML");
+        if (!prop || !prop.get || !prop.set || !prop.configurable || !window.DOMParser)
+            return;
+        /* createElement pe documentul XML face Element fara prototipul HTMLMediaElement. */
+        if (document.contentType !== "text/html" && /^(?:hbbtv\.)?premio\.link$/i.test(location.hostname)) {
+            var creare = document.createElement;
+            document.createElement = function (nume) {
+                if (typeof nume === "string" && /^[a-z][a-z0-9-]*$/i.test(nume))
+                    {
+                        var el = document.createElementNS("http://www.w3.org/1999/xhtml", nume);
+                        if (nume.toLowerCase() === "object")
+                            ["play", "load"].forEach(function (n) {
+                                Object.defineProperty(el, n, { configurable: true, writable: true, value: function () {
+                                    return AV.metode[n].apply(this, arguments);
+                                } });
+                            });
+                        return el;
+                    }
+                return creare.apply(this, arguments);
+            };
+        }
+        var avertizat = false;
+        Object.defineProperty(proto, "innerHTML", {
+            configurable: prop.configurable,
+            enumerable: prop.enumerable,
+            get: prop.get,
+            set: function (valoare) {
+                try {
+                    return prop.set.call(this, valoare);
+                } catch (e) {
+                    var doc = this.ownerDocument;
+                    if (!e || e.name !== "SyntaxError" || !doc || doc.contentType === "text/html" ||
+                            !/^(?:hbbtv\.)?premio\.link$/i.test(location.hostname))
+                        throw e;
+                    var html = new DOMParser().parseFromString("<!doctype html><html><head></head><body></body></html>", "text/html");
+                    var context = html.createElement(this.localName || "div");
+                    prop.set.call(context, valoare);
+                    while (this.firstChild)
+                        this.removeChild(this.firstChild);
+                    while (context.firstChild) {
+                        var child = context.firstChild;
+                        this.appendChild(doc.importNode(child, true));
+                        context.removeChild(child);
+                    }
+                    if (!avertizat) {
+                        avertizat = true;
+                        jurnalPagina("AS281: fragmentul HTML al paginii XHTML citit ingaduitor (innerHTML)");
+                    }
+                }
+            }
+        });
+    }());
+
+    /* AS281: API-ul listei TELECOLOR are doua adrese vechi (404); adresele din site-urile oficiale, probate pe receptor. */
+    (function () {
+        if (location.hostname !== "hbbtv.rubidia.it" || typeof window.fetch !== "function" || typeof window.Response !== "function")
+            return;
+        var adrese = {
+            "https://live.ipstream.it/etv/etv.stream/playlist.m3u8": "https://5f11919dca3bd.streamlock.net/E-TvRete7/_definst_/myStream/playlist.m3u8",
+            "https://live.ipstream.it/etvmarche/etvmarche.stream/playlist.m3u8": "https://5f11919dca3bd.streamlock.net/E-TvMarche/_definst_/myStream/playlist.m3u8"
+        };
+        var fetchVechi = window.fetch;
+        window.fetch = function (cerere) {
+            var u = typeof cerere === "string" ? cerere : cerere && cerere.url || "";
+            var lista = /(?:^|\/)API\/v1\/etv-lives\/telecolor(?:[?#]|$)/i.test(u);
+            var rezultat = fetchVechi.apply(this, arguments);
+            if (!lista)
+                return rezultat;
+            return rezultat.then(function (raspuns) {
+                if (!raspuns.ok)
+                    return raspuns;
+                return raspuns.clone().json().then(function (date) {
+                    var schimbate = 0;
+                    if (date && Array.isArray(date.items))
+                        date.items.forEach(function (item) {
+                            if (item && adrese[item.url]) {
+                                item.url = adrese[item.url];
+                                schimbate++;
+                            }
+                        });
+                    if (!schimbate)
+                        return raspuns;
+                    jurnalPagina("AS281: adresele actuale ale canalelor din Altre TV: " + schimbate);
+                    return new Response(JSON.stringify(date), {status: raspuns.status, statusText: raspuns.statusText,
+                        headers: {"Content-Type": "application/json; charset=utf-8"}});
+                }).catch(function () { return raspuns; });
+            });
+        };
+    }());
 
     /* ------------------------------------------------------------ starea, de la enigma2 */
 
@@ -641,6 +764,7 @@
                     drmCerut = m ? "urn:dvb:casystemid:" + m[1] : "nestiut";
                     jurnalPagina("pagina cere o licenta DRM (sistem " + drmCerut + "); receptorul nu are DRM, raspuns " +
                         DRM_NECUNOSCUT + " (sistem necunoscut)");
+                    trimite("drm-refuzat", m ? m[1] : "0");
                 }
                 var id = String(++drmUltimId);
                 eveniment(this, "DRMMessageResult", { msgID: id, resultMsg: "", resultCode: DRM_NECUNOSCUT },
@@ -1054,14 +1178,14 @@
      * niciun punct: nicio gaura, iar scena aplicatiei de sub film ramane opaca peste el (filmul se aude, ecranul e negru).
      * Pe durata cautarii (sincron, aplicatia nu apuca sa vada nimic) o regula a stratului face tinta orice element:
      * pointer-events nu schimba nici asezarea, nici desenul, deci ordinea gasita e cea de pe ecran. Numai pentru un astfel de
-     * obiect; la celelalte cautarea ramane neschimbata. */
+     * obiect. Si un obiect interactiv poate avea un fond sau comenzi fara pointer-events. */
     var TINTE_REGULA = "*:not(#hds-a):not(#hds-b){pointer-events:auto !important}";
     var tinte = null;   /* foaia si locul regulii, cat e pusa */
 
     function tintePornite(el) {
         try {
-            if (window.getComputedStyle(el).pointerEvents !== "none")
-                return false;
+            /* Ordinea vizuala include si elementele care nu primesc taste sau clicuri.
+             * Regula traieste numai in cautarea sincrona, apoi este scoasa in finally. */
             var st = window.document.getElementById(STIL_ID), sh = st && st.sheet;
             if (!sh)
                 return false;
@@ -1747,6 +1871,8 @@
                     return true;
                 }
                 var url = avAdresa(this), tip = tipul(this);
+                if (/\.m3u8(?:[?#]|$)/i.test(url))
+                    tip = "application/vnd.apple.mpegurl";
                 if (!url || AV_TIPURI.indexOf(tip) < 0)
                     return false;
                 var b = b64(url);
@@ -1828,15 +1954,24 @@
         if (!el || av(el).id !== e.id)
             return;
         var a = av(el), vitezaVeche = a.viteza;
+        if (intreg(e.joc) === AV_EROARE && ((!a.poz && !(Number(e.poz) > 0)) || a.mediaReluare) && mediaIncearcaHls(el))
+            return;
         if (isFinite(e.lung))
             a.lung = Math.max(0, e.lung);
-        if (isFinite(e.poz)) {
+        if (isFinite(e.poz) && a.reiaPoz === undefined) {
             a.poz = Math.max(0, e.poz);
             a.pozLa = Date.now();
         }
         if (e.viteza === 0 || e.viteza === 1)
             a.viteza = e.viteza;
         var joc = intreg(e.joc);
+        if (joc === AV_REDA && a.reiaPoz !== undefined) {
+            a.poz = a.reiaPoz;
+            a.pozLa = Date.now();
+            a.reiaPoz = undefined;
+            if (a.html5) videoTrimite(el, ["seeking"]);
+            trimite("av", "cauta", a.poz);
+        }
         if (!isNaN(joc) && joc >= 0 && joc <= 6 && joc !== a.joc) {
             if (!avInMers(joc)) {
                 urmaresteAv(el, false);
@@ -1856,12 +1991,29 @@
         }
     }
 
+    function avTextDeLa(e) {
+        var el = avActiv;
+        if (!el || av(el).id !== e.id || !Array.isArray(e.piste))
+            return;
+        av(el).text = e;
+        eveniment(el, "HdsTextTracks", {}, []);
+    }
+
+    function avDashDeLa(e) {
+        var el = avActiv;
+        if (!el || av(el).id !== e.id || !Array.isArray(e.items))
+            return;
+        av(el).dash = e;
+        eveniment(el, "HdsDashChoices", {}, []);
+    }
+
     function avPisteDeLa(e) {
         var el = avActiv;
         if (!el || av(el).id !== e.id || !Array.isArray(e.piste))
             return;
         var a = av(el), activaVeche = a.piste.filter(function (p) { return p.activa; }).map(function (p) { return p.index; });
         a.piste = e.piste.filter(function (p) { return p && isFinite(p.index); });
+        eveniment(el, "HdsAudioTracks", {}, []);
         var activa = a.piste.filter(function (p) { return p.activa; }).map(function (p) { return p.index; });
         if (activaVeche.length && activaVeche.join() !== activa.join())
             eveniment(el, "SelectedComponentChanged", { componentType: 1 }, [1]);
@@ -1927,7 +2079,7 @@
     }
     pePrototip();
     /* canPlayType pe <object> (H20-TVP): playerele cu mai multe motoare (TVP pe DVB-T) aleg obiectul A/V numai daca
-     * elementul raspunde „maybe” la tipul filmului; tipul elementului se pune abia la load(), deci raspunsul nu depinde de
+     * elementul raspunde "maybe" la tipul filmului; tipul elementului se pune abia la load(), deci raspunsul nu depinde de
      * el. Numai cu obiectul A/V pornit. */
     (function () {
         var P = window.HTMLObjectElement && window.HTMLObjectElement.prototype;
@@ -1993,7 +2145,7 @@
      *     TRAD_B64_MAX semne (cat lasa trimite(); un text care nu incape singur ramane in original); raspunsul vine ca
      *     eveniment {ev: "traducere", id, result, t | oprit} (Components/HdsHbbtvPornire.py); fara raspuns in
      *     TRAD_TERMEN_MS, cererea e un esec. Merge si in paginile https.
-     *   - altfel prin interfata web: POST http://127.0.0.1:<port>/api/traducere-hbbtv (HdsWebControl/
+     *   - altfel prin interfata web: POST http://127.0.0.1:<port>/api/translation-hbbtv (HdsWebControl/
      *     traducere_hbbtv_web.py), corpul text simplu {k: cheia, t: [texte]} (fara antete: fara cerere de verificare
      *     CORS). fetch e cel al navigatorului, luat la inceputul documentului (pagina nu-l poate inlocui inainte). O
      *     pagina https nu poate chema http://127.0.0.1 in WebKit (continut amestecat): pe aceasta cale ramane in original.
@@ -2387,7 +2539,7 @@
                 tradOpreste(true);
             return;
         }
-        var url = prinPunte ? "" : "http://127.0.0.1:" + port + "/api/traducere-hbbtv";
+        var url = prinPunte ? "" : "http://127.0.0.1:" + port + "/api/translation-hbbtv";
         var cheie = prinPunte ? "" : String(c.cheie);
         if (tr.pornit && tr.prinPunte === prinPunte && tr.url === url && tr.cheie === cheie)
             return;
@@ -2624,6 +2776,12 @@
             break;
         case "av":
             avDeLa(e);
+            break;
+        case "av-text":
+            avTextDeLa(e);
+            break;
+        case "av-dash":
+            avDashDeLa(e);
             break;
         case "av-piste":
             avPisteDeLa(e);
@@ -3184,7 +3342,7 @@
      * numai "promisiune respinsa: The operation is not supported." (play() respinsa de WebKit cand elementul are
      * MEDIA_ERR_SRC_NOT_SUPPORTED), fara sa se vada ce film si de ce (asistenta 162189). Numai citire: pagina
      * primeste aceleasi evenimente si aceleasi promisiuni ca inainte (nimic prins, nimic oprit). Cel mult un rand pe
-     * element si FILME_JURNAL_MAXIM pe document (paginile reincearca). */
+     * sursa/cod ale unui element si FILME_JURNAL_MAXIM pe document (paginile reincearca). */
     var FILME_JURNAL_MAXIM = 4;
     var MEDIA_ERORI = ["", "oprit de pagina", "retea", "decodare", "sursa nesuportata"];
 
@@ -3219,23 +3377,36 @@
         var Media = window.HTMLMediaElement;
         if (typeof Media !== "function" || typeof window.addEventListener !== "function")
             return false;
-        var vazute = typeof WeakSet === "function" ? new WeakSet() : null, scrise = 0;
+        var vazute = typeof WeakMap === "function" ? new WeakMap() : null, scrise = 0;
         window.addEventListener("error", function (ev) {
             try {
                 var el = ev && ev.target;
-                if (!vazute || scrise >= FILME_JURNAL_MAXIM || !(el instanceof Media) || vazute.has(el))
+                if (!(el instanceof Media))
                     return;
                 var er = el.error;
                 if (!er || typeof er.code !== "number")
                     return;
-                vazute.add(el);
-                scrise++;
                 var cod = er.code | 0;
+				var sursa = String(el.currentSrc || el.getAttribute("src") || "");
+                if (cod === 3 && /^blob:/i.test(sursa)) {
+                    /* Biblioteca vede eroarea originala inaintea reluarii. O sursa schimbata de ea ramane a ei. */
+                    setTimeout(function () {
+                        if (String(el.currentSrc || el.getAttribute("src") || "") === sursa)
+                            mediaIncearcaMse(el);
+                    }, 0);
+                }
+                if (!vazute || scrise >= FILME_JURNAL_MAXIM) return;
+				var vechi = vazute.get(el);
+				if (vechi && vechi.sursa === sursa && vechi.cod === cod)
+					return;
+				// Identitatea ramane numai in memorie: aceeasi eticheta video poate reda reclama si apoi emisiunea.
+				vazute.set(el, { sursa: sursa, cod: cod });
+				scrise++;
                 var t = "filmul paginii nu porneste: <" + (typeof window.HTMLVideoElement === "function" && el instanceof window.HTMLVideoElement ? "video" :
                     "audio") +
                     "> cod " + cod + (MEDIA_ERORI[cod] ? " (" + MEDIA_ERORI[cod] + ")" : "") + "; sursa " + felSursa(el);
                 if (drmCerut !== null)
-                    t += "; pagina a cerut inainte o licenta DRM (" + drmCerut + "): film probabil protejat";
+                    t += "; pagina a cerut inainte o licenta DRM (" + drmCerut + "); protectia acestui element nu este confirmata";
                 jurnalPagina(t);
             } catch (x) {
                 /* numai jurnal: pagina merge ca fara el */
@@ -3255,6 +3426,201 @@
      * la WebKit. */
     var VIDEO_TIPURI = { m3u8: "application/vnd.apple.mpegurl", m3u: "application/vnd.apple.mpegurl",
         mpd: "application/dash+xml", mp4: "video/mp4", m4v: "video/mp4", ts: "video/mpeg", mp3: "audio/mpeg" };
+
+    /* Manifestele raman numai in memoria paginii. O singura reluare pentru o sursa cazuta, fara rescrierea adreselor
+     * presupuse si fara trecerea filmelor protejate de pe biblioteca lor. */
+    var mediaManifeste = [], mediaPerechi = [], mediaReluate = typeof WeakMap === "function" ? new WeakMap() : null;
+    var mediaProtejate = typeof WeakSet === "function" ? new WeakSet() : null;
+
+    function mediaSursaCunoscuta(u) {
+        /* Alternativa aceleiasi emisii, folosita numai dupa esecul redarii DASH. */
+        return u === "https://brsmedia.cdn.netrw.it/event/dash/ccr/brsmedia/manifest.mpd" ?
+            "https://brsmedia.cdn.netrw.it/event/hls/ccr/brsmedia/master.m3u8" : u;
+    }
+
+    function mediaUrl(u) {
+        try {
+            var x = new URL(String(u || ""), document.baseURI || window.location.href);
+            return /^https?:$/.test(x.protocol) ? x.href : "";
+        } catch (x) { return ""; }
+    }
+
+    function mediaAlternativa(el, u) {
+        var sources = el.children || [], hls = [];
+        var known = mediaSursaCunoscuta(u);
+        if (known !== u) return known;
+        for (var i = 0; i < sources.length; i++) {
+            var s = sources[i];
+            if (String(s.tagName || "").toUpperCase() !== "SOURCE") continue;
+            var candidate = mediaUrl(s.getAttribute("data-hds-src") || s.getAttribute("src"));
+            if (candidate && (/mpegurl/i.test(s.getAttribute("type") || "") || /\.m3u8(?:[?#]|$)/i.test(candidate)))
+                if (hls.indexOf(candidate) < 0) hls.push(candidate);
+        }
+        mediaPerechi.forEach(function (pair) { if (pair.dash === u && hls.indexOf(pair.hls) < 0) hls.push(pair.hls); });
+        return hls.length === 1 ? hls[0] : "";
+    }
+
+    function mediaReia(el, u, origin, tip) {
+        if (!avPornit || !u || !mediaReluate || drmCerut !== null || el.mediaKeys ||
+            (mediaProtejate && mediaProtejate.has(el)))
+            return false;
+        var tried = mediaReluate.get(el) || [];
+        if (tried.indexOf(origin) >= 0 || tried.length >= 4) return false;
+        tried.push(origin);
+        mediaReluate.set(el, tried);
+        try {
+            var html5 = typeof window.HTMLMediaElement === "function" && el instanceof window.HTMLMediaElement;
+            var poz = html5 ? Math.round(Number(el.currentTime) * 1000) : avPozitie(el);
+            if (!isFinite(poz) || poz < 0) poz = 0;
+            if (avActiv === el) avOpresteTot(el);
+            else if (typeof el.pause === "function") el.pause();
+            el.setAttribute("type", tip || "application/vnd.apple.mpegurl");
+            if (html5) {
+                el.src = u;
+                av(el).mediaReluare = true;
+                av(el).reiaPoz = poz > 0 ? poz : undefined;
+                var promise = el.play();
+                if (promise && typeof promise.catch === "function") promise.catch(function () {});
+            } else {
+                el.setAttribute("data", u);
+                if (!el.play(1)) return false;
+            }
+            jurnalPagina("film: reluare pe playerul receptorului din manifestul disponibil");
+            return true;
+        } catch (x) { return false; }
+    }
+
+    function mediaIncearcaHls(el) {
+        var a = av(el), u = a.html5Src || avAdresa(el);
+        if (!/\.mpd(?:[?#]|$)/i.test(u) && !/dash/i.test(a.html5Tip || tipul(el))) return false;
+        return mediaReia(el, mediaAlternativa(el, u), u);
+    }
+
+    function mediaIncearcaMse(el) {
+        var now = Date.now(), blob = String(el.currentSrc || el.src), candidates = mediaManifeste.filter(function (m) {
+            return now - m.at < 60000 && (!m.el || m.el === el) && (!m.blob || m.blob === blob);
+        });
+        var masters = candidates.filter(function (m) { return m.master; });
+        if (masters.length) candidates = masters;
+        var urls = [];
+        candidates.forEach(function (m) { if (urls.indexOf(m.u) < 0) urls.push(m.u); });
+        return urls.length === 1 && mediaReia(el, urls[0], String(el.currentSrc || el.src), candidates[0].tip);
+    }
+
+    function mediaRaspuns(u, text) {
+        if (!avPornit || typeof text !== "string" || text.length > 524288) return;
+        u = mediaUrl(u);
+        var hls = /^\s*#EXTM3U(?:\s|$)/.test(text), dash = /<(?:[A-Za-z_][\w.-]*:)?MPD(?:\s|>)/.test(text);
+        if (!u || (!hls && !dash)) return;
+        var elements = document.querySelectorAll ? document.querySelectorAll("video, audio") : [], blobs = [];
+        for (var i = 0; i < elements.length; i++)
+            if (/^blob:/i.test(String(elements[i].currentSrc || elements[i].src || ""))) blobs.push(elements[i]);
+        if (/#EXT-X-(?:KEY|SESSION-KEY):|<(?:[A-Za-z_][\w.-]*:)?ContentProtection(?:\s|\/|>)/i.test(text)) {
+            if (mediaProtejate) blobs.forEach(function (el) { mediaProtejate.add(el); });
+            mediaManifeste = mediaManifeste.filter(function (m) { return m.el && blobs.indexOf(m.el) < 0; });
+            return;
+        }
+        if (blobs.length > 1) return;
+        mediaManifeste = mediaManifeste.filter(function (m) { return m.u !== u && Date.now() - m.at < 60000; });
+        mediaManifeste.push({ u: u, at: Date.now(), master: dash || /#EXT-X-STREAM-INF:/i.test(text),
+            tip: dash ? "application/dash+xml" : "application/vnd.apple.mpegurl",
+            el: blobs.length === 1 ? blobs[0] : null,
+            blob: blobs.length === 1 ? String(blobs[0].currentSrc || blobs[0].src) : "" });
+        if (mediaManifeste.length > 16) mediaManifeste.shift();
+    }
+
+    function mediaObserva() {
+        if (!avPornit) return;
+        var X = window.XMLHttpRequest;
+        if (X && X.prototype && typeof X.prototype.open === "function") {
+            var originalOpen = X.prototype.open, listeners = typeof WeakMap === "function" ? new WeakMap() : null;
+            X.prototype.open = function (method, url) {
+                var xhr = this, target = mediaUrl(url);
+                if (typeof this.addEventListener === "function") {
+                    var previous = listeners && listeners.get(this);
+                    if (previous) this.removeEventListener("readystatechange", previous);
+                    var done = function () {
+                        if (xhr.readyState !== 4) return;
+                        xhr.removeEventListener("readystatechange", done);
+                        try {
+                            mediaConfigRtl(xhr, target);
+                            if (xhr.status >= 200 && xhr.status < 300 && (!xhr.responseType || xhr.responseType === "text"))
+                                mediaRaspuns(xhr.responseURL || target, xhr.responseText);
+                        } catch (x) {}
+                    };
+                    if (listeners) listeners.set(this, done);
+                    this.addEventListener("readystatechange", done);
+                }
+                return originalOpen.apply(this, arguments);
+            };
+        }
+        if (typeof window.fetch === "function") {
+            var originalFetch = window.fetch;
+            window.fetch = function (input) {
+                var target = typeof input === "string" ? input : input && input.url;
+                return originalFetch.apply(this, arguments).then(function (response) {
+                    try {
+                        if (response.ok && /\.(?:m3u8|mpd)(?:[?#]|$)/i.test(response.url || target || ""))
+                            response.clone().text().then(function (text) { mediaRaspuns(response.url || target, text); }, function () {});
+                    } catch (x) {}
+                    return response;
+                });
+            };
+        }
+        /* Numai perechi explicite din acelasi obiect JSON, nu adrese construite prin inlocuirea extensiei. */
+        var originalParse = JSON.parse;
+        JSON.parse = function (text) {
+            var result = originalParse.apply(this, arguments), visited = 0;
+            function visit(obj, depth) {
+                if (!obj || typeof obj !== "object" || depth > 6 || ++visited > 128) return;
+                var keys = Object.keys(obj), dash = [], hls = [];
+                if (keys.length > 128) return;
+                keys.forEach(function (key) {
+                    var value = obj[key];
+                    if (typeof value === "string") {
+                        var u = mediaUrl(value), explicit = /^(?:https?:\/\/|\/|\.{1,2}\/)/i.test(value);
+                        if (u && (/\.mpd(?:[?#]|$)/i.test(u) || (explicit && /^(?:url[_-]?)?(?:dash|mpd)(?:[_-]?url)?$/i.test(key)))) dash.push(u);
+                        if (u && (/\.m3u8(?:[?#]|$)/i.test(u) || (explicit && /^(?:url[_-]?)?hls(?:[_-]?url)?$/i.test(key)))) hls.push(u);
+                    } else visit(value, depth + 1);
+                });
+                if (Array.isArray(obj)) {
+                    obj.forEach(function (source) {
+                        if (!source || typeof source !== "object") return;
+                        var u = mediaUrl(source.src || source.url), type = String(source.type || source.mimeType || "");
+                        if (u && (/dash/i.test(type) || /\.mpd(?:[?#]|$)/i.test(u))) dash.push(u);
+                        if (u && (/mpegurl/i.test(type) || /\.m3u8(?:[?#]|$)/i.test(u))) hls.push(u);
+                    });
+                }
+                if (dash.length === 1 && hls.length === 1) {
+                    mediaPerechi = mediaPerechi.filter(function (p) { return p.dash !== dash[0]; });
+                    mediaPerechi.push({ dash: dash[0], hls: hls[0] });
+                    if (mediaPerechi.length > 16) mediaPerechi.shift();
+                }
+            }
+            if (typeof text === "string" && text.length <= 524288 &&
+                !/ContentProtection|drmSystems|widevine|playready|fairplay|licenseUrl/i.test(text)) {
+                try { visit(result, 0); } catch (x) {}
+            }
+            return result;
+        };
+    }
+    mediaObserva();
+
+    function mediaConfigRtl(xhr, url) {
+        var loc = window.location;
+        if (!loc || loc.hostname !== "cloud.rtl.it" || !/^\/hbbtv\.rtl\.it\/rtlradio\//.test(loc.pathname) ||
+            !/\/configs\/config-rtl-hbbtv-caliente\.json(?:[?#]|$)/.test(url) || xhr.status !== 200) return;
+        try {
+            var json = xhr.responseType === "json", data = json ? xhr.response : JSON.parse(xhr.responseText);
+            var old = "https://dd782ed59e2a4e86aabf6fc508674b59.msvdn.net/live/S82929343/cAcsSu4Wecc5/playlist.m3u8";
+            if (!data || !data.jump || data.jump.urlHls !== old) return;
+            data.jump.urlHls = "https://dd782ed59e2a4e86aabf6fc508674b59.msvdn.net/live/S8448465/zTYa1Z5Op9ue/playlist_video.m3u8";
+            var text = JSON.stringify(data);
+            if (!json) Object.defineProperty(xhr, "responseText", { value: text, configurable: true });
+            Object.defineProperty(xhr, "response", { value: json ? data : text, configurable: true });
+            jurnalPagina("Caliente: sursa oficiala RTL Play");
+        } catch (x) { /* configuratia neasteptata ramane a furnizorului */ }
+    }
 
     function videoTrimite(el, nume) {
         nume.forEach(function (n) {
@@ -3392,6 +3758,8 @@
         }
         function puneSursa(el, u, tip) {
             var a = av(el);
+            if (/\.m3u8(?:[?#]|$)/i.test(u) && /dash/i.test(tip || ""))
+                tip = "application/vnd.apple.mpegurl";
             a.dinSource = false;   /* AS271 */
             if (avActiv === el && avInMers(a.joc))
                 avOpresteTot(el);
@@ -3404,6 +3772,8 @@
             a.html5Src = u;
             a.html5Tip = tipDe(u, tip);
             a.html5Inceput = false;
+            a.mediaReluare = false;
+            a.reiaPoz = undefined;
             videoTrimite(el, ["loadstart", "durationchange", "loadedmetadata", "loadeddata", "canplay", "canplaythrough"]);
             if (el.autoplay || (el.hasAttribute && el.hasAttribute("autoplay")))
                 setTimeout(function () { if (av(el).html5Src === u) porneste(el); }, 0);
@@ -3414,6 +3784,8 @@
                 avOpresteTot(el);
             a.html5Src = "";
             a.html5 = false;
+            a.mediaReluare = false;
+            a.reiaPoz = undefined;
         }
         function porneste(el) {
             var a = av(el);
@@ -3432,7 +3804,8 @@
             }
             avIaDecodorul(el);
             a.id = ++avUltimId;
-            a.poz = a.pozLa = a.lung = 0;
+            a.poz = a.reiaPoz || 0;
+            a.pozLa = a.lung = 0;
             a.viteza = 1;
             a.pauzaCeruta = false;
             a.piste = [];
@@ -3864,7 +4237,8 @@
             p._laBiblioteca = function (date) {
                 var eu = this, v = this._view, u = this._url;
                 if (this._real) {
-                    this._real.setProtectionData(date);
+                    if (date)
+                        this._real.setProtectionData(date);
                     return;
                 }
                 var r;
@@ -3879,9 +4253,11 @@
                 Object.keys(this._asc).forEach(function (n) {
                     eu._asc[n].forEach(function (x) { r.on(n, x.f, x.s); });
                 });
-                r.setProtectionData(date);
+                if (date)
+                    r.setProtectionData(date);
                 r.initialize(v || undefined, u || undefined, this._autoPlay);
-                jurnalPagina("dash.js: film protejat, pe biblioteca (EME)");
+                jurnalPagina(date ? "dash.js: film protejat, pe biblioteca (EME)" :
+                    "dash.js: source rejected by native playback, using library");
             };
             p._emite = function (k, d) {
                 var n = nume(k), ev = d || {};
@@ -3894,8 +4270,18 @@
                     }
                 });
             };
+            // AS280: Hyoga retrimite evenimentele native prin aceasta metoda dash.js.
+            p.trigger = function (n, date) { this._emite(n, date); };
             p._leagaVideo = function (v) {
                 var eu = this;
+                if (this._view !== v) {
+                    this._audioPrevious = null;
+                    this._textPending = undefined;
+                    this._textSignature = undefined;
+                    this._preferenceDone = {};
+                    this._pendingFreeze = null;
+                    this._manualSource = null;
+                }
                 if (this._view && this._ascVideo)
                     Object.keys(this._ascVideo).forEach(function (n) {
                         eu._view.removeEventListener(n, eu._ascVideo[n]);
@@ -3918,22 +4304,73 @@
                     eu._ascVideo[n] = f;
                     v.addEventListener(n, f);
                 });
+                var audioChanged = function () {
+                    var old = eu._audioPrevious || null, selected = eu.getCurrentTrackFor("audio");
+                    if (selected && (!old || old._hdsTrackKey !== selected._hdsTrackKey))
+                        eu._emite("CURRENT_TRACK_CHANGED", { mediaType: "audio", oldMediaInfo: old,
+                            newMediaInfo: selected });
+                };
+                this._ascVideo.SelectedComponentChanged = audioChanged;
+                v.addEventListener("SelectedComponentChanged", audioChanged);
+                var audioAvailable = function () { eu._applyMediaPreference("audio"); };
+                this._ascVideo.HdsAudioTracks = audioAvailable;
+                v.addEventListener("HdsAudioTracks", audioAvailable);
+                var choicesChanged = function () {
+                    var info = av(v).dash;
+                    if (!info || info.id !== av(v).id)
+                        return;
+                    if (eu._dashOwner !== info.id) {
+                        eu._dashOwner = info.id;
+                        eu._emite("MANIFEST_LOADED", { data: info });
+                        eu._emite("STREAM_INITIALIZED", { streamInfo: { id: String(info.id) } });
+                    }
+                    var quality = eu.getQualityFor("video");
+                    if (eu._dashCurrent !== quality) {
+                        var previous = eu._dashCurrent;
+                        eu._dashCurrent = quality;
+                        eu._emite("QUALITY_CHANGE_RENDERED", { mediaType: "video", oldQuality: previous,
+                            newQuality: quality });
+                    }
+                    eu._scheduleFreeze();
+                };
+                this._ascVideo.HdsDashChoices = choicesChanged;
+                v.addEventListener("HdsDashChoices", choicesChanged);
+                var textChanged = function () {
+                    eu._applyMediaPreference("text");
+                    var tracks = eu.getTracksFor("text");
+                    var signature = JSON.stringify(tracks.map(function (t) { return t._hdsTrackKey; }));
+                    if (signature !== eu._textSignature) {
+                        eu._textSignature = signature;
+                        eu._emite("TEXT_TRACKS_ADDED", { tracks: tracks, enabled: eu.isTextEnabled() });
+                    }
+                    if (eu._textPending !== undefined && tracks.length) {
+                        var requested = eu._textPending;
+                        eu._textPending = undefined;
+                        eu.setTextTrack(requested);
+                    }
+                };
+                this._ascVideo.HdsTextTracks = textChanged;
+                v.addEventListener("HdsTextTracks", textChanged);
             };
             p._pune = function () {
                 var eu = this, v = this._view, u = this._url;
                 if (!v || !u)
                     return;
+                if (!/^https?:\/\//i.test(u)) {
+                    this._laBiblioteca();
+                    return;
+                }
                 if (this._tipVechi === undefined)
                     this._tipVechi = v.getAttribute("type");
                 v.setAttribute("type", "application/dash+xml");
                 v.src = u;
-                if (v.src !== u)
-                    return;   /* adresa n-a fost luata de playerul receptorului: fara evenimentele fluxului */
+                if (v.src !== u) {
+                    this._laBiblioteca();
+                    return;
+                }
                 setTimeout(function () {
                     if (eu._view !== v || eu._url !== u)
                         return;
-                    eu._emite("MANIFEST_LOADED", { data: {} });
-                    eu._emite("STREAM_INITIALIZED", { streamInfo: {} });
                     if (eu._autoPlay)
                         v.play();
                 }, 0);
@@ -3955,6 +4392,12 @@
             p.attachSource = function (u) {
                 var v = this._view;
                 if (!u) {
+                    this._audioPrevious = null;
+                    this._textPending = undefined;
+                    this._textSignature = undefined;
+                    this._preferenceDone = {};
+                    this._pendingFreeze = null;
+                    this._manualSource = null;
                     this._url = "";
                     if (v && v.removeAttribute) {
                         v.removeAttribute("src");
@@ -3968,6 +4411,15 @@
                     u = new URL(String(u), document.baseURI || window.location.href).href;
                 } catch (x) {
                     u = String(u);
+                }
+                if (this._url !== u)
+                    this._audioPrevious = null;
+                if (this._url !== u) {
+                    this._textPending = undefined;
+                    this._textSignature = undefined;
+                    this._preferenceDone = {};
+                    this._pendingFreeze = null;
+                    this._manualSource = null;
                 }
                 this._url = u;
                 this._pune();
@@ -3987,13 +4439,165 @@
             p.isMuted = function () { return !!(this._view && this._view.muted); };
             p.setVolume = function (x) { if (this._view) this._view.volume = x; };
             p.getVolume = function () { return this._view ? this._view.volume : 1; };
-            p.updateSettings = function () {};
+            p.updateSettings = function (settings) {
+                var enabled = settings && settings.streaming && settings.streaming.abr &&
+                    settings.streaming.abr.autoSwitchBitrate;
+                if (enabled && typeof enabled.video === "boolean")
+                    this.setAutoSwitchQualityFor("video", enabled.video);
+            };
+            p.setAutoSwitchQualityFor = function (type, enabled) {
+                if (type !== "video" || typeof enabled !== "boolean")
+                    return;
+                this._setari.streaming.abr.autoSwitchBitrate.video = enabled;
+                var info = this._nativeDash();
+                this._pendingFreeze = null;
+                if (enabled)
+                    this._manualSource = null;
+                if (enabled && info)
+                    trimite("av", "calitate", info.id, -1);
+                else if (!enabled)
+                    this._scheduleFreeze();
+            };
+            p._scheduleFreeze = function () {
+                var info = this._nativeDash(), eu = this;
+                if (!info || info.current < 0 || this.getAutoSwitchQualityFor("video") || this._manualSource === info.id)
+                    return;
+                var token = {};
+                this._pendingFreeze = token;
+                setTimeout(function () {
+                    var current = eu._nativeDash();
+                    if (eu._pendingFreeze !== token || eu.getAutoSwitchQualityFor("video") || !current ||
+                        current.id !== info.id || current.current < 0)
+                        return;
+                    eu._pendingFreeze = null;
+                    eu._manualSource = current.id;
+                    trimite("av", "calitate", current.id, current.current);
+                }, 0);
+            };
+            p.getAutoSwitchQualityFor = function (type) {
+                return type === "video" && this._setari.streaming.abr.autoSwitchBitrate.video !== false;
+            };
             p.getSettings = function () { return this._setari; };
-            p.resetSettings = function () {};
-            p.getBitrateInfoListFor = function () { return []; };
-            p.getQualityFor = function () { return 0; };
-            p.setQualityFor = function () {};
-            p.getTracksFor = function () { return []; };
+            p.resetSettings = function () { this.setAutoSwitchQualityFor("video", true); };
+            p._nativeDash = function () {
+                var v = this._view;
+                return v && avActiv === v && avInMers(av(v).joc) && av(v).dash &&
+                    av(v).dash.id === av(v).id ? av(v).dash : null;
+            };
+            p.getBitrateInfoListFor = function (type) {
+                var info = this._nativeDash();
+                if (type !== "video" || !info)
+                    return [];
+                return info.items.map(function (item, index) {
+                    return { mediaType: "video", qualityIndex: index, bitrate: item.bandwidth,
+                        width: item.width, height: item.height, scanType: "", representationId: item.id };
+                });
+            };
+            p.getQualityFor = function (type) {
+                var info = this._nativeDash();
+                return type === "video" && info ? info.current : -1;
+            };
+            p.setQualityFor = function (type, index) {
+                var info = this._nativeDash();
+                if (type !== "video" || !info || intreg(index) !== index || index < 0 || index >= info.items.length)
+                    return;
+                this._pendingFreeze = null;
+                this._manualSource = info.id;
+                this._setari.streaming.abr.autoSwitchBitrate.video = false;
+                trimite("av", "calitate", info.id, index);
+            };
+            p._nativeAudioTracks = function () {
+                var v = this._view;
+                if (!v || avActiv !== v || !avInMers(av(v).joc))
+                    return [];
+                var a = av(v);
+                if (this._audioOwner !== a.id || this._audioRaw !== a.piste) {
+                    this._audioOwner = a.id;
+                    this._audioRaw = a.piste;
+                    this._audioTracks = a.piste.map(function (track) {
+                        var language = String(track.limba || "und").replace(/_/g, "-");
+                        try {
+                            if (typeof Intl !== "undefined" && Intl.getCanonicalLocales)
+                                language = Intl.getCanonicalLocales(language)[0] || language;
+                        } catch (x) {
+                            /* A private language tag remains usable without guessing its identity. */
+                        }
+                        return { id: String(track.index), index: track.index, type: "audio", lang: language,
+                            codec: "", labels: [], roles: track.ad ? [{
+                                schemeIdUri: "urn:mpeg:dash:role:2011", value: "description" }] : [],
+                            accessibility: [], bitrateList: [],
+                            streamInfo: { id: String(a.id) },
+                            _hdsTrackKey: JSON.stringify([a.id, track.index, track.limba, track.cod, !!track.ad]) };
+                    });
+                }
+                return this._audioTracks;
+            };
+            p._nativeTextTracks = function () {
+                var v = this._view;
+                if (!v || avActiv !== v || !avInMers(av(v).joc))
+                    return [];
+                var info = av(v).text;
+                if (!info || info.id !== av(v).id)
+                    return [];
+                return info.piste.map(function (item) {
+                    var language = String(item.limba || "und").replace(/_/g, "-");
+                    try {
+                        if (typeof Intl !== "undefined" && Intl.getCanonicalLocales)
+                            language = Intl.getCanonicalLocales(language)[0] || language;
+                    } catch (x) { /* Keep private language tags. */ }
+                    return { id: String(item.index), index: item.index, type: "text", lang: language,
+                        codec: "", labels: [], roles: [], accessibility: [],
+                        streamInfo: { id: String(info.id) },
+                        _hdsTrackKey: JSON.stringify([info.id, item.index, item.limba]) };
+                });
+            };
+            p.getTracksFor = function (type) {
+                if (type === "text")
+                    return this._nativeTextTracks();
+                if (type === "video") {
+                    var info = this._nativeDash();
+                    return info && info.items.length ? [{ id: "native-video", index: 0, type: "video",
+                        bitrateList: this.getBitrateInfoListFor("video"), streamInfo: { id: String(info.id) } }] : [];
+                }
+                return type === "audio" ? this._nativeAudioTracks().slice() : [];
+            };
+            p.getCurrentTrackFor = function (type) {
+                if (type === "text") {
+                    var textTracks = this._nativeTextTracks(), v = this._view;
+                    var selectedText = textTracks.length && av(v).text.piste.filter(function (item) { return item.activa; })[0];
+                    return selectedText && textTracks.filter(function (item) { return item.index === selectedText.index; })[0] || null;
+                }
+                if (type === "video")
+                    return this.getTracksFor("video")[0] || null;
+                var tracks = type === "audio" ? this._nativeAudioTracks() : [];
+                if (!tracks.length)
+                    return null;
+                var current = av(this._view).piste.filter(function (track) { return track.activa; })[0];
+                var selected = current && tracks.filter(function (track) { return track.index === current.index; })[0];
+                this._audioPrevious = selected || null;
+                return selected || null;
+            };
+            p.setCurrentTrack = function (track) {
+                if (track && track.type === "text") {
+                    var targetText = this._nativeTextTracks().filter(function (item) {
+                        return item.index === track.index && item._hdsTrackKey === track._hdsTrackKey;
+                    })[0];
+                    if (targetText)
+                        this.setTextTrack(targetText.index);
+                    return;
+                }
+                if (!track || track.type !== "audio")
+                    return;
+                var index = intreg(track.index), tracks = this._nativeAudioTracks();
+                var target = tracks.filter(function (item) {
+                    return item.index === index && item._hdsTrackKey === track._hdsTrackKey;
+                })[0];
+                if (!target)
+                    return;
+                var current = this.getCurrentTrackFor("audio");
+                if (!current || current.index !== index)
+                    trimite("av", "pista", index);
+            };
             p.getVersion = function () { return "punte"; };
             p.getSource = function () { return this._url; };
             p.getDebug = function () {
@@ -4004,8 +4608,92 @@
             };
             p.getDashMetrics = function () { return {}; };
             p.getActiveStream = function () { return null; };
-            p.setInitialMediaSettingsFor = p.setTextDefaultEnabled = p.enableText = p.attachTTMLRenderingDiv =
-                p.setCurrentTrack = p.setTextTrack = function () {};
+            p.setTextTrack = function (index) {
+                var v = this._view, tracks = this._nativeTextTracks();
+                if (!v || avActiv !== v || !avInMers(av(v).joc) || intreg(index) !== index || index < -1 || index > 255)
+                    return;
+                if (index !== -1 && !tracks.some(function (track) { return track.index === index; })) {
+                    if (!av(v).text || av(v).text.id !== av(v).id)
+                        this._textPending = index;
+                    return;
+                }
+                this._textPending = undefined;
+                trimite("av", "text", av(v).id, index);
+            };
+            p.isTextEnabled = function () { return !!this.getCurrentTrackFor("text"); };
+            p.enableText = function (enabled) {
+                if (typeof enabled !== "boolean")
+                    return;
+                this.setTextDefaultEnabled(enabled);
+                if (enabled === false && !this._nativeTextTracks().length)
+                    this.setTextTrack(-1);
+            };
+            p._applyMediaPreference = function (type) {
+                var tracks = this.getTracksFor(type);
+                if (!tracks.length)
+                    return;
+                var owner = tracks[0].streamInfo.id;
+                this._preferenceDone = this._preferenceDone || {};
+                if (this._preferenceDone[type] === owner)
+                    return;
+                if (type === "text" && this._textDefault === false) {
+                    this._preferenceDone[type] = owner;
+                    this.setTextTrack(-1);
+                    return;
+                }
+                var preference = this._mediaPreferences && this._mediaPreferences[type];
+                if (!preference && !(type === "text" && this._textDefault === true))
+                    return;
+                var candidates = tracks.slice(), wanted = preference && preference.lang;
+                if (preference && preference.id !== undefined)
+                    candidates = candidates.filter(function (t) { return t.id === String(preference.id); });
+                if (wanted !== undefined) {
+                    var languages = Array.isArray(wanted) ? wanted : [wanted], selected = [];
+                    languages.some(function (language) {
+                        selected = candidates.filter(function (t) {
+                            if (language instanceof RegExp) {
+                                var position = language.lastIndex;
+                                language.lastIndex = 0;
+                                var matched = language.test(t.lang);
+                                language.lastIndex = position;
+                                return matched;
+                            }
+                            if (typeof language !== "string")
+                                return false;
+                            var tag = language.replace(/_/g, "-");
+                            try {
+                                if (typeof Intl !== "undefined" && Intl.getCanonicalLocales)
+                                    tag = Intl.getCanonicalLocales(tag)[0] || tag;
+                            } catch (x) { /* Match private language tags literally. */ }
+                            return t.lang.toLowerCase() === tag.toLowerCase();
+                        });
+                        return selected.length > 0;
+                    });
+                    candidates = selected;
+                }
+                if (candidates.length) {
+                    this._preferenceDone[type] = owner;
+                    this.setCurrentTrack(candidates[0]);
+                }
+            };
+            p.setInitialMediaSettingsFor = function (type, settings) {
+                if ((type !== "audio" && type !== "text") || !settings || typeof settings !== "object")
+                    return;
+                this._mediaPreferences = this._mediaPreferences || {};
+                this._mediaPreferences[type] = { lang: settings.lang, id: settings.id };
+                this._preferenceDone = this._preferenceDone || {};
+                delete this._preferenceDone[type];
+                this._applyMediaPreference(type);
+            };
+            p.setTextDefaultEnabled = function (enabled) {
+                if (typeof enabled !== "boolean")
+                    return;
+                this._textDefault = enabled;
+                this._preferenceDone = this._preferenceDone || {};
+                delete this._preferenceDone.text;
+                this._applyMediaPreference("text");
+            };
+            p.attachTTMLRenderingDiv = function () {};
             p.extend = p.setXHRWithCredentialsForType = function () {};
             p.setProtectionData = function (date) {
                 if (date && typeof date === "object" && Object.keys(date).length)
@@ -4401,7 +5089,52 @@
         enumerable: false });
     xmlIngaduitor();   /* intai: in pagina cu greseli de XML o cadere de mai jos nu trebuie sa o opreasca */
     jurnalFilme();
+
+    /* Nove/Giallo: filmul merge pe decodor, dar elementul video nativ gol si loaderul Hyoga raman
+     * opace peste el. Numai pe gazda lor si numai pentru filmul HTML5 preluat de puntea noastra: elementul video lasa
+     * decodorul sa se vada, loaderul dispare la redare/pauza si revine la asteptare. Stilurile originale se restaureaza
+     * la oprire/eroare/schimbarea elementului. Un video redat de WebKit (inclusiv EME) ramane neatins. */
+    function adaptareEnhancedVideo() {
+        var loc = window.location;
+        if (!loc || loc.hostname !== "it.container.enhanced.live" || typeof window.setInterval !== "function")
+            return;
+        var atinse = [];
+        function restaureaza(x) {
+            if (x.el.style.getPropertyValue("opacity") !== "0" || x.el.style.getPropertyPriority("opacity") !== "important")
+                return; // pagina a schimbat stilul intre timp
+            if (x.vechi)
+                x.el.style.setProperty("opacity", x.vechi, x.prioritate);
+            else
+                x.el.style.removeProperty("opacity");
+        }
+        function ascunde(el) {
+            if (!el || !el.style)
+                return;
+            if (!atinse.some(function (x) { return x.el === el; }))
+                atinse.push({ el: el, vechi: el.style.getPropertyValue("opacity"),
+                    prioritate: el.style.getPropertyPriority("opacity") });
+            el.style.setProperty("opacity", "0", "important");
+        }
+        window.setInterval(function () {
+            var el = avActiv, a = el ? av(el) : null;
+            var merge = a && a.html5 && avInMers(a.joc) && avPozitie(el) > 0;
+            var loader = window.document.getElementById("spinnerDiv");
+            var faraLoader = merge && (a.joc === AV_REDA || a.joc === AV_PAUZA);
+            atinse = atinse.filter(function (x) {
+                if (merge && x.el === el || faraLoader && x.el === loader)
+                    return true;
+                restaureaza(x);
+                return false;
+            });
+            if (merge)
+                ascunde(el);
+            if (faraLoader)
+                ascunde(loader);
+        }, 500);
+    }
+
     videoHtml5();
+    adaptareEnhancedVideo();
     adaptareTvpHub();
     adaptareTvpStare();
     adaptareTvpManager();
@@ -4415,14 +5148,14 @@
 
 /*
  * WEBASSEMBLY IN JAVASCRIPT (WAS, 0.7.5; HbbTV 2.0.5, ETSI TS 102 796 V1.8.1 cere WebAssembly): WebKit 2.54 pe receptoarele ARMv7 (32 de biti)
- * nu are WebAssembly: in amonte a fost scos pe ARMv7 in ianuarie 2026 (306366@main, „[ARMV7] Remove WebAssembly”), iar JIT-ul
+ * nu are WebAssembly: in amonte a fost scos pe ARMv7 in ianuarie 2026 (306366@main, "[ARMV7] Remove WebAssembly"), iar JIT-ul
  * ARMv7 in august 2026 (318389@main). Aici, numai cand pagina nu are WebAssembly (typeof window.WebAssembly === "undefined"),
  * window.WebAssembly devine polyfill-ul de mai jos: fiecare functie a modulului se traduce intr-o functie JavaScript
  * (new Function), deci merge si fara JIT, dar mai incet decat un WebAssembly nativ. Pe receptoarele cu WebAssembly
  * (aarch64, PC) blocul nu face nimic.
  * Ce stie: WebAssembly 1.0 (MVP), bulk memory, sign-extension, nontrapping float-to-int, multi-value, reference types,
  * multi-memory, extended-const, tail call, i64 ca BigInt; Module, Instance, Memory, Table, Global, compile(Streaming),
- * instantiate(Streaming), validate. Ce NU stie: SIMD, GC, validarea completa, opririle („trap”) la impartirea cu 0 si la
+ * instantiate(Streaming), validate. Ce NU stie: SIMD, GC, validarea completa, opririle ("trap") la impartirea cu 0 si la
  * citirea in afara memoriei, tiparele de biti ale NaN. LinkError si RuntimeError le adaugam noi (glue-ul Emscripten face
  * new WebAssembly.RuntimeError in abort()). Pagini cu Content-Security-Policy fara 'unsafe-eval': polyfill-ul nu poate
  * traduce (new Function e oprit; polywasm il cheama chiar la pornire), deci acolo WebAssembly ramane lipsa, ca inainte
@@ -4431,8 +5164,8 @@
  * fara WebAssembly.
  * Mod: lenes (lenes = polywasm se evalueaza abia la prima atingere a lui window.WebAssembly; direct = indata).
  *
- * Codul dintre „polywasm inceput” si „polywasm sfarsit” e polywasm 0.2.0, neschimbat (afara de exportul ES de la sfarsit,
- * inlocuit cu „return wasmAPI”): https://github.com/evanw/polywasm (commit c2b3a7430e29f5cecfd2001cfbd234e4c5dd154e),
+ * Codul dintre "polywasm inceput" si "polywasm sfarsit" e polywasm 0.2.0, neschimbat (afara de exportul ES de la sfarsit,
+ * inlocuit cu "return wasmAPI"): https://github.com/evanw/polywasm (commit c2b3a7430e29f5cecfd2001cfbd234e4c5dd154e),
  * pachetul npm polywasm 0.2.0 (index.js, sha256 b52d3e02376f2da1317e7652c584ea6c7cb6dc09cc8238bf7f216bc9ff5021c0), luat in
  * noiembrie 2026. Licenta lui, MIT (compatibila cu GPL-2.0), cu nota ceruta:
  *
@@ -7113,4 +7846,133 @@
     } catch (x) {
         /* nimic */
     }
+})();
+
+/* Request and native media diagnostics. No bodies, headers, URL credentials or query values. */
+(function () {
+    if (typeof window === "undefined" || window.__hdsMediaTrace)
+        return;
+    var handler;
+    try { handler = window.webkit.messageHandlers.hdsnaverori; } catch (x) { return; }
+    if (!handler || typeof handler.postMessage !== "function")
+        return;
+    window.__hdsMediaTrace = true;
+    var since = 0, count = 0, dropped = 0, sequence = 0;
+    function log(text) {
+        try {
+            var now = Date.now();
+            if (now - since >= 1000) {
+                since = now;
+                count = 0;
+                if (dropped) {
+                    handler.postMessage("media trace: " + dropped + " repeated events omitted");
+                    dropped = 0;
+                }
+            }
+            if (++count > 20) { dropped++; return; }
+            handler.postMessage("media trace: " + String(text).slice(0, 175));
+        } catch (x) {}
+    }
+    function source(value) {
+        try {
+            var u = new URL(String(value || ""), window.location.href);
+            if (u.protocol === "blob:") return "MSE blob";
+            if (u.protocol !== "http:" && u.protocol !== "https:") return "other";
+            var m = /\.(mpd|m3u8|mp4|m4s|ts|aac|js|json)$/i.exec(u.pathname);
+            return u.protocol + "//" + u.host + "/" + (m ? "*." + m[1].toLowerCase() : "resource");
+        } catch (x) { return "unknown"; }
+    }
+    if (typeof window.fetch === "function") {
+        var fetchOriginal = window.fetch;
+        window.fetch = function (input) {
+            try { log("fetch " + source(typeof input === "string" ? input : input && input.url)); } catch (x) {}
+            return fetchOriginal.apply(this, arguments);
+        };
+    }
+    var X = window.XMLHttpRequest;
+    if (X && X.prototype && typeof X.prototype.open === "function") {
+        var openOriginal = X.prototype.open, records = typeof WeakMap === "function" ? new WeakMap() : null;
+        X.prototype.open = function (method, url) {
+            var result = openOriginal.apply(this, arguments);
+            try {
+                if (records && !records.has(this)) {
+                    var xhr = this;
+                    this.addEventListener("loadend", function () {
+                        var record = records.get(xhr);
+                        if (record) log("xhr " + record.id + " end status=" + (xhr.status | 0) + " ms=" + (Date.now() - record.start));
+                    });
+                }
+                var record = { id: ++sequence, start: Date.now() };
+                if (records) records.set(this, record);
+                log("xhr " + record.id + " open " + source(url));
+            } catch (x) {}
+            return result;
+        };
+    }
+    if (typeof window.addEventListener === "function") {
+        ["loadstart", "emptied", "ended", "error", "stalled", "playing", "abort"].forEach(function (name) {
+            window.addEventListener(name, function (event) {
+                try {
+                    var media = event.target;
+                    if (!media || !/^(VIDEO|AUDIO)$/i.test(media.tagName || "")) return;
+                    log("<" + media.tagName.toLowerCase() + "> " + name + " " + source(media.currentSrc || media.src) +
+                        " t=" + Math.round(Number(media.currentTime) || 0) + " ready=" + (media.readyState | 0) +
+                        " network=" + (media.networkState | 0) + " error=" + (media.error ? media.error.code | 0 : 0));
+                } catch (x) {}
+            }, true);
+        });
+    }
+    ["MediaSource", "WebKitMediaSource", "ManagedMediaSource"].forEach(function (name) {
+        var M = window[name], proto = M && M.prototype;
+        if (!proto || typeof proto.addSourceBuffer !== "function" || proto.addSourceBuffer.__hdsTrace) return;
+        var original = proto.addSourceBuffer;
+        function add(type) {
+            try {
+                log("MSE addSourceBuffer " + String(type).replace(/[^A-Za-z0-9_.,;= /"-]/g, "").slice(0, 100));
+            } catch (x) {}
+            return original.apply(this, arguments);
+        }
+        add.__hdsTrace = true;
+        proto.addSourceBuffer = add;
+    });
+    log("ready MSE=" + !!window.MediaSource + " dash-global=" + !!window.dashjs);
+    /* TDR1 page health: counters only, never DOM text, input values, URLs or exception messages. */
+    (function () {
+        var doc = window.document;
+        if (!doc || !/^(loading|interactive|complete)$/.test(doc.readyState || "")) return;
+        var started = Date.now(), errors = 0;
+        function number(value) {
+            value = Number(value);
+            return isFinite(value) && value >= 0 ? Math.min(2147483647, Math.floor(value)) : 0;
+        }
+        function areas(tag, width, height) {
+            var nodes = doc.getElementsByTagName(tag), bytes = 0, maximum = Math.min(nodes.length, 64);
+            for (var i = 0; i < maximum; i++)
+                bytes += number(nodes[i][width]) * number(nodes[i][height]) * 4;
+            return [number(nodes.length), number(bytes), maximum];
+        }
+        function sample() {
+            try {
+                var canvas = areas("canvas", "width", "height"), images = areas("img", "naturalWidth", "naturalHeight");
+                var state = /^(loading|interactive|complete)$/.test(doc.readyState) ? doc.readyState : "unknown";
+                log("page-health ms=" + number(Date.now() - started) + " state=" + state +
+                    " canvas=" + canvas.join(",") + " images=" + images.join(","));
+            } catch (x) { log("page-health counters unavailable"); }
+        }
+        if (typeof window.addEventListener === "function") {
+            window.addEventListener("error", function (event) {
+                try {
+                    if (!event.error || errors >= 6) return;
+                    errors++;
+                    var name = String(event.error.name || "Error");
+                    if (!/^(Error|TypeError|SyntaxError|ReferenceError|RangeError|URIError|EvalError)$/.test(name)) name = "Error";
+                    log("page-error " + name + " line=" + number(event.lineno) + " column=" + number(event.colno));
+                } catch (x) {}
+            }, true);
+            window.addEventListener("DOMContentLoaded", sample, false);
+            window.addEventListener("load", sample, false);
+        }
+        if (typeof window.setTimeout === "function")
+            [2000, 10000, 30000].forEach(function (delay) { window.setTimeout(sample, delay); });
+    })();
 })();

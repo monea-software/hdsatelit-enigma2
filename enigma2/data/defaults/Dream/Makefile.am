@@ -1,20 +1,11 @@
-SUBDIRS = hdbouquets sdbouquets
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# Fragmentele se includ numai din Makefile.am de la radacina.
 
-installdir = $(pkgdatadir)/defaults/Dream
+hds_data_defaults_Dream_installdir = $(pkgdatadir)/defaults/Dream
 
-dist_install_DATA = \
-	bouquets.tv \
-	dm800se.info \
-	dm500hd.info \
-	dm7020hd.info \
-	dm7025.info \
-	dm8000.info \
-	dm800.info \
-	settings.800se \
-	settings.500hd \
-	settings.7020hd \
-	settings.7025 \
-	settings.800 \
-	settings.8000 \
-	settings.c \
-	settings.t
+dist_hds_data_defaults_Dream_install_DATA = \
+	data/defaults/Dream/bouquets.tv data/defaults/Dream/dm800se.info data/defaults/Dream/dm500hd.info \
+	data/defaults/Dream/dm7020hd.info data/defaults/Dream/dm7025.info data/defaults/Dream/dm8000.info \
+	data/defaults/Dream/dm800.info data/defaults/Dream/settings.800se data/defaults/Dream/settings.500hd \
+	data/defaults/Dream/settings.7020hd data/defaults/Dream/settings.7025 data/defaults/Dream/settings.800 \
+	data/defaults/Dream/settings.8000 data/defaults/Dream/settings.c data/defaults/Dream/settings.t

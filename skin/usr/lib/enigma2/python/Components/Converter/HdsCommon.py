@@ -5066,7 +5066,7 @@ def ecm_rows(r, cititor=True):
 	if "local" in d:
 		where = tr("ecm_local") if d["local"] else tr("ecm_net")
 	rows.append(join([(u"%s: %s" % (tr("ecm_protocol"), d["protocol"])) if d.get("protocol") else u"", where,
-		(u"%s: %s" % (tr("ecm_reader"), src["cititor"])) if src.get("cititor") else u""]))
+		(u"%s: %s" % (tr("ecm_reader"), src["cititor"])) if src.get("cititor") else u"", src.get("server", u"")]))
 	return [x for x in rows if x][:ECM_ROWS]
 
 
@@ -5151,6 +5151,8 @@ def ecm_line(r, cititor=True):
 		parts.append(u"%s: %d" % (tr("ecm_hop"), src["hops"]))
 	if src.get("cititor"):
 		parts.append(src["cititor"])
+	if src.get("server"):
+		parts.append(src["server"])
 	# who decodes: from memory only (the ECM snapshot read just above, the CAM field result)
 	parts.append(decodor_nume(decodor_memorie(r)))
 	return join(parts)

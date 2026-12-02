@@ -6,6 +6,7 @@
 #include <lib/dvb/hdsurmamotor.h>
 #include <lib/dvb/hdsrotire.h>
 #include <lib/dvb/hdsunicable.h>
+#include <lib/dvb/hdsmotorpozitie.h>
 
 #include <set>
 #include <errno.h>
@@ -33,6 +34,25 @@ DEFINE_REF(eDVBSatelliteEquipmentControl);
 eDVBSatelliteEquipmentControl *eDVBSatelliteEquipmentControl::instance;
 
 int eDVBSatelliteEquipmentControl::m_params[MAX_PARAMS];
+
+/* Separat si pentru simulator: o proba de alocare nu modifica memoria antenei. */
+static hdsmotorpozitie::Memorie<hdsrotire::Zona> s_hds_motoare[2][HDS_MAX_ROTOR_SLOTS];
+static hdsmotorpozitie::Cheie hdsCheieMotor(const eDVBSatelliteLNBParameters &lnb)
+{
+	return hdsmotorpozitie::Cheie(lnb.m_diseqc_parameters.m_committed_cmd,
+		lnb.m_diseqc_parameters.m_uncommitted_cmd, lnb.m_diseqc_parameters.m_toneburst_param,
+		lnb.m_12V_relais_state);
+}
+
+bool eDVBSatelliteEquipmentControl::hdsMultipleRotors(int slot_mask) const
+{
+	std::set<hdsmotorpozitie::Cheie> motoare;
+	for (int i = 0; i <= m_lnbidx; ++i)
+		if ((m_lnbs[i].m_slot_mask & slot_mask) && !m_lnbs[i].m_satellites.empty() &&
+			m_lnbs[i].m_diseqc_parameters.m_diseqc_mode == eDVBSatelliteDiseqcParameters::V1_2)
+			motoare.insert(hdsCheieMotor(m_lnbs[i]));
+	return motoare.size() > 1;
+}
 /*
    defaults are set in python lib/python/Components/NimManager.py
    in InitSecParams function via setParam call
@@ -90,6 +110,8 @@ int eDVBSatelliteEquipmentControl::canTune(const eDVBFrontendParametersSatellite
 	}
 
 	fe->getData(eDVBFrontend::ROTOR_POS, fe_rotor_pos);
+	int hds_root = static_cast<eDVBFrontend*>(fe)->getSlotID();
+	bool hds_multi = hds_root >= 0 && hds_root < HDS_MAX_ROTOR_SLOTS && hdsMultipleRotors(slot_id);
 
 	// now check also the linked tuners  is in use
 	while (!linked_in_use && linked_next_ptr != -1)
@@ -140,6 +162,9 @@ int eDVBSatelliteEquipmentControl::canTune(const eDVBFrontendParametersSatellite
 					ucsw = di_param.m_uncommitted_cmd,
 					toneburst = di_param.m_toneburst_param,
 					rotor_pos = fe_rotor_pos;
+				if (hds_multi)
+					rotor_pos = s_hds_motoare[simulate ? 1 : 0][hds_root].citeste(hdsCheieMotor(lnb_param),
+						hdsmotorpozitie::Pozitie<hdsrotire::Zona>(fe_rotor_pos)).orbital;
 
 				eSecDebugNoSimulate("sat %d found", sat.orbital_position);
 
@@ -420,6 +445,22 @@ RESULT eDVBSatelliteEquipmentControl::prepare(iDVBFrontend &frontend, FRONTENDPA
 			sec_fe->getData(eDVBFrontend::TONEBURST, lastToneburst);
 			sec_fe->getData(eDVBFrontend::ROTOR_CMD, lastRotorCmd);
 			sec_fe->getData(eDVBFrontend::ROTOR_POS, curRotorPos);
+			/* Pe un singur traseu de motor ramane exact memoria de pana acum.
+			   Pe mai multe trasee, frontendul arata numai motorul selectat. */
+			int hds_root = static_cast<eDVBFrontend*>(sec_fe)->getSlotID();
+			if (diseqc_mode == eDVBSatelliteDiseqcParameters::V1_2 &&
+				hds_root >= 0 && hds_root < HDS_MAX_ROTOR_SLOTS && hdsMultipleRotors(slot_id))
+			{
+				hdsmotorpozitie::Pozitie<hdsrotire::Zona> poz = s_hds_motoare[simulate ? 1 : 0][hds_root].alege(
+					hdsCheieMotor(lnb_param), hdsmotorpozitie::Pozitie<hdsrotire::Zona>(curRotorPos, lastRotorCmd,
+						simulate ? hdsrotire::Zona() : s_hds_zona[hds_root]));
+				curRotorPos = poz.orbital;
+				lastRotorCmd = poz.comanda;
+				sec_fe->setData(eDVBFrontend::ROTOR_POS, curRotorPos);
+				sec_fe->setData(eDVBFrontend::ROTOR_CMD, lastRotorCmd);
+				if (!simulate)
+					s_hds_zona[hds_root] = poz.zona;
+			}
 
 			if (lastcsw == lastucsw && lastToneburst == lastucsw && lastucsw == -1)
 				needDiSEqCReset = true;
@@ -1133,7 +1174,11 @@ RESULT eDVBSatelliteEquipmentControl::clear()
 
 	/* HDSatelit: pozitiile se uita mai jos, iar locul antenei se poate schimba: nicio zona */
 	for (int i = 0; i < HDS_MAX_ROTOR_SLOTS; ++i)
+	{
 		s_hds_zona[i] = hdsrotire::Zona();
+		for (int j = 0; j < 2; ++j)
+			s_hds_motoare[j][i] = hdsmotorpozitie::Memorie<hdsrotire::Zona>();
+	}
 
 	//reset some tuner configuration
 	for (eSmartPtrList<eDVBRegisteredFrontend>::iterator it(m_avail_frontends.begin()); it != m_avail_frontends.end(); ++it)

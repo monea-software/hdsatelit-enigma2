@@ -2,7 +2,7 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 """Ajutorul pe televizor, fara internet (din 0.6.8). Datele si cautarea sunt in Components/HdsAjutor.py; aceleasi
-pagini sunt in interfata web la /ajutor.
+pagini sunt in interfata web la /help.
 
 Trei ecrane:
   HdsAjutorCuprins  „Ajutor” din meniul principal: cele 13 capitole; OK deschide capitolul, VERDE cauta.

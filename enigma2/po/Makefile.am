@@ -1,11 +1,13 @@
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# Fragmentele se includ numai din Makefile.am de la radacina.
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
-dist_noinst_SCRIPTS = xml2po.py
+dist_noinst_SCRIPTS += po/xml2po.py
 
 LANGS = ar bg ca cs da de el en es et fi fr fy hr hu is it lt lv nl no pl pt ro ru sv sk sl sq sr tr uk uz
-LANGMO = $(LANGS:=.mo)
-LANGPO = $(LANGS:=.po)
+LANGMO = $(addprefix po/,$(LANGS:=.mo))
+LANGPO = $(addprefix po/,$(LANGS:=.po))
 
-EXTRA_DIST = $(LANGPO)
+EXTRA_DIST += $(LANGPO)
 
 if UPDATE_PO
 # the TRANSLATORS: allows putting translation comments before the to-be-translated line.
@@ -14,38 +16,34 @@ if UPDATE_PO
 # 0.3.2: si Components/HdsSubtitrariInternet (cu surse/), descarcarea subtitrarilor, mutata din dosarul de plugin.
 # 0.7.5: si lib/python/*/*/*.py (Components/Converter, Renderer, Sources, Addons), ca in enigma2 OE-Alliance: textele
 # date prin _() in convertoare si renderere ajung si ele in enigma2.pot.
-enigma2-py.pot: $(top_srcdir)/*.py $(top_srcdir)/lib/python/*/*.py $(top_srcdir)/lib/python/*/*/*.py $(top_srcdir)/lib/python/Hds/*/*.py $(top_srcdir)/lib/python/Plugins/*/*/*.py $(top_srcdir)/lib/python/Plugins/*/*/*/*.py $(top_srcdir)/lib/python/Components/HdsSubtitrariInternet/*.py $(top_srcdir)/lib/python/Components/HdsSubtitrariInternet/surse/*.py
-	$(XGETTEXT) -L Python --from-code=UTF-8 --add-comments="TRANSLATORS:" --keyword=_t --keyword=N_ -d @PACKAGE_NAME@ -s -o $@ $^
+po/enigma2-py.pot: $(top_srcdir)/*.py $(top_srcdir)/lib/python/*/*.py $(top_srcdir)/lib/python/*/*/*.py $(top_srcdir)/lib/python/Hds/*/*.py $(top_srcdir)/lib/python/Plugins/*/*/*.py $(top_srcdir)/lib/python/Plugins/*/*/*/*.py $(top_srcdir)/lib/python/Components/HdsSubtitrariInternet/*.py $(top_srcdir)/lib/python/Components/HdsSubtitrariInternet/surse/*.py
+	$(AM_V_at)$(MKDIR_P) $(@D)
+	$(XGETTEXT) -L Python --from-code=UTF-8 --add-comments="TRANSLATORS:" --keyword=_t --keyword=N_ --keyword=traduce -d @PACKAGE_NAME@ -s -o $@ $^
 
-enigma2-xml.pot: $(srcdir)/xml2po.py $(wildcard $(top_srcdir)/data/*.xml $(top_srcdir)/lib/python/Plugins/SystemPlugins/*/*.xml)
+po/enigma2-xml.pot: $(top_srcdir)/po/xml2po.py $(wildcard $(top_srcdir)/data/*.xml $(top_srcdir)/lib/python/Plugins/SystemPlugins/*/*.xml)
+	$(AM_V_at)$(MKDIR_P) $(@D)
 	$(PYTHON) $^ > $@
 
-enigma2.pot: enigma2-py.pot enigma2-xml.pot
+po/enigma2.pot: po/enigma2-py.pot po/enigma2-xml.pot
+	$(AM_V_at)$(MKDIR_P) $(@D)
 	cat $^ | $(MSGUNIQ) --no-location -o $@ -
 
-%.po: enigma2.pot
-	if [ -f $@ ]; then \
-		$(MSGMERGE) --backup=none --no-location -s -N -U $@ $< && touch $@; \
-	else \
-		$(MSGINIT) -l $@ -o $@ -i $< --no-translator; \
-	fi
+po/%.po: po/enigma2.pot
+	$(AM_V_at)$(MKDIR_P) $(@D)
+	if [ -f $@ ]; then  $(MSGMERGE) --backup=none --no-location -s -N -U $@ $< && touch $@;  else  $(MSGINIT) -l $@ -o $@ -i $< --no-translator;  fi
 endif
 
-.po.mo:
+po/%.mo: po/%.po
+	$(AM_V_at)$(MKDIR_P) $(@D)
 	$(MSGFMT) -o $@ $<
 
-BUILT_SOURCES = $(LANGMO)
-CLEANFILES = $(LANGMO) enigma2-py.pot enigma2-xml.pot enigma2.pot
+BUILT_SOURCES += $(LANGMO)
+CLEANFILES += $(LANGMO) po/enigma2-py.pot po/enigma2-xml.pot po/enigma2.pot
 
-dist-hook: $(LANGPO)
+hds_po_dist_hook: $(LANGPO)
 
-install-data-local: $(LANGMO)
-	for lang in $(LANGS); do \
-		$(mkinstalldirs) $(DESTDIR)$(pkgdatadir)/po/$$lang/LC_MESSAGES; \
-		$(INSTALL_DATA) $$lang.mo $(DESTDIR)$(pkgdatadir)/po/$$lang/LC_MESSAGES/@PACKAGE_NAME@.mo; \
-	done
+hds_po_install_data_local: $(LANGMO)
+	for lang in $(LANGS); do  $(mkinstalldirs) $(DESTDIR)$(pkgdatadir)/po/$$lang/LC_MESSAGES;  $(INSTALL_DATA) po/$$lang.mo $(DESTDIR)$(pkgdatadir)/po/$$lang/LC_MESSAGES/@PACKAGE_NAME@.mo;  done
 
-uninstall-local:
-	for lang in $(LANGS); do \
-		$(RM) $(DESTDIR)$(pkgdatadir)/po/$$lang/LC_MESSAGES/@PACKAGE_NAME@.mo; \
-	done
+hds_po_uninstall_local:
+	for lang in $(LANGS); do  $(RM) $(DESTDIR)$(pkgdatadir)/po/$$lang/LC_MESSAGES/@PACKAGE_NAME@.mo;  done

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Descarcarea sursei deschise a unui plugin din Extensii (0.6.6). Doar in imaginea
 HDSatelit; folosit de ecranul de pe televizor (Screens/HdsExtensii.py, tasta albastra "Descarcă sursa") si de pagina web
-/extensii (Plugins/Extensions/HdsWebControl/extensii_web.py, acelasi buton).
+/extensions (Plugins/Extensions/HdsWebControl/extensii_web.py, acelasi buton).
 
 - Butonul apare NUMAI la un pachet care are in descriere randul "Source archive: <fisier>" (HdsPachete.arhiva_sursa) si
   vine dintr-o sursa cu adresa cunoscuta: arhiva sta langa pachet in feed, deci adresa ei e adresa sursei, plus dosarul

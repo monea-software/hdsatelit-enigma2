@@ -17,11 +17,11 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/limbi                                   setarile, alegerile, canalul care merge, canalele tinute minte
-#   POST /api/limbi-seteaza?audio1=..&sub1=..&fara_subtitrari=0|1&tradu_orice=0|1   schimba si salveaza (oricare)
-#   POST /api/limbi-uita?cheie=<cheia canalului>      uita alegerile de mana ale unui canal din lista
-#   POST /api/limbi-uita-toate?confirmat=1            uita alegerile de pe toate canalele
-#   GET  /limbi                                       pagina
+#   GET  /api/languages                                   setarile, alegerile, canalul care merge, canalele tinute minte
+#   POST /api/languages-set?audio1=..&sub1=..&fara_subtitrari=0|1&tradu_orice=0|1   schimba si salveaza (oricare)
+#   POST /api/languages-forget?cheie=<cheia canalului>      uita alegerile de mana ale unui canal din lista
+#   POST /api/languages-forget-all?confirmat=1            uita alegerile de pe toate canalele
+#   GET  /languages                                       pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte (fisierele alegerilor au cel mult
 # cativa MB si se citesc numai cand s-au schimbat). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe
@@ -167,7 +167,7 @@ def _alegeri(element):
 
 
 def stare(L=None, sesiune=None):
-	"""Pentru GET /api/limbi."""
+	"""Pentru GET /api/languages."""
 	L = _l(L)
 	c = L.initConfig()
 	setari = {}
@@ -199,7 +199,7 @@ def _valoareAleasa(element, text):
 
 
 def seteaza(argumente, L=None, sesiune=None, configfile=None):
-	"""POST /api/limbi-seteaza: toate valorile primite trebuie sa fie printre alegeri, altfel nu se schimba nimic
+	"""POST /api/languages-set: toate valorile primite trebuie sa fie printre alegeri, altfel nu se schimba nimic
 	(ConfigSelection ar pune in tacere valoarea implicita). Se salveaza si se aplica pe loc, ca Verde pe televizor."""
 	L = _l(L)
 	c = L.initConfig()
@@ -239,7 +239,7 @@ def seteaza(argumente, L=None, sesiune=None, configfile=None):
 
 
 def uita(argumente, L=None, sesiune=None):
-	"""POST /api/limbi-uita?cheie=...: numai o cheie care e chiar in lista canalelor cu alegeri."""
+	"""POST /api/languages-forget?cheie=...: numai o cheie care e chiar in lista canalelor cu alegeri."""
 	L = _l(L)
 	cheie = argumente.get("cheie", "")
 	if not cheie or cheie not in L.canaleCuAlegeri():
@@ -259,7 +259,7 @@ def uita(argumente, L=None, sesiune=None):
 
 
 def uitaToate(argumente, L=None, sesiune=None):
-	"""POST /api/limbi-uita-toate?confirmat=1: ca Albastru pe televizor, cu intrebarea puse in pagina."""
+	"""POST /api/languages-forget-all?confirmat=1: ca Albastru pe televizor, cu intrebarea puse in pagina."""
 	L = _l(L)
 	if argumente.get("confirmat") != "1":
 		rez = stare(L, sesiune)
@@ -305,7 +305,7 @@ def rute(baza, resource, sesiune=None, L=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/limbi: numai citire."""
+		"""GET /api/languages: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -336,23 +336,23 @@ def rute(baza, resource, sesiune=None, L=None):
 		lucru = staticmethod(uitaToate)
 
 	class PaginaResource(resource.Resource):
-		"""GET /limbi: pagina „Limba sunetului și a subtitrărilor”."""
+		"""GET /languages: pagina „Limba sunetului și a subtitrărilor”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"limbi": StareResource(),
-		b"limbi-seteaza": SeteazaResource(),
-		b"limbi-uita": UitaResource(),
-		b"limbi-uita-toate": UitaToateResource(),
+		b"languages": StareResource(),
+		b"languages-set": SeteazaResource(),
+		b"languages-forget": UitaResource(),
+		b"languages-forget-all": UitaToateResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic si /ceas."""
+	"""Aceeasi poarta ca /watchdog si /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -504,7 +504,7 @@ function arataCanale(d){
     var ce = document.createElement("td"); ce.textContent = k.ce;
     var ac = document.createElement("td"); ac.className = "actiune";
     var b = document.createElement("button"); b.type = "button"; b.textContent = "Uită";
-    b.addEventListener("click", function(){ trimite("/api/limbi-uita", {cheie: k.cheie}); });
+    b.addEventListener("click", function(){ trimite("/api/languages-forget", {cheie: k.cheie}); });
     ac.appendChild(b); tr.appendChild(n); tr.appendChild(ce); tr.appendChild(ac); corp.appendChild(tr);
   });
 }
@@ -514,7 +514,7 @@ function arata(d, cuSetari){
   arataCanale(d);
 }
 function citeste(cuSetari){
-  return cerere("/api/limbi").then(function(d){
+  return cerere("/api/languages").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi setările."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d, cuSetari);
@@ -532,12 +532,12 @@ function trimite(cale, valori){
 $("salveaza").addEventListener("click", function(){
   var v = {};
   (DATE.ordine || []).forEach(function(n){ var s = $("s_" + n); if(s){ v[n] = s.value; } });
-  trimite("/api/limbi-seteaza", v);
+  trimite("/api/languages-set", v);
 });
 $("uitaToate").addEventListener("click", function(){
   if(!DATE || !DATE.numar_canale){ return; }
   if(!confirm("Uiți alegerile de mână de pe toate canalele (" + DATE.numar_canale + ")? De acum merg alegerile de mai sus.")){ return; }
-  trimite("/api/limbi-uita-toate", {confirmat: "1"});
+  trimite("/api/languages-forget-all", {confirmat: "1"});
 });
 citeste(true);
 setInterval(function(){ citeste(false); }, 10000);

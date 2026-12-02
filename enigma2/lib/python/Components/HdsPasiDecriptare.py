@@ -6,7 +6,7 @@
 # pornirea canalului: cererea catre modulul de acces (sistemele si CAID-urile din PMT), raspunsurile modulului si timpul
 # lor, lipsa raspunsului, imaginea decriptata sau oprita (din decodor), starea si mesajele modulelor CI. Se vede pe
 # televizor sub mesajul canalului criptat (Screens/HdsEcranNegru.py), in interfata web in pagina TV (player.js) si la
-# randul Acces din panou (HdsWebControl/pasi_decriptare_web.py, GET /api/pasi-decriptare), din aceleasi functii.
+# randul Acces din panou (HdsWebControl/pasi_decriptare_web.py, GET /api/steps-decryption), din aceleasi functii.
 #
 # GENERAL, PENTRU ORICE MODUL DE ACCES (software sau CI). Nimic din acest fisier nu e al unui modul anume:
 # - cererea: enigma2 trimite oricarui modul software, la PMT gata, CAID-urile si PID-urile ECM ale canalului (CA PMT,
@@ -577,7 +577,7 @@ def mesaj_ci(slot, ecran, acum=None):
 
 
 def date_web(C=None):
-	"""Pentru GET /api/pasi-decriptare: {result, pornit, ref, criptat, decriptat, pasi: [{t, text, fel}]}. Setarea
+	"""Pentru GET /api/steps-decryption: {result, pornit, ref, criptat, decriptat, pasi: [{t, text, fel}]}. Setarea
 	oprita: lista goala, fara nicio citire."""
 	corp = {"result": True, "pornit": False, "ref": u"", "criptat": False, "decriptat": False, "pasi": []}
 	if not pornit():

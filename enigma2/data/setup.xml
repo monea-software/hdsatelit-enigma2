@@ -1,5 +1,13 @@
 <!-- Modificat de moneasoftware.com si hdsatelit.com, 2026 -->
 <setupxml>
+		<setup key="hds_video_window" title="Video picture position and size" requires="HdsVideoWindow">
+			<item level="0" text="Adjust video picture position and size" description="Enable saved video-only position and size. Menus, channel-list previews and HbbTV application windows keep their own geometry.">config.av.hds_video_window</item>
+			<item level="0" text="Video width (%)" conditional="config.av.hds_video_window.value">config.av.hds_video_width</item>
+			<item level="0" text="Video height (%)" conditional="config.av.hds_video_window.value">config.av.hds_video_height</item>
+			<item level="0" text="Video horizontal shift (%)" conditional="config.av.hds_video_window.value">config.av.hds_video_left</item>
+			<item level="0" text="Video vertical shift (%)" conditional="config.av.hds_video_window.value">config.av.hds_video_top</item>
+		</setup>
+
 		<setup key="rc" title="RC Menu">
 			<item level="0" text="Repeat">config.inputDevices.repeat</item>
 			<item level="0" text="Delay">config.inputDevices.delay</item>
@@ -10,47 +18,50 @@
 		</setup>
 		<setup key="avsetup" title="Sound Output &amp; Downmix">
 			<!-- iesirea sunetului (Components/HdsSunet.py): Automat dupa ce anunta televizorul prin HDMI, Manual dupa randurile
-			     AC3 / DTS downmix de dedesubt; pista AC3 aleasa singura numai cand AC3 pleaca neschimbat; in web: /sunet -->
+			     AC3 / DTS downmix de dedesubt; pista AC3 aleasa singura numai cand AC3 pleaca neschimbat; in web: /audio -->
 			<item level="0" text="Ieșirea sunetului" requires="HdsSunet" description="Micșorează întâi volumul televizorului. Automat: AC3 și DTS pleacă neschimbate (5.1) numai spre un televizor care le primește. Manual: după rândurile de mai jos.">config.av.hds_sunet_iesire</item>
 			<item level="1" text="Alege singur pista AC3" requires="HdsSunetPista" stare="netestat" description="Da: când AC3 pleacă neschimbat, receptorul pornește pista AC3 (de obicei 5.1) în aceeași limbă. O pistă aleasă de mână nu se schimbă.">config.av.hds_sunet_pista51</item>
-			<!-- pe „Ieșirea sunetului: Automat” randurile AC3 / DTS downmix nu se folosesc: ascunse, ca in web (/sunet) -->
+			<!-- pe „Ieșirea sunetului: Automat” randurile AC3 / DTS downmix nu se folosesc: ascunse, ca in web (/audio) -->
 			<item level="0" text="AC3 downmix" requires="CanDownmixAC3" conditional="config.av.hds_sunet_iesire.value != 'auto'" description="Yes: the receiver turns AC3 sound into stereo. No: AC3 sound goes unchanged to the TV or sound system (5.1 sound), which must know AC3, otherwise there is no sound.">config.av.downmix_ac3</item>
 			<item level="0" text="DTS downmix" requires="CanDownmixDTS" conditional="config.av.hds_sunet_iesire.value != 'auto'" description="Yes: the receiver turns DTS sound into stereo. No: DTS sound goes unchanged to the TV or sound system; if it does not know DTS, there is no sound. Many TVs do not know DTS.">config.av.downmix_dts</item>
 			<!-- DTS recodat in AC3 (Components/HdsSunet.py, elementul hdsdtsac3 din 0.4.0): numai cu elementul in imagine;
-			     merge si pe Automat (AC3-ul recodat pleaca pe calea AC3); in web: /sunet -->
+			     merge si pe Automat (AC3-ul recodat pleaca pe calea AC3); in web: /audio -->
 			<item level="1" text="DTS recodat în AC3" requires="HdsSunetDtsAc3" stare="netestat" description="Da: receptorul recodează în AC3 (5.1) sunetul DTS al filmelor, pentru un amplificator sau televizor care primește AC3, dar nu DTS. AC3 trebuie să plece neschimbat (Ieșirea sunetului pe Automat sau Downmix AC3 pe Nu). Se aplică de la următorul film pornit.">config.av.hds_dts_ac3</item>
 			<item level="1" text="AC3 default" description="Yes: on channels with several sound tracks the first track that is not MPEG starts (usually AC3 or DD+). No: the first track of the channel starts, or the one chosen last time.">config.av.defaultac3</item>
 			<item level="1" text="General AC3 delay (ms)" requires="CanAC3Delay" description="Delay of the AC3 sound against the picture, on all channels. It is used from the next channel change.">config.av.generalAC3delay</item>
 			<item level="1" text="General PCM delay (ms)" requires="CanPCMDelay" description="Delay of the stereo sound against the picture, on all channels. It is used from the next channel change.">config.av.generalPCMdelay</item>
 		</setup>
 		<!-- formatul imaginii (din 0.7.0 separat de iesirea sunetului, unde nu avea ce cauta): Meniu > Imagine > Formatul
-		     imaginii; in web: /setari?id=hds_imagine_tv. Color Format si TV System numai unde pot schimba ceva
+		     imaginii; in web: /settings?id=hds_imagine_tv. Color Format si TV System numai unde pot schimba ceva
 		     (Components/AVSwitch.py: HdsFormatCuloareAnalog, HdsSistemTv) -->
 		<setup key="hds_claritate" title="Claritatea imaginii">
 			<item level="0" text="Claritatea imaginii" requires="CanScalerSharpness" description="Reglează contururile imaginii când receptorul îi schimbă rezoluția. Valoarea din fabrică este 13; o valoare prea mare poate adăuga contururi artificiale.">config.av.scaler_sharpness</item>
 		</setup>
 		<setup key="hds_tuner_aspect" title="Așezarea setărilor tunerului">
 			<item level="0" text="Așezare clasică" description="Da: coordonatele motorului se scriu direct în setările tunerului, longitudinea înaintea latitudinii. Nu: alegi locul antenei din lista de țări și orașe, ca până acum.">config.usage.hds_tuner_clasic</item>
+			<item level="0" text="Verifică porturile DiSEqC după salvare" description="Da: verifică porturile fixe pe un tuner liber, fără să schimbe configurarea. Înregistrările și redarea au prioritate. Nu: nu pornește proba, ca până acum. Motorul, SCR și legăturile FBC rămân neschimbate.">config.usage.hds_proba_porturi</item>
 		</setup>
 		<setup key="hds_imagine_tv" title="Formatul imaginii">
-			<item level="0" text="Color Format" requires="HdsFormatCuloareAnalog">config.av.colorformat</item>
+			<item level="0" text="Color Format" requires="HdsFormatCuloareAnalog" description="Choose the colour signal for an analogue TV connection. HDMI is configured in Video settings.">config.av.colorformat</item>
 			<item level="0" text="Aspect Ratio" description="Forma ecranului televizorului: 16:9 la televizoarele late de azi, 4:3 la cele vechi. Ce se face cu emisiunile 4:3 se alege în Setări video avansate, la „Imaginea 4:3”.">config.av.aspectratio</item>
 			<item level="0" text="TV System" requires="HdsSistemTv">config.av.tvsystem</item>
-			<item level="1" text="WSS on 4:3">config.av.wss</item>
+			<item level="1" text="WSS on 4:3" description="Send the widescreen switching signal to an analogue TV when displaying a 4:3 programme.">config.av.wss</item>
 			<item level="1" text="Auto scart switching" requires="ScartSwitch">config.av.vcrswitch</item>
 			<item level="0" text="Picture Sharpness" requires="CanScalerSharpness" description="Reglează contururile imaginii când receptorul îi schimbă rezoluția. Valoarea din fabrică este 13; o valoare prea mare poate adăuga contururi artificiale.">config.av.scaler_sharpness</item>
 		</setup>
-		<!-- Components/HdsSetariSunet.py: aceleasi randuri si texte ca pagina web /volum-intarziere
+		<!-- Components/HdsSetariSunet.py: aceleasi randuri si texte ca pagina web /volume-delay
 		     (volum_intarziere_web.py). Randurile placii (volumul egal, intarzierile) se arata numai cand /proc/msp/sound0 le
 		     are (HdsSunetAvc, HdsSunetIntarziere). Balansul lipseste: driverul nu il primeste.
 		     0.7.7 (VOL, forum 795 #2702/#2704): pe Broadcom volumul egal e Auto Volume Level al driverului (/proc/stb/audio/avl,
 		     ca la OE-Alliance), cu iesirile ca alegeri: al doilea rand, cu alt ajutor (HdsSunetAvl); numai unul se vede. -->
 		<setup key="hds_setari_sunet" title="Volum și întârziere">
+			<item level="0" text="AC3 audio delay (ms)" requires="CanAC3Delay;!HdsSunetIntarziere" description="Adjust sound timing when voices do not match lip movements.">config.av.generalAC3delay</item>
+			<item level="0" text="PCM audio delay (ms)" requires="CanAC3Delay;!HdsSunetIntarziere" description="Adjust sound timing when voices do not match lip movements.">config.av.generalPCMdelay</item>
 			<item level="0" text="Pasul volumului" description="Cât crește sau scade volumul la o apăsare pe tastele de volum (volumul merge de la 0 la 100).">config.hds_setari_sunet.pas_volum</item>
 			<item level="0" text="Pasul volumului cât ții tasta apăsată" description="Cât crește sau scade volumul la fiecare repetare cât ții apăsată tasta de volum. Ca pasul volumului: la fel ca la o apăsare.">config.hds_setari_sunet.pas_volum_lung</item>
 			<item level="0" text="Cât stă volumul pe ecran" description="Câte secunde rămâne bara volumului pe ecran după ultima apăsare pe tastele de volum.">config.hds_setari_sunet.afisare_volum</item>
 			<item level="0" text="Cât stă semnul de mut pe ecran" description="Câte secunde rămâne semnul de mut pe ecran după apăsarea pe MUTE. Mereu: semnul stă până pornește din nou sunetul.">config.hds_setari_sunet.afisare_mut</item>
-			<!-- VOL8 (ozgurc67, Vu+ Solo SE): locul barei de volum si numarul ei (Screens/Volume.py), pe loc; in web /volum-intarziere -->
+			<!-- VOL8 (ozgurc67, Vu+ Solo SE): locul barei de volum si numarul ei (Screens/Volume.py), pe loc; in web /volume-delay -->
 			<item level="0" text="Locul barei de volum" description="Sus în dreapta: ca până acum. La mijloc: bară mare, jos, la mijlocul ecranului, de văzut de departe; semnul de mut stă și el acolo. Cu o temă străină rămâne bara temei.">config.hds_setari_sunet.loc_volum</item>
 			<item level="0" text="Arată numărul lângă bara de volum" description="Da: lângă bara de volum se vede și nivelul, de la 0 la 100.">config.hds_setari_sunet.numar_volum</item>
 			<item level="0" text="Volumul ținut minte pe canal" description="Da: fiecare canal pornește cu volumul la care l-ai lăsat. Un canal la care nu ai schimbat volumul îl păstrează pe cel de acum.">config.hds_setari_sunet.volum_pe_canal</item>
@@ -60,30 +71,50 @@
 			<item level="0" text="Întârzierea sunetului pe optic" requires="HdsSunetIntarziere" description="La fel, pentru bara de sunet sau amplificatorul legat la ieșirea optică a receptorului.">config.hds_setari_sunet.intarziere_optic</item>
 		</setup>
 		<setup key="usage" title="OSD Preferences">
+			<item level="0" text="Numerotare de la 1 în fiecare buchet" description="Nu: numerele continuă dintr-un buchet în următorul. Da: fiecare buchet începe de la 1, iar cifrele telecomenzii aleg un canal din buchetul curent.">config.usage.alternative_number_mode</item>
+			<item level="0" text="Allow manual memory cache clearing" description="Show a manual Clear memory cache action in Memory Status and its web page. The cache continues to be managed automatically by Linux.">config.usage.hds_cache_manual</item>
+			<item level="0" text="Graphical tools panel on the blue button" description="Show the blue menu as a grid of tools. No keeps the current list. Choose the tools and their order in the Blue button list settings.">config.usage.hds_panou_grafic</item>
+			<item level="0" text="Programme posters in the information bar and TV guide" description="Look up the selected programme in Wikidata and Wikipedia in the background. Show a poster when the match is unambiguous. No keeps the current display and makes no automatic poster requests.">config.usage.hds_postere</item>
+			<item level="0" text="Information bar at the top" description="Place the information bar near the top edge. No keeps the position provided by the selected theme.">config.usage.hds_bara_sus</item>
+			<item level="0" text="Show channel assignments in the CI menu" description="Show the CI channel, provider and CAID assignment editor in Common Interface. No hides this shortcut when using another editor; saved assignments remain active.">config.usage.hds_ci_alocari_meniu</item>
+			<item level="0" text="Mark extension features already included in the image" description="In Extensions, show a note when the image already provides a plugin's feature. Plugins remain available to install.">config.usage.hds_extensii_incluse</item>
+			<item level="0" text="Show space used by each boot slot" description="In Storage and Disks, measure the images sharing the internal partition in the background. No keeps the current display.">config.usage.hds_ocupare_locuri</item>
+			<item level="0" text="Show IPTV in Applications" description="Show a shortcut to internet TV playlists and accounts in Applications. No keeps the current application list.">config.plugins.hdsaplicatii.iptv</item>
+			<item level="0" text="Show compatibility notices for other skins" description="Yes: show a notice when a skin needs a replacement screen or has unsupported elements. No: keep these details in the report. A notice is always shown if the skin itself has to be disabled.">config.usage.hds_teme_mesaje</item>
+			<item level="0" text="Allow backing up other multiboot slots" description="Show an image source selector in full backup, on TV and in the web interface. No backs up only the running image, as before.">config.usage.hds_copie_alte_locuri</item>
+			<item level="0" text="Show preinstalled plugin packages" description="Include packages supplied with the image in Extensions. Required components stay protected; package dependencies are checked before removal.">config.usage.hds_extensii_imagine</item>
+			<item level="0" text="Keep removed image plugins on update" description="Keep MediaScanner and the recording cut editor removed when updating the image. PicturePlayer stays required by the image. No keeps the previous repair behavior.">config.usage.hds_pluginuri_pastreaza</item>
+			<item level="0" text="Restore the exact plugin selection from backups" description="New settings backups remember all optional plugin packages. After a flash, restore that selection and remove extra optional packages. Required components and dependencies remain protected.">config.usage.hds_pluginuri_exacte</item>
+			<item level="0" text="Browse folders when installing IPK files" description="Yes: choose a disk and folder. No: use the automatic file search, as before. The same choice applies to the web interface.">config.usage.hds_ipk_dosare</item>
+			<item level="0" text="Use the receiver location for weather" description="Yes: weather uses the town and coordinates selected for this receiver. No: keep the weather plugin's own location, as before.">config.usage.hds_vreme_loc</item>
+			<item level="0" text="Filter adult content when importing channel lists" description="Remove explicitly labelled adult channels, bouquets and sections from imported lists and restored settings. No keeps the existing import behaviour. Unlabelled content still needs parental control.">config.usage.hds_import_copii</item>
+			<item level="0" text="Use backup prefix in image copy names" description="No: keep the current copy name. Yes: start image archive names with backup_ for recognition by other image backup managers.">config.usage.hds_backup_english_name</item>
+			<item level="0" text="Start channel numbers at 1 in each bouquet" description="No: keep consecutive numbers across bouquets. Yes: each bouquet starts at 1; number keys select a channel in the current bouquet.">config.usage.alternative_number_mode</item>
+			<item level="0" text="TV guide from multiple countries" description="No: keep the single country. Yes: choose additional countries in TV guide from the internet; sources already selected are kept.">config.usage.hds_epg_multiple_countries</item>
 			<!-- 0.7.5 (LVL): randul Setup Mode (config.usage.setup_level) a iesit; toate setarile se vad mereu (UsageConfig.NivelMereuExpert) -->
 			<!-- 0.7.5 (LCS, orion_bilo, peretele LinuxSat 7480): si „Un canal ales”, pus din lista de canale (MENU > Pornește pe acest
-			     canal, Components/HdsListaSetari.alege_canal_pornire) sau din web (/canale, butonul de pe rand) -->
+			     canal, Components/HdsListaSetari.alege_canal_pornire) sau din web (/channels, butonul de pe rand) -->
 			<item level="0" text="What to show at startup" description="Ce pornește receptorul după o repornire. Ultimul canal urmărit, o listă de canale sau Un canal ales: canalul pe care l-ai ales în lista de canale cu MENU > Pornește pe acest canal (sau din interfața web, în lista de canale).">config.usage.hds_pornire</item>
 			<!-- siglele canalelor (Components/Renderer/Picon.py, Components/HdsPiconBare.py): pornita din fabrica, se schimba pe
-			     loc; pe bare locul siglei si mutarea textelor numai cat se vede o sigla; in web: /setari?id=usage si lista /canale;
+			     loc; pe bare locul siglei si mutarea textelor numai cat se vede o sigla; in web: /settings?id=usage si lista /channels;
 			     0.7.5 (LCF, dorinelu forumul 795 #2479): al doilea rand, ca sa se gaseasca (era jos in lista lunga); si in ecranul
-			     Sigle canale (Screens/HdsPiconuri.py) si in web la /piconuri -->
+			     Sigle canale (Screens/HdsPiconuri.py) si in web la /picons -->
 			<item level="0" text="Siglele canalelor (piconuri)" description="Da: sigla canalului se vede pe bara de informații, pe a doua bară, în lista de canale și în ghid, iar în interfața web în lista de canale, dacă receptorul o are (în dosarele de sigle din memoria lui sau de pe orice disc montat, după referință ori după numele canalului; o aduce și importul din altă imagine). Pe bare, textele se mută la dreapta numai cât se vede sigla. Nu: nicio siglă.">config.usage.hds_piconuri</item>
 			<!-- animatia ferestrelor (Components/HdsAnimatiiFerestre.py): aceleasi chei ca pluginul AnimationSetup din OE-Alliance;
-			     desenata de placa unde stie (/proc/stb/fb/animation_*), altfel de interfata; in web: /setari?id=usage -->
+			     desenata de placa unde stie (/proc/stb/fb/animation_*), altfel de interfata; in web: /settings?id=usage -->
 			<item level="0" text="Animația ferestrelor" description="Cum apar și pleacă meniurile și ecranele deschise din ele. Bara canalului, volumul, lista de canale și ghidul apar mereu pe loc, fără animație. O tastă apăsată în timpul animației o termină imediat.">config.misc.window_animation_default</item>
 			<item level="1" text="Viteza animației" description="Cât durează animația ferestrelor: Rapidă (circa 150 ms), Normală (200 ms) sau Lentă (250 ms).">config.misc.window_animation_speed</item>
 			<item level="1" text="2D acceleration on the video card (after GUI restart)" requires="HdsAccel2D" description="On at first: the big fills of the screen are done by the video card, the rest by the processor. If problems appear, the receiver goes back by itself to drawing without acceleration. Used from the next start of the interface.">config.usage.hds_accel_2d</item>
-			<!-- Dreambox DM7080/DM820/DM900/DM920/DM520 (Components/HdsDreamboxIon.py, lib/gdi/fb.cpp); in web: /setari?id=usage -->
+			<!-- Dreambox DM7080/DM820/DM900/DM920/DM520 (Components/HdsDreamboxIon.py, lib/gdi/fb.cpp); in web: /settings?id=usage -->
 			<item level="1" text="Memoria ecranului și accelerarea (Dreambox)" requires="HdsDreamboxIon" stare="netestat" description="Da: la pornire, receptorul pregătește memoria ecranului pentru o interfață 1920x1080 și ia din driver o memorie separată pentru accelerarea desenului. Poate ajuta când interfața se oprește la prima pornire după ce pornești receptorul. Dacă pornirea nu merge, receptorul revine singur la Nu. Nu: ca până acum. Se aplică la următoarea pornire a interfeței.">config.usage.hds_dreambox_ion</item>
-			<!-- modul procesorului (Components/HdsProcesor.py); acelasi rand in ecranul Procesor si in web la /procesor -->
+			<!-- modul procesorului (Components/HdsProcesor.py); acelasi rand in ecranul Procesor si in web la /cpu -->
 			<item level="1" text="Modul procesorului" requires="HdsProcesor" description="Cât de repede poate lucra procesorul. Normal este ca la fabricant și e recomandat dacă nu știi ce să alegi. Se aplică la salvare.">config.hds_procesor.mod</item>
 			<item level="1" text="Recordings always have priority">config.recording.asktozap</item>
 			<item level="0" text="Margin before record (minutes)">config.recording.margin_before</item>
 			<item level="0" text="Margin after record">config.recording.margin_after</item>
 			<!-- inregistrarile "Decodează mai târziu" (Components/HdsDecodare.py), numai cu programul de decodare pe receptor;
 			     alegerea din oficiu a unei inregistrari programate noi (oprita din fabrica) si portul local al modulului de
-			     acces (numai 127.0.0.1); in web: /setari?id=usage -->
+			     acces (numai 127.0.0.1); in web: /settings?id=usage -->
 			<item level="0" text="Decriptarea înregistrărilor" requires="HdsDecodare" description="Ce se alege din oficiu la o înregistrare programată nouă. Decriptează acum: ca până acum. Decodează mai târziu: înregistrarea se salvează criptată și receptorul o decodează mai târziu, când e în așteptare. Se poate schimba la fiecare înregistrare.">config.recording.hds_decodare</item>
 			<item level="2" text="Portul local al modulului de acces" requires="HdsDecodare" description="Portul de pe acest receptor (127.0.0.1) la care programul de decodare cere modulului de acces cheile înregistrărilor de decodat mai târziu. 0: nefolosit.">config.recording.hds_decodare_port</item>
 			<item level="0" text="Show blinking clock in display during recording">config.usage.blinking_display_clock_during_recording</item>
@@ -92,34 +123,36 @@
 			<item level="1" text="Show positioner movement">config.usage.showdish</item>
 			<item level="1" text="Desenul rotirii văzut din spatele antenei" description="Da: în desenul rotirii antenei (ecranul motorului și pagina web a motorului) antena e văzută din spate, ca atunci când stai lângă ea cu fața spre sud: estul în stânga, vestul în dreapta, sudul în vârful curbei. Nu: ca până acum, vestul în stânga și estul în dreapta.">config.usage.hds_motor_din_spate</item>
 			<item level="1" text="Elevația minimă în desenul rotirii" description="Capetele desenului rotirii antenei (ecranul motorului și pagina web a motorului) se pun acolo unde sateliții urcă la această înălțime deasupra orizontului: limitele până la care antena ta mai prinde (clădiri, copaci, dealuri). 0°: orizontul, ca până acum. De pildă, din Berlin, la 18° capetele sunt pe la 30°V și 57°E. Sateliții de dincolo apar în afara desenului. Rotirea antenei nu se schimbă.">config.usage.hds_motor_elevatie_min</item>
+			<item level="0" text="Allow manual motor angles" description="Yes: add a manual motor angle to the motor screen and web page. East is positive and west negative. No: keep the current satellite selection and USALS calculation.">config.usage.hds_motor_unghi_manual</item>
+			<item level="0" text="EXIT goes back once in TV apps" description="Yes: the first EXIT goes back inside a TV app, the next EXIT closes it. Using another navigation key starts a new sequence. No: EXIT closes the app immediately, as before.">config.usage.hds_aplicatii_exit_inapoi</item>
 			<item level="1" text="Enable multiple bouquets">config.usage.multibouquet</item>
 			<item level="1" text="Multi-EPG bouquet selection">config.usage.multiepg_ask_bouquet</item>
-			<!-- ghidul TV grafic (Screens/HdsGhidGrafic.py, RW2); in web: /setari?id=usage -->
+			<!-- ghidul TV grafic (Screens/HdsGhidGrafic.py, RW2); in web: /settings?id=usage -->
 			<item level="0" text="Ghidul TV ca grilă" description="Da: tasta EPG deschide ghidul grafic, cu canalele pe rânduri și emisiunile ca blocuri pe ore (săgețile mută prin canale și emisiuni, CH+/CH- o pagină, &lt;&lt; &gt;&gt; o zi). Nu (din fabrică): ghidul în listă, ca până acum; grila se deschide atunci din MENU în ghid.">config.usage.hds_ghid_grafic</item>
 			<!-- limba ghidului (Components/HdsLimbaEpg.py, lib/service/event.cpp; 0.7.4): ce limba se arata cand canalul trimite
-			     emisiunile in mai multe limbi; in web: /setari?id=usage -->
+			     emisiunile in mai multe limbi; in web: /settings?id=usage -->
 			<item level="0" text="Limba ghidului de programe" description="Când un canal trimite programul în mai multe limbi, ghidul îl arată în limba aleasă. Automat: limba meniului. Schimbarea se vede pe loc, fără căutare nouă. Textul nu se traduce: dacă un canal trimite o emisiune într-o singură limbă, rămâne așa.">config.misc.hds_epg_limba</item>
 			<item level="1" text="A doua limbă a ghidului" description="Limba folosită când emisiunea nu are text în prima limbă a ghidului. Niciuna: engleza, apoi prima limbă trimisă de canal.">config.misc.hds_epg_limba2</item>
 			<!-- locul ghidului (Components/HdsEpgSalvare.py, 0.7.5): memoria interna sau un stick/disc montat; mutarea la Salvare;
-			     schimbarile din setarile pluginurilor (EPGImport) trec aici; in web: /setari?id=usage -->
+			     schimbarile din setarile pluginurilor (EPGImport) trec aici; in web: /settings?id=usage -->
 			<item level="0" text="Unde se păstrează ghidul TV" description="Memoria internă: ghidul stă în receptor. Un stick sau un disc: ghidul se mută acolo și se scrie acolo la standby, la oprire și o dată la 6 ore. Dacă discul ales lipsește, ghidul stă în memoria internă până îl conectezi din nou.">config.misc.hds_epg_loc</item>
 			<item level="1" text="Change bouquets in quickzap">config.usage.quickzap_bouquet_change</item>
 			<item level="1" text="Reading the tracks while watching" description="What the receiver notes by itself for the channel search (sound and subtitle languages, teletext, HbbTV). Only the channel watched: what the receiver already knows. The whole transponder: also reads every channel on it from the tuner (not tested yet). Off: nothing; MENU in the channel search still reads them.">config.usage.hds_culegere_piste</item>
 			<!-- baza de pornire a canalelor (Components/HdsBazaPornire.py): o data pe zi, in fundal, numai cu setarea pornita
-			     (oprita din fabrica); ce afla receptorul singur ramane neschimbat; in web: /setari?id=usage -->
+			     (oprita din fabrica); ce afla receptorul singur ramane neschimbat; in web: /settings?id=usage -->
 			<item level="1" text="Ia baza de canale de pe stb.hdsatelit.com" stare="netestat" description="Da: o dată pe zi, în fundal, receptorul caută pe stb.hdsatelit.com o bază de canale mai nouă decât cea din imagine (rezoluția, sunetul, subtitrările, PID-urile fiecărui canal) și o folosește numai unde nu știe el nimic. Ce află receptorul singur rămâne neschimbat. Nu: numai baza venită cu imaginea.">config.usage.hds_baza_stb</item>
 			<!-- actualizarea listei la privit (lib/dvb/pmt.cpp, SDTScanEvent; config.usage.hds_actualizare_lista din
 			     Components/UsageConfig.py): pornita din fabrica, ca pana acum; oprita, ce gaseste scanarea transponderului
 			     canalului privit nu mai intra in lista, deci canalele sterse nu mai revin (cererea din 0.7.4); in web:
-			     /setari?id=usage -->
+			     /settings?id=usage -->
 			<item level="0" text="Actualizează lista de canale la privit" description="Da: când privești un canal, receptorul citește canalele de pe transponderul lui, adaugă singur în listă ce lipsește și aduce numele la zi. Așa revin și canalele șterse de tine. Nu: lista rămâne cum ai lăsat-o; canalele noi și numele schimbate apar numai după o scanare.">config.usage.hds_actualizare_lista</item>
 			<!-- buchetul „Last Scanned” dupa scanare (lib/dvb/scan.cpp, hdsBuchetUltimaScanare; config.usage.hds_ultima_scanare
-			     din Components/UsageConfig.py), ca in OE-Alliance; in web: /setari?id=usage -->
+			     din Components/UsageConfig.py), ca in OE-Alliance; in web: /settings?id=usage -->
 			<item level="0" text="Buchetul Last Scanned după scanare" description="Da: după fiecare scanare, receptorul pune la sfârșitul listei de buchete buchetul „Last Scanned” cu toate canalele găsite atunci, TV și radio separat. La scanarea următoare îl scrie din nou. Nu: buchetul nu se mai face și iese din listă.">config.usage.hds_ultima_scanare</item>
 			<item level="1" text="Alternative radio mode">config.usage.e1like_radio_mode</item>
-			<!-- sagetile sus si jos la privit (Components/HdsSageti.py: bara TV si ecranul radio); in web: /setari -->
+			<!-- sagetile sus si jos la privit (Components/HdsSageti.py: bara TV si ecranul radio); in web: /settings -->
 			<item level="0" text="Săgețile sus și jos la privit" description="Fără meniu deschis: deschid lista modului curent, TV sau radio. Celelalte combinații și schimbarea canalului rămân la alegere.">config.usage.hds_sageata_sus</item>
-			<!-- CUR6 (tamiciav7, LinuxSat 164122 #971593): Screens/InfoBarGenerics.py _hdsSageata; in web: /setari?id=usage -->
+			<!-- CUR6 (tamiciav7, LinuxSat 164122 #971593): Screens/InfoBarGenerics.py _hdsSageata; in web: /settings?id=usage -->
 			<item level="0" text="Lista deschisă cu săgețile rămâne pe canalul care merge" description="Nu (din fabrică): când SUS sau JOS deschid lista, cursorul stă un rând mai sus sau mai jos de canalul care merge, ca să-l alegi pe următorul dintr-o apăsare. Da: cursorul stă pe canalul care merge. Nu schimbă nimic când săgețile schimbă canalul.">config.usage.hds_sageata_cursor</item>
 			<item level="0" text="OK la privit" description="Fără meniu deschis: arată bara de informații, ca până acum, sau deschide lista de canale.">config.usage.hds_ok_privire</item>
 			<item level="0" text="Stânga și dreapta la privit" description="Fără meniu deschis: păstrează acțiunile obișnuite sau reglează volumul, stânga mai încet și dreapta mai tare.">config.usage.hds_stanga_dreapta_privire</item>
@@ -130,21 +163,27 @@
 			<item level="0" text="GALBEN schimbă lista sau dalele în meniu" description="Scurtătură opțională. Aspectul se poate schimba oricând din meniul ecranului.">config.usage.hds_meniu_galben_aspect</item>
 			<item level="0" text="TEXT caută setări în meniu" description="Scurtătură opțională. Căutarea rămâne în meniul ecranului.">config.usage.hds_meniu_text_cauta</item>
 			<item level="0" text="Culorile vechi în lista de filme" description="Oprit: VERDE mută filmul, ALBASTRU sortează. Pornit: VERDE sortează, ALBASTRU arată etichetele sau meniul.">config.usage.hds_filme_culori_vechi</item>
+			<item level="0" text="Plugins in the main menu" description="Show the main menu entries provided by installed plugins. No keeps them in Extensions. Other menus keep their plugin entries.">config.usage.hds_pluginuri_meniu_principal</item>
 			<item level="0" text="Navigare circulară în meniurile cu listă" description="Da: SUS pe primul rând duce la ultimul, iar JOS pe ultimul duce la primul. Nu: navigarea obișnuită a temei. Meniurile cu dale rămân la fel.">config.usage.hds_meniu_circular</item>
-			<!-- derularea meniurilor (Components/Renderer/Listbox.py, margineDerulare); in web: /setari?id=usage -->
+			<item level="0" text="Enable quick menu sorting" description="Yes: add Sorting to the menu options. Choose any entry with UP/DOWN, move it with LEFT/RIGHT, hide it with YELLOW, reset with RED and save with GREEN. No: keep the existing menu controls.">config.usage.hds_sortare_rapida</item>
+			<item level="0" text="Use a custom screenshot folder" description="Yes: save screenshots in the folder below on a connected disk. No: choose the USB storage automatically, as before.">config.usage.hds_capturi_dosar_ales</item>
+			<item level="0" text="Screenshot folder" conditional="config.usage.hds_capturi_dosar_ales.value" description="Full path on a mounted disk, for example /media/hdd/screenshots. If the disk is disconnected, screenshots wait until it is available again.">config.usage.hds_capturi_dosar</item>
+			<!-- derularea meniurilor (Components/Renderer/Listbox.py, margineDerulare); in web: /settings?id=usage -->
 			<item level="0" text="Derularea listelor" description="Cum se mișcă meniurile, listele de alegere și ecranele de setări când cursorul ajunge la marginea ecranului. Rând cu rând: lista urcă un rând și vezi mereu încă două rânduri sub cursor, deci observi că mai sunt rânduri. Pagină cu pagină: lista sare pe pagina următoare, ca înainte. Lista de canale și ghidul rămân pe pagini.">config.usage.hds_derulare_liste</item>
 			<item level="0" text="Bara de progres colorată"
 				description="Nu: o singură culoare. Colțurile rămân rotunjite. În web, reîncarcă pagina."
 				>config.skin.progres_colorat</item>
+			<item level="0" text="Ask to restart after a skin plugin changes the skin" description="No: keep the current behaviour. Yes: when a skin plugin requests a reload, explain that its changes need a restart and ask whether to restart the interface. Nothing restarts without your answer.">config.skin.intreaba_restart_plugin</item>
 			<item level="0" text="Semnele din lista de canale" description="În dreapta fiecărui canal: „$” la canalele codate și sursa, Satelit, Cablu sau Terestru. Le poți opri pe amândouă sau numai pe unul. Un canal codat primește „$” după o căutare nouă de canale sau după ce l-ai privit o dată.">config.usage.hds_semne_lista</item>
 			<item level="0" text="Rânduri pe pagină" description="Numărul de canale văzute pe o pagină. După temă păstrează mărimea de acum; celelalte alegeri potrivesc rândurile și fontul la înălțimea listei.">config.usage.hds_randuri_lista</item>
-			<!-- 0.7.5 (tamiciav7): marimea textului in lista de canale (Components/ServiceList.py, setMode); in web: /setari?id=usage -->
+			<!-- 0.7.5 (tamiciav7): marimea textului in lista de canale (Components/ServiceList.py, setMode); in web: /settings?id=usage -->
 			<item level="0" text="Mărimea textului în lista de canale" description="Mai mic sau mai mare decât în temă, câte 10% pe pas: numele canalului, descrierea, numărul și bara de progres. Cu Rânduri pe pagină După temă crește sau scade și rândul, deci și sigla. Cu un număr de rânduri ales, textul crește cât încape în rând.">config.usage.hds_marime_text_lista</item>
 			<item level="0" text="Aspectul listei de canale" description="Obișnuit: lista în fereastra temei. Lista mare: lista pe tot ecranul, cu imaginea canalului și ghidul în dreapta și tastele colorate în dreapta jos. Se vede pe loc.">config.usage.hds_aspect_lista</item>
 			<item level="1" text="Action on long powerbutton press">config.usage.on_long_powerpress</item>
 			<item level="1" text="Action on short powerbutton press">config.usage.on_short_powerpress</item>
 			<item level="1" text="Position of finished Timers in Timerlist">config.usage.timerlist_finished_timer_position</item>
 			<item level="0" text="Infobar timeout">config.usage.infobar_timeout</item>
+			<item level="0" text="Permanent clock while watching TV" description="Yes: show the time in the top right corner while watching TV. It hides in menus and standby. No: keep the usual display. Also available in the web interface under OSD Preferences.">config.usage.hds_ceas_permanent</item>
 			<!-- mesajul de ecran negru (Components/HdsEcranNegru.py, Screens/HdsEcranNegru.py); in web: panoul principal -->
 			<item level="0" text="Explicații pe ecranul negru" requires="HdsEcranNegru" description="Da: cât timp ecranul rămâne negru (canal criptat, fără semnal, canal mutat, tuner ocupat și altele), pe mijlocul ecranului scrie de ce și ce se poate face. EXIT ascunde mesajul. Nu: ferestrele scurte de eroare, ca înainte.">config.usage.hds_ecran_negru</item>
 			<item level="0" text="Analiza fluxului pe ecranul negru" requires="HdsEcranNegru" conditional="config.usage.hds_ecran_negru.value" description="La canalele fără imagine (serviciu de date, format necunoscut), receptorul poate citi din flux ce trimite canalul: fișiere, date IP, actualizări, aplicații. La apăsarea OK: numai când ceri, cu OK pe mesaj. Automat: imediat ce apare mesajul.">config.usage.hds_analiza_flux</item>
@@ -152,30 +191,49 @@
 			<item level="0" text="Ce arată protecția ecranului" conditional="config.usage.screenSaverStartTimer.value" description="Sigla HD Satelit sau sigla canalului se mută din când în când pe ecranul întunecat. Cu Ecran negru nu se vede nimic până la prima tastă. Screensaverul ales: cel ales în meniul Screensaver (ceasul, vremea, pozele tale și altele); alegerea unuia din acel meniu îl pune singură aici.">config.usage.screenSaverMode</item>
 			<item level="0" text="La canalele numai cu sunet" description="Unele canale TV, mai ales pe internet, trimit numai sunet. În locul ecranului negru se vede ecranul radio, protecția ecranului sau amândouă: întâi ecranul radio, apoi, după timpul ales mai jos, protecția. Tastele rămân cele de la televizor.">config.hds_radio.numai_sunet</item>
 			<!-- pasii decriptarii sub mesajul canalului criptat si in web (Components/HdsPasiDecriptare.py), oprita din fabrica;
-			     in web: /setari?id=usage, pagina TV si randul Acces din panou -->
+			     in web: /settings?id=usage, pagina TV si randul Acces din panou -->
 			<item level="0" text="Arată pașii decriptării" requires="HdsEcranNegru" stare="netestat" description="Da: la canalele criptate, sub mesajul de pe ecranul negru și în interfața web apar pașii decriptării pe măsură ce se întâmplă: cererea către modulul de acces, răspunsurile și timpul lor, imaginea decriptată, mesajele modulului CI. Nu: nimic din toate acestea.">config.usage.hds_pasi_decriptare</item>
 			<item level="1" text="12V output" requires="12V_Output">config.usage.output_12V</item>
 			<item level="0" text="Show event-progress in channel selection" description="Arată bara de progres a emisiunii în lista de canale.">config.usage.show_event_progress_in_servicelist</item>
 			<item level="0" text="Poziția barei de progres" description="Cu bara de progres pornită: în stânga, înainte de nume, sau la capătul din dreapta al rândului, după nume.">config.usage.hds_progres_lista_pozitie</item>
-			<!-- randurile „Furnizori” si „Nou” ale fiecarui satelit in lista „Sateliți” (Screens/ChannelSelection.py); in web: /setari?id=usage -->
+			<!-- randurile „Furnizori” si „Nou” ale fiecarui satelit in lista „Sateliți” (Screens/ChannelSelection.py); in web: /settings?id=usage -->
 			<item level="1" text="Furnizori și Nou la fiecare satelit" description="Da: în lista de canale, la „Sateliți”, fiecare satelit are sub numele lui și rândurile „Furnizori” (canalele lui după furnizor) și „Nou” (canalele noi găsite la căutare). Nu: un singur rând pe satelit, iar furnizorii tuturor sateliților rămân pe tasta galbenă.">config.usage.hds_lista_furnizori_nou</item>
 			<item level="2" text="Show infobar on channel change">config.usage.show_infobar_on_zap</item>
 			<item level="0" text="Arată bara la salturi și derulare" description="Da: arată poziția din film când sari cu tastele 1/3, 4/6 și 7/9 sau derulezi înainte și înapoi. La salturi, bara dispare după durata aleasă. Din fabrică Da; alegerea salvată rămâne neschimbată.">config.usage.show_infobar_on_skip</item>
 			<item level="2" text="Show infobar on event change">config.usage.show_infobar_on_event_change</item>
 			<!-- randul ECM din bara canalului si debitul DVB din a doua bara (Components/Converter/HdsSignal.py EcmLine si
-			     Debit, HdsCommon.ecm_line / debit_text); in web: /setari?id=usage -->
+			     Debit, HdsCommon.ecm_line / debit_text); in web: /settings?id=usage -->
 			<item level="0" text="Informația ECM în bara canalului" description="Da: cât modulul de acces decriptează canalul, bara canalului arată și un rând cu sistemul, CAID-ul, timpul ECM și protocolul (în tema clasică pe rândul emisiunii următoare, în dreapta, cu titlul ei scurtat; în tema Pro sub caseta recepției). Pe canalele libere bara rămâne ca înainte. Nu: rândul nu se arată; aceleași date rămân pe pagina modulului din a doua bară.">config.usage.hds_bara_ecm</item>
 			<item level="0" text="dB și BER în bara canalului" description="Da: bara canalului arată semnalul în dB (când tunerul îl dă) și rata erorilor BER, ca pagina „Recepție și semnal” din a doua bară, pe rândul emisiunii următoare, în dreapta (în tema Pro sub caseta recepției). Numai pe canalele de satelit, cablu și terestre, cu semnal. Ca să încapă, rândul nu mai arată atunci hop-urile și cititorul. Nu: bara rămâne ca înainte.">config.usage.hds_db_ber_bara</item>
 			<item level="0" text="Codecul video în bara canalului" description="Da: sub eticheta SD, HD, FHD sau UHD din bara canalului se vede și codecul imaginii: MPEG-2, H.264 sau H.265 (HEVC). Nu: bara rămâne ca înainte; codecul se vede și în a doua bară.">config.usage.hds_codec_bara</item>
 			<item level="0" text="Procesorul, memoria și temperatura în bara canalului" description="Da: bara canalului arată, sub etichete, în dreapta, cât lucrează procesorul, câtă memorie e folosită și temperatura receptorului, ca „CPU 23% · RAM 61% · 52 °C”. Se citesc numai cât bara e pe ecran. Nu: bara rămâne ca înainte.">config.usage.hds_bara_sistem</item>
+			<item level="0" text="OK deschide direct descrierea în ghidul barei" description="Da: în pagina ghidului din bară, OK deschide descrierea întreagă și înainte să muți cursorul. Nu: OK închide bara până muți cursorul; INFO deschide oricând descrierea.">config.usage.hds_bara_epg_ok_descriere</item>
+			<item level="0" text="Meniu separat pentru ghidul TV" description="Da: adaugă Ghid TV în Setări, cu limbile ghidului, locul de păstrare și importul din internet. Nu: păstrează meniurile de până acum.">config.usage.hds_meniu_epg</item>
+			<item level="0" text="Instrument cu ac la găsirea semnalului" description="Da: adaugi acest instrument la găsirea semnalului. Nu: păstrezi afișarea și sunetul de până acum.">config.usage.hds_finder_ac</item>
+			<item level="0" text="Bare cu LED-uri la găsirea semnalului" description="Da: adaugi acest instrument la găsirea semnalului. Nu: păstrezi afișarea și sunetul de până acum.">config.usage.hds_finder_led</item>
+			<item level="0" text="Bip progresiv la găsirea semnalului" description="Da: adaugi acest instrument la găsirea semnalului. Nu: păstrezi afișarea și sunetul de până acum.">config.usage.hds_finder_bip</item>
+			<item level="0" text="System icons between codec and access" conditional="config.usage.hds_bara_sistem.value" description="Yes: show small CPU, memory and temperature icons between the video codec and the FTA or encrypted badge. No: keep the existing text row. Values are read only while the channel bar is visible.">config.usage.hds_bara_sistem_compact</item>
+			<item level="0" text="Choose the information on the left of the channel bar" description="Yes: choose the technical row, tuner letter and reception type, or access module status below. No: keep the current channel bar.">config.usage.hds_bara_stanga_personalizata</item>
+			<item level="0" text="Information on the left" conditional="config.usage.hds_bara_stanga_personalizata.value" description="The technical row includes tuner and reception details. The short row shows the tuner letter and the current DVB-S, DVB-T, DVB-C or IPTV type. Access shows the current access status. The choice takes effect without restarting.">config.usage.hds_bara_stanga</item>
 			<item level="0" text="Sport azi în meniul principal" description="Da: „Sport azi” apare și în meniul principal, după Media, ca să-l găsești repede. Rămâne și în Media. Nu: meniul principal rămâne ca înainte.">config.usage.hds_sport_principal</item>
-			<item level="0" text="Arată hop-urile și cititorul" description="Da: pe pagina modulului din a doua bară și în rândul ECM din bara canalului apar și numărul de hop-uri și numele cititorului, așa cum l-ai scris în modulul de acces. Adresele și porturile nu se arată niciodată. Cât rulează asistența sau se face o captură pentru un raport, ele nu se arată. Nu: rămân ascunse.">config.usage.hds_ecm_hopuri_cititor</item>
+			<item level="0" text="Arată hop-urile și cititorul" description="Yes: show hops and the reader label in ECM information. The server host has a separate option. Ports and login details stay hidden. These labels are hidden during assistance and screenshots. No: keep them hidden.">config.usage.hds_ecm_hopuri_cititor</item>
+			<item level="0" text="Show server name in ECM information" description="Yes: show the server host alongside ECM information on the receiver and local web page. Ports and login details stay hidden. The host is hidden during assistance and screenshots. No: keep it hidden.">config.usage.hds_ecm_server</item>
+			<item level="0" text="Show DVB-S2 reference Es/N0" description="Show the ideal Es/N0 reference for modulation and FEC read from the tuner, beside measured SNR. This is not a receiver sensitivity measurement.">config.usage.hds_semnal_referinta</item>
+			<item level="0" text="Show menu search in the main menu" description="Yes: keep the search entry in the main menu. No: hide it there. Search remains available in Settings and with the TEXT shortcut.">config.usage.hds_cautare_principal</item>
 			<!-- 0.7.7 (SRF, tfrc LinuxSat 164118 #970941): dB-ul pus de LCF pe bara intai sau procentele de dinainte
 			     (Components/HdsListaSetari.py hds_semnal_unitate, HdsCommon.semnal_in_db); acelasi rand si in Setări listă
-			     de canale; in web: /setari?id=usage -->
-			<item level="0" text="Calitatea semnalului în bara canalului" description="dB: în bara canalului, la calitate, se vede semnalul în dB (raportul semnal-zgomot), pe tunerele care dau o valoare adevărată; pe celelalte rămân procentele. Procente (%): numai procentele, ca înainte. La fel și pe pagina de start din interfața web.">config.usage.hds_semnal_unitate</item>
+			     de canale; in web: /settings?id=usage -->
+			<item level="0" text="Signal alignment tone" description="Play a higher and faster tone as signal quality improves in Signal finder and antenna positioning. Disabled by default.">config.usage.hds_semnal_ton</item>
+            <item level="0" text="Network information in Signal finder" description="Read the network name and orbital position from the current NIT without saving any channels.">config.usage.hds_semnal_retea</item>
+            <item level="0" text="Signal level during scanning" description="Show the current signal quality and level while scanning, on the receiver and in the web interface.">config.usage.hds_scan_signal</item>
+
+			<item level="0" text="DAB+ după căutarea terestră" description="După păstrarea rezultatelor DVB-T/T2, continuă cu radiourile DAB+ prin stickul RTL-SDR. Nu: căutările rămân separate.">config.usage.hds_dab_dupa_terestru</item>
+            <item level="0" text="Confirm scan results" description="After scanning, choose Keep or Discard. OK keeps the results and plays a found channel. Disabled by default: results are saved automatically.">config.usage.hds_scan_confirm</item>
+			<item level="0" text="Signal history" description="Show the last minute and the highest signal quality since tuning in Signal finder and antenna positioning.">config.usage.hds_semnal_istoric</item>
+			<item level="0" text="Bare mari de semnal în Rotirea antenei" description="Da: în locul desenului antenei vezi două bare mari, pentru calitate și putere. Comenzile motorului rămân la îndemână. Nu: desenul de până acum. La fel în pagina web a motorului.">config.usage.hds_motor_bare_semnal</item>
+            <item level="0" text="Calitatea semnalului în bara canalului" description="dB: în bara canalului, la calitate, se vede semnalul în dB (raportul semnal-zgomot), pe tunerele care dau o valoare adevărată; pe celelalte rămân procentele. Procente (%): numai procentele, ca înainte. La fel și pe pagina de start din interfața web.">config.usage.hds_semnal_unitate</item>
 			<item level="0" text="Debitul în a doua bară" description="Pe canalele de satelit, cablu și terestre, pagina „Recepție și semnal” a celei de-a doua bare arată debitul videoului în Mbps și al sunetului în kbps, măsurate cât pagina se vede. Cu minim, maxim și medie: și cele trei valori ale videoului de când ai deschis pagina pe canalul acesta. Nu: fără debit pe aceste canale. Pe canalele de internet debitul se vede ca înainte.">config.usage.hds_debit_bara</item>
-			<!-- playerul de filme (Screens/InfoBar.py, MoviePlayer; filme si inregistrari); in web: /filme (filme_web.py) -->
+			<!-- playerul de filme (Screens/InfoBar.py, MoviePlayer; filme si inregistrari); in web: /movies (filme_web.py) -->
 			<item level="0" text="EXIT în timpul filmului" description="Din fabrică ascunde bara, ca înainte. Poți alege întrebarea de oprire, lista de filme sau canalul de dinainte.">config.usage.hds_exit_film</item>
 			<item level="2" text="La pornirea unui film" description="Ce face receptorul când pornești un film sau o înregistrare văzută pe jumătate: întreabă, reia de unde ai rămas sau pornește de la început.">config.usage.on_movie_start</item>
 			<item level="2" text="La oprirea unui film" description="Ce face receptorul când oprești un film sau o înregistrare cu STOP: întreabă, se întoarce la lista de filme sau la canalul de dinainte.">config.usage.on_movie_stop</item>
@@ -199,15 +257,18 @@
 		</setup>
 		<!-- 0.7.5 (LCS): tot aspectul listei de canale intr-un singur ecran, deschis din meniul listei (MENU > Setări,
 		     Screens/ChannelSelection.py), din Meniu > Setări > Interfață și aspect (data/menu.xml) si din web
-		     (/setari?id=hds_lista_canale). Primele randuri sunt cele de pana acum (aceleasi elemente ca in OSD Preferences),
+		     (/settings?id=hds_lista_canale). Primele randuri sunt cele de pana acum (aceleasi elemente ca in OSD Preferences),
 		     apoi cele noi (Components/HdsListaSetari.py). Randurile cu requires="HdsListaNucleu" cer nucleul listei din 0.7.5
 		     (lib/service/listboxservice.cpp: procentul, marimea siglelor, sistemul de acces, tipul serviciului, coloanele).
 		     Cererile: Ozgur (Vu+ Solo SE, e-mailul 6323), tfrc (LinuxSat 164126), orion_bilo (peretele LinuxSat 7480). -->
 		<setup key="hds_lista_canale" title="Setări listă de canale">
+			<item level="0" text="Show bouquet editing actions in the first menu" description="Yes: add, remove and move channels from the first channel list menu. No: keep these actions under Advanced, as before.">config.usage.hds_lista_actiuni_directe</item>
+			<item level="0" text="Use the key legend area for the programme description" description="Yes: in the large channel list, extend the programme description over the lower right key legend. The keys still work. No: keep the legend, as before.">config.usage.hds_lista_descriere_extinsa</item>
 			<item level="0" text="What to show at startup" description="Ce pornește receptorul după o repornire. Ultimul canal urmărit, o listă de canale sau Un canal ales: canalul pe care l-ai ales în lista de canale cu MENU > Pornește pe acest canal (sau din interfața web, în lista de canale).">config.usage.hds_pornire</item>
 			<item level="0" text="Aspectul listei de canale" description="Obișnuit: lista în fereastra temei. Lista mare: lista pe tot ecranul, cu imaginea canalului și ghidul în dreapta și tastele colorate în dreapta jos. Se vede pe loc.">config.usage.hds_aspect_lista</item>
 			<item level="0" text="Rânduri pe pagină" description="Numărul de canale văzute pe o pagină. După temă păstrează mărimea de acum; celelalte alegeri potrivesc rândurile și fontul la înălțimea listei.">config.usage.hds_randuri_lista</item>
 			<item level="0" text="Mărimea textului în lista de canale" description="Mai mic sau mai mare decât în temă, câte 10% pe pas: numele canalului, descrierea, numărul și bara de progres. Cu Rânduri pe pagină După temă crește sau scade și rândul, deci și sigla. Cu un număr de rânduri ales, textul crește cât încape în rând.">config.usage.hds_marime_text_lista</item>
+			<item level="0" text="Centrează numele canalului" description="Numele este centrat în coloana lui. Cu Nu, numele rămâne aliniat la stânga, ca până acum.">config.usage.hds_lista_nume_centrat</item>
 			<item level="0" text="Mărimea numelui canalului" description="Numai numele canalului, mai mic sau mai mare decât restul textului din listă, câte 10% pe pas. Ca textul listei: urmează rândul de mai sus.">config.usage.hds_lista_marime_nume</item>
 			<item level="0" text="Mărimea descrierii" description="Numai descrierea de după nume (emisiunea de acum) și semnele din dreapta rândului, câte 10% pe pas. Ca textul listei: urmează mărimea textului.">config.usage.hds_lista_marime_info</item>
 			<item level="0" text="Numerele canalelor" description="Da: numărul fiecărui canal în stânga rândului. Nu: fără numere, numele începe la marginea listei. Tastele cu cifre schimbă canalul la fel.">config.usage.hds_lista_numere</item>
@@ -221,24 +282,26 @@
 			<item level="0" text="Show event-progress in channel selection" description="Arată bara de progres a emisiunii în lista de canale.">config.usage.show_event_progress_in_servicelist</item>
 			<item level="0" text="Poziția barei de progres" conditional="config.usage.show_event_progress_in_servicelist.value" description="Cu bara de progres pornită: în stânga, înainte de nume, sau la capătul din dreapta al rândului, după nume.">config.usage.hds_progres_lista_pozitie</item>
 			<item level="0" text="Bară sau procent" requires="HdsListaNucleu" conditional="config.usage.show_event_progress_in_servicelist.value" description="Bară: cât a trecut din emisiune, desenat. Procent: același lucru scris, de pildă 45%.">config.usage.hds_lista_progres_forma</item>
+			<item level="0" text="Culoarea barei și a procentului" conditional="config.usage.show_event_progress_in_servicelist.value" description="După temă păstrează culorile temei. Alegerea se aplică barei și procentului, inclusiv pe rândul selectat.">config.usage.hds_lista_culoare_progres</item>
 			<item level="0" text="Mărimea barei de progres" conditional="config.usage.show_event_progress_in_servicelist.value" description="Lățimea și grosimea barei de progres, câte 10% pe pas. Ca textul listei: urmează mărimea textului.">config.usage.hds_lista_marime_bara</item>
 			<item level="0" text="Bara de progres colorată" description="Nu: o singură culoare. Colțurile rămân rotunjite. În web, reîncarcă pagina.">config.skin.progres_colorat</item>
 			<item level="0" text="Emisiunea pe coloană separată" requires="HdsListaNucleu" description="Da: numele canalului în stânga, emisiunea de acum într-o coloană a ei, care începe în același loc pe toate rândurile. Nu: emisiunea vine imediat după nume.">config.usage.hds_lista_coloane</item>
 			<item level="1" text="Furnizori și Nou la fiecare satelit" description="Da: în lista de canale, la „Sateliți”, fiecare satelit are sub numele lui și rândurile „Furnizori” (canalele lui după furnizor) și „Nou” (canalele noi găsite la căutare). Nu: un singur rând pe satelit, iar furnizorii tuturor sateliților rămân pe tasta galbenă.">config.usage.hds_lista_furnizori_nou</item>
 			<!-- 0.7.7 (LST, tamiciav7, LinuxSat 164182 #970755): randul „Current Transponder” (Screens/ChannelSelection.py,
 			     hdsArataTransponderul) si EXIT in lista (hdsTastaExit; aceeasi setare si in Butoane colorate și taste rapide,
-			     Components/HdsTasteRapide.py PROFIL_SETARI, web /taste-rapide); in web: /setari?id=hds_lista_canale -->
+			     Components/HdsTasteRapide.py PROFIL_SETARI, web /shortcuts); in web: /settings?id=hds_lista_canale -->
 			<item level="0" text="Afișează „Transponder curent”" description="Da: primul rând din lista buchetelor și din „Sateliți” e „Transponder curent”, cu canalele transponderului canalului de acum. Nu: rândul nu se mai arată. Tasta rapidă „Transponder curent” merge la fel.">config.usage.hds_lista_transponder</item>
-			<!-- Inlocuirea automata, Nu din fabrica. Acelasi rand in web /setari?id=hds_lista_canale. -->
+			<!-- Inlocuirea automata, Nu din fabrica. Acelasi rand in web /settings?id=hds_lista_canale. -->
+			<item level="0" text="Arată toate variantele canalelor în listă" description="Da: arată separat fiecare serviciu scanat, inclusiv SD și HD sau același nume pe frecvențe diferite. Nu (din fabrică): grupează variantele, care rămân disponibile la MENU > Alte variante. Aceeași alegere se aplică listei din web.">config.usage.hds_lista_toate_variantele</item>
 			<item level="0" text="Când canalul nu pornește, treci singur pe alt canal cu același nume" description="Nu (din fabrică): nu caută și nu pornește altă variantă DVB a postului. Da: încearcă celelalte variante ale postului de pe același satelit, inclusiv SD sau HD. Alegerea sursei DVB-I este separată, pe rândul următor. Nu schimbă singur canalul în timpul unei înregistrări, al PiP, al unui film, al pauzei live sau în standby. Variantele se pot alege oricând cu MENU > Alte variante.">config.usage.hds_variante_singure</item>
 			<item level="0" text="Când canalul nu pornește, treci singur pe sursa DVB-I a postului" description="Da (din fabrică): când satelitul nu se recepționează, folosește sursa de internet a aceluiași post din lista DVB-I și revine pe satelit când semnalul se întoarce. Nu: oprește numai această trecere automată. Funcționează separat de opțiunea pentru alt canal cu același nume. DVB-I trebuie să fie activ. Nu schimbă singur canalul în timpul unei înregistrări, al PiP, al unui film, al pauzei live sau în standby.">config.usage.hds_dvbi_rezerva</item>
 			<!-- 0.7.7 (OBU): dosarul IPTV, dosarele extensiilor si grupele in lista buchetelor (Screens/ChannelSelection.py,
 			     hdsArataDosareleInBuchete; Components/HdsListaSetari.py); Da din fabrica, ca in 0.7.4; in web:
-			     /setari?id=hds_lista_canale, iar /canale arata lista IPTV in caseta numai cu Da -->
+			     /settings?id=hds_lista_canale, iar /channels arata lista IPTV in caseta numai cu Da -->
 			<item level="0" text="Afișează IPTV și alte liste în Buchete" conditional="config.usage.multibouquet.value" description="Da: lista buchetelor (FAV) are și dosarul IPTV, dosarele adăugate de extensii și rândurile „Toate canalele”, „După satelit”, „După furnizor”. Nu: lista buchetelor are numai buchetele; IPTV și dosarele extensiilor rămân la „Sateliți”, iar grupele pe tastele colorate. Se vede pe loc. În interfața web, la Canale, lista IPTV apare numai cu Da.">config.usage.hds_lista_dosare_buchete</item>
-			<!-- 0.7.7 (SRF, tfrc LinuxSat 164118 #970941): acelasi rand ca in OSD Preferences; in web: /setari?id=hds_lista_canale -->
+			<!-- 0.7.7 (SRF, tfrc LinuxSat 164118 #970941): acelasi rand ca in OSD Preferences; in web: /settings?id=hds_lista_canale -->
 			<item level="0" text="Calitatea semnalului în bara canalului" description="dB: în bara canalului, la calitate, se vede semnalul în dB (raportul semnal-zgomot), pe tunerele care dau o valoare adevărată; pe celelalte rămân procentele. Procente (%): numai procentele, ca înainte. La fel și pe pagina de start din interfața web.">config.usage.hds_semnal_unitate</item>
-			<!-- OKP6 (yazoo, forum 1936): Screens/ChannelSelection.py hdsPrevizualizeaza; in web: /setari?id=hds_lista_canale -->
+			<!-- OKP6 (yazoo, forum 1936): Screens/ChannelSelection.py hdsPrevizualizeaza; in web: /settings?id=hds_lista_canale -->
 			<item level="0" text="OK previzualizează canalul în lista de canale" description="Nu (din fabrică): OK pornește canalul ales și închide lista. Da: OK pornește canalul ales, iar lista rămâne deschisă, ca să vezi canalul înainte să-l alegi. Al doilea OK pe același canal sau OK ținut apăsat îl alege și închide lista. EXIT închide lista și te întoarce la canalul de dinainte. Cu Da, OK ținut apăsat nu mai caută; căutarea rămâne în meniul listei.">config.usage.hds_ok_previzualizare</item>
 			<item level="0" text="EXIT în lista de canale" description="Înapoi un nivel: dintr-un buchet sau dintr-un dosar EXIT urcă în lista de deasupra, iar de acolo închide lista. Închide lista: EXIT închide lista din orice loc; urci un nivel cu tasta 0. La mutarea sau editarea canalelor EXIT termină numai mutarea sau editarea.">config.usage.hds_exit_lista</item>
 		</setup>
@@ -248,6 +311,7 @@
 			<item level="0" text="Anunț pe ecran când pui sau scoți o stocare" description="Da (din fabrică): când pui sau scoți un stick, un hard disk sau un card, receptorul îți spune pe ecran, peste orice meniu, ce a găsit (numele, mărimea și, la nevoie, că este FAT32 sau că nu poate fi citit); tasta INFO sau EPG deschide detaliile și formatarea. În standby nu apare nimic. Nu: fără anunț; discul se folosește la fel.">config.usage.hds_anunt_stocare</item>
 		</setup>
 		<setup key="network" title="Network setup">
+			<item text="Use the receiver model for its local address" description="Yes publishes a local address based on the model, such as zgemma-h82hplus.local. No keeps the current hdsatelit.local address. Receivers of the same model receive a number.">config.usage.hds_nume_local_model</item>
 			<item text="Use DHCP">config.network.dhcp</item>
 			<item text="IP Address">config.network.ip</item>
 			<item text="Netmask">config.network.netmask</item>
@@ -287,7 +351,7 @@
 			<!--<item text="DiSEqC D">config.sat.diseqcd</item>-->
 		</setup>
 		<!-- subtitrarile filmelor din fisierele de langa film (Components/HdsSubtitrariFilm.py); alegerea, intarzierea,
-		     codarea si fps-ul pe film sunt la tasta SUB si in web la /subtitrari-film -->
+		     codarea si fps-ul pe film sunt la tasta SUB si in web la /subtitles-movie -->
 		<setup key="hds_subtitrari_filme" title="Subtitrările filmelor">
 			<item level="0" text="Codarea implicită" description="Pentru fișierele de subtitrare care nu sunt UTF-8 și pentru textul din filmele MKV scris altfel. Europa Centrală citește corect fișierele românești vechi. La pistele din film se aplică de la filmul următor.">config.subtitles.hds_film_codare</item>
 			<item level="0" text="ș și ț cu virgulă" description="La subtitrările în română, s și t cu sedilă (scrierea veche) se arată ca ș și ț cu virgulă.">config.subtitles.hds_film_virgula</item>
@@ -295,13 +359,16 @@
 			<item level="1" text="Caută și în subdosarul Subs" description="Subtitrările din subdosarele Subs, Subtitles și Subtitrari din dosarul filmului.">config.subtitles.hds_film_subdosare</item>
 		</setup>
 		<!-- iesirea HDMI si televizorul in standby (Components/HdsStandbyTv.py): „off” in /proc/stb/hdmi/output cat tine
-		     standby-ul, cu paza la reconectarea televizorului, si mesajele CEC prin /dev/hdmi_cec; in web: /setari si randurile
+		     standby-ul, cu paza la reconectarea televizorului, si mesajele CEC prin /dev/hdmi_cec; in web: /settings si randurile
 		     de sub „Standby” din panoul principal (standby_tv_web.py). Numele receptorului pe televizor (lista
-		     intrarilor HDMI): prin CEC, gol = modelul simplificat; in web casuta text din /setari (setari_web.py, felul text). Tastele televizorului prin CEC (HdsStandbyTv.TASTE_CEC),
-		     tabelul lor in web la /telecomanda-tv (standby_tv_web.py) -->
+		     intrarilor HDMI): prin CEC, gol = modelul simplificat; in web casuta text din /settings (setari_web.py, felul text). Tastele televizorului prin CEC (HdsStandbyTv.TASTE_CEC),
+		     tabelul lor in web la /remote-tv (standby_tv_web.py) -->
 		<setup key="hds_standby_tv" title="Standby și televizorul">
+			<item level="0" text="Ask to retry the selected image after Recovery" description="After a failed multiboot start, ask once whether to restart in the selected image, when it is available again.">config.hds_standby.intreaba_dupa_recovery</item>
+			<item level="0" text="Keep the shutdown message until the interface exits" requires="HdsHdmiStandby" description="Keep the shutdown message visible while settings are saved. CEC and HDMI turn off afterwards, in their usual order.">config.hds_standby.text_oprire_pana_iesire</item>
 			<item level="0" text="Oprește HDMI în standby" requires="HdsHdmiStandby" stare="netestat" description="Da: în standby receptorul nu mai trimite imagine, iar televizorul arată „Fără semnal” și se poate opri singur. Când aprinzi televizorul, imaginea neagră apare câteva secunde. Nu: trimite mai departe imagine neagră.">config.hds_standby.hdmi_oprit</item>
 			<item level="0" text="Stinge și televizorul (CEC)" requires="HdsCec" stare="netestat" description="Da: receptorul și televizorul se sting împreună, prin cablul HDMI: în standby și la oprirea completă se stinge și televizorul, iar când stingi televizorul intră și receptorul în standby. Televizorul trebuie să aibă CEC pornit (la LG SIMPLINK, la Samsung Anynet+, la Sony BRAVIA Sync). Dacă televizorul e pe altă intrare, nu se stinge.">config.hds_standby.cec_stinge</item>
+			<item level="0" text="Stinge televizorul indiferent de sursa anunțată" requires="HdsCec" description="Dacă ai ales să stingi și televizorul prin CEC, trimite oprirea și când televizorul anunță altă sursă. Ajută când televizorul anunță tunerul propriu deși arată receptorul. Nu din fabrică. Cu Da, televizorul se poate stinge și dacă arată altă intrare.">config.hds_standby.cec_stinge_orice_sursa</item>
 			<item level="0" text="Standby când televizorul trece pe altă sursă (CEC)" requires="HdsCec" stare="netestat" description="Da: când televizorul trece de pe receptor pe altă intrare sau pe o aplicație a lui (de pildă YouTube) și rămâne acolo un minut, receptorul intră în standby. O comutare scurtă nu îl oprește, iar televizorul rămâne pe ce ai ales. Înregistrările continuă. Când alegi din nou receptorul pe televizor, receptorul iese din standby (cu „Comandă din telecomanda televizorului” pe Da). Televizorul trebuie să aibă CEC pornit (la LG SIMPLINK, la Samsung Anynet+).">config.hds_standby.cec_alta_sursa</item>
 			<item level="0" text="Pornește televizorul la trezire (CEC)" requires="HdsCec" stare="netestat" description="Da: când scoți receptorul din standby (din telecomandă sau din web) și când îl pornești din oprit complet, se aprinde și televizorul și trece pe intrarea receptorului. Nu și când îl pornește sau îl trezește un temporizator. Televizorul trebuie să aibă CEC pornit.">config.hds_standby.cec_porneste</item>
 			<item level="0" text="Numele receptorului pe televizor" requires="HdsCec" stare="netestat" description="Numele arătat de televizor în lista intrărilor HDMI, prin CEC (la LG SIMPLINK, la Samsung Anynet+). Gol: modelul receptorului. Cel mult 14 litere, fără diacritice; pe televizor se scrie cu tastele cu cifre, ca un SMS.">config.hds_standby.nume_tv</item>
@@ -312,10 +379,13 @@
 		</setup>
 		<!-- verificarea internetului (Components/HdsStareRetea.py): pictograma retelei din bare si din antetul web (randul 1:
 		     aratata sau ascunsa, Components/HdsPictogramaBare.py), mesajul din mijlocul ecranului la pierderea internetului; in
-		     web: /setari?id=hds_internet si cardul Internetul din /retea (randul 0 si randul 1) -->
+		     web: /settings?id=hds_internet si cardul Internetul din /network (randul 0 si randul 1) -->
 		<!-- functiile televiziunii prin internet, fiecare cu Da/Nu (0.7.5; Components/UsageConfig.py config.usage.hds_iptv_*); in web:
-		     /setari?id=hds_iptv_functii. Oprita, o functie nu mai face nimic in fundal (nicio cerere la furnizor, nicio scriere). -->
+		     /settings?id=hds_iptv_functii. Oprita, o functie nu mai face nimic in fundal (nicio cerere la furnizor, nicio scriere). -->
 		<setup key="hds_iptv_functii" title="Funcțiile televiziunii prin internet">
+			<item level="0" text="HLS public pentru aplicațiile HbbTV" description="Da: pentru aplicațiile verificate care oferă DASH și HLS public, alege HLS nativ cu aceleași piste și opțiuni de calitate. Momentan Wedo. Dacă furnizorul refuză HLS, revine la DASH. Nu: păstrează fluxul cerut de aplicație.">config.usage.hds_hbbtv_hls_public</item>
+			<item level="0" text="Folosește sursa publică oficială a postului" description="Da: pentru posturile verificate, aduce fluxul nativ de pe pagina oficială a postului. Momentan Action24. Contul listei rămâne pe receptor și nu este trimis postului. Nu: folosește adresa din lista ta, ca până acum.">config.usage.hds_iptv_surse_oficiale</item>
+			<item level="0" text="Întreabă înainte de redarea prin procesor" description="Da: pentru un format video pe care placa nu îl decodează, alegi dacă îl redai prin procesor, chiar dacă merge sacadat. Alegerea se poate păstra pe canal. Nu: pornește redarea prin procesor fără întrebare. Formatele care merg pe placă se redau ca înainte.">config.usage.hds_video_software_intreaba</item>
 			<item level="0" text="Fereastra de încărcare la canalele IPTV" description="Da: arată fereastra de încărcare, progresul și viteza la canalele IPTV. Nu: redarea continuă fără această fereastră.">config.usage.hds_iptv_fereastra</item>
 			<item level="0" text="EXIT ținut apăsat închide fereastra de încărcare" description="Da: cât se vede fereastra de încărcare a unui canal IPTV, EXIT ținut apăsat o închide până pornești alt canal; canalul se încarcă mai departe la fel. Apăsat scurt, EXIT face ce făcea și până acum. Nu: EXIT ținut apăsat nu face nimic în plus.">config.usage.hds_iptv_fereastra_exit</item>
 			<item level="0" text="Ghidul TV după pornire" description="Da: la un minut și jumătate după pornirea receptorului sau a interfeței, ghidul TV al canalelor de pe internet se aduce singur, în fundal (ghidul stă în memorie și se pierde la repornire). Nu: ghidul vine numai odată cu lista, o dată pe zi.">config.usage.hds_iptv_ghid_pornire</item>
@@ -339,31 +409,32 @@
 			<item level="0" text="Arată pictograma internetului în bare" description="Da: pictograma rețelei (cablu sau Wi-Fi și dacă merge internetul) se vede în bare, în capul ferestrelor Pro și în antetul paginilor web. Nu: nu se mai vede, iar ce era lângă ea revine la locul ei. Verificarea internetului și mesajul de pe ecran merg mai departe.">config.usage.hds_internet_pictograma</item>
 		</setup>
 		<!-- trecerea singura pe alta retea cand se pierde internetul, si inapoi (Components/HdsComutareRetea.py, din 0.4.4);
-		     in web: /setari?id=hds_retea_comutare si cardul Trecerea pe alta retea din /retea -->
+		     in web: /settings?id=hds_retea_comutare si cardul Trecerea pe alta retea din /network -->
 		<setup key="hds_retea_comutare" title="Trecerea singură pe altă rețea">
 			<item level="0" text="Trecerea singură pe altă rețea" stare="netestat" description="Da: când internetul nu merge de câteva verificări la rând, receptorul trece singur pe cablu sau pe o rețea Wi-Fi salvată care are internet, și se întoarce când rețeaua lui își revine. Fără altă rețea nu face nimic. Nu trece în timpul unei actualizări sau al unei înregistrări din rețea.">config.usage.hds_retea_comutare</item>
 			<item level="0" text="Ordinea rețelelor" stare="netestat" description="Pe care o încearcă întâi. Rețelele Wi-Fi salvate se încearcă în ordinea în care au fost salvate.">config.usage.hds_retea_ordine</item>
 			<!-- randul 2: paznicul retelei si repornirea cipului Wi-Fi (Components/HdsPazaWifi.py, din 0.8.0); in web: cardul
-			     Trecerea pe alta retea din /retea -->
+			     Trecerea pe alta retea din /network -->
 			<item level="0" text="Repară singur rețeaua" stare="netestat" description="Da: când receptorul rămâne fără rețea, o repornește singur: aduce înapoi stickul Wi-Fi căzut, cere din nou adresa de la router (de pildă după o pană de curent, când routerul pornește mai târziu) și reface legătura Wi-Fi. Nu atinge nimic cât rețeaua merge, cât lucrezi tu cu rețeaua sau cât se instalează o actualizare. Ce face se vede în jurnalul rețelei. Nu: rețeaua rămâne cum e până o repornești tu.">config.usage.hds_retea_repara</item>
 		</setup>
 		<!-- IPv6, oprit din fabrica (Components/HdsIpv6.py: semnul /etc/hds-ipv6-pornit, aplicat pe loc; randul arata si
-		     starea de acum, prin atributul hdsStare al setarii, Screens/Setup.py); in web: cardul IPv6 din /retea -->
+		     starea de acum, prin atributul hdsStare al setarii, Screens/Setup.py); in web: cardul IPv6 din /network -->
 		<setup key="hds_ipv6" title="IPv6">
 			<item level="0" text="IPv6" description="Nu (din fabrică): plăcile de rețea nu au adrese IPv6, iar clientul IPv6 nu pornește; rețeaua merge pe IPv4, ca până acum. Da: receptorul primește și adrese IPv6, dacă rețeaua ta le dă. Se aplică pe loc.">config.usage.hds_ipv6</item>
 		</setup>
 		<!-- partajarea in retea (Samba, Components/HdsSamba.py): pornita, serverul se instaleaza din feed daca lipseste, iar
 		     dosarul ales se vede ca dosarul Harddisk de pe hdsatelit.local; parola ca la FTP (Components/HdsParolaLocala.py); randurile
-		     arata starea si adresa (hdsStare). In web: cardul Samba din /retea (retea_web.py) -->
+		     arata starea si adresa (hdsStare). In web: cardul Samba din /network (retea_web.py) -->
 		<setup key="hds_samba" title="Partajare în rețea (Samba)">
 			<item level="0" text="Partajare în rețea (Samba)" stare="netestat" description="Da: dosarele receptorului se văd din calculatorul sau telefonul din casă (Windows, Mac, VLC, Kodi), ca dosar de rețea. Dacă serverul Samba lipsește, se instalează singur din feedul imaginii. Din afara casei nu intră nimeni. Nu: serverul se oprește.">config.usage.hds_samba</item>
 			<item level="0" text="Dosarul din rețea" stare="netestat" description="Ce dosar se vede în rețea. Dacă discul nu e montat, se vede /media, cu toate stickurile și discurile.">config.usage.hds_samba_dosar</item>
 		</setup>
 		<!-- Stream Relay (0.7.0, Components/HdsStreamRelay.py), de la 12.11.2026 numai la cerere si numai pe televizor (browserul si
 		     8001 dau fluxul descifrat de receptor, SoftCSA): adresa, portul si intarzierea releului (config.misc.acces_streamrelay_*,
-		     Components/UsageConfig.py); canalele se aleg din meniul listei de canale. In web: /setari?id=hds_stream_relay si
+		     Components/UsageConfig.py); canalele se aleg din meniul listei de canale. In web: /settings?id=hds_stream_relay si
 		     butonul de langa stea din lista de canale (canale_web.py) -->
 		<setup key="hds_stream_relay" title="Stream Relay">
+			<item level="0" text="Try direct playback for unrecognised listed channels" description="No keeps the current Stream Relay behaviour. Yes tries a listed channel directly for ten seconds if the decoder has not recognised it yet, then returns to the relay if no usable key arrives. Failed attempts are remembered per channel until the access module reconnects.">config.misc.hds_streamrelay_necunoscute</item>
 			<!-- 0.7.4: trecerea singura a canalelor cu ICAM (Components/HdsStreamRelay.py, TRECEREA SINGURA); sistemele numai
 			     la nivelul expert (din fabrica 098C,098D; gol sau gresit = cele din fabrica) -->
 			<item level="0" text="Trecerea singură a canalelor cu ICAM" stare="netestat" description="Nu (din fabrică): receptorul descifrează singur canalele cu ICAM (Sky Deutschland), pe receptor și în browser, deci Stream Relay nu e nevoie. Da: canalele cu ICAM (sistemele 098C și 098D) trec singure prin releul modulului de acces, numai pe receptor. Dacă releul nu răspunde, canalele pornesc direct, fără mesaj.">config.misc.hds_streamrelay_icam</item>
@@ -372,17 +443,23 @@
 			<item level="0" text="Portul releului" stare="netestat" description="Portul pe care releul dă canalele decodate (17999 din fabrică). Dacă releul nu răspunde, canalul pornește direct, ca fără Stream Relay.">config.misc.acces_streamrelay_port</item>
 			<item level="0" text="Întârzierea la schimbarea canalului (ms)" stare="netestat" description="Cât așteaptă receptorul, de la un canal prin releu la altul, ca releul să lase canalul vechi. Canalele se pun în Stream Relay din meniul listei de canale.">config.misc.acces_streamrelay_delay</item>
 			<item level="0" text="Fluxuri pentru alte aparate din rețeaua de acasă" stare="netestat" description="Pornită (din fabrică), fluxurile canalelor le pot cere și aparatele din rețeaua de acasă (adrese 192.168.x.x, 10.x.x.x, 172.16-31.x.x, 169.254.x.x): VLC, Kodi, aplicațiile de telefon, un releu Stream Relay de pe alt receptor; din internet, niciodată. Oprită, fluxurile rămân numai pe acest receptor.">config.misc.hds_fluxuri_retea_acasa</item>
+			<item level="0" text="Paza fluxurilor față de pagini străine" description="Nu (din fabrică): accesul la fluxuri rămâne ca înainte. Da: cererile pe care un browser le declară pornite de o pagină străină sunt refuzate înainte de a ocupa tunerul. Pagina receptorului și clienții IPTV fără antetele de browser rămân acceptați. Un client care nu declară pagina de origine nu poate fi deosebit de o aplicație IPTV.">config.misc.hds_fluxuri_paza_browser</item>
 		</setup>
 		<!-- ordinea sistemelor de acces invatata pe canal (0.8.0, CAS1, Components/HdsOrdineAcces.py, config.misc.hds_acces_ordine);
-		     deasupra ajutorului, starea (hdsStare): cate canale are blocul. In web: /setari?id=hds_acces_ordine -->
+		     deasupra ajutorului, starea (hdsStare): cate canale are blocul. In web: /settings?id=hds_acces_ordine -->
 		<setup key="hds_acces_ordine" title="Ordinea sistemelor de acces">
-			<item level="0" text="Ordinea învățată pe canal" stare="netestat" description="Da (din fabrică): când un canal are mai multe sisteme de acces și o regulă din fișierul modulului (oscam.dvbapi sau ncam.dvbapi) pune întâi un sistem care nu răspunde, receptorul ocolește acel sistem numai pe canalul acela, iar data viitoare canalul pornește direct pe sistemul care merge. Regulile tale rămân neatinse; ale receptorului stau într-un bloc separat, în capul fișierului. Nu: blocul se scoate și modulul folosește numai regulile tale.">config.misc.hds_acces_ordine</item>
-			<item level="0" text="SoftCSA și în configurarea ta" stare="netestat" description="Da (din fabrică): la pornirea modulului (OSCam, OSCam-emu sau NCam din feed), configurarea scrisă de tine primește o singură dată în [dvbapi] pmt_mode = 6 și extended_cw_api = 1, ca receptorul să descifreze singur și canalele ICAM (Sky Deutschland). Nu se schimbă nimic dacă ai pus listen_port; copia de dinainte rămâne lângă fișier (oscam.conf.hds-inainte). Nu: configurarea ta rămâne cum ai scris-o.">config.misc.hds_acces_softcsa_om</item>
+			<item level="0" text="Ordinea învățată pe canal" stare="netestat" description="Da (din fabrică): când un canal are mai multe sisteme de acces, receptorul ocolește pe acel canal sistemul care nu răspunde, după o regulă din fișierul modulului sau după un refuz ori un răspuns expirat. Regulile tale rămân neatinse; ale receptorului stau într-un bloc separat, în capul fișierului. Repornirea necesară a modulului se face numai fără înregistrare, PiP sau flux spre alt aparat. Nu: blocul se scoate și modulul folosește numai regulile tale.">config.misc.hds_acces_ordine</item>
+			<item level="0" text="Potrivirea automată a accesului local" description="Da (din fabrică): la pornirea OSCam, OSCam-emu sau NCam, receptorul creează contul local lipsă și îi adaugă grupurile accesurilor configurate. Pornirea continuă fără a aștepta cititoare locale absente. Un import nou este potrivit automat, cu repornirea modulului după terminarea înregistrărilor, PiP și fluxurilor spre alt aparat. Copia fiecărui fișier schimbat rămâne lângă el. Nu: nu se mai potrivesc automat aceste fișiere; modificările deja făcute se păstrează.">config.misc.hds_acces_local_automat</item>
+			<item level="0" text="SoftCSA și în configurarea ta" stare="netestat" description="Da (din fabrică): împreună cu potrivirea automată a accesului local, fiecare configurare importată primește în [dvbapi] pmt_mode = 6, extended_cw_api = 1 și protocolul receptorului, ca acesta să poată descifra și canalele ICAM. Portul listen_port configurat se păstrează, fără schimbarea protocolului. Copia de dinainte rămâne lângă fișier, cu sufixul .hds-acces-local și amprenta ei. Nu: protocolul configurării tale rămâne cum l-ai scris.">config.misc.hds_acces_softcsa_om</item>
+			<item level="0" text="Pornire rapidă a modulului după interfață" description="Da: modulul ales care nu rulează pornește imediat, cu verificarea de rezervă după cinci secunde. Nu: prima verificare se face după cinci secunde.">config.misc.hds_acces_pornire_rapida</item>
+			<item level="0" text="Recuperarea modulului din evenimente" description="Da: ruperea legăturii cere imediat verificarea procesului. Modulul pornește din nou numai dacă a căzut. Verificarea periodică rămâne activă. Nu: se folosește numai verificarea periodică.">config.misc.hds_acces_evenimente</item>
+			<item level="0" text="Menține pornit și modulul fără fișier PID" description="Nu (din fabrică): un modul fără fișier PID rămâne oprit după ce dispare. Da: modulul ales, văzut pornit, este pornit din nou dacă dispare de două ori la rând, cel mult de trei ori pe oră. Oprirea din alt program îl pornește din nou; pentru a-l lăsa oprit, folosește Oprește din imagine sau din interfața web. Modulele cu fișier PID păstrează verificarea opririi curate.">config.misc.hds_acces_paza_fara_pid</item>
+			<item level="0" text="Alegerea releului după progresul canalului" description="Da: receptorul urmărește cuvintele și verificarea descifrării pentru canalul redat. Nu: folosește încercarea directă de zece secunde.">config.misc.hds_acces_releu_serviciu</item>
 		</setup>
 		<!-- tunerul de rezerva din retea (0.7.7, Components/HdsTunerRezerva.py; in OE-Alliance "fallback tuner"): un rand cu
 		     receptoarele gasite singur in casa, Oprit si Alta adresa; randul adresei numai la Alta adresa. Deasupra ajutorului,
-		     starea (hdsStare): ce s-a gasit, ce receptor e folosit, ultima pornire prin rezerva. In web: /setari?id=hds_tuner_rezerva
-		     si cartela tunerelor din /antena/tuner (scanare_web.py); pe televizor Meniu > Tunere si scanare si ultimul rand din
+		     starea (hdsStare): ce s-a gasit, ce receptor e folosit, ultima pornire prin rezerva. In web: /settings?id=hds_tuner_rezerva
+		     si cartela tunerelor din /antenna/tuner (scanare_web.py); pe televizor Meniu > Tunere si scanare si ultimul rand din
 		     Setari tuner (Screens/Satconfig.py) -->
 		<setup key="hds_tuner_rezerva" title="Tuner de rezervă din rețea">
 			<item level="0" text="Tuner de rezervă din rețea" stare="netestat" description="Când tunerele acestui receptor sunt ocupate (de pildă cu înregistrări) sau nu pot lua canalul (alt fel de tuner, satelit nelegat), canalul vine prin rețea de la alt receptor din casă, cu tunerele lui. Receptoarele din casă se găsesc singure; alegi unul din listă. Canalul trebuie să fie și în lista acestui receptor. Oprit: canalul nu pornește, ca până acum.">config.usage.hds_tuner_rezerva</item>
@@ -390,7 +467,7 @@
 		</setup>
 		<!-- LED8 (23.11.2026, TODO 23.11 09:15, Eduard): sigla luminata „A” a ZGEMMA H8, fara afisaj (Components/HdsLedSigla.py).
 		     Din fabrica nu se schimba nimic. Randurile cu culori cer pinii siglei masurati pe placa (SystemInfo
-		     HdsLedSiglaCulori); oprirea completa e nodul driverului (suspendled). In web: /setari?id=hds_led_sigla -->
+		     HdsLedSiglaCulori); oprirea completa e nodul driverului (suspendled). In web: /settings?id=hds_led_sigla -->
 		<setup key="hds_led_sigla" title="Sigla luminată">
 			<item level="0" text="Sigla, cu receptorul pornit" requires="HdsLedSiglaCulori" description="Cum luminează sigla din față cât receptorul e pornit. Ca din fabrică: culoarea pe care o pune receptorul singur. Poți alege oricare din cele două culori, amândouă deodată (a treia nuanță), stinsă, o clipire sau o trecere lină. Alegerea se vede pe loc câteva secunde.">config.hds_led_sigla.pornit</item>
 			<item level="0" text="Sigla, în standby" requires="HdsLedSiglaCulori" description="Cum luminează sigla cât receptorul e în standby. Ca din fabrică: culoarea de standby pusă de receptor. Respiră încet: sigla se aprinde și se stinge lin, ca un semn că receptorul doarme. Stinsă: nicio lumină noaptea.">config.hds_led_sigla.standby</item>
@@ -403,4 +480,33 @@
 			<item level="0" text="Cât înregistrează" requires="HdsLedSiglaCulori" conditional="config.hds_led_sigla.stari.value" description="Lumina siglei cât merge o înregistrare, și în standby.">config.hds_led_sigla.inregistrare</item>
 			<item level="0" text="Cât e pornită asistența" requires="HdsLedSiglaCulori" conditional="config.hds_led_sigla.stari.value" description="Lumina siglei cât e pornită asistența de la distanță, ca să vezi că echipa e conectată.">config.hds_led_sigla.asistenta</item>
 		</setup>
+
+	<setup key="sec" title="Satellite equipment timing">
+		<item level="2" text="After disabling continuous tone (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_continuous_tone_disable_before_diseqc</item>
+		<item level="2" text="After the final tone change (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_final_continuous_tone_change</item>
+		<item level="2" text="After the final voltage change (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_final_voltage_change</item>
+		<item level="2" text="Between DiSEqC repeats (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_between_diseqc_repeats</item>
+		<item level="2" text="After the last DiSEqC command (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_last_diseqc_command</item>
+		<item level="2" text="After tone burst (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_toneburst</item>
+		<item level="2" text="Voltage change before switch command (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_change_voltage_before_switch_command</item>
+		<item level="2" text="Voltage enabled before switch command (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_enable_voltage_before_switch_command</item>
+		<item level="2" text="Between switch and motor commands (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_between_switch_and_motor_command</item>
+		<item level="2" text="Voltage change before idle power measurement (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_voltage_change_before_measure_idle_inputpower</item>
+		<item level="2" text="Voltage enabled before motor command (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_enable_voltage_before_motor_command</item>
+		<item level="2" text="After stopping the motor (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_motor_stop_command</item>
+		<item level="2" text="Voltage change before motor command (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_voltage_change_before_motor_command</item>
+		<item level="2" text="Before repeating the sequence (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_before_sequence_repeat</item>
+		<item level="2" text="Motor running timeout (s)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.motor_running_timeout</item>
+		<item level="2" text="Motor command retries" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.motor_command_retries</item>
+		<item level="2" text="After DiSEqC reset (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_diseqc_reset_cmd</item>
+		<item level="2" text="After peripheral power on (ms)" description="Advanced satellite equipment timing. Factory values are kept until you save a change. Blue restores the defaults on TV.">config.sec.delay_after_diseqc_peripherial_poweron_cmd</item>
+	</setup>
+
+	<setup key="hds_epg" title="Ghid TV">
+		<item level="0" text="Ghidul TV ca grilă" description="Da: tasta EPG deschide ghidul grafic, cu canalele pe rânduri și emisiunile ca blocuri pe ore (săgețile mută prin canale și emisiuni, CH+/CH- o pagină, &lt;&lt; &gt;&gt; o zi). Nu (din fabrică): ghidul în listă, ca până acum; grila se deschide atunci din MENU în ghid.">config.usage.hds_ghid_grafic</item>
+		<item level="0" text="Limba ghidului de programe" description="Când un canal trimite programul în mai multe limbi, ghidul îl arată în limba aleasă. Automat: limba meniului. Schimbarea se vede pe loc, fără căutare nouă. Textul nu se traduce: dacă un canal trimite o emisiune într-o singură limbă, rămâne așa.">config.misc.hds_epg_limba</item>
+		<item level="1" text="A doua limbă a ghidului" description="Limba folosită când emisiunea nu are text în prima limbă a ghidului. Niciuna: engleza, apoi prima limbă trimisă de canal.">config.misc.hds_epg_limba2</item>
+		<item level="0" text="Unde se păstrează ghidul TV" description="Memoria internă: ghidul stă în receptor. Un stick sau un disc: ghidul se mută acolo și se scrie acolo la standby, la oprire și o dată la 6 ore. Dacă discul ales lipsește, ghidul stă în memoria internă până îl conectezi din nou.">config.misc.hds_epg_loc</item>
+		<item level="0" text="OK deschide direct descrierea în ghidul barei" description="Da: în pagina ghidului din bară, OK deschide descrierea întreagă și înainte să muți cursorul. Nu: OK închide bara până muți cursorul; INFO deschide oricând descrierea.">config.usage.hds_bara_epg_ok_descriere</item>
+	</setup>
 </setupxml>

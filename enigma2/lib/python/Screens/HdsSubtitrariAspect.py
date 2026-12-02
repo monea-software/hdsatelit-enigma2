@@ -24,7 +24,7 @@
 #
 # Skinul HDSatelit nu se atinge: ecranul isi poarta skinul aici, facut la deschidere dupa marimea ecranului
 # (1920x1080 sau 1280x720), pentru ca fraza de proba trebuie sa acopere tot ecranul, ca subtitrarile.
-# Aceleasi alegeri sunt in interfata web, pagina /subtitrari (Plugins/Extensions/HdsWebControl/subtitrari_web.py).
+# Aceleasi alegeri sunt in interfata web, pagina /subtitles (Plugins/Extensions/HdsWebControl/subtitrari_web.py).
 
 from __future__ import absolute_import
 
@@ -214,10 +214,12 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		lista.append(titlu(_("AȘEZAREA")))
 		lista.append(getConfigListEntry(_("Înălțimea față de marginea de jos"), s.hds_jos))
 		lista.append(getConfigListEntry(_("Distanța dintre rânduri"), s.hds_spatiere))
+		lista.append(getConfigListEntry(_("Subtitle text for browser translation"), s.hds_web_text))
 		# numai cand are ce alege: fara serviciul OCR ramane doar „clara” (Components/HdsSubtitrariAspect.seAlegeMarireaDvb)
 		if sa.seAlegeMarireaDvb(s):
 			lista.append(titlu(_("SUBTITRĂRILE DVB")))
 			lista.append(getConfigListEntry(_("Mărirea subtitrărilor DVB"), s.hds_marire_dvb))
+			lista.append(getConfigListEntry(_("Download the subtitle language model automatically"), s.hds_modele_auto))
 			# contorul si limbile: si cand OCR-ul e cerut numai de traducerea subtitrarilor (marirea = clara)
 			ocr = _ocr()
 			if ocr is not None and _ocrLucreaza(ocr, s):
@@ -228,12 +230,13 @@ class HdsSubtitrariAspect(Screen, ConfigListScreen):
 		if not self._toateReglaje:
 			vizibile = sa.elemente(s, sa.CHEI_SCURTE)
 			lista = [rand for rand in lista if rand[1] is self.stil or rand[1] in vizibile]
-		comutator = getConfigListEntry(_("Vedere scurtă") if self._toateReglaje else _("Toate reglajele"), self.vedere)
+		comutator = getConfigListEntry(_("Vedere scurtă") if self._toateReglaje else _("More settings (OK)"), self.vedere)
 		lista.insert(1 if self._toateReglaje else len(lista), comutator)
 		return lista
 
 	def _actualizeazaVedere(self):
-		text = "" if self._toateReglaje else _("Modificate: %d") % sa.numarReglajeAscunse(self.setari)
+		n = sa.numarReglajeAscunse(self.setari)
+		text = "" if self._toateReglaje or not n else _("Changed: %d") % n
 		self._puneValoare(self.vedere, "vedere", text)
 
 	def schimbaVedere(self):

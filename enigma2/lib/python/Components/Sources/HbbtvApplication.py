@@ -1,34 +1,62 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
-# Facut dupa enigma2 OE-Alliance, lib/python/Components/Sources/HbbtvApplication.py (aceeasi interfata: setApplicationName,
-# getUseAit, boolean, name); GNU General Public License, versiunea 2.
-# Sursa 'HbbtvApplication' ceruta de skin-urile si pluginurile scrise pentru alte imagini (<widget source="HbbtvApplication">
-# cu boolean si name): este o aplicatie HbbTV pe canalul de acum si cum se numeste. Aplicatia HbbTV a imaginii noastre
-# isi tine singura starea; aici numele se pune cu setApplicationName (gol = nicio aplicatie).
-from Components.Element import cached
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Sursa temei: aplicatia AIT a canalului, actualizata de navigatia imaginii."""
 from Components.Sources.Source import Source
 
 
 class HbbtvApplication(Source):
-	def __init__(self):
+	def __init__(self, navcore=None):
 		Source.__init__(self)
 		self._nume = ""
 		self._foloseste_ait = True
+		self._nav = navcore
+		if navcore is not None:
+			navcore.event.append(self._serviceEvent)
+			self._actualizeaza()
 
 	def setApplicationName(self, name):
-		self._nume = name or ""
-		self.changed((self.CHANGED_ALL,))
+		nume = name or ""
+		if nume != self._nume:
+			self._nume = nume
+			self.changed((self.CHANGED_ALL,))
+
+	def _actualizeaza(self):
+		nume = ""
+		try:
+			from Components import HdsHbbtv as H
+			from enigma import iServiceInformation
+			service = self._nav.getCurrentService() if self._nav is not None else None
+			info = service.info() if service is not None else None
+			if H.hbbtv_pornit():
+				stare = H.din_info(info, iServiceInformation)
+				app = H.aplicatie_rosu(stare.get("aplicatii"))
+				if app:
+					nume = app.get("nume") or "HbbTV"
+		except Exception:
+			pass
+		self.setApplicationName(nume)
+
+	def _serviceEvent(self, event):
+		from enigma import iPlayableService as P
+		if event == P.evEnd:
+			self.setApplicationName("")
+		elif event in (P.evStart, P.evUpdatedInfo, getattr(P, "evHBBTVInfo", None)):
+			self._actualizeaza()
 
 	def getUseAit(self):
 		return self._foloseste_ait
 
-	@cached
 	def getBoolean(self):
 		return bool(self._nume)
 
 	boolean = property(getBoolean)
 
-	@cached
 	def getName(self):
 		return self._nume
 
 	name = property(getName)
+
+	def destroy(self):
+		if self._nav is not None and self._serviceEvent in self._nav.event:
+			self._nav.event.remove(self._serviceEvent)
+		Source.destroy(self)

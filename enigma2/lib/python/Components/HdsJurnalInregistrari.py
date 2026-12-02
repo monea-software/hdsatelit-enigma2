@@ -28,6 +28,13 @@ CODURI = {
 }
 # din mesajele acestor coduri se pastreaza numai cifrele (codul de eroare, minutele), nu textul
 CIFRE = (2, 10, 12, 13)
+# Numai motivele fixe ale verificarii, fara calea sau mesajul liber al temporizatorului.
+MOTIVE_DISC = ("lipsa", "ram", "intern", "imagine", "mic", "plin", "numai_citire", "scriere")
+
+
+def _dosar(timer):
+	filename = getattr(timer, "Filename", None)
+	return os.path.dirname(filename) if filename else getattr(timer, "dirname", None)
 
 
 def _spatiu(dosar):
@@ -54,8 +61,11 @@ def dinLog(timer, code, msg):
 		nivel, text, cuCanal = d
 		if code in CIFRE:
 			text += _cifre(msg)
+		if code == 17:
+			motiv = getattr(timer, "hdsMotivDisc", "")
+			text += " | motiv=%s" % (motiv if motiv in MOTIVE_DISC else "necunoscut")
 		if code in (11, 12, 17):
-			text += " | " + _spatiu(getattr(timer, "dirname", None))
+			text += " | " + _spatiu(_dosar(timer))
 		canal = None
 		if cuCanal:
 			try:
@@ -75,5 +85,5 @@ def eroareScriere(timer):
 		canal = HdsJurnal.canalDinReferinta(ref, timer.service_ref.getServiceName())
 	except Exception:
 		canal = None
-	HdsJurnal.eroare("inregistrari", "disc", "scrierea inregistrarii cazuta | " + _spatiu(getattr(timer, "dirname", None)),
+	HdsJurnal.eroare("inregistrari", "disc", "scrierea inregistrarii cazuta | " + _spatiu(_dosar(timer)),
 		canal=canal)

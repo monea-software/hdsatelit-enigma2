@@ -4,7 +4,7 @@
 #
 # HdsListaSetari.py (0.7.5, LCS): setarile aspectului listei de canale, adunate intr-un singur ecran, Setări listă de
 # canale (data/setup.xml, cheia hds_lista_canale), deschis din meniul listei (MENU in lista de canale > Setări), din
-# Meniu > Setări > Interfață și aspect si din web (/setari?id=hds_lista_canale). Cererile: Ozgur (Vu+ Solo SE, e-mailul
+# Meniu > Setări > Interfață și aspect si din web (/settings?id=hds_lista_canale). Cererile: Ozgur (Vu+ Solo SE, e-mailul
 # 6323: totul despre aspectul listei la vedere, marimea siglelor, sistemul de acces, tipul serviciului, fonturile separate,
 # bara, coloanele), tfrc (LinuxSat 164126: numerele ascunse, procentul in loc de bara, sigla pentru canalele fara sigla),
 # orion_bilo (peretele LinuxSat 7480: canalul de pornire).
@@ -41,8 +41,8 @@ def N_(text):
 
 # marimea fata de textul listei: "text" = ca Mărimea textului în lista de canale, altfel pasi de 10% (-3 = 70%, +5 = 150%)
 # +6 and +7 (170%) since 0.8.0 (tamiciav7, LinuxSat 232449 #501427)
-_PASI = (-3, -2, -1, 1, 2, 3, 4, 5, 6, 7)
-PROCENT_MINIM, PROCENT_MAXIM = 70, 170
+_PASI = (-3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+PROCENT_MINIM, PROCENT_MAXIM = 70, 200
 ALEGERI_MARIME = [("text", N_("Ca textul listei"))] + [(str(n), "%+d" % n) for n in _PASI]
 # marimea siglelor, procent din locul lor de acum (inaltimea randului, cel mult 96 de puncte latime)
 MARIMI_SIGLE = (("mica", N_("Mică"), 70), ("tema", N_("După temă"), 100), ("mare", N_("Mare"), 130),
@@ -52,6 +52,12 @@ PROCENT_SIGLE = dict((k, p) for k, _t, p in MARIMI_SIGLE)
 COLOANA_PROCENT = 45
 
 c = config.usage
+if not hasattr(c, "hds_lista_nume_centrat"):
+	c.hds_lista_nume_centrat = ConfigYesNo(default=False)
+if not hasattr(c, "hds_lista_actiuni_directe"):
+	c.hds_lista_actiuni_directe = ConfigYesNo(default=False)
+if not hasattr(c, "hds_lista_descriere_extinsa"):
+	c.hds_lista_descriere_extinsa = ConfigYesNo(default=False)
 if not hasattr(c, "hds_lista_numere"):
 	c.hds_lista_numere = ConfigYesNo(default=True)
 	c.hds_lista_marime_nume = ConfigSelection(default="text", choices=ALEGERI_MARIME)
@@ -74,13 +80,13 @@ if not hasattr(c, "hds_lista_transponder"):
 # 0.7.7 (OBU): "Afișează IPTV și alte liste în Buchete". Da (din fabrica, ca in 0.7.4): lista buchetelor (FAV) are si
 # dosarul IPTV, dosarele locurilor adaugate de extensii (amandoua sunt si in "Sateliți") si randurile Toate canalele, După
 # satelit, După furnizor (si pe pastilele capului listei si pe tastele colorate). Nu: numai buchetele, cum a cerut un tester
-# (forumul 768 #2186). Citita de Screens/ChannelSelection.hdsArataDosareleInBuchete si de pagina web /canale (canale_web).
+# (forumul 768 #2186). Citita de Screens/ChannelSelection.hdsArataDosareleInBuchete si de pagina web /channels (canale_web).
 if not hasattr(c, "hds_lista_dosare_buchete"):
 	c.hds_lista_dosare_buchete = ConfigYesNo(default=True)
 # 0.7.8 (NUM1, tamiciav7, LinuxSat 232449 #501006, Octagon SF8008 0.7.7): "Cifrele duc la numarul canalului". Nu (din
 # fabrica, ca pana acum): in lista de canale cifrele sar la prima litera a tastei, ca tastatura unui telefon. Da: cifrele
 # duc cursorul la canalul cu acel numar (2, apoi 3 = 23), in buchetul lui (Screens/ChannelSelection.hdsCifraCanal).
-# Lista unei retele de cablu duce mereu la numarul operatorului. In web: /setari?id=hds_lista_canale.
+# Lista unei retele de cablu duce mereu la numarul operatorului. In web: /settings?id=hds_lista_canale.
 if not hasattr(c, "hds_lista_cifre_numar"):
 	c.hds_lista_cifre_numar = ConfigYesNo(default=False)
 
@@ -104,6 +110,12 @@ def _varianteSchimbate(el):
 if not hasattr(c, "hds_variante_singure"):
 	c.hds_variante_singure = ConfigYesNo(default=False)
 	c.hds_variante_singure.addNotifier(_varianteSchimbate, initial_call=False)
+
+if not hasattr(c, "hds_lista_toate_variantele"):
+	c.hds_lista_toate_variantele = ConfigYesNo(default=False)
+	c.hds_lista_toate_variantele.addNotifier(
+		lambda el: sys.modules["Components.HdsVarianteCanal"].setareSchimbata()
+		if "Components.HdsVarianteCanal" in sys.modules else None, initial_call=False)
 
 
 class ConfigRezervaDvbI(ConfigYesNo):
@@ -169,7 +181,7 @@ if not hasattr(c, "hds_dvbi_rezerva"):
 # 0.7.7 (SRF, tfrc LinuxSat 164118 #970941): "Calitatea semnalului in bara canalului": dB (din fabrica, ca de la LCF
 # incoace) sau procente (ca inainte). O citesc bara intai (Components/Converter/HdsSignal QualityDb / SnrDb) si pagina de
 # start din web (HdsCommon.snr_db_serviciu), prin HdsCommon.semnal_in_db, la fiecare tic. In setup.xml in Setări listă de
-# canale si in OSD Preferences (langa randul ECM din bara canalului), deci si in web la /setari.
+# canale si in OSD Preferences (langa randul ECM din bara canalului), deci si in web la /settings.
 if not hasattr(c, "hds_semnal_unitate"):
 	c.hds_semnal_unitate = ConfigSelection(default="db", choices=[("db", N_("dB")), ("procent", N_("Procente (%)"))])
 del c
@@ -235,7 +247,7 @@ def reface(configElement=None):
 
 for _nume in ("hds_lista_numere", "hds_lista_marime_nume", "hds_lista_marime_info", "hds_lista_marime_bara",
 		"hds_lista_progres_forma", "hds_lista_sigla_implicita", "hds_lista_marime_sigle", "hds_lista_criptare",
-		"hds_lista_tip", "hds_lista_coloane"):
+		"hds_lista_tip", "hds_lista_coloane", "hds_lista_nume_centrat"):
 	getattr(config.usage, _nume).addNotifier(reface, initial_call=False)
 
 
@@ -356,7 +368,7 @@ def alege_canal_pornire(ref_text):
 # MLW (0.7.5, TODO 15.11 05:05 de la LCS): randul What to show at startup arata si numele canalului ales cand pornirea e
 # pe Un canal ales: starea setarii (atributul hdsStare al lui config.usage.hds_pornire, pus de Screens/InfoBarGenerics.py
 # langa setare), pe care Screens/Setup.py o scrie deasupra ajutorului si o reciteste cat ecranul e deschis, iar web-ul
-# (setari_web, /setari?id=usage si ?id=hds_lista_canale) o arata deasupra randurilor. Alegerea ramane Un canal ales
+# (setari_web, /settings?id=usage si ?id=hds_lista_canale) o arata deasupra randurilor. Alegerea ramane Un canal ales
 # (tradusa ca pana acum); numele vine din lista receptorului, deci nu se tine in setari.
 
 def _tr(text):

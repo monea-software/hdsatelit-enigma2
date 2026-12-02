@@ -18,7 +18,7 @@
 # Datele vin din Components/HdsOcrSubtitrari.py (contor(), textContorScurt(), textContorDetalii(),
 # puneContorulLaZero()), aceleasi ca pe televizor; pagina le cere din nou la CONTOR_WEB_S secunde cat se vede. Tot in
 # card, randul „Limbile recunoașterii” (ca pe televizor: „8 în imagine, 2 descărcate”) cu legatura spre pagina
-# /ocr-limbi (ocr_limbi_web.py), unde se descarca sau se sterg modelele limbilor.
+# /ocr-languages (ocr_limbi_web.py), unde se descarca sau se sterg modelele limbilor.
 # Pista DVB fara limba declarata (Components/HdsOcrLimbaGhicita.py): "Limba: Germană, ghicită după
 # sunet" (sau "nedeclarată de post, nu se poate ghici după canal"), iar detaliile au aceeasi fraza ca mesajul scurt de
 # pe televizor (HdsOcrSubtitrari.textGhicire).
@@ -29,16 +29,16 @@
 #
 # Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
 # ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/subtitrari-aspect                    valorile, alegerile, stilurile gata facute si valorile de la inceput
-#   POST /api/subtitrari-aspect-seteaza?cheie=valoare&...   oricare dintre setari (cheile din „alegeri”; umbra=0|1;
+#   GET  /api/subtitles-aspect                    valorile, alegerile, stilurile gata facute si valorile de la inceput
+#   POST /api/subtitles-aspect-set?cheie=valoare&...   oricare dintre setari (cheile din „alegeri”; umbra=0|1;
 #                                                  culorile #rrggbb; marire_dvb=clara|ocr, ocr numai cand exista
 #                                                  serviciul si modelele); sau
 #                                                  stil=<cheie> pentru un stil gata facut
-#   POST /api/subtitrari-aspect-implicite           toate inapoi la valorile de la inceput, salvate
-#   GET  /api/subtitrari-ocr                       contorul OCR (numai citire; cere starea serviciului, fara asteptare)
-#   POST /api/subtitrari-ocr-zero                  contorul OCR pus la zero (si pauza de dupa erori oprita)
-#   GET  /subtitrari                               pagina
-# Contorul vine si in /api/subtitrari-aspect (cheia „ocr”), deci pagina il arata si fara ultimele doua rute.
+#   POST /api/subtitles-aspect-defaults           toate inapoi la valorile de la inceput, salvate
+#   GET  /api/subtitles-ocr                       contorul OCR (numai citire; cere starea serviciului, fara asteptare)
+#   POST /api/subtitles-ocr-zero                  contorul OCR pus la zero (si pauza de dupa erori oprita)
+#   GET  /subtitles                               pagina
+# Contorul vine si in /api/subtitles-aspect (cheia „ocr”), deci pagina il arata si fara ultimele doua rute.
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (reactorul e bucla enigma2), apelurile sunt scurte si
 # directe. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (M).
@@ -93,7 +93,7 @@ def _secunde(ms):
 
 
 def contorOcr(M=None, O=None, ping=False):
-	"""Pentru GET /api/subtitrari-ocr si cheia „ocr” din /api/subtitrari-aspect: contorul, textele lui (aceleasi ca pe
+	"""Pentru GET /api/subtitles-ocr si cheia „ocr” din /api/subtitles-aspect: contorul, textele lui (aceleasi ca pe
 	televizor), ultimele pagini si ce spune serviciul. ales = OCR e alegerea de acum; pentru_traducere = OCR-ul e cerut
 	de traducerea subtitrarilor (cerutDeTraducere); lucreaza = unul din ele (esteOcrPornit): pagina arata contorul."""
 	M, O = _m(M), _o(O)
@@ -195,7 +195,7 @@ def _limbiOcr():
 
 
 def contorLaZero(M=None, O=None):
-	"""POST /api/subtitrari-ocr-zero"""
+	"""POST /api/subtitles-ocr-zero"""
 	O = _o(O)
 	if O is None:
 		return {"result": False, "message": _t("Recunoașterea textului nu e pe receptor.")}
@@ -211,7 +211,7 @@ def _vedere(M):
 
 
 def stare(M=None):
-	"""Pentru GET /api/subtitrari-aspect: valorile de acum, alegerile [valoare, text], stilurile gata facute, stilul
+	"""Pentru GET /api/subtitles-aspect: valorile de acum, alegerile [valoare, text], stilurile gata facute, stilul
 	care se potriveste acum si valorile de la inceput."""
 	M = _m(M)
 	M.reimprospateazaFonturi()
@@ -246,7 +246,7 @@ def _raspuns(M, rezultat, mesaj):
 
 
 def seteaza(argumente, M=None):
-	"""POST /api/subtitrari-aspect-seteaza: numai cheile date; o valoare necunoscuta refuza tot (nimic schimbat).
+	"""POST /api/subtitles-aspect-set: numai cheile date; o valoare necunoscuta refuza tot (nimic schimbat).
 	stil=<cheie> pune un stil gata facut (singur, fara alte chei)."""
 	M = _m(M)
 	if "stil" in argumente:
@@ -257,13 +257,21 @@ def seteaza(argumente, M=None):
 		return _raspuns(M, True, _t("Salvat. O subtitrare text de pe televizor se vede pe loc cu noul aspect."))
 	valori = {}
 	for cheie in M.CHEI:
-		if cheie in argumente and cheie != "umbra":
+		if cheie in argumente and cheie not in ("umbra", "modele_auto", "web_text"):
 			valori[cheie] = argumente[cheie]
 	if "umbra" in argumente:
 		umbra = argumente["umbra"]
 		if umbra not in ("0", "1"):
 			return _raspuns(M, False, _t("Umbra se alege cu 0 sau 1. Nu s-a schimbat nimic."))
 		valori["umbra"] = umbra == "1"
+	if "web_text" in argumente:
+		if argumente["web_text"] not in ("0", "1"):
+			return _raspuns(M, False, _t("Choose Yes or No."))
+		valori["web_text"] = argumente["web_text"] == "1"
+	if "modele_auto" in argumente:
+		if argumente["modele_auto"] not in ("0", "1"):
+			return _raspuns(M, False, _t("Choose Yes or No."))
+		valori["modele_auto"] = argumente["modele_auto"] == "1"
 	if not valori:
 		return _raspuns(M, False, _t("Nu s-a trimis nicio alegere."))
 	respinse = M.seteaza(valori)
@@ -274,7 +282,7 @@ def seteaza(argumente, M=None):
 
 
 def implicite(M=None):
-	"""POST /api/subtitrari-aspect-implicite: toate valorile de la inceput, salvate."""
+	"""POST /api/subtitles-aspect-defaults: toate valorile de la inceput, salvate."""
 	M = _m(M)
 	respinse = M.seteaza(dict(M.IMPLICITE))
 	if respinse:
@@ -303,7 +311,7 @@ def rute(baza, resource, M=None, O=None):
 	modulele date de probe (implicit Components.HdsSubtitrariAspect si Components.HdsOcrSubtitrari)."""
 
 	class AspectResource(baza):
-		"""GET /api/subtitrari-aspect: numai citire."""
+		"""GET /api/subtitles-aspect: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -335,7 +343,7 @@ def rute(baza, resource, M=None, O=None):
 			return implicite(M)
 
 	class ContorResource(baza):
-		"""GET /api/subtitrari-ocr: numai citire."""
+		"""GET /api/subtitles-ocr: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -348,24 +356,24 @@ def rute(baza, resource, M=None, O=None):
 			return contorLaZero(M, O)
 
 	class PaginaResource(resource.Resource):
-		"""GET /subtitrari: pagina „Aspectul subtitrărilor”."""
+		"""GET /subtitles: pagina „Aspectul subtitrărilor”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"subtitrari-aspect": AspectResource(),
-		b"subtitrari-aspect-seteaza": SeteazaResource(),
-		b"subtitrari-aspect-implicite": ImpliciteResource(),
-		b"subtitrari-ocr": ContorResource(),
-		b"subtitrari-ocr-zero": ContorZeroResource(),
+		b"subtitles-aspect": AspectResource(),
+		b"subtitles-aspect-set": SeteazaResource(),
+		b"subtitles-aspect-defaults": ImpliciteResource(),
+		b"subtitles-ocr": ContorResource(),
+		b"subtitles-ocr-zero": ContorZeroResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /piste: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser neconectat
+	"""Aceeasi poarta ca /tracks: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser neconectat
 	primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
@@ -459,7 +467,7 @@ PAGINA = """<!DOCTYPE html>
     <ul class="motive" id="ocr-motive"></ul>
     <p class="nota" id="ocr-serviciu"></p>
     <div class="tabel"><table><thead><tr><th>Ora</th><th>Rezultat</th><th>Timp</th><th>Litere</th><th>Text</th></tr></thead><tbody id="ocr-ultimele"></tbody></table></div>
-    <p class="nota ascuns" id="ocr-limbi">Limbile recunoașterii: <span id="ocr-limbi-text"></span>. <a href="/ocr-limbi">Descarcă sau șterge limbi</a></p>
+    <p class="nota ascuns" id="ocr-limbi">Limbile recunoașterii: <span id="ocr-limbi-text"></span>. <a href="/ocr-languages">Descarcă sau șterge limbi</a></p>
     <div class="butoane"><button type="button" id="ocr-zero">Pune contorul la zero</button></div>
     <details class="brut"><summary>Text brut</summary><pre id="ocr-brut"></pre></details>
   </section>
@@ -479,7 +487,8 @@ var GRUPE = [
   ["Fundalul", [["fundal", "Fundal în spatele rândurilor"], ["culoare_fundal", "Culoarea fundalului", "fundal", "niciunul", false],
     ["opacitate_fundal", "Opacitatea fundalului", "fundal", "niciunul", false]]],
   ["Așezarea", [["jos", "Înălțimea față de marginea de jos"], ["spatiere", "Distanța dintre rânduri"]]],
-  ["Subtitrările DVB", [["marire_dvb", "Mărirea subtitrărilor DVB"]]]
+  ["Browser", [["web_text", "Subtitle text for browser translation"]]],
+  ["Subtitrările DVB", [["marire_dvb", "Mărirea subtitrărilor DVB"], ["modele_auto", "Download the subtitle language model automatically"]]]
 ];
 var CULORI = {culoare: 1, culoare_contur: 1, culoare_umbra: 1, culoare_fundal: 1};
 var ALTA = "__alta";
@@ -506,7 +515,7 @@ function cerere(cale, metoda, date){
 function mesaj(text, eroare){ var m = $("mesaj"); m.textContent = text || ""; m.classList.toggle("eroare", !!eroare); }
 function trimite(p){
   mesaj("Se salvează...");
-  cerere("/api/subtitrari-aspect-seteaza", "POST", p).then(function(d){ mesaj(d.message, !d.result); if(d.valori){ puneTot(d); improspateazaOcrDupaSchimbare(); } })
+  cerere("/api/subtitles-aspect-set", "POST", p).then(function(d){ mesaj(d.message, !d.result); if(d.valori){ puneTot(d); improspateazaOcrDupaSchimbare(); } })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 var ocrPentruTraducere = false;
@@ -535,7 +544,7 @@ function umple(s, alegeri, valoare, cuAlta){
 function valoareText(cheie){
   if(cheie === "stil"){ return ultim.stil; }
   var v = ultim.valori[cheie];
-  if(cheie === "umbra"){ return v ? "1" : "0"; }
+  if(cheie === "umbra" || cheie === "modele_auto" || cheie === "web_text"){ return v ? "1" : "0"; }
   return String(v);
 }
 function seVede(r){
@@ -646,16 +655,16 @@ function puneOcr(d){
     t.appendChild(r);
   });
 }
-var contorRuta = "/api/subtitrari-ocr";
+var contorRuta = "/api/subtitles-ocr";
 function improspateazaOcr(){
   if(document.hidden || $("ocr").classList.contains("ascuns")){ return; }
   cerere(contorRuta).then(function(d){
-    if(d && d.result === false && contorRuta !== "/api/subtitrari-aspect"){ contorRuta = "/api/subtitrari-aspect"; return; }
+    if(d && d.result === false && contorRuta !== "/api/subtitles-aspect"){ contorRuta = "/api/subtitles-aspect"; return; }
     puneOcr(d && d.ocr !== undefined ? d.ocr : d);
   }).catch(function(){});
 }
 function citeste(){
-  cerere("/api/subtitrari-aspect").then(function(d){
+  cerere("/api/subtitles-aspect").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi setările."; return; }
     ultim = d;
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
@@ -665,7 +674,7 @@ function citeste(){
 }
 $("ocr-zero").addEventListener("click", function(){
   mesaj("Se pune contorul la zero...");
-  cerere("/api/subtitrari-ocr-zero", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/subtitles-ocr-zero", "POST", new URLSearchParams()).then(function(d){
     mesaj(d.message, !d.result); if(d.result){ puneOcr(d); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
@@ -678,7 +687,7 @@ $("vedere").addEventListener("click", function(){
 setInterval(improspateazaOcr, __CONTOR_MS__);
 $("implicite").addEventListener("click", function(){
   mesaj("Se pun valorile de la început...");
-  cerere("/api/subtitrari-aspect-implicite", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); if(d.valori){ puneTot(d); } })
+  cerere("/api/subtitles-aspect-defaults", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); if(d.valori){ puneTot(d); } })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
 citeste();
@@ -703,7 +712,7 @@ TEXTE_PAGINA = {
 		N_("Timp"),
 		N_("Litere"),
 		N_("Text"),
-		N_("Limbile recunoașterii: <span id=\"ocr-limbi-text\"></span>. <a href=\"/ocr-limbi\">Descarcă sau "
+		N_("Limbile recunoașterii: <span id=\"ocr-limbi-text\"></span>. <a href=\"/ocr-languages\">Descarcă sau "
 			"șterge limbi</a>"),
 		N_("Pune contorul la zero"),
 		N_("Text brut"),
@@ -738,6 +747,7 @@ TEXTE_PAGINA = {
 		N_("Distanța dintre rânduri"),
 		N_("Subtitrările DVB"),
 		N_("Mărirea subtitrărilor DVB"),
+		N_("Download the subtitle language model automatically"),
 		N_("browser deconectat"),
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Se salvează..."),

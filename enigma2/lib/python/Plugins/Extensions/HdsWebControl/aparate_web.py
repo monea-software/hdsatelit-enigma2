@@ -6,24 +6,24 @@
 # Jellyfin, Plex, VLC, televizoare cu aplicatii IPTV) folosesc receptorul ca sursa de canale si de ghid TV.
 # Fiecare aparat are cheia lui (acces_extern.py, fel "aparat", cu nume dat de om, fara termen,
 # revocabila) si adrese care nu se schimba:
-#   GET|HEAD /tv-extern/<cheie>/canale.m3u          playlistul: canalele TV ale sursei, citite din nou la fiecare cerere
-#   GET|HEAD /tv-extern/<cheie>/ghid.xml            ghidul XMLTV al acelorasi canale (gzip cand clientul il accepta)
-#   GET|HEAD /tv-extern/<cheie>/sigla/<nume>.png    sigla unui canal (numai cele gasite pe disc de canale_web)
-#   GET|HEAD /tv-extern/<cheie>/<canal>.ts          fluxul (tv_web.fluxExtern, aceleasi reguli ca la playlisturi)
+#   GET|HEAD /tv-external/<cheie>/channels.m3u          playlistul: canalele TV ale sursei, citite din nou la fiecare cerere
+#   GET|HEAD /tv-external/<cheie>/guide.xml            ghidul XMLTV al acelorasi canale (gzip cand clientul il accepta)
+#   GET|HEAD /tv-external/<cheie>/logo/<nume>.png    sigla unui canal (numai cele gasite pe disc de canale_web)
+#   GET|HEAD /tv-external/<cheie>/<canal>.ts          fluxul (tv_web.fluxExtern, aceleasi reguli ca la playlisturi)
 # Rutele de mai sus le leaga tv_web.ruteExterne (numai din reteaua locala, cheia in adresa, fara jetonul API); API-ul
 # paginii (tv_web.rute, poarta comuna; ce schimba cere POST, aceeasi origine si antetul CSRF, nu ?token=):
-#   POST /api/tv-aparat-adauga       nume=&sursa=toate|buchet|grupa|filtru&id=&buchet=&text=&filtre=&eticheta=
-#   POST /api/tv-aparat-redenumeste  id=&nume=
-#   GET  /api/tv-acces               playlisturile si aparatele (fara chei); revocarea: POST /api/tv-acces-revoca?id=
+#   POST /api/tv-device-add       nume=&sursa=toate|buchet|grupa|filtru&id=&buchet=&text=&filtre=&eticheta=
+#   POST /api/tv-device-rename  id=&nume=
+#   GET  /api/tv-access               playlisturile si aparatele (fara chei); revocarea: POST /api/tv-access-revoke?id=
 #
 # SURSA LISTEI (cheia.sursa): {"fel": "toate"} toate canalele TV, pe sateliti (group-title = satelitul); {"fel":
 # "buchet", "id": fisierul buchetului} o lista de pe televizor, de pilda Favorite (group-title = numele listei); {"fel":
 # "grupa", "id": "192"} un satelit din "Toate canalele"; {"fel": "filtru", "buchet": .., "text": .., "filtre": {grup:
-# [valori]}} lista si filtrele din /canale; {"fel": "selectie", "filtre": {grup: [valori]}, "furnizor": .., "grupa":
-# ..} o categorie din pagina /playlisturi (playlisturi_web.py): trasaturile indexului (aceleasi reguli ca filtrele de
+# [valori]}} lista si filtrele din /channels; {"fel": "selectie", "filtre": {grup: [valori]}, "furnizor": .., "grupa":
+# ..} o categorie din pagina /playlists (playlisturi_web.py): trasaturile indexului (aceleasi reguli ca filtrele de
 # pe televizor, Index.conditii), furnizorul canalului si / sau un satelit. "toate", "grupa" si "selectie" se iau direct
 # din indexul de canale (gen_brute), pe grupe in ordineAparat: satelitul canalului de pe televizor primul, apoi ceilalti
-# dupa pozitia orbitala, cablul si terestrul la sfarsit; "buchet" si "filtru" din listele paginii /canale
+# dupa pozitia orbitala, cablul si terestrul la sfarsit; "buchet" si "filtru" din listele paginii /channels
 # (canale_web.gen_lista, gen_filtreaza).
 # "eticheta" e numele aratat omului. Un buchet sters da un playlist gol, nu o eroare.
 #
@@ -35,7 +35,7 @@
 # MEMORIA (masurat pe receptor: 10-11 s la fiecare cerere, construirea listei, nu numarul canalelor):
 # playlistul unei surse se tine ca text cu BAZA in locul adresei (ListaAparat, _LISTE), cel mult VIATA_PLAYLIST_S si
 # numai cat fisierele listelor de canale (lamedb, bouquets.*, userbouquet.*) sunt aceleasi; o cerere din memorie face
-# un os.stat pe fisiere si un str.replace. Facerea lui: pe firul enigma2 numai copia indexului (sau listele /canale) si
+# un os.stat pe fisiere si un str.replace. Facerea lui: pe firul enigma2 numai copia indexului (sau listele /channels) si
 # siglele, iar curatarea, gruparea si textul pe firul "aparate" al furnizorului (gen_pe_fir): interfata nu sta.
 # Antetele X-HDS-Lista (memorie / noua), X-HDS-Canale (N/M) si X-HDS-Ms dau masuratorile fara jurnal.
 #
@@ -50,13 +50,13 @@
 # care citeste incet nu face sa stea tot textul in memoria legaturii.
 #
 # PAGINILE: cardul "Aparate din casa" din /tv (adaugarea, lista cu ultima folosire, redenumirea, revocarea cu intrebare,
-# ajutorul pentru playere) si fereastra "Adresa fixa pentru un aparat" din /canale (lista si filtrele de acum) si din
-# /cautare (cautarea de acum, cand se potriveste cu sursa "filtru": cautare_web.aparat_din); deschiderea ei si adaugarea
+# ajutorul pentru playere) si fereastra "Adresa fixa pentru un aparat" din /channels (lista si filtrele de acum) si din
+# /search (cautarea de acum, cand se potriveste cu sursa "filtru": cautare_web.aparat_din); deschiderea ei si adaugarea
 # sunt in scriptul comun (aparatDeschide). Textele lor trec prin traducere la servire (TEXTE, N_). Pe televizor:
 # Screens/HdsTransmisie.py, tasta GALBEN.
 #
 # FIRUL: totul pe firul enigma2; listele si ghidul pe felii (canale_web.PeBucati), siglele citite pe firul de citire al
-# paginii /canale. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau furnizorul lor (F), modulul
+# paginii /channels. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau furnizorul lor (F), modulul
 # canale_web (C), acces_extern (A) si plugin.py (P).
 
 import calendar
@@ -119,7 +119,7 @@ MAX_FILTRE = 12
 MAX_VALORI = 64
 FELURI_SURSA = ("toate", "buchet", "grupa", "filtru", "selectie")
 MAX_FURNIZOR = 80
-RUTE = ("canale.m3u", "ghid.xml", "sigla")
+RUTE = ("channels.m3u", "guide.xml", "logo")
 _RE_GRUPA = re.compile(r"^[A-Za-z0-9_.-]{1,16}$")
 _RE_GRUP_FILTRU = re.compile(r"^[a-z_]{1,12}$")
 # XML 1.0 nu primeste caracterele de control (afara de tab si rand nou), surogatele si U+FFFE / U+FFFF; din EPG-ul DVB
@@ -217,7 +217,7 @@ def curataEticheta(text, maxim=MAX_ETICHETA):
 
 
 def _filtre(text):
-	"""filtre= (JSON {grup: [valori]}, din pagina /canale) -> {grup: [valori text]}; ce nu are forma buna se lasa."""
+	"""filtre= (JSON {grup: [valori]}, din pagina /channels) -> {grup: [valori text]}; ce nu are forma buna se lasa."""
 	try:
 		d = json.loads(text or "{}")
 	except ValueError:
@@ -376,8 +376,8 @@ def gen_pe_fir(F, functie, fel="aparate"):
 def gen_brute(sursa, F, C, tv_poz):
 	"""Generator (pe firul enigma2, pasi scurti): -> functie fara argumente care da, pe fir, canalele sursei in ordinea
 	playlistului [(ref, nume, grup, sigla sau None, numar)], inca necuratate. "toate" si "grupa": direct din indexul
-	de canale, fara lista paginii /canale (pe receptor, peste 8000 de canale, construirea ei tinea secunde): pe firul
-	enigma2 numai copia listei indexului si numele grupelor; "buchet" si "filtru": listele paginii /canale."""
+	de canale, fara lista paginii /channels (pe receptor, peste 8000 de canale, construirea ei tinea secunde): pe firul
+	enigma2 numai copia listei indexului si numele grupelor; "buchet" si "filtru": listele paginii /channels."""
 	X = F.X
 	fel = (sursa or {}).get("fel")
 	if fel in ("toate", "grupa", "selectie"):
@@ -452,7 +452,7 @@ def conditiiSelectie(index, filtre):
 
 
 def numeFurnizor(c):
-	"""Furnizorul canalului (din SDT, lamedb), curatat: cheia categoriilor "furnizor" din /playlisturi."""
+	"""Furnizorul canalului (din SDT, lamedb), curatat: cheia categoriilor "furnizor" din /playlists."""
 	return curataEticheta(getattr(c, "furnizor", "") or "", MAX_FURNIZOR)
 
 
@@ -560,14 +560,14 @@ def starePlaylist(sursa):
 
 # ---------------------------------------------------------------- playlistul
 
-BAZA = "\x00"     # locul adresei http://<gazda>/tv-extern/<cheie>/ in sablon (_curataText scoate din nume orice < " ")
+BAZA = "\x00"     # locul adresei http://<gazda>/tv-external/<cheie>/ in sablon (_curataText scoate din nume orice < " ")
 
 
 def sablonM3u(canale, sigle, A=None, total=None):
 	"""#EXTM3U cu adresa ghidului (si un comentariu cand lista e taiata), apoi pentru fiecare canal #EXTINF (tvg-id,
 	tvg-name, tvg-chno, tvg-logo, group-title) si adresa fluxului; BAZA in locul inceputului adreselor."""
 	A = _a(A)
-	randuri = ['#EXTM3U x-tvg-url="%sghid.xml" url-tvg="%sghid.xml"' % (BAZA, BAZA)]
+	randuri = ['#EXTM3U x-tvg-url="%sguide.xml" url-tvg="%sguide.xml"' % (BAZA, BAZA)]
 	if total is not None and total > len(canale):
 		randuri.append("# HD Satelit: " + _t("Canale în listă: %s din %s. Alege un satelit sau o listă.") % (
 			len(canale), total))
@@ -578,7 +578,7 @@ def sablonM3u(canale, sigle, A=None, total=None):
 		if numar:
 			semne.append('tvg-chno="%d"' % int(numar))
 		if sigla and sigle and sigla in sigle:
-			semne.append('tvg-logo="%ssigla/%s.png"' % (BAZA, sigla))
+			semne.append('tvg-logo="%slogo/%s.png"' % (BAZA, sigla))
 		if grup:
 			semne.append('group-title="%s"' % grup)
 		randuri.append("#EXTINF:-1 %s,%s" % (" ".join(semne), nume))
@@ -587,7 +587,7 @@ def sablonM3u(canale, sigle, A=None, total=None):
 
 
 def aplicaSablon(sablon, gazda, cheie_text):
-	return sablon.replace(BAZA, "http://%s/tv-extern/%s/" % (gazda, cheie_text))
+	return sablon.replace(BAZA, "http://%s/tv-external/%s/" % (gazda, cheie_text))
 
 
 def textM3u(gazda, cheie_text, canale, sigle, A=None, total=None):
@@ -821,7 +821,7 @@ def gen_ghid(sursa, F, C=None, H=None, A=None):
 		yield 200
 
 
-# ---------------------------------------------------------------- raspunsurile /tv-extern/<cheie>/...
+# ---------------------------------------------------------------- raspunsurile /tv-external/<cheie>/...
 
 def scrieText(request, cod, text, cap=False):
 	request.setResponseCode(cod)
@@ -852,7 +852,7 @@ def acceptaGzip(antet):
 
 
 def raspundeExtern(request, amanat, cap=False, F=None, C=None, A=None, P=None, H=None):
-	"""GET / HEAD pe /tv-extern/<cheie>/canale.m3u | ghid.xml | sigla/<nume>.png. Aceleasi verificari pentru HEAD si
+	"""GET / HEAD pe /tv-external/<cheie>/channels.m3u | guide.xml | logo/<nume>.png. Aceleasi verificari pentru HEAD si
 	GET; HEAD nu face nimic si nu noteaza folosirea. 403 din afara retelei locale si pentru orice cheie care nu e a unui
 	aparat (gresita, inventata, revocata, de playlist: acelasi raspuns), 404 pentru o adresa gresita."""
 	P = _p(P)
@@ -866,11 +866,11 @@ def raspundeExtern(request, amanat, cap=False, F=None, C=None, A=None, P=None, H
 	cheie, motiv = A.magazin().verificaAparat(rest[0], noteaza=not cap)
 	if cheie is None:
 		return scrieText(request, 403, motiv, cap)
-	if rest[1] == "canale.m3u" and len(rest) == 2:
+	if rest[1] == "channels.m3u" and len(rest) == 2:
 		return _m3u(request, amanat, rest[0], cheie, cap, F, C, A, P, H)
-	if rest[1] == "ghid.xml" and len(rest) == 2:
+	if rest[1] == "guide.xml" and len(rest) == 2:
 		return _ghid(request, amanat, cheie, cap, F, C, A, P, H)
-	if rest[1] == "sigla" and len(rest) == 3:
+	if rest[1] == "logo" and len(rest) == 3:
 		return _sigla(request, amanat, rest[2], cap, F, C)
 	return scrieText(request, 404, _t("Adresa nu e bună."), cap)
 
@@ -932,7 +932,7 @@ def _m3u(request, amanat, cheie_text, cheie, cap, F, C, A, P, H):
 		request.setHeader(b"content-type", b"audio/x-mpegurl; charset=utf-8")
 		request.setHeader(b"cache-control", b"no-store")
 		request.setHeader(b"x-content-type-options", b"nosniff")
-		request.setHeader(b"content-disposition", b'inline; filename="canale.m3u"')
+		request.setHeader(b"content-disposition", b'inline; filename="channels.m3u"')
 		request.setHeader(b"content-length", str(len(text)).encode("ascii"))
 		# pentru masuratori (curl -D -): din memorie sau facut acum, cate canale din cate, cat a durat pe receptor
 		request.setHeader(b"x-hds-lista", b"noua" if lista.nr > facute else b"memorie")
@@ -1102,12 +1102,12 @@ def campuriCerere(request):
 
 
 def adresePentru(gazda, cheie_text):
-	baza = "http://%s/tv-extern/%s/" % (gazda, cheie_text)
-	return baza + "canale.m3u", baza + "ghid.xml"
+	baza = "http://%s/tv-external/%s/" % (gazda, cheie_text)
+	return baza + "channels.m3u", baza + "guide.xml"
 
 
 def adauga(campuri, cine, browser_nume, gazda, A=None, C=None):
-	"""POST /api/tv-aparat-adauga -> (cod, raspuns). Adresele (cu cheia) se dau numai acum."""
+	"""POST /api/tv-device-add -> (cod, raspuns). Adresele (cu cheia) se dau numai acum."""
 	A = _a(A)
 	if not A.gazdaBuna(gazda):
 		return 400, {"result": False, "message": _t("Adresa receptorului din cerere nu e bună.")}
@@ -1146,7 +1146,7 @@ def texteJs():
 
 
 def inPagina(pagina):
-	"""Bucatile paginii (/tv: __APARATE_CARD__, /canale: __APARATE_DIALOG__; amandoua: __APARATE_STIL__,
+	"""Bucatile paginii (/tv: __APARATE_CARD__, /channels: __APARATE_DIALOG__; amandoua: __APARATE_STIL__,
 	__APARATE_JS__, __APARATE_TEXTE__, __APARATE_MAX__) si textele __A_<cheie>__, traduse in limba interfetei. Se cheama
 	inaintea datelor omului (configuratia paginii), ca un nume de browser sa nu poata fi luat drept loc de text."""
 	pagina = (pagina.replace("__APARATE_STIL__", STIL).replace("__APARATE_CARD__", CARD)
@@ -1253,7 +1253,7 @@ function aparatAdauga(campuri, buton, cutie, laFinal){
   var p = new URLSearchParams();
   Object.keys(campuri).forEach(function(k){ if(campuri[k] !== undefined && campuri[k] !== null){ p.set(k, campuri[k]); } });
   cutie.classList.add("ascuns");
-  return cerere("/api/tv-aparat-adauga", "POST", p).then(function(d){
+  return cerere("/api/tv-device-add", "POST", p).then(function(d){
 	buton.disabled = false;
 	if(!d.result){ throw new Error(d.message || TA.nu_raspunde); }
 	aparatAdrese(cutie, d);
@@ -1261,7 +1261,7 @@ function aparatAdauga(campuri, buton, cutie, laFinal){
 	return d;
   }, function(e){ buton.disabled = false; throw e; });
 }
-// fereastra "Adresa fixa pentru un aparat" (/canale si /cautare); o = {eticheta: lista si filtrele, pentru om; numar:
+// fereastra "Adresa fixa pentru un aparat" (/channels si /search); o = {eticheta: lista si filtrele, pentru om; numar:
 // cate canale are lista; campuri(): sursa, buchet, text si filtre (aparate_web.sursaDin); inapoi: butonul care a
 // deschis-o}. Pagina da MAX_CANALE_APARAT si, pentru adaugare, cerere(cale, metoda, date).
 var APARAT = {o: null};

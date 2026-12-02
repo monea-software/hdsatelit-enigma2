@@ -18,7 +18,7 @@
 #     nimeni);
 #   - starea pornirii in /tmp/hds-dreambox-ion.stare: "pornit"/"oprit", un cod si detalii (jurnalul si asistenta).
 # Randul se arata numai unde C++ a scris starea (SystemInfo["HdsDreamboxIon"]), deci numai pe aceste Dreambox-uri.
-# Perechea web: randul e in ecranul "usage" din setup.xml, deci apare singur la /setari?id=usage (setari_web.py).
+# Perechea web: randul e in ecranul "usage" din setup.xml, deci apare singur la /settings?id=usage (setari_web.py).
 # Schimbarea se vede la urmatoarea pornire a interfetei.
 #
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.

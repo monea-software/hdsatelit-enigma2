@@ -24,6 +24,7 @@ MARIME_MAX = 200 * 1024
 CALE_ERORI = '/home/root/logs/hds-dabt2-erori.log'
 MARIME_ERORI = 64 * 1024
 _zavor = threading.Lock()
+_zavorErori = threading.Lock()
 _stare = {'cale': CALE, 'erori': CALE_ERORI, 'scrieri': 0}
 
 
@@ -72,6 +73,16 @@ def _roteste(c):
         pass
 
 
+def noteaza_criptat(eticheta, nume):
+    """Pastreaza diagnosticul purtatorului si in jurnalul urmarit la redare."""
+    noteaza(eticheta, 'fluxul pornit e criptat si nu iese nimic: %s' % nume)
+    try:
+        from Components import HdsJurnal
+        HdsJurnal.info('zap', 't2mi', 'carrier payload is still scrambled; no decoded packets; waiting for access')
+    except Exception:
+        pass
+
+
 def noteaza(eticheta, mesaj):
     """Scrie o linie. Nu arunca niciodata."""
     try:
@@ -95,7 +106,7 @@ def eroare(eticheta, unde):
         linii = traceback.format_exc().rstrip().splitlines()[-12:]
         mesaj = 'EROARE in %s: %s' % (unde, ' | '.join(l.strip() for l in linii))
         noteaza(eticheta, mesaj)
-        with _zavor:
+        with _zavorErori:
             _pastreaza_eroare('%s [%s] %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), eticheta, mesaj))
     except Exception:
         pass

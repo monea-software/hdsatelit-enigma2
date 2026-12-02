@@ -1,0 +1,25 @@
+From: HD Satelit <contact@hdsatelit.com>
+Subject: [PATCH] rtl8821cu: honor the existing USB RX aggregation parameter
+
+The module exposes rtw_usb_rxagg_mode and stores it in registrypriv,
+but interface initialization always selects USB aggregation. Respect
+the existing setting, keeping USB aggregation for invalid values.
+The default remains 2. This permits a reversible transport comparison
+on older USB host controllers without disabling 802.11 AMPDU.
+
+Upstream-Status: Pending
+Signed-off-by: HD Satelit <contact@hdsatelit.com>
+
+--- a/hal/rtl8821c/usb/rtl8821cu_halinit.c
++++ b/hal/rtl8821c/usb/rtl8821cu_halinit.c
+@@ -275,6 +275,9 @@ void rtl8821cu_interface_configure(PADAPTER padapter)
+ #ifdef CONFIG_USB_RX_AGGREGATION
+ 	/* according to value defined by halmac */
+-	pHalData->rxagg_mode = RX_AGG_USB;
++	if (padapter->registrypriv.usb_rxagg_mode <= RX_AGG_MIX)
++		pHalData->rxagg_mode = padapter->registrypriv.usb_rxagg_mode;
++	else
++		pHalData->rxagg_mode = RX_AGG_USB;
+ #if 0
+ 	pHalData->rxagg_usb_size = 8;
+ 	pHalData->rxagg_usb_timeout = 0x6;

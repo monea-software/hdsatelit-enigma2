@@ -9,6 +9,8 @@
 #include <mutex>
 #include <atomic>  // for m_running
 #include <vector>
+#include <memory>
+#include <lib/dvb/hdsdvbapistream.h>
 #include <pthread.h>
 #include <stdint.h>
 
@@ -66,6 +68,7 @@ public:
 	 * @param client_fd The fd that was given to ePMTClient
 	 */
 	void removeConnection(int client_fd);
+	bool acceptsCw(int client_fd, uint32_t serviceId);
 
 private:
 	eDVBCWHandler();
@@ -88,8 +91,10 @@ private:
 	struct LastCw {
 		uint8_t cw[2][8];
 		int64_t when_ms[2];  // CLOCK_MONOTONIC, 0 = none
+		uint64_t connection = 0;
 	};
 	std::map<uint32_t, LastCw> m_last_cw;
+	std::map<uint32_t, uint64_t> m_sources;
 	static const int64_t LAST_CW_MAX_AGE_MS = 20000;
 	std::mutex m_targets_mutex;
 
@@ -98,8 +103,15 @@ private:
 		int softcam_fd;   // Original softcam socket
 		int proxy_fd;     // Our end of socketpair (proxy_fd ↔ client_fd)
 		int client_fd;    // ePMTClient's end of socketpair
+		uint64_t serial;
+		bool removed = false;
+		int protocol = -1;
+		std::vector<uint8_t> input;
+		hdsdvbapi::Output toClient, toSoftcam;
+		int64_t clientProgress = 0, softcamProgress = 0;
 	};
-	std::vector<Connection> m_connections;
+	std::vector<std::shared_ptr<Connection>> m_connections;
+	uint64_t m_nextConnection = 0;
 	std::mutex m_connections_mutex;
 
 	// Pipe for waking up poll() when connections change
@@ -112,7 +124,8 @@ private:
 	void threadLoop();
 
 	// Protocol parsing for CW interception
-	void processCwFromRawPacket(const uint8_t* data, int len);
+	bool processCwFromRawPacket(Connection &conn, const uint8_t* data, int len);
+	void forgetConnection(uint64_t serial);
 };
 
 #endif // __dvbcwhandler_h

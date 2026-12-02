@@ -3,9 +3,106 @@
 """Block device names: which disk a partition belongs to and which disk holds the running system.
 No enigma imports, so it can be tested on a PC."""
 import re
+import os
+
+
+def runtimePartitionLayout(root=None, rules=None, cmdline=""):
+	"""Read bounded sysfs geometry, without block reads, UUIDs or arbitrary labels.
+	The installed model is a base layout; runtime root/kernel identify the running slot.
+	This diagnostic never changes the model or authorises a partition write.
+	"""
+	disk = internalMmcDisk(root, rules)
+	if not disk:
+		return {"error": "model-disks-conflict"}
+	fields = [x.split("=", 1) for x in cmdline.split() if "=" in x]
+	if any(sum(k == key for k, _v in fields) > 1 for key in ("root", "kernel", "rootsubdir")):
+		return {"error": "boot-parameter-repeated"}
+	p = dict(fields)
+	def device(key):
+		v = p.get(key, "")
+		return v[5:] if re.fullmatch(r"/dev/" + re.escape(disk) + r"p[1-9][0-9]*", v) else ""
+	def read(name, field):
+		try:
+			with open(os.path.join(root or "/", "sys/class/block", name, field), encoding="ascii") as f:
+				return f.read(4097)
+		except (OSError, UnicodeError):
+			return ""
+	try:
+		names = os.listdir(os.path.join(root or "/", "sys/class/block"))
+	except OSError:
+		return {"error": "sysfs-unavailable"}
+	parts = []
+	for name in sorted(names):
+		if not re.fullmatch(re.escape(disk) + r"p[1-9][0-9]*", name):
+			continue
+		if len(parts) >= 64:
+			return {"error": "too-many-partitions"}
+		start, size = read(name, "start").strip(), read(name, "size").strip()
+		if not (re.fullmatch(r"[0-9]{1,18}", start) and re.fullmatch(r"[0-9]{1,18}", size) and int(size) > 0):
+			continue
+		label = next((x[9:] for x in read(name, "uevent").splitlines() if x.startswith("PARTNAME=")), "")
+		label = label if re.fullmatch(r"(?:(?:boot|kernel|linuxkernel|rootfs|linuxrootfs|recovery)[0-9]{0,2}|userdata)", label, re.I) else ""
+		parts.append({"device": name, "start_sectors": int(start), "size_sectors": int(size), "label": label})
+	known = {x["device"] for x in parts}
+	kernel, rootfs = device("kernel"), device("root")
+	sub = p.get("rootsubdir", "")
+	return {"disk": disk, "partitions": parts, "kernel": kernel, "root": rootfs,
+		"subdir": sub if re.fullmatch(r"linuxrootfs[1-9][0-9]?", sub) else "",
+		"runtime_verified": bool(kernel in known and rootfs in known and kernel != rootfs),
+		"base_matches": bool(rules and kernel == rules.get("kernel_part") and rootfs == rules.get("rootfs_part"))}
 
 PARTITION_P_RX = re.compile(r"^(mmcblk[0-9]+|nvme[0-9]+n[0-9]+)p[0-9]+$")
 SPECIAL_MMC_RX = re.compile(r"^mmcblk[0-9]+(rpmb|boot[0-9]+)$")
+
+def internalMmcDisk(root=None, rules=None):
+	"""Internal eMMC from the installed model, independent of a USB/card boot.
+	Conflicting model partitions fail closed. Older images without a model retain mmcblk0.
+	Never infer the internal disk from root=, which can name removable storage.
+	"""
+	import os
+	if rules is None:
+		rules = {}
+		try:
+			with open(os.path.join(root or "/", "etc", "hdsatelit-model"), encoding="utf-8") as f:
+				for line in f.read(16384).splitlines():
+					key, sep, value = line.partition("=")
+					if sep and key in ("kernel_part", "rootfs_part"):
+						if key in rules:
+							return ""
+						rules[key] = value.strip()
+		except OSError:
+			pass
+	disks = set()
+	for key in ("kernel_part", "rootfs_part"):
+		m = re.fullmatch(r"(mmcblk[0-9]+)p[1-9][0-9]*", rules.get(key, ""))
+		if m:
+			disks.add(m.group(1))
+	return next(iter(disks)) if len(disks) == 1 else ("" if disks else "mmcblk0")
+
+def isInternalMmcPartition(device, root=None, rules=None):
+	disk = internalMmcDisk(root, rules)
+	return bool(disk and re.fullmatch(r"/dev/" + re.escape(disk) + r"p[1-9][0-9]*", device or ""))
+
+def nativeImagePair(cmdline, rules):
+	"""Edision GPT pairs from its image class: boot, kernel1/rootfs1 ... kernel4/rootfs4.
+	Return the exact running pair or None. A card, subdirectory, conflicting
+	kernel or repeated parameter cannot select an internal image for writing.
+	"""
+	if rules.get("machine") not in ("osmio4k", "osmio4kplus", "osmini4k"):
+		return None
+	if rules.get("kernel_part") != "mmcblk1p2" or rules.get("rootfs_part") != "mmcblk1p3":
+		return None
+	fields = [arg.split("=", 1) for arg in (cmdline or "").split() if "=" in arg]
+	if any(sum(k == key for k, _ in fields) > 1 for key in ("root", "kernel", "rootsubdir", "rootfstype")):
+		return None
+	p = dict(fields)
+	if "rootsubdir" in p or p.get("rootfstype", "ext4") != "ext4" or "kexec" in p:
+		return None
+	for slot in range(1, 5):
+		kernel, rootfs = "/dev/mmcblk1p%d" % (2 * slot), "/dev/mmcblk1p%d" % (2 * slot + 1)
+		if p.get("root") == rootfs and p.get("kernel", kernel) == kernel:
+			return kernel, rootfs
+	return None
 
 def diskOfPartition(name):
 	"""mmcblk0p10 -> mmcblk0, nvme0n1p2 -> nvme0n1, sda1 -> sda; a disk name is returned unchanged"""

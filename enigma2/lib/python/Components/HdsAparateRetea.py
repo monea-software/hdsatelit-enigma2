@@ -4,7 +4,7 @@
 #
 # HdsAparateRetea.py: utilitarul "Ce aparate sunt in retea" (din 0.4.4), aceeasi logica pe televizor
 # (Screens/HdsUnelteRetea.py, HdsAparateReteaScreen) si in interfata web (HdsWebControl/unelte_retea_web.py,
-# /aparate-retea).
+# /network-devices).
 #
 # NUMAI IN RETEAUA LOCALA, NIMIC IN AFARA EI. Cum se afla aparatele:
 #   1. reteaua: placa prin care iese receptorul (ruta implicita), adresa lui si masca retelei (/proc/net/route,

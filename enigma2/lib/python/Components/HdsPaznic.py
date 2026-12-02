@@ -24,7 +24,7 @@
 #      schimbate. Valorile implicite de aici sunt aceleasi cu cele din hds-watchdog.py (INTERFATA_IMPLICIT,
 #      ASTEPTARE_IMPLICITA_S, ASTEPTARI_PERMISE_S); testul test_paznic_sistem le compara.
 #   4. STAREA: paznicul scrie CALE_STARE la fiecare verificare; ecranul „Paznicul receptorului” (Screens/HdsPaznic.py)
-#      si pagina web /paznic (HdsWebControl/paznic_web.py) o citesc de aici, cu aceleasi texte.
+#      si pagina web /watchdog (HdsWebControl/paznic_web.py) o citesc de aici, cu aceleasi texte.
 #   5. REDAREA (nivelul 5 al paznicului: decodorul video care nu mai porneste din lipsa de memorie in
 #      nucleu): fiecare bataie scrie si ce reda interfata (redare=tv: un serviciu cu pista video, in afara standby-ului;
 #      radio, standby, nimic) si daca o inregistrare merge sau incepe in INREGISTRARE_CURAND_S secunde (inregistrare=1).
@@ -1463,8 +1463,8 @@ def iesireInceputa(cale=None, ceas=None, pid=None, cod="implicit", tema=None):
 # la repornirea receptorului) si nu mai sunt asteptate. Py_Finalize le trateaza apoi ca pe firele daemon (raman oprite
 # cand cer lacatul Python), iar restul iesirii merge ca inainte: functiile atexit (si golirea jurnalului interfetei),
 # golirea stdout, codul iesirii pus de enigma2. Nimic salvat nu se pierde: salvarile s-au facut inainte, in mytest.py si
-# in C++. Un fir tinut in functiile threading._register_atexit (concurrent.futures) sau alt blocaj din Py_Finalize ramane
-# la paza de 45 s.
+# in C++. Paza join-ului executorului acopera si _python_exit din functiile de iesire,
+# care ruleaza inainte de _thread_shutdown. Celelalte blocaje din Py_Finalize raman la paza de 45 s.
 ASTEPTARE_FIRE_S = 5.0          # cat mai asteapta iesirea firele non-daemon dupa salvari
 PAZA_IESIRE_S = 45              # IESIRE_CERUTA_S din hds-watchdog.py, socotita de la iesireInceputa
 MARJA_PAZA_S = 5                # asteptarea se termina cu atatea secunde inaintea pazei
@@ -1474,6 +1474,46 @@ CALE_CADERI = "/home/root/logs/hds-caderi.log"
 CALE_FIRE_IESIRE = "/tmp/hds-fire-iesire.semn"   # firele ultimului rand din hds-caderi.log (RAM: pana la repornire)
 MAX_RAND_FIRE = 600
 _pazaFire = [None]              # (ceasul monoton al instalarii, threading._thread_shutdown de dinainte)
+_pazaPoolLa = [None]
+
+
+def pazaAsteptariiPool():
+	"""Pastreaza functiile de iesire ale executorelor, dar margineste join-ul lor fara termen."""
+	vechi = threading.Thread.join
+	if getattr(vechi, "_hds_pool_iesire", False):
+		return
+
+	def join(fir, timeout=None):
+		# Numai firul care iese si numai hook-ul executorului. Join-urile salvarilor,
+		# cele cu termen si toate firele de lucru au contractul obisnuit.
+		if timeout is not None or _pazaFire[0] is None or threading.get_ident() != threading.main_thread().ident:
+			return vechi(fir, timeout)
+		try:
+			cadru = sys._getframe(1)
+			pool = cadru.f_globals.get("_threads_queues")
+			est = (cadru.f_code.co_name == "_python_exit" and cadru.f_globals.get("_shutdown") is True and
+				pool is not None and fir in pool)
+		except Exception:
+			est = False
+		if not est:
+			return vechi(fir, timeout)
+		acum = monotonic()
+		if _pazaPoolLa[0] is None:
+			_pazaPoolLa[0] = acum
+		limita = _pazaFire[0][0] + PAZA_IESIRE_S - MARJA_PAZA_S
+		if not alImaginii(fir):
+			limita = min(limita, _pazaPoolLa[0] + ASTEPTARE_FIRE_S)
+		ramase = asteaptaFirele([fir], max(0.0, limita - acum), _opkgOcupat)
+		if ramase:
+			try:
+				cheie, text = textFireRamase(ramase)
+				jurnalPaznic(text)
+				scrieRandCaderi(text, cheie)
+			except Exception:
+				pass
+		return None
+	join._hds_pool_iesire = True
+	threading.Thread.join = join
 
 
 def fireleCareTinIesirea(fire=None, eu=None):
@@ -1614,7 +1654,10 @@ def _asteaptaFireleLaIesire():
 	try:
 		pana_la_paza = PAZA_IESIRE_S - MARJA_PAZA_S - (monotonic() - inceput)
 		fire = fireleCareTinIesirea()
-		ramase = asteaptaFirele(fire, max(0.0, min(ASTEPTARE_FIRE_S, pana_la_paza)), _opkgOcupat) if fire else []
+		buget = ASTEPTARE_FIRE_S
+		if _pazaPoolLa[0] is not None:
+			buget = max(0.0, buget - (monotonic() - _pazaPoolLa[0]))
+		ramase = asteaptaFirele(fire, max(0.0, min(buget, pana_la_paza)), _opkgOcupat) if fire else []
 		ale_imaginii = [t for t in ramase if alImaginii(t)]
 		if ale_imaginii:
 			pana_la_paza = PAZA_IESIRE_S - MARJA_PAZA_S - (monotonic() - inceput)
@@ -1652,6 +1695,8 @@ def pazaFirelorLaIesire(modul=None, ceas=None):
 			return True
 		_pazaFire[0] = (monotonic() if ceas is None else ceas, vechi)
 		modul._thread_shutdown = _asteaptaFireleLaIesire
+		_pazaPoolLa[0] = None
+		pazaAsteptariiPool()
 		return True
 	except Exception as e:
 		_jurnal("firele la iesire: %r" % (e,))

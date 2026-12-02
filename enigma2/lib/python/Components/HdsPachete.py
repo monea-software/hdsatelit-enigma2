@@ -73,11 +73,20 @@ PREFIX = 'enigma2-plugin-'
 # cerere (programul Vu+ al cautarii oarbe, Components/HdsCautareOarba.InstalareVuplus). Intra in catalog (_toate: planInstalare
 # si cautarea lor dupa nume), dar nu in listele Extensiilor (se_arata cere prefixul). Pana in 0.7.6 catalogul tinea numai
 # enigma2-plugin-*, deci programul Vu+ nu se gasea niciodata: dupa descarcarea listei venea „nu e in lista de pe internet”.
-PACHETE_LA_CERERE = frozenset(('vuplus-blindscan-dvbs-utils',))
+PACHETE_APLICATII = frozenset(('hds-navigator', 'enigma2-hdsatelit-youtube'))
+PACHETE_LA_CERERE = frozenset(('vuplus-blindscan-dvbs-utils',)) | PACHETE_APLICATII
 
 def N_(text):
 	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire, cu _t."""
 	return text
+
+
+OWN_PACKAGE_TEXTS = {
+	'enigma2-plugin-extensions-ajpanel-unelte': (N_('AJPanel optional tools'), N_('Installs command-line tools for AJPanel. Install AJPanel itself separately; this package has no screen.')),
+	'enigma2-plugin-extensions-ipaudio-dependinte': (N_('IPAudioPro optional tools'), N_("Provides audio utilities and Python modules for a compatible IPAudioPro plugin. Install the author's plugin separately.")),
+	'enigma2-plugin-extensions-opkg-tools': (N_('GNU ar for IPK packages'), N_('Installs GNU ar from binutils for reading and creating IPK and DEB packages. This package has no screen.')),
+	'p7zip': (N_('7-Zip compatibility package'), N_('Provides 7za through 7-Zip for plugins that request p7zip. This package has no screen.')),
+}
 
 
 # categoriile, in ordinea filelor; eticheta si icoana (skinul: liste/ext_<icoana>_<88|160>.png, HdsExtensiiImage)
@@ -660,7 +669,7 @@ def _dependente(text):
 class Pachet(object):
 	__slots__ = ('nume', 'categorie', 'titlu', 'subtitlu', 'descriere', 'versiune', 'versiune_instalata',
 		'marime', 'marime_instalat', 'sursa', 'depinde', 'din_imagine', 'arhitectura', 'dosar_plugin', 'sectiune', 'fisier', 'arhiva',
-		'python2', 'dependinte_py2')
+		'python2', 'dependinte_py2', 'destinatie', 'versiune_plugin')
 
 	def __init__(self, nume):
 		self.nume = nume
@@ -670,6 +679,7 @@ class Pachet(object):
 		self.descriere = ''
 		self.versiune = ''              # cea mai noua versiune din surse ('' = nu e in nicio sursa)
 		self.versiune_instalata = ''    # '' = nu e instalat
+		self.destinatie = ''           # aplicatie pusa pe stick, altfel radacina
 		self.marime = 0
 		self.marime_instalat = 0
 		self.sursa = ''
@@ -677,6 +687,7 @@ class Pachet(object):
 		self.din_imagine = False
 		self.arhitectura = ''
 		self.dosar_plugin = ''
+		self.versiune_plugin = ''
 		self.sectiune = ''              # Section din lista sursei, cu litere mici
 		self.fisier = ''                # Filename din lista sursei (calea pachetului fata de adresa sursei)
 		self.arhiva = ''                # arhiva sursei de langa pachet (randul "Source archive:" din descriere)
@@ -699,13 +710,13 @@ class Pachet(object):
 	def actualizare(self):
 		# 0.7.4 (PY3): nici cand versiunea din surse cere pachete Python 2 (dependinte_py2): opkg nu o actualizeaza dupa nume, nici
 		# cu --force-depends (probat pe receptor); pachetul vechi instalat ramane cum e
-		return self.instalat and self.disponibil and not self.python2 and not self.dependinte_py2 and \
+		return not self.destinatie and self.instalat and self.disponibil and not self.python2 and not self.dependinte_py2 and \
 			compara_versiuni(self.versiune, self.versiune_instalata) > 0
 
 	@property
 	def se_poate_sterge(self):
 		# si cele venite cu imaginea (confirmarea spune asta si daca se mai pot pune la loc)
-		return self.instalat and nume_valid(self.nume)
+		return self.instalat and nume_valid(self.nume) and not I.pachetProtejat(self.nume)
 
 	@property
 	def se_poate_instala(self):
@@ -713,6 +724,8 @@ class Pachet(object):
 
 	def texte(self, rezumat, extins):
 		"""Titlul (scurt, pentru lista), randul de sub titlu si descrierea din detalii."""
+		if self.nume in OWN_PACKAGE_TEXTS:
+			rezumat, extins = [_t(text) for text in OWN_PACKAGE_TEXTS[self.nume]]
 		rezumat = _curat(rezumat, 120)
 		extins = _curat(extins, 600)
 		if rezumat and len(rezumat) <= 34:
@@ -921,6 +934,15 @@ def incarca(radacina='/'):
 				if n in toate:
 					toate[n].dosar_plugin = dosar
 
+	# Catalogul se citeste pe firul de lucru; desenarea TV/web foloseste numai valoarea capturata.
+	try:
+		from Components.HdsVersiunePlugin import diferita
+	except ImportError:
+		from HdsVersiunePlugin import diferita
+	for p in toate.values():
+		if p.versiune_instalata and p.dosar_plugin:
+			p.versiune_plugin = diferita(_cale(radacina, p.dosar_plugin), p.versiune_instalata)
+
 	# Unele pachete separa modulele interne ale unui plugin. Ele raman
 	# pentru dependente, dar nu sunt extensii de sine statatoare.
 	interne = set()
@@ -941,14 +963,29 @@ def incarca(radacina='/'):
 				parinte.startswith(r + '/') for r in fisiere):
 			interne.add(n)
 
+	# Aplicatiile NAV8 au o baza opkg proprie. Nu le reinstalam sau actualizam in radacina.
+	try:
+		from Components import HdsAplicatiiStick as S
+		if S.gasesteStick(radacina):
+			for n, versiune in S.instalate(radacina).items():
+				if n not in PACHETE_APLICATII or (n in toate and toate[n].instalat):
+					continue
+				p = toate.setdefault(n, Pachet(n))
+				p.versiune_instalata, p.destinatie = versiune, S.DEST
+	except ImportError:
+		pass
+	except OSError as e:
+		cat.erori.append('application storage: %s' % e)
+
 	# Manifestul ramane cel de la constructie, inclusiv dupa actualizarea unui pachet.
 	# Pastram datele complete pentru dependente; listele extensiilor arata numai ce pune omul.
 	din_imagine = I.pacheteImagine(radacina)
 	for n, p in toate.items():
 		p.din_imagine = n in din_imagine
 	cat._toate = toate
+	arata_imagine = getattr(I, 'arataPacheteImagine', lambda rad: False)(radacina)
 	cat.pachete = dict((n, p) for n, p in toate.items()
-		if se_arata(n) and not p.din_imagine and n not in interne and not (n.startswith(PREFIX_PROBA) and not p.instalat))
+		if n in PACHETE_APLICATII or (se_arata(n) and (not p.din_imagine or arata_imagine) and n not in interne and not (n.startswith(PREFIX_PROBA) and not p.instalat)))
 	return cat
 
 
@@ -1002,7 +1039,7 @@ def curata_nume_sursa(text):
 	return text.lstrip('-_.')[:32]
 
 
-def verifica_sursa(nume, adresa, existente=()):
+def verifica_sursa(nume, adresa, existente=(), noua=False):
 	"""None daca sursa se poate adauga, altfel motivul, pentru ecran. Opkg citeste fisierul pe cuvinte si randuri,
 	deci un nume sau o adresa cu spatii, ghilimele sau randuri noi ar putea adauga optiuni: nu trec de tipare."""
 	if not nume or not _NUME_SURSA.match(nume):
@@ -1011,6 +1048,13 @@ def verifica_sursa(nume, adresa, existente=()):
 		return _t('Există deja un feed cu numele „%s”.') % nume
 	if not adresa or len(adresa) > 300 or not _ADRESA_SURSA.match(adresa):
 		return _t('Adresa trebuie să înceapă cu http:// sau https:// și să nu aibă spații sau semne speciale.')
+	if noua:
+		try:
+			cale = urlsplit(adresa).path
+		except ValueError:
+			return _t('Adresa trebuie să înceapă cu http:// sau https:// și să nu aibă spații sau semne speciale.')
+		if re.search(r'/file-download/[0-9]+/*(?:Packages(?:\.gz)?)?/*$', cale, re.I):
+			return _t('Adresa feedului indică o descărcare de fișier. Este necesară adresa listei de pachete oferită de autor.')
 	return None
 
 
@@ -1738,6 +1782,48 @@ def _server_a_raspuns(t):
 	return 'lista'
 
 
+_RE_POSTINST = re.compile(r'(?:package ["\x27]([a-z0-9+.-]+)["\x27] postinst script|'
+	 r'opkg_configure: ([a-z0-9+.-]+)\.postinst) returned(?: status)? [1-9][0-9]*\b')
+_RE_CONFIGURARE = re.compile(r'(?:^|\s)configuring ([a-z0-9+.-]+?)\.?\s*$')
+
+
+def _motiv_configurare(linii):
+	"""Fiecare postinst cazut cu mesajele lui, inclusiv cand opkg aduna erorile la sfarsit."""
+	nume, sectiuni, activ = [], {}, None
+	for linie in linii:
+		mic = linie.lower()
+		m = _RE_CONFIGURARE.search(mic)
+		if m:
+			activ = m.group(1)
+			sectiuni.setdefault(activ, [])
+			continue
+		m = _RE_POSTINST.search(mic)
+		if m:
+			n = m.group(1) or m.group(2)
+			if n not in nume:
+				nume.append(n)
+		elif activ is not None:
+			sectiuni[activ].append(mic)
+	if not nume:
+		return ''
+	texte = []
+	for n in nume:
+		# Fara delimitari si cu un singur pachet, iesirea veche a lui opkg e neambigua.
+		context = '\n'.join(sectiuni.get(n, ())) if sectiuni else ('\n'.join(linii).lower() if len(nume) == 1 else '')
+		if 'install script not found' in context:
+			text = _t('Configurarea pachetului %s a eșuat: lipsește un script de instalare.')
+		elif 'unsupported version of python' in context:
+			text = _t('Configurarea pachetului %s a eșuat: instalatorul a raportat o problemă cu versiunea Python a imaginii.')
+		elif "can't stat" in context and 'no such file or directory' in context:
+			text = _t('Configurarea pachetului %s a eșuat: lipsește un fișier cerut de instalator.')
+		elif re.search(r'(?:wget|curl).*server returned error|http/[0-9.]+ [45][0-9]{2}\b', context):
+			text = _t('Configurarea pachetului %s a eșuat: serverul folosit de instalator a răspuns cu o eroare.')
+		else:
+			text = _t('Configurarea pachetului %s a eșuat. Detaliile sunt în jurnalul extensiilor.')
+		texte.append(text % n)
+	return '\n'.join(texte)
+
+
 def motiv_eroare(linii, implicit=N_('Operațiunea nu a reușit.'), ceas=True):
 	"""cel mai probabil motiv al unei erori opkg, spus simplu. ceas: si „ceasul e în urmă” (randul de stare al
 	ecranului); randurile jurnalului (linie_jurnal) nu il cer."""
@@ -1763,11 +1849,19 @@ def motiv_eroare(linii, implicit=N_('Operațiunea nu a reușit.'), ceas=True):
 		return _t('Fișierul descărcat este deteriorat. Încearcă din nou.')
 	server = _server_a_raspuns(t)
 	if server == 'lista':
+		adrese = _RE_SERVER_EROARE.findall(t)
+		if any(re.search(r'/file-download/[0-9]+/+/packages(?:\.gz)?$', a) for a in adrese):
+			return _t('Adresa feedului indică o descărcare de fișier. Este necesară adresa listei de pachete oferită de autor.')
 		if _RE_LISTA_DESCARCATA.search(t):
-			return _t('O listă de pachete lipsește de pe server. Celelalte s-au descărcat, deci internetul merge.')
-		return _t('Serverul nu are lista de pachete cerută. Internetul merge; încearcă din nou mai târziu.')
+			return _t('Serverul a răspuns cu o eroare la o listă de pachete. Celelalte liste s-au descărcat.')
+		return _t('Serverul a răspuns cu o eroare la lista de pachete. Accesul poate fi refuzat sau lista poate lipsi.')
 	if server == 'pachet':
-		return _t('Extensia nu se mai află în feed. Descarcă din nou lista (tasta albastră).')
+		return _t('Serverul a răspuns cu o eroare la descărcarea extensiei. Accesul poate fi refuzat sau fișierul poate lipsi.')
+	# Erorile descarcarii opkg raman prioritare. Un wget din postinst nu spune insa
+	# ca internetul receptorului e oprit: serverul instalatorului poate refuza cererea.
+	configurare = _motiv_configurare(linii)
+	if configurare and not _RE_RETEA.search(t) and 'failed to download' not in t:
+		return configurare
 	if 'failed to download' in t or 'wget' in t or 'curl' in t or 'download failed' in t or 'network is unreachable' in t \
 			or 'bad address' in t or 'could not resolve' in t or 'timed out' in t or 'connection refused' in t:
 		return _t('Nu s-a putut descărca. Verifică legătura la internet.')
@@ -1777,4 +1871,8 @@ def motiv_eroare(linii, implicit=N_('Operațiunea nu a reușit.'), ceas=True):
 		return _t('Fișierul extensiei nu se poate citi.')
 	if 'not installed' in t and 'remove' in t:
 		return _t('Extensia nu este instalată.')
+	if re.search(r'postinst(?: script)? returned(?: status)? [1-9][0-9]*\b', t):
+		if configurare:
+			return configurare
+		return _t('Configurarea unui pachet a eșuat. Detaliile sunt în jurnalul extensiilor.')
 	return _t(implicit)

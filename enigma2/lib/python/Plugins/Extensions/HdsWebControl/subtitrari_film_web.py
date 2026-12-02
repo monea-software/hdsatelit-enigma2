@@ -14,12 +14,12 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/subtitrari-film                              filmul, subtitrarile, intarzierea, codarea, fps-ul
-#   POST /api/subtitrari-film-alege?id=<fel-numar-tip-0>   o subtitrare (acelasi id ca in /piste), sau ?id=oprit
-#   POST /api/subtitrari-film-intarziere?ms=N              intarzierea in ms (-600000..600000), sau ?pas=+/-N
-#   POST /api/subtitrari-film-codare?cod=...[&numar=100]   codarea unui fisier text (implicit cel pornit)
-#   POST /api/subtitrari-film-fps?fps=...[&numar=100]      cadrele pe secunda ale unui fisier MicroDVD
-#   GET  /subtitrari-film                                  pagina
+#   GET  /api/subtitles-movie                              filmul, subtitrarile, intarzierea, codarea, fps-ul
+#   POST /api/subtitles-movie-select?id=<fel-numar-tip-0>   o subtitrare (acelasi id ca in /tracks), sau ?id=oprit
+#   POST /api/subtitles-movie-delay?ms=N              intarzierea in ms (-600000..600000), sau ?pas=+/-N
+#   POST /api/subtitles-movie-encoding?cod=...[&numar=100]   codarea unui fisier text (implicit cel pornit)
+#   POST /api/subtitles-movie-fps?fps=...[&numar=100]      cadrele pe secunda ale unui fisier MicroDVD
+#   GET  /subtitles-movie                                  pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 si sunt scurte; recitirea unui fisier cu alta codare se face
 # pe firul modulului, previzualizarea citeste numai inceputul fisierului (16 KB). Fisierul nu importa nimic din enigma2
@@ -60,7 +60,7 @@ def _l(L=None):
 
 
 def id_subtitrare(t):
-	"""Id-ul unei subtitrari in adresa: fel-numar-tip-0 (primele patru campuri ale tuplului, ca in /piste)."""
+	"""Id-ul unei subtitrari in adresa: fel-numar-tip-0 (primele patru campuri ale tuplului, ca in /tracks)."""
 	try:
 		return "-".join(["%d" % int(x) for x in t[:4]])
 	except Exception:
@@ -78,7 +78,7 @@ def _numeLimba(L, cod):
 
 
 def stare(F=None, L=None, sesiune=None):
-	"""GET /api/subtitrari-film: numai citire."""
+	"""GET /api/subtitles-movie: numai citire."""
 	F = _f(F)
 	L = _l(L)
 	st = F.stare(sesiune)
@@ -120,7 +120,7 @@ def _faraFilm(F, L, sesiune):
 
 
 def alege(argumente, F=None, L=None, sesiune=None):
-	"""POST /api/subtitrari-film-alege?id=...: o subtitrare din lista de acum, sau „oprit” (fara subtitrari); se tine
+	"""POST /api/subtitles-movie-select?id=...: o subtitrare din lista de acum, sau „oprit” (fara subtitrari); se tine
 	minte pe film, ca alegerea din tasta SUB."""
 	F = _f(F)
 	L = _l(L)
@@ -147,7 +147,7 @@ def _intreg(text):
 
 
 def intarziere(argumente, F=None, L=None, sesiune=None):
-	"""POST /api/subtitrari-film-intarziere?ms=N sau ?pas=N: se aplica pe loc si se tine minte pe film."""
+	"""POST /api/subtitles-movie-delay?ms=N sau ?pas=N: se aplica pe loc si se tine minte pe film."""
 	F = _f(F)
 	L = _l(L)
 	if not F.stare(sesiune)["film"]:
@@ -182,7 +182,7 @@ def _index(argumente, st):
 
 
 def codare(argumente, F=None, L=None, sesiune=None):
-	"""POST /api/subtitrari-film-codare?cod=...: recitirea fisierului text cu alta codare, plus primele trei replici."""
+	"""POST /api/subtitles-movie-encoding?cod=...: recitirea fisierului text cu alta codare, plus primele trei replici."""
 	F = _f(F)
 	L = _l(L)
 	st = F.stare(sesiune)
@@ -202,7 +202,7 @@ def codare(argumente, F=None, L=None, sesiune=None):
 
 
 def fps(argumente, F=None, L=None, sesiune=None):
-	"""POST /api/subtitrari-film-fps?fps=...: cadrele pe secunda ale unui fisier MicroDVD."""
+	"""POST /api/subtitles-movie-fps?fps=...: cadrele pe secunda ale unui fisier MicroDVD."""
 	F = _f(F)
 	L = _l(L)
 	st = F.stare(sesiune)
@@ -244,7 +244,7 @@ def rute(baza, resource, sesiune=None, F=None, L=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/subtitrari-film: numai citire."""
+		"""GET /api/subtitles-movie: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -278,24 +278,24 @@ def rute(baza, resource, sesiune=None, F=None, L=None):
 		lucru = staticmethod(fps)
 
 	class PaginaResource(resource.Resource):
-		"""GET /subtitrari-film: pagina „Subtitrările filmului”."""
+		"""GET /subtitles-movie: pagina „Subtitrările filmului”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"subtitrari-film": StareResource(),
-		b"subtitrari-film-alege": AlegeResource(),
-		b"subtitrari-film-intarziere": IntarziereResource(),
-		b"subtitrari-film-codare": CodareResource(),
-		b"subtitrari-film-fps": FpsResource(),
+		b"subtitles-movie": StareResource(),
+		b"subtitles-movie-select": AlegeResource(),
+		b"subtitles-movie-delay": IntarziereResource(),
+		b"subtitles-movie-encoding": CodareResource(),
+		b"subtitles-movie-fps": FpsResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /limbi si /piste."""
+	"""Aceeasi poarta ca /languages si /tracks."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -365,7 +365,7 @@ PAGINA = """<!DOCTYPE html>
 <p class="mesaj" id="incarcare">Se citește filmul de acum...</p>
 <div id="faraFilm" class="ascuns">
   <section class="card">
-    <p>Acum nu rulează un film din fișier (MKV, MP4, AVI). Subtitrările canalelor se aleg în pagina <a href="/piste">Sunet și subtitrări</a>.</p>
+    <p>Acum nu rulează un film din fișier (MKV, MP4, AVI). Subtitrările canalelor se aleg în pagina <a href="/tracks">Sunet și subtitrări</a>.</p>
   </section>
 </div>
 <div id="continut" class="ascuns">
@@ -409,7 +409,7 @@ PAGINA = """<!DOCTYPE html>
   </section>
   <section class="card ascuns" id="cardInternet">
     <h2>Subtitrări de pe internet</h2>
-    <p><a id="spreInternet" href="/descarcare-subtitrari">Caută subtitrări pe internet</a> pentru filmul acesta.</p>
+    <p><a id="spreInternet" href="/download-subtitles">Caută subtitrări pe internet</a> pentru filmul acesta.</p>
   </section>
   <p class="mesaj" id="mesaj"></p>
   <p class="nota">Pe televizor: tasta SUB în timpul filmului. Setările implicite sunt în __DRUM_MENIU__.</p>
@@ -468,7 +468,7 @@ function arata(d){
     st.appendChild(t); st.appendChild(det);
     var b = document.createElement("button"); b.type = "button";
     if(s.pornita){ b.textContent = "Pornită"; b.disabled = true; b.className = "pornita"; }
-    else { b.textContent = "Alege"; b.addEventListener("click", function(){ trimite("/api/subtitrari-film-alege", {id: s.id}); }); }
+    else { b.textContent = "Alege"; b.addEventListener("click", function(){ trimite("/api/subtitles-movie-select", {id: s.id}); }); }
     r.appendChild(st); r.appendChild(b); l.appendChild(r);
   });
   $("oprit").disabled = !!d.fara_subtitrari;
@@ -483,7 +483,7 @@ function arata(d){
   if(d.e_microdvd && document.activeElement !== $("fps")){ optiuni($("fps"), d.fps_alegeri, d.fps); }
 }
 function citeste(){
-  return cerere("/api/subtitrari-film").then(function(d){
+  return cerere("/api/subtitles-movie").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi filmul."; return; }
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
@@ -501,23 +501,23 @@ function trimite(cale, valori){
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 Array.prototype.forEach.call(document.querySelectorAll("button[data-pas]"), function(b){
-  b.addEventListener("click", function(){ trimite("/api/subtitrari-film-intarziere", {pas: b.getAttribute("data-pas")}); });
+  b.addEventListener("click", function(){ trimite("/api/subtitles-movie-delay", {pas: b.getAttribute("data-pas")}); });
 });
 Array.prototype.forEach.call(document.querySelectorAll("button[data-ms]"), function(b){
-  b.addEventListener("click", function(){ trimite("/api/subtitrari-film-intarziere", {ms: b.getAttribute("data-ms")}); });
+  b.addEventListener("click", function(){ trimite("/api/subtitles-movie-delay", {ms: b.getAttribute("data-ms")}); });
 });
 $("pune").addEventListener("click", function(){
   var v = parseFloat(($("secunde").value || "0").replace(",", "."));
   if(isNaN(v) || Math.abs(v) > 600){ mesaj("Scrie un număr de secunde între -600 și 600.", true); return; }
-  trimite("/api/subtitrari-film-intarziere", {ms: Math.round(v * 1000)});
+  trimite("/api/subtitles-movie-delay", {ms: Math.round(v * 1000)});
 });
-$("oprit").addEventListener("click", function(){ trimite("/api/subtitrari-film-alege", {id: "oprit"}); });
-$("codare").addEventListener("change", function(){ trimite("/api/subtitrari-film-codare", {cod: $("codare").value}); });
-$("fps").addEventListener("change", function(){ trimite("/api/subtitrari-film-fps", {fps: $("fps").value}); });
+$("oprit").addEventListener("click", function(){ trimite("/api/subtitles-movie-select", {id: "oprit"}); });
+$("codare").addEventListener("change", function(){ trimite("/api/subtitles-movie-encoding", {cod: $("codare").value}); });
+$("fps").addEventListener("change", function(){ trimite("/api/subtitles-movie-fps", {fps: $("fps").value}); });
 // pagina cautarii pe internet exista numai cu pachetul ei instalat: cardul apare doar cand ruta ei raspunde
-cerere("/api/descarcare-subtitrari").then(function(d){
+cerere("/api/download-subtitles").then(function(d){
   if(d && d.result){
-    $("spreInternet").href = adresa("/descarcare-subtitrari");
+    $("spreInternet").href = adresa("/download-subtitles");
     $("cardInternet").classList.remove("ascuns");
   }
 }).catch(function(){});
@@ -537,7 +537,7 @@ TEXTE_PAGINA = {
 		N_("Subtitrările filmului"),
 		N_("Se citește filmul de acum..."),
 		N_("Acum nu rulează un film din fișier (MKV, MP4, AVI). Subtitrările canalelor se aleg în pagina <a "
-			"href=\"/piste\">Sunet și subtitrări</a>."),
+			"href=\"/tracks\">Sunet și subtitrări</a>."),
 		N_("Filmul de acum"),
 		N_("Subtitrarea"),
 		N_("Fără subtitrări"),
@@ -550,7 +550,7 @@ TEXTE_PAGINA = {
 		N_("Cadre pe secundă"),
 		N_("Numai la fișierele MicroDVD (.sub cu cadre în loc de timp). Automat: din film sau din fișier."),
 		N_("Subtitrări de pe internet"),
-		N_("<a id=\"spreInternet\" href=\"/descarcare-subtitrari\">Caută subtitrări pe internet</a> pentru "
+		N_("<a id=\"spreInternet\" href=\"/download-subtitles\">Caută subtitrări pe internet</a> pentru "
 			"filmul acesta."),
 		N_("Pe televizor: tasta SUB în timpul filmului. Setările implicite sunt în __DRUM_MENIU__."),
 	),

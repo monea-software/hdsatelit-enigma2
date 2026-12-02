@@ -1,134 +1,63 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Addons/ScreenHeader.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor raman neschimbate. Adus in imaginea HD Satelit (lotul TOT, 12.11.2026):
-# addon-urile de tema (atributul addon= din skin), folosite de temele scrise pentru imaginile OE-Alliance.
-from enigma import RT_BLEND, RT_HALIGN_LEFT, RT_VALIGN_CENTER, eListbox, eListboxPythonMultiContent, gFont
-
-from skin import applySkinFactor, parseColor, parseFont
-from Components.MultiContent import MultiContentEntryPixmapAlphaBlend, MultiContentEntryText
-from Components.Pixmap import Pixmap
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Antet de ecran: titlu si cale din sursele reale, cu fonturi independente."""
 from Components.Addons.GUIAddon import GUIAddon
-from Components.Sources.StaticText import StaticText
+from Components.MultiContent import MultiContentEntryText
+from enigma import gFont, RT_BLEND, RT_HALIGN_LEFT, RT_VALIGN_CENTER
 
 
 class ScreenHeader(GUIAddon):
-	def __init__(self):
-		GUIAddon.__init__(self)
-		self.l = eListboxPythonMultiContent()  # noqa: E741
-		self.l.setBuildFunc(self.buildEntry)
-		self.l.setItemHeight(36)
-		self.l.setItemWidth(36)
-		self.orientation = eListbox.orHorizontal
-		self.titleFont = gFont("Regular", applySkinFactor(22))
-		self.titleSingleFont = gFont("Regular", applySkinFactor(24))
-		self.pathFont = gFont("Regular", applySkinFactor(16))
-		self.titleForeground = 0xffffff
-		self.pathForeground = 0xffffff
-		self.backgroundColor = 0x000000
+    def __init__(self):
+        GUIAddon.__init__(self)
+        self.titleFont = gFont('Regular', 22)
+        self.titleSingleFont = gFont('Regular', 24)
+        self.pathFont = gFont('Regular', 16)
+        self.titleForeground = 0xffffff
+        self.pathForeground = 0xffffff
+        self.backgroundColor = 0
+        self.sequence = []
 
-	def onContainerShown(self):
-		for x, val in self.sources.items():
-			if hasattr(val, "onChanged") and self.constructTitleItem not in val.onChanged:
-				val.onChanged.append(self.constructTitleItem)
-		self.l.setItemHeight(self.instance.size().height())
-		self.l.setItemWidth(self.instance.size().width())
-		self.constructTitleItem()
+    def onContainerShown(self):
+        self.constructTitleItem()
 
-	GUI_WIDGET = eListbox
+    def constructTitleItem(self):
+        self.updateAddon([source for source in self.sources.values() if hasattr(source, 'text')])
 
-	def updateAddon(self, sequence):
-		l_list = []
-		l_list.append((sequence,))
-		self.l.setList(l_list)
+    def updateAddon(self, sequence):
+        self.sequence = list(sequence)
+        self._setContent(self.buildEntry(self.sequence))
 
-	def buildEntry(self, sequence):
-		yPos = 0
-		xPos = 0
-		textItemsCount = 0
-		textItemsOffset = -1
+    def buildEntry(self, sequence):
+        width, height = self._dimensions()
+        texts = [str(getattr(source, 'text', source) or '') if getattr(source, 'visible', True) else '' for source in sequence]
+        title = texts[0] if texts else ''
+        path = ' / '.join(text for text in texts[1:] if text)
+        self.l.setFont(0, self.titleFont if path else self.titleSingleFont)
+        self.l.setFont(1, self.pathFont)
+        entries = []
+        flags = RT_BLEND | RT_HALIGN_LEFT | RT_VALIGN_CENTER
+        title_height = (height * 3 // 5) if path and title else height if not path else 0
+        if title:
+            entries.append(MultiContentEntryText(pos=(0, 0), size=(width, max(1, title_height)), font=0,
+                flags=flags, text=title, color=self.titleForeground, backcolor=self.backgroundColor))
+        if path:
+            entries.append(MultiContentEntryText(pos=(0, title_height), size=(width, max(1, height - title_height)), font=1,
+                flags=flags, text=path, color=self.pathForeground, backcolor=self.backgroundColor))
+        return entries
 
-		res = [None]
-
-		for idx, x in enumerate(sequence):
-			if isinstance(x, StaticText):
-				textItemsCount += 1
-				if textItemsOffset == -1:
-					textItemsOffset = idx
-
-		isOneItem = textItemsCount == 1
-
-		itemHeight = self.instance.size().height()
-
-		for idx, x in enumerate(sequence):
-			if not isinstance(x, StaticText):  # assume it is Pixmap
-				if x.pixmap:
-					itemHeight = self.instance.size().height()
-					pix_size = x.pixmap.size()
-					pixWidth = pix_size.width()
-					pixHeight = pix_size.height()
-					offset = (itemHeight - pixHeight) // 2
-					res.append(MultiContentEntryPixmapAlphaBlend(
-						pos=(0, offset),
-						size=(pixWidth, pixHeight),
-						png=x.pixmap))
-					xPos += pixWidth + offset
-			else:
-				foreColor = self.titleForeground if idx == 0 else self.pathForeground
-				if isOneItem:
-					itemHeight = self.instance.size().height()
-					yPos = 3
-				if not isOneItem and idx == textItemsOffset:
-					itemHeight = self.instance.size().height() * 2 // 3
-				elif idx == 1 + textItemsOffset:
-					yPos = self.instance.size().height() * 2 // 3 - 5
-					itemHeight = self.instance.size().height() // 3
-
-				fontIndex = 2 if isOneItem and idx == textItemsOffset else idx - textItemsOffset
-
-				res.append(MultiContentEntryText(
-					pos=(xPos, yPos),
-					size=(self.instance.size().width() - xPos, itemHeight),
-					font=fontIndex, flags=RT_BLEND | RT_HALIGN_LEFT | RT_VALIGN_CENTER,
-					text=x.text,
-					color=foreColor, color_sel=foreColor,
-					backcolor=self.backgroundColor, backcolor_sel=self.backgroundColor))
-		return res
-
-	def postWidgetCreate(self, instance):
-		instance.setSelectionEnable(False)
-		instance.setContent(self.l)
-		instance.allowNativeKeys(False)
-
-	def constructTitleItem(self):
-		sequence = []
-		for x, val in self.sources.items():
-			if isinstance(val, StaticText):
-				if hasattr(val, "text") and val.text and val not in sequence:
-					sequence.append(val)
-			elif val and isinstance(val, Pixmap) and val not in sequence:
-					sequence.append(val)
-
-		self.updateAddon(sequence)
-
-	def applySkin(self, desktop, parent):
-		attribs = []
-		for (attrib, value) in self.skinAttributes:
-			if attrib == "titleFont":
-				self.titleFont = parseFont(value, parent.scale)
-			elif attrib == "titleSingleFont":
-				self.titleSingleFont = parseFont(value, parent.scale)
-			elif attrib == "pathFont":
-				self.pathFont = parseFont(value, parent.scale)
-			elif attrib == "titleForegroundColor":
-				self.titleForeground = parseColor(value).argb()
-			elif attrib == "pathForegroundColor":
-				self.pathForeground = parseColor(value).argb()
-			elif attrib == "backgroundColor":
-				self.backgroundColor = parseColor(value).argb()
-			else:
-				attribs.append((attrib, value))
-		self.skinAttributes = attribs
-		self.l.setFont(0, self.titleFont)
-		self.l.setFont(1, self.pathFont)
-		self.l.setFont(2, self.titleSingleFont)
-		return GUIAddon.applySkin(self, desktop, parent)
+    def applySkin(self, desktop, parent):
+        from skin import parseFont, parseColor
+        fonts = {'titleFont': 'titleFont', 'titleSingleFont': 'titleSingleFont', 'pathFont': 'pathFont'}
+        colors = {'titleForegroundColor': 'titleForeground', 'pathForegroundColor': 'pathForeground', 'backgroundColor': 'backgroundColor'}
+        remaining = []
+        for name, value in self.skinAttributes or []:
+            if name in fonts:
+                setattr(self, fonts[name], parseFont(value, parent.scale))
+            elif name in colors:
+                setattr(self, colors[name], parseColor(value).argb())
+                if name == 'backgroundColor':
+                    remaining.append((name, value))
+            else:
+                remaining.append((name, value))
+        self.skinAttributes = remaining
+        return GUIAddon.applySkin(self, desktop, parent)

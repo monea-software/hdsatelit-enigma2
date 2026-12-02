@@ -26,29 +26,29 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/navigator                        starea, setarile cu alegerile, favoritele, unde ar ajunge textul
-#   POST /api/navigator-text                   text=... (in corp): in campul activ de pe televizor; fara ?token=
-#   POST /api/navigator-deschide               adresa=... (gol: pagina de pornire): navigatorul pe televizor
-#   POST /api/navigator-cam                    port=... (cand camul are mai multe): interfata web a camului pe televizor
-#   POST /api/navigator-inchide                inchide navigatorul de pe televizor
-#   POST /api/navigator-seteaza                pagina_pornire, marire, font_minim, desen, chenar (1|0), chenar_culoare,
+#   GET  /api/browser                        starea, setarile cu alegerile, favoritele, unde ar ajunge textul
+#   POST /api/browser-text                   text=... (in corp): in campul activ de pe televizor; fara ?token=
+#   POST /api/browser-open               adresa=... (gol: pagina de pornire): navigatorul pe televizor
+#   POST /api/browser-cam                    port=... (cand camul are mai multe): interfata web a camului pe televizor
+#   POST /api/browser-close                inchide navigatorul de pe televizor
+#   POST /api/browser-set                pagina_pornire, marire, font_minim, desen, chenar (1|0), chenar_culoare,
 #                                              chenar_forma, chenar_grosime, chenar_puls (1|0), chenar_viteza (oricare)
-#   POST /api/navigator-favorit-adauga         adresa, titlu
-#   POST /api/navigator-favorit-sterge         index
-#   POST /api/navigator-sterge-datele          confirmat=1
-#   POST /api/navigator-sterge-hbbtv           confirmat=1 (cu aplicatia HbbTV inchisa)
+#   POST /api/browser-favourite-add         adresa, titlu
+#   POST /api/browser-favourite-delete         index
+#   POST /api/browser-delete-data          confirmat=1
+#   POST /api/browser-delete-hbbtv           confirmat=1 (cu aplicatia HbbTV inchisa)
 #   (navigator-seteaza primeste si hbbtv=1|0, setarea principala HbbTV, hbbtv_semn=1|0, hbbtv_autostart=1|0 si
 #   hbbtv_clar=1|0;
-#   GET /api/navigator da in hbbtv.ultima motivul ultimei aplicatii HbbTV care nu s-a deschis, ca pe televizor:
+#   GET /api/browser da in hbbtv.ultima motivul ultimei aplicatii HbbTV care nu s-a deschis, ca pe televizor:
 #   Components/HdsHbbtvPornire.ultima)
-#   GET  /navigator                            pagina
+#   GET  /browser                            pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; nimic nu asteapta (fisierul favoritelor e mic).
 
-SETARI = ("pagina_pornire", "marire", "font_minim", "desen", "agent_tv", "chenar", "chenar_culoare", "chenar_forma", "chenar_grosime",
-	"chenar_puls", "chenar_viteza")
+SETARI = ("pagina_pornire", "marire", "font_minim", "desen", "agent_tv", "opreste_iptv", "chenar", "chenar_culoare", "chenar_forma", "chenar_grosime",
+	"chenar_puls", "chenar_viteza", "cache_disc", "spatial_ecran", "bara_fara_animatie", "hbbtv_cadre_reduse")
 ALEGERI = ("marire", "font_minim", "desen", "agent_tv", "chenar_culoare", "chenar_forma", "chenar_grosime", "chenar_viteza")
-DA_NU = ("chenar", "chenar_puls")
+DA_NU = ("chenar", "chenar_puls", "opreste_iptv", "cache_disc", "spatial_ecran", "bara_fara_animatie", "hbbtv_cadre_reduse")
 CHENAR = ("chenar", "chenar_culoare", "chenar_forma", "chenar_grosime", "chenar_puls", "chenar_viteza")
 # randurile care se vad numai cand alte setari au o anumita valoare (ca pe televizor, setari.randuriChenar)
 DEPINDE = {
@@ -150,7 +150,7 @@ def _alegeri(element):
 
 
 def stare(N=None, sesiune=None):
-	"""Pentru GET /api/navigator. Fara adrese de pagini si fara texte din pagini."""
+	"""Pentru GET /api/browser. Fara adrese de pagini si fara texte din pagini."""
 	N = _n(N)
 	c = N.S.initConfig()
 	nav = N.L.activ()
@@ -174,6 +174,7 @@ def stare(N=None, sesiune=None):
 		"instalat": bool(N.instalat()),
 		"navigator": st,
 		"text_stare": _t(TEXTE_STARE.get(st["stare"], "")),
+		"text_acces_site": N.L.textAccesSite(st.get("acces_site")) if hasattr(N.L, "textAccesSite") else "",
 		"text_camp": _t(TEXTE_CAMP.get(st.get("camp"), TEXTE_CAMP["niciunul"])),
 		"tinta": {"fel": fel, "parola": bool(parola), "text": _t(TEXTE_TINTA.get(fel, TEXTE_TINTA[None]))},
 		"ordine": list(SETARI),
@@ -185,6 +186,8 @@ def stare(N=None, sesiune=None):
 			"descriere": _t(N.S.DESCRIERI["hbbtv_semn"])},
 			"autostart": {"eticheta": _t(N.S.ETICHETE["hbbtv_autostart"]), "valoare": bool(c.hbbtv_autostart.value),
 			"descriere": _t(N.S.DESCRIERI["hbbtv_autostart"])},
+			"virtual": {"eticheta": _t(N.S.ETICHETE["hbbtv_virtual"]), "valoare": bool(c.hbbtv_virtual.value),
+			"descriere": _t(N.S.DESCRIERI["hbbtv_virtual"])},
 			"clar": {"eticheta": _t(N.S.ETICHETE["hbbtv_clar"]), "valoare": bool(c.hbbtv_clar.value),
 			"descriere": _t(N.S.DESCRIERI["hbbtv_clar"])},
 			"ultima": _ultimaHbbtv(N)},
@@ -221,7 +224,7 @@ def _cuStare(rez, N, sesiune):
 
 
 def trimiteText(argumente, N=None, sesiune=None):
-	"""POST /api/navigator-text: textul numai in corp; raspunsul nu il repeta."""
+	"""POST /api/browser-text: textul numai in corp; raspunsul nu il repeta."""
 	N = _n(N)
 	text = argumente.get("text", "")
 	if not text:
@@ -242,7 +245,7 @@ def trimiteText(argumente, N=None, sesiune=None):
 
 
 def deschide(argumente, N=None, sesiune=None):
-	"""POST /api/navigator-deschide: adresa pe televizor; cu navigatorul deschis, pagina se schimba in el."""
+	"""POST /api/browser-open: adresa pe televizor; cu navigatorul deschis, pagina se schimba in el."""
 	N = _n(N)
 	if sesiune is None:
 		return _cuStare({"result": False, "message": _t("Interfața web nu are încă legătura cu televizorul. Încearcă peste câteva secunde.")}, N, sesiune)
@@ -263,7 +266,7 @@ def deschide(argumente, N=None, sesiune=None):
 
 
 def deschideCam(argumente, N=None, sesiune=None):
-	"""POST /api/navigator-cam: acelasi lucru ca butonul Albastru din ecranul camului."""
+	"""POST /api/browser-cam: acelasi lucru ca butonul Albastru din ecranul camului."""
 	N = _n(N)
 	if sesiune is None:
 		return _cuStare({"result": False, "message": _t("Interfața web nu are încă legătura cu televizorul. Încearcă peste câteva secunde.")}, N, sesiune)
@@ -292,11 +295,11 @@ def _valoareAleasa(element, text):
 
 
 def seteaza(argumente, N=None, sesiune=None, configfile=None):
-	"""POST /api/navigator-seteaza: toate valorile primite trebuie sa fie bune, altfel nu se schimba nimic."""
+	"""POST /api/browser-set: toate valorile primite trebuie sa fie bune, altfel nu se schimba nimic."""
 	N = _n(N)
 	c = N.S.initConfig()
 	noi = {}
-	for nume in ("hbbtv", "hbbtv_semn", "hbbtv_autostart", "hbbtv_clar") + DA_NU:
+	for nume in ("hbbtv", "hbbtv_semn", "hbbtv_autostart", "hbbtv_virtual", "hbbtv_clar") + DA_NU:
 		if nume not in argumente:
 			continue
 		if argumente[nume] not in ("0", "1"):
@@ -325,7 +328,7 @@ def seteaza(argumente, N=None, sesiune=None, configfile=None):
 	if configfile is None:
 		from Components.config import configfile
 	configfile.save()
-	if schimbate & set(("hbbtv", "hbbtv_autostart")):
+	if schimbate & set(("hbbtv", "hbbtv_autostart", "hbbtv_virtual")):
 		try:
 			# HbbTV si pornirea automata se aplica pe loc pe televizor (Components/HdsHbbtvPornire.setari_salvate)
 			from Components import HdsHbbtvPornire
@@ -375,7 +378,7 @@ def stergeDatele(argumente, N=None, sesiune=None):
 
 
 def stergeHbbtv(argumente, N=None, sesiune=None):
-	"""POST /api/navigator-sterge-hbbtv: datele aplicatiilor HbbTV (ca pe televizor, Setari navigator web)."""
+	"""POST /api/browser-delete-hbbtv: datele aplicatiilor HbbTV (ca pe televizor, Setari navigator web)."""
 	N = _n(N)
 	if argumente.get("confirmat") != "1":
 		return _cuStare({"result": False, "message": _t("Se cere confirmarea (confirmat=1).")}, N, sesiune)
@@ -390,7 +393,7 @@ def stergeHbbtv(argumente, N=None, sesiune=None):
 
 
 def argumente(request, permise=SETARI + ("adresa", "titlu", "index", "confirmat", "port", "hbbtv", "hbbtv_semn",
-		"hbbtv_autostart", "hbbtv_clar"),
+		"hbbtv_autostart", "hbbtv_virtual", "hbbtv_clar"),
 		maxim=MAX_VALOARE):
 	"""Argumentele cererii (adresa sau corpul formularului), fara token; numai cheile cunoscute."""
 	rez = {}
@@ -423,7 +426,7 @@ def rute(baza, resource, sesiune=None, N=None):
 			return None
 
 	class StareResource(baza):
-		"""GET /api/navigator: numai citire."""
+		"""GET /api/browser: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -432,7 +435,7 @@ def rute(baza, resource, sesiune=None, N=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class TextResource(baza):
-		"""POST /api/navigator-text: numai dintr-un browser, nu cu cheia pentru scripturi; textul nu apare in nicio eroare."""
+		"""POST /api/browser-text: numai dintr-un browser, nu cu cheia pentru scripturi; textul nu apare in nicio eroare."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -484,29 +487,29 @@ def rute(baza, resource, sesiune=None, N=None):
 		lucru = staticmethod(stergeHbbtv)
 
 	class PaginaResource(resource.Resource):
-		"""GET /navigator: pagina „Navigator web”."""
+		"""GET /browser: pagina „Navigator web”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"navigator": StareResource(),
-		b"navigator-text": TextResource(),
-		b"navigator-deschide": DeschideResource(),
-		b"navigator-cam": CamResource(),
-		b"navigator-inchide": InchideResource(),
-		b"navigator-seteaza": SeteazaResource(),
-		b"navigator-favorit-adauga": FavoritAdaugaResource(),
-		b"navigator-favorit-sterge": FavoritStergeResource(),
-		b"navigator-sterge-datele": StergeDateleResource(),
-		b"navigator-sterge-hbbtv": StergeHbbtvResource(),
+		b"browser": StareResource(),
+		b"browser-text": TextResource(),
+		b"browser-open": DeschideResource(),
+		b"browser-cam": CamResource(),
+		b"browser-close": InchideResource(),
+		b"browser-set": SeteazaResource(),
+		b"browser-favourite-add": FavoritAdaugaResource(),
+		b"browser-favourite-delete": FavoritStergeResource(),
+		b"browser-delete-data": StergeDateleResource(),
+		b"browser-delete-hbbtv": StergeHbbtvResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /procesor si /limbi."""
+	"""Aceeasi poarta ca /cpu si /languages."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -714,6 +717,10 @@ PAGINA = """<!DOCTYPE html>
       <div><label for="hbbtvAutostart" id="hbbtvAutostartEticheta"></label><p class="nota" id="hbbtvAutostartDescriere"></p></div>
       <select id="hbbtvAutostart"></select>
     </div>
+    <div class="rand" id="randHbbtvVirtual">
+      <div><label for="hbbtvVirtual" id="hbbtvVirtualEticheta"></label><p class="nota" id="hbbtvVirtualDescriere"></p></div>
+      <select id="hbbtvVirtual"></select>
+    </div>
     <div class="rand" id="randHbbtvClar">
       <div><label for="hbbtvClar" id="hbbtvClarEticheta"></label><p class="nota" id="hbbtvClarDescriere"></p></div>
       <select id="hbbtvClar"></select>
@@ -799,7 +806,7 @@ function arataFavorite(d){
     var d2 = document.createElement("button"); d2.type = "button"; d2.textContent = TXT.scoate;
     d2.addEventListener("click", function(){
       var q = new URLSearchParams(); q.set("index", String(i));
-      cerere("/api/navigator-favorit-sterge", "POST", q).then(function(d){ mesaj("mesajFav", d.message, !d.result); arata(d); })
+      cerere("/api/browser-favourite-delete", "POST", q).then(function(d){ mesaj("mesajFav", d.message, !d.result); arata(d); })
         .catch(function(){ mesaj("mesajFav", TXT.nu_raspunde, true); });
     });
     r.appendChild(t); r.appendChild(d1); r.appendChild(d2); f.appendChild(r);
@@ -812,6 +819,7 @@ function arata(d){
   var n = d.navigator;
   $("stareTv").textContent = d.text_stare || "";
   var det = [];
+  if(d.text_acces_site){ det.push(d.text_acces_site); }
   if(n.stare !== "oprit"){
     if(n.desen){ det.push(TXT.desen.replace("%s", n.desen)); }
     if(n.marire){ det.push(TXT.marire.replace("%s", n.marire)); }
@@ -830,6 +838,7 @@ function arataHbbtv(d){
   [["pornit", "hbbtvPornit", "hbbtvPornitEticheta", "hbbtvPornitDescriere"],
    ["semn", "hbbtvSemn", "hbbtvEticheta", "hbbtvDescriere"],
    ["autostart", "hbbtvAutostart", "hbbtvAutostartEticheta", "hbbtvAutostartDescriere"],
+   ["virtual", "hbbtvVirtual", "hbbtvVirtualEticheta", "hbbtvVirtualDescriere"],
    ["clar", "hbbtvClar", "hbbtvClarEticheta", "hbbtvClarDescriere"]].forEach(function(r){
     var h = d.hbbtv && d.hbbtv[r[0]], s = $(r[1]);
     if(!h || document.activeElement === s){ return; }
@@ -850,11 +859,12 @@ function potrivesteHbbtv(){
   var oprit = $("hbbtvPornit").value === "0";
   $("randHbbtvSemn").classList.toggle("ascuns", oprit);
   $("randHbbtvAutostart").classList.toggle("ascuns", oprit);
+  $("randHbbtvVirtual").classList.toggle("ascuns", oprit);
   $("randHbbtvClar").classList.toggle("ascuns", oprit);
 }
 $("hbbtvPornit").addEventListener("change", potrivesteHbbtv);
 function citeste(){
-  return cerere("/api/navigator").then(function(d){
+  return cerere("/api/browser").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || TXT.necitit; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -863,7 +873,7 @@ function citeste(){
 function deschide(adr, idMesaj){
   var q = new URLSearchParams(); q.set("adresa", adr || "");
   mesaj(idMesaj, TXT.se_trimite);
-  cerere("/api/navigator-deschide", "POST", q).then(function(d){ mesaj(idMesaj, d.message, !d.result); arata(d); })
+  cerere("/api/browser-open", "POST", q).then(function(d){ mesaj(idMesaj, d.message, !d.result); arata(d); })
     .catch(function(){ mesaj(idMesaj, TXT.nu_raspunde, true); });
 }
 function simplu(cale, idMesaj){
@@ -876,7 +886,7 @@ $("trimite").addEventListener("click", function(){
   if(!t){ return; }
   var q = new URLSearchParams(); q.set("text", t);
   mesaj("mesajText", TXT.se_trimite);
-  cerere("/api/navigator-text", "POST", q).then(function(d){
+  cerere("/api/browser-text", "POST", q).then(function(d){
     mesaj("mesajText", d.message, !d.result);
     if(d.result){ $("text").value = ""; }
     arata(d);
@@ -884,13 +894,13 @@ $("trimite").addEventListener("click", function(){
 });
 $("deschide").addEventListener("click", function(){ if($("adresa").value){ deschide($("adresa").value, "mesajAdresa"); } });
 $("acasa").addEventListener("click", function(){ deschide("", "mesajTv"); });
-$("cam").addEventListener("click", function(){ simplu("/api/navigator-cam", "mesajTv"); });
-$("inchide").addEventListener("click", function(){ simplu("/api/navigator-inchide", "mesajTv"); });
+$("cam").addEventListener("click", function(){ simplu("/api/browser-cam", "mesajTv"); });
+$("inchide").addEventListener("click", function(){ simplu("/api/browser-close", "mesajTv"); });
 $("salveaza").addEventListener("click", function(){
   var q = new URLSearchParams();
   Array.prototype.forEach.call($("setari").querySelectorAll("select,input"), function(c){ q.set(c.dataset.nume, c.value); });
   mesaj("mesajSetari", TXT.se_salveaza);
-  cerere("/api/navigator-seteaza", "POST", q).then(function(d){
+  cerere("/api/browser-set", "POST", q).then(function(d){
     mesaj("mesajSetari", d.message, !d.result);
     if(document.activeElement){ document.activeElement.blur(); }
     arata(d);
@@ -898,7 +908,7 @@ $("salveaza").addEventListener("click", function(){
 });
 $("adauga").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("adresa", $("favAdresa").value); q.set("titlu", $("favTitlu").value);
-  cerere("/api/navigator-favorit-adauga", "POST", q).then(function(d){
+  cerere("/api/browser-favourite-add", "POST", q).then(function(d){
     mesaj("mesajFav", d.message, !d.result);
     if(d.result){ $("favAdresa").value = ""; $("favTitlu").value = ""; }
     arata(d);
@@ -908,9 +918,10 @@ $("hbbtvSalveaza").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("hbbtv_semn", $("hbbtvSemn").value);
   if($("hbbtvPornit").options.length){ q.set("hbbtv", $("hbbtvPornit").value); }
   if($("hbbtvAutostart").options.length){ q.set("hbbtv_autostart", $("hbbtvAutostart").value); }
+  if($("hbbtvVirtual").options.length){ q.set("hbbtv_virtual", $("hbbtvVirtual").value); }
   if($("hbbtvClar").options.length){ q.set("hbbtv_clar", $("hbbtvClar").value); }
   mesaj("mesajHbbtv", TXT.se_salveaza);
-  cerere("/api/navigator-seteaza", "POST", q).then(function(d){
+  cerere("/api/browser-set", "POST", q).then(function(d){
     mesaj("mesajHbbtv", d.message, !d.result);
     if(document.activeElement){ document.activeElement.blur(); }
     arata(d);
@@ -919,13 +930,13 @@ $("hbbtvSalveaza").addEventListener("click", function(){
 $("stergeHbbtv").addEventListener("click", function(){
   if(!confirm(TXT.confirma_hbbtv)){ return; }
   var q = new URLSearchParams(); q.set("confirmat", "1");
-  cerere("/api/navigator-sterge-hbbtv", "POST", q).then(function(d){ mesaj("mesajHbbtv", d.message, !d.result); arata(d); })
+  cerere("/api/browser-delete-hbbtv", "POST", q).then(function(d){ mesaj("mesajHbbtv", d.message, !d.result); arata(d); })
     .catch(function(){ mesaj("mesajHbbtv", TXT.nu_raspunde, true); });
 });
 $("stergeDate").addEventListener("click", function(){
   if(!confirm(TXT.confirma_sterge)){ return; }
   var q = new URLSearchParams(); q.set("confirmat", "1");
-  cerere("/api/navigator-sterge-datele", "POST", q).then(function(d){ mesaj("mesajDate", d.message, !d.result); arata(d); })
+  cerere("/api/browser-delete-data", "POST", q).then(function(d){ mesaj("mesajDate", d.message, !d.result); arata(d); })
     .catch(function(){ mesaj("mesajDate", TXT.nu_raspunde, true); });
 });
 citeste();

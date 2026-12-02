@@ -126,7 +126,7 @@ class HdsAdaugaFeed(Screen):
 
 	def adauga(self):
 		nume, adresa = self.valori
-		motiv = P.verifica_sursa(nume, adresa, self.existente)
+		motiv = P.verifica_sursa(nume, adresa, self.existente, noua=True)
 		if motiv:
 			self["eroare"].setText(motiv)
 			self._arata()

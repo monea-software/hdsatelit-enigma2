@@ -19,16 +19,16 @@
 # PIN-ul e pus (pin_setari_setat / pin_canale_setat).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/control-parental              starea: fara bilet, cand e cerut, numai ca e protejat si incercarile
-#   POST /api/control-parental-pin          pin=NNNN -> biletul
-#   POST /api/control-parental-seteaza      una din configured, setuppinactive, servicepinactive (0|1), type,
+#   GET  /api/parental-control              starea: fara bilet, cand e cerut, numai ca e protejat si incercarile
+#   POST /api/parental-control-pin          pin=NNNN -> biletul
+#   POST /api/parental-control-set      una din configured, setuppinactive, servicepinactive (0|1), type,
 #                                           storeservicepin, storeservicepincancel; pin_nou=&pin_nou2= cand se porneste
 #                                           o protectie fara PIN (ca la iesirea din ecran)
-#   POST /api/control-parental-pin-nou      fel=setari|canale, pin_vechi= (cand exista unul), pin_nou=, pin_nou2=
-#   GET  /api/control-parental-liste        fel=canale[&litera=a] | fel=buchete
-#   POST /api/control-parental-blocheaza    fel=canale|buchete, ref=<referinta>, blocat=0|1
-#   POST /api/control-parental-reincarca    Reload Black-/Whitelists
-#   GET  /control-parental                  pagina
+#   POST /api/parental-control-pin-new      fel=setari|canale, pin_vechi= (cand exista unul), pin_nou=, pin_nou2=
+#   GET  /api/parental-control-lists        fel=canale[&litera=a] | fel=buchete
+#   POST /api/parental-control-block    fel=canale|buchete, ref=<referinta>, blocat=0|1
+#   POST /api/parental-control-reload    Reload Black-/Whitelists
+#   GET  /parental-control                  pagina
 #
 # FIRUL: totul pe firul enigma2, scurt; listele de canale se citesc ca in editorul de pe televizor (o lista a
 # serviciilor TV). Fisierul nu importa nimic din enigma2 la incarcare.
@@ -142,7 +142,7 @@ def _alegeri(el):
 
 
 def stare(c, deblocat=True, acum=None, H=None):
-	"""GET /api/control-parental. Fara bilet, cand ecranul cere PIN-ul: numai ca e protejat si incercarile."""
+	"""GET /api/parental-control. Fara bilet, cand ecranul cere PIN-ul: numai ca e protejat si incercarile."""
 	H = _h(H)
 	acum = time.time() if acum is None else acum
 	rez = {"result": True, "protejat": H.protejat(c), "deblocat": bool(deblocat or not H.protejat(c))}
@@ -169,7 +169,7 @@ def _mesajAsteptare(secunde):
 
 
 def intraCuPin(arg, din_adresa, c, cine, acum=None, H=None):
-	"""POST /api/control-parental-pin: PIN-ul setarilor, ca la deschiderea ecranului pe televizor."""
+	"""POST /api/parental-control-pin: PIN-ul setarilor, ca la deschiderea ecranului pe televizor."""
 	H = _h(H)
 	acum = time.time() if acum is None else acum
 	if not H.protejat(c):
@@ -201,7 +201,7 @@ def intraCuPin(arg, din_adresa, c, cine, acum=None, H=None):
 
 
 def seteaza(arg, din_adresa, c, cine, configfile=None, acum=None, H=None):
-	"""POST /api/control-parental-seteaza: o singura setare pe cerere, numai pe un rand care se vede pe televizor."""
+	"""POST /api/parental-control-set: o singura setare pe cerere, numai pe un rand care se vede pe televizor."""
 	H = _h(H)
 	acum = time.time() if acum is None else acum
 	chei = [k for k in H.SETARI if k in arg]
@@ -250,7 +250,7 @@ def seteaza(arg, din_adresa, c, cine, configfile=None, acum=None, H=None):
 
 
 def pinNou(arg, din_adresa, c, configfile=None, acum=None, H=None):
-	"""POST /api/control-parental-pin-nou: ca Change setup PIN / Change service PIN."""
+	"""POST /api/parental-control-pin-new: ca Change setup PIN / Change service PIN."""
 	H = _h(H)
 	acum = time.time() if acum is None else acum
 	fel = arg.get("fel", "")
@@ -299,7 +299,7 @@ def _intrari(H, pc, lista):
 
 
 def liste(arg, c, pc=None, H=None, canale=None, buchete=None):
-	"""GET /api/control-parental-liste: canalele pe litere (ca editorul de pe televizor) sau buchetele."""
+	"""GET /api/parental-control-lists: canalele pe litere (ca editorul de pe televizor) sau buchetele."""
 	H = _h(H)
 	pc = _pc(pc)
 	fel = arg.get("fel", "")
@@ -325,7 +325,7 @@ def liste(arg, c, pc=None, H=None, canale=None, buchete=None):
 
 
 def blocheaza(arg, c, pc=None, H=None, canale=None, buchete=None):
-	"""POST /api/control-parental-blocheaza: un canal sau un buchet din lista, protejat sau nu (ca OK in editor)."""
+	"""POST /api/parental-control-block: un canal sau un buchet din lista, protejat sau nu (ca OK in editor)."""
 	H = _h(H)
 	pc = _pc(pc)
 	fel = arg.get("fel", "")
@@ -345,7 +345,7 @@ def blocheaza(arg, c, pc=None, H=None, canale=None, buchete=None):
 
 
 def reincarca(c, pc=None, H=None):
-	"""POST /api/control-parental-reincarca: Reload Black-/Whitelists."""
+	"""POST /api/parental-control-reload: Reload Black-/Whitelists."""
 	H = _h(H)
 	if "reincarca" not in H.randuri(c):
 		return {"result": False, "message": _t("Rândul acesta nu se vede acum pe televizor.")}
@@ -425,13 +425,13 @@ def rute(baza, resource, config=None, pc=None, H=None, configfile=None, canale=N
 		return reincarca(c, pc, H)
 
 	api = {
-		b"control-parental": _resursa(f_stare, False, False),
-		b"control-parental-pin": _resursa(f_pin, True, False),
-		b"control-parental-seteaza": _resursa(f_seteaza, True),
-		b"control-parental-pin-nou": _resursa(f_pin_nou, True),
-		b"control-parental-liste": _resursa(f_liste, False),
-		b"control-parental-blocheaza": _resursa(f_blocheaza, True),
-		b"control-parental-reincarca": _resursa(f_reincarca, True),
+		b"parental-control": _resursa(f_stare, False, False),
+		b"parental-control-pin": _resursa(f_pin, True, False),
+		b"parental-control-set": _resursa(f_seteaza, True),
+		b"parental-control-pin-new": _resursa(f_pin_nou, True),
+		b"parental-control-lists": _resursa(f_liste, False),
+		b"parental-control-block": _resursa(f_blocheaza, True),
+		b"parental-control-reload": _resursa(f_reincarca, True),
 	}
 
 	class Pagina(resource.Resource):
@@ -440,7 +440,7 @@ def rute(baza, resource, config=None, pc=None, H=None, configfile=None, canale=N
 		def render_GET(self, request):
 			return _M().pagina(request, pagina_text)
 
-	return api, {b"control-parental": Pagina()}
+	return api, {b"parental-control": Pagina()}
 
 
 def pagina_text(stil, config_pagina):
@@ -581,7 +581,7 @@ function raspuns(d){
   return d;
 }
 function citeste(){
-  return cerereP("/api/control-parental").then(function(d){
+  return cerereP("/api/parental-control").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi setările."; return; }
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
@@ -593,13 +593,13 @@ function trimite(cale, q){
 $("deschide").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("pin", $("pin").value);
   $("pin").value = "";
-  cerereP("/api/control-parental-pin", "POST", q).then(function(d){ mesaj(d.message, !d.result); arata(d); }).catch(nimicNuRaspunde);
+  cerereP("/api/parental-control-pin", "POST", q).then(function(d){ mesaj(d.message, !d.result); arata(d); }).catch(nimicNuRaspunde);
 });
 $("pin").addEventListener("keydown", function(e){ if(e.key === "Enter"){ $("deschide").click(); } });
 ["configured", "setuppinactive", "servicepinactive", "type", "storeservicepin", "storeservicepincancel"].forEach(function(k){
   $(k).addEventListener("change", function(){
     var q = new URLSearchParams(); q.set(k, $(k).value);
-    trimite("/api/control-parental-seteaza", q).then(function(d){
+    trimite("/api/parental-control-set", q).then(function(d){
       if(d && d.cere_pin){ LIPSA = k; $("pinLipsa").classList.remove("ascuns"); $("lipsaNou").focus(); }
     });
   });
@@ -607,7 +607,7 @@ $("pin").addEventListener("keydown", function(e){ if(e.key === "Enter"){ $("desc
 $("lipsaPune").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set(LIPSA, "1"); q.set("pin_nou", $("lipsaNou").value); q.set("pin_nou2", $("lipsaNou2").value);
   $("lipsaNou").value = ""; $("lipsaNou2").value = "";
-  trimite("/api/control-parental-seteaza", q).then(function(d){ if(d && d.result){ $("pinLipsa").classList.add("ascuns"); } });
+  trimite("/api/parental-control-set", q).then(function(d){ if(d && d.result){ $("pinLipsa").classList.add("ascuns"); } });
 });
 $("lipsaRenunta").addEventListener("click", function(){ $("pinLipsa").classList.add("ascuns"); $("lipsaNou").value = ""; $("lipsaNou2").value = ""; mesaj("Nu s-a făcut nimic."); });
 function formPin(fel){
@@ -626,7 +626,7 @@ $("pinSalveaza").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("fel", PIN_FEL);
   q.set("pin_vechi", $("pinVechi").value); q.set("pin_nou", $("pinNou").value); q.set("pin_nou2", $("pinNou2").value);
   golesteFormPin();
-  trimite("/api/control-parental-pin-nou", q).then(function(d){ if(d && d.result){ $("formPin").classList.add("ascuns"); } });
+  trimite("/api/parental-control-pin-new", q).then(function(d){ if(d && d.result){ $("formPin").classList.add("ascuns"); } });
 });
 function arataLista(d){
   if(!d.result){ mesaj(d.message, true); if(d.protejat !== undefined){ arata(d); } return; }
@@ -647,7 +647,7 @@ function arataLista(d){
     semn(x);
     k.addEventListener("change", function(){
       var q = new URLSearchParams(); q.set("fel", LISTA); q.set("ref", x.ref); q.set("blocat", k.checked ? "1" : "0");
-      cerereP("/api/control-parental-blocheaza", "POST", q).then(function(r){
+      cerereP("/api/parental-control-block", "POST", q).then(function(r){
         mesaj(r.message, !r.result);
         if(r.result){ k.checked = !!r.blocat; semn(r); } else { k.checked = !k.checked; if(r.protejat !== undefined){ arata(r); } }
       }).catch(nimicNuRaspunde);
@@ -660,14 +660,14 @@ function arataLista(d){
     : "Lista neagră: bifat înseamnă că cere PIN. Lista se salvează pe receptor la fiecare bifă.";
 }
 function incarcaLista(){
-  var q = "/api/control-parental-liste?fel=" + LISTA + (LISTA === "canale" && LITERA ? "&litera=" + encodeURIComponent(LITERA) : "");
+  var q = "/api/parental-control-lists?fel=" + LISTA + (LISTA === "canale" && LITERA ? "&litera=" + encodeURIComponent(LITERA) : "");
   $("intrari").textContent = "Se citește lista...";
   cerereP(q).then(arataLista).catch(nimicNuRaspunde);
 }
 $("arataCanale").addEventListener("click", function(){ LISTA = "canale"; incarcaLista(); });
 $("arataBuchete").addEventListener("click", function(){ LISTA = "buchete"; LITERA = ""; $("litere").textContent = ""; incarcaLista(); });
 $("reincarca").addEventListener("click", function(){
-  trimite("/api/control-parental-reincarca", new URLSearchParams()).then(function(){ if(LISTA){ incarcaLista(); } });
+  trimite("/api/parental-control-reload", new URLSearchParams()).then(function(){ if(LISTA){ incarcaLista(); } });
 });
 citeste();
 </script>

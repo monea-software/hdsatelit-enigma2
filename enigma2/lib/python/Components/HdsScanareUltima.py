@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsScanareUltima.py - rezultatul ultimei scanari de servicii: ce transpondere s-au incercat (cu semnal sau fara) si
-# TOATE serviciile citite din SDT pe ele, vechi si noi. Il da ruta GET /api/scanare-ultima a interfetei web
+# TOATE serviciile citite din SDT pe ele, vechi si noi. Il da ruta GET /api/scan-latest a interfetei web
 # (Plugins/Extensions/HdsWebControl/scanare_web.py).
 #
 # De ce: lamedb pastreaza si serviciile care nu mai sunt transmise, deci din el nu se vede ce a gasit o scanare. Nucleul
@@ -12,7 +12,7 @@
 # ating de aici.
 #
 # Cine trece pe aici: orice scanare deschisa in Screens/ServiceScan.py (dupa satelit, manuala, dupa operator, mai multi
-# sateliti, cablu, terestru, din telecomanda sau din web prin /api/scanare-porneste). Scanarea detaliata (canal cu
+# sateliti, cablu, terestru, din telecomanda sau din web prin /api/scan-start). Scanarea detaliata (canal cu
 # canal, Components/HdsCulegereTotala.py) si scanarea DAB+ / DVB-T2 prin satelit nu citesc SDT-ul prin nucleu, deci nu
 # schimba rezultatul de aici.
 #
@@ -98,6 +98,8 @@ def transponder(t):
 		"poz": None, "f_khz": frecventa, "pol": None, "sr": None, "semnal": bool(acordat)}
 	if sistem == SISTEM_SATELIT:
 		rez.update(poz=_int(poz), pol=POLARIZARI.get(_int(pol, -1)), sr=_int(sr) // 1000)
+		if len(t) >= 15 and _int(t[14], -1) in (0, 1):
+			rez['sistem_sat'] = _int(t[14], -1)
 	elif sistem == SISTEM_CABLU:
 		rez["sr"] = _int(sr) // 1000
 	elif sistem == SISTEM_TERESTRU:

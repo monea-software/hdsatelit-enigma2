@@ -39,7 +39,7 @@ from Components.PluginComponent import plugins
 from Components.Ipkg import IpkgComponent, opkgArguments, opkgProgram
 from Components import HdsPachete as P
 try:
-	# logica comuna cu pagina web /extensii: randurile, planurile, sursele, descarcarea listei, lucrarea opkg
+	# logica comuna cu pagina web /extensions: randurile, planurile, sursele, descarcarea listei, lucrarea opkg
 	from Components import HdsExtensiiLucru as L
 except ImportError:  # probe pe PC: dosarul Components in sys.path
 	import HdsExtensiiLucru as L
@@ -1059,7 +1059,7 @@ class HdsExtensii(Screen, HelpableScreen):
 				return _t('Se caută fișiere .ipk pe stick, pe disc și în /tmp.') + ('\n' + _t('Un stick sau un disc răspunde greu.') if self.anuntatLent else '')
 			return _t(L.TEXT_FARA_FISIERE)
 		if not surse:
-			return _t('Niciun feed. Adaugă unul din Surse feeduri, cu tasta verde.')
+			return _t('No extension source is configured. Add one with the green key.')
 		return _t('Nimic aici.')
 
 	def _selectat(self):
@@ -1253,7 +1253,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		if self._idFila() == 'surse':
 			verde = N_('Adaugă feed')
 		elif self._idFila() != 'fisiere':
-			verde = N_('Surse feeduri')
+			verde = L.ETICHETA_SURSE
 		# rosu nu sta degeaba (Eduard, 04.11.2026): actualizeaza ce are versiune noua; unde randul nu se poate sterge, in
 		# Instalate actualizeaza tot, daca e ceva
 		if fel in ('plugin', 'indisponibil') and extra is not None and extra.actualizare:
@@ -1364,7 +1364,7 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._mesaj(_t('Lista se descarcă deja. Încearcă din nou peste un minut.'), 'chihlimbar')
 			return
 		if not self.catalog.configurare.surse:
-			self._mesaj(_t('Niciun feed. Adaugă unul din Surse feeduri, cu tasta verde.'), 'chihlimbar')
+			self._mesaj(_t('No extension source is configured. Add one with the green key.'), 'chihlimbar')
 			return
 		if not opkgProgram():
 			self._mesaj(_t('Instalarea extensiilor nu este disponibilă în această imagine.'), 'chihlimbar')
@@ -1551,7 +1551,12 @@ class HdsExtensii(Screen, HelpableScreen):
 	def keyOk(self):
 		fel, obj, extra = self._selectat()
 		if fel == 'dinfisier':
-			self._deschideFila('fisiere')
+			from Components.HdsIpkDosare import enabled
+			if enabled():
+				from Screens.HdsIpkDosare import HdsIpkDosare
+				self.session.openWithCallback(self._ipkAles, HdsIpkDosare)
+			else:
+				self._deschideFila('fisiere')
 			return
 		if fel == 'plugin':
 			self._pornestePlugin(obj)
@@ -1991,6 +1996,10 @@ class HdsExtensii(Screen, HelpableScreen):
 		if not self._poateLucra():
 			return
 		self._dinPlan(L.planStergere(self.catalog, p, opkgArguments))
+
+	def _ipkAles(self, f=None):
+		if f is not None:
+			self._planFisier(f)
 
 	def _planFisier(self, f):
 		if not f.utf8:

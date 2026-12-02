@@ -15,7 +15,7 @@ eListbox::eListbox(eWidget *parent) :
 	m_scrollbar_radius(0), m_scrollbar_offset(-1), m_native_keys(true),
 	m_content_changed(false), m_content_width(-1), m_enabled_wrap_around(false), m_top(0), m_selected(0), m_itemheight(25),
 	m_items_per_page(0), m_orientation(orVertical), m_itemwidth(0), m_item_alignment(itemAlignLeftTop), m_spacing(0, 0),
-	m_cols(1), m_rows(0), m_pitch_x(0), m_pitch_y(0), m_origin_x(0), m_origin_y(0), m_item_w(0), m_have_spacing_color(false), m_separator_size(0), m_scroll_margin(0), m_redraw_on_selection(true), m_selection_enabled(1), m_scrollbar(NULL), m_style(),
+	m_have_spacing_color(false), m_separator_size(0), m_cols(1), m_rows(0), m_pitch_x(0), m_pitch_y(0), m_origin_x(0), m_origin_y(0), m_item_w(0), m_scroll_margin(0), m_redraw_on_selection(true), m_selection_enabled(1), m_scrollbar(NULL), m_style(),
 	m_derulare(this)
 {
 //	setContent(new eListboxStringContent());

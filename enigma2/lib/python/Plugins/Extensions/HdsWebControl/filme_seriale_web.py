@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pagina web „Filme și seriale” (/filme-seriale): perechea ecranului de pe televizor (Screens/HdsFilmeSeriale.py), regula din
+"""Pagina web „Filme și seriale” (/movies-series): perechea ecranului de pe televizor (Screens/HdsFilmeSeriale.py), regula din
 24.09.2026. Aceeasi sursa (Components/HdsVod.py), aceleasi randuri (Continuă să vizionezi, Favorite, Adăugate recent, categoriile),
 pagina filmului si a serialului, cautarea, favoritele, iar „Redă” porneste filmul pe televizor, de unde ai ramas.
 
-Posterele trec prin receptor (/api/vod-poza, cu semnul pozei, nu cu adresa ei): browserul nu vede gazda furnizorului, iar
+Posterele trec prin receptor (/api/vod-photo, cu semnul pozei, nu cu adresa ei): browserul nu vede gazda furnizorului, iar
 receptorul le micsoreaza o singura data, in acelasi cache ca ecranul.
-API: GET /api/vod-surse; GET /api/vod?fel=categorii|rand|recente|detalii|cauta&id=&tip=&arg= (sau &cerere=<cheie>);
-GET /api/vod-locale?id=&tip=; GET /api/vod-poza?s=&l=&h=&fel=; POST /api/vod-reda (id, cheie, de_la), POST /api/vod-favorit.
-Serverele Emby / Jellyfin (Components/HdsVodServere): GET /api/vod-servere; POST /api/vod-server (fel=cauta: cautarea in retea;
+API: GET /api/vod-sources; GET /api/vod?fel=categorii|rand|recente|detalii|cauta&id=&tip=&arg= (sau &cerere=<cheie>);
+GET /api/vod-local?id=&tip=; GET /api/vod-photo?s=&l=&h=&fel=; POST /api/vod-play (id, cheie, de_la), POST /api/vod-favourite.
+Serverele Emby / Jellyfin (Components/HdsVodServere): GET /api/vod-servers; POST /api/vod-server (fel=cauta: cautarea in retea;
 fel=adauga: adresa, utilizator, parola; fel=scoate: id), apoi GET /api/vod-server?lucrare= pana e gata (reteaua merge pe un fir,
 pagina si televizorul nu asteapta). Parola nu se intoarce niciodata in pagina.
-0.7.7 (FLM): /filme-seriale?sursa=<id> se deschide direct pe acel cont (butonul 'Filme și seriale' de pe cartela unui cont Xtream
+0.7.7 (FLM): /movies-series?sursa=<id> se deschide direct pe acel cont (butonul 'Filme și seriale' de pe cartela unui cont Xtream
 din /iptv; pe televizor randul de sub cartela, Screens/IptvSetup); un id necunoscut deschide pagina ca de obicei.
 """
 import json
@@ -374,16 +374,16 @@ def rute(baza, resource):
 			return M.pagina(request, pagina_text)
 
 	api = {
-		b"vod-surse": Surse(),
+		b"vod-sources": Surse(),
 		b"vod": citire(vod, ("fel", "id", "tip", "arg", "cerere")),
-		b"vod-locale": citire(locale, ("id", "tip")),
-		b"vod-poza": Poza(),
-		b"vod-reda": schimbare(reda, ("id", "cheie", "de_la", "nume", "poza", "serial", "serial_nume", "sezon", "numar")),
-		b"vod-favorit": schimbare(favorit, ("id", "cheie", "nume", "poza")),
-		b"vod-servere": citire(servere, ()),
+		b"vod-local": citire(locale, ("id", "tip")),
+		b"vod-photo": Poza(),
+		b"vod-play": schimbare(reda, ("id", "cheie", "de_la", "nume", "poza", "serial", "serial_nume", "sezon", "numar")),
+		b"vod-favourite": schimbare(favorit, ("id", "cheie", "nume", "poza")),
+		b"vod-servers": citire(servere, ()),
 		b"vod-server": Server(),
 	}
-	return api, {b"filme-seriale": Pagina()}
+	return api, {b"movies-series": Pagina()}
 
 
 def texte():
@@ -495,7 +495,7 @@ function cere(fel,arg,tip){var q=new URLSearchParams();q.set("fel",fel);q.set("i
 function imagine(box,semn,l,h,fel){
  if(!semn)return;var i=new Image(),n=0;i.alt="";i.loading="lazy";
  i.onerror=function(){if(++n<12)setTimeout(function(){i.src=src+"&r="+n},1000+300*n);else i.remove()};
- var src=cale("/api/vod-poza?s="+semn+"&l="+l+"&h="+h+"&fel="+fel);i.src=src;box.appendChild(i)
+ var src=cale("/api/vod-photo?s="+semn+"&l="+l+"&h="+h+"&fel="+fel);i.src=src;box.appendChild(i)
 }
 function deruleazaPoster(b){
  b.querySelectorAll(".t,.n").forEach(function(c){
@@ -529,7 +529,7 @@ function arata(t){
  $("titlu").textContent=t.nume;$("meta").textContent=[t.an,nota(t.nota)].filter(Boolean).join("  ·  ");$("desc").textContent="";
  clearTimeout(infoT);infoT=setTimeout(function(){detalii(t).then(function(d){if(!d)return;$("titlu").textContent=d.nume||t.nume;$("meta").textContent=meta(d);$("desc").textContent=d.descriere||"";fundal(d)})},400)
 }
-function fundal(d){var s=d.fundal||d.poster;$("fundal").style.backgroundImage=s?"url('"+cale("/api/vod-poza?s="+s+"&l=960&h=540&fel=fundal")+"')":""}
+function fundal(d){var s=d.fundal||d.poster;$("fundal").style.backgroundImage=s?"url('"+cale("/api/vod-photo?s="+s+"&l=960&h=540&fel=fundal")+"')":""}
 function detalii(t){
  var k=(t.tip||S.tip)+t.id;if(S.detalii[k])return Promise.resolve(S.detalii[k]);
  return lucrare(cere("detalii",t.id,t.tip||S.tip)).then(function(d){if(d.result){S.detalii[k]=d.detalii;return d.detalii}mesaj(d.message);return null})
@@ -537,7 +537,7 @@ function detalii(t){
 function porneste(){
  var tura=++S.cereri;S.aratat=false;$("randuri").innerHTML="";S.cat=[];S.catPus=0;$("detalii").classList.add("ascuns");$("acasa").classList.remove("ascuns");
  var cont=$("randuri");
- cerere("/api/vod-locale?id="+S.sid+"&tip="+S.tip).then(function(d){
+ cerere("/api/vod-local?id="+S.sid+"&tip="+S.tip).then(function(d){
   if(tura!==S.cereri||!d.result)return;
   if(d.continua.length)cont.insertBefore(rand(T.continua,d.continua,false),cont.firstChild);
   if(d.favorite.length)cont.insertBefore(rand(T.favorite,d.favorite,false),cont.children[d.continua.length?1:0]||null)});
@@ -560,11 +560,11 @@ function buton(text,cls,f){var b=el("button",cls||"",text);b.type="button";b.add
 function reda(t,d,deLa,extra){
  var q=new URLSearchParams();q.set("id",S.sid);q.set("cheie",t.cheie);q.set("de_la",deLa?"1":"0");q.set("nume",t.nume||"");q.set("poza",t.poza||d.poster||"");
  Object.keys(extra||{}).forEach(function(k){q.set(k,extra[k])});
- cerere("/api/vod-reda","POST",q).then(function(r){mesaj(r.message)}).catch(function(){mesaj(T.nuRaspunde)})
+ cerere("/api/vod-play","POST",q).then(function(r){mesaj(r.message)}).catch(function(){mesaj(T.nuRaspunde)})
 }
 function favorit(cheie,nume,poza,b){
  var q=new URLSearchParams();q.set("id",S.sid);q.set("cheie",cheie);q.set("nume",nume);q.set("poza",poza||"");
- cerere("/api/vod-favorit","POST",q).then(function(r){mesaj(r.message);if(r.result)b.textContent=r.favorit?T.scoateFav:T.adaugaFav})
+ cerere("/api/vod-favourite","POST",q).then(function(r){mesaj(r.message);if(r.result)b.textContent=r.favorit?T.scoateFav:T.adaugaFav})
 }
 function deschide(t){
  $("acasa").classList.add("ascuns");$("detalii").classList.remove("ascuns");var p=$("pagina");p.innerHTML="";p.appendChild(el("p","nota",T.incarca));scrollTo(0,0);
@@ -626,7 +626,7 @@ function grupa(g,sid){
  S.sid=ales.id;c.value=ales.id;S.detalii={};porneste()
 }
 function incarcaSurse(alege){
- return cerere("/api/vod-surse").then(function(d){
+ return cerere("/api/vod-sources").then(function(d){
   if(!d.result){mesaj(d.message||T.neasteptat);return}
   G.surse=d.surse;var gr=$("grupe");gr.innerHTML="";
   Object.keys(T.grupe).forEach(function(g){var b=buton(T.grupe[g],"fila",function(){grupa(g)});b.dataset.g=g;b.setAttribute("role","tab");gr.appendChild(b)});

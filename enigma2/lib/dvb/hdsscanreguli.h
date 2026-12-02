@@ -194,6 +194,13 @@ inline int parametriPentruNitAlt(bool are_nit_propriu, bool nit_propriu_potrivit
 	return PARAMETRI_DIN_NIT_ALT;
 }
 
+/* Un acord initial orb poate fi DVB-S Auto, desi NIT actual anunta S2. Parametrii proprii
+   sunt valabili pentru orice origine; rezerva din lista ramane numai pentru NIT other. */
+inline int parametriPentruScanare(bool din_nit_alt, bool are_nit_propriu, bool potrivit, bool in_lista)
+{
+	return parametriPentruNitAlt(are_nit_propriu, potrivit, din_nit_alt && in_lista);
+}
+
 /* ---------------------------------------------------------------------------------------------------------------------
  * Coliziunea TSID/ONID (scan.cpp): pe unii sateliti (de pilda 55.6W in banda C) acelasi TSID si ONID stau pe mai multe
  * transpondere. Cu ONID-ul valid namespace-ul n-are frecventa, deci al doilea transponder il suprascria pe primul in
@@ -252,6 +259,14 @@ inline bool diferite(const Vazut &a, const Vazut &b)
 	return transpondereDiferite(a.frecventa, a.polarizare, a.rata, b.frecventa, b.polarizare, b.rata);
 }
 
+/* Aceeasi masura la despartire si la regasirea transponderului din lista: purtatoarele inguste deja despartite
+   la mai putin de 2 MHz trebuie recunoscute si la cautarea urmatoare, in orice ordine. */
+inline bool purtatoareSeparate(const Vazut &a, const Vazut &b)
+{
+	long fereastra = fereastraUnireKhz(a.rata, b.rata);
+	return diferite(a, b) || (fereastra < FEREASTRA_MAX_KHZ && abatere(a.frecventa, b.frecventa) >= fereastra);
+}
+
 /* Transponderul prins (frecventa, polarizare) are ONID valid, deci namespace-ul fara frecventa (ns_orb). Primeste
    namespace-ul cu frecventa (ns_frecventa) numai la o coliziune adevarata:
    - in cautarea de acum (ns_orb, TSID, ONID) e deja al altui transponder (diferit dupa transpondereDiferite) cu alt continut
@@ -269,11 +284,9 @@ inline bool namespaceCuFrecventa(Vazut acum, Vazut in_cautare, bool acelasi_cont
 {
 	if (!acum.exista)
 		return false;
-	if (in_cautare.exista && !acelasi_continut && (diferite(acum, in_cautare) ||
-			(fereastraUnireKhz(acum.rata, in_cautare.rata) < FEREASTRA_MAX_KHZ &&
-			abatere(acum.frecventa, in_cautare.frecventa) >= fereastraUnireKhz(acum.rata, in_cautare.rata))))
+	if (in_cautare.exista && !acelasi_continut && purtatoareSeparate(acum, in_cautare))
 		return true;
-	if (lista_are_ns_frecventa && lista_orb.exista && diferite(acum, lista_orb))
+	if (lista_are_ns_frecventa && lista_orb.exista && purtatoareSeparate(acum, lista_orb))
 		return true;
 	return false;
 }
@@ -286,12 +299,19 @@ inline int pastratorNamespace(const Vazut *grup, int n, Vazut lista_orb)
 {
 	if (!lista_orb.exista || n <= 0)
 		return 0;
-	if (grup[0].exista && !diferite(grup[0], lista_orb))
-		return 0;
-	for (int i = 1; i < n; ++i)
-		if (grup[i].exista && !diferite(grup[i], lista_orb))
-			return i;
-	return 0;
+	int ales = 0;
+	long distanta = -1;
+	for (int i = 0; i < n; ++i)
+		if (grup[i].exista && !purtatoareSeparate(grup[i], lista_orb))
+		{
+			long d = abatere(grup[i].frecventa, lista_orb.frecventa);
+			if (distanta < 0 || d < distanta)
+			{
+				ales = i;
+				distanta = d;
+			}
+		}
+	return ales;
 }
 
 }

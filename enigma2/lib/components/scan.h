@@ -16,6 +16,9 @@ class eComponentScan: public sigc::trackable, public iObject
 	ePtr<eDVBScan> m_scan;
 	
 	int m_done, m_failed;
+	bool m_defer = false, m_saved = false;
+	int m_flags = 0;
+	void clearNewFlags();
 	eSmartPtrList<iDVBFrontendParameters> m_initial;
 #endif
 public:
@@ -38,6 +41,8 @@ public:
 	void getLastServiceName(std::string &SWIG_OUTPUT);
 	
 	int getError();
+	void deferResults(bool defer);
+	int saveResults();
 
 		/* HDSatelit: counters for the scan screen (time left, "12 of 89", final summary) */
 		/* transponders finished (scanned + without signal) */

@@ -17,29 +17,29 @@
 #
 # Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
 # ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/cautare-canale?text=..&tip=tv,radio&rez=..&acces=..&sistem=..&cod=..&poz=192,cablu&are=ttx,hbbtv
+#   GET  /api/search-channels?text=..&tip=tv,radio&rez=..&acces=..&sistem=..&cod=..&poz=192,cablu&are=ttx,hbbtv
 #        &fsunet=ac3,eac3&msunet=multi&psunet=2,3&lsunet=ron&lsub=eng&max=200
 #                                                         randurile de filtre (cu numarul de canale) si canalele gasite
-#   GET  /api/cautare-canale?<aceleasi filtre>&refs=1     referintele tuturor canalelor gasite (cel mult
+#   GET  /api/search-channels?<aceleasi filtre>&refs=1     referintele tuturor canalelor gasite (cel mult
 #        vezi_live_web.MAX_EXPORT), pentru playlistul listei
-#   POST /api/cautare-actualizeaza?fel=gasite|fara|toate&<aceleasi filtre>[&confirmat=1][&de_la_capat=1]
+#   POST /api/search-update?fel=gasite|fara|toate&<aceleasi filtre>[&confirmat=1][&de_la_capat=1]
 #        fara confirmat: intrebarea (durata, motorul; „Continui de unde a rămas?” cand ultima trecere s-a oprit in
 #        ultimele 24 de ore, ca pe televizor); cu confirmat=1: porneste trecerea pe televizor (continuata, afara de
 #        de_la_capat=1)
-#   GET  /api/cautare-actualizeaza-stare                  starea trecerii (transponderul, canalele citite) sau ultima
-#   POST /api/cautare-actualizeaza-opreste                opreste trecerea si revine la canalul de dinainte
-#   GET  /api/istoric-semnal, POST /api/istoric-semnal-sterge  istoricul semnalului pe pozitii (Components/
+#   GET  /api/search-update-state                  starea trecerii (transponderul, canalele citite) sau ultima
+#   POST /api/search-update-stop                opreste trecerea si revine la canalul de dinainte
+#   GET  /api/history-signal, POST /api/history-signal-delete  istoricul semnalului pe pozitii (Components/
 #        HdsIstoricSemnal.py): pozitiile prinse, ultimul semnal, zilele, calitatea; stergerea lui. La Actualizeaza,
 #        intrebarea are neprinse (pozitiile fara semnal niciodata); confirmat=1 cu neprinse=incearca le incearca,
 #        altfel (neprinse=lasa sau nimic) se lasa, ca pe televizor
-#   POST /api/cautare-actualizeaza-sari                   „Sari peste satelitul acesta” (GALBEN pe televizor): lasa
+#   POST /api/search-update-skip                   „Sari peste satelitul acesta” (GALBEN pe televizor): lasa
 #        transponderele ramase de pe pozitia de acum si trece la urmatoarea
-#   POST /api/cautare-culegere?mod=oprita|canal|transponder   culegerea pistelor la vizionare (aceeasi setare ca pe
+#   POST /api/search-collection?mod=oprita|canal|transponder   culegerea pistelor la vizionare (aceeasi setare ca pe
 #        televizor, config.usage.hds_culegere_piste, Components/HdsPisteCanale.py)
-#   GET  /cautare                                         pagina
+#   GET  /search                                         pagina
 # Canalul gasit se porneste pe televizor cu /api/zap (aceeasi poarta).
 #
-# VEZI LIVE SI PLAYLISTURI, ca in pagina /canale si cu acelasi cod (vezi_live_web.py si aparate_web.py, puse in pagina
+# VEZI LIVE SI PLAYLISTURI, ca in pagina /channels si cu acelasi cod (vezi_live_web.py si aparate_web.py, puse in pagina
 # la servire): fiecare canal gasit are "Vezi live" (fereastra cu playerul comun /tv/player.js; un canal pe care
 # transmisia nu-l poate lua fara televizor muta televizorul prin /api/zap, ca "Porneste pe televizor", apoi imaginea
 # urmeaza televizorul; mesajele pentru criptate si pentru eroarea de decodare sunt ale playerului), cu "Descarca
@@ -272,7 +272,7 @@ def eticheta_cautare(index, text, sel):
 
 
 def refs_gasite(gasite, eticheta, X):
-	"""GET /api/cautare-canale?...&refs=1: referintele canalelor gasite, fiecare o data, cel mult MAX_EXPORT (cat
+	"""GET /api/search-channels?...&refs=1: referintele canalelor gasite, fiecare o data, cel mult MAX_EXPORT (cat
 	primeste un playlist), cu grupul si numele fisierului si cate canale, ca text; "nota" cand lista e taiata."""
 	maxim = _vecin("vezi_live_web").MAX_EXPORT
 	refs, vazute = [], set()
@@ -291,7 +291,7 @@ def refs_gasite(gasite, eticheta, X):
 
 def aparat_din(text, sel, gasite):
 	"""Cautarea de acum ca sursa "filtru" a unui aparat din casa (aparate_web.sursaDin: lista "Toate canalele" TV a
-	paginii /canale, cu acelasi text si aceleasi filtre). Se potriveste cand printre canalele gasite nu e niciun post de
+	paginii /channels, cu acelasi text si aceleasi filtre). Se potriveste cand printre canalele gasite nu e niciun post de
 	radio: un aparat primeste numai canale TV, deci altfel ar primi alta lista decat cea gasita."""
 	filtre = dict((g, sorted(str(v) for v in valori)) for g, valori in sel.items() if valori)
 	potrivit = bool(gasite) and not any(getattr(c, "radio", False) for c in gasite)
@@ -311,7 +311,7 @@ def _titlu(index, text, sel, X):
 
 
 def cauta(argumente_, M=None):
-	"""GET /api/cautare-canale."""
+	"""GET /api/search-channels."""
 	M = _m(M)
 	X, P = M.X, M.P
 	index = _index(M)
@@ -387,7 +387,7 @@ def culegere(M=None):
 
 
 def seteaza_culegere(argumente_, M=None):
-	"""POST /api/cautare-culegere?mod=...: pune si salveaza setarea; o valoare necunoscuta nu schimba nimic."""
+	"""POST /api/search-collection?mod=...: pune si salveaza setarea; o valoare necunoscuta nu schimba nimic."""
 	M = _m(M)
 	if not M.P.seteaza_culegere(argumente_.get("mod") or ""):
 		return {"result": False, "message": _t("Citirea pistelor se alege cu oprita, canal sau transponder. "
@@ -416,7 +416,7 @@ def _canaleActualizare(argumente_, M):
 
 
 def actualizeaza(argumente_, M=None):
-	"""POST /api/cautare-actualizeaza: fara confirmat = intrebarea; cu confirmat=1 = pornirea pe televizor."""
+	"""POST /api/search-update: fara confirmat = intrebarea; cu confirmat=1 = pornirea pe televizor."""
 	M = _m(M)
 	P = M.P
 	canale, fel = _canaleActualizare(argumente_, M)
@@ -471,7 +471,7 @@ def actualizeaza(argumente_, M=None):
 
 
 def stare_actualizare(M=None):
-	"""GET /api/cautare-actualizeaza-stare."""
+	"""GET /api/search-update-state."""
 	M = _m(M)
 	stare = M.S.stare_actualizare()
 	rez = {"result": True, "stare": stare}
@@ -481,7 +481,7 @@ def stare_actualizare(M=None):
 
 
 def istoric_semnal(M=None):
-	"""GET /api/istoric-semnal: pozitiile pe care acest receptor a prins semnal (Components/HdsIstoricSemnal.py), de la
+	"""GET /api/history-signal: pozitiile pe care acest receptor a prins semnal (Components/HdsIstoricSemnal.py), de la
 	est la vest, cu ultimul semnal, zilele, calitatea cea mai buna si transponderele prinse."""
 	M = _m(M)
 	ist = M.I.istoric()
@@ -495,7 +495,7 @@ def istoric_semnal(M=None):
 
 
 def sterge_istoric(M=None):
-	"""POST /api/istoric-semnal-sterge: istoricul uitat (de exemplu dupa ce setarile au venit de pe alt receptor)."""
+	"""POST /api/history-signal-delete: istoricul uitat (de exemplu dupa ce setarile au venit de pe alt receptor)."""
 	M = _m(M)
 	if M.I.istoric().uita():
 		return {"result": True, "message": _t("Istoricul semnalului a fost șters."), "pozitii": []}
@@ -503,7 +503,7 @@ def sterge_istoric(M=None):
 
 
 def opreste_actualizare(M=None):
-	"""POST /api/cautare-actualizeaza-opreste."""
+	"""POST /api/search-update-stop."""
 	M = _m(M)
 	if M.S.opreste_actualizare():
 		return {"result": True, "message": _t("Oprit. Receptorul revine la canalul de dinainte.")}
@@ -511,7 +511,7 @@ def opreste_actualizare(M=None):
 
 
 def sari_pozitia(M=None):
-	"""POST /api/cautare-actualizeaza-sari."""
+	"""POST /api/search-update-skip."""
 	M = _m(M)
 	pozitia = M.S.sari_pozitia_actualizare()
 	if pozitia:
@@ -524,7 +524,7 @@ def rute(baza, resource, M=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class CautaResource(baza):
-		"""GET /api/cautare-canale: numai citire."""
+		"""GET /api/search-channels: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -571,7 +571,7 @@ def rute(baza, resource, M=None):
 			return seteaza_culegere(a, M)
 
 	class IstoricResource(baza):
-		"""GET /api/istoric-semnal: numai citire."""
+		"""GET /api/history-signal: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -584,27 +584,27 @@ def rute(baza, resource, M=None):
 			return sterge_istoric(M)
 
 	class PaginaResource(resource.Resource):
-		"""GET /cautare: pagina „Căutare canale”."""
+		"""GET /search: pagina „Căutare canale”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"cautare-canale": CautaResource(),
-		b"cautare-actualizeaza": ActualizeazaResource(),
-		b"cautare-actualizeaza-stare": StareResource(),
-		b"cautare-actualizeaza-opreste": OpresteResource(),
-		b"cautare-actualizeaza-sari": SariResource(),
-		b"cautare-culegere": CulegereResource(),
-		b"istoric-semnal": IstoricResource(),
-		b"istoric-semnal-sterge": IstoricStergeResource(),
+		b"search-channels": CautaResource(),
+		b"search-update": ActualizeazaResource(),
+		b"search-update-state": StareResource(),
+		b"search-update-stop": OpresteResource(),
+		b"search-update-skip": SariResource(),
+		b"search-collection": CulegereResource(),
+		b"history-signal": IstoricResource(),
+		b"history-signal-delete": IstoricStergeResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /subtitrari: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
+	"""Aceeasi poarta ca /subtitles: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
 	neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
@@ -891,7 +891,7 @@ function arataCanale(d){
     var b = document.createElement("button"); b.type = "button"; b.className = "porneste"; b.textContent = "Pornește pe televizor";
     b.addEventListener("click", function(){ porneste(k.ref, b); });
     act.appendChild(b);
-    // imaginea live a canalului, in fereastra de pe pagina (playerul comun, ca in /canale); in titlul ferestrei si ce il
+    // imaginea live a canalului, in fereastra de pe pagina (playerul comun, ca in /channels); in titlul ferestrei si ce il
     // deosebeste de randurile care arata la fel
     act.appendChild(liveButon({ref: k.ref, nume: k.deosebire ? k.nume + " (" + k.deosebire + ")" : k.nume}, {mutaTv: mutaTv}));
     var p = document.createElement("div"); p.className = "piste"; p.textContent = textPiste(k.piste);
@@ -932,7 +932,7 @@ function arata(d){
   arataActualizare(d.actualizare);
 }
 function cauta(){
-  cerere("/api/cautare-canale?" + filtre().toString()).then(function(d){
+  cerere("/api/search-channels?" + filtre().toString()).then(function(d){
     if(d.pregatire){ $("numar").textContent = d.message; clearTimeout(ceasText); ceasText = setTimeout(cauta, 800); return; }
     if(!d.result){ $("numar").textContent = d.message || "Lista nu s-a putut citi."; return; }
     arata(d);
@@ -963,7 +963,7 @@ function textRamas(secunde){
   return minute === 1 ? " · mai durează cam un minut" : " · mai durează cam " + minute + " minute";
 }
 function stare(){
-  cerere("/api/cautare-actualizeaza-stare").then(function(d){
+  cerere("/api/search-update-state").then(function(d){
     arataActualizare(d.stare);
     if(d.stare && !d.stare.activ && d.text){ mesaj(d.text); cauta(); }
   }).catch(function(){});
@@ -974,7 +974,7 @@ function cerePornire(confirmat, neprinse){
   var q = filtre(); q.set("fel", $("fel").value);
   if(confirmat){ q.set("confirmat", "1"); q.set("neprinse", neprinse || "lasa"); }
   if(deLaCapat){ q.set("de_la_capat", "1"); }
-  cerere("/api/cautare-actualizeaza", "POST", q).then(function(d){
+  cerere("/api/search-update", "POST", q).then(function(d){
     if(d.confirmare){
       // reluarea: intrebarea ei inaintea celei obisnuite; „Da, pornește” continua, „De la capăt” cere planul intreg
       // pozitiile fara semnal niciodata (istoricul semnalului): Da, porneste le lasa, al doilea buton le incearca
@@ -993,7 +993,7 @@ function cerePornire(confirmat, neprinse){
 $("culegere").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("mod", $("culegere").value);
   var m = $("mesajCulegere");
-  cerere("/api/cautare-culegere", "POST", q).then(function(d){
+  cerere("/api/search-collection", "POST", q).then(function(d){
     m.textContent = d.message || ""; m.classList.toggle("eroare", !d.result); arataCulegere(d.culegere);
   }).catch(function(){ m.textContent = "Receptorul nu răspunde."; m.classList.add("eroare"); });
 });
@@ -1015,11 +1015,11 @@ function arataIstoric(d){
   });
 }
 function citesteIstoric(){
-  cerere("/api/istoric-semnal").then(arataIstoric).catch(function(){ $("istoricNota").textContent = "Receptorul nu răspunde."; });
+  cerere("/api/history-signal").then(arataIstoric).catch(function(){ $("istoricNota").textContent = "Receptorul nu răspunde."; });
 }
 $("stergeIstoric").addEventListener("click", function(){
   if(!confirm("Ștergi istoricul semnalului? Receptorul îl ia de la capăt la următoarele schimbări de canal.")){ return; }
-  cerere("/api/istoric-semnal-sterge", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/history-signal-delete", "POST", new URLSearchParams()).then(function(d){
     $("istoricNota").textContent = d.message || ""; if(d.result){ arataIstoric(d); }
   }).catch(function(){ $("istoricNota").textContent = "Receptorul nu răspunde."; });
 });
@@ -1027,17 +1027,17 @@ citesteIstoric();
 $("capat").addEventListener("click", function(){ deLaCapat = true; cerePornire(false); });
 $("nu").addEventListener("click", function(){ deLaCapat = false; $("intrebare").classList.add("ascuns"); mesaj(""); });
 $("sari").addEventListener("click", function(){
-  cerere("/api/cautare-actualizeaza-sari", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); stare(); })
+  cerere("/api/search-update-skip", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); stare(); })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
 $("opreste").addEventListener("click", function(){
-  cerere("/api/cautare-actualizeaza-opreste", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); stare(); })
+  cerere("/api/search-update-stop", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); stare(); })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
-// ---------------------------------------------------------------- Vezi live, playlistul si adresa fixa (ca in /canale)
-// fereastra "Vezi live", butonul ei si descarcarea playlistului: codul comun cu /canale (vezi_live_web.py)
+// ---------------------------------------------------------------- Vezi live, playlistul si adresa fixa (ca in /channels)
+// fereastra "Vezi live", butonul ei si descarcarea playlistului: codul comun cu /channels (vezi_live_web.py)
 __LIVE_JS__
-// adresa fixa pentru un aparat: fereastra si scriptul comune cu /canale (aparate_web.py)
+// adresa fixa pentru un aparat: fereastra si scriptul comune cu /channels (aparate_web.py)
 var TA = __APARATE_TEXTE__, MAX_CANALE_APARAT = __APARATE_MAX__;
 __APARATE_JS__
 var TX = __TEXTE__;
@@ -1059,13 +1059,13 @@ function exportaPlaylist(){
   buton.disabled = true;
   mesaj(TL.se_strange);
   var q = filtre(); q.set("refs", "1");
-  cerere("/api/cautare-canale?" + q.toString()).then(function(d){
+  cerere("/api/search-channels?" + q.toString()).then(function(d){
     if(!d.result){ throw new Error(d.message || TL.nu_s_a_facut); }
     return liveDescarca(d.refs || [], d.grup, d.eticheta, d.numar, d.nota);
   }).catch(function(e){ mesaj(e.message || TL.nu_s_a_facut, true); })
     .then(function(){ buton.disabled = !(ULTIM && ULTIM.total); });
 }
-// cautarea de acum ca lista unui aparat din casa (sursa "filtru", ca lista filtrata din /canale)
+// cautarea de acum ca lista unui aparat din casa (sursa "filtru", ca lista filtrata din /channels)
 function deschideAparat(){
   if(!ULTIM || !ULTIM.total){ mesaj(TL.fara_canale, true); return; }
   var a = ULTIM.aparat;

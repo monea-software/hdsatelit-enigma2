@@ -7,7 +7,7 @@ Ruleaza ca proces separat (nice 10), pornit de plugin; niciodata in enigma2.
   python3 releu_dab.py /tmp/hdsdab-feed.json [--port 8898] [--inactiv 10] [--iesi-fara-clienti]
 
   GET /stare                 JSON: sursa, debit, erori, procesor, memorie
-  GET /sunet/<setare>        decodarea sunetului DAB+ al fluxurilor .ts: automat | placa | software (setarea schimbata
+  GET /audio/<setare>        decodarea sunetului DAB+ al fluxurilor .ts: automat | placa | software (setarea schimbata
                              in ecranul DAB, pe televizor sau in pagina web); se aplica pe loc, cu PMT nou in TS
   GET /dab/<feed>/lista      JSON: posturile (raspunde cand FIC e complet sau dupa cel mult 6 s)
   GET /dab/<feed>/<SID>      audio: LOAS (DAB+) sau MP2 (DAB); SID zecimal (asa scrie buchetul) sau 0x... / hex
@@ -381,7 +381,7 @@ class ReleuDab(object):
         self.sunet_mod = None                            # 'placa' / 'software', dupa primul post cerut ca .ts
         self.sunet_motiv = ''
         self.transcodoare = {}                           # cheie dabts:<sid> -> sunet_software.Transcodor
-        self._sunet_nou = False                          # setarea schimbata prin /sunet/<setare>
+        self._sunet_nou = False                          # setarea schimbata prin /audio/<setare>
         self.paduri = {}                                 # sid -> pad.DecodorPad (textul si imaginile postului cerut)
         self.pad_radacina = None                         # pad.RADACINA, schimbata numai in probe
         self.Dispozitiv = DemuxFisier if arg.sursa_falsa else None

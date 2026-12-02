@@ -14,7 +14,7 @@
 # In reteaua de acasa interfata web nu cere nimic (fara cod, fara jeton, fara parola), deci codul nu are nimic in plus
 # fata de adresa. Numai cand omul si-a pus singur parola si a bifat interfata web, pagina cere parola lui, o data.
 #
-# Perechea din web: chiar interfata web. Adresele de mai sus apar si in /informatii/retea (acelasi text ca ecranul Retea).
+# Perechea din web: chiar interfata web. Adresele de mai sus apar si in /information/network (acelasi text ca ecranul Retea).
 
 from enigma import getDesktop
 
@@ -118,7 +118,8 @@ def deseneazaQr(ecran, sursa, text, fundal=FUNDAL_PANOU):
 class HdsWebTelefon(Screen):
 	"""Codul QR cu adresa interfetei web (aceeasi de fiecare data) si adresele scrise dedesubt."""
 
-	def __init__(self, session):
+	def __init__(self, session, destination="/"):
+		self.destination = destination if destination.startswith("/") and not destination.startswith("//") else "/"
 		marime = getDesktop(0).size()
 		self.skin = _skin(marime.width(), marime.height())
 		Screen.__init__(self, session)
@@ -133,6 +134,9 @@ class HdsWebTelefon(Screen):
 		self.onLayoutFinish.append(self._arata)
 
 	def _arata(self):
+		destination = getattr(self, "destination", DESTINATIE)
+		if not isinstance(destination, str):
+			destination = DESTINATIE
 		baza = adresaWeb()
 		if not baza:
 			deseneazaQr(self, "qr", u"")
@@ -140,6 +144,7 @@ class HdsWebTelefon(Screen):
 				"telefon."))
 			self["adresa"].setText(u"")
 			return
-		deseneazaQr(self, "qr", textCod(baza))
+		deseneazaQr(self, "qr", baza.rstrip("/") + destination)
 		self["stare"].setText(u"")
-		self["adresa"].setText(adreseScrise(baza, numeLocal()))
+		self["adresa"].setText(adreseScrise(baza, numeLocal()) if destination == "/" else
+			baza.rstrip("/") + destination)

@@ -6,7 +6,7 @@ pe receptor (127.0.0.1). Doar in imaginea HDSatelit.
 
 Il folosesc ecranul Informații despre decriptare (Screens/CamInfo.py, deschis din OK > Despre decriptare pe modulul
 care ruleaza, din INFO si din meniu) si pagina web Acces condiționat (HdsWebControl/acces_conditionat_web.py, ruta
-/api/acces-conditionat-jurnal), ca pe televizor sa se vada dintr-o privire, fara navigator, ce arata pagina modulului.
+/api/conditional-access-log), ca pe televizor sa se vada dintr-o privire, fara navigator, ce arata pagina modulului.
 
 De unde: API-ul interfetei web a modulelor din familia OSCam (OSCam, OSCam-emu, -smod, Retuned: /oscamapi; NCam:
 /ncamapi), adica:

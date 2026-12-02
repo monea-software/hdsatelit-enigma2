@@ -2,17 +2,17 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Pagina web "Mozaic", http://hdsatelit.local/mozaic: perechea ecranului Screens/HdsMozaic.py (regula din 24.09.2026).
+# Pagina web "Mozaic", http://hdsatelit.local/mosaic: perechea ecranului Screens/HdsMozaic.py (regula din 24.09.2026).
 # Aceeasi grila: toate canalele TV ale transponderului canalului de pe televizor, pe 2, 4 sau 9 celule, cu pagini; in
 # fiecare celula ultima poza a canalului (dosarul comun cu HdsUltimaImagine), numele si emisiunea de acum, reimprospatate
 # singure. Clic pe o celula = canalul pe televizor. Asezarea aleasa e aceeasi cu a televizorului (tinuta minte).
 # "Deschide pe televizor" porneste ecranul mozaicului, care face pozele noi (a doua fereastra video sau runda).
 #
-#   GET  /api/mozaic                  canalele transponderului, asezarea, canalul de pe televizor
-#   GET  /api/mozaic-poza?ref=        poza unui canal (numai din dosarul pozelor, dupa cheia referintei)
-#   POST /api/mozaic-zap?ref=         canalul pe televizor (numai un canal de pe acelasi transponder)
-#   POST /api/mozaic-asezare?a=2|4|9  asezarea, tinuta minte
-#   POST /api/mozaic-deschide         ecranul mozaicului pe televizor
+#   GET  /api/mosaic                  canalele transponderului, asezarea, canalul de pe televizor
+#   GET  /api/mosaic-photo?ref=        poza unui canal (numai din dosarul pozelor, dupa cheia referintei)
+#   POST /api/mosaic-zap?ref=         canalul pe televizor (numai un canal de pe acelasi transponder)
+#   POST /api/mosaic-layout?a=2|4|9  asezarea, tinuta minte
+#   POST /api/mosaic-open         ecranul mozaicului pe televizor
 
 import os
 
@@ -157,8 +157,8 @@ def rute(baza, resource):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"mozaic": DateResource(), b"mozaic-poza": PozaResource(), b"mozaic-zap": ZapResource(),
-		b"mozaic-asezare": AsezareResource(), b"mozaic-deschide": DeschideResource()}, PaginaResource()
+	return {b"mosaic": DateResource(), b"mosaic-photo": PozaResource(), b"mosaic-zap": ZapResource(),
+		b"mosaic-layout": AsezareResource(), b"mosaic-open": DeschideResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -245,7 +245,7 @@ function deseneaza(){
  D.canale.slice(PAG*pe,PAG*pe+pe).forEach(function(c){
   var b=document.createElement("button");b.type="button";b.className="celula"+(c.i===D.ales?" tv":"");
   var im=document.createElement("div");im.className="img";
-  if(c.poza){var i=document.createElement("img");i.alt="";i.src=adresa("/api/mozaic-poza?ref="+encodeURIComponent(c.ref)+"&v="+c.v);im.appendChild(i);}
+  if(c.poza){var i=document.createElement("img");i.alt="";i.src=adresa("/api/mosaic-photo?ref="+encodeURIComponent(c.ref)+"&v="+c.v);im.appendChild(i);}
   else{im.textContent="Imaginea apare după ce deschizi mozaicul pe televizor.";}
   var nm=document.createElement("div");nm.className="nume";nm.textContent=(c.i+1)+"  "+c.nume;
   var pr=document.createElement("div");pr.className="prog";pr.textContent=c.program||"";
@@ -255,17 +255,17 @@ function deseneaza(){
  });
 }
 async function citeste(){
- try{D=await cere("/api/mozaic");mesaj(D.mesaj||"",false);
+ try{D=await cere("/api/mosaic");mesaj(D.mesaj||"",false);
   if(PRIMA){PAG=Math.floor(D.ales/D.pe_pagina);PRIMA=false;}deseneaza();}
  catch(e){mesaj(eroare(e),true);}
 }
-async function zap(c){try{await cere("/api/mozaic-zap?ref="+encodeURIComponent(c.ref),true);D.ales=c.i;deseneaza();}catch(e){mesaj(eroare(e),true);}}
+async function zap(c){try{await cere("/api/mosaic-zap?ref="+encodeURIComponent(c.ref),true);D.ales=c.i;deseneaza();}catch(e){mesaj(eroare(e),true);}}
 document.querySelectorAll("[data-a]").forEach(function(b){b.addEventListener("click",async function(){
- try{await cere("/api/mozaic-asezare?a="+b.dataset.a,true);PRIMA=true;await citeste();}catch(e){mesaj(eroare(e),true);}
+ try{await cere("/api/mosaic-layout?a="+b.dataset.a,true);PRIMA=true;await citeste();}catch(e){mesaj(eroare(e),true);}
 });});
 el("inapoi").addEventListener("click",function(){if(!D){return;}var p=Math.max(1,Math.ceil(D.canale.length/D.pe_pagina));PAG=(PAG-1+p)%p;deseneaza();});
 el("inainte").addEventListener("click",function(){if(!D){return;}var p=Math.max(1,Math.ceil(D.canale.length/D.pe_pagina));PAG=(PAG+1)%p;deseneaza();});
-el("deschide").addEventListener("click",async function(){try{await cere("/api/mozaic-deschide",true);mesaj("Mozaicul e deschis pe televizor.",false);}catch(e){mesaj(eroare(e),true);}});
+el("deschide").addEventListener("click",async function(){try{await cere("/api/mosaic-open",true);mesaj("Mozaicul e deschis pe televizor.",false);}catch(e){mesaj(eroare(e),true);}});
 citeste();
 setInterval(citeste,4000);
 </script>

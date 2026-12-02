@@ -12,6 +12,47 @@ from __future__ import division
 import io
 import os
 import re
+import json
+import hashlib
+
+PROPRII = "/etc/enigma2/hdsatelit-palete-proprii.json"
+ROLURI_PROPRII = ("hdsPanelSolid", "hdsText", "hdsBrand", "hdsBrandLight", "hdsAmber", "hdsGood", "hdsBad")
+
+
+def citeste_proprii(cale=None):
+	"""Cel mult 32 de palete personale; un fisier stricat nu strica tema activa."""
+	try:
+		with io.open(cale or PROPRII, "r", encoding="utf-8") as f:
+			d = json.loads(f.read(65537))
+		if not isinstance(d, dict):
+			return {}
+		return dict((pid, p) for pid, p in list(d.items())[:32] if
+			isinstance(pid, str) and re.match(r"^proprie-[a-f0-9]{16}$", pid) and
+			isinstance(p, dict) and isinstance(p.get("nume"), str) and 0 < len(p["nume"]) <= 48 and
+			isinstance(p.get("culori"), dict) and set(p["culori"]) == set(ROLURI_PROPRII) and
+			all(isinstance(v, str) and re.match(r"^#[0-9a-fA-F]{6}$", v) for v in p["culori"].values()))
+	except (IOError, OSError, ValueError, TypeError):
+		return {}
+
+
+def salveaza_proprie(nume, culori, cale=None):
+	"""Salveaza atomic cele sapte culori, fara a scrie in skin sau a schimba paleta activa."""
+	if not isinstance(nume, str):
+		raise ValueError("Numele paletei lipsește.")
+	nume = nume.strip()
+	if not nume or len(nume) > 48 or any(ord(c) < 32 for c in nume):
+		raise ValueError("Numele paletei trebuie să aibă între 1 și 48 de caractere.")
+	if not isinstance(culori, dict) or set(culori) != set(ROLURI_PROPRII):
+		raise ValueError("Paleta trebuie să aibă șapte culori.")
+	if not all(isinstance(v, str) and re.match(r"^#[0-9a-fA-F]{6}$", v) for v in culori.values()):
+		raise ValueError("Folosește culori în formatul #RRGGBB.")
+	pid = "proprie-" + hashlib.sha256(nume.casefold().encode("utf-8")).hexdigest()[:16]
+	d = citeste_proprii(cale)
+	if pid not in d and len(d) >= 32:
+		raise ValueError("Sunt deja 32 de palete proprii. Folosește numele uneia existente.")
+	d[pid] = {"nume": nume, "culori": dict((r, v.lower()) for r, v in culori.items())}
+	_scrie_atomic(cale or PROPRII, json.dumps(d, ensure_ascii=False, sort_keys=True).encode("utf-8"))
+	return pid
 
 SKIN_XML = "/usr/share/enigma2/HDSatelit/skin.xml"
 CONF = "/etc/enigma2/hdsatelit-culori.conf"
@@ -34,13 +75,16 @@ ROLURI = (
 	("hdsPanelSoft", 0x6610162A, "panou"),
 	("hdsDim", 0x59000000, "strat"),
 	("hdsLine", 0x99FFFFFF, "strat"),
-	("hdsDivider", 0xD9FFFFFF, "strat"),
+	("hdsDivider", 0x80FFFFFF, "strat"),
 	("hdsText", 0x00F2F4F8, "culoare"),
 	("hdsText2", 0x00C9D2E3, "culoare"),
 	("hdsLabel", 0x00AEB9CC, "culoare"),
 	("hdsBrand", 0x00374EA1, "culoare"),
 	("hdsBrandLight", 0x009FB4FF, "culoare"),
 	("hdsAmber", 0x00F5B83D, "culoare"),
+	("hdsCryptBadge", 0x00F5B83D, "culoare"),
+	("hdsFtaBadge", 0x004FD18B, "culoare"),
+	("hdsCryptBadgePro", 0x00F1C40F, "fix"),
 	("hdsGood", 0x004FD18B, "culoare"),
 	("hdsWarn", 0x00F1C40F, "culoare"),
 	("hdsBad", 0x00FF6B5E, "culoare"),
@@ -260,6 +304,16 @@ def _ajusteaza(c, fundal_fn, prag, spre):
 
 def deriva(baza, alfa=ALFA_IMPLICIT):
 	"""Paleta intreaga (dict rol -> int) din culorile de baza. Deterministic."""
+	if "proprie" in baza:
+		p = baza["proprie"]["culori"]
+		b = dict(zip(("panou", "text", "brand", "brandL", "amber", "good", "bad"),
+			[citeste_culoare(p[r]) for r in ROLURI_PROPRII]))
+		b.update(mod="l" if luminanta(*parti(b["panou"])[1:]) > 0.5 else "d", taste="n", warn=b["amber"])
+		pal = deriva(b, alfa)
+		# Culorile de baza sunt ale utilizatorului; contrastul se arata in previzualizare.
+		pal.update(dict((r, citeste_culoare(p[r])) for r in ROLURI_PROPRII))
+		pal["hdsCryptBadge"], pal["hdsFtaBadge"] = pal["hdsAmber"], pal["hdsGood"]
+		return pal
 	mod = baza["mod"]  # "d" intunecat, "l" luminos
 	panou = baza["panou"] & 0x00FFFFFF
 	text = baza["text"] & 0x00FFFFFF
@@ -272,7 +326,7 @@ def deriva(baza, alfa=ALFA_IMPLICIT):
 	p["hdsPanelSoft"] = cu_alfa(panou, 0x66)
 	p["hdsDim"] = 0x59000000
 	p["hdsLine"] = 0xB3000000 if luminos else 0x99FFFFFF
-	p["hdsDivider"] = 0xE0000000 if luminos else 0xD9FFFFFF
+	p["hdsDivider"] = 0x80000000 if luminos else 0x80FFFFFF
 	pan = p["hdsPanel"]
 
 	def pe_panou(c):
@@ -317,6 +371,7 @@ def deriva(baza, alfa=ALFA_IMPLICIT):
 	p["hdsMarkedSel"] = amesteca(p["hdsMarked"], 0x00000000, 0.18)
 	p["hdsRec"] = amesteca(p["hdsBad"], 0x00000000, 0.28)
 	p["hdsRecSel"] = amesteca(p["hdsBad"], 0x00000000, 0.12)
+	p["hdsCryptBadge"], p["hdsFtaBadge"], p["hdsCryptBadgePro"] = p["hdsAmber"], p["hdsGood"], p["hdsWarn"]
 	return p
 
 
@@ -330,7 +385,7 @@ def implicita(alfa=ALFA_IMPLICIT):
 # Format: un rand pe paleta, campuri separate prin "|":
 #   id|familie|mod|panou|text|brand|brandL|amber|good|warn|bad|taste   (culorile RRGGBB, fara #)
 # Randurile care incep cu "#" sunt comentarii.
-def citeste_palete(cale=None):
+def citeste_palete(cale=None, proprii=None):
 	"""Lista de (id, familie, baza). Randurile stricate se sar. Paleta implicita e mereu prima."""
 	cale = cale or PALETE
 	rez = [(ID_IMPLICIT, "implicit", None)]
@@ -354,6 +409,8 @@ def citeste_palete(cale=None):
 				vazute.add(c[0])
 	except Exception:
 		pass
+	for pid, p in sorted(citeste_proprii(proprii).items(), key=lambda x: x[1]["nume"].casefold()):
+		rez.append((pid, "proprii", {"proprie": p}))
 	return rez
 
 
@@ -458,6 +515,8 @@ def paleta_din_conf(c, palete=None):
 	for rol, v in c["roluri"].items():
 		if rol in p:
 			p[rol] = v
+	if "hdsCryptBadge" in c["roluri"]:
+		p["hdsCryptBadgePro"] = p["hdsCryptBadge"]
 	return p
 
 

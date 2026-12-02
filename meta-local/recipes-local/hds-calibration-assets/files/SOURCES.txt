@@ -1,0 +1,11 @@
+Generated calibration signals, original geometry/timing code.
+Generator: generate.py, GPL-2.0-only
+Generator SHA256: 42fe9fdcb9078f97033f61a2b6426ef1c26a2db9a9313a0c5736bd2db877a666
+Shared model: model.py, GPL-2.0-only
+Model SHA256: e1e5d57b99deb44198c328d148f134f763c25ae167ab2340ca71ea62ed0ed155
+ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers
+Encoder environment: sha256:d156a475e3b47d56e0f989ce5fe5cd908b6eceae89dbb870aafadf0f88cccc01
+No encoder executable or library is distributed in this package.
+PCM signal is losslessly FLAC-compressed and decodes to 48 kHz stereo PCM.
+SMPTE bars use the FFmpeg smptebars source filter; other signals use our own frame/sample generator.
+Regeneration: python3 generate.py OUTPUT; requires FFmpeg with libx264/libx265/FLAC/AC3.

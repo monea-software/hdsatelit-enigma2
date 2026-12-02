@@ -4,7 +4,7 @@
 #
 # HdsAsistenta.py: ecranele "Asistență de la distanță" pe receptor, pentru oricine: Meniu > Setari > Asistenta de la
 # distanta (data/menu.xml). Logica e in Components/HdsAsistenta.py; aceleasi stari, aceleasi texte si acelasi jurnal
-# in interfata web (/asistenta).
+# in interfata web (/assistance).
 #
 # Un clic, fara pasi in plus:
 # - HdsAsistentaAlege: pagina de pornire. Randul "Cât timp" (Stanga/Dreapta: cele cinci durate din A.DURATE_MIN, 2 ore
@@ -360,7 +360,7 @@ class HdsAsistenta(Screen):
 		# pe primul rand al textului
 		copie = s.get("copie")
 		self["key_blue"].setText(_(A.TEXT_PUNE_INAPOI) if copie else "")
-		sus = copie["text"] if copie else ""
+		sus = "\n\n".join(t for t in (copie["text"] if copie else "", s.get("diagnostic_retea")) if t)
 		self._randuriFixe(s if _activa(s) and s.get("disponibil") else None)
 		if not s.get("disponibil"):
 			self["antet"].setText(_("Funcția nu e disponibilă pe această imagine."))
@@ -567,7 +567,9 @@ class HdsAsistentaAlege(Screen, ConfigListScreen):
 		# "Cât timp": numai cele cinci durate (A.alegeriDurata), Stanga/Dreapta le schimba (ConfigListScreen)
 		implicit = minute if minute in A.DURATE_MIN else A.DURATA_IMPLICITA_MIN
 		self.durata = ConfigSelection(default=str(implicit), choices=[(str(m), t) for m, t in A.alegeriDurata()])
-		ConfigListScreen.__init__(self, [getConfigListEntry(_("Cât timp"), self.durata)], session=session)
+		self.asteapta_internet = ConfigYesNo(default=A.asteaptaInternet())
+		ConfigListScreen.__init__(self, [getConfigListEntry(_("Cât timp"), self.durata),
+			getConfigListEntry(_(A.TEXT_OPTIUNE_INTERNET), self.asteapta_internet)], session=session)
 		self["text"] = StaticText("")
 		self["key_red"] = Button(_("Înapoi"))
 		self["key_green"] = Button(_("Start"))
@@ -631,6 +633,8 @@ class HdsAsistentaAlege(Screen, ConfigListScreen):
 
 	def _start(self):
 		# fara intrebari: asistenta completa, durata de pe randul "Cât timp", nevoia "Nimic anume"
+		if self.asteapta_internet.value != A.asteaptaInternet():
+			A.salveazaAsteaptaInternet(self.asteapta_internet.value)
 		reusit, mesaj = Semn.porneste(self.session, nivel=A.NIVEL_PORNIRE, durata_min=self._durataAleasa(),
 			de_la=self.de_la)
 		if not reusit:

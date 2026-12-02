@@ -1,0 +1,18 @@
+Panel module backup contract, format 1
+
+A panel may install /etc/hdsatelit/module-panou.d/<id>.json with mode 0600:
+
+{"format":1,"id":"my-panel","program":"usr/bin/oscam-custom","script":"etc/init.d/my-panel-service","config":["etc/tuxbox/config/my-panel/oscam.conf"],"porneste":false}
+
+Paths are relative to the receiver root. Declare each configuration file explicitly,
+including files used while the module is stopped. No globs, commands or passwords
+belong in the manifest. Configuration contents are copied as private bytes, never
+parsed or logged. Only regular files with regular parent directories are accepted.
+An incomplete manifest stops the backup instead of producing an unusable archive.
+
+TV and HdsWebControl use the same settings backup engine. No process scan or panel
+execution is needed. The manifest and all declared files are restored together on
+the same image base. Starting additionally requires the existing restore choice
+and porneste=true. The start script receives only the literal argument start.
+On another image base existing compatibility rules apply: old binaries are not
+started or installed. The panel must supply a compatible version for that base.

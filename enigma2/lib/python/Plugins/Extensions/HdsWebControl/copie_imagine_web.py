@@ -11,10 +11,10 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/copie-imagine                   locurile, lucrul in curs (pasul, textul), rezultatul ultimei copii
-#   POST /api/copie-imagine-fa?mediu=<id>     porneste copia pe locul ales (pe firul ei)
-#   POST /api/copie-imagine-opreste           opreste copia; fisierul inceput se sterge
-#   GET  /copie-imagine                       pagina
+#   GET  /api/image-backup                   locurile, lucrul in curs (pasul, textul), rezultatul ultimei copii
+#   POST /api/image-backup-execute?mediu=<id>     porneste copia pe locul ales (pe firul ei)
+#   POST /api/image-backup-stop           opreste copia; fisierul inceput se sterge
+#   GET  /image-backup                       pagina
 #
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (M).
 
@@ -49,7 +49,7 @@ def argumente(request):
 
 
 def stare(M=None):
-	"""GET /api/copie-imagine"""
+	"""GET /api/image-backup"""
 	M = _m(M)
 	ok, motiv = M.suport()
 	st = M.stare()
@@ -57,11 +57,15 @@ def stare(M=None):
 	implicit = M.mediuImplicit(medii)
 	r = st["rezultat"]
 	return {
+		"backup_name": getattr(M, "backupName", lambda: False)(),
 		"result": True,
+		"sources": getattr(M, "locuriCopie", lambda: {})(),
+		"loc": st.get("loc", ""),
 		"suport": bool(ok),
 		"text_suport": "" if ok else M.textSuport(motiv),
 		"despre": M.textDespre(),
 		"parole": M.textParole(),
+		"partitii": getattr(M, "textPartitii", lambda: "")(),
 		# pe Vu+ copia se pune inapoi de pe stick, cu incarcatorul (Components/HdsCopieImagine.textPunere); altfel ""
 		"punere": getattr(M, "textPunere", lambda: "")(),
 		"lucreaza": bool(st["lucreaza"]),
@@ -69,7 +73,7 @@ def stare(M=None):
 		"pas": st["pas"],
 		"pasi": st["pasi"],
 		"text": st["text"],
-		"medii": [{"id": m["id"], "nume": m["nume"]} for m in medii],
+		"medii": [{k: m[k] for k in ("id", "nume", "total", "liber", "necesar_estimat") if k in m} for m in medii],
 		"implicit": implicit["id"] if implicit else "",
 		"rezultat": {"ok": bool(r["ok"]), "mesaj": r["mesaj"]} if r else None,
 	}
@@ -86,9 +90,14 @@ def salveazaSetarile():
 
 def fa(a, M=None):
 	M = _m(M)
+	if "backup" in a:
+		if M.ocupat():
+			return {"result": False, "message": _t("A copy is already running.")}
+		M.setBackupName(a["backup"] == "1")
 	if M is not None and not M.ocupat():
 		salveazaSetarile()
-	pornit, mesaj = M.porneste(a.get("mediu", ""))
+	loc = a.get("loc", "")
+	pornit, mesaj = M.porneste(a.get("mediu", ""), loc=loc) if loc else M.porneste(a.get("mediu", ""))
 	return {"result": bool(pornit), "message": mesaj}
 
 
@@ -103,7 +112,7 @@ def rute(baza, resource, M=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/copie-imagine: numai citire."""
+		"""GET /api/image-backup: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -126,22 +135,22 @@ def rute(baza, resource, M=None):
 		return Resursa()
 
 	class PaginaResource(resource.Resource):
-		"""GET /copie-imagine: pagina „Copia completă a imaginii”."""
+		"""GET /image-backup: pagina „Copia completă a imaginii”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"copie-imagine": StareResource(),
-		b"copie-imagine-fa": resursa(lambda a: fa(a, M)),
-		b"copie-imagine-opreste": resursa(lambda a: opreste(M)),
+		b"image-backup": StareResource(),
+		b"image-backup-execute": resursa(lambda a: fa(a, M)),
+		b"image-backup-stop": resursa(lambda a: opreste(M)),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /copie-setari: reteaua locala, apoi ?token= sau cookie-ul browserului asociat."""
+	"""Aceeasi poarta ca /settings-backup: reteaua locala, apoi ?token= sau cookie-ul browserului asociat."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -194,7 +203,10 @@ PAGINA = """<!DOCTYPE html>
 <section class="card">
   <p class="nota" id="despre"></p>
   <p class="nota" id="parole"></p>
-  <div id="medii"><p class="mesaj">Se caută stickurile și discurile...</p></div>
+  <div id="sourceBox" class="ascuns"><label for="sourceSlot">Source image</label><select id="sourceSlot"></select></div>
+  <p class="nota" id="partitii"></p>
+<div id="medii"><p class="mesaj">Se caută stickurile și discurile...</p></div>
+  <label><input type="checkbox" id="backup">Use backup prefix in image copy names</label>
   <div class="butoane"><button type="button" class="verde" id="fa" disabled>Fă copia acum</button>
   <button type="button" class="galben ascuns" id="opreste">Oprește copia</button>
   <button type="button" id="cauta">Caută din nou</button></div>
@@ -202,7 +214,7 @@ PAGINA = """<!DOCTYPE html>
   <p class="mesaj" id="mesaj"></p>
 </section>
 <p class="nota" id="punere">Copia se pune înapoi din Meniu, Setări, Software &amp; Firmware, Imagine nouă de pe stick.</p>
-<p class="nota">Pe televizor: Meniu, Setări, Software &amp; Firmware, Copia completă a imaginii.</p>
+<p class="nota">Pe receptor: Meniu, Setări, Software &amp; Firmware, Copia completă a imaginii.</p>
 </main>
 <script>
 var CFG = __CONFIG__;
@@ -242,14 +254,29 @@ function procent(text){ var m = /(\\d+) %/.exec(text || ""); return m ? parseInt
 function citeste(){
   if(ceas){ clearTimeout(ceas); ceas = null; }
   if(document.hidden){ ceas = setTimeout(citeste, 3000); return; }
-  cerere("/api/copie-imagine").then(function(d){
+  cerere("/api/image-backup").then(function(d){
     if(!d.result){ mesaj(d.message || "Receptorul nu a putut citi starea.", true); ceas = setTimeout(citeste, 3000); return; }
     $("despre").textContent = d.despre || "";
     $("parole").textContent = d.parole || "";
+    $("partitii").textContent = d.partitii || "";
     if (d.punere) $("punere").textContent = d.punere;
+    var sources = d.sources || {}, picker = $("sourceSlot"), rows = sources.rows || [];
+    $("sourceBox").classList.toggle("ascuns", !sources.enabled);
+    picker.disabled = d.lucreaza;
+    if(!sources.enabled){ picker.value = ""; }
+    var wanted = sources.enabled ? (d.lucreaza ? d.loc : picker.value) : "", signature = JSON.stringify([sources.current, rows]);
+    if(picker.dataset.signature !== signature){
+      picker.textContent = "";
+      var current = document.createElement("option"); current.value = ""; current.textContent = sources.current || ""; picker.appendChild(current);
+      rows.forEach(function(r){ var option = document.createElement("option"); option.value = r.id; option.textContent = r.label; picker.appendChild(option); });
+      if(wanted && !rows.some(function(r){ return r.id === wanted; })){ var lost = document.createElement("option"); lost.value = wanted; lost.textContent = "Slot " + wanted; picker.appendChild(lost); }
+      picker.value = wanted; picker.dataset.signature = signature;
+    }
     var nou = JSON.stringify([d.suport, d.lucreaza, d.medii]);
     if(semn !== nou){ desenMedii(d); semn = nou; }
     $("fa").disabled = !d.suport || d.lucreaza || !ales;
+    if(!$("backup").dataset.edited){ $("backup").checked = !!d.backup_name; }
+    $("backup").disabled = d.lucreaza;
     $("opreste").classList.toggle("ascuns", !d.lucreaza);
     $("bara").classList.toggle("ascuns", !d.lucreaza);
     if(d.lucreaza){
@@ -268,17 +295,18 @@ function citeste(){
 }
 $("fa").addEventListener("click", function(){
   $("fa").disabled = true; mesaj("Copia pornește...");
-  cerere("/api/copie-imagine-fa?mediu=" + encodeURIComponent(ales || ""), "POST").then(function(d){
+  cerere("/api/image-backup-execute?mediu=" + encodeURIComponent(ales || "") + "&backup=" + ($("backup").checked?"1":"0") + "&loc=" + encodeURIComponent($("sourceSlot").value || ""), "POST").then(function(d){
     mesaj(d.message, !d.result);
     if(d.result){ pornita = true; } else { $("fa").disabled = false; }
     setTimeout(citeste, 800);
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); $("fa").disabled = false; });
 });
 $("opreste").addEventListener("click", function(){
-  cerere("/api/copie-imagine-opreste", "POST").then(function(d){ mesaj(d.message, !d.result); setTimeout(citeste, 800); })
+  cerere("/api/image-backup-stop", "POST").then(function(d){ mesaj(d.message, !d.result); setTimeout(citeste, 800); })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
 $("cauta").addEventListener("click", function(){ semn = null; mesaj(""); citeste(); });
+$("backup").addEventListener("change", function(){ $("backup").dataset.edited = "1"; });
 citeste();
 </script>
 </body>
@@ -296,15 +324,19 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
+		N_("Source image"),
+		N_("Use backup prefix in image copy names"),
 		N_("Copia completă a imaginii"),
 		N_("Se caută stickurile și discurile..."),
 		N_("Fă copia acum"),
 		N_("Oprește copia"),
 		N_("Caută din nou"),
 		N_("Copia se pune înapoi din Meniu, Setări, Software &amp; Firmware, Imagine nouă de pe stick."),
-		N_("Pe televizor: Meniu, Setări, Software &amp; Firmware, Copia completă a imaginii."),
+		N_("Pe receptor: Meniu, Setări, Software &amp; Firmware, Copia completă a imaginii."),
 	),
 	"js": (
+		N_("Slot "),
+		N_("A copy is already running."),
 		N_("browser deconectat"),
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Bagă un stick sau un disc USB în receptor. Lista se reface singură."),

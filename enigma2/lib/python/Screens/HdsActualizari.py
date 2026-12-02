@@ -4,7 +4,7 @@
 #
 # HdsActualizari: ecranul "Actualizare software" (Meniu > Setări > Software & Firmware), actualizarile prin pachete de
 # pe stb.hdsatelit.com. Logica si starea sunt in Components/HdsActualizari.py, aceleasi pentru pagina web
-# /actualizari (HdsWebControl/actualizari_web.py); ecranul doar arata si porneste.
+# /updates (HdsWebControl/actualizari_web.py); ecranul doar arata si porneste.
 #
 # Randurile ca la "Copia setărilor" (eticheta si valoarea, skinul de rezerva al scanerelor cand skinul nu are ecranul
 # HdsActualizariScreen): versiunea instalata (0.3.2; imaginea de baza numai la avertizarea de imagine noua), canalul,

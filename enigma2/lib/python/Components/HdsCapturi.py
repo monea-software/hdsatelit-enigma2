@@ -182,10 +182,48 @@ def _stick():
 	return gasite[0][3], gasite[0][0] == 0
 
 
+def _dosarAles():
+	if "dosar_ales" in _proba:
+		return _proba["dosar_ales"]
+	try:
+		from Components.config import config
+		if config.usage.hds_capturi_dosar_ales.value:
+			return str(config.usage.hds_capturi_dosar.value).strip()
+	except (ImportError, AttributeError):
+		pass
+	return None
+
+
+def _locAles(dosar):
+	"""Pastreaza alegerea si cand discul lipseste, fara a scrie in locul lui pe flash."""
+	rez = {"cheie": STICK, "nume": _t("Screenshot folder"), "dosar": dosar,
+		"disponibil": False, "amovibil": False, "personalizat": True}
+	if not dosar or not os.path.isabs(dosar) or "\x00" in dosar:
+		return rez
+	from Components import HdsStocare as S
+	montari = _montari()
+	m = S.montarePentru(dosar, montari, _proba.get("realpath"))
+	if not m or m[0] == "/" or _radacinaAltaImagine(m[0]):
+		return rez
+	parinte = dosar
+	while not os.path.exists(parinte):
+		sus = os.path.dirname(parinte)
+		if sus == parinte:
+			return rez
+		parinte = sus
+	bun, _motiv = S.verificaDisc(parinte, montari, _proba.get("dev_radacina"), _proba.get("statvfs"),
+		_proba.get("realpath"))
+	rez["disponibil"] = bun
+	return rez
+
+
 def locuri():
 	"""[{cheie, nume, dosar, disponibil}]: intai stick-ul (sau discul USB), apoi memoria receptorului."""
-	s = _stick()
-	if s is None:
+	dosar = _dosarAles()
+	s = _stick() if dosar is None else None
+	if dosar is not None:
+		stick = _locAles(dosar)
+	elif s is None:
 		stick = {"cheie": STICK, "nume": _t("Stick USB"), "dosar": "", "disponibil": False, "amovibil": True}
 	else:
 		stick = {"cheie": STICK, "nume": _t("Stick USB") if s[1] else _t("Disc USB"),
@@ -214,6 +252,8 @@ def locImplicit(lista_locuri=None):
 	"""Unde merge o captura noua: pe stick cand e, altfel in memoria receptorului."""
 	lista_locuri = lista_locuri if lista_locuri is not None else locuri()
 	s = _loc(STICK, lista_locuri)
+	if s and s.get("personalizat"):
+		return s
 	return s if s and s["disponibil"] else _loc(MEMORIE, lista_locuri)
 
 
@@ -433,6 +473,7 @@ def _ruleaza(comanda):
 # porneste altul (s-ar bloca la fel)
 _grabRamase = []
 _lacatGrab = threading.Lock()
+_executieGrab = threading.Lock()
 
 
 def grabRamasInViata():
@@ -443,22 +484,37 @@ def grabRamasInViata():
 
 
 def ruleazaGrab(comanda, termen_s, oprire_s=OPRIRE_GRAB_S):
+	"""(stare, cod, octeti), cu paza comuna si asteptare marginita pe lucrator."""
+	stare, cod, iesire, _erori = ruleazaGrabDetaliat(comanda, termen_s, oprire_s)
+	return stare, cod, iesire
+
+
+def ruleazaGrabDetaliat(comanda, termen_s, oprire_s=OPRIRE_GRAB_S):
+	"""Aceeasi paza pentru web, asistenta si capturi locale, inclusiv stderr pentru diagnosticul web."""
+	if not _executieGrab.acquire(False):
+		return "ocupat", None, b"", b""
+	try:
+		return _ruleazaGrabDetaliat(comanda, termen_s, oprire_s)
+	finally:
+		_executieGrab.release()
+
+
+def _ruleazaGrabDetaliat(comanda, termen_s, oprire_s):
 	"""grab cu asteptarea marginita, pe un fir separat (niciodata pe firul enigma2: pe HiSilicon grab pornit de acolo,
-	cu bucla oprita cat asteapta, trece de termen). -> (stare, cod, octeti): ("ok", cod, iesire); ("lipsa", None, b"")
-	cand nu porneste; ("termen", None, b"") cand nu termina in termen_s (oprit cu kill(), apoi asteptat cel mult
-	oprire_s; daca tot nu iese ramane in _grabRamase); ("ramas", None, b"") cand un grab de dinainte n-a iesit.
-	Folosit de capturile de aici si de raportul beta testerului (Components/HdsBetaTester, 0.7.5 FIR)."""
+	cu bucla oprita cat asteapta, trece de termen). Intoarce (stare, cod, stdout, stderr).
+	Dupa termen procesul e oprit si asteptat cel mult oprire_s; daca tot nu iese ramane in _grabRamase.
+	Toate caile de captura folosesc aceeasi paza, inclusiv raportul beta testerului."""
 	if grabRamasInViata():
 		_jurnal("grab: cel de dinainte, oprit dupa termen, n-a iesit inca")
-		return "ramas", None, b""
+		return "ramas", None, b"", b""
 	try:
-		p = subprocess.Popen(comanda, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+		p = subprocess.Popen(comanda, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 	except (OSError, ValueError) as e:
 		_jurnal("grab: %s" % e)
-		return "lipsa", None, b""
+		return "lipsa", None, b"", b""
 	try:
-		iesire, _erori = p.communicate(timeout=termen_s)
-		return "ok", p.returncode, iesire or b""
+		iesire, erori = p.communicate(timeout=termen_s)
+		return "ok", p.returncode, iesire or b"", erori or b""
 	except subprocess.TimeoutExpired:
 		_jurnal("grab nu a terminat in %d s" % termen_s)
 		try:
@@ -470,11 +526,12 @@ def ruleazaGrab(comanda, termen_s, oprire_s=OPRIRE_GRAB_S):
 		except subprocess.TimeoutExpired:
 			with _lacatGrab:
 				_grabRamase.append(p)
-			try:
-				p.stdout.close()
-			except Exception:
-				pass
-		return "termen", None, b""
+			for flux in (p.stdout, p.stderr):
+				try:
+					flux.close()
+				except Exception:
+					pass
+		return "termen", None, b"", b""
 
 
 def _fa(cu_imagine=None, loc=None, paza=None):

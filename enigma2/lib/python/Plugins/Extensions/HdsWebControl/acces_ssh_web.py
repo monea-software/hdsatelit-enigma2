@@ -13,20 +13,20 @@
 # pagina si comenzile ei merg din orice browser care a trecut poarta comuna a HdsJsonResource (reteaua locala; cand omul
 # si-a pus parola si a bifat interfata web, browserul a scris-o o data la intrare). Parola nu se mai arata nicaieri dupa
 # salvare: nici GET-ul, nici vreo alta ruta nu o dau. Cat o scrie, omul o vede (camp text obisnuit).
-#   GET  /api/acces-ssh                          starea, fara parola si fara hash
-#   POST /api/acces-ssh-pune     (corp: parola=)  parola omului: orice text pe un rand; prima data se cere peste tot
-#   POST /api/acces-ssh-sterge-parola            parola stearsa: in casa nu se mai cere nicaieri (fara confirmare)
-#   POST /api/acces-ssh-unde     (unde=web,ftp,...) bifele: unde se cere parola pusa (gol: nicaieri)
-#   POST /api/acces-ssh-adauga   (corp: cheie=)  cheile publice lipite (una sau mai multe, si blocuri SSH2); acelasi
+#   GET  /api/ssh-access                          starea, fara parola si fara hash
+#   POST /api/ssh-access-set     (corp: parola=)  parola omului: orice text pe un rand; prima data se cere peste tot
+#   POST /api/ssh-access-delete-password            parola stearsa: in casa nu se mai cere nicaieri (fara confirmare)
+#   POST /api/ssh-access-location     (unde=web,ftp,...) bifele: unde se cere parola pusa (gol: nicaieri)
+#   POST /api/ssh-access-add   (corp: cheie=)  cheile publice lipite (una sau mai multe, si blocuri SSH2); acelasi
 #                                                drum si pentru "Adaugă cheia acestui calculator": pagina citeste
 #                                                fisierul .pub ales de pe calculator (input type=file, FileReader) si
 #                                                trimite textul lui ca pe o cheie lipita (aceleasi verificari)
-#   POST /api/acces-ssh-stick                    cheile din dosarul hdsatelit/ssh de pe stick
-#   POST /api/acces-ssh-sterge?amprenta=..&confirmat=1   sterge o cheie
-#   GET  /api/acces-ssh-brut?pagina=<n>          textul brut al unui fisier (fara /etc/shadow si fara parola)
-#   GET  /acces-ssh                              pagina
+#   POST /api/ssh-access-stick                    cheile din dosarul hdsatelit/ssh de pe stick
+#   POST /api/ssh-access-delete?amprenta=..&confirmat=1   sterge o cheie
+#   GET  /api/ssh-access-raw?pagina=<n>          textul brut al unui fisier (fara /etc/shadow si fara parola)
+#   GET  /ssh-access                              pagina
 # Comenzile pornesc o lucrare pe firul modulului (una deodata, comuna cu televizorul) si raspund pe loc; pagina citeste
-# rezultatul din GET /api/acces-ssh ("lucrare") si il arata langa butoanele casetei din care a pornit.
+# rezultatul din GET /api/ssh-access ("lucrare") si il arata langa butoanele casetei din care a pornit.
 # Etichetele paginii si mesajele din script trec prin _t() (ETICHETE, TEXTE_JS), iar lang e limba receptorului.
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 si citesc numai cateva fisiere mici; ce scrie sau porneste un
@@ -187,7 +187,7 @@ def rute(baza, resource, A=None, sesiune_cerere=None):
 	ramane in semnatura pentru probele de dinainte; poarta e numai cea comuna (fara nivelul codului)."""
 
 	class StareResource(baza):
-		"""GET /api/acces-ssh: numai citire."""
+		"""GET /api/ssh-access: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -196,7 +196,7 @@ def rute(baza, resource, A=None, sesiune_cerere=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class BrutResource(baza):
-		"""GET /api/acces-ssh-brut: numai citire."""
+		"""GET /api/ssh-access-raw: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -236,27 +236,27 @@ def rute(baza, resource, A=None, sesiune_cerere=None):
 		lucru = staticmethod(sterge)
 
 	class PaginaResource(resource.Resource):
-		"""GET /acces-ssh: pagina "Parola receptorului"."""
+		"""GET /ssh-access: pagina "Parola receptorului"."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"acces-ssh": StareResource(),
-		b"acces-ssh-brut": BrutResource(),
-		b"acces-ssh-pune": PuneResource(),
-		b"acces-ssh-sterge-parola": StergeParolaResource(),
-		b"acces-ssh-unde": UndeResource(),
-		b"acces-ssh-adauga": AdaugaResource(),
-		b"acces-ssh-stick": StickResource(),
-		b"acces-ssh-sterge": StergeResource(),
+		b"ssh-access": StareResource(),
+		b"ssh-access-raw": BrutResource(),
+		b"ssh-access-set": PuneResource(),
+		b"ssh-access-delete-password": StergeParolaResource(),
+		b"ssh-access-location": UndeResource(),
+		b"ssh-access-add": AdaugaResource(),
+		b"ssh-access-stick": StickResource(),
+		b"ssh-access-delete": StergeResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /limbi si /paznic: reteaua locala si browserul intrat (liber sau cu parola), sau ?token=."""
+	"""Aceeasi poarta ca /languages si /watchdog: reteaua locala si browserul intrat (liber sau cu parola), sau ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -524,7 +524,7 @@ function bifeAlese(){
   Array.prototype.forEach.call(document.querySelectorAll("#bife input[data-loc]"), function(c){ if(c.checked){ a.push(c.getAttribute("data-loc")); } });
   return a;
 }
-function trimiteUnde(){ trimite("/api/acces-ssh-unde", {unde: bifeAlese().join(",")}, "parola"); }
+function trimiteUnde(){ trimite("/api/ssh-access-location", {unde: bifeAlese().join(",")}, "parola"); }
 function arataParola(d, ocupat){
   $("eticheta").textContent = d.text_eticheta;
   // dupa salvare parola nu se mai arata: numai "pusă" / "nepusă"
@@ -561,7 +561,7 @@ function arataChei(d, ocupat){
     b.disabled = ocupat;
     b.addEventListener("click", function(){
       if(!confirm(TXT.intrebareSterge.replace("%s", k.nume))){ return; }
-      trimite("/api/acces-ssh-sterge", {amprenta: k.amprenta, confirmat: "1"}, "chei");
+      trimite("/api/ssh-access-delete", {amprenta: k.amprenta, confirmat: "1"}, "chei");
     });
     ac.appendChild(b); tr.appendChild(c); tr.appendChild(ac); corp.appendChild(tr);
   });
@@ -599,7 +599,7 @@ function arata(d){
   }
 }
 function citeste(){
-  return cerere("/api/acces-ssh").then(function(d){
+  return cerere("/api/ssh-access").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || TXT.necitit; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     var h = location.hostname || "receptor";
@@ -621,10 +621,10 @@ function trimite(cale, valori, caseta){
 $("pune").addEventListener("click", function(){
   var t = $("parolaNoua").value;
   if(!t){ mesaj(TXT.scrieParola, true, "parola"); $("parolaNoua").focus(); return; }
-  trimite("/api/acces-ssh-pune", {parola: t}, "parola");
+  trimite("/api/ssh-access-set", {parola: t}, "parola");
 });
 $("parolaNoua").addEventListener("keydown", function(e){ if(e.key === "Enter"){ $("pune").click(); } });
-$("stergeParola").addEventListener("click", function(){ trimite("/api/acces-ssh-sterge-parola", {}, "parola"); });
+$("stergeParola").addEventListener("click", function(){ trimite("/api/ssh-access-delete-password", {}, "parola"); });
 $("toate").addEventListener("change", function(){
   var da = $("toate").checked;
   Array.prototype.forEach.call(document.querySelectorAll("#bife input[data-loc]"), function(c){ c.checked = da; });
@@ -639,10 +639,10 @@ $("adauga").addEventListener("click", function(){
     mesaj(TXT.cheiePrivata, true, "chei");
     return;
   }
-  trimite("/api/acces-ssh-adauga", {cheie: t}, "chei");
+  trimite("/api/ssh-access-add", {cheie: t}, "chei");
 });
 // "Adaugă cheia acestui calculator": fisierul .pub ales de pe calculator, citit in pagina si trimis pe acelasi drum
-// ca o cheie lipita (/api/acces-ssh-adauga); o cheie privata aleasa din greseala nu pleaca nicaieri
+// ca o cheie lipita (/api/ssh-access-add); o cheie privata aleasa din greseala nu pleaca nicaieri
 $("adaugaFisier").addEventListener("click", function(){ $("fisierCheie").value = ""; $("fisierCheie").click(); });
 $("fisierCheie").addEventListener("change", function(){
   var f = this.files && this.files[0];
@@ -654,15 +654,15 @@ $("fisierCheie").addEventListener("change", function(){
     $("fisierCheie").value = "";
     if(!t.trim()){ mesaj(TXT.fisierGol, true, "chei"); return; }
     if(/PRIVATE KEY-----|PuTTY-User-Key-File/.test(t)){ mesaj(TXT.fisierPrivat, true, "chei"); return; }
-    trimite("/api/acces-ssh-adauga", {cheie: t}, "chei");
+    trimite("/api/ssh-access-add", {cheie: t}, "chei");
   };
   r.onerror = function(){ $("fisierCheie").value = ""; mesaj(TXT.fisierNecitit, true, "chei"); };
   r.readAsText(f);
 });
-$("stick").addEventListener("click", function(){ trimite("/api/acces-ssh-stick", {}, "chei"); });
+$("stick").addEventListener("click", function(){ trimite("/api/ssh-access-stick", {}, "chei"); });
 // textul brut: fisierul ales in lista
 function citesteBrut(){
-  cerere("/api/acces-ssh-brut?pagina=" + encodeURIComponent($("fisier").value || "0")).then(function(d){
+  cerere("/api/ssh-access-raw?pagina=" + encodeURIComponent($("fisier").value || "0")).then(function(d){
     $("brut").textContent = d.result ? d.cale + "\\n\\n" + d.text : (d.message || TXT.necitit);
   }).catch(function(){ $("brut").textContent = TXT.nuRaspunde; });
 }

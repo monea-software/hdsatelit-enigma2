@@ -12,7 +12,7 @@
 # Setarile: config.usage.hds_oprire_auto (minutele, "0" = Nu, din fabrica Nu) si config.usage.hds_oprire_auto_fel
 # ("standby" sau "shutdown", aceleasi valori si texte ca la oprirea programata; din fabrica Standby). Pe televizor: doua
 # randuri in ecranul Sleep Timer (Screens/SleepTimerEdit.py, Meniu > Standby si repornire); in web: cardul Sleep Timer
-# din /alimentare (HdsWebControl/alimentare_web.py, POST /api/alimentare-auto). Ambele folosesc numai functiile de aici.
+# din /power (HdsWebControl/alimentare_web.py, POST /api/power-auto). Ambele folosesc numai functiile de aici.
 #
 # Cum merge (porneste(session) din mytest.py):
 # - un ascultator de taste inaintea tuturor hartilor (prioritatea protectiei ecranului, Screens/ScreenSaver.py) tine
@@ -179,7 +179,7 @@ def descriere(config=None, SystemInfo=None):
 
 
 def stare(config=None, SystemInfo=None):
-	"""Pentru pagina web (GET /api/alimentare): valorile, alegerile si cat a ramas."""
+	"""Pentru pagina web (GET /api/power): valorile, alegerile si cat a ramas."""
 	initConfig(config)
 	r = ramasS()
 	return {

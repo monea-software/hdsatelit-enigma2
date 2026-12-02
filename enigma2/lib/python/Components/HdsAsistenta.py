@@ -5,7 +5,7 @@
 # HdsAsistenta.py: "Asistenta de la distanta", versiunea 1, pentru oricine. Oprita din fabrica; nu ruleaza nimic,
 # nicio cheie, nicio legatura pana nu o porneste omul: Meniu > Setari > Asistenta de la distanta (ecranul
 # Screens/HdsAsistenta.py: o pagina cu randul bifat "Accept termenii și condițiile" si Start) sau din pagina web
-# /asistenta (aceeasi pagina). O singura logica pentru receptor si pentru web.
+# /assistance (aceeasi pagina). O singura logica pentru receptor si pentru web.
 # Modelul vine din Tools.HardwareInfo, versiunea din programul de testeri,
 # fara sa ceara inscrierea in program. Din 0.6.21 se trimit
 # si amprenta receptorului, iar la un beta tester inscris si inscrierea (8 cifre) si numele (_cine, spuse in
@@ -168,6 +168,34 @@ def _t(text):
 def N_(text):
 	"""Marcaj pentru xgettext (--keyword=N_): textele se traduc la folosire."""
 	return text
+
+
+TIMP_ASTEAPTA_INTERNET_S = 300
+PAS_ASTEAPTA_INTERNET_S = 10
+TEXT_ASTEAPTA_INTERNET = N_("Waiting for internet. I will retry automatically...")
+TEXT_OPTIUNE_INTERNET = N_("Wait up to five minutes for internet when starting assistance")
+
+
+def setareAsteaptaInternet():
+	from Components.config import config, ConfigYesNo
+	if not hasattr(config.misc, "hds_asistenta_asteapta_internet"):
+		config.misc.hds_asistenta_asteapta_internet = ConfigYesNo(default=False)
+	return config.misc.hds_asistenta_asteapta_internet
+
+
+def asteaptaInternet():
+	try:
+		return bool(setareAsteaptaInternet().value)
+	except Exception:
+		return False
+
+
+def salveazaAsteaptaInternet(valoare):
+	from Components.config import configfile
+	optiune = setareAsteaptaInternet()
+	optiune.value = bool(valoare)
+	optiune.save()
+	configfile.save()
 
 
 TEXT_VERIFICA = N_("Se verifică legătura pentru asistență...")
@@ -368,7 +396,8 @@ def textPana(ses, banda=False):
 	"""Pana cand e pornita sesiunea ses: "Pornită până la ZZ.LL, HH:MM." sau, la permanent, "Pornită, fără sfârșit;
 	o poți opri oricând." (banda=True: textele benzii de sus)."""
 	if not getattr(ses, "id", True):
-		return _t("Se oprește...") if ses.stare == SE_OPRESTE else _t(TEXT_VERIFICA)
+		return _t("Se oprește...") if ses.stare == SE_OPRESTE else _t(
+			TEXT_ASTEAPTA_INTERNET if getattr(ses, "_asteapta_internet", False) else TEXT_VERIFICA)
 	if ses.permanenta():
 		return _t(TEXT_BANDA_PERMANENT if banda else TEXT_PORNITA_PERMANENT)
 	pana = ses.pana_la_ora if ses.pana_la_ora is not None else _oraPerete() + ses.durata_min * 60
@@ -815,12 +844,17 @@ class Sesiune(object):
 		self.ctx = ctx or {}
 		# "Cu ce te ajutam?": pleaca o singura data, la inregistrare (nu se tine in fisierul de stare)
 		self.nevoie, self.detalii = curataNevoie(nevoie, detalii)
+		self._reincearca_pornire = False
+		self._asteapta_internet = False
+		self._motiv_pornire = ""
 		self.id = None
 		self.secret = None
 		self.cod = None
 		self.stare = OPRIT
 		self.motiv_oprire = ""
 		self.ultim_seq = 0
+		self.cerere_inceputa = None       # seq si op, salvate inaintea oricarei executii
+		self.raspuns_netrimis = None      # raspunsul ramane pe disc pana il confirma serverul
 		self.nonce = ""                    # numarul intamplator al sesiunii (_inregistreaza), semnat in fiecare cerere
 		self._refuzate = []                # amprentele cererilor refuzate fara semnatura buna (_face_cerere)
 		self.pana_la_ora = None            # ora peretelui la care se opreste singura (None la permanent)
@@ -842,7 +876,9 @@ class Sesiune(object):
 		self.jurnal = None
 		self._fir = None
 		self._stop = threading.Event()
-		self._lacat = threading.Lock()
+		self._lacat = threading.RLock()
+		from Components.HdsAsistentaPaza import Paza
+		self.paza = Paza(self)
 
 	# -------- ajutoare de stare
 
@@ -1036,11 +1072,21 @@ class Sesiune(object):
 					json.dump({"v": PROTOCOL, "id": self.id, "secret": self.secret, "server": self.server,
 						"nivel": self.nivel, "durata_min": self.durata_min, "pana_la_ora": self.pana_la_ora,
 						"ultim_seq": self.ultim_seq, "nonce": self.nonce, "limba": self.limba, "dosar": self.dosar,
+						"cerere_inceputa": self.cerere_inceputa, "raspuns_netrimis": self.raspuns_netrimis,
 						"cod": self.cod,
 						"asteapta": self.stare == ASTEAPTA, "copie": self.copie_pentru,
 						"semn_iesire": 1, "iesire": self.iesire, "reluari": self.reluari[-RELUARI_MAX:],
 						"durata_netrimisa": bool(self.durata_netrimisa)}, f)
+					f.flush()
+					os.fsync(f.fileno())
 				os.replace(nou, STARE_FISIER)
+				# Pe receptor trebuie sa ramana si schimbarea numelui dupa o repornire completa.
+				if os.name != "nt":
+					dosar_fd = os.open(os.path.dirname(STARE_FISIER), os.O_RDONLY | os.O_DIRECTORY)
+					try:
+						os.fsync(dosar_fd)
+					finally:
+						os.close(dosar_fd)
 				return True
 			except Exception:
 				return False
@@ -1049,14 +1095,7 @@ class Sesiune(object):
 
 	def _ruleaza(self):
 		try:
-			motiv = verificaPornire()
-			if self._stop.is_set():
-				return
-			if motiv:
-				self._esecPornire(motiv)
-				return
-			self._pune_stare(INREGISTRARE)
-			if not self._inregistreaza():
+			if not self._pornesteCuInternet():
 				return
 			if not self._asteapta_aprobare():
 				return
@@ -1075,7 +1114,40 @@ class Sesiune(object):
 			self._curata(self._scrieOprirea())
 			_uita(self)
 
+	def _pornesteCuInternet(self):
+		termen = _acum() + (TIMP_ASTEAPTA_INTERNET_S if asteaptaInternet() else 0)
+		self._reincearca_pornire = True
+		try:
+			while not self._stop.is_set():
+				self._motiv_pornire = verificaPornire()
+				if self._stop.is_set():
+					return False
+				if not self._motiv_pornire:
+					self._pune_stare(INREGISTRARE)
+					if self._inregistreaza():
+						self._asteapta_internet = False
+						return True
+				motiv = self._motiv_pornire or "internet"
+				ramas = termen - _acum()
+				if motiv in ("refuz", "https") or ramas <= 0:
+					self._reincearca_pornire = False
+					self._esecPornire(motiv)
+					return False
+				if not self._asteapta_internet:
+					self.jurnal.adauga(_t(TEXT_ASTEAPTA_INTERNET))
+				self._asteapta_internet = True
+				self._pune_stare(VERIFICARE)
+				if self._stop.wait(min(PAS_ASTEAPTA_INTERNET_S, ramas)):
+					return False
+			return False
+		finally:
+			self._reincearca_pornire = False
+			self._asteapta_internet = False
+
 	def _esecPornire(self, motiv):
+		if self._reincearca_pornire:
+			self._motiv_pornire = motiv
+			return
 		global _eroare_pornire
 		_eroare_pornire = motiv
 		self.jurnal.adauga(_t(ERORI_PORNIRE.get(motiv, ERORI_PORNIRE["internet"])))
@@ -1216,6 +1288,7 @@ class Sesiune(object):
 		return not self._stop.is_set()
 
 	def _bucla_cereri(self):
+		self.paza.start()
 		# copia setarilor pe firul ei (si la o sesiune reluata dupa repornire, daca n-a fost incercata); citirile nu o
 		# asteapta, prima schimbare da (_face_cerere)
 		try:
@@ -1229,7 +1302,9 @@ class Sesiune(object):
 				return
 			self._trimiteDurata()
 			url = "%scereri?id=%s&dupa=%d" % (self.server, self.id, self.ultim_seq)
+			self._livreaza_raspuns()
 			cod, o = _ceruta(url, "GET", None, {"X-Secret": self.secret})
+			self.paza.poll(cod)
 			self._urmeazaServerul(cod)
 			stare = self._stareServer(cod, o)
 			if stare in ("inchis", "expirat", "respins"):
@@ -1243,6 +1318,11 @@ class Sesiune(object):
 			self._asteapta_pas(self._pas())
 
 	def _face_cerere(self, exterior):
+		if self._stop.is_set():
+			return
+		# Rezultatul cererii precedente ajunge la echipa inaintea altei executii.
+		if getattr(self, "raspuns_netrimis", None) is not None and not self._livreaza_raspuns():
+			return
 		bun, date, motiv = verificaCerere(exterior, self.id, self.ultim_seq, nonce=self.nonce)
 		if not bun:
 			amprenta = _amprentaCerere(exterior)
@@ -1304,13 +1384,23 @@ class Sesiune(object):
 			_scoateSemnul()
 		# orice cerere (si citirile): banda spune ca echipa lucreaza
 		_ultimControl[0] = _acum()
-		if op == "reporneste":
-			# seq-ul se scrie INAINTE de repornire: sesiunea reluata dupa ea nu trebuie sa reporneasca din nou
+		# Orice operatie poate fi intrerupta. Numarul si semnul executiei se scriu impreuna,
+		# inainte de broker, inclusiv pentru citiri si probe. Nu pastram argumentele cererii.
+		with self._lacat:
+			self.cerere_inceputa = {"seq": seq, "op": op}
 			self.ultim_seq = seq
-			self._scrie_stare()
+			salvata = self._scrie_stare()
+		if salvata is False:
+			self._trimite_raspuns(seq, op, Broker.Rezultat(1,
+				text=_t("The request could not be saved before execution. Send a new request to try again.")))
+			return
 		_anunta()
 		# stop: op "intrebare" asteapta raspunsul omului si iese indata ce asistenta se opreste (asteaptaRaspuns)
-		rez = Broker.ruleaza(op, args, dict(self.ctx, nivel=self.nivel, stop=self._stop))
+		self.paza.operation = op
+		try:
+			rez = Broker.ruleaza(op, args, dict(self.ctx, nivel=self.nivel, stop=self._stop))
+		finally:
+			self.paza.operation = ""
 		_ultimControl[0] = _acum()
 		if op == "concluzii":
 			# echipa a trimis concluziile: a terminat, pana la o alta cerere
@@ -1320,12 +1410,19 @@ class Sesiune(object):
 			_terminat[0] = None
 		self.jurnal.adauga(_t("    răspuns: cod %d, %d octeți") % (rez.cod_iesire, rez.marime()))
 		self._trimite_raspuns(seq, op, rez)
-		self.ultim_seq = seq
-		self._scrie_stare()
 
 	def _trimite_raspuns(self, seq, op, rez):
 		if self._stop.is_set():
 			return
+		corp = self._corp_raspuns(seq, op, rez)
+		if self.cerere_inceputa is not None and self.cerere_inceputa["seq"] == seq:
+			self._pastreaza_raspuns(corp)
+			self._livreaza_raspuns()
+		else:
+			# Refuzurile de protocol nu sunt executii incepute si nu opresc cererile bune.
+			self._ceruta_raspuns(corp)
+
+	def _corp_raspuns(self, seq, op, rez):
 		if rez.octeti is not None:
 			date = rez.octeti
 			tip = rez.tip
@@ -1333,17 +1430,40 @@ class Sesiune(object):
 			date = (rez.text or "").encode("utf-8", "replace")
 			tip = "text"
 		gz = base64.b64encode(gzip.compress(date)).decode("ascii")
-		corp = {"v": PROTOCOL, "seq": seq, "op": op, "cod_iesire": rez.cod_iesire, "tip": tip,
+		return {"v": PROTOCOL, "seq": seq, "op": op, "cod_iesire": rez.cod_iesire, "tip": tip,
 			"marime": len(date), "raspuns_gz": gz}
-		self._ceruta_raspuns(corp)
+
+	def _pastreaza_raspuns(self, corp):
+		with self._lacat:
+			self.raspuns_netrimis = corp
+			self.cerere_inceputa = None
+			return self._scrie_stare()
+
+	def _livreaza_raspuns(self):
+		corp = self.raspuns_netrimis
+		if corp is None:
+			return True
+		if self._stop.is_set() or not self._scrie_stare():
+			return False
+		if not self._ceruta_raspuns(corp):
+			return False
+		with self._lacat:
+			self.raspuns_netrimis = None
+			if not self._scrie_stare():
+				self.raspuns_netrimis = corp
+				return False
+		return True
 
 	def _ceruta_raspuns(self, corp):
 		if self._stop.is_set():
-			return
+			return False
 		try:
-			_ceruta(self.server + "raspuns?id=" + self.id, "POST", corp, {"X-Secret": self.secret})
+			cod, o = _ceruta(self.server + "raspuns?id=" + self.id, "POST", corp, {"X-Secret": self.secret})
+			# Reteaua poate cadea dupa ce serverul a pastrat deja raspunsul.
+			return (200 <= cod < 300) or (cod == 409 and o.get("eroare") == "deja")
 		except Exception as e:
 			_jurnal("raspuns: %s" % type(e).__name__)
+			return False
 
 	def _asteapta_pas(self, s):
 		self._stop.wait(s)
@@ -1456,11 +1576,14 @@ TEXT_INTREBARE_INCHISA = N_("Întrebarea s-a închis între timp.")
 # 0.7.8 (RSP): omul poate raspunde si cu un text scurt scris de el. Echipa il cere cu "*" in
 # variante: "*" singur = numai raspunsul scris; "Da|Nu|*" = variantele si randul "Scrie răspunsul" (ultimul; cu "*", 0-3
 # variante). Pe televizor ramane fereastra intrebarii (intrebarea se vede intreaga, la "*" singur randul e deja ales), iar
-# randul deschide tastatura de pe ecran; in pagina web un camp si "Trimite". Cat scrie omul, intrebarea ramane deschisa cel
-# putin INTREBARE_SCRIS_S, dar niciodata peste secunde + INTREBARE_SCRIS_S de la pornire. Raspunsul: un rand, cel mult
+# randul deschide tastatura de pe ecran; in pagina web un camp si "Trimite". Cat scrie omul,
+# cronometrul sta oprit pana la o pauza de INTREBARE_SCRIS_PAUZA_S fara taste. Dupa anulare raman cel putin
+# INTREBARE_SCRIS_S. Raspunsul: un rand, cel mult
 # INTREBARE_SCRIS_SEMNE semne, trimis echipei ca "raspuns scris: ..." (trece prin filtrul secretelor brokerului).
 INTREBARE_SCRIS = "*"
 INTREBARE_SCRIS_S = 120
+INTREBARE_SCRIS_PAUZA_S = 120
+INTREBARE_SCRIS_IMPLICIT_S = 300
 INTREBARE_SCRIS_SEMNE = 200
 TEXT_INTREBARE_SCRIE = N_("Scrie răspunsul")
 
@@ -1487,10 +1610,16 @@ class Intrebare(object):
 		self.aratata = False
 		# tastatura raspunsului deschisa acum pe televizor (incepeScrisul / gataScrisul) si termenul mutat pentru ea
 		self.scria = False
+		self.ramas_scris = None
+		self.ultima_tasta_scris = None
 		self.prelungita = False
 		self.gata = threading.Event()
 
 	def ramasS(self):
+		ramas, ultima = self.ramas_scris, self.ultima_tasta_scris
+		if self.scria and ramas is not None and ultima is not None:
+			pauza = max(0, _acum() - ultima - INTREBARE_SCRIS_PAUZA_S)
+			return max(0, int(round(ramas - pauza)))
 		return max(0, int(round(self.pana - _acum())))
 
 	def public(self):
@@ -1560,7 +1689,8 @@ def puneIntrebare(text, variante="", secunde=""):
 			vechi.fara = "inlocuita"
 			vechi.gata.set()
 		_intrebareNr[0] += 1
-		q = Intrebare(_intrebareNr[0], str(text), v[0], v[1], secundeIntrebare(secunde), scris=v[2])
+		durata = INTREBARE_SCRIS_IMPLICIT_S if v[2] and secunde in (None, "") else secundeIntrebare(secunde)
+		q = Intrebare(_intrebareNr[0], str(text), v[0], v[1], durata, scris=v[2])
 		_intrebare[0] = q
 	return q
 
@@ -1630,27 +1760,39 @@ def intrebareCuNr(nr):
 	return q
 
 
-def incepeScrisul(nr):
-	"""Omul a deschis tastatura raspunsului pe televizor: intrebarea nr ramane deschisa cel putin INTREBARE_SCRIS_S de
-	acum, dar niciodata peste secunde + INTREBARE_SCRIS_S de la pornire (scrisul cu telecomanda e incet; firul sesiunii
-	vede termenul nou la urmatorul pas al lui asteaptaRaspuns). -> True daca era deschisa si cu raspuns scris."""
+def incepeScrisul(nr, de_la="televizor"):
+	"""O tasta opreste cronometrul pana la trimitere, anulare sau o pauza fara taste.
+	Oprirea sesiunii si raspunsul din cealalta interfata raman imediate."""
 	with _lacatIntrebare:
 		q = _intrebare[0]
-		if q is None or q.id != nr or not q.scris or q.gata.is_set():
+		if q is None or q.id != nr or not q.scris or q.gata.is_set() or q.ramasS() <= 0:
 			return False
+		acum = _acum()
+		if not q.scria or acum - q.ultima_tasta_scris >= INTREBARE_SCRIS_PAUZA_S:
+			q.ramas_scris = max(INTREBARE_SCRIS_S, q.ramasS())
+		q.ultima_tasta_scris = acum
+		q.scria_de_la = de_la
 		q.scria = True
-		pana = min(_acum() + INTREBARE_SCRIS_S, q.pornita + q.secunde + INTREBARE_SCRIS_S)
+		pana = _acum() + INTREBARE_SCRIS_S
 		if pana > q.pana:
 			q.pana = pana
 			q.prelungita = True
 	return True
 
 
-def gataScrisul(nr):
+def gataScrisul(nr, de_la=None):
 	"""Tastatura raspunsului s-a inchis (raspuns, EXIT, text gol): omul nu mai scrie."""
-	q = _intrebare[0]
-	if q is not None and q.id == nr:
-		q.scria = False
+	with _lacatIntrebare:
+		q = _intrebare[0]
+		if q is None or q.id != nr or q.gata.is_set():
+			return False
+		if de_la is not None and q.scria and q.scria_de_la != de_la:
+			return False
+		if q.scria:
+			q.pana = min(_acum(), q.ultima_tasta_scris + INTREBARE_SCRIS_PAUZA_S) + q.ramas_scris
+			q.ramas_scris = None
+			q.scria = False
+		return True
 
 
 def inchideIntrebarea(nr, motiv):
@@ -1664,6 +1806,20 @@ def inchideIntrebarea(nr, motiv):
 	return True
 
 
+def _inchideLaTermen(q):
+	"""Verifica termenul sub acelasi lacat ca deschiderea tastaturii."""
+	with _lacatIntrebare:
+		if _intrebare[0] is not q or q.gata.is_set() or q.ramasS() > 0:
+			return False
+		if q.scria:
+			q.pana = q.ultima_tasta_scris + INTREBARE_SCRIS_PAUZA_S + q.ramas_scris
+			q.scria = False
+			q.ramas_scris = None
+		q.fara = 'termen'
+		q.gata.set()
+		return True
+
+
 def asteaptaRaspuns(q, stop=None, pas=0.5):
 	"""Pe firul sesiunii: asteapta raspunsul la q pana la termen; iese indata ce asistenta se opreste (stop, sesiunea
 	nu mai e activa sau i-a trecut timpul). Apoi intrebarea nu mai e deschisa nicaieri. -> q."""
@@ -1673,9 +1829,9 @@ def asteaptaRaspuns(q, stop=None, pas=0.5):
 			inchideIntrebarea(q.id, "oprita")
 			break
 		if q.ramasS() <= 0:
-			inchideIntrebarea(q.id, "termen")
-			break
-		q.gata.wait(max(0.05, min(pas, q.pana - _acum())))
+			if _inchideLaTermen(q):
+				break
+		q.gata.wait(max(0.05, pas if q.scria else min(pas, q.pana - _acum())))
 	with _lacatIntrebare:
 		if _intrebare[0] is q:
 			_intrebare[0] = None
@@ -1694,7 +1850,7 @@ def textRaspunsIntrebare(q):
 			unde, q.dupa_s)
 	pe_tv = "" if q.aratata else "; fereastra nu s-a putut deschide pe televizor"
 	if getattr(q, "scria", False):
-		pe_tv += "; omul scria raspunsul pe televizor"
+		pe_tv += "; omul scria raspunsul " + ("din pagina web" if getattr(q, "scria_de_la", "") == "web" else "pe televizor")
 	durata = int(round(q.pana - q.pornita)) if getattr(q, "prelungita", False) else q.secunde
 	motive = {
 		"termen": "fara raspuns in %d s; intrebarea s-a inchis%s" % (durata, pe_tv),
@@ -2120,13 +2276,20 @@ def _stareCopie():
 
 def stare():
 	"""Starea pentru ecran si pentru pagina web; "copie": copia pentru „Pune înapoi cum era” (stareCopie) sau None."""
+	try:
+		from Components import HdsStareRetea
+		diagnostic = HdsStareRetea.diagnostic()
+	except ImportError:
+		diagnostic = ""
 	ses = _sesiune
 	if ses is None:
 		return {"stare": OPRIT, "disponibil": disponibil(), "durate": list(DURATE_MIN),
+			"diagnostic_retea": diagnostic,
 			"eroare_pornire": _t(ERORI_PORNIRE.get(_eroare_pornire, "")),
 			"durata_implicita": DURATA_IMPLICITA_MIN, "are_concluzii": ultimeleConcluzii() is not None,
 			"copie": _stareCopie(), "durata": None, "alegeri_durata": alegeriDurata()}
 	return {
+		"diagnostic_retea": diagnostic,
 		"copie": _stareCopie(),
 		"are_concluzii": ultimeleConcluzii() is not None,
 		"stare": ses.stare,
@@ -2195,6 +2358,16 @@ def reia(ctx=None):
 	ses.id = s["id"]
 	ses.secret = s["secret"]
 	ses.ultim_seq = int(s.get("ultim_seq", 0))
+	ses.cerere_inceputa = s.get("cerere_inceputa")
+	ses.raspuns_netrimis = s.get("raspuns_netrimis")
+	if ses.cerere_inceputa is not None:
+		cerere = ses.cerere_inceputa
+		ses.ultim_seq = max(ses.ultim_seq, cerere["seq"])
+		# Stim ca executia a inceput, dar nu daca ea a cerut repornirea ori a fost intrerupta de alta cauza.
+		text = ("%s %d: intrerupta la repornire; interfata a repornit inainte de raspuns; "
+			"rezultatul executiei este necunoscut; nu se reia") % (cerere["op"], cerere["seq"])
+		ses.raspuns_netrimis = ses._corp_raspuns(cerere["seq"], cerere["op"], Broker.Rezultat(1, text=text))
+		ses.cerere_inceputa = None
 	# fara numar in fisier: sesiune pornita de o versiune dinainte de 0.8.0 (serverul n-are numarul ei), se reia fara el
 	ses.nonce = s.get("nonce") if isinstance(s.get("nonce"), str) and re.match(r"^[0-9a-f]{32}\Z", s["nonce"]) else ""
 	ses.pana_la_ora = pana

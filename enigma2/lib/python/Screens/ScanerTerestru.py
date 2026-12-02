@@ -303,7 +303,7 @@ def cerere_scanare(rez, clasa=None):
     if clasa is None:
         from enigma import eDVBFrontendParametersTerrestrial as clasa
     parametri = [liste.in_parametri(clasa, tp)[0] for tp in rez['transpondere']]
-    # hds_fel: felul scanarii in /api/scanare-ultima (Components/HdsScanareUltima.py)
+    # hds_fel: felul scanarii in /api/scan-latest (Components/HdsScanareUltima.py)
     return [{"transponders": parametri, "feid": rez['slot'], "flags": rez['flags'],
              "hds_fel": "terestru/%s" % rez.get('fel', '')}]
 

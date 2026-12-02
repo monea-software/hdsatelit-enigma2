@@ -573,6 +573,18 @@ def porneste(sesiune):
     from .intrare import controlor
     _stare['sesiune'] = sesiune
     try:
+        from . import radiouri30w
+
+        def radiouri_gata(ok, schimbat):
+            if ok and schimbat:
+                from . import lamedb
+                lamedb.reincarca_servicii()
+            elif not ok:
+                jurnal.noteaza('radio30w', 'completarea radiourilor se reia la scanare: %s' % schimbat)
+        _sub_zavor_in_fundal(radiouri30w.pune, radiouri_gata)
+    except Exception:
+        jurnal.eroare('radio30w', 'completarea radiourilor directe')
+    try:
         # setarile comune exista inaintea primului zap: rezerva de pornire o citeste nucleul la fiecare post
         from . import captura
         captura.configureaza()

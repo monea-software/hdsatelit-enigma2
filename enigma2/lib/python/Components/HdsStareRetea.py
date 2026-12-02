@@ -798,6 +798,11 @@ class Urmaritor(object):
 
 	def _verifica(self, gen, s):
 		try:
+			from Components import HdsPazaRetea
+			HdsPazaRetea.verifica()
+		except ImportError:
+			pass
+		try:
 			cod, sursa = self.verifica_fn(s, self.interval())
 		except Exception as e:
 			_jurnal("verificarea: %r" % (e,))
@@ -874,6 +879,12 @@ def internet(acum=None):
 	if cod in (FARA_ROUTER, FARA_INTERNET):
 		return False
 	return None
+
+
+def diagnostic():
+	"""Memory-only text shared by information, assistance and web."""
+	from Components import HdsDiagnosticHttps, HdsPazaRetea
+	return "\n".join(t for t in (HdsDiagnosticHttps.mesaj(), HdsPazaRetea.mesaj()) if t)
 
 
 def porneste(session=None):

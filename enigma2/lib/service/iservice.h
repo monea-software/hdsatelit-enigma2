@@ -1115,4 +1115,7 @@ public:
 };
 SWIG_TEMPLATE_TYPEDEF(ePtr<iServiceHandler>, iServiceHandlerPtr);
 
+// Numararea unei liste fara obiect sau sir Python pentru fiecare referinta. -1 cere calea de rezerva.
+int hdsNumarCanale(const eServiceReference &ref, int maxRows = 0);
+
 #endif

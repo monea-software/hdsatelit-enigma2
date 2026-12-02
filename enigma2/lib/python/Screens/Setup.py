@@ -139,6 +139,15 @@ class Setup(ConfigListScreen, Screen):
 
 	ALLOW_SUSPEND = True
 
+	def hdsSecDefaults(self):
+		if self.setup != "sec":
+			return
+		for row in self["config"].list:
+			if len(row) > 1 and hasattr(row[1], "default"):
+				row[1].value = row[1].default
+		self["config"].invalidateCurrent()
+		self.changedEntry()
+
 	def removeNotifier(self):
 		config.usage.setup_level.notifiers.remove(self.levelChanged)
 
@@ -246,6 +255,11 @@ class Setup(ConfigListScreen, Screen):
 			}, -2)
 
 		ConfigListScreen.__init__(self, list, session = session, on_change = self.changedEntry)
+		if setup == "sec":
+			if "key_blue" not in self:
+				self["key_blue"] = Label("")
+			self["key_blue"].setText(_("Restore defaults"))
+			self["secDefaults"] = NumberActionMap(["ColorActions"], {"blue": self.hdsSecDefaults}, -2)
 
 		# textul de ajutor al randului curent, in zona „description” a skinului HDSatelit (HdsSetupBase); gol la
 		# randurile fara text
@@ -632,6 +646,8 @@ class Setup(ConfigListScreen, Screen):
 				# the first b is the item itself, ignored by the configList.
 				# the second one is converted to string.
 				if not isinstance(item, ConfigNothing):
+					if any(len(row) > 1 and row[1] is item for row in list):
+						continue
 					if getattr(self, "pendingHeading", None):
 						list.append(self.pendingHeading)
 						self.pendingHeading = None

@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Pagina web "Sigle canale (piconuri)", http://hdsatelit.local/piconuri: perechea ecranului Screens/HdsPiconuri.py, cu
+# Pagina web "Sigle canale (piconuri)", http://hdsatelit.local/picons: perechea ecranului Screens/HdsPiconuri.py, cu
 # aceleasi functii (Components/HdsPiconInstalare.py) si acelasi lucru pe fir (o singura instalare odata, vazuta si pe
 # televizor). Omul scrie adresa unei arhive sau trimite o arhiva din calculator; locul si bifa "Numai canalele din lista
 # mea" ca pe televizor; actualizarea si dezinstalarea. Imaginea nu propune nicio sursa.
 #
-#   GET  /api/piconuri                                    locurile, locul ales singur, starea lucrului
-#   GET  /api/piconuri-stare                              numai starea lucrului (cererea de la o secunda)
-#   POST /api/piconuri-adresa?adresa=&loc=&numai=1        porneste instalarea de la adresa
-#   POST /api/piconuri-urca?id=&pozitie=&total=&nume=&loc=&numai=1   o bucata a arhivei, octeti bruti in corp
+#   GET  /api/picons                                    locurile, locul ales singur, starea lucrului
+#   GET  /api/picons-state                              numai starea lucrului (cererea de la o secunda)
+#   POST /api/picons-address?adresa=&loc=&numai=1        porneste instalarea de la adresa
+#   POST /api/picons-upload?id=&pozitie=&total=&nume=&loc=&numai=1   o bucata a arhivei, octeti bruti in corp
 #                                                         (cel mult HdsPiconInstalare.MAX_BUCATA; limita corpului o pune
 #                                                         _CerereHds din plugin.py, CALE_URCARE_PICON); ultima porneste
-#   POST /api/piconuri-actualizeaza?loc=                  aceeasi sursa, acelasi loc
-#   POST /api/piconuri-dezinstaleaza?loc=                 numai siglele puse de noi
-#   POST /api/piconuri-opreste                            opreste instalarea
-#   POST /api/piconuri-pornite?da=1|0                     setarea Da/Nu Siglele canalelor (config.usage.hds_piconuri),
+#   POST /api/picons-update?loc=                  aceeasi sursa, acelasi loc
+#   POST /api/picons-uninstall?loc=                 numai siglele puse de noi
+#   POST /api/picons-stop                            opreste instalarea
+#   POST /api/picons-running?da=1|0                     setarea Da/Nu Siglele canalelor (config.usage.hds_piconuri),
 #                                                         primul rand si in ecranul de pe televizor (0.7.5, LCF, dorinelu 795)
 # Locul vine numai din lista locurilor (loc_permis): pagina nu poate scrie in alta cale.
 
@@ -39,12 +39,13 @@ def _arg(request, cheie, implicit=b""):
 	return request.args.get(cheie, [implicit])[0].decode("utf-8", "replace")
 
 
-def date(P=None):
+def date(P=None, pornite=None):
 	P = P or _modul()
 	lista = P.locuri()
 	for l in lista:
 		l["liber_text"] = P.marime_text(l["liber"])
-	return {"result": True, "locuri": lista, "loc": P.loc_implicit(lista), "stare": P.Lucru.stare(), "pornite": _pornite()}
+	return {"result": True, "locuri": lista, "loc": P.loc_implicit(lista), "stare": P.Lucru.stare(),
+		"pornite": _pornite() if pornite is None else pornite}
 
 
 def _pornite():
@@ -92,7 +93,8 @@ def rute(baza, resource, modul=None, fabrica_ceas=None):
 	class DateResource(baza):
 		def render_GET(self, request):
 			try:
-				return self._raspunde(request, date(m()))
+				P, pornite = m(), _pornite()
+				return porneste_pe_fir(request, lambda: date(P, pornite), [False], 30, fabrica_ceas)
 			except Exception as e:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % e, 500)
 
@@ -174,9 +176,9 @@ def rute(baza, resource, modul=None, fabrica_ceas=None):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"piconuri": DateResource(), b"piconuri-stare": StareResource(), b"piconuri-adresa": AdresaResource(), b"piconuri-urca": UrcaResource(),
-		b"piconuri-actualizeaza": ActualizeazaResource(), b"piconuri-dezinstaleaza": DezinstaleazaResource(),
-		b"piconuri-opreste": OpresteResource(), b"piconuri-pornite": PorniteResource()}, PaginaResource()
+	return {b"picons": DateResource(), b"picons-state": StareResource(), b"picons-address": AdresaResource(), b"picons-upload": UrcaResource(),
+		b"picons-update": ActualizeazaResource(), b"picons-uninstall": DezinstaleazaResource(),
+		b"picons-stop": OpresteResource(), b"picons-running": PorniteResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -289,7 +291,7 @@ function arata(){
 }
 async function citeste(pastreaza){
  try{
-  DATE=await cere("/api/piconuri");var ales=pastreaza&&loc()?loc():DATE.loc,s=el("loc");s.replaceChildren();
+  DATE=await cere("/api/picons");var ales=pastreaza&&loc()?loc():DATE.loc,s=el("loc");s.replaceChildren();
   DATE.locuri.forEach(function(l){var o=document.createElement("option");o.value=l.cale;
    o.textContent=l.nume+" ("+l.liber_text+" "+"liberi"+")";s.appendChild(o);});
   s.value=ales;if(!s.value&&DATE.locuri.length){s.value=DATE.loc;}el("pornite").checked=DATE.pornite!==false;arata();
@@ -298,7 +300,7 @@ async function citeste(pastreaza){
 }
 function urmareste(st,prima){
  if(st.ocupat){blocheaza(true);mesaj(st.text);clearTimeout(CEAS);CEAS=setTimeout(async function(){
-   try{var d=await cere("/api/piconuri-stare");urmareste(d.stare,false);}catch(e){CEAS=setTimeout(function(){urmareste(st,false);},2000);}
+   try{var d=await cere("/api/picons-state");urmareste(d.stare,false);}catch(e){CEAS=setTimeout(function(){urmareste(st,false);},2000);}
   },1000);return;}
  var era=OCUPAT;blocheaza(false);
  if(era&&!prima){mesaj(st.text,st.eroare?"rau":"bun");citeste(true);}
@@ -307,7 +309,7 @@ function urmareste(st,prima){
 el("loc").addEventListener("change",arata);
 el("instaleaza").addEventListener("click",async function(){
  var a=el("adresa").value.trim();if(!a){mesaj("Scrie întâi adresa arhivei.","rau");return;}
- try{var d=await cere("/api/piconuri-adresa?adresa="+encodeURIComponent(a)+"&loc="+encodeURIComponent(loc())+"&numai="+numai(),true);
+ try{var d=await cere("/api/picons-address?adresa="+encodeURIComponent(a)+"&loc="+encodeURIComponent(loc())+"&numai="+numai(),true);
   OCUPAT=true;urmareste(d.stare,false);}catch(e){mesaj(eroare(e),"rau");}
 });
 el("trimite").addEventListener("click",async function(){
@@ -317,27 +319,27 @@ el("trimite").addEventListener("click",async function(){
  try{
   while(p<f.size){
    var sf=Math.min(f.size,p+b);mesaj("Se trimite arhiva:"+" "+Math.round(p*100/f.size)+"%");
-   d=await cere("/api/piconuri-urca?id="+id+"&pozitie="+p+"&total="+f.size+"&nume="+encodeURIComponent(f.name)+
+   d=await cere("/api/picons-upload?id="+id+"&pozitie="+p+"&total="+f.size+"&nume="+encodeURIComponent(f.name)+
     "&loc="+encodeURIComponent(loc())+"&numai="+numai(),true,f.slice(p,sf));p=sf;
   }
   OCUPAT=true;urmareste(d.stare,false);
  }catch(e){blocheaza(false);mesaj(eroare(e),"rau");}
 });
 el("actualizeaza").addEventListener("click",async function(){
- try{var d=await cere("/api/piconuri-actualizeaza?loc="+encodeURIComponent(loc()),true);OCUPAT=true;urmareste(d.stare,false);}
+ try{var d=await cere("/api/picons-update?loc="+encodeURIComponent(loc()),true);OCUPAT=true;urmareste(d.stare,false);}
  catch(e){mesaj(eroare(e),"rau");}
 });
 el("dezinstaleaza").addEventListener("click",async function(){
  if(!confirm("Ștergi siglele puse de aici? Siglele tale de dinainte rămân.")){return;}
- try{var d=await cere("/api/piconuri-dezinstaleaza?loc="+encodeURIComponent(loc()),true);mesaj(d.message,"bun");citeste(true);}
+ try{var d=await cere("/api/picons-uninstall?loc="+encodeURIComponent(loc()),true);mesaj(d.message,"bun");citeste(true);}
  catch(e){mesaj(eroare(e),"rau");}
 });
 el("pornite").addEventListener("change",async function(){
  var c=el("pornite");
- try{var d=await cere("/api/piconuri-pornite?da="+(c.checked?"1":"0"),true);c.checked=!!d.pornite;}
+ try{var d=await cere("/api/picons-running?da="+(c.checked?"1":"0"),true);c.checked=!!d.pornite;}
  catch(e){c.checked=!c.checked;mesaj(eroare(e),"rau");}
 });
-el("opreste").addEventListener("click",async function(){try{await cere("/api/piconuri-opreste",true);}catch(e){}});
+el("opreste").addEventListener("click",async function(){try{await cere("/api/picons-stop",true);}catch(e){}});
 citeste(false);
 </script>
 </body>

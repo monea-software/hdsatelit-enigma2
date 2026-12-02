@@ -14,11 +14,11 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/mod-sigur                              starea, textele, alegerile, randurile, lista fisierelor brute
-#   POST /api/mod-sigur-alege?alegere=normal|setari  cererea pentru enigma2.sh, apoi repornirea interfetei peste 1,5 s
+#   GET  /api/safe-mode                              starea, textele, alegerile, randurile, lista fisierelor brute
+#   POST /api/safe-mode-select?alegere=normal|setari  cererea pentru enigma2.sh, apoi repornirea interfetei peste 1,5 s
 #                                                    (TryQuitMainloop 3; pe televizor poate cere o confirmare)
-#   GET  /api/mod-sigur-brut?pagina=<n>              textul brut al unui fisier (titlul scurt, calea separat)
-#   GET  /mod-sigur                                  pagina (starea se citeste din nou la 60 s)
+#   GET  /api/safe-mode-raw?pagina=<n>              textul brut al unui fisier (titlul scurt, calea separat)
+#   GET  /safe-mode                                  pagina (starea se citeste din nou la 60 s)
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Starea si textul brut citesc fisiere de zeci de KiB, deci
 # pe receptor se citesc pe un fir (Components/HdsModSigur.peFir), iar raspunsul pleaca dupa (NOT_DONE_YET); fara
@@ -56,7 +56,7 @@ def _m(M=None):
 
 
 def stare(M=None):
-	"""Pentru GET /api/mod-sigur."""
+	"""Pentru GET /api/safe-mode."""
 	M = _m(M)
 	s = M.stare()
 	if s.get("activ"):
@@ -89,7 +89,7 @@ def bandaPanou(M=None):
 
 
 def textFonturi(M=None):
-	"""Fraza pentru /api/fonturi (cheia „mod_sigur”): "" in afara modului sigur."""
+	"""Fraza pentru /api/fonts (cheia „mod_sigur”): "" in afara modului sigur."""
 	try:
 		return _m(M).textPentruFonturi()
 	except Exception:
@@ -97,7 +97,7 @@ def textFonturi(M=None):
 
 
 def alege(argumente, M=None, sesiune=None):
-	"""POST /api/mod-sigur-alege: „normal” sau „setari”, numai in modul sigur; apoi repornirea interfetei."""
+	"""POST /api/safe-mode-select: „normal” sau „setari”, numai in modul sigur; apoi repornirea interfetei."""
 	M = _m(M)
 	alegere = (argumente.get("alegere") or "").strip()
 	if alegere not in ("normal", "setari"):
@@ -120,7 +120,7 @@ def alege(argumente, M=None, sesiune=None):
 
 
 def brut(argumente, M=None):
-	"""GET /api/mod-sigur-brut?pagina=<n>: textul brut al unui fisier, fara secrete."""
+	"""GET /api/safe-mode-raw?pagina=<n>: textul brut al unui fisier, fara secrete."""
 	M = _m(M)
 	pagini = M.paginiBrute()
 	try:
@@ -177,7 +177,7 @@ def rute(baza, resource, M=None, sesiune=None):
 		return NOT_DONE_YET
 
 	class StareResource(baza):
-		"""GET /api/mod-sigur: numai citire."""
+		"""GET /api/safe-mode: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -198,7 +198,7 @@ def rute(baza, resource, M=None, sesiune=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class BrutResource(baza):
-		"""GET /api/mod-sigur-brut: numai citire."""
+		"""GET /api/safe-mode-raw: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -208,22 +208,22 @@ def rute(baza, resource, M=None, sesiune=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PaginaResource(resource.Resource):
-		"""GET /mod-sigur: pagina „Mod sigur”."""
+		"""GET /safe-mode: pagina „Mod sigur”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"mod-sigur": StareResource(),
-		b"mod-sigur-alege": AlegeResource(),
-		b"mod-sigur-brut": BrutResource(),
+		b"safe-mode": StareResource(),
+		b"safe-mode-select": AlegeResource(),
+		b"safe-mode-raw": BrutResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /setari-din-copie si /accel."""
+	"""Aceeasi poarta ca /settings-from-backup si /acceleration."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -392,7 +392,7 @@ function arataFisiere(pagini){
   if(ales && ales < pagini.length){ s.value = ales; }
 }
 function citeste(){
-  return cerere("/api/mod-sigur").then(function(d){
+  return cerere("/api/safe-mode").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || T.neasteptat; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     $("mesajMare").textContent = d.mesaj; $("explicatie").textContent = d.explicatie;
@@ -401,7 +401,7 @@ function citeste(){
   }).catch(function(){ $("incarcare").textContent = T.nuRaspunde; });
 }
 function citesteBrut(){
-  cerere("/api/mod-sigur-brut?pagina=" + encodeURIComponent($("fisier").value || "0")).then(function(d){
+  cerere("/api/safe-mode-raw?pagina=" + encodeURIComponent($("fisier").value || "0")).then(function(d){
     $("brut").textContent = d.result ? d.text : (d.message || T.neasteptat);
     $("cale").textContent = d.result ? d.cale : ""; $("caleBrut").classList.toggle("ascuns", !d.result);
   }).catch(function(){ $("brut").textContent = T.nuRaspunde; });
@@ -411,7 +411,7 @@ function alege(cheie){
   ocupat = true;
   Array.prototype.forEach.call(document.querySelectorAll("#alegeri button"), function(b){ b.disabled = true; });
   mesaj(T.seAplica);
-  cerere("/api/mod-sigur-alege?alegere=" + encodeURIComponent(cheie), "POST").then(function(d){
+  cerere("/api/safe-mode-select?alegere=" + encodeURIComponent(cheie), "POST").then(function(d){
     mesaj(d.message, !d.result);
     if(d.result){ setTimeout(function(){ location.reload(); }, 20000); } else { ocupat = false; citeste(); }
   }).catch(function(){ mesaj(T.nuRaspunde, true); ocupat = false; });

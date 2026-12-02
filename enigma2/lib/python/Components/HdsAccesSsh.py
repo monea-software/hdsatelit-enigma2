@@ -4,7 +4,7 @@
 #
 # HdsAccesSsh.py: intrarea pe receptor prin FTP (vsftpd), SSH, SFTP (dropbear) si Telnet, ca root. O singura logica
 # pentru ecranul receptorului (Screens/HdsAccesSsh.py, Setari > Retea & Conexiuni > Parola receptorului) si pentru
-# pagina web /acces-ssh (Plugins/Extensions/HdsWebControl/acces_ssh_web.py).
+# pagina web /ssh-access (Plugins/Extensions/HdsWebControl/acces_ssh_web.py).
 #
 # In reteaua de acasa nicio parola. Din fabrica, din casa root intra direct (FTP, SSH,
 # SFTP, Telnet); unde un program cere neaparat parola, merge orice parola (si goala, 1234, admin, root, pass): PAM lasa

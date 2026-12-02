@@ -139,8 +139,12 @@ def _scriePereche(frontend, dorit):
 
 
 def ruteaza(tunere, sursa_slot, radacina_slot, legat=True):
-	"""Leaga numai intrari fizice FBC confirmate; demodulatoarele interne raman neatinse. Scrierea pleaca si cand
-	valoarea citita e deja cea dorita (_scriePereche), ca setTunerLinked -> UpdateFBCID in OE-Alliance."""
+	"""Pune demodulatorul `sursa_slot` pe mufa radacinii `radacina_slot`, in acelasi set FBC confirmat: fbc_connect =
+	locul radacinii in set, fbc_link 1. Sursa poate fi o radacina (B legat de A) sau un demodulator legat (C..H), ca
+	setTunerLinked -> UpdateFBCID si AddLink in OE-Alliance enigma2 (fbc.cpp, GPL-2.0; cod nou). Pana in 0.7.7
+	demodulatoarele legate erau sarite: C pus "loopthrough to B" primea comenzile prin B, dar ramanea pe mufa A, deci
+	fara semnal cu cablul in B. Un demodulator legat nu are mufa lui, deci numai legat. Scrierea pleaca si cand valoarea
+	citita e deja cea dorita (_scriePereche)."""
 	pe_slot = dict((t.slot, t) for t in tunere)
 	sursa, radacina = pe_slot.get(sursa_slot), pe_slot.get(radacina_slot)
 	if sursa is None or radacina is None:
@@ -148,7 +152,9 @@ def ruteaza(tunere, sursa_slot, radacina_slot, legat=True):
 	set_id = sursa.fbc_set_id
 	if set_id is None or set_id < 0 or radacina.fbc_set_id != set_id:
 		return False
-	if sursa.fbc_role != RADACINA or radacina.fbc_role != RADACINA:
+	if radacina.fbc_role != RADACINA or sursa.fbc_role not in (RADACINA, LEGAT):
+		return False
+	if sursa.fbc_role == LEGAT and not legat:
 		return False
 	if (sursa_slot == radacina_slot) == bool(legat):
 		return False
@@ -162,6 +168,51 @@ def ruteaza(tunere, sursa_slot, radacina_slot, legat=True):
 		print("[HdsFbc] frontend %d: fbc_connect %d, fbc_link %d scrise (erau %s/%s)" % (
 			sursa.frontend_id, dorit[0], dorit[1], vechi[0], vechi[1]))
 	return reusit
+
+
+LEGATURI_FARA_CABLU = ("equal", "satposdepends")
+
+
+def capulLantului(tunere, slot, mod, legatDe, legatUnicable):
+	"""Radacina FBC a carei mufa o foloseste tunerul `slot` cand e legat de alt tuner, sau None.
+
+	Se merge din tunerul de care e legat `slot` pe legaturile fara cablu propriu: "loopthrough to" si Unicable legat, la
+	orice tuner FBC, plus "equal to" si "second cable of motorized LNB" la demodulatoarele legate (C..H), care n-au mufa
+	lor. Primul tuner cu cablu propriu e capul: o radacina simpla sau avansata, sau o radacina "equal to" / "second cable"
+	(al doilea cablu are mufa lui; getRoot din NimManager trecea si de ea, spre mufa altui cablu). None cand lantul iese
+	din set, ajunge la un demodulator legat de sine statator sau la un tuner fara setari, ori se inchide in cerc.
+	`mod(s)`, `legatDe(s)` si `legatUnicable(s)` citesc configMode, connectedTo si tunerul Unicable legat (None daca nu)."""
+	pe_slot = dict((t.slot, t) for t in tunere)
+	sursa = pe_slot.get(slot)
+	if sursa is None or sursa.fbc_set_id is None or sursa.fbc_set_id < 0:
+		return None
+	vazute = set([slot])
+	nod = legatUnicable(slot) if mod(slot) == "advanced" else legatDe(slot)
+	while nod is not None and nod not in vazute:
+		vazute.add(nod)
+		t = pe_slot.get(nod)
+		if t is None or t.fbc_set_id != sursa.fbc_set_id or t.fbc_role not in (RADACINA, LEGAT):
+			return None
+		m = mod(nod)
+		unicable = legatUnicable(nod) if m == "advanced" else None
+		if m == "loopthrough" or (t.fbc_role == LEGAT and m in LEGATURI_FARA_CABLU):
+			nod = legatDe(nod)
+		elif unicable is not None:
+			nod = unicable
+		elif t.fbc_role == RADACINA and m in ("simple", "advanced") + LEGATURI_FARA_CABLU:
+			return nod
+		else:
+			return None
+	return None
+
+
+def legatInNucleu(tuner, mod):
+	"""True pentru un demodulator FBC legat (C..H) pus "equal to" sau "second cable of motorized LNB": in nucleu se
+	leaga de capul lantului ca un "loopthrough", ca toate comenzile (tensiune, ton, DiSEqC, motor) sa plece din radacina
+	care tine LNB-ul. Pana in 0.7.7 era tuner de sine statator: le trimitea din demodulatorul lui, care nu tine LNB-ul,
+	iar motorul nu se misca; in OE-Alliance un demodulator legat nu poate fi pus asa (numai "FBC automatic" sau SCR) si
+	DiSEqC 1.2 de pe el devine "none". Setarea omului ramane cum e scrisa."""
+	return getattr(tuner, "fbc_role", None) == LEGAT and mod in LEGATURI_FARA_CABLU
 
 
 def _mod(tuner):

@@ -13,9 +13,9 @@
 # "Elibereaza memoria decodorului in standby" (config.hds_paznic.repornire_noapte).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/paznic                                      setarile, alegerile, starea si jurnalul
-#   POST /api/paznic-seteaza?interfata=0|1&asteptare=60|120|300&noapte=0|1   schimba si salveaza (oricare dintre ele)
-#   GET  /paznic                                          pagina
+#   GET  /api/watchdog                                      setarile, alegerile, starea si jurnalul
+#   POST /api/watchdog-set?interfata=0|1&asteptare=60|120|300&noapte=0|1   schimba si salveaza (oricare dintre ele)
+#   GET  /watchdog                                          pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte (citesc doua fisiere mici). Fisierul
 # nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (P) si setarile lor (config).
@@ -59,7 +59,7 @@ def _noapte(config=None):
 
 
 def stare(P=None, config=None):
-	"""Pentru GET /api/paznic."""
+	"""Pentru GET /api/watchdog."""
 	P = _p(P)
 	interfata, asteptare = _setari(P, config)
 	return {
@@ -74,7 +74,7 @@ def stare(P=None, config=None):
 
 
 def seteaza(argumente, P=None, config=None):
-	"""POST /api/paznic-seteaza: o valoare straina nu schimba nimic."""
+	"""POST /api/watchdog-set: o valoare straina nu schimba nimic."""
 	P = _p(P)
 	interfata = argumente.get("interfata")
 	asteptare = argumente.get("asteptare")
@@ -139,7 +139,7 @@ def rute(baza, resource, P=None):
 			return resource.Resource.render(self, request)
 
 	class StareResource(PaznicResource):
-		"""GET /api/paznic: numai citire."""
+		"""GET /api/watchdog: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -160,7 +160,7 @@ def rute(baza, resource, P=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /paznic: pagina „Paznicul receptorului”."""
+		"""GET /watchdog: pagina „Paznicul receptorului”."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -180,14 +180,14 @@ def rute(baza, resource, P=None):
 			return corp
 
 	api = {
-		b"paznic": StareResource(),
-		b"paznic-seteaza": SeteazaResource(),
+		b"watchdog": StareResource(),
+		b"watchdog-set": SeteazaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /accel si /ceas."""
+	"""Aceeasi poarta ca /acceleration si /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -328,7 +328,7 @@ function arata(d){
   $("jurnal").textContent = (d.jurnal || []).join("\\n") || "Jurnalul este gol.";
 }
 function citeste(){
-  return cerere("/api/paznic").then(function(d){
+  return cerere("/api/watchdog").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi starea."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -337,7 +337,7 @@ function citeste(){
 function trimite(cheie, valoare){
   var q = new URLSearchParams(); q.set(cheie, valoare);
   mesaj("Se salvează...");
-  cerere("/api/paznic-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.asteptari){ arata(d); } })
+  cerere("/api/watchdog-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.asteptari){ arata(d); } })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 $("interfata").addEventListener("change", function(){ trimite("interfata", $("interfata").value); });

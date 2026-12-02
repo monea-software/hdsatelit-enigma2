@@ -9,9 +9,9 @@
 # in browser; pe televizor noua marime se vede in ecranele deschise dupa salvare.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/marime-text                       procentul salvat, limitele si proba
-#   POST /api/marime-text-seteaza?procent=80..130   salveaza si aplica
-#   GET  /marime-text                           pagina
+#   GET  /api/size-text                       procentul salvat, limitele si proba
+#   POST /api/size-text-set?procent=80..130   salveaza si aplica
+#   GET  /size-text                           pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (o setare si un fisier mic). Modulul nu importa nimic din
 # enigma2 la incarcare: probele de pe PC dau modulul lor (M), setarile lor (config) si skinul lor.
@@ -32,7 +32,7 @@ def _t(text):
 
 
 def stare(M=None, config=None):
-	"""GET /api/marime-text."""
+	"""GET /api/size-text."""
 	M = _m(M)
 	rez = M.stare(config, traducere=_t)
 	rez["result"] = True
@@ -40,7 +40,7 @@ def stare(M=None, config=None):
 
 
 def seteaza(argumente, M=None, config=None, skin_modul=None, configfile=None):
-	"""POST /api/marime-text-seteaza: o valoare straina nu schimba nimic."""
+	"""POST /api/size-text-set: o valoare straina nu schimba nimic."""
 	M = _m(M)
 	procent = argumente.get("procent")
 	if procent is None:
@@ -100,12 +100,12 @@ def rute(baza, resource, M=None):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return ({b"marime-text": StareResource(), b"marime-text-seteaza": SeteazaResource()},
-		{b"marime-text": PaginaResource()})
+	return ({b"size-text": StareResource(), b"size-text-set": SeteazaResource()},
+		{b"size-text": PaginaResource()})
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic: numai din casa, cu browserul asociat sau ?token=."""
+	"""Aceeasi poarta ca /watchdog: numai din casa, cu browserul asociat sau ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -251,7 +251,7 @@ function arata(d){
   proba();
 }
 function citeste(){
-  return cerere("/api/marime-text").then(function(d){
+  return cerere("/api/size-text").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi setarea."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -263,7 +263,7 @@ $("renunta").addEventListener("click", function(){ $("procent").value = STARE.pr
 $("salveaza").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("procent", $("procent").value);
   mesaj("Se salvează...");
-  cerere("/api/marime-text-seteaza", "POST", q).then(function(d){
+  cerere("/api/size-text-set", "POST", q).then(function(d){
     if(d.procent !== undefined){ arata(d); }
     mesaj(d.message, !d.result);
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });

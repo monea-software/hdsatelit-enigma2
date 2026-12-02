@@ -12,7 +12,7 @@
 # tools/enigma2.sh.in (awk) si pagina web paza_model_web.py. Fara fisierul de reguli (emulatorul de pe PC, alta
 # imagine) paza „nu se aplica” si nu schimba nimic.
 #
-# Versiunea din texte ("Acest software (HD Satelit x.y.z)", ecranul, /paza-model, /actualizare): cea care ruleaza acum,
+# Versiunea din texte ("Acest software (HD Satelit x.y.z)", ecranul, /protection-model, /update): cea care ruleaza acum,
 # din /etc/image-version (versiuneAcum), nu version= din reguli, care ramane al imaginii scrise pe receptor si nu se
 # schimba printr-o actualizare prin pachete (0.6.2: dupa 0.6.1 pagina spunea "HD Satelit 0.6.0"). Imaginea scrisa se
 # arata separat, numai cand difera ("Imaginea de bază", ca in Despre imagine).
@@ -228,7 +228,7 @@ FAMILII = (FAMILIE_BROADCOM, "hisilicon")
 # Values from our hardware profiles, not a guess based on a receiver name.
 TIPURI_CUNOSCUTE = frozenset("H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse "
 	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 duo2 duo4k duo4kse gbmv200 "
-	"gigablue h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro "
+	"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro "
 	"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini sf8008 sf8008m sh1 zgemmass "
 	"solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro viper4k vuplus zero zero4k".split())
 CIPURI_CUNOSCUTE = frozenset("7241 7251s 7252s 72604 7278 7356 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200".split())
@@ -256,6 +256,11 @@ MODELE_PLACI = {
 	"ultimo4k": ("Vu+ Ultimo4K", "vu-ultimo4k"),
 }
 PAGINA_MODEL = "https://stb.hdsatelit.com/receptoare/%s/"
+# Bootloader names are only hints for recovery, never evidence that permits writing.
+MODELE_PORNIRE = {
+	"sf8008": ("Octagon SF8008 4K UHD", "octagon-sf8008-4k-uhd"),
+	"sf8008m": ("Octagon SF8008 MINI 4K", "octagon-sf8008-mini-4k"),
+}
 
 
 def numeScurt(text):
@@ -310,6 +315,8 @@ def modelDiferit(reguli, a):
 def paginaModel(a):
 	"""Pagina receptorului citit (un singur model cunoscut, cu pagina), sau "" """
 	model = MODELE_PLACI.get((a or {}).get("model_id"))
+	if not model and not (a or {}).get("model_id"):
+		model = MODELE_PORNIRE.get((a or {}).get("pornire_model"))
 	return PAGINA_MODEL % model[1] if model else ""
 
 
@@ -939,6 +946,13 @@ def amprenta(radacina=None, reguli=None):
 		a["boxtype"] = model_placa.strip()
 	# pornirea dintr-un slot de multiboot (pornireMultiboot): partitiile descriu slotul, nu receptorul
 	a["multiboot"] = pornireMultiboot(fam, cmdline)
+	if (fam or {}).get("machinebuild") == "gbquad4kpro":
+		try:
+			from Tools.BlockDevices import runtimePartitionLayout
+		except ImportError:
+			a["gpt_runtime"] = {"error": "partition-helper-unavailable"}
+		else:
+			a["gpt_runtime"] = runtimePartitionLayout(radacina, fam, cmdline or "")
 	return a
 
 
@@ -1487,6 +1501,9 @@ def mesajPornire(v):
 			prima = _("Nu am putut citi procesorul sau partițiile receptorului, deci nu se poate dovedi că acest "
 				"software este pentru el.")
 		fraze = [prima, textPentru(reguli, v.get("versiune"))]
+		pornire = MODELE_PORNIRE.get(a.get("pornire_model"))
+		if pornire:
+			fraze.append(_("The bootloader reports %s. Hardware identification is incomplete.") % pornire[0])
 		tehnice = randuriTehnice(nep)
 	else:
 		titlu = _("Software pentru alt receptor")

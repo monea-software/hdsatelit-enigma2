@@ -10,13 +10,13 @@
 #   - Recording Locations (entryID RecordPaths, Screens/RecordPaths.py RecordPathsSettings): locul implicit, al
 #     inregistrarilor programate si al celor imediate (numai la nivelul Expert) si locul timeshift; OK deschide alegerea
 #     dosarului (Screens/LocationBox.py, MovieLocationBox / TimeshiftLocationBox, cu dosar nou, stergerea unui dosar si
-#     lista dosarelor tinute minte). Pagina: /locuri-inregistrari, aceleasi randuri, aceleasi alegeri, dosarul ales
+#     lista dosarelor tinute minte). Pagina: /recording-locations, aceleasi randuri, aceleasi alegeri, dosarul ales
 #     navigand prin aceleasi dosare, aceleasi verificari si aceleasi efecte (Components/HdsDosareInregistrari.py).
-#     Pagina /stocare (stocare_web.py) arata discul pe care se salveaza si discurile conectate: aici numai o legatura.
+#     Pagina /storage (stocare_web.py) arata discul pe care se salveaza si discurile conectate: aici numai o legatura.
 #   - Format Hard Drive (entryID harddisk_init) si Check Disk Health (harddisk_check): lista hard diskurilor si a
 #     stick-urilor USB (HarddiskSelection), apoi Rosu cu alegerea sistemului de fisiere (numai la un stick: FAT32
 #     primul, ext4 al doilea), intrebarea cu ce se pierde si ecranul de asteptare (HarddiskSetup, HarddiskWait). Pagina:
-#     /discuri?f=formatare|verificare, aceeasi lista, aceeasi alegere, aceeasi intrebare (confirmare in doi pasi),
+#     /disks?f=formatare|verificare, aceeasi lista, aceeasi alegere, aceeasi intrebare (confirmare in doi pasi),
 #     aceeasi lucrare (Components/HdsDiscuri.py, pe un fir), progresul si rezultatul in pagina. Din pagina formatarea
 #     si verificarea se refuza cat o inregistrare e in curs sau incepe in mai putin de 10 minute si cat discul e folosit
 #     (swap, timeshift, o inregistrare, un fisier deschis); pe televizor intrebarea spune acelasi lucru si omul alege.
@@ -27,19 +27,19 @@
 #     cu oprirea lor); swap-ul gasit porneste singur la pornire (HdsSwap.porneste), fraza e aceeasi ca pe televizor.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/locuri-inregistrari                       randurile, alegerile, listele tinute minte
-#   GET  /api/locuri-inregistrari-dosare?cale=<dosar>   dosarele de sub <dosar> (gol: discurile montate), pe un fir
-#   POST /api/locuri-inregistrari-seteaza?rand=<rand>&valoare=<alegere> | &dosar=<dosar ales navigand> [&cod=]
-#   POST /api/locuri-inregistrari-dosar-nou?parinte=<dosar>&nume=<nume>
-#   POST /api/locuri-inregistrari-sterge-dosar?cale=<dosar>&pas=intreaba | &cod= | &pas=renunta   (numai gol)
-#   POST /api/locuri-inregistrari-scoate?lista=filme|timeshift&dosar=<dosar>&pas=intreaba | &cod= | &pas=renunta
-#   GET  /api/discuri                                   discurile oferite, partitiile, lucrarea de acum
-#   POST /api/discuri-lucru?disc=<sda>&fel=formatare|verificare[&sistem=ext4|vfat]&pas=intreaba | &cod= | &pas=renunta
-#   POST /api/discuri-lucru?pas=opreste                 opreste verificarea in lucru (ca EXIT pe televizor; formatarea nu)
+#   GET  /api/recording-locations                       randurile, alegerile, listele tinute minte
+#   GET  /api/recording-locations-folders?cale=<dosar>   dosarele de sub <dosar> (gol: discurile montate), pe un fir
+#   POST /api/recording-locations-set?rand=<rand>&valoare=<alegere> | &dosar=<dosar ales navigand> [&cod=]
+#   POST /api/recording-locations-folder-new?parinte=<dosar>&nume=<nume>
+#   POST /api/recording-locations-delete-folder?cale=<dosar>&pas=intreaba | &cod= | &pas=renunta   (numai gol)
+#   POST /api/recording-locations-remove?lista=filme|timeshift&dosar=<dosar>&pas=intreaba | &cod= | &pas=renunta
+#   GET  /api/disks                                   discurile oferite, partitiile, lucrarea de acum
+#   POST /api/disks-work?disc=<sda>&fel=formatare|verificare[&sistem=ext4|vfat]&pas=intreaba | &cod= | &pas=renunta
+#   POST /api/disks-work?pas=opreste                 opreste verificarea in lucru (ca EXIT pe televizor; formatarea nu)
 #   GET  /api/swap                                      discurile montate, swap-urile active, lucrarea de acum
-#   POST /api/swap-activeaza?punct=<punct de montare>&pas=intreaba | &cod= | &pas=renunta
-#   POST /api/swap-opreste?punct=<punct de montare>&pas=intreaba | &cod= | &pas=renunta
-#   GET  /locuri-inregistrari, /discuri, /swap          paginile
+#   POST /api/swap-enable?punct=<punct de montare>&pas=intreaba | &cod= | &pas=renunta
+#   POST /api/swap-stop?punct=<punct de montare>&pas=intreaba | &cod= | &pas=renunta
+#   GET  /recording-locations, /disks, /swap          paginile
 # Actiunile cu confirmare nu se fac cu ?token= (numai din browserul conectat). Un disc, un dosar sau un punct de
 # montare se ia numai din lista de acum (sau, la dosare, numai sub discurile montate, fara dosarele sistemului si fara
 # ".."), niciodata o cale oarecare din cerere.
@@ -109,7 +109,7 @@ def _salveaza(configfile=None):
 # ------------------------------------------------------------------ locurile inregistrarilor
 
 def stareLocuri(H=None, config=None):
-	"""Pentru GET /api/locuri-inregistrari."""
+	"""Pentru GET /api/recording-locations."""
 	H = _h(H)
 	config = _config(config)
 	return {
@@ -130,7 +130,7 @@ def _cuStare(rez, H, config, mesaj, bun):
 
 
 def listeazaDosare(argumente, radacini_, H=None):
-	"""GET /api/locuri-inregistrari-dosare (pe un fir): fara cale, discurile montate; altfel dosarele de sub ea."""
+	"""GET /api/recording-locations-folders (pe un fir): fara cale, discurile montate; altfel dosarele de sub ea."""
 	H = _h(H)
 	cale = argumente.get("cale", "")
 	if not cale:
@@ -145,7 +145,7 @@ def listeazaDosare(argumente, radacini_, H=None):
 
 
 def seteazaLoc(argumente, radacini_, H=None, config=None, configfile=None):
-	"""POST /api/locuri-inregistrari-seteaza: o alegere din lista randului (valoare=) sau un dosar ales navigand
+	"""POST /api/recording-locations-set: o alegere din lista randului (valoare=) sau un dosar ales navigand
 	(dosar=, care intra apoi in lista tinuta minte). Aceleasi verificari ca pe televizor: dosarul trebuie sa se poata
 	scrie; la timeshift, sub MIN_LIBER_TIMESHIFT_MB liberi, intai o confirmare (cod=)."""
 	H = _h(H)
@@ -194,7 +194,7 @@ def seteazaLoc(argumente, radacini_, H=None, config=None, configfile=None):
 
 
 def dosarNou(argumente, radacini_, H=None, config=None):
-	"""POST /api/locuri-inregistrari-dosar-nou: un singur nume nou in dosarul de acum (ca in meniul navigatorului)."""
+	"""POST /api/recording-locations-folder-new: un singur nume nou in dosarul de acum (ca in meniul navigatorului)."""
 	H = _h(H)
 	parinte = H.dosarPermis(argumente.get("parinte", ""), radacini_)
 	if parinte is None:
@@ -206,7 +206,7 @@ def dosarNou(argumente, radacini_, H=None, config=None):
 
 
 def stergeDosar(argumente, radacini_, H=None, config=None):
-	"""POST /api/locuri-inregistrari-sterge-dosar: in doi pasi; numai un dosar gol, sub discurile montate, care nu e
+	"""POST /api/recording-locations-delete-folder: in doi pasi; numai un dosar gol, sub discurile montate, care nu e
 	chiar discul."""
 	H = _h(H)
 	C = _c()
@@ -229,7 +229,7 @@ def stergeDosar(argumente, radacini_, H=None, config=None):
 
 
 def scoateDinLista(argumente, H=None, config=None, configfile=None):
-	"""POST /api/locuri-inregistrari-scoate: in doi pasi, un dosar scos din lista tinuta minte (filme sau timeshift)."""
+	"""POST /api/recording-locations-remove: in doi pasi, un dosar scos din lista tinuta minte (filme sau timeshift)."""
 	H = _h(H)
 	C = _c()
 	config = _config(config)
@@ -299,7 +299,7 @@ def _acumDisc(hdd, sys_block="/sys/block", mounts=None, A=None):
 
 
 def stareDiscuri(D=None, hm=None, sys_block="/sys/block", mounts=None, inregistrare=None, unelte=None):
-	"""Pentru GET /api/discuri: hard diskurile si stick-urile USB oferite, felul lor, sistemele de fisiere de ales la
+	"""Pentru GET /api/disks: hard diskurile si stick-urile USB oferite, felul lor, sistemele de fisiere de ales la
 	formatare, lucrarea de acum si inregistrarile care ar opri o lucrare pornita de aici."""
 	D = _d(D)
 	from Components.HdsLocInregistrari import etichetaDispozitiv
@@ -332,7 +332,7 @@ def stareDiscuri(D=None, hm=None, sys_block="/sys/block", mounts=None, inregistr
 
 def lucruDisc(argumente, D=None, hm=None, sys_block="/sys/block", mounts=None, inregistrare=None, porneste=None,
 		unelte=None, pregatit=None):
-	"""POST /api/discuri-lucru: pas=intreaba -> intrebarea televizorului, cu ce se pierde; cod=... -> aceeasi lucrare ca
+	"""POST /api/disks-work: pas=intreaba -> intrebarea televizorului, cu ce se pierde; cod=... -> aceeasi lucrare ca
 	pe televizor. Se refuza (si la intrebare, si la cod) cat o inregistrare e in curs sau incepe in mai putin de
 	PRAG_INREGISTRARE_S secunde si cat discul e folosit de swap, timeshift, o inregistrare sau un fisier deschis."""
 	D = _d(D)
@@ -445,7 +445,7 @@ def stareSwap(S=None, hm=None, reface=False):
 
 
 def activeazaSwap(argumente, S=None, hm=None, consola=None):
-	"""POST /api/swap-activeaza: ca Verde pe televizor, dar in doi pasi (pas=intreaba -> intrebarea si codul legat de
+	"""POST /api/swap-enable: ca Verde pe televizor, dar in doi pasi (pas=intreaba -> intrebarea si codul legat de
 	disc; cod= -> fisierul de 512 MB si pornirea; pas=renunta). Un swap deja pornit sau un swapfile.hds care nu e un
 	fisier obisnuit se refuza inainte de intrebare (HdsSwap.motivRefuz)."""
 	S = _s(S)
@@ -478,7 +478,7 @@ def activeazaSwap(argumente, S=None, hm=None, consola=None):
 
 
 def opresteSwap(argumente, S=None, hm=None, consola=None):
-	"""POST /api/swap-opreste: in doi pasi."""
+	"""POST /api/swap-stop: in doi pasi."""
 	S = _s(S)
 	C = _c()
 	punct = argumente.get("punct", "")
@@ -687,7 +687,7 @@ def rute(baza, resource, H=None, D=None, S=None, config=None, configfile=None, h
 		return Pagina()
 
 	class PaginaDiscuri(resource.Resource):
-		"""GET /discuri?f=formatare|verificare: drumul de pe televizor dupa fila ceruta."""
+		"""GET /disks?f=formatare|verificare: drumul de pe televizor dupa fila ceruta."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -695,21 +695,21 @@ def rute(baza, resource, H=None, D=None, S=None, config=None, configfile=None, h
 			return _c().pagina(request, pagina_verificare if fel == "verificare" else pagina_discuri)
 
 	api = {
-		b"locuri-inregistrari": Locuri(),
-		b"locuri-inregistrari-dosare": Dosare(),
-		b"locuri-inregistrari-seteaza": Seteaza(),
-		b"locuri-inregistrari-dosar-nou": DosarNou(),
-		b"locuri-inregistrari-sterge-dosar": StergeDosar(),
-		b"locuri-inregistrari-scoate": Scoate(),
-		b"discuri": Discuri(),
-		b"discuri-lucru": LucruDisc(),
+		b"recording-locations": Locuri(),
+		b"recording-locations-folders": Dosare(),
+		b"recording-locations-set": Seteaza(),
+		b"recording-locations-folder-new": DosarNou(),
+		b"recording-locations-delete-folder": StergeDosar(),
+		b"recording-locations-remove": Scoate(),
+		b"disks": Discuri(),
+		b"disks-work": LucruDisc(),
 		b"swap": Swap(),
-		b"swap-activeaza": SwapActiveaza(),
-		b"swap-opreste": SwapOpreste(),
+		b"swap-enable": SwapActiveaza(),
+		b"swap-stop": SwapOpreste(),
 	}
 	pagini = {
-		b"locuri-inregistrari": _pagina(pagina_locuri),
-		b"discuri": PaginaDiscuri(),
+		b"recording-locations": _pagina(pagina_locuri),
+		b"disks": PaginaDiscuri(),
 		b"swap": _pagina(pagina_swap),
 	}
 	return api, pagini
@@ -824,7 +824,7 @@ PAGINA_LOCURI = """<!DOCTYPE html>
     <p class="nota">Pentru timeshift:</p>
     <ul class="dosare" id="listaTimeshift"></ul>
   </section>
-  <p class="nota legaturi">Discul pe care se salvează înregistrările, spațiul liber și discurile conectate sunt în <a data-cale="/stocare" href="/stocare">Locul înregistrărilor</a>; formatarea și verificarea discurilor în <a data-cale="/discuri" href="/discuri">Discurile</a>.</p>
+  <p class="nota legaturi">Discul pe care se salvează înregistrările, spațiul liber și discurile conectate sunt în <a data-cale="/storage" href="/storage">Locul înregistrărilor</a>; formatarea și verificarea discurilor în <a data-cale="/disks" href="/disks">Discurile</a>.</p>
   <p class="mesaj" id="mesaj"></p>
   <div id="confirmare" class="card ascuns"></div>
   <p class="nota">Aceleași setări sunt pe televizor, în __DRUM_MENIU__.</p>
@@ -836,8 +836,8 @@ __SCRIPT_DISC__
 var NAV = {rand: null, cale: "", titlu: ""};
 function trimite(q){
   mesaj("Se salvează...");
-  cerere("/api/locuri-inregistrari-seteaza", "POST", q).then(function(d){
-    if(d.confirmare){ arataConfirmarea("/api/locuri-inregistrari-seteaza", q, d.confirmare, dupaSalvare); return; }
+  cerere("/api/recording-locations-set", "POST", q).then(function(d){
+    if(d.confirmare){ arataConfirmarea("/api/recording-locations-set", q, d.confirmare, dupaSalvare); return; }
     dupaSalvare(d);
   }).catch(nimicNuRaspunde);
 }
@@ -866,7 +866,7 @@ function lista(id, valori, cheie){
     var li = document.createElement("li"); li.className = "butoane";
     var s = document.createElement("span"); s.className = "cale"; s.textContent = v; s.style.flex = "1 1 200px"; s.style.alignSelf = "center";
     li.appendChild(s);
-    li.appendChild(buton("Scoate din listă", "", function(){ var q = new URLSearchParams(); q.set("lista", cheie); q.set("dosar", v); cuConfirmare("/api/locuri-inregistrari-scoate", q, function(d){ if(d.randuri){ arata(d); } }); }));
+    li.appendChild(buton("Scoate din listă", "", function(){ var q = new URLSearchParams(); q.set("lista", cheie); q.set("dosar", v); cuConfirmare("/api/recording-locations-remove", q, function(d){ if(d.randuri){ arata(d); } }); }));
     ul.appendChild(li);
   });
 }
@@ -879,7 +879,7 @@ function arata(d){
   lista("listaTimeshift", d.liste.timeshift || [], "timeshift");
 }
 function citeste(){
-  return cerere("/api/locuri-inregistrari").then(function(d){
+  return cerere("/api/recording-locations").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi setările."; return; }
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
@@ -894,7 +894,7 @@ function deschideNavigator(r){
 }
 function inchideNavigator(){ $("cardNavigator").classList.add("ascuns"); $("randNou").classList.add("ascuns"); NAV.rand = null; }
 function mergi(cale, laInceput){
-  cerere("/api/locuri-inregistrari-dosare?cale=" + encodeURIComponent(cale)).then(function(d){
+  cerere("/api/recording-locations-folders?cale=" + encodeURIComponent(cale)).then(function(d){
     if(!d.result){ if(laInceput && cale){ mergi("", false); return; } mesaj(d.message, true); return; }
     NAV.cale = d.cale;
     var t = d.cale ? d.cale : "Discurile montate";
@@ -915,14 +915,14 @@ $("alegeAici").addEventListener("click", function(){ var q = new URLSearchParams
 $("dosarNou").addEventListener("click", function(){ $("randNou").classList.remove("ascuns"); $("numeNou").focus(); });
 $("faDosar").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("parinte", NAV.cale); q.set("nume", $("numeNou").value);
-  cerere("/api/locuri-inregistrari-dosar-nou", "POST", q).then(function(d){
+  cerere("/api/recording-locations-folder-new", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     if(d.result){ $("numeNou").value = ""; $("randNou").classList.add("ascuns"); mergi(d.cale, false); }
   }).catch(nimicNuRaspunde);
 });
 $("stergeDosar").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("cale", NAV.cale);
-  cuConfirmare("/api/locuri-inregistrari-sterge-dosar", q, function(d){ if(d.result){ mergi(d.parinte ? d.parinte + "/" : "", false); citeste(); } });
+  cuConfirmare("/api/recording-locations-delete-folder", q, function(d){ if(d.result){ mergi(d.parinte ? d.parinte + "/" : "", false); citeste(); } });
 });
 $("inchideNavigator").addEventListener("click", inchideNavigator);
 legaturi();
@@ -964,7 +964,7 @@ PAGINA_DISCURI = """<!DOCTYPE html>
     <p class="nota eroare ascuns" id="notaOpriri"></p>
   </section>
   <p class="nota">Din pagină, formatarea și verificarea nu pornesc cât o înregistrare e în curs sau începe în mai puțin de <span id="prag">10</span> minute, nici cât discul e folosit de swap, de timeshift, de o înregistrare sau de un film care se redă: între timp discul nu e montat și o înregistrare de pe el s-ar pierde. Pe televizor întrebarea spune același lucru și alegi tu.</p>
-  <p class="nota legaturi">Discul pe care se salvează înregistrările este în <a data-cale="/stocare" href="/stocare">Locul înregistrărilor</a>; fișierul de swap în <a data-cale="/swap" href="/swap">Fișier de swap</a>.</p>
+  <p class="nota legaturi">Discul pe care se salvează înregistrările este în <a data-cale="/storage" href="/storage">Locul înregistrărilor</a>; fișierul de swap în <a data-cale="/swap" href="/swap">Fișier de swap</a>.</p>
   <p class="mesaj" id="mesaj"></p>
   <div id="confirmare" class="card ascuns"></div>
   <p class="nota">Aceleași setări sunt pe televizor, în __DRUM_MENIU__.</p>
@@ -1047,7 +1047,7 @@ function arata(d){
   programeaza(citeste, ocupat ? 2000 : 15000);
 }
 function citeste(){
-  return cerere("/api/discuri").then(function(d){
+  return cerere("/api/disks").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi discurile."; programeaza(citeste, 15000); return; }
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; programeaza(citeste, 15000); });
@@ -1055,11 +1055,11 @@ function citeste(){
 function lucreaza(k){
   var q = new URLSearchParams(); q.set("disc", k.dispozitiv); q.set("fel", FILA);
   if(FILA === "formatare"){ q.set("sistem", ALES[k.dispozitiv] || ((k.sisteme || [["ext4"]])[0][0])); }
-  cuConfirmare("/api/discuri-lucru", q, function(d){ if(d.discuri){ arata(d); } else { citeste(); } });
+  cuConfirmare("/api/disks-work", q, function(d){ if(d.discuri){ arata(d); } else { citeste(); } });
 }
 function opresteLucrul(){
   var q = new URLSearchParams(); q.set("pas", "opreste");
-  cerere("/api/discuri-lucru", "POST", q).then(function(d){ mesaj(d.message, !d.result); citeste(); }).catch(nimicNuRaspunde);
+  cerere("/api/disks-work", "POST", q).then(function(d){ mesaj(d.message, !d.result); citeste(); }).catch(nimicNuRaspunde);
 }
 $("opresteLucru").addEventListener("click", opresteLucrul);
 $("filaFormatare").addEventListener("click", function(){ alegeFila("formatare"); });
@@ -1097,7 +1097,7 @@ PAGINA_SWAP = """<!DOCTYPE html>
   </section>
   <p class="nota">Activarea face în rădăcina discului ales fișierul <span id="fisier"></span> de <span id="marime"></span> MB și îl pornește ca memorie virtuală.</p>
   <p class="nota">O partiție de swap de pe un stick sau un disc și fișierul de swap făcut aici pornesc singure la fiecare pornire a receptorului, dacă nu e alt swap pornit. Oprit de aici, swap-ul rămâne oprit până la următoarea pornire.</p>
-  <p class="nota legaturi">Discurile conectate și locul înregistrărilor sunt în <a data-cale="/stocare" href="/stocare">Locul înregistrărilor</a>.</p>
+  <p class="nota legaturi">Discurile conectate și locul înregistrărilor sunt în <a data-cale="/storage" href="/storage">Locul înregistrărilor</a>.</p>
   <p class="mesaj" id="mesaj"></p>
   <div id="confirmare" class="card ascuns"></div>
   <p class="nota">Aceleași setări sunt pe televizor, în __DRUM_MENIU__.</p>
@@ -1145,11 +1145,11 @@ function citeste(reface){
 }
 function activeaza(k){
   var q = new URLSearchParams(); q.set("punct", k.punct);
-  cuConfirmare("/api/swap-activeaza", q, function(d){ if(d.discuri){ arata(d); } else { citeste(); } });
+  cuConfirmare("/api/swap-enable", q, function(d){ if(d.discuri){ arata(d); } else { citeste(); } });
 }
 function opreste(k){
   var q = new URLSearchParams(); q.set("punct", k.punct);
-  cuConfirmare("/api/swap-opreste", q, function(d){ if(d.discuri){ arata(d); } else { citeste(); } });
+  cuConfirmare("/api/swap-stop", q, function(d){ if(d.discuri){ arata(d); } else { citeste(); } });
 }
 legaturi();
 citeste(true);
@@ -1186,8 +1186,8 @@ TEXTE_PAGINA = {
 		N_("Dosarele alese odată rămân între alegerile rândurilor. Pentru filme și înregistrări:"),
 		N_("Pentru timeshift:"),
 		N_("Discul pe care se salvează înregistrările, spațiul liber și discurile conectate sunt în <a "
-			"data-cale=\"/stocare\" href=\"/stocare\">Locul înregistrărilor</a>; formatarea și verificarea "
-			"discurilor în <a data-cale=\"/discuri\" href=\"/discuri\">Discurile</a>."),
+			"data-cale=\"/storage\" href=\"/storage\">Locul înregistrărilor</a>; formatarea și verificarea "
+			"discurilor în <a data-cale=\"/disks\" href=\"/disks\">Discurile</a>."),
 		N_("Aceleași setări sunt pe televizor, în __DRUM_MENIU__."),
 		N_("Discurile"),
 		N_("Se citesc discurile..."),
@@ -1206,7 +1206,7 @@ TEXTE_PAGINA = {
 			"puțin de <span id=\"prag\">10</span> minute, nici cât discul e folosit de swap, de timeshift, de "
 			"o înregistrare sau de un film care se redă: între timp discul nu e montat și o înregistrare de "
 			"pe el s-ar pierde. Pe televizor întrebarea spune același lucru și alegi tu."),
-		N_("Discul pe care se salvează înregistrările este în <a data-cale=\"/stocare\" href=\"/stocare\">Locul "
+		N_("Discul pe care se salvează înregistrările este în <a data-cale=\"/storage\" href=\"/storage\">Locul "
 			"înregistrărilor</a>; fișierul de swap în <a data-cale=\"/swap\" href=\"/swap\">Fișier de swap</a>."),
 		N_("Fișier de swap"),
 		N_("Fișier de swap (memorie virtuală)"),
@@ -1219,8 +1219,8 @@ TEXTE_PAGINA = {
 		N_("O partiție de swap de pe un stick sau un disc și fișierul de swap făcut aici pornesc singure la fiecare "
 			"pornire a receptorului, dacă nu e alt swap pornit. Oprit de aici, swap-ul rămâne oprit până la următoarea "
 			"pornire."),
-		N_("Discurile conectate și locul înregistrărilor sunt în <a data-cale=\"/stocare\" "
-			"href=\"/stocare\">Locul înregistrărilor</a>."),
+		N_("Discurile conectate și locul înregistrărilor sunt în <a data-cale=\"/storage\" "
+			"href=\"/storage\">Locul înregistrărilor</a>."),
 		# 0.7.5 (traducerile TR5): butonul paginii; era in lista js, unde nu se folosea
 		N_("Oprește verificarea"),
 	),

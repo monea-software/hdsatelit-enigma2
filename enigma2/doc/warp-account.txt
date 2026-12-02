@@ -1,0 +1,22 @@
+WARP profiles
+=============
+
+The VPN screen and WebControl offer explicit profile creation with acceptance
+of https://www.cloudflare.com/application/terms . Creation does not start VPN.
+An existing WARP WireGuard profile can also be imported into Cloudflare WARP.
+Routing, DNS, selective traffic and shutdown use the shared WireGuard backend.
+
+The external utility is the original MIT-licensed wgcf project:
+https://github.com/ViRb3/wgcf
+Pinned source: de6bba7147dc965a1b8e4de113a709750697ccea
+Its registration protocol is maintained by that project, not an official
+Cloudflare public registration API. Availability can change upstream. Failures
+offer retry or import and preserve existing VPN settings. No account is bundled.
+
+Account data stays in /etc/hdsatelit-vpn/warp/account.toml with mode 0600.
+Utility output is private and is not sent to logs or WebControl. Generated
+profiles pass the same strict WireGuard validation as manually imported files.
+
+PC checks: original utility against a local HTTPS fixture in a networkless
+container, ARMv7 and MIPSLE cross-compilation and QEMU startup. Real Cloudflare
+registration and tunnel traffic still require an authorized integration test.

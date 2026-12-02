@@ -169,6 +169,34 @@ static bool getConfigBool(const std::string &key, bool defaultValue)
 	return defaultValue;
 }
 
+// Some proc drivers require a whole page-sized read, even for short text.
+static std::string hdsCrashNimSockets(const char *path)
+{
+	int fd = ::open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+	if (fd < 0)
+		return std::string("(nim_sockets unavailable: ") + strerror(errno) + ")\n";
+	std::string text;
+	char buffer[16384];
+	while (text.size() < 65536)
+	{
+		ssize_t count = ::read(fd, buffer, sizeof(buffer));
+		if (count > 0)
+			text.append(buffer, count);
+		else if (count < 0 && errno == EINTR)
+			continue;
+		else
+		{
+			if (count < 0)
+				text += std::string("\n(nim_sockets read failed: ") + strerror(errno) + ")\n";
+			break;
+		}
+	}
+	if (text.size() >= 65536)
+		text += "\n(nim_sockets truncated at 65536 bytes)\n";
+	::close(fd);
+	return text;
+}
+
 // Un nume intreg, aceleasi caractere ca in Tools.HardwareInfo.
 static std::string hdsModelToken(const std::string &value)
 {
@@ -409,7 +437,7 @@ void bsodFatal(const char *component)
 		xml.open("image");
 		xml.string("receivermodel", hdsReceiverModel());
 		xml.stringFromFile("kernelcmdline", "/proc/cmdline");
-		xml.stringFromFile("nimsockets", "/proc/bus/nim_sockets");
+		xml.cDataFromString("nimsockets", hdsCrashNimSockets("/proc/bus/nim_sockets"));
 		if (!getConfigBool("config.plugins.crashlogautosubmit.sendAnonCrashlog", true)) {
 			xml.cDataFromFile("receiverca", "/proc/stb/info/ca");
 			xml.cDataFromFile("enigma2settings", eEnv::resolve("${sysconfdir}/enigma2/settings"), ".password=");

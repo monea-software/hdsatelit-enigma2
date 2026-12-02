@@ -127,7 +127,7 @@ ALEGERI = {
 
 ETICHETE = {
 	"ecran": N_("Ecranul radio pe tot ecranul"),
-	"taste_colorate": N_("Culorile comandă ecranul radio"),
+	"taste_colorate": N_("Coloured keys control the radio screen"),
 	"vizualizator": N_("Vizualizatorul"),
 	"culori": N_("Culorile"),
 	"bare": N_("Numărul de bare"),

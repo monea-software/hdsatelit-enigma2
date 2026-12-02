@@ -4,7 +4,7 @@
 #
 # Ecranele din "Informatii despre sistem": Despre imagine, Receptor si procesor, Tunere, Memorie, Discuri si stocare,
 # Retea. Fiecare populate() scrie textul ecranului in self["text"] (singurul lucru pe care il atinge, ca pagina web
-# /informatii sa-l poata chema pe un obiect fals); textul are forma din Components/HdsInformatiiTabel.py (sectiuni,
+# /information sa-l poata chema pe un obiect fals); textul are forma din Components/HdsInformatiiTabel.py (sectiuni,
 # randuri eticheta / valoare), iar ecranul de pe televizor il arata ca tabel pe doua coloane, ca Informatii HDMI.
 # Tasta ALBASTRU arata textul brut, acelasi text. Sus, Jos, Stanga, Dreapta, CH+ si CH- dau pagina, in tabel si in textul
 # brut, iar randul de jos spune pagina. Randurile tabelului incep cu randul insusi, nu cu None: lista din C++
@@ -66,22 +66,35 @@ def _get_default_gateway():
 	return "", ""
 
 def _get_dns_servers():
+	import ipaddress
 	ns = []
 	try:
 		with open("/etc/resolv.conf", "r") as f:
 			for line in f:
 				line = line.strip()
-				if line.startswith("nameserver"):
-					parts = line.split()
-					if len(parts) >= 2 and parts[1] not in ns:
-						ns.append(parts[1])
+				parts = line.split()
+				if len(parts) >= 2 and parts[0] == "nameserver":
+					try:
+						address = ipaddress.ip_address(parts[1])
+					except ValueError:
+						continue
+					if not address.is_unspecified and str(address) not in ns:
+						ns.append(str(address))
 	except Exception:
 		pass
 	return ns
 
 
+def _interfaceName(iface):
+	if iface.startswith(("eth", "en")):
+		return _("Wired (%s)") % iface
+	if iface.startswith(("wlan", "wl")):
+		return _("Wi-Fi (%s)") % iface
+	return iface
+
+
 def _interfataWeb():
-	"""(adresa, nume) ale interfetei web, pentru ecranul Retea si pagina lui web /informatii/retea: http://<IP>[:port]
+	"""(adresa, nume) ale interfetei web, pentru ecranul Retea si pagina lui web /information/network: http://<IP>[:port]
 	dupa ruta implicita (HdsWebControl.adresaWeb) si http://<nume .local>[:port] numai cand avahi chiar il publica acum
 	(HdsComutareRetea.nume_local_stiut: ultimul nume citit de firul comutatorului, fara citire de fisier pe firul
 	interfetei). ("", "") fara retea sau cu interfata web oprita. Adresa IP merge si pe telefoanele care nu afla numele
@@ -149,32 +162,42 @@ def _detaliiPublicate():
 		return {}
 
 
-def _randuriDetalii(d):
+def _cpuDinText(text):
+	prefix = _("Procesor") + ":"
+	for line in text.splitlines():
+		line = line.strip()
+		if line.startswith(prefix):
+			return line[len(prefix):].strip()
+	return ""
+
+
+def _randuriDetalii(d, cpu_model=""):
 	"""The "Detalii hardware" section of "Receptor si procesor" from the memory of Components/About.py
 	(about.detaliiHardware); [] while it is being read. Pure formatting, no file access: the screen adds it when the data
 	arrives and the web page (same populate) shows the same rows. What the board does not show is said, not guessed."""
 	if d is None:
 		return []
-	lipsa = _("nu se poate afla: placa nu dă această informație")
 	l = ["", _("Detalii hardware:")]
-	l.append(_rand(_("Placa (numele din driver)"), d.get("placa") or lipsa))
-	l.append(_rand(_("Nucleul procesorului"), d.get("nucleu_cpu") or lipsa))
-	l.append(_rand(_("Frecvența maximă"), ("%d MHz" % d["mhz"]) if d.get("mhz") else lipsa))
+	if d.get("placa"):
+		l.append(_rand(_("Placa (numele din driver)"), d["placa"]))
+	if d.get("nucleu_cpu") and d["nucleu_cpu"].strip().casefold() != cpu_model.strip().casefold():
+		l.append(_rand(_("Nucleul procesorului"), d["nucleu_cpu"]))
+	if d.get("mhz"):
+		l.append(_rand(_("Frecvența maximă"), "%d MHz" % d["mhz"]))
 	if d.get("flash_tip"):
 		flash = "%s (%s)" % (d["flash_tip"], d.get("flash_fs", ""))
 		if d.get("flash_mb"):
 			flash += ", " + _mb(d["flash_mb"])
 		elif d.get("flash_mtd_mb"):
 			flash += ", " + _("%s în partițiile MTD") % _mb(d["flash_mtd_mb"])
-	else:
-		flash = lipsa
-	l.append(_rand(_("Memoria flash"), flash))
-	l.append(_rand(_("Procesorul panoului frontal"), (_("versiunea %s") % d["fp"]) if d.get("fp") else lipsa))
+		l.append(_rand(_("Memoria flash"), flash))
+	if d.get("fp"):
+		l.append(_rand(_("Procesorul panoului frontal"), _("versiunea %s") % d["fp"]))
 	if d.get("drivere"):
 		drivere = "%s (%s)" % (d["drivere"], d.get("drivere_pachet", ""))
-	else:
-		drivere = _("nu se poate afla: pachetul driverelor nu s-a găsit")
-	l.append(_rand(_("Driverele receptorului"), drivere))
+		l.append(_rand(_("Driverele receptorului"), drivere))
+	if len(l) == 2:
+		l.append(_("The receiver provides no additional hardware details."))
 	return l
 
 
@@ -702,7 +725,7 @@ class HdsAbout(InformationBase):
 		l.append(rand(_("Nucleu Linux"), about.getKernelVersionString()))
 		l.append(rand(_("Timp funcționare"), about.getUptimeString()))
 		# baza de pornire a canalelor (Components/HdsBazaPornire.py): versiunea venita cu imaginea si, cand e mai noua,
-		# cea luata de pe stb.hdsatelit.com; pagina web /informatii/despre ia acest text. O eroare aici nu goleste ecranul.
+		# cea luata de pe stb.hdsatelit.com; pagina web /information/about ia acest text. O eroare aici nu goleste ecranul.
 		try:
 			from Components import HdsBazaPornire
 			# rand_baza, nu rand: numele functiei rand() de mai sus, folosita si dupa bucla (cu rand suprascris de un text,
@@ -743,12 +766,19 @@ class HdsAbout(InformationBase):
 		l.append(_("Sursa listei de canale:"))
 		# etichetele de aici au 25 si 26 de semne cu „:”, mai mult decat coloana (24): cel putin doua spatii dupa „:”,
 		# altfel randul iese lipit („Transponderele de pornire:pachetul...”) si tabelul nu-l desparte (vazut in emulator)
-		for eticheta, valoare in ((_("Transponderele de pornire"),
-				_("pachetul tuxbox-common (cod deschis, date tehnice publice); licența e la Licențe")),
-				(_("Codul sursă și licențele"), "https://hdsatelit.com/codul-sursa/")):
+		# 0.7.8: lista de sateliti din SatBase, cand capul listei imaginii o spune; cablul si terestrul raman din tuxbox-common
+		try:
+			from Components.HdsSatbaseContributii import sursa_listei, TEXT_LISTA
+			lista_satbase = sursa_listei()
+		except Exception:
+			lista_satbase = None
+		tuxbox = _("pachetul tuxbox-common (cod deschis, date tehnice publice); licența e la Licențe")
+		randuri_sursa = (((_(TEXT_LISTA), lista_satbase), (_("Listele de cablu și terestru"), tuxbox)) if lista_satbase
+			else ((_("Transponderele de pornire"), tuxbox),))
+		for eticheta, valoare in randuri_sursa + ((_("Codul sursă și licențele"), "https://hdsatelit.com/codul-sursa/"),):
 			l.append(" • %s%s" % ((eticheta + ":").ljust(max(24, len(eticheta) + 3)), valoare))
 		l.append("")
-		# originea codului si nota despre marci, ca in README.md al imaginii; pagina web /informatii/despre ia acest text
+		# originea codului si nota despre marci, ca in README.md al imaginii; pagina web /information/about ia acest text
 		l.append(_("Originea codului:"))
 		for rand_text in (_("Pornește din codul enigma2 publicat de Dream Multimedia (starea din 14 septembrie 2011), "
 				"derivat sub licența GPLv2."),
@@ -901,7 +931,7 @@ class HdsReceiverInfo(InformationBase):
 		if _("Detalii hardware:") in self["text"].ultim.splitlines():
 			return
 		try:
-			randuri = _randuriDetalii(d)
+			randuri = _randuriDetalii(d, _cpuDinText(self["text"].ultim))
 			# the section is the last part of the text: added at the end of the text and of the rows kept by the live
 			# processor refresh (HdsProcesor.InformatiiVii), so its next refresh keeps it; no file is read again
 			vii = getattr(self, "procesorVii", None)
@@ -974,7 +1004,8 @@ class HdsReceiverInfo(InformationBase):
 			with open("/proc/loadavg", "r") as f:
 				load_parts = f.read().strip().split()
 			if len(load_parts) >= 3:
-				l.append(_rand(_("Încărcare (1, 5, 15 min)"), "%s · %s · %s" % (load_parts[0], load_parts[1], load_parts[2])))
+				from Components.HdsGrade import numar
+				l.append(_rand(_("Încărcare (1, 5, 15 min)"), " · ".join(numar(float(x), 2) for x in load_parts[:3])))
 				if procesor is not None:
 					l.append("  • %s" % procesor.textNotaIncarcare())
 			if len(load_parts) >= 4:
@@ -1008,7 +1039,7 @@ class HdsReceiverInfo(InformationBase):
 		# hardware details from memory only (Components/About.py reads them on a background thread); while they are
 		# read the text is the one from before and the screen adds them when they arrive (_sosireDetalii)
 		try:
-			l.extend(_randuriDetalii(about.detaliiHardware()))
+			l.extend(_randuriDetalii(about.detaliiHardware(), cpu_model))
 		except Exception as e:
 			print("[Information] detaliile hardware: %r" % (e,))
 
@@ -1035,7 +1066,7 @@ def _modTuner(nim_obj):
 
 
 def primesteTuner(nim_obj):
-	"""Randul "Poate primi" din Tunere (si pagina web /informatii/tunere, din acelasi populate): ce semnale primeste
+	"""Randul "Poate primi" din Tunere (si pagina web /information/tuners, din acelasi populate): ce semnale primeste
 	tunerul, numai dupa ce stie NimManager: tipul (DVB-S2, DVB-C/T ...), "Type: DVB-S2X" si multistream din
 	/proc/bus/nim_sockets, "T2" din numele tunerului de cablu si terestru, modurile unui tuner cu mai multe feluri. None
 	pentru un tuner gol sau nesuportat. Inainte randul cauta o functie care nu exista (canBeCompatibleWith), deci nu
@@ -1116,9 +1147,37 @@ class HdsTunerInfo(InformationBase):
 		self["text"].setText("\n".join(l))
 
 
+def _cacheManualPornit():
+	try:
+		from Components.config import config
+		el = getattr(config.usage, "hds_cache_manual", None)
+		return el is not None and bool(el.value)
+	except (ImportError, AttributeError):
+		return False
+
+
 class HdsMemoryInfo(InformationBase):
 	def __init__(self, session):
 		InformationBase.__init__(self, session, _("Memorie"))
+		from enigma import eTimer
+		self.ceasCache = eTimer()
+		self.ceasCache.callback.append(self._dupaCache)
+		self.onClose.append(self.ceasCache.stop)
+		if _cacheManualPornit():
+			self["HintText"].setText(_("Yellow: clear memory cache. Blue: plain text."))
+			self["cacheManual"] = ActionMap(["ColorActions"], {"yellow": self._golesteCache}, -2)
+
+	def _golesteCache(self):
+		from Components import HdsCacheMemorie as C
+		C.porneste()
+		self.populate()
+		self.ceasCache.start(500, False)
+
+	def _dupaCache(self):
+		from Components import HdsCacheMemorie as C
+		if not C.stare()["ocupat"]:
+			self.ceasCache.stop()
+			self.populate()
 
 	def populate(self):
 		l = []
@@ -1189,6 +1248,16 @@ class HdsMemoryInfo(InformationBase):
 			if dec.get("eliberare"):
 				l.append("  • " + dec["eliberare"])
 
+		if _cacheManualPornit():
+			from Components import HdsCacheMemorie as C
+			if C.stare()["mesaj"]:
+				l.append("")
+				l.append(_(C.stare()["mesaj"]))
+		try:
+			from Components import HdsFlashDiagnostic
+			l.extend([""] + HdsFlashDiagnostic.randuri())
+		except Exception as e:
+			print("[HdsMemoryInfo] flash: %r" % (e,))
 		self["text"].setText("\n".join(l))
 
 
@@ -1328,21 +1397,57 @@ def _discuriSys(sys_block="/sys/block"):
 	return rez
 
 
+def _ocupareLocuriPornita():
+	from Components.config import config
+	el = getattr(config.usage, "hds_ocupare_locuri", None)
+	return bool(el is not None and el.value)
+
+
 class HdsStorageInfo(InformationBase):
 	"""Memoria interna, discurile montate si discurile conectate. populate() scrie numai self["text"]: pagina web
-	/informatii/stocare (informatii_web.py) o cheama pe un obiect care are numai cheia "text"."""
+	/information/storage (informatii_web.py) o cheama pe un obiect care are numai cheia "text"."""
 	def __init__(self, session):
+		from enigma import eTimer
 		InformationBase.__init__(self, session, _("Discuri și stocare"))
+		self.ceasLocuri = eTimer()
+		self.ceasLocuri.callback.append(self._dupaLocuri)
+		self.onLayoutFinish.append(lambda: self.ceasLocuri.start(1000, False))
+		self.onClose.append(self.ceasLocuri.stop)
+
+	def _dupaLocuri(self):
+		if not _ocupareLocuriPornita():
+			self.ceasLocuri.stop()
+			return
+		from Components import HdsOcupareLocuri
+		if not HdsOcupareLocuri.stare().get("ocupat"):
+			self.ceasLocuri.stop()
+			self.populate()
 
 	def populate(self):
 		l = []
 		tot, free, used = about.getStorageInfo("/")
 		l.append(_("Memoria internă a receptorului"))
+		from Components.HdsJurnalSistem import anuntSpatiuPartajat
+		partajat = anuntSpatiuPartajat()
+		if partajat:
+			l.append('  ' + partajat)
 		if tot > 0:
 			l.append("  " + _("Ocupat: %s") % _ocupare(tot, used))
 			l.append("  " + _("Liber: %s") % _marime(free))
 		else:
 			l.append("  " + _("Spațiul nu s-a putut citi."))
+		if _ocupareLocuriPornita():
+			from Components import HdsOcupareLocuri
+			d = HdsOcupareLocuri.stare()
+			if d.get("comuna"):
+				l.append("  " + _("This percentage includes all boot slots sharing the internal partition."))
+				for loc in d.get("locuri", []):
+					valoare = _marime(loc["octeti"] / (1024.0 * 1024)) if loc["octeti"] is not None else _("Unavailable")
+					l.append("  " + _("Boot slot %d: %s") % (loc["loc"], valoare))
+			if d.get("ocupat"):
+				l.append("  " + _("Measuring space used by boot slots..."))
+			elif d.get("eroare"):
+				l.append("  " + _("Space used by boot slots could not be measured."))
 		l.append("")
 
 		l.append(_("Discuri și stickuri montate"))
@@ -1527,7 +1632,7 @@ class HdsNetworkInfo(InformationBase):
 
 	def populate(self):
 		l = []
-		# sus, inaintea placilor: adresa de scris in browser (aceleasi randuri si in /informatii/retea)
+		# sus, inaintea placilor: adresa de scris in browser (aceleasi randuri si in /information/network)
 		adresa, nume = _interfataWeb()
 		if adresa:
 			# titlul sectiunii: textul deja tradus al intrarii din meniu, cu doua puncte ca la celelalte sectiuni
@@ -1545,9 +1650,9 @@ class HdsNetworkInfo(InformationBase):
 				if iface == "lo":
 					continue
 				if iface == gw_iface:
-					l.append(_("Interfața %s (folosită acum):") % iface)
+					l.append(_("%s (in use):") % _interfaceName(iface))
 				else:
-					l.append(_("Interfața %s:") % iface)
+					l.append("%s:" % _interfaceName(iface))
 
 				state_path = os.path.join(net_dir, iface, "operstate")
 				if os.path.isfile(state_path):
@@ -1585,6 +1690,9 @@ class HdsNetworkInfo(InformationBase):
 				l.append("")
 
 		l.append(_("Ieșirea spre internet:"))
+		from Components import HdsStareRetea
+		if HdsStareRetea.diagnostic():
+			l.append(HdsStareRetea.diagnostic())
 		if gw_ip:
 			l.append(_rand(_("Poarta (routerul)"), _("%(adresa)s, prin %(interfata)s") % {"adresa": gw_ip, "interfata": gw_iface}))
 		else:

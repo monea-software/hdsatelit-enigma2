@@ -680,6 +680,11 @@ def _seOpreste():
 
 def _uptime():
 	"""Secundele de la pornirea sistemului (/proc/uptime), sau None."""
+	if not RADACINA:
+		try:
+			return time.clock_gettime(time.CLOCK_BOOTTIME)
+		except (AttributeError, OSError, ValueError):
+			pass
 	try:
 		with io.open((RADACINA or "") + "/proc/uptime", "r", encoding="ascii") as f:
 			return float(f.read(64).split()[0])
@@ -737,6 +742,8 @@ def initConfig():
 		c = ConfigSubsection()
 		config.hds_standby = c
 		c.hdmi_oprit = ConfigYesNo(default=True)      # „Oprește HDMI în standby”
+		c.text_oprire_pana_iesire = ConfigYesNo(default=False)
+		c.intreaba_dupa_recovery = ConfigYesNo(default=False)
 		c.cec_stinge = ConfigYesNo(default=False)     # „Stinge și televizorul (CEC)”
 		c.cec_porneste = ConfigYesNo(default=False)   # „Pornește televizorul la trezire (CEC)”
 		c.cec_alta_sursa = ConfigYesNo(default=False)  # „Standby când televizorul trece pe altă sursă (CEC)”
@@ -749,7 +756,7 @@ def initConfig():
 		# "Volumul și MUTE prin CEC": nu (volumul receptorului), la televizor (0) sau la bara de sunet (5)
 		c.cec_volum = ConfigSelection(default="nu", choices=[("nu", _t("Nu")), (str(CEC_TV), _t("la televizor")),
 			(str(CEC_BARA_SUNET), _t("la bara de sunet"))])
-		# pentru /setari (setari_web.py): textul se poate schimba si din web, cel mult NUME_MAX caractere; gol arata
+		# pentru /settings (setari_web.py): textul se poate schimba si din web, cel mult NUME_MAX caractere; gol arata
 		# numele implicit
 		c.nume_tv.web_text_max = NUME_MAX
 		c.nume_tv.web_text_gol = numeImplicit
@@ -757,6 +764,9 @@ def initConfig():
 			_migreaza(config, c)
 		except Exception as e:
 			_jurnal("setarile vechi CEC: %r" % (e,))
+	if not hasattr(config.hds_standby, "cec_stinge_orice_sursa"):
+		from Components.config import ConfigYesNo
+		config.hds_standby.cec_stinge_orice_sursa = ConfigYesNo(default=False)
 	try:
 		from Components.SystemInfo import SystemInfo
 		SystemInfo["HdsHdmiStandby"] = os.path.exists(IESIRE)
@@ -766,6 +776,13 @@ def initConfig():
 		SystemInfo["HdsStandbyTv"] = SystemInfo["HdsHdmiStandby"] or SystemInfo["HdsCec"]
 	except Exception as e:
 		_jurnal("SystemInfo: %r" % (e,))
+
+
+def stingeOriceSursa():
+	try:
+		return bool(_cfg().cec_stinge_orice_sursa.value)
+	except AttributeError:
+		return False
 
 
 def _salvateVechi(config):
@@ -1269,6 +1286,12 @@ class Cec(object):
 		self.fd = None
 		import threading
 		self._scriereOprita = threading.Event()
+		self._jurnalLacat = threading.Lock()
+		self._jurnalScriere = threading.Lock()
+		self._jurnalUltim = None
+		self._jurnalFir = False
+		self._jurnalGeneratie = 0
+		self._jurnalPublicat = 0
 		self._deschidereRestanta = False
 		self._redeschideDupa = False
 		self.timerAnunt = None
@@ -1359,7 +1382,7 @@ class Cec(object):
 			return
 		try:
 			if self.timerJurnalTmp is None:
-				self.timerJurnalTmp = self.faceTimer(self.scrieJurnalTmp)
+				self.timerJurnalTmp = self.faceTimer(self.cereJurnalTmp)
 			self.timerJurnalTmp.start(JURNAL_TMP_MS, True)
 			self.jurnalTmpAsteapta = True
 		except Exception as e:
@@ -1377,7 +1400,7 @@ class Cec(object):
 		try:
 			c = _cfg()
 			setari = {"stinge": bool(c.cec_stinge.value), "porneste": bool(c.cec_porneste.value),
-				"telecomanda": bool(c.cec_telecomanda.value)}
+				"telecomanda": bool(c.cec_telecomanda.value), "stinge_orice_sursa": stingeOriceSursa()}
 			setari["hdmi_oprit"] = bool(c.hdmi_oprit.value)
 			if hasattr(c, "cec_alta_sursa"):
 				setari["alta_sursa"] = bool(c.cec_alta_sursa.value)
@@ -1400,17 +1423,66 @@ class Cec(object):
 		return u"\n".join(randuri) + u"\n"
 
 	def scrieJurnalTmp(self):
-		"""Scrie JURNAL_TMP (fisier nou, apoi mutat peste cel vechi: cine citeste nu vede niciodata o jumatate)."""
+		"""API sincron explicit pentru unelte; interfata foloseste cereJurnalTmp."""
 		self.jurnalTmpAsteapta = False
 		try:
-			nou = JURNAL_TMP + ".nou"
-			with io.open(nou, "w", encoding="utf-8") as f:
-				f.write(self.textJurnal())
-			os.replace(nou, JURNAL_TMP)
+			text = self.textJurnal()
+			with self._jurnalLacat:
+				self._jurnalGeneratie += 1
+				generatie = self._jurnalGeneratie
+			return self._scrieJurnalText(generatie, text)
+		except Exception as e:
+			_jurnal("jurnalul CEC in %s: %r" % (JURNAL_TMP, e), "cec-jurnal-tmp")
+			return False
+
+	def _scrieJurnalText(self, generatie, text):
+		try:
+			with self._jurnalScriere:
+				if generatie <= self._jurnalPublicat:
+					return True
+				nou = JURNAL_TMP + ".nou"
+				with io.open(nou, "w", encoding="utf-8") as f:
+					f.write(text)
+				os.replace(nou, JURNAL_TMP)
+				self._jurnalPublicat = generatie
 			return True
 		except Exception as e:
 			_jurnal("jurnalul CEC in %s: %r" % (JURNAL_TMP, e), "cec-jurnal-tmp")
 			return False
+
+	def cereJurnalTmp(self):
+		"""Fotografia pe interfata, scrierea atomica pe un singur lucrator, ultima cerere pastrata."""
+		self.jurnalTmpAsteapta = False
+		pornire = False
+		try:
+			text = self.textJurnal()
+			with self._jurnalLacat:
+				self._jurnalGeneratie += 1
+				self._jurnalUltim = (self._jurnalGeneratie, text)
+				if self._jurnalFir:
+					return True
+				self._jurnalFir = True
+				pornire = True
+			import _thread
+			_thread.start_new_thread(self._scrieJurnalInFir, ())
+			return True
+		except Exception as e:
+			if pornire:
+				with self._jurnalLacat:
+					self._jurnalFir = False
+			_jurnal("lucratorul jurnalului CEC: %r" % (e,), "cec-jurnal-tmp")
+			return False
+
+	def _scrieJurnalInFir(self):
+		import threading
+		threading.current_thread().name = "HdsCecJurnal"
+		while True:
+			with self._jurnalLacat:
+				cerere, self._jurnalUltim = self._jurnalUltim, None
+				if cerere is None:
+					self._jurnalFir = False
+					return
+			self._scrieJurnalText(*cerere)
 
 	def _tasta(self, cod, steag):
 		"""O tasta a receptorului data mai departe (injecteaza), trecuta si in jurnal."""
@@ -1456,7 +1528,7 @@ class Cec(object):
 		self._pornesteCitirea()
 		# 0.7.5 ASY: fisierul ramas de la alt proces (o interfata fara scriitor, o proba cu fisiere legate) se rescrie acum,
 		# nu abia la primul mesaj: doua randuri in tmpfs (TODO 14.11 19:13)
-		self.scrieJurnalTmp()
+		self.cereJurnalTmp()
 		return True
 
 	def _deschideInFir(self):
@@ -1504,7 +1576,7 @@ class Cec(object):
 		if eroareGolire is not None:
 			_jurnal("golirea cozii CEC: %r" % (eroareGolire,), "cec-goleste")
 		self._pornesteAnuntul()
-		self.scrieJurnalTmp()        # 0.7.5 ASY: ca in deschide()
+		self.cereJurnalTmp()
 		return True
 
 	def _pornesteAnuntul(self):
@@ -2710,7 +2782,7 @@ def etichetaTastei(cod):
 
 def tabelTaste():
 	"""Tabelul tastelor receptorului: [(cod, eticheta, ce se apasa pe telecomanda televizorului)], in ordinea de pe
-	telecomanda receptorului. Pentru ecran (TextBox din panou) si pentru pagina web /telecomanda-tv."""
+	telecomanda receptorului. Pentru ecran (TextBox din panou) si pentru pagina web /remote-tv."""
 	try:
 		from Components import HdsTelecomenziDate as D
 		coduri = [b[2] for b in D.BUTOANE_VIPER]
@@ -2831,7 +2903,7 @@ class StandbyTv(object):
 		c.cec_stinge.addNotifier(self._laCec, initial_call=False)
 		c.cec_porneste.addNotifier(self._laCec, initial_call=False)
 		c.hdmi_oprit.addNotifier(self._laHdmi, initial_call=False)
-		# literele scrise pe televizor (changed), parasirea randului si /setari din web (changedFinal), anularea si
+		# literele scrise pe televizor (changed), parasirea randului si /settings din web (changedFinal), anularea si
 		# salvarea (callNotifiersOnSaveAndCancel: anularea pune la loc numele salvat, care trebuie sa plece si el)
 		c.nume_tv.addNotifier(self._laNume, initial_call=False)
 		c.nume_tv.addNotifier(self._laNume, initial_call=False, immediate_feedback=False)
@@ -2978,8 +3050,9 @@ class StandbyTv(object):
 			try:
 				# <Standby> daca, dupa mesaje, receptorul era pe ecran sau nu se stie; numai <Inactive Source> cand se
 				# stie ca televizorul arata altceva
-				trimisCec = self.cec.stingeTv(eraActiv) is not False
-				if eraActiv is not False:
+				tinta = None if stingeOriceSursa() else eraActiv
+				trimisCec = self.cec.stingeTv(tinta) is not False
+				if tinta is not False:
 					# 0.7.5 CEC4: dupa <Standby> catre televizor si catre toti, ca OE-Alliance (Samsung); niciodata dupa
 					# <Inactive Source>
 					trimisCec = (self.cec.stingeToti() is not False) or trimisCec
@@ -3024,6 +3097,8 @@ class StandbyTv(object):
 				mesaj, motiv = "nimic", "CEC oprit (driverul nu raspunde)"
 			elif laOprire:
 				mesaj, motiv = "standby", "oprirea completa: <Standby> mereu, ca OE-Alliance"
+			elif stingeOriceSursa():
+				mesaj, motiv = "standby", "optiunea de stingere indiferent de sursa raportata"
 			elif eraActiv is False:
 				mesaj, motiv = "inactive_source", "televizorul arata alta sursa (dupa mesajele CEC sau Rsen NO)"
 			else:
@@ -3051,7 +3126,7 @@ class StandbyTv(object):
 				pass
 		return a
 
-	def laOprire(self, dormi=None, desenatLa=None):
+	def laOprire(self, dormi=None, desenatLa=None, final=False):
 		"""Din Screens/Standby.py, la oprirea completa (TryQuitMainloop 1), chiar inainte de quitMainloop; la repornire
 		(2, 3 si celelalte) Standby.py nu o cheama. Din standby nimic (televizorul si iesirea au fost tratate la intrare).
 		0.7.7 (OSD): desenatLa = ora (time.monotonic) la care Standby.py a desenat „Receptorul se oprește...”; „off” pe HDMI
@@ -3069,6 +3144,10 @@ class StandbyTv(object):
 			return False
 		c = _cfg()
 		trimis = False
+		if (not final and desenatLa is not None and os.path.exists(IESIRE)
+				and getattr(getattr(c, 'text_oprire_pana_iesire', None), 'value', False)):
+			self._oprire_amanata = desenatLa
+			return False
 		activ = pe_ecran = None
 		rezultat = {}          # rezultatul fiecarei scrieri in driver (si din firul de lucru CEC): "tv", "toti"
 
@@ -3361,6 +3440,7 @@ class StandbyTv(object):
 			"ultima_rescriere": self.ultimaRescriere,
 			"cec_disponibil": os.path.exists(CEC),
 			"cec_stinge": bool(c.cec_stinge.value),
+			"cec_stinge_orice_sursa": stingeOriceSursa(),
 			"cec_porneste": bool(c.cec_porneste.value),
 			"cec_alta_sursa": bool(c.cec_alta_sursa.value),
 			"cec_standby_peste": self.cec.standbyPeste(),   # secundele pana la standby-ul la alta sursa, sau None
@@ -3459,6 +3539,37 @@ def laOprire(desenatLa=None):
 		return False
 
 
+def ascundeCadrulLaRepornire():
+	"""Inaintea demontarii OSD, opreste iesirea suportata de driver.
+
+	Numai repornirea intregului receptor trece pe aici. Pornirea urmatoare
+	restabileste iesirea prin laPornire, inclusiv fara un semn pastrat in /tmp.
+	Nu trimite Standby prin CEC si nu schimba panoul frontal.
+	"""
+	if not IESIRE or not os.path.exists(IESIRE):
+		return False
+	ok = scrie(IESIRE, "off", "repornire")
+	_jurnal("iesirea HDMI inaintea repornirii: %s" % ("off" if ok else "off nescris"), "hdmi-repornire")
+	return ok
+
+
+def incheieOprirea():
+	"""After settings and timer saves: retain the original CEC then HDMI order."""
+	try:
+		from Screens.Standby import iesireCeruta
+		if iesireCeruta == 2:
+			return ascundeCadrulLaRepornire()
+	except ImportError:
+		pass
+	if _tv is None:
+		return False
+	desenat = getattr(_tv, '_oprire_amanata', None)
+	if desenat is None:
+		return False
+	_tv._oprire_amanata = None
+	return _tv.laOprire(desenatLa=desenat, final=True)
+
+
 def trezitDeTemporizator():
 	"""Din RecordTimer.py, inaintea trezirii pentru un temporizator de schimbare a canalului: fara CEC la trezire."""
 	instanta().trezitTemporizator = True
@@ -3479,3 +3590,11 @@ def jurnalCec():
 	except Exception as e:
 		_jurnal("jurnalul CEC: %r" % (e,), "jurnal-cec")
 		return []
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['initConfig', 'citireDupaPoll', 'Cec.trimite'])

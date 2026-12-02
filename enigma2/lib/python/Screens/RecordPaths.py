@@ -11,7 +11,7 @@ from Components import HdsDosareInregistrari as HDI
 from enigma import eTimer
 
 # HDSatelit: alegerile randurilor, verificarea dosarului si salvarea sunt in Components/HdsDosareInregistrari.py,
-# folosit si de pagina web /locuri-inregistrari (HdsWebControl/disc_web.py).
+# folosit si de pagina web /recording-locations (HdsWebControl/disc_web.py).
 
 class RecordPathsSettings(Screen,ConfigListScreen):
 	skin = """

@@ -2,7 +2,7 @@
  * Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
  *
  * hds-worker.js: firul de lucru al playerului wasm din "TV in browser" (hds-player.js il porneste). Citeste fluxul TS
- * al transmisiei (fetch pe /api/tv-flux, cu antetele paginii), il desface in JS (PAT, PMT, PES), da imaginea MPEG-2 /
+ * al transmisiei (fetch pe /api/tv-stream, cu antetele paginii), il desface in JS (PAT, PMT, PES), da imaginea MPEG-2 /
  * MPEG-1 si sunetul MP2 / MP3 / AC-3 decodorului wasm (tv-wasm/hdsdec.js + hdsdec.wasm: libavcodec din FFmpeg 8.1.3,
  * LGPL-2.1-or-later) si trimite paginii cadrele gata decodate.
  * H.264 SI AAC: numai cand decodorul le are (construit cu HDS_DEC_EXTRA=h264,aac). Dupa incarcare workerul incearca
@@ -144,13 +144,15 @@ function felAudio(tip, descriptori) {
 }
 
 var AUDIO_DECODABIL = {mpa: true, ac3: true};              // aac se adauga cand decodorul il are (cuDecodoare)
-var ORDINE_AUDIO = ["mpa", "aac", "ac3"];                    // alegerea pistei: MP2 / MP3, AAC ADTS, AC-3
+var ORDINE_AUDIO = ["mpa", "aac", "ac3", "latm", "eac3"];
 
 // ce mai are decodorul in afara de MPEG-2 / MP2 / MP3 / AC-3 (numele din libavcodec): imaginea H.264 si sunetul AAC
 function cuDecodoare(nume) {
 	for (var i = 0; i < (nume || []).length; i++) {
 		if (nume[i] === "h264") VIDEO_WASM.h264 = true;
 		if (nume[i] === "aac") AUDIO_DECODABIL.aac = true;
+		if (nume[i] === "aac_latm") AUDIO_DECODABIL.latm = true;
+		if (nume[i] === "eac3") AUDIO_DECODABIL.eac3 = true;
 	}
 }
 
@@ -491,7 +493,7 @@ function incarcaDecodorul(versiune) {
 // decodoarele din afara celor de baza pe care hdsdec.wasm chiar le are (dec_open da 0 pentru cele lipsa)
 function decodoareInPlus() {
 	var are = [];
-	["h264", "aac"].forEach(function (nume) {
+	["h264", "aac", "aac_latm", "eac3"].forEach(function (nume) {
 		var d = M.ccall("dec_open", "number", ["string", "number"], [nume, 1]);
 		if (d) { are.push(nume); M._dec_close(d); }
 	});
@@ -557,6 +559,8 @@ function laPes(pid, date, pts, stricat) {
 		var al = demux.alegere && demux.alegere.audio;
 		if (!al || al.pid !== pid) return;
 		var nume = al.fel === "ac3" ? "ac3" : (al.fel === "aac" && AUDIO_DECODABIL.aac ? "aac" : null);
+		if (al.fel === "latm" && AUDIO_DECODABIL.latm) nume = "aac_latm";
+		if (al.fel === "eac3" && AUDIO_DECODABIL.eac3) nume = "eac3";
 		if (al.fel === "mpa") {
 			var strat = stratMpegAudio(date);
 			nume = strat === 2 ? "mp2float" : (strat === 3 ? "mp3float" : null);

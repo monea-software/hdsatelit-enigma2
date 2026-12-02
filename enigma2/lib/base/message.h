@@ -23,8 +23,11 @@ class eMessagePump
 	int ismt;
 public:
 	eMessagePump(int mt=0);
+	eMessagePump(int mt, bool lazy);
 	virtual ~eMessagePump();
 protected:
+	bool openPipe();
+	void closePipe(); /* only after all senders have stopped */
 	int send(const void *data, int len);
 	int recv(void *data, int len); // blockierend
 	int getInputFD() const;
@@ -53,6 +56,8 @@ public:
 	{
 		eMessagePump::send(&msg, sizeof(msg));
 	}
+	/* this constructor stays exactly as before: a plugin built on these headers that only uses it asks enigma2 for
+	   eMessagePump(int) alone, which every version has; only the lazy one below needs the symbols added in 0.8.0 */
 	eFixedMessagePump(eMainloop *context, int mt): eMessagePump(mt)
 	{
 		/* HDSatelit (FXC1): pipe() cazut (EMFILE) = fd -1; fara notificator pe -1 (al doilea dadea ASSERT in ebase.cpp).
@@ -63,6 +68,28 @@ public:
 		CONNECT(sn->activated, eFixedMessagePump<T>::do_recv);
 		sn->start();
 	}
+	/* lazy: no pipe until openPump(); closePump() gives the two descriptors back while the pump is idle */
+	eFixedMessagePump(eMainloop *context, int mt, bool lazy): eMessagePump(mt, lazy)
+	{
+		if (!lazy)
+			openPump(context);
+	}
+	bool openPump(eMainloop *context)
+	{
+		if (sn)
+			return true;
+		if (!openPipe())
+			return false;
+		/* HDSatelit (FXC1): pipe() cazut (EMFILE) = fd -1; fara notificator pe -1 (al doilea dadea ASSERT in ebase.cpp).
+		   Pompa ramane muta (send scrie in -1 si intoarce eroare), ca in eMessagePump. */
+		if (getOutputFD() < 0)
+			return false;
+		sn=eSocketNotifier::create(context, getOutputFD(), eSocketNotifier::Read);
+		CONNECT(sn->activated, eFixedMessagePump<T>::do_recv);
+		sn->start();
+		return true;
+	}
+	void closePump() { if (sn) sn->stop(); sn = 0; closePipe(); } /* only after all senders have stopped */
 	void start() { if (sn) sn->start(); }
 	void stop() { if (sn) sn->stop(); }
 	bool merge() const { return sn; } /* HDSatelit (FXC1): false = pipe() a cazut, pompa nu duce niciun mesaj */

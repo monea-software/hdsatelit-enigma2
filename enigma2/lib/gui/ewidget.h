@@ -33,6 +33,7 @@ public:
 		   has a "client area", which is implemented as a child
 		   widget. eWindow overrides this, for example. */
 	virtual eWidget *child() { return this; }
+	eWidget *getParent() const { return m_parent; }
 
 	void show();
 	void hide();

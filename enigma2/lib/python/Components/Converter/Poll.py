@@ -22,10 +22,16 @@ class Poll(object):
 	poll_enabled = property(lambda self: self.__enabled, __setEnable)
 
 	def poll(self):
-		self.changed((self.CHANGED_POLL,))
+		try:
+			from Components.HdsApelLent import cheama
+		except ImportError:
+			self.changed((self.CHANGED_POLL,))
+		else:
+			cheama(self.changed, (self.CHANGED_POLL,))
 
 	def doSuspend(self, suspended):
-		if self.__enabled:
+		# Un convertor poate imprumuta metoda inainte de initializarea ceasului.
+		if getattr(self, "_Poll__enabled", False):
 			if suspended:
 				self.__poll_timer.stop()
 			else:
@@ -33,4 +39,17 @@ class Poll(object):
 				self.poll_enabled = True
 
 	def destroy(self):
-		self.__poll_timer.callback.remove(self.poll)
+		ceas = getattr(self, "_Poll__poll_timer", None)
+		if ceas is not None:
+			ceas.stop()
+			if self.poll in ceas.callback:
+				ceas.callback.remove(self.poll)
+			self.__enabled = False
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['Poll.__init__'])

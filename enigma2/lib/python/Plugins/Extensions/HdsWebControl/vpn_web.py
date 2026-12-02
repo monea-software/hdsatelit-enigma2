@@ -17,24 +17,24 @@
 # (cel din casa, intrat liber sau cu parola omului), nu cheia pentru scripturi. Codul de
 # pe televizor (fostul nivel "asociat" numai cu cod) s-a scos; in casa nu se cere nimic.
 #   GET  /api/vpn                         starea (fara nume, parola sau chei)
-#   POST /api/vpn-porneste, /api/vpn-opreste, /api/vpn-ip, /api/vpn-stick
-#   POST /api/vpn-stick-cauta             cate servere VPN sunt pe stick si intrebarea "Le adaug pe toate?" (pagina
+#   POST /api/vpn-start, /api/vpn-stop, /api/vpn-ip, /api/vpn-stick
+#   POST /api/vpn-stick-search             cate servere VPN sunt pe stick si intrebarea "Le adaug pe toate?" (pagina
 #                                         intreaba cu confirm, apoi /api/vpn-stick le adauga pe cele numarate)
-#   POST /api/vpn-reporneste              aceeasi legatura facuta din nou (numai cu VPN-ul pornit)
-#   POST /api/vpn-viteza                  testul de viteza (cel mult 10 secunde; prin VPN cand e pornit)
+#   POST /api/vpn-restart              aceeasi legatura facuta din nou (numai cu VPN-ul pornit)
+#   POST /api/vpn-speed                  testul de viteza (cel mult 10 secunde; prin VPN cand e pornit)
 # Cu servere din mai multe tari, pagina arata si alegerea tarii (valoarea = primul server al tarii), iar lista
 # serverelor numai pe cele ale tarii alese, ca pe televizor.
-#   POST /api/vpn-setari                  furnizor=, profil=, mod=tot|ales, oprire_totala=0|1, la_pornire=0|1,
+#   POST /api/vpn-settings                  furnizor=, profil=, mod=tot|ales, oprire_totala=0|1, la_pornire=0|1,
 #                                         iptv=0|1, adrese= (numai cheile date se schimba)
-#   POST /api/vpn-cont  (corp: nume=, parola=)   /api/vpn-cont-sterge?confirmat=1
-#   POST /api/vpn-importa (corp: nume=, text=, de mai multe ori: fisierele alese in telefon, cel mult 60 KB odata)
-#   POST /api/vpn-adauga  (corp: nume_fisier= si b64= de mai multe ori, fisierele in base64, si .zip, toate ale
+#   POST /api/vpn-account  (corp: nume=, parola=)   /api/vpn-account-delete?confirmat=1
+#   POST /api/vpn-import (corp: nume=, text=, de mai multe ori: fisierele alese in telefon, cel mult 60 KB odata)
+#   POST /api/vpn-add  (corp: nume_fisier= si b64= de mai multe ori, fisierele in base64, si .zip, toate ale
 #                         furnizorului intr-o cerere, cel mult MAX_URCARE (plugin.MAX_CORP_VPN); lipit= textul
 #                         lipit; sau fel=, server=, nume=, parola=, psk=, protocol=, metoda=, grup_oc=, id_server=,
 #                         scrise de mana) -> Adauga VPN, felul recunoscut dupa continut; raspunsul spune ce lipseste
-#   POST /api/vpn-secrete (corp: id=, nume=, parola=, psk=)   datele de acces ale serverului ales (protocoalele noi)
-#   POST /api/vpn-certificat?confirmat=1   pastreaza certificatul necunoscut al serverului OpenConnect
-#   POST /api/vpn-sterge?id=..&confirmat=1, /api/vpn-sterge-toate?confirmat=1, /api/vpn-instaleaza?confirmat=1
+#   POST /api/vpn-secrets (corp: id=, nume=, parola=, psk=)   datele de acces ale serverului ales (protocoalele noi)
+#   POST /api/vpn-certificate?confirmat=1   pastreaza certificatul necunoscut al serverului OpenConnect
+#   POST /api/vpn-delete?id=..&confirmat=1, /api/vpn-delete-all?confirmat=1, /api/vpn-install?confirmat=1
 #   GET  /vpn                             pagina
 # Etichetele paginii si mesajele din script trec prin _t() (ETICHETE, TEXTE_JS); lang e limba receptorului.
 #
@@ -45,12 +45,12 @@
 MAX_TEXT_FISIER = 61440
 # toate fisierele unui furnizor deodata (tamiciav7, 14.11.2026): cate fisiere primeste importul (HdsVpn.MAX_MEMBRI)
 MAX_FISIERE = 2000
-# octetii fisierelor dintr-o cerere /api/vpn-adauga (arhiva .zip a furnizorului, zeci de .conf); corpul acestei cai
+# octetii fisierelor dintr-o cerere /api/vpn-add (arhiva .zip a furnizorului, zeci de .conf); corpul acestei cai
 # are plugin.MAX_CORP_VPN (base64 creste cu 4/3, codarea in corp inca putin); pagina citeste limita din stare
 MAX_URCARE = 6 * 1024 * 1024
 MAX_B64 = MAX_URCARE * 4 // 3 + 4 * MAX_FISIERE
 CAMPURI_ADAUGA = ("fel", "server", "nume", "parola", "psk", "protocol", "metoda", "grup_oc", "id_server", "port")
-CHEI_SETARI = ("furnizor", "profil", "mod", "oprire_totala", "la_pornire", "iptv", "adrese", "iconita_bara")
+CHEI_SETARI = ("furnizor", "profil", "mod", "oprire_totala", "la_pornire", "iptv", "adrese", "iconita_bara", "recomandate", "favorit_curent", "masoara", "pastreaza_tunel")
 
 
 def N_(text):
@@ -203,6 +203,14 @@ def instaleaza(request, V=None):
 	return _pornit(V.pornesteInstalarea(V.stare()["fel"]), V.textLucrare(V.LUCRARE_INSTALEAZA))
 
 
+def warp(request, V=None):
+	V = _v(V)
+	if _arg(request, "agree") != "1":
+		return {"result": False, "message": _t("Accept Cloudflare's service terms before creating a WARP profile.")}
+	from Components import HdsWarp
+	return _pornit(V.LUCRARI.porneste(V.LUCRARE_ADAUGA, HdsWarp.prepare, True), V.textLucrare(V.LUCRARE_ADAUGA))
+
+
 def setari(request, V=None):
 	V = _v(V)
 	args = getattr(request, "args", None) or {}
@@ -211,7 +219,7 @@ def setari(request, V=None):
 		if k.encode("ascii") not in args:
 			continue
 		v = _arg(request, k, 4096)
-		if k in ("oprire_totala", "la_pornire", "iptv", "iconita_bara"):
+		if k in ("oprire_totala", "la_pornire", "iptv", "iconita_bara", "recomandate", "favorit_curent", "masoara", "pastreaza_tunel"):
 			if v not in ("0", "1"):
 				return {"result": False, "message": _t("Alege da sau nu.")}
 			schimbari[k] = v == "1"
@@ -342,7 +350,7 @@ def stergeToate(request, V=None):
 	return {"result": reusit, "message": mesaj}
 
 
-def rute(baza, resource, V=None, sesiune_cerere=None):
+def rute(baza, resource, V=None, sesiune_cerere=None, pe_fir=False):
 	"""({nume: resursa de sub /api}, {nume: resursa paginii}); `baza` e HdsJsonResource din plugin.py. Fara
 	programele VPN in imagine: ({}, {})."""
 	if not disponibil(V):
@@ -358,9 +366,33 @@ def rute(baza, resource, V=None, sesiune_cerere=None):
 
 		def render_GET(self, request):
 			try:
-				return self._raspunde(request, stare(V, nivel(request, sesiune_cerere)))
+				nivel_cerere = nivel(request, sesiune_cerere)
+				if pe_fir:
+					return self._citestePeFir(request, nivel_cerere)
+				return self._raspunde(request, stare(V, nivel_cerere))
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
+
+		def _citestePeFir(self, request, nivel_cerere):
+			from twisted.internet.threads import deferToThread
+			from twisted.web.server import NOT_DONE_YET
+			plecat = [False]
+			def abandonat(eroare):
+				plecat[0] = True
+			try:
+				request.notifyFinish().addErrback(abandonat)
+			except Exception:
+				pass
+			def gata(corp):
+				if not plecat[0] and not getattr(request, "finished", False):
+					request.write(self._raspunde(request, corp))
+					request.finish()
+			def cazut(eroare):
+				if not plecat[0] and not getattr(request, "finished", False):
+					request.write(self._eroare(request, _t("Eroare pe receptor: %s") % eroare.getErrorMessage(), 500))
+					request.finish()
+			deferToThread(stare, V, nivel_cerere).addCallback(gata).addErrback(cazut)
+			return NOT_DONE_YET
 
 	class _Comanda(baza):
 		schimbaCeva = True
@@ -391,23 +423,24 @@ def rute(baza, resource, V=None, sesiune_cerere=None):
 
 	api = {
 		b"vpn": StareResource(),
-		b"vpn-porneste": comanda(porneste),
-		b"vpn-opreste": comanda(opreste),
+		b"vpn-start": comanda(porneste),
+		b"vpn-stop": comanda(opreste),
 		b"vpn-ip": comanda(ip),
-		b"vpn-reporneste": comanda(reporneste),
-		b"vpn-viteza": comanda(viteza),
+		b"vpn-restart": comanda(reporneste),
+		b"vpn-speed": comanda(viteza),
 		b"vpn-stick": comanda(stick),
-		b"vpn-stick-cauta": comanda(stickCauta),
-		b"vpn-setari": comanda(setari),
-		b"vpn-cont": comanda(cont),
-		b"vpn-cont-sterge": comanda(contSterge),
-		b"vpn-importa": comanda(importa),
-		b"vpn-adauga": comanda(adauga),
-		b"vpn-secrete": comanda(secrete),
-		b"vpn-certificat": comanda(certificat),
-		b"vpn-sterge": comanda(sterge),
-		b"vpn-sterge-toate": comanda(stergeToate),
-		b"vpn-instaleaza": comanda(instaleaza),
+		b"vpn-stick-search": comanda(stickCauta),
+		b"vpn-settings": comanda(setari),
+		b"vpn-account": comanda(cont),
+		b"vpn-account-delete": comanda(contSterge),
+		b"vpn-import": comanda(importa),
+		b"vpn-add": comanda(adauga),
+		b"vpn-secrets": comanda(secrete),
+		b"vpn-certificate": comanda(certificat),
+		b"vpn-delete": comanda(sterge),
+		b"vpn-delete-all": comanda(stergeToate),
+		b"vpn-install": comanda(instaleaza),
+		b"vpn-warp": comanda(warp),
 	}
 	return api, {b"vpn": PaginaResource()}
 
@@ -427,6 +460,10 @@ def _json(obiect):
 
 
 ETICHETE = {
+	"PASTREAZA_TUNEL": N_("Keep the WireGuard tunnel (compatible endpoints only)"),
+	"MASOARA": N_("Refresh server ping and load"),
+	"FAVORIT": N_("Save this server as a favourite"),
+	"RECOMANDATE": N_("Prefer favourite and measured servers"),
 	"TITLU": N_("VPN"),
 	"INCARCARE": N_("Se citește starea..."),
 	"STARE": N_("Starea"),
@@ -486,6 +523,9 @@ ETICHETE = {
 	"LA_PORNIRE": N_("Pornește odată cu receptorul"),
 	"ICONITA_BARA": N_("Iconița VPN în bara canalului"),
 	"ICONITA_NOTA": N_("Verde când VPN-ul este conectat, roșu când nu este conectat. Oprită din fabrică."),
+	"WARP": N_("Create a Cloudflare WARP profile"),
+	"WARP_TERMS": N_("I accept Cloudflare's service terms"),
+	"WARP_BRAND": N_("Cloudflare"),
 	"LA_PORNIRE_NOTA": N_("VPN-ul pornește singur după fiecare pornire a receptorului, dacă era pornit."),
 }
 
@@ -582,8 +622,15 @@ __STIL_PAGINI__
     <div class="rand"><label for="furnizor">__T_ETICHETA_FURNIZOR__</label><select id="furnizor"></select></div>
     <div class="rand ascuns" id="randTara"><label for="tara">__T_ETICHETA_TARA__</label><select id="tara"></select></div>
     <div class="rand"><label for="server">__T_ETICHETA_SERVER__</label><select id="server"></select></div>
+	<label class="bifa"><input type="checkbox" id="favoritCurent">__T_FAVORIT__</label>
+	<label class="bifa"><input type="checkbox" id="recomandate">__T_RECOMANDATE__</label>
+	<label class="bifa"><input type="checkbox" id="pastreazaTunel">__T_PASTREAZA_TUNEL__</label>
+	<button type="button" id="masoara">__T_MASOARA__</button>
     <p class="nota" id="cumIei"></p>
-    <p><a href="/vpn-furnizor">__T_FARA_FISIERE__</a></p>
+    <p><a href="/vpn-provider">__T_FARA_FISIERE__</a> · <a href="/vpn-nord">NordVPN recommended servers</a></p>
+    <p><label><input type="checkbox" id="warpTerms"> __T_WARP_TERMS__</label>
+      <a href="https://www.cloudflare.com/application/terms" target="_blank" rel="noopener">__T_WARP_BRAND__</a></p>
+    <button type="button" id="warp">__T_WARP__</button>
     <div class="butoane">
       <button type="button" id="stergeServer">__T_STERGE_SERVER__</button>
       <button type="button" class="rosu" id="stergeToate">__T_STERGE_TOATE__</button>
@@ -696,7 +743,10 @@ function arata(d){
   }
   $("reporneste").classList.toggle("ascuns", !d.pornit);
   pune("rezViteza", d.text_viteza);
-  var servere = (d.profiluri || []).filter(function(p){ return !multe || (p.tara || "") === codTara; }).map(function(p){ return [p.id, p.titlu]; });
+  var servere = (d.profiluri || []).filter(function(p){ return !multe || (p.tara || "") === codTara; }).map(function(p){ return [p.id, p.eticheta || p.titlu]; });
+  $("favoritCurent").checked = !!d.favorit_curent; $("favoritCurent").disabled = !d.profil;
+  $("recomandate").checked = !!d.recomandate;
+  $("pastreazaTunel").checked = !!d.pastreaza_tunel;
   if(!servere.length){ servere = [["", TXT.niciunServer]]; } else if(!d.profil){ servere.unshift(["", "-"]); }
   optiuni($("server"), servere, d.profil ? d.profil.id : "");
   $("stergeServer").disabled = !d.profil; $("stergeToate").disabled = !d.nr_profiluri;
@@ -712,7 +762,7 @@ function arata(d){
     d.moduri.forEach(function(x){
       var l = document.createElement("label"); l.className = "bifa";
       var r = document.createElement("input"); r.type = "radio"; r.name = "mod"; r.value = x[0];
-      r.addEventListener("change", function(){ trimite("/api/vpn-setari", {mod: x[0]}); });
+      r.addEventListener("change", function(){ trimite("/api/vpn-settings", {mod: x[0]}); });
       l.appendChild(r); l.appendChild(document.createTextNode(" " + x[1])); mod.appendChild(l);
     });
   }
@@ -753,6 +803,7 @@ function arata(d){
   });
   var l = d.lucrare || {};
   if(l.lucreaza){ mesaj(d.text_lucreaza); }
+  $("warp").disabled = !schimba || !!l.lucreaza || !$("warpTerms").checked;
   if(l.ultima && l.ultima.id !== VAZUTA){
     var noua = VAZUTA !== null || ASTEPT !== null;
     VAZUTA = l.ultima.id;
@@ -776,25 +827,31 @@ function trimite(cale, campuri){
 $("comuta").addEventListener("click", function(){
   if(!D){ return; }
   var pornit = D.pornit || ["conectat", "se_conecteaza", "blocat"].indexOf(D.legatura) !== -1;
-  trimite(pornit ? "/api/vpn-opreste" : "/api/vpn-porneste", {});
+  trimite(pornit ? "/api/vpn-stop" : "/api/vpn-start", {});
 });
 $("verificaIp").addEventListener("click", function(){ trimite("/api/vpn-ip", {}); });
-$("reporneste").addEventListener("click", function(){ trimite("/api/vpn-reporneste", {}); });
-$("viteza").addEventListener("click", function(){ trimite("/api/vpn-viteza", {}); });
-$("tara").addEventListener("change", function(){ if(this.value){ trimite("/api/vpn-setari", {profil: this.value}); } });
-$("instaleaza").addEventListener("click", function(){ if(confirm(TXT.intrebareInstaleaza)){ trimite("/api/vpn-instaleaza", {confirmat: "1"}); } });
-$("furnizor").addEventListener("change", function(){ trimite("/api/vpn-setari", {furnizor: this.value}); });
-$("server").addEventListener("change", function(){ if(this.value){ trimite("/api/vpn-setari", {profil: this.value}); } });
+$("reporneste").addEventListener("click", function(){ trimite("/api/vpn-restart", {}); });
+$("viteza").addEventListener("click", function(){ trimite("/api/vpn-speed", {}); });
+$("tara").addEventListener("change", function(){ if(this.value){ trimite("/api/vpn-settings", {profil: this.value}); } });
+$("instaleaza").addEventListener("click", function(){ if(confirm(TXT.intrebareInstaleaza)){ trimite("/api/vpn-install", {confirmat: "1"}); } });
+$("furnizor").addEventListener("change", function(){ trimite("/api/vpn-settings", {furnizor: this.value}); });
+$("warpTerms").addEventListener("change", function(){
+  $("warp").disabled = !this.checked || !D || !D.asociat || !!(D.lucrare && D.lucrare.lucreaza);
+});
+$("warp").addEventListener("click", function(){
+  if($("warpTerms").checked){ trimite("/api/vpn-warp", {agree: "1"}); }
+});
+$("server").addEventListener("change", function(){ if(this.value){ trimite("/api/vpn-settings", {profil: this.value}); } });
 $("stergeServer").addEventListener("click", function(){
-  if(D && D.profil && confirm(TXT.intrebareSterge.replace("%s", D.profil.titlu))){ trimite("/api/vpn-sterge", {id: D.profil.id, confirmat: "1"}); }
+  if(D && D.profil && confirm(TXT.intrebareSterge.replace("%s", D.profil.titlu))){ trimite("/api/vpn-delete", {id: D.profil.id, confirmat: "1"}); }
 });
 $("stergeToate").addEventListener("click", function(){
-  if(D && confirm(TXT.intrebareStergeToate.replace("%s", String(D.nr_profiluri)))){ trimite("/api/vpn-sterge-toate", {confirmat: "1"}); }
+  if(D && confirm(TXT.intrebareStergeToate.replace("%s", String(D.nr_profiluri)))){ trimite("/api/vpn-delete-all", {confirmat: "1"}); }
 });
 // toate fisierele de pe stick deodata: intai cate sunt, o singura intrebare cand sunt mai multe, apoi adaugarea
 $("stick").addEventListener("click", function(){
   mesaj(TXT.seTrimite);
-  cerere("/api/vpn-stick-cauta", "POST", new URLSearchParams()).then(function(r){
+  cerere("/api/vpn-stick-search", "POST", new URLSearchParams()).then(function(r){
     if(!r || !r.result){ mesaj((r && r.message) || TXT.necitit, true); return; }
     if(r.servere > 1 && !confirm(r.intrebare)){ mesaj(""); return; }
     return trimite("/api/vpn-stick", {});
@@ -836,7 +893,7 @@ $("adauga").addEventListener("click", function(){
       if($("numeNou").value.trim() && f !== "shadowsocks"){ q.append("nume", $("numeNou").value.trim()); }
       if($("parolaNoua").value){ q.append("parola", $("parolaNoua").value); }
     }
-    return cerere("/api/vpn-adauga", "POST", q).then(function(r){
+    return cerere("/api/vpn-add", "POST", q).then(function(r){
       mesaj(r.message, !r.result);
       if(r.result){
         $("fisiere").value = ""; $("lipit").value = ""; ["serverNou", "grupNou", "pskNou", "numeNou", "parolaNoua"].forEach(function(id){ $(id).value = ""; });
@@ -851,23 +908,27 @@ $("salveazaDate").addEventListener("click", function(){
   var c = {id: D.profil.id}, ceva = false;
   Array.prototype.forEach.call(document.querySelectorAll("#campuriDate input"), function(i){ if(i.value){ c[i.getAttribute("data-camp")] = i.getAttribute("data-camp") === "nume" ? i.value.trim() : i.value; ceva = true; } });
   if(!ceva){ mesaj(TXT.scrieNumele, true); return; }
-  trimite("/api/vpn-secrete", c).then(function(r){ if(r && r.result){ Array.prototype.forEach.call(document.querySelectorAll("#campuriDate input"), function(i){ i.value = ""; }); } });
+  trimite("/api/vpn-secrets", c).then(function(r){ if(r && r.result){ Array.prototype.forEach.call(document.querySelectorAll("#campuriDate input"), function(i){ i.value = ""; }); } });
 });
-$("certificatDa").addEventListener("click", function(){ if(confirm(TXT.intrebareCertificat)){ trimite("/api/vpn-certificat", {confirmat: "1"}); } });
+$("certificatDa").addEventListener("click", function(){ if(confirm(TXT.intrebareCertificat)){ trimite("/api/vpn-certificate", {confirmat: "1"}); } });
 $("salveazaCont").addEventListener("click", function(){
   var n = $("nume").value.trim(), p = $("parola").value;
   if(!n || !p){ mesaj(TXT.scrieNumele, true); return; }
-  trimite("/api/vpn-cont", {nume: n, parola: p}).then(function(r){ if(r && r.result){ $("nume").value = ""; $("parola").value = ""; } });
+  trimite("/api/vpn-account", {nume: n, parola: p}).then(function(r){ if(r && r.result){ $("nume").value = ""; $("parola").value = ""; } });
 });
-$("stergeCont").addEventListener("click", function(){ if(confirm(TXT.intrebareStergeCont)){ trimite("/api/vpn-cont-sterge", {confirmat: "1"}); } });
+$("stergeCont").addEventListener("click", function(){ if(confirm(TXT.intrebareStergeCont)){ trimite("/api/vpn-account-delete", {confirmat: "1"}); } });
 $("adrese").addEventListener("input", function(){ ADRESE_ATINSE = true; });
 $("salveazaAdrese").addEventListener("click", function(){
-  trimite("/api/vpn-setari", {adrese: $("adrese").value}).then(function(r){ if(r && r.result){ ADRESE_ATINSE = false; } });
+  trimite("/api/vpn-settings", {adrese: $("adrese").value}).then(function(r){ if(r && r.result){ ADRESE_ATINSE = false; } });
 });
-$("iptv").addEventListener("change", function(){ trimite("/api/vpn-setari", {iptv: this.checked ? "1" : "0"}); });
-$("oprireTotala").addEventListener("change", function(){ trimite("/api/vpn-setari", {oprire_totala: this.checked ? "1" : "0"}); });
-$("iconitaBara").addEventListener("change", function(){ trimite("/api/vpn-setari", {iconita_bara: this.checked ? "1" : "0"}); });
-$("laPornire").addEventListener("change", function(){ trimite("/api/vpn-setari", {la_pornire: this.checked ? "1" : "0"}); });
+$("iptv").addEventListener("change", function(){ trimite("/api/vpn-settings", {iptv: this.checked ? "1" : "0"}); });
+$("oprireTotala").addEventListener("change", function(){ trimite("/api/vpn-settings", {oprire_totala: this.checked ? "1" : "0"}); });
+$("iconitaBara").addEventListener("change", function(){ trimite("/api/vpn-settings", {iconita_bara: this.checked ? "1" : "0"}); });
+$("favoritCurent").addEventListener("change", function(){ trimite("/api/vpn-settings", {favorit_curent: this.checked ? "1" : "0"}); });
+$("recomandate").addEventListener("change", function(){ trimite("/api/vpn-settings", {recomandate: this.checked ? "1" : "0"}); });
+$("pastreazaTunel").addEventListener("change", function(){ trimite("/api/vpn-settings", {pastreaza_tunel: this.checked ? "1" : "0"}); });
+$("masoara").addEventListener("click", function(){ trimite("/api/vpn-settings", {masoara: "1"}); });
+$("laPornire").addEventListener("change", function(){ trimite("/api/vpn-settings", {la_pornire: this.checked ? "1" : "0"}); });
 // fisierele din telefon: citite ca text in browser; toate odata daca incap (certificatele alaturi se potrivesc), altfel
 // cate unul
 function citesteFisier(f){
@@ -875,10 +936,11 @@ function citesteFisier(f){
 }
 function trimiteFisiere(lista){
   var q = new URLSearchParams(); lista.forEach(function(x){ q.append("nume", x[0]); q.append("text", x[1]); });
-  return cerere("/api/vpn-importa", "POST", q);
+  return cerere("/api/vpn-import", "POST", q);
 }
 function planifica(){ setTimeout(function(){ citeste().then(planifica, planifica); }, (ASTEPT !== null || (D && D.lucrare && D.lucrare.lucreaza)) ? 800 : 2500); }
 citeste().then(planifica, planifica);
+if(CFG.csrf){ var nordOpen = new URLSearchParams(); nordOpen.set("action", "opened"); cerere("/api/vpn-nord-change", "POST", nordOpen).catch(function(){}); }
 </script>
 </body>
 </html>

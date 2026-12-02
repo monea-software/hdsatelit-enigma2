@@ -15,6 +15,14 @@
 # picture with policy "bestfit" shows it right. So while such a film plays, the window gets the real ratio; on another service and
 # when the player closes, the whole screen and the policy from before come back. Only where the driver has the window and "bestfit"
 # and is not HiSilicon (there the policy2 row of the video settings does the job); nothing written anywhere else.
+def _geometrie():
+	try:
+		from Components import HdsGeometrieVideo
+		return HdsGeometrieVideo
+	except ImportError:
+		return None
+
+
 def aspectFereastra(latime, inaltime, aspect):
 	"""(left, top, width, height) in 720x576 for a picture at least 14:9 told with aspect < 2, or None (whole screen)"""
 	try:
@@ -67,8 +75,11 @@ class AspectFilm(object):
 		return self.merge
 
 	def _pune(self, fereastra, politica):
+		geometry = _geometrie()
+		if geometry is not None:
+			fereastra = geometry.compose(fereastra)
 		for nume, v in zip(("left", "top", "width", "height"), fereastra):
-			self._scrie("proc/stb/vmpeg/0/dst_" + nume, "%08x" % v)
+			self._scrie("proc/stb/vmpeg/0/dst_" + nume, "%08x" % (v & 0xffffffff))
 		self._scrie("proc/stb/vmpeg/0/dst_apply", "1")
 		if politica:
 			self._scrie("proc/stb/video/policy", politica)
@@ -109,7 +120,9 @@ class AspectFilm(object):
 			return
 		acum = tuple(self._citeste("proc/stb/vmpeg/0/dst_" + n) for n in ("left", "top", "width", "height"))
 		p = self._citeste("proc/stb/video/policy")
-		if acum == tuple("%08x" % v for v in self.ultim) and p == "bestfit":
+		geometry = _geometrie()
+		expected = geometry.compose(self.ultim) if geometry is not None else self.ultim
+		if acum == tuple("%08x" % (v & 0xffffffff) for v in expected) and p == "bestfit":
 			return
 		if p and p != "bestfit":
 			self.politica0 = p
@@ -164,9 +177,22 @@ def pasNavigatie(nav, aspect=None, ecranLiber=None):
 		ref = nav.getCurrentlyPlayingServiceReference()
 		s = nav.getCurrentService()
 		info = s and s.info()
+		geometry = _geometrie()
+		geometry_on = geometry is not None and geometry.settings() is not None
+		if ref is not None and _hbbtv(ref):
+			_opresteCeas()
+			return
+		if not liber():
+			if geometry_on or a.ultim is not None or (ref is not None and ref.type in TIPURI):
+				_pornesteCeas(nav)
+			return
 		if ref is None or ref.type not in TIPURI or not info or _hbbtv(ref) or not a.poate():
 			_opresteCeas()
 			a.pas(False, 0, 0, 0)
+			if geometry is not None and ref is not None and not _hbbtv(ref) and liber():
+				geometry.apply(a.rad)
+				if geometry_on:
+					_pornesteCeas(nav)
 			return
 		_pornesteCeas(nav)
 		if not liber():
@@ -174,6 +200,8 @@ def pasNavigatie(nav, aspect=None, ecranLiber=None):
 		a.pas(True, info.getInfo(iServiceInformation.sVideoWidth), info.getInfo(iServiceInformation.sVideoHeight),
 			info.getInfo(iServiceInformation.sAspect))
 		a.verifica()
+		if geometry is not None:
+			geometry.apply(a.rad, wide_film=a.ultim is not None)
 	except Exception as e:
 		print("[HdsAspectFilm] %s" % type(e).__name__)
 

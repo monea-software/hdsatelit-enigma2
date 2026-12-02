@@ -6,20 +6,23 @@
 #
 # Pe televizor: Meniu > Interfata si aspect > Fontul interfetei (Screens/HdsFontInterfata.py). Aici: aceleasi familii,
 # aceeasi alegere, aceeasi verificare a literelor limbii meniului, din aceeasi logica (Components/HdsFontInterfata.py).
-# Proba din pagina e scrisa chiar cu fisierele fontului de pe receptor (@font-face din /api/font-interfata-fisier), deci
+# Proba din pagina e scrisa chiar cu fisierele fontului de pe receptor (@font-face din /api/font-interface-file), deci
 # arata ce se va vedea pe televizor.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/font-interfata                          familiile, alegerea de acum, limba meniului
-#   POST /api/font-interfata-seteaza?id=<familie>     foloseste familia (pe loc si la pornire)
-#   GET  /api/font-interfata-fisier?id=<familie>&rol=regular|bold|cond   fisierul TTF (numai cele din tabel)
-#   GET  /font-interfata                              pagina
+#   GET  /api/font-interface                          familiile, alegerea de acum, limba meniului
+#   POST /api/font-interface-set?id=<familie>     foloseste familia (pe loc si la pornire)
+#   GET  /api/font-interface-file?id=<familie>&rol=regular|bold|cond   fisierul TTF (numai cele din tabel)
+#   GET  /font-interface                              pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; addFont trebuie chemat chiar pe el (lista fonturilor din
 # lib/gdi/font.cpp nu are lacat pentru cititori). Fisierul de font se citeste o data (cel mult 600 KB). Modulul nu
 # importa nimic din enigma2 la incarcare.
 
+import os
+
 MAXIM_FISIER = 1024 * 1024
+MAXIM_CJK = 20 * 1024 * 1024
 
 
 def _f(F=None):
@@ -37,7 +40,7 @@ def _t(text):
 
 
 def stare(F=None, config=None, limba=None, **cai):
-	"""GET /api/font-interfata."""
+	"""GET /api/font-interface."""
 	F = _f(F)
 	rez = F.stare(config, traducere=_t, limba=limba, **cai)
 	rez["result"] = True
@@ -45,7 +48,7 @@ def stare(F=None, config=None, limba=None, **cai):
 
 
 def seteaza(argumente, F=None, config=None, addFont=None, verifica=None, configfile=None, limba=None, **cai):
-	"""POST /api/font-interfata-seteaza."""
+	"""POST /api/font-interface-set."""
 	F = _f(F)
 	fid = argumente.get("id", "")
 	bun, rezultat = F.seteaza(fid, config=config, addFont=addFont, verifica=verifica, configfile=configfile, limba=limba, **cai)
@@ -65,12 +68,13 @@ def fisier(argumente, F=None, **cai):
 	if F.familie(fid) is None or rol not in F.ROLURI:
 		return None, _t("Se cere id=<familie> si rol=regular|bold|cond.")
 	cale = F.cale(fid, rol, **cai) or F.cale(F.IMPLICIT, rol, **cai)
+	maxim = MAXIM_CJK if fid == "notocjk" else MAXIM_FISIER
 	try:
 		with open(cale, "rb") as f:
-			date = f.read(MAXIM_FISIER + 1)
+			date = f.read(maxim + 1)
 	except (IOError, OSError, TypeError):
 		return None, _t("Fișierul fontului lipsește.")
-	if len(date) > MAXIM_FISIER or date[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+	if len(date) > maxim or date[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
 		return None, _t("Fișierul fontului nu e bun.")
 	return date, None
 
@@ -114,7 +118,19 @@ def rute(baza, resource, F=None):
 	class FisierResource(baza):
 		def render_GET(self, request):
 			try:
-				date, motiv = fisier(argumente(request), F)
+				args = argumente(request)
+				# Fontul CJK este mare: producatorul de fisiere il trimite pe bucati, fara o copie intreaga in RAM.
+				if args.get("id") == "notocjk" and args.get("rol") in _f(F).ROLURI and _f(F).familie("notocjk"):
+					cale = _f(F).cale("notocjk", args["rol"])
+					if os.path.getsize(cale) > MAXIM_CJK:
+						return self._eroare(request, _t("Fișierul fontului nu e bun."), 404)
+					with open(cale, "rb") as font:
+						if font.read(4) != b"OTTO":
+							return self._eroare(request, _t("Fișierul fontului nu e bun."), 404)
+					from twisted.web.static import File
+					request.setHeader(b"cache-control", b"private, max-age=86400")
+					return File(cale, defaultType="font/otf").render_GET(request)
+				date, motiv = fisier(args, F)
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 			if date is None:
@@ -129,12 +145,12 @@ def rute(baza, resource, F=None):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return ({b"font-interfata": StareResource(), b"font-interfata-seteaza": SeteazaResource(),
-		b"font-interfata-fisier": FisierResource()}, {b"font-interfata": PaginaResource()})
+	return ({b"font-interface": StareResource(), b"font-interface-set": SeteazaResource(),
+		b"font-interface-file": FisierResource()}, {b"font-interface": PaginaResource()})
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic: numai din casa, cu browserul asociat sau ?token=."""
+	"""Aceeasi poarta ca /watchdog: numai din casa, cu browserul asociat sau ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -232,7 +248,7 @@ function font(id, rol){
   var nume = "hds-" + id + "-" + rol;
   if(!INCARCATE[nume] && window.FontFace){
     INCARCATE[nume] = true;
-    var f = new FontFace(nume, "url(" + adresa("/api/font-interfata-fisier?id=" + encodeURIComponent(id) + "&rol=" + rol) + ")");
+    var f = new FontFace(nume, "url(" + adresa("/api/font-interface-file?id=" + encodeURIComponent(id) + "&rol=" + rol) + ")");
     // dupa incarcare textul are alta latime: derularea (cadru_web.py) masoara din nou
     f.load().then(function(x){ document.fonts.add(x); if(window.HDS_DERULANT){ window.HDS_DERULANT.verifica(); } }).catch(function(){});
   }
@@ -268,7 +284,7 @@ function arata(d){
   });
 }
 function citeste(){
-  return cerere("/api/font-interfata").then(function(d){
+  return cerere("/api/font-interface").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi fonturile."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -277,7 +293,7 @@ function citeste(){
 function alege(id){
   var q = new URLSearchParams(); q.set("id", id);
   mesaj("Se schimbă fontul...");
-  cerere("/api/font-interfata-seteaza", "POST", q).then(function(d){ if(d.familii){ arata(d); } mesaj(d.message, !d.result); })
+  cerere("/api/font-interface-set", "POST", q).then(function(d){ if(d.familii){ arata(d); } mesaj(d.message, !d.result); })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 citeste();

@@ -828,7 +828,7 @@ MODUL_WEB = 'Plugins.Extensions.HdsWebControl.plugin'
 
 
 def adresa_pagina_web(modul):
-	"""Adresa paginii /telecomenzi pentru rândul de pe ecran, sau '' (revizia, P21). `modul` e pluginul web deja
+	"""Adresa paginii /remotes pentru rândul de pe ecran, sau '' (revizia, P21). `modul` e pluginul web deja
 	încărcat (sys.modules), niciodată importat de aici. Adresa se ia din adresaWeb() a pluginului (IP plus portul din
 	setări, implicit 80, fără „:80” în adresă), iar rândul se arată numai dacă serverul chiar ascultă (`_server_pornit`,
 	pus de pornirea lui) și dacă pagina există: pluginul are `ARE_PAGINA_TELECOMENZI = True`
@@ -841,7 +841,9 @@ def adresa_pagina_web(modul):
 		adresa = modul.adresaWeb()
 		if not isinstance(adresa, str) or not adresa.startswith('http://'):
 			return ''
-		return adresa.rstrip('/') + '/telecomenzi'
+		from urllib.parse import urlsplit
+		port = urlsplit(adresa).port
+		return 'http://hdsatelit.local' + ((':%d' % port) if port and port != 80 else '') + '/remotes'
 	except Exception:
 		return ''
 

@@ -11,7 +11,7 @@
 #   numeste ecranul);
 # - cautarea, "Caută subtitrări pe internet", e un rand al ecranului tastei SUB (Screens/AudioSelection.py, numai pe
 #   pagina subtitrarilor si numai la un film din fisier), care cheama cautaPeInternet() de mai jos;
-# - in web: /descarcare-subtitrari (HdsWebControl/descarcare_subtitrari_web.py).
+# - in web: /download-subtitles (HdsWebControl/descarcare_subtitrari_web.py).
 #
 # Sursele: numai servicii cu API oficial si cu permisiune pentru aplicatii, fiecare un modul in surse/ care se poate
 # scoate repede: OpenSubtitles.com (cheia aplicatiei HD Satelit si contul fiecarui om), subs.ro si SubDL (cheia API a
@@ -89,9 +89,10 @@ CAMPURI = (
 CHEI_STERSE_DE_PE_TV = ("os_cheie_aplicatie", "subsro_cheie", "subdl_cheie")
 
 DESCRIERI = {
+	"telefon": N_("Scan the QR code to enter and save your account details from your phone."),
 	"os_utilizator": N_("Numele de utilizator al contului tău OpenSubtitles.com (nu adresa de e-mail). Un cont gratuit dă 20 de descărcări pe zi."),
 	"os_parola": N_("Folosește pentru OpenSubtitles o parolă pe care nu o mai folosești în altă parte. Parola stă criptată pe receptor și se vede după salvare."),
-	"os_cheie_aplicatie": N_("Cheia aplicației HD Satelit la OpenSubtitles. O dă HD Satelit; nu e cheia contului tău."),
+	"os_cheie_aplicatie": N_("Create an API key in your OpenSubtitles.com profile under API Consumers (https://www.opensubtitles.com/en/consumers). Enter it here if the image does not supply an application key."),
 	"subsro_cheie": N_("Cheia API din profilul tău de pe subs.ro. Fiecare cheie are o cotă de cereri pe zi."),
 	"subdl_cheie": N_("Cheia API din panoul contului tău SubDL. Parola contului SubDL nu se cere."),
 	"verifica": N_("Încearcă fiecare sursă cu datele scrise și spune dacă merge și câte descărcări mai sunt azi."),
@@ -119,7 +120,7 @@ class HdsDescarcareSetari(Screen, ConfigListScreen):
 		self.setTitle(_t(NUME_PLUGIN))
 		self.conturi = Conturi()
 		self["description"] = Label("")
-		self["footnote"] = Label(_t(NOTA))
+		self["footnote"] = Label(_t("Changes are saved immediately after you confirm each entry.") + "\n" + _t(NOTA))
 		self["key_red"] = Label(_t("Închide"))
 		ConfigListScreen.__init__(self, [], session=session)
 		self["actiuni"] = ActionMap(["SetupActions", "ColorActions"], {
@@ -140,7 +141,7 @@ class HdsDescarcareSetari(Screen, ConfigListScreen):
 
 	def _faLista(self):
 		stare = self.conturi.stare()
-		lista = []
+		lista = [getConfigListEntry(_t("Set up from your phone (OK: QR code)"), _Camp("telefon", False, ""))]
 		for cheie, eticheta, secret in CAMPURI:
 			if secret:
 				scrisa = stare.get(cheie) or (cheie == "os_cheie_aplicatie" and stare.get("os_cheie_aplicatie_imagine"))
@@ -149,7 +150,7 @@ class HdsDescarcareSetari(Screen, ConfigListScreen):
 				text = stare.get("os_utilizator_text") or _t("nescris")
 			lista.append(getConfigListEntry(_t(eticheta), _Camp(cheie, secret, text)))
 		lista.append(getConfigListEntry(_t("Verifică sursele"), _Camp("verifica", False, "")))
-		lista.append(getConfigListEntry(_t("Șterge contul OpenSubtitles"), _Camp("sterge", False, "")))
+		lista.append(getConfigListEntry(_t("Remove the OpenSubtitles account from this receiver"), _Camp("sterge", False, "")))
 		index = self["config"].getCurrentIndex() if self["config"].list else 0
 		self["config"].list = lista
 		self["config"].l.setList(lista)
@@ -166,7 +167,10 @@ class HdsDescarcareSetari(Screen, ConfigListScreen):
 		if c is None:
 			return
 		cheie = c[1].cheie
-		if cheie == "verifica":
+		if cheie == "telefon":
+			from Screens.HdsWebTelefon import HdsWebTelefon
+			self.session.open(HdsWebTelefon, "/descarcare-subtitrari")
+		elif cheie == "verifica":
 			self._verifica()
 		elif cheie == "sterge":
 			self.session.openWithCallback(self._stergeConfirmat, MessageBox,

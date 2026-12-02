@@ -35,12 +35,34 @@ import struct
 import time
 
 try:
-    from urllib.request import Request, urlopen
-    from urllib.parse import quote
     from urllib.error import URLError, HTTPError
 except ImportError:  # Python 2, numai ca sa nu cada importul in uneltele vechi
     from urllib2 import Request, urlopen, URLError, HTTPError
     from urllib import quote
+
+
+def Request(*args, **kwargs):
+    try:
+        from urllib.request import Request as fabrica
+    except ImportError:
+        from urllib2 import Request as fabrica
+    return fabrica(*args, **kwargs)
+
+
+def urlopen(*args, **kwargs):
+    try:
+        from urllib.request import urlopen as deschide
+    except ImportError:
+        from urllib2 import urlopen as deschide
+    return deschide(*args, **kwargs)
+
+
+def quote(*args, **kwargs):
+    try:
+        from urllib.parse import quote as encodeaza
+    except ImportError:
+        from urllib import quote as encodeaza
+    return encodeaza(*args, **kwargs)
 
 try:
     _
@@ -383,13 +405,15 @@ def _numeDinTabela(date):
         if poz + 12 > len(date):
             break
         platforma, codare, limba, id_nume, lungime, offset = struct.unpack(">HHHHHH", date[poz:poz + 12])
-        if id_nume not in (1, 16):
+        if id_nume not in (1, 16) or id_nume in gasit:
             continue
         start = offset_siruri + offset
         if start + lungime > len(date):
             continue
         text = _decodeazaNume(date[start:start + lungime], platforma, codare).strip()
         if text and id_nume not in gasit:
+            if id_nume == 16:
+                return text
             gasit[id_nume] = text
     return gasit.get(16) or gasit.get(1) or ""
 
@@ -987,3 +1011,11 @@ def inregistreazaLaPornire():
 
 def aliasuriInregistrate():
     return sorted(_inregistrate)
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['verificaFisierFont'])

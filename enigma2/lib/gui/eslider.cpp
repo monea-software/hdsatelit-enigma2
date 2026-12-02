@@ -12,9 +12,9 @@ void eSlider::setForegroundGradientEnabled(int enabled)
 }
 
 eSlider::eSlider(eWidget *parent)
-	:eWidget(parent), m_have_border_color(false), m_have_foreground_color(false), m_have_start(false),
+	:eWidget(parent), m_have_border_color(false), m_have_foreground_color(false), m_is_scrollbar(false), m_have_start(false),
 	m_min(0), m_max(100), m_value(0), m_start(0), m_orientation(orHorizontal),
-	m_orientation_swapped(0), m_border_width(0), m_gradient_vertical(0), m_is_scrollbar(false)
+	m_orientation_swapped(0), m_border_width(0), m_gradient_vertical(0)
 {
 }
 
@@ -106,12 +106,8 @@ int eSlider::event(int event, void *data, void *data2)
 		bool degrade = m_gradient_enabled && !m_gradient.empty();
 		if (!m_pixmap && (degrade || getCornerRadius()))
 		{
-			/* Cu degrade, culorile se intind pe toata bara si se vede numai partea umpluta (semnalul slab ramane
-			   rosu): forma e toata bara, iar partea umpluta e taierea. Desenul netezit leaga degradeul de forma,
-			   nu de taiere. */
-			const eRect r = degrade ? eRect(ePoint(0, 0), s) : m_currently_filled.extends;
-			if (degrade)
-				painter.clip(m_currently_filled);
+			/* Round the filled part while keeping the colour interval anchored to the entire bar. */
+			const eRect r = m_currently_filled.extends;
 			gDesenNetezit forma;
 			forma.forma = gDesenNetezit::dreptunghi;
 			forma.x0 = r.left(); forma.y0 = r.top(); forma.x1 = r.right(); forma.y1 = r.bottom();
@@ -120,9 +116,12 @@ int eSlider::event(int event, void *data, void *data2)
 			if (m_gradient_enabled)
 				forma.gradient = m_gradient;
 			forma.gradient_vertical = m_gradient_vertical;
-			painter.desenNetezit(forma);
 			if (degrade)
-				painter.clippop();
+			{
+				forma.gradient_lungime = m_gradient_vertical ? s.height() : s.width();
+				forma.gradient_decalaj = m_gradient_vertical ? r.top() : r.left();
+			}
+			painter.desenNetezit(forma);
 		}
 		else if (!m_pixmap)
 			painter.fill(m_currently_filled);

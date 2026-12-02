@@ -20,10 +20,10 @@
 #   O singura trimitere odata; anularea sterge .part.
 # - ce merge in player: pauza, redare, oprire, salturi, urmatorul, anteriorul (tastele playerului), lista de redare
 #   (pornire, scoatere, golire, amestecare), listele salvate (salvare, incarcare, stergere), ascunderea, inchiderea.
-#   Filmele pornite din lista de filme se comanda din pagina /filme (filme_web.py), legata din pagina.
+#   Filmele pornite din lista de filme se comanda din pagina /movies (filme_web.py), legata din pagina.
 # - setarile playerului (config.mediaplayer: repeat, savePlaylistOnExit, saveDirOnExit, defaultDir), ca ecranul
 #   "Edit settings" din meniul playerului, care pe televizor apare numai la nivelul de meniu intermediar sau expert.
-# /poze, perechea vizualizatorului de poze (Plugins/Extensions/PicturePlayer/plugin.py, picshow, numit in
+# /photos, perechea vizualizatorului de poze (Plugins/Extensions/PicturePlayer/plugin.py, picshow, numit in
 # Screens/PicturePlayer.py):
 # - galeria in browser: dosarele cu poze de pe aceleasi discuri, cu aceleasi extensii; miniaturile le face browserul
 #   din poza servita (nimic calculat pe receptor); poza mare in pagina, cu sageti si detaliile Exif (ca tasta INFO).
@@ -35,25 +35,25 @@
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
 #   GET  /api/media-player                          playerul de pe televizor, lista de redare, setarile, discurile
 #                                                   pentru trimitere, trimiterea in curs
-#   GET  /api/media-lista?fel=player|poze&dosar=    dosarele si fisierele unui dosar (fir separat); fara dosar, discurile
-#   POST /api/media-porneste?cale=&fa=porneste|adauga   un fisier sau un dosar (cu / la sfarsit) in playerul de pe TV
-#   POST /api/media-comanda?fa=..&index=&secunde=&nume=  tastele playerului (lista in comanda())
-#   POST /api/media-seteaza?repeta=&salveaza_lista=&salveaza_dosar=&dosar_pornire=   setarile playerului
-#   POST /api/media-urca?nume=&pozitie=&total=&disc=&id=   o bucata a fisierului, octeti bruti in corp
+#   GET  /api/media-list?fel=player|poze&dosar=    dosarele si fisierele unui dosar (fir separat); fara dosar, discurile
+#   POST /api/media-start?cale=&fa=porneste|adauga   un fisier sau un dosar (cu / la sfarsit) in playerul de pe TV
+#   POST /api/media-command?fa=..&index=&secunde=&nume=  tastele playerului (lista in comanda())
+#   POST /api/media-set?repeta=&salveaza_lista=&salveaza_dosar=&dosar_pornire=   setarile playerului
+#   POST /api/media-upload?nume=&pozitie=&total=&disc=&id=   o bucata a fisierului, octeti bruti in corp
 #                                                   (application/octet-stream, cel mult MAX_BUCATA; limita corpului
 #                                                   pentru aceasta cale o pune _CerereHds din plugin.py)
-#   POST /api/media-urca-anuleaza?id=               opreste trimiterea si sterge .part
-#   POST /api/media-sterge?fel=fisier&cale=|fel=lista&nume=   in doi pasi (pas=intreaba, cod=, pas=renunta), numai
+#   POST /api/media-upload-cancel?id=               opreste trimiterea si sterge .part
+#   POST /api/media-delete?fel=fisier&cale=|fel=lista&nume=   in doi pasi (pas=intreaba, cod=, pas=renunta), numai
 #                                                   din browserul conectat: un fisier al playerului, ca "delete file"
 #                                                   din meniul playerului (cu fisierele lui, HdsMedia.fisiereDeSters;
 #                                                   la nivelul Simplu numai cele trimise din telefon), sau o lista de
 #                                                   redare salvata
-#   GET  /api/poze                                  setarile pozelor si vizualizarea de pe televizor
-#   POST /api/poze-seteaza?slidetime=&resize=&..    setarile pozelor
-#   POST /api/poze-tv?fa=arata|prezentare|opreste|inainte|inapoi|inchide&cale=   vizualizarea de pe televizor
-#   GET  /api/poze-fisier?cale=                     poza, pentru galerie (twisted.web.static.File, pe bucati)
-#   GET  /api/poze-info?cale=                       detaliile Exif, ca tasta INFO
-#   GET  /player, /poze                             paginile
+#   GET  /api/photos                                  setarile pozelor si vizualizarea de pe televizor
+#   POST /api/photos-set?slidetime=&resize=&..    setarile pozelor
+#   POST /api/photos-tv?fa=arata|prezentare|opreste|inainte|inapoi|inchide&cale=   vizualizarea de pe televizor
+#   GET  /api/photos-file?cale=                     poza, pentru galerie (twisted.web.static.File, pe bucati)
+#   GET  /api/photos-info?cale=                       detaliile Exif, ca tasta INFO
+#   GET  /player, /photos                             paginile
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Comenzile catre ecranele de pe televizor sunt scurte (ca
 # o tasta). Citirea unui dosar si scrierea unei bucati trimise ruleaza pe un fir separat (meniu_comun_web.peFir),
@@ -497,7 +497,7 @@ def _playerInFata(sesiune, clase, deschide=False):
 
 
 def porneste(argumente, sesiune=None, clase=None, rad=None):
-	"""POST /api/media-porneste: un fisier (sau un dosar, cu / la sfarsit) in playerul de pe televizor, ca tasta verde
+	"""POST /api/media-start: un fisier (sau un dosar, cu / la sfarsit) in playerul de pe televizor, ca tasta verde
 	(fa=porneste) sau ca OK si "add directory to playlist" (fa=adauga)."""
 	M = _m()
 	refuz = M.ocupat(sesiune)
@@ -534,7 +534,7 @@ def porneste(argumente, sesiune=None, clase=None, rad=None):
 
 
 def comanda(argumente, sesiune=None, cfg=None, clase=None, dosar_liste=None):
-	"""POST /api/media-comanda: tastele si meniul playerului de pe televizor.
+	"""POST /api/media-command: tastele si meniul playerului de pe televizor.
 	deschide (Meniu > Media > Media player), pauza / redare (galben), oprire (stop), urmatorul / anteriorul (next /
 	previous), salt&secunde= (tastele de cifre), reda&index= (OK in lista de redare), scoate&index= (delete in lista),
 	goleste, amesteca, ascunde, arata, inchide (exit), salveaza-lista&nume=, incarca-lista&nume=."""
@@ -618,7 +618,7 @@ def comanda(argumente, sesiune=None, cfg=None, clase=None, dosar_liste=None):
 
 
 def seteazaPlayer(argumente, sesiune=None, cfg=None, clase=None, rad=None):
-	"""POST /api/media-seteaza: ca "Edit settings" din meniul playerului (numai la nivelul intermediar sau expert, ca pe
+	"""POST /api/media-set: ca "Edit settings" din meniul playerului (numai la nivelul intermediar sau expert, ca pe
 	televizor). O valoare straina nu schimba nimic."""
 	if _nivel(cfg) < 1:
 		return _raspuns(False, TXT_NIVEL)
@@ -675,7 +675,7 @@ def _drum(text, r):
 
 
 def lista(argumente, rad):
-	"""GET /api/media-lista: dosarele si fisierele unui dosar (fel=player sau poze: extensiile ecranului), cu marimea si
+	"""GET /api/media-list: dosarele si fisierele unui dosar (fel=player sau poze: extensiile ecranului), cu marimea si
 	data; fara dosar, discurile cu locul liber. Citeste discul: ruleaza pe firul listelor."""
 	hm = _hm()
 	from Components.HdsNavigator import spaceInfo
@@ -1012,7 +1012,7 @@ def _stergeDePeDisc(real):
 
 
 def sterge(argumente, request=None, sesiune=None, cfg=None, clase=None, rad=None, dosar_liste=None):
-	"""POST /api/media-sterge: in doi pasi (meniu_comun_web), numai din browserul conectat: un fisier al playerului, ca
+	"""POST /api/media-delete: in doi pasi (meniu_comun_web), numai din browserul conectat: un fisier al playerului, ca
 	"delete file" din meniul playerului (nivelul intermediar sau expert; un fisier trimis din telefon la orice nivel),
 	sau o lista de redare salvata (ca "delete saved playlist", numai la nivelul intermediar sau expert)."""
 	M = _m()
@@ -1102,7 +1102,7 @@ def starePozeTv(sesiune, clase):
 
 
 def starePoze(sesiune=None, cfg=None, clase=None, rad=None):
-	"""Pentru GET /api/poze."""
+	"""Pentru GET /api/photos."""
 	clase = clase or _clase()
 	if rad is None:
 		rad = _radacini()
@@ -1117,7 +1117,7 @@ def starePoze(sesiune=None, cfg=None, clase=None, rad=None):
 
 
 def seteazaPoze(argumente, cfg=None):
-	"""POST /api/poze-seteaza: ca Pic_Setup (tasta albastra din Poze). O valoare straina nu schimba nimic."""
+	"""POST /api/photos-set: ca Pic_Setup (tasta albastra din Poze). O valoare straina nu schimba nimic."""
 	sp = _setariPoze(cfg)
 	noi = []
 	for cheie, eticheta in SETARI_POZE:
@@ -1135,7 +1135,7 @@ def seteazaPoze(argumente, cfg=None):
 
 
 def pozeTv(argumente, sesiune=None, clase=None, rad=None):
-	"""POST /api/poze-tv: vizualizarea mare de pe televizor. arata&cale= (OK pe poza in picshow: pozele dosarului,
+	"""POST /api/photos-tv: vizualizarea mare de pe televizor. arata&cale= (OK pe poza in picshow: pozele dosarului,
 	de la aceasta), prezentare[&cale=] (si tasta verde: prezentarea), opreste (verde din nou), inainte / inapoi
 	(dreapta / stanga), inchide (exit)."""
 	M = _m()
@@ -1193,7 +1193,7 @@ def pozeTv(argumente, sesiune=None, clase=None, rad=None):
 
 
 def infoPoza(argumente, rad=None, citeste=None):
-	"""GET /api/poze-info: detaliile Exif, ca tasta INFO (Pic_Exif): aceleasi etichete, numele fara dosar."""
+	"""GET /api/photos-info: detaliile Exif, ca tasta INFO (Pic_Exif): aceleasi etichete, numele fara dosar."""
 	hm = _hm()
 	if rad is None:
 		rad = _radacini()
@@ -1329,7 +1329,7 @@ def rute(baza, resource, sesiune=None, cfg=None, clase=None, radacini=None, peLo
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class ListaResource(baza):
-		"""GET /api/media-lista: numai citire; discul se citeste pe un fir separat (cel mult MAX_LISTARI odata)."""
+		"""GET /api/media-list: numai citire; discul se citeste pe un fir separat (cel mult MAX_LISTARI odata)."""
 
 		def render_GET(self, request):
 			try:
@@ -1387,7 +1387,7 @@ def rute(baza, resource, sesiune=None, cfg=None, clase=None, radacini=None, peLo
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class UrcaResource(baza):
-		"""POST /api/media-urca: o bucata, octeti bruti in corp. Verificarile pe firul enigma2, scrierea pe un fir."""
+		"""POST /api/media-upload: o bucata, octeti bruti in corp. Verificarile pe firul enigma2, scrierea pe un fir."""
 		schimbaCeva = True
 
 		def render_GET(self, request):
@@ -1433,7 +1433,7 @@ def rute(baza, resource, sesiune=None, cfg=None, clase=None, radacini=None, peLo
 			return self._eroare(request, _t(TXT_URCARE_POST), 405)
 
 	class PozeResource(_Citeste):
-		"""GET /api/poze: numai citire."""
+		"""GET /api/photos: numai citire."""
 		lucru = staticmethod(lambda a: starePoze(_ses(), cfg, clase, _rad()))
 
 	class PozeSeteazaResource(_Schimba):
@@ -1457,7 +1457,7 @@ def rute(baza, resource, sesiune=None, cfg=None, clase=None, radacini=None, peLo
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PozaFisierResource(baza):
-		"""GET /api/poze-fisier: numai pozele de pe discuri, dupa paza de cale."""
+		"""GET /api/photos-file: numai pozele de pe discuri, dupa paza de cale."""
 
 		def render_GET(self, request):
 			hm = _hm()
@@ -1479,7 +1479,7 @@ def rute(baza, resource, sesiune=None, cfg=None, clase=None, radacini=None, peLo
 			return _m().pagina(request, pagina_player)
 
 	class PaginaPoze(resource.Resource):
-		"""GET /poze: pagina "Poze"."""
+		"""GET /photos: pagina "Poze"."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -1487,20 +1487,20 @@ def rute(baza, resource, sesiune=None, cfg=None, clase=None, radacini=None, peLo
 
 	api = {
 		b"media-player": StareResource(),
-		b"media-lista": ListaResource(),
-		b"media-porneste": PornesteResource(),
-		b"media-comanda": ComandaResource(),
-		b"media-seteaza": SeteazaResource(),
-		b"media-urca": UrcaResource(),
-		b"media-urca-anuleaza": AnuleazaResource(),
-		b"media-sterge": StergeResource(),
-		b"poze": PozeResource(),
-		b"poze-seteaza": PozeSeteazaResource(),
-		b"poze-tv": PozeTvResource(),
-		b"poze-fisier": PozaFisierResource(),
-		b"poze-info": PozaInfoResource(),
+		b"media-list": ListaResource(),
+		b"media-start": PornesteResource(),
+		b"media-command": ComandaResource(),
+		b"media-set": SeteazaResource(),
+		b"media-upload": UrcaResource(),
+		b"media-upload-cancel": AnuleazaResource(),
+		b"media-delete": StergeResource(),
+		b"photos": PozeResource(),
+		b"photos-set": PozeSeteazaResource(),
+		b"photos-tv": PozeTvResource(),
+		b"photos-file": PozaFisierResource(),
+		b"photos-info": PozaInfoResource(),
 	}
-	return api, {b"player": PaginaPlayer(), b"poze": PaginaPoze()}
+	return api, {b"player": PaginaPlayer(), b"photos": PaginaPoze()}
 
 
 # ------------------------------------------------------------------------------------------- paginile
@@ -1540,14 +1540,14 @@ function trimite(cale, valori, unde){
   return cerere(cale, "POST", q).then(function(d){ mesajIn(unde, d.message, !d.result); return d; })
     .catch(function(){ mesajIn(unde, "Receptorul nu răspunde.", true); return {result: false}; });
 }
-// navigarea prin dosare: fel = player sau poze; arata(d) primeste raspunsul /api/media-lista
+// navigarea prin dosare: fel = player sau poze; arata(d) primeste raspunsul /api/media-list
 function Navigator(fel, unde, arata){
   this.fel = fel; this.unde = unde; this.arata = arata; this.dosar = ""; this.date = null; this.cerere = 0;
 }
 Navigator.prototype.deschide = function(dosar){
   var n = this, nr = ++n.cerere;
   mesajIn(n.unde, "Se citește dosarul...");
-  return cerere("/api/media-lista?fel=" + n.fel + "&dosar=" + encodeURIComponent(dosar || "")).then(function(d){
+  return cerere("/api/media-list?fel=" + n.fel + "&dosar=" + encodeURIComponent(dosar || "")).then(function(d){
     if(nr !== n.cerere){ return; }
     if(!d.result){ mesajIn(n.unde, d.message || "Dosarul nu se poate citi.", true); if(dosar){ return n.deschide(""); } return; }
     mesajIn(n.unde, d.taiat ? "Dosarul are foarte multe fișiere: se arată numai o parte." : "");
@@ -1638,7 +1638,7 @@ __STIL_PAGINI__
       <button type="button" data-fa="inchide">Închide playerul</button>
     </div>
   </div>
-  <p class="nota">Un film pornit din lista de filme se comandă din pagina <a href="/filme">Filmul de acum</a>, unde sunt și derularea și saltul la un loc anume.</p>
+  <p class="nota">Un film pornit din lista de filme se comandă din pagina <a href="/movies">Filmul de acum</a>, unde sunt și derularea și saltul la un loc anume.</p>
   <p class="mesaj" id="mesajTv"></p>
 </section>
 <section class="card">
@@ -1700,7 +1700,7 @@ __SCRIPT_GALERIE__
 var DATE = null, NAV = null, SETARI_SCHIMBATE = false, DOSAR_PORNIRE = null, URC = null, URCAT = null, INCEPUT = false;
 function comanda(fa, extra){
   var v = {fa: fa}; Object.keys(extra || {}).forEach(function(k){ v[k] = extra[k]; });
-  return trimite("/api/media-comanda", v, "mesajTv").then(function(d){ if(d && d.tv){ arata(d); } return d; });
+  return trimite("/api/media-command", v, "mesajTv").then(function(d){ if(d && d.tv){ arata(d); } return d; });
 }
 function arataTv(tv){
   $("tvInchis").classList.toggle("ascuns", !!tv.deschis);
@@ -1792,7 +1792,7 @@ function citeste(){
   }).catch(function(){ mesajIn("mesajTv", "Receptorul nu răspunde. Verifică dacă este pornit și în aceeași rețea.", true); });
 }
 function porneste(cale, fa, unde){
-  return trimite("/api/media-porneste", {cale: cale, fa: fa}, unde || "mesajFisiere").then(function(){
+  return trimite("/api/media-start", {cale: cale, fa: fa}, unde || "mesajFisiere").then(function(){
     setTimeout(citeste, 800);
   });
 }
@@ -1809,7 +1809,7 @@ function randFisier(f, d){
   // la orice nivel; listele de redare de pe disc nu
   if(f.urcat || (!f.lista && DATE && DATE.nivel >= 1)){
     b.appendChild(buton("Șterge", "rosu", function(){
-      cuConfirmare("/api/media-sterge", new URLSearchParams({fel: "fisier", cale: f.cale}), function(r){ mesajIn("mesajFisiere", r.message, !r.result); NAV.deschide(NAV.dosar); });
+      cuConfirmare("/api/media-delete", new URLSearchParams({fel: "fisier", cale: f.cale}), function(r){ mesajIn("mesajFisiere", r.message, !r.result); NAV.deschide(NAV.dosar); });
     }));
   }
   rand.appendChild(b);
@@ -1869,7 +1869,7 @@ function bucata(){
   if(URC.id){ q.set("id", URC.id); }
   var antete = {"Content-Type": "application/octet-stream"};
   if(CFG.csrf){ antete["X-HDS-CSRF"] = CFG.csrf; }
-  fetch(adresa("/api/media-urca?" + q.toString()), {method: "POST", body: f.slice(p, sf), cache: "no-store", credentials: "same-origin", headers: antete})
+  fetch(adresa("/api/media-upload?" + q.toString()), {method: "POST", body: f.slice(p, sf), cache: "no-store", credentials: "same-origin", headers: antete})
     .then(function(r){
       if(r.status === 413){ return {result: false, message: "Receptorul nu primește bucăți atât de mari."}; }
       return r.json().catch(function(){ return {result: false, message: "Receptorul a răspuns neașteptat (HTTP " + r.status + ")."}; });
@@ -1932,7 +1932,7 @@ $("bAnuleaza").addEventListener("click", function(){
   var u = URC, id = u ? u.id : "";
   if(u){ u.oprit = true; }
   var q = new URLSearchParams(); q.set("id", id);
-  cerere("/api/media-urca-anuleaza", "POST", q).then(function(d){
+  cerere("/api/media-upload-cancel", "POST", q).then(function(d){
     if(URC !== u){ return; }
     sfarsitUrcare(d.message, !d.result); $("urcareProgres").classList.add("ascuns"); citeste();
   }).catch(function(){
@@ -1955,13 +1955,13 @@ Array.prototype.forEach.call(document.querySelectorAll("button[data-fa]"), funct
 $("bIncarca").addEventListener("click", function(){ comanda("incarca-lista", {nume: $("listeSalvate").value}); });
 $("bSalveazaLista").addEventListener("click", function(){ comanda("salveaza-lista", {nume: $("numeLista").value.trim()}).then(function(d){ if(d && d.result){ $("numeLista").value = ""; } }); });
 $("bStergeLista").addEventListener("click", function(){
-  cuConfirmare("/api/media-sterge", new URLSearchParams({fel: "lista", nume: $("listeSalvate").value}), function(r){ mesajIn("mesajLista", r.message, !r.result); citeste(); });
+  cuConfirmare("/api/media-delete", new URLSearchParams({fel: "lista", nume: $("listeSalvate").value}), function(r){ mesajIn("mesajLista", r.message, !r.result); citeste(); });
 });
 $("bSalveaza").addEventListener("click", function(){
   var v = {};
   (DATE && DATE.setari || []).forEach(function(s){ if(s.fel !== "dosar"){ var c = $("s_" + s.cheie); if(c){ v[s.cheie] = c.value; } } });
   if(DOSAR_PORNIRE !== null){ v.dosar_pornire = DOSAR_PORNIRE; }
-  trimite("/api/media-seteaza", v, "mesajSetari").then(function(d){ if(d && d.setari){ SETARI_SCHIMBATE = false; arata(d); arataSetari(d); } });
+  trimite("/api/media-set", v, "mesajSetari").then(function(d){ if(d && d.setari){ SETARI_SCHIMBATE = false; arata(d); arataSetari(d); } });
 });
 NAV = new Navigator("player", "mesajFisiere", arataDosar);
 citeste();
@@ -2050,10 +2050,10 @@ __STIL_PAGINI__
 __SCRIPT_COMUN__
 __SCRIPT_GALERIE__
 var DATE = null, NAV = null, POZE = [], MARE = -1, SETARI_SCHIMBATE = false, INCEPUT = false, ATINS = null;
-function pozaUrl(cale){ return adresa("/api/poze-fisier?cale=" + encodeURIComponent(cale)); }
+function pozaUrl(cale){ return adresa("/api/photos-file?cale=" + encodeURIComponent(cale)); }
 function tv(fa, cale, unde){
   var v = {fa: fa}; if(cale){ v.cale = cale; }
-  return trimite("/api/poze-tv", v, unde || "mesajTv").then(function(d){ if(d && d.tv){ arataTv(d.tv); } return d; });
+  return trimite("/api/photos-tv", v, unde || "mesajTv").then(function(d){ if(d && d.tv){ arataTv(d.tv); } return d; });
 }
 function arataTv(t){
   $("tvButoane").classList.toggle("ascuns", !t.deschis);
@@ -2074,7 +2074,7 @@ function arata(d){
 }
 function citeste(){
   if(document.hidden){ return Promise.resolve(); }
-  return cerere("/api/poze").then(function(d){
+  return cerere("/api/photos").then(function(d){
     if(!d.result){ mesajIn("mesajTv", d.message || "Receptorul nu a putut citi starea.", true); return; }
     arata(d);
     if(!INCEPUT){ INCEPUT = true; NAV.deschide(d.dosar_start || ""); }
@@ -2116,7 +2116,7 @@ function detalii(){
   if(MARE < 0){ return; }
   var c = $("mareDetalii");
   if(!c.classList.contains("ascuns")){ c.classList.add("ascuns"); return; }
-  cerere("/api/poze-info?cale=" + encodeURIComponent(POZE[MARE].cale)).then(function(d){
+  cerere("/api/photos-info?cale=" + encodeURIComponent(POZE[MARE].cale)).then(function(d){
     if(!d.result){ mesajIn("mesajMare", d.message, true); return; }
     c.textContent = "";
     var img = $("mareImg");
@@ -2152,7 +2152,7 @@ $("mare").addEventListener("touchend", function(e){
 $("bSalveaza").addEventListener("click", function(){
   var v = {};
   (DATE && DATE.setari || []).forEach(function(s){ var c = $("s_" + s.cheie); if(c){ v[s.cheie] = c.value; } });
-  trimite("/api/poze-seteaza", v, "mesajSetari").then(function(d){ if(d && d.setari){ SETARI_SCHIMBATE = false; arata(d); arataSetari(d); } });
+  trimite("/api/photos-set", v, "mesajSetari").then(function(d){ if(d && d.setari){ SETARI_SCHIMBATE = false; arata(d); arataSetari(d); } });
 });
 NAV = new Navigator("poze", "mesajPoze", arataDosar);
 citeste();
@@ -2179,7 +2179,7 @@ TEXTE_PAGINA = {
 		N_("Oprește"),
 		N_("Ascunde playerul"),
 		N_("Închide playerul"),
-		N_("Un film pornit din lista de filme se comandă din pagina <a href=\"/filme\">Filmul de acum</a>, "
+		N_("Un film pornit din lista de filme se comandă din pagina <a href=\"/movies\">Filmul de acum</a>, "
 			"unde sunt și derularea și saltul la un loc anume."),
 		N_("Fișierele de pe receptor"),
 		N_("Din telefon sau calculator"),

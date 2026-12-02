@@ -5,7 +5,7 @@
 # HdsDiscuri.py: initializarea (formatarea) si verificarea discurilor si a stick-urilor USB. O singura logica pentru
 # ecranele de pe televizor (Screens/HarddiskSetup.py: HarddiskSelection, HarddiskFsckSelection, HarddiskSetup,
 # HarddiskWait; Meniu > Setari > Inregistrari & Stocare > Format Hard Drive / Check Disk Health) si pentru pagina web
-# /discuri (Plugins/Extensions/HdsWebControl/disc_web.py).
+# /disks (Plugins/Extensions/HdsWebControl/disc_web.py).
 #
 # CE SE OFERA (discuriOferite): hard diskurile din harddiskmanager.hdd (nedetasabile, ca HDDList) si, in plus,
 # stick-urile si cititoarele de carduri USB (detasabile: /sys/block/sdX/removable = 1, cu mediu inauntru). Niciodata

@@ -161,6 +161,8 @@ _CADRU = re.compile(r"/Plugins/(Extensions|SystemPlugins)/([^/]+)/")
 # pachetul de fisiere (specificatia, sectiunea 5)
 EXTENSII = frozenset((".py", ".pyc", ".pyo", ".so", ".xml", ".json", ".png", ".jpg", ".jpeg", ".svg", ".gif", ".po",
 	".mo", ".txt", ".md", ".sh", ".conf", ".ini", ".cfg", ".html", ".css", ".js", ".ttf"))
+# Imaginile si fonturile unei teme nu consuma bugetul pentru XML si codul diagnosticului.
+EXTENSII_VIZUALE_TEMA = frozenset((".png", ".jpg", ".jpeg", ".svg", ".gif", ".ttf"))
 # un rand cu o parola, un jeton sau o cheie cu valoare; cheia poate fi intre ghilimele (JSON)
 _SECRET_RAND = re.compile(r"(?i)(?:pass|passwd|password|pwd|token|secret|apikey|api_key)[\"']?\s*[=:](.*)")
 
@@ -686,6 +688,13 @@ def stivaText(tip, valoare, stiva):
 	"""traceback.format_exception intr-un text, cu randurile mai lungi de RAND_STIVA_MAX taiate (ramane inceputul lor si
 	cate semne s-au taiat); cadrele, fisierele, randurile si mesajul de la coada raman toate."""
 	randuri = []
+	try:
+		from Components.HdsContextComponente import dinStiva
+		for context in dinStiva(stiva):
+			randuri.append("Componenta tema: " + context)
+	except Exception:
+		# Diagnosticul suplimentar nu poate inlocui exceptia initiala.
+		pass
 	for rand in "".join(traceback.format_exception(tip, valoare, stiva)).split("\n"):
 		if len(rand) > RAND_STIVA_MAX:
 			rand = "%s ... [%d semne taiate]" % (rand[:RAND_STIVA_MAX], len(rand) - RAND_STIVA_MAX)
@@ -1047,6 +1056,59 @@ def _manifestPachet(cale_plugin):
 	return pachet, versiune, puse, dict((c, v) for c, v in rez.items() if c in puse and c not in dubluri)
 
 
+def _componenteFotografiei(cale_plugin, manifest, rez):
+	"""Codul detinut de pachetul temei, pastrat ca date pentru diagnostic, fara import."""
+	if not cale_plugin.startswith(FEL_TEME + "/") or manifest is None or not rez.completa:
+		return
+	proprietari = componenteTeme()
+	nume_tema = cale_plugin.split("/", 1)[1]
+	existente = set(r[0] for r in rez)
+	octeti = sum(len(date) for date in rez.date.values())
+	numar = 0
+	for cale in sorted(manifest[2]):
+		prefix = PREFIX_COMPONENTE.lstrip("/")
+		if not cale.startswith(prefix):
+			continue
+		rest = cale[len(prefix):]
+		m = re.fullmatch(r"(Converter|Renderer|Sources)/([A-Za-z_][A-Za-z_0-9]*)\.(py|pyc|pyo|so)", rest)
+		if m is None or m.group(2) == "__init__":
+			continue
+		cheie = m.group(1) + "/" + m.group(2)
+		if proprietari.get(cheie) != (FEL_TEME, nume_tema):
+			continue
+		rel = cale_plugin + "/_hds_componente/" + rest
+		if rel in existente:
+			continue
+		if numar >= 64 or len(rez) >= FISIERE_MAX:
+			if len(rez) < FISIERE_MAX:
+				limita = (cale_plugin + "/_hds_componente/<limita>", 0, "omis: limita componentelor", "")
+				rez.append(limita)
+				rez.identitate.append(limita[:3])
+			break
+		numar += 1
+		disc = _r("/" + cale)
+		try:
+			s = _caleFaraLegaturi(disc)
+			if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1:
+				continue
+			date = None
+			motiv = motivOmis(rest, disc, s.st_size, b"")
+			if not motiv and s.st_size > PACHET_MAX - octeti:
+				motiv = "buget componente al temei"
+			if not motiv:
+				date = _citesteSigur(disc, min(FISIER_MAX, PACHET_MAX - octeti))
+				motiv = motivOmis(rest, disc, len(date), date)
+			semn = "omis: " + motiv if motiv else hashlib.sha256(date).hexdigest()
+			marime = s.st_size
+			if not motiv:
+				rez.date[rel] = date
+				octeti += len(date)
+		except OSError:
+			marime, semn = 0, "omis: componenta necitita"
+		rez.append((rel, marime, semn, disc))
+		rez.identitate.append((rel, marime, semn))
+
+
 def fisierePlugin(cale_plugin):
 	"""Fotografie limitata: lista compatibila cu raportul, octeti pastrati, identitate separata pentru skinul local."""
 	rez = _Fotografie()
@@ -1067,7 +1129,7 @@ def fisierePlugin(cale_plugin):
 	# calea de la radacina receptorului a dosarului (ca in .md5sums)
 	radacina_pachet = (PREFIX_TEME + parti[1] if parti[0] == FEL_TEME else PREFIX_PLUGINURI + cale_plugin).strip("/")
 	de_vazut = [(dosar, 0)]
-	intrari = octeti = 0
+	intrari = octeti = octeti_vizuali = 0
 	while de_vazut and rez.completa:
 		radacina, adancime = de_vazut.pop()
 		try:
@@ -1101,12 +1163,17 @@ def fisierePlugin(cale_plugin):
 					marime, date = s.st_size, None
 					# Filtrul de nume si marime nu are nevoie de continut.
 					motiv = motivOmis(n, disc, marime, b"")
+					vizual = parti[0] == FEL_TEME and os.path.splitext(n.lower())[1] in EXTENSII_VIZUALE_TEMA
+					if not motiv and vizual and marime > PACHET_MAX // 3 - octeti_vizuali:
+						motiv = "buget vizual al temei; pastrate XML si codul"
 					if not motiv:
 						if marime > PACHET_MAX - octeti:
 							rez.completa = False
 							break
 						date = _citesteSigur(disc, min(FISIER_MAX, PACHET_MAX - octeti))
 						octeti += len(date)
+						if vizual:
+							octeti_vizuali += len(date)
 						motiv = motivOmis(n, disc, marime, date)
 					sha = hashlib.sha256(date).hexdigest() if date is not None else ""
 					semn = "omis: " + motiv if motiv else sha
@@ -1142,6 +1209,7 @@ def fisierePlugin(cale_plugin):
 					rez.identitate.append((rel, 0, "omis: necitit"))
 		except OSError:
 			rez.completa = False
+	_componenteFotografiei(cale_plugin, sume_pachet, rez)
 	if not rez.completa:
 		rez.append((cale_plugin + "/<limita>", 0, "omis: limita fotografiei", ""))
 		rez.identitate.append(rez[-1][:3])

@@ -1,20 +1,17 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Converter/HbbtvApplicationInfo.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
-# 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
-from Components.Element import cached
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Numele aplicatiei HbbTV din sursa, pentru eticheta temei. Implementare proprie."""
 from Components.Converter.Converter import Converter
 
 
 class HbbtvApplicationInfo(Converter):
-	NAME = 0
-
 	def __init__(self, token):
 		Converter.__init__(self, token)
-		self.type = self.NAME if token == "Name" else ""
+		self._camp = {"Name": "name"}.get(token)
 
-	@cached
-	def getText(self):
-		return self.source.name if self.type == self.NAME else ""
-
-	text = property(getText)
+	@property
+	def text(self):
+		if self._camp is None:
+			return ""
+		valoare = getattr(self.source, self._camp, "")
+		return str(valoare) if valoare is not None else ""

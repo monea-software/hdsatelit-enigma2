@@ -78,7 +78,7 @@ void toneburst(Stare &s, int b);
    (status = bitii FE_READ_STATUS, < 0 necunoscuti; nivel = FE_READ_SIGNAL_STRENGTH, 0..65535, < 0 necunoscut), semnal
    pierdut, parametri refuzati de driver */
 void prins(Stare &s, int slot, int snr_db100);
-void faraSemnal(Stare &s, int slot, int status, int nivel = -1);
+void faraSemnal(Stare &s, int slot, int status, int nivel = -1, int eroare_stare = 0);
 void pierdut(Stare &s, int slot);
 void refuzat(Stare &s, int slot, const char *apel, int err);
 /* la prinderea unei acordari a cautarii (0.8.0, lib/dvb/hdsscanreguli.h): frecventa intermediara ceruta si cea citita de la

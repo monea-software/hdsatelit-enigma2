@@ -430,12 +430,17 @@ def initConfig():
 	try:
 		s = config.hds_traducere
 		if hasattr(s, "pornit"):
+			try:
+				s.hds_fara_cheie
+			except (KeyError, AttributeError):
+				s.hds_fara_cheie = ConfigYesNo(default=False)
 			return s
 	except (KeyError, AttributeError):
 		pass
 	config.hds_traducere = ConfigSubsection()
 	s = config.hds_traducere
 	s.pornit = ConfigYesNo(default=False)
+	s.hds_fara_cheie = ConfigYesNo(default=False)
 	s.serviciu = ConfigSelection(default=SERVICIU_IMPLICIT, choices=[(c, numeServiciu(c, traducere=False)) for c in SERVICII])
 	# scris si cand e egal cu valoarea din fabrica (care s-a schimbat la 0.1.9): orice save() pune randul
 	s.serviciu.save_forced = True
@@ -622,6 +627,7 @@ def numeServiciu(serviciu, traducere=True):
 		"google": "Google Cloud Translation",
 		"deepl": "DeepL API",
 		"libre": "LibreTranslate",
+		"hds": "HD Satelit",
 		"gemini": "Gemini",
 		"groq": "Groq",
 		"cloudflare": "Cloudflare Workers",
@@ -714,8 +720,12 @@ def lantul(s=None, cheile=None, legaturi=None):
 	s = s or initConfig()
 	cheile = cheile if cheile is not None else chei().citeste()
 	legaturi = legaturi if legaturi is not None else chei().legaturi()
-	return [configuratia(s, cheile, legaturi=legaturi)] + [configuratia(s, cheile, serviciu=c, legaturi=legaturi)
+	rez = [configuratia(s, cheile, legaturi=legaturi)] + [configuratia(s, cheile, serviciu=c, legaturi=legaturi)
 		for c in rezerve(s)]
+	if _valoareSetare(s, "hds_fara_cheie", False):
+		from Components.HdsTraducereFaraCheie import configuratie
+		rez.append(configuratie(limbaTinta(s)))
+	return rez
 
 
 def adresaServiciului(serviciu, s=None):
@@ -774,6 +784,14 @@ def configuratia(s=None, cheile=None, serviciu=None, legaturi=None):
 			"cale": (s.propriu_cale.value or "").strip(),
 		})
 	return cfg
+
+
+def cereProbaSalvare(veche, noua):
+	"""Un model sau server schimbat se verifica inainte de a inlocui configuratia salvata."""
+	if noua.get("serviciu") not in ("gemini", "openai", "libre", "groq", "cloudflare"):
+		return False
+	return any(noua.get(c) != veche.get(c) for c in ("model", "adresa", "cont")) or (
+		noua.get("serviciu") != veche.get("serviciu") and bool(noua.get("model") or noua.get("adresa")))
 
 
 def ceLipseste(cfg=None):
@@ -2188,6 +2206,8 @@ def trimite(adresa, antete, corp, termen_s):
 	except HTTPError as e:
 		raspuns, cod = e, e.code
 	except (URLError, ssl.SSLError, OSError, ValueError) as e:
+		from Components import HdsDiagnosticHttps
+		HdsDiagnosticHttps.noteaza([(adresa, False, e)])
 		motiv = getattr(e, "reason", e)
 		if isinstance(motiv, AdresaOprita) or isinstance(e, AdresaOprita):
 			oprita = motiv if isinstance(motiv, AdresaOprita) else e
@@ -2199,6 +2219,8 @@ def trimite(adresa, antete, corp, termen_s):
 			raise EroareTraducere(E_RETEA, u"%s %s" % ceas, cauza=ceas[0], ce_faci=ceas[1])
 		raise EroareTraducere(E_RETEA, _t("Receptorul nu a putut ajunge la %s (%s).") % (_gazda(adresa),
 			_motivScurt(motiv)))
+	from Components import HdsDiagnosticHttps
+	HdsDiagnosticHttps.noteaza([(adresa, True, None)])
 	try:
 		date = raspuns.read(MAX_RASPUNS + 1)
 	except Exception as e:
@@ -2462,6 +2484,10 @@ def cerere(cfg, texte, sursa, tinta, context=(), ollama=None, fel="subtitrari", 
 	cheie = cfg.get("cheie") or ""
 	antete = {"Content-Type": "application/json; charset=utf-8", "Accept": "application/json",
 		"User-Agent": "HDSatelit-receptor"}
+	if serv == "hds":
+		from Components.HdsTraducereFaraCheie import ADRESA, identificator
+		antete["X-HDS-Receptor"] = identificator()
+		return ADRESA, antete, _json({"q": list(texte), "source": sursa or "auto", "target": tinta, "format": "text"})
 	if serv == "azure":
 		adresa = AZURE_ADRESA + "?api-version=3.0&to=" + quote(_COD_AZURE.get(tinta, tinta))
 		if sursa:
@@ -2874,7 +2900,7 @@ def raspuns(cfg, cod, date, n):
 			rez = [e["translatedText"] for e in j["data"]["translations"]]
 		elif serv == "deepl":
 			rez = [e["text"] for e in j["translations"]]
-		elif serv == "libre":
+		elif serv in ("libre", "hds"):
 			t = j["translatedText"]
 			rez = t if isinstance(t, list) else [t]
 		elif serv == "gemini":
@@ -3127,6 +3153,7 @@ class Traducator(object):
 		self._grabeste = threading.Event()	# o pagina de pe ecran asteapta: firul nu mai asteapta fereastra lotului
 		self.context = deque(maxlen=CONTEXT_RANDURI)
 		self.widget = None
+		self.pista = 0
 		self.pauza_pana = 0.0		# toate serviciile din lant au cazut: nimic nu pleaca pana atunci
 		self.blocat = {}			# serviciu -> (pana_la, felul erorii, pe_zi); pana_la None = pana la schimbarea setarilor
 		self.caderi = {}			# serviciu -> erori la rand
@@ -3266,6 +3293,13 @@ class Traducator(object):
 			_jurnal("pista fara limba: limba nu se poate ghici, se traduce")
 
 	def uitaPista(self):
+		with self.lacat:
+			self.pista += 1
+			self.coada.clear()
+			self.in_lucru.clear()
+			self.abandonate.clear()
+			self.context.clear()
+		self._intarziate = 0
 		self.sursa = ""
 		self.sursa_ghicita = ""
 		self._ghicire = None
@@ -3334,6 +3368,7 @@ class Traducator(object):
 				if l not in lipsa and self._randDinMemorie(lant, l) is None:
 					lipsa.append(l)
 		lucrare = Lucrare(cfg, sursa, lipsa, list(self.context), acum, inainte_=not generatie, lant=lant)
+		lucrare.pista = self.pista
 		lucrare.principal = principal
 		# nicio pagina asteptata nu se sare (coada nucleului le arata in ordine): numai coada plina (un server foarte
 		# lent) lasa lucrarea cea mai veche, iar paginile ei primesc pe loc renuntarea (originalul cu semn)
@@ -3424,7 +3459,7 @@ class Traducator(object):
 			self.in_lucru.pop(l.cheie, None)
 			if l.asteptatori:
 				self.contor["sarite"] += len(l.asteptatori)
-				self.abandonate.extend(a[0] for a in l.asteptatori)
+				self.abandonate.extend(a[0] for a in l.asteptatori if getattr(l, "pista", self.pista) == self.pista)
 				if serverDinCasa(l.cfg):
 					self._intarziate += 1		# serverul din casa nu tine pasul cu subtitrarile
 		self.coada = pastrate
@@ -3489,7 +3524,7 @@ class Traducator(object):
 						self.fire -= 1
 						for l in list(self.coada):
 							self.in_lucru.pop(l.cheie, None)
-							self.abandonate.extend(a[0] for a in l.asteptatori)	# renuntarea, pe firul enigma2
+							self.abandonate.extend(a[0] for a in l.asteptatori if getattr(l, "pista", self.pista) == self.pista)	# renuntarea, pe firul enigma2
 						self.coada.clear()
 					if self.trezire is not None:
 						self.trezire.trezeste()
@@ -3616,7 +3651,7 @@ class Traducator(object):
 				self.pauza_pana = acum + pauza
 				for l in list(self.coada):
 					self.in_lucru.pop(l.cheie, None)
-					self.abandonate.extend(a[0] for a in l.asteptatori)
+					self.abandonate.extend(a[0] for a in l.asteptatori if getattr(l, "pista", self.pista) == self.pista)
 				self.coada.clear()
 				motive = [self.blocat.get(c["serviciu"]) for c in lot.lant]
 				if info["pe_zi"]:
@@ -3673,6 +3708,8 @@ class Traducator(object):
 							self.in_lucru.pop(l.cheie, None)
 			if lot is _PROBA:
 				self._gataProba(rez, eroare, ms, info)
+				continue
+			if any(getattr(l, "pista", self.pista) != self.pista for l in lot.lucrari):
 				continue
 			if info.get("netrimis"):
 				# niciun serviciu liber cand a venit randul lotului: paginile lui nu se mai traduc
@@ -3899,9 +3936,15 @@ class Traducator(object):
 		firul enigma2. Intoarce False daca nu se poate porni (campuri lipsa: raspunsul vine pe loc). O proba deodata:
 		cat una e in lucru (de pe televizor sau din web), alta nu porneste; raspunsul ei ajunge si la cel nou. Proba
 		incearca numai serviciul ales (nu trece la rezerve)."""
+		cfg = dict(cfg or configuratia())
 		with self.lacat:
 			in_lucru = self.probe > 0
 		if in_lucru and self.ultima_proba is not None:
+			if cfg != getattr(self, "_cfgProba", None):
+				if laRezultat is not None:
+					laRezultat({"stare": "eroare", "fel": E_RASPUNS,
+						"traducere": _t("Another translation test is running. Wait for it to finish and save again.")})
+				return False
 			vechi = self.ultima_proba.get("laRezultat")
 			if laRezultat is not None and laRezultat is not vechi:
 				def ambele(rez, a=vechi, b=laRezultat):
@@ -3910,7 +3953,7 @@ class Traducator(object):
 							f(rez)
 				self.ultima_proba["laRezultat"] = ambele
 			return True
-		cfg = cfg or configuratia()
+		self._cfgProba = cfg
 		texte, sursa = frazaProba(cfg["tinta"])
 		self.ultima_proba = {"stare": "lucru", "original": u" ".join(texte), "traducere": u"", "ms": None,
 			"serviciu": numeServiciu(cfg["serviciu"]), "ora": time.strftime("%H:%M:%S"), "laRezultat": laRezultat}
@@ -5143,7 +5186,7 @@ def legaNucleul():
 					s.adresa_openai, s.model_gemini, s.model_openai, s.propriu_adresa, s.propriu_metoda, s.propriu_corp,
 					s.propriu_tip_corp, s.propriu_antet, s.propriu_raspuns, s.propriu_cale, s.rezerve, s.epg, s.bara):
 				e.addNotifier(_laSchimbare, initial_call=False)
-			for e in (s.teletext, s.teletext_mod, s.hbbtv):
+			for e in (s.teletext, s.teletext_mod, s.hbbtv, s.hds_fara_cheie):
 				e.addNotifier(_laSchimbare, initial_call=False)
 			_URMARIT[0] = True
 		except Exception as e:

@@ -4,7 +4,7 @@
 #
 # HdsCopieSetari: ecranul „Copia setărilor” (Meniu > Setări > Software & Firmware, langa actualizarea software): copia
 # setarilor pe un stick sau un disc, copia automata zilnica, copiile gasite si punerea lor la loc. Logica e in
-# Components/HdsCopieSetari.py, aceeasi pentru pagina web /copie-setari (HdsWebControl/copie_setari_web.py).
+# Components/HdsCopieSetari.py, aceeasi pentru pagina web /settings-backup (HdsWebControl/copie_setari_web.py).
 #
 # Randurile ca la scanere si la import (sursa List, eticheta si valoarea), in skinul HDSatelit ecranul
 # HdsCopieSetariScreen, pe alte skinuri skinul de rezerva al scanerelor (Screens/ScanerCablu.skin_rezerva). Totul merge

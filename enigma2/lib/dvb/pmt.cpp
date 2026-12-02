@@ -183,9 +183,6 @@ void eDVBServicePMTHandler::PMTready(int error)
 		}
 		else if (!m_pvr_channel) // don't send campmt to camd.socket for playbacked services
 		{
-			/* dupa ~eEPGCache (iesirea) getInstance() da 0 */
-			if (eEPGCache *epg = eEPGCache::getInstance())
-				epg->PMTready(this);
 			/* un canal pe o singura cale (lib/dvb_ci/hdscicale.h): cu optiunea pornita, intai se afla daca un modul CI
 			   ia serviciul; daca il ia, serviciul nu se inscrie (sau se scoate) de la modulul de acces. Cu optiunea
 			   oprita (din fabrica) hotararea e cea veche: inscriere cand nu e inscris. */
@@ -205,7 +202,7 @@ void eDVBServicePMTHandler::PMTready(int error)
 					demuxes[1]=m_decode_demux_num;
 				else
 					demuxes[1]=demuxes[0];
-				eDVBCAService::register_service(m_reference, demuxes, m_ca_servicePtr);
+				eDVBCAService::register_service(m_reference, demuxes, m_ca_servicePtr, this, m_access_usage);
 				urmaresteCaPmt();
 				eDVBCIInterfaces::getInstance()->recheckPMTHandlers();
 			}
@@ -230,7 +227,12 @@ void eDVBServicePMTHandler::PMTready(int error)
 			else
 				eDebug("eDVBServicePMTHandler cannot call buildCAPMT");
 		}
-			/* dupa decodor si dupa camuri: AIT-ul nu intarzie pornirea canalului */
+		/* Ghidul poate porni alte filtre sau notificari; nu tine CA PMT-ul in asteptare. Inregistrarea cu
+		   decodare mai tarziu a notificat deja ghidul pe ramura ei, fara inscriere la modulul de acces. */
+		if (!m_pvr_channel && !m_decodare_mai_tarziu)
+			if (eEPGCache *epg = eEPGCache::getInstance())
+				epg->PMTready(this);
+		/* dupa decodor si dupa camuri: AIT-ul nu intarzie pornirea canalului */
 		updateAIT();
 		notificaInfoLive();
 	}
@@ -309,7 +311,7 @@ void eDVBServicePMTHandler::trimiteCaDinMemorie()
 	m_demux->getCADemuxID(tmp);
 	demuxes[0] = tmp;
 	demuxes[1] = m_decode_demux_num;
-	eDVBCAService::register_service(m_reference, demuxes, m_ca_servicePtr);
+	eDVBCAService::register_service(m_reference, demuxes, m_ca_servicePtr, this, m_access_usage);
 	if (!m_ca_servicePtr)
 		return;
 	urmaresteCaPmt();
@@ -354,7 +356,7 @@ void eDVBServicePMTHandler::renuntaLaModululDeAcces()
 		}
 	}
 	m_ca_timpi_connection.disconnect();
-	eDVBCAService::unregister_service(m_reference, demuxes, ptr);
+	eDVBCAService::unregister_service(m_reference, demuxes, ptr, this);
 	m_ca_servicePtr = 0;
 	m_ca_din_memorie_trimis = false;
 	hdsjurnal::scrief("ci", hdsjurnal::INFO, "slot", "CI: %s merge numai prin modulul CI, scos de la modulul de acces",
@@ -382,7 +384,7 @@ void eDVBServicePMTHandler::ciAPlecat()
 	m_demux->getCADemuxID(tmp);
 	demuxes[0] = tmp;
 	demuxes[1] = m_decode_demux_num != 0xFF ? m_decode_demux_num : demuxes[0];
-	eDVBCAService::register_service(m_reference, demuxes, m_ca_servicePtr);
+	eDVBCAService::register_service(m_reference, demuxes, m_ca_servicePtr, this, m_access_usage);
 	if (!m_ca_servicePtr)
 		return;
 	urmaresteCaPmt();
@@ -978,6 +980,11 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 					else if (isvideo)
 					{
 						video.pid = (*es)->getPid();
+						if (video.pid < 0x10 || video.pid >= 0x1fff)
+						{
+							eDebug("[PMT] ignored reserved video PID %04x", video.pid);
+							continue;
+						}
 						if ( !program.videoStreams.empty() && video.pid == cached_vpid )
 						{
 							program.videoStreams.push_back(program.videoStreams[0]);
@@ -1083,7 +1090,7 @@ int eDVBServicePMTHandler::getProgramInfo(program &program)
 			cnt=0;
 		if ( vpidtype == -1 )
 			vpidtype = videoStream::vtMPEG2;
-		if ( cached_vpid != -1 )
+		if (cached_vpid >= 0x10 && cached_vpid < 0x1fff)
 		{
 			videoStream s;
 			s.pid = cached_vpid;
@@ -1393,7 +1400,7 @@ void eDVBServicePMTHandler::free()
 			if (it != pmtTinute().end())
 				ptr = it->second;
 		}
-		eDVBCAService::unregister_service(m_reference, demuxes, ptr);
+		eDVBCAService::unregister_service(m_reference, demuxes, ptr, this);
 		m_ca_servicePtr = 0;
 	}
 	m_ca_din_memorie_trimis = false;
@@ -1531,7 +1538,7 @@ eDVBCAService::~eDVBCAService()
 }
 
 // begin static methods
-RESULT eDVBCAService::register_service( const eServiceReferenceDVB &ref, int demux_nums[2], eDVBCAService *&caservice )
+RESULT eDVBCAService::register_service( const eServiceReferenceDVB &ref, int demux_nums[2], eDVBCAService *&caservice, const void *owner, uint32_t usage )
 {
 	CAServiceMap::iterator it = exist.find(ref);
 	if ( it != exist.end() )
@@ -1544,6 +1551,7 @@ RESULT eDVBCAService::register_service( const eServiceReferenceDVB &ref, int dem
 			caservice->m_id = eDVBCAHandler::getInstance()->serviceId(ref);
 		eDebug("[eDVBCAService] new service %s (id %u)", ref.toString().c_str(), caservice->m_id);
 	}
+	caservice->m_access_uses[owner] = usage;
 	if (eDVBCAHandler::getInstance())
 		eDVBCAHandler::getInstance()->serviceRegistered();
 
@@ -1570,7 +1578,7 @@ RESULT eDVBCAService::register_service( const eServiceReferenceDVB &ref, int dem
 	return 0;
 }
 
-RESULT eDVBCAService::unregister_service( const eServiceReferenceDVB &ref, int demux_nums[2], eTable<ProgramMapSection> *ptr )
+RESULT eDVBCAService::unregister_service( const eServiceReferenceDVB &ref, int demux_nums[2], eTable<ProgramMapSection> *ptr, const void *owner )
 {
 	CAServiceMap::iterator it = exist.find(ref);
 	if ( it == exist.end() )
@@ -1581,6 +1589,7 @@ RESULT eDVBCAService::unregister_service( const eServiceReferenceDVB &ref, int d
 	else
 	{
 		eDVBCAService *caservice = it->second;
+		caservice->m_access_uses.erase(owner);
 		int loops = demux_nums[0] != demux_nums[1] ? 2 : 1;
 		for (int i=0; i < loops; ++i)
 		{
@@ -1839,6 +1848,13 @@ void eDVBCAService::Connect()
 		eDebug("[eDVBCAService] create socket failed %m");
 }
 
+uint32_t eDVBCAService::usageMask() const
+{
+	uint32_t mask = 0;
+	for (const auto &use : m_access_uses) mask |= use.second;
+	return mask;
+}
+
 void eDVBCAService::buildCAPMT(eTable<ProgramMapSection> *ptr)
 {
 	if (!ptr)
@@ -1877,7 +1893,7 @@ void eDVBCAService::buildCAPMT(eTable<ProgramMapSection> *ptr)
 	build_hash |= (demux_mask << 8);
 	build_hash |= (pmt_version&0xFF);
 
-	if ( build_hash == m_prev_build_hash )
+	if ( build_hash == m_prev_build_hash && usageMask() == m_previous_usage )
 	{
 		eDebug("[eDVBCAService] don't build/send the same CA PMT twice");
 		return;
@@ -1927,6 +1943,7 @@ void eDVBCAService::buildCAPMT(eTable<ProgramMapSection> *ptr)
 	}
 
 	m_prev_build_hash = build_hash;
+	m_previous_usage = usageMask();
 
 	if ( m_sendstate != 0xFFFFFFFF )
 		m_sendstate=0;
@@ -2042,7 +2059,22 @@ int eDVBCAService::writeCAPMTObject(ePMTClient *client, int list_management, int
 	/* ca_pmt_cmd_id: list_management (1), program_number (2), version (1), program_info_length (2), then the command */
 	if (cmd_id >= 0)
 		buf[5 + 4 + lenbytes + 6] = (unsigned char)cmd_id;
-	return client->writeCAPMTObject((const char*)buf, wp);
+	if (client->protocolVersion() == 3)
+	{
+		auto object = hdsdvbapi::withUsage(buf + 5, wp, usageMask());
+		if (object.empty()) return -1;
+		std::vector<uint8_t> packet(buf, buf + 5);
+		packet.insert(packet.end(), object.begin(), object.end());
+		return client->writeCAPMTObject(reinterpret_cast<const char*>(packet.data()), object.size(),
+			cmd_id == CMD_NOT_SELECTED ? 0 : m_id);
+	}
+	return client->writeCAPMTObject((const char*)buf, wp, cmd_id == CMD_NOT_SELECTED ? 0 : m_id);
+}
+
+void eDVBCAService::notifyCapmtDelivered(uint32_t id)
+{
+	for (const auto &entry : exist)
+		if (entry.second->m_id == id) { entry.second->notifyCapmtSent(); break; }
 }
 
 void eDVBCAService::notifyCapmtSent()

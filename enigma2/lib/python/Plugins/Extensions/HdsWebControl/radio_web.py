@@ -16,11 +16,11 @@
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
 #   GET  /api/radio              daca merge un post de radio, datele lui, textele randurilor, starea barelor, setarile
-#   GET  /api/radio-benzi        barele (cate sunt alese pe televizor, pana la 24), nivelul stanga / dreapta, starea
+#   GET  /api/radio-bands        barele (cate sunt alese pe televizor, pana la 24), nivelul stanga / dreapta, starea
 #                                analizorului, vizualizatorul si culorile alese; pagina le cere de 4 ori pe secunda,
 #                                numai cat e deschisa si merge un post de radio, si deseneaza acelasi vizualizator
-#   POST /api/radio-seteaza?ecran=0|1&vizualizator=..&culori=..&bare=..&cadre=..&odihna=..&epg=..&bara_la_zap=0|1
-#   POST /api/radio-urmatoarea?ce=vizualizator|culori
+#   POST /api/radio-set?ecran=0|1&vizualizator=..&culori=..&bare=..&cadre=..&odihna=..&epg=..&bara_la_zap=0|1
+#   POST /api/radio-next?ce=vizualizator|culori
 #                                vizualizarea sau culorile urmatoare, ca tastele GALBEN / ALBASTRU de pe ecranul radio
 #                                (acelasi drum: LegaturaRadio.schimbaAlegerea, cu numele alegerii aratat si pe televizor;
 #                                fisierul setarilor se scrie o data, la cateva secunde dupa ultimul clic, nu la fiecare)
@@ -180,7 +180,7 @@ def stare(sesiune=None, S=None, RD=None, DES=None, E=None):
 		"bare_detaliu": RD.text_bare_detaliu(analiza or {"stare": "asteapta"}, fel),
 	}
 	# imaginea trimisa de un post DAB (MOT SlideShow), cand se vede si pe televizor: pagina o arata langa bare si o cere
-	# din nou (GET /api/radio-imagine) numai cand se schimba versiunea
+	# din nou (GET /api/radio-image) numai cand se schimba versiunea
 	rez["imagine"] = versiune_imagine((d.get("rds") or {}).get("imagine"))
 	return rez
 
@@ -326,7 +326,7 @@ def _salveazaAmanat(configfile):
 
 
 def urmatoarea(argumente, sesiune=None, S=None, RD=None, DES=None, E=None, configfile=None):
-	"""POST /api/radio-urmatoarea?ce=vizualizator|culori: alegerea urmatoare, ca GALBEN / ALBASTRU pe televizor. Cine
+	"""POST /api/radio-next?ce=vizualizator|culori: alegerea urmatoare, ca GALBEN / ALBASTRU pe televizor. Cine
 	cauta vizualizarea dorita apasa de mai multe ori la rand: setarea se schimba pe loc, iar fisierul setarilor (pe
 	eMMC) se scrie o data, la cateva secunde dupa ultimul clic (acelasi ceas ca tastele de pe televizor)."""
 	S, RD, DES, E = _module(S, RD, DES, E)
@@ -370,7 +370,7 @@ def _desen(S, DES):
 
 
 def _numeSigla(ref):
-	"""Numele siglei pentru /api/canale-sigla (canale_web.nume_sigla, ca Renderer/Picon.py), sau None (si cu setarea
+	"""Numele siglei pentru /api/channels-logo (canale_web.nume_sigla, ca Renderer/Picon.py), sau None (si cu setarea
 	"Siglele canalelor (piconuri)" oprita)."""
 	try:
 		from .canale_web import nume_sigla, sigle_pornite
@@ -383,7 +383,7 @@ def _numeSigla(ref):
 
 
 def benzi(sesiune=None, S=None, RD=None, DES=None, E=None, acum=None):
-	"""Pentru GET /api/radio-benzi: barele din sunetul adevarat al postului, sau starea care spune de ce nu sunt."""
+	"""Pentru GET /api/radio-bands: barele din sunetul adevarat al postului, sau starea care spune de ce nu sunt."""
 	S, RD, DES, E = _module(S, RD, DES, E)
 	leg = _legatura(E)
 	rez = {"result": True, "t": acum if acum is not None else time.time(), "benzi": [], "stanga": 0.0, "dreapta": 0.0}
@@ -423,7 +423,7 @@ def _valoareAleasa(S, nume, text):
 
 
 def seteaza(argumente, sesiune=None, S=None, RD=None, DES=None, E=None, configfile=None):
-	"""POST /api/radio-seteaza: toate valorile trimise trebuie sa fie printre alegeri, altfel nu se schimba nimic."""
+	"""POST /api/radio-set: toate valorile trimise trebuie sa fie printre alegeri, altfel nu se schimba nimic."""
 	S, RD, DES, E = _module(S, RD, DES, E)
 	c = S.initConfig()
 	noi = {}
@@ -499,7 +499,7 @@ def rute(baza, resource, sesiune=None, module=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class BenziResource(baza):
-		"""GET /api/radio-benzi: numai citire (tine analizorul pornit cateva secunde)."""
+		"""GET /api/radio-bands: numai citire (tine analizorul pornit cateva secunde)."""
 
 		def render_GET(self, request):
 			try:
@@ -522,7 +522,7 @@ def rute(baza, resource, sesiune=None, module=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class UrmatoareaResource(baza):
-		"""POST /api/radio-urmatoarea?ce=vizualizator|culori (GALBEN / ALBASTRU din pagina)."""
+		"""POST /api/radio-next?ce=vizualizator|culori (GALBEN / ALBASTRU din pagina)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -535,7 +535,7 @@ def rute(baza, resource, sesiune=None, module=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class ImagineResource(baza):
-		"""GET /api/radio-imagine: imaginea trimisa acum de postul DAB (sigla, coperta, stiri), numai citire."""
+		"""GET /api/radio-image: imaginea trimisa acum de postul DAB (sigla, coperta, stiri), numai citire."""
 
 		def render_GET(self, request):
 			S2, RD2, DES2, E2 = _module(S, RD, DES, E)
@@ -557,16 +557,16 @@ def rute(baza, resource, sesiune=None, module=None):
 
 	api = {
 		b"radio": StareResource(),
-		b"radio-benzi": BenziResource(),
-		b"radio-seteaza": SeteazaResource(),
-		b"radio-urmatoarea": UrmatoareaResource(),
-		b"radio-imagine": ImagineResource(),
+		b"radio-bands": BenziResource(),
+		b"radio-set": SeteazaResource(),
+		b"radio-next": UrmatoareaResource(),
+		b"radio-image": ImagineResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /limbi si /ceas."""
+	"""Aceeasi poarta ca /languages si /clock."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -793,7 +793,7 @@ function arataPost(d){
     SIGLA = d.sigla;
     s.classList.toggle("ascuns", !SIGLA);
     s.onerror = function(){ s.classList.add("ascuns"); };
-    if(SIGLA){ s.src = adresa("/api/canale-sigla?p=" + encodeURIComponent(SIGLA)); }
+    if(SIGLA){ s.src = adresa("/api/channels-logo?p=" + encodeURIComponent(SIGLA)); }
   }
   var em = $("emisiuni"); em.textContent = "";
   var ep = x.epg;
@@ -822,7 +822,7 @@ function arataImagine(ver){
   img.classList.toggle("ascuns", !ver);
   if(ver){
     img.onerror = function(){ img.classList.add("ascuns"); };
-    img.src = adresa("/api/radio-imagine?v=" + encodeURIComponent(ver));
+    img.src = adresa("/api/radio-image?v=" + encodeURIComponent(ver));
   }
 }
 // semnalul si calitatea ca bare, ca pe televizor (aceleasi cuvinte si aceleasi valori, din /api/radio); o valoare pe
@@ -846,7 +846,7 @@ function arataAlegeri(a){
   text("alegeriAcum", t.join(". "));
 }
 function urmatoarea(ce){
-  cerere("/api/radio-urmatoarea", "POST", new URLSearchParams({ce: ce})).then(function(d){
+  cerere("/api/radio-next", "POST", new URLSearchParams({ce: ce})).then(function(d){
     $("alegeriAcum").textContent = d.message || "";
     if(d.setari){ DATE = d; arataAlegeri(d.alegeri || {}); if(!SCHIMBAT){ arataSetari(d); } }
   }).catch(function(){ $("alegeriAcum").textContent = tx("nu_raspunde", "Receptorul nu răspunde."); });
@@ -948,7 +948,7 @@ function deseneaza(b, faraBare){
 function benzi(){
   if(CERERE_BENZI || document.hidden || !DATE || !DATE.radio){ return; }
   CERERE_BENZI = true;
-  cerere("/api/radio-benzi").then(function(b){
+  cerere("/api/radio-bands").then(function(b){
     if(!b.result){ return; }
     var faraBare = !!b.mesaj && FARA_BARE.indexOf(b.stare) !== -1;
     text("mesajBare", b.mesaj || "");
@@ -967,14 +967,14 @@ $("salveaza").addEventListener("click", function(){
   var q = new URLSearchParams();
   (DATE.ordine || []).forEach(function(n){ var s = $("s_" + n); if(s){ q.set(n, s.value); } });
   $("mesaj").textContent = "Se trimite...";
-  cerere("/api/radio-seteaza", "POST", q).then(function(d){
+  cerere("/api/radio-set", "POST", q).then(function(d){
     $("mesaj").textContent = d.message || ""; $("mesaj").classList.toggle("eroare", !d.result);
     if(d.setari){ DATE = d; arataPost(d); if(d.result){ arataSetari(d); } }
   }).catch(function(){ $("mesaj").textContent = tx("nu_raspunde", "Receptorul nu răspunde."); $("mesaj").classList.add("eroare"); });
 });
 $("vizUrmatoare").addEventListener("click", function(){ urmatoarea("vizualizator"); });
 $("culoriUrmatoare").addEventListener("click", function(){ urmatoarea("culori"); });
-$("egalizator").addEventListener("click", function(){ location.href = "/egalizator"; });
+$("egalizator").addEventListener("click", function(){ location.href = "/equalizer"; });
 aplicaTexte();
 citeste(true);
 setInterval(function(){ citeste(false); }, 5000);

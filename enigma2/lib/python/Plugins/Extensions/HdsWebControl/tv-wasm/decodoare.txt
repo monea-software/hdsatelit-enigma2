@@ -6,3 +6,5 @@ mp3float
 ac3
 h264
 aac
+aac_latm
+eac3

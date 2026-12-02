@@ -416,7 +416,7 @@ void scrie(const char *componenta, const char *nivel, const char *modul, const c
 	if (s_teava[1] < 0)
 		return;
 	const char *comp = numeBun(componenta) ? componenta : "diverse";
-	char m[LUNGIME_MESAJ + 1], md[LUNGIME_MODUL + 1], rec[LUNGIME_RAND + LUNGIME_COMPONENTA + 4];
+	char m[LUNGIME_MESAJ + 1], md[LUNGIME_MODUL + 1], rec[int(LUNGIME_RAND) + int(LUNGIME_COMPONENTA) + 4];
 	size_t i = 0;
 	if (mesaj)
 		for (; mesaj[i] && i < LUNGIME_MESAJ; ++i)

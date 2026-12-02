@@ -9,7 +9,7 @@
 # enigma2 (mytest.py), nu la deschiderea acestui ecran. NTP chiar merge (ntpdate sau ntpd din BusyBox, fără să oprească
 # pornirea când nu e rețea), ora din transponder mută ceasul cât ora nu e confirmată (lib/dvb/dvbtime.cpp), iar ora se
 # salvează periodic în fake-hwclock. „Manual” (nu făcea nimic) a ieșit; implicit e „Internet, apoi transponder”.
-# Aceleași setări și aceeași stare în interfața web: /ceas (HdsWebControl/ceas_web.py).
+# Aceleași setări și aceeași stare în interfața web: /clock (HdsWebControl/ceas_web.py).
 
 import time
 from .Screen import Screen
@@ -22,7 +22,7 @@ from Components import HdsCeas
 HdsCeas.initConfig()
 
 # tm_wday: 0 = luni. Numele zilelor au traducere in toate limbile imaginii; lunile nu, deci data e cu cifre, ca in
-# interfata web (/ceas). %A si %B din strftime ar iesi in limba sistemului (C), adica in engleza.
+# interfata web (/clock). %A si %B din strftime ar iesi in limba sistemului (C), adica in engleza.
 def N_(text):
 	"""Marcaj pentru xgettext (--keyword=N_), fara efect: numele se traduc la folosire."""
 	return text
@@ -113,6 +113,7 @@ class Time(Screen, ConfigListScreen):
 				self.list.append(getConfigListEntry(_("Fus orar după internet"), automat))
 		self.list.append(getConfigListEntry(_("De unde se ia ora"), config.hds_time.sync_mode))
 		if config.hds_time.sync_mode.value in ("auto", "ntp"):
+			self.list.append(getConfigListEntry(_("NTP server for my country"), config.hds_time.ntp_tara))
 			self.list.append(getConfigListEntry(_("Server NTP"), config.hds_time.ntp_server))
 		self["config"].list = self.list
 		self["config"].setList(self.list)

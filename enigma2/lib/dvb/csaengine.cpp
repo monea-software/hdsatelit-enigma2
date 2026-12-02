@@ -100,16 +100,13 @@ bool csa_load_library()
 }
 
 eDVBCSAEngine::eDVBCSAEngine()
-	: m_key_even{nullptr, nullptr}
-	, m_key_odd{nullptr, nullptr}
-	, m_batch_size(0)
+	: m_batch_size(0)
 {
 	for (int p = 0; p < 2; ++p)
 	{
 		m_key_gen[p].store(0, std::memory_order_relaxed);
 		m_key_changed_ms[p].store(0, std::memory_order_relaxed);
 		memset(m_last_cw[p], 0, sizeof(m_last_cw[p]));
-		memset(m_slot_cw[p], 0, sizeof(m_slot_cw[p]));
 		m_last_cw_set[p] = false;
 		m_gen_at_end[p] = 0;
 		m_seen_ms[p] = 0;
@@ -188,7 +185,7 @@ int eDVBCSAEngine::keyWorks(int parity, const dvbcsa_bs_key_t* key, const unsign
    answered in time ("found" in 450 ms) with control words that do not descramble; every answer of such a line froze the
    picture for one whole period (6.5 s, 13.5 s for two) and nothing showed why. A wrong key is counted (bad_keys, the
    chei_gresite line of /tmp/hds-softcsa.stat) and written in the parity log. Only counted: there is no better key to take. */
-void eDVBCSAEngine::checkKey(int parity, const dvbcsa_bs_key_t* key, const unsigned char* packets, int at)
+void eDVBCSAEngine::checkKey(int parity, const dvbcsa_bs_key_t* key, const unsigned char* packets, int at, const uint8_t* cw)
 {
 	const int works = keyWorks(parity, key, packets, at, at + 188);
 	if (works < 0)
@@ -198,15 +195,13 @@ void eDVBCSAEngine::checkKey(int parity, const dvbcsa_bs_key_t* key, const unsig
 	/* the verdict to the softcam, with the control word of the slot this key came from (the line is found by the word) */
 	csa_key_verdict_fn verdict = g_csa_key_verdict.load(std::memory_order_acquire);
 	if (verdict)
-	{
-		dvbcsa_bs_key_t* const* slots = parity ? m_key_odd : m_key_even;
-		const int slot = key == slots[1] ? 1 : 0;
-		uint8_t cw[8];
-		memcpy(cw, m_slot_cw[parity][slot], 8);
 		verdict(cw, parity, works == 1);
-	}
 	if (works)
+	{
+		m_verified.fetch_add(1, std::memory_order_relaxed);
 		return;
+	}
+	m_rejected.fetch_add(1, std::memory_order_relaxed);
 	g_csa_counters.bad_keys.fetch_add(1, std::memory_order_relaxed);
 	const char *cale = "/tmp/hds-softcsa-paritate.log";
 	struct stat st;
@@ -244,25 +239,21 @@ void eDVBCSAEngine::waitForKey(int parity, unsigned gen_old)
 		came ? "" : " (no key in time, the old one is used)");
 }
 
-eDVBCSAEngine::~eDVBCSAEngine()
+eDVBCSAEngine::KeyGeneration::KeyGeneration(uint8_t mode, const uint8_t* word)
+	: key(g_csa_api.key_alloc())
 {
-	if (g_csa_api.available && g_csa_api.key_free)
-	{
-		for (int i = 0; i < 2; ++i)
-		{
-			if (m_key_even[i])
-			{
-				g_csa_api.key_free(m_key_even[i]);
-				m_key_even[i] = nullptr;
-			}
-			if (m_key_odd[i])
-			{
-				g_csa_api.key_free(m_key_odd[i]);
-				m_key_odd[i] = nullptr;
-			}
-		}
-	}
+	memcpy(cw, word, sizeof(cw));
+	if (key)
+		g_csa_api.key_set_ecm(mode, cw, key);
 }
+
+eDVBCSAEngine::KeyGeneration::~KeyGeneration()
+{
+	if (key)
+		g_csa_api.key_free(key);
+}
+
+eDVBCSAEngine::~eDVBCSAEngine() = default;
 
 bool eDVBCSAEngine::init()
 {
@@ -273,17 +264,6 @@ bool eDVBCSAEngine::init()
 	}
 
 	m_batch_size = g_csa_api.batch_size();
-
-	for (int i = 0; i < 2; ++i)
-	{
-		m_key_even[i] = g_csa_api.key_alloc();
-		m_key_odd[i] = g_csa_api.key_alloc();
-		if (!m_key_even[i] || !m_key_odd[i])
-		{
-			eWarning("[eDVBCSAEngine] init: key_alloc failed");
-			return false;
-		}
-	}
 
 	// Pre-allocate batch arrays
 	m_batch_even.resize(m_batch_size + 1);
@@ -359,7 +339,7 @@ void eDVBCSAEngine::setKey(int parity, uint8_t ecm_mode, const uint8_t* cw)
 {
 	if (!cw)
 		return;
-	if (!m_key_even[0] || !m_key_even[1] || !m_key_odd[0] || !m_key_odd[1])
+	if (m_batch_size <= 0)
 		return;
 	if (!g_csa_api.available || !g_csa_api.key_set_ecm)
 		return;
@@ -369,37 +349,26 @@ void eDVBCSAEngine::setKey(int parity, uint8_t ecm_mode, const uint8_t* cw)
 			BYTE_HEX(cw[0]), BYTE_HEX(cw[1]), BYTE_HEX(cw[2]), BYTE_HEX(cw[3]),
 			BYTE_HEX(cw[4]), BYTE_HEX(cw[5]), BYTE_HEX(cw[6]), BYTE_HEX(cw[7]));
 
-	// Double-buffered key update: write to inactive slot, then swap index.
-	// descramble() on the recorder thread reads the active slot via atomic index,
-	// so it never sees a partially-written key schedule.
-	if (parity == 0) // even
+	std::lock_guard<std::mutex> update(m_key_update_mutex);
+	const int p = parity == 0 ? 0 : 1;
+	std::shared_ptr<KeyGeneration> next = std::make_shared<KeyGeneration>(ecm_mode, cw);
+	if (!next->key)
 	{
-		int active = m_key_even_idx.load(std::memory_order_relaxed); // S8417: only this thread writes it
-		int inactive = 1 - active;
-		g_csa_api.key_set_ecm(ecm_mode, cw, m_key_even[inactive]);
-		memcpy(m_slot_cw[0][inactive], cw, 8);  // published with the index below
-		m_key_even_idx.store(inactive, std::memory_order_release); // S8417: publishes key write above
-		m_key_even_set.store(true, std::memory_order_release); // S8417: publishes idx store above
+		eWarning("[eDVBCSAEngine] key_alloc failed");
+		return;
 	}
-	else // odd
-	{
-		int active = m_key_odd_idx.load(std::memory_order_relaxed); // S8417: only this thread writes it
-		int inactive = 1 - active;
-		g_csa_api.key_set_ecm(ecm_mode, cw, m_key_odd[inactive]);
-		memcpy(m_slot_cw[1][inactive], cw, 8);  // published with the index below
-		m_key_odd_idx.store(inactive, std::memory_order_release); // S8417: publishes key write above
-		m_key_odd_set.store(true, std::memory_order_release); // S8417: publishes idx store above
-	}
+	std::atomic_store_explicit(&m_keys[p], next, std::memory_order_release);
+	(p ? m_key_odd_set : m_key_even_set).store(true, std::memory_order_release);
+
 	g_csa_counters.keys.fetch_add(1, std::memory_order_relaxed);
 
 	// HDSatelit 0.7.4: a new control word for this parity (not the same one sent again) ends a wait for it in descramble()
-	const int p = parity == 0 ? 0 : 1;
 	if (!m_last_cw_set[p] || memcmp(m_last_cw[p], cw, 8))
 	{
 		memcpy(m_last_cw[p], cw, 8);
 		m_last_cw_set[p] = true;
 		m_key_changed_ms[p].store(nowMs(), std::memory_order_relaxed);
-		m_key_gen[p].fetch_add(1, std::memory_order_release); // S8417: after the key slot swap above
+		m_key_gen[p].fetch_add(1, std::memory_order_release); // S8417: after the generation publication above
 		{
 			std::lock_guard<std::mutex> l(m_hold_mutex);
 		}
@@ -420,6 +389,7 @@ void eDVBCSAEngine::setKey(int parity, uint8_t ecm_mode, const uint8_t* cw)
 
 void eDVBCSAEngine::clearKeys()
 {
+	std::lock_guard<std::mutex> update(m_key_update_mutex);
 	m_key_even_set = false;
 	m_key_odd_set = false;
 }
@@ -483,13 +453,19 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 	if (m_batch_even.empty() || m_batch_odd.empty())
 		return;
 
-	// Snapshot active key state and indices once for this entire buffer.
-	// setKey() on the CWHandler thread may swap the index at any time,
-	// but we consistently use the snapshot throughout this call.
-	bool even_set = m_key_even_set.load(std::memory_order_acquire); // S8417: pairs with release in setKey()
-	bool odd_set = m_key_odd_set.load(std::memory_order_acquire); // S8417: pairs with release in setKey()
-	dvbcsa_bs_key_t* key_even = even_set ? m_key_even[m_key_even_idx.load(std::memory_order_acquire)] : nullptr; // S8417: pairs with release in setKey()
-	dvbcsa_bs_key_t* key_odd = odd_set ? m_key_odd[m_key_odd_idx.load(std::memory_order_acquire)] : nullptr; // S8417: pairs with release in setKey()
+	std::shared_ptr<KeyGeneration> snapshot[2];
+	bool even_set = false, odd_set = false;
+	dvbcsa_bs_key_t* key_even = nullptr;
+	dvbcsa_bs_key_t* key_odd = nullptr;
+	auto snapshotKeys = [&] {
+		snapshot[0] = std::atomic_load_explicit(&m_keys[0], std::memory_order_acquire);
+		snapshot[1] = std::atomic_load_explicit(&m_keys[1], std::memory_order_acquire);
+		even_set = m_key_even_set.load(std::memory_order_acquire) && bool(snapshot[0]);
+		odd_set = m_key_odd_set.load(std::memory_order_acquire) && bool(snapshot[1]);
+		key_even = even_set ? snapshot[0]->key : nullptr;
+		key_odd = odd_set ? snapshot[1]->key : nullptr;
+	};
+	snapshotKeys();
 
 	int i        = 0;
 	int even_cnt = 0;
@@ -546,13 +522,10 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 				m_gen_at_end[m_parity] = m_key_gen[m_parity].load(std::memory_order_acquire); // S8417: pairs with setKey
 				g_csa_counters.flips.fetch_add(1, std::memory_order_relaxed);
 				const unsigned gen = m_key_gen[parity].load(std::memory_order_acquire); // S8417: pairs with setKey
-				/* the keys again, after the generation (setKey bumps it after the key slot swap, so the key read here is
+				/* the keys again, after the generation (setKey bumps it after publishing the generation, so the key read here is
 				   at least that new): a control word come since the start of this buffer is used for the rest of it, not
 				   the key of the previous period of this parity (the batches before the change are flushed above) */
-				even_set = m_key_even_set.load(std::memory_order_acquire); // S8417: pairs with release in setKey()
-				odd_set = m_key_odd_set.load(std::memory_order_acquire); // S8417: pairs with release in setKey()
-				key_even = even_set ? m_key_even[m_key_even_idx.load(std::memory_order_acquire)] : nullptr; // S8417
-				key_odd = odd_set ? m_key_odd[m_key_odd_idx.load(std::memory_order_acquire)] : nullptr; // S8417
+				snapshotKeys();
 				unsigned gen_key = gen;  // the generation of the key now in the snapshot
 				const dvbcsa_bs_key_t* now_key = parity ? key_odd : key_even;
 				/* at the boundary of two periods the PIDs change parity a little apart (audio before video), so the
@@ -570,10 +543,7 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 						if (m_holds_on.load(std::memory_order_acquire))
 							waitForKey(parity, gen);
 						gen_key = m_key_gen[parity].load(std::memory_order_acquire); // S8417: before the keys, as above
-						even_set = m_key_even_set.load(std::memory_order_acquire); // S8417: pairs with release in setKey()
-						odd_set = m_key_odd_set.load(std::memory_order_acquire); // S8417: pairs with release in setKey()
-						key_even = even_set ? m_key_even[m_key_even_idx.load(std::memory_order_acquire)] : nullptr; // S8417
-						key_odd = odd_set ? m_key_odd[m_key_odd_idx.load(std::memory_order_acquire)] : nullptr; // S8417
+						snapshotKeys();
 						noteFlip(parity, gen, -(nowMs() - m_key_changed_ms[parity].load(std::memory_order_relaxed)), 0,
 							nowMs() - acum);
 					}
@@ -592,7 +562,7 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 			seen_odd = true;
 		const dvbcsa_bs_key_t* key = even ? key_even : key_odd;
 		if (m_check_pending[parity] && key && (pkt[1] & 0x40))
-			checkKey(parity, key, packets, i);
+			checkKey(parity, key, packets, i, snapshot[parity]->cw);
 		int offset = getPayloadOffset(pkt);
 
 		if (!(pkt[3] & 0x10))
@@ -671,7 +641,10 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 			m_seen_ms[1] = acum;
 	}
 	if (given)
+	{
+		m_processed.fetch_add(given, std::memory_order_relaxed);
 		g_csa_counters.descrambled.fetch_add(given, std::memory_order_relaxed);
+	}
 	if (nulled)
 		g_csa_counters.nulled.fetch_add(nulled, std::memory_order_relaxed);
 	CSA_LOG("[eDVBCSAEngine] descramble done");

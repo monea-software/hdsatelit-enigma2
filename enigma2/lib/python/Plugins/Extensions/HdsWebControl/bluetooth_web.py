@@ -64,22 +64,23 @@ def rute(baza, resource):
 			from .traducere_pagini import traduce
 			return MC.sablon(traduce(PAGINA, TEXTE_PAGINA), P._STIL_COMUN, cfg).encode("utf-8")
 
-	return {b"bluetooth": Stare(), b"bluetooth-comanda": Comanda(), b"bluetooth-sunet": StareSunet(),
-		b"bluetooth-sunet-comanda": ComandaSunet()}, Pagina()
+	return {b"bluetooth": Stare(), b"bluetooth-command": Comanda(), b"bluetooth-audio": StareSunet(),
+		b"bluetooth-audio-command": ComandaSunet()}, Pagina()
 
 
 PAGINA = """<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Telecomandă Bluetooth</title>
 <style>__STIL_COMUN__ __STIL_PAGINI__</style></head><body><main>
 <h1>Telecomandă Bluetooth</h1><p>Pune telecomanda în modul de asociere, apoi apasă Caută.</p>
+<p>Vu+ BLE: ține AUDIO + MENU apăsate 5 secunde, apoi apasă Caută. TV POWER + OK configurează televizorul și volumul.</p>
 <button type="button" id="cauta">Caută</button><p id="mesaj" role="status"></p><div id="lista"></div>
 <section id="sunet" hidden><h2>Sunetul receptorului în cască Bluetooth</h2>
 <p><select id="casca" aria-label="Sunetul receptorului în cască Bluetooth"></select></p><p><label>Întârzierea sunetului în cască (ms) <input type="number" id="intarziere" min="-300" max="300" step="20" value="0"></label></p><p id="mesajSunet" role="status"></p></section>
-<p><a href="/dispozitive-intrare">Repetarea tastelor</a> <a href="/telecomenzi">Asocierea tastelor</a></p>
+<p><a href="/input-devices">Repetarea tastelor</a> <a href="/remotes">Asocierea tastelor</a></p>
 </main><script>__SCRIPT_COMUN__
 function comanda(actiune, id){
   var q = new URLSearchParams(); q.set("actiune", actiune); if(id){q.set("id", id);}
-  return cerere("/api/bluetooth-comanda", "POST", q).then(function(d){
+  return cerere("/api/bluetooth-command", "POST", q).then(function(d){
     if(!d.result){$("mesaj").textContent = d.message || "";} citeste();
   }).catch(nimicNuRaspunde);
 }
@@ -105,7 +106,7 @@ function citeste(){
 var ceasSunet = null, alegeSunet = false;
 function citesteSunet(){
   if(ceasSunet){clearTimeout(ceasSunet); ceasSunet = null;}
-  cerere("/api/bluetooth-sunet").then(function(s){
+  cerere("/api/bluetooth-audio").then(function(s){
     if(!s.result || !s.poate){return;}
     $("sunet").hidden = false; $("mesajSunet").textContent = s.message || "";
     var sel = $("casca");
@@ -129,24 +130,25 @@ $("casca").addEventListener("focus", function(){alegeSunet = true;});
 $("casca").addEventListener("blur", function(){alegeSunet = false;});
 $("casca").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("adresa", this.value); alegeSunet = false;
-  cerere("/api/bluetooth-sunet-comanda", "POST", q).then(function(d){
+  cerere("/api/bluetooth-audio-command", "POST", q).then(function(d){
     if(!d.result){$("mesajSunet").textContent = d.message || "";} citesteSunet();
   }).catch(nimicNuRaspunde);
 });
 $("intarziere").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("actiune", "intarziere"); q.set("intarziere", this.value);
-  cerere("/api/bluetooth-sunet-comanda", "POST", q).then(citesteSunet).catch(nimicNuRaspunde);
+  cerere("/api/bluetooth-audio-command", "POST", q).then(citesteSunet).catch(nimicNuRaspunde);
 });
 $("cauta").addEventListener("click", function(){comanda("cauta");});
 comanda("citeste");
 function reciteSunet(){
-  cerere("/api/bluetooth-sunet-comanda", "POST", new URLSearchParams("actiune=citeste")).then(citesteSunet, citesteSunet);
+  cerere("/api/bluetooth-audio-command", "POST", new URLSearchParams("actiune=citeste")).then(citesteSunet, citesteSunet);
 }
 reciteSunet();
 </script></body></html>"""
 
 TEXTE_PAGINA = {
 	"html": (N_("Telecomandă Bluetooth"), N_("Pune telecomanda în modul de asociere, apoi apasă Caută."),
+		N_("Vu+ BLE: ține AUDIO + MENU apăsate 5 secunde, apoi apasă Caută. TV POWER + OK configurează televizorul și volumul."),
 		N_("Caută"), N_("Repetarea tastelor"), N_("Asocierea tastelor"),
 		N_("Sunetul receptorului în cască Bluetooth"), N_("Întârzierea sunetului în cască (ms)")),
 	"js": (N_("legătură Bluetooth activă"), N_("asociată"), N_("nouă"), N_("Nu")),

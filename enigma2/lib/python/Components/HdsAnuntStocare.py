@@ -17,7 +17,7 @@
 #   si formatarea);
 # - la scoatere: un anunt cu numele discului scos; daca pe el se salvau inregistrarile, o spune;
 # - in standby, la pornire si cu optiunea oprita (config.usage.hds_anunt_stocare, Da din fabrica) nu apare nimic pe ecran;
-#   ultimele anunturi raman pentru pagina web (/stocare, cardul „Ultimele discuri puse și scoase”);
+#   ultimele anunturi raman pentru pagina web (/storage, cardul „Ultimele discuri puse și scoase”);
 # - cat merge formatarea sau verificarea din meniul nostru (Components/HdsDiscuri) nu se anunta nimic: partitiile dispar si
 #   apar din nou fara ca omul sa fi atins discul;
 # - FAT32 la pauza emisiunii (Screens/InfoBarGenerics.startTimeshift -> pauzaPornita): inregistratorul pauzei nu trimite
@@ -513,7 +513,7 @@ def deschideDetalii(session, disc):
 
 
 def stareWeb():
-	"""Pentru /api/stocare (cardul „Ultimele discuri puse și scoase” din /stocare)."""
+	"""Pentru /api/storage (cardul „Ultimele discuri puse și scoase” din /storage)."""
 	return {"pornit": pornit(), "ultimele": [dict(x) for x in _ultimele]}
 
 

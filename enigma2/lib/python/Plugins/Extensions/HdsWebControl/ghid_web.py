@@ -15,11 +15,11 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/ghid?ref=&de_la=&cate=                 emisiunile de la `de_la` (implicit acum), cel mult 50, 7 zile
-#   GET  /api/ghid-emisiune?ref=&id=                 o emisiune, cu descrierile
-#   POST /api/ghid-temporizator?ref=&id=&fel=inregistrare|comutare|scoate
+#   GET  /api/guide?ref=&de_la=&cate=                 emisiunile de la `de_la` (implicit acum), cel mult 50, 7 zile
+#   GET  /api/guide-programme?ref=&id=                 o emisiune, cu descrierile
+#   POST /api/guide-timer?ref=&id=&fel=inregistrare|comutare|scoate
 #                                                    pune sau scoate temporizatorul; 409 la suprapunere, cu lista
-#   GET  /ghid[?ref=]                                pagina
+#   GET  /guide[?ref=]                                pagina
 # Fara `ref` se foloseste canalul de pe televizor. Pornirea canalului din pagina foloseste ruta existenta
 # POST /api/zap?sRef= (ZapResource din plugin.py).
 #
@@ -203,7 +203,7 @@ def _intreg(v, implicit):
 
 
 def lista(argumente_, C=None, nav=None, acum=None, E=None):
-	"""GET /api/ghid -> (cod, corp)."""
+	"""GET /api/guide -> (cod, corp)."""
 	C = _c(C)
 	E = _epg(E)
 	acum = int(time.time() if acum is None else acum)
@@ -290,7 +290,7 @@ def _scurta(C, ev):
 
 
 def emisiune(argumente_, C=None, nav=None, E=None):
-	"""GET /api/ghid-emisiune -> (cod, corp)."""
+	"""GET /api/guide-programme -> (cod, corp)."""
 	C = _c(C)
 	E = _epg(E)
 	ref = argumente_.get("ref") or _ref_acum(nav)[0]
@@ -350,7 +350,7 @@ def _anunta(C, text):
 
 def _locInregistrarii():
 	"""Unde se va salva o inregistrare tocmai programata (Components/HdsInregistrariProgramate.textLocProgramare: aceeasi
-	logica si aceleasi texte ca ecranul „Locul înregistrărilor” si pagina /stocare), sau „” fara el."""
+	logica si aceleasi texte ca ecranul „Locul înregistrărilor” si pagina /storage), sau „” fara el."""
 	try:
 		from Components import HdsInregistrariProgramate
 		return HdsInregistrariProgramate.textLocProgramare()
@@ -359,7 +359,7 @@ def _locInregistrarii():
 
 
 def temporizator(argumente_, C=None, T=None, nav=None, rt=None, fabrica=None):
-	"""POST /api/ghid-temporizator -> (cod, corp). Nu deschide nimic pe televizor."""
+	"""POST /api/guide-timer -> (cod, corp). Nu deschide nimic pe televizor."""
 	C = _c(C)
 	T = _tm(T)
 	ref = argumente_.get("ref") or _ref_acum(nav)[0]
@@ -404,7 +404,7 @@ def temporizator(argumente_, C=None, T=None, nav=None, rt=None, fabrica=None):
 
 # ---------------------------------------------------------------- ghidul grafic (grila canale x ore, RW2 26.11.2026)
 # Perechea ecranului Screens/HdsGhidGrafic.py, cu aceeasi logica (Components/HdsGhidGrila.py): un singur apel la cache
-# pentru canalele cerute si fereastra de ore. GET /api/ghid-grila?buchet=&de_la=&ore=&de=&cate=
+# pentru canalele cerute si fereastra de ore. GET /api/guide-grid?buchet=&de_la=&ore=&de=&cate=
 #   buchet: referinta buchetului (implicit cel din lista de pe televizor, altfel primul); de_la: inceputul ferestrei
 #   (aliniat la jumatate de ora, nu inainte de acum); ore: 1-6 (implicit 3); de, cate: randurile (cel mult 40 odata).
 GRILA_MAX_CANALE = 40
@@ -500,7 +500,7 @@ def _cache_epg(C):
 
 
 def grila(argumente_, C=None, S=None, epg=None, acum=None, E=None, GL=None):
-	"""GET /api/ghid-grila -> (cod, corp)."""
+	"""GET /api/guide-grid -> (cod, corp)."""
 	C = _c(C)
 	E = _epg(E)
 	S = _sursa(S)
@@ -604,14 +604,14 @@ def rute(baza, resource, C=None, T=None, nav=None):
 		lucru = staticmethod(grila)
 
 	class PaginaResource(resource.Resource):
-		"""GET /ghid: pagina „Ghidul canalului”."""
+		"""GET /guide: pagina „Ghidul canalului”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	class PaginaGraficResource(resource.Resource):
-		"""GET /ghid-grafic: pagina 'Ghid grafic' (grila canale x ore)."""
+		"""GET /graphical-guide: pagina 'Ghid grafic' (grila canale x ore)."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -620,10 +620,10 @@ def rute(baza, resource, C=None, T=None, nav=None):
 	global PAGINA_GRAFIC_RESURSA
 	PAGINA_GRAFIC_RESURSA = PaginaGraficResource()
 	api = {
-		b"ghid": GhidResource(),
-		b"ghid-emisiune": EmisiuneResource(),
-		b"ghid-temporizator": TemporizatorResource(),
-		b"ghid-grila": GrilaResource(),
+		b"guide": GhidResource(),
+		b"guide-programme": EmisiuneResource(),
+		b"guide-timer": TemporizatorResource(),
+		b"guide-grid": GrilaResource(),
 	}
 	return api, PaginaResource()
 
@@ -632,7 +632,7 @@ PAGINA_GRAFIC_RESURSA = None
 
 
 def pagina(request, grafic=False):
-	"""Aceeasi poarta ca /limbi si /paznic."""
+	"""Aceeasi poarta ca /languages si /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -651,7 +651,31 @@ def pagina(request, grafic=False):
 
 def pagina_text(stil, config_pagina, grafic=False):
 	text = _traducePagina(PAGINA_GRAFIC) if grafic else _traducePagina(PAGINA)
+	try:
+		from Components import HdsPostere as P
+		activ = P.activ()
+	except ImportError:
+		activ = False
+	text = text.replace("</script>", POSTER_JS.replace("__POSTER_ACTIV__", "true" if activ else "false") + "</script>")
 	return text.replace("__STIL_COMUN__", stil).replace("__CONFIG__", config_pagina)
+
+
+POSTER_JS = """
+var HDS_POSTER_ID = 0;
+function hdsPoster(e, incercare){
+  var id = ++HDS_POSTER_ID, vechi = document.getElementById("hdsPoster");
+  if(vechi){ vechi.remove(); }
+  if(!__POSTER_ACTIV__ || !e){ return; }
+  cerere("/api/poster?" + q({titlu:e.titlu_original || e.titlu, scurta:e.scurta_original || e.scurta || "", lunga:e.lunga_original || e.lunga || ""})).then(function(d){
+    if(id === HDS_POSTER_ID && d.in_lucru && (incercare || 0) < 12){ setTimeout(function(){ if(id === HDS_POSTER_ID){ hdsPoster(e, (incercare || 0) + 1); } }, 800); return; }
+    if(id !== HDS_POSTER_ID || !d.result || !/^[0-9a-f]{24}\\.jpg$/.test(d.afis || "")){ return; }
+    var f = document.createElement("figure"); f.id = "hdsPoster"; f.style.cssText = "float:right;width:140px;max-width:35%;margin:0 0 12px 16px";
+    var img = document.createElement("img"); img.src = "/api/about-movie-display?f=" + encodeURIComponent(d.afis); img.alt = e.titlu; img.style.width = "100%";
+    var c = document.createElement("figcaption"); c.textContent = d.surse || ""; c.style.fontSize = ".8rem";
+    f.appendChild(img); f.appendChild(c); $("detalii").prepend(f);
+  }).catch(function(){});
+}
+"""
 
 
 PAGINA = """<!DOCTYPE html>
@@ -721,7 +745,7 @@ PAGINA = """<!DOCTYPE html>
   </section>
 </div>
 <p class="slab">Pe televizor: apasă OK de două ori pe un canal; prima pagină a barei este ghidul canalului.</p>
-<p class="slab"><a href="/ghid-grafic">Ghid grafic: toate canalele buchetului, pe ore</a></p>
+<p class="slab"><a href="/graphical-guide">Ghid grafic: toate canalele buchetului, pe ore</a></p>
 </main>
 <script>
 var CFG = __CONFIG__;
@@ -814,7 +838,7 @@ function ceraDinNouLista(){
   INCERCARI_LISTA++;
   setTimeout(function(){
     if(!DATE){ return; }
-    cerere("/api/ghid?" + q({ref: DATE.ref, cate: Math.min(50, Math.max(EMISIUNI.length, 1))})).then(function(d){
+    cerere("/api/guide?" + q({ref: DATE.ref, cate: Math.min(50, Math.max(EMISIUNI.length, 1))})).then(function(d){
       if(!d.result){ return; }
       var noi = {}; d.emisiuni.forEach(function(e){ noi[e.id] = e; });
       EMISIUNI.forEach(function(e){ var n = noi[e.id]; if(n){ e.titlu = n.titlu; e.titlu_original = n.titlu_original; } });
@@ -824,6 +848,7 @@ function ceraDinNouLista(){
   }, ASTEAPTA_MS);
 }
 function alege(e, dinNou){
+  hdsPoster(null);
   if(!dinNou){
     INCERCARI_EMISIUNE = 0; DETALII = null;
     DESCRIERE_TEXT = ""; opresteDescriere();
@@ -834,9 +859,9 @@ function alege(e, dinNou){
   $("cand").textContent = e.acum ? "Acum" : (e.zi + " " + e.ora);
   if(!dinNou){ $("titlu").textContent = text(e, "titlu"); $("linie").textContent = ""; $("scurta").textContent = ""; $("lunga").textContent = ""; }
   butoane(e.temporizator);
-  cerere("/api/ghid-emisiune?" + q({ref: DATE.ref, id: e.id})).then(function(d){
+  cerere("/api/guide-programme?" + q({ref: DATE.ref, id: e.id})).then(function(d){
     if(!d.result || !ALES || ALES.id !== e.id){ return; }
-    DETALII = d.emisiune; puneDetalii();
+    DETALII = d.emisiune; puneDetalii(); hdsPoster(d.emisiune);
     butoane(d.emisiune.temporizator);
     if(d.in_lucru && INCERCARI_EMISIUNE < MAX_INCERCARI){
       INCERCARI_EMISIUNE++;
@@ -851,7 +876,7 @@ function butoane(fel){
 function citeste(maiDeparte){
   var p = {ref: REF, cate: 30};
   if(maiDeparte && URMATORUL){ p.de_la = URMATORUL; }
-  return cerere("/api/ghid?" + q(p)).then(function(d){
+  return cerere("/api/guide?" + q(p)).then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi ghidul."; return; }
     DATE = d; REF = REF || d.ref; URMATORUL = d.urmatorul || 0;
     $("canal").textContent = d.nume ? ("Ghidul canalului: " + d.nume) : "Ghidul canalului";
@@ -867,7 +892,7 @@ function trimite(fel){
   if(!ALES){ return; }
   if(fel === "scoate" && !confirm("Scoți temporizatorul pentru „" + ALES.titlu + "”?")){ return; }
   mesaj("Se trimite...");
-  cerere("/api/ghid-temporizator", "POST", q({ref: DATE.ref, id: ALES.id, fel: fel})).then(function(d){
+  cerere("/api/guide-timer", "POST", q({ref: DATE.ref, id: ALES.id, fel: fel})).then(function(d){
     var t = d.message || "";
     if(d.suprapuse && d.suprapuse.length){ t += " " + d.suprapuse.map(function(s){ return s.nume; }).join(", "); }
     mesaj(t, !d.result);
@@ -991,7 +1016,7 @@ PAGINA_GRAFIC = """<!DOCTYPE html>
   <p class="mesaj" id="mesaj"></p>
 </section>
 <p class="slab">Pe televizor: tasta EPG, apoi MENU, Ghid grafic; sau setarea Ghidul TV ca grilă.</p>
-<p class="slab"><a href="/ghid">Ghidul canalului de pe televizor</a></p>
+<p class="slab"><a href="/guide">Ghidul canalului de pe televizor</a></p>
 </main>
 <script>
 var CFG = __CONFIG__;
@@ -1052,7 +1077,7 @@ function deseneaza(){
 function citeste(maiMulte){
   var p = {buchet: STARE.buchet, de_la: STARE.de_la || "", ore: STARE.ore, de: maiMulte ? STARE.canale.length : 0, cate: 20};
   var nr = ++CERERE;
-  return cerere("/api/ghid-grila?" + q(p)).then(function(d){
+  return cerere("/api/guide-grid?" + q(p)).then(function(d){
     if(nr !== CERERE){ return; }
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi ghidul."; return; }
     STARE.date = d; STARE.buchet = d.buchet; STARE.de_la = d.t0; STARE.total = d.total;
@@ -1071,13 +1096,15 @@ function butoane(fel){
   $("scoate").classList.toggle("ascuns", !fel);
 }
 function alege(ch, e){
+  hdsPoster(null);
   STARE.ales = {ch: ch, e: e}; deseneaza(); mesaj("");
   $("detalii").classList.remove("ascuns");
   $("titlu").textContent = ch.nume + ": " + e.titlu; $("orele").textContent = e.ora; $("descriere").textContent = "";
   butoane(e.temporizator);
-  cerere("/api/ghid-emisiune?" + q({ref: ch.ref, id: e.id})).then(function(d){
+  cerere("/api/guide-programme?" + q({ref: ch.ref, id: e.id})).then(function(d){
     if(!d.result || !STARE.ales || STARE.ales.e.id !== e.id){ return; }
     $("orele").textContent = d.emisiune.linie;
+    hdsPoster(d.emisiune);
     $("descriere").textContent = [d.emisiune.scurta, d.emisiune.lunga].filter(function(t){ return t; }).join("\\n");
     butoane(d.emisiune.temporizator);
   });
@@ -1085,7 +1112,7 @@ function alege(ch, e){
 function trimite(fel){
   var a = STARE.ales; if(!a){ return; }
   mesaj("Se trimite...");
-  cerere("/api/ghid-temporizator", "POST", q({ref: a.ch.ref, id: a.e.id, fel: fel})).then(function(d){
+  cerere("/api/guide-timer", "POST", q({ref: a.ch.ref, id: a.e.id, fel: fel})).then(function(d){
     var t = d.message || "";
     if(d.suprapuse && d.suprapuse.length){ t += " " + d.suprapuse.map(function(s){ return s.nume; }).join(", "); }
     citeste(false).then(function(){ mesaj(t, !d.result); });
@@ -1136,7 +1163,7 @@ TEXTE_PAGINA = {
 		N_("Mai departe"),
 		N_("Pe televizor: apasă OK de două ori pe un canal; prima pagină a barei este ghidul canalului."),
 
-		# ghidul grafic (/ghid-grafic, RW2)
+		# ghidul grafic (/graphical-guide, RW2)
 		N_("Ghid grafic: toate canalele buchetului, pe ore"),
 		N_("Ghid grafic"),
 		N_("Buchetul"),

@@ -63,6 +63,31 @@ curata() {
 # Cauza resetului nu se pune: nucleul placilor noastre nu o da (SF8008 si V20, nucleul 4.4.35: watchdog0 al lui
 # sp805-wdt fara bootstatus, fara pstore; vazut pe receptor 15.11.2026). Ora randului e cea salvata la oprire
 # (S01fake-hwclock), ca in antetul lui messages.cadere; ceasul din retea vine dupa. Totul tine cateva citiri de cozi.
+copia_urme_oprire() {
+	# Copia este facuta inainte ca paznicul noii porniri sa scrie alta mostra.
+	if [ -s "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}" ] || [ -d "${HDS_JURNAL_PSTORE:-/sys/fs/pstore}" ]; then
+		f="$D/hds-blocaj-$(date '+%Y%m%d-%H%M%S')-inainte-oprire.txt"
+		{
+			echo '== ultima mostra persistenta de dinainte de oprirea necurata (interval cerut 60 s; verifica uptime si boot)'
+			if [ -s "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}" ]; then
+				head -c 16384 "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}" || return 1
+			else
+				echo 'mostra de dinainte lipseste'
+			fi
+			echo '== bootstatus al watchdogului, valoare bruta; lipsa nu exclude resetul'
+			cat "${HDS_JURNAL_BOOTSTATUS:-/sys/class/watchdog/watchdog0/bootstatus}" 2>/dev/null || true
+			n=0
+			for p in "${HDS_JURNAL_PSTORE:-/sys/fs/pstore}"/dmesg-* "${HDS_JURNAL_PSTORE:-/sys/fs/pstore}"/console-*; do
+				[ -f "$p" ] || continue
+				n=$((n + 1))
+				[ "$n" -le 4 ] || break
+				echo "== pstore ${p##*/}"
+				head -c 8192 "$p"
+			done
+		} > "$f.nou" 2>/dev/null && mv -f "$f.nou" "$f"
+	fi
+}
+
 rand_oprire_brusca() {
 	m=$(tail -c 65536 "$D/messages" 2>/dev/null | tr -d '\000-\010\013-\037\177' |
 		awk '/^[A-Z][a-z][a-z] [ 0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] / { r = $0 } END { print r }' | curata)
@@ -139,9 +164,13 @@ start)
 	fi
 	if [ -e "$SEMN" ]; then
 		rm -f "$SEMN"
+		rm -f "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}"
 		exit 0
 	fi
-	if [ "$prima" = 0 ] && { [ -s "$D/messages" ] || [ -s "$D/messages.0" ]; }; then
+	if [ "$prima" = 0 ] && { [ -s "$D/messages" ] || [ -s "$D/messages.0" ] || [ -s "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}" ]; }; then
+		if copia_urme_oprire; then
+			rm -f "${HDS_JURNAL_URMA:-$D/.hds-inainte-oprire}"
+		fi
 		[ -f "$CADERE" ] && mv -f "$CADERE" "$CADERE.1"
 		{
 			echo "== copia jurnalului de dinainte de o oprire necurata (semnul opririi curate lipsea)"

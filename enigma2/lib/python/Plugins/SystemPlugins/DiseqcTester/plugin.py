@@ -114,12 +114,16 @@ class ResultParser:
 			text += self.getTextualResultForIndex(self.index)
 		elif self.type == self.TYPE_BYORBPOS:
 			for index in list(self.results.keys()):
+				if index is None:
+					continue
 				if index[2] == self.orbpos:
 					text += self.getTextualResultForIndex(index)
 					text += "\n-----------------------------------------------------\n"
 		elif self.type == self.TYPE_ALL:
 			orderedResults = {}
 			for index in list(self.results.keys()):
+				if index is None:
+					continue
 				orbpos = index[2]
 				orderedResults[orbpos] = orderedResults.get(orbpos, [])
 				orderedResults[orbpos].append(index)
@@ -491,6 +495,8 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 		self.resultsstatus[status].append(index)
 	
 	def finishedChecking(self):
+		if not self.running or self.currentlyTestedIndex is None:
+			return
 		print("finishedChecking")
 		TuneTest.finishedChecking(self)
 
@@ -529,6 +535,7 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 			self.run(checkPIDs = True)
 		else:
 			self.running = False
+			self.timer.stop()
 			self["progress_list"].setIndex(0)
 			print("results:", self.results)
 			print("resultsstatus:", self.resultsstatus)
@@ -570,12 +577,12 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 	def updateStatus(self):
 		# HDSatelit: dupa inchidere nu se mai acordeaza nimic (timerul sau raspunsul TSID/ONID puteau veni dupa close);
 		# Screen.doClose goleste __dict__, deci lipsa atributului inseamna tot inchis
-		if getattr(self, "inchis", True):
+		if getattr(self, "inchis", True) or not getattr(self, "running", False):
 			return
 		TuneTest.updateStatus(self)
 
 	def gotTsidOnid(self, tsid, onid):
-		if getattr(self, "inchis", True):
+		if getattr(self, "inchis", True) or not getattr(self, "running", False):
 			return
 		TuneTest.gotTsidOnid(self, tsid, onid)
 
@@ -602,7 +609,7 @@ class DiseqcTester(Screen, TuneTest, ResultParser):
 				print("[DiseqcTester] canalul de dinainte nu a pornit: %s" % eroare)
 
 	def stareWeb(self):
-		"""HDSatelit: starea probei pentru pagina web /proba-diseqc, din aceleasi date pe care le arata ecranul: lista
+		"""HDSatelit: starea probei pentru pagina web /diseqc-test, din aceleasi date pe care le arata ecranul: lista
 		planurilor cu starea lor, contoarele, cele doua bare de progres; numai citire."""
 		def bara(nume):
 			try:
@@ -767,7 +774,7 @@ class DiseqcTesterNimSelection(NimSelection):
 
 
 # ---------------------------------------------------------------- HDSatelit: comune ecranelor si paginii web
-# Pagina /proba-diseqc (Plugins/Extensions/HdsWebControl/diseqc_web.py) foloseste aceleasi alegeri, aceeasi lista de
+# Pagina /diseqc-test (Plugins/Extensions/HdsWebControl/diseqc_web.py) foloseste aceleasi alegeri, aceeasi lista de
 # tunere si acelasi ecran DiseqcTester, deschis pe televizor: proba merge la fel din telecomanda si din pagina.
 
 OPRIRE_ESUATE = "3"

@@ -199,6 +199,16 @@
       ]
     },
     {
+      "op": "imagine-vie",
+      "grup": "Probe",
+      "fel": "proba",
+      "text": "Observe video PTS for a few seconds and report pauses longer than 150 ms",
+      "args": [
+        {"nume": "secunde", "tipar": "^(?:[1-9]|10)$", "cerut": false},
+        {"nume": "dupa", "tipar": "^(?:[0-9]|10)$", "cerut": false}
+      ]
+    },
+    {
       "op": "zap",
       "grup": "Control",
       "fel": "control",

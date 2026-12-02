@@ -11,13 +11,13 @@
 # loc. Culorile noi se vad pe televizor dupa repornirea interfetei (butonul din pagina, ca la Salveaza pe televizor).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/culori-skin                                         rolurile, culorile, paleta
-#   POST /api/culori-skin-seteaza?rol=<rol>&culoare=%23RRGGBB[&alfa=0..90]   culoarea unui rol, salvata
-#   POST /api/culori-skin-seteaza?rol=fundal&culoare=%23RRGGBB    "Fundalul tuturor ecranelor": acelasi RGB in
+#   GET  /api/colours-skin                                         rolurile, culorile, paleta
+#   POST /api/colours-skin-set?rol=<rol>&culoare=%23RRGGBB[&alfa=0..90]   culoarea unui rol, salvata
+#   POST /api/colours-skin-set?rol=fundal&culoare=%23RRGGBB    "Fundalul tuturor ecranelor": acelasi RGB in
 #        hdsPanel, hdsPanelSolid si hdsPanelDialog, fiecare cu transparenta lui (ca randul de pe televizor)
-#   POST /api/culori-skin-paleta?rol=<rol>|fundal|toate           inapoi la culoarea din paleta
-#   POST /api/culori-skin-reporneste                              reporneste interfata (TryQuitMainloop 3)
-#   GET  /culori-skin                                             pagina
+#   POST /api/colours-skin-palette?rol=<rol>|fundal|toate           inapoi la culoarea din paleta
+#   POST /api/colours-skin-restart                              reporneste interfata (TryQuitMainloop 3)
+#   GET  /colours-skin                                             pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (un fisier mic de setari si primii 64 KB din skin.xml).
 # Fara pluginul skinului (alt skin, pachetul lipsa), pagina spune asta si nu scrie nimic.
@@ -46,6 +46,14 @@ def _module(P=None, G=None, T=None):
 	return P, G, (T or (lambda cheie: cheie))
 
 
+def _aspectComplet():
+	try:
+		from Components.HdsAspectPreviz import stare
+		return stare()
+	except ImportError:
+		return None
+
+
 # "Fundalul tuturor ecranelor": aceleasi trei roluri ca paleta.FUNDAL din pluginul skinului (scrise si aici, ca pagina sa
 # mearga si cu un plugin mai vechi, care nu are randul)
 FUNDAL = ("hdsPanel", "hdsPanelSolid", "hdsPanelDialog")
@@ -67,7 +75,7 @@ def _baza(P, c, palete):
 
 
 def stare(P=None, G=None, T=None, conf=None, skin_xml=None):
-	"""GET /api/culori-skin."""
+	"""GET /api/colours-skin."""
 	try:
 		P, G, T = _module(P, G, T)
 	except ImportError:
@@ -84,8 +92,33 @@ def stare(P=None, G=None, T=None, conf=None, skin_xml=None):
 			"alfa": G.procent_din_alfa((v >> 24) & 255) if G.are_alfa(rol) else 0, "are_alfa": G.are_alfa(rol),
 			"modificat": rol in c["roluri"], "paleta": P.hexa(baza[rol])})
 	return {"result": True, "paleta": c["paleta"], "roluri": roluri, "alfe": list(G.ALFE), "fundal": _fundal(P, G, c, pal),
+		"aspect_complet": _aspectComplet(),
+		"proprii": getattr(P, "citeste_proprii", lambda: {})(),
 		"banda": [G.hex6(x).lower() for x in G.banda("", c, pal, pal.get("hdsBrand", 0))],
 		"previzualizare": dict((r, G.hex6(pal[r]).lower()) for r in G.ROLURI_BANDA + ("hdsPanel", "hdsSelText", "hdsDisabled") if r in pal)}
+
+
+def proprie(argumente, P=None, G=None, T=None, conf=None, skin_xml=None):
+	"""Aceeasi colectie de sapte culori ca editorul de pe receptor."""
+	try:
+		P, G, T = _module(P, G, T)
+		if not hasattr(P, "salveaza_proprie"):
+			return {"result": False, "message": _t("Actualizează skinul HDSatelit.")}
+		pid = argumente.get("pid", "")
+		if not pid:
+			pid = P.salveaza_proprie(argumente.get("nume", ""), dict((r, argumente.get(r, "")) for r in P.ROLURI_PROPRII))
+		elif pid not in P.citeste_proprii():
+			raise ValueError("Paleta nu mai există.")
+		c = P.citeste_conf(conf)
+		c["paleta"] = pid
+		for r in P.ROLURI_PROPRII:
+			c["roluri"].pop(r, None)
+		_salveaza(P, c, conf, skin_xml)
+		d = stare(P, G, T, conf, skin_xml)
+		d["message"] = _t("Paleta a fost salvată. Culorile apar după repornirea interfeței.")
+		return d
+	except (ValueError, IOError, OSError) as e:
+		return {"result": False, "message": _t(str(e))}
 
 
 def _salveaza(P, c, conf=None, skin_xml=None):
@@ -97,7 +130,7 @@ def _salveaza(P, c, conf=None, skin_xml=None):
 
 
 def seteaza(argumente, P=None, G=None, T=None, conf=None, skin_xml=None):
-	"""POST /api/culori-skin-seteaza."""
+	"""POST /api/colours-skin-set."""
 	try:
 		P, G, T = _module(P, G, T)
 	except ImportError:
@@ -152,7 +185,7 @@ def seteaza(argumente, P=None, G=None, T=None, conf=None, skin_xml=None):
 
 
 def din_paleta(argumente, P=None, G=None, T=None, conf=None, skin_xml=None):
-	"""POST /api/culori-skin-paleta?rol=<rol>|toate."""
+	"""POST /api/colours-skin-palette?rol=<rol>|toate."""
 	try:
 		P, G, T = _module(P, G, T)
 	except ImportError:
@@ -190,7 +223,8 @@ def argumente(request):
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
 			cheie = cheie.decode("utf-8", "replace")
-		if cheie not in ("rol", "culoare", "alfa"):
+		if cheie not in ("rol", "culoare", "alfa", "nume", "pid",
+				"hdsPanelSolid", "hdsText", "hdsBrand", "hdsBrandLight", "hdsAmber", "hdsGood", "hdsBad"):
 			continue
 		v = (valori or [b""])[0]
 		if isinstance(v, bytes):
@@ -237,13 +271,14 @@ def rute(baza, resource):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return ({b"culori-skin": StareResource(), b"culori-skin-seteaza": _scrie(seteaza),
-		b"culori-skin-paleta": _scrie(din_paleta), b"culori-skin-reporneste": _scrie(lambda a: reporneste(_sesiune()))},
-		{b"culori-skin": PaginaResource()})
+	return ({b"colours-skin": StareResource(), b"colours-skin-set": _scrie(seteaza),
+		b"colours-skin-custom": _scrie(proprie),
+		b"colours-skin-palette": _scrie(din_paleta), b"colours-skin-restart": _scrie(lambda a: reporneste(_sesiune()))},
+		{b"colours-skin": PaginaResource()})
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic: numai din casa, cu browserul asociat sau ?token=."""
+	"""Aceeasi poarta ca /watchdog: numai din casa, cu browserul asociat sau ?token=."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -286,13 +321,16 @@ PAGINA = """<!DOCTYPE html>
   .sus{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start;}
   .card{background:var(--panou);border:1px solid var(--bordura);border-radius:10px;padding:14px;margin:0 0 12px;}
   .prev{border-radius:8px;padding:12px;font-size:.95rem;}
+  #aspect-complet{position:relative;aspect-ratio:16/9;overflow:hidden;margin-top:12px;}
+  #aspect-complet div{position:absolute;box-sizing:border-box;overflow:hidden;white-space:nowrap;display:flex;align-items:center;}
   .prev .cap{display:flex;justify-content:space-between;font-weight:700;font-size:1.15rem;}
   .prev .sina{height:8px;border-radius:4px;margin:8px 0;display:flex;overflow:hidden;}
   .prev .ales{padding:6px 10px;border-radius:4px;margin:8px 0;}
   .prev .taste{display:flex;gap:10px;font-size:.8rem;margin-top:8px;}
   .prev .taste span{display:flex;align-items:center;gap:5px;}
   .prev .taste i{display:inline-block;width:5px;height:16px;border-radius:2px;}
-  .rand{display:grid;grid-template-columns:minmax(0,1fr) 52px 84px auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--bordura);}
+  .rand{display:grid;grid-template-columns:minmax(0,1fr) 52px 84px auto auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--bordura);}
+  .rand:focus-within,.rand.selected-role{outline:3px solid #f5b83d;outline-offset:2px;}
   .rand:last-child{border-bottom:0;}
   .rand .nume{font-size:.92rem;}
   .rand .nume small{display:block;color:var(--text-slab);font-size:.75rem;}
@@ -316,7 +354,9 @@ PAGINA = """<!DOCTYPE html>
 <div id="continut" class="ascuns">
   <div class="sus">
     <section class="card">
-      <div class="prev" id="prev">
+      <p id="selected-role"></p>
+      <label><input type="checkbox" id="aspect-complet-activ"> <span>Previzualizare completă cu chenar roșu</span>: <span>Da</span> / <span>Nu</span></label>
+      <div id="aspect-complet" hidden></div><div class="prev" id="prev">
         <div class="cap"><span id="pv_canal">101  Canal</span><span id="pv_ora">20:15</span></div>
         <div id="pv_acum">Știrile de seară</div>
         <div class="sina" id="pv_sina"><span id="pv_bun" style="width:55%"></span><span id="pv_slab" style="width:20%"></span><span id="pv_rau" style="width:10%"></span></div>
@@ -335,6 +375,14 @@ PAGINA = """<!DOCTYPE html>
     </section>
   </div>
   <section class="card" id="roluri"></section>
+  <section class="card">
+    <h2>Paletă proprie</h2>
+    <label>Numele paletei <input id="proprie-nume" maxlength="48"></label>
+    <div id="proprie-culori"></div>
+    <div class="butoane"><button id="proprie-salveaza" type="button">Salvează paleta</button></div>
+    <label>Palete proprii <select id="proprie-lista"></select></label>
+    <button id="proprie-alege" type="button">Alege</button>
+  </section>
   <p class="nota">Aceleași culori sunt pe televizor, în __DRUM_MENIU__ › Culori pe roluri, unde le alegi pe o grilă. Paleta, opacitatea panourilor și pagina tehnică se aleg tot acolo.</p>
 </div>
 </main>
@@ -359,8 +407,53 @@ function cerere(cale, metoda, date){
   });
 }
 function mesaj(text, eroare){ var m = $("mesaj"); m.textContent = text || ""; m.classList.toggle("eroare", !!eroare); }
+var PROPRII_ROLURI = ["hdsPanelSolid","hdsText","hdsBrand","hdsBrandLight","hdsAmber","hdsGood","hdsBad"];
+function proprii(s){
+  var lista = $("proprie-lista"); lista.replaceChildren();
+  Object.keys(s.proprii || {}).forEach(function(pid){ var o = document.createElement("option"); o.value=pid; o.textContent=s.proprii[pid].nume; lista.appendChild(o); });
+  var loc = $("proprie-culori"); loc.replaceChildren();
+  PROPRII_ROLURI.forEach(function(rol){
+    var r=(s.roluri || []).find(function(x){return x.rol===rol;});
+    var l=document.createElement("label"); l.textContent=r ? r.nume : rol;
+    var i=document.createElement("input"); i.type="color"; i.id="proprie-"+rol; i.value=r ? r.rgb : "#000000";
+    l.appendChild(i); loc.appendChild(l);
+  });
+}
+$("proprie-salveaza").addEventListener("click", function(){
+  var q=new URLSearchParams(); q.set("nume", $("proprie-nume").value);
+  PROPRII_ROLURI.forEach(function(r){q.set(r,$("proprie-"+r).value);});
+  trimite("/api/colours-skin-custom",q);
+});
+$("proprie-alege").addEventListener("click", function(){
+  var q=new URLSearchParams(); q.set("pid",$("proprie-lista").value);
+  if(q.get("pid")){trimite("/api/colours-skin-custom",q);}
+});
+var ROL_ALES = "";
 function c(rol){ var i = $("c_" + rol); return i ? i.value : ((STARE.previzualizare || {})[rol] || "#888888"); }
+function aspectComplet(){
+  var host = $("aspect-complet"), activ = $("aspect-complet-activ").checked;
+  $("aspect-complet-activ").disabled = !STARE.aspect_complet;
+  host.hidden = !activ; $("prev").hidden = activ;
+  host.textContent = "";
+  if(!activ || !STARE.aspect_complet){ return; }
+  var model = STARE.aspect_complet;
+  model.elemente.forEach(function(e){
+    var n = document.createElement("div"); n.textContent = e.text;
+    n.style.left = (100*e.x/model.latime)+"%"; n.style.top = (100*e.y/model.inaltime)+"%";
+    n.style.width = (100*e.w/model.latime)+"%"; n.style.height = (100*e.h/model.inaltime)+"%";
+    n.style.fontSize = (e.font*host.clientWidth/model.latime)+"px";
+    n.style.justifyContent = e.aliniere === "center" ? "center" : "flex-start";
+    n.style.background = c(e.fund); n.style.color = c(e.culoare);
+    if(ROL_ALES === e.fund || ROL_ALES === e.culoare || ROL_ALES === "fundal" && ["hdsPanel","hdsPanelSolid","hdsPanelDialog"].indexOf(e.fund)>=0){
+      n.style.outline = "2px solid #ff3030"; n.style.outlineOffset = "-2px";
+    }
+    host.appendChild(n);
+  });
+}
+$("aspect-complet-activ").addEventListener("change", aspectComplet);
+window.addEventListener("resize", aspectComplet);
 function previzualizare(){
+  aspectComplet();
   var p = $("prev");
   p.style.background = c("hdsPanelSolid"); p.style.color = c("hdsText");
   $("pv_ora").style.color = c("hdsAmber"); $("pv_acum").style.color = c("hdsText2");
@@ -386,11 +479,15 @@ function randFundal(s, f){
   var a = document.createElement("span");
   var b = document.createElement("button"); b.type = "button"; b.textContent = "Din paletă"; b.disabled = !f.modificat;
   i.addEventListener("input", function(){ f.roluri.forEach(function(r){ var x = $("c_" + r); if(x){ x.value = i.value; } }); previzualizare(); });
-  i.addEventListener("change", function(){ var q = new URLSearchParams(); q.set("rol", f.rol); q.set("culoare", i.value); trimite("/api/culori-skin-seteaza", q); });
-  b.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("rol", f.rol); trimite("/api/culori-skin-paleta", q); });
-  rd.appendChild(n); rd.appendChild(i); rd.appendChild(a); rd.appendChild(b); s.appendChild(rd);
+  i.addEventListener("change", function(){ var q = new URLSearchParams(); q.set("rol", f.rol); q.set("culoare", i.value); trimite("/api/colours-skin-set", q); });
+  b.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("rol", f.rol); trimite("/api/colours-skin-palette", q); });
+  var pv = document.createElement("button"); pv.type = "button"; pv.textContent = "Preview";
+  i.addEventListener("focus", function(){ ROL_ALES = "fundal"; $("selected-role").textContent = f.nume; aspectComplet(); });
+  pv.addEventListener("click", function(){ $("selected-role").textContent = f.nume; previzualizare(); $("prev").scrollIntoView({block:"center",behavior:"smooth"}); });
+  rd.appendChild(n); rd.appendChild(i); rd.appendChild(a); rd.appendChild(b); rd.appendChild(pv); s.appendChild(rd);
 }
 function arata(d){
+  proprii(d);
   STARE = d;
   var s = $("roluri"); s.textContent = "";
   if(d.fundal){ randFundal(s, d.fundal); }
@@ -406,25 +503,29 @@ function arata(d){
     }
     else { a.style.visibility = "hidden"; }
     var b = document.createElement("button"); b.type = "button"; b.textContent = "Din paletă"; b.disabled = !r.modificat;
-    function salveaza(){ var q = new URLSearchParams(); q.set("rol", r.rol); q.set("culoare", i.value); if(r.are_alfa){ q.set("alfa", a.value); } trimite("/api/culori-skin-seteaza", q); }
+    function salveaza(){ var q = new URLSearchParams(); q.set("rol", r.rol); q.set("culoare", i.value); if(r.are_alfa){ q.set("alfa", a.value); } trimite("/api/colours-skin-set", q); }
     i.addEventListener("input", previzualizare);
     i.addEventListener("change", salveaza);
     a.addEventListener("change", salveaza);
-    b.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("rol", r.rol); trimite("/api/culori-skin-paleta", q); });
-    rd.appendChild(n); rd.appendChild(i); rd.appendChild(a); rd.appendChild(b); s.appendChild(rd);
+    b.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("rol", r.rol); trimite("/api/colours-skin-palette", q); });
+    var pv = document.createElement("button"); pv.type = "button"; pv.textContent = "Preview";
+    function selected(){ ROL_ALES = r.rol; $("selected-role").textContent = r.nume; aspectComplet(); }
+    i.addEventListener("focus", selected); a.addEventListener("focus", selected);
+    pv.addEventListener("click", function(){ selected(); previzualizare(); document.querySelectorAll(".selected-role").forEach(function(x){ x.classList.remove("selected-role"); }); rd.classList.add("selected-role"); $("prev").scrollIntoView({block:"center",behavior:"smooth"}); });
+    rd.appendChild(n); rd.appendChild(i); rd.appendChild(a); rd.appendChild(b); rd.appendChild(pv); s.appendChild(rd);
   });
   previzualizare();
 }
 function citeste(){
-  return cerere("/api/culori-skin").then(function(d){
+  return cerere("/api/colours-skin").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi culorile."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
 }
-$("implicite").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("rol", "toate"); trimite("/api/culori-skin-paleta", q); });
+$("implicite").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("rol", "toate"); trimite("/api/colours-skin-palette", q); });
 $("reporneste").addEventListener("click", function(){
-  cerere("/api/culori-skin-reporneste", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); if(d.result){ setTimeout(function(){ location.reload(); }, 15000); } })
+  cerere("/api/colours-skin-restart", "POST", new URLSearchParams()).then(function(d){ mesaj(d.message, !d.result); if(d.result){ setTimeout(function(){ location.reload(); }, 15000); } })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
 citeste();
@@ -442,9 +543,24 @@ def N_(text):
 	return text
 
 
+# Erorile backendului comun sunt traduse la afisare prin _t(str(e)) in web
+# si _p(str(e)) in editorul TV. Marcajele pastreaza aceleasi mesaje in catalog.
+_ERORI_PALETA = (
+	N_("Numele paletei lipsește."),
+	N_("Numele paletei trebuie să aibă între 1 și 48 de caractere."),
+	N_("Paleta trebuie să aibă șapte culori."),
+	N_("Folosește culori în formatul #RRGGBB."),
+	N_("Sunt deja 32 de palete proprii. Folosește numele uneia existente."),
+	N_("Paleta nu mai există."),
+)
+
+
 TEXTE_PAGINA = {
 	"html": (
+		N_("Paletă proprie"), N_("Palete proprii"), N_("Numele paletei"), N_("Salvează paleta"), N_("Alege"),
 		N_("Culori pe roluri"),
+		N_("Previzualizare completă cu chenar roșu"), N_("Da"), N_("Nu"),
+		N_("Previzualizare completă cu chenar roșu"), N_("Da"), N_("Nu"),
 		N_("Se citesc culorile..."),
 		N_("101 Canal"),
 		N_("Știrile de seară"),
@@ -458,6 +574,7 @@ TEXTE_PAGINA = {
 			"grilă. Paleta, opacitatea panourilor și pagina tehnică se aleg tot acolo."),
 	),
 	"js": (
+		N_("Preview"),
 		N_("browser deconectat"),
 		N_("Receptorul a răspuns neașteptat (HTTP"),
 		N_("Se salvează..."),

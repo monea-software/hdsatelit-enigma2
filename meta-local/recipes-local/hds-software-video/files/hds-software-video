@@ -1,0 +1,23 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
+# SPDX-License-Identifier: GPL-2.0-only
+# Large reference frames belong to this child, not to the interface process.
+ulimit -v 1572864 || exit 1
+if [ -w /proc/self/oom_score_adj ]; then
+    printf '1000\n' > /proc/self/oom_score_adj
+fi
+umask 077
+for base in /media/hdd /media/usb /var/cache; do
+    [ -d "$base" ] && [ -w "$base" ] || continue
+    device=$(df -Pk "$base" | awk 'END {print $1}')
+    case "$device" in tmpfs|devtmpfs|none) continue ;; esac
+    available=$(df -Pk "$base" | awk 'END {print $4}')
+    [ "${available:-0}" -ge 2097152 ] 2>/dev/null || continue
+    cache="$base/.hds-video-cache"
+    if mkdir -p "$cache"; then
+        HDS_FFMPEG_FRAME_DIR=$cache
+        export HDS_FFMPEG_FRAME_DIR
+        break
+    fi
+done
+exec /usr/bin/ffmpeg "$@"

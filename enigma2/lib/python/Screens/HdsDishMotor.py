@@ -1106,15 +1106,26 @@ class HdsDishMotorEcran(HdsDishMotor):
 			titlu = "%s\n%s" % (titlu, _("Locul antenei: %s") % HdsLocul.textLoc())
 		# primul rand schimba locul antenei (acelasi pentru toate tunerele), restul sunt satelitii
 		lista.insert(0, (_("Schimbă locul antenei"), "loc"))
+		from Components.HdsMotorComenzi import unghiManualPermis
+		if unghiManualPermis():
+			lista.append((_("Manual motor angle"), "unghi"))
 		self.session.openWithCallback(self._satelitAles, HdsMotorAlegere, title=titlu, list=lista, keys=[],
 			selection=ales + 1 if sateliti else 0)
 
 	def _satelitAles(self, rezultat):
+		if rezultat and rezultat[1] == "unghi":
+			self.session.openWithCallback(self._unghiScris, HdsMotorNumar,
+				title=_("Enter a motor angle from -90 to 90 degrees (east +, west -)."), text="0.00")
+			return
 		if rezultat and rezultat[1] == "loc":
 			self._alegeLocul(None, self._alegeSatelit)
 			return
 		if rezultat:
 			self._arata(self._comenzi().laSatelit(rezultat[1], "ecran"))
+
+	def _unghiScris(self, text):
+		if text is not None:
+			self._arata(self._comenzi().laUnghi(text, "ecran"))
 
 	def pozitii(self):
 		if self._opresteInainteDeDialog() or not self._poateComanda():
@@ -1237,6 +1248,8 @@ class HdsDishMotorEcran(HdsDishMotor):
 			mesaj = _("Mod de probă: se pot trimite numai oprirea și pornirea limitelor.")
 		self._pune("mesaj", mesaj)
 		self._pune("semnal", self._textSemnal(d))
+		if (d.get("semnal") or {}).get("istoric_text"):
+			self._pune("viteza", d["semnal"]["istoric_text"])
 		self._pune("ajutor", _("Stânga/Dreapta: un pas   Sus/Jos: mărimea pasului   4/6: mișcare fără oprire   OK: oprire   EXIT: ieșire"))
 
 	def _arataBarele(self, da):
@@ -1272,6 +1285,8 @@ class HdsDishMotorEcran(HdsDishMotor):
 		if not self._pornit:
 			return
 		stare = stareMotor()
+		from Components.HdsSemnalDetalii import enabled
+		bare = enabled("hds_motor_bare_semnal")
 		if not self._vazut:
 			self._vazut = True
 			self._cheie = None
@@ -1279,7 +1294,8 @@ class HdsDishMotorEcran(HdsDishMotor):
 			self.show()
 		if stare["activ"]:
 			self._scrie(stare)
-			self._deseneaza(stare)
+			if not bare:
+				self._deseneaza(stare)
 			self._ceas.start(MS_IN_ALUNECARE if stare.get("alunecare") else MS_IN_MISCARE, True)
 		else:
 			# fereastra n-are bara de titlu: pana la prima miscare randul de sus e numele ecranului
@@ -1291,12 +1307,35 @@ class HdsDishMotorEcran(HdsDishMotor):
 			self._pune("viteza", "")
 			pozitie = (stare.get("comenzi") or {}).get("pozitie_stiuta", -1)
 			self._pune("detaliu", _("Antena e pe %s") % gradeText(_gradeDin(pozitie)) if pozitie is not None and pozitie >= 0 else "")
-			self._gol()
+			if not bare:
+				self._gol()
 			self._ceas.start(MS_IN_ASTEPTARE, True)
 		try:
 			self._banda(stare)
+			if bare:
+				self._semnalMare((stare.get("comenzi") or {}).get("semnal"))
 		except Exception as e:
 			print("[HdsMotor] banda ecranului: %r" % (e,))
+
+	def _semnalMare(self, semnal):
+		"""Aceeasi citire ca banda motorului, fara un ioctl in plus pentru desen."""
+		self._cheie = None
+		panza = self["canvas"]
+		panza.clear()
+		panza.fill(0, 0, self._s(PANZA_L), self._s(PANZA_I), FOND)
+		for y, cheie, text, culoare in ((10, "calitate", _("Calitate"), 0x4ad991),
+				(130, "putere", _("Putere"), 0x38b6ff)):
+			valoare = (semnal or {}).get(cheie)
+			if not (semnal or {}).get("citit"):
+				valoare = None
+			valoare = max(0, min(100, int(valoare))) if valoare is not None else None
+			sir = "%s: %s" % (text, "%d %%" % valoare if valoare is not None else "?")
+			if self._font is not None:
+				self._eticheta(self._s(20), self._s(y), self._s(820), self._s(45), culoare, sir, "stanga")
+			panza.fill(self._s(20), self._s(y + 55), self._s(820), self._s(38), BARA_FOND)
+			if valoare:
+				panza.fill(self._s(20), self._s(y + 55), self._s(820 * valoare / 100.0), self._s(38), culoare)
+		panza.flush()
 
 	def _gol(self):
 		"""panza goala cat timp nu e nimic de aratat"""

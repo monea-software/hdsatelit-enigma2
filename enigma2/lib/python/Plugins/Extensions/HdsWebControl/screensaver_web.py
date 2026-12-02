@@ -10,10 +10,10 @@
 #
 # Rute (prin poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST + CSRF):
 #   GET  /api/screensaver                    lista, cel ales, timpul de pornire (valoarea si alegerile)
-#   GET  /api/screensaver-poza?id=..         poza mica (PNG), base64
-#   POST /api/screensaver-alege?id=..        il alege
-#   POST /api/screensaver-proba?id=..        il deschide pe televizor
-#   POST /api/screensaver-dupa?valoare=..    timpul de pornire
+#   GET  /api/screensaver-photo?id=..         poza mica (PNG), base64
+#   POST /api/screensaver-select?id=..        il alege
+#   POST /api/screensaver-test?id=..        il deschide pe televizor
+#   POST /api/screensaver-after?valoare=..    timpul de pornire
 #   GET  /screensaver                        pagina
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau furnizori falsi.
 
@@ -161,8 +161,8 @@ def rute(baza, resource, modul=None, sesiune=None):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"screensaver": ListaResource(), b"screensaver-poza": PozaResource(), b"screensaver-alege": AlegeResource(),
-		b"screensaver-proba": ProbaResource(), b"screensaver-dupa": DupaResource()}, PaginaResource()
+	return {b"screensaver": ListaResource(), b"screensaver-photo": PozaResource(), b"screensaver-select": AlegeResource(),
+		b"screensaver-test": ProbaResource(), b"screensaver-after": DupaResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -260,7 +260,7 @@ function deseneaza(){
  });
  (async function(){
   while(coada.length){var v=coada.shift();
-   try{var r=await cere("/api/screensaver-poza?id="+encodeURIComponent(v.item.id));
+   try{var r=await cere("/api/screensaver-photo?id="+encodeURIComponent(v.item.id));
     var img=document.createElement("img");img.alt=v.item.nume;img.src="data:"+r.mime+";base64,"+r.data;
     v.element.replaceChildren(img);}catch(e){}
   }
@@ -280,15 +280,15 @@ async function incarca(){
 }
 async function alege(i){
  if(OCUPAT){return;}OCUPAT=true;
- try{var d=await cere("/api/screensaver-alege?id="+encodeURIComponent(i.id),true);DATE.ales=i.id;deseneaza();mesaj(d.message,"bun");}
+ try{var d=await cere("/api/screensaver-select?id="+encodeURIComponent(i.id),true);DATE.ales=i.id;deseneaza();mesaj(d.message,"bun");}
  catch(e){mesaj(eroare(e),"rau");}finally{OCUPAT=false;}
 }
 async function proba(i){
- try{var d=await cere("/api/screensaver-proba?id="+encodeURIComponent(i.id),true);mesaj(d.message,"bun");}
+ try{var d=await cere("/api/screensaver-test?id="+encodeURIComponent(i.id),true);mesaj(d.message,"bun");}
  catch(e){mesaj(eroare(e),"rau");}
 }
 document.getElementById("dupa").addEventListener("change",async function(){
- try{var d=await cere("/api/screensaver-dupa?valoare="+encodeURIComponent(this.value),true);DATE.dupa.valoare=this.value;mesaj(d.message,"bun");}
+ try{var d=await cere("/api/screensaver-after?valoare="+encodeURIComponent(this.value),true);DATE.dupa.valoare=this.value;mesaj(d.message,"bun");}
  catch(e){mesaj(eroare(e),"rau");}
 });
 incarca();

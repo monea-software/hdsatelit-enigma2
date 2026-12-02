@@ -346,7 +346,7 @@ def _skinEcranPornire():
 	for k in range(CASUTE):
 		cx = x0 + (k % COLOANE) * (lPoza + gol_x)
 		cy = yGrila + (k // COLOANE) * (hCasuta + gol_y)
-		r.append('<widget name="fundal%d" position="%d,%d" size="%d,%d" backgroundColor="#000D1120" zPosition="2" />'
+		r.append('<widget name="fundal%d" position="%d,%d" size="%d,%d" backgroundColor="#000D1120" transparent="0" zPosition="2" />'
 			% (k, cx, cy, lPoza, hCasuta))
 		r.append('<widget name="poza%d" position="%d,%d" size="%d,%d" zPosition="3" alphatest="off" />'
 			% (k, cx, cy, lPoza, hPoza))
@@ -359,12 +359,12 @@ def _skinEcranPornire():
 			% (k, cx + int(8 * f), yN, lPoza - int(16 * f), hN, fNume))
 		r.append('<widget name="credit%d" position="%d,%d" size="%d,%d" '
 			'font="Regular;%d" foregroundColor="#00F2F4F8" '
-			'backgroundColor="#200D1120" noWrap="1" zPosition="4" />'
+			'backgroundColor="#000D1120" transparent="0" noWrap="1" zPosition="4" />'
 			% (k, cx + int(8 * f), cy + hPoza - int(68 * f),
 				lPoza - int(16 * f), int(30 * f), max(12, int(18 * f))))
 		r.append('<widget name="numere%d" position="%d,%d" size="%d,%d" '
 			'font="Regular;%d" foregroundColor="#00F2F4F8" '
-			'backgroundColor="#200D1120" noWrap="1" zPosition="4" />'
+			'backgroundColor="#000D1120" transparent="0" noWrap="1" zPosition="4" />'
 			% (k, cx + int(8 * f), cy + hPoza - int(34 * f),
 				lPoza - int(16 * f), int(30 * f), max(12, int(18 * f))))
 		# insigna „pus acum”: pe un rand (noWrap), destul de lata pentru cea mai lunga traducere; la deschidere se
@@ -876,6 +876,8 @@ class HdsEcranPornire(Screen):
 		try:
 			fundal = self["fundal%d" % k].instance
 			b = max(3, int(6 * self.instance.size().width() / 1800.0))
+			# Dimensiunea reala include corectiile temei si ale marimii textului.
+			self["chenar"].instance.resize(eSize(fundal.size().width() + 2 * b, fundal.size().height() + 2 * b))
 			self["chenar"].instance.move(ePoint(fundal.position().x() - b, fundal.position().y() - b))
 		except Exception as e:
 			print("[HdsEcranPornire] chenarul: %s" % e)

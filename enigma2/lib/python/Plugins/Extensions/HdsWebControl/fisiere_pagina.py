@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Pagina /fisiere: navigatorul cu doua panouri. Cadrul, meniul si paleta sunt aplicate de cadru_web.
+"""Pagina /files: navigatorul cu doua panouri. Cadrul, meniul si paleta sunt aplicate de cadru_web.
 
 In stanga calculatorul (sau telefonul) de pe care e deschis browserul, in dreapta receptorul. Intre panouri:
 copiere, mutare, stergere, redenumire, dosar nou, fisier nou si editare, in ambele sensuri, cu butoane mari,
@@ -91,6 +91,7 @@ def _texte():
 		"newDir": _("Dosar nou"),
 		"newFile": _("Fișier nou"),
 		"rename": _("Redenumește"),
+		"installPackage": _("Install package"),
 		"delete": _("Șterge"),
 		"download": _("Descarcă"),
 		"addShortcut": _("Adaugă la scurtături"),
@@ -275,7 +276,7 @@ var UA=navigator.userAgent,MOBIL=/Android|iPhone|iPad|Mobile/.test(UA),CHROMIUM=
 /* pe https: semnul saltului iese din adresa; linkurile spre celelalte pagini (cu fluxul de pe 8001) duc inapoi pe http, la acelasi nume */
 if(location.protocol==="https:"){try{if(new URLSearchParams(location.search).has("s")){history.replaceState(null,"",location.pathname);}}catch(e){}
   document.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("a[href]"):null;if(!a||a.hasAttribute("download")){return;}var u;try{u=new URL(a.getAttribute("href"),location.href);}catch(x){return;}
-    if(u.protocol!=="https:"||u.host!==location.host||/^\/(fisiere\/?$|api\/fisiere-)/.test(u.pathname)){return;}u.protocol="http:";u.port=H.port_http&&H.port_http!==80?String(H.port_http):"";a.href=u.href;},true);}
+    if(u.protocol!=="https:"||u.host!==location.host||/^\/(files\/?$|api\/files-)/.test(u.pathname)){return;}u.protocol="http:";u.port=H.port_http&&H.port_http!==80?String(H.port_http):"";a.href=u.href;},true);}
 var S={auth:false,active:1,jobs:new Map(),prompt:null,editor:null,shortcuts:[],pcMode:FSA?"fsa":"simplu",vroot:null,drag:null};
 function $(id){return document.getElementById(id);}
 function el(tag,cls,text){var n=document.createElement(tag);if(cls){n.className=cls;}if(text!==undefined){n.textContent=text;}return n;}
@@ -292,7 +293,7 @@ function names(list){return list.length===1?list[0].name:fmt(T.items,list.length
 async function api(route,data,options){
   options=options||{};var o={method:data===undefined?"GET":"POST",credentials:"same-origin",cache:"no-store",headers:{"X-HDS-CSRF":CFG.csrf||""}};
   if(data!==undefined){o.headers["Content-Type"]="application/json";o.body=JSON.stringify(data);}if(options.raw){o.headers["Content-Type"]="application/octet-stream";o.body=options.raw;o.method="POST";}if(options.signal){o.signal=options.signal;}
-  var r;try{r=await fetch("/api/fisiere-"+route,o);}catch(e){if(e.name==="AbortError"){throw e;}throw new Error(T.network);}
+  var r;try{r=await fetch("/api/files-"+route,o);}catch(e){if(e.name==="AbortError"){throw e;}throw new Error(T.network);}
   var d;try{d=await r.json();}catch(e){throw new Error(fmt(T.badResponse,r.status));}
   if(r.status===401){setAuth(false,route!=="login");var a=new Error(d.message||T.authExpired);a.auth=true;if(route==="login"){message(a.message,true);}throw a;}
   if(!r.ok||d.result===false){var er=new Error(d.message||T.failed);er.response=d;er.code=d.code;throw er;}return d;
@@ -404,13 +405,13 @@ async function pcToRx(items,dst,move){
 async function removeFrom(it,items){/* fisierul de sus mutat: sters indata; cele din dosare se sterg la sfarsit cu dosarul */if(!it.rel.length){await pcDir(P[0]).removeEntry(it.name);}}
 async function pcRemoveTop(dirs){var parent=pcDir(P[0]);for(var i=0;i<dirs.length;i++){await parent.removeEntry(dirs[i].name,{recursive:true});}}
 async function rxToPc(items,dst,move){
-  if(S.pcMode!=="fsa"){items.forEach(function(x){var a=el("a");a.href="/api/fisiere-download?cale="+encodeURIComponent(x.resolved_path||x.path);a.download=x.name;document.body.appendChild(a);a.click();a.remove();});return;}
+  if(S.pcMode!=="fsa"){items.forEach(function(x){var a=el("a");a.href="/api/files-download?cale="+encodeURIComponent(x.resolved_path||x.path);a.download=x.name;document.body.appendChild(a);a.click();a.remove();});return;}
   var state={stop:false,bytes:0,total:0,n:0,count:0},plan=[],errors=[];
   async function walk(x,dir){if(isDir(x)){var nd=await dir.getDirectoryHandle(x.name,{create:true}),d=await rxList(x.resolved_path||x.path);for(var i=0;i<d.entries.length;i++){if(!d.entries[i].locked){await walk(d.entries[i],nd);}}}else{plan.push({x:x,dir:dir});state.total+=Number(x.size)||0;}}
   for(var i=0;i<items.length;i++){if(isDir(items[i])&&await pcExists(dst,items[i].name)==="file"){errors.push(items[i].name+": "+T.exists);continue;}await walk(items[i],dst);}
   state.count=plan.length;var job=makeJob("rx-"+Date.now(),fmt(T.copyingTo,T.pc,names(items)),function(){state.stop=true;});
   try{for(var k=0;k<plan.length;k++){var it=plan[k];state.n=k+1;if(await pcExists(it.dir,it.x.name)){if(!(await promptForm(fmt(T.overwriteAsk,it.x.name),[],"",T.confirmAction))){continue;}}
-      var r=await fetch("/api/fisiere-download?cale="+encodeURIComponent(it.x.resolved_path||it.x.path),{credentials:"same-origin",cache:"no-store"});if(!r.ok){var m=T.failed;try{m=(await r.json()).message||m;}catch(ignore){}errors.push(it.x.name+": "+m);continue;}
+      var r=await fetch("/api/files-download?cale="+encodeURIComponent(it.x.resolved_path||it.x.path),{credentials:"same-origin",cache:"no-store"});if(!r.ok){var m=T.failed;try{m=(await r.json()).message||m;}catch(ignore){}errors.push(it.x.name+": "+m);continue;}
       await pcWriteFile(it.dir,it.x.name,r.body,state,job);}
     if(move&&!errors.length){await rxDeleteMoved(items);}
     finishJob(job,errors.length?fmt(T.errorCount,errors.length)+" "+errors.join(" · "):T.done+" "+fmt(T.resultCount,plan.length),errors.length>0);
@@ -441,6 +442,7 @@ async function action(k){var p=P[S.active];hideContext();
   else if(k==="delete"){await del(p);}else if(k==="rename"){await rename(p);}else if(k==="mkdir"||k==="newfile"){await create(p,k);}
   else if(k==="view"||k==="edit"){var it=(p.view||[])[p.cur]?[(p.view||[])[p.cur]]:[];if(it.length!==1){message(T.chooseAny,true);return;}if(isDir(it[0])){await openEntry(p,it[0]);return;}await openEditor(p,it[0],k==="view");}
   else if(k==="download"){await rxToPcSimple(chosen(p));}else if(k==="chmod"){await chmod(p);}else if(k==="shortcut"){await addShortcut(p);}
+  else if(k==="installPackage"){var packages=chosen(p);if(p.i===1&&packages.length===1&&!isDir(packages[0])&&/\.ipk$/i.test(packages[0].name)){window.location.assign("/extensions?fisier="+encodeURIComponent(packages[0].path));}}
 }
 async function rxToPcSimple(items){items=items.filter(function(x){return !isDir(x)&&!x.locked;});if(!items.length){message(T.needFile,true);return;}var mode=S.pcMode;S.pcMode="simplu";try{await rxToPc(items,null,false);}finally{S.pcMode=mode;}}
 async function chmod(p){var it=chosen(p);if(!it.length){message(T.chooseAny,true);return;}var r=await promptForm(T.mode,[{name:"mode",label:T.mode,value:it[0].mode||"0644",max:4}],T.chmodHelp,null,it.map(function(x){return x.path;}));if(r){await rxJob({action:"chmod",items:it.map(function(x){return x.path;}),mode:r.mode},T.mode);await load(p);}}
@@ -485,6 +487,7 @@ async function loadShortcuts(){try{var d=await api("shortcuts");S.shortcuts=d.it
 function hideContext(){$("f-context").hidden=true;}
 function showContext(p,x,y){var list=chosen(p);if(!list.length){return;}var m=$("f-context");m.textContent="";
   var acts=[["open",T.open],["view",T.keyView],["edit",T.keyEdit],[p.i===0?"copyRight":"copyLeft",p.i===0?T.copyRight:T.copyLeft],["move",T.move],["rename",T.rename]];if(p.i===1){acts.push(["download",T.download],["chmod",T.mode],["shortcut",T.addShortcut]);}acts.push(["delete",T.delete]);
+  if(p.i===1&&list.length===1&&!isDir(list[0])&&/\.ipk$/i.test(list[0].name)){acts.unshift(["installPackage",T.installPackage]);}
   acts.forEach(function(a){if(list.length!==1&&["open","view","edit","rename"].indexOf(a[0])!==-1){return;}var b=el("button",a[0]==="delete"?"danger":"",a[1]);b.type="button";b.setAttribute("role","menuitem");b.addEventListener("click",function(){hideContext();if(a[0]==="open"){openEntry(p,list[0]).catch(fail);}else{action(a[0]).catch(fail);}});m.appendChild(b);});
   m.hidden=false;m.style.left=Math.max(8,Math.min(x,innerWidth-m.offsetWidth-8))+"px";m.style.top=Math.max(8,Math.min(y,innerHeight-m.offsetHeight-8))+"px";m.querySelector("button").focus();}
 document.addEventListener("click",function(e){if(!$("f-context").contains(e.target)){hideContext();}});

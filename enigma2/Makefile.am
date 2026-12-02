@@ -1,57 +1,87 @@
-# Modificat de moneasoftware.com si hdsatelit.com, 2026
-SUBDIRS = include lib main data po tools
-
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+AUTOMAKE_OPTIONS = subdir-objects
 ACLOCAL_AMFLAGS = -I m4
-
-installdir = $(pkglibdir)/python
-install_PYTHON = \
-	Navigation.py NavigationInstance.py RecordTimer.py SleepTimer.py ServiceReference.py \
-	keyids.py keymapparser.py mytest.py skin.py timer.py tools.py GlobalActions.py \
-	e2reactor.py boxbranding.py
-
-pkgconfigdir = $(libdir)/pkgconfig
-pkgconfig_DATA = enigma2.pc
-
-metadir = $(datadir)/meta
-meta_DATA = index-enigma2.xml
-CLEANFILES = index-enigma2.xml
-
-EXTRA_DIST = lamedb
-
-# Pozele afisajului se instaleaza si la compilarea separata a interfetei.
-EXTRA_DIST += $(shell find $(srcdir)/HDSatelit/afisaj-color -type f)
-
-# Identificatorul sursei ramane version=0<versiune><data commit>, cu 16/19 cifre.
-# Data instalarii pachetului, UTC, sta separat in imagebuild si date.
-# enigma.info ofera numele complet si versiunea citibila listelor de pornire.
-# Peste 99 pe o parte sau zerouri in fata (0.3.09) opresc constructia.
-install-data-hook:
-	$(MKDIR_P) $(DESTDIR)$(sysconfdir)
-	$(MKDIR_P) $(DESTDIR)$(datadir)/enigma2/HDSatelit/afisaj-color
-	cp -R $(srcdir)/HDSatelit/afisaj-color/480x320 \
-		$(srcdir)/HDSatelit/afisaj-color/400x240 \
-		$(srcdir)/HDSatelit/afisaj-color/orbita \
-		$(srcdir)/HDSatelit/afisaj-color/fonturi \
-		$(DESTDIR)$(datadir)/enigma2/HDSatelit/afisaj-color/
-	v=`echo $(PACKAGE_VERSION) | tr -d .`; \
-	echo "$(PACKAGE_VERSION)" | grep -Eq '^(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$$' || { \
-		echo "versiunea $(PACKAGE_VERSION) nu incape in /etc/image-version (x.y.z, cel mult 99 pe parte)" >&2; exit 1; }; \
-	echo "$(PACKAGE_VERSION)" | grep -Eq '^[0-9]\.[0-9]\.[0-9]$$' || \
-		v=`echo $(PACKAGE_VERSION) | awk -F. '{ printf "%02d%02d%02d", $$1, $$2, $$3 }'`; \
-	d=`git -c safe.directory="*" -C $(top_srcdir) log -1 --format=%cd --date=format:%Y%m%d%H%M 2>/dev/null`; \
-	[ -n "$$d" ] || d=`date +%Y%m%d%H%M`; \
-	b=`date -u +%Y%m%d%H%M%S`; \
-	printf '%s\n' "version=0$$v$$d" "creator=HD Satelit" \
-		"imagename=HD Satelit" "imageversion=$(PACKAGE_VERSION)" \
-		"imagebuild=$${b%??????}" "date=$$b" "distro=hdsatelit" \
-		"url=https://hdsatelit.com" > "$(DESTDIR)$(sysconfdir)/image-version"; \
-	$(MKDIR_P) "$(DESTDIR)$(libdir)"; \
-	printf '%s\n' "distro='hdsatelit'" "displaydistro='HD Satelit'" \
-		"imgversion='$(PACKAGE_VERSION)'" "imageversion='$(PACKAGE_VERSION)'" \
-		"imagebuild='$${b%??????}'" "compiledate='$${b%??????}'" \
-		> "$(DESTDIR)$(libdir)/enigma.info"; \
-	c=`md5sum "$(DESTDIR)$(libdir)/enigma.info" | cut -d ' ' -f 1`; \
-	printf 'checksum=%s\n' "$$c" >> "$(DESTDIR)$(libdir)/enigma.info"
-
-index-enigma2.xml: $(top_srcdir)/tools/genmetaindex.py $(top_srcdir)/lib/python/Plugins/*/*/meta/plugin_*.xml
-	$(AM_V_GEN)$(PYTHON) $^ > $@
+BUILT_SOURCES =
+CLEANFILES =
+EXTRA_DIST =
+EXTRA_DIST += doc/build-graph.txt
+bin_PROGRAMS =
+bin_SCRIPTS =
+dist_noinst_SCRIPTS =
+lib_LTLIBRARIES =
+noinst_HEADERS =
+noinst_LIBRARIES =
+noinst_PYTHON =
+include $(top_srcdir)/data/countries/Makefile.am
+include $(top_srcdir)/data/defaults/Dream/hdbouquets/Makefile.am
+include $(top_srcdir)/data/defaults/Dream/Makefile.am
+include $(top_srcdir)/data/defaults/Dream/sdbouquets/Makefile.am
+include $(top_srcdir)/data/defaults/Makefile.am
+include $(top_srcdir)/data/extensions/Makefile.am
+include $(top_srcdir)/data/fonts/Makefile.am
+include $(top_srcdir)/data/hds-bara-pornire/Makefile.am
+include $(top_srcdir)/data/keymaps/Makefile.am
+include $(top_srcdir)/data/Makefile.am
+include $(top_srcdir)/data/skin_default/buttons/Makefile.am
+include $(top_srcdir)/data/skin_default/icons/Makefile.am
+include $(top_srcdir)/data/skin_default/Makefile.am
+include $(top_srcdir)/data/skin_default/menu/Makefile.am
+include $(top_srcdir)/data/skin_default/spinner/Makefile.am
+include $(top_srcdir)/include/Makefile.am
+include $(top_srcdir)/lib/actions/Makefile.am
+include $(top_srcdir)/lib/base/Makefile.am
+include $(top_srcdir)/lib/components/Makefile.am
+include $(top_srcdir)/lib/driver/Makefile.am
+include $(top_srcdir)/lib/dvb/lowlevel/Makefile.am
+include $(top_srcdir)/lib/dvb/Makefile.am
+include $(top_srcdir)/lib/dvb_ci/Makefile.am
+include $(top_srcdir)/lib/gdi/Makefile.am
+include $(top_srcdir)/lib/gui/Makefile.am
+include $(top_srcdir)/lib/Makefile.am
+include $(top_srcdir)/lib/mmi/Makefile.am
+include $(top_srcdir)/lib/nav/Makefile.am
+include $(top_srcdir)/lib/python/Components/Addons/Makefile.am
+include $(top_srcdir)/lib/python/Components/Converter/Makefile.am
+include $(top_srcdir)/lib/python/Components/HdsSubtitrariInternet/Makefile.am
+include $(top_srcdir)/lib/python/Components/HdsSubtitrariInternet/surse/Makefile.am
+include $(top_srcdir)/lib/python/Components/Makefile.am
+include $(top_srcdir)/lib/python/Components/Renderer/Makefile.am
+include $(top_srcdir)/lib/python/Components/Sources/Makefile.am
+include $(top_srcdir)/lib/python/Hds/DabT2/Makefile.am
+include $(top_srcdir)/lib/python/Hds/DabT2/t2/bin/Makefile.am
+include $(top_srcdir)/lib/python/Hds/Makefile.am
+include $(top_srcdir)/lib/python/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/HdsCutListEditor/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/HdsFisiere/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/HdsImportSetari/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/HdsLcdTv/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/HdsNavigator/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/HdsWebControl/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/MediaPlayer/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/MediaPlayer/meta/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/MediaScanner/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/MediaScanner/meta/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/PicturePlayer/data/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/PicturePlayer/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Extensions/PicturePlayer/meta/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/SystemPlugins/DiseqcTester/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/SystemPlugins/DiseqcTester/meta/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/SystemPlugins/HdsDvbI/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/SystemPlugins/Hotplug/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/SystemPlugins/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/SystemPlugins/Satfinder/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/SystemPlugins/SkinSelector/Makefile.am
+include $(top_srcdir)/lib/python/Plugins/SystemPlugins/SkinSelector/meta/Makefile.am
+include $(top_srcdir)/lib/python/Screens/Makefile.am
+include $(top_srcdir)/lib/python/Tools/Makefile.am
+include $(top_srcdir)/lib/service/Makefile.am
+include $(top_srcdir)/main/Makefile.am
+include $(top_srcdir)/build/root.mk
+include $(top_srcdir)/po/Makefile.am
+include $(top_srcdir)/tools/Makefile.am
+install-data-hook: hds_data_fonts_install_data_hook hds_data_install_data_hook hds_root_install_data_hook
+dist-hook: hds_po_dist_hook
+install-data-local: hds_po_install_data_local
+uninstall-local: hds_po_uninstall_local

@@ -36,7 +36,7 @@
 # evUpdatedInfo (ServiceApp nu trimite evUser+17), numai cand chiar ServiceApp reda (5001/5002, sau 4097 cu "inlocuieste
 # servicemp3"). Playerul propriu al unui plugin (ecranul de redare din XStreamity) nu e bara canalelor: acolo nu ajungem.
 #
-# Optional: config.usage.hds_iptv_reconectare (Da din fabrica; setup.xml hds_iptv_functii, web /setari?id=hds_iptv_functii). Oprita:
+# Optional: config.usage.hds_iptv_reconectare (Da din fabrica; setup.xml hds_iptv_functii, web /settings?id=hds_iptv_functii). Oprita:
 # niciun ceas pornit, nimic urmarit. Partea de sus (Decizie) nu cere enigma2: se probeaza pe PC
 # (depozitul de unelte, teste/test_iptv_ipi_075.py).
 
@@ -454,6 +454,14 @@ class Legatura(object):
 
 	def _inchide(self):
 		self.inchisa = True
+		# Ecranul nu mai primeste evenimente, dar eTimer poate pastra metoda vie.
+		# Nici veghea, nici o reluare deja programata nu mai apartin acestui player.
+		for ceas in (self.ceas_veghe, self.ceas_repornire, self.ceas_direct):
+			if ceas is not None:
+				ceas.stop()
+		self.decizie.laStart(None, False)
+		self.serviciu = None
+		self.arhiva = None
 		if self in _legaturi:
 			_legaturi.remove(self)
 
@@ -474,6 +482,14 @@ class Legatura(object):
 		cere iar contului care tocmai a refuzat)."""
 		if not self.pe_canal or not trecator(cod, self._felRefuz() if fel is None else fel):
 			return False
+		try:
+			from Components import HdsDvbIDate as D
+			ref = self._ref()
+			url = D.urlDinRef(ref.toString()) if ref is not None else ""
+			if url and D.stareUrl(url)[1] in (401, 403, 451):
+				return False
+		except Exception:
+			pass
 		if self._protejatDrm():
 			# DRM1: fluxul DVB-I e criptat cu DRM (incercarea din casa): o pornire din nou nu-l face sa mearga
 			return False
@@ -526,6 +542,8 @@ class Legatura(object):
 		self.ceas_direct.start(INAPOI_LA_DIRECT_S * 1000, True)
 
 	def _direct(self):
+		if self.inchisa:
+			return
 		a = self.arhiva
 		if a is None or self._refText() != a[0] or _standby() or not _arhivaActiva():
 			return
@@ -560,6 +578,8 @@ class Legatura(object):
 		self.ceas_repornire.start(pas * 1000, True)
 
 	def _reporneste(self):
+		if self.inchisa:
+			return
 		if not self.decizie.laCeas(self._refText(), _activ(), _standby()) or self.serviciu is None:
 			self.decizie.repornim = False
 			return
@@ -569,7 +589,7 @@ class Legatura(object):
 			self.session.nav.playService(self.serviciu, forceRestart=True)
 
 	def _pas(self):
-		if self.decizie.ref is None or not _activ():
+		if self.inchisa or self.decizie.ref is None or not _activ():
 			self._veghe(False)
 			return
 		pozitie, pauza = None, False

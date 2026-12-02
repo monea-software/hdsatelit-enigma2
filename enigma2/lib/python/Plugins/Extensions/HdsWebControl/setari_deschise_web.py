@@ -49,6 +49,10 @@ def _descriereValoare(el, text):
 	if fel == "text":
 		limita = getattr(el, "web_text_max", MAX_TEXT) or MAX_TEXT
 		return {"fel": fel, "valoare": str(el.value or ""), "max": min(int(limita), MAX_TEXT)}
+	if fel == "secret":
+		d = S._descriere(el, fel, plugin=True)
+		d["max"] = MAX_TEXT
+		return d
 	if fel == "citire":
 		from Components.config import ConfigPassword
 		if isinstance(el, ConfigPassword):
@@ -269,7 +273,7 @@ def rute(baza):
 				# Plugin exceptions may contain secrets. Never echo or log their text.
 				return self._eroare(request, _t("Ecranul nu a primit schimbarea. Verifică pe televizor și reîncarcă lista."))
 
-	return {b"setari-deschise": Stare(), b"setari-deschise-comanda": Comanda()}
+	return {b"settings-opened": Stare(), b"settings-opened-command": Comanda()}
 
 
 def pagina_text(stil, config_pagina):
@@ -284,7 +288,7 @@ __STIL_PAGINI__
 main{max-width:880px;margin:auto}.rand{overflow-wrap:anywhere}input,select{width:100%;min-width:0}button{min-height:44px}
 @media(max-width:560px){main{padding-bottom:110px}}
 </style></head><body><main>
-<p><a href="/meniu">Meniu</a> · <a href="/extensii">Plugins</a> · <a href="/">Telecomandă</a></p>
+<p><a href="/menu">Meniu</a> · <a href="/extensions">Plugins</a> · <a href="/">Telecomandă</a></p>
 <h1 id="titlu">Setările deschise pe televizor</h1>
 <p class="nota">Aceeași listă ca pe televizor. Schimbările rămân în ecran până folosești tasta lui de salvare. Confirmările și alegătoarele se folosesc pe televizor.</p>
 <p id="mesaj" role="status"></p><section id="randuri" class="card"></section>
@@ -328,7 +332,7 @@ function arata(d){
 }
 function citeste(){
   clearTimeout(CEAS);if(OCUPAT||CITIRE||EDITAT||document.querySelector("#randuri :focus")){programeaza();return Promise.resolve();}
-  CITIRE=true;var generatie=GENERATIE;return cerere("/api/setari-deschise").then(function(d){
+  CITIRE=true;var generatie=GENERATIE;return cerere("/api/settings-opened").then(function(d){
     if(generatie!==GENERATIE||EDITAT||OCUPAT||PLECAT){return;}
     if(d.result){if(!DATE||DATE.ecran!==d.ecran||DATE.revizie!==d.revizie||DATE.activ!==d.activ){arata(d);}}else{nota(d.message);}
   }).catch(function(){if(generatie===GENERATIE){nota("Receptorul nu răspunde.");}}).then(function(){CITIRE=false;programeaza();});
@@ -342,7 +346,7 @@ function trimite(actiune,rand,valoare,ecranCerut){
   if(rand){q.set("rand",rand);q.set("valoare",valoare);}
   Array.prototype.forEach.call(document.querySelectorAll("#randuri input,#randuri select"),function(c){c.disabled=true;});
   var reusit=false;
-  cerere("/api/setari-deschise-comanda","POST",q).then(function(d){
+  cerere("/api/settings-opened-command","POST",q).then(function(d){
     if(PLECAT||generatie!==GENERATIE){return;}
     reusit=!!d.result;EDITAT=false;if(d.randuri||d.activ===false){arata(d);}nota(d.message);
     if(!d.result&&!d.randuri){DATE=null;}

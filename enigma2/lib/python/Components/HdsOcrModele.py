@@ -4,7 +4,7 @@
 #
 # HdsOcrModele.py: modelele de limba ale recunoasterii textului din subtitrarile DVB (tessdata_fast, Apache-2.0):
 # cele din imagine, cele descarcate si cele care se pot descarca la cerere. O singura logica pentru ecranul de pe
-# televizor (Screens/HdsOcrLimbi.py, din „Aspectul subtitrărilor”), pagina web /ocr-limbi
+# televizor (Screens/HdsOcrLimbi.py, din „Aspectul subtitrărilor”), pagina web /ocr-languages
 # (Plugins/Extensions/HdsWebControl/ocr_limbi_web.py) si clientul OCR (Components/HdsOcrSubtitrari.py).
 #
 # LOCURILE
@@ -306,13 +306,13 @@ class Depozit(object):
 	def descarcabile(self):
 		"""{model: {"marime", "sha256"}} din lista, numai limbile cunoscute"""
 		return dict((m, v) for m, v in (self.lista().get("modele") or {}).items()
-			if m in NUME and isinstance(v, dict) and isinstance(v.get("marime"), int) and len(v.get("sha256") or "") == 64)
+			if re.fullmatch(r"[a-z]{3}(?:_[a-z]{3,4}){0,2}", m) and isinstance(v, dict) and isinstance(v.get("marime"), int) and len(v.get("sha256") or "") == 64)
 
 	def inImagineDupaLista(self):
 		return tuple(self.lista().get("in_imagine") or IMAGINE_IMPLICIT)
 
 	def adresa(self, model):
-		a = self.lista().get("adresa") or ""
+		a = (self.lista().get("modele", {}).get(model) or {}).get("adresa") or self.lista().get("adresa") or ""
 		return a.replace("{model}", model) if "{model}" in a else ""
 
 	def index(self):
@@ -608,8 +608,6 @@ class Depozit(object):
 		lipsa = set(inst["lipsa"]) if inst else set()
 		rez = []
 		for m in set(desc) | set(instalate):
-			if m not in NUME:
-				continue
 			marime = (desc.get(m) or {}).get("marime")
 			if marime is None and m in instalate:
 				try:

@@ -247,6 +247,7 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 		# remotes; there they come first, prio -2, so nothing changes for those)
 		self["HdsColorActions"] = HelpableActionMap(self, "ColorActions",
 			{
+				"red": (self.previousMarkOrEntry, _("play from previous mark or playlist entry")),
 				"green": (self.xplayEntry, _("play entry")),
 				"yellow": (self.hdsPause, _("pause")),
 			}, -1)
@@ -443,13 +444,13 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 		currPlay = self.session.nav.getCurrentService()
 		sTagAudioCodec = currPlay.info().getInfoString(iServiceInformation.sTagAudioCodec)
 		print("[__evAudioDecodeError] audio-codec %s can't be decoded by hardware" % (sTagAudioCodec))
-		self.session.open(MessageBox, _("This receiver can't decode %s streams!") % sTagAudioCodec, type = MessageBox.TYPE_INFO,timeout = 20 )
+		self._hdsMesajRedare(_("This receiver can't decode %s streams!") % sTagAudioCodec)
 
 	def __evVideoDecodeError(self):
 		currPlay = self.session.nav.getCurrentService()
 		sTagVideoCodec = currPlay.info().getInfoString(iServiceInformation.sTagVideoCodec)
 		print("[__evVideoDecodeError] video-codec %s can't be decoded by hardware" % (sTagVideoCodec))
-		self.session.open(MessageBox, _("This receiver can't decode %s streams!") % sTagVideoCodec, type = MessageBox.TYPE_INFO,timeout = 20 )
+		self._hdsMesajRedare(_("This receiver can't decode %s streams!") % sTagVideoCodec)
 
 	def __evPluginError(self):
 		currPlay = self.session.nav.getCurrentService()
@@ -478,7 +479,38 @@ class MediaPlayer(Screen, InfoBarBase, InfoBarSeek, InfoBarAudioSelection, InfoB
 		if verdict is not None:
 			message = verdict.text()
 		print("[__evPluginError]" , message)
-		self.session.open(MessageBox, message, type = MessageBox.TYPE_INFO,timeout = 20 )
+		self._hdsMesajRedare(message)
+
+	def _hdsMesajRedare(self, mesaj):
+		"""Evenimentul serviciului poate sosi intre inchiderea si revenirea unui dialog."""
+		if getattr(self, "closing", True):
+			return
+		if getattr(self, "_hdsCeasMesaje", None) is None:
+			self._hdsMesaje = []
+			self._hdsCeasMesaje = eTimer()
+			self._hdsCeasMesaje.callback.append(self._hdsArataMesaj)
+			self.onClose.append(self._hdsOpresteMesajele)
+		if mesaj not in self._hdsMesaje:
+			self._hdsMesaje.append(mesaj)
+		self._hdsArataMesaj()
+
+	def _hdsArataMesaj(self):
+		if getattr(self, "closing", True) or not self._hdsMesaje:
+			return
+		sesiune = self.session
+		ceas = getattr(sesiune, "delay_timer", None)
+		if not sesiune.in_exec or (ceas is not None and ceas.isActive()):
+			self._hdsCeasMesaje.start(50, True)
+			return
+		mesaj = self._hdsMesaje.pop(0)
+		sesiune.open(MessageBox, mesaj, type=MessageBox.TYPE_INFO, timeout=20)
+		if self._hdsMesaje:
+			self._hdsCeasMesaje.start(50, True)
+
+	def _hdsOpresteMesajele(self):
+		self._hdsCeasMesaje.stop()
+		self._hdsCeasMesaje.callback.remove(self._hdsArataMesaj)
+		self._hdsMesaje[:] = []
 
 	def delMPTimer(self):
 		del self.rightKeyTimer

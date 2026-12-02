@@ -2124,29 +2124,50 @@
    }
   },
   {
-   "nume": "FFmpeg 8.0 (libavcodec, libavutil, libswresample)",
+   "nume": "FFmpeg (libavcodec, libavutil, libswresample)",
    "pachet": "libavcodec",
-   "fisier": "/usr/lib/libavcodec.so.62",
+   "fisier": "/usr/lib/libavcodec.so",
    "cai": [
-    "/usr/lib/libavcodec.so.62*"
+    "/usr/lib/libavcodec.so.*"
    ],
-   "licenta": "LGPL-2.1-or-later",
-   "spdx": "LGPL-2.1-or-later",
+   "licenta": "GPL-3.0-or-later AND LicenseRef-Fraunhofer-FDK-MPEG-H",
+   "spdx": "GPL-3.0-or-later AND LicenseRef-Fraunhofer-FDK-MPEG-H",
    "ce": {
-    "ro": "Decodoarele de sunet ALAC, TrueHD/MLP, DTS (fără componenta LBR), WMA 1 și WMA 2 și codorul AC3 vin din FFmpeg 8.0 (ffmpeg.org), sub licența LGPL 2.1 sau mai nouă, construit fără părțile GPL și fără componente care nu se pot redistribui. Acest program folosește cod FFmpeg sub licența LGPLv2.1; sursa exactă, cu schimbările noastre, se descarcă de la adresa surselor imaginii. Schimbat de noi: sunt pornite numai aceste decodoare și codorul AC3; decodorul DTS nu decodează componenta LBR.",
-    "en": "The ALAC, TrueHD/MLP, DTS (without the LBR component), WMA 1 and WMA 2 audio decoders and the AC3 encoder come from FFmpeg 8.0 (ffmpeg.org), under the LGPL 2.1 or later licence, built without the GPL parts and without non-redistributable components. This software uses code of FFmpeg licensed under the LGPLv2.1; its exact source, with our changes, can be downloaded from the image source address. Changed by us: only these decoders and the AC3 encoder are enabled; the DTS decoder does not decode the LBR component.",
-    "cs": "Zvukové dekodéry ALAC, TrueHD/MLP, DTS (bez složky LBR), WMA 1 a WMA 2 a kodér AC3 pocházejí z FFmpeg 8.0 (ffmpeg.org) pod licencí LGPL 2.1 nebo novější, sestaveného bez částí GPL a bez složek, které nelze dále šířit. Tento software používá kód FFmpeg pod licencí LGPLv2.1; přesný zdrojový kód s našimi změnami lze stáhnout z adresy zdrojových kódů obrazu. Naše změny: zapnuté jsou jen tyto dekodéry a kodér AC3; dekodér DTS nedekóduje složku LBR.",
-    "de": "Die Tondecoder ALAC, TrueHD/MLP, DTS (ohne den Bestandteil LBR), WMA 1 und WMA 2 und der Encoder AC3 stammen aus FFmpeg 8.0 (ffmpeg.org), unter der Lizenz LGPL 2.1 oder neuer, gebaut ohne die GPL-Teile und ohne Bestandteile, die nicht weitergegeben werden dürfen. Diese Software verwendet Code von FFmpeg unter der Lizenz LGPLv2.1; der genaue Quellcode mit unseren Änderungen lässt sich von der Adresse der Quellen des Images herunterladen. Von uns geändert: Nur diese Decoder und der Encoder AC3 sind eingeschaltet; der DTS-Decoder dekodiert den Bestandteil LBR nicht.",
-    "es": "Los decodificadores de audio ALAC, TrueHD/MLP, DTS (sin el componente LBR), WMA 1 y WMA 2 y el codificador AC3 vienen de FFmpeg 8.0 (ffmpeg.org), con la licencia LGPL 2.1 o posterior, compilado sin las partes GPL y sin componentes que no se puedan redistribuir. Este software usa código de FFmpeg con la licencia LGPLv2.1; el código fuente exacto, con nuestros cambios, se descarga desde la dirección de las fuentes de la imagen. Cambiado por nosotros: solo están activados estos decodificadores y el codificador AC3; el decodificador DTS no decodifica el componente LBR.",
-    "fr": "Les décodeurs audio ALAC, TrueHD/MLP, DTS (sans la composante LBR), WMA 1 et WMA 2 et l'encodeur AC3 viennent de FFmpeg 8.0 (ffmpeg.org), sous la licence LGPL 2.1 ou ultérieure, compilé sans les parties GPL et sans composants non redistribuables. Ce logiciel utilise du code de FFmpeg sous la licence LGPLv2.1 ; la source exacte, avec nos modifications, se télécharge à l'adresse des sources de l'image. Modifié par nous : seuls ces décodeurs et l'encodeur AC3 sont activés ; le décodeur DTS ne décode pas la composante LBR.",
-    "hu": "Az ALAC, TrueHD/MLP, DTS (az LBR összetevő nélkül), WMA 1 és WMA 2 hangdekóderek és az AC3 kódoló az FFmpeg 8.0-ból (ffmpeg.org) származnak, LGPL 2.1 vagy újabb licenc alatt; az FFmpeg a GPL-es részek és a tovább nem terjeszthető összetevők nélkül készült. Ez a szoftver az LGPLv2.1 licenc alatt álló FFmpeg kódját használja; a pontos forráskód, a mi változtatásainkkal, a képfájl forrásainak címéről tölthető le. A mi változtatásaink: csak ezek a dekóderek és az AC3 kódoló vannak bekapcsolva; a DTS dekóder nem dekódolja az LBR összetevőt.",
-    "it": "I decodificatori audio ALAC, TrueHD/MLP, DTS (senza la componente LBR), WMA 1 e WMA 2 e il codificatore AC3 vengono da FFmpeg 8.0 (ffmpeg.org), con la licenza LGPL 2.1 o successiva, compilato senza le parti GPL e senza componenti non ridistribuibili. Questo software usa codice di FFmpeg con la licenza LGPLv2.1; il sorgente esatto, con le nostre modifiche, si scarica dall'indirizzo dei sorgenti dell'immagine. Modificato da noi: sono attivati solo questi decodificatori e il codificatore AC3; il decodificatore DTS non decodifica la componente LBR.",
-    "nl": "De geluidsdecoders ALAC, TrueHD/MLP, DTS (zonder het onderdeel LBR), WMA 1 en WMA 2 en de encoder AC3 komen uit FFmpeg 8.0 (ffmpeg.org), onder de licentie LGPL 2.1 of later, gebouwd zonder de GPL-delen en zonder onderdelen die niet verder verspreid mogen worden. Deze software gebruikt code van FFmpeg onder de licentie LGPLv2.1; de exacte broncode, met onze wijzigingen, is te downloaden van het adres van de bronnen van de image. Door ons gewijzigd: alleen deze decoders en de encoder AC3 zijn ingeschakeld; de DTS-decoder decodeert het onderdeel LBR niet.",
-    "pl": "Dekodery dźwięku ALAC, TrueHD/MLP, DTS (bez składnika LBR), WMA 1 i WMA 2 oraz koder AC3 pochodzą z FFmpeg 8.0 (ffmpeg.org), na licencji LGPL 2.1 lub nowszej, zbudowanego bez części GPL i bez składników, których nie można rozpowszechniać. To oprogramowanie używa kodu FFmpeg na licencji LGPLv2.1; dokładny kod źródłowy, z naszymi zmianami, można pobrać z adresu źródeł obrazu. Nasze zmiany: włączone są tylko te dekodery i koder AC3; dekoder DTS nie dekoduje składnika LBR.",
-    "pt": "Os descodificadores de áudio ALAC, TrueHD/MLP, DTS (sem a componente LBR), WMA 1 e WMA 2 e o codificador AC3 vêm do FFmpeg 8.0 (ffmpeg.org), sob a licença LGPL 2.1 ou posterior, compilado sem as partes GPL e sem componentes que não possam ser redistribuídos. Este software usa código do FFmpeg sob a licença LGPLv2.1; o código-fonte exato, com as nossas alterações, pode ser descarregado do endereço das fontes da imagem. Alterado por nós: só estão ativados estes descodificadores e o codificador AC3; o descodificador DTS não descodifica a componente LBR.",
-    "ru": "Звуковые декодеры ALAC, TrueHD/MLP, DTS (без компонента LBR), WMA 1 и WMA 2 и кодер AC3 взяты из FFmpeg 8.0 (ffmpeg.org), собранного без частей GPL и без компонентов, которые нельзя распространять, по лицензии LGPL 2.1 или более поздней. Это программное обеспечение использует код FFmpeg по лицензии LGPLv2.1; точный исходный код с нашими изменениями можно скачать по адресу исходных кодов образа. Наши изменения: включены только эти декодеры и кодер AC3; декодер DTS не декодирует компонент LBR.",
-    "tr": "ALAC, TrueHD/MLP, DTS (LBR bileşeni olmadan), WMA 1 ve WMA 2 ses kod çözücüleri ile AC3 kodlayıcısı, GPL parçaları ve yeniden dağıtılamayan bileşenler olmadan derlenmiş FFmpeg 8.0'dan (ffmpeg.org) gelir ve LGPL 2.1 veya sonrası lisansı altındadır. Bu yazılım, LGPLv2.1 lisansı altındaki FFmpeg kodunu kullanır; değişikliklerimizle birlikte tam kaynak kodu, imajın kaynaklarının adresinden indirilebilir. Tarafımızca değiştirildi: yalnızca bu kod çözücüler ve AC3 kodlayıcısı etkindir; DTS kod çözücüsü LBR bileşenini çözmez."
-   }
+    "ro": "FFmpeg are toate decodoarele native, peticul AC-4 OE-Alliance, AVS3 prin libuavs3d și MPEG-H prin libmpeghdec. Componentele FFmpeg folosesc GPL versiunea 3 sau mai nouă; biblioteca MPEG-H are licența Fraunhofer FDK MPEG-H, instalată în /usr/share/licenses/mpeghdec. HTTPS folosește OpenSSL. Sursa exactă și modificările sunt la adresa surselor imaginii.",
+    "en": "FFmpeg includes all native decoders, the OE-Alliance AC-4 patch, AVS3 through libuavs3d and MPEG-H through libmpeghdec. FFmpeg components use GPL version 3 or later; the MPEG-H library uses the Fraunhofer FDK MPEG-H license, installed in /usr/share/licenses/mpeghdec. HTTPS uses OpenSSL. Exact source and changes are available at the image source address.",
+    "cs": "FFmpeg obsahuje všechny nativní dekodéry, opravu AC-4 OE-Alliance, AVS3 přes libuavs3d a MPEG-H přes libmpeghdec. Součásti FFmpeg používají GPL verze 3 nebo novější; knihovna MPEG-H má licenci Fraunhofer FDK MPEG-H v /usr/share/licenses/mpeghdec. HTTPS používá OpenSSL. Přesné zdroje a změny jsou na adrese zdrojů obrazu.",
+    "de": "FFmpeg enthält alle nativen Decoder, den AC-4-Patch von OE-Alliance, AVS3 über libuavs3d und MPEG-H über libmpeghdec. FFmpeg-Komponenten verwenden GPL Version 3 oder neuer; die MPEG-H-Bibliothek verwendet die Fraunhofer FDK MPEG-H-Lizenz in /usr/share/licenses/mpeghdec. HTTPS nutzt OpenSSL. Quellcode und Änderungen sind unter der Quelladresse des Images verfügbar.",
+    "es": "FFmpeg incluye todos los decodificadores nativos, el parche AC-4 de OE-Alliance, AVS3 mediante libuavs3d y MPEG-H mediante libmpeghdec. Los componentes FFmpeg usan GPL versión 3 o posterior; la biblioteca MPEG-H usa la licencia Fraunhofer FDK MPEG-H en /usr/share/licenses/mpeghdec. HTTPS usa OpenSSL. Las fuentes exactas y los cambios están en la dirección de fuentes de la imagen.",
+    "fr": "FFmpeg inclut tous les décodeurs natifs, le correctif AC-4 OE-Alliance, AVS3 via libuavs3d et MPEG-H via libmpeghdec. Les composants FFmpeg utilisent GPL version 3 ou ultérieure ; la bibliothèque MPEG-H utilise la licence Fraunhofer FDK MPEG-H dans /usr/share/licenses/mpeghdec. HTTPS utilise OpenSSL. Les sources exactes et les modifications sont disponibles à l’adresse des sources de l’image.",
+    "hu": "Az FFmpeg minden natív dekódert, az OE-Alliance AC-4 javítását, az AVS3-at libuavs3d, az MPEG-H-t libmpeghdec segítségével tartalmazza. Az FFmpeg összetevői GPL 3 vagy újabb licencet használnak; az MPEG-H könyvtár Fraunhofer FDK MPEG-H licence a /usr/share/licenses/mpeghdec alatt található. A HTTPS OpenSSL-at használ. A pontos források és változtatások a rendszerkép forráscímén érhetők el.",
+    "it": "FFmpeg include tutti i decodificatori nativi, la patch AC-4 di OE-Alliance, AVS3 tramite libuavs3d e MPEG-H tramite libmpeghdec. I componenti FFmpeg usano GPL versione 3 o successiva; la libreria MPEG-H usa la licenza Fraunhofer FDK MPEG-H in /usr/share/licenses/mpeghdec. HTTPS usa OpenSSL. Sorgenti esatti e modifiche sono disponibili all’indirizzo dei sorgenti dell’immagine.",
+    "nl": "FFmpeg bevat alle ingebouwde decoders, de AC-4-patch van OE-Alliance, AVS3 via libuavs3d en MPEG-H via libmpeghdec. FFmpeg-componenten gebruiken GPL versie 3 of later; de MPEG-H-bibliotheek gebruikt de Fraunhofer FDK MPEG-H-licentie in /usr/share/licenses/mpeghdec. HTTPS gebruikt OpenSSL. De exacte broncode en wijzigingen staan op het bronadres van de image.",
+    "pl": "FFmpeg zawiera wszystkie dekodery natywne, poprawkę AC-4 OE-Alliance, AVS3 przez libuavs3d i MPEG-H przez libmpeghdec. Składniki FFmpeg używają GPL w wersji 3 lub nowszej; biblioteka MPEG-H używa licencji Fraunhofer FDK MPEG-H w /usr/share/licenses/mpeghdec. HTTPS korzysta z OpenSSL. Dokładne źródła i zmiany są pod adresem źródeł obrazu.",
+    "pt": "FFmpeg inclui todos os descodificadores nativos, a correção AC-4 da OE-Alliance, AVS3 através de libuavs3d e MPEG-H através de libmpeghdec. Os componentes FFmpeg usam GPL versão 3 ou posterior; a biblioteca MPEG-H usa a licença Fraunhofer FDK MPEG-H em /usr/share/licenses/mpeghdec. HTTPS usa OpenSSL. As fontes exatas e alterações estão no endereço das fontes da imagem.",
+    "ru": "FFmpeg включает все встроенные декодеры, исправление AC-4 OE-Alliance, AVS3 через libuavs3d и MPEG-H через libmpeghdec. Компоненты FFmpeg используют GPL версии 3 или новее; библиотека MPEG-H использует лицензию Fraunhofer FDK MPEG-H в /usr/share/licenses/mpeghdec. HTTPS использует OpenSSL. Точные исходники и изменения доступны по адресу исходников образа.",
+    "tr": "FFmpeg tüm yerel kod çözücüleri, OE-Alliance AC-4 yamasını, libuavs3d üzerinden AVS3 ve libmpeghdec üzerinden MPEG-H içerir. FFmpeg bileşenleri GPL sürüm 3 veya sonrasını kullanır; MPEG-H kitaplığı /usr/share/licenses/mpeghdec içindeki Fraunhofer FDK MPEG-H lisansını kullanır. HTTPS, OpenSSL kullanır. Tam kaynak ve değişiklikler imaj kaynak adresindedir.",
+    "uk": "FFmpeg містить усі вбудовані декодери, виправлення AC-4 OE-Alliance, AVS3 через libuavs3d та MPEG-H через libmpeghdec. Компоненти FFmpeg використовують GPL версії 3 або новішої; бібліотека MPEG-H використовує ліцензію Fraunhofer FDK MPEG-H у /usr/share/licenses/mpeghdec. HTTPS використовує OpenSSL. Точні джерела та зміни доступні за адресою джерел образу."
+   },
+      "varianta_nand_mica": {
+          "licenta": "LGPL-2.1-or-later",
+          "spdx": "LGPL-2.1-or-later",
+          "ce": {
+              "ro": "Varianta restrânsă FFmpeg pentru NAND, sub LGPL 2.1 sau mai nouă. Include decodoarele audio AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS fără LBR, WMA 1/2, MP3, Opus, Vorbis și FLAC. HTTPS folosește GnuTLS. Sursa exactă și schimbările sunt la adresa surselor imaginii.",
+              "en": "The compact FFmpeg variant for NAND, under LGPL 2.1 or later. Includes AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS without LBR, WMA 1/2, MP3, Opus, Vorbis and FLAC audio decoders. HTTPS uses GnuTLS. Exact source and changes are available at the image source address.",
+              "cs": "Zmenšená varianta FFmpeg pro NAND pod LGPL 2.1 nebo novější. Obsahuje zvukové dekodéry AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS bez LBR, WMA 1/2, MP3, Opus, Vorbis a FLAC. HTTPS používá GnuTLS. Přesné zdroje a změny jsou na adrese zdrojů obrazu.",
+              "de": "Die kompakte FFmpeg-Variante für NAND unter LGPL 2.1 oder neuer. Enthält Audiodecoder für AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS ohne LBR, WMA 1/2, MP3, Opus, Vorbis und FLAC. HTTPS nutzt GnuTLS. Quellcode und Änderungen stehen unter der Quelladresse des Images.",
+              "es": "Variante compacta de FFmpeg para NAND, bajo LGPL 2.1 o posterior. Incluye decodificadores de audio AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS sin LBR, WMA 1/2, MP3, Opus, Vorbis y FLAC. HTTPS usa GnuTLS. Las fuentes exactas y los cambios están en la dirección de fuentes de la imagen.",
+              "fr": "Variante compacte de FFmpeg pour NAND, sous LGPL 2.1 ou ultérieure. Comprend les décodeurs audio AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS sans LBR, WMA 1/2, MP3, Opus, Vorbis et FLAC. HTTPS utilise GnuTLS. Les sources exactes et les modifications sont à l’adresse des sources de l’image.",
+              "hu": "A FFmpeg tömör NAND-változata LGPL 2.1 vagy újabb licenccel. AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, LBR nélküli DTS, WMA 1/2, MP3, Opus, Vorbis és FLAC hangdekódereket tartalmaz. A HTTPS GnuTLS-t használ. A pontos forrás és a módosítások a rendszerkép forráscímén érhetők el.",
+              "it": "Variante compatta di FFmpeg per NAND, sotto LGPL 2.1 o successiva. Include i decoder audio AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS senza LBR, WMA 1/2, MP3, Opus, Vorbis e FLAC. HTTPS usa GnuTLS. Le fonti esatte e le modifiche sono all’indirizzo dei sorgenti dell’immagine.",
+              "nl": "De compacte FFmpeg-variant voor NAND onder LGPL 2.1 of nieuwer. Bevat audiodecoders voor AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS zonder LBR, WMA 1/2, MP3, Opus, Vorbis en FLAC. HTTPS gebruikt GnuTLS. De broncode en wijzigingen staan op het bronadres van de image.",
+              "pl": "Zmniejszona wersja FFmpeg dla NAND na licencji LGPL 2.1 lub nowszej. Zawiera dekodery audio AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS bez LBR, WMA 1/2, MP3, Opus, Vorbis i FLAC. HTTPS korzysta z GnuTLS. Dokładne źródła i zmiany znajdują się pod adresem źródeł obrazu.",
+              "pt": "Variante compacta do FFmpeg para NAND, sob LGPL 2.1 ou posterior. Inclui descodificadores de áudio AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS sem LBR, WMA 1/2, MP3, Opus, Vorbis e FLAC. HTTPS usa GnuTLS. As fontes exatas e as alterações estão no endereço de fontes da imagem.",
+              "ru": "Компактный вариант FFmpeg для NAND под LGPL 2.1 или новее. Включает аудиодекодеры AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS без LBR, WMA 1/2, MP3, Opus, Vorbis и FLAC. HTTPS использует GnuTLS. Исходный код и изменения доступны по адресу исходников образа.",
+              "tr": "NAND için LGPL 2.1 veya sonraki sürüm altında sunulan küçük FFmpeg çeşidi. AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, LBR olmadan DTS, WMA 1/2, MP3, Opus, Vorbis ve FLAC ses çözücülerini içerir. HTTPS, GnuTLS kullanır. Kaynak kodu ve değişiklikler imajın kaynak adresindedir.",
+              "uk": "Компактний варіант FFmpeg для NAND під LGPL 2.1 або новішою. Містить аудіодекодери AAC/HE-AAC, AC-3/E-AC-3, ALAC, TrueHD/MLP, DTS без LBR, WMA 1/2, MP3, Opus, Vorbis і FLAC. HTTPS використовує GnuTLS. Початковий код і зміни доступні за адресою джерел образу."
+          }
+      }
   },
   {
    "nume": "gst-libav 1.28",
@@ -2428,9 +2449,81 @@
     "ru": "Значки плиточного меню взяты из набора Material Symbols (Google), контурный стиль, преобразованы в изображения PNG.",
     "tr": "Döşemeli menünün simgeleri Material Symbols (Google) setinden alınmıştır, çizgi stili, PNG resimlerine dönüştürülmüştür."
    }
+  },
+  {
+   "nume": "Fraunhofer MPEG-H 4.0.0",
+   "pachet": "mpeghdec",
+   "fisier": "/usr/lib/libmpeghdec.so",
+   "cai": [
+    "/usr/lib/libmpeghdec.so*"
+   ],
+   "licenta": "Fraunhofer-FDK-MPEG-H",
+   "texte_in_imagine": [
+    "/usr/share/licenses/mpeghdec/LICENSE.txt"
+   ],
+   "ce": {
+    "ro": "Decodor MPEG-H 3D Audio Fraunhofer, cu ieșire stereo, folosit printr-un element GStreamer separat de FFmpeg. Licența integrală a bibliotecii este inclusă; sursa exactă se află la adresa surselor imaginii.",
+    "en": "Fraunhofer MPEG-H 3D Audio decoder with stereo output, used through a GStreamer element separate from FFmpeg. The complete library license is included; exact source is available at the image source address.",
+    "cs": "Dekodér Fraunhofer MPEG-H 3D Audio se stereofonním výstupem, používaný samostatným prvkem GStreamer mimo FFmpeg. Úplná licence knihovny je přiložena; přesné zdroje jsou na adrese zdrojů obrazu.",
+    "de": "Fraunhofer MPEG-H 3D Audio-Decoder mit Stereoausgabe, über ein von FFmpeg getrenntes GStreamer-Element. Die vollständige Bibliothekslizenz liegt bei; der Quellcode steht unter der Quelladresse des Images.",
+    "es": "Decodificador Fraunhofer MPEG-H 3D Audio con salida estéreo, mediante un elemento GStreamer separado de FFmpeg. Se incluye la licencia completa; el código fuente exacto está en la dirección de fuentes de la imagen.",
+    "fr": "Décodeur Fraunhofer MPEG-H 3D Audio avec sortie stéréo, via un élément GStreamer séparé de FFmpeg. La licence complète est incluse ; les sources exactes sont disponibles à l’adresse des sources de l’image.",
+    "hu": "Fraunhofer MPEG-H 3D Audio dekóder sztereó kimenettel, az FFmpegtől különálló GStreamer elemmel. A teljes könyvtárlicenc mellékelve; a pontos forráskód a rendszerkép forráscímén található.",
+    "it": "Decodificatore Fraunhofer MPEG-H 3D Audio con uscita stereo, tramite un elemento GStreamer separato da FFmpeg. La licenza completa è inclusa; i sorgenti esatti sono all’indirizzo dei sorgenti dell’immagine.",
+    "nl": "Fraunhofer MPEG-H 3D Audio-decoder met stereo-uitvoer, via een GStreamer-element los van FFmpeg. De volledige bibliotheeklicentie is bijgevoegd; de exacte broncode staat op het bronadres van de image.",
+    "pl": "Dekoder Fraunhofer MPEG-H 3D Audio z wyjściem stereo, przez element GStreamer oddzielny od FFmpeg. Pełna licencja biblioteki jest dołączona; dokładne źródła są pod adresem źródeł obrazu.",
+    "pt": "Descodificador Fraunhofer MPEG-H 3D Audio com saída estéreo, através de um elemento GStreamer separado do FFmpeg. A licença completa está incluída; as fontes exatas estão no endereço das fontes da imagem.",
+    "ru": "Декодер Fraunhofer MPEG-H 3D Audio со стереовыходом через отдельный от FFmpeg элемент GStreamer. Полная лицензия библиотеки включена; точный исходный код доступен по адресу исходников образа.",
+    "tr": "FFmpeg’den ayrı bir GStreamer öğesiyle kullanılan, stereo çıkışlı Fraunhofer MPEG-H 3D Audio çözücü. Kütüphanenin tam lisansı dahildir; tam kaynak imajın kaynak adresindedir.",
+    "uk": "Декодер Fraunhofer MPEG-H 3D Audio зі стереовиходом через окремий від FFmpeg елемент GStreamer. Повна ліцензія бібліотеки включена; точний вихідний код доступний за адресою джерел образу."
+   }
+  },
+  {
+   "nume": "Unicode CLDR",
+   "pachet": "enigma2-hdsatelit",
+   "fisier": "/usr/share/enigma2/hds-locuri.tsv.gz",
+   "cai": [
+    "/usr/share/enigma2/hds-locuri.tsv.gz"
+   ],
+   "licenta": "Unicode-3.0",
+   "texte_in_imagine": [
+    "/usr/share/enigma2/LICENSE.Unicode-3.0"
+   ],
+   "ce": {
+    "en": "Country names in the menu languages use Unicode CLDR data (cldr.unicode.org), through ICU/Intl.DisplayNames. Selected region names and short forms are included in the translation catalogs. Copyright Unicode, Inc.; Unicode License V3.",
+    "ro": "Numele țărilor în limbile meniului folosesc date Unicode CLDR (cldr.unicode.org), prin ICU/Intl.DisplayNames. Numele regiunilor alese și formele scurte sunt incluse în cataloagele de traduceri. Copyright Unicode, Inc.; Unicode License V3."
+   }
   }
  ],
  "fonturi": [
+  {
+   "nume": "HDS Emoji (Noto Emoji)",
+   "fisier": "/usr/share/fonts/emoji.font",
+   "cai": [
+    "/usr/share/fonts/emoji.font"
+   ],
+   "reteta": "hdsatelit-fonturi-emoji",
+   "licenta": "OFL-1.1",
+   "texte_in_imagine": [
+    "/usr/share/fonts/emoji-OFL.txt"
+   ],
+   "spdx": "OFL-1.1",
+   "ce": {
+    "ro": "Font monocrom numai pentru emoji lipsă, subset din Noto Emoji de la Google.",
+    "en": "Monochrome font for missing emoji only, a subset of Google Noto Emoji.",
+    "cs": "Jednobarevné písmo pouze pro chybějící emoji, podmnožina Google Noto Emoji.",
+    "de": "Einfarbige Schrift nur für fehlende Emoji, eine Teilmenge von Google Noto Emoji.",
+    "es": "Fuente monocroma solo para los emoji que faltan, un subconjunto de Google Noto Emoji.",
+    "fr": "Police monochrome pour les emoji manquants uniquement, un sous-ensemble de Google Noto Emoji.",
+    "hu": "Egyszínű betűtípus csak a hiányzó emojikhoz, a Google Noto Emoji részkészlete.",
+    "it": "Carattere monocromatico solo per gli emoji mancanti, un sottoinsieme di Google Noto Emoji.",
+    "nl": "Monochroom lettertype alleen voor ontbrekende emoji, een deel van Google Noto Emoji.",
+    "pl": "Monochromatyczna czcionka tylko dla brakujących emoji, podzbiór Google Noto Emoji.",
+    "pt": "Tipo de letra monocromático apenas para emoji em falta, um subconjunto de Google Noto Emoji.",
+    "ru": "Монохромный шрифт только для недостающих эмодзи, подмножество Google Noto Emoji.",
+    "tr": "Tek renkli yazı tipi, yalnızca eksik emojiler için Google Noto Emoji alt kümesi."
+   }
+  },
   {
    "nume": "Open Sans (HdsRegular, HdsBold, HdsCond)",
    "fisier": "/usr/share/fonts/HdsRegular.ttf, HdsBold.ttf, HdsCond.ttf",

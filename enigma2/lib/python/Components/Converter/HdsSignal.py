@@ -11,6 +11,8 @@
 # widgeturile la un loc, nu separat pentru fiecare.
 from __future__ import absolute_import
 
+from time import monotonic
+
 from Components.Converter.Converter import Converter
 from Components.Converter.Poll import Poll
 from Components.Element import cached
@@ -88,6 +90,9 @@ TYPES = {
 	# 0.8.0 (FX1, tamiciav7): "CPU 23% · RAM 61% · 52 °C" in the channel bar, only with "Procesorul, memoria și
 	# temperatura în bara canalului" (config.usage.hds_bara_sistem); read only while the bar is visible
 	"SysBar": ("_sys_bar", False, 2000),
+	"SysCpu": ("_sys_cpu", False, 2000),
+	"SysMem": ("_sys_mem", False, 2000),
+	"SysTemp": ("_sys_temp", False, 2000),
 	# procesorul (cpufreq, numai citire) si reteaua (ruta implicita; Internet printr-o proba pe fir separat)
 	"CpuFreq": ("_cpu_freq", False, 2000),
 	# pagina 6, coloana procesorului: modul si plafonul, tensiunea, timpul pe fiecare frecventa (Components/HdsProcesor,
@@ -163,6 +168,8 @@ class HdsSignal(Poll, Converter):
 		self._cpu_gol = True
 		self._cpu_scurte = 0
 		self._fara_cititor = False
+		self._lipsa_ref = None
+		self._lipsa_din = None
 		try:
 			parts = [p.strip() for p in str(arg or "").split(",")]
 			name = parts[0]
@@ -244,6 +251,9 @@ class HdsSignal(Poll, Converter):
 			if kind == self.CHANGED_SPECIFIC:
 				if what[1] not in _EVENTS:
 					return
+				if what[1] == _EV_START:
+					self._lipsa_ref = None
+					self._lipsa_din = None
 				if what[1] == _EV_START and C is not None:
 					C.refresh_lang()
 				self._fok = None
@@ -447,7 +457,16 @@ class HdsSignal(Poll, Converter):
 
 	def _no_lock(self):
 		st, sref = self._status(("lock",))
-		return bool(st) and C.ival(st, "lock") == 0
+		if not st or C.ival(st, "lock") != 0:
+			self._lipsa_ref = sref
+			self._lipsa_din = None
+			return False
+		acum = monotonic()
+		if self._lipsa_ref != sref or self._lipsa_din is None:
+			self._lipsa_ref = sref
+			self._lipsa_din = acum
+		# Tunerul are timp sa se acorde dupa schimbarea canalului.
+		return acum - self._lipsa_din >= 1.5
 
 	def _no_lock_text(self):
 		return C.tr("no_lock") if self._no_lock() else u""
@@ -652,7 +671,7 @@ class HdsSignal(Poll, Converter):
 
 	def _sys_bar(self):
 		"""Processor load, used memory and temperature on one line, each part only when it can be read."""
-		if not C.optiune_usage("hds_bara_sistem", False):
+		if not C.optiune_usage("hds_bara_sistem", False) or C.optiune_usage("hds_bara_sistem_compact", False):
 			return (u"", 0)
 		parti = []
 		cpu = self._cpu_load()[0]
@@ -665,6 +684,24 @@ class HdsSignal(Poll, Converter):
 		if t:
 			parti.append(t)
 		return (C.join(parti), 0)
+
+	def _sys_compact(self):
+		return C.optiune_usage("hds_bara_sistem", False) and C.optiune_usage("hds_bara_sistem_compact", False)
+
+	def _sys_cpu(self):
+		return self._cpu_load() if self._sys_compact() else (u"", 0)
+
+	def _sys_mem(self):
+		if not self._sys_compact():
+			return (u"", 0)
+		m = C.mem_free()
+		if not m or m[1] <= 0:
+			return (u"", 0)
+		p = max(0, min(100, 100 - m[0] * 100 // m[1]))
+		return (u"%d%%" % p, p)
+
+	def _sys_temp(self):
+		return self._temperature() if self._sys_compact() else (u"", 0)
 
 	def _uptime(self):
 		return C.uptime_text(C.uptime_seconds())

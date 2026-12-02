@@ -1,64 +1,97 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Converter/pstrCnvrt.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
-# 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
-# by digiteng...12-2019
-# v1.1a 01-2020
-from json import load
-from os import mkdir
-from os.path import isdir
-from re import fullmatch, search, sub
-from urllib.parse import urlencode
-from urllib.request import urlopen
-
-from Components.Element import cached
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Calea afisului emisiunii, prin cache-ul si cautarea proprii ale imaginii."""
+import os
+import re
 from Components.Converter.Converter import Converter
+from Components.Converter.Poll import Poll
+from Components.Element import cached
 
 
-class pstrCnvrt(Converter):
+class pstrCnvrt(Poll, Converter):
 	def __init__(self, token):
+		if token not in ("POSTER", ""):
+			raise ValueError("Tip de afis necunoscut: %s" % token)
 		Converter.__init__(self, token)
-		self.type = token
+		Poll.__init__(self)
+		self.poll_interval = 3000
+		self._activ = False
+		self._gol = False
+		self._actualizez = False
+		self._cale = ""
+		self._hds_media_cerut = self._hds_afis_cerut = None
 
 	@cached
 	def getText(self):
-		text = ""
-		event = self.source.event
-		if event is not None and self.type == "POSTER":
-			self.evnt = event.getEventName()
-			try:
-				pattern = r"((.*?)) \([T](\d+)\)"  # NOSONAR -> Make sure the regex used here, which is vulnerable to polynomial runtime due to backtracking, cannot lead to denial of service.
-				found = search(pattern, self.evnt)
-				eventName = found.group(1) if found else self.evnt
-				self.evntNm = sub(r"\s+", "+", eventName)
-				self.searchPoster(bool(self.sessionEpisode(event)))
-				text = self.evntNm
-			except Exception:
-				text = ""
-		return text
+		return self._cale
 
 	text = property(getText)
 
+	def _anuleaza(self):
+		self._hds_media_cerut = self._hds_afis_cerut = None
+		self._cale = ""
+
+	def _actualizeaza(self):
+		if self._actualizez or not self._activ or self._gol:
+			return
+		from Components import HdsMediaTema as M, HdsAfiseTema as A
+		self._actualizez = True
+		try:
+			A.proceseaza()
+			cheie = A.descriere(self.source)
+			date = None
+			if cheie is not None:
+				date = M.solicita(cheie[0], self)
+				if date is not None and not date.get("poze", {}).get("poster"):
+					date = A.solicita(cheie, self)
+				else:
+					self._hds_afis_cerut = None
+			else:
+				self._anuleaza()
+			cale = (date or {}).get("poze", {}).get("poster", "")
+			self._cale = str(cale) if cale and os.path.isfile(cale) else ""
+		finally:
+			self._actualizez = False
+
+	def hdsMediaActualizata(self):
+		if self._activ and not self._gol and not self._actualizez:
+			self._actualizeaza()
+			Converter.changed(self, (self.CHANGED_POLL,))
+
 	def searchPoster(self, isSeries):
-		searchUrl = "https://api.themoviedb.org/3/search/tv" if isSeries else "https://api.themoviedb.org/3/search/multi"
-		jsonData = load(urlopen(f"{searchUrl}?{urlencode({'api_key': '3c3efcf47c3577558812bb9d64019d65', 'query': self.evnt})}"))
-		posterPath = jsonData["results"][0]["poster_path"]
-		if isinstance(posterPath, str) and fullmatch(r"/[\w-]+\.(?:jpg|jpeg|png)", posterPath):  # Only accept a plain file name from the API response.
-			try:
-				if not isdir("/tmp/poster"):
-					mkdir("/tmp/poster")
-				with open("/tmp/poster/poster.jpg", "wb") as fd:
-					fd.write(urlopen(f"https://image.tmdb.org/t/p/w185_and_h278_bestv2{posterPath}").read())
-			except Exception:
-				pass
+		self._actualizeaza()
+		return self._cale
 
 	def sessionEpisode(self, event):
-		result = ""
-		description = f"{event.getShortDescription()}\n{event.getExtendedDescription()}"
-		for pattern in (r"(\d+). Staffel, Folge (\d+)", r"T(\d+) Ep.(\d+)", r"\"Episodio (\d+)\" T(\d+)"):
-			found = search(pattern, description)
-			if found:
-				season, episode = (found.group(2), found.group(1)) if "Episodio" in pattern else (found.group(1), found.group(2))
-				result = f"S{season.zfill(2)}E{episode.zfill(2)}"
-				break
-		return result
+		try:
+			text = " ".join(str(v or "") for v in (event.getEventName(), event.getShortDescription(), event.getExtendedDescription()))
+		except AttributeError:
+			text = str(event or "")
+		for model in (
+			r"\bS\s*(\d{1,3})\s*E\s*(\d{1,3})\b",
+			r"\b(\d{1,3})\s*\.\s*Staffel\s*,?\s*Folge\s*(\d{1,3})\b",
+			r"\b(?:Season|Sezon(?:ul)?|Staffel|Temporada)\s*(\d{1,3})\D{1,30}(?:Episode|Episod(?:ul|io)?|Folge|Ep\.?)\s*(\d{1,3})\b"):
+			m = re.search(model, text[:10000], re.I)
+			if m:
+				return "S%02dE%02d" % (int(m[1]), int(m[2]))
+		return ""
+
+	def changed(self, what):
+		if what[0] != self.CHANGED_POLL:
+			self._gol = what[0] == self.CHANGED_CLEAR
+			self._anuleaza()
+		self._actualizeaza()
+		Converter.changed(self, what)
+
+	def doSuspend(self, suspended):
+		self._activ = not suspended
+		self.poll_enabled = self._activ
+		if suspended:
+			self._anuleaza()
+		else:
+			self.changed((self.CHANGED_DEFAULT,))
+
+	def destroy(self):
+		self._activ = False
+		self._anuleaza()
+		Poll.destroy(self)

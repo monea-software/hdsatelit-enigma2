@@ -6,13 +6,13 @@
 
 DEFINE_REF(pNavigation);
 
-pNavigation::pNavigation()
+pNavigation::pNavigation(int video_target)
 {
 	ePtr<iServiceHandler> service_center;
 	eServiceCenter::getInstance(service_center);
 
 	ASSERT(service_center);
-	m_core = new eNavigation(service_center);
+	m_core = new eNavigation(service_center, video_target);
 	
 	m_core->connectEvent(sigc::mem_fun(*this, &pNavigation::navEvent), m_nav_event_connection);
 	m_core->connectRecordEvent(sigc::mem_fun(*this, &pNavigation::navRecordEvent), m_nav_record_event_connection);

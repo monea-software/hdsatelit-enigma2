@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsCalitateImagine.py: ecranul „Calitatea imaginii”. Meniu > Setări > Video & Display Settings, langa setarile video.
-# Logica e in Components/HdsCalitateImagine.py (aceeasi ca in pagina web /calitate-imagine).
+# Logica e in Components/HdsCalitateImagine.py (aceeasi ca in pagina web /picture-quality).
 #
 # Ecranul sta in partea de jos a televizorului, ca imaginea de deasupra sa se vada cat se regleaza. Randurile:
 # - „Reglajele după canal” (Da / Nu): Nu = imaginea ca din fabrica;
@@ -84,7 +84,7 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			self["config"].onSelectionChanged.append(self.arata)
 		except AttributeError:
 			pass
-		self["actions"] = ActionMap(["SetupActions", "ColorActions"], {
+		self["actions"] = ActionMap(["SetupActions", "ColorActions", "InfobarEPGActions"], {
 			"ok": self.keySave,
 			"save": self.keySave,
 			"green": self.keySave,
@@ -92,6 +92,7 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			"red": self.keyCancel,
 			"yellow": self.keyImplicite,
 			"blue": self.keyComparatie,
+			"showEventInfo": lambda: _calibration(self.session),
 		}, -2)
 		self.onClose.append(self.c.opresteComparatia)
 		self.construieste()
@@ -154,7 +155,7 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			text = ""
 		self["descriere"].setText(text)
 		self["nota"].setText(self._nota(cheie))
-		self["key_blue"].setText(_("Comparație") if self._comparatiePosibila(cheie) else "")
+		self["key_blue"].setText(_("Comparație") if self._comparatiePosibila(cheie) else _("Test image"))
 
 	def _nota(self, cheie):
 		if not config.hds_calitate.pornit.value:
@@ -195,8 +196,8 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 		self.arata()
 
 	def _mutaFereastra(self):
-		"""The window place is saved at once and the screen opens again in the other layout, on top of this one (hidden);
-		when it closes, this one closes too. Close-then-open in the same call would fail: Session.close ends exec at once
+		"""The window place is saved at once. The screen opens in the other layout, above this hidden screen;
+		When it closes, this one closes too. Closing then opening would fail: Session.close ends execution at once
 		and the pop comes later, so Session.open raises "modal open are allowed only from a screen which is modal!".
 		Unsaved adjustments stay in memory (the new screen shows them and keeps the preview)."""
 		from Components.config import configfile
@@ -262,6 +263,8 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 				return
 		if self._comparatiePosibila(cheie):
 			self.c.pornesteComparatia(cheie)
+		else:
+			_calibration(self.session)
 		self.arata()
 
 	def keySave(self):
@@ -330,13 +333,16 @@ class HdsReglajeImagine(Screen, ConfigListScreen):
 			self["config"].onSelectionChanged.append(self.arata)
 		except AttributeError:
 			pass
-		self["actions"] = ActionMap(["SetupActions", "ColorActions"], {
+		self["key_blue"].setText(_("Test image"))
+		self["actions"] = ActionMap(["SetupActions", "ColorActions", "InfobarEPGActions"], {
 			"ok": self.keySave,
 			"save": self.keySave,
 			"green": self.keySave,
 			"cancel": self.keyCancel,
 			"red": self.keyCancel,
 			"yellow": self.keyImplicite,
+			"blue": lambda: _calibration(self.session),
+			"showEventInfo": lambda: _calibration(self.session),
 		}, -2)
 		self["config"].list = [getConfigListEntry(_(R.REGLAJ[c][4]), R.element(c)) for c in R.reglaje().chei()]
 		self.arata()
@@ -404,3 +410,8 @@ class HdsReglajeImagine(Screen, ConfigListScreen):
 	def keyCancel(self):
 		self.R.anuleaza()
 		self.close()
+
+
+def _calibration(session):
+	from Screens.HdsCalibrare import HdsCalibrare
+	session.open(HdsCalibrare)

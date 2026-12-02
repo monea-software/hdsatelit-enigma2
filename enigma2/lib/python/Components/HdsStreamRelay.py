@@ -21,7 +21,7 @@
 # Screens/ChannelSelection.py) si din lista de canale din web (canale_web.py, butonul de langa stea).
 #
 # SETARILE (config.misc.acces_streamrelay_*, Components/UsageConfig.py; Meniu > Acces condiționat > Stream Relay, in web
-# /setari?id=hds_stream_relay): adresa releului (din ea se ia numai gazda), portul (17999) si intarzierea la trecerea de
+# /settings?id=hds_stream_relay): adresa releului (din ea se ia numai gazda), portul (17999) si intarzierea la trecerea de
 # la un canal prin releu la altul (ms). Serverul de flux al imaginii asculta numai pe 127.0.0.1, deci releul trebuie sa
 # ruleze pe receptor: o adresa din afara (alt aparat din retea) nu se foloseste, canalul porneste direct (un rand in
 # jurnal). Exceptia (0.7.0): cu setarea "Fluxuri pentru alte aparate din rețeaua de acasă"
@@ -48,7 +48,7 @@
 #
 # TRECEREA SINGURA (0.7.4, cererea de pe forum, subiectul 1025: canalele Sky Deutschland cu ICAM, CAID 098C / 098D,
 # se decodeaza numai prin releu, iar omul le punea in lista unul cate unul). Setarea config.misc.hds_streamrelay_icam
-# (Nu din fabrica de la 12.11.2026; Meniu > Acces condiționat > Stream Relay, in web /setari?id=hds_stream_relay) si sistemele ei,
+# (Nu din fabrica de la 12.11.2026; Meniu > Acces condiționat > Stream Relay, in web /settings?id=hds_stream_relay) si sistemele ei,
 # config.misc.hds_streamrelay_icam_caid ("098C,098D"; gol sau gresit = cele din fabrica). Un canal din afara listei
 # trece singur prin releu cand:
 #  - lamedb ii stie CAID-urile (C:xxxx, din scanare) si toate sunt din familia sistemelor alese (octetul de sus, 0x09 =
@@ -685,7 +685,10 @@ class Releu(object):
 		# SoftCSA (0.7.4): (stare(), canalCsaAlt(ref)) pentru probe, altfel Components.HdsSoftCsa
 		self._softcsa = softcsa
 		self._incercareSoft = None      # (nav, cheie, legatura): canal pornit direct pe incercare
+		self._softEsuate = set()
+		self._softImagine = False
 		self._softFaraCuvinte = None    # legatura modulului pe care incercarea n-a adus cuvinte
+		self._softNecunoscuteEsuate = {}  # channel -> connection, bounded; never disables known CSA-ALT channels
 		self._ceasSoft = None
 		# primul zap dupa pornire (WCR): [nav, playref, cheie, fel, termen asteptare, termen trecere, pe releu]
 		self._asteptareModul = None
@@ -1293,9 +1296,32 @@ class Releu(object):
 			_jurnal("starea SoftCSA: %r" % (e,))
 			return {}
 
-	def _softCsaDovedit(self):
-		"""Modulul a dat cuvinte de control prin soclu de la legare: canalele CSA-ALT nu mai au nevoie de releu."""
+	def _stareServiciu(self, ref):
+		try:
+			if self._softcsa is not None and len(self._softcsa) > 2:
+				return dict(self._softcsa[2](ref) or {})
+			from Components import HdsSoftCsa
+			return HdsSoftCsa.serviciu(ref)
+		except Exception:
+			return {}
+
+	def _peServiciu(self):
+		if self._softcsa is not None:
+			return len(self._softcsa) > 2
+		try:
+			from Components.HdsSoftCsa import optimizare
+			from enigma import hdsAccesServiciu
+			return optimizare("hds_acces_releu_serviciu") and callable(hdsAccesServiciu)
+		except ImportError:
+			return False
+
+	def _softCsaDovedit(self, ref=None):
+		"""Dovada pentru canalul cerut; modul vechi ramane ales prin setare."""
 		s = self._softCsaStare()
+		if self._peServiciu():
+			d = self._stareServiciu(ref)
+			return bool(s.get("gata") and d.get("pes_bune", 0) and d.get("pachete", 0)
+				and 0 <= d.get("cw_varsta_ms", -1) < 20000)
 		return bool(s.get("gata") and s.get("dovedit"))
 
 	def _csaAltNucleu(self, ref):
@@ -1321,22 +1347,36 @@ class Releu(object):
 			self._improspateazaAutomat(alese)
 			return ks in self._invatate or ks in self._dinLamedb
 
+	def _incearcaNecunoscut(self, canal):
+		if canal != -1:
+			return False
+		try:
+			from Components.config import config
+			return bool(config.misc.hds_streamrelay_necunoscute.value)
+		except (ImportError, AttributeError, KeyError):
+			return False
+
 	def _directPrinSoftCsa(self, nav, k, fel, playref):
 		"""Zap-ul ocoleste releul: SoftCSA gata si canalul CSA-ALT (trecut singur, deci ICAM; din lista, numai daca e ICAM
 		sau nucleul l-a vazut CSA-ALT), iar cuvintele au venit (pe canal sau de la modul) sau incercarea directa de pe
 		legatura de acum n-a fost facuta inca. Un rand in jurnal."""
+		if self._peServiciu():
+			return self._directDupaProgres(nav, k, fel, playref)
 		s = self._softCsaStare()
 		if not s.get("gata"):
 			return False
 		canal = self._csaAltNucleu(playref)
-		if fel == "lista" and canal < 1 and not self._esteIcam(k):
+		necunoscut = fel == "lista" and self._incearcaNecunoscut(canal) and not self._esteIcam(k)
+		if fel == "lista" and canal < 1 and not self._esteIcam(k) and not necunoscut:
 			return False
 		ks = cheieScurta(k) or k
-		if canal == 2 or s.get("dovedit"):
+		if canal == 2 or (s.get("dovedit") and not necunoscut):
 			_jurnal("SoftCSA: canalul %s (%s) porneste direct, fara releu (%s)" % (ks, fel,
 				"au venit cuvinte pentru el" if canal == 2 else "modulul da cuvintele CSA-ALT"))
 			return True
 		legatura = s.get("conexiune")
+		if necunoscut and k in self._softNecunoscuteEsuate and self._softNecunoscuteEsuate[k] == legatura:
+			return False
 		if legatura == self._softFaraCuvinte:
 			return False                # incercarea de pe legatura de acum n-a adus cuvinte: releul, ca inainte
 		self._incercareSoft = (nav, k, legatura)
@@ -1349,10 +1389,98 @@ class Releu(object):
 			fel, INCERCARE_SOFTCSA_S))
 		return True
 
+	def _directDupaProgres(self, nav, k, fel, ref):
+		s = self._softCsaStare()
+		if not s.get("gata"):
+			return False
+		if fel == "lista" and self._csaAltNucleu(ref) < 1 and not self._esteIcam(k):
+			return False
+		d = self._stareServiciu(ref)
+		legatura = d.get("conexiune")
+		if (k, legatura) in self._softEsuate:
+			return False
+		self._softImagine = False
+		self._incercareSoft = {"nav": nav, "k": k, "legatura": legatura, "t": self._monoton(),
+			"inceput": d, "primul_cw": None}
+		self._leagaAscultator(nav)
+		if self._ceasSoft is None:
+			from enigma import eTimer
+			self._ceasSoft = eTimer()
+			self._ceasSoft.callback.append(self._verificaIncercareSoft)
+		self._ceasSoft.start(500, True)
+		return True
+
+	def _verificaProgresSoft(self, i):
+		nav, k = i["nav"], i["k"]
+		ref = nav.getCurrentlyPlayingServiceReference()
+		if ref is None or cheie(ref) != k or self._prinReleu or _timeshiftActiv(nav):
+			return
+		try:
+			if nav.getRecordings():
+				return
+		except AttributeError:
+			pass
+		except Exception:
+			return
+		try:
+			from Screens.InfoBar import InfoBar
+			if getattr(getattr(InfoBar.instance, "session", None), "pipshown", False):
+				return
+		except (ImportError, AttributeError):
+			pass
+		try:
+			from enigma import eStreamServer
+			if eStreamServer.getInstance().getConnectedClients():
+				return
+		except (ImportError, AttributeError):
+			pass
+		except Exception:
+			return
+		s = self._softCsaStare()
+		d = self._stareServiciu(ref)
+		if d.get("conexiune"):
+			if i["legatura"] is None:
+				i["legatura"] = d["conexiune"]
+			elif d["conexiune"] != i["legatura"]:
+				return
+		first = i["inceput"]
+		if self._softImagine or (d.get("pes_bune", 0) > first.get("pes_bune", 0)
+				and d.get("pachete", 0) > first.get("pachete", 0)):
+			return
+		acum = self._monoton()
+		if 0 <= d.get("cw_varsta_ms", -1) < 20000 and d.get("cuvinte", 0) > first.get("cuvinte", 0):
+			if i["primul_cw"] is None:
+				i["primul_cw"] = acum
+		# A relay cannot supply a control word that the module has not supplied.
+		# With fresh words, give local decoding a budget derived from this service's ECM time.
+		buget = max(3.0, min(12.0, d.get("ecm_ms", 0) / 1000.0 * 3 + 2.0))
+		fara_progres = i["primul_cw"] is not None and acum - i["primul_cw"] >= buget
+		if not fara_progres:
+			if acum - i["t"] < 20 and s.get("gata"):
+				self._incercareSoft = i
+				self._ceasSoft.start(500, True)
+			return
+		# Every attempted route change concerns one service and one connection only.
+		if self._csaAltNucleu(ref) == 0:
+			return
+		gazda, port, _ = self.configurare()
+		gazda = "127.0.0.1" if gazda == "localhost" else gazda
+		if not releuPermis(gazda) or not self.asculta(gazda, port):
+			return
+		if len(self._softEsuate) >= 64:
+			self._softEsuate.clear()
+		self._softEsuate.add((k, i["legatura"]))
+		try:
+			nav.playService(ref, checkParentalControl=False, forceRestart=True)
+		except Exception as e:
+			_jurnal("trecerea dupa progres: %s" % e)
+
 	def _verificaIncercareSoft(self):
 		"""Dupa INCERCARE_SOFTCSA_S de la pornirea directa pe incercare: fara niciun cuvant (nici pe canal, nici de la
 		modul) si cu ECM-ul care nu spune „nu e CSA-ALT”, canalul porneste din nou prin releu, iar legatura se tine minte."""
 		i, self._incercareSoft = self._incercareSoft, None
+		if isinstance(i, dict):
+			return self._verificaProgresSoft(i)
 		if i is None:
 			return
 		nav, k, legatura = i
@@ -1361,9 +1489,15 @@ class Releu(object):
 			return
 		s = self._softCsaStare()
 		canal = self._csaAltNucleu(acum)
-		if s.get("dovedit") or canal in (0, 2) or s.get("conexiune") != legatura:
+		necunoscut = self._incearcaNecunoscut(canal) and not self._esteIcam(k)
+		if (s.get("dovedit") and not necunoscut) or canal in (0, 2) or s.get("conexiune") != legatura:
 			return                      # cuvintele au venit, canalul nu e CSA-ALT (merge pe placa) sau alt modul legat
-		self._softFaraCuvinte = legatura
+		if necunoscut:
+			if len(self._softNecunoscuteEsuate) >= 256:
+				self._softNecunoscuteEsuate.pop(next(iter(self._softNecunoscuteEsuate)))
+			self._softNecunoscuteEsuate[k] = legatura
+		else:
+			self._softFaraCuvinte = legatura
 		ks = cheieScurta(k) or k
 		gazda, port, _intarziere = self.configurare()
 		gazda = "127.0.0.1" if gazda == "localhost" else gazda
@@ -1392,7 +1526,8 @@ class Releu(object):
 				return False            # un modul s-a mai legat de la pornire: nu e pornirea
 		except (TypeError, ValueError):
 			return False
-		if fel == "lista" and self._csaAltNucleu(playref) < 1 and not self._esteIcam(k):
+		canal = self._csaAltNucleu(playref)
+		if fel == "lista" and canal < 1 and not self._esteIcam(k) and not self._incearcaNecunoscut(canal):
 			return False
 		gazda, port, _intarziere = self.configurare()
 		gazda = "127.0.0.1" if gazda == "localhost" else gazda
@@ -1502,7 +1637,7 @@ class Releu(object):
 		ks = cheieScurta(k)
 		if not ks or ks in self._exceptii:
 			return
-		if self._softCsaDovedit():
+		if self._softCsaDovedit(k):
 			return                      # SoftCSA: canalul ICAM ramane direct, nu se muta pe releu
 		if not self._leagaAscultator(nav):
 			return
@@ -1534,6 +1669,15 @@ class Releu(object):
 	def _laEveniment(self, ev):
 		"""nav.event: imaginea venita si PMT-ul citit al canalului pornit direct. Repornirea nu se face de aici (lista
 		evenimentelor se parcurge acum), ci din ceasul _hotaraste."""
+		if isinstance(self._incercareSoft, dict):
+			try:
+				from enigma import iPlayableService as P
+				i = self._incercareSoft
+				if (ev in _evenimenteImagine(P)
+						and cheie(i["nav"].getCurrentlyPlayingServiceReference()) == i["k"]):
+					self._softImagine = True
+			except (ImportError, AttributeError):
+				pass
 		u = self._urmarit
 		if u is None:
 			return
@@ -1586,7 +1730,9 @@ class Releu(object):
 		acum = nav.getCurrentlyPlayingServiceReference()
 		if acum is None or cheie(acum) != k or self._prinReleu or _timeshiftActiv(nav):
 			return
-		if self._softCsaDovedit():
+		if isinstance(self._incercareSoft, dict) and self._incercareSoft.get("k") == k:
+			return
+		if self._softCsaDovedit(acum):
 			_jurnal("SoftCSA: canalul %s ramane direct, nu trece prin releu" % ks)
 			return
 		gazda, port, _intarziere = self.configurare()

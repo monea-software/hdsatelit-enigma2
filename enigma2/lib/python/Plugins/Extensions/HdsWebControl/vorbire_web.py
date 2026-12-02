@@ -155,7 +155,7 @@ def seteaza(a):
 
 
 def cheie(a):
-	"""POST /api/vorbire-cheie: serviciu (gemini / groq), cheie, limba (optional). The key goes to the configurator
+	"""POST /api/speech-key: serviciu (gemini / groq), cheie, limba (optional). The key goes to the configurator
 	route function (same checks and the same probe and save); when it started, speech subtitles are turned on with
 	this service and start by themselves once the key is saved."""
 	W = _tcw()
@@ -226,7 +226,7 @@ def rute(baza, resource):
 					return P._PAGINA_ASOCIERE.encode("utf-8")
 				cfg = P._configPanou(P.csrfPentru(secret), "", browser.get("nume", ""))
 			return pagina(P._STIL_COMUN, cfg).encode("utf-8")
-	return {b"vorbire": Stare(), b"vorbire-seteaza": Schimba(), b"vorbire-cheie": Cheie(), b"vorbire-proba": Proba()}, Pagina()
+	return {b"speech": Stare(), b"speech-set": Schimba(), b"speech-key": Cheie(), b"speech-test": Proba()}, Pagina()
 
 
 STIL = """
@@ -327,7 +327,7 @@ def pagina(stil, cfg):
   <p class="mesaj traducere-sub" id="text" aria-live="polite"></p>
 </section>
 <footer>
-  <p><a class="leg" href="/traducere-configurare">''' + e(_t("Traducerea subtitrărilor: configurare pas cu pas")) + '''</a><a class="leg" href="/traducere-subtitrari">''' + e(_t("Toate setările traducerii")) + '''</a><a class="leg" href="/">''' + e(_t("Panoul receptorului")) + '''</a></p>
+  <p><a class="leg" href="/translation-configuration">''' + e(_t("Traducerea subtitrărilor: configurare pas cu pas")) + '''</a><a class="leg" href="/translation-subtitles">''' + e(_t("Toate setările traducerii")) + '''</a><a class="leg" href="/">''' + e(_t("Panoul receptorului")) + '''</a></p>
   <p class="nota">''' + jos + '''</p>
 </footer>
 </main>
@@ -372,14 +372,14 @@ function la(id,f){$(id).addEventListener('click',f)}
 ['gemini','groq'].forEach(function(c){la('alege-'+c,function(){ales=c; alta=false; if(ultim)mostra(ultim)})});
 la('alta',function(){alta=true; if(ultim)mostra(ultim); $('cheie').focus()});
 la('salveaza',function(){var q=new URLSearchParams(); q.set('pornit',$('pornit').value); q.set('serviciu',ales||'gemini'); q.set('limba',$('limba').value);
-  cerere('/api/vorbire-seteaza',q.toString()).then(function(d){mostra(d); if(d&&d.chei&&d.pornit&&!d.chei[ales])$('card-cheie').scrollIntoView()})});
+  cerere('/api/speech-set',q.toString()).then(function(d){mostra(d); if(d&&d.chei&&d.pornit&&!d.chei[ales])$('card-cheie').scrollIntoView()})});
 la('cheie-trimite',function(){var v=$('cheie').value.trim(); if(!v){$('mesaj-cheie').textContent=TX.lipeste; return}
   var q=new URLSearchParams(); q.set('serviciu',ales||'gemini'); q.set('cheie',v); q.set('limba',$('limba').value);
   $('mesaj-cheie').textContent=TX.trimite;
-  cerere('/api/vorbire-cheie',q.toString()).then(function(d){$('mesaj-cheie').textContent=d.result===false?(d.message||''):'';
+  cerere('/api/speech-key',q.toString()).then(function(d){$('mesaj-cheie').textContent=d.result===false?(d.message||''):'';
     if(d.result!==false){$('cheie').value=''; $('pornit').value='1'} mostra(d)}).catch(function(){$('mesaj-cheie').textContent=TX.nu_raspunde})});
-la('proba',function(){cerere('/api/vorbire-proba','proba=1').then(mostra)});
-function pas(){cerere('/api/vorbire').then(mostra).catch(function(){$('stare').textContent=TX.nu_raspunde; $('stare').className='stare eroare'}).then(function(){setTimeout(pas,1000)})}pas();
+la('proba',function(){cerere('/api/speech-test','proba=1').then(mostra)});
+function pas(){cerere('/api/speech').then(mostra).catch(function(){$('stare').textContent=TX.nu_raspunde; $('stare').className='stare eroare'}).then(function(){setTimeout(pas,1000)})}pas();
 </script>
 </body>
 </html>'''

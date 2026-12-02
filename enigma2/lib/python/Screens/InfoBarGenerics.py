@@ -302,6 +302,10 @@ class InfoBarShowHide:
 
 	def hdsIesirePrivire(self):
 		if not self.hdsInchidePipLaIesire():
+			radio = getattr(self, "hdsRadio", None)
+			if (radio is not None and getattr(radio, "numai_sunet", False) and radio.vizibil
+					and radio._inFata() and radio.iesire()):
+				return
 			# getattr: probele de pe PC copiaza numai unele metode pe o bara de proba
 			arata = getattr(self, "hdsExitArataBara", None)
 			if arata is not None and arata():
@@ -663,7 +667,7 @@ config.usage.hds_pornire = ConfigSelection(default="last", choices=[
 	("radio", N_("Radio")),
 	("toate", N_("Toate canalele")),
 	# 0.7.5 (LCS, orion_bilo, peretele LinuxSat 7480): canalul ales in lista de canale cu MENU > Pornește pe acest canal
-	# (config.usage.hds_pornire_canal, Components/HdsListaSetari.py) sau din web (/canale)
+	# (config.usage.hds_pornire_canal, Components/HdsListaSetari.py) sau din web (/channels)
 	("canal", N_("Un canal ales")),
 ])
 # MLW (0.7.5): cu Un canal ales, randul arata si numele canalului (starea setarii, deasupra ajutorului, pe televizor si in
@@ -1566,9 +1570,12 @@ class InfoBarEPG:
 
 	def closed(self, ret=False):
 		closedScreen = self.dlg_stack.pop()
-		if self.bouquetSel and closedScreen == self.bouquetSel:
+		# Screen e un dict, iar Session.processDelay cheama doClose (care il goleste) inainte de acest callback: ecranul
+		# inchis e fals si egal cu orice alt ecran inchis. Se compara identitatea; altfel referinta ramanea si
+		# __evEventInfoChanged scria pe fereastra inchisa (GUISkin.setTitle: 'EventViewEPGSelect' fara 'instance').
+		if self.bouquetSel is not None and closedScreen is self.bouquetSel:
 			self.bouquetSel = None
-		elif self.eventView and closedScreen == self.eventView:
+		elif self.eventView is not None and closedScreen is self.eventView:
 			self.eventView = None
 			# is_now_next nu se reseta aici -- ramanea True
 			# dupa ce ecranul se inchidea, iar urmatoarea schimbare de eveniment (__evEventInfoChanged)
@@ -1712,9 +1719,10 @@ class InfoBarEPG:
 		self.epglist = epglist
 
 	def __evEventInfoChanged(self):
-		if self.is_now_next and len(self.dlg_stack) == 1:
+		# numai fereastra de informatii deschisa de aici si singura in stiva primeste emisiunea noua (nu ghidul pus singur
+		# in stiva, nu o fereastra inchisa)
+		if self.is_now_next and len(self.dlg_stack) == 1 and self.eventView is not None and self.dlg_stack[0] is self.eventView:
 			self.getNowNext()
-			assert self.eventView
 			if self.epglist:
 				self.eventView.setEvent(self.epglist[0])
 
@@ -2141,7 +2149,7 @@ class InfoBarSeek:
 		wantlock = self.seekstate != self.SEEK_STATE_PLAY
 
 		# Release our own lock even if the option was switched off meanwhile
-		# (web /filme or TV menu during pause/seek); otherwise the bar stays forever.
+		# (web /movies or TV menu during pause/seek); otherwise the bar stays forever.
 		if self.lockedBecauseOfSkipping and not wantlock:
 			self.unlockShow()
 			self.lockedBecauseOfSkipping = False
@@ -2540,7 +2548,7 @@ class InfoBarExtensions:
 		self.extensionsList = []
 		self.availableKeys = [ "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "red", "green", "yellow", "blue" ]
 		self.extensionKeys = {}
-		# randurile alese de om (Butoane colorate si taste rapide > Lista butonului albastru, web /lista-albastra); fara
+		# randurile alese de om (Butoane colorate si taste rapide > Lista butonului albastru, web /list-blue); fara
 		# alegere sursa e self.list neatinsa, deci lista din fabrica e cea de pana acum
 		sursa = self.list
 		try:
@@ -2578,6 +2586,12 @@ class InfoBarExtensions:
 		list.extend([(x[0](), x) for x in extensionsList if x[2]()])
 
 		keys += [""] * (len(list) - len(keys))
+		from Components.config import config
+		usage = getattr(config, "usage", None)
+		if getattr(getattr(usage, "hds_panou_grafic", None), "value", False) and list:
+			from Screens.HdsPanouUnelte import HdsPanouUnelte
+			self.session.openWithCallback(self.extensionCallback, HdsPanouUnelte, list)
+			return
 		if not list:
 			# 0.2.6: functiile imaginii sunt in meniu, deci fara extensii puse de om lista
 			# e goala: un mesaj in locul unei ferestre fara niciun rand. Extensii sunt, dar nu se pot deschide de aici: unul
@@ -2591,7 +2605,7 @@ class InfoBarExtensions:
 			return
 		# the list wraps around at both ends with "Navigare circulară în meniurile cu listă" (config.usage.hds_meniu_circular,
 		# Nu from the factory) (tamiciav7, LinuxSat 232449 #501189)
-		circular = getattr(getattr(config.usage, "hds_meniu_circular", None), "value", False)
+		circular = getattr(getattr(usage, "hds_meniu_circular", None), "value", False)
 		self.session.openWithCallback(self.extensionCallback, ChoiceBox, title=_("Please choose an extension..."), list = list, keys = keys, skin_name = "ExtensionsList", enableWrapAround = bool(circular))
 
 	def extensionCallback(self, answer):
@@ -3158,10 +3172,19 @@ class InfoBarAdditionalInfo:
 
 		self["RecordingPossible"] = Boolean(fixed=harddiskmanager.HDDCount() > 0 and config.misc.rcused.value == 1)
 		self["TimeshiftPossible"] = self["RecordingPossible"]
+		harddiskmanager.on_partition_list_change.append(self._hdsDiskActionsChanged)
+		self.onClose.append(self._hdsDiskActionsClosed)
 		self["ShowTimeshiftOnYellow"] = Boolean(fixed=(not config.misc.rcused.value == 0))
 		self["ShowAudioOnYellow"] = Boolean(fixed=config.misc.rcused.value == 0)
 		self["ShowRecordOnRed"] = Boolean(fixed=config.misc.rcused.value == 1)
 		self["ExtensionsAvailable"] = Boolean(fixed=1)
+
+	def _hdsDiskActionsChanged(self, *args):
+		self["RecordingPossible"].boolean = harddiskmanager.HDDCount() > 0 and config.misc.rcused.value == 1
+
+	def _hdsDiskActionsClosed(self):
+		if self._hdsDiskActionsChanged in harddiskmanager.on_partition_list_change:
+			harddiskmanager.on_partition_list_change.remove(self._hdsDiskActionsChanged)
 
 class InfoBarNotifications:
 	def __init__(self):
@@ -3178,9 +3201,11 @@ class InfoBarNotifications:
 
 	def checkNotifications(self):
 		notifications = Notifications.notifications
-		if notifications:
-			# HDSatelit: canalul de la pornire porneste inaintea notificarii, nu dupa inchiderea ei
-			# (InfoBarChannelSelection.hdsPornesteInainteaNotificarii; MoviePlayer nu o are)
+		if not notifications or getattr(self, "_notificationOpening", False):
+			return
+		self._notificationOpening = True
+		try:
+			# Keep the entry pending until the session has actually opened its dialog.
 			pornire = getattr(self, "hdsPornesteInainteaNotificarii", None)
 			if pornire is not None:
 				try:
@@ -3188,23 +3213,30 @@ class InfoBarNotifications:
 				except Exception as e:
 					print("[InfoBar] pornirea inaintea notificarii: %r" % (e,))
 			n = notifications[0]
-
-			del notifications[0]
 			cb = n[0]
-
 			if "onSessionOpenCallback" in n[3]:
 				n[3]["onSessionOpenCallback"]()
 				del n[3]["onSessionOpenCallback"]
-
-			if cb is not None:
-				dlg = self.session.openWithCallback(cb, n[1], *n[2], **n[3])
-			else:
-				dlg = self.session.open(n[1], *n[2], **n[3])
-
-			# remember that this notification is currently active
+			try:
+				if cb is not None:
+					dlg = self.session.openWithCallback(cb, n[1], *n[2], **n[3])
+				else:
+					dlg = self.session.open(n[1], *n[2], **n[3])
+			except RuntimeError as e:
+				if getattr(self, "_notificationFailure", None) is not n:
+					self._notificationFailure = n
+					print("[InfoBar] notification still pending: %s" % e.__class__.__name__)
+				return
+			if dlg is None:
+				return
+			self._notificationFailure = None
+			if notifications and notifications[0] is n:
+				del notifications[0]
 			d = (n[4], dlg)
 			Notifications.current_notifications.append(d)
 			dlg.onClose.append(boundFunction(self.__notificationClosed, d))
+		finally:
+			self._notificationOpening = False
 
 	def __notificationClosed(self, d):
 		Notifications.current_notifications.remove(d)
@@ -3540,15 +3572,25 @@ class InfoBarFilmRefuz:
 		Notifications.RemovePopup(id = "HdsFilm")
 
 	def __filmFaraDrum(self):
-		if self.__filmSpus:
+		# True: un refuz spus (o data pe film); "sunet": numai mesajul scurt ca filmul merge fara sunet, dupa care un refuz
+		# venit mai tarziu (fisierul stricat la derulare) se spune totusi, iar filmul se opreste
+		if self.__filmSpus is True:
 			return
 		ref = self.session.nav.getCurrentlyPlayingServiceReference()
-		if ref is None or ref.type != 4097:
+		if ref is None or ref.type not in (4097, 5001, 5002):
 			return
 		service = self.session.nav.getCurrentService()
 		info = service and service.info()
 		# bara principala: un canal de pe internet din lista de canale, fara lista de filme in spate
 		peCanal = getattr(self, "leavePlayerConfirmed", None) is None
+		if peCanal:
+			try:
+				from Components import HdsDvbIRezerva
+				if HdsDvbIRezerva.arataRefuzAcces(ref):
+					self.__filmSpus = True
+					return
+			except Exception as eroare:
+				print("[InfoBarFilmRefuz] mesajul DVB-I: %s" % type(eroare).__name__)
 		try:
 			from Components import HdsFilmRedare
 		except ImportError as eroare:
@@ -3561,7 +3603,7 @@ class InfoBarFilmRefuz:
 			Notifications.AddNotificationWithCallback(self.__dupaRefuz, MessageBox, _("Filmul nu se poate reda pe acest receptor."), MessageBox.TYPE_ERROR)
 			return
 		verdict = HdsFilmRedare.verdictDinInfo(info, ref.getPath(), canal = peCanal)
-		if verdict is None:
+		if verdict is None or (self.__filmSpus and not verdict.refuza):
 			return
 		if peCanal and verdict.refuza and self.__pornireaContinua(verdict.fel):
 			# IPT8: canalul inca n-a dat imagine si Components/HdsIptvReconectare il porneste singur din nou (furnizorul inca il
@@ -3570,7 +3612,16 @@ class InfoBarFilmRefuz:
 			return
 		if HdsFilmRedare.esteDecodor(verdict) and self.__decodorFaraMesaj(HdsFilmRedare, ref, peCanal, verdict):
 			return
-		self.__filmSpus = True
+		try:
+			from Components import HdsSoftwareVideo
+			self.__filmSpus = True
+			if HdsSoftwareVideo.propose(self.session, ref, info, verdict):
+				return
+			self.__filmSpus = False
+		except Exception as error:
+			self.__filmSpus = False
+			print("[InfoBarFilmRefuz] software video: %s" % type(error).__name__)
+		self.__filmSpus = True if verdict.refuza else "sunet"
 		print("[InfoBarFilmRefuz] %s, se opreste: %s (%s)" % (verdict.fel, verdict.refuza, verdict.tehnic))
 		if peCanal:
 			# pe un canal nu se asteapta OK: mesajul pleaca singur (si la canalul urmator, __filmPornit)
@@ -3703,16 +3754,22 @@ class InfoBarTeletextPlugin:
 		for p in plugins.getPlugins(PluginDescriptor.WHERE_TELETEXT):
 			self.teletext_plugin = p
 
-		if self.teletext_plugin is not None:
-			self["TeletextActions"] = HelpableActionMap(self, "InfobarTeletextActions",
-				{
-					"startTeletext": (self.startTeletext, _("View teletext..."))
-				})
-		else:
-			print("no teletext plugin found!")
+		self["TeletextActions"] = HelpableActionMap(self, "InfobarTeletextActions",
+			{
+				"startTeletext": (self.startTeletext, _("View teletext..."))
+			})
 
 	def startTeletext(self):
-		self.teletext_plugin(session=self.session, service=self.session.nav.getCurrentService())
+		service = self.session.nav.getCurrentService()
+		info = service.info() if service is not None else None
+		if info is None or info.getInfo(iServiceInformation.sTXTPID) < 0:
+			from Screens.MessageBox import MessageBox
+			self.session.open(MessageBox, _("This channel does not broadcast teletext."), MessageBox.TYPE_INFO, timeout=5)
+		elif self.teletext_plugin is None:
+			from Screens.MessageBox import MessageBox
+			self.session.open(MessageBox, _("No teletext viewer is installed."), MessageBox.TYPE_INFO, timeout=5)
+		else:
+			self.teletext_plugin(session=self.session, service=service)
 
 def _hdsOcr(nume, *argumente):
 	# HDSatelit: subtitrarile DVB citite ca text (Components/HdsOcrSubtitrari.py): limba pistei alese

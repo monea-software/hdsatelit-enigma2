@@ -29,7 +29,7 @@
 # Culorile se tin ca text „#rrggbb": pe televizor se alege din paleta, in web orice culoare; o culoare din afara
 # paletei apare pe televizor ca „Altă culoare (#RRGGBB)".
 #
-# Pentru interfata web (Plugins/Extensions/HdsWebControl/subtitrari_web.py, pagina /subtitrari): stare() da valorile
+# Pentru interfata web (Plugins/Extensions/HdsWebControl/subtitrari_web.py, pagina /subtitles): stare() da valorile
 # ca text, seteaza() le verifica si le salveaza, aplicaStil() pune un stil gata facut; aceeasi sursa ca ecranul.
 #
 # „Mărirea subtitrărilor DVB" (config.subtitles.hds_marire_dvb): cum se
@@ -120,13 +120,15 @@ IMPLICITE = {
 	"jos": "8",
 	"spatiere": "100",
 	"marire_dvb": "clara",
+	"modele_auto": False,
+	"web_text": False,
 }
 
 # ordinea din ecran si din pagina web: intai cele 16 ale stilului literelor (trimise lui eSubtitleWidget.setStyle),
 # apoi marirea subtitrarilor DVB (nu merge la setStyle: OCR o urmareste singur, vezi sus)
 CHEI_STIL = ("stil_font", "grosime", "marime", "culoare", "contur", "culoare_contur", "umbra", "culoare_umbra",
 	"directie_umbra", "distanta_umbra", "umbra_moale", "fundal", "culoare_fundal", "opacitate_fundal", "jos", "spatiere")
-CHEI = CHEI_STIL + ("marire_dvb",)
+CHEI = CHEI_STIL + ("marire_dvb", "modele_auto", "web_text")
 CULORI = ("culoare", "culoare_contur", "culoare_umbra", "culoare_fundal")
 # Reglajele uzuale, comune ecranului si paginii web. Restul valorilor se pastreaza.
 CHEI_SCURTE = ("stil_font", "marime", "culoare", "jos", "marire_dvb")
@@ -394,6 +396,8 @@ def initConfig():
 	if "subtitles" not in config.content.items:
 		config.subtitles = ConfigSubsection()
 	s = config.subtitles
+	if "hds_web_text" not in s.content.items:
+		s.hds_web_text = ConfigYesNo(default=False)
 	if "hds_marime" in s.content.items:
 		return s
 	salvate = s.content.stored_values
@@ -423,6 +427,7 @@ def initConfig():
 	s.hds_opacitate_fundal = ConfigSelection(choices=textProcente(OPACITATI), default=IMPLICITE["opacitate_fundal"])
 	s.hds_jos = ConfigSelection(choices=textProcente(INALTIMI), default=IMPLICITE["jos"])
 	s.hds_spatiere = ConfigSelection(choices=textProcente(SPATIERI), default=IMPLICITE["spatiere"])
+	s.hds_modele_auto = ConfigYesNo(default=IMPLICITE["modele_auto"])
 	s.hds_marire_dvb = ConfigSelection(choices=textMaririDvb(), default=IMPLICITE["marire_dvb"])
 	# valorile vechi, puse si ca salvate: Anularea le intoarce pe cele noi, nu la implicit
 	for cheie, valoare in migrate.items():
@@ -600,7 +605,7 @@ def stare():
 	rez = {}
 	for cheie in CHEI:
 		valoare = element(cheie, s).value
-		rez[cheie] = bool(valoare) if cheie == "umbra" else valoare
+		rez[cheie] = bool(valoare) if cheie in ("umbra", "modele_auto", "web_text") else valoare
 	return rez
 
 
@@ -609,7 +614,7 @@ def alegeri():
 	s = initConfig()
 	rez = {}
 	for cheie in CHEI:
-		if cheie == "umbra":
+		if cheie in ("umbra", "modele_auto", "web_text"):
 			rez[cheie] = [["1", _t("Da")], ["0", _t("Nu")]]
 			continue
 		e = element(cheie, s)
@@ -618,7 +623,7 @@ def alegeri():
 
 
 def _valoareBuna(cheie, valoare):
-	if cheie == "umbra":
+	if cheie in ("umbra", "modele_auto", "web_text"):
 		return isinstance(valoare, bool)
 	if not isinstance(valoare, str):
 		valoare = str(valoare)
@@ -666,7 +671,7 @@ def seteaza(valori, salveaza=True):
 			e = element(cheie, s)
 			if cheie in CULORI:
 				_puneCuloare(e, str(valoare), cheie == "culoare")
-			elif cheie == "umbra":
+			elif cheie in ("umbra", "modele_auto", "web_text"):
 				e.value = valoare
 			else:
 				e.value = str(valoare)

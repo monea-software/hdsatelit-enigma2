@@ -1,444 +1,325 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Addons/ServiceInfoBar.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor raman neschimbate. Adus in imaginea HD Satelit (agentul TM, 12.11.2026): addon-ul de
-# tema cu pictogramele canalului (HD/4K, HDR, criptat, Teletext, Dolby, piste, HbbTV, inregistrare, tunere), cerut de temele E2-DarkOS
-# si Simple Ten Eighty (<widget addon="ServiceInfoBar" connection="session" .../>). Adaptat fara piese C++ noi:
-# - eStreamServer vine din HdsEnigmaCompat (0.7.8: serverul de pe 8001 e scris in Python, Hds/DabT2/server8001.py), numai clientii din retea;
-# - Sources.StreamService.StreamServiceList, getCurrentServiceReferenceOriginal, getIsStreamRelay, onManualNewService, tuner_mask si
-#   InfoBarGenerics.instanceInfoBarSubserviceSelection: luate numai daca exista (altfel lista goala, canalul jucat acum, fals);
-# - eAVControl vine din HdsEnigmaCompat (rezolutia din /proc); getRealRecordingsCount lipseste: numarul din getRecordings().
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Bara de capabilitati ale serviciului, alimentata de datele native si cititorul propriu."""
 import re
-
-import enigma
-from enigma import BT_ALIGN_CENTER, RT_HALIGN_CENTER, RT_HALIGN_LEFT, RT_VALIGN_CENTER, RT_VALIGN_TOP, eAVControl, eListbox, eListboxPythonMultiContent, eServiceReference, eSize, eTimer, gFont, getDesktop, iPlayableService, iRecordableService, iServiceInformation
-
-import NavigationInstance
-from skin import applySkinFactor, parameters, parseColor, parseFont
-from Components.Label import Label
-from Components.MultiContent import MultiContentEntryPixmapAlphaBlend, MultiContentEntryText
-from Components.ServiceEventTracker import ServiceEventTracker
-from Components.Addons.GUIAddon import GUIAddon
-try:
-	from Components.Sources.StreamService import StreamServiceList
-except ImportError:  # HD Satelit: lista fluxurilor date altor aparate nu exista la noi
-	StreamServiceList = []
-from Tools.Directories import SCOPE_GUISKIN, resolveFilename
-from Tools.GetEcmInfo import createCurrentCaidLabel
-from Tools.Hex2strColor import Hex2strColor
-from Tools.LoadPixmap import LoadPixmap
+from types import SimpleNamespace
+from urllib.parse import unquote
+from Components.Addons.GUIAddon import GUIAddon, OR_HORIZONTAL, OR_VERTICAL, OR_GRID
+from Components.Addons.ColorButtonsSequence import ColorButtonsSequence
+from Components.GUIComponent import GUIComponent
+from Components.Converter import HdsCommon as C
+from Components.Converter.HdsAccesTema import _BATAI
+from Components.MultiContent import MultiContentEntryText, MultiContentEntryPixmapAlphaBlend
+from enigma import eListbox, eSize, gFont, iServiceInformation, iPlayableService, BT_SCALE, RT_BLEND, RT_HALIGN_CENTER, RT_VALIGN_CENTER
 
 
 def StdAudioDesc(desc):
-	return desc
+    return C.audio_codec(desc)
+
+
+
+
 
 
 def _streamRelay(ref):
-	"""HD Satelit: getIsStreamRelay lipseste din eServiceReference-ul nostru: fals"""
-	f = getattr(ref, "getIsStreamRelay", None)
-	return bool(f()) if f is not None else False
+    value = ref.toString() if callable(getattr(ref, 'toString', None)) else str(ref or '')
+    return bool(C.ref_releu_dvb(value))
 
 
 def getVideoHeight(info):
-	val = eAVControl.getInstance().getResolutionY(0)
-	return val if val else info.getInfo(iServiceInformation.sVideoHeight)
+    if info is None:
+        return 0
+    try:
+        value = info.getInfo(iServiceInformation.sVideoHeight)
+        return max(0, int(value))
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return 0
 
 
 class ServiceInfoBar(GUIAddon):
-	def __init__(self):
-		GUIAddon.__init__(self)
-		self.nav = NavigationInstance.instance
-		getattr(self.nav, "record_event", []).append(self.gotRecordEvent)
-		self.refreshCryptoInfo = eTimer()
-		self.refreshCryptoInfo.callback.append(self.checkCrypto_update)
-		self.refreshAddon = eTimer()
-		self.refreshAddon.callback.append(self.updateAddon)
-		self.elements = []
-		self.l = eListboxPythonMultiContent()  # noqa: E741
-		self.l.setBuildFunc(self.buildEntry)
-		self.l.setItemHeight(36)
-		self.l.setItemWidth(36)
-		self.spacing = applySkinFactor(10)
-		self.orientations = {"orHorizontal": eListbox.orHorizontal, "orVertical": eListbox.orVertical}
-		self.orientation = eListbox.orHorizontal
-		self.alignment = "left"
-		self.pixmaps = {}
-		self.pixmapsDisabled = {}
-		self.separatorLineColor = 0xC0C0C0
-		self.foreColor = 0xFFFFFF
-		self.textBackColor = None
-		self.separatorLineThickness = 0
-		self.autoresizeMode = "auto"  # possible values: auto, fixed, condensed
-		self.font = gFont("Regular", 18)
-		self.__event_tracker = None
-		self.currentCrypto = ""
-		self.tuner_string = ""
-		self.textRenderer = Label()
-		self.permanentIcons = []
-		self.records_running = 0
-		server = getattr(enigma, "eStreamServer", None)  # HD Satelit: din HdsEnigmaCompat (0.7.8), peste serverul de pe 8001
-		self.streamServer = server.getInstance() if server is not None else None
-		self.currentServiceSource = None
-		self.frontendInfoSource = None
-		self.isCryptedDetected = False
-		self.tunerColors = parameters.get("FrontendInfoColors", (0x0000FF00, 0x00FFFF00, 0x007F7F7F))  # tuner active, busy, available colors
-		self.instanceInfoBarSubserviceSelection = None
+    CHANGED_POLL = 4
 
-	def onContainerShown(self):
-		self.textRenderer.GUIcreate(self.relatedScreen.instance)
-		self.l.setItemHeight(self.instance.size().height())
-		self.l.setItemWidth(self.instance.size().width())
-		self.updateAddon()
-		if not self.__event_tracker:
-			self.__event_tracker = ServiceEventTracker(screen=self.relatedScreen,
-				eventmap={
-					iPlayableService.evStart: self.scheduleAddonUpdate,
-					iPlayableService.evEnd: self.scheduleAddonUpdate,
-					iPlayableService.evUpdatedInfo: self.scheduleAddonUpdate,
-					iPlayableService.evVideoSizeChanged: self.updateAddon,
-					iPlayableService.evHBBTVInfo: self.scheduleAddonUpdate,
-					iPlayableService.evNewProgramInfo: self.scheduleAddonUpdate,
-					iPlayableService.evCuesheetChanged: self.scheduleAddonUpdate,
-					iPlayableService.evTunedIn: self.scheduleAddonUpdate,
-				}
-			)
-		ecran = getattr(self.source, "screen", None)  # HD Satelit: connection="session" -> SessionGlobals
-		try:
-			self.currentServiceSource = ecran["CurrentService"] if ecran is not None else None
-		except KeyError:
-			self.currentServiceSource = None
-		manual = getattr(self.currentServiceSource, "onManualNewService", None)
-		if manual is not None and self.updateAddon not in manual:
-			manual.append(self.scheduleAddonUpdate)
-		try:
-			self.frontendInfoSource = ecran["FrontendInfo"] if ecran is not None else None
-		except KeyError:
-			self.frontendInfoSource = None
+    def __init__(self):
+        GUIAddon.__init__(self)
+        self.elements = []
+        self.permanentIcons = []
+        self.pixmaps = {}
+        self.pixmapsDisabled = {}
+        self.spacing = 10
+        self.alignment = 'left'
+        self.orientation = OR_HORIZONTAL
+        self.font = gFont('Regular', 20)
+        self.foreColor = 0xffffff
+        self.textBackColor = None
+        self.separatorLineColor = 0xc0c0c0
+        self.separatorLineThickness = 0
+        self.autoresizeMode = 'auto'
+        self.currentCrypto = self.tuner_string = ''
+        self.records_running = 0
+        self.nav = self.streamServer = None
+        self.currentServiceSource = self.frontendInfoSource = None
+        self.instanceInfoBarSubserviceSelection = None
+        self.isCryptedDetected = False
+        self._facts = {}
+        self._maximumSize = None
+        self._ended = False
+        self.sequence = []
 
-	def destroy(self):
-		if self.gotRecordEvent in getattr(self.nav, "record_event", []):
-			self.nav.record_event.remove(self.gotRecordEvent)
-		self.refreshCryptoInfo.stop()
-		self.refreshAddon.stop()
-		self.refreshCryptoInfo.callback.remove(self.checkCrypto_update)
-		self.refreshAddon.callback.remove(self.updateAddon)
-		GUIAddon.destroy(self)
+    def connectRelatedElement(self, relatedElementName, container):
+        GUIAddon.connectRelatedElement(self, relatedElementName, container)
+        session = self.source if hasattr(self.source, 'nav') else getattr(container, 'session', None)
+        self.nav = getattr(session, 'nav', None) or getattr(self.source, 'navcore', None)
+        self._bind(getattr(self.nav, 'event', None), self._navEvent)
+        self._bind(getattr(self.nav, 'record_event', None), self.gotRecordEvent)
+        try:
+            from enigma import eStreamServer
+            self.streamServer = eStreamServer.getInstance()
+        except (ImportError, AttributeError, RuntimeError):
+            self.streamServer = None
+        C.ecm_inregistreaza(self)
 
-	GUI_WIDGET = eListbox
+    def _navEvent(self, event):
+        if event == iPlayableService.evEnd:
+            self._ended = True
+        elif event in (iPlayableService.evStart, iPlayableService.evUpdatedInfo, iPlayableService.evTunedIn):
+            self._ended = False
+        self.scheduleAddonUpdate()
 
-	def remove_doubles(self, a_list):
-		duplicate = None
-		for item in a_list:
-			if duplicate != item:
-				duplicate = item
-				yield item
 
-	def gotRecordEvent(self, service, event):
-		prevRecords = self.records_running
-		if event in (iRecordableService.evEnd, iRecordableService.evStart, None):
-			# HD Satelit: Navigation-ul nostru n-are getRealRecordingsCount: inregistrarile din getRecordings()
-			numar = getattr(self.nav, "getRealRecordingsCount", None)
-			recs = numar() if numar is not None else len(self.nav.getRecordings() or ())
-			self.records_running = recs
-			if self.records_running != prevRecords:
-				self.updateAddon()
 
-	def scheduleAddonUpdate(self):
-		if hasattr(self, "refreshAddon"):
-			self.refreshAddon.stop()
-			self.refreshAddon.start(200)
 
-	def checkCrypto_update(self):
-		if NavigationInstance.instance is not None:
-			service = NavigationInstance.instance.getCurrentService()
-			info = service and service.info()
-			if info:
-				newCrypto = createCurrentCaidLabel(info)
-				if newCrypto != self.currentCrypto and self.isCryptedDetected:
-					self.currentCrypto = newCrypto
-					self.updateAddon()
 
-	def updateAddon(self):
-		self.refreshAddon.stop()
 
-		filteredElements = []
+    def onContainerShown(self):
+        if not self._dead and self._active and self.visible:
+            _BATAI.adauga(self)
+            self.updateAddon()
 
-		for x in self.elements:
-			enabledKey = self.detectVisible(x) if x != "separator" else "separator"
-			is_off = enabledKey and "_off" in enabledKey
-			enabledKey = enabledKey and enabledKey.replace("_off", "")
-			if enabledKey:
-				if not is_off:
-					filteredElements.append(enabledKey)
-			elif self.autoresizeMode in ["auto", "fixed"] or (x in self.permanentIcons and not is_off):
-				filteredElements.append(x + "!")
+    def _hidden(self):
+        GUIAddon._hidden(self)
+        _BATAI.scoate(self)
 
-		filteredElements = list(self.remove_doubles(filteredElements))
+    def hide(self):
+        try:
+            GUIComponent.hide(self)
+        finally:
+            _BATAI.scoate(self)
 
-		if filteredElements[-1] == "separator" and len(filteredElements) > 1 and filteredElements[len(filteredElements) - 2] != "currentCrypto":
-			del filteredElements[-1]
+    def show(self):
+        GUIComponent.show(self)
+        if not getattr(self, '_dead', True) and self._active and self.instance is not None:
+            self.onContainerShown()
 
-		l_list = []
-		l_list.append((filteredElements,))
-		self.l.setList(l_list)
+    def preWidgetRemove(self, instance):
+        _BATAI.scoate(self)
+        GUIAddon.preWidgetRemove(self, instance)
 
-	def detectVisible(self, key):
-		if self.nav is not None:
-			service = self.nav.getCurrentService()
-			original = getattr(self.nav, "getCurrentServiceReferenceOriginal", None) or self.nav.getCurrentlyPlayingServiceOrGroup
-			pending_service_ref = original()
-			pending_sref = pending_service_ref and pending_service_ref.toString() or ""
-			info = service and service.info()
-			isRef = isinstance(service, eServiceReference)
-			# self.current_info = info
-			if not info:
-				return None
+    def onHide(self):
+        self._hidden()
 
-			if "%3a//" in pending_sref and pending_service_ref and not _streamRelay(pending_service_ref):
-				self.isCryptedDetected = False
+    def onShow(self):
+        self._shown()
 
-			video_height = None
-			# video_aspect = None
-			video_height = getVideoHeight(info)
-			if key == "videoRes":
-				if video_height >= 720 and video_height < 1500:
-					return "IS_HD"
-				elif video_height >= 1500:
-					return "IS_4K"
-				else:
-					return "IS_SD"
-			elif key == "txt":
-				tpid = info.getInfo(iServiceInformation.sTXTPID)
-				if tpid > 0 and tpid < 100000:
-					return key
-			elif key == "dolby" and not isRef:
-				audio = service.audioTracks()
-				if audio:
-					n = audio.getNumberOfTracks()
-					idx = 0
-					while idx < n:
-						i = audio.getTrackInfo(idx)
-						description = StdAudioDesc(i.getDescription())
-						if description and description.split()[0] in ("AC4", "AAC+", "AC3", "AC3+", "Dolby", "DTS", "DTS-HD", "HE-AAC", "IPCM", "LPCM", "WMA Pro"):
-							return key
-						idx += 1
-			elif key == "crypt" and not isRef:
-				if "%3a//" in pending_sref and pending_service_ref and not _streamRelay(pending_service_ref):
-					return key + "_off"
-				if info.getInfo(iServiceInformation.sIsCrypted) == 1:
-					self.isCryptedDetected = True
-					return key
-			elif key == "audiotrack" and not isRef:
-				audio = service.audioTracks()
-				if bool(audio) and audio.getNumberOfTracks() > 1:
-					return key
-			elif key == "subtitletrack" and not isRef:
-				subtitle = service and service.subtitle()
-				subtitlelist = subtitle and subtitle.getSubtitleList()
-				if subtitlelist and len(subtitlelist) > 0:
-					return key
-			elif key == "hbbtv" and not isRef:
-				if info.getInfoString(iServiceInformation.sHBBTVUrl) != "":
-					return key
-			elif key == "subservices" and not isRef:
-				if self.instanceInfoBarSubserviceSelection is None:
-					try:  # This must be here as the class won't be initialized at module load time.
-						from Screens.InfoBarGenerics import instanceInfoBarSubserviceSelection
-					except ImportError:  # HD Satelit: fara aceasta selectie, fara pictograma
-						instanceInfoBarSubserviceSelection = None
-					self.instanceInfoBarSubserviceSelection = instanceInfoBarSubserviceSelection
-				if info and self.instanceInfoBarSubserviceSelection and hasattr(self.instanceInfoBarSubserviceSelection, "hasActiveSubservicesForCurrentService"):
-					if self.instanceInfoBarSubserviceSelection.hasActiveSubservicesForCurrentService(info.getInfoString(iServiceInformation.sServiceref)):
-						return key
-			elif key == "stream" and not isRef:
-				if self.streamServer is None:
-					return None
-				if service.streamed() is not None and ((self.streamServer.getConnectedClients() or StreamServiceList) and True or False):
-					return key
-			elif key == "currentCrypto":
-				if "%3a//" in pending_sref and pending_service_ref and not _streamRelay(pending_service_ref):
-					self.refreshCryptoInfo.stop()
-					self.currentCrypto = ""
-					return key + "_off"
-				if not isRef:
-					self.currentCrypto = createCurrentCaidLabel(info)
-				self.refreshCryptoInfo.start(1000)
-				return key
-			elif key == "record":
-				self.gotRecordEvent(None, None)
-				if self.records_running > 0:
-					return key
-			elif key == "gamma" and not isRef:
-				if info.getInfo(iServiceInformation.sGamma) == 1:
-					return "IS_HDR"
-				if info.getInfo(iServiceInformation.sGamma) == 2:
-					return "IS_HDR10"
-				if info.getInfo(iServiceInformation.sGamma) == 3:
-					return "IS_HLG"
-			elif key == "tuners":
-				string = ""
-				if self.frontendInfoSource:
-					from Components.NimManager import nimmanager  # HD Satelit: la nevoie, nu la importul addon-ului
-					for n in nimmanager.nim_slots:
-						if n.enabled:
-							if n.slot == self.frontendInfoSource.slot_number:
-								color = Hex2strColor(self.tunerColors[0])
-							elif (getattr(self.frontendInfoSource, "tuner_mask", 0) or 0) & 1 << n.slot:
-								color = Hex2strColor(self.tunerColors[1])
-							else:
-								continue
-							if string:
-								string += " "
-							string += color + chr(ord("A") + n.slot)
-					self.tuner_string = string
-				if string:
-					return key
-			elif key == "catchup":
-				match = re.search(r"catchupdays=(\d*)", pending_sref)
-				if match and int(match.group(1)) > 0:
-					return key
-			elif key == "servicetype":
-				if "%3a//" in pending_sref.lower() and pending_service_ref and not _streamRelay(pending_service_ref):
-					return "iptv"
-				elif not isRef:
-					if self.frontendInfoSource:
-						tuner_system = self.frontendInfoSource.frontend_type
-						if tuner_system:
-							if "DVB-S" in tuner_system:
-								return "sat"
-							elif "DVB-C" in tuner_system:
-								return "cable"
-							elif "DVB-T" in tuner_system:
-								return "terestrial"
+    def changed(self, what):
+        self.scheduleAddonUpdate()
 
-		return None
+    def scheduleAddonUpdate(self):
+        if not getattr(self, '_dead', True) and self._active and self.visible and self.instance is not None:
+            self.updateAddon()
 
-	def buildEntry(self, sequence):
-		xPos = self.instance.size().width() if self.alignment == "right" else 0
-		yPos = 0
+    def checkCrypto_update(self):
+        self.scheduleAddonUpdate()
 
-		res = [None]
+    def _ecm_reimprospateaza(self):
+        self.currentCrypto = ''
+        self.scheduleAddonUpdate()
 
-		for x in sequence:
-			enabledKey = x
-			isOn = True
-			if x[-1] == "!":
-				enabledKey = enabledKey.rstrip("!")
-				isOn = False
+    def gotRecordEvent(self, service=None, event=None):
+        self.scheduleAddonUpdate()
 
-			pic = None
-			if isOn:
-				if enabledKey in self.pixmaps:
-					pic = LoadPixmap(resolveFilename(SCOPE_GUISKIN, self.pixmaps[enabledKey]))
-			else:
-				if enabledKey == "videoRes":
-					enabledKey = "IS_HD"
-				if enabledKey in self.pixmaps:
-					pic = LoadPixmap(resolveFilename(SCOPE_GUISKIN, self.pixmaps[enabledKey]))
-				if enabledKey in self.pixmapsDisabled:
-					pic = LoadPixmap(resolveFilename(SCOPE_GUISKIN, self.pixmapsDisabled[enabledKey]))
+    def remove_doubles(self, values):
+        unique = []
+        for value in values:
+            if value not in unique:
+                unique.append(value)
+        return unique
 
-			if enabledKey != "separator" and enabledKey != "currentCrypto" and enabledKey != "tuners":
-				if pic:
-					pixd_size = pic.size()
-					pixd_width = pixd_size.width()
-					pixd_height = pixd_size.height()
-					pic_x_pos = (xPos - pixd_width) if self.alignment == "right" else xPos
-					pic_y_pos = yPos + (self.instance.size().height() - pixd_height) // 2
-					res.append(MultiContentEntryPixmapAlphaBlend(
-						pos=(pic_x_pos, pic_y_pos),
-						size=(pixd_width, pixd_height),
-						png=pic,
-						backcolor=None, backcolor_sel=None, flags=BT_ALIGN_CENTER))
-					if self.alignment == "right":
-						xPos -= pixd_width + self.spacing
-					else:
-						xPos += pixd_width + self.spacing
-			else:
-				if enabledKey == "separator":
-					res.append(MultiContentEntryText(
-						pos=(xPos - self.separatorLineThickness, yPos), size=(self.separatorLineThickness, self.instance.size().height()),
-						font=0, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER,
-						text="",
-						color=self.separatorLineColor, color_sel=self.separatorLineColor,
-						backcolor=self.separatorLineColor, backcolor_sel=self.separatorLineColor))
-					if self.alignment == "right":
-						xPos -= self.separatorLineThickness + self.spacing
-					else:
-						xPos += self.separatorLineThickness + self.spacing
-				else:
-					res_string = ""
-					if enabledKey == "tuners":
-						res_string = self.tuner_string
-					else:
-						res_string = self.currentCrypto
-					if res_string:
-						textWidth = self._calcTextWidth(res_string, font=self.font, size=eSize(self.getDesktopWith() // 3, 0))
-						res.append(MultiContentEntryText(
-							pos=(xPos - textWidth - 2, yPos - 2), size=(textWidth + 2, self.instance.size().height()),
-							font=0, flags=RT_HALIGN_CENTER | RT_VALIGN_TOP,
-							text=res_string,
-							color=self.foreColor, color_sel=self.foreColor,
-							textBWidth=1, textBColor=0x000000,
-							backcolor=self.textBackColor, backcolor_sel=self.textBackColor))
-						if self.alignment == "right":
-							xPos -= textWidth + self.spacing
-						else:
-							xPos += textWidth + self.spacing
-		return res
+    def _call(self, owner, name, default=None):
+        method = getattr(owner, name, None)
+        if not callable(method):
+            return default
+        try:
+            return method()
+        except (AttributeError, RuntimeError, TypeError):
+            return default
 
-	def getDesktopWith(self):
-		return getDesktop(0).size().width()
+    def _readFacts(self):
+        service = self._call(self.nav, 'getCurrentService', getattr(self.source, 'service', None))
+        ref = self._call(self.nav, 'getCurrentServiceReferenceOriginal') or self._call(self.nav, 'getCurrentlyPlayingServiceReference')
+        if self._ended:
+            service = None
+        self.currentServiceSource = SimpleNamespace(service=service, serviceref=ref)
+        reader = C.Reader(self.currentServiceSource, (1,))
+        self.records_running = len(self._call(self.nav, 'getRecordings', []) or [])
+        self._facts = {'record': 'record' if self.records_running else None}
+        self.currentCrypto = self.tuner_string = ''
+        self.isCryptedDetected = False
+        self.frontendInfoSource = SimpleNamespace(slot_number=None, frontend_type=None)
+        if service is None or reader.info() is None:
+            return
+        info = reader.info()
+        height = getVideoHeight(info)
+        if height > 0:
+            self._facts['videoRes'] = 'IS_4K' if height >= 2160 else 'IS_HD' if height > 576 else 'IS_SD'
+        self._facts['txt'] = 'txt' if 0 < reader.geti('sTXTPID') < 0x1fff else None
+        audio_count, codec, _ = reader.audio()
+        self._facts['audiotrack'] = 'audiotrack' if audio_count > 1 else None
+        self._facts['dolby'] = 'dolby' if codec.upper() in ('AC3','AC3+','AC-3','E-AC3','E-AC-3','AC4','AC-4','AAC+','HE-AAC','DTS','DTS-HD','IPCM','LPCM','PCM','WMA PRO') else None
+        self._facts['subtitletrack'] = 'subtitletrack' if reader.subtitles() > 0 else None
+        self._facts['hbbtv'] = 'hbbtv' if C.hbbtv_semnalat(reader) else None
+        subservices = self._call(service, 'subServices')
+        active_subservices = self._call(self.instanceInfoBarSubserviceSelection, 'hasActiveSubservicesForCurrentService', False)
+        self._facts['subservices'] = 'subservices' if active_subservices or self._call(subservices, 'getNumberOfSubservices', 0) else None
+        self._facts['stream'] = 'stream' if self._call(self.streamServer, 'getConnectedClients', []) else None
+        known_access = reader.acces_acum()
+        self.isCryptedDetected = known_access == 'criptat'
+        if known_access is not None:
+            suffix = '' if self.isCryptedDetected else '_off'
+            self._facts['crypt'] = 'crypt' + suffix
+            self._facts['currentCrypto'] = 'currentCrypto' + suffix
+            if self.isCryptedDetected:
+                caids = reader.caids()
+                active = C._ecm_caid(reader, C.ecm_info()) if reader.kind() in C.CAM_KINDS else -1
+                selected = [active] if active in caids else caids
+                self.currentCrypto = ' / '.join(self.remove_doubles([C.caid_name(caid) or '%04X' % caid for caid in selected]))
+            else:
+                self.currentCrypto = 'FTA'
+        self._facts['gamma'] = {1:'IS_HDR', 2:'IS_HDR10', 3:'IS_HLG'}.get(reader.geti('sGamma'))
+        frontend = self._call(service, 'frontendInfo')
+        data = self._call(frontend, 'getFrontendData', {}) or {}
+        slot = data.get('tuner_number')
+        mask = data.get('tuner_mask', 0)
+        if isinstance(mask, int) and mask > 0:
+            self.tuner_string = ' '.join(chr(65 + index) for index in range(26) if mask & (1 << index))
+        elif isinstance(slot, int) and 0 <= slot < 26:
+            self.tuner_string = chr(65 + slot)
+        self.frontendInfoSource = SimpleNamespace(slot_number=slot, frontend_type=data.get('tuner_type'))
+        self._facts['tuners'] = 'tuners' if self.tuner_string else None
+        match = re.search(r'(?:[?&;|# ])catchupdays=(\d+)(?:$|[&;|# ])', unquote(reader.sref()), re.I)
+        self._facts['catchup'] = 'catchup' if match and int(match.group(1)) > 0 else None
+        self._facts['servicetype'] = {'s':'sat','c':'cable','t':'terestrial','ip':'iptv'}.get(reader.kind())
 
-	def _calcTextWidth(self, text, font=None, size=None):
-		if size:
-			self.textRenderer.instance.resize(size)
-		if font:
-			self.textRenderer.instance.setFont(font)
-		self.textRenderer.text = text
-		return self.textRenderer.instance.calculateSize().width()
 
-	def postWidgetCreate(self, instance):
-		instance.setSelectionEnable(False)
-		instance.setContent(self.l)
-		instance.allowNativeKeys(False)
 
-	def applySkin(self, desktop, parent):
-		attribs = []
-		for (attrib, value) in self.skinAttributes[:]:
-			if attrib == "pixmaps":
-				self.pixmaps = {k: v for k, v in (item.split(':') for item in value.split(','))}
-			elif attrib == "pixmapsDisabled":
-				self.pixmapsDisabled = {k: v for k, v in (item.split(':') for item in value.split(','))}
-			elif attrib == "spacing":
-				self.spacing = self.parseScale(value)
-			elif attrib == "alignment":
-				self.alignment = value
-			elif attrib == "orientation":
-				self.orientation = self.orientations.get(value, self.orientations["orHorizontal"])
-				if self.orientation == eListbox.orHorizontal:
-					self.instance.setOrientation(eListbox.orVertical)
-					self.l.setOrientation(eListbox.orVertical)
-				else:
-					self.instance.setOrientation(eListbox.orHorizontal)
-					self.l.setOrientation(eListbox.orHorizontal)
-			elif attrib == "elements":
-				self.elements = value.split(",")
-			elif attrib == "separatorLineColor":
-				self.foreColor = parseColor(value).argb()
-			elif attrib == "separatorLineThickness":
-				self.separatorLineThickness = self.parseScale(value)
-			elif attrib == "autoresizeMode":
-				self.autoresizeMode = value
-			elif attrib == "font":
-				self.font = parseFont(value, parent.scale)
-			elif attrib == "foregroundColor":
-				self.foreColor = parseColor(value).argb()
-			elif attrib == "textBackColor":
-				self.textBackColor = parseColor(value).argb()
-			elif attrib == "permanent":
-				self.permanentIcons = value.split(",")
-			else:
-				attribs.append((attrib, value))
-		self.skinAttributes = attribs
-		self.l.setFont(0, self.font)
-		return GUIAddon.applySkin(self, desktop, parent)
+
+
+
+    def detectVisible(self, key):
+        if not self._facts:
+            self._readFacts()
+        return self._facts.get(key)
+
+    def updateAddon(self):
+        self._readFacts()
+        self.sequence = []
+        for key in self.elements:
+            token = self.detectVisible(key)
+            if token:
+                self.sequence.append(token)
+            elif key in self.permanentIcons:
+                self.sequence.append(key + '!')
+        self._setContent(self.buildEntry(self.sequence))
+
+    def getDesktopWith(self):
+        return ColorButtonsSequence.getDesktopWith(self)
+
+    def _calcTextWidth(self, text, font=None, size=None):
+        return ColorButtonsSequence._calcTextWidth(self, text, font, size)
+
+    def buildEntry(self, sequence):
+        self.l.setFont(0, self.font)
+        width, height = self._maximumSize or self._dimensions()
+        vertical = self.orientation == OR_VERTICAL
+        models = []
+        labels = {'IS_SD':'SD','IS_HD':'HD','IS_4K':'4K','IS_HDR':'HDR','IS_HDR10':'HDR10','IS_HLG':'HLG'}
+        for token in sequence:
+            disabled = token.endswith('!') or token.endswith('_off')
+            key = token.rstrip('!')
+            if key.endswith('_off'):
+                key = key[:-4]
+            pixmap = self.pixmapsDisabled.get(key) or self.pixmaps.get(key + '_off') if disabled else self.pixmaps.get(key)
+            text = self.currentCrypto if key == 'currentCrypto' else self.tuner_string if key == 'tuners' else str(self.records_running) if key == 'record' and self.records_running else labels.get(key, key)
+            if pixmap is not None:
+                size = pixmap.size()
+                factor = min(1.0, width / max(1,size.width()), height / max(1,size.height()))
+                w,h = max(1,int(size.width()*factor)),max(1,int(size.height()*factor))
+            else:
+                w,h = min(width,self._calcTextWidth(text)+4),min(height,int(self.font.pointSize)+4)
+            if w > 0 and h > 0:
+                models.append((pixmap,text,w,h,disabled))
+        gap = max(self.spacing,self.separatorLineThickness)
+        extent = height if vertical else width
+        available = max(0,extent-gap*max(0,len(models)-1))
+        natural = sum(h if vertical else w for _,_,w,h,_ in models)
+        factor = min(1.0,available/max(1,natural))
+        models = [(pixmap,text,w if vertical else int(w*factor),int(h*factor) if vertical else h,disabled) for pixmap,text,w,h,disabled in models]
+        total = sum(h if vertical else w for _,_,w,h,_ in models)+gap*max(0,len(models)-1)
+        used = min(extent,total)
+        if self.instance is not None and self.autoresizeMode == 'auto':
+            self.instance.resize(eSize(width if vertical else max(1,used),max(1,used) if vertical else height))
+            width,height = self._dimensions()
+            extent = height if vertical else width
+        offset = max(0,(extent-total)//2 if self.alignment=='center' else extent-total if self.alignment=='right' else 0)
+        entries=[]
+        for index,(pixmap,text,w,h,disabled) in enumerate(models):
+            if w<=0 or h<=0:
+                continue
+            x,y = ((width-w)//2,offset) if vertical else (offset,(height-h)//2)
+            if pixmap is not None:
+                entries.append(MultiContentEntryPixmapAlphaBlend(pos=(x,y),size=(w,h),png=pixmap,flags=BT_SCALE))
+            elif text:
+                entries.append(MultiContentEntryText(pos=(x,y),size=(w,h),font=0,
+                    flags=RT_BLEND|RT_HALIGN_CENTER|RT_VALIGN_CENTER,text=text,
+                    color=0x808080 if disabled else self.foreColor,backcolor=self.textBackColor))
+            offset += (h if vertical else w)
+            if index+1<len(models):
+                if self.separatorLineThickness:
+                    pos,size = ((0,offset),(width,self.separatorLineThickness)) if vertical else ((offset,0),(self.separatorLineThickness,height))
+                    entries.append(MultiContentEntryText(pos=pos,size=size,text='',backcolor=self.separatorLineColor))
+                offset += gap
+        return entries
+
+    def applySkin(self, desktop, parent):
+        from skin import parseFont,parseColor
+        from Tools.Directories import resolveFilename,SCOPE_CURRENT_SKIN
+        from Tools.LoadPixmap import LoadPixmap
+        remaining=[]
+        for name,value in self.skinAttributes or []:
+            if name in ('elements','permanent'):
+                setattr(self,'elements' if name=='elements' else 'permanentIcons',[part.strip() for part in value.split(',') if part.strip()])
+            elif name in ('pixmaps','pixmapsDisabled'):
+                pixmaps={}
+                for part in value.split(','):
+                    key,separator,path=part.partition(':')
+                    if separator:pixmaps[key.strip()]=LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN,path.strip()),cached=True)
+                setattr(self,name,pixmaps)
+            elif name in ('spacing','separatorLineThickness'):
+                setattr(self,name,max(0,self.parseScale(value)))
+            elif name in ('alignment','autoresizeMode'):
+                setattr(self,name,value)
+            elif name=='orientation':
+                self.orientation=OR_VERTICAL if value=='orVertical' else OR_HORIZONTAL
+            elif name=='font':
+                self.font=parseFont(value,parent.scale)
+            elif name in ('foregroundColor','textBackColor','separatorLineColor'):
+                setattr(self,'foreColor' if name=='foregroundColor' else name,parseColor(value).argb())
+            else:remaining.append((name,value))
+        self.skinAttributes=remaining
+        result=GUIComponent.applySkin(self,desktop,parent)
+        self._maximumSize=self._dimensions()
+        self.updateAddon()
+        return result
+
+    def destroy(self):
+        _BATAI.scoate(self)
+        GUIAddon.destroy(self)

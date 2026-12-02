@@ -1,180 +1,330 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Converter/VWeather.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
-# 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
-# Schimbat de HD Satelit: setarile convertorului stau in config.plugins.VWeather (numele cheii vechi era al unei teme).
-# This plugin is free software, you are allowed to
-# modify it (if you keep the license),
-# but you are not allowed to distribute/publish
-# it without source code (this version and your modifications).
-# This means you also have to distribute
-# source code of your modifications.
-#
-#
-#######################################################################
-#    Weather for VU+
-#    Support: www.vuplus-support.org
-#    THX to iMaxxx (c) 2013 for base idea
-#######################################################################
-
-from xml.dom.minidom import parseString
-
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Meteo pentru contractele vechi ale temelor, pe furnizorul propriu asincron."""
+from datetime import date
+import math
+from html import escape
+import threading
+import time
+import weakref
+import xml.etree.ElementTree as ET
 from enigma import eTimer
-
-from Components.config import ConfigNumber, ConfigSelection, ConfigSubsection, config
-from Components.Element import cached
 from Components.Converter.Converter import Converter
-
-config.plugins.VWeather = ConfigSubsection()
-config.plugins.VWeather.refreshInterval = ConfigNumber(default="10")
-config.plugins.VWeather.woeid = ConfigNumber(default="640161")
-config.plugins.VWeather.tempUnit = ConfigSelection(default="Celsius", choices=[("Celsius", _("Celsius")), ("Fahrenheit", _("Fahrenheit"))])
-
-weather_data = None
+from Components.Element import cached, reportElementError
+from Components.config import config, ConfigSubsection, ConfigText, ConfigNumber, ConfigSelection
+from Tools import WeatherID
 
 
-class VWeather(Converter):
-	def __init__(self, token):
-		Converter.__init__(self, token)
-		global weather_data
-		if weather_data is None:
-			weather_data = WeatherData()
-		self.type = token
+class _PlaceId(ConfigNumber):
+    def __init__(self, default='640161'):
+        ConfigText.__init__(self,str(default),fixed_size=False)
 
-	def getCF(self):
-		return "°F" if config.plugins.VWeather.tempUnit.value == "Fahrenheit" else "°C"
+    def getValue(self):
+        value=ConfigText.getValue(self)
+        return int(value) if str(value).isdigit() else value
 
-	@cached
-	def getText(self):
-		text = ""
-		weatherInfo = weather_data.WeatherInfo
-		match self.type:
-			case "CF":
-				text = self.getCF()
-			case "title":
-				text = f"{self.getCF()} | {weatherInfo[self.type]}"
-			case _ if self.type.endswith(("TempMax", "TempMin")) and self.type in weatherInfo:
-				text = f"{weatherInfo[self.type]} {self.getCF()}"
-			case _ if self.type in weatherInfo:
-				text = weatherInfo[self.type]
-		return text
+    def setValue(self,value):
+        ConfigText.setValue(self,str(value))
 
-	text = property(getText)
+    value=property(getValue,setValue)
+    _value=property(getValue,setValue)
+
+    def handleKey(self,key):
+        if self.text.isdecimal() or not self.text:ConfigNumber.handleKey(self,key)
+        else:ConfigText.handleKey(self,key)
+
+    def onSelect(self,session):
+        if self.text.isdecimal() or not self.text:ConfigNumber.onSelect(self,session)
+        else:ConfigText.onSelect(self,session)
+
+    def onDeselect(self,session):
+        if self.help_window:ConfigText.onDeselect(self,session)
+        else:ConfigNumber.onDeselect(self,session)
+
+    def getHTML(self,identifier):
+        return '<input type="text" name="%s" value="%s" /><br>\n'%(escape(str(identifier),quote=True),escape(self.text,quote=True))
+
+
+if not hasattr(config.plugins,'VWeather'):
+    config.plugins.VWeather=ConfigSubsection()
+_settings=config.plugins.VWeather
+if not hasattr(_settings,'refreshInterval'):
+    _settings.refreshInterval=ConfigNumber(default=10)
+if not isinstance(getattr(_settings,'woeid',None),_PlaceId):
+    old=getattr(_settings,'woeid',None)
+    field=_PlaceId()
+    if old is not None:
+        field.value=getattr(old,'text','640161')
+        field.saved_value=getattr(old,'saved_value',None)
+    _settings.woeid=field
+if not hasattr(_settings,'tempUnit'):
+    _settings.tempUnit=ConfigSelection(choices=[('Celsius','Celsius'),('Fahrenheit','Fahrenheit')],default='Celsius')
+
+
+def _unit():
+    return 'F' if str(config.plugins.VWeather.tempUnit.value).lower() in ('f','fahrenheit') else 'C'
+
+
+def _identity():
+    return str(config.plugins.VWeather.woeid.value).strip()
+
+
+def _text(value):
+    return value.decode('utf-8','replace') if isinstance(value,bytes) else str(value or '')
+
+
+def _temperature(value,source='C'):
+    if isinstance(value,bool) or value in (None,''):
+        return ''
+    try:
+        number=float(str(value).replace('°C','').replace('°F','').strip())
+        if not math.isfinite(number):return ''
+        if source!=_unit():number=number*9/5+32 if _unit()=='F' else (number-32)*5/9
+        return str(int(round(number)))
+    except (TypeError,ValueError,OverflowError):return ''
+
+
+_GLYPHS = {'0':(37,38,39,45,47),'B':(32,34,36),'C':(31,33),'F':(19,),'G':(8,10,25),'H':(28,30),
+    'I':(27,29),'L':(20,21,22),'N':(26,44),'Q':(9,),'R':(11,12,40),'S':(0,1,2,23,24),
+    'U':(5,6,7,18),'W':(13,14,15,16,41,42,43,46),'X':(17,35),'Z':(3,4)}
+_PREFIXES=('forecastToday','forecastTomorrow','forecastTomorrow1','forecastTomorrow2','forecastTomorrow3')
+_FIELDS=('Code','Text','Day','Date','TempMin','TempMax')
+
+
+def _empty():
+    values={key:'' for key in ('title','currentLocation','currentWeatherCode','currentWeatherText','currentWeatherTemp')}
+    values.update((prefix+key,'') for prefix in _PREFIXES for key in _FIELDS)
+    return values
+
+
+def _date_text(value):
+    value=_text(value)
+    try:
+        day=date.fromisoformat(value[:10])
+        return '%d. %s'%(day.day,WeatherID._tr(day.strftime('%b')))
+    except ValueError:
+        parts=value.split()
+        return '%s. %s'%(parts[0],WeatherID._tr(parts[1])) if len(parts)>=2 else value
 
 
 class WeatherData:
-	def __init__(self):
-		self.WeatherInfo = {
-			"currentLocation": "N/A",
-			"currentWeatherCode": "(",
-			"currentWeatherText": "N/A",
-			"currentWeatherTemp": "=",
-			"forecastTodayCode": "(",
-			"forecastTodayText": "N/A",
-			"forecastTodayDay": "N/A",
-			"forecastTodayDate": "N/A",
-			"forecastTodayTempMin": "0",
-			"forecastTodayTempMax": "0",
-			"forecastTomorrowCode": "(",
-			"forecastTomorrowText": "N/A",
-			"forecastTomorrowDay": "N/A",
-			"forecastTomorrowDate": "N/A",
-			"forecastTomorrowTempMin": "0",
-			"forecastTomorrowTempMax": "0",
-			"forecastTomorrow1Code": "(",
-			"forecastTomorrow1Text": "N/A",
-			"forecastTomorrow1Day": "N/A",
-			"forecastTomorrow1Date": "N/A",
-			"forecastTomorrow1TempMin": "0",
-			"forecastTomorrow1TempMax": "0",
-			"forecastTomorrow2Code": "(",
-			"forecastTomorrow2Text": "N/A",
-			"forecastTomorrow2Day": "N/A",
-			"forecastTomorrow2Date": "N/A",
-			"forecastTomorrow2TempMin": "0",
-			"forecastTomorrow2TempMax": "0",
-			"forecastTomorrow3Code": "(",
-			"forecastTomorrow3Text": "N/A",
-			"forecastTomorrow3Day": "N/A",
-			"forecastTomorrow3Date": "N/A",
-			"forecastTomorrow3TempMin": "0",
-			"forecastTomorrow3TempMax": "0",
-		}
-		if config.plugins.VWeather.refreshInterval.value > 0:
-			self.timer = eTimer()
-			self.timer.callback.append(self.GetWeather)
-			self.GetWeather()
+    def __init__(self):
+        self.WeatherInfo=_empty()
+        self.timer=eTimer();self.timer.callback.append(self._tick)
+        self._clients=weakref.WeakSet()
+        self._lock=threading.Lock()
+        self._lookup=None;self._mailbox=None
+        self._client=None;self._pending=None
+        self._raw=None;self._data_id=None;self._received=0
+        self._public_unit=_unit();self._closed=False;self._manual=False
+        self.error=None
+        self._unit_setting=config.plugins.VWeather.tempUnit
+        self._location_setting=config.plugins.VWeather.woeid
+        if callable(getattr(self._location_setting,'addNotifier',None)):
+            self._location_setting.addNotifier(self._on_location,initial_call=False)
+        if callable(getattr(self._unit_setting,'addNotifier',None)):
+            self._unit_setting.addNotifier(self._on_unit,initial_call=False)
 
-	def ConvertCondition(self, code):
-		code = int(code)
-		conditions = {
-			"0": (37, 38, 39, 45, 47),
-			"B": (32, 34, 36),
-			"C": (31, 33),
-			"F": (19,),
-			"G": (8, 10, 25),
-			"H": (28, 30),
-			"I": (27, 29),
-			"L": (20, 21, 22),
-			"N": (26, 44),
-			"Q": (9,),
-			"R": (11, 12, 40),
-			"S": (0, 1, 2, 23, 24),
-			"U": (5, 6, 7, 18),
-			"W": (13, 14, 15, 16, 41, 42, 43, 46),
-			"X": (17, 35),
-			"Z": (3, 4)
-		}
-		return next((condition for condition, codes in conditions.items() if code in codes), ")")
+    def _on_location(self,*args):
+        if self._closed or self._data_id==_identity():return
+        self._raw=None;self._data_id=None;self._received=0
+        self.WeatherInfo.clear();self.WeatherInfo.update(_empty());self._notify()
+        self._begin()
 
-	def downloadError(self, error=None):
-		print("[VWeather] error fetching weather data")
+    def _on_unit(self,*args):
+        if self._closed:return
+        if self._raw is not None:self._fill(self._raw)
+        else:self._notify()
 
-	def getTemp(self, temp):
-		temp = float(temp)
-		if config.plugins.VWeather.tempUnit.value != "Fahrenheit":
-			temp = (temp - 32) * 5 / 9
-		return str(int(round(temp, 0)))
+    def ensure_units(self):
+        if self._raw is not None and self._public_unit!=_unit():self._fill(self._raw)
 
-	def getText(self, nodelist):
-		return "".join(x.data for x in nodelist if x.nodeType == x.TEXT_NODE)
+    def ConvertCondition(self,code):
+        if isinstance(code,bool):return '('
+        try:number=int(code)
+        except (TypeError,ValueError,OverflowError):return '('
+        return next((glyph for glyph,codes in _GLYPHS.items() if number in codes),'(')
 
-	def GetWeather(self):
-		timeout = config.plugins.VWeather.refreshInterval.value * 1000 * 60
-		if timeout > 0:
-			from requests import get  # Load HTTP support only while weather updates are enabled.
-			from requests.exceptions import RequestException
+    def getTemp(self,temp):
+        return _temperature(temp,'F')
 
-			self.timer.start(timeout, True)
-			woeid = config.plugins.VWeather.woeid.value
-			print(f"[VWeather] lookup for ID {woeid}")
-			try:
-				response = get(f"http://query.yahooapis.com/v1/public/yql?q=select%20item%20from%20weather.forecast%20where%20woeid%3D%22{woeid}%22&format=xml")
-				response.raise_for_status()
-			except RequestException as error:
-				self.downloadError(error)
-			else:
-				self.GotWeatherData(response.content)
+    def getText(self,nodelist):
+        if isinstance(nodelist,(str,bytes)):return _text(nodelist)
+        return ''.join(_text(getattr(node,'nodeValue','')) for node in nodelist if getattr(node,'nodeType',None) in (3,4))
 
-	def getWeatherDate(self, weather):
-		weatherDate = str(weather.getAttributeNode("date").nodeValue).split(" ")
-		return f"{weatherDate[0]}. {_(weatherDate[1])}" if len(weatherDate) >= 2 else weatherDate[0]
+    def getWeatherDate(self,weather):
+        if callable(getattr(weather,'getAttribute',None)):value=weather.getAttribute('date')
+        elif callable(getattr(weather,'get',None)):value=weather.get('date','')
+        else:value=weather
+        return _date_text(value)
 
-	def GotWeatherData(self, data=None):
-		if data is not None:
-			dom = parseString(data)
-			title = self.getText(dom.getElementsByTagName("title")[0].childNodes)
-			self.WeatherInfo["currentLocation"] = str(title).split(",")[0].replace("Conditions for ", "")
-			weather = dom.getElementsByTagName("yweather:condition")[0]
-			self.WeatherInfo["currentWeatherCode"] = self.ConvertCondition(weather.getAttributeNode("code").nodeValue)
-			self.WeatherInfo["currentWeatherTemp"] = self.getTemp(weather.getAttributeNode("temp").nodeValue)
-			self.WeatherInfo["currentWeatherText"] = _(str(weather.getAttributeNode("text").nodeValue))
-			forecasts = dom.getElementsByTagName("yweather:forecast")
-			for index, prefix in enumerate(("forecastToday", "forecastTomorrow", "forecastTomorrow1", "forecastTomorrow2", "forecastTomorrow3")):
-				weather = forecasts[index]
-				self.WeatherInfo[f"{prefix}Code"] = self.ConvertCondition(weather.getAttributeNode("code").nodeValue)
-				self.WeatherInfo[f"{prefix}Day"] = _(weather.getAttributeNode("day").nodeValue)
-				self.WeatherInfo[f"{prefix}Date"] = self.getWeatherDate(weather)
-				self.WeatherInfo[f"{prefix}TempMax"] = self.getTemp(weather.getAttributeNode("high").nodeValue)
-				self.WeatherInfo[f"{prefix}TempMin"] = self.getTemp(weather.getAttributeNode("low").nodeValue)
-				self.WeatherInfo[f"{prefix}Text"] = _(str(weather.getAttributeNode("text").nodeValue))
+    def acquire(self,client):
+        if self._closed:return
+        self._clients.add(client)
+        self._begin()
+
+    def release(self,client):
+        self._clients.discard(client)
+        if not self._clients:
+            self._manual=False;self.timer.stop()
+            if self._client is not None and self._pending is None:self._client.stop()
+
+    def _interested(self):
+        return not self._closed and bool(self._clients or self._manual)
+
+    def _schedule(self):
+        if not self._interested():
+            self.timer.stop()
+            if self._client is not None:self._client.stop()
+            return
+        try:minutes=max(1,min(1440,int(config.plugins.VWeather.refreshInterval.value)))
+        except (TypeError,ValueError,OverflowError):minutes=10
+        self.timer.start(minutes*60000,True)
+
+    def GetWeather(self):
+        if not self._clients:self._manual=True
+        self._begin()
+
+    def _begin(self):
+        if not self._interested():return
+        key=_identity()
+        if self._raw is not None and self._data_id==key and time.monotonic()-self._received<60:
+            if self._public_unit!=_unit():self._fill(self._raw)
+            self._schedule();return
+        if self._pending is not None:return
+        if self._lookup is None:
+            def work():
+                try:answer,error=WeatherID.resolve_location(key),None
+                except Exception as error_value:answer,error=None,error_value
+                with self._lock:
+                    if not self._closed:self._mailbox=(key,answer,error)
+            self._lookup=threading.Thread(target=work,name='hds-vremea-loc',daemon=True)
+            self._lookup.start()
+        self.timer.start(200)
+
+    def _tick(self):
+        if not self._interested():self.timer.stop();return
+        with self._lock:
+            result,self._mailbox=self._mailbox,None
+        if result is None:
+            if self._lookup is None and self._pending is None:self._begin()
+            return
+        self._lookup=None
+        key,location,error=result
+        if key!=_identity():self._begin();return
+        if error is not None:self.downloadError(error);return
+        from Tools.Weatherinfo import Weatherinfo
+        if self._client is None:self._client=Weatherinfo()
+        self._pending=key;self.timer.stop()
+        try:
+            self._client.start(location,units='metric',callback=lambda data,error:self._done(key,data,error))
+        except Exception as failure:
+            self._pending=None;self.downloadError(failure)
+
+    def _done(self,key,data,error):
+        self._pending=None
+        if self._closed:return
+        if key!=_identity():
+            self._begin();return
+        if error or not isinstance(data,dict):self.downloadError(error);return
+        self.GotWeatherData(data)
+
+    def _notify(self):
+        for client in tuple(self._clients):
+            if getattr(client,'_closed',False):continue
+            try:client.changed((client.CHANGED_ALL,))
+            except Exception:reportElementError(client)
+
+    def _fill(self,data):
+        values=_empty()
+        current=data.get('current') or {}
+        location=_text(data.get('name'))
+        source='F' if 'F' in _text(data.get('tempunit')) else 'C'
+        values.update(title=location,currentLocation=location,currentWeatherCode=self.ConvertCondition(current.get('yahooCode')) if current else '',
+            currentWeatherText=_text(current.get('text')),currentWeatherTemp=_temperature(current.get('temp'),source))
+        forecast=data.get('forecast') or {}
+        for day,prefix in enumerate(_PREFIXES):
+            row=forecast.get(day,forecast.get(str(day),{}))
+            if not isinstance(row,dict) or not row:continue
+            values[prefix+'Code']=self.ConvertCondition(row.get('yahooCode'))
+            values[prefix+'Text']=_text(row.get('text'))
+            values[prefix+'Day']=WeatherID._tr(_text(row.get('shortDay') or row.get('day')))
+            values[prefix+'Date']=_date_text(row.get('date'))
+            values[prefix+'TempMin']=_temperature(row.get('minTemp'),source)
+            values[prefix+'TempMax']=_temperature(row.get('maxTemp'),source)
+        changed=values!=self.WeatherInfo or self._public_unit!=_unit()
+        self.WeatherInfo.clear();self.WeatherInfo.update(values);self._public_unit=_unit()
+        if changed:self._notify()
+
+    def GotWeatherData(self,data=None):
+        if self._closed:return
+        try:
+            if not isinstance(data,dict):
+                raw=data.encode('utf-8') if isinstance(data,str) else bytes(data or b'')
+                if len(raw)>512*1024:raise ValueError('raspuns meteo prea mare')
+                root=ET.fromstring(raw)
+                nodes=list(root.iter())
+                local=lambda node:node.tag.rsplit('}',1)[-1].split(':')[-1]
+                title=next((node.text or '' for node in nodes if local(node)=='title'),'').removeprefix('Conditions for ')
+                current=next((dict(node.attrib) for node in nodes if local(node)=='condition'),{})
+                units=next((node.get('temperature','F') for node in nodes if local(node)=='units'),'F')
+                forecast={}
+                for day,node in enumerate(node for node in nodes if local(node)=='forecast'):
+                    if day>=5:break
+                    forecast[day]=dict(yahooCode=node.get('code'),text=WeatherID._tr(node.get('text','')),shortDay=node.get('day',''),date=node.get('date',''),minTemp=node.get('low'),maxTemp=node.get('high'))
+                data=dict(name=title,tempunit=units,current=dict(temp=current.get('temp'),text=WeatherID._tr(current.get('text','')),yahooCode=current.get('code')),forecast=forecast)
+            current=data.get('current')
+            if not isinstance(current,dict) or not isinstance(data.get('forecast',{}),dict):raise ValueError('date meteo lipsa')
+            if not any(value not in (None,'') for value in current.values()) and not data.get('forecast'):raise ValueError('date meteo goale')
+            self._raw=data;self._data_id=_identity();self._received=time.monotonic();self.error=None
+            self._fill(data)
+        except (ET.ParseError,TypeError,ValueError,AttributeError) as failure:
+            self.downloadError(failure);return
+        self._manual=False;self._schedule()
+
+    def downloadError(self,error=None):
+        if self._closed:return
+        self._pending=None;self.error=type(error).__name__ if error is not None else 'Date meteo indisponibile'
+        if self._raw is None or self._data_id!=_identity() or time.monotonic()-self._received>21600:
+            self._raw=None;self.WeatherInfo.clear();self.WeatherInfo.update(_empty());self._notify()
+        self._manual=False;self._schedule()
+
+    def destroy(self):
+        if self._closed:return
+        self._closed=True;self.timer.stop();self.timer.callback.remove(self._tick);self._clients.clear()
+        if callable(getattr(self._location_setting,'removeNotifier',None)):
+            self._location_setting.removeNotifier(self._on_location)
+        if callable(getattr(self._unit_setting,'removeNotifier',None)):
+            self._unit_setting.removeNotifier(self._on_unit)
+        if self._client is not None:self._client.stop()
+        with self._lock:self._mailbox=None
+
+
+weather_data=WeatherData()
+
+
+class VWeather(Converter):
+    def __init__(self,token):
+        Converter.__init__(self,token);self.type=str(token);self._closed=False
+
+    def getCF(self):
+        return '°'+_unit()
+
+    @cached
+    def getText(self):
+        if self._closed:return ''
+        weather_data.ensure_units()
+        info=weather_data.WeatherInfo
+        value=info.get(self.type,'')
+        if self.type=='CF':return self.getCF()
+        if self.type=='title':return self.getCF()+' | '+value if value else ''
+        if self.type.endswith(('TempMax','TempMin')):return value+' '+self.getCF() if value!='' else ''
+        return value
+    text=property(getText)
+
+    def doSuspend(self,suspended):
+        if not self._closed:
+            weather_data.release(self) if suspended else weather_data.acquire(self)
+
+    def destroy(self):
+        weather_data.release(self);self._closed=True

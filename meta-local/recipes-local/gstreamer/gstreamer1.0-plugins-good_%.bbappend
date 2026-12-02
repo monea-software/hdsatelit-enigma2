@@ -16,11 +16,18 @@
 # (care o aducea) nu e in imagine. Acum -soup cere ferm libsoup si glib-networking (TLS pentru https, prin GIO; libsoup
 # numai o recomanda). Versiunea noua a lui -soup intra singura in „Actualizare” (e instalat pe toate receptoarele), iar
 # opkg aduce odata cu ea libsoup, glib-networking si bibliotecile lor din feed.
-PR:append = ".hds3"
+# .hds3 (IPU2, CPL4): antetele canalului IPTV ajung si la cererile pentru variante si segmente (peticul 0003).
+# .hds4 (29.11.2026, JR2, Dreambox DM920 cu 0.7.9): dupa "This file is corrupt", fiecare salt din derulare reintra in
+# tabelul de mostre stricat al lui qtdemux si citeste tot mai departe, pana dincolo de tampon (caderea in
+# gst_byte_reader_get_uint32_be_unchecked); peticul 0004 tine minte eroarea si raspunde la fel, fara sa mai citeasca.
+# Pachetele noi (si -isomp4) intra singure in "Actualizare".
+# .hds5: dupa gzip/deflate, Content-Length masoara transferul, nu datele decodate.
+# Capabilitatea numai de citire permite activarea compresiei fara a schimba un plugin vechi.
+PR:append = ".hds6"
 
 # Per-playback headers reach detached HLS sources and adaptive2 HTTP downloads.
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-SRC_URI:append = " file://0003-http-antete-pe-toate-cererile.patch"
+SRC_URI:append = " file://0003-http-antete-pe-toate-cererile.patch file://0004-qtdemux-tabel-stricat-dupa-eroare.patch file://0005-soup-decoded-content-length.patch"
 
 PACKAGECONFIG:remove = "soup2"
 RDEPENDS:${PN}-soup:remove = "libsoup-2.4"
@@ -39,3 +46,6 @@ python __anonymous() {
             dependinte.append(prefix + nume)
     d.setVar(cheie, " ".join(dependinte))
 }
+
+# Timpii DASH sunt deja in ceasul prezentarii; inceputul listei nu se aduna iar.
+SRC_URI:append = " file://0006-dash-good-seek-relative-to-segment.patch"

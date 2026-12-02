@@ -1,6 +1,6 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 from .Screen import Screen
-from Components.ServiceScan import ServiceScan as CScan
+from Components.ServiceScan import ServiceScan as CScan, confirmScanResults, showScanSignal
 from Components.ProgressBar import ProgressBar
 from Components.Label import Label
 from Components.Sources.StaticText import StaticText
@@ -45,9 +45,41 @@ class ServiceScan(Screen):
 	def ok(self):
 		print("ok")
 		if self["scan"].isDone():
+			if getattr(self["scan"], "confirmResults", False):
+				if not self["scan"].keepResults():
+					from Screens.MessageBox import MessageBox
+					self.session.open(MessageBox, _("The scan results could not be saved. Please try again."), type=MessageBox.TYPE_ERROR)
+					return False
+				ref = self["scan"].firstResult
+				if ref and not self.hdsDabDupaTerestru():
+					from enigma import eServiceReference
+					self.session.nav.playService(eServiceReference(ref))
+			continua = self.hdsDabDupaTerestru()
 			self.close()
+			if continua:
+				from twisted.internet import reactor
+				from Screens.HdsDabUsb import HdsDabUsb
+				reactor.callLater(0, self.session.open, HdsDabUsb, cauta=True)
+			return True
+
+	def hdsDabDupaTerestru(self):
+		"""Etapa separata, numai la alegerea utilizatorului si dupa rezultate pastrate."""
+		from Components.config import config
+		if not getattr(getattr(config.usage, "hds_dab_dupa_terestru", None), "value", False):
+			return False
+		scan = self.get("scan")
+		if scan is None or not scan.isDone():
+			return False
+		try:
+			return "terestru" in scan.hdsCeAScanat()["pozitii"] and not self.hdsDinAsistent()
+		except (AttributeError, KeyError):
+			return False
 	
 	def cancel(self):
+		if self.get("scan") is not None and getattr(self["scan"], "confirmResults", False):
+			self["scan"].discardResults()
+			if self._previousService is not None:
+				self.session.nav.playService(self._previousService)
 		self.close()
 		
 	def __init__(self, session, scanList):
@@ -62,11 +94,17 @@ class ServiceScan(Screen):
 		# HDSatelit: ecranul nu avea titlu (randul de sus ramanea gol); textul exista deja tradus
 		self.setTitle(_("Service Scan"))
 
+		try:
+			self._previousService = self.session.nav.getCurrentlyPlayingServiceReference()
+		except AttributeError:
+			self._previousService = None
 		self.session.nav.stopService()
 		
 		self["scan_progress"] = ProgressBar()
 		self["scan_state"] = Label(_("scan state"))
 		self["scan_activity"] = Label("")
+		self["scan_signal"] = Label("")
+		self.onLayoutFinish.append(self._layoutSignal)
 		# HDSatelit: timpul ramas, transponderele (12 din 89) si rezumatul de la sfarsit
 		self["scan_eta"] = Label("")
 		self["scan_transponders"] = Label("")
@@ -91,6 +129,8 @@ class ServiceScan(Screen):
 		self["scan_hint_ok"] = Label("")
 		# tasta albastra ca in celelalte ecrane (HdsCadru1240): semnul colorat apare numai cand are text
 		self["key_blue"] = StaticText("")
+		self["key_green"] = StaticText(_("Keep and play") if confirmScanResults() else "")
+		self["key_red"] = StaticText(_("Discard") if confirmScanResults() else "")
 		self.hdsRezultatWeb = None
 		self.onLayoutFinish.append(self.hdsAscundeCifrele)
 
@@ -102,6 +142,8 @@ class ServiceScan(Screen):
 			{
 				"ok": self.ok,
 				"cancel": self.cancel,
+				"green": self.ok,
+				"red": self.cancel,
 				"blue": self.hdsCitestePiste
 			})
 
@@ -110,6 +152,7 @@ class ServiceScan(Screen):
 		self.activityTimer = eTimer()
 		self.activityTimer.callback.append(self.updateActivity)
 		self.onClose.append(self.stopActivity)
+		self.onClose.append(self.discardPendingResults)
 		self.onClose.append(self.hdsPisteDupaScanare)
 
 		self.onFirstExecBegin.append(self.doServiceScan)
@@ -260,6 +303,14 @@ class ServiceScan(Screen):
 		self["scan_activity"].setText(self.ACTIVITY_FRAMES[0])
 		self.activityTimer.start(self.ACTIVITY_INTERVAL)
 
+	def _layoutSignal(self):
+		self["scan_signal"].hide()
+		if showScanSignal() and self["servicelist"].instance is not None:
+			instance = self["servicelist"].instance
+			position, size = instance.position(), instance.size()
+			instance.move(ePoint(position.x(), position.y() + 40))
+			instance.resize(eSize(size.width(), max(1, size.height() - 40)))
+
 	def updateActivity(self):
 		scan = self.get("scan")
 		started = False
@@ -280,11 +331,21 @@ class ServiceScan(Screen):
 		# timpul ramas scade si intre doua transpondere (textul se schimba doar din 10 in 10 s)
 		if started:
 			scan.refreshEta()
+			text = scan.signalText() if hasattr(scan, "signalText") else ""
+			self["scan_signal"].setText(text)
+			if text:
+				self["scan_signal"].show()
 
 	def stopActivity(self):
 		self.activityTimer.stop()
 		if "scan_activity" in self:
 			self["scan_activity"].setText("")
+		if "scan_signal" in self:
+			self["scan_signal"].hide()
+
+	def discardPendingResults(self):
+		if self.get("scan") is not None and getattr(self["scan"], "confirmResults", False) and not self["scan"].confirmResolved:
+			self["scan"].discardResults()
 
 	def alignResult(self):
 		# cand punctele stau pe acelasi rand, in fata starii (skinul HDSatelit), rezultatul final
@@ -306,6 +367,8 @@ class ServiceScan(Screen):
 			scan = self.get("scan")
 			if scan is None or not scan.isDone():
 				return
+			if getattr(scan, "confirmResults", False) and not scan.resultsKept:
+				return
 			if self.hdsDinAsistent():
 				return
 			ceAScanat = getattr(scan, "hdsCeAScanat", None)
@@ -319,6 +382,10 @@ class ServiceScan(Screen):
 
 	def hdsOfertaPiste(self):
 		scan = self.get("scan")
+		if scan is not None and getattr(scan, "confirmResults", False) and not scan.confirmResolved:
+			self["scan_hint_ok"].setText(_("OK / Green: keep and play. Red / EXIT: discard."))
+			self["scan_hint_ok"].show()
+			return
 		if (getattr(self, "hdsOfertaPusa", False) or scan is None
 				or not getattr(scan, "foundServices", 0) or self.hdsDinAsistent()):
 			return
@@ -391,7 +458,7 @@ class ServiceScan(Screen):
 			self.hdsRezultatWeb.extend(randuri)
 
 	def hdsRezultatPentruWeb(self):
-		"""Toate randurile rezumatului, ca text (pagina web, /api/scanare-stare), si cand televizorul le arata in casete."""
+		"""Toate randurile rezumatului, ca text (pagina web, /api/scan-state), si cand televizorul le arata in casete."""
 		if self.hdsRezultatWeb is not None:
 			return list(self.hdsRezultatWeb)
 		return [r for r in self["scan_result"].getText().split("\n") if r.strip()]

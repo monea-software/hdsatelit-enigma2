@@ -55,17 +55,59 @@ _WMO_ICON = {
 	85: ("42", "J"), 86: ("42", "J"),
 	95: ("4", "3"), 97: ("4", "3"), 96: ("3", "3"), 99: ("3", "3"),
 }
+def N_(text):
+	return text
+
+
+def receiverLocation(fallback):
+	"""Public weather adapter: no network request and no changes to a plugin's saved favourites."""
+	try:
+		from Components.config import config
+		if not config.usage.hds_vreme_loc.value:
+			return fallback
+		from Components import HdsLocul
+		place = HdsLocul.stare()
+		lat, lon = float(place["lat"]), float(place["lon"])
+		if not place.get("stabilit") or not math.isfinite(lat) or not math.isfinite(lon):
+			return fallback
+		if not -90 <= lat <= 90 or not -180 <= lon <= 180:
+			return fallback
+		name = ", ".join(str(x) for x in (place.get("oras"), place.get("tara")) if x)
+		return (name or HdsLocul.textLoc(), lon, lat)
+	except (ImportError, AttributeError, KeyError, TypeError, ValueError):
+		return fallback
+
+
 _WMO_TEXT = {
-	0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
-	45: "Fog", 48: "Rime fog", 51: "Light drizzle", 53: "Drizzle",
-	55: "Dense drizzle", 56: "Freezing drizzle", 57: "Freezing drizzle",
-	61: "Light rain", 63: "Rain", 65: "Heavy rain",
-	66: "Freezing rain", 67: "Freezing rain", 71: "Light snow",
-	73: "Snow", 75: "Heavy snow", 77: "Snow grains",
-	80: "Rain showers", 81: "Rain showers", 82: "Heavy rain showers",
-	85: "Snow showers", 86: "Heavy snow showers", 95: "Thunderstorm",
-	96: "Thunderstorm with hail", 97: "Heavy thunderstorm",
-	99: "Thunderstorm with hail",
+	0: N_("Clear sky"),
+	1: N_("Mainly clear"),
+	2: N_("Partly cloudy"),
+	3: N_("Overcast"),
+	45: N_("Fog"),
+	48: N_("Rime fog"),
+	51: N_("Light drizzle"),
+	53: N_("Drizzle"),
+	55: N_("Dense drizzle"),
+	56: N_("Freezing drizzle"),
+	57: N_("Freezing drizzle"),
+	61: N_("Light rain"),
+	63: N_("Rain"),
+	65: N_("Heavy rain"),
+	66: N_("Freezing rain"),
+	67: N_("Freezing rain"),
+	71: N_("Light snow"),
+	73: N_("Snow"),
+	75: N_("Heavy snow"),
+	77: N_("Snow grains"),
+	80: N_("Rain showers"),
+	81: N_("Rain showers"),
+	82: N_("Heavy rain showers"),
+	85: N_("Snow showers"),
+	86: N_("Heavy snow showers"),
+	95: N_("Thunderstorm"),
+	96: N_("Thunderstorm with hail"),
+	97: N_("Heavy thunderstorm"),
+	99: N_("Thunderstorm with hail"),
 }
 
 
@@ -729,6 +771,9 @@ class Weatherinfo:
 
 	def get_data_ready(self):
 		return self._ready and not self.error
+
+	# Acelasi contract folosit de versiunile mai vechi ale pluginurilor meteo.
+	setmode = set_mode
 
 	@staticmethod
 	def direction_sign(grade):

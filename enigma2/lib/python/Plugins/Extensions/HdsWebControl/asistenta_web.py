@@ -4,7 +4,7 @@
 #
 # asistenta_web.py: Asistenta de la distanta in interfata web (HdsWebControl), perechea ecranului de pe receptor
 # (Screens/HdsAsistenta.py), pentru oricine. Aceeasi stare, aceleasi texte si acelasi jurnal, din
-# Components/HdsAsistenta.py; in meniul web e randul /asistenta din Setari (data/menu.xml).
+# Components/HdsAsistenta.py; in meniul web e randul /assistance din Setari (data/menu.xml).
 # Pagina de pornire are lista "Cât timp" (cele cinci durate, A.alegeriDurata, 2 ore alese la deschidere), randul scurt
 # (A.TEXT_SCURT), legatura "Termenii și condițiile" (textul intreg, A.textTermeni, intr-o fereastra peste pagina) si
 # butonul Start, care porneste cu durata aleasa. Pornita, pagina arata pana cand e pornita, lista "Schimbă durata"
@@ -14,35 +14,35 @@
 # Oprește intreaba intai, in pagina, "Oprești asistența?" (Nu cu focus / "Da, opresc"), perechea intrebarii de la Rosu
 # de pe receptor (RCF, 15-16.11.2026: pe televizor Rosu "Oprește" sta dupa Start in locul lui "Înapoi" si a
 # oprit din greseala trei sesiuni); linkul Oprește din banda de sus a celorlalte pagini duce aici, cu intrebarea deschisa
-# (/asistenta#opreste). Codul sesiunii nu se trimite browserului: ramane intern, intre receptor, server si echipa. Cand echipa a
+# (/assistance#opreste). Codul sesiunii nu se trimite browserului: ramane intern, intre receptor, server si echipa. Cand echipa a
 # trimis concluzii (op "concluzii"), pagina le arata sub jurnal, si dupa oprire: "Ce am găsit și ce am făcut", textul
 # si multumirile (A.stareConcluzii). Cat exista copia setarilor facuta cand a intrat echipa (A.stareCopie, si dupa
 # oprire), pagina arata ziua si ora ei si butonul "Pune înapoi cum era", perechea tastei Albastre de pe receptor: o
 # intrebare in pagina (aceeasi ca la "Copia setărilor", cu Nu / Da, pune la loc; fara fereastra browserului, ca restul
-# paginii), apoi cererea si repornirea interfetei, ca la /api/copie-setari-pune; sesiunea nu se opreste.
+# paginii), apoi cererea si repornirea interfetei, ca la /api/settings-backup-set; sesiunea nu se opreste.
 # Start porneste pe loc din orice browser acceptat de poarta locala, cu termenii bifati.
 # Nu cere asocierea cu codul de pe televizor. HdsAsistentaSemn.pornesteWeb anunta pe receptor
 # ca a pornit din web, fara sa ceara o apasare acolo. Exteriorul ramane respins de poarta comuna.
 # Oprirea merge din orice browser acceptat. Cat asistenta e activa, paginile web au sus
 # o banda (bandaWeb, pusa de meniu_comun_web.pagina), cu linkul Oprește spre intrebarea din pagina si, dedesubt, ultimul
-# mesaj al echipei din ultimele minute (A.ultimulMesaj); pagina /asistenta il are in jurnal, intreg.
+# mesaj al echipei din ultimele minute (A.ultimulMesaj); pagina /assistance il are in jurnal, intreg.
 #
 # Rute (poarta comuna meniu_comun_web; ce schimba ceva cere, cu cookie, POST si antetul CSRF):
-#   GET  /api/asistenta            starea, pana cand e pornita, ultimele randuri din jurnal (fara cod), ultimele
+#   GET  /api/assistance            starea, pana cand e pornita, ultimele randuri din jurnal (fara cod), ultimele
 #                                  concluzii ale echipei
-#   GET  /api/asistenta-catalog    lista operatiilor in limba receptorului
-#   POST /api/asistenta-cere?accept=1&durata=M   Start, cu durata aleasa (minute, una din A.DURATE_MIN; lipsa: 2 ore);
+#   GET  /api/assistance-catalog    lista operatiilor in limba receptorului
+#   POST /api/assistance-submit?accept=1&durata=M   Start, cu durata aleasa (minute, una din A.DURATE_MIN; lipsa: 2 ore);
 #                                       asistenta pornita e mereu completa (nivelul B)
-#   POST /api/asistenta-durata?durata=M  "Schimbă durata": durata sesiunii de acum, socotita de acum (A.schimbaDurata)
-#   POST /api/asistenta-opreste    opreste
-#   POST /api/asistenta-pune-inapoi     "Pune înapoi cum era": cere punerea la loc a copiei de asistenta si reporneste
+#   POST /api/assistance-duration?durata=M  "Schimbă durata": durata sesiunii de acum, socotita de acum (A.schimbaDurata)
+#   POST /api/assistance-stop    opreste
+#   POST /api/assistance-restore     "Pune înapoi cum era": cere punerea la loc a copiei de asistenta si reporneste
 #                                       interfata (A.cerePunereaInapoi)
-#   POST /api/asistenta-raspunde?id=N&varianta=I   raspunsul omului la intrebarea echipei (op "intrebare", 0.7.7), perechea
+#   POST /api/assistance-reply?id=N&varianta=I   raspunsul omului la intrebarea echipei (op "intrebare", 0.7.7), perechea
 #                                       ferestrei de pe televizor: aceeasi intrebare, aceleasi variante, ca butoane in
 #                                       pagina; primul raspuns (televizor sau web) o inchide peste tot (A.raspundeIntrebare)
-#   POST /api/asistenta-raspunde?id=N&text=T   raspunsul scris (0.7.8, intrebarea cu "*"): campul si "Trimite" din pagina,
+#   POST /api/assistance-reply?id=N&text=T   raspunsul scris (0.7.8, intrebarea cu "*"): campul si "Trimite" din pagina,
 #                                       perechea tastaturii de pe televizor (A.raspundeIntrebareText)
-#   GET  /asistenta                pagina
+#   GET  /assistance                pagina
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (A).
 
 def N_(text):
@@ -72,9 +72,12 @@ def stare(request=None, A=None, B=None):
 	s = A.stare()
 	return {"result": True, "stare": s.get("stare"), "disponibil": s.get("disponibil"),
 		"eroare_pornire": s.get("eroare_pornire") or "",
-		"setari_internet": "/retea" if s.get("eroare_pornire") else "",
-		"ramas_s": s.get("ramas_s", 0), "jurnal": s.get("jurnal", []), "nivel": s.get("nivel"),
+		"setari_internet": "/network" if s.get("eroare_pornire") else "",
+		"ramas_s": s.get("ramas_s", 0),
+		"jurnal": ([s["diagnostic_retea"]] if s.get("diagnostic_retea") else []) + s.get("jurnal", []),
+		"nivel": s.get("nivel"),
 		"durata_implicita": s.get("durata_implicita"),
+		"asteapta_internet": A.asteaptaInternet() if hasattr(A, "asteaptaInternet") else False,
 		# durata sesiunii de acum (minute, 0 = permanent; None cand e oprita) si cele cinci alegeri, cu textul lor
 		"durata": s.get("durata"),
 		"alegeri_durata": [{"min": m, "text": t} for m, t in (s.get("alegeri_durata") or [])],
@@ -130,6 +133,8 @@ def cere(argumente, A=None, B=None, de_incredere=False):
 		from Screens import HdsAsistentaSemn as Semn
 		from .meniu_comun_web import sesiune
 		if de_incredere:
+			if "asteapta_internet" in (argumente or {}):
+				A.salveazaAsteaptaInternet(argumente["asteapta_internet"] == "1")
 			reusit, mesaj = Semn.pornesteWeb(sesiune(), **kw)
 		else:
 			reusit, mesaj = Semn.cerereWeb(sesiune(), **kw)
@@ -150,7 +155,7 @@ def opreste(A=None):
 
 
 def schimbaDurata(argumente, A=None):
-	"""POST /api/asistenta-durata: "Schimbă durata" din pagina (perechea Verde de pe ecranul asistentei pornite), pe loc,
+	"""POST /api/assistance-duration: "Schimbă durata" din pagina (perechea Verde de pe ecranul asistentei pornite), pe loc,
 	fara intrebare; mesajul e noul "Pornită până la ..."."""
 	A = _a(A)
 	reusit, mesaj = A.schimbaDurata((argumente or {}).get("durata"), "web")
@@ -160,13 +165,18 @@ def schimbaDurata(argumente, A=None):
 
 
 def raspunde(argumente, A=None):
-	"""POST /api/asistenta-raspunde: raspunsul omului la intrebarea echipei, din pagina: indicele variantei sau (0.7.8,
+	"""POST /api/assistance-reply: raspunsul omului la intrebarea echipei, din pagina: indicele variantei sau (0.7.8,
 	intrebarea cu "*") textul scris; o intrebare deja inchisa (raspuns de pe televizor, timpul trecut) nu mai primeste
 	nimic."""
 	A = _a(A)
 	try:
-		if "text" in argumente:
+		if argumente.get("scrie") == "1":
+			ok = A.incepeScrisul(int(argumente.get("id", "")), "web")
+		elif argumente.get("scrie") == "0":
+			ok = A.gataScrisul(int(argumente.get("id", "")), "web")
+		elif "text" in argumente:
 			ok = A.raspundeIntrebareText(int(argumente.get("id", "")), argumente.get("text", ""), "web")
+			A.gataScrisul(int(argumente.get("id", "")), "web")
 		else:
 			ok = A.raspundeIntrebare(int(argumente.get("id", "")), int(argumente.get("varianta", "")), "web")
 	except (TypeError, ValueError, AttributeError):
@@ -185,7 +195,7 @@ def _argumenteRaspuns(request):
 	intreg (A.raspundeIntrebareText il curata: un rand, cel mult 200 de semne)."""
 	args = getattr(request, "args", None) or {}
 	rez = {}
-	for nume in ("id", "varianta"):
+	for nume in ("id", "varianta", "scrie"):
 		valori = args.get(nume.encode("ascii"))
 		if valori:
 			v = valori[0]
@@ -223,8 +233,8 @@ def _sesiuneEnigma():
 
 
 def puneInapoi(A=None, sesiune=None):
-	"""POST /api/asistenta-pune-inapoi ("Pune înapoi cum era"): cererea de punere la loc a copiei facute cand a intrat
-	echipa (A.cerePunereaInapoi), apoi repornirea interfetei, ca /api/copie-setari-pune; enigma2.sh pune copia la loc
+	"""POST /api/assistance-restore ("Pune înapoi cum era"): cererea de punere la loc a copiei facute cand a intrat
+	echipa (A.cerePunereaInapoi), apoi repornirea interfetei, ca /api/settings-backup-set; enigma2.sh pune copia la loc
 	inainte de pornirea interfetei. Sesiunea de asistenta nu se opreste. sesiune: sesiunea enigma2 (probele dau una)."""
 	A = _a(A)
 	if sesiune is None:
@@ -245,11 +255,11 @@ def puneInapoi(A=None, sesiune=None):
 	return rez
 
 
-# linkul "Oprește" al benzii web: nu mai opreste pe loc (RCF, 15-16.11.2026), duce la /asistenta cu intrebarea "Oprești
+# linkul "Oprește" al benzii web: nu mai opreste pe loc (RCF, 15-16.11.2026), duce la /assistance cu intrebarea "Oprești
 # asistența?" deschisa (#opreste; Nu cu focus, "Da, opresc"), ca pe receptor; tokenul paginii (CFG.jeton), cand exista,
 # merge mai departe
 _OPRESTE_BANDA = ("var c=window.CFG||{};"
-	"location.href='/asistenta'+(c.jeton?'?token='+encodeURIComponent(c.jeton):'')+'#opreste';return false;")
+	"location.href='/assistance'+(c.jeton?'?token='+encodeURIComponent(c.jeton):'')+'#opreste';return false;")
 
 
 def bandaWeb(A=None):
@@ -279,7 +289,7 @@ def bandaWeb(A=None):
 	except Exception:
 		return ""
 	return ('<div role="status" style="background:#c0392b;color:#fff;padding:8px 14px;text-align:center;'
-		'font:600 .95rem system-ui,sans-serif;">%s · <a href="/asistenta#opreste" onclick="%s" style="color:#fff;">%s</a>'
+		'font:600 .95rem system-ui,sans-serif;">%s · <a href="/assistance#opreste" onclick="%s" style="color:#fff;">%s</a>'
 		'%s</div>' % (_html.escape(text), _html.escape(_OPRESTE_BANDA, quote=True), _html.escape(_t("Oprește")), mesaj))
 
 
@@ -375,15 +385,15 @@ def rute(baza, resource, A=None):
 			return poarta(request, pagina_text)
 
 	api = {
-		b"asistenta": StareResource(),
-		b"asistenta-catalog": CatalogResource(),
-		b"asistenta-cere": CereResource(),
-		b"asistenta-opreste": OpresteResource(),
-		b"asistenta-durata": DurataResource(),
-		b"asistenta-pune-inapoi": PuneInapoiResource(),
-		b"asistenta-raspunde": RaspundeResource(),
+		b"assistance": StareResource(),
+		b"assistance-catalog": CatalogResource(),
+		b"assistance-submit": CereResource(),
+		b"assistance-stop": OpresteResource(),
+		b"assistance-duration": DurataResource(),
+		b"assistance-restore": PuneInapoiResource(),
+		b"assistance-reply": RaspundeResource(),
 	}
-	return api, {b"asistenta": PaginaResource()}
+	return api, {b"assistance": PaginaResource()}
 
 
 def _drumMeniu(A=None):
@@ -461,11 +471,12 @@ PAGINA = """<!DOCTYPE html>
 </section>
 <section class="card ascuns" id="pornire">
   <p class="durata"><label for="durata">Cât timp</label><select id="durata"></select></p>
+  <label class="bifa"><input type="checkbox" id="asteaptaInternet">Wait up to five minutes for internet when starting assistance</label>
   <p class="scurt">Echipa HD Satelit vede ecranele, setările și imaginea canalului și poate controla receptorul prin toate meniurile. Poți opri oricând.</p>
   <p><a href="#" id="termeni">Termenii și condițiile</a></p>
   <button class="verde" id="porneste">Start</button>
   <p class="mesaj" id="mesaj"></p>
-  <p class="ascuns" id="internet"><a id="setariInternet" href="/retea">Setările de internet</a></p>
+  <p class="ascuns" id="internet"><a id="setariInternet" href="/network">Setările de internet</a></p>
 </section>
 <section class="card echipa ascuns" id="intrebareEchipa" role="alertdialog" aria-labelledby="intrebareTitlu">
   <h2 id="intrebareTitlu">Întrebare de la HD Satelit</h2>
@@ -551,13 +562,15 @@ function arataDurata(d, activa){
 }
 var eroarePornireVazuta = "";
 var startCuFocus = false;
-// deschisa din banda de sus a altei pagini (/asistenta#opreste): intrebarea opririi se arata singura, cand starea spune
+// deschisa din banda de sus a altei pagini (/assistance#opreste): intrebarea opririi se arata singura, cand starea spune
 // ca asistenta merge
 var cereOprirea = location.hash === "#opreste";
 function intreabaOprirea(){ $("intrebareOprire").classList.remove("ascuns"); $("oprireNu").focus(); }
 // banda de sus e si pe pagina asta: linkul ei schimba numai #opreste, fara reincarcare
 window.addEventListener("hashchange", function(){ if(location.hash === "#opreste"){ cereOprirea = true; citeste(); } });
+var internetSetareVazuta=false;
 function arata(d){
+  if(!internetSetareVazuta && typeof d.asteapta_internet==="boolean"){ $("asteaptaInternet").checked=d.asteapta_internet; internetSetareVazuta=true; }
   var activa = !!d.stare && d.stare!=="oprit";
   $("indisponibil").classList.toggle("ascuns", !!d.disponibil || activa);
   $("pornire").classList.toggle("ascuns", activa || !d.disponibil);
@@ -575,7 +588,7 @@ function arata(d){
   else if(eroarePornireVazuta){ mesaj("mesaj", ""); }
   eroarePornireVazuta = d.eroare_pornire || "";
   $("internet").classList.toggle("ascuns", !d.eroare_pornire);
-  $("setariInternet").href = adresa("/retea");
+  $("setariInternet").href = adresa("/network");
   $("stare").textContent = d.pana_text || "";
   $("activitate").textContent = d.activitate || "";
   $("activitate").classList.toggle("ascuns", !d.activitate);
@@ -637,8 +650,9 @@ function blocheazaRaspunsul(da){
   $("raspunsScris").disabled = da; $("trimiteRaspuns").disabled = da;
 }
 function trimiteRaspunsul(q){
+  gataScrisulWeb();
   blocheazaRaspunsul(true);
-  cerere("/api/asistenta-raspunde","POST",q).then(function(d){
+  cerere("/api/assistance-reply","POST",q).then(function(d){
     intrebareRaspunsLa = Date.now();
     mesaj("mesajIntrebare", d.result ? "Răspunsul a plecat la echipă." : (d.message || nuRaspunde()), !d.result);
   }).catch(function(){ mesaj("mesajIntrebare", nuRaspunde(), true); blocheazaRaspunsul(false); });
@@ -654,9 +668,31 @@ function raspundeScris(){
   trimiteRaspunsul(q);
 }
 $("trimiteRaspuns").addEventListener("click", raspundeScris);
+var ultimaTastaScris = 0;
+var scrisActiv = false;
+function gataScrisulWeb(){
+  if(!scrisActiv || intrebareVazuta === null){ return; }
+  scrisActiv = false; ultimaTastaScris = 0;
+  var q=new URLSearchParams(); q.set("id", String(intrebareVazuta)); q.set("scrie", "0");
+  var o = {method: "POST", credentials: "same-origin", keepalive: true,
+    headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: q.toString()};
+  if(CFG.csrf){ o.headers["X-HDS-CSRF"] = CFG.csrf; }
+  fetch(adresa("/api/assistance-reply"), o).catch(function(){});
+}
+window.addEventListener("pagehide", gataScrisulWeb);
+window.addEventListener("beforeunload", gataScrisulWeb);
+function prelungesteScrisul(){
+  if(intrebareVazuta === null || (scrisActiv && Date.now() - ultimaTastaScris < 10000)){ return; }
+  scrisActiv = true;
+  ultimaTastaScris = Date.now();
+  var q=new URLSearchParams(); q.set("id", String(intrebareVazuta)); q.set("scrie", "1");
+  cerere("/api/assistance-reply","POST",q).catch(function(){});
+}
+$("raspunsScris").addEventListener("input", prelungesteScrisul);
+$("raspunsScris").addEventListener("keydown", prelungesteScrisul);
 $("raspunsScris").addEventListener("keydown", function(e){ if(e.key==="Enter"){ e.preventDefault(); raspundeScris(); } });
 function citeste(){
-  return cerere("/api/asistenta").then(function(d){
+  return cerere("/api/assistance").then(function(d){
     if(d.result===false){ $("incarcare").textContent = d.message||nuRaspunde(); return; }
     $("incarcare").classList.add("ascuns"); arata(d);
   }).catch(function(){ $("incarcare").textContent=nuRaspunde(); });
@@ -667,16 +703,16 @@ $("fereastra").addEventListener("click", function(e){ if(e.target===$("fereastra
 document.addEventListener("keydown", function(e){ if(e.key==="Escape"){ $("fereastra").classList.add("ascuns"); } });
 $("durataNoua").addEventListener("change", function(){
   var q=new URLSearchParams(); q.set("durata", this.value);
-  cerere("/api/asistenta-durata","POST",q).then(function(d){ mesaj("mesajDurata", d.message, !d.result); durataVazuta = undefined; arata(d); }).catch(function(){ mesaj("mesajDurata", nuRaspunde(), true); }); });
+  cerere("/api/assistance-duration","POST",q).then(function(d){ mesaj("mesajDurata", d.message, !d.result); durataVazuta = undefined; arata(d); }).catch(function(){ mesaj("mesajDurata", nuRaspunde(), true); }); });
 $("porneste").addEventListener("click", function(){
-  var q=new URLSearchParams(); q.set("accept","1"); if($("durata").value){ q.set("durata", $("durata").value); }
+  var q=new URLSearchParams(); q.set("asteapta_internet", $("asteaptaInternet").checked ? "1" : "0"); q.set("accept","1"); if($("durata").value){ q.set("durata", $("durata").value); }
   mesaj("mesaj", "Se pornește...");
-  cerere("/api/asistenta-cere","POST",q).then(function(d){ var activa=!!d.stare && d.stare!=="oprit"; mesaj("mesaj", activa ? "" : d.message, !d.result); arata(d); }).catch(function(){ mesaj("mesaj", nuRaspunde(), true); }); });
+  cerere("/api/assistance-submit","POST",q).then(function(d){ var activa=!!d.stare && d.stare!=="oprit"; mesaj("mesaj", activa ? "" : d.message, !d.result); arata(d); }).catch(function(){ mesaj("mesaj", nuRaspunde(), true); }); });
 $("opreste").addEventListener("click", intreabaOprirea);
 $("oprireNu").addEventListener("click", function(){ $("intrebareOprire").classList.add("ascuns"); });
 $("oprireDa").addEventListener("click", function(){ $("intrebareOprire").classList.add("ascuns");
   mesaj("mesajOprire", "Se oprește...");
-  cerere("/api/asistenta-opreste","POST", new URLSearchParams()).then(function(d){ mesaj("mesajOprire", d.result ? "" : d.message, !d.result); if(d.result){ mesaj("mesaj", d.message); } arata(d); }).catch(function(){ mesaj("mesajOprire", nuRaspunde(), true); }); });
+  cerere("/api/assistance-stop","POST", new URLSearchParams()).then(function(d){ mesaj("mesajOprire", d.result ? "" : d.message, !d.result); if(d.result){ mesaj("mesaj", d.message); } arata(d); }).catch(function(){ mesaj("mesajOprire", nuRaspunde(), true); }); });
 $("puneInapoi").addEventListener("click", function(){
   if(!copiaInapoi){ return; }
   $("intrebareText").textContent = copiaInapoi.intrebare || "";
@@ -685,7 +721,7 @@ $("copieNu").addEventListener("click", function(){ $("intrebareCopie").classList
 $("copieDa").addEventListener("click", function(){
   $("intrebareCopie").classList.add("ascuns");
   mesaj("mesajCopie", "Se cere punerea la loc...");
-  cerere("/api/asistenta-pune-inapoi","POST", new URLSearchParams()).then(function(d){ mesaj("mesajCopie", d.message, !d.result); if(d.result){ setTimeout(function(){ location.reload(); }, 20000); } }).catch(function(){ mesaj("mesajCopie", nuRaspunde(), true); }); });
+  cerere("/api/assistance-restore","POST", new URLSearchParams()).then(function(d){ mesaj("mesajCopie", d.message, !d.result); if(d.result){ setTimeout(function(){ location.reload(); }, 20000); } }).catch(function(){ mesaj("mesajCopie", nuRaspunde(), true); }); });
 citeste(); setInterval(citeste, 3000);
 </script>
 </body>
@@ -702,6 +738,7 @@ TEXTE_PAGINA = {
 		N_("Echipa HD Satelit vede ecranele, setările și imaginea canalului și poate controla receptorul prin toate "
 			"meniurile. Poți opri oricând."),
 		N_("Accept <a href=\"#\" id=\"termeni\">termenii și condițiile</a>"),
+		N_("Wait up to five minutes for internet when starting assistance"),
 		N_("Cât timp"),
 		N_("Schimbă durata"),
 		N_("Start"),

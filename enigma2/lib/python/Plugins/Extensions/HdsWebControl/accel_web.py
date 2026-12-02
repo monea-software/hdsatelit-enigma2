@@ -12,15 +12,16 @@
 #
 # O SINGURA LOGICA: Components/HdsAccel2D.py (fisierul de oprire /etc/enigma2/hds-fara-accel, starea, textele). Ca pe
 # televizor: implicit pornita; pe un receptor fara accelerarea 2D (disponibila() fals) setarea nu se poate schimba,
-# pagina spune ca nu exista, iar legatura spre /accel nu apare in panou si in /ecrane (faraLegaturaDacaLipseste,
+# pagina spune ca nu exista, iar legatura spre /acceleration nu apare in panou si in /screens (faraLegaturaDacaLipseste,
 # chemata din plugin.py).
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/accel                         setarea (pentru urmatoarea pornire) si starea reala de acum
-#   POST /api/accel-seteaza?pornita=0|1     schimba si salveaza setarea (se aplica la urmatoarea pornire a interfetei)
-#   POST /api/accel-reporneste              reporneste interfata (enigma2), ca la Meniu > Standby si repornire
-#   GET  /accel                             pagina
+#   GET  /api/acceleration                         setarea (pentru urmatoarea pornire) si starea reala de acum
+#   POST /api/acceleration-set?pornita=0|1     schimba si salveaza setarea (se aplica la urmatoarea pornire a
+# interfetei)
+#   POST /api/acceleration-restart              reporneste interfata (enigma2), ca la Meniu > Standby si repornire
+#   GET  /acceleration                             pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte. Fisierul nu importa nimic din
 # enigma2 la incarcare: probele de pe PC dau modulul lor (M).
@@ -44,7 +45,7 @@ def _m(M=None):
 
 
 def stare(M=None):
-	"""Pentru GET /api/accel."""
+	"""Pentru GET /api/acceleration."""
 	M = _m(M)
 	return {
 		"result": True,
@@ -55,7 +56,7 @@ def stare(M=None):
 
 
 def seteaza(argumente, M=None):
-	"""POST /api/accel-seteaza?pornita=0|1: pune setarea din enigma2 (daca exista) si fisierul, salvate."""
+	"""POST /api/acceleration-set?pornita=0|1: pune setarea din enigma2 (daca exista) si fisierul, salvate."""
 	M = _m(M)
 	valoare = argumente.get("pornita")
 	if valoare not in ("0", "1"):
@@ -92,11 +93,11 @@ def seteaza(argumente, M=None):
 	return rez
 
 
-LEGATURA = '<a href="/accel">Accelerare 2D pe placa video</a>'
+LEGATURA = '<a href="/acceleration">Accelerare 2D pe placa video</a>'
 
 
 def faraLegaturaDacaLipseste(pagina, M=None):
-	"""Panoul si /ecrane: legatura spre /accel ramane numai pe un receptor cu accelerarea 2D (regula:
+	"""Panoul si /screens: legatura spre /acceleration ramane numai pe un receptor cu accelerarea 2D (regula:
 	meniul si web-ul arata doar ce exista); aceeasi hotarare ca randul din setup.xml (requires)."""
 	try:
 		if _m(M).disponibila():
@@ -110,7 +111,7 @@ def faraLegaturaDacaLipseste(pagina, M=None):
 
 
 def reporneste(sesiune):
-	"""POST /api/accel-reporneste: TryQuitMainloop(3), ca din meniul de oprire (pe televizor poate intreba ceva
+	"""POST /api/acceleration-restart: TryQuitMainloop(3), ca din meniul de oprire (pe televizor poate intreba ceva
 	daca o inregistrare e in curs)."""
 	if sesiune is None:
 		return {"result": False, "message": _t("Interfața nu este gata pentru repornire.")}
@@ -139,7 +140,7 @@ def rute(baza, resource, M=None, sesiune=None):
 	`sesiune` e o functie care intoarce sesiunea enigma2 (plugin._sesiune se pune abia la pornirea sesiunii)."""
 
 	class StareResource(baza):
-		"""GET /api/accel: numai citire."""
+		"""GET /api/acceleration: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -171,22 +172,22 @@ def rute(baza, resource, M=None, sesiune=None):
 			return reporneste(sesiune() if sesiune else None)
 
 	class PaginaResource(resource.Resource):
-		"""GET /accel: pagina „Accelerare 2D pe placa video”."""
+		"""GET /acceleration: pagina „Accelerare 2D pe placa video”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"accel": StareResource(),
-		b"accel-seteaza": SeteazaResource(),
-		b"accel-reporneste": ReporniresResource(),
+		b"acceleration": StareResource(),
+		b"acceleration-set": SeteazaResource(),
+		b"acceleration-restart": ReporniresResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /subtitrari: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
+	"""Aceeasi poarta ca /subtitles: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
 	neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
@@ -314,7 +315,7 @@ function arata(d){
   $("detalii").textContent = d.acum && d.acum.detalii ? d.acum.detalii : "";
 }
 function citeste(){
-  return cerere("/api/accel").then(function(d){
+  return cerere("/api/acceleration").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi starea."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -323,13 +324,13 @@ function citeste(){
 $("alege").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("pornita", $("alege").value);
   mesaj("Se salvează...");
-  cerere("/api/accel-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.acum){ arata(d); } })
+  cerere("/api/acceleration-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.acum){ arata(d); } })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
 $("reporneste").addEventListener("click", function(){
   if(!window.confirm("Repornești interfața receptorului acum? Imaginea se oprește câteva secunde.")){ return; }
   mesaj("Se repornește...");
-  cerere("/api/accel-reporneste", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/acceleration-restart", "POST", new URLSearchParams()).then(function(d){
     mesaj(d.message, !d.result);
     if(d.result){ setTimeout(function(){ location.reload(); }, 25000); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });

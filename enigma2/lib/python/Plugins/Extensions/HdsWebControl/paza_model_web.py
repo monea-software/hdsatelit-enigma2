@@ -12,24 +12,24 @@
 # (eticheta intreaga din memoria receptorului, versiunea placii din driver, arborele dispozitivului, tunerele). Ce se
 # citeste acum altfel decat la pornire se arata separat, sub „Citit acum”. Tot textul diagnosticului (si, numai cand
 # pornirea n-a reusit, sfarsitul jurnalelor, fara date personale) sta intr-o caseta cu butonul „Copiază tot” si se
-# poate deschide ca text simplu la /paza-model/text.
+# poate deschide ca text simplu la /protection-model/text.
 #
 # O SINGURA LOGICA: regulile, citirea si comparatia sunt in Components/HdsPazaModel.py; codurile, textul de copiat si
 # jurnalele in Components/HdsDiagnostic.py.
 #
 # Rute:
-#   GET /api/paza-model   verdictul, codurile, textele si amprenta (poarta comuna a HdsJsonResource)
-#   GET /paza-model       pagina, numai din reteaua locala si FARA asociere: pe alt receptor interfata de pe televizor
+#   GET /api/protection-model   verdictul, codurile, textele si amprenta (poarta comuna a HdsJsonResource)
+#   GET /protection-model       pagina, numai din reteaua locala si FARA asociere: pe alt receptor interfata de pe televizor
 #                         nu porneste, deci nu se poate asocia niciun browser; pagina numai citeste si nu arata nimic
 #                         secret (adresa MAC nu se citeste, jetonul nu apare).
-#   GET /paza-model/text  acelasi text ca in caseta, ca text simplu (aceleasi conditii)
+#   GET /protection-model/text  acelasi text ca in caseta, ca text simplu (aceleasi conditii)
 # Butonul „Copiază tot”: pe http://<ip> navigatorul nu da navigator.clipboard (nu e context sigur), deci caseta se
 # selecteaza si se copiaza cu execCommand("copy"); fara JavaScript textul ramane in caseta, de selectat de mana.
 # inPaza() e pentru panoul principal (plugin.py): pe alt receptor, in locul panoului se arata aceasta pagina. Citeste
 # numai regulile si verdictul garzii din RAM (fara amprenta), fiindca panoul il cheama la fiecare cerere.
 #
 # FIRUL: totul ruleaza pe firul enigma2; citirea amprentei inseamna cativa KiB din /proc si din antetul partitiei
-# deviceinfo (sub o milisecunda pe PC), numai pentru /paza-model si /api/paza-model. Jurnalele (cel mult 64 KiB din
+# deviceinfo (sub o milisecunda pe PC), numai pentru /protection-model si /api/protection-model. Jurnalele (cel mult 64 KiB din
 # fiecare, plus randurile nucleului) se citesc numai cand pornirea n-a reusit. Fisierul nu importa nimic din enigma2
 # la incarcare: probele de pe PC dau modulele lor (M, D) si receptorul lor fals (radacina).
 
@@ -95,7 +95,7 @@ def _verdict(M, radacina, cale_stare):
 
 
 def stare(M=None, radacina=None, cale_stare=None, D=None, v=None):
-	"""Pentru GET /api/paza-model si pentru pagina. Randurile amprentei vin din aceeasi sursa ca verdictul (fisierul
+	"""Pentru GET /api/protection-model si pentru pagina. Randurile amprentei vin din aceeasi sursa ca verdictul (fisierul
 	garzii de la pornire, cand exista); „acum” are ce se citeste acum altfel; „cod” si „coduri” sunt codurile
 	diagnosticului (Components/HdsDiagnostic.py)."""
 	M = _m(M)
@@ -171,7 +171,7 @@ def stare(M=None, radacina=None, cale_stare=None, D=None, v=None):
 
 
 def _adresaPagina(request):
-	"""http://<gazda>/paza-model din antetul Host al cererii (numai litere, cifre, . : - [ ]), sau "" """
+	"""http://<gazda>/protection-model din antetul Host al cererii (numai litere, cifre, . : - [ ]), sau "" """
 	try:
 		gazda = request.getHeader(b"host")
 	except Exception:
@@ -181,13 +181,13 @@ def _adresaPagina(request):
 	gazda = (gazda or "").strip()
 	if not gazda or len(gazda) > 80 or re.search(r"[^A-Za-z0-9.:\[\]-]", gazda):
 		return ""
-	return "http://%s/paza-model" % gazda
+	return "http://%s/protection-model" % gazda
 
 
 def diagnostic(M=None, radacina=None, cale_stare=None, D=None, adresa="", cu_jurnale=None, jurnale_=None):
 	"""(date pentru pagina, textul de copiat). Jurnalele intra numai pe receptorul oprit de paza (verdictul
 	„nepotrivit”: acolo nu se poate asocia niciun browser, deci /jurnale-* nu se deschid); in modul sigur si pe o
-	pornire buna ele raman in /jurnale-cadere si /jurnale-sistem, cu asociere."""
+	pornire buna ele raman in /crash-logs si /system-logs, cu asociere."""
 	M = _m(M)
 	D = _d(D)
 	v = _verdict(M, radacina, cale_stare)
@@ -207,7 +207,7 @@ def rute(baza, resource, M=None, radacina=None, cale_stare=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/paza-model: numai citire."""
+		"""GET /api/protection-model: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -216,7 +216,7 @@ def rute(baza, resource, M=None, radacina=None, cale_stare=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PaginaResource(resource.Resource):
-		"""GET /paza-model: pagina „Paza de model”; GET /paza-model/text: textul simplu."""
+		"""GET /protection-model: pagina „Paza de model”; GET /protection-model/text: textul simplu."""
 		isLeaf = True
 
 		def render_GET(self, request):
@@ -225,7 +225,7 @@ def rute(baza, resource, M=None, radacina=None, cale_stare=None):
 				return text(request, M, radacina, cale_stare)
 			return pagina(request, M, radacina, cale_stare)
 
-	return {b"paza-model": StareResource()}, PaginaResource()
+	return {b"protection-model": StareResource()}, PaginaResource()
 
 
 def _local(request, P):
@@ -237,7 +237,7 @@ def _local(request, P):
 
 
 def text(request, M=None, radacina=None, cale_stare=None):
-	"""GET /paza-model/text: textul diagnosticului ca text simplu (numai din reteaua locala)."""
+	"""GET /protection-model/text: textul diagnosticului ca text simplu (numai din reteaua locala)."""
 	from . import plugin as P
 	if not _local(request, P):
 		return _t("Acces permis doar din rețeaua locală.").encode("utf-8")
@@ -295,7 +295,7 @@ def _diagnostic(date):
 	if date.get("forum"):
 		legaturi.append(u'<a class="buton" href="%s" rel="noreferrer" target="_blank">%s</a>' % (_e(date.get("forum")),
 			_e(_t("Forumul HD Satelit"))))
-	legaturi.append(u'<a class="buton" href="/paza-model/text">%s</a>' % _e(_t("Text simplu")))
+	legaturi.append(u'<a class="buton" href="/protection-model/text">%s</a>' % _e(_t("Text simplu")))
 	parti.append(u'<p class="legaturi">%s <span id="copiat" class="nota" hidden>%s</span></p>' % (" ".join(legaturi),
 		_e(_t("Copiat."))))
 	if text:
@@ -325,11 +325,11 @@ def pagina_text(stil, date, limba="ro"):
 	„Copiază tot”). Pe alt receptor („nepotrivit”) „/” da tot aceasta pagina, deci legatura spre panou nu se pune."""
 	clasa = {"nepotrivit": "rau", "potrivit": "bun"}.get(date.get("stare"), "neutru")
 	fraze = "".join(u"<p>%s</p>" % _e(f) for f in date.get("fraze") or [])
-	# pornirea cu nucleul altui loc: ce s-a intamplat si locul bun, primele; butonul duce la alegerea locului din /alimentare
+	# pornirea cu nucleul altui loc: ce s-a intamplat si locul bun, primele; butonul duce la alegerea locului din /power
 	if date.get("pornire"):
 		fraze = u"".join(u"<p><b>%s</b></p>" % _e(f) for f in date["pornire"]) + fraze
 		if date.get("pornire_loc"):
-			fraze += u'<p><a class="buton" href="/alimentare?f=flash">%s</a></p>' % _e(_t("Repornește în altă imagine"))
+			fraze += u'<p><a class="buton" href="/power?f=flash">%s</a></p>' % _e(_t("Repornește în altă imagine"))
 	if date.get("pagina_model") and date.get("stare") == "nepotrivit":
 		fraze += u'<p><a class="buton" href="%s">%s</a></p>' % (
 			_e(date["pagina_model"]), _e(_t("Pagina receptorului tău")))

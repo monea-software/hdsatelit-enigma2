@@ -25,6 +25,159 @@ FULLHDGLASS_FARA_RESCRIERI = (
 )
 
 
+_BIBLIOTECI_NATIVE = {}
+
+
+def _pregatesteIPaudio(path):
+	"""Modulul pentru FFmpeg 9 foloseste swr_convert fara DT_NEEDED pentru resampler."""
+	if not path:
+		return
+	import ctypes
+	import os
+	from Components.HdsAltPython import legaturi, versiuneLib, ACUM
+	date = legaturi(os.path.join(path, "_eIPaudioPro.so")) or {}
+	cerute = date.get("needed") or []
+	if not all(n in cerute for n in ("libavcodec.so.63", "libavformat.so.63")):
+		return
+	if any(versiuneLib(n) not in (None, ACUM) for n in cerute):
+		return
+	biblioteca = "libswresample.so.7"
+	if biblioteca not in cerute and biblioteca not in _BIBLIOTECI_NATIVE:
+		try:
+			_BIBLIOTECI_NATIVE[biblioteca] = ctypes.CDLL(biblioteca, mode=ctypes.RTLD_GLOBAL)
+		except OSError as eroare:
+			# Incarcatorul poate cere biblioteca din feed pe aceeasi cale ca orice DT_NEEDED lipsa.
+			raise ImportError(str(eroare)) from eroare
+
+
+def importaCompatibil(categorie, nume, importa, path=None):
+	"""Importul unui instalator vechi primeste numai local o creare idempotenta a legaturilor."""
+	if categorie == "Extensions" and nume in ("NGsetting", "MovieBrowser"):
+		return _importaStructura(nume, importa)
+	if (categorie, nume) == ("Extensions", "TiviMateE2"):
+		tivimate(None)
+		return importa()
+	if (categorie, nume) == ("Extensions", "IPaudioPro"):
+		_pregatesteIPaudio(path)
+		return importa()
+	if (categorie, nume) != ("Extensions", "s4aUpdater"):
+		return importa()
+	import builtins
+	import importlib.machinery
+	import os
+	import sys
+	import types
+
+	class OsLocal(types.ModuleType):
+		def __getattr__(self, nume):
+			return getattr(os, nume)
+
+		def symlink(self, sursa, tinta, *args, **kwargs):
+			try:
+				return os.symlink(sursa, tinta, *args, **kwargs)
+			except FileExistsError:
+				# O alta tinta, un fisier normal sau o cale relativa la dir_fd ramane eroare.
+				if kwargs.get("dir_fd") is not None or not os.path.islink(tinta) or os.readlink(tinta) != sursa:
+					raise
+				return None
+
+	os_local = OsLocal("os")
+
+	def import_local(nume, globals=None, locals=None, fromlist=(), level=0):
+		if level == 0 and (nume == "os" or nume.startswith("os.")):
+			rez = builtins.__import__(nume, globals, locals, fromlist, level)
+			return os_local if rez is os else rez
+		return builtins.__import__(nume, globals, locals, fromlist, level)
+
+	class Incarcator:
+		def __init__(self, original):
+			self.original = original
+		def create_module(self, spec):
+			f = getattr(self.original, "create_module", None)
+			return f(spec) if f is not None else None
+		def exec_module(self, modul):
+			modul.__builtins__ = dict(vars(builtins), __import__=import_local)
+			return self.original.exec_module(modul)
+		def __getattr__(self, nume):
+			return getattr(self.original, nume)
+
+	prefix = "Plugins.Extensions.s4aUpdater"
+	class Cautator:
+		def find_spec(self, fullname, path=None, target=None):
+			if fullname != prefix and not fullname.startswith(prefix + "."):
+				return None
+			spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
+			if spec is not None and isinstance(spec.loader, (importlib.machinery.SourceFileLoader,
+					importlib.machinery.SourcelessFileLoader)):
+				spec.loader = Incarcator(spec.loader)
+			return spec
+
+	cautator = Cautator()
+	sys.meta_path.insert(0, cautator)
+	try:
+		return importa()
+	finally:
+		sys.meta_path.remove(cautator)
+
+
+_STRUCTURI_VERIFICATE = {
+	"Plugins.Extensions.NGsetting.Moduli.Select": "1405ae4839d4e2c5beb493a5c6d18b1283ed3ac3bd7f832b5ee5a114ca488235",
+	"Plugins.Extensions.MovieBrowser.movie_config": "50d12cf47c79f43ba97a520923b178aa0d625fd216e8b5d26c409098769891b7",
+}
+
+
+def _importaStructura(nume, importa):
+	"""Compatibilitate in memorie numai pentru versiunile cu structura verificata."""
+	import ast
+	import hashlib
+	from importlib import machinery, util
+	import sys
+	ales = "Plugins.Extensions.%s.%s" % (nume, "Moduli.Select" if nume == "NGsetting" else "movie_config")
+	class Incarcator:
+		def __init__(self, original):
+			self.original = original
+		def create_module(self, spec):
+			return self.original.create_module(spec)
+		def exec_module(self, modul):
+			date = self.original.get_data(modul.__spec__.origin)
+			verificat = hashlib.sha256(date).hexdigest() == _STRUCTURI_VERIFICATE[ales]
+			if nume == "MovieBrowser" and verificat:
+				text = util.decode_source(date)
+				try:
+					compile(text, modul.__spec__.origin, "exec", dont_inherit=True)
+				except SyntaxError as exc:
+					randuri = text.splitlines(keepends=True)
+					rand = randuri[exc.lineno - 1].rstrip("\r\n")
+					if not rand.endswith(".."):
+						raise
+					randuri[exc.lineno - 1] = rand[:-2] + "\n"
+					text = "".join(randuri)
+					ast.parse(text, filename=modul.__spec__.origin)
+				exec(compile(text, modul.__spec__.origin, "exec", dont_inherit=True), modul.__dict__)
+				return
+			self.original.exec_module(modul)
+			if nume == "NGsetting" and verificat and not hasattr(modul, "MenuSelectV"):
+				clasa = getattr(modul, "MenuSelect", None)
+				if isinstance(clasa, type):
+					modul.MenuSelectV = clasa
+		def __getattr__(self, atribut):
+			return getattr(self.original, atribut)
+	class Cautator:
+		def find_spec(self, fullname, path=None, target=None):
+			if fullname != ales:
+				return None
+			spec = machinery.PathFinder.find_spec(fullname, path, target)
+			if spec is not None and isinstance(spec.loader, machinery.SourceFileLoader):
+				spec.loader = Incarcator(spec.loader)
+			return spec
+	cautator = Cautator()
+	sys.meta_path.insert(0, cautator)
+	try:
+		return importa()
+	finally:
+		sys.meta_path.remove(cautator)
+
+
 def _jurnal(*text):
 	print(ETICHETA, *text)
 
@@ -142,10 +295,311 @@ def s4aupdater(modul):
 	return True
 
 
+def m3uConverter(modul):
+	"""Fisierul de stare pickle este binar, chiar daca extensia veche cere modul text."""
+	import builtins
+	import os
+	if getattr(modul, "hdsPickleBinar", False):
+		return False
+	original = getattr(modul, "open", builtins.open)
+
+	def deschide(cale, mode="r", *args, **kwargs):
+		if isinstance(cale, (str, bytes, os.PathLike)):
+			nume = os.fsdecode(os.fspath(cale))
+			if os.path.normpath(nume) == os.path.normpath("/tmp/nome.cfg") and mode in ("r", "w", "a"):
+				mode += "b"
+		return original(cale, mode, *args, **kwargs)
+
+	modul.open = deschide
+	modul.hdsPickleBinar = True
+	return True
+
+
+def _vavooMetadate(text):
+	"""Citeste numai doua valori text din instalator; continutul nu se executa."""
+	import re
+	import shlex
+	rez = {}
+	for rand in text.splitlines():
+		m = re.match(r"^\s*(version|changelog)\s*=\s*(.*)$", rand)
+		if m is None:
+			continue
+		try:
+			valori = shlex.split(m.group(2), comments=True)
+		except ValueError:
+			continue
+		if len(valori) == 1:
+			rez[m.group(1)] = valori[0]
+	if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", rez.get("version", "")):
+		return None
+	return rez["version"], rez.get("changelog", "")[:4000]
+
+
+def vavoo(modul):
+	"""Lista goala nu are rand de deschis; verificarea versiunii accepta si ghilimele duble."""
+	from functools import wraps
+	clasa = getattr(modul, "MainVavoo", None)
+	if clasa is None or getattr(clasa, "hdsCompatLista", False):
+		return False
+	original = getattr(clasa, "ok", None)
+	if callable(original):
+		@wraps(original)
+		def ok(ecran, *args, **kwargs):
+			if ecran["menulist"].getCurrent() is None:
+				return None
+			return original(ecran, *args, **kwargs)
+		clasa.ok = ok
+
+	def actualizare(ecran):
+		from twisted.internet.threads import deferToThread
+		from Screens.MessageBox import MessageBox
+		from Components.HdsPachete import compara_versiuni
+		if getattr(ecran, "hdsVerificareVersiune", None) is not None:
+			return
+		cerere = ecran.hdsVerificareVersiune = object()
+
+		def citeste():
+			from urllib.request import Request, urlopen
+			adresa = modul.vUtils.b64decoder(modul.installer_url)
+			with urlopen(Request(adresa, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as raspuns:
+				text = raspuns.read(1024 * 1024 + 1)
+			if len(text) > 1024 * 1024:
+				return None
+			return _vavooMetadate(text.decode("utf-8", "replace"))
+
+		def gata(rez):
+			if getattr(ecran, "closing", False) or getattr(ecran, "hdsVerificareVersiune", None) is not cerere:
+				return
+			ecran.hdsVerificareVersiune = None
+			if not isinstance(rez, tuple):
+				ecran.session.open(MessageBox, _("Nu s-a putut citi versiunea nouă. Încearcă din nou mai târziu."),
+					MessageBox.TYPE_INFO, timeout=6)
+			elif compara_versiuni(str(modul.currversion), rez[0]) < 0:
+				ecran.session.openWithCallback(ecran.install_update, MessageBox,
+					_("Este disponibilă versiunea %s.\n\n%s\n\nO instalezi acum?") % rez, MessageBox.TYPE_YESNO)
+			else:
+				ecran.session.open(MessageBox, _("Ai deja cea mai nouă versiune."), MessageBox.TYPE_INFO, timeout=4)
+		deferToThread(citeste).addBoth(gata)
+
+	if callable(getattr(clasa, "update_me", None)):
+		clasa.update_me = actualizare
+	clasa.hdsCompatLista = True
+	return True
+
+
+def _tivimateDurata(modul):
+	"""Contractul metadatelor: durata unui episod poate veni ca numar sau lista."""
+	original = getattr(modul, "_runtime", None)
+	if not callable(original) or getattr(original, "hdsDurata", False):
+		return False
+	from functools import wraps
+
+	@wraps(original)
+	def durata(record, kind="vod"):
+		if isinstance(record, dict) and kind in ("series", "tv"):
+			valoare = record.get("episode_run_time")
+			if isinstance(valoare, (int, float)) and not isinstance(valoare, bool):
+				record = dict(record)
+				record["episode_run_time"] = [valoare]
+		return original(record, kind)
+	durata.hdsDurata = True
+	modul._runtime = durata
+	return True
+
+
+def tivimate(_modul):
+	"""Acopera si importul amanat al metadatelor, fara rescrierea extensiei."""
+	import importlib.machinery
+	import sys
+	nume = "Plugins.Extensions.TiviMateE2.metadata_display"
+	modul = sys.modules.get(nume)
+	if modul is not None:
+		return _tivimateDurata(modul)
+	if any(getattr(f, "hdsMetadateTivi", False) for f in sys.meta_path):
+		return False
+
+	class Cautator:
+		hdsMetadateTivi = True
+
+		def find_spec(self, fullname, path=None, target=None):
+			if fullname != nume:
+				return None
+			spec = importlib.machinery.PathFinder.find_spec(fullname, path, target)
+			if spec is None or not hasattr(spec.loader, "exec_module"):
+				return spec
+			original = spec.loader
+
+			class Incarcator:
+				def create_module(self, spec):
+					f = getattr(original, "create_module", None)
+					return f(spec) if f is not None else None
+
+				def exec_module(self, modul):
+					original.exec_module(modul)
+					_tivimateDurata(modul)
+
+				def __getattr__(self, atribut):
+					return getattr(original, atribut)
+
+			spec.loader = Incarcator()
+			return spec
+
+	sys.meta_path.insert(0, Cautator())
+	return True
+
+
 # (categoria, dosarul pluginului) -> adaptarea
+def filmon(modul):
+	"""EXIT ramane disponibil inainte de primul raspuns cu lista grupurilor."""
+	clasa = getattr(modul, "filmon", None)
+	vechi = getattr(clasa, "__init__", None)
+	if not callable(vechi) or getattr(vechi, "hdsStareInitiala", False):
+		return
+	def init(ecran, *args, **kwargs):
+		ecran.index = "group"
+		vechi(ecran, *args, **kwargs)
+	init.hdsStareInitiala = True
+	clasa.__init__ = init
+
+
+def nitroAccess(modul):
+	"""Un serviciu fara informatii CAID are o lista goala pentru convertor."""
+	clasa = getattr(modul, "NitroAccess", None)
+	vechi = getattr(clasa, "Caids", None)
+	if not callable(vechi) or getattr(vechi, "hdsCaidsDisponibile", False):
+		return
+	def caids(ecran, *args, **kwargs):
+		from enigma import iServiceInformation
+		serviciu = getattr(getattr(ecran, "source", None), "service", None)
+		info = serviciu.info() if serviciu is not None else None
+		if info is None or info.getInfoObject(iServiceInformation.sCAIDs) is None:
+			return []
+		return vechi(ecran, *args, **kwargs)
+	caids.hdsCaidsDisponibile = True
+	clasa.Caids = caids
+
+
+def flashOnline(modul):
+	"""Citirea versiunii se inchide sigur si nu tine interfata in asteptarea retelei."""
+	clasa = getattr(modul, "flashimageonline", None)
+	vechi = getattr(clasa, "check_update", None)
+	if not callable(vechi) or getattr(vechi, "hdsVerificareRetea", False):
+		return
+	def descarca(adresa):
+		from urllib.request import Request, urlopen
+		try:
+			with urlopen(Request(adresa, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as raspuns:
+				date = raspuns.read(65537)
+			if len(date) <= 65536:
+				return date.decode("utf-8")
+		except (OSError, ValueError, UnicodeError) as exc:
+			_jurnal("FlashOnline: citirea versiunii:", type(exc).__name__)
+		return None
+	modul.DownloadInfo = descarca
+	def verifica(ecran):
+		from twisted.internet.threads import deferToThread
+		from Components.HdsPachete import compara_versiuni
+		import re
+		if getattr(ecran, "_hdsFlashCerere", None) is not None:
+			return
+		cerere = ecran._hdsFlashCerere = object()
+		def gata(rez):
+			if getattr(ecran, "closing", True) or getattr(ecran, "_hdsFlashCerere", None) is not cerere:
+				return
+			ecran._hdsFlashCerere = None
+			if not isinstance(rez, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", rez.strip()) or len(rez) > 64:
+				ecran["updateon"].setText(_("Nu s-a putut verifica versiunea extensiei."))
+				return
+			comparatie = compara_versiuni(str(modul.lastversion), rez.strip())
+			if comparatie < 0:
+				ecran.update_on()
+			elif comparatie == 0:
+				ecran["updateon"].setText(_("Versiunea %s") % modul.lastversion)
+			else:
+				ecran["updateon"].setText(_("Versiune de test"))
+		deferToThread(descarca, modul.URL).addBoth(gata)
+	verifica.hdsVerificareRetea = True
+	clasa.check_update = verifica
+
+
+def weatherPlugin(modul):
+	"""Numarul locurilor reflecta lista reala, inclusiv dupa iesirea din configurare."""
+	clasa = getattr(modul, "MSNWeatherPlugin", None)
+	for nume in ("__init__", "setupFinished"):
+		vechi = getattr(clasa, nume, None)
+		if not callable(vechi) or getattr(vechi, "hdsLocuriReale", False):
+			continue
+		def leaga(original):
+			def functie(ecran, *args, **kwargs):
+				cfg = modul.config.plugins.WeatherPlugin
+				cfg.entrycount.value = len(cfg.Entry)
+				return original(ecran, *args, **kwargs)
+			functie.hdsLocuriReale = True
+			return functie
+		setattr(clasa, nume, leaga(vechi))
+
+
+def mmPicons(modul):
+	"""Descarcarea nu mai livreaza progres sau rezultate catre ecranul inchis."""
+	import threading
+	clasa = getattr(modul, "MMarkPiconScreen", None)
+	vechi = getattr(clasa, "__init__", None)
+	if not callable(vechi) or getattr(vechi, "hdsDescarcareVie", False):
+		return
+	def init(ecran, *args, **kwargs):
+		# Reactorul se obtine pe firul interfetei, inainte sa porneasca descarcarea.
+		from twisted.internet import reactor
+		ecran._hdsPiconsPrincipal = reactor.callFromThread
+		vechi(ecran, *args, **kwargs)
+		def inchide():
+			ceas = getattr(ecran, "timer", None)
+			if ceas is not None:
+				ceas.stop()
+			descarcare = getattr(ecran, "download", None)
+			if descarcare is not None:
+				descarcare.stop()
+				for atribut in ("progressCallback", "endCallback", "errorCallback"):
+					if hasattr(descarcare, atribut):
+						setattr(descarcare, atribut, None)
+				ceas = getattr(descarcare, "timer", None)
+				if ceas is not None:
+					ceas.stop()
+		ecran.onClose.append(inchide)
+	init.hdsDescarcareVie = True
+	clasa.__init__ = init
+	for nume in ("downloadProgress2", "install", "showError"):
+		original = getattr(clasa, nume, None)
+		if not callable(original):
+			continue
+		def leaga(functie):
+			def livreaza(ecran, *args, **kwargs):
+				if getattr(ecran, "closing", True) or "info" not in ecran:
+					return
+				if threading.current_thread() is not threading.main_thread():
+					ecran._hdsPiconsPrincipal(livreaza, ecran, *args, **kwargs)
+					return
+				return functie(ecran, *args, **kwargs)
+			return livreaza
+		setattr(clasa, nume, leaga(original))
+
+
+def mizouRetea(modul):
+	from Components.HdsReteaInterfata import adapteazaMizou
+	numar = adapteazaMizou(modul)
+	_jurnal("Mizou1984Store: verificari de versiune pe lucrator:", numar)
+
+
 ADAPTARI = {
 	("Extensions", "setupGlass17"): fullhdglass,
 	("Extensions", "s4aUpdater"): s4aupdater,
+	("Extensions", "m3u_services_converter"): m3uConverter,
+	("Extensions", "vavoo"): vavoo,
+	("Extensions", "Mizou1984Store"): mizouRetea,
+	("Extensions", "TiviMateE2"): tivimate,
+	("Extensions", "Filmon"): filmon,
+	("Extensions", "WeatherPlugin"): weatherPlugin,
+	("Extensions", "mmPicons"): mmPicons,
+	("Extensions", "FlashOnline"): flashOnline,
 }
 
 

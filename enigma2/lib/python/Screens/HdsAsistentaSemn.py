@@ -35,6 +35,7 @@
 # Nu se importa la incarcarea mytest.py nimic greu; functiile se cheama la nevoie.
 
 import subprocess
+import time
 import sys
 
 from enigma import eTimer
@@ -54,12 +55,8 @@ CAPTURA_TERMEN_S = 8
 # pana la CAPTURA_TERMEN_NAVIGATOR_S, pe firul sesiunii asistentei, nu pe firul enigma2 (interfata si tastele
 # navigatorului nu stau dupa el). Hotararea coordonatorului (12.11.2026), dupa „captura nu s-a putut face acum” la olo.
 CAPTURA_TERMEN_NAVIGATOR_S = 15
-# Dupa termen grab e oprit cu kill(); firul sesiunii mai asteapta iesirea lui cel mult CAPTURA_OPRIRE_S. Un grab blocat
-# in driver (starea D, nu moare la SIGKILL) ramane in _grabRamase si nicio captura noua nu porneste cat traieste, ca
-# ASTEPTARE_OPRIRE_S si _grabRamasInViata din HdsWebControl/plugin.py (0.7.5 FIR, TODO 15.11 06:15 (TRI, grab
-# marginit): inainte communicate() fara termen dupa kill() tinea firul sesiunii pe loc).
+# Limita asteptarii dupa oprire, comuna cu toate celelalte cai de captura.
 CAPTURA_OPRIRE_S = 2
-_grabRamase = []
 # captura: JPEG mic pentru a ramane sub plafonul brokerului
 CAPTURA_LATIME = 960
 CAPTURA_CALITATE = 70
@@ -72,6 +69,24 @@ def _jurnal(text):
 def _hms(secunde):
 	secunde = max(0, int(secunde))
 	return "%d:%02d:%02d" % (secunde // 3600, (secunde % 3600) // 60, secunde % 60)
+
+
+def _prelungesteScrisulLaTaste(dlg, nr):
+	"""Numai tastatura intrebarii: fiecare actiune pastreaza timpul pentru scris."""
+	try:
+		actiuni = dlg["actions"].actions
+	except (AttributeError, KeyError, TypeError):
+		return
+
+	def inveleste(functie):
+		def laTasta(*args, **kwargs):
+			A.incepeScrisul(nr)
+			return functie(*args, **kwargs)
+		return laTasta
+
+	for nume, functie in list(actiuni.items()):
+		if callable(functie):
+			actiuni[nume] = inveleste(functie)
 
 
 # ---------------------------------------------------------------- banda de semn (fereastra nemodala)
@@ -174,6 +189,16 @@ class PesteNavigator(object):
 
 	def suspendat(self):
 		return self._jeton is not None
+
+	def anunta(self, text):
+		if self.suspendat():
+			return False
+		try:
+			_L, nav, _c = self._gaseste()
+			f = getattr(nav, "anuntAsistenta", None)
+			return bool(f and f(text))
+		except Exception:
+			return False
 
 	def gata(self, trezeste=None):
 		"""Inainte de o fereastra a asistentei: True cand se poate deschide acum (ecranul si tastele sunt ale enigma2);
@@ -331,6 +356,8 @@ class Controler(object):
 		except Exception as e:
 			_jurnal("coada: %r" % (e,))
 		ses = A.sesiune()
+		if ses is not None and getattr(ses, "paza", None) is not None:
+			ses.paza.ui()
 		activa = ses is not None and ses.activa()
 		if self._intrebari:
 			self._deschideIntrebarea(activa)
@@ -522,6 +549,15 @@ class Controler(object):
 			return False
 		if self._ocupatDeNoi() or not self._poateDeschide():
 			return True
+		if mesaj_nav and not self._coadaNav:
+			if time.time() < self._mesaj_liber_la:
+				return True
+			text = "%s %s" % (_("Mesaj de la HD Satelit:"), self._mesaje[0])
+			if self.navigator.anunta(text):
+				self._mesaje.pop(0)
+				self._mesaj_aratat = None
+				self._mesaj_liber_la = time.time() + MESAJ_S
+				return True
 		if not self.navigator.gata(self._trezesteTic):
 			return True
 		try:
@@ -665,19 +701,21 @@ class Controler(object):
 	def _deschideTastatura(self, q):
 		"""Tastatura de pe ecran pentru raspunsul scris (0.7.8): antetul e intrebarea (vazuta intreaga in fereastra de
 		dinainte), titlul "Întrebare de la HD Satelit"; Verde (Confirm) sau OK pe tasta OK trimite. Ea e acum fereastra
-		intrebarii: o inchidem noi la raspunsul din web, la timp si la oprire (inchideIntrebare). Intrebarea primeste timp
-		pentru scris (A.incepeScrisul)."""
+		intrebarii: o inchidem noi la raspunsul din web si la oprire (inchideIntrebare).
+		Cronometrul sta oprit cat tastatura este deschisa (A.incepeScrisul)."""
 		self._deScris.discard(q.id)
 		try:
 			from Screens.VirtualKeyBoard import VirtualKeyBoard
 			if self.fereastraMesaj is not None:
 				self.fereastraMesaj.ascunde()
-			A.incepeScrisul(q.id)
+			if not A.incepeScrisul(q.id):
+				return
 			dlg = self.session.openWithCallback(lambda text=None, nr=q.id: self._dupaTastatura(nr, text), VirtualKeyBoard,
 				title=q.text, text="", windowTitle=_(A.TEXT_INTREBARE_TITLU))
 			if dlg is None:
 				raise RuntimeError("tastatura nu s-a deschis")
 			dlg.hdsRaspunsScris = True
+			_prelungesteScrisulLaTaste(dlg, q.id)
 			self.fereastraIntrebare = (q.id, dlg)
 		except Exception as e:
 			_jurnal("tastatura raspunsului: %r" % (e,))
@@ -874,42 +912,24 @@ def _text(text):
 
 
 def _grab(termen_s, navigator=""):
-	"""Octetii JPEG ai capturii (video si OSD), sau None; la esec scrie motivul in jurnalul interfetei
-	(hds-interfata.log): termenul depasit, iesirea goala (cu codul) sau eroarea pornirii."""
+	from Components import HdsCapturi
 	cu = " (navigatorul deschis)" if navigator else ""
-	# un grab oprit cu kill() care n-a iesit (blocat in driver): altul s-ar bloca la fel (poll() il si culege cand iese)
-	_grabRamase[:] = [x for x in _grabRamase if x.poll() is None]
-	if _grabRamase:
-		_jurnal("captura nereusita%s: grab-ul de dinainte, oprit dupa termen, n-a iesit inca" % cu)
-		return None
-	try:
-		p = subprocess.Popen([GRAB, "-q", "-s", "-j", str(CAPTURA_CALITATE), "-r", str(CAPTURA_LATIME)],
-			stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-	except Exception as e:
-		_jurnal("captura nereusita%s: grab nu porneste: %r" % (cu, e))
-		return None
-	try:
-		rez, _err = p.communicate(timeout=termen_s)
-	except subprocess.TimeoutExpired:
-		try:
-			p.kill()
-		except OSError:
-			pass
-		try:
-			# dupa kill() asteptarea e marginita: un grab in starea D nu moare la SIGKILL si ar tine firul sesiunii
-			p.communicate(timeout=CAPTURA_OPRIRE_S)
-		except subprocess.TimeoutExpired:
-			_grabRamase.append(p)
-			try:
-				p.stdout.close()
-			except Exception:
-				pass
+	stare, cod, rez = HdsCapturi.ruleazaGrab(
+		[GRAB, "-q", "-s", "-j", str(CAPTURA_CALITATE), "-r", str(CAPTURA_LATIME)],
+		termen_s, CAPTURA_OPRIRE_S)
+	if stare == "termen":
 		_jurnal("captura nereusita%s: grab a depasit %d s" % (cu, termen_s))
-		return None
-	if not rez:
-		_jurnal("captura nereusita%s: grab nu a dat nimic (cod %s)" % (cu, p.returncode))
-		return None
-	return rez
+	elif stare == "ramas":
+		_jurnal("captura nereusita%s: grab-ul de dinainte, oprit dupa termen, n-a iesit inca" % cu)
+	elif stare == "ocupat":
+		_jurnal("captura nereusita%s: alta captura este in curs" % cu)
+	elif stare == "lipsa":
+		_jurnal("captura nereusita%s: grab nu porneste" % cu)
+	elif not rez:
+		_jurnal("captura nereusita%s: grab nu a dat nimic (cod %s)" % (cu, cod))
+	else:
+		return rez
+	return None
 
 
 def _refuzText():
@@ -983,6 +1003,23 @@ def _pisteCanal():
 	return randuri
 
 
+def _tunerBrut():
+	"""Dictionarul complet al tunerului canalului curent, citit numai pe firul interfetei."""
+	import NavigationInstance
+	try:
+		nav = NavigationInstance.instance
+		serviciu = nav.getCurrentService() if nav is not None else None
+		frontend = serviciu.frontendInfo() if serviciu is not None else None
+		if frontend is None:
+			return []
+		date = frontend.getAll(True)
+		if not isinstance(date, dict) or not date:
+			return []
+		return [_("Raw tuner data (getFrontendStatus)")] + ["  %s = %r" % (k, date[k]) for k in sorted(date)]
+	except Exception as eroare:
+		return [_("Raw tuner data could not be read: %s") % eroare]
+
+
 def _canal():
 	"""Canalul deschis (op "canal"), ca Informatii despre canal (paginile din canal_info_web), pe firul enigma2."""
 	def lucru(gata):
@@ -995,6 +1032,7 @@ def _canal():
 				if len(r) >= 2 and (str(r[0]).strip() or str(r[1]).strip()):
 					randuri.append("  %s = %s" % (r[0], r[1]))
 		randuri.extend(_pisteCanal())
+		randuri.extend(_tunerBrut())
 		gata("\n".join(randuri))
 	return _peFir.cere(lucru, TERMEN_FIR_S)
 
@@ -1253,6 +1291,37 @@ def _setariAcum():
 	return _peFir.cere(lucru, TERMEN_FIR_S)
 
 
+def _imagineVie(secunde=5, dupa=0):
+	def lucru(gata):
+		import NavigationInstance
+		from enigma import iServiceInformation
+		from Components.HdsImagineVie import Proba
+		nav = NavigationInstance.instance
+		ses = A.sesiune()
+		ref = nav.getCurrentlyPlayingServiceReference() if nav else None
+		identitate = ref.toString() if ref else None
+		if identitate is None:
+			return gata((1, _('No service is playing.')))
+
+		def valida():
+			acum = nav.getCurrentlyPlayingServiceReference()
+			return (A.sesiune() is ses and ses is not None and ses.activa()
+				and acum is not None and acum.toString() == identitate)
+
+		def citeste():
+			serviciu = nav.getCurrentService()
+			info = serviciu.info() if serviciu else None
+			return info.getInfo(iServiceInformation.sUser + 40) if info else None
+
+		def terminat(rez):
+			_vii.discard(proba)
+			gata(rez)
+
+		proba = Proba(citeste, terminat, eTimer, valida, secunde, dupa)
+		_vii.add(proba)
+	return _peFir.cere(lucru, int(secunde) + int(dupa) + TERMEN_FIR_S)
+
+
 def ctxReceptor(session):
 	ctx = {}
 	ctx["captura"] = _captura
@@ -1267,6 +1336,7 @@ def ctxReceptor(session):
 	ctx["flux_tp"] = _fluxTransponder
 	ctx["flux_tp_elibereaza"] = _elibereazaFluxTp
 	ctx["zap"] = _zap
+	ctx["imagine_vie"] = _imagineVie
 	ctx["reporneste"] = _reporneste
 	ctx["setare"] = _setare
 	ctx["repara_actualizarea"] = _reparaActualizarea
@@ -1471,7 +1541,7 @@ INCEPUT_VARIANTE = (
 INCEPUT_ALTCEVA = ("Altceva", N_("Altceva"))
 INCEPUT_SCRIU = N_("Altceva, scriu eu")
 # cat sta deschisa (cat intrebarea cea mai lunga a echipei); omul o inchide oricand cu EXIT
-INCEPUT_S = 300
+INCEPUT_S = 600
 TEXT_FUNDAL = N_("Asistența lucrează. Poți privi televizorul; te anunț pe ecran când am ceva.")
 TEXT_DE_CE_OPRESTI = N_("De ce oprești?")
 # (codul pentru motivul de pe server, ASCII scurt; eticheta pentru om)

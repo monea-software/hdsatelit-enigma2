@@ -7,13 +7,13 @@
 # Pe televizor: Meniu > Informatii despre sistem (Screens/Information.py, tabel pe doua coloane si textul brut pe
 # ALBASTRU; Screens/HdsHdmiInfo.py). Aici: acelasi text din acelasi populate() (informatii_web._textEcran), impartit in
 # sectiuni de acelasi modul ca pe televizor (Components/HdsInformatiiTabel.py), si butonul "Text brut". Informatii HDMI
-# ca in informatii_web (coloanele din Components/HdsHdmiDate.py). Rutele inlocuiesc /api/informatii si /informatii din
+# ca in informatii_web (coloanele din Components/HdsHdmiDate.py). Rutele inlocuiesc /api/information si /information din
 # informatii_web.py (aspect_web.py le leaga dupa ele); raspunsul API pastreaza campurile de pana acum ("text", "coloane",
 # "pagini") si adauga "sectiuni".
 #
 # Rute (poarta comuna a HdsJsonResource; numai citire):
-#   GET /api/informatii?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi
-#   GET /informatii/<pagina>
+#   GET /api/information?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi
+#   GET /information/<pagina>
 #
 # FIRUL: render_GET ruleaza pe firul enigma2, ca ecranele de pe televizor (care citesc la fel, la deschidere).
 
@@ -83,7 +83,7 @@ def codQr(Information=None, W=None, Q=None):
 
 
 def informatii(pagina, Information=None, D=None, T=None, V=None, M=None, W=None, Q=None):
-	"""GET /api/informatii: ce da informatii_web.informatii, plus sectiunile tabelului si, pe „despre”, randurile cu
+	"""GET /api/information: ce da informatii_web.informatii, plus sectiunile tabelului si, pe „despre”, randurile cu
 	bucati albastre (albastre()); pe "retea" si codul QR al interfetei web (codQr)."""
 	rez = (V or _vechi()).informatii(pagina, Information=Information, D=D)
 	if rez.get("result") and rez.get("text") is not None:
@@ -112,7 +112,7 @@ def rute(baza, resource):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"informatii": InformatiiResource()}, {b"informatii": PaginaResource()}
+	return {b"information": InformatiiResource()}, {b"information": PaginaResource()}
 
 
 def pagina(request):
@@ -213,7 +213,7 @@ function file(d){
   var n = $("file"); n.textContent = "";
   (d.pagini || []).forEach(function(p){
     var b = el("a", "", p.titlu); b.href = adresa(p.href);
-    if(p.href === "/informatii/" + ALES){ b.setAttribute("aria-current", "page"); }
+    if(p.href === "/information/" + ALES){ b.setAttribute("aria-current", "page"); }
     n.appendChild(b);
   });
 }
@@ -287,7 +287,7 @@ function arata(){
   c.appendChild(d.sectiuni ? tabel(d.sectiuni, d.albastre, d.qr) : hdmi(d.coloane));
 }
 function citeste(){
-  cerere("/api/informatii?pagina=" + encodeURIComponent(ALES)).then(function(d){
+  cerere("/api/information?pagina=" + encodeURIComponent(ALES)).then(function(d){
     file(d);
     if(!d.result){ $("continut").textContent = d.message || "Receptorul nu a putut citi informațiile."; return; }
     ULTIM = d; arata();

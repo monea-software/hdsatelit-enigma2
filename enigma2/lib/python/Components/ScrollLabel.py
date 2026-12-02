@@ -2,6 +2,7 @@
 import skin
 from .HTMLComponent import HTMLComponent
 from .GUIComponent import GUIComponent
+from Components.Element import notifyChanged
 from enigma import eLabel, eWidget, eSlider, fontRenderClass, ePoint, eSize
 
 class ScrollLabel(HTMLComponent, GUIComponent):
@@ -14,6 +15,7 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		self.scrollbar = None
 		self.pages = None
 		self.total = None
+		self.onChanged = []
 		# showOnDemand (bara numai cand textul are mai multe pagini), showAlways, showNever; din skin
 		self.scrollbarMode = "showOnDemand" if showscrollbar else "showNever"
 
@@ -84,7 +86,11 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 
 		self.message = text
 		if self.long_text is None:
+			notifyChanged(self)
 			return
+		import time
+		self._ultimTextLa = time.monotonic()
+		self._textAmanat = False
 		self.long_text.move(ePoint(0,0))
 		try:
 			self.long_text.setText(self.message)
@@ -109,6 +115,7 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 				self.scrollbar.hide()
 			self.total = None
 			self.pages = None
+			notifyChanged(self)
 			return
 		text_height=self.long_text.calculateSize().height()
 		# HDSatelit: eticheta lunga are cel putin max(pageHeight*64, 32768) puncte
@@ -118,11 +125,8 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		marime = self.long_text.size()
 		if text_height + self.pageHeight > marime.height():
 			self.long_text.resize(eSize(marime.width(), text_height + self.pageHeight))
-		total=self.pageHeight
-		pages=1
-		while total < text_height:
-			total=total+self.pageHeight
-			pages=pages+1
+		pages = max(1, (text_height + self.pageHeight - 1) // self.pageHeight)
+		total = pages * self.pageHeight
 		if pages > 1:
 			self.total = total
 			self.pages = pages
@@ -143,21 +147,68 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 			else:
 				self.scrollbar.hide()
 
+		notifyChanged(self)
+
 	def appendText(self, text, showBottom=True):
 		# showBottom ca in alte imagini: textul adaugat (un jurnal care creste) se vede, deci implicit derulat la capat.
 		# setText primeste numai textul: un ScrollLabel mostenit cu setText(self, text) merge la fel.
 		old_text = self.getText() or ""
+		if isinstance(text, bytes):
+			text = text.decode("utf-8", "replace")
+		elif not isinstance(text, str):
+			text = "" if text is None else str(text)
+		if isinstance(old_text, bytes):
+			old_text = old_text.decode("utf-8", "replace")
+		import time
+		# Consolele adauga multe bucati intr-o singura trezire. Textul ramane complet in memorie;
+		# numai geometria se reface o data la 150 ms. setText explicit ramane imediat.
+		if self.long_text is not None and time.monotonic() - getattr(self, "_ultimTextLa", -1.0) < 0.15:
+			self.message = old_text + text
+			if self._amanaText(showBottom):
+				return
 		if len(old_text) > 0:
 			self.setText(old_text + text)
 		else:
 			self.setText(text)
-		if showBottom:
+		if showBottom and getattr(self, "_textAmanat", False):
+			self._textJos = True
+		elif showBottom:
+			self.goBottom()
+
+	def _amanaText(self, jos):
+		try:
+			ceas = getattr(self, "_textCeas", None)
+			if ceas is None:
+				from enigma import eTimer
+				ceas = self._textCeas = eTimer()
+				ceas.callback.append(self._golesteText)
+			self._textAmanat = True
+			self._textJos = jos
+			if not ceas.isActive():
+				ceas.start(150, True)
+			return True
+		except Exception:
+			self._textAmanat = False
+			return False
+
+	def _golesteText(self):
+		if not getattr(self, "_textAmanat", False):
+			return
+		jos = getattr(self, "_textJos", False)
+		self._textAmanat = False
+		self._asezareFortata = True
+		try:
+			self.setText(self.message)
+		finally:
+			self._asezareFortata = False
+		if jos:
 			self.goBottom()
 
 	def updateScrollbar(self):
 		start = -self.long_text.position().y() * 100 // self.total
 		vis = self.pageHeight * 100 // self.total;
 		self.scrollbar.setStartEnd(start, start+vis)
+		notifyChanged(self)
 
 	def getText(self):
 		return self.message
@@ -168,11 +219,19 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		self.long_text = eLabel(self.instance)
 
 	def GUIdelete(self):
+		ceas = getattr(self, "_textCeas", None)
+		if ceas is not None:
+			ceas.stop()
+			if self._golesteText in ceas.callback:
+				ceas.callback.remove(self._golesteText)
+		self._textCeas = None
+		self._textAmanat = False
 		self.long_text = None
 		self.scrollbar = None
 		self.instance = None
 
 	def pageUp(self):
+		self._golesteText()
 		if self.total is not None:
 			curPos = self.long_text.position()
 			if curPos.y() < 0:
@@ -180,6 +239,7 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 				self.updateScrollbar()
 
 	def pageDown(self):
+		self._golesteText()
 		if self.total is not None:
 			curPos = self.long_text.position()
 			if self.total-self.pageHeight >= abs( curPos.y() - self.pageHeight ):
@@ -195,11 +255,13 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		return abs(self.long_text.position().y()) if self.long_text is not None else 0
 
 	def setPos(self, pos):
+		self._golesteText()
 		if self.total is not None and self.long_text is not None:
 			self.long_text.move(ePoint(self.long_text.position().x(), -max(0, pos)))
 			self.updateScrollbar()
 
 	def firstPage(self):
+		self._golesteText()
 		if self.total is not None and self.long_text is not None:
 			curPos = self.long_text.position()
 			self.long_text.move(ePoint(curPos.x(), 0))
@@ -208,13 +270,8 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 	def lastPage(self):
 		# HDSatelit: pages is None when the text fits on one page. Python 2 took 1 < None as false;
 		# Python 3 raises TypeError, and in Screens.Console (runFinished, called from C++) that ended in bsodFatal.
-		if self.pages is None:
-			return
-		i=1
-		while i < self.pages:
-			self.pageDown()
-			i += 1
-			self.updateScrollbar()
+		self._golesteText()
+		self.goBottom()
 
 	# numele din pluginurile scrise pentru alte imagini (managerul de fisiere FileCommander le leaga de sageti): un rand, o
 	# pagina, inceputul, sfarsitul; isNavigationNeeded = textul are mai mult de o pagina (inainte de asezare: nu)
@@ -242,6 +299,9 @@ class ScrollLabel(HTMLComponent, GUIComponent):
 		self.firstPage()
 
 	def goBottom(self):
+		if getattr(self, "_textAmanat", False):
+			self._textJos = True
+			return
 		if self.total is not None:
 			self._mutaLa(self.total - self.pageHeight)
 

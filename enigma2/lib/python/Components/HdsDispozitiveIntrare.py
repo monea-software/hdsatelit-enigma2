@@ -4,7 +4,7 @@
 #
 # HdsDispozitiveIntrare.py: logica ecranului "Remote Control Setup" (Screens/InputDeviceSetup.py:
 # InputDeviceSelection, InputDeviceSetup), aceeasi pe televizor si in interfata web (HdsWebControl/intrari_web.py,
-# pagina /dispozitive-intrare):
+# pagina /input-devices):
 # - lista(): dispozitivele de intrare gasite la pornire (/dev/input/event*, Components/InputDevice.py), cu felul lor si
 #   setarile config.inputDevices.<dispozitiv>.* (enabled, repeat, delay, name);
 # - laOprire(): cand "Change repeat and delay settings?" trece pe Nu, intervalul, intarzierea si numele se intorc la

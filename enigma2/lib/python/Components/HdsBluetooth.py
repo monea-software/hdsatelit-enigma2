@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """BlueZ input pairing, shared by TV and web. No device addresses leave this module."""
 import builtins
+import fnmatch
+import glob
 import os
 import re
 import secrets
@@ -18,6 +20,81 @@ _DEVICE = re.compile(r"^Device (" + _ADDRESS + r") (.+)$", re.M)
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 _PROMPT = r"(?:^|[\r\n])(?:\[[^\r\n]*\]#[ \t]*)?"
 _HID = ("00001124-", "00001812-")
+
+
+def _usb_bluetooth(root="/sys/bus/usb/devices", alias_file=None):
+	devices = []
+	aliases = []
+	try:
+		alias_file = alias_file or "/lib/modules/%s/modules.alias" % os.uname().release
+		with open(alias_file, encoding="ascii") as f:
+			for line in f:
+				parts = line.split()
+				if len(parts) == 3 and parts[0] == "alias" and parts[2] == "btusb" and parts[1].startswith("usb:"):
+					aliases.append(parts[1].lower())
+	except (AttributeError, OSError, UnicodeError):
+		pass
+	for path in glob.glob(root + "/*"):
+		try:
+			def read(name):
+				with open(os.path.join(path, name), encoding="ascii") as f:
+					return f.read().strip().lower()
+			if os.path.isfile(os.path.join(path, "bInterfaceClass")):
+				match = (read("bInterfaceClass"), read("bInterfaceSubClass"), read("bInterfaceProtocol")) in (("e0", "01", "01"), ("e0", "01", "04"))
+			else:
+				match = (read("idVendor"), read("idProduct")) == ("0a5c", "2045")
+			if not match:
+				match = os.path.basename(os.path.realpath(path + "/driver")) == "btusb"
+			if not match and aliases:
+				modalias = read("modalias")
+				match = any(fnmatch.fnmatchcase(modalias, alias) for alias in aliases)
+			if match:
+				devices.append(path)
+		except (OSError, UnicodeError):
+			continue
+	return devices
+
+
+def _builtin_modules():
+	try:
+		with open("/lib/modules/%s/modules.builtin" % os.uname().release, encoding="ascii") as f:
+			return {os.path.basename(line.strip()).split(".ko", 1)[0].replace("-", "_") for line in f}
+	except (AttributeError, OSError, UnicodeError):
+		return set()
+
+
+def _load_usb_modules():
+	devices = _usb_bluetooth()
+	if not devices:
+		return "no_controller"
+	program = shutil.which("modprobe")
+	if not program:
+		return "driver_missing"
+	hid_missing = False
+	builtin = _builtin_modules()
+	for module in ("btusb", "hidp", "uhid", "hid_generic"):
+		if module in builtin:
+			continue
+		try:
+			result = subprocess.run([program, module], stdin=subprocess.DEVNULL,
+				stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+			if result.returncode:
+				print("[HdsBluetooth] module_load_failed module=%s code=%d" % (module, result.returncode))
+				if module == "btusb":
+					return "driver_missing"
+				hid_missing = True
+		except (OSError, subprocess.TimeoutExpired):
+			print("[HdsBluetooth] module_load_failed module=%s" % module)
+			if module == "btusb":
+				return "driver_missing"
+			hid_missing = True
+	# Probe completion is asynchronous, especially when firmware must be loaded.
+	for attempt in range(10):
+		if glob.glob("/sys/class/bluetooth/hci*"):
+			return "hid_driver_missing" if hid_missing else ""
+		time.sleep(0.2)
+	bound = any(os.path.basename(os.path.realpath(path + "/driver")) == "btusb" for path in devices)
+	return "controller_init" if bound else "adapter_unsupported"
 
 
 def _(text):
@@ -40,7 +117,7 @@ def _pair(program, args, timeout, env):
 	deadline = time.monotonic() + timeout
 	condition = threading.Condition()
 	state = {"registered": False, "paired": False, "sent": False,
-		"failed": False, "closed": False}
+		"failed": False, "closed": False, "controller_missing": False}
 	# Interactive bluetoothctl reads and writes history. Keep it out of user files.
 	with tempfile.TemporaryDirectory(prefix="hds-bluetooth-") as cache:
 		env = dict(env, XDG_CACHE_HOME=cache)
@@ -59,6 +136,7 @@ def _pair(program, args, timeout, env):
 						with condition:
 							state["registered"] |= bool(re.search(_PROMPT + r"Agent registered(?:\r?\n|$)", text))
 							state["paired"] |= state["sent"] and bool(re.search(_PROMPT + r"Pairing successful(?:\r?\n|$)", text))
+							state["controller_missing"] |= bool(re.search(_PROMPT + r"No default controller\b", text, re.I))
 							state["failed"] |= bool(re.search(_PROMPT + r"(?:Failed\b|No default controller\b|Invalid command\b|Device [^\r\n]+ not available\b)", text, re.I))
 							condition.notify_all()
 				except (OSError, ValueError):
@@ -74,7 +152,7 @@ def _pair(program, args, timeout, env):
 					condition.wait_for(lambda: state[key] or state["failed"] or state["closed"],
 						timeout=max(0, deadline - time.monotonic()))
 					if state["failed"] or (state["closed"] and not state[key]):
-						raise RuntimeError("bluez")
+						raise RuntimeError("no_controller" if state["controller_missing"] else "bluez")
 					if not state[key]:
 						raise subprocess.TimeoutExpired(program, timeout)
 
@@ -155,9 +233,27 @@ class Manager:
 
 	def _cere(self, args, timeout=8, agent=False):
 		code, output = self.run(args, timeout=timeout, agent=agent)
-		if code != 0 or re.search(r"^(?:Failed\b|No default controller\b|Invalid command\b)|^Device [^\n]+ not available$", output, re.I | re.M):
+		if re.search(_PROMPT + r"(?:No default controller|No controller available)\b", output, re.I):
+			raise RuntimeError("no_controller")
+		if code != 0 or re.search(_PROMPT + r"(?:Failed\b|Invalid command\b|Device " + _ADDRESS + r" not available\b)", output, re.I):
 			raise RuntimeError("bluez")
 		return output
+
+	def _controler(self):
+		code, output = self.run(["list"])
+		if code == 0 and re.search(r"^Controller " + _ADDRESS + r"\b", output, re.M):
+			cause = _load_usb_modules()
+			if cause in ("driver_missing", "hid_driver_missing"):
+				raise RuntimeError(cause)
+			return
+		cause = _load_usb_modules()
+		code, output = self.run(["list"])
+		if cause == "hid_driver_missing":
+			raise RuntimeError(cause)
+		if not re.search(r"^Controller " + _ADDRESS + r"\b", output, re.M):
+			if code and "controller" not in output.lower():
+				raise RuntimeError("bluez")
+			raise RuntimeError(cause or "controller_init")
 
 	def _lista(self):
 		output = self._cere(["devices"])
@@ -183,6 +279,7 @@ class Manager:
 
 	def _lucreaza(self, actiune, address):
 		try:
+			self._controler()
 			if actiune == "cauta":
 				self._cere(["power", "on"])
 				# The discovery session belongs to this short lived client only.
@@ -196,21 +293,43 @@ class Manager:
 						raise RuntimeError("pair")
 				if not _input(info):
 					raise RuntimeError("not_input")
-				self._cere(["trust", address])
+				try:
+					self._cere(["trust", address])
+				except RuntimeError as e:
+					if str(e) != 'bluez': raise
+					raise RuntimeError('trust')
 				if not re.search(r"Connected: yes", info):
 					self._cere(["connect", address], timeout=15)
 				info = self._cere(["info", address], timeout=3)
 				if not re.search(r"Connected: yes", info):
 					raise RuntimeError("connect")
 			self._lista()
+			if glob.glob("/sys/class/input/event*/device/name"):
+				from Components.HdsBluetoothTaste import aplica
+				aplica()
 			if actiune == "asociaza":
 				message = _("Telecomanda este asociată și conectată.")
 			elif self.rows:
 				message = _("Alege telecomanda pentru asociere.")
 			else:
 				message = _("Nu am găsit nicio telecomandă. Pune telecomanda în modul de asociere și pornește căutarea.")
-		except Exception:
-			message = _("Bluetooth nu răspunde sau asocierea nu a reușit. Pune telecomanda în modul de asociere și caută din nou.")
+		except Exception as error:
+			cause = str(error) if isinstance(error, RuntimeError) else "bluez"
+			messages = {
+				"no_controller": _("Nu este disponibil niciun controler Bluetooth. Imaginea nu a detectat un adaptor activ."),
+				"driver_missing": _("Adaptorul Bluetooth USB este detectat, dar driverul nu a putut fi încărcat. Lipsesc modulele necesare sau nu corespund nucleului. Reparăm suportul în imagine."),
+				"hid_driver_missing": _("Controlerul Bluetooth este disponibil, dar lipsesc driverele HID pentru telecomandă. Reparăm pachetele necesare în imagine."),
+				"adapter_unsupported": _("Adaptorul Bluetooth USB este detectat, dar driverul imaginii nu îl recunoaște. Reparăm suportul pentru acest adaptor în imagine."),
+				"controller_init": _("Driverul Bluetooth este încărcat, dar controlerul nu a pornit. Verificăm inițializarea și firmware-ul în imagine."),
+				"missing": _("Programul Bluetooth lipsește din imagine. Reparăm pachetele necesare."),
+				"not_input": _("Dispozitivul asociat nu oferă funcția de telecomandă Bluetooth."),
+				"trust": _("Telecomanda s-a asociat, dar permisiunea de reconectare nu s-a putut salva. Încearcă asocierea din nou."),
+			}
+			print("[HdsBluetooth] action=%s cause=%s" % (actiune, cause if cause in messages or cause in ("pair", "connect", "bluez") else "bluez"))
+			message = messages.get(cause) or _("Bluetooth nu răspunde sau asocierea nu a reușit. Pune telecomanda în modul de asociere și caută din nou.")
+			with self.lock:
+				self.ready = False
+				self.devices, self.rows = {}, []
 		finally:
 			with self.lock:
 				self.message = message

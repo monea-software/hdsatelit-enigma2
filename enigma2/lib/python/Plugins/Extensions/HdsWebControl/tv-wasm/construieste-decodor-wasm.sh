@@ -23,6 +23,7 @@
 #
 # Rulare (din WSL, cu docker): bash construieste-decodor-wasm.sh [dosarul de iesire]
 #   cu H.264 si AAC: HDS_DEC_EXTRA=h264,aac bash construieste-decodor-wasm.sh [dosarul de iesire]
+#   inclusiv LATM si E-AC-3: HDS_DEC_EXTRA=h264,aac,aac_latm,eac3 bash construieste-decodor-wasm.sh [dosarul de iesire]
 #   sursa FFmpeg: $LUCRU/ffmpeg-8.1.3.tar.xz (LUCRU implicit ~/mpeg2-wasm); se descarca daca lipseste
 #   iesirea implicita: $LUCRU/iesire
 # La sfarsit: sha256 al fisierelor si bibliotecile emscripten legate in hdsdec.wasm (pentru ecranul Licente).
@@ -40,7 +41,8 @@ PAR="mpegvideo,mpegaudio,ac3"
 case "${HDS_DEC_EXTRA:-}" in
 	"") ;;
 	h264,aac) DEC="$DEC,$HDS_DEC_EXTRA"; PAR="$PAR,$HDS_DEC_EXTRA" ;;
-	*) echo "HDS_DEC_EXTRA: gol sau h264,aac (acum: $HDS_DEC_EXTRA)" >&2; exit 1 ;;
+	h264,aac,aac_latm,eac3) DEC="$DEC,$HDS_DEC_EXTRA"; PAR="$PAR,h264,aac,aac_latm" ;;
+	*) echo "HDS_DEC_EXTRA: gol, h264,aac sau h264,aac,aac_latm,eac3 (acum: $HDS_DEC_EXTRA)" >&2; exit 1 ;;
 esac
 B=b-imagine
 

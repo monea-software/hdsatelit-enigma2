@@ -205,19 +205,71 @@ def _recodat(cale, codare=None):
 	return recodeaza(octeti, codare)
 
 
+_GHILIMEA_CULOARE = re.compile(r'''(?<![A-Za-z0-9_.-])(?:[A-Za-z_][A-Za-z0-9_.-]*Color|color)\s*=\s*(?P<q>["'])\#[0-9a-fA-F]{1,8}(?P=q)(?P<extra>(?P=q))(?=[\s/>])''')
+
+
+def _ghilimeleCulori(octeti, eroare):
+	"""Numai delimitatorul repetat al unei culori hex, exact la eroarea XML. Valorile raman identice."""
+	import xml.etree.ElementTree as ET
+	if len(octeti) > 4 * 1024 * 1024:
+		return None
+	try:
+		text = octeti.decode("utf-8")
+	except UnicodeDecodeError:
+		return None
+	antet = re.match(r'''\ufeff?\s*<\?xml\b[^?]*\bencoding\s*=\s*["']([^"']+)''', text, re.I)
+	if antet and antet.group(1).lower() not in ("utf-8", "utf8"):
+		return None
+	anterior = (0, -1)
+	for cate in range(1, 17):
+		pozitie = getattr(eroare, "position", None)
+		if not pozitie or pozitie <= anterior:
+			return None
+		linie, coloana = pozitie
+		randuri = text.splitlines(keepends=True)
+		if not 0 < linie <= len(randuri):
+			return None
+		gasite = [m for m in _GHILIMEA_CULOARE.finditer(randuri[linie - 1]) if m.start("extra") == coloana]
+		if len(gasite) != 1:
+			return None
+		i = sum(len(r) for r in randuri[:linie - 1]) + coloana
+		text = text[:i] + text[i + 1:]
+		anterior = pozitie
+		try:
+			return ET.fromstring(text.encode("utf-8")), cate
+		except ET.ParseError as e:
+			eroare = e
+	return None
+
+
 def citesteXml(cale, codare=None):
-	"""Radacina XML a unui fisier al temei: ET.parse ca pana acum; numai cand expat il refuza si fisierul are randuri in
-	codarea veche a limbii (nu UTF-8), le citeste pe acelea in ea (recodeaza), cu un rand in jurnal. Altfel eroarea de la
-	ET.parse, neschimbata."""
+	"""ET.parse normal; la refuz, codarea veche sau delimitatorul repetat al unei culori hex, fara schimbarea valorii.
+	Restul erorilor XML raman reale; fisierul de pe disc nu se modifica."""
 	import xml.etree.ElementTree as ET
 	try:
 		return ET.parse(cale).getroot()
-	except ET.ParseError:
+	except ET.ParseError as eroare:
 		r = _recodat(cale, codare)
 		if r is None:
-			raise
+			try:
+				with open(cale, "rb") as f:
+					date = f.read(4 * 1024 * 1024 + 1)
+			except (OSError, IOError):
+				raise eroare
+			reparat = _ghilimeleCulori(date, eroare)
+			if reparat is None:
+				raise
+			_jurnal("%s: %d delimitatori de culoare repetati, corectati numai la citire" % (cale, reparat[1]))
+			return reparat[0]
 	_jurnal("%s: %d randuri care nu sunt UTF-8, citite ca %s" % (cale, r[1], codare or codareVeche()))
-	return ET.fromstring(r[0])
+	try:
+		return ET.fromstring(r[0])
+	except ET.ParseError as eroare:
+		reparat = _ghilimeleCulori(r[0], eroare)
+		if reparat is None:
+			raise
+		_jurnal("%s: %d delimitatori de culoare repetati, corectati numai la citire" % (cale, reparat[1]))
+		return reparat[0]
 
 
 def radacina():
@@ -341,12 +393,9 @@ def verificaSkin(cale):
 		try:
 			evenimente = list(_inceputSkin(ET.iterparse(cale, events=("start",))))
 		except ET.ParseError:
-			# randuri in codarea veche a limbii (nu UTF-8): citite ca in skin.py (citesteXml), altfel eroarea de mai sus
-			r = _recodat(cale)
-			if r is None:
-				raise
-			import io
-			evenimente = list(_inceputSkin(ET.iterparse(io.BytesIO(r[0]), events=("start",))))
+			# Aceeasi citire ca la incarcare, inclusiv codarea veche si delimitatorul de culoare repetat.
+			radacina = citesteXml(cale)
+			evenimente = list(_inceputSkin(("start", el) for el in radacina.iter()))
 		radacina_gasita = False
 		for el in evenimente:
 			if not radacina_gasita:
@@ -372,6 +421,18 @@ def verificaSkin(cale):
 
 
 def textMotiv(motiv, detaliu="", traducere=None):
+	if motiv in (MOTIV_CADERE, MOTIV_ECRANE):
+		# Only the recorded kind is shown; exception values can contain private data.
+		fel = str(detaliu).split(":", 1)[0].strip().lower()
+		cauze = {
+			"python": N_("a Python error was recorded"),
+			"c++": N_("a native program error was recorded"),
+			"memorie": N_("the system ran out of memory"),
+			"paznic": N_("the interface stopped responding"),
+			"extern": N_("another process stopped the interface"),
+		}
+		if fel in cauze:
+			return _t("the interface stopped while this skin was active; %s", traducere) % _t(cauze[fel], traducere)
 	t = TEXT_MOTIV.get(motiv)
 	if t is None:
 		return detaliu or motiv
@@ -405,7 +466,7 @@ def avertismentRezolutie(nume, v, traducere=None):
 
 
 def alege(nume, config=None, root=None, traducere=None, refuz=None):
-	"""OK pe ecran si /api/skin-alege: (bun, mesaj, avertisment). Tema trebuie sa fie din lista si sa inceapa cu <skin>; o
+	"""OK pe ecran si /api/skin-select: (bun, mesaj, avertisment). Tema trebuie sa fie din lista si sa inceapa cu <skin>; o
 	tema externa e verificata intreaga, iar jurnalul activarii se scrie inainte de schimbarea setarii. Alegerea se salveaza si
 	se vede la pornirea urmatoare a interfetei. Refuzul tinut minte se sterge (si pentru aceeasi tema: omul vrea sa o incerce
 	din nou)."""

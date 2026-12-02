@@ -719,6 +719,10 @@ def actualizeaza(lista, cale4=None, cale5=None, reincarca=True, active=None, tip
         baza4 = vechi4 if vechi4 is not None else 'eDVB services /4/\ntransponders\nend\nservices\nend\n'
         try:
             nou4 = compune4(baza4, p, furnizor)
+            if tip == 't2':
+                from . import radiouri30w
+                nou4, radio_refs = radiouri30w.completeaza4(nou4)
+                _de_scos.update(radio_refs)
         except Stricat as e:
             rez['eroare'] = 'lamedb nu se intelege (%s), nu il ating' % e
             jurnal.noteaza('lamedb', rez['eroare'])
@@ -730,6 +734,8 @@ def actualizeaza(lista, cale4=None, cale5=None, reincarca=True, active=None, tip
         if vechi5 is not None:
             try:
                 nou5 = compune5(vechi5, p, furnizor)
+                if tip == 't2':
+                    nou5 = radiouri30w.completeaza5(nou5, nou4)
                 if nou5 != vechi5 and not _acelasi_continut5(vechi5, nou5):
                     _scrie(cale5, vechi5, nou5)
                     rez['schimbat'] = True

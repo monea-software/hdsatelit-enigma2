@@ -3,7 +3,7 @@
  *
  * hds-player.js: playerul wasm al paginii "TV in browser", pentru canalele cu imagine MPEG-2 / MPEG-1 (SD) si sunet
  * MP2 / MP3 / AC-3, pe care browserele nu le redau singure. Il porneste playerul comun (player.js) in locul lui
- * mpegts.js, pe acelasi /api/tv-flux; receptorul trimite fluxul asa cum vine, fara recodare.
+ * mpegts.js, pe acelasi /api/tv-stream; receptorul trimite fluxul asa cum vine, fara recodare.
  *
  * Cum lucreaza: hds-worker.js (un Worker) citeste fluxul, il desface si il decodeaza cu decodorul wasm
  * (tv-wasm/hdsdec.wasm: libavcodec din FFmpeg 8.1.3, LGPL-2.1-or-later). Aici: imaginea pe un <canvas> cu WebGL
@@ -18,7 +18,7 @@
  *
  * Folosire (player.js):
  *   var j = new HdsPlayerWasm(canvas, {antete: {...}, volum: 0.8, mut: false, program: sid, laEveniment: function(tip, date){}});
- *   j.porneste("/api/tv-flux");  j.pause(); j.play(); j.volume = 0.5; j.muted = true;  j.opreste();
+ *   j.porneste("/api/tv-stream");  j.pause(); j.play(); j.volume = 0.5; j.muted = true;  j.opreste();
  * Evenimente: "info" (fluxurile alese), "primul_cadru", "raport" (raportul imaginii aratate), "schimbare" (pauza,
  * volum, mut), "sunet_blocat" (browserul cere o apasare pentru sunet), "eroare" ({fel, cod, text}).
  */
@@ -26,7 +26,7 @@
 	"use strict";
 
 	// primele 12 cifre din sha256 al tv-wasm/hdsdec.wasm: adresa decodorului se schimba odata cu el (cache o zi)
-	var VERSIUNE_DECODOR = "e835a97f5725";
+	var VERSIUNE_DECODOR = "ad678175a264";
 	var COADA_MAX = 50;                       // cadre decodate in asteptare (2 s la 25 de cadre/s)
 	var COADA_OCTETI_MAX = 48 * 1024 * 1024;
 	var INAINTE_MAX = 90000 * 3;              // un cadru cu peste 3 s inaintea ceasului: ceasul se reia

@@ -16,8 +16,8 @@
 #     stergerea dupa o intrebare si, la Albastru, cele doua setari citite de main/bsod.cpp
 #     (config.plugins.crashlogautosubmit.sendAnonCrashlog si addNetwork).
 # Aici, aceleasi liste, aceeasi citire, aceeasi stergere (cu confirmare in doi pasi) si aceleasi setari. Textul unui
-# jurnal se arata fara randurile cu jetonul web, cu parole sau chei (aceeasi regula ca textul brut din /mod-sigur,
-# Components/HdsModSigur._faraSecrete): pagina pleaca prin retea. Pagina /mod-sigur (mod_sigur_web.py) arata deja
+# jurnal se arata fara randurile cu jetonul web, cu parole sau chei (aceeasi regula ca textul brut din /safe-mode,
+# Components/HdsModSigur._faraSecrete): pagina pleaca prin retea. Pagina /safe-mode (mod_sigur_web.py) arata deja
 # opririle interfetei, pe scurt: aici numai o legatura spre ea.
 #
 # O SINGURA LOGICA: lista, citirea, stergerea, caile si setarile sunt in Components/HdsJurnale.py (folosit si de cele
@@ -25,17 +25,17 @@
 # oarecare din cerere; legaturile simbolice nu se deschid si nu se sterg.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/jurnale-sistem                       lista, informatiile si setarile config.logmanager (numai citire)
-#   GET  /api/jurnale-sistem-citeste?nume=<fisier>  textul jurnalului (pe un fir)
-#   POST /api/jurnale-sistem-sterge?nume=<fisier>&pas=intreaba | &cod=<cod> | &pas=renunta   stergerea, in doi pasi
-#   GET  /api/jurnale-cadere                       jurnalele de cadere (pe un fir), dosarele cautate si setarile
-#   GET  /api/jurnale-cadere-citeste?cale=<cale>   textul unui jurnal de cadere (pe un fir)
-#   POST /api/jurnale-cadere-sterge?cale=<cale>&pas=intreaba | &cod=<cod> | &pas=renunta   stergerea, in doi pasi
-#   POST /api/jurnale-cadere-seteaza?anonim=0|1&retea=0|1   setarile citite de bsod.cpp (oricare dintre ele)
-#   POST /api/jurnale-sistem-detaliat?pornit=0|1    "Jurnal detaliat" (config.crash.enabledebug, VERDE in Manager
+#   GET  /api/system-logs                       lista, informatiile si setarile config.logmanager (numai citire)
+#   GET  /api/system-logs-read?nume=<fisier>  textul jurnalului (pe un fir)
+#   POST /api/system-logs-delete?nume=<fisier>&pas=intreaba | &cod=<cod> | &pas=renunta   stergerea, in doi pasi
+#   GET  /api/crash-logs                       jurnalele de cadere (pe un fir), dosarele cautate si setarile
+#   GET  /api/crash-logs-read?cale=<cale>   textul unui jurnal de cadere (pe un fir)
+#   POST /api/crash-logs-delete?cale=<cale>&pas=intreaba | &cod=<cod> | &pas=renunta   stergerea, in doi pasi
+#   POST /api/crash-logs-set?anonim=0|1&retea=0|1   setarile citite de bsod.cpp (oricare dintre ele)
+#   POST /api/system-logs-detailed?pornit=0|1    "Jurnal detaliat" (config.crash.enabledebug, VERDE in Manager
 #                                                   jurnale): scris pe loc in /etc/enigma2/settings, porneste dupa
-#                                                   repornirea interfetei (pagina o cere prin /api/alimentare-fa)
-#   GET  /jurnale-sistem, /jurnale-cadere          paginile
+#                                                   repornirea interfetei (pagina o cere prin /api/power-execute)
+#   GET  /system-logs, /crash-logs          paginile
 # Stergerile nu se fac cu ?token= (numai din browserul conectat).
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2. Lista din /home/root/logs (memoria interna) se citeste pe
@@ -82,7 +82,7 @@ def _kb(marime):
 # ------------------------------------------------------------------ jurnalele sistemului
 
 def stareSistem(J=None, config=None):
-	"""Pentru GET /api/jurnale-sistem."""
+	"""Pentru GET /api/system-logs."""
 	J = _j(J)
 	jurnale = J.listaJurnale()
 	dosar, numar, total_mb, pastrate, zile = J.informatii(jurnale, _config(J, config))
@@ -105,7 +105,7 @@ def stareDetaliat(J=None, config=None):
 
 
 def seteazaDetaliat(argumente, J=None, config=None, configfile=None):
-	"""POST /api/jurnale-sistem-detaliat: pornit=0|1, ca VERDE pe televizor (Screens/LogManager.HdsLogManager)."""
+	"""POST /api/system-logs-detailed: pornit=0|1, ca VERDE pe televizor (Screens/LogManager.HdsLogManager)."""
 	J = _j(J)
 	config = _config(J, config)
 	valoare = argumente.get("pornit")
@@ -139,7 +139,7 @@ def _text(J, text):
 
 
 def citesteSistem(argumente, J=None):
-	"""GET /api/jurnale-sistem-citeste?nume=...: numai un jurnal din lista de acum."""
+	"""GET /api/system-logs-read?nume=...: numai un jurnal din lista de acum."""
 	J = _j(J)
 	nume = argumente.get("nume", "")
 	cale = J.caleJurnal(nume)
@@ -150,7 +150,7 @@ def citesteSistem(argumente, J=None):
 
 
 def stergeSistem(argumente, J=None, config=None):
-	"""POST /api/jurnale-sistem-sterge: pas=intreaba -> intrebarea si codul; cod=... -> stergerea; pas=renunta."""
+	"""POST /api/system-logs-delete: pas=intreaba -> intrebarea si codul; cod=... -> stergerea; pas=renunta."""
 	J = _j(J)
 	C = _c()
 	nume = argumente.get("nume", "")
@@ -198,7 +198,7 @@ def setariCadere(J=None, config=None):
 
 
 def stareCadere(J=None, config=None):
-	"""Pentru GET /api/jurnale-cadere (pe un fir: dosarele de sub /media pot fi partajari de retea). Face dosarul
+	"""Pentru GET /api/crash-logs (pe un fir: dosarele de sub /media pot fi partajari de retea). Face dosarul
 	principal daca lipseste, ca ecranul la deschidere."""
 	J = _j(J)
 	J.asiguraDirectorPrincipal()
@@ -214,7 +214,7 @@ def stareCadere(J=None, config=None):
 
 
 def citesteCadere(argumente, J=None):
-	"""GET /api/jurnale-cadere-citeste?cale=...: numai un jurnal din lista de acum."""
+	"""GET /api/crash-logs-read?cale=...: numai un jurnal din lista de acum."""
 	J = _j(J)
 	cale = J.caleCadere(argumente.get("cale", ""))
 	if cale is None:
@@ -224,7 +224,7 @@ def citesteCadere(argumente, J=None):
 
 
 def stergeCadere(argumente, J=None, config=None):
-	"""POST /api/jurnale-cadere-sterge: in doi pasi, ca stergeSistem."""
+	"""POST /api/crash-logs-delete: in doi pasi, ca stergeSistem."""
 	J = _j(J)
 	C = _c()
 	cale_ceruta = argumente.get("cale", "")
@@ -255,7 +255,7 @@ def stergeCadere(argumente, J=None, config=None):
 
 
 def seteazaCadere(argumente, J=None, config=None, configfile=None):
-	"""POST /api/jurnale-cadere-seteaza: anonim=0|1, retea=0|1. O valoare straina nu schimba nimic. Ca la Verde pe
+	"""POST /api/crash-logs-set: anonim=0|1, retea=0|1. O valoare straina nu schimba nimic. Ca la Verde pe
 	televizor (save()), apoi configfile.save(): bsod.cpp citeste direct /etc/enigma2/settings."""
 	J = _j(J)
 	config = _config(J, config)
@@ -315,7 +315,7 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 			503)
 
 	class StareSistem(baza):
-		"""GET /api/jurnale-sistem: numai citire."""
+		"""GET /api/system-logs: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -324,7 +324,7 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class CitesteSistem(baza):
-		"""GET /api/jurnale-sistem-citeste: numai citire, pe un fir."""
+		"""GET /api/system-logs-read: numai citire, pe un fir."""
 
 		def render_GET(self, request):
 			if _Steaguri.citire[0]:
@@ -348,7 +348,7 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 			return self.render_POST(request)   # numai cu ?token=, deci refuzat
 
 	class StareCadere(baza):
-		"""GET /api/jurnale-cadere: numai citire, pe un fir."""
+		"""GET /api/crash-logs: numai citire, pe un fir."""
 
 		def render_GET(self, request):
 			if _Steaguri.cadere[0]:
@@ -356,7 +356,7 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 			return pe_fir(request, lambda: stareCadere(J, config), _Steaguri.cadere)
 
 	class CitesteCadere(baza):
-		"""GET /api/jurnale-cadere-citeste: numai citire, pe un fir."""
+		"""GET /api/crash-logs-read: numai citire, pe un fir."""
 
 		def render_GET(self, request):
 			if _Steaguri.citire[0]:
@@ -404,32 +404,32 @@ def rute(baza, resource, J=None, config=None, configfile=None, fir=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PaginaSistem(resource.Resource):
-		"""GET /jurnale-sistem."""
+		"""GET /system-logs."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return _c().pagina(request, pagina_sistem)
 
 	class PaginaCadere(resource.Resource):
-		"""GET /jurnale-cadere."""
+		"""GET /crash-logs."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return _c().pagina(request, pagina_cadere)
 
 	api = {
-		b"jurnale-sistem": StareSistem(),
-		b"jurnale-sistem-citeste": CitesteSistem(),
-		b"jurnale-sistem-sterge": StergeSistem(),
-		b"jurnale-sistem-detaliat": SeteazaDetaliat(),
-		b"jurnale-cadere": StareCadere(),
-		b"jurnale-cadere-citeste": CitesteCadere(),
-		b"jurnale-cadere-sterge": StergeCadere(),
-		b"jurnale-cadere-seteaza": SeteazaCadere(),
+		b"system-logs": StareSistem(),
+		b"system-logs-read": CitesteSistem(),
+		b"system-logs-delete": StergeSistem(),
+		b"system-logs-detailed": SeteazaDetaliat(),
+		b"crash-logs": StareCadere(),
+		b"crash-logs-read": CitesteCadere(),
+		b"crash-logs-delete": StergeCadere(),
+		b"crash-logs-set": SeteazaCadere(),
 	}
 	pagini = {
-		b"jurnale-sistem": PaginaSistem(),
-		b"jurnale-cadere": PaginaCadere(),
+		b"system-logs": PaginaSistem(),
+		b"crash-logs": PaginaCadere(),
 	}
 	return api, pagini
 
@@ -538,7 +538,7 @@ PAGINA_SISTEM = """<!DOCTYPE html>
     <div id="infoInPlus"></div>
     <p class="nota">Curățarea automată rulează numai dacă AutoLogManager e pornit din codul principal. Aceste două valori nu se schimbă din meniu, nici pe televizor, nici aici.</p>
   </section>
-  <p class="nota legaturi">Opririle neașteptate ale interfeței, pe scurt, sunt în <a data-cale="/mod-sigur" href="/mod-sigur">Mod sigur</a>; jurnalele scrise la o cădere sunt în <a data-cale="/jurnale-cadere" href="/jurnale-cadere">Jurnalele de cădere</a>.</p>
+  <p class="nota legaturi">Opririle neașteptate ale interfeței, pe scurt, sunt în <a data-cale="/safe-mode" href="/safe-mode">Mod sigur</a>; jurnalele scrise la o cădere sunt în <a data-cale="/crash-logs" href="/crash-logs">Jurnalele de cădere</a>.</p>
   <p class="mesaj" id="mesaj"></p>
   <div id="confirmare" class="card ascuns"></div>
   <p class="nota">Aceleași setări sunt pe televizor, în __DRUM_MENIU__.</p>
@@ -587,30 +587,30 @@ function arata(d){
     l.appendChild(a); l.appendChild(b); p.appendChild(l); });
 }
 function citeste(){
-  return cerere("/api/jurnale-sistem").then(function(d){
+  return cerere("/api/system-logs").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi jurnalele."; return; }
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
 }
 function deschide(nume){
   mesaj("Se citește jurnalul...");
-  cerere("/api/jurnale-sistem-citeste?nume=" + encodeURIComponent(nume)).then(function(d){
+  cerere("/api/system-logs-read?nume=" + encodeURIComponent(nume)).then(function(d){
     mesaj(d.result ? "" : d.message, !d.result);
     if(d.result){ arataJurnal("Jurnal: " + nume, d); } else { citeste(); }
   }).catch(nimicNuRaspunde);
 }
 function sterge(nume){
   var q = new URLSearchParams(); q.set("nume", nume);
-  cuConfirmare("/api/jurnale-sistem-sterge", q, function(d){ if(d.jurnale){ arata(d); inchideJurnal(); } else { citeste(); } });
+  cuConfirmare("/api/system-logs-delete", q, function(d){ if(d.jurnale){ arata(d); inchideJurnal(); } else { citeste(); } });
 }
 $("detaliat").addEventListener("change", function(){
   var q = new URLSearchParams(); q.set("pornit", $("detaliat").value);
   mesaj("Se salvează...");
-  cerere("/api/jurnale-sistem-detaliat", "POST", q).then(function(d){ mesaj(d.message, !d.result); arataDetaliat(d.detaliat); }).catch(nimicNuRaspunde);
+  cerere("/api/system-logs-detailed", "POST", q).then(function(d){ mesaj(d.message, !d.result); arataDetaliat(d.detaliat); }).catch(nimicNuRaspunde);
 });
 $("reporneste").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("ce", "interfata");
-  cuConfirmare("/api/alimentare-fa", q);
+  cuConfirmare("/api/power-execute", q);
 });
 $("inchide").addEventListener("click", inchideJurnal);
 legaturi();
@@ -661,7 +661,7 @@ PAGINA_CADERE = """<!DOCTYPE html>
     <p class="nota">Anonim, Da (din fabrică): jurnalul nu identifică receptorul sau contul. Anonim, Nu: jurnalul are și cartela CA și setările (fără parole); alege asta numai dacă trimiți jurnalul cuiva care chiar are nevoie de acele detalii.</p>
     <p class="nota">Informații de rețea, Nu (din fabrică): jurnalul nu are nimic despre rețea. Da: jurnalul are interfețele, DNS și ruta implicită (util la probleme de rețea, dar arată adrese interne).</p>
   </section>
-  <p class="nota legaturi">Opririle neașteptate ale interfeței, pe scurt, cu ultima eroare, sunt în <a data-cale="/mod-sigur" href="/mod-sigur">Mod sigur</a>; celelalte jurnale ale receptorului sunt în <a data-cale="/jurnale-sistem" href="/jurnale-sistem">Jurnalele sistemului</a>.</p>
+  <p class="nota legaturi">Opririle neașteptate ale interfeței, pe scurt, cu ultima eroare, sunt în <a data-cale="/safe-mode" href="/safe-mode">Mod sigur</a>; celelalte jurnale ale receptorului sunt în <a data-cale="/system-logs" href="/system-logs">Jurnalele sistemului</a>.</p>
   <p class="mesaj" id="mesaj"></p>
   <div id="confirmare" class="card ascuns"></div>
   <p class="nota">Aceleași setări sunt pe televizor, în __DRUM_MENIU__.</p>
@@ -701,26 +701,26 @@ function arata(d){
   $("tabel").classList.toggle("ascuns", !are); $("gol").classList.toggle("ascuns", are);
 }
 function citeste(){
-  return cerere("/api/jurnale-cadere").then(function(d){
+  return cerere("/api/crash-logs").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut căuta jurnalele."; return; }
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
 }
 function deschide(j){
   mesaj("Se citește jurnalul...");
-  cerere("/api/jurnale-cadere-citeste?cale=" + encodeURIComponent(j.cale)).then(function(d){
+  cerere("/api/crash-logs-read?cale=" + encodeURIComponent(j.cale)).then(function(d){
     mesaj(d.result ? "" : d.message, !d.result);
     if(d.result){ arataJurnal("Jurnal: " + j.nume, d); } else { citeste(); }
   }).catch(nimicNuRaspunde);
 }
 function sterge(cale){
   var q = new URLSearchParams(); q.set("cale", cale);
-  cuConfirmare("/api/jurnale-cadere-sterge", q, function(d){ if(d.jurnale){ arata(d); inchideJurnal(); } else { citeste(); } });
+  cuConfirmare("/api/crash-logs-delete", q, function(d){ if(d.jurnale){ arata(d); inchideJurnal(); } else { citeste(); } });
 }
 function seteaza(cheie, valoare){
   var q = new URLSearchParams(); q.set(cheie, valoare);
   mesaj("Se salvează...");
-  cerere("/api/jurnale-cadere-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); arataSetari(d); }).catch(nimicNuRaspunde);
+  cerere("/api/crash-logs-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); arataSetari(d); }).catch(nimicNuRaspunde);
 }
 $("anonim").addEventListener("change", function(){ seteaza("anonim", $("anonim").value); });
 $("retea").addEventListener("change", function(){ seteaza("retea", $("retea").value); });
@@ -767,9 +767,9 @@ TEXTE_PAGINA = {
 		N_("Se șterg jurnalele mai vechi de"),
 		N_("Curățarea automată rulează numai dacă AutoLogManager e pornit din codul principal. Aceste două "
 			"valori nu se schimbă din meniu, nici pe televizor, nici aici."),
-		N_("Opririle neașteptate ale interfeței, pe scurt, sunt în <a data-cale=\"/mod-sigur\" "
-			"href=\"/mod-sigur\">Mod sigur</a>; jurnalele scrise la o cădere sunt în <a "
-			"data-cale=\"/jurnale-cadere\" href=\"/jurnale-cadere\">Jurnalele de cădere</a>."),
+		N_("Opririle neașteptate ale interfeței, pe scurt, sunt în <a data-cale=\"/safe-mode\" "
+			"href=\"/safe-mode\">Mod sigur</a>; jurnalele scrise la o cădere sunt în <a "
+			"data-cale=\"/crash-logs\" href=\"/crash-logs\">Jurnalele de cădere</a>."),
 		N_("Aceleași setări sunt pe televizor, în __DRUM_MENIU__."),
 		N_("Jurnalele de cădere"),
 		N_("Se caută jurnalele..."),
@@ -789,8 +789,8 @@ TEXTE_PAGINA = {
 		N_("Informații de rețea, Nu (din fabrică): jurnalul nu are nimic despre rețea. Da: jurnalul are "
 			"interfețele, DNS și ruta implicită (util la probleme de rețea, dar arată adrese interne)."),
 		N_("Opririle neașteptate ale interfeței, pe scurt, cu ultima eroare, sunt în <a "
-			"data-cale=\"/mod-sigur\" href=\"/mod-sigur\">Mod sigur</a>; celelalte jurnale ale receptorului sunt "
-			"în <a data-cale=\"/jurnale-sistem\" href=\"/jurnale-sistem\">Jurnalele sistemului</a>."),
+			"data-cale=\"/safe-mode\" href=\"/safe-mode\">Mod sigur</a>; celelalte jurnale ale receptorului sunt "
+			"în <a data-cale=\"/system-logs\" href=\"/system-logs\">Jurnalele sistemului</a>."),
 	),
 	"js": (
 		N_("Rânduri ascunse aici (cu parole, coduri sau chei):"),

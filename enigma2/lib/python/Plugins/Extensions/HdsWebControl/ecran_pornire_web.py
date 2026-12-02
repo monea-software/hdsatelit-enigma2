@@ -15,16 +15,16 @@
 #
 # Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
 # ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/ecrane                                  grupele, ecranele, pozele proprii, ecranul pus acum
-#   GET  /api/ecrane?comunitate=1                     completeaza lista de pe server, pe fir separat
-#   GET  /api/ecran-poza?sursa=galerie|propriu&id=..  poza mica a unui ecran (JPG, 480x270)
-#   POST /api/ecran-alege?sursa=..&id=..              pune ecranul (fir separat)
-#   POST /api/ecran-sterge?sursa=galerie|propriu&id=..  sterge un ecran din galerie sau o poza proprie (fara sursa:
+#   GET  /api/screens                                  grupele, ecranele, pozele proprii, ecranul pus acum
+#   GET  /api/screens?comunitate=1                     completeaza lista de pe server, pe fir separat
+#   GET  /api/screen-photo?sursa=galerie|propriu&id=..  poza mica a unui ecran (JPG, 480x270)
+#   POST /api/screen-select?sursa=..&id=..              pune ecranul (fir separat)
+#   POST /api/screen-delete?sursa=galerie|propriu&id=..  sterge un ecran din galerie sau o poza proprie (fara sursa:
 #                                                     poza proprie cu acel id, altfel ecranul din galerie)
-#   POST /api/ecran-la-loc                            „Pune la loc ecranele șterse”
-#   POST /api/ecran-urca?nume=..                      poza ca octeti bruti in corp (application/octet-stream; limita
+#   POST /api/screen-at-location                            „Pune la loc ecranele șterse”
+#   POST /api/screen-upload?nume=..                      poza ca octeti bruti in corp (application/octet-stream; limita
 #                                                     de marime o pune _CerereHds din plugin.py dupa cale)
-#   GET  /ecrane                                      pagina
+#   GET  /screens                                      pagina
 #
 # FIRUL: punerea si conversia unei poze scriu pe flash si pot tine secunde bune, deci NU se fac pe firul enigma2 (ar
 # ingheta televizorul): fir separat + dictionar simplu + eTimer care trimite raspunsul (callLater nu trezeste bucla
@@ -85,7 +85,7 @@ def _rezolutie():
 
 
 def date(limba="ro", ep=None, rezolutie="1920x1080", comunitate=True, contributor=None, privat=None):
-	"""Corpul lui GET /api/ecrane: exact ce foloseste si ecranul de pe televizor. privat: dovada receptorului pentru
+	"""Corpul lui GET /api/screens: exact ce foloseste si ecranul de pe televizor. privat: dovada receptorului pentru
 	siglele private ale omului (ep.contextPrivat(), citita pe firul reactorului)."""
 	ep = ep or _ep()
 	optiuni = {"comunitate": comunitate, "rezolutie": rezolutie}
@@ -175,13 +175,13 @@ def porneste_pe_fir(request, lucru, steag, timeout_s, fabrica_ceas=None):
 
 
 def rute(baza, resource, ep=None, fabrica_ceas=None):
-	"""Resursele: ({nume: resursa de sub /api}, resursa paginii /ecrane). `baza` e HdsJsonResource din plugin.py."""
+	"""Resursele: ({nume: resursa de sub /api}, resursa paginii /screens). `baza` e HdsJsonResource din plugin.py."""
 
 	def m():
 		return ep or _ep()
 
 	class EcraneResource(baza):
-		"""GET /api/ecrane: numai citire."""
+		"""GET /api/screens: numai citire."""
 
 		def render_GET(self, request):
 			M, rez = m(), _rezolutie()
@@ -194,7 +194,7 @@ def rute(baza, resource, ep=None, fabrica_ceas=None):
 				privat=privat), [False], 180, fabrica_ceas)
 
 	class PozaResource(baza):
-		"""GET /api/ecran-poza: calea o face MODULUL, din identificator, verificata cu realpath; nimic din ce vine
+		"""GET /api/screen-photo: calea o face MODULUL, din identificator, verificata cu realpath; nimic din ce vine
 		prin retea nu ajunge intr-o cale asa cum a venit. Numai citire."""
 
 		def render_GET(self, request):
@@ -218,7 +218,7 @@ def rute(baza, resource, ep=None, fabrica_ceas=None):
 			return octeti
 
 	class AlegeResource(baza):
-		"""POST /api/ecran-alege: pune ecranul pe un fir separat (HdsEcranePornire.aplica). Nu reporneste interfata si
+		"""POST /api/screen-select: pune ecranul pe un fir separat (HdsEcranePornire.aplica). Nu reporneste interfata si
 		nu atinge showiframe; ecranul se vede la urmatoarea pornire. Acelasi drum ca OK pe televizor."""
 		schimbaCeva = True
 
@@ -244,7 +244,7 @@ def rute(baza, resource, ep=None, fabrica_ceas=None):
 			return porneste_pe_fir(request, lucru, _Stare.punere, 180, fabrica_ceas)
 
 	class StergeResource(baza):
-		"""POST /api/ecran-sterge: sterge un ecran din galerie sau o poza proprie (nu ecranul din fabrica, nici cel
+		"""POST /api/screen-delete: sterge un ecran din galerie sau o poza proprie (nu ecranul din fabrica, nici cel
 		pus sau ales acum; regulile sunt ale modulului). Numai fisiere mici si o lista, deci pe loc."""
 		schimbaCeva = True
 
@@ -260,7 +260,7 @@ def rute(baza, resource, ep=None, fabrica_ceas=None):
 			return self._raspunde(request, {"result": bool(bun), "message": mesaj, "id": id_ecran}, 200 if bun else 400)
 
 	class LaLocResource(baza):
-		"""POST /api/ecran-la-loc: „Pune la loc ecranele șterse” (uita lista ecranelor sterse din galerie)."""
+		"""POST /api/screen-at-location: „Pune la loc ecranele șterse” (uita lista ecranelor sterse din galerie)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -271,7 +271,7 @@ def rute(baza, resource, ep=None, fabrica_ceas=None):
 			return self._raspunde(request, {"result": bool(bun), "message": mesaj}, 200 if bun else 400)
 
 	class UrcaResource(baza):
-		"""POST /api/ecran-urca?nume=<numele fisierului>, cu POZA CA OCTETI BRUTI in corp: Twisted nu parseaza nimic pe
+		"""POST /api/screen-upload?nume=<numele fisierului>, cu POZA CA OCTETI BRUTI in corp: Twisted nu parseaza nimic pe
 		firul enigma2 si nu scrie nimic in /tmp. Poza se verifica DUPA CONTINUT si NU se scrie niciodata peste ecranul
 		activ: se salveaza in dosarul pozelor proprii, se converteste acolo si abia fisierul .mvi rezultat se pune."""
 		schimbaCeva = True
@@ -301,19 +301,19 @@ def rute(baza, resource, ep=None, fabrica_ceas=None):
 			return porneste_pe_fir(request, lucru, _Stare.conversie, 180, fabrica_ceas)
 
 	class PaginaResource(resource.Resource):
-		"""GET /ecrane: pagina „Ecranul de pornire”."""
+		"""GET /screens: pagina „Ecranul de pornire”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"ecrane": EcraneResource(),
-		b"ecran-poza": PozaResource(),
-		b"ecran-alege": AlegeResource(),
-		b"ecran-sterge": StergeResource(),
-		b"ecran-la-loc": LaLocResource(),
-		b"ecran-urca": UrcaResource(),
+		b"screens": EcraneResource(),
+		b"screen-photo": PozaResource(),
+		b"screen-select": AlegeResource(),
+		b"screen-delete": StergeResource(),
+		b"screen-at-location": LaLocResource(),
+		b"screen-upload": UrcaResource(),
 	}
 	return api, PaginaResource()
 
@@ -343,8 +343,8 @@ def pagina(request):
 
 
 SUBSOL_SCURT = """<footer>
-  <a href="/jurnal">Ce e nou</a>
-  <a href="/meniu">Tot meniul receptorului</a>
+  <a href="/log">Ce e nou</a>
+  <a href="/menu">Tot meniul receptorului</a>
 </footer>"""
 
 
@@ -498,7 +498,7 @@ function cerere(cale, metoda){
     });
 }
 function pozaUrl(sursa, id){
-  return adresa("/api/ecran-poza?sursa=" + encodeURIComponent(sursa) + "&id=" + encodeURIComponent(id));
+  return adresa("/api/screen-photo?sursa=" + encodeURIComponent(sursa) + "&id=" + encodeURIComponent(id));
 }
 function spune(unde, text, fel){
   var e = document.getElementById(unde);
@@ -669,7 +669,7 @@ function deseneazaEcrane(){
     while(coadaPoze.length && generatie === POZE_GENERATIE){
       var poza = coadaPoze.shift();
       try {
-        var d = await cerere("/api/sigle-poza?id=" + encodeURIComponent(poza.id));
+        var d = await cerere("/api/logos-photo?id=" + encodeURIComponent(poza.id));
         if(generatie !== POZE_GENERATIE){ return; }
         if(d.result){
           poza.img.src = "data:" + d.mime + ";base64," + d.data;
@@ -695,7 +695,7 @@ function adresaListei(comunitate, contributor){
   var parametri = [];
   if(comunitate){ parametri.push("comunitate=1"); }
   if(contributor){ parametri.push("contributor=" + encodeURIComponent(contributor)); }
-  return "/api/ecrane" + (parametri.length ? "?" + parametri.join("&") : "");
+  return "/api/screens" + (parametri.length ? "?" + parametri.join("&") : "");
 }
 function primesteDate(d){
     DATE = d;
@@ -778,7 +778,7 @@ document.getElementById("fabrica").onclick = function(){
 function puneEcranul(sursa, id, buton){
   buton.disabled = true;
   document.getElementById("ce").textContent = "Se descarcă dacă lipsește și se pune ecranul...";
-  return cerere("/api/ecran-alege?sursa=" + encodeURIComponent(sursa) + "&id=" + encodeURIComponent(id), "POST")
+  return cerere("/api/screen-select?sursa=" + encodeURIComponent(sursa) + "&id=" + encodeURIComponent(id), "POST")
     .then(function(d){
       var mesaj = d.message || (d.result ? "Gata." : "Nu s-a putut.");
       document.getElementById("ce").textContent = mesaj;
@@ -795,14 +795,14 @@ function stergeEcran(x){
   var intrebare = x.sursa === "propriu" ? ("Ștergi poza „" + x.nume + "”?") :
     ("Ștergi „" + x.nume + "” din galerie? Îl aduci înapoi cu „Pune la loc ecranele șterse”.");
   if(!window.confirm(intrebare)){ return; }
-  cerere("/api/ecran-sterge?sursa=" + encodeURIComponent(x.sursa) + "&id=" + encodeURIComponent(x.id), "POST").then(function(d){
+  cerere("/api/screen-delete?sursa=" + encodeURIComponent(x.sursa) + "&id=" + encodeURIComponent(x.id), "POST").then(function(d){
     if(ALES && ALES.sursa === x.sursa && ALES.id === x.id){ ALES = null; }
     return incarca().then(function(){ spune("stareGrila", d.message || "", d.result ? "bun" : "rau"); });
   }).catch(function(e){ spune("stareGrila", "Eroare: " + e.message, "rau"); });
 }
 
 document.getElementById("punelaloc").onclick = function(){
-  cerere("/api/ecran-la-loc", "POST").then(function(d){
+  cerere("/api/screen-at-location", "POST").then(function(d){
     return incarca().then(function(){ spune("stareGrila", d.message || "", d.result ? "bun" : "rau"); });
   }).catch(function(e){ spune("stareGrila", "Eroare: " + e.message, "rau"); });
 };
@@ -830,7 +830,7 @@ document.getElementById("trimite").onclick = function(){
   spune("stareUrcare", "Se trimite poza...");
   var antete = anteteCerere();
   antete["Content-Type"] = "application/octet-stream";
-  fetch(adresa("/api/ecran-urca?nume=" + encodeURIComponent(f.name)), {
+  fetch(adresa("/api/screen-upload?nume=" + encodeURIComponent(f.name)), {
     method: "POST", body: f, cache: "no-store", credentials: "same-origin", headers: antete
   }).then(function(r){
     if(r.status === 413){ throw new Error("poza este prea mare pentru receptor"); }

@@ -8,7 +8,7 @@ rotita si butoanele colorate (Components/HdsMouseEcran.py), dar:
 - clicul in celalalt panou muta numai selectia acolo; panoul activ al pluginului (SOURCELIST / TARGETLIST) ramanea cel
   vechi pana la tasta stanga / dreapta, deci tasta galbena copia tot din panoul vechi;
 - tragerea dintre panouri nu copia (MouseEcran.tras stie numai bara de derulare).
-Ca in pagina web /fisiere: tragerea simpla copiaza, Shift + tragere muta, iar intrebarea e cea a tastelor pluginului.
+Ca in pagina web /files: tragerea simpla copiaza, Shift + tragere muta, iar intrebarea e cea a tastelor pluginului.
 
 CUM: MouseEcran.gest da gestul intai ecranului care are hdsGestMouse; pentru ecranele pluginului (FileCommanderScreen
 si FileCommanderScreenFileSelect) adaptorul de aici tine locul acelei metode. Foloseste numai ce are pluginul in

@@ -7,7 +7,7 @@
 # Camul care decripteaza scrie in FISIER ce a decriptat ultima oara. Fisierul se desface generic, rand cu rand
 # („cheie: valoare”, plus randul de titlu „===== <sistem> ECM on CaID 0x.., pid 0x.. =====”), fara numele vreunui cam
 # in cod: CAID-ul, PID-ul ECM, furnizorul, sistemul, timpul ECM, protocolul, pasii (hops) si daca raspunsul a venit
-# local sau prin retea. Numele cititorului, adresele, porturile si cuvintele de control nu se pastreaza deloc. Fisierul
+# local sau prin retea. Starea generala exclude cititorul, adresele, porturile si cuvintele de control. Fisierul
 # se reciteste numai cand i s-au schimbat data sau marimea, cel mult o data pe secunda.
 #
 # Numele camului, in ordine: din alegerea facuta in gestiunea modulelor (legatura /etc/init.d/<fel> spre scriptul
@@ -22,6 +22,7 @@
 
 import os
 import re
+import socket
 import threading
 import time
 
@@ -236,7 +237,7 @@ def instantaneu():
 # ---------------------------------------------------------------- hop-urile si eticheta cititorului (la cerere)
 # Alegerea „Arată hop-urile și cititorul” (config.usage.hds_ecm_hopuri_cititor, oprita din fabrica): numarul de hop-uri
 # si ETICHETA cititorului (numele dat de om in modul, randul "reader:"), numai pentru ecranul receptorului si pagina web
-# locala (HdsCommon.ecm_rows / ecm_line). Niciodata adresa, portul sau randurile from/address/source. stare() ramane
+# locala (HdsCommon.ecm_rows / ecm_line). Serverul are o optiune separata; portul nu se arata. stare() ramane
 # fara eticheta (o citesc si altii: afisajul din fata, pasii decriptarii, temele straine). Eticheta nu se da deloc cat
 # ce se vede pe ecran poate pleca de pe receptor: o sesiune de asistenta pornita (echipa citeste ecranul si face
 # capturi) sau un mesaj de beta tester cu captura care asteapta sau se face (Screens/HdsBetaTester._asteptare,
@@ -245,6 +246,7 @@ _RAND_CITITOR = re.compile(r"^\s*reader\s*:\s*(.+?)\s*$", re.I | re.M)
 # o eticheta cu forma de adresa (IP, gazda.cu.puncte:port, cale, URL) nu se arata
 _FORMA_ADRESA = re.compile(r"(\d{1,3}\.){3}\d{1,3}|:\d|/|@|\w\.[A-Za-z]{2,}")
 _cititor = {"t": -1000.0, "sig": None, "val": ""}
+_server = {"sig": None, "val": ""}
 # inainte de o captura cu tasta (Components/HdsCapturi.captureaza): eticheta nu se da ASCUNS_CAPTURA_S, iar ecranele care
 # o arata se redeseneaza pe loc (functiile date de laAscundere, HdsCommon._ecm_redeseneaza), deci nu intra in poza
 ASCUNS_CAPTURA_S = 10.0
@@ -261,7 +263,7 @@ def laAscundere(functie):
 def ascundeCititorul(secunde=ASCUNS_CAPTURA_S):
 	"""Eticheta cititorului nu se mai da `secunde` (o captura urmeaza), ecranele se redeseneaza acum. -> True cand
 	eticheta putea fi pe ecran (alegerea pornita si o eticheta citita): captura asteapta atunci redesenarea."""
-	era = bool(_cititor["val"]) and _optiuneSursa()
+	era = (bool(_cititor["val"]) and _optiuneSursa()) or (bool(_server["val"]) and _optiuneServer())
 	_ascuns["pana"] = time.time() + max(0.0, float(secunde))
 	for f in list(_laAscundere):
 		try:
@@ -297,6 +299,46 @@ def _poatePleca():
 	return False
 
 
+def _optiuneServer():
+	try:
+		from Components.config import config
+		el = getattr(config.usage, "hds_ecm_server", None)
+		return bool(el is not None and el.value)
+	except Exception:
+		return False
+
+
+def nume_server(text):
+	"""Only the host from ECM status, without port, URL or login details."""
+	for rand in str(text or "").splitlines()[:48]:
+		k, sep, v = rand.partition(":")
+		if not sep or k.strip().lower() not in ("from", "address", "server"):
+			continue
+		v = v.strip()
+		if not v or any(c in v for c in "/@\\"):
+			continue
+		if v.startswith("[") or v.count(":") > 1:
+			m = re.fullmatch(r"\[([^\[\]]{2,285})\](?::[0-9]{1,5})?", v) if v.startswith("[") else None
+			if v.startswith("[") and m is None:
+				continue
+			host = m.group(1) if m else v
+			adresa, sep, zona = host.partition("%")
+			if len(host) > 285 or (sep and re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", zona) is None):
+				continue
+			try:
+				socket.inet_pton(socket.AF_INET6, adresa)
+			except (OSError, ValueError):
+				continue
+			if not _local(host):
+				return host
+			continue
+		if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,252}(?::[0-9]{1,5})?", v):
+			host = v.split(":", 1)[0]
+			if not _local(host) and host.lower() not in ("none", "unknown", "net", "network"):
+				return host
+	return ""
+
+
 def eticheta_cititor(text):
 	"""Eticheta cititorului din textul fisierului camului (randul "reader:"), curatata, cel mult 30 de litere; "" cand
 	lipseste sau are forma unei adrese."""
@@ -310,16 +352,17 @@ def eticheta_cititor(text):
 
 
 def sursa(cale=None, acum=None):
-	"""{"hops": n, "cititor": eticheta} pentru ecran si web, numai cu alegerea pornita si cat nimic nu pleaca de pe
-	receptor (_poatePleca); altfel {}. Eticheta se reciteste numai la schimbarea fisierului."""
-	if not _optiuneSursa() or _poatePleca():
+	"""Hop-uri, cititor si gazda pentru ecran/web, fiecare dupa optiunea lui si numai cat nimic nu pleaca
+	de pe receptor (_poatePleca); altfel {}. Etichetele se recitesc numai la schimbarea fisierului."""
+	reader, server = _optiuneSursa(), _optiuneServer()
+	if not (reader or server) or _poatePleca():
 		return {}
 	cale = cale or FISIER
 	d = stare(cale, acum)
 	if not d:
 		return {}
 	sig = (d.get("mtime"), cale)
-	if sig != _cititor["sig"]:
+	if sig != _cititor["sig"] or (server and sig != _server["sig"]):
 		try:
 			with open(cale, "rb") as f:
 				text = f.read(MAXIM).decode("utf-8", "replace")
@@ -327,11 +370,15 @@ def sursa(cale=None, acum=None):
 			text = ""
 		_cititor["sig"] = sig
 		_cititor["val"] = eticheta_cititor(text)
+		_server["sig"] = sig if server else None
+		_server["val"] = nume_server(text) if server else ""
 	rez = {}
-	if d.get("hops", -1) >= 0:
+	if reader and d.get("hops", -1) >= 0:
 		rez["hops"] = d["hops"]
-	if _cititor["val"]:
+	if reader and _cititor["val"]:
 		rez["cititor"] = _cititor["val"]
+	if server and _server["val"]:
+		rez["server"] = _server["val"]
 	return rez
 
 

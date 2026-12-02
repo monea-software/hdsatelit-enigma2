@@ -7,6 +7,7 @@
 #include <lib/python/connections.h>
 #include <queue>
 #include <utility>
+#include <unistd.h>
 
 struct queue_data
 {
@@ -44,7 +45,8 @@ public:
 	void sendCtrlC();
 	void sendEOF();
 	void write( const char *data, int len );
-	void setFileFD(int num, int fd) { if (num >= 0 && num <= 2) filefd[num] = fd; }
+	/* inline, as before 0.8.0: a plugin built on these headers needs no new symbol; the replaced file is closed */
+	void setFileFD(int num, int fd) { if (num < 0 || num > 2 || filefd[num] == fd) return; if (filefd[num] >= 0) ::close(filefd[num]); filefd[num] = fd; }
 	bool running() { return (fd[0]!=-1) && (fd[1]!=-1) && (fd[2]!=-1); }
 	/* HDSatelit: the bytes read and their number (Python gets bytes, see PyFrom in lib/python/connections.h) */
 	PSignal1<void, std::pair<const char*, int> > dataAvail;

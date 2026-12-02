@@ -13,6 +13,7 @@
 #include <lib/dvb/tstools.h>
 #include <lib/dvb/esection.h>
 #include <lib/dvb/hdsvtuner.h>
+#include <lib/dvb/hdsfbclease.h>
 #include <connection.h>
 
 #include <map>
@@ -82,14 +83,17 @@ class eDVBAllocatedFrontend
 	DECLARE_REF(eDVBAllocatedFrontend);
 public:
 	
-	eDVBAllocatedFrontend(eDVBRegisteredFrontend *fe);
+	eDVBAllocatedFrontend(eDVBRegisteredFrontend *fe, eDVBRegisteredFrontend *root=0, int root_index=-1);
 	~eDVBAllocatedFrontend();
+	bool hdsReady() const { return m_fe != 0; }
 	eDVBFrontend &get() { return *m_fe->m_frontend; }
 	operator eDVBRegisteredFrontend*() { return m_fe; }
 	operator eDVBFrontend*() { return m_fe->m_frontend; }
 
 private:
 	eDVBRegisteredFrontend *m_fe;
+	eDVBRegisteredFrontend *m_hds_root;
+	hdsfbclease::Route m_hds_route;
 };
 
 class eDVBAllocatedDemux
@@ -153,7 +157,7 @@ public:
 		/* scrie /tmp/hds_tunere_usb cu legaturile facute (sau o sterge, daca nu e niciuna) */
 	static void scrieLista();
 private:
-	volatile bool m_running;
+	std::atomic<bool> m_running;
 	pthread_t m_pumpThread;
 	bool m_pumpStarted;
 	int m_pipeFd[2];
@@ -214,6 +218,8 @@ class eDVBResourceManager: public iObject, public sigc::trackable
 	std::atomic<int> m_preferred_tuner {-1};
 	void DVBChannelStateChanged(iDVBChannel*);
 	void feStateChanged();
+	int hdsFbcScor(eDVBRegisteredFrontend *frontend, ePtr<iDVBFrontendParameters> &feparm, bool simulate,
+		eDVBRegisteredFrontend *&root, int &root_index);
 #ifndef SWIG
 public:
 #endif
@@ -266,6 +272,8 @@ public:
 	/* Tipurile alese in Python pentru tunerul din slot (bitii 1 << feSatellite/feCable/feTerrestrial), numai pe tunerele
 	   cu mai multe sisteme fara fisierul mode; negativ = nespus, alegerea ramane ca pana acum (lib/dvb/hdstipales.h). */
 	void setHdsTipuriAlese(int slot, int masca);
+	void setHdsFbcAuto(int slot, int roots);
+	bool hdsFbcAutoOcupat();
 	bool canMeasureFrontendInputPower();
 	PSignal1<void,int> frontendUseMaskChanged;
 	SWIG_VOID(RESULT) allocateRawChannel(eUsePtr<iDVBChannel> &SWIG_OUTPUT, int slot_index);
@@ -377,6 +385,11 @@ private:
 	int m_yielding_use_count;
 		/* UNI1: reacordarile Unicable/JESS facute dupa un esec, pentru acordarea curenta (lib/dvb/hdsunicable.h) */
 	int m_hds_unicable_reacordari;
+	ePtr<eTimer> m_hds_reacordare;
+	int m_hds_reacordari;
+	void hdsPlanificaReacordare();
+	void hdsReincearcaAcordarea();
+	bool hdsNumaiInMemorie();
 
 		/* for tsid/onid read */
 	ePyObject m_tsid_onid_callback;

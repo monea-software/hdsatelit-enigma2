@@ -27,6 +27,7 @@ from __future__ import print_function
 
 import os
 import sys
+from functools import partial
 from traceback import print_exc
 
 PAS_MS = 50
@@ -62,10 +63,63 @@ def pluginApelant(cadru):
 	return None
 
 
+def _pluginCallback(callback):
+	"""Proprietarul public al unui callback compilat, fara a importa modulul lui."""
+	for _ in range(8):
+		if not isinstance(callback, partial):
+			break
+		callback = callback.func
+	module = [getattr(callback, "__module__", "")]
+	legat = getattr(callback, "__self__", None)
+	if legat is not None:
+		module.append(getattr(type(legat), "__module__", ""))
+	for modul in module:
+		if not isinstance(modul, str):
+			continue
+		parti = modul.split(".")
+		for i, parte in enumerate(parti[:-2]):
+			if parte == "Plugins" and parti[i + 1] in ("Extensions", "SystemPlugins") and parti[i + 2] \
+					and not any(c in parti[i + 2] for c in ("/", "\\", "\0", "\n", "\r")):
+				from Components import HdsPluginExtern
+				p = HdsPluginExtern.pluginDinCale("/Plugins/%s/%s/plugin.py" % (parti[i + 1], parti[i + 2]))
+				if p is not None:
+					return p
+	return None
+
+
 def deAmanat(sesiune):
 	"""numele pluginului strain care a cerut deschiderea, daca ea se poate amana; altfel None (eroarea ramane)"""
 	try:
 		p = pluginApelant(sys._getframe(1))
+		if p is None:
+			# Functiile compilate nu au mereu cadru Python. Invocatorii nostri pastreaza
+			# callbackul sau clasa activa; numai aceste locuri cunoscute dau proprietarul.
+			cadru = sys._getframe(1)
+			while cadru is not None:
+				functie = cadru.f_code.co_name
+				modul = cadru.f_globals.get("__name__")
+				callback = None
+				invocator = False
+				if os.path.basename(cadru.f_code.co_filename.replace("\\", "/")) in FISIERE_SESIUNE:
+					if functie in ("processDelayHds", "processDelay"):
+						callback = cadru.f_locals.get("callback")
+						invocator = True
+					elif functie == "create":
+						callback = cadru.f_locals.get("screen")
+						invocator = True
+				elif modul == "Components.ActionMap" and functie == "action":
+					invocator = True
+					harta = getattr(cadru.f_locals.get("self"), "actions", None)
+					actiune = cadru.f_locals.get("action")
+					if isinstance(harta, dict) and isinstance(actiune, str):
+						callback = harta.get(actiune)
+				elif isinstance(modul, str) and modul.startswith(("Screens.", "Components.", "Tools.", "Plugins.")):
+					# Un cadru propriu intermediar nu este acoperit de proprietarul unei actiuni de mai jos.
+					break
+				p = _pluginCallback(callback) if callable(callback) else None
+				if invocator:
+					break
+				cadru = cadru.f_back
 	except Exception as e:
 		_jurnal("deAmanat: %r" % (e,))
 		return None

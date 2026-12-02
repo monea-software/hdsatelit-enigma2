@@ -46,6 +46,13 @@ SRC_URI[tarball.sha256sum] = "efa9bcc3cb891c2d88f50eec710d9ccee71cbdf1040420361e
 
 inherit cmake pkgconfig perlnative python3native
 
+# EGL providers, JPEG and decoder settings differ between receiver boards.
+# Keep the compiler tune; only the runtime package follows its receiver board.
+WORKDIR:${PN} := "${WORKDIR}"
+HDS_WPE_RUNTIME_ARCH = "${MACHINE_ARCH}"
+PACKAGE_ARCH:${PN} = "${HDS_WPE_RUNTIME_ARCH}"
+do_package_write_ipk[vardeps] += "HDS_WPE_RUNTIME_ARCH"
+
 export WK_USE_CCACHE = "NO"
 
 EXTRA_OECMAKE = " \
@@ -379,3 +386,23 @@ RDEPENDS:${PN}:append:arm = " hds-ocdm"
 EXTRA_OECMAKE:remove:arm = "-DENABLE_ENCRYPTED_MEDIA=OFF"
 EXTRA_OECMAKE:append:arm = " -DENABLE_ENCRYPTED_MEDIA=ON -DENABLE_THUNDER=ON"
 PR:arm = "r0.video3.jit4.wvn1"
+
+# H7: acelasi defconfig ca H17, verificat din nou pentru portul V13.
+CFLAGS:append:zgemmah7 = " -DBROADCOM_PLATFORM"
+CXXFLAGS:append:zgemmah7 = " -DBROADCOM_PLATFORM"
+
+# Registrul comun contine toate decodoarele instalate.
+SRC_URI:append = " file://0037-GStreamer-shared-decoder-registry.patch"
+PR:append = ".codec1"
+
+# Stop the borrowed board pipelines before ending the browser process.
+SRC_URI:append:arm = " file://0038-GStreamer-stop-board-pipelines-before-browser-exit.patch"
+SRC_URI:append:mipsarch = " file://0038-GStreamer-stop-board-pipelines-before-browser-exit.patch"
+PR:append = ".stop1"
+# HLS: preroll numai in playbin3; activarea fluxurilor directe urmeaza probei complete.
+SRC_URI:append:arm = " file://0013-GStreamer-hdsdvb-no-preroll-in-legacy-playbin-and-no-pause-for-buffering.patch"
+PR:append = ".hls1"
+SRC_URI:append = " file://0038-WebCore-optional-near-viewport-spatial-navigation.patch"
+PR:append = ".spatial1"
+SRC_URI:append = " file://0039-WebCore-optional-scrollbar-without-opacity-animation.patch"
+PR:append = ".bara1"

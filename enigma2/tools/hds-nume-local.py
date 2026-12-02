@@ -101,15 +101,34 @@ def adresa_retea():
 	return "", ""
 
 
+def nume_baza(radacina=""):
+	"""Aliasul DNS, fara schimbarea numelui sistemului ales pentru router."""
+	try:
+		with open(radacina + "/etc/enigma2/settings", encoding="utf-8") as stream:
+			model = any(line.strip() == "config.usage.hds_nume_local_model=true" for line in stream)
+		if not model:
+			return "hdsatelit"
+		with open(radacina + "/etc/hdsatelit-model", encoding="utf-8") as stream:
+			rules = dict(line.strip().split("=", 1) for line in stream if "=" in line and not line.startswith("#"))
+		name = rules.get("model") or rules.get("machinebuild") or ""
+		words = name.lower().split(None, 1)
+		slug = "-".join(re.sub(r"[^a-z0-9]", "", word) for word in words).strip("-")
+		return slug[:50] or "hdsatelit"
+	except OSError:
+		return "hdsatelit"
+
+
 class Serviciu:
 	def __init__(self, radacina=RADACINA):
 		self.radacina = radacina
 		self.proc = None
 		self.placa = self.ip = self.nume = self.rest = ""
 		self.numar = 1
+		self.baza = "hdsatelit"
 		self.urmatoarea = 0
 		self.note = {}
 		self.t_lansare = 0
+		self._dns_sd = None
 
 	def cale(self, sufix):
 		return os.path.join(self.radacina, "hds-nume-local." + sufix)
@@ -159,7 +178,40 @@ class Serviciu:
 		self.rest = linii.pop()[-4096:]
 		return linii
 
+	def actualizeaza_dns(self, radacina=""):
+		"""Avahi urmareste fisierul; portul real vine de la server, inclusiv cand portul cerut era ocupat."""
+		if not self.nume:
+			return
+		try:
+			port = int(citeste(radacina + "/var/run/hdswebcontrol.port").strip())
+		except ValueError:
+			port = 80
+		if not 1 <= port <= 65535:
+			port = 80
+		if self._dns_sd == (self.nume, port):
+			return
+		cale = radacina + "/etc/avahi/services/hdsatelit.service"
+		if not os.path.isfile(cale):
+			return
+		# Numele publicat este un token DNS confirmat de avahi, nu text dintr-o pagina.
+		if not re.fullmatch(r"[a-z0-9-]+\.local", self.nume):
+			return
+		rules = dict(line.strip().split("=", 1) for line in citeste(radacina + "/etc/hdsatelit-model").splitlines()
+			if "=" in line and not line.startswith("#"))
+		model = re.sub(r"[^A-Za-z0-9 .+()-]", "", rules.get("model") or self.nume[:-6])[:80]
+		text = '<?xml version="1.0" standalone="no"?>\n<!DOCTYPE service-group SYSTEM "avahi-service.dtd">\n' \
+			'<service-group><name replace-wildcards="yes">HD Satelit %%h</name><service>' \
+			'<type>_hdsatelit._tcp</type><host-name>%s</host-name><port>%d</port>' \
+			'<txt-record>model=%s</txt-record></service></service-group>\n' % (self.nume, port, model)
+		if citeste(cale) != text:
+			scrie(cale, text)
+		self._dns_sd = (self.nume, port)
+
 	def pas(self, acum):
+		baza = nume_baza()
+		if baza != self.baza:
+			self.opreste_publicarea()
+			self.baza, self.numar, self.urmatoarea = baza, 1, 0
 		placa, ip = adresa_retea()
 		if (placa, ip) != (self.placa, self.ip):
 			self.opreste_publicarea()
@@ -172,7 +224,7 @@ class Serviciu:
 			if not utilitar:
 				self.noteaza("Lipseste avahi-publish. Astept instalarea dependentei.", acum)
 			else:
-				nume = "hdsatelit%s.local" % (self.numar if self.numar > 1 else "")  # hdsatelit2.local, fara liniuta (Eduard, 14.11.2026)
+				nume = self.baza + (("" if self.baza == "hdsatelit" else "-") + str(self.numar) if self.numar > 1 else "") + ".local"
 				env = dict(os.environ, LC_ALL="C")
 				try:
 					self.proc = subprocess.Popen([utilitar, "-a", "-R", "-v", nume, ip],
@@ -186,7 +238,7 @@ class Serviciu:
 			self.urmatoarea = acum + REINCERCARE
 		if self.proc is not None:
 			for mesaj in self.mesaje():
-				confirmat = re.fullmatch(r"Established under name '(hdsatelit(?:[0-9]+)?\.local)'", mesaj)
+				confirmat = re.fullmatch(r"Established under name '([a-z0-9-]+\.local)'", mesaj)
 				if confirmat:
 					self.nume = confirmat.group(1)
 					self.noteaza("Numele %s este publicat pentru %s." % (self.nume, ip), acum)
@@ -244,6 +296,7 @@ def ruleaza():
 			while not gata[0]:
 				try:
 					serviciu.pas(time.monotonic())
+					getattr(serviciu, "actualizeaza_dns", lambda: None)()
 				except (OSError, ValueError) as eroare:
 					serviciu.opreste_publicarea()
 					sterge(serviciu.cale("stare"))

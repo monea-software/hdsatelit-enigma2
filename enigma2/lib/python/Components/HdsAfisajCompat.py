@@ -239,13 +239,21 @@ def _procese():
 	if threading.current_thread() is not threading.main_thread():
 		cauta()
 		return _proc_cache[1]
-	fir = _proc_fir[0]
-	if fir is None or not fir.is_alive():
+	if _proc_fir[0] is None:
 		_proc_cache = (acum, _proc_cache[1])
-		fir = threading.Thread(target=cauta, name="HdsAfisajCompat")
-		fir.daemon = True
-		_proc_fir[0] = fir
-		fir.start()
+		semn = object()
+		_proc_fir[0] = semn
+		def pe_fir():
+			try:
+				cauta()
+			finally:
+				if _proc_fir[0] is semn:
+					_proc_fir[0] = None
+		try:
+			import _thread
+			_thread.start_new_thread(pe_fir, ())
+		except Exception:
+			_proc_fir[0] = None
 	return _proc_cache[1]
 
 

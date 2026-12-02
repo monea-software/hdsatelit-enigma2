@@ -52,7 +52,8 @@ except ImportError:  # pragma: no cover
 # se mareste cand se schimba traducerea. Un plugin tradus cu o versiune mai veche care cade la import se traduce din nou din
 # originale (incearca, traduceDosar). 2 (0.7.5, raportul 781623, pluginul Styles): un dosar fara __init__ nu mai e modul vecin
 # (`from skin import loadSkin` ramane importul interfetei); plugin.py, __init__.py si fisierele `#!` importate de vecini sunt module
-VERSIUNE = 2
+# 3: tokenizare pe copie expandata, fara pierderea taburilor din siruri multilinie.
+VERSIUNE = 3
 RADACINA = ""
 STARE = "/var/lib/hds-python2/traduse.json"
 MOTOR = "fissix"
@@ -256,6 +257,58 @@ def _moduleVecine(cale, maxim=MAX_FISIERE):
 	return nume
 
 
+def _clasaLocalaNeimportata(eroare, cale):
+	"""Clasa dintr-un import local cu stea prins de plugin, pierduta dupa importul ca modul global."""
+	nume = getattr(eroare, "name", None)
+	if not isinstance(nume, str) or not re.fullmatch(r"[A-Za-z_]\w{0,79}", nume):
+		return False
+	cadru = eroare.__traceback__
+	try:
+		for _ in range(64):
+			if cadru is None:
+				break
+			fisier, rand = cadru.tb_frame.f_code.co_filename, cadru.tb_lineno
+			if cadru.tb_frame.f_code.co_name == "<module>" and _subDosar(os.path.realpath(fisier), os.path.realpath(cale)):
+				try:
+					with open(fisier, "rb") as stream:
+						date = stream.read(MAX_OCTETI + 1)
+					if len(date) > MAX_OCTETI:
+						return False
+					arbore = ast.parse(_decodeaza(date)[0], fisier)
+					if not any(isinstance(n, ast.ClassDef) and n.lineno == rand and
+						any(isinstance(b, ast.Name) and b.id == nume for b in n.bases) for n in ast.walk(arbore)):
+						return False
+					imports = [n for n in ast.walk(arbore) if isinstance(n, ast.ImportFrom) and not n.level and
+						n.lineno < rand and any(a.name == "*" for a in n.names) and n.module and re.fullmatch(r"[A-Za-z_]\w*", n.module)]
+					for nod in imports[:16]:
+						vecin = os.path.realpath(os.path.join(os.path.dirname(fisier), nod.module + ".py"))
+						if not _subDosar(vecin, os.path.realpath(cale)):
+							continue
+						try:
+							with open(vecin, "rb") as stream:
+								date = stream.read(MAX_OCTETI + 1)
+							if len(date) > MAX_OCTETI:
+								continue
+							sursa = ast.parse(_decodeaza(date)[0], vecin)
+							exporturi = [n.value for n in sursa.body if isinstance(n, ast.Assign) and
+								any(isinstance(t, ast.Name) and t.id == "__all__" for t in n.targets)]
+							if exporturi and (not isinstance(exporturi[-1], (ast.List, ast.Tuple)) or
+								nume not in [n.value for n in exporturi[-1].elts if isinstance(n, ast.Constant)]):
+								continue
+							if any(isinstance(n, ast.ClassDef) and n.name == nume for n in sursa.body) and \
+								any(isinstance(n, ast.ImportFrom) and n.level for n in ast.walk(sursa)):
+								return True
+						except (OSError, SyntaxError, ValueError, UnicodeError, LookupError, RecursionError, MemoryError):
+							continue
+					return False
+				except (OSError, SyntaxError, ValueError, UnicodeError, LookupError, RecursionError, MemoryError):
+					return False
+			cadru = cadru.tb_next
+	finally:
+		del cadru
+	return False
+
+
 def semnPython2(exc, cale):
 	"""True cand exceptia importului pluginului din cale arata cod de Python 2 (vezi antetul)"""
 	try:
@@ -286,6 +339,8 @@ def semnPython2(exc, cale):
 			if sus in vecine and "." not in nume:
 				return True
 		elif isinstance(e, NameError):
+			if _clasaLocalaNeimportata(e, cale):
+				return True
 			if getattr(e, "name", None) in _NUME_PY2:
 				return True
 			m = re.search(r"name '(\w+)' is not defined", str(e))
@@ -346,12 +401,15 @@ def repara_taburi(text, tokenize_mod):
 		return text
 	in_sir = set()
 	try:
-		for tok in tokenize_mod.generate_tokens(io.StringIO(text).readline):
+		# Tokenizatorul C modern refuza deja indentarea mixta. Copia pentru
+		# tokenizare are taburile expandate; pastram doar NUMERELE randurilor,
+		# apoi rescriem indentarea textului original, niciodata continutul sirurilor.
+		for tok in tokenize_mod.generate_tokens(io.StringIO(text.expandtabs(8)).readline):
 			(r1, _c1), (r2, _c2) = tok[2], tok[3]
 			if r2 > r1:
 				in_sir.update(range(r1 + 1, r2 + 1))   # randurile de dupa primul, numerotate de la 1
 	except Exception:
-		in_sir = set()
+		return text
 	noi = []
 	for nr, (r, ind) in enumerate(zip(randuri, indentari), 1):
 		if ind and "\t" in ind and nr not in in_sir:
@@ -1213,13 +1271,12 @@ def _ePython2(f, vecine, date=None):
 	if _compileaza(text, f) is not None:
 		return True
 	try:
-		from Components.HdsPython2 import din_sursa, GRAMATICA
-		if din_sursa(date, f) is not None:
+		from Components.HdsPython2 import din_sursa_arbore
+		r, arbore = din_sursa_arbore(date, f)
+		if r is not None:
 			return True
-		import warnings
-		with warnings.catch_warnings():
-			warnings.simplefilter("ignore")
-			arbore = ast.parse(date, f, "exec", feature_version=GRAMATICA)
+		if arbore is None:
+			return False
 		if eScriptFisier(date, f):
 			return False
 		# NB2 (0.7.6): un nume vechi citit si nedefinit (NeoBoot files/devices.py `open = file`): traducerea numai la importuri,
@@ -3111,6 +3168,14 @@ def _anuntaCadere(cale, tradus):
 		_jurnal("mesajul traducerii dupa cadere: %r" % (e,))
 
 
+def _amanaCodTradus(categorie, nume, plugin):
+	componenta = sys.modules.get("Components.PluginComponent")
+	gestionar = getattr(componenta, "plugins", None)
+	registru = getattr(gestionar, "_codIncarcat", None)
+	amana = getattr(registru, "amana", None)
+	return bool(callable(amana) and amana(categorie, nume, plugin))
+
+
 def _dupaTraducere(categorie, nume, cale, plugin, importa, r):
 	"""pe firul care citeste lista, dupa traducerea pluginului (pe loc sau pe firul de verificare): ce cere enigma"""
 	if r.stare == FARA_MOTOR:
@@ -3129,6 +3194,11 @@ def _dupaTraducere(categorie, nume, cale, plugin, importa, r):
 		_anuntaCadere(cale, False)
 		return plugin
 	_jurnal("tradus din Python 2: %s/%s (%d fișiere, %.1f s)" % (categorie, nume, r.fisiere, r.secunde))
+	if _amanaCodTradus(categorie, nume, plugin):
+		_jurnal("%s/%s: codul incarcat ramane in memorie pana la repornirea interfetei" % (categorie, nume))
+		with _lacat:
+			_cadereAnunt.pop(_cheie(cale), None)
+		return plugin
 	_scoateModulele(".".join(["Plugins", categorie, nume]))
 	try:
 		modul = importa()

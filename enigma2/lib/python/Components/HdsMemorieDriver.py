@@ -25,7 +25,7 @@
 # Omul nu vede niciodata un mesaj despre aceasta memorie: valoarea apare numai in ecranul "Memorie" din informatiile
 # despre sistem, in ecranul si pagina paznicului (stare()) si in jurnalul paznicului.
 #
-# a) Dupa o actualizare (repornirea de dupa instalare din Screens/HdsActualizari.py, POST /api/actualizari-reporneste
+# a) Dupa o actualizare (repornirea de dupa instalare din Screens/HdsActualizari.py, POST /api/updates-restart
 #    si actualizarea rapida din HdsWebControl/actualizari_web.py): codRepornireDupaActualizare() da 2 (receptorul
 #    intreg) cand memoria e sub prag si nu merge nicio inregistrare, altfel 3 (numai interfata, ca inainte; cu o
 #    inregistrare in curs TryQuitMainloop intreaba si asteapta ca pana acum). Calea e tot TryQuitMainloop.

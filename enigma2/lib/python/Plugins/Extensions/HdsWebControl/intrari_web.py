@@ -2,26 +2,26 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# intrari_web.py: trei ecrane de pe televizor in interfata web (HdsWebControl), paginile /dispozitive-intrare,
-# /taste-rapide si /skin.
+# intrari_web.py: trei ecrane de pe televizor in interfata web (HdsWebControl), paginile /input-devices,
+# /shortcuts si /skin.
 #
 # Orice ecran sau setare de pe receptor are pereche in interfata web. Pe televizor:
 # - Meniu > Setari > Sistem & Dispozitive > Remote Control Setup (Screens/InputDeviceSetup.py): dispozitivele de intrare
 #   (/dev/input/event*) si, pentru fiecare, "Change repeat and delay settings?", intervalul dintre taste la repetare si
 #   intarzierea pana incepe repetarea (config.inputDevices.<dispozitiv>.*), cu intrebarea "Use this input device
 #   settings?" la Verde. config.misc.rcused nu e un rand al ecranului (alege numai iconita), deci nu e nici aici. Ecranul
-#   Telecomenzi (HdsTelecomenzi, /telecomenzi) e altul: pagina pune legatura spre el;
+#   Telecomenzi (HdsTelecomenzi, /remotes) e altul: pagina pune legatura spre el;
 # - ... > Butoane colorate si taste rapide (Screens/ButtonSetup.py):
 #   tastele barei, cu aceleasi actiuni si salvare in config.hds_buttons;
 # - ... > Butoane colorate si taste rapide > Lista butonului albastru (Screens/ButtonSetup.HdsListaAlbastra): ce apare
-#   pe ALBASTRU si in ce ordine (config.hds_albastru, Components/HdsTasteRapide.schimba_albastru), pagina /lista-albastra;
+#   pe ALBASTRU si in ce ordine (config.hds_albastru, Components/HdsTasteRapide.schimba_albastru), pagina /list-blue;
 # - Meniu > Setari > Interfata & Aspect > Aspectul ecranelor (Plugins/SystemPlugins/SkinSelector): skinurile instalate cu
 #   previzualizarea lor (prev.png, servit numai pentru dosarele din lista), alegerea (config.skin.primary_skin, verificata
 #   ca pe televizor: fisierul trebuie sa fie un skin; ecranele HD Satelit se scaleaza la rezolutia lui, iar la un skin
 #   mai ingust de 1024 de puncte se spune ca literele lor sunt mici: HdsSkinuri.avertismentRezolutie) si intrebarea de
 #   repornire a interfetei, apoi TryQuitMainloop 3, si aspectul meniului (tasta galbena, config.skin.layout_meniu);
 #   skinul cu care merge interfata acum si, daca skinul ales nu a pornit, motivul intoarcerii pe HDSatelit
-#   (Components/HdsSkinuri.py, pornirea sigura); legaturi spre /tema-tv si /culori-skin.
+#   (Components/HdsSkinuri.py, pornirea sigura); legaturi spre /theme-tv si /colours-skin.
 #
 # O SINGURA LOGICA: Components/HdsDispozitiveIntrare.py, Components/HdsTasteRapide.py, Components/HdsSkinuri.py,
 # folosite si de ecranele de pe televizor; repornirea interfetei: Components/HdsAlimentare.deschide (aceeasi cale ca
@@ -31,21 +31,21 @@
 # cod de unica folosinta), numai din browserul conectat (nu cu ?token=), ca intrebarile de pe televizor.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/dispozitive-intrare                    dispozitivele si setarile lor, limitele din config
-#   POST /api/dispozitive-intrare-seteaza?dispozitiv=eventN&activ=0|1&repetare=<ms>&intarziere=<ms>   (+ pas / cod)
-#   GET  /api/taste-rapide                           tastele si actiunile de ales
-#   POST /api/taste-rapide-seteaza                    o valoare straina nu schimba nimic
+#   GET  /api/input-devices                    dispozitivele si setarile lor, limitele din config
+#   POST /api/input-devices-set?dispozitiv=eventN&activ=0|1&repetare=<ms>&intarziere=<ms>   (+ pas / cod)
+#   GET  /api/shortcuts                           tastele si actiunile de ales
+#   POST /api/shortcuts-set                    o valoare straina nu schimba nimic
 #   GET  /api/skin                                   skinurile (cautarea prin ${datadir}/enigma2 pe un fir), alegerea,
 #                                                    aspectul meniului
-#   GET  /api/skin-poza?nume=<skin>                  previzualizarea (PNG sau JPEG, cel mult 2 MiB)
-#   POST /api/skin-alege?nume=<skin>                 ca OK pe ecran (se vede dupa repornirea interfetei)
+#   GET  /api/skin-photo?nume=<skin>                  previzualizarea (PNG sau JPEG, cel mult 2 MiB)
+#   POST /api/skin-select?nume=<skin>                 ca OK pe ecran (se vede dupa repornirea interfetei)
 #   POST /api/skin-aspect?aspect=lista|dale          ca tasta galbena
-#   POST /api/skin-reporneste                        (+ pas / cod) repornirea interfetei
-#   POST /api/skin-sterge?nume=<skin>                (+ pas / cod) ca ROSU pe ecran: stergerea temei (Components/HdsTemaStergere.py);
+#   POST /api/skin-restart                        (+ pas / cod) repornirea interfetei
+#   POST /api/skin-delete?nume=<skin>                (+ pas / cod) ca ROSU pe ecran: stergerea temei (Components/HdsTemaStergere.py);
 #                                                    tema de pe ecran se sterge dupa repornirea interfetei cu tema HD Satelit
-#   GET  /api/lista-albastra                        randurile butonului ALBASTRU si tot ce se poate pune
-#   POST /api/lista-albastra-schimba?actiune=comuta|sus|jos|fabrica&id=<rand>   salvat pe loc
-#   GET  /dispozitive-intrare, /taste-rapide, /skin, /lista-albastra  paginile
+#   GET  /api/list-blue                        randurile butonului ALBASTRU si tot ce se poate pune
+#   POST /api/list-blue-change?actiune=comuta|sus|jos|fabrica&id=<rand>   salvat pe loc
+#   GET  /input-devices, /shortcuts, /skin, /list-blue  paginile
 #
 # FIRUL: totul pe firul enigma2 si scurt, afara de cautarea skinurilor (os.walk prin tot dosarul, pe un fir:
 # meniu_comun_web.peFir). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC pun in DEP modulele,
@@ -149,7 +149,7 @@ def _glisor(el):
 
 
 def stareDispozitive():
-	"""Pentru GET /api/dispozitive-intrare."""
+	"""Pentru GET /api/input-devices."""
 	HD = _dep("HdsDispozitiveIntrare")
 	D = _dep("dispozitive")
 	config = _dep("config")
@@ -174,7 +174,7 @@ def _ms(text, el):
 
 
 def seteazaDispozitiv(request):
-	"""POST /api/dispozitive-intrare-seteaza: ca Verde si Da pe ecranul dispozitivului."""
+	"""POST /api/input-devices-set: ca Verde si Da pe ecranul dispozitivului."""
 	HD = _dep("HdsDispozitiveIntrare")
 	D = _dep("dispozitive")
 	config = _dep("config")
@@ -230,12 +230,24 @@ def stareTaste():
 	scurte = [{"cheie": k, "text": tt(k, text), "valoare": getattr(b, k).value} for k, text in TR.SCURTE]
 	u = TR.initConfigProfil(_dep("config"))
 	profil = []
+	vazute = set()
 	implicite = dict(TR.VALORI_IMPLICITE)
 	for k, implicit, text in TR.PROFIL_SETARI:
+		if id(getattr(u, k)) in vazute:
+			continue
+		vazute.add(id(getattr(u, k)))
 		v = getattr(u, k).value
 		alegeri = [["1", _t("Da")], ["0", _t("Nu")]] if isinstance(implicit, bool) else _alegeri(getattr(u, k))
 		profil.append({"cheie": k, "text": tt(k, text), "valoare": str(int(v)) if isinstance(v, bool) else str(v), "alegeri": alegeri})
 		implicite[k] = str(int(implicit)) if isinstance(implicit, bool) else str(implicit)
+	for grup in (scurte, butoane):
+		unice = []
+		for rand in grup:
+			ident = id(getattr(b, rand["cheie"]))
+			if ident not in vazute:
+				unice.append(rand)
+				vazute.add(ident)
+		grup[:] = unice
 	return {"result": True, "keymap_avertisment": keymap.recoveryMessage(_t) if keymap else "", "butoane": butoane, "scurte": scurte, "profil": profil,
 		"profiluri_mele": list(_PROFILURI_TASTE), "profiluri_eroare": _EROARE_PROFILURI_TASTE, "poza_taste": TR.poza_profil("", _dep("config")),
 		"asezare_ajutor": tt("", TR.ASEZARE_AJUTOR),
@@ -272,7 +284,7 @@ def _raspunsTaste(result, message):
 
 
 def seteazaTaste(request):
-	"""POST /api/taste-rapide-seteaza: ca Verde pe ecran. Toate valorile trimise trebuie sa fie bune."""
+	"""POST /api/shortcuts-set: ca Verde pe ecran. Toate valorile trimise trebuie sa fie bune."""
 	TR = _dep("HdsTasteRapide")
 	if TR.profil_ocupat():
 		return {"result": False, "message": _t("Se lucrează la un profil. Încearcă din nou după terminare.")}
@@ -417,7 +429,7 @@ def _partiTema(radacina, ales):
 		try:
 			for e in _dep("setari_web").listaPluginuri():
 				if e["id"].startswith("Extensions/AtileHD/"):
-					setari.append({"href": "/setari?id=" + quote(e["id"], safe=""),
+					setari.append({"href": "/settings?id=" + quote(e["id"], safe=""),
 						"text": e.get("titlu") or e.get("text") or _t("Setările pluginului")})
 		except Exception:
 			pass
@@ -505,7 +517,7 @@ def pozaSkin(a):
 
 
 def alegeSkin(request):
-	"""POST /api/skin-alege: ca OK pe ecran (aceeasi verificare a fisierului, acelasi avertisment de rezolutie)."""
+	"""POST /api/skin-select: ca OK pe ecran (aceeasi verificare a fisierului, acelasi avertisment de rezolutie)."""
 	S = _dep("HdsSkinuri")
 	a = _mc().argumente(request, ("nume", "aplicare"), 120)
 	mod = a.get("aplicare", "pornire")
@@ -532,7 +544,7 @@ def alegeSkin(request):
 
 
 def stergeSkin(request):
-	"""POST /api/skin-sterge: ca ROSU pe ecran, in doi pasi (intrebarea, apoi codul). Aceeasi hotarare ca pe televizor
+	"""POST /api/skin-delete: ca ROSU pe ecran, in doi pasi (intrebarea, apoi codul). Aceeasi hotarare ca pe televizor
 	(HdsTemaStergere.plan); tema din pachet prin lucrarea opkg a Extensiilor, tema de pe ecran dupa repornirea interfetei."""
 	S = _dep("HdsSkinuri")
 	T = _dep("HdsTemaStergere")
@@ -603,12 +615,13 @@ def aspectMeniu(request):
 	if v not in [x[0] for x in _alegeri(config.skin.layout_meniu)]:
 		return {"result": False, "message": _t("Se alege aspect=lista sau aspect=dale.")}
 	S.seteazaAspect(v, config)
-	_dep("configfile").save()
+	configfile = _dep("configfile")
+	getattr(configfile, "saveInBackground", configfile.save)()
 	return {"result": True, "message": _t("Salvat."), "aspect": S.aspect(config)}
 
 
 def reporneste(request):
-	"""POST /api/skin-reporneste: Da pe intrebarea de pe televizor (TryQuitMainloop 3), cu codul."""
+	"""POST /api/skin-restart: Da pe intrebarea de pe televizor (TryQuitMainloop 3), cu codul."""
 	A = _dep("HdsAlimentare")
 	sesiune = _dep("sesiune")
 	a = _mc().argumente(request, ("pas", "cod"), 40)
@@ -639,14 +652,14 @@ def _corpAlbastru(st, result=True, message=""):
 
 
 def stareAlbastru(request=None):
-	"""GET /api/lista-albastra: aceeasi alegere ca ecranul Lista butonului albastru de pe televizor
+	"""GET /api/list-blue: aceeasi alegere ca ecranul Lista butonului albastru de pe televizor
 	(Components/HdsTasteRapide.stare_albastru)."""
 	TR = _dep("HdsTasteRapide")
 	return _corpAlbastru(TR.stare_albastru(_dep("config"), tr=_t, pluginuri=_dep("plugins")))
 
 
 def schimbaAlbastru(request):
-	"""POST /api/lista-albastra-schimba?actiune=comuta|sus|jos|fabrica&id=<rand>: ca OK, GALBEN, ALBASTRU si ROSU pe
+	"""POST /api/list-blue-change?actiune=comuta|sus|jos|fabrica&id=<rand>: ca OK, GALBEN, ALBASTRU si ROSU pe
 	ecranul de pe televizor; se salveaza pe loc."""
 	TR = _dep("HdsTasteRapide")
 	a = _mc().argumente(request, ("actiune", "id"), 200)
@@ -657,6 +670,30 @@ def schimbaAlbastru(request):
 		rez.update(result=False, message=_t("Rândul nu mai există. Am citit lista din nou."))
 		return rez
 	return _corpAlbastru(st, True, _t("Salvat."))
+
+
+def deschidePanou(request):
+	refuz = _mc().numaiBrowser(request)
+	if refuz:
+		return {"result": False, "message": refuz}
+	a = _mc().argumente(request, ("id",), 200)
+	ident = a.get("id", "")
+	st = stareAlbastru()
+	if ident not in st["lista"]:
+		return {"result": False, "message": _t("Choose a tool from the blue button list first.")}
+	from Screens.InfoBar import InfoBar
+	ecran = InfoBar.instance
+	if ecran is None:
+		return {"result": False, "message": _t("The receiver interface is not ready.")}
+	TR = _dep("HdsTasteRapide")
+	ext = TR.rand_ales(ecran, ident)
+	if ext is None and ident.startswith("imagine:"):
+		ecran.updateExtensions()
+		ext = next((x for x in ecran.extensionsList if TR.id_rand_imagine(x) == ident), None)
+	if ext is None or not ext[2]():
+		return {"result": False, "message": _t("This tool is unavailable now.")}
+	ext[1]()
+	return {"result": True, "message": _t("Opened on the receiver.")}
 
 
 def rute(baza, resource):
@@ -757,25 +794,27 @@ def rute(baza, resource):
 		return Pagina()
 
 	api = {
-		b"dispozitive-intrare": _citire(lambda r: stareDispozitive()),
-		b"dispozitive-intrare-seteaza": _scriere(seteazaDispozitiv),
-		b"taste-rapide": _citire(lambda r: cereTaste()),
-		b"taste-rapide-seteaza": _scriere(seteazaTaste),
-		b"taste-profil": _scriere(profilTaste),
-		b"taste-profil-descarca": ProfilFisier(),
-		b"lista-albastra": _citire(stareAlbastru),
-		b"lista-albastra-schimba": _scriere(schimbaAlbastru),
+		b"input-devices": _citire(lambda r: stareDispozitive()),
+		b"input-devices-set": _scriere(seteazaDispozitiv),
+		b"shortcuts": _citire(lambda r: cereTaste()),
+		b"shortcuts-set": _scriere(seteazaTaste),
+		b"keys-profile": _scriere(profilTaste),
+		b"keys-profile-download": ProfilFisier(),
+		b"list-blue": _citire(stareAlbastru),
+		b"list-blue-change": _scriere(schimbaAlbastru),
+		b"panou-unelte-deschide": _scriere(deschidePanou),
 		b"skin": _citire(cereSkin),
-		b"skin-poza": Poza(),
-		b"skin-alege": _scriere(alegeSkin),
+		b"skin-photo": Poza(),
+		b"skin-select": _scriere(alegeSkin),
 		b"skin-aspect": _scriere(aspectMeniu),
-		b"skin-reporneste": _scriere(reporneste),
-		b"skin-sterge": _scriere(stergeSkin),
+		b"skin-restart": _scriere(reporneste),
+		b"skin-delete": _scriere(stergeSkin),
 	}
 	pagini = {
-		b"dispozitive-intrare": _pagina(pagina_dispozitive),
-		b"taste-rapide": _pagina(pagina_taste),
-		b"lista-albastra": _pagina(pagina_albastru),
+		b"input-devices": _pagina(pagina_dispozitive),
+		b"shortcuts": _pagina(pagina_taste),
+		b"list-blue": _pagina(pagina_albastru),
+		b"panou-unelte": _pagina(pagina_panou),
 		b"skin": _pagina(pagina_skin),
 	}
 	return api, pagini
@@ -863,7 +902,7 @@ function card(x){
   salv.addEventListener("click", function(){
     var q = new URLSearchParams(); q.set("dispozitiv", x.dispozitiv); q.set("activ", s.value);
     if(s.value === "1"){ q.set("repetare", $("repetare-" + x.dispozitiv).value); q.set("intarziere", $("intarziere-" + x.dispozitiv).value); }
-    cuConfirmare("/api/dispozitive-intrare-seteaza", q, function(d){ if(d.result && d.dispozitive){ arata(d); } });
+    cuConfirmare("/api/input-devices-set", q, function(d){ if(d.result && d.dispozitive){ arata(d); } });
   });
   var inapoi = document.createElement("button"); inapoi.type = "button"; inapoi.textContent = "Pune înapoi valorile salvate";
   inapoi.addEventListener("click", function(){ mesaj(""); citeste(); });
@@ -879,13 +918,13 @@ function arata(d){
   $("gol").classList.toggle("ascuns", (d.dispozitive || []).length > 0);
 }
 function citeste(){
-  return cerere("/api/dispozitive-intrare").then(function(d){
+  return cerere("/api/input-devices").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi dispozitivele."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
 }
-$("spreTelecomenzi").addEventListener("click", function(){ location.href = adresa("/telecomenzi"); });
+$("spreTelecomenzi").addEventListener("click", function(){ location.href = adresa("/remotes"); });
 citeste();
 </script>
 </body>
@@ -993,7 +1032,7 @@ function arata(d){
   arataSensuri();
 }
 function citeste(){
-  return cerere("/api/taste-rapide").then(function(d){
+  return cerere("/api/shortcuts").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi butoanele."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -1003,7 +1042,7 @@ $("salveaza").addEventListener("click", function(){
   var q = new URLSearchParams();
   toate().forEach(function(b){ q.set(b.cheie, $("b-" + b.cheie).value); });
   mesaj("Se salvează...");
-  cerere("/api/taste-rapide-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.butoane){ arata(d); } }).catch(nimicNuRaspunde);
+  cerere("/api/shortcuts-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.butoane){ arata(d); } }).catch(nimicNuRaspunde);
 });
 $("renunta").addEventListener("click", function(){ mesaj("Nu s-a schimbat nimic."); citeste(); });
 $("implicite").addEventListener("click", function(){
@@ -1011,12 +1050,12 @@ $("implicite").addEventListener("click", function(){
   mesaj("Valorile implicite sunt pregătite. Apasă Salvează pentru a le păstra.");
 });
 $("sensContext").addEventListener("change", arataSensuri);
-$("spreAlbastru").addEventListener("click", function(){ location.href = adresa("/lista-albastra"); });
+$("spreAlbastru").addEventListener("click", function(){ location.href = adresa("/list-blue"); });
 function profilSelectat(){
   var id = $("profilul-meu").value;
   ["profil-sterge", "profil-redenumeste"].forEach(function(k){ $(k).disabled = profilOcupat || !id; });
   var link = $("profil-descarca");
-  if(id){ link.href = "/api/taste-profil-descarca?id=" + encodeURIComponent(id); }
+  if(id){ link.href = "/api/keys-profile-download?id=" + encodeURIComponent(id); }
   else { link.removeAttribute("href"); }
 }
 function operatieProfil(actiune, extra){
@@ -1025,7 +1064,7 @@ function operatieProfil(actiune, extra){
   q.set("nume", $("nume-profil").value);
   if(extra !== undefined){ q.set("continut", extra); }
   profilOcupat = true; profilBlocare();
-  return cerere("/api/taste-profil", "POST", q).then(function(d){
+  return cerere("/api/keys-profile", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     if(d.result){
       // Salvarea unui profil pastreaza in editor modificarile inca nesalvate.
@@ -1144,7 +1183,7 @@ function arata(d){
     cap.appendChild(e);
     card.appendChild(cap);
     var img = document.createElement("img"); img.className = "poza"; img.alt = "Previzualizarea skinului " + x.eticheta;
-    img.src = adresa("/api/skin-poza?nume=" + encodeURIComponent(x.nume));
+    img.src = adresa("/api/skin-photo?nume=" + encodeURIComponent(x.nume));
     img.addEventListener("error", function(){ img.classList.add("ascuns"); });
     card.appendChild(img);
     var bs = document.createElement("div"); bs.className = "butoane";
@@ -1203,7 +1242,7 @@ function citeste(){
 function alege(nume, aplicare){
   var q = new URLSearchParams(); q.set("nume", nume); q.set("aplicare", aplicare);
   mesaj("Se salvează...");
-  cerere("/api/skin-alege", "POST", q).then(function(d){
+  cerere("/api/skin-select", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     if(!d.result){ return; }
     citeste();
@@ -1212,7 +1251,7 @@ function alege(nume, aplicare){
 }
 function stergeTema(nume){
   var q = new URLSearchParams(); q.set("nume", nume);
-  cuConfirmare("/api/skin-sterge", q, function(d){
+  cuConfirmare("/api/skin-delete", q, function(d){
     if(!d.result){ return; }
     if(d.reporneste){ setTimeout(function(){ location.reload(); }, 20000); return; }
     if(d.lucrare){ urmaresteLucrarea = true; }
@@ -1224,8 +1263,8 @@ $("aspect").addEventListener("change", function(){
   mesaj("Se salvează...");
   cerere("/api/skin-aspect", "POST", q).then(function(d){ mesaj(d.message, !d.result); }).catch(nimicNuRaspunde);
 });
-$("spreTema").addEventListener("click", function(){ location.href = adresa("/tema-tv"); });
-$("spreCulori").addEventListener("click", function(){ location.href = adresa("/culori-skin"); });
+$("spreTema").addEventListener("click", function(){ location.href = adresa("/theme-tv"); });
+$("spreCulori").addEventListener("click", function(){ location.href = adresa("/colours-skin"); });
 citeste();
 </script>
 </body>
@@ -1329,7 +1368,14 @@ TEXTE_PAGINA["js"] += (N_("Alege un profil"), N_("Profilul este prea mare (maxim
 
 
 def pagina_albastru(stil, config_pagina):
-	return _sablon(_traducePagina(PAGINA_ALBASTRU), stil, config_pagina, "hds_button_setup")
+	from html import escape
+	text = PAGINA_ALBASTRU.replace("__T_PANOU_UNELTE__", escape(_t(N_("Tools panel")))).replace("__T_PANOU_SETARI__", escape(_t(N_("Panel display settings")))).replace("__T_PANOU_DESCHIDE__", escape(_t(N_("Open on receiver"))))
+	return _sablon(_traducePagina(text), stil, config_pagina, "hds_button_setup")
+
+
+def pagina_panou(stil, config_pagina):
+	css = '<style>#lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}#lista .linie{background:var(--fond);padding:20px;flex-wrap:wrap;min-height:140px}#lista .nume{flex-basis:100%}</style>'
+	return pagina_albastru(stil, config_pagina).replace("</head>", css + "</head>")
 
 
 # Lista butonului ALBASTRU (perechea ecranului Screens/ButtonSetup.HdsListaAlbastra): sus randurile listei, in ordinea
@@ -1354,6 +1400,7 @@ __STIL_PAGINI__
 <body>
 <main>
 <h1>Lista butonului albastru</h1>
+<p><a href="/panou-unelte">__T_PANOU_UNELTE__</a> · <a href="/settings?id=usage">__T_PANOU_SETARI__</a></p>
 <p class="sub">Ce apare când apeși butonul albastru, cât te uiți la televizor, și în ce ordine. Fiecare schimbare se salvează pe loc.</p>
 <p class="mesaj" id="incarcare">Se citește lista...</p>
 <div id="continut" class="ascuns">
@@ -1390,6 +1437,8 @@ function arata(d){
   var l = $("lista"); l.textContent = "";
   d.lista.forEach(function(id){
     var r = linie(dupaId[id] || {nume: "Indisponibil acum", grupa: ""});
+	var b = document.createElement("button"); b.type = "button"; b.textContent = "__T_PANOU_DESCHIDE__";
+	b.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("id", id); cerere("/api/panou-unelte-deschide", "POST", q).then(function(d){ mesaj(d.message, !d.result); }).catch(nimicNuRaspunde); }); r.appendChild(b);
     r.appendChild(buton("Sus", "sus", id)); r.appendChild(buton("Jos", "jos", id)); r.appendChild(buton("Scoate", "comuta", id));
     l.appendChild(r);
   });
@@ -1407,12 +1456,12 @@ function filtreaza(){
 }
 function schimba(actiune, id){
   var q = new URLSearchParams(); q.set("actiune", actiune); q.set("id", id || "");
-  cerere("/api/lista-albastra-schimba", "POST", q).then(function(d){
+  cerere("/api/list-blue-change", "POST", q).then(function(d){
     mesaj(d.message, !d.result); if(d.catalog){ arata(d); }
   }).catch(nimicNuRaspunde);
 }
 function citeste(){
-  return cerere("/api/lista-albastra").then(function(d){
+  return cerere("/api/list-blue").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi lista."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);

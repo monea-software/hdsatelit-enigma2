@@ -1,7 +1,9 @@
 Removed from the 2011 source tree (licenses that do not allow our use)
 ======================================================================
 
-Plugins licensed under CC BY-NC-SA 3.0 (non-commercial):
+Original plugins licensed under CC BY-NC-SA 3.0, or alternatively for
+Dreambox hardware licensed by Dream Property. That alternative does not
+grant permission for other receiver models:
   lib/python/Plugins/Extensions/CutListEditor
   lib/python/Plugins/Extensions/DVDBurn
   lib/python/Plugins/Extensions/DVDPlayer
@@ -37,9 +39,17 @@ Removed as unused or tied to Dreambox hardware:
   lib/python/Screens/TutorialWizard.py     (registration was disabled)
   lib/python/Plugins/SystemPlugins/OldSoftwareUpdate     (was not built)
   lib/python/Plugins/SystemPlugins/FrontprocessorUpgrade (Dreambox front processor tool)
+  lib/python/Plugins/SystemPlugins/NFIFlash              (Dreambox recovery images)
   lib/python/Plugins/Extensions/TuxboxPlugins            (native Tuxbox .so plugins)
   lib/python/Plugins/Extensions/Modem                    (dial-up modem through pppd: the receivers have no
                                                          modem; removed in 0.2.6)
 
 Functions provided by these plugins will be written again for HDSatelit
 Image, without copying the removed code.
+
+Satfinder compatibility adapter (29.11.2026)
+  The current Plugins/SystemPlugins/Satfinder/plugin.py is a new HDSatelit
+  implementation under GPL-2.0-only. It uses the image's ScanSetup and
+  HdsGasireSemnal tuner ownership API. It is not the removed original
+  plugin. The previously added adapter had an unverified GPL provenance
+  claim and has been replaced entirely, rather than relicensed.

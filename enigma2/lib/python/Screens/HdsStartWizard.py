@@ -902,6 +902,8 @@ class HdsStartWizard(Screen, ConfigListScreen):
         return self.tr("box_info", about.getReceiverName(), about.getChipset(), video)
 
     def tr(self, key, *args):
+        if key == "page1_help_desc" and not self.are4K():
+            return _("The list shows the resolutions supported by both the receiver and the TV. Choose a 50 Hz mode for European channels. A new resolution is kept only after confirmation; without an answer, the previous resolution returns after 20 seconds.")
         if key in TEXTE_PORNIRE_SIMPLA:
             return _(TEXTE_PORNIRE_SIMPLA[key])
         lang = getattr(self, "selected_lang", "ro_RO")

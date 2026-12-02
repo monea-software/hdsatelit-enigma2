@@ -1,0 +1,19 @@
+#!/bin/sh
+# Networking is S10; the GUI starts only after the runlevel scripts return.
+case "${1:-}" in
+    start)
+        /usr/bin/python3 /usr/libexec/hds-ceas-pornire.py </dev/null >/run/hds-ceas-pornire.log 2>&1 &
+        ;;
+    stop)
+        if [ -r /run/hds-ceas-pornire.pid ]; then
+            read -r pid </run/hds-ceas-pornire.pid
+            case "$pid" in
+                ''|*[!0-9]*) exit 0 ;;
+            esac
+            if [ -r "/proc/$pid/cmdline" ] && tr '\000' '\n' <"/proc/$pid/cmdline" | grep -Fxq /usr/libexec/hds-ceas-pornire.py; then
+                kill -TERM "$pid" 2>/dev/null || :
+            fi
+        fi
+        ;;
+    *) exit 1 ;;
+esac

@@ -160,6 +160,15 @@ def intreabaToate(termen=10, deschide=None, acum=None, registre=None):
 			nou["proba"] = deProba(l)
 			dupa_adresa[l["adresa"]] = nou
 			rez["liste"].append(nou)
+	return cuListeLocale(rez) if registre is None and deschide is None else rez
+
+
+def cuListeLocale(raspuns):
+	"""Inlocuieste intrarea italiana retrasa cu lista verificata inclusa in imagine."""
+	from Components import HdsDvbIItalia as I
+	rez = dict(raspuns or {})
+	rez["liste"] = [l for l in rez.get("liste", []) if l.get("adresa") not in (I.VECHIE, I.ADRESA)]
+	rez["liste"].append(I.intrare())
 	return rez
 
 

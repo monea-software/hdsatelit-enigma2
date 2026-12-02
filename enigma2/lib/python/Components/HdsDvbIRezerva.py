@@ -101,6 +101,8 @@ def N_(text):
 
 T_PE_INTERNET = N_("Satelitul nu se recepționează: %s merge acum de pe internet.")
 T_INAPOI = N_("Satelitul se recepționează din nou: %s merge iar de pe satelit.")
+T_REFUZ = N_("Accesul la canal a fost refuzat")
+T_REFUZ_TEXT = N_("%s: serverul a refuzat accesul (HTTP %d). Codul nu spune singur cauza: poate fi contul, adresa sau o restricție a sursei. Receptorul oprește încercările repetate; poți alege din nou canalul după schimbarea accesului.")
 T_OPRIT = N_("Canalul e oprit pentru țara ta")
 T_OPRIT_TEXT = N_("%s nu se poate vedea de pe internet de aici: televiziunea a răspuns cu codul %d (acces oprit). Îl poți vedea cu VPN-ul receptorului pornit, cu o adresă din %s. După pornirea VPN-ului, canalul se încearcă din nou singur.")
 T_OPRIT_REZERVA = N_("Satelitul nu se recepționează, iar %s nu se poate vedea de pe internet de aici: televiziunea a răspuns cu codul %d (acces oprit). Îl poți vedea cu VPN-ul receptorului pornit, cu o adresă din %s.")
@@ -1136,6 +1138,13 @@ class Paznic(object):
 	def _mesajOprit(self, acum, url, nume, cod, rezerva=False):
 		if not self._poateMesaj(acum, url):
 			return
+		if int(cod or 403) in (401, 403):
+			self._noteaza("acces DVB-I refuzat: HTTP %d" % int(cod or 403))
+			text = _t(T_REFUZ_TEXT) % (nume, int(cod or 403))
+			if self.m.vpnNumaiNavigator():
+				text += " " + _t(T_VPN_NAVIGATOR)
+			self.m.mesajOprit(_t(T_REFUZ), text, True, lambda *r: self._dupaMesaj(url, *r))
+			return
 		tara = self.m.taraCanalului(url)
 		text = (_t(T_OPRIT_REZERVA) if rezerva else _t(T_OPRIT_TEXT)) % (nume, int(cod or 403), tara)
 		if self.m.vpnNumaiNavigator():
@@ -1311,3 +1320,19 @@ def alesDeOm(ref):
 	p = _PAZNIC[0]
 	if p is not None:
 		p.alesDeOm(ref)
+
+
+def arataRefuzAcces(ref):
+	"""Aceeasi fereastra pentru refuzul deja masurat al canalului DVB-I, o data pe canal."""
+	p = _PAZNIC[0]
+	if p is None or ref is None:
+		return False
+	text = ref.toString() if hasattr(ref, "toString") else str(ref)
+	c = p.m.canalDvbI(text)
+	if c is None:
+		return False
+	stare, cod, _ora = p.m.stareUrl(c["url"])
+	if stare != "oprit_tara" or cod not in (401, 403, 451):
+		return False
+	p._mesajOprit(p.m.acum(), c["url"], c["nume"], cod)
+	return True

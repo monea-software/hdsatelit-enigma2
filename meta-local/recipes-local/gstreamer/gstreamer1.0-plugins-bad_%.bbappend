@@ -14,3 +14,38 @@ PACKAGECONFIG:append = " faad"
 do_install:append() {
 	[ -f ${D}${libdir}/gstreamer-1.0/libgstfaad.so ] || bbfatal "gstreamer1.0-plugins-bad: pluginul faad nu s-a construit (PACKAGECONFIG faad)"
 }
+
+PR:append = ".hds2"
+FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+
+# Timpii DASH sunt deja in ceasul prezentarii; inceputul listei nu se aduna iar.
+SRC_URI:append = " file://0006-dash-bad-seek-relative-to-segment.patch"
+
+# The legacy player adds Period start to fragment times itself.
+SRC_URI:append = " file://0007-dash-period-relative-output.patch"
+
+# The common source can already carry this correction, with its regression.
+# Keep that patch once, and verify its exact content before omitting our copy.
+HDS_DASH_BASE_SEEK_SHA256 = "a63a71be4f78381fc0e72143ce1124d4187d0098ca4f6432c77aaf659a0245e5"
+python __anonymous() {
+    import hashlib
+    base_name = '0010-dash-fix-sliding-window-seek.patch'
+    own_name = '0006-dash-bad-seek-relative-to-segment.patch'
+    sources = (d.getVar('SRC_URI') or '').split()
+    name = lambda source: source.split(';', 1)[0].rsplit('/', 1)[-1]
+    base = [source for source in sources if name(source) == base_name]
+    if not base:
+        d.setVar('HDS_DASH_SEEK_PATCH_PROVIDER', own_name)
+        return
+    if len(base) != 1 or d.getVar('PV') != '1.28.8':
+        bb.fatal('DASH: review the common patch chain for this source version')
+    path = bb.utils.which(d.getVar('FILESPATH'), base_name)
+    if not path:
+        bb.fatal('DASH: common seek patch is listed but missing')
+    with open(path, 'rb') as stream:
+        actual = hashlib.sha256(stream.read()).hexdigest()
+    if actual != d.getVar('HDS_DASH_BASE_SEEK_SHA256'):
+        bb.fatal('DASH: common seek patch changed; review before replacing the local correction')
+    d.setVar('SRC_URI', ' '.join(source for source in sources if name(source) != own_name))
+    d.setVar('HDS_DASH_SEEK_PATCH_PROVIDER', base_name)
+}

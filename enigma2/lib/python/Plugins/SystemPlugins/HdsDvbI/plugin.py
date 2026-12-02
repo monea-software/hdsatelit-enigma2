@@ -105,6 +105,7 @@ _FARA_LISTE = [False]
 # DVJ (15.11.2026): textul erorii ultimei descarcari nereusite (_fetch nu mai scrie el in jurnal: listele care nu
 # raspund le noteaza Components/HdsDvbISurse, un rand la prima cadere si cel mult unul pe zi, cu pauza crescatoare)
 _ULTIMA_EROARE_FETCH = [None]
+_ULTIMO_COD_FETCH = [None]
 
 
 def N_(text):
@@ -133,18 +134,28 @@ def _mesaj_ceas(eroare):
 def _fetch(url):
     """Descarca URL-ul listei DVB-I. -> bytes sau None la eroare (textul ei in _ULTIMA_EROARE_FETCH)."""
     _ULTIMA_EROARE_FETCH[0] = None
+    _ULTIMO_COD_FETCH[0] = None
+    from Components import HdsDvbIItalia as Italia
+    if url in (Italia.ADRESA, Italia.VECHIE):
+        return Italia.listaXml()
     try:
         req = Request(url, headers={
             'User-Agent': USER_AGENT,
             'Accept': 'application/xml, text/xml, */*',
         })
         r = urlopen(req, timeout=TIMP_FETCH)
-        date = r.read(MAX_LISTA + 1)
+        try:
+            date = r.read(MAX_LISTA + 1)
+        finally:
+            r.close()
         if len(date) > MAX_LISTA:
             _ULTIMA_EROARE_FETCH[0] = 'lista prea mare'
             return None
         return date
     except (HTTPError, URLError, Exception) as e:
+        if isinstance(e, HTTPError):
+            _ULTIMO_COD_FETCH[0] = e.code
+            e.close()
         _ULTIMA_EROARE_FETCH[0] = str(e) or e.__class__.__name__
         ceas = _mesaj_ceas(e)
         if ceas:
@@ -240,7 +251,7 @@ def _areDoctypeSuspect(xml_bytes):
     return b'<!doctype' in prefix or b'<!entity' in prefix
 
 
-def _parseaza_servicii(xml_bytes, url_baza=''):
+def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None):
     """Parseaza XML DVB-I -> lista de (id_stabil, nume, url_flux, tip) unde tip: 'tv'/'radio'."""
     servicii = []
     if _areDoctypeSuspect(xml_bytes):
@@ -311,6 +322,14 @@ def _parseaza_servicii(xml_bytes, url_baza=''):
         id_folosite.add(id_serviciu)
 
         servicii.append((id_serviciu, nume, url_flux, tip))
+        if aplicatii is not None:
+            try:
+                from Components.HdsDvbIHbbtv import din_element
+                linked = din_element(el_svc, el_inst, url_baza)
+                if linked:
+                    aplicatii.setdefault(url_flux, linked)
+            except ImportError:
+                pass
 
     return servicii
 
@@ -616,6 +635,8 @@ class HdsDvbIManager(object):
                     R.salveaza(nou)
                     registru = nou
             self._registru_raspuns = bool((registru or {}).get('liste'))
+        if R is not None:
+            registru = R.cuListeLocale(registru)
         # DVI2: listele de proba ale registrelor (nu dau trecerea singura pe internet)
         self._proba = set(l.get('adresa') for l in (registru or {}).get('liste', []) if l.get('proba'))
         # TODO 1883: tara fiecarei adrese, pentru marcajele grupelor din buchet ({} cu toate_tarile oprit)
@@ -656,6 +677,7 @@ class HdsDvbIManager(object):
         regiune = config.get('regiune', '')
         tara_aleasa = (config.get('tara') or '').upper()
         tv_all, radio_all = [], []
+        aplicatii = {}
         urluri_puse = {}
         id_folosite = set()
         # EPG2: clipurile si imaginile de proba (nu sunt canale), numarate o data pe adresa
@@ -679,7 +701,10 @@ class HdsDvbIManager(object):
                 info['pauza_pana'] = int(sarite[url])
                 info['eroare'] = SU.eroare(url)
                 continue
+            _ULTIMO_COD_FETCH[0] = None
             date = _fetch(url)
+            if _ULTIMO_COD_FETCH[0] is not None:
+                info['cod'] = _ULTIMO_COD_FETCH[0]
             rezultate.append((url, bool(date), _ULTIMA_EROARE_FETCH[0]))
             if not date:
                 info['eroare'] = _ULTIMA_EROARE_FETCH[0] or ''
@@ -689,7 +714,7 @@ class HdsDvbIManager(object):
             descarcate += 1
             info['ok'] = True
             info['nume'] = _numeLista(date)
-            servicii = _parseaza_servicii(date, url)
+            servicii = _parseaza_servicii(date, url, aplicatii)
             lcn = {}
             if L is not None:
                 try:
@@ -752,7 +777,7 @@ class HdsDvbIManager(object):
 
         self._ultim = {'tv': tv_all, 'radio': radio_all, 'urluri_puse': urluri_puse, 'url_uri': url_uri,
                        'liste_info': liste_info, 'legaturi': legaturi_brute, 'grupe': dict(self._grupe),
-                       'scoase': scoase}
+                       'scoase': scoase, 'hbbtv': aplicatii}
         self._scrieBuchetele(self._ultim)
 
     def _scrieBuchetele(self, u, numai_buchetele=False):
@@ -790,7 +815,7 @@ class HdsDvbIManager(object):
             _adauga_in_bouquets_master(master, cale, nume)
 
         _scrieStare(u['liste_info'], (u['tv'], u['radio'], urluri_puse), u['legaturi'], ascunse=ascunse,
-            in_plus={'scoase': dict(u.get('scoase') or {})})
+            in_plus={'scoase': dict(u.get('scoase') or {}), 'hbbtv': dict(u.get('hbbtv') or {})})
         self._ascunse = set(ascunse)
         print(_textBuchet(len(tv_all), len(radio_all), u.get('scoase') or {}, ascunse))
 
@@ -1125,6 +1150,8 @@ def _scrieStare(liste_info, canale, legaturi_brute, pastreaza_canalele=False, in
     if pastreaza_canalele and isinstance(vechi.get('scoase'), dict):
         # EPG2: cand toate listele cad, canalele raman, deci si ce s-a scos din ele
         stare['scoase'] = dict(vechi['scoase'])
+    if pastreaza_canalele and isinstance(vechi.get('hbbtv'), dict):
+        stare['hbbtv'] = dict(vechi['hbbtv'])
     stare.update(in_plus or {})
     if canale is not None:
         tv_all, radio_all, urluri_puse = canale
@@ -1322,6 +1349,11 @@ def sessionstart(reason, session=None, **kwargs):
     pentru canalele oprite pe tara (Components/HdsDvbIRezerva.py; bataia ei pe firul enigma2)."""
     if reason != 0 or session is None:
         return
+    try:
+        from Components import HdsSoftwareVideo
+        HdsSoftwareVideo.watch(session)
+    except Exception as error:
+        print('[HdsCodecs] external player bridge: %s' % type(error).__name__)
     try:
         from Components import HdsDvbIRezerva
         HdsDvbIRezerva.porneste(session)

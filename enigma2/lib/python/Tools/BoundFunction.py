@@ -6,6 +6,10 @@ class boundFunction:
 	def __call__(self, *args, **kwargs):
 		newkwargs = self.kwargs
 		newkwargs.update(kwargs)
-		return self.fnc(*self.args + args, **newkwargs)
+		try:
+			from Components.HdsApelLent import cheama
+		except ImportError:
+			return self.fnc(*self.args + args, **newkwargs)
+		return cheama(self.fnc, *self.args + args, **newkwargs)
 		
 	

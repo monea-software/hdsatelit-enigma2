@@ -1,0 +1,129 @@
+From: HD Satelit <contact@hdsatelit.com>
+Subject: [PATCH] Resolve HLS references without dropping authority and reject live seek
+
+Own URI resolution for variants, including relative dot segments, explicit ports,
+query-only references and scheme-relative hosts. Keep rendition masters handled
+by 0006. Do not report or dispatch seek when the backend has no positive duration.
+
+Upstream-Status: Inappropriate [image integration]
+
+diff --git a/src/serviceapp/hdshlsuri.h b/src/serviceapp/hdshlsuri.h
+new file mode 100644
+index 0000000..c6cf56c
+--- /dev/null
++++ b/src/serviceapp/hdshlsuri.h
+@@ -0,0 +1,58 @@
++#ifndef HDS_HLS_URI_H
++#define HDS_HLS_URI_H
++#include <string>
++#include <vector>
++
++namespace hdshls {
++// URI references keep the complete authority, including explicit port and IPv6.
++inline std::string resolve(const std::string &base, const std::string &reference)
++{
++    const size_t scheme = base.find("://");
++    if (scheme == std::string::npos || (base.substr(0, scheme) != "http" && base.substr(0, scheme) != "https"))
++        return std::string();
++    const size_t authorityEnd = base.find_first_of("/?#", scheme + 3);
++    const std::string authority = base.substr(0, authorityEnd);
++    const size_t baseSuffix = base.find_first_of("?#");
++    std::string path = authorityEnd == std::string::npos || base[authorityEnd] != '/'
++        ? "/" : base.substr(authorityEnd, baseSuffix == std::string::npos ? std::string::npos : baseSuffix - authorityEnd);
++    if (reference.empty())
++        return base.substr(0, base.find('#'));
++    if (reference[0] == '#')
++        return base.substr(0, base.find('#')) + reference;
++    if (reference[0] == '?')
++        return authority + path + reference;
++    if (reference.compare(0, 2, "//") == 0)
++        return base.substr(0, scheme) + ":" + reference;
++    const size_t colon = reference.find(':');
++    if (colon != std::string::npos && colon < reference.find_first_of("/?#"))
++        return reference.compare(0, 7, "http://") == 0 || reference.compare(0, 8, "https://") == 0
++            ? reference : std::string();
++    const size_t suffixAt = reference.find_first_of("?#");
++    const std::string suffix = suffixAt == std::string::npos ? "" : reference.substr(suffixAt);
++    const std::string relative = reference.substr(0, suffixAt);
++    path = relative[0] == '/' ? relative : path.substr(0, path.rfind('/') + 1) + relative;
++    std::vector<std::string> parts;
++    size_t offset = 1;
++    while (offset <= path.size())
++    {
++        const size_t end = path.find('/', offset);
++        const std::string part = path.substr(offset, end == std::string::npos ? end : end - offset);
++        if (part == "..")
++        {
++            if (!parts.empty()) parts.pop_back();
++        }
++        else if (part != ".")
++            parts.push_back(part);
++        if (end == std::string::npos)
++        {
++            if (part == "." || part == "..") parts.push_back("");
++            break;
++        }
++        offset = end + 1;
++    }
++    path.clear();
++    for (const std::string &part : parts) { path += '/'; path += part; }
++    return authority + (path.empty() ? "/" : path) + suffix;
++}
++}
++#endif
+diff --git a/src/serviceapp/m3u8.cpp b/src/serviceapp/m3u8.cpp
+index bfa4339..e750354 100644
+--- a/src/serviceapp/m3u8.cpp
++++ b/src/serviceapp/m3u8.cpp
+@@ -1,4 +1,5 @@
+ #include "m3u8.h"
++#include "hdshlsuri.h"
+ #include <cstring>
+ #include <set>
+ 
+@@ -341,16 +342,11 @@ int M3U8VariantsExplorer::getVariantsFromMasterUrl(const std::string& url, Heade
+                 }
+ 
+                 fprintf(stderr, "[%s] - continue parsing m3u8 stream info\n", __func__);
+-                if (!strncmp(lineBuffer, "http", 4))
++                m3u8StreamInfo.url = hdshls::resolve(url, lineBuffer);
++                if (m3u8StreamInfo.url.empty())
+                 {
+-                    m3u8StreamInfo.url = lineBuffer;
+-                }
+-                else
+-                {
+-                    if (strlen(lineBuffer) > 0 && lineBuffer[0] == '/')
+-                        m3u8StreamInfo.url = purl.proto().append("://").append(purl.host()).append(lineBuffer);
+-                    else
+-                        m3u8StreamInfo.url = url.substr(0, url.rfind('/') + 1) + lineBuffer;
++                    m3u8StreamInfoParsing = false;
++                    continue;
+                 }
+                 m3u8StreamInfo.headers = headers;
+                 streams.push_back(m3u8StreamInfo);
+diff --git a/src/serviceapp/serviceapp.cpp b/src/serviceapp/serviceapp.cpp
+index 6207ddc..77885d7 100644
+--- a/src/serviceapp/serviceapp.cpp
++++ b/src/serviceapp/serviceapp.cpp
+@@ -823,6 +823,8 @@ RESULT eServiceApp::getLength(pts_t& pts)
+ RESULT eServiceApp::seekTo(pts_t to)
+ {
+ 	eDebug("eServiceApp::seekTo - position = %lld", to);
++	if (!isCurrentlySeekable())
++		return -1;
+ 	pts_t length;
+ 	if (to < 0)
+ 	{
+@@ -881,8 +883,9 @@ RESULT eServiceApp::setTrickmode(int trick)
+ RESULT eServiceApp::isCurrentlySeekable()
+ {
+ 	eDebug("eServiceApp::isCurrentlySeekable");
+-	/* just assume that seeking and fast/slow winding are possible */
+-	return 3;
++	// A live or not-yet-known duration is not evidence of a seekable VOD.
++	int length = 0;
++	return player->getLength(length) == 0 && length > 0 ? 3 : 0;
+ }
+ 
+ 

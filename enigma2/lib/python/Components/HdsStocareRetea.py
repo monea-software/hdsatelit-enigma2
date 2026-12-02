@@ -4,7 +4,7 @@
 #
 # HdsStocareRetea.py: locurile din reteaua de acasa (filme, muzica si inregistrari de pe un calculator cu Windows, un
 # NAS, un server FTP, WebDAV sau DLNA). O singura logica pentru ecranele de pe televizor (Screens/HdsLocuriRetea.py),
-# pentru pagina web /locuri-retea (Plugins/Extensions/HdsWebControl/locuri_retea_web.py), pentru playerul de filme si
+# pentru pagina web /locations-network (Plugins/Extensions/HdsWebControl/locuri_retea_web.py), pentru playerul de filme si
 # pentru locul inregistrarilor (Components/HdsLocInregistrari.py).
 #
 # FELURILE si cum ajung la om:
@@ -343,9 +343,11 @@ class Locuri(object):
 		return [dict(l) for l in locuri]
 
 	def scrie(self, locuri, accepta=None):
+		global _revizieLocuri
 		text = json.dumps({"v": 1, "locuri": locuri}, ensure_ascii=False, sort_keys=True, indent=1)
 		_scrieAtomic(self.cale, text.encode("utf-8"), 0o600, accepta=accepta)
 		self._memorie = None
+		_revizieLocuri += 1
 
 	def dupaId(self, ident):
 		for l in self.lista():
@@ -1191,13 +1193,13 @@ def _anunta(text):
 		_jurnal(text)
 
 
-def reiaMontarile(montari=None):
+def reiaMontarile(montari=None, lista=None):
 	"""Dupa o repornire a interfetei (nu a receptorului) montarile raman in nucleu, dar starea din memorie nu: locurile
 	montate se pun din nou in Player media, cu starea si paza lor. Numai text (/proc/mounts), fara atingerea serverului.
 	-> cate locuri montate."""
 	montari = _montari() if montari is None else montari
 	n = 0
-	for l in locuri().lista():
+	for l in (locuri().lista() if lista is None else lista):
 		if l["fel"] not in FELURI_MONTATE:
 			continue
 		montat, punct = esteMontat(l, montari)
@@ -1216,12 +1218,55 @@ def laPornire():
 	"""Chemat o data la pornirea enigma2: locurile montate inainte (repornirea interfetei) se iau din nou in seama;
 	locurile cu "Montat si dupa repornire" se monteaza in fundal, dupa INTARZIERE_PORNIRE_S, pe rand. Nimic altceva nu
 	se monteaza si nu se cauta singur."""
+	if _pornireRetea["oprit"] or _pornireRetea["citire"]:
+		return
 	try:
-		reiaMontarile()
+		from twisted.internet import reactor
+	except ImportError:
+		return _publicaPornirea(locuri().lista(), _montari())
+	_pornireRetea["citire"] = True
+	revizie = _revizieLocuri
+	cale = locuri().cale
+
+	def lucru():
+		lista = montari = None
+		try:
+			# Cititor separat: nu inlocuieste memoria listei editate de utilizator.
+			lista, montari = Locuri(cale).lista(), _montari()
+		except Exception as e:
+			_jurnal("citirea locurilor la pornire: %s" % type(e).__name__)
+		reactor.callFromThread(gata, lista, montari)
+
+	def gata(lista, montari):
+		_pornireRetea["citire"] = False
+		if _pornireRetea["oprit"]:
+			return
+		if revizie != _revizieLocuri:
+			return laPornire()
+		if lista is not None:
+			_publicaPornirea(lista, montari)
+
+	try:
+		if not _pornireRetea["legat"]:
+			reactor.addSystemEventTrigger("before", "shutdown", _oprestePornirea)
+			_pornireRetea["legat"] = True
+		reactor.callInThread(lucru)
+	except Exception as e:
+		_pornireRetea["citire"] = False
+		_jurnal("locurile la pornire pe fir: %s" % type(e).__name__)
+
+
+def _oprestePornirea():
+	_pornireRetea["oprit"] = True
+
+
+def _publicaPornirea(lista, montari):
+	try:
+		reiaMontarile(montari, lista)
 	except Exception as e:
 		_jurnal("montarile de dinainte: %s" % e)
 	try:
-		lista = [l for l in locuri().lista() if l.get("pornire") and l["fel"] in FELURI_MONTATE]
+		lista = [l for l in lista if l.get("pornire") and l["fel"] in FELURI_MONTATE]
 	except Exception:
 		lista = []
 	if not lista:
@@ -1241,6 +1286,8 @@ def laPornire():
 
 
 _PORNIRE = [None]
+_revizieLocuri = 0
+_pornireRetea = {"citire": False, "oprit": False, "legat": False}
 
 
 # ------------------------------------------------------------------ cautarea in casa (pe un fir, la cerere)

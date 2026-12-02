@@ -95,7 +95,7 @@ CAMPURI_PAROLA = ("ConfigPassword", "ConfigPIN")
 
 # Curatarea secretelor din textele care PLEACA spre echipa (jurnalele, Tools/HdsJurnalInterfata.py; raportul de
 # setari si tot textul brokerului, Components/HdsAsistentaBroker.mascheaza; recunoasterea randurilor secrete din
-# /setari). Nu schimba ecranul omului. Numai iesirea spre echipa pierde valorile private.
+# /settings). Nu schimba ecranul omului. Numai iesirea spre echipa pierde valorile private.
 # Cheile interne si etichetele secretelor, cu sau fara diacritice.
 # Cuvintele din textul ghidului (0.7.5 ASM, TODO 15.11 03:14 (filtrul secretelor): descrierea emisiunii iesea acoperita
 # in captura pentru echipa): key nu e secret in cuvintele englezesti care se termina asa (Monkey, Turkey, Hockey, Donkey,
@@ -719,8 +719,15 @@ def _textRand(e, adancime=0):
 			for nume in _ATRIBUTE_TEXT:
 				v = getattr(x, nume, None)
 				if isinstance(v, str) and v.strip():
-					culege(v, ad + 1)
+					# Atributul este o eticheta, chiar daca are numai litere mici.
+					text = v.strip()
+					if len(text) <= 200 and text not in parti:
+						parti.append(text)
 					break
+			if hasattr(x, "versiune_instalata") and len(parti) < 3:
+				nume = getattr(x, "nume", "")
+				if isinstance(nume, str) and nume and nume not in parti:
+					parti.append(nume[:200])
 	culege(e, adancime)
 	return " | ".join(parti)
 
@@ -872,6 +879,8 @@ def textEcran(ecrane, mod_ascii=False, ssh_deschis=False):
 	parti = ["Ecrane: " + " > ".join(cap),
 		"Sus: %s (%s)" % (type(sus).__name__, _modul(sus)),
 		"Tastatura: " + ("câmp de text deschis (scrii cu op text)" if mod_ascii else "telecomanda")]
+	if "MessageBox" in _clase(sus):
+		parti.append("Warning: keys go to the message above the application; OK or EXIT closes this message first.")
 	parti.extend(_randuriDedesubt(ecrane))
 	texte, taste, liste = [], [], []
 	try:
@@ -1169,6 +1178,21 @@ class PeFir(object):
 			return len(self._coada)
 
 
+def refuzTastaAsistenta(ecrane, cod):
+	"""Tastele de inchidere ale paginii asistentei raman numai la utilizator."""
+	if not ecrane:
+		return ""
+	clase = _clase(ecrane[-1])
+	if not any(n in clase for n in ("HdsAsistenta", "HdsAsistentaConcluzii", "HdsAsistentaTermeni", "HdsAsistentaAlege")):
+		return ""
+	# ROSU, EXIT/ESC si oprirea receptorului; numele Linux si aliasurile au aceleasi coduri.
+	inchide = cod in (398, 174, 1, 116, 142)
+	# Aceste pagini se inchid si cu OK/ENTER sau VERDE.
+	if any(n in clase for n in ("HdsAsistentaConcluzii", "HdsAsistentaTermeni", "HdsAsistentaAlege")):
+		inchide = inchide or cod in (352, 28, 399)
+	return "Tasta refuzata: ecranul Asistenta este sus; tasta ar inchide ecranul sau ar opri asistenta. Numai utilizatorul poate iesi de aici." if inchide else ""
+
+
 class SirTaste(object):
 	"""Tastele unei cereri, apasate pe rand (pas() la fiecare tic de PAUZA_MS, pe firul enigma2), ca de pe telecomanda
 	omului, pe orice ecran (fara ecrane private)."""
@@ -1183,6 +1207,8 @@ class SirTaste(object):
 
 	def pas(self):
 		"""Un tic: True cat mai sunt de facut, False la sfarsit (sau la oprire)."""
+		if self.oprit:
+			return False
 		if self._asteapta > 0:
 			self._asteapta -= 1
 			return True
@@ -1193,6 +1219,10 @@ class SirTaste(object):
 			self._asteapta = max(0, ASTEAPTA_MS // PAUZA_MS - 1)
 			self.trimise.append(ASTEAPTA)
 			return True
+		self.oprit = refuzTastaAsistenta(self.ecrane(), TASTE[nume])
+		if self.oprit:
+			self.taste = []
+			return False
 		self.apasa(TASTE[nume], lung)
 		self.trimise.append(nume + (SUFIX_LUNG if lung else ""))
 		return bool(self.taste)
@@ -1245,7 +1275,11 @@ def elementSetare(radacina, cheie):
 	obj = radacina
 	for parte in cheie.split(".")[1:]:
 		try:
-			if parte.isdigit():
+			if isinstance(obj, dict):
+				# ConfigSubDict pastreaza si chei text; cheia "0" poate fi text sau intreg.
+				indice = int(parte) if parte not in obj and parte.isdigit() else parte
+				obj = obj[indice]
+			elif parte.isdigit():
 				obj = obj[int(parte)]
 			else:
 				obj = getattr(obj, parte)

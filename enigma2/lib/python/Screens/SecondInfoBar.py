@@ -458,7 +458,7 @@ class SecondInfoBar(Screen):
 				return 0
 			if self._descriere:
 				return self._meniuEmisiune(r)
-			if C.epg_moved():
+			if C.epg_moved() or C.optiune_usage("hds_bara_epg_ok_descriere", False):
 				self._descriereArata(r)
 				return None
 			return 0  # cursorul nu s-a mutat: OK inchide bara, ca pana acum
@@ -861,3 +861,11 @@ class SecondInfoBar(Screen):
 
 	def getEvent(self):
 		pass
+
+# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
+try:
+	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
+except ImportError:
+	pass
+else:
+	_hdsLeagaMasuratori(globals(), ['SecondInfoBar.__init__', '_skinAre'])

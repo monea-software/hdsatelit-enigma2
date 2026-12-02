@@ -537,7 +537,17 @@ def pazeste():
 		verificaModul(cale, nume)
 		_filtruCython()
 		try:
-			return creeaza(self, spec)
+			try:
+				return creeaza(self, spec)
+			except ImportError as exc:
+				if not cale or not any("/Plugins/" + c + "/" in str(cale).replace("\\", "/") for c in ("Extensions", "SystemPlugins")) \
+						or ("undefined symbol: swr_" not in str(exc) and "cannot open shared object file:" not in str(exc)):
+					raise
+				from Components.HdsFfmpegCompat import completeaza as completeazaPrivat
+				from Components.HdsBiblioteciMedia import completeaza
+				if not completeazaPrivat(cale, exc) and not completeaza(cale, exc):
+					raise
+				return creeaza(self, spec)
 		except RuntimeWarning as e:
 			alt = altPythonCython(e, cale, nume)
 			if alt is None:

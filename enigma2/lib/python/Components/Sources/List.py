@@ -25,6 +25,11 @@ to generate HTML."""
 		self.indexNames = indexNames or {}
 		self.templateName = templateName
 		self.navigareAutomata = True
+		self.connectedGuiElement = None
+
+	def setConnectedGuiElement(self, element):
+		"""Elementul desenat, cerut de paginatoarele temelor OE-Alliance."""
+		self.connectedGuiElement = element
 
 	def enableAutoNavigation(self, enabled):
 		"""In alte imagini lista desenata isi lasa atunci sagetile ecranului. La noi lista nativa nu se poate dezlega din

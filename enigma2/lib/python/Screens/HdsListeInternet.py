@@ -13,7 +13,7 @@
 #   - ROSU / EXIT: inapoi.
 # Sub lista: satelitii si autorul alesi, apoi lista luminata (autor, sateliti, data). Starea (citirea, instalarea,
 # rezultatul) pe randul de jos. Lucrul il face Components/HdsListeInternet.py, acelasi ca in pagina web
-# /liste-internet. Fereastra: a ecranului HdsListeImplicite din tema HDSatelit (aceleasi nume), altfel skin_rezerva.
+# /lists-internet. Fereastra: a ecranului HdsListeImplicite din tema HDSatelit (aceleasi nume), altfel skin_rezerva.
 
 from Screens.Screen import Screen
 
@@ -190,7 +190,7 @@ class HdsListeInternet(Screen):
 
 	def autorUrmator(self):
 		M = _M()
-		chei = [""] + [a["cheie"] for a in M.AUTORI]
+		chei = [""] + [a["cheie"] for a in M.autori_activi()]
 		i = chei.index(self._autor) if self._autor in chei else 0
 		self._autor = chei[(i + 1) % len(chei)]
 		self._deseneaza(pastreaza=False)
@@ -214,6 +214,26 @@ class HdsListeInternet(Screen):
 			self._stare(_t("Se descarcă și se instalează %s...") % ("%s: %s" % (l["autor_nume"], l["nume"])))
 
 	def actualizareAutomata(self):
+		from Screens.ChoiceBox import ChoiceBox
+		M = _M()
+		self.session.openWithCallback(self._alegereSetari, ChoiceBox, title=_t("Liste de canale"), list=[
+			(_t("Actualizare automată"), "automat"),
+			(_t("Liste SatBase") + ": " + (_t("Da") if M.satbase_pornit() else _t("Nu")), "satbase")])
+
+	def _alegereSetari(self, raspuns):
+		if not raspuns:
+			return
+		M = _M()
+		if raspuns[1] == "satbase":
+			rez = M.seteaza_satbase(not M.satbase_pornit())
+			if rez["result"]:
+				M.porneste_citirea(self._citit, fortat=True)
+			else:
+				self._stare(rez["message"])
+			return
+		self._actualizareAutomata()
+
+	def _actualizareAutomata(self):
 		M = _M()
 		if not M.stare_publica(self._ant)["automat_incarcat"]:
 			self._stare(_t("Se citește opțiunea de actualizare automată..."))

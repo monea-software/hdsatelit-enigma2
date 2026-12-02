@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Ecranul Ghidul TV din internet (Media > Ghidul TV din internet, MENU in ghid): tara omului si sursele ei; OK sau Verde =
 EPG Import instalat daca lipseste, sursele tarii bifate, importul pornit acum si zilnic. Galben = alta tara. Cand tara nu e
-sigura, OK intreaba intai tara (cele aflate primele). Logica: Components/HdsGhidInternet.py; pagina web: /ghid-internet."""
+sigura, OK intreaba intai tara (cele aflate primele). Logica: Components/HdsGhidInternet.py; pagina web: /guide-internet."""
 from Components.ActionMap import ActionMap
 from Components.Label import Label
 from Screens.Screen import Screen
@@ -17,6 +17,7 @@ class HdsGhidInternet(Screen):
 		<widget name="key_red" position="30,574" size="300,46" font="Regular;24" halign="center" valign="center" backgroundColor="#9f1313" />
 		<widget name="key_green" position="350,574" size="360,46" font="Regular;24" halign="center" valign="center" backgroundColor="#1f771f" />
 		<widget name="key_yellow" position="730,574" size="360,46" font="Regular;24" halign="center" valign="center" backgroundColor="#a08500" />
+		<widget name="key_blue" position="1110,574" size="260,46" font="Regular;24" halign="center" valign="center" backgroundColor="#1c4c91" />
 	</screen>
 	"""
 
@@ -28,12 +29,14 @@ class HdsGhidInternet(Screen):
 		self["key_red"] = Label(_("Înapoi"))
 		self["key_green"] = Label(_("Pornește"))
 		self["key_yellow"] = Label(_("Altă țară"))
+		self["key_blue"] = Label(_("Countries"))
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions"], {
 			"cancel": self.close,
 			"red": self.close,
 			"ok": self._porneste,
 			"green": self._porneste,
 			"yellow": self._altaTara,
+			"blue": self._tari,
 		}, -1)
 		G.asculta(self._arata)
 		self.onClose.append(lambda: G.lasa(self._arata))
@@ -46,11 +49,18 @@ class HdsGhidInternet(Screen):
 		except Exception as e:
 			print("[HdsGhidInternet] %r" % (e,))
 			self["text"].setText(_("Eroare pe receptor."))
-		self["key_green"].setText(_("Pornește din nou") if self._stare.get("programat") and self._stare.get("bifate") else _("Pornește"))
+		self["key_green"].setText(_("Download now") if self._stare.get("bifate") else _("Pornește"))
 
 	def _porneste(self):
 		s = self._stare
 		if s.get("in_lucru"):
+			return
+		if s.get("bifate"):
+			text = G.descarcaAcum(self.session)
+			if text:
+				from Screens.MessageBox import MessageBox
+				self.session.open(MessageBox, text, MessageBox.TYPE_INFO, timeout=8)
+			self._arata()
 			return
 		if s.get("tara") and s.get("are_sursa"):
 			self._cu(s["tara"])
@@ -75,3 +85,36 @@ class HdsGhidInternet(Screen):
 			from Screens.MessageBox import MessageBox
 			self.session.open(MessageBox, text, MessageBox.TYPE_INFO, timeout=8)
 		self._arata()
+
+	def _tari(self):
+		if self._stare.get("in_lucru"):
+			return
+		self._alese = set(G.tariAlese(self._stare.get("tara", "")))
+		try:
+			self._multiple = bool(G._config().usage.hds_epg_multiple_countries.value)
+		except (AttributeError, KeyError):
+			self._multiple = False
+		self._alegeTari()
+
+	def _alegeTari(self):
+		from Screens.ChoiceBox import ChoiceBox
+		lista = [(_("Save and start"), "save"), (_("Multiple countries: %s") % (_("Yes") if self._multiple else _("No")), "mode")]
+		lista += [("[%s] %s" % ("x" if t["cod"] in self._alese else " ", t["nume"]), t["cod"])
+			for t in self._stare.get("tari", [])]
+		self.session.openWithCallback(self._tariAlese, ChoiceBox, title=_("TV guide countries"), list=lista)
+
+	def _tariAlese(self, ales):
+		if not ales:
+			return
+		cod = ales[1]
+		if cod == "save":
+			G.seteazaTari(sorted(self._alese), self._multiple)
+			self._cu(self._stare.get("tara") or next(iter(sorted(self._alese)), ""))
+			return
+		if cod == "mode":
+			self._multiple = not self._multiple
+		elif cod in self._alese:
+			self._alese.remove(cod)
+		else:
+			self._alese.add(cod)
+		self._alegeTari()

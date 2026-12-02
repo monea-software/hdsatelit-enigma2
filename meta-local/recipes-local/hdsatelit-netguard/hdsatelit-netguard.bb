@@ -9,7 +9,7 @@ securitate-showiframe/CONCLUZIE-SI-MASURI.md si REPARARE.md."
 LICENSE = "CLOSED"
 # 0.1.1 (24.09.2026, verificarea adversariala din REPARARE.md, defectul D1): ruta ramane pusa la
 # actualizarea pachetului si se pune imediat la instalarea lui pe un receptor pornit
-PV = "0.1.1"
+PV = "0.1.2"
 
 SRC_URI = "file://hds-netguard"
 S = "${UNPACKDIR}"

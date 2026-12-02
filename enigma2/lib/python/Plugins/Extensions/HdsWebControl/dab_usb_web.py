@@ -9,10 +9,10 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba ceva cere, cu cookie,
 # POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/dab-terestru                 {result, instalat, stick, pregatire, cautare, redare, posturi, setari, ajutor}
-#   POST /api/dab-terestru-fa?actiune=pregateste|cauta|opreste|asculta|opreste_radio|favorit|seteaza[&id=][&cheie=&valoare=]
-#   GET  /api/dab-terestru-imagine         imaginea trimisa acum de post (MOT), cand exista
-#   GET  /dab-terestru                     pagina (starea se citeste din nou la 2 secunde)
+#   GET  /api/dab-terrestrial                 {result, instalat, stick, pregatire, cautare, redare, posturi, setari, ajutor}
+#   POST /api/dab-terrestrial-execute?actiune=pregateste|cauta|opreste|asculta|opreste_radio|favorit|seteaza[&id=][&cheie=&valoare=]
+#   GET  /api/dab-terrestrial-image         imaginea trimisa acum de post (MOT), cand exista
+#   GET  /dab-terrestrial                     pagina (starea se citeste din nou la 2 secunde)
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2. O cerere citeste numai memoria motorului si sysfs. Nu se expune nimic din
 # fluxul IQ sau din program catre retea. Numele posturilor vin din aer: ajung in pagina numai prin textContent.
@@ -183,12 +183,12 @@ def rute(baza, resource, D=None, M=None, sesiune=None):
 		def render_GET(self, request):
 			return pagina(request)
 
-	api = {b"dab-terestru": StareResource(), b"dab-terestru-fa": FaResource(), b"dab-terestru-imagine": ImagineResource()}
+	api = {b"dab-terrestrial": StareResource(), b"dab-terrestrial-execute": FaResource(), b"dab-terrestrial-image": ImagineResource()}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /mod-sigur si /accel."""
+	"""Aceeasi poarta ca /safe-mode si /acceleration."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -334,7 +334,7 @@ function arata(id, da){ $(id).classList.toggle("ascuns", !da); }
 function comanda(parametri){
   if(ocupat){ return; }
   ocupat = true;
-  cerere("/api/dab-terestru-fa?" + parametri, "POST").then(function(d){
+  cerere("/api/dab-terrestrial-execute?" + parametri, "POST").then(function(d){
     mesaj(d.message, !d.result); ocupat = false; citeste();
   }).catch(function(){ mesaj(T.nuRaspunde, true); ocupat = false; });
 }
@@ -376,7 +376,7 @@ function arateOptiuni(d){
   });
 }
 function citeste(){
-  return cerere("/api/dab-terestru").then(function(d){
+  return cerere("/api/dab-terrestrial").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || T.neasteptat; return; }
     arata("incarcare", false); arata("continut", true);
     $("stickTitlu").textContent = d.stick.titlu; $("stickRand").textContent = d.stick.rand;
@@ -400,7 +400,7 @@ function citeste(){
       $("redareNume").textContent = d.redare.nume; $("redareText").textContent = d.redare.text; $("redareSemnal").textContent = d.redare.semnal;
       $("opresteRadio").textContent = T.opresteRadio;
       arata("redareImg", d.redare.imagine);
-      if(d.redare.imagine){ $("redareImg").src = adresa("/api/dab-terestru-imagine") + (CFG.jeton ? "&" : "?") + "t=" + Date.now(); }
+      if(d.redare.imagine){ $("redareImg").src = adresa("/api/dab-terrestrial-image") + (CFG.jeton ? "&" : "?") + "t=" + Date.now(); }
     }
     aratePosturi(d); arateOptiuni(d);
     if(d.ajutor && !$("ajutor").textContent){ $("ajutor").textContent = d.ajutor; }

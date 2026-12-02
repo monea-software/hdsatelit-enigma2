@@ -24,6 +24,7 @@ import sys
 import time
 
 from Components.HdsMotorStare import stareMotor, secundeText
+from Components import HdsSemnalDetalii as SignalDetails
 
 # ---------------------------------------------------------------- constante
 # Câmpurile structurii eDVBFrontendParametersSatellite (lib/dvb/frontendparms.h). Numai ele ajung la nucleu.
@@ -52,6 +53,27 @@ MESAJ_SCURT_S = 6
 # acest plafon cel putin VARF_S secunde, cu tunerul care nu prinde transponderul sau l-a pierdut. Cu semnalul prins nu
 # se spune nimic: si calitatea e taiata la 98, iar un prag sub care ar fi rea nu e masurat.
 NIVEL_PLAFON = 98 * 655
+
+# Ideal Es/N0, normal FECFRAME: ETSI EN 302 307-1 V1.4.1, table 13.
+# Selected parameters and measured MODCOD use the same DVB-S2 reference table.
+SNR_REFERINTA = SignalDetails.IDEAL
+
+
+def referinta_db(tp):
+	"""Ideal reference for an explicit DVB-S2 modulation and FEC; never inferred from SNR or Auto."""
+	if not tp or tp.get("system") != 1 or fel_tp(tp) != FEL_SATELIT:
+		return None
+	return SNR_REFERINTA.get(tp.get("modulation"), {}).get(tp.get("fec", tp.get("fec_inner")))
+
+
+def text_referinta(tp):
+	try:
+		from Components.config import config
+		activ = config.usage.hds_semnal_referinta.value
+	except (ImportError, AttributeError, KeyError):
+		activ = False
+	db = referinta_db(tp) if activ else None
+	return _("DVB-S2 reference Es/N0 (selected parameters): %.2f dB.") % db if db is not None else ""
 
 # TRL6 (dnevnik, forum 683 #3576): lista canalelor de pe transponderul prins, citita din PAT si SDT actual (ETSI EN
 # 300 468), fara scanare si fara nicio scriere in lista de canale. Doua filtre de sectiune pe demuxul canalului brut
@@ -1375,6 +1397,12 @@ class Masurare(object):
 		self._t_baza = 0.0
 		self._blocate = 0
 		self._varfuri = []
+		self._signal_history = SignalDetails.History()
+		self._signal_driver = {}
+		self._signal_driver_at = 0
+		self._signal_network = {}
+		self._signal_network_reader = None
+		self._signal_network_attempted = False
 		self._in_driver = None         # (frontend, transponder) trimise ultima dată nucleului
 		self._varf_asteapta = False    # citirile nu intră în vârf până iese nucleul din TUNING (vezi _acordeaza)
 		# canalul oprit de măsurare și rămas fără stăpân după o cedare, cu paza lui (verificarea finală, Mediu A)
@@ -1405,6 +1433,11 @@ class Masurare(object):
 		self._ceas("_ceas_citire", self._pas).start(self._pas_ms if ms is None else ms, True)
 
 	def _opreste_citirea(self):
+		SignalDetails.tone(0, False)
+		if self._signal_network_reader is not None:
+			self._signal_network_reader.stop()
+			self._signal_network_reader = None
+		self._signal_network_attempted = False
 		if self._ceas_citire is not None:
 			self._ceas_citire.stop()
 
@@ -1443,6 +1476,10 @@ class Masurare(object):
 		self._blocate = 0
 		if si_varful:
 			self._varfuri = []
+			self._signal_history.reset()
+			self._signal_driver = {}
+			self._signal_driver_at = 0
+			self._signal_network = {}
 			self._plafon_din = None
 
 	def _seteaza_tp(self, tp, extra):
@@ -2005,6 +2042,9 @@ class Masurare(object):
 		self.calitate = d.get("tuner_signal_quality")
 		self.calitate_db = d.get("tuner_signal_quality_db")
 		self.ber = d.get("tuner_bit_error_rate")
+		if fel_tp(self.tp) == FEL_SATELIT:
+			from Components.HdsRezervaSemnal import store
+			store().sample(("measure", id(self)), self.tp, d, moving=misca or self._varf_asteapta)
 		if self.stare_tuner != "TUNING" or self._motor_sosit:
 			# nucleul a primit evenimentul acordului de acum sau i-a trecut timpul (feEvent, timeout): driverul e pe
 			# transponderul ales, deci și citirile din TUNING ale reacordărilor lui de acum încolo sunt ale lui
@@ -2014,6 +2054,20 @@ class Masurare(object):
 			# în vârf intră numai citirile transponderului ales, cu antena oprită
 			self._varfuri.append((acum, calitate))
 		self._varfuri = [(t, v) for t, v in self._varfuri if acum - t <= VARF_S]
+		self._signal_history.sample(acum, calitate if not self._varf_asteapta and not misca else None)
+		SignalDetails.tone(calitate if self.blocat else 0, self.cine == "ecran")
+		if not self.blocat or misca or self._varf_asteapta:
+			self._signal_driver = {}
+		elif SignalDetails.enabled("hds_semnal_referinta") and acum - self._signal_driver_at >= 1:
+			self._signal_driver_at = acum
+			self._signal_driver = {}
+			try:
+				if self.din_program:
+					self._signal_driver = dict(_nav().getCurrentService().frontendInfo().getTransponderData(False) or {})
+				else:
+					self.tuner.frontend.getTransponderData(self._signal_driver, False)
+			except Exception:
+				pass
 		if misca or self._varf_asteapta:
 			# cat se misca antena sau cat driverul arata inca transponderul de dinainte, nivelul nu e al celui ales
 			self._plafon_din = None
@@ -2059,6 +2113,17 @@ class Masurare(object):
 				elif self.faza in ("fara_semnal", "pierdut") and acum - self._t_baza >= self._interval_reacord():
 					self._reacord_singur()
 					return
+		if self.faza == "prins" and SignalDetails.enabled("hds_semnal_retea") and not self._signal_network_attempted:
+			self._signal_network_attempted = True
+			try:
+				demux = demux_program() if self.din_program else self.tuner.canal.reserveDemux()
+				if isinstance(demux, (tuple, list)):
+					demux = demux[0]
+				if isinstance(demux, int) and demux >= 0:
+					self._signal_network_reader = SignalDetails.NetworkReader(demux, self._signal_network.update,
+						lambda: (self.tsid, self.onid))
+			except Exception as error:
+				print("[HdsSignalNIT] %s" % error)
 		self._notifica()
 		self._porneste_citirea()
 
@@ -2086,6 +2151,8 @@ class Masurare(object):
 			self.tsid_stare = "necitit"
 		else:
 			self.tsid, self.onid, self.tsid_stare = int(tsid), int(onid), "citit"
+			if self._signal_network_reader is not None:
+				self._signal_network.update(SignalDetails.network_info(self._signal_network_reader.sections.values(), self.tsid, self.onid))
 		self._notifica()
 
 	# ---- canalele de pe transponder (TRL6)
@@ -2488,7 +2555,40 @@ class Masurare(object):
 				pierdut = _("Semnalul s-a pierdut. Se încearcă din nou la fiecare %d s.") % self._interval_reacord()
 			lista += [inregistrare, text_atenuator, pierdut, text_varf]
 		lista = [x for x in lista if x]
-		return lista[:DETALII_MAXIM]
+		rez = lista[:DETALII_MAXIM]
+		extra = []
+		referinta_afisata = False
+		if SignalDetails.enabled("hds_semnal_referinta") and self.blocat:
+			threshold = SignalDetails.reference(self._signal_driver)
+			if threshold is not None:
+				measured = self.calitate_db
+				text = _("Ideal Es/N0: %.2f dB") % threshold
+				if isinstance(measured, (int, float)) and 0 < measured < 10000:
+					text = _("Measured SNR: %.2f dB; ") % (measured / 100.0) + text
+					margin = self._rezerva().get("margin_db")
+					if margin is not None:
+						text += "; " + _("Margin above the ideal DVB-S2 threshold: %+.2f dB") % margin
+				extra.append(text)
+				referinta_afisata = True
+		if SignalDetails.enabled("hds_semnal_istoric"):
+			extra.append(_("Last minute: %s; peak: %s%%") %
+				(self._signal_history.graph(time.monotonic()), self._signal_history.peak if self._signal_history.peak is not None else "?"))
+		if SignalDetails.enabled("hds_semnal_retea") and self._signal_network:
+			name = str(self._signal_network.get("name") or self._signal_network.get("network_id"))
+			text = _("NIT: %s") % (name if len(name) <= 32 else name[:31] + "\u2026")
+			if self._signal_network.get("orbital_position") is not None:
+				text += "; " + text_pozitie(self._signal_network["orbital_position"])
+			extra.append(text)
+		if len(extra) > DETALII_MAXIM:
+			extra = [extra[0] + "; " + "; ".join(extra[DETALII_MAXIM:])] + extra[1:DETALII_MAXIM]
+		rezultat = rez[:max(0, DETALII_MAXIM - len(extra))] + extra
+		if self.faza in ("prins", "pierdut") and fel_tp(self.tp) == FEL_SATELIT:
+			rezerva = self._textRezerva(referinta_afisata)
+			if rezultat:
+				rezultat[0] += ". " + rezerva
+			else:
+				rezultat.append(rezerva)
+		return rezultat
 
 	def mod(self):
 		if self.din_program and self.faza in FAZE_CU_CITIRE:
@@ -2520,6 +2620,29 @@ class Masurare(object):
 		if fel_tp(self.tp) == FEL_SATELIT or not isinstance(self.calitate_db, int):
 			return None
 		return round(self.calitate_db / 100.0, 1)
+
+	def _rezerva(self):
+		from Components.HdsRezervaSemnal import store
+		if not self.tp or fel_tp(self.tp) != FEL_SATELIT:
+			return {}
+		info = store().info(self.tp, la_suta(self.calitate), self.calitate_db)
+		threshold = SignalDetails.reference(self._signal_driver) if self.blocat else None
+		info["ideal_db"] = threshold
+		info["margin_db"] = round(info["db"] - threshold, 2) if info.get("db") is not None and threshold is not None else None
+		return info
+
+	def _textRezerva(self, referinta_afisata=False):
+		info = self._rezerva()
+		parts = []
+		if info.get("db") is not None and not referinta_afisata:
+			parts.append(_("Signal quality: %.2f dB") % info["db"])
+		if info.get("margin_db") is not None and not referinta_afisata and SignalDetails.enabled("hds_semnal_referinta"):
+			parts.append(_("Margin above the ideal DVB-S2 threshold: %+.2f dB") % info["margin_db"])
+		if info.get("last_loss_percent") is not None:
+			parts.append(_("Last signal loss followed a reading of %d%%; current margin: %+d percentage points") %
+				(info["last_loss_percent"], info["margin_percent"] or 0))
+		parts.append(_("BER 0 means reception above the threshold, not maximum signal quality."))
+		return ". ".join(parts)
 
 	def _text_retea(self):
 		if self.tsid_stare != "citit":
@@ -2561,10 +2684,11 @@ class Masurare(object):
 		citeste = self.faza in FAZE_CU_CITIRE
 		varf = self._varf()
 		motor = dict(self._motor) if self._motor else {}
+		detalii = self.detalii()
 		return {
 			"faza": self.faza,
 			"verdict": self.verdict(),
-			"detalii": self.detalii(),
+			"detalii": detalii,
 			"eveniment": self._eveniment,
 			"detinator": self.cine,
 			"slot": self.slot,
@@ -2579,13 +2703,18 @@ class Masurare(object):
 			"calitate_bruta": self.calitate if citeste else None,
 			"nivel_la_suta": la_suta(self.nivel_afisat) if citeste else None,
 			"calitate_la_suta": la_suta(self.calitate) if citeste else None,
-			"calitate_db": None,   # nucleul nu are formula pentru tunerul nostru (frontend.cpp, 0x12345678)
+			"calitate_db": self._rezerva().get("db") if citeste else None,
+			"rezerva_semnal": self._rezerva() if citeste else {},
 			# GST7: la terestru si cablu, calitatea in dB cand tunerul o da (sutimi de dB din frontend.cpp); altfel None
 			"calitate_db_tc": self._calitate_db_tc() if citeste else None,
 			"ber": self.ber if citeste else None,
 			"blocat": bool(self.blocat) if citeste else False,
 			"stare_tuner": self.stare_tuner if citeste else "",
 			"varf_calitate_10s": varf,
+			"istoric_60s": self._signal_history.values(time.monotonic()) if SignalDetails.enabled("hds_semnal_istoric") else [],
+			"varf_sesiune": self._signal_history.peak if SignalDetails.enabled("hds_semnal_istoric") else None,
+			"referinta_db": SignalDetails.reference(self._signal_driver) if SignalDetails.enabled("hds_semnal_referinta") else None,
+			"retea_nit": dict(self._signal_network) if SignalDetails.enabled("hds_semnal_retea") else {},
 			# nivelul sta la plafonul driverului si tunerul nu prinde: poate fi prea puternic (sfatul e in detalii)
 			"prea_puternic": self.prea_puternic() if citeste else False,
 			"incercari": self.incercari,

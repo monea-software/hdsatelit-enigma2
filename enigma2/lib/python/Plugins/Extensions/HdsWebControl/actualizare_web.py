@@ -11,14 +11,14 @@
 # apar in pagina. Nu trimite taste catre TV si nu deschide ferestre in sesiunea lui.
 #
 # Rute prin poarta comuna HdsJsonResource; actiunile cer POST si CSRF:
-#   GET /api/actualizare-pachete   pachetele gasite acum si verdictul pazei pentru fiecare
-#   GET /api/actualizare-stare     lucrarea si intrebarea curenta
-#   POST /api/actualizare-verifica id=<pachet din lista>, fara cale primita din browser
-#   POST /api/actualizare-instaleaza   cere ultima confirmare, fara scriere
-#   POST /api/actualizare-raspunde intrebare=<id unic>&da=0|1
-#   POST /api/actualizare-opreste  renunta dupa verificare, inainte de scriere
-#   POST /api/actualizare-repara-tip id=<stick din lista "tipuri">: scrie numai octetul tipului partitiei (USB6)
-#   GET /actualizare               pagina (aceeasi poarta ca /paznic: reteaua locala, apoi browserul asociat)
+#   GET /api/update-packages   pachetele gasite acum si verdictul pazei pentru fiecare
+#   GET /api/update-state     lucrarea si intrebarea curenta
+#   POST /api/update-check id=<pachet din lista>, fara cale primita din browser
+#   POST /api/update-install   cere ultima confirmare, fara scriere
+#   POST /api/update-reply intrebare=<id unic>&da=0|1
+#   POST /api/update-stop  renunta dupa verificare, inainte de scriere
+#   POST /api/update-repair-tip id=<stick din lista "tipuri">: scrie numai octetul tipului partitiei (USB6)
+#   GET /update               pagina (aceeasi poarta ca /watchdog: reteaua locala, apoi browserul asociat)
 #
 # FIRUL: lista mediilor montate se ia pe firul enigma2 (harddiskmanager nu e de atins din alt fir); citirea dosarelor si
 # a zipurilor si amprenta ruleaza pe un fir separat (Components/HdsPazaModel.LucrareFundal, rezultatul cules cu un
@@ -272,7 +272,7 @@ def argumente(request):
 
 
 def raspuns(lista, H, radacina=None):
-	"""Corpul lui GET /api/actualizare-pachete. "versiune" = cea care ruleaza acum (etc/image-version,
+	"""Corpul lui GET /api/update-packages. "versiune" = cea care ruleaza acum (etc/image-version,
 	HdsPazaModel.versiuneAcum), nu imaginea scrisa din reguli, care ramane aceeasi dupa o actualizare prin pachete."""
 	reguli = H.citesteReguli(radacina) or {}
 	acum = getattr(H, "versiuneAcum", None)
@@ -305,7 +305,7 @@ def rute(baza, resource, NOT_DONE_YET, U=None, H=None, sesiune=None, R=None):
 		return _controler[0]
 
 	class PacheteResource(baza):
-		"""GET /api/actualizare-pachete: numai citire, pe un fir separat."""
+		"""GET /api/update-packages: numai citire, pe un fir separat."""
 
 		def render_GET(self, request):
 			try:
@@ -393,7 +393,7 @@ def rute(baza, resource, NOT_DONE_YET, U=None, H=None, sesiune=None, R=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class ReparaTipResource(baza):
-		"""POST /api/actualizare-repara-tip id=<stick>: octetul tipului partitiei, pe un fir separat (USB6)."""
+		"""POST /api/update-repair-tip id=<stick>: octetul tipului partitiei, pe un fir separat (USB6)."""
 		schimbaCeva = True
 
 		def render_POST(self, request):
@@ -424,23 +424,23 @@ def rute(baza, resource, NOT_DONE_YET, U=None, H=None, sesiune=None, R=None):
 			return NOT_DONE_YET
 
 	class PaginaResource(resource.Resource):
-		"""GET /actualizare: pagina „Imagine nouă de pe stick” (actualizarile prin pachete sunt la /actualizari)."""
+		"""GET /update: pagina „Imagine nouă de pe stick” (actualizarile prin pachete sunt la /updates)."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
-	api = {b"actualizare-pachete": PacheteResource(), b"actualizare-stare": StareResource()}
+	api = {b"update-packages": PacheteResource(), b"update-state": StareResource()}
 	for nume in ("verifica", "instaleaza", "raspunde", "opreste"):
 		r = ActiuneResource()
 		r.actiune = nume
-		api[("actualizare-" + nume).encode("ascii")] = r
-	api[b"actualizare-repara-tip"] = ReparaTipResource()
+		api[({'verifica': 'update-check', 'instaleaza': 'update-install', 'raspunde': 'update-reply', 'opreste': 'update-stop'})[nume].encode("ascii")] = r
+	api[b"update-repair-tip"] = ReparaTipResource()
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /paznic."""
+	"""Aceeasi poarta ca /watchdog."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -584,7 +584,7 @@ function buton(parinte, text, functie){
 }
 function comanda(actiune, date){
   if(trimite){ return; } generatie++; trimite = true; blocheaza();
-  cerere("/api/actualizare-" + actiune, date || {}).then(function(d){
+  cerere((({"verifica":"/api/update-check","instaleaza":"/api/update-install","raspunde":"/api/update-reply","opreste":"/api/update-stop"})[actiune] || "/api/update-invalid"), date || {}).then(function(d){
     if(d.faza){ arataStare(d); }
     if(!d.result){ $("mesaj").textContent = d.message || T.eroare; }
   }).catch(function(){ $("mesaj").textContent = T.nuRaspunde; })
@@ -632,7 +632,7 @@ function arataTipuri(lista){
     c.appendChild(cap); c.appendChild(element("p", "motiv", x.text));
     var b = buton(c, x.buton, function(){
       if(trimite){ return; } trimite = true; blocheaza(); $("mesaj").textContent = T.repar;
-      cerere("/api/actualizare-repara-tip", {id: x.id}).then(function(r){
+      cerere("/api/update-repair-tip", {id: x.id}).then(function(r){
         trimite = false; notaTip = r.message || T.eroare; citeste();
       }).catch(function(){ trimite = false; $("mesaj").textContent = T.nuRaspunde; }).then(blocheaza);
     });
@@ -658,7 +658,7 @@ function arata(d){
     c.appendChild(element("p", "detalii", [x.versiune && x.nume.indexOf(x.versiune) === -1 ? x.versiune : "", x.mediu].filter(Boolean).join("  ·  ")));
     if(x.text){ c.appendChild(element("p", "motiv", x.text)); }
     if(x.repara){
-      var rp = document.createElement("a"); rp.href = adresa("/discuri?f=verificare"); rp.textContent = x.repara; rp.style.color = "inherit";
+      var rp = document.createElement("a"); rp.href = adresa("/disks?f=verificare"); rp.textContent = x.repara; rp.style.color = "inherit";
       c.appendChild(rp);
     }
     if(x.id && (x.bun || x.fel === "straina")){
@@ -671,7 +671,7 @@ function arata(d){
 function citeste(){
   var curenta = generatie;
   $("mesaj").textContent = T.citeste; $("cauta").disabled = true;
-  cerere("/api/actualizare-pachete").then(function(d){
+  cerere("/api/update-packages").then(function(d){
     if(trimite || curenta !== generatie){ return; }
     if(!d.result){ $("mesaj").textContent = d.message || T.eroare; return; }
     arata(d);
@@ -681,7 +681,7 @@ function citeste(){
 function citesteStare(){
   if(trimite){ return; }
   var curenta = generatie, citire = ++numarCitire;
-  cerere("/api/actualizare-stare").then(function(d){
+  cerere("/api/update-state").then(function(d){
     if(trimite || curenta !== generatie || citire < ultimaCitire){ return; }
     ultimaCitire = citire;
     if(!d.result){ $("mesaj").textContent = d.message || T.eroare; return; }

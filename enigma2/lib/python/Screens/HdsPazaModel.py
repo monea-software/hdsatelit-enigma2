@@ -7,7 +7,7 @@
 # amprenta receptorului nu se poate citi (Components/HdsPazaModel.py). Garda din enigma2.sh a oprit deja carligul
 # trusei; showiframe (el da imaginea pe HDMI si drumul tastelor telecomenzii) l-a pornit numai daca stie ca nu scrie
 # nimic pe receptor (cu UPD_PATH-ul etichetei pus in /proc/stb/info/upd_path, vezi garda). Cand showiframe nu a pornit,
-# pe un receptor adevarat e posibil ca ecranul sa nu se vada; aceleasi date raman in interfata web (/paza-model), iar
+# pe un receptor adevarat e posibil ca ecranul sa nu se vada; aceleasi date raman in interfata web (/protection-model), iar
 # codul pe afisajul din fata.
 # Cand receptorul porneste normal, ecranul nu apare; acelasi ecran se deschide din Meniu > Informatii despre sistem >
 # Diagnosticul pornirii (HdsDiagnosticPornire), unde OK si EXIT il inchid.
@@ -51,7 +51,7 @@ def _(text):
 	return traduce(text)
 
 
-PAGINA_WEB = "/paza-model"
+PAGINA_WEB = "/protection-model"
 PORT_WEB_IMPLICIT = 80
 # portul pe care asculta interfata web, scris de HdsWebControl la pornire (8080 cand 80 era ocupat)
 CALE_PORT_ACUM = "/var/run/hdswebcontrol.port"
@@ -191,7 +191,7 @@ def adresaIp():
 
 
 def adresaWeb(ip=None, port=None):
-	"""http://<ip>[:port]/paza-model, sau "" cat timp receptorul nu are adresa in retea"""
+	"""http://<ip>[:port]/protection-model, sau "" cat timp receptorul nu are adresa in retea"""
 	ip = adresaIp() if ip is None else ip
 	if not ip:
 		return ""
@@ -247,7 +247,7 @@ def texte(verdict, adresa="", din_meniu=False, limba=None, cale_setari=None, dos
 
 
 def textePornire(verdict, radacina=None):
-	"""PMA6 (GRA, TODO 18.11 05:25): propozitiile pornirii cu nucleul altui loc, aceleasi ca pe pagina web /paza-model
+	"""PMA6 (GRA, TODO 18.11 05:25): propozitiile pornirii cu nucleul altui loc, aceleasi ca pe pagina web /protection-model
 	(Components/HdsDiagnostic.pornireAmestecata si textePornireAmestecata, chemate la fel ca paza_model_web); [] cand
 	pornirea e potrivita sau verificarea nu se aplica. Citeste fisierele pornirii: numai pe firul separat."""
 	from Components import HdsDiagnostic as D

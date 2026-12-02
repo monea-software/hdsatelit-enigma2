@@ -45,6 +45,9 @@ class eDVBCAService: public sigc::trackable
 	ePtr<eSocketNotifier> m_sn;
 	eServiceReferenceDVB m_service;
 	uint8_t m_used_demux[32];
+	std::map<const void*, uint32_t> m_access_uses;
+	uint32_t m_previous_usage = 0;
+	uint32_t usageMask() const;
 	unsigned int m_prev_build_hash;
 
 	int m_sock, m_clilen; 
@@ -72,8 +75,8 @@ class eDVBCAService: public sigc::trackable
 	~eDVBCAService();
 public:
 	static void registerChannelCallback(eDVBResourceManager *res_mgr);
-	static RESULT register_service( const eServiceReferenceDVB &ref, int demux_nums[2], eDVBCAService *&caservice );
-	static RESULT unregister_service( const eServiceReferenceDVB &ref, int demux_nums[2], eTable<ProgramMapSection> *ptr );
+	static RESULT register_service( const eServiceReferenceDVB &ref, int demux_nums[2], eDVBCAService *&caservice, const void *owner = nullptr, uint32_t usage = 1 );
+	static RESULT unregister_service( const eServiceReferenceDVB &ref, int demux_nums[2], eTable<ProgramMapSection> *ptr, const void *owner = nullptr );
 	void buildCAPMT(eTable<ProgramMapSection> *ptr);
 	sigc::signal<void(long long)> caPmtTrimis;
 
@@ -81,6 +84,7 @@ public:
 		   management and the command changed only in the copy written */
 	int writeCAPMTObject(ePMTClient *client, int list_management = -1, int cmd_id = -1);
 	void notifyCapmtSent();
+	static void notifyCapmtDelivered(uint32_t id);
 	int getCAPMTVersion() const { return m_version; }
 	uint32_t getId() const { return m_id; }
 	std::string toString() const { return m_service.toString(); }
@@ -130,6 +134,7 @@ class eDVBServicePMTHandler: public sigc::trackable
 	int m_hds_pmt_devreme;
 	void pornesteTabele(bool rapid);
 	
+	uint32_t m_access_usage = 1;
 	int m_use_decode_demux;
 	uint8_t m_decode_demux_num;
 	ePtr<eTimer> m_no_pat_entry_delay;
@@ -336,6 +341,7 @@ public:
 		/* the channel uses of this handler give way to a zap: a network stream that stops when the live service needs
 		   the tuner (lib/dvb/hdscedare.h); before or after tune */
 	void setYieldsToZap(bool yields);
+	void setAccessUsage(uint32_t mask) { m_access_usage = mask; }
 		/* {"pid", "versiune", "aplicatii": [...]} pentru Python (iServiceInformation::sHBBTVAit), textele ca octeti */
 	PyObject *getHbbtvInfo();
 	void sendEventNoPatEntry();

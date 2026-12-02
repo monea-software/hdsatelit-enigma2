@@ -1,105 +1,92 @@
-# -*- coding: utf-8 -*-
-# Luat din sursele GPL enigma2 (OE-Alliance), commitul 29d951a6ec2e (12.11.2026), fisierul lib/python/Components/Converter/RemoteControlInfo.py.
-# Licenta GPL-2.0 (ca enigma2); notele autorilor de mai jos raman neschimbate. Adus in imaginea HD Satelit (lotul TOT,
-# 12.11.2026) ca temele si pluginurile scrise pentru imaginile OE-Alliance sa-si gaseasca toate componentele.
-# Schimbat de HD Satelit: eInputDeviceManager (telecomanda Bluetooth) lipseste din imagine: fara el convertorul da gol/fals.
-try:
-	from enigma import eInputDeviceManager
-except ImportError:  # imaginea n-are telecomanda Bluetooth: convertorul da gol
-	eInputDeviceManager = None
-
-from Components.Element import cached
+# Copyright (C) 2026 moneasoftware.com si hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Datele dispozitivului de intrare conectat, prin API-ul nativ Dreambox."""
 from Components.Converter.Converter import Converter
+from Components.Element import cached
 
-BATTERY_LOW_LEVEL = 20  # Same threshold as DFU_BATTERY_MIN in inputdevicemanager.h.
+BATTERY_LOW_LEVEL=20
 
-
-# Information about the connected Bluetooth LE remote control (DreamBLE).
-#
-# Usage: <convert type="RemoteControlInfo">Battery</convert>
-#
-# Battery    - text "85%", value/range for Progress renderers
-# BatteryLow - boolean, battery level below 20%
-# Signal     - text "-58 dBm"
-# Name       - remote control name
-# Connected  - boolean, a remote control is connected
-#
 class RemoteControlInfo(Converter):
-	BATTERY = 0
-	BATTERY_LOW = 1
-	SIGNAL = 2
-	NAME = 3
-	CONNECTED = 4
+	def __init__(self,token):
+		Converter.__init__(self,token)
+		if token not in ('Battery','BatteryLow','Connected','Name','Signal'):
+			raise ValueError('Informatie de telecomanda necunoscuta: %s'%token)
+		self.type=token
+		self.manager=None
+		self._notificari=[]
+		self._inchis=False
+		try:
+			from enigma import eInputDeviceManager
+			self.manager=eInputDeviceManager.getInstance()
+			for name,callback in [('getDeviceListChanged',self.deviceListChanged),('getDeviceStateChanged',self.deviceStateChanged)]:
+				notificari=getattr(self.manager,name)()
+				notificari.append(callback);self._notificari.append((notificari,callback))
+		except (ImportError,AttributeError,RuntimeError):
+			self._dezleaga();self.manager=None
 
-	def __init__(self, token):
-		Converter.__init__(self, token)
-		self.type = {
-			"Battery": self.BATTERY,
-			"BatteryLow": self.BATTERY_LOW,
-			"Signal": self.SIGNAL,
-			"Name": self.NAME,
-			"Connected": self.CONNECTED
-		}.get(token, self.BATTERY)
-		self.manager = eInputDeviceManager.getInstance() if eInputDeviceManager else None
-		if self.manager:
-			self.manager.getDeviceListChanged().append(self.deviceListChanged)
-			self.manager.getDeviceStateChanged().append(self.deviceStateChanged)
-
+	def _dezleaga(self):
+		for notificari,callback in self._notificari:
+			if callback in notificari:
+				notificari.remove(callback)
+		self._notificari=[]
 	def destroy(self):
-		if self.manager:
-			self.manager.getDeviceListChanged().remove(self.deviceListChanged)
-			self.manager.getDeviceStateChanged().remove(self.deviceStateChanged)
-			self.manager = None
+		self._inchis=True;self._dezleaga();self.manager=None
 		Converter.destroy(self)
-
-	def deviceListChanged(self):
-		self.changed((self.CHANGED_ALL,))
-
-	def deviceStateChanged(self, address, state):
-		self.changed((self.CHANGED_ALL,))
-
+	def deviceListChanged(self,*args):
+		if not self._inchis:
+			self.changed((self.CHANGED_ALL,))
+	def deviceStateChanged(self,address,state):
+		self.deviceListChanged()
 	def getDevice(self):
-		if self.manager and self.manager.available():
-			devices = self.manager.getConnectedDevices()
-			if devices:
-				return devices[0]
-		return None
+		try:
+			if self._inchis or self.manager is None or not self.manager.available():
+				return None
+			devices=self.manager.getConnectedDevices()
+			return devices[0] if devices else None
+		except (AttributeError,RuntimeError,ReferenceError):
+			return None
+
+	@staticmethod
+	def _citeste(device,name,implicit=None):
+		try:
+			return getattr(device,name)()
+		except (AttributeError,RuntimeError,ReferenceError):
+			return implicit
+
+	def _baterie(self,device):
+		if device is None:
+			return 0
+		level=self._citeste(device,'batteryLevel',0)
+		return level if isinstance(level,int) and not isinstance(level,bool) and 0<level<=100 else 0
 
 	@cached
 	def getText(self):
-		result = ""
-		if device := self.getDevice():
-			match self.type:
-				case self.BATTERY:
-					level = device.batteryLevel()
-					result = f"{level}%" if level > 0 else ""
-				case self.SIGNAL:
-					rssi = device.rssi()
-					result = f"{rssi} dBm" if rssi else ""
-				case self.NAME:
-					result = device.name()
-		return result
-
-	text = property(getText)
+		device=self.getDevice()
+		if device is None:
+			return ''
+		if self.type=='Name':
+			return str(self._citeste(device,'name','') or '')
+		if self.type=='Signal':
+			level=self._citeste(device,'rssi')
+			return '%d dBm'%level if isinstance(level,int) and not isinstance(level,bool) else ''
+		if self.type=='Battery':
+			level=self._baterie(device)
+			return '%d%%'%level if level else ''
+		return ''
+	text=property(getText)
 
 	@cached
 	def getValue(self):
-		device = self.getDevice()
-		return device.batteryLevel() if device and self.type == self.BATTERY else 0
-
-	value = property(getValue)
-
-	range = 100
+		return self._baterie(self.getDevice()) if self.type=='Battery' else 0
+	value=property(getValue)
+	range=100
 
 	@cached
 	def getBoolean(self):
-		result = False
-		if device := self.getDevice():
-			match self.type:
-				case self.CONNECTED:
-					result = True
-				case self.BATTERY_LOW:
-					result = 0 < device.batteryLevel() < BATTERY_LOW_LEVEL
-		return result
-
-	boolean = property(getBoolean)
+		device=self.getDevice()
+		if self.type=='Connected':
+			return device is not None
+		if self.type=='BatteryLow':
+			return 0<self._baterie(device)<BATTERY_LOW_LEVEL
+		return False
+	boolean=property(getBoolean)

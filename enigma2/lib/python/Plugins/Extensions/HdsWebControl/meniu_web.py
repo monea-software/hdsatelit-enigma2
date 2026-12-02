@@ -5,16 +5,16 @@
 # meniu_web.py: tot meniul receptorului (tasta MENU) in interfata web (HdsWebControl).
 #
 # Fiecare intrare de meniu are pereche in interfata web, intr-una din trei forme: pagina proprie, motorul generic de
-# meniuri, „deschide pe TV”. Pagina /meniu e motorul generic: tot data/menu.xml, cu aceleasi
+# meniuri, „deschide pe TV”. Pagina /menu e motorul generic: tot data/menu.xml, cu aceleasi
 # reguli ca televizorul (Screens/Menu.py: level= fata de nivelul utilizatorului, requires= din SystemInfo, ordinea dupa
 # weight, semnul „(în lucru)” / „(netestat)”), iar la fiecare intrare:
 # - pagina ei proprie, cand are una (atributul web= din menu.xml);
-# - pagina generica de setari /setari?id=..., la intrarile <setup id="..."/> (setari_web.py);
+# - pagina generica de setari /settings?id=..., la intrarile <setup id="..."/> (setari_web.py);
 # - „Deschide pe televizor”: ecranul adevarat se deschide pe televizor, deci valorile si regulile sunt chiar ale lui.
 # Nu se deschid pe televizor din aceasta pagina: intrarile <code> (nu se ruleaza cod din menu.xml la o cerere din retea)
 # si oprirea sau repornirea receptorului (Standby, TryQuitMainloop): un clic in browser nu opreste receptorul sub cel
 # care se uita. Fiecare dintre ele are pagina ei (web=): oprirea, repornirea si standby-ul
-# sunt in /alimentare, resetarea in /resetare-fabrica, proba DiSEqC in /proba-diseqc, fiecare actiune cu confirmare in
+# sunt in /power, resetarea in /reset-factory, proba DiSEqC in /diseqc-test, fiecare actiune cu confirmare in
 # doi pasi (meniu_comun_web.py), ca orice
 # ecran sa aiba pereche in web; butonul de aici ramane fara ele, deci nimic nu se opreste fara confirmare.
 # Extensiile puse de om care se agata de un meniu prin cod (WHERE_MENU) nu sunt in menu.xml; din 0.7.5 (MLW) apar si
@@ -26,12 +26,12 @@
 # pe televizor numai intrarile din sectiunile Scanare si Antena, aici oricare dintre cele de mai sus.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/meniu                        arborele meniului, cum il vede televizorul acum
-#   POST /api/meniu-televizor?id=<entryID> deschide intrarea pe televizor (o extensie: id=ext.<cheie>&meniu=<cheie>)
-#   POST /api/meniu-ordine?meniu=&id=&fel= ordinea si ascunderea intrarilor (Components/HdsMeniuOrdine, ca MENU pe
+#   GET  /api/menu                        arborele meniului, cum il vede televizorul acum
+#   POST /api/menu-tv?id=<entryID> deschide intrarea pe televizor (o extensie: id=ext.<cheie>&meniu=<cheie>)
+#   POST /api/menu-order?meniu=&id=&fel= ordinea si ascunderea intrarilor (Components/HdsMeniuOrdine, ca MENU pe
 #                                          televizor): fel = sus, jos, inceput, sfarsit, ascunde, arata, fabrica (un
 #                                          meniu), fabrica-tot
-#   GET  /meniu                            pagina; /meniuri e aceeasi pagina, deschisa pe fila Aranjeaza
+#   GET  /menu                            pagina; /menus e aceeasi pagina, deschisa pe fila Aranjeaza
 #
 # Fiecare intrare are in pagina ancora i-<entryID>: meniul de sus al paginilor (cadru_web.py) duce acolo la intrarile care
 # se deschid numai pe televizor; grupa ei se deschide si randul e ales.
@@ -107,8 +107,8 @@ _MOTIVE = {
 
 # ---------------------------------------------------------------- legatura spre setarile web ale unui plugin
 # FWC3/FWC4: o intrare care deschide pe televizor ecranul Setup al unui plugin (Setup(..., plugin="Categorie/Nume"))
-# primeste si legatura /setari?id=Categorie/Nume/cheie, numai cand cheia exista in registrul setarilor pluginurilor
-# (setari_web._ecranePlugin, acelasi pe care il foloseste ruta /setari). FIRUL: tot ce se face la randare ruleaza pe
+# primeste si legatura /settings?id=Categorie/Nume/cheie, numai cand cheia exista in registrul setarilor pluginurilor
+# (setari_web._ecranePlugin, acelasi pe care il foloseste ruta /settings). FIRUL: tot ce se face la randare ruleaza pe
 # firul enigma2 si citeste NUMAI memoria: callbackul se recunoaste din obiectele lui deja incarcate (__code__.co_names,
 # __code__.co_consts, __globals__, __mro__), fara codul sursa si fara disc; registrul (listdir si setup.xml-urile
 # pluginurilor) il citeste un fir de fundal intr-o memorie schimbata dintr-o bucata. Cat memoria nu e gata, intrarea
@@ -323,9 +323,14 @@ def _grup(nod, nivel, adancime, setari=None):
 				copii.append((W._greutate(x), _grup(x, nivel, adancime + 1, setari)))
 		copii = _cuExtensii(nod, cheie, copii, setari)
 	copii = [c for _g, c in copii]
-	return {"tip": "grup", "id": nod.get("entryID") or nod.get("key") or "", "text": W._cuSemn(nod),
+	rez = {"tip": "grup", "id": nod.get("entryID") or nod.get("key") or "", "text": W._cuSemn(nod),
 		"descriere": _descriere(nod), "web": nod.get("web") or "", "pictograma": nod.get("pictograma") or "", "cheie": cheie,
 		"ordine_id": _cheieIntrare(nod), "copii": _ordineaOmului(cheie, copii)}
+	O = _ordine()
+	if O is not None and getattr(O, "sortareRapida", lambda: False)():
+		rez["ordine_fabrica"] = [c.get("ordine_id") or "" for c in copii]
+		rez["baza_sortare"] = [O.ordine(cheie), sorted(O.ascunse(cheie))]
+	return rez
 
 
 # ---------------------------------------------------------------- extensiile agatate de meniu (WHERE_MENU)
@@ -423,7 +428,7 @@ def _nodMeniuVizibil(nod, cheie, nivel, adancime=0):
 
 
 def deschideExtensie(meniu, id_intrare, sesiune=None):
-	"""POST /api/meniu-televizor?meniu=<cheie>&id=ext.<cheie>: extensia din meniul dat, gasita din nou prin extensiile
+	"""POST /api/menu-tv?meniu=<cheie>&id=ext.<cheie>: extensia din meniul dat, gasita din nou prin extensiile
 	instalate (nimic din cerere nu se ruleaza), pornita pe televizor ca OK in meniu: functia ei cu sesiunea."""
 	W = _sw()
 	radacina = W._radacinaMeniu()
@@ -516,7 +521,7 @@ def _grupDupaCheie(g, cheie):
 
 
 def schimbaOrdinea(arg):
-	"""POST /api/meniu-ordine: {"result", "message", "meniu": arborele nou}. Meniul si intrarea trebuie sa fie in
+	"""POST /api/menu-order: {"result", "message", "meniu": arborele nou}. Meniul si intrarea trebuie sa fie in
 	arborele de acum (nimic scris pentru chei necunoscute)."""
 	O = _ordine()
 	if O is None or O.setari() is None:
@@ -540,6 +545,26 @@ def schimbaOrdinea(arg):
 		O.fabrica(cheie)
 		return dict(arbore(), message=_t("Meniul are ordinea din fabrică."))
 	chei = [c.get("ordine_id") or "" for c in g["copii"]]
+	if fel == "aranjare":
+		if not getattr(O, "sortareRapida", lambda: False)() or O.sortareAZ():
+			return dict(a, result=False, message=_t("Enable quick menu sorting and turn off automatic A-Z sorting first."))
+		try:
+			import json
+			date = json.loads(arg.get("aranjare", ""))
+			noi, asc, baza = date["ordine"], date["ascunse"], date["baza"]
+			def lista(v):
+				return isinstance(v, list) and len(v) <= O.MAX_INTRARI and all(
+					isinstance(k, str) and 0 < len(k) <= O.MAX_CHEIE for k in v)
+			if not lista(noi) or len(noi) != len(chei) or set(noi) != set(chei) or not lista(asc) or not set(asc) <= set(chei):
+				raise ValueError("entries")
+			if not isinstance(baza, list) or len(baza) != 2 or not all(lista(v) for v in baza) or type(date.get("fabrica")) is not bool:
+				raise ValueError("snapshot")
+			gata = O.salveazaAranjarea(cheie, noi, set(asc), (baza[0], set(baza[1])), date["fabrica"])
+		except (TypeError, ValueError, KeyError):
+			return dict(a, result=False, message=_t("Invalid menu changes. Reload the menu and try again."))
+		if not gata:
+			return dict(a, result=False, message=_t("Menu changes could not be saved. The settings may have changed elsewhere. Cancel and open Sorting again."))
+		return dict(arbore(), message=_t("Menu changes saved."))
 	id_ = arg.get("id", "")
 	if not id_ or id_ not in chei:
 		return {"result": False, "message": _t("Intrarea nu e în meniu.")}
@@ -560,7 +585,7 @@ def schimbaOrdinea(arg):
 
 
 def arbore():
-	"""GET /api/meniu: {"result", "meniu": grupul principal}."""
+	"""GET /api/menu: {"result", "meniu": grupul principal}."""
 	W = _sw()
 	radacina = W._radacinaMeniu()
 	if radacina is None:
@@ -573,6 +598,7 @@ def arbore():
 	O = _ordine()
 	az = bool(O is not None and getattr(O, "sortareAZ", None) and O.sortareAZ())
 	return {"result": True, "meniu": g, "sortare_az": az,
+		"sortare_rapida": bool(O is not None and getattr(O, "sortareRapida", lambda: False)()),
 		"text_sortare_az": _t("Sortare automată A-Z: %s") % (_t("Da") if az else _t("Nu"))}
 
 
@@ -653,8 +679,8 @@ def drumText(id_intrare):
 
 def _hrefNod(nod):
 	"""Destinatia unei trepte a drumului, calculata din nodul meniului (memorie), aceeasi ca in meniul de sus al
-	paginilor: grupa, pagina web, setarile imaginii sau randul intrarii in /meniu (setarile web ale unui plugin raman
-	butonul in plus din /meniu)."""
+	paginilor: grupa, pagina web, setarile imaginii sau randul intrarii in /menu (setarile web ale unui plugin raman
+	butonul in plus din /menu)."""
 	if nod.tag == "menu":
 		return hrefIntrare({"tip": "grup", "id": nod.get("entryID") or nod.get("key") or "", "web": nod.get("web") or ""})
 	tinta = _sw()._tinta(nod)
@@ -682,7 +708,7 @@ def drumHtml(id_intrare):
 		text = html.escape(text, quote=False)
 		return '<a href="%s">%s</a>' % (html.escape(href, quote=True), text) if href else text
 
-	rez = [legatura(_t("Meniu"), "/meniu")]
+	rez = [legatura(_t("Meniu"), "/menu")]
 	for nod in noduri:
 		try:
 			href = _hrefNod(nod)
@@ -700,10 +726,10 @@ def hrefIntrare(c):
 		return c["web"]
 	setup = c.get("setup_web") or c.get("setup")
 	if setup:
-		return "/setari?id=" + quote(setup, safe="")
+		return "/settings?id=" + quote(setup, safe="")
 	id_ = c.get("id") or ""
 	if id_ and (c.get("tip") == "grup" or c.get("televizor")):
-		return "/meniu#" + ("g-" if c.get("tip") == "grup" else "i-") + quote(id_, safe="")
+		return "/menu#" + ("g-" if c.get("tip") == "grup" else "i-") + quote(id_, safe="")
 	return ""
 
 
@@ -727,7 +753,7 @@ def cheiSetup():
 
 
 def deschide(id_intrare, sesiune=None):
-	"""POST /api/meniu-televizor?id=: deschide pe televizor o intrare vizibila, dupa entryID. Modulul, ecranul si
+	"""POST /api/menu-tv?id=: deschide pe televizor o intrare vizibila, dupa entryID. Modulul, ecranul si
 	argumentele vin din menu.xml, nu din cerere."""
 	W = _sw()
 	radacina = W._radacinaMeniu()
@@ -795,12 +821,12 @@ def argumenteOrdine(request):
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
 			cheie = cheie.decode("utf-8", "replace")
-		if cheie not in ("meniu", "id", "fel"):
+		if cheie not in ("meniu", "id", "fel", "aranjare"):
 			continue
 		v = (valori or [b""])[0]
 		if isinstance(v, bytes):
 			v = v.decode("utf-8", "replace")
-		rez[cheie] = str(v).strip()
+		rez[cheie] = str(v).strip()[:131072]
 	return rez
 
 
@@ -844,7 +870,7 @@ def rute(baza, resource):
 		def render_GET(self, request):
 			return pagina(request)
 
-	api = {b"meniu": ArboreResource(), b"meniu-televizor": TelevizorResource(), b"meniu-ordine": OrdineResource()}
+	api = {b"menu": ArboreResource(), b"menu-tv": TelevizorResource(), b"menu-order": OrdineResource()}
 	return api, PaginaResource()
 
 
@@ -920,9 +946,9 @@ PAGINA = """<!DOCTYPE html>
 <body>
 <main>
 <h1>Meniul receptorului</h1>
-<p><a href="/setari?deschis=1">Setările deschise pe televizor</a></p>
+<p><a href="/settings?deschis=1">Setările deschise pe televizor</a></p>
 <p><a href="/skin">Listă sau dale pe televizor</a></p>
-<form class="cauta-setari" action="/cauta-setari" method="get" role="search"><input type="search" name="q" maxlength="60" placeholder="Caută în meniu" aria-label="Caută în meniu" autocomplete="off"><button type="submit">Caută</button></form>
+<form class="cauta-setari" action="/search-settings" method="get" role="search"><input type="search" name="q" maxlength="60" placeholder="Caută în meniu" aria-label="Caută în meniu" autocomplete="off"><button type="submit">Caută</button></form>
 <p class="nota">Același meniu ca la tasta MENU, cu aceleași intrări pentru nivelul ales pe receptor. La fiecare intrare: pagina ei din interfața web, dacă are, pagina de setări sau „Deschide pe televizor”.</p>
 <div class="fila"><button type="button" id="aranjeaza">Aranjează meniul</button><button type="button" id="fabrica-tot">Ordinea din fabrică pentru tot meniul</button><button type="button" id="sortare-az" hidden></button></div>
 <p class="nota" id="nota-aranjare" hidden>Mută intrările cu săgețile și bifează ce nu vrei să vezi în meniul de pe televizor. Se salvează pe loc; intrările ascunse rămân aici și în căutare. Pe televizor: MENU pe o intrare.</p>
@@ -931,8 +957,9 @@ PAGINA = """<!DOCTYPE html>
 <p class="nota">Extensiile instalate care se agață de meniu apar la locul lor, ca pe televizor, și se mută sau se ascund la fel. Oprirea, repornirea și standby-ul receptorului se dau din pagina Alimentare și repornire, cu confirmare, sau din telecomandă.</p>
 </main>
 <script>
-// 0.8.0 FX3: Sortare automata A-Z (as MENU on the TV); the label comes translated from /api/meniu
+// 0.8.0 FX3: Sortare automata A-Z (as MENU on the TV); the label comes translated from /api/menu
 var SORTARE_AZ = false;
+var SORTARE_RAPIDA = false, ARBORE = null, SCHITA = null;
 var CFG = __CONFIG__;
 function $(id){ return document.getElementById(id); }
 function adresa(cale){
@@ -957,16 +984,16 @@ function pictograma(nume, parinte){
   if(!/^[a-z0-9-]{1,40}$/.test(nume || "")){ return; }
   var p = document.createElement("span"); p.className = "pictograma";
   p.setAttribute("aria-hidden", "true");
-  p.style.setProperty("--pictograma", "url(/cadru/meniu-" + nume + ".png)");
+  p.style.setProperty("--pictograma", "url(/frame/meniu-" + nume + ".png)");
   parinte.insertBefore(p, parinte.firstChild);
 }
 function deschide(id, meniu, oglinda){
   var q = new URLSearchParams(); q.set("id", id);
   if(meniu){ q.set("meniu", meniu); }
   mesaj("Se deschide pe televizor...");
-  cerere("/api/meniu-televizor", "POST", q).then(function(d){
+  cerere("/api/menu-tv", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
-    if(d.result && oglinda){ location.href = adresa("/setari?deschis=1"); }
+    if(d.result && oglinda){ location.href = adresa("/settings?deschis=1"); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 function semnAscuns(c, parinte){
@@ -975,9 +1002,18 @@ function semnAscuns(c, parinte){
   parinte.appendChild(s);
 }
 function schimba(meniu, id, fel){
+  if(SCHITA){
+    if(SCHITA.meniu !== meniu || SCHITA.salveaza){ return; }
+    var g = gasesteGrup(ARBORE, meniu), i = g.copii.findIndex(function(c){ return c.ordine_id === id; });
+    if(i < 0){ return; }
+    if(fel === "sus" && i > 0){ g.copii.splice(i - 1, 0, g.copii.splice(i, 1)[0]); }
+    else if(fel === "jos" && i < g.copii.length - 1){ g.copii.splice(i + 1, 0, g.copii.splice(i, 1)[0]); }
+    else if(fel === "ascunde" || fel === "arata"){ g.copii[i].ascuns = fel === "ascunde"; }
+    SCHITA.fabrica = false; deseneaza(ARBORE, id); return;
+  }
   var q = new URLSearchParams(); q.set("meniu", meniu || ""); q.set("id", id || ""); q.set("fel", fel);
   mesaj("Se salvează...");
-  cerere("/api/meniu-ordine", "POST", q).then(function(d){
+  cerere("/api/menu-order", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     sortareAz(d);
     if(d.meniu){ deseneaza(d.meniu, id); }
@@ -988,6 +1024,56 @@ function butonAranjare(text, eticheta, lucru){
   b.title = eticheta; b.setAttribute("aria-label", eticheta);
   b.addEventListener("click", function(e){ e.preventDefault(); e.stopPropagation(); lucru(); });
   return b;
+}
+function gasesteGrup(g, cheie){
+  if(g.cheie === cheie){ return g; }
+  for(var i = 0; i < g.copii.length; i++){
+    if(g.copii[i].tip === "grup"){ var x = gasesteGrup(g.copii[i], cheie); if(x){ return x; } }
+  }
+  return null;
+}
+function beginSorting(g){
+  if(SCHITA){ return; }
+  SCHITA = {meniu:g.cheie, avant:JSON.parse(JSON.stringify(ARBORE)), baza:g.baza_sortare, fabrica:false, salveaza:false};
+  deseneaza(ARBORE);
+}
+function cancelSorting(){
+  if(!SCHITA || SCHITA.salveaza){ return; }
+  var avant = SCHITA.avant; SCHITA = null; deseneaza(avant);
+}
+function defaultsSorting(){
+  if(!SCHITA || SCHITA.salveaza){ return; }
+  var g = gasesteGrup(ARBORE, SCHITA.meniu);
+  g.copii.sort(function(a,b){ return g.ordine_fabrica.indexOf(a.ordine_id) - g.ordine_fabrica.indexOf(b.ordine_id); });
+  g.copii.forEach(function(c){ c.ascuns = false; });
+  SCHITA.fabrica = true; deseneaza(ARBORE);
+}
+function saveSorting(){
+  if(!SCHITA || SCHITA.salveaza){ return; }
+  var g = gasesteGrup(ARBORE, SCHITA.meniu), q = new URLSearchParams();
+  q.set("meniu", g.cheie); q.set("fel", "aranjare");
+  q.set("aranjare", JSON.stringify({ordine:g.copii.map(function(c){return c.ordine_id;}),
+    ascunse:g.copii.filter(function(c){return c.ascuns;}).map(function(c){return c.ordine_id;}),
+    baza:SCHITA.baza, fabrica:SCHITA.fabrica}));
+  SCHITA.salveaza = true; deseneaza(ARBORE);
+  cerere("/api/menu-order", "POST", q).then(function(d){
+    SCHITA.salveaza = false; mesaj(d.message, !d.result);
+    if(d.result){ SCHITA = null; sortareAz(d); deseneaza(d.meniu); }
+    else{ deseneaza(ARBORE); }
+  }).catch(function(){ SCHITA.salveaza = false; deseneaza(ARBORE); mesaj("Receptorul nu răspunde.", true); });
+}
+function controlsSorting(g){
+  var a = document.createElement("div"); a.className = "aranjare";
+  if(!SORTARE_RAPIDA || SORTARE_AZ || !g.baza_sortare){ return a; }
+  if(SCHITA && SCHITA.meniu === g.cheie){
+    [["Defaults", defaultsSorting], ["Save", saveSorting], ["Cancel", cancelSorting]].forEach(function(x){
+      var b = butonAranjare(x[0], x[0], x[1]); b.disabled = SCHITA.salveaza; a.appendChild(b);
+    });
+  }else{
+    var b = butonAranjare("Sorting", "Sorting", function(){ beginSorting(g); });
+    b.disabled = !!SCHITA; a.appendChild(b);
+  }
+  return a;
 }
 function aranjare(c, meniu, i, n){
   var a = document.createElement("span"); a.className = "aranjare";
@@ -1000,6 +1086,9 @@ function aranjare(c, meniu, i, n){
   l.addEventListener("click", function(e){ e.stopPropagation(); });
   l.appendChild(x); l.appendChild(document.createTextNode("Ascunsă pe televizor"));
   a.appendChild(l);
+  if(SCHITA && (SCHITA.meniu !== meniu || SCHITA.salveaza)){
+    Array.prototype.forEach.call(a.querySelectorAll("button,input"), function(b){ b.disabled = true; });
+  }
   return a;
 }
 function intrare(c, meniu, i, n){
@@ -1015,7 +1104,7 @@ function intrare(c, meniu, i, n){
   if(c.ordine_id && meniu){ div.appendChild(aranjare(c, meniu, i, n)); }
   var a = document.createElement("span"); a.className = "actiuni actiuni-normale";
   if(c.web){ a.appendChild(legatura(c.web, "Pagina web")); }
-  if(c.setup_web || c.setup){ a.appendChild(legatura("/setari?id=" + encodeURIComponent(c.setup_web || c.setup), "Setări în web")); }
+  if(c.setup_web || c.setup){ a.appendChild(legatura("/settings?id=" + encodeURIComponent(c.setup_web || c.setup), "Setări în web")); }
   if(c.televizor){ var b = document.createElement("button"); b.type = "button"; b.textContent = "Deschide pe televizor"; b.addEventListener("click", function(){ deschide(c.id, c.extensie ? meniu : ""); }); a.appendChild(b); }
   else if(c.motiv){ var m = document.createElement("span"); m.className = "motiv"; m.textContent = c.motiv; a.appendChild(m); }
   if(c.televizor){
@@ -1036,6 +1125,7 @@ function grup(g, deschis, meniu, i, n){
   if(g.ordine_id && meniu){ s.appendChild(aranjare(g, meniu, i, n)); }
   d.appendChild(s);
   var c = document.createElement("div"); c.className = "copii";
+  c.appendChild(controlsSorting(g));
   if(g.descriere){ var ds = document.createElement("p"); ds.className = "descriere"; ds.textContent = g.descriere; c.appendChild(ds); }
   var k = g.copii.length;
   g.copii.forEach(function(x, j){ c.appendChild(x.tip === "grup" ? grup(x, false, g.cheie, j, k) : intrare(x, g.cheie, j, k)); });
@@ -1044,10 +1134,13 @@ function grup(g, deschis, meniu, i, n){
 }
 // tot meniul din nou (dupa o schimbare), cu aceleasi grupe deschise si intrarea mutata in vedere
 function deseneaza(principal, ales){
+  ARBORE = principal;
+  $("fabrica-tot").disabled = !!SCHITA; $("sortare-az").disabled = !!SCHITA;
   var m = $("meniu");
   var deschise = {};
   Array.prototype.forEach.call(m.querySelectorAll("details[open]"), function(d){ deschise[d.id] = true; });
   m.textContent = "";
+  m.appendChild(controlsSorting(principal));
   var n = principal.copii.length;
   principal.copii.forEach(function(x, i){
     if(x.tip === "grup"){ m.appendChild(grup(x, false, principal.cheie, i, n)); return; }
@@ -1070,10 +1163,11 @@ $("fabrica-tot").addEventListener("click", function(){ schimba("", "", "fabrica-
 function sortareAz(d){
   if(!d || typeof d.sortare_az !== "boolean"){ return; }
   SORTARE_AZ = d.sortare_az; var b = $("sortare-az"); b.textContent = d.text_sortare_az || ""; b.hidden = !d.text_sortare_az;
+  SORTARE_RAPIDA = !!d.sortare_rapida;
 }
 $("sortare-az").addEventListener("click", function(){ schimba("", "", SORTARE_AZ ? "sortare-nu" : "sortare-da"); });
-// /meniu#i-<entryID> (din meniul de sus, la intrarile care se deschid numai pe televizor): grupa intrarii se
-// deschide, iar randul ei e ales si adus in fata. /meniu#g-<id> (o treapta din calea paginii, grupa fara pagina ei,
+// /menu#i-<entryID> (din meniul de sus, la intrarile care se deschid numai pe televizor): grupa intrarii se
+// deschide, iar randul ei e ales si adus in fata. /menu#g-<id> (o treapta din calea paginii, grupa fara pagina ei,
 // cadru_web._hrefGrupa): grupa se deschide, cu cele de deasupra ei, si vine sus
 function arataDinAdresa(){
   var vechi = document.querySelector(".intrare.ales"); if(vechi){ vechi.classList.remove("ales"); }
@@ -1087,12 +1181,12 @@ function arataDinAdresa(){
   x.scrollIntoView({block: "center"});
 }
 window.addEventListener("hashchange", arataDinAdresa);
-cerere("/api/meniu").then(function(d){
+cerere("/api/menu").then(function(d){
   if(!d.result){ mesaj(d.message, true); return; }
   mesaj("");
   sortareAz(d);
   deseneaza(d.meniu);
-  // /meniuri: aceeasi pagina, direct pe fila Aranjeaza
+  // /menus: aceeasi pagina, direct pe fila Aranjeaza
   if(location.pathname.split("/")[1] === "meniuri" || location.hash === "#aranjeaza"){ aranjeaza(true); }
   arataDinAdresa();
 }).catch(function(){ mesaj("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea.", true); });
@@ -1141,6 +1235,7 @@ TEXTE_PAGINA["html"] += (
 		"intrările ascunse rămân aici și în căutare. Pe televizor: MENU pe o intrare."),
 )
 TEXTE_PAGINA["js"] += (
+	N_("Sorting"), N_("Defaults"), N_("Save"), N_("Cancel"),
 	# MLW (0.7.5): semnul extensiilor agatate de meniu
 	N_("extensie instalată"),
 	N_("ascunsă pe televizor"),
