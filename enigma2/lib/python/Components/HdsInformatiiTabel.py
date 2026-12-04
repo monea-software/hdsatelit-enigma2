@@ -332,9 +332,12 @@ TIPURI_RAND = ("rand", "urmare", "bara", "rand_bucati", "urmare_bucati")
 
 
 def stil_caseta(tema):
-	"""Stilul casetelor pentru tema activa ("pro", "clasic"); None pentru alt skin (desenul de dinainte)."""
+	"""Stilul casetelor pentru tema activa ("pro", "clasic", "simplu"); None pentru alt skin (desenul de dinainte).
+	Simplu (THM0112A): casete-card cu fond, ca Pro, fara linii intre randuri (gruparea o face cardul)."""
 	if tema == "pro":
 		return {"fond": True, "patrat": True, "linii": True, "dreapta": True}
+	if tema == "simplu":
+		return {"fond": True, "patrat": True, "linii": False, "dreapta": True}
 	if tema == "clasic":
 		return {"fond": False, "patrat": True, "linii": True, "dreapta": True}
 	return None

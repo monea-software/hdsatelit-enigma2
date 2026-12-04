@@ -1,0 +1,517 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "dm900",
+ "generated_by": "receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py (PRT0212A); sumele din arhivele DL_DIR si din stratul OE-Alliance, schimbarile refacute pe ele; radacina imaginii nu e citita",
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [
+  {
+   "package": "tpm-ca",
+   "reason": "construit de OE din sursa (git oe-mirrors/tpm-ca: tpm-ca.c si Makefile, oe_runmake install); /usr/bin/tpm-ca e iesirea compilatorului nostru, nu un fisier al producatorului",
+   "files": [
+    "/usr/bin/tpm-ca"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "package": "dreambox-dvb-modules-dm900",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz",
+   "sha256": "202685660e7d6cd6342e321639b41aa86cc7f5a178af04757716be7970542f73",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm900_3.14-1.17-20200226.bb",
+   "sum_name": "dm900"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm900-lcd",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz",
+   "sha256": "202685660e7d6cd6342e321639b41aa86cc7f5a178af04757716be7970542f73",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm900_3.14-1.17-20200226.bb",
+   "sum_name": "dm900"
+  },
+  {
+   "package": "dreambox-dvb-modules-dm900-stb-core",
+   "kind": "dl",
+   "name": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz",
+   "sha256": "202685660e7d6cd6342e321639b41aa86cc7f5a178af04757716be7970542f73",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm900_3.14-1.17-20200226.bb",
+   "sum_name": "dm900"
+  },
+  {
+   "package": "libvc5dream",
+   "kind": "dl",
+   "name": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz",
+   "sha256": "5f76330975369cd20ef9e6d4ed03daa60694aea3cdf2d425fdb1d434ff68b534",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/libvc5dream/libvc5dream_1.0.5.bb",
+   "sum_name": "cortexa15hf-neon-vfpv4"
+  },
+  {
+   "package": "libvc5driver",
+   "kind": "dl",
+   "name": "libvc5driver_20160630r2_dm900.tar.xz",
+   "sha256": "db830ea28f9a9ffab14261e77ba06522b212809ab7b6bd6872180f4eb62f0568",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/libvc5driver/libvc5driver_20160630r2.bb",
+   "sum_name": "dm900"
+  },
+  {
+   "package": "tpmd",
+   "kind": "dl",
+   "name": "tpmd_1.7_cortexa15hf-neon-vfpv4.tar.xz",
+   "sha256": "a7817b4fbce1847e3975d8dd3f725c284d03d97840c5c83c140ef84e78ba1c82",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd_1.7.bb",
+   "sum_name": "cortexa15hf-neon-vfpv4"
+  },
+  {
+   "package": "flash-scripts",
+   "kind": "git",
+   "name": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3",
+   "sha256": "02b6069236d7f45d25ad390036b92633d2a46cddde49e1574b5337a4cf0b9bb4",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb",
+   "srcrev": "SRCREV fixat in reteta"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  }
+ ],
+ "packages": {
+  "dreambox-dvb-modules-dm900": {
+   "source_sha256": "202685660e7d6cd6342e321639b41aa86cc7f5a178af04757716be7970542f73",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm900_3.14-1.17-20200226.bb",
+   "version": "3.14-1.17-20200226-r0.alsa1"
+  },
+  "dreambox-dvb-modules-dm900-lcd": {
+   "source_sha256": "202685660e7d6cd6342e321639b41aa86cc7f5a178af04757716be7970542f73",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm900_3.14-1.17-20200226.bb",
+   "version": "3.14-1.17-20200226-r0.alsa1"
+  },
+  "dreambox-dvb-modules-dm900-stb-core": {
+   "source_sha256": "202685660e7d6cd6342e321639b41aa86cc7f5a178af04757716be7970542f73",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm900_3.14-1.17-20200226.bb",
+   "version": "3.14-1.17-20200226-r0.alsa1"
+  },
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1",
+   "version_source": "manifestul A5 hdsatelit-0.8.0-vusolose-20261202.manifest (allarch; lipseste din manifestul modelului hdsatelit-0.8.0-dm900-20261127.manifest)"
+  },
+  "flash-scripts": {
+   "source_sha256": "02b6069236d7f45d25ad390036b92633d2a46cddde49e1574b5337a4cf0b9bb4",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb",
+   "version": "1.4+git162+81ff8d40+81ff8d40bb-r0"
+  },
+  "libvc5dream": {
+   "source_sha256": "5f76330975369cd20ef9e6d4ed03daa60694aea3cdf2d425fdb1d434ff68b534",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/libvc5dream/libvc5dream_1.0.5.bb",
+   "version": "1.0.5-r0"
+  },
+  "libvc5driver": {
+   "source_sha256": "db830ea28f9a9ffab14261e77ba06522b212809ab7b6bd6872180f4eb62f0568",
+   "source": "libvc5driver_20160630r2_dm900.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-graphics/libvc5driver/libvc5driver_20160630r2.bb",
+   "version": "20160630r2-r0"
+  },
+  "tpmd": {
+   "source_sha256": "a7817b4fbce1847e3975d8dd3f725c284d03d97840c5c83c140ef84e78ba1c82",
+   "source": "tpmd_1.7_cortexa15hf-neon-vfpv4.tar.xz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dream/recipes-bsp/tpmd_1.7.bb",
+   "version": "1.7-r0"
+  }
+ },
+ "files": [
+  {
+   "path": "/etc/modules-load.d/10-dreambox-dvb-modules-dm900.conf",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "do_install:append din dreambox-dvb-modules-dm900.inc: echo bcm7439 dreambox_keyboard ble (modulele din arhiva) >> 10-${BPN}.conf",
+   "algorithm": "sha256",
+   "hash": "0150356e2b72011db5ae0ff027e5d3ba43d3d3d5b96bfc47736e4183b496fe1e"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/LICENSE",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/LICENSE",
+   "algorithm": "sha256",
+   "hash": "5353b061930b7b1789ba895819447fc144b66ce4d15beef00320798d418bafa4"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/alps_bsbe1.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/alps_bsbe1.ko",
+   "algorithm": "sha256",
+   "hash": "b8e0ff0af1212322ebbfee8d34e28cb0da76f4939890c57c57e5a8be3ee64282"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/alps_bsbe1_c01a.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/alps_bsbe1_c01a.ko",
+   "algorithm": "sha256",
+   "hash": "1bbd97051161f743599eae224e26dace9ebcc07327b7026b7578e89293397593"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/alps_bsbe2.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/alps_bsbe2.ko",
+   "algorithm": "sha256",
+   "hash": "3c7c8f1cb2612dfcf2fc13e7253deb479cd4caa9e8e8f14f429f4ab47aa76dd2"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/bcm4501.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/bcm4501.ko",
+   "algorithm": "sha256",
+   "hash": "2fa15cbbe89c1c62fd536698cde47c8ea85a710e56ebf259769a65af3b408e49"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/bcm4506.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/bcm4506.ko",
+   "algorithm": "sha256",
+   "hash": "96a16676ee74ea605a1b88b69e9bd1b43826919a3272bc1dbb7c27b710e18719"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/bcm7439.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/bcm7439.ko",
+   "algorithm": "sha256",
+   "hash": "feb1bbfef107600dcd9f507bfc2cb8b5f2915b98ecaba3ec4c73105378079d13",
+   "exception": {
+    "reason": "bcm7439.ko peticit (deschiderea redarii ALSA si cursa SFIFO la ack) de reteta OE-Alliance dreambox-dvb-modules-dm9x0-alsa.inc (PR .alsa1)",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules-dm9x0-alsa.inc (sha256 723c99076934075305653a93f810d005dd32b7c29ac4b8128d027ea162e43971) si meta-brands/meta-dream/recipes-drivers/dreambox-dvb-modules/patch_dm9x0_bcm7439_alsa_open.py (sha256 aa25c039e8ac3091215f7f608e87733faf55cfb9f130a4d13a12b89724c60dd3); suma dupa petic = DM9X0_ALSA_PATCH_SHA256:dm900 din reteta",
+    "algorithm": "sha256",
+    "hash": "1810357701c58a45ca9e68b55704b5564e5f659a77d8c72552b560741d2cde8c"
+   }
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/ble.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/ble.ko",
+   "algorithm": "sha256",
+   "hash": "c8c71e20148d9a593cf82e4278e9374284837edb00f25ecdd8b44d27797d1e74"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/cu1216mk3.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/cu1216mk3.ko",
+   "algorithm": "sha256",
+   "hash": "a1c0caf34a4d6e103ad4209760674e504dbc69ae1e99b06c2b063a14a41ed75d"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/cxd1981.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/cxd1981.ko",
+   "algorithm": "sha256",
+   "hash": "fb6c05db389c5b3a70f93ca2b162117c1b97075e715c85efe42aa29e1f2b5adc"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/dreambox_keyboard.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/dreambox_keyboard.ko",
+   "algorithm": "sha256",
+   "hash": "7eb8c99f5213003700b7132d37918a749d3beaa32b417a3d1a881bb379a6079f"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/dreambox_rc2.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/dreambox_rc2.ko",
+   "algorithm": "sha256",
+   "hash": "1697b39dd5c13154ac0815d3621a60b8770588336a4363a4fcf1ed11c0f63f0b"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/fp_hwmon.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/fp_hwmon.ko",
+   "algorithm": "sha256",
+   "hash": "8abcb6893016a0775f5506f4c46bc4c7f94f0a01891ac265e15aa751401b0332"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/lnb_ctrl.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/lnb_ctrl.ko",
+   "algorithm": "sha256",
+   "hash": "a31e19b9a74d6c50133edf24187ac014df4495a8f9d26213854363eeec0f1148"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/nims/si2166b/si2166b.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/nims/si2166b/si2166b.ko",
+   "algorithm": "sha256",
+   "hash": "d26716439249932eba085636d73fc00262440eaff24929a0864a2f465a25360d"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/nims/si2183/si2183.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/nims/si2183/si2183.ko",
+   "algorithm": "sha256",
+   "hash": "2139dac03b199c58d398a2fa9824ac819a649a36ed776b0bc426e62467414ac4"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/tu1216.ko",
+   "package": "dreambox-dvb-modules-dm900",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/tu1216.ko",
+   "algorithm": "sha256",
+   "hash": "ac654c388f04679dfda456f8726fd8b2d981953e6ac9247a05d82e040978dff9"
+  },
+  {
+   "path": "/etc/modules-load.d/02-dreambox-dvb-modules-dm900-lcd.conf",
+   "package": "dreambox-dvb-modules-dm900-lcd",
+   "source": "do_install:append din dreambox-dvb-modules-dm900.inc: echo lcd > 02-${BPN}-lcd.conf",
+   "algorithm": "sha256",
+   "hash": "7760101297e2edb96cc0099e83b09ad5bb54b3078ae66cd419f57402f313fa40"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/lcd.ko",
+   "package": "dreambox-dvb-modules-dm900-lcd",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/lcd.ko",
+   "algorithm": "sha256",
+   "hash": "2f0d9448e1d7be46e76193c32c84496676ca85fd65de9bcd68d3bf4caae43a54"
+  },
+  {
+   "path": "/etc/modules-load.d/01-dreambox-dvb-modules-dm900-stb-core.conf",
+   "package": "dreambox-dvb-modules-dm900-stb-core",
+   "source": "do_install:append din dreambox-dvb-modules-dm900.inc: echo stb-core > 01-${BPN}-stb-core.conf",
+   "algorithm": "sha256",
+   "hash": "5532863ad3c1904486bc74cd1a203e0f8109bd0428a2a3b1fdc08b14d8c0ebff"
+  },
+  {
+   "path": "/lib/modules/3.14-1.17-dm900/extra/stb-core.ko",
+   "package": "dreambox-dvb-modules-dm900-stb-core",
+   "source": "dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900.tar.xz:dreambox-dvb-modules_3.14-1.17-dm900-20200226_dm900/lib/modules/3.14-1.17-dm900/extra/stb-core.ko",
+   "algorithm": "sha256",
+   "hash": "5e65d5e4af078a4ff0be4e034d9aaa343816e50add194cb7382e882ba97b26dc"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/usr/sbin/flash-fsbl",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:flash-fsbl",
+   "algorithm": "sha256",
+   "hash": "886d38a67350e45b58c3bb6360f64f4bc64edd816239d8b26a85b59062c948b8"
+  },
+  {
+   "path": "/usr/sbin/flash-kernel",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:flash-kernel",
+   "algorithm": "sha256",
+   "hash": "f4221ae827ecb4b1c8540805caf94750ad3b0147900a19f3344a1b69646a3db3"
+  },
+  {
+   "path": "/usr/sbin/flash-rescue",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:flash-rescue",
+   "algorithm": "sha256",
+   "hash": "8c1a6b7cf7516b1904d8108c947aa45418afa8b144f0852583748e04c7182024"
+  },
+  {
+   "path": "/usr/sbin/flash-ssbl",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:flash-ssbl",
+   "algorithm": "sha256",
+   "hash": "25c1181b9d5aa27b038ca37a87673209074298a6a207c2d469866e03b923d734"
+  },
+  {
+   "path": "/usr/sbin/librecovery",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:librecovery",
+   "algorithm": "sha256",
+   "hash": "e03d96614fa7c793220c3af29e9343859f6636e437cdd90a4b34a6379f29b130"
+  },
+  {
+   "path": "/usr/sbin/readspi",
+   "package": "flash-scripts",
+   "source": "meta-oe-alliance/meta-brands/meta-dream/recipes-recovery/recovery_1.4.bb (ln -s)",
+   "kind": "symlink",
+   "target": "writespi"
+  },
+  {
+   "path": "/usr/sbin/select-boot-source",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:select-boot-source",
+   "algorithm": "sha256",
+   "hash": "c3ede6e893395885d4ca69ea9be122777374313fa8e3cb9b9e005ec200463e59"
+  },
+  {
+   "path": "/usr/sbin/update-autoexec",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:update-autoexec",
+   "algorithm": "sha256",
+   "hash": "18273b122925591a2f892877a698010ac578083b34a5245e685a80b2ce6b18ee"
+  },
+  {
+   "path": "/usr/sbin/update-rescue",
+   "package": "flash-scripts",
+   "source": "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:update-rescue",
+   "algorithm": "sha256",
+   "hash": "b16450e41edec4c62cca35ec7d967cef86f54b0aa214daf18da9fcc43751adbc"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libEGL.so",
+   "kind": "symlink",
+   "target": "libEGL.so.1.0.0"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libEGL.so.1",
+   "kind": "symlink",
+   "target": "libEGL.so.1.0.0"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1.0.0",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libEGL.so.1.0.0",
+   "algorithm": "sha256",
+   "hash": "9ae234c3344ed60e22c546cb446a224d8353a8b35cfadea9de6ae67b9d6591c9"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libGLESv1_CM.so",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.0.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libGLESv1_CM.so.1",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.0.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1.0.1",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libGLESv1_CM.so.1.0.1",
+   "algorithm": "sha256",
+   "hash": "e3f94560e697aa5c917968bf527030bc32da7e647de34bc5430abbc5289d5baa"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libGLESv2.so",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libGLESv2.so.2",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2.0.0",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libGLESv2.so.2.0.0",
+   "algorithm": "sha256",
+   "hash": "4f815c4781b8d846ab0b062bf06e24c1e758a596b6d7f5f5cab1fcd0697e91f5"
+  },
+  {
+   "path": "/usr/lib/libvc5dream.so",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libvc5dream.so",
+   "kind": "symlink",
+   "target": "libvc5dream.so.1.0.0"
+  },
+  {
+   "path": "/usr/lib/libvc5dream.so.1",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libvc5dream.so.1",
+   "kind": "symlink",
+   "target": "libvc5dream.so.1.0.0"
+  },
+  {
+   "path": "/usr/lib/libvc5dream.so.1.0.0",
+   "package": "libvc5dream",
+   "source": "libvc5dream_1.0.5_cortexa15hf-neon-vfpv4.tar.xz:libvc5dream_1.0.5_cortexa15hf-neon-vfpv4/usr/lib/libvc5dream.so.1.0.0",
+   "algorithm": "sha256",
+   "hash": "df70548f41d84f475bb3709fe53cdd58f08d6d72407e4a97a5ee1e30b7c68ad2"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "libvc5driver",
+   "source": "libvc5driver_20160630r2_dm900.tar.xz:libvc5driver_20160630r2_dm900/usr/lib/libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "c2c82745ecf8eb01b2f0ee46cf4b096c3095ca50ee0b7ea6c5eed25d8c2f7083"
+  },
+  {
+   "path": "/etc/init.d/tpmd",
+   "package": "tpmd",
+   "source": "tpmd_1.7_cortexa15hf-neon-vfpv4.tar.xz:tpmd_1.7_cortexa15hf-neon-vfpv4/etc/init.d/tpmd",
+   "algorithm": "sha256",
+   "hash": "bc27877ac08e9171abb4b104a6a031050e517486bcd6f6b24f1e6a723afb4f0a"
+  },
+  {
+   "path": "/usr/bin/tpmd",
+   "package": "tpmd",
+   "source": "tpmd_1.7_cortexa15hf-neon-vfpv4.tar.xz:tpmd_1.7_cortexa15hf-neon-vfpv4/usr/bin/tpmd",
+   "algorithm": "sha256",
+   "hash": "71755659680235b4dc8fa4e0687754aa5166fb2977850a7f75fb31b4c220d75b"
+  }
+ ],
+ "compiled": [
+  {
+   "path": "/usr/sbin/to-the-rescue",
+   "package": "flash-scripts",
+   "reason": "compilat de OE (make install din recovery.inc) din sursele C ale producatorului, la revizia fixata",
+   "built_from": [
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:to-the-rescue.c",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:io.c",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:io.h",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:Makefile"
+   ]
+  },
+  {
+   "path": "/usr/sbin/writespi",
+   "package": "flash-scripts",
+   "reason": "compilat de OE (make install din recovery.inc) din sursele C ale producatorului, la revizia fixata",
+   "built_from": [
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:writespi.c",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:io.c",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:io.h",
+    "github.com.oe-mirrors.recovery.git@81ff8d40bbe21ec4bff1e397e4afdd2f1f3337e3:Makefile"
+   ]
+  }
+ ]
+}

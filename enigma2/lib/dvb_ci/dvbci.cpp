@@ -173,7 +173,6 @@ int eDVBCIInterfaces::sendCAPMT(int slotid)
 		{
 			tmp->setCaParameter(it->pmthandler);  // CI+: demux, program, pid-uri, tuner (OE-Alliance)
 			tmp->sendCAPMT(it->pmthandler);  // send capmt
-			break;
 		}
 		++it;
 	}

@@ -40,6 +40,7 @@
 
 GOL = {"biblioteca": 0, "receptor": 0, "versiune": "", "client": 0, "protocol": -1, "modul": "", "extins": 0, "gata": 0,
 	"cuvinte": 0, "ecm": 0, "descifrate": 0, "anulate": 0, "chei": 0, "active": 0, "conexiune": 0, "dovedit": 0, "cale_biblioteca": "", "lot": 0, "diagnostic": 0}
+GOL.update({"anulate_fara_cheie": 0, "anulate_payload_invalid": 0, "anulate_start_video": 0, "anulate_decodor": 0})
 
 
 def N_(text):

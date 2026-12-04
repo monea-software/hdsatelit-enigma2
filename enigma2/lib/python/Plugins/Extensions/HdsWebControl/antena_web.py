@@ -54,7 +54,9 @@ import os
 
 TENSIUNI = ("polarization", "13V", "18V")
 TONURI = ("band", "on", "off")
-CAMPURI_MANUAL = ("frecventa", "sr", "pol", "sistem", "fec", "mod", "rolloff", "pilot")
+CAMPURI_MANUAL = ("frecventa", "sr", "pol", "sistem", "fec", "mod", "rolloff", "pilot",
+	# fluxul unui transponder multistream (DVB-S2), ca pe televizor: multistream 0/1, is_id (gol = numai PLS), PLS
+	"multistream", "is_id", "pls_mod", "pls_cod")
 # GST7: frecventa terestra sau de cablu scrisa de mana (numele din cerere -> numele din transponder_din_campuri_tc)
 CAMPURI_MANUAL_TC = (("frecventa", "frecventa"), ("latime", "latime"), ("sistem_t", "sistem"), ("sr", "sr"),
 	("mod_c", "mod"))
@@ -660,7 +662,8 @@ def _tuneriSemnal(G):
 		# GSW2 D: "departe" = in afara cursei motorului, prea jos sau sub orizont (se intreaba inainte de comanda)
 		sateliti = [{"poz": s["poz"], "nume": s["nume"], "vizibil": bool(s.get("vizibil", True)),
 			"departe": s.get("departe") or "", "text": G.text_satelit(s)} for s in t["sateliti"]]
-		tunere.append({"slot": t["slot"], "nume": t["nume"], "s2": bool(t["s2"]), "motor": bool(t["motor"]),
+		tunere.append({"slot": t["slot"], "nume": t["nume"], "s2": bool(t["s2"]), "ms": bool(t.get("ms")),
+			"motor": bool(t["motor"]),
 			"sateliti": sateliti, "fel": t.get("fel", "S")})
 	return tunere
 
@@ -675,7 +678,7 @@ def _listaTC(G, tuner, tp=None):
 
 
 def _listaTranspondere(G, tuner, poz, tp=None):
-	lista, sarite = G.transpondere(poz, tuner["s2"])
+	lista, sarite = G.transpondere(poz, tuner["s2"], tuner.get("ms", True))
 	ales = G.potriveste(tp, lista) if tp is not None else (0 if lista else -1)
 	text_sarite = ""
 	if sarite:
@@ -686,6 +689,15 @@ def _listaTranspondere(G, tuner, poz, tp=None):
 			_jurnal("textul transponderelor sarite: %s" % eroare)
 	return {"transpondere": [{"text": G.text_transponder(e["tp"]), "tp": e["tp"], "tsid": e["tsid"], "onid": e["onid"]}
 		for e in lista], "sarite": sarite, "text_sarite": text_sarite, "ales": ales}
+
+
+def _plsModuri():
+	"""Secventele PLS ale randului de pe televizor (Screens/ScanerSatelit.PLS_MODURI): Gold, Root, Combo."""
+	try:
+		from Screens.ScanerSatelit import PLS_MODURI
+		return [[c, n] for c, n in PLS_MODURI]
+	except Exception:
+		return [[1, "Gold"], [0, "Root"], [2, "Combo"]]
 
 
 def semnalInstrumente(cerere=None, cfg=None, fisier=None):
@@ -753,7 +765,8 @@ def semnalDate():
 			initial = None
 	liste = {"polarizari": G.polarizari(), "sisteme": G.sisteme(True), "fec_dvbs": G.fec_dvbs(),
 		"fec_dvbs2": G.fec_dvbs2(), "modulatii": G.modulatii_dvbs2(), "rolloffuri": G.rolloffuri(), "piloti": G.piloti(),
-		"latimi": G.latimi(), "sisteme_t": G.sisteme_terestre(), "modulatii_c": G.modulatii_cablu()}
+		"latimi": G.latimi(), "sisteme_t": G.sisteme_terestre(), "modulatii_c": G.modulatii_cablu(),
+		"pls_moduri": _plsModuri()}
 	return {"result": True, "tunere": tunere, "initial": initial, "liste": liste, "stare": semnalStare(False),
 		"sistem_s2": G.SISTEM_DVB_S2}
 
@@ -892,7 +905,7 @@ def semnalPorneste(cerere):
 	if poz not in [s["poz"] for s in t["sateliti"]]:
 		return {"result": False, "message": _t("Satelitul ales nu este în setările acestui tuner."),
 			"stare": semnalStare(False)}
-	lista, sarite = G.transpondere(poz, t["s2"])
+	lista, sarite = G.transpondere(poz, t["s2"], t.get("ms", True))
 	ales = cerere.get("tp", "")
 	if ales not in ("", "manual"):
 		i = _int(ales, 0, len(lista) - 1)
@@ -904,7 +917,7 @@ def semnalPorneste(cerere):
 		extra = {"tsid": e["tsid"], "onid": e["onid"], "sarite": sarite, "fara_lista": False}
 	else:
 		valori = dict((k, cerere.get(k)) for k in CAMPURI_MANUAL)
-		tp, eroare = G.transponder_din_campuri(valori, poz, t["s2"])
+		tp, eroare = G.transponder_din_campuri(valori, poz, t["s2"], t.get("ms", True))
 		if eroare:
 			reusit, text = m.arata_refuz(eroare, slot, cine="web")
 			return {"result": False, "message": eroare if reusit else text, "stare": semnalStare(False)}
@@ -2716,6 +2729,14 @@ PAGINA_SEMNAL = """<!DOCTYPE html>
       <div><label class="eticheta" for="rolloff">Roll-off</label><select id="rolloff"></select></div>
       <div><label class="eticheta" for="pilot">Pilot</label><select id="pilot"></select></div>
     </div>
+    <div id="randFlux" class="ascuns">
+      <label class="eticheta" for="multistream">Multistream</label><select id="multistream"></select>
+      <div id="randFluxDate" class="doua ascuns">
+        <div><label class="eticheta" for="isId">Fluxul (ISI, 0-255)</label><input class="text" id="isId" inputmode="numeric"></div>
+        <div><label class="eticheta" for="plsMod">Secvența PLS</label><select id="plsMod"></select></div>
+        <div><label class="eticheta" for="plsCod">Codul PLS</label><input class="text" id="plsCod" inputmode="numeric"></div>
+      </div>
+    </div>
     <div id="randS1"><label class="eticheta" for="fec1">FEC</label><select id="fec1"></select></div>
   </div>
   <div id="manualTC" class="ascuns">
@@ -2815,6 +2836,9 @@ function puneListe(){
   optiuni($("latime"), L.latimi || [], "0");
   optiuni($("sistemT"), L.sisteme_t || [], "1");
   optiuni($("modC"), L.modulatii_c || [], "0");
+  optiuni($("multistream"), [["0", "Nu"], ["1", "Da"]], "0");
+  optiuni($("plsMod"), L.pls_moduri || [], "1");
+  $("plsCod").value = "0";
   $("frecventaTC").value = "474";
   $("srC").value = "6900";
 }
@@ -2827,6 +2851,9 @@ function arataSistemul(){
   var s2 = $("sistem").value === String(S.date.sistem_s2);
   arata($("randS2"), s2);
   arata($("randS1"), !s2);
+  // fluxul unui transponder multistream: numai la DVB-S2, pe un tuner care il poate alege (ca pe televizor)
+  arata($("randFlux"), s2 && !!tunerAles().ms);
+  arata($("randFluxDate"), s2 && !!tunerAles().ms && $("multistream").value === "1");
 }
 function umpleManual(tp){
   $("frecventa").value = String(Math.round(tp.frequency / 1000));
@@ -2837,6 +2864,11 @@ function umpleManual(tp){
     $("mod").value = String(tp.modulation); $("fec2").value = String(tp.fec);
     $("rolloff").value = String(tp.rolloff); $("pilot").value = String(tp.pilot);
   } else { $("fec1").value = String(tp.fec); }
+  var flux = tp.is_id !== undefined || tp.pls_mode !== undefined;
+  $("multistream").value = flux ? "1" : "0";
+  $("isId").value = flux && tp.is_id >= 0 && tp.is_id <= 255 ? String(tp.is_id) : "";
+  $("plsMod").value = flux && tp.pls_mode !== undefined ? String(tp.pls_mode) : "1";
+  $("plsCod").value = flux && tp.pls_code !== undefined ? String(tp.pls_code) : "0";
   arataSistemul();
 }
 function puneSatelitii(pozitie){
@@ -2892,6 +2924,12 @@ function parametri(){
     p.set("mod", $("mod").value);
     p.set("rolloff", $("rolloff").value);
     p.set("pilot", $("pilot").value);
+    if(s2 && tunerAles().ms){
+      p.set("multistream", $("multistream").value);
+      p.set("is_id", $("isId").value.trim());
+      p.set("pls_mod", $("plsMod").value);
+      p.set("pls_cod", $("plsCod").value.trim());
+    }
   }
   return p;
 }
@@ -3148,8 +3186,9 @@ $("transponder").addEventListener("change", function(){
 });
 ["frecventaTC", "srC"].forEach(function(id){ $(id).addEventListener("input", laSchimbare); });
 ["latime", "sistemT", "modC"].forEach(function(id){ $(id).addEventListener("change", laSchimbare); });
-["frecventa", "sr"].forEach(function(id){ $(id).addEventListener("input", laSchimbare); });
-["pol", "mod", "fec1", "fec2", "rolloff", "pilot"].forEach(function(id){ $(id).addEventListener("change", laSchimbare); });
+["frecventa", "sr", "isId", "plsCod"].forEach(function(id){ $(id).addEventListener("input", laSchimbare); });
+["pol", "mod", "fec1", "fec2", "rolloff", "pilot", "plsMod"].forEach(function(id){ $(id).addEventListener("change", laSchimbare); });
+$("multistream").addEventListener("change", function(){ arataSistemul(); laSchimbare(); });
 $("sistem").addEventListener("change", function(){ arataSistemul(); laSchimbare(); });
 $("masoara").addEventListener("click", masoara);
 $("programAcum").addEventListener("click", masoaraProgramul);
@@ -3275,6 +3314,7 @@ PAGINA_MOTOR = """<!DOCTYPE html>
       <select id="tunerMotor"></select>
     </div>
     <div class="stare-comenzi" id="stareComenzi"></div>
+    <p class="nota"><a href="/settings?id=usage">Păstrează programul la reglajul fin al antenei: Da / Nu</a></p>
     <div class="stare-comenzi" id="limite"></div>
     <div class="mesaj avert" id="mesajMotor" role="status"></div>
     <div class="stare-comenzi" id="semnalMotor"></div>
@@ -3871,6 +3911,11 @@ TEXTE_PAGINA = {
 		N_("Lățimea de bandă"),
 		N_("Roll-off"),
 		N_("Pilot"),
+		# fluxul multistream (aceleasi texte ca randurile de pe televizor, Screens/ScanerSatelit.py)
+		N_("Multistream"),
+		N_("Fluxul (ISI, 0-255)"),
+		N_("Secvența PLS"),
+		N_("Codul PLS"),
 		N_("Pornește măsurarea"),
 		N_("Acordează din nou"),
 		N_("Oprește măsurarea"),

@@ -372,7 +372,7 @@ class HdsProcesor(Screen, ConfigListScreen):
 
 	def actualizeaza(self):
 		try:
-			self.arata(P.citire(1.0))
+			self.arata(getattr(P, "citireFundal", P.citire)(1.0))
 		except Exception as e:
 			print("[HdsProcesor] citirea: %r" % (e,))
 		self.deseneazaGrafic()

@@ -19,6 +19,7 @@
 # Fisierul nu importa nimic din enigma2.
 
 import os
+import _thread
 import threading
 import time
 
@@ -36,7 +37,16 @@ VIDEO_OPRITE_HISILICON = ("alpha", "zapmode")
 
 _STARE = {"fir": None, "pornit_t": 0.0, "blocat": False, "cale": ""}
 _CITITE = {}
+_CITITE_LA = {}
+_CERERI_MEMO = {}
+MEMORARE_S = 1.0
+MAX_CERERI_MEMO = 32
+MAX_CITITE_MEMO = 256
 _LACAT = threading.Lock()
+_TREZESTE = threading.Event()
+_lucratorPornit = False
+_cerereLucrator = None
+_generatiiPeriodice = {}
 
 
 def _jurnal(text):
@@ -120,16 +130,123 @@ def _citestePermis(functie, argumente):
 
 
 def _citesteInFir(cheie, functie, argumente):
-	t0 = time.monotonic()
-	try:
-		date = _citestePermis(functie, argumente)
-	except Exception:
-		date = None
-	durata = time.monotonic() - t0
+	while True:
+		t0 = time.monotonic()
+		try:
+			date = _citestePermis(functie, argumente)
+		except Exception:
+			date = None
+		durata = time.monotonic() - t0
+		if durata > TIMP_S:
+			_jurnal("citirea lui %s a durat %.1f s" % (argumente[0] if argumente else "?", durata))
+		with _LACAT:
+			if cheie not in _CITITE and len(_CITITE) >= MAX_CITITE_MEMO:
+				veche = next(iter(_CITITE))
+				_CITITE.pop(veche, None)
+				_CITITE_LA.pop(veche, None)
+			_CITITE[cheie] = date
+			_CITITE_LA[cheie] = time.monotonic()
+			_STARE["blocat"] = False
+			if not _CERERI_MEMO:
+				return
+			cheie = next(iter(_CERERI_MEMO))
+			functie, argumente = _CERERI_MEMO.pop(cheie)
+			_STARE.update(cheie=cheie, cale=str(argumente[0]), pornit_t=time.monotonic())
+
+
+class _CitireRapida:
+	"""O cerere a lucratorului unic, fara confirmarea Thread.start pe interfata."""
+	def __init__(self, cheie, functie, argumente):
+		global _lucratorPornit, _cerereLucrator
+		self._gata = threading.Event()
+		self._argumente = (cheie, functie, argumente)
+		if not _lucratorPornit:
+			_thread.start_new_thread(_buclaCitiri, ())
+			_lucratorPornit = True
+		_cerereLucrator = self
+		_TREZESTE.set()
+
+	def _ruleaza(self):
+		try:
+			_citesteInFir(*self._argumente)
+		finally:
+			self._argumente = None
+			self._gata.set()
+
+	def is_alive(self):
+		return not self._gata.is_set()
+
+	def join(self, secunde=None):
+		self._gata.wait(secunde)
+
+
+def _buclaCitiri():
+	global _cerereLucrator
+	# Un singur fir inregistrat in threading, pastrat cat traieste procesul.
+	threading.current_thread().name = "HdsProcFundal"
+	while True:
+		_TREZESTE.wait()
+		with _LACAT:
+			cerere, _cerereLucrator = _cerereLucrator, None
+			_TREZESTE.clear()
+		if cerere is not None:
+			try:
+				cerere._ruleaza()
+			except Exception as eroare:
+				_jurnal("citirea pe fir: %s" % type(eroare).__name__)
+
+
+def citesteMemorat(functie, cale, *argumente):
+	"""Citiri repetate ale convertoarelor: ultimul rezultat, fara start/join asteptat.
+	Numai driverul are acest contract. Restul si apelantii de pe lucrator raman sincroni."""
+	if not eDriver(cale) or not _peFirulPrincipal():
+		return citeste(functie, cale, *argumente)
+	return _memorat(functie, cale, argumente)
+
+
+def citestePeriodic(functie, cale, *argumente):
+	"""Apelantii care revin periodic primesc ultima fotografie, fara asteptare initiala."""
+	if not _peFirulPrincipal():
+		return _citestePermis(functie, (cale,) + argumente)
+	modul = getattr(functie, '__module__', '')
+	return _memorat(functie, cale, argumente, _generatiiPeriodice.get(modul, 0))
+
+
+def invalideazaPeriodic(modul):
+	"""Un zap nou nu poate primi rezultatul unei citiri incepute pe canalul vechi."""
 	with _LACAT:
-		_CITITE[cheie] = date
-	if durata > TIMP_S:
-		_jurnal("citirea lui %s a durat %.1f s" % (argumente[0] if argumente else "?", durata))
+		_generatiiPeriodice[modul] = _generatiiPeriodice.get(modul, 0) + 1
+		for tabela in (_CITITE, _CITITE_LA, _CERERI_MEMO):
+			for cheie in list(tabela):
+				if len(cheie) == 4 and cheie[0] == modul:
+					tabela.pop(cheie, None)
+
+
+def _memorat(functie, cale, argumente, generatie=None):
+	toate = (cale,) + tuple(argumente)
+	cheie = (getattr(functie, "__module__", ""), getattr(functie, "__name__", ""), toate)
+	try:
+		hash(cheie)
+	except TypeError:
+		cheie = (getattr(functie, "__module__", ""), getattr(functie, "__name__", ""), str(cale)) if generatie is not None else (getattr(functie, "__name__", ""), str(cale))
+	if generatie is not None:
+		cheie += (generatie,)
+	with _LACAT:
+		_verificaFirulSubLacat()
+		acum = time.monotonic()
+		if cheie in _CITITE_LA and 0 <= acum - _CITITE_LA[cheie] < MEMORARE_S:
+			return _CITITE.get(cheie)
+		fir = _STARE["fir"]
+		if fir is None or not fir.is_alive():
+			_CERERI_MEMO.pop(cheie, None)
+			try:
+				_STARE.update(pornit_t=acum, cale=str(cale), cheie=cheie)
+				_STARE["fir"] = _CitireRapida(cheie, functie, toate)
+			except Exception:
+				_STARE.update(fir=None, blocat=False)
+		elif cheie != _STARE.get("cheie") and len(_CERERI_MEMO) < MAX_CERERI_MEMO:
+			_CERERI_MEMO[cheie] = (functie, toate)
+		return _CITITE.get(cheie)
 
 
 def citeste(functie, cale, *argumente):
@@ -152,10 +269,9 @@ def citeste(functie, cale, *argumente):
 			fir = _STARE["fir"]
 			if fir is None or not fir.is_alive():
 				try:
-					nou = threading.Thread(target=_citesteInFir, args=(cheie, functie, toate), name="HdsProcFundal")
-					nou.daemon = True
+					nou = _CitireRapida(cheie, functie, toate)
 					_STARE["fir"], _STARE["pornit_t"], _STARE["cale"] = nou, time.monotonic(), str(cale)
-					nou.start()
+					_STARE["cheie"] = cheie
 				except Exception:
 					_STARE.update({"fir": None, "pornit_t": 0.0, "blocat": False, "cale": ""})
 					nou = None

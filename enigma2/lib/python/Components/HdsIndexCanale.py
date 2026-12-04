@@ -109,6 +109,15 @@ class Ritm(object):
 		self.n = 0
 		acum = self.ceas()
 		lucru = acum - self.t
+		try:
+			from Tools.HdsFereastraZap import cedeaza
+		except ImportError:
+			pass
+		else:
+			pauza = cedeaza(self.cu_pauze, self.ceas, self.dormi)
+			self.pauze += pauza
+			self.t += pauza
+			acum += pauza
 		if lucru < PAS_LUCRU_S:
 			return
 		if self.cu_pauze is not None and not self.cu_pauze():
@@ -1424,6 +1433,12 @@ def _dezgheata_index(x):
 	return valori if fel is None else fel(_dezgheata_index(v) for v in valori)
 
 
+def _index_gata(gata):
+	if threading.current_thread() is threading.main_thread():
+		return gata.is_set()
+	return gata.wait(0.001)
+
+
 class _FotografieIndexSchimbata(Exception):
 	"""Retry current preparation after its previous worker has stopped."""
 	def __init__(self, gata):
@@ -1688,7 +1703,7 @@ class Index(object):
 				return
 			except _FotografieIndexSchimbata as schimbare:
 				# Coalesce updates while the cancelled worker finishes, without blocking the owner.
-				while schimbare.gata is not None and not schimbare.gata.wait(0.001):
+				while schimbare.gata is not None and not _index_gata(schimbare.gata):
 					if generatie != _GENERATIE_INDEX:
 						raise RuntimeError(_('Pregătirea indexului a fost înlocuită.'))
 					yield ASTEPTARE_INDEX
@@ -1867,8 +1882,8 @@ class Index(object):
 					functie = nume_limba or self.nume_limba
 					nume.update((l, functie(l)) for l in rez['limbi'])
 					nume_gata.set()
-				# Bound the wait for callers which immediately request another step.
-				gata.wait(0.001)
+				# UI revine in bucla; numai consumatorii sincroni asteapta aici.
+				_index_gata(gata)
 				yield ASTEPTARE_INDEX
 			verifica()
 			if 'eroare' in rez:

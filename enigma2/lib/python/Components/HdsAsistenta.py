@@ -45,6 +45,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import threading
 import time
 
@@ -119,6 +120,16 @@ PAS_INTREBARE_S = 3                    # cat de des intreaba serverul cat e ceva
 PAS_RAR_S = 30                         # cat de des, dupa ACTIV_S fara nicio cerere (asistenta pornita mult timp)
 ACTIV_S = 10 * 60
 TIMP_CERERE_S = 20
+# Cat asteapta bucla sesiunii o cerere a echipei (AS53, asistenta 594572, TODO 16.11 17:30: receptorul a tacut imediat dupa
+# o cerere, iar echipa nu putea sti daca s-a agatat in ea sau a pierdut reteaua). Cererea ruleaza pe firul ei; dupa termen
+# echipa primeste "(timp depasit ...)" si bucla merge mai departe, iar raspunsul tarziu al cererii nu mai pleaca.
+# Citirile au in broker termenele lor de 10-50 s; opkg are TERMEN_OPKG_S; comanda, intrebarea si imaginea vie isi spun
+# singure cat dureaza (argumentul lor), deci termenul lor e acela plus TERMEN_CERERE_MARJA_S.
+TERMEN_CERERE_S = 180
+TERMEN_CERERE_MARJA_S = 60
+OPERATII_OPKG = ("instaleaza", "dezinstaleaza", "repara-actualizarea", "repara-buchetele")
+# op -> (pozitia argumentului cu secundele, valoarea lui cand lipseste)
+ARGUMENT_DURATA = {"comanda": (1, 60), "intrebare": (2, 180), "imagine-vie": (0, 5)}
 RASPUNS_SERVER_MAX = 512 * 1024
 TIMP_DNS_PORNIRE_S = 2
 TIMP_HTTPS_PORNIRE_S = 3
@@ -475,6 +486,33 @@ def disponibil():
 # Vu+ Duo 4K SE, Grecia). 2000 x 12 plus antetul JSON incap in 32768. Unealta de pe PC (unelte/asistenta/asistenta_lib.py,
 # cerere_max) stie plafonul fiecarei versiuni si opreste inainte de trimitere o cerere prea mare.
 CERERE_MAX = 32768
+
+
+def _stivaFir(fir, maxim=12):
+	"""Stiva unui fir viu: "fisier:rand functie", cel mai adanc cadru intai (numai numele, fara variabile, ca
+	HdsAsistentaPaza); [] cand firul s-a terminat."""
+	cadru = sys._current_frames().get(getattr(fir, "ident", None))
+	randuri = []
+	while cadru is not None and len(randuri) < maxim:
+		randuri.append("%s:%d %s" % (os.path.basename(cadru.f_code.co_filename), cadru.f_lineno, cadru.f_code.co_name))
+		cadru = cadru.f_back
+	return randuri
+
+
+def termenCerere(op, args):
+	"""Cate secunde asteapta bucla sesiunii cererea `op` (vezi TERMEN_CERERE_S)."""
+	termen = TERMEN_CERERE_S
+	if op in OPERATII_OPKG:
+		termen = max(termen, getattr(Broker, "TERMEN_OPKG_S", 300) + TERMEN_CERERE_MARJA_S)
+	if op in ARGUMENT_DURATA:
+		pozitie, implicit = ARGUMENT_DURATA[op]
+		valoare = args[pozitie] if args and len(args) > pozitie else None
+		try:
+			secunde = int(valoare) if valoare not in (None, "") else implicit
+		except (TypeError, ValueError):
+			secunde = implicit
+		termen = max(termen, secunde + TERMEN_CERERE_MARJA_S)
+	return termen
 
 
 def octetiCerere(id_sesiune, seq, op, args, nonce=""):
@@ -875,6 +913,7 @@ class Sesiune(object):
 		self.dosar = None
 		self.jurnal = None
 		self._fir = None
+		self._firCerere = None            # firul cererii care ruleaza acum (Sesiune._ruleazaCuTermen)
 		self._stop = threading.Event()
 		self._lacat = threading.RLock()
 		from Components.HdsAsistentaPaza import Paza
@@ -1398,7 +1437,7 @@ class Sesiune(object):
 		# stop: op "intrebare" asteapta raspunsul omului si iese indata ce asistenta se opreste (asteaptaRaspuns)
 		self.paza.operation = op
 		try:
-			rez = Broker.ruleaza(op, args, dict(self.ctx, nivel=self.nivel, stop=self._stop))
+			rez = self._ruleazaCuTermen(seq, op, args)
 		finally:
 			self.paza.operation = ""
 		_ultimControl[0] = _acum()
@@ -1410,6 +1449,49 @@ class Sesiune(object):
 			_terminat[0] = None
 		self.jurnal.adauga(_t("    răspuns: cod %d, %d octeți") % (rez.cod_iesire, rez.marime()))
 		self._trimite_raspuns(seq, op, rez)
+
+	def _ruleazaCuTermen(self, seq, op, args):
+		"""Broker.ruleaza pe un fir al cererii, asteptat cel mult termenCerere(op, args) secunde. Dupa termen: un raspuns
+		"(timp depasit ...)" pentru echipa, un rand in jurnalul omului, iar bucla merge mai departe; cererea agatata isi
+		termina treaba pe firul ei, iar raspunsul ei tarziu se arunca (serverul are deja unul pentru seq)."""
+		ctx = dict(self.ctx, nivel=self.nivel, stop=self._stop)
+		gata = threading.Event()
+		stare = {}
+
+		def lucru():
+			try:
+				stare["rez"] = Broker.ruleaza(op, args, ctx)
+			except BaseException as e:
+				stare["eroare"] = e
+			finally:
+				gata.set()
+				if stare.get("abandonata"):
+					_jurnal("cererea %s (%s) a terminat dupa termen; raspunsul ei nu mai pleaca" % (seq, op))
+
+		termen = termenCerere(op, args)
+		fir = threading.Thread(target=lucru, name="HdsAsistentaCerere")
+		fir.daemon = True
+		# diagnosticul de blocaj (HdsAsistentaPaza) arata si stiva acestui fir, nu numai a firului sesiunii care asteapta
+		self._firCerere = fir
+		fir.start()
+		try:
+			if not gata.wait(termen):
+				stare["abandonata"] = True
+				if not gata.is_set():
+					stiva = _stivaFir(fir)
+					_jurnal("cererea %s (%s) tine peste %d s: raspuns de timp depasit, bucla merge mai departe; %s" % (
+						seq, op, termen, " <- ".join(stiva[:6])))
+					self.jurnal.adauga(_t("The request did not finish in %d s; the next requests continue.") % termen)
+					text = ("(timp depasit: %s nu a terminat in %d s; cererea ramane pe firul ei, bucla sesiunii merge mai "
+						"departe)" % (op, termen))
+					if stiva:
+						text += "\nunde a ramas (fisier:rand functie, cel mai adanc intai):\n" + "\n".join("  " + r for r in stiva)
+					return Broker.Rezultat(1, text=text)
+		finally:
+			self._firCerere = None
+		if "eroare" in stare:
+			raise stare["eroare"]
+		return stare.get("rez")
 
 	def _trimite_raspuns(self, seq, op, rez):
 		if self._stop.is_set():

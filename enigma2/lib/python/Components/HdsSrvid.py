@@ -40,8 +40,8 @@ RANDURI_MAXIM = 2000
 NUME_OCTETI = 60
 FURNIZOR_OCTETI = 40
 INTARZIERE = 300.0                      # secunde dupa pornirea interfetei
-PAUZA_LA = 2000                         # servicii citite intre doua pauze scurte (firul enigma2 lucreaza intre timp)
-PAUZA = 0.005
+PAUZA_LA = 64                           # loturi mici, ca interfata sa primeasca des procesor
+PAUZA = 0.001
 LAMEDB_MAXIM = 32 * 1024 * 1024
 BUCHET_MAXIM = 4 * 1024 * 1024
 SRVID_MAXIM = 8 * 1024 * 1024
@@ -99,6 +99,8 @@ def _caids(date):
 def servicii(text, pauza=None):
 	"""Serviciile din textul unui lamedb (formatul 4 sau 5): [(sid, ns, tsid, onid, tip, nume, furnizor, [caid])], in ordinea
 	din fisier. Un rand stricat se sare. `pauza()` se cheama la fiecare PAUZA_LA servicii."""
+	if pauza is None and threading.current_thread() is not threading.main_thread():
+		pauza = lambda: time.sleep(PAUZA)
 	if isinstance(text, bytes):
 		text = text.decode("utf-8", "replace")
 	randuri = text.replace("\r", "").split("\n")

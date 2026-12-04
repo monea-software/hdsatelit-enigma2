@@ -12,14 +12,20 @@ import xml.etree.ElementTree as ET
 
 try:
 	from urllib.request import Request, urlopen
+	from urllib.parse import quote
 except ImportError:  # Python 2
 	from urllib2 import Request, urlopen
+	from urllib import quote
+
+REGISTRU_REFERINTA = "https://dvb-i-reference.dvb.org/client/backend/servicelist_registry.php"
 
 # Registrele care raspund (verificate din Romania): cel mondial, cel german si unul cu liste din mai multe tari.
 REGISTRE = (
 	("https://query.slrdb.org/providers", "mondial"),
 	("https://csr.dvb-i-slr.de/query", "Germania"),
 	("https://csr.dtv.fi/api/query", "mai multe tari"),
+	("https://competition-csr.dvb-i.tv/api/query", "DVB"),
+	(REGISTRU_REFERINTA, "DVB Reference"),
 )
 MAX_RASPUNS = 2 * 1024 * 1024
 
@@ -67,9 +73,16 @@ def citeste(xml_bytes):
 					nume = _text(c)
 					break
 			adresa = ""
-			for c in sl.iter():
-				if _local(c.tag) == "URI" and _text(c).startswith(("http://", "https://")):
-					adresa = _text(c)
+			# URI-ul listei are prioritate fata de alte URI-uri (sigla, ghidul de programe).
+			locatii = [c for c in sl.iter() if _local(c.tag) == "ServiceListURI"]
+			for locatie in locatii or [sl]:
+				for c in locatie.iter():
+					text = _text(c)
+					if _local(c.tag) in ("URI", "ServiceListURI") and text.startswith(("http://", "https://")):
+						if not any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+							adresa = quote(text, safe=":/?=&%[]+;,~!$()*@#")
+							break
+				if adresa:
 					break
 			if not adresa:
 				continue
@@ -157,7 +170,8 @@ def intreabaToate(termen=10, deschide=None, acum=None, registre=None):
 				continue
 			nou = dict(l)
 			nou["registru"] = adresa
-			nou["proba"] = deProba(l)
+			nou["suplimentara"] = adresa in ("https://competition-csr.dvb-i.tv/api/query", REGISTRU_REFERINTA)
+			nou["proba"] = adresa == REGISTRU_REFERINTA or deProba(l)
 			dupa_adresa[l["adresa"]] = nou
 			rez["liste"].append(nou)
 	return cuListeLocale(rez) if registre is None and deschide is None else rez
@@ -167,9 +181,11 @@ def cuListeLocale(raspuns):
 	"""Inlocuieste intrarea italiana retrasa cu lista verificata inclusa in imagine."""
 	from Components import HdsDvbIItalia as I
 	rez = dict(raspuns or {})
-	rez["liste"] = [l for l in rez.get("liste", []) if l.get("adresa") not in (I.VECHIE, I.ADRESA)]
-	rez["liste"].append(I.intrare())
-	return rez
+	liste = rez.get("liste", [])
+	pozitie = next((i for i, l in enumerate(liste) if l.get("adresa") in (I.VECHIE, I.ADRESA)), len(liste))
+	rez["liste"] = [l for l in liste if l.get("adresa") not in (I.VECHIE, I.ADRESA)]
+	rez["liste"].insert(min(pozitie, len(rez["liste"])), I.intrare())
+	return cuListePublice(rez)
 
 
 def aleTarii(liste, tara):
@@ -248,3 +264,34 @@ def deIntrebat(raspuns, acum=None):
 	import time
 	acum = time.time() if acum is None else acum
 	return not raspuns.get("liste") or acum - raspuns.get("ora", 0) > VECHIME_MAX_S or acum < raspuns.get("ora", 0)
+
+
+# Adrese de date publicate in registre, verificate pe PC la 01.12.2026.
+# Pastreaza descoperirea proiectelor publice si cand un registru nu raspunde;
+# continutul si siglele se descarca in continuare direct de la fiecare furnizor.
+CATALOG_PUBLIC = (
+	("AUS", "Freeview Australia", "Service List Registry", "https://query.slrdb.org/lists/aus/freeview"),
+	("CHN", "China Demo", "Service List Registry", "https://query.slrdb.org/lists/chn/test"),
+	("DEU", "TheFamousMetzServiceList", "bmt", "https://dvb-i-testcases.bmt-technik.de/service-list"),
+	("ESP", "CCMA service list", "CCMA", "https://dvbi-statics.3cat.cat/servicelist/pilot_dvbi_3cat.xml?version=1.0"),
+	("IRL", "Saorview", "Saorview", "https://dvbipoc.private.saorview.ie/dvb-i/api/serviceList/saorview"),
+	("NZL", "Freeview New Zealand", "Freeview New Zealand", "https://slr.switch.tv/static/servicelists/dvbi_service_list_uat.xml"),
+)
+
+
+def cuListePublice(raspuns):
+	"""Adauga o singura data listele publice, prin aceeasi optiune Da/Nu.
+	Intrarea unui registru existent isi pastreaza alegerea initiala si metadatele.
+	Nu modifica obiectele raspunsului primit, folosite si de ecranul web.
+	"""
+	rez = dict(raspuns or {})
+	rez["liste"] = [dict(l) for l in rez.get("liste", [])]
+	adrese = {l["adresa"] for l in rez["liste"]}
+	for tara, nume, furnizor, adresa in CATALOG_PUBLIC:
+		if adresa not in adrese:
+			rez["liste"].append(dict(adresa=adresa, lista=nume, furnizor=furnizor,
+				tari=[tara], suplimentara=True, proba=deProba(dict(lista=nume, adresa=adresa)),
+				registru=(REGISTRE[0][0] if tara in ("AUS", "CHN") else
+					REGISTRE[2][0] if tara == "DEU" else REGISTRE[3][0])))
+			adrese.add(adresa)
+	return rez

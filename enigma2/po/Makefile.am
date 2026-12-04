@@ -16,9 +16,9 @@ if UPDATE_PO
 # 0.3.2: si Components/HdsSubtitrariInternet (cu surse/), descarcarea subtitrarilor, mutata din dosarul de plugin.
 # 0.7.5: si lib/python/*/*/*.py (Components/Converter, Renderer, Sources, Addons), ca in enigma2 OE-Alliance: textele
 # date prin _() in convertoare si renderere ajung si ele in enigma2.pot.
-po/enigma2-py.pot: $(top_srcdir)/*.py $(top_srcdir)/lib/python/*/*.py $(top_srcdir)/lib/python/*/*/*.py $(top_srcdir)/lib/python/Hds/*/*.py $(top_srcdir)/lib/python/Plugins/*/*/*.py $(top_srcdir)/lib/python/Plugins/*/*/*/*.py $(top_srcdir)/lib/python/Components/HdsSubtitrariInternet/*.py $(top_srcdir)/lib/python/Components/HdsSubtitrariInternet/surse/*.py
+po/enigma2-py.pot: $(top_srcdir)/*.py $(top_srcdir)/lib/python/*/*.py $(top_srcdir)/lib/python/*/*/*.py $(top_srcdir)/lib/python/Hds/*/*.py $(top_srcdir)/lib/python/Plugins/*/*/*.py $(top_srcdir)/lib/python/Plugins/*/*/*/*.py $(top_srcdir)/lib/python/Components/HdsSubtitrariInternet/*.py $(top_srcdir)/lib/python/Components/HdsSubtitrariInternet/surse/*.py $(top_srcdir)/pluginuri-feed/*/*.py
 	$(AM_V_at)$(MKDIR_P) $(@D)
-	$(XGETTEXT) -L Python --from-code=UTF-8 --add-comments="TRANSLATORS:" --keyword=_t --keyword=N_ --keyword=traduce -d @PACKAGE_NAME@ -s -o $@ $^
+	$(XGETTEXT) -L Python --from-code=UTF-8 --add-comments="TRANSLATORS:" --keyword=_t --keyword=N_ --keyword=traduce --keyword=tr -d @PACKAGE_NAME@ -s -o $@ $^
 
 po/enigma2-xml.pot: $(top_srcdir)/po/xml2po.py $(wildcard $(top_srcdir)/data/*.xml $(top_srcdir)/lib/python/Plugins/SystemPlugins/*/*.xml)
 	$(AM_V_at)$(MKDIR_P) $(@D)

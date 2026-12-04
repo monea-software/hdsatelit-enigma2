@@ -959,9 +959,21 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 def pagina_text(stil, config_pagina):
 	MC = _mc()
 	inlocuiri = {"__DRUM_MENIU__": MC.drumHtml("standby_restart_list")}
+	inlocuiri["__SCURT_TV__"] = scurtTv()
 	for card, intrare in INTRARI.items():
 		inlocuiri["__DRUM_%s__" % card.upper()] = MC.drumHtml(intrare)
 	return MC.sablon(_traducePagina(PAGINA), stil, config_pagina, inlocuiri)
+
+
+def scurtTv():
+	try:
+		from Components.config import config
+		if config.usage.hds_standby_scurt.value:
+			from html import escape
+			return '<p><a href="/settings?id=hds_standby_tv">%s</a></p>' % escape(_t('Standby și televizorul'))
+	except (ImportError, AttributeError):
+		pass
+	return ''
 
 
 PAGINA = """<!DOCTYPE html>
@@ -978,6 +990,7 @@ __STIL_PAGINI__
 <body>
 <main>
 <h1>Standby și repornire</h1>
+__SCURT_TV__
 <p class="mesaj" id="incarcare">Se citește starea...</p>
 <div id="continut" class="ascuns">
   <section class="card" id="cardStare">

@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "no": {
+  "titlu": "Konfidensialitetsnotat for beta-testere",
+  "versiune_text": "Versjon 5, 29. november 2026",
+  "rezumat": "Hvilke data sender receiveren når du er beta-tester for HD Satelit-bilde, hvem mottar dem, hvorfor, hvor lenge vi lagrer dem og hvordan du trekker tilbake samtykke når som helst.",
+  "sectiuni": [
+   {
+    "titlu": "Kort sagt",
+    "paragrafe": [
+     "Mottakeren mottar en tilfeldig identifikator. Navn og e‑post er valgfritt. Vi bruker dataene for å forbedre bildet for din model. Logger kan inneholde de tekniske opplysningene som nevnes under; passord er masked.",
+     "Mottakeren sender også et fingeravtrykk beregnet fra kortet sitt, slik at den bare telles én gang selv om den er installert i flere spor eller installert på nytt. Fra fingeravtrykket kan man ikke finne MAC-adressen eller serienummeret, og disse forlater ikke mottakeren.",
+     "Testerprogramdata sendes etter avtale, bare for de datatypene som er avmerkert. Separat, en feilet oppstart kan sende automatisk teknisk rapport beskrevet nedenfor. Hjelp starter bare når du ber om den.",
+     "Hvis du har avmerket \"Send automatisk hver dag\", sender mottakeren av egen drift, én gang i døgnet, om natten, bare de datatypene du har avmerkert. Du kan fjerne avmerkingen når som helst.",
+     "Separat fra registrering som tester, kan receiver ved mislykket oppstart sende automatisk en teknisk rapport uten personlige data for å reparere oppstarten. Skriver du på receiverforumet, vises meldingen offentlig med navnet du har valgt eller med et automatisk navn."
+    ]
+   },
+   {
+    "titlu": "Hvem som mottar dataene",
+    "paragrafe": [
+     "Dataene mottas av Eduard Monea, fysisk person, som lager HD Satelit-bildet. Monea Software og HD Satelit er merker under hvilke arbeidet utføres; de er ikke selskaper.",
+     "For enhver spm om dine data skriver du oss på contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Skriv oss på contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Uten betaling eller andre belønninger",
+    "paragrafe": [
+     "Aktivitet som beta-tester er frivillig og ikke lønnet i penger eller annet. Din gevinst er bedre programvare på egen receiver, laget som du ønsker. HD Satelit er utviklet av en privatperson, med meget begrensede ressurser, brukt til testreceiver og utviklingsverktøy, som er kostbare. Hvis vi får sponsoring fra produsentene, nye receiver eller priser, vil vi gi beta-testere konkurransepriser, så vi har råd. I mellomtiden jobber vi i åpen kildekilde-spirit: bidrag fra enhver gjør programvaren bedre for alle."
+    ]
+   },
+   {
+    "titlu": "Hvilke data sender receiveren",
+    "paragrafe": [
+     "Ved registrering viser mottaker seks datatyper, alle merket som standard fra fabrikken, hver med en kort linje under, og under disse merket \"Send automatisk hver dag\" (se nederst, under automatisk sending). Du kan fjerne merket for hvilke som helst, ved registrering eller senere, fra tester-menyen under \"Dataene jeg sender\", på mottaker eller i web-grensesnittet. Bare de merket sendes ut."
+    ],
+    "tabel": [
+     [
+      "Krasj- og feillogger",
+      "Hva som skjedde når grensesnittet ble stoppet eller et skjermbildet faltet; passordene er maskert, andre tekniske data i journalen kan forblir."
+     ],
+     [
+      "Skannede kanaler",
+      "Satellitter, frekvenser og kanalnavn funnet ved søk, for databasen over alle mottakere og for SatBase. Uten favoritter, uten kabel og bakkenett."
+     ],
+     [
+      "Minne, prosessor, temperatur og oppstart",
+      "Hvor belastet receiveren er i løpet av dagen og hvor lang tid oppstarten tar."
+     ],
+     [
+      "Skjermer og funksjoner som brukes",
+      "Hvilke skjermer du åpner og hvor ofte, slik at vi vet hva vi skal forbedre først."
+     ],
+     [
+      "Mottakerdata",
+      "Minne, tunere, nettverkskort (uten MAC-adresse), HDMI-utgang, installerte drivere og tilgangsmoduler, for å tilpasse imaget og mottakerlisten."
+     ],
+     [
+      "Testresultater",
+      "Hva testene du startet fra testermenyen fant: hva som virker og hva som ikke virker på din modell."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Hver pakke starter med de samme få radene i begynnelsen: tilfeldig identifikator, mottakeravtrykk, mottakermodell, modellens sikkerhetsvurdering (krets, korttype og intern minne avrundet til GB, altså modellens verdier, ikke dine egne), bildeversjon, meny språk, drifts timer og klokkeslett for datainnsamling. Modellen fortelles av bildet, ikke av deg: hvis modellen ikke gjenkjenner mottakeren, går modellen tom.",
+     "Ved \"Jeg samtykker\" starter samtykket (dine merker, notasjonversjonen og, hvis du har skrevet det, navn og e-post) og første sending av de merket datatypene. Deretter sendes hver type som det står under nedenfor."
+    ]
+   },
+   {
+    "titlu": "Krasj- og feillogger",
+    "paragrafe": [
+     "Inneholder: de nye loggene som skrives når grensesnittet stoppet eller en skjerm krasjet. Fra systemloggene sendes bare de siste linjene i grensesnittloggen og versjonen; fra en krasjet skjerm sendes skjermnavnet og feilsporingen. Også bildets øvrige feillogger som mottakeren beholder etter omstart sendes: oppdateringsloggen (hva som ble installert og med hvilket resultat) og utvidelsesloggene (installasjon, oppdatering, sletting). I tillegg de nye linjene fra mottakerens watchdog: når grensesnittet startet på nytt og hvorfor. Systemloggen sendes ikke.",
+     "Loggene sendes til teamet med maskerte passord via ***. Kan inneholde kanalnavn, nettverksstier, filstier og annen teknisk informasjon som forekommer i loggen. Anta ikke at hele teksten er anonym. Skriv ikke passord eller personlige data i meldinger.",
+     "Hvor ofte: bare nye journaler siden siste sending. Ved automatisk sending søker receiveren journaler 5 minutter etter hver oppstart av grensesnittet (så også etter en uventet avstengning eller etter en feilet oppdatering) og én gang i døgnet, om natten; ellers når du trykker \"Send nå\". Maks 3 journaler per dag. Størrelse: fra en journal sendes maks de siste 64 KB tekst; en pakke er vanligvis 3-20 KB, komprimert."
+    ]
+   },
+   {
+    "titlu": "Skannede kanaler",
+    "paragrafe": [
+     "Inneholder: bare satellittkanalene. Transponderne (satellittposisjon, frekvens, symbolsatsrate, polarisering, FEC, DVB-S eller DVB-S2 system, modulering, roll-off og pilot) og servicene på dem (SID, TSID og ONID tall, tjenestetype, navn og leverandør).",
+     "Reiser ikke: kabel- og terrestrekanaler (de vil vise operatør og område), favorittlister, PID‑er og strømninger fra internett.",
+     "Hvor ofte: ved opprettelse; så, med automatisk sending, bare etter en skanning som endrer listen og maks én gang i uken; med \"Send nå\" når som helst listen har endret siden siste sending. Størrelse: vanligvis 20-150 KB, komprimert; en liste større enn 512 KB sendes ikke.",
+     "Hva vi bruker det til: i databasen for alle mottakere og til SatBase (satbase.hdsatelit.com), slik at frekvenser holdes oppdaterte for alle."
+    ]
+   },
+   {
+    "titlu": "Minne, prosessor, temperatur og oppstart",
+    "paragrafe": [
+     "Inneholder: minne (hele hvor mye som er ledig, den minste og gjennomsnittlig per dag), prosessor-belastning (gjennomsnittlig og topps per dag), prosessortemperatur (gjennomsnitt og topps), hvor lenge oppstart tar, hvor mange ganger grensesnittet ble restartet den dagen og hvor lenge receiveren har vært på. Receiveren måler hvert 10. minutt, bare mens du er registrert.",
+     "Hvor ofte: én gang i døgnet med automatisk sending, eller når du trykker \"Send nå\"; sender det som er samlet siden siste sending. Størrelse: under 1 KB."
+    ]
+   },
+   {
+    "titlu": "Skjermer og funksjoner som brukes",
+    "paragrafe": [
+     "Inneholder: hvor mange ganger hver skjerm i receiveren har blitt åpnet, etter navnet sitt i programmet (f.eks. ChannelSelection, kanallisten; maks 150 skjermer), kanalbyttinger og hvor mange innspillinger som startet. Receiveren teller bare mens du er registrert. Det kommer ikke frem hvilke kanaler du har sett, hva du har innspilt eller filnavn.",
+     "Hvor ofte: én gang i døgnet med automatisk sending, eller når du trykker \"Send nå\"; sender tellerverdien siden siste sending. Størrelse: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Mottakerdata",
+    "paragrafe": [
+     "Inneholder: hvordan din receiver er bygget opp, ikke hva du gjør med den. Kart (den angitte modellenheten, chipset, korttype, navnet på kortet ifølge systemet, prosessoren og antall kjerner), minne (RAM, intern minne og navn og størrelse på partitioner, uten hva som er i dem), tunere (plass, type, modus og navn), nettkort (type, hvordan de er koblet i receptor, produktkode, navn og driver), HDMI-utgang (bildetrekk, HDR og CEC), frontdisplay, type fjernkontroll, driver-versjoner, tilkoblede USB-enheter (type, produktkode og navn) og navn på ubakke installerede pakker helt til slutt etter en oppdatering.",
+     "Installerte tilgangsmoduler: for hver pakkenavn og versjon, feeden som samme versjon kan hentes fra, om det er den valgte modulen, og om den kjører. Uten konfiguringsfiler, nøkler, servere, kortlesere eller kanaler åpnet med dem.",
+     "Reiser ikke: nettverksgrensemaskinens MAC‑adresse, nettverksnavnet ditt, IP‑adressene dine, serie‑n på USB‑enhetene dine og filnavnene på disse.",
+     "Hvor ofte: ved opprettelse; så bare når noe endres. Receiveren husker en kontrollsum av siste pakke som ble sendt og sender på nytt bare når nye data gir en annen kontrollsum.",
+     "Hva vi bruker det til: for å tilpasse imaget for hver modell og fullføre listen med mottakere på nettsiden (minne, tunere, Wi-Fi). Serveren lagrer bare den siste pakken til din mottaker."
+    ]
+   },
+   {
+    "titlu": "Testresultater",
+    "paragrafe": [
+     "Inneholder: hva funnet frem fra receiverens prøver i tester-menyen under «Mottakertester», når bilde du har har disse: hvilke prøver som kjørte, som gikk og som ikke gikk og hvorfor, hvor lenge de var og målverdiene. Serveren lagrer bare de kjente feltene i prøver og erstetter enhver tekst som ser ut som en MAC- eller IP-adresse med et tegn.",
+     "Hvor ofte: når du sender resultatene fra testskjermen og, ved automatisk sending, én gang i døgnet, bare hvis resultatet fra siste kjøring har endret seg siden forrige sending. Størrelse: maks 128 KB.",
+     "Hva vi bruker det til: for å vite hva som fungerer og hva som ikke gjør på hver mottaker-modell."
+    ]
+   },
+   {
+    "titlu": "Automatisk sending",
+    "paragrafe": [
+     "Hvis du har avmerket \"Send automatisk hver dag\", sender mottakeren av egen drift, én gang i døgnet, om natten, bare de datatypene du har avmerkert, og umiddelbart etter en uventet avstengning av grensesnittet eller etter en feilet oppdatering. Ingenting sendes to ganger. Du kan fjerne avmerkingen når som helst; da sender kun det du sender med \"Send nå\" eller meldingene dine. Avmerkingen er satt på fabrikken, likt som datatyper, og endres i tester-menyen, under \"Dataene jeg sender\".",
+     "Når: én gang i døgnet, mellom 03:00 og 06:00 etter klokkeslett på receiveren, et tilfeldig minutt ved hver oppstart (for at ikke alle receiverer skal starte samtidig) og minst 20 timer etter forrige sending. Hvis receiveren har vært stengt om natten og det har gått over 26 timer, sender den ved neste oppstart, etter 5-35 minutter. Nye journaler søkes også opp 5 minutter etter hver oppstart av grensesnittet. Sender ikke under en opptak og mens pakker installeres: prøv igjen etter 10 minutter.",
+     "«Send nå», fra tester-menyen eller fra web-grensesnittet, samler alt som er merket av og sender det på stedet, med automatisk valg slått på eller av.",
+     "Uten nettverk venter pakkene på mottakeren, i kø: maks 20 pakker og 1 MB, og over det tapes de eldste først. Mottakeren prøver igjen om en time. Se hva som er sendt og hva som venter i tester-menyen, under \"Det jeg har sendt\"; tidspunkt for siste sending står skrevet nedenfor, i tester-menyen."
+    ]
+   },
+   {
+    "titlu": "Meldinger fra tester-menyen",
+    "paragrafe": [
+     "Etter opprettelse kan du sende oss en melding fra tester-menyen: typen (feil, idé eller spørsmål), tekst din og, om du ønsker det, skjermbildet eller funksjonen du skriver om.",
+     "Kun hvis du merker avsendelse, mottar meldingen også journallet over de siste feilene, renset som ovenfor, og skjermbilde av skjermen med kun menyen, uten kanalbilde. På mottakeren, etter at du trykker Send, har du 15 sekunder til å lukke tester‑menyen og åpne skjermen du skriver om; deretter tar mottakeren et skjermbilde. Fra nettets grensesnitt gjøres skjermbilde med det som er på skjermen da.",
+     "Grenser: teksten har høst 4000 tegn, skjermopptak høst 400 KB og sender høst 10 meldinger per dag. Teamets svar finner du i tester-menyen under \"Svar fra teamet\".",
+     "Meldinger kommer ikke av seg selv på forumet. Hvis en melding er nyttig for andre, lager vi et emne på forumet uten dine data, og sender deg lenken. Skriv ikke passord eller annen informasjon du ikke vil at vi skal få vite i meldingen."
+    ]
+   },
+   {
+    "titlu": "Hva receiveren ikke sender",
+    "lista": [
+     "IP-adressen lagres ikke som et felt i profilen; tekniske adresser kan eksistere i tilsendte journaler",
+     "enhets-MAC-adresse og serienummer for receiveren eller USB-enheter (avtrykken beregnes fra kortet, men avslører ikke disse)",
+     "passord, nøkler og tokener;",
+     "navn på trådløst nettverk;",
+     "dine kanallister: favoritter, kabel- og bakkenettkanaler, internettstrømmer;",
+     "filmer og opptaksnavn fra din side;"
+    ]
+   },
+   {
+    "titlu": "Anonymisering",
+    "paragrafe": [
+     "Identifikator: ved registrering lager mottakeren tilfeldig et 32-sifret heksadesimalt tall. Det kommer ikke fra MAC-adressen, serienummeret eller noe annet fra mottakeren, så det leder ikke til deg. Du ser det i tester-menyen og på mottakerens nettside; skriv det ned hvis du vil spørre oss om noe uten mottaker. Når du går ut av programmet med sletting av data, forblir den anonyme identifikatoren på mottakeren på ubestemt tid. Profilen og personlige data slettes.",
+     "Avtrykk: Receiveret beregner avtrykket av netkortets MAC-adresse og intern minneserienummer, ved en funksjon som går i kun retning (PBKDF2-SHA256, 100.000 iterasjoner); bare resultatet utlades, 32 hexadecimale siffer. Den er den samme i ethvert slot og etter ethvert geninstallation, så teller receptoret bare én gang på serveren. Fra den kan man ikke finne ut av MAC-adressen eller serienummeret, og disse går ikke fra receiveret. Vi bruker den ikke til noe annet.",
+     "IP-adresse: Programserveren leser ikke og skriver ikke den, og serverjournalen er stengt for programadresser. Webserveren brukes bare i minne, for å stoppe for mange forespørsler fra samme adresse, uten å legge til rette for data. Dette utelukker ikke tekniske adresser som fremkommer i loggene som sendes.",
+     "Klokken: klokkeslettet dataene plukkes opp, rundet av til minutt, i UTC, uten din tidszone.",
+     "Sti: data sendes kun via HTTPS, med sertifikatet til serveren verifisert. Kommunikasjonen går gjennom Cloudflare, som beskytter hele nettsiden stb.hdsatelit.com, som på enhver annen side."
+    ]
+   },
+   {
+    "titlu": "Navn og e‑post (valgfritt)",
+    "paragrafe": [
+     "Du kan la fel være tomme; programmet fungerer likevel. Hvis du skriver dem, utløses de bare sammen med samtykket (ved registrering og når du endrer merker) og ligger på server i en separat tabell. Navnet brukes bare for å spørre deg om noe om en funnet problem med din mottaker, og e-postadressen kun for teamets svar.",
+     "Hvis du har oppgitt en e-postadresse, mottar du svar fra teamet på meldingene dine (maks ett svar per 10 minutter) og du kan avslutte når som helst, med ett klikk, fra lenken til slutt av hver e-post.",
+     "Aldri offentliggjort og ikke gitt til noen; navnene under er ikke offentlige navn. Hvis du sletter dem fra tester‑menyen, under \"Dataene jeg sender\", slettes de også fra serveren."
+    ]
+   },
+   {
+    "titlu": "Offentlig navn og kobling til en konto (valgfritt)",
+    "paragrafe": [
+     "Hvis du vil fremstå offentlig som beta-tester, i tester-menyen under \"Offentlig profil\", velger du et offentlig navn: 2-40 tegn, bokstaver, tall, mellomrom, punktum eller bindestrekk. Serveren legger det opp i den offentlige testerlisten for hver modell, slik at du fremtår på nettsiden, på beta-tester-siden og på din mottaker type. Uten offentlig navn synes du ingen steder.",
+     "For offentlig navn lager mottakeren en hemmelig nøkkel, holdt kun på mottakeren, som aldri vises på skjermen eller i nettgrensesnittet; serveren holder kun et utsnutt av den (SHA‑256). På mottakeren skriver du ingenting av passord.",
+     "Når receiveren viser det, finnes det to veier: knytt en konto du allerede har på forumet til bildet (stb.hdsatelit.com/forum), ved å skanne en QR-kode med telefonen som er logget på forumet, eller ved å bruke en 6-sifret kode fra koblingsiden; eller skriv en e-post fra receiveren, og serveren sender en bekreftelseslenke for en ny konto på forumet, hvor du setter passordet ditt, fra en hvilken som helst enhet. Kodene er engangskoder, utløper etter 10 minutter og har en grense for antall forsøk. Disse to veiene vises på receiveren først etter at vi har startet dem på serveren.",
+     "Ved kobling av konto lagrer testerserveren bare navnet på forumkontoen din, koblet til mottakerens identifikator. Forumet ser ikke identifikatoren eller dataene som sendes fra mottaker. E-postadressen brukes bare til kontoen og til teamets svar.",
+     "Fjern offentlig navn når som helst fra mottakeren (\"Ikke vis meg offentlig lenger\") eller fra nettgrensesnittet; kontoen koplettes på samme måte. Utlogging fra programmet sletter både det offentlige navnet og koblingen; forumkontoen din forblir din."
+    ]
+   },
+   {
+    "titlu": "Distansestøtte (valgfri)",
+    "paragrafe": [
+     "Separat fra dataene ovenfor kan du starte distansehjelp fra Meny > Innstillinger > Distansehjelp (opp til 0.6.12, fra testermenyen) eller fra siden /asistenta på nettgrensesnittet. Du starter den selv og velger varighet: 2 timer (standard), 24 timer, en uke, en måned eller permanent. Du kan endre varigheten mens den er aktiv, både fra mottakeren eller fra nettgrensesnittet; når den valgte varigheten er gått ut, stoppes den selv. Hvis du velger permanent, er den aktiv til du stopper den manuelt.",
+     "Når den er på, vises et tegn på skjermen. Støtteteamet kan se skjermbilder, innstillinger og kanalsidene og kan styre receiveren gjennom alle menyene, inkludert tilgangskontrollmenyene, kan installere pakker og starte grensesnittet på nytt. Forespørsler vises i journalen. Du kan stoppe når som helst.",
+     "Hva kommer til oss: Modellen og versjonen av receptoret, landet, klokkeslettet og varigheden av oppstartet, hva du har valgt på «Hva kan vi hjelpe deg med?» og den tekst du har skrevet, hvis du har gitt det, og svarene på forespørselene i loggen. Vi lagrer ikke internettadressen din. Dataene ligger på vår server i 30 dager, deretter sletter vi. Receiveren sender også avtrykket av kortet; hvis du er registrert som tester, sender du navnet på registreringen eller det offentlige navnet. Distansestøtte tillater tilgang til setting og filer, iht. informasjonen som vises ved oppstart."
+    ]
+   },
+   {
+    "titlu": "Hvorfor bruker vi data",
+    "paragrafe": [
+     "Kun for å forbedre HD Satelit‑bildet for din receptormodell: vi finner og reparerer hull, ser hvor lastet mottakeren er, hvilke skjermer som brukes mest og hva som virker eller ikke på hver modell, og tilpasser bildet til hver modell. Scannede kanaler legges også til i databasen for alle mottakere og i SatBase, slik at frekvensene er nåværende for alle, og receiver‑data hjelper oss å oppdatere listen over mottakere på nettsiden. Vi selger ikke data og bruker dem ikke reklamer.",
+     "Rettslig grunnlag: ditt samtykke. Du gir det på mottakeren eller i nettgrensesnittet, med avmerkingen «Jeg har lest personvernerklæringen og samtykker i å sende dataene som er krysset av ovenfor.» og knappen «Jeg samtykker». Avmerkingen er den eneste som ikke er krysset av fra fabrikken, og uten den fungerer ikke knappen. Samtykket kan du trekke tilbake når som helst (se nedenfor).",
+     "Det eneste som skjer automatisk med data: telleren teller antall registrerte receiver per modell, én gang per modell (etter avtrykk), og tallet vises på mottakersiden på nettsiden. Når en modell i alfa har en tester hvis receiver har fungert med bildet noen timer, kan modellen gå over til beta på nettsiden. Tall og dato sier ingenting om deg."
+    ]
+   },
+   {
+    "titlu": "Hvor lagres dataene",
+    "paragrafe": [
+     "På serveren stb.hdsatelit.com, leiet av Hetzner i Tyskland (Europæisk union). Vi leser dem kun, vi som jobber med bildet."
+    ]
+   },
+   {
+    "titlu": "Hvor lenge vi lagrer dem",
+    "lista": [
+     "kollaps- og feiljournaler samt testresultater: 6 måneder",
+     "minne, prosessor, temperatur og oppstart, deretter skjermer og anvendte funksjoner: 12 måneder;",
+     "skannede kanaler og receiver-data: kun det siste pakket fra receiveren, så lenge du er registrert",
+     "samtykke, navn og e-post, offentlig navn og kobling av konto: så lenge du er med i programmet eller til 12 måneder har gått uten melding fra receiveren",
+     "mottakers avtrykk: så lenge du er registrert; etter at du trekkes ut av programmet, holder serveren på avtrykket i 12 måneder bare som et tall uten identifikator og uten andre data, slik at en ny registrering av samme mottaker ikke annonceres som en ny mottaker",
+     "meldinger, svar og vedlagte loggfiler: helt til du trekk deg fra programmet eller til 12 måneder har gått uten melding fra mottaker; vedlagte skjermbilder: 6 måneder;",
+     "sikkerhetskopier av databasen, gjort daglig, holder også slettede data maksimalt 14 dager"
+    ],
+    "paragrafe_dupa": [
+     "Den anonyme identifikatoren, valgt tilfeldig, forblir på mottakeren på ubestemt tid, også etter at dataene er slettet. Navn, e-post, offentlig navn, kontoknytning, profilnøkkel og personlige pakker slettes; den beholdte identifikatoren beholder ikke profilen eller registreringen fra serveren.",
+     "«Ingen melding» betyr ingen pakke, avtale eller melding fra mottaker. Serveren sletter selv, hver dag, det som er utgått. Bare antall testere per modell og datoen da en modell ble bekreftet, blir lagret: ingen personlige data."
+    ]
+   },
+   {
+    "titlu": "Hvordan du trekker deg tilbake og hvordan du ber om sletting",
+    "pasi": [
+     "Avbryt en datatype i tester-menyen, under \"Dataene jeg sender\", på mottakeren eller i nettgrensesnittet: slikt data sender ikke lenger, og serveren avviser det også.",
+     "Fjern avmerkningen \"Send automatisk hver dag\": intet sendes lenger på egenhånd, bare det du sender. Hvis du avmarker alle mulighetene, sendes ikke noen data allikevel. Det du har sendt bevares frem til overnevnte frist.",
+     "Velg «Sett på pause (behold registreringen)»: sendingen stopper og du går ut av aktiv testerlisten. Identifikatoren, profilen, navnet, e-postadressen, den tilkoblede konto og valgene dine forblir; når du starter opp igjen, fortsetter du samme registrering. Pauser er ikke sletting av data.",
+     "Velg «Forlat programmet og slett dataene», på receptoret eller i webbgrensesnittet: serveren sletter alt som har med identifikatoren din å identifisere (avtrykk, pakker, kanaler, receptordata, prøveresultater, meldinger, navn og e-post, offentlig navn og binding av konto). Receptoret sletter personlige data, profilnøkkel og egne pakker, men beholder den anonyme identifikatoren ubestemt tid. Uten internet forblir slettingskjemaet lagret og sendes første gangen forbindelsen returnerer. Omregistrering bruker samme identifikator med et nytt samtykke og uten den slettede profilen.",
+     "Uten mottaker (du har gitt den bort, den er gjenopprettet eller den starter ikke lenger): skriv til contact@hdsatelit.com med identifikatoren, og vi sletter dataene."
+    ],
+    "paragrafe_dupa": [
+     "Tilbakelasting av avtale endrer ikke det som har gjort med dataene frem til da."
+    ]
+   },
+   {
+    "titlu": "Dine rettigheter",
+    "paragrafe": [
+     "Du har rett til å finne ut hvilke data vi har om din identifikator og få en kopi av dem, for å riktet navn, e-post og offentlig navn, for å kreve sletting av data og for å trekke samtykke når som helst. Tilbakekalling endrer ikke det som er gjort med dataene frem til da. Skriv oss på contact@hdsatelit.com med identifikatoren, og vi svarer innen maks en måned. Det siste pakken du sender ser du når som helst på receptoret, under «Det jeg sender nå».",
+     "Hvis du mener at vi ikke behandler dine data korrekt, kan du klage til datatilsynet: i Romania, Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro), eller tilsynsmyndigheten i ditt land."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Når personvernmerknaden endres",
+    "paragrafe": [
+     "Versjon 5, 29. november 2026, korrigerer fullstendig brukerveiledning, passordskjulte journaler og oppstartsrapporten. Versjon 4 fastsatte at den lokale identifikatoren bevares; versjon 3 la til tilgangsmoduler og pause. Notatendring krever nytt samtykke for de valgte dataene. Før du godkjenner, stoppes testerprogrammet for sending, unntatt slettetilsettelse.",
+     "Nederst i tester-menyen ser du datoen for avtalen din og versjonen av notasjonen du har akseptert."
+    ]
+   }
+  ],
+  "noutati": [
+   "Notatet beskriver full støtte, logger med maskerte passord og automatisk oppstarts teknisk rapport. Hjelp starter bare når du ber om den, og kan stoppes når som helst."
+  ]
+ }
+}

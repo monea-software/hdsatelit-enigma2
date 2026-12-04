@@ -4,6 +4,7 @@
 # Vreme comuna pentru tema, afisaj si web. Memoria nu se scrie pe disc.
 
 import errno
+import ast
 import json
 import math
 import os
@@ -116,6 +117,8 @@ def initConfig():
 		# valoarea egala cu cea din fabrica, deci "Nu" ales de om nu se deosebeste altfel de "Nu" din fabrica (seteaza).
 		c.tema_aleasa = ConfigYesNo(default=False)
 	c = config.hds_vremea
+	if not hasattr(c, "oras_vechi"):
+		c.oras_vechi = ConfigYesNo(default=False)
 	if not hasattr(c, "zile"):
 		c.zile = ConfigSelection(default="1", choices=[
 			("1", N_("1 zi")), ("2", N_("2 zile")), ("3", N_("3 zile"))])
@@ -164,20 +167,25 @@ def setari():
 			tema=c.tema.value, oras_nume="",
 			zile=getattr(getattr(c, "zile", None), "value", "1"),
 			scara=getattr(getattr(c, "scara", None), "value", "100"),
-			loc_bara=getattr(getattr(c, "loc_bara", None), "value", "sus"))
+			loc_bara=getattr(getattr(c, "loc_bara", None), "value", "sus"),
+			oras_vechi=bool(c.oras_vechi.value))
 		if rez["oras"]:
 			rez["oras_nume"] = _oras(rez["oras"])["nume"]
 		return rez
 	except (ImportError, KeyError, AttributeError, TypeError, ValueError):
-		return dict(unitate="C", oras="", oras_nume="", tema="nu", zile="1", scara="100", loc_bara="sus")
+		return dict(unitate="C", oras="", oras_nume="", tema="nu", zile="1", scara="100", loc_bara="sus", oras_vechi=False)
 
 
 def seteaza(valori):
-	if not isinstance(valori, dict) or set(valori) - {"unitate", "oras", "tema", "zile", "scara", "loc_bara"}:
+	if not isinstance(valori, dict) or set(valori) - {"unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi"}:
 		return False, _t("Setare necunoscută.")
 	nou = {}
 	try:
 		for k, v in valori.items():
+			if k == "oras_vechi":
+				if type(v) is not bool and (not isinstance(v, str) or v not in ("da", "nu")):
+					raise ValueError()
+				v = v is True or v == "da"
 			if k == "unitate" and v not in UNITATI:
 				raise ValueError()
 			if k == "tema" and v not in TEME:
@@ -364,8 +372,48 @@ def _fus():
 	return fus
 
 
+def _campMeteo(nod, cheie):
+	"""Citeste un singur camp local, inclusiv daca extensia nu este incarcata."""
+	if isinstance(nod, dict):
+		return nod.get(cheie)
+	continut = getattr(nod, "content", None)
+	if continut is None:
+		return None
+	incarcat = continut.items.get(cheie)
+	if incarcat is not None:
+		return getattr(incarcat, "value", incarcat)
+	return continut.stored_values.get(cheie)
+
+
+def orasDinExtensie(radacina):
+	"""Doar oras/coordonate din configuratia vremii, fara import de extensie sau scriere."""
+	pluginuri = _campMeteo(radacina, "plugins")
+	for nume in ("OAWeather", "WeatherPlugin2", "WeatherMSN"):
+		nod = _campMeteo(pluginuri, nume)
+		loc = _campMeteo(nod, "weatherlocation")
+		try:
+			if isinstance(loc, str) and len(loc) <= 1000:
+				loc = ast.literal_eval(loc)
+			if isinstance(loc, (tuple, list)) and len(loc) == 3:
+				return _oras(dict(nume=loc[0], longitudine=loc[1], latitudine=loc[2]))
+			oras = _campMeteo(nod, "city") or _campMeteo(nod, "weathercity")
+			return _oras(dict(nume=oras, latitudine=_campMeteo(nod, "latitude"),
+				longitudine=_campMeteo(nod, "longitude")))
+		except (ValueError, TypeError, SyntaxError, RecursionError, OverflowError):
+			continue
+	return None
+
+
 def orasImplicit():
-	"""Orasul fusului, niciodata coordonatele antenei sau localizare IP."""
+	"""Oras meteo ales optional; altfel fusul, niciodata antena sau localizare IP."""
+	try:
+		from Components.config import config
+		if initConfig().oras_vechi.value:
+			vechi = orasDinExtensie(config)
+			if vechi:
+				return vechi
+	except (ImportError, AttributeError, KeyError):
+		pass
 	fus = _fus()
 	if "/" not in fus or fus.startswith(("Etc/", "SystemV/")):
 		fus = _fusDinTara()

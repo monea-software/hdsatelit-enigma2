@@ -35,11 +35,24 @@ class TimerList(HTMLComponent, GUIComponent, object):
 	def buildTimerEntry(self, timer, processed):
 		width = self.l.getItemSize().width()
 		res = [ None ]
-		x, y, w, h = listRect(getParameterFromSkin("TimerListName", (0, 0, 0, 30))[0], width)
+		# THM0212A: cu tema Simplu sigla canalului intr-un card in stanga randului (HdsSigleRand); textele care incep din
+		# stanga se muta dupa ea, cele asezate de la marginea din dreapta raman pe loc
+		dx = 0
+		sigle = self.hdsSigle()
+		if sigle is not None:
+			margine = (self.l.getItemSize().height() - sigle.inaltime) // 2
+			stanga = listRect(getParameterFromSkin("TimerListName", (0, 0, 0, 30))[0], width)[0]
+			dx = max(0, margine + sigle.latime + margine - stanga)
+			res.extend(sigle.card(margine, margine, timer.service_ref.ref.toString(), timer.service_ref.getServiceName(), 0))
+
+		def loc(rect, latime):
+			x, y, w, h = listRect(rect, latime - dx)
+			return x + dx, y, w, h
+		x, y, w, h = loc(getParameterFromSkin("TimerListName", (0, 0, 0, 30))[0], width)
 		res.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 0, RT_HALIGN_LEFT|RT_VALIGN_CENTER, timer.service_ref.getServiceName()))
-		x, y, w, h = listRect(getParameterFromSkin("TimerListDescription", (0, 30, 0, 20))[0], width)
+		x, y, w, h = loc(getParameterFromSkin("TimerListDescription", (0, 30, 0, 20))[0], width)
 		res.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 1, RT_HALIGN_LEFT|RT_VALIGN_CENTER, timer.name))
-		x, y, w, h = listRect(getParameterFromSkin("TimerListTime", (0, 50, -150, 20))[0], width)
+		x, y, w, h = loc(getParameterFromSkin("TimerListTime", (0, 50, -150, 20))[0], width)
 
 		repeatedtext = ""
 		# comutarea spusa in cuvinte, ca in detaliile de sub lista (HdsInregistrariProgramate.textCe)
@@ -94,14 +107,14 @@ class TimerList(HTMLComponent, GUIComponent, object):
 			# ora a trecut, iar incercarea a cazut (fara disc, fara tuner): nu „în așteptare”
 			state = _("nu pornește")
 
-		x, y, w, h = listRect(getParameterFromSkin("TimerListState", (-150, 50, 150, 20))[0], width)
+		x, y, w, h = loc(getParameterFromSkin("TimerListState", (-150, 50, 150, 20))[0], width)
 		res.append((eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 1, RT_HALIGN_RIGHT|RT_VALIGN_CENTER, state))
 
 		if timer.disabled:
 			png, from_skin = getListPixmap("TimerListImage", "disabled", resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/icons/redx.png"))
 			if png is not None:
 				rect, skinned = getParameterFromSkin("TimerListIcon", (490, 5, 40, 40))
-				rect = listRect(rect, width)
+				rect = loc(rect, width)
 				if skinned:
 					rect = centerPixmap(rect, png)
 				res.append((from_skin and eListboxPythonMultiContent.TYPE_PIXMAP_ALPHABLEND or eListboxPythonMultiContent.TYPE_PIXMAP_ALPHATEST, rect[0], rect[1], rect[2], rect[3], png))
@@ -116,6 +129,19 @@ class TimerList(HTMLComponent, GUIComponent, object):
 		self.l.setFont(1, getListFont("TimerList1", ("Regular", 18))[0])
 		self.l.setItemHeight(height)
 		self.l.setList(list)
+		self._hdsSigle = None
+
+	def hdsSigle(self):
+		"""Siglele randurilor cu tema Simplu (Components/HdsSigleRand), facute la primul rand desenat, la inaltimea
+		randului; None cu Clasic si Pro."""
+		if self._hdsSigle is None:
+			from Components.HdsSigleRand import esteSimplu, masuri, SigleRand
+			if not esteSimplu():
+				self._hdsSigle = False
+			else:
+				_m, w, h = masuri(self.l.getItemSize().height())
+				self._hdsSigle = SigleRand(w, h, self.l)
+		return self._hdsSigle or None
 
 	def getCurrent(self):
 		cur = self.l.getCurrentSelection()
@@ -125,6 +151,11 @@ class TimerList(HTMLComponent, GUIComponent, object):
 
 	def postWidgetCreate(self, instance):
 		instance.setContent(self.l)
+
+	def preWidgetRemove(self, instance):
+		if self._hdsSigle:
+			self._hdsSigle.opreste()
+		self._hdsSigle = None
 
 	def moveToIndex(self, index):
 		self.instance.moveSelectionTo(index)

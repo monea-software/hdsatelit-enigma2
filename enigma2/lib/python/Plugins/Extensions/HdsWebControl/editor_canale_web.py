@@ -256,6 +256,7 @@ def stare(a):
 	eu = a.get("eu", "")
 	s = _sesiunea(eu)
 	rez = {"result": True, "a_mea": s is not None, "ocupat": None, "rezultat": _REZULTAT.get(eu)}
+	rez["asteapta"] = bool(hasattr(E, "asteapta_deschidere") and E.asteapta_deschidere(E.WEB, eu))
 	if s is None:
 		rez["ocupat"] = _ocupat_json(E.ocupat_de())
 		return 200, rez
@@ -927,6 +928,9 @@ def rute(baza, resource, NOT_DONE_YET=None):
 			s = _sesiunea(a.get("eu", ""))
 
 			def f():
+				E = _E()
+				if hasattr(E, "anuleaza_deschidere"):
+					E.anuleaza_deschidere(E.WEB, a.get("eu", ""))
 				if s is not None:
 					s.inchide()
 				_REZULTAT.pop(a.get("eu", ""), None)
@@ -2319,6 +2323,7 @@ function asteapta(dupa){
   cerere("/api/channel-editor-state").then(function(r){
     if(r.rezultat && r.rezultat.fel === "eroare"){ S.lucru = false; puneStarea({}); mesaj(r.rezultat.message, true);
       if(!r.a_mea){ arataOcupat(r.ocupat); } return; }
+    if(r.asteapta){ S.ceas = setTimeout(function(){ asteapta(dupa); }, 200); return; }
     if(!r.a_mea){ S.lucru = false; arataOcupat(r.ocupat); return; }
     if(r.lucreaza){ S.ceas = setTimeout(function(){ asteapta(dupa); }, 500); return; }
     S.lucru = false;

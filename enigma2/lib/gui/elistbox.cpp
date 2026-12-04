@@ -255,6 +255,18 @@ bool eListbox::paintItemBackground(gPainter &painter, eWindowStyle &style, const
 		}
 		else
 			forma.culoare_pictor = 2;	/* the background colour of the painter */
+		/* the border of the selected row: the whole row in the colour of the border, then the row itself inside it */
+		int b = selected ? s.m_item_border_width_selected : 0;
+		if (b > 0 && rect.width() > 4 * b && rect.height() > 4 * b)
+		{
+			gDesenNetezit chenar = forma;
+			chenar.gradient.clear();
+			chenar.culoare_pictor = 0;
+			chenar.culoare = s.m_item_border_color_selected;
+			painter.desenNetezit(chenar);
+			forma.x0 += b; forma.y0 += b; forma.x1 -= b; forma.y1 -= b;
+			forma.raza = forma.raza > b ? forma.raza - b : 0;
+		}
 		painter.desenNetezit(forma);
 	}
 	/* the colours of the text, as the list contents set them before their clear */
@@ -1049,6 +1061,25 @@ void eListbox::setForegroundColorSelected(gRGB &col)
 {
 	m_style.m_foreground_color_selected = col;
 	m_style.m_foreground_color_selected_set = 1;
+}
+
+void eListbox::setValueColor(gRGB &col)
+{
+	m_style.m_value_color = col;
+	m_style.m_value_color_set = 1;
+	invalidate();
+}
+
+void eListbox::setItemBorderWidthSelected(int width)
+{
+	m_style.m_item_border_width_selected = width > 0 ? width : 0;
+	invalidate();
+}
+
+void eListbox::setItemBorderColorSelected(gRGB &col)
+{
+	m_style.m_item_border_color_selected = col;
+	invalidate();
 }
 
 void eListbox::setFont(gFont *font)

@@ -20,6 +20,7 @@
 #include <lib/service/hdsegalizator.h>
 #include <lib/service/hdsradioonline.h>
 #include <lib/service/hdshttp.h>
+#include <lib/service/hdsnative.h>
 #include <lib/service/hdssoftwarevideo.h>
 #include <lib/service/service.h>
 #include <lib/gdi/gpixmap.h>
@@ -1027,6 +1028,11 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 	else
 	{
 		if (anteteHTTP) gst_element_set_context(m_gst_playbin, anteteHTTP);
+		GstContext* native = hdsnative::context(uri);
+		if (native) {
+			gst_element_set_context(m_gst_playbin, native);
+			gst_context_unref(native);
+		}
 		g_object_set (G_OBJECT (m_gst_playbin), "uri", uri, NULL);
 		int flags = softwareVideo ? 0x07 : 0x47; // ( GST_PLAY_FLAG_VIDEO | GST_PLAY_FLAG_AUDIO | GST_PLAY_FLAG_NATIVE_VIDEO | GST_PLAY_FLAG_TEXT );
 		g_object_set (G_OBJECT (m_gst_playbin), "flags", flags, NULL);
@@ -1192,6 +1198,7 @@ RESULT eServiceMP3::start()
 	ASSERT(m_state == stIdle);
 
 	m_state = stRunning;
+	m_hds_flux_urma.porneste(g_get_monotonic_time());
 #if HAVE_HISILICON
 	/* what the decoder still holds from the channel before (hdsmarime) */
 	m_hds_x0 = vmpegProc("xres", true);
@@ -1879,6 +1886,7 @@ RESULT eServiceMP3::seekToImpl(pts_t to)
 	m_fir->salt_derulare = false;
 	m_fir->salt_ns = (gint64)to * 11111LL;
 	m_fir->salt_fel = GST_SEEK_FLAG_FLUSH;
+	m_hds_flux_urma.cauta(g_get_monotonic_time());
 	m_fir->semnal.notify_all();
 	m_last_position = to;
 	return 0;
@@ -3021,7 +3029,22 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 			GError *err = NULL;
 			gst_message_parse_error (msg, &err, &debug);
 			if (m_sourceinfo.is_streaming)
-				eWarning("Gstreamer stream error: domain=%u code=%i", (unsigned)err->domain, err->code);
+			{
+				/* Quark numbers vary between processes. Use the actual bus domain and a standard message;
+				   raw error/debug text can contain signed addresses and stays out of assistance logs. */
+				const char *domain = g_quark_to_string(err->domain);
+				gchar *message = gst_error_get_message(err->domain, err->code);
+				const char *reason = debug && strstr(debug, "not-linked") ? "not-linked" :
+					debug && strstr(debug, "not-negotiated") ? "not-negotiated" : "unspecified";
+				eWarning("Gstreamer stream error: domain=%s code=%i element=%s reason=%s message=%s",
+					domain ? domain : "unknown", err->code, G_OBJECT_TYPE_NAME(source), reason,
+					message ? message : "unknown");
+				g_free(message);
+				gint64 acum = g_get_monotonic_time();
+				eWarning("Gstreamer stream timing: start_ms=%d seek_ms=%d preroll=%d paused=%d",
+					hdsfluxurma::trecutMs(acum, m_hds_flux_urma.inceput),
+					hdsfluxurma::trecutMs(acum, m_hds_flux_urma.salt), (int)m_prerolled, (int)m_paused);
+			}
 			else
 				eWarning("Gstreamer error: %s (%i) from %s", err->message, err->code, sourceName );
 			/* the old pipeline while the sound changes sink; and a stream the equalizer cannot decode (AAC on the receiver, there is
@@ -3613,6 +3636,7 @@ GstFlowReturn eServiceMP3::gstCBsubtitleAvail(GstElement *appsink, gpointer user
 
 void eServiceMP3::gstElementAdded(GstBin *bin, GstBin *sub, GstElement *element, gpointer user_data)
 {
+	hdsnative::element(GST_ELEMENT(bin), element);
 	GstContext *context = gst_element_get_context(GST_ELEMENT(bin), "hds.http.headers");
 	hdshttp::aplica(element, context);
 	if (context) gst_context_unref(context);

@@ -76,6 +76,7 @@
         location.replace(location.protocol + "//megatv-ctv.com/" + location.search);
     }
 })();
+
 (function () {
     "use strict";
 
@@ -363,6 +364,7 @@
         this.nid = d.nid;
         this.name = d.name;
         this.majorChannel = d.majorChannel;
+        this.hdsLcn = d.hdsLcn;
         this.minorChannel = undefined;
         this.hidden = false;
         this.locked = false;
@@ -3084,6 +3086,60 @@
      * paginii, o data. */
     var TVP_MUTATIE_FILM = "pages/hub/setChosenPlayerVideoData";
 
+    function tvpDetaliiClient(n) {
+        var loc = window.location, provider = n && n.$apolloProvider;
+        var client = provider && provider.clients && provider.clients.hub;
+        if (!loc || loc.hostname !== "hbb-prod.tvp.pl" || !/^\/apps\/manager\//.test(loc.pathname)) return true;
+        if (!client || typeof client.query !== "function") return false;
+        if (client.query.__hdsTvpDetalii) return true;
+        var query = client.query;
+        var wrapped = function (options) {
+            var owner = this, args = arguments, def, field, video, id;
+            try {
+                def = options.query.definitions.filter(function (d) { return d.kind === "OperationDefinition"; })[0];
+                field = def.selectionSet.selections[0];
+                id = String(options.variables.id);
+                if (def.operation !== "query" || !def.name || def.name.value !== "videoSimpleAndItWebsite" ||
+                        def.selectionSet.selections.length !== 1 || field.kind !== "Field" || field.alias ||
+                        field.name.value !== "videoSimpleAndItWebsite" || !/^\d{1,16}$/.test(id))
+                    return query.apply(owner, args);
+                video = field.selectionSet.selections.filter(function (s) { return s.kind === "Field" && s.name.value === "videoSimple" && !s.alias; })[0];
+                if (!video || !field.arguments || field.arguments.length !== 1 || field.arguments[0].name.value !== "id" ||
+                        field.arguments[0].value.kind !== "Variable" || field.arguments[0].value.name.value !== "id")
+                    return query.apply(owner, args);
+            } catch (e) { return query.apply(owner, args); }
+            return query.apply(owner, args).catch(function (error) {
+                var errors = error && error.graphQLErrors;
+                if (!Array.isArray(errors) || !errors.some(function (e) { return e.path && e.path[0] === "videoSimpleAndItWebsite" &&
+                        e.extensions && e.extensions.code === "INTERNAL_SERVER_ERROR" && /reading ['"]website['"]/.test(e.message || ""); }))
+                    throw error;
+                /* Cerem aceeasi selectie a episodului direct. Pagina serialului nu este necesara descrierii lui. */
+                var ast = Object.assign({}, options.query, {definitions: options.query.definitions.filter(function (d) {
+                    return d.kind === "FragmentDefinition";
+                }).concat([Object.assign({}, def, {name: {kind: "Name", value: "HdsVideoDetails"},
+                    variableDefinitions: (def.variableDefinitions || []).filter(function (d) { return d.variable.name.value === "id"; }),
+                    selectionSet: {kind: "SelectionSet", selections: [Object.assign({}, video, {arguments: field.arguments})]}})])});
+                var retry = Object.assign({}, options, {query: ast, operationName: "HdsVideoDetails", fetchPolicy: "network-only"});
+                return query.call(owner, retry).then(function (result) {
+                    var simple = result.data && result.data.videoSimple;
+                    var current = simple && simple.videos && simple.videos.current;
+                    if (result.errors || !current || String(current.id) !== id || !current.titles ||
+                            typeof current.lead !== "string" || !current.lead.trim()) throw error;
+                    current = Object.assign({}, current, {img: Object.assign({image: null, website: null}, current.img || {})});
+                    simple = Object.assign({}, simple, {videos: Object.assign({}, simple.videos, {current: current})});
+                    var page = Object.assign({}, current, {title: current.titles.sub || current.titles.main, elements: null});
+                    /* Lista contine numai episodul verificat, nu episoade ghicite ale serialului absent. */
+                    var website = [page, {}, {type: "listing", title: "", elements: [current]}];
+                    jurnalPagina("adaptare TVP: detaliile episodului primite fara pagina serialului");
+                    return Object.assign({}, result, {data: {videoSimpleAndItWebsite: {website: website, videoSimple: simple}}});
+                }).catch(function () { throw error; });
+            });
+        };
+        wrapped.__hdsTvpDetalii = true;
+        client.query = wrapped;
+        return true;
+    }
+
     function adaptareTvpFilm() {
         var loc = window.location;
         if (!loc || !/(^|\.)tvp\.pl$/.test(loc.hostname || "") || !/^\/apps\/manager\//.test(loc.pathname || ""))
@@ -3130,6 +3186,12 @@
             };
             nou.__hdsTvpFilm = true;
             s.commit = nou;
+            var incercari = 0;
+            function detalii() {
+                if (tvpDetaliiClient(n) || ++incercari >= 50) return;
+                setTimeout(detalii, 100);
+            }
+            detalii();
         }
 
         try {
@@ -3391,8 +3453,8 @@
                 if (cod === 3 && /^blob:/i.test(sursa)) {
                     /* Biblioteca vede eroarea originala inaintea reluarii. O sursa schimbata de ea ramane a ei. */
                     setTimeout(function () {
-                        if (String(el.currentSrc || el.getAttribute("src") || "") === sursa)
-                            mediaIncearcaMse(el);
+                        if (String(el.currentSrc || el.getAttribute("src") || "") === sursa && !mediaIncearcaMse(el))
+                            mediaAsteaptaManifest(el, sursa);
                     }, 0);
                 }
                 if (!vazute || scrise >= FILME_JURNAL_MAXIM) return;
@@ -3507,6 +3569,42 @@
         return urls.length === 1 && mediaReia(el, urls[0], String(el.currentSrc || el.src), candidates[0].tip);
     }
 
+    /* LAN0212B (Lanus, RTL 102.5 JUMP / Caliente, masurat pe SF8008 cu codul Actualizarii 3): eroarea MSE cod 3 vine la
+     * loadstart, inaintea raspunsului la manifestul HLS cerut de pagina (cererea pornita, raspunsul la ~0,6 s), deci la
+     * eroare nu exista inca un manifest si reluarea de mai sus nu avea ce lua. Elementul cazut asteapta acum cel mult
+     * MEDIA_ASTEAPTA_MS primul manifest; dupa MEDIA_VERIFICA_MS (cat sosesc si listele variantelor, ca un film protejat sa
+     * ramana al bibliotecii) se incearca aceeasi reluare, o data, daca elementul are tot sursa si eroarea de atunci. */
+    var MEDIA_ASTEAPTA_MS = 15000, MEDIA_VERIFICA_MS = 1500, mediaCazute = [];
+
+    function mediaAsteaptaManifest(el, sursa) {
+        var now = Date.now();
+        mediaCazute = mediaCazute.filter(function (c) { return c.el !== el && now - c.at < MEDIA_ASTEAPTA_MS; });
+        mediaCazute.push({ el: el, sursa: sursa, at: now });
+        if (mediaCazute.length > 8) mediaCazute.shift();
+    }
+
+    function mediaCazutaInca(c) {
+        var er = c.el.error;
+        return c.el.isConnected !== false && String(c.el.currentSrc || c.el.getAttribute("src") || "") === c.sursa &&
+            er && (er.code | 0) === 3;
+    }
+
+    function mediaManifestVenit() {
+        var now = Date.now(), gata = [];
+        mediaCazute = mediaCazute.filter(function (c) {
+            if (now - c.at >= MEDIA_ASTEAPTA_MS || !mediaCazutaInca(c)) return false;
+            gata.push(c);
+            return false;
+        });
+        gata.forEach(function (c) {
+            setTimeout(function () {
+                // un alt film care merge deja pe player (filmul paginii, dupa o reclama cazuta) nu se opreste
+                if (avActiv && avActiv !== c.el && avInMers(av(avActiv).joc)) return;
+                if (mediaCazutaInca(c)) mediaIncearcaMse(c.el);
+            }, MEDIA_VERIFICA_MS);
+        });
+    }
+
     function mediaRaspuns(u, text) {
         if (!avPornit || typeof text !== "string" || text.length > 524288) return;
         u = mediaUrl(u);
@@ -3527,6 +3625,7 @@
             el: blobs.length === 1 ? blobs[0] : null,
             blob: blobs.length === 1 ? String(blobs[0].currentSrc || blobs[0].src) : "" });
         if (mediaManifeste.length > 16) mediaManifeste.shift();
+        if (mediaCazute.length) mediaManifestVenit();
     }
 
     function mediaObserva() {
@@ -3610,6 +3709,10 @@
         var loc = window.location;
         if (!loc || loc.hostname !== "cloud.rtl.it" || !/^\/hbbtv\.rtl\.it\/rtlradio\//.test(loc.pathname) ||
             !/\/configs\/config-rtl-hbbtv-caliente\.json(?:[?#]|$)/.test(url) || xhr.status !== 200) return;
+        var channel = canalCurent();
+        // Numarul operatorului vine din scanare; ordinea buchetului nu este LCN.
+        // Pe 533 furnizorul trimite Social TV, care pastreaza sursa lui proprie.
+        if (channel && (Number(channel.hdsLcn) === 533 || /social/i.test(channel.name || ""))) return;
         try {
             var json = xhr.responseType === "json", data = json ? xhr.response : JSON.parse(xhr.responseText);
             var old = "https://dd782ed59e2a4e86aabf6fc508674b59.msvdn.net/live/S82929343/cAcsSu4Wecc5/playlist.m3u8";
@@ -4206,6 +4309,7 @@
             timeupdate: "PLAYBACK_TIME_UPDATED", ended: "PLAYBACK_ENDED", waiting: "PLAYBACK_WAITING",
             seeking: "PLAYBACK_SEEKING", seeked: "PLAYBACK_SEEKED", canplay: "CAN_PLAY",
             loadedmetadata: "PLAYBACK_METADATA_LOADED", error: "PLAYBACK_ERROR" };
+        var DASH_RELUARE_MS = 1000;   /* TDN0212D: pauza dinaintea singurei reluari dupa o cadere inainte de imagine */
         function punteMp(OrigMp) {
             var EV = OrigMp.events || {};
             function nume(k) { return EV[k] || k.toLowerCase(); }
@@ -4218,6 +4322,8 @@
                     minBitrate: {} }, buffer: {}, delay: {}, liveCatchup: {}, text: {}, retryAttempts: {},
                     retryIntervals: {} } };
                 this._ascVideo = null;
+                this._aPornit = false;   /* TDN0212D: filmul de acum a ajuns la prima imagine (playing) */
+                this._reluat = "";       /* TDN0212D: adresa reluata deja o data dupa o cadere inainte de imagine */
             }
             var p = Player.prototype;
             p.on = function (n, f, scope) {
@@ -4296,6 +4402,10 @@
                     return;
                 Object.keys(VIDEO_EV).forEach(function (n) {
                     var f = function () {
+                        if (n === "playing")
+                            eu._aPornit = true;
+                        else if (n === "error" && eu._reiaDupaEroare(v))
+                            return;
                         var d = { time: v.currentTime };
                         if (n === "error")
                             d.error = { code: 0, message: "playerul receptorului" };
@@ -4356,6 +4466,7 @@
                 var eu = this, v = this._view, u = this._url;
                 if (!v || !u)
                     return;
+                this._aPornit = false;
                 if (!/^https?:\/\//i.test(u)) {
                     this._laBiblioteca();
                     return;
@@ -4374,6 +4485,29 @@
                     if (eu._autoPlay)
                         v.play();
                 }, 0);
+            };
+            /* TDN0212D (TODO 27.11 00:35, AS244, Lanus, wedo tv 13E): fluxul in direct DASH cu reclame inserate (adresa de
+             * sesiune amtecco) pus de punte pe playerul receptorului cadea uneori pe loc (2 porniri din 5: eroare
+             * GStreamer la 0 s), iar celelalte porniri mergeau in 1 s; pagina primea eroarea si dupa ~26 s de ecran gol
+             * se intorcea la canal. Cand filmul punctii cade INAINTE de prima imagine, aceeasi adresa se mai pune o
+             * singura data pe player, dupa DASH_RELUARE_MS, fara ca pagina sa vada eroarea; a doua cadere ajunge la
+             * pagina ca inainte. Nu se reia: dupa prima imagine, filmul protejat (biblioteca), adresa schimbata intre
+             * timp de pagina. Un <video> obisnuit (fara dash.js) ramane cum era (ASI1: fara reluari ghicite). */
+            p._reiaDupaEroare = function (v) {
+                var eu = this, u = this._url;
+                if (this._real || this._aPornit || !u || this._reluat === u || this._view !== v ||
+                        !/^https?:\/\//i.test(u))
+                    return false;
+                this._reluat = u;
+                jurnalPagina("dash.js: native playback failed before the first picture, one retry on the receiver player");
+                setTimeout(function () {
+                    if (eu._view !== v || eu._url !== u || eu._real)
+                        return;
+                    eu._pune();
+                    if (!eu._autoPlay && eu._view === v && eu._url === u && !eu._real)
+                        v.play();
+                }, DASH_RELUARE_MS);
+                return true;
             };
             p.initialize = function (v, u, autoPlay) {
                 if (autoPlay !== undefined)
@@ -4422,6 +4556,7 @@
                     this._manualSource = null;
                 }
                 this._url = u;
+                this._reluat = "";   /* TDN0212D: sursa pusa de pagina primeste iar o reluare */
                 this._pune();
             };
             p.setAutoPlay = function (b) { this._autoPlay = !!b; };
@@ -7975,4 +8110,43 @@
         if (typeof window.setTimeout === "function")
             [2000, 10000, 30000].forEach(function (delay) { window.setTimeout(sample, delay); });
     })();
+})();
+
+/* Navigarea verticala a hub-ului foloseste focusul DOM existent si pentru randurile de sub fereastra. */
+(function () {
+    "use strict";
+    if (location.hostname !== "it.container.enhanced.live") return;
+    var pending = 0;
+    function current() {
+        return document.querySelector(".focusLinearElement") || document.activeElement;
+    }
+    function visible(element) {
+        var r = element.getBoundingClientRect(), css = window.getComputedStyle(element);
+        return r.width > 0 && r.height > 0 && css.display !== "none" && css.visibility !== "hidden";
+    }
+    window.addEventListener("keydown", function (event) {
+        var direction = event.keyCode === 40 ? 1 : event.keyCode === 38 ? -1 : 0;
+        var before = current();
+        if (!direction || !before || !before.classList.contains("focusable") || !before.closest("#rootLinear")) return;
+        var generation = ++pending;
+        window.setTimeout(function () {
+            if (generation !== pending || current() !== before || !before.isConnected) return;
+            var origin = before.getBoundingClientRect(), chosen = null, best = Infinity;
+            var cx = origin.left + origin.width / 2, cy = origin.top + origin.height / 2;
+            Array.prototype.forEach.call(document.querySelectorAll(".focusable"), function (candidate) {
+                if (candidate === before || !visible(candidate)) return;
+                var r = candidate.getBoundingClientRect();
+                var dy = (r.top + r.height / 2 - cy) * direction;
+                if (dy < Math.max(8, origin.height * 0.4)) return;
+                var score = dy + Math.abs(r.left + r.width / 2 - cx) * 0.6;
+                if (score < best) { best = score; chosen = candidate; }
+            });
+            if (!chosen) return;
+            chosen.focus();
+            if (current() === chosen || document.activeElement === chosen) {
+                try { chosen.scrollIntoView({block: "nearest", inline: "nearest", behavior: "auto"}); }
+                catch (ignore) { chosen.scrollIntoView(false); }
+            }
+        }, 350);
+    }, true);
 })();

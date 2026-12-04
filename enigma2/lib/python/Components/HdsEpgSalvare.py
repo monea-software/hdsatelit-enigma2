@@ -615,12 +615,10 @@ def _reimprospateaza_pe_fir():
 		if not inchis():
 			reactor.callFromThread(pune, lista, nume)
 	try:
-		t = threading.Thread(target=lucru, name="HdsEpgAlegeri")
-		t.daemon = True
-		t.start()
+		import _thread
+		_thread.start_new_thread(lucru, ())
 	except Exception as e:
 		_jurnal("alegerile pe fir: %r" % (e,))
-		_reimprospateaza()
 
 
 def _cand_salveaza(el):

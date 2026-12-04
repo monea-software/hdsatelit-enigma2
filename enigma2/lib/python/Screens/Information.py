@@ -1003,11 +1003,6 @@ class HdsReceiverInfo(InformationBase):
 		try:
 			with open("/proc/loadavg", "r") as f:
 				load_parts = f.read().strip().split()
-			if len(load_parts) >= 3:
-				from Components.HdsGrade import numar
-				l.append(_rand(_("Încărcare (1, 5, 15 min)"), " · ".join(numar(float(x), 2) for x in load_parts[:3])))
-				if procesor is not None:
-					l.append("  • %s" % procesor.textNotaIncarcare())
 			if len(load_parts) >= 4:
 				active, _sep, totale = load_parts[3].partition("/")
 				l.append(_rand(_("Procese"), _("%(active)s active din %(totale)s") % {"active": active, "totale": totale}))
@@ -1460,7 +1455,8 @@ class HdsStorageInfo(InformationBase):
 			l.append("  %s  (%s, %s)" % (mnt, dev, _numeSistemFisiere(fs)))
 			m_tot, m_free, m_used = about.getStorageInfo(mnt)
 			if m_tot > 0:
-				l.append("    " + _("Ocupat: %s") % _ocupare(m_tot, m_used) + ", " + _("liber: %s") % _marime(m_free))
+				l.append("    " + _("Ocupat: %s") % _ocupare(m_tot, m_used))
+				l.append("    " + _("liber: %s") % _marime(m_free).replace(" ", "\u00a0"))
 			else:
 				l.append("    " + _("Spațiul nu s-a putut citi."))
 		l.append("")

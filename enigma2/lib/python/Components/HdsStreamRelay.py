@@ -108,6 +108,7 @@ import os
 import re
 import socket
 import sys
+from functools import lru_cache
 import threading
 import time
 
@@ -129,6 +130,23 @@ ASTEPTARE_MODUL_S = 4.0             # primul zap dupa pornire: cat asteapta cana
 TRECERE_TARZIE_S = 60.0             # ... apoi, pornit prin releu, cat se mai asteapta modulul ca sa treaca o data pe direct
 PAS_MODUL_MS = 200                  # cat de des se intreaba starea SoftCSA cat canalul asteapta modulul
 PAS_TRECERE_MS = 1000               # ... si cat canalul merge prin releu
+# PAZA BUCLEI SoftCSA (SCB0112A, 01.12.2026, Vu+ Duo 4K Lite, asistenta AS345): cheile veneau bune, dar bucla SoftCSA a
+# televizorului nu scria nimic in dvr-ul demuxului de redare (/tmp/hds-inregistrare-<fir>.stat: writes=0, loop_full egal cu
+# reads), iar decodorul ramanea pe ultimul cadru al canalului de dinainte; fluxul 8001 al aceluiasi canal iesea descifrat
+# si mergea redat cu 4097. Dupa fiecare zap pe un canal DVB, paza citeste .stat-ul buclei: daca dvr-ul n-a luat nimic in
+# primele PAZA_REFUZ_S ale buclei (varsta ei din .stat, nu de la zap: bucla poate porni tarziu, dupa primul ECM, dupa
+# trezire sau dupa legarea tarzie a modulului), cu cel putin PAZA_REFUZURI secunde intregi refuzate, canalul trece singur
+# pe fluxul local (4097 spre 127.0.0.1:8001/<referinta>), ca ocolirea pusa de mana la AS345; pe receptorul pe care s-a
+# intamplat o data, urmatoarele canale trec la prima citire a .stat-ului (~2 s). Setarea config.misc.hds_softcsa_flux_local,
+# Da din fabrica.
+PAZA_PAS_MS = 1000                  # cat de des se citeste .stat-ul buclei in primele PAZA_PAS_RAR_DUPA_S de la zap
+PAZA_PAS_RAR_DUPA_S = 15.0          # ... apoi mai rar, cat mai poate porni bucla tarziu
+PAZA_PAS_RAR_MS = 3000
+PAZA_REFUZ_S = 7.0                  # cat se asteapta scrierile (bucla noua din nucleu mai incearca o data sursa dvr-ului)
+PAZA_REFUZURI = 4                   # ... si cate secunde intregi refuzate (loop_full) trebuie sa fie in .stat
+PAZA_MAX_S = 120.0                  # fara bucla pana atunci, sau cu bucla care nu s-a hotarat, paza zap-ului se opreste
+DOSAR_STAT = "/tmp"                 # /tmp/hds-inregistrare-<fir>.stat (lib/base/filepush.cpp); probele dau altul
+FLUX_LOCAL_PORT = 8001              # serverul de flux al imaginii (Hds/DabT2/server8001.py, PORT)
 MAX_LAMEDB_OCTETI = 32 * 1024 * 1024
 _CHEIE_SCURTA = re.compile(r"^[0-9A-F]{1,8}:[0-9A-F]{1,8}:[0-9A-F]{1,8}:[0-9A-F]{1,8}$")
 PORT_IMPLICIT = 17999
@@ -301,6 +319,11 @@ def cheieScurta(ref):
 	return "%s:%s:%s:%s" % (p[3], p[4], p[5], p[6])
 
 
+@lru_cache(maxsize=128)
+def _familiiCaid(alese):
+	return frozenset(c >> 8 for c in alese)
+
+
 def potrivireCaid(caids, alese):
 	"""0: niciun CAID din `alese`; 1: are unul si toate CAID-urile canalului sunt din familiile lor (octetul de sus:
 	098C, 098D, 09F0 = 0x09, Videoguard), deci canalul nu se vede altfel; 2: are unul, dar si sisteme din alta familie
@@ -308,7 +331,7 @@ def potrivireCaid(caids, alese):
 	cs = set(int(c) & 0xFFFF for c in caids if c)
 	if not cs or not (cs & alese):
 		return 0
-	familii = set(c >> 8 for c in alese)
+	familii = _familiiCaid(frozenset(alese))
 	return 1 if all((c >> 8) in familii for c in cs) else 2
 
 
@@ -1357,6 +1380,17 @@ class Releu(object):
 			return False
 
 	def _directPrinSoftCsa(self, nav, k, fel, playref):
+		"""Hotararea SoftCSA de mai jos; cand canalul porneste direct, paza buclei (PazaBuclei) urmareste daca bucla scrie
+		in decodor si, daca nu, il trece pe fluxul local 8001."""
+		direct = self._directPrinSoftCsaFaraPaza(nav, k, fel, playref)
+		if direct:
+			try:
+				pazaBuclei().armeaza(nav, playref, self)
+			except Exception as e:
+				_jurnal("paza buclei SoftCSA: %r" % (e,))
+		return direct
+
+	def _directPrinSoftCsaFaraPaza(self, nav, k, fel, playref):
 		"""Zap-ul ocoleste releul: SoftCSA gata si canalul CSA-ALT (trecut singur, deci ICAM; din lista, numai daca e ICAM
 		sau nucleul l-a vazut CSA-ALT), iar cuvintele au venit (pe canal sau de la modul) sau incercarea directa de pe
 		legatura de acum n-a fost facuta inca. Un rand in jurnal."""
@@ -1859,6 +1893,236 @@ def _numeCanal(ref):
 		return ""
 
 
+# ------------------------------------------------------------------ paza buclei SoftCSA (SCB0112A)
+
+def _numar(text):
+	try:
+		return float(text)
+	except (TypeError, ValueError):
+		return None
+
+
+def citesteStatBucle(dosar=None):
+	"""Buclele SoftCSA care ruleaza acum: fisierele <dosar>/hds-inregistrare-<fir>.stat (lib/base/filepush.cpp) cu
+	target=dvr si running=1, ca dictionare cu valorile numerice. Fara ultima.stat (bucla oprita) si fara .tmp."""
+	dosar = dosar or DOSAR_STAT
+	rez = []
+	try:
+		nume = os.listdir(dosar)
+	except OSError:
+		return rez
+	for n in nume:
+		if not n.startswith("hds-inregistrare-") or not n.endswith(".stat") or n == "hds-inregistrare-ultima.stat":
+			continue
+		try:
+			with open(os.path.join(dosar, n), "r") as f:
+				text = f.read(4096)
+		except (IOError, OSError, UnicodeDecodeError):
+			continue
+		d = {}
+		for rand in text.split("\n"):
+			if "=" in rand:
+				c, v = rand.split("=", 1)
+				d[c.strip()] = v.strip()
+		if d.get("target") != "dvr" or d.get("running") != "1":
+			continue
+		s = {"fisier": n, "generic": d.get("path") == "generic"}
+		for c in ("seconds", "reads", "writes", "loop_full", "bytes"):
+			s[c] = _numar(d.get(c))
+		rez.append(s)
+	return rez
+
+
+def progresBucla(stari, varsta_max_s):
+	"""Bucla zap-ului de acum (cea mai noua, pornita de cel mult varsta_max_s): (citiri, scrieri luate de dvr, secunde
+	intregi refuzate, varsta buclei in secunde) sau None. Pe drumul obisnuit writes sunt chiar scrierile luate; pe HiSilicon writes numara si
+	incercarile refuzate (EAGAIN = loop_full), deci se scad."""
+	alese = [s for s in stari if s.get("seconds") is not None and s["seconds"] <= varsta_max_s
+		and s.get("reads") is not None and s.get("writes") is not None]
+	if not alese:
+		return None
+	s = min(alese, key=lambda x: x["seconds"])
+	refuzate = int(s.get("loop_full") or 0)
+	scrieri = int(s["writes"]) if s["generic"] else max(0, int(s["writes"]) - refuzate)
+	return int(s["reads"]), scrieri, refuzate, float(s["seconds"])
+
+
+def hotarareBucla(progres, scurs_s, stiuta):
+	"""Ce face paza la o citire: "flux" (canalul trece pe fluxul local), "merge" (dvr-ul ia), "gata" (nu e bucla sau a
+	trecut timpul), "asteapta". `stiuta`: pe acest receptor bucla n-a scris nici data trecuta. Timpul hotararii e varsta
+	buclei, nu timpul de la zap: bucla poate porni oricand in PAZA_MAX_S."""
+	if progres is None:
+		return "gata" if scurs_s >= PAZA_MAX_S else "asteapta"
+	citiri, scrieri, refuzate, varsta = progres
+	if scrieri > 0:
+		return "merge"
+	if citiri > 0 and ((stiuta and refuzate >= 1) or (varsta >= PAZA_REFUZ_S and refuzate >= PAZA_REFUZURI)):
+		return "flux"
+	return "gata" if scurs_s >= PAZA_MAX_S else "asteapta"
+
+
+def referintaFluxLocal(ref, nume="", port=None):
+	"""Referinta 4097 care reda canalul DVB `ref` din serverul de flux al imaginii (127.0.0.1:8001/<referinta>), in
+	forma pusa de mana la AS345; None pentru ce nu e canal DVB."""
+	text = ref if isinstance(ref, str) else ref.toString()
+	p = text.split(":")
+	if cheie(text) is None:
+		return None
+	baza = ":".join(p[:10]) + ":"
+	url = "http%%3a//127.0.0.1%%3a%d/%s" % (port or FLUX_LOCAL_PORT, baza.replace(":", "%3a"))
+	nume = (nume or "").replace(":", " ").replace("\n", " ").strip()
+	return "4097:0:%s:%s:%s:%s:%s:0:0:0:%s:%s" % (p[2], p[3], p[4], p[5], p[6], url, nume)
+
+
+def optiuneFluxLocal():
+	"""config.misc.hds_softcsa_flux_local (Components/UsageConfig.py); Da cand setarea lipseste (fisierul copiat singur
+	pe un receptor mai vechi)."""
+	try:
+		from Components.config import config
+		return bool(config.misc.hds_softcsa_flux_local.value)
+	except (ImportError, AttributeError, KeyError):
+		return True
+
+
+_BUCLA_NU_SCRIE = [False]           # pe acest receptor bucla n-a scris in decodor (pana la repornirea interfetei)
+
+
+class PazaBuclei(object):
+	"""Dupa zap, cel mult PAZA_MAX_S (la 1 s, apoi la 3 s): daca bucla SoftCSA a canalului nu scrie nimic in decodor, canalul trece pe fluxul
+	local 8001. Un singur obiect pe proces (pazaBuclei()); ascultatorul sta in nav.event."""
+
+	def __init__(self, monoton=None, dosar=None, reda=None):
+		self._monoton = monoton or time.monotonic
+		self._dosar = dosar
+		self._redaFunc = reda           # probele dau o functie a lor
+		self._nav = None
+		self._ev = None
+		self._ceas = None
+		self._armat = None              # [nav, referinta, cheie, ora zap-ului, releu]
+		self._dupaFlux = None           # cheia trecuta pe fluxul local (evStart-ul redarii ei nu se pazeste)
+
+	def leaga(self, nav):
+		ev = getattr(nav, "event", None)
+		if not isinstance(ev, list):
+			return False
+		if self._ev is not None and self._ev is not ev:
+			while self.laEveniment in self._ev:
+				self._ev.remove(self.laEveniment)
+		if self.laEveniment not in ev:
+			ev.append(self.laEveniment)
+		self._ev, self._nav = ev, nav
+		return True
+
+	def armeaza(self, nav, ref, releu_=None):
+		"""Zap pe un canal DVB: paza incepe (acelasi canal deja pazit: ramane ora de la zap)."""
+		self.leaga(nav)
+		k = cheie(ref)
+		if k is None or not optiuneFluxLocal():
+			self._armat = None
+			return False
+		if k == self._dupaFlux:
+			return False
+		a = self._armat
+		if a is not None and a[2] == k and 0 <= self._monoton() - a[3] < PAZA_PAS_RAR_DUPA_S:
+			if releu_ is not None:
+				a[4] = releu_
+			return True
+		self._dupaFlux = None
+		self._armat = [nav, ref, k, self._monoton(), releu_]
+		self._pornesteCeas(PAZA_PAS_MS)
+		return True
+
+	def laEveniment(self, ev):
+		try:
+			from enigma import iPlayableService as P
+		except ImportError:
+			return
+		if ev != getattr(P, "evStart", None):
+			return
+		nav = self._nav
+		try:
+			ref = nav.getCurrentlyPlayingServiceReference() if nav is not None else None
+		except Exception:
+			ref = None
+		k = cheie(ref) if ref is not None else None
+		if k is None:
+			self._armat = None
+			return
+		if k == self._dupaFlux:
+			return                      # pornirea fluxului local pentru acelasi canal
+		self.armeaza(nav, ref)
+
+	def _pornesteCeas(self, ms):
+		if self._ceas is None:
+			from enigma import eTimer
+			self._ceas = eTimer()
+			self._ceas.callback.append(self.pas)
+		self._ceas.start(ms, True)
+
+	def pas(self):
+		a = self._armat
+		if a is None:
+			return
+		nav, ref, k, ora, releu_ = a
+		try:
+			acum = nav.getCurrentlyPlayingServiceReference()
+		except Exception:
+			acum = None
+		if acum is None or cheie(acum) != k or _timeshiftActiv(nav):
+			self._armat = None
+			return
+		scurs = self._monoton() - ora
+		progres = progresBucla(citesteStatBucle(self._dosar), scurs + 2.0)
+		h = hotarareBucla(progres, scurs, _BUCLA_NU_SCRIE[0])
+		if h == "asteapta":
+			self._pornesteCeas(PAZA_PAS_MS if scurs < PAZA_PAS_RAR_DUPA_S else PAZA_PAS_RAR_MS)
+			return
+		self._armat = None
+		if h == "merge":
+			if _BUCLA_NU_SCRIE[0]:
+				_BUCLA_NU_SCRIE[0] = False
+				_jurnal("SoftCSA: bucla scrie iar in decodor pe %s" % (cheieScurta(k) or k))
+			return
+		if h != "flux" or not optiuneFluxLocal():
+			return
+		citiri, _scrieri, refuzate, _varsta = progres
+		text = referintaFluxLocal(acum, _numeCanal(acum))
+		if text is None:
+			return
+		_jurnal("SoftCSA: bucla nu scrie in decodor pe %s dupa %.1f s (citiri %d, scrieri 0, secunde refuzate %d): "
+			"canalul trece pe fluxul local %d" % (cheieScurta(k) or k, scurs, citiri, refuzate, FLUX_LOCAL_PORT))
+		_BUCLA_NU_SCRIE[0] = True
+		self._dupaFlux = k
+		if not self._reda(nav, text):
+			self._dupaFlux = None
+			_jurnal("SoftCSA: fluxul local nu porneste, canalul ramane direct")
+			return
+		if releu_ is not None:
+			releu_._prinReleu, releu_._refReleu = True, k   # la zap-ul urmator _direct elibereaza sesiunea 8001
+
+	def _reda(self, nav, text):
+		if self._redaFunc is not None:
+			return self._redaFunc(nav, text)
+		try:
+			from enigma import eServiceReference
+			pnav = getattr(nav, "pnav", None)
+			if pnav is None:
+				return False
+			return not pnav.playService(eServiceReference(text))
+		except Exception as e:
+			_jurnal("fluxul local: %r" % (e,))
+			return False
+
+
+_PAZA = []
+
+
+def pazaBuclei():
+	if not _PAZA:
+		_PAZA.append(PazaBuclei())
+	return _PAZA[0]
+
+
 _RELEU = []
 
 
@@ -1883,8 +2147,23 @@ def laGrup(nav, grup, liber, inregistrare=False, *rest):
 
 
 def porneste():
-	"""Din mytest.py, numai cand fisierul listei exista sau trecerea singura e pornita: legatura la zap."""
+	"""Din mytest.py, numai cand fisierul listei exista sau trecerea singura e pornita: legatura la zap, si paza buclei
+	SoftCSA (ascultatorul ei pe nav.event, pentru zap-urile de oriunde)."""
 	releu().actualizeazaLegatura()
+	pornestePaza()
+
+
+def pornestePaza(nav=None):
+	"""Paza buclei SoftCSA singura (mytest.py, pe receptoarele fara HiSilicon cand releul nu e pornit), sau dupa porneste().
+	Nicio eroare nu opreste pornirea."""
+	try:
+		if nav is None:
+			import NavigationInstance
+			nav = NavigationInstance.instance
+		if nav is not None:
+			pazaBuclei().leaga(nav)
+	except Exception as e:
+		_jurnal("paza buclei SoftCSA: %r" % (e,))
 
 
 def setareSchimbata(_el=None):

@@ -895,10 +895,14 @@ def textDiagnostic(cod):
 
 def diagnostic(ref, service):
 	"""Only the source's measured result, with no extra network request."""
+	if not _ZAP or not ref:
+		return ""
+	z = _ZAP[0]
+	if not z.prin:
+		return ""
 	try:
 		from Components.HdsStreamRelay import cheie
-		z = zap()
-		if not z.prin or not ref or cheie(ref) != z.prin[1]:
+		if cheie(ref) != z.prin[1]:
 			return ""
 		from enigma import iServiceInformation
 		info = service.info() if service is not None else None

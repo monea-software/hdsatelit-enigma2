@@ -38,3 +38,15 @@ def retine(fel, cheie, functie, *args):
 	if len(memorie) < MAX_INTRARI:
 		memorie[cheie] = rezultat
 	return rezultat
+
+
+def ecraneNumite(radacina, nume):
+	memorie = _cautari.get()
+	if memorie is None or memorie.fir != get_ident():
+		return radacina.findall("screen")
+	def index():
+		rez = {}
+		for ecran in radacina.findall("screen"):
+			rez.setdefault(ecran.attrib.get("name", ""), []).append(ecran)
+		return rez
+	return retine("ecrane_numite", radacina, index).get(nume, ())

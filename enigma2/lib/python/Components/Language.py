@@ -129,6 +129,9 @@ def limbiPeStick():
 	interna. Pe celelalte receptoare (imaginea mica, de la 0.7.4: 15 limbi in imagine, celelalte in feed) o limba fara
 	catalog se descarca singura cand e aleasa (Components/HdsLimbaRestaurare.py)."""
 	try:
+		from Components.HdsLimbiFeed import optiuni
+		if optiuni()["hds_limbi_feed"]:
+			return False
 		from Components import HdsParteaDoua as P
 		return bool(P.citesteConf() and P.radacinaNand())
 	except (ImportError, OSError):

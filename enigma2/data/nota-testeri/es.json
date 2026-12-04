@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "es": {
+  "titlu": "Nota de privacidad para testers beta",
+  "versiune_text": "Versión 5, 29 de noviembre de 2026",
+  "rezumat": "Qué datos envía tu receptor cuando eres beta tester de la imagen HD Satelit, quién los recibe, por qué, cuánto tiempo los guardamos y cómo renuncias en cualquier momento.",
+  "sectiuni": [
+   {
+    "titlu": "En resumen",
+    "paragrafe": [
+     "El receptor recibe un identificador aleatorio. El nombre y el correo electrónico son opcionales. Usamos los datos para mejorar la imagen en tu modelo. Los registros pueden contener los datos técnicos descritos más abajo; las contraseñas están enmascaradas.",
+     "El receptor envía también una huella calculada a partir de su placa, para que se cuente una sola vez aunque esté instalado en varias ranuras o reinstalado. De la huella no se pueden saber la dirección MAC ni el número de serie, y estos no salen del receptor.",
+     "Los datos del programa de testers se envían tras consentimiento, solo para los tipos marcados. Por separado, un arranque fallido puede enviar automáticamente el informe técnico descrito abajo. La asistencia comienza solo cuando la pides tú.",
+     "Si dejas marcada «Enviar automáticamente cada día», el receptor envía solo, una vez al día, de noche, solo los tipos marcados por ti. La marca se quita en cualquier momento.",
+     "Separado de la inscripción como tester, si el receptor falla al arrancar puede enviar automáticamente un informe técnico anónimo, sin datos personales, para la reparación del arranque. Si escribe en el foro del receptor, el mensaje aparece público con el nombre que elija o con un nombre automático."
+    ]
+   },
+   {
+    "titlu": "Quién recibe los datos",
+    "paragrafe": [
+     "Los datos los recibe Eduard Monea, persona física, que hace la imagen HD Satelit. Monea Software y HD Satelit son las marcas bajo las que trabaja; no son empresas.",
+     "Para cualquier pregunta sobre tus datos, escríbenos a contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Escríbanos a contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Sin pago ni otras recompensas",
+    "paragrafe": [
+     "La actividad de beta tester es voluntaria y no es remunerada con dinero ni de otra forma. Tu ganancia es un software cada vez mejor en tu propio receptor, hecho como tú lo deseas. HD Satelit está desarrollado por una persona física, con recursos muy limitados, utilizados para los receptores de prueba y para las herramientas de desarrollo, que son caras. Si obtenemos patrocinios de fabricantes, receptores nuevos o premios, se los ofreceremos a los beta testers mediante concursos, según lo permita el presupuesto. Hasta entonces trabajamos en el espíritu de la comunidad open source: la contribución de cada uno hace que el software sea mejor para todos."
+    ]
+   },
+   {
+    "titlu": "Qué datos envía el receptor",
+    "paragrafe": [
+     "Al inscribirse, el receptor te muestra seis tipos de datos, todos marcados de fábrica, cada uno con su renglón corto, y debajo la marca \"Enviar automáticamente cada día\" (ver más abajo, en el envío automático). Puedes desmarcar cualquiera, al inscribirte o luego, en el menú del tester, en \"Los datos que envío\", en el receptor o en la interfaz web. Se envían solo los tipos marcados."
+    ],
+    "tabel": [
+     [
+      "Registros de fallos y errores",
+      "Qué ocurrió al detener la interfaz o caer una pantalla; las contraseñas están enmascaradas, otros datos técnicos del diario pueden quedar."
+     ],
+     [
+      "Canales encontrados",
+      "Los satélites, las frecuencias y los nombres de los canales encontrados en la búsqueda, para la base de datos de todos los receptores y para SatBase. Sin favoritos, sin cable ni terrestre."
+     ],
+     [
+      "Memoria, procesador, temperatura y arranque",
+      "Lo ocupado que está el receptor durante el día y cuánto tarda en arrancar."
+     ],
+     [
+      "Pantallas y funciones usadas",
+      "Qué pantallas abres y con qué frecuencia, para saber qué mejorar primero."
+     ],
+     [
+      "Datos del receptor",
+      "Memoria, sintonizadores, adaptadores de red (sin dirección MAC), salida HDMI, controladores y módulos de acceso instalados, para adaptar la imagen y la lista de receptores."
+     ],
+     [
+      "Resultados de las pruebas",
+      "Lo que encontraron las pruebas que iniciaste desde el menú del probador: qué funciona y qué no en tu modelo."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Cada paquete comienza con los mismos pocos renglones: el identificador aleatorio, la huella del receptor, el modelo del receptor, el veredicto de la guarda del modelo (el chip, el tipo de placa y la memoria interna redondeada a GB, es decir, valores del modelo, no de tu receptor concreto), la versión de la imagen, el idioma de los menús, las horas de funcionamiento y la hora a la que se recopilaron los datos. Lo dice la imagen, no tú: si la guarda del modelo no reconoce el receptor, el modelo queda vacío.",
+     "Al \"Acepto\" sale el acuerdo (tus marcas, la versión de la nota y, si los escribiste, el nombre y el e-mail) y un primer envío de los tipos marcados. Después, cada tipo sale como dice abajo en él."
+    ]
+   },
+   {
+    "titlu": "Registros de fallos y errores",
+    "paragrafe": [
+     "Qué contienen: los registros nuevos, escritos cuando la interfaz se ha detenido o una pantalla ha fallado. De los escritos por el sistema salen solo las últimas líneas del registro de la interfaz y la versión; de los de una pantalla fallada, el nombre de la pantalla y el rastro del error. Salen también los otros registros de errores de la imagen, que el receptor guarda tras el reinicio: el registro de actualización (qué se instaló y con qué resultado) y los registros de las extensiones (instalación, actualización, borrado). Más las líneas nuevas del guardián del receptor: cuándo reinició la interfaz y por qué. El registro del sistema no sale.",
+     "Los jurnales se envían al equipo con las contraseñas enmascaradas con ***. Pueden contener nombres de canales, direcciones de red, rutas de archivos y otros datos técnicos presentes en el journal. No asumas que el texto completo es anónimo. No escribas contraseñas ni datos personales en mensajes.",
+     "Con qué frecuencia: solo los diarios nuevos desde el último envío. Con el envío automático, el receptor los busca a los 5 minutos de cada arranque de la interfaz (también tras una parada inesperada o tras una actualización fallida) y una vez al día, de noche; en caso contrario, al pulsar «Enviar ahora». Se envían 3 diarios como máximo al día. Qué tamaño: de un diario se envían como máximo los últimos 64 KB de texto; un paquete suele ser 3-20 KB, comprimido."
+    ]
+   },
+   {
+    "titlu": "Canales encontrados",
+    "paragrafe": [
+     "Qué contienen: solo los canales de satélite. Los transpondedores (la posición del satélite, la frecuencia, la tasa de símbolos, la polarización, el FEC, el sistema DVB-S o DVB-S2, la modulación, el roll-off y el pilot) y los servicios que llevan (los números SID, TSID y ONID, el tipo de servicio, el nombre y el proveedor).",
+     "No se envían: los canales de cable y terrestre (mostrarían al operador y tu región), listas de favoritos, PID y flujos de internet.",
+     "Con qué frecuencia: en la inscripción; luego, con el envío automático, solo tras una búsqueda que cambió la lista y como mucho una vez a la semana; con «Enviar ahora», cuando la lista cambió desde el último envío. Qué tamaño: suele ser 20-150 KB, comprimido; una lista mayor de 512 KB no se envía.",
+     "Para qué sirven: para la base de datos de todos los receptores y para SatBase (satbase.hdsatelit.com), para que las frecuencias estén al día para todos."
+    ]
+   },
+   {
+    "titlu": "Memoria, procesador, temperatura y arranque",
+    "paragrafe": [
+     "Qué contienen: la memoria (todo, cuánto libre, la más pequeña y la media del día, la mayor memoria usada por la interfaz), la carga del procesador (la media y el pico del día), la temperatura del procesador (la media y el pico), cuánto dura el arranque, cuántas veces reinició la interfaz en ese día y cuánto estuvo el receptor encendido. El receptor las mide cada 10 minutos, solo mientras estás inscrito.",
+     "Con qué frecuencia: una vez al día, con el envío automático, o al pulsar «Enviar ahora»; se envía lo acumulado desde el último envío. Qué tamaño: menos de 1 KB."
+    ]
+   },
+   {
+    "titlu": "Pantallas y funciones usadas",
+    "paragrafe": [
+     "Qué contienen: cuántas veces se ha abierto cada pantalla del receptor, según su nombre en el programa (por ejemplo ChannelSelection, la lista de canales; 150 pantallas como máximo), cuántos cambios de canal y cuántas grabaciones han arrancado. El receptor los cuenta solo mientras estás inscrito. No salen qué canales has visto, qué has grabado ni los nombres de los archivos.",
+     "Con qué frecuencia: una vez al día, con el envío automático, o al pulsar «Enviar ahora»; se envía el contador desde el último envío. Qué tamaño: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Datos del receptor",
+    "paragrafe": [
+     "Qué contienen: cómo está hecho tu receptor, no qué haces con él. La placa (el modelo dado por el controlador de la placa, el chip, el tipo de placa, el nombre de la placa dicho por el sistema, el procesador y cuántos núcleos tiene), la memoria (RAM, la memoria interna y los nombres y tamaños de sus particiones, sin lo que hay en ellas), los sintonizadores (el sitio, el tipo, los modos y sus nombres), las tarjetas de red Wi-Fi, Bluetooth y Ethernet (el tipo, cómo están conectadas en el receptor, el código de producto, el nombre y el controlador), la salida HDMI (los modos de imagen, HDR y CEC), el display frontal, el tipo de mando a distancia, las versiones de los controladores, los dispositivos USB conectados (el tipo, el código de producto y el nombre) y los nombres de los paquetes que han quedado sin instalar hasta el final tras una actualización.",
+     "Módulos de acceso instalados: para cada uno, nombre del paquete y su versión, repositorio del que obtener la misma versión, si está seleccionado y en ejecución. Sin sus archivos de configuración, claves, servidores, lectores o canales abiertos con ellos.",
+     "No se envían: la dirección MAC de las tarjetas de red, el nombre de tu red, las direcciones IP, el número de serie de los dispositivos USB y los nombres de los archivos que contienen.",
+     "Con qué frecuencia: en la inscripción, luego solo cuando cambia algo. El receptor guarda una suma de control del último paquete enviado y vuelve a enviar solo cuando los datos actuales dan otra suma.",
+     "Para qué sirven: para adaptar la imagen a cada modelo y completar la lista de receptores de la web (memoria, sintonizadores, Wi-Fi). El servidor guarda solo el último paquete de tu receptor."
+    ]
+   },
+   {
+    "titlu": "Resultados de las pruebas",
+    "paragrafe": [
+     "Qué contienen: lo que han encontrado las pruebas del receptor que tú arrancas desde el menú del tester, en \"Pruebas del receptor\", cuando tu imagen las tiene: qué pruebas han corrido, cuáles han ido bien y cuáles no y por qué, cuánto han durado y los valores medidos, con el modelo y la versión de la imagen. El servidor conserva solo los campos conocidos de las pruebas y sustituye con una marca cualquier texto que parezca una dirección MAC o IP.",
+     "Con qué frecuencia: cuando envías tú los resultados de la pantalla de pruebas y, con el envío automático, una vez al día, solo si el resultado de la última ejecución cambió desde el envío anterior. Qué tamaño: 128 KB como máximo.",
+     "Para qué sirven: para saber qué funciona y qué no en cada modelo de receptor."
+    ]
+   },
+   {
+    "titlu": "Envío automático",
+    "paragrafe": [
+     "Si dejas marcada «Enviar automáticamente cada día», el receptor envía solo, una vez al día, de noche, solo los tipos de datos marcados por ti, e inmediatamente tras una parada inesperada de la interfaz o tras una actualización fallida. Nada se envía dos veces. Puedes quitar la marca en cualquier momento; entonces se envía solo lo que envíes tú con «Enviar ahora» o tus mensajes. La marca viene de fábrica, como los tipos de datos, y la cambias en el menú del tester, en «Los datos que envío».",
+     "Una vez al día, entre las 03:00 y las 06:00 según la hora del receptor, en un minuto elegido al azar en cada arranque (para que no vengan todos los receptores a la vez) y al menos 20 horas después del envío anterior. Si el receptor estuvo apagado la noche y han pasado más de 26 horas, envía en el siguiente arranque, tras 5-35 minutos. Los nuevos diarios los busca también a los 5 minutos de cada arranque de la interfaz. No envía durante una grabación ni mientras se instalan paquetes: vuelve a intentarlo pasado 10 minutos.",
+     "Desde el menú del tester o desde la interfaz web, “Enviar ahora” reúne al instante todos los tipos marcados y los envía, con la marca automática activada o no.",
+     "Sin internet, los paquetes esperan en el receptor, en cola: como máximo 20 paquetes y 1 MB, y más allá se pierden primero los más antiguos. El receptor lo vuelve a intentar a la hora. Lo que se envió y lo que espera lo ves en el menú del tester, en \"Lo que he enviado\"; la hora del último envío está escrita abajo, en el menú del tester."
+    ]
+   },
+   {
+    "titlu": "Mensajes del menú del tester",
+    "paragrafe": [
+     "Tras la inscripción, desde el menú del tester nos puedes enviar un mensaje: el tipo (error, idea o pregunta), tu texto y, si quieres, la pantalla o la función sobre la que escribes.",
+     "Solo si marcas el envío, el mensaje recibe también el journal de los últimos errores, limpio como arriba, y una captura de pantalla solo con menús, sin imagen del canal. En el receptor, después de pulsar Enviar, tienes 15 segundos para cerrar el menú del testador y abrir la pantalla sobre la que escribes; luego el receptor hace la captura. Desde la interfaz web, la captura se hace al instante, con lo que haya en pantalla.",
+     "Límites: el texto tiene como máximo 4000 signos, la captura como máximo 400 KB y salen como máximo 10 mensajes al día. Las respuestas del equipo las encuentras en el menú del tester, en \"Respuestas del equipo\".",
+     "Los mensajes no llegan solos al foro. Si un mensaje es útil y para otros, escribimos nosotros un tema en el foro, sin tus datos, y te enviamos el enlace. No escribas en mensajes contraseñas ni otros datos que no quieras que sepamos."
+    ]
+   },
+   {
+    "titlu": "Qué no envía el receptor",
+    "lista": [
+     "La dirección de la conexión no se guarda como un campo del perfil; las direcciones técnicas pueden existir en los registros enviados;",
+     "la dirección MAC y el número de serie del receptor o de los dispositivos USB (la huella se calcula desde la placa, pero no se revela);",
+     "Contraseñas, claves y tokens;",
+     "Nombres de redes Wi-Fi;",
+     "Sus listas de canales: favoritos, canales de cable y terrestre, flujos de Internet;",
+     "Nombres de películas y de sus grabaciones;"
+    ]
+   },
+   {
+    "titlu": "Anonimización",
+    "paragrafe": [
+     "Identificador: al inscribirse, el receptor crea aleatoriamente un número de 32 dígitos hexadecimales. No proviene de la dirección MAC, de la serie ni de nada más del receptor, así que no conduce a ti. Lo ves en el menú del tester y en la página web del receptor; anótalo si quieres poder pedírnoslo también sin receptor. Cuando sales del programa con el borrado de datos, el identificador anónimo queda en el receptor por tiempo indefinido. El perfil y los datos personales se borran.",
+     "Huella: el receptor la calcula a partir de la dirección MAC de la tarjeta de red y de la serie de la memoria interna, con una función de un solo sentido (PBKDF2-SHA256, 100.000 iteraciones); solo sale el resultado, 32 dígitos hexadecimales. Es la misma en cualquier slot y tras cualquier reinstalación, así que el servidor cuenta tu receptor una sola vez. De ella no se puede obtener la dirección MAC ni la serie, y estas no salen del receptor. No la usamos para nada más.",
+     "Dirección IP: el programa del servidor no la lee ni la escribe, y el registro del servidor web está desactivado para las direcciones del programa. El servidor web la usa solo en memoria, para detener las peticiones demasiado frecuentes que vienen de la misma dirección, sin vincularla a datos. Esto no excluye las direcciones técnicas que aparecen en el texto de los registros enviados.",
+     "Hora: la hora a la que se recogen los datos, redondeada al minuto, en UTC, sin tu huso horario.",
+     "El camino: los datos se envían solo por HTTPS, con el certificado del servidor verificado. La conexión pasa por Cloudflare, que protege todo el sitio stb.hdsatelit.com, como en cualquier página suya."
+    ]
+   },
+   {
+    "titlu": "Nombre y correo electrónico (opcional)",
+    "paragrafe": [
+     "Puedes dejarlos vacíos; el programa funciona igual. Si los escribes, salen solo junto con el acuerdo (al inscribirte y cuando cambias las marcas) y quedan en el servidor en una tabla separada. El nombre lo usamos solo para poder preguntarte algo sobre un problema encontrado en tu receptor, y el e-mail solo para las respuestas del equipo.",
+     "Si diste un e-mail, recibes en él las respuestas del equipo a tus mensajes (como mucho un e-mail cada 10 minutos) y puedes darte de baja en cualquier momento, con un clic, desde el enlace al final de cada e-mail.",
+     "No aparecen en ningún sitio públicamente ni se los damos a nadie; no son el nombre público de abajo. Si los eliminas del menú del tester, en «Los datos que envío», también se eliminan del servidor."
+    ]
+   },
+   {
+    "titlu": "Nombre público y vinculación de una cuenta (opcional)",
+    "paragrafe": [
+     "Si quieres aparecer públicamente como beta tester, en el menú del tester, en «Perfil público», eliges un nombre público: 2-40 signos, letras, cifras, espacio, punto o guión. El servidor lo da en la lista pública de testers de cada modelo, para que aparezca en el sitio, en la página de beta testers y en tu modelo de receptor. Sin nombre público no apareces en ningún sitio.",
+     "Para el nombre público, el receptor genera una clave secreta propia, guardada solo en el receptor, que nunca aparece en pantalla ni en la interfaz web; el servidor solo guarda una huella de ella (SHA-256). En el receptor no escribes ninguna contraseña.",
+     "Cuando el receptor te las muestra, quedan dos caminos: vinculas una cuenta que ya tienes en el foro de la imagen (stb.hdsatelit.com/forum), con un código QR escaneado con el móvil en el que estás conectado al foro o con un código de 6 cifras de la página de vinculación; o escribes en el receptor un e-mail, y el servidor te envía un enlace de confirmación para una cuenta nueva en el foro, donde pones la contraseña, desde cualquier dispositivo. Los códigos son de un solo uso, expiran en 10 minutos y tienen un límite de intentos. Estos dos caminos aparecen en el receptor solo después de activarlos en el servidor.",
+     "Al vincular una cuenta, el servidor de testers guarda solo el nombre de tu cuenta del foro, vinculado al identificador del receptor. El foro no ve el identificador ni los datos enviados por el receptor. El e-mail de la cuenta lo usamos solo para la cuenta y para las respuestas del equipo.",
+     "Puedes eliminar el nombre público en cualquier momento, desde el receptor («Dejar de aparecer públicamente») o desde la interfaz web; también puedes desvincular la cuenta. Al salir del programa se eliminan tanto el nombre público como la vinculación; tu cuenta del foro sigue siendo tuya."
+    ]
+   },
+   {
+    "titlu": "Asistencia remota (opcional)",
+    "paragrafe": [
+     "Separado de los datos anteriores, puede iniciar Asistencia remota, desde Menú > Configuración > Asistencia remota (hasta la 0.6.12, desde el menú tester) o desde la página /asistenta de la interfaz web. Solo usted la inicia y elige la duración: 2 horas (predeterminado), 24 horas, una semana, un mes o permanente. Puede cambiar la duración mientras está activa y detenerla cuando quiera, desde el receptor o desde la interfaz web; al final de la duración elegida se detiene sola. Si elige permanente, permanece activa hasta que la detenga usted.",
+     "Mientras está activa, ves una marca en pantalla. El equipo puede ver las pantallas, los ajustes y la imagen del canal y puede controlar el receptor por todos los menús, incluidos los de los módulos de acceso, puede instalar paquetes y reiniciar la interfaz. Las peticiones aparecen en el diario. Puedes pararlo en cualquier momento.",
+     "Qué nos llega: el modelo y la versión del receptor, el país, la hora y la duración del arranque, lo que has elegido en \"¿En qué te ayudamos?\" y la línea escrita por ti, si las has dado, y las respuestas a las peticiones del registro. No guardamos tu dirección de internet. Los datos están en nuestro servidor 30 días, luego se borran. El receptor envía también la huella de la tarjeta; si estás inscrito como tester, envía el nombre de la inscripción o el nombre público. La asistencia permite el acceso a ajustes y archivos, conforme a la información mostrada al iniciarla."
+    ]
+   },
+   {
+    "titlu": "Por qué usamos los datos",
+    "paragrafe": [
+     "Solo para mejorar la imagen HD Satelit en tu modelo de receptor: para encontrar y reparar fallos, para ver qué tan cargado está el receptor, qué pantallas importan más y qué funciona o no en cada modelo, y para adaptar la imagen a cada modelo. Los canales escaneados van a la base de datos de todos los receptores y a SatBase, para que las frecuencias estén al día para todos, y los datos del receptor nos ayudan a completar la lista de receptores del sitio. No vendemos datos y no los usamos para publicidad.",
+     "Fundamento: tu consentimiento. Lo das en el receptor o en la interfaz web, con la casilla «He leído la Nota de confidencialidad y acepto enviar los datos marcados arriba.» y con el botón «Acepto». La casilla está desmarcada de fábrica, y sin ella el botón no funciona. Puedes retirar el acuerdo cuando quieras (véase a continuación).",
+     "Lo único que se hace automáticamente con los datos: el servidor cuenta los receptores inscritos en cada modelo, una sola vez (después de la huella), y el número aparece en la página del receptor del sitio. Cuando un modelo alfa tiene un tester cuyo receptor funcionó con la imagen durante algunas horas, el modelo puede pasar a beta en el sitio. El número y esa fecha no dicen nada sobre usted."
+    ]
+   },
+   {
+    "titlu": "Dónde están los datos",
+    "paragrafe": [
+     "En el servidor del sitio web stb.hdsatelit.com, alquilado en Hetzner, en Alemania (Unión Europea). Los leemos solo nosotros, los que trabajamos en la imagen."
+    ]
+   },
+   {
+    "titlu": "Cuánto tiempo las conservamos",
+    "lista": [
+     "Los registros de fallos y errores y los resultados de las pruebas: 6 meses;",
+     "Memoria, procesador, temperatura y arranque, luego las pantallas y funciones usadas: 12 meses;",
+     "los canales escaneados y los datos del receptor: solo el último paquete del receptor, mientras esté suscrito;",
+     "el acuerdo, el nombre y el correo electrónico, el nombre público y la vinculación de una cuenta: hasta que salga del programa o hasta que transcurran 12 meses sin noticias del receptor;",
+     "Huella del receptor: mientras esté suscrito; después de darse de baja, el servidor la mantendrá solo 12 meses como una suma de la misma, sin identificador y sin otros datos, para que una nueva inscripción del mismo receptor no sea anunciada como un receptor nuevo;",
+     "Mensajes, respuestas y registros adjuntos: todo hasta que salga del programa o hasta que transcurran 12 meses sin noticias del receptor; las capturas adjuntas: 6 meses;",
+     "Las copias de seguridad de la base de datos, realizadas diariamente, conservan los datos eliminados hasta 14 días."
+    ],
+    "paragrafe_dupa": [
+     "El identificador anónimo, elegido al azar, se queda en el receptor por tiempo indefinido, también después del borrado de los datos. El nombre, el correo, el nombre público, el enlace de la cuenta, la clave del perfil y los paquetes personales se borran; el identificador conservado no conserva el perfil ni la inscripción en el servidor.",
+     "“Sin novedades” significa que no hay ningún paquete, acuerdo ni mensaje del receptor. El servidor elimina por sí mismo, cada día, lo que ha pasado de plazo. Queda solo el número de testers de cada modelo y la fecha en que un modelo fue confirmado: no hay datos de nadie."
+    ]
+   },
+   {
+    "titlu": "Cómo renunciar y cómo solicitar la eliminación",
+    "pasi": [
+     "Desmarcas un tipo de datos en el menú del tester, en «Los datos que envío», en el receptor o en la interfaz web: ese tipo ya no se envía, y el servidor también lo rechaza.",
+     "Quita la marca \"Enviar automáticamente cada día\": ya no saldrá nada solo, solo lo que envíes tú. Si desmarcas y todas las opciones, no saldrá nada de datos. Lo que enviaste se guarda hasta los plazos de arriba.",
+     "Eliges \"Poner en pausa (mantener registro)\": el envío se detiene y sales del contador de testers activos. El identificador, el perfil, el nombre, el e-mail, la cuenta vinculada y tus elecciones permanecen; cuando arrancas de nuevo, continúas la misma inscripción. La pausa no es el borrado de datos.",
+     "Eliges \"Salir del programa y borrar los datos\", en el receptor o en la interfaz web: el servidor borra todo lo que concierne a tu identificador (la huella, los paquetes, los canales, los datos del receptor, los resultados de las pruebas, los mensajes, el nombre y el e-mail, el nombre público y la vinculación de una cuenta). El receptor borra los datos personales, la clave del perfil y los paquetes personales, pero conserva el identificador anónimo por tiempo indefinido. Sin internet, la solicitud de borrado queda guardada y sale la primera vez que vuelve la conexión. La reinscripción usa el mismo identificador, con un consentimiento nuevo y sin el perfil borrado.",
+     "Sin receptor (se lo diste a otro, lo reformaste o ya no arranca): escríbenos a contact@hdsatelit.com con el identificador y nosotros borramos los datos."
+    ],
+    "paragrafe_dupa": [
+     "La retirada del acuerdo no cambia lo que se hizo con los datos hasta entonces."
+    ]
+   },
+   {
+    "titlu": "Tus derechos",
+    "paragrafe": [
+     "Tienes derecho a saber qué datos tenemos para tu identificador y a recibir una copia de ellos, a corregir el nombre, el e-mail y el nombre público, a solicitar el borrado de los datos y a retirar tu consentimiento en cualquier momento. La retirada no cambia lo que se hizo con los datos hasta entonces. Nos escribes a contact@hdsatelit.com, con el identificador, y te respondemos en un mes como máximo. El último paquete enviado lo ves en cualquier momento en el propio receptor, en \"Lo que envío ahora\".",
+     "Si crees que no tratamos correctamente tus datos, puedes presentar una reclamación ante la autoridad de protección de datos: en Rumanía, la Autoridad Nacional de Supervisión del Tratamiento de Datos de Carácter Personal (ANSPDCP, dataprotection.ro), o la autoridad de tu país."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Cuando cambia la nota",
+    "paragrafe": [
+     "La versión 5, del 29 de noviembre de 2026, corrige la descripción completa de la asistencia, los registros con contraseñas enmascaradas y el informe técnico de arranque. La versión 4 precisó la conservación del identificador local; la versión 3 añadió módulos de acceso y pausa. El cambio de la nota requiere un nuevo acuerdo para los datos marcados. Hasta que acepte, el programa de pruebas detiene el envío, excepto en solicitudes de eliminación.",
+     "Abajo en el menú del tester ves la fecha de tu acuerdo y la versión de la nota que aceptaste."
+    ]
+   }
+  ],
+  "noutati": [
+   "La nota describe la asistencia completa, los jurnales con contraseñas enmascaradas y el informe técnico automático de arranque. La asistencia solo comienza cuando la solicitas y puedes detenerla cuando quieras."
+  ]
+ }
+}

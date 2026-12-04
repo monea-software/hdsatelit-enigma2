@@ -121,6 +121,8 @@ SETARILE = (
 SETARI_COLOR = (
 	("tema_afisaj", "Tema afișajului", "alegeriTemaAfisaj"),
 	("color_live", "Imaginea de pe televizor", "alegeriColorLive"),
+	("color_osd_zoom", "Mărirea OSD numai pe afișaj", "alegeriColorOsdZoom"),
+	("color_osd_canal", "Canal și siglă când OSD este gol", "alegeriColorOsdCanal"),
 	("color_picon", "Pictograma canalului", "alegeriColorPicon"),
 	("color_bara", "Bara de progres colorată", "alegeriColorBara"),
 	("color_animatii", "Animațiile afișajului", "alegeriColorAnimatii"),
@@ -174,15 +176,21 @@ def setariDisponibile():
 	afisaj cu lumina reglabila."""
 	leduri = tuple((c["cheie"], c["titlu"], lambda k=c["cheie"]: A.alegeriLed(k))
 		for c in getattr(A, "controaleLed", lambda **k: [])(citeste=False))
-	comune = SETARILE
+	from Components import HdsAfisajPagini as PP
+	panou = tuple(("panou_" + k, e, A.alegeriPanou) for k, e in PP.OPTIUNI) + \
+		tuple(("panou_" + k, e, (lambda k=k: PP.ALEGERI_CAMPURI[k]) if k in PP.ALEGERI_CAMPURI else None) for k, e in PP.CAMPURI) + (("panou_plan", PP.TITLU, None),)
+	comune = SETARILE + panou
 	if luminaAsteptare() is not None:
 		# langa luminozitatea de zi si de noapte
 		k = [c[0] for c in SETARILE].index("luminozitate_noapte") + 1
 		comune = SETARILE[:k] + ((LUMINA_ASTEPTARE, "Luminozitatea în așteptare (0-10)", alegeriLuminaAsteptare),) + \
-			SETARILE[k:]
+			SETARILE[k:] + panou
+	if A.extensieAfisajInstalata():
+		from Components.HdsAfisajStapan import TITLU
+		comune = (("stapan_afisaj", TITLU, A.alegeriStapanAfisaj),) + comune
 	if getattr(A, "monocromDisponibil", lambda: False)():
 		comune = comune + (("mono_hds", "Tema HD Satelit pe afișajul monocrom", A.alegeriMonocrom),)
-	if getattr(A, "esteColor", lambda: False)():
+	if getattr(A, "colorConfigurabil", A.esteColor)():
 		return comune + tuple((k, e, getattr(A, a)) for k, e, a in SETARI_COLOR) + leduri
 	return comune + leduri
 
@@ -530,6 +538,11 @@ def textActiune(cheie):
 
 def textSetare(cheie, valoare):
 	"""Valoarea unei setari, ca text (alegerea tradusa, textul tau intre ghilimele, orasul fara fusul orar)."""
+	if cheie == "panou_cont_posta":
+		return _("Setări")
+	if cheie == "panou_plan":
+		from Components import HdsAfisajPagini as PP
+		return _(PP.TITLU)
 	if cheie == "oras":
 		if not valoare:
 			return _("niciunul")
@@ -689,6 +702,10 @@ def texteSus(fel, ob, exemplu=False, setari=None, stare=None, personaj=None):
 			nota = _("OK alege valoarea. Luminozitatea se aplică după salvare.")
 		elif ob == "oras":
 			nota = _("OK alege orașul. Ora lui apare când „Ora din alt oraș” e în lista de rotire.")
+		elif ob == "color_osd_canal":
+			nota = _("Cu Numai OSD, Da arată canalul și sigla când nu este niciun meniu. La deschiderea meniului revine OSD. Cu Nu, fundalul rămâne negru.")
+		elif ob == "color_osd_zoom":
+			nota = _("Numai pe afișajul cu imaginea copiată de software. 100% arată meniul întreg; o mărire mai mare taie marginile. Televizorul rămâne neschimbat.")
 		elif ob in ("color_live", "color_picon"):
 			nota = _("Imaginea de pe televizor are prioritate.") + " "
 			nota += _("Alege Nu ca să reapară pictograma și lista de rotire.")
@@ -778,7 +795,7 @@ class HdsAfisaj(Screen, HelpableScreen):
 		self.salvat = self.lucru.cheie()
 		self.previzualizat = False         # ecranul a trimis afisajului o lista nesalvata
 		self.valori = A.Valori(session)
-		self.color = getattr(A, "esteColor", lambda: False)()
+		self.color = getattr(A, "colorConfigurabil", A.esteColor)()
 		self.colorDeLa = time.time()
 		self.pozeColor = {}
 		self.coloana = COL_ALEGERI
@@ -1565,6 +1582,33 @@ class HdsAfisaj(Screen, HelpableScreen):
 			text=self.lucru.setari.get("text") or u"")
 
 	def _alegeSetarea(self, cheie):
+		if cheie == "panou_plan":
+			from Screens.HdsAfisajEditare import HdsAfisajEditare
+			def gata(plan):
+				if plan is not None:
+					self.lucru.setari[cheie] = plan
+					self._schimbat()
+			self.session.openWithCallback(gata, HdsAfisajEditare, self.lucru.setari.get(cheie, "{}"))
+			return
+		from Components import HdsAfisajPagini as PP
+		if cheie == "panou_cont_posta":
+			from Screens.HdsAfisajPosta import HdsAfisajPosta
+			def contGata(cale):
+				if cale:
+					self.lucru.setari[cheie] = cale
+					self._schimbat()
+			self.session.openWithCallback(contGata, HdsAfisajPosta)
+			return
+		if cheie.startswith("panou_") and cheie[6:] in dict(PP.CAMPURI) and cheie[6:] not in PP.ALEGERI_CAMPURI:
+			from Screens.VirtualKeyBoard import VirtualKeyBoard
+			from Components import HdsAfisajPagini as PP
+			def gata(text):
+				if text is not None:
+					self.lucru.setari[cheie] = text
+					self._schimbat()
+			self.session.openWithCallback(gata, VirtualKeyBoard, title=_(dict(PP.CAMPURI)[cheie[6:]]),
+				text=self.lucru.setari.get(cheie, ""))
+			return
 		if cheie == "text":
 			self._cereText()
 			return

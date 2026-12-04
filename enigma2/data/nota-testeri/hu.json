@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "hu": {
+  "titlu": "Privatitási hirdetés a beta tesztelők számára",
+  "versiune_text": "5. verzió, 2026. november 29",
+  "rezumat": "Milyen adatokat küld a receptorod HD Satelit képcsoport beta tesztelőként, kik kapják fogadni őket, miért, mennyi ideig őrzik őket és hogyan léphetsz ki bármikor.",
+  "sectiuni": [
+   {
+    "titlu": "Röviden",
+    "paragrafe": [
+     "A vevő véletlen azonosítót kap. A név és az e-mail nem kötelező. Adatokat használunk a modelldre kép javítására. A naplók tartalma technikai adatokat is tartalmazhat alul lent leírtak szerint; jelszavak rejtve vannak.",
+     "A vevő egy, a lapjából számolt ujjlenyomatot is küld, hogy csak egyszer számoljuk, akkor is, ha több slotba van telepítve vagy újratelepítették. Az ujjlenyomatból nem derül ki a MAC-cím vagy a sorozatszám, és ezek nem hagyják el a vevőt.",
+     "A tesztelői program adatai hozzájárulás után indulnak el, csak a bejelölt típusokra. Ettől függetlenül egy sikertelen indítás automatikusan elküldheti az alább leírt technikai jelentést. A segítségnyújtás csak akkor indul el, ha Ön kéri.",
+     "Ha a „Automatikus küldés minden nap” opció be van jelölve, a vevő naponként, éjszaka, Ön által kiválasztott elemeket küldi el. A jelölést bármikor leválthatja.",
+     "Függetlenül a tesztelő regisztrációtól, ha a vevő indítása sikertelen, automatikusan elküldhet egy névtelen technikai jelentést a beindítás javítása érdekében, személyes adatok nélkül. Ha üzenetsz a vevő fórumán, az üzenet publikus lesz a választott neveddel vagy egy automatikus nevével."
+    ]
+   },
+   {
+    "titlu": "Ki kapja az adatokat",
+    "paragrafe": [
+     "Az adatokat Eduard Monea magánszemély kapja, aki a HD Satelit képet készíti. A Monea Software és a HD Satelit azok a márkák, amelyek alatt dolgozik; nem cégek.",
+     "Bármilyen kérdésed van az adataiddal kapcsolatban, írj nekünk contact@hdsatelit.com címen."
+    ],
+    "legaturi": [
+     [
+      "Írj nekünk a contact@hdsatelit.com címen",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Fizetés vagy más jutalom nélkül",
+    "paragrafe": [
+     "A bétatesztelői tevékenység önkéntes, és nem jár érte pénzbeli vagy egyéb jutalom. A nyereséged egy folyamatosan jobb szoftver a saját vevődön, úgy, ahogyan szeretnéd. A HD Satelit egy magánszemély fejlesztése, nagyon korlátozott erőforrásokkal, amelyeket tesztvevőkre és drága fejlesztőeszközökre fordítunk. Ha gyártóktól támogatást, új vevőket vagy nyereményeket kapunk, azokat versenyeken keresztül adjuk át a bétatesztelőknek, amint a költségvetés engedi. Addig a nyílt forráskódú közösség szellemében dolgozunk: mindenki hozzájárulása jobbá teszi a szoftvert mindannyiunk számára."
+    ]
+   },
+   {
+    "titlu": "Milyen adatokat küld a receptor",
+    "paragrafe": [
+     "Regisztrációkor a vevő hat adattípust mutat, gyárilag mindegyik bejelölve, mindegyik a saját rövid sorával, és alattuk a „Automatikus küldés minden nap” jelölőnégyzetet (lásd lentebb, az automatikus küldésnél). Bármelyiket kikapcsolhatod, regisztrációkor vagy később a tesztelő menüből, a „Az adatok, amelyeket küldök” alatt, a vevőn vagy a webes felületen. Csak a bejelölt típusok indulnak el."
+    ],
+    "tabel": [
+     [
+      "Összeomlási és hibanaplók",
+      "Mi történt az interfész leállása vagy egy képernyő összeomlása során; a jelszavak rejtve maradnak, más technikai adatokat a napló tartalmazhat."
+     ],
+     [
+      "Talált csatornák",
+      "A keresés során talált műholdak, frekvenciák és csatornanevek, az összes vevő adatbázisához és a SatBase-hez. Kedvencek, kábel és földfelszíni adás nélkül."
+     ],
+     [
+      "Memória, processzor, hőmérséklet és indítás",
+      "Mennyire terhelt a receptor nappal, és mennyi ideig tart az indulása."
+     ],
+     [
+      "Használt képernyők és funkciók",
+      "Milyen képernyőket nyitsz meg és milyen gyakran, hogy tudjuk, mit kell először fejlesztünk."
+     ],
+     [
+      "A vevő adatai",
+      "A memória, tunerek, hálózati kártyák (MAC-cím nélkül), HDMI-kimenet, illesztőprogramok és telepített hozzáférési modulok, hogy az image-et és a vevők listáját hozzáigazítsuk."
+     ],
+     [
+      "A tesztek eredményei",
+      "Amit a bétatesztelő menüből indított tesztek találtak: mi működik és mi nem a modellje szerint."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Minden csomag a kezdetén néhány azonos sort tartalmaz: a véletlenszerű azonosító, a vevő improntája, a vevő típusa, a vevőtypusbeállítás szabályozása (chip, laptípus és belső memória kerekítése GB-ra, azaz a típus értékei, nem az Ön vevőjének értékei), a firmware verziója, a menü nyelvek, az üzemórák és az adatok gyűjtésének órája. A típust a firmware mondja meg, nem Ön: ha a típusbeállítás nem ismeri fel a vevőt, a típus üresen hagy.",
+     "Az „Elfogadom” gombra kattintva elindul a hozzájárulás (a jelöléseid, a tájékoztató verziója és, ha megadtad, a neved és az e-mailed) és a bejelölt típusok első küldése. Ezután minden típus úgy indul el, ahogyan alább le van írva."
+    ]
+   },
+   {
+    "titlu": "Összeomlási és hibanaplók",
+    "paragrafe": [
+     "Mit tartalmaz: az új naplók, amelyek a felület leállásakor vagy egy képernyő összeomlásakor íródtak. A rendszer által írtakból csak a felület naplójának utolsó sorai és a verzió távoznak; egy összeomlott képernyőből a képernyő neve és a hiba nyomkövetése. Távoznak a kép többi hibanaplói is, amelyeket a vevő újraindítás után megőriz: a frissítési napló (mi települt és milyen eredménnyel) és a bővítmények naplói (telepítés, frissítés, törlés). Továbbá a vevő őrzőjének új sorai: mikor indult újra a felület és miért. A rendszernapló nem távozik.",
+     "A naplók a csapatnak rejtett jelszavakkal (***) kerülnek küldésre. Tartalmat tartalmazhatnak csatornanevekkel, hálózati útvonalakkal, fájlútvonalakkal és más technikai adatokkal, amelyek a naplóban szerepelnek. Ne feltételezze, hogy a teljes szöveg névtelen. Ne írjon jelszavakat vagy személyes adatokat az üzenetekbe.",
+     "Milyen gyakran: csak az utolsó küldés óta keletkezett új naplók. Automatikus küldéssel a vevő a felület minden indítása után 5 perccel keresi őket (tehát váratlan leállás vagy sikertelen frissítés után is), valamint naponta egyszer, éjszaka; egyébként amikor megnyomod a „Küldés most” gombot. Naponta legfeljebb 3 napló indul el. Mekkora: egy naplóból legfeljebb az utolsó 64 KB szöveg távozik; egy csomag általában 3-20 KB tömörítve."
+    ]
+   },
+   {
+    "titlu": "Talált csatornák",
+    "paragrafe": [
+     "Tartalmaz: csak a csupasatelliten lévő csatornákat. Transzpondereket (satelit pozíció, frekvencia, szimbólumsebesség, polarizáció, FEC, DVB-S vagy DVB-S2 rendszer, móduláció, roll-off és pilot) és ezen transzpondereken lévő szolgáltatásokat (SID, TSID és ONID számok, szolgáltatás típusa, neve és szolgáltatója).",
+     "Nem távoznak: a kábel- és földfelszíni csatornák (ezek megmutatnák a szolgáltatódat és a régiódat), a kedvenc listák, a PID-ek és az internetes adatfolyamok.",
+     "Milyen gyakran: regisztrációkor; majd automatikus küldéssel csak egy olyan keresés után, amely megváltoztatta a listát, és legfeljebb hetente egyszer; a „Küldés most” gombbal bármikor, ha a lista megváltozott az utolsó küldés óta. Mekkora: általában 20-150 KB tömörítve; 512 KB-nál nagyobb lista nem indul el.",
+     "Használata: az összes vevő adatbázisban és a SatBase (satbase.hdsatelit.com) friss napi frekvenciákért."
+    ]
+   },
+   {
+    "titlu": "Memória, processzor, hőmérséklet és indítás",
+    "paragrafe": [
+     "Mit tartalmaz: a memória (teljes, mennyi szabad, napi minimum és átlag, a felület által használt legnagyobb memória), a processzor terhelése (napi átlag és csúcs), a processzor hőmérséklete (átlag és csúcs), mennyi ideig tart az indítás, hányszor indult újra a felület aznap, és mennyi ideig volt bekapcsolva a vevő. A vevő 10 percenként méri ezeket, csak amíg regisztrálva van.",
+     "Milyen gyakran: naponta egyszer, automatikus küldéssel, vagy amikor megnyomod a „Küldés most” gombot; az utolsó küldés óta összegyűlt adatok távoznak. Mekkora: 1 KB alatt."
+    ]
+   },
+   {
+    "titlu": "Használt képernyők és funkciók",
+    "paragrafe": [
+     "Mit tartalmaz: hányszor nyitották meg a vevő egyes képernyőit a programbeli nevük szerint (például ChannelSelection, csatornalista; legfeljebb 150 képernyő), hány csatornaváltás és hány felvétel indult. A vevő csak addig számolja ezeket, amíg regisztrálva van. Nem küldi el, milyen csatornákat nézett, mit vett fel vagy a fájlok neveit.",
+     "Milyen gyakran: naponta egyszer, automatikus küldéssel, vagy amikor megnyomod a „Küldés most” gombot; az utolsó küldés óta összegyűlt számláló távozik. Mekkora: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "A vevő adatai",
+    "paragrafe": [
+     "Mit tartalmaz: hogyan épül fel a vevő, nem azt, hogy mit csinál vele. Alaplap (a modellvédelem által megadott modell, chip, laptípus, rendszer által közölt lapnév, processzor és magok száma), memória (RAM, belső memória és partícióinak neve és mérete, a tartalmuk nélkül), tunerek (hely, típus, módok és nevek), Wi-Fi, Bluetooth és Ethernet hálózati kártyák (típus, csatlakozási mód, termékkód, név és illesztőprogram), HDMI-kimenet (képmódok, HDR és CEC), előlapi kijelző, távirányító típusa, illesztőprogram-verziók, csatlakoztatott USB-eszközök (típus, termékkód és név) és a frissítés után félbemaradt csomagok nevei.",
+     "Telepített hozzáférési modulok: mindegyiknél a csomag neve és verziója, a feed, ahonnan ugyanez a verzió letölthető, hogy ez-e a kiválasztott modul, és hogy fut-e. A konfigurációs fájljaik, kulcsaik, szervereik, kártyaolvasóik vagy a velük megnyitott csatornák nélkül.",
+     "Nem indul el: a hálózati kártya MAC-címe, a hálózat neve, az IP-címek, az USB eszközök sorozatszámai és a rajuk lévő fájlok nevei.",
+     "Milyen gyakran: regisztrációkor, majd csak ha valami megváltozik. A vevő megjegyzi az utolsó küldött csomag ellenőrzőösszegét, és csak akkor küld újra, ha a jelenlegi adatok más összeget adnak.",
+     "Mire használjuk: hogy minden modellhez igazítsuk a képet, és kiegészítsük a weboldalon lévő vevők listáját (memória, tunerek, Wi-Fi). A szerver csak a vevő utolsó csomagját őrzi meg."
+    ]
+   },
+   {
+    "titlu": "A tesztek eredményei",
+    "paragrafe": [
+     "Tartalmaz: a vevőtesztelő menüből indított tesztek eredményeit, a „A vevő tesztjei” menüpont alatt, ameddig a képe rendelkezik: futott tesztek, melyek működtek, melyek nem, miért, mennyire tartak és mért értékek, a modell és a kép verziójával. A kiszolgáló csak a tesztek ismert mezőit tárolja, és bármit cserél ki, ami MAC vagy IP címet mutat.",
+     "Milyen gyakran: amikor Ön küldi el az eredményeket a tesztek képernyőjéről, illetve automatikus küldéssel naponta egyszer, csak ha az utolsó futtatás eredménye megváltozott az előző küldés óta. Mekkora: legfeljebb 128 KB.",
+     "Használata: hogy tudjuk, mi működik és mi nem minden vevő típuson."
+    ]
+   },
+   {
+    "titlu": "Automatikus küldés",
+    "paragrafe": [
+     "Ha a „Automatikus küldés minden nap” opció be van jelölve, a vevő naponként, éjszaka, Ön által kiválasztott adatokat küldi el, valamint az interfész váratlan leállítása vagy egy sikertelen frissítés után is. Semmi nem kerül kiküldésre kétszer. A jelölést bármikor leválthatja; ekkor csak az Ön által a „Küldés most” vagy üzenetei kerülnek kiküldésre. A jelölés gyári beállítás, mint az adatok, és a tesztelő menüben, a „Az adatok, amelyeket küldök” részben módosítható.",
+     "Mikor: naponta egyszer, 03:00 és 06:00 között a vevő órája szerint, minden indításkor véletlenszerűen választott percben (hogy ne egyszerre érkezzen minden vevő), és legalább 20 órával az előző küldés után. Ha a vevő éjszaka ki volt kapcsolva, és több mint 26 óra telt el, a következő indításkor küld, 5-35 perc múlva. Az új naplókat a felület minden indítása után 5 perccel is keresi. Felvétel közben és csomagtelepítés közben nem küld: 10 perc múlva újra próbálja.",
+     "A „Küldés most” a tesztelő menüből vagy a webes felülettől összeszedje a bejelölött elemeket, és elküldi azokat automatikus beállítás esetén és annak hiányában is.",
+     "Internet nélkül a csomagok a vevőn várakoznak a sorban: legfeljebb 20 csomag és 1 MB, ezen felül először a legrégebbiek vesznek el. A vevő egy óra múlva újra próbálja. Azt, hogy mi ment el és mi várakozik, a tesztelő menüben, a „Amit elküldtem” alatt láthatod; az utolsó küldés ideje lent van írva a tesztelő menüben."
+    ]
+   },
+   {
+    "titlu": "A tesztelő menü üzenetei",
+    "paragrafe": [
+     "Regisztráció után a tesztelő menüből üzenetet küldhet nekünk: a típust (hiba, ötlet vagy kérdés), a szövegét, és ha akarja, a képernyőt vagy funkciót, amelyről ír.",
+     "Csak ha küldéskor bejelölöd, az üzenet megkapja az utolsó hiba fenti módon megtisztított naplóját és egy képernyőképet csak a menükről, a csatorna képe nélkül. A vevőn a Küldés megnyomása után 15 másodperced van bezárni a tesztelő menüt és megnyitni a képernyőt, amelyről írsz; ezután a vevő elkészíti a képernyőképet. A webes felületről a kép azonnal elkészül azzal, ami akkor a képernyőn van.",
+     "Korlátok: a szöveg maximum 4000 karakter, a képméret maximum 400 KB és maximum 10 üzenet a napra. A csapat válaszai a tesztelő menüből, a „A csapat válaszai” című menüben találhatóak.",
+     "Az üzenetek nem kerülnek ki maguktól a fórumra. Ha egy üzenet másoknak is hasznos, mi írunk egy témát a fórumra az adataid nélkül, és elküldjük neked a hivatkozást. Ne írj az üzenetekbe jelszavakat vagy más olyan adatokat, amelyeket nem akarsz, hogy megtudjunk."
+    ]
+   },
+   {
+    "titlu": "Mit nem küld a receptor",
+    "lista": [
+     "a kapcsolat címe nem tárolódik fel a profiladatként; technikai címek lehetnek a küldött naplóknál;",
+     "a MAC-cím és a vevő vagy USB-eszközök sorozatszáma (az ujjlenyomat a lap táblájából számolódik, de nem fejt ki információt);",
+     "jelszavak, kulcsok és tokenek;",
+     "a Wi-Fi hálózat neve;",
+     "a csatornalistáid: a kedvencek, a kábel- és földfelszíni csatornák, az internetes adatfolyamok;",
+     "a filmeid és felvételeid nevei;"
+    ]
+   },
+   {
+    "titlu": "Anonimizálás",
+    "paragrafe": [
+     "Azonosító: regisztrációkor a vevő véletlenszerűen egy 32 karakteres hexadecimális számot rendel hozzá. Nem származik a MAC-címből, a sorozatszámból vagy bármilyen más vevő adataiból, ezért nem vezet Önhöz. Látja a tesztelő menüben és a vevő weboldalán; jegyezze fel, ha szeretne valamit kérni vevénk nélkül. A programból való kilépés során, az adatok törlésekor a névtelen azonosító határozatlan ideig marad a vevőn. A profil és a személyes adatok törlődnek.",
+     "Az ujjlenyomat: a vevő a hálózati kártya MAC-címéből és a belső memória sorozatszámából számítja ki egy egyirányú függvénnyel (PBKDF2-SHA256, 100 000 lépés); csak az eredmény, 32 hexadecimális számjegy távozik. Minden slotban és újratelepítés után is ugyanaz, így a szerver csak egyszer számolja a vevőt. Ebből nem fejthető vissza a MAC-cím vagy a sorozatszám, és ezek nem hagyják el a vevőt. Semmi másra nem használjuk.",
+     "IP cím: a kiszolgáló programja nem olvassa és nem írja, a webszerver naplója a programcímekre vonatkozóan le van tiltva. A webszerver csak a memóriában használja, hogy túl sok kérést tiltson ugyanazon a címen érkező forrásoktól, anélkül, hogy adatokat kötne hozzá. Ez nem zárja ki a naplóküldések szövegében megjelenő technikai címeket.",
+     "Időpont: a gyűjtött adatok időpontja, percekre kerekítve, UTC-ben, anélkül, hogy a időzónádat használná.",
+     "Az útvonal: az adatok csak HTTPS-en indulnak el, a szerver tanúsítványt ellenőrizve. A kapcsolat átmegy a Cloudflare-en, amely a stb.hdsatelit.com egész oldalát védi, mint bármely más oldalt."
+    ]
+   },
+   {
+    "titlu": "Név és e-mail (nem kötelező)",
+    "paragrafe": [
+     "Üresen hagyhatod őket; a program ugyanúgy működik. Ha megadod őket, csak a hozzájárulással együtt távoznak (regisztrációkor és a jelölések módosításakor), és a szerveren külön táblázatban tárolódnak. A nevet csak arra használjuk, hogy rákérdezhessünk egy a vevődön talált problémára, az e-mailt pedig csak a csapat válaszaira.",
+     "Ha e-mail címet adott, kapja a csapat válaszait az üzeneteire (legfeljebb egy e-mail 10 percenként), és bármikor leiratkozhat egy kattintással, minden e-mail végén található link alapján.",
+     "Sehol nem jelennek meg nyilvánosan, és senkinek nem adjuk ki őket; nem azonosak az alábbi nyilvános névvel. Ha törlöd őket a tesztelő menüben, a „Az adatok, amelyeket küldök” alatt, a szerverről is törlődnek."
+    ]
+   },
+   {
+    "titlu": "Címnév és fiók-kötés (nem kötelező)",
+    "paragrafe": [
+     "Ha nyilvános beta tesztelőként szeretne megjelenni, a tesztelő menüben, a „Nyilvános profil”nál válasszon egy nyilvános nevet: 2-40 karakter, betűk, számok, szóköz, pont vagy kötőjel. A szerver ezt a nevet a nyilvános tesztelő listája során feltünteti, hogy megjelenjen a weboldalon, a beta tesztelő oldalon és az Ön vevőjén. Név nélkül semhol nem jelenik meg.",
+     "A nyilvános nevéhez a vevő egy titkos kulcsot hoz létre, amelyet csak a vevő tárol, sosem jelenik meg a képernyőn vagy a webfelületen; a szerver csak egy fingerprint-et tárol róla (SHA-256). A vevőt semmi jelszó nem ír.",
+     "Amikor a vevő megjeleníti őket, két további út van: összekapcsolsz egy meglévő fiókot a kép fórumán (stb.hdsatelit.com/forum) a telefonoddal beolvasott QR-kóddal, amellyel be vagy jelentkezve a fórumra, vagy egy 6 számjegyű kóddal az összekapcsolási oldalról; vagy megadsz a vevőn egy e-mail-címet, és a szerver küld egy megerősítő hivatkozást egy új fórumfiókhoz, ahol bármely eszközről beállíthatod a jelszavad. A kódok egyszer használatosak, 10 perc alatt lejárnak, és próbálkozási korlátjuk van. Ez a két lehetőség csak akkor jelenik meg a vevőn, miután bekapcsoltuk őket a szerveren.",
+     "Fiókkötéskor a tesztelő szerver csak a fórumnevedet tárolja, amely a vevő azonosítójával kapcsolatos. A fórum nem látja az azonosítót és semmilyen adatot nem kap a vevőltől. Az e-mailt csak a fiókhoz és a csapat válaszainak használjuk.",
+     "A nyilvános nevet bármikor eltávolíthatod a vevőről (\"Ne jelenjek meg nyilvánosan\") vagy a webes felületről, ugyanígy bontani is kell a kapcsolatot. A programból való kilépés törli a nyilvános nevet és a kapcsolatot is; a fórumfiókod a tied marad."
+    ]
+   },
+   {
+    "titlu": "Távoli segítség (opcionális)",
+    "paragrafe": [
+     "Függetlenül az itt felsorolt adatoktól, a Távoli segítség Menü > Beállítások > Távoli segítség (0.6.12-ig a tesztelő menüből) vagy a webes felület /asistenta oldaláról indítható. Csak Te indíthatod el, és kiválaszthatod az időtartamát: 2 óra (alapértelmezett), 24 óra, egy hét, egy hónap vagy véglegesen. Az időtartamot futás közben is megváltoztathatod, és bármikor leállíthatod a vevőről vagy a webes felületről; a kiválasztott idő végén automatikusan leáll. Ha véglegesen választod, addig fut, amíg Te nem állítod le.",
+     "Amikor bekapcsolva van, a képernyőn jelet láthat. A csapat láthatja a képernyőket, a beállításokat és a csatorna képeit, és távirányíthatja a receptort az összes menüön keresztül, beleértve a hozzáférési modulok menüit is, telepíthet csomagokat és újraindíthatja az interfészt. A kérések a naplóban jelennek meg. Bármikor leállíthatod.",
+     "Mi jut el hozzánk: a vevő típusa és verziója, az ország, az indítás ideje és időtartama, amit a „Miben segítsünk?” résznél választott és írt, ha megadta, valamint a naplóból érkező kérésekre adott válaszok. Az internetcímet nem őrizzük meg. Az adatok 30 napig maradnak a szerverünkön, majd törlődnek. A vevő elküldi a lap ujjlenyomatát is; ha tesztelőként regisztrált, elküldi a regisztrációs nevet vagy a nyilvános nevet. A segítségnyújtás hozzáférést biztosít a beállításokhoz és fájlokhoz az indításkor megjelenő tájékoztató szerint."
+    ]
+   },
+   {
+    "titlu": "Miért használjuk az adatokat",
+    "paragrafe": [
+     "Csak azért, hogy javítsuk a HD Satelit képet az Ön vevőmodelljén: megtaláljuk és kijavítsuk az összeomlásokat, lássuk, mennyire terhelt a vevő, mely képernyők számítanak jobban és mi működik vagy nem az egyes modelleken, valamint hogy minden modellhez igazítsuk a képet. A beolvasott csatornák az összes vevő adatbázisába és a SatBase-be is bekerülnek, hogy a frekvenciák mindenki számára naprakészek legyenek, a vevő adatai pedig segítenek kiegészíteni a weboldalon lévő vevők listáját. Nem adjuk el az adatokat, és nem használjuk őket reklámokra.",
+     "Jogalap: a te hozzájárulásod. A vevőn vagy a webes felületen adod meg az „Elolvastam az Adatvédelmi tájékoztatót, és hozzájárulok a fent bejelölt adatok küldéséhez.” jelölőnégyzettel és az „Elfogadom” gombbal. Gyárilag csak ez a jelölőnégyzet nincs bejelölve, nélküle pedig a gomb nem működik. A hozzájárulást bármikor visszavonhatod (lásd lentebb).",
+     "Az adatokkal kapcsolatban egyetlen automatikus művelet: a szerver egyszer (uajlont) megszámolja a regisztrált vevőket minden modellre, és ez a szám megjelenik a weboldal megfelelő vevőoldalán. Ha egy alfa modell tesztelő vevője több órája futtatja a képet, a modell átkerülhet a beta kategóriába a weboldalon. A szám és a dátum semmit nem mond rólad."
+    ]
+   },
+   {
+    "titlu": "Hol tárolódnak az adatok",
+    "paragrafe": [
+     "A stb.hdsatelit.com szerveren, Hetzner-től bérelve, Németországban (Európai Unió). Csak mi olvassuk, akik dolgozunk a képen."
+    ]
+   },
+   {
+    "titlu": "Mennyi ide őrzik őket",
+    "lista": [
+     "az összeomlási és hiba naplók és a tesztek eredményei: 6 hónap;",
+     "a memóriát, a processzort, a hőmérsékletet és az indulást, majd a képernyőket és a felhasznált funkciókat: 12 hónap;",
+     "a feldolgozott csatornák és a vevő adatai: csak a vevő utolsó csomagja, amíg be vagy jelentkezve;",
+     "a hozzájárulás, a név és az e-mail, a nyilvános név és a fiók-összekapcsolás: amíg ki nem lépsz a programból, vagy amíg 12 hónap el nem telik a vevőtől érkező bármilyen hír nélkül;",
+     "a vevő ujjlenyomata: amíg be vagy jelentkezve; kilépés után a szerver még 12 hónapig csak az értékének egy összegét tárolja, azonosító és más adat nélkül, hogy ugyanazon vevő új regisztrációja ne jelenjen meg új vevőként;",
+     "a hozzáfűzött üzeneteket, válaszokat és naplókat: amíg a programot nem zárod be vagy amíg 12 hónapig nem érkezik üzenet a receptortól; a hozzáfűzött képernyőképeket: 6 hónap;",
+     "az adatbázis biztonsági másolatai, naptól napra készülnek, és a törölt adatokat is legfeljebb 14 napig tartják meg."
+    ],
+    "paragrafe_dupa": [
+     "A véletlenszerűen választott névtelen azonosító határozatlan ideig a vevőn marad, az adatok törlése után is. A név, az e-mail, a nyilvános név, a fiók összekapcsolása, a profil kulcsa és a személyes csomagok törlődnek; a megtartott azonosító nem őrzi meg a profilt vagy a regisztrációt a szerveren.",
+     "A „Semmi hír” azt jelenti, hogy nincs csomag, hozzájárulás vagy üzenet a vevőtől. A szerver minden nap maga törli, ami lejárt. Csak az egyes modellek tesztelőinek száma és a modell megerősítésének dátuma marad meg: ezek nem tartoznak senkihez."
+    ]
+   },
+   {
+    "titlu": "Hogyan léphetsz ki és hogyan kérik a törlést",
+    "pasi": [
+     "Törli a jelölést egy adattípusnál a tesztelő menüben, a „Az adatok, amelyeket küldök” alatt, a vevőn vagy a webes felületen: az a típus többé nem indul el, és a szerver is elutasítja.",
+     "Kivesd a pipát az \"Automatikus küldés minden nap\"nál: már nem indul automatikusan semmi, csak amit Te küldesz. Ha kikapcsolod mindent, semmi adat nem indul ki sem. Elküldötted maradt menten a fenti határidőkig.",
+     "Válassza a „Szüneteltetés (a regisztráció megmarad)” lehetőséget: a küldés leáll, és kikerül az aktív tesztelők számából. Az azonosító, a profil, a név, az e-mail, a csatolt fiók és a beállításai megmaradnak; újraindításkor ugyanazzal a regisztrációval folytatja. A szüneteltetés nem jelenti az adatok törlését.",
+     "Válassza a „Kilépés a programból és az adatok törlése” lehetőséget a vevőn vagy a webes felületen: a szerver mindent töröl, ami az azonosítójához kapcsolódik (ujjlenyomat, csomagok, csatornák, vevőadatok, teszteredmények, üzenetek, név és e-mail, nyilvános név és fiók-összekapcsolás). A vevő törli a személyes adatokat, a profilkulcsot és a személyes csomagokat, de határozatlan ideig megőrzi a névtelen azonosítót. Internet nélkül a törlési kérés mentve marad, és a kapcsolat helyreállásakor elsőként indul el. Az újbóli csatlakozás ugyanazzal az azonosítóval történik, új hozzájárulással és a törölt profil nélkül.",
+     "Vevő nélkül (másnak adta, újraépítette vagy nem indul el): írjon a contact@hdsatelit.com címre az azonosítóval, és mi töröljük az adatokat."
+    ],
+    "paragrafe_dupa": [
+     "A hozzájárulás visszavonása nem változtatja meg az adatokkal addig végzett műveleteket."
+    ]
+   },
+   {
+    "titlu": "Jogaid",
+    "paragrafe": [
+     "Joga van megtudni, milyen adatokat tárolunk az azonosítójához, másolatot kérni róluk, javítani a nevét, e-mail-címét és nyilvános nevét, kérni az adatok törlését, és bármikor visszavonni a hozzájárulását. A visszavonás nem érinti az addig végzett adatkezelést. Írjon a contact@hdsatelit.com címre az azonosítóval, és legfeljebb egy hónapon belül válaszolunk. Az utolsó küldött csomagot bármikor megtekintheti a vevőn a „Amit most küldök” menüpontban.",
+     "Ha úgy gondolja, hogy nem megfelelően kezeljük az adatait, panaszt tehet az adatvédelmi hatóságnál: Romániában a Nemzeti Személyes Adatfeldolgozást Felügyelő Hatóságnál (ANSPDCP, dataprotection.ro), vagy az Ön országának hatóságánál."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Amikor megváltozik a rating",
+    "paragrafe": [
+     "A 5. verzió, 2026. november 29-i, javítja a teljes segítség leírását, a jelszómaszkolt naplókat és az indítási technikai jelentést. A 4. verzió részletezte a helyi azonosító megőrzését; a 3. verzió hozzáadta a hozzáférési modulokat és a szünetet. A napló változásának bekérése új hozzájárulást igényel az adatokra. Elfogadásig a tesztelőprogram leállítja a küldést, kivéve a törlési kéréseket.",
+     "A tesztelő menüben alsó részön láthatja az elfogadás dátumát és a fogadott Verziót."
+    ]
+   }
+  ],
+  "noutati": [
+   "A tájékoztató leírja a teljes segítségnyújtást, a maszkolt jelszavú naplókat és az automatikus indítási technikai jelentést. A segítségnyújtás csak akkor indul el, ha Ön kéri, és bármikor leállíthatja."
+  ]
+ }
+}

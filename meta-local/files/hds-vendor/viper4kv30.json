@@ -1,0 +1,968 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "viper4kv30",
+ "generated_by": "receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py (PRT0212A); sumele din arhivele DL_DIR si din stratul OE-Alliance, schimbarile refacute pe ele; radacina imaginii nu e citita",
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "dinobot-dvb-modules-u57",
+   "kind": "dl",
+   "name": "u57-drivers-4.4.35-20211209.tar.gz",
+   "sha256": "e65b00bb57010fe2715ecbe3d3b88bf49a3dfbf18777299166c59f5f0d44b5f2",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-drivers/dinobot-dvb-modules-u57.bb"
+  },
+  {
+   "package": "dinobot-hihalt-u57",
+   "kind": "dl",
+   "name": "u57-hihalt-20210604.tar.gz",
+   "sha256": "a471eb318a86d5534e36442835831020e3118d20d278a28b2007070b1de34227",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-bsp/dinobot-hihalt-u57.bb"
+  },
+  {
+   "package": "dinobot-libs-u57",
+   "kind": "dl",
+   "name": "u57-libs-20210604.zip",
+   "sha256": "bdf5b1ae03f3d73c850603237861171bb39d5b0d09ee94fa5f294a1508b4e009",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb"
+  },
+  {
+   "package": "dinobot-opengl-hisi3798mv200",
+   "kind": "dl",
+   "name": "hisi3798mv200-opengl-armhf-20180830.zip",
+   "sha256": "082ef4a187d39464c8d078a033e11518dfd987c2d96ecbf615f9c4aa54b28190",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb"
+  },
+  {
+   "package": "dinobot-opengl-hisi3798mv200",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/files/libm-2.27.so.zip",
+   "sha256": "147c4ca8617f4dd9dce6eec2466c0d05ee2c59f7458b7b97921747dcad8b27c2",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb"
+  },
+  {
+   "package": "dinobot-partitions-hisi3798mv200",
+   "kind": "dl",
+   "name": "hisi3798mv200-partitions-20200817.zip",
+   "sha256": "d225ed2cba3eb15242cf63c9a35b6860bab5ef99d60e13dca5e0d1fae10d9447",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-bsp/dinobot-partitions-hisi3798mv200.bb"
+  },
+  {
+   "package": "dinobot-showiframe-u57",
+   "kind": "dl",
+   "name": "u57-showiframe-20210604.tar.gz",
+   "sha256": "f3b3d9204ebc0dbfe977ebfe3f7ab6ed87d8e5ebe878d009068b59232192f1e3",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-bsp/dinobot-showiframe-u57.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  }
+ ],
+ "packages": {
+  "dinobot-dvb-modules-u57": {
+   "source_sha256": "e65b00bb57010fe2715ecbe3d3b88bf49a3dfbf18777299166c59f5f0d44b5f2",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-drivers/dinobot-dvb-modules-u57.bb",
+   "version": "4.4.35+20211209-r2.hds2"
+  },
+  "dinobot-hihalt-u57": {
+   "source_sha256": "a471eb318a86d5534e36442835831020e3118d20d278a28b2007070b1de34227",
+   "source": "u57-hihalt-20210604.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-bsp/dinobot-hihalt-u57.bb",
+   "version": "20210604-r3.hds1"
+  },
+  "dinobot-libs-u57": {
+   "source_sha256": "bdf5b1ae03f3d73c850603237861171bb39d5b0d09ee94fa5f294a1508b4e009",
+   "source": "u57-libs-20210604.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb",
+   "version": "20210604-r2"
+  },
+  "dinobot-opengl-hisi3798mv200": {
+   "source_sha256": "082ef4a187d39464c8d078a033e11518dfd987c2d96ecbf615f9c4aa54b28190",
+   "source": "hisi3798mv200-opengl-armhf-20180830.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb",
+   "version": "1.0-r5-20180830"
+  },
+  "dinobot-partitions-hisi3798mv200": {
+   "source_sha256": "d225ed2cba3eb15242cf63c9a35b6860bab5ef99d60e13dca5e0d1fae10d9447",
+   "source": "hisi3798mv200-partitions-20200817.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-bsp/dinobot-partitions-hisi3798mv200.bb",
+   "version": "1.0-r3-20200817.hds1"
+  },
+  "dinobot-showiframe-u57": {
+   "source_sha256": "f3b3d9204ebc0dbfe977ebfe3f7ab6ed87d8e5ebe878d009068b59232192f1e3",
+   "source": "u57-showiframe-20210604.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-bsp/dinobot-showiframe-u57.bb",
+   "version": "20210604-r0.kodi1"
+  },
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1",
+   "version_source": "manifestul A5 hdsatelit-0.8.0-vusolose-20261202.manifest (allarch; lipseste din manifestul modelului hdsatelit-0.8.0-viper4kv30-20261127.manifest)"
+  }
+ },
+ "files": [
+  {
+   "path": "/etc/init.d/loadmodules",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-drivers/files/loadmodules.sh",
+   "algorithm": "sha256",
+   "hash": "c8fe7320e86118311463db2a39df85240bf60117d3a29bbfbde2706aeed9a5c8"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/ddr.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/ddr.ko",
+   "algorithm": "sha256",
+   "hash": "a373f6767e0664a0f2e571bef77461b3740705c3b63b80999e66db82c6ebf610"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/dvbmodule",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/dvbmodule",
+   "algorithm": "sha256",
+   "hash": "7d84490e05ee5750f28b0e383ee1086e608dccc86636430fd79359f4459bde05"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_adec.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_adec.ko",
+   "algorithm": "sha256",
+   "hash": "e2df1628e58c77104938b9197560b0335d510db43f0c63851bbd3750521e2904"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_adsp.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_adsp.ko",
+   "algorithm": "sha256",
+   "hash": "7f8ef2556d93cddbee8c3b4b6194387564e970eeecba6ceea66e50067a626483"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_advca.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_advca.ko",
+   "algorithm": "sha256",
+   "hash": "c9b0772c91015398d0db6ddf59222f505affda7911710ac7348030992602678b"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_aenc.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_aenc.ko",
+   "algorithm": "sha256",
+   "hash": "b0e9f3a6ae456b577dbb71632d614b0fb22257109924120f01057613cce1f9a4"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_aiao.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_aiao.ko",
+   "algorithm": "sha256",
+   "hash": "a00fba9ad437b9d9bb4910054ddf6679e1110698227b84ed6dd082c1690c6238"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_cipher.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_cipher.ko",
+   "algorithm": "sha256",
+   "hash": "97a3b0065a311affcc042e39e8bd8c0bca3929c1f078be5023e0237639807b1b"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_common.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_common.ko",
+   "algorithm": "sha256",
+   "hash": "afa5a2ba3f8175b72a5c00ec5a56078e210be297617f2f1163ec8d8d56305062"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_dbe.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_dbe.ko",
+   "algorithm": "sha256",
+   "hash": "15955ab7811f8c39cd09500e308030ed05a26aeb9e8f59ea7795ec109e18975b"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_demux.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_demux.ko",
+   "algorithm": "sha256",
+   "hash": "4eb8cfcb84c1b2e34713f0db6430ac84e0ca89600b75018efcc4ba7fbf1e0b5c"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_fb.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_fb.ko",
+   "algorithm": "sha256",
+   "hash": "884314988793db6586f30d31104f01e4c22abdbc9d4420f1865475c45e1f00e8",
+   "exception": {
+    "reason": "hi_fb.ko peticit pentru 2560x1440 de clasa OE-Alliance hisi-hifb-wqhd, mostenita de dinobot-dvb-modules2.inc (HISI_HIFB_WQHD_PATCH = 1 in bbappend-ul nostru, R2K); clasa pune in load si vram0_size=43200",
+    "decision": "meta-oe-alliance 87fb81188 meta-oe/classes/hisi-hifb-wqhd.bbclass (sha256 b9855672d515c516db42e6026f79bf290c66d7e0c562617b2d99d6d93ca7ae3d); hdsatelit-unelte 8f144025b meta-local/recipes-local/dinobot-dvb-modules/dinobot-dvb-modules-u57.bbappend (sha256 714524d57326b88e854674efa3a227b240e2bd2cd4b32407935a657ec6522f0b)",
+    "algorithm": "sha256",
+    "hash": "8a052edb6556a5b5786e939c771f7998732c81a03de5cc921b6b79468501893d"
+   }
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_gpio.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_gpio.ko",
+   "algorithm": "sha256",
+   "hash": "f5a11865d9d32bf711b88d209acc1897c036386c4cc1992674c5bdc3fe3b317a"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_gpio_i2c.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_gpio_i2c.ko",
+   "algorithm": "sha256",
+   "hash": "5fdd27434cad90a6520ca181695507216c7d2226fbba3eb4a8b5067fe73d539e"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_hdmi.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_hdmi.ko",
+   "algorithm": "sha256",
+   "hash": "77c25bf904aa854a2abde8b3767a76aae3e99f96910d089cec7e0092318f1660"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_i2c.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_i2c.ko",
+   "algorithm": "sha256",
+   "hash": "3e2f136993279b81f225c8daea196c6aef41fc0744552f67957b2adfb5856650"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_ir.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_ir.ko",
+   "algorithm": "sha256",
+   "hash": "b92226c1c9e499a8bbc578394d1e227bc347973f9293967ea31e8f8507462622"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_jpeg.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_jpeg.ko",
+   "algorithm": "sha256",
+   "hash": "0ff05ed06e49a138bff403d5018c3b2eee7242bb43ceeaa94e74b6d8d954500c"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_jpge.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_jpge.ko",
+   "algorithm": "sha256",
+   "hash": "e509f19b381aff716631d74b2aa51a26ae88b6e525bcaf28d4ec1208557a603c"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_keyled.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_keyled.ko",
+   "algorithm": "sha256",
+   "hash": "cd87863a409f98cbb3df8204e577b0d3b740fa9663d3b8b6e0544e681a44840a"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_mce.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_mce.ko",
+   "algorithm": "sha256",
+   "hash": "b4fa522692c1c5d12608f650d878584252d39ad182931cc0eeea294e78e770b5"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_media.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_media.ko",
+   "algorithm": "sha256",
+   "hash": "2e73a70e23f6df13c3be1d8912dc42ca6d6ccd188e22e5080e2d82b26dc30cfa"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_mmz.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_mmz.ko",
+   "algorithm": "sha256",
+   "hash": "df5d528cf6b182f12a9e9e2406e5c429810e22cfc275f3648ac57a414ac837be"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_omxvdec.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_omxvdec.ko",
+   "algorithm": "sha256",
+   "hash": "11efa48efdec328c720bef58e78cfd9fff1716cd2497b96c943bb099342aa274"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_otp.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_otp.ko",
+   "algorithm": "sha256",
+   "hash": "4ca11a07cf56c0ad71a0c5162cae47e8ebe5b4458458d720241644b040c7bb59"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_pdm.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_pdm.ko",
+   "algorithm": "sha256",
+   "hash": "01cd336310618e6b578fde3b0431d5855d7c24f93e8271d352420445f2d8c5a8"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_pmoc.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_pmoc.ko",
+   "algorithm": "sha256",
+   "hash": "92fa6ec5a8922603e924cc97c25b53ddf1d80b68241e9dbcfb1a188549c14336"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_png.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_png.ko",
+   "algorithm": "sha256",
+   "hash": "a05555484e34549a9685f4ba7bab0cf053a1666b76e674e21f6bd2913e36fc3d"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_pq.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_pq.ko",
+   "algorithm": "sha256",
+   "hash": "d588974f8025a17cc9eafb279855a007f1e12ddab49a0fc202c08a7c8ad5be85"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_sci.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_sci.ko",
+   "algorithm": "sha256",
+   "hash": "bcc30a50d0c49496f6db5234165da1d705656509294c33523bf477ca2759782b"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_sync.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_sync.ko",
+   "algorithm": "sha256",
+   "hash": "e1304634c3f99ca7dd4d91258eaa5a0edccbaaebf577601384ac84cd4b59da49"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_tde.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_tde.ko",
+   "algorithm": "sha256",
+   "hash": "65017539244bfb588cc4e471beaa21ee33f0b5cb02249cc957585bd3931abc3b"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_tuner.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_tuner.ko",
+   "algorithm": "sha256",
+   "hash": "3aeb798f8da4accd49336ea3c596560e8088664a69b66ed7483241957b787bc3"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vdec.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_vdec.ko",
+   "algorithm": "sha256",
+   "hash": "bfca0f3edc3970ac242848b025450d6cfa56a66b40209a988d712d4c4c6634f0"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_venc.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_venc.ko",
+   "algorithm": "sha256",
+   "hash": "dbe229c508fd9f9f92d436518ecc8252d0084615ef2af8b477db93ed5a0f80a4"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vfmw.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_vfmw.ko",
+   "algorithm": "sha256",
+   "hash": "0d3409cec7a9c469918903f33b6734ca552a968ecf10108fbbf7d595ca5facaf"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vi.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_vi.ko",
+   "algorithm": "sha256",
+   "hash": "70f1277ddd3ef1c499b6d4ad97751f623cebacbf2092d0b7faaafdffa65edd3b"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vou.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_vou.ko",
+   "algorithm": "sha256",
+   "hash": "03de5a6a653ab8f29b488d89b9a05d765a4706f6049fd81b7145e67c86777858"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vpss.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/hi_vpss.ko",
+   "algorithm": "sha256",
+   "hash": "76600d0d59e3e51156916e2a12471b39f8ea4db57880cbd1cba1d2b69cb07f71"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/load",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/load",
+   "algorithm": "sha256",
+   "hash": "e4e6b375db6df0729266fd3516560c4a7631b986a442e3da297847065e78b542",
+   "exception": {
+    "reason": "hi_fb.ko peticit pentru 2560x1440 de clasa OE-Alliance hisi-hifb-wqhd, mostenita de dinobot-dvb-modules2.inc (HISI_HIFB_WQHD_PATCH = 1 in bbappend-ul nostru, R2K); clasa pune in load si vram0_size=43200; fara tntfs.ko, randul \"insmod tntfs.ko\" e scos din load; R2K: memoria video ramane cea din fabrica (load fara vram0_size, ca in arhiva)",
+    "decision": "meta-oe-alliance 87fb81188 meta-oe/classes/hisi-hifb-wqhd.bbclass (sha256 b9855672d515c516db42e6026f79bf290c66d7e0c562617b2d99d6d93ca7ae3d); hdsatelit-unelte 8f144025b meta-local/recipes-local/dinobot-dvb-modules/dinobot-dvb-modules-u57.bbappend (sha256 714524d57326b88e854674efa3a227b240e2bd2cd4b32407935a657ec6522f0b); hdsatelit-unelte 8f144025b meta-local/recipes-local/dinobot-dvb-modules/dinobot-dvb-modules-u57.bbappend (sha256 714524d57326b88e854674efa3a227b240e2bd2cd4b32407935a657ec6522f0b); hdsatelit-unelte 8f144025b meta-local/recipes-local/dinobot-dvb-modules/dinobot-dvb-modules-u57.bbappend (sha256 714524d57326b88e854674efa3a227b240e2bd2cd4b32407935a657ec6522f0b)",
+    "algorithm": "sha256",
+    "hash": "7cfcd0cf4f51b7cae474c38665f2a0a2fc6b9d111e384a02581499558fff9393"
+   }
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/mali.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/mali.ko",
+   "algorithm": "sha256",
+   "hash": "a605f665fb7b7f1a1f354aceb73d4618c7d5bd064b7a77a5036e4f5b82b84215"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/rtl8188eu.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/rtl8188eu.ko",
+   "algorithm": "sha256",
+   "hash": "1041238c336b5071719c137cef6301c2345d5ab3253d6655f19f4b9cf10a1729"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/tntfs.ko",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/tntfs.ko",
+   "algorithm": "sha256",
+   "hash": "5a3951a6729608ef377550298971d68be38c43598a77e136d7f9f71316e5e88f",
+   "exception": {
+    "reason": "driverul NTFS inchis tntfs.ko (license=Commercial, Tuxera) e scos; NTFS merge prin ntfs-3g (RDEPENDS din bbappend)",
+    "decision": "hdsatelit-unelte 8f144025b meta-local/recipes-local/dinobot-dvb-modules/dinobot-dvb-modules-u57.bbappend (sha256 714524d57326b88e854674efa3a227b240e2bd2cd4b32407935a657ec6522f0b)",
+    "kind": "absent"
+   }
+  },
+  {
+   "path": "/usr/bin/komession",
+   "package": "dinobot-dvb-modules-u57",
+   "source": "u57-drivers-4.4.35-20211209.tar.gz:hiko/komession",
+   "algorithm": "sha256",
+   "hash": "5f7cac24c3a9c9f6473795c31a223f06162340ab739adf273f925930597a9d81"
+  },
+  {
+   "path": "/etc/init.d/suspend",
+   "package": "dinobot-hihalt-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-bsp/files/suspend.sh",
+   "algorithm": "sha256",
+   "hash": "78fbf5e0eadd57bbe6de7550a32c1311313a69ef619182b31f0660155a86039a"
+  },
+  {
+   "path": "/usr/bin/hihalt",
+   "package": "dinobot-hihalt-u57",
+   "source": "u57-hihalt-20210604.tar.gz:hihalt",
+   "algorithm": "sha256",
+   "hash": "146b8488b4401079b4e9122b041c441595539ba6306308dd8edea4f8a96df89b"
+  },
+  {
+   "path": "/usr/bin/hipmoc",
+   "package": "dinobot-hihalt-u57",
+   "source": "u57-hihalt-20210604.tar.gz:hipmoc",
+   "algorithm": "sha256",
+   "hash": "e34deb2abea3a77e92a6aece9c45fd5b7e8c61e5252da88e472ba5e915718f48"
+  },
+  {
+   "path": "/usr/bin/timerTask.py",
+   "package": "dinobot-hihalt-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-bsp/files/timerTask.py3",
+   "algorithm": "sha256",
+   "hash": "20c2fc9ce6641749230d8c3f2c9b31953b938b8912406be8f881f1a36881c8de",
+   "exception": {
+    "reason": "timerTask propriu: hihalt cheama \"python /usr/bin/timerTask.py\" la oprire; scriptul OE-Alliance e inlocuit cu hds-timerTask.py (cod propriu: cel mai devreme temporizator, trezirea pentru inregistrari)",
+    "decision": "hdsatelit-unelte 64ff09189 meta-local/recipes-local/dinobot-hihalt/files/hds-timerTask.py (sha256 866dc0834b5a72e2a266ea58fcc4c8b00200e192f5c7db935481606d1a2f83cd); hdsatelit-unelte 8429311fe meta-local/recipes-local/dinobot-hihalt/dinobot-hihalt-u57.bbappend (sha256 31ca6fd2009fee15bb2fccd60cac2d2cfcce60413bdb56d478b0469b23b04498)",
+    "algorithm": "sha256",
+    "hash": "866dc0834b5a72e2a266ea58fcc4c8b00200e192f5c7db935481606d1a2f83cd"
+   }
+  },
+  {
+   "path": "/usr/lib/avdec",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/avdec",
+   "algorithm": "sha256",
+   "hash": "9def4a0a93bf4b9aeff80b91b73c99a813ebc1f849af048cf9fea47b5dfe9f78"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AAC.decode.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.AAC.decode.so",
+   "algorithm": "sha256",
+   "hash": "edd15688a73d44a44774dcfa0d6009bae6650282d4bb7c536fa6dcc26da2f852"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AAC.decode.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.AAC.decode.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AAC.encode.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.AAC.encode.so",
+   "algorithm": "sha256",
+   "hash": "7ff983bd16cd403a349aa9c1ba207f261c9533bf7d71480633276fb1423a839b"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AAC.encode.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.AAC.encode.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AC3PASSTHROUGH.decode.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.AC3PASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "31ac3022cf2731e9e3c0affdf81a6f84c48eb11fe0f768a0e9d7fe07ada2d799"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AC3PASSTHROUGH.decode.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.AC3PASSTHROUGH.decode.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AMRNB.codec.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.AMRNB.codec.so",
+   "algorithm": "sha256",
+   "hash": "f26d9cf21f67b7f5aa249ee5849573600e4686ab75234ee5082ed126b3f2d5a7"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AMRNB.codec.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.AMRNB.codec.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AMRWB.codec.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.AMRWB.codec.so",
+   "algorithm": "sha256",
+   "hash": "a9c75a3bf15b08f34f8e2528e00633d2835076028efe9c812122d43b92938ee7"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AMRWB.codec.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.AMRWB.codec.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.BLURAYLPCM.decode.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.BLURAYLPCM.decode.so",
+   "algorithm": "sha256",
+   "hash": "f2500d4939e434f8e9077e26fb3d29f573e9d43506cd07f0b9b84bfbdabe35f7"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.BLURAYLPCM.decode.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.BLURAYLPCM.decode.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.COOK.decode.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.COOK.decode.so",
+   "algorithm": "sha256",
+   "hash": "6c76b0f738b865897065f140a93f60541450a093169a3a3504e889ce351f7896"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.COOK.decode.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.COOK.decode.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.DRA.decode.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.DRA.decode.so",
+   "algorithm": "sha256",
+   "hash": "b24a6ed82115f8a05bf6c971b57052d4a61851e5d3fc668e21a7bd2fea932dcd"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.DRA.decode.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.DRA.decode.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.DTSPASSTHROUGH.decode.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.DTSPASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "b9eb390dc88f158aa150380c24c9d962f2f1919e029a1704f03125171cec5642"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.DTSPASSTHROUGH.decode.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.DTSPASSTHROUGH.decode.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.G711.codec.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.G711.codec.so",
+   "algorithm": "sha256",
+   "hash": "8082fc5ce68be05985387e4942a2101baf38abca4ec6ebfe328dd8ee8eb5d650"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.G711.codec.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.G711.codec.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.G722.codec.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.G722.codec.so",
+   "algorithm": "sha256",
+   "hash": "da52ac9632f9d0e0179f7732e3a9140eb8ab2987cb9932568a6d5ebc7d6d3374"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.G722.codec.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.G722.codec.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.MP2.decode.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.MP2.decode.so",
+   "algorithm": "sha256",
+   "hash": "0f918c10bf776932753f13a8362464aa2868b5242d6fc97fc78e79a65de9347c"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.MP2.decode.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.MP2.decode.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.MP3.decode.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.MP3.decode.so",
+   "algorithm": "sha256",
+   "hash": "037c59e528a6037d5f0a18b3fd35e0bad15bc59e0c5435b8ddc89ad790e17340"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.MP3.decode.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.MP3.decode.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.OPUS.codec.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.OPUS.codec.so",
+   "algorithm": "sha256",
+   "hash": "d96db30af5e03819b24e1a83ac57e5ab58dd335257a7f84cd1c14d177e4dc0c7"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.OPUS.codec.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.OPUS.codec.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.PCM.decode.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.PCM.decode.so",
+   "algorithm": "sha256",
+   "hash": "048678683d4d0102029416edf77841ecdd2faf32b07d95cc02f6d1e06202daee"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.PCM.decode.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.PCM.decode.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.TRUEHDPASSTHROUGH.decode.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.TRUEHDPASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "ddbb13dd79732f33f423987fe89fe76488ad6bbe986837406801693aba4c34c8"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.TRUEHDPASSTHROUGH.decode.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.TRUEHDPASSTHROUGH.decode.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.VOICE.codec.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.VOICE.codec.so",
+   "algorithm": "sha256",
+   "hash": "46975b2144ce9e1b40742b660c7171b836be9eb1426f2d1d2fd100b98f45200f"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.VOICE.codec.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.VOICE.codec.so"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.VORBIS.codec.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libHA.AUDIO.VORBIS.codec.so",
+   "algorithm": "sha256",
+   "hash": "7c15e46bba1003740c824b518b06cbf8e8cdd0fee5e4df529db85dacab655ea2"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.VORBIS.codec.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libHA.AUDIO.VORBIS.codec.so"
+  },
+  {
+   "path": "/usr/lib/libchipid.so",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libchipid.so.0.0.0"
+  },
+  {
+   "path": "/usr/lib/libchipid.so.0.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libchipid.so.0.0.0",
+   "algorithm": "sha256",
+   "hash": "3585ac6eb8b0225d64448e959e23283656b5e29153f7b322dfbe2543d03968a9"
+  },
+  {
+   "path": "/usr/lib/libhi_common.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libhi_common.so",
+   "algorithm": "sha256",
+   "hash": "509890e0fca6354e4e08ca5a5d34cbc618c77668f248ba12e20e1d8dc70dbe65"
+  },
+  {
+   "path": "/usr/lib/libhi_common.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libhi_common.so"
+  },
+  {
+   "path": "/usr/lib/libhi_msp.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libhi_msp.so",
+   "algorithm": "sha256",
+   "hash": "cf262bbc294263bd8a9c02c6be6151e115873ce0173de39cbeaf0bfbe87dd56d"
+  },
+  {
+   "path": "/usr/lib/libhi_msp.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libhi_msp.so"
+  },
+  {
+   "path": "/usr/lib/libhiaccel.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libhiaccel.so",
+   "algorithm": "sha256",
+   "hash": "2092e60747673d5c50e452d8d9ebae37a11a340885ceed92d1df256a5251992a"
+  },
+  {
+   "path": "/usr/lib/libjpeg9b.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libjpeg9b.so",
+   "algorithm": "sha256",
+   "hash": "ff8c0671bdc17177ad52f70efe785f7a68a0454ea807f5c867f79b90fb384b87"
+  },
+  {
+   "path": "/usr/lib/libjpeg9b.so.0.0",
+   "package": "dinobot-libs-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-libs-u57.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libjpeg9b.so"
+  },
+  {
+   "path": "/usr/lib/libpng1.6.26.so",
+   "package": "dinobot-libs-u57",
+   "source": "u57-libs-20210604.zip:hilib/libpng1.6.26.so",
+   "algorithm": "sha256",
+   "hash": "b2a6647bcf7ed659d4332c68ca4943f631c1c63e48ead0e0f5f6d06ceaccb224"
+  },
+  {
+   "path": "/lib/libm-2.27.so",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/files/libm-2.27.so.zip:libm-2.27.so",
+   "algorithm": "sha256",
+   "hash": "47f2cd713d42d08ba66421363c5f601d7592917ce13b560a897d06b12536edb3"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1.4"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1.4",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1.1",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2.0",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libMali.so",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "hisi3798mv200-opengl-armhf-20180830.zip:usr/lib/libMali.so",
+   "algorithm": "sha256",
+   "hash": "a95ebd70d3a2725a86a224ddc6a2ef4b20e7709b3a0d09fe0247e46fe4285ac8",
+   "exception": {
+    "reason": "reteta OE-Alliance dinobot-opengl.inc: patchelf --set-soname libMali.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl.inc; patchelf-native 0.19.2 (openembedded-core ae5caface, sha256 4a959ba0345264c49559d00121335f94e09344bd10ef474344a399d046ce15eb)",
+    "algorithm": "sha256",
+    "hash": "0528e2fc5bd270515821cd6b3a7a816f0a8d9fa6d546c40cfd4c0e9ee5261288"
+   }
+  },
+  {
+   "path": "/usr/lib/libmali.so",
+   "package": "dinobot-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-graphics/dinobot-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/etc/init.d/flash-apploader",
+   "package": "dinobot-partitions-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-bsp/files/flash-apploader",
+   "algorithm": "sha256",
+   "hash": "40aa29d5dbf205a787b185ac6145d947445f055b0db502b1700c421c04ba1ea0",
+   "exception": {
+    "reason": "scriptul care rescrie partitia loader (p7, Maintenance Mode) din apploader.bin la fiecare pornire e scos (nimic nu se scrie pe partitiile de pornire din imagine)",
+    "decision": "hdsatelit-unelte 4093ca479 meta-local/recipes-local/dinobot-partitions/dinobot-partitions-hisi3798mv200.bbappend (sha256 6c1d35d108d24ab9210d72a967d22f85700db6ce297c54a7c9200e138cf866f5)",
+    "kind": "absent"
+   }
+  },
+  {
+   "path": "/usr/share/apploader.bin",
+   "package": "dinobot-partitions-hisi3798mv200",
+   "source": "hisi3798mv200-partitions-20200817.zip:apploader.bin",
+   "algorithm": "sha256",
+   "hash": "a4074b1f0ecf21bcf78952f5bcaef0998ee5be7744b994fc25af1e4bae994fcb"
+  },
+  {
+   "path": "/usr/bin/showiframe",
+   "package": "dinobot-showiframe-u57",
+   "source": "u57-showiframe-20210604.tar.gz:showiframe",
+   "algorithm": "sha256",
+   "hash": "15fa9770aeb697e160f0c83e409f9601fc3b87124f0c35f8289a8c464af86da4",
+   "exception": {
+    "reason": "showiframe: g_authOk pus din 0xffffffff in 1 de do_install:append al retetei OE-Alliance dinobot-showiframe-u57.bb (fara asteptarea autorizarii de la serverul producatorului); showiframe: semnalul SIGUSR1 elibereaza numai decodorul video, pentru Kodi (si g_authOk = 1), peticit de patch-dinobot-showiframe.py din stratul OE-Alliance, chemat de dinobot-showiframe-kodi.inc",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-dinobot/recipes-bsp/dinobot-showiframe-u57.bb (sha256 9c2c3ab5949da3cace95fd0acb90716d093ffe9a65dd218aee1a6c0b499d085d), do_install:append; meta-oe-alliance 87fb81188 meta-brands/meta-dinobot/recipes-bsp/files/patch-dinobot-showiframe.py (sha256 2b62654b7b1cfbd9c5b0f1f0040a1d34c6cc193ef94dfa034520be12e21ebf33), chemat din meta-oe-alliance 87fb81188 meta-brands/meta-dinobot/recipes-bsp/dinobot-showiframe-kodi.inc (sha256 309f3b09eccc8fede072dc36646a826f4471f8df3572c8609d118484040cda71)",
+    "algorithm": "sha256",
+    "hash": "ec7531fd7d970fd3ed22af36da924651bd90f80ecf3c8a04a00a8fcce6145874"
+   }
+  },
+  {
+   "path": "/usr/bin/showiframe-release-video",
+   "package": "dinobot-showiframe-u57",
+   "source": "meta-oe-alliance/meta-brands/meta-dinobot/recipes-bsp/files/showiframe-release-video",
+   "algorithm": "sha256",
+   "hash": "a9e3409848dc7acfda52f74b2cb62aec79074ca7459cbed3eb03f56212ab63b5"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  }
+ ]
+}

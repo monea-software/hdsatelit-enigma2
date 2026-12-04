@@ -15,7 +15,7 @@ do_install:append() {
 	[ -f ${D}${libdir}/gstreamer-1.0/libgstfaad.so ] || bbfatal "gstreamer1.0-plugins-bad: pluginul faad nu s-a construit (PACKAGECONFIG faad)"
 }
 
-PR:append = ".hds2"
+PR:append = ".hds3"
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 
 # Timpii DASH sunt deja in ceasul prezentarii; inceputul listei nu se aduna iar.
@@ -23,6 +23,12 @@ SRC_URI:append = " file://0006-dash-bad-seek-relative-to-segment.patch"
 
 # The legacy player adds Period start to fragment times itself.
 SRC_URI:append = " file://0007-dash-period-relative-output.patch"
+
+# JRZ0112A (01.12.2026): interfata cadea cu semnalul 11 in gst_mpd_client_get_next_segment_availability_start_time
+# (libgstdash.so+0x22d4c, SF8008 0.8.0): reimprospatarea manifestului lasa in pad-uri pointeri spre clientul eliberat.
+# Noul client se publica numai dupa ce toate fluxurile lui sunt pregatite, iar o reimprospatare cu alt numar de fluxuri
+# se ignora, cu clientul vechi pastrat intreg.
+SRC_URI:append = " file://0009-dash-transactional-stream-update.patch"
 
 # The common source can already carry this correction, with its regression.
 # Keep that patch once, and verify its exact content before omitting our copy.
@@ -49,3 +55,6 @@ python __anonymous() {
     d.setVar('SRC_URI', ' '.join(source for source in sources if name(source) != own_name))
     d.setVar('HDS_DASH_SEEK_PATCH_PROVIDER', base_name)
 }
+
+# Duratele Restart pot avea mai mult de 24 ore; acumularea ramane verificata.
+SRC_URI:append = " file://0008-dash-duration-elapsed-hours.patch"

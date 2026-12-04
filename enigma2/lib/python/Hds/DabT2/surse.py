@@ -170,7 +170,8 @@ class CititorFd(object):
 
 
 class TunerOcupat(OSError):
-    """enigma2 a raspuns 200 si apoi HTTP/1.x 400 in corp: nu poate porni serviciul (tuner ocupat)."""
+    """enigma2 nu poate porni serviciul (tuner ocupat): HTTP/1.x 503 ca raspuns (serverul local din 0.8.x)
+    sau 200 si apoi HTTP/1.x 400 in corp (streamserverul OE-Alliance; si la noi cand inregistrarea cade dupa antet)."""
 
 
 class CititorHttp(object):
@@ -252,6 +253,11 @@ class CititorHttp(object):
                 return None
             linie = bytes(self._antet[:self._antet.find(b'\r\n')])
             if b' 200' not in linie:
+                if linie[:7] == b'HTTP/1.' and b' 503' in linie[:16]:
+                    # SCB0212A: serverul local de flux da 503 ca raspuns (nu 400 dupa 200) cand serviciul nu porneste;
+                    # 400 din antet ramane eroare de protocol (serverul il da numai unei cereri straine)
+                    self._corp = bytearray(linie)
+                    raise self._ocupat()
                 raise OSError(errno.EPROTO, 'raspuns HTTP: %s' % linie[:60].decode('latin-1', 'replace'))
             self._corp = bytearray(self._antet[i + 4:])
             self._antet = None
@@ -351,7 +357,7 @@ def _noteaza_sesiune_8001(stare, cine):
 
 
 def _gen_http(ref, oprire, stare, gazda, port, termen_date, pauza, CititorFlux, cine='releu'):
-    """Citiri din 8001 cu reconectare: tuner ocupat (400 in corp), refuz, termen depasit sau flux inchis ->
+    """Citiri din 8001 cu reconectare: tuner ocupat (503 in antet sau 400 in corp), refuz, termen depasit sau flux inchis ->
     pauza si din nou, pana la oprire. Consumatorul (decapsulatorul) ramane pornit intre incercari.
     Fiecare sesiune 8001 pierde memorie in driver: pauzele cresc (pauza, 2x, ... pana la 30 s) si se deschid cel mult
     SESIUNI_8001_FEREASTRA sesiuni pe FEREASTRA_8001_S; sesiunile se numara in /tmp/hds-8001-sesiuni."""

@@ -2702,12 +2702,25 @@ _MODEL_LIPSA = ("no such model", "model not found", "model_not_found", "does not
 	"model name is invalid")
 
 
+def _corpHtml(date):
+	"""Raspunsul e o pagina HTML (nu JSON): un 403 de acest fel vine din retea, nu de la serviciu."""
+	try:
+		t = (date.decode("utf-8", "replace") if isinstance(date, bytes) else date or u"")[:400].lstrip().lower()
+	except Exception:
+		return False
+	return t.startswith("<!doctype html") or t.startswith("<html") or "<html" in t[:200]
+
+
 def felEroareHttp(serv, cod, date):
 	"""cod HTTP (si mesajul serviciului) -> felul erorii. Plata (402: credit terminat, la orice serviciu cu credit) si
 	capacitatea depasita (498 la Groq) sunt cota: cererea trece la rezerva. Un 400 care cere o cheie (LibreTranslate pe
 	un server cu chei) e cheia. La Cloudflare un 403 sau 400 pentru model (plan platit, termenii modelului, model
 	necunoscut) e modelul, nu cheia refuzata."""
 	m = _mesajServiciu(date).lower()
+	if cod == 403 and (serv == "groq" and not isinstance(_jsonEroare(date), dict) or _corpHtml(date)):
+		# O pagina HTML sau un text de la un proxy, firewall sau furnizorul de internet nu dovedeste ca serviciul a refuzat cheia
+		# (TD4-1346: cheia buna, dar 403 de la retea, aratat omului drept cheie gresita).
+		return E_RASPUNS
 	if cod in (402, 429, 456, 498) or "quota" in m or "resource_exhausted" in m or "limit" in m and cod in (403, 429):
 		return E_COTA
 	if serv == "cloudflare" and cod in (400, 403, 404):

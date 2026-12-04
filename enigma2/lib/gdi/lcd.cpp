@@ -162,7 +162,8 @@ eDBoxLCD::eDBoxLCD()
 	if (color)
 #endif
 	{
-	lcdfd = open("/dev/dbox/oled0", hds_duo2 ? O_RDWR | O_NONBLOCK : O_RDWR);
+	// Afisajul ramane al interfetei; programele pornite de ea nu il mostenesc.
+	lcdfd = open("/dev/dbox/oled0", O_RDWR | O_CLOEXEC | (hds_duo2 ? O_NONBLOCK : 0));
 	if (lcdfd < 0)
 	{
 		FILE *f=hds_duo2 ? 0 : fopen("/proc/stb/lcd/oled_brightness", "w");
@@ -173,7 +174,7 @@ eDBoxLCD::eDBoxLCD()
 			is_oled = 2;
 			fclose(f);
 		}
-		lcdfd = open("/dev/dbox/lcd0", hds_duo2 ? O_RDWR | O_NONBLOCK : O_RDWR);
+		lcdfd = open("/dev/dbox/lcd0", O_RDWR | O_CLOEXEC | (hds_duo2 ? O_NONBLOCK : 0));
 	} else
 	{
 		eDebug("found OLED display!");

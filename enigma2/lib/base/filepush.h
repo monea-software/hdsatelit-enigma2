@@ -57,6 +57,10 @@ public:
 	bool dvrLoop() const { return m_dvr_loop != 0; }
 	
 	enum { evtEOF, evtReadError, evtWriteError, evtUser };
+		/* the SoftCSA loop on the generic path (SCB0112A): the dvr has taken nothing since the thread started (sent
+		   about once a second while it lasts), and the first part it took after that. Far from evtUser + n, which the
+		   playback of eDVBChannel uses for its own events. */
+	enum { evtDvrRefused = evtUser + 100, evtDvrAccepted };
 	sigc::signal<void(int)> m_event;
 
 	void installSigUSR1Handler();

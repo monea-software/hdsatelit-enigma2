@@ -43,64 +43,129 @@ def _parse(url, defaultPort=None):
 
 
 class _Scriere(protocol.Protocol):
+	MAX_TAMPON = 1024 * 1024
+
 	def __init__(self, fisier):
-		self.fisier = fisier
+		self.tinta = fisier
+		self.fisier = None
 		self.oprit = False
+		self.ocupat = False
+		self.inchis = False
+		self.coada = []
+		self.octeti = 0
+		self.sfarsit = None
+		self.eroare = None
 		self.deferred = defer.Deferred(self._opreste)
 
 	def _opreste(self, rezultat):
 		self.oprit = True
-		try:
-			self.fisier.close()
-		except Exception:
-			pass
+		self.coada = []
+		self.octeti = 0
 		if self.transport is not None:
 			self.transport.abortConnection()
+		self._continua()
 
 	def dataReceived(self, date):
-		if not self.deferred.called and not self.oprit:
-			try:
-				self.fisier.write(date)
-			except Exception:
-				motiv = Failure()
+		if not self.deferred.called and not self.oprit and self.sfarsit is None:
+			if self.octeti + len(date) > self.MAX_TAMPON:
+				self.eroare = Failure(BufferError('download buffer limit exceeded'))
 				self._opreste(self.deferred)
-				self.deferred.errback(motiv)
+				return
+			self.coada.append(date)
+			self.octeti += len(date)
+			self._continua()
 
 	def connectionLost(self, motiv):
 		if self.deferred.called or self.oprit:
 			return
-		try:
-			self.fisier.close()
-		except Exception:
-			self.deferred.errback()
+		self.sfarsit = motiv
+		self._continua()
+
+	def _continua(self):
+		if self.ocupat or self.inchis:
 			return
-		if motiv.check(client.ResponseDone, client.PotentialDataLoss):
-			self.deferred.callback(None)
-		else:
-			self.deferred.errback(motiv)
+		final = self.oprit or self.sfarsit is not None
+		if not self.coada and not final:
+			if self.transport is not None:
+				self.transport.resumeProducing()
+			return
+		date, self.coada = self.coada, []
+		self.octeti = 0
+		self.ocupat = True
+		if self.transport is not None:
+			self.transport.pauseProducing()
+		from twisted.internet import reactor
+		def lucru():
+			eroare = None
+			try:
+				if self.fisier is None:
+					if not isinstance(self.tinta, (str, bytes, os.PathLike)):
+						self.fisier = self.tinta
+					elif not self.oprit:
+						self.fisier = open(self.tinta, 'wb')
+				if not self.oprit:
+					for bucata in date:
+						self.fisier.write(bucata)
+				if final and self.fisier is not None:
+					self.fisier.close()
+			except Exception:
+				eroare = Failure()
+				try:
+					if self.fisier is not None:
+						self.fisier.close()
+				except Exception:
+					pass
+			reactor.callFromThread(self._dupaScriere, final, eroare)
+		try:
+			reactor.callInThread(lucru)
+		except Exception:
+			self.ocupat = False
+			self.inchis = True
+			self.oprit = True
+			if self.transport is not None:
+				self.transport.abortConnection()
+			if not self.deferred.called:
+				self.deferred.errback()
+
+	def _dupaScriere(self, final, eroare):
+		self.ocupat = False
+		if eroare is not None:
+			self.eroare = eroare
+			self.oprit = True
+			self.coada = []
+			if self.transport is not None:
+				self.transport.abortConnection()
+		if final or eroare is not None:
+			self.inchis = True
+			if self.deferred.called:
+				return
+			if self.eroare is not None:
+				self.deferred.errback(self.eroare)
+			elif self.sfarsit is not None and self.sfarsit.check(client.ResponseDone, client.PotentialDataLoss):
+				self.deferred.callback(None)
+			else:
+				self.deferred.errback(self.sfarsit)
+			return
+		self._continua()
 
 
-def _primeste(raspuns, fisier):
+def _primeste(raspuns, fisier, stare=None):
 	if not 200 <= raspuns.code < 300:
 		def eroare(corp):
 			raise error.Error(str(raspuns.code).encode("ascii"), raspuns.phrase, corp)
 		return client.readBody(raspuns).addCallback(eroare)
 	if fisier is None:
 		return client.readBody(raspuns)
-	try:
-		tinta = open(fisier, "wb") if isinstance(fisier, (str, bytes, os.PathLike)) else fisier
-	except Exception:
-		# Consumam raspunsul si cand tinta nu poate fi deschisa.
-		client.readBody(raspuns).addErrback(lambda motiv: None)
-		return defer.fail()
-	scriere = _Scriere(tinta)
+	scriere = _Scriere(fisier)
+	if stare is not None:
+		stare['preluat'] = True
 	raspuns.deliverBody(scriere)
 	return scriere.deferred
 
 
 def _cerere(url, fisier=None, method=b"GET", postdata=None, headers=None,
 		agent=b"HDSatelit plugin HTTP", timeout=0, cookies=None,
-		followRedirect=True, redirectLimit=20, afterFoundGet=False, contextFactory=None):
+		followRedirect=True, redirectLimit=20, afterFoundGet=False, contextFactory=None, _stare=None):
 	from twisted.internet import reactor
 	try:
 		antete = Headers()
@@ -125,7 +190,7 @@ def _cerere(url, fisier=None, method=b"GET", postdata=None, headers=None,
 			conexiune = clasa(conexiune, redirectLimit=redirectLimit)
 		corp = client.FileBodyProducer(BytesIO(_octeti(postdata))) if postdata is not None else None
 		rezultat = conexiune.request(_octeti(method), _octeti(url), antete, corp)
-		rezultat.addCallback(_primeste, fisier)
+		rezultat.addCallback(_primeste, fisier, _stare)
 		if timeout:
 			def expirat(valoare, durata):
 				return Failure(defer.TimeoutError("Descarcarea a depasit %s secunde" % durata))
@@ -144,22 +209,27 @@ def downloadPage(url, file, method=b"GET", postdata=None, headers=None,
 		followRedirect=True, redirectLimit=20, afterFoundGet=False, contextFactory=None):
 	if supportPartial:
 		return defer.fail(NotImplementedError("Reluarea partiala nu este disponibila"))
+	stare = {}
 	rezultat = _cerere(url, file, method=method, postdata=postdata, headers=headers,
 		agent=agent, timeout=timeout, cookies=cookies, followRedirect=followRedirect,
-		redirectLimit=redirectLimit, afterFoundGet=afterFoundGet, contextFactory=contextFactory)
+		redirectLimit=redirectLimit, afterFoundGet=afterFoundGet, contextFactory=contextFactory, _stare=stare)
 	if hasattr(file, "close"):
 		def inchide(motiv):
-			try:
-				file.close()
-			except Exception:
-				pass
-			return motiv
+			if stare.get('preluat'):
+				return motiv
+			from twisted.internet.threads import deferToThread
+			def lucru():
+				try:
+					file.close()
+				except Exception:
+					pass
+			return deferToThread(lucru).addBoth(lambda _: motiv)
 		rezultat.addErrback(inchide)
 	return rezultat
 
 
 def completeaza():
-	"""Pune numai numele disparute. Agent, URI si functiile existente raman intacte."""
+	"""Numele disparute si descarcarea clasica fara scriere de disc pe UI; Agent si URI raman intacte."""
 	puse = []
 	for nume in ("_parse", "getPage", "downloadPage"):
 		if not hasattr(client, nume):
@@ -168,4 +238,17 @@ def completeaza():
 				functie._textOcteti = True
 			setattr(client, nume, functie)
 			puse.append(nume)
+	vechi = getattr(client, 'downloadPage', None)
+	if getattr(vechi, '__module__', None) == 'twisted.web.client':
+		# API-ul vechi scria fiecare bucata direct din pagePart, pe UI.
+		# Optiunile speciale si reluarea partiala raman la implementarea lor.
+		def descarca(url, file, *args, **kwargs):
+			acceptate = {'method', 'postdata', 'headers', 'agent', 'supportPartial', 'timeout', 'cookies',
+				'followRedirect', 'redirectLimit', 'afterFoundGet', 'contextFactory'}
+			if args or kwargs.get('supportPartial') or set(kwargs) - acceptate:
+				return vechi(url, file, *args, **kwargs)
+			return downloadPage(url, file, **kwargs)
+		descarca._textOcteti = True
+		client.downloadPage = descarca
+		puse.append('downloadPage.fundal')
 	return puse

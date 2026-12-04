@@ -382,11 +382,52 @@ def alegeriLed(cheie):
 	return alegeri
 
 
+_LED_VAZUTE = None
+_LED_FARA_JURNAL = []
+_IO_LENT_PANA = {}
+
+
+def _inainteIO(cale):
+	if time.monotonic() < _IO_LENT_PANA.get(cale, 0):
+		raise OSError(errno.EAGAIN, 'Afisajul raspunde greu; scrierea se reia automat.')
+	return time.monotonic()
+
+
+def _dupaIO(cale, inceput):
+	acum = time.monotonic()
+	if acum - inceput >= .1:
+		if len(_IO_LENT_PANA) >= 32:
+			_IO_LENT_PANA.pop(next(iter(_IO_LENT_PANA), None), None)
+		_IO_LENT_PANA[cale] = acum + 30
+		_jurnal('nodul %s a raspuns in %.3f s; pauza 30 s intre incercari' % (cale, acum-inceput))
+
+
+def _jurnalNoduriPanou():
+	"""O singura data, cand niciun nod de LED cunoscut nu exista: numele nodurilor panoului, ca asistenta sa vada ce ofera driverul."""
+	for dosar in ("/proc/stb/fp", "/proc/stb/lcd"):
+		try:
+			nume = sorted(n for n in os.listdir(dosar) if len(n) <= 48)[:80]
+		except OSError:
+			continue
+		_jurnal("fara LED cunoscut; %s are: %s" % (dosar, " ".join(nume) or "nimic"))
+
+
 def controaleLed(citeste=True):
 	"""Numai LED-urile oferite de driverul prezent; niciun nod nu este presupus dupa model."""
+	global _LED_VAZUTE
 	c = _cfg()
 	rez = []
-	chei = [k for k in LED_CONTROALE if os.path.exists(LED_NODURI[k])]
+	semn = tuple((k, LED_NODURI[k]) for k in LED_CONTROALE)
+	inainte = time.monotonic()
+	if _LED_VAZUTE is not None and _LED_VAZUTE[0] == semn and inainte < _LED_VAZUTE[1]:
+		chei = _LED_VAZUTE[2]
+	else:
+		chei = [k for k in LED_CONTROALE if os.path.exists(LED_NODURI[k])]
+		if time.monotonic() - inainte >= .1:
+			_LED_VAZUTE = semn, time.monotonic()+30, chei
+		if not chei and not _LED_FARA_JURNAL:
+			_LED_FARA_JURNAL.append(True)
+			_jurnalNoduriPanou()
 	for cheie in chei:
 		nod = LED_NODURI[cheie]
 		actual = None
@@ -416,9 +457,13 @@ def _citesteNod(nod):
 
 def _scrieNod(nod, text):
 	# Fara O_CREAT: un nod retras de driver intre detectie si scriere ramane absent.
-	fd = os.open(nod, _DESCHIDERE | os.O_TRUNC)
-	with os.fdopen(fd, "w", encoding="ascii") as f:
-		f.write(text)
+	inainte = _inainteIO(nod)
+	try:
+		fd = os.open(nod, _DESCHIDERE | os.O_TRUNC)
+		with os.fdopen(fd, "w", encoding="ascii") as f:
+			f.write(text)
+	finally:
+		_dupaIO(nod, inainte)
 
 
 def _e4x7(nod):
@@ -437,10 +482,66 @@ def _scrie4x7(nod, pornit):
 	return text
 
 
+_4x7Lacat = threading.Lock()
+_4x7Cereri = {}
+_4x7Esuate = set()
+_4x7Activ = None
+_4x7Pornit = False
+
+
+def _preia4x7():
+	with _4x7Lacat:
+		esuate = tuple(_4x7Esuate)
+		_4x7Esuate.clear()
+	for nod in esuate:
+		_LED_SCRISE.pop(nod, None)
+		_ASTEPTARE_SCRISE.pop(nod, None)
+
+
+def _scrie4x7Fundal(nod, pornit):
+	"""Un singur scriitor pentru nodurile afisajului; ultima alegere ramane in coada."""
+	global _4x7Pornit, _4x7Activ
+	with _4x7Lacat:
+		if _4x7Activ == (nod, pornit):
+			_4x7Cereri.pop(nod, None)
+			return
+		if nod not in _4x7Cereri and len(_4x7Cereri) >= 8:
+			raise OSError(errno.EBUSY, "Scrierea afisajului este ocupata")
+		_4x7Cereri[nod] = pornit
+		if _4x7Pornit:
+			return
+		_4x7Pornit = True
+	def lucru():
+		global _4x7Pornit, _4x7Activ
+		while True:
+			with _4x7Lacat:
+				if not _4x7Cereri:
+					_4x7Pornit = False
+					_4x7Activ = None
+					return
+				nod = next(iter(_4x7Cereri))
+				pornit = _4x7Cereri.pop(nod)
+				_4x7Activ = (nod, pornit)
+			try:
+				_scrie4x7(nod, pornit)
+			except Exception as e:
+				with _4x7Lacat:
+					_4x7Esuate.add(nod)
+				_jurnal("afisajul pe fir: %s" % type(e).__name__)
+	try:
+		import _thread
+		_thread.start_new_thread(lucru, ())
+	except Exception:
+		with _4x7Lacat:
+			_4x7Pornit = False
+			_4x7Esuate.update(_4x7Cereri)
+
+
 def aplicaAfisajInAsteptare(forteaza=False):
 	"""power4x7standby dupa alegerea „In asteptare” (arataInAsteptare). Aceleasi porti ca /proc/stb/power/vfd in
 	Components/HdsStandbyTv.py: resursa „alimentare” lasata imaginii si fara ecranul producatorului pentru afisaj.
 	Se cheama la pornire, la salvare si la intrarea in standby; scrie numai cand valoarea dorita se schimba."""
+	_preia4x7()
 	noduri = [n for n in NODURI_4X7_ASTEPTARE if os.path.exists(n)]
 	if not noduri:
 		return True
@@ -460,7 +561,7 @@ def aplicaAfisajInAsteptare(forteaza=False):
 		if not forteaza and _ASTEPTARE_SCRISE.get(nod) == pornit:
 			continue
 		try:
-			_scrie4x7(nod, pornit)
+			_scrie4x7Fundal(nod, pornit)
 			_ASTEPTARE_SCRISE[nod] = pornit
 		except (IOError, OSError) as eroare:
 			reusit = False
@@ -490,7 +591,7 @@ def aplicaLeduri(forteaza=False):
 			continue
 		try:
 			if _e4x7(nod) and valoare in ("0", "1"):
-				_scrie4x7(nod, valoare == "1")
+				_scrie4x7Fundal(nod, valoare == "1")
 			else:
 				_scrieNod(nod, valoare)
 			_LED_SCRISE[nod] = valoare
@@ -714,14 +815,31 @@ def esteColor():
 	return colorInfo() is not None
 
 
+def colorConfigurabil():
+	if esteColor():
+		return True
+	try:
+		return _cfg().panou_ecran_browser.value == "da"
+	except AttributeError:
+		return False
+
+
 def alegeriColorLive():
 	texte = {"nu": _("Nu"), "imagine": _("Numai imaginea"),
-		"osd": _("Imaginea cu OSD")}
+		"osd": _("Imaginea cu OSD"), "osd_singur": _("Numai OSD")}
 	try:
 		from Components.HdsAfisajColor import IesireLive
 	except ImportError:
 		return [("nu", texte["nu"])]
 	return [(m, texte[m]) for m in IesireLive().capabilitati()]
+
+
+def alegeriColorOsdCanal():
+	return [("nu", _("Nu")), ("da", _("Da"))]
+
+
+def alegeriColorOsdZoom():
+	return [(str(z), "%d%%" % z) for z in (100, 125, 150, 175, 200)]
 
 
 def alegeriColorPicon():
@@ -775,6 +893,21 @@ def alegeriControlAfisaj():
 		("extern", _("Pluginul sau tema de afisaj"))]
 
 
+def alegeriStapanAfisaj():
+	return [("auto", _("Automat")), ("imagine", _("HD Satelit")), ("plugin", "LCD4Linux")]
+
+
+def extensieAfisajInstalata():
+	from Components.HdsAfisajStapan import instalat
+	return instalat()
+
+
+def afisajConfigurabil(c=None):
+	c = c or _cfg()
+	return (disponibil() or any(os.path.exists(LED_NODURI[k]) for k in LED_CONTROALE) or extensieAfisajInstalata() or
+		any(getattr(c, "panou_" + k).value == "da" for k in ("rama_samsung", "rama_pearl", "ecran_browser")))
+
+
 def monocromDisponibil():
 	try:
 		import skin
@@ -803,7 +936,7 @@ def alegeriTemaAfisaj():
 		lista = list(skin.listaAfisaje())
 	except ImportError:
 		lista = [(AFISAJ_HDS, _("HD Satelit"))]
-	if not esteColor():
+	if not colorConfigurabil():
 		return lista
 	ale_noastre = [(valoareTema(AFISAJ_HDS, t), e) for t, e in alegeriColorTema()]
 	return ale_noastre + [(v, e) for v, e in lista if v != AFISAJ_HDS]
@@ -839,7 +972,7 @@ def temaColor():
 def temaAfisajAleasa():
 	"""Valoarea randului „Tema afișajului” (ecranul si pagina web): fisierul temei, cu „#tema” la temele mari."""
 	fisier = _temaAfisaj()
-	return valoareTema(fisier, temaColor()) if esteColor() else fisier
+	return valoareTema(fisier, temaColor()) if colorConfigurabil() else fisier
 
 
 def _migreaza(c):
@@ -895,6 +1028,7 @@ def initConfig():
 	c = ConfigSubsection()
 	config.hds_afisaj = c
 	c.control_afisaj = ConfigSelection(default="auto", choices=alegeriControlAfisaj())
+	c.stapan_afisaj = ConfigSelection(default="auto", choices=alegeriStapanAfisaj())
 	c.lista = ConfigText(default=LISTA_IMPLICITA, fixed_size=False)
 	c.functionare = ConfigSelection(default=FUNCTIONARE_IMPLICIT, choices=alegeriFunctionare())
 	c.asteptare = ConfigSelection(default=ASTEPTARE_IMPLICIT, choices=alegeriAsteptare())
@@ -911,12 +1045,23 @@ def initConfig():
 	c.personaj_noaptea = ConfigSelection(default=P.NOAPTEA_IMPLICIT, choices=P.alegeriNoaptea())
 	c.color_live = ConfigSelection(default="nu", choices=[
 		("nu", _("Nu")), ("imagine", _("Numai imaginea")),
-		("osd", _("Imaginea cu OSD"))])
+		("osd", _("Imaginea cu OSD")), ("osd_singur", _("Numai OSD"))])
+	c.color_osd_zoom = ConfigSelection(default="100", choices=alegeriColorOsdZoom())
+	c.color_osd_canal = ConfigSelection(default="nu", choices=alegeriColorOsdCanal())
 	# piconul langa numele canalului, pornit din fabrica (forumul nostru 1013 #1597); cine a salvat alta alegere o pastreaza
 	c.color_picon = ConfigSelection(default="langa_nume", choices=alegeriColorPicon())
 	c.color_tema = ConfigSelection(default=TEMA_COLOR_IMPLICITA, choices=alegeriColorTema())
 	c.color_bara = ConfigSelection(default="da", choices=alegeriColorBara())
 	c.color_animatii = ConfigSelection(default="nu", choices=alegeriColorAnimatii())
+	from Components import HdsAfisajPagini as PP
+	for cheie, _titlu in PP.OPTIUNI:
+		setattr(c, "panou_" + cheie, ConfigSelection(default="nu", choices=alegeriPanou()))
+	for cheie, _titlu in PP.CAMPURI:
+		if cheie in PP.ALEGERI_CAMPURI:
+			setattr(c, "panou_" + cheie, ConfigSelection(default=PP.ALEGERI_CAMPURI[cheie][0][0], choices=PP.ALEGERI_CAMPURI[cheie]))
+		else:
+			setattr(c, "panou_" + cheie, ConfigText(default="", fixed_size=False))
+	c.panou_plan = ConfigText(default="{}", fixed_size=False)
 	for cheie in LED_CONTROALE:
 		setattr(c, cheie, ConfigSelection(default=ledImplicit(cheie), choices=alegeriLed(cheie)))
 	# trecerile facute o singura data (_migreaza), despartite prin virgula; nu se arata nicaieri
@@ -927,7 +1072,7 @@ def initConfig():
 		_jurnal("setarea veche: %r" % (e,))
 	try:
 		from Components.SystemInfo import SystemInfo
-		SystemInfo["HdsAfisaj"] = disponibil() or any(os.path.exists(LED_NODURI[k]) for k in LED_CONTROALE)
+		SystemInfo["HdsAfisaj"] = afisajConfigurabil(c)
 		# Pe LCD color, compatibilitatea cedeaza separat lumina si desenul.
 		SystemInfo["HdsAfisajColor"] = esteColor()
 		SystemInfo["HdsAfisajSimplu"] = (
@@ -945,6 +1090,7 @@ def _cfg():
 # valorile permise ale setarilor cu alegeri (ecranul si pagina web)
 VALORI = {
 	"control_afisaj": ("auto", "extern"),
+	"stapan_afisaj": ("auto", "imagine", "plugin"),
 	"asteptare": ASTEPTARE,
 	"viteza": VITEZE,
 	"luminozitate": (LUMINA_NESCHIMBATA, LUMINA_OPRITA) + tuple(str(i) for i in range(1, 8)),
@@ -954,7 +1100,9 @@ VALORI = {
 	"personaj": P.PORNIT,
 	"personaj_ritm": P.RITMURI,
 	"personaj_noaptea": P.NOAPTEA,
-	"color_live": ("nu", "imagine", "osd"),
+	"color_live": ("nu", "imagine", "osd", "osd_singur"),
+	"color_osd_zoom": ("100", "125", "150", "175", "200"),
+	"color_osd_canal": ("nu", "da"),
 	"color_picon": ("nu", "langa_nume", "singur", "nume_ora"),
 	"color_tema": TEME_COLOR,
 	"color_bara": ("da", "nu"),
@@ -962,11 +1110,15 @@ VALORI = {
 }
 
 
+def alegeriPanou():
+	return [("nu", _("No")), ("da", _("Yes"))]
+
+
 def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozitate=None, luminozitate_noapte=None,
 		noapte_de_la=None, noapte_pana_la=None, text=None, functionare=None, oras=None, personaj=None, personaj_ritm=None,
-		personaj_noaptea=None, color_live=None, color_picon=None,
+		personaj_noaptea=None, color_live=None, color_picon=None, color_osd_zoom=None, color_osd_canal=None,
 		color_bara=None, color_animatii=None,
-		control_afisaj=None, tema_afisaj=None, leduri=None, color_tema=None, mono_hds=None):
+		control_afisaj=None, tema_afisaj=None, leduri=None, color_tema=None, mono_hds=None, stapan_afisaj=None, **panou):
 	"""Schimba, salveaza si aplica pe loc (ecranul si pagina web). Intoarce (reusit, mesaj); o valoare straina nu
 	schimba nimic. `tema_afisaj` e valoarea listei „Tema afișajului”: fisierul temei de afisaj, cu „#tema” la temele
 	noastre mari (aplicate pe loc); numai o tema din afara (alt fisier) cere repornirea interfetei."""
@@ -974,6 +1126,10 @@ def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozita
 	c = _cfg()
 	if mono_hds is not None and mono_hds not in ("da", "nu"):
 		return False, _("Valoarea „%s” nu se poate alege aici.") % str(mono_hds)[:20]
+	from Components import HdsAfisajStapan as ST
+	ST.alegere()
+	if stapan_afisaj is not None and not extensieAfisajInstalata():
+		return False, _("Alegerea nu este validă.")
 	if mono_hds == "da" and not monocromDisponibil():
 		return False, _("Receptorul acesta nu are afișaj în față.")
 	if tema_afisaj is not None and tema_afisaj not in dict(alegeriTemaAfisaj()):
@@ -981,13 +1137,35 @@ def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozita
 	tema_fisier, repornire = None, False
 	if tema_afisaj is not None:
 		tema_fisier, tema = citesteTema(tema_afisaj)
-		if tema is not None and esteColor():
+		if tema is not None and colorConfigurabil():
 			color_tema = tema
 		# alegerea fisierului se scrie mereu (explicita: o tema TV straina nu mai pune skin_display-ul ei peste al
 		# nostru); repornirea trebuie numai cand se schimba fisierul sau cand alegi tema noastra peste una din afara
 		# incarcata acum
 		repornire = tema_fisier != _temaAfisaj() or (tema is not None and bool(_afisajExternIncarcat()))
 	noi = {}
+	if panou:
+		from Components import HdsAfisajPagini as PP
+		import json
+		if set(panou) - set(PP.CHEI):
+			return False, _(PP.EROARE)
+		for cheie, v in panou.items():
+			if not isinstance(v, str):
+				return False, _(PP.EROARE)
+			if not PP.sursaValida(cheie, v):
+				return False, _("Alegerea nu este validă.")
+			if cheie in {"panou_" + n for n, _t in PP.OPTIUNI} and v not in ("da", "nu"):
+				return False, _(PP.EROARE)
+			if cheie[6:] in PP.ALEGERI_CAMPURI and v not in dict(PP.ALEGERI_CAMPURI[cheie[6:]]):
+				return False, _(PP.EROARE)
+			if cheie == "panou_plan":
+				try:
+					v = json.dumps(PP.valideaza(v), ensure_ascii=False, separators=(",", ":"))
+				except ValueError:
+					return False, _(PP.EROARE)
+			elif len(v) > 1024 or any(ord(c) < 32 for c in v):
+				return False, _(PP.EROARE)
+			noi[cheie] = v
 	if leduri is not None:
 		if not isinstance(leduri, dict):
 			return False, _("Setările LED-urilor nu sunt valide.")
@@ -1001,7 +1179,7 @@ def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozita
 	if color_live is not None and color_live != "nu":
 		if not esteColor() or color_live not in dict(alegeriColorLive()):
 			return False, _("Driverul nu ofera acest mod live pe afisaj.")
-	if color_picon is not None and color_picon != "nu" and not esteColor():
+	if color_picon is not None and color_picon != "nu" and not colorConfigurabil():
 		return False, _("Receptorul nu are ecran color.")
 	if functionare is not None:
 		if functionare not in FUNCTIONARE:
@@ -1021,7 +1199,8 @@ def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozita
 		"luminozitate_noapte": luminozitate_noapte, "noapte_de_la": noapte_de_la, "noapte_pana_la": noapte_pana_la,
 		"personaj": personaj, "personaj_ritm": personaj_ritm,
 		"personaj_noaptea": personaj_noaptea, "color_live": color_live,
-		"color_picon": color_picon, "control_afisaj": control_afisaj,
+		"color_picon": color_picon, "color_osd_zoom": color_osd_zoom, "color_osd_canal": color_osd_canal,
+		"control_afisaj": control_afisaj, "stapan_afisaj": stapan_afisaj,
 		"color_bara": color_bara, "color_animatii": color_animatii, "color_tema": color_tema}
 	for cheie in sorted(VALORI):
 		v = valori[cheie]
@@ -1053,6 +1232,18 @@ def seteaza(lista=None, asteptare=None, evenimente=None, viteza=None, luminozita
 		skin.config.skin.hds_mono.value = mono_hds == "da"
 		skin.config.skin.hds_mono.save()
 	configfile.save()
+	from Components.SystemInfo import SystemInfo
+	SystemInfo["HdsAfisaj"] = afisajConfigurabil(c)
+	from Components import HdsAfisajTableta as AT
+	AT.actualizeaza()
+	if panou:
+		PP.actualizeaza()
+	if stapan_afisaj is not None:
+		ST.schimba(stapan_afisaj)
+		if ST.stare()["tranzitie"]:
+			return True, _(ST.ASTEPTARE)
+		if ST.stare()["eroare"]:
+			return True, _(ST.EROARE)
 	leduri_ok = aplicaLeduri(forteaza=leduri is not None)
 	if _afisaj is None:
 		if not leduri_ok:
@@ -1081,23 +1272,22 @@ def previzualizeaza(lista=None, asteptare=None, termen=None):
 	"""Ecranul de alegere si pagina web: afisajul adevarat arata lista de pe ecran inainte de salvare (None = inapoi la
 	cea salvata). `termen` (secunde, pagina web): previzualizarea se stinge singura daca nu vine alta cerere pana atunci
 	(o pagina inchisa fara „Salvează” sau „Renunță” nu lasa afisajul pe lista nesalvata)."""
-	if _afisaj is None:
-		return
-	intrari = citesteLista(lista) if lista is not None else None
-	asteptare = asteptare if lista is not None else None
-	pana = (_afisaj.ceas() + termen) if (termen and lista is not None) else None
-	if intrari is not None and intrari == _afisaj.previzualizare and asteptare == _afisaj.previzualizareAsteptare:
-		_afisaj.previzualizarePana = pana       # aceeasi lista (pagina o reinnoieste): numai termenul, fara reluare
-		return
-	_afisaj.previzualizare = intrari
-	_afisaj.previzualizareAsteptare = asteptare
-	_afisaj.previzualizarePana = pana
-	_afisaj.reporneste()
+	for motor in _motoare():
+		intrari = citesteLista(lista) if lista is not None else None
+		asteptare_ = asteptare if lista is not None else None
+		pana = (motor.ceas() + termen) if (termen and lista is not None) else None
+		if intrari is not None and intrari == motor.previzualizare and asteptare_ == motor.previzualizareAsteptare:
+			motor.previzualizarePana = pana
+			continue
+		motor.previzualizare = intrari
+		motor.previzualizareAsteptare = asteptare_
+		motor.previzualizarePana = pana
+		motor.reporneste()
 
 
 def arePrevizualizare():
 	"""Afisajul arata acum o lista nesalvata (ecranul sau pagina web)."""
-	return _afisaj is not None and _afisaj.previzualizare is not None
+	return any(m.previzualizare is not None for m in _motoare())
 
 
 # ---------------------------------------------------------------- numarul canalului
@@ -1392,6 +1582,7 @@ class Afisaj(object):
 			return False
 		sir = (sir + GOL)[:LATIME]
 		try:
+			inainte = _inainteIO(self.cale)
 			lcd = _lcdDuo2()
 			if lcd is not None:
 				if lcd.writeHdsDuo2(*mastiDinSir(sir)) != 140 * 32:
@@ -1402,7 +1593,10 @@ class Afisaj(object):
 					os.write(fd, sir.encode("latin-1"))
 				finally:
 					os.close(fd)
+			_dupaIO(self.cale, inainte)
 		except (OSError, UnicodeError) as e:
+			if 'inainte' in locals():
+				_dupaIO(self.cale, inainte)
 			if self.eroare != getattr(e, "errno", -1):
 				_jurnal("nu pot scrie in %s: %s" % (self.cale, e))
 			self.eroare = getattr(e, "errno", -1)
@@ -1443,11 +1637,15 @@ class Afisaj(object):
 		self.index = 0
 		self.acum()
 
-	def pas(self, acum=None):
-		"""Un pas: cadrul de acum pe afisaj; intoarce cate ms pana la pasul urmator."""
+	def permiteMotor(self):
 		from Components.HdsAfisajCompat import permite
 		color = hasattr(self, "infoColor")
-		if not permite("lcd" if color else "text", color=color):
+		return permite("lcd" if color else "text", color=color)
+
+
+	def pas(self, acum=None):
+		"""Un pas: cadrul de acum pe afisaj; intoarce cate ms pana la pasul urmator."""
+		if not self.permiteMotor():
 			self._cedat = True
 			return 1000
 		if getattr(self, "_cedat", False):
@@ -2143,6 +2341,10 @@ def porneste(session):
 	"""Din mytest.py, dupa ce exista sesiunea. Fara afisaj nu face nimic."""
 	global _afisaj
 	initConfig()
+	from Components import HdsAfisajPagini as PP
+	PP.porneste(session)
+	from Components import HdsAfisajTableta as AT
+	AT.porneste(session)
 	aplicaLeduri(forteaza=True)
 	try:
 		legaLedInAsteptare()
@@ -2164,12 +2366,18 @@ def porneste(session):
 def opreste():
 	"""La iesirea din enigma2: afisajul ramane gol (in oprirea completa il tine microcontrolerul)."""
 	global _afisaj
+	from Components import HdsAfisajPagini as PP
+	PP.opreste()
+	from Components import HdsAfisajTableta as AT
+	AT.opreste()
 	if _afisaj is not None:
 		_afisaj.opreste()
 		_afisaj = None
 
 
 def actualizeaza():
+	from Components import HdsAfisajTableta as AT
+	AT.actualizeaza()
 	aplicaLeduri()
 	if _afisaj is not None:
 		_afisaj.acum()
@@ -2185,17 +2393,21 @@ def arataInAsteptare():
 		return True
 
 
+def _motoare():
+	from Components import HdsAfisajTableta as AT
+	tableta = getattr(AT._serviciu, "motor", None)
+	return [m for m in (_afisaj, tableta) if m is not None]
+
+
 def motorPornit():
-	"""Pentru comenzile motorului date fara zap (rotirea din ecranul antenei): rotirea se urmareste pe afisaj de acum,
-	ca dupa un zap. Nu arunca."""
-	if _afisaj is None:
-		return
-	try:
-		if "evenimente.motor" in _afisaj.evenimente and not _afisaj.inAsteptare:
-			_afisaj.motorPana = _afisaj.ceas() + MOTOR_ASTEAPTA_S
-			_afisaj.timer.start(0, True)
-	except Exception as e:
-		_jurnal("motorul: %r" % (e,))
+	"""Porneste urmarirea antenei si fara zap, pe fiecare afisaj activ."""
+	for motor in _motoare():
+		try:
+			if "evenimente.motor" in motor.evenimente and not motor.inAsteptare:
+				motor.motorPana = motor.ceas() + MOTOR_ASTEAPTA_S
+				motor.timer.start(0, True)
+		except Exception as e:
+			_jurnal("motorul: %r" % (e,))
 
 
 ACTUALIZARE_S = 3600.0
@@ -2205,19 +2417,20 @@ def actualizare(pornita=True, procent=None):
 	"""Actualizarea imaginii (ecranul de actualizare, inainte de scriere): „UPD” (sau U si procentul) pe afisaj, daca
 	mesajul „Actualizarea imaginii” e ales, si afisajul nu se mai goleste la oprirea interfetei (scrierea merge cu
 	enigma2 oprit, deci „UPD” ramane cat scrie). pornita=False: scrierea nu a pornit, afisajul revine. Nu arunca."""
-	if _afisaj is None:
-		return False
-	try:
-		if not pornita:
-			_afisaj.pastreazaLaOprire = False
-			_afisaj.gataMesaj("evenimente.actualizare")
-			return True
-		arata = _afisaj.mesaj("evenimente.actualizare", True if procent is None else int(procent), ACTUALIZARE_S)
-		_afisaj.pastreazaLaOprire = bool(arata)
-		return arata
-	except Exception as e:
-		_jurnal("actualizarea: %r" % (e,))
-		return False
+	reusit = False
+	for motor in _motoare():
+		try:
+			if not pornita:
+				motor.pastreazaLaOprire = False
+				motor.gataMesaj("evenimente.actualizare")
+				reusit = True
+				continue
+			arata = motor.mesaj("evenimente.actualizare", True if procent is None else int(procent), ACTUALIZARE_S)
+			motor.pastreazaLaOprire = bool(arata)
+			reusit = bool(arata) or reusit
+		except Exception as e:
+			_jurnal("actualizarea: %r" % (e,))
+	return reusit
 
 
 def arataExpresia(id_expresie):
@@ -2226,8 +2439,10 @@ def arataExpresia(id_expresie):
 	e = P.expresie(id_expresie)
 	if e is None:
 		return False, _("Valoarea „%s” nu se poate alege aici.") % ("%s" % id_expresie)[:20]
+	from Components import HdsAfisajTableta as AT
+	tableta = AT.expresie(id_expresie)
 	if _afisaj is None:
-		return False, _("Afișajul pornește după ce receptorul termină pornirea.")
+		return (True, P.textArata(e)) if tableta else (False, _("Afișajul pornește după ce receptorul termină pornirea."))
 	try:
 		_afisaj.arataExpresia(e)
 	except Exception as eroare:
@@ -2238,8 +2453,10 @@ def arataExpresia(id_expresie):
 
 def mesaj(id_data, valoare, secunde=None):
 	"""Pentru alte module: un mesaj scurt pe afisaj (de ex. progresul unei cautari). Nu arunca."""
+	from Components import HdsAfisajTableta as AT
+	tableta = AT.mesaj(id_data, valoare, secunde)
 	if _afisaj is None:
-		return False
+		return tableta
 	try:
 		return _afisaj.mesaj(id_data, valoare, secunde)
 	except Exception as e:
@@ -2255,15 +2472,16 @@ def cifre(text):
 def cifreGata():
 	"""Fereastra NumberZap s-a inchis: cifrele raman cel mult CIFRE_DUPA_OK_S, pana la zap (evStart le incheie), ca
 	intre cifre si canalul nou sa nu apara valorile canalului vechi."""
-	if _afisaj is not None:
+	for motor in _motoare():
 		try:
-			_afisaj.gataMesaj("evenimente.cifre", CIFRE_DUPA_OK_S)
+			motor.gataMesaj("evenimente.cifre", CIFRE_DUPA_OK_S)
 		except Exception as e:
 			_jurnal("cifrele: %r" % (e,))
 
 
 def stare():
 	"""Pentru ecran si pentru GET /api/afisaj."""
+	from Components import HdsAfisajPagini as PP
 	c = _cfg()
 	from Components.HdsAfisajCompat import stare as stareCompat
 	compat = stareCompat(color=esteColor())
@@ -2285,6 +2503,9 @@ def stare():
 		"in_asteptare": in_asteptare,
 		"scris": scris and not compat["cedat"],
 		"control_afisaj": c.control_afisaj.value,
+		"stapan_afisaj": c.stapan_afisaj.value,
+		"extensie_afisaj": extensieAfisajInstalata(),
+		"stapan_stare": __import__("Components.HdsAfisajStapan", fromlist=["stare"]).stare(),
 		"compatibilitate": compat,
 		"tema_afisaj": temaAfisajAleasa(),
 		"mono_disponibil": monocromDisponibil(),
@@ -2310,6 +2531,8 @@ def stare():
 		"personaj_noaptea": c.personaj_noaptea.value,
 		"color": colorInfo(),
 		"color_live": getattr(getattr(c, "color_live", None), "value", "nu"),
+		"color_osd_zoom": getattr(getattr(c, "color_osd_zoom", None), "value", "100"),
+		"color_osd_canal": getattr(getattr(c, "color_osd_canal", None), "value", "nu"),
 		"color_picon": getattr(getattr(c, "color_picon", None), "value", "nu"),
 		"color_tema": temaColor(),
 		"color_bara": getattr(getattr(c, "color_bara", None), "value", "da"),
@@ -2323,6 +2546,8 @@ def stare():
 		"minutar": D.minutarRamas(time.time()),
 		"minutar_text": textMinutar(),
 		"cronometru_text": textCronometru(),
+		**PP.setari(c),
+		"panou_stare_rame": PP.stareRame(),
 	}
 
 # Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.

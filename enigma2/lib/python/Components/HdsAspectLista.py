@@ -15,6 +15,9 @@
 
 PREFIX = "HdsListaCanale"
 SUFIX_MARE = "Mare"
+# LAN0112A: 'Lista medie, două rânduri' = ecranul mare, randul de 1,5 ori randul temei (Components/ServiceList.setMode)
+MARI = ("mare", "mare_doua_randuri", "mediu_doua_randuri")
+DOUA_RANDURI = ("doua_randuri", "mare_doua_randuri", "mediu_doua_randuri")
 
 
 def initCompatLista(usage):
@@ -76,10 +79,12 @@ def initCompatLista(usage):
 		def __init__(self):
 			def scrie(v):
 				activ = v is True or v == 1 or isinstance(v, str) and v.lower() in ("true", "1", "yes")
-				return ("mare_doua_randuri" if activ else "mare") if usage.hds_aspect_lista.value in (
-					"mare", "mare_doua_randuri") else (
+				curent = usage.hds_aspect_lista.value
+				if activ and curent in DOUA_RANDURI:
+					return curent
+				return ("mare_doua_randuri" if activ else "mare") if curent in MARI else (
 					"doua_randuri" if activ else "obisnuit")
-			self.leaga(usage.hds_aspect_lista, lambda v: v in ("doua_randuri", "mare_doua_randuri"), scrie)
+			self.leaga(usage.hds_aspect_lista, lambda v: v in DOUA_RANDURI, scrie)
 			ConfigYesNo.__init__(self, default=False)
 			self._initializare = False
 			self.tinta.addNotifier(self.schimba, initial_call=False)
@@ -104,8 +109,9 @@ def initCompatLista(usage):
 def sablonDouaRanduri(latime, inaltime, fonturi, numar, progres):
 	"""Face doua randuri prin mecanismul de sabloane existent al imaginii."""
 	from xml.etree.ElementTree import Element, SubElement
-	root = Element("template", component="serviceList", fonts=",".join(
-		"%s;%d" % (f.family, f.pointSize) for f in fonturi))
+	root = Element("template", component="serviceList", hdsDetails="1", fonts=",".join(
+		"%s;%d" % (f.family, f.pointSize) for f in fonturi) +
+		",%s;%d" % (fonturi[1].family, max(10, fonturi[1].pointSize * 3 // 4)))
 	jumatate = inaltime // 2
 	numar = max(0, min(numar, latime // 4))
 	icon = max(1, min(96, inaltime * 2, latime // 4))
@@ -120,7 +126,11 @@ def sablonDouaRanduri(latime, inaltime, fonturi, numar, progres):
 			SubElement(m, "pixmap", index=index, position="%d,0" % start,
 				size="%d,%d" % (icon, inaltime), alpha="blend", scale="centerScaled")
 		start = min(latime - 1, start + icon + 10)
-		text("ServiceName", start, 0, max(1, latime - start), jumatate, 0)
+		detalii = min(max(0, (latime - start - 32) // 2), max(10, fonturi[1].pointSize * 3 // 4) * 10) if mod != "other" else 0
+		text("ServiceName", start, 0, max(1, latime - start - detalii - 32), jumatate, 0)
+		if detalii:
+			text("ServiceMarks", latime - detalii - 32, 0, detalii, jumatate, len(fonturi))
+			m[-1].set("horizontalAlignment", "right")
 		text("Title1", start, jumatate, max(1, latime - start), inaltime - jumatate, 1)
 		rec = max(1, min(inaltime // 4, 24))
 		SubElement(m, "pixmap", index="RecordingIndicator", position="%d,0" % max(0, latime - rec),
@@ -151,7 +161,7 @@ def potrivesteSablon(sablon, inaltime):
 def mare():
 	try:
 		from Components.config import config
-		return getattr(getattr(config.usage, "hds_aspect_lista", None), "value", "obisnuit") in ("mare", "mare_doua_randuri")
+		return getattr(getattr(config.usage, "hds_aspect_lista", None), "value", "obisnuit") in MARI
 	except Exception:
 		return False
 

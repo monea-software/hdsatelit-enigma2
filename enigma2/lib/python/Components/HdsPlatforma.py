@@ -31,6 +31,9 @@ MASINI_LIBREADER = ("viper4k", "sf8008", "sf8008m", "ustym4kpro", "gbtrio4k", "g
 # Dinobot, deci fara maparea de 34611200 o (/proc/vmallocinfo nu o are pe niciunul); enigma2 e construit acolo cu
 # HDS_FARA_MEMORIE_ES (reteta enigma2-hdsatelit), iar memoria decodorului nu reporneste nimic, ca pe V10
 MASINI_ZGEMMA_H8 = ("zgemmah82hplus", "zgemmah8se")
+# Novaler Multibox 4K, 4K SE si 4K PRO (masinile multibox, multiboxse, multiboxpro; Hi3798MV200, meta-maxytec): la fel,
+# fara showiframe Dinobot si fara maparea de 34611200 o; enigma2 e construit cu HDS_FARA_MEMORIE_ES
+MASINI_NOVALER = ("novaler4k", "novaler4kse", "novaler4kpro")
 NUME_V10 = "Amiko Viper 4K V10"
 FISIER_REGULI = "etc/hdsatelit-model"
 FISIER_BOXTYPE = "proc/stb/info/boxtype"
@@ -93,11 +96,19 @@ def zgemmaH8(radacina=None):
 	return _cache[cheie]
 
 
+def novaler(radacina=None):
+	"""True pe Novaler Multibox 4K, 4K SE si 4K PRO: regulile imaginii (machinebuild=) spun una din MASINI_NOVALER"""
+	cheie = "novaler:" + (radacina or "")
+	if cheie not in _cache:
+		_cache[cheie] = masinaDinReguli(radacina) in MASINI_NOVALER
+	return _cache[cheie]
+
+
 def cuMemorieEs(radacina=None):
 	"""True cand demonul platformei e showiframe Dinobot, care mapeaza memoria de 34611200 o prin care driverul video
-	primeste pozele si filmele (lib/dvb/hdspazavideo.h, Components/HdsMemorieDriver.py). Pe V10 si pe ZGEMMA H8 nu
+	primeste pozele si filmele (lib/dvb/hdspazavideo.h, Components/HdsMemorieDriver.py). Pe V10, ZGEMMA H8 si Novaler nu
 	exista: acolo memoria decodorului nu reporneste nimic (si enigma2 e construit fara paza, HDS_FARA_MEMORIE_ES)."""
-	return not esteV10(radacina) and not zgemmaH8(radacina)
+	return not esteV10(radacina) and not zgemmaH8(radacina) and not novaler(radacina)
 
 
 def uita():

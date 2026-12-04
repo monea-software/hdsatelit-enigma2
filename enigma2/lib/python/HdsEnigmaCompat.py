@@ -118,6 +118,15 @@ def _clientiTranscodare():
 	transcodare (HdsWebControl/flux_transcodare_web.py) cand e una singura, altfel goala. 1 = cu codorul, ca la OE-Alliance.
 	Ca acestea sa se numere ca inainte in HdsCommon.stream_clients (care le citea din /proc cat lipsea eStreamServer)."""
 	import sys
+	m = sys.modules.get(_TRANSCODARE)
+	sesiuni = list(getattr(m, "_SESIUNI", None) or []) if m is not None else []
+	if not sesiuni:
+		# transtreamproxy uses the board's encoder. Without it there cannot be
+		# an encoded stream; do not scan both TCP tables from every GUI poll.
+		# Keep a live session authoritative even while device nodes disappear.
+		import os
+		if not (os.path.isdir("/proc/stb/encoder/0") or os.path.exists("/dev/bcm_enc0")):
+			return []
 	rez = []
 	for cale in _PROC_TCP:
 		text = _citeste(cale)
@@ -135,8 +144,6 @@ def _clientiTranscodare():
 			if client.startswith("127.") or client == "::1":
 				continue
 			rez.append(client)
-	m = sys.modules.get(_TRANSCODARE)
-	sesiuni = list(getattr(m, "_SESIUNI", None) or []) if m is not None else []
 	ref = str(getattr(sesiuni[0], "ref", "") or "") if len(sesiuni) == 1 else ""
 	return [(client, ref, 1) for client in rez]
 

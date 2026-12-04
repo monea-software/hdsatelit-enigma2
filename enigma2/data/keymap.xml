@@ -1839,4 +1839,7 @@
 		<key id="KEY_INFO" mapto="info" flags="m" />
 	</map>
 	<!-- OEA-COMPAT sfarsit -->
+	<map context="HdsRestartModuleActions">
+		<key id="KEY_HELP" mapto="restartModule" flags="b" />
+	</map>
 </keymap>

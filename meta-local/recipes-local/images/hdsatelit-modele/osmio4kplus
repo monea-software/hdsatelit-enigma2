@@ -1,4 +1,4 @@
-# HD Satelit: regulile garzii de model pentru Edision OS mio 4K+ (masina osmio4kplus, MACHINEBUILD osmio4kplus), NECONFIRMAT
+# HD Satelit: regulile garzii de model pentru Edision OS mio+ 4K (masina osmio4kplus, MACHINEBUILD osmio4kplus), NECONFIRMAT
 # (agentul MED, 13.11.2026, alfa 0.7.4; tester lme, LinuxSat 164121).
 # confirmat=nu pune garda din enigma2.sh in treapta a doua: hotarasc cipul, tipul placii si locul nucleului si al
 # sistemului; marimea nucleului e numai avertisment, aratat de interfata.
@@ -20,7 +20,7 @@
 # Pe stick / in meniul de scriere: dosarul osmio4kplus.
 format=1
 distro=hdsatelit
-model=Edision OS mio 4K+
+model=Edision OS mio+ 4K
 machine=osmio4kplus
 machinebuild=osmio4kplus
 chip=-

@@ -1138,6 +1138,12 @@ class Paznic(object):
 	def _mesajOprit(self, acum, url, nume, cod, rezerva=False):
 		if not self._poateMesaj(acum, url):
 			return
+		# AS344: ecranul VPN arata canalul refuzat si pe ce drum a fost incercat (prin VPN, cu tara iesirii, sau direct)
+		try:
+			from Components import HdsVpn
+			HdsVpn.noteazaRefuz(nume, url, cod)
+		except Exception as e:
+			print("[HdsDvbIRezerva] VPN, canalul refuzat: %r" % (e,))
 		if int(cod or 403) in (401, 403):
 			self._noteaza("acces DVB-I refuzat: HTTP %d" % int(cod or 403))
 			text = _t(T_REFUZ_TEXT) % (nume, int(cod or 403))
@@ -1322,7 +1328,7 @@ def alesDeOm(ref):
 		p.alesDeOm(ref)
 
 
-def arataRefuzAcces(ref):
+def arataRefuzAcces(ref, info=None):
 	"""Aceeasi fereastra pentru refuzul deja masurat al canalului DVB-I, o data pe canal."""
 	p = _PAZNIC[0]
 	if p is None or ref is None:
@@ -1332,6 +1338,13 @@ def arataRefuzAcces(ref):
 	if c is None:
 		return False
 	stare, cod, _ora = p.m.stareUrl(c["url"])
+	if info is not None:
+		from Components import HdsDvbIDate as D
+		masurat = D.codHttpRefuz(info)
+		if masurat:
+			if (stare, cod) != ("oprit_tara", masurat):
+				D.noteazaIncercari({c["url"]: ("oprit_tara", masurat)})
+			stare, cod = "oprit_tara", masurat
 	if stare != "oprit_tara" or cod not in (401, 403, 451):
 		return False
 	p._mesajOprit(p.m.acum(), c["url"], c["nume"], cod)

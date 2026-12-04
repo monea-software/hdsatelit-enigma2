@@ -11,6 +11,7 @@
 #include <lib/dvb/hdslistetext.h>
 #include <lib/dvb/hdsmultistream.h>
 #include <lib/dvb/hdsterestru.h>
+#include <lib/dvb/hdsatsc.h>
 #include <lib/dvb/epgcache.h>
 #include <lib/base/eenv.h>
 #include <lib/base/eerror.h>
@@ -540,6 +541,19 @@ void eDVBDB::loadServicelist(const char *file)
 				cab.modulation = modulation;
 				feparm->setDVBC(cab);
 				feparm->setFlags(flags);
+			} else if (line[1]=='a')
+			{
+				// ATSC: frecventa:inversare:modulatie:steaguri:sistem (lib/dvb/hdsatsc.h, forma listelor OE-Alliance);
+				// pana la 0.8.0 randul era sarit si transponderul ramanea fara date
+				eDVBFrontendParametersATSC atsc;
+				hdsatsc::LinieAtsc l;
+				hdsatsc::citesteLinieAtsc(line+3, l);
+				atsc.frequency = l.frequency;
+				atsc.inversion = l.inversion;
+				atsc.modulation = l.modulation;
+				atsc.system = l.system;
+				feparm->setATSC(atsc);
+				feparm->setFlags(l.flags);
 			}
 		}
 		addChannelToList(channelid, feparm);
@@ -627,6 +641,7 @@ void eDVBDB::saveServicelist(const char *file)
 		eDVBFrontendParametersSatellite sat;
 		eDVBFrontendParametersTerrestrial ter;
 		eDVBFrontendParametersCable cab;
+		eDVBFrontendParametersATSC atsc;
 		unsigned int flags;  // flagOnlyFree yet..
 		ch.m_frontendParameters->getFlags(flags);
 		if (!ch.m_frontendParameters->getDVBS(sat))
@@ -677,6 +692,18 @@ void eDVBDB::saveServicelist(const char *file)
 		{
 			fprintf(f, "\tc %d:%d:%d:%d:%d:%d\n",
 				cab.frequency, cab.symbol_rate, cab.inversion, cab.modulation, cab.fec_inner, flags);
+		}
+		else if (!ch.m_frontendParameters->getATSC(atsc))
+		{
+			hdsatsc::LinieAtsc l;
+			l.frequency = atsc.frequency;
+			l.inversion = atsc.inversion;
+			l.modulation = atsc.modulation;
+			l.flags = flags;
+			l.system = atsc.system;
+			char rand[96];
+			hdsatsc::scrieLinieAtsc(rand, sizeof(rand), l);
+			fprintf(f, "\ta %s\n", rand);
 		}
 		fprintf(f, "/\n");
 		channels++;
@@ -1648,6 +1675,52 @@ RESULT eDVBDB::removeService(const eServiceReference &ref)
 	return -1;
 }
 
+int eDVBDB::hdsCurataCanaleCautate(unsigned int orbpos, bool pastreazaSursele)
+{
+	if (orbpos >= 3600)
+		return 0;
+	/* Si serviciile ramase fara transponder in baze vechi apartin numai pozitiei alese. */
+	for (std::map<eServiceReferenceDVB, ePtr<eDVBService> >::iterator s = m_services.begin(); s != m_services.end();)
+	{
+		unsigned int ns = s->first.getDVBNamespace().get();
+		eDVBChannelID chid;
+		s->first.getChannelID(chid);
+		if ((ns >> 16) == orbpos && (!pastreazaSursele || !(ns & 0xffff)) && m_channels.find(chid) == m_channels.end())
+			m_services.erase(s++);
+		else
+			++s;
+	}
+	int scoase = 0;
+	for (std::map<std::string, eBouquet>::iterator b = m_bouquets.begin(); b != m_bouquets.end(); ++b)
+	{
+		bool schimbat = false;
+		for (std::list<eServiceReference>::iterator r = b->second.m_services.begin(); r != b->second.m_services.end();)
+		{
+			if (r->type != eServiceReference::idDVB || !r->path.empty() ||
+				(r->flags & (eServiceReference::isDirectory | eServiceReference::isMarker)))
+			{
+				++r;
+				continue;
+			}
+			const eServiceReferenceDVB &ref = static_cast<const eServiceReferenceDVB &>(*r);
+			unsigned int ns = ref.getDVBNamespace().get();
+			if ((ns >> 16) == orbpos && (!pastreazaSursele || !(ns & 0xffff)) && m_services.find(ref) == m_services.end())
+			{
+				r = b->second.m_services.erase(r);
+				schimbat = true;
+				++scoase;
+			}
+			else
+				++r;
+		}
+		if (schimbat)
+			b->second.flushChanges();
+	}
+	if (scoase)
+		hdsRenumberPending = true;
+	return scoase;
+}
+
 RESULT eDVBDB::removeServices(int dvb_namespace, int tsid, int onid, unsigned int orb_pos)
 {
 	return removeServices(eDVBChannelID(eDVBNamespace(dvb_namespace), eTransportStreamID(tsid), eOriginalNetworkID(onid)), orb_pos);
@@ -1680,10 +1753,14 @@ RESULT eDVBDB::removeServices(eDVBChannelID chid, unsigned int orbpos)
 				;
 			else if ( system == iDVBFrontend::feTerrestrial && chid.dvbnamespace.get() == (int)0xEEEE0000 )
 				;
+			// ATSC: numai semnul "toate canalele ATSC"; 0xEEEE0000 / 0xFFFF0000 raman ale terestrului si cablului
+			else if ( system == iDVBFrontend::feATSC && chid.dvbnamespace.get() == (int)hdsatsc::HDS_ATSC_TOATE )
+				;
 			else if ( chid.dvbnamespace != ch.dvbnamespace )
 				remove=false;
 		}
-		else if ( system == iDVBFrontend::feCable || system == iDVBFrontend::feTerrestrial )
+		// fara spatiu de nume (stergerea unui satelit) canalele de cablu, terestre si ATSC raman
+		else if ( system == iDVBFrontend::feCable || system == iDVBFrontend::feTerrestrial || system == iDVBFrontend::feATSC )
 			remove=false;
 		if ( remove && chid.original_network_id != eOnid && chid.original_network_id != ch.original_network_id )
 			remove=false;
@@ -1814,6 +1891,8 @@ RESULT eDVBDB::removeFlags(unsigned int flagmask, eDVBChannelID chid, unsigned i
 			if (system == iDVBFrontend::feCable && chid.dvbnamespace.get() == (int)0xFFFF0000)
 				;
 			else if (system == iDVBFrontend::feTerrestrial && chid.dvbnamespace.get() == (int)0xEEEE0000)
+				;
+			else if (system == iDVBFrontend::feATSC && chid.dvbnamespace.get() == (int)hdsatsc::HDS_ATSC_TOATE)
 				;
 			else if ( chid.dvbnamespace != ch.dvbnamespace )
 				remove=false;

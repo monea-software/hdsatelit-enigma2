@@ -57,6 +57,7 @@ _scris = [None]             # ce e acum in fisierul mic (dict), aflat o data
 _lacat = threading.Lock()   # o singura scriere odata (firul din ceas si scrie_acum)
 _de_scris = [None]          # (text, rand): ultima cerere a ceasului, luata de fir
 _fir = [None]
+_pornireCitita = None
 
 
 def _jurnal(text):
@@ -250,12 +251,21 @@ def scrie_acum():
 def la_pornire():
 	"""La pornirea interfetei, inainte ca lista de canale sa fie facuta si inainte de primul zap: canalul (si calea lui)
 	din fisierul mic, cand e mai nou decat cel din settings. -> lista partilor luate din fisierul mic ("tv", "radio")."""
+	global _pornireCitita
+	try:
+		c = _config().config
+	except Exception:
+		_jurnal("pornire: eroare")
+		return []
+	if (_pornireCitita is not None and _pornireCitita[0] is c and
+			_pornireCitita[1] == CALE_CANAL):
+		return list(_pornireCitita[2])
 	luate = []
 	try:
 		mic = _citeste_perechi(CALE_CANAL)
 		if not mic:
+			_pornireCitita = (c, CALE_CANAL, ())
 			return luate
-		c = _config().config
 		for canal, cale, baza in PARTI:
 			el = _element(c, *dict(CHEI)[canal])
 			din_setari = el.value or ""
@@ -271,6 +281,7 @@ def la_pornire():
 			luate.append(canal)
 			_jurnal("pornire: %s din copia ultimului canal" % canal)
 		_scris[0] = mic
+		_pornireCitita = (c, CALE_CANAL, tuple(luate))
 	except Exception:
 		_jurnal("pornire: eroare")
 	return luate

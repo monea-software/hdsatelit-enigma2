@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "lt": {
+  "titlu": "Privatumo pastaba beta testeriams",
+  "versiune_text": "5 versija, 2026 m. lapkričio 29 d.",
+  "rezumat": "Ką siunčia jūsų imtuvas, esdami HD Satelit betatesteriu, kas gaus šiuos duomenis, kodėl, kiek laiko jų saugojame ir kaip bet kada atsisakyti.",
+  "sectiuni": [
+   {
+    "titlu": "Trumpai",
+    "paragrafe": [
+     "Imtuvas gauna atsitiktinį identifikatorių. Vardas ir el. paštas pasirinktini. Naudojame duomenis, kad pagerintume vaizdą jūsų modeliui. Žurnalai gali apimti apačia aprašytus techninius duomenis; slaptažodžiai slėpti.",
+     "Imtuvas taip pat siunčia iš jo plokštės apskaičiuotą pirštų atspaudą, kad būtų skaičiuojamas tik vieną kartą, net jei įdiegtas keliuose lizduose arba įdiegtas iš naujo. Iš pirštų atspaudo negalima sužinoti MAC adreso ar serijos numerio, ir jie nepalieka imtuvo.",
+     "Testerio programos duomenys siunčiami po sutikimo, tik pasirinktų duomenų tipų. Ataskirai, nepavykusio palejimo atveju gali būti siunčiamas automatiškai techninis ataskaitas, aprašytas žemiau. Pagalba veikia tik tuo atveju, jei jūs ją prašote.",
+     "Jei pažymėsite „Siųsti automatiškai kiekvieną dieną“, imtuvas siunčia duomenis vieną kartą per dieną, naktį, tik tuos duomenų tipus, kurie pasirinkti. Žymimą galite pašalinti bet kada.",
+     "Atskirai nuo registracijos kaip bandytojo, nepavykus paleidžiant, imtuvas gali automatiškai siųsti anoniminę techninę ataskaitą, be asmeninių duomenų, paleidimo taisymui. Jei rašote imtuvo forume, jūsų žinutė matoma viešai su jūsų pasirinktu vardu arba su automatiškai sugeneruotu vardu."
+    ]
+   },
+   {
+    "titlu": "Kas gaus duomenis",
+    "paragrafe": [
+     "Duomenis gauna Eduard Monea, fizinis asmuo, sukūręs HD Satelit programa. Monea Software ir HD Satelit yra prekių ženklai, su kuriais dirba; tai nėra įmonės.",
+     "Bet kokius klausimus apie jūsų duomenis rašykite mums contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Rašykite mums contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Be mokestis ar kitų atlyginių",
+    "paragrafe": [
+     "Beetestavimo veikla yra savanokia ir neapmokama pinigais ar kitais būdais. Jūsų nauda – geriau programinė įranga jūsų imtuve, sukurta pagal jūsų norus. HD Satelit kūrėmas vienu fiziniu asmeniu, turintį labai ribotus išteklius, naudojamus testavimo imtvams ir kūrimo įrankiams, kurie yra brangūs. Jei gausime rūpininkystės nuo gamintojų, naujų imtvų ar prekių, juos siūlsime beetestatoriams konkursais, pagal galimą biudžetą. Iki to dirbame atviro kodo bendruomenės ateityje: kiekvieno prisidėjimas programa tampa geriausia visiems."
+    ]
+   },
+   {
+    "titlu": "Ką siunčia imtuvas",
+    "paragrafe": [
+     "Registruojant, imtuvas rodo šešis duomenų tipus, visus gamykloje nustatytus, kiekvieną su trumpai eilute, ir žemiau – „Siųsti automatiškai kiekvieną dieną“ (žr. žemą, automatinio siuntimo skyrių). Galite atžymėti bet kurį registracijos metu ar vėliau, testerio meniu, „Duomenys, kuriuos siunčiu”, imtuve ar web interfeise. Siunčiami tik pažymėti duomenys."
+    ],
+    "tabel": [
+     [
+      "Sutriktių ir klaidų žurnalai",
+      "Ką įvyko sustabdžius interfeisą arba ekrano užkrovimo metu; slaptažodžiai yra maskuojami, kiti techniniai duomenys gali likti žurnaluose."
+     ],
+     [
+      "Sukanzuoti kanalai",
+      "Palydovai, dažniai ir kanalų pavadinimai, rasti paieškos metu, skirti visų imtuvų duomenų bazei ir SatBase. Be mėgstamiausių, be kabelinės ir antžeminės."
+     ],
+     [
+      "Atmintis, procesorius, temperatūra ir paleidimas",
+      "Kiek imtuvas apkrautas dienos metu ir kiek trunka paleidimas."
+     ],
+     [
+      "Naudojami ekranai ir funkcijos",
+      "Kuris ekranus atidarote ir kiek kartų, kad žinotume, ką tobulinti pirmiausia."
+     ],
+     [
+      "Imtuvo duomenys",
+      "Atmintis, tiuneriai, tinklo plokštės (be MAC adreso), HDMI išvestis, tvarkyklės ir įdiegti prieigos moduliai, kad pritaikytume paveikslą ir imtuvų sąrašą."
+     ],
+     [
+      "Bandymų rezultatai",
+      "Ką rado imtuvų bandymas, kurį paleidote iš beetestatoriaus meniu: kas veikia ir kas neveikia jūsų modeliuje."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Kiekvienas paketas prasideda tuomis pačias kelias eilutes: atsitiktinis identifikatorius, imtuvo pirštinės antspaudas, imtuvo modelis, modelio patikrinimo rezultatas (krūlis, plokės tipas ir vidinė atmintis apvalinta iki GB, t. y. modelio reikšmės, ne jūsų imtvo reikšmės), programos versija, meniu kalba, veikimo laikas ir duomenų surinkimo laikas. Modelį sako programa, ne jūs: jei modelio patikrinimas nepažįsta imtuvo, modelis yra tuščias.",
+     "Paspaudę „Sutinku“, saugomas sutikimas (jūsų pasirinkimai, sutikimo versija ir, jei rašėte, vardas ir el. paštas) bei pirmoji duomenų siuntimas. Tada kiekvienas elementas siunčiamas, kaip aprašyta žemiau."
+    ]
+   },
+   {
+    "titlu": "Sutriktių ir klaidų žurnalai",
+    "paragrafe": [
+     "Turinys: nauji žurnalai, rašyti, kai sąsaja sustojo ar ekranas nusikvėpė. Iš sistemos rašytojų saugoma tik paskutinių žurnalų eilučių ir versija; iš nusikrėstimo ekrano – ekrano pavadinimas ir klaidų šlėptis. Taip pat siunčiami kitų paveikslai klaidų žurnalai, kuriuos imtuvas išsaugo po perkrovimo: atnaujinimo žurnalai (ką ir su kokiu rezultatu įdiegė) ir papildinių žurnalai (įdiegimas, atnaujinimas, ištrynimas). Be to, naujausios imtuvo stovėtojų eilutės: kada ir kodėl sustabdė sąsaja. Sistemos žurnalai ne siunčiami.",
+     "Žurnalai siunčiami komandai, kad slaptažodžiai būtų slėpti su ***. Jie gali turėti kanalų pavadinimus, tinklo adresus, failų kelius ir kitą techninę informaciją, esančią žurnale. Nenumatykite, kad viskas anonimu. Nekirkite slaptažodžių ar asmeninių duomenų žinutėse.",
+     "Kaip dažnai: tik nauji žurnalai nuo paskutinio siuntimo. Su automatiniu siuntimu imtuvas jų ieško praėjus 5 minutėms po kiekvieno sąsajos paleidimo (taigi ir po netikėto sustojimo ar nepavykusio atnaujinimo) ir kartą per dieną naktį; kitu atveju, kai paspaudžiate „Siųsti dabar“. Išsiunčiami ne daugiau kaip 3 žurnalai per dieną. Kiek: iš vieno žurnalo išsiunčiama ne daugiau kaip paskutiniai 64 KB teksto; paketas paprastai būna 3-20 KB, suspaustas."
+    ]
+   },
+   {
+    "titlu": "Sukanzuoti kanalai",
+    "paragrafe": [
+     "Turinys: tik palydovinio kanalus. Transponderiai (palydovo pozicija, dažnis, simbolių greitis, poliarizacija, FEC, DVB-S ar DVB-S2 sistema, modulacija, roll-off ir pilotas) ir paslaugos jų viduje (SID, TSID ir ONID numeriai, paslaugos tipas, pavadinimas ir tiekėjas).",
+     "Neišeina: kabeliniai ir žemės kanalai (jie rodytų jūsų operatorių ir regioną), mėgiamųjų sąrašai, PID ir interneto srautai.",
+     "Kiek kartų: prie registracijos; tada, su automatišku siuntimu, tik po skenavimo, kuris pasikeitė sąrašą ir ne dažniau nei kartą per savaitę; su „Siųsti dabar“, visada kai sąrašas pasikeitė nuo paskutinio siuntimo. Kiek: paprastai 20–150 KB, su kompresija; sąrašas didesnis nei 512 KB nebus išsiųstas.",
+     "Naudojama: visų imtuvų duomenų bazė ir SatBase (satbase.hdsatelit.com), kad dažniai būtų atnaujinami visiems."
+    ]
+   },
+   {
+    "titlu": "Atmintis, procesorius, temperatūra ir paleidimas",
+    "paragrafe": [
+     "Turinys: atmintis (visa, laisva, mažiausia ir vidutinė per dieną, įtiekintiesios interfeisos didžiausia), procesoriaus įkrovimas (vidutinis ir dienų viršūnė), procesoriaus temperatūra (vidutinė ir viršūnė), kiek trunka įkrovimas, kiek kartų interfeisas buvo perkrautas šią dieną ir kiek laiko imtuvas buvo įjungtas. Imtuvas juos matuoja kas 10 minutes, tik jei esate užregistruoti.",
+     "Kiek kartų: kartą per dieną, su automatišku siuntimu, arba paspaudę „Siųsti dabar“; siunčiama tai, kas sutyręjo nuo paskutinio siuntimo. Kiek: mažiau nei 1 KB."
+    ]
+   },
+   {
+    "titlu": "Naudojami ekranai ir funkcijos",
+    "paragrafe": [
+     "Turinys: kiek kartų atidarytas kiekvienas imtuvo ekranas, pagal jo pavadinimą programoje (pvz. ChannelSelection, kanalų sąrašas; ne daugiau nei 150 ekranai), kanalo pakeitimų kiekis ir kiek pradėtos įrašymų. Imtuvas juos skaičiuoja tik jei esate registruotas. Neis žaidus, kokius kanalus matėte, kas įrašyta ar failų pavadinimai.",
+     "Kiek kartų: kartą per dieną, su automatišku siuntimu, arba paspaudę „Siųsti dabar“; siunčiama skaičiuotoji nuo paskutinio siuntimo. Kiek: 1–4 KB."
+    ]
+   },
+   {
+    "titlu": "Imtuvo duomenys",
+    "paragrafe": [
+     "Turinys: kaip yra sukurtas jūsų imtuvas, ne kas jūs su jį darote. Plokė (modelis, nurodytas modelio gamintojo, mikroschema, plokės tipas, sistemos plokės pavadinimas, procesorius ir kiek jo branduolių), atmintis (RAM, vidinė atmintis ir jos įdalinų pavadinimai ir dydžiai, be to, kas yra jų viduje), tuneriai (vietos, tipai, būdai ir pavadinimai), tinklo plokės Wi-Fi, Bluetooth ir Ethernet (tipai, kaip jungiami imtuve, produktinis kodas, pavadinimas ir draiveriai), HDMI išėjimas (vaizdo būdai, HDR ir CEC), priekinis ekranas, atsisiuntimo tipas, draiverių versijos, prijungti USB įrenginiai (tipas, produktinis kodas ir pavadinimas) ir likusi neinstaliuota paketa po atnaujinimo pabaigos.",
+     "Įdiegti prieigos moduliai: kiekvienam – paketo pavadinimas ir jo versija, šaltinis (feed), iš kurio galima gauti tą pačią versiją, ar tai pasirinktas modulis ir ar jis veikia. Be jų konfigūracijos failų, raktų, serverių, skaitytuvų ar jais atvertų kanalų.",
+     "Neišeina: tinklo plokščių MAC adresai, jūsų tinklo pavadinimas, IP adresai, USB įrenginių serijos numeriai ir jų failų pavadinimai.",
+     "Kiek kartų: prie registracijos, tada tik tada, kai kažkas pasikeičia. Imtuvas atminta paskutinio išsiųsto paketo kontrolinę sumą ir siunčia vėl tik tada, kai dabartiniai duomenis suteikia kitą sumą.",
+     "Naudojama: kad pritaikytume paveikslą kiekvienam modelui ir pilnumimôme imtuvų sąrašą (atmintis, tiuneriai, Wi-Fi). Serveris saugo tik jūsų imtuvo paskutinį paketą."
+    ]
+   },
+   {
+    "titlu": "Bandymų rezultatai",
+    "paragrafe": [
+     "Turinys: kas imtuvų bandymas radė, kurį paleidote iš testuotojo meniu, „Imtuvo bandymai“, kai jūsų imtuve yra paveikslas: kurie bandymai įvykdyti, kurie sėkmingi, o kurie ne ir kodėl, kiek truko ir matuoti reikšmės, su modeliu ir paveikslą versija. Serveris išsaugo tik žinomus bandymų laukus ir pakeicia bet kokį tekstą, panašų į MAC arba IP adresą, ženklu.",
+     "Kiek kartų: kai siunčiate testų ekrano rezultatus ir, su automatišku siuntimu, kartą per dieną, tik jei paskutinio vykdymo rezultatas pasikeitė nuo ankstesnio siuntimo. Kiek: didžiausia 128 KB.",
+     "Naudojama: kad žinotume, kas veikia ir kas neveikia kiekvieno imtuvo modelį."
+    ]
+   },
+   {
+    "titlu": "Automatinė siuntimo",
+    "paragrafe": [
+     "Jei pažymėsite „Siųsti automatiškai kiekvieną dieną“, imtuvas siunčia duomenis vieną kartą per dieną, naktį, tik jūsų pasirinktus duomenų tipus, ir iškart po neplanuotos sąsijos įsijungimo arba nepavykusio atnaujinimo. Niekada nebus siunčiama dvi kartų. Žymimą galite pašalinti bet kada; tada siunčiami tik tie duomenys, kuriuos siunčiate „Siųsti dabar“ arba jūsų žinutės. Numatytasis nustatymas – įjungtas, kaip ir duomenų tipai, ir jis keičiamas testerio meniu, skirtuke „Duomenys, kuriuos siunčiu“.",
+     "Kai: kartą per dieną, nuo 03:00 iki 06:00 pagal imtuvo laiką, atsitiktine minutę kiekvieną kartą įjungdami (kad visi imtuvai neprisijungtu vienu metu) ir bent 20 valandų po ankstesnėsių siuntimo. Jei imtuvas buvo išjungtas naktį ir praėjo daugiau nei 26 valandų, siunčiama kitą kartą įjungus po 5–35 minučių. Nauji žurnalai ieškomi ir 5 minutes po kiekvieno interfeiso įjungimo. Nesiunčiama įraudymo metu ir paketų diegimo metu: bandykite vėl po 10 minučių.",
+     "„Siųsti dabar“, bandytojo meniu arba tinklo sąsajoje, momentaliai surenka visus pažymėtus tipus ir juos siunčia, su automatiškai nustatyta pažyme ar be jos.",
+     "Be interneto, paketai laukia imtuve, eilėje: daugiausia 20 paketų ir 1 MB, o viršant tai, pirmiausią prarandami yra seniausi. Imtuvas bandys iš naujo po valandą. Kas siunčiama ir kas laukia, žr. testerio meniu, skirtuke „Ką išsiunčiau“; paskutinio siuntimo laikas rašomas žemiau, testerio meniu."
+    ]
+   },
+   {
+    "titlu": "Testerio meniu žinutės",
+    "paragrafe": [
+     "Po užsiregistravimo, iš testerio menio galite siųsti mums žinutę: tipą (klaidą, idėją arba klausimą), savo tekstą ir, jei norite, ekrano arba funkcijos aprašymą, apie kurią rašote.",
+     "Tik jei pažymite siųsdami, žinutė gauna ir paskutinės klaidos žurnalą, išvalytą kaip aprašyta aukščiau, bei ekrano nuotrauką tik su meniu, be kanalo vaizdo. Imtuve, paspaudus Siųsti, turite 15 sekundžių uždaryti bandytojo meniu ir atidaryti ekraną, apie kurį rašote; tada imtuvas padaro nuotrauką. Žiniatinklio sąsajoje nuotrauka daroma iš karto su tuo, kas tuo metu yra ekrane.",
+     "Ribojimai: tekste maksimalu 4000 simbolių, ekrano nuotrauka maksimalu 400 KB ir siunčiamas maksimalu 10 žinutės per dieną. Komandos atsakus rastie testerio meniu, skyriuje „Komandos atsakymai“.",
+     "Žinutės nekeliausi forumą. Jei žinutė naudinga kitų, mes sukuriame forumo temą be jūsų duomenų ir siunčiame nuorodą. Nerašykite žinutėse slaptažodžių ar kitų duomenų, kurių nenorite, kad mes sužinotume."
+    ]
+   },
+   {
+    "titlu": "Ką imtuvas neatiduoda",
+    "lista": [
+     "prijungimo adresas neįrašomas kaip profilio laukas; techniniai adresai gali egzistuoti siunčiamuose žurnaluose;",
+     "imtuvo arba USB įrenginių MAC adresas ir serijos numeris (atspaudas apskaičiuojamas iš plokštės, bet jų neatskleidžia);",
+     "slaptažodžiai, raktų ir žetono;",
+     "Wi-Fi tinklo pavadinimas;",
+     "jūsų kanalų sąrašai: mėgstamiausi, laidiniai ir žemėjiniai kanalas, interneto srautai;",
+     "jūsų filmų ir įrašų pavadinimai;"
+    ]
+   },
+   {
+    "titlu": "Anonimizavimas",
+    "paragrafe": [
+     "Identifikatorius: priskiriamajame prasme priemonė patenkina atsitiktinį 32 simbolių hexadecimalų skaičių. Jis negaunuo iš MAC adresės, serijos ar kito priemonės kas ir, todėl jis jus neprašo. Jis matomas testerio meniu ir priemonės web pages; užrašykite jį, jei norite mums paprašyti ko nors be priemonės. Išeinančius iš programos duomenų išsiliejus, anonimios identifikatorius palieka priemonę neapibrėžytam laikotarpiui. Profilio ir asmeninių duomenų išsiliejus.",
+     "Atspaudas: imtuvas jį apskaičiuoja iš tinklo plokštės MAC adreso ir vidinės atminties serijos numerio vienkrypte funkcija (PBKDF2-SHA256, 100 000 iteracijų); išsiunčiamas tik rezultatas, 32 šešioliktainiai skaitmenys. Jis yra toks pats bet kuriame lizde ir po bet kokio perrašymo, todėl serveris jūsų imtuvą suskaičiuoja tik vieną kartą. Iš jo negalima sužinoti MAC adreso ar serijos numerio, ir jie nepalieka imtuvo. Nenaudojame jo niekam kitam.",
+     "IP adresas: serverio programa nei skaito, nei rašo, o tinklo serverio žurnalas išjungtas programos adresams. Serveris naudojamas tik atmintyje, kad sustabdytų per dažnes užklausas iš to paties adreso, nenutraukiant ją su duomenimis. Tai ne išskiria techninių adresų, kurie gali būti rodomi žurnalo tekste.",
+     "Laikas: laikas, kada surinkti duomenys, išeina apvalintas iki minutės, UTC, be jūsų laiko juostos.",
+     "Keliui: duomenys siunčiami tik per HTTPS, serverio sertifikatas patikrinamas. Ryšys eina per Cloudflare, kuri apsauga visas stb.hdsatelit.com svetaines, kaip ir bet kurį kitą puslapį."
+    ]
+   },
+   {
+    "titlu": "Vardas ir el. paštas (pasirinktinai)",
+    "paragrafe": [
+     "Galite juos palikti tuščius; programa veikia tuo pačiu. Jei rašysite, jie siunčiami tik sutikime (registruojant ir keisdami pasirinkimus) ir lieka serverio atskioje lentelėje. Vardą naudojame tik, kad galėtume klausyti dėl problemos, rastos jūsų imtuve, o el. paštą – tik komandos atsakams.",
+     "Jei nurodėte el. paštą, gaunate komandos atsakymus į jūsų žinutes (ne dažniau nei vieną el. laišką per 10 minutes) ir galite bet kada atsisakyti, vienu klikumi, iš nuorodos kiekvieno laiško gale.",
+     "Jie niekur neatsiranda viešai ir jų niekam neduodame; jie nėra žemiau nurodyti vieši pavadinimai. Jei juos ištrinsite iš testerio meniu, skiltyje „Duomenys, kuriuos siunčiu“, jie bus ištrinti ir iš serverio."
+    ]
+   },
+   {
+    "titlu": "Viešas vardas ir paskyros susiejimas (pasirinktinai)",
+    "paragrafe": [
+     "Jei norite būti matomi viešai kaip beta testuotojas, testerio meniu, skirtuke „Viešas profilis“, pasirinkite viešą vardą: 2–40 simboliai, raides, skaičiai, tarpas, taškas arba brūkšnelis. Serveris jį įtraukia į viešą testuotojų sąrašą kiekvienam modeliams, kad būtų matomas internete, beta testuotojų puslapyje ir jūsų imtuvo modeliuje. Be viešo vardo niekur nebus matomi.",
+     "Viešam pavadinimui imtuvas sukuria savo slaptają raką, saugomą tik įrenginyje, kuri niekada nerodoma ekrane ar žiniatinklio interfeise; serveris saugo tik jos atvaizdą (SHA-256). Įrenginyje nerašote jokių slaptažodžių.",
+     "Kai imtuvas jų rodo, yra du keliai: prisijunkite prie savo paskyros, kurią jau turite forumo (stb.hdsatelit.com/forum), nuskenuoti QR kodą telefono, kuris yra prisijungęs prie forumo, arba 6 skaitmenų kodo iš jungimo puslapio; arba įveskite el. paštą imtuve, o serveris išsiųs patvirtinimo nuorodą naujai forumo paskrai, kurioje įveste slaptažodį, iš kurio nors įrenginio. Kodai yra vienkartiniai, baigiasi po 10 minučių ir turi bandymų ribą. Šie du keliai rodomi imtuve tik po to, kai jie paleidžiami serveryje.",
+     "Prijungdami paskyrą, testerio serveris saugo tik jūsų forumo naudotojo vardą, susijusią su imtuvo identifikatoriumi. Forumas nebaigia identifikatoriaus ir duomenų, siunčiamų iš imtuvo. El. paštą naudojame tik paskyrai ir komandos atsakams.",
+     "Pašalinkite viešą vardą bet kada, iš imtuvo („Nebesirodyti viešai“) arba iš žiniatinklio interfeiso; taip pat atjungiate paskyrą. Išeidama iš programos ištrinamas ir viešas vardas, ir susiejimas; jūsų forumo paskyra lieka jūsų."
+    ]
+   },
+   {
+    "titlu": "Nuotolinė pagalba (pasirinktina)",
+    "paragrafe": [
+     "Atskirtai nuo aukščiau nurodytų duomenų, galite paleisti Nuotoliniu palaikymą, iš Meniu > Nustatymai > Nuotolinis palaikymas (iki 0.6.12, iš testerio meniu) arba iš žiniatinklio interfeiso puslapio /asistenta. Jį paleidžiate tik jūs ir pasirenkate trukmę: 2 valandos (numatyta), 24 valandos, savaitę, mėnesį ar nuolat. Galite keisti trukmę, kol ji veikia, ir ją sustabdyti bet kada, iš imtuvo ar žiniatinklio interfeiso; pasibaigus pasirinktai trukmei ji sustabdoma automatiškai. Jei pasirenkate nuolat, ji lieka įjungta, kol jos išjungsite jūs.",
+     "Kai įjungiamas, rodomis ženklas ekrane. Komanda gali matyti ekranus, nustatymus ir kanalo vaizdą ir gali valdyti imtuvą visais meniu, įskaitant prieigos modulius, gali įdiegti paketus ir perkrauti interfeisą. Prašymai rodomi žurnaluose. Galite juos sustabdyti bet kada.",
+     "Kas mus pasiekia: imtuvo modelis ir versija, šalis, įjungimo laikas ir trukmė, ką pasirinkote skiltyje „Kuo galime tau padėti?“ ir jūsų įrašyta eilutė, jei ją pateikėte, bei atsakymai į žurnalo užklausas. Nesaugome jūsų interneto adreso. Duomenys mūsų serveryje saugomi 30 dienų, po to ištrinami. Imtuvas taip pat siunčia plokštės atspaudą; jei esate užsiregistravęs kaip bandytojas, siunčia registracijos vardą arba viešąjį vardą. Pagalba leidžia pasiekti nustatymus ir failus pagal informaciją, rodomą ją įjungiant."
+    ]
+   },
+   {
+    "titlu": "Kodėl naudojame duomenis",
+    "paragrafe": [
+     "Tik norėdami pagerinti HD Satelit vaizdą jūsų imtuvo modeliui: rasti ir sutvarkyti griūčius, matyti, kiek apkrautas imtuvas, kokie ekranai svarbesni ir kas veikia ar neveikia kiekviename modelyje, bei pritaikyti vaizdą kiekvienam modeliui. Nuskennuoti kanalai eina ir į visų imtuvų duomenų bazę bei į SatBase, kad dažniai būtų atnaujintos visiems, o imtuvo duomenys mums padeda užpildyti svetainėje esančius imtuvų sąrašus. Nemeskime duomenų ir juos nenaudojame reklamai.",
+     "Tema: Jūsų sutikimas. Jis suteikimas į imtuvą arba per web sąsają, pažymint „Perskaičiau privatumo pranešimą ir sutinku siųsti aukščiau pažymėtus duomenis.“ ir paspaudus mygtuką „Sutinku“. Žymės langelis yra vienintelis nepažymėtas gamykliniais nustatymais, ir be jo mygtukas neveikia. Sutikimą galite atšaukti bet kada (žr. žemiau).",
+     "Vienintelis dalykas, atliekamas su duomenimis automatiškai: serveris suskaičiuoja kiekvienam modeliui užsiregistravusius imtuvus, kiekvieną tik vieną kartą (pagal atspaudą), ir skaičius rodomas imtuvo puslapyje svetainėje. Kai alfa būsenos modelis turi bandytoją, kurio imtuvas su programa veikė kelias valandas, modelis svetainėje gali pereiti į beta būseną. Tas skaičius ir data apie jus nieko nepasako."
+    ]
+   },
+   {
+    "titlu": "Kur yra duomenys",
+    "paragrafe": [
+     "Svetainės serveryje stb.hdsatelit.com, nuomotojame iš Hetzner, Vokietijoje (Europos Sąjunga). Jie juos skaitome tik mes, kurie dirbame su vaizdu."
+    ]
+   },
+   {
+    "titlu": "Kiek jų saugome",
+    "lista": [
+     "kritimų ir klaidų žurnalai ir testų rezultatai: 6 mėnesių;",
+     "atmintis, procesorius, temperatūra ir paleidimas, tada ekranai ir naudojamos funkcijos: 12 mėnesių;",
+     "nuškanuotos kanalės ir imtuvo duomenys: tik paskutinį imtuvo paketą, kiek laiko esate užsiregistravęs;",
+     "sutikimą, vardą ir el. paštą, viešą vardą ir paskyros susiejimą: iki išeinate iš programos arba iki praeis 12 mėnesių be jokių pranešimų iš imtuvo;",
+     "imtuvo atspaudas: kol esate užsiregistravęs; išėjus iš programos serveris dar 12 mėnesių saugo tik jo santrauką, be identifikatoriaus ir be kitų duomenų, kad nauja to paties imtuvo registracija nebūtų paskelbta kaip naujas imtuvas;",
+     "žinutės, atsakymai ir pridėti žurnalai: visada iki išeinate iš programos arba iki praeis 12 mėnesių be jokių pranešimų iš imtuvo; pridėtos kopijos: 6 mėnesių;",
+     "bazės sauginės kopijos, kuriamos kasdien, saugo ir ištrintus duomenis per daugiausiai 14 dienų."
+    ],
+    "paragrafe_dupa": [
+     "Anonimusias atsitiktinai sukurtą identifikatoriumi lieka imtuve nerežtingam laikui, taip pat po duomenų ištrinimo. Vardas, el. paštas, viešas vardas, paskyros susiejimas, profilio raktas ir asmeniniai paketai ištrinami; išsaugotas identifikatorius nesaugo profilio arba registracijos serveryje.",
+     "„Be jokių pranešimų“ reiškia be jokių paketų, sutikimo ar žinutės iš imtuvo. Serveris pats kiekvieną dieną ištrina išsivertėjus terminą. Išlieka tik kiekvieno modelio bandytojų skaičius ir data, kada modelis buvo patvirtintas: tai ne kas nors duomenys."
+    ]
+   },
+   {
+    "titlu": "Kaip atsisakyti ir kaip užklausyti ištrynimo",
+    "pasi": [
+     "Pasirinkite duomenų tipą testerio meniu, „Duomenys, kuriuos siunčiu“, imtuve arba web sąsijoje: šie duomenys nebesiunčiami, o serveris jas atmeta.",
+     "Nuimkite žymę nuo „Siųsti automatiškai kiekvieną dieną“: niekas nebeišeina savaime, tik tai, ką siunčiate jūs. Jei nuimsite žymes ir nuo visų tipų, duomenys išvis nebeišeis. Tai, ką jau išsiuntėte, lieka saugoma iki aukščiau nurodytų terminų.",
+     "Pasirinkę „Pristabdyti (registracija išsaugoma)“, siuntimas sustabdoma ir jūs baigiate būti aktyvių beetestatorių skaičiumi. Identifikatorius, profilis, vardas, el. paštas, susijęs sąskaita ir pasirinkimai lieka; kartu iš naujo pradėjęs, tęsiate tą patį sutikimą. Pauzė nėra duomenų ištrynimas.",
+     "Pasirinkus „Išeiti iš programos ir ištrinti duomenis“ imtuve arba žiniatinklio sąsajoje, serveris ištrina viską, kas susiję su jūsų identifikatoriumi (atspaudą, paketus, kanalus, imtuvo duomenis, bandymų rezultatus, žinutes, vardą ir el. paštą, viešąjį vardą ir paskyros susiejimą). Imtuvas ištrina asmens duomenis, profilio raktą ir asmeninius paketus, tačiau anoniminį identifikatorių saugo neribotą laiką. Be interneto ištrynimo užklausa lieka išsaugota ir išsiunčiama pirmoji, kai tik atkuriamas ryšys. Pakartotinė registracija naudoja tą patį identifikatorių su nauju sutikimu ir be ištrinto profilio.",
+     "Be imtuvo (jadavote kitam, jį perskaičiusite arba jis neveikia): rašykite contact@hdsatelit.com su identifikatorium, ir mes ištrinsime duomenis."
+    ],
+    "paragrafe_dupa": [
+     "Sutikimo atšaukimas nepasikeičia tai, kas buvo padaryta su duomenimis iki to momento."
+    ]
+   },
+   {
+    "titlu": "Jūsų teisės",
+    "paragrafe": [
+     "Jūs turite teisę sužinoti, kokius duomenis turime apie jūsų identifikatorių, gauti jų kopiją, ištaisyti vardą, el. paštą ir viešąjį vardą, prašyti duomenų ištrynimo ir atsiimti sutikimą bet kada. Atšaujimas neįveikia tai, kas buvo padaryta su duomenimis iki to. Rašykite mums contact@hdsatelit.com, nurodydami identifikatorių, ir atsėsime ne vėliau nei per mėnesį. Paskutįsiuntą paketą galite matyti bet kada tiesiai imtuve, „Ką siunčiu dabar“.",
+     "Jei manote, kad netinkamai elgiamės su jūsų duomenimis, galite pateikti skundą duomenų apsaugos institucijai: Rumunijoje Nacionalinei asmens duomenų tvarkymo priežiūros institucijai (ANSPDCP, dataprotection.ro) arba savo šalies institucijai."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Kai keičiama įvertinimas",
+    "paragrafe": [
+     "5 versija, 2026 m. lapkričio 29 d., ištaiso visapusišės pagalbos, su užmaskuotomis slaptažodžiais žurnalo ir paleidimo techninės ataskaitos aprašymą. 4 versija nurodė vietinį identifikatorių išsaugojimą; 3 versija pridėjo prieigos modulius ir pauzę. Pastabos keitimas vėl reikalauja sutikimo su pažymėtais duomenimis. Kol nesutinkate, bandytojų programa sustabdo siuntimą, išskyrus ištrynimo užklausą.",
+     "Testerio meniuje matote sutikimo datą ir priimtos pastabos versiją."
+    ]
+   }
+  ],
+  "noutati": [
+   "Pastaba apibrėžia visumą palaikymą, žurnalus su slėptais slaptažodžiais ir automatį techninį paleidimo ataskaitą. Palaikymas paleidžiamas tik jūsų prašymu ir gali būti sustabdytas bet kada."
+  ]
+ }
+}

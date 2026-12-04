@@ -34,6 +34,17 @@
 #   La intoarcere setarea se pune inapoi pe HDSatelit (salvata la pornirea sesiunii) si motivul se tine in RAM (REFUZ):
 #   televizorul il spune o data dupa pornire (mesaj), ecranul Skin Selection si pagina /skin il arata cat e acolo. O
 #   alegere noua il sterge (si a aceluiasi skin: omul vrea sa incerce din nou).
+#   TEH0212B (TODO 15.11 nr 98, 02.12.2026; hotararea coordonatorului 10:10, dupa Eduard 06:29: o tema care merge pe alte
+#   imagini nu se refuza, se repara imaginea):
+#   - oprirea facuta de paznic (interfata nu mai raspundea) nu se pune pe seama temei (FARA_VINA_TEMEI): interfata se
+#     reporneste cu aceeasi tema; pornirea oprita inainte de sfarsitul probei se numara totusi ca orice pornire
+#     neterminata (MAX_INCERCARI), ca o tema care ingheata la fiecare pornire sa nu tina receptorul intr-o bucla;
+#   - un refuz tine numai cat fisierul temei e acelasi (amprenta in REFUZ si in jurnalul activarii): tema care si-a primit
+#     fisierul dupa refuz, actualizata sau cu FHD pus in setarile ei porneste singura la pornirea urmatoare;
+#   - fisierul care lipseste la pornire (14 refuzuri "lipsa" in jurnalele 25.11-02.12: Obsidian-FHD, Fury-FHD, Dreamy,
+#     Aglare-FHD-PLI, Luka-FHD-PLI, MeTrO, teme puse de panouri, fara pachet) nu mai ia alegerea omului
+#     (pastreazaAlegerea) si se spune o singura data, cu ce se vede pe disc in detaliu (diagnosticLipsa);
+#   - o tema pusa pe alt disc, cu dosarul ei de aici legatura simbolica, se poate alege (caleSkin).
 #
 # TEMELE EXTERNE (Components/HdsTemaExterna.py, incarcat numai pentru ele): la alegere verificarea intreaga (tot XML-ul si
 # includerile, rezolutia, fonturile, componentele) si jurnalul activarii pe disc, inainte de schimbarea setarii; la pornire
@@ -312,15 +323,13 @@ def lista(root=None):
 
 
 def numeDinValoare(valoare):
-	"""Dosarul skinului dintr-o valoare a lui config.skin.primary_skin ("HDSatelit/skin.xml" -> "HDSatelit"), sau
-	None cand valoarea nu e de forma <dosar>/skin.xml."""
-	valoare = valoare or ""
-	if not valoare.endswith("/skin.xml"):
+	"""Dosarul temei, inclusiv cand extensia ei a generat un alt fisier XML."""
+	if not isinstance(valoare, str) or "\\" in valoare or "\0" in valoare or ":" in valoare:
 		return None
-	nume = valoare[:-len("/skin.xml")]
-	if not nume or "/" in nume or "\\" in nume:
+	parti = valoare.split("/")
+	if len(parti) != 2 or not parti[-1].endswith(".xml") or any(not p or p.startswith(".") for p in parti):
 		return None
-	return nume
+	return parti[0]
 
 
 def esteImaginii(valoare):
@@ -329,12 +338,8 @@ def esteImaginii(valoare):
 
 
 def curent(config=None):
-	"""Dosarul skinului ales ("HDSatelit"), sau None cand alegerea nu are "/skin.xml" (skinul implicit)."""
-	valoare = _config(config).skin.primary_skin.value
-	i = valoare.find("/skin.xml")
-	if i == -1:
-		return None
-	return valoare[:i]
+	"""Dosarul temei alese, acelasi pentru fisierul de baza si varianta generata."""
+	return numeDinValoare(_config(config).skin.primary_skin.value)
 
 
 def fisier(nume):
@@ -351,11 +356,10 @@ def caleSkin(root, nume):
 		return None
 	if "/" in nume or "\\" in nume or nume in (".", "..") or nume.startswith("skin_default") or nume.startswith("."):
 		return None
-	dosar = os.path.join(root, nume)
-	baza = os.path.realpath(root)
-	if os.path.commonpath([baza, os.path.realpath(dosar)]) != baza:
-		return None
-	cale = os.path.join(dosar, "skin.xml")
+	# TEH0212B: numele e deja un singur dosar chiar sub radacina (fara bare si ..). O tema pusa pe alt disc, cu dosarul
+	# ei de aici legatura simbolica spre acel disc (cum o lasa panourile care muta temele de pe memoria interna), se
+	# alege ca pe orice alta tema: lista() o arata, iar Aspectul ecranelor si /skin o pot alege.
+	cale = os.path.join(root, nume, "skin.xml")
 	return cale if os.path.isfile(cale) else None
 
 
@@ -386,7 +390,15 @@ def verificaSkin(cale):
 	<output><resolution> (citire de la inceput, oprita la primul <screen>)."""
 	rez = {"bun": False, "motiv": "", "detaliu": "", "latime": 0, "inaltime": 0}
 	if not cale or not os.path.isfile(cale):
+		# JRZ0112C 5a5870de (Fury-FHD, 0.8.0): raportul spunea numai "refuzata: lipsa"; detaliul spune ce fisier si daca
+		# dosarul temei mai e (tema scoasa sau pe un disc nemontat, fata de un pachet de tema incomplet). Ecranul nu se schimba.
 		rez["motiv"] = MOTIV_LIPSA
+		if not cale:
+			rez["detaliu"] = "calea temei goala"
+		else:
+			dosar = os.path.dirname(cale)
+			rez["detaliu"] = "%s; %s" % (cale[-160:], "dosarul temei exista" if dosar and os.path.isdir(dosar)
+				else "dosarul temei lipseste")
 		return rez
 	import xml.etree.ElementTree as ET
 	try:
@@ -449,9 +461,11 @@ def textMotiv(motiv, detaliu="", traducere=None):
 
 
 def pastreazaAlegerea(r):
-	"""True cand tema aleasa ramane aleasa dupa refuz: numai la rezolutia pe care placa n-o primeste. Tema nu e stricata;
-	cand omul pune FHD in setarile ei, fisierul se schimba si tema porneste singura (skinDePornit, laPornire)."""
-	return bool(r) and r.get("motiv") == MOTIV_REZOLUTIE_PLACA
+	"""True cand tema aleasa ramane aleasa dupa refuz: la rezolutia pe care placa n-o primeste (tema nu e stricata; cand omul
+	pune FHD in setarile ei, fisierul se schimba si tema porneste singura: skinDePornit, laPornire) si la fisierul care lipseste
+	la pornire (TEH0212B: tema pusa de un panou dupa alegere, sau pe un disc care nu era inca gata; ca in celelalte imagini,
+	alegerea ramane si tema porneste singura la prima pornire a interfetei cu fisierul la locul lui)."""
+	return bool(r) and r.get("motiv") in (MOTIV_REZOLUTIE_PLACA, MOTIV_LIPSA)
 
 
 def avertismentRezolutie(nume, v, traducere=None):
@@ -552,14 +566,24 @@ def _sterge(cale):
 		pass
 
 
+# Cuvintele din /tmp/hds-enigma2.caderi (al treilea, tools/enigma2.sh.in) care nu se pun pe seama temei: o oprire ceruta
+# si oprirea facuta de paznic (hds-watchdog) cand interfata nu mai raspunde. TEH0212B (TODO 15.11 nr 98, hotararea
+# coordonatorului 02.12 10:10, dupa Eduard 06:29): paznicul nu mai ia tema omului; interfata se reporneste, iar tema ramane
+# aleasa si se incarca din nou. Cauza blocajului se cauta si se repara in imagine (stivele paznicului spun ce tinea firul).
+# Pornirea oprita de paznic inainte de sfarsitul probei se numara totusi ca orice pornire neterminata (HdsTemaExterna.
+# laPornire, MAX_INCERCARI, ca la o repornire din buton): numai o tema care nu ajunge la PROBA_S secunde de mers de
+# MAX_INCERCARI ori la rand se retrage, altfel receptorul ar ramane intr-o bucla fara sfarsit (recenzia TEH0212B).
+FARA_VINA_TEMEI = ("oprire", "paznic")
+
+
 def _caderiDupa(pornit, caderi=None):
 	"""True cand /tmp/hds-enigma2.caderi are o oprire neasteptata scrisa la sau dupa `pornit` (secunde de uptime). O oprire
-	ceruta (al treilea cuvant: oprire, tools/enigma2.sh.in) nu e vina skinului."""
+	ceruta si oprirea paznicului (FARA_VINA_TEMEI) nu sunt vina skinului."""
 	try:
 		with open(caderi or CADERI, encoding="utf-8", errors="replace") as f:
 			for rand in f:
 				p = rand.split()
-				if p and p[0].isdigit() and int(p[0]) >= pornit and p[2:3] != ["oprire"]:
+				if p and p[0].isdigit() and int(p[0]) >= pornit and (p[2:3] or [""])[0] not in FARA_VINA_TEMEI:
 					return True
 	except (IOError, OSError):
 		pass
@@ -590,26 +614,57 @@ def stergeRefuz(cale=None, activare=None):
 
 
 def _amprenta(cale):
+	"""Amprenta fisierului temei (sha256, ca HdsTemaExterna.amprentaFisier); "" cand fisierul nu se poate citi (lipseste)."""
 	try:
 		T = _temaExterna()
-		return T.amprentaFisier(cale) if T is not None else ""
+		if T is not None:
+			return T.amprentaFisier(cale)
+		import hashlib
+		h = hashlib.sha256()
+		with open(cale, "rb") as f:
+			for b in iter(lambda: f.read(65536), b""):
+				h.update(b)
+		return h.hexdigest()
 	except Exception:
 		return ""
 
 
-def refuza(valoare, motiv, detaliu="", cale=None):
-	"""Tine minte in RAM de ce skinul ales nu a pornit (pentru mesajul de pe televizor si pentru pagina)."""
+def _refuzVechi(r, cale_skin):
+	"""True cand refuzul din RAM e inca valabil. TEH0212B: refuzul unei teme care ramane aleasa (pastreazaAlegerea: fisierul
+	lipsa, rezolutia placii) tine numai cat fisierul temei e acelasi ca la refuz; tema care si-a primit fisierul dupa refuz
+	(lipsa la pornire, pusa apoi de panou sau de un disc gata mai tarziu) sau cu FHD pus in setarile ei porneste la pornirea
+	urmatoare a interfetei, fara nicio realegere. Celelalte refuzuri (si cele fara amprenta, scrise de o imagine mai veche)
+	raman ca inainte: skin.py pune atunci alegerea inapoi pe HD Satelit, iar o tema care a cazut nu se reincarca singura."""
+	if "amprenta" not in r or not pastreazaAlegerea(r):
+		return True
+	return _amprenta(cale_skin) == r["amprenta"]
+
+
+def refuza(valoare, motiv, detaliu="", cale=None, root=None):
+	"""Tine minte in RAM de ce skinul ales nu a pornit (pentru mesajul de pe televizor si pentru pagina), cu amprenta
+	fisierului de acum ("" cand lipseste). Fisierul care lipseste (alegerea ramane, pastreazaAlegerea) se spune omului si
+	echipei o singura data pentru alegerea aceea, si dupa repornirea receptorului (HdsTemaExterna.marcheazaLipsa, in jurnalul
+	activarii, fara sa-l rescrie: tema care revine porneste ca inainte, cu incercarile si anunturile ei)."""
+	try:
+		amprenta = _amprenta(os.path.join(root or radacina(), valoare))
+	except Exception:
+		# fara radacina (probele de pe PC fara enigma): fara amprenta, refuzul ramane ca inainte (_refuzVechi)
+		amprenta = None
 	r = {"skin": valoare, "motiv": motiv, "detaliu": detaliu, "aratat": False}
-	if motiv == MOTIV_REZOLUTIE_PLACA:
-		try:
-			r["amprenta"] = _amprenta(os.path.join(radacina(), valoare))
-		except Exception:
-			r["amprenta"] = ""
-	_scrieJson(cale or REFUZ, r)
+	if amprenta is not None:
+		r["amprenta"] = amprenta
 	T = _temaExterna()
-	if T is not None:
-		T.marcheazaRefuz(valoare, motiv, detaliu)
-	_jurnal("skinul %s nu porneste (%s %s), ramane %s" % (valoare, motiv, detaliu, SKIN_IMAGINE))
+	if motiv == MOTIV_LIPSA:
+		vechi = citesteRefuz(cale)
+		if vechi and vechi.get("skin") == valoare and vechi.get("motiv") == motiv and vechi.get("aratat"):
+			r["aratat"] = True
+		if T is not None and T.marcheazaLipsa(valoare):
+			r["aratat"] = True
+	elif T is not None:
+		T.marcheazaRefuz(valoare, motiv, detaliu, amprenta=r.get("amprenta"))
+	_scrieJson(cale or REFUZ, r)
+	_jurnal("skinul %s nu porneste (%s %s), ramane %s%s" % (valoare, motiv, detaliu, SKIN_IMAGINE,
+		" (spus deja)" if r["aratat"] else ""))
 	return r
 
 
@@ -619,6 +674,45 @@ def _cauzaCaderii(pornit=None):
 	try:
 		T = _temaExterna()
 		return T.cauzaCaderii(pornit) if T is not None else ""
+	except Exception:
+		return ""
+
+
+# TEH0212B: tema care lipseste la pornire. Nu se asteapta nimic (a doua parere, regula 1f: alegerea ramane si tema revine
+# singura cand fisierul e la locul lui); detaliul refuzului spune ce se vede pe disc, ca raportul urmator sa arate cauza
+# (de pilda o legatura fara tinta spre un stick inca nemontat la pornirea rece).
+def _legaturaFaraTinta(cale):
+	"""Legatura simbolica fara tinta de pe drumul temei (dosarul temei sau skin.xml), sau None."""
+	for c in (os.path.dirname(cale), cale):
+		if os.path.islink(c) and not os.path.exists(c):
+			return c
+	return None
+
+
+def diagnosticLipsa(root, valoare):
+	"""Ce se vede pe disc cand skin.xml al temei lipseste (detaliul refuzului, deci si raportul catre echipa): dosarul lipseste
+	(si dosarul cu acelasi nume scris altfel, daca e), legatura fara tinta, dosarul fara skin.xml (cateva nume din el).
+	Numai nume de fisiere ale temei, scurt. Nu arunca."""
+	try:
+		nume = numeDinValoare(valoare) or str(valoare).split("/")[0]
+		dosar = os.path.join(root, nume)
+		cale = os.path.join(root, valoare)
+		legatura = _legaturaFaraTinta(cale)
+		if legatura is not None:
+			return ("%s e legatura spre %s, care lipseste" % (os.path.relpath(legatura, root),
+				os.readlink(legatura)))[:200]
+		if not os.path.isdir(dosar):
+			try:
+				altele = [n for n in os.listdir(root) if n.lower() == nume.lower() and n != nume]
+			except OSError:
+				altele = []
+			return ("dosarul %s nu exista%s" % (nume, "; exista %s" % altele[0] if altele else ""))[:200]
+		try:
+			continut = sorted(os.listdir(dosar))
+		except OSError as eroare:
+			return ("dosarul %s nu se poate citi: %s" % (nume, eroare))[:200]
+		return ("dosarul %s exista fara %s (%d nume: %s)" % (nume, os.path.basename(cale), len(continut),
+			", ".join(continut[:6])))[:200]
 	except Exception:
 		return ""
 
@@ -633,34 +727,40 @@ def skinDePornit(valoare, mediu=None, root="/usr/share/enigma2", proba=None, ref
 		return None, None
 	if mediu.get("HDS_MOD_SIGUR") == "1":
 		return None, None
+	cale = os.path.join(root, valoare)
 	r = citesteRefuz(refuz)
 	if r and r.get("skin") == valoare:
-		if not (pastreazaAlegerea(r) and r.get("amprenta") and _amprenta(os.path.join(root, valoare)) != r["amprenta"]):
+		if _refuzVechi(r, cale):
 			return None, r
-		# refuzul rezolutiei, dar tema si-a schimbat fisierul (FHD in setarile ei): o noua incercare
+		# TEH0212B: fisierul temei s-a schimbat de la refuz (a aparut, s-a actualizat, FHD in setarile ei): o noua incercare
 		_sterge(refuz or REFUZ)
 	semn = _citesteJson(proba)
-	if semn and semn.get("skin") == valoare and _caderiDupa(int(semn.get("pornit") or 0), caderi):
+	pornit_proba = int(semn.get("pornit") or 0) if semn and semn.get("skin") == valoare else None
+	if pornit_proba is not None and _caderiDupa(pornit_proba, caderi):
 		_sterge(proba)
-		return None, refuza(valoare, MOTIV_CADERE, _cauzaCaderii(int(semn.get("pornit") or 0)), refuz)
-	cale = os.path.join(root, valoare)
+		return None, refuza(valoare, MOTIV_CADERE, _cauzaCaderii(pornit_proba), refuz, root)
 	v = verificaSkin(cale)
 	if not v["bun"]:
 		_sterge(proba)
-		return None, refuza(valoare, v["motiv"], v["detaliu"], refuz)
+		detaliu = v["detaliu"]
+		if v["motiv"] == MOTIV_LIPSA:
+			# UNI0212B: verificaSkin da deja detaliul JRZ0112C (calea, dosarul temei exista/lipseste), deci diagnosticul
+			# TEH0212B (dosarul scris altfel, legatura fara tinta, dosarul fara skin.xml) nu mai ajungea in refuz; amandoua.
+			detaliu = "; ".join(x for x in (diagnosticLipsa(root, valoare), detaliu) if x)
+		return None, refuza(valoare, v["motiv"], detaliu, refuz, root)
 	acum = _uptime(uptime) if uptime is None or isinstance(uptime, str) else int(uptime)
 	T = _temaExterna()
 	if T is not None:
 		if T.caderiRecente(acum, caderi or CADERI) >= PRAG_CADERI:
 			_sterge(proba)
-			return None, refuza(valoare, MOTIV_CADERE, _cauzaCaderii(), refuz)
+			return None, refuza(valoare, MOTIV_CADERE, _cauzaCaderii(), refuz, root)
 		motiv = T.laPornire(valoare, cale)
 		if motiv:
 			_sterge(proba)
-			return None, refuza(valoare, motiv[0], motiv[1], refuz)
+			return None, refuza(valoare, motiv[0], motiv[1], refuz, root)
 	if not _scrieJson(proba, {"skin": valoare, "pornit": acum}) and T is not None:
 		# fara semnul probei, o oprire la pornire n-ar mai retrage tema: nu se activeaza
-		return None, refuza(valoare, MOTIV_SCRIERE, "", refuz)
+		return None, refuza(valoare, MOTIV_SCRIERE, "", refuz, root)
 	return valoare, None
 
 
@@ -679,9 +779,29 @@ def pornireReusita(proba=None):
 		T.probaReusita()
 
 
-def iesireCeruta():
-	"""mytest.py, cand interfata se opreste la cerere: pornirea asta nu se numara impotriva temei externe."""
+# semnul scris de hds-watchdog inainte de SIGTERM (pid=, parinte=, uptime=, motiv=), acelasi ca HDS_PAZNIC_OPRIRE din
+# tools/enigma2.sh.in
+PAZNIC_OPRIRE = os.environ.get("HDS_PAZNIC_OPRIRE") or RAM + "/hds-paznic.oprire"
+
+
+def _opritDePaznic(cale=None, pid=None):
+	"""True cand iesirea de acum e ceruta de paznic (semnul lui poarta pid-ul acestui proces)."""
+	try:
+		with open(cale or PAZNIC_OPRIRE, encoding="utf-8", errors="replace") as f:
+			randuri = f.read(4096).split()
+	except (IOError, OSError):
+		return False
+	return ("pid=%d" % (os.getpid() if pid is None else pid)) in randuri
+
+
+def iesireCeruta(paznic=None):
+	"""mytest.py, cand interfata se opreste la cerere: pornirea asta nu se numara impotriva temei externe. TEH0212B: nu si
+	cand iesirea e SIGTERM-ul paznicului (bucla principala s-a intors dupa un blocaj): pornirea aceea ramane numarata, ca un
+	blocaj repetat in proba sa nu tina receptorul intr-o bucla (paznic: semnul opririi, pentru probe)."""
 	if skinPornit() != SKIN_IMAGINE:
+		if _opritDePaznic(paznic):
+			_jurnal("iesirea e ceruta de paznic: pornirea ramane numarata pentru tema")
+			return
 		T = _temaExterna()
 		if T is not None:
 			T.iesireCeruta()

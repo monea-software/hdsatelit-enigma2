@@ -334,7 +334,7 @@ def rute(baza, resource):
 	class Surse(baza):
 		def render_GET(self, request):
 			try:
-				return self._raspunde(request, {"result": True, "surse": _V().publicSurse()})
+				return self._raspunde(request, {"result": True, "surse": _V().publicSurse(), "postere_mari": _V().activ("postere_mari")})
 			except Exception as e:
 				print("[HdsWebControl] filme si seriale: %s" % type(e).__name__)
 				return self._eroare(request, _eroare(), 503)
@@ -435,6 +435,8 @@ body{background:#0b1020} main{max-width:1600px!important;width:auto}
 .poster .img{position:relative;width:140px;height:210px;background:#1a2340;border:3px solid transparent;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:13px;padding:4px;box-sizing:border-box}
 .poster .n{width:100%;max-height:100%;overflow:hidden}
 .poster.lat{flex-basis:260px;max-width:260px}.poster.lat .img{width:260px;height:146px}
+.vod-postere-mari .poster:not(.lat){flex-basis:clamp(180px,calc((100vw - 160px) / 6),300px);max-width:300px}
+.vod-postere-mari .poster:not(.lat) .img{width:100%;height:auto;aspect-ratio:2/3}
 .poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .poster:hover .img,.poster:focus .img{border-color:#374ea1}
 .poster .t{font-size:13px;margin-top:4px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -468,7 +470,7 @@ main>h1,#info,.vrand h3,.poster .t,#pagina .dreapta{text-shadow:0 1px 3px #0b102
 </main><script>
 "use strict";
 var CFG=__CONFIG__, T=__TEXTE__;
-var S={sid:"",tip:"filme",randuri:[],cat:[],catPus:0,detalii:{},cereri:0};
+var S={sid:"",tip:"filme",randuri:[],cat:[],catPus:0,detalii:{},cereri:0,mari:false};
 function $(id){return document.getElementById(id)}
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function cale(c){if(CFG.jeton)c+=(c.indexOf("?")<0?"?":"&")+"token="+encodeURIComponent(CFG.jeton);return c}
@@ -512,7 +514,7 @@ var marimePoster=typeof ResizeObserver!=="undefined"?new ResizeObserver(function
 function poster(t,lat){
  var b=el("button","poster"+(lat?" lat":""));b.type="button";
  var box=el("div","img"),n=el("div","n");n.appendChild(el("span","",t.nume));box.appendChild(n);
- b.appendChild(box);imagine(box,t.poza,lat?320:162,lat?180:243,lat?"lat":"poster");
+ b.appendChild(box);imagine(box,t.poza,lat?320:S.mari?320:162,lat?180:S.mari?480:243,lat?"lat":"poster");
  if(t.progres>0){var p=el("div","progres"),i=el("i",t.progres>=1?"plin":"");i.style.width=Math.round(t.progres*100)+"%";p.appendChild(i);box.appendChild(p)}
  var titre=el("div","t");titre.appendChild(el("span","",t.sub||t.nume));b.appendChild(titre);
  function ales(){deruleazaPoster(b);arata(t);if(marimePoster){marimePoster.disconnect();marimePoster.observe(b)}}
@@ -621,13 +623,14 @@ function grupa(g,sid){
  var srv=(g==="emby"||g==="jellyfin");$("sScoate").classList.toggle("ascuns",!srv||!lista.length);
  $("server").classList.toggle("ascuns",!srv||lista.length>0);
  $("baraFilme").classList.toggle("ascuns",!lista.length);$("acasa").classList.toggle("ascuns",!lista.length);$("detalii").classList.add("ascuns");
- if(!lista.length){S.sid="";$("randuri").innerHTML="";if(srv)cautaServer();else mesaj(T.faraSursa);return}
+ if(!lista.length){S.sid="";$("randuri").innerHTML="";if(srv)cautaServer();else {mesaj(T.faraSursa);if(g==="iptv"){var a=el("a","buton",T.grupe.iptv);a.href="/iptv#adaugaCont";$("randuri").appendChild(a)}}return}
  var ales=lista.filter(function(s){return s.id===sid})[0]||lista[0];
  S.sid=ales.id;c.value=ales.id;S.detalii={};porneste()
 }
 function incarcaSurse(alege){
  return cerere("/api/vod-sources").then(function(d){
   if(!d.result){mesaj(d.message||T.neasteptat);return}
+  S.mari=!!d.postere_mari;document.body.classList.toggle("vod-postere-mari",S.mari);
   G.surse=d.surse;var gr=$("grupe");gr.innerHTML="";
   Object.keys(T.grupe).forEach(function(g){var b=buton(T.grupe[g],"fila",function(){grupa(g)});b.dataset.g=g;b.setAttribute("role","tab");gr.appendChild(b)});
   var cerut=alege?"":(new URLSearchParams(location.search).get("sursa")||""),dinAdresa=G.surse.filter(function(s){return s.id===cerut})[0];

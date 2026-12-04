@@ -58,6 +58,7 @@ class CamInfo(Screen):
 		<widget name="text" position="40,30" size="880,480" font="Regular;22" />
 		<widget source="key_red" render="Label" position="40,540" size="200,35" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#9f1313" transparent="0" />
 		<widget source="key_green" render="Label" position="260,540" size="200,35" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#1f771f" transparent="0" />
+		<widget source="key_yellow" render="Label" position="480,540" size="440,35" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#a08000" transparent="0" />
 	</screen>
 	"""
 
@@ -77,6 +78,7 @@ class CamInfo(Screen):
 		self["text"] = ScrollLabel("")
 		self["key_red"] = StaticText(_("Închide"))
 		self["key_green"] = StaticText(_("Actualizează"))
+		self["key_yellow"] = StaticText(_("Repornește"))
 
 		self["actions"] = ActionMap(["WizardActions", "ColorActions"],
 		{
@@ -84,7 +86,7 @@ class CamInfo(Screen):
 			"back": self.close,
 			"red": self.close,
 			"green": self.refresh,
-			"yellow": self.nimic,
+			"yellow": self.repornesteModulul,
 			"blue": self.nimic,
 			"up": self.paginaSus,
 			"down": self.paginaJos,
@@ -106,6 +108,10 @@ class CamInfo(Screen):
 
 	def nimic(self):
 		pass
+
+	def repornesteModulul(self):
+		from Components.HdsRepornireModul import deschide
+		deschide(self)
 
 	def paginaSus(self):
 		self.pagina = max(0, self.pagina - 1)

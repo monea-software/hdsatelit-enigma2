@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "is": {
+  "titlu": "Persónuverndartilkynning fyrir betaprófara",
+  "versiune_text": "Útgáfa 5, 29. nóvember 2026",
+  "rezumat": "Hvaða gögn móttakarinn þinn sendir þegar þú ert betaprófari HD Satelit-myndarinnar, hver tekur við þeim, hvers vegna, hversu lengi við geymum þau og hvernig þú hættir hvenær sem er.",
+  "sectiuni": [
+   {
+    "titlu": "Í stuttu máli",
+    "paragrafe": [
+     "Móttakarinn fær handahófskennt auðkenni. Nafn og netfang eru valfrjáls. Við notum gögnin til að bæta myndina á þinni gerð. Atburðaskrár geta innihaldið tæknileg gögn sem lýst er hér að neðan; lykilorð eru falin.",
+     "Móttakarinn sendir einnig fingrafar reiknað út frá borði sínu, svo hann sé aðeins talinn einu sinni þótt hann sé uppsettur í fleiri rifum eða enduruppsettur. Úr fingrafarinu er ekki hægt að fá MAC-vistfangið eða raðnúmerið, og þau fara ekki af móttakaranum.",
+     "Gögn prófaraáætlunarinnar fara út eftir samþykki, aðeins fyrir þær tegundir sem hakað er við. Aðskilið getur misheppnuð ræsing sent sjálfkrafa tæknilegu skýrsluna sem lýst er hér að neðan. Aðstoðin ræsist aðeins þegar þú biður um hana.",
+     "Ef þú skilur „Senda sjálfkrafa á hverjum degi“ eftir hakað, sendir móttakarinn sjálfur, einu sinni á dag, um nóttina, aðeins þær tegundir sem þú hefur hakað við. Þú getur tekið hakið af hvenær sem er.",
+     "Aðskilið frá skráningu sem prófari getur móttakarinn við misheppnaða ræsingu sent sjálfkrafa nafnlausa tæknilega skýrslu, án persónuupplýsinga, til að laga ræsinguna. Ef þú skrifar á spjallborð móttakarans birtist skilaboðið opinberlega með nafninu sem þú valdir eða með sjálfvirku nafni."
+    ]
+   },
+   {
+    "titlu": "Hver tekur við gögnunum",
+    "paragrafe": [
+     "Eduard Monea, einstaklingur, sem býr til HD Satelit-myndina, tekur við gögnunum. Monea Software og HD Satelit eru vörumerkin sem hann vinnur undir; þau eru ekki fyrirtæki.",
+     "Fyrir allar spurningar um gögnin þín skrifarðu okkur á contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Skrifaðu okkur á contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Án greiðslu eða annarra umbuna",
+    "paragrafe": [
+     "Þátttaka sem betaprófari er sjálfboðavinna og er ekki launað með peningum eða öðrum hætti. Ávinningur þinn er sífellt betri hugbúnaður á þínum eigin móttakara, gerður eins og þú vilt hafa hann. HD Satelit er þróað af einstaklingi, með mjög takmörkuðum úrræðum, sem notuð eru í prófunarmóttakara og þróunarverkfæri, sem eru dýr. Ef við fáum styrki frá framleiðendum, nýja móttakara eða verðlaun, bjóðum við betaprófurum þau í gegnum keppnir, eftir því sem fjárhagur leyfir. Þangað til vinnum við í anda opins hugbúnaðarsamfélags: framlag hvers og eins gerir hugbúnaðinn betri fyrir alla."
+    ]
+   },
+   {
+    "titlu": "Hvaða gögn móttakarinn sendir",
+    "paragrafe": [
+     "Við skráningu sýnir móttakarinn þér sex gagnategundir, allar hakaðar frá verksmiðju, hver með sinni stuttu línu, og undir þeim hakið „Senda sjálfkrafa á hverjum degi“ (sjá hér að neðan, um sjálfvirka sendingu). Þú getur tekið hakið af hverri sem er, við skráningu eða síðar, úr prófaravalmyndinni, undir „Gögnin sem ég sendi“, á móttakaranum eða í vefviðmótinu. Aðeins hakaðar tegundir fara út."
+    ],
+    "tabel": [
+     [
+      "Atvikaskrár um hrun og villur",
+      "Það sem gerðist við stöðvun viðmótsins eða hrun skjás; lykilorð eru falin, önnur tæknileg gögn í atburðaskránni geta orðið eftir."
+     ],
+     [
+      "Skannaðar rásir",
+      "Gervihnettirnir, tíðnirnar og nöfn rásanna sem fundust við rásaleit, fyrir gagnagrunn allra móttakara og fyrir SatBase. Án eftirlætis, án kapals og loftnets."
+     ],
+     [
+      "Minni, örgjörvi, hitastig og ræsing",
+      "Hversu mikið álag er á móttakaranum yfir daginn og hversu lengi ræsing tekur."
+     ],
+     [
+      "Skjáir og aðgerðir sem notaðar eru",
+      "Hvaða skjái þú opnar og hversu oft, svo við vitum hvað á að bæta fyrst."
+     ],
+     [
+      "Gögn móttakarans",
+      "Minni, móttakarar, netkort (án MAC-vistfangs), HDMI-úttak, uppsettir reklakóðar og aðgangseiningar til að laga image-ið og móttakaralistann."
+     ],
+     [
+      "Niðurstöður prófana",
+      "Hvað prófanirnar sem þú ræstir úr prófaramatseðlinum fundu: hvað virkar og hvað ekki á þinni gerð."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Hver pakki hefur í upphafi sömu fáu línurnar: handahófskennda auðkennið, fingrafar móttakarans, gerð móttakarans, úrskurð gerðarvarðarins (flís, kortagerð og innra minni námundað að GB, þ.e. gildi gerðarinnar, ekki þíns tiltekna móttakara), útgáfu myndarinnar, tungumál valmynda, rekstrartíma og tímann þegar gögnunum var safnað. Myndin segir til um gerðina, ekki þú: ef gerðarvörðurinn þekkir ekki móttakarann fer gerðin tóm út.",
+     "Við „Ég samþykki“ fer samþykkið út (hakin þín, útgáfa tilkynningarinnar og, ef þú skrifaðir þau, nafn og netfang) og fyrsta sending hakaðra tegunda. Eftir það fer hver tegund út eins og skrifað er um hana hér að neðan."
+    ]
+   },
+   {
+    "titlu": "Atvikaskrár um hrun og villur",
+    "paragrafe": [
+     "Það sem þær innihalda: nýju atburðaskrárnar, skrifaðar þegar viðmótið stöðvaðist eða skjár hrundi. Af því sem kerfið skrifaði fara aðeins síðustu línur viðmótsskrárinnar og útgáfan; af skjá sem hrundi, heiti skjásins og villusporið. Einnig fara hinar villuskrár myndarinnar, sem móttakarinn geymir eftir endurræsingu: uppfærsluskráin (hvað var sett upp og með hvaða árangri) og skrár viðbóta (uppsetning, uppfærsla, eyðing). Auk nýju lína móttakaravarðarins: hvenær viðmótið endurræstist og hvers vegna. Kerfisskráin fer ekki út.",
+     "Atburðaskrár eru sendar teyminu með lykilorðum falin með ***. Þær geta innihaldið rásanöfn, netföng, skráarslóðir og önnur tæknileg gögn sem eru í skránni. Gerðu ekki ráð fyrir að allur textinn sé nafnlaus. Skrifaðu ekki lykilorð eða persónuupplýsingar í skilaboð.",
+     "Hversu oft: aðeins nýju atburðaskrárnar frá síðustu sendingu. Með sjálfvirkri sendingu leitar móttakarinn þeirra 5 mínútum eftir hverja ræsingu viðmótsins (því einnig eftir óvænta stöðvun eða misheppnaða uppfærslu) og einu sinni á dag, um nóttina; annars þegar þú ýtir á „Senda núna“. Mest 3 atburðaskrár fara út á dag. Hversu stórt: úr einni atburðaskrá fara mest síðustu 64 KB af texta; pakki er venjulega 3-20 KB, þjappaður."
+    ]
+   },
+   {
+    "titlu": "Skannaðar rásir",
+    "paragrafe": [
+     "Það sem þau innihalda: aðeins gervihnattarásirnar. Sendarnir (staða gervihnattar, tíðni, táknahraði, skautun, FEC, DVB-S eða DVB-S2 kerfi, mótun, roll-off og pilot) og þjónusturnar á þeim (SID, TSID og ONID númer, tegund þjónustu, heiti og veitandi).",
+     "Ekki fara út: kapal- og jarðrásir (þær myndu sýna veitanda þinn og svæði), uppáhaldslistar, PID-númer og internetstraumar.",
+     "Hversu oft: við skráningu; síðan, með sjálfvirkri sendingu, aðeins eftir leit sem breytti listanum og mest einu sinni í viku; með „Senda núna“, hvenær sem listinn breyttist frá síðustu sendingu. Hversu stórt: venjulega 20-150 KB, þjappað; listi stærri en 512 KB fer ekki út.",
+     "Til hvers þau eru notuð: í gagnagrunn allra móttakara og í SatBase (satbase.hdsatelit.com), svo tíðnir séu uppfærðar fyrir alla."
+    ]
+   },
+   {
+    "titlu": "Minni, örgjörvi, hitastig og ræsing",
+    "paragrafe": [
+     "Það sem þau innihalda: minni (heildar, laust, lægsta og meðaltal dagsins, hæsta minni notað af viðmótinu), örgjörvaálag (meðaltal og toppur dagsins), örgjörvahiti (meðaltal og toppur), hversu lengi ræsing tekur, hversu oft viðmótið endurræstist þann dag og hversu lengi móttakarinn var kveiktur. Móttakarinn mælir þau á 10 mínútna fresti, aðeins þegar þú ert skráður.",
+     "Hversu oft: einu sinni á dag, með sjálfvirkri sendingu, eða þegar þú ýtir á „Senda núna“; það sem safnaðist frá síðustu sendingu fer út. Hversu stórt: undir 1 KB."
+    ]
+   },
+   {
+    "titlu": "Skjáir og aðgerðir sem notaðar eru",
+    "paragrafe": [
+     "Það sem þau innihalda: hversu oft hver skjár móttakarans var opnaður, eftir heiti hans í forritinu (til dæmis ChannelSelection, rásalistinn; mest 150 skjáir), hversu margar rásabreytingar og hversu margar upptökur hófust. Móttakarinn telur þau aðeins á meðan þú ert skráður. Ekki fer út hvaða rásir þú horfðir á, hvað þú tókst upp eða skráarheiti.",
+     "Hversu oft: einu sinni á dag, með sjálfvirkri sendingu, eða þegar þú ýtir á „Senda núna“; talningin frá síðustu sendingu fer út. Hversu stórt: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Gögn móttakarans",
+    "paragrafe": [
+     "Það sem þau innihalda: hvernig móttakarinn þinn er gerður, ekki hvað þú gerir við hann. Kortið (gerð gefin af gerðarverði, flís, kortagerð, kortaheiti frá kerfinu, örgjörvi og fjöldi kjarna), minni (vinnsluminni, innra minni og heiti og stærð disksneiða þess, án innihalds þeirra), móttakarar (staðsetning, tegund, hamir og heiti þeirra), Wi-Fi, Bluetooth og Ethernet netkort (tegund, tenging í móttakaranum, vörukóði, heiti og rekill), HDMI-útgangur (myndhamir, HDR og CEC), framskjár, gerð fjarstýringar, útgáfur rekla, tengd USB-tæki (tegund, vörukóði og heiti) og heiti pakka sem eftir voru óuppsettir til enda eftir uppfærslu.",
+     "Uppsettu aðgangseiningar: fyrir hverja þeirra heiti pakkans og útgáfa hans, straumurinn sem sama útgáfa fæst úr, hvort hún sé valda einingin og hvort hún sé í gangi. Án stillingaskráa þeirra, lykla, netþjóna, kortalesara eða rása sem opnaðar eru með þeim.",
+     "Ekki fara út: MAC-vistfang netkortanna, heiti netsins þíns, IP-tölur, raðnúmer USB-tækja og skráarheiti á þeim.",
+     "Hversu oft: við skráningu, síðan aðeins þegar eitthvað breytist. Móttakarinn man eftir gátlistatölu síðasta senda pakkans og sendir aftur aðeins þegar núverandi gögn gefa aðra tölu.",
+     "Til hvers þau eru notuð: til að laga myndina að hverri gerð og fylla út lista móttakara á vefsíðunni (minni, móttakarar, Wi-Fi). Netþjónninn geymir aðeins síðasta pakka móttakarans þíns."
+    ]
+   },
+   {
+    "titlu": "Niðurstöður prófana",
+    "paragrafe": [
+     "Það sem þær innihalda: það sem móttakaraprófin fundu sem þú ræsir sjálfur úr prófaravalmyndinni, undir „Prófanir móttakarans“, þegar myndin þín hefur þau: hvaða próf keyrðu, hver gengu og hver ekki og hvers vegna, hversu lengi þau stóðu og mæld gildi, ásamt gerð og útgáfu myndarinnar. Netþjónninn geymir aðeins þekkta reiti prófanna og skiptir út öllum texta sem líkist MAC- eða IP-vistfangi fyrir tákn.",
+     "Hversu oft: þegar þú sendir niðurstöðurnar sjálfur af prófunarskjánum og, með sjálfvirkri sendingu, einu sinni á dag, aðeins ef niðurstaða síðustu keyrslu breyttist frá fyrri sendingu. Hversu stórt: mest 128 KB.",
+     "Til hvers þau eru notuð: til að vita hvað virkar og hvað ekki á hverri móttakaragerð."
+    ]
+   },
+   {
+    "titlu": "Sjálfvirk sending",
+    "paragrafe": [
+     "Ef þú skilur „Senda sjálfkrafa á hverjum degi“ eftir hakað, sendir móttakarinn sjálfur, einu sinni á dag, um nóttina, aðeins þær gagnategundir sem þú hefur hakað við, og strax eftir óvænta stöðvun viðmótsins eða misheppnaða uppfærslu. Ekkert fer tvisvar. Þú getur tekið hakið af hvenær sem er; þá fer aðeins það sem þú sendir með „Senda núna“ eða skilaboðin þín. Hakið er sett frá verksmiðju, eins og gagnategundirnar, og þú breytir því í prófaravalmyndinni, undir „Gögnin sem ég sendi“.",
+     "Hvenær: einu sinni á dag, milli 03:00 og 06:00 eftir tíma móttakarans, á handahófskenndri mínútu við hverja ræsingu (svo allir móttakarar komi ekki í einu) og að minnsta kosti 20 klukkustundum eftir fyrri sendingu. Ef móttakarinn var slökktur um nóttina og meira en 26 klukkustundir eru liðnar, sendir hann við næstu ræsingu, eftir 5-35 mínútur. Nýjar atburðaskrár leitar hann einnig að 5 mínútum eftir hverja ræsingu viðmótsins. Hann sendir ekki á meðan upptaka er í gangi né á meðan pakkar eru settir upp: hann reynir aftur eftir 10 mínútur.",
+     "„Senda núna“, úr prófaravalmyndinni eða úr vefviðmótinu, safnar strax saman öllum hökuðum tegundum og sendir þær, hvort sem sjálfvirka hakið er sett eða ekki.",
+     "Án internets bíða pakkarnir á móttakaranum í biðröð: mest 20 pakkar og 1 MB, og umfram það tapast elstu pakkarnir fyrst. Móttakarinn reynir aftur eftir klukkustund. Það sem fór út og það sem bíður sérðu í prófaravalmyndinni, undir „Það sem ég sendi“; tími síðustu sendingar er skrifaður neðst í prófaravalmyndinni."
+    ]
+   },
+   {
+    "titlu": "Skilaboð úr prófaravalmyndinni",
+    "paragrafe": [
+     "Eftir skráningu geturðu sent okkur skilaboð úr prófaravalmyndinni: tegundina (villa, hugmynd eða spurning), textann þinn og, ef þú vilt, skjáinn eða eiginleikann sem þú skrifar um.",
+     "Aðeins ef þú hakar við við sendingu fær skilaboðið einnig atburðaskrá síðustu villu, hreinsaða eins og að ofan, og skjámynd aðeins með valmyndunum, án rásarmyndarinnar. Á móttakaranum hefurðu, eftir að þú ýtir á Senda, 15 sekúndur til að loka prófaravalmyndinni og opna skjáinn sem þú skrifar um; síðan tekur móttakarinn skjámyndina. Úr vefviðmótinu er skjámyndin tekin strax, með því sem er þá á skjánum.",
+     "Takmörkin: textinn er mest 4000 tákn, skjámyndin mest 400 KB og mest 10 skilaboð fara út á dag. Svör teymisins finnurðu í prófaravalmyndinni, undir „Svör teymisins“.",
+     "Skilaboðin berast ekki sjálfkrafa á spjallborðið. Ef skilaboð nýtast öðrum líka skrifum við umræðu á spjallborðið, án gagna þinna, og sendum þér tengilinn. Skrifaðu ekki lykilorð eða önnur gögn í skilaboð sem þú vilt ekki að við fáum að vita."
+    ]
+   },
+   {
+    "titlu": "Það sem móttakarinn sendir ekki",
+    "lista": [
+     "Tengingarvistfangið er ekki geymt sem reitur í sniðinu; tæknileg vistföng geta verið í sendum atburðaskrám.",
+     "MAC-vistfang og raðnúmer móttakarans eða USB-tækja (fingrafarið er reiknað út frá kortinu, en afhjúpar þau ekki).",
+     "lykilorð, lyklar og tákn",
+     "heiti Wi-Fi netsins;",
+     "Rásalistarnir þínir: uppáhalds, kapal- og jarðrásir, internetstraumar.",
+     "nöfn kvikmynda þinna og upptaka;"
+    ]
+   },
+   {
+    "titlu": "Nafnleynd",
+    "paragrafe": [
+     "Auðkenni: við skráningu býr móttakarinn til handahófskennda tölu með 32 sextándakerfistölustöfum. Hún kemur ekki úr MAC-vistfanginu, raðnúmerinu eða öðru úr móttakaranum, svo hún leiðir ekki til þín. Þú Sérð hana í prófaravalmyndinni og á vefsíðu móttakarans; skrifaðu hana niður ef þú vilt geta beðið okkur um eitthvað líka án móttakarans. Þegar þú hættir í forritinu með eyðingu gagna helst nafnlausa auðkennið á móttakaranum ótímabundið. Sniðinu og persónuupplýsingunum er eytt.",
+     "Fingrafar: móttakarinn reiknar það út frá MAC-vistfangi netkortsins og raðnúmeri innra minnis, með einhliða falli (PBKDF2-SHA256, 100.000 umferðir); aðeins niðurstaðan fer út, 32 sextándakerfistölustafir. Hún er sú sama í hverju rými og eftir hverja enduruppsetningu, þannig að netþjónninn telur móttakarann þinn aðeins einu sinni. Út frá henni er ekki hægt að finna MAC-vistfangið eða raðnúmerið, og þau fara ekki af móttakaranum. Við notum hana ekki í neitt annað.",
+     "IP-tala: netþjónsforritið les hana ekki og skrifar hana ekki, og atburðaskrá vefþjónsins er slökkt fyrir vistföng forritsins. Vefþjónninn notar hana aðeins í minni til að stöðva of tíðar beiðnir frá sama vistfangi, án þess að tengja hana við gögn. Þetta útilokar ekki tæknileg vistföng sem birtast í texta sendra atburðaskráa.",
+     "Tími: tíminn þegar gögnunum var safnað fer út námundaður að mínútu, í UTC, án tímabeltis þíns.",
+     "Leiðin: gögnin fara aðeins í gegnum HTTPS, með staðfestu netþjónsskilríki. Tengingin fer í gegnum Cloudflare, sem verndar alla vefsíðuna stb.hdsatelit.com, eins og á öllum síðum hennar."
+    ]
+   },
+   {
+    "titlu": "Nafn og netfang (valfrjálst)",
+    "paragrafe": [
+     "Þú getur skilið þau eftir tóm; forritið virkar eins. Ef þú skrifar þau fara þau aðeins út með samþykkinu (við skráningu og þegar þú breytir hökum) og eru á netþjóninum í sérstakri töflu. Nafnið notum við aðeins til að geta spurt þig um vandamál sem fannst á móttakaranum þínum, og netfangið aðeins fyrir svör teymisins.",
+     "Ef þú gafst upp netfang færðu svör teymisins við skilaboðunum þínum á það (mest einn tölvupóstur á 10 mínútum) og þú getur sagt upp áskrift hvenær sem er, með einum smelli, af tenglinum í lok hvers tölvupósts.",
+     "Þau birtast hvergi opinberlega og við gefum þau engum; þau eru ekki opinbera nafnið hér að neðan. Ef þú eyðir þeim úr prófaravalmyndinni, undir „Gögnin sem ég sendi“, er þeim einnig eytt af netþjóninum."
+    ]
+   },
+   {
+    "titlu": "Opinbert nafn og tenging reiknings (valfrjálst)",
+    "paragrafe": [
+     "Ef þú vilt birtast opinberlega sem betaprófari velurðu þér opinbert nafn í prófaravalmyndinni, undir „Opinber birting\": 2-40 tákn, stafir, tölustafir, bil, punktur eða bandstrik. Netþjónninn setur það á opinberan lista prófara hverrir gerðar, svo það birtist á vefsíðunni, á síðu betaprófara og við þína móttakaragerð. Án opinbers nafns birtistu hvergi.",
+     "Fyrir opinbera nafnið býr móttakarinn til sinn eigin leynilykil, sem er aðeins geymdur á móttakaranum og birtist aldrei á skjánum eða í vefviðmótinu; netþjónninn geymir aðeins fingrafar hans (SHA-256). Á móttakaranum skrifarðu ekkert lykilorð.",
+     "Þegar móttakarinn sýnir þér þau eru tvær leiðir í viðbót: þú tengir reikning sem þú átt þegar á spjallborði myndarinnar (stb.hdsatelit.com/forum), með QR-kóða sem þú skannar með símanum þar sem þú ert skráður inn á spjallborðið eða með 6 stafa kóða af tengingarsíðunni; eða þú skrifar netfang á móttakaranum, og netþjónninn sendir þér staðfestingartengil fyrir nýjan reikning á spjallborðinu, þar sem þú setur lykilorðið þitt, af hvaða tæki sem er. Kóðarnir eru einnota, renna út á 10 mínútum og hafa takmörk á tilraunum. Þessar tvær leiðir birtast aðeins á móttakaranum eftir að við kveikjum á þeim á netþjóninum.",
+     "Við tengingu reiknings geymir prófaranetþjónninn aðeins nafn reiknings þíns á spjallborðinu, tengt við auðkenni móttakarans. Spjallborðið sér hvorki auðkennið né gögnin sem móttakarinn sendir. Netfangið fyrir reikninginn notum við aðeins fyrir reikninginn og fyrir svör teymisins.",
+     "Þú fjarlægir opinbera nafnið hvenær sem er, af móttakaranum („Hætta að birtast opinberlega“) eða úr vefviðmótinu; á sama hátt aftengirðu reikninginn. Að hætta í forritinu eyðir bæði opinbera nafninu og tengingunni; reikningurinn þinn á spjallborðinu helst þinn."
+    ]
+   },
+   {
+    "titlu": "Fjaraðstoð (valfrjáls)",
+    "paragrafe": [
+     "Aðskilið frá gögnunum hér að ofan geturðu ræst Fjaraðstoð, úr Valmynd > Stillingar > Fjaraðstoð (fram að 0.6.12, úr prófaravalmyndinni) eða af síðunni /asistenta í vefviðmótinu. Aðeins þú ræsir hana og velur lengdina: 2 klukkustundir (sjálfgefið), 24 klukkustundir, eina viku, einn mánuð eða varanlega. Þú getur breytt lengdinni á meðan hún er kveikt og stöðvað hana hvenær sem er, af móttakaranum eða úr vefviðmótinu; í lok valinnar lengdar stöðvast hún sjálf. Ef þú velur varanlega helst hún kveikt þar til þú stöðvar hana.",
+     "Á meðan hún er kveikt sérðu merki á skjánum. Teymið getur séð skjáina, stillingarnar og rásarmyndina og getur stjórnað móttakaranum í gegnum allar valmyndir, þar á meðal valmyndir aðgangseininga, sett upp pakka og endurræst viðmótið. Beiðnirnar birtast í atburðaskránni. Þú getur stöðvað hvenær sem er.",
+     "Það sem berst til okkar: gerð og útgáfa móttakarans, land, tími og lengd ræsingar, það sem þú valdir undir „Hvernig getum við hjálpað?“ og línan sem þú skrifaðir, ef þú gafst þau upp, og svör við beiðnum í atburðaskránni. Við geymum ekki netfangið þitt. Gögnin eru á netþjóni okkar í 30 daga og er síðan eytt. Móttakarinn sendir einnig fingrafar kortsins; ef þú ert skráður sem prófari sendir hann skráningarnafnið eða opinbera nafnið. Aðstoðin veitir aðgang að stillingum og skrám, samkvæmt tilkynningu sem birtist þegar hún er ræst."
+    ]
+   },
+   {
+    "titlu": "Hvers vegna við notum gögnin",
+    "paragrafe": [
+     "Aðeins til að bæta HD Satelit-myndina á þinni móttakaragerð: til að finna og laga hrun, sjá hversu mikið álag er á móttakaranum, hvaða skjáir skipta mesta máli og hvað virkar eða ekki á hverri gerð, og laga myndina að hverri gerð. Skannaðar rásir fara einnig í gagnagrunn allra móttakara og í SatBase, svo tíðnir séu uppfærðar fyrir alla, og móttakaragögnin hjálpa okkur að fylla út lista móttakara á vefsíðunni. Við seljum ekki gögnin og notum þau ekki í auglýsingar.",
+     "Grundvöllurinn: samþykki þitt. Þú gefur það á móttakaranum eða í vefviðmótinu, með hakinu „Ég hef lesið Persónuverndartilkynninguna og samþykki að senda gögnin sem hakað er við hér að ofan.“ og með hnappnum „Ég samþykki“. Hakið er það eina sem er óhakað frá verksmiðju, og án þess virkar hnappurinn ekki. Samþykkið geturðu dregið til baka hvenær sem er (sjá hér að neðan).",
+     "Það eina sem gert er sjálfkrafa við gögnin: netþjónninn telur skráða móttakara á hverja gerð, hvern aðeins einu sinni (eftir fingrafari), og talan birtist á síðu móttakarans á vefsíðunni. Þegar gerð í alfa hefur prófara þar sem móttakarinn hefur keyrt myndina í nokkrar klukkustundir getur gerðin farið í beta á vefsíðunni. Sú tala og dagsetning segja ekkert um þig."
+    ]
+   },
+   {
+    "titlu": "Hvar gögnin eru geymd",
+    "paragrafe": [
+     "Á netþjóni vefsíðunnar stb.hdsatelit.com, leigðum hjá Hetzner, í Þýskalandi (Evrópusambandinu). Aðeins við, sem vinnum að myndinni, lesum þau."
+    ]
+   },
+   {
+    "titlu": "Hversu lengi við geymum þau",
+    "lista": [
+     "Hrun- og villuskrár og prófunarniðurstöður: 6 mánuðir.",
+     "minni, örgjörvi, hitastig og ræsing, síðan notaðir skjáir og eiginleikar: 12 mánuðir;",
+     "Skannaðar rásir og móttakaragögn: aðeins síðasta pakka móttakarans, á meðan þú ert skráður.",
+     "Samþykkið, nafn og netfang, opinbera nafnið og Tenging reiknings: þar til þú hættir í forritinu eða þar til 12 mánuðir líða án nokkurrar fréttar frá móttakaranum.",
+     "Fingrafar móttakarans: á meðan þú ert skráður; eftir að þú hættir í forritinu geymir netþjónninn í 12 mánuði aðeins summu þess, án auðkennis og án annarra gagna, svo ný skráning sama móttakara verði ekki tilkynnt sem nýr móttakari.",
+     "skilaboðin, svörin og viðhengdar atburðaskrár: einnig þar til þú hættir í forritinu eða þar til 12 mánuðir líða án nokkurrar fréttar frá móttakaranum; viðhengdar skjámyndir: 6 mánuðir",
+     "Dagleg afrit gagnagrunnsins geyma einnig eydd gögn í mest 14 daga."
+    ],
+    "paragrafe_dupa": [
+     "Nafnlausa auðkennið, sem valið var af handahófi, helst á móttakaranum um óákveðinn tíma, jafnvel eftir að gögnum er eytt. Nafn, netfang, opinbert nafn, tenging reiknings, lykill prófíls og persónulegir pakkar verða eytt; varðveitt auðkennið geymir ekki prófílinn eða skráninguna á þjóninum.",
+     "„Án nokkurrar fréttar“ þýðir án nokkurs pakka, samþykkis eða skilaboða frá móttakaranum. Netþjónninn eyðir sjálfur á hverjum degi því sem komið er fram yfir tímamörkin. Aðeins fjöldi prófara á hverri gerð og dagsetningin þegar gerð var staðfest haldast eftir: þetta eru ekki gögn neins."
+    ]
+   },
+   {
+    "titlu": "Hvernig þú hættir og biður um eyðingu",
+    "pasi": [
+     "Þú tekur hakið af gagnategund í prófaravalmyndinni, undir „Gögnin sem ég sendi“, á móttakaranum eða í vefviðmótinu: sú tegund fer ekki lengur út og netþjónninn hafnar henna einnig.",
+     "Þú tekur hakið af „Senda sjálfkrafa á hverjum degi\": ekkert fer lengur sjálft, aðeins það þú sendir. Ef þú tekur hakið af öllum tegundum líka fara engin gögn lengur út. Það sem þú sendir helst geymt fram að tímamörkunum hér að ofan.",
+     "Þú velur „Setja í hlé (halda skráningu)“: sending stöðvast og þú ferð út úr talningu virkra prófara. Auðkenni, snið, nafn, netfang, tengdur reikningur og val þitt haldast; þegar þú ræsir aftur heldurðu áfram sömu skráningu. Bið er ekki eyðing gagna.",
+     "Þú velur „Hætta í forritinu og eyða gögnunum“, á móttakaranum eða í vefviðmótinu: netþjónninn eyðir öllu sem tengist auðkenninu þínu (fingrafari, pökkum, rásum, móttakaragögnum, prófunarniðurstöðum, skilaboðum, nafni og netfangi, opinberu nafni og tengingu reiknings). Móttakarinn eyðir persónuupplýsingum, sniðlykli og persónulegum pökkum, en geymir nafnlausa auðkennið ótímabundið. Án internets helst eyðingarbeiðnin vistuð og fer fyrst þegar tenging kemst á aftur. Endurskráning notar sama auðkenni, með nýju samþykki og án eydda sniðsins.",
+     "Án móttakara (þú gafst hann öðrum, endurstilltir hann eða hann ræsist ekki lengur): skrifaðu okkur á contact@hdsatelit.com með auðkenninu og við eyðum gögnunum."
+    ],
+    "paragrafe_dupa": [
+     "Afturköllun samþykkis breytir ekki því sem gert var við gögnin fram að því."
+    ]
+   },
+   {
+    "titlu": "Réttindi þín",
+    "paragrafe": [
+     "Þú átt rétt á að vita hvaða gögn við höfum fyrir auðkennið þitt og fá afrit af þeim, leiðrétta nafn, netfang og opinbert nafn, biðja um eyðingu gagna og draga samþykki þitt til baka hvenær sem er. Afturköllun breytir ekki því sem gert var við gögnin fram að því. Skrifaðu okkur á contact@hdsatelit.com, með auðkenninu, og við svörum innan eins mánaðar í síðasta lagi. Síðasta senda pakkann sérðu hvenær sem er á móttakaranum sjálfum, undir „Það sem ég sendi núna“.",
+     "Ef þú telur að við förum ekki rétt með gögnin þín geturðu lagt fram kvörtun til persónuverndarstofnunar: í Rúmeníu, Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro), eða stofnunarinnar í þínu landi."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Hvenær tilkynningin breytist",
+    "paragrafe": [
+     "Útgáfa 5, frá 29. nóvember 2026, leiðréttir lýsingu fullrar aðstoðar, atburðaskráa með földum lykilorðum og tæknilegu ræsingarskýrslunnar. Útgáfa 4 skýrði varðveislu staðbundna auðkennisins; útgáfa 3 bætti við aðgangseiningum og bið. Breyting tilkynningarinnar biður aftur um samþykki fyrir hakaða gagnategundir. Þar til þú samþykkir stöðvar prófaraáætlunin sendingar, að undanskilinni eyðingarbeiðni.",
+     "Neðst í prófaravalmyndinni sérðu dagsetningu samþykkis þíns og útgáfu tilkynningarinnar sem þú samþykktir."
+    ]
+   }
+  ],
+  "noutati": [
+   "Tilkynningin lýsir fullri aðstoð, atburðaskrám með földum lykilorðum og sjálfvirku tæknilegu ræsingarskýrslunni. Aðstoðin ræsist aðeins þegar þú biður um hana og þú getur stöðvað hana hvenær sem er."
+  ]
+ }
+}

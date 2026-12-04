@@ -785,6 +785,11 @@ class Controlor(object):
     def _ref_din_lista_altei_imagini(self, text):
         """Post DAB+ (4115 dab://, dabstreamer pe 5237) sau DVB-T2 (decapsulator pe 9999) din lista altei imagini ->
         referinta noastra pentru acelasi post (straine.py), daca feed-ul e in lista noastra; altfel None."""
+        # Un serviciu DVB obisnuit nu are adresa la campul 10. Nu incarca
+        # recunoasterea listelor externe la fiecare prima acordare DVB.
+        parti = str(text or '').split(':')
+        if len(parti) < 11 or not parti[10]:
+            return None
         from . import straine
         if not straine.pare_strain(text, self.profil.tip):
             return None

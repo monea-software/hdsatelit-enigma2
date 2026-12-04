@@ -51,6 +51,9 @@ public:
 	/* teletextul neted (mozaicul netezit; numele intern a ramas hd): 1 = pornit */
 	void setHd(int hd);
 	int getHd() { return m_hd; }
+	/* 0 = pagina intreaga, 1 = jumatatea de sus, 2 = jumatatea de jos */
+	void setMarire(int marire);
+	int getMarire() { return m_marire; }
 	/* conturul negru in jurul literelor (si, peste imagine, al formelor) deschise la culoare: 1 = pornit */
 	void setContur(int contur);
 	int getContur() { return m_contur; }
@@ -119,6 +122,7 @@ private:
 	eHdsTeletextGlife *m_glife;
 	std::string m_familie;
 	int m_peste, m_arata_ascuns, m_stinse, m_are_intermitente, m_hd, m_sursa, m_ms;
+	int m_marire;
 	int m_contur, m_umbra, m_relief;
 	eHdsTeletext *sursa();
 	std::string m_stare;

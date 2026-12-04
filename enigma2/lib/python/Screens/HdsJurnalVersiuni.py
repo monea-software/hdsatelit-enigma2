@@ -182,8 +182,14 @@ def arata_la_pornire(session):
 	apare abia dupa ce interfata a pornit si nu se aseaza peste asistentul de pornire.
 	Intoarce True daca a pus ceva in coada. Nu arunca niciodata: pornirea receptorului nu depinde de el."""
 	try:
-		if not J.build_curent():
+		curent = J.build_curent()
+		if not curent:
 			return False           # nu se stie ce build ruleaza: nu avem fata de ce sa aratam ce e nou
+		# PRF0312A (03.12.2026): la zi (build-ul vazut nu e mai vechi decat cel care ruleaza) nu poate fi nimic nou, deci
+		# jurnalul intreg nu se mai citeste la fiecare pornire (pe .129 ~0,8 s din pornirea interfetei)
+		vazut = J.ultima_vazuta()
+		if vazut and J.cheie_build(vazut) >= J.cheie_build(curent):
+			return False
 		# Si la prima pornire dupa o scriere noua a receptorului (setari noi, firstrun): ecranul intra in coada,
 		# iar interfata il deschide dupa asistentul de pornire. Cu setari noi nu se stie ce versiune a vazut omul,
 		# deci „nou" e numai versiunea care ruleaza (HdsJurnalVersiuni.versiuni_noi).

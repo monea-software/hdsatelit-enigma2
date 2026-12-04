@@ -1951,6 +1951,23 @@ void eDVBSatelliteEquipmentControl::hdsMotorCerere(const char *text, int ttl_ms)
 	hdsurma::anuntaCerere(text, ttl_ms);
 }
 
+int eDVBSatelliteEquipmentControl::hdsMotorPasViu(int slot, bool east, int steps)
+{
+	if (slot < 0 || slot >= HDS_MAX_ROTOR_SLOTS || isRotorMoving())
+		return 0;
+	for (eSmartPtrList<eDVBRegisteredFrontend>::iterator it(m_avail_frontends.begin()); it != m_avail_frontends.end(); ++it)
+	{
+		eDVBFrontend *fe = it->m_frontend;
+		if (!fe || fe->getSlotID() != slot || it->m_inuse <= 0)
+			continue;
+		eDVBFrontend *root = 0;
+		if (!hdsSlotFrontend(m_avail_frontends, slot, m_not_linked_slot_mask, &root) || !root)
+			return 0;
+		return root->hdsMotorPasViu(east, steps);
+	}
+	return 0;
+}
+
 int eDVBSatelliteEquipmentControl::hdsReaduceAntena(int slot, int orbital)
 {
 	if (slot < 0 || slot >= HDS_MAX_ROTOR_SLOTS)

@@ -424,6 +424,7 @@ def fa(arg, B=None, b=None, mc=None, captura=None):
 		return _lucrare(B.cerereProfil(ce, b), ce)
 	if ce == "raspunsuri":
 		c = B.Cerere(B.adresaServer(b), "raspunsuri", {"v": B.PROTOCOL, "id": b.id.value})
+		c.marcheaza_raspunsuri_vazute = True
 		c.start()
 		return _lucrare(c, "raspunsuri")
 	if ce == "iesire":
@@ -465,8 +466,9 @@ def lucrare(arg, B=None, b=None):
 	if not ok:
 		return rez
 	if ruta == "raspunsuri":
-		B.tineRaspunsuri(c.raspuns)
-		B.marcheazaVazute()
+		B.tineRaspunsulCererii(c)
+		if not getattr(c, "marcheaza_raspunsuri_vazute", False):
+			B.marcheazaVazute()
 		rez["raspunsuri"] = B.textRaspunsuri()
 		rez["message"] = ""
 		return rez

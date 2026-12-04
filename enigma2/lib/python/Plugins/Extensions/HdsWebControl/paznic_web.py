@@ -10,11 +10,12 @@
 # paznicului, din aceeasi logica (Components/HdsPaznic.py). Deasupra starii, cat paznicul o spune, informatia despre
 # memoria pozelor si a filmelor (stare.avertisment, cand lipseste); sub stare, memoria decodorului masurata
 # (stare.memorie_driver, Components/HdsMemorieDriver.py). Numai informatie, fara alarma. Perechea setarii
-# "Elibereaza memoria decodorului in standby" (config.hds_paznic.repornire_noapte).
+# "Elibereaza memoria decodorului in standby" (config.hds_paznic.repornire_noapte). AVH0112A: si "Reporneste fortat cand
+# oprirea se agata" (config.hds_paznic.repornire_fortata, implicit Da; /etc/init.d/hds-oprire-paza din hdsatelit-watchdog).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
 #   GET  /api/watchdog                                      setarile, alegerile, starea si jurnalul
-#   POST /api/watchdog-set?interfata=0|1&asteptare=60|120|300&noapte=0|1   schimba si salveaza (oricare dintre ele)
+#   POST /api/watchdog-set?interfata=0|1&asteptare=60|120|300&noapte=0|1&fortat=0|1   schimba si salveaza (oricare)
 #   GET  /watchdog                                          pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte (citesc doua fisiere mici). Fisierul
@@ -58,6 +59,18 @@ def _noapte(config=None):
 		return True
 
 
+def _fortat(P, config=None):
+	"""config.hds_paznic.repornire_fortata (Components/HdsPaznic.py); lipsa sau necitita = Da, ca din fabrica."""
+	try:
+		if config is None:
+			P.initConfig()
+			from Components.config import config
+		v = getattr(config.hds_paznic, "repornire_fortata", None)
+		return True if v is None else bool(v.value)
+	except Exception:
+		return True
+
+
 def stare(P=None, config=None):
 	"""Pentru GET /api/watchdog."""
 	P = _p(P)
@@ -67,6 +80,7 @@ def stare(P=None, config=None):
 		"interfata": interfata,
 		"asteptare": asteptare,
 		"noapte": _noapte(config),
+		"fortat": _fortat(P, config),
 		"asteptari": [[s, P.textDurata(s)] for s in P.ASTEPTARI_PERMISE_S],
 		"stare": P.stare(),
 		"jurnal": P.ultimeleRanduriJurnal(randuri=8),
@@ -79,11 +93,16 @@ def seteaza(argumente, P=None, config=None):
 	interfata = argumente.get("interfata")
 	asteptare = argumente.get("asteptare")
 	noapte = argumente.get("noapte")
+	fortat = argumente.get("fortat")
 	if noapte is not None and noapte not in ("0", "1"):
 		rez = stare(P, config)
 		rez.update({"result": False, "message": _t("Se alege cu noapte=1 sau noapte=0.")})
 		return rez
-	if interfata is None and asteptare is None and noapte is None:
+	if fortat is not None and fortat not in ("0", "1"):
+		rez = stare(P, config)
+		rez.update({"result": False, "message": _t("Se alege cu fortat=1 sau fortat=0.")})
+		return rez
+	if interfata is None and asteptare is None and noapte is None and fortat is None:
 		rez = stare(P, config)
 		rez.update({"result": False, "message": _t("Se alege cu interfata=0|1 sau asteptare=60|120|300.")})
 		return rez
@@ -94,6 +113,8 @@ def seteaza(argumente, P=None, config=None):
 	schimbari = {"interfata": None if interfata is None else interfata == "1", "asteptare": asteptare}
 	if noapte is not None:
 		schimbari["noapte"] = noapte == "1"
+	if fortat is not None:
+		schimbari["fortat"] = fortat == "1"
 	reusit, mesaj = P.seteaza(**schimbari)
 	rez = stare(P, config)
 	rez.update({"result": bool(reusit), "message": mesaj})
@@ -280,8 +301,13 @@ if(curenta.searchParams.has("token")){
       <label for="noapte">Eliberează memoria decodorului în standby</label>
       <select id="noapte"><option value="1">Da</option><option value="0">Nu</option></select>
     </div>
+    <div class="rand">
+      <label for="fortat">Repornește forțat când oprirea se agață</label>
+      <select id="fortat"><option value="1">Da</option><option value="0">Nu</option></select>
+    </div>
   </section>
   <p class="nota">Paznicul repornește interfața numai când nu mai dă semn de viață și nici interfața web nu răspunde. În timpul unei scanări, al citirii pistelor sau al unei rotiri de antenă așteaptă. Paznicul plăcii rămâne mereu pornit. Când memoria decodorului nu mai ajunge, receptorul o eliberează singur după câteva minute de standby, fără înregistrări în curs sau în următoarele 30 de minute: se repornește fără să aprindă televizorul și rămâne în standby. Aceleași setări sunt pe televizor, în __DRUM_MENIU__.</p>
+  <p class="nota">Dacă oprirea sau repornirea receptorului nu se termină în 2 minute, receptorul se repornește (sau se stinge) singur, ca să nu fie nevoie să-l scoți din priză.</p>
   <section class="card">
     <p class="nota">Jurnalul paznicului, ultimele rânduri</p>
     <pre class="jurnal" id="jurnal"></pre>
@@ -310,6 +336,7 @@ function mesaj(text, eroare){ var m = $("mesaj"); m.textContent = text || ""; m.
 function arata(d){
   if(document.activeElement !== $("interfata")){ $("interfata").value = d.interfata ? "1" : "0"; }
   if(document.activeElement !== $("noapte")){ $("noapte").value = d.noapte === false ? "0" : "1"; }
+  if(document.activeElement !== $("fortat")){ $("fortat").value = d.fortat === false ? "0" : "1"; }
   if(document.activeElement !== $("asteptare")){
     var s = $("asteptare"); s.textContent = "";
     (d.asteptari || []).forEach(function(a){ var o = document.createElement("option"); o.value = a[0]; o.textContent = a[1]; s.appendChild(o); });
@@ -343,6 +370,7 @@ function trimite(cheie, valoare){
 $("interfata").addEventListener("change", function(){ trimite("interfata", $("interfata").value); });
 $("asteptare").addEventListener("change", function(){ trimite("asteptare", $("asteptare").value); });
 $("noapte").addEventListener("change", function(){ trimite("noapte", $("noapte").value); });
+$("fortat").addEventListener("change", function(){ trimite("fortat", $("fortat").value); });
 citeste();
 setInterval(citeste, 5000);
 </script>
@@ -368,12 +396,15 @@ TEXTE_PAGINA = {
 		N_("Nu"),
 		N_("Așteaptă înainte de repornire"),
 		N_("Eliberează memoria decodorului în standby"),
+		N_("Repornește forțat când oprirea se agață"),
 		N_("Paznicul repornește interfața numai când nu mai dă semn de viață și nici interfața web nu "
 			"răspunde. În timpul unei scanări, al citirii pistelor sau al unei rotiri de antenă așteaptă. "
 			"Paznicul plăcii rămâne mereu pornit. Când memoria decodorului nu mai ajunge, receptorul o "
 			"eliberează singur după câteva minute de standby, fără înregistrări în curs sau în următoarele 30 "
 			"de minute: se repornește fără să aprindă televizorul și rămâne în standby. Aceleași setări sunt "
 			"pe televizor, în __DRUM_MENIU__."),
+		N_("Dacă oprirea sau repornirea receptorului nu se termină în 2 minute, receptorul se repornește (sau "
+			"se stinge) singur, ca să nu fie nevoie să-l scoți din priză."),
 		N_("Jurnalul paznicului, ultimele rânduri"),
 	),
 	"js": (

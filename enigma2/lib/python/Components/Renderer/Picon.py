@@ -113,6 +113,23 @@ def _implicita_om_din_index(dosar):
 	return ""
 
 
+# PRF0212A (02.12.2026): imaginea implicita a temei (picon_default.png, picon_default_tv/radio.png) aflata o singura data
+# pentru toate casetele, nu de fiecare caseta noua: ecranul de rezumat facut la fiecare deschidere a listei de canale o
+# cauta din nou pe disc (resolveFilename + fileExists, ~5 % din deschiderea listei pe ZGEMMA H8.2H Plus .129, profil la
+# 5 ms). {cheie: cale}; cheia are tema si scara ei (o tema sau o marime de ecran schimbata da alta cheie). Siglele omului
+# (default_om) raman pe caseta, cu indexul lor din memorie, ca inainte.
+_IMPLICITE_TEMA = {}
+
+
+def _cheieTema(nume):
+	try:
+		import skin
+		scara = getattr(skin, "_scaraHds", [None])
+		return (nume, getattr(skin, "currentPrimarySkin", None), id(scara[0]) if scara else None)
+	except Exception:
+		return (nume, None, None)
+
+
 def _anunta(r):
 	"""Sigla s-a aratat sau s-a ascuns: vecinii ei (Components/HdsPiconBare) la locul lor."""
 	try:
@@ -302,8 +319,12 @@ class Picon(Renderer):
 			cheie = "default_" + fel
 			png = self.nameCache.get(cheie)
 			if png is None:
-				tmp = resolveFilename(SCOPE_CURRENT_SKIN, "picon_default_%s.png" % fel)
-				png = tmp if fileExists(tmp) else ""
+				tema = _cheieTema(cheie)
+				png = _IMPLICITE_TEMA.get(tema)
+				if png is None:
+					tmp = resolveFilename(SCOPE_CURRENT_SKIN, "picon_default_%s.png" % fel)
+					png = tmp if fileExists(tmp) else ""
+					_IMPLICITE_TEMA[tema] = png
 				self.nameCache[cheie] = png
 			if png:
 				return png
@@ -322,6 +343,10 @@ class Picon(Renderer):
 				self.hdsImplicitaOm = True
 				return pngname
 		pngname = self.nameCache.get("default", "")
+		if pngname == "":
+			pngname = _IMPLICITE_TEMA.get(_cheieTema("default"), "")
+			if pngname:
+				self.nameCache["default"] = pngname
 		if pngname == "": # no default yet in cache..
 			tmp = resolveFilename(SCOPE_CURRENT_SKIN, "picon_default.png")
 			if fileExists(tmp):
@@ -335,6 +360,7 @@ class Picon(Renderer):
 			else:
 				pngname = resolveFilename(SCOPE_SKIN_IMAGE, "skin_default/picon_default.png")
 			self.nameCache["default"] = pngname
+			_IMPLICITE_TEMA[_cheieTema("default")] = pngname
 		return pngname
 
 	def findPicon(self, serviceName):

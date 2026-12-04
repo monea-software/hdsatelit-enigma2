@@ -2,19 +2,19 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# tema_tv_web.py: "Tema interfeței" de pe televizor (Clasic / Pro) in interfata web (HdsWebControl).
+# tema_tv_web.py: "Tema interfeței" de pe televizor (Clasic / Pro / Simplu) in interfata web (HdsWebControl).
 #
-# Pe televizor: Meniu > Interfata si aspect > Tema interfetei (Screens/HdsTemaInterfata.py). Aici: aceleasi doua teme,
+# Pe televizor: Meniu > Interfata si aspect > Tema interfetei (Screens/HdsTemaInterfata.py). Aici: aceleasi trei teme,
 # aceeasi setare (config.skin.tema_tv), aceeasi logica (Components/HdsTemaTv.py) si aceeasi repornire a interfetei pe
 # calea sigura (TryQuitMainloop 3). Tema de aici e numai a televizorului: tema paginilor web (Setari > Aspectul
 # interfetei web, cookie-ul hds_tema si config.plugins.hdswebcontrol.tema_web) nu se citeste si nu se schimba.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
 #   GET  /api/theme-tv                        temele, tema aleasa, tema de pe ecran acum, daca trebuie repornit
-#   POST /api/theme-tv-set?tema=clasic|pro   alege tema (se vede pe televizor dupa repornirea interfetei)
+#   POST /api/theme-tv-set?tema=clasic|pro|simplu   alege tema (se vede pe televizor dupa repornirea interfetei)
 #   POST /api/theme-tv-restart             reporneste interfata (TryQuitMainloop 3)
 #   POST /api/theme-tv-reload              RLS6: tema citita din nou (si skin_user*.xml), fara repornire (skin.reincarcaTema)
-#   GET  /api/theme-tv-photo?id=clasic|pro     previzualizarea temei (JPEG din pachetul skinului)
+#   GET  /api/theme-tv-photo?id=clasic|pro|simplu     previzualizarea temei (JPEG din pachetul skinului)
 #   POST /api/theme-tv-resolution?rezolutie=auto|1080|1440&aplicare=acum|pornire   0.7.5: rezolutia interfetei temei HD
 #                                            Satelit, 1080p sau 2K (Components/HdsRezolutieTv.py; perechea ecranului
 #                                            „Rezoluția interfeței”); in pagina numai unde placa poate 2K. 0.7.7 (SK2): si
@@ -75,7 +75,7 @@ def stareRezolutie(R=None, config=None, latime=None, **cai):
 		"pe_ecran": pe_ecran,
 		"valori": [{"id": v, "nume": _t(R.NUME[v]), "descriere": _t(R.DESCRIERE[v]),
 			"eticheta": R.eticheta(v, aleasa, pe_ecran, _t)} for v in R.VALORI],
-		"refuz": R.textRefuz(R.citesteRefuz(cai.get("refuz")), _t),
+		"refuz": R.textRefuz(R.citesteRefuz(cai.get("refuz")), _t) or _t(R.notaScalare(config)),
 	}
 
 
@@ -168,11 +168,11 @@ def reincarca(functie=None):
 
 
 def poza(argumente, T=None, dosar=None):
-	"""(octetii JPEG, None) sau (None, motivul). Numai cele doua previzualizari din pachetul skinului."""
+	"""(octetii JPEG, None) sau (None, motivul). Numai previzualizarile temelor din pachetul skinului."""
 	T = _tema(T)
 	cale = T.cale_poza(argumente.get("id", ""), dosar)
 	if cale is None:
-		return None, _t("Se cere id=clasic sau id=pro.")
+		return None, _t("Se cere id=clasic, id=pro sau id=simplu.")
 	try:
 		with open(cale, "rb") as f:
 			date = f.read(MAXIM_POZA + 1)

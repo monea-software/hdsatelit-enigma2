@@ -288,6 +288,14 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			if self.nimConfig.configMode.value == "enabled":
 				self.list.append(getConfigListEntry(_("Terrestrial provider"), self.nimConfig.terrestrial))
 				self.list.append(getConfigListEntry(_("Enable 5V for active antenna"), self.nimConfig.terrestrial_5V))
+		elif self.nim.isCompatible("ATSC"):
+			# ATS0312A: tunerul ATSC (stick USB): pornit / nimic conectat; cautarea (si lista din atsc.xml) o face
+			# Scanare > ATSC, la fel si in web (/scan/atsc)
+			self.configMode = getConfigListEntry(_("Configuration Mode"), self.nimConfig.configMode)
+			self.list.append(self.configMode)
+			self.have_advanced = False
+			if self.nimConfig.configMode.value == "enabled":
+				self.list.append(getConfigListEntry(_("Canalele se caută din Scanare > ATSC."), ConfigNothing()))
 		else:
 			self.have_advanced = False
 		if self.nim.isCompatible("DVB-S"):
@@ -808,7 +816,7 @@ def textNim(x):
 				text = _("simple")
 		elif nimConfig.configMode.value == "advanced":
 			text = _("advanced")
-	elif x.isCompatible("DVB-T") or x.isCompatible("DVB-C"):
+	elif x.isCompatible("DVB-T") or x.isCompatible("DVB-C") or x.isCompatible("ATSC"):
 		if nimConfig.configMode.value == "nothing":
 			text = _("nothing connected")
 		elif nimConfig.configMode.value == "enabled":

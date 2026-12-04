@@ -82,6 +82,7 @@
 
 import glob
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -100,6 +101,15 @@ from Components.Harddisk import harddiskmanager
 
 from Screens.MessageBox import MessageBox
 from Tools.MediuImagine import verificaMediuScriere, pregatesteNumeStick, versiuneUsb, REFUZ_INTERN, REFUZ_LIPSA, REFUZ_SPATII
+try:
+	# ASF0312A: textul refuzului pe stick (locul kexec de pe stick); un MediuImagine fara ele (probe vechi) lasa textul de pana acum
+	from Tools.MediuImagine import dispozitivUsb, locKexecStick
+except ImportError:
+	def dispozitivUsb(_dispozitiv, *_a, **_k):
+		return False
+
+	def locKexecStick(*_a, **_k):
+		return ""
 from Components import HdsPazaModel
 
 
@@ -1978,10 +1988,22 @@ def refuzTinta(t, cale_pachet, verifica=None):
 	if not tinte:
 		return None
 	try:
-		_permis, _motiv, dispozitiv, _punct = (verifica or verificaMediuScriere)(cale_pachet)
+		_permis, _motiv, dispozitiv, punct = (verifica or verificaMediuScriere)(cale_pachet)
 	except Exception as eroare:
 		print("[HdsSoftwareUpdate] partitia pachetului: %s" % eroare)
-		dispozitiv = None
+		dispozitiv = punct = None
+	if dispozitiv and t.get("fel") == "kexec_usb" and t.get("subdosar") and \
+			_dispozitivReal(dispozitiv) == _dispozitivReal(t.get("radacina") or "") and punct and punct != "/":
+		# ASF0312A: la locul kexec de pe stick se scrie numai dosarul locului (-s<model>/linuxrootfs -mN), nu partitia
+		# intreaga: pachetul de pe aceeasi partitie trece numai in afara dosarului <punct>/<subdosar> (si Tools/MediuImagine,
+		# LOCUL KEXEC DE PE STICK, il refuza in el, dupa inod)
+		loc = posixpath.join(posixpath.normpath(punct), t["subdosar"])
+		try:
+			real = posixpath.normpath(os.path.realpath(cale_pachet))
+		except (OSError, ValueError):
+			real = loc
+		if real != loc and not real.startswith(loc + "/"):
+			tinte.discard(_dispozitivReal(t.get("radacina")))
 	if not dispozitiv or _dispozitivReal(dispozitiv) not in tinte:
 		return None
 	return _("Instalarea este oprită: software-ul stă chiar pe partiția în care se instalează (%s). Copiază-l pe alt stick și încearcă din nou. Nu s-a instalat nimic.") % dispozitiv
@@ -2637,16 +2659,38 @@ class HdsSoftwareUpdate(Screen):
 			unde = _("%s, montat pe %s") % (dispozitiv, punct)
 		else:
 			unde = cale
-		if motiv == REFUZ_INTERN:
+		# ASF0312A (Vu+ Duo 4K SE pornit din locul kexec de pe stick, 03.12.2026): cand dispozitivul radacinii e chiar stickul,
+		# textul nu mai spune „memoria internă”: fisierele stau in imaginea pornita de pe stick (dosarul locului)
+		peStick = motiv == REFUZ_INTERN and dispozitivUsb(dispozitiv)
+		if peStick:
+			scurt = _("Instalarea este oprită: fișierele imaginii stau chiar în imaginea pornită acum de pe stick (%s).") % unde
+		elif motiv == REFUZ_INTERN:
 			scurt = _("Instalarea este oprită: fișierele imaginii stau pe memoria internă a receptorului (%s).") % unde
 		elif motiv == REFUZ_LIPSA:
 			scurt = _("Instalarea este oprită: nu am putut verifica unde stau fișierele imaginii (%s).") % unde
 		else:
 			scurt = _("Instalarea este oprită: fișierele imaginii nu stau pe un stick USB (%s).") % unde
 		# fereastra de mesaj a skinului are loc pentru trei randuri; textul intreg merge in fereastra refuzurilor
-		explicatie = _(
-			"Imaginea trebuie să fie pe un stick USB. Din memoria internă nu se instalează niciodată: instalarea ar șterge chiar fișierele pe care le citește și receptorul nu ar mai porni.\n\nCopiază software-ul (kernel.bin, rootfs.tar.bz2, imageversion) pe un stick USB, introdu stickul și încearcă din nou. Nu s-a instalat nimic."
-		)
+		cmdline = _citesteCmdline() if peStick else ""
+		if peStick and _radacinaMutataDeInitramfs(campCmdline(cmdline, "root")):
+			# REV-UNI-R9 (HDD0312A + ASF0312A): ZGEMMA pornit de pe stick. Sistemul sta in <p2>/linuxrootfsN, iar din HDD0312A
+			# aceeasi partitie e si /media/hdd, unde Copia completa isi pune zip-ul. „Alt stick” nu ajuta: din imaginea de pe
+			# stick nu se instaleaza deloc (tintaScrierii), deci explicatia e chiar textul ei
+			explicatie = _textDiscExtern()
+		elif peStick and locKexecStick(dispozitiv, cmdline):
+			# locul kexec de pe stick: pe acelasi stick, in afara dosarului locului, se poate (Tools/MediuImagine)
+			explicatie = _(
+				"Instalarea scrie peste imaginea pornită, deci ar șterge chiar fișierele pe care le citește și receptorul nu ar mai porni.\n\nCopiază software-ul (kernel.bin, rootfs.tar.bz2, imageversion) într-un dosar de pe stick din afara imaginii pornite (de pildă direct în rădăcina stickului) sau pe alt stick, apoi încearcă din nou. Nu s-a instalat nimic."
+			)
+		elif peStick:
+			# sistemul ocupa toata partitia stickului: pe ea nu exista un loc din afara imaginii pornite
+			explicatie = _(
+				"Instalarea scrie peste imaginea pornită, deci ar șterge chiar fișierele pe care le citește și receptorul nu ar mai porni.\n\nCopiază software-ul (kernel.bin, rootfs.tar.bz2, imageversion) pe alt stick, introdu-l și încearcă din nou. Nu s-a instalat nimic."
+			)
+		else:
+			explicatie = _(
+				"Imaginea trebuie să fie pe un stick USB. Din memoria internă nu se instalează niciodată: instalarea ar șterge chiar fișierele pe care le citește și receptorul nu ar mai porni.\n\nCopiază software-ul (kernel.bin, rootfs.tar.bz2, imageversion) pe un stick USB, introdu stickul și încearcă din nou. Nu s-a instalat nimic."
+			)
 		from Screens.HdsPazaModel import HdsPazaModelRefuz
 		self.session.open(HdsPazaModelRefuz, scurt + "\n" + explicatie.replace("\n\n", "\n"),
 			_("Instalarea este oprită"))

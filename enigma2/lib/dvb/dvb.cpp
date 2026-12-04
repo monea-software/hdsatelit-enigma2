@@ -836,7 +836,9 @@ RESULT eDVBResourceManager::allocateDemux(eDVBRegisteredFrontend *fe, ePtr<eDVBA
 			/* GigaBlue gb7252 (DVR1, 26.11.2026): playback writes into dvr<N> of the chosen demux (eDVBDemux::openDVR),
 			   and this Broadcom driver gives demux<N> the data of dvr<N> only with the source DMX_SOURCE_DVR0 + N; with
 			   DVR0 (what every other board gets) the decoder receives nothing and the last live picture stays. If the
-			   driver refuses the number, DVR0 as before. */
+			   driver refuses the number, DVR0 as before. SCB0212A (02.12.2026): the driver reads a number below its
+			   /proc/stb/frontend/dvr_source_offset (18 there) as a tuner, so DVR0 = 16 was a tuner; setSourcePVR now counts
+			   the dvr from the offset, while DVR0 + 4 = 20 for demux4 stays the number AS240 measured. */
 			uint8_t nr = 0;
 			demux->get().getCADemuxID(nr);
 			int res = demux->get().setSourcePVR(nr);
@@ -1108,6 +1110,7 @@ int tuner_type_channel_default(ePtr<iDVBChannelList> &channellist, const eDVBCha
 					case iDVBFrontend::feCable:
 						return 40000;
 					case iDVBFrontend::feTerrestrial:
+					case iDVBFrontend::feATSC:  // ATSC (antena) are prioritatea terestrului
 						return 30000;
 					default:
 						break;

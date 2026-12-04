@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "fy": {
+  "titlu": "Privacyferklearring foar bètatesters",
+  "versiune_text": "Ferzje 5, 29 novimber 2026",
+  "rezumat": "Hokker gegevens dyn ûntfanger ferstjoert ast bètatester bist fan de HD Satelit-image, wa't se ûntfangt, wêrom, hoe lang wy se bewarje en hoe'tst op elk momint ophâldst.",
+  "sectiuni": [
+   {
+    "titlu": "Koartsein",
+    "paragrafe": [
+     "De ûntfanger krijt in willekeurige identifikaasjekoade. Namme en e-mail binne opsjoneel. Wy brûke de gegevens om de image op dyn model te ferbetterjen. Lochboeken kinne de hjirûnder beskreaune technyske gegevens befetsje; wachtwurden wurde maskere.",
+     "De ûntfanger stjoert ek in fingerôfdruk dy't út syn board berekkene is, sadat er mar ien kear teld wurdt, ek as er yn meardere slots ynstallearre is of op 'e nij ynstallearre is. Ut de fingerôfdruk binne it MAC-adres en it searjenûmer net ôf te lieden, en dy ferlitte de ûntfanger net.",
+     "De gegevens fan it testerprogramma geane fuort nei tastimming, allinnich foar de oanfinke soarten. Los dêrfan kin in mislearre opstart automatysk it hjirûnder beskreaune technyske rapport ferstjoere. De help begjint allinnich ast dy sels fregest.",
+     "Ast \"Elke dei automatysk ferstjoere\" oanfinke litst, ferstjoert de ûntfanger sels, ien kear deis, nachts, allinnich de troch dy oanfinke soarten. Do kinst it finkje op elk momint fuorthelje.",
+     "Los fan de ynskriuwing as tester kin de ûntfanger by in mislearre opstart automatysk in anonym technysk rapport ferstjoere, sûnder persoanlike gegevens, om it opstarten te reparearjen. Ast op it forum fan de ûntfanger skriuwst, ferskynt it berjocht iepenbier mei de troch dy keazen namme or mei in automatyske namme."
+    ]
+   },
+   {
+    "titlu": "Wa't de gegevens ûntfangt",
+    "paragrafe": [
+     "De gegevens wurden ûntfongen troch Eduard Monea, natuerlik persoan, dy't de HD Satelit-image makket. Monea Software en HD Satelit binne de merken wêrûnder er wurkte; it binne gjin bedriuwen.",
+     "Foar elke fraach oer dyn gegevens skriuwst ús op contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Skriuw ús op contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Sûnder betelling of oare beleanningen",
+    "paragrafe": [
+     "It wurk as bètatester is frijwillich en wurdt net mei jild of op oare wize beleanne. Dyn winst is hieltyd bettere software op dyn eigen ûntfanger, makke sa'tst it wolst. HD Satelit wurdt ûntwikkelt troch ien persoan, mei tige beheinde middels, dy't brûkt wurde foar testûntfangers en ûntwikkelark, dy't djoer binne. As wy sponsorskippen fan fabrikanten, nije ûntfangers of prizen kryje, jouwe wy dy fia wedstriden oan bètatesters, foarsafier't it budzjet it talit. Oant dy tiid wurkje wy yn de geast fan de iepenboarne-mienskip: de bydrage fan elk makket de software better foar elkenien."
+    ]
+   },
+   {
+    "titlu": "Hokker gegevens de ûntfanger ferstjoert",
+    "paragrafe": [
+     "By ynskriuwing toant de ûntfanger dy seis gegevenssoarten, allegear fan fabryk ôf oanfinke, elk mei in koarte rigel, en dêrûnder it finkje \"Elke dei automatysk ferstjoere\" (sjoch hjirûnder, by automatysk ferstjoeren). Do kinst elke soarte útfinke, by ynskriuwing of letter, út it testermenu wei, by \"De gegevens dy't ik ferstjoer\", op de ûntfanger of yn de webynterface. Allinnich de oanfinke soarten geane fuort."
+    ],
+    "tabel": [
+     [
+      "Crash- en flaterlogs",
+      "Wat der bard is by it stopjen fan de ynterface of it crashen fan in skerm; wachtwurden wurden maskere, oare technyske gegevens yn it lochboek kinne bliuwe."
+     ],
+     [
+      "Skanne kanalen",
+      "De satelliten, frekwinsjes en kanaalnammen dy't by it sykjen fûn binne, foar de databank fan alle ûntfangers en foar SatBase. Gjin favoriten, gjin kabel- of terrestryske kanalen."
+     ],
+     [
+      "Unthâld, prosessor, temperatuer en opstarten",
+      "Hoe drok de ûntfanger it oerdeis hat en hoe lang it opstarten duorret."
+     ],
+     [
+      "Brûkte skermen en funksjes",
+      "Hokker skermen do iepenest en hoe faak, sadat wy witte wat wy earst ferbetterje moatte."
+     ],
+     [
+      "Gegevens fan 'e ûntfanger",
+      "It ûnthâld, de tuners, de netwurkkaarten (sûnder MAC-adres), de HDMI-útfier, de ynstallearre stjoerprogramma's en tagongsmodules om de image en de ûntfangerslist oan te passen."
+     ],
+     [
+      "Testresultaten",
+      "Wat de tests dy't do út it testermenu start hast fûn hawwe: wat wurket en wat net op dyn model."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Elk pakket hat oan it begjin deselde pear rigels: de willekeurige identifikaasjekoade, de fingerôfdruk fan de ûntfanger, it ûntfangermodel, it oardiel fan de modelwachter (chip, boerdtype en ynterne ûnthâld ôfrûne op GB, dus wearden fan it model, net fan dyn spesifike ûntfanger), de imageferzje, de menutaal, de wurkoeren en de tiid wêrop't de gegevens samele binne. It model wurdt troch de image neamd, net troch dy: as de modelwachter de ûntfanger net werkent, giet it model leech fuort.",
+     "By \"Ik gean akkoard\" giet de tastimming fuort (dyn finkjes, de ferzje fan de notysje en, ast dy skreaun hast, de namme en it e-mailadres) en in earste ferstjoering fan de oanfinke soarten. Dêrnei giet elke soarte fuort sa't hjirûnder stiet."
+    ]
+   },
+   {
+    "titlu": "Crash- en flaterlogs",
+    "paragrafe": [
+     "Wat se befetsje: de nije lochboeken, skreaun doe't de ynterface stoppe of in skerm crashte. Fan wat it systeem skreau geane allinnich de lêste rigels fan it ynterface-lochboek en de ferzje fuort; fan in crasht skerm de skermnamme en it flaterspoar. Ek de oare flaterlochboeken fan de image geane fuort, dy't de ûntfanger nei in werstart bewarret: it fernijingslochboek (wat ynstallearre is en mei hokker resultaat) en de útwreidingslochboeken (ynstallaasje, fernijing, wiskjen). Plus de nije rigels fan de ûntfangerwachter: wannear't de ynterface werstart is en wêrom. It systeemlochboek giet net fuort.",
+     "Lochboeken wurde nei it team stjoerd mei wachtwurden maskere troch ***. Se kinne kanaalnammen, netwurkadressen, triempaden en oare technyske gegevens befetsje dy't yn it lochboek steane. Gean der net fan út dat de hiele tekst anonym is. Skriuw gjin wachtwurden of persoanlike gegevens yn berjochten.",
+     "Hoe faak: allinnich de nije lochboeken sûnt de lêste ferstjoering. Mei automatysk ferstjoeren siket de ûntfanger se 5 minuten nei elke start fan de ynterface (dus ek nei in ûnferwachte stop of in mislearre fernijing) en ien kear deis, nachts; oars, ast op \"No ferstjoere\" drukst. Der geane maksimaal 3 lochboeken deis fuort. Hoe grut: út ien lochboek geane maksimaal de lêste 64 KB text fuort; in pakket is meastentiids 3-20 KB, komprimearre."
+    ]
+   },
+   {
+    "titlu": "Skanne kanalen",
+    "paragrafe": [
+     "Wat se befetsje: allinnich de satellytkanalen. De transponders (satellytposysje, frekwinsje, symboalfaasje, polarisaasje, FEC, systeem DVB-S of DVB-S2, modulaasje, roll-off en pilot) en de tsjinsten derop (SID-, TSID- en ONID-nûmers, soarte tsjinst, namme en oanbieder).",
+     "Net fuort geane: kabel- en ierdske kanalen (dy soene dyn oanbieder en regio sjen litte), favorytenlisten, PID's en ynternetstreams.",
+     "Hoe faak: by ynskriuwing; dêrnei, mei automatysk ferstjoeren, allinnich nei in scan dy't de list feroare hat en maksimaal ien kear yn 'e wike; mei \"No ferstjoere\", op elk momint dat de list feroare is sûnt de lêste ferstjoering. Hoe grut: meastentiids 20-150 KB, komprimearre; in list grutter as 512 KB giet net fuort.",
+     "Wêr't se foar brûkt wurde: foar de databank fan alle ûntfangers en foar SatBase (satbase.hdsatelit.com), sadat de frekwinsjes foar elkenien aktuel binne."
+    ]
+   },
+   {
+    "titlu": "Unthâld, prosessor, temperatuer en opstarten",
+    "paragrafe": [
+     "Wat se befetsje: it ûnthâld (totaal, frij, leechste en gemiddelde fan de dei, heechste ûnthâld brûkt troch de ynterface), de prosessorbelesting (gemiddelde en pyk fan de dei), de prozessortemperatuer (gemiddelde en pyk), hoe lang it opstarten duorret, hoe faak de ynterface dy dei werstart is en hoe lang de ûntfanger oanstien hat. De ûntfanger mjit se elke 10 minuten, allinnich salang'tst ynskreaun bist.",
+     "Hoe faak: ien kear deis, mei automatysk ferstjoeren, of ast op \"No ferstjoere\" drukst; wat sammale is sûnt de lêste ferstjoering giet fuort. Hoe grut: ûnder 1 KB."
+    ]
+   },
+   {
+    "titlu": "Brûkte skermen en funksjes",
+    "paragrafe": [
+     "Wat se befetsje: hoe faak elk skerm fan de ûntfanger iepene is, neffens syn namme yn it programma (bygelyks ChannelSelection, de kanalenlist; maksimaal 150 skermen), hoefolle kanaalwiksels en hoefolle opnames begûn binne. De ûntfanger telt se allinnich salang'tst ynskreaun bist. Hokker kanalenst sjoen hast, watst opgenomen hast of triemnammen geane net fuort.",
+     "Hoe faak: ien kear deis, mei automatysk ferstjoeren, of ast op \"No ferstjoere\" drukst; de telling sûnt de lêste ferstjoering giet fuort. Hoe grut: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Gegevens fan 'e ûntfanger",
+    "paragrafe": [
+     "Wat se befetsje: hoe't dyn ûntfanger makke is, net watst dermei dochst. It boerd (it model jûn troch de modelwachter, de chip, it boerdtype, de boerdnamme dy't it systeem jout, de prosessor en hoefolle kearnen dy hat), it ûnthâld (RAM, ynterne ûnthâld en de nammen en grutten fan de partisjes, sûnder wat deryn sit), de tuners (plak, soarte, modi en nammen), de Wi-Fi-, Bluetooth- en Ethernet-netwurkkaarten (soarte, hoe't se yn de ûntfanger ferbûn binne, produktkoade, namme en stjoerprogramma), de HDMI-útfier (byldmodi, HDR en CEC), it foardisplay, it type ôfstânsbetsjinning, ferzjes fan stjoerprogramma's, oansletten USB-apparaten (soarte, produktkoade en namme) en de nammen fan pakketten dy't nei in fernijing net folslein ynstallearre binne.",
+     "Ynstallearre tagongsmodules: foar elts de namme fan it pakket en de ferzje, de feed wêr't deselde ferzje wei helle wurde kin, oft it de keazen module is en oft er rint. Sûnder harren konfiguraasjebestannen, kaaien, servers, lêzers of kanalen dy't dêrmei iepene binne.",
+     "Net fuort geane: it MAC-adres fan de netwurkkaarten, de namme fan dyn netwurk, IP-adressen, it searjenûmer fan USB-apparaten en de nammen fan triemmen derop.",
+     "Hoe faak: by ynskriuwing, en dêrnei allinnich as der wat feroaret. De ûntfanger ûnthâldt in kontrolesom fan it lêst ferstjoerde pakket en ferstjoert allinnich opnij as de hjoeddeiske gegevens in oare som jouwe.",
+     "Wêr't se foar brûkt wurde: om de image oan elk model oan te passen en de list mei ûntfangers op de webside oan te foljen (ûnthâld, tuners, Wi-Fi). De server hâldt allinnich it lêste pakket fan dyn ûntfanger."
+    ]
+   },
+   {
+    "titlu": "Testresultaten",
+    "paragrafe": [
+     "Wat se befetsje: wat de ûntfangertests fûn hawwe dy'tst sels startst út it testermenu, by \"Tests fan 'e ûntfanger\", as dyn image dy hat: hokker tests draaid hawwe, hokker slagge binne en hokker net en wêrom, hoe lang se duorren en de mjitten wearden, mei it model en de ferzje fan de image. De server hâldt allinnich de bekende testfjilden en ferfangt elk stik tekst dat op in MAC- of IP-adres liket troch in teken.",
+     "Hoe faak: ast sels de resultaten ferstjoerst út it testskerm en, mei automatysk ferstjoeren, ien kear deis, allinnich as it resultaat fan de lêste run feroare is sûnt de foarige ferstjoering. Hoe grut: maksimaal 128 KB.",
+     "Wêr't se foar brûkt wurde: om te witten wat wol en wat net wurket op elk ûntfangermodel."
+    ]
+   },
+   {
+    "titlu": "Automatysk ferstjoere",
+    "paragrafe": [
+     "Ast \"Elke dei automatysk ferstjoere\" oanfinke litst, ferstjoert de ûntfanger sels, ien kear deis, nachts, allinnich de troch dy oanfinke gegevenssoarten, en daliks nei in ûnferwachte stop fan de ynterface of in mislearre ferniging. Neat giet twa kear fuort. Do kinst it finkje op elk momint fuorthelje; dan giet allinnich fuort watst sels ferstjoerst mei \"No ferstjoere\" of dyn berjochten. It finkje stiet fan fabryk ôf oan, krekt as de gegevenssoarten, en do feroarest it yn it testermenu, by \"De gegevens dy't ik ferstjoer\".",
+     "Wannear: ien kear deis, tusken 03:00 en 06:00 neffens de tiid fan de ûntfanger, op in willekeurige minút by elke opstart (sadat net alle ûntfangers tagelyk komme) en op syn minst 20 oeren nei de foarige ferstjoering. As de ûntfanger nachts út stien hat en der mear as 26 oeren foarby binne, ferstjoert er by de folgjende opstart, nei 5-35 minuten. Nije lochboeken siket er ek 5 minuten nei elke start fan de ynterface. Hy ferstjoert net ûnder in opname en ek net wylst pakketten ynstallearre wurde: hy besiket it oer 10 minuten opnij.",
+     "\"No ferstjoere\", út it testermenu of út de webynterface wei, sammelet daliks alle oanfinke soarten en ferstjoert se, oft it automatyske finkje no oan stiet of net.",
+     "Sûnder ynternet wachtsje de pakketten op de ûntfanger yn de wachtrige: maksimaal 20 pakketten en 1 MB, en dêrboppe geane de âldste earst ferlern. De ûntfanger besiket it oer in oere opnij. Wat fuortgien is en wat wacht sjochst yn it testermenu, by \"Wat ik ferstjoerd haw\"; de tiid fan de lêste ferstjoering stiet ûnderoan yn it testermenu."
+    ]
+   },
+   {
+    "titlu": "Berjochten út it testermenu",
+    "paragrafe": [
+     "Nei ynskriuwing kinst ús út it testermenu wei in berjocht stjoere: de soarte (flater, idee of fraach), dyn tekst en, ast wolst, it skerm of de funksje wêroer'tst skriuwst.",
+     "Allinnich ast it by it ferstjoeren oanfinkst, krijt it berjocht ek it lochboek fan de lêste flater, skjinmakke lykas hjirboppe, en in skermôfbylding allinnich mei de menu's, sûnder it kanaalbyld. Op de ûntfanger hast, nei'tsto op Ferstjoere drukst, 15 sekunden om it testermenu te sluiten en it skerm te iepenjen wêroer'tst skriuwst; dêrnei makket de ûntfanger de skermôfbylding. Ut de webynterface wei wurdt de skermôfbylding daliks makke, mei wat op dat stuit op it skerm stiet.",
+     "De limiten: de tekst hat maximaal 4000 tekens, de skermôfbylding maksimaal 400 KB en der geane maksimaal 10 berjochten deis fuort. De antwurden fan it team fynst yn it testermenu, by \"Antwurden fan it team\".",
+     "De berjochten komme net fansels op it forum. As in berjocht ek nuttich is foar oaren, skriuwe wy in ûnderwerp op it forum, sûnder dyn gegevens, en stjoere dy de keppeling. Skriuw yn berjochten gjin wachtwurden of oare gegevens dy'tst net wolst dat wy witte."
+    ]
+   },
+   {
+    "titlu": "Wat de ûntfanger net ferstjoert",
+    "lista": [
+     "it ferbiningsadres wurdt net as profylfjild bewarre; technyske adressen kinne yn de ferstjoerde lochboeken bestean;",
+     "it MAC-adres en it searjenûmer fan de ûntfanger of fan USB-apparaten (de fingerôfdruk wurdt út it boerd berekkene, mar ûntbleanet se net);",
+     "wachtwurden, kaaien en tokens;",
+     "de namme fan it Wi-Fi-netwurk;",
+     "dyn kanalenlisten: favoryten, kabel- en ierdske kanalen, ynternetstreams;",
+     "de nammen fan dyn films en opnames;"
+    ]
+   },
+   {
+    "titlu": "Anonimisearring",
+    "paragrafe": [
+     "Identifikaasjekoade: by ynskriuwing makket de ûntfanger willekeurich in nûmer fan 32 heksadesimale sifers. It komt netút it MAC-adres, it searjenûmer of eat oars fan de ûntfanger, dus it liedt net nei dy. Do sjochst it yn it testermenu en op de webside fan de ûntfanger; skriuw it op ast ús ek sûnder ûntfanger wat freegje wolst. Ast út it programma giest mei wisking fan gegevens, bliuwt de anonime identifikaasjekoade foar ûnbepaande tiid op de ûntfanger. It profyl en de persoanlike gegevens wurden wiske.",
+     "Fingerôfdruk: de ûntfanger berekkent dy út it MAC-adres fan de netwurkkaart en it searjenûmer fan it ynterne ûnthâld, mei in ienrjochtingsfunksje (PBKDF2-SHA256, 100.000 trochgongen); allinnich it resultaat giet fuort, 32 heksadesimale sifers. Dy is yn elk slot en nei elke opnij-ynstallaasje itselde, sadat de server dyn ûntfanger mar ien kear telt. Dêrút kinne it MAC-adres of it searjenûmer net fûn wurde, en dy ferlitte de ûntfanger net. Wy brûke it foar neat oars.",
+     "IP-adres: it serverprogramma lêst en skriuwt it net, en it lochboek fan de webserver stiet út foar de adressen fan it programma. De webserver brûkt it allinnich yn it ûnthâld, om te faak fersiken fan itselde adres te stopjen, sûnder it oan gegevens te keppeljen. Dit slút gjin technyske adressen út dy't yn de tekst fan ferstjoerde lochboeken ferskine.",
+     "Tiid: de tiid wêrop't de gegevens samele binne giet ôfrûne op de minút fuort, yn UTC, sûnder dyn tiidsône.",
+     "De rûte: de gegevens geane allinnich fia HTTPS fuort, mei kontrolearre serversertifikaat. De ferbining giet troch Cloudflare, dat de hiele webside stb.hdsatelit.com beskermet, lykas by elke side dêrfan."
+    ]
+   },
+   {
+    "titlu": "Namme en e-mail (opsjoneel)",
+    "paragrafe": [
+     "Do kinst se leech litte; it programma wurtek likegoed. Ast se skriuwst, geane se allinnich tegearre mei de tastimming fuort (by ynskriuwing en ast finkjes feroarest) en steane se op de server yn in aparte tabel. De namme brûke wy allinnich om dy wat te freegjen oer in probleem dat op dyn ûntfanger fûn is, en it e-mailadres allinnich foar de antwurden fan it team.",
+     "Ast in e-mailadres jûn hast, krijst dêrop de antwurden fan it team op dyn berjochten (maksimaal ien e-mail per 10 minuten) en kinst dy op elk momint mei ien klik ôfmelde fia de keppeling oan 'e ein fan elke e-mail.",
+     "Se ferskine nearne iepenbier en wy jouwe se oan nimmen; se binne net de iepenbiere namme hjirûnder. Ast se wiskest út it testermenu, by \"De gegevens dy't ik ferstjoer\", wurde se ek fan de server wiske."
+    ]
+   },
+   {
+    "titlu": "Iepenbiere namme en akkountkeppeling (opsjoneel)",
+    "paragrafe": [
+     "Ast iepenbier as bètatester ferskine wolst, kiest yn it testermenu, by \"Iepenbier profyl\", in iepenbiere namme: 2-40 tekens, letters, sifers, spaasje, punt of streekje. De server set dy yn de iepenbiere list fan testers fan elk model, sadat er op de webside ferskynt, op de side fan bètatesters en by dyn ûntfangermodel. Sûnder iepenbiere namme ferskinst nearne.",
+     "Foar de iepenbiere namme makket de ûntfanger in eigen geheime kaai, dy't allinnich op de ûntfanger bewarre wurdt en nea op it skerm of yn de webynterface ferskynt; de server hâldt allinnich in fingerôfdruk derfan (SHA-256). Op de ûntfanger skriuwst gjin wachtwurd.",
+     "As de ûntfanger dy toant, binne der noch twawegen: do keppelst in akkount datst al hast op it forum fan de image (stb.hdsatelit.com/forum), mei in QR-koade dy'tst scannest mei de telefoan wêrop'tst oanmeld bist op it forum of mei in 6-siferige koade fan de keppelside; of do skriuwst op de ûntfanger in e-mailadres, en de server stjoert dy in befêstigingskeppeling foar in nij akkount op it forum, wêr'tst dyn wachtwurd ynstelst fan elk apparaat ôf. De koades binne foar ienmalich gebrûk, ferrinne yn 10 minuten en hawwe in limyt oan besykjen. Dizze twa wegen ferskine op de ûntfanger pas nei't wy se op de server oansetten hawwe.",
+     "By it keppeljen fan in akkount hâldt de testerserver allinnich dyn akkountnamme op it forum, keppele oan de identifikaasjekoade fan de ûntfanger. It forum sjocht de identifikaasjekoade net en ek net de gegevens dy't de ûntfanger ferstjoert. It e-mailadres foar it akkount brûke wy allinnich foar it akkount en foar de antwurden fan it team.",
+     "Do hellest de iepenbiere namme op elk momint fuort, fan de ûntfanger ôf (\"Net mear iepenbier ferskine\") of út de webynterface wei; op deselde wize ûntkeppelst it akkount. Ut it programma gean wisket sawol de iepenbiere namme as de keppeling; dyn forumakkount bliuwt fan dy."
+    ]
+   },
+   {
+    "titlu": "Help op ôfstân (opsjoneel)",
+    "paragrafe": [
+     "Los fan de boppesteande gegevens kinst Help op ôfstân starte, út Menu > Ynstellings > Help op ôfstân (oant 0.6.12, út it testermenu) of fan de side /asistenta fan de webynterface ôf. Allinnich do startst it en do kiest de doer: 2 oeren (standert), 24 oeren, ien wike, ien moanne of permanint. Do kinst de doer feroarje salang't it oanstiet en it op elk momint stopje, fan de ûntfanger of út de webynterface wei; oan 'e ein fan de keazen doer hâldt it fansels op. Ast permanint kiest, bliuwt it oan oantst it sels stopst.",
+     "Salang't it oanstiet, sjochst in teken op it skerm. It team kin de skermen, ynstellings en it kanaalbyld sjen en de ûntfanger betsjinje troch alle menu's hinne, ynklusyf dy fan de tagongsmodules, pakketten ynstallearje en de ynterface werstarte. De fersiken ferskine yn it lochboek. Do kinst op elk momint stopje.",
+     "Wat by ús komt: it model en de ferzje fan de ûntfanger, it lân, de tiid en doer fan it opstarten, watst keazen hast by \"Wêrmei kinne wy dy helpe?\" en de rigel dy'tst skreaun hast, ast dy jûn hast, en de antwurden op de fersiken yn it lochboek. Wy bevarje dyn ynternetadres net. De gegevens bliuwe 30 dagen op ús server en wurde dan wiske. De ûntfanger stjoert ek de fingerôfdruk fan it boerd; ast ynskreaun bist as tester, stjoert er de ynskriuw- of iepenbiere namme. De help jout tagong ta ynstellings en triemmen, neffens de melding dy't by it starten toand wurdt."
+    ]
+   },
+   {
+    "titlu": "Wêrom wy de gegevens brûke",
+    "paragrafe": [
+     "Allinnich om de HD Satelit-image op dyn ûntfangermodel te ferbetterjen: om crashes te finen en op te lossen, te sjen hoe swier de ûntfanger belêste is, hokker skermen it meast telle en wat wol of net wurket op elk model, en de image fan elk model oan te passen. De scande kanalen geane ek nei de databank fan alle ûntfangers en nei SatBase, sadat de frekwinsjes foar elkenien aktuel binne, wylst de ûntfangergegevens ús helpe de list mei ûntfangers op de webside oan te foljen. Wy ferkeapje de gegevens net en brûke se net foar reklame.",
+     "De grûnslach: dyn tastimming. Do joust dy op de ûntfanger of yn de webynterface, mei it finkje \"Ik haw de Privacyferklearring lêzen en gean akkoard mei it ferstjoeren fan 'e hjirboppe oankruoste gegevens.\" en mei de knop \"Ik gean akkoard\". It finkje is it iennichste dat fan fabryk ôf net oanfinke is, en sûnder dat wurket de knop net. De tastimming kinst op elk momint ynlûke (sjoch hjirûnder).",
+     "It iennichste dat automatysk mei de gegevens dien wurdt: de server telt de ynskreaune ûntfangers per model, elk mar ien kear (neffens fingerôfdruk), en it oantal ferskynt op de side fan de ûntfanger op de webside. As in model yn alfa in tester hat waans ûntfanger in pear oeren mei de image draaid hat, kin it model op de webside nei bèta gean. Dat oantal en dy datum sizze neat oer dy."
+    ]
+   },
+   {
+    "titlu": "Wêr't de gegevens bewarre wurde",
+    "paragrafe": [
+     "Op de server fan de webside stb.hdsatelit.com, hierd by Hetzner, yn Dútslân (Jeropeeske Uny). Allinnich wy, dy't oan de image wurkje, lêze se."
+    ]
+   },
+   {
+    "titlu": "Hoe lang wy se bewarje",
+    "lista": [
+     "de crash- en flaterlochboeken en de testresultaten: 6 moannen;",
+     "it ûnthâld, de prosessor, de temperatuer en it opstarten, dêrnei de brûkte skermen en funksjes: 12 moannen;",
+     "de scande kanalen en de ûntfangergegevens: allinnich it lêste pakket fan de ûntfanger, salang'tst ynskreaun bist;",
+     "de tastimming, namme en e-mail, iepenbiere namme en akkountkeppeling: oantst út it programma giest or oant 12 moannen foarby binne sûnder berjocht fan de ûntfanger;",
+     "de fingerôfdruk fan de ûntfanger: salang'tst ynskreaun bist; nei it ferlitten fan it programma hâldt de server noch 12 moannen allinnich in som derfan, sûnder identifikaasjekoade en sûnder oare gegevens, sadat in nije ynskriuwing fan deselde ûntfanger net as in nije ûntfanger oankundige wurdt;",
+     "de berjochten, antwurden en taheakke lochboeken: ek oantst út it programma giest of oant 12 moannen foarby binne sûnder berjocht fan de ûntfanger; taheakke skermôfbyldings: 6 moannen;",
+     "de deistige reservekopyen fan de databank hâlde ek wiske gegevens maksimaal 14 dagen."
+    ],
+    "paragrafe_dupa": [
+     "De anonime identifier, willekeurich keazen, bliuwt foar ûnbepaalde tiid op de ûntfanger, ek nei it wiskjen fan gegevens. Namme, e-mail, iepenbiere namme, akkountkeppeling, profylkaai en persoanlijke pakketten wurden wiske; de bewarre identifier behâldt it profyl of de registraasje op de server net.",
+     "\"Sûnder berjocht\" betsjut sûnder pakket, tastimming of berjocht fan de ûntfanger. De server wisket sels elke dei wat oer de termyn hinne is. Allinnich it oantal testers op elk model en de datum wêrop't in model befêstige is bliuwe oer: it binne gjin gegevens fan immen."
+    ]
+   },
+   {
+    "titlu": "Hoe'tst ophâldst en wisking fregest",
+    "pasi": [
+     "Do finkst in gegevenssoarte út yn it testermenu, by \"De gegevens dy't ik ferstjoer\", op de ûntfanger of yn de webynterface: dy soarte giet net mear fuort, en de server wegeret dy ek.",
+     "Do hellest it finkje \"Elke dei automatysk ferstjoere\" fuort: der giet neat mear fansels fuort, allinnich watst sels ferstjoerst. Ast ek alle soarten útfinkst, geane der hielendal gjin gegevens mear fuort. Watst ferstjoerd hast bliuwt bewarre oant de boppesteande termynen.",
+     "Do kiest \"Op pauze sette (ynskriuwing behâlde)\": it ferstjoeren hâldt op en do giest út de telling fan aktive testers. De identifikaasjekoade, it profyl, de namme, it e-mailadres, it keppele akkount en dyn karren bliuwe bewarre; ast wer begjinst, giest fierder mei deselde ynskriuwing. Pauzearjen is gjin wiskjen fan gegevens.",
+     "Do kiest \"Programma ferlitte en gegevens wiskje\", op de ûntfanger of yn de webynterface: de server wisket alles wat by dyn identifikaasjekoade heart (fingerôfdruk, pakketten, kanalen, ûntfangergegevens, testresultaten, berjochten, namme en e-mail, iepenbiere namme en akkountkeppeling). De ûntfanger wisket de persoanlike gegevens, de profylkaai en de persoanlike pakketten, mar hâldt de anonime identifikaasjekoade foar ûnbepaalde tiid. Sûnder ynternet bliuwt it wiskfersyk bewarre en giet it as earste fuort sadree't de ferbining werom is. Opnij ynskriuwe brûkt deselde identifikaasjekoade, mei in nije tastimming en sûnder it wiske profyl.",
+     "Sûnder ûntfanger (do hast him oan in oar jûn, opnij ynstallearre of hy start net mear op): skriuw ús op contact@hdsatelit.com mei de identifikaasjekoade, en wy wiskje de gegevens."
+    ],
+    "paragrafe_dupa": [
+     "It ynlûken fan de tastimming feroaret neat oan wat der oant dan ta mei de gegevens dien is."
+    ]
+   },
+   {
+    "titlu": "Dyn rjochten",
+    "paragrafe": [
+     "Do hast it rjocht om te witten hokker gegevens wy foar dyn identifikaasjekoade hawwe en dêr in kopy fan te krijen, om de namme, it e-mailadres en de iepenbiere namme te korrigearjen, om wisking fan gegevens te freegjen en dyn tastimming op elk momint yn te lûken. Ynlûken feroaret neat oan wat der oant dan ta mei de gegevens dien is. Skriuw ús op contact@hdsatelit.com, mei de identifikaasjekoade, en wy antwurdzje dy binnen maksimaal ien moanne. It lêst ferstjoerde pakket kinst op elk momint sels op de ûntfanger sjen, by \"Wat ik no ferstjoer\".",
+     "As tinkst dat wy net goed mei dyn gegevens omgeane, kinst in klacht yntsjinje by de gegevensbeskermingsautoriteit: yn Roemeenje, Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro), of de autoriteit yn dyn lân."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Wannear't de notysje feroaret",
+    "paragrafe": [
+     "Ferzje 5, fan 29 novimber 2026, korrigearret de beskriuwing fan folsleine help, lochboeken mei maskere wachtwurden en it technyske opstartrapport. Ferzje 4 ferdúdlike it bewarjen fan de lokale identifikaasjekoade; ferzje 3 foege de tagongsmodules en de pauze ta. De feroaring fan de notysje freget opnij om tastimming foar de oanfinke gegevens. Oantst akkoard giest, stoppet it testerprogramma mei ferstjoeren, útsein it wiskfersyk.",
+     "Underoan yn it testermenu sjochst de datum fan dyn tastimming en de ferzje fan de notysje dy'tst akseptearre hast."
+    ]
+   }
+  ],
+  "noutati": [
+   "De notysje beskriuwt de folsleine help, de lochboeken mei maskere wachtwurden en it automatyske technyske opstartrapport. De help begjint allinnich ast dy sels fregest en do kinst him op elk momint stopje."
+  ]
+ }
+}

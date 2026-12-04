@@ -10,6 +10,7 @@
 #include <deque>
 #include <mutex>
 #include <gst/gst.h>
+#include <lib/service/hdsfluxurma.h>
 /* for subtitles */
 #include <lib/gui/esubtitle.h>
 #include <lib/service/hdssubimagini.h>
@@ -437,6 +438,7 @@ private:
 	   inside the step is sent when the step ends, by the timer */
 	ePtr<eTimer> m_hds_info_timer;
 	long long m_hds_info_ultim_ms;	/* steady clock of the last evUpdatedInfo sent from the tags, -1 = none yet */
+	hdsfluxurma::Cronologie m_hds_flux_urma;
 	void hdsInfoDinEtichete();
 	void hdsInfoAmanat();
 	std::string m_useragent;

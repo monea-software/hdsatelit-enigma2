@@ -18,6 +18,7 @@
 #include <lib/dvb/hdsmultistream.h>
 #include <lib/dvb/hdsscanreguli.h>
 #include <lib/dvb/hdsterestru.h>
+#include <lib/dvb/hdsatsc.h>
 #include <lib/dvb/hdsurmamotor.h>
 #include <lib/base/eenv.h>
 #include <lib/base/eerror.h>
@@ -247,6 +248,14 @@ void eDVBScan::stateChange(iDVBChannel *ch)
 			/* unavailable will timeout, anyway. */
 }
 
+/* ATS0312A: un transponder ATSC n-are SDT, NIT si BAT (ATSC A/65: numele vin din VCT, citit oricum, lib/dvb/hdsvct.h).
+   Fara asta cautarea astepta SDT-ul 60 s (cu TSID-ul din PAT) si inca 10 s fara el pe fiecare transponder prins. */
+static bool hdsFaraSdt(const iDVBFrontendParameters *p)
+{
+	int tip;
+	return p && !p->getSystem(tip) && tip == iDVBFrontend::feATSC;
+}
+
 RESULT eDVBScan::nextChannel()
 {
 	ePtr<iDVBFrontend> fe;
@@ -322,6 +331,9 @@ RESULT eDVBScan::nextChannel()
 	
 	m_ch_current = m_ch_toScan.front();
 	m_hds_reincercat = false;
+	/* ATSC: numai PAT si PMT-urile; SDT-ul se socoteste citit fara date (startFilter), NIT si BAT nu se asteapta */
+	if (hdsFaraSdt(m_ch_current))
+		m_ready_all = readySDT | readyPAT;
 	
 	m_ch_toScan.pop_front();
 	
@@ -370,7 +382,14 @@ RESULT eDVBScan::startFilter()
 	m_SDT = 0;
 	if (startSDT && (m_ready_all & readySDT))
 	{
-		m_SDT = new eTable<ServiceDescriptionSection>(m_scan_debug);
+		/* ATS0312A: fara SDT pe ATSC, socotit citit inainte de PMT-uri (PMTready poate termina pe loc) */
+		bool hds_fara_sdt = hdsFaraSdt(m_ch_current);
+		/* PAT-ul bun e tinut minte acum: PMTready(-2) de mai jos poate chema channelDone, care goleste m_ready */
+		bool hds_pat_bun = (m_ready & validPAT) != 0;
+		if (hds_fara_sdt)
+			m_ready |= readySDT;
+		else
+			m_SDT = new eTable<ServiceDescriptionSection>(m_scan_debug);
 		int tsid=-1;
 		if (m_ready & readyPAT && m_ready & validPAT)
 		{
@@ -404,14 +423,27 @@ RESULT eDVBScan::startFilter()
 				}
 			}
 		}
-		if (tsid == -1)
+		if (hds_fara_sdt)
+			;
+		else if (tsid == -1)
 		{
 			if (m_SDT->start(m_demux, eDVBSDTSpec()))
 				return -1;
 		}
 		else if (m_SDT->start(m_demux, eDVBSDTSpec(tsid, true)))
 			return -1;
-		CONNECT(m_SDT->tableReady, eDVBScan::SDTready);
+		if (m_SDT)
+			CONNECT(m_SDT->tableReady, eDVBScan::SDTready);
+		else if (hds_fara_sdt)
+		{
+			/* ATSC: fara PAT bun niciun PMT nu porneste, deci nimeni altcineva n-ar chema channelDone. Iesirea e mereu pe loc:
+			   PAT-ul e deja citit (filtrele de mai jos au pornit la prima chemare), iar channelDone (aici sau din PMTready(-2),
+			   la un PAT fara programe) poate fi trecut deja la transponderul urmator (m_ready golit), caruia filtrele de mai
+			   jos nu-i apartin inca */
+			if (!hds_pat_bun)
+				channelDone();
+			return 0;
+		}
 	}
 
 	if (!(m_ready & readyPAT))
@@ -816,6 +848,15 @@ static bool hdsFrecventaScanare(const iDVBFrontendParameters *feparm, const char
 	int type;
 	if (!feparm || feparm->getSystem(type))
 		return false;
+	if (type == iDVBFrontend::feATSC)
+	{
+		/* ATS0312A: la fel o intrare ATSC fara frecventa (atsc.xml stricat) */
+		eDVBFrontendParametersATSC atsc;
+		if (!feparm->getATSC(atsc) && atsc.frequency)
+			return true;
+		hdsjurnal::scrief("scanare", hdsjurnal::INFO, "parametri", "intrare ATSC fara frecventa din %s omisa", origine);
+		return false;
+	}
 	if (type != iDVBFrontend::feTerrestrial)
 		return true;
 	eDVBFrontendParametersTerrestrial parm;
@@ -860,6 +901,13 @@ void eDVBScan::addChannelToScan(const eDVBChannelID &chid, iDVBFrontendParameter
 			parm.frequency, parm.modulation, parm.transmission_mode, parm.hierarchy,
 			parm.guard_interval, parm.code_rate_LP, parm.code_rate_HP, parm.bandwidth,
 			hdster::sistemNormalizat(parm.system) == hdster::SISTEM_T2 ? "DVB-T2" : "DVB-T", parm.plp_id);
+		break;
+	}
+	case iDVBFrontend::feATSC:
+	{
+		eDVBFrontendParametersATSC parm;
+		feparm->getATSC(parm);
+		SCAN_eDebug("try to add ATSC %u %d %d", parm.frequency, parm.modulation, parm.system);
 		break;
 	}
 	}
@@ -1818,6 +1866,17 @@ void eDVBScan::channelDone()
 						m_pmt_in_progress->first);
 					break;
 				}
+				case iDVBFrontend::feATSC:
+				{
+					/* ATS0312A: forma terestrului (kHz si numarul programului), pe care hdsvct::numeDinFrecventa o recunoaste,
+					   deci numele din VCT il inlocuieste si la o cautare din nou */
+					eDVBFrontendParametersATSC parm;
+					m_ch_current->getATSC(parm);
+					snprintf(sname, 255, "%d SID 0x%02x",
+						parm.frequency/1000,
+						m_pmt_in_progress->first);
+					break;
+				}
 			}
 			SCAN_eDebug("name '%s', provider_name '%s'", sname, pname.c_str());
 			service->m_service_name = convertDVBUTF8(sname);
@@ -1870,6 +1929,7 @@ void eDVBScan::channelDone()
 				case iDVBFrontend::feSatellite:
 				case iDVBFrontend::feTerrestrial:
 				case iDVBFrontend::feCable:
+				case iDVBFrontend::feATSC:
 				{
 					ePtr<iDVBFrontend> fe;
 					if (!m_channel->getFrontend(fe))
@@ -2133,6 +2193,7 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 	{
 		bool clearTerrestrial=false;
 		bool clearCable=false;
+		bool clearATSC=false;
 		std::set<unsigned int> scanned_sat_positions;
 		
 		std::list<ePtr<iDVBFrontendParameters> >::iterator it(m_ch_scanned.begin());
@@ -2161,6 +2222,11 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 					case iDVBFrontend::feCable:
 					{
 						clearCable=true;
+						break;
+					}
+					case iDVBFrontend::feATSC:
+					{
+						clearATSC=true;
 						break;
 					}
 				}
@@ -2194,6 +2260,11 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 						clearCable=true;
 						break;
 					}
+					case iDVBFrontend::feATSC:
+					{
+						clearATSC=true;
+						break;
+					}
 				}
 			}
 		}
@@ -2208,6 +2279,13 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 		{
 			eDVBChannelID chid;
 			chid.dvbnamespace=0xFFFF0000;
+			db->removeServices(chid);
+		}
+		if (clearATSC)
+		{
+			/* semnul "toate canalele ATSC" (lib/dvb/hdsatsc.h); terestrul si cablul nu sunt atinse */
+			eDVBChannelID chid;
+			chid.dvbnamespace = (int)hdsatsc::HDS_ATSC_TOATE;
 			db->removeServices(chid);
 		}
 		for (std::set<unsigned int>::iterator x(scanned_sat_positions.begin()); x != scanned_sat_positions.end(); ++x)
@@ -2256,6 +2334,7 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 				p->setDVBT(parm);
 				break;
 			}
+			case iDVBFrontend::feATSC:  // ATSC: ramane ce s-a acordat (sistemul si modulatia din lista)
 			case iDVBFrontend::feSatellite: // no update of any transponder parameter yet
 			case iDVBFrontend::feCable:
 				break;
@@ -2309,6 +2388,25 @@ void eDVBScan::insertInto(iDVBChannelList *db, bool dontRemoveOldFlags)
 			if (!(m_flags & scanRemoveServices))
 				service->second->m_flags |= eDVBService::dxNewFound;
 		}
+	}
+
+	if (!dontRemoveOldFlags && (m_flags & scanRemoveServices))
+	{
+		eDVBDB *lista = eDVBDB::getInstance();
+		std::set<unsigned int> pozitii;
+		for (std::list<ePtr<iDVBFrontendParameters> >::const_iterator t = m_ch_scanned.begin(); t != m_ch_scanned.end(); ++t)
+		{
+			eDVBFrontendParametersSatellite sat;
+			if (!(*t)->getDVBS(sat)) pozitii.insert(sat.orbital_position);
+		}
+		for (std::list<ePtr<iDVBFrontendParameters> >::const_iterator t = m_ch_unavailable.begin(); t != m_ch_unavailable.end(); ++t)
+		{
+			eDVBFrontendParametersSatellite sat;
+			if (!(*t)->getDVBS(sat)) pozitii.insert(sat.orbital_position);
+		}
+		if (lista)
+			for (std::set<unsigned int>::const_iterator p = pozitii.begin(); p != pozitii.end(); ++p)
+				lista->hdsCurataCanaleCautate(*p, m_flags & scanDontRemoveFeeds);
 	}
 
 	/* HDSatelit (0.7.5): "Last Scanned" numai dupa o scanare ceruta, nu la actualizarea listei din fundal (pmt.cpp,
@@ -2530,6 +2628,14 @@ PyObject *eDVBScan::getScannedTransponders()
 				eDVBFrontendParametersTerrestrial p;
 				tp->getDVBT(p);
 				frequency = p.frequency;
+				break;
+			}
+			case iDVBFrontend::feATSC:
+			{
+				eDVBFrontendParametersATSC p;
+				tp->getATSC(p);
+				frequency = p.frequency;
+				modulation = p.modulation;
 				break;
 			}
 			default:

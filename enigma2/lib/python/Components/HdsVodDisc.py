@@ -169,27 +169,29 @@ def cauta(radacini=None, termen=TERMEN_CAUTARE_S):
 				return gasite, loc
 			dosar, adancime = stiva.pop()
 			try:
-				intrari = list(os.scandir(dosar))
+				with os.scandir(dosar) as intrari:
+					for e in intrari:
+						if len(gasite) >= MAX_FISIERE or time.monotonic() - inceput > termen:
+							return gasite, loc
+						n = e.name
+						if n.startswith(".") or n.lower() in _SARITE:
+							continue
+						try:
+							if e.is_dir(follow_symlinks=False):
+								if adancime < MAX_ADANCIME:
+									stiva.append((e.path, adancime + 1))
+								continue
+							ext = os.path.splitext(n)[1].lower()
+							if ext not in EXT_FILM:
+								continue
+							st = e.stat()
+						except OSError:
+							continue
+						if st.st_size < MIN_OCTETI and not (ext == ".ts" and os.path.exists(e.path + ".meta")):
+							continue
+						gasite.append((e.path, st.st_size, int(st.st_mtime), radacina))
 			except OSError:
 				continue
-			for e in intrari:
-				n = e.name
-				if n.startswith(".") or n.lower() in _SARITE:
-					continue
-				try:
-					if e.is_dir(follow_symlinks=False):
-						if adancime < MAX_ADANCIME:
-							stiva.append((e.path, adancime + 1))
-						continue
-					ext = os.path.splitext(n)[1].lower()
-					if ext not in EXT_FILM:
-						continue
-					st = e.stat()
-				except OSError:
-					continue
-				if st.st_size < MIN_OCTETI and not (ext == ".ts" and os.path.exists(e.path + ".meta")):
-					continue
-				gasite.append((e.path, st.st_size, int(st.st_mtime), radacina))
 	return gasite, loc
 
 

@@ -28,9 +28,11 @@
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc ca atare.
 
 import hashlib
+import builtins
 import json
 import os
 import re
+import sys
 import threading
 import time
 import zlib
@@ -59,8 +61,9 @@ LUNGIME_RAND = 250       # octeti pe rand de buchet: nucleul citeste cu un tampo
 FELURI = ("m3u", "xtream", "stalker", "demo")
 # 0.7.7 (FLM; Eduard 16.11 09:28 si 11:01): felurile ale caror filme (si seriale) nu stau in lista de canale, ci in aplicatia IPTV,
 # sub sursa lor (Screens/IptvSetup.IptvCont), si in 'Filme și seriale' (Components/HdsVod._CLASE, aceleasi chei): contul Xtream
-# (citite de la furnizor la cerere) si playlistul (filme-<sursa>.json, scris la citirea listei).
-FELURI_CATALOG = ("xtream", "m3u")
+# (citite de la furnizor la cerere) si playlistul (filme-<sursa>.json, scris la citirea listei). VOD0112A (dupa asistenta AS346,
+# 01.12.2026): si portalul Stalker, ale carui filme si seriale le cere Components/HdsVodStalker, sub id-ul HdsVod.idStalker.
+FELURI_CATALOG = ("xtream", "m3u", "stalker")
 
 SCHEME_SURSA = ("http", "https")
 SCHEME_FLUX = ("http", "https", "rtsp", "rtmp", "mms", "udp")
@@ -132,9 +135,9 @@ def verificaSurseFundal():
 				_verificare_surse = None
 
 	try:
-		fir = threading.Thread(target=verifica, name="HdsIptvPrezenta")
-		fir.daemon = True
-		fir.start()
+		# Nu asteptam evenimentul intern al Thread.start pe firul interfetei.
+		import _thread
+		_thread.start_new_thread(verifica, ())
 	except Exception:
 		with _lacat_prezenta_surse:
 			_verificare_surse = None
@@ -835,6 +838,58 @@ def playerSursa(s):
 	return player if player in PLAYERE else "4097"
 
 
+# VOD0112A (asistenta AS346, 01.12.2026, SF8008 0.8.0): la un portal Stalker serverul inchidea fluxul viu la ~35 s; prin 4097
+# (servicemp3) un canal a avut 29 de opriri in 5 minute, prin 5002 (exteplayer3, ServiceApp) un alt canal niciuna in 75 s, desi
+# releul a primit si acolo sfarsitul fluxului. Cu "Portalurile Stalker prin playerul 5002" pe Da (din fabrica), canalele unui
+# portal ramas pe 4097 intra in buchete pe 5002 cat ServiceApp e incarcat; fara el, sau cu alt player ales la sursa, ca inainte.
+# Buchetele se scriu din nou cand se schimba optiunea si la pornirea interfetei, daca ServiceApp a venit sau a plecat
+# (HdsIptvLucru.verificaPlayerePortaluri, dupa playerul gasit chiar in buchete: playerInBuchete; surse.json ramane neschimbat).
+MODULE_SERVICEAPP = ("Plugins.SystemPlugins.ServiceApp.serviceapp", "serviceapp")
+
+
+def serviceAppPornit():
+	"""ServiceApp e incarcat in interfata de acum (5001 si 5002 au cine sa le redea): modulul lui nativ (serviceapp.so, PyInit_serviceapp)
+	e printre modulele Python, sub numele din pachet sau sub oricare alt nume care se termina in "serviceapp". Numai memorie, fara disc."""
+	if any(sys.modules.get(n) is not None for n in MODULE_SERVICEAPP):
+		return True
+	return any(m is not None and (n == "serviceapp" or n.endswith(".serviceapp")) for n, m in list(sys.modules.items()))
+
+
+def _optiuneStalker5002():
+	try:
+		from Components.config import config
+		return bool(config.usage.hds_iptv_stalker_5002.value)
+	except Exception:
+		return False        # fara setare (probele de pe PC): ca inainte
+
+
+def playerBuchet(s):
+	"""Playerul canalelor sursei in buchete si la pornirea din aplicatia IPTV: cel ales la sursa (playerSursa), iar la un portal
+	Stalker ramas pe 4097, 5002 cand optiunea e Da si ServiceApp e incarcat."""
+	player = playerSursa(s)
+	if player == "4097" and (s or {}).get("fel") == "stalker" and _optiuneStalker5002() and serviceAppPornit():
+		return "5002"
+	return player
+
+
+def playerInBuchete(s, director=None):
+	"""Playerul cu care sunt scrise acum canalele sursei in buchete: tipul primei referinte a unui canal al ei (in grupele ei, apoi in
+	radacina, cand o singura grupa sta direct acolo), sau None cand nu e niciunul. Citeste numai capetele fisierelor."""
+	semn = "/tv/%s/" % s.get("id", "")
+	fisiere = [g[0] for g in s.get("grupe_lista") or [] if isinstance(g, list) and g and isinstance(g[0], str)] + [BUCHET_RADACINA]
+	for fisier in fisiere:
+		if "/" in fisier or fisier.startswith("."):
+			continue
+		try:
+			with open(os.path.join(director or DIRECTOR, fisier), encoding="utf-8", errors="replace") as f:
+				for _n, rand in zip(range(64), f):
+					if rand.startswith("#SERVICE ") and semn in rand:
+						return rand[9:].split(":", 1)[0]
+		except (IOError, OSError):
+			continue
+	return None
+
+
 def refCanal(sursa_id, cheie, adresa_directa=None, player="4097"):
 	"""Referinta canalului, fara nume (numele sta in #DESCRIPTION). adresa_directa: numai pentru un flux care nu se poate
 	redirectiona (rtsp, rtmp, mms, udp) si nu are parola in el (adresaDirecta)."""
@@ -1043,11 +1098,12 @@ def ascundeTot(catalog):
 
 # ------------------------------------------------------------------ buchetele
 
-def _randuriGrupa(s, canale):
+def _randuriGrupa(s, canale, player=None):
 	"""Randurile unui buchet si cate canale au intrat (un rand mai lung decat tamponul nucleului nu se poate citi). La Stalker a
-	patra coloana e comanda canalului, nu o adresa."""
+	patra coloana e comanda canalului, nu o adresa. player: playerBuchet(s), socotit o data pe sursa."""
 	sursa_id = s["id"]
 	cu_adrese = s.get("fel") in ("m3u", "demo")
+	player = player or playerBuchet(s)
 	text = []
 	n = 0
 	titluri = 0
@@ -1058,7 +1114,7 @@ def _randuriGrupa(s, canale):
 			text.append(_rand(_refMarcaj(titluri), nume))
 			continue
 		directa = adresaDirecta(adresa)[0] if cu_adrese and adresa else None
-		r = _rand(refCanal(sursa_id, cheie, directa, player=playerSursa(s)), nume)
+		r = _rand(refCanal(sursa_id, cheie, directa, player=player), nume)
 		if max(len(x.encode("utf-8")) for x in r.split("\r\n")) > LUNGIME_RAND:
 			continue
 		text.append(r)
@@ -1095,14 +1151,34 @@ def _scrieDacaAltceva(cale, text):
 	return True
 
 
+T_SURSA_LIPSA = N_("Lipsesc datele sursei IPTV. Grupele vechi sunt păstrate. Deschide Meniu > IPTV și adaugă din nou sursa ta; un buchet singur nu conține contul.")
+
+
+def _grupeFaraSurse(surse):
+	"""Citeste numai indexul nostru; fisierele orfane raman pentru recuperare."""
+	cunoscute = {s["id"] for s in surse if os.path.isfile(_caleCanale(s["id"]))}
+	try:
+		with open(os.path.join(DIRECTOR, BUCHET_RADACINA), encoding="utf-8", errors="replace") as f:
+			text = f.read(2 * 1024 * 1024)
+	except OSError:
+		return []
+	rez = []
+	for nume in re.findall(r'FROM BOUQUET "(' + re.escape(PREFIX_GRUPA) + r'([0-9a-f]{8})_[0-9a-f]{8}\.tv)"', text):
+		fisier, sid = nume
+		if sid not in cunoscute and os.path.isfile(os.path.join(DIRECTOR, fisier)) and fisier not in rez:
+			rez.append(fisier)
+	return rez
+
+
 def scrieBuchete():
 	"""Radacina si grupele, din canalele tuturor surselor. Scrie numai ce s-a schimbat si sterge grupele care nu mai sunt.
 	Nu leaga si nu reincarca nimic: asta o face firul enigma2 (leagaIndex, HdsIptvLucru). -> True daca s-a schimbat ceva. Pune in
 	fiecare sursa grupele ei (fisier, nume, canale), citite de lista de canale."""
 	with _LACAT:
 		surse = citesteSurse()
+		orfane = _grupeFaraSurse(surse)
 		schimbat = False
-		pastrate = set()
+		pastrate = set(orfane)
 		corp = []
 		nr_marcaj = 1
 		o_singura = False
@@ -1121,8 +1197,9 @@ def scrieBuchete():
 				nr_marcaj += 1
 			s["grupe_lista"] = []
 			s["canale"] = 0
+			player = playerBuchet(s)      # VOD0112A: o data pe sursa
 			for nume, lista in grupe:
-				text, n = _randuriGrupa(s, lista)
+				text, n = _randuriGrupa(s, lista, player)
 				if not n:
 					continue
 				fisier = _fisierGrupa(s["id"], nume)
@@ -1152,8 +1229,17 @@ def scrieBuchete():
 				if _scrieDacaAltceva(os.path.join(DIRECTOR, fisier), "#NAME %s\r\n%s" % (nume, text)):
 					schimbat = True
 			corp = sus + corp
+		if orfane:
+			corp.append(_rand(_refMarcaj(nr_marcaj), "IPTV: " + getattr(builtins, "_", lambda text: text)(T_SURSA_LIPSA)))
+			for fisier in orfane:
+				try:
+					with open(os.path.join(DIRECTOR, fisier), encoding="utf-8", errors="replace") as f:
+						nume = f.readline(512).removeprefix("#NAME ").strip()
+				except OSError:
+					nume = ""
+				corp.append(_rand(_refGrupa(fisier), nume or fisier))
 		radacina = os.path.join(DIRECTOR, BUCHET_RADACINA)
-		if surse:
+		if surse or orfane:
 			if _scrieDacaAltceva(radacina, "#NAME %s\r\n%s" % (NUME_RADACINA, "".join(corp))):
 				schimbat = True
 		elif os.path.isfile(radacina):
@@ -1181,7 +1267,7 @@ def leagaIndex():
 	cale = os.path.join(DIRECTOR, "bouquets.tv")
 	rand = "#SERVICE %s\r\n" % refRadacina()
 	semn = 'FROM BOUQUET "%s"' % BUCHET_RADACINA
-	are = bool(citesteSurse())
+	are = bool(citesteSurse()) or os.path.isfile(os.path.join(DIRECTOR, BUCHET_RADACINA))
 	try:
 		with open(cale, encoding="utf-8", errors="surrogateescape", newline="") as f:
 			text = f.read()
@@ -1342,6 +1428,13 @@ def stergeSursa(sursa_id):
 		for s in surse:
 			if s.get("id") == sursa_id:
 				_tineIdentitate(s)
+		# Stergerea ceruta explicit nu lasa grupele acestei surse ca orfane.
+		try:
+			for nume in os.listdir(DIRECTOR):
+				if nume.startswith(PREFIX_GRUPA + sursa_id + "_") and nume.endswith(".tv"):
+					os.unlink(os.path.join(DIRECTOR, nume))
+		except OSError:
+			pass
 		# 0.7.7 (FLM2): si filmele playlistului (au adrese, poate cu parola)
 		for cale in (_caleCanale(sursa_id), _caleFilme(sursa_id), _caleGrupeFilme(sursa_id)):
 			try:
@@ -1467,6 +1560,7 @@ MOTIVE = {
 
 MAX_NEFUNCTIONALE = 5000
 _nefunctionale = (None, {})
+_nefunctionaleLa = None
 
 
 def _caleNefunctionale():
@@ -1475,13 +1569,19 @@ def _caleNefunctionale():
 
 def nefunctionale():
 	"""{"<sursa>/<cheie>": ora} ale canalelor care n-au pornit ultima data."""
-	global _nefunctionale
+	global _nefunctionale, _nefunctionaleLa
+	acum = time.monotonic()
+	if _nefunctionaleLa is not None and _nefunctionaleLa[0] is _nefunctionale and 0 <= acum - _nefunctionaleLa[1] < 1.0:
+		return _nefunctionale[1]
 	try:
 		st = os.stat(_caleNefunctionale())
 		semn = (st.st_mtime, st.st_size)
 	except OSError:
+		_nefunctionale = (None, {})
+		_nefunctionaleLa = (_nefunctionale, acum)
 		return {}
 	if _nefunctionale[0] == semn:
+		_nefunctionaleLa = (_nefunctionale, acum)
 		return _nefunctionale[1]
 	try:
 		with open(_caleNefunctionale(), encoding="utf-8") as f:
@@ -1490,11 +1590,13 @@ def nefunctionale():
 	except (IOError, OSError, ValueError):
 		date = {}
 	_nefunctionale = (semn, date)
+	_nefunctionaleLa = (_nefunctionale, acum)
 	return date
 
 
-def eNefunctional(cale):
-	semne = nefunctionale()
+def eNefunctional(cale, semne=None):
+	if semne is None:
+		semne = nefunctionale()
 	if not semne:
 		return False
 	sid, cheie = desparteCale(cale)
@@ -1524,21 +1626,24 @@ def numeDinBuchete(cale, director=None):
 	return ""
 
 
-def motivNefunctional(cale):
+def motivNefunctional(cale, semne=None):
 	"""(cod din MOTIVE sau "", textul codecului sau "") al canalului care n-a pornit; ("", "") daca a pornit sau nu se stie."""
 	sid, cheie = desparteCale(cale)
-	v = nefunctionale().get("%s/%s" % (sid, cheie)) if sid is not None else None
+	if semne is None:
+		semne = nefunctionale()
+	v = semne.get("%s/%s" % (sid, cheie)) if sid is not None else None
 	if isinstance(v, list) and len(v) > 1 and v[1] in MOTIVE:
 		return v[1], (v[2] if len(v) > 2 and isinstance(v[2], str) else "")
 	return "", ""
 
 
 def _scrieNefunctionale(date):
-	global _nefunctionale
+	global _nefunctionale, _nefunctionaleLa
 	with _LACAT:
 		_asiguraDosar()
 		_scrie(_caleNefunctionale(), json.dumps(date, separators=(",", ":")).encode("utf-8"), 0o600)
 		_nefunctionale = (None, {})
+		_nefunctionaleLa = None
 
 
 def noteazaNefunctional(sid, cheie, motiv="", codec=""):
@@ -1626,12 +1731,14 @@ def scriePorniri(tot=False, ceas=time.monotonic):
 	return True
 
 
-def timpPornire(cale):
+def timpPornire(cale, timpi=None):
 	"""Media ultimelor porniri, in secunde (o zecimala), sau None."""
 	if not optiune("timp_pornire"):
 		return None
 	sid, cheie = desparteCale(cale)
-	v = porniri().get("%s/%s" % (sid, cheie)) if sid is not None else None
+	if timpi is None:
+		timpi = porniri()
+	v = timpi.get("%s/%s" % (sid, cheie)) if sid is not None else None
 	return round(sum(v) / 10.0 / len(v), 1) if v else None
 
 

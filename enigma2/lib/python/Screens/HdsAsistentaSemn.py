@@ -66,6 +66,16 @@ def _jurnal(text):
 	print("[HdsAsistentaSemn] %s" % text)
 
 
+def _inStandby():
+	"""Receptorul e in standby (Screens.Standby.inStandby); False la orice greseala. Se citeste si de pe firul sesiunii
+	(o simpla citire a variabilei modulului)."""
+	try:
+		from Screens import Standby
+		return Standby.inStandby is not None
+	except Exception:
+		return False
+
+
 def _hms(secunde):
 	secunde = max(0, int(secunde))
 	return "%d:%02d:%02d" % (secunde // 3600, (secunde % 3600) // 60, secunde % 60)
@@ -107,6 +117,9 @@ ECRANE_FARA_BANDA = ("HdsAsistenta", "HdsAsistentaAlege", "HdsAsistentaTermeni",
 MESAJ_S = 30
 MESAJ_TASTA_MS = 5000
 MESAJ_MAX_S = 180
+# raspunsul lui cereMesaj cand receptorul e in standby: mesajul asteapta in coada iesirea din standby (op "mesaj" spune
+# echipei ca nu s-a vazut)
+MESAJ_IN_STANDBY = "standby"
 # raspunsurile ferestrei intrebarii (op "intrebare") care nu sunt ale omului: timpul ferestrei s-a terminat, sau am inchis-o
 # noi (raspuns din web, timpul intrebarii, oprirea asistentei)
 INTREBARE_TERMEN = "termen"
@@ -286,6 +299,9 @@ class Controler(object):
 		self.ceas = eTimer()
 		self.ceas.callback.append(self._tic)
 		self._mesaje = []
+		# MESAJELE IN STANDBY (la _tic): sesiunea care a pus mesajele din coada (id-ul ei), ca o sesiune noua sa nu vada
+		# mesajele celei vechi (ca la concluzii, A.fereastraVeche)
+		self._mesaje_ses = None
 		self._mesaj_liber_la = 0.0
 		self._mesaj_aratat = None
 		self._concluzii = []
@@ -311,8 +327,19 @@ class Controler(object):
 		self._schimbare()
 
 	def cereMesaj(self, text):
-		"""Chemata de pe firul sesiunii (brokerul): pune un mesaj in coada; _tic il arata pe firul enigma2."""
+		"""Chemata de pe firul sesiunii (brokerul): pune un mesaj in coada; _tic il arata pe firul enigma2. -> STANDBY
+		cand receptorul e in standby (mesajul ramane in coada, nevazut, pana iese din standby: MESAJELE IN STANDBY,
+		la _tic), altfel None (aratat ca pana acum)."""
+		ses = A.sesiune()
+		id_ = getattr(ses, "id", None)
+		if self._mesaje and id_ != self._mesaje_ses:
+			# mesajele ramase ale altei sesiuni (pastrate in standby) nu mai au rost langa cele noi
+			del self._mesaje[:]
+		self._mesaje_ses = id_
 		self._mesaje.append(text)
+		if _inStandby():
+			return MESAJ_IN_STANDBY
+		return None
 
 	def cereConcluzii(self, text):
 		"""Chemata de pe firul sesiunii (op "concluzii"): pastreaza concluziile pe receptor (se recitesc din ecranul
@@ -364,7 +391,16 @@ class Controler(object):
 		# mesajele: la rand, fiecare cel putin MESAJ_S secunde (si dupa oprire, cele ramase in coada); nu cat e deschisa o
 		# intrebare a echipei: fereastra mesajului, nemodala si deasupra, ar acoperi-o (vazut pe receptor peste Da/Nu).
 		# Cat navigatorul tine ecranul, mesajele, concluziile si anunturile vin peste el, modale (_pesteNavigator).
+		# MESAJELE IN STANDBY (asistenta AS351, 02.12.2026: in standby mesajul se "arata" pe un ecran stins si pleca din
+		# coada dupa MESAJ_MAX_S, nevazut): cat receptorul e in standby mesajele raman in coada si se arata la iesire, ca
+		# concluziile: si dupa sfarsitul sesiunii care le-a trimis, afara de cazul cand merge acum alta sesiune
+		if self._mesaje and activa and self._mesaje_ses is not None and getattr(ses, "id", None) != self._mesaje_ses:
+			_jurnal("%d mesaje ale sesiunii %s nu se mai arata: merge alta sesiune" % (len(self._mesaje), self._mesaje_ses))
+			del self._mesaje[:]
+		standby = bool(self._mesaje) and _inStandby()
 		if self._pesteNavigator():
+			pass
+		elif standby:
 			pass
 		elif self._mesaje and time.time() >= self._mesaj_liber_la and self.fereastraIntrebare is None and not self._deScris:
 			self._mesaj_aratat = self._mesaje.pop(0)

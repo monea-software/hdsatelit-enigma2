@@ -4,6 +4,8 @@
 hds_lib_python_Tools_installdir = $(pkglibdir)/python/Tools
 
 hds_lib_python_Tools_install_PYTHON = \
+	lib/python/Tools/HdsFirScurt.py \
+	lib/python/Tools/HdsFormatOra.py \
 	lib/python/Tools/CIHelper.py lib/python/Tools/HdsSmoke.py lib/python/Tools/Conversions.py \
 	lib/python/Tools/CountryCodes.py lib/python/Tools/FuzzyDate.py lib/python/Tools/XMLTools.py \
 	lib/python/Tools/Directories.py lib/python/Tools/NumericalTextInput.py lib/python/Tools/KeyBindings.py \
@@ -26,5 +28,11 @@ hds_lib_python_Tools_install_PYTHON += \
 	lib/python/Tools/HdsFluxProxy.py \
 	lib/python/Tools/HdsLocaleCompat.py \
 	lib/python/Tools/HdsRezultatDialog.py \
+	lib/python/Tools/HdsMeniuMesaj.py \
 	lib/python/Tools/HdsSvg.py \
-	lib/python/Tools/HdsUrlOpener.py
+	lib/python/Tools/HdsUrlOpener.py \
+	lib/python/Tools/HdsImportPregatit.py \
+	lib/python/Tools/HdsFereastraZap.py \
+	lib/python/Tools/HdsFirFundal.py
+
+hds_lib_python_Tools_install_PYTHON += lib/python/Tools/HdsImportDate.py

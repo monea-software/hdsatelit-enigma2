@@ -73,6 +73,7 @@ ETICHETE = {
 	"bara_fara_animatie": N_("Bara de derulare fără animație"),
 	"spatial_ecran": N_("Caută legăturile din apropierea ecranului"),
 	"cache_disc": N_("Keep browser cache on disk"),
+	"pastreaza_youtube": N_("Păstrează pagina YouTube între deschideri"),
 	"pagina_pornire": N_("Pagina de pornire"),
 	"marire": N_("Mărirea paginii"),
 	"font_minim": N_("Mărimea minimă a literelor"),
@@ -94,6 +95,7 @@ ETICHETE = {
 }
 
 DESCRIERI = {
+	"pastreaza_youtube": N_("Da: după EXIT, pagina YouTube rămâne ascunsă cel mult 5 minute, cu filmul oprit, dacă sunt liberi cel puțin 128 MB de memorie. Se închide la standby, la deschiderea altui navigator sau când memoria scade. Nu: pagina se închide la fiecare ieșire."),
 	"hbbtv_cadre_reduse": N_("Da: aplicațiile HbbTV desenate pe procesor au cel mult 25 de cadre pe secundă. Reduce lucrul procesorului, dar animațiile pot fi mai puțin line. Nu: păstrează 60 de cadre. Se aplică la următoarea pornire a aplicației."),
 	"bara_fara_animatie": N_("Da: pe procesor, bara apare și se stinge fără cadre intermediare. Poate ajuta paginile lungi. Nu: păstrează animația barei. Se aplică la redeschiderea navigatorului și a aplicațiilor HbbTV."),
 	"spatial_ecran": N_("Da: săgețile caută legături pe ecran și încă un ecran în jurul lui. Ajută paginile cu multe legături. Nu: căutarea rămâne în tot documentul. Se aplică la următoarea deschidere a navigatorului."),
@@ -211,8 +213,9 @@ def initConfig(config=None):
 	c.font_minim = ConfigSelection(choices=alegeriFont(), default="14")
 	c.desen = ConfigSelection(choices=alegeriDesen(), default="auto")
 	c.cache_disc = ConfigYesNo(default=False)
+	c.pastreaza_youtube = ConfigYesNo(default=False)
 	c.spatial_ecran = ConfigYesNo(default=False)
-	c.bara_fara_animatie = ConfigYesNo(default=False)
+	c.bara_fara_animatie = ConfigYesNo(default=True)
 	# 0.7.5 (APL): agentul televizorului pentru aplicatiile din meniul „Aplicații” (Components/HdsAplicatii)
 	c.agent_tv = ConfigSelection(choices=alegeriAgentTv(), default="implicit")
 	c.opreste_iptv = ConfigYesNo(default=False)
@@ -312,6 +315,8 @@ def stergeFavorit(index, cale=None):
 def stergeDatele(dosare=(DOSAR_DATE, DOSAR_CACHE)):
 	"""Golire cu navigatorul oprit: cookie-uri, datele siturilor, marirea tinuta minte, cache. Intoarce cati octeti
 	s-au sters (aproximativ)."""
+	from . import pagina_pastrata
+	pagina_pastrata.opreste()
 	octeti = 0
 	for d in dosare:
 		if not os.path.isdir(d):

@@ -145,6 +145,26 @@ def _raporteazaIncarcare(categorie, nume, exc, etapa):
 			categorie, nume, e))
 
 
+def _copieDubla(categorie, nume):
+	"""TEH0212A: dosarul bun ("SystemPlugins/X") cand categorie/nume e o copie fara pachet a unui plugin care e al unui
+	pachet in alta categorie (Components/HdsPluginDublu.copieDubla), altfel "". Nu arunca."""
+	try:
+		from Components import HdsPluginDublu
+		return HdsPluginDublu.copieDubla(categorie, nume)
+	except Exception as exc:
+		print("[PluginComponent] copia dubla %s/%s: %s" % (categorie, nume, exc))
+		return ""
+
+
+def _punereLaLoc(categorie, nume):
+	"""TEH0212A: pachetul nostru al dosarului care a cazut, pus la loc din feedul semnat (HdsPluginDublu). Nu arunca."""
+	try:
+		from Components import HdsPluginDublu
+		HdsPluginDublu.pornestePunereaLaLoc(categorie, nume)
+	except Exception as exc:
+		print("[PluginComponent] punerea la loc %s/%s: %s" % (categorie, nume, exc))
+
+
 def _modulLipsa(exc):
 	"""numele modulului dintr-un ModuleNotFoundError (None pentru orice alta eroare)"""
 	if isinstance(exc, ImportError) and getattr(exc, "name", None) and _MODUL_LIPSA.search(str(exc)):
@@ -206,14 +226,18 @@ def _raporteazaAltPython(categorie, nume, exc):
 # HDSatelit 0.8.0 (GLS2): pluginurile externe cu o adaptare in Components/HdsAdaptariPluginuri.py (ADAPTARI); modulul acela se
 # importa numai dupa importul unuia din ele, deci fara ele nu se incarca nimic in plus
 _CU_ADAPTARE = frozenset((("Extensions", "setupGlass17"), ("Extensions", "s4aUpdater"),
+	("Extensions", "E2iPTVLab"),
 	("Extensions", "m3u_services_converter"), ("Extensions", "vavoo"),
 	("Extensions", "Mizou1984Store"), ("Extensions", "TiviMateE2"),
 	("Extensions", "Filmon"), ("Extensions", "WeatherPlugin"), ("Extensions", "mmPicons"),
-	("Extensions", "FlashOnline")))
+	("Extensions", "FlashOnline"), ("Extensions", "LCD4linux")))
 
 
 def _adaptarePlugin(categorie, nume, plugin):
 	"""HDSatelit 0.8.0 (GLS2): dupa importul pluginului, adaptarea lui, daca are una; altfel nimic. Nu arunca."""
+	if (categorie, nume) == ("Extensions", "LCD4linux"):
+		from Components.HdsAfisajStapan import adapteaza
+		adapteaza(plugin)
 	if (categorie, nume) == ("Extensions", "Levi45Addons"):
 		try:
 			from Components.HdsCatalogPlugin import adapteaza
@@ -437,6 +461,8 @@ class PluginComponent:
 		self.amanate = {}           # calea pluginului -> descriptorul care asteapta repornirea interfetei
 		self.amanateToate = {}      # calea pluginului -> toti descriptorii lui amanati (activeazaAcum)
 		self._codAmanateAnuntate = set()
+		self.fisiereImagineLipsa = []
+		self._verificareFisiereImagine = False
 		try:
 			from Components.HdsCodPlugin import RegistruCodPlugin
 			self._codIncarcat = RegistruCodPlugin()
@@ -447,6 +473,46 @@ class PluginComponent:
 
 	def setPluginPrefix(self, prefix):
 		self.prefix = prefix
+
+	def _verificaFisiereImagine(self):
+		if self._verificareFisiereImagine:
+			return
+		try:
+			from twisted.internet import reactor
+		except ImportError:
+			return
+		self._verificareFisiereImagine = True
+
+		def gata(rez):
+			self._verificareFisiereImagine = False
+			if rez is None:
+				return
+			vechi = set(self.fisiereImagineLipsa)
+			self.fisiereImagineLipsa = rez
+			noi = sorted(set(rez) - vechi)
+			if noi:
+				try:
+					from Components.HdsPluginuriImagine import textFisiereImagine
+					from Tools import Notifications
+					from Screens.MessageBox import MessageBox
+					Notifications.AddPopup(', '.join(noi[:6]) + '\n' + textFisiereImagine(),
+						type=MessageBox.TYPE_WARNING, timeout=15, id='HdsFisiereImagine')
+				except Exception as exc:
+					print('[PluginComponent] avertizarea fisierelor imaginii:', type(exc).__name__)
+
+		def lucru():
+			try:
+				from Components.HdsPluginuriImagine import verificaFisiereImagine
+				rez = verificaFisiereImagine()
+			except Exception as exc:
+				print('[PluginComponent] verificarea fisierelor imaginii:', type(exc).__name__)
+				rez = None
+			reactor.callFromThread(gata, rez)
+
+		try:
+			reactor.callInThread(lucru)
+		except Exception:
+			self._verificareFisiereImagine = False
 
 	def _codPluginSchimbat(self, categorie, nume):
 		try:
@@ -590,6 +656,10 @@ class PluginComponent:
 			print("[PluginComponent] modulele lipsa:", exc)
 		if HdsPycCompat is not None:
 			HdsPycCompat.dupaCitire(self, directory)
+		pregatit = sys_modules.get('Tools.HdsImportPregatit')
+		if pregatit is not None:
+			pregatit.pregateste()
+		self._verificaFisiereImagine()
 
 	def _citesteLista(self, directory, semn):
 		categories = os_listdir(directory)
@@ -695,6 +765,14 @@ class PluginComponent:
 								from traceback import print_exception
 								print_exception(type(exc), exc, exc.__traceback__, file=stdout)
 							print("skipping plugin.")
+							# TEH0212A (TODO 15.11 11:00, SAB): o copie pusa de un panou peste un plugin care e al unui pachet in alta
+							# categorie (Extensions/ServiceApp fata de SystemPlugins/ServiceApp) nu e o eroare de raportat: se arata
+							# in Extensii ca copie dubla, cu stergerea dintr-o apasare
+							dublu = _copieDubla(c, pluginname)
+							if dublu:
+								print("[PluginComponent] %s/%s: copie dubla, straina (pluginul bun e %s); fara raport" % (c, pluginname, dublu))
+								self._puneEroare(c, pluginname, path, "copie_dubla", dublu)
+								continue
 							alt = _altPython(exc)
 							if alt is not None:
 								# un modul al pluginului e facut pentru alt Python: nu s-a incarcat, interfata merge mai departe
@@ -713,6 +791,9 @@ class PluginComponent:
 							if (python2 is not None or _modulLipsa(exc) == "fissix") and exc.__cause__ is not None:
 								raport = exc.__cause__
 							_raporteazaIncarcare(c, pluginname, raport, etapa)
+							# TEH0212A: dosarul unui pachet din feedul nostru care cade (fisierele lui scrise peste de o copie fara
+							# pachet, raportul 989445) se pune la loc din feed, o data pe versiune (Components/HdsPluginDublu.py)
+							_punereLaLoc(c, pluginname)
 							continue
 
 						new_plugins.extend(plugins)
@@ -825,6 +906,9 @@ class PluginComponent:
 			return HdsPycCompat.textStare(eroare["path"]) or eroare["mesaj"]
 		if fel == "mod_sigur":
 			return _("Oprit în modul sigur")
+		if fel == "copie_dubla":
+			# TEH0212A: copia pusa de un panou peste un plugin care e al unui pachet (mesaj = dosarul bun)
+			return _("Duplicate copy from another image: the working plugin is %s") % eroare["mesaj"]
 		if fel == "fara_plugins":
 			return _("Nu s-a încărcat: %s") % _("Nu are funcția Plugins")
 		if fel == "descriptor":
@@ -864,10 +948,19 @@ class PluginComponent:
 			print("[PluginComponent] starea traducerii:", exc)
 		return _("Nu s-a încărcat: %s") % motivOm(eroare["mesaj"])
 
+	def _sugestie(self, eroare):
+		"""pentru un plugin strain care nu se incarca: drumul spre ce are imaginea in locul lui (VPN-ul, TODO 17.11 16:04,
+		AS62; Media Center pentru pluginul Kodi, TODO 15.11 11:05, MCX), altfel ''"""
+		try:
+			from Components import HdsPluginExtern
+			return HdsPluginExtern.sugestie(eroare.get("nume"), eroare.get("path"))
+		except Exception:
+			return ""
+
 	def indisponibile(self):
 		"""[{nume, path, fel, mesaj, motiv}], dupa nume: ce e pe receptor si nu se poate deschide acum. motiv = textul scurt
 		pentru om, mesaj = textul tehnic ('' cand nu e). fel: cele din erori si repornire (plugin amanat)."""
-		rez = [dict(e, motiv=self._motiv(e)) for e in self.erori.values()]
+		rez = [dict(e, motiv=self._motiv(e), sugestie=self._sugestie(e)) for e in self.erori.values()]
 		for cale, p in self.amanate.items():
 			rez.append({"nume": p.name or cale.rsplit("/", 1)[-1], "path": cale, "fel": "repornire", "mesaj": "",
 				"motiv": _("Necesită repornirea interfeței")})
@@ -876,7 +969,7 @@ class PluginComponent:
 
 	def textMotiv(self, e):
 		"""textul ferestrei de la OK pe un rand din indisponibile(): numele, motivul, apoi textul tehnic"""
-		return "\n".join(x for x in (e["nume"], e["motiv"], e["mesaj"]) if x)
+		return "\n".join(x for x in (e["nume"], e["motiv"], e["mesaj"], e.get("sugestie")) if x)
 
 	def getPluginsForMenu(self, menuid):
 		res = [ ]
