@@ -519,6 +519,40 @@ eConsolePy_running(eConsolePy* self)
 	return ret;
 }
 
+static void eConsolePy_restartMark(PyObject *args)
+{
+	// The native type is immutable; direct execute calls bypass Python wrappers.
+	// Inspect only candidates and let the common helper identify the caller.
+	bool target = false, signal = false;
+	for (Py_ssize_t i = 0; i < PyTuple_Size(args); ++i)
+	{
+		PyObject *arg = PyTuple_GET_ITEM(args, i);
+		if (!PyUnicode_Check(arg))
+			return;
+		const char *text = PyUnicode_AsUTF8(arg);
+		if (!text)
+		{
+			PyErr_Clear();
+			return;
+		}
+		target = target || strstr(text, "enigma2");
+		signal = signal || strstr(text, "kill");
+	}
+	if (!target || !signal)
+		return;
+	PyObject *module = PyImport_ImportModule("Components.HdsRepornireCeruta");
+	if (module)
+	{
+		PyObject *result = PyObject_CallMethod(module, "vede", "(O)", args);
+		if (result)
+			Org_Py_DECREF(result);
+		Org_Py_DECREF(module);
+	}
+	// Diagnostics must never prevent the original command from running.
+	if (PyErr_Occurred())
+		PyErr_Clear();
+}
+
 static PyObject *
 eConsolePy_execute(eConsolePy* self, PyObject *argt)
 {
@@ -554,13 +588,17 @@ eConsolePy_execute(eConsolePy* self, PyObject *argt)
 			argpos++;
 		}
 		argv[argpos] = 0;
+		eConsolePy_restartMark(argt);
 		return PyLong_FromLong(self->cont->execute(argv[0], argv+1));
 	}
 	else
 	{
 		const char *str;
 		if (PyArg_ParseTuple(argt, "s", &str))
+		{
+			eConsolePy_restartMark(argt);
 			return PyLong_FromLong(self->cont->execute(str));
+		}
 		PyErr_SetString(PyExc_TypeError,
 			"cmd is not a string!");
 	}

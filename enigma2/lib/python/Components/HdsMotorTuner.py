@@ -390,24 +390,52 @@ def _s2(slot):
 		return False
 
 
+class _ListaTp(list):
+	"""Transponderele unui satelit; `prinse` = cate dintre primele au prins semnal pe acest receptor."""
+	prinse = 0
+
+
+def _prinseDeAici(orbital):
+	"""(tsid, onid) ale transponderelor satelitului care au prins semnal pe acest receptor (istoricul semnalului);
+	multime goala cand istoricul nu stie nimic."""
+	try:
+		from Components import HdsIstoricSemnal as I
+		gasite = set()
+		for cheie, _valoare in I.istoric().transpondere_pe_pozitie(orbital):
+			_ns, tsid, onid = (int(x, 16) for x in cheie.split(":"))
+			gasite.add((tsid, onid))
+		return gasite
+	except Exception as e:
+		jurnal("istoricul semnalului pentru %s nu se poate citi: %r" % (orbital, e))
+		return set()
+
+
 def transpondereBune(orbital, slot=None):
-	"""transponderele satelitului pe care nucleul le primeste (aceeasi filtrare ca la scanare si la Gasire semnal)"""
+	"""transponderele satelitului pe care nucleul le primeste (aceeasi filtrare ca la scanare si la Gasire semnal);
+	cele care au prins semnal pe acest receptor stau primele (lista are `prinse` = cate sunt)"""
 	try:
 		lista, _sarite = _gasire().transpondere(orbital, s2=_s2(slot) if slot is not None else True)
 	except Exception as e:
 		jurnal("transponderele pentru %s nu se pot citi: %r" % (orbital, e))
 		return []
-	return [e["tp"] for e in lista]
+	prinse = _prinseDeAici(orbital)
+	cu_semnal = [e["tp"] for e in lista if (e.get("tsid", -1), e.get("onid", -1)) in prinse]
+	celelalte = [e["tp"] for e in lista if (e.get("tsid", -1), e.get("onid", -1)) not in prinse]
+	rez = _ListaTp(cu_semnal + celelalte)
+	rez.prinse = len(cu_semnal)
+	return rez
 
 
 def alegeTransponder(bune):
-	"""transponderul de referinta: intai unul DVB-S cu rata mare (prinde cel mai usor), altfel primul"""
+	"""transponderul de referinta: intai unul care a prins semnal pe acest receptor (daca istoricul stie), apoi unul
+	DVB-S cu rata mare (prinde cel mai usor), altfel primul"""
 	if not bune:
 		return None
-	for tp in bune:
+	candidati = list(bune)[:getattr(bune, "prinse", 0)] or bune
+	for tp in candidati:
 		if tp.get("system") == 0 and tp.get("symbol_rate", 0) >= 20000000:
 			return tp
-	return bune[0]
+	return candidati[0]
 
 
 def transponderText(tp):
@@ -515,13 +543,14 @@ def tunerLaAltcineva():
 
 def _acordFaraMotor(frontend, tp):
 	"""acordul pe frontendul unui canal brut FARA comanda de motor: nucleul pune comutatoarele, tensiunea si tonul, dar
-	nu trimite comanda de motor (setDVBS(parm, True), sec.cpp:497-498); aceleasi campuri (CAMPURI_NUCLEU) si aceeasi
-	conversie (ScanerSatelit.in_parametri) ca HdsGasireSemnal.acordeaza. Intoarce codul nucleului (0 = pornit); arunca
+	nu trimite comanda de motor (setDVBS(parm, True), sec.cpp:497-498); aceleasi campuri (HdsGasireSemnal.copie_tp: cele
+	10 ale nucleului si fluxul unui transponder multistream) si aceeasi conversie (ScanerSatelit.in_parametri) ca
+	HdsGasireSemnal.acordeaza. Intoarce codul nucleului (0 = pornit); arunca
 	la o greseala."""
 	from enigma import eDVBFrontendParametersSatellite, eDVBFrontendParameters
 	from Screens.ScanerSatelit import in_parametri
 	g = _gasire()
-	parm = in_parametri(eDVBFrontendParametersSatellite, dict((k, tp[k]) for k in g.CAMPURI_NUCLEU))
+	parm = in_parametri(eDVBFrontendParametersSatellite, g.copie_tp(tp))
 	fp = eDVBFrontendParameters()
 	fp.setDVBS(parm, True)
 	cod = frontend.tune(fp)
@@ -574,7 +603,7 @@ class TunerMotor(object):
 	def acorda(self, tp, fara_motor):
 		"""Acordul cu motorul (fara_motor=False) e HdsGasireSemnal.acordeaza. Varianta fara comanda de motor
 		(nucleul pune comutatoarele, tensiunea si tonul, dar nu trimite comanda de motor, sec.cpp:497-498) nu exista
-		acolo; se face aici cu aceleasi campuri (CAMPURI_NUCLEU) si aceeasi conversie (ScanerSatelit.in_parametri),
+		acolo; se face aici cu aceleasi campuri (copie_tp) si aceeasi conversie (ScanerSatelit.in_parametri),
 		schimband numai setDVBS(parm, True). Intoarce True daca nucleul a primit acordul: pe drumul bun tune() pune
 		starea TUNING pe loc (frontend.cpp:2529-2533); pe eroare intoarce un cod si starea ramane cea de dinainte."""
 		if self.frontend is None or not tp:

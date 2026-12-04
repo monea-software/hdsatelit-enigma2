@@ -247,6 +247,68 @@ def clasamente(stive, adancime=MAX_STIVA):
 	return (sorted(sus.items(), key=lambda x: (-x[1], x[0])), sorted(lant.items(), key=lambda x: (-x[1], x[0])))
 
 
+# ---------------------------------------------------------------- stivele celorlalte fire Python (TODO 17.11 06:45, STV)
+
+PRAG_FIR_ALT = 0.05      # un alt fir intra in raport cand tine cel putin atat dintr-un nucleu
+MAX_FIRE_ALTE = 3        # cate alte fire cu stiva in raport
+MAX_ESANTIOANE_ALTE = 40
+
+
+def cadre_din_frame(frame, adancime=MAX_STIVA + 4):
+	"""cadrele unui fir Python ca in stivele faulthandler, "cale:rand functie", cadrul de sus primul (cel mult `adancime`)"""
+	rez = []
+	while frame is not None and len(rez) < adancime:
+		c = cale_curata(frame.f_code.co_filename or "")
+		rez.append(c if c == "(modul-acces)" else "%s:%d %s" % (c, frame.f_lineno, frame.f_code.co_name))
+		frame = frame.f_back
+	return rez
+
+
+def esantion_alte_fire(cadre=None, fire=None, exclus=()):
+	"""[(tid, nume, cadre)] ale firelor Python in afara celor din `exclus` (identificatori). Citit din chiar procesul, cu
+	sys._current_frames (ia lacatul Python, deci nu are riscul manerului de semnal): se cheama din firul raportului, nu din
+	cel principal. cadre: {ident: frame}; fire: {ident: (tid, nume)} (probe)."""
+	if cadre is None:
+		import sys
+		cadre = sys._current_frames()
+	if fire is None:
+		import threading
+		fire = dict((th.ident, (getattr(th, "native_id", None), th.name)) for th in threading.enumerate())
+	rez = []
+	for ident, frame in cadre.items():
+		if ident in exclus or ident not in fire:
+			continue
+		tid, nume = fire[ident]
+		rez.append((tid, nume, cadre_din_frame(frame)))
+	return rez
+
+
+def text_alte_fire(esantioane, fire_a, fire_b, dt, clk=CLK, prag=PRAG_FIR_ALT, maxim=MAX_FIRE_ALTE):
+	"""sectiunea cu stiva Python a firelor care au tinut procesorul (in afara celui principal): pentru fiecare fir cu cel putin
+	`prag` dintr-un nucleu in fereastra, primele cadre, cu cate esantioane au avut aceeasi stiva. esantioane: lista de liste de
+	(tid, nume, cadre); intoarce liniile (lista goala cand niciun fir nu trece pragul)."""
+	if dt <= 0:
+		return []
+	ocupate = []
+	for tid, b in fire_b.items():
+		a = fire_a.get(tid)
+		if a:
+			p = ((b[2] + b[3]) - (a[2] + a[3])) / float(clk) / dt
+			if p >= prag:
+				ocupate.append((p, tid, b[0]))
+	ocupate.sort(key=lambda x: -x[0])
+	r = []
+	for p, tid, nume in ocupate[:maxim]:
+		stive = [cadre for es in esantioane for (t, n, cadre) in es if t == tid]
+		if not stive:
+			continue
+		sus, lant = clasamente(stive)
+		r.append("-- stiva Python a firului %s (tid %d, %.0f%% dintr-un nucleu, %d esantioane)" % (nume[:16], tid, p * 100, len(stive)))
+		r += ["%3d %s" % (n, k) for k, n in lant[:5]]
+		r.append("")
+	return r
+
+
 # ---------------------------------------------------------------- textul raportului
 
 def _dif32(a, b, cheie):
@@ -330,7 +392,7 @@ def cai_descriptori(pid, fd_uri):
 
 
 def text_raport(fire_a, fire_b, dt, intr_a, intr_b, proc_a, proc_b, fe_a, fe_b, stive, pid, parte, clk=CLK,
-		procese_a=None, procese_b=None, bucla_a=None, bucla_b=None, cai=None, alt_fir=0):
+		procese_a=None, procese_b=None, bucla_a=None, bucla_b=None, cai=None, alt_fir=0, alte_fire=None):
 	"""textul sectiunii raportului; fire_*: {tid: (nume, stare, utime, stime)}; alt_fir: esantioanele primite de alt fir"""
 	r = ["procesor_fereastra_s=%.1f" % dt, "procesor_prag=%d%%/%ds" % (int(PRAG * 100), DURATA_S),
 		"fir_principal_ultima_masura=%d%%" % int(round(parte * 100))]
@@ -390,7 +452,10 @@ def text_raport(fire_a, fire_b, dt, intr_a, intr_b, proc_a, proc_b, fe_a, fe_b, 
 	r.append("")
 	r.append("-- stiva firului principal (primele %d cadre)" % MAX_STIVA)
 	r += ["%3d %s" % (n, k) for k, n in lant[:MAX_RANDURI]]
-	return "\n".join(r) + "\n"
+	if alte_fire:
+		r.append("")
+		r += alte_fire
+	return "\n".join(r).rstrip("\n") + "\n"
 
 
 # ---------------------------------------------------------------- pe receptor
@@ -465,6 +530,7 @@ class Urmaritor(object):
 		self.semnal = None
 		self.fisier = None
 		self.oprit = False
+		self.alte = []
 
 	def inregistreaza(self):
 		"""faulthandler pe SEMNAL, cu fisierul lui (din firul principal, la pornire); numai stiva firului care primeste
@@ -499,15 +565,30 @@ class Urmaritor(object):
 	def _esantioneaza(self):
 		"""ESANTIOANE semnale de la un proces separat, la ore reale, in FEREASTRA_S secunde"""
 		import subprocess
+		import threading
 		pas_us = int(FEREASTRA_S * 1000000 / ESANTIOANE)
 		cmd = ("i=0; while [ $i -lt %d ]; do kill -%d %d 2>/dev/null || exit 0; usleep %d 2>/dev/null || "
 			"sleep %.2f 2>/dev/null || sleep 1; i=$((i+1)); done" % (ESANTIOANE, self.semnal, self.pid, pas_us,
 			pas_us / 1000000.0))
 		p = subprocess.Popen(["/bin/sh", "-c", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
 			stderr=subprocess.DEVNULL, close_fds=True)
+		self.alte = []
+		limita = time.monotonic() + FEREASTRA_S * 6
+		pauza = float(FEREASTRA_S) / ESANTIOANE
+		exclus = (self.ident, threading.get_ident())
 		try:
-			p.wait(timeout=FEREASTRA_S * 6)
+			# cat trimite procesul semnalele, din firul raportului luam si stivele celorlalte fire Python (STV)
+			while p.poll() is None and time.monotonic() < limita:
+				if len(self.alte) < MAX_ESANTIOANE_ALTE:
+					try:
+						self.alte.append(esantion_alte_fire(exclus=exclus))
+					except Exception as e:
+						print("[HdsProcesorRaport] stivele celorlalte fire: %s" % e)
+						self.alte = [[] for _ in range(MAX_ESANTIOANE_ALTE)]
+				time.sleep(pauza)
 		except Exception:
+			p.kill()
+		if p.poll() is None:
 			p.kill()
 
 	def culege_si_trimite(self):
@@ -525,7 +606,8 @@ class Urmaritor(object):
 		fd_uri = list(((b.get("bucla") or {}).get("fd") or {}).keys())
 		text = text_raport(a["fire"], b["fire"], b["t"] - a["t"], a["intr"], b["intr"], a["stat"], b["stat"], a["fe"],
 			b["fe"], stive, self.pid, self.prag.parte, procese_a=a["procese"], procese_b=b["procese"],
-			bucla_a=a.get("bucla"), bucla_b=b.get("bucla"), cai=cai_descriptori(self.pid, fd_uri), alt_fir=alt_fir)
+			bucla_a=a.get("bucla"), bucla_b=b.get("bucla"), cai=cai_descriptori(self.pid, fd_uri), alt_fir=alt_fir,
+			alte_fire=text_alte_fire(getattr(self, "alte", []), a["fire"], b["fire"], b["t"] - a["t"]))
 		with open(FISIER_RAPORT, "w") as f:
 			f.write(text)
 		try:

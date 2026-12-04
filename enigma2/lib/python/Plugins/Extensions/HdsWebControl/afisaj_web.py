@@ -77,7 +77,7 @@ def _p():
 
 
 def _esteColor(A):
-	return bool(getattr(A, "esteColor", lambda: False)())
+	return bool(getattr(A, "colorConfigurabil", getattr(A, "esteColor", lambda: False))())
 
 
 def _colorAlegere(A, D, d, f, v=None, color=None):
@@ -237,6 +237,8 @@ def stare(A=None, D=None, grupa=None, cu_catalog=False, cu_orase=False, alegere_
 	color = _esteColor(A)
 	rez = {"result": True}
 	rez.update(s)
+	if color and not s.get("color"):
+		rez["color"] = dict(latime=800, inaltime=480, browser=True)
 	viteza = _viteza(A, s)
 	v = _valori(A)
 	lista = A.citesteLista(s["lista"])
@@ -247,6 +249,7 @@ def stare(A=None, D=None, grupa=None, cu_catalog=False, cu_orase=False, alegere_
 	rez["presetari_alegeri"] = _alegeri(A, D, [D.alegere(p) for p in sorted(ids_presetari)],
 		viteza, color=color)
 	rez["alegeri_setari"] = {
+		"stapan_afisaj": [list(a) for a in A.alegeriStapanAfisaj()] if s.get("extensie_afisaj") else [],
 		"control_afisaj": [list(a) for a in A.alegeriControlAfisaj()],
 		"asteptare": [list(a) for a in A.alegeriAsteptare()],
 		"viteza": [list(a) for a in A.alegeriViteza()],
@@ -268,6 +271,8 @@ def stare(A=None, D=None, grupa=None, cu_catalog=False, cu_orase=False, alegere_
 		rez["afisaj_hds"] = getattr(A, "AFISAJ_HDS", "HDSatelit/display/skin_display.xml")
 		rez["alegeri_setari"]["tema_afisaj"] = [list(a) for a in A.alegeriTemaAfisaj()]
 		rez["alegeri_setari"]["color_live"] = [list(a) for a in A.alegeriColorLive()]
+		rez["alegeri_setari"]["color_osd_zoom"] = [list(a) for a in A.alegeriColorOsdZoom()]
+		rez["alegeri_setari"]["color_osd_canal"] = [list(a) for a in A.alegeriColorOsdCanal()]
 		rez["alegeri_setari"]["color_picon"] = [list(a) for a in A.alegeriColorPicon()]
 		rez["alegeri_setari"]["color_bara"] = [list(a) for a in A.alegeriColorBara()]
 		rez["alegeri_setari"]["color_animatii"] = [list(a) for a in A.alegeriColorAnimatii()]
@@ -320,7 +325,7 @@ MESAJ_PREVIZUALIZARE = N_("Afișajul arată lista de pe pagină. Nu e salvată �
 MESAJ_FARA_PREVIZUALIZARE = N_("Afișajul arată din nou lista salvată.")
 CHEI_SETEAZA = ("lista", "evenimente", "asteptare", "viteza", "luminozitate", "luminozitate_noapte", "noapte_de_la",
 	"noapte_pana_la", "text", "functionare", "oras", "personaj", "personaj_ritm", "personaj_noaptea", "color_live",
-	"color_picon", "control_afisaj", "tema_afisaj", "color_bara", "color_animatii", "mono_hds")
+	"color_picon", "color_osd_zoom", "color_osd_canal", "control_afisaj", "tema_afisaj", "color_bara", "color_animatii", "mono_hds", "stapan_afisaj")
 
 
 def seteaza(argumente, A=None, D=None):
@@ -361,6 +366,9 @@ def seteaza(argumente, A=None, D=None):
 		rez.update({"result": reusit, "message": mesaj})
 		return rez
 	valori = dict((k, argumente[k]) for k in CHEI_SETEAZA if k in argumente)
+	if any(k.startswith("panou_") for k in argumente):
+		from Components import HdsAfisajPagini as PP
+		valori.update((k, argumente[k]) for k in PP.CHEI if k in argumente)
 	leduri = {k: argumente[k] for k in argumente if k.startswith("led_")}
 	if leduri:
 		valori["leduri"] = leduri
@@ -391,7 +399,7 @@ def faraLegaturaDacaLipseste(pagina, A=None):
 	intrarea din menu.xml (requires="HdsAfisaj")."""
 	try:
 		modul = _a(A)
-		if modul.disponibil() or getattr(modul, "controaleLed", lambda **k: [])(citeste=False):
+		if modul.disponibil() or getattr(modul, "afisajConfigurabil", lambda: False)() or getattr(modul, "controaleLed", lambda **k: [])(citeste=False):
 			return pagina
 	except Exception as eroare:
 		print("[afisaj_web] disponibil: %s" % eroare)
@@ -464,15 +472,54 @@ def rute(baza, resource, A=None, D=None):
 		def render_GET(self, request):
 			return pagina(request)
 
+		def render_POST(self, request):
+			from . import afisaj_tableta_web as TW
+			rez = TW.raspunde(request)
+			if rez is None:
+				request.setResponseCode(405)
+				return b""
+			return rez
+
+	class PostaResource(baza):
+		schimbaCeva = True
+
+		def render_POST(self, request):
+			from twisted.internet import threads
+			from twisted.web.server import NOT_DONE_YET
+			from Components.HdsAfisajSurse import salveazaPosta
+			a = argumente(request)
+			parola = (request.args.get(b"password") or [b""])[0]
+			if isinstance(parola, bytes):
+				try:
+					parola = parola.decode("utf-8", "strict")
+				except UnicodeError:
+					return self._eroare(request, _t("Salvarea nu a reușit."), 400)
+			def raspunde(rez):
+				if not getattr(request, "_disconnected", False):
+					request.write(self._raspunde(request, rez));request.finish()
+			def gata(cale):
+				ok, mesaj = _a(A).seteaza(panou_cont_posta=cale)
+				raspunde({"result":ok,"message":mesaj})
+			def eroare(f):
+				raspunde({"result":False,"message":_t("Salvarea nu a reușit.")})
+			threads.deferToThread(salveazaPosta, a.get("server", ""), a.get("username", ""),
+				parola, a.get("port", "993")).addCallbacks(gata, eroare)
+			return NOT_DONE_YET
+
 	api = {
 		b"display": StareResource(),
 		b"display-set": SeteazaResource(),
+		b"display-mail": PostaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
 	"""Aceeasi poarta ca /watchdog si /cpu."""
+	from . import afisaj_tableta_web as TW
+	rez = TW.raspunde(request)
+	if rez is not None:
+		return rez
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -486,6 +533,9 @@ def pagina(request):
 		if browser is None:
 			return P._PAGINA_ASOCIERE.encode("utf-8")
 		config_pagina = P._configPanou(P.csrfPentru(secret), "", browser.get("nume", ""))
+	if b"panou" in request.args:
+		from . import afisaj_panou_web as PW
+		return PW.raspunde(request, config_pagina, P._STIL_COMUN)
 	if b"cadru" in request.args:
 		return cadru(request)
 	if b"imagine" in request.args:
@@ -623,6 +673,7 @@ ETICHETE = {
 	"SETARI": N_("Setări"),
 	"VREMEA": N_("Vremea: orașul și unitatea temperaturii"),
 	"CONTROL_AFISAJ": N_("Controlul afișajului"),
+	"STAPAN_AFISAJ": N_("Cine folosește afișajul"),
 	"CONTROL_NOTA": N_("Schimbarea se aplică după salvare."),
 	"TEMA_AFISAJ": N_("Tema afișajului"),
 	"TEMA_NOTA": N_("Sus vezi cum arată canalul în tema aleasă. O temă din afară se aplică după repornirea "
@@ -637,6 +688,8 @@ ETICHETE = {
 	"TEXT": N_("Textul tău"),
 	"ORAS": N_("Ora din alt oraș"),
 	"COLOR_LIVE": N_("Imaginea de pe televizor"),
+	"COLOR_OSD_ZOOM": N_("Mărirea OSD numai pe afișaj"),
+	"COLOR_OSD_CANAL": N_("Canal și siglă când OSD este gol"),
 	"COLOR_PICON": N_("Pictograma canalului"),
 	"COLOR_BARA": N_("Bara de progres colorată"),
 	"COLOR_ANIMATII": N_("Animațiile afișajului"),
@@ -706,7 +759,10 @@ def _json(obiect):
 
 def pagina_text(stil, config_pagina):
 	import html
-	text = _traducePagina(PAGINA)
+	from Components import HdsAfisajPagini as PP
+	text = _traducePagina(PAGINA).replace('<main>', '<main><p><a href="/display?panou=editor">' +
+		html.escape(_t(PP.TITLU)) + '</a> | <a href="/display?panou=ecran">' +
+		html.escape(_t(PP.ETICHETE["ecran"])) + '</a></p>')
 	for cheie, eticheta in ETICHETE.items():
 		text = text.replace("__T_%s__" % cheie, html.escape(_t(eticheta), quote=True))
 	for cheie, eticheta in _p().ETICHETE_WEB.items():
@@ -835,6 +891,7 @@ PAGINA = """<!DOCTYPE html>
       <div id="leduri" class="setari"></div>
     </div>
     <div class="setari">
+      <div class="setare extensie-setare ascuns"><label for="s_stapan_afisaj">__T_STAPAN_AFISAJ__</label><select id="s_stapan_afisaj" data-cheie="stapan_afisaj"></select></div>
       <div class="setare">
         <label for="s_control_afisaj">__T_CONTROL_AFISAJ__</label>
         <select id="s_control_afisaj" data-cheie="control_afisaj"
@@ -860,6 +917,10 @@ PAGINA = """<!DOCTYPE html>
       <div class="setare color-setare ascuns">
         <label for="s_color_live">__T_COLOR_LIVE__</label>
         <select id="s_color_live" data-cheie="color_live"></select>
+		<label for="s_color_osd_zoom">__T_COLOR_OSD_ZOOM__</label>
+		<select id="s_color_osd_zoom" data-cheie="color_osd_zoom"></select>
+		<label for="s_color_osd_canal">__T_COLOR_OSD_CANAL__</label>
+		<select id="s_color_osd_canal" data-cheie="color_osd_canal"></select>
       </div>
       <div class="setare color-setare ascuns">
         <label for="s_color_picon">__T_COLOR_PICON__</label>
@@ -1055,11 +1116,11 @@ function lucruDinStare(s){
   var ev = {}; (s.evenimente || "").split(",").forEach(function(p){ if(p){ var q = p.split(":"); ev[q[0]] = q[1]; } });
   var leduri = {}; (s.leduri || []).forEach(function(c){ leduri[c.cheie] = c.valoare; });
   return {lista: (s.lista_intrari || []).map(function(i){ return {id: i.id, durata: i.durata, eticheta: i.eticheta}; }),
-    evenimente: ev, leduri: leduri, setari: {control_afisaj: s.control_afisaj || "auto", mono_hds: s.mono_hds || "nu",
+    evenimente: ev, leduri: leduri, setari: {stapan_afisaj: s.stapan_afisaj || "auto", control_afisaj: s.control_afisaj || "auto", mono_hds: s.mono_hds || "nu",
     asteptare: s.asteptare, viteza: s.viteza, luminozitate: s.luminozitate,
     luminozitate_noapte: s.luminozitate_noapte, noapte_de_la: s.noapte_de_la, noapte_pana_la: s.noapte_pana_la, text: s.text_tau || "",
     oras: s.oras || "", personaj: s.personaj, personaj_ritm: s.personaj_ritm, personaj_noaptea: s.personaj_noaptea,
-    tema_afisaj: s.tema_afisaj || "", color_live: s.color_live || "nu", color_picon: s.color_picon || "nu",
+    tema_afisaj: s.tema_afisaj || "", color_live: s.color_live || "nu", color_osd_zoom: s.color_osd_zoom || "100", color_osd_canal: s.color_osd_canal || "nu", color_picon: s.color_picon || "nu",
     color_bara: s.color_bara || "da", color_animatii: s.color_animatii || "nu", lumina_asteptare: s.lumina_asteptare}};
 }
 function textLista(){ return LUCRU.lista.map(function(i){ return i.id + (i.durata ? "@" + i.durata : "") + (i.eticheta ? "+e" : ""); }).join(","); }
@@ -1069,11 +1130,13 @@ function schimbat(){ return S && (textLista() !== S.lista || textEvenimente() !=
   ["asteptare", "viteza", "luminozitate", "luminozitate_noapte", "noapte_de_la", "noapte_pana_la", "personaj", "personaj_ritm",
     "personaj_noaptea"].some(function(k){ return LUCRU.setari[k] !== S[k]; }) ||
   (LUCRU.setari.oras || "") !== (S.oras || "") ||
+  (LUCRU.setari.stapan_afisaj || "auto") !== (S.stapan_afisaj || "auto") ||
   (LUCRU.setari.control_afisaj || "auto") !== (S.control_afisaj || "auto") ||
   (S.mono_disponibil && LUCRU.setari.mono_hds !== (S.mono_hds || "nu")) ||
   (S.color && (LUCRU.setari.tema_afisaj || "") !== (S.tema_afisaj || "")) ||
-  (S.color && ["color_live", "color_picon", "color_animatii"].some(function(k){ return LUCRU.setari[k] !== (S[k] || "nu"); })) ||
+  (S.color && ["color_live", "color_picon", "color_animatii", "color_osd_canal"].some(function(k){ return LUCRU.setari[k] !== (S[k] || "nu"); })) ||
   (S.color && LUCRU.setari.color_bara !== (S.color_bara || "da")) ||
+  (S.color && LUCRU.setari.color_osd_zoom !== (S.color_osd_zoom || "100")) ||
   (S.lumina_asteptare !== undefined && LUCRU.setari.lumina_asteptare !== S.lumina_asteptare) ||
   LUCRU.setari.text !== (S.text_tau || "")); }
 function vizibilSchimbat(){ return S && (textLista() !== S.lista || LUCRU.setari.asteptare !== S.asteptare); }
@@ -1204,6 +1267,7 @@ function deseneazaRotirea(){
 }
 function textDurata(d){ var t = ""; (S.durate || []).forEach(function(p){ if(String(p[0]) === String(d)){ t = p[1]; } }); return t; }
 function deseneazaSetari(){
+  document.querySelectorAll(".extensie-setare").forEach(e=>e.classList.toggle("ascuns",!S.extensie_afisaj));
   deseneazaLeduri();
   deseneazaPresetari();
   $("s_control_stare").textContent = (S.compatibilitate && S.compatibilitate.text) || "";
@@ -1375,12 +1439,14 @@ $("s_text").addEventListener("input", function(){ LUCRU.setari.text = $("s_text"
 $("salveaza").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("lista", textLista()); q.set("evenimente", textEvenimente());
   Object.keys(LUCRU.leduri).forEach(function(k){ q.set(k, LUCRU.leduri[k]); });
+  if(S.extensie_afisaj){q.set("stapan_afisaj",LUCRU.setari.stapan_afisaj || "auto");}
   ["control_afisaj", "asteptare", "viteza", "luminozitate", "luminozitate_noapte", "noapte_de_la",
     "noapte_pana_la", "text", "oras", "personaj",
     "personaj_ritm", "personaj_noaptea"].forEach(function(k){ q.set(k, LUCRU.setari[k] || ""); });
   if(S.color){
+    q.set("color_osd_zoom", LUCRU.setari.color_osd_zoom || "100");
     q.set("tema_afisaj", LUCRU.setari.tema_afisaj || "");
-    ["color_live", "color_picon", "color_animatii"].forEach(function(k){ q.set(k, LUCRU.setari[k] || "nu"); });
+    ["color_live", "color_picon", "color_animatii", "color_osd_canal"].forEach(function(k){ q.set(k, LUCRU.setari[k] || "nu"); });
     q.set("color_bara", LUCRU.setari.color_bara || "da");
   }
   if(S.mono_disponibil){q.set("mono_hds",LUCRU.setari.mono_hds || "nu");}

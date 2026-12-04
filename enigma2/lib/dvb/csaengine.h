@@ -58,6 +58,10 @@ struct csa_counters
 {
 	std::atomic<unsigned long long> descrambled{0};
 	std::atomic<unsigned long long> nulled{0};
+	std::atomic<unsigned long long> nulled_no_key{0};
+	std::atomic<unsigned long long> nulled_bad_payload{0};
+	std::atomic<unsigned long long> nulled_video_start{0};
+	std::atomic<unsigned long long> nulled_decoder{0};
 	std::atomic<unsigned long long> keys{0};
 	// HDSatelit 0.7.4: the parity changes seen in the stream, those whose key was not the new one yet (the control word
 	// came after the change), the waits for it (count, ms in total, the longest, those that ran out of time)
@@ -118,6 +122,7 @@ public:
 	// Key Management (thread-safe, called from CWHandler thread)
 	void setKey(int parity, uint8_t ecm_mode, const uint8_t* cw);
 	void clearKeys();
+	void setInitialVideoPid(int pid) { m_initial_video_pid.store(pid > 0 && pid < 0x1fff ? pid : 0, std::memory_order_release); }
 
 	// Descrambling (called from recorder thread)
 	void descramble(unsigned char* packets, int len);
@@ -134,6 +139,10 @@ public:
 	enum { HOLD_MAX_MS = 2000, SAME_BOUNDARY_MS = 1000 };
 	void releaseHolds();
 	void armHolds();
+	void holdForDecoder();
+	void decoderReady();
+	// The fast CW receiver can wake an initial wait only after registration.
+	void allowInitialWait() { m_initial_wait_allowed.store(true, std::memory_order_release); }
 
 	// Status
 	bool hasEvenKey() const { return m_key_even_set; }
@@ -164,6 +173,10 @@ private:
 	std::mutex m_hold_mutex;
 	std::condition_variable m_hold_cv;
 	std::atomic<bool> m_holds_on{false};          // only the loop of the live service arms it (servicedvb.cpp)
+	std::atomic<bool> m_output_ready{true};
+	std::atomic<bool> m_output_wait_done{false};
+	std::atomic<bool> m_initial_wait_allowed{false};
+	bool m_initial_payload_seen{false};         // recorder thread: one bounded startup wait, never one per buffer
 	std::atomic<unsigned> m_key_gen[2];          // bumped by setKey only when the control word of the parity changes
 	std::atomic<long long> m_key_changed_ms[2];  // monotonic ms of that change
 	uint8_t m_last_cw[2][8];                     // setKey thread only
@@ -178,7 +191,9 @@ private:
 	// the key of the period begun at the last change of this parity is still to be checked (recorder thread only)
 	bool m_check_pending[2] = {false, false};
 	void checkKey(int parity, const dvbcsa_bs_key_t* key, const unsigned char* packets, int at, const uint8_t* cw);
-	void waitForKey(int parity, unsigned gen_old);
+	void waitForKey(int parity, unsigned gen_old, bool initial = false, bool video = false);
+	std::atomic<int> m_initial_video_pid{0};
+	int m_started_video_pid{0}; // recorder thread: first valid PES delivered for this video PID
 
 	// Pre-allocated batch arrays
 	std::vector<dvbcsa_bs_batch_s> m_batch_even;

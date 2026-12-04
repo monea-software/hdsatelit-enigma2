@@ -1,11 +1,11 @@
-# HD Satelit 0.8.0 beta, Actualizarea 3
+# HD Satelit 0.8.0 beta, Actualizarea 5
 
-Sursa imaginii Enigma2 HD Satelit 0.8.0 (beta) pentru cele 25 de modele acoperite de Actualizarea 3, făcută de Monea
+Sursa imaginii Enigma2 HD Satelit 0.8.0 (beta) pentru cele 25 de modele acoperite de Actualizarea 5, făcută de Monea
 Software pentru HD Satelit. Interfața e enigma2 pe Python 3, cu skinul HDSatelit și interfața web proprie.
 
 Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 
-[English below](#hd-satelit-080-beta-update-3)
+[English below](#hd-satelit-080-beta-update-5)
 
 ## Ce e în depozit
 
@@ -16,7 +16,7 @@ Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsat
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 
 Sunt fișierele din care s-a construit versiunea 0.8.0. Arborele git al dosarului `enigma2/` este
-`de2486d3aa84c679710ef27be1ecf685e93fddb4`, același cu cel construit (`git rev-parse HEAD:enigma2`). Aceasta este revizia sursei pentru a treia actualizare 0.8.0, etichetată `v0.8.0-s2`. Etichetele anterioare păstrează sursele versiunilor publicate. Stratul reunește rețetele finale pentru cele 25 de modele; comenzile de mai jos folosesc V20 ca exemplu.
+`a9f7e067f7bda5319b749fa7d39453dbbb5837ff`, același cu cel construit (`git rev-parse HEAD:enigma2`). Aceasta este revizia sursei pentru Actualizarea 5 a versiunii 0.8.0, etichetată `v0.8.0-s3`. Etichetele anterioare păstrează sursele versiunilor publicate. Stratul reunește rețetele finale pentru cele 25 de modele; comenzile de mai jos folosesc V20 ca exemplu.
 
 ## Construirea
 
@@ -71,7 +71,7 @@ navigatorul web (WPE WebKit) s-a compilat cu 8 fire în aproximativ 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-01 23:43:41 +0200" git commit -m "HD Satelit 0.8.0"
+   GIT_COMMITTER_DATE="2026-12-03 11:46:56 +0200" git commit -m "HD Satelit 0.8.0"
    ```
 
    `-f` adaugă și fișierele pe care `.gitignore` din cod le-ar sări; `git config` e numai pentru `git commit` pe un
@@ -121,9 +121,9 @@ contact@hdsatelit.com
 
 ---
 
-# HD Satelit 0.8.0 beta, Update 3
+# HD Satelit 0.8.0 beta, Update 5
 
-Source code of the HD Satelit Enigma2 image 0.8.0 (beta) for the 25 receiver models covered by Update 3, made by
+Source code of the HD Satelit Enigma2 image 0.8.0 (beta) for the 25 receiver models covered by Update 5, made by
 Monea Software for HD Satelit. The user interface is enigma2 on Python 3, with the HDSatelit skin and its own web
 interface.
 
@@ -138,8 +138,8 @@ https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 | `meta-local/` | the HD Satelit OpenEmbedded layer: distro `hdsatelit`, image `hdsatelit-image` and the other recipes |
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 
-These are the files version 0.8.0 was built from. The git tree of the `enigma2/` folder is `de2486d3aa84c679710ef27be1ecf685e93fddb4`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`). This is the source revision for the third 0.8.0 software update, tagged `v0.8.0-s2`. Previous tags preserve the sources of published versions. The layer combines the final recipes for all 25 models; the commands below use V20 as an example.
+These are the files version 0.8.0 was built from. The git tree of the `enigma2/` folder is `a9f7e067f7bda5319b749fa7d39453dbbb5837ff`,
+the same as the one that was built (`git rev-parse HEAD:enigma2`). This is the source revision for Update 5 of version 0.8.0, tagged `v0.8.0-s3`. Previous tags preserve the sources of published versions. The layer combines the final recipes for all 25 models; the commands below use V20 as an example.
 
 ## Building
 
@@ -195,7 +195,7 @@ the web browser (WPE WebKit) was compiled with 8 threads in about 22 GB.
    git config user.name "HD Satelit"
    git config user.email build@hdsatelit.invalid
    git add -A -f
-   GIT_COMMITTER_DATE="2026-12-01 23:43:41 +0200" git commit -m "HD Satelit 0.8.0"
+   GIT_COMMITTER_DATE="2026-12-03 11:46:56 +0200" git commit -m "HD Satelit 0.8.0"
    ```
 
    `-f` also adds the files that the code's `.gitignore` would skip; `git config` is only there so that `git commit`

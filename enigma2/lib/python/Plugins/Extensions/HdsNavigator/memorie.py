@@ -28,13 +28,25 @@ class Paza:
 		if self.pid < 1 or self.limita_kib < 1 or self._oprit.is_set():
 			return
 		coada, vazute, peste = [self.pid], set(), {}
+		buget_fire = 256
 		while coada and len(vazute) < 32:
 			pid = coada.pop(0)
 			if pid in vazute:
 				continue
 			vazute.add(pid)
-			copii = self._citeste(pid, 'task/%d/children' % pid).split()
-			coada.extend(int(p) for p in copii if p.isdigit() and int(p) > 0)
+			# children belongs to a task, not the whole process. Page processes
+			# can be spawned by a worker rather than the launcher's main thread.
+			try:
+				fire = os.listdir(os.path.join(self.proc, str(pid), 'task'))
+				fire = sorted(int(t) for t in fire if t.isdigit() and int(t) != pid)
+			except OSError:
+				fire = []
+			for tid in ([pid] + fire)[:min(128, buget_fire)]:
+				buget_fire -= 1
+				copii = self._citeste(pid, 'task/%d/children' % tid).split()
+				for p in copii:
+					if p.isdigit() and int(p) > 0 and int(p) not in vazute and len(coada) < 64:
+						coada.append(int(p))
 			if self._citeste(pid, 'comm').strip() not in NUME_PAGINA:
 				continue
 			campuri = {}

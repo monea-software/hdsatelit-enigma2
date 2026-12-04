@@ -157,6 +157,10 @@ REDARI = (REDARE_TV, REDARE_RADIO, REDARE_STANDBY, REDARE_NIMIC)
 INTERFATA_IMPLICIT = True
 ASTEPTARE_IMPLICITA_S = 120
 ASTEPTARI_PERMISE_S = (60, 120, 300)
+# AVH0112A (01.12.2026, asistenta AS348): "Reporneste fortat cand oprirea se agata" (config.hds_paznic.repornire_fortata).
+# O citeste scriptul de oprire /etc/init.d/hds-oprire-paza (hdsatelit-watchdog r28) din settings: numai randul
+# "config.hds_paznic.repornire_fortata=false" il opreste, deci lipsa randului (valoarea din fabrica) = Da.
+REPORNIRE_FORTATA_IMPLICIT = True
 
 # memoria pozelor si a filmelor (memorie_es= in starea paznicului)
 MEMORIE_ES_LIPSA = "lipsa"
@@ -203,14 +207,21 @@ def _jurnal(text):
 # ---------------------------------------------------------------- setarile
 
 def initConfig():
-	"""config.hds_paznic: „Reporneste interfata cand nu mai raspunde” si „Asteapta inainte de repornire”."""
+	"""config.hds_paznic: „Reporneste interfata cand nu mai raspunde”, „Asteapta inainte de repornire” si „Reporneste
+	fortat cand oprirea se agata”."""
 	from Components.config import config
-	if "hds_paznic" in config.content.items:
-		return
-	from Components.config import ConfigSubsection, ConfigYesNo, ConfigSelection
-	config.hds_paznic = ConfigSubsection()
-	config.hds_paznic.interfata = ConfigYesNo(default=INTERFATA_IMPLICIT)
-	config.hds_paznic.asteptare = ConfigSelection(default=str(ASTEPTARE_IMPLICITA_S), choices=alegeriAsteptare())
+	if "hds_paznic" not in config.content.items:
+		from Components.config import ConfigSubsection, ConfigYesNo, ConfigSelection
+		config.hds_paznic = ConfigSubsection()
+		config.hds_paznic.interfata = ConfigYesNo(default=INTERFATA_IMPLICIT)
+		config.hds_paznic.asteptare = ConfigSelection(default=str(ASTEPTARE_IMPLICITA_S), choices=alegeriAsteptare())
+	# separat, ca la HdsMemorieDriver (repornire_noapte): subsectiunea poate fi facuta inainte, fara setarea aceasta
+	if not hasattr(config.hds_paznic, "repornire_fortata"):   # SetareLipsa e AttributeError
+		try:
+			from Components.config import ConfigYesNo
+		except ImportError:   # numai probele de pe PC, cu un config fara ConfigYesNo
+			return
+		config.hds_paznic.repornire_fortata = ConfigYesNo(default=REPORNIRE_FORTATA_IMPLICIT)
 
 
 def alegeriAsteptare():
@@ -235,7 +246,7 @@ class Bataie(object):
 	"""Registrul „ocupat” si bataia scrisa pe disc. Un singur obiect pe proces (bataie())."""
 
 	def __init__(self, cale=None, ceas=None, pid=None, rotor=None, redare=None, standby=None, imagine=None, setari=None,
-			acordare=None):
+			acordare=None, fundal=False):
 		self.cale = cale or CALE_BATAIE
 		self.setari = setari if setari is not None else _salveazaSetarile
 		self.eroareSetari = None
@@ -263,6 +274,12 @@ class Bataie(object):
 		# de pe firul principal (firul de supraveghere scrie cu ea, nu cu ora lui)
 		self.lacat = threading.RLock()
 		self.ultimaBataie = None
+		self._scrieFundal = fundal
+		self._scriereConditie = threading.Condition()
+		self._scriereCeruta = None
+		self._scriitorPornit = False
+		self._scriereActiva = False
+		self._scriereStop = False
 		self.supraveghetor = None
 		# punctul 10: ceasul de 1 s si firul de supraveghere care spune cine tine firul principal
 		self.firOcupat = None
@@ -342,6 +359,26 @@ class Bataie(object):
 			_jurnal("bataia: %r" % (e,))
 		self.verificaMemoriaDriver()
 		self.salveazaSetarile()
+		self.asiguraJurnalulInterfetei()
+
+	def asiguraJurnalulInterfetei(self):
+		"""Firul care muta iesirea interfetei in hds-interfata.log (Tools/HdsJurnalInterfata.asigura): oprit, porneste din
+		nou; blocat, se spune unde sta. Ce s-a facut ramane si in jurnalul paznicului (asistenta AS351, 02.12.2026: jurnalul
+		interfetei s-a oprit fara nicio urma). Nu arunca."""
+		try:
+			from Tools import HdsJurnalInterfata
+			text = HdsJurnalInterfata.asigura()
+		except Exception as e:
+			text = "jurnalul interfetei: %r" % (e,)
+		if text:
+			_jurnal(text)
+			# si in hds-paznic.log (firul C++ al jurnalelor): cand firul jurnalului interfetei sta, randul de mai sus nu
+			# ajunge in hds-interfata.log
+			try:
+				from Components import HdsJurnal
+				HdsJurnal.avert("paznic", "HdsJurnalInterfata", text)
+			except Exception:
+				pass
 
 	def salveazaSetarile(self):
 		"""Punctul 8: setarile salvate in memorie de la ultima scriere ajung pe disc, dupa bataie (o scriere inceata pe
@@ -364,7 +401,7 @@ class Bataie(object):
 		except ImportError:
 			return
 		try:
-			M.pasMasuratoare(self.standby)
+			M.pasMasuratoare(self.standby, pe_fir=True)
 			M.repornireStandby().pas()
 		except Exception as e:
 			_jurnal("memoria decodorului: %r" % (e,))
@@ -411,22 +448,83 @@ class Bataie(object):
 		pe firul principal, ca paznicul sa vada mai departe de cand tace firul."""
 		if acum is None:
 			acum = self.ceas()
-		nou = self.cale + ".nou"
-		try:
-			with self.lacat:
-				with open(nou, "w") as f:
-					f.write(self.text(acum, self.ultimaBataie if bataieVeche else None))
-				os.replace(nou, self.cale)
+		with self.lacat:
+			if self._scriereStop:
+				return
+			text = self.text(acum, self.ultimaBataie if bataieVeche else None)
+			if self._scrieFundal:
+				# Ora apartine bataii UI, niciodata lucratorului care ajunge mai tarziu la disc.
 				if not bataieVeche:
 					self.ultimaBataie = acum
+				self._cereScriere(text)
+				return
+			ok = self._scrieText(text)
+			if ok and not bataieVeche:
+				self.ultimaBataie = acum
+
+	def _cereScriere(self, text):
+		with self._scriereConditie:
+			self._scriereCeruta = text
+			if not self._scriitorPornit:
+				try:
+					import _thread
+					_thread.start_new_thread(self._scrieInFir, ())
+				except Exception as eroare:
+					_jurnal("scriitorul bataii asteapta urmatoarea cerere: %s" % type(eroare).__name__)
+					return
+				self._scriitorPornit = True
+			self._scriereConditie.notify()
+
+	def _scrieInFir(self):
+		threading.current_thread().name = 'HdsBataieDisc'
+		while True:
+			with self._scriereConditie:
+				while self._scriereCeruta is None and not self._scriereStop:
+					self._scriereConditie.wait()
+				if self._scriereStop:
+					self._scriereActiva = True
+					break
+				text, self._scriereCeruta = self._scriereCeruta, None
+				self._scriereActiva = True
+			try:
+				self._scrieText(text)
+			except Exception as eroare:
+				_jurnal("scrierea bataii: %s" % type(eroare).__name__)
+			finally:
+				with self._scriereConditie:
+					self._scriereActiva = False
+					self._scriereConditie.notify_all()
+		try:
+			os.remove(self.cale)
+		except OSError:
+			pass
+		finally:
+			with self._scriereConditie:
+				self._scriereActiva = self._scriitorPornit = False
+				self._scriereConditie.notify_all()
+
+	def asteaptaScrierea(self, timeout=2):
+		with self._scriereConditie:
+			return self._scriereConditie.wait_for(
+				lambda: not self._scriereActiva and self._scriereCeruta is None and
+					(not self._scriereStop or not self._scriitorPornit), timeout)
+
+	def _scrieText(self, text):
+		nou = self.cale + ".nou"
+		try:
+			with open(nou, "w") as f:
+				f.write(text)
+			os.replace(nou, self.cale)
 			self.scrieri += 1
 			if self.eroareScriere is not None:
 				_jurnal("bataia se scrie din nou in %s" % self.cale)
 			self.eroareScriere = None
+			return True
 		except (OSError, IOError) as e:
 			if self.eroareScriere is None:
 				_jurnal("nu pot scrie bataia in %s: %s" % (self.cale, e))
 			self.eroareScriere = str(e)
+			return False
 
 	def porneste(self):
 		from enigma import eTimer
@@ -453,6 +551,19 @@ class Bataie(object):
 		if self.supraveghetor is not None:
 			self.supraveghetor.opreste()
 			self.supraveghetor = None
+		if self._scrieFundal:
+			with self._scriereConditie:
+				self._scriereStop = True
+				self._scriereCeruta = None
+				if not self._scriitorPornit:
+					try:
+						import _thread
+						_thread.start_new_thread(self._scrieInFir, ())
+						self._scriitorPornit = True
+					except Exception as eroare:
+						_jurnal("oprirea scriitorului bataii: %s" % type(eroare).__name__)
+				self._scriereConditie.notify()
+			return
 		try:
 			os.remove(self.cale)
 		except OSError:
@@ -858,16 +969,43 @@ def locDinCadru(cadru, adancime=200):
 
 
 # HDSatelit 0.7.6 (FRZ, rapoartele 2150, 2149, 2096): „isdir <- Screen.py execBegin” nu spunea cine a chemat isdir, iar
-# „os.stat <- ActionMap.action” cu 2 priviri in 11 s nu spunea ca firul principal astepta lacatul Python tinut de alt fir (stat pe
-# /tmp nu tine 11 s; paznicul e si el un fir Python si n-a putut privi decat de doua ori). Randul are acum cadrul de mijloc
-# (primul cadru din codul imaginii sau al unui plugin de deasupra celui interior) si, cand privirile sunt mult mai putine decat
-# secundele, locul cel mai des vazut al celorlalte fire Python care lucreaza.
+# „os.stat <- ActionMap.action” cu 2 priviri in 11 s nu separa citirea de asteptarea GIL-ului sau planificarea procesului.
+# Randul are cadrul de mijloc si locul cel mai des vazut al celorlalte fire Python. Cadrul unui alt fir este o observatie,
+# nu dovada ca acesta tinea lacatul: un apel C precum time.sleep lasa in Python cadrul apelantului sau.
 _ASTEAPTA = ("wait", "_wait_for_tstate_lock", "select", "poll", "accept", "recv", "recv_into", "readline", "sleep",
 	"_worker", "join")
+# PRF0312A (03.12.2026, receptorul 29a50a83, SF8008, jurnalele 15921-16023): la fiecare pornire randul numea
+# "hds-procesor-raport HdsProcesorRaport.py:485 _bucla", iar randul 485 e time.sleep(PAS_S): firul dormea intr-un apel C,
+# deci cadrul lui Python era al apelantului (_bucla), nu "sleep". Acum se citeste si randul sursei (linecache, numai pe
+# firul paznicului): un fir oprit intr-un apel de asteptare din C nu mai e "observat" ca lucrand.
+_APEL_ASTEPTARE = re.compile(r"(?:^|[^\w])(?:sleep|wait|wait_for|select|poll|accept|recv|recv_into|recvfrom|readline|"
+	r"acquire|communicate|waitpid)\s*\(")
+
+
+def _randAsteapta(cadru):
+	"""Adevarat cand randul de sus al cadrului cheama o asteptare din C (time.sleep, Event.wait, select, recv ...)."""
+	try:
+		import linecache
+		text = linecache.getline(cadru.f_code.co_filename or "", cadru.f_lineno)
+	except Exception:
+		return False
+	return bool(text) and bool(_APEL_ASTEPTARE.search(text.split("#", 1)[0]))
 
 
 def _bibliotecaPython(scurt):
 	return scurt.startswith("python3") or scurt.startswith("<frozen") or "/python3." in scurt or "twisted/" in scurt
+
+
+def lantDinCadru(cadru, maxim=12):
+	"""Apelantii fara argumente sau variabile, pentru biblioteci si module impachetate."""
+	rez = []
+	while cadru is not None and len(rez) < maxim:
+		cod = cadru.f_code
+		if any(b in (cod.co_filename or '') for b in _BUCLA):
+			break
+		rez.append(('%s:%s %s' % (_scurt(cod.co_filename), cadru.f_lineno, cod.co_name))[:150].replace('\n', '?').replace('\r', '?'))
+		cadru = cadru.f_back
+	return ' <- '.join(rez)[:1500]
 
 
 def mijlocDinCadru(cadru, adancime=200):
@@ -892,13 +1030,82 @@ def mijlocDinCadru(cadru, adancime=200):
 	return None
 
 
-def _cadreleAltorFire():
-	"""[(numele firului, cadrul de sus)] pentru firele Python in afara de cel principal si cel care priveste"""
+# TDN0112S (TODO 15.11 11:03 TSR; grupul 69f62f22 pe 0.8.0: 16 opriri pe 14 receptoare, pana la 35 s, numai
+# 'skin.py readSourceWidget'): cand firul principal construieste un ecran al temei, randul spune si piesa temei la care
+# lucreaza (ecranul, sursa, convertorul, randatorul), citita din variabilele cadrului readSourceWidget; numai text scurt,
+# nimic scos din tema. Un convertor al temei care citeste discul sau reteaua la construire se vede asa pe nume.
+_CHEI_PIESA = (("name", "ecranul"), ("wsource", "sursa"), ("ctype", "convertorul"), ("wrender", "randatorul"))
+
+
+def _textScurt(v, maxim=60):
+	if not isinstance(v, str) or not v:
+		return None
+	return v[:maxim].replace(chr(10), "?").replace(chr(13), "?")
+
+
+def piesaTemaDinCadru(cadru, adancime=200):
+	"""'ecranul X, sursa S, convertorul C, randatorul R' cand stiva trece prin skin.py readSourceWidget; altfel None."""
+	c = cadru
+	while c is not None and adancime > 0:
+		cod = c.f_code
+		if cod.co_name == "readSourceWidget" and (cod.co_filename or "").replace("\\", "/").endswith("skin.py"):
+			try:
+				v = c.f_locals
+				parti = []
+				for cheie, eticheta in _CHEI_PIESA:
+					x = _textScurt(v.get(cheie))
+					if x:
+						parti.append("%s %s" % (eticheta, x))
+				return ", ".join(parti) or None
+			except Exception:
+				return None
+		c = c.f_back
+		adancime -= 1
+	return None
+
+
+def _ticuriFir(tid, root=None):
+	"""utime+stime (ticuri) ale firului tid al procesului, din /proc/self/task/<tid>/stat, sau None."""
 	try:
+		with open(os.path.join(root or _ROOT_PROC, "self", "task", str(int(tid)), "stat")) as f:
+			camp = f.read(512).rsplit(")", 1)[1].split()
+		return int(camp[11]) + int(camp[12])
+	except Exception:
+		return None
+
+
+_ticuriVazute = {}
+
+
+def _cadreleAltorFire(ticuri=None):
+	"""[(numele firului, cadrul de sus)] pentru firele Python in afara de cel principal si cel care priveste.
+	JRZ0112C (7e9811f3, 7f8170f4, f9946885, c2f6d02e, e323dc5b, 32074e65, 25de8f44, b9786e73, 90481fe6; 0.8.0): randurile
+	"ocupat" de 15-26 s numeau "hds-procesor-raport HdsProcesorRaport.py:485 _bucla", adica un fir care dormea in
+	time.sleep (apel C, fara cadru Python propriu, deci scapat de _ASTEAPTA). Starea R/S nu ajuta: cat priveste paznicul,
+	orice alt fir Python asteapta lacatul (S). Se compara timpul de procesor al firului (utime+stime) cu privirea de
+	dinainte: un fir care nu a folosit procesorul intre doua priviri nu se mai numeste; la prima privire sau fara /proc
+	ramane ca inainte."""
+	try:
+		ticuri = ticuri or _ticuriFir
 		cadre = sys._current_frames()
-		nume = dict((t.ident, t.name) for t in threading.enumerate())
+		fire = dict((t.ident, t) for t in threading.enumerate())
 		eu, principal = threading.get_ident(), threading.main_thread().ident
-		return [(nume.get(i, "fir %s" % i), c) for i, c in cadre.items() if i not in (eu, principal)]
+		rez, vazute = [], {}
+		for i, c in cadre.items():
+			if i in (eu, principal):
+				continue
+			t = fire.get(i)
+			nid = getattr(t, "native_id", None)
+			acum = ticuri(nid) if nid is not None else None
+			inainte = _ticuriVazute.get(nid)
+			if acum is not None:
+				vazute[nid] = acum
+			if acum is not None and inainte is not None and acum <= inainte:
+				continue
+			rez.append((t.name if t is not None else "fir %s" % i, c))
+		_ticuriVazute.clear()
+		_ticuriVazute.update(vazute)
+		return rez
 	except Exception:
 		return []
 
@@ -912,6 +1119,8 @@ def locAltFir(cadru):
 		return None
 	f = cod.co_filename or ""
 	if any(b in f for b in _BUCLA):
+		return None
+	if _randAsteapta(cadru):
 		return None
 	return "%s:%d %s" % (_scurt(f), cadru.f_lineno, cod.co_name)
 
@@ -939,6 +1148,7 @@ RANDURI_FIR_MAX = 20            # cel mult atatea randuri „ocupat” pe proces
 # PRAG_PRIVIRI_S, iar randul spune si cat a stat paznicul insusi dupa lacatul Python: un fir care nu poate privi la secunda
 # inseamna ca altcineva (alt fir sau C++) tine lacatul fara pauza. Randul se scrie tot ca inainte: numai cand o privire a
 # prins tacerea la PRAG_FIR_OCUPAT_S sau mai mult (acelasi numar de randuri, plafonul RANDURI_FIR_MAX neschimbat).
+# Intarzierea include si planificarea sau citirile paznicului; nu este o masuratoare separata a lacatului Python.
 PRAG_PRIVIRI_S = 1.0
 PRAG_ASTEPTARE_PAZNIC_S = 1.0
 PRAG_PAS_PORNIRE_S = 3.0        # un pas al pornirii (importul, AUTOSTART sau SESSIONSTART al unui plugin) mai lung intra in rand
@@ -949,6 +1159,12 @@ PRAG_PAS_PORNIRE_S = 3.0        # un pas al pornirii (importul, AUTOSTART sau SE
 # principal): incarcarea (/proc/loadavg), cat la suta din procesor a stat dupa disc (iowait, /proc/stat), sectoarele scrise
 # pe discuri (/proc/diskstats) si primele 3 procese dupa procesor (/proc/<pid>/stat), pe ultimele ~10 s sau pe tacere.
 PAS_SISTEM_S = 5                # cat de des se ia o mostra a sistemului (de pe firul de supraveghere)
+# PRF0112C: trecerea prin toate procesele (/proc/<pid>/stat, ~150 de fisiere) la fiecare mostra tinea firul paznicului
+# la 3,6-10% dintr-un nucleu pe ZGEMMA H8.2H Plus .129 (din 22% cat lua interfata in repaus). Incarcarea, procesorul,
+# discul si memoria raman la PAS_SISTEM_S; procesele se citesc la PAS_PROCESE_S si cand chiar trebuie scrise (un salt
+# al incarcarii: o mostra intreaga pe loc). Procentele proceselor se socotesc pe intervalul adevarat dintre mostrele
+# intregi, deci raman corecte.
+PAS_PROCESE_S = 15
 FEREASTRA_SISTEM_S = 10         # pe cat timp se socotesc diferentele, cand nu e o tacere
 SALT_INCARCARE = 1.0            # incarcarea pe 1 minut creste atat fata de cea mai mica din ultimele ~30 s: un rand
 PAUZA_SALT_S = 120              # cel mult un rand de salt la atatea secunde
@@ -957,15 +1173,75 @@ _ROOT_PROC = "/proc"
 
 
 def _citeste(cale):
-	with open(cale, "r") as f:
-		return f.read()
+	"""PRF0212A (02.12.2026): os.open/os.read in loc de open(); pe ZGEMMA H8.2H Plus open() in mod text costa ~1 ms de
+	procesor pe fisier, os.read ~0,15 ms, iar mostra cu procese (la PAS_PROCESE_S) citeste ~140 de fisiere stat.
+	Arunca OSError ca open(); textul stricat se inlocuieste (inainte UnicodeDecodeError, prinsa tot de apelanti)."""
+	fd = os.open(cale, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+	try:
+		parti = []
+		while True:
+			b = os.read(fd, 65536)
+			if not b:
+				break
+			parti.append(b)
+	finally:
+		os.close(fd)
+	return b"".join(parti).decode("utf-8", "replace")
 
 
-def mostraSistem(proc=None, ceas=None):
+def mostraMemorieProces(proc=None):
+	"""Numai contoare ale procesului curent, inclusiv pe nucleele fara smaps_rollup."""
+	valori = {}
+	try:
+		with open((proc or _ROOT_PROC) + "/self/status", "r") as f:
+			text = f.read(16384)
+		for rand in text.splitlines():
+			cheie, sep, rest = rand.partition(":")
+			if sep and cheie in ("VmRSS", "VmHWM", "VmData", "VmSize", "VmSwap", "RssAnon", "RssFile", "RssShmem", "Threads"):
+				c = rest.split()
+				if ((cheie == "Threads" and len(c) == 1) or
+						(cheie != "Threads" and len(c) == 2 and c[1] == "kB")) and c[0].isdigit():
+					n = int(c[0])
+					if n <= 2 ** 63 - 1:
+						valori[cheie] = n
+	except (OSError, ValueError):
+		pass
+	return valori if "VmRSS" in valori else {}
+
+
+class MemorieProces(object):
+	"""Evolutia memoriei la cinci minute, fara liste de obiecte, cai sau date ale aplicatiilor."""
+	def __init__(self, scrie):
+		self.scrie = scrie
+		self.prima = None
+		self.ultima = None
+
+	def pas(self, mostra):
+		m = mostra.get("memorie_proces")
+		acum = mostra.get("t")
+		if not m or acum is None or "VmRSS" not in m:
+			return
+		if self.ultima is not None and 0 <= acum - self.ultima < 300:
+			return
+		if self.prima is None:
+			self.prima = (acum, m["VmRSS"])
+		self.ultima = acum
+		campuri = ["%s=%d%s" % (k, m[k], "" if k == "Threads" else "kB") for k in
+			("VmRSS", "VmHWM", "VmData", "VmSize", "VmSwap", "RssAnon", "RssFile", "RssShmem", "Threads") if k in m]
+		self.scrie("memorie proces: %s; diferenta_RSS=%+dkB in %ds" % (
+			", ".join(campuri), m["VmRSS"] - self.prima[1], max(0, int(acum - self.prima[0]))))
+
+
+def mostraSistem(proc=None, ceas=None, procese=True):
 	"""O mostra: {t, load (3 valori), cpu (total, iowait in tic-uri), scris (sectoare), procese {pid: (nume, tic-uri)}}.
-	Ce nu se poate citi lipseste din dict (fara exceptii)."""
+	Ce nu se poate citi lipseste din dict (fara exceptii). procese=False: fara trecerea prin toate procesele (mostra
+	usoara, PRF0112C: cheia "procese" lipseste)."""
 	proc = proc or _ROOT_PROC
 	m = {"t": (ceas or monotonic)()}
+	memorie_proces = mostraMemorieProces(proc)
+	if memorie_proces:
+		m["memorie_proces"] = memorie_proces
+	cu_procese = procese
 	try:
 		m["load"] = [float(x) for x in _citeste(proc + "/loadavg").split()[:3]]
 	except Exception:
@@ -974,7 +1250,11 @@ def mostraSistem(proc=None, ceas=None):
 		for rand in _citeste(proc + "/stat").splitlines():
 			if rand.startswith("cpu "):
 				v = [int(x) for x in rand.split()[1:]]
-				m["cpu"] = (sum(v), v[4] if len(v) > 4 else 0)
+				total = sum(v[:8])
+				iowait = v[4] if len(v) > 4 else 0
+				m["cpu"] = (total, iowait)
+				if len(v) >= 4:
+					m["cpu_lucru"] = (total, total - v[3] - iowait)
 				break
 	except Exception:
 		pass
@@ -1004,19 +1284,30 @@ def mostraSistem(proc=None, ceas=None):
 			m["memorie"] = (liber, mem["MemTotal"], mem.get("SwapTotal", 0), mem.get("SwapFree", 0))
 	except Exception:
 		pass
-	procese = {}
+	if cu_procese:
+		procese = {}
+		try:
+			for n in os.listdir(proc):
+				if not n.isdigit():
+					continue
+				try:
+					t = _citeste("%s/%s/stat" % (proc, n))
+					nume = t[t.index("(") + 1:t.rindex(")")]
+					c = t[t.rindex(")") + 2:].split()
+					procese[int(n)] = (nume, int(c[11]) + int(c[12]))
+				except Exception:
+					continue
+			m["procese"] = procese
+		except Exception:
+			pass
+	# Procesorul intregului enigma2 nu spune cat a lucrat firul interfetei.
 	try:
-		for n in os.listdir(proc):
-			if not n.isdigit():
-				continue
-			try:
-				t = _citeste("%s/%s/stat" % (proc, n))
-				nume = t[t.index("(") + 1:t.rindex(")")]
-				c = t[t.rindex(")") + 2:].split()
-				procese[int(n)] = (nume, int(c[11]) + int(c[12]))
-			except Exception:
-				continue
-		m["procese"] = procese
+		baza = "%s/self/task/%d" % (proc, os.getpid())
+		campuri = _citeste(baza + "/stat").rsplit(")", 1)[1].split()
+		m["principal"] = (campuri[0], int(campuri[11]) + int(campuri[12]))
+		asteapta = _citeste(baza + "/wchan").strip()
+		if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]{0,63}|0", asteapta):
+			m["principal_wchan"] = asteapta
 	except Exception:
 		pass
 	return m
@@ -1034,6 +1325,11 @@ def textSistem(veche, noua):
 			total = noua["cpu"][0] - veche["cpu"][0]
 			if total > 0:
 				parti.append("iowait %d%%" % int(round(100.0 * (noua["cpu"][1] - veche["cpu"][1]) / total)))
+		if veche.get("cpu_lucru") and noua.get("cpu_lucru"):
+			total = noua["cpu_lucru"][0] - veche["cpu_lucru"][0]
+			lucru = noua["cpu_lucru"][1] - veche["cpu_lucru"][1]
+			if total > 0 and 0 <= lucru <= total:
+				parti.append("procesor folosit %d%%" % int(round(100.0 * lucru / total)))
 		if "scris" in veche and "scris" in noua:
 			parti.append("scris %.1f MB in %d s" % ((noua["scris"] - veche["scris"]) * 512 / 1048576.0, int(round(dt))))
 	if noua.get("memorie"):
@@ -1045,6 +1341,16 @@ def textSistem(veche, noua):
 		else:
 			parti.append("fara swap")
 	if veche and dt > 0:
+		if "principal" in veche and "principal" in noua:
+			diferenta = noua["principal"][1] - veche["principal"][1]
+			if diferenta >= 0:
+				try:
+					tic_principal = float(os.sysconf("SC_CLK_TCK"))
+				except Exception:
+					tic_principal = 100.0
+				parti.append("fir principal %s %.0f%% dintr-un nucleu, asteapta %s" % (
+					noua["principal"][0], 100.0 * diferenta / tic_principal / dt,
+					noua.get("principal_wchan", "necunoscut")))
 		vp, np_ = veche.get("procese") or {}, noua.get("procese") or {}
 		if np_:
 			try:
@@ -1151,15 +1457,20 @@ class FirOcupat(object):
 	cod Python (firul principal tine lacatul Python in C++, deci firul de supraveghere nu poate rula), randul spune „in
 	C++”: atunci stivele paznicului (hds-watchdog.py, peste 120 s) au si firele vazute de nucleu. Nimic pe ecran."""
 
-	def __init__(self, ceas=None, cadru=None, scrie=None, varsta=None, alteFire=None, mostra=None, taste=None):
+	def __init__(self, ceas=None, cadru=None, scrie=None, varsta=None, alteFire=None, mostra=None, taste=None,
+			mostraUsoara=None):
 		self.ceas = ceas or monotonic
 		# OPK0: mostrele sistemului (cele din ultimele ~30 s) si randurile de salt al incarcarii
 		self.mostra = mostra or (lambda: mostraSistem(ceas=self.ceas))
+		# PRF0112C: mostra fara procese intre doua mostre intregi (numai cand mostra nu e data din afara, ca in probe)
+		self.mostraUsoara = mostraUsoara or (None if mostra else (lambda: mostraSistem(ceas=self.ceas, procese=False)))
+		self.ultimaIntreaga = None
 		self.mostre = []
 		self.ultimSalt = None
 		self.randuriSalt = 0
 		self.cadru = cadru or _cadrulFiruluiPrincipal
 		self.scrie = scrie or jurnalPaznic
+		self.memorieProces = MemorieProces(self.scrie)
 		self.varsta = varsta or _secundeDeLaPornire
 		# OPK1: tasta intarziata (hds-taste.log, rcinput.cpp) in jurnalul paznicului
 		self.taste = taste or TasteIntarziate(ceas=self.ceas, scrie=self.scrie)
@@ -1169,9 +1480,11 @@ class FirOcupat(object):
 		self.priviri = {}
 		self.mijloace = {}      # (interior, intrare) -> {mijloc: priviri}
 		self.altele = {}        # „numele firului locul” -> priviri (celelalte fire Python care lucrau)
+		self.lanturi = {}
+		self.piese = {}         # piesa temei in constructie (piesaTemaDinCadru) -> priviri
 		self.anuntat = False    # randul „inca ocupat” al tacerii de acum
 		self.randuri = 0
-		self.asteptat = 0.0     # cel mai mult cat a stat paznicul dupa lacatul Python in tacerea de acum (PLG 0.7.7)
+		self.asteptat = 0.0     # cea mai mare intarziere a paznicului in tacerea de acum
 		self._intarziere = None  # cat a stat firul paznicului inaintea privirii care urmeaza (intarzierePaznic)
 		self.pragVazut = False   # o privire a prins tacerea de acum la PRAG_FIR_OCUPAT_S sau mai mult (randul, ca inainte)
 
@@ -1202,12 +1515,12 @@ class FirOcupat(object):
 		return "%s <- %s" % (interior, intrare), n, total
 
 	def _lacat(self, durata, total):
-		"""„; lacatul Python ...” cand paznicul a privit mult mai rar decat o data pe secunda si alt fir lucra; altfel ''"""
+		"""Privirile rare arata o intarziere, fara a dovedi care fir tinea lacatul."""
 		asteptate = max(1.0, (durata - _pragPriviri() + TIC_S) / float(PAS_FIR_S or 1))
 		if total * 2 >= asteptate or not self.altele:
 			return ""
 		loc, n = max(self.altele.items(), key=lambda x: x[1])
-		return "; lacatul Python tinut de alt fir (%d priviri in loc de ~%d): %s (%d)" % (total, int(asteptate), loc, n)
+		return "; esantionare intarziata (%d priviri in loc de ~%d), alt fir observat: %s (%d)" % (total, int(asteptate), loc, n)
 
 	def _rand(self, durata, inca=False):
 		loc, n, total = self._loc()
@@ -1219,11 +1532,15 @@ class FirOcupat(object):
 		la = (" la %d s dupa pornirea interfetei" % int(varsta)) if varsta is not None else ""
 		priviri = (" (%d din %d priviri)" % (n, total)) if total else ""
 		fel = "inca ocupat de" if inca else "ocupat"
-		asteptat = ("; paznicul a asteptat lacatul Python %.1f s" % self.asteptat) if self.asteptat >= PRAG_ASTEPTARE_PAZNIC_S else ""
+		asteptat = ("; paznicul a intarziat %.1f s (GIL, planificare sau I/O)" % self.asteptat) if self.asteptat >= PRAG_ASTEPTARE_PAZNIC_S else ""
 		sistem = self._sistem(self.inceput)
 		sistem = ("; " + sistem) if sistem else ""
-		return "firul principal %s %.1f s%s: %s%s%s%s%s" % (fel, durata, la, loc, priviri, self._lacat(durata, total), asteptat,
-			sistem)
+		lant = max(self.lanturi.items(), key=lambda x: x[1])[0] if self.lanturi else ''
+		context = ('; apelanti: ' + lant) if lant.count(' <- ') >= 3 else ''
+		piese = getattr(self, "piese", None) or {}
+		piesa = ('; tema: ' + max(piese.items(), key=lambda x: x[1])[0]) if piese else ''
+		return "firul principal %s %.1f s%s: %s%s%s%s%s%s%s" % (fel, durata, la, loc, priviri, self._lacat(durata, total), asteptat,
+			sistem, context, piesa)
 
 	def _sistem(self, deLa=None):
 		"""OPK0: starea sistemului de la mostra luata inainte de deLa (inceputul tacerii) sau de acum ~10 s, pana acum"""
@@ -1231,9 +1548,13 @@ class FirOcupat(object):
 			acum = self.mostra()
 			veche = None
 			limita = deLa if deLa is not None else acum["t"] - FEREASTRA_SISTEM_S
-			for m in self.mostre:
-				if m["t"] <= limita:
-					veche = m
+			if self.mostraUsoara is not None:
+				# PRF0112C: procentele proceselor cer o mostra cu procese
+				veche = self._intreagaLa(limita)
+			else:
+				for m in self.mostre:
+					if m["t"] <= limita:
+						veche = m
 			if veche is None and self.mostre:
 				veche = self.mostre[0]
 			return textSistem(veche, acum)
@@ -1246,7 +1567,7 @@ class FirOcupat(object):
 		acum = self.ceas()
 		if self.mostre and acum - self.mostre[-1]["t"] < PAS_SISTEM_S:
 			return None
-		m = self.mostra()
+		m = self._mostraLaPas(acum)
 		# mostra cu incarcarea cea mai mica dintre cele de acum 10-30 s (incarcarea pe 1 minut urca incet: 3 procese care
 		# iau tot procesorul o urca cu ~1 in 30 s)
 		veche = None
@@ -1255,6 +1576,7 @@ class FirOcupat(object):
 				veche = x
 		self.mostre.append(m)
 		self.mostre = [x for x in self.mostre if m["t"] - x["t"] <= 3 * FEREASTRA_SISTEM_S]
+		self.memorieProces.pas(m)
 		if veche is None or not veche.get("load") or not m.get("load"):
 			return None
 		if m["load"][0] - veche["load"][0] < SALT_INCARCARE:
@@ -1263,10 +1585,32 @@ class FirOcupat(object):
 			return None
 		self.ultimSalt = acum
 		self.randuriSalt += 1
+		vecheText, nouaText = veche, m
+		if self.mostraUsoara is not None and "procese" not in m:
+			# PRF0112C: o mostra intreaga pe loc pentru procese, fata de mostra intreaga cea mai apropiata de veche
+			nouaText = self.mostra()
+			self.ultimaIntreaga = acum
+			self.mostre[-1] = nouaText
+			vecheText = self._intreagaLa(veche["t"]) or veche
 		rand = "incarcarea a sarit de la %.2f la %.2f in %d s; %s" % (veche["load"][0], m["load"][0],
-			int(round(m["t"] - veche["t"])), textSistem(veche, m))
+			int(round(m["t"] - veche["t"])), textSistem(vecheText, nouaText))
 		self.scrie(rand)
 		return rand
+
+	def _mostraLaPas(self, acum):
+		"""Mostra de la PAS_SISTEM_S: intreaga (cu procesele) o data la PAS_PROCESE_S, altfel usoara (PRF0112C)."""
+		if self.mostraUsoara is None or self.ultimaIntreaga is None or acum - self.ultimaIntreaga >= PAS_PROCESE_S:
+			m = self.mostra()
+			if self.mostraUsoara is not None and "procese" in m:
+				self.ultimaIntreaga = acum
+			return m
+		return self.mostraUsoara()
+
+	def _intreagaLa(self, t):
+		"""Mostra cu procese cea mai noua de la t sau dinainte (altfel cea mai veche cu procese), sau None."""
+		cu = [x for x in self.mostre if "procese" in x]
+		inainte = [x for x in cu if x["t"] <= t]
+		return inainte[-1] if inainte else (cu[0] if cu else None)
 
 	def _scrie(self, rand):
 		if self.randuri >= RANDURI_FIR_MAX:
@@ -1300,6 +1644,8 @@ class FirOcupat(object):
 			if self.inceput != tic:
 				self.inceput, self.priviri, self.anuntat = tic, {}, False
 				self.mijloace, self.altele = {}, {}
+				self.lanturi = {}
+				self.piese = {}
 				self.asteptat = 0.0
 				self.pragVazut = False
 			if intarziere is not None and intarziere > self.asteptat:
@@ -1310,6 +1656,12 @@ class FirOcupat(object):
 				cadru = self.cadru()
 				loc = locDinCadru(cadru)
 				mijloc = mijlocDinCadru(cadru) if loc is not None else None
+				lant = lantDinCadru(cadru)
+				if lant and (lant in self.lanturi or len(self.lanturi) < 16):
+					self.lanturi[lant] = self.lanturi.get(lant, 0) + 1
+				piesa = piesaTemaDinCadru(cadru)
+				if piesa and (piesa in self.piese or len(self.piese) < 16):
+					self.piese[piesa] = self.piese.get(piesa, 0) + 1
 			except Exception:
 				loc, mijloc = None, None
 			self.priviri[loc] = self.priviri.get(loc, 0) + 1
@@ -1338,6 +1690,8 @@ class FirOcupat(object):
 			rand = self._scrie(self._rand(durata))
 		self.inceput, self.priviri, self.anuntat = None, {}, False
 		self.mijloace, self.altele = {}, {}
+		self.lanturi = {}
+		self.piese = {}
 		self.asteptat = 0.0
 		self.pragVazut = False
 		return rand
@@ -1464,7 +1818,8 @@ def iesireInceputa(cale=None, ceas=None, pid=None, cod="implicit", tema=None):
 # cand cer lacatul Python), iar restul iesirii merge ca inainte: functiile atexit (si golirea jurnalului interfetei),
 # golirea stdout, codul iesirii pus de enigma2. Nimic salvat nu se pierde: salvarile s-au facut inainte, in mytest.py si
 # in C++. Paza join-ului executorului acopera si _python_exit din functiile de iesire,
-# care ruleaza inainte de _thread_shutdown. Celelalte blocaje din Py_Finalize raman la paza de 45 s.
+# care ruleaza inainte de _thread_shutdown, si (AVH0112A) copiile vechi ale lui concurrent.futures din pluginuri, al caror
+# _python_exit din atexit cheama join cu un termen urias. Celelalte blocaje din Py_Finalize raman la paza de 45 s.
 ASTEPTARE_FIRE_S = 5.0          # cat mai asteapta iesirea firele non-daemon dupa salvari
 PAZA_IESIRE_S = 45              # IESIRE_CERUTA_S din hds-watchdog.py, socotita de la iesireInceputa
 MARJA_PAZA_S = 5                # asteptarea se termina cu atatea secunde inaintea pazei
@@ -1484,9 +1839,13 @@ def pazaAsteptariiPool():
 		return
 
 	def join(fir, timeout=None):
-		# Numai firul care iese si numai hook-ul executorului. Join-urile salvarilor,
-		# cele cu termen si toate firele de lucru au contractul obisnuit.
-		if timeout is not None or _pazaFire[0] is None or threading.get_ident() != threading.main_thread().ident:
+		# Numai firul care iese si numai hook-ul executorului. Join-urile salvarilor si toate firele de lucru au
+		# contractul obisnuit. AVH0112A (asistenta AS348, pachetele 12023, 12170, 14995: Vu+ Zero 4K si DM920, 0.8.0):
+		# copia veche a lui concurrent.futures din pluginul E2m3u2bouquet (modules/futures/thread.py, _python_exit din
+		# atexit) tinea iesirea peste 45 s cu pana la 50 de fire ocupate cu descarcari; copiile vechi cheama
+		# t.join(sys.maxint), adica un termen urias (pe ARM 32 de biti sys.maxsize = 2^31-1 s). Un termen care trece de
+		# bugetul iesirii se margineste ca join-ul fara termen; unul scurt ramane al apelantului.
+		if _pazaFire[0] is None or threading.get_ident() != threading.main_thread().ident:
 			return vechi(fir, timeout)
 		try:
 			cadru = sys._getframe(1)
@@ -1503,6 +1862,12 @@ def pazaAsteptariiPool():
 		limita = _pazaFire[0][0] + PAZA_IESIRE_S - MARJA_PAZA_S
 		if not alImaginii(fir):
 			limita = min(limita, _pazaPoolLa[0] + ASTEPTARE_FIRE_S)
+		try:
+			scurt = timeout is not None and float(timeout) <= limita - acum
+		except (TypeError, ValueError):
+			scurt = True
+		if scurt:
+			return vechi(fir, timeout)
 		ramase = asteaptaFirele([fir], max(0.0, limita - acum), _opkgOcupat)
 		if ramase:
 			try:
@@ -1936,14 +2301,14 @@ def _salveazaSetarile():
 		from Components.config import configfile
 	except ImportError:
 		return
-	scrie = getattr(configfile, "salveazaSchimbarile", None)
+	scrie = getattr(configfile, "saveInBackground", None)
 	if scrie is not None:
-		scrie()
+		scrie(pastreazaCanal=True)
 
 
 def bataie():
 	if _unic[0] is None:
-		_unic[0] = Bataie()
+		_unic[0] = Bataie(fundal=True)
 	return _unic[0]
 
 
@@ -2214,11 +2579,15 @@ def ultimeleRanduriJurnal(cale=None, randuri=8, maxim=16384):
 
 # ---------------------------------------------------------------- schimbarea setarilor (ecran si web)
 
-def seteaza(interfata=None, asteptare=None, noapte=None):
+def seteaza(interfata=None, asteptare=None, noapte=None, fortat=None):
 	"""Schimba si salveaza setarile (pe disc, ca paznicul sa le vada la urmatoarea verificare). Intoarce (reusit, mesaj).
-	noapte = repornirea de noapte cand memoria decodorului e farmitata (Components/HdsMemorieDriver.py)."""
+	noapte = repornirea de noapte cand memoria decodorului e farmitata (Components/HdsMemorieDriver.py); fortat = repornirea
+	fortata cand oprirea receptorului se agata (hds-oprire-paza, citita din settings la oprire)."""
 	from Components.config import config, configfile
 	initConfig()
+	if fortat is not None:
+		config.hds_paznic.repornire_fortata.value = bool(fortat)
+		config.hds_paznic.repornire_fortata.save()
 	if noapte is not None:
 		from Components import HdsMemorieDriver
 		HdsMemorieDriver.initConfig()

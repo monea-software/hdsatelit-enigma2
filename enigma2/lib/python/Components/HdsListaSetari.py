@@ -50,12 +50,38 @@ MARIMI_SIGLE = (("mica", N_("Mică"), 70), ("tema", N_("După temă"), 100), ("m
 PROCENT_SIGLE = dict((k, p) for k, _t, p in MARIMI_SIGLE)
 # coloana emisiunii: unde incepe, procent din latimea randului dupa numar
 COLOANA_PROCENT = 45
+# LAN0112A (Lanus, sf8008 0.8.0, AS343 01.12.2026): cu 'Program pe coloana separata' = Da si textul marit (+2), emisiunea
+# pornea fix la 45% si ramaneau ~22 de semne din ea, desi numele canalelor erau scurte. Acum coloana sta imediat dupa cel
+# mai lung nume din lista deschisa, masurat cu fontul numelui (deci se muta si cu marimea textului); 45% ramane cel mai
+# departe, ca pana acum: un nume nu se taie mai devreme decat inainte. Se masoara numai cele mai lungi nume (dupa numarul
+# de semne), nu toata lista, pe firul interfetei.
+COLOANA_NUME_MASURATE = 40
+
+
+def coloanaProgram(inceput_nume, maxim, nume, masoara, rezerva):
+	"""x-ul coloanei emisiunii: inceput_nume + cel mai lat nume + rezerva, cel mult maxim (coloana de pana acum).
+	nume: numele randurilor (fara dosare si marcaje); masoara(text) -> latimea in pixeli, sau None cand nu se poate
+	masura (atunci maxim)."""
+	if not nume:
+		return maxim
+	lungi = sorted(set(n for n in nume if n), key=len, reverse=True)[:COLOANA_NUME_MASURATE]
+	latime = 0
+	for n in lungi:
+		w = masoara(n)
+		if w is None:
+			return maxim
+		latime = max(latime, w)
+	return max(inceput_nume + 1, min(maxim, inceput_nume + latime + rezerva))
 
 c = config.usage
 if not hasattr(c, "hds_lista_nume_centrat"):
 	c.hds_lista_nume_centrat = ConfigYesNo(default=False)
 if not hasattr(c, "hds_lista_actiuni_directe"):
 	c.hds_lista_actiuni_directe = ConfigYesNo(default=False)
+if not hasattr(c, "hds_lista_rand_tehnic"):
+	c.hds_lista_rand_tehnic = ConfigYesNo(default=True)
+if not hasattr(c, "hds_lista_panou_stanga"):
+	c.hds_lista_panou_stanga = ConfigYesNo(default=False)
 if not hasattr(c, "hds_lista_descriere_extinsa"):
 	c.hds_lista_descriere_extinsa = ConfigYesNo(default=False)
 if not hasattr(c, "hds_lista_numere"):
@@ -449,6 +475,27 @@ def _nume_din_fisier(fisier, cheie):
 			gasit = True
 			nume = nume_din_referinta(ref)
 	return (nume.strip() if gasit else ""), sub
+
+
+def cere_nume_din_buchete(ref_text, dupa):
+	"""Numai fisiere locale pe lucrator; numele si rezultatul se livreaza pe UI."""
+	cheie = _cheie_text(fara_nume(ref_text))
+	def cauta():
+		de_vazut = list(RADACINI_BUCHETE)
+		vazute = set()
+		while de_vazut and len(vazute) < BUCHETE_MAX:
+			text = de_vazut.pop(0)
+			m = _FISIER_BUCHET.search(text)
+			if m is None or m.group(1) in vazute:
+				continue
+			vazute.add(m.group(1))
+			nume, sub = _nume_din_fisier(m.group(1), cheie)
+			if nume:
+				return nume
+			de_vazut.extend(sub)
+		return ''
+	from Components.HdsPazaModel import LucrareFundal
+	return LucrareFundal(cauta, lambda rezultat, eroare: dupa(rezultat or ''))
 
 
 def nume_din_buchete(ref_text, acum=None):

@@ -110,11 +110,39 @@ def pornesteParteaDoua(session):
 	if _pornire is not None:
 		return
 	ceas = eTimer()
+	cerere = {"ocupat": False, "gata": False, "terminat": False}
 	def verifica():
+		if cerere["terminat"]:
+			return
 		if getattr(getattr(session, "current_dialog", None), "__class__", type(None)).__name__ != "InfoBar":
 			ceas.start(5000, True)
 			return
-		d = P.oferta()
+		if not cerere["ocupat"]:
+			import _thread
+			cerere["ocupat"] = True
+			def citeste():
+				try:
+					cerere["date"] = P.oferta()
+				except Exception as e:
+					print("[HdsParteaDoua] oferta de spatiu: %s" % type(e).__name__)
+					cerere["date"] = None
+				finally:
+					cerere["gata"] = True
+			try:
+				_thread.start_new_thread(citeste, ())
+			except Exception:
+				cerere["ocupat"] = False
+				ceas.start(5000, True)
+				return
+		if not cerere["gata"]:
+			ceas.start(100, True)
+			return
+		d = cerere["date"]
+		if d is None:
+			cerere.update(ocupat=False, gata=False)
+			ceas.start(5000, True)
+			return
+		cerere["terminat"] = True
 		if d.get("descris") and d.get("legat") and not d.get("montat"):
 			session.open(MessageBox, _(P.MESAJ_LIPSA), type=MessageBox.TYPE_INFO)
 			return

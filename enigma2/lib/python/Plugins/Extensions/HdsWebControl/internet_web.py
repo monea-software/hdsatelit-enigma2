@@ -188,6 +188,7 @@ def _canaleDvbi(DD):
 		rez.append({"id": c.get("id"), "nr": c.get("nr"), "lcn": c.get("lcn"), "nume": c.get("nume", ""),
 			"tip": c.get("tip", "tv"), "url": c.get("url", ""), "sat": bool(c.get("sat")), "stare": st, "cod": cod,
 			"ora": ora, "ascuns": bool(c.get("ascuns")),
+			"logo": c.get("logo", ""), "picon": "/picon/" + "_".join(c.get("ref", "").split(":")[:10]) + ".png",
 			"eticheta": _t(DD.T_ACCES_REFUZAT) if DD.accesRefuzat(c.get("url", ""), cod) else ((_t(DD.T_DOAR_IN) % tara) if tara else "")})
 	return rez, n
 
@@ -212,6 +213,7 @@ def stareDvbi(D=None, cale=None, DD=None, registru=None):
 	DD = _dateDvbi(DD)
 	stare = DD.stare() if DD is not None else {}
 	reg = registru if registru is not None else _registruDvbi()
+	rez["text_stare"] = D.textStare(cfg, reg)
 	canale, n = _canaleDvbi(DD)
 	culoare, text, detalii = D.rezumatEcran(cfg, reg, stare, D.stareReincarcare())
 	p = _pluginDvbi()
@@ -221,7 +223,7 @@ def stareDvbi(D=None, cale=None, DD=None, registru=None):
 		incercare = {}
 	rez.update({
 		"tara": cfg.get("tara", ""), "tara_nume": D.numeTara(cfg.get("tara", "")),
-		"tari": [{"cod": c, "nume": nume, "liste": k, "reale": r} for c, nume, k, r in D.tariOrdonate(reg)],
+		"tari": [{"cod": c, "nume": nume, "liste": k, "reale": r} for c, nume, k, r in D.tariOrdonate(reg, cfg)],
 		"registre": {"in_curs": bool(D.stareRegistre().get("in_curs")), "ora": int(reg.get("ora", 0) or 0),
 			"mesaj": "" if reg.get("liste") else D.textFaraRegistre(reg)},
 		"regiune": cfg.get("regiune", ""),
@@ -229,6 +231,10 @@ def stareDvbi(D=None, cale=None, DD=None, registru=None):
 		"liste_tarii": [dict(l, canale=D.canaleLista(stare, l["adresa"]), nu_raspunde=nu(l["adresa"]) if l.get("aleasa")
 			else "") for l in D.listeleTarii(cfg, reg)],
 		"rezerva": D.rezervaPornita(cfg),
+		"rtl_italia": D.rtlItaliaPornit(cfg),
+		"mediaset_locale": D.mediasetLocalePornit(cfg),
+
+		"liste_publice": D.publicePornit(cfg),
 		"toate_tarile": D.toateTarilePornit(cfg) if hasattr(D, "toateTarilePornit") else None,
 		# DVI2: si listele de proba ale registrelor, din toate tarile (ca randul de pe televizor)
 		"liste_proba": D.probaPornit(cfg) if hasattr(D, "probaPornit") else None,
@@ -269,7 +275,7 @@ def dvbiPanou(ref, DD=None):
 def _registruDvbi():
 	try:
 		from Components import HdsDvbIRegistru
-		return HdsDvbIRegistru.incarca()
+		return HdsDvbIRegistru.cuListeLocale(HdsDvbIRegistru.incarca())
 	except Exception:
 		return {"ora": 0, "registre": [], "liste": []}
 
@@ -301,7 +307,7 @@ def seteazaDvbi(arg, D=None, cale=None):
 		mesaj = _t("Adresa a fost adăugată.")
 	elif "tara" in arg and hasattr(D, "seteazaTara"):
 		tara = arg["tara"].strip().upper()
-		if tara and tara not in [c for c, _n, _a, _b in D.tariOrdonate()]:
+		if tara and tara not in [c for c, _n, _a, _b in D.tariOrdonate(None, cfg)]:
 			return _cuMesaj(stareDvbi(D, cale), False, _t("Țara aleasă nu are liste DVB-I în registre."))
 		D.seteazaTara(cfg, tara)
 		mesaj = _t("Salvat. Listele țării se descarcă acum.") if tara else _t("Salvat.")
@@ -329,6 +335,31 @@ def seteazaDvbi(arg, D=None, cale=None):
 			return _cuMesaj(stareDvbi(D, cale), False, _t("Se alege cu toate_tarile=0 sau 1."))
 		if v != D.toateTarilePornit(cfg):
 			D.comutaToateTarile(cfg)
+		mesaj = _t("Salvat. Listele se descarcă din nou.")
+		reincarca = True
+	elif "mediaset_locale" in arg:
+		v = _bool(arg['mediaset_locale'])
+		if v is None:
+			return _cuMesaj(stareDvbi(D, cale), False, _t('Nu s-a trimis nicio setare.'))
+		if v != D.mediasetLocalePornit(cfg):
+			D.comutaMediasetLocale(cfg)
+		mesaj = _t('Salvat. Listele se descarcă din nou.')
+		# REP0112A (G5): ca pe receptor (Screens/HdsDvbI.py), listele se reincarca; unirea 9a38216d1 il mutase la liste_publice
+		reincarca = True
+	elif "liste_publice" in arg:
+		v = _bool(arg["liste_publice"])
+		if v is None:
+			return _cuMesaj(stareDvbi(D, cale), False, _t("Nu s-a trimis nicio setare."))
+		if v != D.publicePornit(cfg):
+			D.comutaPublice(cfg)
+		mesaj = _t("Salvat. Listele se descarcă din nou.")
+		reincarca = True
+	elif "rtl_italia" in arg:
+		v = _bool(arg["rtl_italia"])
+		if v is None:
+			return _cuMesaj(stareDvbi(D, cale), False, _t("Nu s-a trimis nicio setare."))
+		if v != D.rtlItaliaPornit(cfg):
+			D.comutaRtlItalia(cfg)
 		mesaj = _t("Salvat. Listele se descarcă din nou.")
 		reincarca = True
 	elif "liste_proba" in arg and hasattr(D, "comutaProba"):
@@ -504,6 +535,14 @@ def _iptv(I=None):
 	return HdsIptvSurse, HdsIptvClient, HdsIptvLucru
 
 
+def _idVod(p):
+	try:
+		from Components.HdsVod import idSursaVod
+		return idSursaVod(p)
+	except Exception:
+		return p.get("id") or ""
+
+
 def _textCanale(n):
 	try:
 		from Components.HdsIndexCanale import text_numar
@@ -653,6 +692,8 @@ def stareIptv(I=None):
 		p["expira_text"] = _textExpirare(p.get("expira"))
 		# 0.7.7 (FLM2): cate filme are un playlist in fisierul lor (randul Filme din pagina sursei, butonul Deschide)
 		p["filme_sursa"] = S.numarFilme(p) if p["fel"] == "m3u" else 0
+		# VOD0112A: filmele si serialele unui portal Stalker stau in /api/vod sub alt id (HdsVod.idSursaVod), canalele sub id-ul lui
+		p["vod_id"] = _idVod(p)
 		p["epg_text"] = _t(N_("Se încarcă ghidul TV...")) if p.get("epg_stare") == "lucreaza" else _t(p.get("epg_mesaj") or "")
 		if p.get("epg_evenimente") and p.get("epg_stare") != "lucreaza":
 			p["epg_text"] += " " + _t(N_("%d programe.")) % p["epg_evenimente"]
@@ -671,7 +712,9 @@ def rezultatIptv(arg, I=None):
 	sid = arg.get("id", "")
 	mesaj = L.ultimulMesaj(sid)
 	s = S.sursa(sid)
-	return {"result": not mesaj and s is not None, "lucreaza": L.inLucru(sid), "message": _t(mesaj) if mesaj else "",
+	# VOD0112A: cu motivul caderii pe randul urmator, cand il stim (ca pe televizor)
+	text = (L.textPentruOm(sid, mesaj, _t) if hasattr(L, "textPentruOm") else _t(mesaj)) if mesaj else ""
+	return {"result": not mesaj and s is not None, "lucreaza": L.inLucru(sid), "message": text,
 		"sursa": S.publica(s) if s else None}
 
 
@@ -977,7 +1020,9 @@ def pornesteCanalSursaIptv(arg, I=None, nav=None):
 		if nav is None:
 			import NavigationInstance
 			nav = NavigationInstance.instance
-		r = eServiceReference(S.refCanal(sid, gasit[0], gasit[2]))
+		# VOD0112A: acelasi player ca in buchete (ales la sursa; 5002 la un portal Stalker, cand ServiceApp e incarcat)
+		player = S.playerBuchet(S.sursa(sid) or {}) if hasattr(S, "playerBuchet") else "4097"
+		r = eServiceReference(S.refCanal(sid, gasit[0], gasit[2], player=player))
 		r.setName(gasit[1])
 		nav.playService(r)
 	except Exception as e:
@@ -1321,7 +1366,7 @@ def rute(baza, resource, D=None, S=None, I=None, P=None, config=None, configfile
 
 	def dvbi_seteaza(request):
 		return seteazaDvbi(_argumente(request, ("activ", "predefinita", "bifata", "adauga_url", "tara", "regiune", "lista",
-			"rezerva", "toate_tarile", "liste_proba", "in_lista"), 1024), D, cale_dvbi)
+			"rezerva", "toate_tarile", "liste_proba", "in_lista", "rtl_italia", "mediaset_locale", "liste_publice"), 1024), D, cale_dvbi)
 
 	def dvbi_incearca(request):
 		return incearcaDvbi(D, cale_dvbi)
@@ -1598,7 +1643,11 @@ def pagina_mabr(stil, config_pagina):
 
 
 def pagina_iptv(stil, config_pagina):
-	return _sablon(_traducePagina(PAGINA_IPTV), stil, config_pagina, "hds_iptv_setup").replace("__MAX_FISIER__", str(MAX_FISIER))
+	from Components.HdsIptvClasic import activ
+	text = PAGINA_IPTV
+	if activ():
+		text = text.replace("<h1>IPTV</h1>", '<h1>IPTV</h1><p><a href="/iptv-list">Deschide lista IPTV</a></p>')
+	return _sablon(_traducePagina(text), stil, config_pagina, "hds_iptv_setup").replace("__MAX_FISIER__", str(MAX_FISIER))
 
 
 def pagina_iptv_4k(stil, config_pagina):
@@ -1774,6 +1823,15 @@ PAGINA_DVBI = "<!DOCTYPE html>" + _CAP + "DVB-I: Configurare" + _STIL + """<h1>C
     <section class="card" id="cardListe">
       <h2>Listele țării</h2>
       <div id="listeTarii"></div>
+      <div id="mediasetLocale" class="ascuns"><label for="mediaset_locale">Include Mediaset din listele mele</label>
+        <select id="mediaset_locale"><option value="0">Nu</option><option value="1">Da</option></select>
+        <p class="nota">Folosește canalele Mediaset publice deja existente în listele receptorului. Este o completare locală, separată de lista națională DVB-I.</p></div>
+
+      <label for="liste_publice">Include listele publice suplimentare DVB-I</label>
+      <select id="liste_publice"><option value="0">Nu</option><option value="1">Da</option></select>
+      <div id="rtlItalia" class="ascuns"><label for="rtl_italia">Include și canalele RTL Italia</label>
+        <select id="rtl_italia"><option value="0">Nu</option><option value="1">Da</option></select>
+        <p class="nota">Cele nouă canale RTL din surse oficiale sunt o completare, separată de lista națională DVB-I. Canalele deja prezente în Italia Internet apar o singură dată.</p></div>
       <p class="nota">Toate listele țării sunt bifate singure, și cele de probă cât timp sunt pornite listele de probă; bifele rămân și când schimbi țara.</p>
     </section>
     <section class="card" id="cardReincarcare">
@@ -1878,6 +1936,9 @@ function arataCanale(d){
     var r = document.createElement("div"); r.className = "dvbi-canal";
     var nr = document.createElement("span"); nr.className = "dvbi-nr"; nr.textContent = String(x.lcn || x.nr || ""); r.appendChild(nr);
     var nm = document.createElement("span"); nm.className = "dvbi-nume"; nm.textContent = x.nume + (x.tip === "radio" ? " (radio)" : ""); r.appendChild(nm);
+    var im = document.createElement("img"); im.loading = "lazy"; im.alt = ""; im.width = 60; im.height = 36; im.style.objectFit = "contain";
+    im.referrerPolicy = "no-referrer"; im.src = x.logo || adresa(x.picon);
+    im.onerror = function(){ if(x.logo){ x.logo = ""; im.src = adresa(x.picon); } else { im.hidden = true; } }; nm.prepend(im);
     var sat = document.createElement("span"); sat.className = "dvbi-sat";
     if(x.sat){ sat.appendChild(insigna("și pe satelit", "albastru")); }
     r.appendChild(sat);
@@ -1908,6 +1969,11 @@ function arata(d){
   if(document.activeElement !== $("toate_tarile")){ $("toate_tarile").value = d.toate_tarile === false ? "0" : "1"; }
   if(document.activeElement !== $("liste_proba")){ $("liste_proba").value = d.liste_proba === false ? "0" : "1"; }
   if(document.activeElement !== $("in_lista")){ $("in_lista").value = d.in_lista === false ? "0" : "1"; }
+  $("rtlItalia").classList.toggle("ascuns", d.tara !== "ITA");
+  $("mediasetLocale").classList.toggle("ascuns", d.tara !== "ITA");
+  if(document.activeElement !== $("mediaset_locale")){ $("mediaset_locale").value = d.mediaset_locale ? "1" : "0"; }
+  if(document.activeElement !== $("rtl_italia")){ $("rtl_italia").value = d.rtl_italia ? "1" : "0"; }
+  if(document.activeElement !== $("liste_publice")){ $("liste_publice").value = d.liste_publice ? "1" : "0"; }
   var ua = $("listeAlteTari"); ua.textContent = "";
   (d.liste_alte_tari || []).forEach(function(l){ var li = document.createElement("li"); li.textContent = (l.tara_nume ? l.tara_nume + ": " : "") + (l.lista || l.adresa) + (l.canale !== null && l.canale !== undefined ? " · " + l.canale : "") + (l.nu_raspunde ? " · " + l.nu_raspunde : ""); if(l.nu_raspunde){ li.className = "dvbi-nu"; } ua.appendChild(li); });
   var r = d.reincarcare || {};
@@ -1950,7 +2016,7 @@ function citeste(){
   }).catch(faraRaspuns);
 }
 function reincarca(){ trimite("/api/dvb-i-reload", new URLSearchParams()); }
-["activ", "rezerva", "toate_tarile", "liste_proba", "in_lista", "tara", "regiune"].forEach(function(id){
+["activ", "rezerva", "toate_tarile", "liste_proba", "rtl_italia", "mediaset_locale", "liste_publice", "in_lista", "tara", "regiune"].forEach(function(id){
   $(id).addEventListener("change", function(){ var q = new URLSearchParams(); q.set(id, $(id).value); trimite("/api/dvb-i-set", q); });
 });
 $("reincarca").addEventListener("click", reincarca);
@@ -2098,6 +2164,7 @@ PAGINA_IPTV = "<!DOCTYPE html>" + _CAP + "IPTV" + _STIL + """<h1>IPTV</h1>
 <div id="continut" class="ascuns">
   <section class="card">
     <h2>Listele și conturile tale</h2>
+    <p><a href="/tv-apps">Legal Online TV Channels</a>: <span>Canale gratuite din Aplicații, verificate la două zile.</span></p>
     <div id="surse"></div>
     <p class="nota">Canalele apar singure în lista de canale, la Sateliți, pe rândul IPTV. Le poți pune în Favorite și în orice buchet, ca pe celelalte.</p>
     <div class="butoane"><button type="button" id="actualizeaza">Actualizează toate</button></div>
@@ -2109,7 +2176,7 @@ PAGINA_IPTV = "<!DOCTYPE html>" + _CAP + "IPTV" + _STIL + """<h1>IPTV</h1>
     <p class="nota">Pentru alt canal: pornește-l pe televizor, apoi apasă Reîncarcă. Pe televizor: MENU pe canal în lista de canale, apoi Emisiunile trecute.</p>
     <div class="butoane"><button type="button" id="arhivaReincarca">Reîncarcă</button></div>
   </section>
-  <section class="card">
+  <section class="card" id="adaugaCont">
     <h2>Adaugă ce ți-a dat furnizorul</h2>
     <div class="rand"><label for="fel">Ce ai primit</label>
       <select id="fel"><option value="m3u">Playlist: o adresă sau un fișier de pe stick</option><option value="xtream">Cont: server, utilizator și parolă</option><option value="stalker">Portal: adresa portalului și adresa MAC</option><option value="demo">Listă demo: canale gratuite care permit asta</option></select></div>
@@ -2141,6 +2208,7 @@ PAGINA_IPTV = "<!DOCTYPE html>" + _CAP + "IPTV" + _STIL + """<h1>IPTV</h1>
     <div class="rand camp" data-fel="stalker"><label for="stb_type">Tip decodor (opțional)</label><input type="text" id="stb_type" maxlength="2048" autocomplete="off"></div>
     <p class="nota">Agent utilizator și Referer: goale folosesc valorile implicite.</p>
     <div class="butoane"><button type="button" class="principal" id="adauga">Adaugă</button></div>
+    <p class="mesaj" id="salvareStare" role="status" aria-live="polite" aria-atomic="true"></p>
     <p class="nota">Parola se vede și după salvare. Dacă adaugi din nou același cont cu altă parolă, canalele din Favorite rămân.</p>
   </section>
   <section class="card">
@@ -2224,6 +2292,12 @@ PAGINA_IPTV = "<!DOCTYPE html>" + _CAP + "IPTV" + _STIL + """<h1>IPTV</h1>
   <p class="nota">Aceleași liste sunt pe televizor, în __DRUM_MENIU__.</p>
 </div>
 """ + _COADA + """var ASTEPT = null;
+var mesajGeneral = mesaj;
+mesaj = function(text, eroare){
+  mesajGeneral(text, eroare);
+  var local = $("salvareStare");
+  if(local){ local.textContent = text || ""; local.classList.toggle("eroare", !!eroare); }
+};
 function el(eticheta, clasa, text){ var e = document.createElement(eticheta); if(clasa){ e.className = clasa; } if(text){ e.textContent = text; } return e; }
 function textSursa(x){
   var parti = [x.fel_text];
@@ -2344,7 +2418,7 @@ function urmareste(){
       if(ASTEPT && r && !r.lucreaza){
         ASTEPT = null;
         if(r.result){ mesaj("Gata. Canalele sunt în lista de canale, la Sateliți, pe rândul IPTV."); MAC_NOU_REV++; $("macVechi").textContent = ""; ["epg_personal", "adresa", "server", "utilizator", "parola", "portal", "mac", "nume", "user_agent", "referer", "x_user_agent", "stb_type"].forEach(function(c){ $(c).value = ""; }); $("mac").value = d.mac_receptor || ""; $("playerNou").value = "4097"; }
-        else { mesaj(r.message, true); }
+        else { mesaj(r.message || "Sursa nu a putut fi salvată. Verifică adresa și datele contului.", true); }
       }
       dupa(d);
     }).catch(nimicNuRaspunde);
@@ -2742,7 +2816,7 @@ $("anteteSalveaza").addEventListener("click", function(){
 var CT = null, CT_TURA = 0;
 function deschideCont(x){
   if(x.neconectata){ var q = new URLSearchParams(); q.set("id", x.id); trimite("/api/iptv-update", q); }
-  CT = {id:x.id, nume:x.nume, fel:x.fel, filme:x.filme_sursa || 0, canale:x.canale_text || "", drum:[], pagina:null};
+  CT = {id:x.id, vod:x.vod_id || x.id, nume:x.nume, fel:x.fel, filme:x.filme_sursa || 0, canale:x.canale_text || "", drum:[], pagina:null};
   $("contText").value = ""; $("cardCont").classList.remove("ascuns");
   $("cardCont").scrollIntoView({block:"start",behavior:"smooth"});
   nivelCont("", arataSectiuni, "");
@@ -2771,11 +2845,11 @@ function cerereCanale(q, gata){
   })(0);
 }
 function cerereVod(q, gata){
-  var tura = incarcareCont(); q.set("id", CT.id);
+  var tura = incarcareCont(); q.set("id", CT.vod);
   (function una(cale){
     cerere(cale).then(function(d){
       if(!CT || tura !== CT_TURA){ return; }
-      if(d.lucreaza){ setTimeout(function(){ una("/api/vod?id=" + encodeURIComponent(CT.id) + "&cerere=" + encodeURIComponent(d.cerere)); }, 500); return; }
+      if(d.lucreaza){ setTimeout(function(){ una("/api/vod?id=" + encodeURIComponent(CT.vod) + "&cerere=" + encodeURIComponent(d.cerere)); }, 500); return; }
       if(!d.result){ $("contNota").textContent = d.message || ""; return; }
       gata(d);
     }).catch(function(){ faraRaspunsCont(tura); });
@@ -2784,10 +2858,10 @@ function cerereVod(q, gata){
 function arataSectiuni(){
   ++CT_TURA; CT.pagina = null;
   var r = [rand("Canale TV" + (CT.canale ? " · " + CT.canale : ""), "Deschide", function(){ nivelCont("Canale TV", grupeCont, ""); })];
-  if(CT.fel === "xtream" || (CT.fel === "m3u" && CT.filme)){
+  if(CT.fel === "xtream" || CT.fel === "stalker" || (CT.fel === "m3u" && CT.filme)){
     r.push(rand("Filme" + (CT.fel === "m3u" ? " · " + CT.filme : ""), "Deschide", function(){ nivelCont("Filme", function(){ categoriiCont("filme"); }, "filme"); }));
   }
-  if(CT.fel === "xtream"){ r.push(rand("Seriale", "Deschide", function(){ nivelCont("Seriale", function(){ categoriiCont("seriale"); }, "seriale"); })); }
+  if(CT.fel === "xtream" || CT.fel === "stalker"){ r.push(rand("Seriale", "Deschide", function(){ nivelCont("Seriale", function(){ categoriiCont("seriale"); }, "seriale"); })); }
   listaCont(r);
 }
 function grupeCont(){
@@ -2842,7 +2916,7 @@ function sezoaneCont(t){
   });
 }
 function redaCont(t, extra){
-  var q = new URLSearchParams(); q.set("id", CT.id); q.set("cheie", t.cheie); q.set("de_la", "1"); q.set("nume", t.nume || ""); q.set("poza", t.poza || "");
+  var q = new URLSearchParams(); q.set("id", CT.vod); q.set("cheie", t.cheie); q.set("de_la", "1"); q.set("nume", t.nume || ""); q.set("poza", t.poza || "");
   Object.keys(extra).forEach(function(k){ q.set(k, extra[k]); });
   cerere("/api/vod-play", "POST", q).then(function(r){ mesaj(r.message, !r.result); }).catch(nimicNuRaspunde);
 }
@@ -3053,6 +3127,8 @@ citeste();""" + _SFARSIT
 # nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
 TEXTE_PAGINA = {
 	"html": (
+		# UNI runda 4 (REV0112D D2): linkul pus de pagina_iptv spre lista IPTV clasica
+		N_("Deschide lista IPTV"),
 		# 0.8.0 DVI2: listele de proba din toate tarile, pornite din fabrica
 		N_("Și listele de probă"),
 		N_("Listele de probă ale registrelor, din toate țările, intră și ele: canalele lor pot să nu meargă."),
@@ -3075,6 +3151,12 @@ TEXTE_PAGINA = {
 		N_("Setările se aplică acestei surse. Piconurile existente se păstrează."),
 		N_("Playerul ales trebuie să fie instalat pe receptor."),
 		N_("Salvează"),
+		N_("Include și canalele RTL Italia"),
+		N_('Include Mediaset din listele mele'),
+		N_('Folosește canalele Mediaset publice deja existente în listele receptorului. Este o completare locală, separată de lista națională DVB-I.'),
+
+		N_("Include listele publice suplimentare DVB-I"),
+		N_("Cele nouă canale RTL din surse oficiale sunt o completare, separată de lista națională DVB-I. Canalele deja prezente în Italia Internet apar o singură dată."),
 		N_("DVB-I: Configurare"),
 		N_("Canale de pe internet (DVB-I)"),
 		N_("Se citesc setările..."),
@@ -3142,6 +3224,7 @@ TEXTE_PAGINA = {
 			"receptorului nu le folosește încă. Aceleași setări sunt pe televizor, în __DRUM_MENIU__."),
 		N_("http://"),
 		N_("Listele și conturile tale"),
+		N_("Canale gratuite din Aplicații, verificate la două zile."),
 		N_("OK: canalele, filmele și serialele. MENU: date de acces și grupele."),   # 0.7.7 (FLM2)
 		N_("Emisiunile trecute"),
 		N_("Pentru alt canal: pornește-l pe televizor, apoi apasă Reîncarcă. Pe televizor: MENU pe canal în lista de canale, apoi Emisiunile trecute."),

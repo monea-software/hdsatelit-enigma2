@@ -92,6 +92,9 @@ def eFluxDinAfara(cale):
 	Bouquet Maker). Nu: caile releului nostru (eCanalViu), adresele de pe receptor (127.0.0.1, localhost: Radio online si
 	releele locale au reconectarea lor), fisierele (extensia unui film sau a unei melodii, /movie/ si /series/ din Xtream)."""
 	cale = (cale or "").replace("%3a", ":").replace("%3A", ":").strip()
+	if cale.lower().startswith("streamlink://"):
+		from Components import HdsReleuVideo
+		cale = HdsReleuVideo.adresaStreamlink(cale) or ""
 	if "://" not in cale:
 		return False
 	schema, rest = cale.split("://", 1)
@@ -114,6 +117,19 @@ def eFluxDinAfara(cale):
 	if _EXT_FISIER.search(drum) or _VOD_XTREAM.search(drum):
 		return False
 	return True
+
+
+def referintaUrmarita(nav, ref):
+	"""Manifestul temporar apartine paginii originale; reluarea reface rezolvarea."""
+	try:
+		pereche = getattr(nav, "_hdsChannelZapRedirectionat", None)
+		if ref is not None and pereche and ref.toString() == pereche[1].toString():
+			from Components import HdsReleuVideo
+			if HdsReleuVideo.adresaStreamlink(pereche[0].getPath()):
+				return pereche[0]
+	except (AttributeError, TypeError, ValueError):
+		pass
+	return ref
 
 
 def felCanal(ref):
@@ -234,9 +250,11 @@ class Decizie(object):
 		programat). Pentru mesajele de pe ecran, oricare ar fi ordinea ascultatorilor."""
 		return self.pornireInCurs() or self._pasPornire(ref_acum, activ, standby, film, trec) is not None
 
-	def laEsec(self, ref_acum, activ=True, standby=False, film=False, trec=True):
+	def laEsec(self, ref_acum, activ=True, standby=False, film=False, trec=True, refuz=False):
 		"""Playerul a spus EOF sau o eroare. -> secundele de asteptare pana la pornirea din nou, sau None (nimic de facut).
 		trec: caderea e trecatoare (trecator()); conteaza numai cat canalul n-a dat inca imagine."""
+		if refuz:
+			return None
 		if not self.a_mers:
 			pas = self._pasPornire(ref_acum, activ, standby, film, trec)
 			if pas is not None:
@@ -266,12 +284,16 @@ class Decizie(object):
 	def pas(self, pozitie, octeti, pauza=False):
 		"""La VERIFICA_MS cat canalul are imagine. -> True cand imaginea sta pe loc de OPRIT_S (fara pauza ceruta de om).
 		Se uita la pozitia imaginii; cand playerul n-o spune, la octetii primiti de releu."""
-		if self.ref is None or not self.pornit or self.asteapta:
+		if self.ref is None or self.asteapta:
 			return False
 		acum = self.ceas()
 		if pauza:
 			self.ultima_miscare = acum
 			return False
+		if not self.pornit:
+			# O reluare poate ramane fara PLAYING si fara EOF. Bugetul si pasii
+			# deja folositi raman aceiasi, chiar daca playerul nu mai da evenimente.
+			return self.a_mers and acum - self.ultima_miscare >= OPRIT_S
 		if pozitie is not None:
 			if pozitie != self.pozitie:
 				self.pozitie = pozitie
@@ -389,6 +411,7 @@ class Legatura(object):
 
 	def _ref(self):
 		ref = self.session.nav.getCurrentlyPlayingServiceReference()
+		ref = referintaUrmarita(self.session.nav, ref)
 		return ref if ref is not None and ref.valid() else None
 
 	def _refText(self):
@@ -435,6 +458,8 @@ class Legatura(object):
 		self.cheie = fel[1]
 		self.serviceapp = redaServiceApp(getattr(ref, "type", 0))
 		self.decizie.laStart(ref.toString(), True)
+		if self.decizie.a_mers:
+			self._veghe(True)
 
 	def laInfo(self):
 		"""evUpdatedInfo. ServiceApp nu trimite evUser+17 si nici evVideoSizeChanged la orice flux: evUpdatedInfo vine la ~1 s dupa
@@ -472,15 +497,32 @@ class Legatura(object):
 			service = self.session.nav.getCurrentService()
 			info = service and service.info()
 			motiv = info.getInfoString(iServiceInformation.sUser + 15) if info else ""
+			from Components import HdsDvbIDate
+			if HdsDvbIDate.codHttpRefuz(info):
+				return "acces"
 			return (motiv or "").split("|", 1)[0]
 		except Exception:
 			return ""
+
+	def _refuzHttp(self):
+		"""Refuzul explicit al accesului ramane refuz si dupa ce canalul a mers."""
+		try:
+			from enigma import iServiceInformation
+			service = self.session.nav.getCurrentService()
+			info = service and service.info()
+			motiv = info.getInfoString(iServiceInformation.sUser + 15) if info else ""
+			return bool(re.search(r"\|stream-error http-(401|403|451)$", motiv or ""))
+		except Exception:
+			return False
 
 	def _trecator(self, cod, fel=None):
 		"""trecator() pentru pornirea de acum, plus: numai pe bara canalelor, iar la sursele noastre releul n-a spus deja motivul
 		(refuzul serverului, conexiunile ocupate, contul: are fereastra lui, HdsIptvLucru.eroareRedare, si o pornire din nou ar
 		cere iar contului care tocmai a refuzat)."""
-		if not self.pe_canal or not trecator(cod, self._felRefuz() if fel is None else fel):
+		masurat = self._felRefuz()
+		if not self.pe_canal or masurat == "acces" or not trecator(cod, masurat if fel is None else fel):
+			return False
+		if self._refuzHttp():
 			return False
 		try:
 			from Components import HdsDvbIDate as D
@@ -557,7 +599,7 @@ class Legatura(object):
 	def _caderea(self, de_ce, trec=True):
 		d = self.decizie
 		a_mers = d.a_mers
-		pas = d.laEsec(self._refText(), _activ(), _standby(), self._film(), trec)
+		pas = d.laEsec(self._refText(), _activ(), _standby(), self._film(), trec, self._refuzHttp())
 		if pas is None:
 			if d.ref is not None and a_mers and not d.asteapta:
 				print("[HdsIptvReconectare] %s: nu se mai porneste din nou (incercari %d)" % (de_ce, d.incercari))
@@ -591,6 +633,12 @@ class Legatura(object):
 	def _pas(self):
 		if self.inchisa or self.decizie.ref is None or not _activ():
 			self._veghe(False)
+			return
+		if not self.decizie.pornit:
+			if self.decizie.pas(None, 0):
+				self._caderea("reluarea n-a pornit in %d s" % OPRIT_S, self._trecator(None))
+				if not self.decizie.asteapta:
+					self._veghe(False)
 			return
 		pozitie, pauza = None, False
 		try:

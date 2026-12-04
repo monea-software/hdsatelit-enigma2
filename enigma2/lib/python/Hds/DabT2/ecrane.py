@@ -458,13 +458,22 @@ class EcranPrincipal(Screen):
 
     @_pazit
     def buchete(self):
-        r = self.ctrl.reface_buchete()
-        if r.get('eroare'):
-            self['stare'].setText(_('Buchetul nu s-a putut scrie. Detalii in jurnal.'))
-        else:
-            self['stare'].setText((_('Buchet refacut. Intrari: %d, fluxuri: %d.') if r['schimbat'] else
-                                   _('Buchetul era la zi. Intrari: %d, fluxuri: %d.'))
-                                  % (r['intrari'], r['feeduri']))
+        if getattr(self, '_refacereBuchet', False):
+            return
+        self._refacereBuchet = True
+        self['stare'].setText(_('Se reface buchetul...'))
+        def gata(ok, r):
+            self._refacereBuchet = False
+            if getattr(self, 'instance', None) is None:
+                return
+            if not ok or not r or r.get('eroare'):
+                self['stare'].setText(_('Buchetul nu s-a putut scrie. Detalii in jurnal.'))
+            else:
+                self['stare'].setText((_('Buchet refacut. Intrari: %d, fluxuri: %d.') if r['schimbat'] else
+                                       _('Buchetul era la zi. Intrari: %d, fluxuri: %d.'))
+                                      % (r['intrari'], r['feeduri']))
+        if self.ctrl.reface_in_fundal(gata) is False:
+            gata(False, None)
 
     @_pazit
     def captura(self):
@@ -489,7 +498,7 @@ class EcranPrincipal(Screen):
             inainte = self.ctrl._lista_semn
             self.ctrl.lista()
             if self.ctrl._lista_semn != inainte:
-                self.ctrl.reface_buchete()
+                self.ctrl.reface_in_fundal()
             self.umple()
         except Exception:
             jurnal.eroare('ecran', 'lista dupa setari')

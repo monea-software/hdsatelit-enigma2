@@ -389,6 +389,16 @@ _HU_IMPORT_PORNIT = False
 _HU_TIMER = None
 
 
+def _completeazaSurse():
+	try:
+		from Components import HdsGhidCompletari
+		import sys
+		return HdsGhidCompletari.completeaza(sys.modules[__name__])
+	except Exception as e:
+		print("[HdsGhidInternet] completarea surselor: %s" % type(e).__name__)
+		return False
+
+
 def pornesteImportAles(session):
 	"""O sursa maghiara deja aleasa este importata dupa pornire, fara un OK suplimentar."""
 	global _HU_TIMER
@@ -401,11 +411,19 @@ def pornesteImportAles(session):
 	def incearca():
 		global _HU_IMPORT_PORNIT
 		incercari[0] += 1
+		try:
+			italiene = sursePentru("IT", citesteSurse())
+			if any(d in citesteAlegerea() for d in italiene):
+				from Components import HdsGhidRegional
+				HdsGhidRegional.start()
+		except Exception:
+			print("[HdsGhidInternet] regional_start_failed")
 		if _HU_IMPORT_PORNIT:
 			return
 		try:
+			completat = _completeazaSurse()
 			descrieri = sursePentru("HU", citesteSurse())
-			if not any(d in citesteAlegerea() for d in descrieri) or not instalat():
+			if not completat and (not any(d in citesteAlegerea() for d in descrieri) or not instalat()):
 				return
 			activeazaPlugin(session)
 			import importlib
@@ -591,7 +609,16 @@ def stare():
 		"programat": programat, "ora": ora, "ultimul": ultimul,
 		"faza": _STARE["faza"], "mesaj": _STARE["mesaj"], "in_lucru": inLucru(),
 		"refuzate": emisiuniRefuzate(),
+		"regionale": _stareRegionale(),
 	}
+
+
+def _stareRegionale():
+	try:
+		from Components import HdsGhidRegional
+		return HdsGhidRegional.status()
+	except ImportError:
+		return {}
 
 
 def textStare(s=None):
@@ -618,6 +645,9 @@ def textStare(s=None):
 		r.append(_t("Ultimul import: %s") % s["ultimul"])
 	if s.get("refuzate"):
 		r.append(textPlin(s["refuzate"]))
+	for name, count in sorted(s.get("regionale", {}).items()):
+		r.append((_t("%s: %d emisiuni din grila oficială.") % (name, count)) if count else
+			(_t("%s: nu am putut citi acum ore complete pentru import. Ghidul existent se păstrează.") % name))
 	if s["mesaj"]:
 		r.append(s["mesaj"])
 	return "\n".join(r)
@@ -791,6 +821,7 @@ def _aplica(tara, session):
 		return
 	# instalat acum, sau mai demult din Extensii fara repornirea interfetei: pluginul amanat porneste acum
 	activeazaPlugin(session)
+	_completeazaSurse()
 	try:
 		import importlib
 		P = importlib.import_module(MODUL_PLUGIN)
@@ -818,3 +849,9 @@ def _aplica(tara, session):
 		return
 	ora = _programare()[1]
 	_pune(GATA, _t("Ghidul TV din internet pentru %s e pornit. %s Se repetă zilnic la %s.") % (numeTara(tara), text, ora))
+	if "IT" in tariAlese(tara):
+		try:
+			from Components import HdsGhidRegional
+			HdsGhidRegional.start()
+		except Exception:
+			print("[HdsGhidInternet] regional_start_failed")

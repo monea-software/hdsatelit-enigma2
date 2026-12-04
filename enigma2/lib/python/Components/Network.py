@@ -3,6 +3,7 @@ from os import path as os_path, listdir
 from re import compile as re_compile, search as re_search
 from socket import *
 import subprocess
+from threading import Lock
 from enigma import eConsoleAppContainer
 from Components.Console import Console
 from Components.PluginComponent import plugins
@@ -69,6 +70,8 @@ class Network:
 		self.NetworkState = 0
 		self.DnsState = 0
 		self.nameservers = []
+		self._hdsDnsLacat = Lock()
+		self._hdsDnsGen = 0
 		self.ethtool_bin = "ethtool"
 		self.container = eConsoleAppContainer()
 		self.Console = Console()
@@ -241,11 +244,18 @@ class Network:
 		self.configuredNetworkAdapters = self.configuredInterfaces
 		self.writeNameserverConfig()
 
+	def _dnsLock(self):
+		if not hasattr(self, "_hdsDnsLacat"):
+			self._hdsDnsLacat = Lock()
+		return self._hdsDnsLacat
+
 	def writeNameserverConfig(self):
-		fp = open('/etc/resolv.conf', 'w')
-		for nameserver in self.nameservers:
-			fp.write("nameserver %d.%d.%d.%d\n" % tuple(nameserver))
-		fp.close()
+		self._hdsDnsGen = getattr(self, "_hdsDnsGen", 0) + 1
+		servere = [tuple(n) for n in self.nameservers]
+		with self._dnsLock():
+			with open('/etc/resolv.conf', 'w') as fp:
+				for nameserver in servere:
+					fp.write("nameserver %d.%d.%d.%d\n" % nameserver)
 
 	def loadNetworkConfig(self,iface,callback = None):
 		interfaces = []
@@ -305,20 +315,17 @@ class Network:
 				# save configured interfacelist
 				self.configuredNetworkAdapters = self.configuredInterfaces
 				# load ns only once	
-				self.loadNameserverConfig()
-				print("read configured interface:", ifaces)
-				print("self.ifaces after loading:", self.ifaces)
-				self.config_ready = True
-				self.msgPlugins()
-				if callback is not None:
-					callback(True)
+				def dupaNume():
+					print("read configured interface:", ifaces)
+					print("self.ifaces after loading:", self.ifaces)
+					self.config_ready = True
+					self.msgPlugins()
+					if callback is not None:
+						callback(True)
+				self.loadNameserverConfig(callback=dupaNume)
 
-	def loadNameserverConfig(self):
-		ipRegexp = r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}"
-		nameserverPattern = re_compile("nameserver +" + ipRegexp)
-		ipPattern = re_compile(ipRegexp)
-
-		resolv = []
+	def _citesteNameserverConfig(self):
+		resolv = None
 		# PRM1 (26.11.2026): serverele puse de om in "Nameserver settings" (/etc/enigma2/nameserversdns.conf) trec inaintea
 		# celor scrise de udhcpc la pornire, ca sa nu se piarda la repornire pe DHCP
 		try:
@@ -331,9 +338,18 @@ class Network:
 			fp = open('/etc/resolv.conf', 'r')
 			resolv = fp.readlines()
 			fp.close()
-			self.nameservers = []
 		except:
 			print("[Network.py] resolv.conf - opening failed")
+
+		return resolv
+
+	def _aplicaNameserverConfig(self, resolv):
+		if resolv is None:
+			return
+		ipRegexp = r"[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}"
+		nameserverPattern = re_compile("nameserver +" + ipRegexp)
+		ipPattern = re_compile(ipRegexp)
+		self.nameservers = []
 
 		for line in resolv:
 			if self.regExpMatch(nameserverPattern, line) is not None:
@@ -342,6 +358,48 @@ class Network:
 					self.nameservers.append(self.convertIP(ip))
 
 		print("nameservers:", self.nameservers)
+
+	def loadNameserverConfig(self, callback=None):
+		if callback is None:
+			with self._dnsLock():
+				resolv = self._citesteNameserverConfig()
+			self._aplicaNameserverConfig(resolv)
+			return
+		job = getattr(self, "_hdsDnsCerere", None)
+		if job is not None:
+			job["callback"].append(callback)
+			return
+		from enigma import eTimer
+		job = {"gata": False, "generatie": getattr(self, "_hdsDnsGen", 0), "callback": [callback], "ceas": eTimer()}
+		self._hdsDnsCerere = job
+		lacat = self._dnsLock()
+		def preia():
+			if not job["gata"]:
+				job["ceas"].start(100, True)
+				return
+			self._hdsDnsCerere = None
+			if job["generatie"] == getattr(self, "_hdsDnsGen", 0) and "resolv" in job:
+				self._aplicaNameserverConfig(job["resolv"])
+			for f in job["callback"]:
+				try:
+					f()
+				except Exception as e:
+					print('[Network] dupa citirea DNS: %s' % type(e).__name__)
+		def lucru():
+			try:
+				with lacat:
+					job["resolv"] = self._citesteNameserverConfig()
+			except Exception as e:
+				print("[Network.py] citirea DNS: %s" % type(e).__name__)
+			finally:
+				job["gata"] = True
+		job["ceas"].callback.append(preia)
+		try:
+			import _thread
+			_thread.start_new_thread(lucru, ())
+		except Exception:
+			job["gata"] = True
+		job["ceas"].start(100, True)
 
 	def getInstalledAdapters(self):
 		adapters = []
@@ -431,17 +489,21 @@ class Network:
 			return self.nameservers
 
 	def clearNameservers(self):
+		self._hdsDnsGen = getattr(self, "_hdsDnsGen", 0) + 1
 		self.nameservers = []
 
 	def addNameserver(self, nameserver):
+		self._hdsDnsGen = getattr(self, "_hdsDnsGen", 0) + 1
 		if nameserver not in self.nameservers:
 			self.nameservers.append(nameserver)
 
 	def removeNameserver(self, nameserver):
+		self._hdsDnsGen = getattr(self, "_hdsDnsGen", 0) + 1
 		if nameserver in self.nameservers:
 			self.nameservers.remove(nameserver)
 
 	def changeNameserver(self, oldnameserver, newnameserver):
+		self._hdsDnsGen = getattr(self, "_hdsDnsGen", 0) + 1
 		if oldnameserver in self.nameservers:
 			for i in range(len(self.nameservers)):
 				if self.nameservers[i] == oldnameserver:

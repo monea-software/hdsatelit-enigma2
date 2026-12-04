@@ -26,6 +26,7 @@
 import json
 import os
 import time
+import threading
 
 from Components import DishMath
 try:
@@ -152,6 +153,7 @@ _CAUZA_TEXT = {
 }
 
 _limite = None
+_limiteInCurs = False
 
 
 def _oraValida(ora):
@@ -179,23 +181,54 @@ def _curataLimite(v):
 	return r
 
 
+def _citesteLimite():
+	rezultat = {}
+	try:
+		with open(FISIER_LIMITE, encoding="utf-8") as f:
+			date = json.load(f)
+		for cheie, v in (date.get("sloturi") or {}).items():
+			if isinstance(v, dict):
+				rezultat[str(cheie)] = _curataLimite(v)
+	except (IOError, OSError):
+		pass
+	except Exception as e:
+		T.jurnal("jurnalul limitelor e stricat, il ignor: %r" % (e,))
+	return rezultat
+
+
 def limiteCitite():
-	"""ce s-a tinut minte, pe slotul tunerului: {"<slot>": {"ultima": {comanda, cauza, ora}, "est": {ora, orbital},
-	"vest": {...}}}; citit de pe disc o singura data"""
+	"""Istoricul complet pentru comenzi; nu publica un dictionar provizoriu cat citeste."""
 	global _limite
 	if _limite is None:
-		_limite = {}
-		try:
-			with open(FISIER_LIMITE, encoding="utf-8") as f:
-				date = json.load(f)
-			for cheie, v in (date.get("sloturi") or {}).items():
-				if isinstance(v, dict):
-					_limite[str(cheie)] = _curataLimite(v)
-		except (IOError, OSError):
-			pass
-		except Exception as e:
-			T.jurnal("jurnalul limitelor e stricat, il ignor: %r" % (e,))
+		date = _citesteLimite()
+		# O alta citire poate fi gata deja, iar o comanda sa fi actualizat istoricul intre timp.
+		if _limite is None:
+			_limite = date
 	return _limite
+
+
+def _limitePentruInfo():
+	"""Indicatorul nu asteapta prima citire de pe disc; comenzile folosesc limiteCitite."""
+	global _limiteInCurs
+	if _limite is not None:
+		return _limite
+	if threading.current_thread() is not threading.main_thread():
+		return limiteCitite()
+	if not _limiteInCurs:
+		_limiteInCurs = True
+		def citeste():
+			global _limiteInCurs
+			try:
+				limiteCitite()
+			finally:
+				_limiteInCurs = False
+		try:
+			import _thread
+			_thread.start_new_thread(citeste, ())
+		except Exception as e:
+			_limiteInCurs = False
+			T.jurnal("citirea istoricului limitelor: %s" % type(e).__name__)
+	return _limite if _limite is not None else {}
 
 
 def _scrieLimite():
@@ -235,12 +268,43 @@ def noteazaLimite(slot, comanda, cauza="", orbital=None):
 		return False
 
 
+_semnLimiteLacat = threading.Lock()
+_semnLimiteCitit = {"cale": None, "cand": None, "valoare": None, "ocupat": False}
+
+
+def _semnLimiteInfo():
+	# Numai indicatorul foloseste aceasta fotografie. Paza comenzilor citeste semnul direct.
+	cale = FISIER_LIMITE_OPRITE
+	if threading.current_thread() is not threading.main_thread():
+		return os.path.exists(cale)
+	with _semnLimiteLacat:
+		m = _semnLimiteCitit
+		valoare = m["valoare"] if m["cale"] == cale else None
+		if m["cale"] == cale and m["cand"] is not None and 0 <= time.monotonic() - m["cand"] < 1.0:
+			return valoare
+		if not m["ocupat"]:
+			m["ocupat"] = True
+			def citeste():
+				try:
+					v = os.path.exists(cale)
+				except Exception:
+					v = None
+				with _semnLimiteLacat:
+					m.update(cale=cale, cand=time.monotonic(), valoare=v, ocupat=False)
+			try:
+				import _thread
+				_thread.start_new_thread(citeste, ())
+			except Exception:
+				m["ocupat"] = False
+		return valoare
+
+
 def limiteInfo(slot=None, stare="necunoscut"):
 	"""Ce stie receptorul despre limitele motorului de pe `slot` (None sau -1: motorul cu cea mai noua comanda tinuta
 	minte). `stare` = starea din pornirea asta a interfetei (ComenziMotor.limite); cand e „necunoscut”, starea vine din
 	ultima comanda tinuta minte. Intoarce {"stare", "ultima", "cauza", "ora", "est", "vest"}; est/vest = {ora, orbital}
 	sau None (nepuse de acest receptor)."""
-	toate = limiteCitite()
+	toate = _limitePentruInfo()
 	if slot is not None and slot >= 0:
 		# numai motorul acestui tuner: limitele altui motor nu sunt ale lui
 		r = toate.get(str(slot))
@@ -249,10 +313,11 @@ def limiteInfo(slot=None, stare="necunoscut"):
 	r = r or {}
 	u = r.get("ultima") or {}
 	if stare not in ("pornite", "oprite"):
-		if os.path.exists(FISIER_LIMITE_OPRITE):
+		semn = _semnLimiteInfo()
+		if semn is True:
 			# semnul M3 se scrie inaintea comenzii 63, jurnalul dupa ea: o cadere intre ele lasa limitele oprite
 			stare = "oprite"
-		elif u.get("comanda"):
+		elif semn is False and u.get("comanda"):
 			stare = "oprite" if u["comanda"] == "limite_oprite" else "pornite"
 	return {"stare": stare if stare in ("pornite", "oprite") else "necunoscut", "ultima": u.get("comanda") or "",
 		"cauza": u.get("cauza") or "", "ora": u.get("ora"), "est": r.get("est"), "vest": r.get("vest")}
@@ -832,6 +897,9 @@ class ComenziMotor(object):
 
 	def pas(self, est, stapan="ecran"):
 		"""un pas (de marimea aleasa) spre est sau vest; in timpul unui pas in aceeasi directie, inca un pas"""
+		live = self._pasCuProgram(est, stapan)
+		if live is not None:
+			return live
 		oprit, rez = self._tastaInMiscare(pas_est=est, stapan=stapan)
 		if oprit:
 			return rez
@@ -844,6 +912,25 @@ class ComenziMotor(object):
 		def lucru():
 			self._comanda(octeti, True, lambda: self._pornesteMiscare("pas", bool(est), octeti, self._plafonPas(pasi), stapan=stapan))
 		return self._cere(stapan, lucru, "pas")
+
+	def _pasCuProgram(self, est, stapan):
+		if not SignalDetails.enabled("hds_motor_pas_program_viu") or self.tuner is not None:
+			return None
+		slot = self._slotAles()
+		if slot is None or T.programPeTuner(slot)[0] is None:
+			return None
+		motiv = self.motivIndisponibil() or self._refuzLacat()
+		if motiv:
+			return False, motiv
+		sec = T.controlSec()
+		pas = getattr(sec, "hdsMotorPasViu", None)
+		if pas is None:
+			return False, _("Actualizează imaginea pentru această comandă.")
+		T.anuntaCererea("%s: motor pas cu programul pornit" % (stapan or "ecran"))
+		if not pas(slot, bool(est), self.pasCurent()):
+			return False, _("Tunerul încă lucrează. Încearcă pasul din nou.")
+		self._spune(_("Pas trimis fără oprirea programului."))
+		return True, ""
 
 	def _incaUnPas(self, est):
 		pasi = self.pasCurent()
@@ -1617,6 +1704,7 @@ class ComenziMotor(object):
 			"referinta_satelit": satelitText(self.referinta["orbital_position"]) if self.referinta else "",
 			"semnal": None,
 			"bare_semnal": SignalDetails.enabled("hds_motor_bare_semnal"),
+			"pas_program_viu": SignalDetails.enabled("hds_motor_pas_program_viu"),
 			"tone_yes": _("Phone signal tone: Yes"),
 			"tone_no": _("Phone signal tone: No"),
 		}

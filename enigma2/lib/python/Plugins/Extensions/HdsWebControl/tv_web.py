@@ -76,9 +76,10 @@
 # receptor cu motor sau cu un singur tuner de satelit: verifica() raspunde muta_tv (televizorul poate trece pe el; zap-ul
 # il face pagina canalelor) sau, cand o inregistrare tine tunerul, motivul. Playerele externe nu muta televizorul.
 #
-# DECRIPTAREA (Components/HdsTransmisie.py, DECRIPTAREA): un player extern primeste fluxul unui canal criptat abia cand
-# imaginea iese clara; cand camul nu-l decripteaza, 403 cu textul; cand inca incearca dupa EXTERN_ASTEPTARE_S, 503 cu
-# Retry-After. Pagina vede starea in a_mea.decriptare.
+# DECRIPTAREA (Components/HdsTransmisie.py, DECRIPTAREA): din 02.12.2026 (STM0212A, PLAYERELE EXTERNE CA PE 8001) un
+# player extern primeste fluxul unui canal criptat indata ce porneste inregistrarea, ca pe 8001 (primele pachete pot fi
+# criptate, cat leaga cheia modulul de acces); cand camul nu-l decripteaza, sesiunea se opreste si legatura se inchide.
+# Pana atunci raspunsul se tinea pana iesea imaginea clara (403 / 503 cu textul). Pagina vede starea in a_mea.decriptare.
 #
 # TEXTELE PLAYERULUI: player.js are textele lui noi in romana (TEXTE); la servire, in locul semnului SEMN_TEXTE se pun
 # traducerile lor in limba meniurilor (TEXTE_PLAYER, aceleasi chei).
@@ -1100,51 +1101,12 @@ def fluxExtern(request, H=None, M=None, A=None, amanat=None, termen=None):
 		return 403, _t(TEXT_CRIPTAT)
 	if ses is None:
 		return 503, motiv
-	if getattr(ses, "decriptare", None) == getattr(T, "DECRIPTARE_ASTEAPTA", "-") and hasattr(m, "asteaptaDecriptarea"):
-		# canal criptat (DECRIPTAREA): fluxul pleaca abia cand imaginea iese clara; daca camul nu-l decripteaza, refuzul
-		return _asteaptaDecriptareaExtern(request, H, amanat, m, ses)
+	# canal criptat (DECRIPTAREA): fluxul pleaca indata, ca pe 8001 (STM0212A, Components/HdsTransmisie.py, PLAYERELE
+	# EXTERNE CA PE 8001); pana in 02.12.2026 raspunsul se tinea pana iesea imaginea clara (3-5 s cu pauza criptatelor),
+	# iar DVBViewer dadea "Tuning Error". Daca modulul de acces nu decripteaza canalul, sesiunea se opreste si legatura se
+	# inchide (textul ramane in pagina TV).
 	if not predaSoclul(request, ses, m, H=H, antet=ANTET_FLUX_EXTERN):
 		return 500, _t("Fluxul nu a putut porni.")
-	return None, amanat
-
-
-def _asteaptaDecriptareaExtern(request, H, amanat, m, ses):
-	"""Raspunsul amanat al unui player extern pe un canal criptat: managerul cheama la_gata(None) cand imaginea iese clara
-	(fluxul pleaca) sau la termen (EXTERN_ASTEPTARE_S: 503 cu Retry-After, sesiunea ramane pentru cererea urmatoare),
-	la_gata(motiv) cand camul nu decripteaza canalul (403) sau sesiunea s-a oprit (503). Clientul plecat isi lasa locul."""
-	T = _T(H)
-	gata = [False]
-
-	def la_gata(motiv):
-		if gata[0]:
-			return
-		gata[0] = True
-		if motiv is None and ses.decriptare == T.DECRIPTARE_MERGE and not ses.oprita.is_set():
-			if predaSoclul(request, ses, m, H=H, antet=ANTET_FLUX_EXTERN):
-				return
-			cod, corp = 500, _t("Fluxul nu a putut porni.")
-		elif motiv is None:
-			request.hds_retry = 5
-			cod, corp = 503, _t("Canalul se decriptează încă. Deschide-l din nou peste câteva secunde.")
-		elif ses.decriptare == T.DECRIPTARE_NU:
-			cod, corp = 403, motiv
-		else:
-			cod, corp = 503, motiv
-		try:
-			request.write(scrieExtern(request, cod, corp))
-			request.finish()
-		except Exception as e:
-			print("[tv_web] raspunsul amanat (decriptarea): %r" % (e,))
-
-	def plecat(_eroare=None):
-		gata[0] = True
-		m.renuntaDecriptarea(ses, la_gata)
-
-	try:
-		request.notifyFinish().addErrback(plecat)
-	except Exception:
-		pass
-	m.asteaptaDecriptarea(ses, la_gata, EXTERN_ASTEPTARE_S)
 	return None, amanat
 
 

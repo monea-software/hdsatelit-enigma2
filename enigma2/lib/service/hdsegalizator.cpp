@@ -1078,7 +1078,7 @@ private:
 		eDebug("[HdsEgalizator] sunetul se intoarce pe placa: %s", motiv.c_str());
 		/* Un ceas neprobat: placa revine inaintea oricarei asteptari dupa ALSA/GStreamer.
 		   Intrerupatorul este numai in RAM si nu se reseteaza la zap sau la schimbarea setarilor. */
-		const bool tv_proba = s.tv && tvDeProba() && s.fisier.empty();
+		const bool tv_proba = s.tv && s.fisier.empty();
 		if (!tv_proba)
 			inchideSesiunea();
 		{
@@ -1622,7 +1622,7 @@ bool eHdsEgalizatorMotor::deschideIesirea(Sesiune *s, const Sursa &sursa, const 
 				std::lock_guard<std::mutex> l(m_lacat);
 				s->pcm = pcm;
 			}
-			r = alsa.nonblock(pcm, (!sursa.flux.empty() || (sursa.tv && tvDeProba())) ? 1 : 0);
+			r = alsa.nonblock(pcm, (!sursa.flux.empty() || sursa.tv) ? 1 : 0);
 			if (r >= 0)
 				r = alsa.set_params(pcm, Alsa::S16_LE, Alsa::RW_INTRETESUT, CANALE, RATA, 1, LATENTA_ALSA_US);
 		}
@@ -2062,7 +2062,7 @@ void eHdsEgalizatorMotor::firIesire(Sesiune *s)
 		s->conv.converteste(f.data(), b.data(), PERIOADA_ALSA * CANALE);
 		s->abatere_ppm = (s->potrivire.raport() - 1.0) * 1e6;
 		long w = alsa.writei(s->pcm, b.data(), PERIOADA_ALSA);
-		if (!s->sursa.flux.empty() || (s->sursa.tv && tvDeProba()))
+		if (!s->sursa.flux.empty() || s->sursa.tv)
 		{
 			/* Fluxul foloseste ALSA neblocant: oprirea nu poate ramane prinsa in writei.
 			   Scrierile partiale se termina aici; la placa blocata nu pastram date fara limita. */
@@ -2091,7 +2091,7 @@ void eHdsEgalizatorMotor::firIesire(Sesiune *s)
 		{
 			/* recover(-ESTRPIPE) poate astepta resume fara limita, chiar pe un PCM neblocant.
 			   Fluxul online revine pe decodorul placii; oprirea nu asteapta o placa suspendata. */
-			if ((!s->sursa.flux.empty() || (s->sursa.tv && tvDeProba())) &&
+			if ((!s->sursa.flux.empty() || s->sursa.tv) &&
 				(s->gata || s->rampaJos || (w != -EPIPE && w != -EINTR)))
 			{
 				s->caderi_alsa = CADERI_ALSA;
@@ -2149,7 +2149,8 @@ bool eHdsEgalizatorMotor::asteaptaPista(Sesiune *s)
 	int r = alsa.open(&pcm, s->placa_amanata.c_str(), Alsa::REDARE, Alsa::NEBLOCANT);
 	if (r >= 0)
 	{
-		r = alsa.nonblock(pcm, 0);
+		/* Deschiderea amanata TV are aceeasi limita ca drumul direct: writei nu poate astepta driverul. */
+		r = alsa.nonblock(pcm, 1);
 		if (r >= 0)
 			r = alsa.set_params(pcm, Alsa::S16_LE, Alsa::RW_INTRETESUT, CANALE, RATA, 1, LATENTA_ALSA_US);
 		if (r < 0)

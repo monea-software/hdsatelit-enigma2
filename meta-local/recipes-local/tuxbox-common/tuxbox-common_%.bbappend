@@ -32,9 +32,9 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=b4a4deb94acc9916ca04ba6c5e4d0700"
 # PR ".hds3" (0.7.5, 15.11.2026, SXP): copia listei satelitilor a imaginii, mai jos.
 # PR ".hds4" (0.7.7, 16.11.2026, SAT2): listele de cautare ca fisiere de configurare (CONFFILES, mai jos).
 # PR ".hds5" (0.8.0, 26.11.2026, FEC1): 5.0W 12564 V cu FEC 2/3 in loc de 3/4 (FEC-UL DE PE 5.0W, mai jos).
-# PR .hds6: four 13E transponders, measured symbol rates and FEC from NIT.
+# PR .hds10: keep current 13E carriers; legacy NIT values must not replace the source list.
 require tuxbox-common-satbase.inc
-PR:append = ".hds9+sb${HDS_SATBASE_VERSIUNE}"
+PR:append = ".hds10+sb${HDS_SATBASE_VERSIUNE}"
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 SRC_URI += "file://hds-13e.py file://hds-satbase.py file://satellites-satbase.xml"
 
@@ -127,9 +127,9 @@ do_install:append() {
 	cmp -s ${T}/satbase-lf.xml ${T}/satellites-inapoi \
 		|| bbfatal "satellites.xml: s-a schimbat si altceva decat FEC-ul de pe 5.0W 12564 V"
 	# FEC 5.0W: sfarsit
-	# 13E: 11804 V 29700 3/4; 11938/12130/12169 H 27500 3/4.
-	# The helper checks all four old rows before changing anything; other bytes stay intact.
-	python3 ${UNPACKDIR}/hds-13e.py "$s" || bbfatal "satellites.xml: 13E source changed; review measured tuning parameters"
+	# 13E: current 11804 V and 11938/12130/12169 H are 30000 5/6.
+	# Keep current source rows; normalize only the recognized obsolete NIT pairs.
+	python3 ${UNPACKDIR}/hds-13e.py "$s" || bbfatal "satellites.xml: 13E source changed; review current tuning parameters"
 	for i in cables.xml atsc.xml timezone.xml; do
 		cmp -s ${S}/src/$i ${D}/etc/tuxbox/$i || bbfatal "$i nu mai e identic cu sursa"
 	done

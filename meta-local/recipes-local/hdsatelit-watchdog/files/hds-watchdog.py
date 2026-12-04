@@ -267,6 +267,7 @@ OPKG_MOTIV = "actualizare"   # acelasi motiv ca MOTIV_ACTUALIZARE din Components
 OPKG_MAX_S = 3600
 OPKG_OCUPAT_S = 2 * PET_INTERVAL_S   # termenul pus in bataie; se reinnoieste la fiecare verificare cat opkg ruleaza
 _opkg_vazut = {}             # pid -> [ceasul monoton la care s-a vazut prima oara, termenul depasit deja anuntat]
+_opkg_familie = {}           # pid -> (inceputul din /proc/stat, primul ceas monoton al instalarii)
 
 # ---- jurnalele de cadere ale enigma2: aceeasi cale ca in main/bsod.cpp (CRASH_LOG_DIR) ----
 CRASH_LOG_DIR = os.environ.get("HDS_WATCHDOG_CRASH_DIR", "/home/root/logs")
@@ -328,6 +329,10 @@ STIVE_FARA_BATAIE_DIN_NOU_S = 600  # a doua si ultima copie pentru acelasi proce
 # pornirea procesului pe ZGEMMA H8.2H Plus (22 de porniri) si 31 s pe V20 si Octagon SF8008 (160 si 100 de porniri), dar
 # in rapoartele oamenilor si 133 s si 186 s (Vu+ Duo 4K SE, prima pornire dupa o actualizare): pragul e dublul celei mai
 # lungi, ca o pornire lenta dar buna cu o tema straina sa nu fie oprita si tema refuzata pe nedrept.
+# TEH0212B (02.12.2026, TODO 15.11 nr 98; hotararea coordonatorului 10:10, dupa Eduard 06:29): paznicul NU mai opreste
+# enigma2 si nu mai ia tema; la acelasi prag scrie o data pe proces randul "TEMA STRAINA INGHETATA" cu stivele firelor
+# Python (ce tine firul ocupat), iar cauza se repara in imagine. Nivelul 3 de dupa prima bataie reporneste interfata ca la
+# orice blocaj, dar oprirea lui nu se mai pune pe seama temei (Components/HdsSkinuri.py, FARA_VINA_TEMEI).
 SKIN_PROBA_PATH = os.environ.get("HDS_WATCHDOG_SKIN_PROBA", "/tmp/hds-skin-proba")
 SKIN_IMAGINE = "HDSatelit/skin.xml"
 TEMA_FARA_BATAIE_S = 360
@@ -379,6 +384,18 @@ _dec_imagine_la = None       # ultima verificare (ceas monoton) cu un decodor vi
 _dec_anuntat = None          # felul nivelului 5 scris ultima data in jurnal
 _dec_repornire_ceruta = False  # reboot cerut de acest proces: nu se mai cere altul
 _dec_copil = None            # procesul reboot, daca nu a iesit in 2 s
+
+# ---- r30 (TDN0212F, from FX2/03, AS219): a kernel oops in a dvb module followed by a stuck interface -> hard reboot ----
+# Vu+ Solo SE, 26.11.2026: an oops in dvb_base (exteplayer3 VIDEO_PLAY during stop) left enigma2 in futex/D; levels 3 and
+# 2 needed 2 + 1 minutes. After such an oops the driver lock is gone for good: waiting, or a SIGKILL of enigma2 (the I/O
+# recovery, recuperare_io), does not bring the tuners back. Coordinator decision 02.12.2026 07:32 (HOTARARI-LUATE, 3).
+# fatal reports only: a WARN_ON also ends in "---[ end trace" and must not count
+OOPS_SEMNE = ("unhandled kernel", "unable to handle kernel", "internal error: oops", "kernel bug at", "oops[#",
+              "bad mode in")
+OOPS_FEREASTRA_S = 900       # an oops counts this long
+OOPS_TACERE_S = 60           # no heartbeat of the same enigma2 since the oops for this long (6 beats of 10 s) = stuck
+OOPS_PRAG_D = 2              # level 2 threshold after a dvb oops: the same thread in D twice in a row (~30 s), not 4
+_oops_nucleu = None          # (t monotonic, text, dvb seen) of the oops kept by this watchdog
 
 # ---- anuntul memoriei pozelor si a filmelor (lotul cadere-radio-2, 14.10.2026) ----
 VMALLOCINFO_PATH = os.environ.get("HDS_WATCHDOG_VMALLOCINFO", "/proc/vmallocinfo")
@@ -468,6 +485,10 @@ _srv_motiv_scris = set()     # r17: caderile (avahi / numele local) pentru care 
 # cazut; lipsa lui = oprit curat (avahi-daemon -k il sterge) sau nepornit. Cai despartite prin os.pathsep.
 AVAHI_PID = tuple(os.environ.get("HDS_WATCHDOG_AVAHI_PID", os.pathsep.join(("/run/avahi-daemon/pid",
     "/var/run/avahi-daemon/pid"))).split(os.pathsep))
+# AVH0112A (asistenta AS348): pid-ul D-Bus de sistem; init-ul dbus-1 OE-Alliance al receptoarelor actualizate din meniu
+# (fara dbus .hdsrun1) ia `kill -0 ""` (pid gol, ramas cu /run pe disc) drept dbus viu si `start` nu face nimic.
+DBUS_PID = tuple(os.environ.get("HDS_WATCHDOG_DBUS_PID", os.pathsep.join(("/run/dbus/pid",
+    "/var/run/dbus/pid"))).split(os.pathsep))
 MOTIV_MESAJE_OCTETI = 65536  # coada lui MESAJE_PATH citita, numai cand un serviciu e socotit cazut
 MOTIV_RANDURI = 3            # ultimele randuri ale serviciului din coada
 MOTIV_RAND_MAX = 200         # caractere dintr-un rand
@@ -511,20 +532,75 @@ def log(msg):
     sys.stderr.write(line)
 
 
-def read_proc_state(pid, tid):
-    """Intoarce (litera_stare, wchan) pentru firul tid al procesului pid, sau (None, None) daca a disparut."""
+def _citeste_proc(cale, maxim=4096):
+    """Un fisier mic (din /proc, /sys sau un semn din RAM) cu os.open/os.read, fara obiectele de fisier ale Python, ca
+    text (utf-8, caracterele stricate inlocuite), cel mult `maxim` octeti. Arunca OSError ca open().
+    r29 (PRF0212A, 02.12.2026, masurat pe ZGEMMA H8.2H Plus .129): open() in mod text costa ~1 ms de procesor pe fisier
+    (o trecere prin cele ~140 de procese: comm 135-173 ms, stat 149-187 ms, status 198 ms), os.open/os.read
+    0,12-0,2 ms (comm 18 ms, stat 28 ms); paznicul lua 3,7-9 % dintr-un nucleu in repaus, cu treceri de 0,4-1,3 s de
+    procesor la fiecare 15 s."""
+    fd = os.open(cale, os.O_RDONLY | getattr(os, "O_BINARY", 0))
     try:
-        with open("/proc/%d/task/%d/status" % (pid, tid), "r") as f:
-            state = None
-            for line in f:
-                if line.startswith("State:"):
-                    # ex: "State:\tD (disk sleep)"
-                    state = line.split("\t", 1)[1].strip().split(" ", 1)[0]
-                    break
-        with open("/proc/%d/task/%d/wchan" % (pid, tid), "r") as f:
-            wchan = f.read().strip() or "-"
-        return state, wchan
+        parti = []
+        n = 0
+        while n < maxim:
+            b = os.read(fd, min(65536, maxim - n))
+            if not b:
+                break
+            parti.append(b)
+            n += len(b)
+        return b"".join(parti).decode("utf-8", "replace")
+    finally:
+        os.close(fd)
+
+
+# r29 (PRF0212A): o singura trecere prin /proc (stat, cu os.read) la inceputul unei verificari, folosita de
+# find_target_pids si de cautarea instalarii (opkg_in_lucru): [dosarul /proc din care e facuta, {pid: (nume, stare,
+# parinte, inceput, tacuri)}]. Se pune si se sterge in un_pas, in jurul acelor doua citiri; restul verificarii (SIGTERM,
+# repornirea, serviciile, demonul platformei) citeste /proc din nou, pe loc, ca inainte.
+_TABEL = [None, None]
+
+
+def _tabel_proc(proc):
+    """{pid: (nume, stare, parinte, inceput, tacuri)} din <proc>/<pid>/stat (numele = comm, intre paranteze); procesele
+    care dispar intre timp sau au stat stricat lipsesc. Nu arunca."""
+    rez = {}
+    try:
+        intrari = os.listdir(proc)
     except OSError:
+        return rez
+    for intrare in intrari:
+        if not intrare.isdigit():
+            continue
+        try:
+            text = _citeste_proc(os.path.join(proc, intrare, "stat"), 4096)
+            i, j = text.index("("), text.rindex(")")
+            campuri = text[j + 2:].split()
+            rez[int(intrare)] = (text[i + 1:j], campuri[0], int(campuri[1]), int(campuri[19]),
+                                 int(campuri[11]) + int(campuri[12]))
+        except (OSError, ValueError, IndexError):
+            continue
+    return rez
+
+
+def _tabel_pas(proc):
+    """Tabelul verificarii de acum, daca e facut din `proc`; altfel None (cine cheama citeste singur)."""
+    return _TABEL[1] if _TABEL[0] is not None and _TABEL[0] == proc else None
+
+
+def read_proc_state(pid, tid):
+    """Intoarce (litera_stare, wchan) pentru firul tid al procesului pid, sau (None, None) daca a disparut.
+    r29 (PRF0212A): starea din .../stat (aceeasi litera ca „State:” din status), cu os.read; wchan se citeste numai
+    pentru starea D, singura in care il folosesc check_health si recuperare_io (altfel None)."""
+    try:
+        text = _citeste_proc("/proc/%d/task/%d/stat" % (pid, tid), 1024)
+        rest = text[text.rindex(")") + 2:].split()
+        state = rest[0] if rest else None
+        if state != "D":
+            return state, None
+        wchan = _citeste_proc("/proc/%d/task/%d/wchan" % (pid, tid), 256).strip() or "-"
+        return state, wchan
+    except (OSError, ValueError):
         return None, None
 
 
@@ -551,7 +627,12 @@ def fir_care_lucreaza(pid, tid, inainte, acum):
 
 
 def find_target_pids(name):
-    """Cauta procesele cu Name: == name, fara sa depinda de binarul `pidof` (parsare proprie /proc)."""
+    """Cauta procesele cu Name: == name, fara sa depinda de binarul `pidof` (parsare proprie /proc).
+    r29 (PRF0212A): numele din /proc/PID/comm (acelasi cu „Name:” din status), cu os.read; in verificarea de acum
+    (_TABEL, facut din /proc) din tabelul ei, fara alta trecere."""
+    tabel = _tabel_pas("/proc")
+    if tabel is not None:
+        return [pid for pid, p in tabel.items() if p[0] == name]
     pids = []
     try:
         entries = os.listdir("/proc")
@@ -560,14 +641,9 @@ def find_target_pids(name):
     for entry in entries:
         if not entry.isdigit():
             continue
-        pid = int(entry)
         try:
-            with open("/proc/%d/status" % pid, "r") as f:
-                for line in f:
-                    if line.startswith("Name:"):
-                        if line.split("\t", 1)[1].strip() == name:
-                            pids.append(pid)
-                        break
+            if _citeste_proc("/proc/%s/comm" % entry, 256).strip() == name:
+                pids.append(int(entry))
         except OSError:
             continue
     return pids
@@ -580,19 +656,27 @@ def list_threads(pid):
         return []
 
 
+_setari_text = [None, None, {}]   # r29: [calea, textul citit, {cheie: valoarea primului rand al cheii}]
+
+
 def _citeste_cheie_setare(nume_cheie):
     """O singura cheie din /etc/enigma2/settings ("cheie=valoare" pe rand, format simplu, acelasi tipar
     deja folosit in main/bsod.cpp pentru citirea directa din acest fisier). None daca fisierul sau cheia
-    lipsesc -- fisierul poate sa nu existe inca pe un receptor proaspat, niciodata configurat."""
+    lipsesc -- fisierul poate sa nu existe inca pe un receptor proaspat, niciodata configurat.
+    r29 (PRF0212A): fisierul se citeste cu os.read (tot o citire pe cheie, ca inainte) si se desparte in randuri numai
+    cand textul difera de citirea trecuta (o verificare cere 4 chei, deci 4 despartiri ale aceluiasi text)."""
     try:
-        with open(SETTINGS_PATH, "r", encoding="utf-8", errors="replace") as f:
-            prefix = nume_cheie + "="
-            for linie in f:
-                if linie.startswith(prefix):
-                    return linie[len(prefix):].strip()
+        date = _citeste_proc(SETTINGS_PATH, 1 << 24)
     except OSError:
-        pass
-    return None
+        return None
+    if _setari_text[0] != SETTINGS_PATH or _setari_text[1] != date:
+        chei = {}
+        for linie in date.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+            cheie, egal, valoare = linie.partition("=")
+            if egal and cheie not in chei:
+                chei[cheie] = valoare.strip()
+        _setari_text[:] = [SETTINGS_PATH, date, chei]
+    return _setari_text[2].get(nume_cheie)
 
 
 def webcontrol_activ_si_port():
@@ -708,20 +792,90 @@ def gaseste_opkg(proc=None):
     return _procese_cu_numele(OPKG_NUME, proc)
 
 
+def _familia_instalarii(acum):
+    """Pastreaza copiii instalarii dupa iesirea parintelui, fara argumente in jurnal.
+
+    Identitatea este (pid, starttime), deci un pid refolosit nu mosteneste protectia.
+    Scripturile opkg deja orfane se recunosc numai in directoarele de metadate.
+    Copiii mostenesc termenul instalarii, nu primesc cate o ora noua fiecare.
+    """
+    global _opkg_familie
+    # r29 (PRF0212A): stat-ul din tabelul verificarii (o singura trecere cu os.read, numele = comm) si cmdline-ul cu
+    # os.read, la fiecare verificare ca inainte (un sh care face exec intr-un script opkg isi pastreaza numele, deci nu
+    # se tine minte nimic intre verificari). Inainte: stat, comm si cmdline cu open() pentru toate procesele (~150 ms).
+    tabel = _tabel_pas(PROC_DIR)
+    if tabel is None:
+        tabel = _tabel_proc(PROC_DIR)
+    procese = {}
+    for pid, (nume, stare, parinte, inceput, _tacuri) in tabel.items():
+        if stare in ("Z", "X", "x"):
+            continue
+        procese[pid] = (parinte, inceput, nume.strip(), os.path.join(PROC_DIR, str(pid)))
+    familie = {}
+    for pid, (parinte, inceput, nume, cale) in procese.items():
+        vechi = _opkg_familie.get(pid)
+        if vechi is not None and vechi[0] == inceput:
+            familie[pid] = vechi
+            continue
+        if nume == OPKG_NUME:
+            familie[pid] = (inceput, acum)
+            continue
+        try:
+            fd = os.open(os.path.join(cale, "cmdline"), os.O_RDONLY | getattr(os, "O_BINARY", 0))
+            try:
+                argumente = os.read(fd, 8192).split(b"\0")
+            finally:
+                os.close(fd)
+        except OSError:
+            continue
+        for argument in argumente:
+            # Acopera si /bin/sh -c '/var/lib/opkg/info/pachet.postinst configure'.
+            cuvinte = argument.split(None, 1)
+            script = os.fsdecode(cuvinte[0]).strip("\"'") if cuvinte else ""
+            if (os.path.dirname(script) in ("/var/lib/opkg/info", "/usr/lib/opkg/info")
+                    and os.path.basename(script).endswith((".preinst", ".postinst", ".prerm", ".postrm"))):
+                familie[pid] = (inceput, acum)
+                break
+    # Ordinea pid-urilor nu este neaparat cea a arborelui (inclusiv dupa wrap).
+    copii = {}
+    for pid, date in procese.items():
+        copii.setdefault(date[0], []).append(pid)
+    coada = list(familie)
+    for parinte in coada:
+        inceput_parinte, prima = familie[parinte]
+        for pid in copii.get(parinte, ()):
+            inceput = procese[pid][1]
+            if inceput < inceput_parinte or pid == parinte:
+                continue
+            vechi = familie.get(pid)
+            if vechi is None or prima < vechi[1]:
+                familie[pid] = (inceput, prima)
+                coada.append(pid)
+    _opkg_familie = familie
+    return familie
+
+
 def opkg_in_lucru(acum, pids=None):
     """Pid-urile proceselor opkg care tin paznicul departe acum (fiecare cel mult OPKG_MAX_S de cand a fost vazut prima
     oara), cu un rand in jurnal la inceput, la sfarsit si o data la termenul depasit. acum = ceas monoton."""
     global _opkg_vazut
+    familie = None
     if pids is None:
-        pids = gaseste_opkg()
+        familie = _familia_instalarii(acum)
+        pids = sorted(familie)
     vazut = {}
     pazite = []
     for pid in pids:
         intrare = _opkg_vazut.get(pid)
+        identitate, prima = familie[pid] if familie is not None else (None, acum)
+        if intrare is not None and familie is not None and intrare[2:] != [identitate]:
+            intrare = None
         if intrare is None:
-            intrare = [acum, False]
+            intrare = [prima, False, identitate]
             log("opkg pid=%d ruleaza: pana termina, interfata si receptorul nu se repornesc (nivelul 2 cu pragul lung)"
                 % pid)
+        elif familie is not None:
+            intrare[0] = min(intrare[0], prima)
         vazut[pid] = intrare
         if acum - intrare[0] < OPKG_MAX_S:
             pazite.append(pid)
@@ -842,11 +996,17 @@ def hotarare_tema_inghetata(up, pid_enigma2, pornit_la, proba, opkg):
                   % (pid_enigma2, int(varsta), proba["skin"], TEMA_FARA_BATAIE_S))
 
 
+_tema_inghetata_scrisa = None  # pid-ul enigma2 pentru care s-a scris randul temei straine fara bataie (o data pe proces)
+
+
 def pas_tema_inghetata(acum, pid_enigma2):
-    """Ramura „fara-bataie” a nivelului 3: SIGTERM cu semnul paznicului pentru tema straina inghetata la pornire.
-    Intoarce detaliul cand a oprit (sau asteapta iesirea dupa SIGTERM), altfel None."""
-    if _sigterm is not None and _sigterm[0] == pid_enigma2:
-        return "asteapta iesirea enigma2 pid=%d dupa SIGTERM" % pid_enigma2
+    """Ramura "fara-bataie" a nivelului 3 cu o tema straina in proba. TEH0212B (TODO 15.11 nr 98, hotararea coordonatorului
+    02.12 10:10, dupa Eduard 06:29: o tema care merge pe alte imagini nu se refuza, se repara imaginea): paznicul NU mai
+    opreste enigma2 si nu mai ia tema; scrie o singura data pe proces un rand cu tema si stivele firelor Python (ce tine
+    firul ocupat), ca sa se repare cauza in imagine. Intoarce mereu None (nivelul 3 ramane "fara-bataie")."""
+    global _tema_inghetata_scrisa
+    if _tema_inghetata_scrisa == pid_enigma2:
+        return None
     proba = citeste_proba_temei()
     if proba is None:
         return None
@@ -858,9 +1018,12 @@ def pas_tema_inghetata(acum, pid_enigma2):
     da, detaliu = hotarare_tema_inghetata(uptime_precis(), pid_enigma2, pornit_la, proba, gaseste_opkg())
     if not da:
         return None
-    log(detaliu)
-    force_soft_recovery(detaliu, acum)
-    return detaliu
+    _tema_inghetata_scrisa = pid_enigma2
+    cale = cere_stivele(pid_enigma2, anunta=False, oprire=False)
+    log("%s: interfata nu se reporneste si tema ramane; %s%s" % (detaliu,
+        "stivele firelor Python pastrate in %s" % cale if cale else "stivele firelor Python nu s-au putut pastra",
+        ("; firul principal in nucleu: %s" % _ultimul_nucleu) if cale and _ultimul_nucleu else ""))
+    return None
 
 
 def pas_blocaj_moale(acum, pid_enigma2, bataie):
@@ -875,9 +1038,8 @@ def pas_blocaj_moale(acum, pid_enigma2, bataie):
         if _fara_bataie_anuntat != pid_enigma2:
             _fara_bataie_anuntat = pid_enigma2
             log("nivelul 3: %s; interfata nu se reporneste pana nu vine o bataie" % detaliu)
-        oprit = pas_tema_inghetata(acum, pid_enigma2)
-        if oprit:
-            fel, detaliu = "blocat", oprit
+        # tema straina fara bataie: numai randul si stivele (TEH0212B), nimic oprit
+        pas_tema_inghetata(acum, pid_enigma2)
     elif fel == "web-raspunde":
         if _web_raspunde_anuntat != pid_enigma2:
             _web_raspunde_anuntat = pid_enigma2
@@ -1054,9 +1216,42 @@ def open_watchdog():
     return fd
 
 
+# TDN1811 (TODO 18.11 10:20, GBT): intre doua hraniri ale ceasului de garda trec in mod normal ~15 s (PET_INTERVAL_S plus
+# durata pasului); placa (sp805) reporneste dupa 60 s fara hranire, iar un pas lung (citiri de disc, retea) poate ajunge
+# aproape de prag. Peste HRANIRE_LENTA_S un rand in jurnalul paznicului spune cat a durat, ca paznicul insusi sa nu mai
+# fie banuit fara dovada la o repornire dura; cel mult un rand la HRANIRE_LENTA_PAUZA_S, restul se numara.
+HRANIRE_LENTA_S = 30
+HRANIRE_LENTA_PAUZA_S = 600
+_hranire_ultima = None       # moment monotonic al ultimei hraniri
+_hranire_lenta_log = None    # moment monotonic al ultimului rand scris
+_hranire_lente_sarite = 0    # hraniri lente de la ultimul rand
+
+
+def nota_hranire(acum):
+    """Pune in jurnal o hranire venita dupa mai mult de HRANIRE_LENTA_S de la precedenta. Nu arunca."""
+    global _hranire_ultima, _hranire_lenta_log, _hranire_lente_sarite
+    try:
+        precedenta = _hranire_ultima
+        _hranire_ultima = acum
+        if precedenta is None or acum - precedenta <= HRANIRE_LENTA_S:
+            return
+        if _hranire_lenta_log is not None and acum - _hranire_lenta_log < HRANIRE_LENTA_PAUZA_S:
+            _hranire_lente_sarite += 1
+            return
+        sarite = _hranire_lente_sarite
+        _hranire_lente_sarite = 0
+        _hranire_lenta_log = acum
+        log("hranirea ceasului de garda a venit dupa %.1f s de la precedenta (pasul normal ~%ds, pragul placii ~60 s)%s" % (
+            acum - precedenta, PET_INTERVAL_S,
+            (" ; inca %d hraniri lente de la randul dinainte" % sarite) if sarite else ""))
+    except Exception:
+        pass
+
+
 def pet(fd):
     if fd is None:
         return
+    nota_hranire(time.monotonic())
     os.write(fd, b"\0")
 
 
@@ -1272,9 +1467,9 @@ APELURI_CU_FD = ("read", "write", "ioctl")
 
 
 def _citeste_scurt(cale, maxim=256):
+    """r29 (PRF0212A): cu os.read (_citeste_proc), nu cu open()."""
     try:
-        with open(cale) as f:
-            return f.read(maxim).strip()
+        return _citeste_proc(cale, maxim).strip()
     except (OSError, ValueError):
         return ""
 
@@ -2461,6 +2656,63 @@ def reporneste_receptorul(motiv):
     return True
 
 
+def este_oops(text):
+    """True for a kernel log line that starts a fatal oops report (not a WARN_ON)."""
+    t = (text or "").lower()
+    return any(s in t for s in OOPS_SEMNE)
+
+
+def retine_oops(t, text):
+    """Keeps the oops seen (and whether a dvb module shows in its report, within 10 s). Never raises."""
+    global _oops_nucleu
+    try:
+        # a new fatal report more than 10 s after the kept one replaces it (an early non-dvb or aged oops must not
+        # hide a later dvb one)
+        if este_oops(text) and (_oops_nucleu is None or t - _oops_nucleu[0] > 10):
+            _oops_nucleu = (t, text.strip()[:200], "[dvb" in text.lower())
+            log("jurnalul nucleului: oops: %s" % _oops_nucleu[1])
+        elif _oops_nucleu is not None and not _oops_nucleu[2] and 0 <= t - _oops_nucleu[0] <= 10 and \
+                "[dvb" in text.lower():
+            _oops_nucleu = (_oops_nucleu[0], _oops_nucleu[1], True)
+            log("jurnalul nucleului: oopsul de mai sus e in driverul dvb: %s" % text.strip()[:200])
+    except Exception:
+        pass
+
+
+def oops_dvb_proaspat(acum, oops):
+    """True for an oops whose report names a dvb module, seen in the last OOPS_FEREASTRA_S."""
+    return oops is not None and oops[2] and 0 <= acum - oops[0] <= OOPS_FEREASTRA_S
+
+
+def prag_nivel2(acum, oops, lung):
+    """The level 2 threshold: the long one while enigma2 is busy / opkg / night collection, OOPS_PRAG_D after a fresh
+    dvb oops (check_health still asks for the same thread, same wchan, no progress), else CONFIRM_HANG_CHECKS.
+    recuperare_io (the SIGKILL without board reset) waits for CONFIRM_HANG_CHECKS itself, so after a dvb oops the
+    hard reboot comes first, as it should: a new enigma2 would block on the same dead driver."""
+    if lung:
+        return CONFIRM_HANG_CHECKS_OCUPAT
+    return OOPS_PRAG_D if oops_dvb_proaspat(acum, oops) else CONFIRM_HANG_CHECKS
+
+
+def hotarare_oops(acum, oops, pid_enigma2, bataie, lung=False):
+    """(True, detail) when the hard reboot must come now: a fresh dvb oops and the SAME enigma2 that beat before the
+    oops silent since then for OOPS_TACERE_S (the interface thread waits on the dead driver lock, often not in D, so
+    level 2 does not see it). A new enigma2 (other pid, or none yet) is left to level 2 with the short threshold: a GUI
+    restart after a harmless oops must not reboot the receiver. Nothing while enigma2 is busy (scan, rotor), opkg runs
+    or the night collection works (lung). The kernel time of the oops and the heartbeat are both on the monotonic
+    clock (/dev/kmsg microseconds, time.monotonic() in enigma2); a drift of a few seconds is covered by the 10 s
+    beats. Pure, tested on PC."""
+    if lung or not oops_dvb_proaspat(acum, oops):
+        return False, ""
+    t, text, _dvb = oops
+    if bataie is None or pid_enigma2 is None or bataie.get("pid") != pid_enigma2 or bataie.get("bataie", 0) > t:
+        return False, ""
+    if acum - t < OOPS_TACERE_S:
+        return False, ""
+    return True, ("BLOCAJ DUPA OOPS IN DRIVERUL DVB (acum %ds): %s; enigma2 fara bataie dupa oops" % (
+        int(acum - t), text))
+
+
 def pas_decodor(acum, fel_nivel3, interfata, bataie):
     """Pasul nivelului 5 din bucla principala: randurile noi din jurnalul nucleului, hotararea si, la „reporneste”,
     repornirea receptorului. Decodoarele, culegerea de noapte si semnul de pe disc se citesc numai cand jurnalul arata
@@ -2470,6 +2722,7 @@ def pas_decodor(acum, fel_nivel3, interfata, bataie):
     if _jurnal_nucleu is None:
         _jurnal_nucleu = JurnalNucleu()
     for t, text in _jurnal_nucleu.citeste(acum):
+        retine_oops(t, text)
         fel = fel_rand_decodor(text)
         if fel:
             adauga_esec(_esecuri, t, fel)
@@ -2664,11 +2917,10 @@ def _procese_cu_numele(nume, proc=None):
         if not x.isdigit():
             continue
         try:
-            with open(os.path.join(proc, x, "comm")) as f:
-                if f.read().strip() != nume:
-                    continue
-            with open(os.path.join(proc, x, "stat")) as f:
-                stare = f.read().rsplit(")", 1)[-1].split()
+            # r29 (PRF0212A): cu os.read (_citeste_proc), nu cu open()
+            if _citeste_proc(os.path.join(proc, x, "comm"), 256).strip() != nume:
+                continue
+            stare = _citeste_proc(os.path.join(proc, x, "stat"), 4096).rsplit(")", 1)[-1].split()
             if stare and stare[0] == "Z":
                 continue
         except (OSError, IndexError):
@@ -2756,8 +3008,11 @@ def rc_in_lucru(proc=None):
         if not x.isdigit():
             continue
         try:
-            with open(os.path.join(proc, x, "cmdline"), "rb") as f:
-                argumente = f.read(512).split(b"\0")
+            fd = os.open(os.path.join(proc, x, "cmdline"), os.O_RDONLY | getattr(os, "O_BINARY", 0))   # r29: os.read, nu open()
+            try:
+                argumente = os.read(fd, 512).split(b"\0")
+            finally:
+                os.close(fd)
         except OSError:
             continue
         if any(a.endswith((b"/init.d/rc", b"/init.d/rcS")) for a in argumente[:3]):
@@ -2900,21 +3155,43 @@ def _ruleaza_script_serviciu(argumente):
         return True, "timp depasit (%ds)" % SERVICII_TIMEOUT_S
 
 
+def _dbus_sistem_viu(proc=None):
+    """True cand ruleaza un dbus-daemon cu --system (magistrala de sistem); o magistrala de sesiune nu se socoteste."""
+    proc = proc or PROC_DIR
+    for pid in _procese_cu_numele("dbus-daemon", proc):
+        try:
+            with open(os.path.join(proc, str(pid), "cmdline"), "rb") as f:
+                if b"--system" in f.read(4096).split(b"\0"):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
 def curata_pid_serviciu(cheie):
-    """Un pid mort sau refolosit nu trebuie sa pacaleasca avahi-daemon -c."""
-    if cheie != "avahi" or _procese_cu_numele("avahi-daemon"):
+    """Un pid gol, mort sau refolosit nu trebuie sa pacaleasca scriptul de pornire: avahi-daemon -c (pid gol = 0 =
+    "ruleaza", iar -k omora grupul celui care il chema) si init-ul dbus-1 OE-Alliance (`kill -0 ""` = "ruleaza").
+    Fisierul se sterge numai cand nu ruleaza niciun demon al serviciului (avahi-daemon, dbus-daemon --system), citit de
+    doua ori; un pid scris intre timp de un demon care tocmai porneste ramane."""
+    if cheie == "avahi":
+        cai, viu = AVAHI_PID, lambda: bool(_procese_cu_numele("avahi-daemon"))
+    elif cheie == "dbus":
+        cai, viu = DBUS_PID, _dbus_sistem_viu
+    else:
         return
-    for cale in AVAHI_PID:
+    if viu():
+        return
+    for cale in cai:
         try:
             with open(cale) as f:
                 continut = f.read(64)
-            if _procese_cu_numele("avahi-daemon"):
+            if viu():
                 return
             with open(cale) as f:
                 if f.read(64) != continut:
                     continue
             os.unlink(cale)
-            jurnal_servicii("avahi: fisierul pid fara demon viu a fost retras")
+            jurnal_servicii("%s: fisierul pid fara demon viu a fost retras" % cheie)
         except OSError:
             pass
 
@@ -3269,14 +3546,39 @@ def rand_urma_tacere(tacere, pid, principal, procese, incarcare, ultim):
     return "; ".join(parti)
 
 
-def _scrie_urma(tacere, pid, veche, t_veche, acum):
+def cpu_sistem(radacina=None):
+    """Totalul si timpul lucrat; guest este deja inclus in user/nice."""
+    try:
+        text = _citeste_scurt(os.path.join(radacina or PROC_DIR, "stat"), 4096)
+        for rand in text.splitlines():
+            if rand.startswith("cpu "):
+                valori = [int(x) for x in rand.split()[1:]]
+                if len(valori) >= 4:
+                    total = sum(valori[:8])
+                    return total, total - valori[3] - (valori[4] if len(valori) > 4 else 0)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def text_cpu_sistem(veche, noua):
+    if veche is not None and noua is not None:
+        total, lucru = noua[0] - veche[0], noua[1] - veche[1]
+        if total > 0 and 0 <= lucru <= total:
+            return "procesor folosit %d%%" % int(round(100.0 * lucru / total))
+    return ""
+
+
+def _scrie_urma(tacere, pid, veche, t_veche, acum, cpu_veche=None):
     """Pe firul separat: citirile si scrierea randului in jurnalul paznicului, trecut pe disc (fsync)."""
     try:
         _text, principal = fire_in_nucleu(pid, PROC_DIR)
         procese = text_procese(veche, cpu_procese(), acum - t_veche) if veche is not None else ""
-        incarcare = " ".join(_citeste_scurt(os.path.join(PROC_DIR, "loadavg"), 128).split()[:3])
+        procesor = text_cpu_sistem(cpu_veche, cpu_sistem())
         ultim = ultimul_rand(os.path.join(CRASH_LOG_DIR, "hds-interfata.log"))
-        rand = rand_urma_tacere(tacere, pid, principal, procese, incarcare, ultim)
+        rand = rand_urma_tacere(tacere, pid, principal, procese, "", ultim)
+        if procesor:
+            rand = procesor + "; " + rand
         log("urma tacerii: " + rand)
         fd = os.open(LOG_PATH, os.O_WRONLY | os.O_APPEND)
         try:
@@ -3304,12 +3606,13 @@ def pas_urma_tacere(acum, pid_enigma2, bataie, ocupat, fir=True):
         return False
     if _urma["mostra_cheie"] != cheie or _urma["mostra"] is None:
         _urma["mostra"], _urma["mostra_cheie"] = (cpu_procese(), acum), cheie
+        _urma["cpu_sistem"] = cpu_sistem()
     if tacere < URMA_TACERE_S or _urma["cheie"] == cheie:
         return False
     veche, t_veche = _urma["mostra"]
     if acum - t_veche < 1:
         veche = None
-    argumente = (tacere, pid_enigma2, veche, t_veche, acum)
+    argumente = (tacere, pid_enigma2, veche, t_veche, acum, _urma.get("cpu_sistem"))
     if fir:
         # _thread (in nucleul Python), nu threading: pachetul python3-threading nu e in RDEPENDS-ul retetei
         _thread.start_new_thread(_scrie_urma, argumente)
@@ -3323,18 +3626,23 @@ def un_pas(fd, confirmed, urmatoarea_netguard):
     """O verificare (la fiecare PET_INTERVAL_S). Intoarce (confirmed, urmatoarea_netguard). Separata de main(),
     ca probele sa poata rula verificari cu /proc, /dev/watchdog si fisierele inlocuite.
     Ordinea: bataia enigma2 (semnul „ocupat” alege pragul nivelului 2), nivelul 2 si hranirea, nivelul 3 si SIGKILL,
-    nivelul 5 (decodorul video), anuntul memoriei pozelor si a filmelor, nivelul 4 si curatarea jurnalelor de cadere,
-    starea pentru ecran si web."""
+    nivelul 5 (decodorul video), blocajul dupa un oops dvb (r30), anuntul memoriei pozelor si a filmelor, nivelul 4 si
+    curatarea jurnalelor de cadere, starea pentru ecran si web."""
     acum = time.monotonic()
-    pids = find_target_pids(TARGET_PROCESS)
-    pid_enigma2 = min(pids) if pids else None
-    bataie = citeste_bataie()
-    # r14: cat ruleaza opkg, bataia poarta motivul OPKG_MOTIV (nivelurile 3 si 5 asteapta, nivelul 2 pragul lung)
+    # r29 (PRF0212A): o singura trecere prin /proc pentru enigma2 si pentru instalare (_TABEL), stearsa imediat dupa
+    _TABEL[:] = [PROC_DIR, _tabel_proc(PROC_DIR)]
     try:
-        opkg = opkg_in_lucru(acum)
-    except Exception as e:
-        opkg = []
-        log("eroare la cautarea lui opkg: %r" % (e,))
+        pids = find_target_pids(TARGET_PROCESS)
+        pid_enigma2 = min(pids) if pids else None
+        bataie = citeste_bataie()
+        # r14: cat ruleaza opkg, bataia poarta motivul OPKG_MOTIV (nivelurile 3 si 5 asteapta, nivelul 2 pragul lung)
+        try:
+            opkg = opkg_in_lucru(acum)
+        except Exception as e:
+            opkg = []
+            log("eroare la cautarea lui opkg: %r" % (e,))
+    finally:
+        _TABEL[:] = [None, None]
     if opkg:
         bataie = bataie_cu_opkg(bataie, acum)
     proprie = bataie if (bataie is not None and bataie["pid"] == pid_enigma2) else None
@@ -3342,7 +3650,8 @@ def un_pas(fd, confirmed, urmatoarea_netguard):
     # programul de noapte al culegerii (separat de enigma2, fara semn in bataie) muta motorul si acordeaza mereu: pragul
     # lung, ca la scanare (05.10.2026 12:52: un minut in driver la trecerea pe 36,0E a dat repornirea dura)
     lung = bool(motive) or culegere_de_noapte() or bool(opkg)
-    healthy, detail = check_health(CONFIRM_HANG_CHECKS_OCUPAT if lung else CONFIRM_HANG_CHECKS, pids)
+    # r30: after a dvb oops the same thread in D twice in a row is enough (prag_nivel2)
+    healthy, detail = check_health(prag_nivel2(acum, _oops_nucleu, lung), pids)
     io_asteapta = recuperare_io(acum, healthy, pids, opkg=bool(opkg)) if not confirmed else False
     if io_asteapta:
         healthy, detail = True, "astept iesirea interfetei dupa intreruperea I/O, fara resetarea placii"
@@ -3409,6 +3718,20 @@ def un_pas(fd, confirmed, urmatoarea_netguard):
                 log("eroare interna la nivelul 5: %r" % (e,))
             except Exception:
                 pass
+
+    # r30 (TDN0212F, FX2/03, AS219): a dvb oops read by level 5 and no heartbeat of the same enigma2 after it: hard
+    # reboot now, not after 2 + 1 minutes. Also while an I/O recovery waits for its SIGKILL (io_asteapta): the driver
+    # lock is dead, the process will not leave.
+    if not confirmed:
+        try:
+            dupa_oops, detaliu_oops = hotarare_oops(acum, _oops_nucleu, pid_enigma2, proprie, lung)
+        except Exception as e:
+            dupa_oops, detaliu_oops = False, ""
+            log("eroare interna la blocajul dupa oops: %r" % (e,))
+        if dupa_oops:
+            confirmed = True
+            log(detaliu_oops)
+            force_hard_reboot(detaliu_oops)
 
     # Anuntul memoriei pozelor si a filmelor (dupa nivelul 5, care a citit jurnalul nucleului): numai starea si jurnalul,
     # nicio repornire. O eroare aici nu opreste bucla.

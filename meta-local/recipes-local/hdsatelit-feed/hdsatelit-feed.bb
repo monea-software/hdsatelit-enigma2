@@ -6,7 +6,15 @@ stb.hdsatelit.com, legat de baza feedului (HDS_FEED_BAZA: versiunea imaginii sau
 Software pentru HD Satelit."
 LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171dd6425610833a22dbe6"
-PV = "0.1.3"
+PV = "0.1.4"
+
+# 0.1.4 (PUB0312A, 03.12.2026, TODO 03.12 03:55 AS379): pachetul se construieste o data, pentru imaginea noua, dar ajunge si pe
+# puntile bazelor vechi (feedul unei imagini scrise mai vechi, cu actualizarea ei). Acolo sablonul si fisierul de configurare
+# cu HDS_FEED_BAZA ar muta sursele receptorului pe feedul imaginii noi, iar cautarea ar spune „imagine noua” (0.1.3 in
+# Actualizarea 3 pe puntile 0.7.0-0.7.8). La instalarea pe receptor, cand imaginea scrisa (version= din
+# /etc/hdsatelit-model) e pe alta linie x.y decat HDS_FEED_BAZA, adresele feedului public din sablon si din fisierul de
+# configurare trec pe baza scrisa; pe aceeasi linie (imaginea scrisa sau feedul unic al liniei ei) nu se schimba nimic.
+# La fel face si Components/HdsFeedMigratie.py la fiecare cautare (si pentru cei mutati deja).
 
 # Cate o sursa src/gz pe fiecare arhitectura a imaginii (all, procesorul, masina, numele receptorului), toate sub
 #   ${DISTRO_FEED_URI}/<arh>   = https://stb.hdsatelit.com/feed/public/<HDS_FEED_BAZA>/<arh>
@@ -72,6 +80,31 @@ do_install() {
 	install -d ${D}${sysconfdir}/opkg
 	install -m 0644 ${B}/hdsatelit-feed.conf ${D}${sysconfdir}/opkg/hdsatelit-feed.conf
 	install -m 0644 ${B}/${TUNE_PKGARCH}-feed.conf ${D}${sysconfdir}/opkg/${TUNE_PKGARCH}-feed.conf
+}
+
+pkg_postinst:${PN}() {
+	# 0.1.4 (vezi sus): pe o punte, sursele raman pe baza imaginii scrise. La facerea imaginii ($D) nu e nimic de facut
+	# (imaginea si pachetul sunt pe aceeasi linie) si nu se amana nimic pentru prima pornire (stratul nu are postinst-uri
+	# amanate, ca vsftpd_%.bbappend).
+	if [ -n "$D" ]; then
+		exit 0
+	fi
+	b="${HDS_FEED_BAZA}"
+	w=$(sed -n 's/^version=//p' /etc/hdsatelit-model 2>/dev/null | head -n 1 | tr -d ' \r')
+	echo "$w" | grep -Eq '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$' || exit 0
+	[ "$(echo "$w" | cut -d. -f1-2)" = "$(echo "$b" | cut -d. -f1-2)" ] && exit 0
+	be=$(echo "$b" | sed 's/\./\\./g')
+	for f in ${datadir}/hdsatelit/feed-public.conf ${sysconfdir}/opkg/hdsatelit-feed.conf; do
+		[ -f "$f" ] || continue
+		grep -q "https://stb\.hdsatelit\.com/feed/public/$be/" "$f" || continue
+		if sed "s#https://stb\.hdsatelit\.com/feed/public/$be/#https://stb.hdsatelit.com/feed/public/$w/#g" "$f" > "$f.hds-nou"; then
+			chmod 0644 "$f.hds-nou" || true
+			mv -f "$f.hds-nou" "$f" || rm -f "$f.hds-nou" || true
+		else
+			rm -f "$f.hds-nou" || true
+		fi
+	done
+	exit 0
 }
 
 FILES:${PN} = "${sysconfdir}/opkg/hdsatelit-feed.conf ${sysconfdir}/opkg/${TUNE_PKGARCH}-feed.conf ${datadir}/hdsatelit/feed-public.conf"

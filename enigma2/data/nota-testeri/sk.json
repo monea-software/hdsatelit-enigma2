@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "sk": {
+  "titlu": "Oznámenie o ochrane súkromia pre beta testerov",
+  "versiune_text": "Verzia 5, 29. novembra 2026",
+  "rezumat": "Aké údaje odosiela váš prijímač, keď ste beta testerom image HD Satelit, kto ich dostáva, prečo, ako dlho ich uchovávame a ako sa kedykoľvek odhlásiť.",
+  "sectiuni": [
+   {
+    "titlu": "Stručne",
+    "paragrafe": [
+     "Prijímač dostane náhodný identifikátor. Meno a e-mail sú voliteľné. Údaje používame na zlepšenie image na vašom modeli. Záznamy môžu obsahovať technické údaje opísané nižšie; heslá sú maskované.",
+     "Prijímač posiela aj odtlačok vypočítaný z jeho dosky, aby bol započítaný iba raz, aj keď je nainštalovaný vo viacerých slotoch alebo preinštalovaný. Z odtlačku nemožno zistiť MAC adresu ani sériové číslo a tie prijímač neopúšťajú.",
+     "Údaje programu testerov odchádzajú po súhlase iba pre zaškrtnuté druhy. Samostatne môže neúspešné spustenie automaticky odoslať technickú správu opísanú nižšie. Pomoc sa spúšťa iba vtedy, keď o ňu požiadate vy.",
+     "Ak necháte zaškrtnuté „Posielať automaticky každý deň“, prijímač sám odošle raz denne v noci iba vami zaškrtnuté druhy. Zaškrtnutie môžete kedykoľvek zrušiť.",
+     "Samostatne od registrácie ako tester môže prijímač pri neúspešnom spustení automaticky odoslať anonymnú technickú správu bez osobných údajov na opravu spustenia. Ak píšete na fóre prijímača, správa sa zobrazí verejne pod vami zvoleným menom alebo pod automatickým menom."
+    ]
+   },
+   {
+    "titlu": "Kto dostáva údaje",
+    "paragrafe": [
+     "Údaje dostáva Eduard Monea, fyzická osoba, ktorá vytvára image HD Satelit. Monea Software a HD Satelit sú značky, pod ktorými pracuje; nie sú to firmy.",
+     "S akoukoľvek otázkou o vašich údajoch nám napíšte na contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Napíšte nám na contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Bez platby alebo iných odmien",
+    "paragrafe": [
+     "Činnosť beta testera je dobrovoľná a nie je odmeňovaná peniazmi ani iným spôsobom. Vaším ziskom je čoraz lepší softvér na vlastnom prijímači, vytvorený tak, ako si ho prajete. HD Satelit vyvíja fyzická osoba s veľmi obmedzenými zdrojmi, ktoré sa používajú na testovacie prijímače a vývojové nástroje, ktoré sú drahé. Ak získame sponzorstvo od výrobcov, nové prijímače alebo ceny, ponúkneme ich beta testerom prostredníctvom súťaží, pokiaľ nám to rozpočet dovolí. Dovtedy pracujeme v duchu komunity open source: príspevok každého robí softvér lepším pre všetkých."
+    ]
+   },
+   {
+    "titlu": "Aké údaje prijímač odosiela",
+    "paragrafe": [
+     "Pri registrácii vám prijímač ukáže šesť druhov údajov, všetky zaškrtnuté od výroby, každý so svojím krátkym riadkom, a pod nimi zaškrtávacie políčko „Posielať automaticky každý deň“ (pozri nižšie pri automatickom odosielaní). Môžete zrušiť zaškrtnutie ktoréhokoľvek pri registrácii alebo neskôr z menu testera v časti „Údaje, ktoré posielam“, na prijímači alebo vo webovom rozhraní. Odchádzajú iba zaškrtnuté druhy."
+    ],
+    "tabel": [
+     [
+      "Záznamy pádov a chýb",
+      "Čo sa stalo pri zastavení rozhrania alebo páde obrazovky; heslá sú maskované, ostatné technické údaje v zázname môžu zostať."
+     ],
+     [
+      "Naskenované kanály",
+      "Satelity, frekvencie a názvy kanálov nájdené pri skenovaní, pre databázu všetkých prijímačov a pre SatBase. Bez obľúbených, bez káblového a terestriálneho vysielania."
+     ],
+     [
+      "Pamäť, procesor, teplota a spustenie",
+      "Ako je prijímač zaťažený počas dňa a ako dlho trvá spustenie."
+     ],
+     [
+      "Používané obrazovky a funkcie",
+      "Aké obrazovky otvárate a koľkokrát, aby sme vedeli, čo zlepšiť ako prvé."
+     ],
+     [
+      "Údaje prijímača",
+      "Pamäť, tunery, sieťové karty (bez MAC adresy), výstup HDMI, ovládače a nainštalované moduly prístupu, aby sme prispôsobili image a zoznam prijímačov."
+     ],
+     [
+      "Výsledky testov",
+      "Čo zistili testy spustené vami z menu testera: čo funguje a čo nie na vašom modeli."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Každý balík má na začiatku tých istých niekoľko riadkov: náhodný identifikátor, odtlačok prijímača, model prijímača, verdikt ochrany modelu (čip, typ dosky a interná pamäť zaokrúhlená na GB, teda hodnoty modelu, nie vášho konkrétneho prijímača), verziu image, jazyk menu, hodiny prevádzky a čas zberu údajov. Model hlási image, nie vy: ak ochrana modelu prijímač nerozpozná, odosiela sa prázdny údaj o modeli.",
+     "Pri stlačení „Súhlasím“ odchádza súhlas (vaše zaškrtnutia, verzia oznámenia a, ak ste ich zadali, meno a e-mail) a prvé odoslanie zaškrtnutých druhov. Potom každý druh odchádza tak, ako je pri ňom napísané nižšie."
+    ]
+   },
+   {
+    "titlu": "Záznamy pádov a chýb",
+    "paragrafe": [
+     "Čo obsahujú: nové záznamy zapísané pri zastavení rozhrania alebo páde obrazovky. Zo systémových odchádzajú iba posledné riadky záznamu rozhrania a verzia; zo záznamov spadnutej obrazovky názov obrazovky a stopa chyby. Odchádzajú aj ostatné chybové záznamy image, ktoré si prijímač uchováva po reštarte: záznam aktualizácie (čo sa nainštalovalo a s akým výsledkom) a záznamy rozšírení (inštalácia, aktualizácia, vymazanie). Plus nové riadky strážcu prijímača: kedy reštartoval rozhranie a prečo. Systémový záznam neodchádza.",
+     "Záznamy sa posielajú tímu s heslami maskovanými cez ***. Môžu obsahovať názvy kanálov, sieťové adresy, cesty k súborom a ďalšie technické údaje prítomné v zázname. Nepredpokladajte, že celý text je anonymný. Nepíšte do správ heslá ani osobné údaje.",
+     "Ako často: iba nové záznamy od posledného odoslania. Pri automatickom odosielaní ich prijímač hľadá 5 minút po každom spustení rozhrania (teda aj po neočakávanom zastavení alebo po neúspešnej aktualizácii) a raz denne v noci; inak keď stlačíte „Poslať teraz“. Odchádzajú najviac 3 záznamy denne. Veľkosť: z jedného záznamu odchádza najviac posledných 64 KB textu; balík má zvyčajne 3-20 KB komprimovane."
+    ]
+   },
+   {
+    "titlu": "Naskenované kanály",
+    "paragrafe": [
+     "Čo obsahujú: iba satelitné kanály. Transpondéry (pozícia satelitu, frekvencia, symbolová rýchlosť, polarizácia, FEC, systém DVB-S alebo DVB-S2, modulácia, roll-off a pilot) a služby na nich (čísla SID, TSID a ONID, typ služby, názov a poskytovateľ).",
+     "Neodchádzajú: káblové a terestriálne kanály (ukázali by vášho operátora a región), zoznamy obľúbených, PID a internetové toky.",
+     "Ako často: pri registrácii; potom pri automatickom odosielaní iba po skenovaní, ktoré zmenilo zoznam, a najviac raz týždenne; pomocou „Poslať teraz“ kedykoľvek, keď sa zoznam zmenil od posledného odoslania. Veľkosť: zvyčajne 20-150 KB komprimovane; zoznam väčší ako 512 KB neodchádza.",
+     "Na čo slúžia: pre databázu všetkých prijímačov a pre SatBase (satbase.hdsatelit.com), aby boli frekvencie aktuálne pre všetkých."
+    ]
+   },
+   {
+    "titlu": "Pamäť, procesor, teplota a spustenie",
+    "paragrafe": [
+     "Čo obsahujú: pamäť (celková, koľko je voľnej, najnižšia a priemerná za deň, najväčšia pamäť použitá rozhraním), zaťaženie procesora (priemer a špička za deň), teplota procesora (priemer a špička), ako dlho trvá spustenie, koľkokrát sa v ten deň reštartovalo rozhranie a ako dlho bol prijímač zapnutý. Prijímač ich meria každých 10 minút, iba kým ste zaregistrovaný.",
+     "Ako často: raz denne pri automatickom odosielaní alebo keď stlačíte „Poslať teraz“; odchádza to, čo sa nazbieralo od posledného odoslania. Veľkosť: menej ako 1 KB."
+    ]
+   },
+   {
+    "titlu": "Používané obrazovky a funkcie",
+    "paragrafe": [
+     "Čo obsahujú: koľkokrát sa otvorila každá obrazovka prijímača podľa jej názvu v programe (napríklad ChannelSelection, zoznam kanálov; najviac 150 obrazoviek), koľko prepnutí kanálov a koľko nahrávaní sa spustilo. Prijímač ich počíta iba vtedy, keď ste zaregistrovaný. Neodosielajú sa kanály, ktoré ste sledovali, čo ste nahrali ani názvy súborov.",
+     "Ako často: raz denne pri automatickom odosielaní alebo keď stlačíte „Poslať teraz“; odchádza počítanie od posledného odoslania. Veľkosť: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Údaje prijímača",
+    "paragrafe": [
+     "Čo obsahujú: ako je vyrobený váš prijímač, nie čo s ním robíte. Doska (model určený ochranou modelu, čip, typ dosky, názov dosky udaný systémom, procesor a počet jadier), pamäť (RAM, interná pamäť a názvy a veľkosti jej oddielov bez ich obsahu), tunery (umiestnenie, typ, režimy a ich názvy), sieťové karty Wi-Fi, Bluetooth a Ethernet (typ, ako sú pripojené v prijímači, kód produktu, názov a ovládač), výstup HDMI (obrazové režimy, HDR a CEC), predný displej, typ diaľkového ovládača, verzie ovládačov, pripojené USB zariadenia (typ, kód produktu a názov) a názvy balíkov, ktoré zostali po aktualizácii nedoinštalované.",
+     "Nainštalované moduly prístupu: pre každý názov balíka a jeho verziu, feed, z ktorého možno získať rovnakú verziu, či ide o vybraný modul a či beží. Bez ich konfiguračných súborov, kľúčov, serverov, čítačiek alebo kanálov otvorených s nimi.",
+     "Neodchádzajú: MAC adresa sieťových kariet, názov vašej siete, IP adresy, sériové čísla USB zariadení a názvy súborov na nich.",
+     "Ako často: pri registrácii, potom iba keď sa niečo zmení. Prijímač si pamätá kontrolný súčet posledného odoslaného balíka a odošle znova iba vtedy, keď aktuálne údaje dajú iný súčet.",
+     "Na čo slúžia: aby sme prispôsobili image každému modelu a doplnili zoznam prijímačov na webe (pamäť, tunery, Wi-Fi). Server ukladá iba posledný balík vášho prijímača."
+    ]
+   },
+   {
+    "titlu": "Výsledky testov",
+    "paragrafe": [
+     "Čo obsahujú: čo zistili testy prijímača, ktoré spúšťate vy z menu testera v časti „Testy prijímača“, keď ich váš image má: ktoré testy bežali, ktoré fungovali a ktoré nie a prečo, ako dlho trvali a namerané hodnoty, s modelom a verziou image. Server ukladá iba známe polia testov a nahradí znakom akýkoľvek text, ktorý sa podobá na MAC alebo IP adresu.",
+     "Ako často: keď vy odošlete výsledky z obrazovky testov a pri automatickom odosielaní raz denne, iba ak sa výsledok posledného spustenia zmenil od predchádzajúceho odoslania. Veľkosť: najviac 128 KB.",
+     "Na čo slúžia: aby sme vedeli, čo funguje a čo nie na každom modeli prijímača."
+    ]
+   },
+   {
+    "titlu": "Automatické odosielanie",
+    "paragrafe": [
+     "Ak necháte zaškrtnuté „Posielať automaticky každý deň“, prijímač sám odošle raz denne v noci iba vami zaškrtnuté druhy údajov a hneď po neočakávanom zastavení rozhrania alebo po neúspešnej aktualizácii. Nič neodchádza dvakrát. Zaškrtnutie môžete kedykoľvek zrušiť; vtedy odchádza iba to, čo odošlete cez „Poslať teraz“, alebo vaše správy. Zaškrtnutie je nastavené od výroby, rovnako ako druhy údajov, a zmeníte ho v menu testera v časti „Údaje, ktoré posielam“.",
+     "Kedy: raz denne, medzi 03:00 a 06:00 podľa času prijímača, v náhodne zvolenú minútu pri každom spustení (aby neprišli všetky prijímače naraz) a najmenej 20 hodín po predchádzajúcom odoslaní. Ak bol prijímač v noci vypnutý a prešlo viac ako 26 hodín, odošle pri ďalšom spustení po 5-35 minútach. Nové záznamy hľadá aj 5 minút po každom spustení rozhrania. Neodosiela počas nahrávania ani počas inštalácie balíkov: skúsi to znova o 10 minút.",
+     "„Poslať teraz“ z menu testera alebo z webového rozhrania hneď zhromaždí všetky zaškrtnuté druhy a odošle ich bez ohľadu na to, či je zaškrtnuté automatické odosielanie.",
+     "Bez internetu balíky čakajú na prijímači vo fronte: najviac 20 balíkov a 1 MB a nad túto hranicu sa najskôr stratia najstaršie. Prijímač to skúša znova každú hodinu. Čo odišlo a čo čaká, vidíte v menu testera v časti „Čo som odoslal“; čas posledného odoslania je napísaný dole v menu testera."
+    ]
+   },
+   {
+    "titlu": "Správy z menu testera",
+    "paragrafe": [
+     "Po registrácii nám z menu testera môžete poslať správu: typ (chyba, nápad alebo otázka), váš text a, ak chcete, obrazovku alebo funkciu, o ktorej píšete.",
+     "Iba ak pri odoslaní zaškrtnete, správa dostane aj záznam poslednej chyby, vyčistený ako vyššie, a snímku obrazovky iba s menu, bez obrazu kanála. Na prijímači máte po stlačení Odoslať 15 sekúnd na zatvorenie menu testera a otvorenie obrazovky, o ktorej píšete; potom prijímač urobí snímku. Z webového rozhrania sa snímka urobí hneď s tým, čo je vtedy na obrazovke.",
+     "Obmedzenia: text má najviac 4000 znakov, snímka obrazovky najviac 400 KB a odchádza najviac 10 správ denne. Odpovede tímu nájdete v menu testera v časti „Odpovede tímu“.",
+     "Správy sa samy nedostanú na fórum. Ak je správa užitočná aj pre iných, napíšeme na fóre tému bez vašich údajov a pošleme vám odkaz. Nepíšte do správ heslá ani iné údaje, o ktorých nechcete, aby sme ich vedeli."
+    ]
+   },
+   {
+    "titlu": "Čo prijímač neodosiela",
+    "lista": [
+     "adresa pripojenia sa neukladá ako pole profilu; technické adresy môžu existovať v odoslaných záznamoch;",
+     "MAC adresa a sériové číslo prijímača alebo USB zariadení (odtlačok sa počíta z dosky, ale neprezrádza ich);",
+     "heslá, kľúče a tokeny;",
+     "názov siete Wi-Fi;",
+     "vaše zoznamy kanálov: obľúbené, káblové a terestriálne kanály, internetové toky;",
+     "názvy vašich filmov a nahrávok;"
+    ]
+   },
+   {
+    "titlu": "Anonymizácia",
+    "paragrafe": [
+     "Identifikátor: pri registrácii prijímač náhodne vytvorí číslo z 32 hexadecimálnych číslic. Nepochádza z MAC adresy, zo sériového čísla ani z ničoho iného na prijímači, takže nevedie k vám. Vidíte ho v menu testera a na webovej stránke prijímača; zapíšte si ho, ak chcete mať možnosť nás o niečo požiadať aj bez prijímača. Keď odídete z programu s vymazaním údajov, anonymný identifikátor zostáva na prijímači na dobu neurčitú. Profil a osobné údaje sa vymažú.",
+     "Odtlačok: prijímač ho vypočíta z MAC adresy sieťovej karty a zo sériového čísla internej pamäte jednosmernou funkciou (PBKDF2-SHA256, 100 000 prechodov); odchádza iba výsledok, 32 hexadecimálnych číslic. Je rovnaký v každom slote a po každej reinštalácii, takže server započíta váš prijímač iba raz. Z neho nemožno zistiť MAC adresu ani sériové číslo a tie prijímač neopúšťajú. Nepoužívame ho na nič iné.",
+     "IP adresa: program servera ju nečíta ani nezapisuje a záznam webového servera je pre adresy programu vypnutý. Webový server ju používa iba v pamäti, aby zastavil príliš časté požiadavky z rovnakej adresy bez toho, aby ju spájal s údajmi. To nevylučuje technické adresy, ktoré sa objavujú v texte odoslaných záznamov.",
+     "Čas: čas, kedy sa údaje zozbierali, odchádza zaokrúhlený na minútu, v UTC, bez vášho časového pásma.",
+     "Cesta: údaje odchádzajú iba cez HTTPS s overeným certifikátom servera. Spojenie prechádza cez Cloudflare, ktorý chráni celý web stb.hdsatelit.com ako pri každej jeho stránke."
+    ]
+   },
+   {
+    "titlu": "Meno a e-mail (voliteľné)",
+    "paragrafe": [
+     "Môžete ich nechať prázdne; program funguje rovnako. Ak ich napíšete, odchádzajú iba spolu so súhlasom (pri registrácii a keď zmeníte zaškrtnutia) a na serveri sú v samostatnej tabuľke. Meno používame iba na to, aby sme sa vás mohli niečo opýtať o probléme nájdenom na vašom prijímači, a e-mail iba na odpovede tímu.",
+     "Ak ste zadali e-mail, dostávate naň odpovede tímu na vaše správy (najviac jeden e-mail za 10 minút) a môžete sa kedykoľvek odhlásiť jedným kliknutím z odkazu na konci každého e-mailu.",
+     "Neobjavujú sa nikde verejne a nikomu ich nedávame; nejde o verejné meno uvedené nižšie. Ak ich vymažete z menu testera v časti „Údaje, ktoré posielam“, vymažú sa aj zo servera."
+    ]
+   },
+   {
+    "titlu": "Verejné meno a prepojenie účtu (voliteľné)",
+    "paragrafe": [
+     "Ak sa chcete zobrazovať verejne ako beta tester, v menu testera v časti „Verejný profil“ si vyberiete verejné meno: 2-40 znakov, písmená, číslice, medzera, bodka alebo pomlčka. Server ho dáva do verejného zoznamu testerov každého modelu, aby sa zobrazilo na webe, na stránke beta testerov a pri vašom modeli prijímača. Bez verejného mena sa nezobrazujete nikde.",
+     "Pre verejné meno si prijímač vytvorí svoj tajný kľúč, uchovávaný iba na prijímači, ktorý sa nikdy neobjaví na obrazovke ani vo webovom rozhraní; server uchováva iba jeho odtlačok (SHA-256). Na prijímači nezadávate žiadne heslo.",
+     "Keď vám ich prijímač ukáže, sú ešte dve cesty: prepojíte účet, ktorý už máte na fóre image (stb.hdsatelit.com/forum), pomocou QR kódu naskenovaného telefónom, na ktorom ste prihlásený na fórum, alebo pomocou 6-miestneho kódu zo stránky prepojenia; alebo napíšete na prijímači e-mail a server vám pošle potvrdzovací odkaz pre nový účet na fóre, kde si nastavíte heslo z akéhokoľvek zariadenia. Kódy sú jednorazové, vypršia o 10 minút a majú limit pokusov. Tieto dve cesty sa na prijímači objavia až po tom, čo ich zapneme na serveri.",
+     "Pri prepojení účtu server testerov uchováva iba názov vášho účtu na fóre, prepojený s identifikátorom prijímača. Fórum nevidí identifikátor ani údaje odoslané prijímačom. E-mail pre účet používame iba pre účet a pre odpovede tímu.",
+     "Verejné meno odstránite kedykoľvek z prijímača („Prestať sa zobrazovať verejne“) alebo z webového rozhrania; rovnako odpojíte účet. Odchod z programu vymaže verejné meno aj prepojenie; váš účet na fóre zostáva váš."
+    ]
+   },
+   {
+    "titlu": "Vzdialená pomoc (voliteľná)",
+    "paragrafe": [
+     "Samostatne od vyššie uvedených údajov môžete spustiť Vzdialenú pomoc z Menu > Nastavenia > Vzdialená pomoc (do 0.6.12 z menu testera) alebo zo stránky /asistenta webového rozhrania. Spúšťate ju iba vy a vyberiete si trvanie: 2 hodiny (predvolené), 24 hodín, jeden týždeň, jeden mesiac alebo trvalo. Trvanie môžete zmeniť, kým je zapnutá, a kedykoľvek ju zastaviť z prijímača alebo z webového rozhrania; na konci zvoleného trvania sa zastaví sama. Ak vyberiete trvalo, zostane zapnutá, kým ju nezastavíte vy.",
+     "Kým je zapnutá, na obrazovke vidíte značku. Tím môže vidieť obrazovky, nastavenia a obraz kanála a môže ovládať prijímač cez všetky menu vrátane menu modulov prístupu, môže inštalovať balíky a reštartovať rozhranie. Požiadavky sa zobrazujú v zázname. Môžete ju kedykoľvek zastaviť.",
+     "Čo sa k nám dostane: model a verzia prijímača, krajina, čas a trvanie spustenia, čo ste vybrali v „S čím ti pomôžeme?“ a riadok, ktorý ste napísali, ak ste ich zadali, a odpovede na požiadavky zo záznamu. Vašu internetovú adresu neukladáme. Údaje zostávajú na našom serveri 30 dní, potom sa vymažú. Prijímač posiela aj odtlačok dosky; ak ste zaregistrovaný ako tester, posiela meno registrácie alebo verejné meno. Pomoc umožňuje prístup k nastaveniam a súborom podľa informácie zobrazenej pri jej spustení."
+    ]
+   },
+   {
+    "titlu": "Prečo používame údaje",
+    "paragrafe": [
+     "Iba na zlepšovanie image HD Satelit na vašom modeli prijímača: na hľadanie a opravu pádov, aby sme videli, ako je prijímač zaťažený, ktoré obrazovky sú dôležitejšie a čo funguje alebo nie na každom modeli, a na prispôsobenie image každému modelu. Naskenované kanály idú aj do databázy všetkých prijímačov a do SatBase, aby boli frekvencie aktuálne pre všetkých, a údaje prijímača nám pomáhajú dopĺňať zoznam prijímačov na webe. Údaje nepredávame a nepoužívame ich na reklamy.",
+     "Právny základ: váš súhlas. Dávate ho na prijímači alebo vo webovom rozhraní zaškrtnutím „Prečítal som si Oznámenie o ochrane súkromia a súhlasím s odosielaním vyššie zaškrtnutých údajov.“ a tlačidlom „Súhlasím“. Toto zaškrtnutie je jediné od výroby nezaškrtnuté a bez neho tlačidlo nefunguje. Súhlas môžete kedykoľvek odvolať (pozri nižšie).",
+     "Jediná vec, ktorá sa s údajmi robí automaticky: server počíta zaregistrované prijímače pre každý model, každý iba raz (podľa odtlačku), a počet sa zobrazuje na stránke prijímača na webe. Keď má model v stave alfa testera, ktorého prijímač bežal s image niekoľko hodín, model môže na webe prejsť do stavu beta. Ten počet a dátum o vás nič nehovoria."
+    ]
+   },
+   {
+    "titlu": "Kde sú údaje uložené",
+    "paragrafe": [
+     "Na serveri webu stb.hdsatelit.com, prenajatom od spoločnosti Hetzner v Nemecku (Európska únia). Čítame ich iba my, ktorí pracujeme na image."
+    ]
+   },
+   {
+    "titlu": "Ako dlho ich uchovávame",
+    "lista": [
+     "záznamy pádov a chýb a výsledky testov: 6 mesiacov;",
+     "pamäť, procesor, teplota a spustenie, potom používané obrazovky a funkcie: 12 mesiacov;",
+     "naskenované kanály a údaje prijímača: iba posledný balík prijímača, kým ste zaregistrovaný;",
+     "súhlas, meno a e-mail, verejné meno a prepojenie účtu: kým neodídete z programu alebo kým neuplynie 12 mesiacov bez akejkoľvek správy od prijímača;",
+     "odtlačok prijímača: kým ste zaregistrovaný; po odchode z programu server uchováva ďalších 12 mesiacov iba jeho kontrolný súčet bez identifikátora a bez ďalších údajov, aby nová registrácia toho istého prijímača nebola oznámená ako nový prijímač;",
+     "správy, odpovede a priložené záznamy: tiež kým neodídete z programu alebo kým neuplynie 12 mesiacov bez akejkoľvek správy od prijímača; priložené snímky obrazovky: 6 mesiacov;",
+     "zálohy databázy vytvárané denne uchovávajú aj vymazané údaje najviac 14 dní."
+    ],
+    "paragrafe_dupa": [
+     "Anonymný identifikátor vybraný náhodne zostáva na prijímači na dobu neurčitú, vrátane doby po vymazaní údajov. Meno, e-mail, verejné meno, prepojenie účtu, kľúč profilu a osobné balíky sa vymažú; ponechaný identifikátor neuchováva profil ani registráciu na serveri.",
+     "„Bez akejkoľvek správy“ znamená bez akéhokoľvek balíka, súhlasu alebo správy od prijímača. Server sám každý deň vymaže to, čomu uplynula lehota. Zostáva iba počet testerov na každom modeli a dátum, kedy bol model potvrdený: nie sú to nikoho údaje."
+    ]
+   },
+   {
+    "titlu": "Ako sa odhlásiť a ako požiadať o vymazanie",
+    "pasi": [
+     "Zrušíte zaškrtnutie druhu údajov v menu testera v časti „Údaje, ktoré posielam“, na prijímači alebo vo webovom rozhraní: tento druh už neodchádza a server ho tiež odmietne.",
+     "Zrušíte zaškrtnutie „Posielať automaticky každý deň“: nič už neodchádza samo, iba to, čo odošlete vy. Ak zrušíte zaškrtnutie všetkých druhov, údaje už neodchádzajú vôbec. To, čo ste odoslali, zostáva uchované do vyššie uvedených lehôt.",
+     "Vyberiete „Pozastaviť (registrácia zostane zachovaná)“: odosielanie sa zastaví a vystúpite z počítania aktívnych testerov. Identifikátor, profil, meno, e-mail, prepojený účet a vaše voľby zostávajú; keď ho znova spustíte, pokračujete v tej istej registrácii. Pozastavenie nie je vymazaním údajov.",
+     "Vyberiete „Odísť z programu a vymazať údaje“ na prijímači alebo vo webovom rozhraní: server vymaže všetko, čo súvisí s vaším identifikátorom (odtlačok, balíky, kanály, údaje prijímača, výsledky testov, správy, meno a e-mail, verejné meno a prepojenie účtu). Prijímač vymaže osobné údaje, kľúč profilu a osobné balíky, ale ponechá anonymný identifikátor na dobu neurčitú. Bez internetu zostáva žiadosť o vymazanie uložená a odošle sa ako prvá po obnovení spojenia. Opätovná registrácia používa rovnaký identifikátor s novým súhlasom a bez vymazaného profilu.",
+     "Bez prijímača (dali ste ho niekomu inému, preflashovali ste ho alebo už neštartuje): napíšte nám na contact@hdsatelit.com s identifikátorom a my údaje vymažeme."
+    ],
+    "paragrafe_dupa": [
+     "Odvolanie súhlasu nemení to, čo sa s údajmi urobilo dovtedy."
+    ]
+   },
+   {
+    "titlu": "Vaše práva",
+    "paragrafe": [
+     "Máte právo zistiť, aké údaje máme pre váš identifikátor, a získať ich kópiu, opraviť meno, e-mail a verejné meno, požiadať o vymazanie údajov a kedykoľvek odvolať svoj súhlas. Odvolanie nemení to, čo sa s údajmi urobilo dovtedy. Napíšte nám na contact@hdsatelit.com s identifikátorom a odpovieme vám najneskôr do jedného mesiaca. Posledný odoslaný balík si môžete kedykoľvek pozrieť priamo na prijímači v časti „Čo práve posielam“.",
+     "Ak si myslíte, že s vašimi údajmi nezaobchádzame správne, môžete podať sťažnosť úradu na ochranu údajov: v Rumunsku je to Národný úrad pre dohľad nad spracúvaním osobných údajov (ANSPDCP, dataprotection.ro) alebo úrad vo vašej krajine."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Keď sa mení oznámenie",
+    "paragrafe": [
+     "Verzia 5 z 29. novembra 2026 opravuje opis úplnej pomoci, záznamov s maskovanými heslami a technickej správy o spustení. Verzia 4 spresnila uchovávanie lokálneho identifikátora; verzia 3 pridala moduly prístupu a pozastavenie. Zmena oznámenia vyžaduje opätovný súhlas pre zaškrtnuté údaje. Kým ho neprijmete, program testerov zastaví odosielanie s výnimkou žiadosti o vymazanie.",
+     "Dole v menu testera vidíte dátum vášho súhlasu a verziu oznámenia, ktorú ste prijali."
+    ]
+   }
+  ],
+  "noutati": [
+   "Oznámenie opisuje úplnú pomoc, záznamy s maskovanými heslami a automatickú technickú správu o spustení. Pomoc sa spúšťa iba vtedy, keď o ňu požiadate vy, a môžete ju kedykoľvek zastaviť."
+  ]
+ }
+}

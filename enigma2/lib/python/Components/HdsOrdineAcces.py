@@ -28,6 +28,8 @@
 #     mai incearca pe acelasi canal NEINCERCAT_S secunde; randul al carui rand P: al omului a disparut iese si el.
 # Un refuz sau timeout proaspat al contului local poate cere aceeasi ocolire si fara
 # un rand P: al utilizatorului. Fara aceasta dovada, modulul isi tine singur memoria.
+# Imaginea dovedita pe serviciul curent exclude o hotarare negativa cand modulul nu anunta ECM.
+# Fara eveniment video, doua citiri PTS confirma progresul inainte de a trata lipsa ECM ca esec.
 #
 # BLOCUL NOSTRU sta in capul fisierului, intre MARCA_INCEPUT si MARCA_SFARSIT (modulul ignora comentariile, iar randul de sus
 # castiga, deci al nostru e intaiul pentru canalul lui; un I: de sus scoate CAID-ul inainte ca randurile P: sa-l vada). Randurile omului nu se schimba si nu se sterg niciodata; cu setarea
@@ -402,7 +404,7 @@ def liniiStare(traducere=None, dosar=DOSAR_STARE, pornita=None):
 def dosareAlese():
 	"""[(<x>.dvbapi, sufixul modulului, felul)] ale modulelor alese care ruleaza, cu fisierul existent. Pe un fir."""
 	from Components import HdsModuleAcces as H
-	sistem = H.SistemAcces()
+	sistem = H.SistemCuMemorie(H.SistemAcces())
 	stari = H.feluri_de_aratat(sistem)
 	alese = {}
 	for st in stari:
@@ -427,7 +429,9 @@ class _S(object):
 	ultimaRepornire = -1e12
 	reporniri = {}
 	deRepornit = None       # (fel, sufix, cheie serviciu) cerut de fir, facut pe firul enigma2
-	inLucru = False         # un fir hotaraste acum (ceasul nu se opreste pana nu termina)
+	inLucru = 0             # cate fire hotarasc acum (ceasul nu se opreste pana nu termina toate; PRF0312A T2-1: numar)
+	deInvatat = None        # raspunsul este cunoscut; scrierea asteapta prima imagine
+	ceasLucru = None
 
 
 def _pornita():
@@ -464,6 +468,9 @@ def _eveniment(ev):
 	try:
 		from enigma import iPlayableService as I
 		if ev == I.evStart:
+			_S.deInvatat = None
+			if _S.ceasLucru is not None:
+				_S.ceasLucru.stop()
 			_S.zap = {"t": time.time(), "mono": time.monotonic(), "gata": False, "caids": None}
 		elif ev == I.evUpdatedInfo and _S.zap is not None and not _S.zap["gata"] and _S.zap["caids"] is None:
 			if not _pornita():
@@ -477,7 +484,16 @@ def _eveniment(ev):
 			_S.zap.update({"ref": ref, "srvid": sid, "k": cheie(sid, tsid, onid), "caids": caids})
 			if _S.ceas is not None:
 				_S.ceas.start(VERIFICARE_MS, False)
+		elif (_S.zap is not None and (not _S.zap["gata"] or _S.deInvatat is not None) and ev in tuple(
+			getattr(I, name, None) for name in ("evVideoSizeChanged", "evVideoProgressiveChanged",
+				"evVideoFramerateChanged", "evVideoGammaChanged"))):
+			ref = _S.nav.getCurrentlyPlayingServiceReference() if _S.nav else None
+			if ref is not None and ref.type == 1 and not ref.getPath():
+				_S.zap["imagine_ref"] = ref.toString()
 		elif ev in (I.evEnd, I.evStopped):
+			_S.deInvatat = None
+			if _S.ceasLucru is not None:
+				_S.ceasLucru.stop()
 			if _S.zap is not None:
 				_S.zap["gata"] = True
 	except Exception as e:
@@ -487,6 +503,29 @@ def _eveniment(ev):
 def _accesSchimbat():
 	if _S.zap is not None and not _S.zap.get("gata") and getattr(_S, "ceasEveniment", None) is not None:
 		_S.ceasEveniment.start(0, True)
+
+
+def _imagineDovedita(z):
+	"""True cu imagine, None cat confirmam PTS, False fara progres video."""
+	if z.get("imagine_ref") == z.get("ref"):
+		return True
+	try:
+		from enigma import iServiceInformation
+		s = _S.nav.getCurrentService() if _S.nav else None
+		info = s and s.info()
+		pts = info.getInfo(iServiceInformation.sUser + 40) if info else -1
+	except (AttributeError, TypeError, RuntimeError):
+		return False
+	if pts < 0:
+		return False
+	acum = time.monotonic()
+	vechi = z.get("proba_pts")
+	if vechi is None:
+		z["proba_pts"] = (pts, acum)
+		return None
+	if pts != vechi[0]:
+		return True
+	return False if acum - vechi[1] >= 1.0 else None
 
 
 def _laCeas():
@@ -535,26 +574,86 @@ def _laCeas():
 	if not identity or not d.get("conexiune"):
 		z["gata"] = True
 		return
+	if raspuns is None:
+		try:
+			ref = _S.nav.getCurrentlyPlayingServiceReference()
+			if ref is None or ref.toString() != z["ref"]:
+				z["gata"] = True
+				return
+		except AttributeError:
+			pass
+		imagine = _imagineDovedita(z)
+		if imagine is None:
+			return
+		if imagine:
+			z["gata"] = True
+			return
 	z["gata"] = True
 	_pePeFir(dict(z), raspuns)
 
 
 def _pePeFir(z, raspuns):
+	# O regula invatata dintr-un raspuns bun se aplica la urmatoarea pornire a
+	# modulului. Descoperirea fisierelor si scrierea ei nu tin de prima imagine.
+	# Lipsa raspunsului ramane pe calea de recuperare de la termenul existent.
+	if raspuns is not None and _S.ceasLucru is not None:
+		_S.deInvatat = (z, raspuns)
+		_S.ceasLucru.start(250, True)
+		return
+	_pornesteLucru(z, raspuns)
+
+
+def _invataDupaImagine():
+	cerere = _S.deInvatat
+	if cerere is None:
+		return
+	z, raspuns = cerere
+	curent = _S.zap
+	if not _pornita() or curent is None or curent.get("mono") != z.get("mono") or curent.get("ref") != z.get("ref"):
+		_S.deInvatat = None
+		return
+	acum = time.monotonic()
+	# Evenimentul video este deja livrat de serviciu. Nu adaugam citiri PTS
+	# repetate in prima secunda a zapului pentru o scriere care poate astepta.
+	if curent.get("imagine_ref") == curent.get("ref"):
+		if "imagine_confirmata" not in curent:
+			curent["imagine_confirmata"] = acum
+		if acum - curent["imagine_confirmata"] >= 1.0:
+			_S.deInvatat = None
+			_pornesteLucru(z, raspuns)
+			return
+	if acum - z.get("mono", acum) >= FEREASTRA_S:
+		_S.deInvatat = None
+		_pornesteLucru(z, raspuns)
+		return
+	_S.ceasLucru.start(250, True)
+
+
+def _pornesteLucru(z, raspuns):
 	def lucru():
+		# PRF0312A (03.12.2026): pe .129 firul hds-ordine-acces lua 10-27 % din procesor (si lacatul Python) chiar dupa primul
+		# zap, cat se facea primul ecran si inainte de API. Invatarea dintr-un raspuns bun (numai scrieri) asteapta poarta
+		# pornirii; calea de recuperare (niciun raspuns, canal negru) merge pe loc, ca inainte.
+		if raspuns is not None:
+			try:
+				from Components import HdsDateFundal
+				HdsDateFundal.asteaptaPornirea()
+			except Exception:
+				pass
 		with _S.lacat:
 			try:
 				_lucreaza(z, raspuns)
 			except Exception as e:
 				_jurnal("hotararea: %r" % (e,))
 			finally:
-				_S.inLucru = False
-	_S.inLucru = True
+				_S.inLucru = max(0, _S.inLucru - 1)
+	_S.inLucru += 1
 	try:
 		t = threading.Thread(target=lucru, name="hds-ordine-acces")
 		t.daemon = True
 		t.start()
 	except Exception as e:
-		_S.inLucru = False
+		_S.inLucru = max(0, _S.inLucru - 1)
 		_jurnal("firul: %r" % (e,))
 
 
@@ -679,11 +778,15 @@ def _reporneste(fel, sufix):
 
 def setareSchimbata(_el=None):
 	"""Setarea pusa pe Nu: blocul nostru iese din fisiere (randurile omului raman); pe Da, blocul revine din starea tinuta."""
+	_S.deInvatat = None
+	if _S.ceasLucru is not None:
+		_S.ceasLucru.stop()
+	_fisiere["t"] = -1e12
 	def lucru():
 		with _S.lacat:
 			try:
 				inv = citesteStare()[0] if _pornita() else {}
-				for f, _s, _fel in dosareAlese():
+				for f, _s, _fel in fisiereTinute():
 					scrieFisier(f, numaiServiciiUnice(inv, serviciiPeSid()))
 			except Exception as e:
 				_jurnal("setarea: %r" % (e,))
@@ -711,6 +814,8 @@ def porneste(session):
 		from enigma import eTimer
 		_S.ceas = eTimer()
 		_S.ceas.callback.append(_laCeas)
+		_S.ceasLucru = eTimer()
+		_S.ceasLucru.callback.append(_invataDupaImagine)
 	except Exception as e:
 		_jurnal("ceasul: %r" % (e,))
 		return

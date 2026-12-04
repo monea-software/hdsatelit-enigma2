@@ -35,6 +35,7 @@ ZILE = (("1", N_("1 zi")), ("2", N_("2 zile")), ("3", N_("3 zile")))
 SCARI = (("100", "100%"), ("85", "85%"), ("75", "75%"))
 # VRM6: unde sta vremea cand e in bara canalului (Components/HdsVremea.LOCURI_BARA); "sus" din fabrica
 LOCURI_BARA = (("sus", N_("Sus, lângă ceas")), ("jos", N_("Jos în dreapta, mai mare")))
+ORAS_VECHI = ((False, N_("Nu")), (True, N_("Da")))
 
 # Locul vremii in bara canalului (tema HDSatelit, Clasic si Pro): doua widgeturi cu nume in ecranul InfoBar al temei, cu
 # conditional="..." (o alta clasa care ia acelasi ecran din skin nu le cere). Pictograma sta in stanga locului, temperatura
@@ -215,7 +216,8 @@ class HdsVremea(Screen):
 			_("Vremea pe TV: %s") % _(dict(LOCURI).get(s.get("tema"), "Nu")),
 			_("Prognoza din colț: %s") % _(dict(ZILE).get(s.get("zile", "1"), "1 zi")),
 			_("Scara panoului meteo: %s") % dict(SCARI).get(s.get("scara", "100"), "100%"),
-			_("Locul vremii în bara canalului: %s") % _(dict(LOCURI_BARA).get(s.get("loc_bara", "sus"), "Sus, lângă ceas"))])
+			_("Locul vremii în bara canalului: %s") % _(dict(LOCURI_BARA).get(s.get("loc_bara", "sus"), "Sus, lângă ceas")),
+			_("Orașul din extensia meteo: %s") % _(dict(ORAS_VECHI)[s.get("oras_vechi", False)])])
 		self["lista"].moveToIndex(index)
 		d = V.date()
 		unitate = s.get("unitate", "C")
@@ -266,7 +268,8 @@ class HdsVremea(Screen):
 	def _alegeriRand(self):
 		index = self["lista"].getSelectionIndex() or 0
 		return {1: ("unitate", UNITATI), 2: ("tema", LOCURI),
-			3: ("zile", ZILE), 4: ("scara", SCARI), 5: ("loc_bara", LOCURI_BARA)}.get(index, ("tema", LOCURI))
+			3: ("zile", ZILE), 4: ("scara", SCARI), 5: ("loc_bara", LOCURI_BARA),
+			6: ("oras_vechi", ORAS_VECHI)}.get(index, ("tema", LOCURI))
 
 	def schimba(self, pas):
 		if self.cautare is not None:
@@ -546,6 +549,20 @@ class LegaturaVremea(object):
 		except (ImportError, AttributeError):
 			self.standby = None
 		self.ceas.start(1000, False)
+		self._ceasMerge = True
+
+	def _ceasDupaBara(self):
+		"""PRF0212D (02.12.2026, Eduard 11:17: mai rapida decat oricare alta imagine): ceasul de 1 s merge numai cat bara
+		se vede. Cu bara ascunsa locOsd nu da niciun loc, deci fiecare pas doar ascundea ce era deja ascuns (o trezire a
+		buclei enigma2 pe secunda in repaus); bara aratata (onShow) cheama actualizeaza si il porneste din nou."""
+		b = self.bara
+		vazuta = b is not None and bool(getattr(b, "shown", False))
+		if vazuta and not self._ceasMerge:
+			self.ceas.start(1000, False)
+			self._ceasMerge = True
+		elif not vazuta and self._ceasMerge:
+			self.ceas.stop()
+			self._ceasMerge = False
 
 	def _leaga(self, obiect, nume, functie):
 		lista = getattr(obiect, nume, None)
@@ -596,6 +613,7 @@ class LegaturaVremea(object):
 
 	def inchide(self):
 		self.ceas.stop()
+		self._ceasMerge = False
 		if self.actualizeaza in self.ceas.callback:
 			self.ceas.callback.remove(self.actualizeaza)
 		for lista, functie in self.legaturi:
@@ -621,6 +639,10 @@ class LegaturaVremea(object):
 			self._actualizeaza()
 		except Exception:
 			self.ascunde()
+		try:
+			self._ceasDupaBara()
+		except Exception:
+			pass
 
 	def _actualizeaza(self):
 		b = self.bara

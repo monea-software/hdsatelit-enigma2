@@ -363,6 +363,16 @@ void eDVBServicePMTHandler::renuntaLaModululDeAcces()
 		m_reference.toString().c_str());
 }
 
+bool eDVBServicePMTHandler::retryCaStartup()
+{
+	if (m_pvr_channel || m_ca_prin_ci || m_decodare_mai_tarziu || m_access_usage != 1 || !m_ca_servicePtr)
+		return false;
+	eDVBCIInterfaces *ci = eDVBCIInterfaces::getInstance();
+	if (ci && ci->isHandlerAssigned(this))
+		return false;
+	return m_ca_servicePtr->retryLiveStartup(this);
+}
+
 void eDVBServicePMTHandler::ciALuatCanalul()
 {
 	if (m_pvr_channel || m_decodare_mai_tarziu || !hdsNumaiCi())
@@ -2069,6 +2079,18 @@ int eDVBCAService::writeCAPMTObject(ePMTClient *client, int list_management, int
 			cmd_id == CMD_NOT_SELECTED ? 0 : m_id);
 	}
 	return client->writeCAPMTObject((const char*)buf, wp, cmd_id == CMD_NOT_SELECTED ? 0 : m_id);
+}
+
+bool eDVBCAService::retryLiveStartup(const void *owner)
+{
+	// A live startup must never reset a recording, stream or PiP sharing it.
+	if (!owner || m_version < 0 || m_access_uses.size() != 1)
+		return false;
+	auto use = m_access_uses.find(owner);
+	if (use == m_access_uses.end() || use->second != 1)
+		return false;
+	eDVBCAHandler *handler = eDVBCAHandler::getInstance();
+	return handler && handler->retryServiceStartup(this);
 }
 
 void eDVBCAService::notifyCapmtDelivered(uint32_t id)

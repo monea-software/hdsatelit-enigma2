@@ -311,6 +311,7 @@ def inainteDeReconfigurare(sloturi):
 	"""din SecConfigure.update(), inainte de sec.clear(): perechile (pozitie, comanda) stiute acum de nucleu, {slot: pereche}.
 	clear() (sec.cpp) le pune pe -1 fara nicio urma, iar urmatorul zap pleca cu plecarea nestiuta: comanda spre satelitul
 	pe care antena era deja si "Antena se roteste" pe tot timpul arcului (17.10, dupa iesirea din meniul antenei)."""
+	_reconfigurat()
 	try:
 		return pozitie().perechiNucleu(sloturi)
 	except Exception as e:
@@ -318,8 +319,19 @@ def inainteDeReconfigurare(sloturi):
 		return {}
 
 
+def _reconfigurat():
+	"""PRF0212C: amprentele plafonului, ale modelului si ale transponderelor (Components/HdsMotorPlafon) se fac din nou
+	numai dupa o reconfigurare a tunerelor, nu la fiecare bataie"""
+	try:
+		from Components import HdsMotorPlafon
+		HdsMotorPlafon.reconfigurat()
+	except Exception as e:
+		T.jurnal("plafonul motorului dupa reconfigurarea tunerelor: %r" % (e,))
+
+
 def dupaReconfigurare(perechi):
 	"""din SecConfigure.update(), la sfarsit: perechile luate de inainteDeReconfigurare inapoi in nucleu"""
+	_reconfigurat()
 	if not perechi:
 		return
 	try:
@@ -2506,7 +2518,8 @@ def _transponderOcolire(bune):
 	"""transponderul ocolirii: intai unul orizontal (18 V tot drumul: motorul merge pe 18 V si semnalul vine cand antena
 	ajunge; pe unul vertical nucleul tine 18 V cat drumul cel mai lung, apoi trece pe 13 V), DVB-S cu rata mare cand se
 	poate (T.alegeTransponder); fara orizontale, cel ales ca la Mergi la satelit"""
-	orizontale = [tp for tp in bune or [] if tp.get("polarisation") == 0]
+	orizontale = T._ListaTp(tp for tp in bune or [] if tp.get("polarisation") == 0)
+	orizontale.prinse = sum(1 for tp in list(bune or [])[:getattr(bune, "prinse", 0)] if tp.get("polarisation") == 0)
 	return T.alegeTransponder(orizontale) or T.alegeTransponder(bune)
 
 

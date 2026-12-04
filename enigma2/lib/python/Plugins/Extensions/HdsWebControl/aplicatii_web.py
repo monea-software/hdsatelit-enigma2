@@ -60,7 +60,9 @@
 #    Host strain dintr-un browser cere parola fiindca o pagina re-legata prin DNS (DNS rebinding) trimite Host-ul ei, iar
 #    Origin / Referer sunt tot ale ei (paza fata de internet, nevazuta de aplicatii);
 # 6. comenzile (canal, taste, volum, standby, mesaj, temporizatoare) sunt sub aceeasi bariera; oprirea completa si
-#    repornirea receptorului (powerstate 1, 2) nu se fac de aici deloc. Repornirea interfetei (powerstate 3) da, din
+#    repornirea receptorului (powerstate 1, 2) se fac de aici cu optiunea 'Allow power off and receiver restart from
+#    apps' (config.usage.hds_powerstate_aplicatii, TDN0112S / TODO 15.11 10:05 MI2, Regula 0; Da din fabrica din 02.12.2026)
+#    se fac ca pe 8081, pe calea meniului (TryQuitMainloop 1 sau 2). Repornirea interfetei (powerstate 3) da, din
 #    0.7.6, ca pe portul 8081: pluginurile si uneltele care o cer pe portul 80 credeau ca s-a facut (TODO 13.11 11:02);
 #    se face pe calea meniului (TryQuitMainloop 3, cu intrebarea de pe televizor la o inregistrare in curs).
 # 6b. COMENZILE DINTR-UN BROWSER (din 0.7.7): din casa, fara parola pusa de om (punctele 4 si 4b), rutele care schimba
@@ -462,7 +464,8 @@ def _refuz(request, eroare):
 
 def _ora(t):
 	try:
-		return time.strftime("%H:%M", time.localtime(int(t)))
+		from Tools.HdsFormatOra import textOra
+		return textOra("%H:%M", time.localtime(int(t)))
 	except (ValueError, OverflowError, OSError):
 		return ""
 
@@ -1263,6 +1266,23 @@ class _Furnizor(object):
 			return False, False
 		return True, bool(intreaba)
 
+	def opresteSauReporneste(self, ce):
+		"""powerstate 1 si 2 cu optiunea 'Allow power off and receiver restart from apps' pe Da (TDN0112S): ca repornirea
+		interfetei, pe calea meniului (Components/HdsAlimentare.deschide: TryQuitMainloop 1 = 'oprire', 2 = 'receptor', cu
+		intrebarea de pe televizor la o inregistrare in curs). Intoarce (facut, intreaba), ca repornesteInterfata."""
+		import Screens.Standby
+		from Components import HdsAlimentare
+		from . import meniu_comun_web
+		if ce not in ("oprire", "receptor"):
+			return False, False
+		if getattr(Screens.Standby, "inTryQuitMainloop", False):
+			return False, True
+		sesiune = meniu_comun_web.sesiune()
+		intreaba = HdsAlimentare.vaIntreba(sesiune)
+		if not HdsAlimentare.deschide(sesiune, ce, dupa_ms=DUPA_REPORNIRE_MS):
+			return False, False
+		return True, bool(intreaba)
+
 	def _vc(self):
 		try:
 			from Components.VolumeControl import VolumeControl
@@ -1317,23 +1337,27 @@ class _Furnizor(object):
 		return bool(nav is not None and nav.RecordTimer.isRecording())
 
 	def semnal(self):
-		"""Procentele barelor de pe televizor (radio_web.semnal_panou) si, din tuner, dB si BER."""
+		"""Aceeasi fotografie a tunerului ca pe bara, inclusiv purtatorul unui releu."""
 		import NavigationInstance
+		from Components.Converter import HdsCommon as C
+		from Components.HdsRadioDate import ref_curenta
 		from . import radio_web
-		rez = {"snr": None, "agc": None, "db": None, "ber": 0, "tip": ""}
+		rez = {"snr": None, "agc": None, "db": None, "ber": 0, "tip": "", "numar": 0}
 		nav = NavigationInstance.instance
 		if nav is None:
 			return rez
-		s = radio_web.semnal_panou(nav) or {}
-		rez["snr"], rez["agc"] = s.get("calitate"), s.get("putere")
 		try:
 			serv = nav.getCurrentService()
-			fe = serv.frontendInfo() if serv is not None else None
-			st = (fe.getFrontendStatus() if fe is not None else None) or {}
-			db = st.get("tuner_signal_quality_db")
+			_ref, sref = ref_curenta(radio_web._CuNav(nav))
+			st = C.frontend_status(serv, sref, ("quality", "power", "ber", "number")) or {}
+			rez["snr"], rez["agc"] = C.percent16(st.get("quality")), C.percent16(st.get("power"))
+			rez["ber"] = max(0, C.ival(st, "ber"))
+			rez["numar"] = max(0, C.ival(st, "number"))
+			fe = C.fe_pentru(serv, sref)
+			const_db = C._fe_const("signalQualitydB")
+			db = fe.getFrontendInfo(const_db) if fe is not None and const_db is not None else None
 			if isinstance(db, int) and 0 <= db < 0x12345678:
 				rez["db"] = db / 100.0
-			rez["ber"] = int(st.get("tuner_bit_error_rate") or 0)
 			fd = (fe.getFrontendData() if fe is not None else None) or {}
 			rez["tip"] = str(fd.get("tuner_type") or "")
 		except Exception as eroare:
@@ -1809,7 +1833,7 @@ def h_signal(c):
 	db = s.get("db")
 	if c.fel == "api":
 		return _json(c.r, {"result": True, "snr": snr, "snr_db": round(db, 2) if db is not None else 0, "agc": agc,
-			"ber": int(s.get("ber") or 0), "tunernumber": 0, "tunertype": s.get("tip") or ""})
+			"ber": int(s.get("ber") or 0), "tunernumber": int(s.get("numar") or 0), "tunertype": s.get("tip") or ""})
 	return _xml(c.r, "e2frontendstatus", [
 		("e2snrdb", "%.2f dB" % (db or 0.0)),
 		("e2snr", "%d %%" % snr),
@@ -1928,7 +1952,7 @@ def h_zap(c):
 	if not bun:
 		return _comanda(c, False, _t("Canalul nu a pornit."))
 	nume = curat(c.M.nume_serviciu(text)) or text
-	return _comanda(c, True, _t("Pornește pe televizor: %s") % nume)
+	return _comanda(c, True, _t("Pornește pe receptor: %s") % nume)
 
 
 def h_remotecontrol(c):
@@ -2018,6 +2042,33 @@ def _repornesteInterfata(M):
 	return True, _t("Interfața repornește...")
 
 
+def _powerstatePermis():
+	"""optiunea 'Allow power off and receiver restart from apps' pusa pe Da (numai True adevarat; orice altceva = Nu)"""
+	try:
+		from Components.config import config
+		return config.usage.hds_powerstate_aplicatii.value is True
+	except Exception:
+		return False
+
+
+def _opresteSauReporneste(M, stare):
+	"""(bun, text) pentru powerstate 1 (oprirea completa) si 2 (repornirea receptorului). Din fabrica refuzate, ca pana
+	acum; cu optiunea pe Da, pe calea meniului, ca repornirea interfetei (furnizorul fara metoda refuza ca inainte)."""
+	f = getattr(M, "opresteSauReporneste", None)
+	if f is None or not _powerstatePermis():
+		return False, _t("Oprirea completă și repornirea nu se fac din aplicații. Folosește telecomanda.")
+	facut, intreaba = f("oprire" if stare == 1 else "receptor")
+	if not facut:
+		if intreaba:
+			return False, _t("Pe televizor așteaptă deja o întrebare de oprire sau de repornire. Răspunde acolo.")
+		return False, _t("Interfața web nu are încă legătura cu ecranul receptorului. Așteaptă pornirea completă a "
+			"receptorului sau repornește-l, apoi încearcă din nou.")
+	if intreaba:
+		return True, _t("Pe televizor se cere o confirmare: o înregistrare e în curs sau începe curând, sau lucrează ceva "
+			"în fundal. Se face numai dacă răspunzi Da acolo.")
+	return True, (_t("The receiver is turning off...") if stare == 1 else _t("The receiver is restarting..."))
+
+
 def h_powerstate(c):
 	"""Standby-ul din aplicatii. Intrarea se face pe loc cand InfoBar e deasupra (notificarea deschide ecranul Standby
 	in acelasi apel); cu o fereastra deschisa pe televizor (un meniu, lista de canale, "Ce e nou") ea sta in coada pana
@@ -2058,7 +2109,7 @@ def h_powerstate(c):
 		elif stare == 3:
 			bun, text = _repornesteInterfata(M)
 		elif stare in (1, 2):
-			bun, text = False, _t("Oprirea completă și repornirea nu se fac din aplicații. Folosește telecomanda.")
+			bun, text = _opresteSauReporneste(M, stare)
 		else:
 			bun, text = False, _t("Starea cerută nu e cunoscută.")
 	except Exception as eroare:

@@ -275,6 +275,16 @@ def _lista_refacuta(fel, D, ok, r):
 			_text(D.ecrane.text_actualizare_esuata())}
 
 
+def _buchet_refacut(fel, D, ok, r):
+	_ = D.limba._
+	if not ok or not r or r.get('eroare'):
+		mesaj, ok = _('Buchetul nu s-a putut scrie. Detalii in jurnal.'), False
+	else:
+		mesaj = (_('Buchet refacut. Intrari: %d, fluxuri: %d.') if r.get('schimbat') else
+			_('Buchetul era la zi. Intrari: %d, fluxuri: %d.')) % (r.get('intrari', 0), r.get('feeduri', 0))
+	_LUCRU[fel] = {'in_curs': False, 'eroare': not ok, 'mesaj': _text(mesaj)}
+
+
 def _invatat(fel, D, ok, rez):
 	ctrl = D.controlor(fel)
 	if ok:
@@ -307,15 +317,12 @@ def actiune(fel, ce, flux="", D=None, sesiune=None):
 			return _cu_stare(fel, D, False, _LUCRU[fel]["mesaj"])
 		return _cu_stare(fel, D, True, _LUCRU[fel]["mesaj"])
 	if ce == "buchete":
-		r = ctrl.reface_buchete()
-		if r.get("eroare"):
-			mesaj, ok = _("Buchetul nu s-a putut scrie. Detalii in jurnal."), False
-		else:
-			mesaj = (_("Buchet refacut. Intrari: %d, fluxuri: %d.") if r.get("schimbat") else
-				_("Buchetul era la zi. Intrari: %d, fluxuri: %d.")) % (r.get("intrari", 0), r.get("feeduri", 0))
-			ok = True
-		_LUCRU[fel] = {"in_curs": False, "eroare": not ok, "mesaj": _text(mesaj)}
-		return _cu_stare(fel, D, ok, _text(mesaj))
+		if _LUCRU[fel]['in_curs']:
+			return _cu_stare(fel, D, False, _t('Lucrul de dinainte nu s-a terminat. Așteaptă puțin.'))
+		_LUCRU[fel] = {'in_curs': True, 'eroare': False, 'mesaj': _text(_('Se reface buchetul...'))}
+		if ctrl.reface_in_fundal(lambda ok, r: _buchet_refacut(fel, D, ok, r)) is False:
+			_buchet_refacut(fel, D, False, None)
+		return _cu_stare(fel, D, not _LUCRU[fel]['eroare'], _LUCRU[fel]['mesaj'])
 	f, tp = ctrl.cauta_feed(D.buchete._curata_id(flux or ""))
 	if f is None:
 		return _cu_stare(fel, D, False, _t("Fluxul nu mai e în listă. Citește pagina din nou."))
@@ -399,7 +406,7 @@ def seteaza(argumente, D=None, configfile=None):
 				inainte = ctrl._lista_semn
 				ctrl.lista()
 				if ctrl._lista_semn != inainte:
-					ctrl.reface_buchete()
+					ctrl.reface_in_fundal()
 			except Exception as eroare:
 				_jurnal("lista %s dupa setare: %s" % (f, eroare))
 	return _cu_stare(fel, D, True, _t("Salvat."))

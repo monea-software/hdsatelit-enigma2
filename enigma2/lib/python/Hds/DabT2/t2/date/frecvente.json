@@ -1,6 +1,6 @@
 {
  "versiune": 1,
- "actualizat": "2026-11-29",
+ "actualizat": "2026-12-01",
  "transpondere": [
   {
    "id": "p390_11760h",
@@ -145,7 +145,52 @@
      "confirmat": "2026-09-14",
      "verificat_pe_receptor": "2026-09-15",
      "stare_verificare": "merge",
-     "antena_verificare": "90 cm"
+     "antena_verificare": "90 cm",
+     "programe": [
+      {
+       "sid": 8,
+       "tsid": 2,
+       "onid": 8388,
+       "tip": 25,
+       "nume": "Kanali 6"
+      },
+      {
+       "sid": 12,
+       "tsid": 2,
+       "onid": 8388,
+       "tip": 25,
+       "nume": "Plus"
+      },
+      {
+       "sid": 13,
+       "tsid": 2,
+       "onid": 8388,
+       "tip": 25,
+       "nume": "HS6"
+      },
+      {
+       "sid": 15,
+       "tsid": 2,
+       "onid": 8388,
+       "tip": 25,
+       "nume": "HTV 4K"
+      },
+      {
+       "sid": 16,
+       "tsid": 2,
+       "onid": 8388,
+       "tip": 25,
+       "nume": "HS3"
+      },
+      {
+       "sid": 21,
+       "tsid": 2,
+       "onid": 8388,
+       "tip": 25,
+       "nume": "HTV HD"
+      }
+     ],
+     "programe_invatate": "2026-11-25"
     }
    ]
   },

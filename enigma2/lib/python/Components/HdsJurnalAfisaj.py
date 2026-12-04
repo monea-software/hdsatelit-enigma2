@@ -10,7 +10,8 @@ TRECEREA PRIN FULL HD (greseala 1180, Viper 4K V20 cu televizor LG, 05.11.2026):
 era neclar la 4K, desi valorile expuse de driver pareau bune, si se facea clar numai dupa Full HD si inapoi 4K din
 meniu. Scrierea aceluiasi mod nu schimba nimic in driver (masurat pe 23.09.2026: SetformatInTime neschimbat la
 acelasi format). De aceea, la o conectare HDMI cu modul ales 4K, paza face o data ce facea omul: scrie modul Full HD
-de aceeasi frecventa (VideoOutput.hdmiCycleMode), asteapta pana il arata disp1 (cel mult CICLU_MAX_S) si se intoarce
+de aceeasi frecventa (VideoOutput.hdmiCycleMode), asteapta pana il arata disp1 (cel putin CICLU_MIN_S, ca canalul pornit
+de scriere sa dea imaginea, STB9; cel mult CICLU_MAX_S) si se intoarce
 pe modul ales, fara sa salveze nimic. Aceleasi limite (canal live, fara inregistrare, standby, scanare; cel mult trei
 pe ora, la 60 s). Intoarcerea se face oricum (si daca intre timp a venit standby sau o inregistrare), numai setarea
 sa fie aceeasi; o oprire a enigma2 la mijloc nu lasa nimic: la pornire se aplica modul salvat.
@@ -31,6 +32,11 @@ PROBA_MAX_S = 2.0
 LIMITA_ORA = 3
 DISTANTA_S = 60.0
 CICLU_MAX_S = 8.0
+# STB9 (0.8.0, Octagon SF8008): intoarcerea pe modul ales vine cel mai devreme la CICLU_MIN_S dupa scrierea Full HD.
+# Fiecare scriere porneste canalul din nou; daca a doua vine inainte ca prima sa dea imaginea (in teren la 0,9 s, prima
+# imagine pe SF8008 vine la 1,5-2,7 s), decodorul ramane cu PTS-ul video pe loc: ecran negru cu sunet pana la repornire
+# (hds-zap.log "fara imagine ... PTS-ul video sta pe loc", dupa trezirea din standby, cand porneste televizorul).
+CICLU_MIN_S = 4.0
 
 _ultimMod = [None]
 _paza = [None]
@@ -283,7 +289,8 @@ class Paza:
 
 	def urmeazaCiclu(self, fortat=False):
 		"""Intoarcerea pe modul ales: cand disp1 arata modul Full HD (driverul l-a aplicat), dupa CICLU_MAX_S sau
-		`fortat` (o eroare in paza). Nimic nu ramane pe Full HD."""
+		`fortat` (o eroare in paza); in afara de `fortat`, cel mai devreme la CICLU_MIN_S (STB9). Nimic nu ramane pe
+		Full HD."""
 		if self.ciclu is None:
 			return
 		inceput, identificator, tinta, intermediar = self.ciclu
@@ -293,6 +300,8 @@ class Paza:
 		if ultima is not None and ultima[0] > inceput:
 			mod, dorit = _format(ultima[1].get("disp")), _format(intermediar)
 			ajuns = mod is not None and dorit is not None and mod[1] == dorit[1]
+		if not fortat and acum - inceput < CICLU_MIN_S:
+			return
 		if not (ajuns or fortat or acum - inceput >= CICLU_MAX_S):
 			return
 		self.ciclu = None

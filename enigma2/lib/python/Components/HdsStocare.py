@@ -45,6 +45,13 @@ _DISC_MMC_RX = re.compile(r"^mmcblk[0-9]+$")
 # partitia nu se monta intreaga, /media/hdd ajungea legat de / (dosarul locului) si inregistrarile erau refuzate ca pe
 # memoria interna, desi celelalte imagini inregistreaza pe acelasi disc, in varful partitiei)
 _SUBDOSAR_RX = re.compile(r"(?:^|\s)rootsubdir=((?:[A-Za-z0-9_-]{1,40}/)?[A-Za-z0-9_]+)(?:\s|$)")
+# 0.8.0 (HDD0312A, 03.12.2026, .129 ZGEMMA H8.2H Plus pornit de pe stick): la pornirea de pe stick a ZGEMMA h8/h8se
+# (Components/HdsPornireStick) initramfs-ul nucleului din memoria interna citeste singur STARTUP de pe stick si porneste
+# <p2>/linuxrootfsN, iar /proc/cmdline ramane root=ubi0:rootfs, fara rootsubdir=. Subdosarul se vede atunci numai in
+# /proc/self/mountinfo: campul root al randului lui / (de pilda /linuxrootfs1). Numai locurile de imagini (linuxrootfsN, cu
+# dosarul modelului in fata la kexec), nu orice subdosar.
+_SUBDOSAR_INFO_RX = re.compile(r"^(?:[A-Za-z0-9_-]{1,40}/)?linuxrootfs[0-9]{1,2}$")
+CALE_MOUNTINFO = "/proc/self/mountinfo"
 # dosarele imaginilor si ale datelor lor, in varful unei partitii cu pornire multipla
 _DOSAR_IMAGINE_RX = re.compile(r"^(linuxrootfs[0-9]+|userdata[0-9]*)$")
 
@@ -161,16 +168,39 @@ def uitaRadacina():
 	_radacina.clear()
 
 
-def discRadacina(cmdline=None, st_dev=None, statvfs=None, realpath=None, citeste=None):
+def subdosarRadacina(mountinfo, dev=None):
+	"""Subdosarul partitiei pe care sta radacina, din textul lui /proc/self/mountinfo: campul root al ultimului rand cu
+	punctul de montare / (o montare mai tarzie o acopera pe cea dinainte), fara / la inceput; "" cand radacina e toata
+	partitia, cand campul nu are forma unui loc de imagine sau cand lipseste. `dev`: "major:minor" al radacinii; atunci se
+	ia numai randul acelui dispozitiv."""
+	gasit = ""
+	for rand in (mountinfo or "").splitlines():
+		parti = rand.split(" - ", 1)[0].split()
+		if len(parti) < 5 or parti[4] != "/":
+			continue
+		if dev is not None and parti[2] != dev:
+			continue
+		gasit = parti[3]
+	sub = gasit.strip("/")
+	if not sub or not _SUBDOSAR_INFO_RX.match(sub):
+		return ""
+	return sub
+
+
+def discRadacina(cmdline=None, st_dev=None, statvfs=None, realpath=None, citeste=None, mountinfo=None):
 	"""{partitie, disc, subdosar, real} cand imaginea porneste de pe un disc extern, dintr-un subdosar al
 	partitiei, altfel None. Numele vine din numerele radacinii (stat, /sys/dev/block), nu din /proc/mounts si nici din
-	root= : acolo pot sta /dev/root sau UUID=... Numai /sys si /proc, deci merge pe firul enigma2; o singura data."""
+	root= : acolo pot sta /dev/root sau UUID=... Numai /sys si /proc, deci merge pe firul enigma2; o singura data.
+	Subdosarul vine din rootsubdir= (/proc/cmdline); fara el, din /proc/self/mountinfo (pornirea de pe stick a ZGEMMA,
+	HDD0312A), iar atunci rezultatul are si "rezerva": True: discul de pornire ia /media/hdd numai cand nu-l ia alt disc
+	(Components/Harddisk.addSystemDisk). `mountinfo`: textul lui /proc/self/mountinfo, pentru probe; in probe (cmdline sau
+	st_dev dat) fara el nu se citeste fisierul adevarat."""
 	proba = cmdline is not None or st_dev is not None
 	if "rez" in _radacina and not proba:
 		return _radacina["rez"]
 	rez = None
 	try:
-		rez = _afla(cmdline, st_dev, statvfs, realpath, citeste)
+		rez = _afla(cmdline, st_dev, statvfs, realpath, citeste, "" if proba and mountinfo is None else mountinfo)
 	except (OSError, IOError, AttributeError, ValueError, TypeError):
 		rez = None
 	if not proba:
@@ -178,7 +208,7 @@ def discRadacina(cmdline=None, st_dev=None, statvfs=None, realpath=None, citeste
 	return rez
 
 
-def _afla(cmdline, st_dev, statvfs, realpath, citeste):
+def _afla(cmdline, st_dev, statvfs, realpath, citeste, mountinfo=None):
 	citeste = citeste or _citesteSys
 	realpath = realpath or os.path.realpath
 	if st_dev is None:
@@ -198,6 +228,12 @@ def _afla(cmdline, st_dev, statvfs, realpath, citeste):
 	cmd = _cmdline() if cmdline is None else cmdline
 	gasit = _SUBDOSAR_RX.search(cmd or "")
 	if gasit is None:
+		if mountinfo is None:
+			mountinfo = _citesteSys(CALE_MOUNTINFO)
+		sub = subdosarRadacina(mountinfo, "%d:%d" % (mare, mic))
+		if sub:
+			# ZGEMMA de pe stick (HDD0312A): acelasi loc ca la rootsubdir=, dar discul tine /media/hdd numai ca rezerva
+			return {"partitie": partitie, "disc": disc, "subdosar": sub, "real": real, "rezerva": True}
 		# imaginea ocupa toata partitia: scrierea unei imagini sterge tot de pe ea, deci acolo nu e niciun loc care ramane
 		return None
 	# Identitatea discului protejeaza si montarea, si formatarea. Spatiul

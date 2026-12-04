@@ -423,21 +423,52 @@ def _rezultat(fisiere, raspuns, director=DIRECTOR):
 		_jurnal("editorul de canale e deschis: intrebarea ramane pentru pornirea urmatoare")
 
 
+PAS_RELUARE_MS = 10000
+RELUARI_MAX = 12
+# [reluari, ceasul]: la nivel de modul, ca eTimer-ul reluarii sa nu fie strans de colector (altfel il tine numai cercul
+# ceas -> recupereaza -> ceas, dupa ce coada portii a lasat functia)
+_RELUARI = [0, None]
+
+
 def porneste(session, director=DIRECTOR):
 	"""Porneste recuperarea automata si paza, fara citirea buchetelor in interfata."""
 	pornestePaza(director)
+
+	def recupereaza():
+		try:
+			try:
+				from Components import HdsReparaBuchete
+			except ImportError:
+				import HdsReparaBuchete
+			try:
+				pornita = HdsReparaBuchete.cerere(director)
+			except ImportError:
+				# Fara Enigma2 (uneltele PC), acelasi motor sincron.
+				HdsReparaBuchete.repara(director)
+				return
+			if pornita is False:
+				# rezervarea listei e luata (paza buchetelor, editorul de canale, un import): inca o data peste
+				# PAS_RELUARE_MS, de cel mult RELUARI_MAX ori; inainte cererea venea la pornire, cand n-o tinea nimeni
+				_RELUARI[0] += 1
+				if _RELUARI[0] <= RELUARI_MAX:
+					_jurnal("recuperarea buchetelor: lista e ocupata, reiau peste %d s" % (PAS_RELUARE_MS // 1000))
+					from enigma import eTimer
+					if _RELUARI[1] is None:
+						_RELUARI[1] = eTimer()
+						_RELUARI[1].callback.append(recupereaza)
+					_RELUARI[1].start(PAS_RELUARE_MS, True)
+				else:
+					_jurnal("recuperarea buchetelor: lista a ramas ocupata, ramane pentru pornirea urmatoare")
+		except Exception as e:
+			_jurnal("recuperarea buchetelor: %s" % type(e).__name__)
+	# PRF0312A (03.12.2026): pe .129 (821 de fisiere in /etc/enigma2) firul recuperarii trecea prin toate numele si
+	# buchetele chiar cat se facea primul ecran (2428 de verificari de nume, lacatul Python luat tot timpul). Acum porneste
+	# dupa poarta pornirii (Components/HdsDateFundal.py); intrebarea lui vine oricum dupa celelalte mesaje de pornire.
 	try:
-		try:
-			from Components import HdsReparaBuchete
-		except ImportError:
-			import HdsReparaBuchete
-		try:
-			HdsReparaBuchete.cerere(director)
-		except ImportError:
-			# Fara Enigma2 (uneltele PC), acelasi motor sincron.
-			HdsReparaBuchete.repara(director)
-	except Exception as e:
-		_jurnal("recuperarea buchetelor: %s" % type(e).__name__)
+		from Components import HdsDateFundal
+		HdsDateFundal.dupaPornire(recupereaza, "HdsReparaBuchete")
+	except ImportError:
+		recupereaza()
 	return False
 
 

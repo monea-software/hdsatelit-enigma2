@@ -16,6 +16,35 @@ from Components.config import config, configfile
 from Components import HdsSkinuri
 from Tools.Directories import resolveFilename, SCOPE_PLUGINS
 from enigma import eEnv
+from _thread import start_new_thread as _pornesteFirTeme
+
+_citireInventarTeme = None
+
+
+def _pornesteInventarTeme(root, activa, aleasa, traducere):
+	"""Un singur inventar pe proces, inclusiv la inchiderea si redeschiderea ferestrei."""
+	global _citireInventarTeme
+	if _citireInventarTeme is not None and not _citireInventarTeme["gata"]:
+		return None
+	cerere = {"gata": False, "date": None, "eroare": None}
+	_citireInventarTeme = cerere
+	def citeste():
+		try:
+			from Components import HdsTemaStergere
+			lista = HdsSkinuri.lista(root)
+			incomplete = HdsTemaStergere.incomplete(root)
+			planuri = HdsTemaStergere.planuri(lista + incomplete, root, "/", activa, aleasa, traducere)
+			cerere["date"] = (lista, incomplete, planuri)
+		except Exception as eroare:
+			cerere["eroare"] = type(eroare).__name__
+		finally:
+			cerere["gata"] = True
+	try:
+		_pornesteFirTeme(citeste, ())
+	except Exception:
+		_citireInventarTeme = None
+		raise
+	return cerere
 
 class SkinSelector(Screen):
 	# for i18n:
@@ -33,7 +62,13 @@ class SkinSelector(Screen):
 		# HDSatelit 0.7.5: la coada listei, temele incomplete (dosare ramase fara skin.xml, Components/HdsTemaStergere.py),
 		# cu semnul „incompletă”; se pot numai sterge
 		self.incomplete = {}
-		self.skinlist = self._lista()
+		self.skinlist = []
+		self._citireTeme = None
+		self._timerTeme = None
+		self._inchisTeme = False
+		self._indexDupaCitire = None
+		self._eroareTeme = None
+		self.onClose.append(self._opresteCitireaTemelor)
 
 		# HDSatelit 0.7.5: ROSU sterge tema selectata (ca in Extensii); inchiderea ramane pe EXIT. Eticheta e goala pe temele
 		# care nu se pot sterge (tema imaginii, cele de care depinde alt pachet); motivul se spune la apasare
@@ -60,6 +95,7 @@ class SkinSelector(Screen):
 		self["skins"] = List(self._randuriTema())
 		self["preview"] = Pixmap()
 		self["description"] = StaticText(self["introduction"].getText())
+		self._mesajTeme = self["introduction"].getText()
 		# HDSatelit: aspectul meniului (lista sau dale) pe tasta galbena; meniul ramane deocamdata lista (Screens/Menu.py)
 		self["key_yellow"] = StaticText("")
 		self._actualizeazaAspectMeniu()
@@ -175,6 +211,44 @@ class SkinSelector(Screen):
 			self._ascundeDubluri()
 		except Exception as e:
 			print("[SkinSelector] formele duble: %s" % e)
+		self._cereListaTemelor()
+
+	def _cereListaTemelor(self):
+		if self._inchisTeme:
+			return
+		self._text(_("Se încarcă lista de teme..."))
+		if self._timerTeme is None:
+			from enigma import eTimer
+			self._timerTeme = eTimer()
+			self._timerTeme.callback.append(self._preiaListaTemelor)
+		self._preiaListaTemelor()
+
+	def _preiaListaTemelor(self):
+		if self._inchisTeme:
+			return
+		if self._citireTeme is None:
+			try:
+				self._citireTeme = _pornesteInventarTeme(self.root,
+					HdsSkinuri.numeDinValoare(HdsSkinuri.skinPornit()) or HdsSkinuri.DOSAR_IMAGINE,
+					HdsSkinuri.curent(config), _)
+			except Exception as eroare:
+				self._eroareCitireTeme(type(eroare).__name__)
+				self._timerTeme.start(1000, True)
+				return
+		cerere = self._citireTeme
+		if cerere is None or not cerere["gata"]:
+			self._timerTeme.start(50, True)
+			return
+		self._citireTeme = None
+		if cerere["eroare"]:
+			self._eroareCitireTeme(cerere["eroare"])
+			self._timerTeme.start(1000, True)
+			return
+		lista, incomplete, self.planuriStergere = cerere["date"]
+		from Components import HdsTemaStergere
+		self.incomplete = {HdsTemaStergere.etichetaIncompleta(nume, _): nume for nume in incomplete}
+		self.skinlist = lista + list(self.incomplete)
+		self._listaNoua()
 		tmp = HdsSkinuri.curent(config)
 		if tmp is not None:
 			idx = 0
@@ -184,8 +258,24 @@ class SkinSelector(Screen):
 				idx += 1
 			if idx < len(self.skinlist):
 				self._laIndex(idx)
-		self._planuriStergere()
+		if self._indexDupaCitire is not None and self.skinlist:
+			self._laIndex(max(0, min(self._indexDupaCitire, len(self.skinlist) - 1)))
+		self._indexDupaCitire = None
+		self._eroareTeme = None
+		self._text(self._mesajTeme)
 		self.loadPreview()
+
+	def _eroareCitireTeme(self, fel):
+		if self._eroareTeme != fel:
+			print("[SkinSelector] inventarul temelor: %s; se reincearca" % fel)
+			self._eroareTeme = fel
+
+	def _opresteCitireaTemelor(self):
+		self._inchisTeme = True
+		if self._timerTeme is not None:
+			self._timerTeme.stop()
+			self._timerTeme.callback.remove(self._preiaListaTemelor)
+		self._citireTeme = None
 
 	# ------------------------------------------------------------ stergerea temei (HDSatelit 0.7.5)
 
@@ -263,15 +353,10 @@ class SkinSelector(Screen):
 
 	def _dupaStergere(self, mesaj):
 		"""lista se reface, selectia trece pe randul vecin"""
-		idx = self._index()
-		self.skinlist = self._lista()
-		self._listaNoua()
-		if self.skinlist:
-			self._laIndex(max(0, min(idx, len(self.skinlist) - 1)))
-		self._planuriStergere()
-		self.loadPreview()
+		self._indexDupaCitire = self._index()
 		if mesaj:
-			self._text(mesaj)
+			self._mesajTeme = mesaj
+		self._cereListaTemelor()
 
 	def up(self):
 		self._lista_activa().up()
@@ -295,6 +380,8 @@ class SkinSelector(Screen):
 
 
 	def ok(self, acum=True):
+		if not self.skinlist:
+			return
 		lista = self["SkinList"]
 		if getattr(lista, "instance", 1) is None and "skins" in self:  # API1: lista temei e pe ecran
 			rand = self["skins"].getCurrent()
@@ -329,6 +416,8 @@ class SkinSelector(Screen):
 		self.ok(acum=False)
 
 	def loadPreview(self):
+		if not self.skinlist:
+			return
 		self._actualizeazaRosu()
 		pngpath = HdsSkinuri.previzualizare(self.root, self._curent()[0],
 			resolveFilename(SCOPE_PLUGINS, HdsSkinuri.POZA_LIPSA))

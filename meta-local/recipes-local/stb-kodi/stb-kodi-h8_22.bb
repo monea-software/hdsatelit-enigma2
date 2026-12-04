@@ -1,13 +1,13 @@
 require recipes-mediacenter/kodi/stb-kodi_${PV}.bb
 FILESEXTRAPATHS:prepend := "${@os.path.dirname(bb.utils.which(d.getVar('BBPATH'), 'recipes-mediacenter/kodi/stb-kodi_22.bb'))}/stb-kodi-22:"
 FILESEXTRAPATHS:prepend := "${THISDIR}/../hds-kodi-fb/files:"
-SRC_URI += "file://hds-kodi-size.h file://hds-fb-video-rect.patch;apply=no file://hds-fb-platform.patch file://EGLNativeTypeHdsFB.h file://EGLNativeTypeHdsFB.cpp"
+SRC_URI += "file://hds-kodi-size.h file://hds-fb-video-rect.patch;apply=no file://hds-fb-platform.patch file://EGLNativeTypeHdsFB.h file://EGLNativeTypeHdsFB.cpp file://hds-h8-skin.py file://hds-h8-home.xml"
 
 COMPATIBLE_MACHINE = "^h8$"
 PROVIDES += "virtual/kodi kodi"
 RPROVIDES:${PN} += "virtual-kodi kodi"
 RDEPENDS:${PN} += "hds-kodi-fb libegl-mesa libgallium"
-PR:append = ".kod3"
+PR:append = ".kod9"
 PACKAGECONFIG:remove = "opengl"
 PACKAGECONFIG:append = " openglesv2"
 
@@ -23,8 +23,11 @@ do_configure:prepend() {
 do_install:append() {
     w=${D}${bindir}/kodi
     grep -q '^\. /usr/lib/kodi/kodi-stb-runtime.sh$' $w || bbfatal "Media Center runtime entry missing"
-    sed -i '/^\. \/usr\/lib\/kodi\/kodi-stb-runtime.sh$/i export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe EGL_PLATFORM=surfaceless\nexport LP_NUM_THREADS=2 HDS_KODI_GUI_MAX_WIDTH=480\nexport __EGL_VENDOR_LIBRARY_FILENAMES=/usr/lib/kodi/egl_vendor.d/50_mesa.json\nexport LD_PRELOAD="/usr/lib/kodi/libhds-kodi-fb.so${LD_PRELOAD:+:$LD_PRELOAD}"' $w
+    sed -i '/^\. \/usr\/lib\/kodi\/kodi-stb-runtime.sh$/i export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe EGL_PLATFORM=surfaceless\nexport LP_NUM_THREADS=2 HDS_KODI_GUI_MAX_WIDTH=640 HDS_KODI_HIGO=1 HDS_KODI_FB_BPP=32 HDS_KODI_FB_DAMAGE=1\nexport __EGL_VENDOR_LIBRARY_FILENAMES=/usr/lib/kodi/egl_vendor.d/50_mesa.json\nexport LD_PRELOAD="/usr/lib/kodi/libhds-kodi-fb.so${LD_PRELOAD:+:$LD_PRELOAD}"' $w
+    sed -i '/^[[:space:]]*#.*boot logo/d' $w
     install -d ${D}${datadir}/kodi/system
+    ${PYTHON} ${UNPACKDIR}/hds-h8-skin.py ${D}${datadir}/kodi/addons/skin.estuary
+    install -m 0644 ${UNPACKDIR}/hds-h8-home.xml ${D}${datadir}/kodi/addons/skin.estuary/xml/Home.xml
     cat > ${D}${datadir}/kodi/system/advancedsettings.xml <<'EOF'
 <advancedsettings>
   <gui>

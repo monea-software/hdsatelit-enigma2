@@ -19,6 +19,7 @@ _BAZE = {"Components.Converter": ("Components.Converter.Converter", "Converter")
 # Un nume absent nu trebuie sa incarce toate convertoarele sau randatoarele.
 _NUME = {
 	'Components.Converter': frozenset((
+		'ExtraInfo', 'MMTemp', 'eCryptoInfo', 'qatAccess', 'qatEcmInfo', 'qatReceiverInfo', 'qatRouteInfo', 'qatServiceInfoEX', 'qatServiceName2',
 		'AXBlueBlinkingClock', 'AXBlueCPUInfo', 'AXBlueCryptInfo', 'AXBlueEmuInfo', 'AXBluePrimeTime',
 		'AXBlueReceiverInfo', 'AXBlueRefString', 'AXBlueSTBinfo', 'AXBlueServiceInfo', 'AXBlueServiceName',
 		'AXBlueServiceNameEventNobile', 'AglareServiceInfoEX', 'AnalogClock', 'ClientsStreaming', 'ClockToText',
@@ -37,6 +38,7 @@ _NUME = {
 		'xtraInfo',
 	)),
 	'Components.Renderer': frozenset((
+		'qatNxtEvnt', 'qatRunningText', 'xtraNxtEvnt',
 		'AXBlueEmptyEpg', 'AXBlueNextEvents', 'AXBluePrimeTime', 'AXBlueRunningText', 'AXBlueVolume',
 		'AnalogClockLCD', 'AudioIcon', 'Bhclock', 'ChannelNumber', 'CiModuleControl',
 		'Cover', 'EGPoster', 'MSNWeatherPixmap', 'MaggyRunningText', 'NextEpgInfo',
@@ -61,11 +63,11 @@ def clasaNoastra(pachet, nume):
 	try:
 		sursa = importlib.import_module(pachet + "." + modul)
 		baza = getattr(importlib.import_module(_BAZE[pachet][0]), _BAZE[pachet][1])
+		clasa = getattr(sursa, nume, None)
 	except Exception as e:
 		_CAZUTE.add(pachet)
 		print("[Components] %s.%s: %s (numele OE-Alliance fara fisier nu se mai cauta)" % (pachet, nume, e))
 		return None
-	clasa = sursa.__dict__.get(nume)
 	if isinstance(clasa, type) and issubclass(clasa, baza) and clasa.__module__ == sursa.__name__:
 		return clasa
 	return None

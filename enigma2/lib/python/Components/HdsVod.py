@@ -19,6 +19,7 @@ cele cateva zeci de titluri din frunte se citesc cu json, la sfarsit (_fruntea):
 (reteaua) cu ~13 s de procesor pe firul ei, iar o tasta apasata intre timp raspunde in 0,1-1,4 s. Lista din disc se arata pe loc
 (0,7 s), iar improspatarea merge pe coada ei, fara sa intarzie cautarea sau randurile categoriilor.
 """
+import hashlib
 import heapq
 import json
 import os
@@ -76,7 +77,7 @@ _EXT = re.compile(r"^[A-Za-z0-9]{1,5}$")
 _PREFIX = re.compile(r"^[\s|\[\(]*([A-Za-z]{2,5})[\s|\]\):\-]")
 _AN = re.compile(r"\((19[0-9]{2}|20[0-9]{2})\)\s*$")
 
-E_FARA_SURSA = N_("Nu ai niciun cont IPTV cu filme. Adaugă contul primit de la furnizor în Meniu > IPTV.")
+E_FARA_SURSA = N_("Nu ai niciun cont IPTV cu filme. Apasă OK ca să adaugi contul primit de la furnizor. Îl găsești și în Meniu > Setări > Surse de pe internet > IPTV.")
 E_NU_RASPUNDE = N_("Serverul furnizorului nu răspunde. Încearcă din nou peste câteva clipe.")
 E_LIPSA = N_("Titlul nu mai este la furnizor.")
 E_OCUPAT = N_("Se încarcă alte pagini. Încearcă din nou peste câteva clipe.")
@@ -211,7 +212,7 @@ def activ(functie):
 		from Components.config import config
 		return bool(getattr(config.usage, "hds_vod_" + functie).value)
 	except Exception:
-		return True
+		return functie != "postere_mari"
 
 
 def _limbaReceptor():
@@ -482,16 +483,42 @@ class SursaM3U(Sursa):
 
 
 # Alte surse: filmele de pe disc (Components/HdsVodDisc) si serverele Emby / Jellyfin (Components/HdsVodServere) se adauga in
-# surse(); Stalker (type=vod, create_link type=vod) ramane de facut, cu aceeasi forma: categorii, rand, toate, detalii, referinta.
-# Cheile sunt I.FELURI_CATALOG: felurile ale caror filme nu stau in lista de canale.
+# surse(). Cheile sunt I.FELURI_CATALOG: felurile ale caror filme nu stau in lista de canale. Portalul Stalker (VOD0112A, dupa
+# asistenta AS346 din 01.12.2026) vine din Components/HdsVodStalker, care importa modulul acesta: se pune singur in _CLASE cand se
+# incarca (de la coada acestui fisier sau importat primul), iar _clasa il cere la nevoie daca inca lipseste.
 _CLASE = {"xtream": SursaXtream, "m3u": SursaM3U}
+
+
+def _clasa(fel):
+	if fel == "stalker" and fel not in _CLASE:
+		try:
+			from Components import HdsVodStalker
+			_CLASE[fel] = HdsVodStalker.SursaStalker
+		except Exception as e:
+			# un modul lipsa sau stricat lasa numai portalul fara filme; Xtream si playlisturile merg mai departe
+			print("[HdsVod] Stalker: %s" % type(e).__name__)
+			return None
+	return _CLASE.get(fel)
+
+
+def idStalker(portal_id):
+	"""Id-ul filmelor unui portal Stalker in 'Filme si seriale': altul decat al portalului (releul, HdsIptvAdrese.antete, ia
+	ALTE_SURSE inaintea canalelor vii), acelasi la orice pornire (pozitiile si favoritele il folosesc)."""
+	return hashlib.sha1(("vod-stalker:" + (portal_id or "")).encode("utf-8")).hexdigest()[:8]
+
+
+def idSursaVod(p):
+	"""Id-ul din 'Filme si seriale' al unei surse IPTV (randul ei din surse.json sau cel public): la portalul Stalker idStalker, la
+	celelalte acelasi id. Il folosesc aplicatia IPTV (Screens/IptvSetup.IptvCont) si pagina web /iptv."""
+	p = p or {}
+	return idStalker(p.get("id")) if p.get("fel") == "stalker" and p.get("id") else (p.get("id") or "")
 
 
 def surse():
 	"""Sursele care au filme si seriale, in ordinea din IPTV (un playlist numai cand are filme)."""
 	rez = []
 	for s in I.citesteSurse():
-		cls = _CLASE.get(s.get("fel"))
+		cls = _clasa(s.get("fel"))
 		if cls is SursaM3U and not I.areFilme(s):
 			continue
 		if cls is not None:
@@ -892,3 +919,12 @@ def renunta(cheie):
 			if cheie in coada:
 				coada.remove(cheie)
 				_lucrari.pop(cheie, None)
+
+# VOD0112A: clasa portalului Stalker in _CLASE de la incarcare (aceleasi chei ca I.FELURI_CATALOG); un modul lipsa sau stricat lasa
+# numai portalul fara filme. Cand HdsVodStalker e importat primul, el se pune singur la sfarsitul lui.
+try:
+	from Components import HdsVodStalker as _HdsVodStalker
+	if hasattr(_HdsVodStalker, "SursaStalker"):
+		_CLASE["stalker"] = _HdsVodStalker.SursaStalker
+except Exception as _e:
+	print("[HdsVod] Stalker: %s" % type(_e).__name__)

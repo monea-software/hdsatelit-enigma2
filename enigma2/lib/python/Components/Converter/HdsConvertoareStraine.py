@@ -19,6 +19,7 @@
 import os
 import re
 import time
+from threading import RLock as _RLock
 
 from enigma import iServiceInformation, iPlayableService
 from Components.Converter.Converter import Converter
@@ -37,7 +38,6 @@ from Components.Converter.TunerInfo import TunerInfo as _TunerInfo
 from Components.Converter.StringList import StringList
 from Components.Converter.TemplatedMultiContent import TemplatedMultiContent as _TemplatedMultiContent
 from Components.Converter.ServicePosition import ServicePosition as _ServicePosition
-from Components.Converter.HdsInfo import HdsInfo as _HdsInfo
 
 try:
 	from Components.Converter import HdsCommon as C
@@ -252,25 +252,6 @@ class PinguServiceInfo(ServiceInfo):
 		return ServiceInfo.getText(self)
 
 	text = property(getText)
-
-
-class AglareServiceInfoEX(_HdsInfo):
-	"""Informatiile media cerute de teme, din aceleasi date ca bara imaginii.
-
-	MediaInfoShort arata codecul si rezolutia scurta cu scanarea/cadrele. Instanta
-	foloseste evenimentele si memoria HdsInfo, inclusiv invalidarea la schimbarea canalului.
-	"""
-	def __init__(self, arg):
-		if arg in ("MediaInfoShort", "MediaInfo"):
-			_HdsInfo.__init__(self, "Video,Short" if arg == "MediaInfoShort" else "Video")
-		else:
-			_HdsInfo.__init__(self, arg)
-		self.converter_arguments = arg
-
-
-class NitroBase(_HdsInfo):
-	def __init__(self, arg):
-		_HdsInfo.__init__(self, "Pids" if arg == "PidInfo" else arg)
 
 
 class OAWeather(Converter):
@@ -506,7 +487,8 @@ def emisiuni(source, cate=3):
 
 
 def _ora(t):
-	return time.strftime("%H:%M", time.localtime(t))
+	from Tools.HdsFormatOra import textOra
+	return textOra("%H:%M", time.localtime(t))
 
 
 def _interval(inceput, durata):
@@ -2754,7 +2736,14 @@ class FhromaExtra(Poll, Converter):
 			return "CPU"
 		if "$" in text:
 			return "CPU" if len(text) <= 256 else None
-		return cls._MODURI.get(text.lower())
+		fel = cls._MODURI.get(text.lower())
+		if fel is None and len(text) <= 256:
+			# JRZ0112C 618bebaf (CobaltFHD, ustym4kpro): contractul temei cauta cuvantul in tot argumentul ("CPULoad:",
+			# "Temperature CPU"), in aceasta ordine; fara el, fisierul temei (cel cu AttributeError) facea elementul.
+			for cuvant in ("CPULoad", "CPUSpeed", "Temperature", "HDDTemp", "FanSpeed"):
+				if cuvant in text:
+					return cuvant
+		return fel
 
 	def __init__(self, argument):
 		fel = self.mod(argument)
@@ -3001,13 +2990,300 @@ def sablonCurat(sablon):
 	return sablon
 
 
-from Components.Converter.HdsAccesTema import AccesTema
-from Components.Converter.HdsMetadateEvent import E2MDBEventInfo as _MetadateEvent
+_CLASE_AMANATE = ("ExtraInfo", "AglareServiceInfoEX", "NitroBase", "AccesTema", "NitroAccess", "E2MDBEventInfo", "qatAccess", "qatEcmInfo", "eCryptoInfo")
+_lacatClase = _RLock()
 
-class E2MDBEventInfo(_MetadateEvent):
-	"""Contractul de metadate al temei, pe furnizorii proprii ai imaginii."""
-	pass
 
-class NitroAccess(AccesTema):
-	"""Contractul de indicatoare Nitro pe motorul propriu al imaginii."""
-	pass
+class MMTemp(NitroExtra):
+	"""Date de sistem si adresa locala, din furnizorii proprii ai imaginii."""
+	def __init__(self, argument):
+		NitroExtra.__init__(self, argument)
+		self._gol = self._inchis = False
+
+	@cached
+	def getText(self):
+		if self._gol or self._inchis or C is None:
+			return ""
+		if self.fel == "Iplocal":
+			return C.net_default()[1] or ""
+		return NitroExtra.getText(self)
+
+	text = property(getText)
+
+	def changed(self, what):
+		if self._inchis:
+			return
+		if what[0] != self.CHANGED_POLL:
+			self._gol = what[0] == self.CHANGED_CLEAR
+		Converter.changed(self, what)
+
+	def destroy(self):
+		self._inchis = True
+		Poll.destroy(self)
+
+
+class qatServiceName2(RaedQuickServName2):
+	"""Nume, referinte si sabloane de transponder pe metadatele serviciului."""
+	def __init__(self, argument):
+		RaedQuickServName2.__init__(self, "AllReference" if argument == "AllRef" else argument)
+		self.converter_arguments = argument
+
+
+class qatReceiverInfo(NitroFHDReceiverInfo):
+	"""Memorie si discuri reale, inclusiv denumirile istorice Flesh/FleshInfo."""
+	def __init__(self, argument):
+		NitroFHDReceiverInfo.__init__(self, argument)
+		self.converter_arguments = argument
+
+
+class qatRouteInfo(RouteInfo):
+	"""Ruta implicita, cu distinctie intre Ethernet, Wi-Fi si PPP."""
+	@cached
+	def getBoolean(self):
+		if self.fel == "modem":
+			return self._ruta()[0].startswith("ppp")
+		return RouteInfo.getBoolean(self)
+
+	boolean = property(getBoolean)
+
+
+class qatServiceInfoEX(Poll, PinguServiceInfo):
+	"""Datele serviciului si tipul receptiei, fara procese ori conexiuni de retea."""
+	_NATIVE = {"xres": "VideoWidth", "yres": "VideoHeight", "vpid": "VideoPid",
+		"apid": "AudioPid", "prcpid": "PcrPid", "pmtpid": "PmtPid", "txtpid": "TxtPid",
+		"tsid": "TsId", "onid": "OnId", "sid": "Sid", "fps": "Framerate", "tbps": "TransferBPS"}
+	_RECEPTIE = {"IsSatellite": ("s", None), "IsSatelliteS": ("s", 0), "IsSatelliteS2": ("s", 1),
+		"IsCable": ("c", None), "IsCableC": ("c", 0), "IsCableC2": ("c", 1),
+		"IsTerrestrial": ("t", None), "IsTerrestrialT": ("t", 0), "IsTerrestrialT2": ("t", 1)}
+	_EXTRA = frozenset(("IsStreamTV", "IsFta", "Iplocal", "AudioCodec", "VideoCodec", "Resolution",
+		"HDRInfo", "IsVolume", "IsVolumeData", "atype", "vtype", "avtype", "vsize", "gamma", "ttype", "caids"))
+
+	def __init__(self, argument):
+		self._qatMod = str(argument)
+		self._qatGol = self._qatInchis = False
+		self._qatPropriu = argument in self._RECEPTIE or argument in self._EXTRA
+		if self._qatPropriu:
+			Converter.__init__(self, argument)
+			self.type = -1
+			self.hdsBool = self.hdsText = None
+			self.interesting_events = _EV_TOATE
+			self._pinguEditare = self._pinguSid = False
+		else:
+			PinguServiceInfo.__init__(self, self._NATIVE.get(argument, argument))
+		self.converter_arguments = argument
+		if argument in ("IsVolume", "IsVolumeData"):
+			Poll.__init__(self)
+			self.poll_interval = 1000
+			self.poll_enabled = True
+
+	def _qatReader(self):
+		if self._qatGol or self._qatInchis or C is None:
+			return None
+		r = C.Reader(self.source, None)
+		return r if r.info() is not None else None
+
+	@cached
+	def getBoolean(self):
+		r = self._qatReader()
+		if r is None:
+			return False
+		mode = self._qatMod
+		if mode in self._RECEPTIE:
+			kind, system = self._RECEPTIE[mode]
+			tp, actual = C.reader_etp(r)
+			return r.kind() in (kind, "record") and actual == kind and (system is None or C.ival(tp, "system") == system)
+		if mode == "IsStreamTV":
+			return r.kind() == "ip"
+		if mode == "IsFta":
+			return r.geti("sIsCrypted") == 0
+		if mode in ("IsVolume", "IsVolumeData"):
+			from enigma import eDVBVolumecontrol
+			v = eDVBVolumecontrol.getInstance()
+			return v is not None and not v.isMuted()
+		return bool(self.getText()) if self._qatPropriu else PinguServiceInfo.getBoolean(self)
+
+	boolean = property(getBoolean)
+
+	@cached
+	def getText(self):
+		r = self._qatReader()
+		if r is None:
+			return ""
+		if not self._qatPropriu:
+			return PinguServiceInfo.getText(self)
+		mode = self._qatMod
+		if mode in self._RECEPTIE or mode in ("IsStreamTV", "IsFta"):
+			return ""
+		if mode == "Iplocal":
+			return C.net_default()[1] or ""
+		if mode in ("IsVolume", "IsVolumeData"):
+			from enigma import eDVBVolumecontrol
+			v = eDVBVolumecontrol.getInstance()
+			return str(v.getVolume()) if v is not None else ""
+		if mode in ("vtype", "VideoCodec"):
+			return C.VIDEO_CODEC.get(r.geti("sVideoType"), "")
+		if mode in ("atype", "AudioCodec"):
+			return _descriereSunet(r.service())
+		if mode == "avtype":
+			return C.join([C.VIDEO_CODEC.get(r.geti("sVideoType"), ""), _descriereSunet(r.service())])
+		if mode in ("vsize", "Resolution"):
+			w, h = r.geti("sVideoWidth"), r.geti("sVideoHeight")
+			return "%dx%d" % (w, h) if w > 0 and h > 0 else ""
+		if mode in ("HDRInfo", "gamma"):
+			return {0: "SDR", 1: "HDR", 2: "HDR10", 3: "HLG"}.get(r.geti("sGamma"), "")
+		if mode == "caids":
+			return ", ".join("%04X" % n for n in sorted(set(r.caids())))
+		if mode == "ttype":
+			tp, kind = C.reader_etp(r)
+			return {"s": "DVB-S", "c": "DVB-C", "t": "DVB-T", "ip": "IPTV"}.get(kind, "") + ("2" if kind in ("s", "c", "t") and C.ival(tp, "system") == 1 else "")
+		return ""
+
+	text = property(getText)
+
+	@cached
+	def getValue(self):
+		return PinguServiceInfo.getValue(self) if self._qatReader() is not None and not self._qatPropriu else -1
+
+	value = property(getValue)
+
+	def changed(self, what):
+		if self._qatInchis:
+			return
+		if what[0] != self.CHANGED_POLL:
+			self._qatGol = what[0] == self.CHANGED_CLEAR
+		PinguServiceInfo.changed(self, what)
+
+	def destroy(self):
+		self._qatInchis = True
+		Poll.destroy(self)
+		Converter.destroy(self)
+
+
+def __getattr__(nume):
+	"""Un ceas sau un titlu nu incarca motorul altui tip de convertor."""
+	if nume not in _CLASE_AMANATE:
+		raise AttributeError(nume)
+	with _lacatClase:
+		if nume in globals():
+			return globals()[nume]
+		if nume in ("ExtraInfo", "AglareServiceInfoEX", "NitroBase"):
+			from Components.Converter.HdsInfo import HdsInfo as _HdsInfo
+			class AglareServiceInfoEX(_HdsInfo):
+				"""Informatiile media ale temei din aceleasi date ca bara imaginii."""
+				def __init__(self, arg):
+					if arg in ("MediaInfoShort", "MediaInfo"):
+						_HdsInfo.__init__(self, "Video,Short" if arg == "MediaInfoShort" else "Video")
+					else:
+						_HdsInfo.__init__(self, arg)
+					self.converter_arguments = arg
+
+			class NitroBase(_HdsInfo):
+				def __init__(self, arg):
+					_HdsInfo.__init__(self, "Pids" if arg == "PidInfo" else arg)
+			class ExtraInfo(_HdsInfo):
+				"""Rezolutia serviciului, ceruta de panourile playerului temelor externe."""
+
+				def __init__(self, argument):
+					if argument != "ResolutionString":
+						raise ValueError("ExtraInfo: unsupported argument")
+					_HdsInfo.__init__(self, "Resolution")
+					self.converter_arguments = argument
+
+			for clasa in (ExtraInfo, AglareServiceInfoEX, NitroBase):
+				clasa.__qualname__ = clasa.__name__
+				globals()[clasa.__name__] = clasa
+		elif nume in ("AccesTema", "NitroAccess", "qatAccess", "qatEcmInfo", "eCryptoInfo"):
+			from Components.Converter.HdsAccesTema import AccesTema
+			class NitroAccess(AccesTema):
+				"""Indicatoare Nitro pe motorul propriu al imaginii."""
+			class qatAccess(AccesTema):
+				"""Indicatoarele temei folosesc PMT/ECM validate si politica imaginii."""
+				@cached
+				def getText(self):
+					if self.fel == "Address":
+						reader, _data, active, _caids = self._date()
+						return C.ecm_sursa().get("server", "") if reader is not None and active > 0 else ""
+					return AccesTema.getText(self)
+
+				text = property(getText)
+
+
+			class qatEcmInfo(qatAccess):
+				"""PID-uri si acces din serviciul curent, fara citirea bruta a fisierului ECM."""
+				_MODURI = {"activecaid": "CaID", "caids": "CaidInfo", "txtcaid": "CasInfo",
+					"ecmfile": "EcmInfo", "emuname": "CamName", "pids": "pids",
+					"vtype": "vtype", "bitrate": "bitrate"}
+
+				def __init__(self, argument):
+					qatAccess.__init__(self, self._MODURI[argument])
+					self.converter_arguments = argument
+
+				@cached
+				def getText(self):
+					if self.fel not in ("pids", "vtype", "bitrate"):
+						return qatAccess.getText(self)
+					reader, _data, _active, _caids = self._date()
+					if reader is None:
+						return ""
+					if self.fel == "vtype":
+						return C.VIDEO_CODEC.get(reader.geti("sVideoType"), "")
+					if self.fel == "bitrate":
+						bps = reader.geti("sTransferBPS")
+						return "%d kbit/s" % (bps * 8 // 1000) if bps >= 0 else ""
+					parts = []
+					for label, field in (("SID", "sSID"), ("VPID", "sVideoPID"), ("APID", "sAudioPID"),
+						("PCRPID", "sPCRPID"), ("TSID", "sTSID"), ("ONID", "sONID")):
+						value = reader.geti(field)
+						if 0 <= value <= 65535:
+							parts.append("%s: %04X" % (label, value))
+					return "  ".join(parts)
+
+				text = property(getText)
+
+
+			class eCryptoInfo(AccesTema):
+				"""Rezumatul ECM public al temei, pe canalul validat si alegerea utilizatorului."""
+				def __init__(self, argument):
+					AccesTema.__init__(self, "EcmInfo")
+					self._ecmCamp = str(argument or "")
+					self.converter_arguments = argument
+
+				@cached
+				def getText(self):
+					try:
+						if int(C.optiune_usage("show_cryptoinfo", 2)) < 1:
+							return ""
+					except (ValueError, TypeError, OverflowError):
+						return ""
+					reader, data, active, _caids = self._date()
+					if reader is None or active <= 0:
+						return ""
+					if self._ecmCamp == "VerboseInfo":
+						return AccesTema.getText(self)
+					if self._ecmCamp == "system":
+						return C.ecm_system_name(active, data)
+					if self._ecmCamp == "using":
+						return data.get("protocol", "")
+					if self._ecmCamp in ("address", "from"):
+						return C.ecm_sursa().get("server", "")
+					return self.ecmfile().get(self._ecmCamp, "")
+
+				text = property(getText)
+			for clasa in (NitroAccess, qatAccess, qatEcmInfo, eCryptoInfo):
+				clasa.__qualname__ = clasa.__name__
+				globals()[clasa.__name__] = clasa
+			globals()["AccesTema"] = AccesTema
+		else:
+			from Components.Converter.HdsMetadateEvent import E2MDBEventInfo as _MetadateEvent
+			class E2MDBEventInfo(_MetadateEvent):
+				"""Metadate ale temei din furnizorii proprii ai imaginii."""
+			E2MDBEventInfo.__qualname__ = "E2MDBEventInfo"
+			globals()[nume] = E2MDBEventInfo
+		return globals()[nume]
+
+
+def __dir__():
+	return sorted(set(globals()).union(_CLASE_AMANATE))
+
+
+__all__ = [n for n in globals() if not n.startswith("_")] + list(_CLASE_AMANATE)

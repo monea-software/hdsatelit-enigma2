@@ -21,8 +21,12 @@
 # tarilor; OK pe "Serverul" arata atunci numai serverele tarii alese, iar STANGA/DREAPTA pe el merg prin toate
 # serverele, in ordinea tarilor. Cu o singura tara ecranul ramane ca inainte.
 # "Reporneste VPN-ul" (numai cu VPN-ul pornit) face legatura din nou, cu acelasi server; "Testeaza viteza" descarca cel
-# mult 10 secunde de la un server public de test (prin VPN, cand e pornit) si arata rezultatul. Sub lista, explicatia randului ales si
-# rezultatul ultimei comenzi. VERDE porneste sau opreste VPN-ul, GALBEN afla adresa vazuta pe internet.
+# mult 10 secunde de la un server public de test (prin VPN, cand e pornit) si arata rezultatul. "Test DNS" (VPN0112A,
+# BernhardC) arata pe ce interfata pleaca cererile DNS (prin tunel sau pe langa el) si cate nume gasesc serverele; cand
+# ocolesc tunelul cu VPN-ul pornit, intreaba daca sa foloseasca DNS-ul tunelului (randul "Foloseste DNS-ul tunelului",
+# Da/Nu, Nu din fabrica; lipseste in modul navigator, unde DNS-ul navigatorului e mereu al tunelului). Sub lista,
+# explicatia randului ales si rezultatul ultimei comenzi. VERDE porneste sau opreste VPN-ul, GALBEN afla adresa vazuta
+# pe internet.
 #
 # Toata logica e in Components/HdsVpn.py (aceeasi in pagina web /vpn): ecranul citeste stare() la fiecare CITIRE_MS si
 # porneste lucrarile (pornire, oprire, stick, adresa, instalare) pe firul lor; rezultatul il ia din stare() la citirea
@@ -171,13 +175,17 @@ IP = "ip"
 TARA = "tara"
 REPORNESTE = "reporneste"
 VITEZA = "viteza"
+DNS_TEST = "dns_test"
+DNS_TUNEL = "dns_tunel"
+FIXEAZA = "fixeaza_gazde"
+REFUZURI = "refuzuri"
 STERGE = "sterge"
 STERGE_TOATE = "sterge_toate"
 STERGE_CONT = "sterge_cont"
 INCHIDE = "inchide"
 # randurile care pornesc o lucrare (cat merge alta, OK spune intai sa astepti)
-CU_LUCRARE = (COMUTA, INSTALEAZA, STICK, IP, ADAUGA, REPORNESTE, VITEZA, WARP)
-CU_SAGETI = (FURNIZOR, TARA, SERVER, MOD, OPRIRE, LA_PORNIRE, ICONITA_BARA)
+CU_LUCRARE = (COMUTA, INSTALEAZA, STICK, IP, ADAUGA, REPORNESTE, VITEZA, WARP, DNS_TEST)
+CU_SAGETI = (FURNIZOR, TARA, SERVER, MOD, OPRIRE, LA_PORNIRE, ICONITA_BARA, DNS_TUNEL, FIXEAZA)
 
 
 def _da(v):
@@ -265,6 +273,10 @@ def randuri(s):
 		"recunoaște singur. Din telefon, în interfața web.") + " " +
 		_("Fișierul WireGuard (.conf) are totul înăuntru: nu cere cont, nume, parolă sau token.")))
 	r.append(("%s: %s" % (_("Ce trece prin VPN"), V.textMod(s["mod"])), MOD, textExplicatieMod(s)))
+	# AS344: numai in modul ales (adresele alese sunt ale lui)
+	if s["mod"] == "ales":
+		r.append(("%s: %s" % (_("Fixează adresele site-urilor alese"), _da(s.get("fixeaza_gazde"))), FIXEAZA,
+			V.textExplicatieFixeaza()))
 	# in modul navigator oprirea totala e mereu (navigatorul n-are alta iesire decat tunelul), deci randul lipseste
 	if s["mod"] != "navigator":
 		r.append(("%s: %s" % (_("Oprire totală la căderea VPN-ului"), _da(s["oprire_totala"])), OPRIRE,
@@ -276,6 +288,17 @@ def randuri(s):
 	r.append(("%s: %s" % (_("Testează viteza"), V.textViteza(v, scurt=True)) if v else _("Testează viteza"), VITEZA,
 		V.textViteza(v) if v else _("Descarcă cel mult 10 secunde de la un server public de test și arată viteza. "
 			"Cu VPN-ul pornit, viteza se măsoară prin VPN.")))
+	# AS344: canalele refuzate de sursa si drumul pe care au fost incercate; OK arata lista intreaga
+	if s.get("refuzuri"):
+		r.append(("%s: %d" % (_("Canale refuzate"), len(s["refuzuri"])), REFUZURI,
+			"; ".join(V.textRefuzuri(s["refuzuri"])[:2]) + ". " + V.textSfatRefuzuri()))
+	d = s.get("dns")
+	r.append(("%s: %s" % (_("Test DNS"), V.textDns(d, scurt=True)) if d else _("Test DNS"), DNS_TEST,
+		V.textDns(d) if d else V.textExplicatieTestDns()))
+	# in modul navigator DNS-ul navigatorului e mereu al tunelului (NETNS), iar restul receptorului merge direct
+	if s["mod"] != "navigator":
+		r.append(("%s: %s" % (_("Folosește DNS-ul tunelului"), _da(s.get("dns_tunel"))), DNS_TUNEL,
+			V.textExplicatieDnsTunel()))
 	if s["profil"]:
 		r.append((_("Șterge serverul ales"), STERGE, _("Șterge de pe receptor fișierul serverului %s.") % s["profil"]["titlu"]))
 	if s["nr_profiluri"]:
@@ -477,6 +500,14 @@ class HdsVpn(Screen):
 			self._mesaj(ultima["mesaj"])
 			if ultima["nume"] == V.LUCRARE_STICK and ultima["reusit"]:
 				self._dupaAdaugare = True
+			# testul DNS a gasit DNS-ul pe langa tunel: o singura intrebare, Da porneste "Foloseste DNS-ul tunelului"
+			# numai dupa un test pornit de pe acest ecran (nu din pagina web) si cu ecranul VPN deasupra
+			if ultima["nume"] == V.LUCRARE_DNS and getattr(self, "_asteptDns", False):
+				self._asteptDns = False
+				if (self._stare or {}).get("dns_propune") and self._deasupra():
+					self.session.openWithCallback(lambda da: da and self._schimba(dns_tunel=True), MessageBox,
+						_("DNS-ul ocolește tunelul VPN. Folosești DNS-ul tunelului cât VPN-ul e pornit?"),
+						MessageBox.TYPE_YESNO, default=True)
 			# dupa Adauga VPN de pe stick: daca serverul ales cere nume, parola sau cheie, tastatura vine singura
 			if ultima["nume"] == V.LUCRARE_STICK and getattr(self, "_asteptCampuri", False):
 				self._asteptCampuri = False
@@ -486,6 +517,13 @@ class HdsVpn(Screen):
 			self._mesajPana = 0
 			self["mesaj"].setText("")
 		self._randAles()
+
+	def _deasupra(self):
+		"""Ecranul VPN e cel de sus (nicio alta fereastra deschisa peste el)."""
+		try:
+			return self.session.current_dialog is self
+		except Exception:
+			return True
 
 	def _mesaj(self, text):
 		self["mesaj"].setText(text or "")
@@ -541,6 +579,10 @@ class HdsVpn(Screen):
 			self._schimba(la_pornire=not s["la_pornire"])
 		elif a == ICONITA_BARA:
 			self._schimba(iconita_bara=not s.get("iconita_bara", False))
+		elif a == DNS_TUNEL:
+			self._schimba(dns_tunel=not s.get("dns_tunel", False))
+		elif a == FIXEAZA:
+			self._schimba(fixeaza_gazde=not s.get("fixeaza_gazde", False))
 
 	def _schimba(self, **schimbari):
 		try:
@@ -592,6 +634,9 @@ class HdsVpn(Screen):
 			self._schimba(masoara=True)
 		elif a == VITEZA:
 			self._lucrare(V.pornesteViteza)
+		elif a == DNS_TEST:
+			self._asteptDns = True
+			self._lucrare(V.pornesteDns)
 		elif a == SERVER:
 			servere = serverePeTara(s)
 			if not servere:
@@ -601,6 +646,10 @@ class HdsVpn(Screen):
 			ids = [p["id"] for p in servere]
 			ales = ids.index(s["profil"]["id"]) if (s["profil"] and s["profil"]["id"] in ids) else 0
 			self.session.openWithCallback(self._serverAles, ChoiceBox, title=_("Serverul"), list=lista, selection=ales)
+		elif a == REFUZURI:
+			from Screens.TextBox import TextBox
+			self.session.open(TextBox, text="\n".join(V.textRefuzuri(s.get("refuzuri")) + ["", V.textSfatRefuzuri()]),
+				title=_("Canale refuzate"))
 		elif a == "configurare":
 			from Screens.TextBox import TextBox
 			self.session.open(TextBox, text=s.get("configurare_text", ""), title=_("Configurarea serverului"))
@@ -623,7 +672,7 @@ class HdsVpn(Screen):
 		elif a == CERTIFICAT:
 			self._intreaba(_("Ai încredere în certificatul serverului? Alege Da numai dacă serverul e al tău sau al "
 				"firmei tale."), self._confirmaCertificat)
-		elif a in (MOD, OPRIRE, LA_PORNIRE, ICONITA_BARA):
+		elif a in (MOD, OPRIRE, LA_PORNIRE, ICONITA_BARA, DNS_TUNEL, FIXEAZA):
 			self._sageata(1)
 		elif a == IP:
 			self.galben()

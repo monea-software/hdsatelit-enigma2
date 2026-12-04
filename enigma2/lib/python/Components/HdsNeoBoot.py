@@ -104,6 +104,10 @@ def potrivita(original, tradus):
 # LANGUAGE) sau alt dosar dau alta cheie. Python tine minte si el cataloagele deschise, deci un .mo schimbat pe disc nu se
 # vedea nici inainte pana la repornire; la fiecare citire a listei de pluginuri (pregateste) memoria se goleste.
 _raspunsuri = {}
+_cataloage = {}
+_catalogLipsa = object()
+_dgettextStandard = gettext.dgettext
+_dngettextStandard = gettext.dngettext
 MAX_RASPUNSURI = 50000
 _MEDIU_LIMBA = ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")
 
@@ -123,12 +127,32 @@ def _tine(cheie, raspuns):
 	return raspuns
 
 
+def _catalog(domain):
+	"""Descoperirea aceluiasi catalog nu depinde de textul tradus."""
+	cheie = (domain, _limbaMediu(), getattr(gettext, "_localedirs", {}).get(domain))
+	gasit = _cataloage.get(cheie, _catalogLipsa)
+	if gasit is _catalogLipsa:
+		if len(_cataloage) >= 128:
+			_cataloage.clear()
+		try:
+			catalog = gettext.translation(domain, cheie[2])
+		except OSError:
+			catalog = None
+		_cataloage[cheie] = catalog
+		return catalog
+	return gasit
+
+
 def _dgettext(domain, message):
 	cheie = ("d", domain, message, _limbaMediu(), getattr(gettext, "_localedirs", {}).get(domain))
 	r = _raspunsuri.get(cheie)
 	if r is not None:
 		return r
-	tradus = _original["dgettext"](domain, message)
+	if _original["dgettext"] is _dgettextStandard:
+		catalog = _catalog(domain)
+		tradus = catalog.gettext(message) if catalog is not None else message
+	else:
+		tradus = _original["dgettext"](domain, message)
 	return _tine(cheie, tradus if potrivita(message, tradus) else message)
 
 
@@ -137,7 +161,11 @@ def _dngettext(domain, msgid1, msgid2, n):
 	r = _raspunsuri.get(cheie)
 	if r is not None:
 		return r
-	tradus = _original["dngettext"](domain, msgid1, msgid2, n)
+	if _original["dngettext"] is _dngettextStandard:
+		catalog = _catalog(domain)
+		tradus = catalog.ngettext(msgid1, msgid2, n) if catalog is not None else (msgid1 if n == 1 else msgid2)
+	else:
+		tradus = _original["dngettext"](domain, msgid1, msgid2, n)
 	original = msgid1 if n == 1 else msgid2
 	return _tine(cheie, tradus if potrivita(original, tradus) else original)
 
@@ -251,6 +279,7 @@ def pregateste(dosare=NEOBOOT_DIRS, semn=SEMN_UDEV, tinta=DATE_UDEV):
 	# FRZ 0.7.7: la fiecare citire a listei de pluginuri (pornirea, dupa opkg) raspunsurile tinute minte se uita: un catalog .mo
 	# pus intre timp (o extensie noua, o limba noua a ei) se vede de acum, ca fara memorie
 	_raspunsuri.clear()
+	_cataloage.clear()
 	mutate = 0
 	cuNeoBoot = False
 	for dosar in dosare:

@@ -81,6 +81,7 @@ _CERERI = {"ocr": False, "navigator": False}
 # functiile chemate pe firul interfetei dupa ce navigatorul s-a instalat (ecranul Aplicatii isi reface grila)
 _DUPA_NAVIGATOR = []
 _SESIUNE = [None]
+_CERUTA_LIMBA = [False]
 # fisierele de pe stick citite deja, (cale, marime, mtime): nu se mai citesc pana la bagarea unui stick
 _FOLOSITE = set()
 _STICK = {"ceas": None, "a_doua": False, "legatura": None}
@@ -102,6 +103,19 @@ def _modul(nume):
 
 def _actualizari():
 	return _modul("HdsActualizari")
+
+
+def _politica():
+	try:
+		return _modul("HdsLimbiFeed")
+	except ImportError:
+		# Modulele incarcate dupa cale in probele pe PC.
+		import importlib.util
+		spec = importlib.util.spec_from_file_location("HdsLimbiFeed",
+			os.path.join(os.path.dirname(__file__), "HdsLimbiFeed.py"))
+		m = importlib.util.module_from_spec(spec)
+		spec.loader.exec_module(m)
+		return m
 
 
 def _r():
@@ -211,6 +225,8 @@ def pastreaza(rad="/", limba=None):
 	date = stare(rad)
 	if limba is not None:
 		date["limba"] = limba
+	if PREFIX_PO + _cod(date["limba"]) not in date["pachete"]:
+		_politica().pastreazaCatalog(rad, date["limba"])
 	return pregateste(rad, date)
 
 
@@ -230,20 +246,26 @@ def lipsa(rad="/", limba=None, ocr=False, navigator=False):
 	(traducerea subtitrarilor din imagine o cere), recunoasterea textului; cand navigator e adevarat (omul l-a cerut din
 	Aplicatii), navigatorul web."""
 	date = citeste(rad)
-	limba = limba or _limba(rad)
+	limba = _limba(rad) if limba is None else limba
 	inst = _instalate(rad)
 	nav = [n for n in NAVIGATOR if n not in inst] if navigator and navigatorLipsa(rad) else []
+	ocr_lipsa = [n for n in OCR if n not in inst] if (
+		ocr and not os.access(_c(rad, BINAR_OCR), os.X_OK) and not _peStick(rad)) else []
 	if not _LIMBA.fullmatch(limba):
-		return nav
+		return sorted(set(nav + ocr_lipsa))
 	cod = _cod(limba)
 	po = PREFIX_PO + cod
-	rez = [po] if po not in inst and not os.path.isfile(_catalog(rad, limba)) else []
-	# Ajutorul pe limbi se cere numai daca omul il avea deja.
+	automata = _politica().optiuni(rad)["hds_limbi_feed"]
+	rez = [po] if automata and po not in inst and (
+		not os.path.isfile(_catalog(rad, limba)) or _politica().separate(rad)) else []
+	# Cererile vechi de ajutor raman valabile dupa restaurarea setarilor.
 	for n in (date or {}).get("pachete", []):
 		if n in (AJUTOR, AJUTOR + "-" + cod) and n not in inst:
 			rez.append(n)
-	if ocr and not os.access(_c(rad, BINAR_OCR), os.X_OK) and not _peStick(rad):
-		rez += [n for n in OCR if n not in inst]
+	if automata and _politica().optiuni(rad)["hds_limbi_completari"]:
+		rez += [n for n in _politica().completari(limba) if n not in inst]
+	rez += ocr_lipsa
+	# UNI0212B: modelele OCR cerute separat (ocr adevarat) raman, ca in unire-083; LMB1 nu le cere la schimbarea limbii
 	if ocr:
 		rez += [n for n in _MODELE_OCR if n not in inst]
 	return sorted(set(rez + nav))
@@ -390,7 +412,8 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 		if not baza:
 			return stick_rau("baza receptorului nu se știe")
 	conf = P.citesteConf(rad)
-	pe_stick = conf and P.radacinaNand(rad) and P.idLegat(rad)
+	# LMB1: limba ceruta merge direct in flash, cu verificarea locului de mai jos.
+	pe_stick = conf and P.radacinaNand(rad) and P.idLegat(rad) and not _politica().optiuni(rad)["hds_limbi_feed"]
 	lacat = P.ocupaOperatia(rad)
 	if lacat is None:
 		return amanat()
@@ -433,6 +456,10 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 			feed = P.feedSemnat(A, adresa, server, surse, pc, credentiale, deschide)
 		except (OSError, ValueError) as e:
 			return stick_rau(e) if stick else amanat()
+		# Numai completarile limbii alese care chiar exista in indexul semnat al modelului.
+		# Se cer separat de OCR-ul complet (care ar aduce toate cele opt modele).
+		# Ajutorul si modelul OCR sunt optionale: lipsa lor in feed nu refuza catalogul.
+		# lipsa() a cerut deja numai completarile limbii salvate.
 		absente = [n for n in pachete if n not in feed]
 		if stick:
 			# ce nu e in fisier asteapta internetul (nu e final)
@@ -567,12 +594,24 @@ def instaleazaDinStick(pachete, rad="/"):
 
 
 def _aleasa():
-	from Components.config import config
-	return config.osd.language.value
+	# Cursorul din lista schimba valoarea temporara. Se descarca numai alegerea salvata.
+	return _politica().aleasa()
+
+
+def _asteaptaAlegerea():
+	try:
+		from Components.config import config
+		return bool(config.misc.firstrun.value) and not _CERUTA_LIMBA[0]
+	except (ImportError, AttributeError, KeyError):
+		return False
 
 
 def _activeaza():
 	from Components.Language import language
+	try:
+		_politica().restaureazaCatalog()
+	except OSError as e:
+		print("[HdsLimbaRestaurare] catalogul pastrat asteapta: %s" % e)
 	aleasa = _aleasa()
 	language.getLanguageList()
 	if aleasa in language.lang and language.getActiveLanguage() != aleasa:
@@ -641,7 +680,7 @@ def _probabilLipsa(limba, ocr, rad="/", navigator=False):
 	"""Firul interfetei, fara opkg: ce pare sa lipseasca (catalogul limbii, programul OCR, navigatorul), afara de cele
 	refuzate"""
 	rez = []
-	if limba and _LIMBA.fullmatch(limba) and not os.path.isfile(_catalog(rad, limba)) \
+	if _politica().optiuni(rad)["hds_limbi_feed"] and limba and _LIMBA.fullmatch(limba) and not os.path.isfile(_catalog(rad, limba)) \
 			and PREFIX_PO + _cod(limba) not in _FINALE:
 		rez.append(PREFIX_PO + _cod(limba))
 	if ocr and not os.access(_c(rad, BINAR_OCR), os.X_OK) and not (set(OCR) & _FINALE):
@@ -684,7 +723,8 @@ class _Ceas:
 		from Components.HdsImportSurse import Lucrare
 		if self.lucrare is not None:
 			return
-		aleasa = _aleasa()
+		# Inainte de confirmarea asistentului nu aduce OCR/ajutor pentru limba provizorie.
+		aleasa = "" if _asteaptaAlegerea() else _aleasa()
 		ocr = _ocrCerut()
 		nav = bool(_CERERI["navigator"])
 		self._anunta(aleasa, ocr, nav)
@@ -727,7 +767,7 @@ class _Ceas:
 			if self.din_nou:
 				self.din_nou = False
 				self.ceas.start(100, True)
-			elif eroare or not rez or rez.get("stare") == "amanat":
+			elif eroare or not rez or rez.get("stare") == "amanat" or _asteaptaAlegerea():
 				self.ceas.start(REPEDE_MS if time.time() < self.repede_pana else REINCERCARE_MS, True)
 
 	def _dupa(self, rez):
@@ -839,7 +879,11 @@ def cereAcum(session=None, spus=False):
 	if session is not None:
 		_SESIUNE[0] = session
 	aleasa = _aleasa()
+	_CERUTA_LIMBA[0] = True
+	# Alegerea este deja salvata in config.osd.language de meniu, asistent sau web.
+	# Fara citirea intregii stari opkg pe firul interfetei.
 	_FINALE.discard(PREFIX_PO + _cod(aleasa))
+	_FINALE.difference_update(_politica().completari(aleasa))
 	if not _CEAS:
 		_CEAS.append(_Ceas(repede=True))
 	if spus:

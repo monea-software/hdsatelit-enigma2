@@ -354,6 +354,7 @@ class IptvSetup(_EcranCartele):
 		rand.append(_randCartela("adauga", _("Adaugă o listă, un cont sau un portal"), "", "", c["chenar_ales"], *a))
 		# space71 (19.11.2026): preluarea automata a listelor M3U gasite si cererile in asteptare (IptvPreluare)
 		rand.append(_randCartela("liste_m3u", _("Liste M3U găsite"), "", "", c["chenar_ales"], *a))
+		rand.append(_randCartela("legal_online_tv", "Legal Online TV Channels", _("Canale gratuite din Aplicații, verificate la două zile."), "", c["chenar_ales"], *a))
 		self["lista"].setList(rand)
 		self["lista"].moveToIndex(index)
 		self._ghid()
@@ -375,7 +376,17 @@ class IptvSetup(_EcranCartele):
 		except (KeyError, TypeError, AttributeError):
 			return False
 
+	def _peLegalOnline(self):
+		try:
+			lista = self["lista"]
+			return lista.instance is not None and lista.getSelectionIndex() == len(self._surse) + 2
+		except (KeyError, TypeError, AttributeError):
+			return False
+
 	def _ghid(self):
+		if self._peLegalOnline():
+			self["ghid"].setText(_("OK: deschide Legal Online TV Channels din Aplicații."))
+			return
 		if self._peListeM3u():
 			self["ghid"].setText(_("OK: alegi dacă listele M3U găsite intră singure în IPTV."))
 			return
@@ -417,6 +428,11 @@ class IptvSetup(_EcranCartele):
 		self._ghid()
 
 	def _ok(self):
+		if self._peLegalOnline():
+			from Screens.HdsAplicatii import HdsAplicatii
+			ecran = self.session.open(HdsAplicatii)
+			ecran.onLayoutFinish.append(lambda: ecran.reumple("legal-online-tv"))
+			return
 		p = self._aleasa()
 		if p is None and self._peListeM3u():
 			self.session.openWithCallback(self._dupaFormular, IptvPreluare)
@@ -977,7 +993,8 @@ class IptvDateAcces(Screen, ConfigListScreen):
 			return
 		self.astept = None
 		if mesaj:
-			self["stare"].setText(_(mesaj))
+			# VOD0112A: si motivul, cand il stim (codul serverului, numele negasit, serverul care tace)
+			self["stare"].setText(L.textPentruOm(sursa_id, mesaj, _))
 			return
 		s = I.sursa(sursa_id) or {}
 		from Screens.MessageBox import MessageBox
@@ -1098,9 +1115,9 @@ def textRandCont(fel, r):
 
 def sectiuniSursa(p):
 	"""Randurile de sus ale paginii sursei: Canale TV (cu numarul, deja stiut), Filme (la un playlist cu numarul lor), Seriale (cont
-	Xtream). Fara nimic cerut furnizorului: filmele si serialele se cer cand omul deschide randul."""
+	Xtream si, din VOD0112A, portal Stalker). Fara nimic cerut furnizorului: filmele si serialele se cer cand omul deschide randul."""
 	rez = [{"cheie": "canale", "titlu": _(T_CANALE_TV), "numar": textCanale(p["canale"]) if p.get("canale") else ""}]
-	if p.get("fel") == "xtream":
+	if p.get("fel") in ("xtream", "stalker"):
 		rez.append({"cheie": V.FILME, "titlu": _(T_FILME), "numar": ""})
 		rez.append({"cheie": V.SERIALE, "titlu": _(T_SERIALE), "numar": ""})
 	elif p.get("fel") == "m3u" and I.areFilme(p):
@@ -1135,6 +1152,8 @@ class IptvCont(Screen):
 		self.sursa_id = sursa_id
 		self.p = next((x for x in I.citesteSursePublic() if x["id"] == sursa_id), {"id": sursa_id, "fel": "", "nume": ""})
 		self.numeSursa = self.p.get("nume") or _(I.NUME_FEL.get(self.p.get("fel"), "IPTV"))
+		# filmele si serialele sursei in Components/HdsVod: la portalul Stalker sub alt id (V.idSursaVod), la celelalte acelasi
+		self.vod_id = V.idSursaVod(self.p)
 		self["lista"] = MenuList([])
 		self["ghid"] = Label("")
 		self["key_red"] = Button(_("Înapoi"))
@@ -1332,11 +1351,19 @@ class IptvCont(Screen):
 		self._tine()
 		if fel == "sectiune":
 			if r["cheie"] == "canale":
+				from Components.HdsIptvClasic import activ
+				if activ():
+					from Screens.InfoBar import InfoBar
+					from Screens.HdsIptvClasic import HdsIptvClasic
+					bara = InfoBar.instance
+					if bara is not None:
+						self.session.open(HdsIptvClasic, bara.servicelist, sursa_id=self.sursa_id)
+						return
 				self._cereCanale(lambda _rez: self._intra("grupe", r["titlu"], [("grupa", {"nume": g, "n": len(c), "canale": c})
 					for g, c in (self._canale or [])]))
 			else:
 				tip = r["cheie"]
-				self._asteapta(V.cere("categorii", self.sursa_id, tip), lambda rez: self._intra("categorii", r["titlu"],
+				self._asteapta(V.cere("categorii", self.vod_id, tip), lambda rez: self._intra("categorii", r["titlu"],
 					[("categorie", c) for c in rez.get("categorii") or []], tip=tip))
 		elif fel == "grupa":
 			self._intra("canale", r["nume"], [("canal", {"cheie": k, "nume": nume, "directa": d}) for k, nume, d in r["canale"]])
@@ -1344,12 +1371,12 @@ class IptvCont(Screen):
 			self._pornesteCanal(r)
 		elif fel == "categorie":
 			tip = self._nivel()["tip"]
-			self._asteapta(V.cere("rand", self.sursa_id, tip, r["id"]), lambda rez: self._intra("titluri", r["nume"],
+			self._asteapta(V.cere("rand", self.vod_id, tip, r["id"]), lambda rez: self._intra("titluri", r["nume"],
 				[("titlu", t) for t in rez.get("titluri") or []], tip=tip))
 		elif fel == "titlu":
 			tip = r.get("tip") or self._nivel().get("tip") or V.FILME
 			if tip == V.SERIALE:
-				self._asteapta(V.cere("detalii", self.sursa_id, V.SERIALE, r["id"]), lambda rez: self._intra("sezoane", r["nume"],
+				self._asteapta(V.cere("detalii", self.vod_id, V.SERIALE, r["id"]), lambda rez: self._intra("sezoane", r["nume"],
 					[("sezon", sz) for sz in (rez.get("detalii") or {}).get("sezoane") or []], tip=V.SERIALE, serial=r,
 					detalii=rez.get("detalii") or {}))
 			else:
@@ -1364,7 +1391,8 @@ class IptvCont(Screen):
 	def _pornesteCanal(self, r):
 		try:
 			from enigma import eServiceReference
-			serviciu = eServiceReference(I.refCanal(self.sursa_id, r["cheie"], r.get("directa")))
+			# VOD0112A: acelasi player ca in buchete (ales la sursa; 5002 la un portal Stalker, cand ServiceApp e incarcat)
+			serviciu = eServiceReference(I.refCanal(self.sursa_id, r["cheie"], r.get("directa"), player=I.playerBuchet(self.p)))
 			serviciu.setName(r["nume"])
 			self.session.nav.playService(serviciu)
 		except Exception as e:
@@ -1374,7 +1402,7 @@ class IptvCont(Screen):
 		self.close(True)
 
 	def _src(self):
-		return V.sursa(self.sursa_id)
+		return V.sursa(self.vod_id)
 
 	def _pornesteFilm(self, t):
 		from Screens.HdsFilmeSeriale import reda, pozitieTitlu
@@ -1417,7 +1445,7 @@ class IptvCont(Screen):
 		if not text:
 			return
 		self._tine()
-		self._asteapta(V.cere("cauta", self.sursa_id, tip, text), lambda rez: self._intra("titluri", text,
+		self._asteapta(V.cere("cauta", self.vod_id, tip, text), lambda rez: self._intra("titluri", text,
 			[("titlu", dict(t, tip=tip)) for t in rez.get("titluri") or []], tip=tip))
 
 	def _descriere(self):
@@ -1436,7 +1464,7 @@ class IptvCont(Screen):
 			self.session.open(IptvTextSerial, d.get("nume") or r["nume"], (rand + "\n\n" if rand else "") + (d.get("descriere") or
 				_("Nu există descriere.")))
 			self._ghid()
-		self._asteapta(V.cere("detalii", self.sursa_id, tip, r["id"]), arata)
+		self._asteapta(V.cere("detalii", self.vod_id, tip, r["id"]), arata)
 
 
 class IptvTextSerial(Screen):
@@ -1491,7 +1519,7 @@ def deschideDinAplicatii(session, **kwargs):
 
 def textDemo():
 	date = C.citesteDemo() or {}
-	randuri = []
+	randuri = [_("Mai multe canale gratuite: Aplicații > Legal Online TV Channels."), ""]
 	for g in date.get("grupe") or ():
 		if isinstance(g, dict):
 			randuri.append(I.numeCurat(g.get("nume")))

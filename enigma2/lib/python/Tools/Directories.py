@@ -353,6 +353,17 @@ def removeDir(path):
 	return ret
 
 def fileExists(f, mode='r'):
+	# Resursele temei se verifica o data in fiecare ecran. In afara construirii,
+	# fisierele dinamice si verificarile de scriere raman citite pe loc.
+	if mode == 'r' and isinstance(f, str) and f.startswith('/usr/share/enigma2/'):
+		from sys import modules
+		memorie = modules.get('Tools.HdsCautareTema')
+		if memorie is not None:
+			return memorie.retine('exista', f, _fileExistsDirect, f, mode)
+	return _fileExistsDirect(f, mode)
+
+
+def _fileExistsDirect(f, mode='r'):
 	if mode == 'r':
 		acc_mode = R_OK
 	elif mode == 'w':

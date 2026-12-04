@@ -86,7 +86,7 @@ eDVBCWHandler::~eDVBCWHandler()
 	eDebug("[eDVBCWHandler] Stopped");
 }
 
-void eDVBCWHandler::registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, uint8_t ecm_mode)
+void eDVBCWHandler::registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, uint8_t ecm_mode, int64_t replay_after_ms)
 {
 	std::lock_guard<std::mutex> lock(m_targets_mutex);
 
@@ -107,7 +107,11 @@ void eDVBCWHandler::registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, ui
 	CwTarget target;
 	target.engine = engine;
 	target.ecm_mode = ecm_mode;
+	// An existing live/recording engine proves that this subscription continues.
+	// A returning live zap must not feed words from its previous visit to the decoder.
+	target.replay_after_ms = range.first == range.second ? replay_after_ms : 0;
 	m_targets.insert({serviceId, target});
+	engine->allowInitialWait();
 	eDebug("[eDVBCWHandler] Registered engine for serviceId %u, ecm_mode=0x%02X", serviceId, ecm_mode);
 
 	// HDSatelit: the control words already received for this service, at once
@@ -117,7 +121,8 @@ void eDVBCWHandler::registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, ui
 		int64_t now = monotonicMs();
 		for (int parity = 0; parity < 2; ++parity)
 		{
-			if (last->second.when_ms[parity] && now - last->second.when_ms[parity] < LAST_CW_MAX_AGE_MS)
+			if (last->second.when_ms[parity] && last->second.when_ms[parity] >= target.replay_after_ms &&
+				now - last->second.when_ms[parity] < LAST_CW_MAX_AGE_MS)
 			{
 				engine->setKey(parity, ecm_mode, last->second.cw[parity]);
 				eDebug("[eDVBCWHandler] last control word of serviceId %u given (parity %d)", serviceId, parity);
@@ -157,7 +162,8 @@ void eDVBCWHandler::updateEcmMode(uint32_t serviceId, eDVBCSAEngine* engine, uin
 				auto last = m_last_cw.find(serviceId);
 				if (last != m_last_cw.end())
 					for (int parity = 0; parity < 2; ++parity)
-						if (last->second.when_ms[parity] && monotonicMs() - last->second.when_ms[parity] < LAST_CW_MAX_AGE_MS)
+						if (last->second.when_ms[parity] && last->second.when_ms[parity] >= it->second.replay_after_ms &&
+							monotonicMs() - last->second.when_ms[parity] < LAST_CW_MAX_AGE_MS)
 							engine->setKey(parity, ecm_mode, last->second.cw[parity]);
 			}
 			return;

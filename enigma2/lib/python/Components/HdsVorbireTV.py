@@ -18,6 +18,11 @@ LIPSA_DIN_NOU_S = 600.0	# and again after this long while the key is still missi
 # 8 s to PLAYING). After the short retries, keep trying at a low rate on the same channel.
 PAUZE_REINCERCARE = (2.0, 4.0, 8.0)
 PAUZA_RECUPERARE = 60.0
+# PRF0112C: the 100 ms step ran on the main loop even with speech off (factory default): config lookups, the bar, the
+# subtitle widget hidden again ten times a second. Off, the step runs every PAS_OPRIT_MS; turning speech on (the setting
+# notifier) or a key check from the web page wakes it at once, back to PAS_MS.
+PAS_MS = 100
+PAS_OPRIT_MS = 2000
 
 
 def textCurent(v):
@@ -53,6 +58,7 @@ def incearca():
 	_proba.update(text="", lucreaza=True, pana=time.monotonic() + 30)
 	v.proba_pana = time.monotonic() + 15
 	v.doar_proba = v.lucrator is None
+	v.trezeste()
 	v.pasSigur()
 	return True
 
@@ -205,7 +211,30 @@ class Legatura(object):
 		infobar.onClose.append(self.inchide)
 		infobar.session.nav.record_event.append(self.laInregistrare)
 		V._traducere().puneLegatura()
-		self.timer.start(100)
+		self.pas_ms = PAS_MS
+		try:
+			V.initConfig().pornit.addNotifier(self.laPornire, initial_call=False)
+		except Exception:
+			pass
+		self.timer.start(self.pas_ms)
+
+	def trezeste(self):
+		"""The normal step again (speech turned on, a key check): at once, every PAS_MS."""
+		timer = getattr(self, "timer", None)
+		if timer is not None and getattr(self, "pas_ms", PAS_MS) != PAS_MS:
+			self.pas_ms = PAS_MS
+			timer.start(PAS_MS)
+
+	def laPornire(self, element):
+		if element.value:
+			self.trezeste()
+
+	def rar(self):
+		"""Speech off and no key check running: the step every PAS_OPRIT_MS (nothing to read or show)."""
+		timer = getattr(self, "timer", None)
+		if timer is not None and getattr(self, "pas_ms", PAS_MS) != PAS_OPRIT_MS:
+			self.pas_ms = PAS_OPRIT_MS
+			timer.start(PAS_OPRIT_MS)
 
 	def laInregistrare(self, *args):
 		self.suspenda()
@@ -216,6 +245,10 @@ class Legatura(object):
 		self.timer.stop()
 		from Components.config import config
 		config.misc.standbyCounter.removeNotifier(self.opreste)
+		try:
+			V.initConfig().pornit.removeNotifier(self.laPornire)
+		except Exception:
+			pass
 		events = self.owner.session.nav.record_event
 		if self.laInregistrare in events:
 			events.remove(self.laInregistrare)
@@ -323,7 +356,10 @@ class Legatura(object):
 				self.canal_prioritate = None
 				self.lipsa_dupa = 0
 				self.anulat = self.esec = None
+				if not proba and not _proba["pana"]:
+					self.rar()
 			return
+		self.trezeste()
 		viteza = getattr(self.owner, "seekstate", None)
 		if isinstance(viteza, tuple) and viteza[:3] != (0, 0, 0):
 			self.suspenda()
@@ -363,10 +399,9 @@ class Legatura(object):
 			self.opreste()
 			self.motiv = "sunet"
 			return
-		pid = RD.pid_audio(service)
-		demux = RD.demux_serviciu(service)
 		epoch = None
-		if canal.startswith("1:") and ref.getPath().startswith("/"):
+		fisier_dvb = canal.startswith("1:") and ref.getPath().startswith("/")
+		if fisier_dvb:
 			from enigma import iServiceInformation
 			cod = getattr(iServiceInformation, "sHdsSpeechDvb", None)
 			d = service.info().getInfoObject(cod) if cod is not None else None
@@ -394,7 +429,7 @@ class Legatura(object):
 				self.origine_nativa = (canal, self.owner.subtitles_enabled, getattr(self.owner, "selected_subtitle", None))
 			self.nativ_ok = True
 			self.cfg_nativa = cfg
-			piste = P.subtitrari(service)
+			piste = P.subtitrari(service, doar_tupluri=True)
 			acum = time.monotonic()
 			vazute = self.piste_vazute
 			curenta = getattr(self.owner, "selected_subtitle", None)
@@ -419,6 +454,11 @@ class Legatura(object):
 				self.pista_la = acum
 			if not vorbire:
 				return
+		# PID-ul si demuxul sunt necesare numai cand se preia sunetul. Epoca unui
+		# fisier DVB ramane verificata si cat subtitrarea nativa are prioritate.
+		pid = RD.pid_audio(service)
+		if not fisier_dvb:
+			demux = RD.demux_serviciu(service)
 		online = caleAudio(canal, ref.getPath(), pid, demux)
 		nou = (canal, pid, demux, s.serviciu.value, tinta, cfg["recunoastere"], cfg["traducere"])
 		esec = getattr(self, "esec", None)
@@ -479,6 +519,12 @@ class Legatura(object):
 			self.epoch = epoch
 		if not proba:
 			self.nativ_ok = True
+		if self.cititor and not self.cititor.motiv:
+			for nume, fir in (("recognition", self.lucrator.fir), ("audio", self.cititor.fir)):
+				if getattr(fir, "ident", None) is not None and not fir.is_alive():
+					self.cititor.motiv = "sunet"
+					self.cititor.detaliu = "%s worker stopped; retrying" % nume
+					break
 		if self.cititor and self.cititor.motiv:
 			detaliu = getattr(self.cititor, "detaliu", "") or self.cititor.motiv
 			if isinstance(self.cititor, V.CititorPlayer) and getattr(self, "tap_stat", None):

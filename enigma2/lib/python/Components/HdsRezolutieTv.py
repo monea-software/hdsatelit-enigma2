@@ -315,6 +315,13 @@ def seAlege(config=None, **cai):
 	return aleasa(config) == R1440 or poate2K(**cai)
 
 
+def notaScalare(config=None):
+	"""Ocolirea scalarii HiSilicon, fara a schimba automat iesirea HDMI."""
+	if aleasa(config) == R1440 and modVideo(config).startswith("1080"):
+		return N_("Dacă meniul 2K are dungi la ieșirea 1080p, alege Automată sau 1080p pentru interfață. Poți păstra 2K cu ieșirea video 2160p, dacă televizorul o acceptă.")
+	return ""
+
+
 def alege(valoare, config=None):
 	"""(schimbat, mesaj). Alegerea se salveaza pe loc; se vede dupa repornirea interfetei."""
 	if valoare not in VALORI:

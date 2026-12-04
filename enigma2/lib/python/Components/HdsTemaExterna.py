@@ -50,6 +50,7 @@ import os
 import posixpath
 import re
 import time
+import sys
 import xml.etree.ElementTree as ET
 
 ACTIVARE = "/etc/enigma2/hds-tema-activare.json"
@@ -67,15 +68,15 @@ MAX_ANUNTATE = 40
 
 
 # ce dau modulele noastre, cu numele din XML
-CONVERTOARE_NOASTRE = frozenset(("E2MDBEventInfo", "RaedQuickServName2", "PinguServiceInfo", "FhromaExtra", "ClientsStreaming", "CpuUsage", "CryptoInfo", "EventInfo", "ExtendedServiceInfo", "HddState", "LayoutInfo", "MovieReference",
+CONVERTOARE_NOASTRE = frozenset(("eCryptoInfo", "qatAccess", "qatEcmInfo", "qatServiceInfoEX", "MMTemp", "qatServiceName2", "qatReceiverInfo", "qatRouteInfo", "ExtraInfo", "E2MDBEventInfo", "RaedQuickServName2", "PinguServiceInfo", "FhromaExtra", "ClientsStreaming", "CpuUsage", "CryptoInfo", "EventInfo", "ExtendedServiceInfo", "HddState", "LayoutInfo", "MovieReference",
 	"PliExtraInfo", "RotorPosition", "ServiceName2", "ServiceOrbitalPosition", "StreamInfo", "TransponderInfo", "VAudioInfo", "VNetSpeedInfo", "VServiceInfo",
 	"SCServicePosition", "AnalogClock", "ConfigEntryTestVisible", "ConverterRotator", "TextCase", "ReceiverInfo", "YWeather", "PumServiceInfos", "AglareServiceInfoEX", "OAWeather", "MSNWeather", "RouteInfo", "MXRouteInfo", "MetrixHDChannelCryptoInfo", "pliCaidDisplay", "MetrixHDRefString", "EMCClockToText", "xtraInfo", "AXBlueRefString", "AXBluePrimeTime",
 	"AXBlueServiceName", "AXBlueServiceNameEventNobile", "AXBlueServiceInfo", "AXBlueCryptInfo", "AXBlueEmuInfo", "AXBlueCPUInfo", "AXBlueSTBinfo", "AXBlueBlinkingClock", "AXBlueReceiverInfo",
 	"NitroAccess", "NitroBase", "NitroCPU", "NitroSpace", "NitroFHDReceiverInfo", "NitroExtra", "NitroTemp", "NitroMSNWeather", "EventName2", "MaggyEventName", "ServiceInfoEX", "PaxRefString", "PaxCaidDisplay", "pCaidInfo2", "HddSleepingState"))
 # RunningText nu e aici: imaginea il are ca fisier (Components/Renderer/RunningText.py), cu optiunile lui
-RANDATOARE_NOASTRE = frozenset(("ChannelNumber", "CiModuleControl", "NextEpgInfo", "NextEvents", "PiconBg", "Rectangle", "RegularLabel",
+RANDATOARE_NOASTRE = frozenset(("qatRunningText", "qatNxtEvnt", "ChannelNumber", "CiModuleControl", "NextEpgInfo", "NextEvents", "PiconBg", "Rectangle", "RegularLabel",
 	"VRunningText", "VVolumeText", "VideoSize", "VolumeText", "Volume2Text", "Cover", "AudioIcon", "SingleEpgList", "AnalogClockLCD", "RatingIconLabel", "Bhclock",
-	"xtraPoster", "xtraNextEvents", "xtraBanner", "xtraBackdrop", "xtraParental", "xtraStar", "xtraStar2", "OAWeatherPixmap", "MSNWeatherPixmap", "AXBlueEmptyEpg", "AXBlueNextEvents", "AXBluePrimeTime", "AXBlueRunningText", "AXBlueVolume", "NitroFHDRun", "NitroCI", "NitroRoll", "NitroPiconUni", "MaggyRunningText", "EGPoster", "PosterX"))
+	"xtraPoster", "xtraNextEvents", "xtraNxtEvnt", "xtraBanner", "xtraBackdrop", "xtraParental", "xtraStar", "xtraStar2", "OAWeatherPixmap", "MSNWeatherPixmap", "AXBlueEmptyEpg", "AXBlueNextEvents", "AXBluePrimeTime", "AXBlueRunningText", "AXBlueVolume", "NitroFHDRun", "NitroCI", "NitroRoll", "NitroPiconUni", "MaggyRunningText", "EGPoster", "PosterX"))
 MODULE_NOASTRE = {"Converter": ("HdsConvertoareStraine", CONVERTOARE_NOASTRE), "Renderer": ("HdsRandatoareStraine", RANDATOARE_NOASTRE)}
 # importuri scrise pentru Python 2 in fisierele aduse de teme ("from Poll import Poll")
 IMPORTURI_VECHI = {"Poll": "Components.Converter.Poll", "Converter": "Components.Converter.Converter", "Renderer": "Components.Renderer.Renderer"}
@@ -1127,6 +1128,8 @@ def modulExista(fel, nume, dosar=None):
 		return False
 	if fel in MODULE_NOASTRE and nume in MODULE_NOASTRE[fel][1]:
 		return True
+	if dosar is None and sys.modules.get("Components.%s.%s" % (fel, nume)) is not None:
+		return True
 	# ecranele se verifica la fiecare deschidere: fisierele se cauta o singura data
 	cheie = (fel, nume, dosar)
 	if cheie not in _moduleVazute:
@@ -1363,6 +1366,11 @@ def potrivesteListe(ecran, copii, element=None):
 			atribut = "name" if widget.get("name") else "source"
 			nume = widget.get(atribut)
 			nou = numeListaEchivalent(ecran, nume, prezente)
+			if ecran.__class__.__name__ == "NumberZap" and atribut == "name" \
+					and nume == "cnServiceName2" and nume not in ecran \
+					and "servicename" in ecran and "servicename" not in prezente:
+				# Acelasi nume de canal actualizat la fiecare cifra, fara o a doua componenta.
+				nou = "servicename"
 			if ecran.__class__.__name__ == "CleanupWizard" and nume == "text" \
 					and "ghid" in ecran and "ghid" not in prezente:
 				nou = "ghid"
@@ -1705,9 +1713,31 @@ def laPornire(valoare, cale_skin, cale=None):
 			return MOTIV_CADERE, cauzaCaderii()
 	nou = {"skin": valoare, "stare": "proba", "incercari": incercari, "amprenta": amprenta, "ora": int(time.time()),
 		"anuntate": a.get("anuntate", []) if acelasi else []}
+	if a.get("skin") == valoare and a.get("lipsa_spusa"):
+		# TEH0212B: fisierul lipsa al acestei alegeri e spus deja; ramane spus si dupa ce tema revine (marcheazaLipsa)
+		nou["lipsa_spusa"] = True
 	if not scrieActivare(nou, cale):
 		return MOTIV_SCRIERE, ""
 	return None
+
+
+def marcheazaLipsa(valoare, cale=None):
+	"""TEH0212B (TODO 15.11 nr 98): skin.xml al temei alese lipseste la pornire, iar alegerea ramane (HdsSkinuri.
+	pastreazaAlegerea). True cand lipsa s-a spus deja omului si echipei pentru alegerea asta (si dupa o repornire a
+	receptorului); altfel o tine minte in jurnalul activarii si intoarce False. Starea, amprenta, incercarile si anunturile
+	temei raman neatinse, deci tema care revine porneste ca inainte. O alegere noua (pregatesteActivarea) o sterge."""
+	cale = cale or ACTIVARE
+	if not _areUndeScrie(cale):
+		return False
+	a = citesteActivare(cale) or {}
+	if a.get("skin") == valoare and a.get("lipsa_spusa"):
+		return True
+	if a.get("skin") != valoare:
+		# tema aleasa de un panou, fara jurnal: unul nou, in proba, fara amprenta (laPornire il ia drept prima pornire)
+		a = {"skin": valoare, "stare": "proba", "incercari": 0, "amprenta": "", "ora": int(time.time())}
+	a["lipsa_spusa"] = True
+	scrieActivare(a, cale)
+	return False
 
 
 def probaReusita(cale=None):
@@ -1729,25 +1759,33 @@ def iesireCeruta(cale=None):
 		scrieActivare(a, cale)
 
 
-def marcheazaRefuz(valoare, motiv, detaliu="", cale=None):
-	"""Refuzul tinut minte si dupa repornirea receptorului (fisierul din RAM se pierde)."""
+def marcheazaRefuz(valoare, motiv, detaliu="", cale=None, amprenta=None):
+	"""Refuzul tinut minte si dupa repornirea receptorului (fisierul din RAM se pierde). amprenta: a fisierului temei la
+	refuz (HdsSkinuri.refuza; "" cand lipseste), deci laPornire ii da o noua incercare cand fisierul se schimba (TEH0212B);
+	None = amprenta de la alegere, ca inainte."""
 	cale = cale or ACTIVARE
 	if not _areUndeScrie(cale):
 		return
 	a = citesteActivare(cale) or {}
-	amprenta = a.get("amprenta", "") if a.get("skin") == valoare else ""
+	if amprenta is None:
+		amprenta = a.get("amprenta", "") if a.get("skin") == valoare else ""
 	scrieActivare({"skin": valoare, "stare": "refuzat", "motiv": motiv, "detaliu": detaliu, "amprenta": amprenta,
 		"ora": int(time.time())}, cale)
 
 
+# acelasi lucru ca HdsSkinuri.FARA_VINA_TEMEI (TEH0212B): oprirea ceruta si oprirea paznicului nu se pun pe seama temei
+_FARA_VINA_TEMEI = ("oprire", "paznic")
+
+
 def caderiRecente(acum, caderi, fereastra=600):
-	"""Cate opriri neasteptate in ultimele `fereastra` secunde (acelasi fisier ca modul sigur, scris de enigma2.sh)."""
+	"""Cate opriri neasteptate in ultimele `fereastra` secunde (acelasi fisier ca modul sigur, scris de enigma2.sh), fara
+	opririle cerute si cele ale paznicului."""
 	n = 0
 	try:
 		with open(caderi, encoding="utf-8", errors="replace") as f:
 			for rand in f:
 				p = rand.split()
-				if p and p[0].isdigit() and int(p[0]) + fereastra >= acum and p[2:3] != ["oprire"]:
+				if p and p[0].isdigit() and int(p[0]) + fereastra >= acum and (p[2:3] or [""])[0] not in _FARA_VINA_TEMEI:
 					n += 1
 	except (IOError, OSError):
 		pass

@@ -1242,6 +1242,8 @@ def _prinPlacaActiv():
 def avertizareTv(st=None):
 	"""Aceeasi explicatie pe televizor si in web, fara schimbarea alegerii omului."""
 	st = stareMotor() if st is None else st
+	if st and st.get("tv_oprit_pornire"):
+		return _t("Sunetul TV a revenit pe placa de sunet după o întrerupere a egalizatorului. Pentru a evita alte întreruperi, proba rămâne oprită până la repornirea interfeței. Setările tale sunt păstrate.")
 	if st and st.get("tv_de_proba"):
 		return _t("Pe acest model, egalizatorul la TV este de probă. La primul eșec, sunetul revine imediat pe placa de sunet și proba se oprește până la repornirea interfeței.")
 	return ""

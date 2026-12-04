@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "it": {
+  "titlu": "Informativa sulla privacy per i beta tester",
+  "versiune_text": "Versione 5, 29 novembre 2026",
+  "rezumat": "Che dati invia il ricevitore quando sei un beta tester dell'immagine HD Satelit, chi li riceve, perché, per quanto tempo li conserviamo e come rinunciare in qualsiasi momento.",
+  "sectiuni": [
+   {
+    "titlu": "In breve",
+    "paragrafe": [
+     "Il ricevitore riceve un identificatore casuale. Nome ed e-mail sono opzionali. Usiamo i dati per migliorare l'immagine sul tuo modello. I registri possono includere i dati tecnici descritti di seguito; le password sono mascherate.",
+     "Il ricevitore invia anche un'impronta calcolata dalla sua scheda, per essere contato una sola volta anche se installato in più slot o reinstallato. Dall'impronta non si possono ricavare l'indirizzo MAC o il numero di serie, e questi non lasciano il ricevitore.",
+     "I dati del programma di test vengono inviati dopo il consenso, solo per le sezioni selezionate. Separatamente, un avvio non riuscito può inviare automaticamente il rapporto tecnico descritto di seguito. L'assistenza parte solo quando lo richiedi tu.",
+     "Se lasci selezionata \"Invia automaticamente ogni giorno\", il ricevitore invia da solo, una volta al giorno, di notte, solo le sezioni che hai selezionato tu. Puoi deselezionarla in qualsiasi momento.",
+     "Separatamente dall'iscrizione come tester, in caso di avvio fallito il ricevitore può inviare automaticamente un rapporto tecnico anonimo, senza dati personali, per la riparazione dell'avvio. Se scrivi sul forum del ricevitore, il messaggio appare pubblico con il nome scelto da te o con un nome automatico."
+    ]
+   },
+   {
+    "titlu": "Chi riceve i dati",
+    "paragrafe": [
+     "I dati sono ricevuti da Eduard Monea, persona fisica, che crea l'immagine HD Satelit. Monea Software e HD Satelit sono i marchi con cui lavora; non sono società.",
+     "Per qualsiasi domanda sui tuoi dati, scrivici a contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Scrivici a contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Senza pagamento o altre ricompense",
+    "paragrafe": [
+     "L'attività di beta tester è volontaria e non è retribuita in denaro o in altro modo. Il tuo guadagno è un software sempre migliore sul tuo ricevitore, realizzato come lo desideri. HD Satelit è sviluppato da una persona fisica, con risorse molto limitate, utilizzate per i ricevitori di prova e per gli strumenti di sviluppo, che sono costosi. Se otterremo sponsorizzazioni da produttori, ricevitori nuovi o premi, li offriremo ai beta tester tramite concorsi, secondo quanto il budget ci permetterà. Fino ad allora lavoriamo nello spirito della comunità open source: il contributo di tutti rende il software migliore per tutti."
+    ]
+   },
+   {
+    "titlu": "Che dati invia il ricevitore",
+    "paragrafe": [
+     "Alla registrazione, il ricevitore ti mostra sei tipi di dati, tutti selezionati di fabbrica, ciascuno con la propria riga breve, e sotto di essi seleziona \"Invia automaticamente ogni giorno\" (vedi sotto, all'invio automatico). Puoi deselezionare qualsiasi voce, alla registrazione o più tardi, dal menu del tester, a \"I dati che invio\", sul ricevitore o nell'interfaccia web. Partono solo le voci selezionate."
+    ],
+    "tabel": [
+     [
+      "Log dei crash e degli errori",
+      "Cosa è successo all'arresto dell'interfaccia o al crash di una schermata; le password sono mascherate, altri dati tecnici dal registro possono rimanere."
+     ],
+     [
+      "Canali scansionati",
+      "I satelliti, le frequenze e i nomi dei canali trovati dalla scansione, per il database di tutti i ricevitori e per SatBase. Niente preferiti, niente cavo né digitale terrestre."
+     ],
+     [
+      "Memoria, processore, temperatura e avvio",
+      "Quanto è carico il ricevitore durante il giorno e quanto dura l'avvio."
+     ],
+     [
+      "Schermate e funzioni usate",
+      "Quali schermate apri e quante volte, per sapere cosa migliorare per prima."
+     ],
+     [
+      "Dati del ricevitore",
+      "Memoria, tuner, schede di rete (senza indirizzo MAC), uscita HDMI, driver e moduli di accesso installati, per adattare l'immagine e l'elenco ricevitori."
+     ],
+     [
+      "Risultati delle prove",
+      "Ciò che hanno trovato i test avviati dal menu del tester: cosa funziona e cosa no sul tuo modello."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Ogni pacchetto ha all'inizio le stesse poche righe: identificatore casuale, impronta del ricevitore, modello del ricevitore, verdetto della verifica del modello (chip, tipo di scheda e memoria interna arrotondata a GB, cioè valori del modello, non del tuo ricevitore specifico), versione dell'immagine, lingua dei menu, ore di funzionamento e ora in cui sono stati raccolti i dati. Il modello è fornito dall'immagine, non da te: se la verifica del modello non riconosce il ricevitore, il modello viene inviato vuoto.",
+     "Con \"Accetto\" parte l'accordo (le tue selezioni, la versione della nota e, se li hai scritti, nome e email) e una prima trasmissione delle selezioni. Dopodiché, ogni voce parte come scritto sotto di essa."
+    ]
+   },
+   {
+    "titlu": "Log dei crash e degli errori",
+    "paragrafe": [
+     "Contengono: i nuovi registri, scritti quando l'interfaccia si è fermata o uno schermo è caduto. Da quelli scritti dal sistema partono solo le ultime righe del registro dell'interfaccia e la versione; da quelli di uno schermo caduto, il nome dello schermo e la traccia dell'errore. Partono anche gli altri registri di errore dell'immagine, che il ricevitore conserva dopo il riavvio: il registro di aggiornamento (cosa è stato installato e con quale risultato) e i registri delle estensioni (installazione, aggiornamento, cancellazione). Inoltre le nuove righe del watchdog del ricevitore: quando l'interfaccia si è riavviata e perché. Il registro di sistema non parte.",
+     "I log vengono inviati al team con le password mascherate con ***. Possono contenere i nomi dei canali, indirizzi di rete, percorsi dei file e altri dati tecnici presenti nel log. Non si presume che l'intero testo sia anonimo. Non scrivere password o dati personali nei messaggi.",
+     "Quanto spesso: solo i registri nuovi dall'ultimo invio. Con l'invio automatico, il ricevitore li cerca 5 minuti dopo ogni avvio dell'interfaccia (quindi anche dopo uno spegnimento imprevisto o dopo un aggiornamento non riuscito) e una volta al giorno, di notte; altrimenti, quando premi \"Invia ora\". Ne partono al massimo 3 al giorno. Quanto è grande: da un registro partono al massimo gli ultimi 64 KB di testo; un pacchetto ha di solito 3-20 KB, compresso."
+    ]
+   },
+   {
+    "titlu": "Canali scansionati",
+    "paragrafe": [
+     "Cosa contengono: solo i canali del satellite. I transponder (posizione del satellite, frequenza, tasso di simboli, polarizzazione, FEC, sistema DVB-S o DVB-S2, modulazione, roll-off e pilot) e i servizi su di essi (numeri SID, TSID e ONID, tipo di servizio, nome e fornitore).",
+     "Non vengono inviati: i canali via cavo e terrestri (mostrerebbero il tuo operatore e la tua regione), gli elenchi dei preferiti, i PID e i flussi da Internet.",
+     "Quanto spesso: all'iscrizione; poi, con l'invio automatico, solo dopo una scansione che ha modificato l'elenco e al massimo una volta a settimana; con \"Invia ora\", ogni volta che l'elenco è cambiato dall'ultimo invio. Quanto è grande: di solito 20-150 KB, compresso; un elenco maggiore di 512 KB non viene inviato.",
+     "A cosa serve: per la base di dati di tutti i ricevitori e SatBase (satbase.hdsatelit.com), affinché le frequenze siano aggiornate per tutti."
+    ]
+   },
+   {
+    "titlu": "Memoria, processore, temperatura e avvio",
+    "paragrafe": [
+     "Cosa contengono: la memoria (totale, libera, minima e media del giorno, massima utilizzata dall'interfaccia), il carico del processore (media e picco del giorno), la temperatura del processore (media e picco), quanto dura l'avvio, quante volte l'interfaccia si è riavviata in quel giorno e per quanto tempo il ricevitore è rimasto acceso. Il ricevitore le misura ogni 10 minuti, solo finché sei iscritto.",
+     "Quanto spesso: una volta al giorno, con l'invio automatico, o quando premi \"Invia ora\"; parte ciò che si è accumulato dall'ultimo invio. Quanto è grande: meno di 1 KB."
+    ]
+   },
+   {
+    "titlu": "Schermate e funzioni usate",
+    "paragrafe": [
+     "Contengono: quante volte è stato aperto ogni schermo del ricevitore, secondo il suo nome nel programma (ad esempio ChannelSelection, lista canali; al massimo 150 schermi), quanti cambi di canale e quante registrazioni sono state avviate. Il ricevitore li conta solo finché sei iscritto. Non inviano quali canali hai visto, cosa hai registrato o i nomi dei file.",
+     "Quanto spesso: una volta al giorno, con l'invio automatico, o quando premi \"Invia ora\"; parte il contatore dall'ultimo invio. Quanto è grande: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Dati del ricevitore",
+    "paragrafe": [
+     "Contengono: com'è fatto il tuo ricevitore, non cosa ci fai. La scheda (modello fornito dall'identificazione del modello, chip, tipo di scheda, nome della scheda riferito dal sistema, processore e quanti nuclei ha), la memoria (RAM, memoria interna e nome e dimensione delle sue partizioni, senza ciò che contengono), i sintonizzatori (posizione, tipo, modalità e i loro nomi), le schede di rete Wi-Fi, Bluetooth ed Ethernet (tipo, come sono collegate al ricevitore, codice prodotto, nome e driver), l'uscita HDMI (modalità immagine, HDR e CEC), il display frontale, il tipo di telecomando, le versioni dei driver, i dispositivi USB collegati (tipo, codice prodotto e nome) e i nomi dei pacchetti rimasti non installati fino alla fine dopo un aggiornamento.",
+     "Moduli di accesso installati: per ciascuno, nome del pacchetto e versione, feed da cui ottenere la stessa versione, se è selezionato e attivo. Senza i loro file di configurazione, chiavi, server, lettori o canali aperti con essi.",
+     "Non vengono inviati: l'indirizzo MAC delle schede di rete, il nome della tua rete, gli indirizzi IP, il numero di serie dei dispositivi USB e i nomi dei file su di essi.",
+     "Quanto spesso: all'iscrizione, poi solo quando cambia qualcosa. Il ricevitore tiene una somma di controllo dell'ultimo pacchetto inviato e invia di nuovo solo quando i dati attuali danno un'altra somma.",
+     "A cosa serve: per adattare l'immagine di ogni modello e completare la lista dei ricevitori sul sito (memoria, sintonizzatori, Wi-Fi). Il server conserva solo l'ultimo pacchetto del tuo ricevitore."
+    ]
+   },
+   {
+    "titlu": "Risultati delle prove",
+    "paragrafe": [
+     "Contengono: ciò che hanno trovato le sonde del ricevitore che avvii tu dal menu del tester, in \"Test del ricevitore\", quando l'immagine le ha: quali sonde sono state eseguite, quali sono andate bene e quali no e perché, quanto sono durate e i valori misurati, con il modello e la versione dell'immagine. Il server conserva solo i campi noti delle sonde e sostituisce con un segno qualsiasi testo che somigli a un indirizzo MAC o IP.",
+     "Quanto spesso: quando invii tu i risultati dalla schermata delle prove e, con l'invio automatico, una volta al giorno, solo se il risultato dell'ultima esecuzione è cambiato dall'invio precedente. Quanto è grande: al massimo 128 KB.",
+     "A cosa serve: per sapere cosa funziona e cosa no su ogni modello di ricevitore."
+    ]
+   },
+   {
+    "titlu": "Invio automatico",
+    "paragrafe": [
+     "Se lasci selezionata \"Invia automaticamente ogni giorno\", il ricevitore invia da solo, una volta al giorno, di notte, solo le sezioni di dati selezionate da te, e immediatamente dopo un arresto inaspettato dell'interfaccia o dopo un aggiornamento non riuscito. Nulla viene inviato due volte. Puoi deselezionarla in qualsiasi momento; in tal caso viene inviato solo ciò che tu invii con \"Invia ora\" o i tuoi messaggi. La selezione è impostata in fabbrica, come le sezioni di dati, e la cambi nel menu del tester, in \"I dati che invio\".",
+     "Quando: una volta al giorno, tra le 03:00 e le 06:00 ora del ricevitore, a un minuto scelto a caso a ogni avvio (per non far arrivare tutti i ricevitori contemporaneamente) e almeno 20 ore dopo l'invio precedente. Se il ricevitore è stato spento di notte e sono passate più di 26 ore, invia al prossimo avvio, dopo 5-35 minuti. I nuovi registri vengono cercati anche 5 minuti dopo ogni avvio dell'interfaccia. Non invia durante una registrazione né durante l'installazione di pacchetti: riprova dopo 10 minuti.",
+     "\"Invia ora\", dal menu del tester o dall'interfaccia web, raccoglie sul momento tutte le opzioni selezionate e le invia, con l'invio automatico attivato o meno.",
+     "Senza internet, i pacchetti attendono sul ricevitore, in coda: al massimo 20 pacchetti e 1 MB, oltre i quali vengono persi prima i più vecchi. Il ricevitore riprova a un'ora stabilita. Cosa è stato inviato e cosa attende lo vedi nel menu del tester, in \"Cosa ho inviato\"; l'ora dell'ultimo invio è scritta in fondo, nel menu del tester."
+    ]
+   },
+   {
+    "titlu": "Messaggi del menù del tester",
+    "paragrafe": [
+     "Dopo l'iscrizione, dal menu del tester puoi inviarci un messaggio: il tipo (errore, idea o domanda), il tuo testo e, se vuoi, lo schermo o la funzione su cui scrivi.",
+     "Solo se spunti all'invio, il messaggio riceve anche il registro dell'ultimo errore, pulito come sopra, e uno screenshot solo con i menu, senza l'immagine del canale. Sul ricevitore, dopo aver premuto Invia, hai 15 secondi per chiudere il menu del tester e aprire lo schermo di cui scrivi; poi il ricevitore esegue lo screenshot. Dall'interfaccia web, lo screenshot viene fatto sul posto, con ciò che è sullo schermo in quel momento.",
+     "Limite: il testo ha al massimo 4000 caratteri, la cattura al massimo 400 KB e si possono inviare al massimo 10 messaggi al giorno. Le risposte del team le trovi nel menù del tester, alla voce “Risposte del team”.",
+     "I messaggi non arrivano da soli sul forum. Se un messaggio è utile anche per altri, scriviamo noi un topic sul forum, senza i tuoi dati, e ti inviamo il link. Non scrivere nei messaggi password o altri dati che non vuoi che scopriamo."
+    ]
+   },
+   {
+    "titlu": "Che cosa non invia il ricevitore",
+    "lista": [
+     "l'indirizzo di connessione non è conservato come campo del profilo; indirizzi tecnici possono esistere nei log inviati;",
+     "indirizzo MAC e seriale del ricevitore o dei dispositivi USB (l'impronta è calcolata dalla scheda, ma non le rivela);",
+     "password, chiavi e token;",
+     "nome della rete Wi-Fi;",
+     "le tue liste di canali: preferiti, canali via cavo e terrestri, flussi da internet;",
+     "nomi dei tuoi film e registrazioni;"
+    ]
+   },
+   {
+    "titlu": "Anonimizzazione",
+    "paragrafe": [
+     "Identificatore: all'iscrizione, il ricevitore genera un numero casuale di 32 cifre esadecimali. Non proviene dall'indirizzo MAC, dal numero di serie o da altro del ricevitore, quindi non porta a te. Lo vedi nel menu del tester e nella pagina web del ricevitore; annotalo se vuoi poterci chiedere qualcosa anche senza ricevitore. Quando esci dal programma con la cancellazione dei dati, l'identificativo anonimo rimane sul ricevitore a tempo indeterminato. Il profilo e i dati personali vengono cancellati.",
+     "Impronta: il ricevitore la calcola dall'indirizzo MAC della scheda di rete e dal numero di serie della memoria interna, con una funzione unidirezionale (PBKDF2-SHA256, 100.000 passaggi); invia solo il risultato, 32 cifre esadecimali. È la stessa in qualsiasi slot e dopo qualsiasi reinstallazione, quindi il server conta il tuo ricevitore una sola volta. Da essa non si possono ricavare l'indirizzo MAC o il numero di serie, e questi non lasciano il ricevitore. Non lo usiamo per nient'altro.",
+     "Indirizzo IP: il programma server non lo legge né lo scrive, e il registro del server web è disattivato per gli indirizzi del programma. Il server web lo utilizza solo in memoria, per bloccare le richieste eccessive provenienti dallo stesso indirizzo, senza collegarlo ai dati. Ciò non esclude gli indirizzi tecnici che appaiono nel testo dei registri inviati.",
+     "Ora: l'ora in cui sono stati raccolti i dati viene arrotondata al minuto, in UTC, senza il tuo fuso orario.",
+     "Percorso: i dati viaggiano solo tramite HTTPS, con il certificato del server verificato. La connessione passa attraverso Cloudflare, che protegge l'intero sito stb.hdsatelit.com, come per qualsiasi sua pagina."
+    ]
+   },
+   {
+    "titlu": "Nome e e-mail (opzionali)",
+    "paragrafe": [
+     "Puoi lasciarle vuote; il programma funziona allo stesso modo. Se le scrivi, partono solo insieme all'accordo (alla registrazione e quando cambi le selezioni) e restano sul server in una tabella separata. Il nome lo usiamo solo per poterti chiedere qualcosa su un problema trovato sul tuo ricevitore, e l'email solo per le risposte del team.",
+     "Se hai fornito un'e-mail, ricevi su di essa le risposte del team ai tuoi messaggi (al massimo un'e-mail ogni 10 minuti) e puoi disiscriverti in qualsiasi momento, con un clic, dal link alla fine di ogni e-mail.",
+     "Non appare da nessuna parte pubblicamente e non li diamo a nessuno; non sono il nome pubblico di seguito. Se li elimini dal menu del tester, in \"I dati che invio\", vengono eliminati anche dal server."
+    ]
+   },
+   {
+    "titlu": "Nome pubblico e collegamento di un account (opzionali)",
+    "paragrafe": [
+     "Se desideri apparire pubblicamente come beta tester, nel menu del tester, in \"Profilo pubblico\", scegli un nome pubblico: 2-40 caratteri, lettere, cifre, spazio, punto o trattino. Il server lo inserisce nell'elenco pubblico dei tester per ogni modello, in modo che appaia sul sito, nella pagina dei beta tester e nel tuo modello di ricevitore. Senza un nome pubblico non appari da nessuna parte.",
+     "Per il nome pubblico, il ricevitore genera una chiave segreta, tenuta solo sul ricevitore, che non appare mai sullo schermo o nell'interfaccia web; il server tiene solo un'impronta di essa (SHA-256). Sul ricevitore non scrivi alcuna password.",
+     "Quando il ricevitore te li mostra, ci sono due strade: colleghi un account che hai già sul forum dell'immagine (stb.hdsatelit.com/forum), con un codice QR scansionato con il telefono su cui sei connesso al forum o con un codice di 6 cifre dalla pagina di associazione; oppure scrivi al ricevitore un'e-mail, e il server ti invia un link di conferma per un nuovo account sul forum, dove imposti la password, da qualsiasi dispositivo. I codici sono monouso, scadono in 10 minuti e hanno un limite di tentativi. Queste due strade appaiono sul ricevitore solo dopo che le avviamo sul server.",
+     "Collegando un account, il server dei tester conserva solo il nome del tuo account sul forum, legato all'identificatore del ricevitore. Il forum non vede l'identificatore né i dati inviati dal ricevitore. L'email per l'account lo usiamo solo per l'account e per le risposte del team.",
+     "Puoi rimuovere il nome pubblico in qualsiasi momento, dal ricevitore («Non apparire più pubblicamente») o dall'interfaccia web; allo stesso modo scollegi il conto. L'uscita dal programma cancella sia il nome pubblico che il collegamento; il tuo conto sul forum resta tuo."
+    ]
+   },
+   {
+    "titlu": "Assistenza da remoto (opzionale)",
+    "paragrafe": [
+     "Separatamente dai dati sopra, puoi avviare l'Assistenza remota da Menu > Impostazioni > Assistenza remota (fino alla 0.6.12, dal menu del tester) o dalla pagina /assistenza dell'interfaccia web. Lo avvii solo tu e scegli la durata: 2 ore (predefinito), 24 ore, una settimana, un mese o permanente. Puoi cambiare la durata mentre è attivo e fermarlo in qualsiasi momento, dal ricevitore o dall'interfaccia web; alla fine della durata scelta si ferma da solo. Se scegli permanente, rimane attivo finché non lo fermi tu.",
+     "Finché è attivo, vedi un segno sullo schermo. Il team può vedere schermate, impostazioni e l'immagine del canale e può controllare il ricevitore tramite tutti i menu, inclusi quelli dei moduli di accesso, può installare pacchetti e riavviare l'interfaccia. Le richieste appaiono nel registro. Puoi interrompere in qualsiasi momento.",
+     "Ciò che ci arriva: modello e versione del ricevitore, paese, ora e durata dell'avvio, cosa hai scelto in \"In cosa ti aiutiamo?\" e la riga scritta da te, se l'hai fornita, e le risposte alle richieste dal registro. Non conserviamo il tuo indirizzo internet. I dati rimangono sul nostro server 30 giorni, poi vengono cancellati. Il ricevitore invia anche l'impronta della scheda; se sei registrato come tester, invia il nome dell'iscrizione o il nome pubblico. L'assistenza consente l'accesso alle impostazioni e ai file, secondo le informazioni visualizzate all'avvio."
+    ]
+   },
+   {
+    "titlu": "Perché usiamo i dati",
+    "paragrafe": [
+     "Solo per migliorare l'immagine HD Satelit sul tuo modello di ricevitore: per trovare e riparare le cadute, vedere quanto è carico il ricevitore, quali schermi contano di più e cosa funziona o non funziona su ogni modello, e per adattare l'immagine per ogni modello. I canali scansionati vanno sia nel database di tutti i ricevitori che in SatBase, affinché le frequenze siano aggiornate per tutti, e i dati del ricevitore ci aiutano a completare l'elenco dei ricevitori sul sito. Non vendiamo i dati e non li usiamo per la pubblicità.",
+     "Base giuridica: il tuo consenso. Lo dai dal ricevitore o dall'interfaccia web, con la spunta «Ho letto l'Informativa sulla riservatezza e accetto di inviare i dati spuntati sopra.» e con il pulsante «Accetto». La spunta è l'unica non spuntata di fabbrica, e senza di essa il pulsante non funziona. Il consenso puoi ritirarlo in qualsiasi momento (vedi sotto).",
+     "L'unica cosa fatta automaticamente con i dati: il server conta i ricevitori iscritti per ogni modello, una sola volta (per impronta), e il numero appare sulla pagina del ricevitore del sito. Quando un modello in alfa ha un tester il cui ricevitore ha funzionato con l'immagine per alcune ore, il modello può passare a beta sul sito. Il numero e quella data non dicono nulla su di te."
+    ]
+   },
+   {
+    "titlu": "Dove sono conservati i dati",
+    "paragrafe": [
+     "Sul server del sito stb.hdsatelit.com, noleggiato da Hetzner, in Germania (Unione Europea). Lo leggiamo solo noi, che lavoriamo all'immagine."
+    ]
+   },
+   {
+    "titlu": "Per quanto tempo li conserviamo",
+    "lista": [
+     "log di crash e di errore e risultati dei test: 6 mesi;",
+     "memoria, processore, temperatura e avvio, poi schermate e funzioni utilizzate: 12 mesi;",
+     "canali scansionati e dati del ricevitore: solo l'ultimo pacchetto del ricevitore, per quanto tempo sei iscritto;",
+     "consenso, nome ed e-mail, nome pubblico e collegamento di un conto: finché esci dal programma o finché passano 12 mesi senza alcuna notizia dal ricevitore;",
+     "impronta del ricevitore: per quanto tempo sei iscritto; dopo l'uscita dal programma, il server conserva per 12 mesi solo una somma di essa, senza identificatore e senza altri dati, affinché una nuova iscrizione dello stesso ricevitore non venga annunciata come un ricevitore nuovo;",
+     "messaggi, risposte e registri allegati: fino a quando esci dal programma o trascorrono 12 mesi senza notizie dal ricevitore; catture allegate: 6 mesi;",
+     "copie di backup del database, effettuate quotidianamente, conservano anche i dati cancellati per al massimo 14 giorni."
+    ],
+    "paragrafe_dupa": [
+     "L'identificativo anonimo, scelto a caso, rimane sul ricevitore a tempo indeterminato, anche dopo la cancellazione dei dati. Il nome, l'email, il nome pubblico, il collegamento dell'account, la chiave del profilo e i pacchetti personali vengono cancellati; l'identificativo conservato non conserva il profilo né l'iscrizione sul server.",
+     "\"Senza notizie\" significa senza alcun pacchetto, accordo o messaggio dal ricevitore. Il server elimina da solo, ogni giorno, ciò che è scaduto. Rimangono solo il numero di tester per ogni modello e la data in cui un modello è stato confermato: non sono dati di nessuno."
+    ]
+   },
+   {
+    "titlu": "Come rinunciare e come richiedere la cancellazione",
+    "pasi": [
+     "Disattivi un tipo di dati nel menu del tester, in \"I dati che invio\", sul ricevitore o nell'interfaccia web: quel tipo non verrà più inviato e il server lo rifiuta anch'esso.",
+     "Togli la spunta da \"Invia automaticamente ogni giorno\": non parte più nulla da solo, solo ciò che invii tu. Se togli la spunta da tutte le opzioni, non parte più alcun dato. Ciò che hai inviato rimane conservato fino ai termini di cui sopra.",
+     "Scegli \"Metti in pausa (mantieni registrazione)\": l'invio si ferma ed esci dal conteggio dei tester attivi. Identificatore, profilo, nome, e-mail, account collegato e le tue scelte rimangono; quando riparti, continui la stessa iscrizione. La pausa non è la cancellazione dei dati.",
+     "Scegli \"Esci dal programma e cancella i dati\", sul ricevitore o nell'interfaccia web: il server cancella tutto ciò che riguarda il tuo identificatore (impronta, pacchetti, canali, dati del ricevitore, risultati dei test, messaggi, nome ed e-mail, nome pubblico e collegamento di un account). Il ricevitore cancella i dati personali, la chiave del profilo e i pacchetti personali, ma conserva l'identificatore anonimo a tempo indeterminato. Senza internet, la richiesta di cancellazione rimane salvata e parte appena ripristina la connessione. La nuova registrazione utilizza lo stesso identificatore, con un nuovo consenso e senza il profilo cancellato.",
+     "Senza ricevitore (lo hai dato a qualcun altro, lo hai rifatto o non si avvia più): scrivici a contact@hdsatelit.com con l'identificatore, e noi cancelliamo i dati."
+    ],
+    "paragrafe_dupa": [
+     "La revoca del consenso non modifica ciò che è stato fatto con i dati fino a quel momento."
+    ]
+   },
+   {
+    "titlu": "I tuoi diritti",
+    "paragrafe": [
+     "Hai il diritto di sapere quali dati abbiamo per il tuo identificatore e di riceverne una copia, di correggere nome, e-mail e nome pubblico, di richiedere la cancellazione dei dati e di revocare il consenso in qualsiasi momento. La revoca non modifica ciò che è stato fatto con i dati fino a quel momento. Scrivici a contact@hdsatelit.com, con l'identificatore, e risponderemo entro un mese. L'ultimo pacchetto inviato puoi vederlo in qualsiasi momento direttamente sul ricevitore, in \"Cosa invio ora\".",
+     "Se ritieni che non trattiamo correttamente i tuoi dati, puoi presentare un reclamo all'autorità di protezione dei dati: in Romania, Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro), o l'autorità del tuo paese."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Quando cambia l'informativa",
+    "paragrafe": [
+     "Versione 5, del 29 novembre 2026, corregge la descrizione dell'assistenza completa, dei log con password mascherate e del rapporto tecnico di avvio. La versione 4 ha precisato la conservazione dell'identificatore locale; la versione 3 ha aggiunto i moduli di accesso e la pausa. La modifica della nota richiede nuovamente il consenso per i dati spuntati. Finché non accetti, il programma dei tester interrompe l'invio, ad eccezione della richiesta di cancellazione.",
+     "In basso nel menu del tester vedi la data del tuo accordo e la versione della nota che hai accettato."
+    ]
+   }
+  ],
+  "noutati": [
+   "La nota descrive l'assistenza completa, i log con password mascherate e il rapporto tecnico automatico all'avvio. L'assistenza si avvia solo quando lo chiedi tu e puoi fermarla in qualsiasi momento."
+  ]
+ }
+}

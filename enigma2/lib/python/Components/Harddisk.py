@@ -50,6 +50,27 @@ def _blocuri():
 	_sys.modules["hds_block_devices"] = m
 	return m
 
+_notedEmptyFolders = set()
+
+
+def noteEmptyFolders(root, found):
+	"""Once per place and start: which empty folders a mount will cover and when they were made, so the next report names
+	who made them (a program that made /media/usb/camd and /media/usb/config before the stick was mounted, AS272)."""
+	key = (root, tuple(sorted(found)))
+	if key in _notedEmptyFolders:
+		return
+	_notedEmptyFolders.add(key)
+	rows = []
+	for entry in sorted(found)[:12]:
+		try:
+			info = stat(entry)
+			rows.append("%s (made %s, owner %d)" % (path.relpath(entry, root),
+				time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(info.st_ctime)), info.st_uid))
+		except OSError:
+			rows.append(path.relpath(entry, root))
+	print("[Harddisk] %s has only empty folders, a mount may cover them: %s" % (root, ", ".join(rows)))
+
+
 def emptyDirectoryTree(place, mounts=None):
 	"""A mount may cover empty directories left by startup, never files, links or another mount.
 
@@ -64,6 +85,7 @@ def emptyDirectoryTree(place, mounts=None):
 	try:
 		pending = [(root, 0)]
 		seen = 0
+		found = []
 		while pending:
 			folder, depth = pending.pop()
 			entries = listdir(folder)
@@ -75,6 +97,9 @@ def emptyDirectoryTree(place, mounts=None):
 				if path.islink(entry) or not path.isdir(entry):
 					return False
 				pending.append((entry, depth + 1))
+				found.append(entry)
+		if found:
+			noteEmptyFolders(root, found)
 		return True
 	except OSError:
 		return False
@@ -1189,6 +1214,9 @@ class HarddiskManager:
 		external_root = self.externalRoot()
 		# partitia discului mare de pe care porneste imaginea (sau None): ea ia /media/hdd inaintea unui stick tinut minte
 		self.system_partition = external_root["partitie"] if external_root else None
+		# 0.8.0 (HDD0312A): the disk of the image found only in mountinfo (a ZGEMMA started from its stick) holds /media/hdd
+		# only as a fallback, when no other partition takes it (_systemMountPlan, hddOwnerWaits)
+		self.system_fallback = bool(external_root and external_root.get("rezerva"))
 		if external_root:
 			self.system_disk = external_root["disc"]
 		from Components.HdsMontareDiscuri import recuperareLaPornire
@@ -1200,7 +1228,7 @@ class HarddiskManager:
 			self._initializing = False
 			return
 		self.enumerateBlockDevices()
-		if external_root:
+		if external_root and not external_root.get("rezerva"):
 			# before the sticks, so /hdd/movie/ is on the disk; a stick that had /media/hdd gives it up, unless the name
 			# was chosen by hand for it (hddOwnerWaits, media_names)
 			self.addSystemDisk(external_root)
@@ -1211,6 +1239,11 @@ class HarddiskManager:
 		for device in self.pendingDevices():
 			if device in self.pending:
 				self.mountIfNeeded(device, True, True)
+		if external_root and external_root.get("rezerva"):
+			# 0.8.0 (HDD0312A): the stick of a ZGEMMA started from it (the slot is seen only in mountinfo) is mounted after
+			# the other disks and sticks, in the same queue: it takes /media/hdd only when none of them took it, so a
+			# receiver with a disk keeps its recordings where they were; without any disk /hdd leads onto the stick
+			self.addSystemDisk(external_root)
 		# Only module startup may wait; an eTimer continuation must serve remote and web.
 		if not getattr(self, "_hds_recovery_delayed", False):
 			self.waitStableNames()
@@ -1257,7 +1290,19 @@ class HarddiskManager:
 
 	def addSystemDisk(self, root):
 		def gata(rez):
-			if rez["stare"] != "gata" or not rez["valoare"]:
+			if rez["stare"] != "gata" or rez["valoare"] is None:
+				# HDD0312A: the plan passed its deadline (a slow start, as on the ZGEMMA started from its stick): tried again
+				# on the same timer as the fallback; before, the disk stayed out until Montarea discurilor was opened
+				if self.retryFallback(root):
+					print("[Harddisk] %s: the plan of the disk of the image was late (%s); trying again" % (root["partitie"], rez["stare"]))
+				else:
+					print("[Harddisk] %s: the plan of the disk of the image was late (%s), no try left; Montarea discurilor mounts it again" % (root["partitie"], rez["stare"]))
+				return
+			if not rez["valoare"]:
+				return
+			if isinstance(rez["valoare"], dict):
+				# HDD0312A: a disk is still being named or mounted; the fallback looks again a little later
+				self.retryFallback(root)
 				return
 			place, args = rez["valoare"]
 			if args:
@@ -1315,7 +1360,13 @@ class HarddiskManager:
 			# enigma2 started again: the mount from before is still there
 			place = stable[0]
 		else:
-			name = self.freeMediaName(deviceUuid(device))
+			no_hdd = False
+			if root.get("rezerva"):
+				state = self.fallbackHdd(root.get("incercare", 0) >= len(self.FALLBACK_RETRY_MS))
+				if state == "wait":
+					return {"wait": True}
+				no_hdd = state == "no"
+			name = self.freeMediaName(deviceUuid(device), no_hdd)
 			if name is None:
 				print("[Harddisk] no free name under %s for %s" % (MEDIA_ROOT, device))
 				return False
@@ -1340,12 +1391,91 @@ class HarddiskManager:
 			return place, args
 		return place, None
 
+	# HDD0312A: on the stick the image runs from at least this much stays free before it holds /media/hdd (plugin caches,
+	# timeshift and recordings write there; the same stick keeps the settings). Below the guard of a recording on the disk
+	# of the image (HdsLocInregistrari.LIBER_OPRIRE, 1 GiB): a stick a long recording filled up to the guard keeps the name.
+	FALLBACK_HDD_FREE = 512 * 1024 ** 2
+	# HDD0312A: while a disk the system did not mount waits for enigma2 to mount it (the boot pass of the Hotplug plugin,
+	# 10 s after the main loop starts, then the mount itself, up to 15 s), the fallback looks again after these waits; the
+	# timers run only in the main loop, so the first one ends when the loop starts. After the last one it decides anyway.
+	FALLBACK_RETRY_MS = (15000, 15000, 15000, 15000)
+
+	def fallbackCandidate(self, device, p):
+		"""a partition waiting in pending that enigma2 itself will mount and that could take /media/hdd: a USB or SATA one
+		with a filesystem, not a boot slot, not given another name by hand, not a card that leaves /media/hdd, not one that
+		waits for the partition remembered in hds-disc-hdd (the same rules as freeMediaName)"""
+		if getattr(p, "is_cdrom", False) or getattr(p, "has_partitions", False) or isBootSlot(device):
+			return False
+		if not (getattr(p, "usb", False) or getattr(p, "sata", False)):
+			# enigma2 mounts only these itself (_mountPlan); a card is named only when the system mounted it
+			return False
+		fstype = deviceFsType(device)
+		if fstype == "" or fstype in NOT_MOUNTED_FS:
+			return False
+		uuid = deviceUuid(device)
+		chosen = self.media_names.get(uuid, "") if uuid else ""
+		if chosen and chosen != "hdd":
+			return False
+		if self.cardLeavesHdd(uuid) or self.hddOwnerWaits(uuid):
+			return False
+		return True
+
+	def fallbackHdd(self, final = False, root_path = "/"):
+		"""0.8.0 (HDD0312A): may the stick of a ZGEMMA started from it (system_fallback) take /media/hdd now? "wait": a partition
+		that could take the name is still waiting to be mounted by enigma2 or is being mounted (not on the last try); "no":
+		less than FALLBACK_HDD_FREE free on it (root_path is on the same partition), so it takes the next free name; "yes":
+		freeMediaName decides as for any disk (those the base system mounted got their names before this plan)."""
+		if not final:
+			for device, p in list(self.pending.items()):
+				if device in self.aliases:
+					# it already has its name (its announcement comes after this plan in the queue)
+					continue
+				if device in self.busy or self.fallbackCandidate(device, p):
+					print("[Harddisk] %s may still take /media/hdd; the disk of the image waits" % device)
+					return "wait"
+		try:
+			s = statvfs(root_path)
+			free = int(s.f_bavail) * int(s.f_frsize)
+		except (OSError, AttributeError, TypeError, ValueError) as err:
+			print("[Harddisk] free space on the disk of the image: %s" % err)
+			return "no"
+		if free < self.FALLBACK_HDD_FREE:
+			print("[Harddisk] only %d MB free on the disk of the image: it does not take /media/hdd" % (free // (1024 * 1024)))
+			return "no"
+		return "yes"
+
+	def retryFallback(self, root):
+		"""the next try of the fallback plan (FALLBACK_RETRY_MS), on an eTimer of the main loop; key "sistem:<partition>"
+		in mount_timers, so Montarea discurilor sees the mount as in progress (HdsMontareDiscuri._pornireInLucru)"""
+		n = root.get("incercare", 0)
+		if n >= len(self.FALLBACK_RETRY_MS):
+			return False
+		key = "sistem:" + root["partitie"]
+		old = self.mount_timers.pop(key, None)
+		if old is not None:
+			old.stop()
+		nou = dict(root, incercare=n + 1)
+		def again():
+			self.mount_timers.pop(key, None)
+			self.addSystemDisk(nou)
+		from enigma import eTimer
+		timer = eTimer()
+		timer.callback.append(again)
+		timer.start(self.FALLBACK_RETRY_MS[n], True)
+		self.mount_timers[key] = timer
+		return True
+
 	def systemMountFinished(self, data, retval, extra_args):
 		root, place = extra_args
 		self.busy.pop(root["partitie"], None)
-		if retval or place not in findMountpoints(root["partitie"]):
+		if place not in findMountpoints(root["partitie"]):
 			self.removeEmptyDir(place)
 			return
+		if retval:
+			# HDD0312A (.129, 03.12): the mount is started before the main loop; when the loop starts later than
+			# SYSTEM_MOUNT_TIMEOUT, the deadline timer can come before the answer of mount and say 124, though the partition
+			# is mounted: it was left out of the manager until Montarea discurilor was opened (reparaNecunoscute)
+			print("[Harddisk] %s: mount answered %s, but it is mounted on %s; listed" % (root["partitie"], retval, place))
 		self.addSystemPartition(root, place)
 
 	def addSystemPartition(self, root, place):
@@ -1356,6 +1486,9 @@ class HarddiskManager:
 		except (IOError, OSError):
 			removable = False
 		p = SystemDiskPartition(place, device, _("Discul de pornire"), root["real"], removable)
+		# HDD0312A: the stick of a ZGEMMA started from it is only the fallback for /media/hdd (not remembered in hds-disc-hdd,
+		# not preferred without a question by Locul inregistrarilor)
+		p.fallback = bool(root.get("rezerva"))
 		# 09.11.2026: culegerea intarziata de la pornire nu porneste MediaScanner.
 		p.notify_mount = False
 		self.announceMounted(device, place, p)
@@ -1757,6 +1890,11 @@ class HarddiskManager:
 		owner = self.hdd_uuid
 		if not owner or uuid == owner or not uuidPresent(owner):
 			return False
+		system = getattr(self, "system_partition", None)
+		if getattr(self, "system_fallback", False) and system and owner == deviceUuid(system):
+			# 0.8.0 (HDD0312A): the stick of a ZGEMMA started from it, remembered from before (it had /media/hdd as a plain
+			# stick, booted from the internal memory), is only the fallback now: it does not keep the name from a disk
+			return False
 		# 0.8.0 (SBD1): /media/hdd chosen by hand for this disk (Montarea discurilor) wins over the partition remembered in
 		# hds-disc-hdd (the card or the disk the image runs from gave it up, ownerYieldsPlace)
 		if uuid and self.media_names.get(uuid) == "hdd":
@@ -1765,7 +1903,9 @@ class HarddiskManager:
 		# pentru un stick nu il mai opreste. Numele ales de mana pentru stick (media_names) il opreste mai departe, din
 		# freeMediaName (reserved). Pe receptoarele care pornesc din memoria interna nu se schimba nimic.
 		system = getattr(self, "system_partition", None)
-		if system and uuid and uuid == deviceUuid(system):
+		if system and uuid and uuid == deviceUuid(system) and not getattr(self, "system_fallback", False):
+			# 0.8.0 (HDD0312A): not for the stick of a ZGEMMA started from it, which only fills /media/hdd when no other
+			# partition claims it (the one remembered in hds-disc-hdd keeps it)
 			return False
 		try:
 			device = path.basename(readlink(UUID_DIR + owner))
@@ -2033,9 +2173,10 @@ class HarddiskManager:
 		self.media_messages[device] = _("Punctul de montare a fost salvat. Se folosește la următoarea montare a discului.")
 		return {"result": True, "message": self.media_messages[device], "amanat": True}
 
-	def freeMediaName(self, uuid):
+	def freeMediaName(self, uuid, noHdd = False):
 		"""first free stable name: not mounted, not given or being mounted, not a link that still leads somewhere
-		(linkAlive), not a folder with files in it (an empty folder or a dead link is replaced)"""
+		(linkAlive), not a folder with files in it (an empty folder or a dead link is replaced); noHdd: never /media/hdd
+		(the disk of the image that only fills it as a fallback, HDD0312A)"""
 		if getattr(self, "media_recovery_error", False):
 			return None
 		mounts = readMounts()
@@ -2060,7 +2201,7 @@ class HarddiskManager:
 			place = MEDIA_ROOT + name
 			if place in mounted or place in reserved:
 				continue
-			if name == "hdd" and self.hddOwnerWaits(uuid):
+			if name == "hdd" and (noHdd or self.hddOwnerWaits(uuid)):
 				continue
 			try:
 				if path.islink(place):
@@ -2475,8 +2616,21 @@ class HarddiskManager:
 			# UUID/eticheta/cale se termina inaintea termenului general.
 			if not valid():
 				return
-			if mountpoint.rstrip("/") == MEDIA_ROOT + "hdd":
+			if mountpoint.rstrip("/") == MEDIA_ROOT + "hdd" and not getattr(p, "fallback", False):
+				# HDD0312A: the stick of a ZGEMMA started from it holds /media/hdd only as a fallback; remembering it would
+				# keep the name from a disk at the next start and forget the disk that had it
 				self.rememberHdd(uuid, valid=valid)
+			elif mountpoint.rstrip("/") == MEDIA_ROOT + "hdd":
+				# HDD0312A: /hdd/movie/ (the factory place of recordings, where plugins put their buffer) exists on the stick at
+				# once, as the OE-Alliance images make the recordings folder at start; it is at the top of the partition,
+				# outside the folders of the images, so it stays after an update
+				movie = MEDIA_ROOT + "hdd/movie"
+				try:
+					if not path.isdir(movie):
+						makedirs(movie)
+						print("[Harddisk] %s made on the disk of the image" % movie)
+				except OSError as err:
+					print("[Harddisk] %s: %s" % (movie, err))
 			if not valid():
 				return
 			if getattr(p, "usb", False) or getattr(p, "sata", False):

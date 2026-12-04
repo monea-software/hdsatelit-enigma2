@@ -81,7 +81,8 @@ class Standby(Screen):
 		if self.session.current_dialog:
 			if self.session.current_dialog.ALLOW_SUSPEND == Screen.SUSPEND_STOPS:
 				#get currently playing service reference
-				self.prev_running_service = self.session.nav.getCurrentlyPlayingServiceReference()
+				self.prev_running_service = getattr(self.session.nav, "getCurrentlyPlayingServiceOrGroup",
+					self.session.nav.getCurrentlyPlayingServiceReference)()
 				#stop actual played dvb-service
 				self.session.nav.stopService()
 			elif self.session.current_dialog.ALLOW_SUSPEND == Screen.SUSPEND_PAUSES:
@@ -435,6 +436,11 @@ class TryQuitMainloop(MessageBox):
 			# iesire agatata, paznicul o opreste, iar enigma2.sh face tot ce s-a cerut (repornirea receptorului, oprirea)
 			global iesireCeruta, iesireCerutaLa, iesireQuitLa
 			iesireCeruta = self.retval
+			try:
+				from Components import HdsStandbyDupaCurent
+				HdsStandbyDupaCurent.oprirePlanificata(self.retval)
+			except Exception as e:
+				print('[TryQuitMainloop] semnul opririi planificate: %s' % type(e).__name__)
 			iesireCerutaLa = monotonic()
 			# HDSatelit 0.7.7 (OSD): textul iesirii pe televizor („Receptorul se oprește...” si celelalte), desenat pe loc,
 			# inainte ca CEC si HDMI sa stinga ecranul
@@ -497,6 +503,10 @@ def citesteCerereaDeOprire(cale=None):
 def iesireCerutaDinAfara(cod=None, cine=""):
 	"""Iesirea ceruta de hds-oprire-curata: ca TryQuitMainloop.close(True), fara intrebare."""
 	global iesireCeruta, iesireCerutaLa, iesireQuitLa
+	# A repeated signal can arrive after the request was consumed. Its missing
+	# file would otherwise default to reboot and replace an ongoing shutdown.
+	if iesireCeruta in (QUIT_SHUTDOWN, QUIT_REBOOT) and iesireCerutaLa is not None:
+		return
 	if cod is None:
 		cod, cine = citesteCerereaDeOprire()
 	print("[Standby] %s ceruta din afara (%s) cu interfata pornita: enigma2 se opreste intai curat (cod %d)" % (
@@ -508,6 +518,11 @@ def iesireCerutaDinAfara(cod=None, cine=""):
 		print("[Standby] canalul tinut minte: %r" % (e,))
 	iesireCeruta = cod
 	iesireCerutaLa = monotonic()
+	try:
+		from Components import HdsStandbyDupaCurent
+		HdsStandbyDupaCurent.oprirePlanificata(cod)
+	except Exception as e:
+		print('[Standby] semnul opririi planificate: %s' % type(e).__name__)
 	# la oprire televizorul primeste prin CEC mesajul de standby, ca la oprirea din meniu (fara textul de pe ecran: aici nu
 	# e nicio sesiune la indemana, iar iesirea nu depinde de el)
 	if cod == QUIT_SHUTDOWN:

@@ -6,6 +6,7 @@
 # lib/dvb/sec.cpp, so a motor gets the same command from our screens as from enigma2 on a channel change.
 # Command bytes: Eutelsat DiSEqC bus functional specification 4.2. No enigma imports: tested on a PC.
 import math
+from functools import lru_cache
 
 FRAMING = 0xE0          # command from master, no reply, first transmission
 ADDRESS = 0x31          # polar / azimuth positioner
@@ -37,6 +38,7 @@ def orbitalToDegrees(orbital_position):
 	return value / 10.0 if value <= 1800 else (value - 3600) / 10.0
 
 
+@lru_cache(maxsize=128)
 def _siteVectors(sat_lon, site_lat, site_lon):
 	lat = math.radians(site_lat)
 	sin_lat, cos_lat = math.sin(lat), math.cos(lat)

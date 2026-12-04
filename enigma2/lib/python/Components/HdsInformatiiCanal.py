@@ -325,6 +325,20 @@ def randuriTransponder(frontendDataOrg, refstr, rec_info, ConvertToHumanReadable
 		Labels.append((_("Code rate HP"), tp.get("code_rate_hp", _("Not available")), TYPE_TEXT))
 		Labels.append((_("Code rate LP"), tp.get("code_rate_lp", _("Not available")), TYPE_TEXT))
 		Labels.append((_("Inversiune"), tp.get("inversion", _("Auto")), TYPE_TEXT))
+	elif ttype == "ATSC":
+		# ATS0312A: tunerele ATSC pe USB (Tools/Transponder.py: modulatia, sistemul si canalul RF)
+		Labels.append((_("Tip transmisie"), "ATSC (%s)" % tp.get("system", "ATSC"), TYPE_TEXT))
+		Labels.extend(randuriRetea(refstr, cuNumar=False))
+		Labels.append((_("Frecvență"), _mhz(tp.get("frequency", 0), False), TYPE_TEXT))
+		if tp.get("channel"):
+			Labels.append((_("Canal RF"), tp.get("channel"), TYPE_TEXT))
+		Labels.append((_("Modulație"), tp.get("modulation", _("Not available")), TYPE_TEXT))
+		Labels.append((_("Inversiune"), tp.get("inversion", _("Auto")), TYPE_TEXT))
+	# LAN0112A (Lanus, 01.12.2026: 'In questa pagina puoi fare visualizzare Referente 1_19_0_820000_0...'): referinta
+	# serviciului si la canalele din satelit, cablu si terestru, ca la canalele de internet de mai sus; pe receptor si in web.
+	# Primul rand: pagina are mai multe randuri decat incap (la DVB-S2 12), iar la coada ar fi cerut derularea.
+	if refstr:
+		Labels.insert(0, (_("Referință serviciu"), refstr, TYPE_TEXT))
 	return Labels
 
 

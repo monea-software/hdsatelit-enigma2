@@ -331,6 +331,7 @@ class Urmaritor(object):
 		self.reimprospatare = None      # {"ref", "inapoi", "inceput", "gata"}
 		self.timer = None
 		self._copieInCurs = None
+		self._decizieCopie = None
 
 	def _n(self):
 		return self.nucleu if self.nucleu is not None else _nucleu()
@@ -402,7 +403,10 @@ class Urmaritor(object):
 		if self.complet and not self.salvat:
 			r = self.reimprospatare
 			fortat = r is not None and r["ref"] == ref and not r.get("gata")
-			if fortat or self._automat_trebuie(ref, acum):
+			necesara = True if fortat else (self._automat_trebuie(ref, acum) if explicit else self._automatInFundal(ref, acum))
+			if necesara is None:
+				return self._reimprospatare_pas(acum, salvata)
+			if necesara:
 				if explicit:
 					salvata = salveaza(ref, self.nume, n, acum=acum)
 					self.salvat = salvata is not None
@@ -475,6 +479,38 @@ class Urmaritor(object):
 			pass
 		c = citeste_index(dosar())["copii"].get(ref)
 		return c is None or acum - c.get("data", 0) >= VARSTA_MAX_S
+
+	def _automatInFundal(self, ref, acum):
+		"""Citirea indexului nu ocupa ceasul UI; o decizie veche nu atinge canalul nou."""
+		vizita = (ref, self.inceput)
+		stare = self._decizieCopie
+		if stare is not None:
+			if not stare['gata']:
+				return None
+			self._decizieCopie = None
+			if stare['vizita'] == vizita:
+				return stare['necesara']
+		try:
+			if not setari().copie_automata.value:
+				return False
+		except Exception:
+			pass
+		stare = {'vizita': vizita, 'gata': False, 'necesara': True}
+		self._decizieCopie = stare
+		def citeste():
+			try:
+				c = citeste_index(dosar())['copii'].get(ref)
+				stare['necesara'] = c is None or acum - c.get('data', 0) >= VARSTA_MAX_S
+			except Exception as e:
+				print('[HdsTeletextCopie] indexul in fundal: %s' % type(e).__name__)
+			finally:
+				stare['gata'] = True
+		try:
+			import _thread
+			_thread.start_new_thread(citeste, ())
+		except Exception:
+			self._decizieCopie = None
+		return None
 
 	# ------------------------------------------------------------ reimprospatarea
 

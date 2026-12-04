@@ -18,6 +18,7 @@ from Components.ActionMap import ActionMap
 from Components.Sources.StaticText import StaticText
 from Components.config import config, configfile, getConfigListEntry
 from Components import HdsCeas
+from Tools.HdsFormatOra import textOra
 
 HdsCeas.initConfig()
 
@@ -33,7 +34,7 @@ _ZILE = (N_("Monday"), N_("Tuesday"), N_("Wednesday"), N_("Thursday"), N_("Frida
 
 def textDataOra(t):
 	"""„Duminică, 27.12.2026, 03:22:10” din time.struct_time; fara linie lunga, data si ora despartite prin virgula."""
-	return "%s, %s" % (_(_ZILE[t.tm_wday]), time.strftime("%d.%m.%Y, %H:%M:%S", t))
+	return "%s, %s" % (_(_ZILE[t.tm_wday]), textOra("%d.%m.%Y, %H:%M:%S", t))
 
 
 # Skinul ecranului dupa marimea textului (config.osd.fontscale, skin.py mareste fontul, nu si caseta): tastele colorate
@@ -112,6 +113,7 @@ class Time(Screen, ConfigListScreen):
 			if automat is not None:
 				self.list.append(getConfigListEntry(_("Fus orar după internet"), automat))
 		self.list.append(getConfigListEntry(_("De unde se ia ora"), config.hds_time.sync_mode))
+		self.list.append(getConfigListEntry(_("Ceas de 12 ore, cu AM/PM"), config.hds_time.ora_12))
 		if config.hds_time.sync_mode.value in ("auto", "ntp"):
 			self.list.append(getConfigListEntry(_("NTP server for my country"), config.hds_time.ntp_tara))
 			self.list.append(getConfigListEntry(_("Server NTP"), config.hds_time.ntp_server))

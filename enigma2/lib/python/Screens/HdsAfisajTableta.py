@@ -1,0 +1,145 @@
+# -*- coding: utf-8 -*-
+# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
+# SPDX-License-Identifier: GPL-2.0-only
+"""Asociere directa cu afisajul color, inclusiv pe modele fara LCD."""
+from Screens.Screen import Screen
+from Components.ActionMap import ActionMap
+from Components.Label import Label
+from Components.Sources.CanvasSource import CanvasSource
+from Components import HdsAfisajTableta as T
+from Components import HdsAfisaj as A
+from Components import HdsAfisajPagini as P
+
+
+class HdsAfisajTableta(Screen):
+	skin = """<screen name="HdsAfisajTableta" resolution="1280,720" position="center,center" size="1200,650" title="Afișaj pe telefon sau tabletă">
+	<widget name="nota" position="35,30" size="640,170" font="Regular;27" />
+	<widget name="stare" position="35,220" size="640,50" font="Regular;27" />
+	<widget name="adresa" position="35,300" size="640,110" font="Regular;23" />
+	<widget source="qr" render="Canvas" position="730,90" size="420,420" />
+	<widget name="key_red" position="35,560" size="190,50" font="Regular;24" />
+	<widget name="key_green" position="230,560" size="220,50" font="Regular;24" />
+	<widget name="key_yellow" position="460,560" size="270,50" font="Regular;24" />
+	<widget name="key_blue" position="750,560" size="400,50" font="Regular;24" />
+	</screen>"""
+
+	def __init__(self, session):
+		Screen.__init__(self, session)
+		self.setTitle(_(T.TEXTE["titlu"]))
+		self["nota"] = Label(_(T.TEXTE["scaneaza"]))
+		self["stare"] = Label("")
+		self["adresa"] = Label("")
+		self["qr"] = CanvasSource()
+		self["qr"].hdsSecret = True
+		self["key_red"] = Label(_("Înapoi"))
+		self["key_green"] = Label(_(T.TEXTE["porneste"]))
+		self["key_yellow"] = Label(_(T.TEXTE["refa"]))
+		self["key_blue"] = Label(_(P.TITLU))
+		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions"], {
+			"cancel": self.close, "red": self.close, "ok": self.comuta, "green": self.comuta,
+			"yellow": lambda: self.cod(True), "blue": self.editor}, -2)
+		self.inchis, self.ocupat = False, False
+		self.onLayoutFinish.append(self.cod)
+		self.onShown.append(self.cod)
+		self.onClose.append(self._inchide)
+
+	def _inchide(self):
+		self.inchis = True
+
+	def editor(self):
+		if not self._webActiv():
+			from Screens.HdsWebControlSetup import HdsWebControlSetup
+			self.session.open(HdsWebControlSetup)
+			return
+		from Screens.HdsAfisaj import HdsAfisaj
+		self.session.open(HdsAfisaj)
+
+	def _webActiv(self):
+		from Components.config import config
+		web = getattr(getattr(config, "plugins", None), "hdswebcontrol", None)
+		activ = getattr(web, "activ", None)
+		return activ is None or bool(activ.value)
+
+	def comuta(self):
+		if self.ocupat:
+			return
+		if not self._webActiv():
+			self.editor()
+			return
+		v = P.setari(A._cfg())["panou_ecran_browser"]
+		self._salveaza("nu" if v == "da" else "da")
+
+	def _salveaza(self, valoare):
+		from twisted.internet import threads
+		self.ocupat = True
+		# Configurarea se valideaza in interfata; scrierea pe disc ramane pe lucrator.
+		def lucru():
+			c = A._cfg().panou_ecran_browser
+			c.value = valoare
+			c.save()
+			from Components.config import configfile
+			configfile.save()
+		def gata(_):
+			self.ocupat = False
+			from Components.SystemInfo import SystemInfo
+			SystemInfo["HdsAfisaj"] = A.afisajConfigurabil()
+			T.actualizeaza()
+			if not self.inchis:
+				self._stare()
+		def esec(failure):
+			self.ocupat = False
+			if not self.inchis:
+				self["stare"].setText(_("Salvarea nu a reușit."))
+		threads.deferToThread(lucru).addCallbacks(gata, esec)
+
+	def _stare(self):
+		v = P.setari(A._cfg())["panou_ecran_browser"] == "da"
+		self["stare"].setText(_("Activat") + ": " + (_("Yes") if v else _("No")))
+		self["key_green"].setText(_("Oprește") if v else _(T.TEXTE["porneste"]))
+
+	def cod(self, refa=False):
+		if self.ocupat:
+			return
+		from Plugins.Extensions.HdsWebControl import plugin as W
+		from Plugins.Extensions.HdsWebControl import https_web as H
+		from twisted.internet import threads
+		if not self._webActiv():
+			self["stare"].setText(_("Enable the web interface"))
+			self["key_blue"].setText(_("Web interface"))
+			return
+		self["key_blue"].setText(_(P.TITLU))
+		https = H.stare()
+		base = https["adresa"].rsplit("/", 1)[0] if https["pornit"] else W.adresaWeb()
+		self._stare()
+		if not base:
+			self["stare"].setText(_("Fără rețea"))
+			return
+		self["adresa"].setText(base + "/display?panou=ecran")
+		self.ocupat = True
+		def lucru():
+			from Components.HdsQr import matrice
+			return matrice(base + "/display?panou=ecran#hds-display=" + T.legatura(refa))
+		def gata(m):
+			self.ocupat = False
+			if refa and T._serviciu is not None:
+				T._serviciu.revoca()
+			if self.inchis:
+				return
+			c = self["qr"]
+			w = h = 420
+			for r in getattr(self, "renderer", []):
+				if getattr(r, "source", None) is c and r.instance is not None:
+					w, h = r.instance.size().width(), r.instance.size().height()
+			c.clear();c.fill(0, 0, w, h, 0x00ffffff)
+			pas = min(w, h) // (len(m) + 8)
+			mx, my = (w-len(m)*pas)//2, (h-len(m)*pas)//2
+			for y, rand in enumerate(m):
+				for x, v in enumerate(rand):
+					if v:
+						c.fill(mx+x*pas, my+y*pas, pas, pas, 0)
+			c.flush()
+		def esec(raison):
+			self.ocupat = False
+			if not self.inchis:
+				self["stare"].setText(_("Codul nu s-a putut face."))
+		threads.deferToThread(lucru).addCallbacks(gata, esec)

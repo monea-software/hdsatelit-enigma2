@@ -362,8 +362,50 @@ def _scrieNod(cale, text):
 def setdvbCiDelay(configElement):
 	_scrieNod("/proc/stb/tsmux/rmx_delay", configElement.value)
 
+def _citesteNod(cale):
+	"""Valoarea unui nod /proc: "yes" / "no" (si forma cu paranteze patrate, [no] yes), sau None cand nu se poate citi."""
+	try:
+		with open(cale) as fisier:
+			text = fisier.read().strip()
+	except (IOError, OSError):
+		return None
+	for parte in text.split():
+		if parte.startswith("[") and parte.endswith("]"):
+			return parte[1:-1]
+	return text
+
+# RPR1 (MSG1, mesajul de tester 16): dupa repornire „Relevant PIDs Routing” se aprinde singur. La pornire driverul poate
+# sa nu fi creat inca nodul, sau modulul CI il readuce la valoarea lui; valoarea omului se scrie din nou, de cel mult
+# RPR_INCERCARI ori la RPR_PAUZA_MS, pana ramane, si fiecare corectie e scrisa in jurnal cu ceea ce s-a citit.
+RPR_INCERCARI = 24
+RPR_PAUZA_MS = 5000
+_rprTimere = {}
+
+def _rprVerifica(slot, cale, dorit, ramase):
+	curent = _citesteNod(cale)
+	if curent != dorit:
+		print("[Ci] relevant_pids_routing slot %d: nodul arata %r, valoarea omului e %r; o scriu din nou" % (slot, curent, dorit))
+		_scrieNod(cale, dorit)
+	if ramase <= 0:
+		_rprTimere.pop(slot, None)
+		return
+	ceas = eTimer()
+	ceas.callback.append(lambda: _rprVerifica(slot, cale, dorit, ramase - 1))
+	_rprTimere[slot] = ceas
+	ceas.start(RPR_PAUZA_MS, True)
+
 def setRelevantPidsRouting(configElement):
-	_scrieNod("/proc/stb/tsmux/ci%d_relevant_pids_routing" % configElement.slotid, "yes" if configElement.value else "no")
+	slot = configElement.slotid
+	cale = "/proc/stb/tsmux/ci%d_relevant_pids_routing" % slot
+	dorit = "yes" if configElement.value else "no"
+	vechi = _rprTimere.pop(slot, None)
+	if vechi is not None:
+		try:
+			vechi.stop()
+		except Exception:
+			pass
+	_scrieNod(cale, dorit)
+	_rprVerifica(slot, cale, dorit, RPR_INCERCARI)
 
 def _debitAlegeri(slot):
 	alegeri = [("no", _("Normal")), ("yes", _("High"))]

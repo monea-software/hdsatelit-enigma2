@@ -19,4 +19,5 @@ hds_lib_python_Components_Sources_install_PYTHON = \
 
 hds_lib_python_Components_Sources_install_PYTHON += \
 	lib/python/Components/Sources/MSNWeather.py \
-	lib/python/Components/Sources/OAWeather.py
+	lib/python/Components/Sources/OAWeather.py \
+	lib/python/Components/Sources/HdsOAWeather.py

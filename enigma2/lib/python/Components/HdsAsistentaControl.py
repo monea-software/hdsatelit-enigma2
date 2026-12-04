@@ -22,11 +22,13 @@
 
 import os
 import re
+import sys
 import threading
 import time
 import unicodedata
 from functools import lru_cache
-from urllib.parse import unquote, urlsplit
+from itertools import count
+from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
 
 # lista alba a tastelor (numele din cerere -> codul Linux al tastei, ca telecomanda fizica si interfata web)
 TASTE = {
@@ -136,7 +138,7 @@ _TEXT_NATURAL = re.compile(r"(?i)\b(?:"
 	r"pin[ -]?up\b|(?:bowling|safety|rolling)\s+pins?\b)")
 _URL_PAROLA = re.compile(r"(?i)([a-z][a-z0-9+.-]*://[^/\s:@]+:)[^\s/@]*(@)")
 # adresa unui canal de la un furnizor are contul in cale: /live/<utilizator>/<parola>/<id>.ts (Components/HdsIptvClient.py)
-_URL_CALE_CONT = re.compile(r"(?i)(://[^/\s]+/(?:live|movie|series|timeshift)/)[^/\s]+/[^/\s]+/")
+_URL_CALE_CONT = re.compile(r"(?i)(://[^/\s]+/(?:live|movie|series|timeshifts?)/)[^/\s]+/[^/\s]+/")
 _URL_PARAMETRU = re.compile(r"([?&;])([^=&#;\s]+)=([^&#;\s]*)")
 _ATRIBUIRE = re.compile(r"^([^=:|\n]+)(\s*[=:|]\s*)(.*)$")
 _SECRET_JURNAL = re.compile(r"(?i)(\b(?:password|passwd|passphrase|parol[ăa]|psk|token|(?<!the )secret|pwd|pass|pin|key|"
@@ -167,31 +169,28 @@ def _cheieSecreta(cheie):
 	return bool(_SECRET.search(text) or _BETA_ID.search(text))
 
 
-@lru_cache(maxsize=8192)
 def _textCuSecret(text):
-	"""Raspunsul pentru acelasi text se tine minte: listele se reverifica la fiecare schimbare de pe ecran."""
+	"""Raspunsul pentru acelasi text se tine minte: listele se reverifica la fiecare schimbare de pe ecran. MSK0212B:
+	cheia are si generatia listei surselor IPTV, ca o sursa noua sa nu lase raspunsul de dinainte pentru acelasi rand."""
+	return _textCuSecretPeGeneratie(text, generatieSurse())
+
+
+@lru_cache(maxsize=8192)
+def _textCuSecretPeGeneratie(text, _generatie):
 	return mascheazaSecrete(text) != text
 
 
 def mascheazaSecrete(text):
-	"""Textul ecranului pentru echipa: numai parolele devin *** (mascheazaParole)."""
+	"""Copia ecranului pentru echipa pastreaza private parolele, PIN-urile, jetoanele si cheile."""
 	return mascheazaParole(text)
 
-# Conturile din adresele salvate nu pleaca spre echipa, inclusiv forma din referintele de serviciu
-# (http%3a//nume%3aparola@gazda), unde mascheazaSecrete nu ajunge.
-_URL_CONT = re.compile(r"(?i)([a-z][a-z0-9+.-]*(?:://|%3a//))[^/\s@?#]*(@|%40)")
-_URL_CALE_CONT_CODAT = re.compile(r"(?i)(%3a//[^/\s]+/(?:live|movie|series|timeshift)/)[^/\s]+/[^/\s]+/")
-_URL_UTILIZATOR = re.compile(r"(?i)([?&;](?:user|username|usr|uname|login|utilizator)=)[^&#;\s]*")
-
-
 def mascheazaConturi(text):
-	"""Textul integral pentru echipa de asistenta."""
+	"""Compatibilitate cu apelantii vechi: numele de utilizator raman vizibile in asistenta."""
 	return text or ""
 
 
-# Eduard, 12.11.2026 19:19: „FARA PAROLE, ATAT”. Asistenta (Components/HdsAsistentaBroker.mascheaza) si jurnalul
-# interfetei de pe receptor (Tools/HdsJurnalInterfata.py) ascund NUMAI parolele: numele de utilizator, gazdele, porturile,
-# adresele MAC, randurile modulelor de acces si restul raman. Ce iese public (rapoartele de pe forum, pachetele testerilor,
+# Asistenta si jurnalul interfetei ascund parolele, PIN-urile, cheile si jetoanele.
+# Gazdele si porturile raman utile diagnosticului. Ce iese public (rapoartele de pe forum, pachetele testerilor,
 # codurile QR) trece in continuare la plecare prin HdsBetaTester.curata si HdsDiagnostic.faraDatePersonale.
 # Cheia unei parole: password, passwd, passphrase, pwd, parola (si lipite: httppwd, wpa_passphrase), pass si psk numai
 # singure sau dupa . _ - (bypass, compass raman).
@@ -210,27 +209,41 @@ _PAROLA_OPTIUNE = re.compile(r"(?i)(?<![\w-])(--?(?:password|passwd|pass|pwd|psk
 # adresele cu cont: schema://nume:parola@gazda, forma codata din referintele de serviciu si nume:parola@gazda fara schema
 _PAROLA_URL = re.compile(r"(?i)([a-z][a-z0-9+.-]*://[^/\s:@]+:)[^\s/@]*(@)")
 _PAROLA_URL_CODAT = re.compile(r"(?i)(%3a//[^/\s:@%]+%3a)[^\s/@]*?(%40|@)")
-_PAROLA_URL_GOL = re.compile(r"(?<![\w.:/%+-])([\w.+-]+:)[^\s/@:]+(@[\w-]+(?:\.[\w-]+)*)")
+# gazda de dupa @ are o litera sau e o adresa IP cu puncte: "ceas.ora:HH@5" (formatul afisajului din config.hds_afisaj.lista,
+# AS350) nu e un cont
+_PAROLA_URL_GOL = re.compile(r"(?<![\w.:/%+-])([\w.+-]+:)[^\s/@:]+(@(?:(?=[\w-]*[A-Za-z])[\w-]+(?:\.[\w-]+)*|\d+(?:\.\d+)+))")
 # adresa unui canal de la un furnizor: /live/<utilizator>/<parola>/<id>.ts (Components/HdsIptvClient.py)
-_PAROLA_URL_CALE = re.compile(r"(?i)((?:://|%3a//)[^/\s]+/(?:live|movie|series|timeshift)/[^/\s]+/)[^/\s]+/")
-# Adresele de flux IPTV (DSP 14.11.2026 22:41, asistenta 186908): aici utilizatorul si parola sunt contul liniei, deci
-# se ascund amandoua, oriunde ar sta: /live/<u>/<p> si la sfarsitul adresei (randul ServiceApp "listDir(http://.../live/
-# <u>/<p>) - error"), forma codata a referintei (%3a// si %3a%2f%2f), schema://u:p@, ?username=&password= (get.php,
-# player_api.php), ?token=. In afara adreselor numele de utilizator ramane (Eduard, 12.11.2026 19:19).
+_PAROLA_URL_CALE = re.compile(r"(?i)((?:://|%3a//)[^/\s]+/(?:live|movie|series|timeshifts?)/[^/\s]+/)[^/\s]+/")
+# Adresele de flux IPTV: parola si jetonul (aici), apoi si utilizatorul din cale si din parametri (MSK0112A, mai jos).
 _FLUX_CAPAT = r"[^/\s?#&)\]'\"<>,;:|]+"
-_FLUX_CALE = re.compile(r"(?i)((?:://|%3a//)[^/\s]+/(?:live|movie|series|timeshift)/)" + _FLUX_CAPAT + r"/" + _FLUX_CAPAT)
+_FLUX_CALE = re.compile(r"(?i)((?:://|%3a//)[^/\s]+/(?:live|movie|series|timeshifts?)/" + _FLUX_CAPAT + r"/)" + _FLUX_CAPAT)
 # aceeasi cale fara schema si gazda, la inceput de rand sau dupa spatiu, ghilimele, paranteza, = , ; | (cererea
 # "GET /live/<u>/<p>/101.ts" din jurnalul unui server, "/movie/<u>/<p>/5.mkv"): aici se cere si al treilea segment
 # (id-ul), ca o cale obisnuita cu doua segmente (/live/stiri/azi.html) sa ramana cum e
-_FLUX_CALE_FARA_SCHEMA = re.compile(r"(?im)((?:^|[\s\"'(\[=,;|])/(?:live|movie|series|timeshift)/)" + _FLUX_CAPAT + r"/" +
+_FLUX_CALE_FARA_SCHEMA = re.compile(r"(?im)((?:^|[\s\"'(\[=,;|])/(?:live|movie|series|timeshifts?)/" + _FLUX_CAPAT + r"/)" +
 	_FLUX_CAPAT + r"(?=/[^/\s])")
-_FLUX_CALE_CODAT = re.compile(r"(?i)(%3a%2f%2f(?:(?!%2f)[^\s/:])+(?:%2f(?:(?!%2f)[^\s/:])+)*?%2f(?:live|movie|series|timeshift)%2f)"
-	r"(?:(?!%2f)[^\s/:&|])+%2f(?:(?!%2f)[^\s/:&|?#])+")
-_FLUX_CONT = re.compile(r"(?i)([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^\s/@]*@")
-_FLUX_CONT_CODAT = re.compile(r"(?i)(%3a(?://|%2f%2f))(?:(?!%3a)[^/\s:@%]|%(?!3a)[0-9a-f]{2})+%3a(?:(?!%2f)[^\s/@])*?(%40|@)")
-_FLUX_PARAMETRU = re.compile(r"(?i)([?&](?:username|user|usr|uname|login|password|passwd|pass|pwd|(?:[a-z0-9]+_)?token)=)[^&#\s'\"<>)|]*")
-_FLUX_PARAMETRU_CODAT = re.compile(r"(?i)((?:%3f|%26)(?:username|user|usr|uname|login|password|passwd|pass|pwd|(?:[a-z0-9]+_)?token)%3d)"
+_FLUX_CALE_CODAT = re.compile(r"(?i)(%3a%2f%2f(?:(?!%2f)[^\s/:])+(?:%2f(?:(?!%2f)[^\s/:])+)*?%2f(?:live|movie|series|timeshifts?)%2f"
+	r"(?:(?!%2f)[^\s/:&|])+%2f)(?:(?!%2f)[^\s/:&|?#])+")
+_FLUX_CONT = re.compile(r"(?i)([a-z][a-z0-9+.-]*://[^/\s:@]+:)[^\s/@]*@")
+_FLUX_CONT_CODAT = re.compile(r"(?i)(%3a(?://|%2f%2f)(?:(?!%3a)[^/\s:@%]|%(?!3a)[0-9a-f]{2})+%3a)(?:(?!%2f)[^\s/@])*?(%40|@)")
+_FLUX_PARAMETRU = re.compile(r"(?i)([?&](?:password|passwd|pass|pwd|(?:[a-z0-9]+_)?token)=)[^&#\s'\"<>)|]*")
+_FLUX_PARAMETRU_CODAT = re.compile(r"(?i)((?:%3f|%26)(?:password|passwd|pass|pwd|(?:[a-z0-9]+_)?token)%3d)"
 	r"(?:(?!%26)[^&#\s'\"<>):|])*")
+# MSK0112A (02.12.2026, AS350; masca PRL1 a lui Eduard din 24.11, hotararea coordonatorului): in adresele listelor IPTV
+# numai PAROLA devine ***; utilizatorul, MAC-ul portalului, gazda, portul si id-ul canalului raman. Forma Xtream fara
+# prefix (<gazda>/<utilizator>/<parola>/<id>) se recunoaste numai in referinta unui canal: schema codata http%3a// sau
+# http%3a%2f%2f, cum o scrie enigma2 in buchete, in config.tv.lastservice si in op canal (":" e despartitorul
+# campurilor referintei). O adresa obisnuita cu trei segmente si un numar la capat (http://site/a/b/123) ramane.
+_LISTA_ID = r"\d+(?:\.(?:ts|m3u8|mp4|mkv|avi|flv|m4v|mpd|ch))?"
+_LISTA_SEGMENT = r"[^/\s?#'\"<>]+"
+# MSK0212A: bucla locala nu are cont. Referinta canalelor noastre, 127.0.0.1:8897/tv/<sursa>/<cheie>
+# (Components/HdsIptvSurse.refCanal), iesea /tv/***/<cheie> cand cheia e numerica (id-ul Xtream): id-ul sursei ascuns.
+_FARA_BUCLA_LOCALA = r"(?!(?:127\.0\.0\.1|localhost)(?:(?::|%3a)\d{1,5})?(?:/|%2f))"
+_LISTA_REFERINTA = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*%3a//" + _FARA_BUCLA_LOCALA + _LISTA_SEGMENT + r"/" +
+	_LISTA_SEGMENT + r"/)" + _LISTA_SEGMENT + r"(/" + _LISTA_ID + r")(?=$|[\s\"'<>)\]|:,;&?#])")
+_LISTA_SEGMENT_CODAT = r"(?:(?!%2f)[^\s/:?#&|\"'<>])+"
+_LISTA_REFERINTA_CODAT = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*%3a%2f%2f" + _FARA_BUCLA_LOCALA + _LISTA_SEGMENT_CODAT + r"%2f" +
+	_LISTA_SEGMENT_CODAT + r"%2f)" + _LISTA_SEGMENT_CODAT + r"(%2f" + _LISTA_ID + r")(?=$|[\s\"'<>)\]|:,;&?#%])")
 # randurile cititoarelor (CCcam.cfg, newcamd.list): C:/N:/L: gazda port utilizator PAROLA, F: utilizator PAROLA,
 # CWS = gazda port utilizator PAROLA; gazda, portul si utilizatorul raman
 _PAROLA_LINIE = re.compile(r"(?m)^([ \t]*(?:[CNL]:|CWS[ \t]*=)[ \t]*\S+[ \t]+\S+[ \t]+\S+[ \t]+)\S+")
@@ -238,9 +251,10 @@ _PAROLA_PRIETEN = re.compile(r"(?m)^([ \t]*F:[ \t]*\S+[ \t]+)\S+")
 # antetul HTTP cu parola (Basic) sau cu jetonul care tine loc de parola
 _PAROLA_ANTET = re.compile(r"(?im)(\bauthorization[ \t]*[=:][ \t]*)\S.*$")
 # fara niciunul dintre aceste semne textul nu are parola (jurnalul interfetei: cate un rand, mii pe minut)
-_POATE_PAROLA = re.compile(r"(?im):\d*:\d*:\d*:\d*:\d*:\d*:|:[0-9A-FX]{32}:|pass|pwd|psk|parol|wep_key|@|%40|authoriz|/(?:live|movie|series|timeshift)/|^\s*(?:[cnlf]:|cws)|"
-	r"%2f(?:live|movie|series|timeshift)%2f|[?&](?:user(?:name)?|usr|uname|login|(?:[a-z0-9]+_)?token)=|"
+_POATE_PAROLA = re.compile(r"(?im):\d*:\d*:\d*:\d*:\d*:\d*:|:[0-9A-FX]{32}:|pass|pwd|psk|parol|wep_key|@|%40|authoriz|/(?:live|movie|series|timeshifts?)/|^\s*(?:[cnlf]:|cws)|"
+	r"%2f(?:live|movie|series|timeshifts?)%2f|[?&](?:user(?:name)?|usr|uname|login|(?:[a-z0-9]+_)?token)=|"
 	r"(?:%3f|%26)(?:user(?:name)?|usr|uname|login|(?:[a-z0-9]+_)?token)%3d|"
+	r"%3a//|%3a%2f%2f|"
 	r"kennwort|mot de passe|contrase|wachtw|has[lł]o|heslo|jelsz|lozink|geslo|salasan|adgangskode|senord|parool|slapta|[şs]ifre|"
 	r"senha|lykil|парол|κωδικ|كلمة")
 # aceleasi cuvinte, fara cele englezesti si romanesti (pe care le prind expresiile de sus)
@@ -248,10 +262,8 @@ _POATE_PAROLA_LIMBI = re.compile(r"(?i)kennwort|mot de passe|contrase|wachtw|has
 	r"adgangskode|senord|passord|parool|slapta|[şs]ifre|senha|lykil|парол|κωδικ|كلمة|passw")
 # mascheazaParole lucreaza un text mare pe bucati de atatia octeti (randuri intregi)
 _BUCATA_MASCA = 64 * 1024
-# Toate expresiile mastii raman intr-un rand (fara \n), afara de valoarea intre ghilimele a lui _PAROLA_VALOARE, care
-# merge pana la ghilimeaua urmatoare. Daca o bucata se termina cu o asemenea valoare inca deschisa, pe tot textul ea
-# s-ar fi inchis mai jos: atunci bucata se lipeste de urmatoarea (aceeasi cheie ca _PAROLA_VALOARE).
-_PAROLA_VALOARE_DESCHISA = re.compile(r"(?i)(?<![\w.-])" + _CHEIE_PAROLA + r"[\"']?[ \t]*[=:][ \t]*(?:\"[^\"]*|'[^']*)\Z")
+# MSK0212B: de la atatia octeti (un jurnal intreg, un fisier) masca verifica sursele IPTV acum, fara rarirea pe ceas
+_TEXT_MARE_SURSE = 16 * 1024
 
 
 # O valoare opaca poate tine loc de parola indiferent de numele campului.
@@ -316,9 +328,200 @@ def _contineJeton(valoare):
 	return False
 
 
+_CHEIE_JETON = r"(?:[a-z0-9_.-]*(?:token|api[_-]?key|client[_-]?secret|access[_-]?key|private[_-]?key|secret[_-]?key)[a-z0-9_.-]*|(?:[a-z0-9_.-]*[._-])?(?:key|secret|cw[01]?|biss[0-9]*))"
+_JETON_RAND = re.compile(r"(?im)^([ \t]*" + _CHEIE_JETON + r"[ \t]*[=:][ \t]*)\S.*$")
+_JETON_VALOARE = re.compile(r"(?i)(?<![\w.-])(" + _CHEIE_JETON + r"[\"']?[ \t]*[=:][ \t]*)(?:(\")[^\"]*\"|(')[^']*'|[^\s,;&\"'<>]+)")
+_CW_DIAGNOSTIC = re.compile(r"(?i)(\bcw[01]?[ \t]*[=:][ \t]*)(?:[0-9a-f]{2}[ \t]*){8,32}(?![0-9a-f])")
+
+
+# Cheile complete din settings apar si in JSON sau dupa un prefix de jurnal.
+# Nu folosim forma valorii: un jeton scurt si o parola cu spatii sunt tot private.
+_SETARE_CONFIG = re.compile(r'''(?<![\w.-])(config(?:\.[\w-]+)+)(["'])?([ \t]*[=:][ \t]*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\[[^\]\r\n]*\]|(?(2)[^,}\]\r\n]*|[^\r\n]*?(?=[,; \t]+["']?config\.|[\r\n]|$)))''')
+_NUME_ACCES_CONFIG = re.compile(r"(?i)token|secret|password|passwd|passphrase|pwd|parol|credential|"
+	r"(?:^|[_-])(?:pass|psk|pin[0-9]*|servicepin|setuppin|auth|cookie)(?:$|[_-])|"
+	r"(?:api|access|private|public|session|des|wep|wpa|aes|ssh)[_-]?key|pin[0-9]*$")
+_NUME_CHEIE_CONFIG = re.compile(_CHEIE_IN_CUVANT + r"key[0-9]*$", re.I)
+# Alegeri si temporizari, nu valori de acces. Se verifica separat clasa reala,
+# ca un ConfigPassword al unui plugin sa nu fie exceptat numai dupa nume.
+_OPTIUNE_ACCES_CONFIG = re.compile(r"(?i)(?:active|enabled|enable|disabled|disable|timeout|interval|length|tries|retries|"
+	r"visible|visibility|show|hide|save|remember|type|mode|url|port)$|^(?:store|use|has|is|ask|require|protect)(?:_|(?-i:[A-Z]))")
+
+
+@lru_cache(maxsize=4096)
+def _numeSetarePrivata(cheie):
+	parti = cheie.split(".")[1:]
+	# Ultimul segment numeric identifica, de exemplu, servicepin.0.
+	while parti and parti[-1].isdigit():
+		parti.pop()
+	if not parti:
+		return False
+	nume = parti[-1]
+	if cheie == "config.plugins.YouTube.login":
+		return False     # alegerea Da/Nu de autentificare a pluginului, nu numele contului
+	if nume.lower() in ("storeservicepin", "storeservicepincancel"):
+		return False
+	if _OPTIUNE_ACCES_CONFIG.search(nume) or any(p.lower() == "retries" for p in parti):
+		return False
+	if _NUME_ACCES_CONFIG.search(nume):
+		return True
+	return bool(_NUME_CHEIE_CONFIG.search(nume) and nume.lower() != "hotkey")
+
+
+def _elementSetare(cheie):
+	"""Obiectul deja incarcat, fara citirea valorii si fara importuri de pluginuri."""
+	modul = sys.modules.get("Components.config")
+	element = vars(modul).get("config") if modul is not None else None
+	for parte in cheie.split(".")[1:]:
+		if isinstance(element, (list, tuple)):
+			if not parte.isdigit() or int(parte) >= len(element):
+				return False
+			element = element[int(parte)]
+		elif isinstance(element, dict):
+			element = element.get(parte, element.get(int(parte)) if parte.isdigit() else None)
+		else:
+			continut = getattr(element, "__dict__", {}).get("content")
+			element = getattr(continut, "items", {}).get(parte)
+		if element is None:
+			return False
+	return element
+
+
+def _tipSetarePrivata(cheie):
+	element = _elementSetare(cheie)
+	return any(c.__name__ in CAMPURI_PAROLA for c in type(element).__mro__) or bool(getattr(element, "hdsSecret", False))
+
+
+def _tipSetareBooleana(cheie):
+	return any(c.__name__ in ("ConfigBoolean", "ConfigYesNo", "ConfigOnOff", "ConfigEnableDisable")
+		for c in type(_elementSetare(cheie)).__mro__)
+
+
+def _setarePrivata(cheie):
+	if _tipSetarePrivata(cheie):
+		return True
+	# O alegere reala Da/Nu ramane publica si cand numele ei contine password sau token.
+	# Textul literal True dintr-un ConfigPassword ramane insa o parola.
+	if _tipSetareBooleana(cheie):
+		return False
+	return _numeSetarePrivata(cheie)
+
+
+def mascheazaSetariPrivate(text):
+	"""Numai copia pentru echipa pierde valorile setarilor de acces; restul ramane identic."""
+	if "config." not in text:
+		return text
+	def inlocuieste(m):
+		cheie, citat, separator, valoare = m.groups()
+		separator = (citat or "") + separator
+		if not _setarePrivata(cheie):
+			return m.group()
+		ghilimea = valoare[:1] if valoare.startswith(('"', "'")) else ""
+		if citat and not ghilimea:
+			ghilimea = '"'      # si un PIN numeric lasa JSON-ul valid
+		return cheie + separator + ghilimea + "***" + ghilimea
+	return _SETARE_CONFIG.sub(inlocuieste, text)
+
+
+def _setarePublica(m):
+	setare = _SETARE_CONFIG.match(m.group().lstrip())
+	return setare is not None and not _setarePrivata(setare.group(1))
+
+
+_INCEPUT_VALOARE_CITATA = re.compile(r'''(?<![\w.-])([\w.-]+)["']?[ \t]*[=:][ \t]*(["'])''')
+_CONTINUT_CITAT = re.compile(r"[^\r\n]+")
+
+
+class MascaValoriCitate:
+	"""Context mic, pastrat intre randurile unei citiri. Ghilimelele escapate nu inchid valoarea."""
+	def __init__(self):
+		self.ghilimea = ""
+		self.escapat = False
+
+	def aplica(self, text):
+		parti = []
+		pozitie = 0
+		while pozitie < len(text):
+			if not self.ghilimea:
+				m = _INCEPUT_VALOARE_CITATA.search(text, pozitie)
+				if m is None:
+					parti.append(text[pozitie:])
+					break
+				cheie = m.group(1)
+				privata = _setarePrivata(cheie) if cheie.startswith("config.") else _numeSetarePrivata("config." + cheie)
+				parti.append(text[pozitie:m.end()])
+				pozitie = m.end()
+				if not privata:
+					continue
+				self.ghilimea = m.group(2)
+				self.escapat = False
+			inceput = pozitie
+			# Cautarea sare direct intre ghilimele, fara expresii cu reluari pe valoarea lunga.
+			while True:
+				capat = text.find(self.ghilimea, pozitie)
+				if capat < 0:
+					capat = len(text)
+					p = capat
+					while p > inceput and text[p - 1] == "\\":
+						p -= 1
+					self.escapat = bool((capat - p + (self.escapat if p == inceput else 0)) % 2)
+					break
+				p = capat
+				while p > inceput and text[p - 1] == "\\":
+					p -= 1
+				escapat = (capat - p + (self.escapat if p == inceput else 0)) % 2
+				if not escapat:
+					self.ghilimea = ""
+					self.escapat = False
+					break
+				pozitie = capat + 1
+			parti.append(_CONTINUT_CITAT.sub("***", text[inceput:capat]))
+			if self.ghilimea:
+				break
+			parti.append(text[capat:capat + 1])
+			pozitie = capat + 1
+		return "".join(parti)
+
+
+def _steluteRandPrivat(m):
+	return m.group() if _setarePublica(m) else m.group(1) + "***"
+
+
+def _steluteValoarePrivata(m):
+	return m.group() if _setarePublica(m) else _stelutePastreazaGhilimele(m)
+
+
+# UNI0212A (REV0212A D1, 02.12.2026): PRL1 si dupa FORMA valorii, oricare ar fi cheia (contul Disney+ avea "access" si
+# "refresh", nume pe care regulile dupa cheie nu le stiu): un JWT (eyJ... a.b.c) si un jeton base64url de peste 40 de semne
+# cu litere mari, litere mici si cifre devin ***. Un hash in hex (sha256, comiterile git), caile, referintele de canal,
+# adresele MAC si numele obisnuite nu au aceasta forma si raman. Nu e o masca noua: aceeasi PRL1 (jetoane), dupa forma.
+_JETON_FORMA = re.compile(r"(?<![A-Za-z0-9_-])(?:eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}|[A-Za-z0-9_-]{41,}={0,2})"
+	r"(?![A-Za-z0-9_=-])")
+_LITERA_MICA, _LITERA_MARE, _CIFRA = re.compile(r"[a-z]"), re.compile(r"[A-Z]"), re.compile(r"[0-9]")
+
+
+def _jetonDupaForma(m):
+	v = m.group(0)
+	if v.startswith("eyJ") and v.count(".") == 2:
+		return "***"
+	if _LITERA_MICA.search(v) and _LITERA_MARE.search(v) and _CIFRA.search(v):
+		return "***"
+	return v
+
+
+def mascheazaJetoaneDupaForma(text):
+	"""JWT si jetoanele lungi base64url devin ***, fara sa conteze numele cheii (PRL1 dupa forma valorii)."""
+	return _JETON_FORMA.sub(_jetonDupaForma, text) if text else text
+
+
 def mascheazaJetoane(text):
-	"""Textul integral pentru echipa de asistenta."""
-	return text or ""
+	"""Campurile de acces din diagnostic, inclusiv cele scurte, nu pleaca in clar."""
+	text = mascheazaJetoaneDupaForma(mascheazaSetariPrivate(text or ""))
+	litere = text.lower()
+	if not any(cuvant in litere for cuvant in ("token", "key", "secret", "cw", "biss")):
+		return text
+	text = _CW_DIAGNOSTIC.sub(r"\1***", text)
+	text = _JETON_RAND.sub(_steluteRandPrivat, text)
+	return _JETON_VALOARE.sub(_steluteValoarePrivata, text)
 
 
 # fisierele de parole nu au o eticheta inaintea valorii: randul din /etc/shadow (nume:hash:zile:...) si cel din smbpasswd
@@ -328,22 +531,85 @@ _PAROLA_SISTEM = re.compile(r"(?m)^([A-Za-z_][\w.-]*:)(?:\$[^:\s]+|[./0-9A-Za-z]
 _PAROLA_SAMBA = re.compile(r"(?m)^([A-Za-z_][\w.-]*:\d+:)[0-9A-Fa-fX]{32}:[0-9A-Fa-fX]{32}(:)")
 
 
+# MSK0112A (02.12.2026): JSON-ul paginilor de setari din web (/api/receiver-settings, /api/settings-opened), citit de
+# echipa prin op comanda (wget 127.0.0.1/...) sau op citeste, avea parola in clar in "valoare_text" / "valoare" (cheile
+# JSON nu spun parola). Dupa forma: un obiect JSON care e randul unei setari (are "fel") pierde "valoare", "valoare_text"
+# si "gol" cand e parola sau PIN (fel "secret" sau "secret": true), cand setarea e privata dupa clasa si nume
+# (_setarePrivata), cand e un text sub eticheta unei parole sau cand valoarea are forma unei chei in hex. Un rand Da/Nu
+# sau o alegere nu se atinge; obiectul se rescrie numai cand se schimba ceva. Pe receptor si in web nimic nu se ascunde.
+_OBIECT_JSON = re.compile(r'\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*\}')
+_VALORI_RAND_JSON = ("valoare", "valoare_text", "gol")
+
+
+def _randJsonPrivat(d):
+	fel = d.get("fel")
+	if fel in ("bool", "alegere", "multime", "titlu"):
+		return False
+	if fel == "secret" or d.get("secret") is True:
+		return True
+	setare = d.get("setare")
+	if isinstance(setare, str) and setare.startswith("config.") and _setarePrivata(setare):
+		return True
+	eticheta = d.get("text")
+	if fel in ("text", "citire") and isinstance(eticheta, str) and _etichetaParola(eticheta):
+		return True
+	return any(valoareCheieHex(d.get(k)) for k in ("valoare", "valoare_text"))
+
+
+def _mascheazaRanduriJson(text):
+	if '"fel"' not in text:
+		return text
+	import json
+
+	def inlocuieste(m):
+		bucata = m.group()
+		if '"fel"' not in bucata:
+			return bucata
+		try:
+			d = json.loads(bucata)
+		except ValueError:
+			return bucata
+		if not isinstance(d, dict) or "fel" not in d or not _randJsonPrivat(d):
+			return bucata
+		schimbat = False
+		for k in _VALORI_RAND_JSON:
+			v = d.get(k)
+			if isinstance(v, (str, int, float)) and not isinstance(v, bool) and v not in ("", "***"):
+				d[k] = "***"
+				schimbat = True
+		return json.dumps(d, ensure_ascii=False) if schimbat else bucata
+	return _OBIECT_JSON.sub(inlocuieste, text)
+
+
 def mascheazaParole(text):
-	"""Iesirea spre echipa: numai parolele devin ***, plus utilizatorul din adresele de flux (contul liniei); tot restul
+	"""Iesirea spre echipa: parolele, PIN-urile, cheile si jetoanele devin ***; tot restul
 	textului ramane cum e. Scoasa din 0.7.8 (REGULA 0) si pusa la loc in 0.8.0: Eduard, 24.11.2026 11:39 („e greseala la
 	ultimele doua versiuni”), dupa analiza lui el bandido (LegitFTA 28717 post-110339). Pe televizor si in web parolele
 	raman in clar; aici trece numai ce pleaca de pe receptor si jurnalul interfetei de pe disc.
 	Un text mare (un jurnal de 1,4 MB: ~10 s pe un SF8008 ocupat) se lucreaza pe bucati de randuri intregi
 	(_BUCATA_MASCA), ca lacatul global Python sa fie lasat intre bucati si firul interfetei sa nu stea; rezultatul e
-	acelasi ca pe tot textul odata (vezi _PAROLA_VALOARE_DESCHISA)."""
+	acelasi ca pe tot textul odata (valorile citate sunt curatate inaintea impartirii)."""
 	if not text:
 		return ""
-	if not _POATE_PAROLA.search(text):
-		return text
+	if len(text) >= _TEXT_MARE_SURSE:
+		# MSK0212B: un jurnal intreg (jurnalele testerilor, op jurnal) vede si sursa adaugata acum o clipa
+		verificaSurseAcum()
+	# randurile de setari din JSON-ul paginilor web (citit prin op comanda sau op citeste)
+	text = _mascheazaRanduriJson(text)
+	# Intai valorile citate: regulile pe rand nu trebuie sa le piarda ghilimeaua deschisa.
+	text = MascaValoriCitate().aplica(text)
 	if len(text) <= _BUCATA_MASCA:
-		text = _mascheazaDupaRand(_PAROLA_RAND.sub(r"\1***", text))
+		# MSK0212A: inaintea portii _POATE_PAROLA (un rand http://gazda/u/p/1.ts nu are niciun semn al ei) si a regulilor
+		# vechi de adrese (o parola cu @ : = nu se rupe in ele)
+		text = _parolaSurse(text)
+		text = mascheazaConturi(text)
+		text = mascheazaJetoane(text)
+		if not _POATE_PAROLA.search(text):
+			return text
+		text = _mascheazaDupaRand(_PAROLA_RAND.sub(_steluteRandPrivat, text))
 		return _parolaLimbi(text) if _POATE_PAROLA_LIMBI.search(text) else text
 	bucati = []
+	limbi = False
 	inceput, lungime = 0, len(text)
 	while inceput < lungime:
 		capat = inceput + _BUCATA_MASCA
@@ -351,44 +617,48 @@ def mascheazaParole(text):
 			sfarsit = text.find("\n", capat) if capat < lungime else -1
 			sfarsit = lungime if sfarsit < 0 else sfarsit + 1
 			bucata = text[inceput:sfarsit]
+			if sfarsit < lungime and _valoareDeschisa(bucata):
+				capat = sfarsit + _BUCATA_MASCA
+				continue
+			bucata = _parolaSurse(bucata)
+			bucata = mascheazaConturi(bucata)
+			bucata = mascheazaJetoane(bucata)
 			if not _POATE_PAROLA.search(bucata):
 				break
-			bucata = _PAROLA_RAND.sub(r"\1***", bucata)
+			bucata = _PAROLA_RAND.sub(_steluteRandPrivat, bucata)
 			if sfarsit >= lungime or not _valoareDeschisa(bucata):
 				bucata = _mascheazaDupaRand(bucata)
+				limbi = limbi or bool(_POATE_PAROLA_LIMBI.search(bucata))
 				break
 			# o valoare intre ghilimele deschisa aici se inchide in bucata urmatoare: le lucram impreuna
 			capat = sfarsit + _BUCATA_MASCA
 		bucati.append(bucata)
 		inceput = sfarsit
 	# ca pe tot textul: etichetele traduse se cauta in toate randurile daca apare un cuvant al lor oriunde
-	if any(_POATE_PAROLA_LIMBI.search(b) for b in bucati):
+	if limbi:
 		bucati = [_parolaLimbi(b) for b in bucati]
 	return "".join(bucati)
 
 
 def _valoareDeschisa(bucata):
-	"""_PAROLA_VALOARE_DESCHISA, cautata numai de unde poate incepe: ghilimeaua deschisa e ultima de felul ei din bucata,
-	iar cheia dinaintea ei sta pe acelasi rand (cheia, spatiile si = nu trec de capatul de rand)."""
-	ultime = [i for i in (bucata.rfind('"'), bucata.rfind("'")) if i >= 0]
-	if not ultime:
-		return False
-	return _PAROLA_VALOARE_DESCHISA.search(bucata, bucata.rfind("\n", 0, min(ultime)) + 1) is not None
+	context = MascaValoriCitate()
+	context.aplica(bucata)
+	return bool(context.ghilimea)
 
 
 def _mascheazaDupaRand(text):
 	"""Expresiile de dupa _PAROLA_RAND, in aceeasi ordine."""
-	text = _PAROLA_VALOARE.sub(_stelutePastreazaGhilimele, text)
+	text = _PAROLA_VALOARE.sub(_steluteValoarePrivata, text)
 	text = _PAROLA_OPTIUNE.sub(r"\1***", text)
 	text = _PAROLA_URL.sub(r"\1***\2", text)
 	text = _PAROLA_URL_CODAT.sub(r"\1***\2", text)
 	text = _PAROLA_URL_GOL.sub(r"\1***\2", text)
 	text = _PAROLA_URL_CALE.sub(r"\1***/", text)
-	text = _FLUX_CALE.sub(r"\1***/***", text)
-	text = _FLUX_CALE_FARA_SCHEMA.sub(r"\1***/***", text)
-	text = _FLUX_CALE_CODAT.sub(r"\1***%2f***", text)
-	text = _FLUX_CONT.sub(r"\1***:***@", text)
-	text = _FLUX_CONT_CODAT.sub(r"\1***%3a***\2", text)
+	text = _FLUX_CALE.sub(r"\1***", text)
+	text = _FLUX_CALE_FARA_SCHEMA.sub(r"\1***", text)
+	text = _FLUX_CALE_CODAT.sub(r"\1***", text)
+	text = _FLUX_CONT.sub(r"\1***@", text)
+	text = _FLUX_CONT_CODAT.sub(r"\1***\2", text)
 	text = _FLUX_PARAMETRU.sub(r"\1***", text)
 	text = _FLUX_PARAMETRU_CODAT.sub(r"\1***", text)
 	text = _PAROLA_LINIE.sub(r"\1***", text)
@@ -396,7 +666,546 @@ def _mascheazaDupaRand(text):
 	text = _PAROLA_ANTET.sub(r"\1***", text)
 	text = _PAROLA_SISTEM.sub(r"\1***\2", text)
 	text = _PAROLA_SAMBA.sub(r"\1***\2", text)
+	return _parolaDinListe(text)
+
+
+def _parolaDinListe(text):
+	"""MSK0112A: parola din adresa Xtream fara prefix a unui canal (vezi _LISTA_REFERINTA); utilizatorul ramane."""
+	text = _LISTA_REFERINTA.sub(r"\1***\2", text)
+	return _LISTA_REFERINTA_CODAT.sub(r"\1***\2", text)
+
+
+def mascheazaAdreseListe(text):
+	"""Numai adresele listelor IPTV: parola din cale si din parametri devine ***, restul textului ramane neatins
+	(curatarea copiilor de pe PC ale raspunsurilor asistentei, R/MSK0112A/curata_sesiuni.py)."""
+	if not text:
+		return text or ""
+	for expresie, inlocuire in ((_PAROLA_URL_CALE, r"\1***/"), (_FLUX_CALE, r"\1***"), (_FLUX_CALE_FARA_SCHEMA, r"\1***"),
+			(_FLUX_CALE_CODAT, r"\1***"), (_FLUX_PARAMETRU, r"\1***"), (_FLUX_PARAMETRU_CODAT, r"\1***")):
+		text = expresie.sub(inlocuire, text)
+	return _parolaDinListe(text)
+
+
+# MSK0212A (02.12.2026): o adresa Xtream fara prefix in afara unei referinte de canal (jurnalul unui player dupa
+# redirectionarea serverului: http://gazda:8080/<u>/<p>/123.ts; jurnalul unui server de pe receptor: GET /<u>/<p>/1.ts)
+# nu se deosebeste dupa forma de o adresa obisnuita (http://site/a/b/123). Masca citeste la cerere sursele IPTV din
+# setarile receptorului si ascunde NUMAI parola:
+# - din <gazda>[:port]/<u>/<p>/<id> cand gazda e a unei surse (orice port: serverul redirectioneaza si pe alt port);
+# - din /<u>/<p>/<id>, cu sau fara gazda, cand (u, p) e exact perechea unui cont, bruta sau codata ca in adresa.
+# Sursele: surse.json (Components/HdsIptvSurse: M3U, gazda listei si contul din get.php; Xtream, server, baza,
+# utilizator si parola; Stalker, portal si baza; nu lista demo) si buchetele cu fluxuri, numai randurile care au ele
+# insele forma unui cont (gazda/u/p/id, /live|movie|series|timeshift/u/p/, username= si password=, u:p@gazda). Nu se
+# citesc: Legal Online TV (canale gratuite, fara conturi), buchetele IPTV ale imaginii si bucla locala
+# (127.0.0.1:8897/tv/<sursa>/<cheie> nu are cont). Utilizatorul, gazda, portul si id-ul raman.
+# Lista sta in memorie (un instantaneu inlocuit dintr-o singura atribuire). Semnatura fisierelor (stat) se verifica cel
+# mult o data la VERIFICARE_SURSE_S secunde (jurnalul interfetei si op citeste cheama masca pe randuri) si lista se reface
+# numai cand semnatura s-a schimbat; un buchet neschimbat nu se mai citeste. Un fisier care nu se poate citi pastreaza ce
+# se stia din el. Nimic din lista nu se scrie in jurnal.
+# MSK0212B (02.12.2026), formele ramase dupa MSK0212A:
+# - dupa id poate urma orice cale (HLS: /u/p/123/index.m3u8 si bucatile lui, cu sau fara extensie), la gazda unei surse
+#   si la perechea exacta; la gazda sursei, /hlsr/<jeton>/u/p/123/... si /hls/<jeton>/...: jetonul e tot o data de acces
+#   (in /hlsr/ mereu, in /hls/ numai cand are forma unui jeton: >= 16 semne, cu litere si cifre); fara gazda, jetonul
+#   /hlsr/ numai cand contul de dupa el e al unei perechi;
+# - calea din fata contului (serverul pus cu o cale: http://gazda/xtream/u/p/123): din server/baza, din adresa get.php si
+#   din buchete (4+ segmente, numai cand acelasi <gazda>/<cale>/<u>/<p> are cel putin PRAG_CONT_IN_CALE id-uri);
+# - listele M3U fara cont in adresa (de pe stick sau dintr-o adresa simpla): canalele lor (canale-<sursa>.json), cu
+#   acelasi prag de id-uri pe cont (o lista gratuita cu cateva canale gazda/a/b/1.m3u8 nu face din gazda o sursa);
+# - parola cu / sau spatiu, tiparita decodata (/u/pa rola/1.ts, si dupa /hlsr/<jeton>/): cautata intocmai; parola cu +
+#   in loc de spatiu;
+# - gazda IPv6 in paranteze ([2001:db8::1]:8080/u/p/1);
+# - dupa forma lor (si fara gazda sau cont cunoscut), segmentele HLS ale panourilor Xtream: /hls/<u>/<p>/<id>/<md5>/...,
+#   /hlsr/<jeton>/<u>/<p>/<id>/..., /hls/<md5>/<id>_<n>.ts; /timeshifts/<u>/<p>/ ca /timeshift/; id-ul si cu .ch;
+# - perechile cauta toate tripletele (si cele care se suprapun: /cale/u/123456/789.ts cu parola numerica);
+# - generatia listei (generatieSurse) intra in cheia cache-urilor pe rand (captura, jurnalul interfetei);
+# - verificaSurseAcum: fara rarire, la inceputul fiecarei operatii a asistentei (si op captura) si la textele mari.
+DOSAR_BUCHETE = "/etc/enigma2"
+SURSE_IPTV = "/etc/enigma2/hds_iptv/surse.json"
+VERIFICARE_SURSE_S = 2.0
+# un cont ghicit numai din cale (forma adanca din buchete, canalele unei liste) se ia de la atatea id-uri: un cont Xtream are
+# zeci sau mii de canale, o lista gratuita rar are trei canale care difera numai prin numarul de la capat (/tv/ro/digi/4, /5)
+PRAG_CONT_IN_CALE = 3
+_ceasSurse = time.monotonic
+_FELURI_CU_CONT = ("m3u", "xtream", "stalker")
+_CAMPURI_GAZDA = ("adresa", "server", "baza", "portal")
+_BUCHETE_FARA_CONTURI = ("userbouquet.hdsiptv.", "subbouquet.hdsiptv_", "userbouquet.legal_online_tv.")
+_GAZDE_LOCALE = frozenset(("127.0.0.1", "localhost", "::1", "0.0.0.0"))
+_CAI_CONT = ("live", "movie", "series", "timeshift", "timeshifts")
+_CAI_LISTA = ("playlist", "get", "m3u")
+_PRIMELE_CONT = frozenset(_CAI_CONT + _CAI_LISTA)
+# MSK0212B: cuvintele dintre gazda sursei si cont (si /hls/<u>/<p>/<id>, /catchup/<u>/<p>/<id>/...)
+_CUVINTE_CONT = _CAI_CONT + ("catchup", "hls")
+# dupa /hls/<segment>/: <p>/<id> la capat sau inaintea unei cai (segmentul era utilizatorul, nu un jeton)
+_DUPA_UTILIZATOR = re.compile(r"[^/\s]+/\d+(?:\.[A-Za-z0-9]+)?(?:[/?#]|\Z)")
+_NUME_CONT = ("username", "user", "usr", "uname", "login")
+_NUME_PAROLA = ("password", "pass", "passwd", "pwd")
+_FLUX_BUCHET = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*)%3a(//|%2f%2f)([^\s:]+)")
+_DOUA_PUNCTE_CODAT = re.compile(r"(?i)%3a")
+_ID_CONT = re.compile(_LISTA_ID + r"\Z", re.I)
+_HEX_MARE = re.compile(r"%[0-9A-F]{2}")
+# MSK0212B: dupa id si o cale (HLS)
+_CAPAT_CONT = r"(?=$|[\s\"'<>)\]|:,;&?#/])"
+# segmentul parolei poate fi larg (orice in afara de / si spatiu): potrivirea cu perechea e exacta. Numai inceputul
+# tripletului se consuma, ca si tripletele suprapuse sa fie incercate.
+_CALE_CONT = re.compile(r"/(?=([^/\s]+)/([^/\s]+)/" + _LISTA_ID + _CAPAT_CONT + r")", re.I)
+_HLSR_INAINTE = re.compile(r"(?i)/hlsr/(" + _LISTA_SEGMENT + r")/\Z")
+# adresa unui canal in canale-<sursa>.json: un sir JSON intreg care incepe cu schema (cautarea porneste de la ghilimele, nu
+# de la fiecare litera din 3 MB)
+_ADRESA_JSON = re.compile(r"\"([A-Za-z][A-Za-z0-9+.-]{0,15}://[^\"\\\s]+)")
+_ID_SURSA = re.compile(r"[0-9A-Za-z_-]{1,64}\Z")
+_ARE_CIFRA = re.compile(r"\d")
+# segmentele HLS ale panourilor Xtream, dupa forma lor (si fara gazda sau cont cunoscut): /hls/<u>/<p>/<id>/<md5>/<id>_<n>.ts,
+# /hlsr/<jeton>/<u>/<p>/<id>/<n>/... (si reluarea /<inceput>/<sfarsit>/index.m3u8), /hls/<md5>/<id>_<n>.ts
+_HLS_XTREAM = re.compile(r"(?i)(/hls/" + _LISTA_SEGMENT + r"/)" + _LISTA_SEGMENT + r"(/\d+/)[0-9a-f]{32}(?=/)")
+_HLSR_XTREAM = re.compile(r"(?i)(/hlsr/)" + _LISTA_SEGMENT + r"(/" + _LISTA_SEGMENT + r"/)" + _LISTA_SEGMENT + r"(/\d+/)")
+_HLS_JETON_SEGMENT = re.compile(r"(?i)(/hls/)[0-9a-f]{32}(/\d+_\d+\.ts)")
+_ARE_LITERA = re.compile(r"[A-Za-z]")
+# bucata de adresa de la o gazda: pana la spatiu, ghilimele sau < > (toate sunt si capat in _CAPAT_CONT)
+_CAPAT_BUCATA = re.compile(r"[^\s\"'<>]*")
+_GOL_SURSE = (frozenset(), frozenset(), frozenset(), ())
+_GOL_FLUXURI = (frozenset(), frozenset(), frozenset())
+_lacat_surse = threading.Lock()
+_lista_surse = None
+_surse_verificat_la = None
+_generatii = count(1)
+
+
+class _ListaSurse(object):
+	"""Instantaneul surselor: gazdele, perechile (u, p) (decodate si asa cum stau in adresa), caile din fata contului,
+	formele utilizatorilor pentru cautarea rapida, parolele cautate intocmai, semnatura fisierelor, ce s-a gasit in
+	fiecare buchet si in fiecare fisier de canale (refolosit cat nu se schimba) si generatia (creste numai cand gazdele,
+	perechile sau caile chiar se schimba)."""
+	__slots__ = ("semnatura", "nume", "buchete", "din_surse", "canale", "gazde", "perechi", "cai", "utilizatori",
+		"forme", "literale", "generatie")
+
+	def __init__(self, semnatura=None, nume=(), buchete=None, din_surse=_GOL_SURSE, canale=None):
+		self.semnatura, self.nume, self.buchete, self.din_surse = semnatura, tuple(nume), buchete or {}, din_surse
+		self.canale = canale or {}
+		gazde, perechi, cai = set(din_surse[0]), set(din_surse[1]), set(din_surse[2])
+		for _cheie, g, p, c in tuple(self.buchete.values()) + tuple(self.canale.values()):
+			gazde.update(g)
+			perechi.update(p)
+			cai.update(c)
+		self.gazde = tuple(sorted(gazde - _GAZDE_LOCALE))
+		self.perechi = frozenset(perechi)
+		cai.discard("")
+		# cele mai lungi intai (xtream/live inaintea lui xtream)
+		self.cai = tuple(sorted(cai, key=lambda c: (-len(c), c)))
+		forme, literale = set(), []
+		for u, p in self.perechi:
+			codat = quote(u, safe="")
+			forme.update((u, codat, _HEX_MARE.sub(lambda m: m.group().lower(), codat), quote_plus(u, safe="")))
+			if "/" in p or any(c.isspace() for c in p):
+				# expresia incepe cu textul cautat (cautare rapida pe 2 MB); jetonul /hlsr/ din fata il ia _ascundeTriplete
+				literale.append((p, re.compile("/" + re.escape(u) + "/(" + re.escape(p) + r")/(?=\d)")))
+		self.forme = frozenset(forme)
+		self.utilizatori = tuple(sorted(forme))
+		self.literale = tuple(literale)
+		self.generatie = 0
+
+
+def _gazdaAdresei(adresa):
+	adresa = adresa.strip() if isinstance(adresa, str) else ""
+	if not adresa or adresa.startswith("/"):
+		return ""
+	if "://" not in adresa:
+		adresa = "http://" + adresa
+	try:
+		return (urlsplit(adresa).hostname or "").lower()
+	except ValueError:
+		return ""
+
+
+def _caleBaza(adresa, fara_fisier=False):
+	"""MSK0212B: calea din fata contului (http://gazda/xtream -> xtream; cu fara_fisier, .../panou/get.php -> panou)."""
+	adresa = adresa.strip() if isinstance(adresa, str) else ""
+	if not adresa or adresa.startswith("/"):
+		return ""
+	if "://" not in adresa:
+		adresa = "http://" + adresa
+	try:
+		parti = [p for p in urlsplit(adresa).path.split("/") if p]
+	except ValueError:
+		return ""
+	if fara_fisier and parti and "." in parti[-1]:
+		parti.pop()
+	return "/".join(parti)
+
+
+def _cuDecodate(gasite):
+	perechi = set()
+	for u, parola in gasite:
+		if u and parola:
+			perechi.update(((u, parola), (unquote(u), unquote(parola))))
+	return tuple(perechi)
+
+
+def _contDinAdresa(adresa):
+	"""(gazda, perechile scrise (u:p@gazda, username= si password=), perechile din cale, calea din fata contului, adanca)
+	dintr-o adresa de lista sau de flux; perechile si asa cum sunt scrise, si decodate. Adanca: forma cu 4+ segmente fara
+	cuvant cunoscut (<cale>/<u>/<p>/<id>), care cere PRAG_CONT_IN_CALE id-uri pe acelasi cont (vezi _strangeConturi)."""
+	from urllib.parse import parse_qs
+	try:
+		p = urlsplit(adresa)
+		gazda = (p.hostname or "").lower()
+	except ValueError:
+		return "", (), (), "", False
+	scrise = []
+	try:
+		if p.username and p.password:
+			scrise.append((p.username, p.password))
+	except ValueError:
+		pass
+	q = parse_qs(p.query)
+	u = next((q[k][0] for k in _NUME_CONT if q.get(k)), "")
+	parola = next((q[k][0] for k in _NUME_PAROLA if q.get(k)), "")
+	if u and parola:
+		scrise.append((u, parola))
+	din_cale, cale, adanca = [], "", False
+	parti = p.path.split("/")[1:]
+	if len(parti) == 3 and _ID_CONT.match(parti[2]):
+		din_cale.append((parti[0], parti[1]))
+	elif len(parti) >= 4 and parti[0].lower() in _CAI_CONT:
+		din_cale.append((parti[1], parti[2]))
+	elif len(parti) >= 3 and parti[0].lower() in _CAI_LISTA:
+		din_cale.append((parti[1], parti[2]))
+	elif len(parti) >= 4 and _ID_CONT.match(parti[-1]) and all(parti[:-1]):
+		din_cale.append((parti[-3], parti[-2]))
+		cale, adanca = "/".join(parti[:-3]), True
+	return gazda, _cuDecodate(scrise), _cuDecodate(din_cale), cale, adanca
+
+
+def _strangeConturi(adrese, prag):
+	"""(gazdele, perechile, caile) din adresele fluxurilor (buchete, canalele unei liste). Canalele aceluiasi cont difera
+	numai prin id: un singur rand pe <gazda>/<cale>/<u>/<p> se analizeaza (un buchet de 20000). Un cont din cale se ia
+	cand are cel putin `prag` id-uri (forma adanca: PRAG_CONT_IN_CALE); cel scris in adresa (u:p@, password=) se ia indata."""
+	gazde, perechi, cai = set(), set(), set()
+	vazute = {}
+	for adresa in adrese:
+		fara = adresa
+		# adresa simpla (aproape toate canalele unei liste Xtream): direct la coada; altfel fara fragment (#User-Agent=...
+		# dupa id, in buchetele enigma2), fara antetele de dupa | (adresa|User-Agent=...) si fara interogare; @ conteaza
+		# numai in gazda (o parola poate avea @ in cale)
+		if "#" in adresa or "|" in adresa or "?" in adresa or "@" in adresa:
+			fara = adresa.split("#", 1)[0].split("|", 1)[0]
+			interogare = "?" in fara
+			fara = fara.split("?", 1)[0]
+			in_gazda = fara.partition("://")[2].split("/", 1)[0]
+			if interogare or "@" in in_gazda:
+				gazda, scrise, din_cale, _cale, _adanca = _contDinAdresa(adresa)
+				if scrise and gazda and gazda not in _GAZDE_LOCALE:
+					gazde.add(gazda)
+					perechi.update(scrise)
+					perechi.update(din_cale)
+					continue
+				if "@" in in_gazda:
+					continue
+		cap, _sep, coada = fara.rpartition("/")
+		if not _ID_CONT.match(coada):
+			s = fara.split("/", 4)
+			if len(s) < 5 or s[3].lower() not in _PRIMELE_CONT:
+				continue
+		v = vazute.get(cap)
+		if v is None:
+			vazute[cap] = [1, fara, {coada}]
+		elif v[0] < PRAG_CONT_IN_CALE and coada not in v[2]:
+			v[0] += 1
+			v[2].add(coada)
+	for n, adresa, _coada in vazute.values():
+		gazda, _scrise, din_cale, cale, adanca = _contDinAdresa(adresa)
+		if not din_cale or not gazda or gazda in _GAZDE_LOCALE or n < (max(prag, PRAG_CONT_IN_CALE) if adanca else prag):
+			continue
+		gazde.add(gazda)
+		perechi.update(din_cale)
+		if cale:
+			cai.add(cale)
+	return frozenset(gazde), frozenset(perechi), frozenset(cai)
+
+
+def _dinSurseJson(vechi):
+	"""(gazdele, perechile, caile, sursele M3U fara cont in adresa) din surse.json; fara fisier, nimic; un fisier care nu se
+	poate citi pastreaza ce era."""
+	import json
+	try:
+		with open(SURSE_IPTV, "rb") as f:
+			date = json.loads(f.read().decode("utf-8"))
+	except FileNotFoundError:
+		return _GOL_SURSE
+	except (OSError, ValueError):
+		return vechi
+	surse = date.get("surse") if isinstance(date, dict) else None
+	gazde, perechi, cai, fara_cont = set(), set(), set(), []
+	for s in surse if isinstance(surse, list) else ():
+		if not isinstance(s, dict) or s.get("fel") not in _FELURI_CU_CONT:
+			continue
+		for camp in _CAMPURI_GAZDA:
+			gazde.add(_gazdaAdresei(s.get(camp)))
+		adresa = s.get("adresa")
+		cont_in_adresa = False
+		if isinstance(adresa, str) and "://" in adresa:
+			_gazda, scrise, din_cale, _cale, _adanca = _contDinAdresa(adresa.strip())
+			perechi.update(scrise)
+			perechi.update(din_cale)
+			cont_in_adresa = bool(scrise or din_cale)
+			if scrise:
+				cai.add(_caleBaza(adresa, fara_fisier=True))
+		u, parola = s.get("utilizator"), s.get("parola")
+		if isinstance(u, str) and isinstance(parola, str) and u and parola:
+			perechi.add((u, parola))
+		if s.get("fel") == "xtream":
+			for camp in ("server", "baza"):
+				cai.add(_caleBaza(s.get(camp)))
+		elif s.get("fel") == "m3u" and not cont_in_adresa and isinstance(s.get("id"), str) and _ID_SURSA.match(s["id"]):
+			fara_cont.append(s["id"])
+	gazde.discard("")
+	cai.discard("")
+	return frozenset(gazde), frozenset(perechi), frozenset(cai), tuple(sorted(fara_cont))
+
+
+def _dinBuchet(cale):
+	"""(gazdele, perechile, caile) din randurile unui buchet care au forma unui cont; restul fluxurilor nu se iau."""
+	with open(cale, "rb") as f:
+		date = f.read()
+	if b"%3a" not in date and b"%3A" not in date:
+		return _GOL_FLUXURI
+
+	def adrese():
+		for m in _FLUX_BUCHET.finditer(date.decode("utf-8", "replace")):
+			# referinta scrisa de enigma2 (numai ":" codat) sau adresa codata intreaga (http%3A%2F%2F..., ca la 5002)
+			rest = unquote(m.group(3)) if m.group(2) != "//" else _DOUA_PUNCTE_CODAT.sub(":", m.group(3))
+			yield m.group(1) + "://" + rest
+	return _strangeConturi(adrese(), 1)
+
+
+def _caleCanale(sursa):
+	return os.path.join(os.path.dirname(SURSE_IPTV), "canale-%s.json" % sursa)
+
+
+def _dinCanale(cale):
+	"""MSK0212B: (gazdele, perechile, caile) din canalele unei liste M3U fara cont in adresa (canale-<sursa>.json, randuri
+	[cheie, nume, grupa, adresa]); adresele se cauta in octeti, fara json.loads pe 30000 de canale; PRAG_CONT_IN_CALE id-uri
+	pe cont."""
+	with open(cale, "rb") as f:
+		date = f.read()
+	if b"://" not in date:
+		return _GOL_FLUXURI
+	return _strangeConturi((m.group(1) for m in _ADRESA_JSON.finditer(date.decode("utf-8", "replace"))), PRAG_CONT_IN_CALE)
+
+
+def _numeBuchete():
+	return tuple(sorted(n for n in os.listdir(DOSAR_BUCHETE) if n.endswith((".tv", ".radio")) and
+		not n.startswith(_BUCHETE_FARA_CONTURI)))
+
+
+def _stari(cai):
+	stari = []
+	for cale in cai:
+		try:
+			st = os.stat(cale)
+			stari.append((st.st_mtime_ns, st.st_size))
+		except OSError:
+			stari.append(None)
+	return stari
+
+
+def _semnaturaSurse(nume, canale=()):
+	return (SURSE_IPTV, DOSAR_BUCHETE, tuple(nume), tuple(canale), tuple(_stari((SURSE_IPTV, DOSAR_BUCHETE) +
+		tuple(os.path.join(DOSAR_BUCHETE, n) for n in nume) + tuple(canale))))
+
+
+def _dinFisiere(cai, vechi, citeste):
+	"""{cale: (cheie stat, gazde, perechi, cai)}: un fisier neschimbat nu se mai citeste; unul care nu se poate citi
+	pastreaza ce se stia din el."""
+	rez = {}
+	for cale in cai:
+		inainte = vechi.get(cale)
+		try:
+			st = os.stat(cale)
+			cheie = (st.st_mtime_ns, st.st_size)
+			if inainte is not None and inainte[0] == cheie:
+				rez[cale] = inainte
+				continue
+			rez[cale] = (cheie,) + citeste(cale)
+		except OSError:
+			if inainte is not None:
+				rez[cale] = inainte
+	return rez
+
+
+def _refaSurse(vechi):
+	try:
+		nume = _numeBuchete()
+	except OSError:
+		nume = vechi.nume if vechi is not None else ()
+	# starile se iau INAINTEA citirii (surse.json, buchetele, apoi fisierele de canale): o scriere facuta intre stat si
+	# citire schimba semnatura la verificarea urmatoare, deci nu ramane nevazuta
+	stari = _stari((SURSE_IPTV, DOSAR_BUCHETE) + tuple(os.path.join(DOSAR_BUCHETE, n) for n in nume))
+	din_surse = _dinSurseJson(vechi.din_surse if vechi is not None else _GOL_SURSE)
+	canale = tuple(_caleCanale(s) for s in din_surse[3])
+	semnatura = (SURSE_IPTV, DOSAR_BUCHETE, tuple(nume), canale, tuple(stari + _stari(canale)))
+	inainte = {}
+	if vechi is not None:
+		inainte = dict((os.path.join(DOSAR_BUCHETE, n), v) for n, v in vechi.buchete.items())
+	buchete = _dinFisiere(tuple(os.path.join(DOSAR_BUCHETE, n) for n in nume), inainte, _dinBuchet)
+	buchete = dict((os.path.basename(c), v) for c, v in buchete.items())
+	fisiere_canale = _dinFisiere(canale, vechi.canale if vechi is not None else {}, _dinCanale)
+	return _ListaSurse(semnatura, nume, buchete, din_surse, fisiere_canale)
+
+
+def _listaSurse(fortat=False):
+	"""Instantaneul de acum; semnatura se verifica dupa VERIFICARE_SURSE_S secunde (si cand ceasul pare dat inapoi). Cu
+	fortat (verificaSurseAcum), acum, chiar daca alt fir tocmai a verificat (poate inaintea unei scrieri)."""
+	global _lista_surse, _surse_verificat_la
+	acum = _ceasSurse()
+	lista, la = _lista_surse, _surse_verificat_la
+	if not fortat and lista is not None and la is not None and 0 <= acum - la < VERIFICARE_SURSE_S:
+		return lista
+	with _lacat_surse:
+		lista, la = _lista_surse, _surse_verificat_la
+		if not fortat and lista is not None and la is not None and 0 <= acum - la < VERIFICARE_SURSE_S:
+			return lista
+		try:
+			if lista is None or lista.semnatura is None or _semnaturaSurse(lista.nume, lista.semnatura[3]) != lista.semnatura:
+				nou = _refaSurse(lista)
+				if lista is None or (nou.gazde, nou.perechi, nou.cai) != (lista.gazde, lista.perechi, lista.cai):
+					nou.generatie = next(_generatii)
+				else:
+					nou.generatie = lista.generatie
+				lista = _lista_surse = nou
+		except Exception:
+			# masca nu se opreste niciodata din cauza listei: ramane ce se stia
+			lista = lista if lista is not None else _ListaSurse()
+		_surse_verificat_la = acum
+	return lista
+
+
+def generatieSurse():
+	"""MSK0212B: generatia listei surselor IPTV (pentru cheia cache-urilor pe rand: captura, jurnalul interfetei); creste
+	numai cand gazdele, perechile sau caile se schimba, nu la fiecare buchet salvat."""
+	return _listaSurse().generatie
+
+
+def verificaSurseAcum():
+	"""MSK0212B: semnatura surselor verificata acum, fara rarirea pe ceas (inceputul unei operatii a asistentei, un
+	text mare): ce pleaca spre echipa vede si sursa adaugata acum o clipa."""
+	return _listaSurse(fortat=True)
+
+
+@lru_cache(maxsize=64)
+def _expresiiGazde(gazde, cai):
+	"""(forma contului, forma jetonului HLS) pentru gazdele de fata (IPv6 intre paranteze) si caile din fata contului."""
+	alternative = "|".join(r"\[" + re.escape(g) + r"\]" if ":" in g else re.escape(g) for g in gazde)
+	cap = r"(?<![\w.-])(?:" + alternative + r")(?:(?::|%3a)\d{1,5})?/"
+	if cai:
+		cap += r"(?:(?:" + "|".join(re.escape(c) for c in cai) + r")/)?"
+	cont = re.compile(r"(?i)(?P<cap>" + cap + r"(?:hlsr?/" + _LISTA_SEGMENT + r"/)?(?:(?:" + "|".join(_CUVINTE_CONT) +
+		r")/)?" + _LISTA_SEGMENT + r"/)" + _LISTA_SEGMENT + r"(?P<id>/" + _LISTA_ID + r")" + _CAPAT_CONT)
+	jeton = re.compile(r"(?i)(?P<cap>" + cap + r")(?P<hls>hlsr?/)(?P<jeton>" + _LISTA_SEGMENT + r")(?=/(?P<rest>[^\s\"'<>]*))")
+	return cont, jeton
+
+
+def _ascundeJetonHls(m):
+	"""/hlsr/<jeton>/: mereu; /hls/<jeton>/: cand are forma unui jeton si nu e utilizatorul din /hls/<u>/<p>/<id>."""
+	jeton = m.group("jeton")
+	if m.group("hls").lower() == "hlsr/" or (len(jeton) >= 16 and _ARE_CIFRA.search(jeton) and _ARE_LITERA.search(jeton)
+			and not _DUPA_UTILIZATOR.match(m.group("rest"))):
+		return m.group("cap") + m.group("hls") + "***"
+	return m.group()
+
+
+def _perecheCunoscuta(u, parola, perechi):
+	if (u, parola) in perechi:
+		return True
+	if "%" in u or "%" in parola or "+" in u or "+" in parola:
+		return (unquote(u), unquote(parola)) in perechi or (unquote_plus(u), unquote_plus(parola)) in perechi
+	return False
+
+
+def _ascundePerechi(text, lista):
+	"""Parola fiecarui triplet /<u>/<p>/<id> cu (u, p) exact al unui cont, si jetonul /hlsr/ din fata lui."""
+	forme, perechi = lista.forme, lista.perechi
+	return _ascundeTriplete(text, (m for m in _CALE_CONT.finditer(text)
+		if m.group(1) in forme and _perecheCunoscuta(m.group(1), m.group(2), perechi)), 2)
+
+
+def _ascundeTriplete(text, potriviri, grupa):
+	"""Grupa parolei din fiecare potrivire devine ***, si jetonul /hlsr/<jeton>/ chiar din fata tripletului."""
+	parti, poz = [], 0
+	for m in potriviri:
+		if m.start(grupa) < poz:
+			continue
+		inceput = max(poz, m.start() - 512)
+		j = _HLSR_INAINTE.search(text[inceput:m.start() + 1])
+		if j is not None:
+			parti.append(text[poz:inceput + j.start(1)])
+			parti.append("***")
+			poz = inceput + j.end(1)
+		parti.append(text[poz:m.start(grupa)])
+		parti.append("***")
+		poz = m.end(grupa)
+	if not parti:
+		return text
+	parti.append(text[poz:])
+	return "".join(parti)
+
+
+def _parolaSurse(text):
+	"""MSK0212A si MSK0212B: parola (si jetonul HLS) din caile conturilor surselor IPTV (vezi sus). Ordinea: parolele cu /
+	sau spatiu intocmai (formele le-ar rupe), perechile exacte, apoi gazdele surselor."""
+	if "/" not in text:
+		return text
+	lista = _listaSurse()
+	for parola, expresie in lista.literale:
+		if parola in text:
+			text = _ascundeTriplete(text, expresie.finditer(text), 1)
+	if lista.perechi and any(u in text for u in lista.utilizatori):
+		text = _ascundePerechi(text, lista)
+	if lista.gazde:
+		mici = text.lower()
+		prezente = tuple(g for g in lista.gazde if g in mici)
+		if prezente:
+			text = _laGazde(text, mici, prezente, lista.cai)
+	if "/hls" in text or "/HLS" in text:
+		text = _HLS_XTREAM.sub(r"\1***\2***", text)
+		text = _HLSR_XTREAM.sub(r"\1***\2***\3", text)
+		text = _HLS_JETON_SEGMENT.sub(r"\1***\2", text)
 	return text
+
+
+def _laGazde(text, mici, prezente, cai):
+	"""Formele gazdelor incercate numai unde apare o gazda a unei surse (str.find pe textul cu litere mici), pe bucata de
+	adresa care incepe acolo: o expresie (?i) cu gazdele la inceput, plimbata pe 2 MB, costa de cateva ori mai mult. Cand
+	litere mici schimba lungimea textului (cateva litere Unicode), pozitiile nu se potrivesc: expresiile pe tot textul."""
+	cont, jeton = _expresiiGazde(prezente, cai)
+	if len(mici) != len(text):
+		if "/hls" in mici:
+			text = jeton.sub(_ascundeJetonHls, text)
+		return cont.sub(r"\g<cap>***\g<id>", text)
+	pozitii = set()
+	for g in prezente:
+		cauta = "[" + g + "]" if ":" in g else g
+		i = mici.find(cauta)
+		while i >= 0:
+			pozitii.add(i)
+			i = mici.find(cauta, i + 1)
+	parti, poz, cercetat = [], 0, 0
+	for i in sorted(pozitii):
+		# ca (?<![\w.-]) din expresie: o gazda care doar se termina la fel nu e a sursei. Gazdele dintr-o bucata deja
+		# cercetata le-au incercat expresiile pe bucata ei (aceleasi pozitii, acelasi context in fata).
+		if i < cercetat or (i and (text[i - 1].isalnum() or text[i - 1] in "_.-")):
+			continue
+		j = cercetat = _CAPAT_BUCATA.match(text, i).end()
+		bucata = nou = text[i:j]
+		if "/hls" in nou.lower():
+			nou = jeton.sub(_ascundeJetonHls, nou)
+		nou = cont.sub(r"\g<cap>***\g<id>", nou)
+		if nou != bucata:
+			parti.append(text[poz:i])
+			parti.append(nou)
+			poz = j
+	if not parti:
+		return text
+	parti.append(text[poz:])
+	return "".join(parti)
 
 
 def _parolaLimbi(text):
@@ -405,7 +1214,7 @@ def _parolaLimbi(text):
 	for rand in text.split("\n"):
 		m = _ATRIBUIRE.match(rand)
 		# o cale (mainmenu/password_setup.png, intr-o lista de fisiere) nu e eticheta unei parole
-		if m and "/" not in m.group(1) and _PAROLA_LIMBI.search("".join(c for c in unicodedata.normalize("NFKD", m.group(1))
+		if m and not _tipSetareBooleana(m.group(1).strip()) and "/" not in m.group(1) and _PAROLA_LIMBI.search("".join(c for c in unicodedata.normalize("NFKD", m.group(1))
 				if not unicodedata.combining(c))):
 			rand = m.group(1) + m.group(2) + "***"
 		randuri.append(rand)
@@ -419,6 +1228,9 @@ TEXT_ECRAN_MAX = 4 * 1024 * 1024
 _REFERINTA = re.compile(r"^\d+:\d+:[0-9A-Fa-f]+:")
 # numele interne din randurile meniurilor (entryID, greutatea): litere mici, cifre, _ . -, fara spatii
 _ID_INTERN = re.compile(r"^[a-z0-9_.-]+$")
+# o versiune sau o adresa scrisa cu puncte (0.7.6, 0.8.0a5, 1.2-r3, 192.168.1.20) seamana cu un nume intern, dar e valoarea
+# randului (Actualizare software in poloneza: "Zainstalowana wersja | 0.7.6"; AS51, asistenta 522833): ramane in raspuns
+_VALOARE_CU_PUNCTE = re.compile(r"^\d+(?:\.\d+)+(?:[a-z][a-z0-9.+~-]*|-r\d+)?$")
 # atributele cu numele unui rand facut dintr-un obiect
 _ATRIBUTE_TEXT = ("titlu", "nume", "text", "name", "title", "eticheta")
 
@@ -642,6 +1454,39 @@ def _elementParola(element):
 	return any(n in CAMPURI_PAROLA for n in _clase(element))
 
 
+# MSK0112A (01.12.2026): randurile listelor de setari, in textul ecranului si in captura pentru echipa (masca PRL1).
+# - Parola (ConfigPassword, ConfigPIN, marcajul hdsSecret sau text scris sub eticheta unei parole, campParola): *** ca
+#   pana acum. O parola poate avea orice forma ("1234", "183E"), deci aici nu exista forme "publice" pentru ea.
+# - Un rand Da/Nu (ConfigBoolean si urmasii) si un text cu forma unei liste de CAID (183E; 0963,1800&FF00) nu mai trec
+#   prin regulile dupa eticheta ale textului intreg ("Key = Yes", "Token = 183E", "Passwort verwenden = Ja" ieseau ***):
+#   o eticheta cu "cheie", "key", "token" sau "parola" nu face secreta o alegere sau o lista de sisteme. Valoarea lor
+#   trece totusi, singura, prin mascheazaSecrete (forma ei: adresa cu cont, rand de cititor).
+# - Forma valorii intareste masca: o cheie in hex (cel putin 16 cifre hexazecimale, cu cel mult un spatiu intre octeti:
+#   BISS, AES, PSK) devine *** sub orice eticheta, si in captura. Numai in valoarea unui rand de setari, nu in tot
+#   textul: o adresa MAC (cu doua puncte) si un identificator cu liniute nu au forma asta.
+_CHEIE_HEX = re.compile(r"[ \t]*(?:[0-9A-Fa-f]{2}[ \t]?){8,}")
+_CAID = r"[0-9A-Fa-f]{4}(?:&[0-9A-Fa-f]{4})?(?::[0-9A-Fa-f]{1,6})?"
+_LISTA_CAID = re.compile(r"[ \t]*" + _CAID + r"(?:[ \t]*,[ \t]*" + _CAID + r")*[ \t]*")
+_CLASE_DA_NU = ("ConfigBoolean", "ConfigYesNo", "ConfigOnOff", "ConfigEnableDisable")
+
+
+def valoareCheieHex(valoare):
+	"""Valoarea are forma unei chei in hex (BISS de 16 cifre, cheie lunga de 32 sau 64)."""
+	return isinstance(valoare, str) and bool(_CHEIE_HEX.fullmatch(valoare))
+
+
+def _randFaraEticheta(element, valoare):
+	"""Rand de setare care nu e parola (campParola a spus deja nu) si a carui valoare nu se judeca dupa eticheta: o
+	alegere Da/Nu sau o lista de CAID."""
+	if any(n in _CLASE_DA_NU for n in _clase(element)):
+		return True
+	return isinstance(valoare, str) and bool(_LISTA_CAID.fullmatch(valoare))
+
+
+class _RandHotarat(str):
+	"""Randul unei setari deja mascat, pe care textEcran nu-l mai trece prin regulile dupa eticheta."""
+
+
 def _intrariConfig(ecran):
 	"""Intrarile listelor de setari ale ecranului (ConfigList: tupluri (eticheta, element[, ajutor]))."""
 	gasite = []
@@ -707,7 +1552,7 @@ def _textRand(e, adancime=0):
 		if isinstance(x, str):
 			s = x.strip()
 			# dupa primul text, fara numele interne (hds_scanare, 15): nu spun nimic omului din echipa
-			if parti and _ID_INTERN.match(s):
+			if parti and _ID_INTERN.match(s) and not _VALOARE_CU_PUNCTE.match(s):
 				return
 			if s and not s.startswith("/") and not _REFERINTA.match(s) and len(s) <= 200 and s not in parti:
 				parti.append(s)
@@ -774,10 +1619,19 @@ def _randuriLista(nume, comp):
 		e = lista[i]
 		semn = ">" if i == ales else " "
 		if isinstance(e, (list, tuple)) and len(e) >= 2 and _esteElement(e[1]):
-			valoare = "***" if campParola(e[1], e[0]) else _valoare(e[1])
-			rand = "%s [%d] %s = %s" % (semn, i + 1, e[0], valoare)
+			parola = campParola(e[1], e[0])
+			valoare = "***" if parola else _valoare(e[1])
+			if valoareCheieHex(valoare):
+				valoare = "***"
+			if not parola and valoare != "***" and _randFaraEticheta(e[1], valoare):
+				rand = _RandHotarat("%s [%d] %s = %s" % (semn, i + 1, mascheazaSecrete(str(e[0])),
+					mascheazaSecrete(valoare)))
+			else:
+				rand = "%s [%d] %s = %s" % (semn, i + 1, e[0], valoare)
+			randuri.append(rand)
 			if i == ales and len(e) > 2 and isinstance(e[2], str) and e[2].strip():
-				rand += "\n      ajutor: " + e[2].strip()
+				randuri.append("      ajutor: " + e[2].strip())
+			continue
 		else:
 			rand = "%s [%d] %s" % (semn, i + 1, _textRand(e))
 		randuri.append(rand)
@@ -883,6 +1737,8 @@ def textEcran(ecrane, mod_ascii=False, ssh_deschis=False):
 		parti.append("Warning: keys go to the message above the application; OK or EXIT closes this message first.")
 	parti.extend(_randuriDedesubt(ecrane))
 	texte, taste, liste = [], [], []
+	# randurile hotarate (_RandHotarat) stau in text ca semne de loc pana dupa mascarea textului intreg
+	hotarate = {}
 	try:
 		componente = list(sus.items())
 	except Exception:
@@ -894,7 +1750,12 @@ def textEcran(ecrane, mod_ascii=False, ssh_deschis=False):
 		if r is None:
 			r = _randuriServicii(nume, comp)
 		if r is not None:
-			liste.extend(r)
+			for rand in r:
+				if isinstance(rand, _RandHotarat):
+					semn = _SEMN_RAND % len(hotarate)
+					hotarate[semn] = str(rand)
+					rand = semn
+				liste.append(rand)
 			continue
 		t = _text(comp)
 		if t is None or not t.strip():
@@ -917,7 +1778,15 @@ def textEcran(ecrane, mod_ascii=False, ssh_deschis=False):
 	text = "\n".join(parti)
 	if len(text) > TEXT_ECRAN_MAX:
 		text = text[:TEXT_ECRAN_MAX] + "\n... (taiat)"
-	return mascheazaSecrete(text)
+	text = mascheazaSecrete(text)
+	for semn, rand in hotarate.items():
+		text = text.replace(semn, rand, 1)
+	# un semn taiat la plafon sau acoperit de o valoare citata deschisa mai sus nu ramane in text
+	return _SEMN_RAMAS.sub("", text) if hotarate else text
+
+
+_SEMN_RAND = "\x00HDSRAND%d\x00"
+_SEMN_RAMAS = re.compile(r"\x00HDSRAND\d*\x00?")
 
 
 TEXT_DEDESUBT_MAX = 65536
@@ -984,7 +1853,8 @@ def _desenata(ecran, comp):
 
 def _randSecret(rand):
 	if isinstance(rand, (tuple, list)) and len(rand) >= 2 and _esteElement(rand[1]):
-		return campParola(rand[1], rand[0]) or _textCuSecret(str(rand[1].getText()))
+		text = str(rand[1].getText())
+		return campParola(rand[1], rand[0]) or _textCuSecret(text) or valoareCheieHex(text)
 	if _textCuSecret(_textRand(rand)):
 		return True
 	# Listele multi-content pot avea adrese lungi pe care rezumatul textului le omite.

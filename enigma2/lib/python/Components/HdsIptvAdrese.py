@@ -744,6 +744,12 @@ class _Cerere(BaseHTTPRequestHandler):
 		"""Cererea unui canal: legatura noua, cea veche a sursei se inchide, apoi flux viu prin tampon sau direct (film, lista HLS)."""
 		global _masura, _deschise_omului
 		s = I.sursa(sid, _sursele())
+		if s is None and I.cheieBuna(cheie) and not proba and self.command != "HEAD":
+			_masura = _Masura(sid, cheie)
+			_masura.motiv = "adresa"
+			_masura.eroare_sursa = True
+			from Components import HdsIptvLucru as L
+			L.eroareRedare(sid, I.T_SURSA_LIPSA, al_sursei=False)
 		if s is None or not I.cheieBuna(cheie):
 			self._raspunde(404)
 			return

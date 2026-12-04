@@ -42,6 +42,80 @@ _surse_prezente = False
 _erori_redare = []
 _pornit = None          # time.monotonic() la porneste(): ghidul se cere o data dupa fiecare pornire a interfetei
 _ghid_cerut = set()     # sursele al caror ghid s-a cerut de la pornire (direct sau dupa lista)
+_motive = {}            # sursa_id -> motivul ultimei incercari cazute (motivCod), pentru ecranul si pagina web
+
+
+def N_(text):
+	return text
+
+
+# VOD0112A (asistenta AS346, 01.12.2026, SF8008 0.8.0): trei surse noi au cazut si jurnalul spunea numai "EroareIptv", iar
+# utilizatorul vedea doar "Serverul nu raspunde". Acum jurnalul are codul si felul caderii, fara adresa si fara datele de acces,
+# iar ecranul si pagina web adauga motivul cand il stim (raspunsul HTTP, numele negasit, tacerea serverului).
+T_MOTIV_ADRESA = N_("Motivul: serverul a răspuns cu codul %d, adresa nu mai există. Cere adresa nouă de la furnizor.")
+T_MOTIV_COD = N_("Motivul: serverul a răspuns cu codul %d.")
+T_MOTIV_DNS = N_("Motivul: numele serverului nu se găsește (DNS). Verifică adresa scrisă.")
+T_MOTIV_TIMEOUT = N_("Motivul: serverul nu a răspuns la timp.")
+T_MOTIV_REFUZAT = N_("Motivul: serverul a refuzat legătura. Verifică portul din adresă.")
+T_MOTIV_INCHIS = N_("Motivul: serverul a închis legătura înainte să răspundă.")
+
+
+def motivCod(e):
+	"""Motivul unei EroareIptv, fara adresa si fara datele de acces: ("http", cod), ("dns",), ("timeout",), ("refuzat",), ("inchis",),
+	("ssl",), ("format",), ("retea", felul exceptiei) sau ()."""
+	cod = getattr(e, "cod", 0) or 0
+	if cod:
+		return ("http", int(cod))
+	if getattr(e, "dns", False):
+		return ("dns",)
+	retea = getattr(e, "retea", "") or ""
+	if retea in ("timeout", "refuzat", "inchis", "ssl"):
+		return (retea,)
+	if getattr(e, "mesaj", "") in (C.E_NU_E_LISTA, C.E_NU_E_CONT, C.E_NU_E_PORTAL, C.E_FARA_CANALE):
+		return ("format",)
+	return ("retea", retea) if retea else ()
+
+
+def _ascii(text):
+	import unicodedata
+	return unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode("ascii")
+
+
+def textJurnal(e):
+	"""Randul din jurnal al unei surse cazute: felul, motivul si mesajul (fara diacritice), fara adresa."""
+	m = motivCod(e)
+	if not m:
+		motiv = "fara alt motiv"
+	elif m[0] == "http":
+		motiv = "cod HTTP %d" % m[1]
+	elif m[0] == "retea":
+		motiv = "retea %s" % m[1]
+	else:
+		motiv = m[0]
+	return "%s, %s, mesaj: %s" % (type(e).__name__, motiv, _ascii(getattr(e, "mesaj", "")))
+
+
+def textMotiv(sursa_id, traduce=lambda x: x):
+	"""Motivul ultimei caderi a sursei, tradus, pentru omul care a adaugat-o sau a schimbat-o; "" cand nu stim mai mult decat mesajul."""
+	m = _motive.get(sursa_id) or ()
+	if not m:
+		return ""
+	if m[0] == "http":
+		return traduce(T_MOTIV_ADRESA if m[1] in (404, 410) else T_MOTIV_COD) % m[1]
+	text = _TEXTE_MOTIV.get(m[0])
+	# ssl, format, retea: mesajul de deasupra spune deja tot ce stim
+	return traduce(text) if text else ""
+
+
+_TEXTE_MOTIV = {"dns": T_MOTIV_DNS, "timeout": T_MOTIV_TIMEOUT, "refuzat": T_MOTIV_REFUZAT, "inchis": T_MOTIV_INCHIS}
+
+
+def textPentruOm(sursa_id, mesaj, traduce=lambda x: x):
+	"""Mesajul unei incercari cazute (tradus), cu motivul pe randul urmator cand il stim."""
+	if not mesaj:
+		return ""
+	motiv = textMotiv(sursa_id, traduce)
+	return traduce(mesaj) + ("\n" + motiv if motiv else "")
 
 
 def eroareRedare(sid, mesaj, al_sursei=True):
@@ -51,6 +125,68 @@ def eroareRedare(sid, mesaj, al_sursei=True):
 	with _lacat:
 		if mesaj not in _erori_redare:
 			_erori_redare.append(mesaj)
+	trezeste()
+
+
+# ------------------------------------------------------------------ trezirea firului enigma2 (PRF0212C)
+# Pana la 0.8.0 ceasul _laTic (400 ms) mergea cat timp exista surse IPTV, si fara nimic de facut: 2,5 treziri pe secunda
+# ale firului principal pe .129, cu televizorul pornit. Acum ceasul merge numai cat e ceva de facut (o lucrare, rezultatele
+# ei, o reincarcare amanata, ghidul de anuntat sau de importat); ce vine din alte fire (o eroare de redare, ghidul gata)
+# trezeste firul enigma2 printr-un pipe urmarit de eSocketNotifier (reactor.callFromThread nu trezeste prompt bucla
+# imaginii, vezi capul fisierului), iar trezirea porneste ceasul. Fara pipe (probele, o eroare la facerea lui) ceasul
+# merge ca inainte, cat exista surse.
+_trezire = None   # (citire, scriere, notificator), facut pe firul enigma2
+
+
+def trezeste():
+	"""De pe orice fir: _laTic ruleaza curand pe firul enigma2, iar ceasul lui porneste."""
+	t = _trezire
+	if t is None:
+		return
+	try:
+		os.write(t[1], b"x")
+	except OSError:
+		pass
+
+
+def _pregatesteTrezirea():
+	"""Pe firul enigma2, o singura data."""
+	global _trezire
+	if _trezire is not None or threading.current_thread() is not threading.main_thread():
+		return
+	try:
+		from enigma import eSocketNotifier
+	except ImportError:
+		return
+	try:
+		citire, scriere = os.pipe()
+		os.set_blocking(citire, False)
+		os.set_blocking(scriere, False)
+		notificator = eSocketNotifier(citire, 1)
+		notificator.callback.append(_peTrezire)
+	except Exception as e:
+		_jurnal("fara pipe de trezire (%s): ceasul merge cat exista surse" % type(e).__name__)
+		return
+	_trezire = (citire, scriere, notificator)
+
+
+def _peTrezire(evenimente=None):
+	try:
+		while os.read(_trezire[0], 256):
+			pass
+	except OSError:
+		pass
+	_pornesteCeasul()
+	_laTic()
+
+
+def _ghidPePrincipal():
+	"""Ghidul are ceva de facut pe firul enigma2 (anuntul dupa un import, loturi in asteptare)."""
+	try:
+		from Components import HdsIptvEpg
+		return HdsIptvEpg.areDeLucratPePrincipal()
+	except (ImportError, AttributeError):
+		return False
 
 
 def _jurnal(text):
@@ -69,17 +205,35 @@ def lucreaza(sursa_id):
 		# Numai o cerere explicita pentru aceasta sursa activeaza actualizarea zilnica.
 		I.actualizeazaSursa(sursa_id, neconectata=False)
 		s["neconectata"] = False
+	def live_gata(canale):
+		global _de_incarcat
+		with I._LACAT:
+			I.scrieCanale(sursa_id, I.pastreazaDinBuchete(sursa_id, canale))
+			I.actualizeazaSursa(sursa_id, nou=False, canale=len(canale), eroare="")
+			s["nou"] = False
+			schimbat = I.scrieBuchete()
+		with _lacat:
+			_de_incarcat = _de_incarcat or schimbat
+		_jurnal("sursa %s: %d canale TV salvate, catalogul continua" % (sursa_id, len(canale)))
 	try:
-		canale, info = C.aduce(s)
+		try:
+			from Components.config import config
+			live_intai = bool(config.usage.hds_iptv_live_intai.value)
+		except Exception:
+			live_intai = False
+		canale, info = C.aduce(s, canale_gata=live_gata) if live_intai and s.get("fel") == "m3u" else C.aduce(s)
 	except C.EroareIptv as e:
-		_jurnal("sursa %s: %s" % (sursa_id, type(e).__name__))
+		_jurnal("sursa %s: %s" % (sursa_id, textJurnal(e)))
+		_motive[sursa_id] = motivCod(e)
 		with I._LACAT:
 			return (None, False) if _portalSchimbat(s) else _aEsuat(s, e.pentruOm(), e.expira)
 	except Exception as e:
 		# felul, nu textul: textul poate cuprinde adresa
 		_jurnal("sursa %s: %s" % (sursa_id, type(e).__name__))
+		_motive.pop(sursa_id, None)
 		with I._LACAT:
 			return (None, False) if _portalSchimbat(s) else _aEsuat(s, C.E_NU_RASPUNDE)
+	_motive.pop(sursa_id, None)
 	with I._LACAT:
 		if _portalSchimbat(s):
 			return None, False
@@ -143,6 +297,7 @@ def _bucla():
 				_ultimele[_in_lucru] = mesaj
 				if schimbat:
 					_de_incarcat = True
+			trezeste()
 		if not mesaj and _in_lucru != _REFACERE:
 			s = I.sursa(_in_lucru)
 			if s:
@@ -201,12 +356,44 @@ def adaugaSiCere(s):
 					_rezultate[:] = [r for r in _rezultate if r[0] != rez["id"]]
 					_ultimele.pop(rez["id"], None)
 	if rez is not None:
-		pornesteCeasulZilnic()
-		if portal_schimbat:
-			cere(rez["id"], din_nou=True)
+		if threading.current_thread() is threading.main_thread():
+			_dupaAdaugare(rez["id"], portal_schimbat)
 		else:
-			cere(rez["id"])
+			from twisted.internet import reactor
+			reactor.callFromThread(_dupaAdaugare, rez["id"], portal_schimbat)
 	return rez
+
+
+def _dupaAdaugare(sursa_id, portal_schimbat):
+	"""Ceasurile si pornirea lucrului raman pe firul interfetei."""
+	pornesteCeasulZilnic()
+	if portal_schimbat:
+		cere(sursa_id, din_nou=True)
+	else:
+		cere(sursa_id)
+
+
+def verificaPlayerePortaluri():
+	"""VOD0112A: canalele portalurilor Stalker au in buchete playerul de acum (HdsIptvSurse.playerBuchet: 5002 cat ServiceApp e
+	incarcat si optiunea e Da). Dupa o pornire a interfetei in care ServiceApp a venit sau a plecat, buchetele se scriu din nou
+	(numai ce s-a schimbat). Numai citiri: surse.json si capetele buchetelor portalului. -> True daca s-au cerut buchetele din nou."""
+	for s in I.citesteSurse():
+		if s.get("fel") != "stalker":
+			continue
+		acum = I.playerInBuchete(s)
+		if acum is not None and acum != I.playerBuchet(s):
+			_jurnal("portalul %s: buchetele din nou cu playerul %s" % (s["id"], I.playerBuchet(s)))
+			cere(_REFACERE, din_nou=True)
+			return True
+	return False
+
+
+def playerePortaluriSchimbate(*_argumente):
+	"""Optiunea "Portalurile Stalker prin playerul 5002" s-a schimbat (UsageConfig, notificare): buchetele portalurilor din nou."""
+	try:
+		verificaPlayerePortaluri()
+	except Exception as e:
+		_jurnal("playerul portalurilor: %s" % type(e).__name__)
 
 
 def cereToate():
@@ -295,9 +482,13 @@ def _laTic():
 				f(sursa_id, mesaj, schimbat)
 			except Exception as e:
 				_jurnal("ascultator: %s" % type(e).__name__)
-	if gata and not rezultate and _ceas is not None and not I.areSurse():
-		_surse_prezente = False
-		_ceas.stop()
+	if gata and not rezultate and _ceas is not None and not _ghidPePrincipal():
+		if not I.areSurse():
+			_surse_prezente = False
+			_ceas.stop()
+		elif _trezire is not None:
+			# nimic de facut: ceasul porneste din nou la cere(), la trezire (eroare de redare, ghid gata) sau la paza listei
+			_ceas.stop()
 
 
 def _pornesteCeasul():
@@ -309,6 +500,7 @@ def _pornesteCeasul():
 	if _ceas is None:
 		_ceas = eTimer()
 		_ceas.callback.append(_laTic)
+	_pregatesteTrezirea()
 	_ceas.start(400, False)
 	if _ceas_zilnic is None and I.areSurse():
 		pornesteCeasulZilnic()
@@ -357,7 +549,8 @@ def _zilnic():
 				continue
 			try:
 				from Components import HdsIptvEpg
-				HdsIptvEpg.cere(s, None)
+				# PRF0112C: dupa o repornire a interfetei ghidul vine intai din copia lui (HdsIptvEpg._reiaCopia)
+				HdsIptvEpg.cere(dict(s, _din_copie=True), None)
 			except Exception as e:
 				_jurnal("ghid: %s" % type(e).__name__)
 	# timpii de pornire tinuti in memorie: pe disc cel mult o data la HdsIptvSurse.SCRIERE_PORNIRI_S
@@ -477,6 +670,8 @@ def porneste():
 	_pornesteCeasul()
 	pornesteCeasulZilnic()
 	_surse_prezente = True
+	# dupa pluginuri (mytest.py le citeste inainte): ServiceApp incarcat sau nu, playerul portalurilor Stalker din buchete
+	playerePortaluriSchimbate()
 
 
 def _verificaSurse():

@@ -94,6 +94,8 @@ TEXTE = {
 			"software este %(sistem)s.",
 		"nucleu_strain": "Nucleul pornit (%(pornit)s) nu este al acestui software (%(imagine)s), deci driverele nu se "
 			"încarcă.",
+		"stick_lent": "Interfața așteaptă o citire de pe stickul USB %(disc)s: stickul e lent sau are erori. Pornește altă "
+			"imagine sau mută imaginea pe alt stick.",
 	},
 	"en": {
 		"titlu_E1": "Software for another receiver",
@@ -140,6 +142,8 @@ TEXTE = {
 			"of this software is %(sistem)s.",
 		"nucleu_strain": "The running kernel (%(pornit)s) is not the one of this software (%(imagine)s), so the drivers "
 			"do not load.",
+		"stick_lent": "The interface is waiting for a read from the USB stick %(disc)s: the stick is slow or has errors. "
+			"Start another image or move the image to another stick.",
 	},
 }
 
@@ -158,6 +162,8 @@ RANDURI_TEHNICE = (
 	("kernel", "kernel", None),
 	("eticheta", "eticheta", None),
 	("emmc", "emmc KiB", None),
+	("radacina", "radacina", None),
+	("e2_stare", "enigma2", None),
 )
 
 CULORI = {
@@ -285,6 +291,25 @@ def frazePornire(date, t):
 	return [x for x in rez if x]
 
 
+# E305 cu enigma2 oprit intr-o citire de pe disc (starea D si o functie de I/O a nucleului in wchan) si cu sistemul pe un
+# disc USB (/dev/sd*): stickul de pe care porneste imaginea e lent sau are erori (rapoartele E305 de pe Vu+ Zero 4K pornit
+# de pe sda1, 24.11). Fara wchan citit sau cu sistemul in memoria interna nu se spune nimic in plus: raman randurile tehnice.
+_ASTEPTARE_DISC = re.compile(r"^D +\S*(lock_page|wait_on_page|folio_wait|io_schedule|bit_wait_io|wait_on_buffer|blk|jbd2|"
+	r"ext4|fat_|squashfs|filemap|sync_page|mpage|usb)", re.I)
+
+
+def frazeCauza(date, t):
+	"""Ce poate face utilizatorul cand cauza se vede din date (E305 pe un stick USB lent), in limba ecranului; [] altfel"""
+	coduri = (date.get("coduri") or date.get("cod") or "").split()
+	disc = (date.get("radacina") or "").split(" ")[0]
+	if "E305" not in coduri or not re.match(r"^sd[a-z]+[0-9]*$", disc) or not _ASTEPTARE_DISC.match(date.get("e2_stare") or ""):
+		return []
+	try:
+		return [t.get("stick_lent", "") % {"disc": disc}]
+	except (KeyError, TypeError, ValueError):
+		return [TEXTE["en"]["stick_lent"] % {"disc": disc}]
+
+
 def grupa(cod):
 	if cod.startswith("E1"):
 		return "titlu_E1"
@@ -363,12 +388,12 @@ def textComplet(date, t, t_en, jurnal):
 	for c in coduri:
 		r.append("%s: %s" % (c, frazaCod(c, t)))
 	pornire, pornire_en = frazePornire(date, t), frazePornire(date, t_en)
-	r += pornire
+	r += pornire + frazeCauza(date, t)
 	# cu pornirea amestecata nu se cere poza: raportul are datele
 	r += ["", t.get("rugaminte", "")] if not pornire else []
 	if t is not t_en:
 		r += ["", t_en.get(grupa(cod), "")] + ["%s: %s" % (c, frazaCod(c, t_en)) for c in coduri] + pornire_en + \
-			([t_en.get("rugaminte", "")] if not pornire else [])
+			frazeCauza(date, t_en) + ([t_en.get("rugaminte", "")] if not pornire else [])
 	r += ["", FORUM, EMAIL, ""]
 	for k in sorted(date):
 		r.append("%s=%s" % (k, date[k]))
@@ -393,7 +418,7 @@ def scriePagina(dosar, date, t, t_en, jurnal):
 	for c in coduri:
 		h.append("<p><b>%s</b>: %s</p>" % (_esc(c), _esc(frazaCod(c, t))))
 	pornire = frazePornire(date, t)
-	for fraza in pornire:
+	for fraza in pornire + frazeCauza(date, t):
 		h.append('<p class="pornire">%s</p>' % _esc(fraza))
 	if not pornire:
 		h.append("<p>%s</p>" % _esc(t.get("rugaminte", "")))
@@ -851,6 +876,10 @@ def randuriEcran(date, t, litere, coloane, cu_qr=False):
 	# pe televizor numai prima propozitie a pornirii amestecate, in locul rugamintii de poza (aceleasi randuri si la 720p, cu
 	# adresa paginii vazuta); nucleul pornit fata de cel al imaginii sta in randurile tehnice, pagina le are pe toate
 	pornire = frazePornire(date, t)[:1]
+	# E305 pe un stick USB lent: ce poate face utilizatorul, tot in locul rugamintii de poza (codul QR ramane), ca adresa
+	# paginii sa se vada si la 720p
+	if not pornire:
+		pornire = frazeCauza(date, t)[:1]
 	for fraza in pornire:
 		for rand in potrivesteText(fraza, coloane):
 			r.append((rand, 1, CULORI["titlu"]))

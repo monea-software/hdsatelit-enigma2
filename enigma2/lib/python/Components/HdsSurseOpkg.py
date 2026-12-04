@@ -15,7 +15,7 @@ What this module does:
   parallel, with wget itself (--spider --tries=1, short timeouts, so the same IPv4 preference and DNS path as opkg);
 - a source that gives no answer at all (wget exit 4, or still running at the deadline) is skipped for this run only:
   opkg gets `-f /tmp/hds-opkg-update.conf`, one file with the content of every /etc/opkg/*.conf in the order opkg
-  reads them, with the src line of that source commented out. The files of the user are never changed.
+  reads them, with the src line of that source commented out. A timeout does not change the files of the user.
   Proven on the receiver: `opkg -f FILE` (or --conf) loads only the given files, not /etc/opkg/*.conf, and an
   update that skips a source keeps the list already downloaded from it (/var/lib/opkg/lists/<name>);
 - any HTTP answer (404, 405, 5xx), a TLS or certificate error counts as alive: opkg fails fast there, it does not hang;
@@ -242,10 +242,79 @@ class Pregatire(object):
 		self.note = note or []
 
 
+def adresa_actuala(adresa):
+	"""Adresa publica mutata de editor; variantele personalizate raman identice."""
+	if adresa in ("http://j00zek.one.pl/opkg-j00zka-P3", "http://j00zek.one.pl/opkg-j00zka-P3/",
+			"https://j00zek.one.pl/opkg-j00zka-P3", "https://j00zek.one.pl/opkg-j00zka-P3/"):
+		return "https://j00zek.github.io/eeRepo"
+	return adresa
+
+
+def actualizeaza_surse_mutate(radacina='/'):
+	"""Pastreaza o copie locala si muta numai adresa publica exacta anuntata de editor."""
+	import stat
+	import tempfile
+	rez = []
+	for cale in fisiere_conf(radacina):
+		temporar = None
+		try:
+			if os.path.islink(cale):
+				continue
+			with open(cale, 'rb') as f:
+				stare = os.fstat(f.fileno())
+				date = f.read(65537)
+			if len(date) > 65536 or not stat.S_ISREG(stare.st_mode):
+				continue
+			randuri = []
+			for rand in date.splitlines(keepends=True):
+				p = rand.split()
+				if len(p) >= 3 and p[0] in (b'src', b'src/gz'):
+					adresa = p[2].decode('ascii', 'replace')
+					if adresa_actuala(adresa) != adresa:
+						rand = rand.replace(p[2], adresa_actuala(adresa).encode('ascii'), 1)
+				randuri.append(rand)
+			nou = b''.join(randuri)
+			if nou == date:
+				continue
+			mod = stat.S_IMODE(stare.st_mode)
+			try:
+				fd = os.open(cale + '.inainte-hds-mutare', os.O_WRONLY | os.O_CREAT | os.O_EXCL, mod)
+			except FileExistsError:
+				pass
+			else:
+				with os.fdopen(fd, 'wb') as f:
+					f.write(date)
+					f.flush()
+					os.fsync(f.fileno())
+			fd, temporar = tempfile.mkstemp(prefix='.hds-feed-', dir=os.path.dirname(cale))
+			with os.fdopen(fd, 'wb') as f:
+				f.write(nou)
+				f.flush()
+				os.fsync(f.fileno())
+			os.chmod(temporar, mod)
+			with open(cale, 'rb') as f:
+				if os.path.islink(cale) or f.read(65537) != date:
+					continue
+			os.replace(temporar, cale)
+			rez.append(os.path.basename(cale))
+		except OSError as e:
+			_jurnal('source address migration: %s' % type(e).__name__)
+		finally:
+			if temporar is not None and os.path.exists(temporar):
+				try:
+					os.unlink(temporar)
+				except OSError:
+					pass
+	return rez
+
+
 def pregateste_update(radacina='/'):
 	"""Probes the foreign sources (blocking, at most TERMEN_TOTAL_S) and returns a Pregatire. Call it off the UI
 	thread (IpkgComponent does) or from a worker."""
+	actualizeaza_surse_mutate(radacina)
 	lista = surse(radacina)
+	mutate = [(n, a) for n, a, _g, _f in lista if adresa_actuala(a) != a]
+	lista = [(n, adresa_actuala(a), g, f) for n, a, g, f in lista]
 	straine = [(n, a, g, f) for n, a, g, f in lista if _probata(a) and not a_noastra(a)]
 	if not straine or not are_retea(radacina):
 		return Pregatire()
@@ -256,12 +325,14 @@ def pregateste_update(radacina='/'):
 		_jurnal('our source %s gives no answer either: nothing skipped (network problem)' % gazda(referinta[0]))
 		return Pregatire()
 	moarte = [(n, a, f) for n, a, g, f in straine if not vii.get(adresa_probei(a, g), True)]
-	if not moarte:
+	if not moarte and not mutate:
 		return Pregatire()
 	cale = scrie_conf_temporar(radacina, set(n for n, _a, _f in moarte))
 	if cale is None:
 		return Pregatire()
 	note = []
+	for n, _a in mutate:
+		_jurnal('source %s: using the current public repository address' % n)
 	for n, a, f in moarte:
 		_jurnal('source %s (%s, %s) gives no answer in %d s: skipped for this opkg update' % (
 			n, a, os.path.basename(f), TERMEN_TOTAL_S))
@@ -281,6 +352,9 @@ def scrie_conf_temporar(radacina, sarite):
 			p = rand.split()
 			if len(p) >= 3 and p[0] in ('src', 'src/gz') and p[1] in sarite:
 				rand = '# hds: no answer, skipped for this update: ' + rand
+			elif len(p) >= 3 and p[0] in ('src', 'src/gz') and adresa_actuala(p[2]) != p[2]:
+				p[2] = adresa_actuala(p[2])
+				rand = ' '.join(p)
 			randuri.append(rand)
 		parti.append('\n'.join(randuri))
 	tinta = _cale(radacina, CONF_TEMPORAR)

@@ -202,6 +202,7 @@ class ServiceInfo(Screen):
 			directii[s + "Up"] = self._nimic
 		self["directii"] = ActionMap(["DirectionActions"], directii, -1)
 
+		self.serviceref = serviceref
 		if serviceref:
 			self.type = TYPE_TRANSPONDER_INFO
 			self["red"] = Label()
@@ -265,7 +266,8 @@ class ServiceInfo(Screen):
 		self.fillList(Labels)
 
 	def getTransponderLabels(self, frontendDataOrg):
-		ref = self.session.nav.getCurrentlyPlayingServiceReference()
+		# LAN0112A: deschis din lista de canale (MENU > informatiile canalului), referinta e a canalului ales, nu a celui redat
+		ref = getattr(self, "serviceref", None) or self.session.nav.getCurrentlyPlayingServiceReference()
 		refstr = ref.toString() if ref else ""
 		return H.randuriTransponder(frontendDataOrg, refstr, getReceiverConnectionInfo(), ConvertToHumanReadable)
 

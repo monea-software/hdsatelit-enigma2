@@ -49,11 +49,13 @@ import os
 import time
 
 FISIER = "/tmp/hds-scanare-ultima.json"
+SERVICII_MEMORATE = 12000
 
 SISTEM_SATELIT, SISTEM_CABLU, SISTEM_TERESTRU = 0, 1, 2      # iDVBFrontend.feSatellite / feCable / feTerrestrial
 POLARIZARI = {0: "H", 1: "V", 2: "L", 3: "R"}                 # eDVBFrontendParametersSatellite.Polarisation_*
 SCAN_ONLY_FREE = 64                                            # eComponentScan.scanOnlyFree
-SISTEME = {SISTEM_SATELIT: "satelit", SISTEM_CABLU: "cablu", SISTEM_TERESTRU: "terestru"}
+SISTEM_ATSC = 3                                              # iDVBFrontend.feATSC (ATS0312A, tunerele ATSC pe USB)
+SISTEME = {SISTEM_SATELIT: "satelit", SISTEM_CABLU: "cablu", SISTEM_TERESTRU: "terestru", SISTEM_ATSC: "atsc"}
 # modulatia cablului in nucleu (eDVBFrontendParametersCable.Modulation_*); in descriptorul NIT 0 = nedefinit
 MOD_CABLU = {0: "auto", 1: "QAM16", 2: "QAM32", 3: "QAM64", 4: "QAM128", 5: "QAM256"}
 MOD_SATELIT = {0: "auto", 1: "QPSK", 2: "8PSK", 3: "16QAM"}  # modulation_type din descriptorul 0x43
@@ -102,7 +104,8 @@ def transponder(t):
 			rez['sistem_sat'] = _int(t[14], -1)
 	elif sistem == SISTEM_CABLU:
 		rez["sr"] = _int(sr) // 1000
-	elif sistem == SISTEM_TERESTRU:
+	elif sistem in (SISTEM_TERESTRU, SISTEM_ATSC):
+		# terestrul si ATSC vin in Hz
 		rez["f_khz"] = frecventa // 1000
 	if len(t) >= 14:
 		nit_tsid, nit_onid, nid, mod = (_int(x, -1) for x in t[10:14])
@@ -244,6 +247,8 @@ def _pozitii(lista_scanare, rulate):
 				p = "cablu"
 			elif fel.endswith("Terrestrial"):
 				p = "terestru"
+			elif fel.endswith("ATSC"):
+				p = "atsc"
 			else:
 				continue
 			if p is not None and p not in pozitii:
@@ -298,11 +303,13 @@ class Scanare(object):
 		self.stare = "in_curs"
 		self.treceri = {}            # numarul trecerii -> (transpondere, servicii, eroare, retele)
 		self.rulate = 1
+		self._serviciiPregatite = {}
 
 	def trecere(self, numar, transpondere, servicii, eroare=None, retele=None):
 		"""Ce a citit trecerea `numar` (randurile nucleului). O trecere reluata (fereastra ascunsa si aratata din nou)
 		isi inlocuieste randurile, nu le dubleaza. `retele`: getNetworks, None la un nucleu fara el."""
 		self.treceri[numar] = (list(transpondere or []), list(servicii or []), eroare, list(retele or []))
+		self._serviciiPregatite.pop(numar, None)
 		self.rulate = max(self.rulate, numar + 1)
 
 	def corp(self):
@@ -321,12 +328,22 @@ class Scanare(object):
 					transpondere.append(transponder(t))
 				except Exception as e:
 					_jurnal("transponder sarit: %r" % (e,))
-			for s in svs:
-				try:
-					din_sdt, rand = serviciu(s)
-				except Exception as e:
-					_jurnal("serviciu sarit: %r" % (e,))
-					continue
+			memorate = self._serviciiPregatite.get(numar)
+			if memorate is None or memorate[0] is not svs:
+				pregatite = []
+				for s in svs:
+					try:
+						pregatite.append(serviciu(s))
+					except Exception as e:
+						_jurnal("serviciu sarit: %r" % (e,))
+				# Limita este pe intreaga scanare, nu pe fiecare pozitie.
+				if len(pregatite) + sum(len(v[1]) for v in self._serviciiPregatite.values()) <= SERVICII_MEMORATE:
+					self._serviciiPregatite[numar] = (svs, pregatite)
+			else:
+				pregatite = memorate[1]
+			for din_sdt, date in pregatite:
+				rand = dict(date)
+				rand["caid"] = list(date["caid"])
 				if din_sdt and rand["cheie"] not in vazute:
 					vazute.add(rand["cheie"])
 					servicii.append(rand)

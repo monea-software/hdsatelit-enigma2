@@ -42,7 +42,7 @@ def state():
 	keys = [p[0] for p in media.MEDIA]
 	patterns = []
 	for key, title, help in _model().PATTERNS+media.MEDIA:
-		native = key in keys or bool(media.mediaPath(key))
+		native = key in keys or media.mediaAvailable(key)
 		if native:help = media.NATIVE_HELP.get(key, help)
 		patterns.append([key, _c()._t(title), _c()._t(help), native])
 	return {"result": True, "patterns": patterns,

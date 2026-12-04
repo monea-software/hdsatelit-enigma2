@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "pl": {
+  "titlu": "Nota prywatności dla beta testerów",
+  "versiune_text": "Wersja 5, 29 listopada 2026",
+  "rezumat": "Jakie dane wysyła Twój odbiornik, gdy jesteś beta testerem obrazu HD Satelit, kto je otrzymuje, dlaczego, jak długo je przechowujemy i jak możesz zrezygnować w dowolnym momencie.",
+  "sectiuni": [
+   {
+    "titlu": "W skrócie",
+    "paragrafe": [
+     "Odbiornik otrzymuje losowy identyfikator. Imię i e-mail są opcjonalne. Używamy danych, aby ulepszać obraz na Twoim modelu. Dzienniki mogą zawierać opisane niżej dane techniczne; hasła są maskowane.",
+     "Odbiornik wysyła także odcisk obliczony z jego płyty, aby był liczony tylko raz, nawet jeśli jest zainstalowany w wielu slotach lub ponownie zainstalowany. Z odcisku nie można odtworzyć adresu MAC ani numeru seryjnego, a one nie opuszczają odbiornika.",
+     "Dane programu testerów są wysyłane po wyrażeniu zgody, tylko dla zaznaczonych rodzajów. Osobno nieudane uruchomienie może automatycznie wysłać opisany niżej raport techniczny. Pomoc uruchamia się tylko wtedy, gdy sam o nią poprosisz.",
+     "Jeśli zostawisz zaznaczone „Wysyłaj automatycznie codziennie”, odbiornik wysyła sam, raz dziennie w nocy, tylko zaznaczone przez Ciebie rodzaje. Zaznaczenie możesz zdjąć w dowolnym momencie.",
+     "Osobno od rejestracji jako tester, przy nieudanym uruchomieniu odbiornik może automatycznie wysłać anonimowy raport techniczny bez danych osobowych w celu naprawy uruchamiania. Jeśli piszesz na forum odbiornika, wiadomość pojawia się publicznie z wybraną przez Ciebie nazwą lub z nazwą automatyczną."
+    ]
+   },
+   {
+    "titlu": "Kto otrzymuje dane",
+    "paragrafe": [
+     "Dane otrzymuje Eduard Monea, osoba fizyczna, która tworzy obraz HD Satelit. Monea Software i HD Satelit to marki, pod którymi działa; nie są to firmy.",
+     "W każdej sprawie dotyczącej Twoich danych napisz do nas na contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Napisz do nas na contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Bez wynagrodzenia ani innych nagród",
+    "paragrafe": [
+     "Działalność beta testera jest dobrowolna i nie jest wynagradzana pieniędzmi ani w żaden inny sposób. Twoją korzyścią jest coraz lepsze oprogramowanie na własnym odbiorniku, tworzone tak, jak chcesz. HD Satelit jest rozwijane przez osobę fizyczną, z bardzo ograniczonymi zasobami, które są przeznaczane na odbiorniki testowe i drogie narzędzia programistyczne. Jeśli uzyskamy sponsoring od producentów, nowe odbiorniki lub nagrody, przekażemy je beta testerom w konkursach, na miarę możliwości budżetu. Do tego czasu działamy w duchu społeczności open source: wkład każdego sprawia, że oprogramowanie jest lepsze dla wszystkich."
+    ]
+   },
+   {
+    "titlu": "Jakie dane wysyła odbiornik",
+    "paragrafe": [
+     "Przy rejestracji odbiornik pokazuje sześć rodzajów danych, wszystkie zaznaczone fabrycznie, każdy z krótkim opisem, a pod nimi pole „Wysyłaj automatycznie codziennie” (zobacz niżej przy automatycznym wysyłaniu). Możesz odznaczyć dowolny z nich, przy rejestracji lub później, w menu testera w „Dane, które wysyłam”, na odbiorniku lub w interfejsie WWW. Wysyłane są tylko zaznaczone rodzaje."
+    ],
+    "tabel": [
+     [
+      "Dzienniki awarii i błędów",
+      "Co wydarzyło się przy zatrzymaniu interfejsu lub awarii ekranu; hasła są maskowane, inne dane techniczne z dziennika mogą pozostać."
+     ],
+     [
+      "Przeskanowane kanały",
+      "Satelity, częstotliwości i nazwy kanałów znalezione podczas skanowania, do bazy danych wszystkich odbiorników i do SatBase. Bez ulubionych, bez kabla i naziemnej."
+     ],
+     [
+      "Pamięć, procesor, temperatura i uruchamianie",
+      "Jak obciążony jest odbiornik w ciągu dnia i ile trwa uruchomienie."
+     ],
+     [
+      "Używane ekrany i funkcje",
+      "Jakie ekrany otwierasz i ile razy, żebyśmy wiedzieli, co poprawić w pierwszej kolejności."
+     ],
+     [
+      "Dane odbiornika",
+      "Pamięć, tunery, karty sieciowe (bez adresu MAC), wyjście HDMI, sterowniki i zainstalowane moduły dostępu, aby dopasować obraz i listę odbiorników."
+     ],
+     [
+      "Wyniki testów",
+      "Co wykryły testy uruchomione przez Ciebie z menu testera: co działa, a co nie na Twoim modelu."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Każdy pakiet ma na początku te same kilka wierszy: losowy identyfikator, odcisk odbiornika, model odbiornika, werdykt strażnika modelu (układ, typ płyty i pamięć wewnętrzna zaokrąglona do GB, czyli wartości modelu, a nie konkretnie Twojego odbiornika), wersję obrazu, język menu, godziny pracy i godzinę zebrania danych. Model podaje obraz, nie Ty: jeśli strażnik modelu nie rozpoznaje odbiornika, model jest wysyłany pusty.",
+     "Po kliknięciu „Zgadzam się” wysyłana jest zgoda (Twoje zaznaczenia, wersja noty oraz, jeśli je wpisałeś, imię i e-mail) i pierwsze wysłanie zaznaczonych rodzajów. Potem każdy rodzaj jest wysyłany tak, jak opisano poniżej."
+    ]
+   },
+   {
+    "titlu": "Dzienniki awarii i błędów",
+    "paragrafe": [
+     "Co zawierają: nowe dzienniki zapisane, gdy interfejs się zatrzymał lub ekran uległ awarii. Z tych zapisanych przez system wysyłane są tylko ostatnie wiersze dziennika interfejsu i wersja; z awarii ekranu - nazwa ekranu i ślad błędu. Wysyłane są też pozostałe dzienniki błędów obrazu, które odbiornik zachowuje po restarcie: dziennik aktualizacji (co zainstalowano i z jakim wynikiem) oraz dzienniki rozszerzeń (instalacja, aktualizacja, usunięcie). Plus nowe wiersze strażnika odbiornika: kiedy zrestartował interfejs i dlaczego. Dziennik systemowy nie jest wysyłany.",
+     "Dzienniki są wysyłane do zespołu z hasłami zamaskowanymi przez ***. Mogą zawierać nazwy kanałów, adresy sieciowe, ścieżki plików i inne dane techniczne obecne w dzienniku. Nie zakładaj, że cały tekst jest anonimowy. Nie wpisuj haseł ani danych osobowych w wiadomościach.",
+     "Jak często: tylko nowe dzienniki od ostatniego wysłania. Przy automatycznym wysyłaniu odbiornik szuka ich 5 minut po każdym uruchomieniu interfejsu (więc także po niespodziewanym wyłączeniu lub nieudanej aktualizacji) oraz raz dziennie w nocy; w przeciwnym razie, gdy naciśniesz „Wyślij teraz”. Wysyłane są najwyżej 3 dzienniki dziennie. Jak duży: z jednego dziennika wysyłane jest najwyżej ostatnie 64 KB tekstu; jeden pakiet ma zwykle 3-20 KB po kompresji."
+    ]
+   },
+   {
+    "titlu": "Przeskanowane kanały",
+    "paragrafe": [
+     "Co zawierają: wyłącznie kanały satelitarne. Transpondery (pozycja satelity, częstotliwość, symbol rate, polaryzacja, FEC, system DVB-S lub DVB-S2, modulacja, roll-off i pilot) oraz serwisy na nich (numery SID, TSID i ONID, rodzaj serwisu, nazwa i dostawca).",
+     "Nie są wysyłane: kanały kablowe i naziemne (pokazałyby Twojego operatora i region), listy ulubionych, PID-y i strumienie z internetu.",
+     "Jak często: przy rejestracji; potem przy automatycznym wysyłaniu tylko po skanowaniu, które zmieniło listę, i nie częściej niż raz w tygodniu; przez „Wyślij teraz” zawsze, gdy lista zmieniła się od ostatniego wysłania. Jak duży: zwykle 20-150 KB po kompresji; lista większa niż 512 KB nie jest wysyłana.",
+     "Do czego służą: do bazy danych wszystkich odbiorników i do SatBase (satbase.hdsatelit.com), aby częstotliwości były aktualne dla wszystkich."
+    ]
+   },
+   {
+    "titlu": "Pamięć, procesor, temperatura i uruchamianie",
+    "paragrafe": [
+     "Co zawierają: pamięć (całkowita, ile jest wolnej, najniższa i średnia z dnia, największa pamięć użyta przez interfejs), obciążenie procesora (średnie i szczytowe z dnia), temperatura procesora (średnia i szczytowa), ile trwa uruchomienie, ile razy tego dnia zrestartował się interfejs i jak długo odbiornik był włączony. Odbiornik mierzy je co 10 minut, tylko gdy jesteś zapisany.",
+     "Jak często: raz dziennie przy automatycznym wysyłaniu lub gdy naciśniesz „Wyślij teraz”; wysyłane jest to, co zebrało się od ostatniego wysłania. Jak duży: poniżej 1 KB."
+    ]
+   },
+   {
+    "titlu": "Używane ekrany i funkcje",
+    "paragrafe": [
+     "Co zawierają: ile razy otwarto każdy ekran odbiornika według jego nazwy w programie (na przykład ChannelSelection, lista kanałów; najwyżej 150 ekranów), ile zmian kanału i ile nagrań uruchomiono. Odbiornik liczy je tylko wtedy, gdy jesteś zapisany. Nie są wysyłane informacje o tym, jakie kanały oglądałeś, co nagrywałeś ani nazwy plików.",
+     "Jak często: raz dziennie przy automatycznym wysyłaniu lub gdy naciśniesz „Wyślij teraz”; wysyłane jest zliczanie od ostatniego wysłania. Jak duży: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Dane odbiornika",
+    "paragrafe": [
+     "Co zawierają: jak zbudowany jest Twój odbiornik, a nie co na nim robisz. Płyta (model podany przez strażnika modelu, układ, typ płyty, nazwa płyty podawana przez system, procesor i liczba rdzeni), pamięć (RAM, pamięć wewnętrzna oraz nazwy i rozmiary jej partycji, bez ich zawartości), tunery (miejsce, rodzaj, tryby i nazwy), karty sieciowe Wi-Fi, Bluetooth i Ethernet (rodzaj, sposób podłączenia w odbiorniku, kod produktu, nazwa i sterownik), wyjście HDMI (tryby obrazu, HDR i CEC), przedni wyświetlacz, typ pilota, wersje sterowników, podłączone urządzenia USB (rodzaj, kod produktu i nazwa) oraz nazwy pakietów niedoinstalowanych do końca po aktualizacji.",
+     "Zainstalowane moduły dostępu: dla każdego nazwa pakietu i jego wersja, feed, z którego można pobrać tę samą wersję, czy jest wybranym modułem i czy działa. Bez ich plików konfiguracyjnych, kluczy, serwerów, czytników ani kanałów nimi otwieranych.",
+     "Nie są wysyłane: adres MAC kart sieciowych, nazwa Twojej sieci, adresy IP, numer seryjny urządzeń USB i nazwy plików na nich.",
+     "Jak często: przy rejestracji, potem tylko gdy coś się zmienia. Odbiornik zapamiętuje sumę kontrolną ostatniego wysłanego pakietu i wysyła ponownie tylko wtedy, gdy obecne dane dają inną sumę.",
+     "Do czego służą: aby dopasować obraz do każdego modelu i uzupełnić listę odbiorników na stronie (pamięć, tunery, Wi-Fi). Serwer przechowuje tylko ostatni pakiet Twojego odbiornika."
+    ]
+   },
+   {
+    "titlu": "Wyniki testów",
+    "paragrafe": [
+     "Co zawierają: co wykryły testy odbiornika, które uruchamiasz z menu testera w „Testy odbiornika”, gdy Twój obraz je posiada: jakie testy zostały uruchomione, które zadziałały, a które nie i dlaczego, ile trwały oraz zmierzone wartości wraz z modelem i wersją obrazu. Serwer przechowuje tylko znane pola testów i zastępuje znakiem każdy tekst przypominający adres MAC lub IP.",
+     "Jak często: gdy wysyłasz wyniki z ekranu testów, a przy automatycznym wysyłaniu raz dziennie, tylko jeśli wynik ostatniego uruchomienia zmienił się od poprzedniego wysłania. Jak duży: najwyżej 128 KB.",
+     "Do czego służą: abyśmy wiedzieli, co działa, a co nie na każdym modelu odbiornika."
+    ]
+   },
+   {
+    "titlu": "Automatyczne wysyłanie",
+    "paragrafe": [
+     "Jeśli zostawisz zaznaczone „Wysyłaj automatycznie codziennie”, odbiornik wysyła sam, raz dziennie w nocy, tylko zaznaczone przez Ciebie rodzaje danych, a także natychmiast po niespodziewanym zatrzymaniu interfejsu lub po nieudanej aktualizacji. Nic nie jest wysyłane dwa razy. Zaznaczenie możesz zdjąć w dowolnym momencie; wtedy wysyłane jest tylko to, co wyślesz przez „Wyślij teraz”, lub Twoje wiadomości. Zaznaczenie jest ustawione fabrycznie, tak jak rodzaje danych, i zmieniasz je w menu testera w „Dane, które wysyłam”.",
+     "Kiedy: raz dziennie, między 03:00 a 06:00 według czasu odbiornika, w losowo wybranej minucie przy każdym uruchomieniu (aby wszystkie odbiorniki nie wysyłały naraz) i co najmniej 20 godzin po poprzednim wysłaniu. Jeśli odbiornik był wyłączony w nocy i minęło ponad 26 godzin, wysyła przy następnym uruchomieniu, po 5-35 minutach. Nowe dzienniki sprawdza też 5 minut po każdym uruchomieniu interfejsu. Nie wysyła podczas nagrywania ani podczas instalacji pakietów: próbuje ponownie za 10 minut.",
+     "„Wyślij teraz” z menu testera lub z interfejsu WWW od razu zbiera wszystkie zaznaczone rodzaje i wysyła je, niezależnie od tego, czy automatyczne zaznaczenie jest włączone.",
+     "Bez internetu pakiety czekają na odbiorniku w kolejce: najwyżej 20 pakietów i 1 MB, a powyżej tego najpierw przepadają najstarsze. Odbiornik próbuje ponownie za godzinę. Co zostało wysłane, a co czeka, widzisz w menu testera w „Co zostało wysłane”; godzina ostatniego wysłania jest zapisana na dole w menu testera."
+    ]
+   },
+   {
+    "titlu": "Wiadomości z menu testera",
+    "paragrafe": [
+     "Po rejestracji z menu testera możesz wysłać nam wiadomość: rodzaj (błąd, pomysł lub pytanie), swój tekst i, jeśli chcesz, ekran lub funkcję, o której piszesz.",
+     "Tylko jeśli zaznaczysz przy wysyłaniu, wiadomość otrzymuje także dziennik ostatniego błędu, oczyszczony jak wyżej, oraz zrzut ekranu wyłącznie z menu, bez obrazu kanału. Na odbiorniku po naciśnięciu Wyślij masz 15 sekund na zamknięcie menu testera i otwarcie ekranu, o którym piszesz; potem odbiornik robi zrzut. Z interfejsu WWW zrzut jest robiony od razu z tego, co jest wtedy na ekranie.",
+     "Limity: tekst ma najwyżej 4000 znaków, zrzut ekranu najwyżej 400 KB i wysyłanych jest najwyżej 10 wiadomości dziennie. Odpowiedzi zespołu znajdziesz w menu testera w „Odpowiedzi zespołu”.",
+     "Wiadomości nie trafiają same na forum. Jeśli wiadomość jest przydatna także innym, tworzymy temat na forum bez Twoich danych i wysyłamy Ci link. Nie pisz w wiadomościach haseł ani innych danych, których nie chcesz nam ujawniać."
+    ]
+   },
+   {
+    "titlu": "Czego odbiornik nie wysyła",
+    "lista": [
+     "adres połączenia nie jest przechowywany jako pole profilu; adresy techniczne mogą znajdować się w wysłanych dziennikach;",
+     "adres MAC i numer seryjny odbiornika lub urządzeń USB (odcisk jest obliczany z płyty, ale ich nie ujawnia);",
+     "hasła, klucze i tokeny;",
+     "nazwa sieci Wi-Fi;",
+     "Twoje listy kanałów: ulubione, kanały kablowe i naziemne, strumienie z internetu;",
+     "nazwy Twoich filmów i nagrań;"
+    ]
+   },
+   {
+    "titlu": "Anonimizacja",
+    "paragrafe": [
+     "Identyfikator: przy rejestracji odbiornik losowo tworzy liczbę z 32 cyfr szesnastkowych. Nie pochodzi ona z adresu MAC, numeru seryjnego ani niczego innego z odbiornika, więc nie prowadzi do Ciebie. Widzisz go w menu testera i na stronie WWW odbiornika; zanotuj go, jeśli chcesz móc nas o coś poprosić także bez odbiornika. Gdy wychodzisz z programu z usunięciem danych, anonimowy identyfikator pozostaje na odbiorniku bezterminowo. Profil i dane osobowe są usuwane.",
+     "Odcisk: odbiornik oblicza go z adresu MAC karty sieciowej i numeru seryjnego pamięci wewnętrznej za pomocą funkcji jednokierunkowej (PBKDF2-SHA256, 100 000 przejść); wysyłany jest tylko wynik, 32 cyfry szesnastkowe. Jest taki sam w każdym slocie i po każdej reinstalacji, więc serwer liczy Twój odbiornik tylko raz. Nie da się z niego odtworzyć adresu MAC ani numeru seryjnego, a one nie opuszczają odbiornika. Nie używamy go do niczego innego.",
+     "Adres IP: program serwera go nie czyta ani nie zapisuje, a dziennik serwera WWW jest wyłączony dla adresów programu. Serwer WWW używa go wyłącznie w pamięci, aby zatrzymywać zbyt częste żądania z tego samego adresu, bez powiązania go z danymi. Nie wyklucza to adresów technicznych pojawiających się w treści wysyłanych dzienników.",
+     "Czas: godzina zebrania danych jest wysyłana zaokrąglona do minuty, w UTC, bez Twojej strefy czasowej.",
+     "Droga: dane są wysyłane wyłącznie przez HTTPS, ze zweryfikowanym certyfikatem serwera. Połączenie przechodzi przez Cloudflare, który chroni całą stronę stb.hdsatelit.com, jak każdą jej podstronę."
+    ]
+   },
+   {
+    "titlu": "Imię i e-mail (opcjonalne)",
+    "paragrafe": [
+     "Możesz zostawić je puste; program działa tak samo. Jeśli je wpiszesz, są wysyłane tylko razem ze zgodą (przy rejestracji i gdy zmieniasz zaznaczenia) i znajdują się na serwerze w osobnej tabeli. Imienia używamy tylko po to, aby móc zapytać Cię o problem znaleziony na Twoim odbiorniku, a e-maila wyłącznie do odpowiedzi zespołu.",
+     "Jeśli podałeś e-mail, otrzymujesz na niego odpowiedzi zespołu na swoje wiadomości (najwyżej jeden e-mail na 10 minut) i możesz wypisać się w dowolnym momencie jednym kliknięciem z linku na końcu każdego e-maila.",
+     "Nigdzie nie pojawiają się publicznie i nikomu ich nie przekazujemy; nie są to nazwa publiczna opisana niżej. Jeśli usuniesz je z menu testera w „Dane, które wysyłam”, zostaną usunięte także z serwera."
+    ]
+   },
+   {
+    "titlu": "Nazwa publiczna i powiązanie konta (opcjonalne)",
+    "paragrafe": [
+     "Jeśli chcesz pojawiać się publicznie jako beta tester, w menu testera w „Profil publiczny” wybierasz nazwę publiczną: 2-40 znaków, litery, cyfry, spacja, kropka lub myślnik. Serwer umieszcza ją na publicznej liście testerów każdego modelu, aby pojawiała się na stronie, na stronie beta testerów i przy Twoim modelu odbiornika. Bez nazwy publicznej nie pojawiasz się nigdzie.",
+     "Dla nazwy publicznej odbiornik tworzy własny tajny klucz, przechowywany wyłącznie na odbiorniku, który nigdy nie pojawia się na ekranie ani w interfejsie WWW; serwer przechowuje tylko jego odcisk (SHA-256). Na odbiorniku nie wpisujesz żadnego hasła.",
+     "Gdy odbiornik Ci je pokaże, są jeszcze dwie drogi: łączysz konto, które już masz na forum obrazu (stb.hdsatelit.com/forum), za pomocą kodu QR zeskanowanego telefonem zalogowanym na forum albo 6-cyfrowego kodu ze strony łączenia; albo wpisujesz na odbiorniku e-mail, a serwer wysyła Ci link potwierdzający dla nowego konta na forum, gdzie ustawiasz hasło z dowolnego urządzenia. Kody są jednorazowe, wygasają po 10 minutach i mają limit prób. Te dwie drogi pojawiają się na odbiorniku dopiero po włączeniu ich na serwerze.",
+     "Przy powiązaniu konta serwer testerów przechowuje tylko nazwę Twojego konta na forum, powiązaną z identyfikatorem odbiornika. Forum nie widzi identyfikatora ani danych wysyłanych przez odbiornik. Adresu e-mail do konta używamy tylko do konta i odpowiedzi zespołu.",
+     "Nazwę publiczną usuwasz w dowolnym momencie z odbiornika („Nie pokazuj mnie publicznie”) lub z interfejsu WWW; tak samo odłączasz konto. Wyjście z programu usuwa zarówno nazwę publiczną, jak i powiązanie; Twoje konto na forum pozostaje Twoje."
+    ]
+   },
+   {
+    "titlu": "Pomoc zdalna (opcjonalna)",
+    "paragrafe": [
+     "Osobno od powyższych danych możesz uruchomić Pomoc zdalną z Menu > Ustawienia > Pomoc zdalna (do 0.6.12 z menu testera) lub ze strony /asistenta interfejsu WWW. Uruchamiasz ją wyłącznie Ty i wybierasz czas trwania: 2 godziny (domyślnie), 24 godziny, jeden tydzień, jeden miesiąc lub na stałe. Możesz zmienić czas trwania, gdy jest włączona, i zatrzymać ją w dowolnym momencie z odbiornika lub z interfejsu WWW; po upływie wybranego czasu zatrzymuje się sama. Jeśli wybierzesz na stałe, pozostaje włączona, dopóki jej nie zatrzymasz.",
+     "Gdy jest włączona, widzisz znak na ekranie. Zespół może widzieć ekrany, ustawienia i obraz kanału oraz sterować odbiornikiem przez wszystkie menu, w tym menu modułów dostępu, może instalować pakiety i restartować interfejs. Żądania pojawiają się w dzienniku. Możesz zatrzymać w dowolnym momencie.",
+     "Co trafia do nas: model i wersja odbiornika, kraj, godzina i czas trwania uruchomienia, to co wybrałeś w „W czym ci pomóc?” oraz wpisany przez Ciebie wiersz, jeśli je podałeś, a także odpowiedzi na żądania z dziennika. Nie przechowujemy Twojego adresu internetowego. Dane pozostają na naszym serwerze przez 30 dni, po czym są usuwane. Odbiornik wysyła też odcisk płyty; jeśli jesteś zapisany jako tester, wysyła nazwę rejestracji lub nazwę publiczną. Pomoc umożliwia dostęp do ustawień i plików zgodnie z informacją wyświetlaną przy jej uruchomieniu."
+    ]
+   },
+   {
+    "titlu": "Dlaczego używamy danych",
+    "paragrafe": [
+     "Wyłącznie po to, aby ulepszać obraz HD Satelit na Twoim modelu odbiornika: znajdować i naprawiać awarie, sprawdzać obciążenie odbiornika, które ekrany są ważniejsze i co działa lub nie na każdym modelu, oraz dopasowywać obraz do każdego modelu. Przeskanowane kanały trafiają też do bazy wszystkich odbiorników i do SatBase, aby częstotliwości były aktualne dla wszystkich, a dane odbiornika pomagają nam uzupełniać listę odbiorników na stronie. Nie sprzedajemy danych i nie używamy ich do reklam.",
+     "Podstawa: Twoja zgoda. Wyrażasz ją na odbiorniku lub w interfejsie WWW, zaznaczając „Przeczytałem/am Informację o prywatności i zgadzam się na wysyłanie danych zaznaczonych powyżej.” i klikając przycisk „Zgadzam się”. To jedyne pole niezaznaczone fabrycznie, a bez niego przycisk nie działa. Zgodę możesz wycofać w dowolnym momencie (zobacz niżej).",
+     "Jedyna rzecz robiona automatycznie z danymi: serwer liczy odbiorniki zapisane dla każdego modelu, każdy tylko raz (według odcisku), a liczba pojawia się na stronie odbiornika w serwisie. Gdy model będący w fazie alfa ma testera, którego odbiornik działał z obrazem przez kilka godzin, model może przejść do beta na stronie. Ta liczba i data nie mówią nic o Tobie."
+    ]
+   },
+   {
+    "titlu": "Gdzie przechowywane są dane",
+    "paragrafe": [
+     "Na serwerze strony stb.hdsatelit.com, wynajętym od Hetzner w Niemczech (Unia Europejska). Czytamy je wyłącznie my, osoby pracujące nad obrazem."
+    ]
+   },
+   {
+    "titlu": "Jak długo je przechowujemy",
+    "lista": [
+     "dzienniki awarii i błędów oraz wyniki testów: 6 miesięcy;",
+     "pamięć, procesor, temperatura i uruchamianie, a także używane ekrany i funkcje: 12 miesięcy;",
+     "przeskanowane kanały i dane odbiornika: tylko ostatni pakiet odbiornika, jak długo jesteś zapisany;",
+     "zgoda, imię i e-mail, nazwa publiczna i powiązanie konta: do momentu wyjścia z programu lub do upływu 12 miesięcy bez żadnej wiadomości z odbiornika;",
+     "odcisk odbiornika: jak długo jesteś zapisany; po wyjściu z programu serwer przechowuje jeszcze przez 12 miesięcy tylko jego sumę, bez identyfikatora i bez innych danych, aby nowa rejestracja tego samego odbiornika nie była ogłaszana jako nowy odbiornik;",
+     "wiadomości, odpowiedzi i załączone dzienniki: również do wyjścia z programu lub do upływu 12 miesięcy bez żadnej wiadomości z odbiornika; załączone zrzuty ekranu: 6 miesięcy;",
+     "kopie zapasowe bazy, wykonywane codziennie, przechowują także usunięte dane najwyżej przez 14 dni."
+    ],
+    "paragrafe_dupa": [
+     "Anonimowy identyfikator, wybrany losowo, pozostaje na odbiorniku bezterminowo, także po usunięciu danych. Imię, e-mail, nazwa publiczna, powiązanie konta, klucz profilu i pakiety osobiste są usuwane; zachowany identyfikator nie zachowuje profilu ani rejestracji na serwerze.",
+     "„Bez żadnej wiadomości” oznacza brak jakiegokolwiek pakietu, zgody lub wiadomości z odbiornika. Serwer sam codziennie usuwa to, co przekroczyło termin. Pozostaje tylko liczba testerów na każdym modelu i data potwierdzenia modelu: nie są to czyjeś dane."
+    ]
+   },
+   {
+    "titlu": "Jak zrezygnować i jak zażądać usunięcia",
+    "pasi": [
+     "Odznaczasz rodzaj danych w menu testera w „Dane, które wysyłam”, na odbiorniku lub w interfejsie WWW: ten rodzaj przestaje być wysyłany, a serwer również go odrzuca.",
+     "Odznaczasz „Wysyłaj automatycznie codziennie”: nic nie wychodzi już samo, tylko to, co sam wyślesz. Jeśli odznaczysz też wszystkie rodzaje, dane nie są już wysyłane wcale. To, co wysłałeś, pozostaje przechowywane do terminów podanych wyżej.",
+     "Wybierasz „Wstrzymaj (rejestracja zostanie zachowana)”: wysyłanie zatrzymuje się i wypadasz z liczby aktywnych testerów. Identyfikator, profil, imię, e-mail, powiązane konto i Twoje wybory pozostają; gdy włączysz ponownie, kontynuujesz tę samą rejestrację. Wstrzymanie nie jest usunięciem danych.",
+     "Wybierasz „Wyjdź z programu i usuń dane” na odbiorniku lub w interfejsie WWW: serwer usuwa wszystko, co dotyczy Twojego identyfikatora (odcisk, pakiety, kanały, dane odbiornika, wyniki testów, wiadomości, imię i e-mail, nazwę publiczną oraz powiązanie konta). Odbiornik usuwa dane osobowe, klucz profilu i pakiety osobiste, ale zachowuje anonimowy identyfikator bezterminowo. Bez internetu żądanie usunięcia pozostaje zapisane i wychodzi jako pierwsze po powrocie połączenia. Ponowna rejestracja używa tego samego identyfikatora, z nową zgodą i bez usuniętego profilu.",
+     "Bez odbiornika (oddałeś go komuś innemu, wgrałeś system na nowo lub już się nie włącza): napisz do nas na contact@hdsatelit.com z identyfikatorem, a my usuniemy dane."
+    ],
+    "paragrafe_dupa": [
+     "Wycofanie zgody nie zmienia tego, co zrobiono z danymi do tego czasu."
+    ]
+   },
+   {
+    "titlu": "Twoje prawa",
+    "paragrafe": [
+     "Masz prawo dowiedzieć się, jakie dane mamy dla Twojego identyfikatora, oraz otrzymać ich kopię, poprawić imię, e-mail i nazwę publiczną, zażądać usunięcia danych i wycofać zgodę w dowolnym momencie. Wycofanie zgody nie zmienia tego, co zrobiono z danymi do tego czasu. Napisz do nas na contact@hdsatelit.com, podając identyfikator, a odpowiemy najpóźniej w ciągu miesiąca. Ostatni wysłany pakiet możesz w każdej chwili zobaczyć bezpośrednio na odbiorniku w sekcji „Co teraz wysyłam”.",
+     "Jeśli uważasz, że nie postępujemy właściwie z Twoimi danymi, możesz złożyć skargę do organu ochrony danych: w Rumunii do Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro), lub do organu w Twoim kraju."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Kiedy zmienia się nota",
+    "paragrafe": [
+     "Wersja 5 z 29 listopada 2026 poprawia opis pełnej pomocy, dzienników z maskowanymi hasłami oraz raportu technicznego uruchomienia. Wersja 4 doprecyzowała zachowanie lokalnego identyfikatora; wersja 3 dodała moduły dostępu i wstrzymanie. Zmiana noty wymaga ponownej zgody na zaznaczone dane. Dopóki nie zaakceptujesz, program testerów zatrzymuje wysyłanie, z wyjątkiem żądania usunięcia.",
+     "Na dole menu testera widzisz datę swojej zgody i wersję noty, którą zaakceptowałeś."
+    ]
+   }
+  ],
+  "noutati": [
+   "Nota opisuje pełną pomoc, dzienniki z maskowanymi hasłami i automatyczny raport techniczny uruchomienia. Pomoc uruchamia się tylko wtedy, gdy sam o nią poprosisz, i możesz ją zatrzymać w dowolnym momencie."
+  ]
+ }
+}

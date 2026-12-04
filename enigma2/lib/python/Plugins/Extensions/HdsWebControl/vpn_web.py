@@ -22,10 +22,13 @@
 #                                         intreaba cu confirm, apoi /api/vpn-stick le adauga pe cele numarate)
 #   POST /api/vpn-restart              aceeasi legatura facuta din nou (numai cu VPN-ul pornit)
 #   POST /api/vpn-speed                  testul de viteza (cel mult 10 secunde; prin VPN cand e pornit)
+#   POST /api/vpn-dns                    testul DNS (VPN0112A): pe ce interfata pleaca cererile DNS, prin tunel sau pe
+#                                         langa el; cand il ocolesc, pagina arata butonul "Foloseste DNS-ul tunelului"
 # Cu servere din mai multe tari, pagina arata si alegerea tarii (valoarea = primul server al tarii), iar lista
 # serverelor numai pe cele ale tarii alese, ca pe televizor.
 #   POST /api/vpn-settings                  furnizor=, profil=, mod=tot|ales, oprire_totala=0|1, la_pornire=0|1,
-#                                         iptv=0|1, adrese= (numai cheile date se schimba)
+#                                         iptv=0|1, dns_tunel=0|1, fixeaza_gazde=0|1, adrese= (numai cheile date se
+#                                         schimba)
 #   POST /api/vpn-account  (corp: nume=, parola=)   /api/vpn-account-delete?confirmat=1
 #   POST /api/vpn-import (corp: nume=, text=, de mai multe ori: fisierele alese in telefon, cel mult 60 KB odata)
 #   POST /api/vpn-add  (corp: nume_fisier= si b64= de mai multe ori, fisierele in base64, si .zip, toate ale
@@ -50,7 +53,7 @@ MAX_FISIERE = 2000
 MAX_URCARE = 6 * 1024 * 1024
 MAX_B64 = MAX_URCARE * 4 // 3 + 4 * MAX_FISIERE
 CAMPURI_ADAUGA = ("fel", "server", "nume", "parola", "psk", "protocol", "metoda", "grup_oc", "id_server", "port")
-CHEI_SETARI = ("furnizor", "profil", "mod", "oprire_totala", "la_pornire", "iptv", "adrese", "iconita_bara", "recomandate", "favorit_curent", "masoara", "pastreaza_tunel")
+CHEI_SETARI = ("furnizor", "profil", "mod", "oprire_totala", "la_pornire", "iptv", "adrese", "iconita_bara", "recomandate", "favorit_curent", "masoara", "pastreaza_tunel", "dns_tunel", "fixeaza_gazde")
 
 
 def N_(text):
@@ -147,6 +150,10 @@ def stare(V=None, nivel_cerere="asociat"):
 		text_programe=V.textProgrameLipsa(s["fel"]) if s["lipsesc"] else (s.get("text_indisponibil") or (_t(
 			V.TEXT_WG_INDISPONIBIL) if s.get("wg_indisponibil") else "")),
 		text_viteza=V.textViteza(s.get("viteza")),
+		text_dns=V.textDns(s.get("dns")),
+		text_dns_tunel=V.textExplicatieDnsTunel(),
+		text_fixeaza=V.textExplicatieFixeaza(),
+		text_refuzuri="\n".join(V.textRefuzuri(s.get("refuzuri")) + ([V.textSfatRefuzuri()] if s.get("refuzuri") else [])),
 		text_lucreaza=V.textLucrare(l["lucreaza"]) if l["lucreaza"] else "", max_urcare=MAX_URCARE)
 
 
@@ -179,6 +186,11 @@ def reporneste(request, V=None):
 def viteza(request, V=None):
 	V = _v(V)
 	return _pornit(V.pornesteViteza(), V.textLucrare(V.LUCRARE_VITEZA))
+
+
+def dns(request, V=None):
+	V = _v(V)
+	return _pornit(V.pornesteDns(), V.textLucrare(V.LUCRARE_DNS))
 
 
 def stick(request, V=None):
@@ -219,7 +231,7 @@ def setari(request, V=None):
 		if k.encode("ascii") not in args:
 			continue
 		v = _arg(request, k, 4096)
-		if k in ("oprire_totala", "la_pornire", "iptv", "iconita_bara", "recomandate", "favorit_curent", "masoara", "pastreaza_tunel"):
+		if k in ("oprire_totala", "la_pornire", "iptv", "iconita_bara", "recomandate", "favorit_curent", "masoara", "pastreaza_tunel", "dns_tunel", "fixeaza_gazde"):
 			if v not in ("0", "1"):
 				return {"result": False, "message": _t("Alege da sau nu.")}
 			schimbari[k] = v == "1"
@@ -428,6 +440,7 @@ def rute(baza, resource, V=None, sesiune_cerere=None, pe_fir=False):
 		b"vpn-ip": comanda(ip),
 		b"vpn-restart": comanda(reporneste),
 		b"vpn-speed": comanda(viteza),
+		b"vpn-dns": comanda(dns),
 		b"vpn-stick": comanda(stick),
 		b"vpn-stick-search": comanda(stickCauta),
 		b"vpn-settings": comanda(setari),
@@ -471,6 +484,9 @@ ETICHETE = {
 	"VERIFICA_IP": N_("Verifică adresa văzută pe internet"),
 	"REPORNESTE": N_("Repornește VPN-ul"),
 	"VITEZA": N_("Testează viteza"),
+	"DNS_TEST": N_("Test DNS"),
+	"DNS_TUNEL": N_("Folosește DNS-ul tunelului"),
+	"FIXEAZA": N_("Fixează adresele site-urilor alese"),
 	"ETICHETA_TARA": N_("Țara"),
 	"PROGRAME": N_("Programele VPN"),
 	"INSTALEAZA": N_("Instalează programele VPN"),
@@ -608,8 +624,12 @@ __STIL_PAGINI__
       <button type="button" id="verificaIp">__T_VERIFICA_IP__</button>
       <button type="button" class="ascuns" id="reporneste">__T_REPORNESTE__</button>
       <button type="button" id="viteza">__T_VITEZA__</button>
+      <button type="button" id="testDns">__T_DNS_TEST__</button>
     </div>
     <p class="nota" id="rezViteza"></p>
+    <p class="nota" id="rezDns"></p>
+    <p class="nota" id="rezRefuzuri" style="white-space:pre-line"></p>
+    <div class="butoane ascuns" id="dnsPropune"><button type="button" class="principal" id="dnsTunelDa">__T_DNS_TUNEL__</button></div>
     <p class="mesaj" id="mesaj"></p>
   </section>
   <section class="card ascuns" id="cardPrograme">
@@ -690,6 +710,8 @@ __STIL_PAGINI__
       <p class="nota"><label for="adrese">__T_ADRESE__</label></p>
       <textarea id="adrese" spellcheck="false" autocapitalize="off" placeholder="exemplu.ro"></textarea>
       <div class="butoane"><button type="button" id="salveazaAdrese">__T_SALVEAZA_ADRESE__</button></div>
+      <label class="bifa"><input type="checkbox" id="fixeazaGazde"> __T_FIXEAZA__</label>
+      <p class="nota" id="fixeazaNota"></p>
     </div>
   </section>
   <section class="card">
@@ -697,6 +719,10 @@ __STIL_PAGINI__
     <div id="randOprire">
     <label class="bifa"><input type="checkbox" id="oprireTotala"> __T_OPRIRE_TOTALA__</label>
     <p class="nota">__T_OPRIRE_NOTA__</p>
+    </div>
+    <div id="randDnsTunel">
+    <label class="bifa"><input type="checkbox" id="dnsTunel"> __T_DNS_TUNEL__</label>
+    <p class="nota" id="dnsTunelNota"></p>
     </div>
     <label class="bifa"><input type="checkbox" id="iconitaBara"> __T_ICONITA_BARA__</label>
     <p class="nota">__T_ICONITA_NOTA__</p>
@@ -743,6 +769,12 @@ function arata(d){
   }
   $("reporneste").classList.toggle("ascuns", !d.pornit);
   pune("rezViteza", d.text_viteza);
+  // testul DNS: rezultatul si, cand DNS-ul ocoleste tunelul cu VPN-ul pornit, butonul care il trece prin tunel
+  pune("rezDns", d.text_dns); $("dnsPropune").classList.toggle("ascuns", !d.dns_propune);
+  // AS344: canalele refuzate de sursa si pe ce drum au fost incercate (prin VPN cu tara iesirii, sau direct)
+  pune("rezRefuzuri", d.text_refuzuri);
+  $("dnsTunel").checked = !!d.dns_tunel; pune("dnsTunelNota", d.text_dns_tunel);
+  $("fixeazaGazde").checked = !!d.fixeaza_gazde; pune("fixeazaNota", d.text_fixeaza);
   var servere = (d.profiluri || []).filter(function(p){ return !multe || (p.tara || "") === codTara; }).map(function(p){ return [p.id, p.eticheta || p.titlu]; });
   $("favoritCurent").checked = !!d.favorit_curent; $("favoritCurent").disabled = !d.profil;
   $("recomandate").checked = !!d.recomandate;
@@ -774,6 +806,8 @@ function arata(d){
   $("oprireTotala").checked = !!d.oprire_totala; $("laPornire").checked = !!d.la_pornire;
   // in modul navigator oprirea totala e mereu (navigatorul n-are alta iesire decat tunelul)
   $("randOprire").classList.toggle("ascuns", d.mod === "navigator");
+  // in modul navigator DNS-ul navigatorului e mereu al tunelului: alegerea n-ar schimba nimic
+  $("randDnsTunel").classList.toggle("ascuns", d.mod === "navigator");
   pune("explicatieMod", d.explicatie_mod);
   // datele de acces ale protocoalelor noi (OpenVPN are cardul lui de cont)
   var cuDate = d.fel !== "openvpn" && d.fel !== "wireguard" && !!d.profil && (d.campuri_text || []).length > 0;
@@ -832,6 +866,10 @@ $("comuta").addEventListener("click", function(){
 $("verificaIp").addEventListener("click", function(){ trimite("/api/vpn-ip", {}); });
 $("reporneste").addEventListener("click", function(){ trimite("/api/vpn-restart", {}); });
 $("viteza").addEventListener("click", function(){ trimite("/api/vpn-speed", {}); });
+$("testDns").addEventListener("click", function(){ trimite("/api/vpn-dns", {}); });
+$("dnsTunelDa").addEventListener("click", function(){ trimite("/api/vpn-settings", {dns_tunel: "1"}); });
+$("dnsTunel").addEventListener("change", function(){ trimite("/api/vpn-settings", {dns_tunel: this.checked ? "1" : "0"}); });
+$("fixeazaGazde").addEventListener("change", function(){ trimite("/api/vpn-settings", {fixeaza_gazde: this.checked ? "1" : "0"}); });
 $("tara").addEventListener("change", function(){ if(this.value){ trimite("/api/vpn-settings", {profil: this.value}); } });
 $("instaleaza").addEventListener("click", function(){ if(confirm(TXT.intrebareInstaleaza)){ trimite("/api/vpn-install", {confirmat: "1"}); } });
 $("furnizor").addEventListener("change", function(){ trimite("/api/vpn-settings", {furnizor: this.value}); });

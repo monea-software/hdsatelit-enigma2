@@ -6,7 +6,7 @@
 # a fost deja verificata (semnatura si tiparele argumentelor) de HdsAsistenta.py; aici se ruleaza numai operatia ceruta
 # si se intoarce raspunsul, filtrat si plafonat.
 #
-# Orice sesiune permite control complet. Datele receptorului ajung integral la echipa.
+# Orice sesiune permite control complet. Datele de acces raman mascate pe receptor.
 # Citirile pastreaza numai exceptiile nodurilor care pot agata driverul sau nucleul.
 # Comenzile folosesc mecanismul existent, cu argumente separate si fara shell.
 # Asistenta nu ofera operatii de flash sau de scriere directa pe partitiile de pornire.
@@ -25,7 +25,7 @@ try:
 except NameError:
 	from gettext import gettext as _
 
-from Components.HdsAsistentaControl import mascheazaParole
+from Components.HdsAsistentaControl import mascheazaParole, MascaValoriCitate
 from Components.HdsProcFundal import nodOprit
 
 RASPUNS_MAX = 16 * 1024 * 1024      # Textul mare foloseste si citirea pe bucati existenta.
@@ -63,9 +63,9 @@ class Rezultat(object):
 # ---------------------------------------------------------------- filtre si plafoane
 
 def mascheaza(text):
-	"""Iesirea spre echipa: numai parolele devin ***, plus utilizatorul din adresele de flux IPTV (contul liniei). In 0.7.8
+	"""Iesirea spre echipa: parolele si setarile cu jetoane, chei sau PIN-uri devin ***. In 0.7.8
 	si 0.7.9 pleca totul in clar (REGULA 0); pusa la loc in 0.8.0 (Eduard, 24.11.2026 11:39). Randurile modulelor de acces,
-	numele de utilizator din afara adreselor, gazdele, porturile si adresele MAC raman. Trece aici orice raspuns text, al
+	gazdele, porturile si adresele MAC raman. Trece aici orice raspuns text, al
 	oricarei operatii (ruleaza)."""
 	return faraParolaLocala(mascheazaParole(text or ""))
 
@@ -144,28 +144,29 @@ def _citesteBucati(cale, de_la=0, maxim=RASPUNS_MAX, termen=10, mascat=False):
 	def lucru():
 		try:
 			if mascat:
-				# Offsetul ramane in octetii fisierului original. Masca vede insa randul intreg,
-				# inclusiv eticheta dinaintea offsetului si valoarea de dupa limita ceruta.
+				# Prefixul se parcurge fara a-l retine: numai contextul citat trece intre randuri.
+				# Altfel primul rand cerut poate continua o parola inceputa mult mai sus.
+				context = MascaValoriCitate()
 				with open(cale, "rb") as f:
-					inceput = de_la
-					while inceput > 0:
-						f.seek(max(0, inceput - BUCATA_CITIRE))
-						b = f.read(min(BUCATA_CITIRE, inceput))
-						nl = b.rfind(b"\n")
-						inceput = inceput - len(b) + nl + 1 if nl >= 0 else inceput - len(b)
-						if nl >= 0:
-							break
-					f.seek(inceput)
+					inceput = 0
 					pana = de_la + maxim
-					randuri = []
-					capat = inceput
+					randuri, curate = [], []
+					capat = 0
 					while capat < pana:
+						if stare.get("anulat"):
+							return
 						rand = f.readline()
 						if not rand:
 							break
-						randuri.append(rand)
+						curat = context.aplica(rand.decode("utf-8", "replace")).encode("utf-8", "replace")
+						if capat + len(rand) > de_la:
+							if not randuri:
+								inceput = capat
+							randuri.append(rand)
+							curate.append(curat)
 						capat += len(rand)
 					stare["randuri"] = randuri
+					stare["curate"] = curate
 					stare["inceput"] = inceput
 				stare["gata"] = True
 				return
@@ -204,13 +205,8 @@ def _citesteBucati(cale, de_la=0, maxim=RASPUNS_MAX, termen=10, mascat=False):
 		randuri = stare.get("randuri", [])
 		inceput = stare.get("inceput", de_la)
 		pana = de_la + maxim
-		intreg = b"".join(randuri)
-		curat = mascheaza(intreg.decode("utf-8", "replace")).encode("utf-8", "replace")
-		curate = curat.splitlines(True)
-		if len(curate) != len(randuri):
-			# O parola intre ghilimele poate ocupa mai multe randuri.
-			curate = [b"***" for rand in randuri]
-		for rand, curat in zip(randuri, curate):
+		for rand, citat in zip(randuri, stare.get("curate", [])):
+			curat = mascheaza(citat.decode("utf-8", "replace")).encode("utf-8", "replace")
 			# Spatiile pastreaza pozitia randului urmator dupa o parola scurtata la ***.
 			if curat != rand:
 				final = b"\n" if rand.endswith(b"\n") else b""
@@ -221,6 +217,7 @@ def _citesteBucati(cale, de_la=0, maxim=RASPUNS_MAX, termen=10, mascat=False):
 
 	octeti = b"".join(stare["bucati"])
 	if not stare["gata"]:
+		stare["anulat"] = True
 		return 124, octeti, "termen"
 	return (1 if stare["eroare"] else 0), octeti, stare["eroare"]
 
@@ -923,7 +920,7 @@ def op_procese(ctx, args):
 
 
 def op_setari(ctx, args):
-	"""Tot fisierul de setari, asa cum e (ASZ6, REGULA 0: si randurile din afara config., fara mascare; AS93, AS69)."""
+	"""Setarile complete pentru diagnostic, cu datele de acces mascate inainte de raspuns."""
 	cale = ctx.get("settings", "/etc/enigma2/settings")
 	text = _citeste(cale, RASPUNS_MAX)
 	if len(text.encode("utf-8", "replace")) > RASPUNS_MAX:
@@ -931,7 +928,7 @@ def op_setari(ctx, args):
 		text = text.rpartition("\n")[0]
 	# randurile intregi, cu capatul de rand "\n" (si fisierele scrise cu CRLF)
 	text = "\n".join(text.splitlines())
-	return Rezultat(0, text=text or "(fisierul de setari e gol)")
+	return Rezultat(0, text=mascheaza(text) or "(fisierul de setari e gol)")
 
 
 def op_captura(ctx, args):
@@ -999,12 +996,17 @@ def op_text(ctx, args):
 
 
 def op_mesaj(ctx, args):
-	"""Un mesaj scris pe ecranul televizorului; omul vede limpede ca vine de la HD Satelit."""
+	"""Un mesaj scris pe ecranul televizorului; omul vede limpede ca vine de la HD Satelit. In standby (asistenta AS351,
+	02.12.2026: raspunsul spunea "aratat pe ecran" pe un ecran stins) mesajul asteapta iesirea din standby, si dupa
+	sfarsitul sesiunii, ca la concluzii (Screens/HdsAsistentaSemn, MESAJELE IN STANDBY), iar raspunsul o spune: ctx["mesaj"]
+	intoarce atunci "standby"; orice alt raspuns (None) = aratat, ca pana acum."""
 	arata = ctx.get("mesaj")
 	text = args[0]
 	if arata is None:
 		return Rezultat(1, text="(mesajul nu se poate arata)")
-	arata(text)
+	if arata(text) == "standby":
+		return Rezultat(0, text="in standby, nevazut: mesajul e pastrat si se arata cand receptorul iese din standby "
+			"(si dupa sfarsitul asistentei, ca la concluzii): " + text)
 	return Rezultat(0, text="mesaj aratat pe ecran: " + text)
 
 
@@ -1503,10 +1505,317 @@ def _scriereBoot(text):
 	return False
 
 
+# AVH0112A (asistenta AS348, 01.12.2026): uneltele de scris imaginea se cauta numai in programele care chiar pornesc, nu
+# oriunde in text. Inainte, o citire ca `grep -n ofgwrite fisier` era refuzata doar fiindca avea numele uneltei in text
+# (AS348 a trebuit sa scoata cuvantul din grep). Acum textul se imparte, cu ghilimelele respectate, in comenzi simple
+# (dupa |, ||, &, &&, ;, linie noua, paranteze; comentariile # se sar), iar din fiecare se ia programul care porneste:
+# dupa atribuiri (X=1), redirectari (> f, 2>&1), cuvintele shell-ului (if, then, do, !, {) si invelitori (nohup,
+# setsid, exec, env, timeout N, nice, busybox, xargs, chroot DIR, flock F...), cu calea scoasa (/usr/bin/ofgwrite =
+# ofgwrite). Se cauta si in $(...) si `...` (si in ghilimele duble), in sirurile date lui sh/bash -c, su -c, flock -c,
+# env -S si eval, si in comanda de dupa find -exec. Oprirea scrierii imaginii ramane („sa nu stricam receptorul
+# omului”): cand nu se poate sti ce porneste (un program dintr-o variabila sau dintr-o substitutie, un shell care isi
+# citeste comenzile din fisier sau de la intrare, un interpretor python/perl, `. fisier`) sau textul nu se poate citi
+# sigur (ghilimele neinchise, prea adanc), se judeca dupa textul intreg, ca inainte.
+_RE_UNEALTA_FLASH = re.compile(r"(?i)(?:ofgwrite\w*|nandwrite|flash_erase(?:all)?|flashcp|mtd_debug|flash_unlock|"
+	r"flash_lock|ubiformat|ubiupdatevol|ubirmvol|ubimkvol)\Z")
+_RE_ATRIBUIRE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\+?=")
+_CUVINTE_SHELL = frozenset(("!", "{", "}", "then", "do", "else", "elif", "if", "while", "until"))
+# invelitorile: optiunile lor care cer o valoare si cate argumente au inaintea programului (timeout DURATA, chroot DIR)
+_INVELITORI = {
+	"nohup": ((), 0), "setsid": ((), 0), "time": ((), 0), "exec": (("-a",), 0), "builtin": ((), 0),
+	"busybox": ((), 0), "doas": (("-u", "-C"), 0), "unbuffer": ((), 0), "catchsegv": ((), 0), "command": ((), 0),
+	"env": (("-u", "--unset", "-C", "--chdir", "-S", "--split-string"), 0),
+	"nice": (("-n", "--adjustment"), 0),
+	"ionice": (("-c", "--class", "-n", "--classdata"), 0),
+	"timeout": (("-s", "--signal", "-k", "--kill-after"), 1),
+	"xargs": (("-n", "-I", "-i", "-d", "-L", "-l", "-P", "-s", "-a", "-E", "-e", "--max-args", "--replace", "--delimiter",
+		"--max-lines", "--max-procs", "--max-chars", "--arg-file", "--eof"), 0),
+	"flock": (("-w", "--timeout", "-E", "--conflict-exit-code"), 1),
+	"stdbuf": (("-i", "-o", "-e"), 0),
+	"chroot": (("--userspec", "--groups"), 1),
+	"taskset": ((), 1),
+	"chrt": ((), 1),
+	"strace": (("-o", "-e", "-p", "-s", "-u", "-E"), 0),
+	"ltrace": (("-o", "-e", "-p", "-s", "-u"), 0),
+	"sudo": (("-u", "-g", "-C", "-h", "-p"), 0),
+}
+# sirul de dupa aceste optiuni e o comanda (sh -c "...", su -c "...", flock F -c "...", env -S "...")
+_OPTIUNI_COMANDA = {"su": ("-c", "--command"), "flock": ("-c", "--command"), "env": ("-S", "--split-string")}
+_SHELLURI = frozenset(("sh", "bash", "ash", "dash", "ksh", "zsh", "hush", "mksh"))
+# programe al caror cod nu se vede aici: se judeca dupa textul intreg
+_OPACE = frozenset(("python", "python2", "python3", "perl", "lua", "node", ".", "source"))
+# awk citeste de obicei (`awk '/x/' fisier`); numai un program care poate porni comenzi (system(), | getline, print | "...")
+# se judeca dupa textul lui
+_AWK = frozenset(("awk", "gawk", "mawk", "nawk"))
+_RE_AWK_PORNESTE = re.compile(r"system\s*\(|\|")
+_COD = "\0cod:"   # textul unui program awk care poate porni comenzi
+_ADANCIME_MAXIMA = 8
+_NESTIUT = "\0?"   # un program despre care nu se poate sti ce porneste
+
+
+class _TextNesigur(Exception):
+	"""Textul nu se poate imparti sigur in comenzi (ghilimele neinchise, substitutie neinchisa, prea adanc)."""
+
+
+def _sfarsitSubstitutie(text, i):
+	"""Pozitia lui ) care inchide paranteza de la i (dupa $), cu ghilimelele si parantezele dinauntru."""
+	adanc, j, n = 0, i, len(text)
+	while j < n:
+		c = text[j]
+		if c == "\\":
+			j += 2
+			continue
+		if c == "'":
+			k = text.find("'", j + 1)
+			if k < 0:
+				raise _TextNesigur()
+			j = k + 1
+			continue
+		if c == '"':
+			j += 1
+			while j < n and text[j] != '"':
+				j += 2 if text[j] == "\\" else 1
+			if j >= n:
+				raise _TextNesigur()
+			j += 1
+			continue
+		if c == "(":
+			adanc += 1
+		elif c == ")":
+			adanc -= 1
+			if adanc == 0:
+				return j
+		j += 1
+	raise _TextNesigur()
+
+
+def _comenziSimple(text):
+	"""-> (comenzi, interioare): comenzi = pentru fiecare comanda simpla, lista cuvintelor [(text fara ghilimele, dinamic)]
+	(o redirectare e un cuvant care incepe cu \\0); interioare = textele din $(...) si `...`. Ridica _TextNesigur."""
+	comenzi, interioare = [], []
+	stare = {"cuvinte": [], "cuvant": [], "dinamic": False, "are": False}
+
+	def gata_cuvant():
+		if stare["are"]:
+			stare["cuvinte"].append(("".join(stare["cuvant"]), stare["dinamic"]))
+		stare["cuvant"], stare["dinamic"], stare["are"] = [], False, False
+
+	def gata_comanda():
+		gata_cuvant()
+		if stare["cuvinte"]:
+			comenzi.append(stare["cuvinte"])
+		stare["cuvinte"] = []
+
+	def substitutie(j):
+		"""$( sau ` de la j: textul dinauntru intra in interioare; -> indexul de dupa ea."""
+		if text[j] == "`":
+			k = text.find("`", j + 1)
+			if k < 0:
+				raise _TextNesigur()
+			interioare.append(text[j + 1:k])
+		else:
+			k = _sfarsitSubstitutie(text, j + 1)
+			interioare.append(text[j + 2:k])
+		stare["cuvant"].append("$")
+		stare["dinamic"] = stare["are"] = True
+		return k + 1
+
+	i, n = 0, len(text)
+	while i < n:
+		c = text[i]
+		if c == "\\":
+			if i + 1 < n and text[i + 1] != "\n":
+				stare["cuvant"].append(text[i + 1])
+				stare["are"] = True
+			i += 2
+		elif c == "'":
+			k = text.find("'", i + 1)
+			if k < 0:
+				raise _TextNesigur()
+			stare["cuvant"].append(text[i + 1:k])
+			stare["are"] = True
+			i = k + 1
+		elif c == '"':
+			stare["are"] = True
+			j = i + 1
+			while True:
+				if j >= n:
+					raise _TextNesigur()
+				d = text[j]
+				if d == '"':
+					break
+				if d == "\\" and j + 1 < n:
+					stare["cuvant"].append(text[j + 1])
+					j += 2
+				elif d == "`" or (d == "$" and j + 1 < n and text[j + 1] == "("):
+					j = substitutie(j)
+				else:
+					if d == "$":
+						stare["dinamic"] = True
+					stare["cuvant"].append(d)
+					j += 1
+			i = j + 1
+		elif c == "`" or (c == "$" and i + 1 < n and text[i + 1] == "("):
+			i = substitutie(i)
+		elif c == "$":
+			stare["cuvant"].append(c)
+			stare["dinamic"] = stare["are"] = True
+			i += 1
+		elif c == "#" and not stare["are"]:
+			k = text.find("\n", i)
+			i = n if k < 0 else k
+		elif c in " \t\r":
+			gata_cuvant()
+			i += 1
+		elif c in ";&|\n()":
+			gata_comanda()
+			i += 1
+		elif c in "<>":
+			# redirectarea: un numar lipit (2>) nu e cuvant; semnul e un cuvant aparte (\0...), tinta e cuvantul urmator
+			lipit = "".join(stare["cuvant"])
+			if not (stare["are"] and lipit.isdigit() and not stare["dinamic"]):
+				gata_cuvant()
+			stare["cuvant"], stare["dinamic"], stare["are"] = [], False, False
+			j = i
+			while j < n and text[j] in "<>&":
+				j += 1
+			stare["cuvinte"].append(("\0" + text[i:j], False))
+			i = j
+		else:
+			stare["cuvant"].append(c)
+			stare["are"] = True
+			i += 1
+	gata_comanda()
+	return comenzi, interioare
+
+
+def _programe(cuvinte, adancime):
+	"""Programele care pornesc dintr-o comanda simpla, dupa invelitori: lista de nume; _NESTIUT cand nu se poate sti ce
+	porneste. Sirurile date ca o comanda (sh -c, su -c, flock -c, env -S, eval) si comanda de dupa find -exec se citesc
+	si ele."""
+	curate, sari = [], False
+	for text, dinamic in cuvinte:
+		if sari:
+			sari = False
+		elif text.startswith("\0"):
+			sari = True
+		else:
+			curate.append((text, dinamic))
+	rez = []
+	while curate:
+		text, dinamic = curate[0]
+		rest = curate[1:]
+		if _RE_ATRIBUIRE.match(text) or text in _CUVINTE_SHELL:
+			curate = rest
+			continue
+		if text == "function":   # function nume { ...; }: numele nu porneste nimic
+			curate = rest[1:]
+			continue
+		if dinamic or not text or any(c.isspace() for c in text):
+			rez.append(_NESTIUT)
+			return rez
+		baza = text.rsplit("/", 1)[-1]
+		rez.append(baza)
+		if baza == "trap":   # trap 'comanda' SEMNAL: comanda ruleaza la semnal
+			argumente = [x for x, _d in rest if x not in ("--", "-p", "-l")]
+			if argumente and argumente[0] != "-":
+				rez.extend(_programeText(argumente[0], adancime + 1))
+			return rez
+		if baza == "alias":   # alias x='comanda': comanda ruleaza cand e chemat x
+			for x, _d in rest:
+				if "=" in x:
+					rez.extend(_programeText(x.split("=", 1)[1], adancime + 1))
+			return rez
+		if baza == "watch":   # watch [-n S] comanda...: ca eval, cuvintele ramase sunt comanda
+			j = 0
+			while j < len(rest) and rest[j][0].startswith("-"):
+				j += 2 if rest[j][0] in ("-n", "--interval") else 1
+			rez.extend(_programeText(" ".join(x for x, _d in rest[j:]), adancime + 1))
+			return rez
+		if baza in _AWK:
+			j = 0
+			while j < len(rest) and rest[j][0].startswith("-") and rest[j][0] != "-":
+				if rest[j][0] in ("-f", "--file") or rest[j][0].startswith("-f"):
+					rez.append(_NESTIUT)
+					return rez
+				j += 2 if rest[j][0] in ("-F", "-v", "--assign", "--field-separator") else 1
+			if j < len(rest) and _RE_AWK_PORNESTE.search(rest[j][0]):
+				rez.append(_COD + rest[j][0])
+			return rez
+		if baza == "command" and rest[:1] and rest[0][0] in ("-v", "-V"):
+			return rez
+		if baza in _SHELLURI:
+			for k, (t, _d) in enumerate(rest):
+				if t == "-c" or (t.startswith("-") and not t.startswith("--") and "c" in t[1:]):
+					if k + 1 < len(rest):
+						rez.extend(_programeText(rest[k + 1][0], adancime + 1))
+						return rez
+			rez.append(_NESTIUT)   # comenzile din fisier sau de la intrare
+			return rez
+		if baza in _OPACE:
+			rez.append(_NESTIUT)
+			return rez
+		if baza == "eval":
+			rez.extend(_programeText(" ".join(t for t, _d in rest), adancime + 1))
+			return rez
+		if baza in _OPTIUNI_COMANDA:
+			for k, (t, _d) in enumerate(rest):
+				if t in _OPTIUNI_COMANDA[baza] and k + 1 < len(rest):
+					rez.extend(_programeText(rest[k + 1][0], adancime + 1))
+				elif "=" in t and t.split("=", 1)[0] in _OPTIUNI_COMANDA[baza]:
+					rez.extend(_programeText(t.split("=", 1)[1], adancime + 1))
+		if baza == "find":
+			for k, (t, _d) in enumerate(rest):
+				if t in ("-exec", "-execdir", "-ok", "-okdir") and k + 1 < len(rest):
+					rez.extend(_programe(rest[k + 1:], adancime))
+			return rez
+		if baza not in _INVELITORI:
+			return rez
+		# invelitoarea: optiunile ei (cu valorile lor), atribuirile (env), argumentul dinaintea programului, apoi programul
+		cu_valoare, argumente = _INVELITORI[baza]
+		j = 0
+		while j < len(rest) and rest[j][0].startswith("-") and rest[j][0] != "-":
+			if rest[j][0] == "--":
+				j += 1
+				break
+			j += 2 if rest[j][0] in cu_valoare else 1
+		while baza == "env" and j < len(rest) and _RE_ATRIBUIRE.match(rest[j][0]):
+			j += 1
+		curate = rest[j + argumente:]
+	return rez
+
+
+def _programeText(text, adancime=0):
+	"""Toate programele care pornesc din text, cu cele din $(...) si `...`. Ridica _TextNesigur."""
+	if adancime > _ADANCIME_MAXIMA:
+		raise _TextNesigur()
+	comenzi, interioare = _comenziSimple(text)
+	rez = []
+	for cuvinte in comenzi:
+		rez.extend(_programe(cuvinte, adancime))
+	for interior in interioare:
+		rez.extend(_programeText(interior, adancime + 1))
+	return rez
+
+
+def _pornesteUneltaFlash(text):
+	"""True cand in text porneste o unealta de scris imaginea (programul fiecarei comenzi). Cand nu se poate sti ce
+	porneste sau textul nu se poate citi sigur: dupa textul intreg, ca inainte."""
+	try:
+		programe = _programeText(text)
+	except _TextNesigur:
+		return bool(_UNELTE_FLASH.search(text))
+	if any(_RE_UNEALTA_FLASH.match(p) for p in programe if p != _NESTIUT and not p.startswith(_COD)):
+		return True
+	if any(p.startswith(_COD) and _UNELTE_FLASH.search(p) for p in programe):
+		return True
+	return _NESTIUT in programe and bool(_UNELTE_FLASH.search(text))
+
+
 def _comandaOprita(comanda, realpath=None):
 	"""Motivul pentru care o comanda nu se ruleaza (flash sau scriere pe pornire), sau "" (aproape orice comanda)."""
 	text = _faraLegaturi(comanda or "", realpath)
-	if _UNELTE_FLASH.search(text):
+	if _pornesteUneltaFlash(text):
 		return "scrierea imaginii in memoria flash nu se face prin asistenta"
 	for bucata in re.split(r"[;&|\n]", text):
 		m = _SCRIERE_BRUTA.search(bucata)
@@ -1907,6 +2216,12 @@ def ruleaza(op, args, ctx=None):
 	functie = TABEL.get(op)
 	if functie is None:
 		return Rezultat(1, text="(operatie necunoscuta: %s)" % op)
+	try:
+		# MSK0212B: sursele IPTV ale mastii verificate acum, nu dupa rarirea pe ceas (o sursa adaugata acum o clipa)
+		from Components.HdsAsistentaControl import verificaSurseAcum
+		verificaSurseAcum()
+	except Exception:
+		pass
 	try:
 		rez = functie(ctx, list(args or []))
 	except Exception as e:

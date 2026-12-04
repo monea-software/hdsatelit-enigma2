@@ -2947,7 +2947,7 @@ class Actualizari(object):
 		# cu fsync, ca randurile sa ramana si dupa o repornire dura; din 0.7.5 (ASM, TODO 15.11 00:02 (HdsPachete in fir))
 		# fsync-ul e pe un fir separat: la fiecare rand scris de opkg in timpul instalarii, firul enigma2 statea 2,8-4 s
 		# in el pe Solo SE (tastele intarziau pana la 1,4 s)
-		P.scrie_jurnal_rotit(JURNAL, '%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), rand), MARIME_JURNAL,
+		P.scrie_jurnal_fundal(JURNAL, '%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), rand), MARIME_JURNAL,
 			sincron=P.SINCRON_FUNDAL)
 
 	def _cheie_status(self):
@@ -3187,6 +3187,20 @@ class Actualizari(object):
 				sterse, puse = pune_la_loc_sau_sterge(radacina, surse, stari, c)
 				return {'stare': NESEMNATA, 'eroare': curata('; '.join(g[:3])), 'sterse': sterse, 'puse_la_loc': puse}, None
 			tine_minte_indexurile(radacina, canal, baza, semnata)
+			if repara:
+				try:
+					from Components import HdsOpkgOrfane, HdsPluginuriImagine
+					from Components.HdsPluginPolicy import PROTECTED
+					protejate = set(HdsPluginuriImagine.pacheteImagine(radacina))
+					if not protejate:
+						raise OSError('inventarul pachetelor imaginii lipseste')
+					protejate.update(PROTECTED)
+					scoase = HdsOpkgOrfane.repara(radacina, c.status_file, c.info_dir, protejate,
+						(c.lock_file,) + LACATE_OPKG)
+					if scoase:
+						self._jurnal('repara imaginea: intrari externe fara fisiere info scoase: ' + ', '.join(scoase))
+				except (ImportError, OSError) as exc:
+					self._jurnal('repara imaginea: intrarile opkg au ramas neschimbate: %s' % type(exc).__name__)
 			return rezultat_din_liste(radacina, surse, semnata, c, repara=repara), semnata
 
 		def gata(rez, eroare):
@@ -4436,6 +4450,25 @@ def _stareZilnicaPeFir(radacina, canal, baza, credentiale, muta):
 	return rez
 
 
+def _verificareZilnicaPeFir(radacina, permite_mutarea):
+	canal, _surse, baza_feed = canalul(radacina)
+	if canal not in ('proba', 'public'):
+		return {'pas': 'oprit'}
+	if fara_retea(radacina):
+		return {'pas': 'fara_retea'}
+	img = imaginea(radacina)
+	credentiale = citeste_netrc(radacina) if canal == 'proba' else None
+	baza = baza_feed or img['baza']
+	muta = permite_mutarea and not opkg_ocupat(radacina)
+	rez = _stareZilnicaPeFir(radacina, canal, baza, credentiale, muta)
+	try:
+		anunt_driver = text_anunt_driver(rez[0], radacina) if not rez[1] else (None, None)
+	except Exception:
+		anunt_driver = (None, None)
+	return {'pas': 'gata', 'canal': canal, 'img': img, 'baza': baza, 'rez': rez,
+		'anunt_driver': anunt_driver, 'fara_retea': rez[1] == FARA_RASPUNS and fara_retea(radacina)}
+
+
 class VerificareZilnica(object):
 	"""La 5 minute dupa pornire si apoi o data pe zi, numai cu internetul activ: stare.json al canalului; un anunt
 	pentru fiecare actualizare noua (o singura data). Nu porneste opkg. Din 0.8.0 (AUT1), cu Actualizari automate
@@ -4475,24 +4508,25 @@ class VerificareZilnica(object):
 
 	def verifica(self):
 		self.ceas.stop()
+		if self._lucrare is not None:
+			return
 		if not zilnic_pornit():
 			return self.porneste(ZI)
-		canal, _surse, baza_feed = canalul(self.radacina)
-		if canal not in ('proba', 'public'):
-			return self.porneste(ZI)
-		if fara_retea(self.radacina):
-			return self._fara_internet()
-		self._fara_retea = False
-		img = imaginea(self.radacina)
-		credentiale = citeste_netrc(self.radacina) if canal == 'proba' else None
-		baza = baza_feed or img['baza']
 		radacina = self.radacina
 		# 0.7.9 (UNF9): trecerea pe feedul unic (sau intoarcerea) numai cat nu lucreaza alt opkg sau o cautare de aici
-		muta = actualizari.faza == 'liber' and not opkg_ocupat(radacina)
+		permite_mutarea = actualizari.faza == 'liber'
 		from Components.HdsPazaModel import LucrareFundal
 
-		def gata(rez, eroare):
+		def gata(foto, eroare):
 			self._lucrare = None
+			if eroare or not foto:
+				return self.porneste(REINCERCARE)
+			if foto['pas'] == 'oprit':
+				return self.porneste(ZI)
+			if foto['pas'] == 'fara_retea':
+				return self._fara_internet()
+			self._fara_retea = False
+			canal, img, baza, rez = foto['canal'], foto['img'], foto['baza'], foto['rez']
 			stare, cod, baza_dupa, nota = rez if rez and not eroare else ({}, EROARE, baza, '')
 			if nota:
 				actualizari._jurnal('verificarea zilnica, feedul: %s' % nota)
@@ -4500,7 +4534,7 @@ class VerificareZilnica(object):
 				stare, cod = {'eroare': 'stare.json e al canalului %s' % curata(stare.get('canal'))}, NESEMNATA
 			if cod == FARA_RASPUNS:
 				# 0.8.0 (AUT1): internetul a plecat intre timp, sau ruta e, dar internetul nu (serverul nu raspunde)
-				if fara_retea(self.radacina):
+				if foto['fara_retea']:
 					return self._fara_internet()
 				self._pauza = min(REINCERCARE, self._pauza * 2 if self._pauza else PAUZA_SERVER_S)
 				print('[HdsActualizari] verificarea zilnica: %s; reiau peste %d s' % (curata(stare.get('eroare')) or cod,
@@ -4531,7 +4565,7 @@ class VerificareZilnica(object):
 				text = None
 			if not text and not imagine_noua and not actualizari.repornire and not self.de_instalat:
 				try:
-					text, cheie = text_anunt_driver(stare, self.radacina)
+					text, cheie = foto['anunt_driver']
 				except Exception as e:
 					print('[HdsActualizari] anuntul driverului: %r' % (e,))
 					text, cheie = None, None
@@ -4545,7 +4579,16 @@ class VerificareZilnica(object):
 				except Exception as e:
 					print('[HdsActualizari] anuntul: %s' % e)
 			self.porneste(ZI)
-		self._lucrare = LucrareFundal(lambda: _stareZilnicaPeFir(radacina, canal, baza, credentiale, muta), gata)
+		cerere = object()
+		self._lucrare = cerere
+		try:
+			lucrare = LucrareFundal(lambda: _verificareZilnicaPeFir(radacina, permite_mutarea), gata)
+		except Exception as e:
+			self._lucrare = None
+			print('[HdsActualizari] verificarea zilnica asteapta lucrator: %s' % type(e).__name__)
+			return self.porneste(REINCERCARE)
+		if self._lucrare is cerere:
+			self._lucrare = lucrare
 
 	# ---- 0.8.0 (AUT1): instalarea singura
 	def motiv_auto(self):

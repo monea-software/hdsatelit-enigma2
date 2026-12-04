@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "en": {
+  "titlu": "Privacy notice for beta testers",
+  "versiune_text": "Version 5, 29 November 2026",
+  "rezumat": "What data your receiver sends when you are a beta tester of the HD Satelit image, who receives it, why, how long we keep it and how you can opt out at any time.",
+  "sectiuni": [
+   {
+    "titlu": "In short",
+    "paragrafe": [
+     "The receiver gets a random identifier. Name and e-mail are optional. We use the data to improve the image on your model. Logs may contain the technical data described below; passwords are masked.",
+     "The receiver also sends a fingerprint calculated from its board, so it is counted only once even if installed in multiple slots or reinstalled. The MAC address or serial number cannot be found from the fingerprint, and they never leave the receiver.",
+     "Tester programme data is sent after consent, only for the ticked kinds. Separately, a failed start can automatically send the technical report described below. Remote assistance starts only when you request it.",
+     "If you leave “Send automatically every day” ticked, the receiver sends by itself, once a day, at night, only the kinds you ticked. You can untick it at any time.",
+     "Separately from signing up as a tester, on a failed startup the receiver can automatically send an anonymous technical report, without personal data, to fix startup. If you write on the receiver forum, the message appears publicly with the name you chose or with an automatic name."
+    ]
+   },
+   {
+    "titlu": "Who receives the data",
+    "paragrafe": [
+     "The data is received by Eduard Monea, a private individual, who makes the HD Satelit image. Monea Software and HD Satelit are the brands he works under; they are not companies.",
+     "For any question about your data, write to us at contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Write to us at contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "No payment or other rewards",
+    "paragrafe": [
+     "Beta testing is voluntary and is not rewarded with money or in any other way. Your reward is better software on your own receiver, made the way you want it. HD Satelit is developed by a private individual, with very limited resources, used for test receivers and for development tools, which are expensive. If we obtain sponsorships from manufacturers, new receivers or prizes, we will offer them to beta testers through contests, as the budget allows. Until then we work in the spirit of the open source community: everyone's contribution makes the software better for all."
+    ]
+   },
+   {
+    "titlu": "What data the receiver sends",
+    "paragrafe": [
+     "On sign-up, the receiver shows you six kinds of data, all ticked by default, each with its short line, and below them the “Send automatically every day” tick (see below, under automatic sending). You can untick any of them, on sign-up or later, from the tester menu, under “The data I send”, on the receiver or in the web interface. Only the ticked kinds are sent."
+    ],
+    "tabel": [
+     [
+      "Crash and error logs",
+      "What happened when the interface stopped or a screen crashed; passwords are masked, other technical data from the log may remain."
+     ],
+     [
+      "Scanned channels",
+      "Satellites, frequencies and channel names found during scanning, for the database of all receivers and for SatBase. No favourites, no cable and no terrestrial."
+     ],
+     [
+      "Memory, processor, temperature and startup",
+      "How busy the receiver is during the day and how long startup takes."
+     ],
+     [
+      "Screens and functions used",
+      "Which screens you open and how often, so we know what to improve first."
+     ],
+     [
+      "Receiver details",
+      "Memory, tuners, network cards (without MAC address), HDMI output, drivers and installed access modules, so we can adapt the image and receiver list."
+     ],
+     [
+      "Test results",
+      "What the tests you started from the tester menu found: what works and what does not on your model."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Every package starts with the same few lines: the random identifier, the receiver fingerprint, the receiver model, the verdict of the model guard (the chip, the board type and the internal memory rounded to GB, which are values of the model, not of your particular receiver), the image version, the menu language, the hours of use and the time the data was collected. The model comes from the image, not from you: if the model guard does not recognise the receiver, the model is sent empty.",
+     "On “I agree”, the consent goes out (your ticks, the notice version and, if you wrote them, your name and e-mail) and a first sending of the ticked kinds. After that, each kind is sent as described below."
+    ]
+   },
+   {
+    "titlu": "Crash and error logs",
+    "paragrafe": [
+     "What they contain: new logs written when the interface stopped or a screen crashed. From those written by system, only last interface log lines and version leave; from a crashed screen, screen name and error trace. Other image error logs kept by receiver after restart also leave: update log (what installed and with what result) and extension logs (install, update, remove). Plus new receiver watchdog lines: when interface restarted and why. System log does not leave.",
+     "Logs are sent to the team with passwords masked with ***. They may contain channel names, network addresses, file paths and other technical data present in the log. Do not assume the entire text is anonymous. Do not write passwords or personal data in messages.",
+     "How often: only new logs since the last sending. With automatic sending, the receiver checks for them 5 minutes after each interface start (so also after an unexpected stop or a failed update) and once a day, at night; otherwise, when you press “Send now”. At most 3 logs are sent per day. How big: from one log at most the last 64 KB of text is sent; a package is usually 3-20 KB, compressed."
+    ]
+   },
+   {
+    "titlu": "Scanned channels",
+    "paragrafe": [
+     "What they contain: satellite channels only. Transponders (satellite position, frequency, symbol rate, polarisation, FEC, DVB-S or DVB-S2 system, modulation, roll-off and pilot) and the services on them (SID, TSID and ONID numbers, service type, name and provider).",
+     "Not sent: cable and terrestrial channels (they would show your operator and region), favourite lists, PIDs and internet streams.",
+     "How often: on sign-up; then, with automatic sending, only after a scan that changed the list and at most once a week; with “Send now”, whenever the list changed since the last sending. How big: usually 20-150 KB, compressed; a list larger than 512 KB is not sent.",
+     "What they are used for: for the database of all receivers and for SatBase (satbase.hdsatelit.com), so frequencies stay up to date for everyone."
+    ]
+   },
+   {
+    "titlu": "Memory, processor, temperature and startup",
+    "paragrafe": [
+     "What they contain: memory (total, free, lowest and daily average, highest memory used by the interface), processor load (daily average and peak), processor temperature (average and peak), how long startup takes, how many times the interface restarted that day and how long the receiver stayed on. The receiver measures them every 10 minutes, only while you are signed up.",
+     "How often: once a day, with automatic sending, or when you press “Send now”; what has been collected since the last sending goes out. How big: under 1 KB."
+    ]
+   },
+   {
+    "titlu": "Screens and functions used",
+    "paragrafe": [
+     "What they contain: how many times each receiver screen was opened, by its program name (for example ChannelSelection, channel list; at most 150 screens), how many channel changes and how many recordings started. The receiver counts them only while signed up. Channels watched, recordings made or file names are not sent.",
+     "How often: once a day, with automatic sending, or when you press “Send now”; the count since the last sending goes out. How big: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Receiver details",
+    "paragrafe": [
+     "What they contain: how your receiver is built, not what you do with it. The board (model given by model guard, chip, board type, board name reported by system, processor and number of cores), memory (RAM, internal memory and names and sizes of its partitions, without contents), tuners (slot, type, modes and name), Wi-Fi, Bluetooth and Ethernet network cards (type, how connected in receiver, product code, name and driver), HDMI output (picture modes, HDR and CEC), front display, remote control type, driver versions, connected USB devices (type, product code and name) and names of packages left half installed after an update.",
+     "Installed access modules: for each, the package name and its version, the feed from which the same version can be obtained, whether it is the selected module and whether it is running. Without their configuration files, keys, servers, readers or the channels opened with them.",
+     "Not sent: MAC address of network cards, your network name, IP addresses, serial number of USB devices and file names on them.",
+     "How often: on sign-up, then only when something changes. The receiver remembers a checksum of the last sent package and sends again only when current data gives a different sum.",
+     "What they are used for: to adapt the image to each model and to complete the receiver list on the site (memory, tuners, Wi-Fi). The server keeps only the last package from your receiver."
+    ]
+   },
+   {
+    "titlu": "Test results",
+    "paragrafe": [
+     "What they contain: what the receiver tests you start yourself from the tester menu, under “Receiver tests”, found, when your image has them: which tests ran, which worked and which did not and why, how long they took and measured values, with model and image version. The server keeps only known test fields and replaces any text resembling a MAC or IP address with a placeholder.",
+     "How often: when you send the results yourself from the tests screen and, with automatic sending, once a day, only if the result of the last run changed since the previous sending. How big: at most 128 KB.",
+     "What they are used for: to know what works and what does not on each receiver model."
+    ]
+   },
+   {
+    "titlu": "Automatic sending",
+    "paragrafe": [
+     "If you leave “Send automatically every day” ticked, the receiver sends by itself, once a day, at night, only the kinds of data you ticked, and right after an unexpected stop of the interface or after a failed update. Nothing is sent twice. You can untick it at any time; then only what you send yourself with “Send now”, or your messages, goes out. The tick is set by default, like the kinds of data, and you change it in the tester menu, under “The data I send”.",
+     "When: once a day, between 03:00 and 06:00 receiver time, at a minute chosen at random on each boot (so not all receivers arrive at once) and at least 20 hours after the previous sending. If the receiver was off at night and more than 26 hours have passed, it sends on the next boot, after 5-35 minutes. It also checks for new logs 5 minutes after each interface start. It does not send during a recording or while packages are being installed: it tries again in 10 minutes.",
+     "“Send now”, from the tester menu or from the web interface, gathers on the spot all ticked kinds and sends them, whether the automatic tick is set or not.",
+     "Without internet, the packages wait on the receiver, in a queue: at most 20 packages and 1 MB, and beyond that the oldest are lost first. The receiver tries again after an hour. What was sent and what is waiting you see in the tester menu, under “What I sent”; the time of the last sending is written at the bottom of the tester menu."
+    ]
+   },
+   {
+    "titlu": "Messages from the tester menu",
+    "paragrafe": [
+     "After you sign up, you can send us a message from the tester menu: the kind (bug, idea or question), your text and, if you want, the screen or function you are writing about.",
+     "Only if you tick it when sending, the message also receives the last error log, cleaned as above, and a screenshot with menus only, without the channel picture. On the receiver, after you press Send, you have 15 seconds to close the tester menu and open the screen you are writing about; then the receiver takes the screenshot. From the web interface, the screenshot is taken on the spot, with whatever is on screen then.",
+     "Limits: text is at most 4000 characters, screenshot at most 400 KB and at most 10 messages are sent per day. You find team replies in the tester menu, under “Replies from the team”.",
+     "Messages do not go to the forum on their own. If a message is useful to others too, we write a topic on the forum, without your data, and send you the link. Do not write passwords or other data you do not want us to know in messages."
+    ]
+   },
+   {
+    "titlu": "What the receiver does not send",
+    "lista": [
+     "the connection address is not kept as a profile field; technical addresses may exist in sent logs;",
+     "the MAC address and serial number of the receiver or USB devices (the fingerprint is calculated from the board, but does not reveal them);",
+     "passwords, keys and tokens;",
+     "Wi-Fi network name;",
+     "your channel lists: favourites, cable and terrestrial channels, internet streams;",
+     "names of your films and recordings;"
+    ]
+   },
+   {
+    "titlu": "Anonymisation",
+    "paragrafe": [
+     "The identifier: when you sign up, the receiver picks at random a number of 32 hexadecimal digits. It does not come from the MAC address, the serial number or anything else of the receiver, so it does not lead to you. You can see it in the tester menu and on the receiver's web page; write it down if you want to be able to ask us something without the receiver. When you leave the programme and delete the data, the anonymous identifier stays on the receiver indefinitely. The profile and the personal data are deleted.",
+     "The fingerprint: the receiver calculates it from the MAC address of the network card and the internal memory serial number, with a one-way function (PBKDF2-SHA256, 100,000 rounds); only the result leaves, 32 hexadecimal digits. It is the same in any slot and after any reinstall, so the server counts your receiver only once. The MAC address and serial number cannot be found from it, and these never leave the receiver. We use it for nothing else.",
+     "The IP address: the server program does not read it or write it, and the web server's log is off for the programme's addresses. The web server uses it only in memory, to stop requests that come too often from the same address, without linking it to the data. This does not exclude technical addresses appearing in the text of submitted logs.",
+     "Time: the time the data was collected goes out rounded to the minute, in UTC, without your time zone.",
+     "The way: the data is sent only over HTTPS, with the server's certificate checked. The connection goes through Cloudflare, which protects the whole stb.hdsatelit.com site, as with any of its pages."
+    ]
+   },
+   {
+    "titlu": "Name and e-mail (optional)",
+    "paragrafe": [
+     "You can leave them blank; the programme works the same. If you write them, they go out only together with the consent (on sign-up and when you change ticks) and stay on the server in a separate table. We use the name only so we can ask you about a problem found on your receiver, and the e-mail only for team replies.",
+     "If you gave an e-mail, you receive the team's replies to your messages on it (at most one e-mail every 10 minutes) and you can unsubscribe at any time, with one click, from the link at the end of each e-mail.",
+     "They do not appear anywhere publicly and we do not give them to anyone; they are not the public name below. If you delete them from the tester menu, under “The data I send”, they are also deleted from the server."
+    ]
+   },
+   {
+    "titlu": "Public name and linking an account (optional)",
+    "paragrafe": [
+     "If you want to appear publicly as a beta tester, in the tester menu, under “Public profile”, you choose a public name: 2-40 characters, letters, digits, space, dot or hyphen. The server gives it in the public list of testers of each model, so that it appears on the site, on the beta testers page and at your receiver model. Without a public name you do not appear anywhere.",
+     "For the public name, the receiver makes its own secret key, kept only on the receiver, which never appears on screen or in the web interface; the server keeps only a fingerprint of it (SHA-256). You do not type any password on the receiver.",
+     "When the receiver shows them to you, there are two more ways: you link an account you already have on the image forum (stb.hdsatelit.com/forum), with a QR code scanned with the phone where you are logged into the forum or with a 6-digit code from the linking page; or you enter an e-mail on the receiver, and the server sends you a confirmation link for a new forum account, where you set your password from any device. The codes are single-use, expire in 10 minutes and have a try limit. These two ways appear on the receiver only after we enable them on the server.",
+     "When linking an account, the tester server keeps only your forum account name, linked to the receiver identifier. The forum does not see the identifier or the data sent by the receiver. We use the account e-mail only for the account and for team replies.",
+     "You remove the public name at any time, from the receiver (“Stop appearing publicly”) or from the web interface; you unlink the account the same way. Leaving the programme deletes both the public name and the link; your forum account stays yours."
+    ]
+   },
+   {
+    "titlu": "Remote assistance (optional)",
+    "paragrafe": [
+     "Separately from the data above, you can start Remote assistance, from Menu > Settings > Remote assistance (up to 0.6.12, from the tester menu) or from the /asistenta page of the web interface. Only you start it and choose the duration: 2 hours (default), 24 hours, one week, one month or permanent. You can change the duration while it is on and stop it at any time, from the receiver or from the web interface; at the end of the chosen duration it stops on its own. If you choose permanent, it stays on until you stop it.",
+     "While it is on, you see a sign on screen. The team can see the screens, settings and channel picture and can control the receiver through all menus, including those of access modules, can install packages and restart the interface. Requests appear in the log. You can stop at any time.",
+     "What reaches us: the receiver model and version, country, time and start duration, what you chose under “What can we help you with?” and the line written by you, if provided, and the responses to log requests. We do not keep your internet address. Data stays on our server 30 days, then it is deleted. The receiver also sends its board fingerprint; if registered as a tester, it sends the registration name or public name. Assistance allows access to settings and files according to information shown when starting it."
+    ]
+   },
+   {
+    "titlu": "Why we use the data",
+    "paragrafe": [
+     "Only to improve the HD Satelit image on your receiver model: to find and fix crashes, to see how busy the receiver is, which screens matter most and what works or not on each model, and to adapt the image for each model. Scanned channels also go to the database of all receivers and to SatBase, so frequencies are up to date for everyone, and receiver data helps us complete the receiver list on the site. We do not sell the data and do not use it for ads.",
+     "The basis: your consent. You give it on the receiver or in the web interface, with the tick “I have read the Privacy notice and I agree to send the data ticked above.” and with the “I agree” button. The tick is the only one unticked by default, and without it the button does not work. You can withdraw consent at any time (see below).",
+     "The only thing done automatically with the data: the server counts the receivers signed up per model, each only once (by fingerprint), and the number appears on the receiver's page on the site. When a model in alpha has a tester whose receiver ran the image for a few hours, the model can move to beta on the site. That number and date say nothing about you."
+    ]
+   },
+   {
+    "titlu": "Where the data is stored",
+    "paragrafe": [
+     "On the server of the site stb.hdsatelit.com, rented from Hetzner, in Germany (European Union). Only we, who work on the image, read it."
+    ]
+   },
+   {
+    "titlu": "How long we keep it",
+    "lista": [
+     "crash and error logs and test results: 6 months;",
+     "memory, processor, temperature and startup, then screens and functions used: 12 months;",
+     "scanned channels and receiver details: only the last package of the receiver, while you are signed up;",
+     "consent, name and e-mail, public name and linking an account: until you leave the programme or until 12 months pass with no news from the receiver;",
+     "the receiver fingerprint: while you are signed up; after leaving the programme, the server keeps only a sum of it for 12 months, without identifier and without other data, so a new sign-up of the same receiver is not announced as a new receiver;",
+     "messages, replies and attached logs: also until you leave the programme or until 12 months pass with no news from the receiver; attached screenshots: 6 months;",
+     "daily database backups also keep deleted data for at most 14 days."
+    ],
+    "paragrafe_dupa": [
+     "The anonymous identifier, chosen at random, stays on the receiver indefinitely, including after the data is deleted. The name, email, public name, account link, profile key and personal packages are deleted; the kept identifier does not keep the profile or the registration on the server.",
+     "“With no news” means without any package, consent or message from the receiver. The server deletes by itself, every day, what has passed the deadline. Only the number of testers on each model and the date a model was confirmed remain: they are not anyone's data."
+    ]
+   },
+   {
+    "titlu": "How to opt out and request deletion",
+    "pasi": [
+     "Untick a kind of data in the tester menu, under “The data I send”, on the receiver or in the web interface: that kind is no longer sent, and the server refuses it too.",
+     "You untick “Send automatically every day”: nothing goes out on its own anymore, only what you send. If you also untick all kinds, no data goes out at all. What you sent stays stored until the deadlines above.",
+     "Choose “Pause (keep registration)”: sending stops and you leave the active tester count. The identifier, profile, name, e-mail, linked account and your choices remain; when you start again, you continue the same sign-up. Pausing is not data deletion.",
+     "Choose “Leave the programme and delete the data”, on the receiver or in the web interface: the server deletes everything linked to your identifier (the fingerprint, the packages, the channels, the receiver details, the test results, the messages, the name and the e-mail, the public name and the account link). The receiver deletes the personal data, the profile key and the personal packages, but keeps the anonymous identifier indefinitely. Without internet, the deletion request stays saved and leaves first when the connection returns. Signing up again uses the same identifier, with a new consent and without the deleted profile.",
+     "Without the receiver (you gave it away, restored it or it no longer starts): write to us at contact@hdsatelit.com with the identifier, and we delete the data."
+    ],
+    "paragrafe_dupa": [
+     "Withdrawing consent does not change what was done with the data until then."
+    ]
+   },
+   {
+    "titlu": "Your rights",
+    "paragrafe": [
+     "You have the right to find out what data we hold for your identifier and to receive a copy of it, to correct your name, e-mail and public name, to ask for the data to be deleted and to withdraw your consent at any time. Withdrawing does not change what was done with the data before. Write to us at contact@hdsatelit.com, with the identifier, and we answer within one month at most. You can always see the last package sent on the receiver itself, under “What I am sending now”.",
+     "If you think we do not handle your data properly, you can complain to the data protection authority: in Romania, the National Supervisory Authority for Personal Data Processing (ANSPDCP, dataprotection.ro), or the authority in your country."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "When the notice changes",
+    "paragrafe": [
+     "Version 5, of 29 November 2026, corrects the description of full assistance, logs with masked passwords and the technical startup report. Version 4 clarified keeping the local identifier; version 3 added access modules and pause. Changing the notice asks again for consent for the ticked data. Until you accept, the tester programme stops sending, except for the deletion request.",
+     "At the bottom of the tester menu you see the date of your consent and the version of the notice you accepted."
+    ]
+   }
+  ],
+  "noutati": [
+   "The notice describes full assistance, logs with masked passwords and the automatic technical startup report. Assistance starts only when you request it and you can stop it at any time."
+  ]
+ }
+}

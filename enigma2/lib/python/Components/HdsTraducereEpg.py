@@ -302,7 +302,8 @@ def mediiExterne():
 	„bind” ale unui dosar intern nu sunt medii externe si nu se ating (nici os.stat)."""
 	try:
 		from Components import HdsImportSurse
-		return [m["punct"] for m in HdsImportSurse.medii() if m.get("fel") in ("stick", "disc")]
+		# AS366: si stickul sau discul de pe care porneste imaginea (fara el, pornita de pe stick, totul ramanea in RAM)
+		return [m["punct"] for m in HdsImportSurse.medii(discul_pornirii=True) if m.get("fel") in ("stick", "disc")]
 	except Exception as e:
 		_jurnal("mediile externe nu s-au putut citi: %s" % e.__class__.__name__)
 		return []

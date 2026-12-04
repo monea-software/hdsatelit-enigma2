@@ -36,6 +36,8 @@
 # Trimitere(posteaza=...)).
 
 import base64
+import _thread
+import copy
 import gzip
 import hashlib
 import io
@@ -83,6 +85,14 @@ JURNALE_LA_S = 6 * 3600
 ZI_S = 24 * 3600
 SAPTAMANA_S = 7 * ZI_S
 REINCERCARE_S = 3600
+# STR0112A (01.12.2026): dupa refuzuri trecatoare la rand (retea, 5xx, 429 de la nginx) asteptarea se dubleaza de la
+# REINCERCARE_S pana la REINCERCARE_MAX_S, cu pana la 10% in plus la intamplare, si tine si peste o repornire a interfetei
+# (stare.json "reia_la", "reluari"). Limita pe zi a serverului (429 cu "prea_multe": jurnale, pachete, mesaje pe zi UTC)
+# tine numai pachetele acelui fel pana dupa miezul noptii UTC, plus pana la LIMITA_ZI_INTAMPLARE_S (stare.json "plin");
+# celelalte pleaca. Masurat: pe 01.12 receptorul 6e9226f7 (SF8008) a atins 12 pachete de jurnale la 15:09Z, iar
+# raportul lui de la 16:12Z a stat in coada in spatele jurnalelor refuzate; in 30 de zile 174 de zile-receptor la limita.
+REINCERCARE_MAX_S = 6 * 3600
+LIMITA_ZI_INTAMPLARE_S = 1800
 REINCERCARE_INTREBARE_S = 60
 
 COADA_MAX = 20
@@ -1027,7 +1037,7 @@ def limbaNotei(limba_=None):
 	"""Limba copiei livrate; engleza pentru limbile fara traducere integrala."""
 	limba_ = limba() if limba_ is None else limba_
 	cod = (limba_ or "").lower().replace("-", "_").split("_")[0]
-	return cod if cod in ("ro", "ru") else "en"
+	return cod if cod in ("ar", "bg", "ca", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "fy", "hr", "hu", "is", "it", "lt", "lv", "nl", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sq", "sr", "sv", "tr", "uk", "uz") else "en"
 
 
 def adresaNotei(limba_=None):
@@ -1046,25 +1056,31 @@ def _randuriNota(valoare):
 	return rez
 
 
-def _documentNota(cale_nota):
-	try:
-		if os.path.getsize(cale_nota) > NOTA_TEXT_MAX:
-			return None
-		with open(cale_nota, "rb") as f:
-			d = json.loads(f.read().decode("utf-8"))
-	except (OSError, IOError, ValueError):
-		return None
-	if not isinstance(d, dict) or d.get("versiune") != NOTA:
-		return None
-	return d
+def _documentNota(cale_nota, limba_=None):
+	cod = limbaNotei(limba_)
+	local = os.path.join(os.path.dirname(cale_nota), "nota-testeri", cod + ".json")
+	for candidat in (local, cale_nota):
+		try:
+			if os.path.getsize(candidat) > NOTA_TEXT_MAX:
+				continue
+			with open(candidat, "rb") as f:
+				d = json.loads(f.read().decode("utf-8"))
+		except (OSError, IOError, ValueError):
+			continue
+		if not isinstance(d, dict) or d.get("versiune") != NOTA:
+			continue
+		if candidat == local and not isinstance(d.get(cod), dict):
+			continue
+		return d
+	return None
 
 
 def textNota(limba_=None, cale_nota=None):
 	"""Nota livrata in limba meniului; None cand lipseste ori versiunea nu corespunde."""
-	d = _documentNota(cale_nota or CALE_NOTA)
+	d = _documentNota(cale_nota or CALE_NOTA, limba_)
 	if d is None:
 		return None
-	n = d.get(limbaNotei(limba_)) or {}
+	n = d.get(limbaNotei(limba_)) or d.get("en") or d.get("ro") or {}
 	if not isinstance(n, dict) or not isinstance(n.get("sectiuni"), list):
 		return None
 	parti = [n.get("versiune_text") or "", n.get("rezumat") or ""]
@@ -1092,7 +1108,7 @@ _ceruteAcum = {}
 class Contor(object):
 	"""Orele de functionare cumulate (fara standby) si numaratoarea folosirii, in fisierul ORE (un JSON mic)."""
 
-	def __init__(self, cale_fisier=None, ceas=None):
+	def __init__(self, cale_fisier=None, ceas=None, citire=True):
 		self.cale = cale_fisier or cale("ore.json")
 		self.ceas = ceas or time.monotonic
 		self.secunde = 0.0
@@ -1101,7 +1117,13 @@ class Contor(object):
 		self.inregistrari = 0
 		self._ultim = None
 		self._scris = None
-		self.citeste()
+		self._discLacat = threading.Lock()
+		self._coadaLacat = threading.Lock()
+		self._serieScriere = self._serieSalvata = 0
+		self._scriereInCurs = False
+		self._scriereCeruta = None
+		if citire:
+			self.citeste()
 
 	def citeste(self):
 		d = citesteJson(self.cale, {}) or {}
@@ -1133,12 +1155,49 @@ class Contor(object):
 		return self._scris is not None and acum - self._scris >= interval
 
 	def scrie(self, acum=None):
+		"""Salvare explicita, inclusiv la oprire: bariera fata de scrierile periodice."""
+		self._scrieDate(self._fotografieScriere(acum))
+
+	def _fotografieScriere(self, acum):
 		self._scris = self.ceas() if acum is None else acum
+		self._serieScriere += 1
+		return (self._serieScriere, _GENERATIE, {"secunde": int(self.secunde),
+			"ecrane": dict(self.ecrane), "zapuri": self.zapuri, "inregistrari": self.inregistrari})
+
+	def _scrieDate(self, cerere):
+		serie, generatie, date = cerere
 		try:
-			scrieJson(self.cale, {"secunde": int(self.secunde), "ecrane": self.ecrane, "zapuri": self.zapuri,
-				"inregistrari": self.inregistrari})
+			with self._discLacat:
+				if generatie != _GENERATIE or serie <= self._serieSalvata:
+					return
+				scrieJson(self.cale, date)
+				self._serieSalvata = serie
 		except (OSError, IOError) as e:
 			_jurnal("contorul orei: %s" % e)
+
+	def scrieInFundal(self, acum=None):
+		"""O singura scriere activa si cel mult fotografia cea mai noua in asteptare."""
+		cerere = self._fotografieScriere(acum)
+		with self._coadaLacat:
+			self._scriereCeruta = cerere
+			if self._scriereInCurs:
+				return
+			self._scriereInCurs = True
+			try:
+				_thread.start_new_thread(self._scrieCoada, ())
+			except Exception:
+				self._scriereInCurs = False
+				self._scris = (self.ceas() if acum is None else acum) - SCRIERE_PANA_LA_INTREBARE_S
+				_jurnal("contorul orei: scrierea pe fir se reia la urmatorul tic")
+
+	def _scrieCoada(self):
+		while True:
+			with self._coadaLacat:
+				cerere, self._scriereCeruta = self._scriereCeruta, None
+				if cerere is None:
+					self._scriereInCurs = False
+					return
+			self._scrieDate(cerere)
 
 	def numaraEcran(self, nume):
 		if not nume or esteEcranDeAcces(nume):
@@ -2506,7 +2565,10 @@ def _taieCoada():
 			marimi[f] = 0
 	pastrate = list(fisiere)
 	while pastrate and (len(pastrate) > COADA_MAX or sum(marimi[f] for f in pastrate) > COADA_OCTETI):
-		vechi = next((f for f in pastrate if "-sterge-" not in f), None)
+		# intai cele mai vechi pachete automate (date: jurnale, canale, sistem...), abia apoi mesajul sau acordul
+		# utilizatorului (STR0112A: jurnalele tinute de limita zilei umpleau coada)
+		vechi = next((f for f in sorted(pastrate, key=lambda x: (0 if "-date-" in x else 1, x)) if "-sterge-" not in f),
+			None)
 		if vechi is None:
 			break
 		pastrate.remove(vechi)
@@ -2632,14 +2694,19 @@ def _json(octeti):
 
 # ce face un raspuns: trimis, lasat (refuzat, nu se mai trimite), mai tarziu (ramane in coada)
 TRIMIS, LASAT, MAI_TARZIU = "trimis", "lasat", "mai-tarziu"
+# limita pe zi a serverului (aplicatia, JSON "prea_multe"): pachetul ramane, iar coada merge mai departe
+PLIN_ZI = "plin-zi"
 
 
 def hotarareRaspuns(cod, raspuns):
 	"""(ce, motiv) dupa codul HTTP: 429 si 5xx si o ruta inca necunoscuta (serverul nepus) = mai tarziu; 413, 400,
 	415, 403 fel_oprit = lasat; 409 nota_veche = lasat si oprit; 403 fara_acord = lasat, cu acordul retrimis.
-	Raspunsurile 413/429 date de nginx sunt HTML: nu se citeste `eroare` la ele."""
+	Raspunsurile 413/429 date de nginx sunt HTML: nu se citeste `eroare` la ele. 429 in JSON cu "prea_multe" e limita
+	pe zi a aplicatiei (PLIN_ZI)."""
 	if 200 <= cod < 300:
 		return TRIMIS, ""
+	if cod == 429 and _json(raspuns).get("eroare") == "prea_multe":
+		return PLIN_ZI, "prea_multe"
 	if cod == 429 or cod >= 500 or cod in (404, 405, 408):
 		return MAI_TARZIU, str(cod)
 	if cod == 413:
@@ -2652,6 +2719,43 @@ def hotarareRaspuns(cod, raspuns):
 	return LASAT, eroare or str(cod)
 
 
+def miezulNoptiiUtc(acum=None):
+	"""Secunda de la care incepe ziua urmatoare a serverului (zilele lui sunt UTC)."""
+	acum = time.time() if acum is None else acum
+	return (int(acum) // ZI_S + 1) * ZI_S
+
+
+def intamplare(n):
+	return int.from_bytes(os.urandom(4), "big") % max(1, int(n))
+
+
+def plinPanaLa(stare, acum=None):
+	"""{"ruta-fel": secunda} din stare.json "plin", numai limitele zilei inca valabile (cel mult doua zile inainte)."""
+	acum = time.time() if acum is None else acum
+	plin = stare.get("plin") if isinstance(stare, dict) else None
+	if not isinstance(plin, dict):
+		return {}
+	return {k: float(v) for k, v in plin.items()
+		if isinstance(k, str) and isinstance(v, (int, float)) and acum < v <= acum + 2 * ZI_S}
+
+
+def amanareDupaRefuz(reluari):
+	"""Asteptarea dupa al `reluari`-lea refuz trecator la rand: REINCERCARE_S, apoi dublata, cel mult REINCERCARE_MAX_S,
+	plus pana la 10% la intamplare (receptoarele refuzate deodata nu revin deodata)."""
+	baza = min(REINCERCARE_MAX_S, REINCERCARE_S * (2 ** max(0, min(int(reluari), 16) - 1)))
+	return baza + intamplare(baza // 10 + 1)
+
+
+def asteptareStare(acum=None, implicit=REINCERCARE_S):
+	"""Secundele pana la stare.json "reia_la" (refuz trecator sau limita zilei), sau `implicit` cand lipseste ori nu
+	are sens (ceasul mutat)."""
+	acum = time.time() if acum is None else acum
+	reia = citesteStare().get("reia_la")
+	if isinstance(reia, (int, float)) and acum < reia <= acum + ZI_S + LIMITA_ZI_INTAMPLARE_S + REINCERCARE_MAX_S:
+		return reia - acum
+	return implicit
+
+
 class Trimitere(object):
 	"""Trimite coada, cel mai vechi intai (stergerea inaintea tuturor). Ruleaza pe firul Lucru."""
 
@@ -2660,16 +2764,63 @@ class Trimitere(object):
 		self.server = server
 		self.posteaza = posteaza or _posteazaHttp
 		self.rezultate = []
+		self.refuz_trecator = False
+		self.amanate_zi = 0
+		self.asteptare_s = None
 
 	def trimite(self):
 		with _RETEA:
-			return self._trimite()
+			rez = self._trimite()
+			self._tineReluarea()
+			return rez
+
+	def _oprit(self, plecate):
+		"""Oprire trecatoare (retea, 5xx, 429 de la nginx, stergerea neconfirmata): asteptarea creste."""
+		self.refuz_trecator = True
+		return plecate, True
+
+	def _tineReluarea(self):
+		"""reia_la si reluari in stare.json, ca asteptarea sa tina si peste o repornire a interfetei."""
+		if not cerereActuala(self):
+			return
+		acum = time.time()
+		trecator = self.refuz_trecator
+		amanate = self.amanate_zi
+		scris = {}
+
+		def schimba(s):
+			plin = plinPanaLa(s, acum)
+			if plin:
+				s["plin"] = plin
+			else:
+				s.pop("plin", None)
+			if trecator:
+				n = int(s.get("reluari") or 0) + 1
+				s["reluari"] = n
+				s["reia_la"] = acum + amanareDupaRefuz(n)
+			else:
+				s.pop("reluari", None)
+				if amanate and plin:
+					# pachetele tinute nu cer nimic pana dupa miezul noptii; firul revine totusi la cel mult o ora,
+					# ca alte feluri puse in coada intre timp (sistem, canale) sa nu astepte si ele miezul noptii
+					s["reia_la"] = min(min(plin.values()), acum + REINCERCARE_S)
+				else:
+					s.pop("reia_la", None)
+			scris["reia_la"] = s.get("reia_la")
+		schimbaStare(schimba)
+		# cat asteapta firul (tic), fara o citire a discului pe interfata
+		reia = scris.get("reia_la")
+		self.asteptare_s = max(0.0, reia - acum) if isinstance(reia, (int, float)) else None
 
 	def _trimite(self):
-		"""-> (cate au plecat, oprit_pana_mai_tarziu)."""
+		"""-> (cate au plecat, oprit_pana_mai_tarziu). Pachetele unui fel ajuns la limita zilei serverului raman in
+		coada pana dupa miezul noptii UTC (stare.json "plin"), fara cerere; celelalte pleaca."""
 		fisiere = _fisiereCoada(strict=True)
 		fisiere.sort(key=lambda f: (0 if "-sterge-" in f else 1, f))
 		plecate = 0
+		self.refuz_trecator = False
+		self.amanate_zi = 0
+		plin = plinPanaLa(citesteStare())
 		for f in fisiere:
 			if not cerereActuala(self):
 				return plecate, False
@@ -2678,13 +2829,17 @@ class Trimitere(object):
 				_sterge(os.path.join(dosarCoada(), f))
 				continue
 			ruta, fel = parti[1], parti[2]
+			cheie = "%s-%s" % (ruta, fel)
+			if ruta != "sterge" and cheie in plin:
+				self.amanate_zi += 1
+				continue
 			cale_fisier = os.path.join(dosarCoada(), f)
 			try:
 				with open(cale_fisier, "rb") as fi:
 					gz = fi.read(PACHET_MAX + 1)
 			except (OSError, IOError):
 				if ruta == "sterge":
-					return plecate, True
+					return self._oprit(plecate)
 				continue
 			try:
 				confirmata = False
@@ -2701,18 +2856,28 @@ class Trimitere(object):
 					cod, raspuns = self.posteaza(self.server + ruta, gz)
 			except Exception as e:
 				_jurnal("trimiterea %s: %s" % (f, _mesajEroare(e)))
-				return plecate, True
+				return self._oprit(plecate)
 			with _LACAT:
 				if not cerereActuala(self):
 					return plecate, False
 				ce, motiv = hotarareRaspuns(cod, raspuns)
 				if ruta == "sterge" and ce != TRIMIS:
-					return plecate, True
+					return self._oprit(plecate)
 				if ruta == "sterge":
 					_ACORD_TRIMIS.clear()
+				if ce == PLIN_ZI:
+					# limita zilei a serverului: numai felul acesta asteapta; mesajul utilizatorului, acordul si
+					# celelalte feluri nu mai stau in spatele lui
+					pana = miezulNoptiiUtc() + intamplare(LIMITA_ZI_INTAMPLARE_S)
+					plin[cheie] = pana
+					schimbaStare(lambda s, c=cheie, v=pana: s.__setitem__("plin", dict(plinPanaLa(s), **{c: v})))
+					self.amanate_zi += 1
+					_jurnal("serverul a raspuns 429 (limita zilei) la %s: %s pleaca dupa %s, celelalte acum" % (
+						f, cheie, oraUtc(pana)))
+					continue
 				if ce == MAI_TARZIU:
 					_jurnal("serverul a raspuns %s la %s: incerc mai tarziu" % (cod, f))
-					return plecate, True
+					return self._oprit(plecate)
 				if ruta == "sterge":
 					try:
 						# A durable acknowledgement also covers a stale queue entry after a crash.
@@ -2721,7 +2886,7 @@ class Trimitere(object):
 						os.remove(cale_fisier)
 						_syncDosar(dosarCoada())
 					except OSError:
-						return plecate, True
+						return self._oprit(plecate)
 				else:
 					_sterge(cale_fisier)
 				if ce == TRIMIS:
@@ -2755,7 +2920,8 @@ class Trimitere(object):
 						return plecate, False
 					if motiv == "fara_acord" and ruta != "acord":
 						self.rezultate.append(("fara_acord", ""))
-		return plecate, False
+		# pachete tinute pentru limita zilei: firul revine la reia_la, nu la fiecare minut
+		return plecate, bool(self.amanate_zi)
 
 
 def golesteCoadaAfaraDe(ruta_pastrata):
@@ -2876,6 +3042,7 @@ class Lucru(threading.Thread):
 				t = Trimitere(inst["server"], self.posteaza)
 				t.generatie = self.generatie
 				self.plecate, self.mai_tarziu = t.trimite()
+				self.asteptare = (time.monotonic(), t.asteptare_s)
 				self.rezultate.extend(t.rezultate)
 		except Exception as e:
 			_jurnal("firul de lucru: %s" % e)
@@ -2889,6 +3056,9 @@ class Cerere(threading.Thread):
 		self.generatie = _GENERATIE
 		self.daemon = True
 		self.url = server + ruta
+		self.ruta = ruta
+		self.raspunsuri_salvate = False
+		self.marcheaza_raspunsuri_vazute = False
 		self.corp = corp
 		self.posteaza = posteaza or _posteazaHttp
 		self.gata = False
@@ -2909,9 +3079,15 @@ class Cerere(threading.Thread):
 					# Keep deletion, consent and profile on the same serialized network lane.
 					t = Trimitere(self.server, self.posteaza)
 					t.generatie = self.generatie
-					_, amanat = t.trimite()
-					if amanat or any("-sterge-" in f for f in _fisiereCoada(strict=True)):
+					# STR0112A: pachetele de date si mesajele amanate (limita zilei, retea) nu opresc profilul sau jetonul
+					# de forum; le opresc numai o stergere, o iesire sau un acord inca neconfirmate
+					t.trimite()
+					ramase = _fisiereCoada(strict=True)
+					if any("-sterge-" in f for f in ramase):
 						raise OSError("Stergerea datelor asteapta confirmarea serverului")
+					# iesirea si acordul din coada pleaca inaintea acordului direct de mai jos (ordinea lor la server)
+					if any("-iesire-" in f or "-acord-" in f for f in ramase):
+						raise OSError("Acordul asteapta confirmarea serverului")
 					if not cerereActuala(self):
 						return
 					if not acord["model"] and not acord["paza"]:
@@ -2941,6 +3117,15 @@ class Cerere(threading.Thread):
 					return
 				self.cod, octeti = self.posteaza(self.url, gz)
 				self.raspuns = _json(octeti)
+				if self.ruta == "raspunsuri" and 200 <= self.cod < 300:
+					with _LACAT:
+						if not cerereActuala(self):
+							return
+						if not tineRaspunsuri(self.raspuns):
+							raise OSError(_t("Răspunsurile nu au putut fi salvate."))
+						if self.marcheaza_raspunsuri_vazute and not marcheazaVazute():
+							raise OSError(_t("Răspunsurile nu au putut fi salvate."))
+						self.raspunsuri_salvate = True
 		except Exception as e:
 			self.eroare = _mesajEroare(e)
 			_jurnal("cererea %s: %s" % (self.url.rsplit("/", 1)[-1], self.eroare))
@@ -3115,19 +3300,46 @@ def capturaOsdInFundal(gata, latime=CAPTURA_LATIME):
 	incearca(0)
 
 
+_RASPUNSURI_MEMORATE = None
+
+
+def _tineRaspunsuriMemo(date):
+	global _RASPUNSURI_MEMORATE
+	_RASPUNSURI_MEMORATE = (DOSAR, _GENERATIE, copy.deepcopy(date))
+
+
 def citesteRaspunsuri():
-	return citesteJson(cale("raspunsuri.json"), {}) or {}
+	vechi = _RASPUNSURI_MEMORATE
+	if vechi is not None and vechi[:2] == (DOSAR, _GENERATIE):
+		return copy.deepcopy(vechi[2])
+	date = citesteJson(cale("raspunsuri.json"), {}) or {}
+	if _RASPUNSURI_MEMORATE is vechi:
+		_tineRaspunsuriMemo(date)
+	return date
 
 
 def tineRaspunsuri(raspuns):
 	"""Raspunsul serverului la `raspunsuri`, tinut pe receptor (cu ce a vazut omul pana acum)."""
 	vechi = citesteRaspunsuri()
 	mesaje = [m for m in (raspuns.get("mesaje") or []) if isinstance(m, dict)][:50]
+	date = {"cand": oraUtc(), "mesaje": mesaje, "vazute": vechi.get("vazute") or {},
+		"anuntate": vechi.get("anuntate") or {}}
 	try:
-		scrieJson(cale("raspunsuri.json"), {"cand": oraUtc(), "mesaje": mesaje, "vazute": vechi.get("vazute") or {},
-			"anuntate": vechi.get("anuntate") or {}})
+		scrieJson(cale("raspunsuri.json"), date)
+		_tineRaspunsuriMemo(date)
+		return True
 	except (OSError, IOError) as e:
 		_jurnal("raspunsurile: %s" % e)
+		return False
+
+
+def tineRaspunsulCererii(cerere):
+	"""Ecranul si webul preiau raspunsul abia dupa salvarea facuta de lucrator."""
+	if not cerereActuala(cerere) or getattr(cerere, "eroare", ""):
+		return False
+	if getattr(cerere, "raspunsuri_salvate", False):
+		return True
+	return tineRaspunsuri(cerere.raspuns)
 
 
 def raspunsuriNoi(r=None):
@@ -3145,8 +3357,11 @@ def marcheazaVazute():
 	r["vazute"] = dict((str(m.get("mesaj")), len(m.get("raspunsuri") or [])) for m in r.get("mesaje") or [])
 	try:
 		scrieJson(cale("raspunsuri.json"), r)
+		_tineRaspunsuriMemo(r)
+		return True
 	except (OSError, IOError) as e:
 		_jurnal("raspunsurile: %s" % e)
+		return False
 
 
 def _intreg(v):
@@ -3180,6 +3395,7 @@ def marcheazaAnuntate():
 		if isinstance(m, dict))
 	try:
 		scrieJson(cale("raspunsuri.json"), r)
+		_tineRaspunsuriMemo(r)
 	except (OSError, IOError) as e:
 		_jurnal("raspunsurile: %s" % e)
 
@@ -3608,6 +3824,65 @@ def _calculeazaModel():
 	t.start()
 
 
+def _pregatestePornirea(contor_viu):
+	"""Numai citiri, fara config sau obiecte native pe lucrator."""
+	rezultat = {"gata": False, "contor_viu": contor_viu, "generatie": _GENERATIE}
+	_starea["citire_pornire"] = rezultat
+	def lucru():
+		try:
+			rezultat["contor"] = Contor(contor_viu.cale)
+			rezultat["pornire_s"] = _sus()
+			# STR0112A: asteptarea trimiterii scrisa inainte de repornire (stare.json "reia_la"), citita tot aici
+			rezultat["asteptare"] = (time.monotonic(), asteptareStare(implicit=0))
+			rezultat["model"] = modelSiPaza()
+		except Exception as e:
+			rezultat["eroare"] = type(e).__name__
+		finally:
+			rezultat["gata"] = True
+	try:
+		_thread.start_new_thread(lucru, ())
+	except Exception:
+		_starea["citire_pornire"] = None
+		_starea["reia_pornire"] = contor_viu
+		_jurnal("pornirea testerilor: citirea pe fir se reia la urmatorul tic")
+
+
+def _adunaContor(viu, vechi):
+	viu.secunde += vechi.secunde
+	viu.zapuri += vechi.zapuri
+	viu.inregistrari += vechi.inregistrari
+	for nume, nr in vechi.ecrane.items():
+		if nume in viu.ecrane or len(viu.ecrane) < ECRANE_MAX:
+			viu.ecrane[nume] = viu.ecrane.get(nume, 0) + nr
+
+
+def _culegePornirea():
+	"""Aduna numai pe interfata contorul vechi cu evenimentele aparute intre timp."""
+	rezultat = _starea.get("citire_pornire")
+	if rezultat is None:
+		return True
+	if not rezultat["gata"]:
+		return False
+	_starea["citire_pornire"] = None
+	viu = rezultat["contor_viu"]
+	if rezultat["generatie"] == _GENERATIE and viu is _starea.get("contor"):
+		vechi = rezultat.get("contor")
+		if vechi is not None:
+			_adunaContor(viu, vechi)
+		_starea["pornire_s"] = rezultat.get("pornire_s")
+		if "asteptare" in rezultat:
+			cand, secunde = rezultat["asteptare"]
+			_starea["mai_tarziu_pana"] = max(_starea["mai_tarziu_pana"], cand + secunde)
+		if "model" in rezultat:
+			_starea["model"] = rezultat["model"]
+	if rezultat.get("eroare"):
+		_jurnal("pornirea testerilor: %s" % rezultat["eroare"])
+	timer = _starea.get("timer")
+	if timer is not None:
+		timer.start(TIC_S * 1000, False)
+	return True
+
+
 # ------------------------------------------------------------------ trimiterea automata zilnica
 
 ORA_AUTO = 3
@@ -3683,18 +3958,18 @@ def porneste(sesiune):
 	"""Din mytest.py, la pornire: contorul, intrebarea, culegerea si trimiterea, pe un eTimer de un minut."""
 	b = initConfig()
 	_starea["sesiune"] = sesiune
-	_starea["contor"] = Contor()
+	_starea["contor"] = Contor(citire=False)
 	_starea["es"] = Esantioane()
 	_starea["pornit_mono"] = time.monotonic()
-	_starea["pornire_s"] = _sus()
+	_starea["pornire_s"] = None
 	_starea["activ"] = bool(b.activ.value)
 	_starea["abatere_s"] = int.from_bytes(os.urandom(4), "big")
-	_calculeazaModel()
+	_pregatestePornirea(_starea["contor"])
 	try:
 		from enigma import eTimer
 		t = eTimer()
 		t.callback.append(tic)
-		t.start(TIC_S * 1000, False)
+		t.start(100, False)
 		_starea["timer"] = t
 	except Exception as e:
 		_jurnal("pornirea: %s" % e)
@@ -3726,8 +4001,20 @@ def opreste():
 	try:
 		b = initConfig()
 		c = _starea.get("contor")
-		if c is not None and (b.intrebare.value == "" or b.activ.value):
-			c.scrie()
+		if c is None or not (b.intrebare.value == "" or b.activ.value):
+			return
+		citire = _starea.get("citire_pornire")
+		if citire is not None:
+			if not _culegePornirea():
+				# La iesire salvarea este o bariera: se termina si citirea contorului,
+				# fara a astepta modelul sau celelalte date ale pornirii.
+				if citire.get("generatie", _GENERATIE) == _GENERATIE and citire.get("contor_viu", c) is c:
+					vechi = citire.get("contor")
+					_adunaContor(c, vechi if vechi is not None else Contor(c.cale))
+				_starea["citire_pornire"] = None
+		if _starea.pop("reia_pornire", None) is c:
+			_adunaContor(c, Contor(c.cale))
+		c.scrie()
 	except Exception as e:
 		_jurnal("oprirea: %s" % e)
 
@@ -3750,6 +4037,12 @@ def tic(acum=None):
 
 
 def _tic(acum=None):
+	if _starea.get("reia_pornire") is not None:
+		contor_viu = _starea.pop("reia_pornire")
+		_pregatestePornirea(contor_viu)
+	if _starea.get("citire_pornire") is not None:
+		_culegePornirea()
+		return
 	b = initConfig()
 	if not _reiaStergerea(b):
 		return
@@ -3763,9 +4056,9 @@ def _tic(acum=None):
 	# contorul: la 15 minute pana la intrebare, apoi la 60 numai cat programul e pornit
 	if b.intrebare.value == "":
 		if c.trebuieScris(SCRIERE_PANA_LA_INTREBARE_S, acum):
-			c.scrie(acum)
+			c.scrieInFundal(acum)
 	elif b.activ.value and c.trebuieScris(SCRIERE_DUPA_S, acum):
-		c.scrie(acum)
+		c.scrieInFundal(acum)
 	# numarul de testeri ai modelului: la 2 minute dupa pornire, apoi la 12 ore (numai in memorie)
 	_culegeNumar()
 	if acum - pornit >= NUMAR_PRIMA_S:
@@ -3828,10 +4121,11 @@ def _tic(acum=None):
 	acord = _ceruteAcum.pop("acord", False)
 	trimite = _ceruteAcum.pop("trimite", False) or acum >= _starea["mai_tarziu_pana"]
 	if sarcini or acord or (trimite and not coadaGoala()):
-		_pornesteLucru(b, sarcini, acord=acord, auto_zilnic=auto_zilnic)
+		# culegerea de dupa o repornire sau cea zilnica pune pachetele in coada, dar nu trimite cat tine asteptarea
+		_pornesteLucru(b, sarcini, acord=acord, auto_zilnic=auto_zilnic, trimite=trimite or acord)
 
 
-def _pornesteLucru(b, sarcini, acord=False, auto_zilnic=False):
+def _pornesteLucru(b, sarcini, acord=False, auto_zilnic=False, trimite=True):
 	c = contor()
 	model = _starea.get("model") or ("", {})
 	inst = instantaneu(b, c, model[0], model[1], versiuneImagine(), limba())
@@ -3844,7 +4138,7 @@ def _pornesteLucru(b, sarcini, acord=False, auto_zilnic=False):
 		c.zeroUtilizare()
 	if _starea.get("model") is None:
 		inst["model"], inst["paza"] = "", {}
-	lucru = Lucru(inst, sarcini, True, es, utilizare, _starea["pornire_s"], _reporniri(), acord=acord,
+	lucru = Lucru(inst, sarcini, trimite, es, utilizare, _starea["pornire_s"], _reporniri(), acord=acord,
 		auto_zilnic=auto_zilnic)
 	_starea["lucru"] = lucru
 	lucru.start()
@@ -3860,7 +4154,9 @@ def _culegeRezultate(b):
 	if getattr(lucru, "plecate", 0):
 		_starea["raspunsuri_datorat"] = True
 	if lucru.mai_tarziu:
-		_starea["mai_tarziu_pana"] = time.monotonic() + REINCERCARE_S
+		# asteptarea scrisa de Trimitere in stare.json (crescatoare sau pana la limita zilei), adusa de fir
+		cand, secunde = getattr(lucru, "asteptare", None) or (time.monotonic(), None)
+		_starea["mai_tarziu_pana"] = cand + (REINCERCARE_S if secunde is None else secunde)
 	for fel, valoare in lucru.rezultate:
 		if fel == "model":
 			_starea["model"] = valoare
@@ -3885,7 +4181,7 @@ def _verificaRaspunsuri(b, acum, pornit, stare_tv, sesiune):
 			return
 		_starea["cerere_raspunsuri"] = None
 		if cerereActuala(c) and 200 <= c.cod < 300 and isinstance(c.raspuns, dict):
-			tineRaspunsuri(c.raspuns)
+			tineRaspunsulCererii(c)
 			_starea["de_anuntat"] = bool(deAnuntat())
 	elif _starea["raspunsuri_datorat"] or (not _starea["raspunsuri_pornire"] and acum - pornit >= PRIMA_CULEGERE_S):
 		_starea["raspunsuri_pornire"] = True

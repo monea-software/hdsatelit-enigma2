@@ -6,6 +6,9 @@
 #include <lib/gdi/gpixmap.h>
 #include <cstdlib>
 
+/* PRF0212D: how often the packets of the teletext are read when no teletext subtitle page is asked for (ms) */
+#define HDS_TTX_CITIRE_MS 250
+
 static bool hdsJurnalSubtitrariDetaliat()
 {
 	/* Same startup setting as Components/HdsJurnale.py::detaliatActiv. */
@@ -208,7 +211,11 @@ eDVBTeletextParser::eDVBTeletextParser(iDVBDemux *demux)
 	if (demux->createPESReader(eApp, m_pes_reader))
 		eDebug("failed to create teletext subtitle PES reader!");
 	else
+	{
 		m_pes_reader->connectRead(sigc::mem_fun(*this, &eDVBTeletextParser::processData), m_read_connection);
+		/* PRF0212D: no subtitle page yet, so the packets are read in groups (setPageAndMagazine) */
+		m_pes_reader->setReadInterval(HDS_TTX_CITIRE_MS);
+	}
 }
 
 eDVBTeletextParser::~eDVBTeletextParser()
@@ -674,6 +681,14 @@ void eDVBTeletextParser::setPageAndMagazine(int page, int magazine)
 	m_page_X = page;  /* page number */
 	if (page != -1)
 		m_page_X &= 0xFF;
+	/*
+	 * HDSatelit (PRF0212D, 02.12.2026): the PES reader reads at every packet only while a teletext subtitle page is
+	 * asked for (it has to reach the screen at its time). Without one, everything this parser feeds (the list of the
+	 * subtitle pages found, the page memory of lib/dvb/hdsteletext.cpp for the TEXT key, the web page and the copies)
+	 * gets the same packets every HDS_TTX_CITIRE_MS, grouped: ~4 wake-ups of the main loop a second instead of ~48.
+	 */
+	if (m_pes_reader)
+		m_pes_reader->setReadInterval(page != -1 ? 0 : HDS_TTX_CITIRE_MS);
 }
 
 void eDVBTeletextParser::connectNewPage(const sigc::slot<void(const eDVBTeletextSubtitlePage&)> &slot, ePtr<eConnection> &connection)

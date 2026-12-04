@@ -31,12 +31,30 @@ class Label(VariableText, Renderer):
 
 	def applySkin(self, desktop, parent):
 		ret = Renderer.applySkin(self, desktop, parent)
+		font = getattr(self.instance, "getFont", lambda: None)() if self.instance is not None else None
+		self._hdsClockFont = None
+		if font is not None:
+			from enigma import gFont
+			self._hdsClockFont = gFont(font.family, font.pointSize)
+		self._hdsClockFit = None
 		self.potrivesteMarit()
 		return ret
 
 	# HDSatelit: with a larger text size (config.osd.fontscale over 100, Screens/FontSetup.py) the font of a one-line
 	# text stays at the size the viewer chose; a text wider than its box scrolls (lib/gui/elabel.h, eDerulare) instead of
-	# getting a smaller font. Nothing is done here any more; the name stays for the callers above.
+	# getting a smaller font. Only the optional AM/PM clock fits its expanded text in the clock box.
 	def potrivesteMarit(self):
-		return
+		inst = self.instance
+		font = getattr(self, "_hdsClockFont", None)
+		if inst is None or font is None:
+			return
+		from Tools.HdsFormatOra import ora12, potrivesteEticheta, eOraAmPm
+		activ = ora12() and eOraAmPm(self.text)
+		size = inst.size()
+		semn = (self.text, activ, size.width(), size.height())
+		if getattr(self, "_hdsClockFit", None) == semn:
+			return
+		if activ or (getattr(self, "_hdsClockFit", None) or (None, False))[1]:
+			potrivesteEticheta(inst, self.text, font, activ)
+		self._hdsClockFit = semn
 
