@@ -1764,7 +1764,11 @@ static void h_citeste(int64_t t)
             size_t m = linie < sizeof(d) - 1 ? linie : sizeof(d) - 1;
             memcpy(d, intrare, m);
             d[m] = 0;
-            h_termina(t, "raspuns HTTP: ", d, 0);
+            /* SCB0212A: serverul local de flux da 503 ca raspuns (nu 400 dupa 200) cand serviciul nu porneste: tuner
+             * ocupat, ca 400 venit in corp (h_decide); 400 din antet ramane „raspuns HTTP” (cerere straina) */
+            int ocupat = linie >= 12 && memcmp(intrare, "HTTP/1.", 7) == 0 &&
+                contine(intrare, linie < 16 ? linie : 16, " 503");
+            h_termina(t, ocupat ? "tuner ocupat: " : "raspuns HTTP: ", d, ocupat);
             return;
         }
         memmove(intrare, intrare + sf + 4, intrare_len - sf - 4);

@@ -46,9 +46,9 @@
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; nimic nu asteapta (fisierul favoritelor e mic).
 
 SETARI = ("pagina_pornire", "marire", "font_minim", "desen", "agent_tv", "opreste_iptv", "chenar", "chenar_culoare", "chenar_forma", "chenar_grosime",
-	"chenar_puls", "chenar_viteza", "cache_disc", "spatial_ecran", "bara_fara_animatie", "hbbtv_cadre_reduse")
+	"chenar_puls", "chenar_viteza", "cache_disc", "pastreaza_youtube", "spatial_ecran", "bara_fara_animatie", "hbbtv_cadre_reduse")
 ALEGERI = ("marire", "font_minim", "desen", "agent_tv", "chenar_culoare", "chenar_forma", "chenar_grosime", "chenar_viteza")
-DA_NU = ("chenar", "chenar_puls", "opreste_iptv", "cache_disc", "spatial_ecran", "bara_fara_animatie", "hbbtv_cadre_reduse")
+DA_NU = ("chenar", "chenar_puls", "opreste_iptv", "cache_disc", "pastreaza_youtube", "spatial_ecran", "bara_fara_animatie", "hbbtv_cadre_reduse")
 CHENAR = ("chenar", "chenar_culoare", "chenar_forma", "chenar_grosime", "chenar_puls", "chenar_viteza")
 # randurile care se vad numai cand alte setari au o anumita valoare (ca pe televizor, setari.randuriChenar)
 DEPINDE = {

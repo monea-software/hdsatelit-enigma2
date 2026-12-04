@@ -19,6 +19,12 @@ hds_data_hdsdisplaydir = $(pkgdatadir)/HDSatelit/display
 dist_hds_data_hdsdisplay_DATA = \
 	$(top_srcdir)/HDSatelit/display/skin_display.xml $(top_srcdir)/HDSatelit/display/skin_display128.xml
 
+hds_data_displaydir = $(pkgdatadir)/display
+dist_hds_data_display_DATA = data/display/skin_display_hds_duo4k.xml
+
+hds_data_notatesteridir = $(pkgdatadir)/nota-testeri
+dist_hds_data_notatesteri_DATA = $(addprefix data/nota-testeri/,$(LANGS:=.json))
+
 hds_data_pkgdatadir = $(pkgdatadir)
 dist_hds_data_pkgdata_DATA = \
 	data/black.mvi data/cablu-romania.json data/contributori.json data/defaultsatlists.xml \
@@ -52,7 +58,7 @@ dist_hds_data_sigleoriginale_DATA = data/sigle-pornire/radio.mvi
 
 # Dosarul temelor de afisaj (/usr/share/enigma2/display) pe orice receptor, si pe cele fara afisaj: pluginurile de teme
 # (UserSkin, generateLCDskin) scriu acolo skin_LCD_<tema>.xml fara sa-l faca singure si cadeau la OK in setari (Vu+ Uno
-# 4K SE, 0.7.7). Gol in pachet (FILES ${datadir}/enigma2 din reteta il ia); SystemInfo["LCDSKIN"] il vede.
+# 4K SE, 0.7.7). FILES ${datadir}/enigma2 din reteta il ia; SystemInfo["LCDSKIN"] il vede.
 hds_data_install_data_hook:
 	$(MKDIR_P) $(DESTDIR)$(pkgdatadir)/display
 if !HDS_ZGEMMA

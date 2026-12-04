@@ -27,6 +27,14 @@ int eDVBCICAManagerSession::receivedAPDU(const unsigned char *tag, const void *d
 		switch (tag[2])
 		{
 		case 0x31:
+		{
+			if (!data || len <= 0 || (len & 1))
+			{
+				eDebug("[CI] invalid CA info length");
+				break;
+			}
+			const bool primaLista = caids.empty();
+			caids.clear();
 			eDebug("ca info:");
 			for (int i=0; i<len; i+=2)
 			{
@@ -35,8 +43,13 @@ int eDVBCICAManagerSession::receivedAPDU(const unsigned char *tag, const void *d
 			}
 			std::sort(caids.begin(), caids.end());
 			eDebug("%s", "");
+			// Prima lista confirma ca noua sesiune poate primi programele deja deschise.
+			// Golim numai memoria versiunii PMT, fara zap sau schimbarea rutarii.
+			if (primaLista)
+				eDVBCIInterfaces::getInstance()->initialize(slot->getSlotID());
 			eDVBCIInterfaces::getInstance()->recheckPMTHandlers();
 			break;
+		}
 		default:
 			eDebug("unknown APDU tag 9F 80 %02x", tag[2]);
 			break;

@@ -38,6 +38,8 @@ import posixpath
 import re
 import time
 
+TEXT_CCCAM = "NCam și OSCam pot citi CCcam.cfg din dosarul lor de configurare."
+
 try:
 	from Components.HdsInterfeteCam import DOSAR_SCRIPTURI, FISIER_ECM, PROCESE_MAXIM, SUFIX_GOL, \
 		Proces, Sistem, _scriptul_porneste, citeste_scripturi, curata_nume, e_script_modul, feluri as _feluri, \
@@ -1458,12 +1460,14 @@ class Operatie(object):
 	Dupa fiecare script se verifica in /proc starea asteptata (cel mult VERIFICARI secunde). la_pas(actiune, nume)
 	spune ce incepe; la_final(rezultat) vine o singura data, cu {'ok', 'motiv', 'fel', 'nume', 'cod', 'raspuns',
 	'eroare', 'secunde', 'ramane_ales'}. Motivele: ales, niciunul, pornit, oprit, repornit, ruleaza_deja,
-	nimic_pornit, niciunul_ales, ocupat, necunoscut, nu_e_legatura, legatura, nu_a_pornit, nu_s_a_oprit, termen.
+	nimic_pornit, niciunul_ales, ocupat, necunoscut, nu_e_legatura, legatura, nu_a_pornit, nu_s_a_oprit, termen,
+	stare_schimbata (pornirea automata nu mai este admisa la recitire).
 	0.7.7: pe receptor (sistemul adevarat, citire_pe_fir) starea de la pornire, scriptul fiecarui pas si starea de dupa
-	fiecare script se citesc pe un fir (_pe_fir); `cititor` (CitirePeFir) se da la probe."""
+	fiecare script se citesc pe un fir (_pe_fir); `cititor` (CitirePeFir) se da la probe.
+	`dupa_interfata` revalideaza alegerea absenta si oprirea voita in aceasta citire proaspata."""
 
 	def __init__(self, cerere, fel=None, sufix=None, sistem=None, executor=None, temporizator=None,
-			la_pas=None, la_final=None, limita=LIMITA_SCRIPT, verificari=VERIFICARI, cititor=None):
+			la_pas=None, la_final=None, limita=LIMITA_SCRIPT, verificari=VERIFICARI, cititor=None, dupa_interfata=False):
 		sistem = sistem or SistemAcces()
 		lista = feluri(sistem)
 		if fel is None and lista:
@@ -1473,6 +1477,8 @@ class Operatie(object):
 		self.cerere = cerere
 		self.fel = fel
 		self.sufix = sufix
+		self.dupa_interfata = bool(dupa_interfata and cerere == 'porneste')
+		self._admis_dupa_interfata = True
 		self.sistem = sistem
 		self.executor = executor or Executor()
 		self.temporizator = temporizator or Temporizator
@@ -1550,6 +1556,14 @@ class Operatie(object):
 		self._termina(False, 'termen', nume=curata_nume(nume), secunde=int(self.limita))
 
 	# ------------------------------------------------ planul
+	def _citeste_plan(self, sistem):
+		st = citeste(sistem, self.fel)
+		if self.dupa_interfata:
+			# Rezultatul initial poate fi vechi cat GUI termina pornirea. Aceasta
+			# citire este proaspata, pe fir, inaintea oricarei comenzi de pornire.
+			self._admis_dupa_interfata = _ales_de_pornit(sistem, st) == (self.fel, self.sufix)
+		return st
+
 	def porneste(self):
 		"""True daca a inceput; altfel rezultatul e deja dat prin la_final. Pe receptor starea se citeste pe un fir: atunci
 		porneste() intoarce True, iar un plan care nu se poate face (ruleaza deja, modul necunoscut) vine tot prin la_final,
@@ -1560,9 +1574,9 @@ class Operatie(object):
 		fel = self.fel
 		if citire_pe_fir(self.sistem):
 			_curenta[0] = self
-			self._pe_fir(lambda s: citeste(s, fel), self._dupa_citire, self.sufix or '')
+			self._pe_fir(self._citeste_plan, self._dupa_citire, self.sufix or '')
 			return True
-		st = citeste(self.sistem, fel)
+		st = self._citeste_plan(self.sistem)
 		if not self._planifica(st):
 			return False
 		self._cu_pcsc()
@@ -1576,6 +1590,9 @@ class Operatie(object):
 			self._urmatorul()
 
 	def _planifica(self, st):
+		if self.dupa_interfata and not self._admis_dupa_interfata:
+			self._termina(True, 'stare_schimbata')
+			return False
 		ales = st.ales_emulator()
 		if self.cerere in ('alege', 'porneste') and self.sufix not in (None, '', SUFIX_GOL):
 			tinta = st.emulator(self.sufix)
@@ -2011,10 +2028,8 @@ class CitirePeFir(object):
 			if self._fir is not None:
 				self._fir(ruleaza)
 			else:
-				import threading
-				t = threading.Thread(target=ruleaza, name='HdsModuleCitire')
-				t.daemon = True
-				t.start()
+				import _thread
+				_thread.start_new_thread(ruleaza, ())
 		except Exception:
 			self.opreste()
 			raise
@@ -2150,7 +2165,8 @@ def citeste_paza(sistem=None, fisiere_pid=None):
 	sistem = SistemCuMemorie(sistem or SistemAcces())
 	stari = feluri_de_aratat(sistem, pregateste=False)
 	alte = pornite_de_alt_program(sistem, stari, descriptori=False)
-	rez = {'feluri': {}, 'fisiere_pid': {}, 'opkg': False}
+	rez = {'feluri': {}, 'fisiere_pid': {}, 'opkg': False,
+		'stiute': _citeste_json(sistem, FISIER_STIUTE), 'incercari': _citeste_json(sistem, FISIER_INCERCARI)}
 	for i, st in enumerate(stari):
 		e = st.ales_emulator()
 		f = {'scripturi': sorted(x.script for x in st.emulatoare), 'ales': e.sufix if e is not None else None,
@@ -2349,7 +2365,7 @@ class PazaModule(object):
 			if motiv:
 				_jurnal("paza: %s nu mai ruleaza; nu il pornesc: %s" % (nume, motiv))
 				continue
-			if not self._incercare_permisa(nume):
+			if not self._incercare_permisa(nume, c):
 				_jurnal("paza: %s a cazut, dar a fost pornit de %d ori in ultima ora: astept" % (nume, INCERCARI_PE_ORA))
 				continue
 			if v['pid_fisier']:
@@ -2359,7 +2375,7 @@ class PazaModule(object):
 			actiuni.append(('porneste', fel, v['sufix']))
 
 	def _alegeri(self, c, actiuni):
-		stiute = _citeste_json(self.sistem, FISIER_STIUTE)
+		stiute = c['stiute'] if 'stiute' in c else _citeste_json(self.sistem, FISIER_STIUTE)
 		feluri = c['feluri']
 		if stiute is None or not isinstance(stiute.get('feluri'), dict):
 			self._scrie_stiute(dict((fel, f['scripturi']) for fel, f in feluri.items()))
@@ -2413,11 +2429,11 @@ class PazaModule(object):
 		except (OSError, IOError, ValueError) as e:
 			_jurnal("paza: lista modulelor stiute: %r" % (e,))
 
-	def _incercare_permisa(self, nume):
+	def _incercare_permisa(self, nume, c=None):
 		"""Cel mult INCERCARI_PE_ORA incercari in ultimele 3600 s (ceas monoton al sistemului, la fel peste repornirea interfetei);
 		incercarea se scrie acum in FISIER_INCERCARI."""
 		acum = self.ceas()
-		date = _citeste_json(self.sistem, FISIER_INCERCARI) or {}
+		date = ((c['incercari'] if c is not None and 'incercari' in c else _citeste_json(self.sistem, FISIER_INCERCARI)) or {})
 		toate = date.get('incercari') if isinstance(date.get('incercari'), dict) else {}
 		ale_lui = [t for t in toate.get(nume, []) if isinstance(t, (int, float)) and 0 <= acum - t < 3600]
 		if len(ale_lui) >= INCERCARI_PE_ORA:
@@ -2583,6 +2599,19 @@ def alt_program_pornit(sistem, fel, scripturi=None):
 	return rez
 
 
+def _ales_de_pornit(sistem, st):
+	"""Alegerea absenta admisa acum, comuna citirii initiale si revalidarii operatiei."""
+	e = st.ales_emulator()
+	if e is None or not e.verificabil or e.pids or oprit_de_om(sistem, st.fel):
+		return None
+	altele = alt_program_pornit(sistem, st.fel, scripturile(sistem, st.fel))
+	if altele:
+		_jurnal("%s.%s nu ruleaza, dar acelasi program ruleaza din alt loc (pid %s): nu pornesc al doilea"
+			% (st.fel, e.sufix, ' '.join(str(p) for p in altele[:4])))
+		return None
+	return st.fel, e.sufix
+
+
 def de_pornit_dupa_interfata(sistem=None, pregateste=True):
 	"""[(fel, sufix)]: modulul ales al fiecarui fel care nu ruleaza acum si trebuie pornit din nou (vezi mai sus). `pregateste`=False:
 	fara pregateste_scripturi (0.7.7: citirea de pe un fir din dupa_pornirea_interfetei; scripturile le pregateste firul enigma2)."""
@@ -2592,16 +2621,9 @@ def de_pornit_dupa_interfata(sistem=None, pregateste=True):
 	rez = []
 	for fel in feluri(sistem):
 		st = citeste(sistem, fel)
-		e = st.ales_emulator()
-		if e is None or not e.verificabil or e.pids or oprit_de_om(sistem, fel):
-			continue
-		scripturi = scripturile(sistem, fel)
-		altele = alt_program_pornit(sistem, fel, scripturi)
-		if altele:
-			_jurnal("%s.%s nu ruleaza, dar acelasi program ruleaza din alt loc (pid %s): nu pornesc al doilea"
-				% (fel, e.sufix, ' '.join(str(p) for p in altele[:4])))
-			continue
-		rez.append((fel, e.sufix))
+		ales = _ales_de_pornit(sistem, st)
+		if ales is not None:
+			rez.append(ales)
 	return rez
 
 
@@ -2613,6 +2635,7 @@ def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, inta
 	Nu arunca."""
 	Op = operatie or Operatie
 	ceas = temporizator or Temporizator
+	verificare = {'ocupat': False, 'din_nou': False}
 
 	def pune_ceas(secunde, functie):
 		loc = []
@@ -2624,7 +2647,22 @@ def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, inta
 		loc.append(ceas(secunde, bate))
 		_dupa_interfata.append(loc[0])
 
+	def elibereaza(incercari, amanare=None):
+		verificare['ocupat'] = False
+		if amanare is not None:
+			verificare['din_nou'] = False
+			pune_ceas(amanare, lambda: verifica(incercari))
+		elif verificare['din_nou']:
+			verificare['din_nou'] = False
+			pune_ceas(0, lambda: verifica(incercari))
+
 	def verifica(incercari):
+		# Daca GUI a fost ocupat, ceasurile de 0 si 5 s pot bate impreuna. Rezerva ramane,
+		# dar asteapta citirea si pornirea deja incepute, fara alt tur paralel prin /proc.
+		if verificare['ocupat']:
+			verificare['din_nou'] = True
+			return
+		verificare['ocupat'] = True
 		try:
 			s = sistem or SistemAcces()
 			pe_fir = citire_pe_fir(s)
@@ -2632,6 +2670,7 @@ def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, inta
 				ramase = de_pornit_dupa_interfata(sistem)
 		except Exception as e:
 			_jurnal("dupa pornirea interfetei: %r" % (e,))
+			elibereaza(incercari)
 			return
 		if not pe_fir:
 			porneste_pe_rand(ramase, incercari)
@@ -2674,6 +2713,7 @@ def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, inta
 						_jurnal("HdsPazaScripturi: %r" % (e,))
 				if eroare is not None:
 					_jurnal("dupa pornirea interfetei: %r" % (eroare,))
+					elibereaza(incercari)
 					return
 				porneste_pe_rand(rezultat or [], incercari)
 			c.porneste(citeste, gata)
@@ -2683,6 +2723,7 @@ def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, inta
 			if de_pregatit:
 				_pregatite['semn'] = None    # pregatirea n-a pornit: verificarea urmatoare incearca din nou
 			_jurnal("dupa pornirea interfetei: %r" % (e,))
+			elibereaza(incercari)
 
 	def porneste_pe_rand(ramase, incercari):
 		curent = ['']
@@ -2691,15 +2732,16 @@ def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, inta
 			if rezultat is not None:
 				_jurnal("%s: %s" % (curent[0], rezultat.get('motiv')))
 				if rezultat.get('motiv') == 'ocupat' and incercari > 1:
-					pune_ceas(10.0, lambda: verifica(incercari - 1))
+					elibereaza(incercari - 1, 10.0)
 					return
 			if not ramase:
+				elibereaza(incercari)
 				return
 			fel, sufix = ramase.pop(0)
 			curent[0] = fel + '.' + sufix
 			_jurnal("%s.%s e ales, dar nu ruleaza dupa pornirea interfetei: il pornesc din nou" % (fel, sufix))
 			try:
-				Op('porneste', fel=fel, sufix=sufix, sistem=sistem, la_final=urmatorul).porneste()
+				Op('porneste', fel=fel, sufix=sufix, sistem=sistem, la_final=urmatorul, dupa_interfata=True).porneste()
 			except Exception as e:
 				_jurnal("pornirea %s.%s: %r" % (fel, sufix, e))
 				urmatorul()
@@ -2708,7 +2750,12 @@ def dupa_pornirea_interfetei(sistem=None, operatie=None, temporizator=None, inta
 	try:
 		if intarziere is None:
 			if _optimizareAcces("hds_acces_pornire_rapida"):
-				pune_ceas(0, lambda: verifica(2))
+				# Citirea poate avansa cat se creeaza restul interfetei. Operatia ramane
+				# in apelul cititorului pe firul principal, cu toate verificarile existente.
+				if citire_pe_fir(sistem or SistemAcces()):
+					verifica(2)
+				else:
+					pune_ceas(0, lambda: verifica(2))
 			intarziere = INTARZIERE_INTERFATA
 		pune_ceas(intarziere, lambda: verifica(2))
 	except Exception as e:

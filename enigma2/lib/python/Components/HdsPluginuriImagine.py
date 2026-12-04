@@ -29,6 +29,42 @@ def _cale(radacina, cale):
 	return os.path.join(radacina, cale.lstrip('/')) if radacina and radacina != '/' else cale
 
 
+def verificaFisiereImagine(radacina='/'):
+	"""Doar inventarul pachetului nostru; pe lucrator, fara a deschide codul altor extensii.
+
+	Prinde si inlocuirea unui dosar propriu cu bytecode strain, cand sursele
+	din lista pachetului lipsesc. Probele active si pluginurile optionale scoase
+	sunt excluse de acelasi verificator folosit la Repararea imaginii.
+	"""
+	try:
+		from Components import HdsActualizari as A
+	except ImportError:
+		import HdsActualizari as A
+	conf = A.P.citeste_configurarea(radacina)
+	lipsa = A.fisiere_lipsa(radacina, conf, 'enigma2-hdsatelit')
+	rez = set()
+	for cale in lipsa:
+		if '/Plugins/' in cale and cale.endswith(('.py', '.pyc', '.pyo')):
+			cheie = _cheie(cale)
+			if cheie:
+				rez.add(cheie)
+	return sorted(rez)
+
+
+def textFisiereImagine():
+	return _("Lipsesc fișiere ale extensiei din imagine. Le poți pune la loc din Actualizare software > Repară imaginea.")
+
+
+def avertismentePluginuri(plugins):
+	"""Aceeasi stare persistenta in Extensii si in web, chiar dupa inchiderea ferestrei."""
+	rez = list(getattr(plugins, 'warnings', None) or [])
+	for nume in getattr(plugins, 'fisiereImagineLipsa', None) or ():
+		rand = (nume, textFisiereImagine())
+		if rand not in rez:
+			rez.append(rand)
+	return rez
+
+
 def pachetProtejat(name):
 	try:
 		from Components.HdsPluginPolicy import PROTECTED
@@ -94,7 +130,6 @@ ID_MENIU_REFERINTA = {
 	"software_menu": ("software_manager", "advanced_software"),
 	"video_audio": ("video_menu",),
 	"harddisk": ("rec", "timermenu"),
-	"setup": ("epg",),
 	"hds_epg": ("epg",),
 }
 

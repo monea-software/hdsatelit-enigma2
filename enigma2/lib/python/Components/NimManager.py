@@ -27,7 +27,7 @@ def hdsAlegeriTunerPreferat(nimmgr):
 	"""Sloturile cu sisteme de receptie acceptate, fara presupuneri dupa litere."""
 	choices = [("-1", _("Automată"))]
 	for slot in nimmgr.nim_slots:
-		if not slot.empty and slot.isSupported() and any(slot.isCompatible(t) for t in ("DVB-S", "DVB-C", "DVB-T")):
+		if not slot.empty and slot.isSupported() and any(slot.isCompatible(t) for t in ("DVB-S", "DVB-C", "DVB-T", "ATSC")):
 			choices.append((str(slot.slot), slot.friendly_full_description))
 	return choices
 
@@ -1145,7 +1145,7 @@ def hdsEroareFbc(manager, slotid):
 
 
 HDS_MODURI_SATELIT = ("simple", "advanced", "equal", "satposdepends", "loopthrough", "automatic")  # configMode de satelit
-HDS_MASCA_TIP = {"DVB-S": 1, "DVB-S2": 1, "DVB-C": 2, "DVB-T": 4, "DVB-C/T": 6}  # 1 << feSatellite/feCable/feTerrestrial
+HDS_MASCA_TIP = {"DVB-S": 1, "DVB-S2": 1, "DVB-C": 2, "DVB-T": 4, "DVB-C/T": 6, "ATSC": 8}  # 1 << feSatellite/feCable/feTerrestrial/feATSC
 
 
 def hdsTrimiteTipuriAlese(nim_slots):
@@ -1229,6 +1229,66 @@ def hdsAplicaTipTuner(manager, slotid, valoare):
 		raise
 
 
+# ATS0312A (0.8.0): listele ATSC (America de Nord, Coreea de Sud) din atsc.xml, citite aici, fara nucleu. Intai lista
+# omului (/etc/enigma2/atsc.xml), apoi cea a imaginii (/etc/tuxbox/atsc.xml), ca la OE-Alliance. Valorile: lib/dvb/hdsatsc.h
+# (frecventa in Hz; modulatia 0 Auto, 1-5 16QAM..256QAM, 6 8VSB, 7 16VSB; sistemul 0 ATSC, 1 cablul american). atsc.xml
+# n-are atributul system: sistemul se ia dupa modulatie (QAM = cablul american, anexa B), ca omul sa nu aleaga nimic.
+CAI_ATSC = ("/etc/enigma2/atsc.xml", "/etc/tuxbox/atsc.xml")
+ATSC_MOD_AUTO, ATSC_MOD_VSB8, ATSC_MOD_VSB16 = 0, 6, 7
+ATSC_SISTEM_ATSC, ATSC_SISTEM_ANEXA_B = 0, 1
+ATSC_INV_AUTO = 2
+
+
+def atscSistem(sistem, modulatie):
+	"""Sistemul pastrat cand e unul stiut, altfel dupa modulatie (aceeasi regula ca hdsatsc::sistemNormalizat)."""
+	if sistem in (ATSC_SISTEM_ATSC, ATSC_SISTEM_ANEXA_B):
+		return sistem
+	return ATSC_SISTEM_ANEXA_B if 1 <= modulatie <= 5 else ATSC_SISTEM_ATSC
+
+
+def citesteAtsc(cai=None):
+	"""([(nume, steaguri)], {nume: [(3, frecventa, modulatie, inversare, sistem)]}) din primul atsc.xml care se poate
+	citi; ([], {}) fara fisier sau cu unul stricat. Intrarile fara frecventa se sar (nu se acordeaza la 0 Hz)."""
+	import xml.etree.ElementTree as ET
+	for cale in cai or CAI_ATSC:
+		try:
+			radacina = ET.parse(cale).getroot()
+		except (IOError, OSError, ET.ParseError):
+			continue
+		lista, transpondere = [], {}
+		for furnizor in radacina.iter("atsc"):
+			nume = (furnizor.get("name") or "").strip()
+			if not nume:
+				continue
+			try:
+				steaguri = int(furnizor.get("flags") or 0, 0)
+			except ValueError:
+				steaguri = 0
+			tps = []
+			for tp in furnizor.iter("transponder"):
+				def numar(cheie, implicit):
+					try:
+						return int(tp.get(cheie))
+					except (TypeError, ValueError):
+						return implicit
+				frecventa = numar("frequency", 0)
+				if frecventa <= 0:
+					continue
+				modulatie = numar("modulation", ATSC_MOD_AUTO)
+				if not 0 <= modulatie <= ATSC_MOD_VSB16:
+					modulatie = ATSC_MOD_AUTO
+				inversare = numar("inversion", ATSC_INV_AUTO)
+				if inversare not in (0, 1):
+					inversare = ATSC_INV_AUTO
+				tps.append((3, frecventa, modulatie, inversare, atscSistem(numar("system", -1), modulatie)))
+			if nume not in transpondere:
+				lista.append((nume, steaguri))
+				transpondere[nume] = tps
+		print("[NimManager] %s: %d liste ATSC" % (cale, len(lista)))
+		return lista, transpondere
+	return [], {}
+
+
 class NIM(object):
 	def isFBCLink(self):
 		return self.fbc_role == 2
@@ -1250,7 +1310,7 @@ class NIM(object):
 		# pentru ce arata Informatii > Tunere ("Poate primi")
 		self.s2x = bool(s2x)
 
-		if type not in ("DVB-S", "DVB-C", "DVB-T", "DVB-S2", "DVB-C/T", None):
+		if type not in ("DVB-S", "DVB-C", "DVB-T", "DVB-S2", "DVB-C/T", "ATSC", None):
 			print("warning: unknown NIM type %s, not using." % type)
 			type = None
 
@@ -1275,6 +1335,7 @@ class NIM(object):
 				"DVB-T": ("DVB-T", None),
 				"DVB-S2": ("DVB-S", "DVB-S2", None),
 				"DVB-C/T": ("DVB-C", "DVB-T", None),
+				"ATSC": ("ATSC", None),
 			}
 		return what in compatible[self.type]
 	
@@ -1288,6 +1349,7 @@ class NIM(object):
 				"DVB-T": ("DVB-T",),
 				"DVB-S2": ("DVB-S", "DVB-S2"),
 				"DVB-C/T": ("DVB-C", "DVB-T"),
+				"ATSC": ("ATSC",),
 			}
 		return connectable[self.type]
 
@@ -1369,6 +1431,7 @@ class NIM(object):
 			"DVB-S2": "DVB-S2",
 			"DVB-C": "DVB-C",
 			"DVB-C/T": "DVB-C/T2",
+			"ATSC": "ATSC",
 			None: _("empty")
 			}[self.type]
 
@@ -1427,6 +1490,22 @@ class NimManager:
 	def getTerrestrialFlags(self, nim):
 		return self.terrestrialsList[config.Nims[nim].terrestrial.index][1]
 
+	# ATS0312A: listele ATSC (atsc.xml, citesteAtsc), cu aceleasi nume ca la cablu si terestru
+	def getTranspondersATSC(self, nim):
+		try:
+			nimConfig = config.Nims[nim]
+			if nimConfig.configMode.value != "nothing" and self.atscList:
+				return self.transpondersatsc[self.atscList[nimConfig.atsc.index][0]]
+		except (AttributeError, IndexError, KeyError):
+			pass
+		return []
+
+	def getATSCDescription(self, nim):
+		return self.atscList[config.Nims[nim].atsc.index][0]
+
+	def getATSCFlags(self, nim):
+		return self.atscList[config.Nims[nim].atsc.index][1]
+
 	def getSatDescription(self, pos):
 		return self.satellites[pos]
 
@@ -1444,6 +1523,7 @@ class NimManager:
 		self.transponders = { }
 		self.transponderscable = { }
 		self.transpondersterrestrial = { }
+		self.transpondersatsc = { }
 		db = eDVBDB.getInstance()
 		if self.hasNimType("DVB-S"):
 			# HDSatelit (SXP): un satellites.xml scurtat de o lista de canale straina primeste inapoi, din lista imaginii,
@@ -1471,6 +1551,10 @@ class NimManager:
 			db.readTerrestrials(self.terrestrialsList, self.transpondersterrestrial)
 #			print "TERLIST", self.terrestrialsList
 #			print "TRANSPONDERS", self.transpondersterrestrial
+
+		if self.hasNimType("ATSC"):
+			print("Reading atsc.xml")
+			self.atscList, self.transpondersatsc = citesteAtsc()
 
 	def enumerateNIMs(self):
 		# enum available NIMs. This is currently very dreambox-centric and uses the /proc/bus/nim_sockets interface.
@@ -1646,8 +1730,15 @@ class NimManager:
 		self.satList = [ ]
 		self.cablesList = []
 		self.terrestrialsList = []
+		self.atscList = []
 		self.enumerateNIMs()
 		self.readTransponders()
+		# ATS0312A: intrarea Scanare > ATSC (data/menu.xml, requires="HdsTunerAtsc") numai cu un tuner ATSC in receptor
+		try:
+			from Components.SystemInfo import SystemInfo
+			SystemInfo["HdsTunerAtsc"] = self.hasNimType("ATSC")
+		except Exception as e:
+			print("[NimManager] HdsTunerAtsc: %r" % (e,))
 		InitNimManager(self)	#init config stuff
 
 	# get a list with the friendly full description
@@ -1757,7 +1848,8 @@ class NimManager:
 			nim = config.Nims[slotid]
 			configMode = nim.configMode.value
 		
-			if self.nim_slots[slotid].isCompatible("DVB-S") or self.nim_slots[slotid].isCompatible("DVB-T") or self.nim_slots[slotid].isCompatible("DVB-C"):
+			if self.nim_slots[slotid].isCompatible("DVB-S") or self.nim_slots[slotid].isCompatible("DVB-T") or self.nim_slots[slotid].isCompatible("DVB-C") \
+					or self.nim_slots[slotid].isCompatible("ATSC"):
 				return not (configMode == "nothing")
 
 	def getNimListForSat(self, orb_pos):
@@ -2441,13 +2533,14 @@ def InitNimManager(nimmgr):
 	def tunerTypeChanged(nimmgr, configElement):
 		fe_id = configElement.fe_id
 
-		from os import path
 		mode_file = "/proc/stb/frontend/%d/mode" % (fe_id)
-		if not path.exists(mode_file):
+		try:
+			with open(mode_file, "r") as fisier:
+				cur_type = int(fisier.read())
+		except FileNotFoundError:
 			print("tunerTypeChanged: no %s available, handled dynamically" % mode_file)
 			return
 
-		cur_type = int(open(mode_file, "r").read())
 		if cur_type != int(configElement.value):
 			print("tunerTypeChanged feid %d from %d to mode %d" % (fe_id, cur_type, int(configElement.value)))
 
@@ -2688,6 +2781,18 @@ def InitNimManager(nimmgr):
 					default = felCombinatImplicit())
 				# Implicitul se poate schimba dupa scanare. Alegerea salvata ramane.
 				nim.hds_fel.save_forced = True
+		elif slot.isCompatible("ATSC"):
+			# ATS0312A: tunerul ATSC (stickurile USB): pornit sau nimic conectat, ca la cablu si terestru pornit din prima.
+			# nim.atsc (lista din atsc.xml) nu se arata in Setari tuner (lista se alege in Scanare > ATSC); ramane pentru
+			# pluginurile care citesc config.Nims[x].atsc si getTranspondersATSC
+			nim.configMode = ConfigSelection(
+				choices = {
+					"enabled": _("enabled"),
+					"nothing": _("nothing connected"),
+					},
+				default = "enabled")
+			liste_atsc = [(str(n), x[0]) for n, x in enumerate(nimmgr.atscList)]
+			nim.atsc = ConfigSelection(choices = liste_atsc or [("0", _("Toată banda (canalele 2-51)"))], default = "0")
 		else:
 			empty_slots += 1
 			nim.configMode = ConfigSelection(choices = { "nothing": _("disabled") }, default="nothing");

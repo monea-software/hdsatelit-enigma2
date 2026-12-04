@@ -22,6 +22,7 @@
 import json
 import os
 import time
+import threading
 
 FISIER = "/etc/enigma2/hds-cautare-timpi.json"
 # presupunerile de dinainte de prima cautare masurata (secunde pe transponder: acordul, tabelele PAT/SDT/NIT si
@@ -55,6 +56,9 @@ class Timpi(object):
 	def __init__(self, fisier=None):
 		self.fisier = fisier or FISIER
 		self.chei = self._citeste()
+		self._scriereLacat = threading.Lock()
+		self._scriereAsteapta = None
+		self._scrierePornita = False
 
 	def _citeste(self):
 		try:
@@ -75,11 +79,11 @@ class Timpi(object):
 				chei[str(k)] = {"s": s, "n": min(n, MASURATORI_MAX)}
 		return chei
 
-	def scrie(self):
+	def scrie(self, chei=None):
 		nou = self.fisier + ".nou"
 		try:
 			with open(nou, "w", encoding="utf-8") as f:
-				json.dump({"versiune": 1, "chei": self.chei}, f, sort_keys=True)
+				json.dump({"versiune": 1, "chei": self.chei if chei is None else chei}, f, sort_keys=True)
 				f.flush()
 				os.fsync(f.fileno())
 			os.replace(nou, self.fisier)
@@ -91,6 +95,32 @@ class Timpi(object):
 			except OSError:
 				pass
 			return False
+
+	def scrie_in_fundal(self):
+		"""Ultima fotografie asteapta un singur scriitor, fara fsync pe interfata."""
+		with self._scriereLacat:
+			self._scriereAsteapta = {k: dict(v) for k, v in self.chei.items()}
+			if self._scrierePornita:
+				return True
+			self._scrierePornita = True
+			try:
+				import _thread
+				_thread.start_new_thread(self._scrieFundal, ())
+			except RuntimeError:
+				self._scrierePornita = False
+				jurnal("salvarea timpilor asteapta un fir disponibil")
+				return False
+		return True
+
+	def _scrieFundal(self):
+		while True:
+			with self._scriereLacat:
+				chei = self._scriereAsteapta
+				self._scriereAsteapta = None
+				if chei is None:
+					self._scrierePornita = False
+					return
+			self.scrie(chei)
 
 	def estimare(self, k):
 		"""(secunde pe transponder, de unde): „masurat” (cheia insasi), „asemanator” (acelasi fel si mod, alt satelit,

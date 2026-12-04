@@ -24,6 +24,8 @@ from __future__ import absolute_import, unicode_literals
 
 import json
 import os
+import tempfile
+import threading
 import time
 
 def N_(text):
@@ -43,6 +45,7 @@ CALE_INCERCARI = "/etc/enigma2/hdsdvbi-incercari.json"
 MAX_INCERCARI = 20000
 
 _CACHE = {}
+_SCRIERE = threading.RLock()
 
 
 def _citesteJson(cale, gol):
@@ -67,21 +70,28 @@ def _citesteJson(cale, gol):
 
 
 def scrieJson(cale, date):
-	"""prin .nou si redenumire. -> True daca s-a scris"""
-	nou = cale + ".nou"
-	try:
-		with open(nou, "w", encoding="utf-8") as f:
-			json.dump(date, f)
-		os.replace(nou, cale)
-		_CACHE.pop(cale, None)
-		return True
-	except (IOError, OSError, TypeError, ValueError) as eroare:
-		print("[HdsDvbIDate] scrierea %s: %s" % (cale, eroare))
+	"""Scriere serializata, cu fisier temporar propriu si inlocuire atomica."""
+	with _SCRIERE:
+		nou = None
 		try:
-			os.unlink(nou)
-		except OSError:
-			pass
-		return False
+			fd, nou = tempfile.mkstemp(prefix=os.path.basename(cale) + ".", suffix=".nou",
+				dir=os.path.dirname(os.path.abspath(cale)))
+			with os.fdopen(fd, "w", encoding="utf-8") as f:
+				json.dump(date, f)
+				f.flush()
+				os.fsync(f.fileno())
+			os.replace(nou, cale)
+			_CACHE.pop(cale, None)
+			return True
+		except (IOError, OSError, TypeError, ValueError) as eroare:
+			print("[HdsDvbIDate] scrierea %s: %s" % (cale, eroare))
+			return False
+		finally:
+			if nou is not None:
+				try:
+					os.unlink(nou)
+				except OSError:
+					pass
 
 
 # ------------------------------------------------------------------ starea listelor
@@ -216,6 +226,20 @@ def stareUrl(url, cale=None):
 	return "", 0, 0
 
 
+def codHttpRefuz(info):
+	"""Codul mascat de player, inclusiv cand manifestul merge dar un segment este refuzat."""
+	try:
+		from enigma import iServiceInformation
+		motiv = info.getInfoString(iServiceInformation.sUser + 15) if info else ""
+		campuri = (motiv or "").split("|", 3)
+		if len(campuri) == 4 and campuri[3] in (
+				"stream-error http-401", "stream-error http-403", "stream-error http-451"):
+			return int(campuri[3][-3:])
+	except Exception:
+		pass
+	return 0
+
+
 # DRM1: al patrulea camp al unei incercari = felul ei; FEL_INCERCARE: incercarea care se uita si in manifest dupa DRM.
 # O incercare cu trei campuri e scrisa de o imagine de dinainte (0.7.9 si mai vechi): "merge" al ei nu stie de DRM.
 FEL_INCERCARE = 3
@@ -251,6 +275,9 @@ def _formeUrl(url):
 	"""adresa asa cum e data, apoi decodata ca la scrierea buchetului (%3a, %20, %25: urlDinRef), apoi decodata intreaga
 	(calea unei referinte poate veni decodata de nucleu); fara repetari"""
 	forme = [url, url.replace("%3a", ":").replace("%3A", ":").replace("%20", " ").replace("%25", "%")]
+	# TDN0212G: si fara antetele puse de liste dupa # sau | (User-Agent, Referer): proba DRM din HdsFilmRedare noteaza
+	# adresa curata, iar HdsIptvReconectare intreaba cu adresa intreaga din referinta
+	forme += [f.split("#", 1)[0].split("|", 1)[0] for f in list(forme)]
 	try:
 		from urllib.parse import unquote
 	except ImportError:  # Python 2
@@ -267,14 +294,17 @@ def noteazaIncercari(rezultate, cale=None, acum=None):
 	"""rezultate = {url: (stare, cod)}; le scrie peste cele vechi (celelalte adrese raman). -> True daca s-a scris"""
 	cale = cale or CALE_INCERCARI
 	acum = int(time.time() if acum is None else acum)
-	d = dict(incercari(cale))
-	for url, (st, cod) in rezultate.items():
-		d[url] = [st, int(cod), acum, FEL_INCERCARE]
-	if len(d) > MAX_INCERCARI:
-		# cele mai vechi pleaca
-		for url in sorted(d, key=lambda u: d[u][2])[:len(d) - MAX_INCERCARI]:
-			d.pop(url, None)
-	return scrieJson(cale, d)
+	# TDN0212G: citirea, schimbarea si scrierea sub acelasi lacat (RLock, scrieJson il ia din nou): pluginul DVB-I,
+	# HdsDvbIRezerva si proba DRM din HdsFilmRedare scriu de pe fire diferite, iar o nota nu trebuie sa se piarda
+	with _SCRIERE:
+		d = dict(incercari(cale))
+		for url, (st, cod) in rezultate.items():
+			d[url] = [st, int(cod), acum, FEL_INCERCARE]
+		if len(d) > MAX_INCERCARI:
+			# cele mai vechi pleaca
+			for url in sorted(d, key=lambda u: d[u][2])[:len(d) - MAX_INCERCARI]:
+				d.pop(url, None)
+		return scrieJson(cale, d)
 
 
 def ascunse(cale=None):

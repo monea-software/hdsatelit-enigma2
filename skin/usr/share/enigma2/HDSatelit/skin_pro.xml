@@ -146,12 +146,12 @@
 		<eLabel position="1823,774" size="1,252" backgroundColor="hdsTrack" zPosition="2" />
 		<eLabel position="96,1025" size="1728,1" backgroundColor="hdsTrack" zPosition="2" />
 		<eLabel position="97,970" size="1726,1" backgroundColor="hdsTrack" zPosition="2" />
-		<widget source="session.CurrentService" render="Label" position="104,792" size="136,84" font="HdsBold;56" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="248,792" size="420,84" backgroundColor="hdsPanelSolid" zPosition="2"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="248,792" size="420,1" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="248,875" size="420,1" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="248,793" size="1,82" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="667,793" size="1,82" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Label" position="104,792" size="136,84" font="HdsBold;56" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="248,792" size="420,84" backgroundColor="hdsPanelSolid" zPosition="2"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="248,792" size="420,1" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="248,875" size="420,1" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="248,793" size="1,82" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="667,793" size="1,82" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
 		<widget source="session.CurrentService" render="Label" position="264,792" size="388,84" font="HdsBold;34" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsInfo">Name,IfNumber,Fit=HdsBold:34:388</convert></widget>
 		<widget source="session.CurrentService" render="FixedLabel" position="104,792" size="564,84" backgroundColor="hdsPanelSolid" zPosition="2"><convert type="HdsInfo">Name,IfNoNumber</convert><convert type="ConditionalShowHide" /></widget>
 		<widget source="session.CurrentService" render="FixedLabel" position="104,792" size="564,1" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">Name,IfNoNumber</convert><convert type="ConditionalShowHide" /></widget>
@@ -183,18 +183,18 @@
 		<eLabel position="1630,980" size="76,36" backgroundColor="hdsCell" zPosition="3" />
 		<eLabel text="EXIT" position="1630,980" size="76,36" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsCell" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4" />
 		<eLabel text="Închide" position="1716,974" size="100,48" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
-		<widget source="session.CurrentService" render="Label" position="1000,146" size="808,44" font="HdsCond;28" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3"><convert type="HdsSignal">SysBar</convert></widget>
+		<widget source="session.CurrentService" render="Label" position="1000,146" size="808,44" font="HdsCond;28" foregroundColor="hdsGood" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="3"><convert type="HdsSignal">SysBar</convert></widget>
 	</screen>
 	<screen name="InfoBar" position="0,0" size="1920,1080" backgroundColor="transparent" flags="wfNoBorder">
-		<widget source="session.CurrentService" render="HdsSysIcon" hdsIcon="cpu" position="900,900" size="32,32" alphatest="blend" scale="1" zPosition="4"><convert type="HdsSignal">SysCpu</convert></widget>
-		<widget source="session.CurrentService" render="Label" position="937,900" size="120,32" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">SysCpu</convert></widget>
-		<widget source="session.CurrentService" render="HdsSysIcon" hdsIcon="mem" position="1140,900" size="32,32" alphatest="blend" scale="1" zPosition="4"><convert type="HdsSignal">SysMem</convert></widget>
-		<widget source="session.CurrentService" render="Label" position="1177,900" size="120,32" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">SysMem</convert></widget>
-		<widget source="session.CurrentService" render="HdsSysIcon" hdsIcon="temp" position="1380,900" size="32,32" alphatest="blend" scale="1" zPosition="4"><convert type="HdsSignal">SysTemp</convert></widget>
-		<widget source="session.CurrentService" render="Label" position="1417,900" size="120,32" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">SysTemp</convert></widget>
-		<widget source="session.CurrentService" render="Label" position="710,900" size="150,32" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsInfo">VideoCodecBar</convert></widget>
-		<widget source="session.CurrentService" render="Label" position="704,940" size="1100,25" font="HdsCond;22" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">SysBar</convert></widget>
 		<!-- Optional VPN badge; off by default. -->
+		<widget source="session.CurrentService" render="HdsSysIcon" hdsIcon="cpu" position="900,900" size="32,32" alphatest="blend" scale="1" zPosition="4"><convert type="HdsSignal">SysCpu</convert></widget>
+				<widget source="session.CurrentService" render="Label" position="937,900" size="120,32" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">SysCpu</convert></widget>
+				<widget source="session.CurrentService" render="HdsSysIcon" hdsIcon="mem" position="1140,900" size="32,32" alphatest="blend" scale="1" zPosition="4"><convert type="HdsSignal">SysMem</convert></widget>
+				<widget source="session.CurrentService" render="Label" position="1177,900" size="120,32" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">SysMem</convert></widget>
+				<widget source="session.CurrentService" render="HdsSysIcon" hdsIcon="temp" position="1380,900" size="32,32" alphatest="blend" scale="1" zPosition="4"><convert type="HdsSignal">SysTemp</convert></widget>
+				<widget source="session.CurrentService" render="Label" position="1417,900" size="120,32" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">SysTemp</convert></widget>
+				<widget source="session.CurrentService" render="Label" position="710,900" size="150,32" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsInfo">VideoCodecBar</convert></widget>
+				<widget source="session.CurrentService" render="Label" position="704,940" size="1100,25" font="HdsCond;22" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="4"><convert type="HdsSignal">SysBar</convert></widget>
 		<widget name="hdsVpnPornit" conditional="hdsVpnPornit" position="660,892" size="36,32" pixmap="HDSatelit/icons/vpn-on.png" alphatest="blend" scale="1" zPosition="7" />
 		<widget name="hdsVpnOprit" conditional="hdsVpnOprit" position="660,892" size="36,32" pixmap="HDSatelit/icons/vpn-off.png" alphatest="blend" scale="1" zPosition="7" />
 		<panel name="HdsInfoBarBase" />
@@ -1245,34 +1245,48 @@
 		<panel name="HdsCadru1776" />
 		<widget name="subtitlu" position="32,100" size="1100,52" font="HdsBold;30" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="1" />
 		<widget name="indiciu" position="1140,100" size="604,52" font="HdsRegular;26" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="1" />
-		<eLabel position="16,164" size="856,656" backgroundColor="hdsPanelSolid" zPosition="1" />
-		<eLabel position="16,164" size="856,1" backgroundColor="hdsTrack" zPosition="2" />
-		<eLabel position="16,819" size="856,1" backgroundColor="hdsTrack" zPosition="2" />
+		<eLabel position="16,164" size="568,656" backgroundColor="hdsPanelSolid" zPosition="1" />
+		<eLabel position="16,164" size="568,1" backgroundColor="hdsTrack" zPosition="2" />
+		<eLabel position="16,819" size="568,1" backgroundColor="hdsTrack" zPosition="2" />
 		<eLabel position="16,165" size="1,654" backgroundColor="hdsTrack" zPosition="2" />
-		<eLabel position="871,165" size="1,654" backgroundColor="hdsTrack" zPosition="2" />
-		<widget name="chenar_clasic_sus" position="16,164" size="856,4" backgroundColor="hdsBrandLight" zPosition="4" />
-		<widget name="chenar_clasic_jos" position="16,816" size="856,4" backgroundColor="hdsBrandLight" zPosition="4" />
+		<eLabel position="583,165" size="1,654" backgroundColor="hdsTrack" zPosition="2" />
+		<widget name="chenar_clasic_sus" position="16,164" size="568,4" backgroundColor="hdsBrandLight" zPosition="4" />
+		<widget name="chenar_clasic_jos" position="16,816" size="568,4" backgroundColor="hdsBrandLight" zPosition="4" />
 		<widget name="chenar_clasic_st" position="16,164" size="4,656" backgroundColor="hdsBrandLight" zPosition="4" />
-		<widget name="chenar_clasic_dr" position="868,164" size="4,656" backgroundColor="hdsBrandLight" zPosition="4" />
-		<widget name="nume_clasic" position="44,180" size="420,60" font="HdsBold;44" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="3" />
-		<widget name="stare_clasic" position="472,180" size="372,60" font="HdsBold;24" foregroundColor="hdsGood" backgroundColor="hdsPanelSolid" transparent="1" halign="right" valign="center" noWrap="1" zPosition="3" />
-		<widget name="scurt_clasic" position="44,242" size="800,40" font="HdsRegular;28" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="3" />
-		<ePixmap pixmap="tema/clasic.jpg" position="44,288" size="800,450" zPosition="3" />
-		<widget name="descriere_clasic" position="44,744" size="800,72" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelSolid" transparent="1" zPosition="3" />
-		<eLabel position="904,164" size="856,656" backgroundColor="hdsPanelSolid" zPosition="1" />
-		<eLabel position="904,164" size="856,1" backgroundColor="hdsTrack" zPosition="2" />
-		<eLabel position="904,819" size="856,1" backgroundColor="hdsTrack" zPosition="2" />
-		<eLabel position="904,165" size="1,654" backgroundColor="hdsTrack" zPosition="2" />
+		<widget name="chenar_clasic_dr" position="580,164" size="4,656" backgroundColor="hdsBrandLight" zPosition="4" />
+		<widget name="nume_clasic" position="36,180" size="270,60" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<widget name="stare_clasic" position="316,180" size="248,60" font="HdsBold;24" foregroundColor="hdsGood" backgroundColor="hdsPanelSolid" transparent="1" halign="right" valign="center" noWrap="1" zPosition="3" />
+		<widget name="scurt_clasic" position="36,242" size="528,40" font="HdsRegular;26" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<ePixmap pixmap="tema/clasic.jpg" position="36,288" size="528,297" scale="1" zPosition="3" />
+		<widget name="descriere_clasic" position="36,597" size="528,212" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelSolid" transparent="1" zPosition="3" />
+		<eLabel position="604,164" size="568,656" backgroundColor="hdsPanelSolid" zPosition="1" />
+		<eLabel position="604,164" size="568,1" backgroundColor="hdsTrack" zPosition="2" />
+		<eLabel position="604,819" size="568,1" backgroundColor="hdsTrack" zPosition="2" />
+		<eLabel position="604,165" size="1,654" backgroundColor="hdsTrack" zPosition="2" />
+		<eLabel position="1171,165" size="1,654" backgroundColor="hdsTrack" zPosition="2" />
+		<widget name="chenar_pro_sus" position="604,164" size="568,4" backgroundColor="hdsBrandLight" zPosition="4" />
+		<widget name="chenar_pro_jos" position="604,816" size="568,4" backgroundColor="hdsBrandLight" zPosition="4" />
+		<widget name="chenar_pro_st" position="604,164" size="4,656" backgroundColor="hdsBrandLight" zPosition="4" />
+		<widget name="chenar_pro_dr" position="1168,164" size="4,656" backgroundColor="hdsBrandLight" zPosition="4" />
+		<widget name="nume_pro" position="624,180" size="270,60" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<widget name="stare_pro" position="904,180" size="248,60" font="HdsBold;24" foregroundColor="hdsGood" backgroundColor="hdsPanelSolid" transparent="1" halign="right" valign="center" noWrap="1" zPosition="3" />
+		<widget name="scurt_pro" position="624,242" size="528,40" font="HdsRegular;26" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<ePixmap pixmap="tema/pro.jpg" position="624,288" size="528,297" scale="1" zPosition="3" />
+		<widget name="descriere_pro" position="624,597" size="528,212" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelSolid" transparent="1" zPosition="3" />
+		<eLabel position="1192,164" size="568,656" backgroundColor="hdsPanelSolid" zPosition="1" />
+		<eLabel position="1192,164" size="568,1" backgroundColor="hdsTrack" zPosition="2" />
+		<eLabel position="1192,819" size="568,1" backgroundColor="hdsTrack" zPosition="2" />
+		<eLabel position="1192,165" size="1,654" backgroundColor="hdsTrack" zPosition="2" />
 		<eLabel position="1759,165" size="1,654" backgroundColor="hdsTrack" zPosition="2" />
-		<widget name="chenar_pro_sus" position="904,164" size="856,4" backgroundColor="hdsBrandLight" zPosition="4" />
-		<widget name="chenar_pro_jos" position="904,816" size="856,4" backgroundColor="hdsBrandLight" zPosition="4" />
-		<widget name="chenar_pro_st" position="904,164" size="4,656" backgroundColor="hdsBrandLight" zPosition="4" />
-		<widget name="chenar_pro_dr" position="1756,164" size="4,656" backgroundColor="hdsBrandLight" zPosition="4" />
-		<widget name="nume_pro" position="932,180" size="420,60" font="HdsBold;44" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="3" />
-		<widget name="stare_pro" position="1360,180" size="372,60" font="HdsBold;24" foregroundColor="hdsGood" backgroundColor="hdsPanelSolid" transparent="1" halign="right" valign="center" noWrap="1" zPosition="3" />
-		<widget name="scurt_pro" position="932,242" size="800,40" font="HdsRegular;28" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="3" />
-		<ePixmap pixmap="tema/pro.jpg" position="932,288" size="800,450" zPosition="3" />
-		<widget name="descriere_pro" position="932,744" size="800,72" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelSolid" transparent="1" zPosition="3" />
+		<widget name="chenar_simplu_sus" position="1192,164" size="568,4" backgroundColor="hdsBrandLight" zPosition="4" />
+		<widget name="chenar_simplu_jos" position="1192,816" size="568,4" backgroundColor="hdsBrandLight" zPosition="4" />
+		<widget name="chenar_simplu_st" position="1192,164" size="4,656" backgroundColor="hdsBrandLight" zPosition="4" />
+		<widget name="chenar_simplu_dr" position="1756,164" size="4,656" backgroundColor="hdsBrandLight" zPosition="4" />
+		<widget name="nume_simplu" position="1212,180" size="270,60" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<widget name="stare_simplu" position="1492,180" size="248,60" font="HdsBold;24" foregroundColor="hdsGood" backgroundColor="hdsPanelSolid" transparent="1" halign="right" valign="center" noWrap="1" zPosition="3" />
+		<widget name="scurt_simplu" position="1212,242" size="528,40" font="HdsRegular;26" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<ePixmap pixmap="tema/simplu.jpg" position="1212,288" size="528,297" scale="1" zPosition="3" />
+		<widget name="descriere_simplu" position="1212,597" size="528,212" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelSolid" transparent="1" zPosition="3" />
 		<widget name="nota" position="32,830" size="1712,44" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="1" />
 		<widget name="mesaj" position="32,874" size="1712,44" font="HdsBold;24" foregroundColor="hdsWarn" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="1" />
 	</screen>
@@ -2092,8 +2106,8 @@
 		<!-- Pro: capul din Stitch (bara-informatii-extinsa) -->
 		<eLabel position="0,0" size="1776,2" backgroundColor="hdsBrand" zPosition="1" />
 		<widget source="session.CurrentService" render="Picon" position="24,16" size="150,90" alphatest="blend" zPosition="2" vecini="24,16,104,64=198,104|144,14,1290,52=318,1116|24,14,1410,52=198,1236|144,66,96,40=318,96|246,66,1188,40=420,1014"><convert type="ServiceName">Reference</convert></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="24,16" size="104,64" backgroundColor="hdsBrand" zPosition="2"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
-		<widget source="session.CurrentService" render="Label" position="24,16" size="104,64" font="HdsBold;40" foregroundColor="white" backgroundColor="hdsBrand" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="24,16" size="104,64" backgroundColor="hdsBrand" zPosition="2"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Label" position="24,16" size="104,64" font="HdsBold;40" foregroundColor="white" backgroundColor="hdsBrand" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="144,14" size="1290,52" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Name,IfNumber</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="24,14" size="1410,52" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Name,IfNoNumber</convert></widget>
 		<widget source="session.Event_Now" render="Label" position="144,66" size="96,40" font="HdsBold;28" foregroundColor="hdsWarn" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="EventTime">StartTime</convert><convert type="ClockToText">Format:%H:%M</convert></widget>
@@ -2595,8 +2609,8 @@
 		<!-- Pro: capul din Stitch (bara-informatii-extinsa) -->
 		<eLabel position="0,0" size="1776,2" backgroundColor="hdsBrand" zPosition="1" />
 		<widget source="session.CurrentService" render="Picon" position="24,16" size="150,90" alphatest="blend" zPosition="2" vecini="24,16,104,64=198,104|144,14,1290,52=318,1116|24,14,1410,52=198,1236|144,66,96,40=318,96|246,66,1188,40=420,1014"><convert type="ServiceName">Reference</convert></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="24,16" size="104,64" backgroundColor="hdsBrand" zPosition="2"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
-		<widget source="session.CurrentService" render="Label" position="24,16" size="104,64" font="HdsBold;40" foregroundColor="white" backgroundColor="hdsBrand" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="24,16" size="104,64" backgroundColor="hdsBrand" zPosition="2"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Label" position="24,16" size="104,64" font="HdsBold;40" foregroundColor="white" backgroundColor="hdsBrand" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="144,14" size="1290,52" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Name,IfNumber</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="24,14" size="1410,52" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Name,IfNoNumber</convert></widget>
 		<widget source="session.Event_Now" render="Label" position="144,66" size="96,40" font="HdsBold;28" foregroundColor="hdsWarn" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="EventTime">StartTime</convert><convert type="ClockToText">Format:%H:%M</convert></widget>

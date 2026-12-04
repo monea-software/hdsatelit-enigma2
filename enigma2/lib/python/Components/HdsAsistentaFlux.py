@@ -16,6 +16,9 @@
 #
 # "flux POZITIE FRECVENTA POL [RATA]" (TODO 15.11 01:55): acelasi citit pe un tuner LIBER acordat pe transponderul cerut,
 # fara sa se schimbe canalul omului (ia_tuner_liber, mai jos; tunerul il ia si il elibereaza Screens/HdsAsistentaSemn).
+# "flux POZITIE FRECVENTA POL RATA|- ISI|- [PLS COD]" (TODO 15.11 09:24, SC2): un transponder multistream, cu fluxul si
+# secventa PLS ajunse la nucleu (HdsGasireSemnal.acordeaza, copie_tp), pe un tuner care poate alege fluxul; un ISI care nu
+# e pe purtatoare se acordeaza cu parametrii ei din satellites.xml, ca sa se vada ce raporteaza driverul.
 #
 # Partea de sus nu importa nimic din enigma2: probele de pe PC dau o sursa falsa (sectiuni facute de ele).
 
@@ -205,6 +208,12 @@ PAZA_S = TERMEN_S + 20                        # tunerul se elibereaza singur dup
 ACORD_S = 15.0
 _acord_activ = None
 EXEMPLU = "flux 19.2E 11494 H 22000"
+EXEMPLU_FLUX = "flux 5.0W 12536 H 30000 4 root 1"
+# fluxul unui transponder multistream (ISI, secventa si codul PLS), ca in lib/dvb/frontendparms.h: Root 0, Gold 1, Combo 2
+PLS_TEXT = {"ROOT": 0, "GOLD": 1, "COMBO": 2}
+PLS_NUME = {0: "Root", 1: "Gold", 2: "Combo"}
+ISI_MAX = 255
+PLS_COD_MAX = 262143
 
 
 def pozitie_din_text(t):
@@ -227,12 +236,75 @@ def text_pozitie_bruta(poz):
 	return text_pozitie(poz) if poz <= 1800 else text_pozitie(3600 - poz, False)
 
 
+def _flux_din_argumente(isi_t, mod_t, cod_t):
+	"""ISI ("-" = fara filtru, numai PLS), secventa PLS (root, gold, combo) si codul ei -> ({"is_id", "pls_mode",
+	"pls_code"} sau None fara niciunul, motivul)."""
+	if not (isi_t or mod_t or cod_t):
+		return None, ""
+	isi = -1
+	if isi_t and isi_t != "-":
+		try:
+			isi = int(isi_t)
+		except ValueError:
+			isi = -2
+		if not 0 <= isi <= ISI_MAX:
+			return None, "(fluxul %s nu se intelege: ISI intre 0 si %d sau -, de pilda: %s)" % (isi_t, ISI_MAX, EXEMPLU_FLUX)
+	mod = PLS_TEXT.get((mod_t or "gold").upper())
+	if mod is None:
+		return None, "(secventa PLS %s nu se intelege: root, gold sau combo)" % mod_t
+	cod = 0
+	if cod_t:
+		try:
+			cod = int(cod_t)
+		except ValueError:
+			cod = -1
+		if not 0 <= cod <= PLS_COD_MAX:
+			return None, "(codul PLS %s nu se intelege: intre 0 si %d)" % (cod_t, PLS_COD_MAX)
+	if mod_t and not cod_t:
+		return None, "(dupa secventa PLS vine si codul ei, de pilda: %s)" % EXEMPLU_FLUX
+	return {"is_id": isi, "pls_mode": mod, "pls_code": cod}, ""
+
+
+def _pls_implicit(mod, cod):
+	"""Secventa PLS implicita in oricare scriere a ei (Gold 0, Combo 0, Root 0 si 1), ca Screens/ScanerSatelit."""
+	return cod in (0, 1) if mod == 0 else cod == 0
+
+
+def cheie_flux(t):
+	"""(ISI sau -1, (secventa, cod) sau None) ca HdsGasireSemnal.cheie_flux, fara enigma2: fluxul 0 cu secventa
+	implicita e acelasi transponder cu cel fara flux."""
+	try:
+		isi = int(t.get("is_id", -1))
+		mod, cod = int(t.get("pls_mode", 1)), int(t.get("pls_code", 0))
+	except (TypeError, ValueError):
+		return (-1, None)
+	isi = isi if 0 <= isi <= ISI_MAX else -1
+	pls = None if _pls_implicit(mod, cod) else (mod, cod)
+	if isi <= 0 and pls is None:
+		return (-1, None)
+	return (isi, pls)
+
+
+def text_flux(t):
+	"""„ flux 4 PLS Root 1”, „ flux 4” sau "" (transponder obisnuit)."""
+	isi, pls = cheie_flux(t or {})
+	parti = []
+	if isi >= 0:
+		parti.append("flux %d" % isi)
+	if pls is not None:
+		parti.append("PLS %s %d" % (PLS_NUME.get(pls[0], "?"), pls[1]))
+	return (" " + " ".join(parti)) if parti else ""
+
+
 def cerere_din_argumente(args):
-	"""Argumentele op-ului: [POZITIE, FRECVENTA, POL, RATA], toate optionale in catalog.
+	"""Argumentele op-ului: [POZITIE, FRECVENTA, POL, RATA, ISI, PLS, COD_PLS], toate optionale in catalog; ultimele
+	trei numai pentru un transponder multistream (RATA "-" cand nu se da, de pilda „5.0W 12536 H - 4”).
 	-> (None, "") fara niciunul (canalul deschis, ca pana acum), (cerut, "") sau (None, motivul pentru echipa)."""
-	a = [(x or "").strip() for x in (args or [])] + ["", "", "", ""]
-	poz_t, f_t, pol_t, sr_t = a[:4]
-	if not (poz_t or f_t or pol_t or sr_t):
+	a = [(x or "").strip() for x in (args or [])] + ["", "", "", "", "", "", ""]
+	poz_t, f_t, pol_t, sr_t, isi_t, mod_t, cod_t = a[:7]
+	if sr_t == "-":
+		sr_t = ""
+	if not (poz_t or f_t or pol_t or sr_t or isi_t or mod_t or cod_t):
 		return None, ""
 	if not (poz_t and f_t and pol_t):
 		return None, "(transponderul cere cel putin POZITIE FRECVENTA POL, de pilda: %s)" % EXEMPLU
@@ -256,29 +328,40 @@ def cerere_din_argumente(args):
 			sr = 0
 		if not 100 <= sr <= 100000:
 			return None, "(rata %s nu se intelege: in kS/s, de pilda 27500)" % sr_t
-	return {"poz": poz, "text_pozitie": text_pozitie_bruta(poz), "frecventa_mhz": f, "pol": pol_t.upper(),
-		"polarisation": pol, "rata_ks": sr}, ""
+	flux, motiv = _flux_din_argumente(isi_t, mod_t, cod_t)
+	if motiv:
+		return None, motiv
+	cerut = {"poz": poz, "text_pozitie": text_pozitie_bruta(poz), "frecventa_mhz": f, "pol": pol_t.upper(),
+		"polarisation": pol, "rata_ks": sr}
+	if flux is not None:
+		cerut["flux"] = flux
+	return cerut, ""
 
 
 def text_cerut(cerut):
-	return "%s %d MHz %s%s" % (cerut["text_pozitie"], cerut["frecventa_mhz"], cerut["pol"],
-		(" %d kS/s" % cerut["rata_ks"]) if cerut.get("rata_ks") else "")
+	return "%s %d MHz %s%s%s" % (cerut["text_pozitie"], cerut["frecventa_mhz"], cerut["pol"],
+		(" %d kS/s" % cerut["rata_ks"]) if cerut.get("rata_ks") else "", text_flux(cerut.get("flux")))
 
 
 def text_tp(tp):
-	"""Transponderul acordat (campurile nucleului) -> text scurt pentru echipa."""
-	return "%s MHz %s %s kS/s, %s" % (_num(tp["frequency"] / 1000.0),
+	"""Transponderul acordat (campurile nucleului, cu fluxul la multistream) -> text scurt pentru echipa."""
+	return "%s MHz %s %s kS/s, %s%s" % (_num(tp["frequency"] / 1000.0),
 		"HVLR"[tp["polarisation"]] if tp.get("polarisation") in (0, 1, 2, 3) else "?", _num(tp["symbol_rate"] / 1000.0),
-		"DVB-S2" if tp.get("system") == SISTEM_S2 else "DVB-S")
+		"DVB-S2" if tp.get("system") == SISTEM_S2 else "DVB-S", text_flux(tp))
 
 
 def alege_transponder(cerut, lista):
 	"""Transponderul de acordat: cel din satellites.xml (lista = HdsGasireSemnal.transpondere, cu toti parametrii
-	nucleului) cu aceeasi polarizare, frecventa la +-2 MHz si, cand e data, rata la 1 %; cel mai apropiat. Fara el, cu
-	RATA data: DVB-S cu FEC automat (DVB-S2 cere FEC-ul adevarat). -> (tp, de_unde) sau (None, motivul)."""
+	nucleului si fluxul) cu aceeasi polarizare, frecventa la +-2 MHz, cand e data rata la 1 % si acelasi flux; cel mai
+	apropiat. Un flux cerut care nu e in lista ia parametrii purtatoarei din satellites.xml (alt flux al ei) si fluxul
+	cerut, ca sa se vada si ce face driverul cu un ISI care lipseste. Fara purtatoare in lista, cu RATA data: DVB-S cu
+	FEC automat (DVB-S2 cere FEC-ul adevarat; un flux cere DVB-S2, deci atunci nu se poate).
+	-> (tp, de_unde) sau (None, motivul)."""
 	f = cerut["frecventa_mhz"] * 1000
 	sr = cerut["rata_ks"] * 1000 if cerut.get("rata_ks") else None
-	gasit, dif_min = None, None
+	flux = cerut.get("flux")
+	cheie = cheie_flux(flux) if flux is not None else (-1, None)
+	gasit, dif_min, purtatoare, dif_p = None, None, None, None
 	for e in lista or []:
 		t = e.get("tp") or {}
 		if t.get("polarisation") != cerut["polarisation"]:
@@ -288,10 +371,21 @@ def alege_transponder(cerut, lista):
 			continue
 		if sr is not None and abs(int(t.get("symbol_rate", 0)) - sr) > max(1000, sr // 100):
 			continue
+		if t.get("system") == SISTEM_S2 and (dif_p is None or dif < dif_p):
+			purtatoare, dif_p = t, dif
+		if cheie_flux(t) != cheie:
+			continue
 		if dif_min is None or dif < dif_min:
 			gasit, dif_min = t, dif
 	if gasit is not None:
 		return dict(gasit), "satellites.xml"
+	if flux is not None and cheie != (-1, None):
+		if purtatoare is None:
+			return None, ("(purtatoarea %s nu e in satellites.xml ca DVB-S2: fluxul cere parametrii ei (FEC, modulatie))"
+				% text_cerut(cerut))
+		tp = dict((k, v) for k, v in purtatoare.items() if k not in ("is_id", "pls_mode", "pls_code"))
+		tp.update(flux)
+		return tp, "purtatoarea din satellites.xml%s, cu fluxul cerut" % text_flux(purtatoare)
 	if sr is None:
 		return None, ("(transponderul %s nu e in satellites.xml: da si RATA (kS/s), de pilda: %s)" % (
 			text_cerut(cerut), EXEMPLU))
@@ -397,17 +491,22 @@ def ia_tuner_liber(cerut, tunere, transpondere, aloca, acordeaza, motiv_refuz=No
 		return {"eroare": "(niciun tuner nu e setat pentru %s (Meniu > Setari tuner): fluxul nu se poate citi)" % unde}, None
 	lista, _sarite = transpondere(poz, any(t.get("s2") for t in setati))
 	tp, de_unde = alege_transponder(cerut, lista)
+	# un flux 1..255 sau o secventa PLS aleasa cere un tuner care alege fluxul (HdsGasireSemnal.tunere, "ms")
+	cere_ms = tp is not None and cheie_flux(tp) != (-1, None)
 	if tp is None:
 		return {"eroare": de_unde}, None
 	if motiv_refuz is not None:
 		m = motiv_refuz(tp)
 		if m:
 			return {"eroare": "(transponderul %s nu se poate acorda: %s)" % (text_tp(tp), m)}, None
-	ocupate, motor, fara_s2 = [], [], []
+	ocupate, motor, fara_s2, fara_ms = [], [], [], []
 	for t in sorted(setati, key=lambda x: bool(x.get("motor"))):
 		slot = t["slot"]
 		if tp["system"] == SISTEM_S2 and not t.get("s2"):
 			fara_s2.append(litera(slot))
+			continue
+		if cere_ms and not t.get("ms", True):
+			fara_ms.append(litera(slot))
 			continue
 		if t.get("motor"):
 			acum = pozitie_motor(slot) if pozitie_motor is not None else None
@@ -441,6 +540,8 @@ def ia_tuner_liber(cerut, tunere, transpondere, aloca, acordeaza, motiv_refuz=No
 		parti.append("cu motor, pe alta pozitie: %s (op-ul nu misca antena)" % ", ".join(motor))
 	if fara_s2:
 		parti.append("fara DVB-S2: %s" % ", ".join(fara_s2))
+	if fara_ms:
+		parti.append("nu poate alege fluxul (fara multistream): %s" % ", ".join(fara_ms))
 	return {"eroare": "(niciun tuner liber pentru %s; %s. Canalul omului nu s-a schimbat.)" % (
 		text_cerut(cerut), "; ".join(parti))}, None
 

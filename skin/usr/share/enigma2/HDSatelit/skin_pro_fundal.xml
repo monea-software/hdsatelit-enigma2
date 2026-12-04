@@ -126,7 +126,7 @@
 		<eLabel position="1103,101" size="1,814" backgroundColor="hdsTrack" zPosition="1" />
 		<widget source="menu" render="Listbox" position="32,112" size="1056,726" itemHeight="66" font="HdsRegular;32" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" transparent="1" scrollbarMode="showOnDemand" enableWrapAround="1" zPosition="2" selectionPixmap="/etc/enigma2/hdsatelit/fundal-pro/activ/selectie_meniu.png"><convert type="TemplatedMultiContent">{"template": [MultiContentEntryText(pos=(24, 0), size=(1008, 66), font=0, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=0)], "fonts": [gFont("HdsRegular", 32)], "itemHeight": 66}</convert></widget>
 		<widget source="description" render="FixedLabel" conditional="description" position="32,846" size="1056,1" backgroundColor="hdsTrack" zPosition="1" />
-		<widget source="description" render="Label" conditional="description" position="32,850" size="1056,60" font="HdsRegular;26" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" zPosition="1" />
+		<widget source="description" render="RunningText" options="movetype=swimming,direction=top,wrap=1,startdelay=3000,steptime=60" conditional="description" position="32,850" size="1056,60" font="HdsRegular;26" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" zPosition="1" />
 		<widget name="menuimage" conditional="menuimage" position="0,0" size="1,1" transparent="1" zPosition="0" />
 		<widget name="pointer" conditional="pointer" position="0,0" size="1,1" transparent="1" zPosition="0" />
 		<widget name="pixmap1" conditional="pixmap1" position="0,0" size="1,1" transparent="1" zPosition="0" />
@@ -253,7 +253,7 @@
 		<widget source="session.CurrentService" render="FixedLabel" position="112,74" size="44,44" backgroundColor="hdsBrand" zPosition="5"><convert type="HdsInfo">IsIptv</convert><convert type="ConditionalShowHide" /></widget>
 		<widget source="session.CurrentService" render="Pixmap" pixmap="pro/internet32.png" position="118,80" size="32,32" alphatest="blend" zPosition="6"><convert type="HdsInfo">IsIptv</convert><convert type="ConditionalShowHide" /></widget>
 		<widget source="session.CurrentService" render="Label" position="172,58" size="440,40" font="HdsBold;28" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">Satellite,Fit=HdsBold:28:440</convert></widget>
-		<widget source="session.CurrentService" render="Label" position="172,98" size="440,34" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">TechLeft,Short,Fit=HdsCond:24:440</convert></widget>
+		<widget source="session.CurrentService" render="Label" position="172,98" size="440,34" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">BarLeft,Short,Fit=HdsCond:24:440</convert></widget>
 		<eLabel position="628,66" size="1,60" backgroundColor="hdsTrack" zPosition="3" />
 		<widget source="session.CurrentService" render="Label" position="648,60" size="144,30" font="HdsBold;22" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">Label,quality,Upper</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="648,88" size="144,34" font="HdsBold;28" foregroundColor="hdsGood" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3"><convert type="HdsSignal">Quality</convert></widget>
@@ -285,12 +285,12 @@
 		<eLabel position="1823,774" size="1,252" backgroundColor="hdsTrack" zPosition="2" />
 		<eLabel position="96,1025" size="1728,1" backgroundColor="hdsTrack" zPosition="2" />
 		<eLabel position="97,970" size="1726,1" backgroundColor="hdsTrack" zPosition="2" />
-		<widget source="session.CurrentService" render="Label" position="104,792" size="136,84" font="HdsBold;56" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="248,792" size="420,84" backgroundColor="hdsPanelSolid" zPosition="2"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="248,792" size="420,1" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="248,875" size="420,1" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="248,793" size="1,82" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
-		<widget source="session.CurrentService" render="FixedLabel" position="667,793" size="1,82" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="Label" position="104,792" size="136,84" font="HdsBold;56" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" halign="center" valign="center" noWrap="1" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="248,792" size="420,84" backgroundColor="hdsPanelSolid" zPosition="2"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="248,792" size="420,1" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="248,875" size="420,1" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="248,793" size="1,82" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
+		<widget source="session.CurrentService" render="FixedLabel" position="667,793" size="1,82" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">ChannelNumber,Infobar</convert><convert type="ConditionalShowHide" /></widget>
 		<widget source="session.CurrentService" render="Label" position="264,792" size="388,84" font="HdsBold;34" foregroundColor="hdsText" backgroundColor="hdsPanelSolid" transparent="1" valign="center" noWrap="1" zPosition="4"><convert type="HdsInfo">Name,IfNumber,Fit=HdsBold:34:388</convert></widget>
 		<widget source="session.CurrentService" render="FixedLabel" position="104,792" size="564,84" backgroundColor="hdsPanelSolid" zPosition="2"><convert type="HdsInfo">Name,IfNoNumber</convert><convert type="ConditionalShowHide" /></widget>
 		<widget source="session.CurrentService" render="FixedLabel" position="104,792" size="564,1" backgroundColor="hdsTrack" zPosition="3"><convert type="HdsInfo">Name,IfNoNumber</convert><convert type="ConditionalShowHide" /></widget>
@@ -322,5 +322,6 @@
 		<eLabel position="1630,980" size="76,36" backgroundColor="hdsCell" zPosition="3" />
 		<eLabel text="EXIT" position="1630,980" size="76,36" font="HdsBold;22" foregroundColor="hdsText" backgroundColor="hdsCell" transparent="1" halign="center" valign="center" noWrap="1" zPosition="4" />
 		<eLabel text="Închide" position="1716,974" size="100,48" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<widget source="session.CurrentService" render="Label" position="1000,146" size="808,44" font="HdsCond;28" foregroundColor="hdsGood" backgroundColor="hdsPanelDialog" transparent="0" valign="center" noWrap="1" zPosition="3"><convert type="HdsSignal">SysBar</convert></widget>
 	</screen>
 </skin>

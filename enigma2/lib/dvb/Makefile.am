@@ -22,7 +22,7 @@ hds_lib_dvb_dvbinclude_HEADERS = \
 	lib/dvb/dvbapi_compat.h lib/dvb/cahandler.h lib/dvb/crc32.h lib/dvb/csaengine.h lib/dvb/csasession.h \
 	lib/dvb/cwhandler.h lib/dvb/hdsdvbapistream.h lib/dvb/db.h lib/dvb/decoder.h lib/dvb/demux.h \
 	lib/dvb/dvb.h lib/dvb/dvbtime.h lib/dvb/eit.h lib/dvb/epgcache.h lib/dvb/esection.h lib/dvb/frontend.h \
-	lib/dvb/frontendparms.h lib/dvb/hdsait.h lib/dvb/hdsfastscan.h lib/dvb/hdsfastscantabele.h \
+	lib/dvb/frontendparms.h lib/dvb/hdsait.h lib/dvb/hdsatsc.h lib/dvb/hdsfastscan.h lib/dvb/hdsfastscantabele.h \
 	lib/dvb/hdscalitate.h lib/dvb/hdscedare.h lib/dvb/hdscitirifrontend.h lib/dvb/hdsepgloc.h \
 	lib/dvb/hdsepgpoarta.h lib/dvb/hdsgrad.h lib/dvb/hdslistetext.h lib/dvb/hdsjurnaldecodor.h \
 	lib/dvb/hdsjurnaltuner.h lib/dvb/hdsmultistream.h lib/dvb/hdsmotorpozitie.h lib/dvb/hdst2mi.h \

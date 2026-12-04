@@ -616,6 +616,13 @@ def uneste(liste):
                 if k in chei:
                     g = chei[k]
                     _completeaza_purtator(g, f)
+                    # An older downloaded list can lack the program catalogue.
+                    # Fill missing metadata only; an explicit local list wins,
+                    # including an empty one chosen by the user.
+                    if 'programe' not in g and isinstance(f.get('programe'), list):
+                        g['programe'] = [dict(s) for s in f['programe'] if isinstance(s, dict)]
+                        if 'programe_invatate' in f:
+                            g['programe_invatate'] = f['programe_invatate']
                     continue
                 g = dict(f)
                 chei[k] = g

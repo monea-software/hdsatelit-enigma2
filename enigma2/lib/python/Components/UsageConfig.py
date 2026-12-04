@@ -7,6 +7,9 @@ from .SystemInfo import SystemInfo
 import os
 
 config.usage = ConfigSubsection()
+config.usage.hds_standby_dupa_curent = ConfigYesNo(default=False)
+config.usage.hds_standby_dupa_curent_secunde = ConfigSelection(default='60', choices=[
+	('30', '30 s'), ('60', '60 s'), ('120', '120 s'), ('300', '300 s')])
 config.usage.alternative_number_mode = ConfigYesNo(default=False)
 
 
@@ -286,10 +289,18 @@ def InitUsageConfig():
 	config.usage.hds_motor_din_spate = ConfigYesNo(default = True)
 	config.usage.hds_motor_unghi_manual = ConfigYesNo(default = False)
 	config.usage.hds_aplicatii_exit_inapoi = ConfigYesNo(default = False)
+	config.usage.hds_aplicatii_indicator_tv = ConfigYesNo(default = False)
 	config.usage.hds_semnal_ton = ConfigYesNo(default = False)
 	config.usage.hds_semnal_referinta = ConfigYesNo(default = False)
 	config.usage.hds_semnal_istoric = ConfigYesNo(default = False)
 	config.usage.hds_motor_bare_semnal = ConfigYesNo(default = False)
+	config.usage.hds_motor_pas_program_viu = ConfigYesNo(default=False)
+	config.usage.hds_tastatura_aspect_nou = ConfigYesNo(default=False)
+	config.usage.hds_standby_scurt = ConfigYesNo(default=False)
+	def _standbyScurt(element):
+		from Components.SystemInfo import SystemInfo
+		SystemInfo['HdsStandbyTvScurt'] = bool(element.value)
+	config.usage.hds_standby_scurt.addNotifier(_standbyScurt)
 	config.usage.hds_semnal_retea = ConfigYesNo(default = False)
 	config.usage.hds_scan_confirm = ConfigYesNo(default = False)
 	config.usage.hds_scan_signal = ConfigYesNo(default = False)
@@ -361,6 +372,8 @@ def InitUsageConfig():
 	# canalul) si debitul DVB pe pagina intai a celei de-a doua bare (HdsSignal Debit); le citesc convertoarele temei prin
 	# HdsCommon.optiune_usage, la fiecare tic; in web: /settings?id=usage
 	config.usage.hds_bara_ecm = ConfigYesNo(default = False)
+	config.usage.hds_bara_numar = ConfigYesNo(default = True)
+	config.usage.hds_bara_ci = ConfigYesNo(default = False)
 	# 0.8.0 DBB0: SNR-ul in dB si BER-ul la inceputul randului ECM din bara canalului (Converter/HdsSignal._semnal_bara)
 	config.usage.hds_db_ber_bara = ConfigYesNo(default = False)
 	# 0.8.0 (FX1, Lanus Digital-Forum 224632): the video codec (MPEG-2 / H.264 / HEVC) under the SD/HD/FHD/UHD label of
@@ -390,6 +403,15 @@ def InitUsageConfig():
 	def _hdsSportPrincipal(configElement):
 		SystemInfo["HdsSportPrincipal"] = bool(configElement.value)
 	config.usage.hds_sport_principal.addNotifier(_hdsSportPrincipal)
+	# 0.8.1 (TDN0212F, Maumixio Digital-Forum 224632 post-8529055, coordinator decision 02.12.2026): "Filme și seriale"
+	# under Media instead of the main menu. data/menu.xml: hds_filme_seriale_principal requires HdsFilmePrincipal,
+	# hds_filme_seriale_media (last in Media) requires !HdsFilmePrincipal. Off by default: the main menu stays as it is.
+	# The key is True by default, so a menu read where it is unknown keeps the factory layout.
+	config.usage.hds_filme_in_media = ConfigYesNo(default = False)
+
+	def _hdsFilmePrincipal(configElement):
+		SystemInfo["HdsFilmePrincipal"] = not configElement.value
+	config.usage.hds_filme_in_media.addNotifier(_hdsFilmePrincipal)
 	config.usage.hds_cautare_principal = ConfigYesNo(default = True)
 
 	def _hdsCautarePrincipal(configElement):
@@ -399,8 +421,16 @@ def InitUsageConfig():
 	# cat ruleaza asistenta sau o captura pentru un raport); oprita din fabrica
 	config.usage.hds_ecm_hopuri_cititor = ConfigYesNo(default = False)
 	config.usage.hds_ecm_server = ConfigYesNo(default = False)
+	# TDN0112S (Regula 0): cititorul si gazda raman pe ecran si cat ruleaza asistenta sau o captura (Components/HdsEcm.
+	# _poatePleca); Nu = ascunse atunci, ca pana acum. Da din fabrica din 02.12.2026 (hotararea coordonatorului, Regula 0,
+	# runda-0013/TDN0112S/HOTARARI-LUATE.md). Porturile si datele de logare nu se arata niciodata.
+	config.usage.hds_ecm_si_in_asistenta = ConfigYesNo(default = True)
 	config.usage.hds_ocupare_locuri = ConfigYesNo(default=False)
 	config.usage.hds_cache_manual = ConfigYesNo(default=False)
+	# TDN0112S (TODO 15.11 10:05 MI2, Regula 0): oprirea completa si repornirea receptorului cerute de aplicatii pe portul 80
+	# (/web/powerstate?newstate=1 sau 2, ca pe 8081; HdsWebControl/aplicatii_web.py); Nu = refuzate, ca pana acum. Da din
+	# fabrica din 02.12.2026 (hotararea coordonatorului, Regula 0, runda-0013/TDN0112S/HOTARARI-LUATE.md)
+	config.usage.hds_powerstate_aplicatii = ConfigYesNo(default=True)
 	config.usage.hds_panou_grafic = ConfigYesNo(default=False)
 	config.usage.hds_postere = ConfigYesNo(default=False)
 	config.usage.hds_bara_sus = ConfigYesNo(default=False)
@@ -412,6 +442,9 @@ def InitUsageConfig():
 	config.usage.hdd_standby = ConfigSelection(default = "600", choices = alegeri_disc)
 	# 0.8.0: anuntul de pe ecran la punerea si scoaterea unui stick, hard disk sau card (Components/HdsAnuntStocare.py)
 	config.usage.hds_anunt_stocare = ConfigYesNo(default = True)
+	# HOT0212A (TDN0112S nr 217, lme forum 1582 #2792): steagul limbii alese pe ecranul de pornire, deasupra randului cu
+	# versiunea; Nu din fabrica = ecranul ca pana acum. Citit din fisierul de setari la pornire (Components/HdsSemnaturaPornire)
+	config.usage.hds_steag_pornire = ConfigYesNo(default = False)
 	# limba aleasa se activeaza dupa InitUsageConfig (SetupDevices), deci textele compuse de mai sus ies in engleza
 	from Components.Language import language
 	language.addCallback(_traduAlegerileCuNumere)
@@ -491,11 +524,14 @@ def InitUsageConfig():
 			print("[UsageConfig] lista de canale: %s" % e)
 	# HDSatelit (0.7.5, tamiciav7, LinuxSat; Eduard 13.11 22:27: optiune, nu din fabrica): aspectul listei de canale. „Obișnuit”
 	# = ecranele de pana acum ale temei; „Lista mare” = pe tot ecranul, lista pe ~2/3 in stanga, imaginea canalului si ghidul in
-	# dreapta, tastele colorate in dreapta jos (ecranele HdsListaCanaleMare* din tema). Se vede pe loc, fara repornire
+	# dreapta, tastele colorate in dreapta jos (ecranele HdsListaCanaleMare* din tema). 'Lista medie, două rânduri' (LAN0112A,
+	# Lanus 01.12.2026: 'Medio due righe' langa 'Grande due righe'): acelasi ecran mare, randul de 1,5 ori randul temei in loc
+	# de 2, deci mai multe canale pe pagina. Se vede pe loc, fara repornire
 	# (Components/HdsAspectLista.py); marimea textului si randurile pe pagina se aplica si peste lista mare
 	config.usage.hds_aspect_lista = ConfigSelection(default = "obisnuit", choices = [
 		("obisnuit", N_("Obișnuit")), ("mare", N_("Lista mare")),
-		("doua_randuri", N_("Două rânduri")), ("mare_doua_randuri", N_("Lista mare, două rânduri"))])
+		("doua_randuri", N_("Două rânduri")), ("mediu_doua_randuri", N_("Lista medie, două rânduri")),
+		("mare_doua_randuri", N_("Lista mare, două rânduri"))])
 	from Components.HdsAspectLista import initCompatLista
 	initCompatLista(config.usage)
 	config.usage.hds_marime_text_lista.addNotifier(_hdsListaCanaleReface, initial_call=False)
@@ -539,6 +575,9 @@ def InitUsageConfig():
 	# Oprita, functia nu mai face nimic in fundal: nicio cerere la furnizor, nicio scriere.
 	# ghidul TV cerut singur la ~90 s dupa pornirea interfetei (Components/HdsIptvLucru._zilnic)
 	config.usage.hds_iptv_ghid_pornire = ConfigYesNo(default = True)
+	config.usage.hds_iptv_aspect = ConfigSelection(default="e2", choices=[
+		("e2", _("Enigma2")), ("iptv", _("Stil aplicație IPTV numai la IPTV")),
+		("dvb", _("Stil aplicație IPTV la satelit, cablu, terestru și DVB-I")), ("toate", _("Stil aplicație IPTV peste tot"))])
 	config.usage.hds_iptv_fereastra = ConfigYesNo(default = True)
 	# EXL6 (22.11.2026): EXIT tinut apasat inchide fereastra pasilor pana la urmatoarea pornire a unui canal
 	# (Components/HdsIptvRedare.Legatura._tastaExit, contextul HdsIptvFereastraActions din keymap.xml); Nu din fabrica,
@@ -555,6 +594,10 @@ def InitUsageConfig():
 	# „Filme și seriale” (Screens/HdsFilmeSeriale.py, Components/HdsVod*.py; VOD 0.7.5): posterele aduse din internet,
 	# pozitia tinuta minte pe film (scrisa pe flash cel mult o data la 5 minute) si „Adăugate recent” (lista intreaga, o data pe zi)
 	config.usage.hds_vod_poze = ConfigYesNo(default = True)
+	config.usage.hds_vod_postere_mari = ConfigYesNo(default = False)
+	config.usage.hds_iptv_live_intai = ConfigYesNo(default = False)
+	config.usage.hds_media_coperti_mari = ConfigYesNo(default = False)
+	config.usage.hds_tastatura_aspect_nou = ConfigYesNo(default = False)
 	config.usage.hds_vod_continua = ConfigYesNo(default = True)
 	config.usage.hds_vod_recente = ConfigYesNo(default = True)
 	# categoriile tarii (dupa limba interfetei: germana -> DE, AT, CH) primele in „Filme și seriale”
@@ -565,6 +608,16 @@ def InitUsageConfig():
 	config.usage.hds_video_software_intreaba = ConfigYesNo(default = True)
 	config.usage.hds_iptv_reconectare = ConfigYesNo(default = True)
 	config.usage.hds_iptv_recuperare_rapida = ConfigYesNo(default = False)
+	# VOD0112A (asistenta AS346, 01.12.2026): canalele portalurilor Stalker ramase pe 4097 trec in buchete pe 5002 (exteplayer3) cat
+	# ServiceApp e incarcat (Components/HdsIptvSurse.playerBuchet); schimbarea rescrie buchetele portalurilor
+	config.usage.hds_iptv_stalker_5002 = ConfigYesNo(default = True)
+	def stalker5002Schimbat(element):
+		try:
+			from Components import HdsIptvLucru
+			HdsIptvLucru.playerePortaluriSchimbate()
+		except Exception as e:
+			print("[UsageConfig] playerul portalurilor Stalker:", e)
+	config.usage.hds_iptv_stalker_5002.addNotifier(stalker5002Schimbat, initial_call=False)
 	config.usage.hds_iptv_surse_oficiale = ConfigYesNo(default = False)
 	config.usage.hds_hbbtv_hls_public = ConfigYesNo(default = False)
 	config.usage.hds_proba_porturi = ConfigYesNo(default = False)
@@ -688,6 +741,11 @@ def InitUsageConfig():
 	config.misc.hds_fluxuri_paza_browser = ConfigYesNo(default=False)
 	config.misc.hds_acces_paza_fara_pid = ConfigYesNo(default=False)
 	config.misc.hds_acces_releu_serviciu = ConfigYesNo(default=True)
+	# SCB0112A (01.12.2026, Vu+ Duo 4K Lite, asistenta AS345): paza buclei SoftCSA (Components/HdsStreamRelay.py,
+	# PazaBuclei). Da: un canal descifrat de receptor a carui bucla nu scrie nimic in decodor (ecran negru, cheile vin) trece
+	# singur pe fluxul local 8001, care merge. Nu: canalul ramane pe bucla, ca inainte. Ecranul: Acces conditionat >
+	# Ordinea sistemelor de acces; in web /settings?id=hds_acces_ordine.
+	config.misc.hds_softcsa_flux_local = ConfigYesNo(default=True)
 	config.misc.hds_acces_softcsa_om = ConfigYesNo(default=True)
 	config.misc.hds_acces_local_automat = ConfigYesNo(default=True)
 
@@ -700,6 +758,25 @@ def InitUsageConfig():
 			print("[UsageConfig] SoftCSA in configurarea omului: %s" % e)
 	config.misc.hds_acces_softcsa_om.addNotifier(_softCsaOm, initial_call=False)
 	config.misc.hds_acces_local_automat.addNotifier(_softCsaOm, initial_call=False)
+	# CWC0112B (Eduard 01.12.2026, dupa CWC0112A): verificarea ciclului cheii in [cache] din <x>.conf (cwcycle_check_enable,
+	# cwcycle_check_caid, cwcycle_onbad; Components/HdsAccesLocal.py). Nu din fabrica: fisierul ramane neatins. Da: la
+	# pornirea modulului se pun numai cheile lipsa, pentru sistemele din text (gol sau gresit = 183E, singurul masurat);
+	# pe Nu iese numai ce a pus imaginea. Ca si celelalte, se salveaza pe loc (scriptul de pornire citeste settings), iar
+	# modulul pornit se reporneste cand e liber (Components/HdsDiagnosticAcces.ciclu_schimbat). Ecranul: Acces conditionat >
+	# Ordinea sistemelor de acces; in web /settings?id=hds_acces_ordine.
+	config.misc.hds_acces_ciclu_cheii = ConfigYesNo(default=False)
+	config.misc.hds_acces_ciclu_caid = ConfigText(default="183E", fixed_size=False)
+	config.misc.hds_acces_ciclu_caid.web_text_max = 64
+
+	def _cicluCheii(el):
+		_softCsaOm(el)
+		try:
+			from Components import HdsDiagnosticAcces
+			HdsDiagnosticAcces.ciclu_schimbat()
+		except Exception as e:
+			print("[UsageConfig] verificarea ciclului cheii: %s" % e)
+	config.misc.hds_acces_ciclu_cheii.addNotifier(_cicluCheii, initial_call=False)
+	config.misc.hds_acces_ciclu_caid.addNotifier(_cicluCheii, initial_call=False, immediate_feedback=False)
 
 	config.seek = ConfigSubsection()
 	config.seek.selfdefined_13 = ConfigNumber(default=15)

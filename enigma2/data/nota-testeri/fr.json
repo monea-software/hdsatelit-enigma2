@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "fr": {
+  "titlu": "Note de confidentialité pour les testeurs bêta",
+  "versiune_text": "Version 5, 29 novembre 2026",
+  "rezumat": "Quelles données votre récepteur envoie quand vous êtes bêta-testeur de l'image HD Satelit, qui les reçoit, pourquoi, combien de temps nous les gardons et comment vous y renoncez à tout moment.",
+  "sectiuni": [
+   {
+    "titlu": "En bref",
+    "paragrafe": [
+     "Le récepteur reçoit un identificateur aléatoire. Le nom et l'e-mail sont optionnels. Nous utilisons les données pour améliorer l'image sur votre modèle. Les journaux peuvent contenir des données techniques décrits ci-dessous ; les mots de passe sont masqués.",
+     "Le récepteur envoie aussi une empreinte calculée à partir de sa carte, pour qu'il soit compté une seule fois même s'il est installé dans plusieurs slots ou réinstallé. L'empreinte ne permet pas de connaître l'adresse MAC ni le numéro de série, et ceux-ci ne quittent pas le récepteur.",
+     "Les données du programme testeur sont envoyées après accord, uniquement pour les types de données cochés. Séparément, un démarrage raté peut envoyer automatiquement le rapport technique décrit ci-dessous. L'assistance ne démarre que si vous le demandez.",
+     "Si vous cochez la case « Envoyer automatiquement chaque jour », le récepteur envoie seul, une fois par jour, la nuit, uniquement les types de données cochés par vous. Vous pouvez décocher à tout moment.",
+     "Séparé de l'inscription en tant que testeur, en cas d'allumage raté le récepteur peut envoyer automatiquement un rapport technique anonyme, sans données personnelles, pour la réparation de l'allumage. Si vous écrivez sur le forum du récepteur, le message apparaît publiquement avec le nom que vous avez choisi ou avec un nom automatique."
+    ]
+   },
+   {
+    "titlu": "Qui collecte les données",
+    "paragrafe": [
+     "Les données sont collectées par Eduard Monea, personne physique, qui réalise l'image HD Satelit. Monea Software et HD Satelit sont les marques sous lesquelles il travaille ; elles ne sont pas des entreprises.",
+     "Pour toute question concernant vos données, écrivez-nous à contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Écrivez-nous à contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Sans paiement ou autres récompenses",
+    "paragrafe": [
+     "L'activité de bêta-testeur est volontaire et n'est pas rémunérée en argent ou en nature. Votre gain est un logiciel de plus en plus performant sur votre propre récepteur, fait comme vous le souhaitez. HD Satelit est développé par une personne physique, avec des ressources très limitées, utilisées pour les récepteurs de test et les outils de développement, qui sont coûteux. Si nous obtenons des parrainages de fabricants, de nouveaux récepteurs ou des prix, nous les offrirons aux bêta-testeurs par le biais de concours, dans la mesure où le budget le permettra. D'ici là, nous travaillons dans l'esprit de la communauté open source : la contribution de chacun améliore le logiciel pour tous."
+    ]
+   },
+   {
+    "titlu": "Quelles données le récepteur envoie",
+    "paragrafe": [
+     "À l'inscription, le récepteur vous montre six types de données, toutes cochées par défaut, chacune avec sa ligne courte, et en dessous cochez « Envoyer automatiquement chaque jour » (voir ci-dessous, à l'envoi automatique). Vous pouvez décocher n'importe lequel, à l'inscription ou plus tard, dans le menu testeur, à « Les données que j'envoie », sur le récepteur ou dans l'interface web. Partent seules les cases cochées."
+    ],
+    "tabel": [
+     [
+      "Journaux de plantage et d'erreurs",
+      "Ce qui s'est produit lors de l'arrêt de l'interface ou de la fermeture d'un écran ; les mots de passe sont masqués, d'autres données techniques du journal peuvent rester."
+     ],
+     [
+      "Chaînes trouvées",
+      "Les satellites, les fréquences et les noms des chaînes trouvés par la recherche, pour la base de données de tous les récepteurs et pour SatBase. Sans favoris, sans câble ni TNT."
+     ],
+     [
+      "Mémoire, processeur, température et démarrage",
+      "La charge du récepteur pendant la journée et le temps qu'il met à démarrer."
+     ],
+     [
+      "Écrans et fonctions utilisés",
+      "Quels écrans tu ouvres et à quelle fréquence, pour savoir quoi améliorer en premier."
+     ],
+     [
+      "Données du récepteur",
+      "La mémoire, les tuners, les cartes réseau (sans adresse MAC), la sortie HDMI, les pilotes et modules d'accès installés, pour adapter l'image et la liste des récepteurs."
+     ],
+     [
+      "Résultats des tests",
+      "Ce qu'ont trouvé les tests lancés depuis le menu du testeur : ce qui marche et ce qui ne marche pas sur ton modèle."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Chaque pack commence avec quelques lignes au début : l'identificateur aléatoire, l'empreinte du récepteur, le modèle du récepteur, le verdict du test du modèle (puce, type de carte et mémoire interne arrondie en Go, soit les valeurs du modèle, pas les vôtres), la version de l'image, la langue du menu, les heures de fonctionnement et l'heure à laquelle les données ont été collectées. Le modèle indique l'image, pas vous : si le test du modèle ne reconnaît pas votre récepteur, le modèle part vide.",
+     "En appuyant sur « J'accepte », partent l'accord (vos cases cochées, la version de la note et, si vous les avez écrites, votre nom et votre e-mail) et un premier envoi des cases cochées. Après, chaque case part comme indiqué ci-dessous."
+    ]
+   },
+   {
+    "titlu": "Journaux de plantage et d'erreurs",
+    "paragrafe": [
+     "Contenu : les nouveaux journaux, écrits quand l'interface s'est arrêtée ou qu'un écran a planté. De ceux écrits par le système, ne partent que les dernières lignes du journal de l'interface et la version ; de ceux d'un écran planté, le nom de l'écran et la trace de l'erreur. Partent aussi les autres journaux d'erreurs de l'image, que le récepteur garde après redémarrage : le journal de mise à jour (ce qui s'est installé et avec quel résultat) et les journaux des extensions (installation, mise à jour, suppression). Plus les nouvelles lignes du gardien du récepteur : quand l'interface a redémarré et pourquoi. Le journal du système ne part pas.",
+     "Les journaux sont envoyés à l'équipe avec les mots de passe masqués par ***. Ils peuvent contenir les noms de chaînes, les adresses réseau, les chemins de fichiers et d'autres données techniques présentes dans le journal. Ne supposez pas que tout le texte est anonyme. N'écrivez pas de mots de passe ou de données personnelles dans les messages.",
+     "À quelle fréquence : uniquement les nouveaux journaux depuis la dernière émission. Avec l'envoi automatique, le récepteur les recherche à 5 minutes après chaque démarrage de l'interface (donc aussi après un arrêt inattendu ou après une mise à jour ayant échoué) et une fois par jour, le soir ; sinon, quand vous appuyez sur « Envoyer maintenant ». Au maximum 3 journaux par jour. Taille maximale : jusqu'à 64 Ko depuis un journal ; un paquet contient habituellement 3-20 Ko, compressé."
+    ]
+   },
+   {
+    "titlu": "Chaînes trouvées",
+    "paragrafe": [
+     "Contenu : seulement les canaux du satellite. Les transpondeurs (position du satellite, fréquence, débit de symboles, polarisation, FEC, système DVB-S ou DVB-S2, modulation, roll-off et pilot) et les services dessus (numéros SID, TSID et ONID, type de service, nom et fournisseur).",
+     "Ne sont pas envoyés : les chaînes câble et terrestres (elles montreraient l'opérateur et votre région), les listes de favoris, les PID et les flux Internet.",
+     "À quelle fréquence : à l'inscription ; puis, avec l'envoi automatique, uniquement après une numérisation ayant modifié la liste et au maximum une fois par semaine ; avec « Envoyer maintenant », à chaque fois que la liste a changé depuis la dernière émission. Taille habituelle : 20-150 Ko, compressé ; une liste de plus de 512 Ko ne passe pas.",
+     "À quoi cela sert : dans la base de données de tous les récepteurs et sur SatBase (satbase.hdsatelit.com), pour que les fréquences soient à jour pour tous."
+    ]
+   },
+   {
+    "titlu": "Mémoire, processeur, température et démarrage",
+    "paragrafe": [
+     "Contenu : la mémoire (toute, combien est libre, la plus petite et la moyenne du jour, la plus grande mémoire utilisée par l'interface), la charge du processeur (moyenne et pic du jour), la température du processeur (moyenne et pic), combien dure le démarrage, combien de fois l'interface a redémarré ce jour-là et combien de temps le récepteur est resté allumé. Le récepteur les mesure toutes les 10 minutes, seulement pendant que vous êtes inscrit.",
+     "À quelle fréquence : une fois par jour, avec l'envoi automatique, ou quand vous appuyez sur « Envoyer maintenant » ; quantité émise : moins de 1 Ko."
+    ]
+   },
+   {
+    "titlu": "Écrans et fonctions utilisés",
+    "paragrafe": [
+     "Contenu : combien de fois chaque écran du récepteur s'est ouvert, d'après son nom dans le programme (par ex. ChannelSelection, la liste des canaux ; 150 écrans au plus), combien de changements de canal et combien d'enregistrements ont démarré. Le récepteur ne les compte que pendant que vous êtes inscrit. Ne partent pas quels canaux vous avez regardés, ce que vous avez enregistré ou les noms des fichiers.",
+     "À quelle fréquence : une fois par jour, avec l'envoi automatique, ou quand vous appuyez sur « Envoyer maintenant » ; quantité émise : 1-4 Ko."
+    ]
+   },
+   {
+    "titlu": "Données du récepteur",
+    "paragrafe": [
+     "Contenu : comment est fait votre récepteur, pas ce que vous en faites. La carte (le modèle donné par le garde du modèle, la puce, le type de carte, le nom de la carte dit par le système, le processeur et combien de cœurs il a), la mémoire (RAM, la mémoire interne et les noms et tailles de ses partitions, sans ce qu'il y a dedans), les tuners (l'emplacement, le type, les modes et leurs noms), les cartes réseau Wi-Fi, Bluetooth et Ethernet (le type, comment elles sont connectées dans le récepteur, le code produit, le nom et le pilote), la sortie HDMI (les modes d'image, HDR et CEC), l'affichage en façade, le type de télécommande, les versions des pilotes, les périphériques USB connectés (le type, le code produit et le nom) et les noms des paquets restés non installés jusqu'au bout après une mise à jour.",
+     "Modules d'accès installés : pour chacun, le nom du paquet et sa version, le flux d'où provient la même version, s'il est sélectionné et en cours d'exécution. Sans leurs fichiers de configuration, clés, serveurs, lecteurs ou chaînes ouvertes avec eux.",
+     "Ne sont pas envoyés : l'adresse MAC des cartes réseau, le nom de votre réseau, les adresses IP, la série des périphériques USB et les noms de fichiers dessus.",
+     "À quelle fréquence : à l'inscription, puis uniquement lorsque quelque chose change. Le récepteur garde une somme de contrôle du dernier paquet envoyé et réenvoie uniquement lorsque les données d'aujourd'hui donnent une somme différente.",
+     "À quoi cela sert : pour adapter l'image à chaque modèle et compléter la liste des récepteurs sur le site (mémoire, tuners, Wi-Fi). Le serveur ne conserve que le dernier paquet de votre récepteur."
+    ]
+   },
+   {
+    "titlu": "Résultats des tests",
+    "paragrafe": [
+     "Contenu : ce qu'ont trouvé les tests du récepteur que vous lancez depuis le menu du testeur, à « Tests du récepteur », quand votre image les a : quels tests ont tourné, lesquels ont réussi et lesquels ont échoué et pourquoi, combien ils ont duré et les valeurs mesurées, avec le modèle et la version de l'image. Le serveur ne conserve que les champs connus des tests et remplace par un signe tout texte ressemblant à une adresse MAC ou IP.",
+     "À quelle fréquence : lorsque vous envoyez les résultats depuis l'écran d'essai et, avec l'envoi automatique, une fois par jour, uniquement si le résultat de la dernière exécution a changé depuis l'envoi précédent. Taille maximale : 128 Ko.",
+     "À quoi cela sert : pour savoir ce qui fonctionne et ce qui ne fonctionne pas sur chaque modèle de récepteur."
+    ]
+   },
+   {
+    "titlu": "Transmission automatique",
+    "paragrafe": [
+     "Si vous cochez la case « Envoyer automatiquement chaque jour », le récepteur envoie seul, une fois par jour, la nuit, uniquement les types de données cochés par vous, et immédiatement après un arrêt inattendu de l'interface ou après une mise à jour ayant échoué. Rien ne part deux fois. Vous pouvez retirer la coche à tout moment ; alors il n'en part que ce que vous envoyez avec « Envoyer maintenant » ou vos messages. La coche est définie par défaut, comme les types de données, et vous la changez dans le menu testeur, à « Les données que j'envoie ».",
+     "Quand : une fois par jour, entre 03:00 et 06:00 selon l'heure du récepteur, à une minute choisie au hasard au démarrage (pour que tous les récepteurs n'arrivent pas en même temps) et au moins 20 heures après l'envoi précédent. Si le récepteur a été éteint la nuit et que plus de 26 heures se sont écoulées, l'envoi a lieu au démarrage suivant, après 5 à 35 minutes. Les nouveaux journaux sont recherchés aussi 5 minutes après chaque démarrage de l'interface. Aucun envoi pendant un enregistrement ni pendant l'installation de paquets : réessaie dans 10 minutes.",
+     "« Envoyer maintenant », depuis le menu testeur ou depuis l'interface web, rassemble toutes les cases cochées et les envoie, avec le choix automatique activé ou non.",
+     "Sans internet, les paquets attendent sur le récepteur, dans la file d'attente : au maximum 20 paquets et 1 Mo, et au-delà les plus anciens sont perdus d'abord. Le récepteur réessaie une heure plus tard. Ce qui est parti et ce qui attend se voit dans le menu testeur, à « Ce que j'ai envoyé » ; l'heure du dernier envoi est écrite en bas, dans le menu testeur."
+    ]
+   },
+   {
+    "titlu": "Messages du menu testeur",
+    "paragrafe": [
+     "Après inscription, depuis le menu testeur, vous pouvez nous envoyer un message : le type (erreur, idée ou question), votre texte et, si vous le souhaitez, l'écran ou la fonction dont vous écrivez.",
+     "Si vous cochez la case d'envoi, le message reçoit le journal de la dernière erreur, nettoyé comme ci-dessus, et une capture d'écran des seuls menus, sans l'image de la chaîne. Sur le récepteur, après avoir appuyé sur Envoyer, vous avez 15 secondes pour fermer le menu du testeur et ouvrir l'écran dont vous parlez ; puis le récepteur prend la capture. Depuis l'interface web, la capture est prise sur place, avec ce qui est à l'écran.",
+     "Limites : le texte comporte au maximum 4000 caractères, la capture au maximum 400 Ko et cela part au maximum 10 messages par jour. Les réponses de l'équipe se trouvent dans le menu testeur, à « Réponses de l'équipe ».",
+     "Les messages n'arrivent pas tout seuls sur le forum. Si un message est utile pour d'autres, nous écrivons nous un sujet sur le forum, sans vos données, et nous vous envoyons le lien. N'écrivez pas de mots de passe ou d'autres données que vous ne voulez pas que nous découvrions."
+    ]
+   },
+   {
+    "titlu": "Ce que le récepteur n'envoie pas",
+    "lista": [
+     "L'adresse de connexion n'est pas conservée comme champ de profil ; les adresses techniques peuvent exister dans les journaux envoyés ;",
+     "l'adresse MAC et le numéro de série du récepteur ou des appareils USB (l'empreinte est calculée à partir de la carte, mais ne révèle pas les informations) ;",
+     "mots de passe, clés et jetons ;",
+     "le nom du réseau Wi-Fi ;",
+     "vos listes de chaînes : favoris, chaînes câble et terrestres, flux Internet ;",
+     "les noms de vos films et enregistrements ;"
+    ]
+   },
+   {
+    "titlu": "Anonymisation",
+    "paragrafe": [
+     "Identifiant : à l'inscription, le récepteur génère au hasard un nombre de 32 chiffres hexadécimaux. Il ne vient pas de l'adresse MAC, de la série ou autre chose du récepteur, donc cela ne vous concerne pas. Vous le voyez dans le menu testeur et sur la page web du récepteur ; notez-le si vous voulez nous demander quelque chose sans récepteur. En sortant du programme avec la suppression des données, l'identifiant anonyme reste sur le récepteur indéfiniment. Le profil et les données personnelles sont supprimés.",
+     "Empreinte : le récepteur la calcule à partir de l'adresse MAC de la carte réseau et du numéro de série de la mémoire interne, avec une fonction à sens unique (PBKDF2-SHA256, 100 000 itérations) ; seul le résultat part, 32 chiffres hexadécimaux. Elle est la même dans n'importe quel slot et après n'importe quelle réinstallation, donc le serveur compte votre récepteur une seule fois. On ne peut en déduire ni l'adresse MAC ni le numéro de série, et ceux-ci ne quittent pas le récepteur. Nous ne l'utilisons pour rien d'autre.",
+     "Adresse IP : le programme du serveur ne la lit ni ne l'écrit, et le journal du serveur web est arrêté pour les adresses du programme. Le serveur web ne l'utilise qu'en mémoire, pour arrêter les requêtes trop fréquentes provenant de la même adresse, sans la lier à des données. Cela n'exclut pas les adresses techniques qui apparaissent dans le texte des journaux envoyés.",
+     "Heure : heure à laquelle les données collectées sont arrondies à la minute, en UTC, sans votre fuseau horaire.",
+     "Chemin des données : les données ne partent que par HTTPS, avec le certificat du serveur vérifié. La connexion passe par Cloudflare, qui sécurise tout le site stb.hdsatelit.com, comme n'importe quelle page."
+    ]
+   },
+   {
+    "titlu": "Nom et e-mail (optionnel)",
+    "paragrafe": [
+     "Vous pouvez laisser ces champs vides ; le programme fonctionne de la même manière. Si vous les écrivez, ils partent uniquement avec l'accord (à l'inscription et quand vous changez les cases) et ils restent sur le serveur dans un tableau séparé. Le nom ne sert que pour nous interroger sur un problème trouvé sur votre récepteur, et l'e-mail seulement pour les réponses de l'équipe.",
+     "Si vous avez fourni un e-mail, vous recevrez les réponses de l'équipe à vos messages (au plus un e-mail tous les 10 minutes) et vous pouvez vous désabonner à tout moment, d'un clic, depuis le lien à la fin de chaque e-mail.",
+     "Ils n'apparaissent nulle part publiquement et nous ne les donnons à personne ; ce ne sont pas les noms publics ci-dessous. Si vous les supprimez du menu du testeur, sous \"Les données que j'envoie\", ils sont également supprimés du serveur."
+    ]
+   },
+   {
+    "titlu": "Nom public et liaison d'un compte (optionnel)",
+    "paragrafe": [
+     "Si vous voulez apparaître publiquement comme testeur bêta, dans le menu testeur, à « Profil public », vous choisissez un pseudo : 2 à 40 caractères, lettres, chiffres, espace, point ou tiret. Le serveur l'ajoute à la liste publique des testeurs pour chaque modèle, afin qu'il apparaisse sur le site, sur la page des testeurs bêta et sur votre modèle de récepteur. Sans pseudo, vous n'apparaissez nulle part.",
+     "Pour le nom public, le récepteur génère une clé secrète, tenue uniquement sur le récepteur, qui n'apparaît jamais à l'écran ou dans l'interface web ; le serveur ne conserve qu'une empreinte de celle-ci (SHA-256). Sur le récepteur, vous n'écrivez aucun mot de passe.",
+     "Quand le récepteur vous le montre, il y a deux voies : créez un compte sur le forum image (stb.hdsatelit.com/forum), avec un code QR scanné avec votre téléphone que vous êtes connecté sur le forum ou avec un code à 6 chiffres depuis la page de liaison ; ou envoyez un e-mail depuis le récepteur, et le serveur vous envoie un lien de confirmation pour un nouveau compte sur le forum, où vous définissez votre mot de passe, depuis n'importe quel appareil. Les codes n'ont qu'une seule utilisation, expirent après 10 minutes et ont une limite de tentatives. Ces deux voies apparaissent uniquement sur le récepteur après avoir été activées sur le serveur.",
+     "À l'association d'un compte, le serveur des testeurs ne garde que le nom de votre compte de forum, lié à l'identifiant du récepteur. Le forum ne voit pas l'identifiant ni les données envoyées par le récepteur. L'e-mail pour le compte n'est utilisé que pour le compte et pour les réponses de l'équipe.",
+     "Vous pouvez retirer le nom public à tout moment, depuis le récepteur (\"Ne plus apparaître publiquement\") ou depuis l'interface web ; déliez aussi le compte. Sortir du programme efface aussi le nom public, et le lien ; votre compte forum reste le vôtre."
+    ]
+   },
+   {
+    "titlu": "Assistance à distance (optionnelle)",
+    "paragrafe": [
+     "Séparé des données ci-dessus, vous pouvez démarrer l'Assistance à distance, depuis le Menu > Paramètres > Assistance à distance (jusqu'à la version 0.6.12, depuis le menu testeur) ou depuis la page /asistenta de l'interface web. Vous le démarrez uniquement vous et choisissez la durée : 2 heures (par défaut), 24 heures, une semaine, un mois ou permanent. Vous pouvez changer la durée pendant qu'il est démarré et l'arrêter à tout moment, depuis le récepteur ou depuis l'interface web ; à la fin de la durée choisie, il s'arrête seul. Si vous choisissez permanent, il reste allumé jusqu'à ce que vous l'arrêtiez.",
+     "Dès qu'il est allumé, vous voyez un signe à l'écran. L'équipe peut voir les écrans, les paramètres et la chaîne image et peut contrôler le récepteur à travers tous les menus, y compris ceux des modules d'accès, peut installer des paquets et redémarrer l'interface. Les demandes apparaissent dans le journal. Vous pouvez les arrêter à tout moment.",
+     "Ce qui nous parvient : le modèle et la version du récepteur, le pays, l'heure et la durée du démarrage, ce que vous avez choisi à « En quoi pouvons-nous t'aider ? » et la ligne écrite par vous, si vous l'avez donnée, et les réponses aux demandes du journal. Nous ne conservons pas votre adresse internet. Les données restent sur notre serveur 30 jours, puis sont effacées. Le récepteur envoie aussi l'empreinte de la carte ; si vous êtes inscrit comme testeur, il envoie le nom d'inscription ou le nom public. L'assistance permet l'accès aux réglages et fichiers, conformément à l'information affichée à son démarrage."
+    ]
+   },
+   {
+    "titlu": "Pourquoi nous utilisons les données",
+    "paragrafe": [
+     "Juste pour améliorer l'image HD Satelit sur votre modèle de récepteur : trouver et réparer les plantages, voir à quel point le récepteur est chargé, quels écrans comptent le plus et ce qui marche ou ne marche pas sur chaque modèle, et adapter l'image à chaque modèle. Les chaînes scannées vont aussi dans la base de données de tous les récepteurs et dans SatBase, afin que les fréquences soient à jour pour tous, et les données du récepteur nous aident à compléter la liste de récepteurs sur le site. Nous ne vendons pas les données et ne les utilisons pas pour la publicité.",
+     "Base : votre consentement. Vous le donnez sur le récepteur ou dans l'interface web, avec la case « J'ai lu la Note de confidentialité et j'accepte d'envoyer les données cochées ci-dessus. » et avec le bouton « J'accepte ». La case est la seule non cochée à la sortie d'usine, et sans elle le bouton ne fonctionne pas. Vous retirez l'accord à tout moment (voir ci-dessous).",
+     "La seule chose faite automatiquement avec les données : le serveur compte les récepteurs inscrits pour chaque modèle, une seule fois par modèle (après empreinte), et le chiffre apparaît sur la page récepteur du site. Lorsqu'un modèle en alfa a un testeur dont le récepteur a fonctionné avec l'image quelques heures, le modèle peut passer de alfa à beta sur le site. Le chiffre et la date ne racontent rien sur vous."
+    ]
+   },
+   {
+    "titlu": "Où sont stockées les données",
+    "paragrafe": [
+     "Sur le serveur du site stb.hdsatelit.com, loué chez Hetzner, en Allemagne (Union européenne). Nous ne les lisons que nous, ceux qui travaillons sur l'image."
+    ]
+   },
+   {
+    "titlu": "Combien de temps on les conserve",
+    "lista": [
+     "les journaux de plantages et d'erreurs et les résultats des tests : 6 mois ;",
+     "mémoire, processeur, température et démarrage, puis écrans et fonctions utilisés : 12 mois ;",
+     "les canaux scannés et les données du récepteur : uniquement le dernier paquet du récepteur, tant que vous êtes inscrit ;",
+     "l'accord, le nom et l'adresse e-mail, le nom public et le lien d'un compte : jusqu'à la sortie du programme ou jusqu'à ce qu'il se soit écoulé 12 mois sans aucune nouvelle du récepteur ;",
+     "Empreinte du récepteur : tant que vous êtes inscrit. Après la sortie du programme, le serveur ne conserve que 12 mois au maximum une somme de celle-ci, sans identifiant et sans autre donnée, afin qu'une nouvelle inscription du même récepteur ne soit pas annoncée comme un nouveau récepteur ;",
+     "messages, réponses et journaux attachés : jusqu'à ce que vous quittiez le programme ou jusqu'à ce qu'il se soit écoulé 12 mois sans aucune nouvelle du récepteur ; captures attachées : 6 mois ;",
+     "les copies de sauvegarde de la base de données, effectuées quotidiennement, conservent aussi les données supprimées pendant au maximum 14 jours."
+    ],
+    "paragrafe_dupa": [
+     "L'identifiant anonyme, choisi au hasard, reste sur le récepteur pour une durée indéterminée, y compris après la suppression des données. Le nom, l'e-mail, le nom public, la liaison du compte, la clé du profil et les paquets personnels sont supprimés ; l'identifiant gardé ne garde ni le profil ni l'inscription sur le serveur.",
+     "« Sans nouvelle » signifie sans aucun paquet, accord ou message du récepteur. Le serveur supprime seul, chaque jour, ce qui a dépassé la limite. Il ne reste que le nombre de testeurs par modèle et la date à laquelle un modèle a été confirmé : aucune donnée personnelle n'est conservée."
+    ]
+   },
+   {
+    "titlu": "Comment se désabonner et demander la suppression",
+    "pasi": [
+     "Désactivez un type de données dans le menu testeur, à « Les données que j'envoie », sur le récepteur ou dans l'interface web : ce type ne part plus, et le serveur le refuse également.",
+     "Décochez \"Envoyer automatiquement chaque jour\" : rien ne part tout seul, seulement ce que vous envoyez. Si vous décochez tout, aucune donnée ne part du tout. Ce que vous avez envoyé reste stocké jusqu'aux limites ci-dessus.",
+     "Vous choisissez « Mettre en pause (garder l'inscription) » : l'envoi s'arrête et vous sortez du décompte des testeurs actifs. L'identifiant, le profil, le nom, l'e-mail, le compte lié et vos choix restent ; quand vous redémarrez, vous continuez la même inscription. La pause n'est pas la suppression des données.",
+     "Vous choisissez « Quitter le programme et supprimer les données », sur le récepteur ou dans l'interface web : le serveur supprime tout ce qui concerne votre identifiant (l'empreinte, les paquets, les canaux, les données du récepteur, les résultats des tests, les messages, le nom et l'e-mail, le nom public et la liaison d'un compte). Le récepteur supprime les données personnelles, la clé de profil et les paquets personnels, mais conserve l'identifiant anonyme indéfiniment. Sans internet, la demande de suppression reste enregistrée et part en premier quand la liaison revient. La réinscription utilise le même identifiant, avec un nouveau consentement et sans le profil supprimé.",
+     "Sans récepteur (tu l'as donné à quelqu'un, tu l'as réparé ou il ne démarre plus) : écris-nous à contact@hdsatelit.com avec l'identifiant, et nous supprimons les données."
+    ],
+    "paragrafe_dupa": [
+     "Le retrait du consentement ne modifie pas ce qui a été fait avec les données jusqu'alors."
+    ]
+   },
+   {
+    "titlu": "Vos droits",
+    "paragrafe": [
+     "Vous avez le droit de savoir quelles données nous détenons pour votre identifiant et d'en recevoir une copie, de corriger le nom, l'e-mail et le nom public, de demander la suppression des données et de retirer votre consentement à tout moment. Le retrait ne change pas ce qui a été fait avec les données jusqu'alors. Écrivez-nous à contact@hdsatelit.com, avec l'identifiant, et nous vous répondrons dans un mois au plus tard. Le dernier paquet envoyé est visible à tout moment directement sur le récepteur, à « Ce que j'envoie maintenant ».",
+     "Si vous pensez que nous ne traitons pas correctement vos données, vous pouvez déposer plainte auprès de l'autorité de protection des données : en Roumanie, l'Autorité nationale de surveillance du traitement des données à caractère personnel (ANSPDCP, dataprotection.ro), ou l'autorité de votre pays."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP : dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Quand la note change",
+    "paragrafe": [
+     "La version 5, du 29 novembre 2026, corrige la description complète de l'assistance, les journaux avec mots de passe masqués et le rapport de démarrage technique. La version 4 a précisé le maintien de l'identifiant local ; la version 3 a ajouté les modules d'accès et la pause. Le changement de note nécessite un nouvel accord pour les données cochées. Jusqu'à acceptation, l'envoi d'essais s'arrête, à l'exception des demandes de suppression.",
+     "Plus bas dans le menu testeur, vous voyez la date de votre accord et la version de la note que vous avez acceptée."
+    ]
+   }
+  ],
+  "noutati": [
+   "La note décrit l'assistance complète, les journaux avec mots de passe masqués et le rapport technique d'allumage automatique. L'assistance ne démarre que si vous le demandez et que vous pouvez l'arrêter à tout moment."
+  ]
+ }
+}

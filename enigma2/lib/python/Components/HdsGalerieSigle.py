@@ -705,6 +705,33 @@ def _target(role):
 	return path
 
 
+def caleRadio(current, comun=False):
+	"""Cu "Fundalul radio din fișierul comun" pe Da (config.misc.hds_radio_comun): fisierul comun, editabil direct, in
+	locul celui din tema HD Satelit; o cale proprie aleasa explicit ramane. Pe Nu (din fabrica) calea ramane ca in 0.8.0."""
+	standard = "/usr/share/enigma2/radio.mvi"
+	if comun and current in (standard, "/usr/share/enigma2/HDSatelit/radio.mvi") and os.path.isfile(standard):
+		return standard
+	return current
+
+
+def aplicaRadio(radiopic, comun, tema):
+	"""config.misc.radiopic dupa optiunea "Fundalul radio din fișierul comun", la pornire si pe loc la schimbarea ei
+	(pe receptor si in web): implicitul este fisierul comun cu Da si radio.mvi al temei cu Nu (`tema`, ca in 0.8.0); o
+	valoare care urma implicitul il urmeaza mai departe, deci nu se scrie in settings. Apoi locul in care galeria scrie
+	fundalul. Alegerea din galerie trece pe noul fisier la urmatoarea pornire (startup). -> calea folosita"""
+	implicit = "/usr/share/enigma2/radio.mvi" if comun else tema
+	if radiopic.default != implicit:
+		if radiopic.value == radiopic.default:
+			radiopic.value = implicit
+		radiopic.default = implicit
+	cale = caleRadio(radiopic.value, comun)
+	if cale != radiopic.value:
+		radiopic.value = cale
+		radiopic.save()
+	configureRadio(cale)
+	return cale
+
+
 def configureRadio(path):
 	"""Calea citita local din configuratia imaginii, niciodata dintr-o cerere web."""
 	if not isinstance(path, str) or not path.startswith("/usr/share/enigma2/") or not path.endswith(".mvi"):
@@ -1086,7 +1113,7 @@ def startup():
 	with LOCK:
 		_recover()
 		state = _state()
-		for role, item in state["roles"].items():
+		for role, item in list(state["roles"].items()):
 			if role == "bootlogo" and not os.path.isfile(TARGETS[role]):
 				continue
 			data = _checked(_read(_path(os.path.join("alese", item["sha256"] + ".mvi"))), item)
@@ -1097,6 +1124,17 @@ def startup():
 			except FileNotFoundError:
 				current = None
 			if current != data:
+				if role == "radio" and current is not None:
+					try:
+						factory = _read(ORIGINALS[role])
+					except FileNotFoundError:
+						factory = None
+					if current != factory:
+						# Inlocuirea locala are intaietate. Actualizarea care pune fisierul
+						# din fabrica primeste in continuare alegerea pastrata in galerie.
+						del state["roles"][role]
+						_atomic(_path("alegeri.json"), _encoded(state))
+						continue
 				_transaction(role, data, state)
 		_cleanup(state)
 	return True

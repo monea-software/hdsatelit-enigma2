@@ -72,6 +72,11 @@ public:
 	RESULT connectRead(const sigc::slot<void(const __u8*)> &read, ePtr<eConnection> &conn);
 };
 
+	/* PRF0212D: the shortest read interval of a PES reader (setReadInterval halves it when the buffer fills to half) */
+#define HDS_PES_INTERVAL_MIN_MS 40
+	/* PRF0212D: the longest read interval when the driver refused the 64 KB buffer */
+#define HDS_PES_INTERVAL_PE_TAMPON_MIC_MS 100
+
 class eDVBPESReader: public iDVBPESReader, public sigc::trackable
 {
 	DECLARE_REF(eDVBPESReader);
@@ -81,6 +86,14 @@ class eDVBPESReader: public iDVBPESReader, public sigc::trackable
 	int m_active;
 	void data(int);
 	ePtr<eSocketNotifier> m_notifier;
+		/* PRF0212D: the read every m_interval_ms (0 = at every packet, through the notifier) */
+	eMainloop *m_context;
+	int m_interval_ms;
+	int m_interval_learned;
+	int m_buffer_bytes;
+	int64_t m_last_read_us;	/* PRF0212E: the monotonic time of the previous pass (0 = none yet) */
+	ePtr<eTimer> m_interval_timer;
+	void intervalRead() { data(0); }
 public:
 	eDVBPESReader(eDVBDemux *demux, eMainloop *context, RESULT &res);
 	virtual ~eDVBPESReader();
@@ -88,6 +101,7 @@ public:
 	RESULT start(int pid);
 	RESULT stop();
 	RESULT connectRead(const sigc::slot<void(const __u8*, int)> &read, ePtr<eConnection> &conn);
+	RESULT setReadInterval(int ms);
 };
 
 /* The live bitrate of one PID (sVideoBitrate / sAudioBitrate of eDVBServicePlay). From the GPL-2.0 sources of a public

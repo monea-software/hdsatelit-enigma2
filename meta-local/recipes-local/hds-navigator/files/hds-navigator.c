@@ -17,6 +17,11 @@
  * pentru un camp) le deseneaza enigma2: lansatorul le cere cu un rand „HDS-NAV CERERE ...” si primeste raspunsul pe
  * intrarea standard.
  *
+ * Improspatarea stratului (NOV0212A, 0.8.0): pe driverul ecranului care arata pe televizor numai paginile cerute cu
+ * FBIOPAN_DISPLAY (hifb fara fisierul de stare /proc/msp/hifb0: Novaler/Maxytec Multibox), lansatorul cere pan dupa
+ * fiecare desen, cel mult o data pe trecerea buclei (randurile „HDS-NAV PAN da ...” la pornire si „HDS-NAV PAN gata N E”
+ * la iesire); pe celelalte drivere nimic nu se schimba. Vezi pan_hotarare; --pan-dupa-desen auto|da|nu.
+ *
  * Randarea: implicit procesul web compune cu GLES pe ecranul EGL disponibil si citeste cadrul inapoi in memoria
  * partajata; --pictura-cpu lasa numai compunerea pe GLES; --cpu desenul si compunerea pe procesor (Skia).
  * Pe Mali-450 (GLES 2.0: SF8008, V20, Ustym) desenul GL nu merge in WebKit 2.54: compunerea prin Skia (functia interna
@@ -238,6 +243,7 @@ static struct {
     char *dvb_dosar;
     int margine_x;
     int margine_y;
+    char *pan;
 } opt = {
     .latime = 1280,
     .inaltime = 720,
@@ -295,6 +301,7 @@ static GOptionEntry intrari_optiuni[] = {
     { "margine-x", 0, 0, G_OPTION_ARG_INT, &opt.margine_x, "Marginea din stanga si din dreapta a paginii pe /dev/fb0, in puncte de ecran (nu in modul HbbTV)", "N" },
     { "margine-y", 0, 0, G_OPTION_ARG_INT, &opt.margine_y, "Marginea de sus si de jos a paginii pe /dev/fb0, in puncte de ecran (nu in modul HbbTV)", "N" },
     { "dvb-dosar", 0, 0, G_OPTION_ARG_FILENAME, &opt.dvb_dosar, "Modul HbbTV: dosarul arborilor de carusel pentru adresele dvb:// (implicit /tmp/hds-carusel)", "CALE" },
+    { "pan-dupa-desen", 0, 0, G_OPTION_ARG_STRING, &opt.pan, "Pe /dev/fb0: FBIOPAN_DISPLAY dupa fiecare desen: auto (implicit, dupa driverul ecranului), da, nu", "MOD" },
     { NULL }
 };
 
@@ -396,6 +403,11 @@ static struct {
     gboolean este_fb;
     gboolean format_anuntat;
     gboolean ascuns;  /* framebufferul e al enigma2: cadrele raman numai in tamponul paginii */
+    gboolean pan;     /* NOV0212A: stratul arata pe televizor numai dupa FBIOPAN_DISPLAY (vezi pan_hotarare) */
+    guint pan_sursa;  /* cererea de pan pusa la trecerea urmatoare a buclei (0: niciuna) */
+    unsigned int pan_cereri;
+    unsigned int pan_erori;
+    unsigned int pan_erori_la_rand;   /* se face 0 la fiecare cerere reusita */
 } ecran = { .fd = -1 };
 
 /* Copia intreaga a paginii (ARGB8888 premultiplicat, ca tamponul WPE), tinuta la zi din zonele fiecarui cadru, si cat
@@ -413,6 +425,91 @@ static struct {
  * copierea pe ecran: fiecare bloc de 2x2 pixeli ai paginii da 3x3 pe ecran (colturile copiate, marginile media a doi,
  * mijlocul media celor patru), in valori premultiplicate, apoi depremultiplicate. */
 static gboolean ecran_x15;
+
+/* Improspatarea stratului (NOV0212A, 02.12.2026; asistenta AS360, Novaler Multibox 4K SE): pe unele drivere ale ecranului
+ * stratul grafic arata pe televizor numai ce i s-a cerut cu FBIOPAN_DISPLAY (enigma2 o cere la fiecare desen, cand isi
+ * schimba pagina). Lansatorul scria pagina direct in memoria fb0 fara cererea asta, deci televizorul ramanea pe ultimul
+ * cadru al enigma2 (incarcarea la 50 %), desi pagina era in fb0 (captura buna); un pan cu acelasi yoffset, cerut de
+ * pe receptor, a adus pagina pe televizor. Acolo lansatorul cere pan dupa fiecare desen pe pagina vizibila: cel mult o
+ * cerere pe trecerea buclei (ecran_cere_pan), cu pagina de acum (FBIOGET_VSCREENINFO, apoi FBIOPAN_DISPLAY cu aceleasi
+ * valori, ca enigma2), si niciuna cat ecranul e al enigma2 (ascuns). Masurat: 0,06 ms pe cerere pe Novaler 4K SE.
+ * Unde (o singura regula, dupa driver, fara nume de modele): driverul „hifb” al placilor HiSilicon fara fisierul de
+ * stare al driverului (/proc/msp/hifb0), adica modulele placii intr-un singur bloc. Dovedit pe Novaler Multibox 4K SE;
+ * aceeasi familie de driver are si Zgemma H8.2H SE (h8se_1..4, acelasi /proc/fb si aceleasi valori FBIOGET), unde
+ * nevoia nu e dovedita, iar pan-ul cu acelasi yoffset costa la fel de putin (0,06 ms masurat) si nu schimba pagina
+ * aratata. Unde driverul are fisierul de stare (SF8008, Viper 4K V20/V30/V40, Ustym, Trio 4K) stratul citeste memoria
+ * direct (Viper 4K V20 si SF8008: „Cur HD Disp Addr” = prima pagina) si pe celelalte drivere (Broadcom, Vu+, Dreambox)
+ * nu se schimba nimic: nicio cerere, niciun rand nou. --pan-dupa-desen da/nu hotaraste altfel (probe).
+ * Blocul dintre PAN-INCEPUT si PAN-SFARSIT e C simplu (fara glib): proba de pe PC il compileaza singur. */
+/* PAN-INCEPUT */
+#define PAN_STARE_DRIVER "/proc/msp/hifb0"
+#define PAN_ERORI_MAXIM 50
+
+/* 1: pan dupa fiecare desen; *motiv: un cuvant pentru randul de stare. mod: "auto" (sau NULL, sau necunoscut), "da",
+ * "nu"; id_driver: id-ul din FBIOGET_FSCREENINFO; are_stare: driverul are fisierul de stare (PAN_STARE_DRIVER). */
+static int pan_hotarare(const char *mod, const char *id_driver, int are_stare, const char **motiv)
+{
+    if (mod && strcmp(mod, "da") == 0) {
+        *motiv = "cerut";
+        return 1;
+    }
+    if (mod && strcmp(mod, "nu") == 0) {
+        *motiv = "oprit";
+        return 0;
+    }
+    if (!id_driver || strncmp(id_driver, "hifb", 4) != 0) {
+        *motiv = "alt-driver";
+        return 0;
+    }
+    if (are_stare) {
+        *motiv = "hifb-cu-stare";
+        return 0;
+    }
+    *motiv = "hifb-fara-stare";
+    return 1;
+}
+/* PAN-SFARSIT */
+
+/* O cerere FBIOPAN_DISPLAY acum, cu pagina de acum: stratul arata ce e in memorie. Dupa PAN_ERORI_MAXIM erori LA RAND se
+ * opreste (randul „PAN oprit”), iar lansatorul merge mai departe ca inainte; cateva erori rare nu-l opresc. */
+static void ecran_pan_acum(void)
+{
+    if (ecran.pan_sursa) {
+        g_source_remove(ecran.pan_sursa);
+        ecran.pan_sursa = 0;
+    }
+    if (!ecran.pan || !ecran.este_fb || ecran.ascuns)
+        return;
+    struct fb_var_screeninfo v;
+    if (ioctl(ecran.fd, FBIOGET_VSCREENINFO, &v) < 0 || ioctl(ecran.fd, FBIOPAN_DISPLAY, &v) < 0) {
+        int e = errno;
+        if (++ecran.pan_erori == 1)
+            stare_f("AVERTISMENT pan %d", e);
+        if (++ecran.pan_erori_la_rand >= PAN_ERORI_MAXIM) {
+            ecran.pan = FALSE;
+            stare_f("PAN oprit %u", ecran.pan_erori);
+        }
+        return;
+    }
+    ecran.pan_erori_la_rand = 0;
+    ecran.pan_cereri++;
+}
+
+static gboolean ecran_pan_pas(gpointer d)
+{
+    (void)d;
+    ecran.pan_sursa = 0;
+    ecran_pan_acum();
+    return G_SOURCE_REMOVE;
+}
+
+/* Dupa un desen pe pagina vizibila: o singura cerere la trecerea urmatoare a buclei, oricate desene ar fi in aceasta
+ * (cadrul paginii, chenarul, textele de jos, sageata, bara de volum). Fara pan (celelalte drivere): nimic. */
+static void ecran_cere_pan(void)
+{
+    if (ecran.pan && ecran.este_fb && !ecran.ascuns && !ecran.pan_sursa)
+        ecran.pan_sursa = g_idle_add_full(G_PRIORITY_DEFAULT, ecran_pan_pas, NULL, NULL);
+}
 
 static gboolean ecran_deschide_fb(const char *cale)
 {
@@ -445,6 +542,14 @@ static gboolean ecran_deschide_fb(const char *cale)
     ecran.inaltime = v.yres;
     ecran.pas = f.line_length;
     ecran.este_fb = TRUE;
+    /* NOV0212A: pan dupa desen numai pe driverul care il cere (pan_hotarare); pe celelalte nici randul de stare */
+    char id_driver[sizeof(f.id) + 1];
+    memcpy(id_driver, f.id, sizeof(f.id));
+    id_driver[sizeof(f.id)] = '\0';
+    const char *motiv_pan = "";
+    ecran.pan = pan_hotarare(opt.pan, id_driver, access(PAN_STARE_DRIVER, F_OK) == 0, &motiv_pan) != 0;
+    if (ecran.pan)
+        stare_f("PAN da %s", motiv_pan);
     /* marginile: ecranul lansatorului devine dreptunghiul din interior (acelasi pas pe rand) */
     int mx = opt.hbbtv ? 0 : opt.margine_x, my = opt.hbbtv ? 0 : opt.margine_y;
     if (mx > 0 && my >= 0 && 2 * mx < ecran.latime && 2 * my < ecran.inaltime) {
@@ -458,11 +563,13 @@ static gboolean ecran_deschide_fb(const char *cale)
     return TRUE;
 }
 
-/* Pagina vizibila: enigma2 tine doua pagini (yres_virtual = 2 * yres) si o alege cu FBIOPAN_DISPLAY. */
+/* Pagina vizibila: enigma2 tine doua pagini (yres_virtual = 2 * yres) si o alege cu FBIOPAN_DISPLAY. Cine o cere
+ * deseneaza pe ea (si captura o citeste): pe driverul cu pan dupa desen pleaca o cerere la trecerea urmatoare a buclei. */
 static guint8 *ecran_pagina_vizibila(void)
 {
     if (!ecran.este_fb)
         return ecran.mem;
+    ecran_cere_pan();
     struct fb_var_screeninfo v;
     if (ioctl(ecran.fd, FBIOGET_VSCREENINFO, &v) < 0)
         return ecran.mem;
@@ -697,6 +804,7 @@ static void ecran_goleste(void)
     guint8 *p = ecran_pagina_vizibila();
     for (int y = 0; y < ecran.inaltime; y++)
         memset(p + (gsize)y * ecran.pas, 0, (gsize)ecran.latime * 4);
+    ecran_pan_acum();   /* NOV0212A: chiar acum, inainte ca ecranul sa treaca la enigma2 (ascuns sau iesire) */
 }
 
 /* Captura ecranului: PPM (RGB); cu o cale care se termina in ".pam", PAM cu alfa (RGB_ALPHA), ca proba sa vada si
@@ -2142,6 +2250,7 @@ static WebKitWebView *vedere;
 static WebKitNetworkSession *sesiune;
 static int cod_iesire;
 static gboolean pagina_incarcata;
+static gboolean incarcare_anulata;
 static gboolean prima_pagina_anuntata;
 static guint captura_programata;
 static char **argv_pornire;      /* argumentele initiale, pentru repornirea pe procesor */
@@ -2152,12 +2261,13 @@ static guint cadre_primite;
 static guint paza_cadre;
 /* Pagina aratata devreme (0.7.7, HB4, r12): pe un procesor slab (desen pe procesor, JavaScript fara JIT) paginile grele
  * ajung la LOAD_FINISHED tarziu sau deloc (www.hdsatelit.com/?tv=1 pe receptorul de proba: 90 % la 5 s, fara "load" in 40 s, procesul web
- * plin; pe Vu+ Solo SE termenul de 30 s al enigma2), iar pana atunci pagina sta ascunsa. In afara modului HbbTV si a
- * modului CAM, PRIMA-PAGINA se anunta si la primul cadru dupa LOAD_COMMITTED, cand progresul a trecut de ARATARE_PROGRES
- * sau au trecut ARATARE_DUPA_MS de la angajare. */
+ * plin; pe Vu+ Solo SE termenul de 30 s al enigma2), iar pana atunci pagina sta ascunsa. In afara modului CAM,
+ * PRIMA-PAGINA se anunta si la primul cadru dupa LOAD_COMMITTED, cand progresul a trecut de ARATARE_PROGRES
+ * sau au trecut ARATARE_DUPA_MS de la angajare. HbbTV cere in plus show() de la documentul curent. */
 #define ARATARE_PROGRES 50
 #define ARATARE_DUPA_MS 3000
 static gboolean pagina_angajata;
+static gboolean hbbtv_arata_ceruta;
 static gint64 angajata_la;
 static guint cadre_dupa_angajare;
 static gboolean primul_cadru_scris;
@@ -2462,7 +2572,9 @@ static void verifica_aratare_devreme(void)
 {
     if (!pagina_angajata || pagina_incarcata || prima_pagina_anuntata || !cadre_dupa_angajare)
         return;
-    if (opt.hbbtv || (opt.numai_gazda && *opt.numai_gazda))
+    /* HbbTV ramane ascuns pana la show() al aplicatiei. Dupa show() si un cadru,
+     * o imagine sau o resursa lenta nu mai tine prima pagina in asteptare. */
+    if ((opt.hbbtv && !hbbtv_arata_ceruta) || (opt.numai_gazda && *opt.numai_gazda))
         return;
     gint64 ms = (g_get_monotonic_time() - angajata_la) / 1000;
     if (ultim_progres >= ARATARE_PROGRES || ms >= ARATARE_DUPA_MS) {
@@ -2680,6 +2792,9 @@ static void incarcare_schimbata(WebKitWebView *v, WebKitLoadEvent ev, gpointer d
     (void)d;
     if (ev == WEBKIT_LOAD_STARTED) {
         erori_resurse = 0;
+        pagina_incarcata = FALSE;
+        incarcare_anulata = FALSE;
+        hbbtv_arata_ceruta = FALSE;
         ultim_progres = -1;
         pagina_angajata = FALSE;
         stare("INCARCARE");
@@ -2699,6 +2814,10 @@ static void incarcare_schimbata(WebKitWebView *v, WebKitLoadEvent ev, gpointer d
             strat_camp(FALSE);
         }
     } else if (ev == WEBKIT_LOAD_FINISHED) {
+        /* WebKit trimite FINISHED si dupa anulare. Documentul parasit nu
+         * pregateste pagina noua si nici cadrele lui nu sunt cadrele ei. */
+        if (incarcare_anulata)
+            return;
         diagnostic_acces_site(v);
         stare("INCARCAT");
         pagina_incarcata = TRUE;
@@ -2795,8 +2914,11 @@ static gboolean incarcare_esuata(WebKitWebView *v, WebKitLoadEvent ev, const cha
             WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))
         return TRUE;
     if (g_error_matches(e, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED)
-        || g_error_matches(e, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))
+        || g_error_matches(e, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE)) {
+        incarcare_anulata = TRUE;
+        hbbtv_arata_ceruta = FALSE;
         return FALSE;
+    }
     stare_f("EROARE-INCARCARE %s", fel_eroare_incarcare(e));
     return FALSE;
 }
@@ -4156,8 +4278,15 @@ static void hbbtv_mesaj(WebKitUserContentManager *m, JSCValue *v, gpointer d)
     if (!jsc_value_is_string(v))
         return;
     char *t = jsc_value_to_string(v);
-    if (t && hbbtv_mesaj_bun(t) && hbbtv_debit())
+    if (t && hbbtv_mesaj_bun(t) && hbbtv_debit()) {
         stare_f("HBBTV %s", t);
+        if (!strcmp(t, "arata")) {
+            hbbtv_arata_ceruta = TRUE;
+            verifica_aratare_devreme();
+        } else if (!strcmp(t, "ascunde") || !strcmp(t, "distruge")) {
+            hbbtv_arata_ceruta = FALSE;
+        }
+    }
     g_free(t);
 }
 
@@ -4854,6 +4983,22 @@ static void apasa_enter(void)
     trimite_tasta(WPE_KEY_Return, KEY_ENTER, FALSE);
 }
 
+/* The page may stay alive only after media has been unloaded. No page data leaves the process. */
+static void repaus_gata(GObject *o, GAsyncResult *r, gpointer d)
+{
+    (void)d;
+    GError *eroare = NULL;
+    JSCValue *v = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(o), r, &eroare);
+    gboolean bun = !eroare && v && jsc_value_is_boolean(v) && jsc_value_to_boolean(v);
+    if (v) g_object_unref(v);
+    g_clear_error(&eroare);
+    if (bun) {
+        WPEView *wv = webkit_web_view_get_wpe_view(vedere);
+        if (wv) wpe_view_set_visible(wv, FALSE);
+    }
+    stare_f("REPAUS %d", bun ? 1 : 0);
+}
+
 /* Comenzi pe intrarea standard, cate una pe rand (le trimite enigma2 prin eConsoleAppContainer.write). */
 static void comanda(char *rand)
 {
@@ -4899,6 +5044,20 @@ static void comanda(char *rand)
         arata(TRUE);
     else if (!strcmp(rand, "ascunde"))
         arata(FALSE);
+    else if (!strcmp(rand, "repaus") && arg && !opt.hbbtv) {
+        if (atoi(arg)) {
+            arata(FALSE);
+            ruleaza_js("(function(){function stop(w){try{var d=w.document;"
+                "var m=d.querySelectorAll('video,audio');for(var i=0;i<m.length;i++){"
+                "m[i].pause();m[i].srcObject=null;m[i].removeAttribute('src');"
+                "var s=m[i].querySelectorAll('source');for(var j=0;j<s.length;j++)s[j].remove();m[i].load();}"
+                "for(var k=0;k<w.frames.length;k++)if(!stop(w.frames[k]))return false;"
+                "return true;}catch(e){return false;}}return stop(window);})()", repaus_gata, NULL);
+        } else {
+            WPEView *wv = webkit_web_view_get_wpe_view(vedere);
+            if (wv) wpe_view_set_visible(wv, TRUE);
+        }
+    }
     else if (!strcmp(rand, "autentificare") && arg)
         raspuns_autentificare(arg);
     else if (!strcmp(rand, "autentificare-anulata"))
@@ -5520,7 +5679,7 @@ int main(int argc, char **argv)
         g_timeout_add_seconds(opt.iesire_dupa_s, iesire_programata, NULL);
 
     stare("PORNIT");
-    stare("CAPABILITATI anunt-asistenta");
+    stare("CAPABILITATI anunt-asistenta pagina-pastrata");
     webkit_web_view_load_uri(vedere, opt.url);
 
     bucla = g_main_loop_new(NULL, FALSE);
@@ -5540,6 +5699,12 @@ int main(int argc, char **argv)
     g_io_channel_unref(in);
     if (opt.hbbtv && !reporneste_pe_cpu)
         ecran_goleste();
+    if (ecran.pan_sursa) {
+        g_source_remove(ecran.pan_sursa);
+        ecran.pan_sursa = 0;
+    }
+    if (ecran.pan_cereri || ecran.pan_erori)
+        stare_f("PAN gata %u %u", ecran.pan_cereri, ecran.pan_erori);   /* NOV0212A: cate cereri, cate erori */
     if (ecran.este_fb)
         munmap(ecran.mmap_mem, ecran.mmap_marime);
     else

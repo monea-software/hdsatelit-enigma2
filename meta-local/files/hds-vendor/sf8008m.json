@@ -1,0 +1,1007 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "sf8008m",
+ "generated_by": "receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py (PRT0212A); sumele din arhivele DL_DIR si din stratul OE-Alliance, schimbarile refacute pe ele; radacina imaginii nu e citita",
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [
+  {
+   "package": "octagon-buildimage",
+   "reason": "construit de OE din sursa (buildimage.zip din stratul OE-Alliance: Makefile, mkupdate.c, update.h); singurul fisier, /usr/sbin/mkupdate, e iesirea compilatorului nostru, nu un fisier al producatorului",
+   "files": [
+    "/usr/sbin/mkupdate"
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "package": "octagon-dvb-modules-sf8008m",
+   "kind": "dl",
+   "name": "sf8008m-hiko-20221108.zip",
+   "sha256": "3351536d74000590d5f3a0286d81451b53900b79e7703c10ca8fb5af6e9e6cdf",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-drivers/octagon-dvb-modules-sf8008m.bb"
+  },
+  {
+   "package": "octagon-hihalt-hisi3798mv200",
+   "kind": "dl",
+   "name": "hisi3798mv200-hihalt-20200601.tar.gz",
+   "sha256": "c7c9fba8894685d307e7d987c8050f4a41605f4095296123027ea8a47ba60207",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-hihalt-hisi3798mv200.bb"
+  },
+  {
+   "package": "octagon-libs-sf8008m",
+   "kind": "dl",
+   "name": "sf8008m-hilib-20190917.tar.gz",
+   "sha256": "3297a2b2af18d69a8d0997ea12ca9859fec5f1c88accaddb1df26ef4c5740c2b",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-libs-sf8008m.bb"
+  },
+  {
+   "package": "octagon-opengl-hisi3798mv200",
+   "kind": "dl",
+   "name": "hisi3798mv200-opengl-20180301.tar.gz",
+   "sha256": "7614f03c1db3641ea8793c28fcfdaa74cf45a31f89a7df14114b522fb5576d6e",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv200.bb"
+  },
+  {
+   "package": "octagon-partitions-sf8008m",
+   "kind": "dl",
+   "name": "sf8008m-partitions-20201218.zip",
+   "sha256": "70d92198caeb82a8685f30b77f74d63dcc869fdf56d569aaf11e24c93f7d3333",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-partitions-sf8008m.bb"
+  },
+  {
+   "package": "octagon-reader-sf8008m",
+   "kind": "dl",
+   "name": "sf8008m-libreader-20221220.tar.gz",
+   "sha256": "feb098096a5e4882259b60b6e866a33390f5bca7944ea3081fb59594943556e4",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-reader-sf8008m.bb"
+  },
+  {
+   "package": "octagon-showiframe-hisi3798mv200",
+   "kind": "dl",
+   "name": "hisi3798mv200-showiframe-20180301.tar.gz",
+   "sha256": "8c691126d8d505c3943ebbcf55a50adfef6a38787d2d255863c4a43362f527a3",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-showiframe-hisi3798mv200.bb"
+  },
+  {
+   "package": "octagon-tntfs-3798mv200",
+   "kind": "dl",
+   "name": "3798mv200-tntfs-20200528.zip",
+   "sha256": "eb64e3870e8db000abe6dcb122428eb424cbdea0db5c3569465a0c0f6a17ee61",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-drivers/octagon-tntfs-3798mv200.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  }
+ ],
+ "packages": {
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1"
+  },
+  "octagon-dvb-modules-sf8008m": {
+   "source_sha256": "3351536d74000590d5f3a0286d81451b53900b79e7703c10ca8fb5af6e9e6cdf",
+   "source": "sf8008m-hiko-20221108.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-drivers/octagon-dvb-modules-sf8008m.bb",
+   "version": "4.4.35+20221108-r2.hds2"
+  },
+  "octagon-hihalt-hisi3798mv200": {
+   "source_sha256": "c7c9fba8894685d307e7d987c8050f4a41605f4095296123027ea8a47ba60207",
+   "source": "hisi3798mv200-hihalt-20200601.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-hihalt-hisi3798mv200.bb",
+   "version": "20200601-r1"
+  },
+  "octagon-libs-sf8008m": {
+   "source_sha256": "3297a2b2af18d69a8d0997ea12ca9859fec5f1c88accaddb1df26ef4c5740c2b",
+   "source": "sf8008m-hilib-20190917.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-libs-sf8008m.bb",
+   "version": "20190917-r1"
+  },
+  "octagon-opengl-hisi3798mv200": {
+   "source_sha256": "7614f03c1db3641ea8793c28fcfdaa74cf45a31f89a7df14114b522fb5576d6e",
+   "source": "hisi3798mv200-opengl-20180301.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv200.bb",
+   "version": "1.0-r1-20180301"
+  },
+  "octagon-partitions-sf8008m": {
+   "source_sha256": "70d92198caeb82a8685f30b77f74d63dcc869fdf56d569aaf11e24c93f7d3333",
+   "source": "sf8008m-partitions-20201218.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-partitions-sf8008m.bb",
+   "version": "1.0-20201218.hds1"
+  },
+  "octagon-reader-sf8008m": {
+   "source_sha256": "feb098096a5e4882259b60b6e866a33390f5bca7944ea3081fb59594943556e4",
+   "source": "sf8008m-libreader-20221220.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-reader-sf8008m.bb",
+   "version": "20221220-r0.hds1"
+  },
+  "octagon-showiframe-hisi3798mv200": {
+   "source_sha256": "8c691126d8d505c3943ebbcf55a50adfef6a38787d2d255863c4a43362f527a3",
+   "source": "hisi3798mv200-showiframe-20180301.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/octagon-showiframe-hisi3798mv200.bb",
+   "version": "20180301-r0"
+  },
+  "octagon-tntfs-3798mv200": {
+   "source_sha256": "eb64e3870e8db000abe6dcb122428eb424cbdea0db5c3569465a0c0f6a17ee61",
+   "source": "3798mv200-tntfs-20200528.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-octagon/recipes-drivers/octagon-tntfs-3798mv200.bb",
+   "version": "1.0-r0.hds1"
+  }
+ },
+ "files": [
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/etc/modules-load.d/_sf8008m.conf",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-drivers/octagon-dvb-modules-sf8008m/modules",
+   "algorithm": "sha256",
+   "hash": "6f17acc6e225753230f5bfba489423702813d30116b3578fe567077a1987bc01"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/ahci_platform.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/ahci_platform.ko",
+   "algorithm": "sha256",
+   "hash": "5517e036763f420e0df736129921190a6c3bfd984f79bc03ac72de4d30de289f"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/ddr.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/ddr.ko",
+   "algorithm": "sha256",
+   "hash": "7772bb65c915c3af0c0ffc02979a8c9a8bec8183db0dd79470df0402a2ef7be9"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/ehci-platform.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/ehci-platform.ko",
+   "algorithm": "sha256",
+   "hash": "89d6a3eb3769c82544bd6e71b168e8a008eedb9e9c29e779820263030581a8d3"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/fusion.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/fusion.ko",
+   "algorithm": "sha256",
+   "hash": "c8f94b1707c6ea80570be0da22843c469f880bd7478d39eddf345eef175217f9"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi-dvb.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi-dvb.ko",
+   "algorithm": "sha256",
+   "hash": "d22ccc88151f9fe1752d08464226efcb5bb4a88e5ecde1a2329e52f21bdf9e93"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_adec.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_adec.ko",
+   "algorithm": "sha256",
+   "hash": "129ba815376cf9d6e7bcd36f38ce2097eb3f3a5bed91ad2f5a3a350b83638dcf"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_adsp.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_adsp.ko",
+   "algorithm": "sha256",
+   "hash": "9d593488fced9b15be8f4ea7b8adb8992fb743a01fd50e0c402ab7b1585de656"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_advca.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_advca.ko",
+   "algorithm": "sha256",
+   "hash": "b4281ad3f4ebe9c96a7b9757fca765913d3b9adbf6bacfc13965962461307416"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_aenc.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_aenc.ko",
+   "algorithm": "sha256",
+   "hash": "13e68f3be05fff29176c9ba85f2f1eef11371e9a0453690522c531982996a559"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_aiao.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_aiao.ko",
+   "algorithm": "sha256",
+   "hash": "58a1b92d2f30e972410c3fd49733defa9dc7596c2692833fab9c047a76bb63ea"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_cipher.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_cipher.ko",
+   "algorithm": "sha256",
+   "hash": "b24c38738878c5fd07f8374093640b0f3eb5b843792cc2e384258d8c51327771"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_common.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_common.ko",
+   "algorithm": "sha256",
+   "hash": "e3edae86eba6af113534efe23e24a36a806d46f06b9b54d7dadbd87e20a9f4e5"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_dbe.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_dbe.ko",
+   "algorithm": "sha256",
+   "hash": "15a5533dc99b671ea572c509a165a04023cb30531be47b3f498dccbba23c1aef"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_demux.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_demux.ko",
+   "algorithm": "sha256",
+   "hash": "7fba3f1cb72d12364fdc1c873975cf90b73d2e032655e3e3c8faa9a6ec0dc1a8"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_fb.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_fb.ko",
+   "algorithm": "sha256",
+   "hash": "d083fcb60b04fb044ebbbf40c202c80db3908492e8af94ebc74e51ce34f05f3a",
+   "exception": {
+    "reason": "hi_fb.ko peticit pentru 2560x1440 de clasa OE-Alliance hisi-hifb-wqhd (HISI_HIFB_WQHD_PATCH = 1 in bbappend-ul nostru, R2K)",
+    "decision": "meta-oe-alliance 87fb81188 meta-oe/classes/hisi-hifb-wqhd.bbclass (sha256 b9855672d515c516db42e6026f79bf290c66d7e0c562617b2d99d6d93ca7ae3d); hdsatelit-unelte 8f144025b meta-local/recipes-local/octagon-dvb-modules/octagon-dvb-modules-sf8008m.bbappend (sha256 1d08b93eaf0a5124917ca6db5f37010acef1686881b7727ef570225c443b0740)",
+    "algorithm": "sha256",
+    "hash": "6e0e5b2b8dddc2e7ac6ede6def881eaa1cfc2047534fe0335830d239c7dce7a4"
+   }
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_gpio.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_gpio.ko",
+   "algorithm": "sha256",
+   "hash": "46ea8168c3d8bea2ddd0110b86f411c02003317f5ca29c8140d99ef9d2d7455a"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_gpio_i2c.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_gpio_i2c.ko",
+   "algorithm": "sha256",
+   "hash": "a75fa2bc576e6c1d176cdd518b0ba57fe793cd96ba98176a8e3ccb5f951450ca"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_hdmi.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_hdmi.ko",
+   "algorithm": "sha256",
+   "hash": "fcbd178cbe59a84e2fb0ccae3afdb41917c4925459b9e1346d5fe3d4d750cbe1"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_hdmicec.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_hdmicec.ko",
+   "algorithm": "sha256",
+   "hash": "599c2f4e4bd8610a7db92ec5c06e92a1372e6c1db6e8b2fdbb98a8f890fb6103"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_i2c.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_i2c.ko",
+   "algorithm": "sha256",
+   "hash": "40df60124a64f2d28fbbfd23da7fb0f4fdca9851aeaa97d833733068d949f96c"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_ir.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_ir.ko",
+   "algorithm": "sha256",
+   "hash": "86dc6c5182b44296b1c206ee3256ae2c9fb70587fce04a8d803eb438a6f4b141"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_jpeg.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_jpeg.ko",
+   "algorithm": "sha256",
+   "hash": "fcc6c46464baed63b512d242701857a4a8d599d44166822bec932233054415a8"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_jpge.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_jpge.ko",
+   "algorithm": "sha256",
+   "hash": "3adad4cc4c24b1b6385a0294f149daf30c76336aa3d57a510a9cb2cb25fa9015"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_keyled.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_keyled.ko",
+   "algorithm": "sha256",
+   "hash": "46f0e0d4a443c395459a8fa4cb6400ba20dca1ec544a931e2b351b422dcb77c7"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_mce.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_mce.ko",
+   "algorithm": "sha256",
+   "hash": "7493f5b9e6e4afdca38f4a0b1db3f997e678aeb4602f61b1d9d89b2b5835486a"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_media.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_media.ko",
+   "algorithm": "sha256",
+   "hash": "31a8e7db4b69ed59ae710a9e7c9b5c07e1ddb0a98f5c8553e7a0c58928b60f94"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_mmz.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_mmz.ko",
+   "algorithm": "sha256",
+   "hash": "8c91ee3661e471e774b1c9e414f6e46cfffeac494741d36abd056adba16ce064"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_omxvdec.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_omxvdec.ko",
+   "algorithm": "sha256",
+   "hash": "794a256505bb774ffebba4ce4f5daccafc37466d6b4e3756dad747b07e23ea2e"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_otp.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_otp.ko",
+   "algorithm": "sha256",
+   "hash": "d1a9f5eeb2d91c11ff01859807479f0d126c240f11b1c7680b86ff3edd040802"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_pdm.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_pdm.ko",
+   "algorithm": "sha256",
+   "hash": "1d2ca340a20a8159ed4efe84246201c71e78deaf8b6951b83b47c8a8f82f5fee"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_pmoc.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_pmoc.ko",
+   "algorithm": "sha256",
+   "hash": "84cc40f2e309a493b64c61a11888c74194d2f06152bd5214230903de5a288031"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_png.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_png.ko",
+   "algorithm": "sha256",
+   "hash": "623c70f9f19bf1918cb5c96b904e5e9c440143a9a9d9be1021a2635f8ec5eb28"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_pq.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_pq.ko",
+   "algorithm": "sha256",
+   "hash": "9ef661cb84eb36de312eed123ba031124ff2f6240280f1d6665f11b3b9e2a668"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_pvr.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_pvr.ko",
+   "algorithm": "sha256",
+   "hash": "9a4fd5b8ee1e8f25ff4641a50e6b792d79562e84f9c64ee0dbee12b367790046"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_sci.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_sci.ko",
+   "algorithm": "sha256",
+   "hash": "7116e528d2bfe153e94171b3562304cc12655a7befb29a2f250baa977833fe3c"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_sil9293.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_sil9293.ko",
+   "algorithm": "sha256",
+   "hash": "85710ea2a5c329781015d69ac027b1003a1316ca1565d2d1992795e45dd95138"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_sync.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_sync.ko",
+   "algorithm": "sha256",
+   "hash": "c54676c88716b3eba4b4d3b93961ad29875f1203dafec112304f6b7cad16e411"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_tde.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_tde.ko",
+   "algorithm": "sha256",
+   "hash": "ce0e80ed38cc5cf30bcc99ed199e5cfc1d28e7ee74c053cd9902d3e771f5b183"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_tuner.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_tuner.ko",
+   "algorithm": "sha256",
+   "hash": "e80bcdde1c8e81c840a95eb7c70f8573d0a855435ca8a394597f8374a7a3c6ab"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vdec.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_vdec.ko",
+   "algorithm": "sha256",
+   "hash": "cc36d35ad9b0fb29140f2dd2ce493b28ad60012c007ae62f2f4177563180f259"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_venc.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_venc.ko",
+   "algorithm": "sha256",
+   "hash": "8da83d46111a0457fb50d237a1944af6e37e9b5d402824d7dbca180e70a00303"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vfmw.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_vfmw.ko",
+   "algorithm": "sha256",
+   "hash": "68d4c53dd676e6a12c57946b7274c849d9c7ad64c2c11d5ff40736fa7a0c27a1"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vi.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_vi.ko",
+   "algorithm": "sha256",
+   "hash": "ac2f15c3f37429d1c3caf4c32abb795f1ead5834e71ce07332fb86d490cbed02"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vou.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_vou.ko",
+   "algorithm": "sha256",
+   "hash": "1fe203a2a4b6f387d254c3e746ca17a213edcbb568d68cf36ba38dc599910b13"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hi_vpss.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hi_vpss.ko",
+   "algorithm": "sha256",
+   "hash": "09f91106c20dd444b6276a4e8d3af72d83b419975f02354da23077e6700badd8"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hisi-ir.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hisi-ir.ko",
+   "algorithm": "sha256",
+   "hash": "20d40b7b0a8f85b28e7368d92cc7436a0a25701483d5e1409d7dbbf493cbd866"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hisi_encoder.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hisi_encoder.ko",
+   "algorithm": "sha256",
+   "hash": "49560e5d2652996c2663419c0421f5898fd3a8206d071e57d5404f2486d6fe80"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hisi_keys.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hisi_keys.ko",
+   "algorithm": "sha256",
+   "hash": "6ae753d0fa8e7a13b9dc81cf3e84ee074f87b3b666f54468b5012595d8eb0c80",
+   "exception": {
+    "reason": "hisi_keys.ko: harta butoanelor oprita dupa KEY_POWER si codurile necunoscute sarite (reteta OE-Alliance octagon-dvb-modules-hisi.inc; bbappend-ul nostru cere aceeasi suma, HDS_TASTE_MD5_SCHIMBAT)",
+    "decision": "meta-oe-alliance 87fb81188 meta-oe/classes/hisi-keys-power-only.bbclass (sha256 ec11186f40a94e049ae29c9e28bd0ff3d701c3c3a2f92a1b16ef68b81cd16156); hdsatelit-unelte 8f144025b meta-local/recipes-local/octagon-dvb-modules/octagon-dvb-modules-sf8008m.bbappend (sha256 1d08b93eaf0a5124917ca6db5f37010acef1686881b7727ef570225c443b0740)",
+    "algorithm": "sha256",
+    "hash": "8f72956f5a99c8c222b303be45b40b17284f861694a55288881a4ad49dd92431"
+   }
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/hisi_sci.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/hisi_sci.ko",
+   "algorithm": "sha256",
+   "hash": "4fbca3d0abc87f6a730f8189aa5600571831ed9e706d08def6f797a35e731650"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/libahci.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/libahci.ko",
+   "algorithm": "sha256",
+   "hash": "140e0bc5fba1668df1b1450b707d7d28d9750f930439815821970dd80d5f5d92"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/libahci_platform.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/libahci_platform.ko",
+   "algorithm": "sha256",
+   "hash": "a919b2ba01e6f8cfeb017e8745ad1ed3ccfd092c0eb4384953263d2a79effcde"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/load",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/load",
+   "algorithm": "sha256",
+   "hash": "ab9528444a7c4e80dccff8e84c9c12d036e1bb63e801f356b61155da9a88501f"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/mali.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/mali.ko",
+   "algorithm": "sha256",
+   "hash": "4986cb2a79ff4b85dfad8e718abd2ed09d5bd72f2285f549d7a03564a935730d"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/ohci-platform.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/ohci-platform.ko",
+   "algorithm": "sha256",
+   "hash": "a10ee16a9d0f42f7b7e5e726ca3e614dd7649ca21ee4f67c788d0564e6088aa1"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/oled.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/oled.ko",
+   "algorithm": "sha256",
+   "hash": "ea38cae63d47ebaa2718052297cb44a88a70cf7e180b3eb1cb59988fbd1e8b66"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/vtunerc.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/vtunerc.ko",
+   "algorithm": "sha256",
+   "hash": "7a973507766403f3f8080bd7de833ca1efde3dc669055288aeba8d41b14fc2fb"
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/xhci-plat-hcd.ko",
+   "package": "octagon-dvb-modules-sf8008m",
+   "source": "sf8008m-hiko-20221108.zip:hiko/xhci-plat-hcd.ko",
+   "algorithm": "sha256",
+   "hash": "d5b269c88f756f6e4ab2f00687775bde718e3d0ddc67b458d3dda7dc1776b1e8"
+  },
+  {
+   "path": "/etc/init.d/suspend",
+   "package": "octagon-hihalt-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/files/suspend.sh",
+   "algorithm": "sha256",
+   "hash": "7858ef1af840850fc0a7d176d8be3ed23d4273bba40f964cc6f4dc8c670bad9a"
+  },
+  {
+   "path": "/usr/bin/hihalt",
+   "package": "octagon-hihalt-hisi3798mv200",
+   "source": "hisi3798mv200-hihalt-20200601.tar.gz:hihalt",
+   "algorithm": "sha256",
+   "hash": "9bc24204b46699f9f91c9603117cc670d5e8d774e484a1f58c4835ba7c16057b"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AAC.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.AAC.decode.so",
+   "algorithm": "sha256",
+   "hash": "a8ca0b8c07b5c08d8745069e65066fa5679f883c9e26679a4efef6713c7bf1c8"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AAC.encode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.AAC.encode.so",
+   "algorithm": "sha256",
+   "hash": "c75ec010e4d5c0f380e2fef96a6ab7ac27e26192c7ec5a640391d039541aefdd"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AC3PASSTHROUGH.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.AC3PASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "eafdb2d484fd2a8b3f1b4d251e56a41bfd416fc3bee3bd21e770a7d35c9609d1"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AMRNB.codec.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.AMRNB.codec.so",
+   "algorithm": "sha256",
+   "hash": "be3918f2a0e9e0ef289d0b0ab20b51e13dc9c5e911922ba29ab014766498eabd"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.AMRWB.codec.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.AMRWB.codec.so",
+   "algorithm": "sha256",
+   "hash": "fe74aa401ce1cea9bc5020da3e61b87c022d98da3e654106a030569f9c78141c"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.BLURAYLPCM.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.BLURAYLPCM.decode.so",
+   "algorithm": "sha256",
+   "hash": "a780da91b72d9b1b340b5dc88b932960b10fe153f7657150994dcab84fc39f45"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.COOK.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.COOK.decode.so",
+   "algorithm": "sha256",
+   "hash": "4a538f3301e571e62b71942d4520bb682dea2e97c16d6aa0846c54cd00bfdb8f"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.DRA.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.DRA.decode.so",
+   "algorithm": "sha256",
+   "hash": "b24a6ed82115f8a05bf6c971b57052d4a61851e5d3fc668e21a7bd2fea932dcd"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.DTSPASSTHROUGH.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.DTSPASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "f160f94017e89f3049c703825f2fb59a63cf407c193369350d80438d7d1e13ab"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.FFMPEG_DTS.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.FFMPEG_DTS.decode.so",
+   "algorithm": "sha256",
+   "hash": "dca355655123ba1c7cdd8625e67627d71129e8c2b93e367126aae77365263b89"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.FFMPEG_EAC3.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.FFMPEG_EAC3.decode.so",
+   "algorithm": "sha256",
+   "hash": "298baf16f76c4205dc22e48feda59e907f6b494f3a36d3d824248b65cb8fa0cf"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.FFMPEG_LPCM.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.FFMPEG_LPCM.decode.so",
+   "algorithm": "sha256",
+   "hash": "27e1192c610b25c4de7446ca3546431c40dfa02795341365ce987b67a11e2225"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.FFMPEG_TRUEHD.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.FFMPEG_TRUEHD.decode.so",
+   "algorithm": "sha256",
+   "hash": "d2da6ffedb90357bb660462e644b4900e6de629685b9334e50bbddb6e98b2c21"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.FFMPEG_WMA.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.FFMPEG_WMA.decode.so",
+   "algorithm": "sha256",
+   "hash": "f14df522f310033467e8fcf12ea4a0fb7762f19f1442fb13faa7243ae1df99c5"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.FFMPEG_WMAPRO.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.FFMPEG_WMAPRO.decode.so",
+   "algorithm": "sha256",
+   "hash": "9fef0e9cbbf8e5d5176a29cac3fdeaa07a70a6a9d022657c840504cec1a77b8e"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.G711.codec.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.G711.codec.so",
+   "algorithm": "sha256",
+   "hash": "84f60047487dc4d3ac6b944e25ab64febe5c734d9da8a00536d10b64cb8304fb"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.G722.codec.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.G722.codec.so",
+   "algorithm": "sha256",
+   "hash": "687165800c5bf5ea66c6b93fd00ea553fd5e3c63e6807e27af81c0e616d8d9ef"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.MP2.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.MP2.decode.so",
+   "algorithm": "sha256",
+   "hash": "918cdfb4727c28faa8d43edf59f7efded985773d340333b7c029f9859cfb1338"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.MP3.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.MP3.decode.so",
+   "algorithm": "sha256",
+   "hash": "0da869b05f5c2fa72a79b7ff131ff81051453c77b5c32edd20cf59db75ad05c0"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.OPUS.codec.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.OPUS.codec.so",
+   "algorithm": "sha256",
+   "hash": "bee3e69613b4519734cb2ab99b362f3ae02e287069e8605f72350ecf566383c1"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.PCM.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.PCM.decode.so",
+   "algorithm": "sha256",
+   "hash": "2da9de68355db8735ab594f54101ddebcd06178806edaeb2f445b427db1fe629"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.TRUEHD.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.TRUEHD.decode.so",
+   "algorithm": "sha256",
+   "hash": "b9708fc98651deebc2ca013eaac4f6ea20fcd69bbe93aca8bbcb6b79260c0a89"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.TRUEHDPASSTHROUGH.decode.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.TRUEHDPASSTHROUGH.decode.so",
+   "algorithm": "sha256",
+   "hash": "fa8ae7bf3b112309f39f2e4f7c26025aff885bcce18c44d0907b1e3f22ae02ac"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.VOICE.codec.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.VOICE.codec.so",
+   "algorithm": "sha256",
+   "hash": "d3765aa84659967bf530ae8979dc6f444368edb68a95fbf7abd2e9104c5e97b6"
+  },
+  {
+   "path": "/usr/lib/libHA.AUDIO.VORBIS.codec.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libHA.AUDIO.VORBIS.codec.so",
+   "algorithm": "sha256",
+   "hash": "b1bbdcc5b64c6464dc30e75f0a904af01b83b6184a7433702eef39a4196dcd52"
+  },
+  {
+   "path": "/usr/lib/libhi_cc.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libhi_cc.so",
+   "algorithm": "sha256",
+   "hash": "b380f965c99a3ca628c0f5803b3fd1a950a6948a8b02d4be9811cb797a7f1206"
+  },
+  {
+   "path": "/usr/lib/libhi_common.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libhi_common.so",
+   "algorithm": "sha256",
+   "hash": "94485726822c0358581b6f30a27a58ac4b49f73f23071346d835e86049397a7f"
+  },
+  {
+   "path": "/usr/lib/libhi_msp.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libhi_msp.so",
+   "algorithm": "sha256",
+   "hash": "acbc8466c95994b9f68abc579245e1c8324a855a85054fb2b7fc8b432f9c41bc"
+  },
+  {
+   "path": "/usr/lib/libhi_so.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libhi_so.so",
+   "algorithm": "sha256",
+   "hash": "e66c5c3a16ec92457dc3c842f5e7686873d20ecac3ba1f4f43f9f9b2e61658ba"
+  },
+  {
+   "path": "/usr/lib/libhi_subtitle.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libhi_subtitle.so",
+   "algorithm": "sha256",
+   "hash": "ee130f099153717544f662be4a3dfc2f89658c35f9f40502dd7679594000c967"
+  },
+  {
+   "path": "/usr/lib/libhi_ttx.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libhi_ttx.so",
+   "algorithm": "sha256",
+   "hash": "e4338a054e5025a64a8e7630998d9d81d2091aa2bb37cd954de3e627a81295f2"
+  },
+  {
+   "path": "/usr/lib/libhi_vp.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libhi_vp.so",
+   "algorithm": "sha256",
+   "hash": "a101439eebfa05041a5c3f88dc6e97d5d8252f3bd70b29e2e85953b8a6af9019"
+  },
+  {
+   "path": "/usr/lib/libhigo.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libhigo.so",
+   "algorithm": "sha256",
+   "hash": "2a94249123f012246760ae4ab980de9c62d5094e54c64b24bf859903068ecc13"
+  },
+  {
+   "path": "/usr/lib/libhigoadp.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libhigoadp.so",
+   "algorithm": "sha256",
+   "hash": "995e14a05a1ac596032becd15f5e51cb1f5b8833058e0a371728fea5a7ba6046"
+  },
+  {
+   "path": "/usr/lib/libjpeg9b.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/libjpeg9b.so",
+   "algorithm": "sha256",
+   "hash": "da751ae4ca95b88e5348c4428a9de534074a881c03b1fe494c67476561101bd6"
+  },
+  {
+   "path": "/usr/lib/librtp.so",
+   "package": "octagon-libs-sf8008m",
+   "source": "sf8008m-hilib-20190917.tar.gz:hilib/librtp.so",
+   "algorithm": "sha256",
+   "hash": "99af655671094de6195504d64e801d600c39044bcd7f0ee7b541baf4d60eb297"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "octagon-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "octagon-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1.4"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1.4",
+   "package": "octagon-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so",
+   "package": "octagon-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "octagon-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1.1",
+   "package": "octagon-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "octagon-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "octagon-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2.0",
+   "package": "octagon-opengl-hisi3798mv200",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-graphics/octagon-opengl-hisi3798mv200.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libMali.so"
+  },
+  {
+   "path": "/usr/lib/libMali.so",
+   "package": "octagon-opengl-hisi3798mv200",
+   "source": "hisi3798mv200-opengl-20180301.tar.gz:usr/lib/libMali.so",
+   "algorithm": "sha256",
+   "hash": "3cad6ddd613586250c8cfa66d58dcd1a2d0b43c4ccd20a06b0189fa10ab53a57",
+   "exception": {
+    "reason": "reteta OE-Alliance octagon-opengl.inc: patchelf --set-soname libMali.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-octagon/recipes-graphics/octagon-opengl.inc; patchelf-native 0.19.2 (openembedded-core ae5caface, sha256 4a959ba0345264c49559d00121335f94e09344bd10ef474344a399d046ce15eb)",
+    "algorithm": "sha256",
+    "hash": "5d72534474688da96ff28c6d379053b8418f789ac9fb09ca22fd2c137fcb77d9"
+   }
+  },
+  {
+   "path": "/etc/init.d/flash-apploader",
+   "package": "octagon-partitions-sf8008m",
+   "source": "meta-oe-alliance/meta-brands/meta-octagon/recipes-bsp/files/flash-apploader",
+   "algorithm": "sha256",
+   "hash": "35b48543308a3060e9cba2ddac361d8c906e45160d790b67a425ee6d1baddddd",
+   "exception": {
+    "reason": "scriptul care scrie apploader.bin in memoria de pornire la fiecare pornire e scos (nimic nu se scrie pe partitiile de pornire din imagine)",
+    "decision": "hdsatelit-unelte da76fd2a4 meta-local/recipes-local/octagon-partitions/octagon-partitions-sf8008m.bbappend (sha256 d1e5dc62f91171b6589838aa2ec01691a4fa051f607f617138ee00538f9e74af)",
+    "kind": "absent"
+   }
+  },
+  {
+   "path": "/usr/share/apploader.bin",
+   "package": "octagon-partitions-sf8008m",
+   "source": "sf8008m-partitions-20201218.zip:patitions/apploader.bin",
+   "algorithm": "sha256",
+   "hash": "60f6abeb1eb67dafe314073bc70d0c12ac9b37e113bdca68d581625fbe845836"
+  },
+  {
+   "path": "/usr/share/bootargs.bin",
+   "package": "octagon-partitions-sf8008m",
+   "source": "sf8008m-partitions-20201218.zip:patitions/bootargs.bin",
+   "algorithm": "sha256",
+   "hash": "a3de5d00482fd6f1e9dcb17361b9ad24a6d14636b9fd1c921146350826da7e75"
+  },
+  {
+   "path": "/usr/share/fastboot.bin",
+   "package": "octagon-partitions-sf8008m",
+   "source": "sf8008m-partitions-20201218.zip:patitions/fastboot.bin",
+   "algorithm": "sha256",
+   "hash": "c6ed864e0a989af6cf833e6fda0877cf1a43260f59ff20cad91d33ae80c01174"
+  },
+  {
+   "path": "/usr/bin/libreader",
+   "package": "octagon-reader-sf8008m",
+   "source": "sf8008m-libreader-20221220.tar.gz:libreader",
+   "algorithm": "sha256",
+   "hash": "8220f56cdb522e899ecf5241138ffce741b58c4f99abb23630dd591314963ba9",
+   "exception": {
+    "reason": "octetul steagului de autorizare din libreader (do_install:append din reteta OE-Alliance octagon-reader-sf8008m.bb; bbappend-ul nostru cere aceeasi suma, HDS_LIBREADER_MD5_SCHIMBAT)",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-octagon/recipes-bsp/octagon-reader-sf8008m.bb; hdsatelit-unelte 37fb41463 meta-local/recipes-local/octagon-reader/octagon-reader-sf8008m.bbappend (sha256 e1dfd922299d2b5528986ad0e9667102061ec5e6fd3b6f9e1aee2f218b7ec7a7)",
+    "algorithm": "sha256",
+    "hash": "bc932b88b0ab673fdf4222cfaea01a2472d61fa04d62bf112bd40424d5ce2d38"
+   }
+  },
+  {
+   "path": "/usr/bin/showiframe",
+   "package": "octagon-showiframe-hisi3798mv200",
+   "source": "hisi3798mv200-showiframe-20180301.tar.gz:showiframe",
+   "algorithm": "sha256",
+   "hash": "2ff7bc0bb176f1a420bc00bcfd0da15aa32adef97637b68dc4019c7c324a431c"
+  },
+  {
+   "path": "/etc/modules-load.d/tntfs.conf",
+   "package": "octagon-tntfs-3798mv200",
+   "source": "do_install din reteta: echo tntfs",
+   "algorithm": "sha256",
+   "hash": "f868a91f62239965a8f15fa2ce502f9ed6e53dd3c0b474aca4a2142b7e09c1e1",
+   "exception": {
+    "reason": "fara tntfs.ko nu se mai incarca la pornire",
+    "decision": "hdsatelit-unelte 65369c16f meta-local/recipes-local/octagon-tntfs/octagon-tntfs-3798mv200.bbappend (sha256 ac3423e31f601c260588dc5b725380e4057cd24cad94cb7630c9381e8274519b)",
+    "kind": "absent"
+   }
+  },
+  {
+   "path": "/lib/modules/4.4.35/extra/tntfs.ko",
+   "package": "octagon-tntfs-3798mv200",
+   "source": "3798mv200-tntfs-20200528.zip:tntfs.ko",
+   "algorithm": "sha256",
+   "hash": "352dd134f62793458526cfd77a5e9d71db9f8ca81d5552fc550e1238ba89e350",
+   "exception": {
+    "reason": "driverul NTFS inchis tntfs.ko e scos; NTFS merge prin ntfs-3g (RDEPENDS din bbappend)",
+    "decision": "hdsatelit-unelte 65369c16f meta-local/recipes-local/octagon-tntfs/octagon-tntfs-3798mv200.bbappend (sha256 ac3423e31f601c260588dc5b725380e4057cd24cad94cb7630c9381e8274519b)",
+    "kind": "absent"
+   }
+  }
+ ]
+}

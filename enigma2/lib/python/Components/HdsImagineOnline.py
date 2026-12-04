@@ -622,6 +622,10 @@ def pe_tinta(tinta, dispozitiv):
 		except (OSError, ValueError):
 			return d
 	tinte = set(real(d) for d in (tinta.get("kernel"), tinta.get("radacina")) if d and d.startswith("/dev/"))
+	if tinta.get("fel") == "kexec_usb" and tinta.get("subdosar"):
+		# ASF0312A: locul kexec de pe stick scrie numai dosarul locului; pachetul din afara lui, pe aceeasi partitie, il
+		# lasa Tools/MediuImagine (LOCUL KEXEC DE PE STICK), iar cel din el il refuza
+		tinte.discard(real(tinta.get("radacina") or ""))
 	return bool(dispozitiv) and real(dispozitiv) in tinte
 
 
@@ -2135,6 +2139,16 @@ imagine_online = ImagineOnline()
 
 # ---------------------------------------------------------------- verificarea (fereastra singura, standby)
 
+def _dateFereastraFeed(rad):
+	"""Configurarea si inventarul opkg, citite numai de lucratorul ferestrei."""
+	A = _modul('HdsActualizari')
+	canal, _surse, baza = A.canalul(rad)
+	img = A.imaginea(rad)
+	credentiale = A.citeste_netrc(rad) if canal == 'proba' else None
+	adresa = A.adresa_stare(canal, baza or img['baza']) if canal in ('proba', 'public') else None
+	return dict(canal=canal, baza=baza, imagine=img, credentiale=credentiale, adresa=adresa)
+
+
 class Verificare(object):
 	"""La 5 minute dupa pornire si apoi o data pe zi: lista semnata (si, pe imaginile cu feedul lor, starea feedului). O
 	versiune noua da fereastra pe ecranul obisnuit, o singura data la o pornire („Nu acum” o arata iar la urmatoarea
@@ -2224,6 +2238,28 @@ class Verificare(object):
 			self.programeaza(REINCERCARE)
 
 	def _dupa_lista(self):
+		if not self.cu_feed:
+			return self._listaPregatita()
+		fabrica = self.io.fabrica_lucrare
+		if fabrica is not None:
+			self._citireDateFeed = fabrica(lambda: _dateFereastraFeed(_rad()), self._dateFeedCitite)
+			return
+		if getattr(self, '_citireDateFeed', None) is None:
+			from Components.HdsDateFundal import Citire
+			self._citireDateFeed = Citire(_dateFereastraFeed, self._dateFeedCitite)
+		self._citireDateFeed.cere(_rad())
+
+	def _dateFeedCitite(self, date, eroare):
+		if getattr(self, '_dupaPornireOprit', False):
+			return
+		if eroare is not None:
+			_jurnal('datele feedului: %s' % eroare)
+			self.programeaza(REINCERCARE)
+			return
+		self._dateFeed = date
+		self._listaPregatita()
+
+	def _listaPregatita(self):
 		if self.io.rezultat == OFERTA:
 			self.oferta_feed = None
 			if self.cu_feed and (self.io.oferta or {}).get("fel") == "imagine" and not self._versiune_stiuta():
@@ -2248,12 +2284,16 @@ class Verificare(object):
 
 	def _baza_acum(self):
 		try:
+			if getattr(self, '_dateFeed', None) is not None:
+				return self._dateFeed['imagine'].get('baza') or ''
 			return _modul("HdsActualizari").imaginea(_rad()).get("baza") or ""
 		except Exception:
 			return ""
 
 	def _versiune_stiuta(self):
 		try:
+			if getattr(self, '_dateFeed', None) is not None:
+				return bool(self._dateFeed['imagine'].get('versiune'))
 			return bool(_modul("HdsActualizari").imaginea(_rad()).get("versiune"))
 		except Exception:
 			return False
@@ -2262,12 +2302,13 @@ class Verificare(object):
 		"""Feedul imaginii: o versiune noua (si cand vin numai pachete) are aceeasi fereastra; Da = actualizarea obisnuita."""
 		A = _modul("HdsActualizari")
 		rad = _rad()
-		canal, _surse, baza = A.canalul(rad)
-		img = A.imaginea(rad)
+		date = getattr(self, '_dateFeed', None)
+		if date is None:
+			return self._dupa_lista()
+		canal, baza, img = date['canal'], date['baza'], date['imagine']
 		if canal not in ("proba", "public") or not img.get("versiune"):
 			return self.programeaza(ZI)
-		credentiale = A.citeste_netrc(rad) if canal == "proba" else None
-		adresa = A.adresa_stare(canal, baza or img["baza"])
+		credentiale, adresa = date['credentiale'], date['adresa']
 
 		def gata(rez, eroare):
 			stare, cod = rez if rez and not eroare else ({}, A.EROARE)

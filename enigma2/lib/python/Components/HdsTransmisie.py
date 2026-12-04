@@ -88,7 +88,8 @@
 # canal, cu DECRIPTARE_MIN_S de la primele date; o sesiune criptata fara niciun octet nu se mai opreste ca "fara_date").
 # La "nu" sesiunea se opreste (cod "nedecriptat", textNedecriptat: TEXT_NEDECRIPTAT; cand camul a raspuns "found" si
 # imaginea a ramas totusi criptata, TEXT_GASIT_RELEU sau TEXT_GASIT, motivul adevarat). Playerele
-# externe primesc fluxul abia la "merge" (asteaptaDecriptarea); la "nu", refuzul cu textul.
+# externe primeau fluxul abia la "merge" (asteaptaDecriptarea); din 02.12.2026 il primesc pe loc, ca pe 8001 (PLAYERELE
+# EXTERNE CA PE 8001, mai jos), iar la "nu" sesiunea se opreste si legatura se inchide.
 # Imaginea nu e "clara" nici cand bitii de criptare sunt 0, dar inceputurile PES ale imaginii nu au 00 00 01 (pachete
 # nedecriptate sau decriptate cu alta cheie; Chrome scrie atunci "packet_start_code_prefix"): RescrierePsi, CRIPTAT.
 # ACEEASI VERIFICARE PE AMBELE CAI: "Vezi live" porneste de obicei un canal pe care televizorul l-a citit deja (canalCriptat
@@ -120,6 +121,20 @@
 # pauza; numai cea care asteapta randul unui canal criptat (CRIPTAT_ASTEAPTA) asteapta si pauza criptatelor.
 # Firul sesiunii care s-a incheiat nu mai primeste legaturi (ataseaza, sub lacatul sesiunii), iar sesiunea lui nu se
 # mai refoloseste (sesiunePentru): o legatura noua porneste o sesiune noua, nu ramane agatata.
+#
+# PLAYERELE EXTERNE CA PE 8001 (STM0212A, asistenta AS351, 02.12.2026: DVBViewer cu playlistul /tv-external dadea
+# "Tuning Error" si ~30 s la schimbarea canalului; pe 8001 acelasi lucru pornea in 0,06-0,48 s). Un player extern care
+# schimba canalul (aceeasi cheie) e un singur spectator, ca un client 8001:
+# - cererea noua pe alt transponder opreste INTAI, pe loc, sesiunea lui veche (si criptata, fara amanarea varstei), apoi
+#   verifica tunerul; pana acum tunerul se verifica inainte, cu sesiunea veche inca pornita, iar isPlayable cu canalul ei
+#   ignorat nu-l da liber cand canalul are si alte folosiri: 503 "tunerul e folosit" pana o oprea ceasul (15 s);
+# - opririle si pornirile LUI nu-l mai fac sa astepte (pauza criptatelor, PAUZA_COMUTARE_S): ca pe 8001, unde nu exista
+#   nicio pauza; cele ale altor clienti (browserul, alt player) raman pentru el ca pana acum;
+# - fluxul pleaca indata ce porneste inregistrarea (tv_web.fluxExtern), ca pe 8001: primele pachete pot fi criptate
+#   (sub o secunda, cat leaga cheia modulul de acces); daca nu se decripteaza, sesiunea se opreste si legatura se inchide;
+# - sesiunea unui player plecat (fara legatura si fara una pe drum) nu mai tine tunerul cand altcineva are nevoie de el:
+#   o pornire pe alt transponder fara tuner liber (alt player, browserul, o cerere 8001: lasaTunerulPlecatilor) o opreste
+#   pe loc; altfel ramane, ca o reconectare scurta pe acelasi canal (proba si redarea unui server media) sa o gaseasca.
 #
 # FIRELE: tot ce atinge enigma2 ruleaza pe firul principal; firele sesiunilor cer munca printr-o coada si o teava de
 # trezire (eSocketNotifier). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau obiectele lor.
@@ -1062,6 +1077,11 @@ class Manager(object):
 		self._cu_motor = cu_motor or cuMotor
 		self._cu_motor_citit = (None, True)
 		self._ultima_pornire = None      # ceasul monoton al ultimei inregistrari noi
+		# PLAYERELE EXTERNE CA PE 8001 (sus): cine a facut ultima pornire si ultima oprire criptata (si poarta de dinainte
+		# de ea), ca opririle si pornirile unui player extern sa nu-l faca pe el sa astepte
+		self._pornire_de = None
+		self._oprire_de = None
+		self._oprire_inainte = None
 		self.pauza_comutare_s = PAUZA_COMUTARE_S
 		self._lacat = threading.Lock()
 		self._coada = collections.deque()
@@ -1241,16 +1261,21 @@ class Manager(object):
 		baza = ses.prim_octet_mon if ses.prim_octet_mon is not None else ses.inceput_mon
 		return baza + self.varsta_criptat_s
 
-	def secundeCriptat(self):
+	def secundeCriptat(self, extern=None):
 		"""Cate secunde mai asteapta o pornire criptata (0 = poate porni acum): cat se amana o oprire, apoi pauza dupa
-		ultima oprire adevarata a unei transmisii."""
+		ultima oprire adevarata a unei transmisii. `extern` = cheia unui player extern (PLAYERELE EXTERNE CA PE 8001,
+		sus): opririle sesiunilor lui nu-l fac pe el sa astepte."""
 		acum = self._monoton()
 		pauza = self._pauzaCriptat()
-		capete = [self._capatVarsta(s) + pauza for s in self._amanate]
-		if self._ultima_oprire is not None:
-			capete.append(self._ultima_oprire + pauza)
+		amanate = [s for s in self._amanate if extern is None or s.cine != extern]
+		capete = [self._capatVarsta(s) + pauza for s in amanate]
+		ultima = self._ultima_oprire
+		if extern is not None and self._oprire_de == extern:
+			ultima = self._oprire_inainte
+		if ultima is not None:
+			capete.append(ultima + pauza)
 		rest = (max(capete) - acum) if capete else 0
-		if self._amanate:
+		if amanate:
 			rest = max(rest, 1)          # cat se amana o oprire nu porneste nimic criptat
 		return int(math.ceil(rest)) if rest > 0 else 0
 
@@ -1545,6 +1570,18 @@ class Manager(object):
 		a_mea = self.sesiunePentru(cine) if cine else None
 		if a_mea is not None and a_mea.folositaDeAlta(fereastra, self._monoton()) and not preia:
 			return None, ALTA_FEREASTRA
+		tinta = refCurata(ref)
+		if extern and cine and a_mea is not None and tinta is not None and transponder(a_mea.ref) != transponder(tinta):
+			# PLAYERELE EXTERNE CA PE 8001 (sus): playerul a trecut pe alt transponder; sesiunea lui veche se opreste
+			# inainte de verificarea tunerului, pe loc (si criptata, fara amanare), ca la un client 8001 care pleaca
+			_jurnal("sesiune %s %s: playerul extern a trecut pe %s, oprita inainte de pornire" % (a_mea.id, a_mea.ref,
+				tinta))
+			self._opresteAcum(a_mea, _("Ai ales alt canal."), fortat=True)
+			self.oprite.pop(cine, None)
+			a_mea = None
+		if tinta is not None:
+			# sesiunile playerelor externe plecate nu mai tin tunerul de care are nevoie cererea aceasta
+			self.lasaTunerulPlecatilor(tinta, cine)
 		ok, motiv = self.poateIncepe(ref, cine)
 		if not ok:
 			return None, motiv
@@ -1581,10 +1618,11 @@ class Manager(object):
 			# oprirea ei, amanata daca e prea noua, apoi pauza); una necriptata de pe acelasi transponder se opreste dupa
 			# pornire, ca pana acum (canalul de inregistrare al demuxului ramane deschis)
 			if a_mea is not None and (a_mea.canal_criptat or transponder(a_mea.ref) != transponder(curata)):
-				self._opresteAcum(a_mea, motiv_vechi, reluabila=True)
+				# playerul extern: pe loc, fara amanarea varstei (PLAYERELE EXTERNE CA PE 8001, sus)
+				self._opresteAcum(a_mea, motiv_vechi, reluabila=not extern, fortat=bool(extern))
 				self.oprite.pop(cine, None)
 				a_mea = None
-			secunde = self.secundeCriptat()
+			secunde = self.secundeCriptat(cine if extern and cine else None)
 			if secunde > 0:
 				_jurnal("pornire criptata in asteptare %s (%s): %d s" % (curata, browser or adresa or "-", secunde))
 				if cine and extern:
@@ -1594,11 +1632,14 @@ class Manager(object):
 		# demux-ului ramane deschis); pe alt transponder intai cea veche (tunerul ei)
 		# comutarile foarte rapide asteapta (inainte sa se opreasca ceva, ca un refuz sa nu lase browserul fara sesiune)
 		acum = self._monoton()
-		if self._ultima_pornire is not None and acum - self._ultima_pornire < self.pauza_comutare_s:
+		# un player extern nu asteapta dupa propria lui pornire de dinainte (PLAYERELE EXTERNE CA PE 8001, sus)
+		a_lui = bool(extern and cine and self._pornire_de == cine)
+		if self._ultima_pornire is not None and acum - self._ultima_pornire < self.pauza_comutare_s and not a_lui:
 			if cine and extern:
 				self._fel_asteptare[cine] = PREA_REPEDE
 			return None, PREA_REPEDE
 		self._ultima_pornire = acum
+		self._pornire_de = cine
 		inainte = a_mea is not None and transponder(a_mea.ref) == transponder(curata)
 		if a_mea is not None and not inainte:
 			# tunerul ei trebuie sa fie liber pe loc (o sesiune criptata de acolo e pe alt demux decat televizorul)
@@ -1675,6 +1716,39 @@ class Manager(object):
 			alte.remove(s)
 			_jurnal("sesiune %s %s: playerul extern a plecat, locul trece la alta transmisie" % (s.id, s.ref))
 			self._opresteAcum(s, _("Nimeni nu se mai uita."), cod="fara_spectator")
+
+	def _plecat(self, s):
+		"""Sesiunea unui player extern al carui client a inchis legatura si n-are alta pe drum."""
+		return bool(s.extern and not s.cu_client and s.client_nou is None)
+
+	def lasaTunerulPlecatilor(self, ref, cine=None, liber=None):
+		"""PLAYERELE EXTERNE CA PE 8001 (sus): inaintea unei porniri pe `ref` (alt player, browserul, o cerere 8001), cand
+		`ref` n-are tuner liber, sesiunile playerelor externe plecate (altele decat ale lui `cine`) de pe alt transponder se
+		opresc pe loc, cea mai veche plecare intai, pana are; si cele cu oprirea amanata. `liber()` (implicit isPlayable
+		pentru `ref`): True cand are tuner. Fara nevoie nu se opreste nimic (reconectarea scurta ramane). -> cate."""
+		tp = transponder(ref)
+		if tp is None:
+			return 0
+		amanate = [s for s in self._amanate if s.extern and s.cine != cine and transponder(s.ref) not in (None, tp)]
+		plecate = sorted((s for s in self.vii() if s.cine != cine and self._plecat(s)
+			and transponder(s.ref) not in (None, tp)), key=lambda s: s.fara_spectator_din)
+		if not amanate and not plecate:
+			return 0
+		liber = liber or (lambda: self._tuner(ref, None))
+		if liber():
+			return 0
+		n = 0
+		for s in amanate + plecate:
+			_jurnal("sesiune %s %s: playerul extern a plecat, tunerul trece la %s" % (s.id, s.ref, ref))
+			if s.oprita.is_set():
+				self._opresteInregistrarea(s)
+			else:
+				self._opresteAcum(s, _("Nimeni nu se mai uita."), fortat=True, cod="fara_spectator")
+			n += 1
+			if liber():
+				break
+		self._dupaSchimbare()
+		return n
 
 	def alegePista(self, cine, pid):
 		"""Pista audio a fluxului acestui browser (PID din `piste`). Se aplica la urmatoarea legare a browserului (pagina
@@ -1767,6 +1841,9 @@ class Manager(object):
 		# numai oprirea unei sesiuni criptate (sau aflate criptata dupa pornire: decriptare stiuta) porneste pauza
 		# pornirilor criptate; o oprire necriptata nu leaga chei
 		if avea and (ses.canal_criptat or ses.decriptare is not None):
+			if self._oprire_de != ses.cine:
+				self._oprire_inainte = self._ultima_oprire
+			self._oprire_de = ses.cine
 			self._ultima_oprire = self._monoton()
 			_jurnal("inregistrare criptata oprita %s %s" % (ses.id, ses.ref))
 
@@ -2980,7 +3057,41 @@ def _tabelCrc():
 	return tabel
 
 
-_TABEL_CRC = _tabelCrc()
+# Tabel calculat din polinomul de mai sus; importul nu mai parcurge 2048 de pasi Python.
+_TABEL_CRC = (
+	0x00000000, 0x04C11DB7, 0x09823B6E, 0x0D4326D9, 0x130476DC, 0x17C56B6B, 0x1A864DB2, 0x1E475005,
+	0x2608EDB8, 0x22C9F00F, 0x2F8AD6D6, 0x2B4BCB61, 0x350C9B64, 0x31CD86D3, 0x3C8EA00A, 0x384FBDBD,
+	0x4C11DB70, 0x48D0C6C7, 0x4593E01E, 0x4152FDA9, 0x5F15ADAC, 0x5BD4B01B, 0x569796C2, 0x52568B75,
+	0x6A1936C8, 0x6ED82B7F, 0x639B0DA6, 0x675A1011, 0x791D4014, 0x7DDC5DA3, 0x709F7B7A, 0x745E66CD,
+	0x9823B6E0, 0x9CE2AB57, 0x91A18D8E, 0x95609039, 0x8B27C03C, 0x8FE6DD8B, 0x82A5FB52, 0x8664E6E5,
+	0xBE2B5B58, 0xBAEA46EF, 0xB7A96036, 0xB3687D81, 0xAD2F2D84, 0xA9EE3033, 0xA4AD16EA, 0xA06C0B5D,
+	0xD4326D90, 0xD0F37027, 0xDDB056FE, 0xD9714B49, 0xC7361B4C, 0xC3F706FB, 0xCEB42022, 0xCA753D95,
+	0xF23A8028, 0xF6FB9D9F, 0xFBB8BB46, 0xFF79A6F1, 0xE13EF6F4, 0xE5FFEB43, 0xE8BCCD9A, 0xEC7DD02D,
+	0x34867077, 0x30476DC0, 0x3D044B19, 0x39C556AE, 0x278206AB, 0x23431B1C, 0x2E003DC5, 0x2AC12072,
+	0x128E9DCF, 0x164F8078, 0x1B0CA6A1, 0x1FCDBB16, 0x018AEB13, 0x054BF6A4, 0x0808D07D, 0x0CC9CDCA,
+	0x7897AB07, 0x7C56B6B0, 0x71159069, 0x75D48DDE, 0x6B93DDDB, 0x6F52C06C, 0x6211E6B5, 0x66D0FB02,
+	0x5E9F46BF, 0x5A5E5B08, 0x571D7DD1, 0x53DC6066, 0x4D9B3063, 0x495A2DD4, 0x44190B0D, 0x40D816BA,
+	0xACA5C697, 0xA864DB20, 0xA527FDF9, 0xA1E6E04E, 0xBFA1B04B, 0xBB60ADFC, 0xB6238B25, 0xB2E29692,
+	0x8AAD2B2F, 0x8E6C3698, 0x832F1041, 0x87EE0DF6, 0x99A95DF3, 0x9D684044, 0x902B669D, 0x94EA7B2A,
+	0xE0B41DE7, 0xE4750050, 0xE9362689, 0xEDF73B3E, 0xF3B06B3B, 0xF771768C, 0xFA325055, 0xFEF34DE2,
+	0xC6BCF05F, 0xC27DEDE8, 0xCF3ECB31, 0xCBFFD686, 0xD5B88683, 0xD1799B34, 0xDC3ABDED, 0xD8FBA05A,
+	0x690CE0EE, 0x6DCDFD59, 0x608EDB80, 0x644FC637, 0x7A089632, 0x7EC98B85, 0x738AAD5C, 0x774BB0EB,
+	0x4F040D56, 0x4BC510E1, 0x46863638, 0x42472B8F, 0x5C007B8A, 0x58C1663D, 0x558240E4, 0x51435D53,
+	0x251D3B9E, 0x21DC2629, 0x2C9F00F0, 0x285E1D47, 0x36194D42, 0x32D850F5, 0x3F9B762C, 0x3B5A6B9B,
+	0x0315D626, 0x07D4CB91, 0x0A97ED48, 0x0E56F0FF, 0x1011A0FA, 0x14D0BD4D, 0x19939B94, 0x1D528623,
+	0xF12F560E, 0xF5EE4BB9, 0xF8AD6D60, 0xFC6C70D7, 0xE22B20D2, 0xE6EA3D65, 0xEBA91BBC, 0xEF68060B,
+	0xD727BBB6, 0xD3E6A601, 0xDEA580D8, 0xDA649D6F, 0xC423CD6A, 0xC0E2D0DD, 0xCDA1F604, 0xC960EBB3,
+	0xBD3E8D7E, 0xB9FF90C9, 0xB4BCB610, 0xB07DABA7, 0xAE3AFBA2, 0xAAFBE615, 0xA7B8C0CC, 0xA379DD7B,
+	0x9B3660C6, 0x9FF77D71, 0x92B45BA8, 0x9675461F, 0x8832161A, 0x8CF30BAD, 0x81B02D74, 0x857130C3,
+	0x5D8A9099, 0x594B8D2E, 0x5408ABF7, 0x50C9B640, 0x4E8EE645, 0x4A4FFBF2, 0x470CDD2B, 0x43CDC09C,
+	0x7B827D21, 0x7F436096, 0x7200464F, 0x76C15BF8, 0x68860BFD, 0x6C47164A, 0x61043093, 0x65C52D24,
+	0x119B4BE9, 0x155A565E, 0x18197087, 0x1CD86D30, 0x029F3D35, 0x065E2082, 0x0B1D065B, 0x0FDC1BEC,
+	0x3793A651, 0x3352BBE6, 0x3E119D3F, 0x3AD08088, 0x2497D08D, 0x2056CD3A, 0x2D15EBE3, 0x29D4F654,
+	0xC5A92679, 0xC1683BCE, 0xCC2B1D17, 0xC8EA00A0, 0xD6AD50A5, 0xD26C4D12, 0xDF2F6BCB, 0xDBEE767C,
+	0xE3A1CBC1, 0xE760D676, 0xEA23F0AF, 0xEEE2ED18, 0xF0A5BD1D, 0xF464A0AA, 0xF9278673, 0xFDE69BC4,
+	0x89B8FD09, 0x8D79E0BE, 0x803AC667, 0x84FBDBD0, 0x9ABC8BD5, 0x9E7D9662, 0x933EB0BB, 0x97FFAD0C,
+	0xAFB010B1, 0xAB710D06, 0xA6322BDF, 0xA2F33668, 0xBCB4666D, 0xB8757BDA, 0xB5365D03, 0xB1F740B4,
+)
 
 
 def crc32Mpeg(date):
@@ -3593,3 +3704,16 @@ def manager():
 	if not _MANAGER:
 		_MANAGER.append(Manager())
 	return _MANAGER[0]
+
+
+def lasaTunerulPlecatilor(ref, liber=None):
+	"""Pentru Hds/DabT2/server8001.py (firul principal), inaintea unei inregistrari 8001: sesiunile playerelor externe
+	plecate nu mai tin tunerul de care are nevoie `ref` (Manager.lasaTunerulPlecatilor). Fara manager (transmisia
+	nefolosita de la pornire) nu face nimic. -> cate s-au oprit. Nu arunca."""
+	if not _MANAGER:
+		return 0
+	try:
+		return _MANAGER[0].lasaTunerulPlecatilor(refCurata(ref) or ref, None, liber)
+	except Exception as e:
+		_jurnal("tunerul playerelor plecate: %r" % (e,))
+		return 0

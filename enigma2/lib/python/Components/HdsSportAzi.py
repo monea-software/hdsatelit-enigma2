@@ -13,6 +13,7 @@
 Ecranul: Screens/HdsSportAzi.py; pagina web: /sports-today (sport_azi_web.py)."""
 import re
 import time
+from functools import lru_cache
 
 MAX_CANALE = 1500
 LOT = 80
@@ -41,6 +42,7 @@ _DIRECT = re.compile(r"(?i)(\blive\b|\bin\s+direct\b|\bîn\s+direct\b|\bdirect\b
 _FARA = re.compile(r"(?i)\b(stiri|știri|news|nachrichten|telejurnal|jurnal|reclam|teleshopping|meteo|wetter)\b")
 
 
+@lru_cache(maxsize=512)
 def esteCanalSport(nume):
 	return bool(_CANAL_SPORT.search(nume or ""))
 
@@ -97,14 +99,29 @@ def alege(evenimente, acum, sfarsit=None):
 
 def canaleTv():
 	"""[(ref, nume)] din toate listele TV ale omului, fara dubluri si separatori."""
+	pasi = _canaleTvPasi()
+	while True:
+		try:
+			next(pasi)
+		except StopIteration as gata:
+			return gata.value
+
+
+def _canaleTvPasi():
+	"""Aceeasi fotografie nativa, cu puncte de cedare intre buchete si loturi de referinte."""
 	from enigma import eServiceCenter, eServiceReference
 	sc = eServiceCenter.getInstance()
 	rez, vazute = [], set()
 	radacina = sc.list(eServiceReference('1:7:1:0:0:0:0:0:0:0:FROM BOUQUET "bouquets.tv" ORDER BY bouquet'))
 	buchete = radacina.getContent("SN", True) if radacina else []
+	yield
 	for bref, bnume in buchete or []:
 		lista = sc.list(eServiceReference(bref))
-		for ref, nume in (lista.getContent("SN", True) if lista else []) or []:
+		randuri = (lista.getContent("SN", True) if lista else []) or []
+		yield
+		for n, (ref, nume) in enumerate(randuri):
+			if n and n % 64 == 0:
+				yield
 			parti = ref.split(":")
 			# steagurile: 1 = dosar (buchet), 64 = separator (si cei ascunsi sau numerotati: 320, 576, 832)
 			steag = int(parti[1]) if len(parti) >= 10 and parti[1].isdigit() else 1
@@ -138,6 +155,78 @@ def sportAzi(acum=None):
 	acum = int(acum or time.time())
 	sfarsit = sfarsitZi(acum)
 	return alege(evenimente(canaleTv(), acum, sfarsit), acum, sfarsit)
+
+
+def cereSport(la_gata, acum=None):
+	"""Fotografia nativa in loturi pe UI, filtrarea si sortarea pe lucrator; anulabil TV/web."""
+	acum = int(acum or time.time())
+	sfarsit = sfarsitZi(acum)
+	return _FotografieSport(acum, sfarsit, la_gata)
+
+
+def _pasiSport(acum, sfarsit):
+	canale = yield from _canaleTvPasi()
+	date = []
+	for i in range(0, max(1, len(canale)), LOT):
+		date.extend(evenimente(canale[i:i + LOT], acum, sfarsit))
+		yield
+	return date
+
+
+class _FotografieSport:
+	def __init__(self, acum, sfarsit, la_gata):
+		from enigma import eTimer
+		self._acum, self._sfarsit = acum, sfarsit
+		self._la_gata = la_gata
+		self._pasi = _pasiSport(acum, sfarsit)
+		self._lucrator = None
+		self._oprit = False
+		self._ceas = eTimer()
+		self._ceas.callback.append(self._pas)
+		self._ceas.start(1, True)
+
+	def _pas(self):
+		if self._oprit or self._pasi is None:
+			return
+		inceput = time.monotonic()
+		try:
+			for _ in range(128):
+				next(self._pasi)
+				if time.monotonic() - inceput >= 0.008:
+					break
+		except StopIteration as gata:
+			self._pasi = None
+			self._ceas.stop()
+			try:
+				from Components.HdsPazaModel import LucrareFundal
+				date = gata.value
+				self._lucrator = LucrareFundal(lambda: alege(date, self._acum, self._sfarsit), self._gata)
+			except Exception as e:
+				self._gata(None, type(e).__name__)
+			return
+		except Exception as e:
+			self._gata(None, type(e).__name__)
+			return
+		self._ceas.start(1, True)
+
+	def _gata(self, randuri, eroare):
+		callback, self._la_gata = self._la_gata, None
+		self._lucrator = None
+		self._ceas.stop()
+		self._pasi = None
+		if not self._oprit and callback is not None:
+			callback(randuri, eroare)
+
+	def opreste(self):
+		self._oprit = True
+		self._la_gata = None
+		self._ceas.stop()
+		if self._pasi is not None:
+			self._pasi.close()
+			self._pasi = None
+		if self._lucrator is not None:
+			self._lucrator.opreste()
+			self._lucrator = None
 
 
 def ora(t):

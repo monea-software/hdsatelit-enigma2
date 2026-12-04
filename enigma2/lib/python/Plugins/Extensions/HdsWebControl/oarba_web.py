@@ -40,7 +40,7 @@ def _t(text):
 		return text
 
 
-CHEI_CERERE = ("banda", "polarizari", "trepte", "rata_min")
+CHEI_CERERE = ("banda", "polarizari", "trepte", "rata_min", "golire", "curata")
 # 0.7.7 (WLD, Wlad forum 948 #2359): satelitul ales, ca randul "Satelit" de pe televizor; alegerile vin din antena()
 # (satelitii la care se ajunge fara sa se miste antena), nu din HdsCautareOarba.ALEGERI, si nu intra in ULTIMELE
 CHEIE_POZITIE = "pozitie"
@@ -109,8 +109,10 @@ def stare(sesiune=None, O=None, argumente=None):
 	if doua:
 		campuri.append({"cheie": "banda", "eticheta": _t("Banda"), "optiuni": O.alegeri_traduse("banda")})
 	campuri.append({"cheie": "polarizari", "eticheta": _t("Polarizările"), "optiuni": O.alegeri_traduse("polarizari")})
+	campuri.append({"cheie": "curata", "eticheta": _t("Căutare oarbă curată, fără catalog"), "optiuni": O.alegeri_traduse("curata")})
 	campuri.append({"cheie": "trepte", "eticheta": _t("Treptele căutării"), "optiuni": O.alegeri_traduse("trepte")})
 	campuri.append({"cheie": "rata_min", "eticheta": _t("Rata minimă"), "optiuni": O.alegeri_traduse("rata_min")})
+	campuri.append({"cheie": "golire", "eticheta": _t("Golire înainte de căutare"), "optiuni": O.alegeri_traduse("golire")})
 	c = O.cautare()
 	return {"result": True, "satelit": O.text_satelit(a), "motiv": a.get("motiv") or "", "motor": bool(a.get("motor")),
 		"campuri": campuri, "valori": valori, "previzualizare": O.text_previzualizare(a, valori),

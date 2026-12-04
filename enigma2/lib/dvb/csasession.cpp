@@ -115,13 +115,31 @@ void eDVBCSASession::releaseHolds()
 		m_engine->releaseHolds();
 }
 
+void eDVBCSASession::setInitialVideoPid(int pid)
+{
+	if (m_engine)
+		m_engine->setInitialVideoPid(pid);
+}
+
 void eDVBCSASession::armHolds()
 {
 	if (m_engine)
 		m_engine->armHolds();
 }
 
-eDVBCSASession::eDVBCSASession(const eServiceReferenceDVB& ref)
+void eDVBCSASession::holdForDecoder()
+{
+	if (m_engine)
+		m_engine->holdForDecoder();
+}
+
+void eDVBCSASession::decoderReady()
+{
+	if (m_engine)
+		m_engine->decoderReady();
+}
+
+eDVBCSASession::eDVBCSASession(const eServiceReferenceDVB& ref, int64_t replay_after_ms)
 	: m_service_ref(ref)
 	, m_active(false)
 	, m_ecm_pid(0)
@@ -135,6 +153,7 @@ eDVBCSASession::eDVBCSASession(const eServiceReferenceDVB& ref)
 	, m_cw_service_id(0)
 	, m_cw_alt_service_id(0)
 	, m_cw_handler_registered(false)
+	, m_replay_after_ms(replay_after_ms)
 	, m_first_cw_signaled(false)
 	, m_pending_cw{}
 {
@@ -366,7 +385,7 @@ void eDVBCSASession::setActive(bool active)
 	if (m_active)
 	{
 		eDebug("[eDVBCSASession] ACTIVATED - CSA-ALT detected, SW-Descrambling active");
-		// Pre-register engine at CWHandler using cached serviceId.
+		// Pre-register the fast receiver before starting the recorder.
 		// This closes the CW gap during PiP swap: when the old session is
 		// destroyed (unregistering its engine), the new session's engine is
 		// already registered and receives CWs without interruption.
@@ -374,12 +393,24 @@ void eDVBCSASession::setActive(bool active)
 		{
 			uint64_t svc_key = makeServiceKey(m_service_ref);
 			auto cache_it = s_csa_cache.find(svc_key);
-			if (cache_it != s_csa_cache.end() && cache_it->second.serviceId_valid)
+			uint32_t service_id = 0;
+			auto handler = eDVBCAHandler::getInstance();
+			// A live CA PMT already has an id on its first visit. Register before
+			// starting the recorder, so its first buffer can wait for the fast CW
+			// receiver without depending on a later GUI callback.
+			if (m_replay_after_ms > 0 && handler)
+				service_id = handler->serviceId(m_service_ref);
+			else if (cache_it != s_csa_cache.end() && cache_it->second.serviceId_valid)
+				service_id = cache_it->second.serviceId;
+			if (service_id)
 			{
-				m_cw_service_id = cache_it->second.serviceId;
-				eDVBCWHandler::getInstance()->registerEngine(m_cw_service_id, m_engine, m_ecm_mode);
+				m_cw_service_id = service_id;
+				eDVBCWHandler::getInstance()->registerEngine(m_cw_service_id, m_engine, m_ecm_mode, m_replay_after_ms);
 				m_cw_handler_registered = true;
-				eDebug("[eDVBCSASession] Pre-registered engine at CWHandler (cached serviceId=%u)", m_cw_service_id);
+				auto &cached = s_csa_cache[svc_key];
+				cached.serviceId = service_id;
+				cached.serviceId_valid = true;
+				eDebug("[eDVBCSASession] Pre-registered engine at CWHandler (serviceId=%u)", m_cw_service_id);
 			}
 		}
 
@@ -479,7 +510,7 @@ void eDVBCSASession::onCwReceived(eServiceReferenceDVB ref, int parity, const ch
 	if (!m_cw_handler_registered)
 	{
 		m_cw_service_id = serviceId;
-		eDVBCWHandler::getInstance()->registerEngine(serviceId, m_engine, ecm_mode);
+		eDVBCWHandler::getInstance()->registerEngine(serviceId, m_engine, ecm_mode, m_replay_after_ms);
 		m_cw_handler_registered = true;
 		// The first CW packet was already intercepted by eDVBCWHandler BEFORE this
 		// registration, so the engine missed it. Apply it now to avoid waiting
@@ -503,7 +534,7 @@ void eDVBCSASession::onCwReceived(eServiceReferenceDVB ref, int parity, const ch
 		// receives CWs from both connections - OScam alternates CW delivery between them.
 		eDebug("[eDVBCSASession] Additional serviceId %u registered (primary=%u)", serviceId, m_cw_service_id);
 		m_cw_alt_service_id = serviceId;
-		eDVBCWHandler::getInstance()->registerEngine(serviceId, m_engine, ecm_mode);
+		eDVBCWHandler::getInstance()->registerEngine(serviceId, m_engine, ecm_mode, m_replay_after_ms);
 		// Apply this CW directly - CWHandler already intercepted and missed it
 		// registerEngine replays only the current connection's fresh words.
 		eDebug("[eDVBCSASession] CW set: caid=0x%04X, parity=%d, hasEven=%d, hasOdd=%d",
@@ -539,10 +570,11 @@ void eDVBCSASession::descramble(unsigned char* packets, int len)
 	if (!m_active)
 		return;
 
-	// No engine or no CW = Passthrough (may cause artifacts at channel start)
-	if (!m_engine || !m_engine->hasAnyKey())
+	if (!m_engine)
 		return;
 
-	// CW available - descramble via engine (in-place)
+	// The active software route must also filter packets before its first word.
+	// The engine preserves clear PSI/PCR and nulls scrambled payload without a key;
+	// feeding that payload to the decoder can delay recovery until a later period.
 	m_engine->descramble(packets, len);
 }

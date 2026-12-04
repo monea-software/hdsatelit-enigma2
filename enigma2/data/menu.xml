@@ -86,6 +86,23 @@
 				<screen module="ScanerTerestru" screen="ScanerTerestru">"automat"</screen>
 			</item>
 		</menu>
+		<!-- ATSC (America de Nord, Coreea de Sud) pe tunerele USB, din 0.8.0 (ATS0312A): ScanerAtsc(session, fel). Numai cu
+		     un tuner ATSC in receptor: requires="HdsTunerAtsc", pus de Components/NimManager.py dupa /proc/bus/nim_sockets. -->
+		<menu key="hds_scanare_atsc" weight="32" level="0" text="ATSC" entryID="hds_scanare_atsc" description="Cauți canalele americane ATSC primite cu antena sau prin cablu, pe tunerul USB ATSC." pictograma="terestru" web="/scan/atsc" requires="HdsTunerAtsc">
+			<id val="hds_scanare_atsc" />
+			<item level="0" text="Toată banda" entryID="hds_atsc_banda" description="Cauți toate canalele ATSC primite cu antena, pe toată banda." pictograma="banda" web="/scan/atsc/banda" weight="10">
+				<screen module="ScanerAtsc" screen="ScanerAtsc">"banda"</screen>
+			</item>
+			<item level="0" text="Un canal de emisie" entryID="hds_atsc_canal" description="Cauți posturile de pe un singur canal de emisie ATSC." pictograma="multiplex" web="/scan/atsc/canal" weight="20">
+				<screen module="ScanerAtsc" screen="ScanerAtsc">"canal"</screen>
+			</item>
+			<item level="0" text="După listă" entryID="hds_atsc_lista" description="Cauți după o listă de frecvențe: antena sau cablul american (QAM)." pictograma="regiune" web="/scan/atsc/lista" weight="30">
+				<screen module="ScanerAtsc" screen="ScanerAtsc">"lista"</screen>
+			</item>
+			<item level="0" text="Manual" entryID="hds_atsc_manual" description="Introduci frecvența și modulația pentru a căuta canale ATSC." pictograma="manual" web="/scan/atsc/manual" weight="40">
+				<screen module="ScanerAtsc" screen="ScanerAtsc">"manual"</screen>
+			</item>
+		</menu>
 		<!-- Radio DAB+ terestru printr-un stick USB RTL-SDR (Screens/HdsDabUsb.py; lucrul e in pluginul DabTerestru din feed). Fara stick,
 		     ecranul spune ce lipseste. In web: /dab-terrestrial.
 		     10.11.2026 (0.7.3): requires="HdsDabUsb" (SystemInfo: pluginul DabTerestru instalat). Pachetul pluginului si al
@@ -309,6 +326,12 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 		<!-- Categoria 2: Afișaj & Video -->
 		<menu key="video_audio" weight="20" level="0" text="Video &amp; Display Settings" entryID="video_audio_selection" description="Găsești reglajele pentru imaginea trimisă de receptor la televizor." pictograma="imagine">
 			<id val="video_audio" />
+			<item level="0" text="Front Panel Display" requires="HdsAfisajColor" entryID="video_lcd_color_setup" description="Alegi ce apare pe ecranul color de pe panoul frontal al receptorului." pictograma="afisaj" web="/display" weight="19">
+				<screen module="HdsAfisaj" screen="HdsAfisaj" />
+			</item>
+			<item level="0" text="Front Panel Display" requires="HdsAfisajSimplu" entryID="video_lcd_setup" description="Alegi ce apare pe micul ecran de pe panoul frontal al receptorului." pictograma="afisaj-luminozitate" web="/settings?id=lcd" weight="19">
+				<setup id="lcd" />
+			</item>
 			<item level="0" text="Quad PiP" entryID="hds_quadpip" description="Patru canale simultan, cu sunetul primei ferestre." pictograma="imagine" web="/quadpip" weight="21" requires="HdsQuadPip">
 				<screen module="HdsQuadPip" screen="HdsQuadPip" />
 			</item>
@@ -448,14 +471,14 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 		<menu key="gui_menu" weight="50" level="0" text="Interface &amp; Appearance" entryID="gui_selection" description="Schimbi felul în care arată meniurile și textele de pe ecran." pictograma="interfata">
 			<id val="gui_menu" />
 			<!-- alegerea skinului intreg (Screens/SkinSelector.py, Components/HdsSkinuri.py), cu nume deosebit de
-			     "Tema interfetei" de mai jos (varianta Clasic sau Pro a skinului HD Satelit); in web: /skin -->
+			     "Tema interfetei" de mai jos (varianta Clasic, Pro sau Simplu a skinului HD Satelit); in web: /skin -->
 			<item level="0" text="Aspectul ecranelor" entryID="skin_setup" description="Alegi o temă completă pentru meniurile și ferestrele receptorului." pictograma="aspect-ecrane" web="/skin" weight="10">
 				<screen module="SkinSelector" screen="SkinSelector" />
 			</item>
-			<!-- tema interfetei de pe televizor, Clasic sau Pro (Screens/HdsTemaInterfata.py,
+			<!-- tema interfetei de pe televizor, Clasic, Pro sau Simplu (Screens/HdsTemaInterfata.py,
 			     logica in Components/HdsTemaTv.py; ecranele Pro in HDSatelit/skin_pro.xml din pachetul skinului). Se aplica la
 			     repornirea interfetei. Separata de tema interfetei web (/settings). In web: /theme-tv. -->
-			<item level="0" text="Tema interfeței" entryID="hds_tema_interfata" description="Alegi varianta Clasic sau Pro pentru meniurile de pe receptor." pictograma="tema" weight="11" web="/theme-tv">
+			<item level="0" text="Tema interfeței" entryID="hds_tema_interfata" description="Alegi varianta Clasic, Pro sau Simplu pentru meniurile de pe receptor." pictograma="tema" weight="11" web="/theme-tv">
 				<screen module="HdsTemaInterfata" screen="HdsTemaInterfata" />
 			</item>
 			<!-- 0.7.6 (TPR): fundalul tematic peste tema Pro (Screens/HdsFundalPro.py, logica in Components/HdsFundalPro.py;
@@ -485,6 +508,9 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 			<item level="0" text="System Language" entryID="language_setup" description="Alegi limba în care apar meniurile și mesajele receptorului." pictograma="limba" web="/language-interface" weight="20">
 				<screen module="LanguageSelection" />
 			</item>
+			<item level="0" text="Descărcarea limbilor" entryID="hds_limbi_feed" description="Descarci automat numai limba aleasă, ajutorul și modelul OCR disponibile." pictograma="limba" web="/language-interface" weight="21">
+				<screen module="HdsLimbiFeedSetup" screen="HdsLimbiFeedSetup" />
+			</item>
 			<item level="0" text="OSD Preferences" entryID="usage_setup" description="Reglezi felul în care sunt afișate informațiile și meniurile pe receptor." pictograma="setari-generale" web="/settings?id=usage" weight="30">
 				<setup id="usage" />
 			</item>
@@ -497,6 +523,10 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 				<setup id="lcd" />
 			</item>
 			<!-- LCD-ul color are aceleasi alegeri complete pe TV si pe web. -->
+			<item level="0" text="LCD4Linux" requires="HdsAfisajColor" entryID="hds_lcd4linux"
+				description="Cauți, instalezi sau deschizi extensia pentru afișajul din față." pictograma="afisaj" web="/extensions?cauta=LCD4linux" weight="40">
+				<screen module="HdsExtensii" screen="HdsExtensii">"instalate", "LCD4linux"</screen>
+			</item>
 			<item level="0" text="Front Panel Display" requires="HdsAfisajColor"
 				entryID="lcd_color_setup" description="Alegi ce apare pe ecranul color de pe panoul frontal al receptorului." pictograma="afisaj" web="/display" weight="40">
 				<screen module="HdsAfisaj" screen="HdsAfisaj" />
@@ -721,6 +751,9 @@ deschide(self.session, "afisaj")
 			<!-- afisajul din fata (4 cifre): lista de rotire aleasa din catalogul datelor, mesajele scurte si asteptarea
 			     (Components/HdsAfisaj.py, HdsAfisajDate.py; ecranul pe tot ecranul Screens/HdsAfisaj.py); in web: /display.
 			     Ascunsa pe un receptor fara afisaj (SystemInfo HdsAfisaj). -->
+			<item level="0" text="Afișaj pe telefon sau tabletă" entryID="hds_afisaj_tableta" pictograma="afisaj" weight="13" web="/display?panou=editor">
+				<screen module="HdsAfisajTableta" screen="HdsAfisajTableta" />
+			</item>
 			<item level="0" text="Afișajul din față" entryID="hds_afisaj" description="Alegi datele și mesajele care se succed pe cele patru cifre ale receptorului." pictograma="afisaj" weight="14" web="/display" requires="HdsAfisaj">
 				<screen module="HdsAfisaj" screen="HdsAfisaj" />
 			</item>
@@ -832,6 +865,9 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 	     si /photos (galeria in browser), din media_web.py. Tasta Mplay deschide tot playerul. -->
 	<menu key="hds_media" weight="45" level="0" text="Media" entryID="hds_media" description="Găsești redarea filmelor și muzicii, fotografiile și fișierele din rețea." pictograma="media">
 		<id val="hds_media" />
+		<item level="0" text="Servicii cu cont" entryID="hds_servicii_native" description="Conectezi contul și răsfoiești catalogul serviciului." pictograma="tv-internet" web="/native-services" weight="99" requires="HdsServiciiNative" stare="netestat">
+			<screen module="HdsServicii" screen="HdsServiciiAlege" />
+		</item>
 		<item level="0" text="Media player" entryID="media_player" description="Redai filme și muzică de pe stick, de pe disc sau din rețea." pictograma="player" web="/player" weight="10">
 			<screen module="MediaPlayer" screen="MediaPlayer" />
 		</item>
@@ -868,6 +904,14 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 		<item level="0" text="YouTube" entryID="hds_youtube" requires="HdsYouTube" description="YouTube fără cont, pe ecranul HD Satelit: recomandate, căutare, în direct." pictograma="tv-internet" weight="60" web="/youtube">
 			<screen module="HdsYouTube" screen="HdsYouTube" />
 		</item>
+		<!-- 0.8.1 (TDN0212F, Maumixio Digital-Forum 224632 post-8529055): Movies and series here only with OSD Preferences >
+		     "Movies and series in Media" (config.usage.hds_filme_in_media, off by default); the main menu row
+		     hds_filme_seriale_principal is hidden then. Last in Media, so the keys of the rows above stay. Same screen,
+		     same web page, one entry in the settings search (copie=).
+		     UNI0212B (Actualizarea 5): weight 100, after "Servicii cu cont" (hds_servicii_native, weight 99), so it stays last. -->
+		<item level="0" text="Filme și seriale" entryID="hds_filme_seriale_media" description="Alegi ce vrei să urmărești din catalogul contului tău de televiziune prin internet." copie="hds_filme_seriale" requires="!HdsFilmePrincipal" pictograma="lista-redare" weight="100" web="/movies-series">
+			<screen module="HdsFilmeSeriale" screen="HdsFilmeSeriale" />
+		</item>
 	</menu>
 
 	<!-- 6b. „Aplicații” (0.7.5, Eduard 31.10.2026 și 13.11.2026: „ca pe televizoarele smart”, YouTube ca aplicație,
@@ -888,7 +932,10 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 	<!-- Filme si seriale inainte de Alimentare: al noualea rand (cifra 9), iar Alimentare ultimul, al zecelea (cifra 0);
 	     cifrele urmeaza randurile in orice meniu (Components/HdsDale.cifraIntrare).
 	     Acelasi ecran ca in Setari > Surse de pe internet si cardul din Aplicatii; pereche web: /movies-series. -->
-	<item level="0" text="Filme și seriale" entryID="hds_filme_seriale_principal" description="Alegi ce vrei să urmărești din catalogul contului tău de televiziune prin internet." copie="hds_filme_seriale" pictograma="lista-redare" web="/movies-series" weight="48">
+	<!-- 0.8.1 (TDN0212F, Maumixio): hidden only with OSD Preferences > "Movies and series in Media"
+	     (config.usage.hds_filme_in_media, off by default); then the same screen is the last row of Media
+	     (hds_filme_seriale_media) -->
+	<item level="0" text="Filme și seriale" entryID="hds_filme_seriale_principal" description="Alegi ce vrei să urmărești din catalogul contului tău de televiziune prin internet." copie="hds_filme_seriale" requires="HdsFilmePrincipal" pictograma="lista-redare" web="/movies-series" weight="48">
 		<screen module="HdsFilmeSeriale" screen="HdsFilmeSeriale" />
 	</item>
 
@@ -909,6 +956,9 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 	     gaseste meniul dupa key="shutdown", nu dupa loc (Components/HdsTasteRapide.py). -->
 	<menu key="shutdown" text="Power &amp; Restart" entryID="standby_restart_list" description="Alegi standby, oprirea completă sau repornirea receptorului." pictograma="pornire" web="/power" weight="90">
 		<id val="shutdown" />
+		<item text="Standby și televizorul" entryID="hds_standby_tv_rapid" requires="HdsStandbyTvScurt" description="Setările HDMI și CEC pentru oprirea televizorului împreună cu receptorul." pictograma="standby-tv" web="/settings?id=hds_standby_tv" weight="5">
+			<setup id="hds_standby_tv" />
+		</item>
 		<item text="Sleep Timer" entryID="sleep" description="Alegi după cât timp receptorul trece singur în standby sau se oprește." pictograma="oprire-programata" web="/power?f=somn" weight="10">
 			<screen module="SleepTimerEdit" screen="SleepTimerEdit" />
 		</item>

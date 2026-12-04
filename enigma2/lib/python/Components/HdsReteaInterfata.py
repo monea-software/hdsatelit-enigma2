@@ -5,21 +5,43 @@
 import socket
 import sys
 import threading
+import time
 
 TERMEN_S = 3.0
-_MODULE = ('Plugins.Extensions.Mizou1984Store', 'Plugins.Extensions.EnigmaTranslate')
+_MODULE_LENTE = ('Plugins.Extensions.ZDFMediathek', 'Plugins.Extensions.XKlass',
+	'Plugins.Extensions.XStreamity', 'Plugins.Extensions.CiefpSettingsDownloader',
+	'Components.Renderer.LukaPosterX')
+_MODULE_LENTE += ('Plugins.Extensions.Live2Bouquet', 'Plugins.Extensions.EPGTranslatorNG',
+	'Plugins.Extensions.mmPicons', 'Plugins.Extensions.ChocholousekPicons',
+	'Plugins.Extensions.PomBiss', 'Plugins.Extensions.CiefpOscamEditor',
+	'Plugins.Extensions.AJPan', 'Plugins.Extensions.BouquetMakerXtream', 'Plugins.Extensions.NGsetting')
+_MODULE = ('Plugins.Extensions.Mizou1984Store', 'Plugins.Extensions.EnigmaTranslate') + _MODULE_LENTE
 _initializare = getattr(socket.socket.__init__, '_hdsOriginal', socket.socket.__init__)
+_termenOriginal = getattr(socket.socket.settimeout, '_hdsOriginal', socket.socket.settimeout)
+_dnsOriginal = getattr(socket.getaddrinfo, '_hdsOriginal', socket.getaddrinfo)
+_defaultOriginal = getattr(socket.setdefaulttimeout, '_hdsOriginal', socket.setdefaulttimeout)
+RESTITUIRE_S = 30.0
+TERMEN_RESTITUIT_S = 10.0      # revine aici cand dinainte nu era niciun termen implicit: conexiunile fara termen ale pluginului nu raman fara limita
+_defaultLacat = threading.Lock()
+_defaultStare = {}
 _principal = threading.main_thread().ident
+_dnsLacat = threading.Lock()
+_dnsCereri = {}
+_dnsCache = {}
+MAX_DNS = 8
+MAX_CACHE_DNS = 32
+VALABIL_DNS_S = 30.0
 
 
-def _extensie():
+def _extensie(module=None):
+	module = _MODULE if module is None else module
 	cadru = sys._getframe(1)
 	try:
 		for _ in range(32):
 			if cadru is None:
 				break
 			nume = cadru.f_globals.get('__name__', '')
-			if isinstance(nume, str) and any(nume == m or nume.startswith(m + '.') for m in _MODULE):
+			if isinstance(nume, str) and any(nume == m or nume.startswith(m + '.') for m in module):
 				return True
 			cadru = cadru.f_back
 		return False
@@ -27,21 +49,173 @@ def _extensie():
 		del cadru
 
 
+def _lucratorParalelExtern():
+	"""Numai lucrari ale extensiilor rulate de ThreadPoolExecutor standard."""
+	if threading.get_ident() == _principal:
+		return False
+	cadru = sys._getframe(1)
+	extensie = lucrator = False
+	try:
+		for _ in range(48):
+			if cadru is None:
+				break
+			nume = cadru.f_globals.get('__name__', '')
+			if isinstance(nume, str) and nume.startswith('Plugins.Extensions.'):
+				extensie = True
+			if nume == 'concurrent.futures.thread' and cadru.f_code.co_name == '_worker':
+				lucrator = True
+			if extensie and lucrator:
+				return True
+			cadru = cadru.f_back
+	finally:
+		del cadru
+	return False
+
+
 def _cuTermen(self, family=-1, type=-1, proto=-1, fileno=None):
 	_initializare(self, family, type, proto, fileno)
-	# Descriptori imprumutati, socluri locale, UDP, fire de lucru si termenele explicite raman cum sunt.
-	if (fileno is None and threading.get_ident() == _principal
+	# Descriptori imprumutati, socluri locale, UDP si celelalte fire raman cum sunt.
+	if (fileno is None
 		and self.family in (socket.AF_INET, socket.AF_INET6)
-		and self.type == socket.SOCK_STREAM and self.gettimeout() is None and _extensie()):
+		and self.type == socket.SOCK_STREAM and self.gettimeout() is None
+		and ((threading.get_ident() == _principal and _extensie()) or _lucratorParalelExtern())):
 		self.settimeout(TERMEN_S)
 
 
+def _seteazaTermen(self, valoare):
+	if (self.family in (socket.AF_INET, socket.AF_INET6)
+		and self.type == socket.SOCK_STREAM and (valoare is None or valoare > TERMEN_S)
+		and ((threading.get_ident() == _principal and _extensie(_MODULE_LENTE)) or _lucratorParalelExtern())):
+		valoare = TERMEN_S
+	return _termenOriginal(self, valoare)
+
+
+def _dnsCuTermen(*args, **kwargs):
+	if not ((threading.get_ident() == _principal and _extensie(_MODULE_LENTE)) or _lucratorParalelExtern()):
+		return _dnsOriginal(*args, **kwargs)
+	try:
+		cheie = (args, tuple(sorted(kwargs.items())))
+		hash(cheie)
+	except (TypeError, ValueError):
+		return _dnsOriginal(*args, **kwargs)
+	with _dnsLacat:
+		vechi = _dnsCache.get(cheie)
+		if vechi is not None and 0 <= time.monotonic() - vechi[0] < VALABIL_DNS_S:
+			return list(vechi[1])
+		cerere = _dnsCereri.get(cheie)
+		if cerere is None:
+			if len(_dnsCereri) >= MAX_DNS:
+				raise socket.gaierror(socket.EAI_AGAIN, 'Rezolvarea numelui este ocupata')
+			cerere = {"gata": threading.Event()}
+			_dnsCereri[cheie] = cerere
+			def citeste():
+				try:
+					cerere["rezultat"] = _dnsOriginal(*args, **kwargs)
+				except Exception as eroare:
+					cerere["eroare"] = eroare
+				finally:
+					with _dnsLacat:
+						if "rezultat" in cerere:
+							if len(_dnsCache) >= MAX_CACHE_DNS:
+								_dnsCache.pop(next(iter(_dnsCache)))
+							_dnsCache[cheie] = (time.monotonic(), tuple(cerere["rezultat"]))
+						_dnsCereri.pop(cheie, None)
+					cerere["gata"].set()
+			try:
+				import _thread
+				_thread.start_new_thread(citeste, ())
+			except Exception:
+				_dnsCereri.pop(cheie, None)
+				raise socket.gaierror(socket.EAI_AGAIN, 'Rezolvarea numelui nu a pornit')
+	if not cerere["gata"].wait(TERMEN_S):
+		raise socket.gaierror(socket.EAI_AGAIN, 'Rezolvarea numelui a depasit termenul')
+	if "eroare" in cerere:
+		raise cerere["eroare"]
+	return list(cerere["rezultat"])
+
+
+def _pluginStrain(cadru):
+	"""numele pluginului (Extensions/Nume) cand cadrul e al unui plugin al altora, altfel None; pluginurile imaginii sunt in
+	HdsPluginExtern.PLUGINURI_IMAGINE"""
+	nume = cadru.f_globals.get('__name__', '') if cadru is not None else ''
+	if not isinstance(nume, str) or not nume.startswith(('Plugins.Extensions.', 'Plugins.SystemPlugins.')):
+		return None
+	parti = nume.split('.')
+	if len(parti) < 3:
+		return None
+	cheie = '%s/%s' % (parti[1], parti[2])
+	try:
+		from Components import HdsPluginExtern
+		if cheie in HdsPluginExtern.PLUGINURI_IMAGINE:
+			return None
+	except Exception:
+		pass
+	return cheie
+
+
+def _restituieTermenImplicit():
+	with _defaultLacat:
+		inainte, pus = _defaultStare.pop('inainte', None), _defaultStare.pop('pus', None)
+		_defaultStare.pop('ceas', None)
+		if pus is not None and socket.getdefaulttimeout() == pus:
+			nou = TERMEN_RESTITUIT_S if inainte is None else inainte
+			_defaultOriginal(nou)
+			print('[HdsReteaInterfata] termenul implicit al soclurilor pus de un plugin (%s s) revine la %s s' % (pus, nou))
+
+
+def _defaultCuPlugin(valoare):
+	"""TODO 17.11 04:00 (AST): AutoSetting (Vhannibal) pune socket.setdefaulttimeout(0.5) pentru toata interfata: descarcarile,
+	IPTV-ul si asistenta fara termen propriu ar cadea la jumatate de secunda. Un plugin al altora care pune un termen implicit
+	mai scurt decat TERMEN_S il are cat lucreaza, apoi valoarea de dinainte revine singura (dupa RESTITUIRE_S secunde, daca
+	nimeni n-a mai schimbat-o; daca dinainte nu era niciun termen, revine la TERMEN_RESTITUIT_S, nu la fara limita: un apel al
+	pluginului care se bazeaza pe termenul scurt nu poate ramane agatat pe firul interfetei); orice alta valoare, a oricui, trece neschimbata."""
+	plugin = None
+	try:
+		if valoare is not None and 0 < valoare < TERMEN_S:
+			plugin = _pluginStrain(sys._getframe(1))
+	except Exception:
+		plugin = None
+	if plugin is None:
+		with _defaultLacat:
+			ceas = _defaultStare.pop('ceas', None)
+			if ceas is not None:
+				ceas.cancel()
+			_defaultStare.pop('inainte', None)
+			_defaultStare.pop('pus', None)
+		return _defaultOriginal(valoare)
+	with _defaultLacat:
+		if 'inainte' not in _defaultStare:
+			_defaultStare['inainte'] = socket.getdefaulttimeout()
+		ceas = _defaultStare.pop('ceas', None)
+		if ceas is not None:
+			ceas.cancel()
+		_defaultStare['pus'] = valoare
+		ceas = threading.Timer(RESTITUIRE_S, _restituieTermenImplicit)
+		ceas.daemon = True
+		_defaultStare['ceas'] = ceas
+		ceas.start()
+	print('[HdsReteaInterfata] pluginul %s a pus termenul implicit al soclurilor la %s s; revine peste %d s' % (plugin, valoare, RESTITUIRE_S))
+	return _defaultOriginal(valoare)
+
+
 def pazeste():
+	if not getattr(socket.setdefaulttimeout, '_hdsTermenInterfata', False):
+		_defaultCuPlugin._hdsTermenInterfata = True
+		_defaultCuPlugin._hdsOriginal = _defaultOriginal
+		socket.setdefaulttimeout = _defaultCuPlugin
 	# Metoda aceleiasi clase: raman valabile aliasurile importate de SSL sau de extensii inainte de instalare.
 	if not getattr(socket.socket.__init__, '_hdsTermenInterfata', False):
 		_cuTermen._hdsTermenInterfata = True
 		_cuTermen._hdsOriginal = _initializare
 		socket.socket.__init__ = _cuTermen
+	if not getattr(socket.socket.settimeout, '_hdsTermenInterfata', False):
+		_seteazaTermen._hdsTermenInterfata = True
+		_seteazaTermen._hdsOriginal = _termenOriginal
+		socket.socket.settimeout = _seteazaTermen
+	if not getattr(socket.getaddrinfo, '_hdsTermenInterfata', False):
+		_dnsCuTermen._hdsTermenInterfata = True
+		_dnsCuTermen._hdsOriginal = _dnsOriginal
+		socket.getaddrinfo = _dnsCuTermen
 
 
 def _copieDate(date, adancime=0):

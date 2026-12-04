@@ -412,6 +412,102 @@ def fundalDeIncarcat(ales, mediu=None, activ=DOSAR_ACTIV):
 	return all(os.path.isfile(os.path.join(activ, n + ".png")) for n in PIESE)
 
 
+def _hex(culoare):
+	return "#%02X%02X%02X" % tuple(culoare)
+
+
+def _dinHex(text):
+	"""'#RRGGBB' -> (r, g, b); None cand nu e o culoare"""
+	t = str(text or "").lstrip("#")
+	if len(t) != 6:
+		return None
+	try:
+		return (int(t[0:2], 16), int(t[2:4], 16), int(t[4:6], 16))
+	except ValueError:
+		return None
+
+
+def pieseCerute(cale_xml):
+	"""numele pozelor din dosarul activ cerute de skin_pro_fundal.xml (vine cu pachetul skinului, deci se poate schimba la o
+	actualizare); None cand fisierul nu se poate citi"""
+	try:
+		with open(cale_xml, "rb") as f:
+			text = f.read(4 * 1024 * 1024).decode("utf-8", "replace")
+	except (OSError, IOError):
+		return None
+	return set(re.findall(re.escape(DOSAR_ACTIV) + r"/([A-Za-z0-9_]+)\.png", text))
+
+
+def pozeleFisierului(cale_xml, activ=DOSAR_ACTIV):
+	"""TDN0112S: toate pozele cerute de skin_pro_fundal.xml sunt in dosarul activ (fisierul vine cu pachetul skinului si poate
+	cere o piesa noua pe care dosarul si tema nu o au). skin.py incarca fundalul numai atunci; fisierul necitit = False."""
+	cerute = pieseCerute(cale_xml)
+	if cerute is None:
+		return False
+	return all(os.path.isfile(os.path.join(activ, n + ".png")) for n in cerute)
+
+
+def _temaAleasa(ales_, teme=None):
+	teme = temeLocale() if teme is None else teme
+	tema = next((t for t in teme if t["id"] == ales_ and t.get("dosar")), None)
+	if tema is None or citesteTema(tema["dosar"]) is None:
+		return None
+	return tema
+
+
+# TDN0112S (TODO 15.11 12:45 TPR): dosarul activ e facut o data, la alegerea fundalului. Doua lucruri il pot lasa in urma:
+# pachetul skinului actualizat (skin_pro_fundal.xml cere o poza pe care dosarul nu o are; o poza lipsa ar opri ecranul la
+# construire) si paleta schimbata in Setari skin, pe receptor sau din web (mastile selectiei raman cu culoarea veche, iar
+# realegerea aceluiasi fundal raspundea "este deja aplicat"). Ambele se refac singure la pornire, din tema aleasa.
+def pregatesteActiv(ales_, cale_xml, mediu=None, activ=DOSAR_ACTIV, teme=None):
+	"""la pornire (skin.py), inaintea lui skin_pro_fundal.xml: cand fisierul sau lista PIESE cer o poza pe care dosarul activ
+	al fundalului ales nu o are, dosarul se reface din tema, cu culoarea cu care fusese colorat. Nu arunca; nu face nimic in
+	modul sigur. True cand a refacut dosarul."""
+	try:
+		mediu = os.environ if mediu is None else mediu
+		if not valid(ales_) or mediu.get("HDS_MOD_SIGUR") == "1":
+			return False
+		st = stareActiv(activ)
+		if st and st.get("tema") != ales_:
+			return False
+		cerute = set(PIESE) | (pieseCerute(cale_xml) or set())
+		lipsa = [n for n in cerute if not os.path.isfile(os.path.join(activ, n + ".png"))]
+		# numai piesele din PIESE se pot face din tema; o poza ceruta de fisier pe care tema n-o are nu se reface la fiecare
+		# pornire (fundalDeIncarcat cu cale_xml lasa atunci Pro curat)
+		if not any(n in PIESE for n in lipsa):
+			return False
+		tema = _temaAleasa(ales_, teme)
+		if tema is None:
+			return False
+		faActiv(tema, _dinHex(st.get("culoare")) or CULOARE_IMPLICITA, activ)
+		return True
+	except Exception as e:
+		print("[HdsFundalPro] dosarul activ nu s-a refacut: %s" % e)
+		return False
+
+
+def recoloreaza(ales_, culoare=None, activ=DOSAR_ACTIV, teme=None):
+	"""dupa ce skinul si-a citit paleta (skin.loadSkinData), inaintea primului ecran: cand culoarea selectiei din paleta
+	(hdsBrand) nu e cea cu care au fost colorate mastile, mastile se coloreaza din nou. Nu arunca. True cand a refacut."""
+	try:
+		if not valid(ales_):
+			return False
+		st = stareActiv(activ)
+		if st.get("tema") != ales_:
+			return False
+		culoare = tuple(culoare or culoareSelectie())
+		if str(st.get("culoare", "")).upper() == _hex(culoare):
+			return False
+		tema = _temaAleasa(ales_, teme)
+		if tema is None:
+			return False
+		faActiv(tema, culoare, activ)
+		return True
+	except Exception as e:
+		print("[HdsFundalPro] recolorarea %s: %s" % (ales_, e))
+		return False
+
+
 def curataActiv(ales, activ=DOSAR_ACTIV):
 	"""la pornire (skin.py, inainte de incarcarea temei): fara fundal ales, dosarul activ ramas de la "Pro fara fundal" se
 	sterge. True cand a sters ceva."""
@@ -458,11 +554,13 @@ def aplica(id_, config=None, configfile=None, teme=None, culoare=None, activ=DOS
 	tema = next((t for t in teme if t["id"] == id_ and t.get("dosar")), None)
 	if tema is None or citesteTema(tema["dosar"]) is None:
 		return False, _t(traducere, TEXT_PIESE_LIPSA), False
+	culoare = culoare or culoareSelectie()
 	if ales(c) == id_ and temaTv.aleasa(c) == "pro" and fundalDeIncarcat(id_, {}, activ) \
-			and stareActiv(activ).get("versiune") == tema.get("versiune", "1"):
+			and stareActiv(activ).get("versiune") == tema.get("versiune", "1") \
+			and str(stareActiv(activ).get("culoare", "")).upper() == _hex(culoare):
 		return True, _t(traducere, TEXT_DEJA), False
 	try:
-		faActiv(tema, culoare or culoareSelectie(), activ)
+		faActiv(tema, culoare, activ)
 	except Exception as e:
 		print("[HdsFundalPro] aplicarea %s: %s" % (id_, e))
 		return False, _t(traducere, TEXT_PIESE_LIPSA), False

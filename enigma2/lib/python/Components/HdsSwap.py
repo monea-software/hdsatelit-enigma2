@@ -178,10 +178,14 @@ class _DiscImagine(object):
 
 
 def _radacinaInLista(parti):
-	"""Partitia imaginii e montata si in alt loc din lista (de pilda /media/hdd)? Atunci ramane numai acolo."""
+	"""Partitia imaginii e montata si in alt loc din lista (de pilda /media/hdd)? Atunci ramane numai acolo.
+	HDD0312A: nu cand pe / sta un swapfile.hds (facut mai demult pe discul imaginii, si pe ZGEMMA de pe stick, al carui stick
+	e acum montat si pe /media/hdd): randul "/" ramane, ca fisierul sa se poata opri si din ecran, si din pagina web."""
 	try:
 		radacina = _dispozitiv("/")
 	except OSError:
+		return False
+	if os.path.lexists("/" + CALE_SWAPFILE):
 		return False
 	for p in parti:
 		try:

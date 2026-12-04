@@ -9,6 +9,7 @@
 #include <lib/dvb/hdsjurnaltuner.h>
 
 #include <lib/dvb/idvb.h>
+#include <lib/dvb/hdsatsc.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -68,6 +69,8 @@ void deschis(int slot, int dvbid, const char *nume, int tipuri, int multistream,
 		adauga(sisteme, sizeof(sisteme), "DVB-C");
 	if (tipuri & (1 << FE_TERESTRU))
 		adauga(sisteme, sizeof(sisteme), "DVB-T/T2");
+	if (tipuri & (1 << iDVBFrontend::feATSC))
+		adauga(sisteme, sizeof(sisteme), "ATSC");
 	char ver[24] = "";  /* DTV_API_VERSION se citeste numai la tunerele de satelit */
 	if (api > 0)
 		snprintf(ver, sizeof(ver), " api %d.%d", api >> 8, api & 0xFF);
@@ -148,6 +151,20 @@ void textTerestru(char *buf, size_t n, const eDVBFrontendParametersTerrestrial &
 	snprintf(buf, n, "DVB-T %u.%03u MHz %s", p.frequency / 1000000, (p.frequency / 1000) % 1000, latime);
 }
 
+/* ATS0312A: "ATSC 8VSB 503.000 MHz canalul 19" sau "QAM anexa B 256QAM ..." (lib/dvb/hdsatsc.h) */
+void textAtsc(char *buf, size_t n, const eDVBFrontendParametersATSC &p)
+{
+	static const char *const MOD[] = { "auto", "16QAM", "32QAM", "64QAM", "128QAM", "256QAM", "8VSB", "16VSB" };
+	int m = hdsatsc::modulatieNormalizata(p.modulation);
+	int canal = hdsatsc::canalDinFrecventa(p.frequency);
+	char text_canal[24] = "";
+	if (canal)
+		snprintf(text_canal, sizeof(text_canal), " canalul %d", canal);
+	snprintf(buf, n, "%s %s %u.%03u MHz%s",
+		hdsatsc::sistemNormalizat(p.system, m) == hdsatsc::SISTEM_ANEXA_B ? "QAM anexa B" : "ATSC", MOD[m],
+		p.frequency / 1000000, (p.frequency / 1000) % 1000, text_canal);
+}
+
 void acordareSat(Stare &s, int slot, const eDVBFrontendParametersSatellite &p, int reacordare)
 {
 	(void)slot;
@@ -167,6 +184,13 @@ void acordareTerestru(Stare &s, int slot, const eDVBFrontendParametersTerrestria
 	(void)slot;
 	inceput(s, reacordare);
 	textTerestru(s.parametri, sizeof(s.parametri), p);
+}
+
+void acordareAtsc(Stare &s, int slot, const eDVBFrontendParametersATSC &p, int reacordare)
+{
+	(void)slot;
+	inceput(s, reacordare);
+	textAtsc(s.parametri, sizeof(s.parametri), p);
 }
 
 /* ------------------------------------------------------------------ secventa LNB */
@@ -398,6 +422,12 @@ void textParametri(char *buf, size_t n, iDVBFrontendParameters *p)
 		eDVBFrontendParametersTerrestrial t;
 		if (!p->getDVBT(t))
 			textTerestru(buf, n, t);
+	}
+	else if (tip == iDVBFrontend::feATSC)
+	{
+		eDVBFrontendParametersATSC a;
+		if (!p->getATSC(a))
+			textAtsc(buf, n, a);
 	}
 }
 

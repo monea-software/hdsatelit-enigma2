@@ -26,6 +26,9 @@ class HdsSportAzi(Screen):
 		self.setTitle(_("Sport azi"))
 		self._randuri = []
 		self._numaiDirect = False
+		self._sportLucrare = None
+		self._inchis = False
+		self.onClose.append(self._inchideSport)
 		self["lista"] = MenuList([])
 		self["detalii"] = Label("")
 		self["key_red"] = Label(_("Înapoi"))
@@ -40,12 +43,26 @@ class HdsSportAzi(Screen):
 		self.onLayoutFinish.append(self._incarca)
 
 	def _incarca(self):
+		if self._inchis or self._sportLucrare is not None:
+			return
 		try:
-			self._randuri = S.sportAzi()
+			self._sportLucrare = S.cereSport(self._sportGata)
 		except Exception as e:
 			print("[HdsSportAzi] %s" % e)
-			self._randuri = []
+			self._sportGata([], type(e).__name__)
+
+	def _sportGata(self, randuri, eroare):
+		self._sportLucrare = None
+		if self._inchis:
+			return
+		self._randuri = randuri or []
 		self._arata()
+
+	def _inchideSport(self):
+		self._inchis = True
+		if self._sportLucrare is not None:
+			self._sportLucrare.opreste()
+		self._sportLucrare = None
 
 	def _arata(self):
 		randuri = [r for r in self._randuri if r["direct"] or not self._numaiDirect]

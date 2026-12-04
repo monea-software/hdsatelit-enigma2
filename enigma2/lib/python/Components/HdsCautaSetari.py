@@ -38,6 +38,8 @@
 # Fisierul nu importa nimic din enigma2 la incarcare: il folosesc ecranul, interfata web si probele de pe PC.
 
 import ast
+from functools import lru_cache
+import functools
 import os
 import re
 import unicodedata
@@ -127,6 +129,8 @@ REGISTRU = {
 		(N_("Repornește interfața când nu mai răspunde"), "config.hds_paznic.interfata", ""),
 		(N_("Așteaptă înainte de repornire"), "config.hds_paznic.asteptare", ""),
 		(N_("Eliberează memoria decodorului în standby"), "config.hds_paznic.repornire_noapte", ""),
+		(N_("Repornește forțat când oprirea se agață"), "config.hds_paznic.repornire_fortata",
+			N_("repornire agățată oprire blocată multiboot priză")),
 	),
 	"hds_procesor": (      # Screens/HdsProcesor.py
 		(N_("Modul de lucru"), "config.hds_procesor.mod", ""),
@@ -262,6 +266,17 @@ _NU_LITERE = re.compile(r"[\W_]+", re.UNICODE)
 
 
 def normalizeaza(text):
+	if isinstance(text, str) and len(text) <= 4096:
+		return _normalizeazaMemorat(text)
+	return _normalizeazaDirect(text)
+
+
+@functools.lru_cache(maxsize=1024)
+def _normalizeazaMemorat(text):
+	return _normalizeazaDirect(text)
+
+
+def _normalizeazaDirect(text):
 	"""Textul de cautare: litere mici, fara diacritice (ă â î ș ț, s si t cu sedila, si cele din alte limbi), semnele
 	devin spatii. „Setări & Sunet” -> „setari sunet”."""
 	if not text:
@@ -462,9 +477,28 @@ def cerintaMeniu(nume, SystemInfo):
 	return bool(SystemInfo.get(nume, False))
 
 
-def cerintaSetup(nume, SystemInfo):
-	"""requires= din setup.xml, ca Setup.addItems: SystemInfo.get(nume, False), fara „!”."""
-	return not nume or bool(SystemInfo.get(nume, False))
+def cerintaSetup(nume, SystemInfo, config=None):
+	"""requires= din setup.xml, ca Setup.includeElement: chei SystemInfo sau setari config.*, mai multe cu ';', '!' in
+	fata = negat; o setare config.* care nu exista ascunde randul. REV0212B (02.12.2026): inainte tot textul era luat ca
+	nume de cheie, deci randurile cu „!” (Aspectul listei de canale, tema Simplu) sau cu ';' (intarzierea AC3/PCM)
+	lipseau din cautare desi ecranul le arata."""
+	if not nume:
+		return True
+	for c in [c.strip() for c in nume.split(";") if c.strip()]:
+		negat = c.startswith("!")
+		if negat:
+			c = c[1:].strip()
+		if c.startswith("config."):
+			el = element(c, config)
+			if el is None:
+				return False
+			v = getattr(el, "value", None)
+			rezultat = bool(v) and str(v).lower() not in ("0", "disable", "false", "no", "off")
+		else:
+			rezultat = bool(SystemInfo.get(c, False))
+		if negat == rezultat:
+			return False
+	return True
 
 
 def copiiVizibili(nod, nivel, SystemInfo):
@@ -658,6 +692,12 @@ def _evalueaza(nod, config):
 	raise _Necunoscut(type(nod).__name__)
 
 
+@lru_cache(maxsize=512)
+def _conditieParsata(expresie):
+	# Numai sintaxa se memoreaza. Valorile config se citesc la fiecare evaluare.
+	return ast.parse(expresie, mode="eval").body
+
+
 def conditieAdevarata(expresie, config=None):
 	"""conditional= din setup.xml, ca Setup.conditieAdevarata, fara eval: o expresie care nu se poate evalua (sau o
 	setare care lipseste) arata randul."""
@@ -667,7 +707,7 @@ def conditieAdevarata(expresie, config=None):
 		except Exception:
 			return True
 	try:
-		return bool(_evalueaza(ast.parse((expresie or "").strip(), mode="eval").body, config))
+		return bool(_evalueaza(_conditieParsata((expresie or "").strip()), config))
 	except Exception:
 		return True
 
@@ -680,7 +720,7 @@ def randuriSetup(nodSetup, nivel, SystemInfo, config):
 	for x in nodSetup:
 		if x.tag != "item" or _nivelNod(x) > nivel:
 			continue
-		if not cerintaSetup(x.get("requires"), SystemInfo):
+		if not cerintaSetup(x.get("requires"), SystemInfo, config):
 			continue
 		cond = x.get("conditional")
 		if cond and not conditieAdevarata(cond, config):
@@ -948,13 +988,15 @@ def _instantaneu(radMeniu, radSetup, SystemInfo, config):
 		if rad is None:
 			continue
 		for x in rad.iter():
-			r = x.get("requires")
-			if r:
-				nume.add(r.lstrip("!"))
+			# fiecare cheie din requires= (REV0212B: si cele cu ';', fara „!”; o setare config.* cu valoarea ei)
+			for r in (x.get("requires") or "").split(";"):
+				r = r.strip().lstrip("!").strip()
+				if r:
+					nume.add(r)
 			c = x.get("conditional")
 			if c:
 				conditii.append(c)
-	return (tuple((n, bool(SystemInfo.get(n, False))) for n in sorted(nume)),
+	return (tuple((n, cerintaSetup(n, SystemInfo, config)) for n in sorted(nume)),
 		tuple(conditieAdevarata(c, config) for c in conditii))
 
 

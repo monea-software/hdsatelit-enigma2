@@ -25,6 +25,7 @@ from Components.Label import Label
 from Components.Sources.StaticText import StaticText
 from Components.config import ConfigSelection, getConfigListEntry
 from Components import HdsCulegereTotala as C
+from Components.HdsPazaModel import LucrareFundal
 
 TOTI = "toti"
 TOATE = "toate"
@@ -112,8 +113,12 @@ class HdsCulegereTotala(Screen, ConfigListScreen):
 		self["reluare"] = StaticText("")
 		self.descriere = _(C.DESCRIERE)
 		self["descriere"] = StaticText(self.descriere)
-		servicii, _semn = C.servicii_curente()
-		vechi = C.citeste_stare() or {}
+		self._citireAlegeri = None
+		self._inchis = False
+		self._pregatit = False
+		self.onClose.append(self._inchideAlegeri)
+		servicii = []
+		vechi = {}
 		opt = vechi.get("optiuni") if isinstance(vechi.get("optiuni"), dict) else C.optiuni_implicite()
 		alegeri = [(TOTI if p is None else str(p), t) for p, t in C.alegeri_pozitii(servicii)]
 		poz = str(opt.get("pozitie")) if opt.get("pozitie") is not None else TOTI
@@ -142,6 +147,43 @@ class HdsCulegereTotala(Screen, ConfigListScreen):
 		self.onLayoutFinish.append(self._laLayout)
 
 	def _laLayout(self):
+		if self._inchis or self._pregatit or self._citireAlegeri is not None:
+			return
+		try:
+			self._citireAlegeri = LucrareFundal(self._dateAlegeri, self._preiaAlegeri)
+		except Exception as e:
+			self._preiaAlegeri(None, type(e).__name__)
+
+	@staticmethod
+	def _dateAlegeri():
+		servicii, _semn = C.servicii_curente()
+		return C.alegeri_pozitii(servicii), C.citeste_stare() or {}
+
+	def _inchideAlegeri(self):
+		self._inchis = True
+		self.ceasPlan.stop()
+		if self._citireAlegeri is not None:
+			self._citireAlegeri.opreste()
+		self._citireAlegeri = None
+
+	def _preiaAlegeri(self, rezultat, eroare):
+		if self._inchis:
+			return
+		self._citireAlegeri = None
+		if eroare:
+			self["plan"].setText(_(C.T_FARA_LAMEDB))
+			return
+		alegeri, vechi = rezultat
+		opt = vechi.get("optiuni") if isinstance(vechi.get("optiuni"), dict) else C.optiuni_implicite()
+		poz = str(opt.get("pozitie")) if opt.get("pozitie") is not None else TOTI
+		alegeri = [(TOTI if p is None else str(p), t) for p, t in alegeri]
+		self.sateliti.setChoices(alegeri, default=poz if poz in [a[0] for a in alegeri] else TOTI)
+		self.sateliti.value = poz if poz in [a[0] for a in alegeri] else TOTI
+		self.canale.value = FTA if opt.get("fta") else TOATE
+		self.care.value = NECUNOSCUTE if opt.get("necunoscute", True) else DIN_NOU
+		for entry in self.list:
+			self["config"].invalidate(entry)
+		self._pregatit = True
 		self.ceasPlan.start(50, True)
 
 	def optiuni(self):
@@ -149,15 +191,21 @@ class HdsCulegereTotala(Screen, ConfigListScreen):
 		return C.optiuni_din(None if v == TOTI else v, self.canale.value == FTA, self.care.value == NECUNOSCUTE)
 
 	def keyLeft(self):
+		if not self._pregatit:
+			return
 		ConfigListScreen.keyLeft(self)
 		self.ceasPlan.start(300, True)
 
 	def keyRight(self):
+		if not self._pregatit:
+			return
 		ConfigListScreen.keyRight(self)
 		self.ceasPlan.start(300, True)
 
 	def refaPlanul(self):
 		try:
+			if self._inchis or not self._pregatit:
+				return
 			self.info = C.plan_receptor(self.optiuni(), receptor=self.receptor)
 		except Exception as e:
 			print("[HdsCulegereTotala] planul: %r" % (e,))
@@ -202,7 +250,7 @@ class HdsCulegereTotala(Screen, ConfigListScreen):
 
 	def keyAlege(self):
 		"""OK: valorile randului luminat in fereastra de alegere a scanerelor (Screens/ScanerCablu.AlegereDinLista)."""
-		if self.abiaIntors():
+		if self.abiaIntors() or not self._pregatit:
 			return
 		cur = self["config"].getCurrent()
 		if not cur or len(cur) < 2 or not isinstance(cur[1], ConfigSelection):

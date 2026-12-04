@@ -3,6 +3,8 @@
 hds_lib_python_Plugins_Extensions_HdsWebControl_installdir = $(pkglibdir)/python/Plugins/Extensions/HdsWebControl
 
 hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON = \
+	lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py \
+	lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/__init__.py \
 	lib/python/Plugins/Extensions/HdsWebControl/rute_amanate.py \
 	lib/python/Plugins/Extensions/HdsWebControl/rute_vechi.py \
@@ -20,6 +22,7 @@ hds_lib_python_Plugins_Extensions_HdsWebControl_install_PYTHON = \
 	lib/python/Plugins/Extensions/HdsWebControl/actualizari_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/partea_doua_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/afisaj_web.py \
+	lib/python/Plugins/Extensions/HdsWebControl/afisaj_panou_web.py lib/python/Plugins/Extensions/HdsWebControl/afisaj_tableta_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/noutati_sateliti_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/ajutor_web.py \
 	lib/python/Plugins/Extensions/HdsWebControl/antena_web.py \

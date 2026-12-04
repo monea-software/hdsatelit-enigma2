@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "lv": {
+  "titlu": "Konfidencialitātes paziņojums beta testētājiem",
+  "versiune_text": "Versija 5, 2026. gada 29. novembris",
+  "rezumat": "Kādus datus tavs uztvērējs sūta, kad esi HD Satelit attēla beta testētājs, kas tos saņem, kāpēc, cik ilgi tos glabājam un kā jebkurā laikā atteikties.",
+  "sectiuni": [
+   {
+    "titlu": "Īsumā",
+    "paragrafe": [
+     "Uztvērējs saņem nejaušu identifikatoru. Vārds un e-pasts nav obligāti. Mēs izmantojam datus, lai uzlabotu attēlu tavam modelim. Žurnāli var ietvert zemāk aprakstītos tehniskos datus; paroles ir maskētas.",
+     "Uztvērējs nosūta arī no tā plates aprēķinātu pirkstu nospiedumu, lai tiktu saskaitīts tikai vienu reizi pat tad, ja ir instalēts vairākos slotos vai pārinstalēts. No pirkstu nospieduma nevar uzzināt MAC adresi vai sērijas numuru, un tie nepamet uztvērēju.",
+     "Testētāju programmas dati tiek nosūtīti pēc piekrišanas, tikai atzīmētajiem veidiem. Atsevišķi neveiksmīga palaišana var automātiski nosūtīt zemāk aprakstīto tehnisko ziņojumu. Palīdzība tiek palaista tikai tad, kad tu to pieprasi.",
+     "Ja atstāj atzīmētu \"Sūtīt automātiski katru dienu\", uztvērējs pats reizi dienā naktī nosūta tikai tevis atzīmētos veidus. Ķeksi vari noņemt jebkurā laikā.",
+     "Atsevišķi no reģistrācijas kā testētājam, neveiksmīgas palaišanas gadījumā uztvērējs var automātiski nosūtīt anonīmu tehnisko ziņojumu bez personas datiem palaišanas salabošanai. Ja raksti uztvērēja forumā, ziņojums parādās publiski ar tevis izvēlēto vārdu vai automātisku vārdu."
+    ]
+   },
+   {
+    "titlu": "Kas saņem datus",
+    "paragrafe": [
+     "Datus saņem Eduard Monea, fiziska persona, kas veido HD Satelit attēlu. Monea Software un HD Satelit ir zīmoli, ar kuriem viņš strādā; tie nav uzņēmumi.",
+     "Jebkura jautājuma gadījumā par taviem datiem raksti mums uz contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Raksti mums uz contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Bez samaksas vai citām atlīdzībām",
+    "paragrafe": [
+     "Beta testētāja darbība ir brīvprātīga un netiek apmaksāta ne naudā, ne citādi. Tavs ieguvums ir arvien labāka programmatūra tavam uztvērējam, pielāgota tā, kā tu vēlies. HD Satelit izstrādā fiziska persona ar ļoti ierobežotiem resursiem, kas tiek izmantoti testa uztvērējiem un dārgiem izstrādes rīkiem. Ja iegūsim sponsorējumu no ražotājiem, jaunus uztvērējus vai balvas, piedāvāsim tos beta testētājiem konkursos, cik vien budžets atļaus. Līdz tam strādājam atvērtā pirmkoda kopienas garā: katra ieguldījums padara programmatūru labāku visiem."
+    ]
+   },
+   {
+    "titlu": "Kādus datus uztvērējs sūta",
+    "paragrafe": [
+     "Reģistrējoties uztvērējs tev parāda sešus datu veidus, visus atzīmētus no rūpnīcas, katru ar savu īso rindu, un zem tiem ķeksi \"Sūtīt automātiski katru dienu\" (sk. zemāk pie automātiskās sūtīšanas). Vari noņemt ķeksi jebkuram, reģistrējoties vai vēlāk, testētāja izvēlnē sadaļā \"Dati, kurus es sūtu\", uztvērējā vai tīmekļa saskarnē. Tiek nosūtīti tikai atzīmētie veidi."
+    ],
+    "tabel": [
+     [
+      "Avāriju un kļūdu žurnāli",
+      "Kas notika saskarnes apstāšanās vai ekrāna avārijas brīdī; paroles ir maskētas, citi tehniskie dati žurnālā var palikt."
+     ],
+     [
+      "Noskenētie kanāli",
+      "Satelīti, frekvences un skenēšanā atrastie kanālu nosaukumi visu uztvērēju datubāzei un SatBase. Bez izlases, bez kabeļtelevīzijas un virszemes."
+     ],
+     [
+      "Atmiņa, procesors, temperatūra un palaišana",
+      "Cik noslogots ir uztvērējs dienas laikā un cik ilgi ilgst palaišana."
+     ],
+     [
+      "Izmantotie ekrāni un funkcijas",
+      "Kādus ekrānus atver un cik reižu, lai mēs zinātu, ko uzlabot vispirms."
+     ],
+     [
+      "Uztvērēja dati",
+      "Atmiņa, uztvērēji, tīkla kartes (bez MAC adreses), HDMI izeja, draiveri un instalētie piekļuves moduļi, lai pielāgotu attēlu un uztvērēju sarakstu."
+     ],
+     [
+      "Testu rezultāti",
+      "Ko atrada tavi palaistie testi no testētāja izvēlnes: kas darbojas un kas nedarbojas tavā modelī."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Katrai paketei sākumā ir vienas un tās pašas dažas rindas: nejaušais identifikators, uztvērēja pirkstu nospiedums, uztvērēja modelis, modeļa aizsarga spriedums (mikroshēma, plates tips un iekšējā atmiņa noapaļota līdz GB, t.i., modeļa vērtības, nevis konkrēti tava uztvērēja), attēla versija, izvēļņu valoda, darbības stundas un laiks, kad dati savākti. Modeli nosaka attēls, nevis tu: ja modeļa aizsargs neatpazīst uztvērēju, modelis tiek nosūtīts tukšs.",
+     "Nospiežot \"Piekrītu\", tiek nosūtīta piekrišana (tavi ķekši, paziņojuma versija un, ja ierakstīji, vārds un e-pasts) un pirmā atzīmēto veidu sūtīšana. Pēc tam katrs veids tiek nosūtīts tā, kā par to rakstīts zemāk."
+    ]
+   },
+   {
+    "titlu": "Avāriju un kļūdu žurnāli",
+    "paragrafe": [
+     "Ko satur: jaunie žurnāli, kas ierakstīti, kad saskarne apstājās vai kāds ekrāns avarēja. No sistēmas ierakstītajiem tiek nosūtītas tikai pēdējās saskarnes žurnāla rindas un versija; no avarējuša ekrāna - ekrāna nosaukums un kļūdas izsekošana. Tiek nosūtīti arī pārējie attēla kļūdu žurnāli, kurus uztvērējs saglabā pēc pārstartēšanas: atjauninājuma žurnāls (kas tika instalēts un ar kādu rezultātu) un paplašinājumu žurnāli (instalēšana, atjaunināšana, dzēšana). Plus jaunas uztvērēja uzrauga rindas: kad tas pārstartēja saskarni un kāpēc. Sistēmas žurnāls netiek nosūtīts.",
+     "Žurnāli tiek nosūtīti komandai ar parolēm, kas maskētas ar ***. Tie var saturēt kanālu nosaukumus, tīkla adreses, failu ceļus un citus žurnālā esošus tehniskos datus. Nepieņem, ka viss teksts ir anonīms. Neraksti ziņojumos paroles vai personas datus.",
+     "Cik bieži: tikai jaunie žurnāli kopš pēdējās sūtīšanas. Ar automātisko sūtīšanu uztvērējs tos meklē 5 minūtes pēc katras saskarnes palaišanas (tātad arī pēc negaidītas izslēgšanās vai neveiksmīga atjauninājuma) un reizi dienā naktī; citādi, kad nospied \"Sūtīt tagad\". Tiek nosūtīti ne vairāk kā 3 žurnāli dienā. Cik liels: no viena žurnāla tiek nosūtīti ne vairāk kā pēdējie 64 KB teksta; viena pakete parasti ir 3-20 KB saspiestā veidā."
+    ]
+   },
+   {
+    "titlu": "Noskenētie kanāli",
+    "paragrafe": [
+     "Ko satur: tikai satelīta kanāli. Transponderi (satelīta pozīcija, frekvence, simbolu ātrums, polarizācija, FEC, DVB-S vai DVB-S2 sistēma, modulācija, roll-off un pilots) un pakalpojumi uz tiem (SID, TSID un ONID numuri, pakalpojuma veids, nosaukums un nodrošinātājs).",
+     "Netiek nosūtīti: kabeļtelevīzijas un virszemes kanāli (tie atklātu tavu operatoru un reģionu), izlases saraksti, PID un interneta straumes.",
+     "Cik bieži: reģistrējoties; pēc tam ar automātisko sūtīšanu tikai pēc skenēšanas, kas mainīja sarakstu, un ne biežāk kā reizi nedēļā; ar \"Sūtīt tagad\" jebkurā laikā, kad saraksts ir mainījies kopš pēdējās sūtīšanas. Cik liels: parasti 20-150 KB saspiestā veidā; saraksts, kas lielāks par 512 KB, netiek nosūtīts.",
+     "Kam tie noder: visu uztvērēju datubāzei un SatBase (satbase.hdsatelit.com), lai frekvences visiem būtu aktuālas."
+    ]
+   },
+   {
+    "titlu": "Atmiņa, procesors, temperatūra un palaišana",
+    "paragrafe": [
+     "Ko satur: atmiņa (kopējā, cik brīva, mazākā un dienas vidējā, lielākā saskarnes izmantotā atmiņa), procesora noslodze (dienas vidējā un maksimums), procesora temperatūra (vidējā un maksimums), cik ilgi ilgst palaišana, cik reižu tajā dienā pārstartējās saskarne un cik ilgi uztvērējs bija ieslēgts. Uztvērējs tos mēra ik pēc 10 minūtēm, tikai kamēr esi reģistrēts.",
+     "Cik bieži: reizi dienā ar automātisko sūtīšanu vai kad nospied \"Sūtīt tagad\"; tiek nosūtīts tas, kas sakrājies kopš pēdējās sūtīšanas. Cik liels: zem 1 KB."
+    ]
+   },
+   {
+    "titlu": "Izmantotie ekrāni un funkcijas",
+    "paragrafe": [
+     "Ko satur: cik reizes tika atvērts katrs uztvērēja ekrāns pēc tā nosaukuma programmā (piemēram, ChannelSelection, kanālu saraksts; ne vairāk kā 150 ekrāni), cik kanālu pārslēgšanu un cik ierakstu tika sākti. Uztvērējs tos skaita tikai tik ilgi, kamēr esi reģistrēts. Netiek nosūtīts, kādus kanālus skatījies, ko ierakstīji vai failu nosaukumi.",
+     "Cik bieži: reizi dienā ar automātisko sūtīšanu vai kad nospied \"Sūtīt tagad\"; tiek nosūtīts skaitījums kopš pēdējās sūtīšanas. Cik liels: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Uztvērēja dati",
+    "paragrafe": [
+     "Ko satur: kā ir uzbūvēts tavs uztvērējs, nevis ko tu ar to dari. Plate (modeļa aizsarga norādītais modelis, mikroshēma, plates tips, sistēmas norādītais plates nosaukums, procesors un kodolu skaits), atmiņa (RAM, iekšējā atmiņa un tās nodalījumu nosaukumi un izmēri, bez to satura), uztvērēji (vieta, veids, režīmi un nosaukumi), Wi-Fi, Bluetooth un Ethernet tīkla kartes (veids, kā tās pievienotas uztvērējā, produkta kods, nosaukums un draiveris), HDMI izeja (attēla režīmi, HDR un CEC), priekšējais displejs, tālvadības pults tips, draiveru versijas, pievienotās USB ierīces (veids, produkta kods un nosaukums) un pēc atjauninājuma līdz galam neinstalēto pakotņu nosaukumi.",
+     "Instalētie piekļuves moduļi: katram pakotnes nosaukums un tā versija, plūsma, no kuras var iegūt to pašu versiju, vai tas ir izvēlētais modulis un vai tas darbojas. Bez to konfigurācijas failiem, atslēgām, serveriem, lasītājiem vai ar tiem atvērtajiem kanāliem.",
+     "Netiek nosūtīti: tīkla karšu MAC adrese, tava tīkla nosaukums, IP adreses, USB ierīču sērijas numuri un failu nosaukumi uz tām.",
+     "Cik bieži: reģistrējoties, pēc tam tikai tad, kad kaut kas mainās. Uztvērējs atceras pēdējās nosūtītās paketes kontrolsummu un sūta vēlreiz tikai tad, kad pašreizējie dati dod citu summu.",
+     "Kam tie noder: lai pielāgotu attēlu katram modelim un papildinātu uztvērēju sarakstu vietnē (atmiņa, uztvērēji, Wi-Fi). Serveris saglabā tikai pēdējo tava uztvērēja paketi."
+    ]
+   },
+   {
+    "titlu": "Testu rezultāti",
+    "paragrafe": [
+     "Ko satur: ko atrada uztvērēja testi, kurus tu palaid no testētāja izvēlnes sadaļā \"Uztvērēja pārbaudes\", kad tavā attēlā tie ir: kādi testi darbojās, kuri izdevās un kuri neizdevās un kāpēc, cik ilgi tie ilga un izmērītās vērtības kopā ar modeli un attēla versiju. Serveris saglabā tikai zināmos testu laukus un aizstāj ar zīmi jebkuru tekstu, kas izskatās pēc MAC vai IP adreses.",
+     "Cik bieži: kad tu nosūti rezultātus no testu ekrāna, un ar automātisko sūtīšanu reizi dienā, tikai ja pēdējās palaišanas rezultāts ir mainījies kopš iepriekšējās sūtīšanas. Cik liels: ne vairāk kā 128 KB.",
+     "Kam tie noder: lai zinātu, kas darbojas un kas nedarbojas katrā uztvērēja modelī."
+    ]
+   },
+   {
+    "titlu": "Automātiskā sūtīšana",
+    "paragrafe": [
+     "Ja atstāj atzīmētu \"Sūtīt automātiski katru dienu\", uztvērējs pats reizi dienā naktī nosūta tikai tevis atzīmētos datu veidus, kā arī uzreiz pēc negaidītas saskarnes apstāšanās vai neveiksmīga atjauninājuma. Nekas netiek nosūtīts divreiz. Ķeksi vari noņemt jebkurā laikā; tad tiek nosūtīts tikai tas, ko tu nosūti ar \"Sūtīt tagad\", vai tavi ziņojumi. Ķeksis ir ielikts no rūpnīcas, tāpat kā datu veidi, un to maini testētāja izvēlnē sadaļā \"Dati, kurus es sūtu\".",
+     "Kad: reizi dienā, starp 03:00 un 06:00 pēc uztvērēja laika, nejauši izvēlētā minūtē katrā ieslēgšanas reizē (lai visi uztvērēji nesūtītu vienlaikus) un vismaz 20 stundas pēc iepriekšējās sūtīšanas. Ja uztvērējs naktī bija izslēgts un ir pagājušas vairāk nekā 26 stundas, tas sūta nākamajā ieslēgšanas reizē, pēc 5-35 minūtēm. Jaunus žurnālus tas meklē arī 5 minūtes pēc katras saskarnes palaišanas. Nesūta ieraksta laikā un kamēr tiek instalētas pakotnes: mēģina vēlreiz pēc 10 minūtēm.",
+     "\"Sūtīt tagad\" no testētāja izvēlnes vai tīmekļa saskarnes uzreiz savāc visus atzīmētos veidus un tos nosūta neatkarīgi no tā, vai automātiskais ķeksis ir ielikts.",
+     "Bez interneta paketes gaida uztvērējā rindā: ne vairāk kā 20 paketes un 1 MB, bet virs tā vispirms zūd vecākās. Uztvērējs mēģina vēlreiz pēc stundas. Kas ir nosūtīts un kas gaida, redzi testētāja izvēlnē sadaļā \"Mani sūtījumi\"; pēdējās sūtīšanas laiks ir rakstīts apakšā, testētāja izvēlnē."
+    ]
+   },
+   {
+    "titlu": "Ziņojumi no testētāja izvēlnes",
+    "paragrafe": [
+     "Pēc reģistrācijas no testētāja izvēlnes vari mums nosūtīt ziņojumu: veidu (kļūda, ideja vai jautājums), savu tekstu un, ja vēlies, ekrānu vai funkciju, par kuru raksti.",
+     "Tikai ja atzīmē sūtīšanas brīdī, ziņojums saņem arī pēdējās kļūdas žurnālu, attīrītu kā iepriekš, un ekrānuzņēmumu tikai ar izvēlnēm, bez kanāla attēla. Uztvērējā pēc Sūtīt nospiešanas tev ir 15 sekundes, lai aizvērtu testētāja izvēlni un atvērtu ekrānu, par kuru raksti; pēc tam uztvērējs uzņem ekrānuzņēmumu. No tīmekļa saskarnes ekrānuzņēmums tiek uzņemts uzreiz ar to, kas tajā brīdī ir uz ekrāna.",
+     "Ierobežojumi: tekstā ir ne vairāk kā 4000 zīmju, ekrānuzņēmums ne vairāk kā 400 KB, un dienā tiek nosūtīti ne vairāk kā 10 ziņojumi. Komandas atbildes atradīsi testētāja izvēlnē sadaļā \"Komandas atbildes\".",
+     "Ziņojumi paši nenonāk forumā. Ja ziņojums ir noderīgs arī citiem, mēs izveidojam tēmu forumā bez taviem datiem un nosūtām tev saiti. Neraksti ziņojumos paroles vai citus datus, kurus nevēlies, lai uzzinām."
+    ]
+   },
+   {
+    "titlu": "Ko uztvērējs nesūta",
+    "lista": [
+     "savienojuma adrese netiek glabāta kā profila lauks; nosūtītajos žurnālos var būt tehniskās adreses;",
+     "MAC adrese un uztvērēja vai USB ierīču sērijas numurs (pirkstu nospiedums tiek aprēķināts no plates, bet tos neatklāj);",
+     "paroles, atslēgas un pilnvaras;",
+     "Wi-Fi tīkla nosaukums;",
+     "tavi kanālu saraksti: izlase, kabeļtelevīzijas un virszemes kanāli, interneta straumes;",
+     "tavu filmu un ierakstu nosaukumi;"
+    ]
+   },
+   {
+    "titlu": "Anonimizācija",
+    "paragrafe": [
+     "Identifikators: reģistrējoties uztvērējs nejauši izveido 32 heksadecimālo ciparu skaitli. Tas nenāk no MAC adreses, sērijas numura vai kā cita uztvērējā, tāpēc nenorāda uz tevi. Tu to redzi testētāja izvēlnē un uztvērēja tīmekļa lapā; pieraksti to, ja vēlies mums kaut ko pieprasīt arī bez uztvērēja. Kad izstājies no programmas ar datu dzēšanu, anonīmais identifikators paliek uztvērējā uz nenoteiktu laiku. Profils un personas dati tiek dzēsti.",
+     "Pirkstu nospiedums: uztvērējs to aprēķina no tīkla kartes MAC adreses un iekšējās atmiņas sērijas numura ar vienvirziena funkciju (PBKDF2-SHA256, 100 000 iterāciju); tiek nosūtīts tikai rezultāts, 32 heksadecimālie cipari. Tas ir vienāds jebkurā slotā un pēc jebkuras pārinstalēšanas, tāpēc serveris saskaita tavu uztvērēju tikai vienu reizi. No tā nevar uzzināt MAC adresi vai sērijas numuru, un tie nepamet uztvērēju. Mēs to neizmantojam nekam citam.",
+     "IP adrese: servera programma to nelasa un neieraksta, un tīmekļa servera žurnāls programmas adresēm ir izslēgts. Tīmekļa serveris to izmanto tikai atmiņā, lai apturētu pārāk biežus pieprasījumus no vienas un tās pašas adreses, nesaistot to ar datiem. Tas neizslēdz tehniskās adreses, kas parādās nosūtīto žurnālu tekstā.",
+     "Laiks: laiks, kad dati savākti, tiek nosūtīts noapaļots līdz minūtei, UTC, bez tavas laika joslas.",
+     "Ceļš: dati tiek nosūtīti tikai caur HTTPS, ar pārbaudītu servera sertifikātu. Savienojums iet caur Cloudflare, kas aizsargā visu vietni stb.hdsatelit.com, tāpat kā jebkuru tās lapu."
+    ]
+   },
+   {
+    "titlu": "Vārds un e-pasts (neobligāti)",
+    "paragrafe": [
+     "Vari tos atstāt tukšus; programma darbojas tāpat. Ja tos ieraksti, tie tiek nosūtīti tikai kopā ar piekrišanu (reģistrējoties un kad maini ķekšus) un stāv serverī atsevišķā tabulā. Vārdu izmantojam tikai tāpēc, lai varētu tev kaut ko pajautāt par tavā uztvērējā atrastu problēmu, bet e-pastu tikai komandas atbildēm.",
+     "Ja norādīji e-pastu, tajā saņemsi komandas atbildes uz saviem ziņojumiem (ne vairāk kā vienu e-pastu 10 minūtēs) un jebkurā laikā vari atrakstīties ar vienu klikšķi no saites katra e-pasta beigās.",
+     "Tie nekur neparādās publiski, un mēs tos nevienam nedodam; tas nav zemāk esošais publiskais vārds. Ja tos izdzēs no testētāja izvēlnes sadaļā \"Dati, kurus es sūtu\", tie tiek dzēsti arī no servera."
+    ]
+   },
+   {
+    "titlu": "Publiskais vārds un konta sasaiste (neobligāti)",
+    "paragrafe": [
+     "Ja vēlies parādīties publiski kā beta testētājs, testētāja izvēlnē sadaļā \"Publiskais profils\" izvēlies publisko vārdu: 2-40 zīmes, burti, cipari, atstarpe, punkts vai defise. Serveris to iekļauj katra modeļa publiskajā testētāju sarakstā, lai tas parādītos vietnē, beta testētāju lapā un pie tava uztvērēja modeļa. Bez publiskā vārda tu nekur neparādies.",
+     "Publiskajam vārdam uztvērējs izveido savu slepeno atslēgu, kas tiek glabāta tikai uztvērējā un nekad neparādās uz ekrāna vai tīmekļa saskarnē; serveris glabā tikai tās pirkstu nospiedumu (SHA-256). Uztvērējā tu neraksti nekādu paroli.",
+     "Kad uztvērējs tev tos parāda, ir vēl divi ceļi: sasaisti kontu, kas tev jau ir attēla forumā (stb.hdsatelit.com/forum), ar QR kodu, ko noskenē ar tālruni, kurā esi pieslēdzies forumam, vai ar 6 ciparu kodu no sasaistes lapas; vai ieraksti uztvērējā e-pastu, un serveris tev nosūtīs apstiprinājuma saiti jaunam kontam forumā, kur iestatīsi paroli no jebkuras ierīces. Kodi ir vienreizēji, derīgi 10 minūtes, un tiem ir mēģinājumu limits. Šie divi ceļi uztvērējā parādās tikai pēc tam, kad tos ieslēdzam serverī.",
+     "Sasaistot kontu, testētāju serveris glabā tikai tava foruma konta nosaukumu, kas sasaistīts ar uztvērēja identifikatoru. Forums neredz identifikatoru un arī uztvērēja nosūtītos datus. Konta e-pastu izmantojam tikai kontam un komandas atbildēm.",
+     "Publisko vārdu vari noņemt jebkurā laikā uztvērējā (\"Vairs neparādīties publiski\") vai tīmekļa saskarnē; tāpat atsaisti kontu. Izstāšanās no programmas dzēš gan publisko vārdu, gan sasaisti; tavs foruma konts paliek tavs."
+    ]
+   },
+   {
+    "titlu": "Attālā palīdzība (neobligāta)",
+    "paragrafe": [
+     "Atsevišķi no iepriekš minētajiem datiem vari palaist Attālo palīdzību no Izvēlne > Iestatījumi > Attālā palīdzība (līdz 0.6.12 no testētāja izvēlnes) vai no tīmekļa saskarnes lapas /asistenta. To palaid tikai tu un izvēlies ilgumu: 2 stundas (pēc noklusējuma), 24 stundas, vienu nedēļu, vienu mēnesi vai pastāvīgi. Vari mainīt ilgumu, kamēr tā ir ieslēgta, un apturēt to jebkurā laikā no uztvērēja vai tīmekļa saskarnes; izvēlētā ilguma beigās tā apstājas pati. Ja izvēlies pastāvīgi, tā paliek ieslēgta, līdz tu to apturi.",
+     "Kamēr tā ir ieslēgta, uz ekrāna redzi zīmi. Komanda var redzēt ekrānus, iestatījumus un kanāla attēlu un var vadīt uztvērēju caur visām izvēlnēm, tostarp piekļuves moduļu izvēlnēm, var instalēt pakotnes un pārstartēt saskarni. Pieprasījumi parādās žurnālā. Vari apturēt jebkurā laikā.",
+     "Kas nonāk pie mums: uztvērēja modelis un versija, valsts, ieslēgšanas laiks un ilgums, tava izvēle sadaļā \"Ar ko tev palīdzēt?\" un tava ierakstītā rinda, ja tās norādīji, kā arī atbildes uz pieprasījumiem žurnālā. Mēs nesaglabājam tavu interneta adresi. Dati mūsu serverī glabājas 30 dienas, pēc tam tiek dzēsti. Uztvērējs nosūta arī plates pirkstu nospiedumu; ja esi reģistrēts kā testētājs, nosūta reģistrācijas vārdu vai publisko vārdu. Palīdzība ļauj piekļūt iestatījumiem un failiem saskaņā ar paziņojumu, kas tiek rādīts tās palaišanas brīdī."
+    ]
+   },
+   {
+    "titlu": "Kāpēc izmantojam datus",
+    "paragrafe": [
+     "Tikai tāpēc, lai uzlabotu HD Satelit attēlu tavam uztvērēja modelim: lai atrastu un salabotu avārijas, redzētu, cik noslogots ir uztvērējs, kuri ekrāni ir svarīgāki un kas darbojas vai nedarbojas katrā modelī, un lai pielāgotu attēlu katram modelim. Noskenētie kanāli nonāk arī visu uztvērēju datubāzē un SatBase, lai frekvences visiem būtu aktuālas, bet uztvērēja dati palīdz mums papildināt uztvērēju sarakstu vietnē. Mēs nepārdodam datus un neizmantojam tos reklāmām.",
+     "Pamats: tava piekrišana. Tu to dod uztvērējā vai tīmekļa saskarnē ar ķeksi \"Esmu izlasījis Privātuma paziņojumu un piekrītu sūtīt augstāk atzīmētos datus.\" un ar pogu \"Piekrītu\". Ķeksis ir vienīgais, kas no rūpnīcas nav atzīmēts, un bez tā poga nedarbojas. Piekrišanu vari atsaukt jebkurā laikā (sk. zemāk).",
+     "Vienīgais, kas ar datiem tiek darīts automātiski: serveris saskaita katram modelim reģistrētos uztvērējus, katru tikai vienu reizi (pēc pirkstu nospieduma), un skaits parādās uztvērēja lapā vietnē. Kad alfa stadijā esošam modelim ir testētājs, kura uztvērējs ar attēlu ir darbojies dažas stundas, modelis vietnē var pāriet uz beta. Šis skaits un datums par tevi neko nepasaka."
+    ]
+   },
+   {
+    "titlu": "Kur glabājas dati",
+    "paragrafe": [
+     "Vietnes stb.hdsatelit.com serverī, kas īrēts no Hetzner, Vācijā (Eiropas Savienībā). Tos lasām tikai mēs, kas strādājam pie attēla."
+    ]
+   },
+   {
+    "titlu": "Cik ilgi tos glabājam",
+    "lista": [
+     "avāriju un kļūdu žurnāli un testu rezultāti: 6 mēneši;",
+     "atmiņa, procesors, temperatūra un palaišana, pēc tam izmantotie ekrāni un funkcijas: 12 mēneši;",
+     "noskenētie kanāli un uztvērēja dati: tikai pēdējā uztvērēja pakete, tik ilgi, kamēr esi reģistrēts;",
+     "piekrišana, vārds un e-pasts, publiskais vārds un konta sasaiste: līdz izstājies no programmas vai līdz paiet 12 mēneši bez jebkādas ziņas no uztvērēja;",
+     "uztvērēja pirkstu nospiedums: tik ilgi, kamēr esi reģistrēts; pēc izstāšanās no programmas serveris vēl 12 mēnešus glabā tikai tā summu bez identifikatora un bez citiem datiem, lai tā paša uztvērēja jauna reģistrācija netiktu paziņota kā jauns uztvērējs;",
+     "ziņojumi, atbildes un pievienotie žurnāli: arī līdz izstājies no programmas vai līdz paiet 12 mēneši bez jebkādas ziņas no uztvērēja; pievienotie ekrānuzņēmumi: 6 mēneši;",
+     "datubāzes rezerves kopijas, kas tiek veidotas katru dienu, glabā arī dzēstos datus ne ilgāk kā 14 dienas."
+    ],
+    "paragrafe_dupa": [
+     "Anonīmais, nejauši izvēlētais identifikators paliek uztvērējā uz nenoteiktu laiku, arī pēc datu dzēšanas. Vārds, e-pasts, publiskais vārds, konta sasaiste, profila atslēga un personīgās paketes tiek dzēstas; saglabātais identifikators nesaglabā profilu vai reģistrāciju serverī.",
+     "\"Bez jebkādas ziņas\" nozīmē bez nevienas paketes, piekrišanas vai ziņojuma no uztvērēja. Serveris pats katru dienu dzēš to, kam beidzies termiņš. Paliek tikai testētāju skaits katram modelim un datums, kad modelis tika apstiprināts: tie nav kāda dati."
+    ]
+   },
+   {
+    "titlu": "Kā atteikties un kā pieprasīt dzēšanu",
+    "pasi": [
+     "Noņem ķeksi kādam datu veidam testētāja izvēlnē sadaļā \"Dati, kurus es sūtu\", uztvērējā vai tīmekļa saskarnē: šis veids vairs netiek nosūtīts, un arī serveris to noraida.",
+     "Noņem ķeksi \"Sūtīt automātiski katru dienu\": vairs nekas netiek nosūtīts pats, tikai tas, ko tu sūti. Ja noņem ķeksi arī visiem veidiem, dati vairs netiek nosūtīti nemaz. Tas, ko esi nosūtījis, paliek glabāts līdz iepriekš minētajiem termiņiem.",
+     "Tu izvēlies \"Apturēt (reģistrācija tiek saglabāta)\": sūtīšana apstājas un tu izstājies no aktīvo testētāju skaita. Identifikators, profils, vārds, e-pasts, sasaistītais konts un tavas izvēles paliek; kad ieslēdz no jauna, tu turpini to pašu reģistrāciju. Pauze nav datu dzēšana.",
+     "Tu izvēlies \"Iziet no programmas un dzēst datus\" uztvērējā vai tīmekļa saskarnē: serveris dzēš visu, kas saistīts ar tavu identifikatoru (pirkstu nospiedumu, paketes, kanālus, uztvērēja datus, testu rezultātus, ziņojumus, vārdu un e-pastu, publisko vārdu un konta sasaisti). Uztvērējs dzēš personas datus, profila atslēgu un personīgās paketes, bet saglabā anonīmo identifikatoru uz nenoteiktu laiku. Bez interneta dzēšanas pieprasījums paliek saglabāts un tiek nosūtīts pirmais, kad atjaunojas savienojums. Atkārtota reģistrācija izmanto to pašu identifikatoru, ar jaunu piekrišanu un bez dzēstā profila.",
+     "Bez uztvērēja (atdevi to kādam citam, pāršuvi vai tas vairs neieslēdzas): raksti mums uz contact@hdsatelit.com ar identifikatoru, un mēs dzēsīsim datus."
+    ],
+    "paragrafe_dupa": [
+     "Piekrišanas atsaukšana nemaina to, kas ar datiem darīts līdz tam brīdim."
+    ]
+   },
+   {
+    "titlu": "Tavas tiesības",
+    "paragrafe": [
+     "Tev ir tiesības uzzināt, kādi dati mums ir par tavu identifikatoru, un saņemt to kopiju, labot vārdu, e-pastu un publisko vārdu, pieprasīt datu dzēšanu un jebkurā laikā atsaukt piekrišanu. Atsaukšana nemaina to, kas ar datiem darīts līdz tam brīdim. Raksti mums uz contact@hdsatelit.com, norādot identifikatoru, un mēs atbildēsim ne vēlāk kā mēneša laikā. Pēdējo nosūtīto paketi vari jebkurā laikā apskatīt pašā uztvērējā sadaļā \"Ko es tagad sūtu\".",
+     "Ja uzskati, ka ar taviem datiem rīkojamies nepareizi, vari iesniegt sūdzību datu aizsardzības iestādē: Rumānijā tā ir Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro) vai tavas valsts iestāde."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Kad mainās paziņojums",
+    "paragrafe": [
+     "Versija 5, no 2026. gada 29. novembra, labo pilnās palīdzības, žurnālu ar maskētām parolēm un palaišanas tehniskā ziņojuma aprakstu. Versija 4 precizēja lokālā identifikatora saglabāšanu; versija 3 pievienoja piekļuves moduļus un pauzi. Paziņojuma maiņa prasa jaunu piekrišanu atzīmētajiem datiem. Līdz brīdim, kad piekrīti, testētāju programma aptur sūtīšanu, izņemot dzēšanas pieprasījumu.",
+     "Testētāja izvēlnes apakšā redzi savas piekrišanas datumu un pieņemtā paziņojuma versiju."
+    ]
+   }
+  ],
+  "noutati": [
+   "Paziņojums apraksta pilno palīdzību, žurnālus ar maskētām parolēm un automātisko palaišanas tehnisko ziņojumu. Palīdzība tiek palaista tikai tad, kad tu to pieprasi, un vari to apturēt jebkurā laikā."
+  ]
+ }
+}

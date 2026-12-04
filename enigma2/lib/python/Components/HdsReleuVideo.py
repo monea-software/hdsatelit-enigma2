@@ -91,7 +91,185 @@ def adresaPagina(cale):
 
 
 def esteLink(cale):
-	return adresaPagina(cale) is not None
+	return adresaPagina(cale) is not None or adresaStreamlink(cale) is not None
+
+
+def adresaStreamlink(cale):
+	"""Prefixul din buchete desemneaza o pagina, nu un protocol al playerului."""
+	if not isinstance(cale, str):
+		return None
+	a = unquote(cale.strip()) if "%3a" in cale.lower() else cale.strip()
+	if not a.lower().startswith("streamlink://"):
+		return None
+	a = a[len("streamlink://"):]
+	if not a.lower().startswith(("http://", "https://")):
+		a = "https://" + a
+	from urllib.parse import urlsplit
+	try:
+		return a if urlsplit(a).hostname and not any(ord(c) < 32 for c in a) else None
+	except ValueError:
+		return None
+
+
+T_STREAMLINK = N_("Nu am găsit un flux pentru acest canal. Verifică sursa și pachetul Streamlink din Extensii, apoi încearcă din nou.")
+T_REGIUNE = N_("Sursa nu oferă acest canal în țara în care te afli.")
+T_ACCES = N_("Sursa a refuzat accesul la acest canal (HTTP %s).")
+T_RETEA = N_("Legătura cu sursa canalului a eșuat sau a expirat.")
+
+
+def motivResolver(text):
+	"""Numai motive cunoscute pentru TV/web, fara adrese sau datele contului."""
+	t = str(text or "").lower()[:4096]
+	trad = globals().get("_", None)
+	if trad is None:
+		import builtins
+		trad = getattr(builtins, "_", lambda x: x)
+	for mesaj in (T_REGIUNE, T_RETEA, T_STREAMLINK):
+		if text in (mesaj, trad(mesaj)):
+			return trad(mesaj)
+	if any(x in t for x in ("geographic", "geo-block", "geoblock", "not available in your country", "not available in your region", "not accessible from your location")):
+		return trad(T_REGIUNE)
+	m = re.search(r"\b(401|403|451)\b", t)
+	if m:
+		return trad(T_ACCES) % m[1]
+	if any(x in t for x in ("connectionerror", "connection error", "timed out", "name resolution", "urlerror")):
+		return trad(T_RETEA)
+	return trad(T_STREAMLINK)
+
+# The CLI cannot expose a MuxedHLSStream as one URL. Its public API retains the
+# original master, which the receiver plays with both the audio and video tracks.
+# STR0112A (AS344, LCI pe SF8008 0.8.0): CDN-ul LCI raspunde 403 la agentul playerului (master, liste si segmente) si 200
+# la agentul sesiunii streamlink. Cand masterul raspunde fara cookie-uri, numai cu acel agent, playerul il primeste pe el
+# cu agentul dupa # (servicemp3 il pune pe toate cererile HLS, ca la yt-dlp); altfel ramane masterul local de mai jos
+# (o cale locala nu poate duce antete HTTP). Agentul sesiunii insoteste si adresele obisnuite.
+STREAMLINK_MASTER = '''import sys,json,logging
+from streamlink import Streamlink
+class Motive(logging.Handler):
+    message = ""
+    def emit(self, record):
+        if record.name.startswith("streamlink.plugins."):
+            self.message = record.getMessage()[:4096]
+h = Motive(logging.ERROR)
+logger = logging.getLogger("streamlink")
+logger.addHandler(h)
+def agent(s):
+    try: a = s.http.headers.get("User-Agent")
+    except Exception: return None
+    return a if isinstance(a, str) and 0 < len(a) <= 512 and all(32 <= ord(c) < 127 and c not in "#&%" for c in a) else None
+def direct(uri, a):
+    # the player sends only the agent, no cookies: the master must answer like that
+    if not (uri and a): return False
+    try:
+        import requests
+        r = requests.get(uri, headers={"User-Agent": a}, timeout=8)
+        try: return r.status_code == 200 and r.text.lstrip("\\ufeff").startswith("#EXTM3U")
+        finally: r.close()
+    except Exception: return False
+def resolve():
+    s = Streamlink()
+    s.set_option("http-timeout", 12)
+    v = s.streams(sys.argv[1]).get("best")
+    if v is None: return {"error":h.message or "no-stream"}
+    a = agent(s)
+    parti = [x.to_url() for x in getattr(v, "substreams", ())]
+    if not parti:
+        direct_url = v.to_url()
+        master = getattr(v, "multivariant", None)
+        ales = next((x for x in getattr(master, "playlists", ()) if x.uri == direct_url), None)
+        audio = [x for x in getattr(ales, "media", ()) if str(x.type).upper() == "AUDIO" and x.uri]
+        if audio:
+            pista = next((x for x in audio if x.default), audio[0])
+            parti = [direct_url, pista.uri]
+    master = getattr(getattr(v, "multivariant", None), "uri", None)
+    if parti and direct(master, a):
+        return {"url":master,"agent":a}
+    u = v.to_url() if not parti else master
+    return {"url":u,"substreams":parti,"agent":a}
+try:
+    try: result = resolve()
+    except Exception as e: result = {"error":h.message or str(e)[:4096]}
+finally:
+    logger.removeHandler(h)
+print(json.dumps(result))
+'''
+
+
+
+# The CLI cannot expose a MuxedHLSStream as one URL. Its public API retains the
+# original master, which the receiver plays with both the audio and video tracks.
+
+
+def _masterLocal(pagina, parti):
+	"""A local HLS master with direct broadcaster URLs, no relay and no fixed token in the bouquet."""
+	import hashlib
+	import os
+	import tempfile
+	from urllib.parse import urlsplit
+	if len(parti) != 2 or not all(isinstance(u, str) and u.startswith(("http://", "https://"))
+		and urlsplit(u).hostname and not any(c in u for c in ('"', '\r', '\n')) for u in parti):
+		return None
+	dosar = os.path.join(tempfile.gettempdir(), "hds-online-tv")
+	os.makedirs(dosar, exist_ok=True)
+	cale = os.path.join(dosar, hashlib.sha256(pagina.encode()).hexdigest()[:20] + ".m3u8")
+	text = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Audio",DEFAULT=YES,AUTOSELECT=YES,URI="%s"\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,AUDIO="audio"\n%s\n' % (parti[1], parti[0])
+	with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=dosar, delete=False) as f:
+		f.write(text)
+		tmp = f.name
+	os.replace(tmp, cale)
+	return cale
+
+
+def cuAgent(url, agent):
+	"""Adresa pentru player cu agentul sesiunii streamlink dupa # (servicemp3 il trimite la master, liste si segmente).
+	Fara agent, cu # deja in adresa sau cu un agent care ar strica forma (# & % sau semne de control): adresa ca atare."""
+	if (isinstance(agent, str) and 0 < len(agent) <= 512 and "#" not in url
+			and all(32 <= ord(c) < 127 and c not in "#&%" for c in agent)):
+		return "%s#User-Agent=%s" % (url, agent)
+	return url
+
+
+def adresaFluxStreamlink(pagina, anulat=None, termen=30):
+	"""Proces separat, cu termen si anulare la zap. Iesirea privata nu intra in jurnal."""
+	inceput = time.monotonic()
+	comenzi = ([PYTHON, "-c", STREAMLINK_MASTER, pagina],
+		[PYTHON, "-m", "streamlink", "--stream-url", "--loglevel", "none", pagina, "best"])
+	for cmd in comenzi:
+		p = None
+		try:
+			p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+			while True:
+				if (anulat is not None and anulat()) or time.monotonic() - inceput >= termen:
+					return None, T_STREAMLINK
+				try:
+					iesire, _erori = p.communicate(timeout=0.25)
+					break
+				except subprocess.TimeoutExpired:
+					pass
+			if p.returncode == 0 and len(iesire) <= 65536:
+				url = iesire.decode("utf-8", "replace").strip()
+				agent = None
+				if url.startswith("{"):
+					import json
+					info = json.loads(url)
+					if info.get("error"):
+						return None, motivResolver(info["error"])
+					agent = info.get("agent")
+					parti = info.get("substreams", [])
+					if len(parti) == 2:
+						local = _masterLocal(pagina, parti)
+						if local: return local, None
+						continue
+					url = info.get("url") or ""
+				from urllib.parse import urlsplit
+				if url.startswith(("http://", "https://")) and urlsplit(url).hostname and not any(ord(c) < 32 for c in url):
+					return cuAgent(url, agent), None
+		except (OSError, ValueError):
+			pass
+		finally:
+			if p is not None and p.poll() is None:
+				p.kill()
+				p.communicate()
+	return None, T_STREAMLINK
 
 
 def _instaleaza(porneste):
@@ -149,7 +327,13 @@ def extrageProces(pagina, anulat=None, termen=TERMEN_S):
 	"""Informatia yt-dlp (dict) dintr-un proces separat: python3 -m yt_dlp -j. anulat(): True opreste procesul (alt canal
 	ales). Arunca RuntimeError cu ultima linie de eroare a lui yt-dlp."""
 	import json
-	p = subprocess.Popen([PYTHON, "-m", "yt_dlp", "-j", "--no-warnings", "--no-playlist", "--no-color", "-f", FORMAT,
+	import shutil
+	js = []
+	for executabil, runtime in (("qjs", "quickjs"), ("quickjs", "quickjs"), ("node", "node"), ("deno", "deno")):
+		if shutil.which(executabil):
+			js = ["--js-runtimes", runtime]
+			break
+	p = subprocess.Popen([PYTHON, "-m", "yt_dlp", "-j", "--ignore-config", "--no-warnings", "--no-playlist", "--no-color"] + js + ["-f", FORMAT,
 		pagina], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 	inceput = time.time()
 	try:
@@ -238,7 +422,8 @@ def zap(session=None, service=None, **kwargs):
 		cale = service.getPath() if service is not None else ""
 	except Exception:
 		return None, None
-	pagina = adresaPagina(cale)
+	streamlink = adresaStreamlink(cale)
+	pagina = streamlink or adresaPagina(cale)
 	if pagina is None:
 		return None, None
 	print("[HdsReleuVideo] pagina video in lista de canale: scot fluxul")
@@ -250,7 +435,8 @@ def zap(session=None, service=None, **kwargs):
 		except Exception:
 			return True
 	inceput = time.time()
-	url, eroare = adresaFlux(pagina, anulat=anulat)
+	url, eroare = (adresaFluxStreamlink(pagina, anulat=anulat) if streamlink
+		else adresaFlux(pagina, anulat=anulat))
 	print("[HdsReleuVideo] %s dupa %.1f s" % ("flux gasit" if url else "fara flux", time.time() - inceput))
 	if url:
 		return url, None

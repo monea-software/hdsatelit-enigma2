@@ -1,0 +1,519 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "vuduo4k",
+ "generated_by": "receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py (PRT0212A); sumele din arhivele DL_DIR si din stratul OE-Alliance, schimbarile refacute pe ele; radacina imaginii nu e citita",
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "vuplus-tuner-turbo",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo_driver_4.1.45-1.17_arm_20181119.tar.gz",
+   "sha256": "41f7358a27bc6665c42cb785fff6d7b9583877eacf3dcf4cde1e09bc3c9d0b34",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo_4.1.45-1.17.bb",
+   "sum_name": "driver"
+  },
+  {
+   "package": "vuplus-tuner-turbo",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo_bin_fw_arm_20151104.tar.gz",
+   "sha256": "dd7e4f54957bedcac1f9a25bb31037a16b6c210916e6527cb4547298c237bdc8",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo_4.1.45-1.17.bb",
+   "sum_name": "binfw_arm"
+  },
+  {
+   "package": "vuplus-tuner-turbo2",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo2_driver_4.1.45-1.17_arm_20201207.tar.gz",
+   "sha256": "eee4c5ce7a63bfdc751e07041506021db8617228ce5e58e139bbf784eb53c84e",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo2_4.1.45-1.17.bb",
+   "sum_name": "driver"
+  },
+  {
+   "package": "vuplus-tuner-turbo2",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo2_bin_fw_arm_20201207.tar.gz",
+   "sha256": "9a130ee3a67994029eec37366a4cce67031d6d5e8bfda0ed8b6ce59983bbb376",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo2_4.1.45-1.17.bb",
+   "sum_name": "binfw"
+  },
+  {
+   "package": "vuplus-hdmi-in-helper",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig_arm",
+   "sha256": "50313e8e300664e22adb77599ab466ac2cf78028158f23b649e249fe51c4b14a",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper.bb"
+  },
+  {
+   "package": "vuplus-hdmi-in-helper",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig.sh",
+   "sha256": "eb9c7dceb5228c75c038b89128031972f770279ed8777c99d7433a0859eeab9b",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  },
+  {
+   "package": "vuplus-dvb-proxy-vuduo4k",
+   "kind": "dl",
+   "name": "vuplus-dvb-proxy-vuduo4k-4.1.45-20250706.r1.tar.gz",
+   "sha256": "c31ab1560810d331ea23eb1a104ffe3ab4ba8e959213ef4f66041ace19d4c797",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-drivers/vuplus-dvb-proxy-vuduo4k.bb"
+  },
+  {
+   "package": "vuplus-libgles-vuduo4k",
+   "kind": "dl",
+   "name": "libgles-vuduo4k-18.1-20191218.r0.tar.gz",
+   "sha256": "1f7f1854513640d4ca6b9969ad246857fad834406f75c735e90b879b50cfcfca",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vuduo4k.bb"
+  },
+  {
+   "package": "vuplus-platform-util-vuduo4k",
+   "kind": "dl",
+   "name": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz",
+   "sha256": "8a66977b1dc948414acde064447d5e372bc77a4ed0741a4d6c8dd1ae6f6413bb",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-platform-util-vuduo4k.bb"
+  },
+  {
+   "package": "vuplus-wifi-util-vuduo4k",
+   "kind": "dl",
+   "name": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz",
+   "sha256": "2a72e157496037805a5efa6db82a32669b7ed3096716bce9a872c527d7633859",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-wifi-util-vuduo4k.bb"
+  }
+ ],
+ "packages": {
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1"
+  },
+  "vuplus-dvb-proxy-vuduo4k": {
+   "source_sha256": "c31ab1560810d331ea23eb1a104ffe3ab4ba8e959213ef4f66041ace19d4c797",
+   "source": "vuplus-dvb-proxy-vuduo4k-4.1.45-20250706.r1.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-drivers/vuplus-dvb-proxy-vuduo4k.bb",
+   "version": "4.1.45-20250706.r1"
+  },
+  "vuplus-hdmi-in-helper": {
+   "source_sha256": "183cd24f2c98479d8c9026c6778dedf4dc1a38bb90c1bcd10e7999e4150871e9",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig_arm + meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig.sh",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper.bb",
+   "version": "1.0-r4"
+  },
+  "vuplus-libgles-vuduo4k": {
+   "source_sha256": "1f7f1854513640d4ca6b9969ad246857fad834406f75c735e90b879b50cfcfca",
+   "source": "libgles-vuduo4k-18.1-20191218.r0.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vuduo4k.bb",
+   "version": "18.1-20191218.r0"
+  },
+  "vuplus-platform-util-vuduo4k": {
+   "source_sha256": "8a66977b1dc948414acde064447d5e372bc77a4ed0741a4d6c8dd1ae6f6413bb",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-platform-util-vuduo4k.bb",
+   "version": "18.1-20191218.r0.2"
+  },
+  "vuplus-tuner-turbo": {
+   "source_sha256": "861ad8b42a654519118899e017ed3aadd27e98c1aa7508339bcaebe8b7675e0a",
+   "source": "vuplus_tuner_turbo_driver_4.1.45-1.17_arm_20181119.tar.gz + vuplus_tuner_turbo_bin_fw_arm_20151104.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo_4.1.45-1.17.bb",
+   "version": "4.1.45-1.17-20181119"
+  },
+  "vuplus-tuner-turbo2": {
+   "source_sha256": "4afa908d0a962e95ce8836255b9ff23b42e54d6fa395a5fab586f0c598694e69",
+   "source": "vuplus_tuner_turbo2_driver_4.1.45-1.17_arm_20201207.tar.gz + vuplus_tuner_turbo2_bin_fw_arm_20201207.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo2_4.1.45-1.17.bb",
+   "version": "4.1.45-1.17-20201207"
+  },
+  "vuplus-wifi-util-vuduo4k": {
+   "source_sha256": "2a72e157496037805a5efa6db82a32669b7ed3096716bce9a872c527d7633859",
+   "source": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-wifi-util-vuduo4k.bb",
+   "version": "18.1-20230613.r0.2"
+  }
+ },
+ "files": [
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/modules/4.1.45-1.17/extra/bcm_event.ko",
+   "package": "vuplus-dvb-proxy-vuduo4k",
+   "source": "vuplus-dvb-proxy-vuduo4k-4.1.45-20250706.r1.tar.gz:bcm_event.ko",
+   "algorithm": "sha256",
+   "hash": "0e053a5df6a650853586b7b7e6d0701f72d644f1af86bcfc2b196bf545c90b4a"
+  },
+  {
+   "path": "/lib/modules/4.1.45-1.17/extra/brcmfb.ko",
+   "package": "vuplus-dvb-proxy-vuduo4k",
+   "source": "vuplus-dvb-proxy-vuduo4k-4.1.45-20250706.r1.tar.gz:brcmfb.ko",
+   "algorithm": "sha256",
+   "hash": "49ae9e9368c80801f280021c321829556b2a9eeaf3bfff7d5b2854d4ed7e5073"
+  },
+  {
+   "path": "/lib/modules/4.1.45-1.17/extra/dvb-bcm7278.ko",
+   "package": "vuplus-dvb-proxy-vuduo4k",
+   "source": "vuplus-dvb-proxy-vuduo4k-4.1.45-20250706.r1.tar.gz:dvb-bcm7278.ko",
+   "algorithm": "sha256",
+   "hash": "6a20f975df7886259bcb5a16937dd6c91de5d7a1f915408f7696a2f55b300bd5"
+  },
+  {
+   "path": "/lib/modules/4.1.45-1.17/extra/dvb_base.ko",
+   "package": "vuplus-dvb-proxy-vuduo4k",
+   "source": "vuplus-dvb-proxy-vuduo4k-4.1.45-20250706.r1.tar.gz:dvb_base.ko",
+   "algorithm": "sha256",
+   "hash": "17fb1c40c098ec02810bda202faae13811f691e0c7f878247931177bfbe5a58d"
+  },
+  {
+   "path": "/lib/modules/4.1.45-1.17/extra/fpga_directc.ko",
+   "package": "vuplus-dvb-proxy-vuduo4k",
+   "source": "vuplus-dvb-proxy-vuduo4k-4.1.45-20250706.r1.tar.gz:fpga_directc.ko",
+   "algorithm": "sha256",
+   "hash": "9225a0bb58d1a17ca3fd2e6d18b2207a204530c65361a253e6035047ae5e4eab"
+  },
+  {
+   "path": "/lib/modules/4.1.45-1.17/extra/procmk.ko",
+   "package": "vuplus-dvb-proxy-vuduo4k",
+   "source": "vuplus-dvb-proxy-vuduo4k-4.1.45-20250706.r1.tar.gz:procmk.ko",
+   "algorithm": "sha256",
+   "hash": "8028845cd049a9b615c1ce44081bcaf6f7f2b34be4619cfd3bef812c78bbbcfe"
+  },
+  {
+   "path": "/lib/modules/4.1.45-1.17/extra/wakeup_drv.ko",
+   "package": "vuplus-dvb-proxy-vuduo4k",
+   "source": "vuplus-dvb-proxy-vuduo4k-4.1.45-20250706.r1.tar.gz:wakeup_drv.ko",
+   "algorithm": "sha256",
+   "hash": "7bc423ce0c404e782181a22c9f1a93871b39fa9004f6e99bd6c200e51bce9913"
+  },
+  {
+   "path": "/etc/init.d/update_systemconfig.sh",
+   "package": "vuplus-hdmi-in-helper",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig.sh",
+   "algorithm": "sha256",
+   "hash": "eb9c7dceb5228c75c038b89128031972f770279ed8777c99d7433a0859eeab9b"
+  },
+  {
+   "path": "/usr/bin/update_systemconfig",
+   "package": "vuplus-hdmi-in-helper",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig_arm",
+   "algorithm": "sha256",
+   "hash": "50313e8e300664e22adb77599ab466ac2cf78028158f23b649e249fe51c4b14a"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "vuplus-libgles-vuduo4k",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vuduo4k.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "vuplus-libgles-vuduo4k",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vuduo4k.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libdvb_base.so",
+   "package": "vuplus-libgles-vuduo4k",
+   "source": "libgles-vuduo4k-18.1-20191218.r0.tar.gz:libgles-vuduo4k/lib/libdvb_base.so",
+   "algorithm": "sha256",
+   "hash": "46919963ee5ece8f79a70ee326efffeec358d1e2fe6c76793e6fdd503da85c1e"
+  },
+  {
+   "path": "/usr/lib/libdvb_client.so",
+   "package": "vuplus-libgles-vuduo4k",
+   "source": "libgles-vuduo4k-18.1-20191218.r0.tar.gz:libgles-vuduo4k/lib/libdvb_client.so",
+   "algorithm": "sha256",
+   "hash": "25fa3dcb9d38c514ad667d2142d511e5356a184cc28cfee9df80a5a7dc559975"
+  },
+  {
+   "path": "/usr/lib/libnxpl.so",
+   "package": "vuplus-libgles-vuduo4k",
+   "source": "libgles-vuduo4k-18.1-20191218.r0.tar.gz:libgles-vuduo4k/lib/libnxpl.so",
+   "algorithm": "sha256",
+   "hash": "9ee4b20019eaf9042826022555b8f3a54e2fe6224561b0c9a9249e2af22d9dac"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "vuplus-libgles-vuduo4k",
+   "source": "libgles-vuduo4k-18.1-20191218.r0.tar.gz:libgles-vuduo4k/lib/libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "5872f097a5b534a60181e2172decf03011bd9ba86df5e3f294e5629a88b35b2e",
+   "exception": {
+    "reason": "reteta OE-Alliance vuplus-libgles.inc: patchelf --set-soname libv3ddriver.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles.inc (sha256 9b265284bb319245f965fbff395b9794d5b5ccf755e5298079ee623e29975e2a); patchelf-native 0.19.2 (openembedded-core ae5caface; builds/hds070/sf8008/tmp/sysroots-components/x86_64/patchelf-native/usr/bin/patchelf, sha256 9fb24af2415a5b79f89e84b52a2f06ef3500bcac17b5dcce452ebc623c0edbc3)",
+    "algorithm": "sha256",
+    "hash": "f87c10674dbc50b0c768f3b81ae4911accd2a4f6724a3da90b36d1538612a149"
+   }
+  },
+  {
+   "path": "/etc/init.d/vuplus-platform-util",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-platform-util-vuduo4k/vuplus-platform-util.sysvinit",
+   "algorithm": "sha256",
+   "hash": "bf0f70fda928c44aabe103369f9154320cb7b4713d5abc72648d91513c002083"
+  },
+  {
+   "path": "/usr/bin/bp3flash.py",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-platform-util-vuduo4k/bp3flash.py",
+   "algorithm": "sha256",
+   "hash": "5cf4995e1ed904f7073abec0338620fe6ad3993e35a9d255bb6a868dd6c284f3"
+  },
+  {
+   "path": "/usr/bin/config",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz:platform-util-vuduo4k/config",
+   "algorithm": "sha256",
+   "hash": "35e8e48b63b06ee765b304f70310ba6cf9eb9b0f89bfaa10a0201d6fad3e9517"
+  },
+  {
+   "path": "/usr/bin/dvb_server",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz:platform-util-vuduo4k/dvb_server",
+   "algorithm": "sha256",
+   "hash": "e142c4d78f4d8006f5b90fdfcf68f39c355161abf8b4e5b442258de5711744a7"
+  },
+  {
+   "path": "/usr/bin/init_client",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz:platform-util-vuduo4k/init_client",
+   "algorithm": "sha256",
+   "hash": "1f10d0be75f2616acaaa6bd5d2a24b317d99269f1c51e5ef21135c9a37c87513"
+  },
+  {
+   "path": "/usr/bin/sage_bl.bin",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz:platform-util-vuduo4k/sage_bl.bin",
+   "algorithm": "sha256",
+   "hash": "4a8d04c6233df3e267806e014703b966e3337a5ed8fcb8b5437f4a0439f78ca3"
+  },
+  {
+   "path": "/usr/bin/sage_framework.bin",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz:platform-util-vuduo4k/sage_framework.bin",
+   "algorithm": "sha256",
+   "hash": "7ecd03b1f209df7e10567026d33f96da24e6f9be78343b1281d409e8b013a536"
+  },
+  {
+   "path": "/usr/bin/sage_ta_antirollback.bin",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz:platform-util-vuduo4k/sage_ta_antirollback.bin",
+   "algorithm": "sha256",
+   "hash": "6526107f4d4c96d2f01ef6ac4e02a98c518111d8437a2d8f1dacc6b35272351a"
+  },
+  {
+   "path": "/usr/bin/sage_ta_bp3.bin",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz:platform-util-vuduo4k/sage_ta_bp3.bin",
+   "algorithm": "sha256",
+   "hash": "99136899389d243c1bfb9980098d12899006236b42af0c43883c08175d4e66d3"
+  },
+  {
+   "path": "/usr/bin/sage_ta_hdcp22.bin",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz:platform-util-vuduo4k/sage_ta_hdcp22.bin",
+   "algorithm": "sha256",
+   "hash": "76ebca1a9bd915924acf8d2fb4cbd7dc553d2ac9bd12c33b40e8fad628f61090"
+  },
+  {
+   "path": "/usr/bin/sage_ta_manufacturing.bin",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz:platform-util-vuduo4k/sage_ta_manufacturing.bin",
+   "algorithm": "sha256",
+   "hash": "1b9c10db828f97bd072d2e8bbab71ec651e9ff5714eedea1245b13be85dad126"
+  },
+  {
+   "path": "/usr/bin/sage_ta_secure_video.bin",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz:platform-util-vuduo4k/sage_ta_secure_video.bin",
+   "algorithm": "sha256",
+   "hash": "d33eef9ac13160d74d2ce2c1a680cafd70a024654d4154a7ee848a4e0b9291da"
+  },
+  {
+   "path": "/usr/bin/sage_ta_utility.bin",
+   "package": "vuplus-platform-util-vuduo4k",
+   "source": "platform-util-vuduo4k-18.1-20191218.r0.tar.gz:platform-util-vuduo4k/sage_ta_utility.bin",
+   "algorithm": "sha256",
+   "hash": "41b5adbb61047fe8f69949e7fc73a24e074e0e8c3f80bc5ceea3f1718edf8287"
+  },
+  {
+   "path": "/lib/firmware/Vuplus_Turbo_USB_0101.fw",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_bin_fw_arm_20151104.tar.gz:Vuplus_Turbo_USB_0101.fw",
+   "algorithm": "sha256",
+   "hash": "c46ac6f3dc30ee7d3d2bb102c86ed4b082545007d147df381b12c9c49d7267a5"
+  },
+  {
+   "path": "/lib/modules/4.1.45-1.17/kernel/drivers/media/usb/vuplus/vuplus_tuner_turbo_driver.ko",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_driver_4.1.45-1.17_arm_20181119.tar.gz:vuplus_tuner_turbo_driver.ko",
+   "algorithm": "sha256",
+   "hash": "bc67f33ab8865d2f7bee9e2925bcaef0115129da1394ab263b9b8b150c4169e4"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo_c",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_bin_fw_arm_20151104.tar.gz:vuplus_turbo_c",
+   "algorithm": "sha256",
+   "hash": "dffb1afd9d2095179f177bcf02ac429dbdf3fc2672114e7afc15d7c0d5b57926"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo_t",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_bin_fw_arm_20151104.tar.gz:vuplus_turbo_t",
+   "algorithm": "sha256",
+   "hash": "030e7ec01f0a5e9c0d7fbecfe8972114c476edbf0ef4c4f31cbaddc0228ce6ba"
+  },
+  {
+   "path": "/lib/firmware/Vuplus_Turbo2_USB_0100.fw",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_bin_fw_arm_20201207.tar.gz:Vuplus_Turbo2_USB_0100.fw",
+   "algorithm": "sha256",
+   "hash": "fb0afe66a11c08a0f3d2262b8c7a25e66960fa3daee11432532d80903c6127b3"
+  },
+  {
+   "path": "/lib/modules/4.1.45-1.17/kernel/drivers/media/usb/vuplus/vuplus_tuner_turbo2_driver.ko",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_driver_4.1.45-1.17_arm_20201207.tar.gz:vuplus_tuner_turbo2_driver.ko",
+   "algorithm": "sha256",
+   "hash": "bdae9ab1081c51931dedd28f066ee6a6964833c0ac28657bd4e1e7dc7d3ded97"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo2_c",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_bin_fw_arm_20201207.tar.gz:vuplus_turbo2_c",
+   "algorithm": "sha256",
+   "hash": "e8b040f732601eee0bec159aa2e589db88c55979668f4a024acd4a0f165d6941"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo2_t",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_bin_fw_arm_20201207.tar.gz:vuplus_turbo2_t",
+   "algorithm": "sha256",
+   "hash": "7ca2bc1fdeeccdb9d6d8d37973ce9bf62a972403425a21f2ee941251bcf49a0f"
+  },
+  {
+   "path": "/etc/init.d/vuplus-wifi-init.sh",
+   "package": "vuplus-wifi-util-vuduo4k",
+   "source": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz:vuplus-wifi-util-vuduo4k/vuplus-wifi-init.sh",
+   "algorithm": "sha256",
+   "hash": "fa549ff1417e6bf1b3c036df2f21c9edecf510ea6aef7f3cfd46981fbbe37019",
+   "exception": {
+    "reason": "oea_wifi_pick (vuplus-wifi-util.inc): incarcarea lui dhd.ko inlocuita cu modprobe bcmdhd, fara /tmp/bcm",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-vuplus/recipes-bsp/vuplus-wifi-util.inc (sha256 8d34dab5e8d8af418e86b568919f9e028f65e18868c5013acb5bbd858b3d4b1f); forced_oot_wifi(d, \"bcmdhd\"): FORCE_OOT_WIFI ?= \"rtl8192eu bcmdhd\" din meta-oe/classes/oea-wifi-driver.bbclass, nesetat in stratul nostru",
+    "algorithm": "sha256",
+    "hash": "44304987fad06624299dbd22d54fec7fa83979730e8660a31d245bfc219618f0"
+   }
+  },
+  {
+   "path": "/etc/udev/bcmwifi_drv.sh",
+   "package": "vuplus-wifi-util-vuduo4k",
+   "source": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz:vuplus-wifi-util-vuduo4k/bcmwifi_drv.sh",
+   "algorithm": "sha256",
+   "hash": "ce29c13588e0810a10a31bba7482f4616efbda0abe87f5d8045ac1f7bdf715de",
+   "exception": {
+    "reason": "oea_wifi_pick (vuplus-wifi-util.inc): incarcarea lui dhd.ko inlocuita cu modprobe bcmdhd, fara /tmp/bcm",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-vuplus/recipes-bsp/vuplus-wifi-util.inc (sha256 8d34dab5e8d8af418e86b568919f9e028f65e18868c5013acb5bbd858b3d4b1f); forced_oot_wifi(d, \"bcmdhd\"): FORCE_OOT_WIFI ?= \"rtl8192eu bcmdhd\" din meta-oe/classes/oea-wifi-driver.bbclass, nesetat in stratul nostru",
+    "algorithm": "sha256",
+    "hash": "9333d69d5899d9c42318d7f6ef41356d628b5e7b9fc8396ed1d16ed16fb69304"
+   }
+  },
+  {
+   "path": "/etc/udev/bcmwifi_firmware.sh",
+   "package": "vuplus-wifi-util-vuduo4k",
+   "source": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz:vuplus-wifi-util-vuduo4k/bcmwifi_firmware.sh",
+   "algorithm": "sha256",
+   "hash": "3438e89bed997ecef07e8b4203e364a907135dc86d333f5993d6b88ed7729afd"
+  },
+  {
+   "path": "/lib/firmware/bcm43569/bcm43569-firmware.bin",
+   "package": "vuplus-wifi-util-vuduo4k",
+   "source": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz:vuplus-wifi-util-vuduo4k/bcm43569-firmware.bin",
+   "algorithm": "sha256",
+   "hash": "af25b5aecfb33fd6368b5cc7023a94df7616ea235fb9cb4b53fd919bcce62e99"
+  },
+  {
+   "path": "/lib/firmware/bcm43569/bcm43569_iton.nvm",
+   "package": "vuplus-wifi-util-vuduo4k",
+   "source": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz:vuplus-wifi-util-vuduo4k/bcm43569_iton.nvm",
+   "algorithm": "sha256",
+   "hash": "388976d90ab3126a1de8e3c7758dca0ac071832ec463783774b1e801134909da"
+  },
+  {
+   "path": "/usr/bin/bcmdl",
+   "package": "vuplus-wifi-util-vuduo4k",
+   "source": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz:vuplus-wifi-util-vuduo4k/bcmdl",
+   "algorithm": "sha256",
+   "hash": "f2053ab514f956ede52685203a88c0edc15f8eb11cb00adad32206cc45fef222"
+  },
+  {
+   "path": "/usr/bin/wl",
+   "package": "vuplus-wifi-util-vuduo4k",
+   "source": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz:vuplus-wifi-util-vuduo4k/wl",
+   "algorithm": "sha256",
+   "hash": "3181a8239768c63f5270219091c5cfeeb31a0318bd804a44500255e90ef6e8c3"
+  },
+  {
+   "path": "/usr/bin/wl-config.sh",
+   "package": "vuplus-wifi-util-vuduo4k",
+   "source": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz:vuplus-wifi-util-vuduo4k/wl-config.sh",
+   "algorithm": "sha256",
+   "hash": "4bbda6340c1ee073f5c54eee3a19928f59626d0fa9b14babdf9a2619af9acd7e"
+  },
+  {
+   "path": "/usr/bin/wl-down.sh",
+   "package": "vuplus-wifi-util-vuduo4k",
+   "source": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz:vuplus-wifi-util-vuduo4k/wl-down.sh",
+   "algorithm": "sha256",
+   "hash": "242da7ec0a0198d983f7b4b321a75aa2c32d646fb1cfe70863e06635ff028a85"
+  },
+  {
+   "path": "/usr/local/modules/dhd.ko",
+   "package": "vuplus-wifi-util-vuduo4k",
+   "source": "vuplus-wifi-util-vuduo4k-18.1-20230613.r0.tar.gz:vuplus-wifi-util-vuduo4k/dhd.ko",
+   "algorithm": "sha256",
+   "hash": "5e5efdfd4a7771cb7a4a8ebee3b246f6b20ffb0e29beefda67cd1724cc3edbc3",
+   "exception": {
+    "reason": "dhd.ko inchis scos de oea_wifi_pick (vuplus-wifi-util.inc): cipul Broadcom merge cu bcmdhd compilat din sursa",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-vuplus/recipes-bsp/vuplus-wifi-util.inc (sha256 8d34dab5e8d8af418e86b568919f9e028f65e18868c5013acb5bbd858b3d4b1f); forced_oot_wifi(d, \"bcmdhd\"): FORCE_OOT_WIFI ?= \"rtl8192eu bcmdhd\" din meta-oe/classes/oea-wifi-driver.bbclass, nesetat in stratul nostru",
+    "kind": "absent"
+   }
+  }
+ ]
+}

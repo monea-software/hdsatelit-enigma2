@@ -123,7 +123,7 @@ def grafic(M):
 def stare(M=None):
 	"""Pentru GET /api/cpu."""
 	M = _m(M)
-	d = M.citire(1.0)
+	d = getattr(M, "citireFundal", M.citire)(1.0)
 	t = d.get("temperatura")
 	mod = _modAles(M, d)
 	toate = M.moduri()

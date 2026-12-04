@@ -1746,9 +1746,8 @@ class LucrareFundal(object):
 			self._legatura = self._ceas.timeout.connect(self._verifica)
 		except AttributeError:
 			self._ceas.callback.append(self._verifica)
-		fir = threading.Thread(target=self._ruleaza, args=(functie,), name="HdsPazaModel")
-		fir.daemon = True
-		fir.start()
+		from Tools.HdsFirScurt import FirScurt
+		self._fir = FirScurt(self._ruleaza, (functie,), "HdsPazaModel")
 		self._ceas.start(interval_ms, False)
 
 	def oprit(self):

@@ -186,7 +186,10 @@
         {"nume": "pozitie", "tipar": "^[0-9]{1,3}([.,][0-9])?[EeWw]$", "cerut": false},
         {"nume": "frecventa", "tipar": "^[0-9]{4,5}$", "cerut": false},
         {"nume": "pol", "tipar": "^[HVLRhvlr]$", "cerut": false},
-        {"nume": "rata", "tipar": "^[0-9]{3,6}$", "cerut": false}
+        {"nume": "rata", "tipar": "^([0-9]{3,6}|-)$", "cerut": false},
+        {"nume": "isi", "tipar": "^([0-9]{1,3}|-)$", "cerut": false},
+        {"nume": "pls", "tipar": "^([Rr][Oo][Oo][Tt]|[Gg][Oo][Ll][Dd]|[Cc][Oo][Mm][Bb][Oo])$", "cerut": false},
+        {"nume": "cod_pls", "tipar": "^[0-9]{1,6}$", "cerut": false}
       ]
     },
     {

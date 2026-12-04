@@ -22,7 +22,7 @@ from Components.Converter.XmlMultiContent import XmlMultiContent, umpleRand
 CAMPURI = ("ServiceName", "EntryName", "MarkerName", "FolderName", "Number", "Picon", "ServiceTypeImage", "CryptoImage",
 	"RecordingIndicator", "FolderImage", "MarkerImage", "IsInBouquetImage", "ServiceResolutionImage", "Progress",
 	"ProgressText", "Remain", "RemainDuration", "Elapsed", "ElapsedDuration", "ElapsedRemainDuration", "ServiceTypeName",
-	"ProviderName")
+	"ProviderName", "ServiceMarks")
 EVENIMENT = ("Title", "ShortDescription", "ExtendedDescription", "Description", "StartTime", "EndTime", "StartEndTime",
 	"Duration", "StartTimeDuration", "StartTimeEndTimeDuration", "Image", "ImageOrPicon")
 SUFIXE = ("1", "2", "3", "P")
@@ -38,6 +38,29 @@ COLOANE = len(INDEX)
 SELECTAT, MARCAT, SEMN, SEMN_NUMEROTAT, CANAL, DOSAR, INREGISTRAT, TRANSMIS, INDISPONIBIL = 1, 2, 4, 8, 16, 32, 64, 128, 256
 
 TTL_EPG = 30
+
+
+def semneLista(ref):
+	"""Detaliile randului mare, din baza DVB nativa, fara citiri de fisiere."""
+	try:
+		from enigma import eDVBDB
+		from Components.config import config
+		if ref.type != eServiceReference.idDVB or ref.getPath():
+			return ""
+		c = config.usage
+		mod = getattr(getattr(c, "hds_semne_lista", None), "value", "ambele")
+		rez = []
+		if mod in ("ambele", "codat") and eDVBDB.getInstance().isCrypted(ref):
+			rez.append("$")
+		if getattr(getattr(c, "hds_lista_tip", None), "value", False):
+			tip = ref.getData(0)
+			rez.append("UHD" if tip in (31, 32) else "HD" if tip in (17, 22, 25, 27) else _("Radio") if tip in (2, 10) else "SD")
+		if mod in ("ambele", "sursa"):
+			poz = ref.getUnsignedData(4) >> 16
+			rez.append(_("Cablu") if poz == 0xffff else _("Terestru") if poz == 0xeeee else _("Satelit"))
+		return "  ".join(rez)
+	except Exception:
+		return ""
 
 
 def _ora(t):
@@ -154,12 +177,21 @@ class SablonListaCanale(object):
 		s = ref.toString()
 		acum = time()
 		e = self.epg.get(s)
-		if e is not None and acum - e[0] < TTL_EPG:
-			return e[1]
+		if e is not None:
+			valabile = [x for x in e[1] if x[0] + x[1] > acum]
+			limita = TTL_EPG if valabile and valabile[0][0] <= acum else 1
+			if acum - e[0] < limita:
+				return valabile
 		ev = []
 		try:
 			rez = eEPGCache.getInstance().lookupEvent(["BDTSE", (s, 0, -1, 720)]) or []
-			ev = [x for x in rez if x and x[0]][:3]
+			ev = [x for x in rez if x and x[0] and x[0] + (x[1] or 0) > acum][:3]
+			if not ev or ev[0][0] > acum:
+				info = eServiceCenter.getInstance().info(ref)
+				eit = info.getEvent(ref) if info else None
+				if eit and eit.getBeginTime() <= acum < eit.getBeginTime() + eit.getDuration() and eit.getEventName():
+					ev.insert(0, (eit.getBeginTime(), eit.getDuration(), eit.getEventName(), eit.getShortDescription(), eit.getExtendedDescription()))
+					ev = ev[:3]
 		except Exception as err:
 			print("[HdsServiceListSablon] ghidul: %s" % err)
 		if len(self.epg) > 400:
@@ -212,6 +244,8 @@ class SablonListaCanale(object):
 			r[INDEX["FolderImage"]] = self._poza("skin_default/icons/folder.png")
 		r[INDEX["Number"]] = (numar or "") if self._arata("showNumber") and self._numereLista() else ""
 		if steaguri & CANAL:
+			if self.element.get("hdsDetails") == "1":
+				r[INDEX["ServiceMarks"]] = semneLista(ref)
 			sigla = self._sigla(ref) if self._arata("showPicon") else None
 			r[INDEX["Picon"]] = sigla
 			r[INDEX["ImageOrPicon1"]] = sigla

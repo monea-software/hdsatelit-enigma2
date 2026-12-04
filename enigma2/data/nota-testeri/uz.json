@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "uz": {
+  "titlu": "Beta-sinovchilar uchun maxfiylik eslatmasi",
+  "versiune_text": "5-versiya, 2026-yil 29-noyabr",
+  "rezumat": "HD Satelit tizimining beta-sinovchisi bo‘lganingizda qabul qiluvchingiz qanday ma‘lumotlarni yuborishi, ularni kim olishi, nima uchun, qancha vaqt saqlashimiz va istalgan vaqtda qanday voz kechishingiz haqida.",
+  "sectiuni": [
+   {
+    "titlu": "Qisqacha",
+    "paragrafe": [
+     "Qabul qiluvchi tasodifiy identifikator oladi. Ism va e-pochta ixtiyoriy. Ma‘lumotlardan modelingizda tizimni yaxshilash uchun foydalanamiz. Jurnallar quyida tasvirlangan texnik ma‘lumotlarni o‘z ichiga olishi mumkin; parollar yashiriladi.",
+     "Qabul qiluvchi qo‘shimcha ravishda o‘z platasidan hisoblangan «barmoq izi»ni yuboradi, shunda u bir necha slotga o‘rnatilgan yoki qayta o‘rnatilgan bo‘lsa ham faqat bir marta hisoblanadi. Barmoq izidan MAC-manzil yoki seriya raqamini aniqlab bo‘lmaydi va bular resiverdan tashqariga chiqmaydi.",
+     "Sinovchi dasturi ma‘lumotlari rozilikdan keyin, faqat belgilangan turlar uchun yuboriladi. Alohida, muvaffaqiyatsiz yoqilish quyida tasvirlangan texnik hisobotni avtomatik yuborishi mumkin. Yordam faqat siz so‘raganingizda boshlanadi.",
+     "Agar \"Har kuni avtomatik yuborish\" belgisini qo‘yilgan holda qoldirsangiz, qabul qiluvchi kuniga bir marta, kechasi, faqat siz belgilagan turlarni o‘zi yuboradi. Belgini istalgan vaqtda olib tashlashingiz mumkin.",
+     "Sinovchi sifatida ro‘yxatdan o‘tishdan alohida, muvaffaqiyatsiz yoqilishda qabul qiluvchi yoqilishni tuzatish uchun shaxsiy ma‘lumotlarsiz anonim texnik hisobotni avtomatik yuborishi mumkin. Agar qabul qiluvchi forumida yozsangiz, xabar siz tanlagan nom bilan yoki avtomatik nom bilan ommaviy ko‘rinadi."
+    ]
+   },
+   {
+    "titlu": "Ma‘lumotlarni kim oladi",
+    "paragrafe": [
+     "Ma'lumotlarni HD Satelit tizimini yaratuvchi jismoniy shaxs Eduard Monea oladi. Monea Software va HD Satelit - u ishlaydigan brendlar; ular kompaniya emas.",
+     "Ma‘lumotlaringiz haqidagi har qanday savol uchun bizga contact@hdsatelit.com manziliga yozing."
+    ],
+    "legaturi": [
+     [
+      "Bizga contact@hdsatelit.com manziliga yozing",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "To‘lovsiz yoki boshqa mukofotlarsiz",
+    "paragrafe": [
+     "Beta-sinovchi faoliyati ixtiyoriy bo‘lib, pul yoki boshqa tarzda mukofotlanmaydi. Sizning foydangiz - o‘z qabul qiluvchingizda xohlaganingizdek ishlaydigan yanada yaxshi dasturiy ta‘minotdir. HD Satelit jismoniy shaxs tomonidan juda cheklangan resurslar bilan ishlab chiqiladi; ular qimmat bo‘lgan sinov qabul qiluvchilari va dasturlash vositalari uchun sarflanadi. Agar ishlab chiqaruvchilardan homiylik, yangi qabul qiluvchilar yoki sovrinlar olsak, budjet imkon berganicha ularni tanlovlar orqali beta-sinovchilarga taqdim etamiz. Ungacha ochiq kodli hamjamiyat ruhida ishlaymiz: har bir kishining hissasi dasturni hamma uchun yaxshiroq qiladi."
+    ]
+   },
+   {
+    "titlu": "Qabul qiluvchi qanday ma‘lumotlarni yuboradi",
+    "paragrafe": [
+     "Ro'yxatdan o'tganda qabul qiluvchi sizga zavoddan hammasi belgilangan oltita ma'lumot turini, har birini o'z qisqa qatori bilan va ularning ostida \"Har kuni avtomatik yuborish\" belgisini ko'rsatadi (pastda, avtomatik yuborishga qarang). Ro'yxatdan o'tganda yoki keyinroq sinovchi menyusidan, \"Yuboradigan ma’lumotlarim\" bo'limida, qabul qiluvchida yoki veb-interfeysda istalganidan belgini olib tashlashingiz mumkin. Faqat belgilangan turlar yuboriladi."
+    ],
+    "tabel": [
+     [
+      "Ishdan chiqish va xatolar jurnali",
+      "Interfeys to‘xtaganda yoki ekran qulaganda nima sodir bo‘lgani; parollar yashiriladi, jurnaldagi boshqa texnik ma‘lumotlar qolishi mumkin."
+     ],
+     [
+      "Qidirilgan kanallar",
+      "Qidiruv paytida topilgan sun‘iy yo‘ldoshlar, chastotalar va kanal nomlari; barcha qabul qiluvchilar ma‘lumotlar bazasi va SatBase uchun. Sevimlilar, kabel va yerusti kanallari kirmaydi."
+     ],
+     [
+      "Xotira, protsessor, harorat va ishga tushirish",
+      "Kun davomida resiver qanchalik bandligi va ishga tushishi qancha vaqt olishi."
+     ],
+     [
+      "Foydalanilgan ekranlar va funksiyalar",
+      "Qaysi ekranlarni va qanchalik tez-tez ochishingiz; nimani birinchi bo‘lib yaxshilashni bilishimiz uchun."
+     ],
+     [
+      "Resiver ma’lumotlari",
+      "Xotira, tyunerlar, tarmoq kartalari (MAC manzilsiz), HDMI chiqishi va o'rnatilgan drayverlar hamda kirish modullari, shunda biz proshivka va resiverlar ro'yxatini moslashtira olamiz."
+     ],
+     [
+      "Test natijalari",
+      "Tester menyusidan ishga tushirgan testlaringiz natijalari: sizning modelingizda nima ishlaydi va nima ishlamaydi."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Har bir paketning boshida bir xil bir nechta qator bor: tasodifiy identifikator, qabul qiluvchi barmoq izi, qabul qiluvchi modeli, model qo‘riqchisining hukmi (chip, plata turi va GB ga yaxlitlangan ichki xotira, ya‘ni aynan sizning qabul qiluvchingiz emas, balki model qiymatlari), tizim versiyasi, menyu tili, ishlash soatlari va ma‘lumotlar to‘plangan vaqt. Modelni siz emas, tizim aytadi: agar model qo‘riqchisi qabul qiluvchini tanimasa, model bo‘sh ketadi.",
+     "\"Men roziman\"ni tanlaganingizda rozilik (belgilaringiz, eslatma versiyasi va, agar yozgan bo‘lsangiz, ism va e-pochta) hamda belgilangan turlarning birinchi yuborilishi ketadi. Shundan so‘ng har bir tur pastda yozilganidek yuboriladi."
+    ]
+   },
+   {
+    "titlu": "Ishdan chiqish va xatolar jurnali",
+    "paragrafe": [
+     "Ularda nima bor: interfeys to‘xtaganda yoki ekran qulaganda yozilgan yangi jurnallar. Tizim yozganlaridan faqat interfeys jurnalining oxirgi qatorlari va versiya ketadi; qulagan ekrandan esa ekran nomi va xato izi. Tizimning boshqa xato jurnallari ham ketadi, ularni qabul qiluvchi qayta yoqishdan keyin saqlaydi: yangilanish jurnali (nima o‘rnatilgani va qanday natija bilan) va kengaytmalar jurnallari (o‘rnatish, yangilash, o‘chirish). Bundan tashqari, qabul qiluvchi qo‘riqchisining yangi qatorlari: interfeys qachon qayta yoqilgani va nima uchun. Tizim jurnali ketmaydi.",
+     "Jurnallar jamoaga parollari *** bilan yashirilgan holda yuboriladi. Ularda kanal nomlari, tarmoq manzillari, fayl yo'llari va jurnaldagi boshqa texnik ma'lumotlar bo'lishi mumkin. Butun matn anonim deb o'ylamang. Xabarlarda parol yoki shaxsiy ma'lumotlarni yozmang.",
+     "Qanchalik tez-tez: faqat oxirgi yuborishdan keyingi yangi jurnallar. Avtomatik yuborish bilan qabul qiluvchi ularni interfeys har safar ishga tushgandan 5 daqiqa o‘tgach (demak, kutilmagan to‘xtash yoki muvaffaqiyatsiz yangilanishdan keyin ham) va kuniga bir marta, kechasi qidiradi; aks holda, \"Hozir yuborish\"ni bosganingizda. Kuniga ko‘pi bilan 3 ta jurnal yuboriladi. Hajmi: bitta jurnaldan matnning ko‘pi bilan oxirgi 64 KB qismi ketadi; paket odatda siqilgan holda 3-20 KB bo‘ladi."
+    ]
+   },
+   {
+    "titlu": "Qidirilgan kanallar",
+    "paragrafe": [
+     "Ularda nima bor: faqat sun‘iy yo‘ldosh kanallari. Transponderlar (sun‘iy yo‘ldosh o‘rni, chastota, simvol tezligi, polyarizatsiya, FEC, DVB-S yoki DVB-S2 tizimi, modulyatsiya, roll-off va pilot) va ulardagi xizmatlar (SID, TSID va ONID raqamlari, xizmat turi, nomi va provayderi).",
+     "Yuborilmaydi: kabel va yerusti kanallari (ular operatoringiz va hududingizni ko‘rsatardi), sevimlilar ro‘yxatlari, PID-lar va internet oqimlari.",
+     "Qanchalik tez-tez: ro‘yxatdan o‘tishda; keyin, avtomatik yuborish bilan, faqat ro‘yxatni o‘zgartirgan skanerlashdan keyin va haftasiga ko‘pi bilan bir marta; \"Hozir yuborish\" bilan, ro‘yxat oxirgi yuborishdan beri o‘zgargan har qanday vaqtda. Hajmi: odatda siqilgan holda 20-150 KB; 512 KB dan katta ro‘yxat yuborilmaydi.",
+     "Nima uchun kerak: barcha qabul qiluvchilar ma'lumotlar bazasi va SatBase (satbase.hdsatelit.com) uchun, chastotalar hamma uchun yangilanib turishi uchun."
+    ]
+   },
+   {
+    "titlu": "Xotira, protsessor, harorat va ishga tushirish",
+    "paragrafe": [
+     "Ularda nima bor: xotira (jami, qanchasi bo‘sh, kundagi eng kami va o‘rtachasi, interfeys ishlatgan eng ko‘p xotira), protsessor yuklanishi (kundagi o‘rtacha va cho‘qqi), protsessor harorati (o‘rtacha va cho‘qqi), yoqilish qancha davom etishi, o‘sha kuni interfeys necha marta qayta yoqilgani va qabul qiluvchi qancha vaqt yoqilgan holda turgani. Qabul qiluvchi ularni har 10 daqiqada, faqat siz ro‘yxatdan o‘tganingizda o‘lchaydi.",
+     "Qanchalik tez-tez: kuniga bir marta, avtomatik yuborish bilan yoki \"Hozir yuborish\"ni bosganingizda; oxirgi yuborishdan beri to‘plangan narsalar ketadi. Hajmi: 1 KB dan kam."
+    ]
+   },
+   {
+    "titlu": "Foydalanilgan ekranlar va funksiyalar",
+    "paragrafe": [
+     "Ularda nima bor: dasturdagi nomi bo‘yicha qabul qiluvchining har bir ekrani necha marta ochilgani (masalan, ChannelSelection, kanallar ro‘yxati; ko‘pi bilan 150 ta ekran), nechta kanal almashtirish va nechta yozib olish boshlangani. Qabul qiluvchi ularni faqat siz ro‘yxatdan o‘tganingizda sanaydi. Qaysi kanallarni ko‘rganingiz, nimani yozib olganingiz yoki fayl nomlari yuborilmaydi.",
+     "Qanchalik tez-tez: kuniga bir marta, avtomatik yuborish bilan yoki \"Hozir yuborish\"ni bosganingizda; oxirgi yuborishdan beri hisob ketadi. Hajmi: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Resiver ma’lumotlari",
+    "paragrafe": [
+     "Ularda nima bor: qabul qiluvchingiz qanday yasalgani, u bilan nima qilayotganingiz emas. Plata (model qo‘riqchisi bergan model, chip, plata turi, tizim aytgan plata nomi, protsessor va nechta yadrosi borligi), xotira (RAM, ichki xotira va uning bo‘limlari nomi hamda hajmi, ichidagi narsalarsiz), tyunerlar (joyi, turi, rejimlari va nomlari), Wi-Fi, Bluetooth va Ethernet tarmoq kartalari (turi, qabul qiluvchida qanday ulangani, mahsulot kodi, nomi va drayveri), HDMI chiqishi (tasvir rejimlari, HDR va CEC), old displey, pult turi, drayver versiyalari, ulangan USB qurilmalar (turi, mahsulot kodi va nomi) hamda yangilanishdan keyin oxirigacha o‘rnatilmay qolgan paketlar nomlari.",
+     "O'rnatilgan kirish modullari: har biri uchun paket nomi va versiyasi, xuddi shu versiyani olish mumkin bo'lgan manba, tanlangan modul ekanligi va ishlayotganligi. Ularning konfiguratsiya fayllari, kalitlari, serverlari, o‘qish qurilmalari yoki ular bilan ochilgan kanallar kirmaydi.",
+     "Yuborilmaydi: tarmoq kartalarining MAC-manzili, tarmog‘ingiz nomi, IP-manzillar, USB qurilmalarning seriya raqami va ulardagi fayllar nomlari.",
+     "Qanchalik tez-tez: ro‘yxatdan o‘tishda, keyin faqat biror narsa o‘zgarganda. Qabul qiluvchi oxirgi yuborilgan paketning nazorat summasini eslab qoladi va faqat hozirgi ma‘lumotlar boshqa summa berganda qayta yuboradi.",
+     "Nima uchun kerak: tizimni har bir modelga moslashtirish va saytdagi qabul qiluvchilar ro'yxatini to'ldirish uchun (xotira, tyunerlar, Wi-Fi). Server qabul qiluvchingizning faqat oxirgi paketini saqlaydi."
+    ]
+   },
+   {
+    "titlu": "Test natijalari",
+    "paragrafe": [
+     "Ularda nima bor: tizimingizda mavjud bo‘lsa, sinovchi menyusidagi \"Resiver testlari\" bo‘limida o‘zingiz ishga tushirgan sinovlarning natijalari: qaysi sinovlar bajarilgani, qaysilari muvaffaqiyatli o‘tgani, qaysilari o‘tmagani va nima uchun, qancha davom etgani va o‘lchangan qiymatlar, qabul qiluvchi modeli va tizim versiyasi bilan. Server faqat sinovlarning ma‘lum maydonlarini saqlaydi va MAC yoki IP-manzilga o‘xshash har qanday matnni belgi bilan almashtiradi.",
+     "Qanchalik tez-tez: sinovlar ekranidan natijalarni o‘zingiz yuborganingizda va avtomatik yuborish bilan kuniga bir marta, faqat oxirgi ishga tushirish natijasi oldingi yuborishdan beri o‘zgargan bo‘lsa. Hajmi: ko‘pi bilan 128 KB.",
+     "Nima uchun kerak: har bir qabul qiluvchi modelida nima ishlashi va nima ishlamasligini bilish uchun."
+    ]
+   },
+   {
+    "titlu": "Avtomatik yuborish",
+    "paragrafe": [
+     "Agar \"Har kuni avtomatik yuborish\" belgisini qo‘yilgan holda qoldirsangiz, qabul qiluvchi kuniga bir marta, kechasi, faqat siz belgilagan ma'lumot turlarini, shuningdek interfeys kutilmaganda to‘xtagandan yoki yangilanish muvaffaqiyatsiz tugagandan so‘ng darhol o‘zi yuboradi. Hech narsa ikki marta yuborilmaydi. Belgini istalgan vaqtda olib tashlashingiz mumkin; shunda faqat \"Hozir yuborish\" bilan o‘zingiz yuborgan narsalar yoki xabarlaringiz ketadi. Belgi zavoddan qo‘yilgan, ma'lumot turlari kabi, va uni sinovchi menyusida, \"Yuboradigan ma’lumotlarim\" bo‘limida o‘zgartirasiz.",
+     "Qachon: kuniga bir marta, qabul qiluvchi vaqti bilan 03:00 dan 06:00 gacha, har bir yoqilishda tasodifiy tanlangan daqiqada (barcha qabul qiluvchilar bir vaqtda kelmasligi uchun) va oldingi yuborishdan kamida 20 soat o‘tgach. Agar qabul qiluvchi kechasi o‘chirilgan bo‘lsa va 26 soatdan ko‘p vaqt o‘tgan bo‘lsa, keyingi yoqilishda, 5-35 daqiqadan keyin yuboradi. Yangi jurnallarni interfeys har safar ishga tushgandan 5 daqiqa o‘tgach ham qidiradi. Yozib olish paytida va paketlar o‘rnatilayotganda yubormaydi: 10 daqiqadan keyin yana urinib ko‘radi.",
+     "Sinovchi menyusidan yoki veb-interfeysdan \"Hozir yuborish\" avtomatik belgi qo‘yilgan yoki qo‘yilmaganidan qat‘i nazar, barcha belgilangan turlarni darhol to‘playdi va yuboradi.",
+     "Internetsiz paketlar qabul qiluvchida navbatda kutadi: ko‘pi bilan 20 ta paket va 1 MB, undan oshsa avval eng eskilari yo‘qoladi. Qabul qiluvchi bir soatdan keyin yana urinib ko‘radi. Nima ketganini va nima kutayotganini sinovchi menyusida, \"Yuborilganlar\" bo‘limida ko‘rasiz; oxirgi yuborish vaqti sinovchi menyusining pastida yozilgan."
+    ]
+   },
+   {
+    "titlu": "Sinovchi menyusidan xabarlar",
+    "paragrafe": [
+     "Ro‘yxatdan o‘tgandan so‘ng, sinovchi menyusidan bizga xabar yuborishingiz mumkin: turi (xato, g‘oya yoki savol), matningiz va, agar xohlasangiz, yozayotgan ekraningiz yoki funksiyangiz.",
+     "Faqat yuborishda belgilasangiz, xabar yuqoridagidek tozalangan oxirgi xato jurnalini va kanal tasvirisiz, faqat menyular bilan ekran tasvirini ham oladi. Qabul qiluvchida Yuborishni bosganingizdan so‘ng, sinovchi menyusini yopish va yozayotgan ekraningizni ochish uchun 15 soniya vaqtingiz bor; keyin qabul qiluvchi ekran tasvirini oladi. Veb-interfeysdan ekran tasviri o‘sha paytda ekranda turgan narsa bilan darhol olinadi.",
+     "Cheklovlar: matn ko'pi bilan 4000 ta belgi, ekran tasviri ko'pi bilan 400 KB va kuniga ko'pi bilan 10 ta xabar ketadi. Jamoa javoblarini sinovchi menyusida, \"Jamoaning javoblari\" bo'limida topasiz.",
+     "Xabarlar forumga o'z-o'zidan tushmaydi. Agar xabar boshqalar uchun ham foydali bo'lsa, biz sizning ma'lumotlaringizsiz forumda mavzu ochamiz va sizga havolani yuboramiz. Xabarlarda parollar yoki biz bilishimizni istamaydigan boshqa ma'lumotlarni yozmang."
+    ]
+   },
+   {
+    "titlu": "Qabul qiluvchi nimalarni yubormaydi",
+    "lista": [
+     "Ulanish manzili profil maydoni sifatida saqlanmaydi; yuborilgan jurnallarda texnik manzillar bo‘lishi mumkin;",
+     "Qabul qiluvchi yoki USB qurilmalarning MAC-manzili va seriya raqami (barmoq izi platadan hisoblanadi, lekin ularni oshkor qilmaydi);",
+     "parollar, kalitlar va tokenlar;",
+     "Wi-Fi tarmog‘i nomi;",
+     "Kanallar ro‘yxatlaringiz: sevimlilar, kabel va yerusti kanallari, internet oqimlari;",
+     "filmlaringiz va yozuvlaringiz nomlari;"
+    ]
+   },
+   {
+    "titlu": "Anonimlashtirish",
+    "paragrafe": [
+     "Identifikator: ro‘yxatdan o‘tishda qabul qiluvchi tasodifiy 32 ta o‘n oltilik raqamdan iborat son yaratadi. U MAC-manzildan, seriya raqamidan yoki qabul qiluvchining boshqa narsasidan kelmaydi, shuning uchun sizga olib bormaydi. Uni sinovchi menyusida va qabul qiluvchining veb-sahifasida ko‘rasiz; qabul qiluvchisiz ham bizdan biror narsa so‘ray olishingiz uchun uni yozib oling. Ma‘lumotlarni o‘chirish bilan dasturdan chiqqaningizda, anonim identifikator qabul qiluvchida muddatsiz qoladi. Profil va shaxsiy ma‘lumotlar o‘chiriladi.",
+     "Barmoq izi: qabul qiluvchi uni tarmoq kartasining MAC-manzilidan va ichki xotira seriya raqamidan bir tomonlama funksiya (PBKDF2-SHA256, 100.000 marta) yordamida hisoblaydi; faqat natija ketadi, 32 ta o‘n oltilik raqam. Har qanday slotda va har qanday qayta o‘rnatishdan keyin bir xil bo‘ladi, shuning uchun server qabul qiluvchingizni faqat bir marta hisoblaydi. Undan MAC-manzil yoki seriya raqamini bilib bo‘lmaydi va ular qabul qiluvchidan chiqmaydi. Biz undan boshqa hech narsa uchun foydalanmaymiz.",
+     "IP-manzil: server dasturi uni o‘qimaydi va yozmaydi, veb-server jurnali esa dastur manzillari uchun o‘chirilgan. Veb-server undan faqat xotirada foydalanadi, bir xil manzildan juda tez-tez keladigan so‘rovlarni to‘xtatish uchun, uni ma‘lumotlarga bog‘lamasdan. Bu yuborilgan jurnallar matnida uchraydigan texnik manzillarni istisno qilmaydi.",
+     "Vaqt: ma‘lumotlar to‘plangan vaqt sizning vaqt mintaqangizsiz, UTC da daqiqagacha yaxlitlanib ketadi.",
+     "Yo‘l: ma‘lumotlar faqat tasdiqlangan server sertifikati bilan HTTPS orqali yuboriladi. Aloqa stb.hdsatelit.com saytining barcha sahifalari kabi uni himoya qiluvchi Cloudflare orqali o‘tadi."
+    ]
+   },
+   {
+    "titlu": "Ism va e-pochta (ixtiyoriy)",
+    "paragrafe": [
+     "Ularni bo'sh qoldirishingiz mumkin; dastur bir xil ishlaydi. Agar yozsangiz, ular faqat rozilik bilan birga ketadi (ro'yxatdan o'tishda va belgilarni o'zgartirganingizda) va serverda alohida jadvalda turadi. Ismdan faqat qabul qiluvchingizda topilgan muammo haqida sizdan biror narsa so'ray olishimiz uchun, e-pochtadan esa faqat jamoa javoblari uchun foydalanamiz.",
+     "Agar e-pochta bergan bo‘lsangiz, unda jamoaning xabarlaringizga javoblarini olasiz (10 daqiqada ko‘pi bilan bitta e-pochta) va har bir e-pochta oxiridagi havola orqali istalgan vaqtda bir marta bosish bilan obunani bekor qilishingiz mumkin.",
+     "Ular hech qayerda ommaviy ko‘rinmaydi va ularni hech kimga bermaymiz; ular pastdagi ommaviy nom emas. Agar ularni sinovchi menyusidan, \"Yuboradigan ma’lumotlarim\" bo‘limidan o‘chirsangiz, serverdan ham o‘chiriladi."
+    ]
+   },
+   {
+    "titlu": "Ommaviy nom va hisobni bog‘lash (ixtiyoriy)",
+    "paragrafe": [
+     "Agar beta-sinovchi sifatida ommaviy ko‘rinishni istasangiz, sinovchi menyusida, \"Ochiq profil\" bo‘limida ommaviy nom tanlaysiz: 2-40 ta belgi, harflar, raqamlar, bo‘sh joy, nuqta yoki chiziqcha. Server uni saytda, beta-sinovchilar sahifasida va qabul qiluvchi modelingizda ko‘rinishi uchun har bir modelning ommaviy sinovchilar ro‘yxatiga kiritadi. Ommaviy nomsiz hech qayerda ko‘rinmaysiz.",
+     "Ommaviy nom uchun qabul qiluvchi o‘zining maxfiy kalitini yaratadi, u faqat qabul qiluvchida saqlanadi va hech qachon ekranda yoki veb-interfeysda ko‘rinmaydi; server uning faqat barmoq izini (SHA-256) saqlaydi. Qabul qiluvchida hech qanday parol yozmaysiz.",
+     "Qabul qiluvchi ularni ko‘rsatganda, yana ikkita yo‘l bor: HD Satelit forumida (stb.hdsatelit.com/forum) allaqachon mavjud bo‘lgan hisobingizni forumga ulangan telefoningiz bilan skanerlangan QR-kod yoki ulash sahifasidagi 6 xonali kod orqali bog‘laysiz; yoki qabul qiluvchida e-pochta yozasiz, server esa forumda yangi hisob uchun tasdiqlash havolasini yuboradi, u yerda istalgan qurilmadan parolingizni o‘rnatasiz. Kodlar bir martalik, 10 daqiqada muddati tugaydi va urinishlar soni cheklangan. Bu ikki yo‘l qabul qiluvchida faqat biz ularni serverda yoqqanimizdan keyin paydo bo‘ladi.",
+     "Hisobni bog'lashda sinovchilar serveri faqat forumdagi hisobingiz nomini qabul qiluvchi identifikatoriga bog'langan holda saqlaydi. Forum identifikatorni ham, qabul qiluvchi yuborgan ma'lumotlarni ham ko'rmaydi. Hisob uchun e-pochtadan faqat hisob va jamoa javoblari uchun foydalanamiz.",
+     "Ommaviy nomni istalgan vaqtda qabul qiluvchidan (\"Ochiq ko‘rinishni to‘xtatish\") yoki veb-interfeysdan olib tashlaysiz; hisobni ham xuddi shunday uzasiz. Dasturdan chiqish ham ommaviy nomni, ham bog‘lanishni o‘chiradi; forumdagi hisobingiz o‘zingizda qoladi."
+    ]
+   },
+   {
+    "titlu": "Masofaviy yordam (ixtiyoriy)",
+    "paragrafe": [
+     "Yuqoridagi ma‘lumotlardan alohida ravishda, Menyu > Sozlamalar > Masofaviy yordam (0.6.12 gacha sinovchi menyusidan) yoki veb-interfeysning /asistenta sahifasidan Masofaviy yordamni ishga tushirishingiz mumkin. Uni faqat siz ishga tushirasiz va davomiyligini tanlaysiz: 2 soat (standart), 24 soat, bir hafta, bir oy yoki doimiy. U yoqilgan paytda davomiyligini o‘zgartirishingiz va qabul qiluvchidan yoki veb-interfeysdan istalgan vaqtda to‘xtatishingiz mumkin; tanlangan davomiylik tugagach o‘zi to‘xtaydi. Agar doimiyni tanlasangiz, siz to‘xtatmaguningizcha yoqilgan turadi.",
+     "U yoqilgan paytda ekranda belgi ko‘rasiz. Jamoa ekranlarni, sozlamalarni va kanal tasvirini ko‘rishi hamda qabul qiluvchini barcha menyular, jumladan kirish modullari menyulari orqali boshqarishi, paketlarni o‘rnatishi va interfeysni qayta ishga tushirishi mumkin. So‘rovlar jurnalda ko‘rinadi. Istalgan vaqtda to‘xtatishingiz mumkin.",
+     "Bizga nima yetib keladi: qabul qiluvchi modeli va versiyasi, mamlakat, yoqilish vaqti va davomiyligi, \"Sizga nima bilan yordam bera olamiz?\" bo‘limida tanlaganingiz va yozgan qatoringiz (agar bergan bo‘lsangiz) hamda jurnaldagi so‘rovlarga javoblar. Internet manzilingizni saqlamaymiz. Ma‘lumotlar serverimizda 30 kun turadi, keyin o‘chiriladi. Qabul qiluvchi plata barmoq izini ham yuboradi; agar sinovchi sifatida ro‘yxatdan o‘tgan bo‘lsangiz, ro‘yxatdan o‘tish nomini yoki ommaviy nomni yuboradi. Yordam ishga tushganda ko‘rsatiladigan xabarnomaga muvofiq sozlamalar va fayllarga kirish imkonini beradi."
+    ]
+   },
+   {
+    "titlu": "Ma‘lumotlardan nima uchun foydalanamiz",
+    "paragrafe": [
+     "Faqat qabul qiluvchi modelingizda HD Satelit tizimini yaxshilash uchun: qulashlarni topish va tuzatish, qabul qiluvchi qanchalik yuklanganini, qaysi ekranlar muhimroq ekanini va har bir modelda nima ishlashi yoki ishlamasligini ko‘rish hamda har bir model uchun tizimni moslashtirish uchun. Skanerlangan kanallar hamma uchun chastotalar yangilanib turishi uchun barcha qabul qiluvchilar ma’lumotlar bazasiga va SatBase-ga ham boradi, qabul qiluvchi ma’lumotlari esa saytdagi qabul qiluvchilar ro‘yxatini to‘ldirishimizga yordam beradi. Ma’lumotlarni sotmaymiz va reklama uchun ishlatmaymiz.",
+     "Asos: sizning roziligingiz. Uni qabul qiluvchida yoki veb-interfeysda \"Maxfiylik bildirishnomasi bilan tanishdim va yuqorida belgilangan ma’lumotlarni yuborishga roziman.\" belgisi va \"Men roziman\" tugmasi bilan berasiz. Belgi zavoddan belgilanmagan yagona narsa bo‘lib, usiz tugma ishlamaydi. Rozilikni istalgan vaqtda qaytarib olishingiz mumkin (pastga qarang).",
+     "Ma‘lumotlar bilan avtomatik qilinadigan yagona narsa: server har bir modelda ro‘yxatdan o‘tgan qabul qiluvchilarni har birini faqat bir marta (barmoq izi bo‘yicha) sanaydi va son saytdagi qabul qiluvchi sahifasida ko‘rinadi. Alfa bosqichidagi modelda qabul qiluvchisi tizim bilan bir necha soat ishlagan sinovchi bo‘lganda, model saytda beta bosqichiga o‘tishi mumkin. O‘sha son va sana siz haqingizda hech narsa demaydi."
+    ]
+   },
+   {
+    "titlu": "Ma‘lumotlar qayerda saqlanadi",
+    "paragrafe": [
+     "Germaniyadagi (Yevropa Ittifoqi) Hetzner-dan ijaraga olingan stb.hdsatelit.com sayti serverida. Ularni faqat biz, tizim ustida ishlayotganlar o‘qiymiz."
+    ]
+   },
+   {
+    "titlu": "Qancha vaqt saqlaymiz",
+    "lista": [
+     "Qulash va xato jurnallari hamda sinov natijalari: 6 oy;",
+     "xotira, protsessor, harorat va yoqilish, keyin ishlatilgan ekranlar va funksiyalar: 12 oy;",
+     "Skanerlangan kanallar va qabul qiluvchi ma‘lumotlari: ro‘yxatdan o‘tganingizcha qabul qiluvchining faqat oxirgi paketi;",
+     "Rozilik, ism va e-pochta, ommaviy nom va hisob bog‘lanishi: dasturdan chiqquningizcha yoki qabul qiluvchidan hech qanday xabarsiz 12 oy o‘tgunicha;",
+     "Qabul qiluvchi barmoq izi: ro‘yxatdan o‘tganingizcha; dasturdan chiqqaningizdan so‘ng, server o‘sha qabul qiluvchining yangi ro‘yxatdan o‘tishi yangi qabul qiluvchi sifatida e‘lon qilinmasligi uchun identifikatorsiz va boshqa ma‘lumotlarsiz yana 12 oy faqat uning nazorat summasini saqlaydi;",
+     "xabarlar, javoblar va ilova qilingan jurnallar: ham dasturdan chiqquningizcha yoki qabul qiluvchidan hech qanday xabarsiz 12 oy o‘tgunicha; ilova qilingan ekran tasvirlari: 6 oy;",
+     "Har kuni olinadigan ma‘lumotlar bazasining zaxira nusxalari o‘chirilgan ma‘lumotlarni ham ko‘pi bilan 14 kun saqlaydi."
+    ],
+    "paragrafe_dupa": [
+     "Tasodifiy tanlangan anonim identifikator resiverda cheksiz muddatga, shu jumladan ma’lumotlar o‘chirilgandan keyin ham qoladi. Ism, e-mail, ommaviy ism, hisob bog‘lanishi, profil kaliti va shaxsiy paketlar o‘chiriladi; saqlangan identifikator profilni yoki serverdagi ro‘yxatdan o‘tishni saqlamaydi.",
+     "\"Hech qanday xabarsiz\" qabul qiluvchidan hech qanday paket, rozilik yoki xabar yo‘qligini anglatadi. Server muddati o‘tgan narsalarni har kuni o‘zi o‘chiradi. Faqat har bir modeldagi sinovchilar soni va model tasdiqlangan sana qoladi: ular birovning ma‘lumotlari emas."
+    ]
+   },
+   {
+    "titlu": "Qanday voz kechasiz va o‘chirishni so‘raysiz",
+    "pasi": [
+     "Sinovchi menyusida, \"Yuboradigan ma’lumotlarim\" bo‘limida, qabul qiluvchida yoki veb-interfeysda biror ma'lumot turidan belgini olib tashlaysiz: o‘sha tur endi yuborilmaydi va server ham uni rad etadi.",
+     "\"Har kuni avtomatik yuborish\" belgisini olib tashlaysiz: endi hech narsa o‘z-o‘zidan ketmaydi, faqat siz yuborgan narsalar ketadi. Agar barcha turlardan ham belgini olib tashlasangiz, umuman ma‘lumot ketmaydi. Yuborgan narsalaringiz yuqoridagi muddatlargacha saqlanib qoladi.",
+     "\"Pauza (ro‘yxatdan o‘tishni saqlash)\"ni tanlaysiz: yuborish to‘xtaydi va faol sinovchilar hisobidan chiqasiz. Identifikator, profil, ism, e-pochta, bog‘langan hisob va tanlovlaringiz qoladi; qayta ishga tushirganingizda o‘sha ro‘yxatdan o‘tishni davom ettirasiz. Pauza ma‘lumotlarni o‘chirish emas.",
+     "Qabul qiluvchida yoki veb-interfeysda \"Dasturdan chiqish va ma’lumotlarni o‘chirish\"ni tanlaysiz: server identifikatoringizga tegishli hamma narsani (barmoq izi, paketlar, kanallar, qabul qiluvchi ma‘lumotlari, sinov natijalari, xabarlar, ism va e-pochta, ommaviy nom va hisob bog‘lanishi) o‘chiradi. Qabul qiluvchi shaxsiy ma‘lumotlarni, profil kalitini va shaxsiy paketlarni o‘chiradi, lekin anonim identifikatorni muddatsiz saqlaydi. Internetsiz o‘chirish so‘rovi saqlanib qoladi va aloqa tiklanishi bilan birinchi bo‘lib ketadi. Qayta ro‘yxatdan o‘tishda o‘sha identifikator, yangi rozilik bilan va o‘chirilgan profilsiz ishlatiladi.",
+     "Qabul qiluvchisiz (uni boshqa birovga bergansiz, qayta o‘rnatgansiz yoki endi yoqilmayapti): bizga identifikator bilan contact@hdsatelit.com manziliga yozing, biz ma‘lumotlarni o‘chiramiz."
+    ],
+    "paragrafe_dupa": [
+     "Rozilikni qaytarib olish ungacha ma‘lumotlar bilan qilingan ishlarni o‘zgartirmaydi."
+    ]
+   },
+   {
+    "titlu": "Sizning huquqlaringiz",
+    "paragrafe": [
+     "Siz identifikatoringiz uchun bizda qanday ma‘lumotlar borligini bilish va ularning nusxasini olish, ism, e-pochta va ommaviy nomni tuzatish, ma‘lumotlarni o‘chirishni so‘rash va roziligingizni istalgan vaqtda qaytarib olish huquqiga egasiz. Qaytarib olish ungacha ma‘lumotlar bilan qilingan ishlarni o‘zgartirmaydi. Bizga identifikator bilan contact@hdsatelit.com manziliga yozing, biz eng ko‘pi bilan bir oy ichida javob beramiz. Oxirgi yuborilgan paketni istalgan vaqtda qabul qiluvchining o‘zida, \"Hozir yuborilayotganlar\" bo‘limida ko‘rishingiz mumkin.",
+     "Agar ma'lumotlaringiz bilan to‘g‘ri ishlamayapmiz deb hisoblasangiz, ma'lumotlarni himoya qilish organiga shikoyat qilishingiz mumkin: Ruminiyada Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro) yoki mamlakatingizdagi organga."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Eslatma qachon o‘zgaradi",
+    "paragrafe": [
+     "2026-yil 29-noyabrdagi 5-versiya to‘liq yordam, parollari yashirilgan jurnallar va texnik yoqilish hisoboti tavsifini tuzatadi. 4-versiya mahalliy identifikatorni saqlashni aniqlashtirdi; 3-versiya kirish modullari va pauzani qo‘shdi. Eslatmaning o‘zgarishi belgilangan ma‘lumotlar uchun yana rozilik so‘raydi. Qabul qilmaguningizcha, sinovchilar dasturi o‘chirish so‘rovidan tashqari yuborishni to‘xtatadi.",
+     "Sinovchi menyusining pastida roziligingiz sanasini va siz qabul qilgan eslatma versiyasini ko'rasiz."
+    ]
+   }
+  ],
+  "noutati": [
+   "Eslatma to‘liq yordamni, parollari yashirilgan jurnallarni va avtomatik texnik yoqilish hisobotini tasvirlaydi. Yordam faqat siz so'raganingizda boshlanadi va uni istalgan vaqtda to'xtatishingiz mumkin."
+  ]
+ }
+}

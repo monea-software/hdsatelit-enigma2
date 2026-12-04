@@ -28,6 +28,17 @@ CODURI = {
 }
 # din mesajele acestor coduri se pastreaza numai cifrele (codul de eroare, minutele), nu textul
 CIFRE = (2, 10, 12, 13)
+# JRZ0112C d81cbaa8/d5405cab (pachetul 14085, 0.8.0): "pregatirea inregistrarii cazuta (-6)" nu spunea ce inseamna -6;
+# numele codurilor de pregatire din lib/dvb/dvb.h (eDVBResourceManager) si -255 din RecordTimer.py.
+PREGATIRE = {
+	-2: "fara demultiplexor liber",
+	-3: "canalul nu se gaseste",
+	-4: "fara lista de canale",
+	-5: "canalul nu e in lista",
+	-6: "toate tunerele ocupate",
+	-7: "niciun tuner potrivit",
+	-255: "informatiile nu se pot scrie",
+}
 # Numai motivele fixe ale verificarii, fara calea sau mesajul liber al temporizatorului.
 MOTIVE_DISC = ("lipsa", "ram", "intern", "imagine", "mic", "plin", "numai_citire", "scriere")
 
@@ -61,6 +72,15 @@ def dinLog(timer, code, msg):
 		nivel, text, cuCanal = d
 		if code in CIFRE:
 			text += _cifre(msg)
+		if code == 2:
+			import re
+			n = re.findall(r"-?\d+", "%s" % msg)
+			try:
+				sens = PREGATIRE.get(int(n[0])) if n else None
+			except ValueError:
+				sens = None
+			if sens:
+				text += " " + sens
 		if code == 17:
 			motiv = getattr(timer, "hdsMotivDisc", "")
 			text += " | motiv=%s" % (motiv if motiv in MOTIVE_DISC else "necunoscut")

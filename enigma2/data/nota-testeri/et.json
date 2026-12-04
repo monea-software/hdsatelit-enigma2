@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "et": {
+  "titlu": "Privaatsusteade beta-testijatele",
+  "versiune_text": "Versioon 5, 29. november 2026",
+  "rezumat": "Mis andmeid sinu vastuvõtja saadab, kui oled HD Satelit pildi beta-testija, kes need saab, miks, kui kaua me need hoiame ja kuidas sa saad igal ajal loobuda.",
+  "sectiuni": [
+   {
+    "titlu": "Lühidalt",
+    "paragrafe": [
+     "Vastuvõtja saab juhusliku identifikaatori. Nimi ja e-post on valikulised. Kasutame andmeid selleks, et parandada firmware'i su mudeli jaoks. Logid võivad sisaldada allpool kirjeldatud tehnilisi andmeid; paroolid on maskitud.",
+     "Vastuvõtja saadab ka oma plaadi põhjal arvutatud sõrmejälje, et teda loetaks ainult üks kord, isegi kui ta on paigaldatud mitmesse pessa või uuesti paigaldatud. Sõrmejäljest ei saa teada MAC-aadressi ega seerianumbrit ja need ei lahku vastuvõtjast.",
+     "Testiprogrammi andmed saadetakse nõusolekuga, ainult märgitud tüüpide kaupa. Eraldi saab ebaõnnestunud käivituse korral automaatselt saata all kirjeldatud tehniline aruanne. Abi käivitatakse ainult sinu soovikus.",
+     "Kui oled märkinud valiku \"Saada automaatselt iga päev\", saadab vastuvõtja öösel ühe korra päevas automaatselt ainult sinu valitud tüübid. Märkeruutu saab igal ajal eemaldada.",
+     "Erinevalt testijana registreerumisest, võib vastuvõtja käivitamisel automaatselt saata anonüümse tehnilise aruande, ilma isikuandmeteta, käivitamise parandamiseks. Kui kirjutatad vastuvõtja foorumile, kuvatakse teade avalikult sinu valitud nimega või automaatse nimega."
+    ]
+   },
+   {
+    "titlu": "Kellele andmed saavad",
+    "paragrafe": [
+     "Andmeid töödelda Eduard Monea, füüsiline isik, kes loob HD Satelit pildi. Monea Software ja HD Satelit on märgid, mille all ta töötab; need ei ole ettevõtted.",
+     "Kõigi sinu andmete küsimuste puhul kirjuta meile contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Kirjuta meile contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Ilma tasumise või muude preemiata",
+    "paragrafe": [
+     "Beta-testimise tegevus on vabatahtlik ja seda ei tasuta raha ega muul viisil. Sinu kasum on pidevalt parem tarkvara enda vastuvõtjas, nõnda, kui sa selle soovid. HD Satelit on arendanud üks füüsiline isik, väga piiratud ressurssidega, mida kasutatakse testivastuvõtjate ja arendustööriistade jaoks, mis on kallid. Kui me saame tootjatelt sponsoreid, uusi vastuvõtjeid või kinkeid, pakume need beta-testijatele võistlustena, nii kaua kui eelarve selle lubab. Senini töötame avatud lähtekoodiga ühiskonna vaimus: igaühe panus teeb tarkvarast parema kõigile."
+    ]
+   },
+   {
+    "titlu": "Mis andmeid vastuvõtja saadab",
+    "paragrafe": [
+     "Registreerumisel näitab vastuvõtja sulle kuut andmetüüpi, mis on kõik tehases märgitud, igaüks oma lühikese reaga, ja nende all märkeruutu „Saada automaatselt iga päev“ (vt allpool automaatse saatmise kohta). Saad mis tahes valiku tühistada registreerumisel või hiljem testija menüüs jaotises „Andmed, mida saadan“, vastuvõtjas või veebiliideses. Saadetakse ainult märgitud tüübid."
+    ],
+    "tabel": [
+     [
+      "Krahhi- ja vealogid",
+      "Mis juhtus liidese peatamisel või ekraani kukkumisel; paroolid on maskitud, teised tehnilised andmed logis võivad alles jääda."
+     ],
+     [
+      "Skannitud kanalid",
+      "Skaneerimisel leitud satelliidid, sagedused ja kanalite nimed, kõigi vastuvõtjate andmebaasi ja SatBase'i jaoks. Ilma lemmikute, kaabli ja maapealse vastuvõtuta."
+     ],
+     [
+      "Mälu, protsessor, temperatuur ja käivitamine",
+      "Kui koormatud on vastuvõtja päeva jooksul ja kui kaua käivitumine kestab."
+     ],
+     [
+      "Kasutatud ekraanid ja funktsioonid",
+      "Milliseid ekraane sa avad ja kui sageli, et teaksime, mida esimesena parandada."
+     ],
+     [
+      "Vastuvõtja andmed",
+      "Mälu, tuunerid, võrgukaardid (ilma MAC-aadressita), HDMI-väljund, draiverid ja paigaldatud juurdepääsumoodulid, et kohandada tarkvara ja vastuvõtjate loendit."
+     ],
+     [
+      "Testide tulemused",
+      "Mida sinu käivitatud testid testija menüüst leidsid: mis töötab ja mis mitte sinu mudelil."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Iga pakett algab samade paari reaga: juhuslik identifikaator, vastuvõtja sõrmejälg, vastuvõtja mudel, mudelivalve otsus (kiip, plaadi tüüp ja sisemälu ümardatult GB-des, ehk mudeli väärtused, mitte sinu konkreetse vastuvõtja omad), tarkvara versioon, menüü keel, töötundide arv ja aeg, mil andmed koguti. Mudeli ütleb tarkvara, mitte sina: kui mudelivalve ei tunne vastuvõtjat ära, jääb mudel tühjaks.",
+     "Nupuga „Nõustun“ saadetakse nõusolek (sinu valikud, teate versioon ning kui oled need kirjutanud, siis nimi ja e-post) ja märgitud tüüpide esimene saatmine. Pärast seda saadetakse iga tüüp nii, nagu selle juures allpool kirjas on."
+    ]
+   },
+   {
+    "titlu": "Krahhi- ja vealogid",
+    "paragrafe": [
+     "Mis neis on: uued logid, kirjutatud kui liides peatati või ekraan kukkus. Süsteemi poolt kirjutatudest lähevad ainult liidese logi viimased read ja versioon; kukkunud ekraani puhul, ekraani nimi ja vea jälg. Lisaks lähevad pildi muud vealogid, mis vastuvõtja pärast taaskäivitamist hoiab: uuenduse logi (mis paigaldati ja millise tulemusega) ja laienduste logid (paigaldamine, uuendamine, kustutamine). Lisaks vastuvõtja vahtkonna uued read: kui liides taaskäiviti ja miks. Süsteemi logi ei lähe.",
+     "Logid saadetakse tiimile paroolidega, mis on maskitud tärnidega ***. Need võivad sisaldada kanalite nimesid, võrguaadresse, failiteid ja muid logis olevaid tehnilisi andmeid. Ära eelda, et kogu tekst on anonüümne. Ära kirjuta sõnumitesse paroole ega isikuandmeid.",
+     "Kui tihti: ainult uued logid viimase saatmisest alates. Automaatsa saatmisega otsib vastuvõtja neid 5 minuti järel igast liidese käivitamisest (nii ootamatute peatamiste kui ka ebaõnnestunud uuenduste järel) ja üks kord päevas öösel; muul juhul, kui vajutad „Saada kohe“. Läheb maksimaalselt 3 logi päevas. kui suur: ühest logist läheb viimased kuni 64 KB teksti; pakett on tavaliselt 3–20 KB, pakitud."
+    ]
+   },
+   {
+    "titlu": "Skannitud kanalid",
+    "paragrafe": [
+     "Mis neis on: ainult satelliitkanalid. Transponderid (sateleidi asukoht, sagedus, sümbolikiirus, polarisatsioon, FEC, DVB-S või DVB-S2 süsteem, moduleerimine, roll-off ja piilot) ning nende teenused (SID-, TSID- ja ONID-numbrid, teenuse tüüp, nimi ja pakkuja).",
+     "Ei saadeta: kaabel- ja maapealsed kanalid (need näitaksid sinu operaatorit ja piirkonda), lemmikute loendid, PID-id ja internetivood.",
+     "Kui tihti: registreerumisel; seejärel, automaatsa saatmisega, ainult pärast skaneerimist, mis on nimekirja muutanud, ja kõige rohkem üks kord nädalas; „Saada kohe“ puhul, igal juhul, kui nimekiri on muutunud eelmise saatmisest alates. kui suur: tavaliselt 20–150 KB, pakitud; suurem kui 512 KB nimekiri ei lähe.",
+     "Milleks neid kasutatakse: kõigi vastuvõtjate andmebaasi ja SatBase'i (satbase.hdsatelit.com) jaoks, et sagedused oleksid kõigile ajakohased."
+    ]
+   },
+   {
+    "titlu": "Mälu, protsessor, temperatuur ja käivitamine",
+    "paragrafe": [
+     "Mis neis on: mälu (kõik, kui palju vaba, minimaalne ja päevane keskmine, maksimaalne liidese poolt kasutatud mälu), protsessori koormus (päevane keskmine ja tipp), protsessori temperatuur (päevane keskmine ja tipp), kui kaua käivitamine kestab, kui mitu korda liides päevas taaskäiviti ja kui kaua vastuvõtja töötas. Vastuvõtja mõõdab neid iga 10 minuti tagant, ainult seni, kuni oled registreerunud.",
+     "Kui tihti: üks kord päevas, automaatsa saatmisega, või kui vajutad „Saada kohe“; läheb see, mis on viimase saatmisest alates kokku tulnud. kui suur: alla 1 KB."
+    ]
+   },
+   {
+    "titlu": "Kasutatud ekraanid ja funktsioonid",
+    "paragrafe": [
+     "Mis neis on: kui mitu korda iga vastuvõtja ekraan avati, programmi nime järgi (näiteks ChannelSelection, kanaliloend; maksimaalselt 150 ekraani), kui palju kanali vahetusi ja kui palju salvestusi käiviti. Vastuvõtja loeb neid ainult seni, kuni oled registreerunud. Mitte midagi ei lähe sinu vaadatud kanalite, salvestuste või failinimede kohta.",
+     "Kui tihti: üks kord päevas, automaatsa saatmisega, või kui vajutad „Saada kohe“; läheb luguri viimase saatmisest alates. kui suur: 1–4 KB."
+    ]
+   },
+   {
+    "titlu": "Vastuvõtja andmed",
+    "paragrafe": [
+     "Mis neis on: kuidas sinu vastuvõtja on tehtud, mitte mida sa sellega teed. Plait (mudeli poolt antud mudel, tšipp, plaadi tüüp, süsteemi poolt antud plaadi nimi, protsessor ja tuumade arv), mälud (RAM, sisemälu ning selle partitsioonide nimed ja suurused, ilma sisu ilma), tünerid (asukoht, tüüp, moodud ja nimed), Wi-Fi, Bluetooth ja Etherneti võrguplaid (tüüp, kuidas vastuvõtjas ühendatud, tootekood, nimi ja draiver), HDMI väljund (pildimoodud, HDR ja CEC), eespool oleva ekraani tüüp, pultide tüüp, draiverite versioonid, ühendatud USB-seadmed (tüüp, tootekood ja nimi) ning need paketid, mis pärast uuendust lõpuni paigaldamata jäid.",
+     "Paigaldatud juurdepääsumoodulid: igaühe kohta paketi nimi ja versioon, voog, kust saab sama versiooni võtta, kas see on valitud moodul ja kas see töötab. Ilma nende seadistusfailide, võtmete, serverite, lugejate või nendega avatud kanaliteta.",
+     "Ei saadeta: võrgukaartide MAC-aadress, sinu võrgu nimi, IP-aadressid, USB-seadmete seerianumbrid ja neil olevate failide nimed.",
+     "Kui tihti: registreerumisel, seejärel ainult kui midagi muudetakse. Vastuvõtja meenutab viimase saatnud paketi kontrollsumma ja saadab uuesti ainult kui praegused andmed annavad teise summa.",
+     "Milleks neid kasutatakse: iga mudeli jaoks tarkvara kohandamiseks ja saidil oleva vastuvõtjate nimekirja täiendamiseks (mälu, tuunerid, Wi-Fi). Server säilitab ainult sinu vastuvõtja viimase paketi."
+    ]
+   },
+   {
+    "titlu": "Testide tulemused",
+    "paragrafe": [
+     "Mis neis on: mis sinu vastuvõtja testid, mis käivitatud testija menüüst „Vastuvõtja testid“, leidsid, kui su pilt neid sisaldab: millised testid käiviti, millised edukalt läbi said ja millised mitte ning miks, kui kaua need kestasid ja mõõdetud väärtused, koos pildi mudeliga ja versiooniga. Server hoiab ainult teste tundlikud väljad ja asendab märgiga mis tahes tekst, mis sarnneb MAC- või IP-aadressile.",
+     "Kui tihti: kui saadad ise testiekraani tulemused ja, automaatsa saatmisega, üks kord päevas, ainult kui viimase käivitamise tulemus on muutunud eelmise saatmisest alates. kui suur: maksimaalselt 128 KB.",
+     "Milleks neid kasutatakse: et teaksime, mis töötab ja mis mitte igal vastuvõtja mudelil."
+    ]
+   },
+   {
+    "titlu": "Automaatne saatmine",
+    "paragrafe": [
+     "Kui oled märkinud valiku \"Saada automaatselt iga päev\", saadab vastuvõtja öösel ühe korra päevas automaatselt ainult sinu valitud andmetüübid ning kohe peale ootamatut liidese peatamist või ebaõnnestunud uuendust. Midagi ei lähe kahekordselt. Märkeruutu saab igal ajal eemaldada; seejärel saadetakse ainult see, mis saadad ise valikuga \"Saada kohe\" või oma teated. Märkeruut on tehasvalt märitud, samuti kui andmetüübid, ja sa muuta seda testeri menüüs, valiku \"Andmed, mida saadan\" alusel.",
+     "Millal: üks kord päevas, kell 03:00–06:00 vastuvõtja aja järgi, juhuslikul minutil igal käivitamisel (et kõik vastuvõtjad ei tule korraga) ja vähemalt 20 tunni eelmise saatmise järel. Kui vastuvõtjal on öösel peas seisma ja on möödunud üle 26 tundi, saadetakse järgmisel käivitamisel, 5–35 minuti järel. Uued logid otsitakse ka 5 minuti järel igast liidese käivitamisest. Ei saadeta salvestamise ajal ega pakettide installeerimisel: uuesti proovitakse 10 minuti pärast.",
+     "„Saada kohe“, testija menüüst või veebiliidesest, kogub kohe kõik märgitud tüübid ja saadab need, olenevalt sellest, kas automaatne märge on seatud või mitte.",
+     "Ilma internetita ootavad paketid vastuvõtjas, järjekorras: kuni 20 paketti ja 1 MB, üle selle kaovad kõige esimesena kõige vanemad. Vastuvõtja proovib uuesti tunnis tagasi. Mis läks ja mis ootab, näete testija menüüs \"Mida saatsin\"; viimase saatmise aeg on kirjas allpool, testija menüüs."
+    ]
+   },
+   {
+    "titlu": "Sõnumid testija menüüst",
+    "paragrafe": [
+     "Pärast registreerumist saad testeri menüüst meile saata sõnumi: tüüp (vea, idee või küsimus), sinu tekst ja, kui soovid, ekraan või funktsioon, millest kirjutad.",
+     "Ainult kui märgid saatmisel, saab sõnum ka viimase vea logi, puhastatuna nagu ülalpool, ja ekraanipildi ainult menüüdega, ilma kanali pildita. Vastuvõtjas pärast Saada vajutamist on sul 15 sekundit aega testija menüü sulgemiseks ja selle ekraani avamiseks, millest kirjutad; seejärel teeb vastuvõtja ekraanipildi. Veebiliideses tehakse ekraanipilt kohe sellega, mis parasjagu ekraanil on.",
+     "Piirangud: tekstis on kuni 4000 märki, ekraanipilt on kuni 400 KB ja päevas saadetakse kuni 10 sõnumit. Tiimi vastused leiad testija menüüst jaotises „Meeskonna vastused“.",
+     "Sõnumid ei jõua iseenesest foorumisse. Kui sõnum on kasulik ka teistele, kirjutame meie foorumisse teema ilma sinu andmeteta ja saadame sulle lingi. Ära kirjuta sõnumitesse paroole ega muid andmeid, mida sa ei soovi, et me teaksime."
+    ]
+   },
+   {
+    "titlu": "Mis vastuvõtja EI saada",
+    "lista": [
+     "ühenduse aadressi ei säilita profiili väljana; tehnilised aadressid võivad olla saatud logides;",
+     "vastuvõtja või USB-seadmete MAC-aadress ja seerianumber (sõrmejälg arvutatakse plaadist, kuid see ei avalda neid);",
+     "paroolid, võtmed ja load;",
+     "Wi-Fi võrgu nimi;",
+     "sinu kanaliloendid: lemmikud, kaabel- ja maapealsed kanalid, internetivood;",
+     "teie filmide ja salvestuste nimed;"
+    ]
+   },
+   {
+    "titlu": "Anonümiseerimine",
+    "paragrafe": [
+     "Tunnus: sisenemisel teeb seade ise katse numberse 32 märke pikk heximaar. See ei tule seadme MAC-aadressist, serialist või muust seadme osast, se seega ei vii sind. Saate selle vaatamiseks testes menüüs ja seadme veebilehtedel; kirjuta see all, kui teie soovite meie asja esile tuua ilma seadmeteta. Kui programmeerimine lõppeb andmete kustutamisega, jääb seadmes anonyymne tunnus ajamääramatu ajaks. Konto ja isikulised andmed kustutatakse.",
+     "Sõrmejälg: vastuvõtja arvutab selle võrgupardi MAC-aadressist ja sisemäluseriaalist, kasutades ühesuunalist funktsiooni (PBKDF2-SHA256, 100 000 iteratsiooni); edastatakse ainult tulemus, 32 kuueteistkümnendsüsteemi numbrit. See on sama mis tahes slotis ja pärast mis tahes uuesti paigaldust, seega server loeb sinu vastuvõtja ühekordselt. Sellest ei saa MAC-aadressi ega seeriaali, ega need lahku vastuvõtjalt. Me ei kasuta seda muudeks.",
+     "IP-aadress: serveri programm ei loe ega kirjuta seda, ja veebiserveri logi on programmide aadresside jaoks peatatud. Veebiserver kasutab seda vaid mälus, et peatada liiga sagedased päringud samalt aadressilt, ilma selle andmetega siduda. See ei keela tehniliste aadresside esinemist saadetava logitekstis.",
+     "Aeg: aeg, mil andmed koguti, läheb ümardatuna minutini, UTC-s, ilma su ajavööndita.",
+     "Tee: andmed lähevad ainult HTTPS-i teel, serveri sertifikaadiga kontrollitud. Ühendus läbib Cloudflare'i, mis kaitseb kogu saidi stb.hdsatelit.com, nagu igale muule leheküljele."
+    ]
+   },
+   {
+    "titlu": "Nimi ja e-post (valikulised)",
+    "paragrafe": [
+     "Võid need tühjaks jätta; programm töötab samamoodi. Kui need kirjutad, saadetakse need ainult koos nõusolekuga (registreerumisel ja valikute muutmisel) ja need asuvad serveris eraldi tabelis. Nime kasutame ainult selleks, et saaksime sinult midagi küsida sinu vastuvõtjas leitud probleemi kohta, ja e-posti ainult tiimi vastuste jaoks.",
+     "Kui andsid e-posti, saad sellele tiimi vastused sinu teadetesse (kõige rohkem üks e-post 10 minuti tagant) ja saad tühistada tellimuse igal ajal, ühe klõpsuga, lingi kaudu iga e-posti lõpus.",
+     "Need ei ilmu kusagil avalikult ega anta neid kellelegi; need ei ole allpool olev avalik nimi. Kui kustutad need testija menüüst jaotises „Andmed, mida saadan“, kustutatakse need ka serverist."
+    ]
+   },
+   {
+    "titlu": "Avalik nimi ja konto sidumine (valikulised)",
+    "paragrafe": [
+     "Kui soovid beta-testijana avalikult näha, vali testeri menüüs valiku \"Avalik profiil\" alusel endale avalik nimi: 2–40 märki, tähti, numbreid, tühikud, punkte või sidekriipse. Server lisab selle avaliku testijate nimekirja igale mudelile, et see ilmuks veebilehel, beta-testijate lehel ja sinu vastuvõtja mudeli juures. Avaliku nime puudumisel ei ilmuma kuhugi.",
+     "Avaliku nime jaoks teeb vastuvõtja tema salajase võtme, mis hoitakse ainult vastuvõtmisel, mis ei kuvata kunagi ekraanil ega veebiliideses; server hoiab ainult selle räsi (SHA-256). Vastuvõtmisel ei kirjuta sa ühtegi parooli.",
+     "Kui vastuvõtjal neid näidatakse, on kaks teed: seosta konto, mis juba on pildifoorumil (stb.hdsatelit.com/forum), skaneerides QR-koodi telefoniga, millega oled foorumis sisse logitud, või 6-kohalise koodiga lingimislehelt; või sisesta vastuvõtjal e-post, ning server saadab kinnituslingi uue foorumikonto loomiseks, kuhu parooli panna, mistahes seadmest. Koodid on ühekordseks kasutamiseks, aeguvad 10 minuti järel ja kirjete arv on piiratud. Need kaks teed kuvatakse vastuvõtjal ainult pärast nende sisselülitamist serveris.",
+     "Konto sidumisel hoiab testijate server ainult sinu foorumikonto nime, mis on seotud vastuvõtja identifikaatoriga. Foorum ei näe identifikaatorit ega vastuvõtja saadetud andmeid. Konto e-posti kasutame ainult konto ja tiimi vastuste jaoks.",
+     "Saad avaliku nime kustutada igal ajal, vastuvõtjalt (\"Lõpeta avalik esinemine\") või veebiliidesest; sama viisil lahti side konto. Programmist väljumine kustutab nii avaliku nime kui ka side; su foorumi konto jääb sinu omaks."
+    ]
+   },
+   {
+    "titlu": "Kaugabi (valikuline)",
+    "paragrafe": [
+     "Erinevalt ülaltoodud andmetest, saad käivitada Kaugabistus, Menüüst > Seaded > Kaugabistus (kuni 0.6.12, testija menüüst) või veebiliidese /abi lehelt. Käivitatud ainult sinu poolt ja valid kestvuse: 2 tund (vaikimisi), 24 tundi, üks nädal, üks kuu või pidevalt. Saad kestvust muuta, kuni see töötab, ja peatada igal ajal, vastuvõtjalt või veebiliidesest; valitud kestvuse lõpul peatub see ise. Kui vali pidevalt, jääb see tööle, kuni sa ise peatad.",
+     "Kui see on sisse lülitatud, näed ekraanil märki. Tiim saab vaadata ekraaneid, seadeid ja kanali pilti ning kontrollida vastuvõtjat kõigi menüüde kaudu, sealhulgas juurdepääsumoodulite menüüde, saada paigaldada pakette ja uuesti käivitada liidest. Taotlused kuvatakse logis. Saad peatada igal ajal.",
+     "Mis meileni jõuab: vastuvõtja mudel ja versioon, riik, käivitamise aeg ja kestus, mis valiti „Kuidas saame aidata?“ all ja sinu kirjutatud rida, kui antud, ning vastused logitaotlustele. Me ei hoia sinu internetiaadressi. Andmed jäävad meie serverisse 30 päeva, siis kustutatakse. Vastuvõtja saadab ka plaadi sõrmejälje; kui oled testijana registreerunud, saadab registratsiooni nime või avaliku nime. Kaugabi lubab juurdepääsu seadistustele ja failidele, vastavalt käivitamisel näidatud infole."
+    ]
+   },
+   {
+    "titlu": "Miks andmeid kasutatakse",
+    "paragrafe": [
+     "Ainult selleks, et parandada HD Satelit tarkvara sinu vastuvõtja mudelil: leida ja parandada krahhe, näha kui koormatud vastuvõtja on, millised ekraanid on olulisemad ja mis töötab või ei tööta igal mudelil, ning kohandada tarkvara iga mudeli jaoks. Skannitud kanalid lähevad ka kõigi vastuvõtjate andmebaasi ja SatBase'i, et sagedused oleksid kõigile ajakohased, ja vastuvõtja andmed aitavad meil täiendada saidil olevat vastuvõtjate loendit. Me ei müü andmeid ega kasuta neid reklaamideks.",
+     "Teema: su nõusolek. Annad see vastuvõtjalt või veebiliideses, märgiga \"Olen lugenud privaatsusteatist ja nõustun ülal märgitud andmete saatmisega.\" ja nupuga \"Nõustun\". Märkeruut on ainus, mis kaubalt märgita ei ole, ja ilma selleta nupp ei tööta. Nõusoleku saad tagavõtta igal ajal (vt allpool).",
+     "Ainult üks asi tehakse andmetega automaatselt: server loendab igal mudelil registreerunud vastuvõtjate arvu, igaühe kohta vaid ühe korra (pärast räsi), ja number kuvatakse saidi vastuvõtja lehel. Kui mudel, mis on alfases, on testimisele vastuvõtmill, mis on töötanud firmware'iga mõned tunnid, võib mudel saidil minna beeta. Number ja see kuupäev ei räägi sinust midagi."
+    ]
+   },
+   {
+    "titlu": "Kus andmed asuvad",
+    "paragrafe": [
+     "Veebisaidi serveris stb.hdsatelit.com, renditud Hetznerilt, Saksamaal (Euroopa Liit). Neid loeme ainult me, kes töötame firmware'iaga."
+    ]
+   },
+   {
+    "titlu": "Kaua neid hoitakse",
+    "lista": [
+     "krahhi- ja vealogid ning testide tulemused: 6 kuud;",
+     "mälu, protsessor, temperatuur ja käivitamine, seejärel ekraanid ja kasutatavad funktsioonid: 12 kuud;",
+     "skaneeritud kanalid ja receptori andmed: vaid receptor viimane pakett, seni kuni olete registreerunud;",
+     "nõusolek, nimi ja e-post, avalik nimi ja konto sidumine: kuni programmist väljumiseni või kuni 12 kuud on möödunud ilma receptorist vestamateta;",
+     "vastuvõtja sõrmejälg: nii kaua kui oled registreerunud; pärast programmist väljumist hoiab server veel 12 kuud ainult selle räsi ilma identifikaatori ja muude andmeteta, et sama vastuvõtja uuesti registreerimisest ei teataks kui uuest vastuvõtjast;",
+     "teated, vastused ja manustatud logid: kuni programmist väljumiseni või kuni 12 kuud on möödunud ilma receptorist vestamateta; manustatud ekraanipildid: 6 kuud;",
+     "baasi varunduskopiad, tehtud päevas, hoiavad ka kustutatud andmeid kuni 14 päeva."
+    ],
+    "paragrafe_dupa": [
+     "Juhuslikult valitud anonüümne identifikaator jääb vastuvõtjale määramata ajaks, ka pärast andmete kustutamist. Nimi, e-post, avalik nimi, konto linkimine, profiilivõti ja isiklikud paketid kustutatakse; säilitatud identifikaator ei hoia profiili ega serveris registreerimist.",
+     "„Vestamata“ tähendab ühtegi paketti, nõusolekut või teadet receptori poolt. Server kustutab ise iga päev, mis tähtaja üle on. Alles jäävad vaid testijate arv iga mudeli kohta ja kuupäev, mil mudel kinnitati: see ei ole keegi isiklik andmed."
+    ]
+   },
+   {
+    "titlu": "Kuidas loobuda ja kustutamise taotlema",
+    "pasi": [
+     "Eemalda märkeruut andmetüübist testeri menüüs, valiku \"Andmed, mida saadan\" alusel, vastuvõtjal või veebiliidese kaudu: see tüüp ei saada enam, ja server tagasi lülitab selle ka.",
+     "Eemalda märkeruut \"Saada automaatselt iga päev\": midagi enam ei lähe ise, vaid see, mis saadad sa. Kui eemaldad märkeruud ka kõikide liikide eest, ei lähe andmeid üldse. See, mis sa saadud, jääb salvestatuks ülemaltmainitud tingimustenile.",
+     "Vali „Peata (säilita registreering)“: saatmine peatub ja sa lahkud aktiivsete testijate loendist. Identifikaator, profil, nimi, e-post, seostatud konto ja sinu valikud jäävad; kui uuesti käivitatud, jätkad sama registratsiooni. Paus ei ole andmete kustutamine.",
+     "Vali „Välju programmist ja kustuta andmed“, vastuvõtjalt või veebiliidese kaudu: server kustutab kõik, mis sinu identifikaatoriga seotud on (sõrmejälg, paketid, kanalid, vastuvõtja andmed, testitulemused, sõnumid, nimi ja e-post, avalik nimi ja konto seostamine). Vastuvõtja kustutab isiklikud andmed, profiili võtme ja isiklikud paketid, kuid hoiab anonüümse identifikaatori ajatuseta. Ilma internetita jääb kustutustaaotlus salvestatuks ja läheb esimesena, kui ühendus taastub. Uuesti registreerimine kasutab sama identifikaatorit, uue nõusolekuga ja ilma kustutatud profilita.",
+     "Ilma vastuvõtjata (kui andsid selle teisele, taastasid või see enam ei käivitu): kirjuta meile aadressil contact@hdsatelit.com koos identifikaatoriga ja me kustutame andmed."
+    ],
+    "paragrafe_dupa": [
+     "Nõusoleku tagavõtmine ei muuda seda, mis andmetega enne seda on tehtud."
+    ]
+   },
+   {
+    "titlu": "Sinu õigused",
+    "paragrafe": [
+     "Sul on õigus teada, millised andmed meil sinu identifikaatori kohta on, ja saada nende koopia, parandada nime, e-posti ja avaliku nime, küsida andmete kustutamist ja tagasi võtta nõusolek igal ajal. Tagasivõtmine ei muuda seda, mis andmetega seni on toimunud. Kirjuta meile aadressil contact@hdsatelit.com, koos identifikaatoriga, ja vastame sinule maksimaalselt ühe kuu jooksul. Viimane saadetud pakett on igal ajal näha otse vastuvõtjas, „Mida praegu saadan\" all.",
+     "Kui arvad, et me ei käitu sinu andmetega õigesti, saad esitada kaebuse andmekaitseametile: Rumeenias Riiklik Isikuandmete Töötlemise Järelevalve Amet (ANSPDCP, dataprotection.ro) või oma riigi ametile."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Kui märge muudetakse",
+    "paragrafe": [
+     "Versioon 5, 29. november 2026, parandab täieliku abikirjelduse, paroolidega maskitud logide ja käivitamise tehnilise aruande kirjeldust. Versioon 4 täpsustas kohaliku identifikaatori säilitamist; versioon 3 lisas juurdepääsu moodulid ja pausi. Märkuse muutmine küsib uuesti nõusolekut märgitud andmete jaoks. Enne nõustumist peatab testijate programm saatmist, välja arvatud kustutustaotluse.",
+     "Testija menüüs allpool näed oma nõusoleku kuupäeva ja aktsepteeritud teate versiooni."
+    ]
+   }
+  ],
+  "noutati": [
+   "Teade kirjeldab täielikku kaugabi, maskitud paroolidega logisid ja automaatset käivitamise tehnilist aruannet. Abi käivitub ainult siis, kui sa seda palud, ja saad selle igal ajal peatada."
+  ]
+ }
+}

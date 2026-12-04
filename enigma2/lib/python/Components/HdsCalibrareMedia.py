@@ -3,9 +3,15 @@
 """Validated local calibration media and 5 ms output delay adjustment."""
 import os
 import re
+import tempfile
 from Components.HdsCalibrare import N_, PATTERNS
 
 ASSETS = "/usr/share/enigma2/hds-calibration"
+# The package keeps every signal xz-compressed (70 MiB of video becomes about 5 MiB in the image);
+# the files being played are decompressed here and reused; only the KEEP most recently used stay in RAM
+# (the receiver screen and the web page may show different tests at the same time).
+CACHE = "/tmp/hds-calibration"
+KEEP = 3
 VIDEO_ALIAS = {key:"rgb-"+key for key, title, help in PATTERNS if key!="pixels"}
 NATIVE_HELP = {
 	"ramp": N_("An 8-bit RGB ramp on the video layer. Look for bands or a colour tint. Use the HDR test for PQ output."),
@@ -49,14 +55,79 @@ def outputMode(output=None):
 	return width, height, int(match[2] or (50 if height==576 else 60))
 
 
-def mediaPath(key, output=None, root=ASSETS):
+def _isFile(path):
+	return os.path.isfile(path) and not os.path.islink(path)
+
+
+def mediaName(key, output=None):
 	key = VIDEO_ALIAS.get(key, key)
 	if key not in [x[0] for x in MEDIA]+list(VIDEO_ALIAS.values()):return None
 	mode = outputMode(output)
 	if not mode or (key=="hdr" and mode[1]<1080):return None
 	extension = ".mkv" if key=="lipsync-pcm" else ".mp4"
-	path = os.path.join(root, "%s_%dx%d_%d%s" % ((key,)+mode+(extension,)))
-	return path if os.path.isfile(path) and not os.path.islink(path) else None
+	return "%s_%dx%d_%d%s" % ((key,)+mode+(extension,))
+
+
+def mediaAvailable(key, output=None, root=ASSETS):
+	"""True when the signal for the current output exists, plain or compressed, without decompressing it."""
+	name = mediaName(key, output)
+	if not name:return False
+	path = os.path.join(root, name)
+	return _isFile(path) or _isFile(path+".xz")
+
+
+def _prune(folder, current, keep=KEEP):
+	"""Keep current and the most recently used copies, keep in total; remove the rest."""
+	copies = []
+	for name in os.listdir(folder):
+		path = os.path.join(folder, name)
+		if path!=current and not name.startswith(".") and os.path.isfile(path) and not os.path.islink(path):
+			copies.append((os.stat(path).st_mtime, path))
+	for stamp, path in sorted(copies, reverse=True)[max(keep-1, 0):]:
+		try:os.unlink(path)
+		except OSError:pass
+
+
+def unpack(packed, folder, name, keep=KEEP):
+	"""Decompress packed into folder (atomic). The copy carries the inode and size of the packed file in its name
+	(package files share one reproducible time, but opkg writes a new inode on every install), so a new package
+	version is decompressed again; the copy's own time marks the last use. Return the copy or None."""
+	try:
+		info = os.stat(packed)
+		if os.path.islink(folder):os.unlink(folder)
+		if not os.path.isdir(folder):os.makedirs(folder, 0o755)
+		target = os.path.join(folder, "%d-%d-%s" % (info.st_ino, info.st_size, name))
+		if _isFile(target) and os.path.getsize(target)>0:
+			os.utime(target, None)
+			_prune(folder, target, keep)
+			return target
+		import lzma
+		fd, temporary = tempfile.mkstemp(prefix=".unpack-", dir=folder)
+		try:
+			with os.fdopen(fd, "wb") as stream, lzma.open(packed, "rb") as source:
+				while True:
+					block = source.read(65536)
+					if not block:break
+					stream.write(block)
+			os.chmod(temporary, 0o644)
+			os.replace(temporary, target)
+		except BaseException:
+			try:os.unlink(temporary)
+			except OSError:pass
+			raise
+		_prune(folder, target, keep)
+		return target
+	except Exception:
+		return None
+
+
+def mediaPath(key, output=None, root=ASSETS, cache=CACHE):
+	name = mediaName(key, output)
+	if not name:return None
+	path = os.path.join(root, name)
+	if _isFile(path):return path
+	if _isFile(path+".xz"):return unpack(path+".xz", cache, name)
+	return None
 
 
 def delayState(config=None, root="/proc/stb/audio"):

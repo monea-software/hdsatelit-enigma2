@@ -315,6 +315,16 @@ SCRIPTURI_OPKG = ("preinst", "postinst", "prerm", "postrm")
 META_ACCES = "hds-copie/"
 PACHETE_ACCES = META_ACCES + "pachete.json"
 DOSAR_PANOURI = "etc/hdsatelit/module-panou.d/"
+PANOURI_MAXIM = 32
+TIPAR_PROGRAM_PANOU = re.compile(r"usr/(?:bin|sbin|softcams|cams)/[A-Za-z0-9_.+-]{1,80}")
+PROGRAME_SISTEM_PANOU = ("busybox", "enigma2", "python", "python3", "sh", "bash", "opkg", "init")
+SCRIPTURI_SISTEM_PANOU = ("rc", "rcS", "enigma2", "networking", "mountall", "reboot", "halt", "bootmisc")
+# HOT0212A (TDN0112S nr 196, b): manifestul scris de imagine pentru un modul pornit de alt program, gasit dupa proces
+# (_module_din_procese). Se deosebeste prin id; validatorul nu primeste campuri noi, ca o copie noua sa se poata pune si
+# pe o imagine cu motorul TDR6 de pana acum.
+PREFIX_PANOU_IMAGINE = "imagine-"
+MAX_SCRIPT_PROCES = 64 * 1024
+MAX_CONFIG_PANOU = 128
 
 
 def _manifest_panou(date):
@@ -327,17 +337,19 @@ def _manifest_panou(date):
 	if p.get("format") != 1 or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", str(p.get("id", ""))):
 		raise ValueError("panel identity")
 	program, script, config = p.get("program"), p.get("script"), p.get("config", [])
-	if not isinstance(program, str) or not re.fullmatch(r"usr/(?:bin|sbin|softcams|cams)/[A-Za-z0-9_.+-]{1,80}", program):
+	if not isinstance(program, str) or not TIPAR_PROGRAM_PANOU.fullmatch(program):
 		raise ValueError("panel program")
-	if os.path.basename(program) in ("busybox", "enigma2", "python", "python3", "sh", "bash", "opkg", "init"):
+	if os.path.basename(program) in PROGRAME_SISTEM_PANOU:
 		raise ValueError("panel program kind")
 	if p["id"] in ("ssh", "dropbear", "enigma2", "network", "init.d", "hdsatelit", "opkg"):
 		raise ValueError("panel reserved identity")
 	if not isinstance(script, str) or not re.fullmatch(r"etc/init\.d/[A-Za-z0-9][A-Za-z0-9_.+-]{0,79}", script):
 		raise ValueError("panel service")
-	if os.path.basename(script) in ("rc", "rcS", "enigma2", "networking", "mountall", "reboot", "halt", "bootmisc"):
+	if os.path.basename(script) in SCRIPTURI_SISTEM_PANOU:
 		raise ValueError("panel system service")
-	if not isinstance(config, list) or not config or len(config) > 128 or len(set(config)) != len(config):
+	# HOT0212A (Regula 0): lista poate fi goala (modulul fara „-c”, sau toate fisierele declarate lipsesc acum): fisierele din
+	# etc/tuxbox/config intra oricum in copie, iar programul si scriptul se pun la loc impreuna
+	if not isinstance(config, list) or len(config) > MAX_CONFIG_PANOU or len(set(config)) != len(config):
 		raise ValueError("panel configuration list")
 	for name in config:
 		if not isinstance(name, str) or _normalizat(name) != name or not name.startswith((DOSAR_CONFIG_ACCES, "etc/" + p["id"] + "/", "usr/keys/", "var/keys/")):
@@ -351,8 +363,23 @@ def _fisiere_panou(p):
 	return [DOSAR_PANOURI + p["id"] + ".json", p["program"], p["script"]] + p["config"]
 
 
-def _panouri_copie(rad):
-	"""Only complete, regular installations are backed up. Discovery never runs a panel."""
+def _text_manifest(p):
+	"""Manifestul panoului ca octeti (forma 1), cu cheile in aceeasi ordine mereu."""
+	return json.dumps({"format": 1, "id": p["id"], "program": p["program"], "script": p["script"],
+		"config": list(p["config"]), "porneste": bool(p.get("porneste", False))}, sort_keys=True).encode("utf-8")
+
+
+def _fisier_panou_bun(rad, rel):
+	file = _c(rad, rel)
+	return os.path.isfile(file) and os.path.realpath(file) == os.path.abspath(file)
+
+
+def _panouri_copie(rad, manifeste=None):
+	"""The panel installations on disk. Discovery never runs a panel.
+	HOT0212A (Regula 0, TDN0112S nr 196 c): a wrong or incomplete manifest no longer stops the whole backup. A manifest
+	that cannot be read is skipped, a panel whose program or start script is missing is skipped, and a declared
+	configuration file that is missing is left out; each case is logged. A panel kept with a shorter list gets its
+	corrected manifest in `manifeste` ({rel: bytes}), so the archive declares exactly the files it holds."""
 	d = _c(rad, DOSAR_PANOURI.rstrip("/"))
 	if not os.path.isdir(d):
 		return []
@@ -360,15 +387,27 @@ def _panouri_copie(rad):
 	for name in sorted(os.listdir(d)):
 		if not name.endswith(".json"):
 			continue
-		if len(panouri) >= 32:
-			raise ValueError("too many panel manifests")
-		p = _manifest_panou(_citeste_mic(os.path.join(d, name), 16384) or b"")
+		if len(panouri) >= PANOURI_MAXIM:
+			_jurnal("panel manifests: only the first %d are backed up" % PANOURI_MAXIM)
+			break
+		try:
+			p = _manifest_panou(_citeste_mic(os.path.join(d, name), 16384) or b"")
+		except (ValueError, TypeError, UnicodeDecodeError) as eroare:
+			_jurnal("panel manifest %s skipped: %s" % (name, eroare))
+			continue
 		if name != p["id"] + ".json":
-			raise ValueError("panel manifest filename")
-		for rel in _fisiere_panou(p):
-			file = _c(rad, rel)
-			if not os.path.isfile(file) or os.path.realpath(file) != os.path.abspath(file):
-				raise ValueError("incomplete panel installation")
+			_jurnal("panel manifest %s skipped: the file name is not its id" % name)
+			continue
+		if not _fisier_panou_bun(rad, p["program"]) or not _fisier_panou_bun(rad, p["script"]):
+			_jurnal("panel %s skipped: its program or start script is missing" % p["id"])
+			continue
+		config = [rel for rel in p["config"] if _fisier_panou_bun(rad, rel)]
+		if config != p["config"]:
+			_jurnal("panel %s: %d declared configuration files are missing and stay out of the backup"
+				% (p["id"], len(p["config"]) - len(config)))
+			p = dict(p, config=config)
+			if manifeste is not None:
+				manifeste[DOSAR_PANOURI + p["id"] + ".json"] = _text_manifest(p)
 		panouri.append(p)
 	return panouri
 
@@ -763,7 +802,8 @@ def medii(rad=None, cale_mounts=None):
 	if not lista and not os.environ.get("HDS_COPIE_MEDII"):
 		try:
 			from Components import HdsImportSurse
-			lista = HdsImportSurse.medii(cale_mounts or HdsImportSurse.CALE_MOUNTS)
+			# AS366: si partitia intreaga a stickului sau discului de pe care porneste imaginea (locul Vu+ de pe stick)
+			lista = HdsImportSurse.medii(cale_mounts or HdsImportSurse.CALE_MOUNTS, discul_pornirii=True)
 		except Exception as eroare:
 			_jurnal("mediile: %s" % eroare.__class__.__name__)
 			lista = []
@@ -1036,15 +1076,19 @@ def _e_fisier_de_acces(rel, feluri):
 	return bool(m and m.group(1) in feluri and m.group(2) != SUFIX_GOL_ACCES)
 
 
-def module_acces(rad=None):
+def module_acces(rad=None, sistem=None):
 	"""Ce intra in copia modulelor de acces conditionat: {"pachete": [{"nume", "versiune", "arhitectura", "fisiere",
-	"info", "strofa", "ipk"}], "libere": [rel], "config": [rel], "legaturi": [rel], "feluri": [fel]}. Numai citire."""
+	"info", "strofa", "ipk"}], "libere": [rel], "config": [rel], "legaturi": [rel], "feluri": [fel],
+	"manifeste": {rel: octeti}}. "manifeste" = manifestele de panou scrise de imagine numai in arhiva (HOT0212A: ale
+	modulelor pornite de alt program si cele potrivite fisierelor gasite). `sistem`: citirea lui /proc (probele dau unul
+	fals); fara el, HdsModuleAcces.SistemAcces pe radacina `rad`. Numai citire."""
 	rad = radacina(rad)
 	feluri = feluri_acces(rad)
-	rez = {"pachete": [], "libere": [], "config": [], "legaturi": [], "feluri": feluri}
+	rez = {"pachete": [], "libere": [], "config": [], "legaturi": [], "feluri": feluri, "manifeste": {}}
 	info = _c(rad, "var/lib/opkg/info")
 	strofe = _strofe_status(rad)
 	ale_pachetelor = set()
+	toate_pachetele = set()
 	try:
 		liste = sorted(n for n in os.listdir(info) if n.endswith(".list"))
 	except OSError:
@@ -1054,6 +1098,7 @@ def module_acces(rad=None):
 		if not TIPAR_PACHET.match(pachet):
 			continue
 		fisiere = _lista_opkg(os.path.join(info, n))
+		toate_pachetele.update(fisiere)
 		if not any(_e_fisier_de_acces(f, feluri) for f in fisiere):
 			continue
 		strofa = strofe.get(pachet, "")
@@ -1113,9 +1158,148 @@ def module_acces(rad=None):
 				cale = os.path.join(dosar, n)
 				if os.path.isfile(cale) and not os.path.islink(cale):
 					rez["config"].append(rel_dosar + "/" + n)
-	for panel in _panouri_copie(rad):
+	for panel in _panouri_copie(rad, rez["manifeste"]):
 		rez["libere"].extend(n for n in _fisiere_panou(panel) if n not in rez["libere"] and n not in rez["config"])
+	_module_din_procese(rad, rez, toate_pachetele, sistem)
 	return rez
+
+
+# ---------------------------------------------------------------- modulul pornit de alt program (HOT0212A, nr 196 b)
+# Un panou poate pune un modul fara opkg si fara manifest: programul in /usr/bin, scriptul din /etc/init.d cu orice nume,
+# configurarea intr-un dosar dat cu „-c”. Cat modulul ruleaza, imaginea il recunoaste dupa proces (acelasi semn ca ecranul
+# Module de acces: HdsModuleAcces.pornite_de_alt_program) si scrie pentru el un manifest de panou NUMAI in arhiva copiei
+# (id „imagine-<program>”), nu pe receptor. Punerea la loc il trateaza ca pe orice panou (motorul TDR6): programul,
+# scriptul, configurarea si manifestul impreuna, pe aceeasi baza; pornirea cu alegerea existenta. Nimic nu se porneste,
+# nu se opreste si nu se trimite procesului; se citesc numai /proc/<pid>/exe si /proc/<pid>/cmdline.
+
+def _hm():
+	try:
+		from Components import HdsModuleAcces as M
+	except ImportError:  # probe pe PC: modulul incarcat singur, din dosarul Components
+		import HdsModuleAcces as M
+	return M
+
+
+def _dosar_din_argumente(argumente):
+	"""Dosarul configurarii din linia de comanda (-c DOSAR, -cDOSAR, --config-dir DOSAR, --config-dir=DOSAR), relativ
+	la radacina, sau „”."""
+	dosar = ""
+	for i, a in enumerate(argumente):
+		if a in ("-c", "--config-dir") and i + 1 < len(argumente):
+			dosar = argumente[i + 1]
+		elif a.startswith("--config-dir="):
+			dosar = a.split("=", 1)[1]
+		elif a.startswith("-c") and not a.startswith("--") and len(a) > 2:
+			dosar = a[2:]
+	if not dosar.startswith("/"):
+		return ""
+	return _normalizat(dosar.strip().strip("/")) or ""
+
+
+def _script_care_porneste(rad, exe, ocupate):
+	"""Scriptul din etc/init.d care porneste programul `exe`: intai unul care scrie calea intreaga, apoi unul care scrie
+	numele programului ca un cuvant. Legaturile, scripturile deja in copie si cele ale sistemului nu intra. „” fara."""
+	initd = _c(rad, "etc/init.d")
+	try:
+		nume = sorted(os.listdir(initd))
+	except OSError:
+		return ""
+	cuvant = re.compile(r"(?<![\w.-])%s(?![\w.-])" % re.escape(exe.rsplit("/", 1)[-1]))
+	dupa_nume = ""
+	for n in nume:
+		rel = "etc/init.d/" + n
+		cale = _c(rad, rel)
+		if rel in ocupate or n in SCRIPTURI_SISTEM_PANOU or os.path.islink(cale) or not os.path.isfile(cale):
+			continue
+		if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,79}", n):
+			continue
+		text = (_citeste_mic(cale, MAX_SCRIPT_PROCES) or b"").decode("utf-8", "replace")
+		if exe in text:
+			return rel
+		if not dupa_nume and cuvant.search(text):
+			dupa_nume = rel
+	return dupa_nume
+
+
+def _fisiere_config_proces(rad, dosar):
+	"""Fisierele obisnuite din dosarul configurarii (fara legaturi), cel mult MAX_CONFIG_PANOU, numai in locurile pe care
+	manifestul de panou le primeste (etc/tuxbox/config, usr/keys, var/keys)."""
+	rez = []
+	if not dosar or not (dosar + "/").startswith((DOSAR_CONFIG_ACCES, "usr/keys/", "var/keys/")):
+		if dosar:
+			_jurnal("module started by another program: configuration directory /%s is not backed up with it" % dosar)
+		return rez
+	baza = _c(rad, dosar)
+	if not os.path.isdir(baza) or os.path.islink(baza):
+		return rez
+	for d, dosare, fisiere in os.walk(baza):
+		dosare[:] = sorted(x for x in dosare if not os.path.islink(os.path.join(d, x)))
+		for n in sorted(fisiere):
+			cale = os.path.join(d, n)
+			rel = _normalizat(os.path.relpath(cale, _c(rad, "")).replace("\\", "/"))
+			if rel and os.path.isfile(cale) and not os.path.islink(cale):
+				rez.append(rel)
+				if len(rez) >= MAX_CONFIG_PANOU:
+					return sorted(rez)
+	return sorted(rez)
+
+
+def _module_din_procese(rad, rez, toate_pachetele, sistem=None):
+	"""Adauga in `rez` (rezultatul lui module_acces) modulele pornite de alt program, cu programul pe receptor si nepus
+	de opkg: fisierele in rez["libere"], manifestul facut de imagine in rez["manifeste"]. Nu arunca."""
+	try:
+		M = _hm()
+		sistem = sistem or M.SistemAcces(radacina=rad)
+		alte = M.pornite_de_alt_program(sistem, M.feluri_de_aratat(sistem, pregateste=False), descriptori=False)
+	except Exception as eroare:
+		_jurnal("modules started by another program: %s" % textEroare(eroare))
+		return
+	iduri = set(n.rsplit("/", 1)[-1][:-5] for n in rez["manifeste"])
+	d = _c(rad, DOSAR_PANOURI.rstrip("/"))
+	try:
+		iduri.update(n[:-5] for n in os.listdir(d) if n.endswith(".json"))
+	except OSError:
+		pass
+	for a in alte:
+		try:
+			exe = sistem.legatura("/proc/%d/exe" % a["pids"][0])
+			text = sistem.citeste("/proc/%d/cmdline" % a["pids"][0], 8192)
+		except (OSError, IOError, ValueError, IndexError):
+			continue
+		program = _normalizat(exe.lstrip("/")) or ""
+		if exe.endswith(" (deleted)") or not program:
+			continue
+		if program in toate_pachetele or program in rez["libere"]:
+			continue
+		if not TIPAR_PROGRAM_PANOU.fullmatch(program) or program.rsplit("/", 1)[-1] in PROGRAME_SISTEM_PANOU \
+				or not _fisier_panou_bun(rad, program):
+			_jurnal("module started by another program: %s is not backed up (not a program file in /usr/bin, /usr/sbin, "
+				"/usr/softcams or /usr/cams of the receiver)" % exe)
+			continue
+		script = _script_care_porneste(rad, exe, set(rez["libere"]))
+		if not script:
+			_jurnal("module started by another program: no script in /etc/init.d starts %s" % exe)
+			continue
+		baza = re.sub(r"[^a-z0-9_-]+", "-", program.rsplit("/", 1)[-1].lower()).strip("-_") or "modul"
+		ident = (PREFIX_PANOU_IMAGINE + baza)[:44]
+		nr = 1
+		while ident in iduri:
+			nr += 1
+			ident = "%s-%d" % ((PREFIX_PANOU_IMAGINE + baza)[:40], nr)
+		p = {"id": ident, "program": program, "script": script, "porneste": True,
+			"config": _fisiere_config_proces(rad, _dosar_din_argumente([x for x in text.split("\x00") if x]))}
+		date = _text_manifest(p)
+		try:
+			_manifest_panou(date)
+		except (ValueError, TypeError) as eroare:
+			_jurnal("module started by another program: %s not backed up: %s" % (exe, eroare))
+			continue
+		iduri.add(ident)
+		rel = DOSAR_PANOURI + ident + ".json"
+		rez["manifeste"][rel] = date
+		rez["libere"].extend(n for n in _fisiere_panou(p) if n != rel and n not in rez["libere"] and n not in rez["config"])
+		_jurnal("module started by another program backed up as panel %s: %s, %s, %d configuration files"
+			% (ident, program, script, len(p["config"])))
 
 
 def _citeste_legatura(cale):
@@ -1162,7 +1346,7 @@ def _gaseste_ipk(rad, p):
 
 def _scrie_acces(rad, cale, module):
 	"""acces-conditionat.tar.gz: (numarul fisierelor, numarul pachetelor) sau (0, 0) daca nu e nimic de pus."""
-	if not (module["pachete"] or module["libere"] or module["config"]):
+	if not (module["pachete"] or module["libere"] or module["config"] or module.get("manifeste")):
 		return 0, 0
 	feluri = module["feluri"] if "feluri" in module else feluri_acces(rad)
 	f, tf = _deschide_tar_scriere(cale)
@@ -1179,6 +1363,11 @@ def _scrie_acces(rad, cale, module):
 				n += 1
 			meta.append(intrare)
 		_adauga_date(tf, PACHETE_ACCES, json.dumps(meta, ensure_ascii=True, indent=1).encode("ascii"))
+		# HOT0212A: manifestele de panou scrise de imagine (module_acces) intra din memorie, in locul celor de pe disc
+		for rel in sorted(module.get("manifeste") or {}):
+			_adauga_date(tf, rel, module["manifeste"][rel])
+			vazute.add(rel)
+			n += 1
 		toate = []
 		for p in module["pachete"]:
 			toate.extend(p["fisiere"])
@@ -3618,6 +3807,11 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 	_sincronizeaza()
 	rez["ok"] = bool(pus)
 	rez["incheiata"] = True
+	try:
+		from Components import HdsBluetoothRestaurare
+		HdsBluetoothRestaurare.importa(rad or "/", fortat=True)
+	except ImportError:
+		pass
 	_jurnal("randuri lamedb: %d; chei settings: %d" % (_numara_randuri(os.path.join(E, "lamedb")), _numara_chei(S)))
 	try:
 		if acest:

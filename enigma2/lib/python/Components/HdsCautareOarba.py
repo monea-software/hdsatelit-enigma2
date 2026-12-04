@@ -462,6 +462,17 @@ def text_cerere(cerere, orbpos):
                                                           'da' if cerere.get('vuplus') else 'nu')
 
 
+def prag_rata(rata_min=0, tuner=''):
+    """Podeaua efectiva in kSym/s. Oricare pastreaza limita programului, 1 MSym/s."""
+    cerut = int(rata_min or 0) or RATA_MIC_KSYM
+    return max(800 if 'AVL62' in str(tuner).upper() else 100, cerut)
+
+
+def peste_prag(lista, rata_min=0, tuner=''):
+    prag = prag_rata(rata_min, tuner) * 1000
+    return [tp for tp in lista if int(tp.get('symbol_rate') or 0) >= prag]
+
+
 def argv_program(lista, osc=None, tuner=0, timp_max=None, vuplus=None, rata_min=0, comutare=None, pasi=None):
     """Chemarea programului pentru trecerile date: oscilatoarele in MHz, fiecare trecere 'POL,TON,START,STOP'.
     vuplus: {'adaptor', 'program', 'i2c'} pe Vu+ Solo SE (vezi vuplus_pentru): acelasi protocol, prin HdsOarbaVuplus.
@@ -473,9 +484,8 @@ def argv_program(lista, osc=None, tuner=0, timp_max=None, vuplus=None, rata_min=
                 '--rata-min', str(max(1, int(rata_min or 0) // 1000))]
     else:
         argv = [PROGRAM]
-        # sub 1 MSym/s numai la cerere: programul coboara podeaua (implicit 1000 kSym/s) cel mult pana la minimul declarat
-        # de driverul tunerului; alegerile de la 1 MSym/s in sus nu trimit nimic, ca pana acum
-        if 0 < int(rata_min or 0) < RATA_MIC_KSYM:
+        # Limita aleasa merge si la program; zero pastreaza podeaua lui de 1000 kSym/s.
+        if int(rata_min or 0) > 0:
             argv += ['--rata-min', str(int(rata_min))]
     argv += ['--tuner', str(int(tuner)), '--lo-jos', str(jos // 1000), '--lo-sus', str(sus // 1000),
              '--timp-max', str(int(timp_max or TIMP_MAX_S))]
@@ -488,19 +498,23 @@ def argv_program(lista, osc=None, tuner=0, timp_max=None, vuplus=None, rata_min=
         argv += ['--rate', ','.join(str(int(r)) for r in pasi.get('rate') or RATE_PASI[1])]
         for tp in pasi.get('cunoscute') or []:
             r = int(tp.get('symbol_rate') or 0) // 1000
-            if 100 <= r <= 70000 and 1000000 <= int(tp['frequency']) <= 30000000:
+            if prag_rata(rata_min) <= r <= 70000 and 1000000 <= int(tp['frequency']) <= 30000000:
                 argv += ['--cunoscut', '%d,%d,%s' % (int(tp['frequency']), r, POLARIZARI[int(tp['polarisation']) % 4])]
     return argv
 
 
-def estimare_s(nr_treceri, trepte=3, rata_min=0):
+def estimare_s(nr_treceri, trepte=3, rata_min=0, tuner=''):
     """Cat dureaza cautarea, dupa treceri, trepte si rata minima aleasa (sub 1 MSym/s e de ~4 ori mai lunga)."""
     try:
         sub1 = 0 < int(rata_min or 0) < RATA_MIC_KSYM
     except (TypeError, ValueError):
         sub1 = False
     tabel = SECUNDE_PE_TREAPTA_SUB1 if sub1 else SECUNDE_PE_TREAPTA
-    return int(nr_treceri) * tabel.get(int(trepte), tabel[3])
+    secunde = tabel.get(int(trepte), tabel[3])
+    if 'AVL62' in str(tuner).upper():
+        # AS174: patru treceri, 432 s; o trecere 95-127 s. Fara schimbarea treptei alese.
+        secunde = max(secunde, {1: 127, 2: 254, 3: 381}.get(int(trepte), 381))
+    return int(nr_treceri) * secunde
 
 
 def _prindere_khz(r):
@@ -577,6 +591,8 @@ def text_durata(secunde):
 
 # ---------------------------------------------------------------- alegerile omului (aceleasi pe televizor si in web)
 ALEGERI = {
+    'golire': (('no', N_('Nu')), ('yes', N_('Da')), ('yes_hold_feeds', N_('Da (păstrează sursele)'))),
+    'curata': (('0', N_('Nu')), ('1', N_('Da'))),
     'banda': (('toata', N_('Toată banda (joasă și înaltă)')), ('joasa', N_('Numai banda joasă')),
               ('inalta', N_('Numai banda înaltă'))),
     'polarizari': (('ambele', N_('Orizontală și verticală')), ('H', N_('Numai orizontală')),
@@ -604,7 +620,7 @@ TEXT_PASI = N_('Tunerul acestui receptor nu are căutare oarbă proprie, așa c�
 # sub aceasta rata (kSym/s) cautarea oarba cere programului podeaua coborata (--rata-min)
 RATA_MIC_KSYM = 1000
 # ultimele alegeri, cat merge interfata (ecranul si pagina web pornesc de la ele)
-ULTIMELE = {'banda': 'toata', 'polarizari': 'ambele', 'rata_min': '0', 'trepte': '3'}
+ULTIMELE = {'banda': 'toata', 'polarizari': 'ambele', 'rata_min': '0', 'trepte': '3', 'golire': 'no', 'curata': '0'}
 
 
 def alegeri_traduse(cheie):
@@ -620,7 +636,9 @@ def cerere_din(config):
     in randul "Satelit" (pozitia_din), dus in cerere ca porneste_pe_receptor sa-l dea lui antena()."""
     pol = config.get('polarizari') or 'ambele'
     rez = {'banda': config.get('banda') or 'toata', 'polarizari': ['H', 'V'] if pol == 'ambele' else [pol],
-           'rata_min': int(config.get('rata_min') or 0), 'trepte': trepte_din(config.get('trepte'))}
+           'rata_min': int(config.get('rata_min') or 0), 'trepte': trepte_din(config.get('trepte')),
+           'golire': config.get('golire', 'no')}
+    rez['curata'] = str(config.get('curata', '0')) == '1'
     poz = pozitie_din(config.get('pozitie'))
     if poz is not None:
         rez['pozitie'] = poz
@@ -659,15 +677,17 @@ def text_previzualizare(antena, config):
     trepte = trepte_din(config.get('trepte'))
     if antena.get('fel') == FEL_PASI:
         # 0.8.0 (BSH1): durata socotita din acordari, cu cunoscutele satelitului
-        cunoscute = cunoscute_in_cautare(_cunoscute_pentru(antena.get('pozitie')), pregatit['benzi'],
+        cunoscute = cunoscute_in_cautare([] if str(config.get('curata', '0')) == '1' else _cunoscute_pentru(antena.get('pozitie')), pregatit['benzi'],
                                          pregatit['polarizari'])
         text = _t('Treceri (bandă × polarizare): %d. Durata: %s.') % (
             n, text_durata(estimare_pasi_s(pregatit['treceri'], cunoscute, trepte)))
         text += ' ' + _t(TEXTE_TREPTE_PASI[trepte]) + ' ' + _t(TEXT_PASI)
     else:
         text = _t('Treceri (bandă × polarizare): %d. Durata: %s.') % (
-            n, text_durata(estimare_s(n, trepte, config.get('rata_min'))))
+            n, text_durata(estimare_s(n, trepte, config.get('rata_min'), antena.get('tuner_descriere', ''))))
         text += ' ' + _t(TEXTE_TREPTE[trepte])
+    if str(config.get('curata', '0')) == '1':
+        text += ' ' + _t(N_('Căutare oarbă curată: numai purtătoarele măsurate, fără catalog. Ratele sub 1 MSym/s se caută numai dacă le alegi separat.'))
     # 0.7.7 (WLD): satelitii din spatele unui comutator se aleg in randul "Satelit"; nota ramane la motor (antena nu se
     # roteste) si cand niciun alt satelit nu se poate alege (comutare necunoscuta, adaptorul Vu+)
     # 0.7.7 (M30): la motor satelitul se alege si el in rand; antena se roteste inainte de cautare
@@ -676,6 +696,8 @@ def text_previzualizare(antena, config):
                                                                        text_rotire(antena.get('secunde_rotire')))
     elif len(antena.get('sateliti') or []) > 1 and len(antena.get('alegeri') or []) < 2:
         text += ' ' + _t('Antena nu se mișcă: pentru alt satelit, pornește întâi un canal de pe el.')
+    if config.get('golire') in ('yes', 'yes_hold_feeds'):
+        text += ' ' + _t('La scanarea canalelor se înlocuiește lista veche numai de pe satelitul căutat.')
     return text
 
 
@@ -949,6 +971,16 @@ def din_cautare(tp, orbpos):
             'pilot': 2}
 
 
+def masurata(tp, index):
+    gasita = index.gaseste(tp)
+    if gasita is not None:
+        return gasita
+    # Catalogul poate avea chiar rata gresita. O singura masuratoare la aceeasi frecventa/polarizare o inlocuieste.
+    vecine = [g for g in index._pe_pol.get(int(tp['polarisation']), ())
+              if abs(int(g['frequency']) - int(tp['frequency'])) <= 500]
+    return vecine[0] if len(vecine) == 1 else None
+
+
 def randuri(cunoscute, gasite, rata_min=0, gata=False, oprita=False):
     """Lista de pe ecran si din pagina, dupa frecventa: [{"tp", "stare"}], stare = 'gasit' (cunoscut, gasit),
     'nou' (gasit, nu e in lista), 'cunoscut' (inca negasit), la sfarsit 'negasit', iar dupa o cautare oprita
@@ -957,28 +989,39 @@ def randuri(cunoscute, gasite, rata_min=0, gata=False, oprita=False):
     lipsa = 'neverificat' if oprita else ('negasit' if gata else 'cunoscut')
     rez = []
     for c in cunoscute:
-        g = idx.gaseste(c)
+        g = masurata(c, idx)
+        if int((g if g is not None else c)['symbol_rate']) < prag_rata(rata_min) * 1000:
+            continue
         rez.append({'tp': g if g is not None else c, 'tp_lista': c,
                     'provenienta': 'cautare+lista' if g is not None else 'lista',
                     'stare': 'gasit' if g is not None else lipsa})
-    idx_c = _Index(cunoscute)
+    idx_c = _Index([r['tp'] for r in rez])
     for g in gasite:
-        if idx_c.gaseste(g) is None and int(g['symbol_rate']) >= int(rata_min or 0) * 1000:
+        if idx_c.gaseste(g) is None and int(g['symbol_rate']) >= prag_rata(rata_min) * 1000:
             rez.append({'tp': g, 'stare': 'nou', 'provenienta': 'cautare'})
     rez.sort(key=lambda r: (int(r['tp']['frequency']), int(r['tp']['polarisation'])))
     return rez
 
 
 def pentru_scanare(cunoscute, gasite, orbpos, rata_min=0, lasate=()):
-    """Ce primeste 'Scanează canalele': TOATE cunoscutele (cu datele lor, deci nicio frecventa cunoscuta ratata) si
-    cele noi, peste rata minima, ca DVB-S Auto. In forma scanerului (Screens/ScanerSatelit.in_parametri).
+    """Ce primeste 'Scanează canalele': cunoscutele si cele noi peste podeaua cautarii.
+    Frecventa si rata masurate castiga fata de catalog. Forma scanerului Screens/ScanerSatelit.in_parametri.
     0.8.0 (AMR4): lasate = cheile (cheie_tp) celor noi pe care omul nu le pastreaza in raport; din fabrica niciuna,
     deci lista e cea de pana acum."""
     lasate = set(lasate or ())
-    rez = [_curat(c) for c in cunoscute]
-    idx_c = _Index(cunoscute)
+    rez = []
+    idx_g = _Index(gasite)
+    for c in cunoscute:
+        tp = _curat(c)
+        g = masurata(c, idx_g)
+        if g is not None:
+            for k in ('frequency', 'symbol_rate', 'polarisation'):
+                tp[k] = int(g[k])
+        if int(tp['symbol_rate']) >= prag_rata(rata_min) * 1000:
+            rez.append(tp)
+    idx_c = _Index(rez)
     for g in gasite:
-        if idx_c.gaseste(g) is None and int(g['symbol_rate']) >= int(rata_min or 0) * 1000 and \
+        if idx_c.gaseste(g) is None and int(g['symbol_rate']) >= prag_rata(rata_min) * 1000 and \
                 cheie_tp(g) not in lasate:
             rez.append(din_cautare(g, orbpos))
     for tp in rez:
@@ -1290,6 +1333,7 @@ class Cautare(object):
             return pregatit['eroare']
         self._goleste()
         self.cerere = dict(cerere)
+        self.cerere['rata_min'] = prag_rata(cerere.get('rata_min'), cerere.get('tuner_descriere', ''))
         self.trepte = trepte_din(cerere.get('trepte'))
         self.osc = osc
         self.orbpos = self.orbpos_ales = orbpos
@@ -1297,9 +1341,10 @@ class Cautare(object):
         self.benzi = pregatit['benzi']
         self.polarizari = pregatit['polarizari']
         self.treceri1 = pregatit['treceri']
-        self.cunoscute_toate = list(cunoscute or [])
-        self.cunoscute = cunoscute_in_cautare(self.cunoscute_toate, self.benzi, self.polarizari)
-        self._candidati = candidati
+        self.cunoscute_toate = [] if cerere.get('curata') else list(cunoscute or [])
+        self.cunoscute = peste_prag(cunoscute_in_cautare(self.cunoscute_toate, self.benzi, self.polarizari),
+                                   self.cerere.get('rata_min'))
+        self._candidati = None if cerere.get('curata') else candidati
         self._nume_pozitii = dict(nume_pozitii or {})
         self.t_inceput = self._ceas()
         # 0.7.8 (OB7): tunerul, satelitul si comutarea cererii, primul rand din jurnalul cautarii (CALE_JURNAL), ca la
@@ -1458,7 +1503,8 @@ class Cautare(object):
             self.nume_satelit = self._nume_pozitii.get(poz) or self.nume_satelit
             self.satelit_schimbat = True
             self.cunoscute_toate = list(candidati[poz])
-            self.cunoscute = cunoscute_in_cautare(self.cunoscute_toate, self.benzi, self.polarizari)
+            self.cunoscute = peste_prag(cunoscute_in_cautare(self.cunoscute_toate, self.benzi, self.polarizari),
+                                       self.cerere.get('rata_min'))
             for g in self.gasite:
                 g['orbital_position'] = int(poz)
 
@@ -2151,6 +2197,10 @@ def antena(sesiune, pozitie=None):
                     pozitii = [x for x, _n in sateliti]
                     break
     rez['slot'] = slot
+    try:
+        rez['tuner_descriere'] = nim.nim_slots[slot].description
+    except (AttributeError, IndexError, KeyError, TypeError):
+        rez['tuner_descriere'] = ''
     rez['sateliti'] = sateliti
     rez['motor'] = bool(S.are_motor(nim, slot))
     # 0.7.7 (M30): satelitul ales nu e cel pe care sta antena cu motor: se roteste intai (porneste_pe_receptor)
@@ -2226,6 +2276,8 @@ def porneste_pe_receptor(sesiune, cerere):
     cerere_omului = cerere
     cerere = dict(cerere)
     cerere['tuner'] = a['slot']
+    cerere['tuner_descriere'] = a.get('tuner_descriere', '')
+    cerere['rata_min'] = prag_rata(cerere.get('rata_min'), cerere['tuner_descriere'])
     # satelitul aratat e si cel cautat: comutatorul lui se pune din nou (enigma2 a taiat tensiunea LNB-ului)
     cerere['comutare'] = a.get('comutare')
     if pe_vuplus:
@@ -2236,7 +2288,7 @@ def porneste_pe_receptor(sesiune, cerere):
             return _instaleaza_vuplus(sesiune, cerere_omului, vu)
         cerere['vuplus'] = vu
     poz = a['pozitie']
-    cunoscute = _cunoscute_satelit(poz) if poz is not None else []
+    cunoscute = _cunoscute_satelit(poz) if poz is not None and not cerere.get('curata') else []
     sateliti = [p for p, _n in a['sateliti']]
     durata_paznic = DURATA_OARBA_S
     if a.get('fel') == FEL_PASI and not pe_vuplus:
@@ -2670,7 +2722,10 @@ def scaneaza_canalele(sesiune):
             slot = antena(sesiune)['slot']
         parametri = [S.in_parametri(eDVBFrontendParametersSatellite, tp) for tp in lista
                      if not S.motiv_refuz(tp)]
-        sesiune.open(ServiceScan, [{"transponders": parametri, "feid": slot, "flags": NIT_INFORMATIV,
+        if not parametri:
+            return _t('Nu e nimic de scanat încă.')
+        flags = NIT_INFORMATIV | S.steag_golire(c.cerere)
+        sesiune.open(ServiceScan, [{"transponders": parametri, "feid": slot, "flags": flags,
                                     "hds_fel": "satelit/oarba"}])
     except Exception as e:
         print('[HdsCautareOarba] ServiceScan: %s' % e)

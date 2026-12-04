@@ -2139,15 +2139,19 @@ class ConfigFile:
 					cerere, fundal["cerere"] = fundal["cerere"], None
 				if cerere is not None:
 					text, canal = cerere
+					egalCitit = False
 					if canal:
 						try:
+							inainte = self._semnFisier(self.CONFIG_FILE)
 							with open(self.CONFIG_FILE, "rb") as f:
 								baza = f.read().decode("utf-8", "surrogateescape")
 						except FileNotFoundError:
 							baza = ""
 						text = _canalDinBaza(text, baza)
 					semn = self._semnFisier(self.CONFIG_FILE)
-					bine = (text == self._scris and semn is not None and semn == self._semnScris)
+					if canal:
+						egalCitit = (semn is not None and semn == inainte and text == baza)
+					bine = egalCitit or (text == self._scris and semn is not None and semn == self._semnScris)
 					if not bine:
 						bine = _scrieSigurDirect(self.CONFIG_FILE, _octetiSetari(text))
 					self._eroareScriere = not bine

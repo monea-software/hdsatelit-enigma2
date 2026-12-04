@@ -20,6 +20,28 @@ _lacat = threading.RLock()
 _date = {}
 _controler = None
 _api_asteapta = {}
+# Setarea „Verificarea ciclului cheii” s-a schimbat (Components/UsageConfig.py): la urmatoarea verificare,
+# modulul OSCam/NCam pornit se reporneste, cand e liber, numai daca pornirea lui ar schimba fisierul.
+_ciclu_cerut = [0]
+
+
+def ciclu_schimbat():
+    _ciclu_cerut[0] += 1
+
+
+def _randuri_ecm(text):
+    """Grupurile (ECM, ora) ale ultimelor 500 de randuri care au amandoua; pentru acelasi text ca la pasul de dinainte
+    se iau cele tinute minte (cautarea cu expresii pe 500 de randuri era cea mai mare parte a pasului)."""
+    t = _tinut.get('ecm')
+    if t is not None and t[0] == text:
+        return t[1]
+    rez = []
+    for rand in text.splitlines()[-500:]:
+        m, ora = _ECM.search(rand), _ORA.search(rand)
+        if m and ora:
+            rez.append((m.groups(), ora.groups()))
+    _tinut['ecm'] = (text, rez)
+    return rez
 
 
 def desface(text, sid, caids, dupa, acum=None):
@@ -27,26 +49,26 @@ def desface(text, sid, caids, dupa, acum=None):
     acum = time.time() if acum is None else acum
     rez = {}
     ultime = {}
-    for rand in str(text).splitlines()[-500:]:
-        m, ora = _ECM.search(rand), _ORA.search(rand)
-        if not m or not ora or int(m[2], 16) != sid or int(m[1], 16) not in caids:
+    for g, o in _randuri_ecm(str(text)):
+        # g = (caid, sid, rezultat, ms); o = (an, luna, zi, ora, minut, secunda, fractiune), ca m[1..4] si ora[1..7]
+        if int(g[1], 16) != sid or int(g[0], 16) not in caids:
             continue
         try:
             d = datetime.datetime.fromtimestamp(acum)
-            y, mo, day = [int(v) for v in ora.group(1, 2, 3)] if ora[1] else (d.year, d.month, d.day)
-            moment = datetime.datetime(y, mo, day, int(ora[4]), int(ora[5]), int(ora[6])).timestamp()
-            if ora[7]:
-                moment += float('0.' + ora[7])
-            if not ora[1] and moment > acum + 1:
+            y, mo, day = [int(v) for v in o[0:3]] if o[0] else (d.year, d.month, d.day)
+            moment = datetime.datetime(y, mo, day, int(o[3]), int(o[4]), int(o[5])).timestamp()
+            if o[6]:
+                moment += float('0.' + o[6])
+            if not o[0] and moment > acum + 1:
                 moment -= 86400
         except (ValueError, OverflowError, OSError):
             continue
         # Nu acceptam un rand din aceeasi secunda, scris inainte de zap.
         if moment < dupa or moment > acum + 1 or acum - moment > 30:
             continue
-        rezultat = m[3].lower().replace(' ', '')
+        rezultat = g[2].lower().replace(' ', '')
         rezultat = 'found' if rezultat.startswith('cache') else rezultat
-        d = {'caid': int(m[1], 16), 'ms': min(int(m[4]), 3600000),
+        d = {'caid': int(g[0], 16), 'ms': min(int(g[3]), 3600000),
                'rezultat': rezultat, 't': moment}
         if moment >= ultime.get(d['caid'], {}).get('t', 0):
             ultime[d['caid']] = d
@@ -90,17 +112,38 @@ def _coada(cale):
         return ''
 
 
-def citeste_modul(sistem, modul):
-    """Pe fir: configurarea procesului ales, apoi jurnal local sau API local."""
+# PRF0112B: firul verificarii porneste la 2 s; pe receptor un pas costa ~0,14 s de procesor (configurarea despartita de
+# doua ori, filtrul pe tot jurnalul, cautarea ECM pe 500 de randuri), iar in interfata ~0,43 s (19% dintr-un nucleu
+# si pe canalele FTA). Rezultatele de mai jos sunt functii numai de text: se tin minte pentru ACELASI text (egalitate
+# exacta, un singur rand tinut), deci verdictul ramane identic, numai munca repetata pe acelasi continut dispare.
+_tinut = {}
+
+
+def _sectiuni_tinute(continut):
+    """L._sectiuni(continut)[1] pentru acelasi continut ca la pasul de dinainte, fara o noua despartire."""
+    from Components import HdsAccesLocal as L
+    t = _tinut.get('sectiuni')
+    if t is not None and t[0] == continut:
+        return t[1]
+    rez = L._sectiuni(continut)[1]
+    _tinut['sectiuni'] = (continut, rez)
+    return rez
+
+
+def citeste_modul(sistem, modul, jurnal=True):
+    """Pe fir: configurarea procesului ales, apoi jurnal local sau API local. Cu jurnal=False numai locul
+    configurarii ('', loc): ce trebuie pentru semnul fisierelor, cand canalul nu are ce verificare ECM."""
     from Components import HdsModuleAcces as H, HdsAccesLocal as L
     loc = H._loc_acces_local(sistem, modul.cale, modul.pids)
     if loc is None:
         return '', None
+    if not jurnal:
+        return '', loc
     dosar, familie = loc
     cale = sistem.cale(os.path.join(dosar, familie + '.conf'))
     continut = L._citeste(cale)
     loguri = []
-    for s in L._sectiuni(continut)[1]:
+    for s in _sectiuni_tinute(continut):
         if s['nume'] == b'global':
             loguri.extend(os.fsdecode(p.strip()) for p in s['valori'].get(b'logfile', b'').split(b';'))
     loguri.append('/tmp/' + modul.sufix + '.log')
@@ -122,15 +165,36 @@ def citeste_modul(sistem, modul):
 
 def numai_local(text_log, configurare):
     """Jurnalul poate contine si clientii de retea. Pastram doar contul DVB API."""
-    from Components import HdsAccesLocal as L
-    dvb = [s for s in L._sectiuni(configurare)[1] if s['nume'] == b'dvbapi']
+    t = _tinut.get('local')
+    if t is not None and t[0] == text_log and t[1] == configurare:
+        return t[2]
+    dvb = [s for s in _sectiuni_tinute(configurare) if s['nume'] == b'dvbapi']
     if not dvb:
-        return ''
-    user = dvb[-1]['valori'].get(b'user', b'dvbapi').decode('utf-8', 'replace')
-    if not user:
-        return ''
-    tipar = re.compile(r'\(ecm\)\s+' + re.escape(user) + r'\s+\(')
-    return '\n'.join(line for line in text_log.splitlines() if tipar.search(line))
+        rez = ''
+    else:
+        user = dvb[-1]['valori'].get(b'user', b'dvbapi').decode('utf-8', 'replace')
+        if not user:
+            rez = ''
+        else:
+            tipar = re.compile(r'\(ecm\)\s+' + re.escape(user) + r'\s+\(')
+            rez = '\n'.join(line for line in text_log.splitlines() if tipar.search(line))
+    _tinut['local'] = (text_log, configurare, rez)
+    return rez
+
+
+DESCOPERIRE_S = 300
+DESCOPERIRE_GOL_S = 60
+DESCOPERIRE_MIN_S = 10     # un modul care cade in bucla (PID nou la cateva secunde) nu cere descoperirea la fiecare pas
+
+
+def _module_vii(module, exista=None):
+    """Toate procesele modulelor stiute inca exista (un stat pe /proc/<pid>, fara citire)."""
+    exista = exista or os.path.exists
+    for e in module:
+        for pid in (e.pids or ()):
+            if not exista('/proc/%s' % pid):
+                return False
+    return True
 
 
 def semn_fisiere(sistem, loc):
@@ -227,16 +291,32 @@ class Controler:
                 self.pachete_in_lucru = False
             acum = time.time()
             # Descoperirea /proc este costisitoare. Se reface rar sau dupa schimbarea legaturii.
+            # PRF0112C: pe .129 descoperirea costa 0,42 s de procesor (proces separat) la fiecare 60 s, si in repaus.
+            # Acum se reface la schimbarea legaturii, cand un proces al modulelor stiute nu mai exista (modulul
+            # repornit), la DESCOPERIRE_S, iar cat nu e stiut niciun modul tot la DESCOPERIRE_GOL_S, ca inainte.
             semn = self.ordine._semnModule()
-            if not self.ales or acum - self.ales_la > 60 or semn != self.ales[0]:
+            if (not self.ales or semn != self.ales[0] or acum - self.ales_la > DESCOPERIRE_S or
+                    (not self.ales[1] and acum - self.ales_la > DESCOPERIRE_GOL_S) or
+                    (acum - self.ales_la >= DESCOPERIRE_MIN_S and not _module_vii(self.ales[1]))):
                 module = []
                 for s in H.feluri_de_aratat(sistem, pregateste=False):
                     e = s.ales_emulator()
                     if e is not None and e.pids and ('oscam' in e.sufix.lower() or 'ncam' in e.sufix.lower()):
                         module.append(e)
                 self.ales, self.ales_la = (semn, module), acum
+            # Cererea se considera vazuta numai dupa verificarea tuturor modulelor, fara operatie in curs.
+            ciclu = _ciclu_cerut[0]
+            ciclu_nou = ciclu != getattr(self, 'ciclu_vazut', 0) and not H.in_curs()
+            # PRF0112B: fara canal DVB sau fara CAID (FTA, ori PMT necitit inca) desface() nu poate da nimic
+            # (nu se cheama sau nu potriveste niciun rand), deci jurnalul nu se mai citeste; ramane numai semnul
+            # fisierelor, pentru repornirea dupa o configurare noua. Pe FTA asta mai cerea si API-ul modulului la 2 s.
+            fara_ecm = not x or not x[4]
             for e in self.ales[1]:
-                log, loc = citeste_modul(sistem, e)
+                log, loc = citeste_modul(sistem, e, jurnal=not fara_ecm)
+                if loc and ciclu_nou and \
+                        L.ciclu_de_schimbat(sistem.cale(loc[0]), loc[1], sistem.radacina.rstrip('/\\')):
+                    # Aceeasi asteptare ca la un import: fara inregistrari, PiP si fluxuri spre alt aparat.
+                    self.repornire = (e.fel, e.sufix)
                 if loc:
                     key = (e.fel, e.sufix, loc)
                     sig = semn_fisiere(sistem, loc)
@@ -261,6 +341,8 @@ class Controler:
                         d['ref'] = x[0]
                         with _lacat:
                             _date = d
+            if ciclu_nou:
+                self.ciclu_vazut = ciclu
         except Exception:
             # Erorile de citire nu publica niciodata configurarea in jurnal.
             pass

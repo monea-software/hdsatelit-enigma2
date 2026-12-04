@@ -441,7 +441,7 @@ PAGINA = """<!DOCTYPE html>
   .app.ascunsa{opacity:.55;}
   .poster{position:relative;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;
     font-size:1.5rem;letter-spacing:.04em;text-transform:uppercase;text-align:center;padding:8px;background-size:cover;background-position:center;}
-  .poster .nume{position:absolute;left:0;right:0;bottom:0;padding:6px;background:rgba(0,0,0,.55);font-size:1.05rem;text-transform:none;letter-spacing:0;}
+  .poster .nume{position:absolute;left:0;right:0;bottom:0;padding:6px;background:#151c2c;color:#fff;font-size:1.05rem;text-transform:none;letter-spacing:0;}
   .detalii{padding:10px 12px;display:flex;flex-direction:column;gap:6px;flex:1;}
   .stare{color:var(--text-slab);font-size:.82rem;}
   .stare.actualizare{color:#f5b83d;}

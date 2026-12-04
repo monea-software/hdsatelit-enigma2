@@ -411,6 +411,7 @@ def _felDispozitiv(cale):
 		os.close(fd)
 
 _activ = [None]
+_evacuare_pagina = [None]
 
 
 def activ():
@@ -484,6 +485,50 @@ def _campMeminfo(nume, cale="/proc/meminfo"):
 	return 0
 
 
+_meminfoLacat = threading.Lock()
+_meminfoCitit = {}
+_meminfoOcupat = False
+
+
+def meminfoFundal(cale="/proc/meminfo"):
+	"""O singura citire comuna pentru RAM si swap; ultima fotografie, None la inceput."""
+	global _meminfoOcupat
+	acum = time.monotonic()
+	with _meminfoLacat:
+		vechi = _meminfoCitit.get(cale)
+		if vechi is not None and 0 <= acum - vechi[0] < 1.0:
+			return vechi[1]
+		if _meminfoOcupat:
+			return vechi[1] if vechi is not None else None
+		_meminfoOcupat = True
+	def lucru():
+		global _meminfoOcupat
+		date = {}
+		try:
+			with open(cale) as f:
+				for rand in f.read(65536).splitlines():
+					cheie, sep, valoare = rand.partition(":")
+					if sep and cheie in ("MemAvailable", "SwapFree", "SwapTotal"):
+						try:
+							date[cheie] = int(valoare.split()[0])
+						except (ValueError, IndexError):
+							pass
+		except (IOError, OSError):
+			pass
+		with _meminfoLacat:
+			if cale not in _meminfoCitit and len(_meminfoCitit) >= 4:
+				_meminfoCitit.pop(next(iter(_meminfoCitit)))
+			_meminfoCitit[cale] = (time.monotonic(), date)
+			_meminfoOcupat = False
+	try:
+		import _thread
+		_thread.start_new_thread(lucru, ())
+	except Exception:
+		with _meminfoLacat:
+			_meminfoOcupat = False
+	return vechi[1] if vechi is not None else None
+
+
 def swapLiberKb(cale="/proc/meminfo"):
 	"""NAV10: SwapFree in kB (0 fara swap)."""
 	return _campMeminfo("SwapFree", cale)
@@ -502,7 +547,10 @@ def anuntaMemoriePutina():
 	o data pe pornirea interfetei ca un stick ii da receptorului memoria de schimb (Components.HdsSwap.anuntaStick)."""
 	if _anunt_memorie[0]:
 		return
-	if swapTotalKb() > 0:
+	mem = meminfoFundal()
+	if mem is None:
+		return
+	if mem.get("SwapTotal", 0) > 0:
 		# swap-ul e deja pornit: un stick in plus n-ar schimba nimic, deci fara anunt
 		_jurnal("memorie putina, dar swap-ul e pornit: fara anunt")
 		return
@@ -634,22 +682,16 @@ class Mediu(object):
 		return faraMouse(cai)
 
 	def memorie_libera_kb(self):
-		try:
-			with open("/proc/meminfo") as f:
-				for rand in f:
-					if rand.startswith("MemAvailable:"):
-						return int(rand.split()[1])
-		except (IOError, OSError, ValueError, IndexError):
-			pass
-		return None
+		mem = meminfoFundal()
+		return mem.get("MemAvailable") if mem is not None else None
 
 	def memorie_cu_swap_kb(self):
-		"""NAV10: memorie_libera_kb (MemAvailable) + SwapFree, in kB, pentru pragurile de pornire; None fara MemAvailable."""
+		"""MemAvailable si SwapFree din aceeasi fotografie; None pana la prima citire."""
 		ram = self.memorie_libera_kb()
 		return None if ram is None else ram + self.swap_liber_kb()
 
 	def swap_liber_kb(self):
-		return swapLiberKb()
+		return (meminfoFundal() or {}).get("SwapFree", 0)
 
 	def anunta_memorie_putina(self):
 		anuntaMemoriePutina()
@@ -983,7 +1025,7 @@ class Navigator(object):
 		s = self.setari or {}
 		if hbbtv and s.get("hbbtv_cadre_reduse", False) and self.program() == CALE_LANSATOR:
 			a.append("--hbbtv-cadre-reduse")
-		if s.get("bara_fara_animatie", False) and self.program() == CALE_LANSATOR:
+		if s.get("bara_fara_animatie", True) and self.program() == CALE_LANSATOR:
 			a.append("--bara-fara-animatie")
 		if s.get("spatial_ecran", False) and not hbbtv and not aplicatie and self.program() == CALE_LANSATOR:
 			a.append("--spatial-ecran")
@@ -1059,6 +1101,8 @@ class Navigator(object):
 		"""Porneste procesul. False (si laOprit cu motivul) daca nu se poate. O aplicatie HbbTV pornita automat si inca
 		nevazuta lasa locul altui navigator (cedeaza). Asistenta nu opreste pornirea (nici modul modulului de acces):
 		echipa nu vede ecranul cat navigatorul e deschis."""
+		if _evacuare_pagina[0] is not None:
+			_evacuare_pagina[0]()
 		if self.stare == OPRIT:
 			self._exit_inapoi = False
 		if activ() is not None and activ() is not self and self.mod != MOD_HBBTV:
@@ -1462,6 +1506,11 @@ class Navigator(object):
 			# 0.7.4: compunerea pe placa grafica (texturemapper), marginile paginii, prioritatea mai mica pe procesor
 			_jurnal("%s: %s" % (fel.lower(), " ".join(cuv[1:3])[:30]))
 			return
+		if fel == "PAN":
+			# NOV0212A (0.8.0): "PAN da <motiv>" la pornire si "PAN gata <cereri> <erori>" la iesire (sau "PAN oprit N"),
+			# numai pe driverul ecranului care arata pagina abia dupa FBIOPAN_DISPLAY (Novaler Multibox)
+			_jurnal("pan: %s" % " ".join(cuv[1:4])[:40])
+			return
 		if fel == "PROGRES" and len(cuv) > 1 and cuv[1].isdigit():
 			p = int(cuv[1])
 			if self.stare == INCARCARE:
@@ -1528,6 +1577,9 @@ class Navigator(object):
 		if fel == "EROARE":
 			self._motiv = "memorie-pagina" if len(cuv) > 1 and cuv[1] == "memorie" else self._motiv
 			_jurnal("eroare: %s" % " ".join(cuv[1:3]))
+			return
+		if fel == "REPAUS":
+			self._repaus = len(cuv) == 2 and cuv[1] == "1"
 			return
 		if fel == "ARATAT":
 			return
@@ -1761,6 +1813,12 @@ class Navigator(object):
 		if self._mouse_indicator and cod in _SAGETI and flag == 0:
 			self._mouseOpreste()      # sagetile telecomenzii merg iar pe selectie, nu pe sageata mouse-ului
 		if self.mod == MOD_APLICATIE:
+			if cod == 401 and self.aplicatie.get("taste") == "tv":
+				from Components.HdsAplicatii import indicatorTv
+				if indicatorTv() and self.program() == CALE_LANSATOR:
+					if flag == 0:
+						self.indicator()
+					return 1
 			if self.aplicatie.get("taste") == "tv":
 				from Components.HdsAplicatii import exitInapoi
 				if cod == 174 and exitInapoi():

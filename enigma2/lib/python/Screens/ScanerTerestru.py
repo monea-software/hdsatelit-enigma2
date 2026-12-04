@@ -15,6 +15,8 @@ Fara fel (ScanerTerestru(session)) se deschide pe ultimul fel folosit, la incepu
 
 Sisteme: DVB-T/T2 (Europa, Australia, Africa, Asia); ISDB-T, DTMB si ATSC raman in lista ca sa primeasca un
 raspuns limpede: tunerul acestui receptor (Viper 4K V20) e DVB-C/T/T2 si nu are demodulator pentru ele.
+ATSC 1.0 (0.8.0, ATS0312A): cu un tuner ATSC in receptor (stickurile USB) cautarea manuala ATSC 1.0 merge pe el, iar
+fara tuner DVB-T orice fel de aici cauta toata banda ATSC (Screens/ScanerAtsc.py); fara tuner ATSC, ca pana acum.
 
 DVB-T2: nucleul acordeaza DVB-T si DVB-T2 (lib/dvb/frontendparms.h: `system` si `plp_id`; frontend.cpp: proprietatile
 DTV_DELIVERY_SYSTEM si DTV_STREAM_ID). Felurile fara sistem stiut (canalul, toata banda, automat, listele fara
@@ -190,12 +192,26 @@ def pregateste(fel, valori, nimmanager=None, clasa=None, cale_xml=None, cale_rom
     if fel == 'manual':
         sis = _int(valori.get('sistem'), 0)
         if sis in (3, 4, 8, 9):
+            if sis == 8:
+                nm = nimmanager
+                if nm is None:
+                    try:
+                        from Components.NimManager import nimmanager as nm
+                    except Exception:
+                        nm = None
+                if nm is not None and _are_atsc(nm):
+                    return _prin_atsc('manual', valori, nm)
             return {'eroare': _('%s: tunerul terestru al acestui receptor e DVB-T/T2, nu are demodulator pentru '
                                 'acest standard.') % {3: 'ISDB-T', 4: 'DTMB', 8: 'ATSC 1.0', 9: 'ATSC 3.0'}[sis]}
     if nimmanager is None:
         from Components.NimManager import nimmanager
     slot, eroare = liste.tuner_pentru(nimmanager, 'DVB-T')
     if eroare:
+        if _are_atsc(nimmanager) and fel != 'manual':
+            # fara tuner DVB-T, dar cu unul ATSC: canalele europene de aici n-au rost, deci toata banda ATSC
+            return _prin_atsc('banda', valori, nimmanager)
+        if _are_atsc(nimmanager):
+            eroare += ' ' + _('Receptorul are un tuner ATSC: alege la Sistem „ATSC 1.0” sau caută din Scanare > ATSC.')
         return {'eroare': eroare}
     from enigma import eComponentScan
     if clasa is None:
@@ -297,9 +313,38 @@ def pregateste(fel, valori, nimmanager=None, clasa=None, cale_xml=None, cale_rom
     return {'fel': fel, 'transpondere': tps, 'slot': slot, 'flags': flags, 'text': text, 'intrebare': intrebare}
 
 
+def _are_atsc(nimmanager):
+    """Receptorul are un tuner ATSC (Screens/ScanerAtsc.py); False si cand modulul lipseste."""
+    try:
+        from Screens import ScanerAtsc
+        return any(n.isCompatible('ATSC') for n in getattr(nimmanager, 'nim_slots', []) or [])
+    except Exception:
+        return False
+
+
+def _prin_atsc(fel, valori, nimmanager):
+    """Cautarea ATSC (Screens/ScanerAtsc.pregateste): manual pe frecventa scrisa, 8VSB, sau toata banda; rezultatul
+    poarta 'atsc', ca cerere_scanare sa faca parametrii ATSC."""
+    from Screens import ScanerAtsc as A
+    if fel == 'manual':
+        rez = A.pregateste('manual', {'frecventa': valori.get('frecventa'), 'modulatie': A.MOD_VSB8}, nimmanager)
+    else:
+        rez = A.pregateste('banda', {}, nimmanager)
+        if not rez.get('eroare'):
+            rez['text'] = _('Receptorul n-are tuner DVB-T, dar are un tuner ATSC: se caută toată banda ATSC '
+                            '(Scanare > ATSC are și celelalte feluri).') + ' ' + rez['text']
+    if not rez.get('eroare'):
+        rez['atsc'] = True
+        rez['fel'] = fel
+    return rez
+
+
 def cerere_scanare(rez, clasa=None):
     """Rezultatul lui pregateste -> lista primita de Screens.ServiceScan.ServiceScan. Sistemul si PLP-ul DVB-T2
     se pun numai daca structura din nucleu le are (vezi antetul)."""
+    if rez.get('atsc'):
+        from Screens import ScanerAtsc
+        return ScanerAtsc.cerere_scanare(rez)
     if clasa is None:
         from enigma import eDVBFrontendParametersTerrestrial as clasa
     parametri = [liste.in_parametri(clasa, tp)[0] for tp in rez['transpondere']]

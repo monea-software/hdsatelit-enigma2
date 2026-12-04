@@ -1636,7 +1636,44 @@ IMAGINE_RAPIDA_S = 2
 RELUARI_MAX = 3
 
 
+_decodorStare = {"ocupat": False, "gata": False, "valoare": True, "cand": 0.0, "generatie": 0}
+
+
+def _uitaDecodor():
+	_decodorStare["generatie"] += 1
+	_decodorStare["gata"] = False
+
+
 def decodorOcupat():
+	"""Pana vine verificarea descriptorilor, playerul continua asteptarea lui limitata."""
+	import threading
+	import time
+	if threading.current_thread() is not threading.main_thread():
+		return _decodorOcupatDirect()
+	m = _decodorStare
+	# Rezultatul liber al acestei porniri ramane valabil si daca UI a intarziat sa-l culeaga.
+	# Un rezultat ocupat se reciteste la urmatorul tic de 100 ms.
+	if m["gata"] and (not m["valoare"] or 0 <= time.monotonic() - m["cand"] < 0.08):
+		return m["valoare"]
+	if not m["ocupat"]:
+		m["ocupat"] = True
+		generatie = m["generatie"]
+		def citeste():
+			try:
+				valoare = _decodorOcupatDirect()
+				if generatie == m["generatie"]:
+					m.update(valoare=valoare, cand=time.monotonic(), gata=True)
+			finally:
+				m["ocupat"] = False
+		try:
+			import _thread
+			_thread.start_new_thread(citeste, ())
+		except Exception:
+			m["ocupat"] = False
+	return True
+
+
+def _decodorOcupatDirect():
 	"""True while enigma2 still holds the video decoder (/dev/dvb/adapter0/video0): a stopped film's pipeline gives it
 	back a moment after the stop (on its own thread); the TV side waits for the same thing (servicedvb, 3 s at most)"""
 	import os
@@ -2141,6 +2178,7 @@ class HdsYouTubeRedare(Screen, InfoBarBase, InfoBarAudioSelection, InfoBarSubtit
 		self._caption_selected = None
 		self._caption_manual = False
 		self._caption_config = config.plugins.hdsyoutube.subtitrari.value
+		_uitaDecodor()
 		self.astept = time.time()
 		self._incearcaPornirea()
 

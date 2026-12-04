@@ -5,6 +5,7 @@
 #include <lib/gdi/grc.h>
 #include <lib/gdi/hdsanimatie.h>
 #include <string.h>
+#include <algorithm>
 #include <time.h>
 
 extern void dumpRegion(const gRegion &region);
@@ -63,12 +64,81 @@ int eWidgetDesktop::movedWidget(eWidget *root)
 	return 0; /* native move ok */
 }
 
+/* HDSatelit (THM0112B): the shape of a root window with rounded corners (cornerRadius on a screen; every window of the
+   Simplu theme). A pixel of a rounded corner belongs to the window when its centre is inside the corner circle (the
+   antialiased drawing, lib/gdi/desennetezit.cpp, covers it at least half); the pixels outside stay with what is under
+   the window: another window, or the TV picture when there is nothing. Before, the window took its whole rectangle and
+   cleared its corners to transparent, so a rounded dialog over another dialog showed the picture in its corners. Only
+   root windows: a rounded widget inside a window clears its corners with the colour of its parent, as before. */
+static gRegion formaRotunjita(int w, int h, int raza, int colturi)
+{
+	raza = std::min(raza, std::min(w, h) / 2);
+	if (raza <= 0 || !(colturi & eWidget::RADIUS_ALL))
+		return gRegion(eRect(0, 0, w, h));
+	gRegion forma;
+	for (int y = 0; y < raza; ++y)
+	{
+		/* row y from the outer edge: the first taie pixels have their centre outside the circle of centre (raza, raza) */
+		float dy = (float)raza - ((float)y + 0.5f);
+		int taie = 0;
+		while (taie < raza)
+		{
+			float dx = (float)raza - ((float)taie + 0.5f);
+			if (dx * dx + dy * dy <= (float)raza * (float)raza)
+				break;
+			++taie;
+		}
+		int ss = (colturi & eWidget::RADIUS_TOP_LEFT) ? taie : 0, sd = (colturi & eWidget::RADIUS_TOP_RIGHT) ? taie : 0;
+		int js = (colturi & eWidget::RADIUS_BOTTOM_LEFT) ? taie : 0, jd = (colturi & eWidget::RADIUS_BOTTOM_RIGHT) ? taie : 0;
+		forma |= gRegion(eRect(ss, y, w - ss - sd, 1));
+		forma |= gRegion(eRect(js, h - 1 - y, w - js - jd, 1));
+	}
+	if (h > 2 * raza)
+		forma |= gRegion(eRect(0, raza, w, h - 2 * raza));
+	return forma;
+}
+
+bool eWidgetDesktop::hdsCuloareLa(eWidget *widget, const ePoint &p, gRGB &culoare)
+{
+	/* p in the space of the parent of widget; the widget that draws the point: a child first (they do not overlap),
+	   then the widget itself, when it has its own colour */
+	ePoint local(p.x() - widget->position().x(), p.y() - widget->position().y());
+	gRegion punct(eRect(local.x(), local.y(), 1, 1));
+	if ((widget->m_visible_with_childs & punct).empty())
+		return false;
+	for (ePtrList<eWidget>::iterator i(widget->m_childs.begin()); i != widget->m_childs.end(); ++i)
+		if ((i->m_vis & eWidget::wVisShow) && hdsCuloareLa(*i, local, culoare))
+			return true;
+	if ((widget->m_visible_region & punct).empty() || widget->isTransparent() || !widget->m_have_background_color)
+		return false;
+	culoare = widget->m_background_color;
+	return true;
+}
+
+bool eWidgetDesktop::hdsCuloareSub(const eWidget *root, const ePoint &p, gRGB &culoare)
+{
+	if (m_comp_mode != cmImmediate || !root)
+		return false;
+	gRegion punct(eRect(p.x(), p.y(), 1, 1));
+	gRegion al_lui = root->m_visible_with_childs;
+	al_lui.moveBy(root->position());
+	if (!(al_lui & punct).empty())
+		return false;
+	for (ePtrList<eWidget>::iterator i(m_root.begin()); i != m_root.end(); ++i)
+		if (*i != root && (i->m_vis & eWidget::wVisShow) && hdsCuloareLa(*i, p, culoare))
+			return true;
+	return false;
+}
+
 void eWidgetDesktop::calcWidgetClipRegion(eWidget *widget, gRegion &parent_visible)
 {
 		/* start with our clip region, clipped with the parent's */
 	if (widget->m_vis & eWidget::wVisShow)
 	{
 		widget->m_visible_region = widget->m_clip_region;
+		if (!widget->m_parent && widget->m_corner_radius > 0)
+			widget->m_visible_region &= formaRotunjita(widget->size().width(), widget->size().height(),
+				widget->m_corner_radius, widget->m_corner_edges);
 		widget->m_visible_region.moveBy(widget->position());
 		widget->m_visible_region &= parent_visible; // in parent space!
 

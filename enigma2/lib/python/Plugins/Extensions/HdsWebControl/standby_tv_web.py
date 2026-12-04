@@ -392,7 +392,7 @@ def pagina_telecomanda(request):
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
 		request.setHeader(b"content-type", b"text/plain; charset=utf-8")
-		return u_t("Acces permis doar din rețeaua locală.").encode("utf-8")
+		return _t("Acces permis doar din rețeaua locală.").encode("utf-8")
 	P._anteteHtml(request)
 	if P.PARAM_JETON in request.args and P._jetonValid(request):
 		config_pagina = P._configPanou("", P._jetonConfigurat(), "")

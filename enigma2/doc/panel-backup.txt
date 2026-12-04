@@ -1,6 +1,6 @@
 Panel module backup contract, format 1
 
-A panel may install /etc/hdsatelit/module-panou.d/<id>.json with mode 0600:
+A panel may install /etc/hdsatelit/module-panou.d/<id>.json (any file mode):
 
 {"format":1,"id":"my-panel","program":"usr/bin/oscam-custom","script":"etc/init.d/my-panel-service","config":["etc/tuxbox/config/my-panel/oscam.conf"],"porneste":false}
 
@@ -8,11 +8,28 @@ Paths are relative to the receiver root. Declare each configuration file explici
 including files used while the module is stopped. No globs, commands or passwords
 belong in the manifest. Configuration contents are copied as private bytes, never
 parsed or logged. Only regular files with regular parent directories are accepted.
-An incomplete manifest stops the backup instead of producing an unusable archive.
+The configuration list may be empty.
 
-TV and HdsWebControl use the same settings backup engine. No process scan or panel
-execution is needed. The manifest and all declared files are restored together on
-the same image base. Starting additionally requires the existing restore choice
-and porneste=true. The start script receives only the literal argument start.
-On another image base existing compatibility rules apply: old binaries are not
-started or installed. The panel must supply a compatible version for that base.
+A wrong or incomplete manifest does not stop the backup. A manifest that cannot be
+read is skipped, a panel whose program or start script is missing is skipped, and a
+declared configuration file that is missing stays out of the backup; each case is
+written to the log. The archive then holds a corrected manifest that declares
+exactly the files it contains, so it can be restored.
+
+A module installed by a panel without opkg and without a manifest is recognised
+while it runs (the same sign as the Conditional access modules screen: a known
+module name in /proc/<pid>/comm, not started from the image's own scripts and not
+part of an opkg package). The program comes from /proc/<pid>/exe (/usr/bin,
+/usr/sbin, /usr/softcams or /usr/cams), the start script is the one in
+/etc/init.d that names the program (any script name), and the configuration is
+the directory given on its command line with -c <dir>, -c<dir> or --config-dir
+(under /etc/tuxbox/config, /usr/keys or /var/keys). The image writes a manifest
+for it, with the id imagine-<program> and porneste=true, into the backup archive
+only; nothing is written on the receiver and nothing is sent to the process.
+
+TV and HdsWebControl use the same settings backup engine. The manifest and all
+declared files are restored together on the same image base. Starting additionally
+requires the existing restore choice and porneste=true. The start script receives
+only the literal argument start. On another image base existing compatibility
+rules apply: old binaries are not started or installed. The panel must supply a
+compatible version for that base.

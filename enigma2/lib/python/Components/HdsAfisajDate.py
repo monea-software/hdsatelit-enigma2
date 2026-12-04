@@ -2046,6 +2046,11 @@ def _ora12ap(t):
 	return ("alternat", ["%2d%02d" % (t.tm_hour % 12 or 12, t.tm_min), "AM" if t.tm_hour < 12 else "PM"])
 
 
+def _oraImplicita(t):
+	from Tools.HdsFormatOra import ora12
+	return _ora12ap(t) if ora12() else ("fix", _hm(t))
+
+
 def _minutarMs(s):
 	if s <= 0:
 		return ("alternat", ["0000", ""])        # la zero clipeste
@@ -2090,7 +2095,7 @@ def _urma(v):
 
 
 _ORA = [
-	("24", N_("24 de ore"), lambda t: ("fix", _hm(t))),
+	("24", N_("24 de ore"), lambda t: _oraImplicita(t)),
 	("12", N_("12 ore"), lambda t: ("dreapta", _ora12(t))),
 	("12ap", N_("12 ore, cu AM sau PM pe rând"), _ora12ap),
 	("ore", N_("numai ora"), lambda t: ("fix", "%d H" % t.tm_hour)),
@@ -2956,3 +2961,200 @@ def citeste(d, ctx):
 	except Exception as e:
 		_jurnal("%s: %r" % (d.id, e))
 		return None
+
+
+def instantaneuPanou(ctx, mod, acum):
+	"""Numai date din memorie; fisierele, reteaua si tunerul sunt citite de lucrator."""
+	from Components import HdsAfisajScena as S
+	sincronizat = S._sigur()
+	canal = S._canal(ctx, {}, acum, sincronizat)
+	rez = dict(mod=mod, sincronizat=sincronizat, canal=canal, inregistrari=S._inregistrari(ctx, {}),
+		redare=_redare(ctx) if mod == "redare" else None,
+		programare=_urmatoareaInregistrare(ctx), nume_inregistrare=_numeRec(ctx))
+	ref = ctx.ref()
+	rez["referinta"] = ref.toString() if ref is not None else ""
+	rez["fisier_redare"] = ref.getPath() if mod == "redare" and ref is not None else ""
+	try:
+		s = ctx.serviciu()
+		fe = s.frontendInfo() if s is not None else None
+		rez["_citeste_semnal"] = fe.getFrontendStatus if fe is not None else None
+	except Exception:
+		pass
+	return rez
+
+
+def calePanou(cale):
+	"""Continut ales de utilizator, numai pe media sau in dosarul dedicat."""
+	if not isinstance(cale, str) or not cale.startswith("/") or "\x00" in cale:
+		return ""
+	real = os.path.realpath(cale)
+	return real if any(real.startswith(r + "/") for r in ("/media", "/etc/enigma2/hds-afisaj")) else ""
+
+
+def textPanou(cale):
+	import stat
+	cale = calePanou(cale)
+	if not cale or not cale.lower().endswith(".txt"):
+		return ""
+	fd = os.open(cale, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0))
+	with os.fdopen(fd, "rb") as f:
+		if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+			return ""
+		return curatNume(f.read(4096).decode("utf-8", "replace"))[:2000]
+
+
+def textInternetPanou(adresa):
+	from urllib.parse import urlsplit
+	from Components.HdsAfisajSurse import descarca
+	u = urlsplit(adresa)
+	if u.scheme not in ("http", "https") or not u.hostname or u.username or u.password or len(adresa) > 1024:
+		return ""
+	try:
+		b = descarca(adresa, ("text/plain",), 4096, antete={"Accept":"text/plain"}, trunchiaza=True)
+		return curatNume(b.decode("utf-8", "replace"))[:2000]
+	except ValueError:
+		return ""
+
+
+def fotografiiPanou(dosar):
+	import itertools
+	dosar = calePanou(dosar)
+	if not dosar:
+		return []
+	rez = []
+	with os.scandir(dosar) as intrari:
+		for e in itertools.islice(intrari, 512):
+			if e.is_file(follow_symlinks=False) and e.name.lower().endswith((".jpg", ".jpeg", ".png")):
+				if e.stat(follow_symlinks=False).st_size <= 16 * 1024 * 1024:
+					rez.append(e.path)
+	return sorted(rez)
+
+
+def citestePanou(baza, setari, memo, acum):
+	"""Pe lucrator: citiri limitate, cache separat si esec izolat pe fiecare sursa."""
+	import calendar
+	from Components import HdsAfisajPagini as P
+	from Components import HdsVremea as V
+	from Components import HdsAfisajSurse as SU
+	rez = dict(baza)
+	fe = rez.pop("_citeste_semnal", None)
+	plan = P.valideaza(setari.get("panou_plan", "{}"))
+	_indice, pagina = P.pagina(plan, baza.get("mod", "pornit"), acum)
+	cerute = {e["id"] for e in pagina["elemente"] if e["da"]}
+	if "picon" in cerute:
+		try:
+			from Tools.PiconResolver import cauta_sigla
+			canal = dict(rez.get("canal") or {})
+			ref = rez.get("referinta", "")
+			canal["sigla"] = citireSiglaPanou(ref, canal.get("nume", ""), memo, acum, cauta_sigla)
+			rez["canal"] = canal
+		except (ImportError, OSError):
+			pass
+	rez.pop("referinta", None)
+	t = time.localtime(acum)
+	rez.update(ora=time.strftime("%H:%M", t), data=time.strftime("%d.%m.%Y", t),
+		calendar=dict(an=t.tm_year, luna=_(LUNI[t.tm_mon - 1]), azi=t.tm_mday,
+			saptamani=calendar.Calendar(firstweekday=0).monthdayscalendar(t.tm_year, t.tm_mon), zile=[_(z)[:2] for z in ZILE_SCURT]))
+	if baza.get("sincronizat") is False:
+		rez.update(ora="--:--", data="", calendar={})
+	else:
+		if "analogic" in cerute and setari.get("panou_analogic") == "da":
+			rez["analogic"] = dict(ora=t.tm_hour, minut=t.tm_min)
+		if "luna" in cerute and setari.get("panou_luna") == "da":
+			rez["luna"] = SU.luna(acum)
+	def citire(cheie, durata, f):
+		vechi = memo.get(cheie)
+		if vechi and 0 <= acum - vechi[0] < durata:
+			return vechi[1]
+		try:
+			v = f()
+			memo.setdefault("erori", {}).pop(cheie[0] if isinstance(cheie, tuple) else str(cheie), None)
+		except Exception as e:
+			v = None
+			memo.setdefault("erori", {})[cheie[0] if isinstance(cheie, tuple) else str(cheie)] = type(e).__name__
+		memo[cheie] = (acum, v)
+		return v
+	if "vreme" in cerute:
+		v = V.date()
+		rez["vreme"] = " ".join(str(s) for s in (V.textTemperatura(v["temperatura"], V.setari()["unitate"]),
+			_(v.get("stare") or ""), v.get("oras") or "") if s) if v.get("temperatura") is not None else ""
+	if cerute.intersection(("tuner", "semnal")) and fe:
+		d = citire("semnal", 5, fe) or {}
+		q = d.get("tuner_signal_quality")
+		rez["semnal"] = "%d%%" % min(100, max(0, round(float(q) * 100 / 65535))) if q is not None else ""
+		n = d.get("tuner_number")
+		rez["tuner"] = chr(65 + n) if type(n) is int and 0 <= n < 26 else ""
+	ctx = Context()
+	ctx.stariProc = memo.setdefault("procesor_context", {})
+	for id_, cheie, f, fmt, durata in (
+		("procesor", "procesor", lambda: _incarcare(ctx), lambda n: "%d%%" % n, 5),
+		("temperatura", "temperatura", lambda: _temperatura(ctx), lambda n: "%d°C" % n, 5),
+		("disc", "disc", lambda: _spatiu(_statvfs(_locInregistrari())), lambda n: "%.1f GB" % n["liber_gb"], 60)):
+		if id_ in cerute:
+			v = citire(cheie, durata, f)
+			rez[id_] = fmt(v) if v is not None else ""
+	for id_, sursa, functie, durata in (("text_fisier", "fisier_text", textPanou, 10),
+		("text_internet", "adresa_text", textInternetPanou, 300)):
+		if id_ in cerute and setari.get("panou_" + id_) == "da":
+			adresa = setari.get("panou_" + sursa, "")
+			text = citire((id_, adresa), durata, lambda: functie(adresa)) or ""
+			rez[id_] = paginaTextPanou(text, acum)
+	if "fotografii" in cerute and setari.get("panou_fotografii") == "da":
+		dosar = setari.get("panou_dosar_foto", "")
+		poze = citire(("fotografii", dosar), 60, lambda: fotografiiPanou(dosar)) or []
+		rez["fotografii"] = poze[int(acum // 15) % len(poze)] if poze else ""
+	for id_, sursa, functie, durata in (
+		("agenda", "adresa_agenda", lambda v: SU.agenda(v, acum), 300),
+		("imagine_internet", "adresa_imagine", lambda v: SU.imagine(v, memo), 30),
+		("statie_meteo", "adresa_statie", SU.statie, 60),
+		("posta", "cont_posta", SU.posta, 300), ("audio", "gazda_audio", lambda v: SU.audio(v, setari.get("panou_tip_audio", "sonos")), 30)):
+		if id_ in cerute and setari.get("panou_" + id_) == "da":
+			adresa = setari.get("panou_" + sursa, "")
+			if adresa:
+				rez[id_] = citire((id_, adresa, setari.get("panou_tip_audio", "sonos") if id_ == "audio" else ""), durata, lambda: functie(adresa))
+	if "coperta" in cerute and setari.get("panou_coperta") == "da":
+		rez["coperta"] = citire(("coperta", baza.get("fisier_redare", "")), 30, lambda: SU.coperta(baza.get("fisier_redare", "")))
+	telefon = setari.get("panou_gazda_telefon", "")
+	tip_telefon = setari.get("panou_tip_telefon", "fritz")
+	if setari.get("panou_telefon") == "da" and telefon:
+		apeluri = memo.get("apeluri")
+		if apeluri is not None and (apeluri.host != telefon or apeluri.fel != tip_telefon):
+			apeluri.inchide();apeluri = None
+		if apeluri is None:
+			try:
+				apeluri = memo["apeluri"] = SU.Apeluri(telefon, tip_telefon)
+			except ValueError:
+				pass
+		if apeluri is not None:
+			rez["telefon"] = citire("telefon", 0, lambda: apeluri.citeste(acum)) or ""
+	elif "apeluri" in memo:
+		memo.pop("apeluri").inchide()
+	rez["diagnostic"] = dict(memo.get("erori", {}))
+	for cale in (rez.get("fotografii"), rez.get("canal", {}).get("sigla"), rez.get("coperta"), rez.get("imagine_internet")):
+		if cale:
+			try:
+				st = os.stat(cale)
+				rez.setdefault("revizii_imagini", []).append((st.st_mtime_ns, st.st_size))
+			except OSError:
+				pass
+	# Cache mic chiar daca utilizatorul schimba des adresa sau dosarul.
+	while len(memo) > 24:
+		memo.pop(next(k for k in memo if k not in ("procesor_context", "apeluri", "dosar_imagini", "erori")))
+	return rez
+
+
+def citireSiglaPanou(ref, nume, memo, acum, cauta):
+	cheie = ("sigla", ref, nume)
+	vechi = memo.get(cheie)
+	if vechi and 0 <= acum - vechi[0] < 60:
+		return vechi[1]
+	v = cauta(ref, nume=nume) if ref else ""
+	memo[cheie] = acum, v
+	return v
+
+
+def paginaTextPanou(text, acum):
+	"""Textele lungi trec pe bucati lizibile, fara o animatie care cere cadre dese."""
+	import textwrap
+	pagini = textwrap.wrap(" ".join(text.split()), width=96) or [""]
+	return pagini[int(acum // 10) % len(pagini)]

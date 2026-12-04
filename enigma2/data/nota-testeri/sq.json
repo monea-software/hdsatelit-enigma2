@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "sq": {
+  "titlu": "Shënim privatësie për beta testuesit",
+  "versiune_text": "Versioni 5, 29 nëntor 2026",
+  "rezumat": "Çfarë të dhënash dërgon marrësi yt kur je beta testues i imazhit HD Satelit, kush i merr, pse, sa kohë i ruajmë dhe si heq dorë në çdo kohë.",
+  "sectiuni": [
+   {
+    "titlu": "Shkurtimisht",
+    "paragrafe": [
+     "Marrësi merr një identifikues të rastësishëm. Emri dhe e-maili janë opsionale. I përdorim të dhënat për të përmirësuar imazhin në modelin tënd. Ditarët mund të përmbajnë të dhënat teknike të përshkruara më poshtë; fjalëkalimet janë të mbuluara.",
+     "Marrësi dërgon gjithashtu një gjurmë të llogaritur nga pllaka e tij, në mënyrë që të numërohet vetëm një herë edhe nëse është instaluar në disa slote ose është riinstaluar. Nga gjurma nuk mund të zbulohet adresa MAC ose numri serik, dhe këto nuk largohen nga marrësi.",
+     "Të dhënat e programit të testuesve nisen pas pëlqimit, vetëm për llojet e shënuara. Veçmas, një ndezje e dështuar mund të dërgojë automatikisht raportin teknik të përshkruar më poshtë. Ndihma nis vetëm kur e kërkon ti.",
+     "Nëse e lë të shënuar \"Dërgo automatikisht çdo ditë\", marrësi dërgon vetë, një herë në ditë, natën, vetëm llojet e shënuara nga ti. Shenjën e heq në çdo kohë.",
+     "Veçmas nga regjistrimi si testues, në një ndezje të dështuar marrësi mund të dërgojë automatikisht një raport teknik anonim, pa të dhëna personale, për riparimin e ndezjes. Nëse shkruan në forumin e marrësit, mesazhi shfaqet publikisht me emrin e zgjedhur prej teje ose me një emër automatik."
+    ]
+   },
+   {
+    "titlu": "Kush i merr të dhënat",
+    "paragrafe": [
+     "Të dhënat i merr Eduard Monea, person fizik, i cili bën imazhin HD Satelit. Monea Software dhe HD Satelit janë markat nën të cilat punon; nuk janë kompani.",
+     "Për çdo pyetje rreth të dhënave të tua na shkruaj te contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Na shkruaj te contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Pa pagesë ose shpërblime të tjera",
+    "paragrafe": [
+     "Aktiviteti i beta testuesit është vullnetar dhe nuk shpërblehet me para ose në mënyrë tjetër. Fitimi yt është një softuer gjithnjë më i mirë në marrësin tënd, i bërë ashtu siç dëshiron. HD Satelit zhvillohet nga një person fizik, me burime shumë të kufizuara, të përdorura për marrësit e provës dhe mjetet e zhvillimit, të cilat janë të shtrenjta. Nëse marrim sponsorizime nga prodhuesit, marrës të rinj ose çmime, do t'ua ofrojmë beta testuesve përmes konkurseve, sipas mundësive të buxhetit. Deri atëherë punojmë në frymën e komunitetit open source: kontributi i secilit e bën softuerin më të mirë për të gjithë."
+    ]
+   },
+   {
+    "titlu": "Çfarë të dhënash dërgon marrësi",
+    "paragrafe": [
+     "Në regjistrim, marrësi të tregon gjashtë lloje të dhënash, të gjitha të shënuara nga fabrika, secila me rreshtin e shkurtër, dhe poshtë tyre kutinë \"Dërgo automatikisht çdo ditë\" (shih më poshtë, te dërgimi automatik). Mund të heqësh shenjën e secilës, në regjistrim ose më vonë, nga menyja e testuesit, te \"Të dhënat që dërgoj\", në marrës ose në ndërfaqen web. Nisen vetëm llojet e shënuara."
+    ],
+    "tabel": [
+     [
+      "Regjistrat e rrëzimeve dhe gabimeve",
+      "Çfarë ndodhi kur u ndal ndërfaqja ose u rrëzua një ekran; fjalëkalimet janë të mbuluara, të dhëna të tjera teknike në ditar mund të mbeten."
+     ],
+     [
+      "Kanalet e skanuara",
+      "Satelitët, frekuencat dhe emrat e kanaleve të gjetura gjatë skanimit, për bazën e të dhënave të të gjithë marrësve dhe për SatBase. Pa të preferuarat, pa kabllor dhe tokësor."
+     ],
+     [
+      "Memoria, procesori, temperatura dhe ndezja",
+      "Sa i ngarkuar është marrësi gjatë ditës dhe sa zgjat ndezja."
+     ],
+     [
+      "Ekranet dhe funksionet e përdorura",
+      "Çfarë ekranesh hap dhe sa shpesh, që të dimë se çfarë të përmirësojmë së pari."
+     ],
+     [
+      "Të dhënat e marrësit",
+      "Memoria, sintonizuesit, kartat e rrjetit (pa adresën MAC), dalja HDMI dhe drejtuesit dhe modulet e aksesit të instaluara, në mënyrë që të përshtasim imazhin dhe listën e marrësve."
+     ],
+     [
+      "Rezultatet e provave",
+      "Çfarë gjetën provat e nisura nga ti nga menyja e testuesit: çfarë funksionon dhe çfarë jo në modelin tënd."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Çdo paketë ka në fillim të njëjtat disa rreshta: identifikuesin e rastësishëm, gjurmën e marrësit, modelin e marrësit, vendimin e rojës së modelit (çipi, lloji i pllakës dhe memoria e brendshme e rrumbullakosur në GB, pra vlera të modelit, jo të marrësit tënd të veçantë), versionin e imazhit, gjuhën e menyve, orët e funksionimit dhe orën kur u mblodhën të dhënat. Modelin e thotë imazhi, jo ti: nëse roja e modelit nuk e njeh marrësin, modeli niset bosh.",
+     "Te \"Jam dakord\" niset pëlqimi (shenjat e tua, versioni i shënimit dhe, nëse i ke shkruar, emri dhe e-maili) dhe një dërgim i parë i llojeve të shënuara. Pas kësaj, çdo lloj niset ashtu siç shkruan te ai më poshtë."
+    ]
+   },
+   {
+    "titlu": "Regjistrat e rrëzimeve dhe gabimeve",
+    "paragrafe": [
+     "Çfarë përmbajnë: ditarët e rinj, të shkruar kur ndërfaqja u ndal ose një ekran u rrëzua. Nga ato të shkruara nga sistemi nisen vetëm rreshtat e fundit të ditarit të ndërfaqes dhe versioni; nga ato të një ekrani të rrëzuar, emri i ekranit dhe gjurma e gabimit. Nisen edhe ditarët e tjerë të gabimeve të imazhit, të cilët marrësi i ruan pas rinisjes: ditari i përditësimit (çfarë u instalua dhe me çfarë rezultati) dhe ditarët e shtesave (instalim, përditësim, fshirje). Plus rreshtat e rinj të rojës së marrësit: kur u rinis ndërfaqja dhe pse. Ditari i sistemit nuk niset.",
+     "Ditarët i dërgohen ekipit me fjalëkalimet e mbuluara me ***. Mund të përmbajnë emrat e kanaleve, adresa rrjeti, shtigje skedarësh dhe të dhëna të tjera teknike të pranishme në ditar. Mos supozo se i gjithë teksti është anonim. Mos shkruaj fjalëkalime ose të dhëna personale në mesazhe.",
+     "Sa shpesh: vetëm ditarët e rinj nga dërgimi i fundit. Me dërgimin automatik, marrësi i kërkon 5 minuta pas çdo nisjeje të ndërfaqes (pra edhe pas një ndaljeje të papritur ose një përditësimi të dështuar) dhe një herë në ditë, natën; përndryshe, kur shtyp \"Dërgo tani\". Nisen më së shumti 3 ditarë në ditë. Sa e madhe: nga një ditar nisen më së shumti 64 KB të fundit të tekstit; një paketë zakonisht ka 3-20 KB, e ngjeshur."
+    ]
+   },
+   {
+    "titlu": "Kanalet e skanuara",
+    "paragrafe": [
+     "Çfarë përmbajnë: vetëm kanalet satelitore. Transponderët (pozicioni i satelitit, frekuenca, shpejtësia e simboleve, polarizimi, FEC, sistemi DVB-S ose DVB-S2, modulimi, roll-off dhe pilot) dhe shërbimet në ta (numrat SID, TSID dhe ONID, lloji i shërbimit, emri dhe ofruesi).",
+     "Nuk nisen: kanalet kabllore dhe tokësore (ato do të tregonin operatorin dhe rajonin tënd), listat e të preferuarave, PID-të dhe transmetimet nga interneti.",
+     "Sa shpesh: në regjistrim; pastaj, me dërgimin automatik, vetëm pas një skanimi që ndryshoi listën dhe më së shumti një herë në javë; me \"Dërgo tani\", sa herë lista ka ndryshuar nga dërgimi i fundit. Sa e madhe: zakonisht 20-150 KB, e ngjeshur; një listë më e madhe se 512 KB nuk niset.",
+     "Për çfarë shërbejnë: në bazën e të dhënave të të gjithë marrësve dhe në SatBase (satbase.hdsatelit.com), që frekuencat të jenë të përditësuara për të gjithë."
+    ]
+   },
+   {
+    "titlu": "Memoria, procesori, temperatura dhe ndezja",
+    "paragrafe": [
+     "Çfarë përmbajnë: memoria (gjithsej, sa është e lirë, më e vogla dhe mesatarja e ditës, memoria më e madhe e përdorur nga ndërfaqja), ngarkesa e procesorit (mesatarja dhe kulmi i ditës), temperatura e procesorit (mesatarja dhe kulmi), sa zgjat ndezja, sa herë u rinis ndërfaqja atë ditë dhe sa qëndroi marrësi i ndezur. Marrësi i mat çdo 10 minuta, vetëm sa je i regjistruar.",
+     "Sa shpesh: një herë në ditë, me dërgimin automatik, ose kur shtyp \"Dërgo tani\"; niset çfarë është mbledhur nga dërgimi i fundit. Sa e madhe: nën 1 KB."
+    ]
+   },
+   {
+    "titlu": "Ekranet dhe funksionet e përdorura",
+    "paragrafe": [
+     "Çfarë përmbajnë: sa herë është hapur çdo ekran i marrësit, sipas emrit të tij në program (për shembull ChannelSelection, lista e kanaleve; më së shumti 150 ekrane), sa ndërrime kanali dhe sa regjistrime kanë nisur. Marrësi i numëron vetëm sa je i regjistruar. Nuk niset se cilat kanale ke shikuar, çfarë ke regjistruar ose emrat e skedarëve.",
+     "Sa shpesh: një herë në ditë, me dërgimin automatik, ose kur shtyp \"Dërgo tani\"; niset numërimi nga dërgimi i fundit. Sa e madhe: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Të dhënat e marrësit",
+    "paragrafe": [
+     "Çfarë përmbajnë: si është ndërtuar marrësi yt, jo çfarë bën me të. Pllaka (modeli i dhënë nga roja e modelit, çipi, lloji i pllakës, emri i pllakës i thënë nga sistemi, procesori dhe sa bërthama ka), memoria (RAM, memoria e brendshme dhe emrat e madhësitë e particioneve të saj, pa çfarë ka brenda), tunerët (vendi, lloji, mënyrat dhe emrat e tyre), kartat e rrjetit Wi-Fi, Bluetooth dhe Ethernet (lloji, si janë lidhur në marrës, kodi i produktit, emri dhe drejtuesi), dalja HDMI (mënyrat e figurës, HDR dhe CEC), ekrani i përparmë, lloji i telekomandës, versionet e drejtuesve, pajisjet USB të lidhura (lloji, kodi i produktit dhe emri) dhe emrat e paketave të mbetura të painstaluara deri në fund pas një përditësimi.",
+     "Modulet e aksesit të instaluara: për secilin, emri i paketës dhe versioni i tij, feed-i nga i cili mund të merret i njëjti version, nëse është moduli i zgjedhur dhe nëse është duke punuar. Nuk përfshijen: skedarët e tyre të konfigurimit, çelësat, serverët, lexuesit ose kanalet e hapura me to.",
+     "Nuk nisen: adresa MAC e kartave të rrjetit, emri i rrjetit tënd, adresat IP, numri serik i pajisjeve USB dhe emrat e skedarëve në to.",
+     "Sa shpesh: në regjistrim, pastaj vetëm kur ndryshon diçka. Marrësi mben mend një shumë kontrolli të paketës së fundit të dërguar dhe dërgon përsëri vetëm kur të dhënat e tanishme japin një shumë tjetër.",
+     "Për çfarë shërbejnë: për të përshtatur imazhin e çdo modeli dhe për të plotësuar listën e marrësve në faqe (memoria, tunerët, Wi-Fi). Serveri ruan vetëm paketën e fundit të marrësit tënd."
+    ]
+   },
+   {
+    "titlu": "Rezultatet e provave",
+    "paragrafe": [
+     "Çfarë përmbajnë: çfarë gjetën provat e marrësit që i nis ti nga menyja e testuesit, te \"Testet e marrësit\", kur imazhi yt i ka: cilat prova u ekzekutuan, cilat funksionuan dhe cilat jo dhe pse, sa zgjatën dhe vlerat e matura, me modelin dhe versionin e imazhit. Serveri ruan vetëm fushat e njohura të provave dhe zëvendëson me një shenjë çdo tekst që ngjan me një adresë MAC ose IP.",
+     "Sa shpesh: kur dërgon ti rezultatet nga ekrani i provave dhe, me dërgimin automatik, një herë në ditë, vetëm nëse rezultati i ekzekutimit të fundit ka ndryshuar nga dërgimi i mëparshëm. Sa e madhe: më së shumti 128 KB.",
+     "Për çfarë shërbejnë: për të ditur çfarë funksionon dhe çfarë jo në çdo model marrësi."
+    ]
+   },
+   {
+    "titlu": "Dërgimi automatik",
+    "paragrafe": [
+     "Nëse e lë të shënuar \"Dërgo automatikisht çdo ditë\", marrësi dërgon vetë, një herë në ditë, natën, vetëm llojet e të dhënave të shënuara nga ti, edhe pas një ndaljeje të papritur të ndërfaqes ose pas një përditësimi të dështuar. Asgjë nuk niset dy herë. Mund ta heqësh shenjën në çdo kohë; atëherë niset vetëm çfarë dërgon ti me \"Dërgo tani\" ose mesazhet e tua. Shenja është vendosur nga fabrika, si llojet e të dhënave, dhe e ndryshon në menynë e testuesit, te \"Të dhënat që dërgoj\".",
+     "Kur: një herë në ditë, midis 03:00 dhe 06:00 sipas orës së marrësit, në një minutë të zgjedhur rastësisht në çdo ndezje (që të mos vijnë të gjithë marrësit njëherësh) dhe të paktën 20 orë pas dërgimit të mëparshëm. Nëse marrësi ka ndenjur i fikur natën dhe kanë kaluar mbi 26 orë, dërgon në ndezjen tjetër, pas 5-35 minutash. Ditarët e rinj i kërkon edhe 5 minuta pas çdo nisjeje të ndërfaqes. Nuk dërgon gjatë një regjistrimi dhe as kur instalohen paketa: provon përsëri pas 10 minutash.",
+     "\"Dërgo tani\", nga menyja e testuesit ose nga ndërfaqja web, mbledh menjëherë të gjitha llojet e shënuara dhe i dërgon, me shenjën automatike të vendosur ose jo.",
+     "Pa internet, paketat presin në marrës, në radhë: më së shumti 20 paketa dhe 1 MB, mbi kaq humbasin së pari më të vjetrat. Marrësi provon përsëri pas një ore. Çfarë u nis dhe çfarë pret sheh në menynë e testuesit, te \"Çfarë kam dërguar\"; ora e dërgimit të fundit është shkruar poshtë, në menynë e testuesit."
+    ]
+   },
+   {
+    "titlu": "Mesazhet nga menyja e testuesit",
+    "paragrafe": [
+     "Pas regjistrimit, nga menyja e testuesit mund të na dërgosh një mesazh: llojin (gabim, ide ose pyetje), tekstin tënd dhe, nëse do, ekranin ose funksionin për të cilin shkruan.",
+     "Vetëm nëse e shënon në dërgim, mesazhi merr edhe ditarin e gabimit të fundit, të pastruar si më sipër, dhe një pamje të ekranit vetëm me menytë, pa figurën e kanalit. Në marrës, pasi shtyp Dërgo, ke 15 sekonda të mbyllësh menynë e testuesit dhe të hapësh ekranin për të cilin shkruan; pastaj marrësi bën pamjen. Nga ndërfaqja web, pamja bëhet menjëherë, me çfarë është atëherë në ekran.",
+     "Kufijtë: teksti ka më së shumti 4000 shenja, pamja e ekranit më së shumti 400 KB dhe nisen më së shumti 10 mesazhe në ditë. Përgjigjet e ekipit i gjen në menynë e testuesit, te \"Përgjigjet e ekipit\".",
+     "Mesazhet nuk mbërrijnë vetë në forum. Nëse një mesazh është i dobishëm edhe për të tjerët, hapim ne një temë në forum, pa të dhënat e tua, dhe të dërgojmë lidhjen. Mos shkruaj në mesazhe fjalëkalime ose të dhëna të tjera që nuk do t'i dimë."
+    ]
+   },
+   {
+    "titlu": "Çfarë nuk dërgon marrësi",
+    "lista": [
+     "adresa e lidhjes nuk ruhet si një fushë e profilit; adresa teknike mund të ekzistojnë në ditarët e dërguar;",
+     "adresa MAC dhe numri serik i marrësit ose i pajisjeve USB (gjurma llogaritet nga pllaka, por nuk i zbulon ato);",
+     "fjalëkalimet, çelësat dhe tokenët;",
+     "emri i rrjetit Wi-Fi;",
+     "listat e tua të kanaleve: të preferuarat, kanalet kabllore dhe tokësore, transmetimet nga interneti;",
+     "emrat e filmave dhe të regjistrimeve të tua;"
+    ]
+   },
+   {
+    "titlu": "Anonimizimi",
+    "paragrafe": [
+     "Identifikuesi: në regjistrim, marrësi bën rastësisht një numër prej 32 shifrash heksadecimale. Nuk vjen nga adresa MAC, numri serik ose diçka tjetër e marrësit, prandaj nuk çon te ti. E sheh në menynë e testuesit dhe në faqen web të marrësit; shënoje nëse do të mund të na kërkosh diçka edhe pa marrësin. Kur del nga programi me fshirjen e të dhënave, identifikuesi anonim mbetet në marrës për një afat të pacaktuar. Profili dhe të dhënat personale fshihen.",
+     "Gjurma: marrësi e llogarit nga adresa MAC e kartës së rrjetit dhe numri serik i memories së brendshme, me një funksion njëkahësh (PBKDF2-SHA256, 100.000 kalime); niset vetëm rezultati, 32 shifra heksadecimale. Është e njëjtë në çdo slot dhe pas çdo riinstalimi, kështu që serveri e numëron marrësin tënd vetëm një herë. Prej saj nuk mund të zbulohen adresa MAC ose numri serik, dhe ato nuk largohen nga marrësi. Nuk e përdorim për asgjë tjetër.",
+     "Adresa IP: programi i serverit nuk e lexon dhe nuk e shkruan, ndërsa ditari i serverit web është i çaktivizuar për adresat e programit. Serveri web e përdor vetëm në memorie, për të ndaluar kërkesat e shpeshta nga e njëjta adresë, pa e lidhur me të dhënat. Kjo nuk përjashton adresat teknike që shfaqen në tekstin e ditarëve të dërguar.",
+     "Ora: ora kur u mblodhën të dhënat niset e rrumbullakosur në minutë, në UTC, pa zonën tënde kohore.",
+     "Rruga: të dhënat nisen vetëm përmes HTTPS, me certifikatën e serverit të verifikuar. Lidhja kalon përmes Cloudflare, që mbron gjithë faqen stb.hdsatelit.com, si në çdo faqe të saj."
+    ]
+   },
+   {
+    "titlu": "Emri dhe e-maili (opsionale)",
+    "paragrafe": [
+     "Mund t'i lësh bosh; programi funksionon njësoj. Nëse i shkruan, nisen vetëm së bashku me pëlqimin (në regjistrim dhe kur ndryshon shenjat) dhe qëndrojnë në server në një tabelë të veçantë. Emrin e përdorim vetëm që të mund të të pyesim diçka për një problem të gjetur në marrësin tënd, ndërsa e-mailin vetëm për përgjigjet e ekipit.",
+     "Nëse ke dhënë një e-mail, merr në të përgjigjet e ekipit ndaj mesazheve të tua (më së shumti një e-mail çdo 10 minuta) dhe mund të çabonohesh në çdo kohë, me një klikim, nga lidhja në fund të çdo e-maili.",
+     "Nuk shfaqen askund publikisht dhe nuk ia japim askujt; nuk janë emri publik më poshtë. Nëse i fshin nga menyja e testuesit, te \"Të dhënat që dërgoj\", fshihen edhe nga serveri."
+    ]
+   },
+   {
+    "titlu": "Emri publik dhe lidhja e një llogarie (opsionale)",
+    "paragrafe": [
+     "Nëse do të shfaqesh publikisht si beta testues, në menynë e testuesit, te \"Shfaqja publike\", zgjedh një emër publik: 2-40 shenja, shkronja, shifra, hapësirë, pikë ose vijë. Serveri e jep në listën publike të testuesve të çdo modeli, që të shfaqet në faqe, në faqen e beta testuesve dhe te modeli yt i marrësit. Pa emër publik nuk shfaqesh askund.",
+     "Për emrin publik, marrësi bën një çelës sekret të tijin, të mbajtur vetëm në marrës, i cili nuk shfaqet kurrë në ekran ose në ndërfaqen web; serveri ruan vetëm një gjurmë të tij (SHA-256). Në marrës nuk shkruan asnjë fjalëkalim.",
+     "Kur marrësi t'i tregon, ka edhe dy rrugë: lidh një llogari që e ke tashmë në forumin e imazhit (stb.hdsatelit.com/forum), me një kod QR të skanuar me telefonin ku je i kyçur në forum ose me një kod 6-shifror nga faqja e lidhjes; ose shkruan në marrës një e-mail, dhe serveri të dërgon një lidhje konfirmimi për një llogari të re në forum, ku vendos fjalëkalimin tënd, nga çdo pajisje. Kodet janë me një përdorim, skadojnë për 10 minuta dhe kanë një kufi provash. Këto dy rrugë shfaqen në marrës vetëm pasi t'i ndezim në server.",
+     "Kur lidh një llogari, serveri i testuesve ruan vetëm emrin e llogarisë sate në forum, të lidhur me identifikuesin e marrësit. Forumi nuk e sheh identifikuesin dhe as të dhënat e dërguara nga marrësi. E-mailin për llogarinë e përdorim vetëm për llogarinë dhe për përgjigjet e ekipit.",
+     "Heq emrin publik në çdo kohë, nga marrësi (\"Mos u shfaq më publikisht\") ose nga ndërfaqja web; po kështu zgjidh llogarinë. Dalja nga programi fshin edhe emrin publik, edhe lidhjen; llogaria jote në forum mbetet e jotja."
+    ]
+   },
+   {
+    "titlu": "Ndihma në distancë (opsionale)",
+    "paragrafe": [
+     "Veçmas nga të dhënat e më sipërme, mundëson Ndihmën në distancë, nga Menyja > Cilësimet > Ndihma në distancë (deri në 0.6.12, nga menyja e testuesit) ose nga faqja /asistenta e ndërfaqes web. E nis vetëm ti dhe zgjedh kohëzgjatjen: 2 orë (parazgjedhje), 24 orë, një javë, një muaj ose përgjithmonë. Mund ta ndryshosh kohëzgjatjen sa është e ndezur dhe ta ndalosh në çdo kohë, nga marrësi ose nga ndërfaqja web; në fund të kohëzgjatjes së zgjedhur ndalet vetë. Nëse zgjedh përgjithmonë, mbetet e ndezur derisa ta ndalosh ti.",
+     "Sa është e ndezur, sheh një shenjë në ekran. Ekipi mund të shohë ekranet, cilësimet dhe figurën e kanalit dhe mund të kontrollojë marrësin përmes të gjitha menyve, përfshirë ato të moduleve të aksesit, mund të instalojë paketa dhe të rinisë ndërfaqen. Kërkesat shfaqen në ditar. Mund ta ndalosh në çdo kohë.",
+     "Çfarë mbërrin te ne: modeli dhe versioni i marrësit, shteti, ora dhe kohëzgjatja e ndezjes, çfarë zgjodhe te \"Me çfarë të ndihmojmë?\" dhe rreshti i shkruar prej teje, nëse i ke dhënë, si dhe përgjigjet ndaj kërkesave në ditar. Nuk e ruajmë adresën tënde të internetit. Të dhënat qëndrojnë në serverin tonë 30 ditë, pastaj fshihen. Marrësi dërgon edhe gjurmën e pllakës; nëse je i regjistruar si testues, dërgon emrin e regjistrimit ose emrin publik. Ndihma lejon aksesin në cilësime dhe skedarë, sipas njoftimit të shfaqur në nisjen e saj."
+    ]
+   },
+   {
+    "titlu": "Pse i përdorim të dhënat",
+    "paragrafe": [
+     "Vetëm për të përmirësuar imazhin HD Satelit në modelin tënd të marrësit: të gjejmë dhe të rregullojmë rrëzimet, të shohim sa i ngarkuar është marrësi, cilat ekrane kanë më shumë rëndësi dhe çfarë funksionon ose jo në çdo model, dhe të përshtatim imazhin e çdo modeli. Kanalet e skanuara shkojnë edhe në bazën e të dhënave të të gjithë marrësve dhe në SatBase, që frekuencat të jenë të përditësuara për të gjithë, ndërsa të dhënat e marrësit na ndihmojnë të plotësojmë listën e marrësve në faqe. Nuk i shesim të dhënat dhe nuk i përdorim për reklama.",
+     "Baza: pëlqimi yt. E jep në marrës ose në ndërfaqen web, me kutinë \"Kam lexuar Njoftimin për privatësinë dhe pranoj të dërgoj të dhënat e shënuara më lart.\" dhe me butonin \"Jam dakord\". Kutia është e vetmja e pashënuar nga fabrika, pa të butoni nuk punon. Pëlqimin e tërheq në çdo kohë (shih më poshtë).",
+     "E vetmja gjë e bërë automatikisht me të dhënat: serveri numëron marrësit e regjistruar në çdo model, secilin vetëm një herë (sipas gjurmës), dhe numri shfaqet në faqen e marrësit në faqe. Kur një model në alfa ka një testues marrësi i të cilit ka punuar me imazhin disa orë, modeli mund të kalojë në beta në faqe. Ai numër dhe ajo datë nuk thonë asgjë për ty."
+    ]
+   },
+   {
+    "titlu": "Ku ruhen të dhënat",
+    "paragrafe": [
+     "Në serverin e faqes stb.hdsatelit.com, të marrë me qira nga Hetzner, në Gjermani (Bashkimi Evropian). I lexojmë vetëm ne, ata që punojmë në imazh."
+    ]
+   },
+   {
+    "titlu": "Sa kohë i ruajmë",
+    "lista": [
+     "ditarët e rrëzimit dhe të gabimeve dhe rezultatet e provave: 6 muaj;",
+     "memoria, procesori, temperatura dhe ndezja, pastaj ekranet dhe funksionet e përdorura: 12 muaj;",
+     "kanalet e skanuara dhe të dhënat e marrësit: vetëm paketa e fundit e marrësit, sa je i regjistruar;",
+     "pëlqimi, emri dhe e-maili, emri publik dhe lidhja e një llogarie: derisa të dalësh nga programi ose derisa të kalojnë 12 muaj pa asnjë lajm nga marrësi;",
+     "gjurma e marrësit: sa je i regjistruar; pas daljes nga programi, serveri ruan edhe 12 muaj vetëm një shumë të saj, pa identifikues dhe pa të dhëna të tjera, që një regjistrim i ri i të njëjtit marrës të mos njoftohet si një marrës i ri;",
+     "mesazhet, përgjigjet dhe ditarët e bashkëngjitur: derisa të dalësh nga programi ose derisa të kalohen 12 muaj pa asnjë lajm nga marrësi; pamjet e bashkëngjitura: 6 muaj;",
+     "kopjet rezervë të bazës së të dhënave, të bëra çdo ditë, mbajnë edhe të dhënat e fshira më së shumti 14 ditë."
+    ],
+    "paragrafe_dupa": [
+     "Identifikuesi anonim, i zgjedhur rastësisht, mbetet në marrës pafundësisht, përfshirë edhe pas fshirjes së të dhënave. Emri, emaili, emri publik, lidhja e llogarisë, çelësi i profilit dhe paketat personale fshihen; identifikuesi i ruajtur nuk ruan profilin ose regjistrimin në server.",
+     "\"Pa asnjë lajm\" do të thotë pa asnjë paketë, pëlqim ose mesazh nga marrësi. Serveri fshin vetë, çdo ditë, çfarë ka kaluar afatin. Mbeten vetëm numri i testuesve në çdo model dhe data kur një model u konfirmua: nuk janë të dhëna të dikujt."
+    ]
+   },
+   {
+    "titlu": "Si heq dorë dhe si kërkon fshirjen",
+    "pasi": [
+     "Heq shenjën e një lloji të dhënash në menynë e testuesit, te \"Të dhënat që dërgoj\", në marrës ose në ndërfaqen web: ai lloj nuk niset më, dhe serveri e refuzon gjithashtu.",
+     "Heq shenjën \"Dërgo automatikisht çdo ditë\": nuk niset më asgjë vetë, vetëm çfarë dërgon ti. Nëse heq shenjën edhe nga të gjitha llojet, nuk nisen fare të dhëna. Çfarë ke dërguar mbet e ruajtur deri në afatet e më sipërme.",
+     "Zgjedh \"Pauzo (ruaj regjistrimin)\": dërgimi ndalon dhe del nga numërimi i testuesve aktivë. Identifikuesi, profili, emri, e-maili, llogaria e lidhur dhe zgjedhjet e tua mbeten; kur e nis përsëri, vazhdon të njëjtin regjistrim. Pauza nuk është fshirje e të dhënave.",
+     "Zgjedh \"Dil nga programi dhe fshi të dhënat\", në marrës ose në ndërfaqen web: serveri fshin gjithçka që lidhet me identifikuesin tënd (gjurmën, paketat, kanalet, të dhënat e marrësit, rezultatet e provave, mesazhet, emrin dhe e-mailin, emrin publik dhe lidhjen e një llogarie). Marrësi fshin të dhënat personale, çelësin e profilit dhe paketat personale, por ruan identifikuesin anonim për një afat të pacaktuar. Pa internet, kërkesa e fshirjes mbetet e ruajtur dhe niset e para kur kthehet lidhja. Riregjistrimi përdor të njëjtin identifikues, me një pëlqim të ri dhe pa profilin e fshirë.",
+     "Pa marrës (ia ke dhënë dikujt tjetër, e ke rifilluar ose nuk ndizet më): na shkruaj te contact@hdsatelit.com me identifikuesin, dhe ne fshijmë të dhënat."
+    ],
+    "paragrafe_dupa": [
+     "Tërheqja e pëlqimit nuk ndryshon atë që është bërë me të dhënat deri atëherë."
+    ]
+   },
+   {
+    "titlu": "Të drejtat e tua",
+    "paragrafe": [
+     "Ke të drejtë të dish çfarë të dhënash kemi për identifikuesin tënd dhe të marrësh një kopje të tyre, të korrigjosh emrin, e-mailin dhe emrin publik, të kërkosh fshirjen e të dhënave dhe të tërheqesh pëlqimin tënd në çdo kohë. Tërheqja nuk ndryshon atë që është bërë me të dhënat deri atëherë. Na shkruaj te contact@hdsatelit.com, me identifikuesin, dhe të përgjigjemi brenda jo më shumë se një muaji. Paketën e fundit të dërguar e sheh në çdo kohë direkt në marrës, te \"Çfarë po dërgoj tani\".",
+     "Nëse mendon se nuk po sillemi saktë me të dhënat e tua, mund të bësh një ankesë pranë autoritetit të mbrojtjes së të dhënave: në Rumani, Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro), ose autoritetit në shtetin tënd."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Kur ndryshon shënimi",
+    "paragrafe": [
+     "Versioni 5, i datës 29 nëntor 2026, korrigjon përshkrimin e ndihmës së plotë, të ditarëve me fjalëkalime të mbuluara dhe të raportit teknik të ndezjes. Versioni 4 saktësoi ruajtjen e identifikuesit lokal; versioni 3 shtoi modulet e aksesit dhe pauzën. Ndryshimi i shënimit kërkon përsëri pëlqimin për të dhënat e shënuara. Derisa të pranosh, programi i testuesve ndalon dërgimin, me përjashtim të kërkesës së fshirjes.",
+     "Poshtë në menynë e testuesit sheh datën e pëlqimit tënd dhe versionin e shënimit që ke pranuar."
+    ]
+   }
+  ],
+  "noutati": [
+   "Shënimi përshkruan ndihmën e plotë, ditarët me fjalëkalime të mbuluara dhe raportin teknik automatik të ndezjes. Ndihma nis vetëm kur e kërkon ti dhe mund ta ndalosh në çdo kohë."
+  ]
+ }
+}

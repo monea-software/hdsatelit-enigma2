@@ -82,7 +82,10 @@ class Paza(object):
 		# File, line and function only. No source lines, local variables, session id or secret.
 		frames = sys._current_frames()
 		request_thread = getattr(self.session, "_fir", None)
-		for ident in dict.fromkeys((getattr(request_thread, "ident", None), threading.main_thread().ident)):
+		# the operation itself runs on its own thread (Sesiune._ruleazaCuTermen); the session thread only waits for it
+		operation_thread = getattr(self.session, "_firCerere", None)
+		for ident in dict.fromkeys((getattr(operation_thread, "ident", None), getattr(request_thread, "ident", None),
+				threading.main_thread().ident)):
 			frame = frames.get(ident)
 			if frame is None:
 				continue

@@ -74,6 +74,34 @@ MAX_ADANCIME = 32
 ZILE = 7
 TERMEN_TOTAL_S = 300               # ghidul unui abonament mare: 52-110 s masurat pe receptor, server lent inclus
 TERMEN_CITIRE_S = 45               # serverul tace in mijlocul fisierului (il genereaza din mers)
+FACTOR_PROCESOR_LENT = 3           # ARM fara NEON (Cortex-A7, ZGEMMA H8.2H Plus): aceeasi munca ia de 3 ori mai mult
+CPUINFO = "/proc/cpuinfo"
+_factor_procesor = {}
+
+
+def _factorProcesor(cpuinfo=None):
+	"""1 pe procesoarele obisnuite, FACTOR_PROCESOR_LENT pe ARM fara NEON. Ghidul unui abonament mare cerea 300 s de lucru
+	si pe ZGEMMA H8.2H Plus (Cortex-A7) cadea cu EroareEpg termen la ~11 min dupa fiecare pornire: niciun program pe canale.
+	Procesorul se citeste o singura data."""
+	cpuinfo = cpuinfo or CPUINFO
+	if cpuinfo not in _factor_procesor:
+		factor = 1
+		try:
+			with open(cpuinfo) as f:
+				for rand in f:
+					if rand.lower().startswith("features"):
+						steaguri = rand.split(":", 1)[-1].split()
+						if "vfp" in steaguri and "neon" not in steaguri and "asimd" not in steaguri:
+							factor = FACTOR_PROCESOR_LENT
+						break
+		except (IOError, OSError, ValueError):
+			factor = 1
+		_factor_procesor[cpuinfo] = factor
+	return _factor_procesor[cpuinfo]
+
+
+def _termenTotal():
+	return TERMEN_TOTAL_S * _factorProcesor()
 INCERCARI = 3                      # caderile de retea (termen, legatura rupta, 5xx) se reiau; un fisier stricat nu
 PAUZA_INCERCARE_S = 20
 BUCATA = 65536
@@ -199,12 +227,29 @@ def _importaPePrincipal():
 			break
 
 
+def areDeLucratPePrincipal():
+	"""PRF0212C: HdsIptvLucru._laTic tine ceasul pornit cat ghidul are ceva de facut pe firul enigma2 (anuntul acum/urmeaza
+	dupa un import, loturi de pus in nucleu); altfel ceasul se opreste."""
+	return bool(_de_notificat) or _lot_ocupat is not None or not _cereri_cache.empty()
+
+
+def _trezesteLucrul():
+	"""De pe firul ghidului: HdsIptvLucru._laTic (notifica, loturile) ruleaza curand pe firul enigma2."""
+	try:
+		from Components import HdsIptvLucru
+		HdsIptvLucru.trezeste()
+	except (ImportError, AttributeError):
+		pass
+
+
 def _trezesteCache():
 	global _trezire_cache
 	with _lacat_trezire:
 		if _trezire_cache or S.inchis():
 			return
 		_trezire_cache = True
+	# o singura trezire pe sir de loturi: ceasul _laTic porneste si merge cat loturile asteapta (areDeLucratPePrincipal)
+	_trezesteLucrul()
 	try:
 		from twisted.internet import reactor
 		reactor.callFromThread(_ticCache)
@@ -347,6 +392,15 @@ class _Ritm:
 
 	def dupa(self, t):
 		self.lucru += time.monotonic() - t
+		try:
+			from Tools.HdsFereastraZap import cedeaza
+		except ImportError:
+			pass
+		else:
+			def continua():
+				_verificaOprire()
+				return True
+			self.pauze += cedeaza(continua, dormi=self.dormi)
 		if self.lucru < PAS_LUCRU_S:
 			return
 		p = min(PAUZA_MAX_S, self.lucru * PAUZA_RAPORT)
@@ -365,7 +419,7 @@ def _bucati(f, inceput, ritm=None):
 	citeste = getattr(f, "read1", f.read)  # un singur recv: un server care picura octeti nu ascunde termenul total
 	while True:
 		_verificaOprire()
-		if time.monotonic() - inceput - (ritm.pauze if ritm else 0) > TERMEN_TOTAL_S:
+		if time.monotonic() - inceput - (ritm.pauze if ritm else 0) > _termenTotal():
 			raise EroareEpg("termen")
 		b = citeste(BUCATA)
 		if not b:
@@ -389,7 +443,7 @@ def _bucati(f, inceput, ritm=None):
 			yield b
 		else:
 			while b:
-				if time.monotonic() - inceput - (ritm.pauze if ritm else 0) > TERMEN_TOTAL_S:
+				if time.monotonic() - inceput - (ritm.pauze if ritm else 0) > _termenTotal():
 					raise EroareEpg("termen")
 				if dec.eof:
 					dec = zlib.decompressobj(31)  # membri gzip concatenati
@@ -423,6 +477,7 @@ class _Xmltv:
 			self.alese = set()
 		self.total = self.importate = self.canale_xml = 0
 		self.octeti = 0
+		self.copie = None          # PRF0112C: _Copie, care scrie si in fisier fiecare lot trimis cache-ului
 		self.decalaj = decalaj()
 		self.stiva, self.canal, self.program, self.camp, self.text = [], None, None, None, ""
 		if harta is not None:
@@ -649,16 +704,21 @@ class _Xmltv:
 			self.numar[ref] = self.numar.get(ref, 0) + 1
 			if ref not in self.loturi and len(self.loturi) >= MAX_LOTURI:
 				cheie, lot = self.loturi.popitem(last=False)
-				self.importate += self.cache.importEvents(cheie, lot)
+				self.importate += self._trimite(cheie, lot)
 			lot = self.loturi.setdefault(ref, [])
 			lot.append(eveniment)
 			if len(lot) >= LOT:
-				self.importate += self.cache.importEvents(ref, self.loturi.pop(ref))
+				self.importate += self._trimite(ref, self.loturi.pop(ref))
 
+
+	def _trimite(self, ref, lot):
+		if self.copie is not None:
+			self.copie.scrie(ref, lot)
+		return self.cache.importEvents(ref, lot)
 
 	def gata(self):
 		for ref, lot in self.loturi.items():
-			self.importate += self.cache.importEvents(ref, lot)
+			self.importate += self._trimite(ref, lot)
 		self.loturi.clear()
 		return self.importate
 
@@ -692,9 +752,195 @@ def _pastreazaHarta(cheie, harta):
 	_HARTA[0] = (cheie, harta)
 
 
+# PRF0112C: copia ghidului deja potrivit pe canale. Pe ZGEMMA H8.2H Plus .129 (o sursa IPTV mare) firul HdsIptvEpg lua 20-33%
+# dintr-un nucleu de la ~150 s la ~700 s dupa FIECARE pornire a interfetei (descarcarea si analiza XMLTV, ~120 s de procesor),
+# fiindca ghidul de internet sta numai in memoria interfetei. Acum importul complet scrie si o copie a loturilor trimise
+# cache-ului (gzip, marshal: numai ref si emisiunile, fara adrese), langa epg.dat; ghidul cerut singur dupa pornire
+# (HdsIptvLucru._zilnic, „ghid_pornire”) o reia daca e din ultimele COPIE_VALABILA_S, pentru aceeasi sursa, aceeasi adresa a
+# ghidului (ca suma), aceeasi lista de canale, aceeasi potrivire, acelasi decalaj si aceleasi canale alese. Improspatarea zilnica
+# si orice cerere din pagina sau din ecrane descarca din nou, ca inainte. Emisiunile terminate intre timp nu se mai importa.
+COPIE_VALABILA_S = 24 * 3600
+COPIE_PREFIX = "hds-iptv-ghid-"
+COPIE_VERSIUNE = 1
+COPIE_MIN_LIBER = 64 * 1024 * 1024    # copia se scrie numai cu atata loc liber (si se opreste sub jumatate din el)
+COPIE_DOSAR = "/home/root"
+
+
+def _dosarCopie():
+	"""Dosarul fisierului ghidului (epg.dat: config.misc.epgcache_filename, pus de HdsEpgSalvare), altfel COPIE_DOSAR."""
+	import os
+	import sys
+	cfg = sys.modules.get("Components.config")
+	try:
+		d = os.path.dirname(cfg.config.misc.epgcache_filename.value)
+		if d and os.path.isdir(d):
+			return d
+	except (AttributeError, KeyError, TypeError, ValueError):
+		pass
+	return COPIE_DOSAR
+
+
+def _caleCopie(sid):
+	import os
+	return os.path.join(_dosarCopie(), COPIE_PREFIX + sid + ".gz")
+
+
+def _liber(dosar):
+	import os
+	try:
+		st = os.statvfs(dosar)
+		return st.f_bavail * st.f_frsize
+	except (OSError, AttributeError):
+		return 0
+
+
+def _semnCopie(s, cheie):
+	"""Ce trebuie sa fie la fel ca la copie: sursa, adresa ghidului (suma), harta (potrivirea larga, suma listei), decalajul,
+	canalele alese (suma)."""
+	import hashlib
+	adresa = adresaEpg(s) or ""
+	try:
+		alese = sorted(canaleAlese())
+	except Exception:
+		alese = []
+	return (COPIE_VERSIUNE, s["id"], hashlib.blake2b(adresa.encode("utf-8"), digest_size=16).digest(), bool(cheie[1]),
+		cheie[2], decalaj(), hashlib.blake2b("\n".join(alese).encode("utf-8"), digest_size=16).digest())
+
+
+class _Copie(object):
+	"""Loturile trimise cache-ului, scrise si intr-un fisier .nou; redenumit numai la sfarsitul importului (o copie intreaga
+	sau nimic). O eroare de scriere opreste numai copia, nu importul."""
+
+	def __init__(self, cale, semn):
+		import gzip
+		import marshal
+		import os
+		self.cale, self.nou = cale, cale + ".nou"
+		self.dosar = os.path.dirname(cale)
+		self._marshal = marshal
+		self.n = 0
+		self.f = gzip.open(self.nou, "wb", compresslevel=3)
+		marshal.dump((semn, time.time()), self.f)
+
+	@classmethod
+	def deschide(cls, sid, semn):
+		try:
+			cale = _caleCopie(sid)
+			import os
+			if _liber(os.path.dirname(cale)) < COPIE_MIN_LIBER:
+				return None
+			return cls(cale, semn)
+		except Exception as e:
+			print("[HdsIptvEpg] copia ghidului: %s" % type(e).__name__)
+			return None
+
+	def scrie(self, ref, lot):
+		if self.f is None:
+			return
+		try:
+			self._marshal.dump((ref, list(lot)), self.f)
+			self.n += 1
+			if self.n % 256 == 0 and _liber(self.dosar) < COPIE_MIN_LIBER // 2:
+				raise IOError("loc")
+		except Exception as e:
+			print("[HdsIptvEpg] copia ghidului oprita: %s" % type(e).__name__)
+			self.renunta()
+
+	def termina(self):
+		import os
+		if self.f is None:
+			return False
+		try:
+			self._marshal.dump(None, self.f)
+			self.f.close()
+			self.f = None
+			os.replace(self.nou, self.cale)
+			_curataCopii(self.dosar)
+			return True
+		except Exception as e:
+			print("[HdsIptvEpg] copia ghidului: %s" % type(e).__name__)
+			self.renunta()
+			return False
+
+	def renunta(self):
+		import os
+		f, self.f = self.f, None
+		if f is not None:
+			try:
+				f.close()
+			except Exception:
+				pass
+		try:
+			os.remove(self.nou)
+		except OSError:
+			pass
+
+
+def _curataCopii(dosar):
+	"""Copiile surselor care nu mai sunt in lista (sterse de om) pleaca de pe disc, si .nou ramase de la o oprire."""
+	import os
+	try:
+		with I._LACAT:
+			ids = set(s.get("id") for s in I.citesteSurse())
+		for n in os.listdir(dosar):
+			if not n.startswith(COPIE_PREFIX):
+				continue
+			sid = n[len(COPIE_PREFIX):].split(".", 1)[0]
+			if sid not in ids or n.endswith(".nou"):
+				try:
+					os.remove(os.path.join(dosar, n))
+				except OSError:
+					pass
+	except Exception as e:
+		print("[HdsIptvEpg] curatenia copiilor ghidului: %s" % type(e).__name__)
+
+
+def _reiaCopia(sid, semn, cache, acum=None):
+	"""Emisiunile din copie (cele care nu s-au terminat), trimise cache-ului ca la import. -> numarul lor, sau None cand copia
+	lipseste, e alta, e veche, e neterminata sau nu mai are nicio emisiune (atunci ghidul se descarca, ca inainte)."""
+	import gzip
+	import marshal
+	try:
+		f = gzip.open(_caleCopie(sid), "rb")
+	except (IOError, OSError):
+		return None
+	acum = time.time() if acum is None else acum
+	n = 0
+	ritm = _Ritm()
+	try:
+		with f:
+			cap = marshal.load(f)
+			if not (isinstance(cap, tuple) and len(cap) == 2 and cap[0] == semn and 0 <= acum - cap[1] < COPIE_VALABILA_S):
+				return None
+			while True:
+				_verificaOprire()
+				t = time.monotonic()
+				rec = marshal.load(f)
+				if rec is None:
+					break
+				ref, lot = rec
+				lot = [e for e in lot if e[0] + e[1] > acum]
+				if lot:
+					cache.importEvents(ref, lot)
+					n += len(lot)
+				ritm.dupa(t)
+	except _Oprit:
+		raise
+	except Exception as e:
+		# neterminata (EOFError) sau stricata: nimic de pastrat de aici; ce s-a trimis deja ramane, descarcarea scrie peste
+		print("[HdsIptvEpg] copia ghidului: %s" % type(e).__name__)
+		return None
+	if not n:
+		return None
+	print("[HdsIptvEpg] sursa %s: ghidul din copie, %d emisiuni" % (sid, n))
+	return cache.gata() if isinstance(cache, _CachePrincipal) else n
+
+
 def lucreaza(s, canale, cache=None):
-	"""O sursa pe firul EPG. Rezultat: numarul evenimentelor importate; erorile raman fara URL."""
+	"""O sursa pe firul EPG. Rezultat: numarul evenimentelor importate; erorile raman fara URL.
+	PRF0112C: cu s["_din_copie"] (ghidul cerut singur dupa pornire) se reia intai copia ghidului (_reiaCopia)."""
 	_verificaOprire()
+	din_copie = bool(s.pop("_din_copie", False)) if isinstance(s, dict) else False
 	adresa = adresaEpg(s)
 	if adresa is None:
 		return 0
@@ -708,6 +954,12 @@ def lucreaza(s, canale, cache=None):
 		# harta de la importul de dinainte, daca fisierul listei are aceiasi octeti (atunci lista nici nu se mai citeste)
 		octeti = I.octetiCanale(s["id"])
 		cheie = _cheieHarta(s["id"], octeti, potrivireLarga())
+		if din_copie and cheie is not None:
+			n = _reiaCopia(s["id"], _semnCopie(s, cheie), cache)
+			if n is not None:
+				if isinstance(cache, _CachePrincipal):
+					cache.eroare = _Oprit()
+				return n
 		harta = _hartaPastrata(cheie)
 		if harta is None:
 			# fara fisier, lista (goala) vine ca inainte, din citesteCanale
@@ -723,6 +975,8 @@ def lucreaza(s, canale, cache=None):
 	canale = None  # dupa mapare eliberam lista citita din JSON, inclusiv toate adresele de flux
 	if cheie is not None and harta is None:
 		_pastreazaHarta((cheie[0], xml.larg is not None, cheie[2]), xml.harta())
+	if cheie is not None:
+		xml.copie = _Copie.deschide(s["id"], _semnCopie(s, cheie))
 	try:
 		with C.deschide(adresa, C.anteteSursa(s), termen=TERMEN_CITIRE_S) as f:
 			for b in _bucati(f, inceput, ritm):
@@ -736,8 +990,14 @@ def lucreaza(s, canale, cache=None):
 				ritm.dupa(t + asteptare)
 			xml.citeste(b"", True)
 		n = xml.gata()
-		return cache.gata() if isinstance(cache, _CachePrincipal) else n
+		rez = cache.gata() if isinstance(cache, _CachePrincipal) else n
+		# xml.total: emisiunile trimise; importEvents al cache-ului de pe receptor (_CachePrincipal) intoarce 0, deci n nu spune
+		if xml.copie is not None and xml.total:
+			xml.copie.termina()
+		return rez
 	finally:
+		if xml.copie is not None:
+			xml.copie.renunta()
 		# Un document intrerupt nu lasa loturi pentru un import terminat deja.
 		if isinstance(cache, _CachePrincipal):
 			cache.eroare = _Oprit()
@@ -886,10 +1146,14 @@ def _lucreazaCoada():
 			_ultimele.move_to_end(_in_lucru)
 			while len(_ultimele) > I.MAX_SURSE:
 				_ultimele.popitem(last=False)
+		if n:
+			_trezesteLucrul()
 
 
-def cere(s, canale=None):
-	"""Pune sursa in coada si revine imediat. Reteaua si analiza nu tin firul UI."""
+def cere(s, canale=None, din_copie=False):
+	"""Pune sursa in coada si revine imediat. Reteaua si analiza nu tin firul UI.
+	din_copie (PRF0112C, numai ghidul cerut singur dupa pornire; sau s["_din_copie"]): intai copia ghidului (_reiaCopia), daca
+	e buna; o cerere obisnuita aflata deja in coada pentru aceeasi sursa ramane obisnuita."""
 	global _fir
 	if not isinstance(s, dict) or not I._ID_SURSA.match(s.get("id", "")):
 		return False
@@ -913,7 +1177,12 @@ def cere(s, canale=None):
 					continue
 				tvg = c[4].get("tvg_id", "") if len(c) > 4 and isinstance(c[4], dict) else ""
 				meta.append((c[0], c[1], "", "", {"tvg_id": tvg[:256] if isinstance(tvg, str) else ""}))
-		_coada[s["id"]] = (dict(s), meta)
+		din_copie = din_copie or bool(s.get("_din_copie"))
+		copie = dict(s)
+		copie.pop("_din_copie", None)
+		if din_copie and s["id"] not in _coada:
+			copie["_din_copie"] = True
+		_coada[s["id"]] = (copie, meta)
 		if _fir is None:
 			_fir = threading.Thread(target=_bucla, name="HdsIptvEpg")
 			_fir.daemon = True

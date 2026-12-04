@@ -21,6 +21,7 @@
 # nu se asteapta dupa el). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (C).
 
 import time
+from Tools.HdsFormatOra import ora12, textOra
 
 def _t(text):
 	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
@@ -46,7 +47,8 @@ def stare(C=None, acum=None):
 	s = C.stare()
 	return {
 		"result": True,
-		"ora": time.strftime("%d.%m.%Y %H:%M:%S", time.localtime(acum)),
+		"ora": textOra("%d.%m.%Y %H:%M:%S", time.localtime(acum)),
+		"ora_12": ora12(),
 		"ora_utc": int(acum),
 		"fus": C.fusCurent(),
 		"fusuri": C.fusuri(),
@@ -80,11 +82,16 @@ def seteaza(argumente, C=None):
 	fus = argumente.get("fus")
 	fus_automat = argumente.get("fus_automat")
 	server_tara = argumente.get("server_tara")
-	if sursa is None and server is None and fus is None and fus_automat is None and server_tara is None:
+	ora_12 = argumente.get("ora_12")
+	if sursa is None and server is None and fus is None and fus_automat is None and server_tara is None and ora_12 is None:
 		rez = stare(C)
 		rez.update({"result": False, "message": _t("Nu s-a trimis nimic de schimbat (sursa, server sau fus).")})
 		return rez
 	extra = {}
+	if ora_12 is not None:
+		if ora_12 not in ("0", "1"):
+			return {"result": False, "message": _t("Alegerea pentru ceasul de 12 ore nu este validă.")}
+		extra["ora_12"] = ora_12 == "1"
 	if server_tara is not None:
 		if server_tara not in ("0", "1"):
 			return {"result": False, "message": _t("Invalid choice for the regional NTP server.")}
@@ -244,6 +251,7 @@ PAGINA = """<!DOCTYPE html>
     <p class="nota" id="ultimaText"></p>
   </section>
   <section class="card">
+    <div class="rand"><label for="ora12">Ceas de 12 ore, cu AM/PM</label><select id="ora12"></select></div>
     <div class="rand">
       <label for="fus">Fus orar</label>
       <select id="fus"></select>
@@ -303,6 +311,8 @@ function umple(sel, alegeri, ales){
   sel.value = ales;
 }
 function arata(d){
+  if(document.activeElement !== $("ora12")){ umple($("ora12"), d.fus_automat_alegeri || [], d.ora_12 ? "1" : "0"); }
+  document.documentElement.setAttribute("data-ora12", d.ora_12 ? "1" : "0");
   if(document.activeElement !== $("fus")){ umple($("fus"), d.fusuri || [], d.fus); }
   if(document.activeElement !== $("fusAuto")){ umple($("fusAuto"), d.fus_automat_alegeri || [], d.fus_automat ? "1" : "0"); }
   $("fusText").textContent = d.fus_text || "";
@@ -333,6 +343,7 @@ function trimite(cheie, valoare){
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 $("fus").addEventListener("change", function(){ trimite("fus", $("fus").value); });
+$("ora12").addEventListener("change", function(){ trimite("ora_12", $("ora12").value); });
 $("fusAuto").addEventListener("change", function(){ trimite("fus_automat", $("fusAuto").value); });
 $("sursa").addEventListener("change", function(){ trimite("sursa", $("sursa").value); });
 $("server").addEventListener("change", function(){ trimite("server", $("server").value); });
@@ -362,6 +373,7 @@ def N_(text):
 TEXTE_PAGINA = {
 	"html": (
 		N_("Data și ora"),
+		N_("Ceas de 12 ore, cu AM/PM"),
 		N_("Se citește ora receptorului..."),
 		N_("Fus orar"),
 		N_("Fus orar după internet"),

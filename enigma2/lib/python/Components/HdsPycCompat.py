@@ -39,6 +39,8 @@ _zavor = threading.Lock()
 _fir = None
 _timer = None
 _session = None
+# PRF0212D: trezirea firului interfetei de catre lucrator (un capat de pipe + eSocketNotifier), in locul ceasului de 1 s
+_trezire = None             # (citire, scriere, notificatorul)
 _plugins = None
 _motorInfo = (None, None)
 
@@ -211,6 +213,63 @@ def _extern(nume):
     return nume.startswith(("Plugins.", "Components.Converter.", "Components.Renderer."))
 
 
+# PRF0312A (03.12.2026): pe ZGEMMA H8.2H Plus paznicul prindea firul principal la facerea ecranelor in "_path_stat <-
+# HdsPycCompat find_spec" (8 din 18 priviri): pentru fiecare import Plugins.*, Converter.*, Renderer.* cautatorul facea o
+# cautare PathFinder in plus si un stat al marcajului .hds-pyc.json, iar pentru numele care nu exista inca 4 stat si 2
+# listdir. Acum lista fiecarui dosar se tine in memorie (verificata dupa mtime cel mult o data pe PAS_LISTARE_S, stearsa la
+# scrierea unui marcaj): cand primul dosar care are modulul il are ca sursa .py fara marcaj (cazul obisnuit), sau cand
+# niciun dosar nu are nimic de adaptat pentru el, cautatorul raspunde None pe loc, ca inainte, fara apeluri de sistem.
+PAS_LISTARE_S = 1.0
+_LISTARI = {}
+
+
+def _listare(dosar):
+    acum = time.monotonic()
+    v = _LISTARI.get(dosar)
+    if v is not None and acum - v[0] < PAS_LISTARE_S:
+        return v[2]
+    try:
+        mt = os.stat(dosar).st_mtime_ns
+    except OSError:
+        _LISTARI[dosar] = (acum, None, None)
+        return None
+    if v is not None and v[1] == mt:
+        _LISTARI[dosar] = (acum, mt, v[2])
+        return v[2]
+    try:
+        nume = frozenset(os.listdir(dosar))
+    except OSError:
+        nume = None
+    _LISTARI[dosar] = (acum, mt, nume)
+    return nume
+
+
+def _nimicDeAdaptat(fullname, path):
+    """Adevarat cand cautarea de mai jos ar da sigur None: primul dosar din path care are modulul il are ca sursa .py (sau
+    pachet cu __init__.py) fara marcajul .hds-pyc.json, ori niciun dosar n-are nici sursa, nici bytecode, nici __pycache__."""
+    simplu = fullname.rsplit(".", 1)[-1]
+    gasit_ceva = False
+    for dosar in path:
+        if not isinstance(dosar, str):
+            return False
+        lista = _listare(dosar)
+        if lista is None:
+            continue
+        if simplu in lista:
+            sub = _listare(os.path.join(dosar, simplu))
+            if sub is None:
+                return False
+            return "__init__.py" in sub and "__init__.py.hds-pyc.json" not in sub
+        if simplu + ".py" in lista:
+            return simplu + ".py.hds-pyc.json" not in lista
+        if simplu + ".pyc" in lista or simplu + ".pyo" in lista or "__pycache__" in lista:
+            gasit_ceva = True
+            break
+        if any(n.startswith(simplu + ".") for n in lista):
+            return False
+    return not gasit_ceva
+
+
 def _stareSursa(cale):
     try:
         with open(cale + ".hds-pyc.json", encoding="utf-8") as f:
@@ -275,6 +334,8 @@ def partiRecuperate(text, cale):
     La nivel de modul/clasa nu ascundem instructiuni pierdute sub un succes.
     """
     arbore = ast.parse(text, filename=cale)
+    if not arbore.body:
+        raise ValueError("no recovered module instructions")
     markeri = [i for i, r in enumerate(text.splitlines(), 1) if re.match(r"\s*# UNIMPLEMENTED:", r)]
     probleme, lipsesc = [], []
     for rand in markeri:
@@ -392,6 +453,7 @@ def adapteaza(dosar):
                 meta['motor'] = motor
             _scrie(py + ".hds-pyc.json", json.dumps(meta, ensure_ascii=True).encode("utf-8"))
             _scrie(py, date)
+            _LISTARI.pop(os.path.dirname(py), None)
             rezultat["scrise"].append(rel)
             rezultat["lipsesc"].extend(rel + ":" + n for n in lipsesc)
         except Exception as exc:
@@ -439,6 +501,7 @@ def _lucreaza():
         with _zavor:
             _lucrari[dosar] = dict(rezultat, stare="pregatit", timp=time.monotonic(), semn=_lucrari[dosar].get("semn"))
         _rezultate.put(rezultat)
+        _trezeste()
 
 
 def textStare(dosar):
@@ -522,14 +585,62 @@ def pompa():
             print("[HdsPycCompat] %s: %s" % (dosar, detaliu))
 
 
+def _trezeste():
+    """Pe firul lucratorului, dupa fiecare rezultat: un octet in pipe trezeste firul interfetei (pompa)."""
+    t = _trezire
+    if t is not None:
+        try:
+            os.write(t[1], b"x")
+        except OSError:
+            pass                # pipe plin: firul interfetei are deja de citit
+
+
+def _laTrezire(_ce=None):
+    t = _trezire
+    if t is not None:
+        try:
+            while os.read(t[0], 4096):
+                pass
+        except OSError:
+            pass
+    pompa()
+
+
 def porneste(session):
-    global _timer, _session
+    """PRF0212D (02.12.2026, Eduard 11:17: mai rapida decat oricare alta imagine): pompa nu mai ruleaza la fiecare
+    secunda cat merge interfata (o trezire a buclei enigma2 in repaus), ci cand lucratorul are un rezultat: el scrie un
+    octet intr-un pipe, iar un eSocketNotifier pe celalalt capat cheama pompa pe firul interfetei. O data, la 1 s dupa
+    pornire, pompa ruleaza oricum (rezultatele venite inaintea pipe-ului), ca primul pas al ceasului de dinainte. Fara
+    pipe (nu se poate face), ceasul de 1 s, ca inainte."""
+    global _timer, _session, _trezire
     _session = session
     if _timer is None:
         from enigma import eTimer
         _timer = eTimer()
         _timer.callback.append(pompa)
-        _timer.start(1000, False)
+        if _trezire is None:
+            r = w = None
+            try:
+                from enigma import eSocketNotifier
+                r, w = os.pipe()
+                os.set_blocking(r, False)
+                os.set_blocking(w, False)
+                n = eSocketNotifier(r, 1)     # POLLIN
+                n.callback.append(_laTrezire)
+                _trezire = (r, w, n)
+            except Exception as exc:
+                print("[HdsPycCompat] trezirea prin pipe nu merge (%r): ceasul de 1 s" % (exc,))
+                _trezire = None
+                for fd in (r, w):
+                    if fd is not None:
+                        try:
+                            os.close(fd)
+                        except OSError:
+                            pass
+        if _trezire is not None:
+            _timer.start(1000, True)
+        else:
+            _timer.start(1000, False)
 
 
 def dupaCitire(plugins, directory=None):
@@ -546,9 +657,11 @@ def _candidati(nume, path):
             for ext in (".pyc", ".pyo"):
                 yield baza + ext, pachet
             cache = os.path.join(os.path.dirname(baza), "__pycache__")
+            # JRZ0112C c0c6eb8a: aceleasi versiuni ca strain() (3.8-3.13); numai 3.11/3.12 lasa ModuleNotFoundError
+            # pentru un submodul adus doar ca __pycache__/<nume>.cpython-310.pyc.
             try:
                 for n in sorted(os.listdir(cache)):
-                    if re.fullmatch(re.escape(os.path.basename(baza)) + r"\.cpython-3(?:11|12)(?:\.opt-[12])?\.pyc", n):
+                    if re.fullmatch(re.escape(os.path.basename(baza)) + r"\.cpython-3(?:8|9|10|11|12|13)(?:\.opt-[12])?\.pyc", n):
                         yield os.path.join(cache, n), pachet
             except OSError:
                 pass
@@ -560,6 +673,11 @@ class Cautator:
     def find_spec(self, fullname, path=None, target=None):
         if path is None or not _extern(fullname):
             return None
+        try:
+            if _nimicDeAdaptat(fullname, path):
+                return None
+        except Exception:
+            pass
         existent = machinery.PathFinder.find_spec(fullname, path, target)
         if existent and isinstance(existent.loader, machinery.ExtensionFileLoader):
             return None

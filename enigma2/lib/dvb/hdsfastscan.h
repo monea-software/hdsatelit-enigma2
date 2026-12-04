@@ -64,6 +64,7 @@ class eFastScan: public sigc::trackable, public iObject
 	eDVBFrontendParametersSatellite m_transponder;
 	bool m_numerotareOriginala, m_numeFixe, m_buchetRadio, m_faraNesetati;
 	int m_versiune;
+	bool m_hdsGolire, m_hdsPastreazaSursele;
 
 	eUsePtr<iDVBChannel> m_canal;
 	ePtr<iDVBDemux> m_demux;
@@ -91,6 +92,7 @@ public:
 	void start(int frontendid = 0);
 	void startFile(const char *fnt, const char *fst);
 	int getVersion();
+	void hdsGolireInainte(bool golire, bool pastreazaSursele = false);
 
 	PSignal1<void, int> scanProgress;
 	PSignal1<void, int> scanCompleted;

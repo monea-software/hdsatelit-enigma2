@@ -22,7 +22,9 @@
 # boxtype= e lista, disjuncta de Multibox 4K PRO (multiboxpro, novaler4kpro), ca o imagine SE sa nu treaca pe un PRO.
 # hw=- : antetul fabricii din deviceinfo (p5) nu e cunoscut pentru Multibox (nu se compara).
 # Reteta imaginii (hdsatelit-image.bb) citeste fisierul cand MACHINEBUILD=novaler4kse.
+# Citirea placii foloseste chipset si cmdline; /proc/msp/sys poate lipsi.
 format=1
+familie=broadcom
 distro=hdsatelit
 model=Novaler Multibox 4K SE
 machine=multiboxse

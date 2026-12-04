@@ -200,4 +200,40 @@ struct eDVBFrontendParametersTerrestrial
 #endif
 SWIG_ALLOW_OUTPUT_SIMPLE(eDVBFrontendParametersTerrestrial);
 
+// ATSC (America de Nord, Coreea de Sud): 8VSB prin antena si QAM pe cablul american (anexa B), pe tunerele USB. Valorile,
+// randul `a` din lamedb si spatiul de nume: lib/dvb/hdsatsc.h (aceeasi forma ca listele OE-Alliance). Fara constructor
+// (sta in uniuni, ca celelalte); obiectele facute din Python primesc valorile implicite din %extend.
+struct eDVBFrontendParametersATSC
+{
+	enum {
+		Inversion_Off, Inversion_On, Inversion_Unknown
+	};
+
+	enum {
+		System_ATSC, System_DVB_C_ANNEX_B
+	};
+
+	enum {
+		Modulation_Auto, Modulation_QAM16, Modulation_QAM32, Modulation_QAM64, Modulation_QAM128, Modulation_QAM256,
+		Modulation_VSB_8, Modulation_VSB_16
+	};
+
+	unsigned int frequency;
+	int modulation, inversion, system;
+};
+#ifdef SWIG
+%extend eDVBFrontendParametersATSC {
+	eDVBFrontendParametersATSC()
+	{
+		eDVBFrontendParametersATSC *p = new eDVBFrontendParametersATSC();
+		p->frequency = 0;
+		p->modulation = eDVBFrontendParametersATSC::Modulation_Auto;
+		p->inversion = eDVBFrontendParametersATSC::Inversion_Unknown;
+		p->system = eDVBFrontendParametersATSC::System_ATSC;
+		return p;
+	}
+}
+#endif
+SWIG_ALLOW_OUTPUT_SIMPLE(eDVBFrontendParametersATSC);
+
 #endif

@@ -311,7 +311,7 @@
 		<!-- numarul din lista de canale; numele dupa el (Name,IfNumber) sau, la un canal fara numar (pornit din Sateliti,
 		     Toate, Furnizori), in locul lui (Name,IfNoNumber), fara loc gol in stanga -->
 		<widget source="session.CurrentService" render="Label" position="24,18" size="120,56" font="HdsBold;44" foregroundColor="hdsBrandLight" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2">
-			<convert type="HdsInfo">ChannelNumber</convert>
+			<convert type="HdsInfo">ChannelNumber,Infobar</convert>
 		</widget>
 		<widget source="session.CurrentService" render="Label" position="152,18" size="756,56" font="HdsBold;44" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2">
 			<convert type="HdsInfo">Name,IfNumber</convert>
@@ -598,7 +598,7 @@
 			<convert type="ServiceName">Reference</convert>
 		</widget>
 		<widget source="session.CurrentService" render="Label" position="24,14" size="110,52" font="HdsBold;40" foregroundColor="hdsBrandLight" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2">
-			<convert type="HdsInfo">ChannelNumber</convert>
+			<convert type="HdsInfo">ChannelNumber,Infobar</convert>
 		</widget>
 		<widget source="session.CurrentService" render="Label" position="140,14" size="1296,52" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2">
 			<convert type="HdsInfo">Name,IfNumber</convert>
@@ -1068,7 +1068,7 @@
 			<convert type="ServiceName">Reference</convert>
 		</widget>
 		<widget source="session.CurrentService" render="Label" position="24,14" size="110,52" font="HdsBold;40" foregroundColor="hdsBrandLight" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2">
-			<convert type="HdsInfo">ChannelNumber</convert>
+			<convert type="HdsInfo">ChannelNumber,Infobar</convert>
 		</widget>
 		<widget source="session.CurrentService" render="Label" position="140,14" size="1296,52" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2">
 			<convert type="HdsInfo">Name,IfNumber</convert>
@@ -2184,39 +2184,52 @@
 	     le deseneaza codul: numele si, in dreapta lui, "folosit acum" sau "fara literele limbii"), proba familiei de sub
 	     cursor in dreapta (fonturile le pune codul, din fisierele familiei), jos descrierea, licenta, literele, marimea si
 	     starea; tastele din cadru (Label) -->
-	<!-- Tema interfetei de pe televizor (Screens/HdsTemaInterfata.py): Clasic sau Pro, doua
-	     cartonase cu previzualizare (tema/clasic.jpg, tema/pro.jpg); forma Pro e in skin_pro.xml. Scris de
-	     tools/fa_skin_pro.py (forma Clasic). -->
+	<!-- Tema interfetei de pe televizor (Screens/HdsTemaInterfata.py): Clasic, Pro sau Simplu, trei
+	     cartonase cu previzualizare (tema/clasic.jpg, tema/pro.jpg, tema/simplu.jpg); forma Pro e in skin_pro.xml, forma
+	     Simplu in skin_simplu.xml. Scris de tools/fa_skin_pro.py (forma Clasic, cu optiunea clasic-tema). -->
 	<screen name="HdsTemaInterfata" position="72,40" size="1776,1000" backgroundColor="hdsPanelDialog" flags="wfNoBorder">
 		<panel name="HdsCadru1776" />
 		<widget name="subtitlu" position="32,100" size="1100,52" font="HdsBold;30" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="1" />
 		<widget name="indiciu" position="1140,100" size="604,52" font="HdsRegular;26" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="1" />
-		<eLabel position="16,164" size="856,1" backgroundColor="hdsDivider" zPosition="2" />
-		<eLabel position="16,819" size="856,1" backgroundColor="hdsDivider" zPosition="2" />
+		<eLabel position="16,164" size="568,1" backgroundColor="hdsDivider" zPosition="2" />
+		<eLabel position="16,819" size="568,1" backgroundColor="hdsDivider" zPosition="2" />
 		<eLabel position="16,165" size="1,654" backgroundColor="hdsDivider" zPosition="2" />
-		<eLabel position="871,165" size="1,654" backgroundColor="hdsDivider" zPosition="2" />
-		<widget name="chenar_clasic_sus" position="16,164" size="856,4" backgroundColor="hdsAmber" zPosition="4" />
-		<widget name="chenar_clasic_jos" position="16,816" size="856,4" backgroundColor="hdsAmber" zPosition="4" />
+		<eLabel position="583,165" size="1,654" backgroundColor="hdsDivider" zPosition="2" />
+		<widget name="chenar_clasic_sus" position="16,164" size="568,4" backgroundColor="hdsAmber" zPosition="4" />
+		<widget name="chenar_clasic_jos" position="16,816" size="568,4" backgroundColor="hdsAmber" zPosition="4" />
 		<widget name="chenar_clasic_st" position="16,164" size="4,656" backgroundColor="hdsAmber" zPosition="4" />
-		<widget name="chenar_clasic_dr" position="868,164" size="4,656" backgroundColor="hdsAmber" zPosition="4" />
-		<widget name="nume_clasic" position="44,180" size="420,60" font="HdsBold;44" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
-		<widget name="stare_clasic" position="472,180" size="372,60" font="HdsBold;24" foregroundColor="hdsGood" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="3" />
-		<widget name="scurt_clasic" position="44,242" size="800,40" font="HdsRegular;28" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
-		<ePixmap pixmap="tema/clasic.jpg" position="44,288" size="800,450" zPosition="3" />
-		<widget name="descriere_clasic" position="44,744" size="800,72" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" zPosition="3" />
-		<eLabel position="904,164" size="856,1" backgroundColor="hdsDivider" zPosition="2" />
-		<eLabel position="904,819" size="856,1" backgroundColor="hdsDivider" zPosition="2" />
-		<eLabel position="904,165" size="1,654" backgroundColor="hdsDivider" zPosition="2" />
+		<widget name="chenar_clasic_dr" position="580,164" size="4,656" backgroundColor="hdsAmber" zPosition="4" />
+		<widget name="nume_clasic" position="36,180" size="270,60" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<widget name="stare_clasic" position="316,180" size="248,60" font="HdsBold;24" foregroundColor="hdsGood" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="3" />
+		<widget name="scurt_clasic" position="36,242" size="528,40" font="HdsRegular;26" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<ePixmap pixmap="tema/clasic.jpg" position="36,288" size="528,297" scale="1" zPosition="3" />
+		<widget name="descriere_clasic" position="36,597" size="528,212" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" zPosition="3" />
+		<eLabel position="604,164" size="568,1" backgroundColor="hdsDivider" zPosition="2" />
+		<eLabel position="604,819" size="568,1" backgroundColor="hdsDivider" zPosition="2" />
+		<eLabel position="604,165" size="1,654" backgroundColor="hdsDivider" zPosition="2" />
+		<eLabel position="1171,165" size="1,654" backgroundColor="hdsDivider" zPosition="2" />
+		<widget name="chenar_pro_sus" position="604,164" size="568,4" backgroundColor="hdsAmber" zPosition="4" />
+		<widget name="chenar_pro_jos" position="604,816" size="568,4" backgroundColor="hdsAmber" zPosition="4" />
+		<widget name="chenar_pro_st" position="604,164" size="4,656" backgroundColor="hdsAmber" zPosition="4" />
+		<widget name="chenar_pro_dr" position="1168,164" size="4,656" backgroundColor="hdsAmber" zPosition="4" />
+		<widget name="nume_pro" position="624,180" size="270,60" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<widget name="stare_pro" position="904,180" size="248,60" font="HdsBold;24" foregroundColor="hdsGood" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="3" />
+		<widget name="scurt_pro" position="624,242" size="528,40" font="HdsRegular;26" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<ePixmap pixmap="tema/pro.jpg" position="624,288" size="528,297" scale="1" zPosition="3" />
+		<widget name="descriere_pro" position="624,597" size="528,212" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" zPosition="3" />
+		<eLabel position="1192,164" size="568,1" backgroundColor="hdsDivider" zPosition="2" />
+		<eLabel position="1192,819" size="568,1" backgroundColor="hdsDivider" zPosition="2" />
+		<eLabel position="1192,165" size="1,654" backgroundColor="hdsDivider" zPosition="2" />
 		<eLabel position="1759,165" size="1,654" backgroundColor="hdsDivider" zPosition="2" />
-		<widget name="chenar_pro_sus" position="904,164" size="856,4" backgroundColor="hdsAmber" zPosition="4" />
-		<widget name="chenar_pro_jos" position="904,816" size="856,4" backgroundColor="hdsAmber" zPosition="4" />
-		<widget name="chenar_pro_st" position="904,164" size="4,656" backgroundColor="hdsAmber" zPosition="4" />
-		<widget name="chenar_pro_dr" position="1756,164" size="4,656" backgroundColor="hdsAmber" zPosition="4" />
-		<widget name="nume_pro" position="932,180" size="420,60" font="HdsBold;44" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
-		<widget name="stare_pro" position="1360,180" size="372,60" font="HdsBold;24" foregroundColor="hdsGood" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="3" />
-		<widget name="scurt_pro" position="932,242" size="800,40" font="HdsRegular;28" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
-		<ePixmap pixmap="tema/pro.jpg" position="932,288" size="800,450" zPosition="3" />
-		<widget name="descriere_pro" position="932,744" size="800,72" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" zPosition="3" />
+		<widget name="chenar_simplu_sus" position="1192,164" size="568,4" backgroundColor="hdsAmber" zPosition="4" />
+		<widget name="chenar_simplu_jos" position="1192,816" size="568,4" backgroundColor="hdsAmber" zPosition="4" />
+		<widget name="chenar_simplu_st" position="1192,164" size="4,656" backgroundColor="hdsAmber" zPosition="4" />
+		<widget name="chenar_simplu_dr" position="1756,164" size="4,656" backgroundColor="hdsAmber" zPosition="4" />
+		<widget name="nume_simplu" position="1212,180" size="270,60" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<widget name="stare_simplu" position="1492,180" size="248,60" font="HdsBold;24" foregroundColor="hdsGood" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="3" />
+		<widget name="scurt_simplu" position="1212,242" size="528,40" font="HdsRegular;26" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="3" />
+		<ePixmap pixmap="tema/simplu.jpg" position="1212,288" size="528,297" scale="1" zPosition="3" />
+		<widget name="descriere_simplu" position="1212,597" size="528,212" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" zPosition="3" />
 		<widget name="nota" position="32,830" size="1712,44" font="HdsRegular;24" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="1" />
 		<widget name="mesaj" position="32,874" size="1712,44" font="HdsBold;24" foregroundColor="hdsAmber" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="1" />
 	</screen>
@@ -2315,6 +2328,30 @@
 	<screen name="CamInfo" position="72,40" size="1240,1000" backgroundColor="hdsPanelDialog" flags="wfNoBorder">
 		<panel name="HdsCadru1240" />
 		<widget name="text" position="32,104" size="1176,808" font="HdsRegular;30" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" zPosition="2" />
+	</screen>
+
+	<!-- Aspect propriu pentru extensia YouTube: descriere lizibila si textul pe butoane. -->
+	<screen name="YouTubeMain" position="center,center" size="1460,900" backgroundColor="hdsPanelDialog">
+		<widget name="text" position="32,24" size="1396,88" font="HdsRegular;32" foregroundColor="hdsText" transparent="1" valign="center" />
+		<widget source="list" render="Listbox" position="32,128" size="1396,624" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColor="hdsText" foregroundColorSelected="white" scrollbarMode="showOnDemand">
+			<convert type="TemplatedMultiContent">{
+				"template": [
+					MultiContentEntryPixmapAlphaBlend(pos=(12,12), size=(144,80), png=2, flags=BT_SCALE),
+					MultiContentEntryText(pos=(180,4), size=(1160,64), font=0, text=3, flags=RT_WRAP|RT_VALIGN_CENTER),
+					MultiContentEntryText(pos=(180,72), size=(760,28), font=1, text=4),
+					MultiContentEntryText(pos=(980,72), size=(360,28), font=1, text=5, flags=RT_HALIGN_RIGHT)
+				],
+				"fonts": [gFont("HdsRegular",32),gFont("HdsRegular",24)],
+				"itemHeight": 104
+			}</convert>
+		</widget>
+		<widget name="thumbnail" position="0,0" size="1,1" alphatest="blend" />
+		<widget name="red" position="0,0" size="1,1" alphatest="blend" />
+		<widget name="green" position="0,0" size="1,1" alphatest="blend" />
+		<widget name="info" position="0,0" size="1,1" alphatest="blend" />
+		<widget name="menu" position="0,0" size="1,1" alphatest="blend" />
+		<widget source="key_red" render="Label" position="32,812" size="680,56" font="HdsRegular;30" foregroundColor="white" backgroundColor="#b72c3c" halign="center" valign="center" zPosition="2" />
+		<widget source="key_green" render="Label" position="748,812" size="680,56" font="HdsRegular;30" foregroundColor="white" backgroundColor="#237d49" halign="center" valign="center" zPosition="2" />
 	</screen>
 
 	<!-- ========== Sunet si subtitrari: pistele sus (sablon pe tuplul comun tuturor imaginilor), setarile jos ========== -->
@@ -7390,12 +7427,14 @@
 	</screen>
 	<!-- Paznicul receptorului (Screens/HdsPaznic.py): setarile, ce face paznicul, apoi starea lui si ultimele randuri
 	     din jurnal, intregi (un rand lung trece pe randul urmator) -->
+	<!-- AVH0112A: patru setari (si "Reporneste fortat cand oprirea se agata"), toate dintr-o privire: lista de 4 x 60,
+	     restul coborat cu 60 (starea pastreaza capatul de jos) -->
 	<screen name="HdsPaznic" position="72,40" size="1776,1000" backgroundColor="hdsPanelDialog" flags="wfNoBorder">
 		<panel name="HdsCadru1776" />
-		<widget name="config" position="32,104" size="1712,180" itemHeight="60" font="HdsRegular;32" secondfont="HdsBold;30" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" transparent="1" scrollbarMode="showOnDemand" enableWrapAround="1" zPosition="2" />
-		<eLabel position="32,296" size="1712,1" backgroundColor="hdsDivider" zPosition="1" />
-		<widget source="descriere" render="Label" position="32,308" size="1712,80" font="HdsRegular;28" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" zPosition="2" />
-		<widget source="stare" render="Label" position="32,400" size="1712,512" font="HdsCond;26" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" zPosition="2" />
+		<widget name="config" position="32,104" size="1712,240" itemHeight="60" font="HdsRegular;32" secondfont="HdsBold;30" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" backgroundColorSelected="hdsBrand" foregroundColorSelected="white" transparent="1" scrollbarMode="showOnDemand" enableWrapAround="1" zPosition="2" />
+		<eLabel position="32,356" size="1712,1" backgroundColor="hdsDivider" zPosition="1" />
+		<widget source="descriere" render="Label" position="32,368" size="1712,80" font="HdsRegular;28" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" zPosition="2" />
+		<widget source="stare" render="Label" position="32,460" size="1712,452" font="HdsCond;26" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" zPosition="2" />
 	</screen>
 	<!-- Jurnalele celorlalte sloturi (Screens/HdsJurnaleSloturi.py): explicatia in caseta ei, sloturile gasite (numai
 	     informatie, fara alegere), rezultatul si, in dreapta, codul raportului mare; o singura actiune, VERDE sau OK.
@@ -9040,5 +9079,19 @@
 		<widget source="desen" render="Canvas" position="32,226" size="1712,548" zPosition="1" />
 		<widget source="descriere" render="Label" position="32,782" size="1712,88" font="HdsRegular;28" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" zPosition="1" />
 		<widget source="nota" render="Label" position="32,874" size="1712,40" font="HdsCond;26" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="1" />
+	</screen>
+<screen name="HdsVirtualKeyBoardNou" position="330,220" size="1260,640" backgroundColor="hdsPanelDialog">
+		<widget name="prompt" conditional="prompt" position="32,12" size="1196,48" font="HdsRegular;32" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="4" />
+		<widget name="header" conditional="header" position="32,12" size="1196,48" font="HdsRegular;32" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="4" />
+		<eLabel position="32,74" size="1196,76" backgroundColor="hdsTrack" zPosition="1" />
+		<widget name="text" conditional="text" position="48,76" size="1164,72" font="HdsBold;40" foregroundColor="hdsText" backgroundColor="hdsTrack" transparent="1" valign="center" noWrap="1" zPosition="4" />
+		<widget name="list" conditional="list" position="140,172" size="980,344" backgroundColor="hdsPanelDialog" foregroundColor="hdsText" transparent="1" selectionDisabled="1" zPosition="4" />
+		<widget position="32,576" size="192,44" font="HdsRegular;28" foregroundColor="#00ed5555" backgroundColor="hdsPanelDialog" transparent="1" valign="center" source="key_red" render="Label" zPosition="4" />
+		<widget position="224,576" size="192,44" font="HdsRegular;28" foregroundColor="#0055d477" backgroundColor="hdsPanelDialog" transparent="1" valign="center" source="key_green" render="Label" zPosition="4" />
+		<widget position="416,576" size="192,44" font="HdsRegular;28" foregroundColor="#00ebd65a" backgroundColor="hdsPanelDialog" transparent="1" valign="center" source="key_yellow" render="Label" zPosition="4" />
+		<widget position="608,576" size="220,44" font="HdsRegular;28" foregroundColor="#006aafff" backgroundColor="hdsPanelDialog" transparent="1" valign="center" source="key_blue" render="Label" zPosition="4" />
+		<widget name="locale" position="842,576" size="260,44" font="HdsCond;28" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" valign="center" zPosition="4" />
+		<widget name="language" position="32,526" size="300,36" font="HdsCond;26" foregroundColor="hdsText2" backgroundColor="hdsPanelDialog" transparent="1" valign="center" zPosition="4" />
+		<widget name="mode" conditional="mode" position="1102,576" size="126,44" font="HdsCond;28" foregroundColor="hdsAmber" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" zPosition="4" />
 	</screen>
 </skin>

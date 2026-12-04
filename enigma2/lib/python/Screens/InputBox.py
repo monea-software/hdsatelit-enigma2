@@ -127,6 +127,57 @@ class PinInput(InputBox):
 
 		self["tries"] = Label("")
 		self.onShown.append(self.showTries)
+		self._hdsCasute()
+
+	def _hdsCasute(self):
+		"""THM0212A: cu tema Simplu PIN-ul se scrie in patru casute (macheta 10-tastatura-pin; skin_simplu.xml le pune in
+		locul campului): fiecare casuta arata cifra ei, vizibila ca in campul de pana acum, iar cea in care se scrie are
+		chenarul de accent. Casutele sunt marcate ca secrete (hdsSecret), ca si campul, deci asistenta nu le vede cifrele.
+		Alt numar de cifre decat patru sau alta tema: campul de pana acum, neschimbat."""
+		self.hdsCasute = False
+		try:
+			from Components.HdsTemaTv import esteSimplu
+			if not esteSimplu() or len(self["input"].Text) != 4:
+				return
+		except Exception:
+			return
+		self.hdsCasute = True
+		for i in range(4):
+			casuta = Label("")
+			casuta.hdsSecret = True
+			self["casuta%d" % i] = casuta
+		camp = self["input"]
+		actualizeaza = camp.update
+
+		def update():
+			actualizeaza()
+			self._hdsUmpleCasute()
+		camp.update = update
+		self.onLayoutFinish.append(self._hdsArataCasute)
+
+	def _hdsArataCasute(self):
+		if self["casuta0"].instance is None:
+			# skinul nu are casutele (alta tema peste Simplu): campul ramane
+			return
+		self["input"].hide()
+		self._hdsUmpleCasute()
+
+	def _hdsUmpleCasute(self):
+		if not getattr(self, "hdsCasute", False) or self["casuta0"].instance is None:
+			return
+		camp = self["input"]
+		text = camp.Text
+		try:
+			from enigma import getDesktop
+			grosime = max(1, int(round(2 * getDesktop(0).size().height() / 1080.0)))
+		except Exception:
+			grosime = 2
+		for i in range(4):
+			casuta = self["casuta%d" % i]
+			cifra = text[i] if i < len(text) else " "
+			casuta.setText("" if cifra == " " else cifra)
+			if casuta.instance is not None:
+				casuta.instance.setWidgetBorderWidth(grosime if i == camp.currPos else 0)
 
 	def gotAsciiCode(self):
 		if self["input"].currPos == len(self["input"]) - 1:

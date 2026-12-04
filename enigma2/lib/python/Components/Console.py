@@ -308,7 +308,12 @@ class Console(object):
 		del self.extra_args[name]
 		callback = self.callbacks.pop(name)
 		if callback:
-			callback(data,retval,extra_args)
+			try:
+				from Components.HdsApelLent import cheama
+			except ImportError:
+				callback(data,retval,extra_args)
+			else:
+				cheama(callback, data, retval, extra_args)
 
 	def kill(self,name):
 		if name in self._instalari:

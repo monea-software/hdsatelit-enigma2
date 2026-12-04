@@ -24,6 +24,10 @@
 import json
 import os
 import re
+import time
+import threading
+import _thread
+import weakref
 
 try:
 	from Components import HdsCapLista as _Cap
@@ -42,6 +46,113 @@ MODURI = {"tv": 1, "radio": 2}
 
 _VII = {}          # id -> {"la_intrare": f, "text_gol": f}: ce a dat extensia in sesiunea asta
 _CACHE = {"semn": None, "locuri": []}
+_foto = None
+_fotoInCurs = None
+_fotoLa = -1000.0
+_fotoGeneratie = 0
+_fotoTimer = None
+_fotoCai = None
+_fotoClienti = []
+FOTO_S = 1.0
+
+
+def pregateste(dupa=None, dosar=None, pluginuri=None, director=None):
+	"""Citirile pentru lista pe lucrator; publicarea si refacerea listei pe interfata."""
+	global _fotoTimer, _fotoCai
+	if threading.current_thread() is not threading.main_thread():
+		return False
+	if _fotoTimer is None:
+		try:
+			from enigma import eTimer
+			timer = eTimer()
+			timer.callback.append(_preiaFoto)
+			_fotoTimer = timer
+		except (ImportError, AttributeError):
+			return False
+		_fotoCai = (dosar or DOSAR, pluginuri or PLUGINURI, director or DIRECTOR)
+	if dupa is not None:
+		vii = [w for w in _fotoClienti if w() is not None]
+		_fotoClienti[:] = vii
+		if not any(w() == dupa for w in vii):
+			_fotoClienti.append(weakref.WeakMethod(dupa))
+	_cereFoto()
+	return True
+
+
+def _cereFoto():
+	global _fotoInCurs, _fotoLa
+	if _fotoTimer is None:
+		return
+	if _fotoInCurs is not None:
+		# Daca pornirea temporizatorului a esuat, reluam colectarea, nu citirea.
+		try:
+			_fotoTimer.start(50, False)
+		except Exception:
+			pass
+		return
+	if time.monotonic() - _fotoLa < FOTO_S:
+		return
+	cerere = {"gata": False, "generatie": _fotoGeneratie, "cai": _fotoCai}
+	_fotoInCurs = cerere
+	def citeste():
+		try:
+			dosar, pluginuri, director = cerere["cai"]
+			locuri = [d for d in _citesteRegistrul(dosar) if os.path.isdir(os.path.join(pluginuri, d["plugin"]))]
+			semne = tuple((d["id"], _semn(os.path.join(director, d["buchet"]))) for d in locuri)
+			sigle = [d["sigle"] for d in locuri if d.get("sigle") and os.path.isdir(d["sigle"])]
+			cerere["foto"] = (locuri, semne, sigle)
+		except Exception as eroare:
+			cerere["eroare"] = type(eroare).__name__
+		finally:
+			cerere["gata"] = True
+	try:
+		_thread.start_new_thread(citeste, ())
+	except Exception:
+		_fotoInCurs = None
+		_fotoLa = time.monotonic()
+		return
+	try:
+		_fotoTimer.start(50, False)
+	except Exception:
+		# Cererea ramane unica pana este preluata la urmatorul apel al listei.
+		pass
+
+
+def _preiaFoto():
+	global _foto, _fotoInCurs, _fotoLa
+	cerere = _fotoInCurs
+	if cerere is None:
+		_cereFoto()
+		return
+	if not cerere["gata"]:
+		return
+	_fotoInCurs = None
+	_fotoTimer.stop()
+	if cerere["generatie"] != _fotoGeneratie:
+		_fotoLa = -1000.0
+		_cereFoto()
+		return
+	_fotoLa = time.monotonic()
+	if "foto" not in cerere:
+		_jurnal("citirea locurilor pe fir: %s" % cerere.get("eroare", "necunoscuta"))
+		return
+	schimbat = _foto != cerere["foto"]
+	_foto = cerere["foto"]
+	_puneInCapLista(_foto[0])
+	if schimbat:
+		for w in list(_fotoClienti):
+			dupa = w()
+			if dupa is not None:
+				try:
+					dupa()
+				except Exception as eroare:
+					_jurnal("refacerea listei: %s" % type(eroare).__name__)
+
+
+def _invalideazaFoto():
+	global _fotoGeneratie, _fotoLa
+	_fotoGeneratie += 1
+	_fotoLa = -1000.0
 
 
 def _jurnal(text):
@@ -100,6 +211,12 @@ def _citesteRegistrul(dosar=DOSAR):
 
 def locuri(mod=None, dosar=DOSAR, pluginuri=PLUGINURI):
 	"""Locurile din registru ale caror extensii exista, in ordine stabila. Se citeste din nou numai cand registrul se schimba."""
+	if threading.current_thread() is threading.main_thread():
+		if _fotoTimer is None and dosar == DOSAR and pluginuri == PLUGINURI:
+			pregateste()
+		if _fotoCai is not None and _fotoCai[:2] == (dosar, pluginuri):
+			_cereFoto()
+			return [dict(d) for d in (_foto[0] if _foto is not None else ()) if mod is None or d["mod"] == mod]
 	semn = _semn(dosar)
 	if semn != _CACHE["semn"]:
 		_CACHE["semn"] = semn
@@ -133,6 +250,7 @@ def inregistreaza(id_loc, nume, mod, buchet, prefix, marcaj, eticheta, plugin, f
 	if _citeste(cale) != text:
 		_scrie(cale, text)
 		_CACHE["semn"] = None
+		_invalideazaFoto()
 		schimbat = True
 	if sigle:
 		try:
@@ -197,11 +315,20 @@ def etichete():
 
 
 def dosareSigle():
+	if _fotoCai is not None and threading.current_thread() is threading.main_thread():
+		_cereFoto()
+		return list(_foto[2]) if _foto is not None else []
 	return [d["sigle"] for d in locuri() if d.get("sigle") and os.path.isdir(d["sigle"])]
 
 
 def semnatura(mod=None):
 	"""Se schimba cand se schimba locurile sau dosarele lor de sus: lista pe sateliti se reface."""
+	if _fotoCai is not None and threading.current_thread() is threading.main_thread():
+		_cereFoto()
+		if _foto is None:
+			return ()
+		ident = {d["id"] for d in _foto[0] if mod is None or d["mod"] == mod}
+		return tuple(s for s in _foto[1] if s[0] in ident)
 	return tuple((d["id"], _semn(os.path.join(DIRECTOR, d["buchet"]))) for d in locuri(mod))
 
 
@@ -317,6 +444,7 @@ def curataOrfane(dosar=DOSAR, director=DIRECTOR, pluginuri=PLUGINURI):
 		except OSError as e:
 			_jurnal("registrul: %s" % e)
 	_CACHE["semn"] = None
+	_invalideazaFoto()
 	if dosar == DOSAR:
 		reincarca()
 	return True

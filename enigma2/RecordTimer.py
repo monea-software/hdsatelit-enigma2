@@ -1,6 +1,6 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 from enigma import eEPGCache, getBestPlayableServiceReference, \
-	eServiceReference, iRecordableService, quitMainloop
+	eServiceReference, iRecordableService, quitMainloop, eTimer
 
 from Components.config import config
 from Components.UsageConfig import defaultMoviePath
@@ -793,6 +793,23 @@ class RecordTimer(timer.Timer):
 				AddPopup(_("Timer overlap in timers.xml detected!\nPlease recheck it!"), type = MessageBox.TYPE_ERROR, timeout = 0, id = "TimerLoadFailed")
 				checkit = False # at moment it is enough when the message is displayed one time
 
+	def _hdsSalvareEsuata(self, eroare):
+		print("[RecordTimer] salvarea programarilor amanata, errno=%s" % getattr(eroare, "errno", "?"))
+		mesaj = _("Programările sunt păstrate în memorie, dar nu au putut fi salvate pe disc. Salvarea se reîncearcă automat. Verifică spațiul liber din memoria internă.")
+		if not getattr(self, "hdsEroareSalvare", ""):
+			try:
+				Notifications.AddPopup(text=mesaj, type=MessageBox.TYPE_ERROR, timeout=10, id="HdsTimerSaveFailed")
+			except Exception:
+				pass
+		self.hdsEroareSalvare = mesaj
+		try:
+			if getattr(self, "_hdsSalvareCeas", None) is None:
+				self._hdsSalvareCeas = eTimer()
+				self._hdsSalvareCeas.callback.append(self.saveTimer)
+			self._hdsSalvareCeas.start(30000, True)
+		except Exception:
+			pass
+
 	def saveTimer(self):
 		#root_element = xml.etree.ElementTree.Element('timers')
 		#root_element.text = "\n"
@@ -898,12 +915,13 @@ class RecordTimer(timer.Timer):
 			finally:
 				f.close()
 			os.replace(tmpname, self.Filename)
-		except:
+		except OSError as eroare:
 			try:
 				os.unlink(tmpname)
 			except OSError:
 				pass
-			raise
+			self._hdsSalvareEsuata(eroare)
+			return False
 		# fara fsync pe dosar, redenumirea insasi se poate pierde la caderea curentului
 		try:
 			dirfd = os.open(os.path.dirname(self.Filename) or ".", os.O_RDONLY)
@@ -913,6 +931,15 @@ class RecordTimer(timer.Timer):
 				os.close(dirfd)
 		except OSError:
 			pass
+		if getattr(self, "hdsEroareSalvare", ""):
+			self.hdsEroareSalvare = ""
+			if getattr(self, "_hdsSalvareCeas", None) is not None:
+				self._hdsSalvareCeas.stop()
+			try:
+				Notifications.RemovePopup("HdsTimerSaveFailed")
+			except Exception:
+				pass
+		return True
 
 	def getNextZapTime(self):
 		now = time()

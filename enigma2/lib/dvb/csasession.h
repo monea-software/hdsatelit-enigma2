@@ -41,7 +41,7 @@ public:
 	 *
 	 * Session starts INACTIVE and activates when CSA-ALT is detected from ECM
 	 */
-	eDVBCSASession(const eServiceReferenceDVB& ref);
+	eDVBCSASession(const eServiceReferenceDVB& ref, int64_t replay_after_ms = 0);
 	~eDVBCSASession();
 
 	// Initialization - connects to eDVBCAHandler for CW reception
@@ -89,6 +89,9 @@ public:
 	// allowed again after it starts
 	void releaseHolds();
 	void armHolds();
+	void holdForDecoder();
+	void decoderReady();
+	void setInitialVideoPid(int pid);
 
 	// HDSatelit: sessions active now (main loop only), for hdsSoftCsaStare()
 	static void serviceProgress(const eServiceReferenceDVB &ref, unsigned long &packets, unsigned long &good, unsigned long &bad);
@@ -149,6 +152,7 @@ private:
 	uint32_t m_cw_service_id;       // Softcam's serviceId (set on first CW or pre-registered)
 	uint32_t m_cw_alt_service_id;   // Additional serviceId from different namespace variant (0 = none)
 	bool m_cw_handler_registered;   // true once registered with eDVBCWHandler
+	int64_t m_replay_after_ms;
 	bool m_first_cw_signaled;       // true once firstCwReceived signal was emitted
 
 	// CW buffer for CWs arriving before activation

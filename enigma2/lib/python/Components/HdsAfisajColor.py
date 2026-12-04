@@ -24,7 +24,7 @@ MODELE = {"vusolo4k": (480, 320, 32), "vuuno4kse": (400, 240, 32),
 	# Vu+ Ultimo4K (colorlcd800 in vuultimo4k.conf, OE-Alliance): 800x480; valorile driverului au intaietate, iar
 	# pozele personajului sunt cele 480x320 pana la un set 800x480
 	"vuultimo4k": (800, 480, 32)}
-LIVE = ("nu", "imagine", "osd")
+LIVE = ("nu", "imagine", "osd", "osd_singur")
 VERIFICA_S = 5.0          # cat de des recitim nodurile live ale driverului (doua citiri mici din /proc)
 PICON = ("nu", "singur", "nume_ora")
 # imaginea TV prin pluginul HdsLcdTv, pe afisajele fara imagine live in driver (vezi IesireLive)
@@ -38,6 +38,12 @@ def _citeste(cale):
 			return f.read(256).strip()
 	except (OSError, UnicodeError):
 		return ""
+
+
+def osdDeschis(session):
+	"""Ecranul afisat; InfoBar ascuns inseamna vizionare fara OSD."""
+	ecran = getattr(session, "current_dialog", None)
+	return bool(ecran is not None and getattr(ecran, "shown", False))
 
 
 def _model():
@@ -140,6 +146,9 @@ def pozaExpresie(expresie, cadru=0, marime="480x320"):
 	return "afisaj-color/%s/stari/%02d.png" % (marime, stare)
 
 
+_PLANURI_LENTE = {}
+
+
 class IesireLive(object):
 	"""Comenzi mici, numai la schimbare; fara bucla de cadre video."""
 	def __init__(self, radacina="/proc/stb/lcd"):
@@ -147,6 +156,13 @@ class IesireLive(object):
 		self.eroare = ""
 		self.mod = None
 		self.plan = {"nu": []}
+		self._verificatLa = 0.0
+		self._asteptat = {}
+		inceput = time.monotonic()
+		tinut = _PLANURI_LENTE.get(radacina)
+		if tinut is not None and inceput < tinut[0]:
+			self.plan = {k: list(v) for k, v in tinut[1].items()}
+			return
 		# Driverul GigaBlue 7252 Pro (UHD Quad 4K Pro, Duo 4K Lite) are live_enable si mode FARA fisierele *_choices,
 		# iar dvb_init porneste singur imaginea live: fara choices, valorile cunoscute (OE-Alliance: config.lcd.modeminitv,
 		# 0 Normal, 1 MiniTV, 3 MiniTV cu OSD, scris la pornire si 0 la standby). Altfel afisajul ramanea copia
@@ -173,9 +189,14 @@ class IesireLive(object):
 		# /etc/enigma2/hdslcdtv (0 nu, 1 imaginea, 3 cu OSD). Numai pe afisajul Dream (colorformat BGR_565_LE).
 		if len(self.plan) == 1 and _citeste(os.path.join(radacina, "colorformat")) == "BGR_565_LE" and \
 				os.path.isdir(SOFT_PLUGIN):
-			self.plan = {"nu": [(SOFT_ALEGERE, "0")], "imagine": [(SOFT_ALEGERE, "1")], "osd": [(SOFT_ALEGERE, "3")]}
+			self.plan = {"nu": [(SOFT_ALEGERE, "0")], "imagine": [(SOFT_ALEGERE, "1")], "osd": [(SOFT_ALEGERE, "3")],
+				"osd_singur": [(SOFT_ALEGERE, "2")]}
 		self._verificatLa = 0.0
 		self._asteptat = {}     # ce arata driverul dupa scrierea noastra (unele drivere afiseaza alt format decat primesc)
+		if time.monotonic() - inceput >= .1:
+			if len(_PLANURI_LENTE) >= 8:
+				_PLANURI_LENTE.pop(next(iter(_PLANURI_LENTE)))
+			_PLANURI_LENTE[radacina] = time.monotonic()+30, {k: tuple(v) for k, v in self.plan.items()}
 
 	def capabilitati(self):
 		return tuple(m for m in LIVE if m in self.plan)
@@ -312,6 +333,10 @@ class Afisaj(A.Afisaj):
 			self.ultim, self.lumina, self.arata = None, None, None
 		c = A._cfg()
 		mod = "nu" if self.inAsteptare else c.color_live.value
+		canalFaraOsd = (mod == "osd_singur" and getattr(getattr(c, "color_osd_canal", None), "value", "nu") == "da"
+			and not osdDeschis(self.session))
+		if canalFaraOsd:
+			mod = "nu"
 		if not self.live.aplica(mod):
 			eroare = self.live.eroare
 			self.live.aplica("nu")
@@ -324,10 +349,41 @@ class Afisaj(A.Afisaj):
 			if self.ecran is not None:
 				self.ecran.hide()
 			self.color_imagine = ""
-			self.color_text = A._("Numai imaginea") if mod == "imagine" else A._("Imaginea cu OSD")
+			self.color_text = A._("Numai OSD") if mod == "osd_singur" else A._("Numai imaginea") if mod == "imagine" else A._("Imaginea cu OSD")
 			self._lumineaza(acum)
-			return 60000
+			return 1000
 		ms = A.Afisaj.pas(self, acum)
+		if canalFaraOsd:
+			from Components import HdsAfisajScena as S
+			sigla = self._sigla(acum)
+			scena = S.scena(self.ctx, "canal.numar_nume", "", None, acum,
+				dict(imagine=sigla, picon_mode="nume_ora"))
+			if sigla:
+				scena.update(pagina="picon", imagine=sigla, stins=False,
+					titlu=self.ctx.numeServiciu(), picon_mode="nume_ora")
+			scena["bara"] = getattr(getattr(c, "color_bara", None), "value", "da") == "da"
+			scena["valoare"] = self.ctx.numeServiciu()
+			return self._arataScena(scena, self.ctx.numeServiciu(), min(ms, 400))
+		from Components import HdsAfisajPagini as PP
+		optiuni = PP.setari(c)
+		if (optiuni["panou_pagini"] == "da" and self.mesajul is None and not self._vremeEcrane
+				and not (self.recEsuatLa is not None and 0 <= acum - self.recEsuatLa < A.REC_ESUAT_S)):
+			if not hasattr(self, "panou"):
+				self.panou = PP.Lucrator()
+			try:
+				from twisted.internet import reactor
+				mod_panou = "asteptare" if self.inAsteptare else "redare" if self.ctx.fisier() else "pornit"
+				self.panou.cere(self.ctx, mod_panou, optiuni, reactor, acum)
+				if self.panou.date.get("mod") == mod_panou:
+					date = dict(self.panou.date)
+					return self._arataScena(PP.scena(date, optiuni, acum), "", 1000)
+			except (ImportError, ValueError):
+				pass
+			ms = min(ms, 1000)
+		return self._deseneazaCurent(acum, ms)
+
+	def _deseneazaCurent(self, acum, ms):
+		c = A._cfg()
 		a = self.mesajul or self.arata
 		if a is None:
 			return ms
@@ -455,6 +511,10 @@ class Afisaj(A.Afisaj):
 			self._cadruPeFir = False
 			if getattr(self, "_cadruOprit", False):
 				return
+			if not K.permite("lcd", color=True):
+				self._cadruUltimCerut = None
+				self._cadruCerut = None
+				return
 			if eroare is not None:
 				self._cadruUltimCerut = None
 				semn = (type(eroare).__name__, getattr(eroare, "errno", None))
@@ -463,10 +523,8 @@ class Afisaj(A.Afisaj):
 				self._eroareCadru = semn
 			elif cerere[0] == self._cadruGeneratie:
 				self._eroareCadru = None
-				from Components import HdsAfisajRandare as R
 				self.color_cadru = cadru
 				self.color_revizie = cadru[2]
-				R.pastreaza(cadru[1])
 				if self.ecran is not None:
 					if lcd is not None:
 						self.ecran.arataCadru(cadru[1], pregatit=lcd)
@@ -556,6 +614,8 @@ class Afisaj(A.Afisaj):
 		A.Afisaj._iesiDinAsteptare(self)
 
 	def opreste(self):
+		if hasattr(self, "panou"):
+			self.panou.opreste()
 		self._cadruOprit = True
 		self._cadruCerut = None
 		if self.pastreazaLaOprire and self.color_scena:
@@ -682,6 +742,8 @@ def cadruPrevizualizare(alegere="", expresie="", cadru=0, valori=None, tema=None
 
 
 def vremeDeschisa(ecran, pornita):
+	from Components import HdsAfisajTableta as AT
+	AT.vremeDeschisa(ecran, pornita)
 	motor = getattr(A, "_afisaj", None)
 	if not isinstance(motor, Afisaj):
 		return

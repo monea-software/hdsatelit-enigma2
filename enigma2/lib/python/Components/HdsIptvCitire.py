@@ -25,18 +25,26 @@ class CuInceput(object):
 		return getattr(self.flux, "read1", self.flux.read)(n)
 
 
+class TermenCitire(ValueError):
+	def __init__(self, octeti, secunde):
+		ValueError.__init__(self, "termen")
+		self.octeti, self.secunde = octeti, secunde
+
+
 class Limitat(object):
 
 	def __init__(self, flux, maxim, secunde=180):
 		self.flux, self.ramas = flux, maxim
-		self.sfarsit = time.monotonic() + secunde
+		self.inceput, self.octeti = time.monotonic(), 0
+		self.sfarsit = self.inceput + secunde
 
 	def read(self, n=-1):
 		if time.monotonic() > self.sfarsit:
-			raise ValueError("termen")
+			raise TermenCitire(self.octeti, time.monotonic() - self.inceput)
 		n = min(65536 if n < 0 else n, self.ramas + 1)
 		b = getattr(self.flux, "read1", self.flux.read)(n)
 		self.ramas -= len(b)
+		self.octeti += len(b)
 		if self.ramas < 0:
 			raise ValueError("marime")
 		return b

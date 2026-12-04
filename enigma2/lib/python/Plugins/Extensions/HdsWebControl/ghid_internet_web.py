@@ -37,7 +37,7 @@ def date(s):
 		"surse": [" ".join(d.split()) for d in s["surse_tarii"]], "bifate": len(s["bifate"]),
 		"pe_satelit": s.get("pe_satelit", False), "sateliti": s.get("sateliti", []),
 		"programat": s["programat"], "ora": s["ora"], "ultimul": s["ultimul"], "faza": s["faza"], "mesaj": s["mesaj"],
-		"in_lucru": s["in_lucru"], "plin": _G().textPlin(s.get("refuzate", 0))}
+		"in_lucru": s["in_lucru"], "plin": _G().textPlin(s.get("refuzate", 0)), "regionale": s.get("regionale", {})}
 
 
 def rute(baza, resource):
@@ -159,6 +159,7 @@ function deseneaza(){
  if(S.programat&&S.bifate){rand(i,"Importul se face zilnic la "+S.ora+".",true);}
  if(S.ultimul){rand(i,"Ultimul import: "+S.ultimul,true);}
  if(S.plin){rand(i,S.plin,true);}
+ Object.keys(S.regionale||{}).sort().forEach(function(name){var n=S.regionale[name];rand(i,name+(n?": "+n+" emisiuni din grila oficială.":": nu am putut citi acum ore complete pentru import. Ghidul existent se păstrează."),true);});
  var sel=el("tara");
  if(!sel.options.length){
   var primele=S.candidati.filter(function(c){return c.are;}).map(function(c){return c.cod;});

@@ -159,6 +159,11 @@ SystemInfo["HdsDabUsb"] = os.path.isfile("/usr/lib/enigma2/python/Plugins/Extens
 # cu lansatorul pe receptor (aceeasi cale ca HdsNavigator/lansator.CALE_LANSATOR). Pe Vu+ Solo SE si celelalte MIPS
 # navigatorul nu e in imagine pana trece poarta WPE WebKit pentru mips32el; intrarile revin singure cand pachetul e pus.
 SystemInfo["HdsNavigator"] = os.access("/usr/bin/hds-navigator", os.X_OK)
+# Servicii cu cont (data/menu.xml, requires="HdsServiciiNative"; UNI0212A, observatia REV0212A): Max si Disney+ cer
+# decriptarea Widevine prin elementul GStreamer al lui hds-ocdm, pe care enigma2-hdsatelit il cere numai pe arm
+# (RDEPENDS:${PN}:append:arm = " hds-ocdm-gstreamer"). Pe MIPS (si unde lipseste pachetul) randul nu mai duce la un ecran
+# care nu poate reda, nici pe televizor, nici in meniul web; revine singur cand elementul e pe receptor.
+SystemInfo["HdsServiciiNative"] = os.path.isfile("/usr/lib/gstreamer-1.0/libgsthdswvdecrypt.so")
 _yt_baza = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Screens", "HdsYouTube.")
 SystemInfo["HdsYouTube"] = os.path.exists(_yt_baza + "py") or os.path.exists(_yt_baza + "pyc")
 # Lista imaginilor din meniul de oprire: bootoptions sau kexec deja instalat.

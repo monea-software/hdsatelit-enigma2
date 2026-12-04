@@ -48,10 +48,116 @@ def montareaCaii(cale, montari):
 	return aleasa
 
 
-def verificaMediuScriere(cale, textMontari=None, realpath=os.path.realpath, stat=os.stat):
+# LOCUL KEXEC DE PE STICK (ASF0312A, 03.12.2026; un tester cu Vu+ Duo 4K SE): imaginea porneste din locul kexec de pe stick
+# (root=/dev/sda1 rootsubdir=duo4kse/linuxrootfs4 kexec=1), iar copia completa sta pe ACEEASI partitie (montata si pe
+# /media/hdd), in afara dosarului locului. Pana acum acelasi st_dev cu / insemna refuz, iar textul spunea „memoria
+# interna”. ofgwrite 5.0.4 (reteta noastra, 9ef59e0) primeste aici -rsda1 -k -sduo4kse/linuxrootfs -m4
+# (HdsSoftwareUpdate.tintaScrierii, „kexec_usb”): monteaza sda1 pe /oldroot_remount si sterge NUMAI
+# /oldroot_remount/duo4kse/linuxrootfs4/ (flash_unpack_rootfs), apoi despacheteaza acolo si pune nucleul in
+# .../linuxrootfs4/zImage; montarea stickului cu pachetul o muta neatinsa in radacina noua. Deci pe aceeasi partitie
+# trec numai fisierele din afara dosarului locului pornit; cele din interiorul lui (sub /, sau sub
+# /media/hdd/duo4kse/linuxrootfs4) raman refuzate: s-ar sterge inainte sa fie citite. Locul pornit se recunoaste dupa
+# inod (dosarul cu acelasi st_dev si st_ino ca /), nu dupa nume, iar linia de comanda trebuie sa spuna chiar locul
+# kexec de pe aceasta partitie a stickului. Orice nepotrivire sau eroare: refuz, ca inainte.
+_SUBDOSAR_KEXEC_USB_RX = re.compile(r"^(?:[A-Za-z0-9_-]{1,40}/)?linuxrootfs[1-9][0-9]?$")
+
+
+def _citesteCmdline():
+	try:
+		with open("/proc/cmdline", encoding="utf-8", errors="surrogateescape") as f:
+			return f.read()
+	except Exception:
+		return ""
+
+
+def locKexecStick(dispozitivReal, cmdline=None, realpath=os.path.realpath):
+	"""rootsubdir-ul locului kexec de pe stick care ruleaza acum, cand radacina lui sta pe `dispozitivReal` (/dev/sdXN);
+	"" altfel (alta pornire, alta partitie, linie de comanda neclara)."""
+	try:
+		campuri = [c.split("=", 1) for c in (_citesteCmdline() if cmdline is None else cmdline).split() if "=" in c]
+		p = {}
+		for cheie, valoare in campuri:
+			if cheie in p and cheie in ("kexec", "root", "rootsubdir"):
+				return ""
+			p[cheie] = valoare
+		sub, root = p.get("rootsubdir", ""), p.get("root", "")
+		if p.get("kexec") != "1" or not _SUBDOSAR_KEXEC_USB_RX.match(sub) or not _USB_RX.match(root):
+			return ""
+		dispozitive = set([dispozitivReal])
+		if dispozitivReal.startswith("/dev/"):
+			# /proc/mounts poate da /dev/disk/by-uuid/... sau alta legatura spre aceeasi partitie
+			dispozitive.add(posixpath.normpath(realpath(dispozitivReal)))
+		if not any(_USB_RX.match(d) for d in dispozitive) or (root not in dispozitive and
+				posixpath.normpath(realpath(root)) not in dispozitive):
+			return ""
+		return sub
+	except Exception:
+		return ""
+
+
+def dispozitivUsb(dispozitiv, realpath=os.path.realpath):
+	"""True cand `dispozitiv` (din /proc/mounts) e o partitie de stick sau disc USB (/dev/sdXN, si prin legatura)."""
+	try:
+		if not dispozitiv:
+			return False
+		if _USB_RX.match(dispozitiv):
+			return True
+		return dispozitiv.startswith("/dev/") and bool(_USB_RX.match(posixpath.normpath(realpath(dispozitiv))))
+	except Exception:
+		return False
+
+
+def _cheie(s):
+	return (s.st_dev, getattr(s, "st_ino", None))
+
+
+def inLoculPornit(cale, punct, stat=os.stat):
+	"""True cand `cale` (cale reala, sub punctul de montare `punct`) e radacina imaginii care ruleaza sau sta sub ea:
+	ea sau un dosar parinte, pana la `punct` inclusiv, are acelasi st_dev si st_ino ca /. La orice eroare: True."""
+	try:
+		radacina = _cheie(stat("/"))
+		if radacina[1] is None:
+			return True
+		c = posixpath.normpath(cale)
+		punct = posixpath.normpath(punct)
+		if c != punct and not c.startswith(punct.rstrip("/") + "/"):
+			return True
+		while True:
+			if _cheie(stat(c)) == radacina:
+				return True
+			if c == punct or c == "/":
+				return False
+			c = posixpath.dirname(c)
+	except Exception:
+		return True
+
+
+def _peLocKexecInAfara(reala, dispozitivReal, punct, cmdline, realpath, stat, montari=None, montare=None):
+	"""True cand `reala` sta pe partitia locului kexec pornit de pe stick, dar in afara dosarului locului (vezi LOCUL
+	KEXEC DE PE STICK): dosarul <punct>/<rootsubdir> e chiar / (inod), drumul pana la el nu trece prin legaturi sau prin
+	alta montare (deci <punct> e partitia intreaga a stickului, nu un dosar legat din locul pornit), iar `reala` nu e in el."""
+	sub = locKexecStick(dispozitivReal, cmdline, realpath)
+	if not sub or punct == "/":
+		return False
+	loc = posixpath.join(punct, sub)
+	try:
+		if posixpath.normpath(realpath(loc)) != loc:
+			return False
+		if montari is not None and montareaCaii(loc, montari) != montare:
+			return False
+		if _cheie(stat(loc)) != _cheie(stat("/")) or _cheie(stat("/"))[1] is None:
+			return False
+	except Exception:
+		return False
+	return not inLoculPornit(reala, punct, stat)
+
+
+def verificaMediuScriere(cale, textMontari=None, realpath=os.path.realpath, stat=os.stat, cmdline=None):
 	"""(permis, motiv, dispozitiv, punct_montare) pentru folderul cu kernel.bin si rootfs.tar.bz2.
 	Refuza tot ce sta pe eMMC, pe dispozitivul radacinii sau pe ceva necunoscut; orice eroare inseamna refuz.
-	kernel.bin si rootfs.tar.bz2 trebuie sa stea pe aceeasi montare ca folderul: o legatura spre /root nu trece."""
+	kernel.bin si rootfs.tar.bz2 trebuie sa stea pe aceeasi montare ca folderul: o legatura spre /root nu trece.
+	Singura exceptie la „dispozitivul radacinii”: locul kexec de pe stick, cu folderul in afara dosarului locului
+	(vezi LOCUL KEXEC DE PE STICK; `cmdline`: /proc/cmdline, dat de probe)."""
 	try:
 		reala = posixpath.normpath(realpath(cale))
 		if not reala.startswith("/"):
@@ -66,11 +172,14 @@ def verificaMediuScriere(cale, textMontari=None, realpath=os.path.realpath, stat
 		dispozitiv, punct, tip = montare
 		devFolder = stat(reala).st_dev
 		devRadacina = stat("/").st_dev
-		if devFolder == devRadacina:
-			return False, REFUZ_INTERN, dispozitiv, punct
 		dispozitivReal = dispozitiv
 		if dispozitiv.startswith("/dev/"):
 			dispozitivReal = posixpath.normpath(realpath(dispozitiv))
+		peLocKexec = False
+		if devFolder == devRadacina:
+			if not _peLocKexecInAfara(reala, dispozitivReal, punct, cmdline, realpath, stat, montari, montare):
+				return False, REFUZ_INTERN, dispozitiv, punct
+			peLocKexec = True
 		if punct == "/":
 			return False, REFUZ_INTERN, dispozitiv, punct
 		for d in (dispozitiv, dispozitivReal):
@@ -80,6 +189,9 @@ def verificaMediuScriere(cale, textMontari=None, realpath=os.path.realpath, stat
 			fisier = posixpath.join(reala, nume)
 			fisierReal = posixpath.normpath(realpath(fisier))
 			montareFisier = montareaCaii(fisierReal, montari)
+			if peLocKexec and fisierReal != fisier and montareFisier == montare and inLoculPornit(fisierReal, punct, stat):
+				# o legatura din folderul bun spre un fisier din dosarul locului pornit: acolo se sterge intai
+				return False, REFUZ_INTERN, dispozitiv, punct
 			if fisierReal == fisier and montareFisier == montare:
 				continue
 			devFisier = stat(fisierReal).st_dev

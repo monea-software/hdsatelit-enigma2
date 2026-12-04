@@ -79,6 +79,18 @@
 # Din fiecare loc se arata un singur fisier: cel cu modul din linia de comanda de acum (boxmode=N), altfel STARTUP_<loc>;
 # un loc care are numai fisierul celuilalt mod nu se arata (alegerea lui ar schimba pe ascuns impartirea memoriei).
 #
+# Maxytec / Novaler Multibox 4K, SE si PRO (masinile multibox, multiboxse, multiboxpro; NOV0212A, 02.12.2026, MAHDI-DZ,
+# asistenta 034682: „Repornește în altă imagine” arata 0 locuri): partitia bootoptions (FAT, montata la /boot) are de la
+# producator STARTUP_LINUX_1..8, STARTUP_ANDROID*, STARTUP_RECOVERY, STARTUP_ONCE si bootmenu.conf, iar fiecare
+# STARTUP_LINUX_<loc> are DOUA randuri: „bootcmd=setenv bootargs $(bootargs) $(bootargs_common); mmc read 0 0x1000000
+# <sector> <numar>; bootm 0x1000000; run bootcmd_fallback” si „bootargs=root=/dev/mmcblk0p23 rootsubdir=linuxrootfs<loc>
+# rootfstype=ext4 kernel=/dev/mmcblk0p19..22” (locurile 1-4 in userdata; 5 in e2tv, cu nucleul din linuxkernel1; 6-8 pe un
+# disc USB, root=UUID=... rootwait, tot cu nucleul din linuxkernel1). blkdevparts nu e in fisier (il da bootargs-ul
+# producatorului) si se ia din linia de comanda de acum. Forma se recunoaste dupa continut (citesteStartup), nu dupa
+# model: locul e bun numai daca sectorul din „mmc read” e chiar inceputul partitiei din kernel= (linuxkernelK in
+# blkdevparts) si numarul de sectoare incape in ea (verificaFastboot / _nucleuFastboot). Alegerea copiaza fisierul locului
+# peste STARTUP, ca la celelalte scheme bootoptions. STARTUP_RECOVERY al lor nu e randul „Porneste in incarcator”.
+#
 # Citirea listei poate monta multe partitii, deci ecranul si pagina web o fac pe un fir separat. Alegerea verifica din nou
 # numai locul ales (locuri(numai=...)), deci ramane scurta pe firul enigma2.
 #
@@ -123,6 +135,12 @@ TINTA_GPT_SUBDOSAR = re.compile(r"emmcflash0\.linuxkernel([1-9][0-9]?)?:?")
 # STARTUP_<loc> si STARTUP_LINUX_<loc>_BOXMODE_<mod> (clasa hdemmc OE-Alliance, AX HD51)
 NUME_STARTUP = re.compile(r"^STARTUP_([0-9]+)$", re.I)
 NUME_STARTUP_MOD = re.compile(r"^STARTUP_LINUX_([0-9]+)_BOXMODE_([0-9]+)$", re.I)
+# Maxytec / Novaler Multibox (vezi antetul): STARTUP_LINUX_<loc> fara mod, cu forma fastboot a producatorului
+NUME_STARTUP_LINUX = re.compile(r"^STARTUP_LINUX_([0-9]+)$", re.I)
+FORMA_FASTBOOT = re.compile(r"bootcmd=([ -~]*)\r?\nbootargs=([ -~]*)\r?\n?")
+MMC_CITIRE = re.compile(r"\bmmc read 0 0x([0-9a-fA-F]{1,8}) 0x([0-9a-fA-F]{1,8}) 0x([0-9a-fA-F]{1,8}) *;")
+TINTA_FASTBOOT = "fastboot"
+RADACINA_MINIMA = 64 * 1024 * 1024   # o partitie de sistem mai mica nu poate tine o imagine
 MOD_CMDLINE = re.compile(r"\bboxmode=([0-9]{1,3})\b")
 TINTA_DISC = re.compile(r"^usb0\.sda([1-9][0-9]*)$")
 PARTITIE_SDA = re.compile(r"^/dev/sda[1-9][0-9]*$")
@@ -333,19 +351,31 @@ def citesteStartup(date):
 	if outer:
 		text = outer.group(1)
 	m = LINIE.match(text)
+	mmc = None
 	if m:
 		tinta, argumente = m.group(1), m.group(2)
 	elif re.fullmatch(r"[A-Za-z0-9_./:=,+ -]+\n?", text):
 		# Incarcatorul kexec citeste direct parametrii din STARTUP.
 		tinta, argumente = "", text.strip()
 	else:
-		return None
+		# Maxytec / Novaler Multibox: „bootcmd=...” si „bootargs=...” (antetul); tinta e numai un semn (nu e a altei scheme)
+		f = FORMA_FASTBOOT.fullmatch(text)
+		if not f:
+			return None
+		citiri = MMC_CITIRE.findall(f.group(1))
+		if len(citiri) == 1:
+			mmc = tuple(int(x, 16) for x in citiri[0])
+		tinta, argumente = TINTA_FASTBOOT, f.group(2).strip()
 	chei = [c.split("=", 1)[0] for c in argumente.split() if "=" in c]
 	sensibile = ("root", "kernel", "rootsubdir", "rootfstype", "blkdevparts",
 		"userdataroot", "userdatasubdir", "initrd")
 	repetate = any(chei.count(k) > 1 for k in sensibile)
-	return {"tinta": tinta, "argumente": argumente,
+	st = {"tinta": tinta, "argumente": argumente,
 		"p": parametri(argumente), "repetate": repetate}
+	if tinta == TINTA_FASTBOOT:
+		st["forma"] = "fastboot"
+		st["mmc"] = mmc      # (adresa, sectorul, numarul de sectoare) din singurul „mmc read”, sau None
+	return st
 
 
 def _subKexec(sub):
@@ -474,6 +504,54 @@ def verificaEmmc(st, cmd):
 	return k, nucleu, marime, rad, p["rootsubdir"]
 
 
+def _partitieDupaDispozitiv(blkdevparts, dispozitiv):
+	"""(nume, inceputul in octeti, marimea in octeti sau None) pentru /dev/<disc>pN din blkdevparts; None cand nu e acolo."""
+	disc, lista = partitii(blkdevparts)
+	m = re.fullmatch(r"/dev/%sp([1-9][0-9]*)" % re.escape(disc or "-"), dispozitiv or "")
+	if not m or int(m.group(1)) > len(lista):
+		return None
+	inceput = 0
+	for nume, marime in lista[:int(m.group(1)) - 1]:
+		if marime is None:
+			return None
+		inceput += marime
+	nume, marime = lista[int(m.group(1)) - 1]
+	return nume, inceput, marime
+
+
+def _nucleuFastboot(st, cmd):
+	"""Forma Maxytec / Novaler (antetul): partitia din kernel= e linuxkernelK in blkdevparts-ul de acum, iar singurul
+	„mmc read” din bootcmd citeste chiar de la inceputul ei cel mult cat are -> (dispozitivul, marimea, K); None altfel."""
+	if not st or st.get("forma") != "fastboot" or st.get("repetate") or not st.get("mmc"):
+		return None
+	info = _partitieDupaDispozitiv(cmd.get("blkdevparts", ""), st["p"].get("kernel", ""))
+	if not info or not re.fullmatch(r"linuxkernel[1-9]", info[0]) or info[2] is None:
+		return None
+	_adresa, sector, numar = st["mmc"]
+	if sector * 512 != info[1] or numar <= 0 or numar * 512 > info[2]:
+		return None
+	# marimea data nucleului: cat citeste incarcatorul (numar de sectoare), nu toata partitia
+	return st["p"]["kernel"], min(numar * 512, info[2]), info[0][len("linuxkernel"):]
+
+
+def verificaFastboot(st, cmd, radacina=None):
+	"""Locul Maxytec / Novaler cu sistemul in memorie: nucleul dupa _nucleuFastboot, root= o partitie interna din
+	blkdevparts (nu un nucleu, nu una mai mica decat RADACINA_MINIMA: userdata la locurile 1-4, e2tv la 5), rootsubdir
+	linuxrootfsN, ext4 -> (K, dispozitivul nucleului, marimea lui, dispozitivul radacinii, subdosarul); None altfel. Locurile
+	cu root= pe disc (UUID) le face verificaDisc."""
+	nucleu = _nucleuFastboot(st, cmd)
+	if not nucleu:
+		return None
+	p = st["p"]
+	if p.get("rootfstype", "ext4") != "ext4" or not SUBDOSAR_DISC.fullmatch(p.get("rootsubdir", "")):
+		return None
+	rad = p.get("root", "")
+	info = _partitieDupaDispozitiv(cmd.get("blkdevparts", ""), rad)
+	if not info or info[0].startswith("linuxkernel") or (info[2] is not None and info[2] < RADACINA_MINIMA):
+		return None
+	return nucleu[2], nucleu[0], nucleu[1], rad, p["rootsubdir"]
+
+
 def _radacinaDisc(referinta, radacina=None):
 	"""Partitia externa numita direct sau printr-un UUID sau PARTUUID unic, fara cache. Numele sdX de acum nu conteaza:
 	UUID-ul si PARTUUID-ul raman aceleasi oricum s-ar numi discul la pornire."""
@@ -548,6 +626,15 @@ def verificaDisc(st, cmd, radacina=None, cuUuid=True):
 	if not st or st.get("repetate"):
 		return None
 	p = st["p"]
+	if st.get("forma") == "fastboot":
+		# Maxytec / Novaler: nucleul intern (linuxkernelK, _nucleuFastboot) si sistemul pe disc in linuxrootfsN
+		if p.get("rootfstype", "ext4") != "ext4" or "rootwait" not in st["argumente"].split():
+			return None
+		nucleu = _nucleuFastboot(st, cmd)
+		rad = _radacinaDisc(p.get("root", ""), radacina)
+		if not nucleu or not rad or not SUBDOSAR_DISC.fullmatch(p.get("rootsubdir", "")):
+			return None
+		return (nucleu[0], rad) if not cuUuid or _uuidDovedit(st, cmd, radacina) else None
 	blk = p.get("blkdevparts", "")
 	if not blk or blk != cmd.get("blkdevparts"):
 		return None
@@ -911,6 +998,9 @@ def _verificaNativ(st, cmd, radacina=None):
 	gpt = verificaGptSubdosar(st, cmd, radacina)
 	if gpt:
 		return gpt
+	fastboot = verificaFastboot(st, cmd, radacina)
+	if fastboot:
+		return fastboot
 	if not st or st.get("repetate") or st["p"].get("rootsubdir"):
 		return None
 	m = re.fullmatch(r"emmcflash0\.kernel([1-9][0-9]*):?", st["tinta"])
@@ -985,13 +1075,14 @@ def startupuri(dosar, radacina=None):
 	"""[(N, numele fisierului, octetii)], un fisier pentru fiecare loc N, in ordinea numerelor: STARTUP_<N> sau
 	STARTUP_LINUX_<N>_BOXMODE_<mod> (AX HD51). Cu fisiere pe moduri: cel cu modul din linia de comanda de acum
 	(fara boxmode in linia de comanda: modul 1, cel din fabrica); altfel STARTUP_<N>; un loc numai cu alt mod nu intra.
+	STARTUP_LINUX_<N> fara mod (Maxytec / Novaler Multibox, vezi antetul) numai pentru un loc fara cele doua de mai sus.
 	STARTUP_RECOVERY, STARTUP_ONCE, STARTUP_ANDROID si numele cu DISABLE nu sunt locuri."""
 	try:
 		nume = os.listdir(dosar)
 	except OSError:
 		return []
 	mod = None
-	simple, pe_mod = {}, {}
+	simple, pe_mod, linux, cu_mod = {}, {}, {}, set()
 	for n in nume:
 		if "DISABLE" in n.upper():
 			continue
@@ -1001,13 +1092,21 @@ def startupuri(dosar, radacina=None):
 			continue
 		m = NUME_STARTUP_MOD.match(n)
 		if m:
+			cu_mod.add(str(int(m.group(1))))
 			if mod is None:
 				mod = modPornire(radacina) or "1"
 			if str(int(m.group(2))) == mod:
 				pe_mod.setdefault(str(int(m.group(1))), n)
+			continue
+		m = NUME_STARTUP_LINUX.match(n)
+		if m:
+			linux.setdefault(str(int(m.group(1))), n)
+	# un loc cu fisiere pe moduri (AX HD51) nu ia STARTUP_LINUX_<N> fara mod: locul numai cu alt mod ramane ascuns
+	for loc in cu_mod:
+		linux.pop(loc, None)
 	rez = []
-	for loc in set(simple) | set(pe_mod):
-		n = pe_mod.get(loc) or simple[loc]
+	for loc in set(simple) | set(pe_mod) | set(linux):
+		n = pe_mod.get(loc) or simple.get(loc) or linux[loc]
 		date = _citeste(os.path.join(dosar, n), MAXIM_STARTUP + 1)
 		if date is not None:
 			rez.append((loc, n, date))
@@ -1222,7 +1321,9 @@ def _locDisc(n, nume_fisier, date, st, cmd, discuri, partitii_, montate, radacin
 			return _rand(n, nume_fisier, date, imagine, motiv=motiv)
 		nucleu, _rad = forma
 		marime = partitii_.get(nucleu[5:])
-		if nucleu.startswith("/dev/mmcblk0p"):
+		if nucleu.startswith("/dev/mmcblk0p") and st.get("forma") == "fastboot":
+			marime = (_nucleuFastboot(st, cmd) or (nucleu, None, ""))[1]
+		elif nucleu.startswith("/dev/mmcblk0p"):
 			_m, marime = dispozitivPartitie(p["blkdevparts"], st["tinta"].split(".")[1])
 		bun = radacinaValida(sistem) and nucleuValid(_cale(radacina, nucleu), marime)
 		if not nucleu.startswith("/dev/mmcblk0p") and nucleu[5:] not in partitii_:
@@ -1613,6 +1714,12 @@ def _locuriEmmc(rez, emmc, cmd, montate, radacina, monteaza):
 					montari[rad] = (monteaza or _monteazaReal)(dispozitiv, "ext4", OPTIUNI_CITIRE)
 			dosar_rad = montari[rad][0]
 			if not dosar_rad:
+				# Maxytec: alta partitie decat userdata (e2tv a locului 5), care nu se monteaza = loc gol, nu eroare;
+				# userdata care nu se monteaza ramane eroare (si cand pornirea de acum e din locul 5 sau de pe disc)
+				info = _partitieDupaDispozitiv(cmd.get("blkdevparts", ""), rad)
+				if (info and info[0] != "userdata" and rad != cmd.get("root") and
+						(citesteStartup(date) or {}).get("forma") == "fastboot"):
+					continue
 				rez["eroare"] = True
 				continue
 			sistem = os.path.join(dosar_rad, sub)
