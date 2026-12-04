@@ -148,7 +148,27 @@ void eDVBCSAEngine::releaseHolds()
 
 void eDVBCSAEngine::armHolds()
 {
+	m_output_ready.store(true, std::memory_order_release);
+	m_output_wait_done.store(false, std::memory_order_release);
 	m_holds_on.store(true, std::memory_order_release);
+}
+
+void eDVBCSAEngine::holdForDecoder()
+{
+	if (m_holds_on.load(std::memory_order_acquire))
+	{
+		m_output_wait_done.store(false, std::memory_order_release);
+		m_output_ready.store(false, std::memory_order_release);
+	}
+}
+
+void eDVBCSAEngine::decoderReady()
+{
+	{
+		std::lock_guard<std::mutex> lock(m_hold_mutex);
+		m_output_ready.store(true, std::memory_order_release);
+	}
+	m_hold_cv.notify_all();
 }
 
 /* HDSatelit 0.7.4: the first packet of this parity with a PES start (from `from` on), descrambled on a copy with `key`:
@@ -209,11 +229,16 @@ void eDVBCSAEngine::checkKey(int parity, const dvbcsa_bs_key_t* key, const unsig
 	FILE *f = fopen(cale, mod);
 	if (!f)
 		return;
-	fprintf(f, "%lld p=%d cheie_gresita gen=%u\n", nowMs(), parity, m_key_gen[parity].load(std::memory_order_relaxed));
+	// A rejected audio PES does not identify the first video frame. Keep the
+	// stream identity in the diagnostic, never the control word.
+	const int pid = ((packets[at + 1] & 0x1f) << 8) | packets[at + 2];
+	const int vpid = m_initial_video_pid.load(std::memory_order_acquire);
+	fprintf(f, "%lld p=%d cheie_gresita gen=%u pid=%d vpid=%d video_pes_acceptat=%d\n", nowMs(), parity,
+		m_key_gen[parity].load(std::memory_order_relaxed), pid, vpid, vpid > 0 && m_started_video_pid == vpid);
 	fclose(f);
 }
 
-void eDVBCSAEngine::waitForKey(int parity, unsigned gen_old)
+void eDVBCSAEngine::waitForKey(int parity, unsigned gen_old, bool initial, bool video)
 {
 	const long long t0 = nowMs();
 	bool came;
@@ -222,7 +247,8 @@ void eDVBCSAEngine::waitForKey(int parity, unsigned gen_old)
 		std::unique_lock<std::mutex> l(m_hold_mutex);
 		came = m_hold_cv.wait_for(l, std::chrono::milliseconds(HOLD_MAX_MS), [&] {
 			return !m_holds_on.load(std::memory_order_acquire) ||
-				m_key_gen[parity].load(std::memory_order_acquire) != gen_old; // S8417: pairs with setKey
+				(initial ? (video ? (parity ? hasOddKey() : hasEvenKey()) : hasAnyKey())
+					: m_key_gen[parity].load(std::memory_order_acquire) != gen_old);
 		});
 	}
 	const unsigned long long ms = (unsigned long long)(nowMs() - t0);
@@ -374,6 +400,12 @@ void eDVBCSAEngine::setKey(int parity, uint8_t ecm_mode, const uint8_t* cw)
 		}
 		m_hold_cv.notify_all();
 	}
+	// Startup waits for presence, including a reused word after clearKeys;
+	// period changes still wait for their generation and ignore this wakeup.
+	{
+		std::lock_guard<std::mutex> l(m_hold_mutex);
+	}
+	m_hold_cv.notify_all();
 
 	if (g_csa_api.get_ecm_table)
 	{
@@ -446,6 +478,33 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 {
 	if (!packets || len <= 0)
 		return;
+	/* A cached CA request can answer before decoder preparation finishes.
+	   Keep the first recorder buffer until playback is ready, even with a CW
+	   already present. Stop cancels the wait; a missing decoder cannot cause
+	   another wait for every buffer. Recordings do not arm this gate. */
+	if (!m_output_ready.load(std::memory_order_acquire))
+	{
+		if (!m_output_wait_done.exchange(true, std::memory_order_acq_rel))
+		{
+			std::unique_lock<std::mutex> lock(m_hold_mutex);
+			m_hold_cv.wait_for(lock, std::chrono::milliseconds(HOLD_MAX_MS), [this]() {
+				return m_output_ready.load(std::memory_order_acquire) ||
+					!m_holds_on.load(std::memory_order_acquire);
+			});
+		}
+		if (!m_output_ready.load(std::memory_order_acquire))
+		{
+			unsigned int nulled = 0;
+			for (int at = 0; at + 188 <= len; at += 188)
+			{
+				setNullPacket(packets + at);
+				++nulled;
+			}
+			g_csa_counters.nulled_decoder.fetch_add(nulled, std::memory_order_relaxed);
+			g_csa_counters.nulled.fetch_add(nulled, std::memory_order_relaxed);
+			return;
+		}
+	}
 	if (m_batch_size <= 0)
 		return;
 	if (!g_csa_api.available || !g_csa_api.decrypt)
@@ -453,6 +512,7 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 	if (m_batch_even.empty() || m_batch_odd.empty())
 		return;
 
+	const int initial_video_pid = m_initial_video_pid.load(std::memory_order_acquire);
 	std::shared_ptr<KeyGeneration> snapshot[2];
 	bool even_set = false, odd_set = false;
 	dvbcsa_bs_key_t* key_even = nullptr;
@@ -471,6 +531,7 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 	int even_cnt = 0;
 	int odd_cnt  = 0;
 	unsigned int given = 0, nulled = 0; // HDSatelit: g_csa_counters
+	unsigned int no_key = 0, bad_payload = 0, video_start = 0;
 	bool seen_even = false, seen_odd = false; // HDSatelit 0.7.4: parities in this buffer (m_seen_ms)
 
 	// Use pre-allocated member vectors
@@ -493,6 +554,15 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 		unsigned char scrambled = getScrambledBits(pkt);
 		if (scrambled < 2) // clear or reserved
 		{
+			if (scrambled == 0 && initial_video_pid && m_started_video_pid != initial_video_pid &&
+				(((pkt[1] & 0x1f) << 8) | pkt[2]) == initial_video_pid && (pkt[1] & 0x40) && (pkt[3] & 0x10))
+			{
+				// A clear PES start can precede scrambled continuation packets.
+				// It is already usable by the decoder and must open the same gate.
+				const int offset = getPayloadOffset(pkt);
+				if (offset <= 185 && pkt[offset] == 0 && pkt[offset + 1] == 0 && pkt[offset + 2] == 1)
+					m_started_video_pid = initial_video_pid;
+			}
 			i += 188;
 			continue;
 		}
@@ -556,6 +626,44 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 			}
 			m_parity = parity;
 		}
+		// A mid-PES tail can still have the previous parity. Reserve the startup
+		// wait for a video PES start; the tail cannot provide a first frame.
+		if (!m_initial_payload_seen && (pkt[3] & 0x10) &&
+			(!initial_video_pid || ((pkt[1] & 0x40) &&
+				(((pkt[1] & 0x1f) << 8) | pkt[2]) == initial_video_pid)))
+		{
+			m_initial_payload_seen = true;
+			// Keep the first PES/IDR in this buffer until its word comes. The GUI
+			// must never be its only possible sender while the recorder waits.
+			// Generation first, then key state: a word already published cannot
+			// be mistaken for a future notification (and cost the whole timeout).
+			const unsigned gen = m_key_gen[parity].load(std::memory_order_acquire);
+			// Pending packets keep the generation that selected them, including
+			// audio collected before the first video PES in this buffer.
+			if (even_cnt > 0)
+			{
+				pcks_even[even_cnt].data = NULL;
+				g_csa_api.decrypt(key_even, pcks_even, 184);
+				even_cnt = 0;
+			}
+			if (odd_cnt > 0)
+			{
+				pcks_odd[odd_cnt].data = NULL;
+				g_csa_api.decrypt(key_odd, pcks_odd, 184);
+				odd_cnt = 0;
+			}
+			snapshotKeys();
+			const bool useful_key = initial_video_pid ? (parity ? odd_set : even_set) : (even_set || odd_set);
+			if (!useful_key && m_initial_wait_allowed.load(std::memory_order_acquire)
+					&& m_holds_on.load(std::memory_order_acquire))
+			{
+				// The first video PES needs its own parity. An audio word must
+				// not release video while its key is still missing. Radio keeps
+				// the first useful word behavior when no video PID is known.
+				waitForKey(parity, gen, true, initial_video_pid != 0);
+				snapshotKeys();
+			}
+		}
 		if (even)
 			seen_even = true;
 		else
@@ -575,6 +683,7 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 			// No key: convert to null packet - no glitches
 			setNullPacket(pkt);
 			nulled++;
+			no_key++;
 		}
 		else if (offset >= 188)
 		{
@@ -582,9 +691,23 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 			logBadPacket("adaptation field too long", pkt, i, len);
 			setNullPacket(pkt);
 			nulled++;
+			bad_payload++;
+		}
+		else if (initial_video_pid && m_started_video_pid != initial_video_pid &&
+			(((pkt[1] & 0x1f) << 8) | pkt[2]) == initial_video_pid &&
+			(!(pkt[1] & 0x40) || keyWorks(parity, key, packets, i, i + 188) != 1))
+		{
+			// A word can arrive in time and still fail on the first PES. Keep
+			// ciphertext and mid-PES tails out of the decoder until a valid start;
+			// recheck the next PES without waiting for another CW generation.
+			setNullPacket(pkt);
+			nulled++;
+			video_start++;
 		}
 		else
 		{
+			if (initial_video_pid && (((pkt[1] & 0x1f) << 8) | pkt[2]) == initial_video_pid)
+				m_started_video_pid = initial_video_pid;
 			// Key available: descramble and clear TSC
 			clearTSC(pkt);
 			dvbcsa_bs_batch_s* batch = even ? pcks_even : pcks_odd;
@@ -646,6 +769,11 @@ void eDVBCSAEngine::descramble(unsigned char* packets, int len)
 		g_csa_counters.descrambled.fetch_add(given, std::memory_order_relaxed);
 	}
 	if (nulled)
+	{
 		g_csa_counters.nulled.fetch_add(nulled, std::memory_order_relaxed);
+		g_csa_counters.nulled_no_key.fetch_add(no_key, std::memory_order_relaxed);
+		g_csa_counters.nulled_bad_payload.fetch_add(bad_payload, std::memory_order_relaxed);
+		g_csa_counters.nulled_video_start.fetch_add(video_start, std::memory_order_relaxed);
+	}
 	CSA_LOG("[eDVBCSAEngine] descramble done");
 }

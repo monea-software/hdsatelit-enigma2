@@ -551,6 +551,29 @@ def limbaEnigma2():
 _inCurs = []
 
 
+def pregatesteCoperti(loc, mari):
+	"""Setarea propriei variante de dimensiune; celelalte alegeri ale profilului raman."""
+	cale = os.path.join(loc, '.kodi', 'userdata', 'addon_data', 'skin.estuary', 'settings.xml')
+	try:
+		arbore = ET.parse(cale)
+	except FileNotFoundError:
+		arbore = ET.ElementTree(ET.Element('settings', version='2'))
+	radacina = arbore.getroot()
+	if radacina.tag != 'settings':
+		raise ValueError('Media Center: setarile temei nu pot fi citite')
+	nod = next((n for n in radacina.findall('setting') if n.get('id') == 'hds_artwork_large'), None)
+	valoare = 'true' if mari else 'false'
+	if nod is not None and nod.text == valoare:
+		return False
+	if nod is None:
+		nod = ET.SubElement(radacina, 'setting', id='hds_artwork_large', type='bool')
+	nod.text = valoare
+	os.makedirs(os.path.dirname(cale), exist_ok=True)
+	arbore.write(cale + '.nou', encoding='utf-8', xml_declaration=True)
+	os.replace(cale + '.nou', cale)
+	return True
+
+
 def porneste(session, **kwargs):
 	from Screens.MessageBox import MessageBox
 	if _inCurs:   # OK apasat din nou cat se pregateste limba
@@ -565,9 +588,18 @@ def porneste(session, **kwargs):
 	cere2160()
 	oprireVerificareVersiune(os.path.join(loc, ".kodi"))
 	cod = limbaEnigma2()
+	try:
+		from Components.config import config
+		coperti_mari = bool(config.usage.hds_media_coperti_mari.value)
+	except (AttributeError, ImportError):
+		coperti_mari = False
 	gata = []
 
 	def lucru():
+		try:
+			pregatesteCoperti(loc, coperti_mari)
+		except Exception as e:
+			print('[HdsMediaCenter] coperti: %r' % (e,))
 		try:
 			print("[HdsMediaCenter] limba %s: %s" % (cod, pregatesteLimba(loc, cod)))
 		except Exception as e:

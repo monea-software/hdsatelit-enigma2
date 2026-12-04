@@ -131,7 +131,7 @@ class MessageBox(Screen):
 	def __init__(self, session, text, type = TYPE_YESNO, timeout = -1, close_on_any_key = False, default = True, enable_input = True, msgBoxID = None,
 			picon = None, simple = False, list = None, timeout_default = None, title = None, *, randuri = None, titlu = None, fel = None, puncte = None,
 			wizard = False, skin_name = None, windowTitle = None, showYESNO = False, typeIcon = None, timeoutDefault = None, skinName = None,
-			closeOnAnyKey = None, enableInput = None):
+			closeOnAnyKey = None, enableInput = None, hdsMeniu = False):
 		# ordinea altor imagini: lista pe locul al cincilea
 		if isinstance(close_on_any_key, (type_list, tuple)):
 			list, close_on_any_key = close_on_any_key, False
@@ -141,6 +141,9 @@ class MessageBox(Screen):
 			enable_input = enableInput
 		self.type = type
 		Screen.__init__(self, session)
+		if hdsMeniu and type != self.TYPE_YESNO and not list and not showYESNO:
+			from Tools.HdsMeniuMesaj import leaga
+			leaga(self)
 		# numele din skin: cel cerut, apoi ecranul nostru, ca o subclasa straina fara ecran propriu sa nu ramana goala
 		nume = skin_name or skinName
 		nume = [nume] if isinstance(nume, str) else type_list(nume or [])
@@ -427,8 +430,13 @@ class MessageBox(Screen):
 
 		lista = self["list"].instance
 		cuLista = lista is not None and len(self.list) > 0
-		if cuLista and self.listaDinApel:
-			lista.resize(eSize(lista.size().width(), min(len(self.list), 8) * int(lista.getItemHeight() or 56)))
+		# THM0112B: cu spatiu intre raspunsuri (itemSpacing al temei Simplu, randuri-card) lista are nevoie de el intre
+		# randuri, altfel ultimul raspuns trecea pe pagina urmatoare: si Da/Nu (lista din skin) creste cu el. Fara spatiu,
+		# ca pana acum (numai lista data de apel se potriveste la randurile ei).
+		spatiuRaspunsuri = self._spatiuRaspunsuri() if cuLista else 0
+		if cuLista and (self.listaDinApel or spatiuRaspunsuri):
+			n = min(len(self.list), 8)
+			lista.resize(eSize(lista.size().width(), n * int(lista.getItemHeight() or 56) + (n - 1) * spatiuRaspunsuri))
 		tasta, indiciu, linieJos = self["tastaOk"].instance, self["indiciu"].instance, self["linieJos"].instance
 		cuBanda = bool(self.cuTaste and all(self[n].skinAttributes is not None for n in ("tastaOk", "indiciu", "linieJos")))
 		inaltimeTasta = tasta.size().height() if tasta is not None else 0
@@ -527,6 +535,23 @@ class MessageBox(Screen):
 		sus = max(0, min(pozitie.y() + (fereastra.height() - y) // 2, ecran - y))
 		self.instance.resize(eSize(fereastra.width(), y))
 		self.instance.move(ePoint(pozitie.x(), sus))
+
+	def _spatiuRaspunsuri(self):
+		"""Spatiul dintre raspunsuri pe ecran: itemSpacing="x,y" al listei din skin, cu scara ecranului, ca in skin.py (la
+		720p skinul vine deja rescris la rezolutia ecranului, iar scara e 1); 0 fara el."""
+		try:
+			v = dict(self["list"].skinAttributes or ()).get("itemSpacing")
+			if not v:
+				return 0
+			parti = [int(p) for p in str(v).split(",")]
+			y = max(0, parti[1] if len(parti) > 1 else parti[0])
+		except (ValueError, TypeError, KeyError, AttributeError):
+			return 0
+		try:
+			scara = self.scale[1]
+			return y * int(scara[0]) // int(scara[1])
+		except (AttributeError, TypeError, IndexError, ValueError, ZeroDivisionError):
+			return y
 
 	def _potrivesteInaltimea(self):
 		"""Fereastra cat textul: un skin cu marime fixa (loc pentru cateva randuri si doua raspunsuri) lasa un gol

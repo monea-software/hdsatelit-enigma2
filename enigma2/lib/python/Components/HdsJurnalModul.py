@@ -206,6 +206,9 @@ def jurnal_din_xml(text, randuri=RANDURI_JURNAL):
 	if not m:
 		return None
 	continut = m.group(1)
+	# Campurile de chei raman locale, inclusiv in API-ul care afiseaza jurnalul.
+	continut = re.sub(r"(?i)(\bcw[01]?[ \t]*[=:][ \t]*)(?:[0-9a-f]{2}[ \t]*){8,32}(?![0-9a-f])",
+		r"\1***", continut)
 	if FARA_ISTORIC in continut:
 		return None
 	rez = []

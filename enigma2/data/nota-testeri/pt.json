@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "pt": {
+  "titlu": "Nota de privacidade para testadores beta",
+  "versiune_text": "Versão 5, 29 de novembro de 2026",
+  "rezumat": "Que dados o recetor envia quando é testador da imagem HD Satelit, quem os recebe, porquê, por quanto tempo os guardamos e como pode desistir a qualquer momento.",
+  "sectiuni": [
+   {
+    "titlu": "Em resumo",
+    "paragrafe": [
+     "O recetor recebe um identificador aleatório. Nome e e-mail são opcionais. Usamos os dados para melhorar a imagem no modelo do seu recetor. Os registos podem conter os dados técnicos descritos abaixo; as palavras-passe são mascaradas.",
+     "O recetor envia também uma impressão digital calculada a partir da sua placa, para ser contado uma só vez mesmo que esteja instalado em vários slots ou reinstalado. Da impressão digital não se podem saber o endereço MAC nem o número de série, e estes não saem do recetor.",
+     "Os dados do programa de testadores são enviados após acordo, apenas para os tipos de dados marcados. Separadamente, uma inicialização falhada pode enviar automaticamente o relatório técnico descrito abaixo. A assistência só começa quando o pedir.",
+     "Se deixou marcada \"Enviar automaticamente todos os dias\", o recetor envia sozinho, uma vez por dia, à noite, apenas os tipos de dados que marcou. Pode remover a marca a qualquer momento.",
+     "Separado do registo como testador, se o recetor falhar ao iniciar pode enviar automaticamente um relatório técnico anónimo, sem dados pessoais, para reparação do arranque. Se publicar no fórum do recetor, a mensagem aparece pública com o nome escolhido ou com um nome automático."
+    ]
+   },
+   {
+    "titlu": "Quem recebe os dados",
+    "paragrafe": [
+     "Os dados são recebidos por Eduard Monea, pessoa singular, que faz a imagem HD Satelit. Monea Software e HD Satelit são marcas sob as quais trabalha; não são empresas.",
+     "Para qualquer pergunta sobre os seus dados, escreva-nos para contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Escreva-nos para contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Sem pagamento ou outras recompensas",
+    "paragrafe": [
+     "A atividade de testador beta é voluntária e não é remunerada com dinheiro ou de qualquer outra forma. O seu ganho é um software ainda melhor no seu próprio recetor, feito como você desejar. HD Satelit é desenvolvido por uma pessoa física, com recursos muito limitados, usados para recetores de teste e ferramentas de desenvolvimento, que são caras. Se obtivermos patrocínios de fabricantes, recetores novos ou prémios, os ofereceremos aos testadores beta mediante concursos, conforme o nosso orçamento permitir. Até lá, trabalhamos no espírito da comunidade open source: a contribuição de cada um torna o software melhor para todos."
+    ]
+   },
+   {
+    "titlu": "Que dados o recetor envia",
+    "paragrafe": [
+     "Ao se cadastrar, o receptor mostra seis tipos de dados, todos marcados de fábrica, cada um com a sua linha curta, e abaixo marcados \"Enviar automaticamente todos os dias\" (veja abaixo, na envio automático). Você pode desmarcar qualquer um, no cadastro ou depois, do menu do testador, em \"Os dados que envio\", no receptor ou na interface web. Apenas os marcados saem."
+    ],
+    "tabel": [
+     [
+      "Registos de falhas e erros",
+      "O que aconteceu ao fechar a interface ou queda de ecrã; as palavras-passe são mascaradas, outros dados técnicos do registo podem permanecer."
+     ],
+     [
+      "Canais encontrados",
+      "Os satélites, as frequências e os nomes dos canais encontrados na procura, para a base de dados de todos os recetores e para o SatBase. Sem favoritos, sem cabo nem TDT."
+     ],
+     [
+      "Memória, processador, temperatura e arranque",
+      "Quão ocupado está o recetor durante o dia e quanto tempo demora a arrancar."
+     ],
+     [
+      "Ecrãs e funções usados",
+      "Que ecrãs abre e com que frequência, para sabermos o que melhorar primeiro."
+     ],
+     [
+      "Dados do recetor",
+      "A memória, os sintonizadores, as placas de rede (sem endereço MAC), a saída HDMI, os controladores e os módulos de acesso instalados, para adaptar a imagem e a lista de recetores."
+     ],
+     [
+      "Resultados dos testes",
+      "O que encontraram os testes que iniciou no menu do testador: o que funciona e o que não funciona no seu modelo."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Cada pacote começa com algumas linhas ao início: identificador aleatório, impressão do recetor, modelo do recetor, verificação do modelo do pacote (chip, tipo de placa e memória interna arredondada em GB, ou seja, valores do modelo, não do seu recetor específico), versão da imagem, idioma dos menus, horas de funcionamento e a hora em que os dados foram recolhidos. O modelo é dito pela imagem, não por si: se a verificação do modelo não reconhecer o recetor, o modelo fica vazio.",
+     "Ao \"Concordo\" sai o acordo (suas marcas, a versão da nota e, se você escreveu, o nome e e-mail) e a primeira envio de marcas marcadas. Depois, cada um sai como escrito abaixo."
+    ]
+   },
+   {
+    "titlu": "Registos de falhas e erros",
+    "paragrafe": [
+     "O que contêm: registos novos, escritos quando a interface parou ou um ecrã caiu. Dos escritos pelo sistema saem apenas as últimas linhas do registo da interface e a versão; dos de um ecrã que caiu, o nome do ecrã e o rastro do erro. Também saem os outros registos de erros da imagem, que o recetor mantém após reiniciar: registo de atualização (o que foi instalado e com que resultado) e registos de extensões (instalação, atualização, eliminação). Mais linhas novas do cão de guarda do recetor: quando reiniciou a interface e porquê. O registo do sistema não sai.",
+     "Os registos são enviados para a equipa com palavras-passe mascaradas por ***. Podem conter nomes de canais, endereços de rede, caminhos de ficheiros e outros dados técnicos presentes no registo. Não suponha que todo o texto é anónimo. Não escreva palavras-passe ou dados pessoais em mensagens.",
+     "Com que frequência: apenas os registos novos desde o último envio. Com envio automático, o recetor procura 5 minutos após cada arranque da interface (e também após um arranque inesperado ou após uma atualização que falhou) e uma vez por dia, à noite; caso contrário, quando premir \"Enviar agora\". Sai no máximo 3 registos por dia. Com tamanho: de um registo sai no máximo os últimos 64 KB de texto; um pacote costuma ter 3-20 KB, comprimido."
+    ]
+   },
+   {
+    "titlu": "Canais encontrados",
+    "paragrafe": [
+     "O que contém: apenas canais de satélite. Transponders (posição do satélite, frequência, taxa de símbolos, polarização, FEC, sistema DVB-S ou DVB-S2, modulação, roll-off e piloto) e serviços neles (números SID, TSID e ONID, tipo de serviço, nome e fornecedor).",
+     "Não são enviados: os canais de cabo e terrestres (eles mostrariam o operador e a sua região), listas de favoritos, PIDs e fluxos da internet.",
+     "Com que frequência: no registo; depois, com envio automático, apenas após uma digitalização que mudou a lista e, no máximo, uma vez por semana; com \"Enviar agora\", sempre que a lista mudou desde a última envio. Com tamanho: normalmente 20-150 KB, comprimido; uma lista maior que 512 KB não sai.",
+     "Para o que usamos: na base de dados de todos os receptores e no SatBase (satbase.hdsatelit.com), para que as frequências estejam diárias para todos."
+    ]
+   },
+   {
+    "titlu": "Memória, processador, temperatura e arranque",
+    "paragrafe": [
+     "O que contém: memória (toda, livre, a menor e a média do dia, a maior memória usada pela interface), carga do processador (média e pico do dia), temperatura do processador (média e pico do dia), quanto tempo dura a inicialização, quantas vezes reiniciou a interface naquele dia e quanto tempo o recetor ficou ligado. O recetor mede a cada 10 minutos, apenas enquanto estiver inscrito.",
+     "Com que frequência: uma vez por dia, com envio automático, ou quando premir \"Enviar agora\"; sai o que se acumulou desde a última envio. Com tamanho: menos de 1 KB."
+    ]
+   },
+   {
+    "titlu": "Ecrãs e funções usados",
+    "paragrafe": [
+     "O que contêm: quantas vezes cada ecrã do recetor foi aberto, pelo nome dele no programa (por exemplo ChannelSelection, lista de canais; no máximo 150 ecrãs), quantas trocas de canal e quantas gravações foram iniciadas. O recetor conta apenas enquanto estiver inscrito. Não sai que canais viu, o que gravou ou nomes de ficheiros.",
+     "Com que frequência: uma vez por dia, com envio automático, ou quando premir \"Enviar agora\"; sai a contagem desde a última envio. Com tamanho: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Dados do recetor",
+    "paragrafe": [
+     "O que contêm: como o seu recetor é construído, não o que faz com ele. Placa (modelo fornecido pelo modelo do aparelho, chip, tipo de placa, nome da placa dado pelo sistema, processador e quantos núcleos tem), memória (RAM, memória interna e nome e tamanho das suas partições, sem o que está nelas), sintoniações (local, tipo, modos e nomes), placas de rede Wi-Fi, Bluetooth e Ethernet (tipo, como estão ligadas no recetor, código de produto, nome e driver), saída HDMI (modos de imagem, HDR e CEC), visor frontal, tipo de comando remoto, versões de driver, dispositivos USB ligados (tipo, código de produto e nome) e nomes dos pacotes restantes não instalados até ao fim após uma atualização.",
+     "Módulos de acesso instalados: para cada um, o nome do pacote e a sua versão, o repositório de onde se pode obter a mesma versão, se está selecionado e em execução. Sem ficheiros de configuração, chaves, servidores, leitores ou canais abertos com eles.",
+     "Não são enviados: o endereço MAC dos adaptadores de rede, o nome da sua rede, os endereços IP, o número de série dos dispositivos USB e os nomes dos ficheiros neles.",
+     "Com que frequência: no registo, depois apenas quando algo muda. O recetor lembra uma soma de controlo do último pacote enviado e envia novamente apenas quando os dados atuais derem outra soma.",
+     "Para o que usamos: para adaptar a imagem para cada modelo e completar a lista de receptores no site (memória, tuners, Wi-Fi). O servidor mantém apenas o último pacote do seu receptor."
+    ]
+   },
+   {
+    "titlu": "Resultados dos testes",
+    "paragrafe": [
+     "O que contêm: o que o recetor encontrou nas sondas que iniciou no menu do testador, em \"Testes do recetor\", quando a sua imagem as tem: que sondas correram, quais funcionaram e quais não funcionaram e porquê, quanto duraram e os valores medidos, com o modelo e versão da imagem. O servidor armazena apenas os campos conhecidos das sondas e substitui qualquer texto que se pareça com um endereço MAC ou IP por um sinal.",
+     "Com que frequência: quando envia os resultados do ecrã de testes e, com envio automático, uma vez por dia, apenas se o resultado da última execução mudou desde o envio anterior. Com que tamanho: máximo 128 KB.",
+     "Para o que usamos: para saber o que funciona e o que não funciona em cada modelo de receptor."
+    ]
+   },
+   {
+    "titlu": "Envio automático",
+    "paragrafe": [
+     "Se deixou marcada \"Enviar automaticamente todos os dias\", o recetor envia sozinho, uma vez por dia, à noite, apenas os tipos de dados que marcou, e imediatamente após uma interrupção inesperada da interface ou após uma atualização que falhou. Nada sai duas vezes. Pode remover a marca a qualquer momento; então sai apenas o que enviar com \"Enviar agora\" ou as suas mensagens. A marca vem de fábrica, assim como os tipos de dados, e é alterada no menu do testador, em \"Os dados que envio\".",
+     "Quando: uma vez por dia, entre as 03:00 e as 06:00 pela hora do recetor, um minuto aleatório a cada arranque (para que não arranquem todos os recetores de uma vez) e pelo menos 20 horas após o envio anterior. Se o recetor esteve desligado durante a noite e passaram mais de 26 horas, envia no arranque seguinte, após 5-35 minutos. Os registos novos são procurados e 5 minutos após cada arranque da interface. Não envia durante uma gravação nem enquanto instala pacotes: tente novamente após 10 minutos.",
+     "“Enviar agora”, no menu do tester ou na interface web, agrega todos os tipos marcados e os envia, com marcação automática colocada ou não.",
+     "Sem internet, os pacotes aguardam no recetor, na fila: no máximo 20 pacotes e 1 MB, e acima disso se perdem primeiro os mais antigos. O recetor tenta novamente após uma hora. O que saiu e o que aguarda vê no menu do testador, em \"O que enviei\"; a hora do último envio está escrita abaixo, no menu do testador."
+    ]
+   },
+   {
+    "titlu": "Mensagens no menu do testador",
+    "paragrafe": [
+     "Após o registo, no menu do testador pode-nos enviar uma mensagem: o tipo (erro, ideia ou pergunta), o seu texto e, se quiser, o ecrã ou a função sobre a qual está a escrever.",
+     "Somente se assinalar envio, a mensagem recebe também o registo dos últimos erros, limpo como acima, e uma captura de ecrã apenas dos menus, sem imagem do canal. No recetor, após carregar Enviar, tem 15 segundos para fechar o menu do testador e abrir o ecrã sobre o qual está a escrever; depois o recetor faz a captura. Na interface web, a captura é feita no local, com o que estiver no ecrã.",
+     "Limites: o texto tem no máximo 4000 caracteres, captura no máximo 400 KB e sai no máximo 10 mensagens por dia. As respostas da equipe você encontra no menu do testador, em \"Respostas da equipa\".",
+     "As mensagens não vão sozinhas para o fórum. Se uma mensagem for útil para outros, escrevemos um tópico no fórum, sem os seus dados, e enviamos o link. Não escreva senhas ou outros dados que não queiramos descobrir."
+    ]
+   },
+   {
+    "titlu": "O que o recetor não envia",
+    "lista": [
+     "o endereço de ligação não é guardado como campo do perfil; endereços técnicos podem existir nos registos enviados;",
+     "o endereço MAC e o número de série do recetor ou dos dispositivos USB (a impressão é calculada na placa, mas não os revela);",
+     "palavras-passe, chaves e tokens;",
+     "nome da rede Wi-Fi;",
+     "suas listas de canais: favoritos, canais de cabo e terrestres, fluxos da internet;",
+     "nomes dos seus filmes e gravações;"
+    ]
+   },
+   {
+    "titlu": "Anonimização",
+    "paragrafe": [
+     "Identificador: ao registar-se, o recetor cria um número aleatório de 32 dígitos hexadecimais. Não vem do endereço MAC, do número de série ou de qualquer outra coisa do recetor, por isso não o identifica. Vê-no no menu do testador e na página web do recetor; anote-o se quiser pedir-nos algo sem recetor. Ao sair do programa com eliminação de dados, o identificador anónimo permanece no recetor por tempo indeterminado. O perfil e os dados pessoais são eliminados.",
+     "Impressão digital: o recetor calcula a partir do endereço MAC da placa de rede e do número de série da memória interna, com uma função de mão única (PBKDF2-SHA256, 100.000 iterações); só sai o resultado, 32 dígitos hexadecimais. É a mesma coisa em qualquer slot e após qualquer reinstalação, então o servidor conta o seu recetor uma única vez. A partir dela não se pode descobrir o endereço MAC ou o número de série, e estes não saem do recetor. Não a usamos para mais nada.",
+     "O endereço IP do programa do servidor não é lido nem escrito, e o registo do servidor web está desligado para os endereços do programa. O servidor web é usado apenas na memória, para impedir demasiados pedidos vindos do mesmo endereço, sem gravar os dados. Isto não exclui os endereços técnicos que aparecem no texto dos logs enviados.",
+     "Hora: hora em que os dados são recolhidos, arredondada para o minuto, em UTC, sem o seu fuso horário.",
+     "Caminho: os dados são enviados apenas via HTTPS, com certificado do servidor verificado. A ligação passa pelo Cloudflare, que protege todo o site stb.hdsatelit.com, como qualquer página."
+    ]
+   },
+   {
+    "titlu": "Nome e e-mail (opcional)",
+    "paragrafe": [
+     "Você pode deixá-los em branco; o programa funciona da mesma forma. Se você escrever, saem apenas junto com o acordo (no cadastro e ao mudar as marcas) e ficam em uma tabela separada no servidor. O nome usamos apenas para perguntar algo sobre um problema encontrado no seu receptor, e o e-mail apenas para as respostas da equipe.",
+     "Se forneceu um endereço de e-mail, recebe nele as respostas da equipa às suas mensagens (no máximo um e-mail a cada 10 minutos) e pode cancelar a subscrição a qualquer momento, com um clique, na ligação no final de cada e-mail.",
+     "Não aparece em nenhum lugar público e não damos a ninguém; não são nomes públicos abaixo. Se os excluir do menu do testador, em \"Os dados que envio\", também são excluídos do servidor."
+    ]
+   },
+   {
+    "titlu": "Nome público e vinculação de conta (opcional)",
+    "paragrafe": [
+     "Se quiser aparecer publicamente como testador beta, no menu do testador, em \"Perfil público\", escolha um nome público: 2-40 caracteres, letras, números, espaço, ponto ou traço. O servidor coloca-o na lista pública de testadores de cada modelo, para aparecer no site, na página de testadores beta e no seu modelo de recetor. Sem nome público não aparece em lado nenhum.",
+     "Para o nome público, o recetor cria uma chave secreta dele, mantida apenas no recetor, que nunca aparece no ecrã ou na interface web; o servidor guarda apenas uma impressão dela (SHA-256). No recetor não escreve nenhuma palavra-passe.",
+     "Quando o recetor mostra, existem dois caminhos: criar uma conta no fórum da imagem que já tem (stb.hdsatelit.com/forum), digitalizando um código QR com o telemóvel que está ligado ao fórum ou com um código de 6 dígitos da página de ligação; ou escrever um e-mail para o recetor, e o servidor envia uma ligação de confirmação para uma nova conta no fórum, onde define a palavra-passe, de qualquer dispositivo. Os códigos são de uso único, expiram em 10 minutos e têm um limite de tentativas. Estas duas rotas aparecem no recetor apenas depois de as ativarmos no servidor.",
+     "Ao ligar um conta, o servidor dos testadores mantém apenas o nome da sua conta no fórum, ligado ao identificador do receptor. O fórum não vê o identificador e nem os dados enviados pelo receptor. O e-mail para a conta usamos apenas para a conta e para as respostas da equipe.",
+     "Remova o nome público a qualquer momento, do recetor (\"Deixar de aparecer publicamente\") ou da interface web; da mesma forma, desvincule a conta. Sair do programa também apaga o nome público, e a ligação; a conta do seu fórum permanece sua."
+    ]
+   },
+   {
+    "titlu": "Assistência remota (opcional)",
+    "paragrafe": [
+     "Separado dos dados acima, pode iniciar Assistência Remota, de Menu > Definições > Assistência Remota (até 0.6.12, do menu testador) ou da página /asistenta da interface web. Só o inicia e escolhe a duração: 2 horas (predefinição), 24 horas, uma semana, um mês ou permanente. Pode alterar a duração enquanto estiver ativa e desativá-la a qualquer momento, do recetor ou da interface web; no final da duração escolhida desativa-se sozinha. Se escolher permanente, permanece ativa até o desativar.",
+     "Quando ligado, vê um símbolo no ecrã. A equipa pode ver ecrãs, definições e imagem do canal e pode controlar o recetor por todos os menus, incluindo os de módulos de acesso, pode instalar pacotes e reiniciar a interface. Os pedidos aparecem no registo. Pode parar a qualquer momento.",
+     "O que chega até nós: modelo e versão do recetor, país, hora e duração do arranque, o que escolheu em \"Em que te ajudamos?\" e o texto que escreveu, se o fez, e as respostas aos pedidos no registo. Não guardamos o seu endereço de internet. Os dados ficam no nosso servidor durante 30 dias, depois são eliminados. O recetor envia também a impressão digital; se estiver inscrito como testador, envia o nome da inscrição ou o nome público. A assistência permite o acesso a definições e ficheiros, conforme a informação apresentada no arranque."
+    ]
+   },
+   {
+    "titlu": "Por que usamos os dados",
+    "paragrafe": [
+     "Apenas para melhorarmos a imagem HD Satelit no modelo do seu recetor: para encontrarmos e repararmos falhas, vermos quão carregado está o recetor, que ecrãs mais contam e o que funciona ou não em cada modelo, e para adaptarmos a imagem para cada modelo. Os canais scanados entram e na base de dados de todos os recetores e no SatBase, para as frequências estarem atualizadas para todos, e os dados do recetor nos ajudam a completar a lista de recetores do site. Não vendemos dados e não os usamos para anúncios.",
+     "Fundamento: o seu consentimento. Dá-o no recetor ou na interface web, com a caixa «Li o Aviso de privacidade e concordo em enviar os dados marcados acima.» e com o botão «Concordo». A caixa é a única desmarcada de fábrica, e sem ela o botão não funciona. Retira o consentimento a qualquer momento (veja abaixo).",
+     "A única coisa feita automaticamente com os dados: o servidor conta recetores registados em cada modelo, uma única vez (após hash), e o número aparece na página do recetor no site. Quando um modelo alfa tem um testador cujo recetor funcionou com a imagem durante algumas horas, o modelo pode passar para beta no site. O número e essa data não dizem nada sobre si."
+    ]
+   },
+   {
+    "titlu": "Onde estão os dados",
+    "paragrafe": [
+     "No servidor do site stb.hdsatelit.com, alugado da Hetzner, na Alemanha (União Europeia). Só os lêem os que trabalham na imagem."
+    ]
+   },
+   {
+    "titlu": "Por quanto tempo os mantemos",
+    "lista": [
+     "registos de queda e erro e resultados dos testes: 6 meses;",
+     "memória, processador, temperatura e inicialização, depois telas e funções usadas: 12 meses;",
+     "canais pesquisados e dados do recetor: apenas o último pacote do recetor, enquanto estiver registado;",
+     "o acordo, o nome e o e-mail, o nome público e a vinculação de uma conta: até sair do programa ou até passarem 12 meses sem notícias do recetor;",
+     "impressão do recetor: enquanto estiver registado; após sair do programa, o servidor mantém apenas uma soma dela durante 12 meses, sem identificador e sem outros dados, para que um novo registo do mesmo recetor não seja anunciado como um recetor novo;",
+     "mensagens, respostas e logs anexados: até sair do programa ou até passarem 12 meses sem nenhuma notícia do receptor; capturas anexadas: 6 meses;",
+     "cópias de segurança da base de dados, feitas diariamente, mantêm dados eliminados até 14 dias."
+    ],
+    "paragrafe_dupa": [
+     "Um identificador anónimo, escolhido aleatoriamente, permanece no recetor por tempo indeterminado, incluindo após a eliminação de dados. O nome, o e-mail, o nome público, a ligação da conta, a chave do perfil e os pacotes pessoais são eliminados; o identificador mantido não mantém o perfil nem o registo no servidor.",
+     "“Sem notícias” significa sem nenhum pacote, acordo ou mensagem do receptor. O servidor exclui sozinho, a cada dia, o que passou do prazo. Restam apenas o número de testadores de cada modelo e a data em que um modelo foi confirmado: não há dados de ninguém."
+    ]
+   },
+   {
+    "titlu": "Como cancelar e como solicitar a eliminação",
+    "pasi": [
+     "Desmarque um tipo de dados no menu do testador, em \"Os dados que envio\", no recetor ou na interface web: esse tipo de dado não sai mais, e o servidor o recusa também.",
+     "Retire a marcação \"Enviar automaticamente todos os dias\": nada mais sairá sozinho, apenas o que enviar. Se desmarcar todos os tipos, nenhum dado sai de forma alguma. O que enviou permanece guardado até aos prazos acima.",
+     "Escolha \"Colocar em pausa (manter registo)\": a transmissão pára e sai da contagem de testadores ativos. O identificador, perfil, nome, e-mail, conta ligada e escolhas permanecem; ao reiniciar, continua a mesma inscrição. Pausar não é eliminação de dados.",
+     "Escolha \"Sair do programa e eliminar os dados\", no recetor ou na interface web: o servidor elimina tudo o que está relacionado com o seu identificador (impressão digital, pacotes, canais, dados do recetor, resultados de testes, mensagens, nome e e-mail, nome público e ligação de uma conta). O recetor elimina dados pessoais, a chave do perfil e pacotes pessoais, mas mantém o identificador anónimo por prazo indeterminado. Sem internet, o pedido de eliminação permanece guardado e é enviado assim que a ligação for restabelecida. A reinscrição utiliza o mesmo identificador, com um novo consentimento e sem o perfil eliminado.",
+     "Sem recetor (deu-o a outra pessoa, restaurou-o ou não liga mais): escreva para contact@hdsatelit.com com o identificador, e nós apagamos os dados."
+    ],
+    "paragrafe_dupa": [
+     "A retirada do acordo não muda o que foi feito com os dados até então."
+    ]
+   },
+   {
+    "titlu": "Seus direitos",
+    "paragrafe": [
+     "Tem direito a saber quais dados temos sobre o seu identificador e a receber uma cópia deles, para corrigir o nome, o e-mail e o nome público, solicitar a eliminação dos dados e retirar o seu consentimento a qualquer momento. A retirada não altera o que foi feito com os dados até então. Escreva-nos para contact@hdsatelit.com, com o identificador, e responderemos no prazo máximo de um mês. O último pacote enviado pode ser visto a qualquer momento no recetor, em \"O que envio agora\".",
+     "Se achar que não tratamos corretamente os seus dados, pode apresentar uma queixa à autoridade de proteção de dados: na Roménia, Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro), ou à autoridade do seu país."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Quando a nota muda",
+    "paragrafe": [
+     "Versão 5, de 29 de novembro de 2026, corrige a descrição completa do suporte, dos registos com palavras-passe mascaradas e do relatório técnico de arranque. A versão 4 especificou a manutenção do identificador local; a versão 3 adicionou módulos de acesso e pausa. A alteração da nota requer novo acordo para os dados marcados. Até aceitar, o envio do teste interrompe, exceto pedidos de eliminação.",
+     "Mais abaixo no menu do testador você vê a data do seu acordo e a versão da nota que você aceitou."
+    ]
+   }
+  ],
+  "noutati": [
+   "Nota descreve a assistência completa, os logs com senhas mascaradas e o auto técnico de relatório de inicialização. A assistência só começa quando você solicita e você pode interromper a qualquer momento."
+  ]
+ }
+}

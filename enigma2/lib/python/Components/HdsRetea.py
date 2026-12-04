@@ -267,13 +267,14 @@ def aplicaDnsSalvat(cale=None, cale_resolv="/etc/resolv.conf"):
 	if not ip:
 		return []
 	acum = []
-	for rand in (_citeste(cale_resolv) or "").splitlines():
+	randuri = (_citeste(cale_resolv) or "").splitlines()
+	for rand in randuri:
 		bucati = rand.split()
 		if len(bucati) >= 2 and bucati[0] == "nameserver":
 			acum.append(bucati[1])
 	if acum == ip:
 		return []
-	alte = [r for r in (_citeste(cale_resolv) or "").splitlines() if r.split()[:1] and r.split()[0] != "nameserver"]
+	alte = [r for r in randuri if r.split()[:1] and r.split()[0] != "nameserver"]
 	# scris pe loc, ca Network.writeNameserverConfig (resolv.conf poate fi o legatura spre /var/run)
 	with open(cale_resolv, "w") as f:
 		f.write("".join(r + "\n" for r in alte) + "".join("nameserver %s\n" % a for a in ip))

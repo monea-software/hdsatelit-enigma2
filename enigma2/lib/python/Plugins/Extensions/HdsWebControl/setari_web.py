@@ -66,7 +66,13 @@
 # web; o setare in plus nu strica, fiecare are valoarea ei), fiecare setare o data; textele in domeniul de traducere
 # al pluginului (numele dosarului), apoi in al imaginii. Caile pot avea indici: config.plugins.x.encoder[0].bitrate
 # (ConfigSubList) sau ['cheie'] (ConfigSubDict). Un text (ConfigText) al unui plugin se scrie din web (cel mult 80 de
-# caractere; parolele si cheile raman 'pusa / nepusa'). Salvarea e aceeasi: value, changedFinal, save, configfile.
+# caractere). Salvarea e aceeasi: value, changedFinal, save, configfile.
+#
+# 0.8.0 (MSK0112A, Regula 0): web-ul nu ascunde nicio setare. Felul unui rand se ia numai din clasa setarii, nu din
+# eticheta: inainte, un rand Da/Nu cu "cheie", "key", "token" sau "parolă" in eticheta (HdsAsistentaControl.cheieSecreta)
+# iesea "secret", numai de citit. Parola (ConfigPassword) si PIN-ul (ConfigPIN) se vad in clar si se scriu si din web,
+# ca pe receptor: parola cu orice semne afara de cele de control (spatiile de la capete raman), PIN-ul numai cu cifre,
+# cate are. Ce pleaca spre echipa de asistenta (textul ecranului, captura, jurnalele) ramane mascat de PRL1.
 
 import os
 import re
@@ -78,6 +84,7 @@ MAX_RANDURI = 80
 MAX_PLUGINURI = 60         # cate ecrane de pluginuri se arata cel mult
 MAX_TEXT_PLUGIN = 80       # cat de lung poate fi un text al unui plugin scris din web
 MAX_CIFRE = 999999999      # un ConfigNumber n-are limita; pagina primeste cel mult 9 cifre
+MAX_PAROLA = 256           # cat de lunga poate fi o parola scrisa din web, cand setarea nu spune (web_text_max)
 
 
 def _t(text):
@@ -338,10 +345,9 @@ def _fel(el, nod=None, plugin=None):
 	clase = [c.__name__ for c in type(el).__mro__]
 	if "ConfigNothing" in clase:
 		return None
-	from Components.HdsAsistentaControl import cheieSecreta
-	if ("ConfigPassword" in clase or "ConfigPIN" in clase or (nod is not None and
-		any(cheieSecreta(text) for text in (nod.text or "", nod.get("text", ""))))):
-		return "secret"        # parola, PIN, cheie: dupa salvare nu se arata (ca pe televizor), randul spune pusa
+	# numai clasa hotaraste: eticheta (nod) nu face un rand "secret" (Regula 0, MSK0112A)
+	if "ConfigPassword" in clase or "ConfigPIN" in clase:
+		return "secret"        # parola sau PIN: in clar si se scrie si din web, ca pe receptor
 	if "ConfigBoolean" in clase:
 		return "bool"
 	if "ConfigSelection" in clase:
@@ -357,6 +363,28 @@ def _fel(el, nod=None, plugin=None):
 	if "ConfigText" in clase and "ConfigPassword" not in clase and _lungimeText(el, plugin):
 		return "text"           # text care se scrie si din web: setarea spune cat de lung (web_text_max) sau e a unui plugin
 	return "citire"
+
+
+def _estePin(el):
+	return any(c.__name__ == "ConfigPIN" for c in type(el).__mro__)
+
+
+def _lungimePin(el):
+	"""Cate cifre are PIN-ul (ConfigPIN len=, implicit 4)."""
+	try:
+		n = int(el.getLength())
+	except Exception:
+		n = 4
+	return n if 0 < n <= 12 else 4
+
+
+def _lungimeParola(el, plugin=None):
+	"""Cate semne primeste din web o parola: web_text_max al setarii, altfel MAX_PAROLA."""
+	try:
+		n = int(getattr(el, "web_text_max", 0) or 0)
+	except (TypeError, ValueError):
+		n = 0
+	return n if 0 < n <= MAX_PAROLA else MAX_PAROLA
 
 
 def _lungimeText(el, plugin=None):
@@ -468,12 +496,16 @@ def _alegeriMultime(el):
 def _descriere(el, fel, plugin=None):
 	d = {"fel": fel}
 	if fel == "secret":
-		# dupa salvare valoarea nu se mai arata nicaieri (nici cu stelute sau puncte);
-		# randul spune numai daca e pusa. Valoarea insasi nu pleaca spre browser.
-		# un PIN nescris are valoarea "aaaa" (ConfigPIN(default=-1)) sau -1
+		# parola sau PIN in clar (Regula 0): valoare_text ca pana acum, valoare in casuta in care se scrie.
+		# un PIN nescris are valoarea "aaaa" (ConfigPIN(default=-1)) sau -1: casuta lui ramane goala
 		v = el.value
 		v = "".join(str(x) for x in v) if isinstance(v, (list, tuple)) else str(v if v is not None else "")
 		d["valoare_text"] = v
+		if _estePin(el):
+			n = _lungimePin(el)
+			d.update(valoare=v.zfill(n) if v.isdigit() else "", max=n, pin=True)
+		else:
+			d.update(valoare=v, max=_lungimeParola(el, plugin))
 	elif fel == "bool":
 		d["valoare"] = "1" if el.value else "0"
 		d["alegeri"] = _alegeri(el, fel)
@@ -540,6 +572,18 @@ def _stareSetare(el):
 
 def _valoareNoua(el, fel, text, plugin=None):
 	"""Valoarea de pus pentru textul primit, sau (None, motivul) daca nu e una din valorile televizorului."""
+	if fel == "secret":
+		# parola: textul intreg, cu spatiile de la capete, fara semne de control; PIN: exact cifrele lui
+		if any(ord(c) < 0x20 or 0x7F <= ord(c) < 0xA0 for c in text):
+			return None
+		if _estePin(el):
+			if not (text.isascii() and text.isdigit() and len(text) == _lungimePin(el)):
+				return None
+			return int(text)
+		if len(text) > _lungimeParola(el, plugin):
+			return None
+		return text
+	text = text.strip()
 	if fel == "bool":
 		if text not in ("0", "1"):
 			return None
@@ -624,11 +668,8 @@ def seteaza(cheie, valori, config=None, SystemInfo=None, configfile=None, la_gat
 		v = _valoareNoua(el, fel, text, plugin)
 		if v is None:
 			rez = ecran(cheie, config, SystemInfo)
-			if fel == "secret":
-				rez.update(result=False, message=_t("Această setare se schimbă de pe televizor."))
-			else:
-				rez.update(result=False, message=_t("Valoarea „%s” nu e bună pentru „%s”.") % (text[:40],
-					_textStare(x, _traducator(plugin))))
+			rez.update(result=False, message=_t("Valoarea „%s” nu e bună pentru „%s”.") % (text[:40],
+				_textStare(x, _traducator(plugin))))
 			return rez
 		noi.append((el, v))
 	if not noi:
@@ -683,7 +724,8 @@ def argumente(request):
 		v = (valori or [b""])[0]
 		if isinstance(v, bytes):
 			v = v.decode("utf-8", "replace")
-		rez[cheie] = str(v).strip()
+		# valorile randurilor raman intregi: o parola poate avea spatii la capete; _valoareNoua le scoate la celelalte
+		rez[cheie] = str(v) if cheie != "id" else str(v).strip()
 	return rez
 
 
@@ -1046,9 +1088,13 @@ function control(r){
     // text scris si din web (de pilda numele receptorului pe televizor); casuta goala arata valoarea implicita
     c = document.createElement("input"); c.type = "text"; c.maxLength = r.max; c.value = r.valoare || "";
     c.placeholder = r.gol || ""; c.autocomplete = "off"; c.spellcheck = false;
+  } else if(r.fel === "secret"){
+    // parola sau PIN: in clar, ca pe receptor, si se scrie si de aici (Regula 0)
+    c = document.createElement("input"); c.type = "text"; c.maxLength = r.max; c.value = r.valoare || "";
+    c.autocomplete = "off"; c.spellcheck = false; c.dataset.hdsSecret = "1";
+    if(r.pin){ c.inputMode = "numeric"; c.pattern = "[0-9]*"; }
   } else {
     c = document.createElement("span"); c.className = "citire"; c.textContent = r.valoare_text || "";
-    if(r.fel === "secret"){ c.dataset.hdsSecret = "1"; }
     return c;
   }
   c.id = "r" + r.nr; c.setAttribute("data-inainte", r.valoare);

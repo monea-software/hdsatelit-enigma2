@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "nl": {
+  "titlu": "Privacy-notitie voor beta-testers",
+  "versiune_text": "Versie 5, 29 november 2026",
+  "rezumat": "Wat gegevens verstuurt uw receiver wanneer u beta tester bent van de HD Satelit image, wie ze ontvangt, waarom, hoe lang we ze bewaren en wanneer u zich altijd kunt afmelden.",
+  "sectiuni": [
+   {
+    "titlu": "In het kort",
+    "paragrafe": [
+     "De receiver ontvangt een willekeurige identifier. Naam en e-mail zijn optioneel. Wij gebruiken de gegevens om de afbeelding op uw receptormodel te verbeteren. Logboeken kunnen technische gegevens bevatten zoals hierboven beschreven; wachtwoorden worden gecensureerd.",
+     "De ontvanger stuurt ook een vingerafdruk die uit zijn moederbord is berekend, zodat hij maar één keer wordt geteld, ook als hij in meerdere slots is geïnstalleerd of opnieuw is geïnstalleerd. Uit de vingerafdruk zijn het MAC-adres en het serienummer niet af te leiden, en die verlaten de ontvanger niet.",
+     "De gegevens van het testerprogramma worden na akkoord, alleen voor de aangevinkte zaken, verzonden. Separat kan een gemiste start automatisch een technisch rapport verzenden zoals hieronder beschreven. Ondersteuning start alleen wanneer je er om vraagt.",
+     "Als je 'Elke dag automatisch versturen' aangevinkt hebt, stuurt de receiver alleen, één keer per dag, 's nachts, alleen de datatypes die je hebt aangevinkt. Haal de vink weg wanneer je maar wilt.",
+     "Naast inschrijving als tester, kan de receiver bij een onopzettelijke start automatisch een anoniem technisch rapport sturen, zonder persoonlijke gegevens, voor het herstellen van de start. Als u op het receptor-forum schrijft, verschijnt de boodschap publiek met de door u gekozen naam of met een automatisch gegenereerde naam."
+    ]
+   },
+   {
+    "titlu": "Wie de gegevens ontvangt",
+    "paragrafe": [
+     "De gegevens worden ontvangen door Eduard Monea, natuurlijk persoon, die de HD Satelit-image maakt. Monea Software en HD Satelit zijn de merken waaronder hij werkt; het zijn geen bedrijven.",
+     "Voor enige vraag over uw data stuurt u een mail naar contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Stuur een mail naar contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Zonder betaling of andere beloningen",
+    "paragrafe": [
+     "De activiteit van beta tester is vrijwillig en wordt niet betaald met geld of op enige andere manier. Uw voordeel is betere software op uw eigen receiver, gemaakt zoals u wilt. HD Satelit wordt ontwikkeld door een natuurlijke persoon, met zeer beperkte middelen, gebruikt voor test-receivers en ontwikkeltools, die duur zijn. Als we sponsoring ontvangen van fabrikanten, nieuwe receivers of prijzen, zullen we deze via wedstrijden aan beta testers aanbieden, zolang het budget het toelaat. Tot dusver werken we in de geest van de open source community: de bijdrage van iedereen maakt de software beter voor iedereen."
+    ]
+   },
+   {
+    "titlu": "Wat gegevens verstuurt de receiver",
+    "paragrafe": [
+     "Bij inschrijving ziet de ontvanger zes soorten gegevens, alle standaardvast ingesteld, elk met een korte regel eronder, en onderaan aangevinkt \"Elke dag automatisch versturen\" (zie hieronder, bij automatisch verzenden). U kunt elke gegevenssoort ongedaan maken, bij inschrijving of later, uit de tester-menus, bij \"De gegevens die ik verstuur\", of vanuit de webinterface. Er vertrekt alleen de aangevinkte velden."
+    ],
+    "tabel": [
+     [
+      "Crash- en foutlogboeken",
+      "Wat er gebeurde bij het stoppen van de interface of een schermfout; wachtwoorden worden gemaskeerd, andere technische gegevens in het logboek blijven staan."
+     ],
+     [
+      "Gevonden zenders",
+      "De satellieten, frequenties en zendernamen die bij het zoeken zijn gevonden, voor de database van alle ontvangers en voor SatBase. Geen favorieten, geen kabel of terrestrische zenders."
+     ],
+     [
+      "Geheugen, processor, temperatuur en opstarten",
+      "Hoe druk de receiver overdag is en hoe lang het opstarten duurt."
+     ],
+     [
+      "Gebruikte schermen en functies",
+      "Welke schermen je opent en hoe vaak, zodat we weten wat we eerst moeten verbeteren."
+     ],
+     [
+      "Gegevens van de receiver",
+      "Het geheugen, de tuners, netwerkkaarten (zonder MAC-adres), HDMI-uitgang, geïnstalleerde drivers en toegangsmodules, om het image en de ontvangerslijst aan te passen."
+     ],
+     [
+      "Testresultaten",
+      "Wat de tests die je vanuit het testermenu hebt gestart hebben gevonden: wat werkt en wat niet op je model."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Elk pakket begint met enkele rijen direct: willekeurige identifier, apparaatprint, apparaatmodel, modelkeuringsuitkomst (chip, platetype en interne geheugenruimte afgerond naar GB, dus waarden van het model, niet van jouw receiver specifiek), afbeeldingsversie, menu-talen, werkende uren en de uren waarop gegevens zijn verzameld. Het model zegt de afbeelding wat het zegt, niet jij: als het model de receiver niet herkent, gaat het model leeg.",
+     "Bij \"Akkoord\" gaat het akkoord (uw velden, de notaversie en, indien u deze had geschreven, de naam en e-mail) en wordt de eerste verzending van de aangevinkte velden gestart. Daarna vertrekt elke gegevenssoort zoals eronder staat."
+    ]
+   },
+   {
+    "titlu": "Crash- en foutlogboeken",
+    "paragrafe": [
+     "Wat bevat: nieuwe logboeken, geschreven wanneer de interface is gestopt of een scherm is gecrasht. Uit de door het systeem geschreven leest u alleen de laatste regels van het interface-logboek en de versie; uit een gecrasht scherm leest u de schermnaam en het error spoor. Ook en de andere foutlogboeken van de image, die de receiver na herstart bewaart: het update-logboek (wat is geïnstalleerd en met welk resultaat) en extensie-logboeken (installatie, update, verwijdering). Plus de nieuwe regels van de receiver klok: wanneer de interface is herstart en waarom. Het systeemlogboek is niet toegankelijk.",
+     "Logs worden naar het team verzonden met gemaskerde wachtwoorden via ***. Ze kunnen kanaalnamen, netwerkadressen, bestandspaden en andere technische gegevens bevatten die in het logboek staan. Neem niet aan dat de volledige tekst anoniem is. Schrijf wachtwoorden of persoonlijke gegevens niet in berichten.",
+     "Hoe vaak: alleen nieuwe logboeken sinds de laatste verzending. Bij automatisch verzenden zoekt de receiver naar nieuwe logboeken na 5 minuten na elke opstart van de interface (dus ook na een onverwachte stop of na een mislukte update) en één keer per dag 'Nu versturen' klikt. Er worden maximaal 3 logboeken per dag verzonden. Hoe groot: uit één logboek worden maximaal de laatste 64 KB aan tekst verzonden; een pakket is doorgaans 3-20 KB, gecomprimeerd."
+    ]
+   },
+   {
+    "titlu": "Gevonden zenders",
+    "paragrafe": [
+     "Wat bevat: alleen de zenders van de satelliet. Transponders (satellietpositie, frequentie, symbol rate, polarisatie, FEC, DVB-S of DVB-S2 systeem, modulatie, roll-off en pilot) en de services hierop (SID, TSID en ONID nummers, diensttype, naam en leverancier).",
+     "Worden niet verzonden: kabel- en terrestrische kanalen (die zouden uw aanbieder en regio tonen), favorietenlijsten, PID's en internetstreams.",
+     "Hoe vaak: bij inschrijving; daarna, bij automatisch verzenden, alleen na een scan die de lijst heeft veranderd en maximaal één keer per week; met 'Nu versturen', telkens wanneer de lijst is veranderd sinds de laatste verzending. Hoe groot: doorgaans 20-150 KB, gecomprimeerd; een lijst groter dan 512 KB wordt niet verzonden.",
+     "Waarvoor gebruiken: voor de database van alle ontvangers en naar SatBase (satbase.hdsatelit.com), zodat de frequenties dagelijks zijn voor iedereen."
+    ]
+   },
+   {
+    "titlu": "Geheugen, processor, temperatuur en opstarten",
+    "paragrafe": [
+     "Wat bevat: het geheugen (alles, vrij, de kleinste en de gemiddelde per dag, de grootste door de interface gebruikte), processorbelasting (gemiddelde en piek van de dag), processor temperatuur (gemiddelde en piek), hoe lang het opstarten duurt, hoe vaak de interface op die dag is herstart en hoe lang de receiver aanstaat. De receiver meet dit elke 10 minuten, alleen zolang u bent ingeschreven.",
+     "Hoe vaak: één keer per dag, bij automatisch verzenden, of wanneer u op 'Nu versturen' klikt; verstuurt wat is opgehoopt sinds de laatste verzending. Hoe groot: onder 1 KB."
+    ]
+   },
+   {
+    "titlu": "Gebruikte schermen en functies",
+    "paragrafe": [
+     "Wat bevat: hoe vaak elke receiver-scherm is geopend, naar de naam ervan in het programma (bijvoorbeeld ChannelSelection, kanalenlijst; maximaal 150 schermen), kanalsgewijzigingen en hoeveel opnamen zijn gestart. De receptor telt alleen zolang u ingeschreven bent. Hieruit blijft wat kanalen u heeft bekeken, wat u heeft ingepland of bestandsnamen.",
+     "Hoe vaak: één keer per dag, bij automatisch verzenden, of wanneer u op 'Nu versturen' klikt; verstuurt de teller sinds de laatste verzending. Hoe groot: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Gegevens van de receiver",
+    "paragrafe": [
+     "Wat bevat: hoe de receiver is opgebouwd, niet wat u ermee doet. De kaart (het door het model bepaalde model, de chip, het type kaart, de platenaam zoals door het systeem gesproken, de processor en hoe veelkerns deze is), het geheugen (RAM, intern geheugen en de naam en grootte van de partities, zonder wat erin zit), tuners (locatie, type, modi en namen), Wi-Fi, Bluetooth en Ethernet netwerkkaarten (type, hoe ze in de receiver zijn verbonden, productcode, naam en driver), HDMI-uitgang (beeldvorming, HDR en CEC), voorkijkkant van het apparaat, type afstandsbediening, driver versies, aangesloten USB-apparaten (type, productcode en naam) en de namen van overgebleven niet geïnstalleerde pakketten tot aan het einde na een update.",
+     "Geïnstalleerde toegangsmodules: voor elk de pakketnaam en versie, de pakketbron waar dezelfde versie te verkrijgen is, of deze geselecteerd is en actief is. Zonder hun configuratiebestanden, sleutels, servers, lezers of daarmee geopende zenders.",
+     "Worden niet verzonden: het MAC-adres van netwerkkaarten, de naam van uw netwerk, IP-adressen, het serienummer van USB-apparaten en de namen van bestanden daarop.",
+     "Hoe vaak: bij inschrijving, daarna alleen wanneer er iets verandert. De receiver houdt een controlecode bij van het laatste verzonden pakket en verzendt opnieuw alleen wanneer de actuele gegevens een andere code opleveren.",
+     "Waarvoor gebruiken: om de afbeelding aan elk model aan te passen en de lijst met ontvangers op de website compleet te maken (geheugen, tuners, Wi-Fi). De server bewaart alleen het laatste pakket van uw ontvanger."
+    ]
+   },
+   {
+    "titlu": "Testresultaten",
+    "paragrafe": [
+     "Wat bevat: wat de receptorproeven hebben gevonden die u actief start vanuit het tester-menu, onder \"Tests van de ontvanger\", wanneer uw image deze bevat: welke probes zijn uitgevoerd, welke zijn gelukt en welke niet en waarom, hoe lang ze hebben geduurd en de gemeten waarden, met het model en de versie van de image. De server bewaart alleen de bekende velden van de probes en vervangt elke tekst die lijkt op een MAC- of IP-adres met een teken.",
+     "Hoe vaak: wanneer u de testresultaten van het scherm verzendt en, bij automatisch verzenden, één keer per dag, alleen als het resultaat van de laatste uitvoering is veranderd sinds het eerdere verzenden. Hoe groot: maximaal 128 KB.",
+     "Waarvoor gebruiken: om te weten wat wel en niet werkt op elke ontvanger-model."
+    ]
+   },
+   {
+    "titlu": "Automatische verzending",
+    "paragrafe": [
+     "Als je 'Elke dag automatisch versturen' aangevinkt hebt, stuurt de receiver alleen, één keer per dag, 'Nu versturen' of je berichten. De vink is standaard ingesteld, net als de datatypes, en kun je wijzigen in de testersectie, onder 'De gegevens die ik verstuur'.",
+     "Wanneer: één keer per dag, tussen 03:00 en 06:00 volgens de tijd van de receiver, op een willekeurig moment bij elke opstart (zodat niet alle receivers tegelijk komen) en minimaal 20 uur na het eerdere verzenden. Als de receiver 's nachts is uitgeschakeld en er meer dan 26 uur zijn verstreken, wordt verzonden bij de volgende opstart, na 5-35 minuten. Nieuwe logboeken worden ook gezocht na 5 minuten na elke opstart van de interface. Er wordt niet verzonden tijdens een opname en niet terwijl pakketten worden geïnstalleerd: probeer het opnieuw na 10 minuten.",
+     "„Nu versturen”, vanuit het tester-menu of vanuit de webinterface, verzamelt alle geselecteerde typen direct en verzendt deze, met automatisch aangevinkte optie wel of niet.",
+     "Zonder internet wachten de pakketten op de receiver, in de wachtrij: maximaal 20 pakketten en 1 MB, en daarna worden de oudste eerst verwijderd. De receiver probeert opnieuw na een uur. Wat er is verzonden en wat wacht, zie je in de testersectie, onder 'Wat ik heb verzonden'; de tijd van de laatste verzending staat onderaan, in de testersectie."
+    ]
+   },
+   {
+    "titlu": "Berichten in de tester-menus",
+    "paragrafe": [
+     "Na inschrijving kun je vanuit de testersectie een bericht sturen: het soort (fout, idee of vraag), je tekst en, als je wilt, het scherm of de functie waarover je schrijft.",
+     "Alleen als u aangevinkt hebt bij verzenden, ontvangt de boodschap ook het logboek van de laatste fout, net als boven gescandeerd, en een schermafbeelding met alleen de menu's, zonder kanalafbeelding. Op de receiver, na op \"Versturen\" te drukken, heeft u 15 seconden om het testermenu te sluiten en het scherm waarop u schrijft te openen; daarna maakt de receptor een afbeelding. Vanaf de webinterface wordt de afbeelding direct gemaakt, met wat er op dat moment op het scherm staat.",
+     "Limieten: de tekst mag maximaal 4000 tekens, de screenshot maximaal 400 KB en er vertrekt maximum 10 berichten per dag. De antwoorden van het team vindt u in de tester-menus, bij \"Antwoorden van het team\".",
+     "Berichten komen vanzelf niet op het forum. Als een nuttig bericht is en iemand anders, schrijven wij een onderwerp op het forum, zonder uw gegevens, en sturen wij de link. Schrijf wachtwoorden of andere gegevens die u niet wilt dat we ontdekken niet in berichten."
+    ]
+   },
+   {
+    "titlu": "Wat de receiver niet verstuurt",
+    "lista": [
+     "de verbindingsadres wordt niet bewaard als een profielveld; technische adressen kunnen bestaan in verstuurde logboeken;",
+     "het MAC-adres en het serienummer van de receiver of de USB-apparaten (de vingerafdruk wordt berekend van de printplaat, maar worden niet bekend gemaakt);",
+     "wachtwoorden, sleutels en tokens;",
+     "naam van het Wi-Fi-netwerk;",
+     "jouw kanalenlijsten: favorieten, kabel- en terrestrische kanalen, internet-streams;",
+     "namen van jouw films en opnames;"
+    ]
+   },
+   {
+    "titlu": "Anonimisering",
+    "paragrafe": [
+     "Identifier: bij inschrijving maakt de receiver willekeurig een hexadecimaal getal van 32 cijfers. Het komt niet van het MAC-adres, het serienummer of iets anders van de receiver, dus het leidt niet tot jou. Je ziet het in de testersectie en op de webpagina van de receiver; schrijf het op als je ons iets wilt vragen zonder receiver. Wanneer je uit het programma stapt met het wissen van de gegevens, blijft de anonieme identifier voor onbepaalde tijd op de receiver. Het profiel en persoonlijke gegevens worden verwijderd.",
+     "Afdruk: de receiver berekent deze uit het MAC-adres van de netwerkkaart en het serienummer van het interne geheugen, met een functie die in één richting werkt (PBKDF2-SHA256, 100.000 iteraties); alleen het resultaat wordt verzonden, 32 hexadecimale cijfers. Dit is hetzelfde in elk slot en na elke herinstallatie, dus de server telt uw receiver maar één keer. Hieruit kunnen het MAC-adres of het serienummer niet worden afgeleid, en deze verlaten de receiver niet. We gebruiken het voor niets anders.",
+     "IP-adres: het programma van de server leest deze niet en schrijft deze ook niet, en het serverlogboek staat uitgeschakeld voor adressen van het programma. De webserver wordt alleen in het geheugen gebruikt, om aanvragen van hetzelfde adres te blokkeren, zonder deze van gegevens te voorzien. Dit sluit technische adressen niet uit die verschijnen in de verzonden logboekteksten.",
+     "Tijd: de tijd waarop de data wordt verzameld, afgerond naar de minuut, in UTC, zonder uw plaatselijke tijdzone.",
+     "De weg: gegevens gaan alleen via HTTPS, met een door de server geverifieerd certificaat. De verbinding gaat via Cloudflare, die de hele website stb.hdsatelit.com beschermt, zoals bij elke pagina."
+    ]
+   },
+   {
+    "titlu": "Naam en e-mail (optioneel)",
+    "paragrafe": [
+     "U kunt ze leeg laten; het programma blijft draaien. Als u ze invult, vertrekken ze alleen samen met het akkoord (bij inschrijving en bij het wijzigingen van velden) en blijven ze op de server in een apart tabel. De naam gebruiken we alleen om u te kunnen vragen iets over een probleem dat we op uw ontvanger hebben gevonden, en het e-mailadres alleen voor antwoorden van het team.",
+     "Als u een e-mail hebt opgegeven, ontvangt u antwoorden van het team op uw berichten (maximaal één e-mail per 10 minuten) en kunt u zich altijd afmelden, met één klik, via de link onderaan elke e-mail.",
+     "Nergens publiek zichtbaar en we geven ze aan niemand; namen staan niet onderaan. Als u ze uit het testermenu verwijdert, worden ze ook van de server verwijderd onder \"De gegevens die ik verstuur\"."
+    ]
+   },
+   {
+    "titlu": "Openbare naam en het koppelen van een account (optioneel)",
+    "paragrafe": [
+     "Als je wilt opkomen als beta-tester, selecteer je in de testersectie 'Openbaar profiel', kies je een publieke naam: 2-40 tekens, letters, cijfers, spatie, punt of streepje. De server voegt deze toe aan de publieke lijst van testers voor elk model, zodat hij verschijnt op de website, op de pagina van beta-testers en bij jouw receiver. Zonder publieke naam kom je nergens voor.",
+     "Voor de openbare naam maakt de receiver een geheime sleutel van zichzelf, alleen op de receiver gehouden, die nergens op het scherm of in de webinterface verschijnt; de server houdt alleen een afdruk ervan (SHA-256). Op de receiver schrijf geen wachtwoord.",
+     "Als de receiver het laat zien, zijn er twee manieren: koppel een account dat u al heeft op het forum van de image (stb.hdsatelit.com/forum) via een met uw telefoon gescande QR-code of via een code van 6 cijfers op de koppelingspagina; of schrijf een e-mail op de receiver, waarna de server u een bevestigingslink stuurt voor een nieuw account op het forum, waar u uw wachtwoord instelt, vanaf elk apparaat. Codes zijn eenmalig, verlopen na 10 minuten en hebben een limiet aan pogingen. Deze twee manieren verschijnen alleen op de receiver nadat we ze op de server hebben ingeschakeld.",
+     "Bij het aanmaken van een account houdt de tester-server alleen uw forum-gebruikersnaam op, gekoppeld aan de ontvanger-identifier. Het forum ziet de identifier en ook niet de door de ontvanger verzonden gegevens. Het e-mailadres voor het account gebruiken we alleen voor het account en voor antwoorden van het team.",
+     "Schakel de openbare naam altijd uit, van de receiver (\"Niet meer openbaar verschijnen\") of van de webinterface; eveneens ontkoppelen. Uitstappen uit het programma verwijdert ook de openbare naam en de koppeling; uw forum-account blijft van u."
+    ]
+   },
+   {
+    "titlu": "Hulp op afstand (optioneel)",
+    "paragrafe": [
+     "Los van de bovenstaande gegevens kunt u Hulp op afstand starten vanuit Menu > Instellingen > Hulp op afstand (tot en met versie 0.6.12 vanuit het testermenu) of vanaf de webpagina /asistenta. Alleen u start deze en u kiest de duur: 2 uur (standaard), 24 uur, een week, een maand of permanent. U kunt de duur aanpassen terwijl hij actief is en deze altijd stoppen, vanaf de receiver of de webinterface; aan het einde van de gekozen duur stopt hij vanzelf. Kiest u voor permanent, dan blijft hij actief tot u hem stopt.",
+     "Zodra hij aanstaat, ziet u een symbool op het scherm. Het team kan schermen, instellingen en het zenderbeeld zien en kan de receiver via alle menu's bedienen, inclusief de toegangsmodules, kan pakketten installeren en de interface herstarten. Verzoeken verschijnen in het logboek. U kunt op elk moment stoppen.",
+     "Wat bereiken wij: het model en de versie van de receiver, het land, de tijd en de duur van het opstarten, wat u heeft geselecteerd bij \"Waarmee helpen we je?\" en uw eigen handgeschreven regel, indien u deze heeft verstrekt, en de antwoorden op de vragen uit het logboek. We bewaren uw internetadres niet. De gegevens staan op onze server 30 dagen, daarna worden ze verwijderd. De receiver verstuurt en de afdruk; bent u ingeschreven als tester, dan stuurt u uw inschrijfsnaam of gepubliceerde naam. De hulp toegang tot instellingen en bestanden, conform de bij het opstarten getoonde informatie."
+    ]
+   },
+   {
+    "titlu": "Waarom gebruiken we gegevens",
+    "paragrafe": [
+     "Alleen om de HD Satelit-image op uw receivermodel te verbeteren: om crashes te vinden en te verhelpen, te zien hoe zwaar de receiver belast is, welke schermen het belangrijkst zijn en wat wel of niet werkt per model, en de image aan elk model aan te passen. Gescande kanalen komen ook in de database van alle receivers en in SatBase, zodat de frequenties up-to-date zijn voor iedereen, en receivergegevens helpen de receiverlijst op de site aan te vullen. We verkopen geen gegevens en gebruiken ze niet voor reclame.",
+     "Grondslag: uw toestemming. U geeft deze op de receiver of in de webinterface, met het vinkje \"Ik heb de Privacyverklaring gelezen en ga akkoord met het verzenden van de hierboven aangevinkte gegevens.\" en de knop \"Akkoord\". Het vinkje is standaard als enige niet aangevinkt, en zonder dit vinkje werkt de knop niet. U kunt uw toestemming altijd intrekken (zie hieronder).",
+     "Het enige automatische werk met gegevens: de server telt receptoren per model, één keer per model (naar afdruk), en het aantal verschijnt op de receptorpagina op de site. En als een model in alfa is en een tester wiens receptor enkele uren mee liep met de afbeelding, kan het model overstappen naar beta op de site. Het aantal en de datum zeggen niets over u."
+    ]
+   },
+   {
+    "titlu": "Waar worden de gegevens opgeslagen",
+    "paragrafe": [
+     "Op de server van de website stb.hdsatelit.com, gehuurd bij Hetzner in Duitsland ( Europese Unie). Lezen doen alleen wij, die aan de afbeelding werken."
+    ]
+   },
+   {
+    "titlu": "Hoe lang we dit bewaren",
+    "lista": [
+     "crash- en foutlogboeken en resultaten van tests: 6 maanden;",
+     "geheugen, processor, temperatuur en opstarten, daarna schermen en gebruikte functies: 12 maanden;",
+     "de gescande kanalen en de receiver-gegevens: alleen het laatste receiver-paket, zolang je bent ingeschreven;",
+     "de overeenkomst, de naam en het e-mailadres, de publieke naam en het koppelen van een account: totdat je uit het programma stapt of tot 12 maanden verstreken zijn zonder bericht van de receiver;",
+     "de receiver-vingerafdruk: zolang je bent ingeschreven; na het uittreden uit het programma bewaart de server nog 12 maanden alleen de som ervan, zonder identifier en zonder andere gegevens, zodat een nieuwe inschrijving van dezelfde receiver niet als een nieuw apparaat wordt aangekondigd;",
+     "berichten, antwoorden en bijbehorende logboeken: tot je uit het programma stapt of tot 12 maanden verstreken zijn zonder bericht van de receiver; bijlagen: 6 maanden;",
+     "Dagelijkse back-ups van de database bewaren ook verwijderde gegevens maximaal 14 dagen."
+    ],
+    "paragrafe_dupa": [
+     "De anonieme ID, willekeurig gekozen, blijft voor onbepaalde tijd op de receiver, ook na het verwijderen van de gegevens. Naam, e-mail, openbare naam, accountkoppeling, profielsleutel en persoonlijke pakketten worden verwijderd; de bewaarde ID bewaart niet het profiel of de inschrijving op de server.",
+     "„Zonder nieuws” betekent zonder enig pakket, overeenkomst of bericht van de receiver. De server verwijdert automatisch, elke dag, wat de termijn heeft overschreden. Overblijven zijn alleen het aantal testers per model en de datum waarop een model is bevestigd: er zijn geen gegevens van wie dan ook."
+    ]
+   },
+   {
+    "titlu": "Hoe u zich afmeldt en hoe u de verwijdering aanvraagt",
+    "pasi": [
+     "Je schakelt een soort gegevens uit in de testersectie, onder 'De gegevens die ik verstuur', op de receiver of in de webinterface: die soort gegevens wordt niet meer verzonden en wordt door de server geweigerd.",
+     "Schakel het vinkje \"Elke dag automatisch versturen\" uit: er komt niets meer automatisch voorbij, alleen wat u verzendt. Als u alle opties uitschakelt, worden er helemaal geen gegevens verstuurd. Wat u verstuurt blijft bewaard tot aan de bovenstaande termijnen.",
+     "Kies \"Pauzeren (registratie behouden)\": de verzending stopt en u stopt met het aantal actieve testers. De identifier, het profiel, de naam, het e-mailadres, het gekoppelde account en uw keuzes blijven behouden; wanneer u opnieuw start, hervat u dezelfde inschrijving. Pauzeren is niet wissen van gegevens.",
+     "Kies \"Programma verlaten en gegevens wissen\" op de receiver of in de webinterface: de server wis alles wat met uw identifier te maken heeft (afdruk, pakketten, kanalen, receivergegevens, proberesultaten, berichten, de naam en het e-mailadres, de gepubliceerde naam en het koppelen van een account). De receiver wis persoonlijke gegevens, de profielsleutel en persoonlijke pakketten, maar behoudt anonieme identifier op onbepaalde tijd. Zonder internet blijft het wissenverzoek opgeslagen en gaat deze de eerste keer door wanneer de verbinding terugkeert. Het herinschrijven gebruikt dezelfde identifier, met een nieuwe toestemming en zonder het gewiste profiel.",
+     "Zonder receiver (hebt u aan iemand gegeven, zelf gemaakt of start hij niet meer): stuur ons een bericht naar contact@hdsatelit.com met de identifier, en wij wissen de gegevens."
+    ],
+    "paragrafe_dupa": [
+     "Het intrekken van akkoord verandert niet wat er met de data tot dan toe mee is gedaan."
+    ]
+   },
+   {
+    "titlu": "Je rechten",
+    "paragrafe": [
+     "U heeft recht op inzage van wat wij over uw identifier hebben, en kunt een kopie van deze gegevens krijgen, de naam, het e-mailadres en de gepubliceerde naam corrigeren, het wissen van gegevens aanvragen en uw toestemming te allen tijde intrekken. Het intrekken verandert niet wat er met de gegevens tot dan toe is gedaan. Stuur ons een bericht via contact@hdsatelit.com, met de identifier, en wij antwoorden binnen een maand. Het laatste pakket dat u verstuurt ziet u altijd, zelfs op de receiver, onder \"Wat ik nu verstuur\".",
+     "Als je denkt dat we niet correct met je gegevens omgaan, kun je een klacht indienen bij de gegevensbeschermingsautoriteit: in Roemenië, Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro), of de autoriteit in je land."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Wanneer de notitie verandert",
+    "paragrafe": [
+     "Versie 5 van 29 november 2026 corrigeert de volledige assistentiebeschrijving, met gemaskte wachtwoorden in de logboeken en het technische opstartrapport. Versie 4 bepaalde het behouden van de lokale identifier; Versie 3 heeft toegangmodules en pauze toegevoegd. Het wijzigen van de notitie vereist een nieuwe overeenkomst voor betrokken gegevens. Tot aanvaarding stopt de testerij met verzenden, uitgezonderd de aanvraag voor verwijdering.",
+     "Onderin in de tester-menus ziet u de datum van uw overeenkomst en de versie van de nota die u heeft geaccepteerd."
+    ]
+   }
+  ],
+  "noutati": [
+   "Notitie beschrijft volledige assistentie, met gecensureerde wachtwoorden en het automatisch technische opstartrapport. Assistentie start alleen als u dit vraagt en u kunt deze altijd stoppen."
+  ]
+ }
+}

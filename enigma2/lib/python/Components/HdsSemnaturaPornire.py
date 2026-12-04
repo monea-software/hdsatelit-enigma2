@@ -31,7 +31,17 @@
 # ecran. Limba interfetei nu e inca activata: limba se citeste din setari (config.osd.language), traducerea din catalogul
 # gettext al ei, incarcat separat (fara sa schimbe limba interfetei); fara traducere, engleza.
 
+#
+# HOT0212A (TDN0112S nr 217; cererea lui lme, forum 1582 #2792): steagul limbii alese, cu alegerea „Language flag on the
+# startup screen” (config.usage.hds_steag_pornire, Nu din fabrica; Setari si /settings?id=usage). Alegerea si limba se citesc
+# din fisierul de setari (la pornire config nu e incarcat), deci dupa o schimbare a limbii pornirea urmatoare arata steagul
+# limbii noi. Steagurile sunt cele ale listei de limbi (data/countries, 60x40), alese la fel ca acolo: partea de dupa „_” din
+# codul limbii (ro_RO -> ro.png, fy_x-FY -> x-fy.png). Locul: in mijloc, chiar deasupra capsulei cu „HD Satelit <versiune>”
+# (sub ea raman numai 40 de puncte pana la marginea ecranului) si sub panoul barei de pornire (HdsBaraPornire.PANOU). Se pune
+# odata cu textul din colt (dupa skin.loadSkinData) si pleaca odata cu el, la primul pas al buclei.
+
 import os
+import re
 
 SITURI = "moneasoftware.com & hdsatelit.com"
 NUME_IMAGINE = "HD Satelit"
@@ -71,10 +81,22 @@ COLT_FUNDAL = (10, 14, 26, 255 - 184)   # gRGB: al patrulea = transparenta (0 pl
 COLT_TEXT = (240, 246, 252, 0)
 COLT_Z = 100
 
+# steagul (HOT0212A): masurile pe 1920x1080; capsula semnaturii are SEMN_INALTIME si sta la SEMN_JOS de marginea de jos
+# (lib/gdi/ecranpornire.cpp); STEAG_SPATIU intre steag si capsula
+CHEIE_STEAG = "config.usage.hds_steag_pornire"
+LIMBA_FABRICA = "ro_RO"
+DOSARE_STEAGURI = ("/usr/share/enigma2/countries",)
+STEAG_LATIME = 60
+STEAG_INALTIME = 40
+STEAG_SPATIU = 14
+SEMN_INALTIME = 56
+SEMN_JOS = 40
+
 _font_pus = [False]
 _ceasuri = []
 _legaturi = []
 _colt = []      # [fereastra, eticheta] cat se vede textul din colt
+_steag = []     # [fereastra, pixmap] cat se vede steagul
 
 
 def _jurnal(text):
@@ -151,18 +173,113 @@ def arata():
 		return False
 
 
-def limbaSetari(cale=CALE_SETARI):
-	"""config.osd.language din fisierul de setari („tr_TR”), sau "" (fisier lipsa, rand lipsa: limba din fabrica)."""
+def valoareSetari(nume, cale=None):
+	"""Valoarea cheii `nume` din fisierul de setari, sau "" (fisier lipsa, rand lipsa: valoarea din fabrica)."""
 	try:
-		with open(cale, "rb") as f:
+		with open(cale or CALE_SETARI, "rb") as f:
 			text = f.read(1024 * 1024).decode("utf-8", "replace")
 	except (OSError, IOError):
 		return ""
 	for rand in text.splitlines():
 		cheie, _semn, valoare = rand.partition("=")
-		if cheie.strip() == "config.osd.language":
+		if cheie.strip() == nume:
 			return valoare.strip()
 	return ""
+
+
+def limbaSetari(cale=None):
+	"""config.osd.language din fisierul de setari („tr_TR”), sau "" (fisier lipsa, rand lipsa: limba din fabrica)."""
+	return valoareSetari("config.osd.language", cale)
+
+
+def steagPornit(cale=None):
+	"""Alegerea „Language flag on the startup screen” din fisierul de setari (Nu din fabrica: config nu scrie valoarea din
+	fabrica, deci numai randul „=True” o porneste)."""
+	return valoareSetari(CHEIE_STEAG, cale).lower() == "true"
+
+
+def _dosareSteaguri():
+	"""Dosarul steagurilor temei (ca lista de limbi, Screens/LanguageSelection.py), apoi cel al imaginii."""
+	rez = []
+	try:
+		from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
+		rez.append(os.path.dirname(resolveFilename(SCOPE_CURRENT_SKIN, "countries/ro.png")))
+	except Exception:
+		pass
+	return rez + [d for d in DOSARE_STEAGURI if d not in rez]
+
+
+def fisierSteag(limba=None, dosar=None):
+	"""Calea steagului limbii „ro_RO” (partea de dupa „_”, cu litere mici, ca lista de limbi), din `dosar` sau din dosarele
+	steagurilor; limba goala = cea din fabrica; None cand nu e niciun steag pentru ea."""
+	limba = limba or LIMBA_FABRICA
+	tara = (limba.split("_", 1)[1] if "_" in limba else limba).lower()
+	if not re.match(r"^[a-z0-9-]{1,8}$", tara):
+		return None
+	for d in ([dosar] if dosar else _dosareSteaguri()):
+		cale = os.path.join(d, tara + ".png")
+		if os.path.isfile(cale):
+			return cale
+	return None
+
+
+def arataSteag():
+	"""Dupa skin.loadSkinData, cu alegerea pornita: steagul limbii alese deasupra semnaturii (vezi antetul), desenat pe loc.
+	True daca s-a pus. Nu arunca. Dupa el trebuie chemat arata() (desenul desktopului poate sterge capsula)."""
+	try:
+		if not steagPornit(CALE_SETARI):
+			return False
+		cale = fisierSteag(limbaSetari(CALE_SETARI))
+		if not cale:
+			_jurnal("niciun steag pentru limba %r" % limbaSetari(CALE_SETARI))
+			return False
+		from enigma import eWindow, ePixmap, eSize, ePoint, getDesktop
+		from Tools.LoadPixmap import LoadPixmap
+		desktop = getDesktop(0)
+		marime = desktop.size()
+		lw, lh = marime.width(), marime.height()
+		if lw < 64 or lh < 64:
+			return False
+		fx, fy = lw / 1920.0, lh / 1080.0
+		latime = max(1, int(round(STEAG_LATIME * fx)))
+		inaltime = max(1, int(round(STEAG_INALTIME * fy)))
+		fereastra = eWindow(desktop, COLT_Z)
+		fereastra.setFlag(eWindow.wfNoBorder)
+		try:
+			fereastra.setAnimationMode(0)
+		except Exception:
+			pass
+		fereastra.resize(eSize(latime, inaltime))
+		fereastra.move(ePoint((lw - latime) // 2,
+			lh - int(round((SEMN_JOS + SEMN_INALTIME + STEAG_SPATIU) * fy)) - inaltime))
+		pixmap = ePixmap(fereastra.child())
+		pixmap.move(ePoint(0, 0))
+		pixmap.resize(eSize(latime, inaltime))
+		try:
+			pixmap.setScale(1)
+		except Exception:
+			pass
+		pixmap.setPixmap(LoadPixmap(cale))
+		fereastra.show()
+		_steag[:] = [fereastra, pixmap]
+		desktop.paint()
+		_jurnal("steagul pus: %s" % os.path.basename(cale))
+		return True
+	except Exception as eroare:
+		_jurnal("steagul nepus: %s" % eroare)
+		return False
+
+
+def ascundeSteag():
+	"""Steagul pleaca (locul lui se redeseneaza la urmatorul desen al desktopului). Nu arunca."""
+	if not _steag:
+		return
+	try:
+		_steag[0].hide()
+	except Exception as eroare:
+		_jurnal("steagul nu s-a ascuns: %s" % eroare)
+	del _steag[1:]
+	del _steag[:]
 
 
 def _dosarCataloage():
@@ -267,6 +384,7 @@ def _ascunde():
 	except Exception as eroare:
 		_jurnal("nu am putut cere redesenarea: %s" % eroare)
 	ascundeColt()
+	ascundeSteag()
 	del _ceasuri[:]
 	del _legaturi[:]
 

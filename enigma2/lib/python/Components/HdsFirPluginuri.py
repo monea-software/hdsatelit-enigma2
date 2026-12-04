@@ -20,9 +20,9 @@
 #   - legarea se face cand pluginul isi importa singur modulul ecranului (un cautator in sys.meta_path, pus de
 #     PluginComponent.readPluginList prin instaleaza()); nimic nu se importa inainte. Pasii din reteta se inlocuiesc in
 #     clasa cu o intrare: chemata pe firul principal (din ceasul pluginului), porneste pasul original pe un fir de lucru,
-#     cu un „self” inlocuitor (_EcranFir), si se intoarce pe loc.
+#     cu un â€žselfâ€ť inlocuitor (_EcranFir), si se intoarce pe loc.
 #   - pe firul de lucru ruleaza NUMAI corpul pasilor din reteta (si functiile modulelor chemate de ei). Orice altceva prin
-#     „self” trece pe firul principal: self["eticheta"].setText/setValue/setRange (fara asteptare, in ordine),
+#     â€žselfâ€ť trece pe firul principal: self["eticheta"].setText/setValue/setRange (fara asteptare, in ordine),
 #     self.session.* si orice alta metoda a ecranului (cu asteptare: firul de lucru primeste rezultatul sau exceptia),
 #     self.nextjob/nextJob (pastrate pana la sfarsitul pasului, apoi chemate in ordine pe firul principal: ceasul
 #     urmatorului pas nu poate porni in mijlocul celui de acum, ca in plugin). Functiile modulelor care ating eDVBDB
@@ -35,7 +35,7 @@
 #   - o exceptie a pluginului se ridica din nou pe firul principal, din ceasul nostru, cu stiva ei (in plugin), deci
 #     Components/HdsPluginExtern.trateaza o vede ca pana acum. Ecranul inchis (EXIT) in timpul pasului: ce cere pasul de
 #     la ecran dupa inchidere se opreste (_Oprit), fara raport; un buchet inceput se termina de scris.
-#   - „cade inapoi” se hotaraste inainte de pas, niciodata la jumatatea lui: o greseala a stratului nostru la pornirea
+#   - â€žcade inapoiâ€ť se hotaraste inainte de pas, niciodata la jumatatea lui: o greseala a stratului nostru la pornirea
 #     unui pas ruleaza pasul original pe firul principal si opreste protectia pana la repornirea interfetei.
 #   - firul de lucru are aceeasi prioritate ca firul principal (NICE_FIR = 0, fara renice): pe receptorul de proba (11.11.2026) nice 10
 #     n-a schimbat nimic masurabil (cea mai lunga oprire 0,75 s fata de 0,83 s), deci nu se mai atinge prioritatea.
@@ -83,7 +83,7 @@ def _jurnal(text):
 class Reteta(object):
 	"""Un ecran al unui plugin: pasii mutati pe firul de lucru si versiunile verificate."""
 
-	def __init__(self, plugin, modul, clasa, pasi, fisiere, amprente, principal=(), ajutatoare=()):
+	def __init__(self, plugin, modul, clasa, pasi, fisiere, amprente, principal=(), ajutatoare=(), callbacks=(), generatie=None, temporar=None, importuri_principale=(), reunite=()):
 		self.plugin = plugin            # numele dosarului pluginului (pentru jurnal)
 		self.modul = modul              # modulul ecranului, numele intreg
 		self.clasa = clasa
@@ -94,6 +94,11 @@ class Reteta(object):
 		self.fisiere = tuple(fisiere)   # fisierele din dosarul pluginului care intra in amprenta, in ordinea asta
 		self.amprente = dict(amprente)  # amprenta -> versiunea verificata
 		self.principal = tuple(principal)   # (submodul, functie): functii care raman pe firul principal
+		self.callbacks = frozenset(callbacks)
+		self.generatie = generatie
+		self.temporar = temporar
+		self.importuri_principale = frozenset(importuri_principale)
+		self.reunite = frozenset(reunite)
 
 	@property
 	def pachet(self):
@@ -104,6 +109,63 @@ _JMX_FISIERE = ("globalfunctions.py", "downloads.py", "buildxml.py")
 _JMX_PRINCIPAL = (("globalfunctions", "refreshBouquets"),)
 
 RETETE = (
+	Reteta("XStreamity", "Plugins.Extensions.XStreamity.liveplayer", "XStreamity_StreamPlayer",
+		pasi=("resizeImage",), fisiere=("liveplayer.py",),
+		amprente={"49b13aa96888e8d6": "8353ba3c1507"}, generatie="_picon_req_id", temporar="original"),
+	Reteta("XStreamity", "Plugins.Extensions.XStreamity.server", "XStreamity_AddServer",
+		pasi=("save",), ajutatoare=("checkline",), fisiere=("server.py",),
+		amprente={"956612703bf1c315": "8353ba3c1507"}),
+	# Stergerea fisierelor temporare nu cere widgeturi si nu intoarce o valoare folosita.
+	Reteta("XStreamity", "Plugins.Extensions.XStreamity.vod", "XStreamity_Vod_Categories",
+		pasi=("_safe_unlink",), fisiere=("vod.py",),
+		amprente={"1c1abcfc41998dfb": "8353ba3c1507"}),
+	# Numai inchiderile verificate ale alegerii sursei; sesiunea si ferestrele raman pe UI.
+	Reteta("CiefpOscamEditor", "Plugins.Extensions.CiefpOscamEditor.plugin", "CiefpOscamEditorMain",
+		pasi=("addFreeReader",), callbacks=("onSourceSelected",), fisiere=("plugin.py",),
+		amprente={"6a9f1b61f48d0d8e": "5bfcfca48733"}),
+	Reteta("CiefpOscamEditor", "Plugins.Extensions.CiefpOscamEditor.plugin", "CiefpOscamServerPreview",
+		pasi=("addFreeReader",), callbacks=("onSourceSelected",), fisiere=("plugin.py",),
+		amprente={"6a9f1b61f48d0d8e": "5bfcfca48733"}),
+	# Contract public verificat: citiri HTTP si date Python; widgeturile trec prin proxy.
+	Reteta("CiefpIPTVBouquets", "Plugins.Extensions.CiefpIPTVBouquets.plugin", "CiefpIPTV",
+		pasi=("load_bouquets",), fisiere=("plugin.py",),
+		amprente={"4b3cf4440bf66db8": "498b861d09c9"}),
+	# CiefpSettingsStreamrelay 1.4 (d09a9fc24, pachetul din feedul extern, CFP0212A): conversia citeste tot lamedb-ul o
+	# data pentru fiecare canal din buchete (30,6 s pe firul principal, 97300f2e, sf8008 0.8.0). Conversia si scrierea
+	# buchetului pe lucrator; etichetele si intrebarea de repornire (session) raman pe firul principal.
+	Reteta("CiefpSettingsStreamrelay", "Plugins.Extensions.CiefpSettingsStreamrelay.plugin", "StreamRelayConverter",
+		pasi=("start_conversion",), ajutatoare=("convert_and_save", "get_channel_name_from_reference", "process_service_line"),
+		fisiere=("plugin.py",), amprente={"10aedff770e4fe47": "1.4-d09a9fc24"}),
+	# Ghidurile TV ale lui Ciefp facute dupa acelasi model (CFP0212A): la deschidere descarca XMLTV-ul si il parcurge
+	# cautand canalul fiecarei emisiuni prin toata lista de canale (b5ef9e2a, CiefpTvProgramSK: 23,2 s pe firul principal,
+	# vuduo4kse 0.8.0). Descarcarea si parcurgerea pe lucrator; listele (setList) si updateEPGAndPicon (sigla, ePicLoad)
+	# raman pe firul principal, chemate prin ecranul inlocuitor.
+	Reteta("CiefpTvProgramSK", "Plugins.Extensions.CiefpTvProgramSK.plugin", "CiefpTvProgramSK",
+		pasi=("downloadAndParseData",), ajutatoare=("parseXMLData",), fisiere=("plugin.py",),
+		amprente={"61546c3b09e4fd70": "1.3-e638a1ffd"}),
+	Reteta("CiefpTvProgramA1HR", "Plugins.Extensions.CiefpTvProgramA1HR.plugin", "CiefpTvProgramA1HR",
+		pasi=("downloadAndParseData",), ajutatoare=("parseXMLData",), fisiere=("plugin.py",),
+		amprente={"99eb1208c5ae99d0": "1.3-de2fc22be"}),
+	Reteta("CiefpTvProgramSBB", "Plugins.Extensions.CiefpTvProgramSBB.plugin", "CiefpTvProgramSBB",
+		pasi=("downloadAndParseData",), ajutatoare=("parseXMLData",), fisiere=("plugin.py",),
+		amprente={"c028ef8996125ae1": "1.1-abad455ed"}),
+	Reteta("CiefpTvTodayDE", "Plugins.Extensions.CiefpTvTodayDE.plugin", "CiefpTvTodayDE",
+		pasi=("downloadAndParseData",), ajutatoare=("parseXMLData",), fisiere=("plugin.py",),
+		amprente={"4e55e82d39637841": "1.2-636d0e34e"}),
+	Reteta("CiefpEPGshare", "Plugins.Extensions.CiefpEPGshare.plugin", "CiefpEPGshare",
+		pasi=("downloadAndParseData",), ajutatoare=("parseXMLData",), fisiere=("plugin.py",),
+		amprente={"a0bfbb2096f56cd9": "1.1-e5a1cf97c"}),
+	# Actualizarea listelor live: descarcarea si materializarea generatorului nu folosesc native.
+	# loadLive si ceilalti pasi raman pe UI; nextJob ii cheama dupa sfarsitul descarcarii.
+	Reteta("BouquetMakerXtream", "Plugins.Extensions.BouquetMakerXtream.update2", "BmxUpdate",
+		pasi=("downloadXtreamLive",), fisiere=("update2.py", "globalfunctions.py"),
+		amprente={"1ef87fb682e2fa5c": "1.82-cad9baaaf"}),
+	# Diagnosticul 2.3: datele si istoricul pe lucrator; citirea serviciului nativ ramane pe UI.
+	Reteta("E2Doctor", "Plugins.Extensions.E2Doctor.plugin", "E2DoctorDashboard",
+		pasi=("scan",), fisiere=("plugin.py",),
+		amprente={"3288e177742813ae": "2.3-b2e3c3e", "94fa1e3358b44b70": "2.3-b2e3c3e",
+			"62e7663f351c34b7": "2.3-4bd2e8d", "e799bc072e668308": "2.3-4bd2e8d"},
+		principal=(("plugin", "check_live_tuner"),)),
 	# JediMakerXtream 6.32, 6.34 and 6.37; exact package bytes, including CRLF.
 	# buildbouquet.py la fel in amandoua (in afara de pauza, 5 / 10 ms)
 	Reteta("JediMakerXtream", "Plugins.Extensions.JediMakerXtream.buildbouquet", "JediMakerXtream_BuildBouquets",
@@ -124,7 +186,7 @@ RETETE = (
 	# de PC (xtream live si VOD, lista M3U externa), alese dupa graful apelurilor. Serialele (downloadXtreamSeries,
 	# loadSeries, processSeriesChunk ... createSeriesBouquets), lista locala (parseLocal), finished, exit, start, nextJob,
 	# _scheduleSeriesChunk si updateJson raman pe firul principal, ca in plugin. Ajutatoarele (parsarea M3U, XMLTV,
-	# bouquets.tv grupat, clearCaches: trei os.system „echo N > /proc/sys/vm/drop_caches”) ruleaza pe fir numai cand le
+	# bouquets.tv grupat, clearCaches: trei os.system â€žecho N > /proc/sys/vm/drop_cachesâ€ť) ruleaza pe fir numai cand le
 	# cheama un pas mutat; chemate din finished() sau din seriale raman pe firul principal, deci calea serialelor ramane
 	# neschimbata.
 	# Amprentele 1.82: 071d2b4026598f50 = fisierele cu capete de rand LF, cum le pune pe receptor installer.sh al autorului
@@ -137,6 +199,13 @@ RETETE = (
 		fisiere=("buildbouquets.py", "globalfunctions.py", "parsem3u.py", "seriesparsem3u.py", "bouquetorder.py"),
 		amprente={"071d2b4026598f50": "1.82", "f96938ba9a3a231e": "1.82"},
 		principal=(("globalfunctions", "refreshBouquets"),)),
+	Reteta("Levi45Addons", "Plugins.Extensions.Levi45Addons.plugin", "AddonsGroups",
+		pasi=("check_vers",), fisiere=("plugin.py", "Utils.py"),
+		amprente={"d1411f1a6031d80d": "10.3", "121a98d904db0faf": "10.3"}),
+	Reteta('FootOnSat', 'Plugins.Extensions.FootOnSat.ui.interface', 'FootOnsatNotifScreen',
+		pasi=('checkforNotif',), ajutatoare=('deloldRecords',), fisiere=('interface.py',),
+		amprente={'251763544e69fe02': 'public-4fc66d5f'}, principal=(('interface', 'getPage'),),
+		importuri_principale=('Screens.Standby',), reunite=('checkforNotif',)),
 )
 
 
@@ -160,10 +229,170 @@ LIMITE = (
 		porneste="buildPicons", lucru="fetch_url", procesor="makePicon"),
 )
 
+# Numai functii fara argumente, rezultat sau API grafic, verificate separat de retetele ecranelor.
+# Amprenta codului ignora numarul randului si calea, nu operatiile, constantele sau versiunea Python.
+FUNCTII_IO = {
+	'Plugins.Extensions.CacheFlush.ui': {'dropCache': frozenset((
+		'a81b6e8e07a098a904ede6462c51cbe4e2b5726e828aa4f533c4f39e7c8a43b5',
+		'4b0ab6d251ec703609f3833c978e8ef0d084d60b175c18972ebde4ef3c3ce4bf',
+	))},
+	"Plugins.Extensions.XStreamity.utils": {"clearCaches": frozenset((
+		"2a4b8934052314b164577e492cf995d8fd3770278642106ab36a8576e435bfc6",
+		"fa28ae631252acbe2620fa9628e55443415fa81e3715f87430061b906c772290",
+	))},
+}
+_functiiIoVazute = {}
+FUNCTII_DATE = {'Plugins.Extensions.vavoo.vUtils': {'thread_cpu': frozenset((
+	'baad9ff96e865c3785eea59fb1d3940e2e4dacb117a1be6b444ba76f2d9518fa',
+	'6c2ff05b6c6b6c9fa1137aa7c0a1924eb416db68c88ac4a13fc19547ebd88040',
+))}}
+DOWNLOAD_MODULE = ('Plugins.Extensions.XStreamity.menu', 'Plugins.Extensions.XStreamity.playlists',
+	'Plugins.Extensions.BouquetMakerXtream.playlists')
+ICON_MODULE = ('Plugins.Extensions.IPTVPlayer.components.iconmenager',)
+
+
+def _amprentaFunctieIO(functie):
+	from types import FunctionType
+	if not isinstance(functie, FunctionType):
+		return None
+	c = functie.__code__
+	if any(type(x) not in (str, bytes, int, float, bool, type(None)) for x in c.co_consts):
+		return None
+	date = (sys.version_info[:2], c.co_code, c.co_names, c.co_consts, c.co_varnames,
+		c.co_argcount, c.co_kwonlyargcount, c.co_posonlyargcount, c.co_flags, c.co_freevars,
+		c.co_cellvars, c.co_exceptiontable)
+	return hashlib.sha256(repr(date).encode("utf-8")).hexdigest()
+
+
+def _functieIO(functie):
+	"""O operatiune de intretinere: un lucrator si cel mult o cerere suplimentara."""
+	lacat = threading.Lock()
+	executie = threading.Lock()
+	gata = threading.Event()
+	gata.set()
+	stare = {"pornit": False, "reia": False}
+	def ruleaza():
+		while True:
+			try:
+				with executie:
+					functie()
+			except Exception as eroare:
+				_jurnal("intretinerea %s: %s" % (functie.__name__, type(eroare).__name__))
+			with lacat:
+				if stare["reia"]:
+					stare["reia"] = False
+				else:
+					stare["pornit"] = False
+					gata.set()
+					return
+	def cere(*args, **kwargs):
+		if args or kwargs:
+			return functie(*args, **kwargs)
+		if not _pePrincipal():
+			with executie:
+				return functie()
+		with lacat:
+			if stare["pornit"]:
+				stare["reia"] = True
+				return None
+			stare["pornit"] = True
+			gata.clear()
+		try:
+			import _thread
+			_thread.start_new_thread(ruleaza, ())
+		except Exception as eroare:
+			with lacat:
+				stare["pornit"] = stare["reia"] = False
+				gata.set()
+			_jurnal("intretinerea %s asteapta o cerere noua: %s" % (functie.__name__, type(eroare).__name__))
+		return None
+	cere.__name__, cere.__doc__, cere.__module__ = functie.__name__, functie.__doc__, functie.__module__
+	cere.__qualname__ = functie.__qualname__
+	cere._hds_ioOriginal = functie
+	cere._hds_ioGata = gata
+	return cere
+
+
+def _legaFunctiiIO(nume, modul):
+	for nume_functie, acceptate in FUNCTII_IO.get(nume, {}).items():
+		functie = getattr(modul, nume_functie, None)
+		if getattr(functie, "_hds_ioOriginal", None) is not None:
+			continue
+		amprenta = _amprentaFunctieIO(functie)
+		if amprenta in acceptate:
+			setattr(modul, nume_functie, _functieIO(functie))
+			_jurnal("%s.%s: intretinerea merge pe lucrator" % (nume, nume_functie))
+		elif _functiiIoVazute.get((nume, nume_functie), False) != amprenta:
+			_functiiIoVazute[(nume, nume_functie)] = amprenta
+			_jurnal("%s.%s: amprenta %s neverificata; functia ramane neschimbata" % (nume, nume_functie, amprenta or "lipsa"))
+
+
+def _legaFunctiiDate(nume, modul):
+	for nume_functie, acceptate in FUNCTII_DATE.get(nume, {}).items():
+		functie = getattr(modul, nume_functie, None)
+		if getattr(functie, '_hds_dateOriginal', None) is not None:
+			continue
+		semn = _amprentaFunctieIO(functie)
+		if (semn not in acceptate or getattr(modul, 'listdir', None) is not os.listdir
+				or getattr(modul, 'join', None) is not os.path.join):
+			_jurnal('%s.%s: contract de date neverificat %s' % (nume, nume_functie, semn or 'lipsa'))
+			continue
+		from Components import HdsProcFundal
+		def date(task_dir=functie.__defaults__[0], original=functie):
+			if not _pePrincipal():
+				return original(task_dir)
+			citit = HdsProcFundal.citestePeriodic(original, task_dir)
+			return dict(citit) if isinstance(citit, dict) else {}
+		date._hds_dateOriginal = functie
+		date.__name__, date.__doc__ = functie.__name__, functie.__doc__
+		setattr(modul, nume_functie, date)
+		date()
+		_jurnal('%s.%s: fotografia de date se citeste pe lucrator' % (nume, nume_functie))
+
 _activ = [True]                 # False dupa o greseala a stratului nostru: pana la repornirea interfetei, nimic mutat
 # plugin -> _Lucrator-ul care a pornit ultimul pas: un singur fir viu pe plugin (ecranele lui impart variabilele
 # modulelor si bouquets.tv; un ecran inchis cu EXIT in mijlocul unui pas isi termina pasul cat altul se deschide)
 _firePlugin = {}
+_temporareDeSters = deque()
+_firStergere = None
+_ceasStergere = None
+_legaturaStergere = None
+
+
+def _pasStergereTemporare():
+	global _firStergere
+	if not _temporareDeSters:
+		return
+	if _firStergere is None or not _firStergere.is_alive():
+		def sterge():
+			while _temporareDeSters:
+				try:
+					os.remove(_temporareDeSters.popleft())
+				except OSError:
+					pass
+		try:
+			from Tools.HdsFirScurt import FirScurt
+			_firStergere = FirScurt(sterge, nume='HdsTemporarePlugin')
+		except Exception:
+			_ceasStergere.start(1000, True)
+			return
+	_ceasStergere.start(50, True)
+
+
+def _cereStergereTemporare(cai):
+	global _ceasStergere, _legaturaStergere
+	_temporareDeSters.extend(c for c in cai if isinstance(c, (str, bytes)))
+	if not _temporareDeSters:
+		return
+	if _ceasStergere is None:
+		_ceasStergere, _legaturaStergere = _faCeas(_pasStergereTemporare)
+	_pasStergereTemporare()
+
+
+def _temporarulPasului(reteta, a, k):
+	return (a[0] if a else k.get(reteta.temporar)) if getattr(reteta, 'temporar', None) else None
+
+
 _gil = {"pasi": 0, "vechi": None}     # pasii care ruleaza acum (toate pluginurile) si intervalul GIL de dinainte
 
 
@@ -202,7 +431,40 @@ def _lucruCurent():
 
 
 def _pePrincipal():
-	return threading.current_thread() is threading.main_thread()
+	return threading.get_ident() == threading.main_thread().ident
+
+
+def _cuImporturiPrincipale(original, lucrator):
+	"""Importurile native declarate de reteta se rezolva pe interfata."""
+	import types
+	importuri = lucrator.reteta.importuri_principale
+	if not importuri:
+		return original
+	builtins = dict(original.__builtins__)
+	importa = builtins['__import__']
+	def importaAles(nume, globals=None, locals=None, fromlist=(), level=0):
+		if nume not in importuri or level:
+			return importa(nume, globals, locals, fromlist, level)
+		def peInterfata():
+			modul = importa(nume, globals, locals, fromlist, level)
+			if nume == 'Screens.Standby' and tuple(fromlist) == ('inStandby',):
+				obiect = modul.inStandby
+				if obiect is None:
+					return types.SimpleNamespace(inStandby=None)
+				def trezeste():
+					if modul.inStandby is obiect and obiect.isActive():
+						return obiect.Power()
+				proxy = types.SimpleNamespace(
+					isActive=lambda: lucrator.trimite(obiect.isActive, (), {}, True),
+					Power=lambda: lucrator.trimite(trezeste, (), {}, True))
+				return types.SimpleNamespace(inStandby=proxy)
+			return modul
+		return lucrator.trimite(peInterfata, (), {}, True)
+	builtins['__import__'] = importaAles
+	globale = dict(original.__globals__, __builtins__=builtins)
+	f = types.FunctionType(original.__code__, globale, original.__name__, original.__defaults__, original.__closure__)
+	f.__kwdefaults__ = original.__kwdefaults__
+	return f
 
 
 # ---------------------------------------------------------------- amprenta si verificarea codului
@@ -296,6 +558,78 @@ def lega(reteta, modul, radacina_fisiere=None):
 
 
 def _dupaImport(nume, modul):
+	if nume in ('Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log'):
+		from Components.HdsCachePluginuri import adapteaza
+		adapteaza(modul)
+		return
+	if nume == 'Plugins.Extensions.MultiBootSelector.plugin':
+		from Components.HdsListaSloturiCompat import adapteaza
+		adapteaza(modul)
+		return
+	if nume == 'ssl':
+		try:
+			from Components.HdsTermenPluginuri import sslImportat
+			sslImportat(modul)
+		except Exception as eroare:
+			_jurnal("termenul TLS: %s" % type(eroare).__name__)
+		return
+	if nume == 'Plugins.Extensions.MOHBoot.ui':
+		try:
+			from Components.HdsMohSync import adapteaza
+			adapteaza(modul)
+		except Exception as e:
+			_jurnal('sincronizarea extensiei: %s' % type(e).__name__)
+	if nume == 'Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer':
+		try:
+			from Components.HdsArtaPlayer import adapteaza
+			adapteaza(modul)
+		except Exception as e:
+			_jurnal('imaginile playerului: %s' % type(e).__name__)
+	if nume in ('Plugins.Extensions.GTIPTVPlayerPro.opaque_row_art', 'Plugins.Extensions.GTIPTVPlayerPro.native_live_category_list'):
+		try:
+			from Components.HdsArtaGt import adapteaza
+			adapteaza(modul)
+		except Exception as e:
+			_jurnal('arta listelor: %s' % type(e).__name__)
+	if nume == 'Plugins.Extensions.YouTube.compat':
+		try:
+			from Components.HdsYoutubeUrl import adapteaza
+			adapteaza(modul)
+		except Exception as e:
+			_jurnal('cererea video: %s' % type(e).__name__)
+	if nume == 'Plugins.Extensions.UltraStalker.ui_screens_home':
+		try:
+			from Components.HdsArtaPlugin import adapteaza
+			adapteaza(modul)
+		except Exception as e:
+			_jurnal('fundalul extensiei: %s' % type(e).__name__)
+	if nume in ('Plugins.Extensions.LinuxsatPanel.plugin', 'Components.Renderer.g17RefTV'):
+		try:
+			from Components import HdsFisierePlugin
+			HdsFisierePlugin.instaleaza(modul)
+			HdsFisierePlugin.pregateste(modul)
+		except Exception as e:
+			_jurnal('resursele extensiei: %s' % type(e).__name__)
+	if nume == 'Plugins.Extensions.NeoRadio.plugin':
+		try:
+			from Components.HdsBuchetePlugin import adapteaza
+			adapteaza(modul)
+		except Exception as e:
+			_jurnal('indexul radioului: %s' % type(e).__name__)
+	if nume == "Plugins.Extensions.E2iPTVLab.screen2":
+		try:
+			from Components.HdsDosarePlugin import adapteaza
+			adapteaza(modul)
+		except Exception as e:
+			_jurnal("citirea dosarelor: %s" % type(e).__name__)
+	_legaFunctiiIO(nume, modul)
+	_legaFunctiiDate(nume, modul)
+	if nume in DOWNLOAD_MODULE:
+		from Components.HdsDownloadPluginuri import leaga as leagaDownload
+		leagaDownload(nume, modul)
+	if nume in ICON_MODULE:
+		from Components.HdsIconPluginuri import leaga as leagaIcon
+		leagaIcon(modul)
 	for r in RETETE:
 		if r.modul == nume:
 			try:
@@ -332,7 +666,7 @@ class _Cautator(object):
 	"""In sys.meta_path: pentru modulele din RETETE ia specificatia de la ceilalti cautatori si ii pune _Incarcator."""
 
 	def __init__(self):
-		self.nume = frozenset([r.modul for r in RETETE] + [l.modul for l in LIMITE])
+		self.nume = frozenset(['ssl', 'Plugins.Extensions.MultiBootSelector.plugin', 'Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log', 'Plugins.Extensions.E2iPTVLab.screen2', 'Plugins.Extensions.NeoRadio.plugin', 'Plugins.Extensions.LinuxsatPanel.plugin', 'Components.Renderer.g17RefTV', 'Plugins.Extensions.UltraStalker.ui_screens_home', 'Plugins.Extensions.YouTube.compat', 'Plugins.Extensions.GTIPTVPlayerPro.opaque_row_art', 'Plugins.Extensions.GTIPTVPlayerPro.native_live_category_list', 'Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer', 'Plugins.Extensions.MOHBoot.ui'] + [r.modul for r in RETETE] + [l.modul for l in LIMITE] + list(FUNCTII_IO) + list(DOWNLOAD_MODULE) + list(FUNCTII_DATE) + list(ICON_MODULE))
 
 	def find_spec(self, nume, cale=None, tinta=None):
 		if nume not in self.nume or getattr(_local, "caut", False):
@@ -361,10 +695,15 @@ _cautator = [None]
 def instaleaza():
 	"""Din PluginComponent.readPluginList; de cate ori e chemat, o singura data. Nu arunca."""
 	try:
+		from Components import HdsTermenPluginuri
+		HdsTermenPluginuri.instaleaza()
+	except Exception as e:
+		_jurnal('termenele de retea: %s' % type(e).__name__)
+	try:
 		if _cautator[0] is None:
 			_cautator[0] = _Cautator()
 			sys.meta_path.insert(0, _cautator[0])
-		for nume in [r.modul for r in RETETE] + [l.modul for l in LIMITE]:
+		for nume in ['Plugins.Extensions.MultiBootSelector.plugin', 'Plugins.Extensions.TiviMateE2.ui_preload', 'Plugins.Extensions.TiviMateE2.storage', 'Plugins.Extensions.UltraStalker.log', 'Plugins.Extensions.E2iPTVLab.screen2', 'Plugins.Extensions.NeoRadio.plugin', 'Plugins.Extensions.LinuxsatPanel.plugin', 'Components.Renderer.g17RefTV', 'Plugins.Extensions.UltraStalker.ui_screens_home', 'Plugins.Extensions.YouTube.compat', 'Plugins.Extensions.GTIPTVPlayerPro.opaque_row_art', 'Plugins.Extensions.GTIPTVPlayerPro.native_live_category_list', 'Plugins.Extensions.IPTVPlayer.components.iptvextmovieplayer', 'Plugins.Extensions.MOHBoot.ui'] + [r.modul for r in RETETE] + [l.modul for l in LIMITE] + list(FUNCTII_IO) + list(DOWNLOAD_MODULE) + list(FUNCTII_DATE) + list(ICON_MODULE):
 			m = sys.modules.get(nume)
 			if m is not None:
 				_dupaImport(nume, m)
@@ -441,7 +780,7 @@ class _Pas(object):
 			if _activ[0]:
 				return l.cere(self._nume, self._orig, a, k)
 			return self._orig(l.ecran, *a, **k)
-		return self._orig(l.proxy, *a, **k)     # un fir pornit chiar de pas: tot prin „self”-ul inlocuitor
+		return self._orig(l.proxy, *a, **k)     # un fir pornit chiar de pas: tot prin â€žselfâ€ť-ul inlocuitor
 
 
 class _PeFirulPrincipal(object):
@@ -454,11 +793,26 @@ class _PeFirulPrincipal(object):
 
 	def __getattr__(self, nume):
 		self._l.verificaInchis()
+		if nume == 'instance':
+			v = self._l.trimite(getattr, (self._o, nume), {}, True)
+			return _PeFirulPrincipal(self._l, v) if v is not None else None
 		v = getattr(self._o, nume)
 		if not callable(v):
 			return v
 		l = self._l
 		asteapta = nume not in self._fara
+		if nume == "openWithCallback" and l.reteta.callbacks:
+			def deschide(callback, *a, **k):
+				cod = getattr(callback, "__code__", None)
+				if cod is not None and cod.co_name in l.reteta.callbacks:
+					original = callback
+					def peLucrator(*args, **kwargs):
+						if not _pePrincipal():
+							return original(*args, **kwargs)
+						return l.cere(cod.co_name, lambda _self, *a, **k: original(*a, **k), args, kwargs)
+					callback = peLucrator
+				return l.trimite(v, (callback,) + a, k, True)
+			return deschide
 		return lambda *a, **k: l.trimite(v, a, k, asteapta)
 
 	def __getitem__(self, cheie):
@@ -469,7 +823,7 @@ class _PeFirulPrincipal(object):
 
 
 class _EcranFir(object):
-	"""„self”-ul pasilor mutati: datele ecranului direct, tot ce atinge interfata pe firul principal."""
+	"""â€žselfâ€ť-ul pasilor mutati: datele ecranului direct, tot ce atinge interfata pe firul principal."""
 
 	__slots__ = ("_e", "_l")
 
@@ -542,6 +896,7 @@ class _Lucrator(object):
 		self.celMaiLung = (0.0, "")
 		self.inceput = 0.0
 		self.numePas = ""
+		self._generatiePas = None
 		onClose = getattr(ecran, "onClose", None)
 		if onClose is not None:
 			onClose.append(self._laInchidere)
@@ -554,31 +909,44 @@ class _Lucrator(object):
 
 	def cere(self, nume, orig, a, k):
 		if self.inchis:
+			if getattr(self.reteta, 'temporar', None):
+				_cereStergereTemporare((_temporarulPasului(self.reteta, a, k),))
 			return None
 		if self.fir is not None or self._altViu():
+			if nume in self.reteta.reunite:
+				return None
 			self.amanate.append((nume, orig, a, k))
 			if self.fir is None:        # asteapta firul celuilalt ecran: pompa se uita la el
 				self.ceas.start(PAS_POMPA_MS, False)
 			return None
+		generatie = getattr(self.reteta, 'generatie', None)
+		if generatie:
+			self._generatiePas = k.get('req_id', a[1] if len(a) > 1 else None)
 		if not self.pasi:
 			_jurnal("%s: %s pe firul de lucru" % (self.reteta.clasa, nume))
 		self.exceptie = None
 		self.numePas = nume
 		self.inceput = time.monotonic()
 		try:
-			fir = threading.Thread(target=self._ruleaza, args=(orig, a, k), name="HdsFirPlugin")
-			fir.daemon = True
+			from Tools.HdsFirFundal import FirFundal
+			fir = FirFundal(target=lambda: self._ruleaza(orig, a, k), name="HdsFirPlugin")
 			self.fir = fir
 			_firePlugin[self.reteta.plugin] = self
 			_incepePas()
 			try:
+				self.ceas.start(PAS_POMPA_MS, False)
 				fir.start()
 			except Exception:
+				self.ceas.stop()
 				_terminaPas()
 				raise
-			self.ceas.start(PAS_POMPA_MS, False)
 		except Exception as e:      # inainte sa ruleze ceva din pas: pasul pe firul principal, ca in plugin
 			self.fir = None
+			if getattr(self.reteta, 'generatie', None):
+				self._generatiePas = None
+				_cereStergereTemporare((_temporarulPasului(self.reteta, a, k),))
+				self.ecran.loadDefaultImage()
+				return None
 			_opreste("firul de lucru nu porneste (%r)" % (e,))
 			return orig(self.ecran, *a, **k)
 		return None
@@ -638,6 +1006,8 @@ class _Lucrator(object):
 		if self.inchis:
 			return
 		self.inchis = True
+		if getattr(self.reteta, 'temporar', None):
+			_cereStergereTemporare([_temporarulPasului(self.reteta, a, k) for _n, _f, a, k in self.amanate])
 		self.amanate = []
 		self.laSfarsit = []
 		if self.pasi or self.fir is not None:
@@ -654,13 +1024,22 @@ class _Lucrator(object):
 			except Exception:
 				pass
 		try:
-			orig(self.proxy, *a, **k)
+			if not getattr(self.reteta, 'generatie', None) or self._generatiePas is None or getattr(self.ecran, self.reteta.generatie, None) == self._generatiePas:
+				_cuImporturiPrincipale(orig, self)(self.proxy, *a, **k)
 		except _Oprit:
 			pass
 		except BaseException as e:
 			if not self.inchis:
 				self.exceptie = e
 		finally:
+			if getattr(self.reteta, 'temporar', None):
+				cale = _temporarulPasului(self.reteta, a, k)
+				if isinstance(cale, (str, bytes)):
+					try:
+						os.remove(cale)
+					except OSError:
+						pass
+			self._generatiePas = None
 			_local.lucru = None
 
 	def verificaInchis(self):
@@ -668,6 +1047,12 @@ class _Lucrator(object):
 			raise _Oprit()
 
 	def trimite(self, functie, a, k, asteapta):
+		generatie = getattr(self.reteta, 'generatie', None)
+		if generatie and self._generatiePas is not None:
+			original, ceruta = functie, self._generatiePas
+			def functie(*args, **kwargs):
+				if getattr(self.ecran, generatie, None) == ceruta:
+					return original(*args, **kwargs)
 		if _pePrincipal():
 			return functie(*a, **k)
 		# firul de lucru, sau un fir pornit chiar de pas (ThreadPool): tot pe firul principal

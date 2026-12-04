@@ -2,12 +2,16 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# HdsTemaTv: tema interfetei de pe televizor, Clasic sau Pro. Logica comuna a ecranului "Tema interfeței" (Meniu >
+# HdsTemaTv: tema interfetei de pe televizor, Clasic, Pro sau Simplu. Logica comuna a ecranului "Tema interfeței" (Meniu >
 # Interfata si aspect, Screens/HdsTemaInterfata.py) si a paginii web /tema-tv (HdsWebControl/tema_tv_web.py).
 #
-# - Setarea: config.skin.tema_tv ("clasic" / "pro"), facuta in skin.py (se citeste la pornire, inainte de ecrane).
+# - Setarea: config.skin.tema_tv ("clasic" / "pro" / "simplu"), facuta in skin.py (se citeste la pornire, inainte de ecrane).
 # - Tema Pro = ecranele din /usr/share/enigma2/HDSatelit/skin_pro.xml (pachetul skinului) incarcate peste cele cu
 #   acelasi nume din skin.xml; culorile raman ale paletei alese in Setari skin. Fara fisier, tema Pro nu se poate alege.
+# - Tema Simplu (THM0112A, Eduard 01.12.2026) = toate ecranele si panourile skinului, in limbajul aplicatiilor IPTV
+#   (carduri rotunjite, accent, sigle, progres), din skin_simplu.xml; cu ea lista de canale e mereu in stilul aplicatiei
+#   IPTV (Components/HdsIptvClasic.alegere), fara alta setare, iar randul "Aspectul listei de canale" se ascunde
+#   (SystemInfo["HdsTemaSimplu"], requires= in setup.xml). Valoarea aleasa acolo ramane neatinsa pentru Clasic si Pro.
 # - Schimbarea se aplica la repornirea interfetei (TryQuitMainloop 3, calea sigura din meniu): skinul se citeste o
 #   singura data, la pornire. Setarile nu se pierd (se scriu in /etc/enigma2/settings inainte de repornire).
 # - E separata de tema interfetei web (config.plugins.hdswebcontrol.tema_web, cookie-ul browserului): nimic de aici nu
@@ -20,12 +24,15 @@
 
 import os
 
-TEME = ("clasic", "pro")
+TEME = ("clasic", "pro", "simplu")
 IMPLICITA = "clasic"
 DOSAR_SKIN = "/usr/share/enigma2/HDSatelit"
 FISIER_PRO = "skin_pro.xml"
+FISIER_SIMPLU = "skin_simplu.xml"
+FISIERE = {"pro": FISIER_PRO, "simplu": FISIER_SIMPLU}
+SYSTEMINFO = "HdsTemaSimplu"
 # previzualizarile din pachetul skinului (capturi din emulator, 640x360, paleta implicita)
-POZE = {"clasic": "tema/clasic.jpg", "pro": "tema/pro.jpg"}
+POZE = {"clasic": "tema/clasic.jpg", "pro": "tema/pro.jpg", "simplu": "tema/simplu.jpg"}
 
 
 def N_(text):
@@ -33,15 +40,22 @@ def N_(text):
 
 
 # numele si descrierile, traduse la afisare (in romana in cod, ca restul ecranelor Hds)
-NUME = {"clasic": N_("Clasic"), "pro": N_("Pro")}
-ETICHETA = {"clasic": N_("Aerisit"), "pro": N_("Dens")}
+NUME = {"clasic": N_("Clasic"), "pro": N_("Pro"), "simplu": N_("Simplu")}
+ETICHETA = {"clasic": N_("Aerisit"), "pro": N_("Dens"), "simplu": N_("Ca o aplicație")}
 SCURT = {
 	"clasic": N_("Aspect aerisit, ca până acum"),
 	"pro": N_("Mai multe informații pe ecran"),
+	"simplu": N_("Ca o aplicație de televiziune"),
 }
 DESCRIERE = {
 	"clasic": N_("Rânduri mari și puține lucruri pe ecran; meniurile lasă imaginea televizorului să se vadă în dreapta."),
 	"pro": N_("Panouri cu informații tehnice (semnal, emisiune, receptor), litere mai mici, bara de sus cu ceasul și data, legenda tastelor jos."),
+	"simplu": N_("Carduri rotunjite, sigle și ghidul la vedere; lista de canale cu grupe, previzualizare și Acum/Urmează, fără alte setări."),
+}
+# mesajul cand fisierul unei teme lipseste din skinul instalat
+TEXT_LIPSA = {
+	"pro": N_("Tema Pro lipsește din skinul instalat. Actualizează skinul HDSatelit."),
+	"simplu": N_("Tema Simplu lipsește din skinul instalat. Actualizează skinul HDSatelit."),
 }
 
 
@@ -105,13 +119,34 @@ def caleFisierPro(dosar=None):
 	return os.path.join(dosar or DOSAR_SKIN, FISIER_PRO)
 
 
-def proDisponibil(dosar=None, exista=None):
-	"""True cand pachetul skinului are ecranele Pro (skin_pro.xml)."""
+def caleFisier(tema, dosar=None):
+	"""Fisierul ecranelor unei teme (None pentru Clasic: skin.xml insusi)."""
+	if tema not in FISIERE:
+		return None
+	return os.path.join(dosar or DOSAR_SKIN, FISIERE[tema])
+
+
+def disponibila(tema, dosar=None, exista=None):
+	"""True cand tema se poate alege: Clasic mereu, Pro si Simplu numai cu fisierul lor in pachetul skinului."""
+	if tema not in TEME:
+		return False
+	if tema not in FISIERE:
+		return True
 	exista = exista or os.path.isfile
 	try:
-		return bool(exista(caleFisierPro(dosar)))
+		return bool(exista(caleFisier(tema, dosar)))
 	except Exception:
 		return False
+
+
+def proDisponibil(dosar=None, exista=None):
+	"""True cand pachetul skinului are ecranele Pro (skin_pro.xml)."""
+	return disponibila("pro", dosar, exista)
+
+
+def simpluDisponibil(dosar=None, exista=None):
+	"""True cand pachetul skinului are ecranele Simplu (skin_simplu.xml)."""
+	return disponibila("simplu", dosar, exista)
 
 
 def aleasa(config=None):
@@ -124,8 +159,8 @@ def aleasa(config=None):
 
 
 def activa(dom_skins=None):
-	"""Tema cu care a pornit interfata acum: "pro" daca skin.py a incarcat skin_pro.xml (radacina lui are
-	hds-tema="pro"; caile nu ajung, skin.xml si skin_pro.xml stau in acelasi dosar), altfel "clasic"."""
+	"""Tema cu care a pornit interfata acum: "pro" / "simplu" daca skin.py a incarcat skin_pro.xml / skin_simplu.xml
+	(radacina lor are hds-tema="pro" / "simplu"; caile nu ajung, fisierele stau in acelasi dosar), altfel "clasic"."""
 	if dom_skins is None:
 		try:
 			import skin
@@ -134,11 +169,27 @@ def activa(dom_skins=None):
 			return IMPLICITA
 	for _cale, radacina in dom_skins:
 		try:
-			if radacina.get("hds-tema") == "pro":
-				return "pro"
+			t = radacina.get("hds-tema")
 		except Exception:
-			pass
+			continue
+		if t in ("pro", "simplu"):
+			return t
 	return "clasic"
+
+
+def esteSimplu(dom_skins=None):
+	"""True cand interfata a pornit cu tema Simplu (lista de canale in stilul aplicatiei IPTV, fara alta setare)."""
+	return activa(dom_skins) == "simplu"
+
+
+def actualizeazaSystemInfo(dom_skins=None):
+	"""SystemInfo["HdsTemaSimplu"]: randurile din setup.xml cu requires="!HdsTemaSimplu" (aspectul listei de canale,
+	pe televizor si in web) se ascund cand interfata a pornit cu Simplu. Pus de skin.py (loadSkinData)."""
+	try:
+		from Components.SystemInfo import SystemInfo
+		SystemInfo[SYSTEMINFO] = esteSimplu(dom_skins)
+	except Exception:
+		pass
 
 
 def seteaza(tema, config=None, configfile=None, dosar=None, exista=None, traducere=None, dom_skins=None):
@@ -147,8 +198,8 @@ def seteaza(tema, config=None, configfile=None, dosar=None, exista=None, traduce
 		return False, _t(traducere, "Tema necunoscută."), False
 	if not skinImaginii(config):
 		return False, textAltSkin(config, traducere), False
-	if tema == "pro" and not proDisponibil(dosar, exista):
-		return False, _t(traducere, "Tema Pro lipsește din skinul instalat. Actualizează skinul HDSatelit."), False
+	if not disponibila(tema, dosar, exista):
+		return False, _t(traducere, TEXT_LIPSA[tema]), False
 	c = _config(config)
 	try:
 		c.skin.tema_tv.value = tema
@@ -167,6 +218,7 @@ def stare(config=None, dosar=None, exista=None, traducere=None, dom_skins=None):
 	ales = aleasa(config)
 	acum = activa(dom_skins)
 	pro = proDisponibil(dosar, exista)
+	lipsa = [t for t in TEME if not disponibila(t, dosar, exista)]
 	teme = []
 	for t in TEME:
 		teme.append({
@@ -177,10 +229,12 @@ def stare(config=None, dosar=None, exista=None, traducere=None, dom_skins=None):
 			"descriere": _t(traducere, DESCRIERE[t]),
 			"aleasa": t == ales,
 			"activa": t == acum,
-			"disponibila": t != "pro" or pro,
+			"disponibila": t not in lipsa,
 		})
 	imaginii = skinImaginii(config)
-	return {"aleasa": ales, "activa": acum, "pro_disponibil": pro, "repornire": imaginii and ales != acum, "teme": teme,
+	return {"aleasa": ales, "activa": acum, "pro_disponibil": pro, "simplu_disponibil": "simplu" not in lipsa,
+		"lipsa": lipsa, "nota_lipsa": _t(traducere, TEXT_LIPSA[lipsa[0]]) if lipsa else "",
+		"repornire": imaginii and ales != acum, "teme": teme,
 		"skin_imaginii": imaginii, "nota_skin": "" if imaginii else textAltSkin(config, traducere)}
 
 

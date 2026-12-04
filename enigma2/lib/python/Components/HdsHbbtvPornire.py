@@ -181,6 +181,7 @@ import shutil
 import sys
 import time
 import zlib
+from threading import Lock
 
 PORNESTE, NIMIC, TIMESHIFT, CARUSEL, FARA_ADRESA = "porneste", "nimic", "timeshift", "carusel", "fara_adresa"
 APLICATIE, RECEPTOR, INCHIDE = "aplicatie", "receptor", "inchide"
@@ -360,6 +361,8 @@ TEXTE = {
 	"film-sursa": N_("Filmul aplicației nu a pornit: fluxul lui nu vine de la serverul postului (poate lipsește acum la post). Încearcă mai târziu."),
 	"film-format": N_("Filmul aplicației nu a pornit: receptorul nu poate reda formatul lui."),
 	"film-nepornit": N_("Filmul aplicației nu a pornit: nu a venit nicio imagine. Încearcă mai târziu."),
+	# AS136: decodorul e al filmului din pagina, dar imaginea nu a venit inca (poate dura pana la o jumatate de minut)
+	"film-incarca": N_("Se încarcă filmul, poate dura până la jumătate de minut..."),
 	"nu-a-pornit": N_("Aplicația HbbTV nu a pornit."),
 	# aplicatia pornise (prima pagina venise, de obicei se si vedea) si navigatorul s-a oprit dupa: nu "nu a pornit"
 	"s-a-inchis": N_("Aplicația HbbTV s-a închis."),
@@ -746,6 +749,19 @@ def scrie_fereastra_video(f, cale=VMPEG):
 		return False
 
 
+def decodor_cu_imagine(cale=VMPEG):
+	"""AS136: decodorul video are deja cadre (xres/yres citite de nucleu, hex ca in /proc/stb/vmpeg/0/xres)? True/False,
+	sau None cand nodul lipseste ori nu se poate citi (emulatorul, alte driver-e): atunci anuntul nu se opreste pe imagine."""
+	try:
+		valori = []
+		for nume in ("xres", "yres"):
+			with open(os.path.join(cale, nume), encoding="utf-8") as fisier:
+				valori.append(int(fisier.read().strip() or "0", 16))
+	except (IOError, OSError, ValueError):
+		return None
+	return all(v > 0 for v in valori)
+
+
 def video_intreg_la_pornire(cale=VMPEG):
 	"""La pornirea enigma2: o fereastra video lasata mica (o aplicatie HbbTV deschisa la o cadere a interfetei; driverul
 	o tine si peste repornirea enigma2) se pune pe tot ecranul. True daca a fost nevoie."""
@@ -786,6 +802,12 @@ def av_tip(tip):
 FELURI_FORMAT = frozenset(["lipsa", "componenta", "video", "sunet", "negociere", "format", "nimic"])
 ANUNT_FILM_MS = 2500     # cat se asteapta dupa caderea filmului, ca o reclama sau o reluare a aplicatiei sa-l anuleze
 ANUNT_PAGINA_MS = 8000   # cat sta anuntul in pagina
+# AS136 (Giallo, SF8008, TODO 23.11 09:48): filmul HbbTV poate sta pana la 30 s fara imagine (omul a iesit cu EXIT la 31 s).
+# Cat decodorul e imprumutat navigatorului si nu are inca imagine, pagina primeste un anunt scurt (se incarca filmul).
+FILM_INCARCA_MS = 4000       # cat se asteapta dupa imprumutul decodorului, inainte de primul anunt
+FILM_INCARCA_PAS_MS = 7000   # intre anunturi (anuntul sta ANUNT_FILM_INCARCA_MS in pagina, mai putin decat pasul)
+ANUNT_FILM_INCARCA_MS = 6500
+FILM_INCARCA_MAXIM = 5       # cate anunturi cel mult (~32 s), apoi numai jurnalul
 
 
 def av_cheie_anunt(eroare, fel_player):
@@ -940,7 +962,49 @@ def procesor_lent(cpuinfo=CPUINFO, fisier_jit=FISIER_JIT_CADERI):
 		return False
 
 
-def curata_cache(dosar=DOSAR_CACHE, maxim_kb=CACHE_MAXIM_KB):
+_cacheDesprinse = []
+_cacheFir = None
+_cacheActiv = False
+_cacheLacat = Lock()
+
+
+def _cereStergereaCache(cale=None):
+	global _cacheFir, _cacheActiv
+	with _cacheLacat:
+		if cale is not None:
+			_cacheDesprinse.append(cale)
+		if not _cacheDesprinse or _cacheActiv:
+			return
+		_cacheActiv = True
+	def sterge():
+		global _cacheActiv
+		esuate = []
+		while True:
+			with _cacheLacat:
+				if not _cacheDesprinse:
+					_cacheDesprinse.extend(esuate)
+					_cacheActiv = False
+					return
+				cale = _cacheDesprinse.pop(0)
+			try:
+				if os.path.islink(cale):
+					os.unlink(cale)
+				else:
+					shutil.rmtree(cale)
+			except FileNotFoundError:
+				pass
+			except OSError:
+				esuate.append(cale)
+	from Tools.HdsFirScurt import FirScurt
+	try:
+		_cacheFir = FirScurt(sterge, nume='HdsHbbtvCache')
+	except Exception:
+		_cacheFir = None
+		with _cacheLacat:
+			_cacheActiv = False
+
+
+def curata_cache(dosar=DOSAR_CACHE, maxim_kb=CACHE_MAXIM_KB, sterge=True):
 	"""Cache-ul aplicatiilor HbbTV peste maxim_kb (fisierele socotite cu lstat, fara a urma legaturi) se goleste de tot;
 	dosarul ramane, cu proprietarul lui. Se cheama numai cand niciun navigator nu ruleaza (Controlor._porneste, dupa
 	verificarea lui activ()). Legaturile simbolice se sterg ca legaturi. -> kB socotiti pana la depasire (cel putin
@@ -963,6 +1027,8 @@ def curata_cache(dosar=DOSAR_CACHE, maxim_kb=CACHE_MAXIM_KB):
 			break
 	if total <= prag:
 		return 0
+	if not sterge:
+		return (total + 1023) // 1024
 	for nume in intrari:
 		cale = os.path.join(dosar, nume)
 		try:
@@ -1168,8 +1234,7 @@ class Mediu(object):
 
 	def memorie_cu_swap_kb(self):
 		"""NAV10: MemAvailable + SwapFree (kB), None fara MemAvailable."""
-		ram = self.memorie_libera_kb()
-		return None if ram is None else ram + self.lansator().swapLiberKb()
+		return self.lansator().Mediu().memorie_cu_swap_kb()
 
 	def anunta_memorie_putina(self):
 		"""NAV10: anuntul pentru stick, o data pe pornirea interfetei (lansator.anuntaMemoriePutina)."""
@@ -1194,6 +1259,38 @@ class Mediu(object):
 			return semn_ecran(fb, O.geometrieDinSys())
 		finally:
 			fb.inchide()
+
+	def cere_semn_ecran(self, gata):
+		"""Citirea cadrului pe un singur lucrator; dupa termen renuntam la repetarea automata."""
+		vechi = getattr(self, "_semnCerere", None)
+		if vechi is not None and not vechi["gata"]:
+			return False
+		job = {"gata": False, "callback": gata, "inceput": time.monotonic()}
+		self._semnCerere = job
+		def preia():
+			if job["gata"] or time.monotonic() - job["inceput"] >= 1.5:
+				callback, job["callback"] = job["callback"], None
+				if callback is not None:
+					callback(job.get("rezultat"))
+				return
+			job["ceas"].start(30, True)
+		job["ceas"] = self.ceas(preia)
+		def lucru():
+			try:
+				job["rezultat"] = self.semn_ecran()
+			except Exception:
+				job["rezultat"] = None
+			finally:
+				job["gata"] = True
+		try:
+			import _thread
+			_thread.start_new_thread(lucru, ())
+		except Exception:
+			job["gata"] = True
+			job["callback"] = None
+			return False
+		job["ceas"].start(30, True)
+		return True
 
 	# ------------------------------------------------ filmele aplicatiilor (obiectul A/V)
 
@@ -1600,11 +1697,12 @@ class Mediu(object):
 			return None
 		return (UTILIZATOR, p.pw_uid, p.pw_gid) if p.pw_uid != 0 else None
 
-	def dosare(self, utilizator=None):
+	def dosare(self, utilizator=None, curata=True):
 		"""Dosarul de date (cookie-urile si datele aplicatiilor, pe disc) si cache-ul (in memorie), facute la nevoie si
 		date utilizatorului fara root, daca e. Cache-ul peste CACHE_MAXIM_KB se goleste (niciun navigator nu ruleaza
 		acum: Controlor._porneste a verificat)."""
-		curata_cache(DOSAR_CACHE)
+		if curata:
+			curata_cache(DOSAR_CACHE)
 		for d in (DOSAR_ACASA, DOSAR_DATE, DOSAR_CACHE):
 			try:
 				if not os.path.isdir(d):
@@ -1614,6 +1712,29 @@ class Mediu(object):
 			except OSError as e:
 				_jurnal("dosarul %s: %s" % (d, e))
 		return DOSAR_DATE, DOSAR_CACHE
+
+	def datePornire(self):
+		"""Numai citiri de sistem pe lucrator; cache-ul activ nu se sterge aici."""
+		return self.utilizator(), curata_cache(DOSAR_CACHE, CACHE_MAXIM_KB, sterge=False)
+
+	def dosarePornire(self, utilizator, marime):
+		"""Pe UI, dupa reverificarea navigatorului: desprinde cache-ul vechi atomic."""
+		_cereStergereaCache()
+		if marime > CACHE_MAXIM_KB and os.path.isdir(DOSAR_CACHE):
+			with _cacheLacat:
+				if len(_cacheDesprinse) >= 2:
+					raise OSError('curatarea anterioara a cache-ului nu s-a terminat')
+			import tempfile
+			vechi = tempfile.mkdtemp(prefix='.hds-hbbtv-cache-', dir=os.path.dirname(DOSAR_CACHE))
+			try:
+				os.rmdir(vechi)
+				os.replace(DOSAR_CACHE, vechi)
+			except OSError:
+				if os.path.isdir(vechi):
+					os.rmdir(vechi)
+				raise
+			_cereStergereaCache(vechi)
+		return self.dosare(utilizator, curata=False)
 
 	# ------------------------------------------------ starea pentru stratul H3
 
@@ -1790,13 +1911,20 @@ class Mediu(object):
 			return True               # familia libreader (SF8008 si celelalte) n-are maparea lui showiframe Dinobot
 		return HdsMemorieDriver.mapareEs() != 0
 
+	def decodor_cu_imagine(self):
+		"""AS136: decodorul are cadre? True/False sau None (nod necitibil); vezi decodor_cu_imagine de mai sus."""
+		return decodor_cu_imagine()
+
 	def decodor_la_pornire(self):
 		"""La pornirea enigma2 (dupa o cadere a interfetei): video0/audio0 inapoi la root; WebKit-ul cu video se cauta pe
 		un fir separat (~0,9 s), ca la prima aplicatie raspunsul sa fie gata."""
 		from Components import HdsDecodorWeb as D
 		u = self.utilizator()
-		D.ia_inapoi(u[1] if u else None)
-		D.cauta_in_fundal()
+		D.recupereazaLaPornire(u[1] if u else None)
+
+	def decodor_pregatit(self):
+		from Components import HdsDecodorWeb as D
+		return D.recuperareGata()
 
 	def opreste_serviciu(self):
 		"""video/broadcast stop(), setChannel(null), o aplicatie independenta de canal: canalul se opreste. -> referinta."""
@@ -1933,6 +2061,8 @@ class Controlor(object):
 		self._taste = False
 		self._mesaj = None
 		self._ceas = mediu.ceas(self._verifica)
+		self._recuperareCeruta = None
+		self._ceas_recuperare = mediu.ceas(self._verificaRecuperare)
 		self._ceas_rosu = mediu.ceas(self._trimiteRosu)
 		self._ceas_rosu_urma = mediu.ceas(self._urmaresteRosu)   # ROSU-ul urmarit, la ROSU_PAS_MS
 		self._ceas_arata = mediu.ceas(self._termenArata)
@@ -1958,12 +2088,15 @@ class Controlor(object):
 		# caruselul (aplicatia numai prin DSM-CC): sesiunea tine cat se incarca si cat ruleaza aplicatia (nu e in _gol)
 		self._car = None
 		self._car_asteapta = None      # {"rez", "ref", "inceput"} cat se asteapta fisierul de pornire
+		self._pregatirePornire = None
 		self._car_text = None
 		self._ceas_carusel = mediu.ceas(self._verificaCarusel)
 		# filmele aplicatiilor (obiectul A/V): ceasul pozitiei si evenimentele playerului
 		self._ceas_av = mediu.ceas(self._avPas)
 		self._av_ev = self._din_mediu("av_evenimente", {}) or {}
 		self._ceas_anunt = mediu.ceas(self._anuntFilm)   # HBL1: motivul filmului cazut, in pagina, dupa ANUNT_FILM_MS
+		self._ceas_incarca = mediu.ceas(self._filmSeIncarca)   # AS136: se incarca filmul, cat decodorul n-are imagine
+		self._film_anunturi = 0
 		self._gol()
 
 	def _gol(self):
@@ -2099,6 +2232,8 @@ class Controlor(object):
 		nu), 0 altfel. Cu HbbTV oprit din setari: 0 (tasta merge mai departe, nimic nu porneste)."""
 		if not self._din_mediu("hbbtv_pornit", True):
 			return 0
+		if self._pregatirePornire is not None:
+			return 1
 		if self._car_asteapta is not None:
 			return 1                               # aplicatia se incarca deja din carusel
 		if self._rosu_ait is not None:
@@ -2373,14 +2508,78 @@ class Controlor(object):
 			except Exception as e:
 				_jurnal("oprirea caruselului: %s" % e)
 
+	def _anuleazaPregatirea(self):
+		stare, self._pregatirePornire = self._pregatirePornire, None
+		if stare is not None:
+			if stare.get('lucrare') is not None:
+				stare['lucrare'].opreste()
+			self.m.asculta_nav(self._evenimentCanal, False)
+			self._legaTaste(False)
+			self.m.arata_incarcare(False)
+
 	def _porneste(self, url, rez, ref, automat=False):
+		if not self._din_mediu("decodor_pregatit", True):
+			self._recuperareCeruta = (url, rez, ref, automat, self._timp())
+			self._ceas_recuperare.start(100, True)
+			if not automat:
+				self.m.arata_incarcare(True)
+				self._legaTaste(True)
+			return
+		prepara = getattr(self.m, 'datePornire', None)
+		if not callable(prepara):
+			return self._pornestePregatit(url, rez, ref, automat)
+		if self._pregatirePornire is not None:
+			return
+		if self.m.lansator().activ() is not None:
+			return self._pornestePregatit(url, rez, ref, automat)
+		from Components.HdsPazaModel import LucrareFundal
+		stare = self._pregatirePornire = {}
+		def gata(date, eroare):
+			if self._pregatirePornire is not stare:
+				return
+			self._anuleazaPregatirea()
+			if eroare:
+				if not automat:
+					self.m.mesaj(_("Nu am putut pregăti fișierele aplicației HbbTV. Încearcă din nou."))
+				return
+			if (self.m.lansator().activ() is not None or self._din_mediu('ref_curent', '') != ref or
+					not self._din_mediu('hbbtv_pornit', True) or self._din_mediu('in_standby', False)):
+				return
+			try:
+				u, marime = date
+				dosare = self.m.dosarePornire(u, marime)
+				self._pornestePregatit(url, rez, ref, automat, (u,) + tuple(dosare))
+			except Exception as e:
+				_jurnal('pregatirea HbbTV: %s' % type(e).__name__)
+				if not automat:
+					self.m.mesaj(_("Nu am putut pregăti fișierele aplicației HbbTV. Încearcă din nou."))
+		try:
+			if not automat:
+				self._legaTaste(True)
+				self.m.arata_incarcare(True)
+			self.m.asculta_nav(self._evenimentCanal, True)
+			stare['lucrare'] = LucrareFundal(prepara, gata)
+		except Exception as e:
+			gata(None, type(e).__name__)
+
+	def _pornestePregatit(self, url, rez, ref, automat=False, pregatite=None):
+		if not self._din_mediu("decodor_pregatit", True):
+			self._recuperareCeruta = (url, rez, ref, automat, self._timp())
+			self._ceas_recuperare.start(100, True)
+			if not automat:
+				self.m.arata_incarcare(True)
+				self._legaTaste(True)
+			return
 		L = self.m.lansator()
 		if L.activ() is not None:
 			if not automat:
 				self.m.mesaj(text_mesaj("ocupat", _))
 			return
-		utilizator = self.m.utilizator()
-		date, cache = self.m.dosare(utilizator)
+		if pregatite is None:
+			utilizator = self.m.utilizator()
+			date, cache = self.m.dosare(utilizator)
+		else:
+			utilizator, date, cache = pregatite
 		self._gol()
 		if self._motiv_asteapta is not None:
 			self._motiv_asteapta["arata"] = False   # mesajul aplicatiei de dinainte nu mai apare peste cea noua
@@ -2422,6 +2621,31 @@ class Controlor(object):
 			# porneste() a refuzat fara laOprit (de exemplu alt navigator deschis intre timp)
 			self.laOprit("pornire")
 
+	def _verificaRecuperare(self):
+		cerere = self._recuperareCeruta
+		if cerere is None:
+			return
+		url, rez, ref, automat, inceput = cerere
+		anulat = self._din_mediu("ref_curent", ref) != ref or not self._din_mediu("hbbtv_pornit", True)
+		anulat = anulat or self._din_mediu("in_standby", False)
+		gata = self._din_mediu("decodor_pregatit", True)
+		termen = self._timp() - inceput >= 10.0
+		if not anulat and not gata and not termen:
+			self._ceas_recuperare.start(100, True)
+			return
+		self._recuperareCeruta = None
+		if not automat:
+			self.m.arata_incarcare(False)
+			self._legaTaste(False)
+		if anulat:
+			return
+		if not gata:
+			_jurnal("decodorul nu a terminat recuperarea la pornire")
+			if not automat:
+				self.m.mesaj(text_mesaj("ocupat", _))
+			return
+		self._porneste(url, rez, ref, automat)
+
 	# ------------------------------------------------ pornirea automata
 
 	def porneste_ascultarea(self):
@@ -2445,6 +2669,7 @@ class Controlor(object):
 		"""Setarea principala „HbbTV” schimbata: oprita -> orice aplicatie HbbTV se inchide pe loc; pornita -> pornirea
 		automata (daca e pornita si ea) se verifica pe canalul de acum."""
 		if not pornita:
+			self._anuleazaPregatirea()
 			self._ceas_automat.stop()
 			if self._car_asteapta is not None:
 				self._anuleazaCarusel(motiv="HbbTV oprit din setari")
@@ -2481,6 +2706,8 @@ class Controlor(object):
 	def _verificaAutomat(self):
 		"""Canalul redat are in AIT o aplicatie AUTOSTART cu adresa HTTP si setarea e pornita: porneste ascunsa."""
 		try:
+			if self._pregatirePornire is not None:
+				return
 			virtual = self._din_mediu("canal_virtual", False)
 			if self.nav is not None or not (virtual or self._din_mediu("autostart_pornit", False)):
 				return
@@ -3065,6 +3292,7 @@ class Controlor(object):
 
 	def _decodorOpreste(self):
 		self._din_mediu("decodor_opreste", None)
+		self._ceas_incarca.stop()
 		self._decodor_imprumutat = False
 		self._dec_fereastra = None
 		self._canal_dupa_decodor = False
@@ -3122,7 +3350,28 @@ class Controlor(object):
 		self._dec_fereastra = None
 		self._aplicaFereastra()
 		_jurnal("decodorul dat navigatorului (<video>)")
+		self._filmIncarcaPorneste()
 		return True
+
+	def _filmIncarcaPorneste(self):
+		self._film_anunturi = 0
+		self._ceas_incarca.start(FILM_INCARCA_MS, True)
+
+	def _filmSeIncarca(self):
+		"""AS136: decodorul e al navigatorului de FILM_INCARCA_MS si inca n-are imagine: un anunt scurt in pagina (se incarca filmul), repetat din
+		FILM_INCARCA_PAS_MS in FILM_INCARCA_PAS_MS (anuntul dispare singur) pana vine imaginea, se inchide filmul sau se
+		ajunge la FILM_INCARCA_MAXIM anunturi. Fara anunt cand pagina n-are strat sau aplicatia e in fundal."""
+		if not self._decodor_imprumutat or self.nav is None:
+			return
+		if self._din_mediu("decodor_cu_imagine", None) is True:
+			self._film_anunturi = 0
+			return
+		if self.strat and not self.fundal:
+			self._ev({"ev": "anunt", "text": text_mesaj("film-incarca", _), "ms": ANUNT_FILM_INCARCA_MS})
+		self._film_anunturi += 1
+		_jurnal("filmul din pagina nu are imagine (anunt %d)" % self._film_anunturi)
+		if self._film_anunturi < FILM_INCARCA_MAXIM:
+			self._ceas_incarca.start(FILM_INCARCA_PAS_MS, True)
 
 	def laDecodorFereastra(self, argumente):
 		v = fereastra_valida(list(argumente))
@@ -3144,6 +3393,7 @@ class Controlor(object):
 			return
 		self._decodor_imprumutat = False
 		self._dec_fereastra = None
+		self._ceas_incarca.stop()
 		eliberat = getattr(self.nav, "decodorEliberat", None)
 		if eliberat is not None:
 			eliberat()
@@ -3189,6 +3439,13 @@ class Controlor(object):
 		ref, nume = self._din_mediu("canal_curent", ("", ""))
 		c = canal_hbbtv(ref, nume) if self.legata and not self.serviciu_oprit else None
 		if c:
+			try:
+				from Components import HdsRetele
+				retea = HdsRetele.pentru_ref(ref)
+				if retea and retea.get("lcn"):
+					c["hdsLcn"] = int(retea["lcn"])
+			except (ImportError, ValueError, TypeError, OSError):
+				pass
 			self._ccid[c["ccid"]] = ref
 		return c
 
@@ -3690,6 +3947,14 @@ class Controlor(object):
 
 	def _tasta(self, cod, flag):
 		if self.nav is None:
+			if self._recuperareCeruta is not None:
+				if cod == KEY_EXIT and flag == 0:
+					self.inchide(motiv="EXIT")
+				return 1
+			if self._pregatirePornire is not None and cod == KEY_EXIT:
+				if flag == 0:
+					self.inchide(motiv="EXIT")
+				return 1
 			if self._car_asteapta is not None:
 				if cod == KEY_EXIT:
 					if flag == 0:
@@ -3736,7 +4001,7 @@ class Controlor(object):
 		return self.aratat and (getattr(self, "_decodor_imprumutat", False) or
 			film is not None and film.get("joc") in (AV_REDA, AV_PAUZA))
 
-	def _trimiteRosu(self):
+	def _trimiteRosu(self, _semn=None, _pregatit=False):
 		if self.nav is None:
 			return
 		if self.strat and self._filmPeEcran():
@@ -3750,7 +4015,6 @@ class Controlor(object):
 			if not (self.masca or 0) & self._masca_tasta:
 				self._rosu_in_asteptare = True   # trimis cand aplicatia isi pune tasta in masca
 				return
-			self._rosu_de_trimis = False
 		elif not self.aratat:
 			return
 		# AS281: aplicatia a pornit deja filmul; ROSU sintetic ar schimba pagina sau ar deschide VOD.
@@ -3759,7 +4023,24 @@ class Controlor(object):
 			self._opresteUrmarirea()
 			_jurnal("AS281: aplicatia reda deja filmul; fara ROSU automat")
 			return
-		semn = self._din_mediu("semn_ecran", None) if self.strat and self.aratat else None
+		cere = getattr(self.m, "cere_semn_ecran", None)
+		if not _pregatit and cere is not None and self.strat and self.aratat:
+			if getattr(self, "_rosuCerereSemn", None) is not None:
+				return
+			token, nav, url = object(), self.nav, self._url
+			self._rosuCerereSemn = token
+			def gata(semn):
+				if (getattr(self, "_rosuCerereSemn", None) is token and self.nav is nav
+					and self._url == url and self.aratat and not self._inchidere):
+					self._rosuCerereSemn = None
+					self._trimiteRosu(semn, True)
+			if cere(gata):
+				return
+			self._rosuCerereSemn = None
+			_pregatit = True
+		if self.strat:
+			self._rosu_de_trimis = False
+		semn = _semn if _pregatit else (self._din_mediu("semn_ecran", None) if self.strat and self.aratat else None)
 		self._rosu_trimis_la = self._timp()
 		self.nav.tasta(self._tasta_pornire, 1)
 		self.nav.tasta(self._tasta_pornire, 0)
@@ -3773,11 +4054,13 @@ class Controlor(object):
 				"gol" if gol else "cu ceva", ", receptor lent" if lent else ""))
 
 	def _opresteUrmarirea(self):
+		self._rosuCerereSemn = None
 		self._rosu_urmarit = None
 		self._ceas_rosu_urma.stop()
 
 	def _reactieRosu(self, motiv):
 		"""Aplicatia a facut ceva care arata ca a primit VK_RED (sau omul a luat telecomanda): fara repetare."""
+		self._rosuCerereSemn = None
 		if self._rosu_urmarit is not None:
 			_jurnal("VK_RED primit de aplicatie (%s)" % motiv)
 			self._opresteUrmarirea()
@@ -3790,8 +4073,27 @@ class Controlor(object):
 		if self._filmPeEcran():
 			self._reactieRosu("filmul aplicatiei")
 			return
+		cere = getattr(self.m, "cere_semn_ecran", None)
+		if cere is not None:
+			if u.get("citire"):
+				return
+			u["citire"] = True
+			def gata(semn):
+				u["citire"] = False
+				self._dupaSemnRosu(u, semn)
+			if not cere(gata):
+				u["citire"] = False
+			return
+		self._dupaSemnRosu(u, self._din_mediu("semn_ecran", None))
+
+	def _dupaSemnRosu(self, u, semn):
+		if u is not self._rosu_urmarit or self.nav is None or not self.aratat or self.fundal or self._inchidere:
+			return
+		if self._filmPeEcran():
+			self._reactieRosu("filmul aplicatiei")
+			return
 		u["pasi"] += 1
-		fapta, u["vazut"] = urmare_rosu(u["gol"], u["semn"], self._din_mediu("semn_ecran", None), u["vazut"],
+		fapta, u["vazut"] = urmare_rosu(u["gol"], u["semn"], semn, u["vazut"],
 			u["pasi"] * ROSU_PAS_MS, u.get("lent", False))
 		if fapta == ASTEAPTA:
 			return
@@ -3833,6 +4135,8 @@ class Controlor(object):
 		# chemat din Navigation.dispatchEvent: nicio exceptie nu iese
 		try:
 			if self.nav is None:
+				if self._pregatirePornire is not None and ev in self._ev_canal:
+					self._anuleazaPregatirea()
 				if self._car_asteapta is not None and ev in self._ev_canal:
 					self._anuleazaCarusel(motiv="canalul schimbat")
 				return
@@ -3909,6 +4213,12 @@ class Controlor(object):
 			_jurnal("verificare: %s" % e)
 
 	def inchide(self, mesaj=None, motiv=None):
+		if self._recuperareCeruta is not None:
+			self._recuperareCeruta = None
+			self._ceas_recuperare.stop()
+			self.m.arata_incarcare(False)
+			self._legaTaste(False)
+		self._anuleazaPregatirea()
 		"""Aplicatia se inchide (canalul ramane); `mesaj` (cheie din TEXTE) se arata dupa; `motiv` numai in jurnal."""
 		if motiv != "canalul schimbat":
 			self._anuleazaRosuDupaOprire()
@@ -4000,6 +4310,7 @@ class Controlor(object):
 		self._ceas_rosu_urma.stop()
 		self._ceas_arata.stop()
 		self._ceas_anunt.stop()
+		self._ceas_incarca.stop()
 		self.m.asculta_nav(self._evenimentCanal, False)
 		self.m.arata_incarcare(False)
 		# caruselul aplicatiei (daca a venit din el): cititorul, serverul si dosarul pleaca la orice inchidere

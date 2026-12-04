@@ -65,6 +65,11 @@ FELIE_S = 0.012            # cat lucreaza o chemare a ceasului pe firul enigma2 
 # (HdsIndexCanale.PAS_TREPTAT, 250) o felie tinea firul enigma2 pana la 170-280 ms pe un SF8008 cu 23.920 de servicii
 # (canalele cu randuri in baza desfac fiecare doua randuri); cu 25, 32-135 ms, la aceeasi suma
 PAS_FELIE = 25
+# PRF0112C: cat asteapta firul enigma2 cand Index.aplica_treptat spune ASTEPTARE_INDEX (lucratorul HdsIndexAplicare sau
+# citirea bazei inca lucreaza). Inainte, _tic chema next() iar si iar pana la FELIE_S: pe ZGEMMA H8.2H Plus .129 (31552
+# de canale) firul enigma2 se invartea 12 ms din 16 si tinea lacatul Python de care avea nevoie lucratorul; pregatirea
+# lua 250-690 s dupa pornire, cu rotita si API-ul web fara raspuns. Acum o singura privire, apoi bucla doarme.
+ASTEPTARE_MS = 50
 INCALZIRE_MS = 45000       # dupa pornirea interfetei: indexul gata inainte de prima cautare
 AMANARE_TEXT_MS = 180      # cautarea dupa text, cel mult o data in atat; 0 = pe loc
 MAX_RANDURI_GATA = 600     # randurile rezultatelor tinute gata construite (vezi HdsCautareCanale._randRezultat)
@@ -275,10 +280,13 @@ class _Pregatire(object):
 				# chema iar si iar fara sa mai citeasca tastele: cu 39120 de canale, 6,5 s fara telecomanda la
 				# 82 s dupa pornire, masurat de HdsPaznic punctul 10. Acum intre felii bucla ia tastele si deseneaza.
 				self._ceas.stop()
-			# cel putin o bucata pe bataie, apoi cat mai incape in FELIE_S
+			# cel putin o bucata pe bataie, apoi cat mai incape in FELIE_S; cat lucratorul inca lucreaza (ASTEPTARE_INDEX),
+			# bucla doarme ASTEPTARE_MS in loc sa se invarta (PRF0112C)
 			capat = _timp() + FELIE_S
 			while True:
-				next(self._lucru)
+				if next(self._lucru) is X.ASTEPTARE_INDEX:
+					self._ceas.start(ASTEPTARE_MS, True)
+					return
 				if _timp() >= capat:
 					break
 			self._ceas.start(4, True)

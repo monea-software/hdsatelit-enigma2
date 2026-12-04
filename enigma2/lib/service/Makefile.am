@@ -26,7 +26,7 @@ hds_lib_service_serviceinclude_HEADERS = \
 if HAVE_GSTREAMER
 lib_service_libenigma_service_a_SOURCES += lib/service/hdssubimagini.cpp lib/service/servicemp3.cpp
 hds_lib_service_serviceinclude_HEADERS += \
-	lib/service/hdshttp.h lib/service/hdshttporigin.h lib/service/hdsradioonline.h \
+	lib/service/hdshttp.h lib/service/hdshttporigin.h lib/service/hdsnative.h lib/service/hdsradioonline.h lib/service/hdsfluxurma.h \
 	lib/service/hdssubimagini.h lib/service/servicemp3.h lib/service/hdsvorbire.h
 endif
 lib_service_libenigma_service_a_CPPFLAGS = -I$(top_builddir)/lib/service -I$(top_srcdir)/lib/service $(hds_lib_service_AM_CPPFLAGS)

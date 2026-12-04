@@ -236,6 +236,92 @@ class NextEvents(NextEpgInfo):
 	pass
 
 
+class xtraNxtEvnt(_Eticheta):
+	"""Ora si titlul emisiunilor din ghidul serviciului ales de sursa."""
+
+	def __init__(self):
+		_Eticheta.__init__(self)
+		self._cate = 0
+		self._una = 0
+		self._ascuns = False
+		self._gol = False
+
+	def applySkin(self, desktop, parent):
+		atribute = []
+		for nume, valoare in self.skinAttributes or []:
+			if nume == "nxtEvents":
+				try:
+					self._cate = max(0, min(MAX_EMISIUNI, int(valoare)))
+				except (ValueError, TypeError):
+					self._cate = 0
+			elif nume == "snglEvent":
+				try:
+					self._una = int(valoare) if str(valoare).strip() else None
+				except (ValueError, TypeError):
+					self._una = -1
+			else:
+				atribute.append((nume, valoare))
+		self.skinAttributes = atribute
+		rezultat = Renderer.applySkin(self, desktop, parent)
+		if not self._ascuns and not self._gol:
+			self.text = self._text()
+		return rezultat
+
+	def onHide(self):
+		self._ascuns = True
+		Renderer.onHide(self)
+
+	def onShow(self):
+		self._ascuns = False
+		Renderer.onShow(self)
+		if not self._gol:
+			self.text = self._text()
+
+	def changed(self, what):
+		self._gol = bool(what and what[0] == self.CHANGED_CLEAR)
+		if self._gol:
+			self.text = ""
+		elif not self._ascuns:
+			self.text = self._text()
+
+	def _text(self):
+		from Components.HdsGhidTema import referinta
+		ref = referinta(self.source)
+		if not ref:
+			return ""
+		try:
+			from enigma import eEPGCache
+			cache = eEPGCache.getInstance()
+			date = cache.lookupEvent(["IBDT", (ref, 0, -1, 24 * 60)]) if cache is not None else []
+		except (AttributeError, TypeError, RuntimeError):
+			return ""
+		if not isinstance(date, (list, tuple)):
+			return ""
+		acum = time.time()
+		evenimente = set()
+		for rand in (date or [])[:2048]:
+			if not isinstance(rand, (tuple, list)) or len(rand) < 4:
+				continue
+			inceput, durata, titlu = rand[1:4]
+			if type(inceput) is int and 0 <= inceput <= 0xffffffff and type(durata) is int and durata > 0 and isinstance(titlu, str) and titlu:
+				evenimente.add((inceput, durata, titlu))
+		ordonate = sorted(evenimente)
+		viitoare = [e for e in ordonate if e[0] > acum]
+		if self._una is None:
+			alese = viitoare[:self._cate]
+		elif self._una == 0:
+			alese = [e for e in ordonate if e[0] <= acum < e[0] + e[1]][-1:]
+		elif 1 <= self._una <= MAX_EMISIUNI:
+			alese = viitoare[self._una - 1:self._una]
+		else:
+			alese = []
+		return "\n".join("%s - %s" % (time.strftime("%H:%M", time.localtime(e[0])), e[2]) for e in alese)
+
+
+class qatNxtEvnt(xtraNxtEvnt):
+	"""Casetele cu ora si titlul emisiunii, selectate prin snglEvent/nxtEvents."""
+
+
 class VolumeText(_Eticheta):
 	"""Volumul de acum ca numar (0-100), in fereastra volumului; sursa e ceasul, deci se reciteste cat fereastra se vede."""
 
@@ -1095,6 +1181,53 @@ class _InsignaMedia(_PozaXtraEvent):
 			self.instance.show()
 		if self._timer is not None:
 			self._timer.start(3000, True)
+
+
+class qatRunningText(RunningText):
+	"""Derulare pe motorul propriu, cu pauze la revenire si intre pagini."""
+	_DEFAULTS = dict(getattr(RunningText, "_DEFAULTS", {}), pause=0, oneshot=0, pagedelay=0, pagelength=0)
+
+	def _option(self, name, value):
+		name = name.strip().lower()
+		if name not in ("pause", "oneshot", "pagedelay", "pagelength"):
+			return RunningText._option(self, name, value)
+		try:
+			number = int(str(value).strip())
+		except (ValueError, TypeError, OverflowError):
+			return True
+		if 0 <= number <= (1000000 if name == "pagelength" else 3600000):
+			self._options[name] = number
+		return True
+
+	def _layout(self):
+		self._qatHomePass = -1
+		self._qatPage = 0
+		RunningText._layout(self)
+
+	def _tick(self):
+		if not self._active or not self._shown or not self.visible or self.label is None or not self.instance.isVisible():
+			return
+		position, passes, turns = self._position, self._passes, self._turns
+		RunningText._tick(self)
+		if not self._active:
+			return
+		if self._passes != passes or self._turns != turns:
+			self._qatPage = 0
+			self._schedule(max(self._options["steptime"], self._options["pause"] or self._options["startdelay"]))
+			return
+		if self._options["movetype"] == "running":
+			# La fiecare revenire textul se poate opri in pozitia de citire.
+			if self._passes and self._options["oneshot"] and self._qatHomePass != self._passes:
+				if (position - self._initial) * (self._position - self._initial) <= 0:
+					self._position = self._initial
+					self._qatHomePass = self._passes
+					self._move()
+					self._schedule(max(self._options["steptime"], self._options["oneshot"]))
+		elif not self._horizontal and self._options["pagelength"] and self._options["pagedelay"]:
+			page = abs(self._position - (self._low if self._sign > 0 else self._high)) // self._options["pagelength"]
+			if page > self._qatPage:
+				self._qatPage = page
+				self._schedule(max(self._options["steptime"], self._options["pagedelay"]))
 
 
 class xtraParental(_InsignaMedia):

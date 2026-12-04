@@ -183,15 +183,16 @@ PR:h8se = "r6"
 # package_setup_pkgv ("+git${PRSERV_PV_AUTOINC}+<hash>", 0 fara server PR), deci numaratoarea se pune dupa el. Inceputul ramane
 # 0.8.0+git (HdsActualizari arata omului partea dinaintea lui +git); PV ramane (AC_INIT, /etc/image-version, garda de mai jos).
 # Actualizarea 3: git57 trece peste lotul verificat git56; PR r6 este comun modelelor.
-# Actualizarea 3 reparata (u3-reparatii, 01.12.2026): git58 trece peste git57 din eb7872284, care s-ar fi asezat
-# DEASUPRA lui git57+aec8ec7251 (hash-ul se compara ca text, a < e); pragul ABI git57 al ServiceApp ramane satisfacut.
-# La 0.8.1 blocul se scoate (0.8.1+git0 > 0.8.0+git58).
+# Actualizarea 3 reparata (b6041217d, publicata 02.12.2026) a iesit 0.8.0+git58+09d0464f69-r6. REV0212C (Actualizarea 5): git59,
+# fiindca git57+7c9715ef5f si chiar git58+7c9715ef5f ies MAI VECHI decat git58+09d0464f69 (57 < 58; 7 < 09 ca numar), iar
+# receptoarele cu Actualizarea 3 n-ar mai fi primit enigma2-hdsatelit (si limbile, YouTube, OAWeather, legate de EXTENDPKGV).
+# La 0.8.1 blocul se scoate (0.8.1+git0 > 0.8.0+git59).
 python package_setup_pkgv:append() {
     v = d.getVar('PKGV', False)
     if '+git${PRSERV_PV_AUTOINC}+' in v:
-        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git58+', 1))
+        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git59+', 1))
     elif '+gitAUTOINC+' in v:
-        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git58+', 1))
+        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git59+', 1))
     else:
         bb.fatal('UPD2: PKGV fara +git<numar>+: %s' % v)
 }
@@ -206,6 +207,30 @@ do_configure:append:h8se() {
 		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
 	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || bbfatal "H8 SE: lipseste decodorul HiSilicon"
 	! grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || bbfatal "H8 SE: libreader nu apartine acestui BSP"
+}
+# Novaler Multibox 4K, 4K SE si 4K PRO (masinile multibox, multiboxse, multiboxpro; Hi3798MV200, meta-maxytec; MBX0412A
+# 04.12.2026): aceeasi lume ca H8 SE si H9 COMBO (drivere monolitice, fara libreader, fara hihalt, fara showiframe Dinobot,
+# deci fara maparea pozelor si filmelor de 34 611 200 o): calea HiSilicon a lui enigma2 (configure.ac le pune in
+# HAVE_HISILICON: poza radio, sunetul radio cu poza de fundal, inregistrarea si timeshift) si paza memoriei video oprita,
+# altfel orice film, flux IPTV si poza radio ar fi refuzate (ca H8 in 0.7.8). Pana la MBX0412A erau construite pe calea
+# generica (PUB0412A).
+CXXFLAGS:append:multibox = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:multiboxse = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:multiboxpro = " -DHDS_FARA_MEMORIE_ES=1"
+hds_paza_novaler() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || bbfatal "Novaler ${MACHINE}: lipseste decodorul HiSilicon (configure.ac)"
+	! grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || bbfatal "Novaler ${MACHINE}: libreader nu apartine acestui BSP"
+}
+do_configure:append:multibox() {
+	hds_paza_novaler
+}
+do_configure:append:multiboxse() {
+	hds_paza_novaler
+}
+do_configure:append:multiboxpro() {
+	hds_paza_novaler
 }
 
 # Pachetul tine de masina, nu numai de procesor: configure primeste --with-boxtype=${MACHINE} (HAVE_HISILICON pe
@@ -278,31 +303,39 @@ python populate_packages:prepend:hdsflashmic () {
     d.setVar('RDEPENDS:' + d.expand('${PN}-po-toate'), ' '.join(sorted(limbi)))
     d.setVar('SUMMARY:' + d.expand('${PN}-po-toate'), 'Toate limbile interfetei HD Satelit (%d)' % len(limbi))
 }
-RDEPENDS:${PN}:append:hdsflashmic = " ${PN}-po-ro ${PN}-po-en"
-
-# Imaginea mica (0.7.4, 10.11.2026; lucru-sesiune/oe-60/imagine-mica/PROIECT-IMAGINE-MICA.md, 2a si P2): pe toate
-# celelalte masini (eMMC si Solo SE pe stick) cele 15 limbi native (HDS_LIMBI_NATIVE, conf/distro/hdsatelit.conf) raman
-# INAUNTRUL lui enigma2-hdsatelit, iar numai celelalte 15 trec in pachetele enigma2-hdsatelit-po-<limba>, in feed (~25 MB
-# mai putin in radacina). Fisierele limbilor native nu se muta dintr-un pachet in altul, deci actualizarea din meniu a
-# receptoarelor de pe bazele vechi nu poate da peste „un pachet ar scrie peste fisierele altui pachet”. O limba nenativa
-# aleasa de om vine singura din feed (Components/HdsLimbaRestaurare.py). Paza: toate nativele au catalogul, iar
-# numarul pachetelor e HDS_LIMBI_FEED_NUMAR (o limba noua in po/Makefile.am cere o hotarare: nativa sau din feed).
-# Fara return in acest bloc: codul se lipeste in fata functiei populate_packages.
+# LMB1: si pe modelele mari catalogul are pachet propriu, ca omul sa-l poata scoate
+# din Extensii. Continutul initial ramane acelasi; imaginea mare cere explicit
+# limbile native, nu prin dependinte ale interfetei (altfel ar reveni dupa stergere).
 python populate_packages:prepend () {
     if 'hdsflashmic' not in (d.getVar('OVERRIDES') or '').split(':'):
-        import re
-        hds_native = (d.getVar('HDS_LIMBI_NATIVE') or '').split()
-        hds_dosar = d.expand('${datadir}/enigma2/po')
-        hds_lipsa = [l for l in hds_native if not os.path.isfile(os.path.join(d.getVar('PKGD') + hds_dosar, l,
-            'LC_MESSAGES', 'enigma2.mo'))]
-        if not hds_native or hds_lipsa:
-            bb.fatal('enigma2-hdsatelit: limbile native fara catalog: %s' % (' '.join(hds_lipsa) or 'HDS_LIMBI_NATIVE gol'))
-        hds_limbi = do_split_packages(d, hds_dosar, r'^(?!(?:%s)$)([a-zA-Z_]+)$' % '|'.join(re.escape(l) for l in hds_native),
+        hds_limbi = do_split_packages(d, d.expand('${datadir}/enigma2/po'), r'^([a-zA-Z_]+)$',
             d.expand('${PN}-po-%s'), 'Traducerea interfetei HD Satelit: %s', allow_dirs=True, prepend=True)
-        if len(hds_limbi) != int(d.getVar('HDS_LIMBI_FEED_NUMAR') or '0'):
-            bb.fatal('enigma2-hdsatelit: %d limbi in feed (%s), asteptate %s (HDS_LIMBI_FEED_NUMAR)' % (len(hds_limbi),
-                ' '.join(sorted(hds_limbi)), d.getVar('HDS_LIMBI_FEED_NUMAR')))
+        hds_numar = len((d.getVar('HDS_LIMBI_NATIVE') or '').split()) + int(d.getVar('HDS_LIMBI_FEED_NUMAR') or '0')
+        if len(hds_limbi) != hds_numar:
+            bb.fatal('LMB1: asteptate %d cataloage separate, sunt %d' % (hds_numar, len(hds_limbi)))
+        hds_native = set((d.getVar('HDS_LIMBI_NATIVE') or '').split())
+        hds_prefix = d.expand('${PN}-po-')
+        for p in hds_limbi:
+            # Transferul proprietatii fisierelor din pachetul monolitic al imaginii vechi.
+            # Nu exista Conflicts, deci interfata nu este dezinstalata.
+            # UNI0212B: Replaces numai pentru versiunile vechi, ca la ${PN}-youtube; fara versiune opkg/libsolv il ia drept
+            # obsoletes pentru interfata de acum, iar do_rootfs cadea (constructia de proba sf8008 a Actualizarii 5).
+            # REV0212C: numai cataloagele native, singurele care erau in pachetul principal. Celelalte 18 sunt pachete separate
+            # din 0.7.4; cu Replaces, opkg-ul imaginii (0.10, libsolv) aducea la zi interfata intreaga cand un receptor inca pe
+            # Actualizarea 3 isi alegea limba din feedul comun al bazei (test_rev0212c_po_replaces_080, opkg adevarat).
+            if p[len(hds_prefix):] not in hds_native:
+                continue
+            d.setVar('RREPLACES:' + p, d.expand('${PN} (< ${EXTENDPKGV})'))
 }
+RDEPENDS:${PN}:append = " ${PN}-po-ro ${PN}-po-en"
+
+# Marcaj comun retetei si codului Python, fara tabele de modele divergente.
+HDS_LMB1_FLASH_MIC = "${@'1' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') else '0'}"
+do_install:append() {
+    install -d ${D}${sysconfdir}
+    printf '%s\n' '${HDS_LMB1_FLASH_MIC}' > ${D}${sysconfdir}/hds-limbi-feed
+}
+FILES:${PN}:append = " ${sysconfdir}/hds-limbi-feed"
 
 # Afisajul color (hotararea A, 10.11.2026; PROIECT-IMAGINE-MICA.md 1c si 4e): /usr/share/enigma2/HDSatelit/afisaj-color
 # (13,8 MB: pozele 480x320 si 400x240, orbita, fonturile) il folosesc numai receptoarele cu LCD color (HDS_AFISAJ_COLOR,
@@ -343,7 +376,13 @@ FILES:${PN}-dbg += "${libdir}/enigma2/python/.debug ${libdir}/enigma2/python/*/.
 # pornire al modulelor de acces trece singur pe pmt_mode = 6 si extended_cw_api = 1.
 DEPENDS += "libdvbcsa"
 # :append, fiindca RDEPENDS:${PN} se pune mai jos cu "=" (lista modulelor Python)
-RDEPENDS:${PN}:append = " libdvbcsa hds-calibration-assets alsa-lib"
+# Semnalele de calibrare (IMG0212A, 02.12.2026): de la r1 sunt fisiere .xz, pe care numai codul de acum le despacheteaza, deci
+# versiunea minima. Pe memoria mica (hdsflashmic, NAND de 256 MB) nu intra in imagine: ~4,6 MB necomprimabili in UBIFS, cand
+# Solo SE avea 0.8.0 la 145,5 din 150 MiB; acolo se instaleaza la cerere din feed (regula 06.11.2026 a memoriei mici), iar
+# ecranul spune ce pachet lipseste. Pe receptoarele care il au deja din Actualizarea 3, opkg upgrade il aduce la r1.
+HDS_CALIBRARE_PACHET = "hds-calibration-assets (>= 1.0-r1)"
+HDS_CALIBRARE_PACHET:hdsflashmic = ""
+RDEPENDS:${PN}:append = " libdvbcsa ${HDS_CALIBRARE_PACHET} alsa-lib"
 FILES:${PN} += "${datadir}/hdsatelit/softcsa"
 
 # python3-cryptography: semnatura Ed25519 a actualizarilor (Components/HdsSemnatura.py); fara ea nicio actualizare
@@ -405,6 +444,34 @@ RRECOMMENDS:${PN}:remove:hdsflashmic = "hdsatelit-ajutor"
 # RPR8 (0.7.8): „Repară imaginea” reinstaleaza enigma2-hdsatelit cu ACEEASI versiune ca sa puna la loc fisierele sterse;
 # atunci (HDS_REPARA_IMAGINEA=1 in mediul lui opkg, pus de Components/HdsActualizari.py) probele raman: nu e o versiune noua.
 pkg_preinst:${PN}() {
+# LMB1: migratia cataloagelor native din pachetul principal. Preinst este cel NOU,
+# chiar cand instalarea este pornita de interfata veche, care nu stie de aceasta plasa.
+if [ -z "$D" ] && [ "$HDS_PROBE_USCAT" != 1 ]; then
+python3 - / <<'PY_LMB1' || exit 1
+import os, re, shutil, sys
+rad = sys.argv[1]
+def cale(rel):
+    return os.path.join(rad, rel)
+try:
+    with open(cale('etc/enigma2/settings'), encoding='utf-8') as f:
+        randuri = f.read(1048576).splitlines()
+except OSError:
+    randuri = []
+limba = next((r.split('=', 1)[1] for r in reversed(randuri) if r.startswith('config.osd.language=')), 'en_EN')
+cod = limba.split('_', 1)[0]
+if re.fullmatch('[a-z]{2,3}', cod):
+    sursa = cale('usr/share/enigma2/po/' + cod + '/LC_MESSAGES/enigma2.mo')
+    info = cale('var/lib/opkg/info/enigma2-hdsatelit-po-' + cod + '.list')
+    if os.path.isfile(sursa) and not os.path.isfile(info):
+        baza = cale('etc/enigma2/hds-limba-pastrata')
+        os.makedirs(baza, exist_ok=True)
+        shutil.copyfile(sursa, os.path.join(baza, 'catalog.mo.nou'))
+        os.replace(os.path.join(baza, 'catalog.mo.nou'), os.path.join(baza, 'catalog.mo'))
+        with open(os.path.join(baza, 'limba.nou'), 'w', encoding='utf-8') as f:
+            f.write(cod)
+        os.replace(os.path.join(baza, 'limba.nou'), os.path.join(baza, 'limba'))
+PY_LMB1
+fi
 if [ -n "$HDS_REPARA_IMAGINEA" ] && [ -z "$D" ]; then
 	{ mkdir -p /home/root/logs && echo "$(date '+%Y-%m-%d %H:%M:%S') [probe] repara imaginea: aceeasi versiune, probele raman" >> /home/root/logs/hds-actualizari.log; } 2>/dev/null || true
 fi
@@ -495,6 +562,11 @@ if [ -e "$D${libdir}/enigma2/python/Plugins/Extensions/YTN1Proba" ] || [ -L "$D$
 	rm -rf -- "$D${libdir}/enigma2/python/Plugins/Extensions/YTN1Proba"
 fi
 # YTN1Proba cleanup end
+# Catalogul salvat la migrare revine inainte sa poata reporni interfata. Un catalog
+# nou instalat din pachetul limbii are prioritate si nu este suprascris.
+if [ -z "$D" ]; then
+    python3 ${libdir}/enigma2/python/Components/HdsLimbiFeed.py || exit 1
+fi
 if [ -z "$D" ] && [ -f /etc/hdsatelit-model ] && [ ! -f /etc/hds-interfata-pornita ]; then
 	printf 'imagine=actualizare\n' > /etc/hds-interfata-pornita
 fi

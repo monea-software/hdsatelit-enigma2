@@ -390,6 +390,9 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 	def _pornesteAplicatie(self):
 		from Components import HdsAplicatii as A
 		s = self.aplicatie
+		from . import pagina_pastrata as P
+		if P.preia(self):
+			return
 		motor, program = A.program(s)
 		date, cache = A.dosareProfil(s["id"])
 		try:
@@ -695,7 +698,7 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 	def _cerere_iesire(self, date):
 		# 0.7.4 (Eduard, 12.11.2026): EXIT (de pe orice pagina) si Inapoi de pe prima pagina inchid navigatorul pe loc,
 		# fara intrebare; meniul ramane pe MENU
-		self.nav.opreste()
+		self._esciAplicatie()
 
 	def _cerere_inchide(self, date):
 		self.nav.opreste()
@@ -801,12 +804,49 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 	def renunta(self):
 		if self.nav is not None and self.nav.stare != L.OPRIT:
 			self._pas(_("Se închide navigatorul..."), -1)
-			self.nav.opreste()
+			self._esciAplicatie()
 			return
 		self.close()
 
+	def _esciAplicatie(self):
+		from . import pagina_pastrata as P
+		if getattr(self, '_pastreaza_in_curs', False):
+			return
+		if not P.poate(self):
+			self.nav.opreste()
+			return
+		self._pastreaza_in_curs = True
+		self._pas_pastrare = 0
+		self._ceas_pastrare = eTimer()
+		self._ceas_pastrare.callback.append(self._verificaPastrarea)
+		self.nav._repaus = False
+		def ascuns():
+			self.nav._scrie('repaus 1')
+			self._ceas_pastrare.start(100, False)
+		self.nav.ascunde(ascuns)
+
+	def _verificaPastrarea(self):
+		from . import pagina_pastrata as P
+		self._pas_pastrare += 1
+		nav = self.nav
+		if nav is None or nav.stare in (L.OPRIT, L.OPRIRE):
+			self._ceas_pastrare.stop()
+			return
+		if getattr(nav, '_repaus', False) and not self.laDecodorTinut():
+			from Components import HdsDecodorWeb as D
+			if not D.tinute_de_altii() and P.poate(self):
+				self._ceas_pastrare.stop()
+				P.Pagina(self)
+				self.close()
+				return
+		if self._pas_pastrare >= 50:
+			self._ceas_pastrare.stop()
+			nav.opreste()
+
 	def _laInchidere(self):
 		self.inchis = True
+		if getattr(self, "_ceas_pastrare", None) is not None:
+			self._ceas_pastrare.stop()
 		self.ceas.stop()
 		self.cautare = None
 		if self.nav is not None and self.nav.stare != L.OPRIT:
@@ -1295,6 +1335,7 @@ class HdsNavigatorSetari(Screen, ConfigListScreen):
 			getConfigListEntry(_(S.ETICHETE["font_minim"]), self.c.font_minim, "font_minim"),
 			getConfigListEntry(_(S.ETICHETE["desen"]), self.c.desen, "desen"),
 			getConfigListEntry(_(S.ETICHETE["cache_disc"]), self.c.cache_disc, "cache_disc"),
+			getConfigListEntry(_(S.ETICHETE["pastreaza_youtube"]), self.c.pastreaza_youtube, "pastreaza_youtube"),
 			getConfigListEntry(_(S.ETICHETE["spatial_ecran"]), self.c.spatial_ecran, "spatial_ecran"),
 			getConfigListEntry(_(S.ETICHETE["bara_fara_animatie"]), self.c.bara_fara_animatie, "bara_fara_animatie"),
 			getConfigListEntry(_(S.ETICHETE["agent_tv"]), self.c.agent_tv, "agent_tv"),
@@ -1404,7 +1445,7 @@ class HdsNavigatorSetari(Screen, ConfigListScreen):
 
 	def salveaza(self):
 		for x in (self.c.pagina_pornire, self.c.chenar, self.c.marire, self.c.font_minim, self.c.desen, self.c.hbbtv_semn,
-				self.c.hbbtv_autostart, self.c.hbbtv_virtual, self.c.hbbtv, self.c.hbbtv_clar, self.c.cache_disc, self.c.spatial_ecran, self.c.bara_fara_animatie, self.c.hbbtv_cadre_reduse):
+				self.c.hbbtv_autostart, self.c.hbbtv_virtual, self.c.hbbtv, self.c.hbbtv_clar, self.c.cache_disc, self.c.pastreaza_youtube, self.c.spatial_ecran, self.c.bara_fara_animatie, self.c.hbbtv_cadre_reduse):
 			x.save()
 		for x in self._stil():
 			x.save()
@@ -1421,7 +1462,7 @@ class HdsNavigatorSetari(Screen, ConfigListScreen):
 	def keyCancel(self):
 		self._faraNotificari()   # renuntarea pune valorile vechi: lista nu se mai face din nou
 		for x in (self.c.pagina_pornire, self.c.chenar, self.c.marire, self.c.font_minim, self.c.desen, self.c.hbbtv_semn,
-				self.c.hbbtv_autostart, self.c.hbbtv_virtual, self.c.hbbtv, self.c.hbbtv_clar, self.c.cache_disc, self.c.spatial_ecran, self.c.bara_fara_animatie, self.c.hbbtv_cadre_reduse):
+				self.c.hbbtv_autostart, self.c.hbbtv_virtual, self.c.hbbtv, self.c.hbbtv_clar, self.c.cache_disc, self.c.pastreaza_youtube, self.c.spatial_ecran, self.c.bara_fara_animatie, self.c.hbbtv_cadre_reduse):
 			x.cancel()
 		for x in self._stil():
 			x.cancel()

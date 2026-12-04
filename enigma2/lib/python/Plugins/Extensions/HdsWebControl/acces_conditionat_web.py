@@ -909,6 +909,7 @@ def _drumMeniu(id_intrare):
 
 # textele cardului „Pagina web a modulului” (0.2.8), traduse la afisare
 TEXTE_CAM = {
+	"__T_CCCAM__": N_("NCam și OSCam pot citi CCcam.cfg din dosarul lor de configurare."),
 	"__T_CAM_NOTA__": N_("Pagina web a modulului care rulează se deschide pe televizor, neschimbată, cu toate comenzile ei. Dacă cere utilizator și parolă, receptorul le dă singur, din setările modulului; dacă nu le găsește, le scrii cu telecomanda."),
 	"__T_CAM_TV__": N_("Deschide pe televizor"),
 	"__T_CAM_FARA__": N_("Niciun modul nu rulează acum, deci nu e nicio pagină web de deschis."),
@@ -1017,6 +1018,7 @@ PAGINA = """<!DOCTYPE html>
     <div class="butoane"><button type="button" id="camTv">__T_CAM_TV__</button></div>
     <p class="nota ascuns" id="camFara">__T_CAM_FARA__</p>
     <p class="nota">__T_CAM_TELEFON__</p>
+    <p class="nota">__T_CCCAM__</p>
     <div class="legaturi"><a id="interfete" href="/interfaces-cam">Interfețele web ale modulelor</a></div>
   </section>
   <p class="nota">Aceleași comenzi sunt pe televizor, în __DRUM_MENIU__.</p>

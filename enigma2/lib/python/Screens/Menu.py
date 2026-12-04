@@ -381,6 +381,26 @@ class Menu(Screen):
 		exec(text)
 
 	def runScreen(self, arg):
+		# Pregatirea nu executa modulul: widgeturile si importurile native raman pe UI.
+		import sys
+		if not arg[0] or arg[0] in sys.modules:
+			return self._runScreenGata(arg)
+		from Components import HdsCodPregatit
+		from Components.HdsDateFundal import Citire
+		if not hasattr(self, '_citireCodMeniu'):
+			def citeste(nume):
+				return HdsCodPregatit.pregateste(HdsCodPregatit.cereriPentru(nume), peFir=False)
+			# Instaleaza cautatorul pe firul principal inainte de lucrator.
+			HdsCodPregatit.pregateste((), peFir=False)
+			self._citireCodMeniu = Citire(citeste, self._codMeniuGata)
+			self.onClose.append(self._citireCodMeniu.inchide)
+		self._argCodMeniu = arg
+		self._citireCodMeniu.cere(arg[0])
+
+	def _codMeniuGata(self, date, eroare):
+		self._runScreenGata(self._argCodMeniu)
+
+	def _runScreenGata(self, arg):
 		# arg[0] is the module (as string)
 		# arg[1] is Screen inside this module
 		#        plus possible arguments, as

@@ -60,11 +60,13 @@ void deschidereCazuta(int slot, int dvbid, int err);
 void acordareSat(Stare &s, int slot, const eDVBFrontendParametersSatellite &p, int reacordare);
 void acordareCablu(Stare &s, int slot, const eDVBFrontendParametersCable &p, int reacordare);
 void acordareTerestru(Stare &s, int slot, const eDVBFrontendParametersTerrestrial &p, int reacordare);
+void acordareAtsc(Stare &s, int slot, const eDVBFrontendParametersATSC &p, int reacordare);
 
 /* textul parametrilor (si pentru randurile de esec ale zap-ului si ale scanarii) */
 void textSat(char *buf, size_t n, const eDVBFrontendParametersSatellite &p);
 void textCablu(char *buf, size_t n, const eDVBFrontendParametersCable &p);
 void textTerestru(char *buf, size_t n, const eDVBFrontendParametersTerrestrial &p);
+void textAtsc(char *buf, size_t n, const eDVBFrontendParametersATSC &p);
 
 /* secventa SEC, pe masura ce se executa (tuneLoopInt) */
 void tensiune(Stare &s, int voltaj);

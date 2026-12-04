@@ -5,7 +5,7 @@ intrarea standard (o comanda pe rand), starea iese pe iesirea standard (randuri 
 de enigma2, pornit la cerere; intra in imagine prin hdsatelit-base. Monea Software pentru HD Satelit."
 LICENSE = "GPL-2.0-only & MIT"
 LIC_FILES_CHKSUM = "file://hds-navigator.c;beginline=2;endline=3;md5=fb87bc14f85a0e8e73d2e038b3c2f7e1 \
-                    file://hds-hbbtv.js;beginline=5172;endline=5190;md5=a27e35cdfe59b078f9273144a89e57db"
+                    file://hds-hbbtv.js;beginline=5307;endline=5325;md5=a27e35cdfe59b078f9273144a89e57db"
 PV = "0.7.0"
 # r1: la repornirea pe procesor (GL cazut) procesele WebKit ale incercarii cu GL se culeg inainte de execv (nu mai raman
 # zombi pana la inchiderea aplicatiei)
@@ -101,7 +101,9 @@ PV = "0.7.0"
 # r43: pagina de pornire MEGA merge direct la portalul aceluiasi post, cu parametrii pastrati.
 # r37 (TD2B): native DASH choices and continuity; same bridge as enigma2, original MIT notice retained.
 # r44.uni1: reuneste TD2 cu cache, redare si ASR1.
-PR = "r49.uni1"
+# Prima pagina HbbTV poate fi gata dupa show() si un cadru, inaintea resurselor lente.
+# r50: bounded hidden application retention after media and decoder release.
+PR = "r50.uni1.tdn0112l1.tdn0112m.tdn0112k"
 
 SRC_URI = "file://hds-navigator.c file://hds-public-html.h file://hds-hbbtv.js file://hds-video-fallback.js"
 S = "${UNPACKDIR}"
@@ -190,3 +192,17 @@ PR:append = ".dsh1"
 
 # FIX3: pozitia si evenimentele paginii la reluarea dupa o eroare MSE.
 PR:append = ".fix3"
+
+# LCN-ul real separa Social TV de corectia Caliente; nota MIT este neschimbata, mutata cu5randuri.
+PR:append = ".tdn8lcn1"
+# TDN9: rezerva sagetilor in hub-ul Nove/Giallo, fara a schimba navigarea care functioneaza.
+PR:append = ".tdn9nav1"
+# TDN0212D: puntea dash.js reia o singura data filmul cazut inainte de prima imagine; nota MIT neschimbata, mutata cu 32 de randuri.
+PR:append = ".tdn0212d1"
+# LAN0212B: reluarea MSE cand eroarea cod 3 vine inaintea raspunsului la manifestul HLS (RTL 102.5 JUMP / Caliente); nota MIT neschimbata, mutata cu 37 de randuri.
+PR:append = ".lan0212b1"
+# nov1 (NOV0212A): FBIOPAN_DISPLAY dupa desen pe driverul hifb fara /proc/msp/hifb0 (Novaler Multibox: televizorul
+# ramanea pe ecranul de incarcare 50 %); pe celelalte drivere nimic schimbat; --pan-dupa-desen auto|da|nu.
+# REV-UNI-R7 (03.12.2026): sufixul sta la coada, ca toate celelalte; pus in PR = "..." iesea ...tdn0112k.nov1.td8b1..., pe care
+# opkg il compara MAI MIC decat ...tdn0112k.td8b1... din runda 6 ("nov" < "td"; test_rev_uni_r7_navigator_pr_080).
+PR:append = ".nov1"

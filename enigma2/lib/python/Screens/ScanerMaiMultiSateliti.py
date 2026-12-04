@@ -39,9 +39,16 @@ CAMPURI_TP = ('frequency', 'symbol_rate', 'polarisation', 'fec', 'inversion', 'o
               'modulation', 'rolloff', 'pilot')
 
 
+# fluxul unui transponder multistream, cu valorile implicite ale structurii (fara filtru, Gold 0): motiv_refuz verifica si
+# ca fluxul e DVB-S2 si codul PLS e in marginile lui
+CAMPURI_FLUX = (('is_id', -1), ('pls_mode', 1), ('pls_code', 0))
+
+
 def din_parametri(parm):
-    """eDVBFrontendParametersSatellite -> dict cu aceleasi nume (ce primeste motiv_refuz)."""
-    return dict((c, getattr(parm, c, 0)) for c in CAMPURI_TP)
+    """eDVBFrontendParametersSatellite -> dict cu aceleasi nume (ce primeste motiv_refuz), cu tot cu fluxul."""
+    rez = dict((c, getattr(parm, c, 0)) for c in CAMPURI_TP)
+    rez.update((c, getattr(parm, c, implicit)) for c, implicit in CAMPURI_FLUX)
+    return rez
 
 
 def filtreaza(tlist):

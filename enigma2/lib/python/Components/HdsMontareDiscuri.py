@@ -350,8 +350,11 @@ def estePornirea(dispozitiv, hm=None, p=None):
 
 
 def _pornireInLucru(hm, dispozitiv):
-	"""Montarea discului de pornire e pornita (comanda mount sau planul ei in coada managerului)."""
+	"""Montarea discului de pornire e pornita (comanda mount sau planul ei in coada managerului, ori, la stickul ZGEMMA,
+	rezerva care asteapta discurile de la pornire: ceasul "sistem:<partitie>" al managerului, HDD0312A)."""
 	if dispozitiv in (getattr(hm, "busy", None) or {}):
+		return True
+	if ("sistem:%s" % dispozitiv) in (getattr(hm, "mount_timers", None) or {}):
 		return True
 	return any(t and t[0] == ("sistem", dispozitiv) for t in list(getattr(hm, "_mount_plan_queue", None) or []))
 
@@ -501,20 +504,43 @@ def lista(hm=None):
 
 def _sfatDiscPrincipal(rez, hm, H):
 	"""0.8.0 (SBD1, hotararea coordonatorului 24.11): cand /media/hdd e tinut de un card SD si e conectat un disc adevarat
-	pe alt nume, randul discului spune ca il poate face disc principal (alege /media/hdd); nimic nu se muta singur."""
+	pe alt nume, randul discului spune ca il poate face disc principal (alege /media/hdd); nimic nu se muta singur.
+	0.8.0 (HDD0312A): la fel cand /media/hdd e tinut de stickul de pe care porneste un ZGEMMA (Harddisk.system_fallback,
+	rezerva pana pune omul alt disc): randul discului pus mai tarziu spune ca la urmatoarea repornire ia singur /media/hdd
+	(sfat_hdd = "pornire"); nici atunci nu se muta nimic acum."""
 	try:
 		cine = getattr(hm, "mediaPlaceOwner", None)
 		proprietar = cine(HDD) if cine is not None else None
-		if not proprietar or not H.isCardPartition(proprietar):
+		if not proprietar:
 			return
+		rezerva = getattr(hm, "system_fallback", False) and proprietar == _partitiaPornirii(hm)
+		if not rezerva and not H.isCardPartition(proprietar):
+			return
+		candidati = []
 		for row in rez:
 			dev = row.get("dispozitiv")
 			p = next((x for x in hm.partitions if getattr(x, "device", None) == dev), None)
+			if row.get("pornire") or row.get("stare") != "montat" or row.get("sd") or dev == proprietar or p is None:
+				continue
+			if (row.get("loc") or "").rstrip("/") == HDD:
+				continue
+			if rezerva:
+				# numai unde e adevarat: discul nu are alt nume ales de mana, nu e un card (cardul lasa /media/hdd discului) si
+				# nu asteapta dupa alt proprietar tinut minte in hds-disc-hdd (hddOwnerWaits)
+				if (row.get("ales") or "") not in ("", "hdd") or H.isCardPartition(dev):
+					continue
+				asteapta = getattr(hm, "hddOwnerWaits", None)
+				uuid = getattr(H, "deviceUuid", lambda d: None)(dev)
+				if asteapta is not None and uuid and asteapta(uuid):
+					continue
+				candidati.append((not uuid or uuid != getattr(hm, "hdd_uuid", ""), bool(getattr(p, "removable", True)), dev, row))
 			# numai un text, nu muta nimic: si pentru discurile USB care se dau drept detasabile; numai cand hdd se poate alege
-			if (row.get("stare") == "montat" and not row.get("sd") and dev != proprietar and
-					any(c and c[0] == "hdd" for c in row.get("alegeri") or []) and
-					(row.get("loc") or "").rstrip("/") != HDD and p is not None):
+			elif any(c and c[0] == "hdd" for c in row.get("alegeri") or []):
 				row["sfat_hdd"] = True
+		if candidati:
+			# la repornire /media/hdd il ia unul singur, in ordinea managerului (Harddisk.pendingOrder: partitia tinuta minte in
+			# hds-disc-hdd intai, apoi discul fix inaintea celui detasabil, apoi dupa nume): numai pe acela se scrie ca trece singur
+			min(candidati, key=lambda c: (c[0], c[1], c[2]))[3]["sfat_hdd"] = "pornire"
 	except Exception as e:
 		_jurnal("sfatul discului principal: %r" % (e,))
 
@@ -528,7 +554,9 @@ def textStare(rand):
 	if rand["stare"] == "se_monteaza":
 		return _("Se montează...")
 	text = _("Montat în %s") % rand["loc"] if rand.get("loc") else _("Montat")
-	if rand.get("sfat_hdd"):
+	if rand.get("sfat_hdd") == "pornire":
+		text += " " + _("Acum /media/hdd e pe stickul de pe care pornește imaginea. După următoarea repornire a receptorului, /media/hdd trece singur pe acest disc.")
+	elif rand.get("sfat_hdd"):
 		text += " " + _("Cardul ține acum /media/hdd. Dacă vrei înregistrările pe acest disc, alege pentru el /media/hdd; se schimbă la repornirea receptorului.")
 	return text
 

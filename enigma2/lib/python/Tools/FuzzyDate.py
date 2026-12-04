@@ -1,5 +1,6 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 from time import localtime, time
+from Tools.HdsFormatOra import ora12, textOra
 
 def FuzzyTime(t, inPast=False):
 	# inPast=True (cerut de pluginurile scrise pentru celelalte imagini Enigma2, de pilda listele de inregistrari): „Yesterday” si ziua
@@ -24,6 +25,8 @@ def FuzzyTime(t, inPast=False):
 		date = "%d.%d.%d" % (d[2], d[1], d[0])
 	
 	timeres = "%d:%02d" % (d[3], d[4])
+	if ora12():
+		timeres = textOra("%H:%M", d)
 	
 	return (date, timeres)
 

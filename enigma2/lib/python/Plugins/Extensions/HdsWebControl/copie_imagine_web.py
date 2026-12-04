@@ -14,6 +14,7 @@
 #   GET  /api/image-backup                   locurile, lucrul in curs (pasul, textul), rezultatul ultimei copii
 #   POST /api/image-backup-execute?mediu=<id>     porneste copia pe locul ales (pe firul ei)
 #   POST /api/image-backup-stop           opreste copia; fisierul inceput se sterge
+#   POST /api/image-backup-delete?mediu=<id>   sterge copiile facute pe locul ales (aceleasi ca pe televizor)
 #   GET  /image-backup                       pagina
 #
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (M).
@@ -73,8 +74,10 @@ def stare(M=None):
 		"pas": st["pas"],
 		"pasi": st["pasi"],
 		"text": st["text"],
-		"medii": [{k: m[k] for k in ("id", "nume", "total", "liber", "necesar_estimat") if k in m} for m in medii],
+		"medii": [dict({k: m[k] for k in ("id", "nume", "total", "liber", "necesar_estimat") if k in m}, copii=_copii(M, m["id"]),
+			copii_text=getattr(M, "textCopii", lambda p: "")(m["id"])) for m in medii],
 		"implicit": implicit["id"] if implicit else "",
+		"recomandari": {m["id"]: getattr(M, "mediuAles", lambda lista, ales: implicit)(medii, m["id"])["id"] for m in medii},
 		"rezultat": {"ok": bool(r["ok"]), "mesaj": r["mesaj"]} if r else None,
 	}
 
@@ -86,6 +89,21 @@ def salveazaSetarile():
 		configfile.save()
 	except Exception as eroare:
 		print("[copie_imagine_web] setarile: %r" % (eroare,))
+
+
+def _copii(M, punct):
+	"""Cate copii facute de noi sunt pe locul `punct` (0 daca modulul nu le stie)."""
+	try:
+		return len(getattr(M, "copiiExistente", lambda p: [])(punct))
+	except Exception:
+		return 0
+
+
+def sterge(a, M=None):
+	"""POST /api/image-backup-delete?mediu=<id>: sterge copiile facute pe locul ales."""
+	M = _m(M)
+	ok, mesaj = M.stergeCopii(a.get("mediu", ""))
+	return {"result": bool(ok), "message": mesaj}
 
 
 def fa(a, M=None):
@@ -145,6 +163,7 @@ def rute(baza, resource, M=None):
 		b"image-backup": StareResource(),
 		b"image-backup-execute": resursa(lambda a: fa(a, M)),
 		b"image-backup-stop": resursa(lambda a: opreste(M)),
+		b"image-backup-delete": resursa(lambda a: sterge(a, M)),
 	}
 	return api, PaginaResource()
 
@@ -209,7 +228,8 @@ PAGINA = """<!DOCTYPE html>
   <label><input type="checkbox" id="backup">Use backup prefix in image copy names</label>
   <div class="butoane"><button type="button" class="verde" id="fa" disabled>Fă copia acum</button>
   <button type="button" class="galben ascuns" id="opreste">Oprește copia</button>
-  <button type="button" id="cauta">Caută din nou</button></div>
+  <button type="button" id="cauta">Caută din nou</button>
+  <button type="button" class="galben ascuns" id="sterge">Șterge copiile de pe acest loc</button></div>
   <div class="bara ascuns" id="bara"><div id="umplut"></div></div>
   <p class="mesaj" id="mesaj"></p>
 </section>
@@ -244,11 +264,17 @@ function desenMedii(d){
     ales = null; return;
   }
   if(!lista.some(function(m){ return m.id === ales; })){ ales = d.implicit || lista[0].id; }
+  if(d.recomandari && d.recomandari[ales]){ ales = d.recomandari[ales]; }
   lista.forEach(function(m){
     var l = el("label", "alegere"); var i = el("input"); i.type = "radio"; i.name = "mediu"; i.checked = m.id === ales;
     i.addEventListener("change", function(){ ales = m.id; });
     l.appendChild(i); l.appendChild(document.createTextNode(m.nume)); c.appendChild(l);
+    if(m.copii_text){ c.appendChild(el("p", "nota", m.copii_text)); }
   });
+}
+function arataSterge(d){
+  var m = (d.medii || []).filter(function(x){ return x.id === ales; })[0];
+  $("sterge").classList.toggle("ascuns", d.lucreaza || !m || !m.copii);
 }
 function procent(text){ var m = /(\\d+) %/.exec(text || ""); return m ? parseInt(m[1], 10) : 0; }
 function citeste(){
@@ -275,6 +301,7 @@ function citeste(){
     var nou = JSON.stringify([d.suport, d.lucreaza, d.medii]);
     if(semn !== nou){ desenMedii(d); semn = nou; }
     $("fa").disabled = !d.suport || d.lucreaza || !ales;
+    arataSterge(d);
     if(!$("backup").dataset.edited){ $("backup").checked = !!d.backup_name; }
     $("backup").disabled = d.lucreaza;
     $("opreste").classList.toggle("ascuns", !d.lucreaza);
@@ -305,6 +332,11 @@ $("opreste").addEventListener("click", function(){
   cerere("/api/image-backup-stop", "POST").then(function(d){ mesaj(d.message, !d.result); setTimeout(citeste, 800); })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
+$("sterge").addEventListener("click", function(){
+  cerere("/api/image-backup-delete?mediu=" + encodeURIComponent(ales || ""), "POST").then(function(d){
+    semn = null; mesaj(d.message, !d.result); setTimeout(citeste, 800);
+  }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
+});
 $("cauta").addEventListener("click", function(){ semn = null; mesaj(""); citeste(); });
 $("backup").addEventListener("change", function(){ $("backup").dataset.edited = "1"; });
 citeste();
@@ -331,6 +363,7 @@ TEXTE_PAGINA = {
 		N_("Fă copia acum"),
 		N_("Oprește copia"),
 		N_("Caută din nou"),
+		N_("Șterge copiile de pe acest loc"),
 		N_("Copia se pune înapoi din Meniu, Setări, Software &amp; Firmware, Imagine nouă de pe stick."),
 		N_("Pe receptor: Meniu, Setări, Software &amp; Firmware, Copia completă a imaginii."),
 	),

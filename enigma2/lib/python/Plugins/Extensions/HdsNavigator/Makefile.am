@@ -9,6 +9,7 @@ hds_lib_python_Plugins_Extensions_HdsNavigator_install_PYTHON = \
 	lib/python/Plugins/Extensions/HdsNavigator/intrare_cam.py \
 	lib/python/Plugins/Extensions/HdsNavigator/lansator.py \
 	lib/python/Plugins/Extensions/HdsNavigator/memorie.py \
+	lib/python/Plugins/Extensions/HdsNavigator/pagina_pastrata.py \
 	lib/python/Plugins/Extensions/HdsNavigator/plugin.py lib/python/Plugins/Extensions/HdsNavigator/qr.py \
 	lib/python/Plugins/Extensions/HdsNavigator/setari.py
 

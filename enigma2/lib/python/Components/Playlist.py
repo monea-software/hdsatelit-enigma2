@@ -2,6 +2,7 @@
 from ServiceReference import ServiceReference
 from enigma import eServiceReference
 import os
+import time
 
 def readPlaylistLines(filename):
 	"""The lines of an m3u or pls file, or None if it cannot be read. The text is UTF-8 (a byte order mark is
@@ -82,10 +83,16 @@ class PlaylistIOInternal(PlaylistIO):
 		# a service reference to a file whose name is not UTF-8 (a stick with Latin-1 names) comes with
 		# surrogates; strict UTF-8 raised UnicodeEncodeError, which MediaPlayer.exit does not catch, so the
 		# player could not be closed and playlist.e2pls was left empty. Written back as the original bytes.
+		inceput = time.monotonic()
 		file = open(filename, "w", encoding="utf-8", errors="surrogateescape")
 		for x in self.list:
 			file.write(str(x) + "\n")
 		file.close()
+		durata = time.monotonic() - inceput
+		if durata >= 2:
+			# o lista mare sau un disc lent tin iesirea din MediaPlayer; jurnalul spune cat si cate intrari (paznicul
+			# opreste interfata la 60 s de blocaj)
+			print("[Playlist] salvarea listei de redare: %d intrari in %.1f s" % (len(self.list), durata))
 		
 		return self.OK
 	

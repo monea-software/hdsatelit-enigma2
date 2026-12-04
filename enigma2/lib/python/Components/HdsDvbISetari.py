@@ -64,7 +64,7 @@ def listePredefinite(plugin=None):
 
 def implicit():
 	return {"activ": "da", "interval_refresh": INTERVAL_IMPLICIT, "url_uri": [], "predefinite": [], "tara": "",
-		"regiune": "", "liste_oprite": [], "liste_puse": [], "rezerva": "da", "toate_tarile": "da", "liste_proba": "da"}
+		"regiune": "", "liste_oprite": [], "liste_puse": [], "rezerva": "da", "toate_tarile": "da", "liste_proba": "da", "rtl_italia": "nu", "mediaset_locale": "nu", "liste_publice": "nu"}
 
 
 def taraReceptorului():
@@ -139,6 +139,12 @@ def citeste(cale=None, tara_receptorului=None):
 					config["rezerva"] = val.lower()
 				elif cheie == "toate_tarile":
 					config["toate_tarile"] = val.lower()
+				elif cheie == "liste_publice":
+					config["liste_publice"] = val.lower()
+				elif cheie == "rtl_italia":
+					config["rtl_italia"] = val.lower()
+				elif cheie == "mediaset_locale":
+					config["mediaset_locale"] = val.lower()
 				elif cheie == "liste_proba":
 					config["liste_proba"] = val.lower()
 	except (IOError, OSError) as eroare:
@@ -200,6 +206,10 @@ def _scrie(config, cale=None, plugin=None):
 		"toate_tarile = %s" % config.get("toate_tarile", "da"),
 		"# liste_proba = da / nu: si listele de proba ale registrelor, din toate tarile (DVI2)",
 		"liste_proba = %s" % config.get("liste_proba", "da"),
+		"rtl_italia = %s" % ("da" if rtlItaliaPornit(config) else "nu"),
+		"mediaset_locale = %s" % ("da" if mediasetLocalePornit(config) else "nu"),
+
+		"liste_publice = %s" % ("da" if publicePornit(config) else "nu"),
 		"# lista_oprita / lista_pusa = listele tarii scoase sau adaugate de mana (cate un rand)",
 	]
 	for url in config.get("liste_oprite", []):
@@ -242,9 +252,9 @@ def numarListe(config, registru=None):
 	return len(adreseDeDescarcat(config, registru))
 
 
-def textStare(config):
+def textStare(config, registru=None):
 	"""Randul de stare de pe televizor: "DVB-I: ACTIV | Liste: 2"."""
-	return _("DVB-I: %s | Liste: %d") % (_("ACTIV") if esteActiv(config) else _("INACTIV"), numarListe(config))
+	return _("DVB-I: %s | Liste: %d") % (_("ACTIV") if esteActiv(config) else _("INACTIV"), numarListe(config, registru))
 
 
 def comutaActiv(config):
@@ -269,7 +279,7 @@ def urlBun(url):
 	"""O adresa proprie: http:// sau https://, fara spatii si fara caractere de control (fisierul are un rand pe adresa)."""
 	if not url or len(url) > MAX_URL:
 		return False
-	if url == "hds:italia-internet":
+	if url in ("hds:italia-internet", "hds:rtl-italia", "hds:mediaset-locale"):
 		return True
 	if not url.startswith(("http://", "https://")):
 		return False
@@ -473,6 +483,29 @@ def comutaProba(config):
 	config["liste_proba"] = "nu" if probaPornit(config) else "da"
 
 
+def rtlItaliaPornit(config):
+	return str(config.get("rtl_italia", "nu")).lower() in ("da", "yes", "1", "true")
+
+
+def comutaRtlItalia(config):
+	config["rtl_italia"] = "nu" if rtlItaliaPornit(config) else "da"
+
+
+def mediasetLocalePornit(config):
+	return str(config.get('mediaset_locale', 'nu')).lower() in ('da', 'yes', '1', 'true')
+
+
+def comutaMediasetLocale(config):
+	config['mediaset_locale'] = 'nu' if mediasetLocalePornit(config) else 'da'
+
+def publicePornit(config):
+	return str(config.get("liste_publice", "nu")).lower() in ("da", "yes", "1", "true")
+
+
+def comutaPublice(config):
+	config["liste_publice"] = "nu" if publicePornit(config) else "da"
+
+
 def listeleAltorTari(config, registru=None):
 	"""[{"adresa", "lista", "furnizor", "tara", "proba"}]: listele din registre care nu sunt ale tarii alese (si nici
 	scoase de om; DVI2: si cele de proba, cat liste_proba e pornit), cu tara grupei (prima tara tinta; "" = fara tara),
@@ -484,6 +517,8 @@ def listeleAltorTari(config, registru=None):
 	cu_proba = probaPornit(config)
 	rez = []
 	for l in _registru(registru).get("liste", []):
+		if l.get("suplimentara") and not publicePornit(config):
+			continue
 		if (l.get("proba") and not cu_proba) or l["adresa"] in oprite:
 			continue
 		tinte = [t.upper() for t in l.get("tari", [])]
@@ -512,9 +547,14 @@ def grupeAdrese(config, registru=None):
 	return rez
 
 
-def tariDinRegistre(registru=None):
-	"""[(cod, cate liste, cate nu sunt de proba)] din raspunsul tinut minte al registrelor"""
-	return _R().tari(_registru(registru).get("liste", []))
+def tariDinRegistre(registru=None, config=None):
+	"""[(cod, cate liste, cate nu sunt de proba)] din raspunsul tinut minte al registrelor. REP0112A (G6): cu "Include
+	listele publice suplimentare DVB-I" pe Nu (din fabrica; si fara config) numai listele care nu sunt suplimentare, aceeasi
+	regula ca listeleTarii si adreseDeDescarcat: tarile si numerele sunt ale listelor folosite, ca in 0.8.0"""
+	liste = _registru(registru).get("liste", [])
+	if not publicePornit(config if config is not None else implicit()):
+		liste = [l for l in liste if not l.get("suplimentara")]
+	return _R().tari(liste)
 
 
 def seteazaTara(config, tara):
@@ -548,6 +588,8 @@ def listeleTarii(config, registru=None):
 	cu_proba = probaPornit(config)
 	rez = []
 	for l in liste:
+		if l.get("suplimentara") and not publicePornit(config):
+			continue
 		proba = bool(l.get("proba"))
 		# DVI2: cu liste_proba pornit (din fabrica) si cele de proba sunt alese pana le scoate omul; oprit, ca inainte:
 		# numai cele puse de mana (lista_pusa)
@@ -589,7 +631,13 @@ def adreseDeDescarcat(config, registru=None, plugin=None):
 			rez += [l["adresa"] for l in listeleAltorTari(config, registru)]
 		except Exception as eroare:
 			print("[HdsDvbISetari] listele celorlalte tari: %s" % eroare)
+	if config.get("tara") == "ITA" and rtlItaliaPornit(config):
+		from Components import HdsDvbIItalia as Italia
+		if Italia.ADRESA not in rez:
+			rez.append(Italia.RTL_ADRESA)
 	bifate = set(config.get("predefinite", []))
+	if config.get('tara') == 'ITA' and mediasetLocalePornit(config):
+		rez.append('hds:mediaset-locale')
 	rez += [a for c, _d, a, _t in listePredefinite(plugin) if c in bifate]
 	rez += list(config.get("url_uri", []))
 	vazute = set()
@@ -667,16 +715,16 @@ def cheieNume(text):
 	return ("".join(c for c in t if not unicodedata.combining(c)).lower(), text or "")
 
 
-def tariOrdonate(registru=None):
-	"""[(cod, nume, cate liste, cate nu sunt de proba)] in ordinea numelui (in limba aleasa)"""
-	rez = [(cod, numeTara(cod), n, reale) for cod, n, reale in tariDinRegistre(registru)]
+def tariOrdonate(registru=None, config=None):
+	"""[(cod, nume, cate liste, cate nu sunt de proba)] in ordinea numelui (in limba aleasa); config ca la tariDinRegistre"""
+	rez = [(cod, numeTara(cod), n, reale) for cod, n, reale in tariDinRegistre(registru, config)]
 	rez.sort(key=lambda x: cheieNume(x[1]))
 	return rez
 
 
 def tariVecine(config, pas, registru=None):
 	"""tara de dinainte (pas -1) sau de dupa (pas +1) in ordinea numelor; dupa ultima vine "nicio tara" ("")"""
-	coduri = [""] + [c for c, _n, _a, _b in tariOrdonate(registru)]
+	coduri = [""] + [c for c, _n, _a, _b in tariOrdonate(registru, config)]
 	tara = config.get("tara", "")
 	i = coduri.index(tara) if tara in coduri else 0
 	return coduri[(i + pas) % len(coduri)]
@@ -944,6 +992,16 @@ R_LISTA = "lista"
 R_REZERVA = "rezerva"
 R_TOATE = "toate_tarile"
 R_PROBA = "liste_proba"
+R_RTL = "rtl_italia"
+R_MEDIASET = 'mediaset_locale'
+TEXT_MEDIASET = N_('Include Mediaset din listele mele')
+AJUTOR_MEDIASET = N_('Da: folosește cele patru canale Mediaset publice deja existente în listele receptorului. Nu adaugă conturi, parole sau adrese de mână. Este o completare locală, separată de lista națională DVB-I.')
+
+R_PUBLIC = "liste_publice"
+TEXT_PUBLIC = N_("Include listele publice suplimentare DVB-I")
+AJUTOR_PUBLIC = N_("Adaugă listele publicate în registrul DVB, inclusiv 3Cat, radiourile Get Me Radio și listele de demonstrație disponibile. Siglele vin direct de la sursele din liste. Disponibilitatea canalelor depinde de furnizor și de țară.")
+TEXT_RTL = N_("Include și canalele RTL Italia")
+AJUTOR_RTL = N_("Adaugă în buchetul DVB-I cele nouă canale RTL din surse oficiale de internet, când țara aleasă este Italia. Sunt o completare, separată de lista națională DVB-I; dacă Italia Internet este deja aleasă, canalele apar o singură dată.")
 R_INCERCARI = "incercari"
 R_AVANSAT = "avansat"
 R_INCHIDE = "inchide"
@@ -979,6 +1037,11 @@ def randuriSetari(config, registru=None, stare=None, rez=None, incercare=None, s
 			text += " · %s" % _(TEXT_SEMN_NU_RASPUNDE)
 			expl = "%s %s" % (nu, expl)
 		r.append((text, R_LISTA, l["adresa"], expl, bool(l["aleasa"])))
+	if config.get("tara") == "ITA":
+		r.append(('%s: %s' % (_(TEXT_MEDIASET), _('da') if mediasetLocalePornit(config) else _('nu')),
+			R_MEDIASET, None, _(AJUTOR_MEDIASET), None))
+		r.append(("%s: %s" % (_(TEXT_RTL), _("da") if rtlItaliaPornit(config) else _("nu")),
+			R_RTL, None, _(AJUTOR_RTL), None))
 	alte = listeleAltorTari(config, registru) if config.get("tara") and toateTarilePornit(config) else []
 	n_alte = len(alte)
 	text = "%s %s" % (_("Liste din toate țările:"), (_("da") + (" · %s %d" % (_("liste:"), n_alte) if n_alte else ""))
@@ -997,6 +1060,8 @@ def randuriSetari(config, registru=None, stare=None, rez=None, incercare=None, s
 	if nu_alte:
 		text += " · %s %d" % (_(TEXT_SEMN_NU_RASPUNDE) + ":", len(nu_alte))
 		expl += " " + " ".join(nu_alte)
+	r.append(("%s: %s" % (_(TEXT_PUBLIC), _("da") if publicePornit(config) else _("nu")),
+		R_PUBLIC, None, _(AJUTOR_PUBLIC), None))
 	r.append((text, R_TOATE, None, expl, None))
 	r.append(("%s %s" % (_("Și listele de probă:"), _("da") if probaPornit(config) else _("nu")), R_PROBA, None,
 		_("OK pornește sau oprește. Listele de probă ale registrelor, din toate țările, intră și ele: canalele lor pot să "

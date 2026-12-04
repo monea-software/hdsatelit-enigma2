@@ -38,6 +38,8 @@ import json
 import os
 import re
 import time
+import _thread
+import threading
 import weakref
 
 from Screens.Screen import Screen
@@ -78,6 +80,28 @@ CAMP_OPERATOR = {'operator': 'operator', 'dvbt2': 'operator_dvbt2', 'dab': 'oper
 PROFIL_FEL = {'dvbt2': 't2', 'dab': 'dab'}
 
 DA_NU = [('0', _('Nu')), ('1', _('Da'))]
+GOLIRE = [('no', _('Nu')), ('yes', _('Da')), ('yes_hold_feeds', _('Da (păstrează sursele)'))]
+
+
+def steag_golire(valori, intreg=True):
+    """Golirea se aplica la salvarea rezultatului; un transponder nu sterge restul satelitului."""
+    alegere = (valori or {}).get('golire', 'no')
+    if alegere not in ('yes', 'yes_hold_feeds'):
+        return 0
+    from enigma import eComponentScan
+    flags = eComponentScan.scanRemoveServices
+    if alegere == 'yes_hold_feeds':
+        flags |= eComponentScan.scanDontRemoveFeeds
+    if not intreg:
+        flags |= eComponentScan.scanDontRemoveUnscanned
+    return flags
+
+
+def text_golire(valori, intreg=True):
+    if (valori or {}).get('golire', 'no') not in ('yes', 'yes_hold_feeds'):
+        return ''
+    return ' ' + (_('Se înlocuiesc canalele vechi numai de pe satelitul căutat, inclusiv cele dispărute din favorite.')
+                  if intreg else _('Se înlocuiesc canalele vechi numai de pe transponderele căutate.'))
 
 # FTA6 (MSG1, mesajul de tester 15): randul "Canale de cautat" la felurile pe un satelit; din fabrica Toate, ca
 # pana acum. "Numai cele libere" pune steagul scanOnlyFree (lib/dvb/scan.h), ca "Only Free scan" din ScanSetup.
@@ -1021,7 +1045,7 @@ def pregateste(fel, valori, nim=None):
                      'semnal.') % (len(pozitii), len(tps))
         if sarite:
             text += ' ' + _('Sărite %d, cu parametri pe care tunerul nu îi primește.') % sarite
-        return dict(baza, transpondere=tps, flags=retea, text=text)
+        return dict(baza, transpondere=tps, flags=retea | steag_golire(valori), text=text + text_golire(valori))
 
     if fel in ('transponder', 'satelit', 'manual'):
         orbpos = _int(valori.get('pozitie'), None)
@@ -1049,8 +1073,8 @@ def pregateste(fel, valori, nim=None):
                      'semnal.') % (nume, len(bune))
             if sarite:
                 text += ' ' + _('Sărite %d, cu parametri pe care tunerul nu îi primește.') % len(sarite)
-            flags = retea | steag_libere(valori)
-            return dict(baza, transpondere=bune, flags=flags, text=text + text_libere(flags) + _text_motor(motor, orbpos))
+            flags = retea | steag_libere(valori) | steag_golire(valori)
+            return dict(baza, transpondere=bune, flags=flags, text=text + text_libere(flags) + text_golire(valori) + _text_motor(motor, orbpos))
         if fel == 'transponder':
             bune, sarite = transpondere_satelit(orbpos, transpondere_xml, ms, slot)
             if not bune:
@@ -1067,8 +1091,8 @@ def pregateste(fel, valori, nim=None):
             text = _('Căutare pe transponderul %s, satelitul %s.') % (_descriere_tp(tp), nume) + ' '
             text += _('Se adaugă și transponderele anunțate în semnal.') if cu_retea \
                 else _('Numai acest transponder.')
-            flags = (retea if cu_retea else 0) | steag_libere(valori)
-            return dict(baza, transpondere=[tp], flags=flags, text=text + text_libere(flags) + _text_motor(motor, orbpos))
+            flags = (retea if cu_retea else 0) | steag_libere(valori) | steag_golire(valori, False)
+            return dict(baza, transpondere=[tp], flags=flags, text=text + text_libere(flags) + text_golire(valori, False) + _text_motor(motor, orbpos))
         tp, note, eroare, de_ales = transponder_manual(valori, transpondere_xml, slot)
         if eroare:
             return {'eroare': eroare}
@@ -1081,8 +1105,8 @@ def pregateste(fel, valori, nim=None):
                                                            tp['symbol_rate'] // 1000))
             return dict(baza, de_ales=de_ales, transponder=tp, note=note, text=text)
         cu_retea = _da(valori.get('retea'))
-        flags = (retea if cu_retea else 0) | steag_libere(valori)
-        text = text_manual(tp, nume, note, cu_retea) + text_libere(flags)
+        flags = (retea if cu_retea else 0) | steag_libere(valori) | steag_golire(valori, False)
+        text = text_manual(tp, nume, note, cu_retea) + text_libere(flags) + text_golire(valori, False)
         return dict(baza, transpondere=[tp], flags=flags, note=note, text=text + _text_motor(motor, orbpos))
 
     # operator, dvbt2, dab: un operator din data/operatori-satelit.json
@@ -1119,13 +1143,16 @@ def pregateste(fel, valori, nim=None):
         text = _('Căutare după operator: %s, pe %s. Se citește lista operatorului de pe transponderul %s: numai '
                  'canalele lui, în ordinea lui, în buchetul „%s”.') % (op['nume'], text_pozitie(op['pozitie']),
                                                                      _descriere_tp(tp), buchet_fastscan(op))
-        return dict(baza, transpondere=[tp], flags=retea,
-                    fastscan={'pid': int(fs['pid']), 'nume': buchet_fastscan(op)},
-                    text=text + _text_motor(motor, op['pozitie']))
+        optiuni = {'pid': int(fs['pid']), 'nume': buchet_fastscan(op)}
+        if valori.get('golire') in ('yes', 'yes_hold_feeds'):
+            optiuni['golire'] = valori['golire']
+        return dict(baza, transpondere=[tp], flags=retea, fastscan=optiuni,
+                    text=text + text_golire(valori) + _text_motor(motor, op['pozitie']))
     if fel == 'operator':
         text = _('Căutare după operator: %s, pe %s. Se pornește de la transponderul %s, restul vin din ce anunță '
                  'operatorul în semnal.') % (op['nume'], text_pozitie(op['pozitie']), _descriere_tp(tp))
-        return dict(baza, transpondere=[tp], flags=retea, text=text + _text_motor(motor, op['pozitie']))
+        return dict(baza, transpondere=[tp], flags=retea | steag_golire(valori, False),
+                    text=text + text_golire(valori, False) + _text_motor(motor, op['pozitie']))
     hds = transponder_hdscomun(op)
     if fel == 'dvbt2':
         text = _('DVB-T2 prin satelit: %s, pe %s. Se acordează transponderul %s și se caută fluxurile DVB-T2.')
@@ -2119,11 +2146,17 @@ def _citeste_config():
         'transponder': '', 'retea': '0',
         # FTA6: randul "Canale de cautat"; '0' = toate (din fabrica), '1' = numai cele libere
         'libere': '0',
+        'golire': 'no',
         'operator': '', 'operator_dvbt2': '', 'operator_dab': '',
         # 0.7.7 (SCN): tunerul ales in randul "Tuner" (satelitul pe doua tunere; "Mai multi sateliti" in web); gol = cel
         # implicit (slot_pentru, slot_mai_multi)
         'tuner': '',
     }
+    with _configLacat:
+        if _configLucreaza and _configUltima is not None and _configUltima[0] == CALE_CONFIG:
+            c.update((k, v) for k, v in _configUltima[1].items() if k in c)
+            c['sistem'] = sistem_ales(c['sistem'])
+            return c
     if not os.path.exists(CALE_CONFIG):
         return c
     try:
@@ -2143,15 +2176,46 @@ def _citeste_config():
     return c
 
 
+_configLacat = threading.Lock()
+_configCeruta = None
+_configLucreaza = False
+_configUltima = None
+
+
+def _scrieConfigPeFir():
+    global _configCeruta, _configLucreaza
+    while True:
+        with _configLacat:
+            cerere, _configCeruta = _configCeruta, None
+            if cerere is None:
+                _configLucreaza = False
+                return
+        cale, text = cerere
+        try:
+            with open(cale + '.nou', 'w', encoding='utf-8') as f:
+                f.write(text)
+            os.replace(cale + '.nou', cale)
+        except (IOError, OSError):
+            try:
+                os.remove(cale + '.nou')
+            except OSError:
+                pass
+
+
 def _scrie_config(c):
+    global _configCeruta, _configLucreaza, _configUltima
     linii = ['# Scaner Satelit HDSatelit: ultimii parametri folositi']
     for k, v in c.items():
         linii.append('%s = %s' % (k, v))
-    try:
-        with open(CALE_CONFIG, 'w', encoding='utf-8') as f:
-            f.write('\n'.join(linii) + '\n')
-    except (IOError, OSError):
-        pass
+    with _configLacat:
+        _configUltima = (CALE_CONFIG, dict(c))
+        _configCeruta = (CALE_CONFIG, '\n'.join(linii) + '\n')
+        if not _configLucreaza:
+            _configLucreaza = True
+            try:
+                _thread.start_new_thread(_scrieConfigPeFir, ())
+            except Exception:
+                _configLucreaza = False
 
 
 # ---------------------------------------------------------------- ecran scaner
@@ -2201,7 +2265,10 @@ class HdsScanareOperator(Screen):
         fs = self.rez['fastscan']
         # numerele operatorului pastrate, numele din tabela nu se fixeaza, fara buchet radio, transponderele de pe
         # sateliti nesetati la tuner sarite (aceleasi implicite ca pluginul FastScan din OE-Alliance)
-        return eFastScan(fs['pid'], fs['nume'], parm, True, False, False, True)
+        scan = eFastScan(fs['pid'], fs['nume'], parm, True, False, False, True)
+        if fs.get('golire') in ('yes', 'yes_hold_feeds'):
+            scan.hdsGolireInainte(True, fs['golire'] == 'yes_hold_feeds')
+        return scan
 
     def porneste(self):
         try:
@@ -2394,6 +2461,13 @@ class ScanerSatelit(Screen):
         # ridicarea tastelor (keymap.xml, DirectionActions) fara efect, ca jurnalul sa nu scrie „unknown action”
         actiuni.update((nume, lambda: None) for nume in ('upUp', 'downUp', 'leftUp', 'rightUp'))
         self['tastatura'] = ActionMap(['ColorActions', 'OkCancelActions', 'DirectionActions'], actiuni, -1)
+        # tfrc (LinuxSat 164248 #973330, 26.11): on a number row (frequency, symbol rate, stream, PLS code, T2-MI PLP
+        # and PID) the remote digits write the value directly, as in the terrestrial and cable scanners
+        # (Screens/ScanerCablu.EcranScaner._cifra): the first digit starts a new value, the next ones are added, another
+        # row or key ends it. OK still opens the keyboard. A plain ActionMap on NumberActions: each digit has its callback.
+        self._cifre_camp = None
+        self['cifre'] = ActionMap(['NumberActions'],
+                                  dict((str(i), (lambda numar=i: self._cifra(numar))) for i in range(10)), -1)
         self.onLayoutFinish.append(self._potriveste_textele)
         self._fel_ultim = self._fel()
         self.onClose.append(self._la_inchidere)
@@ -2600,6 +2674,8 @@ class ScanerSatelit(Screen):
                     campuri.append(rand)
         elif fel == 'manual':
             campuri += self.campuri_manual(self._config)
+        if fel in ('transponder', 'satelit', 'manual', 'operator'):
+            campuri.append(('golire', _('Golire înainte de căutare'), 'lista', GOLIRE))
         return campuri
 
     def _normalizeaza(self):
@@ -2610,7 +2686,7 @@ class ScanerSatelit(Screen):
         for _pas in range(3):
             schimbat = False
             for c, _e, tip, lista in self._campuri():
-                if tip != 'lista' or c not in ('fel', 'pozitie', 'transponder', 'retea', 'libere', 'sistem', 'rolloff',
+                if tip != 'lista' or c not in ('fel', 'pozitie', 'transponder', 'retea', 'libere', 'golire', 'sistem', 'rolloff',
                                                'multistream', 'pls_mod', 't2mi', 'tuner') + tuple(CAMP_OPERATOR.values()):
                     continue
                 coduri = [str(x[0]) for x in lista or []]
@@ -2697,10 +2773,34 @@ class ScanerSatelit(Screen):
         return _('Parametrii se păstrează automat. Schimbă cu OK sau săgețile.')
 
     def _sus(self):
+        self._cifre_camp = None
         self['lista'].selectPrevious()
 
     def _jos(self):
+        self._cifre_camp = None
         self['lista'].selectNext()
+
+    CIFRE_MAXIM = 9
+
+    def _cifra(self, numar):
+        """A remote digit on a 'numeric' row of the current scan type: the value written directly (the first digit
+        replaces it, the next ones are added, without leading zeros). On any other row the digit does nothing."""
+        selectat = self['lista'].getCurrent()
+        if not selectat or self._fel() == 'mai_multi':
+            return
+        cheie = selectat[1]
+        camp = None
+        for c in self._CAMPURI:
+            if c[0] == cheie:
+                camp = c
+                break
+        if camp is None or camp[2] != 'numeric':
+            return
+        val = str(self._config.get(cheie, '') or '') if self._cifre_camp == cheie else ''
+        self._config[cheie] = ((val + str(int(numar))).lstrip('0') or '0')[:self.CIFRE_MAXIM]
+        self._cifre_camp = cheie
+        self.scrie_stare('%s: %s' % (camp[1], self._config[cheie]))
+        self._reactualizeaza()
 
     def _cicleaza(self, pas):
         """Trece campul de tip lista la valoarea urmatoare (pas 1) sau anterioara (pas -1), doar prin valorile
@@ -2726,9 +2826,11 @@ class ScanerSatelit(Screen):
                 break
 
     def _stanga(self):
+        self._cifre_camp = None
         self._cicleaza(-1)
 
     def _dreapta(self):
+        self._cifre_camp = None
         self._cicleaza(1)
 
     def _valori(self):
@@ -2767,6 +2869,7 @@ class ScanerSatelit(Screen):
     def schimba_valoare(self):
         """OK: alegerile randului luminat; pe "Caută acum" porneste cautarea, pe "Fluxuri și setări" deschide
         fereastra fluxurilor (ca Albastru)."""
+        self._cifre_camp = None
         selectat = self['lista'].getCurrent()
         if not selectat:
             return
@@ -2865,6 +2968,7 @@ class ScanerSatelit(Screen):
         Screens.ServiceScan.ServiceScan direct cu ea. Tot ce pleaca spre ServiceScan trece prin motiv_refuz, ca
         nucleul sa nu renunte tacut la transponder; cand nu e nimic de cautat, motivul apare intr-o fereastra, nu
         doar „0 canale”."""
+        self._cifre_camp = None
         _scrie_config(self._config)
         fel = self._fel()
         if fel == 'mai_multi':
@@ -2935,7 +3039,7 @@ class ScanerSatelit(Screen):
     def _flags_manual(self):
         """Steagurile cautarii manuale dupa randurile "Cautare in retea" si "Canale de cautat" (ca pregateste,
         ramura manual)."""
-        flags = steag_libere(self._config)
+        flags = steag_libere(self._config) | steag_golire(self._config, False)
         if not _da(self._config.get('retea')):
             return flags
         try:
@@ -2950,8 +3054,8 @@ class ScanerSatelit(Screen):
             if text is None:
                 orbpos = tp['orbital_position']
                 nume = dict(self._lista_sateliti).get(orbpos) or text_pozitie(orbpos)
-                cu_retea = bool(flags & ~steag_libere({'libere': '1'}))
-                text = text_manual(tp, nume, note, cu_retea) + text_libere(flags)
+                cu_retea = _da(self._config.get('retea'))
+                text = text_manual(tp, nume, note, cu_retea) + text_libere(flags) + text_golire(self._config, False)
                 text += _text_motor(self._tuner(orbpos)[1], orbpos)
             self._porneste([tp], slot_sat, flags, text)
         except Exception as e:
@@ -2989,6 +3093,7 @@ class ScanerSatelit(Screen):
         """La DVB-T2 si DAB+ prin satelit: fereastra HdsComun cu lista de fluxuri (ascultare, invatare, lista de
         pe hdsatelit.com, setari). Intrarile ei vechi din meniu au devenit aceste doua feluri de scanare, deci
         drumul spre ea e de aici."""
+        self._cifre_camp = None
         fel = self._fel()
         if fel == 'mai_multi':
             return

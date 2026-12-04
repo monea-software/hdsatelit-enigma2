@@ -341,6 +341,9 @@ class InfoBarShowHide:
 		lista = getattr(self, "_hdsListaDinOk", None)
 		if lista is not None and lista():
 			return
+		iptv = getattr(self, "_hdsIptvClasic", None)
+		if iptv is not None and iptv(mini=True):
+			return
 		if self.__state == self.STATE_SHOWN:
 			if hasattr(self, "secondInfoBarScreen") and self.secondInfoBarScreen:
 				Screen.hide(self)
@@ -802,10 +805,18 @@ class InfoBarChannelSelection:
 		if not ref.valid() or not self._hdsServiciulExista(ref):
 			return False
 		print("[InfoBar] pornire: notificare la pornire -> canalul porneste in spatele ei")
-		self.startupService()
+		precedent = getattr(self, '_hdsServiciuPornire', None)
+		self._hdsServiciuPornire = (ref.toString(), True)
+		try:
+			self.startupService()
+		finally:
+			self._hdsServiciuPornire = precedent
 		return True
 
 	def _hdsServiciulExista(self, ref):
+		verificat = getattr(self, '_hdsServiciuPornire', None)
+		if verificat is not None and verificat[0] == ref.toString():
+			return verificat[1]
 		# ref.valid() verifica doar ca stringul se
 		# parseaza corect ca eServiceReference, NU ca serviciul chiar mai exista in lamedb/
 		# bouquet-urile curente (ex. dupa o rescanare care a sters transponderul respectiv).
@@ -895,6 +906,42 @@ class InfoBarChannelSelection:
 			self._hdsLantPornire = ["canal", "last", "allsat", "toate", "favorite", "radio"]
 		self._hdsIncercarePornire(0)
 
+	def _hdsPornesteCuNume(self, ref, radio):
+		from Components.HdsListaSetari import cere_nume_din_buchete
+		nav = self.session.nav
+		anterior = nav.getCurrentlyPlayingServiceReference()
+		anterior = anterior.toString() if anterior is not None else None
+		stare = getattr(self, '_hdsNumePornire', None)
+		if stare is not None:
+			stare['oprit'] = True
+			if stare['lucrare'] is not None:
+				stare['lucrare'].opreste()
+		stare = self._hdsNumePornire = {'oprit': False, 'lucrare': None}
+		def inchide():
+			stare['oprit'] = True
+			if stare['lucrare'] is not None:
+				stare['lucrare'].opreste()
+		self.onClose.append(inchide)
+		def gata(nume):
+			if inchide in self.onClose:
+				self.onClose.remove(inchide)
+			if stare['oprit']:
+				return
+			curent = nav.getCurrentlyPlayingServiceReference()
+			curent = curent.toString() if curent is not None else None
+			if curent != anterior:
+				return
+			if nume:
+				ref.setName(nume)
+			nav.playService(ref)
+			istoric = getattr(self, '_hdsIstoricPornire', None)
+			if istoric is not None:
+				istoric(ref, radio)
+		try:
+			stare['lucrare'] = cere_nume_din_buchete(ref.toString(), gata)
+		except Exception:
+			gata('')
+
 	def _hdsIncercarePornire(self, index):
 		lant = self._hdsLantPornire
 		if index >= len(lant):
@@ -933,6 +980,9 @@ class InfoBarChannelSelection:
 					# se tina cu numele) ia numele din buchetele omului, ca bara sa nu arate adresa sau nimic
 					try:
 						if not ref.getName() and ref.getPath():
+							if getattr(self, 'onClose', None) is not None:
+								self._hdsPornesteCuNume(ref, radio)
+								return
 							from Components.HdsListaSetari import nume_din_buchete
 							nume = nume_din_buchete(ref_text)
 							if nume:
@@ -1035,6 +1085,8 @@ class InfoBarChannelSelection:
 		if s.current_dialog is self:
 			if pas:
 				print("[InfoBar] startupService: InfoBar e iar ecranul de sus, deschid lista de canale")
+			if getattr(self, "_hdsIptvClasic", lambda: False)():
+				return
 			s.execDialog(lista)
 			return
 		if not pas:
@@ -1048,6 +1100,8 @@ class InfoBarChannelSelection:
 		self.servicelist.setModeTv()
 		if zap:
 			self.servicelist.zap()
+		if getattr(self, "_hdsIptvClasic", lambda: False)():
+			return
 		self.session.execDialog(self.servicelist)
 
 	def showRadioChannelList(self, zap=False):
@@ -1226,6 +1280,8 @@ class InfoBarChannelSelection:
 		if fel == "tv" and peRadio and getattr(self, "showTv", None) is not None:
 			self.showTv()
 			return
+		if getattr(self, "_hdsIptvClasic", lambda: False)():
+			return
 		import Components.HdsSageti as hds_sageti
 		pe_canal = getattr(hds_sageti, "cursor_pe_canal", None)
 		if pe_canal is not None and pe_canal():
@@ -1250,7 +1306,14 @@ class InfoBarChannelSelection:
 	def switchChannelDown(self):
 		self._hdsSageata(False)
 
+	def _hdsIptvClasic(self, mini=False):
+		from Components.HdsIptvClasic import deschide
+		return deschide(self, mini=mini)
+
 	def openServiceList(self):
+		iptv = getattr(self, "_hdsIptvClasic", None)
+		if iptv is not None and iptv():
+			return
 		# getattr: probele de pe PC copiaza numai metodele de aici pe o bara de proba
 		lista_radio = getattr(self, "_hdsListaRadioSeparata", None)
 		if lista_radio is not None and lista_radio():
@@ -3063,6 +3126,27 @@ class InfoBarSubserviceSelection:
 		self.bsel = None
 
 	def checkSubservicesAvail(self):
+		# Evenimentele aceluiasi serviciu pot veni in rafala din rezolvarea unui zap.
+		# Citirea nativa ramane pe UI, o data dupa rafala, pentru serviciul de atunci.
+		if getattr(self, '_subserviceOprit', False) or getattr(self, '_subserviceAsteapta', False):
+			return
+		if not hasattr(self, '_subserviceTimer'):
+			self._subserviceTimer = eTimer()
+			self._subserviceTimer.callback.append(self._verificaSubservices)
+			inchideri = getattr(self, 'onClose', None)
+			if isinstance(inchideri, list):
+				inchideri.append(self._opresteSubservices)
+		self._subserviceAsteapta = True
+		self._subserviceTimer.start(50, True)
+
+	def _opresteSubservices(self):
+		self._subserviceOprit = True
+		self._subserviceTimer.stop()
+
+	def _verificaSubservices(self):
+		self._subserviceAsteapta = False
+		if getattr(self, '_subserviceOprit', False):
+			return
 		service = self.session.nav.getCurrentService()
 		subservices = service and service.subServices()
 		if not subservices or subservices.getNumberOfSubservices() == 0:
@@ -3586,7 +3670,7 @@ class InfoBarFilmRefuz:
 		if peCanal:
 			try:
 				from Components import HdsDvbIRezerva
-				if HdsDvbIRezerva.arataRefuzAcces(ref):
+				if HdsDvbIRezerva.arataRefuzAcces(ref, info):
 					self.__filmSpus = True
 					return
 			except Exception as eroare:
@@ -3792,6 +3876,12 @@ def _hdsSubtitrareLipsa(nume, *argumente):
 		print("[InfoBarSubtitleSupport] subtitrare lipsa %s: %s" % (nume, e))
 
 class InfoBarSubtitleSupport(object):
+	def subtitleSelection(self):
+		return InfoBarSubtitleSelection.subtitleSelection(self)
+
+	def subtitleSelected(self, ret=None):
+		return InfoBarSubtitleSelection.subtitleSelected(self, ret)
+
 	# HDSatelit: la fiecare canal si la
 	# fiecare inregistrare, cand pistele se cunosc (evUpdatedInfo), sunetul si subtitrarea se aleg prin
 	# Components/HdsPisteLimbi.py: alegerea de mana tinuta minte pe canal, apoi preferintele (sunet: limba

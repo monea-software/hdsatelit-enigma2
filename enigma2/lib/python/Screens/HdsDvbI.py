@@ -227,6 +227,13 @@ def _stareIncercare():
         return {}
 
 
+def _dateEcran(config, incercare):
+    """Numai date si fisiere; fara widgeturi sau apeluri native."""
+    culoare, text, detalii = S.rezumatEcran(config)
+    randuri = S.randuriSetari(config, rez=_rezumatIncercari(), incercare=incercare)
+    return culoare, text, detalii, randuri
+
+
 class HdsDvbISetup(Screen):
     """Canale de pe internet (DVB-I): tara, regiunea, listele tarii, trecerea pe internet, canalele incercate din casa.
     Fisa Stitch: dvbi-048/stitch/tv-dvbi-setari (fereastra de 1400 px, randuri de 64 px, explicatia in chihlimbar)."""
@@ -251,6 +258,7 @@ class HdsDvbISetup(Screen):
         self._randuri = []
         self._mesajPana = 0
         self._inchis = False
+        self._citireDate = None
         titlu = _('Canale de pe internet (DVB-I)')
         self.setTitle(titlu)
         self['titlu'] = StaticText(titlu)
@@ -291,6 +299,8 @@ class HdsDvbISetup(Screen):
     def _laInchidere(self):
         self._inchis = True
         self._ceas.stop()
+        if self._citireDate is not None:
+            self._citireDate.inchide()
 
     # ------------------------------------------------------------------ citirea
 
@@ -309,12 +319,27 @@ class HdsDvbISetup(Screen):
             self._citeste()
 
     def _citeste(self):
+        if self._inchis:
+            return
         self._ceas.stop()
-        culoare, text, detalii = S.rezumatEcran(self._config)
+        if self._citireDate is None:
+            from Components.HdsDateFundal import Citire
+            self._citireDate = Citire(_dateEcran, self._dateCitite)
+        from copy import deepcopy
+        self._citireDate.cere(deepcopy(self._config), dict(_stareIncercare()))
+
+    def _dateCitite(self, date, eroare):
+        if self._inchis:
+            return
+        if eroare is not None:
+            print('[HdsDvbI] citirea ecranului: %s' % eroare)
+            self._ceas.start(CITIRE_MS, True)
+            return
+        culoare, text, detalii, randuri = date
         for k in CULORI_STARE:
             self['stare_' + k].setText(text if k == culoare else '')
         self['detalii'].setText(detalii)
-        self._puneRanduri(S.randuriSetari(self._config, rez=_rezumatIncercari(), incercare=_stareIncercare()))
+        self._puneRanduri(randuri)
         if self._mesajPana and self._mesajPana < time.time():
             self['mesaj'].setText('')
             self._mesajPana = 0
@@ -396,7 +421,7 @@ class HdsDvbISetup(Screen):
             return
         actiune, valoare = r[1], r[2]
         if actiune == S.R_TARA:
-            self.session.openWithCallback(self._taraAleasa, HdsDvbIAlegeTara, self._config.get('tara', ''))
+            self.session.openWithCallback(self._taraAleasa, HdsDvbIAlegeTara, self._config.get('tara', ''), self._config)
         elif actiune == S.R_REGIUNE:
             self._sageata(+1)
         elif actiune == S.R_LISTA:
@@ -408,6 +433,15 @@ class HdsDvbISetup(Screen):
         elif actiune == getattr(S, 'R_TOATE', None):
             # TODO 1883: listele din toate tarile pornite / oprite; buchetul se reface
             S.comutaToateTarile(self._config)
+            self._salveaza(reincarca=True)
+        elif actiune == S.R_PUBLIC:
+            S.comutaPublice(self._config)
+            self._salveaza(reincarca=True)
+        elif actiune == S.R_RTL:
+            S.comutaRtlItalia(self._config)
+            self._salveaza(reincarca=True)
+        elif actiune == S.R_MEDIASET:
+            S.comutaMediasetLocale(self._config)
             self._salveaza(reincarca=True)
         elif actiune == getattr(S, 'R_PROBA', None):
             # DVI2: listele de proba ale registrelor, din toate tarile, pornite / oprite; buchetul se reface
@@ -494,9 +528,11 @@ class HdsDvbIAlegeTara(Screen):
             %(taste)s
         </screen>""" % {"taste": _taste(764, (("red", 42, 220), ("green", 330, 300)))}
 
-    def __init__(self, session, tara=''):
+    def __init__(self, session, tara='', config=None):
         Screen.__init__(self, session)
         self._tara = tara or ''
+        # REP0112A (G6): setarile DVB-I de acum; cu listele publice pe Nu tarile si numerele sunt ale listelor folosite
+        self._config_dvbi = config
         self._coduri = []
         self._inchis = False
         self.setTitle(_('Alege țara'))
@@ -528,7 +564,7 @@ class HdsDvbIAlegeTara(Screen):
     def _umple(self, intreaba=True):
         from Components import HdsDvbIRegistru as R
         registru = R.incarca()
-        tari = S.tariOrdonate(registru)
+        tari = S.tariOrdonate(registru, self._config_dvbi)
         if tari:
             self['nota'].setText(_('Țările care au liste DVB-I în registre. Listele lor se iau singure.'))
         elif S.stareRegistre()['in_curs'] or (intreaba and S.intreabaRegistrele(la_gata=self._raspuns)):

@@ -204,6 +204,12 @@ rz_date() {
 		echo "asteptat_hw=$(rz_regula hw)"
 		echo "limba=$(sed -n 's/^config\.osd\.language=\([A-Za-z_]*\).*/\1/p' "$HDS_REZERVA_SETARI" 2>/dev/null | head -n 1)"
 		[ -f "$D/cauza" ] && echo "cauza=$(head -n 1 "$D/cauza" | rz_filtru | cut -c1-200)"
+		# where the system runs from and, for E305, what the stuck enigma2 waited in (a USB stick that is slow or has read
+		# errors: the screen says so)
+		echo "radacina=$(rz_radacina)"
+		case " $* " in
+		*" E305 "*) [ -s "$D/e2stare" ] && echo "e2_stare=$(head -n 1 "$D/e2stare" | tr -cd 'A-Za-z0-9_. ' | cut -c1-80)" ;;
+		esac
 		[ -f "$D/porniri" ] && echo "porniri=$(wc -l < "$D/porniri" | tr -cd 0-9)"
 		# the fields of the guard, as the guard wrote them (plain characters)
 		grep -E '^(stare|nepotriviri|treapta|avertismente|cip|hw|partitii|kernel|boxtype|eticheta|emmc|model_id|slot|reguli)=' \
@@ -360,6 +366,28 @@ rz_enigma2() {
 	return 1
 }
 
+# the state of the enigma2 $1 that does not reach its interface: "D __lock_page_killable" (the letter of the state from
+# /proc/<pid>/stat and the kernel function it waits in, /proc/<pid>/wchan); nothing when it cannot be read
+rz_e2_stare() {
+	rz_l=""
+	read -r rz_l 2>/dev/null < "$HDS_PAZA_RADACINA/proc/$1/stat" || return 0
+	rz_w=""
+	read -r rz_w 2>/dev/null < "$HDS_PAZA_RADACINA/proc/$1/wchan"
+	set -- ${rz_l##*) }
+	printf '%s %s\n' "$1" "$rz_w" | tr -cd 'A-Za-z0-9_. \n' | cut -c1-80
+}
+
+# the device the system runs from: "sda1 linuxrootfs4" (the device of / in /proc/mounts, or root= of the kernel line
+# when it is /dev/root, and the folder of a multiboot slot)
+rz_radacina() {
+	rz_r=$(awk '$2 == "/" && $1 != "rootfs" { d = $1 } END { print d }' "$HDS_PAZA_RADACINA/proc/mounts" 2>/dev/null)
+	rz_c=""
+	read -r rz_c 2>/dev/null < "$HDS_PAZA_RADACINA/proc/cmdline"
+	case $rz_r in ''|/dev/root) rz_r=$(echo " $rz_c " | sed -n 's/.* root=\([^ ]*\) .*/\1/p') ;; esac
+	rz_s=$(echo " $rz_c " | sed -n 's/.* rootsubdir=\([^ ]*\) .*/\1/p')
+	echo "${rz_r##*/}${rz_s:+ $rz_s}" | tr -cd 'A-Za-z0-9_.:=+ -' | cut -c1-80
+}
+
 # the step of the boot before enigma2: "S41 hds-netguard (rcS)", "3S50 <service> (rc3)", "E2SH enigma2.sh"; the script of
 # init.d that runs now is in the command line of its process (a script ending in .sh is read by rc itself: its step
 # is not seen, the last one stays). The command lines of grep and awk are read too: neither may hold the text it
@@ -459,6 +487,7 @@ rz_jurnal_oprire() {
 
 # an enigma2 stuck before its interface: the mark for the block after its exit, TERM, KILL if it is still there
 rz_opreste_enigma2() {
+	rz_e2_stare "$1" > "$D/e2stare"
 	printf 'parinte=%s\npid=%s\nuptime=%s\n' "$2" "$1" "$(rz_acum)" > "$D/blocat"
 	rz_jurnal_oprire "$1" "$2" SIGTERM
 	kill -TERM "$1" 2>/dev/null
@@ -493,6 +522,7 @@ rz_urmareste() {
 				# a new enigma2: its own count; the picture of the boot is not drawn over its screen
 				rz_e2=$1; rz_e2_pp=$2; rz_e2_t0=$3; rz_faza=e2; rz_pas="E2 enigma2"
 				: > "$D/ceas.$rz_e2_pp"
+				rm -f "$D/e2stare"
 				[ -n "$rz_py" ] && kill "$rz_py" 2>/dev/null
 				rz_py=""
 				rz_urm_web_opreste
@@ -510,7 +540,7 @@ rz_urmareste() {
 				rz_opreste_enigma2 "$rz_e2" "$rz_e2_pp"
 				rz_e2=""
 			elif [ "$rz_dt" -ge "$HDS_REZERVA_COD" ]; then
-				[ "$rz_faza" = cod ] || rz_urm_cod E305
+				[ "$rz_faza" = cod ] || { rz_e2_stare "$rz_e2" > "$D/e2stare"; rz_urm_cod E305; }
 				rz_urm_afisaj_cod
 			elif [ "$rz_dt" -ge "$HDS_REZERVA_LENT" ]; then
 				[ "$rz_faza" = lent ] || { rz_desen lent; rz_rot=0; }

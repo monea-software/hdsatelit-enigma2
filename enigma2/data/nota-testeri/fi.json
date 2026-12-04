@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "fi": {
+  "titlu": "Tietosuojahuomautus beta-testaajille",
+  "versiune_text": "Versio 5, 29. marraskuuta 2026",
+  "rezumat": "Mitä tiedot vastaanottimesi lähettää, kun olet HD Satelit -kuvan beta-testaaja, kuka ne saa, miksi, kuinka kauan ne säilytetään ja miten voit perua milloin tahansa.",
+  "sectiuni": [
+   {
+    "titlu": "Lyhyesti",
+    "paragrafe": [
+     "Vastaanotin saa satunnaisen tunnisteen. Nimi ja sähköposti ovat valinnaisia. Käytämme tietoja parantaaksemme kuvaa mallissasi. Lokit voivat sisältää alla kuvattuja teknisiä tietoja; salasanat on peitetty.",
+     "Vastaanotin lähettää myös emolevystään lasketun sormenjäljen, jotta se lasketaan vain kerran, vaikka se olisi asennettu useaan korttipaikkaan tai asennettu uudelleen. Sormenjäljestä ei voi selvittää MAC-osoitetta eikä sarjanumeroa, eivätkä ne poistu vastaanottimelta.",
+     "Testaajien ohjelman tiedot lähetetään hyväksynnän jälkeen, vain merkityille tyypeille. Erikseen, epäonnistunut käynnistys voi lähettää automaattisesti alla kuvatun teknisen raportin. Etätuki alkaa vain, kun pyydät sitä.",
+     "Jos laitat merkattu \"Lähetä automaattisesti joka päivä\", vastaanotin lähettää itseänsä, kerran päivässä, illalla, vain niitä tietotyyppejä, jotka olet merkinnyt. Poista merkintä milloin tahansa.",
+     "Eri kuin testeriksi rekisteröitymisessä, epäonnistuneen käynnistyksen yhteydessä vastaanotin voi lähettää automaattisesti anonyymin teknisen raportin käynnistyksen korjaamista varten. Jos kirjoitat vastaanottimen foorumille, viesti tulee julkisesti näkyviin valitsemallasi nimellä tai automaattisella nimellä."
+    ]
+   },
+   {
+    "titlu": "Tiedot vastaanottaa",
+    "paragrafe": [
+     "Tiedot vastaanottaa Eduard Monea, fyysinen henkilö, joka tekee HD Satelit -kuvan. Monea Software ja HD Satelit ovat tavaramerkkejä, joiden alalla toimitaan; eivät ole yrityksiä.",
+     "Jos sinulla on kysyttävää tietojasi koskien, lähetä meille viestiä osoitteeseen contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Ota yhteyttä osoitteeseen contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Ilman maksua tai muita palkkioita",
+    "paragrafe": [
+     "Beta-testaus on vapaaehtoista ja siitä ei makseta palkkaa rahaa tai muulla tavalla. Vastaanottimesi hyöty on yhä parempi ohjelmisto, toteutettuna niinkuin haluat. HD Satelit on yksityishenkilön kehittämä, erittäin rajoitetuilla resursseilla, joita käytetään testivastaanottimiin ja kalleihin kehitystyökaluihin. Jos saamme valmistajilta sponsorointeja, uusia vastaanottimia tai palkintoja, jaamme ne beta-testereille kilpailuilla, sitä mukaa kuin budjetti sallii. Siihen asti työskentelemme avoimen lähdekoodin yhteisön hengessä: jokaisen panos tekee ohjelmistosta paremmin kaikille."
+    ]
+   },
+   {
+    "titlu": "Mitä tiedot vastaanotin lähettää",
+    "paragrafe": [
+     "Rekisteröityessäsi vastaanotin näyttää kuusi tietotyyppiä, kaikki oletusarvoisesti merkattuina, jokaisen lyhällä rivillä niiden alla, ja alapuolella valinta \"Lähetä automaattisesti joka päivä\" (katso alla, automaattisen lähetyksen osalta). Voit poistaa merkinnän haluamistasi tiedoista rekisteröitymisen yhteydessä tai myöhemmin testausvalikon kautta, \"Lähettämäni tiedot\", vastaanottimessa tai verkkokäyttöliittymässä. Vain merkityt tiedot lähetetään."
+    ],
+    "tabel": [
+     [
+      "Kaatumis- ja virhelokit",
+      "Mitä tapahtui, kun käyttöliittymä sammutettiin tai näyttö kaatui; salasanat on peitetty, muut tekniset tiedot jäävät lokitietoihin."
+     ],
+     [
+      "Löydetyt kanavat",
+      "Satelliitit, taajuudet ja kanavien nimet, jotka kanavahaku löysi, kaikkien vastaanottimien tietokantaan ja SatBaseen. Ei suosikkeja, ei kaapeli- eikä antenniverkkoa."
+     ],
+     [
+      "Muisti, suoritin, lämpötila ja käynnistys",
+      "Kuinka kuormitettu vastaanotin on päivällä ja kauanko käynnistys kestää."
+     ],
+     [
+      "Käytetyt näytöt ja toiminnot",
+      "Mitkä näytöt avaat ja kuinka usein, jotta tiedämme, mitä parantaa ensin."
+     ],
+     [
+      "Vastaanottimen tiedot",
+      "Muisti, virittimet, verkkokortit (ilman MAC-osoitetta), HDMI-lähtö, asennetut ajurit ja pääsymoduulit kuvan ja vastaanotinluettelon mukauttamiseksi."
+     ],
+     [
+      "Testien tulokset",
+      "Mitä testaajavalikosta käynnistämäsi testit löysivät: mikä toimii ja mikä ei mallissasi."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Jokainen paketti alkaa alussa samanlaisilla riveillä: satunnainen tunnus, vastaanottimen ja merkintänsä, mallin merkitsevä tietue, laitekohtaisen mallin turvallisuusarvio (sirun tyyppi, piirin tyyppi ja sisämuisti pyöristettynä GB, eli mallin arvot, ei vastaanottimen oma arvo), kuvan versio, valikon kieli, käyttöaika ja aika, jolloin tiedot on kerätty. Malli kertoo kuvan, ei sinä: jos mallin turvallisuusarvo ei tunne vastaanottinta, kuva menee tyhjäksi.",
+     "Kun painat \"Hyväksyn\", alkaa sopimus (sinun merkitsemäsi liput, versiokirjanmerkki ja, jos olet kirjoittanut nimesi ja sähköpostiosoitteesi, ne myös) ja ensimmäinen automaattinen lähetys. Sen jälkeen jokainen laji lähetetään niin kuin sen alla lukee."
+    ]
+   },
+   {
+    "titlu": "Kaatumis- ja virhelokit",
+    "paragrafe": [
+     "Mitä ne sisältävät: uudet lokit, jotka kirjoitetaan, kun liittymä pysähtyy tai näyttö kaatuu. Järjestelmän kirjoittamia lokeja lähetetään vain liittymälokin viimeiset rivit ja versio; kaatuneen näytön tapauksessa näytön nimi ja virheen jäljitys. Lisäksi kuvan muut virhelokit, jotka vastaanotin säilyttää uudelleenkäynnistyksen jälkeen: päivitysloki (mitä asennettiin ja millä tuloksella) ja laajennusten lokit (asennus, päivitys, poisto). Samoin uudet vastaanottimen vartijan rivit: milloin liittymä käynnistettiin uudelleen ja miksi. Järjestelmäloki ei lähetetä.",
+     "Kirjaukset lähetetään tiimille salasanoilla peitetyinä ***. Ne saattavat sisältää kanavien nimiä, verkon osoitteita, tiedostopolkuja ja muita teknisiä tietoja, jotka ovat lokissa. Älä olettaa, että koko teksti on anonyymi. Älä kirjoita salasanoja tai henkilökohtaisia tietoja viesteihin.",
+     "Kuinka usein: vain uudet lokit viimeisestä lähetyksestä. Automaattisessa lähetyksessä vastaanotin etsii lokit 5 minuutin kuluttua jokaisesta käyttöliittymän käynnistyksestä (joten myös odottamattoman käyttöliittymän pysäytyksen tai epäonnistuneen päivityksen jälkeen) ja kerran päivässä, yöllä; muuten, kun painat \"Lähetä nyt\". Lähtö on enintään 3 lokia päivässä. Kuinka suuri: yhdestä lokista lähtee enintään viimeiset 64 KB tekstiä; paketti on tyypillisesti 3–20 KB, pakattu."
+    ]
+   },
+   {
+    "titlu": "Löydetyt kanavat",
+    "paragrafe": [
+     "Mitä ne sisältävät: vain satelliittikanavat. Transponderit (satelliitin sijainti, taajuus, symboolinopeus, polarisaatio, FEC, DVB-S- tai DVB-S2-järjestelmä, modulaatio, roll-off ja pilot) ja niiden palvelut (SID-, TSID- ja ONID-numerot, palvelun tyyppi, nimi ja tarjoaja).",
+     "Ei lähde: kaapelikanavat ja maa-aluekanavat (ne paljastaisivat operaattorisi ja alueesi), suosikkilistat, PID-tiedot ja internet-virrat.",
+     "Kuinka usein: rekisteröitymisen jälkeen; automaattisesti, kun skannaus on muuttanut listaa ja enintään kerran viikossa; \"Lähetä nyt\", aina kun lista on muuttunut viimeisestä lähetyksestä. Kuinka suuri: tyypillisesti 20–150 KB, pakattu; yli 512 KB suuri lista ei lähde liikkeelle.",
+     "Käytämme tätä: kaikkien vastaanottimien tietokantaan ja SatBaseen (satbase.hdsatelit.com), jotta useimmille frekvenssit päivityisivät päivittäin."
+    ]
+   },
+   {
+    "titlu": "Muisti, suoritin, lämpötila ja käynnistys",
+    "paragrafe": [
+     "Mitä ne sisältävät: muisti (kaikki, vapaana, pienin ja päivän keskiarvo, suurin liittymän käyttämä muisti), suorittimen kuormitus (päivän keskiarvo ja huippu), suorittimen lämpötila (päivän keskiarvo ja huippu), kuinka kauan käynnistys kestää, kuinka monta kertaa käyttöliittymä on käynnistynyt uudelleen kyseisenä päivänä ja kuinka kauan vastaanotin on ollut päällä. Vastaanotin mittaa ne joka 10 minuutti, vain kun olet rekisteröitynyt.",
+     "Kuinka usein: kerran päivässä, automaattisesti, tai kun painat \"Lähetä nyt\"; lähtee se mikä on kertynyt viimeisestä lähetyksestä. Kuinka suuri: alle 1 KB."
+    ]
+   },
+   {
+    "titlu": "Käytetyt näytöt ja toiminnot",
+    "paragrafe": [
+     "Mitä ne sisältävät: kuinka monta kertaa kukin vastaanottimen näyttö on avattu, ohjelman nimen mukaan (esim. ChannelSelection, kanavalista; enintään 150 näytöntä), kuinka monta kanavavaihtoa ja kuinka monta tallennusta on käynnistetty. Vastaotin laskee ne vain kun olet rekisteröitynyt. Ei lähetä mitä kanavia olet katsonut, mitä olet tallentanut tai tiedostojen nimiä.",
+     "Kuinka usein: kerran päivässä, automaattisesti, tai kun painat \"Lähetä nyt\"; lähtee laskuri viimeisestä lähetyksestä. Kuinka suuri: 1–4 KB."
+    ]
+   },
+   {
+    "titlu": "Vastaanottimen tiedot",
+    "paragrafe": [
+     "Mitä ne sisältävät: kuinka vastaanottimesi on rakennettu, ei mitä sen kanssa teet. Levy (mallin antama mallikoodi, piiri, levyn tyyppi, järjestelmän antama levyn nimi, prosessori ja ytimensä määrä), muisti (RAM, sisäinen muisti ja sen osioiden nimet ja koot, ilman sisältöä), virittimet (paikka, tyyppi, tilat ja nimet), Wi-Fi-, Bluetooth- ja Ethernet-verkkokortit (tyyppi, miten ne on kytketty vastaanottimeen, tuotekoodi, nimi ja ajuri), HDMI-ulostulo (kuvatilat, HDR ja CEC), etupaneelin näytto, kaukosäätimen tyyppi, ajuriversiot, kytketyt USB-laitteet (tyyppi, tuotekoodi ja nimi) sekä ne paketinimet, jotka jäivät asennamatta loppuun asti päivityksen jälkeen.",
+     "Asennetut pääsymoduulit: jokaisesta paketin nimi ja versio, syöte josta sama versio on saatavilla, onko se valittu moduuli ja onko se käynnissä. Ilman niiden asetustiedostoja, avaimia, palvelimia, kortinlukijoita tai niillä avattuja kanavia.",
+     "Ei lähde: verkkolaitteiden MAC-osoitteet, verkkonimesi, IP-osoitteesi, USB-laitteiden sarjanumerot ja niiden tiedostojen nimet.",
+     "Kuinka usein: rekisteröitymisen jälkeen, vain kun tapahtuu muutos. Vastaanotin muistaa kontrollisumman viimeisimmästä lähetyksestä ja lähettää uudelleen vain, kun uusien tiedojen kontrollisumma on erilainen.",
+     "Käytämme tätä: mukauttaaksemme kuvaa jokaiseen malliin ja täydentääksemme vastaanottimien listaa sivustolle (muisti, virittimet, Wi-Fi). Palvelin tallentaa vain vastaanottimesi viimeisin paketti."
+    ]
+   },
+   {
+    "titlu": "Testien tulokset",
+    "paragrafe": [
+     "Mitä ne sisältävät: mitä vastaanottimesi testit, joita käynnistät testaajavalikosta kohdasta \"Vastaanottimen testit\", löytävät, kun kuvassasi ne ovat: mitä testejä ajettiin, mitkä menivät läpi ja mitkä eivät ja miksi, kuinka kauan kestivät ja mitatut arvot, kuvan mallin ja version mukana. Palvelin säilyttää vain tunnetut testikentät ja korvaa merkeillä minkä tahansa tekstin, joka muistuttaa MAC- tai IP-osoitetta.",
+     "Kuinka usein: kun lähetät testinäytön tulokset ja automaattisesti, kerran päivässä, vain jos viimeisimmän suorituksen tulos on muuttunut edellisestä lähetyksestä. Kuinka suuri: enintään 128 KB.",
+     "Käytämme tätä: tietääksemme, mikä toimii ja mikä ei kussakin mallissa."
+    ]
+   },
+   {
+    "titlu": "Automaattinen lähetys",
+    "paragrafe": [
+     "Jos laitat merkattu \"Lähetä automaattisesti joka päivä\", vastaanotin lähettää itseänsä, kerran päivässä, illalla, vain niitä tietotyyppejä, jotka olet merkinnyt, ja välittömästi käyttöliittymän odottamattoman lopetuksen tai epäonnistuneen päivityksen jälkeen. Mikään ei lähetetä kahdesti. Poista merkintä milloin tahansa; tällöin lähtee vain ne tiedot, jotka lähetät \"Lähetä nyt\" -komennoilla tai viestisi kanssa. Merkintä on oletusarvoinen, koska tietotyypeistä, ja se muutetaan testausvalikossa, \"Lähettämäni tiedot\".",
+     "Kun: kerran päivässä, klo 03:00 ja 06:00 välillä vastaanottimen ajan mukaan, satunnaisesti valittuna minuuttina jokaisessa käynnistyksessä (jotta kaikki vastaanottimet eivät käynnistyisi yhtä aikaa) ja vähintään 20 tunnin kuluttua edellisestä lähetyksestä. Jos vastaanotin on ollut pois päältä yöllä ja on kulunut yli 26 tuntia, lähetä seuraavassa käynnistyksessä, 5–35 minuutin kuluttua. Uudet lokit etsitään ja haetaan 5 minuutin kuluttua jokaisesta käyttöliittymän käynnistyksestä. Älä lähetä tallennuksen aikana eikä pakettien asennuksen aikana: yritä uudelleen 10 minuutin kuluttua.",
+     "Testaajan valikon tai verkkokäyttöliittymän ”Lähetä nyt” kokoaa heti kaikki valitut tietotyypit ja lähettää ne riippumatta siitä, onko automaattinen lähetys valittu.",
+     "Ilman internetiä paketit jäävät vastaanottimeen jonoon: enintään 20 pakettia ja 1 Mt, ja sen yli vanhimmat häviävät ensin. Vastaanotin yrittää uudelleen tunnin päästä. Katso, mitä on lähetetty ja mitä odotetaan testausvalikossa, \"Mitä olen lähettänyt\"; viimeisimmän lähetyksen aika on kirjoitettu alareunassa testausvalikossa."
+    ]
+   },
+   {
+    "titlu": "Testausvalikossa olevat viestit",
+    "paragrafe": [
+     "Rekisteröitymisen jälkeen, testausvalikosta voit lähettää viestin: tyyppi (virhe, idea tai kysymys), tekstisi ja halutessasi näyttö tai funktion, josta kirjoitat.",
+     "Vain jos merkitset lähetykseen, viesti sisältää myös viimeisimmän virhelokin, siivottuna yllä kuvatulla tavalla, ja kuvakaappauksen ainoastaan valikoista, ilman kanavan kuvaa. Vastaanottimella, kun painat Lähetä, sinulla on 15 sekuntia aikaa sulkea testaajan valikko ja avata näyttö, josta kirjoitat; tämän jälkeen vastaanotin tekee kuvakaappauksen. Verkkokäyttöliittymästä kuvakaappaus tehdään heti siitä, mikä näytöllä on siinä hetkellä.",
+     "Rajoitukset: tekstissä enintään 4000 merkkiä, kuva enintään 400 KB ja lähetetään enintään 10 viestiä päivässä. Tiimin vastaukset löydät testausvalikosta, kohdasta \"Tiimin vastaukset\".",
+     "Viesti ei siirry foorumille automaattisesti. Jos viesti on hyödyllinen muille, kirjoitamme foorumille uuden aiheen ilman tietojasi, ja lähetämme linkin sinulle. Älä kirjoita viesteihin salasanoja tai muita tietoja, joita et halua meidän tietävän."
+    ]
+   },
+   {
+    "titlu": "Mitä vastaanotin EI lähetä",
+    "lista": [
+     "yhteyden osoitetta ei tallenneta käyttäjäprofiilin kenttään; tekniset osoitteet voivat olla lähetetyissä lokeissa;",
+     "laitteen MAC-osoite ja sarjanumero tai USB-laitteiden tunnus (tunnus on laskettu levyltä, mutta se ei paljasta niitä);",
+     "salasanat, avaimet ja tokenit;",
+     "langattoman verkon nimen;",
+     "kanavalistasi: suosikkisi, kaapelikanavat ja maastokanaavat, internetistä tulevat virrat;",
+     "elokuviesi ja tallenteidesi nimet;"
+    ]
+   },
+   {
+    "titlu": "Anonyymitys",
+    "paragrafe": [
+     "Tunniste: kirjautuessa vastaanotin arpoo satunnaisesti 32-heksadesimaalisen tunnuksen. Se ei tule laitteen MAC-osoitteesta, sarjanumerosta tai mistään muosta laitteen sisältä, joten se ei johda sinuun. Näet sen testausvalikossa ja vastaanottimen verkkosivustoilla; merkitse se talteen, jos haluat meitä kysymään ilman vastaanotinta. Kun poistut ohjelmasta tietojen poistolla, anonymisoitu tunnus jää vastaanottimeen määrätömäksi ajaksi. Profiili ja henkilökohtaiset tiedot poistetaan.",
+     "Tiiviste: vastaanotin laskee sen verkkokortin MAC-osoitteen ja sisämuistin sarjanumeron perusteella, yksisuuntaisella funktiolla (PBKDF2-SHA256, 100 000 kierrosta); lähetetään vain tulos, 32 heksadesimaalista merkkiä. Se on sama missä tahansa slotissa ja minkä tahansa uudelleenasennuksen jälkeen, joten palvelin laskee vastaanottimesi vain kerran. Tiivisteestä ei voi johtaa MAC-osoitetta tai sarjanumeroa, eivätkä ne poistu vastaanottimelta. Emme käytä sitä muuhun.",
+     "IP-osoite: palvelinohjelma ei lue eikä kirjaa sitä, ja verkkopalvelinloki on pois päältä ohjelman osoitteille. Verkkopalvelin käyttää sitä vain muistissa, jotta se voi estää liian usein toistuvat pyynnöt samalta osoitteelta, ilman sen linkittämistä tietoihin. Tämä ei sulje pois tekniset osoitteet, jotka esiintyvät lähetettävien lokien tekstissä.",
+     "Aika: tiedon keräämisen aika pyöristetään minuuttiin UTC:ssä, ilman aikavyöhykettäsi.",
+     "Tie: tiedot lähetetään vain HTTPS:nä, serverin todistus varmistettuna. Yhteys kulkee Cloudflaren kautta, joka suojaa koko stb.hdsatelit.com -sivustoa, kuin mikä tahansa sivu."
+    ]
+   },
+   {
+    "titlu": "Nimi ja sähköpostiosoite (valinnainen)",
+    "paragrafe": [
+     "Voit jättää ne tyhjäksi; ohjelma toimii samalla. Jos kirjaat ne, lähetetään ne yhdessä sopimuksen kanssa (rekisteröitymisen ja valintojen muuttuessa) ja ne pysyvät erillisessä taulukossa palvelimella. Nimeä käytämme vain, jos haluamme kysyä sinulta jotain vastaanottimesi ongelmasta, ja sähköpostia vain tiimin vastauksia varten.",
+     "Jos annoit sähköpostiosoitteen, saat siihen tiimin vastaukset viesteihisi (enintään yksi sähköposti 10 minuutissa) ja voit peruuttaa tilauksen milloin tahansa yhdellä napsautuksella jokaisen sähköpostin lopussa olevan linkin kautta.",
+     "Ei näy missään julkisesti eikä niitä anneta kenellekään; alla olevat eivät ole käyttäjänimiä. Jos poistat ne testaajan valikoista, ne poistuvat myös palvelimelta \"Lähettämäni tiedot\" -kohdassa."
+    ]
+   },
+   {
+    "titlu": "Julkinen nimi ja tilin linkitys (valinnainen)",
+    "paragrafe": [
+     "Jos haluat näkyä julkisesti beta-testaajana, testausvalikossa, \"Julkinen näkyminen\", valitset julkisen nimesi: 2-40 merkkiä, kirjaimia, numeroita, välilyöntejä, piste tai viiva. Palvelin laittaa sen julkisen testaajien listalle jokaiselle mallille, jotta näkyy sivustolla, beta-testaajien sivulla ja mallissasi olevassa vastaanottimessa. Ilman julkista nimeä ei näy missään.",
+     "Julkista nimeä varten vastaanotin luo salaisen avaimen, jota pidetään vain vastaanottimella, eikä sitä näytetä millään näytöllä tai verkkokäyttöliittymässä; palvelin pitää vain sen sormenjäljen (SHA-256). Vastaanottimella et kirjoita salasanaa mihinkään.",
+     "Vastaanotin näyttää, että on kaksi tietä: liitä jo olemassa oleva tilisi kuvan foorumille (stb.hdsatelit.com/forum) skannaamalla QR-koodi puhelimellasi, jolla olet kirjautunut foorumille, tai syöttämällä 6-numeroisen koodin yhdistämisivulta; tai lähetä vastaanottimesta sähköposti, ja palvelin lähettää sinulle vahvistuslinkin uudelle foorumitilille, jossa asetat salasanasi mistä tahansa laitteesta. Koodeja käytetään vain kerran, ne vanhenevat 10 minuutin kuluttua ja niillä on yritysrajoitus. Nämä kaksi tietä näkyvät vastaanottimella vain, kun ne on otettu käyttöön palvelimella.",
+     "Liitettäessä tiliä testauspalvelimen tallennetaan vain tilinimesi foorumilta, joka on yhdistetty vastaanottimen tunnukseen. Foorumi ei näe tunnusta eikä vastaanottimesta lähetettyjä tietoja. Käytämme sähköpostia tiliin ja tiimin vastausten yhteydessä.",
+     "Poista käyttäjänimi milloin tahansa vastaanottimesta (\"Älä näy enää julkisesti\") tai verkkoliittymästä; samalla katkaiset yhteyden. Poistuessasi ohjelmasta sekä käyttäjänimi että yhteys poistetaan; foorumitilisi pysyy edelleen omistajallaan."
+    ]
+   },
+   {
+    "titlu": "Etätuki (valinnainen)",
+    "paragrafe": [
+     "Edellä mainittujen tietojen lisäksi voit käynnistää etätuen valikosta Asetukset > Etätuki (versioihin 0.6.12 asti testaajan valikosta) tai verkkoliittymän /asistenta-sivulta. Vain sinä voit käynnistää sen ja valitset keston: 2 tuntia (oletus), 24 tuntia, viikko, kuukausi tai pysyvä. Voit muuttaa keston sen ollessa käynnissä ja pysäyttää sen milloin tahansa vastaanottimesta tai verkkoliittymästä; valitun keston päätyttyä se pysähtyy itsekseen. Jos valitset pysyvän, se pysyy päällä kunnes pysäytät sen itse.",
+     "Kun se on päällä, näet merkin näytössä. Tiimi näkee näytöt, asetukset ja kanavan kuvan ja voi ohjata vastaanotinta kaikista valikoista, mukaan lukien moduulien valikot, voi asentaa paketteja ja käynnistää käyttöliittymän uudelleen. Pyynnöt näkyvät lokitiedoissa. Voit pysäyttää milloin tahansa.",
+     "Mitä meihin pääsee: vastaanottimen malli ja versio, maa, käynnistysaika ja -kesto, mitä valitsit kohdassa \"Missä voimme auttaa?\" ja kirjoittamasi rivi, jos annoit sen, sekä vastaukset lokipyyntöihin. Emme säilytä internet-osoitettasi. Tiedot pysyvät palvelimellamme 30 päivää, jonka jälkeen ne poistetaan. Vastaotin lähettää myös kortin tiivisteen; jos olet rekisteröitynyt testereksi, se lähettää rekisteröintinimen tai julkisen nimen. Etätuki sallii asetuksiin ja tiedostoihin pääsyn, sen käynnistyksessä näytettävän tiedon mukaisesti."
+    ]
+   },
+   {
+    "titlu": "Miksi käytämme tietoja",
+    "paragrafe": [
+     "Vain parantaaksemme HD Satelit -kuvaa vastaanottimellasi: löytääksemme ja korjataksemme katkokset, nähdäksemme kuinka kuormitettu vastaanotin on, mitkä näytöt ovat tärkeimpiä ja mikä toimii tai ei toimi kussakin mallissa, ja mukauttaaksemme kuvaa jokaiselle mallille. Skannatut kanavat siirtyvät kaikkien vastaanottimien tietokantaan ja SatBaseen, jotta taajuudet pysyvät ajan tasalla kaikilla, ja vastaanottimen tiedot auttavat meitä täydentämään vastaanotinluetteloa sivustolla. Emme myy tietoja emmekä käytä niitä mainontaan.",
+     "Peruste: suostumuksesi. Annat sen vastaanottimessa tai verkkoliittymässä valintaruudusta \"Olen lukenut tietosuojaselosteen ja hyväksyn yllä valittujen tietojen lähettämisen.\" ja painikkeesta \"Hyväksyn\". Valintaruutu on ainoa, jota ei ole merkitty tehtaalta, ja ilman sitä painike ei toimi. Voit perua suostumuksesi milloin tahansa (katso alla).",
+     "Ainoa automaattinen toimenpide tietojen kanssa on, että palvelin laskee kuhunkin malliin rekisteröityneet vastaanottimet kertaalleen (sormenjäljen perusteella), ja luku näkyy mallin sivustolla. Kun alfatilassa olevan mallin testaajan vastaanotin on toiminut kuvan kanssa muutaman tunnin, malli voi siirtyä betaksi sivustolla. Luku ja päivämäärä eivät kerro mitään sinusta."
+    ]
+   },
+   {
+    "titlu": "Missä tiedot ovat",
+    "paragrafe": [
+     "Palvelimella stb.hdsatelit.com, vuokrattu Hetzneriltä Saksassa (Euroopan unioni). Vain me, jotka työskentelemme kuvan parissa, luemme niitä."
+    ]
+   },
+   {
+    "titlu": "Kuinka kauan säilytämme",
+    "lista": [
+     "kaatumis- ja virhelokit sekä testitulokset: 6 kuukautta;",
+     "muisti, prosessori, lämpötila ja käynnistys ja sitten näytöt ja käytetyt toiminnot: 12 kuukautta;",
+     "skannatut kanavat ja vastaanottimen tiedot: vain vastaanottimen viimeisin paketti, niin kauan kuin olet rekisteröitynyt;",
+     "sopimus, nimi ja sähköpostiosoite, julkinen nimi ja tilin yhdistäminen: kunnes poistut ohjelmasta tai kunnes 12 kuukautta on kulunut ilman mitään viestiä vastaanottimesta;",
+     "vastaanottimen tunnus: niin kauan kuin olet rekisteröitynyt; ohjelmasta poistumisen jälkeen palvelin säilyttää siitä vain 12 kuukauden ajan pelkän summan ilman tunnistinta ja muita tietoja, jotta saman vastaanottimen uusi rekisteröinti ei ilmoiteta uudeksi vastaanottimeksi;",
+     "viestit, vastaukset ja liitteenä olleet päiväkirjat: kokonaan jopa sitten kun poistut sovelluksesta tai kun 12 kuukautta ei tapahdu laitteen tiedoista mitään; liitteenä olevat kuvakaappaukset: 6 kuukautta;",
+     "tietokannan päivittäiset varmuuskopiot säilyttävät myös poistetut tiedot enintään 14 päivää;"
+    ],
+    "paragrafe_dupa": [
+     "Satunnaisesti valittu anonyymi tunniste säilyy vastaanottimella toistaiseksi, myös tietojen poistamisen jälkeen. Nimi, sähköposti, julkinen nimi, tilin linkitys, profiiliavain ja henkilökohtaiset paketit poistetaan; säilytetty tunniste ei säilytä profiilia tai rekisteröintiä palvelimella.",
+     "”Ei mitään uutisia” tarkoittaa, että ei ole pakettia, suostumusta tai viestiä vastaanottimesta. Palvelin poistaa automaattisesti joka päivä vanhentuneet tiedot. Jäljellä on vain testaajien määrä jokaisessa mallissa ja päivämäärä, jolloin malli vahvistettiin: ne eivät ole kenenkään tietoja."
+    ]
+   },
+   {
+    "titlu": "Kuinka lopetat ja vaadit poistoa",
+    "pasi": [
+     "Poistit tietotyypin testausvalikosta, \"Lähettämäni tiedot\", vastaanottimessa tai verkkoliittymässä: sitä enää ei lähetä, ja palvelin hylkää sen.",
+     "Poista valinta \"Lähetä automaattisesti joka päivä\": enää lähetä mitään itse, vain mitä lähetät. Jos poistat valinnan kaikista tavoista, mitään ei lähetä lainkaan. Lähettämäsi jää tallennetuksi yllä mainittujen ehtojen mukaisesti.",
+     "Valitset \"Aseta tauolle (säilytä rekisteröinti)\": lähetys pysähtyy ja poistuit aktiivisten testaajien laskurista. Tunnus, profiili, nimi, sähköposti, linkitetty tili ja valintasi jäävät; kun käynnistät uudelleen, jatkat samaa rekisteröintiä. Tauko ei ole tietojen poisto.",
+     "Valitset \"Poistu ohjelmasta ja poista tiedot\", vastaanottimessa tai verkkoliittymässä: palvelin poistaa kaiken, mikä liittyy tunnukseesi (tiiviste, paketit, kanavat, vastaanottimen tiedot, testitulokset, viestit, nimi ja sähköposti, julkinen nimi ja tilin linkittäminen). Vastaotin poistaa henkilötiedot, profiilin avaimen ja omat paketit, mutta säilyttää anonymin tunnuksen äärirajoittamattomasti. Ilman internetiä poistopyyntö jää tallennetuksi ja lähetetään heti, kun yhteys palaa. Uudelleen rekisteröityminen käyttää samaa tunnusta, uudella suostumuksella ja ilman poistettua profiilia.",
+     "Ilman vastaanotinta (annoit sen jollekin, palautit sen tai se ei käynnisty enää): kirjoita meille osoitteeseen contact@hdsatelit.com tunnisteella, ja poistamme tiedot."
+    ],
+    "paragrafe_dupa": [
+     "Hyväksynnän peruminen ei muuta aiemmin tehdyistä toimenpiteistä."
+    ]
+   },
+   {
+    "titlu": "Oikeutesi",
+    "paragrafe": [
+     "Sinulla on oikeus tietää, mitä tietoja meillä on tunnuksellesi, ja saada niiden kopio, korjata nimi, sähköposti ja julkinen nimi, pyytää tietojen poistamista ja perua suostumuksesi milloin tahansa. Peruminen ei muuta sitä, mitä tietoihin on tehty siihen asti. Kirjoita meille contact@hdsatelit.com -tunnuksesi kanssa, ja vastaamme enintään yhdessä kuukaudessa. Viimeksi lähetetty paketti näkyy milloin tahansa suoraan vastaanottimessa kohdassa \"Mitä lähetän nyt\".",
+     "Jos luulet, ettemme käsittele tietojasi oikein, voit tehdä valituksen tietosuojaviranomaiselle: Romaniassa Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro) tai vastaava viranomainen maassasi."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Kun huomautus muuttuu",
+    "paragrafe": [
+     "Versio 5, 29. marraskuuta 2026, korjaa täydellisen avun kuvauksen, salasanattomien kirjauksien ja käynnistysraportin. Versio 4 tarkisti paikallisen tunnuksen säilyttämisen; versio 3 lisäsi pääsy- ja taukomoduulit. Muutoksen teko edellyttää uudelleen suostumusta merkittyjä tietoja varten. Kunnes hyväksyt, testeriohjelma pysäyttää lähetyksen poistopyyntöä lukuun ottamatta.",
+     "Testausvalikossa näet hyväksymäsi sopimuksen päivämäärän ja versionumeron."
+    ]
+   }
+  ],
+  "noutati": [
+   "Kuvaus sisältää täydellisen tuen, salasanoilla peitetyt lokit ja automaattisen teknisen raportin käynnistystä varten. Tuki alkaa vain, kun sitä pyytää ja sitä voidaan lopettaa milloin tahansa."
+  ]
+ }
+}

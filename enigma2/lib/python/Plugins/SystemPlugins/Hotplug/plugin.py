@@ -5,6 +5,7 @@
 # every entry is called as fnc(device, media_state) with "1" = added and "0" = removed.
 # USB devices (0.7.4): the same events go to Components/HdsDriverLipsa, which installs from our feed the driver of a
 # Wi-Fi stick or USB network adapter that has none on the receiver (the map of USB IDs is made from the built packages).
+import errno
 import socket
 from traceback import print_exc
 
@@ -124,6 +125,7 @@ class UeventListener:
 	def __init__(self):
 		self.sock = None
 		self.timer = None
+		self.notifier = None
 
 	def start(self):
 		if self.sock is not None:
@@ -136,13 +138,23 @@ class UeventListener:
 			# containers without rights, other kernels: the devices found at start stay known
 			print("[Hotplug] kernel device events not available (%s)" % err)
 			return False
-		# eSocketNotifier is not available to Python here: a timer reads the non-blocking socket
-		# once a second (one system call; a second of delay does not matter when a stick is plugged in)
-		timer = eTimer()
-		timer.callback.append(self.dataAvailable)
-		timer.start(POLL_INTERVAL_MS, False)
-		self.timer = timer
 		self.sock = sock
+		# PRF0212D (02.12.2026, Eduard 11:17: faster than any other image): the socket is read when the kernel sends
+		# an event (eSocketNotifier, POLLIN), so the main loop no longer wakes every second for it while nothing is
+		# plugged in. Where a notifier cannot be made, a timer reads the non-blocking socket once a second, as before.
+		try:
+			from enigma import eSocketNotifier
+			# POLLIN | POLLERR: a full queue (ENOBUFS, a burst of events) is reported as POLLERR; asked for, it calls
+			# dataAvailable, whose recv takes the error, instead of the main loop seeing it unhandled at every round
+			notifier = eSocketNotifier(sock.fileno(), 1 | 8)
+			notifier.callback.append(self.dataAvailable)
+			self.notifier = notifier
+		except Exception as err:
+			print("[Hotplug] no notifier for kernel events (%s): reading once a second" % err)
+			timer = eTimer()
+			timer.callback.append(self.dataAvailable)
+			timer.start(POLL_INTERVAL_MS, False)
+			self.timer = timer
 		print("[Hotplug] listening for kernel device events")
 		return True
 
@@ -150,18 +162,34 @@ class UeventListener:
 		if self.timer is not None:
 			self.timer.stop()
 			self.timer = None
+		if self.notifier is not None:
+			self.notifier.stop()        # out of the main loop before the socket closes (no POLLNVAL on a closed fd)
+			if self.dataAvailable in self.notifier.callback:
+				self.notifier.callback.remove(self.dataAvailable)
+			self.notifier = None
 		if self.sock is not None:
 			self.sock.close()
 			self.sock = None
 
-	def dataAvailable(self):
+	def dataAvailable(self, _what=None):
 		while self.sock is not None:
 			try:
 				data = self.sock.recv(16384)
 			except BlockingIOError:
 				return
 			except OSError as err:
+				if getattr(err, "errno", None) == errno.ENOBUFS:
+					# events lost in a burst: the error is taken, the next ones are read
+					print("[Hotplug] kernel events lost in a burst (%s)" % err)
+					continue
 				print("[Hotplug] reading kernel events failed (%s)" % err)
+				if self.notifier is not None:
+					# PRF0212D: a socket in error would wake the notifier at every round: back to the timer
+					self.notifier.stop()
+					self.notifier = None
+					self.timer = eTimer()
+					self.timer.callback.append(self.dataAvailable)
+					self.timer.start(POLL_INTERVAL_MS, False)
 				return
 			if not data:
 				return

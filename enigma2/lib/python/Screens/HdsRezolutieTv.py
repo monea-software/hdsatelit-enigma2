@@ -26,7 +26,7 @@ class HdsRezolutieTv(ChoiceBox):
 		ales = R.aleasa()
 		# randul de sus al ferestrei are loc de o singura propozitie (proba pe receptorul de probe): ce face Automată, sau
 		# motivul intoarcerii pe 1080p, cand e
-		text = _(R.DESCRIERE[R.RAUTO])
+		text = _("Dungi în 2K? Alege Automată sau interfața 1080p.") if R.notaScalare() else _(R.DESCRIERE[R.RAUTO])
 		refuz = R.citesteRefuz()
 		if refuz:
 			text = R.textRefuz(refuz, _)
@@ -40,7 +40,7 @@ class HdsRezolutieTv(ChoiceBox):
 			self.close(None)
 			return
 		self.session.openWithCallback(self._reporneste, MessageBox,
-			_(mesaj) + "\n" + _("Repornești interfața acum?"), MessageBox.TYPE_YESNO)
+			_(mesaj) + ("\n" + _(R.notaScalare()) if R.notaScalare() else "") + "\n" + _("Repornești interfața acum?"), MessageBox.TYPE_YESNO)
 
 	def _reporneste(self, da):
 		if da:

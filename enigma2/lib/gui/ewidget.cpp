@@ -4,6 +4,7 @@
 #include <lib/gdi/desennetezit.h>
 
 #include <algorithm>
+#include <vector>
 
 extern void dumpRegion(const gRegion &region);
 
@@ -204,16 +205,92 @@ void eWidget::clearBackgroundColor()
 	m_have_background_color = 0;
 }
 
-void eWidget::setCornerRadius(int radius)
+void eWidget::setCornerRadius(int radius, int edges)
 {
 	m_corner_radius = std::max(0, radius);
+	if (edges >= 0)
+		m_corner_edges = edges & RADIUS_ALL;
 	invalidate();
+	/* HDSatelit (THM0112B): a root window owns only its rounded shape (lib/gui/ewidgetdesktop.cpp) */
+	if (!m_parent)
+		recalcClipRegionsWhenVisible();
+}
+
+void eWidget::setCornerRadius(int radius)
+{
+	setCornerRadius(radius, -1);
 }
 
 void eWidget::setCornerEdges(int edges)
 {
 	m_corner_edges = edges & RADIUS_ALL;
 	invalidate();
+	if (!m_parent)
+		recalcClipRegionsWhenVisible();
+}
+
+/* HDSatelit (THM0112B): a rounded widget with no coloured parent is the inside of a rounded root window (the window
+   itself, or its child that holds the background). The window owns only its rounded shape (eWidgetDesktop::
+   calcWidgetClipRegion): what is outside a corner is drawn by what is under the window. The edge pixels of the corner
+   that stay with the window were blended with transparent, i.e. with the TV picture, a fringe around a dialog over
+   another dialog; now they are blended with the colour under the window at that corner (the window under it, found by
+   the desktop), or stay transparent when only the picture is there. Corners whose outer pixel the window owns (a
+   rounded card inside a window without a colour) are left as before. */
+void eWidget::hdsSubColturi(gPainter &painter)
+{
+	eWidget *root = this;
+	ePoint abs = position();
+	while (root->m_parent)
+	{
+		root = root->m_parent;
+		abs += root->position();
+	}
+	if (!root->m_desktop)
+		return;
+	int w = m_size.width(), h = m_size.height();
+	int r = std::min(m_corner_radius, std::min(w, h) / 2);
+	if (r <= 0)
+		return;
+	/* the edge band of a corner, row by row from the outer edge: from the first pixel with its centre inside the
+	   corner circle (the first one the window owns) to the first one covered fully (centre at least half a pixel
+	   inside, lib/gdi/desennetezit.cpp). Only these pixels are blended with the colour under the window; the inside
+	   keeps the colour of a semi-transparent window over the picture, as everywhere else in the window. */
+	std::vector<int> inceput(r), plin(r);
+	for (int y = 0; y < r; ++y)
+	{
+		float dy = (float)r - ((float)y + 0.5f), r2 = (float)r * (float)r, ri = (float)r - 0.5f;
+		int x = 0;
+		while (x < r && ((float)r - ((float)x + 0.5f)) * ((float)r - ((float)x + 0.5f)) + dy * dy > r2)
+			++x;
+		inceput[y] = x;
+		while (x < r && ((float)r - ((float)x + 0.5f)) * ((float)r - ((float)x + 0.5f)) + dy * dy > ri * ri)
+			++x;
+		plin[y] = x;
+	}
+	static const int bit[4] = { RADIUS_TOP_LEFT, RADIUS_TOP_RIGHT, RADIUS_BOTTOM_LEFT, RADIUS_BOTTOM_RIGHT };
+	for (int i = 0; i < 4; ++i)
+	{
+		if (!(m_corner_edges & bit[i]))
+			continue;
+		int x = (i & 1) ? w - 1 : 0, y = (i & 2) ? h - 1 : 0;
+		gRGB sub;
+		if (!root->m_desktop->hdsCuloareSub(root, ePoint(abs.x() + x, abs.y() + y), sub))
+			continue;
+		gRegion inel;
+		for (int k = 0; k < r; ++k)
+		{
+			int lat = plin[k] - inceput[k];
+			if (lat <= 0)
+				continue;
+			int rx = (i & 1) ? w - plin[k] : inceput[k];
+			int ry = (i & 2) ? h - 1 - k : k;
+			inel |= gRegion(eRect(rx, ry, lat, 1));
+		}
+		painter.setBackgroundColor(sub);
+		painter.clip(inel);
+		painter.clear();
+		painter.clippop();
+	}
 }
 
 void eWidget::setBackgroundGradient(const gRGB &startcolor, const gRGB &midcolor, const gRGB &endcolor, int direction, int alphablend)
@@ -522,6 +599,8 @@ int eWidget::event(int event, void *data, void *data2)
 						w = w->m_parent;
 					painter.setBackgroundColor(w ? w->m_background_color : gRGB(0, 0, 0, 255));
 					painter.clear();
+					if (!w)
+						hdsSubColturi(painter);
 					gDesenNetezit forma;
 					forma.forma = gDesenNetezit::dreptunghi;
 					forma.x1 = size().width(); forma.y1 = size().height();

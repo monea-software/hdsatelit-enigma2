@@ -52,6 +52,15 @@ def _pregatesteIPaudio(path):
 
 def importaCompatibil(categorie, nume, importa, path=None):
 	"""Importul unui instalator vechi primeste numai local o creare idempotenta a legaturilor."""
+	if (categorie, nume) == ("Extensions", "IPAudio"):
+		from sys import modules
+		web = modules.get("Plugins.Extensions.HdsWebControl.plugin")
+		cedeaza = getattr(web, "cedeazaPortRezerva", None)
+		if callable(cedeaza):
+			cedeaza()
+		return importa()
+	if (categorie, nume) == ("Extensions", "E2m3u2bouquet"):
+		return _importaBranding(importa)
 	if categorie == "Extensions" and nume in ("NGsetting", "MovieBrowser"):
 		return _importaStructura(nume, importa)
 	if (categorie, nume) == ("Extensions", "TiviMateE2"):
@@ -124,6 +133,32 @@ _STRUCTURI_VERIFICATE = {
 	"Plugins.Extensions.NGsetting.Moduli.Select": "1405ae4839d4e2c5beb493a5c6d18b1283ed3ac3bd7f832b5ee5a114ca488235",
 	"Plugins.Extensions.MovieBrowser.movie_config": "50d12cf47c79f43ba97a520923b178aa0d625fd216e8b5d26c409098769891b7",
 }
+
+
+def _importaBranding(importa):
+	"""Modulul de identitate lipsa al extensiei foloseste datele reale ale imaginii."""
+	from importlib.machinery import ModuleSpec
+	import sys
+	nume = "Plugins.Extensions.E2m3u2bouquet.modules.branding"
+	class Branding:
+		def find_spec(self, fullname, path=None, target=None):
+			return ModuleSpec(fullname, self) if fullname == nume else None
+		def create_module(self, spec):
+			return None
+		def exec_module(self, modul):
+			import boxbranding
+			modul.__all__ = tuple(n for n, v in vars(boxbranding).items() if n.startswith("get") and callable(v))
+			for atribut in modul.__all__:
+				setattr(modul, atribut, getattr(boxbranding, atribut))
+			modul.__getattr__ = lambda atribut: getattr(boxbranding, atribut)
+	# Incarcatoarele normale si fisierul real al extensiei au prioritate.
+	cautator = Branding()
+	sys.meta_path.append(cautator)
+	try:
+		return importa()
+	finally:
+		if cautator in sys.meta_path:
+			sys.meta_path.remove(cautator)
 
 
 def _importaStructura(nume, importa):
@@ -462,9 +497,9 @@ def filmon(modul):
 	clasa.__init__ = init
 
 
-def nitroAccess(modul):
+def nitroAccess(modul, nume="NitroAccess"):
 	"""Un serviciu fara informatii CAID are o lista goala pentru convertor."""
-	clasa = getattr(modul, "NitroAccess", None)
+	clasa = getattr(modul, nume, None)
 	vechi = getattr(clasa, "Caids", None)
 	if not callable(vechi) or getattr(vechi, "hdsCaidsDisponibile", False):
 		return
@@ -477,6 +512,22 @@ def nitroAccess(modul):
 		return vechi(ecran, *args, **kwargs)
 	caids.hdsCaidsDisponibile = True
 	clasa.Caids = caids
+
+
+def nitroTemp(modul):
+	"""Adresa locala vine din fotografia retelei, inclusiv cand ruta lipseste."""
+	clasa = getattr(modul, "NitroTemp", None)
+	text = getattr(clasa, "text", None)
+	if not isinstance(text, property) or not callable(text.fget) or getattr(text.fget, "hdsIplocal", False):
+		return
+	def getText(ecran):
+		if getattr(ecran, "converter_arguments", None) != "Iplocal":
+			return text.fget(ecran)
+		from Components.Converter.HdsCommon import net_default
+		return net_default()[1] or ""
+	getText.hdsIplocal = True
+	clasa.getText = getText
+	clasa.text = property(getText, text.fset, text.fdel, text.__doc__)
 
 
 def flashOnline(modul):
@@ -583,13 +634,192 @@ def mmPicons(modul):
 		setattr(clasa, nume, leaga(original))
 
 
+_E2IPTV_BROWSER_SHA = "20dd773fce91b93316483c41d69676af934f657e4fa9e3f4c9b6381bf429166a"
+
+
+def e2iptvLab(modul):
+	"""Dosarul inregistrarilor nu depinde de un import local din alta ramura."""
+	import hashlib
+	import sys
+	ecran = sys.modules.get("Plugins.Extensions.E2iPTVLab.screen2")
+	clasa = getattr(ecran, "Screen2", None)
+	original = getattr(clasa, "_other_open_browser", None)
+	if not callable(original) or getattr(original, "hdsE2Browser", False):
+		return
+	try:
+		with open(ecran.__file__, "rb") as f:
+			if hashlib.sha256(f.read()).hexdigest() != _E2IPTV_BROWSER_SHA:
+				return
+	except (OSError, AttributeError):
+		return
+	def browser(self):
+		if getattr(self, "_other_sel", None) != 0:
+			return original(self)
+		lipsa = object()
+		cale = getattr(ecran.state, "recording_path", lipsa)
+		if cale is lipsa:
+			from Components.UsageConfig import defaultMoviePath
+			cale = defaultMoviePath()
+		self._b10_target = "recording"
+		self._b10_load(cale)
+		self._show_b10()
+	browser.hdsE2Browser = True
+	clasa._other_open_browser = browser
+
+
+def freearhey(modul):
+	"""Tastele de navigare asteapta selectia listei fara sa inventeze un canal."""
+	from functools import wraps
+	for clasa in vars(modul).values():
+		if not isinstance(clasa, type) or clasa.__module__ != modul.__name__:
+			continue
+		for nume in ("down", "left", "right"):
+			original = getattr(clasa, nume, None)
+			if not callable(original) or getattr(original, "hdsSelectiePrezenta", False):
+				continue
+			def leaga(functie):
+				@wraps(functie)
+				def navigheaza(ecran, *args, **kwargs):
+					try:
+						lista = ecran["menulist"]
+					except KeyError:
+						return functie(ecran, *args, **kwargs)
+					selectie = getattr(lista, "getCurrent", None)
+					if callable(selectie) and selectie() is None:
+						return None
+					return functie(ecran, *args, **kwargs)
+				navigheaza.hdsSelectiePrezenta = True
+				return navigheaza
+			setattr(clasa, nume, leaga(original))
+
+
 def mizouRetea(modul):
 	from Components.HdsReteaInterfata import adapteazaMizou
 	numar = adapteazaMizou(modul)
 	_jurnal("Mizou1984Store: verificari de versiune pe lucrator:", numar)
 
 
+def _ipaudioExemplu(path="/etc/enigma2/IPAudioPro.json"):
+	"""Inlocuieste numai exemplul imposibil, fara a jurnaliza lista locala."""
+	import json
+	import os
+	import tempfile
+	try:
+		with open(path, "rb") as f:
+			before = f.read(256 * 1024 + 1)
+		if len(before) > 256 * 1024:
+			return False
+		data = json.loads(before.decode("utf-8"))
+		streams = data.get("Playlist", {}).get("streams", [])
+		changed = False
+		for stream in streams:
+			if isinstance(stream, dict) and stream.get("url") == "http://streams-link":
+				stream.update(name="FIP", display_name="FIP - AAC", url="https://icecast.radiofrance.fr/fip-hifi.aac")
+				changed = True
+		if not changed:
+			return False
+		fd, tmp = tempfile.mkstemp(prefix=".hds-ipaudio-", dir=os.path.dirname(path))
+		try:
+			os.chmod(tmp, os.stat(path).st_mode & 0o777)
+			with os.fdopen(fd, "w", encoding="utf-8") as f:
+				json.dump(data, f, ensure_ascii=False, indent=4)
+				f.write("\n")
+			with open(path, "rb") as f:
+				if f.read(256 * 1024 + 1) != before:
+					return False
+			os.replace(tmp, path)
+		finally:
+			if os.path.exists(tmp):
+				os.unlink(tmp)
+		return True
+	except (OSError, ValueError, TypeError, AttributeError):
+		return False
+
+
+def ipaudio(modul):
+	"""Autostart-ul extensiei pastreaza alegerea Timeshift facuta de utilizator."""
+	original = getattr(modul, "sessionstart", None)
+	if not callable(original) or getattr(original, "hdsTimeshiftPastrat", False):
+		return
+	def start(*args, **kwargs):
+		from Components.config import config
+		items = []
+		for section, name in (("timeshift", "skipreturntolive"), ("usage", "timeshift_skipreturntolive")):
+			el = getattr(getattr(config, section, None), name, None)
+			if el is not None:
+				items.append((el, el.value, getattr(el, "saved_value", None)))
+		try:
+			return original(*args, **kwargs)
+		finally:
+			for el, value, saved in items:
+				el.value = value
+				el.saved_value = saved
+			_ipaudioExemplu()
+	start.hdsTimeshiftPastrat = True
+	modul.sessionstart = start
+
+
+def ajutorPaginiObsidian(modul):
+	"""Paginile de aspect primesc sursele din initializatorul propriu al temei."""
+	ajutor = getattr(modul, "addHelpSlots", None)
+	if not callable(ajutor):
+		return 0
+
+	def inveleste(original):
+		def initializare(self, *args, **kwargs):
+			original(self, *args, **kwargs)
+			pagini = getattr(self, "skinName", ())
+			if isinstance(pagini, str):
+				pagini = (pagini,)
+			if "ObsidianFHDApp" in (pagini or ()) and "infohint" not in self:
+				ajutor(self)
+		initializare.hdsAjutorPagini = True
+		return initializare
+
+	numar = 0
+	for nume in ("ObsidianFHDStylePage", "ObsidianFHDLook"):
+		clasa = getattr(modul, nume, None)
+		original = getattr(clasa, "__dict__", {}).get("__init__")
+		if callable(original) and not getattr(original, "hdsAjutorPagini", False):
+			clasa.__init__ = inveleste(original)
+			numar += 1
+	return numar
+
+
+def lcd4linuxNumar(modul):
+	"""Numarul serviciului curent vine din acelasi motor ca afisajul si pagina sa web."""
+	original = getattr(modul, 'getNumber', None)
+	if not callable(original) or getattr(original, '_hds_numar', False):
+		return
+
+	def numar(ref):
+		try:
+			from Screens.InfoBar import InfoBar
+			from Components.HdsAfisaj import numarSiCate
+			ib = InfoBar.instance
+			session = getattr(ib, 'session', None)
+			nav = getattr(session, 'nav', None)
+			curent = getattr(nav, 'getCurrentlyPlayingServiceReference', lambda: None)()
+			grup = getattr(nav, 'getCurrentlyPlayingServiceOrGroup', lambda: None)()
+			if ref is not None and (ref == curent or ref == grup):
+				valoare, _cate = numarSiCate(session)
+				if isinstance(valoare, int) and valoare > 0:
+					return valoare
+		except (ImportError, AttributeError, TypeError, RuntimeError):
+			pass
+		return original(ref)
+
+	numar._hds_numar = True
+	modul.getNumber = numar
+
+
 ADAPTARI = {
+	("Extensions", "IPaudioPro"): ipaudio,
+	("SystemPlugins", "ObsidianFHD"): ajutorPaginiObsidian,
+
+	("Extensions", "LCD4linux"): lcd4linuxNumar,
+	("Extensions", "freearhey"): freearhey,
+	("Extensions", "E2iPTVLab"): e2iptvLab,
 	("Extensions", "setupGlass17"): fullhdglass,
 	("Extensions", "s4aUpdater"): s4aupdater,
 	("Extensions", "m3u_services_converter"): m3uConverter,

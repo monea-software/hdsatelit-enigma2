@@ -77,6 +77,36 @@ SEMN_QUIRK = b"HDS_DECODOR"          # numele variabilei citite de quirk-ul hdsd
 CALE_ENV = "/usr/bin/env"
 _cache_video = {}
 _in_cautare = set()
+_recuperare = None
+
+
+def recupereazaLaPornire(uid):
+	"""Curatarea proceselor ramase si biblioteca mare, pe un singur lucrator."""
+	global _recuperare
+	if _recuperare is not None:
+		return
+	cerere = {"gata": False, "eroare": None}
+	_recuperare = cerere
+	def lucru():
+		try:
+			ia_inapoi(uid)
+			webkit_cu_video()
+		except Exception as eroare:
+			cerere["eroare"] = type(eroare).__name__
+			_jurnal("recuperarea la pornire: %s" % cerere["eroare"])
+		finally:
+			cerere["gata"] = True
+	try:
+		import _thread
+		_thread.start_new_thread(lucru, ())
+	except Exception as eroare:
+		# Nu lansam navigatorul peste o recuperare care nu a putut porni.
+		cerere.update(gata=True, eroare=type(eroare).__name__)
+		_jurnal("recuperarea la pornire: %s" % cerere["eroare"])
+
+
+def recuperareGata():
+	return _recuperare is None or (_recuperare["gata"] and _recuperare["eroare"] is None)
 
 
 def _jurnal(text):

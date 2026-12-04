@@ -65,7 +65,7 @@ DEFINE_REF(eFastScan);
 eFastScan::eFastScan(int pid, const char *providername, eDVBFrontendParametersSatellite transponderparameters, bool originalnumbering, bool fixedserviceinfo, bool createRadioBouquet, bool dropunconfigured)
 	: m_pid(pid), m_operator(providername ? providername : ""), m_transponder(transponderparameters),
 	  m_numerotareOriginala(originalnumbering), m_numeFixe(fixedserviceinfo), m_buchetRadio(createRadioBouquet),
-	  m_faraNesetati(dropunconfigured), m_versiune(-1), m_stare(-1), m_rezultat(-1)
+	  m_faraNesetati(dropunconfigured), m_versiune(-1), m_hdsGolire(false), m_hdsPastreazaSursele(false), m_stare(-1), m_rezultat(-1)
 {
 	/* numele fisierului buchetului: numele operatorului fara spatii (userbouquet.SkylinkCzechRepublic.tv) */
 	m_numeFisier = replace_all(m_operator, " ", "");
@@ -74,6 +74,12 @@ eFastScan::eFastScan(int pid, const char *providername, eDVBFrontendParametersSa
 	CONNECT(m_sfarsit->timeout, eFastScan::laSfarsit);
 	m_paza = eTimer::create(eApp);
 	CONNECT(m_paza->timeout, eFastScan::faraSemnal);
+}
+
+void eFastScan::hdsGolireInainte(bool golire, bool pastreazaSursele)
+{
+	m_hdsGolire = golire;
+	m_hdsPastreazaSursele = pastreazaSursele;
 }
 
 eFastScan::~eFastScan()
@@ -383,6 +389,24 @@ int eFastScan::aplica(const std::vector<std::string> &sFnt, const std::vector<st
 		}
 
 	std::map<int, eServiceReferenceDVB> tv, radio;
+	/* Golirea se face numai dupa tabele valide cu servicii pentru satelitul cautat. */
+	if (m_hdsGolire)
+	{
+		bool areCanale = false;
+		for (size_t i = 0; i < retele.size(); ++i)
+			for (size_t j = 0; j < retele[i].transpondere.size(); ++j)
+			{
+				const hdsfastscan::Transponder &tp = retele[i].transpondere[j];
+				if (!tp.areLivrare || tp.pozitie != m_transponder.orbital_position) continue;
+				for (size_t k = 0; k < servicii.size(); ++k)
+					for (size_t n = 0; n < servicii[k].servicii.size(); ++n)
+						if (servicii[k].servicii[n].tsid == tp.tsid && servicii[k].servicii[n].onid == tp.onid && !tp.canale.empty())
+							areCanale = true;
+			}
+		if (!areCanale) return -1;
+		db->removeServices(m_hdsPastreazaSursele ? m_transponder.orbital_position << 16 : -1,
+			-1, -1, m_transponder.orbital_position);
+	}
 	int sarite = 0;
 	for (size_t i = 0; i < retele.size(); ++i)
 		for (size_t j = 0; j < retele[i].transpondere.size(); ++j)
@@ -501,6 +525,8 @@ int eFastScan::aplica(const std::vector<std::string> &sFnt, const std::vector<st
 				umpleBuchet(b, m_operator, radio, m_numerotareOriginala, true);
 		}
 	}
+	if (m_hdsGolire)
+		db->hdsCurataCanaleCautate(m_transponder.orbital_position, m_hdsPastreazaSursele);
 	db->saveServicelist();
 	eDebug("[eFastScan] %s versiunea %d: %zu canale TV, %zu radio, %d servicii noi", m_operator.c_str(), m_versiune, tv.size(), radio.size(), noi);
 	return tv.empty() ? -1 : (int)(tv.size() + radio.size());

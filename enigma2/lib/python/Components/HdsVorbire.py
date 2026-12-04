@@ -5,6 +5,7 @@
 import base64
 import json
 import queue
+import re
 import shutil
 import subprocess
 import struct
@@ -12,7 +13,7 @@ import threading
 import time
 import weakref
 
-BUCATA_S = 3.2
+BUCATA_S = 6.4
 MAX_AUDIO = 2 * 1024 * 1024
 MAX_VARSTA = 9.0
 TERMEN = 3.0
@@ -68,14 +69,83 @@ def _traducere():
 	return HdsTraducereSubtitrari
 
 
-def configuratie():
-	# Main loop: only ConfigElements, never the key store or channel files.
-	T = _traducere()
-	s = initConfig()
+def _configuratie(T, s):
 	ordine = [s.serviciu.value] + [x for x in SERVICII if x != s.serviciu.value]
 	return {"tinta": T.limbaMeniului() if s.limba.value == "meniu" else s.limba.value,
 		"recunoastere": [T.configuratia(serviciu=x, cheile={}, legaturi={}) for x in ordine],
 		"traducere": T.lantul(cheile={}, legaturi={})}
+
+
+class _ConfiguratieMemorata:
+	def __init__(self):
+		self.radacini = None
+		self.elemente = []
+		self.cfg = None
+		self.versiune = 0
+		self.texte = []
+		self.valori_texte = None
+
+	def invalideaza(self, *args):
+		self.versiune += 1
+		self.cfg = None
+
+	def _dezleaga(self):
+		for element in self.elemente:
+			element.removeNotifier(self.invalideaza)
+		self.elemente = []
+		self.texte = []
+		self.valori_texte = None
+		self.radacini = None
+		self.invalideaza()
+
+	def citeste(self, T, s, radacini):
+		if self.radacini != radacini:
+			from Components.config import ConfigText
+			self._dezleaga()
+			elemente = list(s.dict().values()) + list(radacini[1].dict().values()) + [radacini[2]]
+			# Un apelant fara ConfigElement pastreaza calea directa.
+			if any(not callable(getattr(e, "addNotifier", None)) or
+					not callable(getattr(e, "removeNotifier", None)) for e in elemente):
+				return _configuratie(T, s)
+			for element in elemente:
+				element.addNotifier(self.invalideaza, initial_call=False)
+				self.elemente.append(element)
+			self.texte = [e for e in elemente if isinstance(e, ConfigText)]
+			self.radacini = radacini
+		# ConfigText.setValue nu cheama changed(); inclusiv atribuirea din web
+		# sau load/cancel trebuie observata la urmatorul pas.
+		valori_texte = tuple(e.value for e in self.texte)
+		if valori_texte != self.valori_texte:
+			self.invalideaza()
+			self.valori_texte = valori_texte
+		cfg = self.cfg
+		if cfg is None:
+			versiune = self.versiune
+			cfg = _configuratie(T, s)
+			if versiune == self.versiune and valori_texte == tuple(e.value for e in self.texte):
+				self.cfg = cfg
+		# Apelantul poate adauga filmul sau poate schimba copia primita.
+		return {"tinta": cfg["tinta"],
+			"recunoastere": [dict(c) for c in cfg["recunoastere"]],
+			"traducere": [dict(c) for c in cfg["traducere"]]}
+
+
+_configMemorata = _ConfiguratieMemorata()
+
+
+def configuratie():
+	# Main loop: only ConfigElements, never the key store or channel files.
+	T = _traducere()
+	s = initConfig()
+	try:
+		from Components.config import config
+		radacini = (s, T.initConfig(), config.osd.language)
+		if not callable(getattr(s, "dict", None)) or not callable(getattr(radacini[1], "dict", None)):
+			raise AttributeError("Configuratie fara sectiuni")
+	except (AttributeError, KeyError):
+		_configMemorata._dezleaga()
+		return _configuratie(T, s)
+	return _configMemorata.citeste(T, s, radacini)
 
 
 class Date(object):
@@ -88,6 +158,8 @@ class Date(object):
 		self.la = 0
 		self.citita = -1
 		self.depozit = self.memorie = None
+		self._trezeste = threading.Event()
+		self._ocupat = False
 
 	@property
 	def copie(self):
@@ -102,10 +174,27 @@ class Date(object):
 		if cfg != self.cerere:
 			self.cerere = cfg
 			self.invalideaza()
-		if (self.fir is None or not self.fir.is_alive()) and (self.citita != self.versiune or time.monotonic() - self.la >= 1):
-			self.fir = threading.Thread(target=self._lucru, name="HdsVorbireDisc", daemon=True)
-			self.fir.start()
+		if not self._ocupat and (self.citita != self.versiune or time.monotonic() - self.la >= 1):
+			if self.fir is None or not self.fir.is_alive():
+				from Tools.HdsFirFundal import FirFundal
+				self.fir = FirFundal(target=self._buclaDate, name="HdsVorbireDisc")
+				try:
+					self.fir.start()
+				except Exception:
+					self.fir = None
+					return self.copie
+			self._ocupat = True
+			self._trezeste.set()
 		return self.copie
+
+	def _buclaDate(self):
+		while True:
+			self._trezeste.wait()
+			self._trezeste.clear()
+			try:
+				self._lucru()
+			finally:
+				self._ocupat = False
 
 	def _lucru(self):
 		from Components import HdsPisteLimbi as P
@@ -386,7 +475,7 @@ def converteste(date, fel, stop, executabil=None):
 	if not format_ or len(date) > MAX_AUDIO or stop.is_set():
 		raise ValueError("format")
 	p = subprocess.Popen([exe, "-nostdin", "-v", "error", "-threads", "1", "-f", format_, "-i", "pipe:0",
-		"-t", "4", "-ac", "1", "-ar", "16000", "-threads", "1", "-f", "s16le", "pipe:1"],
+		"-t", str(BUCATA_S + 0.8), "-ac", "1", "-ar", "16000", "-threads", "1", "-f", "s16le", "pipe:1"],
 		stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 	try:
 		try:
@@ -395,7 +484,7 @@ def converteste(date, fel, stop, executabil=None):
 			p.kill()
 			p.communicate()
 			raise ValueError("conversie")
-		if p.returncode or stop.is_set() or not raw or len(raw) > 128000:
+		if p.returncode or stop.is_set() or not raw or len(raw) > int((BUCATA_S + 0.8) * 32000):
 			raise ValueError("conversie")
 		return wavPcm(raw, 16000, 1)
 	finally:
@@ -487,6 +576,36 @@ def antetMp3(b, i):
 	return ((144000 if v == 3 else 72000) * bitrates[idx] // rate + ((b[i + 2] >> 1) & 1), bitrates[idx], rate, 1152 if v == 3 else 576)
 
 
+def limbaRecunoscuta(value):
+	from Components import HdsTraducereSubtitrari as T
+	value = value.strip().casefold()
+	if re.fullmatch(r'[a-z]{2,3}(?:[-_][a-z]{2,4})?', value):
+		return T.cod2(value)
+	names = {name.casefold(): code for code, name in T.LIMBI_TINTA}
+	names.update({'slovak': 'sk', 'farsi': 'fa', 'mandarin': 'zh'})
+	return names.get(value, '')
+
+
+def raspunsRecunoastere(j):
+	# The service can return an array of speech segments, or silence.
+	if isinstance(j, list):
+		if not j:
+			return "", ""
+		if len(j) > 64:
+			raise ValueError("raspuns: prea multe segmente")
+		rez = [raspunsRecunoastere(x) for x in j]
+		limbi = {limba for text, limba in rez if text and limba}
+		if len(limbi) > 1:
+			raise ValueError("raspuns: limbi diferite")
+		return " ".join(text for text, limba in rez if text)[:1200], next(iter(limbi), "")
+	if not isinstance(j, dict):
+		raise ValueError("raspuns: obiect asteptat")
+	text, lang = j.get("text", ""), j.get("language", "")
+	if not isinstance(text, str) or not isinstance(lang, str):
+		raise ValueError("raspuns: text sau limba invalida")
+	return text.strip()[:1200], limbaRecunoscuta(lang)
+
+
 class Motor(object):
 	def __init__(self, cfg, trimite=None, ceas=time.monotonic, conversie=converteste):
 		self.cfg, self.ceas = cfg, ceas
@@ -514,10 +633,12 @@ class Motor(object):
 				"--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.%s\"\r\nContent-Type: %s\r\n\r\n" %
 				(bord, bord, bord, ext, mime)).encode("ascii") + date + ("\r\n--%s--\r\n" % bord).encode("ascii")
 			return "https://api.groq.com/openai/v1/audio/transcriptions", {
-				"Authorization": "Bearer " + cfg["cheie"], "Content-Type": "multipart/form-data; boundary=" + bord}, body
-		body = {"contents": [{"parts": [{"text": "Transcribe only spoken words. Silence or music: empty text. Return JSON with text and language (ISO 639-1). Do not translate."},
+				"Authorization": "Bearer " + cfg["cheie"], "User-Agent": "HDSatelit-receptor", "Content-Type": "multipart/form-data; boundary=" + bord}, body
+		body = {"contents": [{"parts": [{"text": ("Translate the spoken words directly into the target language specified below. Silence or music: empty text. Return one JSON object with text (translated words only) and language (the target ISO 639-1 code). Target language: %s" % self.cfg["tinta"])},
 			{"inlineData": {"mimeType": mime, "data": base64.b64encode(date).decode("ascii")}}]}],
-			"generationConfig": {"temperature": 0, "maxOutputTokens": 512, "responseMimeType": "application/json"}}
+			"generationConfig": {"temperature": 0, "maxOutputTokens": 512, "responseMimeType": "application/json",
+			"responseSchema": {"type": "OBJECT", "properties": {"text": {"type": "STRING"},
+				"language": {"type": "STRING"}}, "required": ["text", "language"]}}}
 		model = cfg.get("model") or self.T.MODEL_GEMINI_IMPLICIT
 		return self.T.GEMINI_ADRESA % model, {"x-goog-api-key": cfg["cheie"], "Content-Type": "application/json"}, json.dumps(body).encode("utf-8")
 
@@ -555,16 +676,19 @@ class Motor(object):
 			j = json.loads(raw.decode("utf-8"))
 			if serv == "gemini":
 				j = json.loads("".join(p.get("text", "") for p in j["candidates"][0]["content"]["parts"]))
-			text, lang = j.get("text", ""), j.get("language", "")
-			if not isinstance(text, str) or not isinstance(lang, str):
-				raise ValueError("raspuns")
+			text, lang = raspunsRecunoastere(j)
+			if serv == "gemini" and text and lang != self.cfg["tinta"]:
+				raise ValueError("raspuns: limba tinta incorecta")
 			return text.strip()[:1200], self.T.cod2(lang), serv
 		lant = [c for c in self.cfg["recunoastere"] if self.blocat.get(c["serviciu"], 0) <= self.ceas()]
 		rez, c = self._lant(lant, stop, executa)
 		for serv, b in self.rec.blocat.items():
 			self.blocat[serv] = b[0] or self.ceas() + 3600
 		if rez is not None:
-			self.blocat[c["serviciu"]] = self.ceas() + (3.05 if c["serviciu"] == "groq" else 0)
+			if rez[0] and self.ceas() >= getattr(self, "_rezultat_jurnal_la", 0):
+				self._rezultat_jurnal_la = self.ceas() + 60
+				_jurnal("recognition result: %s language %s chars %d" % (c["serviciu"], rez[1], len(rez[0])))
+			self.blocat[c["serviciu"]] = self.ceas() + (3.05 if c["serviciu"] == "groq" else 4.1)
 		elif not stop.is_set():
 			e = getattr(self, "eroare", None)
 			semn = ([x["serviciu"] for x in lant], getattr(e, "fel", None), getattr(e, "cod", None),
@@ -580,6 +704,9 @@ class Motor(object):
 		if limba == self.cfg["tinta"]:
 			return text
 		rez, c = self._lant(self.cfg["traducere"], stop, text=text, limba=limba)
+		if rez and not getattr(self, "_traducere_jurnal_pusa", False):
+			self._traducere_jurnal_pusa = True
+			_jurnal("speech translated: %s -> %s chars %d" % (limba, self.cfg["tinta"], len(rez[0])))
 		return rez[0] if rez else ""
 
 
@@ -652,6 +779,12 @@ def _jurnal(text):
 
 
 TACERE_PES_S = 2.0	# a PES filter silent this long (from the start or after a few bytes) is replaced by a TS filter
+# PRF0112B: on ZGEMMA H8.2H Plus the TS tap of one audio PID woke the reader ~85 times a second with 1-2 packets, and
+# each wake ran the whole Python chain (FiltruTs, Pes, Cadre): the HdsVorbireAudio thread took 14-20% of a core. After a
+# short read the reader now waits ADUNARE_S so the driver gathers more packets (the 64 KB demux buffer holds ~2 s of
+# one audio PID). Chunks for recognition are BUCATA_S long, so the extra wait does not change what is sent or when.
+ADUNARE_S = 0.08
+CITIRE_SCURTA = 8192
 
 
 class Cititor(object):
@@ -703,6 +836,8 @@ class Cititor(object):
 					for audio, fel in cadre.adauga(pes.adauga(date)):
 						ultim_audio = time.monotonic()
 						puneUltima(self.lucrator.intrare, (time.monotonic(), audio, fel, versiune))
+					if len(date) < CITIRE_SCURTA:
+						self.lucrator.stop.wait(ADUNARE_S)
 				elif (ts is None and hasattr(self.sursa, "iesire") and
 						time.monotonic() - ultim > TACERE_PES_S):
 					self.sursa.inchide()
@@ -774,7 +909,7 @@ class CititorPlayer(object):
 				if fel == "pcm":
 					if not (8000 <= rate <= 96000 and 1 <= ch <= 8):
 						continue
-					marime = (rate * 32 // 10) * ch * 2
+					marime = int(rate * BUCATA_S) * ch * 2
 					if marime + 44 > MAX_AUDIO:
 						self.detaliu = "player: PCM %d Hz x %d too large" % (rate, ch)
 						self.motiv = "format"

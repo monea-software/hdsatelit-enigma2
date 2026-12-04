@@ -1,0 +1,349 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "vuuno4kse",
+ "generated_by": "receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py (PRT0212A); sumele din arhivele DL_DIR si din stratul OE-Alliance, schimbarile refacute pe ele; radacina imaginii nu e citita",
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "vuplus-tuner-turbo",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo_driver_4.1.20-1.5_arm_20171013.tar.gz",
+   "sha256": "fa68af0f0c114b8e2bc14ca0ff83266e9e7e1d704702563304b923faf0150873",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo_4.1.20-1.5.bb",
+   "sum_name": "driver"
+  },
+  {
+   "package": "vuplus-tuner-turbo",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo_bin_fw_arm_20151104.tar.gz",
+   "sha256": "dd7e4f54957bedcac1f9a25bb31037a16b6c210916e6527cb4547298c237bdc8",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo_4.1.20-1.5.bb",
+   "sum_name": "binfw_arm"
+  },
+  {
+   "package": "vuplus-tuner-turbo2",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo2_driver_4.1.20-1.5_arm_20201207.tar.gz",
+   "sha256": "41f276b048380dfbd20834aa3a80a58d82fff8f73d151e88d6396189ff60b967",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo2_4.1.20-1.5.bb",
+   "sum_name": "driver"
+  },
+  {
+   "package": "vuplus-tuner-turbo2",
+   "kind": "dl",
+   "name": "vuplus_tuner_turbo2_bin_fw_arm_20201207.tar.gz",
+   "sha256": "9a130ee3a67994029eec37366a4cce67031d6d5e8bfda0ed8b6ce59983bbb376",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo2_4.1.20-1.5.bb",
+   "sum_name": "binfw"
+  },
+  {
+   "package": "vuplus-hdmi-in-helper",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig_arm",
+   "sha256": "50313e8e300664e22adb77599ab466ac2cf78028158f23b649e249fe51c4b14a",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper.bb"
+  },
+  {
+   "package": "vuplus-hdmi-in-helper",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig.sh",
+   "sha256": "eb9c7dceb5228c75c038b89128031972f770279ed8777c99d7433a0859eeab9b",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  },
+  {
+   "package": "vuplus-dvb-proxy-vuuno4kse",
+   "kind": "dl",
+   "name": "vuplus-dvb-proxy-vuuno4kse-4.1.20-20250706.r1.tar.gz",
+   "sha256": "4905361097b7ae8aa5a8d445747a8b1df19a74d8880aef7a7c53e366f116bc6b",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-drivers/vuplus-dvb-proxy-vuuno4kse.bb"
+  },
+  {
+   "package": "vuplus-libgles-vuuno4kse",
+   "kind": "dl",
+   "name": "libgles-vuuno4kse-17.1-20210407.r0.tar.gz",
+   "sha256": "8452195d20f0bbcd8f4b6074d5a69e5e744c8cd4175c898d3804b8638cefeeba",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vuuno4kse.bb"
+  },
+  {
+   "package": "vuplus-platform-util-vuuno4kse",
+   "kind": "dl",
+   "name": "platform-util-vuuno4kse-17.1-20210407.r0.tar.gz",
+   "sha256": "a59d1146b7bca046c65705bde5707e488f07b5eec3a1fca70a334c473e502880",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-platform-util-vuuno4kse.bb"
+  }
+ ],
+ "packages": {
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1"
+  },
+  "vuplus-dvb-proxy-vuuno4kse": {
+   "source_sha256": "4905361097b7ae8aa5a8d445747a8b1df19a74d8880aef7a7c53e366f116bc6b",
+   "source": "vuplus-dvb-proxy-vuuno4kse-4.1.20-20250706.r1.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-drivers/vuplus-dvb-proxy-vuuno4kse.bb",
+   "version": "4.1.20-20250706.r1"
+  },
+  "vuplus-hdmi-in-helper": {
+   "source_sha256": "183cd24f2c98479d8c9026c6778dedf4dc1a38bb90c1bcd10e7999e4150871e9",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig_arm + meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig.sh",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper.bb",
+   "version": "1.0-r4"
+  },
+  "vuplus-libgles-vuuno4kse": {
+   "source_sha256": "8452195d20f0bbcd8f4b6074d5a69e5e744c8cd4175c898d3804b8638cefeeba",
+   "source": "libgles-vuuno4kse-17.1-20210407.r0.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vuuno4kse.bb",
+   "version": "17.1-20210407.r0"
+  },
+  "vuplus-platform-util-vuuno4kse": {
+   "source_sha256": "a59d1146b7bca046c65705bde5707e488f07b5eec3a1fca70a334c473e502880",
+   "source": "platform-util-vuuno4kse-17.1-20210407.r0.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-platform-util-vuuno4kse.bb",
+   "version": "17.1-20210407.r0"
+  },
+  "vuplus-tuner-turbo": {
+   "source_sha256": "eee75e013c49af2bb0b26c60d8b87b800aff16b8ae5c64175795c138a860d5c4",
+   "source": "vuplus_tuner_turbo_driver_4.1.20-1.5_arm_20171013.tar.gz + vuplus_tuner_turbo_bin_fw_arm_20151104.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo_4.1.20-1.5.bb",
+   "version": "4.1.20-1.5-20171013"
+  },
+  "vuplus-tuner-turbo2": {
+   "source_sha256": "62bc0394044845b622ccecbea24b81281bdc23cd854786bfbda7edcf2a0748b1",
+   "source": "vuplus_tuner_turbo2_driver_4.1.20-1.5_arm_20201207.tar.gz + vuplus_tuner_turbo2_bin_fw_arm_20201207.tar.gz",
+   "recipe": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-tuner-turbo2_4.1.20-1.5.bb",
+   "version": "4.1.20-1.5-20201207"
+  }
+ },
+ "files": [
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/modules/4.1.20-1.9/extra/bcm_event.ko",
+   "package": "vuplus-dvb-proxy-vuuno4kse",
+   "source": "vuplus-dvb-proxy-vuuno4kse-4.1.20-20250706.r1.tar.gz:bcm_event.ko",
+   "algorithm": "sha256",
+   "hash": "07a2337a2aea3931ccd3c453788dd45cc8bce0bcd7d51cf124c043e04b69c6d4"
+  },
+  {
+   "path": "/lib/modules/4.1.20-1.9/extra/brcmfb.ko",
+   "package": "vuplus-dvb-proxy-vuuno4kse",
+   "source": "vuplus-dvb-proxy-vuuno4kse-4.1.20-20250706.r1.tar.gz:brcmfb.ko",
+   "algorithm": "sha256",
+   "hash": "fc002cb62fb6485646aee138479916c9519339c99c084fb51b995cec6f4e4f06"
+  },
+  {
+   "path": "/lib/modules/4.1.20-1.9/extra/dvb-bcm7252sse.ko",
+   "package": "vuplus-dvb-proxy-vuuno4kse",
+   "source": "vuplus-dvb-proxy-vuuno4kse-4.1.20-20250706.r1.tar.gz:dvb-bcm7252sse.ko",
+   "algorithm": "sha256",
+   "hash": "d67516fbbbcdacb1221ba811b67f9dec1ffa0c32ee2e12de145d60326fb576f1"
+  },
+  {
+   "path": "/lib/modules/4.1.20-1.9/extra/dvb_base.ko",
+   "package": "vuplus-dvb-proxy-vuuno4kse",
+   "source": "vuplus-dvb-proxy-vuuno4kse-4.1.20-20250706.r1.tar.gz:dvb_base.ko",
+   "algorithm": "sha256",
+   "hash": "7fac063a0c35fb3d4e793d873c821ebe839ae2cda0bc22dfd69474f7a195540d"
+  },
+  {
+   "path": "/lib/modules/4.1.20-1.9/extra/fpga_directc.ko",
+   "package": "vuplus-dvb-proxy-vuuno4kse",
+   "source": "vuplus-dvb-proxy-vuuno4kse-4.1.20-20250706.r1.tar.gz:fpga_directc.ko",
+   "algorithm": "sha256",
+   "hash": "06637fff2fd74490acee7629f0561e2821c7835377df0f752259f70c323e7a8c"
+  },
+  {
+   "path": "/lib/modules/4.1.20-1.9/extra/procmk.ko",
+   "package": "vuplus-dvb-proxy-vuuno4kse",
+   "source": "vuplus-dvb-proxy-vuuno4kse-4.1.20-20250706.r1.tar.gz:procmk.ko",
+   "algorithm": "sha256",
+   "hash": "e1aec1de3c9b546eeb213ec855929eb0b839e99cee1baaa6c295ac6f281dffa7"
+  },
+  {
+   "path": "/etc/init.d/update_systemconfig.sh",
+   "package": "vuplus-hdmi-in-helper",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig.sh",
+   "algorithm": "sha256",
+   "hash": "eb9c7dceb5228c75c038b89128031972f770279ed8777c99d7433a0859eeab9b"
+  },
+  {
+   "path": "/usr/bin/update_systemconfig",
+   "package": "vuplus-hdmi-in-helper",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-hdmi-in-helper/update_systemconfig_arm",
+   "algorithm": "sha256",
+   "hash": "50313e8e300664e22adb77599ab466ac2cf78028158f23b649e249fe51c4b14a"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "vuplus-libgles-vuuno4kse",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vuuno4kse.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "vuplus-libgles-vuuno4kse",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles-vuuno4kse.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libdvb_base.so",
+   "package": "vuplus-libgles-vuuno4kse",
+   "source": "libgles-vuuno4kse-17.1-20210407.r0.tar.gz:libgles-vuuno4kse/lib/libdvb_base.so",
+   "algorithm": "sha256",
+   "hash": "dcc4db595521c538e430deb89f7cc88d2bfcc8d802097cb491c38d69c5e81093"
+  },
+  {
+   "path": "/usr/lib/libdvb_client.so",
+   "package": "vuplus-libgles-vuuno4kse",
+   "source": "libgles-vuuno4kse-17.1-20210407.r0.tar.gz:libgles-vuuno4kse/lib/libdvb_client.so",
+   "algorithm": "sha256",
+   "hash": "02e1baa075d5be574267575a903b84cc3b59aab1b78ce74c1975bd77b034a1df"
+  },
+  {
+   "path": "/usr/lib/libnxpl.so",
+   "package": "vuplus-libgles-vuuno4kse",
+   "source": "libgles-vuuno4kse-17.1-20210407.r0.tar.gz:libgles-vuuno4kse/lib/libnxpl.so",
+   "algorithm": "sha256",
+   "hash": "dd20a88b353d835c7e56f081e47760924621afaf771d48b89ccf7912307bc9ac"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "vuplus-libgles-vuuno4kse",
+   "source": "libgles-vuuno4kse-17.1-20210407.r0.tar.gz:libgles-vuuno4kse/lib/libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "432d3c4464fe53ba3de6a2366bf09aed8169816f2c72083177baad3efe1d4b6b",
+   "exception": {
+    "reason": "reteta OE-Alliance vuplus-libgles.inc: patchelf --set-soname libv3ddriver.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-vuplus/recipes-graphics/libgles/vuplus-libgles.inc (sha256 9b265284bb319245f965fbff395b9794d5b5ccf755e5298079ee623e29975e2a); patchelf-native 0.19.2 (openembedded-core ae5caface; builds/hds070/sf8008/tmp/sysroots-components/x86_64/patchelf-native/usr/bin/patchelf, sha256 9fb24af2415a5b79f89e84b52a2f06ef3500bcac17b5dcce452ebc623c0edbc3)",
+    "algorithm": "sha256",
+    "hash": "3c1d3cc785c3a51accd53d46e82173b149004b21f594717c7caeb67714141cb5"
+   }
+  },
+  {
+   "path": "/etc/init.d/vuplus-platform-util",
+   "package": "vuplus-platform-util-vuuno4kse",
+   "source": "meta-oe-alliance/meta-brands/meta-vuplus/recipes-bsp/vuplus-platform-util-vuuno4kse/vuplus-platform-util.sysvinit",
+   "algorithm": "sha256",
+   "hash": "aefca243226518622ab26e9fdcefe756c3b6315089d727384e53624dfbca1b3c"
+  },
+  {
+   "path": "/usr/bin/config",
+   "package": "vuplus-platform-util-vuuno4kse",
+   "source": "platform-util-vuuno4kse-17.1-20210407.r0.tar.gz:platform-util-vuuno4kse/config",
+   "algorithm": "sha256",
+   "hash": "647cc8355044b78762acbbd34d137fe2626cab540182a1510e8c185fbabc4873"
+  },
+  {
+   "path": "/usr/bin/dvb_server",
+   "package": "vuplus-platform-util-vuuno4kse",
+   "source": "platform-util-vuuno4kse-17.1-20210407.r0.tar.gz:platform-util-vuuno4kse/dvb_server",
+   "algorithm": "sha256",
+   "hash": "3bf95bdec916affd73a4ae57e60ba9fd9edeed14d771cf9203f4c667d22a7132"
+  },
+  {
+   "path": "/usr/bin/init_client",
+   "package": "vuplus-platform-util-vuuno4kse",
+   "source": "platform-util-vuuno4kse-17.1-20210407.r0.tar.gz:platform-util-vuuno4kse/init_client",
+   "algorithm": "sha256",
+   "hash": "e83d7a6d3987b22e55bb04d80d3a880c492ba336109525d0acb807a6fa064e30"
+  },
+  {
+   "path": "/lib/firmware/Vuplus_Turbo_USB_0101.fw",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_bin_fw_arm_20151104.tar.gz:Vuplus_Turbo_USB_0101.fw",
+   "algorithm": "sha256",
+   "hash": "c46ac6f3dc30ee7d3d2bb102c86ed4b082545007d147df381b12c9c49d7267a5"
+  },
+  {
+   "path": "/lib/modules/4.1.20-1.9/kernel/drivers/media/usb/vuplus/vuplus_tuner_turbo_driver.ko",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_driver_4.1.20-1.5_arm_20171013.tar.gz:vuplus_tuner_turbo_driver.ko",
+   "algorithm": "sha256",
+   "hash": "4453e46be1bf60326289ca24962f82a3fa22aace5ba6548b0c641abf3aa441a2"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo_c",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_bin_fw_arm_20151104.tar.gz:vuplus_turbo_c",
+   "algorithm": "sha256",
+   "hash": "dffb1afd9d2095179f177bcf02ac429dbdf3fc2672114e7afc15d7c0d5b57926"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo_t",
+   "package": "vuplus-tuner-turbo",
+   "source": "vuplus_tuner_turbo_bin_fw_arm_20151104.tar.gz:vuplus_turbo_t",
+   "algorithm": "sha256",
+   "hash": "030e7ec01f0a5e9c0d7fbecfe8972114c476edbf0ef4c4f31cbaddc0228ce6ba"
+  },
+  {
+   "path": "/lib/firmware/Vuplus_Turbo2_USB_0100.fw",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_bin_fw_arm_20201207.tar.gz:Vuplus_Turbo2_USB_0100.fw",
+   "algorithm": "sha256",
+   "hash": "fb0afe66a11c08a0f3d2262b8c7a25e66960fa3daee11432532d80903c6127b3"
+  },
+  {
+   "path": "/lib/modules/4.1.20-1.9/kernel/drivers/media/usb/vuplus/vuplus_tuner_turbo2_driver.ko",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_driver_4.1.20-1.5_arm_20201207.tar.gz:vuplus_tuner_turbo2_driver.ko",
+   "algorithm": "sha256",
+   "hash": "3b614a3e12776f4fc4118734d216b46ae98187cd681503ef16d64092c257ea47"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo2_c",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_bin_fw_arm_20201207.tar.gz:vuplus_turbo2_c",
+   "algorithm": "sha256",
+   "hash": "e8b040f732601eee0bec159aa2e589db88c55979668f4a024acd4a0f165d6941"
+  },
+  {
+   "path": "/usr/bin/vuplus_turbo2_t",
+   "package": "vuplus-tuner-turbo2",
+   "source": "vuplus_tuner_turbo2_bin_fw_arm_20201207.tar.gz:vuplus_turbo2_t",
+   "algorithm": "sha256",
+   "hash": "7ca2bc1fdeeccdb9d6d8d37973ce9bf62a972403425a21f2ee941251bcf49a0f"
+  }
+ ]
+}

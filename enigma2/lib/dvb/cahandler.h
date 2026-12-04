@@ -161,6 +161,7 @@ public:
 	/* from eDVBCAService (pmt.cpp) */
 	uint32_t serviceId(const eServiceReferenceDVB &ref);
 	void serviceRegistered();
+	bool retryServiceStartup(eDVBCAService *service);
 	void capmtBuilt(eDVBCAService *service, bool isUpdate);
 	void serviceRemoved(eDVBCAService *service);
 	void serviceListChanged();

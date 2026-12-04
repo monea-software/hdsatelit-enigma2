@@ -440,6 +440,19 @@ class HdsGhidGrafic(Screen):
 		self.lw = self.latime - self.x0
 		sh = max(16, inaltime - 16)
 		self.sigle = Sigle(int(round(sh * 5 / 3.0)), sh, self.siglaVenita)
+		# THM0112A: cu tema Simplu canalele si emisiunile sunt carduri cu colturi rotunjite si cu loc intre ele, ca in lista de
+		# canale IPTV (Components/HdsIptvAspect.Desen.card: benzi native, fara poze); Clasic si Pro raman ca pana acum
+		self.desenSimplu = None
+		try:
+			from Components.HdsTemaTv import esteSimplu
+			if esteSimplu():
+				from Components.HdsIptvAspect import Desen
+				self.desenSimplu = Desen(getDesktop(0).size().width() / 1920.0, _font("Regular"))
+				# fontul titlului din blocuri (fontul 0 al grilei), pentru "..." la titlurile care nu incap
+				self.fontTitluSimplu = gFont(_font("Regular"), _marimeFont(28))
+				self.scurtateSimplu = {}
+		except Exception as e:
+			print("[HdsGhidGrafic] tema Simplu: %s" % e)
 		self["grila"].l.setList([(i,) for i in range(len(self.randuri))])
 		self["rigla"].l.setList([(0,)])
 		# randul canalului care merge, emisiunea de acum
@@ -549,9 +562,15 @@ class HdsGhidGrafic(Screen):
 		ales_rand = index == self.indexAles()
 		rez = [None]
 		T = eListboxPythonMultiContent.TYPE_TEXT
+		d = getattr(self, "desenSimplu", None)
+		sp = d.px(4) if d is not None else 0
 		# coloana canalului
-		rez.append((T, 0, 1, self.col, h - 2, 0, RT_HALIGN_LEFT, "", None, None, C_CANAL_ALES if ales_rand else C_CANAL, None))
-		if ales_rand:
+		if d is not None:
+			rez.extend(d.card(0, sp, self.col - 2 * sp, h - 2 * sp, C_BARA_ALES if ales_rand else C_BLOC,
+				C_CANAL_ALES if ales_rand else None))
+		else:
+			rez.append((T, 0, 1, self.col, h - 2, 0, RT_HALIGN_LEFT, "", None, None, C_CANAL_ALES if ales_rand else C_CANAL, None))
+		if ales_rand and d is None:
 			rez.append((T, 0, 1, 4, h - 2, 0, RT_HALIGN_LEFT, "", None, None, C_BARA_ALES, None))
 		nume = self._nume(index)
 		lnr = int(h * 0.9)
@@ -578,15 +597,26 @@ class HdsGhidGrafic(Screen):
 		if xa is not None and xa > self.x0 and bl:
 			rez.append((T, self.x0, 1, xa - self.x0, h - 2, 0, RT_HALIGN_LEFT, "", None, None, C_TRECUT, None))
 		if not bl:
-			rez.append((T, self.x0, 1, self.lw, h - 2, 2, RT_HALIGN_LEFT | RT_VALIGN_CENTER, "  " + _(T_FARA_PROGRAM),
-				C_TEXT_SLAB, None, C_GOL, None))
+			if d is not None:
+				rez.extend(d.card(self.x0 + sp, sp, self.lw - 2 * sp, h - 2 * sp, C_GOL))
+				rez.append((T, self.x0 + sp, 1, self.lw - 2 * sp, h - 2, 2, RT_HALIGN_LEFT | RT_VALIGN_CENTER,
+					"  " + _(T_FARA_PROGRAM), C_TEXT_SLAB, None, None, None))
+			else:
+				rez.append((T, self.x0, 1, self.lw, h - 2, 2, RT_HALIGN_LEFT | RT_VALIGN_CENTER, "  " + _(T_FARA_PROGRAM),
+					C_TEXT_SLAB, None, C_GOL, None))
 		ales_ev = self.emisiuneAleasa() if ales_rand else None
 		pad = max(6, int(12 * _scara()))
 		marca = max(8, h // 6)
 		for x, w, e in bl:
 			este_ales = ales_ev is not None and e[0] == ales_ev[0] and e[1] == ales_ev[1]
 			este_acum = e[1] <= acum < G.sfarsitul(e)
-			if este_ales:
+			if d is not None:
+				# cardul emisiunii, cu 4 px de o parte si de alta; cea aleasa cu chenarul de accent de 2 px
+				if este_ales:
+					rez.extend(d.card(x + sp, sp, w - 2 * sp, h - 2 * sp, C_CHENAR_ALES, C_BLOC_ALES))
+				else:
+					rez.extend(d.card(x + sp, sp, w - 2 * sp, h - 2 * sp, C_BLOC_ACUM if este_acum else C_BLOC))
+			elif este_ales:
 				rez.append((T, x, 1, w, h - 2, 0, RT_HALIGN_LEFT, "", None, None, C_BLOC_ALES, None, 2, C_CHENAR_ALES))
 			else:
 				rez.append((T, x, 1, w, h - 2, 0, RT_HALIGN_LEFT, "", None, None, C_BLOC_ACUM if este_acum else C_BLOC, None))
@@ -603,10 +633,39 @@ class HdsGhidGrafic(Screen):
 						titlu = _E.text("titlu", titlu, self["grila"], False)
 					except Exception:
 						pass
+				if d is not None and not este_ales:
+					titlu = self._scurtSimplu(titlu, tw)
 				rez.append((T, x + pad, 1, tw, h - 2, 3 if este_ales else 0, RT_HALIGN_LEFT | RT_VALIGN_CENTER, titlu,
 					C_TEXT, None, None, None))
 		if xa is not None:
 			rez.append((T, xa - 1, 0, 3, h, 0, RT_HALIGN_LEFT, "", None, None, C_AMBRA, None))
+		return rez
+
+	def _scurtSimplu(self, text, w):
+		"""Tema Simplu: titlul care nu incape in blocul lui se termina cu "..." (masurat in fontul grilei), nu se taie la
+		jumatate de litera; cache mic, golit cand creste (textele se repeta de la un rand la altul)."""
+		from enigma import eLabel, eSize
+		cheie = (text, w)
+		c = self.scurtateSimplu
+		if cheie in c:
+			return c[cheie]
+		f = self.fontTitluSimplu
+
+		def lat(s):
+			return eLabel.calculateTextSize(f, s, eSize(32767, 200), True).width()
+		rez = text
+		if text and lat(text) > w:
+			a, b = 0, len(text)
+			while a < b:
+				m = (a + b + 1) // 2
+				if lat(text[:m].rstrip() + "\u2026") <= w:
+					a = m
+				else:
+					b = m - 1
+			rez = (text[:a].rstrip() + "\u2026") if a else ""
+		if len(c) > 1024:
+			c.clear()
+		c[cheie] = rez
 		return rez
 
 	def rigla(self):

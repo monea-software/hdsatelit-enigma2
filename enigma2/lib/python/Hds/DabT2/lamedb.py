@@ -652,16 +652,22 @@ def _citeste_transpondere(cale):
     din asistenta 213800) nu se mai decodeaza si nu se mai despart in randuri. transpondere_receptor ruleaza in firul
     interfetei la zap (pornire._t2mi_strain) dupa fiecare schimbare a fisierului. Fara "services" la inceput de rand:
     tot fisierul, ca inainte."""
+    date = bytearray()
     try:
         with open(cale, 'rb') as f:
-            date = f.read()
+            while True:
+                bucata = f.read(65536)
+                if not bucata:
+                    break
+                inceput = max(0, len(date) - 14)
+                date.extend(bucata)
+                for capat in (b'\nservices\n', b'\nservices\r\n'):
+                    i = date.find(capat, inceput)
+                    if i >= 0:
+                        return _din_octeti(bytes(date[:i + 1]))
     except (IOError, OSError):
         return None
-    for capat in (b'\nservices\n', b'\nservices\r\n'):
-        i = date.find(capat)
-        if i >= 0:
-            return _din_octeti(date[:i + 1])
-    return _din_octeti(date)
+    return _din_octeti(bytes(date))
 
 
 def _fir_curent():

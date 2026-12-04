@@ -919,6 +919,17 @@ class HdsInfo(Converter):
 		# altceva din serviciu
 		self._amana = not self._filters and (self._fn == "_channel_number" or (self._fn == "_name" and
 			("IfNumber" in self._opts or "IfNoNumber" in self._opts)))
+		self._setare_numar = None
+		if "Infobar" in self._opts:
+			try:
+				from Components.config import config
+				self._setare_numar = config.usage.hds_bara_numar
+				self._setare_numar.addNotifier(self._numarSchimbat, initial_call=False)
+			except (ImportError, AttributeError):
+				pass
+
+	def _numarSchimbat(self, cfg):
+		self.changed((self.CHANGED_ALL,))
 
 	def _setup(self, arg):
 		if C is None:
@@ -1252,6 +1263,9 @@ class HdsInfo(Converter):
 	range = 100
 
 	def destroy(self):
+		if getattr(self, "_setare_numar", None) is not None:
+			self._setare_numar.removeNotifier(self._numarSchimbat)
+			self._setare_numar = None
 		try:
 			if C is not None:
 				C.page_unsubscribe(self)
@@ -1737,6 +1751,8 @@ class HdsInfo(Converter):
 
 	def _channel_number(self, r):
 		"""Numarul din lista de canale (ca render="ChannelNumber"); gol sau `---` (optiunea Dashes)."""
+		if "Infobar" in self._opts and not C.optiune_usage("hds_bara_numar", True):
+			return u""
 		if r.info() is None:
 			return u""
 		n = self._numar_lista(r)

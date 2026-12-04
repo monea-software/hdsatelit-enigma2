@@ -40,33 +40,30 @@ def _LoadPixmapDirect(path, desktop = None, cached = False, width = 0, height = 
 		if ptr and desktop:
 			desktop.makeCompatiblePixmap(ptr)
 		return ptr
-	if autoDetect and path[-4:] not in (".png", ".jpg"):
-		try:
-			with open(path, "rb") as f:
-				antet = bytearray(f.read(4))
-			if antet[:4] == bytearray((0x89, 0x50, 0x4E, 0x47)):
-				ptr = loadPNG(path)
-			elif antet[:2] == bytearray((0xFF, 0xD8)):
-				ptr = loadJPG(path)
-			else:
-				ptr = None
-			if ptr and desktop:
-				desktop.makeCompatiblePixmap(ptr)
-			return ptr
-		except (IOError, OSError):
-			return None
 	if path in pixmap_cache:
 		return pixmap_cache[path]
-
-	if path[-4:] == ".png":
+	extensie = path.lower()
+	if extensie.endswith(".png"):
 		ptr = loadPNG(path)
-	elif path[-4:] == ".jpg":
+	elif extensie.endswith((".jpg", ".jpeg")):
 		ptr = loadJPG(path)
-	elif path[-1:] == ".":
+	elif path.endswith("."):
 		alpha = loadPNG(path + "a.png")
 		ptr = loadJPG(path + "rgb.jpg", alpha)
 	else:
-		raise Exception("neither .png nor .jpg, please fix file extension")
+		# Copertile din cache pot avea alt nume decat formatul continutului.
+		# Un antet necunoscut inseamna lipsa imaginii, nu caderea interfetei.
+		try:
+			with open(path, "rb") as f:
+				antet = f.read(8)
+			if antet[:4] == b"\x89PNG":
+				ptr = loadPNG(path)
+			elif antet[:2] == b"\xff\xd8":
+				ptr = loadJPG(path)
+			else:
+				ptr = None
+		except (IOError, OSError):
+			return None
 	if ptr and desktop:
 		desktop.makeCompatiblePixmap(ptr)
 

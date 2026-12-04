@@ -187,6 +187,35 @@ def stare(cale=None, acum=None):
 	return _stare["val"]
 
 
+_fundalLacat = threading.Lock()
+_fundal = {"cale": None, "val": {}, "cand": -1000.0, "ocupat": False}
+
+
+def stareFundal(cale=None):
+	"""Ultima citire pentru indicatori; nici stat, nici open pe interfata."""
+	cale = cale or FISIER
+	acum = time.monotonic()
+	with _fundalLacat:
+		val = _fundal["val"] if _fundal["cale"] == cale else {}
+		if _fundal["ocupat"] or (_fundal["cale"] == cale and 0 <= acum - _fundal["cand"] < 1.0):
+			return val
+		_fundal["ocupat"] = True
+	def lucru():
+		try:
+			val = dict(stare(cale) or {})
+		except Exception:
+			val = {}
+		with _fundalLacat:
+			_fundal.update(cale=cale, val=val, cand=time.monotonic(), ocupat=False)
+	try:
+		import _thread
+		_thread.start_new_thread(lucru, ())
+	except Exception:
+		with _fundalLacat:
+			_fundal["ocupat"] = False
+	return val
+
+
 # ---------------------------------------------------------------- textul brut, pentru convertoarele temelor straine
 # CAS2 (28.11.2026): convertoarele aduse pentru temele altor imagini (Converter/ExtremeInfo, Converter/VtiInfo) deschideau
 # fisierul la fiecare indicator si la fiecare bataie (ExtremeInfo la 500 ms, cate o deschidere pentru fiecare indicator de sistem,
@@ -262,8 +291,11 @@ def laAscundere(functie):
 
 def ascundeCititorul(secunde=ASCUNS_CAPTURA_S):
 	"""Eticheta cititorului nu se mai da `secunde` (o captura urmeaza), ecranele se redeseneaza acum. -> True cand
-	eticheta putea fi pe ecran (alegerea pornita si o eticheta citita): captura asteapta atunci redesenarea."""
-	era = (bool(_cititor["val"]) and _optiuneSursa()) or (bool(_server["val"]) and _optiuneServer())
+	eticheta putea fi pe ecran (alegerea pornita si o eticheta citita): captura asteapta atunci redesenarea. Cu 'Keep
+	reader and server visible during assistance' pe Da nu se ascunde nimic (False: captura nu asteapta)."""
+	if _optiuneAsistenta():
+		return False
+	era =(bool(_cititor["val"]) and _optiuneSursa()) or (bool(_server["val"]) and _optiuneServer())
 	_ascuns["pana"] = time.time() + max(0.0, float(secunde))
 	for f in list(_laAscundere):
 		try:
@@ -304,6 +336,16 @@ def _optiuneServer():
 		from Components.config import config
 		el = getattr(config.usage, "hds_ecm_server", None)
 		return bool(el is not None and el.value)
+	except Exception:
+		return False
+
+
+def _optiuneAsistenta():
+	"""'Keep reader and server visible during assistance' (TDN0112S, Regula 0): cu Da, _poatePleca nu mai ascunde nimic"""
+	try:
+		from Components.config import config
+		el = getattr(config.usage, "hds_ecm_si_in_asistenta", None)
+		return bool(el is not None and el.value is True)
 	except Exception:
 		return False
 
@@ -355,7 +397,7 @@ def sursa(cale=None, acum=None):
 	"""Hop-uri, cititor si gazda pentru ecran/web, fiecare dupa optiunea lui si numai cat nimic nu pleaca
 	de pe receptor (_poatePleca); altfel {}. Etichetele se recitesc numai la schimbarea fisierului."""
 	reader, server = _optiuneSursa(), _optiuneServer()
-	if not (reader or server) or _poatePleca():
+	if not (reader or server) or (_poatePleca() and not _optiuneAsistenta()):
 		return {}
 	cale = cale or FISIER
 	d = stare(cale, acum)

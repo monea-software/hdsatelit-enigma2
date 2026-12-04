@@ -386,6 +386,51 @@ def stareMotor():
 	return _suprapuneComenzile(_stareNucleu())
 
 
+def seMisca():
+	"""PRF0212C: `se_misca` din stareMotor(), fara textele si fara restul starii cand nimic nu se misca: nucleul spune ca
+	motorul sta si comenzile motorului sunt libere (atunci stareMotor() da sigur se_misca False: suprapunerea comenzilor
+	pune True numai la oprirea lui „Mergi la satelit”, cu comenzile in lucru). HdsIstoricSemnal il cere la fiecare 2 s;
+	stareMotor() facea si textele limitelor (gettext) si cauta ultimul slot oprit."""
+	sec = _sec()
+	if sec is None:
+		return False
+	try:
+		if not sec.isRotorMoving() and not _comenziInLucru():
+			return False
+	except Exception:
+		pass
+	return bool(stareMotor().get("se_misca"))
+
+
+def repaus():
+	"""PRF0212C: True cand stareMotor() ar da sigur starea de repaus (nimic de aratat: nu se misca, nicio oprire in ultimele
+	max(MILISECUNDE_DUPA_SOSIRE, MILISECUNDE_INDEMN_CABLU) ms, comenzile motorului libere), fara textele si restul starii.
+	Panoul automat (Screens/HdsDishMotor) il intreaba la fiecare secunda inainte de stareMotor(). La orice nesiguranta
+	(nucleu vechi, eroare): False, deci stareMotor() ca inainte."""
+	sec = _sec()
+	if sec is None:
+		return False
+	try:
+		if sec.isRotorMoving() or int(sec.hdsRotorMovingSlot()) >= 0 or _comenziInLucru():
+			return False
+		slot = _ultimulSlot(sec)
+		if slot < 0:
+			return True
+		de_cand = int(sec.hdsRotorStoppedMs(slot))
+		return de_cand < 0 or de_cand > max(MILISECUNDE_DUPA_SOSIRE, MILISECUNDE_INDEMN_CABLU)
+	except Exception:
+		return False
+
+
+def _comenziInLucru():
+	try:
+		from Components import HdsMotorComenzi as C
+	except Exception:
+		return True
+	u = getattr(C, "_unic", None)
+	return u is not None and getattr(u, "stare", "liber") != "liber"
+
+
 def _suprapuneComenzile(stare):
 	"""La o miscare manuala (pas, miscare fara oprire, pozitie memorata) nucleul stie numai ca motorul se misca: tinta
 	lipseste, iar la pas si la miscare nici octetii nu ii are. Directia, octetii, oprirea automata si textul vin atunci
@@ -824,7 +869,7 @@ def _miscareCunoscuta(sec, stare, slot, de_la, la, comanda, gotoxx, trecut_ms, o
 def _ultimulSlot(sec):
 	"""slotul care s-a miscat cel mai recent (cel mai mic timp de la oprire)"""
 	gasit, cel_mai_recent = -1, None
-	for slot in range(32):
+	for slot in range(_numarSloturi()):
 		try:
 			if not sec.hdsRotorInfoValid(slot):
 				continue
@@ -836,6 +881,18 @@ def _ultimulSlot(sec):
 		if cel_mai_recent is None or de_cand < cel_mai_recent:
 			cel_mai_recent, gasit = de_cand, slot
 	return gasit
+
+
+def _numarSloturi():
+	"""PRF0212C: tunerele receptorului (NimManager.nim_slots); nucleul tine starea motorului numai pentru ele. Pana acum
+	_ultimulSlot intreba nucleul de 32 de ori (doua apeluri pe slot) la fiecare stareMotor() fara miscare; fara
+	NimManager, 32 ca inainte."""
+	try:
+		from Components.NimManager import nimmanager
+		n = len(nimmanager.nim_slots)
+		return n if 0 < n <= 32 else 32
+	except Exception:
+		return 32
 
 
 def _unghiDinComanda(valoare):

@@ -36,6 +36,12 @@
 # PRIO_TOT cate o regula "to <ip>/32 lookup TABELA" pentru gazdele IPTV din buchete si adresele scrise de om. IPv6 nu are
 # reguli in acest nucleu: cu tot traficul prin VPN, internetul IPv6 se opreste (unreachable 2000::/3).
 # DNS: resolv.conf cu DNS-ul dat de server (sau DNS_REZERVA, prin tunel); cel de dinainte se pune la loc la oprire.
+# Testul DNS (VPN0112A, BernhardC, LinuxSat 164215 #971960): serverele din resolv.conf (in NETNS, in modul navigator) si
+# interfata pe care pleaca fiecare (ip route get), hotarate de hotarasteDns() fara nimic din afara: prin tunel, in afara
+# lui, blocat sau neclar; apoi cate nume gaseste fiecare server (o intrebare UDP scurta). "Foloseste DNS-ul tunelului"
+# (dns_tunel, Nu din fabrica = ca inainte): cat tunelul e pornit, si in modul "ales", resolv.conf cu DNS-ul tunelului si
+# regula PRIO_DNS "to <dns>/32 lookup TABELA" (inaintea retelei din casa); la WireGuard cu numai unele retele, numai
+# serverele DNS din retelele permise, cu ruta /32 prin interfata. Oprirea le scoate si pune la loc resolv.conf.
 #
 # Pornirea: openvpn porneste in sesiunea lui (nu moare cu interfata), cu --route-noexec si cu scripturile noastre
 # --up/--down (acest fisier, ca program: openvpn-sus, openvpn-jos), --writepid si --management pe un soclu unix din
@@ -87,6 +93,7 @@ import os
 import re
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -101,6 +108,10 @@ REZOLVATOR = None
 # probele de pe PC: cine porneste programele care raman pornite (openconnect, charon, ss-local...): fn(argv, mediu,
 # intrare) -> un obiect cu pid, poll() si wait()
 PORNITOR = None
+# probele de pe PC: cine intreaba un server DNS in testul DNS: fn(server) -> cate nume din NUME_PROBA_DNS a gasit
+INTREBATOR_DNS = None
+# probele de pe PC: asteptarile scurte (fn(secunde)) in locul lui time.sleep
+ASTEPTARE = None
 
 DOSAR = "/etc/hdsatelit-vpn"
 DOSAR_PROFILURI = DOSAR + "/profiluri"
@@ -162,12 +173,17 @@ CALE_NETNS = "/var/run/netns/" + NETNS
 CALE_RESOLV_NETNS = "/etc/netns/" + NETNS + "/resolv.conf"
 PROGRAM_CURL = "/usr/bin/curl"
 PRIO_SERVER = "11000"
+# "Foloseste DNS-ul tunelului": serverele DNS prin tunel, inaintea retelei din casa (PRIO_CASA) si a modului ales
+PRIO_DNS = "11005"
 PRIO_CASA = "11010"
 PRIO_TOT = "11020"
 PRIO_ALES = "11030"
 METRICA_BLOCARE = "4000"
 RETEA_IPV6_INTERNET = "2000::/3"
 DNS_REZERVA = ("1.1.1.1", "9.9.9.9")
+# testul DNS: numele intrebate la fiecare server DNS (nume publice obisnuite, niciun server al nostru) si cat se asteapta
+NUME_PROBA_DNS = ("example.com", "wikipedia.org", "kernel.org")
+TIMP_DNS_S = 3
 # adresa IP vazuta pe internet si tara ei (cerute numai la conectare si la cerere)
 SERVICII_IP = ("https://ipinfo.io/json", "https://api.country.is/")
 # testul de viteza: servere publice de test, fara cont (Cloudflare, rezerva Hetzner); se descarca cel mult TIMP_VITEZA_S
@@ -202,7 +218,24 @@ MAX_ARHIVA = 8 * 1024 * 1024
 MAX_MEMBRI = 2000
 MAX_PROFILURI = 2000
 MAX_ADRESE = 64
-MAX_GAZDE_IPTV = 64
+# AS344 (ndairou, 01.12.2026): 338 de gazde in buchete, iar arte si Phoenix erau dupa a 64-a si nu treceau niciodata prin
+# VPN; acum toate gazdele buchetelor (pana la MAX_GAZDE_IPTV), rezolvate in paralel (FIRE_REZOLVARE, cel mult
+# TIMP_REZOLVARE_ALES_S), regulile puse cu `ip -batch` cand sunt multe (MAX_COMENZI_UNA_CATE_UNA)
+MAX_GAZDE_IPTV = 2000
+MAX_IP_ALES = 4000
+FIRE_REZOLVARE = 16
+TIMP_REZOLVARE_ALES_S = 20
+MAX_COMENZI_UNA_CATE_UNA = 32
+CALE_BATCH_IP = "/var/run/hds-vpn/ip-batch.txt"
+# "Fixeaza adresele gazdelor alese" (fixeaza_gazde, Nu din fabrica): numele scrise la Alte adrese, fixate in /etc/hosts pe
+# adresele trecute prin VPN, reimprospatate la FIXARE_S (AS344: mediainfo.tf1.fr isi schimba adresele Akamai la cateva
+# secunde, iar regula pe IP-ul aflat cu 2 secunde inainte nu mai prindea cererea playerului)
+CALE_HOSTS = "/etc/hosts"
+HOSTS_INCEPUT = "# HD Satelit VPN: inceput (Components/HdsVpn.py, Fixeaza adresele gazdelor alese)"
+HOSTS_SFARSIT = "# HD Satelit VPN: sfarsit"
+FIXARE_S = 120
+MAX_GAZDE_FIXATE = 64
+MAX_IP_GAZDA = 4
 MAX_CAMP_CONT = 128
 MAX_BLOC = 32768
 MAX_JURNAL = 262144
@@ -2549,7 +2582,8 @@ def adaugaDePeStick(grup=None):
 # ---------------------------------------------------------------- setarile si contul
 
 SETARI_IMPLICITE = {"furnizor": "hma", "profil": "", "mod": "navigator", "oprire_totala": False, "la_pornire": False,
-	"pornit": False, "iptv": True, "adrese": [], "iconita_bara": False, "favorite": [], "recomandate": False, "pastreaza_tunel": False}
+	"pornit": False, "iptv": True, "adrese": [], "iconita_bara": False, "favorite": [], "recomandate": False, "pastreaza_tunel": False,
+	"dns_tunel": False, "fixeaza_gazde": False}
 _ICONITA_BARA = False
 # Bars that show the VPN badge register a callback here; it is called on the main loop when the option changes.
 _OBSERVATORI_ICONITA = []
@@ -2604,7 +2638,7 @@ def setari():
 		s["profil"] = date["profil"]
 	if date.get("mod") in MODURI:
 		s["mod"] = date["mod"]
-	for k in ("oprire_totala", "la_pornire", "pornit", "iptv", "iconita_bara", "recomandate", "pastreaza_tunel"):
+	for k in ("oprire_totala", "la_pornire", "pornit", "iptv", "iconita_bara", "recomandate", "pastreaza_tunel", "dns_tunel", "fixeaza_gazde"):
 		if isinstance(date.get(k), bool):
 			s[k] = date[k]
 	if isinstance(date.get("adrese"), list):
@@ -2733,23 +2767,73 @@ def comenziReguliAles(ales):
 	return [["-4", "rule", "add", "to", ip + "/32", "lookup", TABELA, "priority", PRIO_ALES] for ip in ales]
 
 
-def _stergeReguli(prioritati):
+def _stergeReguli(prioritati, multe=0):
+	"""Scoate toate regulile cu prioritatile date. `multe`: cate reguli PRIO_ALES are planul; peste
+	MAX_COMENZI_UNA_CATE_UNA se scot cu un singur `ip -force -batch` (altfel mii de programe pornite unul dupa altul, iar
+	bucla se oprea la MAX_PROFILURI si lasa reguli in urma)."""
 	for p in prioritati:
+		if p == PRIO_ALES and multe > MAX_COMENZI_UNA_CATE_UNA:
+			_batchIp([["-4", "rule", "del", "priority", p]] * (multe + 16))
+			continue
 		for _i in range(MAX_PROFILURI):
 			if _ip("-4", "rule", "del", "priority", p)[0] != 0:
 				break
 
 
+def _batchIp(comenzi):
+	"""Comenzile /sbin/ip dintr-un fisier (`ip -force -batch`): (cod, cate au cazut). iproute2 nu primeste optiunile
+	globale in fisier (o linie "-4 rule ..." cade cu Object "-4" is unknown, probat cu iproute2 6.19): familia (-4/-6) merge
+	pe linia de comanda, cate un fisier pentru fiecare familie, in ordinea comenzilor. Cod -1/255: ip fara -batch."""
+	grupuri = []
+	for c in comenzi:
+		fam = c[0] if c and c[0] in ("-4", "-6") else ""
+		linie = " ".join(c[1:] if fam else c)
+		if grupuri and grupuri[-1][0] == fam:
+			grupuri[-1][1].append(linie)
+		else:
+			grupuri.append((fam, [linie]))
+	cod_tot, cazute = 0, 0
+	_dosar(DOSAR_RULARE)
+	for fam, linii in grupuri:
+		_scrieAtomic(CALE_BATCH_IP, "".join(x + "\n" for x in linii), 0o600)
+		try:
+			cod, text = _ruleaza([PROGRAM_IP] + ([fam] if fam else []) + ["-force", "-batch", _cale(CALE_BATCH_IP)],
+				TIMP_PROGRAM_S * 4)
+		finally:
+			_sterge(CALE_BATCH_IP)
+		if cod in (-1, 255):
+			return cod, len(comenzi)
+		n = len(re.findall(r"(?m)^Command failed", text or ""))
+		if cod != 0 and not n:
+			n = len(linii)
+		cod_tot, cazute = cod_tot or cod, cazute + n
+	return cod_tot, cazute
+
+
+def _planAles():
+	return len(_citestePlan().get("ales") or [])
+
+
 def curataRetea(dns=True):
 	"""Scoate regulile, tabela VPN si oprirea IPv6; pune la loc DNS-ul de dinainte (`dns`)."""
-	_stergeReguli((PRIO_SERVER, PRIO_CASA, PRIO_TOT, PRIO_ALES))
+	_stergeReguli((PRIO_SERVER, PRIO_DNS, PRIO_CASA, PRIO_TOT, PRIO_ALES), _planAles())
 	_ip("-4", "route", "flush", "table", TABELA)
 	_ip("-6", "route", "del", "unreachable", RETEA_IPV6_INTERNET, "metric", "1")
+	scoateHosts()
 	if dns:
 		refaDns()
 
 
 def aplicaComenzi(comenzi):
+	comenzi = list(comenzi)
+	if len(comenzi) > MAX_COMENZI_UNA_CATE_UNA:
+		cod, rele = _batchIp(comenzi)
+		if cod not in (-1, 255) and rele < len(comenzi):
+			if rele:
+				jurnal("ip -batch: %d din %d comenzi au cazut" % (rele, len(comenzi)))
+			return rele
+		# ip fara -batch, sau niciuna n-a mers din fisier: una cate una, ca inainte
+		jurnal("ip -batch nu merge (cod %s, %d cazute): comenzile una cate una" % (cod, rele))
 	rele = 0
 	for c in comenzi:
 		cod, text = _ip(*c)
@@ -2818,6 +2902,446 @@ def dnsDinOpenvpn(mediu):
 	return rez
 
 
+def _inRetele(ip, retele):
+	try:
+		a = ipaddress.ip_address(ip)
+		return any(a in ipaddress.ip_network(r, strict=False) for r in retele)
+	except ValueError:
+		return False
+
+
+def dnsDeTunel(plan, dns, retele=None):
+	"""Serverele DNS de pus in resolv.conf cat tunelul e pornit (namespace-ul de baza); [] = DNS-ul ramane cel de acasa.
+	Fara "Foloseste DNS-ul tunelului" ca inainte: numai modul tot, cu DNS-ul tunelului sau DNS_REZERVA. Cu ea (plan
+	dns_tunel) si in modul ales; fara serverele care sunt chiar serverul VPN-ului (legatura spre el iese pe placa de retea,
+	deci DNS-ul spre el nu poate intra in tunel). `retele` (WireGuard cu numai unele retele): numai serverele DNS din
+	retelele permise (WireGuard arunca ce nu e in ele), fara rezerva."""
+	dns = [d for d in dns or [] if _ipv4(d)]
+	if retele is not None:
+		if not plan.get("dns_tunel"):
+			return []
+		return [d for d in dns if _inRetele(d, retele) and d not in (plan.get("servere") or [])][:3]
+	if not plan.get("dns_tunel"):
+		return (dns[:3] or list(DNS_REZERVA)) if plan.get("mod", "tot") == "tot" else []
+	if plan.get("mod", "tot") not in ("tot", "ales"):
+		return []
+	return [d for d in dns if d not in (plan.get("servere") or [])][:3] or list(DNS_REZERVA)
+
+
+def comenziDnsTunel(servere, dev="", retele=False):
+	"""Comenzile /sbin/ip care trimit serverele DNS prin tunel: regula PRIO_DNS spre TABELA (inaintea retelei din casa si
+	a modului ales) sau, la WireGuard cu numai unele retele, ruta /32 prin interfata."""
+	if retele:
+		return [["-4", "route", "replace", ip + "/32", "dev", dev] for ip in servere]
+	return [["-4", "rule", "add", "to", ip + "/32", "lookup", TABELA, "priority", PRIO_DNS] for ip in servere]
+
+
+def puneDnsTunel(plan, dns, dev, retele=None):
+	"""DNS-ul cat tunelul `dev` e pornit (dnsDeTunel): regulile (numai cu dns_tunel) si resolv.conf. Serverele puse."""
+	servere = dnsDeTunel(plan, dns, retele)
+	if servere and plan.get("dns_tunel"):
+		aplicaComenzi(comenziDnsTunel(servere, dev, retele is not None))
+	if servere:
+		aplicaDns(servere)
+	return servere
+
+
+# ---------------------------------------------------------------- adresele fixate (Fixeaza adresele gazdelor alese)
+
+# gazda -> [ip] fixate acum in /etc/hosts (si trecute prin VPN), cand s-au reimprospatat ultima data
+_FIXATE = {"perechi": {}, "cand": 0}
+
+
+def _ipuriDinRaspuns(date, ident):
+	"""Adresele IPv4 (tip A) din raspunsul DNS `date` la intrebarea `ident`; [] daca nu e raspunsul ei sau e o eroare."""
+	if len(date) < 12:
+		return []
+	i, steaguri, qd, an = struct.unpack("!HHHH", date[:8])
+	if i != ident or not steaguri & 0x8000 or steaguri & 0x000f:
+		return []
+	poz = 12
+
+	def sari(poz):
+		while poz < len(date):
+			n = date[poz]
+			if n == 0:
+				return poz + 1
+			if n & 0xc0 == 0xc0:
+				return poz + 2
+			poz += n + 1
+		return len(date)
+
+	for _q in range(qd):
+		poz = sari(poz) + 4
+	rez = []
+	for _a in range(an):
+		poz = sari(poz)
+		if poz + 10 > len(date):
+			break
+		tip, _cls, _ttl, lung = struct.unpack("!HHIH", date[poz:poz + 10])
+		poz += 10
+		if tip == 1 and lung == 4 and poz + 4 <= len(date):
+			ip = socket.inet_ntoa(date[poz:poz + 4])
+			if ip not in rez:
+				rez.append(ip)
+		poz += lung
+	return rez
+
+
+def rezolvaDirect(gazda, termen=TIMP_DNS_S):
+	"""Adresele IPv4 ale gazdei intrebate direct serverele DNS din resolv.conf, pe langa /etc/hosts (acolo pot fi chiar
+	adresele fixate de noi). [] cand nu raspunde niciunul."""
+	if REZOLVATOR is not None:
+		return list(REZOLVATOR(gazda))
+	for server in [x for x in serverePeDns(_textResolv(CALE_RESOLV)) if ":" not in x]:
+		s = None
+		try:
+			s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+			s.settimeout(termen)
+			s.connect((server, 53))
+			ident = struct.unpack("!H", os.urandom(2))[0]
+			s.send(_pachetDns(gazda, ident))
+			sfarsit = time.monotonic() + termen
+			while time.monotonic() < sfarsit:
+				s.settimeout(max(0.05, sfarsit - time.monotonic()))
+				rez = _ipuriDinRaspuns(s.recv(4096), ident)
+				if rez:
+					return rez
+		except (OSError, ValueError, struct.error):
+			pass
+		finally:
+			if s is not None:
+				s.close()
+	return []
+
+
+def gazdeDeFixat(s=None):
+	"""Numele (nu adresele IP) scrise la Alte adrese: cele care se fixeaza."""
+	s = s or setari()
+	rez = []
+	for a in s["adrese"]:
+		try:
+			ipaddress.ip_address(a)
+		except ValueError:
+			if a not in rez:
+				rez.append(a)
+	return rez[:MAX_GAZDE_FIXATE]
+
+
+def textHosts(vechi, perechi):
+	"""/etc/hosts fara blocul nostru vechi, plus blocul nou (cand `perechi` are ceva); restul fisierului neatins."""
+	randuri, in_bloc = [], False
+	for r in (vechi or "").splitlines():
+		if r.strip() == HOSTS_INCEPUT:
+			in_bloc = True
+			continue
+		if in_bloc:
+			if r.strip() == HOSTS_SFARSIT:
+				in_bloc = False
+			continue
+		randuri.append(r)
+	text = "\n".join(randuri) + ("\n" if randuri else "")
+	linii = ["%s %s" % (ip, g) for g in sorted(perechi) for ip in perechi[g]]
+	if linii:
+		text += HOSTS_INCEPUT + "\n" + "".join(x + "\n" for x in linii) + HOSTS_SFARSIT + "\n"
+	return text
+
+
+def _scrieHosts(perechi):
+	cale = os.path.realpath(_cale(CALE_HOSTS))
+	try:
+		with open(cale, "rb") as f:
+			vechi = f.read(4 * 1024 * 1024).decode("utf-8", "replace")
+	except (OSError, IOError):
+		vechi = None
+	if vechi is None and not perechi:
+		return False
+	nou = textHosts(vechi or "", perechi)
+	if nou == (vechi or ""):
+		return False
+	_scrieAtomic(cale, nou, 0o644, fara_radacina=True)
+	return True
+
+
+def blocHostsPus():
+	"""Blocul nostru e in /etc/hosts (altfel l-a scos o oprire a tunelului sau alt program: se pune la loc acum)."""
+	try:
+		with open(os.path.realpath(_cale(CALE_HOSTS)), "rb") as f:
+			return HOSTS_INCEPUT.encode("utf-8") in f.read(4 * 1024 * 1024)
+	except (OSError, IOError):
+		return False
+
+
+def scoateHosts():
+	"""Blocul nostru scos din /etc/hosts (oprirea VPN-ului, curatarea la pornire)."""
+	_FIXATE.update(perechi={}, cand=0)
+	try:
+		if _scrieHosts({}):
+			jurnal("adresele fixate scoase din /etc/hosts")
+	except Exception as eroare:
+		jurnal("/etc/hosts: %r" % (eroare,))
+
+
+def aflaFixate(s=None):
+	"""{gazda: [ip]} aflate acum direct de la DNS pentru numele de la Alte adrese; o gazda care nu raspunde isi pastreaza
+	adresele de dinainte (altfel ar iesi pe langa VPN cu ce da DNS-ul data viitoare)."""
+	vechi = _FIXATE.get("perechi") or {}
+	gazde = gazdeDeFixat(s)
+	noi = rezolvaMulte(gazde, rezolvaDirect)
+	rez = {}
+	for g in gazde:
+		ips = [ip for ip in (noi.get(g) or []) if _ipv4(ip)][:MAX_IP_GAZDA] or list(vechi.get(g) or [])
+		if ips:
+			rez[g] = ips
+	return rez
+
+
+def puneFixate(plan, perechi):
+	"""Adresele fixate: intai regulile prin VPN pentru cele noi (in planul modului ales), apoi /etc/hosts. Sub
+	_LACAT_RETEA. Intoarce planul schimbat (sau acelasi)."""
+	ales = list(plan.get("ales") or [])
+	noi = []
+	for ips in perechi.values():
+		noi += [ip for ip in ips if ip not in ales and ip not in noi]
+	if noi:
+		aplicaComenzi(comenziReguliAles(noi))
+		plan = dict(plan, ales=ales + noi)
+		_scrieAtomic(CALE_PLAN, json.dumps(plan), 0o600)
+	_FIXATE.update(perechi=dict(perechi), cand=time.time())
+	if _scrieHosts(perechi):
+		jurnal("adrese fixate prin VPN: %s" % ", ".join("%s %s" % (g, "/".join(perechi[g])) for g in sorted(perechi)))
+	return plan
+
+
+# ---------------------------------------------------------------- canalele refuzate (AS344: din ce tara au fost incercate)
+
+MAX_REFUZURI = 5
+
+
+def noteazaRefuz(nume, url, cod):
+	"""Un canal refuzat de sursa (HdsDvbIRezerva, HTTP 401/403/451): pe ce drum a fost incercat (prin VPN, cu tara
+	iesirii aflata la verificarea adresei, sau direct), pentru ecranul VPN si pagina web. Numele si ruta se afla pe un fir:
+	se cheama de pe firul enigma2."""
+	f = threading.Thread(target=_noteazaRefuz, args=(nume, url, cod), name="HdsVpn-refuz")
+	f.daemon = True
+	f.start()
+	return f
+
+
+def _noteazaRefuz(nume, url, cod):
+	try:
+		m = re.match(r"(?i)^[a-z][a-z0-9+.\-]*://([^/:?#\[\]]+)", url or "")
+		ips = rezolva(m.group(1)) if m else []
+		sus = _citesteJson(CALE_SUS) or {}
+		cum, tara = "direct", ""
+		# in modul navigator canalele merg direct (numai navigatorul si HbbTV trec prin VPN)
+		if ips and vpnViu() and not sus.get("netns"):
+			fel, dev = citesteRuta(*_ip("-4", "route", "get", ips[0]))
+			tunel = set(x for x in (sus.get("dev"), INTERFATA_WG, INTERFATA_PPP) + INTERFETE_TUN if x)
+			if fel == "blocat" or (fel == "dev" and (dev in tunel or _NUME_TUNEL.match(dev))):
+				cum = "vpn"
+				tara = str((_STARE.get("ip") or {}).get("tara") or "")[:2]
+		r = {"nume": str(nume or "")[:60], "cod": int(cod or 0), "cum": cum, "tara": tara, "cand": int(time.time())}
+		lista = [x for x in _STARE.get("refuzuri") or [] if x.get("nume") != r["nume"]]
+		_STARE["refuzuri"] = ([r] + lista)[:MAX_REFUZURI]
+		jurnal("canal refuzat: %s, HTTP %d, %s%s" % (r["nume"], r["cod"], cum, (" " + tara) if tara else ""))
+	except Exception as eroare:
+		jurnal("canal refuzat: %r" % (eroare,))
+
+
+def textRefuzuri(lista):
+	"""Randurile canalelor refuzate: numele, codul HTTP, drumul (prin VPN cu tara iesirii, sau direct) si ora."""
+	r = []
+	for x in lista or []:
+		ora = time.strftime("%H:%M", time.localtime(x.get("cand") or 0))
+		if x.get("cum") == "vpn" and x.get("tara"):
+			r.append(_("%s: HTTP %d, încercat prin VPN (%s), la %s") % (x["nume"], x["cod"], x["tara"], ora))
+		elif x.get("cum") == "vpn":
+			r.append(_("%s: HTTP %d, încercat prin VPN, la %s") % (x["nume"], x["cod"], ora))
+		else:
+			r.append(_("%s: HTTP %d, încercat direct, fără VPN, la %s") % (x["nume"], x["cod"], ora))
+	return r
+
+
+def textSfatRefuzuri():
+	return _("Dacă sursa e numai pentru o țară, alege un server VPN din țara ei și lasă canalul să treacă prin VPN.")
+
+
+# ---------------------------------------------------------------- testul DNS (pleaca cererile prin tunel sau pe langa el?)
+
+# interfetele tunelurilor altor VPN-uri (pluginuri, wg-quick): tunul lor e tot tunel
+_NUME_TUNEL = re.compile(r"^(hdsvpn|ipsec|wg|tun|awg)\d*\Z")
+
+
+def serverePeDns(text):
+	"""Serverele DNS din textul resolv.conf, in ordine si fara dubluri; numai primele 3 (atatea foloseste biblioteca C).
+	IPv6 fara zona (%eth0)."""
+	rez = []
+	for rand in (text or "").splitlines():
+		p = re.split(r"[#;]", rand, 1)[0].split()
+		if len(p) < 2 or p[0] != "nameserver":
+			continue
+		try:
+			a = str(ipaddress.ip_address(p[1].split("%", 1)[0]))
+		except ValueError:
+			continue
+		if a not in rez:
+			rez.append(a)
+	return rez[:3]
+
+
+def citesteRuta(cod, text):
+	"""(fel, interfata) din raspunsul lui `ip route get`: fel "dev" (cu interfata), "blocat" (unreachable, prohibit,
+	blackhole, retea de neatins) sau "necunoscut" (raspuns gol, eroare de alt fel, de necitit)."""
+	t = (text or "").strip()
+	primul = t.split(None, 1)[0] if t else ""
+	if primul in ("unreachable", "prohibit", "blackhole"):
+		return "blocat", ""
+	if cod != 0:
+		if re.search(r"unreachable|prohibited|no route", t, re.I):
+			return "blocat", ""
+		return "necunoscut", ""
+	m = re.search(r"(?:^|\s)dev\s+(\S+)", t)
+	if not m:
+		return "necunoscut", ""
+	return "dev", m.group(1)
+
+
+def hotarasteDns(servere, rute, tunel=(), vpn_pornit=True):
+	"""Hotararea testului DNS, fara nimic din afara. `servere`: serverele din resolv.conf (serverePeDns); `rute`: {ip: (cod,
+	text)} raspunsul lui `ip route get` pentru fiecare; `tunel`: interfetele VPN-ului (si cele cu nume de tunel, din
+	_NUME_TUNEL); `vpn_pornit`: VPN-ul nostru e pornit si viu. -> {"stare", "servere": [{"ip", "dev", "prin"}]}.
+	"prin" al fiecarui server: "tunel", "afara", "blocat" (nicio iesire: oprirea totala) sau "necunoscut" (127.x: un
+	program local, nu se vede mai departe; raspuns de necitit). Starea: "fara_dns" (niciun server), "afara" (oricare
+	server in afara: biblioteca C le foloseste pe toate), "necunoscut", "blocat" (toate), "tunel"; cu VPN-ul oprit si
+	niciun server prin vreun tunel, "fara_vpn"."""
+	lista = []
+	for ip in servere:
+		a = ipaddress.ip_address(ip)
+		if a.is_loopback:
+			lista.append({"ip": ip, "dev": "lo", "prin": "necunoscut"})
+			continue
+		if a.version == 6 and a.is_link_local:
+			# adresa de legatura (fe80::) e mereu a retelei din casa: nu trece prin niciun tunel
+			lista.append({"ip": ip, "dev": "", "prin": "afara"})
+			continue
+		fel, dev = citesteRuta(*(rute.get(ip) or (1, "")))
+		if fel == "dev":
+			prin = "tunel" if (dev in tunel or _NUME_TUNEL.match(dev)) else "afara"
+		else:
+			prin = fel
+		lista.append({"ip": ip, "dev": dev, "prin": prin})
+	prin = [x["prin"] for x in lista]
+	if not lista:
+		stare = "fara_dns"
+	elif not vpn_pornit and "tunel" not in prin:
+		stare = "fara_vpn"
+	elif "afara" in prin:
+		stare = "afara"
+	elif "necunoscut" in prin:
+		stare = "necunoscut"
+	elif "tunel" not in prin:
+		stare = "blocat"
+	else:
+		stare = "tunel"
+	return {"stare": stare, "servere": lista}
+
+
+def _pachetDns(nume, ident):
+	"""Intrebarea DNS (tipul A, recursiva) pentru `nume`."""
+	q = b"".join(struct.pack("B", len(p)) + p.encode("ascii") for p in nume.split(".") if p) + b"\x00"
+	return struct.pack("!HHHHHH", ident, 0x0100, 1, 0, 0, 0) + q + struct.pack("!HH", 1, 1)
+
+
+def intrebaDns(server, nume=NUME_PROBA_DNS, termen=TIMP_DNS_S):
+	"""Cate nume din `nume` gaseste serverul DNS `server` (UDP 53, toate intrebarile deodata, cel mult `termen` secunde),
+	din namespace-ul in care ruleaza. 0 cand nu raspunde."""
+	if INTREBATOR_DNS is not None:
+		return INTREBATOR_DNS(server)
+	s = None
+	try:
+		s = socket.socket(socket.AF_INET6 if ":" in server else socket.AF_INET, socket.SOCK_DGRAM)
+		s.connect((server, 53))
+		ids = {}
+		for n in nume:
+			i = struct.unpack("!H", os.urandom(2))[0]
+			ids[i] = n
+			s.send(_pachetDns(n, i))
+		gasite = set()
+		sfarsit = time.monotonic() + termen
+		while len(gasite) < len(ids):
+			rest = sfarsit - time.monotonic()
+			if rest <= 0:
+				break
+			s.settimeout(rest)
+			try:
+				date = s.recv(4096)
+			except (socket.timeout, OSError):
+				break
+			if len(date) < 12:
+				continue
+			ident, steaguri, _qd, raspunsuri = struct.unpack("!HHHH", date[:8])
+			if ident in ids and steaguri & 0x8000 and not steaguri & 0x000f and raspunsuri > 0:
+				gasite.add(ident)
+		return len(gasite)
+	except (OSError, ValueError):
+		return 0
+	finally:
+		if s is not None:
+			s.close()
+
+
+def _intrebaDnsNetns(servere):
+	"""intrebaDns din NETNS (modul navigator): acest fisier ca program, pornit cu ip netns exec. {ip: cate nume}."""
+	cod, text = _ruleaza([PROGRAM_IP, "netns", "exec", NETNS, PYTHON, _caleScript(), "dns-intreaba"] + list(servere),
+		TIMP_DNS_S * len(servere) + 15)
+	for rand in reversed((text or "").strip().splitlines()):
+		try:
+			date = json.loads(rand)
+		except ValueError:
+			continue
+		if isinstance(date, dict):
+			return {ip: int(date.get(ip) or 0) for ip in servere}
+	jurnal("testul DNS din %s: cod %s %s" % (NETNS, cod, (text or "").strip()[-200:]))
+	return {ip: 0 for ip in servere}
+
+
+def _textResolv(cale):
+	try:
+		with open(os.path.realpath(_cale(cale)), "rb") as f:
+			return f.read(65536).decode("utf-8", "replace")
+	except (OSError, IOError):
+		return ""
+
+
+def testDns():
+	"""Testul DNS (pe firul lucrarilor): serverele DNS folosite acum, interfata pe care pleaca cererile spre ele si cate
+	nume gaseste fiecare. In modul navigator se uita in NETNS (DNS-ul navigatorului si al HbbTV). (reusit, mesaj)."""
+	s = setari()
+	plan = _citestePlan()
+	sus = _citesteJson(CALE_SUS) or {}
+	pornit = bool(s["pornit"] and vpnViu())
+	netns = pornit and bool(sus.get("netns") or plan.get("mod") == "navigator") and netnsExista()
+	servere = serverePeDns(_textResolv(CALE_RESOLV_NETNS if netns else CALE_RESOLV))
+	rute = {}
+	for ip in servere:
+		rute[ip] = _ip(*((["-n", NETNS] if netns else []) + ["-6" if ":" in ip else "-4", "route", "get", ip]))
+	tunel = set(x for x in (sus.get("dev"), INTERFATA_WG, INTERFATA_PPP) + INTERFETE_TUN if x)
+	rez = hotarasteDns(servere, rute, tunel, pornit)
+	de_intrebat = [x["ip"] for x in rez["servere"] if x["prin"] != "blocat"]
+	gasite = _intrebaDnsNetns(de_intrebat) if (netns and de_intrebat) else dict((ip, intrebaDns(ip)) for ip in de_intrebat)
+	for x in rez["servere"]:
+		x["nume"] = gasite.get(x["ip"], 0)
+	rez.update(netns=netns, pornit=pornit, mod=plan.get("mod", "") if pornit else "", dns_tunel=s["dns_tunel"],
+		retele=bool(pornit and sus.get("retele")), total=len(NUME_PROBA_DNS), cand=int(time.time()))
+	# repararea se ofera numai unde are efect: VPN-ul pornit, namespace-ul de baza, optiunea inca pe Nu
+	rez["propune"] = rez["stare"] == "afara" and pornit and not netns and not s["dns_tunel"]
+	_STARE["dns"] = rez
+	jurnal("testul DNS: %s, %s" % (rez["stare"], ", ".join("%s %s %s %d" % (x["ip"], x["dev"] or "-", x["prin"],
+		x["nume"]) for x in rez["servere"]) or "fara servere"))
+	return True, textDns(rez)
+
+
 # ---------------------------------------------------------------- numele
 
 def rezolva(gazda):
@@ -2878,13 +3402,51 @@ def gazdeAles(s=None):
 	return gazde
 
 
+def rezolvaMulte(gazde, rezolvator=None, termen=TIMP_REZOLVARE_ALES_S):
+	"""{gazda: [ip]} pentru toate gazdele, rezolvate in paralel (cel mult FIRE_REZOLVARE deodata) si oprite dupa `termen`
+	secunde (gazdele nerezolvate pana atunci lipsesc). Cu putine gazde, una dupa alta (ca inainte)."""
+	rezolvator = rezolvator or rezolva
+	gazde = list(gazde)
+	if len(gazde) <= 4:
+		return dict((g, rezolvator(g)) for g in gazde)
+	rez, coada, lacat = {}, list(gazde), threading.Lock()
+
+	def lucru():
+		while True:
+			with lacat:
+				if not coada:
+					return
+				g = coada.pop(0)
+			try:
+				r = rezolvator(g)
+			except Exception:
+				r = []
+			with lacat:
+				rez[g] = r
+
+	fire = [threading.Thread(target=lucru, name="HdsVpn-nume") for _n in range(min(FIRE_REZOLVARE, len(gazde)))]
+	for f in fire:
+		f.daemon = True
+		f.start()
+	sfarsit = time.monotonic() + termen
+	for f in fire:
+		f.join(max(0.0, sfarsit - time.monotonic()))
+	with lacat:
+		return dict(rez)
+
+
 def ipuriAles(s=None):
+	gazde = gazdeAles(s)
+	adrese = rezolvaMulte(gazde)
 	rez = []
-	for g in gazdeAles(s):
-		for ip in rezolva(g):
+	for g in gazde:
+		for ip in adrese.get(g) or []:
 			if ip not in rez:
 				rez.append(ip)
-	return rez[:MAX_ADRESE * 8]
+	# adresele fixate in /etc/hosts raman in plan (getaddrinfo le da oricum, dar o rezolvare cazuta nu le scoate)
+	for ips in (_FIXATE.get("perechi") or {}).values():
+		rez += [ip for ip in ips if ip not in rez]
+	return rez[:MAX_IP_ALES]
 
 
 # ---------------------------------------------------------------- procesele
@@ -3246,12 +3808,17 @@ def _pornesteAcum():
 		ales = ipuriAles(s) if mod == "ales" else []
 		plan = {"fel": fel, "mod": mod, "oprire_totala": s["oprire_totala"], "profil": p["id"],
 			"servere": sorted(set(ip for ip, _p, _x in servere)), "ales": ales, "cand": int(time.time())}
+		if s["dns_tunel"] and not navigator:
+			plan["dns_tunel"] = True
+		if s["fixeaza_gazde"] and mod == "ales":
+			plan["fixeaza"] = True
 		_scrieAtomic(CALE_PLAN, json.dumps(plan), 0o600)
 		if blocare:
 			curataRetea(dns=False)
 			aplicaBlocarea(plan)
 		# viteza masurata inainte nu mai e a acestei legaturi (alt server sau alta tara): se masoara din nou la cerere
-		_STARE.update(eroare="", eroare_cont=False, ip=None, viteza=None, neconectat_de=time.time(), ales_cand=time.time())
+		_STARE.update(eroare="", eroare_cont=False, ip=None, viteza=None, dns=None, dns_suspendat=False,
+			neconectat_de=time.time(), ales_cand=time.time())
 		if fel == "openvpn":
 			reusit, mesaj = _pornesteOpenvpn(p, servere, navigator)
 		elif fel == "wireguard":
@@ -3263,6 +3830,13 @@ def _pornesteAcum():
 		else:
 			reusit, mesaj = {"openconnect": _pornesteOpenconnect, "shadowsocks": _pornesteSs, "ikev2": _pornesteIkev2,
 				"l2tp": _pornesteL2tp}[fel](p, servere, plan)
+	if reusit and plan.get("fixeaza"):
+		# numele de la Alte adrese pe adresele trecute prin VPN, fixate in /etc/hosts
+		perechi = aflaFixate(s)
+		with _LACAT_RETEA:
+			acum = _citestePlan()
+			if acum.get("cand") == plan["cand"]:
+				puneFixate(acum, perechi)
 	if reusit:
 		_pornestePaza()
 	return reusit, mesaj
@@ -3393,10 +3967,11 @@ def _pornesteWg(p, servere, plan, amnezia=False):
 	if aplicaComenzi(comenzi):
 		_ip("link", "del", INTERFATA_WG)
 		return False, _("Rețeaua WireGuard nu a fost configurată complet. Vezi jurnalul VPN.")
-	if a["plin"] and plan["mod"] == "tot":
-		aplicaDns(dns)
+	# ca inainte (DNS-ul tunelului numai cu tot traficul), iar cu "Foloseste DNS-ul tunelului" si in modul ales si din
+	# retelele permise
+	pus = puneDnsTunel(plan, a["dns"], INTERFATA_WG, None if a["plin"] else retele)
 	_scrieAtomic(CALE_SUS, json.dumps({"fel": "amneziawg" if amnezia else "wireguard", "dev": INTERFATA_WG, "dns": dns, "retele": retele,
-		"cand": int(time.time())}), 0o600)
+		"dns_pus": pus, "cand": int(time.time())}), 0o600)
 	_initiazaWg(a, False)
 	return True, _("Pornit spre %s.") % p["titlu"]
 
@@ -3423,7 +3998,7 @@ def _opresteAcum():
 	with _LACAT_RETEA:
 		_opresteTot()
 		_sterge(CALE_PLAN)
-	_STARE.update(eroare="", eroare_cont=False, urmatoarea=0, reporniri=0, neconectat_de=0)
+	_STARE.update(eroare="", eroare_cont=False, urmatoarea=0, reporniri=0, neconectat_de=0, dns=None)
 	jurnal("VPN oprit")
 	return True, _("VPN-ul este oprit. Internetul merge direct.")
 
@@ -3440,17 +4015,16 @@ def scriptOpenvpn(fel, mediu):
 	if fel == "sus" and plan.get("mod") == "navigator":
 		return _susNetns(dev, mediu)
 	if fel == "sus":
-		_stergeReguli((PRIO_SERVER, PRIO_CASA, PRIO_TOT, PRIO_ALES))
+		_stergeReguli((PRIO_SERVER, PRIO_DNS, PRIO_CASA, PRIO_TOT, PRIO_ALES), len(plan.get("ales") or []))
 		_ip("-4", "route", "flush", "table", TABELA)
 		mod = plan.get("mod", "tot")
 		rele = aplicaComenzi(comenziPornire(dev, plan.get("servere") or [], mod, bool(plan.get("oprire_totala")),
 			plan.get("ales") or []))
 		dns = dnsDinOpenvpn(mediu)
-		if mod == "tot":
-			aplicaDns(dns or list(DNS_REZERVA))
+		pus = puneDnsTunel(plan, dns, dev)
 		_dosar(DOSAR_RULARE)
 		_scrieAtomic(CALE_SUS, json.dumps({"fel": "openvpn", "dev": dev, "dns": dns, "ip_local": mediu.get(
-			"ifconfig_local", ""), "cand": int(time.time()), "comenzi_rele": rele}), 0o600)
+			"ifconfig_local", ""), "dns_pus": pus, "cand": int(time.time()), "comenzi_rele": rele}), 0o600)
 		jurnal("openvpn sus: %s, %d comenzi rele" % (dev, rele))
 		return 0
 	_sterge(CALE_SUS)
@@ -3662,7 +4236,7 @@ def susTun(fel, dev, adrese, mtu, dns, servere, peer="", configureaza=True):
 			"netns": True, "cand": int(time.time()), "comenzi_rele": rele}), 0o600)
 		jurnal("%s sus in %s: %s, %d comenzi rele" % (fel, NETNS, dev, rele))
 		return rele
-	_stergeReguli((PRIO_SERVER, PRIO_CASA, PRIO_TOT, PRIO_ALES))
+	_stergeReguli((PRIO_SERVER, PRIO_DNS, PRIO_CASA, PRIO_TOT, PRIO_ALES), len(plan.get("ales") or []))
 	_ip("-4", "route", "flush", "table", TABELA)
 	rele = 0
 	if configureaza:
@@ -3672,11 +4246,10 @@ def susTun(fel, dev, adrese, mtu, dns, servere, peer="", configureaza=True):
 	mod = plan.get("mod", "tot")
 	servere = sorted(set([s for s in servere if _ipv4(s)] + list(plan.get("servere") or [])))
 	rele += aplicaComenzi(comenziPornire(dev, servere, mod, bool(plan.get("oprire_totala")), plan.get("ales") or []))
-	if mod == "tot":
-		aplicaDns(dns or list(DNS_REZERVA))
+	pus = puneDnsTunel(plan, dns, dev)
 	_dosar(DOSAR_RULARE)
 	_scrieAtomic(CALE_SUS, json.dumps({"fel": fel, "dev": dev, "dns": dns, "ip_local": (adrese or [""])[0],
-		"cand": int(time.time()), "comenzi_rele": rele}), 0o600)
+		"dns_pus": pus, "cand": int(time.time()), "comenzi_rele": rele}), 0o600)
 	jurnal("%s sus: %s, %d comenzi rele" % (fel, dev, rele))
 	return rele
 
@@ -4300,6 +4873,43 @@ def _mesajCeas(eroare):
 		return None
 
 
+TIMP_STRANGERE_S = 10
+# WireGuard nu mai foloseste o sesiune dupa 180 s fara strangere de mana noua (REJECT_AFTER_TIME); cu trafic, o reface la
+# 120 s; peste TUNEL_MORT_S fara strangere noua si fara raspuns de la DNS-ul tunelului, tunelul e socotit mort
+TUNEL_MORT_S = 195
+
+
+def _dormi(secunde):
+	(ASTEPTARE or time.sleep)(secunde)
+
+
+def _aflaIpDupaPornire():
+	"""Adresa vazuta pe internet imediat dupa pornirea VPN-ului. AS344 (ndairou, sf8008 0.8.0, 01.12.2026): dupa pornirea
+	WireGuard prima verificare cadea cu SSL UNEXPECTED_EOF, iar aceeasi cerere mergea peste cateva minute pe acelasi
+	tunel; cauza probabila: cererea pleaca inaintea primei strangeri de mana. WireGuard/AmneziaWG: intai prima strangere
+	de mana (cel mult TIMP_STRANGERE_S), apoi verificarea; daca tot cade, jurnalul spune eroarea si varsta strangerii de
+	mana, si se mai incearca o data dupa 2 s."""
+	sus = _citesteJson(CALE_SUS) or {}
+	fel = sus.get("fel") or _citestePlan().get("fel")
+	varsta = None
+	if fel in ("wireguard", "amneziawg"):
+		netns = bool(sus.get("netns"))
+		for _n in range(int(TIMP_STRANGERE_S * 2)):
+			varsta = strangereMana(netns=netns, amnezia=fel == "amneziawg")
+			if varsta is not None:
+				break
+			_dormi(0.5)
+	ip = aflaIpVpn()
+	if ip is None:
+		jurnal("adresa IP dupa pornire: %s; strangerea de mana: %s" % (ascunde(_ULTIMA_EROARE_IP[0]),
+			"niciuna" if varsta is None else "acum %d s" % varsta))
+		_dormi(2)
+		ip = aflaIpVpn()
+		if ip is None:
+			jurnal("adresa IP dupa pornire, a doua incercare: %s" % ascunde(_ULTIMA_EROARE_IP[0]))
+	return ip
+
+
 def verificaIp():
 	rez = aflaIpVpn() if setari()["pornit"] else aflaIp()
 	_STARE["ip"] = rez
@@ -4382,6 +4992,32 @@ def pasPaza(acum=None, greu=True):
 	if not greu or not s["pornit"] or LUCRARI.stare()["lucreaza"]:
 		return
 	plan = _citestePlan()
+	# numele se afla inaintea zavorului retelei (sute de gazde ar tine pe loc orice lucrare VPN)
+	ales_nou = fixate_noi = None
+	# "Foloseste DNS-ul tunelului" in modul ales, fara oprirea totala: un tunel WireGuard mort (interfata ramane, deci nimic
+	# nu se scoate) ar lasa tot receptorul fara nume, si asistenta; True = mort (DNS-ul de acasa pana revine), False = viu
+	dns_mort = None
+	if viu and fel in ("wireguard", "amneziawg") and plan.get("dns_tunel") and plan.get("mod") == "ales" and \
+			not plan.get("oprire_totala"):
+		varsta = strangereMana(amnezia=fel == "amneziawg")
+		if varsta is not None and varsta <= TUNEL_MORT_S:
+			dns_mort = False
+		elif _STARE.get("dns_suspendat"):
+			# DNS-ul de acasa nu trece prin tunel: o proba prin interfata WireGuard cere o strangere de mana noua (daca
+			# serverul a revenit, trecerea urmatoare o vede si pune la loc DNS-ul tunelului)
+			dns_mort = True
+			pus = (_citesteJson(CALE_SUS) or {}).get("dns_pus") or []
+			if pus:
+				_ruleaza([PYTHON, _caleScript(), "wireguard-proba", pus[0]], 5)
+		else:
+			pus = (_citesteJson(CALE_SUS) or {}).get("dns_pus") or []
+			dns_mort = not pus or intrebaDns(pus[0], termen=2) == 0
+	if viu and conectat and plan.get("mod") == "ales":
+		if acum - _STARE["ales_cand"] > ALES_IMPROSPATARE_S:
+			_STARE["ales_cand"] = acum
+			ales_nou = ipuriAles(s)
+		if plan.get("fixeaza") and (acum - (_FIXATE.get("cand") or 0) > FIXARE_S or not blocHostsPus()):
+			fixate_noi = aflaFixate(s)
 	if viu and not conectat and fel == "openvpn":
 		motiv, de_cont = eroareOpenvpn()
 		if motiv:
@@ -4393,6 +5029,20 @@ def pasPaza(acum=None, greu=True):
 		# A user job may have replaced the client while this guard was waiting for the lock.
 		if LUCRARI.stare()["lucreaza"] or not setari()["pornit"]:
 			return
+		if dns_mort and not _STARE.get("dns_suspendat"):
+			_stergeReguli((PRIO_DNS,))
+			refaDns()
+			_STARE["dns_suspendat"] = True
+			jurnal("WireGuard nu raspunde: DNS-ul de acasa pus la loc pana revine tunelul")
+		elif dns_mort is False and _STARE.get("dns_suspendat"):
+			_STARE["dns_suspendat"] = False
+			sus = _citesteJson(CALE_SUS) or {}
+			pus = sus.get("dns_pus") or []
+			if pus and not sus.get("retele"):
+				aplicaComenzi(comenziDnsTunel(pus))
+			if pus:
+				aplicaDns(pus)
+			jurnal("tunelul raspunde iar: DNS-ul tunelului pus la loc")
 		if viu and not conectat and fel in ("wireguard", "amneziawg") and _STARE["neconectat_de"] and \
 				acum - _STARE["neconectat_de"] >= TIMP_CONECTARE_S:
 			if _citestePlan() != plan:
@@ -4434,17 +5084,33 @@ def pasPaza(acum=None, greu=True):
 					return
 		if viu and conectat:
 			sus = _citesteJson(CALE_SUS) or {}
-			if plan.get("mod") == "tot" and sus.get("fel"):
+			# fara "Foloseste DNS-ul tunelului" exact ca inainte (numai in modul tot); cu ea, serverele puse la pornire
+			if plan.get("dns_tunel"):
+				# cat tunelul e socotit mort, DNS-ul de acasa ramane (nu se pune inapoi al tunelului)
+				dns = [] if _STARE.get("dns_suspendat") else (sus.get("dns_pus") or [])
+			elif plan.get("mod") == "tot":
 				dns = sus.get("dns") or list(DNS_REZERVA)
-				if aplicaDns(dns):
-					jurnal("DNS-ul VPN-ului pus din nou (l-a schimbat altcineva)")
-			if plan.get("mod") == "ales" and acum - _STARE["ales_cand"] > ALES_IMPROSPATARE_S:
-				_STARE["ales_cand"] = acum
-				ales = ipuriAles(s)
-				if ales and set(ales) != set(plan.get("ales") or []):
-					_stergeReguli((PRIO_ALES,))
-					aplicaComenzi(comenziReguliAles(ales))
-					plan["ales"] = ales
+			else:
+				dns = []
+			if sus.get("fel") and dns and aplicaDns(dns):
+				jurnal("DNS-ul VPN-ului pus din nou (l-a schimbat altcineva)")
+			if plan.get("mod") == "ales" and (ales_nou is not None or fixate_noi is not None):
+				if _citestePlan() != plan:
+					return
+				if fixate_noi is not None:
+					plan = puneFixate(plan, fixate_noi)
+					if ales_nou is not None:
+						ales_nou += [ip for ips in fixate_noi.values() for ip in ips if ip not in ales_nou]
+				vechi = list(plan.get("ales") or [])
+				if ales_nou and set(ales_nou) != set(vechi):
+					# intai regulile noi, apoi scoase cele care nu mai sunt: nicio clipa in care sursele alese ies direct
+					de_pus = [ip for ip in ales_nou if ip not in vechi]
+					multime = set(ales_nou)
+					de_scos = [ip for ip in vechi if ip not in multime]
+					aplicaComenzi(comenziReguliAles(de_pus))
+					aplicaComenzi([["-4", "rule", "del", "to", ip + "/32", "lookup", TABELA, "priority", PRIO_ALES]
+						for ip in de_scos])
+					plan["ales"] = ales_nou
 					_scrieAtomic(CALE_PLAN, json.dumps(plan), 0o600)
 			return
 		# in modul navigator nu se opreste: navigatorul tot nu iese direct, iar openvpn revine singur
@@ -4557,6 +5223,7 @@ LUCRARE_INSTALEAZA = "instaleaza"
 LUCRARE_REPORNESTE = "reporneste"
 LUCRARE_REPORNESTE_ACUM = "reporneste-acum"
 LUCRARE_VITEZA = "viteza"
+LUCRARE_DNS = "dns"
 
 
 def _jobPorneste():
@@ -4570,7 +5237,7 @@ def _jobPorneste():
 			_opresteTot()
 		return False, mesaj
 	if _STARE.get("legatura") == "CONNECTED" or interfataExista(INTERFATA_WG) or wgInNetns():
-		ip = aflaIpVpn()
+		ip = _aflaIpDupaPornire()
 		_STARE["ip"] = ip
 		if ip:
 			mesaj = "%s %s" % (mesaj, textIp(ip))
@@ -4608,7 +5275,7 @@ def _jobRepornesteAcum():
 		return False, mesaj
 	mesaj = _("VPN-ul a pornit din nou.")
 	if _STARE.get("legatura") == "CONNECTED" or interfataExista(INTERFATA_WG) or wgInNetns():
-		ip = aflaIpVpn()
+		ip = _aflaIpDupaPornire()
 		_STARE["ip"] = ip
 		if ip:
 			mesaj = "%s %s" % (mesaj, textIp(ip))
@@ -4708,6 +5375,10 @@ def pornesteViteza():
 	return LUCRARI.porneste(LUCRARE_VITEZA, testViteza)
 
 
+def pornesteDns():
+	return LUCRARI.porneste(LUCRARE_DNS, testDns)
+
+
 def opresteVpn():
 	return LUCRARI.porneste(LUCRARE_OPRESTE, _jobOpreste)
 
@@ -4762,7 +5433,8 @@ def schimba(**schimbari):
 		if numar is None:
 			return False, _("Wait for the current VPN task to finish."), None
 		return numar is not None, _("Checking the new WireGuard endpoint; the current tunnel is kept."), numar
-	for k in ("oprire_totala", "la_pornire", "iptv", "iconita_bara", "recomandate", "pastreaza_tunel"):
+	for k in ("oprire_totala", "la_pornire", "iptv", "iconita_bara", "recomandate", "pastreaza_tunel", "dns_tunel",
+			"fixeaza_gazde"):
 		if k in schimbari:
 			schimbari[k] = bool(schimbari[k])
 	if s["pornit"] and "furnizor" in schimbari and schimbari["furnizor"] != s["furnizor"]:
@@ -4770,7 +5442,8 @@ def schimba(**schimbari):
 	if "furnizor" in schimbari and schimbari["furnizor"] != s["furnizor"] and "profil" not in schimbari:
 		schimbari["profil"] = ""
 	nou = salveazaSetari(**schimbari)
-	cheie = ("profil", "mod", "oprire_totala", "adrese", "iptv")
+	# dns_tunel: regulile si resolv.conf se pun la pornirea tunelului, deci o schimbare cu VPN-ul pornit il reporneste
+	cheie = ("profil", "mod", "oprire_totala", "adrese", "iptv", "dns_tunel", "fixeaza_gazde")
 	if nou["pornit"] and any(nou[k] != s[k] for k in cheie if k in schimbari):
 		numar = LUCRARI.porneste(LUCRARE_REPORNESTE, _jobReporneste)
 		if numar is None:
@@ -5129,6 +5802,9 @@ def porneste():
 			_pornestePaza()
 			jurnal("VPN-ul mergea deja: il urmaresc")
 			return
+		# /etc/hosts e pe disc (planul din /var/run nu): dupa o repornire a receptorului blocul adreselor fixate ar ramane
+		if blocHostsPus():
+			scoateHosts()
 		if s["pornit"] and s["la_pornire"]:
 			LUCRARI.porneste(LUCRARE_PORNESTE, _jobLaPornire)
 			return
@@ -5143,12 +5819,95 @@ def porneste():
 
 # ---------------------------------------------------------------- starea si textele
 
+# Iconita din bara canalului si tunelurile altor pluginuri (03.12.2026, "logo vpn resta rosso", SF8008): un plugin WireGuard
+# extern ridica propriul tunel (wg0, cu wg-quick) si iconita ramanea rosie, fiindca se uita numai la VPN-ul imaginii.
+# Cand VPN-ul imaginii nu merge, culoarea vine din orice tunel care nu e al nostru: o interfata WireGuard (DEVTYPE din
+# uevent) sau tun/tap (OpenVPN si altele), urcata si care a primit date de la server. Numai fisiere din /sys, fara comenzi
+# (merge pe firul interfetei, ca restul lui stareBara), citite cel mult o data la TUNEL_STRAIN_S.
+DOSAR_RETEA = "/sys/class/net"
+TUNEL_STRAIN_S = 2.0
+_INTERFETE_PROPRII = frozenset((INTERFATA_OPENVPN, INTERFATA_WG, INTERFATA_OC, INTERFATA_IPSEC, INTERFATA_PPP,
+	INTERFATA_SS))
+_TUNEL_STRAIN = [None, ""]
+
+
+def _citesteSys(cale):
+	try:
+		with open(cale, "r") as f:
+			return f.read(4096).strip()
+	except (IOError, OSError):
+		return ""
+
+
+def _ruteImplicite():
+	"""Interfetele prin care trece traficul spre internet in tabela principala (/proc/net/route, fisier, fara comenzi):
+	0.0.0.0/0 sau perechea 0.0.0.0/1 + 128.0.0.0/1 (redirect-gateway def1 la OpenVPN, wg-quick fara tabela proprie)."""
+	rez = set()
+	for rand in _citesteSys(_cale("/proc/net/route")).splitlines()[1:]:
+		c = rand.split()
+		if len(c) >= 8 and (c[1], c[7]) in (("00000000", "00000000"), ("00000000", "00000080"), ("00000080", "00000080")):
+			rez.add(c[0])
+	return rez
+
+
+def tunelStrain():
+	"""Numele primului tunel VPN care nu e al imaginii (wg0 al unui plugin WireGuard, tun0 al unui OpenVPN pornit din alt
+	plugin), urcat (IFF_UP) si care a primit date (rx_bytes > 0); "" cand nu e. Ca la WireGuard-ul nostru
+	(_citesteLegatura), o strangere de mana veche nu inseamna cadere: ajunge ca serverul sa fi raspuns o data, iar un tunel
+	urcat spre un server care n-a raspuns niciodata ramane rosu. La tun/tap (OpenVPN si altele) se cer si un program care
+	tine dispozitivul (carrier 1) si traficul spre internet prin el (ruta implicita), ca o retea virtuala de alt fel (o
+	retea privata intre aparate) sau un tun ramas fara program sa nu aprinda iconita."""
+	dosar = _cale(DOSAR_RETEA)
+	try:
+		nume = sorted(os.listdir(dosar))
+	except OSError:
+		return ""
+	rute = None
+	for n in nume:
+		if n in _INTERFETE_PROPRII or n.startswith("hdsvpn"):
+			continue
+		d = os.path.join(dosar, n)
+		uevent = _citesteSys(os.path.join(d, "uevent")).split()
+		wireguard = "DEVTYPE=wireguard" in uevent or "DEVTYPE=amneziawg" in uevent or (
+			n.startswith(("wg", "awg")) and _citesteSys(os.path.join(d, "type")) == "65534")
+		if not wireguard and not os.path.exists(os.path.join(d, "tun_flags")):
+			continue
+		try:
+			urcata = int(_citesteSys(os.path.join(d, "flags")) or "0", 16) & 0x1
+			primit = int(_citesteSys(os.path.join(d, "statistics", "rx_bytes")) or "0")
+		except ValueError:
+			continue
+		if not urcata or primit <= 0:
+			continue
+		if not wireguard:
+			if _citesteSys(os.path.join(d, "carrier")) != "1":
+				continue
+			if rute is None:
+				rute = _ruteImplicite()
+			if n not in rute:
+				continue
+		return n
+	return ""
+
+
 def stareBara():
 	"""Cached status for the badge: no management socket or subprocess on the UI thread."""
 	if not _ICONITA_BARA:
 		return ""
-	proaspat = 0 <= time.monotonic() - _STARE.get("verificat", 0) < 30
-	return "pornit" if proaspat and _STARE.get("legatura") == "CONNECTED" else "oprit"
+	acum = time.monotonic()
+	proaspat = 0 <= acum - _STARE.get("verificat", 0) < 30
+	if proaspat and _STARE.get("legatura") == "CONNECTED":
+		return "pornit"
+	if proaspat and _STARE.get("legatura"):
+		# VPN-ul imaginii merge, dar nu e (inca) conectat: el hotaraste culoarea
+		return "oprit"
+	# VPN-ul imaginii nu merge: un tunel al altui plugin, urcat si viu, aprinde iconita
+	if _TUNEL_STRAIN[0] is None or not 0 <= acum - _TUNEL_STRAIN[0] < TUNEL_STRAIN_S:
+		try:
+			_TUNEL_STRAIN[:] = [acum, tunelStrain()]
+		except Exception:
+			_TUNEL_STRAIN[:] = [acum, ""]
+	return "pornit" if _TUNEL_STRAIN[1] else "oprit"
 
 
 def furnizoriVizibili(s=None):
@@ -5204,6 +5963,12 @@ def stare():
 		"profiluri": [{k: x.get(k) for k in ("id", "titlu", "tara", "eticheta", "favorit", "masurare", "masurat")} for x in lista],
 		"tari": tariServere(lista),
 		"viteza": dict(_STARE["viteza"]) if _STARE.get("viteza") else None,
+		"dns_tunel": s["dns_tunel"],
+		"fixeaza_gazde": s["fixeaza_gazde"],
+		"refuzuri": [dict(x) for x in _STARE.get("refuzuri") or []],
+		"fixate": sorted((_FIXATE.get("perechi") or {}).keys()),
+		"dns": dict(_STARE["dns"]) if _STARE.get("dns") else None,
+		"dns_propune": bool(_STARE.get("dns") and _STARE["dns"].get("propune") and not s["dns_tunel"]),
 		"nr_profiluri": len(lista),
 		"cont": areCont() if fel == "openvpn" else bool(p) and not any(c in lipsa for c in ("nume", "parola")),
 		"campuri": campuri,
@@ -5287,8 +6052,11 @@ def textExplicatieMod(s):
 	if s["mod"] == "navigator":
 		return textModNavigator()
 	if s["mod"] == "ales":
-		return _("Numai sursele IPTV din liste și adresele scrise în interfața web trec prin VPN (adrese scrise: %d). "
+		text = _("Numai sursele IPTV din liste și adresele scrise în interfața web trec prin VPN (adrese scrise: %d). "
 			"DNS-ul rămâne cel de acasă. HbbTV și navigatorul nu trec prin VPN în acest mod.") % len(s["adrese"])
+		if s.get("dns_tunel"):
+			text += " " + _("Cu Folosește DNS-ul tunelului, DNS-ul trece și el prin VPN.")
+		return text
 	return _("Tot ce iese din receptor în internet (HbbTV, IPTV, navigatorul, descărcările) trece prin VPN. Rețeaua din "
 		"casă (interfața web, SSH, telefoanele) rămâne directă.")
 
@@ -5319,6 +6087,52 @@ def textViteza(v, scurt=False):
 		"fara": _("fără VPN")}.get(v.get("cum"), "")
 	text = _("Viteza de descărcare: %s, timpul de răspuns: %d ms") % (viteza, v["ms"])
 	return "%s (%s)" % (text, cum) if cum else text
+
+
+def textDns(d, scurt=False):
+	"""Rezultatul testului DNS (testDns): pe scurt pentru randul ecranului, altfel serverele cu interfata lor, cate nume
+	s-au gasit si ce e de facut."""
+	if not d:
+		return ""
+	if scurt:
+		return {"tunel": _("prin tunel"), "afara": _("în afara tunelului"), "blocat": _("blocat de VPN"),
+			"necunoscut": _("neclar"), "fara_vpn": _("VPN oprit"), "fara_dns": _("fără server DNS")}.get(d["stare"], "")
+	servere = ", ".join("%s (%s)" % (x["ip"], x["dev"]) if x.get("dev") else x["ip"] for x in d.get("servere") or [])
+	text = {"tunel": _("DNS prin tunel: %s."),
+		"afara": _("DNS în afara tunelului: %s. Cererile DNS ocolesc VPN-ul și se văd la furnizorul de internet."),
+		"blocat": _("DNS blocat (%s): nimic nu iese pe lângă tunel, dar numele nu se găsesc până revine VPN-ul."),
+		"necunoscut": _("Nu se vede pe unde pleacă DNS-ul spre %s."),
+		"fara_vpn": _("VPN-ul este oprit: DNS-ul merge direct, prin %s."),
+		}.get(d["stare"])
+	r = [text % servere if text else _("Receptorul nu are niciun server DNS în /etc/resolv.conf.")]
+	intrebate = [x for x in d.get("servere") or [] if x.get("prin") != "blocat"]
+	if intrebate:
+		gasite = max(x.get("nume", 0) for x in intrebate)
+		r.append(_("Nume găsite: %d din %d.") % (gasite, d.get("total", len(NUME_PROBA_DNS))) if gasite else
+			_("Serverul DNS nu a răspuns."))
+	if d.get("netns"):
+		r.append(_("Testul e pentru navigator și HbbTV; restul receptorului folosește DNS-ul de acasă."))
+	if d["stare"] == "afara" and d.get("propune"):
+		r.append(_("Alege Da la Folosește DNS-ul tunelului ca DNS-ul să treacă prin VPN."))
+	elif d["stare"] == "afara" and d.get("dns_tunel") and d.get("retele"):
+		r.append(_("Fișierul WireGuard nu are un server DNS în rețelele care trec prin tunel."))
+	elif d["stare"] == "afara" and d.get("dns_tunel") and d.get("pornit"):
+		r.append(_("Repornește VPN-ul și fă testul din nou."))
+	return " ".join(r)
+
+
+def textExplicatieDnsTunel():
+	return _("Da: cât VPN-ul e pornit, cererile DNS merg prin tunel, la serverul DNS din configurarea lui, și în modul cu "
+		"adresele alese. La oprire revine DNS-ul de acasă. Nu: ca până acum.")
+
+
+def textExplicatieFixeaza():
+	return _("Da: numele scrise la Alte adrese rămân pe adresele trecute prin VPN (receptorul le fixează și le "
+		"reîmprospătează la 2 minute), ca să nu iasă pe lângă VPN când serverul își schimbă adresa. Nu: ca până acum.")
+
+
+def textExplicatieTestDns():
+	return _("Arată dacă cererile DNS pleacă prin tunelul VPN sau îl ocolesc spre DNS-ul furnizorului de internet.")
 
 
 def textDetalii(s):
@@ -5352,6 +6166,7 @@ def textLucrare(nume):
 		LUCRARE_REPORNESTE: _("VPN-ul pornește din nou cu setarea nouă..."),
 		LUCRARE_REPORNESTE_ACUM: _("VPN-ul pornește din nou..."),
 		LUCRARE_VITEZA: _("Se măsoară viteza (cel mult 10 secunde)..."),
+		LUCRARE_DNS: _("Se testează DNS-ul..."),
 	}.get(nume, _("Se lucrează..."))
 
 
@@ -5428,6 +6243,11 @@ def textCumIeiFisierele(furnizor):
 def main(argv):
 	if len(argv) == 3 and argv[1] == "wireguard-proba":
 		return probaWg(argv[2])
+	if len(argv) >= 3 and argv[1] == "dns-intreaba":
+		# testul DNS in modul navigator: pornit cu ip netns exec (_intrebaDnsNetns), intreaba din NETNS
+		servere = serverePeDns("".join("nameserver %s\n" % x for x in argv[2:5]))
+		print(json.dumps(dict((x, intrebaDns(x)) for x in servere)))
+		return 0
 	if len(argv) >= 2 and argv[1] in ("openvpn-sus", "openvpn-jos"):
 		try:
 			return scriptOpenvpn(argv[1][8:], os.environ)

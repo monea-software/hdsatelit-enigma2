@@ -463,6 +463,9 @@ TEXT_AMESTEC = N_("Receptorul a pornit cu nucleul locului %(nucleu)s și cu sist
 TEXT_NUCLEU_STRAIN = N_("Nucleul pornit (%(pornit)s) nu este al acestui software (%(imagine)s), deci driverele nu se încarcă.")
 # numai unde interfata merge (pagina web /protection-model); pe pagina de rezerva meniul nu se poate deschide
 TEXT_ALEGE_LOCUL = N_("Ca să pornească normal, alege locul %(sistem)s la Meniu > Standby și repornire > Repornește în altă imagine.")
+# E305 cu enigma2 oprit intr-o citire de pe stickul USB al sistemului (hds-rezerva.sh: radacina si e2_stare; TODO 24.11
+# 09:02 si 16:35, E305 pe Vu+ Zero 4K pornit de pe sda1): ce poate face utilizatorul, pe pagina de rezerva
+TEXT_STICK_LENT = N_("The interface is waiting for a read from the USB stick %(disc)s: the stick is slow or has errors. Start another image or move the image to another stick.")
 
 
 def _refuzaMontarea(*_a, **_k):
@@ -1047,6 +1050,7 @@ TEXT_SLOT_CITIT = N_("Boot partitions read from the running slot; they do not id
 TEXTE_ROMANA = {
 	TEXT_SLOT_NECITIT: "Slotul de pornire nu s-a putut citi; partițiile nu opresc pornirea.",
 	TEXT_SLOT_CITIT: "Partițiile sunt citite din slotul pornit; ele nu identifică receptorul.",
+	TEXT_STICK_LENT: "Interfața așteaptă o citire de pe stickul USB %(disc)s: stickul e lent sau are erori. Pornește altă imagine sau mută imaginea pe alt stick.",
 	"The device tree identifies another receiver model.": "Arborele dispozitivelor arată alt model de receptor.",
 	"This receiver matches the hardware required by the software.": "Receptorul acesta are componentele cerute de software.",
 }
@@ -1127,6 +1131,7 @@ def texteRezervaLimba(limba, dosar_po=DOSAR_PO):
 	rez.update((cheie, tr(text)) for cheie, text in TEXTE_PORNIRE.items())
 	# pornirea amestecata (pornireAmestecata), fara drumul din meniu: pe pagina de rezerva interfata nu merge
 	rez["amestec"], rez["nucleu_strain"] = tr(TEXT_AMESTEC), tr(TEXT_NUCLEU_STRAIN)
+	rez["stick_lent"] = tr(TEXT_STICK_LENT)
 	return rez
 
 

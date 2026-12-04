@@ -16,7 +16,9 @@
 #include <lib/dvb/hdsjurnaltuner.h>
 #include <libsig_comp.h>
 
+#include <dirent.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace hdsjzap
@@ -67,6 +69,7 @@ Zap::Zap()
 	memset(m_marcaje, 0, sizeof(m_marcaje));
 	m_t_comanda = m_t_blocare = m_t_acordare_ceruta = 0;
 	m_sec_ms = -1;
+	m_descifrate0 = -1;
 }
 
 void Zap::pornire(const eServiceReferenceDVB &ref, bool masurat)
@@ -88,6 +91,7 @@ void Zap::pornire(const eServiceReferenceDVB &ref, bool masurat)
 	m_t_comanda = m_t_blocare = m_t_acordare_ceruta = 0;
 	m_sec_ms = -1;
 	m_slot = m_vpid = m_vtip = m_apid = m_atip = m_criptat = -1;
+	m_descifrate0 = -1;
 	m_sid = 0;
 	/* releul T2-MI local: canal fara tunerul si fara acordarea lui (randul spune "releu T2-MI") */
 	m_releu = masurat && hdsEsteReleuT2(ref.path);
@@ -205,6 +209,12 @@ void Zap::textCanal(char *buf, size_t n)
 				if (!fp->getDVBT(p))
 					hdsjtuner::textTerestru(tp, sizeof(tp), p);
 			}
+			else if (tip == iDVBFrontend::feATSC)
+			{
+				eDVBFrontendParametersATSC p;
+				if (!fp->getATSC(p))
+					hdsjtuner::textAtsc(tp, sizeof(tp), p);
+			}
 		}
 	}
 	/* MI7 (15.11.2026): fluxul releului nu are transponder in lista; randul arata feed-ul si PLP-ul din cale, nu "tp=?" */
@@ -281,6 +291,8 @@ void Zap::program(const eDVBServicePMTHandler::program &p, int vpid, int vtip)
 	if (!m_t_program)
 		m_t_program = hdsjurnal::monotonMs();
 	m_criptat = p.caids.empty() ? 0 : 1;
+	if (m_criptat == 1 && m_descifrate0 < 0)
+		m_descifrate0 = citesteDescifrate(dosarStat); /* SCB0112A: cat descifrase SoftCSA inainte de canalul acesta */
 	if (!p.audioStreams.empty())
 	{
 		size_t i = (p.defaultAudioStream >= 0 && (size_t)p.defaultAudioStream < p.audioStreams.size()) ?
@@ -447,8 +459,10 @@ void Zap::citestePts()
 	if (m_avert)
 		return;  /* nici dupa avertisment n-au venit cadre: avertismentul ramane randul final */
 	m_avert = true;
-	const char *cr = m_criptat == 1 ? "fara acces sau raspuns lent al modulului" : "";
-	char motiv[200];
+	char cr[200] = "";
+	if (m_criptat == 1)
+		motivCriptat(cr, sizeof(cr));
+	char motiv[400];
 	if (!pereche)
 		snprintf(motiv, sizeof(motiv), "fara imagine confirmata: PTS video neconfirmat (citiri valide %d din %d, "
 			"ultima %s)", m_bune, m_citiri, bun ? "valida" : "indisponibila");
@@ -515,10 +529,109 @@ void Zap::faraImagine()
 		return;
 	}
 	m_avert = true;
-	char motiv[96];
-	snprintf(motiv, sizeof(motiv), "fara imagine%s", m_criptat == 1 ? " (criptat: fara acces sau raspuns lent al "
-		"modulului)" : "");
+	char cr[200] = "";
+	if (m_criptat == 1)
+		motivCriptat(cr, sizeof(cr));
+	char motiv[260];
+	snprintf(motiv, sizeof(motiv), "fara imagine%s%s%s", *cr ? " (criptat: " : "", cr, *cr ? ")" : "");
 	scrieEsec(hdsjurnal::AVERT, motiv);
+}
+
+/* ---- SoftCSA: bucla si descifrarea din .stat-urile lor (SCB0112A) ---- */
+const char *dosarStat = "/tmp";
+
+/* valoarea cheii dintr-un text „cheie=valoare\n”; false cand lipseste */
+static bool valoareStat(const char *text, const char *cheie, double &v)
+{
+	size_t lc = strlen(cheie);
+	for (const char *p = text; p && *p; p = strchr(p, '\n'), p = p ? p + 1 : 0)
+	{
+		if (!strncmp(p, cheie, lc) && p[lc] == '=')
+		{
+			char *sf = 0;
+			v = strtod(p + lc + 1, &sf);
+			return sf != p + lc + 1;
+		}
+	}
+	return false;
+}
+
+static bool citesteMic(const char *cale, char *buf, size_t n)
+{
+	FILE *f = fopen(cale, "r");
+	if (!f)
+		return false;
+	size_t r = fread(buf, 1, n - 1, f);
+	fclose(f);
+	buf[r] = 0;
+	return r > 0;
+}
+
+bool citesteBucla(const char *dosar, double varsta_max_s, StatBucla &b)
+{
+	DIR *d = opendir(dosar);
+	if (!d)
+		return false;
+	bool gasita = false;
+	const char *prefix = "hds-inregistrare-";
+	size_t lp = strlen(prefix);
+	while (struct dirent *e = readdir(d))
+	{
+		const char *n = e->d_name;
+		size_t ln = strlen(n);
+		if (ln <= lp + 5 || strncmp(n, prefix, lp) || strcmp(n + ln - 5, ".stat") || !strcmp(n + lp, "ultima.stat"))
+			continue;
+		char cale[512], text[2048];
+		snprintf(cale, sizeof(cale), "%s/%s", dosar, n);
+		if (!citesteMic(cale, text, sizeof(text)))
+			continue;
+		double rulez = 0, secunde = 0, citiri = 0, scrieri = 0, plin = 0;
+		if (!strstr(text, "target=dvr\n") || !valoareStat(text, "running", rulez) || rulez != 1 ||
+				!valoareStat(text, "seconds", secunde) || secunde > varsta_max_s || !valoareStat(text, "reads", citiri) ||
+				!valoareStat(text, "writes", scrieri))
+			continue;
+		valoareStat(text, "loop_full", plin);
+		if (gasita && secunde >= b.secunde)
+			continue; /* cea mai noua bucla e a zap-ului de acum */
+		/* pe drumul obisnuit writes sunt scrierile luate; pe HiSilicon writes numara si incercarile refuzate */
+		bool generic = strstr(text, "path=generic\n") != 0;
+		b.citiri = (unsigned long)citiri;
+		b.refuzate = (unsigned long)plin;
+		b.scrieri = generic ? (unsigned long)scrieri : (scrieri > plin ? (unsigned long)(scrieri - plin) : 0);
+		b.secunde = secunde;
+		gasita = true;
+	}
+	closedir(d);
+	return gasita;
+}
+
+double citesteDescifrate(const char *dosar)
+{
+	char cale[512], text[2048];
+	snprintf(cale, sizeof(cale), "%s/hds-softcsa.stat", dosar);
+	double v = -1;
+	if (!citesteMic(cale, text, sizeof(text)) || !valoareStat(text, "descifrate", v))
+		return -1;
+	return v;
+}
+
+void textMotivCriptat(char *buf, size_t n, bool bucla, const StatBucla &b, bool descifrare_merge)
+{
+	if (bucla && b.citiri > 0 && b.scrieri == 0 && b.refuzate > 0)
+		snprintf(buf, n, "%sdecodorul nu primeste fluxul (bucla SoftCSA: %lu citiri, 0 scrieri luate de dvr, %lu s "
+			"refuzate)", descifrare_merge ? "descifrarea merge, " : "", b.citiri, b.refuzate);
+	else
+		snprintf(buf, n, "fara acces sau raspuns lent al modulului");
+}
+/* ---- sfarsitul .stat-urilor SoftCSA ---- */
+
+void Zap::motivCriptat(char *buf, size_t n)
+{
+	StatBucla b = StatBucla();
+	double scurs_s = (hdsjurnal::monotonMs() - m_t0) / 1000.0;
+	bool bucla = citesteBucla(dosarStat, scurs_s + 2.0, b);
+	double acum = bucla ? citesteDescifrate(dosarStat) : -1;
+	textMotivCriptat(buf, n, bucla, b, m_descifrate0 >= 0 && acum > m_descifrate0);
 }
 
 void Zap::oprire()

@@ -380,6 +380,7 @@ class Unire(object):
 		self._rezerva_gata = False
 		self._ramase = None
 		self._curent = None
+		self._alegere = None
 		self._lamedb = None
 		self._rezerve = None
 
@@ -404,10 +405,19 @@ class Unire(object):
 			self._inchide()
 			return self._sfarsit()
 		if self._ramase is None:
-			self._ramase = self._alege()
 			if self._fir is not None:
-				self._porneste_citirea()
-			return True
+				if self._alegere is None:
+					self._porneste_citirea(alegere=True)
+					return self._asteapta()
+				if not self._alegere["gata"]:
+					return self._asteapta()
+				if "eroare" in self._alegere:
+					raise self._alegere["eroare"]
+				self._ramase = self._alege(self._alegere["date"])
+				self._alegere = None
+			else:
+				self._ramase = self._alege()
+				return True
 		if self._curent is not None:
 			self._bucata()
 			return True
@@ -431,18 +441,27 @@ class Unire(object):
 			self._lamedb = Lamedb(self.cale_lamedb)
 		return self._lamedb
 
-	def _porneste_citirea(self):
-		c = {}
+	def _porneste_citirea(self, alegere=False):
+		c = {"gata": False}
 
 		def lucreaza():
 			try:
+				if alegere:
+					c["date"] = self._dateDeAles()
 				c["lamedb"] = citeste_lamedb_pe_fir(self.cale_lamedb)
 			except BaseException as e:
 				c["eroare"] = e
+			finally:
+				c["gata"] = True
 		self._citire = c
+		if alegere:
+			self._alegere = c
 		try:
 			c["fir"] = self._fir(lucreaza)
 		except Exception as e:
+			if alegere:
+				self.rez.update((s, NESCRIS) for s, _k in SURSE)
+				raise
 			# fara fir (de pilda prea multe fire): restul unirii pe loc, ca inainte
 			_jurnal("unirea: firul nu a pornit (%s); citesc pe loc" % e)
 			self._fir = None
@@ -494,19 +513,28 @@ class Unire(object):
 		self._porneste_citirea()
 		return False
 
-	def _alege(self):
+	def _dateDeAles(self):
+		date = {}
+		for sursa, _cheie in SURSE:
+			cale = self.cai[sursa]
+			md5 = md5_fisier(cale)
+			date[sursa] = (md5, antet(cale) if md5 is not None else None)
+		return date
+
+	def _alege(self, date=None):
 		"""Fisierele de unit acum, in ordinea versiunilor."""
+		if date is None:
+			date = self._dateDeAles()
 		b = self.b
 		acum = b._ceas()
 		alese = []
 		antete = {}
 		for sursa, cheie_md5 in SURSE:
 			cale = self.cai[sursa]
-			md5 = md5_fisier(cale)
+			md5, a = date[sursa]
 			if md5 is None:
 				self.rez[sursa] = LIPSESTE
 				continue
-			a = antet(cale)
 			if a is None:
 				self.rez[sursa] = RESPINS
 				_jurnal("%s: antetul nu e al unei baze de pornire (%s)" % (sursa, cale))

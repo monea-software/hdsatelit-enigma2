@@ -1,6 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com & hdsatelit.com
 # SPDX-License-Identifier: GPL-2.0-only
-"""Update four measured 13E tuning parameters, preserving all other XML bytes."""
+"""Keep the current four 13E carriers; restore only the recognized legacy NIT values."""
 from pathlib import Path
 import re
 import sys
@@ -24,9 +24,10 @@ def update(raw):
         if len(matching) != 1:
             raise ValueError('13E: expected one transponder at %d' % frequency)
         tag, attrs = matching[0]
-        if (attrs.get('symbol_rate'), attrs.get('fec_inner'), attrs.get('system'), attrs.get('modulation')) != ('30000000', '4', '1', '2'):
+        values = (attrs.get('symbol_rate'), attrs.get('fec_inner'), attrs.get('system'), attrs.get('modulation'))
+        if values not in (('30000000', '4', '1', '2'), (str(rate), '3', '1', '2')):
             raise ValueError('13E: source parameters changed at %d; review required' % frequency)
-        new = tag.replace(b'symbol_rate="30000000"', ('symbol_rate="%d"' % rate).encode()).replace(b'fec_inner="4"', b'fec_inner="3"')
+        new = tag.replace(('symbol_rate="%d"' % rate).encode(), b'symbol_rate="30000000"').replace(b'fec_inner="3"', b'fec_inner="4"')
         changes.append((tag, new))
     for old, new in changes:
         block = block.replace(old, new, 1)

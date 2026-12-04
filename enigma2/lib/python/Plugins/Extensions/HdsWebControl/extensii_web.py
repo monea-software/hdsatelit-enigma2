@@ -18,6 +18,7 @@
 #   POST /api/extensions-install?pachet=<nume>         pas=intreaba -> intrebarea; cod=<cod> -> opkg install
 #   POST /api/extensions-update?pachet=<nume>|tot=1 la fel, opkg upgrade (tot: fila Actualizari)
 #   POST /api/extensions-delete?pachet=<nume>             la fel, opkg remove --autoremove
+#   POST /api/extensions-delete-copy?cale=<dosar>        copia dubla a unui plugin (fara pachet), dintr-o apasare (TEH0212A)
 #   POST /api/extensions-file?cale=<cale>               la fel, opkg install <fisier>; numai un fisier gasit la cautare
 #   POST /api/extensions-source-add?nume=..&adresa=..   la fel; apoi se descarca lista
 #   POST /api/extensions-source-delete?nume=<nume>         la fel; numai sursele adaugate de utilizator
@@ -302,7 +303,10 @@ def _actiuni(L, catalog, fel, obj, extra, pluginuri):
 			rez.append({"f": "reporneste", "text": _t(verde), "principal": True})
 		elif verde == "Actualizează":
 			rez.append({"f": "actualizeaza", "text": _t(verde), "pachet": extra.nume, "principal": True})
-		if rosu:
+		if rosu == "Delete the copy":
+			# TEH0212A: copia dubla a unui plugin, stearsa dintr-o apasare, ca rosu pe televizor
+			rez.append({"f": "sterge-copia", "text": _t(rosu), "cale": obj["path"], "rosu": True})
+		elif rosu:
 			rez.append({"f": "sterge", "text": _t(rosu), "pachet": extra.nume, "rosu": True})
 	elif fel == "pachet":
 		if verde == "Repornește interfața":
@@ -461,7 +465,7 @@ def datePrincipale(M):
 	return {"pluginuri": M.pluginuri(), "mod_sigur": M.textModSigur(), "opkg": bool(M.program()),
 		"sortare_az": O.sortareExtensii(M.L),
 		"restart": bool(getattr(plugins, "restartRequired", False)),
-		"avertismente": [[str(n), M.P._curat(str(e), 160)] for n, e in list(getattr(plugins, "warnings", None) or [])[:6]]}
+		"avertismente": [[str(n), M.P._curat(str(e), 160)] for n, e in M.L.I.avertismentePluginuri(plugins)[:6]]}
 
 
 def stare(arg, M, catalog, date=None):
@@ -786,6 +790,15 @@ def sterge(arg, request, M):
 	return _pornestePlan(request, arg, M, catalog, "extensii-sterge", nume, plan)
 
 
+def stergeCopia(arg, request, M):
+	"""POST /api/extensions-delete-copy?cale=<dosarul pluginului>: copia dubla a unui plugin, pusa de un panou peste un
+	plugin care e al unui pachet (TEH0212A, Components/HdsPluginDublu), stearsa dintr-o apasare, ca rosu pe televizor.
+	Se sterge numai un dosar care chiar e copie dubla (verificat din nou acolo)."""
+	from Components import HdsPluginDublu
+	ok, text = HdsPluginDublu.sterge(arg.get("cale", ""), M.plugins)
+	return {"result": ok, "message": text}
+
+
 def _dosare():
 	try:
 		from Components import HdsIpkDosare
@@ -814,13 +827,36 @@ def fisier(arg, request, M):
 	if f is None:
 		return _refuz(_t("Fișierul nu mai este în lista găsită. Caută din nou."))
 	catalog = _catalog(M)
-	plan, eroare = M.L.planFisier(f, catalog=catalog)
-	if plan is None:
-		# 0.7.6 (EX2): un fisier care cere o imagine mai noua: mesajul si butonul spre Actualizare software
-		return _refuzPlan(eroare)
-	if plan.get("fel") == "python2":
-		return _refuzPython2(M.L, plan)
-	return _pornestePlan(request, arg, M, catalog, "extensii-fisier", cale, plan)
+	generatie = M.P._generatie_strofe
+	from twisted.internet.threads import deferToThread
+	from copy import copy
+	fisier_lucru = copy(f)
+	inchisa = [False]
+	if hasattr(request, 'notifyFinish'):
+		def inchide(esec):
+			inchisa[0] = True
+		request.notifyFinish().addErrback(inchide)
+
+	def gata(rezultat):
+		if inchisa[0] or getattr(request, 'finished', False):
+			return {'result': False}
+		r = _inceput(request, M)
+		if r:
+			return r
+		if generatie != M.P._generatie_strofe or catalog is not _catalog(M):
+			return _refuz(_t("Lista extensiilor s-a schimbat. Reîncarcă pagina."))
+		plan, eroare = rezultat
+		if plan is None:
+			return _refuzPlan(eroare)
+		if plan.get("fel") == "python2":
+			return _refuzPython2(M.L, plan)
+		return _pornestePlan(request, arg, M, catalog, "extensii-fisier", cale, plan)
+
+	def eroare(esec):
+		print("[HdsWebControl] verificarea fisierului: %s" % type(getattr(esec, 'value', esec)).__name__)
+		return _refuz(_t("Fișierul nu a putut fi verificat."))
+
+	return deferToThread(M.L.planFisier, fisier_lucru, catalog=catalog).addCallback(gata).addErrback(eroare)
 
 
 def _numeIpk(nume):
@@ -1275,6 +1311,7 @@ def rute(baza, resource, mediu=None):
 		b"extensions-install": actiune(instaleaza),
 		b"extensions-update": actiune(actualizeaza),
 		b"extensions-delete": actiune(sterge),
+		b"extensions-delete-copy": actiune(stergeCopia),
 		b"extensions-file": actiune(fisier),
 		b"extensions-upload": UrcaResource(),
 		b"extensions-source-add": actiune(sursaAdauga),
@@ -1412,6 +1449,10 @@ var DOSARE = {};
 var D = null, FILA = "instalate", CAUTA = "", FILA_DINAINTE = "instalate", DESCHIS = "", REDAT = "", CEAS = null, CERERE = 0, SURSA = "", LISTA_CERUTA = false, FEED = "", FEL = "", URCAT = "", URCA = false;
 var FISIER_DIN_MANAGER = new URLSearchParams(window.location.search).get("fisier") || "";
 if(FISIER_DIN_MANAGER){FILA="fisiere";URCAT=FISIER_DIN_MANAGER;}
+else {
+  CAUTA = (new URLSearchParams(window.location.search).get("cauta") || "").replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 40);
+  if(CAUTA){ FILA="cautare"; $("cauta").value=CAUTA; }
+}
 function el(tip, clasa, text){ var e = document.createElement(tip); if(clasa){ e.className = clasa; } if(text !== undefined && text !== null){ e.textContent = text; } return e; }
 function programeaza(ms){ if(CEAS){ clearTimeout(CEAS); CEAS = null; } if(ms){ CEAS = setTimeout(citeste, ms); } }
 function citeste(){
@@ -1666,6 +1707,7 @@ function actiune(a){
   var q = new URLSearchParams();
   if(a.f === "instaleaza" || a.f === "actualizeaza" || a.f === "sterge"){ q.set("pachet", a.pachet); cuConfirmare(({"instaleaza":"/api/extensions-install","actualizeaza":"/api/extensions-update","sterge":"/api/extensions-delete"})[a.f], q, dupa); }
   else if(a.f === "fisier"){ q.set("cale", a.cale); cuConfirmare("/api/extensions-file", q, dupa); }
+  else if(a.f === "sterge-copia"){ q.set("cale", a.cale); DESCHIS = ""; trimite("/api/extensions-delete-copy", q); }
   else if(a.f === "reporneste"){ cuConfirmare("/api/extensions-restart", q, dupaRepornire); }
   else if(a.f === "sursa-sterge"){ q.set("nume", a.nume); cuConfirmare("/api/extensions-source-delete", q, dupa); }
   else if(a.f === "deschide"){ q.set("plugin", String(a.plugin)); q.set("nume", a.nume); trimite("/api/extensions-open", q); }

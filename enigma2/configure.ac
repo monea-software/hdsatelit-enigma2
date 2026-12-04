@@ -81,6 +81,8 @@ dnl which puts them on the separate picture player: source MEMORY would rebuild 
 dnl "nobox" is the PC build. Any other value, or no value, defines nothing. --with-libhiaccel is only for HiSilicon
 dnl boxes and the PC build, so together with any other value, or no value, configure stops: a HiSilicon image built
 dnl without this path has no sound on radio channels.
+dnl Novaler Multibox 4K, 4K SE and 4K PRO (multibox, multiboxse, multiboxpro: Hi3798MV200, meta-maxytec, no libreader)
+dnl are HiSilicon boards like h8se; without this entry they were built on the generic path.
 AC_ARG_WITH(boxtype,
 	AS_HELP_STRING([--with-boxtype=NAME],[machine name (MACHINE), used to select the HiSilicon decoder path; nobox for a PC build]),
 	[BOXTYPE="$withval"],[BOXTYPE="none"])
@@ -89,7 +91,8 @@ AM_CONDITIONAL(HDS_ZGEMMA, test "$BOXTYPE" = "h8" || test "$BOXTYPE" = "h8se")
 AC_MSG_CHECKING([whether boxtype $BOXTYPE uses the HiSilicon still picture path])
 case "$BOXTYPE" in
 	u5|u5pvr|u51|u52|u54|u55|u56|u57|u571|u41|u42|u43|u45|u53|u532|u533|\
-	sf8008|sf8008m|sx988|ip8|ustym4kpro|ustym4kottpremium|ustym4ks2ottx|gbmv200|beyonwizv2|viper4k|dagsmv200|og2ott4k|og2s4k|sfx6008|sx88v2|h8|h8se)
+	sf8008|sf8008m|sx988|ip8|ustym4kpro|ustym4kottpremium|ustym4ks2ottx|gbmv200|beyonwizv2|viper4k|dagsmv200|og2ott4k|og2s4k|sfx6008|sx88v2|h8|h8se|\
+	multibox|multiboxse|multiboxpro)
 		AC_DEFINE([HAVE_HISILICON],[1],[Define to 1 on HiSilicon boxes where video0 and audio0 share one player])
 		hds_hisilicon=yes
 		AC_MSG_RESULT([yes])
@@ -103,7 +106,8 @@ case "$BOXTYPE" in
 esac
 
 dnl The boards on which the platform daemon is libreader (Octagon SF8008 4K UHD, SF8008 MINI 4K, the first Amiko Viper
-dnl 4K, Uclan Ustym 4K PRO, GigaBlue UHD TRIO 4K: machine gbmv200, the same showiframe archive). Their showiframe is a plain program: it selects source MEMORY on video0, writes the picture and exits without
+dnl 4K, Uclan Ustym 4K PRO, GigaBlue UHD TRIO 4K: machine gbmv200, the same showiframe archive; Octagon SX88V2 and SX988:
+dnl machines sx88v2 and sx988, their showiframe archives have the same sha256 as the SF8008 one). Their showiframe is a plain program: it selects source MEMORY on video0, writes the picture and exits without
 dnl selecting the demux again, so video0 stays on MEMORY after the backdrop. The images made for these boards select the
 dnl demux source when a decoder is opened (lib/dvb/decoder.cpp). The Viper 4K V20, V30 and V40 (u5/u4, where showiframe
 dnl is the daemon and one source serves all decoders) and every other machine define nothing.
@@ -190,8 +194,8 @@ esac
 
 AC_MSG_CHECKING([whether boxtype $BOXTYPE is a board with libreader])
 case "$BOXTYPE" in
-	viper4k|sf8008|sf8008m|ustym4kpro|gbmv200)
-		AC_DEFINE([HAVE_HISILICON_LIBREADER],[1],[Define to 1 on the HiSilicon boards with libreader (viper4k, sf8008, sf8008m, ustym4kpro, gbmv200): a decoder selects the demux source when it is opened])
+	viper4k|sf8008|sf8008m|ustym4kpro|gbmv200|sx88v2|sx988)
+		AC_DEFINE([HAVE_HISILICON_LIBREADER],[1],[Define to 1 on the HiSilicon boards with libreader (viper4k, sf8008, sf8008m, ustym4kpro, gbmv200, sx88v2, sx988): a decoder selects the demux source when it is opened])
 		AC_MSG_RESULT([yes])
 		;;
 	*)

@@ -485,9 +485,10 @@ fi
 # Receivers with libreader (Octagon SF8008, SF8008 MINI, the first Amiko Viper 4K: HiSilicon boards on which the
 # platform daemon that brings up HDMI and the video path is libreader, started at boot by rcS S05 with 720P_50, and
 # showiframe only puts a picture on the video decoder). As the images made for these receivers do: libreader is started
-# again when it is not running (the block after the exit stops it after every end of enigma2 but halt, so each run of
-# enigma2 gets a fresh one, and it may also have ended by itself), and a showiframe still running is stopped before the
-# backdrop, so that no copy of it holds the video decoder when enigma2 starts. Only where libreader exists: the Viper 4K
+# again when it is not running (since 0.8.0 the block after the exit keeps a working one up across a restart of the
+# interface and stops it after the other ends but halt, so such a run gets a fresh one; it may also have ended by
+# itself), and a showiframe still running is stopped before the backdrop, so that no copy of it holds the video
+# decoder when enigma2 starts. Only where libreader exists: the Viper 4K
 # V20, V30 and V40 (u5/u4, where showiframe is the platform daemon) have none, and there this is one file test.
 # Whether libreader runs is read from /proc by the shell itself (no pidof or pgrep needed). The variables are only for
 # the tests on the PC; init sets none of them.
@@ -1266,8 +1267,29 @@ fi
 
 # Old FAT names can change their byte representation after mounting with UTF-8.
 # Repair only proven references, after restoration and before settings are loaded.
+# PRF0212D (02.12.2026, Eduard 11:17: faster than any other image): the program has work only with a FAT filesystem
+# mounted with utf8 (its mountpoints(): type vfat, option utf8 or utf8=1), with an interrupted repair to undo (plan.json in
+# its folder; the folder itself stays after a repair that ended well) or with something in place of that folder that it
+# refuses (a link, a file). These are checked here with shell built-ins, so the usual start (no such stick) no longer
+# starts a python3 for nothing (0.9 s on an SF8008 at every start of the interface).
 HDS_FAT_PROGRAM=${HDS_FAT_PROGRAM:-@bindir@/hds-migra-cai-fat.py}
-if [ "$hds_paza" = potrivit ] && [ -f "$HDS_FAT_PROGRAM" ]; then
+HDS_FAT_MONTARI=${HDS_FAT_MONTARI:-/proc/self/mounts}
+hds_fat=
+hds_fat_w=${HDS_SETARI%/*}/.hds-fat-referinte
+if [ -L "$hds_fat_w" ] || { [ -e "$hds_fat_w" ] && [ ! -d "$hds_fat_w" ]; } || [ -e "$hds_fat_w/plan.json" ] ||
+	[ -L "$hds_fat_w/plan.json" ]; then
+	hds_fat=1
+elif [ -r "$HDS_FAT_MONTARI" ]; then
+	while read -r hds_fat_d hds_fat_m hds_fat_t hds_fat_o hds_fat_r || [ -n "$hds_fat_t" ]; do
+		[ "$hds_fat_t" = vfat ] || continue
+		case ",$hds_fat_o," in
+			*,utf8,*|*,utf8=1,*) hds_fat=1; break ;;
+		esac
+	done < "$HDS_FAT_MONTARI"
+else
+	hds_fat=1
+fi
+if [ -n "$hds_fat" ] && [ "$hds_paza" = potrivit ] && [ -f "$HDS_FAT_PROGRAM" ]; then
 	python3 -E -s -B "$HDS_FAT_PROGRAM" --etc "${HDS_SETARI%/*}"
 fi
 
@@ -1617,8 +1639,12 @@ if [ "$ret" -gt 128 ] || [ "$ret" -eq 5 ]; then
 	paznic_motiv=""
 	# validarea semnului paznicului, pentru arhiva cauzei (hds_arhiveaza_cauza): absent, nevalid sau valid
 	paznic_validare=absent
+	# REV-UNI-R7 (03.12.2026): the watchdog wrote its mark for the enigma2 of THIS script (parinte=$$), valid or not: then
+	# libreader is not kept (block after the exit); a mark of an earlier run left by a failed archive does not count
+	paznic_semn_propriu=""
 	if [ -f "$HDS_PAZNIC_OPRIRE" ]; then
 		paznic_validare=nevalid
+		grep -qx "parinte=$$" "$HDS_PAZNIC_OPRIRE" 2>/dev/null && paznic_semn_propriu=1
 		if [ "$ret" -eq 143 ] || { [ "$ret" -eq 137 ] && grep -q '^sigkill=' "$HDS_PAZNIC_OPRIRE" 2>/dev/null; }; then
 			# digits only, no leading zero (a number like 08 is octal in $((...)) and an invalid one ends the shell)
 			paznic_up=$(sed -n 's/^uptime=//p' "$HDS_PAZNIC_OPRIRE" 2>/dev/null | head -n 1 | tr -cd 0-9 | cut -c1-12 |
@@ -1971,15 +1997,66 @@ if [ "$ret" -ne "1" ] && [ "$ret" -ne "0" ] && [ "$ret" -ne "3" ] && [ "$ret" -n
 	esac
 fi
 
-# Receivers with libreader (see the block before showiframe): after every end of enigma2 but halt (code 1) libreader
-# is stopped, as the images made for these receivers do; the next run of this script starts a fresh one before enigma2.
+# Receivers with libreader (see the block before showiframe). 0.8.0 (LBR0212A, 02.12.2026): libreader stays up across a
+# restart of the interface, as showiframe does on u5/u4 at 0 and 3 (block above), and also after an unclean end that
+# was asked for (below). Measured on the Octagon SF8008 (.134, 15 restarts and a SIGTERM and a SIGKILL): a libreader
+# stopped with SIGKILL leaves its audio cast (AO_Cast, 96 KB) and its sync instances (SYNC_Inst00..03, 4 KB each)
+# allocated in the media memory of the board (the MMZ zone "ddr" of 72 MB, ~4 MB free after a boot; /proc/media-mem);
+# only a reboot gives them back. A fresh libreader at every restart of the interface so took ~0.1 MB more each time, and
+# after ~35 restarts the next one could not create its audio cast ("cma: alloc 24 failed: -12", "AO_IOCTL_CastCreate
+# failed"), never held /dev/phi, and the block before showiframe restarted the whole receiver. A SIGTERM does not help:
+# libreader does not end on it, not even in 30 s, and the cast stays lost. Kept up, the same libreader keeps the same
+# cast (the count of blocks stays the same), the next enigma2 finds the picture, the sound and HDMI as they were, and
+# the interface is up sooner (no stop, no pause, no fresh daemon to wait for).
+# It stays up only while it still does its work: it holds /dev/phi for reading (hds_lr_cititor; on a board without
+# /dev/phi: it is alive, with files open, and it became a daemon: no libreader_blocat in HDS_LIBREADER_SEMN, a launcher
+# left in the board check is not kept) and its program was not replaced since it started (an update of the libreader
+# package brings the new program at the next start, as before), after:
+#   0 and 3   every restart of the interface (Restart Interface, an installed update, settings, the assistance...);
+#   oprire    an unclean end that was asked for (the cause "oprire" above: SIGTERM or SIGKILL sent by a package, a
+#             plugin or a trial package to restart the interface), but not when hds-watchdog had to stop enigma2 (an
+#             interface that no longer answered, or one that did not end after an exit it asked for: the hang may be
+#             in a call that libreader serves, so a fresh one is the help, as before). REV-UNI-R7 (03.12.2026): nor
+#             when the watchdog wrote its mark for the enigma2 of this script (parinte=$$) and the mark did not pass
+#             the check (at 137 the mark of the SIGTERM without sigkill=, the end more than 5 minutes after the mark):
+#             paznic_semn_propriu. A mark of an earlier run (left when its archive could not be written) does not
+#             count, so it does not stop libreader at every restart asked for.
+# Otherwise, after every end of enigma2 but halt (code 1), libreader is stopped as before: before a reboot or an update
+# of the front panel (2, 4), after a crash or another unexplained end (C++, Python, a fatal error, out of memory, a
+# signal from elsewhere), after a stop by the watchdog, when it no longer holds /dev/phi, and for Kodi as below; the next
+# run of this script starts a fresh one before enigma2. A second libreader beside the one kept (one stuck in its exit)
+# is left as it is: the start of the next run takes the one that holds /dev/phi.
 # After the stop its real end is waited for, at most HDS_LIBREADER_IESIRE seconds: one stuck in its exit keeps its name
 # in /proc, and the start of the next run would take it for a running one (it then stops it again and starts a fresh
 # one, see the block before showiframe).
 # For Kodi (code 15) it stays up when Kodi has its HiSilicon reader (the sound of Kodi goes through the same vendor
 # service; without it the driver can read freed memory); an older Kodi without the reader gets the stop as before.
 HDS_KODI_CITITOR=${HDS_KODI_CITITOR:-/usr/lib/kodi/kodi-hisi-reader}
-if [ "$ret" -ne "1" ] && [ -x "$HDS_LIBREADER" ] && { [ "$ret" -ne "15" ] || [ ! -x "$HDS_KODI_CITITOR" ]; }; then
+hds_lr_pastrat=""
+if [ -x "$HDS_LIBREADER" ]; then
+	case $ret in
+		0|3) hds_lr_pastrat=da ;;
+		*) [ "$ret" -gt 128 ] && [ "${cauza:-}" = oprire ] && [ -z "${paznic:-}" ] &&
+			[ -z "${paznic_semn_propriu:-}" ] && hds_lr_pastrat=da ;;
+	esac
+	if [ -n "$hds_lr_pastrat" ]; then
+		if [ -e "$HDS_LIBREADER_PHI" ]; then
+			hds_lr_pastrat=$(hds_lr_cititor 2>/dev/null)
+		elif grep -q '^libreader_blocat' "$HDS_LIBREADER_SEMN" 2>/dev/null; then
+			hds_lr_pastrat=""
+		else
+			hds_lr_pastrat=$(hds_lr_vii 2>/dev/null)
+		fi
+		for hds_p in $hds_lr_pastrat; do
+			case $(readlink "$HDS_LIBREADER_PROC/$hds_p/exe" 2>/dev/null) in
+				*" (deleted)") hds_lr_pastrat="" ;;
+			esac
+		done
+	fi
+fi
+if [ -n "$hds_lr_pastrat" ]; then
+	echo "[hds-libreader] libreader $hds_lr_pastrat kept up across the end of enigma2 (code $ret)"
+elif [ "$ret" -ne "1" ] && [ -x "$HDS_LIBREADER" ] && { [ "$ret" -ne "15" ] || [ ! -x "$HDS_KODI_CITITOR" ]; }; then
 	killall -9 libreader 2>/dev/null
 	hds_t=0
 	while [ -n "$(hds_lr_pids 2>/dev/null)" ] && [ "$hds_t" -lt "$HDS_LIBREADER_IESIRE" ]; do

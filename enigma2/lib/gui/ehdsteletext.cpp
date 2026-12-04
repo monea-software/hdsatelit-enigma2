@@ -312,7 +312,7 @@ private:
 
 eHdsTeletextWidget::eHdsTeletextWidget(eWidget *parent)
 	: eWidget(parent), m_glife(new eHdsTeletextGlife()), m_familie("Regular"), m_peste(0), m_arata_ascuns(0),
-	  m_stinse(0), m_are_intermitente(0), m_hd(0), m_sursa(-1), m_ms(0), m_contur(0), m_umbra(0), m_relief(0),
+	  m_stinse(0), m_are_intermitente(0), m_hd(0), m_sursa(-1), m_ms(0), m_marire(0), m_contur(0), m_umbra(0), m_relief(0),
 	  m_pagina(100), m_subcod(-1), m_subcod_aratat(-1), m_gasita(0),
 	  m_v_pagina(0), m_v_antet(0), m_v_colector(0), m_v_vazut(0), m_amanari(0), m_cere_antet(0), m_cere_corp(0), m_l(0), m_i(0), m_x0(0), m_y0(0),
 	  m_trad_pagina(0), m_trad_amprenta(0), m_amprenta(-1), m_trad_aratata(0)
@@ -351,6 +351,16 @@ void eHdsTeletextWidget::setPeste(int peste)
 	culoareaFundalului();
 	reface(true, true);
 	invalidate();
+}
+
+void eHdsTeletextWidget::setMarire(int marire)
+{
+	marire = (marire >= 0 && marire <= 2) ? marire : 0;
+	if (marire != m_marire)
+	{
+		m_marire = marire;
+		invalidate();
+	}
 }
 
 void eHdsTeletextWidget::setArataAscuns(int arata)
@@ -724,6 +734,19 @@ int eHdsTeletextWidget::event(int event, void *data, void *data2)
 		/* compunerile cerute de la desenul de dinainte, o singura data */
 		compuneCerute();
 		/* fereastra s-a curatat chiar inainte (transparent sau negru): copia pastreaza transparenta intocmai */
+		if (m_marire && m_i > 0 && m_l > 0)
+		{
+			const int latime = hdsttx::COLOANE * m_l;
+			const int inaltime = hdsttx::RANDURI * m_i;
+			const int sus = m_y0 - (m_marire == 2 ? inaltime : 0);
+			const eRect cadru(m_x0, m_y0, latime, inaltime);
+			if (m_poza_antet)
+				painter.blitScale(m_poza_antet, eRect(m_x0, sus, latime, 2 * m_i), cadru, 0);
+			ePtr<gPixmap> corp = (m_stinse && m_poza_corp_stinsa) ? m_poza_corp_stinsa : m_poza_corp;
+			if (corp)
+				painter.blitScale(corp, eRect(m_x0, sus + 2 * m_i, latime, 2 * (hdsttx::RANDURI - 1) * m_i), cadru, 0);
+			return 0;
+		}
 		if (m_poza_antet)
 			painter.blit(m_poza_antet, ePoint(m_x0, m_y0), eRect(), 0);
 		ePtr<gPixmap> corp = (m_stinse && m_poza_corp_stinsa) ? m_poza_corp_stinsa : m_poza_corp;

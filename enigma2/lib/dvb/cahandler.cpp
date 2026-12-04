@@ -153,11 +153,35 @@ int ePMTClient::enqueue(const char *data, int len, uint32_t service)
 		closeClient();
 		return -1;
 	}
+	int sent = 0;
+	if (m_output.empty())
+	{
+		// A writable local socket needs neither a heap queue nor GUI timer changes.
+		// Keep only an unsent tail; a previous block always keeps FIFO ownership.
+		while (sent < len)
+		{
+			ssize_t n = ::send(m_fd, data + sent, len - sent, MSG_NOSIGNAL);
+			if (n > 0) { sent += n; continue; }
+			if (n < 0 && errno == EINTR) continue;
+			if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) break;
+			closeClient();
+			return -1;
+		}
+		if (sent == len)
+		{
+			if (service)
+			{
+				if (parent) parent->noteCapmt(this, service);
+				eDVBCAService::notifyCapmtDelivered(service);
+			}
+			return m_closed ? -1 : len;
+		}
+	}
 	OutputBlock block;
 	block.service = service;
-	block.bytes.append(data, len);
+	block.bytes.append(data + sent, len - sent);
 	m_output.push_back(std::move(block));
-	m_output_size += len;
+	m_output_size += len - sent;
 	if (m_output.size() == 1) m_write_timeout->start(5000, true);
 	flushOutput();
 	return m_closed ? -1 : len; // accepted in the bounded queue, completion is signalled below
@@ -645,7 +669,7 @@ void eDVBCAHandler::noteCw(const eServiceReferenceDVB &service)
 
 void eDVBCAHandler::writeStat()
 {
-	char text[1024];
+	char text[2048];
 	/* 0.7.4: schimbari_paritate, chei_intarziate (cuvantul venit dupa schimbare), asteptari, asteptare_ms (in total),
 	   asteptare_max_ms, asteptari_expirate (eDVBCSAEngine::releaseHolds); chei_verificate, chei_gresite
 	   (cheia unei perioade noi care nu descifreaza un inceput de PES: linia modulului a dat un cuvant gresit) */
@@ -653,14 +677,17 @@ void eDVBCAHandler::writeStat()
 		"biblioteca=%d\nclient=%d\nprotocol=%d\ngata=%d\nconexiune=%lu\ndovedit=%d\ncuvinte=%lu\ncuvinte_legatura=%lu\n"
 		"ecm=%lu\nservicii_cu_cuvinte=%zu\nactive=%d\ndescifrate=%llu\nanulate=%llu\nchei=%llu\n"
 		"schimbari_paritate=%llu\nchei_intarziate=%llu\nasteptari=%llu\nasteptare_ms=%llu\nasteptare_max_ms=%llu\n"
-		"asteptari_expirate=%llu\nchei_verificate=%llu\nchei_gresite=%llu\nverdicte_trimise=%llu\nverdicte_pierdute=%llu\n",
+		"asteptari_expirate=%llu\nchei_verificate=%llu\nchei_gresite=%llu\nverdicte_trimise=%llu\nverdicte_pierdute=%llu\n"
+		"anulate_fara_cheie=%llu\nanulate_payload_invalid=%llu\nanulate_start_video=%llu\nanulate_decodor=%llu\n",
 		eDVBCSAEngine::isAvailable() ? 1 : 0, m_protocol3_established ? 1 : 0, protocolVersion(), softCsaReady() ? 1 : 0,
 		m_connection, (m_protocol3_established && m_cw_connection) ? 1 : 0, m_cw_count, m_cw_connection, m_ecm_info_count,
 		m_cw_services.size(), eDVBCSASession::activeCount(), g_csa_counters.descrambled.load(),
 		g_csa_counters.nulled.load(), g_csa_counters.keys.load(), g_csa_counters.flips.load(),
 		g_csa_counters.late.load(), g_csa_counters.waits.load(), g_csa_counters.wait_ms.load(),
 		g_csa_counters.wait_max_ms.load(), g_csa_counters.wait_expired.load(), g_csa_counters.key_checks.load(),
-		g_csa_counters.bad_keys.load(), g_csa_counters.verdicts_sent.load(), g_csa_counters.verdicts_lost.load());
+		g_csa_counters.bad_keys.load(), g_csa_counters.verdicts_sent.load(), g_csa_counters.verdicts_lost.load(),
+		g_csa_counters.nulled_no_key.load(), g_csa_counters.nulled_bad_payload.load(),
+		g_csa_counters.nulled_video_start.load(), g_csa_counters.nulled_decoder.load());
 	if (n <= 0 || n >= (int)sizeof(text) || m_stat_last == text)
 		return;
 	m_stat_last = text;
@@ -716,6 +743,21 @@ void eDVBCAHandler::capmtBuilt(eDVBCAService *service, bool isUpdate)
 	for (std::list<ePMTClient*>::iterator it = clients.begin(); it != clients.end(); ++it)
 		if ((*it)->ready())
 			service->writeCAPMTObject(*it, list_management);
+}
+
+bool eDVBCAHandler::retryServiceStartup(eDVBCAService *service)
+{
+	if (!service || !m_protocol3_established || clients.size() != 1)
+		return false;
+	ePMTClient *client = clients.front();
+	if (!client->ready() || client->protocolVersion() != 3)
+		return false;
+	// Recreate only this subscription. The bounded output queue preserves the
+	// stop/start order, including a partial write; other services keep playing.
+	if (service->writeCAPMTObject(client, LIST_UPDATE, CMD_NOT_SELECTED) < 0)
+		return false;
+	int list = eDVBCAService::numberOfServices() == 1 ? LIST_ONLY : LIST_ADD;
+	return service->writeCAPMTObject(client, list) >= 0;
 }
 
 void eDVBCAHandler::serviceRemoved(eDVBCAService *service)
@@ -859,6 +901,10 @@ PyObject *hdsSoftCsaStare()
 	PutToDict(r, "ecm", (long)(h ? h->ecmInfoCount() : 0));
 	PutToDict(r, "descifrate", (long)g_csa_counters.descrambled.load());
 	PutToDict(r, "anulate", (long)g_csa_counters.nulled.load());
+	PutToDict(r, "anulate_fara_cheie", (long)g_csa_counters.nulled_no_key.load());
+	PutToDict(r, "anulate_payload_invalid", (long)g_csa_counters.nulled_bad_payload.load());
+	PutToDict(r, "anulate_start_video", (long)g_csa_counters.nulled_video_start.load());
+	PutToDict(r, "anulate_decodor", (long)g_csa_counters.nulled_decoder.load());
 	PutToDict(r, "chei", (long)g_csa_counters.keys.load());
 	PutToDict(r, "chei_verificate", (long)g_csa_counters.key_checks.load());
 	PutToDict(r, "chei_gresite", (long)g_csa_counters.bad_keys.load());

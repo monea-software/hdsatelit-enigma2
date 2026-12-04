@@ -1056,7 +1056,7 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 	ENABLE_RESUME_SUPPORT = True
 	ALLOW_SUSPEND = True
 		
-	def __init__(self, session, service):
+	def __init__(self, session, service, lastservice=None):
 		Screen.__init__(self, session)
 		
 		# HDSatelit (tastele Viper): EPG = detaliile emisiunii inregistrate, cele doua taste cu desen de
@@ -1088,7 +1088,7 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 		# playerului, nu o extensie: un rand in lista tastei albastre, numai cand ce merge are marcaje (cue sheet)
 		self.addExtension((self.hdsNumeEditorMarcaje, self.hdsEditorMarcaje, self.hdsAreMarcaje))
 
-		self.lastservice = session.nav.getCurrentlyPlayingServiceReference()
+		self.lastservice = lastservice if lastservice is not None else session.nav.getCurrentlyPlayingServiceReference()
 		# filmul acestui player: o adresa de retea data de un plugin (YouTube in direct, un film IPTV) nu e un canal
 		# pornit peste film (hdsVerificaCanalul)
 		self.hdsRefFilm = service

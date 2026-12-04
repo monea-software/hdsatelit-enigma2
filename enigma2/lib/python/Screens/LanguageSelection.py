@@ -131,12 +131,15 @@ class LanguageSelection(Screen):
 		# ca pagina web (limba_interfata_web): alegerea ramane si dupa o oprire fara iesire curata
 		from Components.config import configfile
 		configfile.save()
+		if lang in language.lang:
+			from Components import HdsLimbaRestaurare
+			HdsLimbaRestaurare.cereAcum(self.session, spus=True)
 		print("ok")
 
 	def updateList(self):
 		first_time = not self.list
 
-		languageList = language.getLanguageList(suplimentare=not isinstance(self, LanguageWizard))
+		languageList = language.getLanguageList(suplimentare=True)
 		if not languageList: # no language available => display only english
 			list = [ LanguageEntryComponent("en", _cached("en_EN"), "en_EN") ]
 		else:

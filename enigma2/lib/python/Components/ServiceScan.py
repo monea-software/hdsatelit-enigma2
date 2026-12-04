@@ -153,6 +153,16 @@ class ServiceScan:
 							tp.frequency,
 							{ tp.Bandwidth_8MHz : "Bw 8MHz", tp.Bandwidth_7MHz : "Bw 7MHz", tp.Bandwidth_6MHz : "Bw 6MHz",
 								tp.Bandwidth_Auto : "Bw Auto" }.get(tp.bandwidth, tp.Bandwidth_Auto))
+					elif tp_type == getattr(iDVBFrontend, "feATSC", 3):
+						# ATS0312A: „ATSC 8VSB 503 MHz (RF 19)”
+						tp = transponder.getATSC()
+						network = "ATSC"
+						from Tools.Transponder import canalAtsc
+						canal = canalAtsc(tp.frequency)
+						tp_text = "%s %s %d MHz%s" % ("ATSC" if tp.system == 0 else _("Cablu SUA"),
+							{0: "AUTO", 1: "QAM16", 2: "QAM32", 3: "QAM64", 4: "QAM128", 5: "QAM256", 6: "8VSB",
+								7: "16VSB"}.get(tp.modulation, "AUTO"),
+							tp.frequency // 1000000, (" (RF %d)" % canal) if canal else "")
 					else:
 						print("unknown transponder type in scanStatusChanged")
 				self.network.setText(network)
@@ -463,6 +473,9 @@ class ServiceScan:
 		if tp_type == iDVBFrontend.feTerrestrial:
 			tp = transponder.getDVBT()
 			return (tp_type, tp.frequency), None
+		if tp_type == getattr(iDVBFrontend, "feATSC", 3):
+			tp = transponder.getATSC()
+			return (tp_type, tp.frequency), None
 		return None, None
 
 	def noteProgress(self, transponder):
@@ -522,6 +535,8 @@ class ServiceScan:
 					fel, pos = "cablu", None
 				elif kind.endswith("Terrestrial"):
 					fel, pos = "terestru", None
+				elif kind.endswith("ATSC"):
+					fel, pos = "atsc", None
 				else:
 					continue
 				k = T.cheie(fel, pos, retea) if T is not None else fel
@@ -610,7 +625,7 @@ class ServiceScan:
 					grupe.setdefault(k, []).append(each)
 			for k, secunde in grupe.items():
 				print("[ServiceScan] %s: %d transpondere masurate, media invatata %s s" % (k, len(secunde), timpi.invata(k, secunde)))
-			timpi.scrie()
+			timpi.scrie_in_fundal()
 		except Exception as e:
 			print("[ServiceScan] invatarea timpilor: %r" % (e,))
 		self.passMeasured = []
@@ -916,6 +931,8 @@ class ServiceScan:
 					pozitii.add("cablu")
 				elif kind.endswith("Terrestrial"):
 					pozitii.add("terestru")
+				elif kind.endswith("ATSC"):
+					pozitii.add("atsc")
 		transpondere = None
 		if self.hdsUltima is not None:
 			try:
@@ -948,6 +965,9 @@ class ServiceScan:
 				elif kind.endswith("Terrestrial"):
 					if _("Terrestrial") not in places:
 						places.append(_("Terrestrial"))
+				elif kind.endswith("ATSC"):
+					if "ATSC" not in places:
+						places.append("ATSC")
 		if sats and not places:
 			return (_("Satellite: %s") if len(sats) == 1 else _("Satellites: %s")) % ", ".join(sats)
 		if sats or places:

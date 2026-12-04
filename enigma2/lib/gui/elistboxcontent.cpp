@@ -175,6 +175,43 @@ static int valueStart(gFont *font, const std::string &label, int labelLeft, int 
 	return start > separation ? start : separation;
 }
 
+/*
+    HDSatelit: the right edge of the label of a settings row with a value ("text"). valueStart keeps at most two thirds of
+    the row for the label, so a long label next to a short value ("Show the bouquet editing actions in the first menu" /
+    "No") was cut on the rows not selected although the row had room for both. A label that does not fit in its place
+    gets the row up to the drawn value and a gap (the value stays right aligned, where it was). When the label and the
+    value do not fit in the row together, or the value is not a plain text (slider, text being written, picture), the
+    place stays as before: the label is cut before the value and scrolls on the selected row.
+ */
+static int labelRoom(gFont *labelFont, gFont *valueFont, const char *label, ePyObject value, int labelLeft, int labelRight,
+	int valueStart, int valueRight)
+{
+	if (!label || !*label || !labelFont || !valueFont || PyTuple_Size(value) < 2 || labelRight >= valueRight)
+		return labelRight;
+	if (eDerulare::surelyFits(label, labelFont, labelRight - labelLeft))
+		return labelRight;
+	std::string type_buffer;
+	const char *type = listboxText(PyTuple_GET_ITEM(value, 0), type_buffer, 0);
+	if (!type || strcmp(type, "text"))
+		return labelRight;
+	std::string value_buffer;
+	const char *text = listboxText(PyTuple_GET_ITEM(value, 1), value_buffer, 0);
+	if (!text)
+		return labelRight;
+	int valueLeft = valueRight;
+	if (*text)
+	{
+		ePtr<eTextPara> para = new eTextPara(eRect(0, 0, valueRight, 100));
+		para->setFont(valueFont);
+		para->renderString(text, 0);
+		valueLeft = valueRight - para->getBoundBox().width();
+	}
+		/* a value wider than its column keeps the column (it is cut there and scrolls, as before) */
+	if (valueLeft < valueStart)
+		return labelRight;
+	return std::max(labelRight, valueLeft - VALUE_GAP);
+}
+
 iListboxContent::~iListboxContent()
 {
 }
@@ -602,8 +639,15 @@ void eListboxPythonConfigContent::paint(gPainter &painter, eWindowStyle &style, 
 				PyErr_Print();
 			std::string label_buffer;
 			const char *string = listboxText(text, label_buffer, "<not-a-string>");
+				/* HDSatelit (THM0112B): rows drawn as cards (itemCornerRadius for every row, the Simplu theme) keep the
+				   value as far from the right edge of the card as the label is from its left edge (textOffset):
+				   value_pad is taken off the right of every place below; other lists have 0, as before */
+			int value_pad = (local_style && local_style->m_item_radius[0] > 0 && local_style->m_text_offset_set)
+				? std::max(0, std::min(local_style->m_text_offset.x(), m_itemsize.width() / 4)) : 0;
 			eSize item_left = eSize(m_seperation, m_itemsize.height());
 			eSize item_right = eSize(m_itemsize.width() - m_seperation, m_itemsize.height());
+			if (value_pad)
+				item_right.setWidth(std::max(1, item_right.width() - value_pad));
 			int label_dx = (local_style && local_style->m_text_offset_set) ? local_style->m_text_offset.x() : 0;
 				/* HDSatelit: the label has the row up to its value (valueStart: after a label wider than the
 				   separation, up to two thirds of the row), or the whole row without a value. A label wider than
@@ -612,17 +656,14 @@ void eListboxPythonConfigContent::paint(gPainter &painter, eWindowStyle &style, 
 			/* HDSatelit 0.7.4: a title row (no value) in the header font of the skin, when it gives one */
 			ePtr<gFont> label_font = (PyTuple_Size(item) < 2 && local_style && local_style->m_headerfont) ? local_style->m_headerfont : fnt;
 			int value_start = valueStart(label_font, string, label_dx, m_seperation, m_itemsize.width());
-			int label_right = PyTuple_Size(item) >= 2 ? std::max(m_seperation, value_start - VALUE_GAP) : m_itemsize.width();
-			eDerulare::drawLine(painter, label_font, eRect(ePoint(offset.x() + label_dx, offset.y()), eSize(label_right - label_dx, item_left.height())), string, gPainter::RT_HALIGN_LEFT | vflags, scroller);
+			int label_right = PyTuple_Size(item) >= 2 ? std::max(m_seperation, value_start - VALUE_GAP) : m_itemsize.width() - value_pad;
 
 				/* when we have no label, align value to the left. (FIXME:
 				   don't we want to specifiy this individually?) */
 			int value_alignment_left = !*string;
 
-				/* string may point into text, so text is released only after its last use */
-			Py_XDECREF(text);
-
-				/* now, handle the value. get 2nd part from tuple*/
+				/* now, handle the value. get 2nd part from tuple; it is read before the label is drawn, so that the
+				   label can be given the room the value leaves (labelRoom) */
 			if (PyTuple_Size(item) >= 2) // when no 2nd entry is in tuple this is a non selectable entry without config part
 				value = PyTuple_GET_ITEM(item, 1);
 
@@ -640,6 +681,18 @@ void eListboxPythonConfigContent::paint(gPainter &painter, eWindowStyle &style, 
 				Py_DECREF(args);
 					/* the PyInt was stolen. */
 			}
+
+			if (!value_alignment_left && value && PyTuple_Check(value))
+				label_right = labelRoom(label_font, fnt2, string, value, label_dx, label_right, value_start, m_itemsize.width() - value_pad);
+			eDerulare::drawLine(painter, label_font, eRect(ePoint(offset.x() + label_dx, offset.y()), eSize(label_right - label_dx, item_left.height())), string, gPainter::RT_HALIGN_LEFT | vflags, scroller);
+
+				/* string may point into text, so text is released only after its last use */
+			Py_XDECREF(text);
+
+				/* HDSatelit (THM0112B): the value in its own colour on the rows not selected (valueColor); the next row
+				   sets its colours again at its start, as every row does */
+			if (!selected && local_style && local_style->m_value_color_set)
+				painter.setForegroundColor(local_style->m_value_color);
 
 				/*  check if this is really a tuple */
 			if (value && PyTuple_Check(value))
@@ -667,6 +720,8 @@ void eListboxPythonConfigContent::paint(gPainter &painter, eWindowStyle &style, 
 								   that fits is drawn as before, on the right. The place starts at the column, or after
 								   a label wider than the column (valueStart). */
 							eRect column(offset + eSize(value_start, 0), eSize(m_itemsize.width() - value_start, m_itemsize.height()));
+							if (value_pad)
+								column = eRect(column.left(), column.top(), std::max(1, column.width() - value_pad), column.height());
 							eDerulare::drawLine(painter, fnt2, column, value, gPainter::RT_HALIGN_RIGHT | vflags, scroller);
 						}
 
@@ -721,6 +776,8 @@ void eListboxPythonConfigContent::paint(gPainter &painter, eWindowStyle &style, 
 							/* HDSatelit: with a label wider than the column the place starts after it (valueStart) */
 						int xoffs = value_alignment_left ? 0 : value_start;
 						eSize area = value_alignment_left ? item_right : eSize(m_itemsize.width() - xoffs, m_itemsize.height());
+						if (value_pad && !value_alignment_left)
+							area.setWidth(std::max(1, area.width() - value_pad));
 						ePtr<eTextPara> para = new eTextPara(eRect(offset + eSize(xoffs, 0), area));
 						para->setFont(fnt2);
 						para->renderString(text, 0);
@@ -742,6 +799,7 @@ void eListboxPythonConfigContent::paint(gPainter &painter, eWindowStyle &style, 
 							   and moves sideways so that the marked glyphs, the cursor, stay visible (cursorShift
 							   above). A value that fits is drawn exactly as before. */
 						int placeLeft = offset.x() + xoffs, placeRight = offset.x() + m_itemsize.width();
+						placeRight -= value_pad;
 						bool fits = lineFits(para, placeRight - placeLeft);
 						int dx = 0;
 						if (!fits)

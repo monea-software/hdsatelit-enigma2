@@ -94,6 +94,29 @@ private:
 	int m_writer_restarts;
 	void restartWriter();
 	void recordEvent(int event);
+
+	/* SCB0112A (01.12.2026, Vu+ Duo 4K Lite, asistenta AS345): the dvr of the playback demux refused every write of the
+	   loop (writes=0, loop_full = reads) while the keys came and the stream was descrambled; the decoder kept the last
+	   picture of the channel before. On the GigaBlue gb7252 driver (DVR1, AS240) dvr<N> feeds demux<N> only with the
+	   source DMX_SOURCE_DVR0 + N, and a write without that source is refused at once; the Lite is built on the same
+	   platform. So when the loop reports that the dvr took nothing (eventDvrRefused, a whole second after the decoder
+	   started), the other source is tried once: DVR0 <-> DVR0 + N; if that one is refused too, the first one comes back
+	   and nothing more is tried on this loop. The source that made the writes go in (eventDvrAccepted) is kept for the
+	   process: the next loops start with it. Only where the dvr never took anything, so a receiver whose loop works
+	   never gets here; HiSilicon has its own path and never sends these events.
+	   SCB0212A (02.12.2026): the cause on both boards is the dvr_source_offset of their drivers (24 on the Lite, 18 on
+	   gb7252): DMX_SOURCE_DVR0 + N below it is a tuner number for them. eDVBDemux::setSourcePVR now counts the dvr from
+	   that offset (lib/dvb/demux.cpp), so the first source is already taken and this change is only the last resort. */
+	int m_dvr_source;          // the source of the playback demux now: 0 = DVR0, otherwise DVR0 + this number
+	int m_dvr_source_first;    // the one it had at start()
+	int m_dvr_switches;        // changes made on this loop
+	int64_t m_decoder_since;   // monotonic ms when the decoder of the loop was given (0: none)
+	int64_t m_dvr_switch_time; // monotonic ms of the last change
+	static int s_dvr_own_number; // -1 unknown, 0 DVR0 works, 1 DVR0 + the number of the demux works (for the process)
+	static const int DVR_REFUSED_AFTER_MS = 1000; // a whole refused second (LOOP_DROP_MS of lib/base/filepush.cpp)
+	void dvrRefused();
+	void dvrAccepted();
+	int setDvrSource(int source);
 	// a new recorder on the data demux into the dvr (start, and a restart: a stopped recorder is not started again)
 	int startRecorder();
 };

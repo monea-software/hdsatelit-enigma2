@@ -100,10 +100,15 @@ public:
 		   cerere porneste un pas; in pasul pornit, fiecare fereastra care se arata sau se ascunde isi compune zona in imaginea
 		   „inainte” (in RAM), cu ce se vede inca. La urmatorul paint() zona schimbata trece de la „inainte” la „dupa”. */
 	void hdsInainteDeSchimbare(eWidget *root, int cere);
+		/* HDSatelit (THM0112B): the colour seen under the window `root` at the screen point `p` (outside the rounded
+		   shape of root): the background of the widget of another window that draws there. false = root draws there
+		   itself, or only the screen background (the TV picture) is there, or the desktop composes in buffers. */
+	bool hdsCuloareSub(const eWidget *root, const ePoint &p, gRGB &culoare);
 #endif
 private:
 	ePtrList<eWidget> m_root;
 	void calcWidgetClipRegion(eWidget *widget, gRegion &parent_visible);
+	static bool hdsCuloareLa(eWidget *widget, const ePoint &p, gRGB &culoare);
 	void paintBackground(eWidgetDesktopCompBuffer *comp);
 	
 	eMainloop *m_mainloop;

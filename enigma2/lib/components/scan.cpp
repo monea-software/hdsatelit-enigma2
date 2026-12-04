@@ -4,6 +4,7 @@
 #include <lib/components/scan.h>
 #include <lib/base/eerror.h>
 #include <lib/dvb/scan.h>
+#include <lib/dvb/hdsatsc.h>
 
 /* HDSatelit: steagul trece neschimbat la eDVBScan::start */
 static_assert((int)eComponentScan::hdsNitInformativ == (int)eDVBScan::hdsNitInformativ, "steagul NIT informativ");
@@ -70,6 +71,13 @@ void eComponentScan::addInitial(const eDVBFrontendParametersTerrestrial &p)
 {
 	ePtr<eDVBFrontendParameters> parm = new eDVBFrontendParameters();
 	parm->setDVBT(p);
+	m_initial.push_back(parm);
+}
+
+void eComponentScan::addInitial(const eDVBFrontendParametersATSC &p)
+{
+	ePtr<eDVBFrontendParameters> parm = new eDVBFrontendParameters();
+	parm->setATSC(p);
 	m_initial.push_back(parm);
 }
 
@@ -286,6 +294,10 @@ void eComponentScan::clearNewFlags()
 							break;
 						case iDVBFrontend::feTerrestrial:
 							db->removeFlags(eDVBService::dxNewFound, 0xEEEE0000, -1, -1, -1);
+							break;
+						case iDVBFrontend::feATSC:
+							/* semnul "toate canalele ATSC" (lib/dvb/hdsatsc.h), nu un spatiu de nume */
+							db->removeFlags(eDVBService::dxNewFound, (int)hdsatsc::HDS_ATSC_TOATE, -1, -1, -1);
 							break;
 					}
 				}

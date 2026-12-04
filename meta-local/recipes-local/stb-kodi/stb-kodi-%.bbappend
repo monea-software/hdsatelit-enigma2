@@ -19,7 +19,9 @@
 # 4K: interfata Kodi ramane 1080p (HIFB/Mali fix, peticele 0020/0033); video-ul merge pe decodorul receptorului la
 # rezolutia lui, iesirea HDMI e cea pusa la pornirea Kodi (pluginul o trece pe 2160p cand televizorul o prefera).
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
+inherit python3native
 SRC_URI:append = " file://media-center"
+SRC_URI:append = " file://hds-artwork.py"
 # Mali-450 clips subtitle glyphs placed exactly on the near plane. Keep the
 # fix local to HiSilicon; ordinary GUI depths and other platforms stay intact.
 SRC_URI:append = "${@' file://hds-mali-subtitle-depth.patch' if d.getVar('HISI_STB') == '1' else ''}"
@@ -36,6 +38,7 @@ RRECOMMENDS:${PN}:remove = " \
 "
 
 do_install:append() {
+    ${PYTHON} ${UNPACKDIR}/hds-artwork.py ${D}${datadir}/kodi/addons/skin.estuary
     mc=${UNPACKDIR}/media-center
     for f in splash.jpg vendor_logo.png vendor_icon.png icon256x256.png; do
         install -m 0644 $mc/media/$f ${D}${datadir}/kodi/media/$f
@@ -114,3 +117,4 @@ python hds_kodi_cec_implicit() {
 }
 do_install[postfuncs] += "hds_kodi_cec_implicit"
 PR:append = ".td8b1"
+PR:append = ".tdn0112a1"

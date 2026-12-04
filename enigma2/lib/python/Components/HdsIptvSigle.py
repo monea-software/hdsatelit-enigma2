@@ -9,10 +9,11 @@ omului: hds_iptv/sigle, oricate fisiere (0.8.0, PCN9: plafonul de 256 de fisiere
 mare); cele mai vechi pleaca numai cand pe disc raman sub pragul HdsIptvClient.pragLiber (memoria interna lasa loc listelor
 si actualizarilor). Numele este cel standard, obtinut
 din I.refCanal, astfel ca aceeasi sigla apare si in Favorite. Nu pastram URL-uri
-in numele fisierelor, in index ori in jurnal. PNG si JPEG, maximum 1 MiB,
+in numele fisierelor, in index ori in jurnal. PNG si JPEG, maximum 2 MiB,
 512 x 512 si 262144 pixeli; celelalte formate pastreaza pictograma obisnuita.
 """
 import hashlib
+import _thread
 import json
 import os
 import re
@@ -28,8 +29,8 @@ from Components import HdsIptvSurse as I
 from Components import HdsIptvClient as C
 
 # 25.11.2026 (AS206, pe receptorul unui om): siglele unei surse erau PNG 512x512 de 272-350 KB; la 256 KiB ramaneau
-# 108 canale fara sigla. MAX_PIXELI da voie la 512x512, deci plafonul de octeti il urmeaza: 1 MiB.
-MAX_OCTETI = 1024 * 1024
+# 108 canale fara sigla. MAX_PIXELI da voie la 512x512, deci unele PNG necomprimate trec putin de 1 MiB.
+MAX_OCTETI = 2 * 1024 * 1024
 MAX_LATURA = 512
 MAX_PIXELI = 262144
 LIBER_OCTETI = None               # None: pragul HdsIptvClient.pragLiber al discului (o proba il poate pune de mana)
@@ -48,6 +49,9 @@ _ratate = OrderedDict()
 _fir = None
 _generatie = 0
 _catalog = None                 # numai ultima sursa, fara copii ale adreselor fluxurilor
+_locale = OrderedDict()         # nume -> (ceas monoton, cale, mtime); fara adrese sau antete
+LOCAL_S = 1.0
+MAX_LOCALE = 512
 
 
 def dosar():
@@ -84,6 +88,23 @@ def cauta(ref):
 			if os.path.isfile(cale):
 				return cale
 	return ""
+
+
+def cautaFundal(ref):
+	"""Pe UI, numai fotografia locala; existenta si data fisierului pe lucratorul existent."""
+	n = _numeCache(ref)
+	if not n:
+		return ""
+	acum = time.monotonic()
+	with _lacat:
+		vechi = _locale.get(n)
+		if vechi is not None and 0 <= acum - vechi[0] < LOCAL_S:
+			return vechi[1]
+		_locale[n] = (acum, vechi[1] if vechi else "", vechi[2] if vechi else 0)
+		while len(_locale) > MAX_LOCALE:
+			_locale.popitem(last=False)
+	_pune(("local", n), ("local", str(ref)))
+	return vechi[1] if vechi else ""
 
 
 def _dimensiuni(w, h):
@@ -258,14 +279,14 @@ def descarcaSigla(s, adresa, antete=None):
 	return _citeste(adresa, dict(C.anteteSursa(s), **C.anteteCurate(antete)))
 
 
-def _aduce(s, canal):
+def _aduce(s, canal, ref=None):
 	global _generatie
 	if len(canal) < 5 or not isinstance(canal[4], dict):
 		return
 	adresa = canal[4].get("logo")
 	if not isinstance(adresa, str) or not adresa.lower().startswith(("http://", "https://")):
 		return
-	ref = I.refCanal(s["id"], canal[0])
+	ref = ref or I.refCanal(s["id"], canal[0])
 	n = nume(ref)
 	if not n:
 		return
@@ -281,6 +302,9 @@ def _aduce(s, canal):
 		pass
 	date = descarcaSigla(s, adresa, canal[4].get("antete"))
 	ext = verifica(date)
+	if ext == ".png":
+		from Components.HdsDvbISigle import comprimaPng
+		date = comprimaPng(date)
 	os.makedirs(dosar(), mode=0o700, exist_ok=True)
 	os.chmod(dosar(), 0o700)
 	cale = os.path.join(dosar(), n + ext)
@@ -316,7 +340,7 @@ def _dinDisc(sid, cheie):
 
 
 def _bucla():
-	global _fir
+	global _fir, _generatie
 	while True:
 		with _lacat:
 			if not _coada:
@@ -325,18 +349,56 @@ def _bucla():
 			cheie, lucrare = _coada.popitem(last=False)
 		reusit = False
 		try:
-			date = _dinDisc(*lucrare[1:]) if lucrare[0] == "ref" else lucrare[1:]
-			if date:
-				reusit = bool(_aduce(*date))
+			if lucrare[0] == "local":
+				ref = lucrare[1]
+				cale = cauta(ref)
+				mtime = os.stat(cale).st_mtime if cale else 0
+				n = _numeCache(ref)
+				with _lacat:
+					vechi = _locale.get(n)
+					_locale[n] = (time.monotonic(), cale, mtime)
+					while len(_locale) > MAX_LOCALE:
+						_locale.popitem(last=False)
+					if vechi is None or vechi[1] != cale:
+						_generatie += 1
+				reusit = True
+			elif lucrare[0] == "dvbi":
+				from Components import HdsDvbIDate as D
+				ref = lucrare[1]
+				canal = D.canalUrl(D.urlDinRef(ref))
+				if canal and canal.get("logo"):
+					reusit = bool(_aduce({}, [0, "", "", "", {"logo": canal["logo"]}], ref))
+			else:
+				date = _dinDisc(*lucrare[1:]) if lucrare[0] == "ref" else lucrare[1:]
+				if date:
+					reusit = bool(_aduce(*date))
 		except Exception:
 			# Nici URL-uri, nici antete sau exceptii care pot contine parola in jurnal.
 			pass
 		finally:
 			with _lacat:
-				if not reusit:
+				if not reusit and lucrare[0] != "local":
 					_ratate[cheie] = time.monotonic()
 				while len(_ratate) > 512:
 					_ratate.popitem(last=False)
+
+
+class _Fir:
+	def __init__(self):
+		self.gata = threading.Event()
+		_thread.start_new_thread(self.ruleaza, ())
+
+	def ruleaza(self):
+		try:
+			_bucla()
+		finally:
+			self.gata.set()
+
+	def is_alive(self):
+		return not self.gata.is_set()
+
+	def join(self, termen=None):
+		self.gata.wait(termen)
 
 
 def _pune(cheie, lucrare):
@@ -352,9 +414,11 @@ def _pune(cheie, lucrare):
 			_coada.popitem(last=False)
 		_coada[cheie] = lucrare
 		if _fir is None:
-			_fir = threading.Thread(target=_bucla, name="HdsIptvSigle")
-			_fir.daemon = True
-			_fir.start()
+			try:
+				_fir = _Fir()
+			except Exception:
+				_fir = None
+				_coada.pop(cheie, None)
 
 
 def activ():
@@ -390,15 +454,16 @@ def cereReferinte(refs):
 	if not activ():
 		return
 	for ref in islice(refs, MAX_COADA):
-		veche = cauta(ref)
-		try:
-			if veche and 0 <= time.time() - os.stat(veche).st_mtime < VALABIL_S:
-				continue
-		except OSError:
-			pass
+		veche = cautaFundal(ref)
+		with _lacat:
+			date = _locale.get(_numeCache(ref))
+		if veche and date and 0 <= time.time() - date[2] < VALABIL_S:
+			continue
 		parti = str(ref or "").split(":", 10)
 		if len(parti) < 11:
 			continue
 		p = _LOCAL.match(unquote(parti[10]).rstrip(":"))
 		if p:
 			_pune(_numeCache(ref), ("ref", p.group(1), p.group(2)))
+		elif parti[0] == "4097":
+			_pune(_numeCache(ref), ("dvbi", str(ref)))

@@ -78,6 +78,7 @@ public:
 	static RESULT register_service( const eServiceReferenceDVB &ref, int demux_nums[2], eDVBCAService *&caservice, const void *owner = nullptr, uint32_t usage = 1 );
 	static RESULT unregister_service( const eServiceReferenceDVB &ref, int demux_nums[2], eTable<ProgramMapSection> *ptr, const void *owner = nullptr );
 	void buildCAPMT(eTable<ProgramMapSection> *ptr);
+	bool retryLiveStartup(const void *owner);
 	sigc::signal<void(long long)> caPmtTrimis;
 
 		/* for eDVBCAHandler (lib/dvb/cahandler.cpp): the CA PMT with the protocol 3 header (0xA5, message id), the list
@@ -335,6 +336,11 @@ public:
 	void setAITReading(bool on) { m_ait_wanted = on; }
 		/* CA PMT-ul din memorie (vezi m_ca_din_memorie); oprit din oficiu, se cere inainte de tune / tuneExt */
 	void setCaDinMemorie(bool on) { m_ca_din_memorie = on; }
+#ifndef SWIG
+	/* The SoftCSA receiver is registered before this request; let the CAM
+	   work while the recorder and the hardware decoder are being prepared. */
+	void startCachedCa() { trimiteCaDinMemorie(); }
+#endif
 		/* fara inscriere la modulul de acces si la CI (vezi m_decodare_mai_tarziu); se cere inainte de tune / tuneExt */
 	void setDecodareMaiTarziu(bool on) { m_decodare_mai_tarziu = on; }
 	bool decodareMaiTarziu() const { return m_decodare_mai_tarziu; }
@@ -342,6 +348,7 @@ public:
 		   the tuner (lib/dvb/hdscedare.h); before or after tune */
 	void setYieldsToZap(bool yields);
 	void setAccessUsage(uint32_t mask) { m_access_usage = mask; }
+	bool retryCaStartup();
 		/* {"pid", "versiune", "aplicatii": [...]} pentru Python (iServiceInformation::sHBBTVAit), textele ca octeti */
 	PyObject *getHbbtvInfo();
 	void sendEventNoPatEntry();

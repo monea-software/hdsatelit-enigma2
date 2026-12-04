@@ -1,0 +1,64 @@
+#!/bin/sh
+# Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# hds-retea-pornire: pornirea retelei din /etc/init.d/networking (in locul lui „ifup -a” de la start), pe masinile care nu
+# au hds-networking (acolo toata reteaua merge deja in fundal).
+#
+# DE CE (PRF0212C, masurat pe ZGEMMA H8.2H Plus): cu Wi-Fi pus in /etc/network/interfaces („auto wlan0”) si cablul in
+# eth0, ifup -a tinea pasul S10networking ~12 s: eth0 avea legatura inca de la 17,7 s, dar wlan0 („link is not ready”)
+# astepta wpa_supplicant si al doilea udhcpc pana la 34 s; tot atat intarzia pornirea interfetei. Imaginile mari nu pun
+# „auto wlan0” din fabrica; la noi Wi-Fi-ul ales de om ramane pornit, dar nu mai tine pornirea cand cablul merge.
+#
+# CE FACE: lo si interfetele cu fir pornesc ca inainte (pe rand, asteptate: montarile NFS si serviciile de dupa au
+# reteaua); interfetele fara fir (wlan*, cele cu /sys/class/net/<if>/wireless sau phy80211) pornesc in fundal NUMAI cand
+# o interfata cu fir pornita are legatura (carrier 1). Fara cablu, Wi-Fi-ul porneste asteptat, exact ca inainte.
+# Iese mereu cu 0; o eroare a lui duce scriptul networking la „ifup -a” (randul cheama „hds-retea-pornire || ifup -a”).
+#
+# Pentru probe: HDS_RETEA_INTERFETE (fisierul interfetelor), HDS_RETEA_SYS (radacina lui /sys/class/net), HDS_RETEA_IFUP.
+
+INTERFETE="${HDS_RETEA_INTERFETE:-/etc/network/interfaces}"
+SYS="${HDS_RETEA_SYS:-/sys/class/net}"
+IFUP="${HDS_RETEA_IFUP:-ifup}"
+
+[ -r "$INTERFETE" ] || exit 1
+
+fara_fir() {
+	case "$1" in
+	wlan*|wlp*|wlx*|ra[0-9]*|ath[0-9]*) return 0 ;;
+	esac
+	[ -d "$SYS/$1/wireless" ] || [ -e "$SYS/$1/phy80211" ]
+}
+
+auto=$(sed -n 's/^[ 	]*auto[ 	][ 	]*//p' "$INTERFETE" | tr ' 	' '\n\n' | grep -v '^$')
+$IFUP lo > /dev/null 2>&1 || :
+
+cu_fir=""
+fara=""
+for i in $auto; do
+	[ "$i" = lo ] && continue
+	if fara_fir "$i"; then
+		fara="$fara $i"
+	else
+		cu_fir="$cu_fir $i"
+	fi
+done
+
+legatura=0
+for i in $cu_fir; do
+	$IFUP "$i" < /dev/null > /dev/null 2>&1 || :
+	if [ "$(cat "$SYS/$i/carrier" 2> /dev/null)" = 1 ]; then
+		legatura=1
+	fi
+done
+
+if [ -n "$fara" ]; then
+	if [ "$legatura" = 1 ]; then
+		( for i in $fara; do $IFUP "$i" < /dev/null > /dev/null 2>&1 || :; done ) < /dev/null > /dev/null 2>&1 &
+	else
+		for i in $fara; do
+			$IFUP "$i" < /dev/null > /dev/null 2>&1 || :
+		done
+	fi
+fi
+exit 0

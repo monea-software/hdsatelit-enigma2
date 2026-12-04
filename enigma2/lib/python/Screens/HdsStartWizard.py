@@ -986,10 +986,10 @@ class HdsStartWizard(Screen, ConfigListScreen):
         lang_choices = []
         try:
             # si limbile din feed (imaginea mica: 15 in imagine), cu eticheta lor; alegerea uneia o descarca singura
-            # (salveazaLimba). Pe Vu+ Solo SE cu partea a doua, numai cele cu catalog (stickul nu e pus inca).
+            # (salveazaLimba), inclusiv pe receptoarele cu flash mic fara stick.
             try:
                 from Components.Language import etichetaFaraCatalog, limbiPeStick
-                raw_langs = language.getLanguageList(suplimentare=not limbiPeStick())
+                raw_langs = language.getLanguageList(suplimentare=True)
                 eticheta = etichetaFaraCatalog()
             except ImportError:
                 raw_langs, eticheta = language.getLanguageList(), ""
@@ -1249,8 +1249,17 @@ class HdsStartWizard(Screen, ConfigListScreen):
             try:
                 from Components import HdsLimbaRestaurare
                 HdsLimbaRestaurare.cereAcum(self.session)
+                from Components.HdsLimbiFeed import textAsteptare
+                from Screens.MessageBox import MessageBox
+                self.session.open(MessageBox, textAsteptare(chosen), type=MessageBox.TYPE_INFO, timeout=10)
             except Exception as e:
                 print("[HdsStartWizard] descarcarea limbii:", e)
+        else:
+            try:
+                from Components import HdsLimbaRestaurare
+                HdsLimbaRestaurare.cereAcum(self.session, spus=True)
+            except Exception as e:
+                print("[HdsStartWizard] completarile limbii:", e)
 
     def salveazaVideo(self):
         """rezolutia aleasa pe pagina 1 (confirmata sau neschimbata): in config.av.hds_videomode si pe disc"""

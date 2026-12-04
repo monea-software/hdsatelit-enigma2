@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "hr": {
+  "titlu": "Napomena za privatnost za beta testere",
+  "versiune_text": "Verzija 5, 29. studenog 2026.",
+  "rezumat": "Što tvoj prijamnik šalje kad si beta tester verzije HD Satelit, tko ih prima, zašto, koliko vrijeme ih čuvamo i kako možeš odustati kad god želiš.",
+  "sectiuni": [
+   {
+    "titlu": "Ukratko",
+    "paragrafe": [
+     "Prijamnik dobiva nasumični identifikator. Ime i e-pošta su opcionalni. Podatke koristimo za poboljšanje slike na tvom modelu. Dnevnici mogu sadržavati tehničke podatke opisane u nastavku; lozinke su maskirane.",
+     "Prijamnik šalje i otisak izračunat iz svoje ploče kako bi se brojao samo jednom čak i ako je instaliran u više utora ili ponovno instaliran. Iz otiska se ne mogu saznati MAC adresa niti serijski broj, a oni ne napuštaju prijamnik.",
+     "Podatke testerskog programa šalju se nakon saglasnosti, samo za označene vrste. Posebno, neuspješno pokretanje može automatski slati tehnički izveštaj opisan ispod. Podrška se pokreće samo kada ti to zatražiš.",
+     "Ako ostaviš označeno \"Šalji automatski svaki dan\", receiver sam pošilja, jednom dnevno, noćas, samo one vrste podataka koje si označio. Možeš ga onemogućiti kad god želiš.",
+     "Osobito od prijave kao testera, pri neuspjelom pokretanju prijamnik može automatski poslati anonimni tehnički izvještaj, bez ličnih podataka, za popravka pokretanja. Ako pišete na prijamnik forumu, poruka se pojavljuje javno s imenom koje ste izabrali ili s automatskim imenom."
+    ]
+   },
+   {
+    "titlu": "Ko prima podatke",
+    "paragrafe": [
+     "Podatke prima Eduard Monea, fizička osoba, koja radi sliku HD Satelit. Monea Software i HD Satelit su marke pod kojima rade; nisu firme.",
+     "Za bilo kakvo pitanje o svojim podacima piši nam na contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Napišite nam na contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Bez plaćanja ili drugih nagrada",
+    "paragrafe": [
+     "Aktivnost beta testera je dobrovoljna i ne plaćena ni novcem ni na drugi način. Tvoja korist je sve bolji softver na tvom prijamniku, napravljen kako želiš. HD Satelit razvija jedna fizička osoba s vrlo ograničenim resursima, korištenim za probne prijamnike i alate za razvoj, koji su skupi. Ako dobijemo sponzorstva od proizvođača, nove prijamnike ili nagrade, ponudit ćemo ih beta testerima putem natjecanja, kako nam budžet dopušta. Do tada radimo u duhu open source zajednice: doprinos svakog čini softver boljim za sve."
+    ]
+   },
+   {
+    "titlu": "Što prijamnik šalje",
+    "paragrafe": [
+     "Pri prijavi, prijemnik ti pokazuje šest vrsta podataka, sve označene izračunato, svaka svojim kratkim retkom, i ispod njih označi „Šalji automatski svaki dan“ (vidi ispod, pri automatskom slanju). Možeš poništiti označavanje bilo koje, pri prijavi ili kasnije, iz menija testera, pri „Podaci koje šaljem“, na prijemniku ili sučelju. Odlaze samo označene vrste."
+    ],
+    "tabel": [
+     [
+      "Dnevnici padova i grešaka",
+      "Što se dogodilo na zaustavljanju sučelja ili padu ekrana; lozinke su maskirane, drugi tehnički podaci u dnevniku mogu ostati."
+     ],
+     [
+      "Skenirani kanali",
+      "Sateliti, frekvencije i nazivi kanala pronađeni pri skeniranju, za bazu podataka svih prijamnika i za SatBase. Bez favorita, bez kabela i zemaljskog."
+     ],
+     [
+      "Memorija, procesor, temperatura i pokretanje",
+      "Koliko je prijamnik opterećen tijekom dana i koliko traje pokretanje."
+     ],
+     [
+      "Korišteni ekrani i funkcije",
+      "Koje ekrane otvaraš i koliko često, da znamo što prvo poboljšati."
+     ],
+     [
+      "Podaci prijemnika",
+      "Memorija, tuneri, mrežne kartice (bez MAC adrese), HDMI izlaz, upravljački programi i instalirani pristupni moduli, kako bismo prilagodili image i popis prijamnika."
+     ],
+     [
+      "Rezultati testova",
+      "Što su pronašle sonde koje si pokrenuo iz izbornika testera: što radi, a što ne na tvom modelu."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Svaki paket ima na početku isti nekoliko redova: slučajan identifikator, otisak prijemnika, model prijemnika, sudžba čuvanja modela (čip, tip ploče i unutarnja memorija zaokružena na GB, dakle vrijednosti modela, ne tvojeg prijemnika), verzija verzije, jezik menija, sati rada i vrijeme kad su podaci skupljeni. Model kaže verzija, ne ti: ako čuvanje modela ne prepoznaje prijemnik, model odlazi prazan.",
+     "Pri „Slažem se“ odlazi saglasnost (tvoje oznacenja, verzija bilježe i, ako si napisao, ime i e-mail) i prvo slanje označene vrste. Nakon toga, svaka vrsta odlazi kako je napisano ispod nje."
+    ]
+   },
+   {
+    "titlu": "Dnevnici padova i grešaka",
+    "paragrafe": [
+     "Što sadrže: novi zapisi, napisani kada se sučelje zaustavi ili zaslon padne. Od onih koje piše sustav idu samo zadnji redovi dnevnika sučelja i verzija; od onih od padalog zaslona, ime zaslona i trag greške. Idu i ostali dnevnici grešaka slike, koje prijamnik čuva nakon ponovnog pokretanja: dnevnik nadogradnje (što je instalirano i s kakvim rezultatom) i dnevnici dodataka (instalacija, nadogradnja, brisanje). Plus novi redovi stražara prijamnika: kada se sučelje ponovo pokrenulo i zašto. Sustavski dnevnik ne ide.",
+     "Zapisi se šalju ekipe s lozinkama maskirane zvaice ***. Mogu sadržati imena kanala, mrežne adrese, putove datoteka i druge tehničke podatke prisutne u zapisu. Ne pretpostavljaj da cijeli tekst je anonim. Ne piši lozinke ili lične podatke u poruke.",
+     "Kako često: samo novi dnevnici od posljednjeg slanja. Pri automatskom slanju, prijamnik ih traži 5 minuta nakon svakog pokretanja sučelja (dakle i nakon neočekivanog prekida ili nakon ažuriranja koje nije uspjelo) i jednom u danu, noću; inače, kad pritisnete \"Pošalji sada\". Odlazi najviše 3 dnevnika dnevno. Kako velika: iz jednog dnevnika izlaze najviše zadnjih 64 KB teksta; paket obično ima 3-20 KB, komprimirano."
+    ]
+   },
+   {
+    "titlu": "Skenirani kanali",
+    "paragrafe": [
+     "Što sadrže: samo kanale s satelita. Transponderi (pozicija satelita, frekvencija, brzina simbola, polarizacija, FEC, DVB-S ili DVB-S2 sistem, modulacija, roll-off i pilot) i usluge s njih (brojevi SID, TSID i ONID, vrsta usluge, ime i pružatelj).",
+     "Ne šalje se: kabelski i zemaljski kanali (oni bi pokazali tvog operatera i regiju), popisi favorita, PID-ovi i internetski tokovi.",
+     "Kako često: prilikom prijave; zatim, pri automatskom slanju, samo nakon skeniranja koje je promijenilo listu i najviše jednom u tjednu; s \"Pošalji sada\", kad god se lista promijenila od posljednjeg slanja. Kako velika: obično 20-150 KB, komprimirano; lista veća od 512 KB ne izlazi.",
+     "Za što se koristi: bazu podataka svih prijemnika i na SatBase (satbase.hdsatelit.com), kako frekvencije budu ažurne za sve."
+    ]
+   },
+   {
+    "titlu": "Memorija, procesor, temperatura i pokretanje",
+    "paragrafe": [
+     "Što sadrže: memorija (sve, koliko je slobodno, najmanja i prosječna dnevno, najveća memorija korištena od sučelja), opterećenje procesora (prosječno i vrh dnevno), temperatura procesora (prosječna i vrh), koliko traje pokretanje, koliko puta se sučelje ponovo pokrenulo u taj dan i koliko je prijamnik bio uključen. Prijamnik ih mjeri svakih 10 minuta, samo dok si prijavljen.",
+     "Kako često: jednom u danu, pri automatskom slanju, ili kada pritisnete \"Pošalji sada\"; šalje se što se nakupilo od posljednjeg slanja. Kako velika: ispod 1 KB."
+    ]
+   },
+   {
+    "titlu": "Korišteni ekrani i funkcije",
+    "paragrafe": [
+     "Što sadrže: koliko puta je svaki zaslon prijamnika bio otvoren, po imenu iz programa (npr. ChannelSelection, popis kanala; najviše 150 zaslona), koliko promjena kanala i koliko snimanja je pokrenuto. Prijamnik ih broji samo dok si upisan. Ne odlaze kanali koje gledaš, što si snimao niti imena datoteka.",
+     "Kako često: jednom u danu, pri automatskom slanju, ili kada pritisnete \"Pošalji sada\"; šalje se brojač od posljednjeg slanja. Kako velika: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Podaci prijemnika",
+    "paragrafe": [
+     "Što sadrže: kako je napravljen tvoj prijamnik, ne što radiš s njim. Ploča (model dan od čuvara modela, čip, vrsta ploče, ime ploče koje javlja sustav, procesor i koliko je jezgri), memorija (RAM, unutarnja memorija i imena i veličine particija, bez onoga što je u njima), tuneri (mjesto, vrsta, načini i njihova imena), mrežne kartice Wi-Fi, Bluetooth i Ethernet (vrsta, kako su spojene u prijamniku, kod proizvoda, ime i drajver), HDMI izlaz (načini prikaza, HDR i CEC), prednji zaslon, vrda daljinskog upravljača, verzije drajvera, spojeni USB uređaji (vrsta, kod proizvoda i ime) i imena paketa koji su ostali neinstalirani do kraja nakon nadogradnje.",
+     "Instalirani pristupni moduli: za svaki naziv paketa i njegova verzija, feed iz kojeg se može preuzeti ista verzija, je li to odabrani modul i radi li. Bez njihovih konfiguracijskih datoteka, ključeva, poslužitelja, čitača ili kanala otvorenih pomoću njih.",
+     "Ne šalje se: MAC adresa mrežnih kartica, naziv tvoje mreže, IP adrese, serijski broj USB uređaja i nazivi datoteka na njima.",
+     "Kako često: prilikom prijave, zatim samo kada se nešto promijeni. Prijamnik pamti kontrolni zbroj posljednjeg poslanog paketa i ponovo šalje samo kada novi podaci daju drugi zbroj.",
+     "Za što se koristi: kako bismo prilagodili verziju svakom modelu i dopunili popis prijemnika na sajt (memorija, tuneri, Wi-Fi). Server čuva samo posljednji paket tvog prijemnika."
+    ]
+   },
+   {
+    "titlu": "Rezultati testova",
+    "paragrafe": [
+     "Što sadrže: što su pronašle sonde prijamnika koje pokrećeš ti iz izbornika testera, u „Testovi prijamnika“, kada tvoja slika ih ima: koje su sonde pokrenute, koje uspjele, koje ne i zašto, koliko su trajale i izmjerene vrijednosti, s modelom i verzijom slike. Poslužitelj čuva samo poznata polja sondi i zamjenjuje znakom bilo koji tekst koji slici MAC ili IP adresi.",
+     "Kako često: kad šalješ rezultate s ekrana probnih testova i, pri automatskom slanju, jednom u danu, samo ako se rezultat zadnjeg izvršavanja promijenio od prethodnog slanja. Kako velika: najveće 128 KB.",
+     "Za što se koristi: kako bismo znali što radi a što ne na svakom modelu prijemnika."
+    ]
+   },
+   {
+    "titlu": "Automatsko slanje",
+    "paragrafe": [
+     "Ako ostaviš označeno \"Šalji automatski svaki dan\", receiver sam pošilja, jednom dnevno, noćas, samo one vrste podataka koje si označio, i odmah nakon neočekivane prekida sučelja ili nakon neuspješnog ažuriranja. Niče se ne šalje dva puta. Možeš ga onemogućiti kad god želiš; tada se šalje samo ono što ti šalješ s \"Pošalji sada\" ili tvoje poruke. Oznaka je postavljena iz proizvoda, kao i vrste podataka, i mijenjaš je u testerskom meniju, pod \"Podaci koje šaljem\".",
+     "Kada: jednom u danu, između 03:00 i 06:00 prema satu prijamnika, u nasumično odabranoj minuti pri svakom pokretanju (da ne bi svi prijamnici istovremeno) i najmanje 20 sati nakon prethodnog slanja. Ako je prijamnik bio ugašen noću i proteklo više od 26 sati, šalje se pri sljedećem pokretanju, nakon 5-35 minuta. Novi dnevnici traži i 5 minuta nakon svakog pokretanja sučelja. Ne šalje se tijekom snimanja niti tijekom instalacije paketa: pokušaj ponovno preko 10 minuta.",
+     "\"Pošalji sada\", iz izbornika testera ili sučelja, skuća na mjestu sve označene vrste i šalje ih, s automatskim označenom ili ne.\"",
+     "Bez interneta, paketi čekaju na prijemniku, u redu: najviše 20 paketa i 1 MB, a preko toga se gube prvi najstariji. Prijemnik pokušava opet u jedan sati. Što je otišlo i što čeka vidiš u testerskom meniju, pod \"Što sam poslao\"; vrijeme zadnjeg slanja zapisano je ispod, u testerskom meniju."
+    ]
+   },
+   {
+    "titlu": "Poruke iz menija testera",
+    "paragrafe": [
+     "Nakon prijave, iz testerskog menija možeš poslati poruku: vrsta (greška, ideja ili pitanje), tvoj tekst i, ako želiš, ekran ili funkciju o kojoj pišeš.",
+     "Samo ako označiš pri slanju, poruka dobiva i dnevnik zadnje pogreške, očišćen kao gore, te snimku zaslona samo s izbornicima, bez slike kanala. Na prijamniku, nakon što pritisneš Pošalji, imaš 15 sekundi da zatvoriš izbornik testera i otvoriš zaslon o kojem pišeš; zatim prijamnik snima zaslon. Iz web sučelja snimka se radi odmah, s onim što je tada na zaslonu.",
+     "Ograničenja: tekst ima najviše 4000 znakova, snimanje najviše 400 KB i odlaze najviše 10 poruka dnevno. Odgovore ekipe pronađeš u meniju testera, pri „Odgovori tima“.",
+     "Poruke se neće samostalno prikazati na forumu. Ako je korisničko poruka korisna, stvorimo novi temi na forumu, bez vaših podataka, i pošaljućemo link. Ne upisujte lozinke ili druge podaci koje ne želite da otkrijemo."
+    ]
+   },
+   {
+    "titlu": "Što prijamnik ne šalje",
+    "lista": [
+     "adresa veze ne čuva se kao polje profila; tehničke adrese mogu postojati u poslanim dnevnicima;",
+     "MAC adresa prijamnika ili serijski broj USB uređaja (otisak se računa iz pločice, ali ih ne otkriva);",
+     "lozinke, ključevi i tokeni;",
+     "naziv Wi-Fi mreže;",
+     "tvoji popis kanala: omiljeni, kabelski i zemaljski kanali te internetski streamovi;",
+     "nazivi vaših filmova i snimaka;"
+    ]
+   },
+   {
+    "titlu": "Anonimizacija",
+    "paragrafe": [
+     "Identifikator: pri prijavi, prijemnik nasumično stvara broj od 32 heksadekadne znamenke. Ne dolazi iz adrese MAC, serije niti nečeg drugog prijemnika, pa te ne vodi do tebe. Vidiš ga u testerskom meniju i na web stranici prijemnika; zapiši ga ako želiš da nam možeš nešto zatražiti i bez prijemnika. Kad izađeš iz programa s brisanjem podataka, anoniman identifikator ostaje na prijemniku na neodređeno vrijeme. Profil i lični podaci se brišu.",
+     "Otisak: prijamnik ga računa iz MAC adrese mrežne kartice i serijskog broja unutarnje memorije, funkcijom koja ide u jednom smjeru (PBKDF2-SHA256, 100.000 iteracija); šalje se samo rezultat, 32 heksadekadne znamenke. Isti je u bilo kojem slotu i nakon bilo kojeg ponovnog instaliranja, pa poslužitelj broji tvoj prijamnik samo jednom. Iz njega se ne može saznati MAC adresa niti serijski broj, a oni ne napuštaju prijamnik. Ne koristimo ga za ništa drugo.",
+     "IP adresa: server program ne čita niti piše, a dnevnik web poslužitelja je isključen za adrese programa. Web poslužitelj koristi je samo u memoriji kako bi zaustavio previše zahtjeva dolazećih s iste adrese, bez povezivanja s podacima. To ne isključuje tehničke adrese koje se pojavljuju u tekstu poslanih dnevnika.",
+     "Vrijeme: vrijeme prikupljanja podataka šalje se zaokruženo na minutu, u UTC-u, bez tvoje vremenske zone.",
+     "Put: podaci se šalju samo putem HTTPS-a, sa verifikovanim sertifikatom servera. Veza prolazi kroz Cloudflare, koja štiti ceo sajt stb.hdsatelit.com, kao i bilo koju stranicu."
+    ]
+   },
+   {
+    "titlu": "Ime i e-pošta (opcionalno)",
+    "paragrafe": [
+     "Možeš ih ostaviti prazne; program radi isti. Ako ih upišeš, odlaze samo zajedno s saglasnošću (pri prijavi i kad promjenis oznacenja) i ostaju na serveru u zasebnoj tablici. Ime koristimo samo da te možemo pitati za nešto o problemu pronadenom na tvom prijemniku, a e-mail samo za odgovore ekipe.",
+     "Ako si uneo e-mail, primaš odgovore tima na svoje poruke (najviše jedan e-mail na 10 minuta) i možeš se odjaviti kad god, jednim klikom, s poveznice na kraju svakog e-maila.",
+     "Nigdje se ne prikazuju javno i ne dajemo ih nikome; to nisu javna imena u nastavku. Ako ih izbrišeš iz izbornika testera, pod „Podaci koje šaljem”, brišu se i sa poslužitelja."
+    ]
+   },
+   {
+    "titlu": "Javno ime i povezivanje računa (opcionalno)",
+    "paragrafe": [
+     "Ako želiš biti javno vidljiv kao beta testiranje, u testerskom meniju, pod \"Javni profil\", izaberi javno ime: 2-40 znakova, slova, brojeva, razmak, točku ili crticu. Server ga stavlja u javnu listu testera svake modela, da bi se vratio na sajtu, na stranici beta testera i na tvom modelu prijemnika. Bez javnog imena nećeš se pojaviti nikje.",
+     "Za javno ime prijamnik stvara svoj tajni ključ, koji se čuva samo na prijamniku i nikada se ne prikazuje na zaslonu niti u web sučelju; poslužitelj čuva samo njegov otisak (SHA-256). Na prijamniku ne upisuješ nikakvu lozinku.",
+     "Kad prijamnik ti ih prikaže, imaš dvije putanje: povežeš račun koji već imaš na forumu slike (stb.hdsatelit.com/forum), s QR kodom skeniranim telefonom kojim si povezan na forumu ili s 6-znamenkastim kodom na stranici veze; ili upišeš na prijamnik e-mail, a server ti šalje poveznicu za potvrdu za novi račun na forumu, gdje postaviš lozinku, s bilo kojeg uređaja. Kodovi su za jedinstvenu upotrebu, isteku nakon 10 minuta i imaju limit pokušaja. Ove dvije putanje pojavljuju se na prijamniku tek kad ih pokrenemo na serveru.",
+     "Pri povezivanju računa, server testera čuva samo ime tvog računa s foruma, povezano s identifikatorom prijemnika. Forum ne vidi identifikator niti podatke koje prijemnik šalje. E-mail za račun koristimo samo za račun i za odgovore ekipe.",
+     "Izbrišite javno ime kada god, s prijamnika („ Prestani se pojavljivati javno”) ili iz web sučelja; isti se i odjavite korisnički račun. Izlazak iz programa briše i javno ime, i povezuje; vaš korisnički račun na forumu ostaje vaš."
+    ]
+   },
+   {
+    "titlu": "Podrška na daljinu (opcionalno)",
+    "paragrafe": [
+     "Osim navedenih podataka, možete pokrenuti Daljinsku pomoć iz Izbornika > Postavke > Daljinska pomoć (do 0.6.12, iz izbornika testera) ili sa stranice /asistenta web sučelja. Pokrećete je samo vi i birate trajanje: 2 sata (zadano), 24 sata, tjedan dana, mjesec dana ili stalno. Možete promijeniti trajanje dok je uključena i zaustaviti je bilo kada, s prijamnika ili iz web sučelja; na kraju odabranog trajanja sama se zaustavlja. Ako odaberete stalno, ostaje uključena dok je ne zaustavite.",
+     "Dok je uključen, vidiš oznaku na ekranu. Tim može vidjeti ekrane, postavke i sliku kanala i može kontrolirati prijamnik kroz sve izbornike, uključujući one za module pristupa, može instalirati pakete i ponovo pokrenuti sučelje. Zahtjevi pojavljuju se u dnevniku. Možeš prekinuti kad god.",
+     "Što stigne do nas: model i verzija prijamnika, zemlja, vrijeme i trajanje pokretanja, što si odabrao pri „S čim ti možemo pomoći?“ i redak koji si napisao, ako si dao, i odgovore na zahtjeve iz dnevnika. Ne čuvamo tvoju internetsku adresu. Podaci ostaju na našem poslužitelju 30 dana, pa se brišu. Prijamnik šalje i otisak kartice; ako si upisan kao tester, šalje ime prijave ili javno ime. Podrška omogućuje pristup postavkama i datotekama, prema informaciji prikazanoj pri pokretanju."
+    ]
+   },
+   {
+    "titlu": "Zašto koristimo podatke",
+    "paragrafe": [
+     "Samo za poboljšanje slike HD Satelit na tvom modelu prijamnika: za pronalaženje i ispravljanje padova, praćenje opterećenja prijamnika, koji su zasloni najvažniji te što radi ili ne radi na svakom modelu, kao i za prilagodbu slike svakom modelu. Skenirani kanali idu i u bazu podataka svih prijamnika te u SatBase kako bi frekvencije bile ažurne za sve, a podaci prijamnika pomažu nam dopuniti popis prijamnika na stranici. Ne prodajemo podatke i ne koristimo ih za oglase.",
+     "Temelj: vaš pristanak. Dajete ga na prijamniku ili u web sučelju, s kvačicom „Pročitao sam Obavijest o privatnosti i slažem se sa slanjem gore označenih podataka.” i gumbom „Slažem se”. Kvačica je jedina tvornički neoznačena, a bez nje gumb ne radi. Pristanak možete povući bilo kada (vidi dolje).",
+     "Jedina stvar automatski načinjena s podacima: server brojava upisane prijamnike po svakom modelu, svaki samo jednom (po otisku), a broj se pojavljuje na stranici prijamnika na sajtu. Kad model u alfi ima testera čiji je prijamnik radio s verzijom nekoliko sati, model može preći u beta na sajtu. Broj i taj datum ne kažu ništa o vama."
+    ]
+   },
+   {
+    "titlu": "Gdje se čuvaju podaci",
+    "paragrafe": [
+     "Na poslužitelju stranice stb.hdsatelit.com, unajmljenom od Hetznera, u Njemačkoj (Europska unija). Čitamo ih samo mi koji radimo na slici."
+    ]
+   },
+   {
+    "titlu": "Koliko ih čuvamo",
+    "lista": [
+     "dnevnici padova i pogrešaka te rezultati testova: 6 mjeseci;",
+     "memorija, procesor, temperatura i pokretanje, pa ekrani i koristene funkcije: 12 mjeseci;",
+     "skenirani kanali i podaci prijamnika: samo zadnji paket prijamnika, dok si prijavljen;",
+     "pristanak, ime i e-pošta, javno ime i povezivanje računa: dok ne napustite program ili dok ne prođe 12 mjeseci bez nikh vijesti iz prijamnika;",
+     "otisak prijamnika: dok si prijavljen; nakon izlaska iz programa poslužitelj još 12 mjeseci čuva samo njegov sažetak, bez identifikatora i bez drugih podataka, kako nova prijava istog prijamnika ne bi bila najavljena kao novi prijamnik;",
+     "poruke, odgovori i priloženi zapisi: sve do izlaska iz programa ili do 12 mjeseci bez poruke od prijamnika; priloženi snimci: 6 mjeseci;",
+     "dnevne sigurnosne kopije baze čuvaju i izbrisane podatke najviše 14 dana."
+    ],
+    "paragrafe_dupa": [
+     "Anoniman identifikator, nasumično odabran, ostaje na prijemniku neograničeno vrijeme, uključujući i nakon brisanja podataka. Ime, e-pošta, javno ime, povezivanje računa, ključ profila i lični paketi se brišu; zadržani identifikator ne čuva profil ni registraciju na serveru.",
+     "\"Bez poruke\" znači bez bilo kojeg paketa, saglasnosti ili poruke od prijamnika. Server briše sam, svaki dan, što je isteklo. Ostaju samo broj testera po svaki model i datum kad je model potvrđen: nisu podaci nikoga.\""
+    ]
+   },
+   {
+    "titlu": "Kako se odbaciš i kako tražiš brisanje",
+    "pasi": [
+     "Onemogući jedan vrstu podataka u testerskom meniju, pod \"Podaci koje šaljem\", na prijemniku ili u web sučelju: ta vrsta više ne odlazi, a server ga odbija.",
+     "Ukloni kvačicu „Šalji automatski svaki dan”: više ništa ne odlazi samo, samo ono što ti pošalješ. Ako poništiš i sve vrste, podaci se uopće ne šalju. Ono što si poslao ostaje spremljeno do gore navedenih rokova.",
+     "Odaberi „Stavi na pauzu (registracija ostaje sačuvana)“: slanje se zaustavlja i izlaziš iz brojača aktivnih testera. Identifikator, profil, ime, e-mail, povezan račun i tvoji izbori ostaju; kad pokreneš ponovo, nastavljaš istu registraciju. Pauza nije brisanje podataka.",
+     "Odaberi „Izađi iz programa i izbriši podatke“ na prijamniku ili u web sučelju: poslužitelj briše sve što se odnosi na tvoj identifikator (otisak, paketi, kanali, podaci prijamnika, rezultati testova, poruke, ime i e-mail, javno ime i povezanost računa). Prijamnik briše osobne podatke, ključ profila i osobne pakete, ali zadržava anonimni identifikator neodređeno. Bez interneta, zahtjev za brisanje ostaje spremljen i šalje se prvi put kad se veza vrati. Ponovna registracija koristi isti identifikator, s novim pristankom i bez izbrisanog profila.",
+     "Bez prijemnika (ako si ga dao drugom, napravio opet ili više se ne pokreće): napiši nam na contact@hdsatelit.com s identifikatorom, a mi brišemo podatke."
+    ],
+    "paragrafe_dupa": [
+     "Povlačenje pristanka ne mijenja ono što je s podacima učinjeno do tada."
+    ]
+   },
+   {
+    "titlu": "Tvoje prava",
+    "paragrafe": [
+     "Imaš pravo saznati koje podatke imamo za tvoj identifikator i primiti njihov primjerak, ispraviti ime, e-mail i javno ime, zatražiti brisanje podataka i povući svoj pristanak bilo kada. Povlačenje ne mijenja što se dogodilo s podacima do tada. Napiši nam na contact@hdsatelit.com s identifikatorom, a mi ćemo odgovoriti u roku od najviše mjesec dana. Zadnji poslan paket možeš vidjeti bilo kada čak i na prijamniku, u „Što sada šaljem”.",
+     "Ako misliš da nam ne pohranjujemo pravilno tvoje podatke, možeš podnijeti žalobu organu za zaštitu podataka: u Rumuniji, Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro), ili organ u tvojoj zemlji."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Kada se mijenja napomena",
+    "paragrafe": [
+     "Verzija 5, od 29. studenoga 2026, ispravlja opis potpune pomoći, maskiranih lozinki u zapisnicama i tehničkom izvještaju o pokretanju. Verzija 4 je specificirala očuvanje lokalnog identifikatora; verzija 3 je dodala module pristupa i pauzu. Promjena napomene zahtijeva novi pristanak za označene podatke. Dok ne prihvatite, testerski program prestaje slati, osim za zahtjeve za brisanje.",
+     "Dolje u meniju testera vidiš datum tvoje saglasnosti i verziju bilježe koju si prihvatiio."
+    ]
+   }
+  ],
+  "noutati": [
+   "Napomena opisuje potpunu podršku, dnevnike s maskiranim lozinkama i automatsko tehničko izvješće o pokretanju. Podrška se pokreće samo kada to zatražiš i možeš je zaustaviti u bilo kojem trenutku."
+  ]
+ }
+}

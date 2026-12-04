@@ -283,6 +283,13 @@ struct genericLoop
 	unsigned long reads, gathers, eagain, eoverflow, errors, writes, loop_full, loop_slow, loop_retries;
 	int64_t write_us, write_max_us, filter_us, filter_max_us;
 	int last_errno;
+	/* SCB0112A (01.12.2026, Vu+ Duo 4K Lite, asistenta AS345): the dvr refused every write of the loop for 18 minutes
+	   (writes=0, loop_full = reads) and the .stat could not say how. Each refused write is counted by its answer: 0
+	   bytes, EAGAIN/EWOULDBLOCK, EBUSY, ENOMEM. refused_report: a whole part was dropped and the dvr has taken nothing
+	   since the thread started (the thread tells eDVBSoftDecoder, which can change the source of the playback demux);
+	   accepted_report: the first write taken after such a report. */
+	unsigned long refused_zero, refused_eagain, refused_ebusy, refused_enomem;
+	bool refused_report, accepted_report, reported;
 	char path[64];
 
 	void begin()
@@ -300,16 +307,17 @@ struct genericLoop
 			return;
 		saved_us = now;
 		int64_t run = now - start_us;
-		char text[1024];
+		char text[1280];
 		int n = snprintf(text, sizeof(text),
 			"target=dvr\npath=generic\nrunning=%d\nseconds=%.1f\nbytes=%llu\nmbit_s=%.2f\nreads=%lu\ngathers=%lu\n"
 			"eagain=%lu\neoverflow=%lu\nread_errors=%lu\nlast_errno=%d\nresync=%llu\nwrites=%lu\nwrite_ms=%lld\n"
 			"write_max_ms=%.1f\nloop_full=%lu\nloop_dropped=%llu\nloop_slow=%lu\nloop_retries=%lu\nfilter_ms=%lld\n"
-			"filter_max_ms=%.1f\nfilter_pct=%.1f\n",
+			"filter_max_ms=%.1f\nfilter_pct=%.1f\nrefused_zero=%lu\nrefused_eagain=%lu\nrefused_ebusy=%lu\n"
+			"refused_enomem=%lu\n",
 			final ? 0 : 1, run / 1e6, bytes, run > 0 ? bytes * 8.0 / run : 0.0, reads, gathers, eagain, eoverflow, errors,
 			last_errno, resync, writes, (long long)(write_us / 1000), write_max_us / 1000.0, loop_full, loop_dropped,
 			loop_slow, loop_retries, (long long)(filter_us / 1000), filter_max_us / 1000.0,
-			run > 0 ? filter_us * 100.0 / run : 0.0);
+			run > 0 ? filter_us * 100.0 / run : 0.0, refused_zero, refused_eagain, refused_ebusy, refused_enomem);
 		if (n <= 0 || n >= (int)sizeof(text))
 			return;
 		char tmp[80];
@@ -451,6 +459,8 @@ struct genericLoop
 			int64_t t = loopNowUs();
 			if (w > 0)
 			{
+				if (!writes && reported)
+					accepted_report = true; /* the first write taken after the dvr refused everything */
 				writes++;
 				write_us += t - w0;
 				if (t - w0 > write_max_us)
@@ -465,12 +475,22 @@ struct genericLoop
 				continue; /* stop(): the loop condition looks at stop */
 			if (w == 0 || err == EAGAIN || err == EWOULDBLOCK || err == EBUSY || err == ENOMEM)
 			{
+				if (w == 0)
+					refused_zero++;
+				else if (err == EBUSY)
+					refused_ebusy++;
+				else if (err == ENOMEM)
+					refused_enomem++;
+				else
+					refused_eagain++;
 				if (!refused_us)
 					refused_us = t;
 				if (t - refused_us >= LOOP_DROP_MS * 1000LL)
 				{
 					loop_full++;
 					loop_dropped += len - done;
+					if (!writes)
+						refused_report = reported = true; /* nothing taken since the start: not a slow decoder */
 					break;
 				}
 				loop_retries++;
@@ -627,6 +647,24 @@ void eFilePushThread::thread()
 					break;
 				}
 				m_buf_start = m_buf_end; /* written, or dropped when the dvr had no room */
+				/* SCB0112A: the dvr has taken nothing since the start (each second while that lasts), or took the first
+				   part after that; eDVBSoftDecoder decides (iDVBTSRecorder::eventDvrRefused / eventDvrAccepted) */
+				if (loop_state.refused_report)
+				{
+					loop_state.refused_report = false;
+					if (loop_state.loop_full <= 3 || loop_state.loop_full % 60 == 0) /* not a line every second */
+						eWarning("[eFilePushThread] SoftCSA loop: the dvr has taken nothing for %lu s (refused: 0 bytes "
+							"%lu, EAGAIN %lu, EBUSY %lu, ENOMEM %lu)", loop_state.loop_full, loop_state.refused_zero,
+							loop_state.refused_eagain, loop_state.refused_ebusy, loop_state.refused_enomem);
+					sendEvent(evtDvrRefused);
+				}
+				if (loop_state.accepted_report)
+				{
+					loop_state.accepted_report = false;
+					eDebug("[eFilePushThread] SoftCSA loop: the dvr takes the stream now, after %lu refused parts",
+						loop_state.loop_full);
+					sendEvent(evtDvrAccepted);
+				}
 				continue;
 			}
 			int w = write(m_fd_dest, m_buffer + m_buf_start, m_buf_end - m_buf_start);

@@ -8,8 +8,8 @@
 # Reguli pentru tot fisierul (receptoarele au putine resurse si o exceptie
 # scapata aici inseamna ecran de eroare):
 # - nicio functie publica nu arunca exceptie; totul intoarce u"" / None / [] / {}
-# - fara fire, fara retea, fara bucle pe timer; singura citire de disc pe drumul
-#   des folosit e /tmp/hdsatelit/receptie.json, cel mult o data la 2 secunde
+# - fara retea si fara ceasuri proprii; citirile periodice folosesc lucratorul
+#   comun al imaginii, dupa pornirea interfetei
 # - memoria nu creste: fiecare memo are marime fixa
 # - se compileaza pe Python 2.7 si 3.x (fara f-string, fara adnotari)
 from __future__ import absolute_import
@@ -60,6 +60,17 @@ def u(s):
 		return s
 	try:
 		if isinstance(s, bytes):
+			if type(s) is bytes and len(s) <= 512:
+				memorie = getattr(u, '_octeti', None)
+				if memorie is None:
+					memorie = u._octeti = {}
+				text = memorie.get(s)
+				if text is None:
+					text = s.decode('utf-8', 'replace')
+					if len(memorie) >= 128:
+						memorie.clear()
+					memorie[s] = text
+				return text
 			return s.decode("utf-8", "replace")
 		return _unicode(s)
 	except Exception:
@@ -109,20 +120,19 @@ _lang = {"raw": object(), "code": "en", "t": {}, "gen": 0}
 def refresh_lang():
 	"""Citeste config.osd.language; ieftin, se cheama doar la evStart si la constructie.
 	Modulul limbii se incarca doar cand limba se schimba."""
-	try:
-		mod = sys.modules.get("Components.config")
-		raw = mod.config.osd.language.value if mod is not None else None
-	except Exception:
-		raw = None
-	# limba in care sunt textele interfetei acum (Components/Language.limbaInterfata): engleza cand limba aleasa nu are
-	# catalog pe receptor (07.11.2026, Vu+ Solo SE: tema in turca, meniurile in romana si engleza)
+	# Limba activata este deja hotarata; configuratia salvata e necesara numai pana la prima activare.
+	raw = None
 	try:
 		lg = sys.modules.get("Components.Language")
-		ui = lg.limbaInterfata() if lg is not None and hasattr(lg, "limbaInterfata") else ""
-		if ui:
-			raw = ui
+		raw = lg.limbaInterfata() if lg is not None and hasattr(lg, "limbaInterfata") else None
 	except Exception:
 		pass
+	if not raw:
+		try:
+			mod = sys.modules.get("Components.config")
+			raw = mod.config.osd.language.value if mod is not None else None
+		except Exception:
+			raw = None
 	if raw == _lang["raw"]:
 		return
 	_lang["raw"] = raw
@@ -662,15 +672,47 @@ def host_port(host):
 _rj = {"checked": -1000.0, "mtime": None, "data": None}
 
 
+def _citesteReceptie(cale=None):
+	"""(mtime, date) din receptie.json; (None, None) fara fisier; date None la JSON stricat sau peste 64 KiB."""
+	cale = cale or RECEPTIE_JSON
+	try:
+		st = os.stat(cale)
+	except Exception:
+		return (None, None)
+	d = None
+	if 0 < st.st_size <= 65536:
+		try:
+			f = open(cale, "rb")
+			try:
+				raw = f.read(65537)
+			finally:
+				f.close()
+			v = json.loads(raw.decode("utf-8", "replace"))
+			if isinstance(v, dict):
+				d = v
+		except Exception:
+			d = None
+	return (st.st_mtime, d)
+
+
 def receptie(sref):
 	"""Datele pluginului pentru serviciul redat, sau None.
 
 	Cel mult un os.stat la 2 s, citire doar la mtime nou, valabil 15 s,
 	doar pentru acelasi serviciu. JSON stricat: ignorat pana la urmatorul mtime.
+	TDN0112S (TODO 15.11 10:03 si 10:55, grupul df498b50 pe 0.8.0: firul interfetei oprit pana la 5 s in receptie,
+	stat + citire + json pe firul ei, cat alt fir tinea lacatul Python): dupa pornirea interfetei citirea o face
+	lucratorul comun (HdsProcFundal.citestePeriodic, ca citirile periodice JRL1); interfata ia ultima fotografie.
 	"""
 	try:
 		now = _now()
-		if now - _rj["checked"] >= 2.0 or now < _rj["checked"]:
+		if _citiriPeriodice():
+			from Components import HdsProcFundal
+			r = HdsProcFundal.citestePeriodic(_citesteReceptie, RECEPTIE_JSON)
+			if r:
+				_rj["checked"] = now
+				_rj["mtime"], _rj["data"] = r
+		elif now - _rj["checked"] >= 2.0 or now < _rj["checked"]:
 			_rj["checked"] = now
 			try:
 				st = os.stat(RECEPTIE_JSON)
@@ -1472,7 +1514,8 @@ def frontend_status(service, sref, chei=None):
 		log_once("frontend", e)
 		val = None
 		complet = True
-	_fe_memo["t"] = now
+	# O citire lenta nu trebuie sa expire fotografia chiar inainte de publicarea ei.
+	_fe_memo["t"] = _now()
 	_fe_memo["ref"] = sref
 	_fe_memo["val"] = val
 	_fe_memo["complet"] = complet
@@ -2244,6 +2287,8 @@ def page_subscribe(conv, page):
 		if d is None:
 			d = _weakref.WeakValueDictionary() if _weakref is not None else {}
 			_page_subs[page] = d
+		elif d.get(id(conv)) is conv:
+			return
 		d[id(conv)] = conv
 	except Exception as e:
 		log_once("page_subscribe", e)
@@ -2543,11 +2588,6 @@ def _sysinfo(name):
 	try:
 		from Components.SystemInfo import SystemInfo
 		return bool(SystemInfo.get(name, False))
-	except Exception:
-		pass
-	try:
-		from Components.SystemInfo import BoxInfo
-		return bool(BoxInfo.getItem(name, False))
 	except Exception:
 		return False
 
@@ -3053,7 +3093,8 @@ def event_data(r, n):
 def hhmm(t):
 	try:
 		import time
-		return u(time.strftime("%H:%M", time.localtime(int(t))))
+		from Tools.HdsFormatOra import textOra
+		return u(textOra("%H:%M", time.localtime(int(t))))
 	except Exception:
 		return u""
 
@@ -4260,7 +4301,16 @@ def _procFundal(functie, *argumente):
 		from Components import HdsProcFundal
 	except Exception:
 		return functie(*argumente)
+	if argumente and HdsProcFundal.eDriver(argumente[0]):
+		return HdsProcFundal.citesteMemorat(functie, *argumente)
+	if _citiriPeriodice() and argumente and argumente[0] in (PROC_STAT, PROC_UPTIME, PROC_MEMINFO, NET_FIB, NET_ROUTE):
+		return HdsProcFundal.citestePeriodic(functie, *argumente)
 	return HdsProcFundal.citeste(functie, *argumente)
+
+
+def _citiriPeriodice():
+	modul = sys.modules.get('Components.HdsDateFundal')
+	return bool(modul is not None and getattr(modul, 'interfataPornita', False))
 
 
 def read_small_direct(path, limit=16384):
@@ -4316,6 +4366,16 @@ def box_info():
 	"""Marca, modelul, imaginea, cipul si nucleele, citite o singura data."""
 	if _box["val"] is not None:
 		return _box["val"]
+	if _citiriPeriodice():
+		from Components import HdsProcFundal
+		v = HdsProcFundal.citestePeriodic(_box_infoCitit, 'date-model')
+		return v or dict(brand=u'', model=u'', distro=u'', version=u'', build=u'', soc=u'', cores=0, ver_text=u'')
+	return _box_infoCitit()
+
+
+def _box_infoCitit(_cheie=None):
+	if _box['val'] is not None:
+		return _box['val']
 	info = {"brand": u"", "model": u"", "distro": u"", "version": u"", "build": u"", "soc": u"", "cores": 0, "ver_text": u""}
 	try:
 		ei = _kv_file(read_small(ENIGMA_INFO))
@@ -4549,6 +4609,18 @@ def _cpu_percent():
 
 
 _file_memo = {}
+_functiiMemo = {}
+
+
+def _calculeazaMemo(key):
+	fn = _functiiMemo[key]
+	try:
+		v = fn()
+	except Exception as err:
+		log_once(key, err)
+		v = None
+	_file_memo[key] = (_now(), v)
+	return v
 
 
 def _memo_file(key, max_age, fn):
@@ -4557,6 +4629,13 @@ def _memo_file(key, max_age, fn):
 	e = _file_memo.get(key)
 	if e is not None and 0.0 <= now - e[0] < max_age:
 		return e[1]
+	if _citiriPeriodice():
+		from Components import HdsProcFundal
+		if key not in _functiiMemo and len(_functiiMemo) >= 16:
+			return e[1] if e is not None else None
+		_functiiMemo[key] = fn
+		HdsProcFundal.citestePeriodic(_calculeazaMemo, key)
+		return e[1] if e is not None else None
 	try:
 		v = fn()
 	except Exception as err:
@@ -4631,7 +4710,7 @@ def procesor_camp(cheie):
 	if p is None:
 		return u""
 	try:
-		v = u(p.campuriBara().get(cheie) or u"")
+		v = u(p.campuriBara(p.citireFundal(2.0)).get(cheie) or u"")
 	except Exception as e:
 		log_once("procesor_" + cheie, e)
 		return u""
@@ -4664,7 +4743,7 @@ def procesor_temperatura():
 	if p is None:
 		return None
 	try:
-		t = p.citire(2.0).get("temperatura")
+		t = getattr(p, "citireFundal", p.citire)(2.0).get("temperatura")
 		return int(t) if t is not None else None
 	except Exception as e:
 		log_once("procesor_temp", e)
@@ -5134,6 +5213,29 @@ def _ci_sistem(r, slot):
 		return u""
 
 
+def ci_caids(r, slot):
+	"""CAIDs shared by the current service and the proven CI slot, never guessed active."""
+	try:
+		ci = _ci_if()
+		caps = clean_caids(ci.readCICaIds(slot)) if ci is not None else []
+		return sorted(set(c for c in _service_caids(r) if c in caps))
+	except Exception:
+		return []
+
+
+def ci_bar_line(r):
+	if not optiune_usage("hds_bara_ci", False):
+		return u""
+	kind, slot = cam_source(r)
+	if kind != "ci":
+		return u""
+	caids = ci_caids(r, slot)
+	systems = sorted(set(caid_name(c) or (u"0x%04X" % c) for c in caids))
+	return join([_("CI %d") % (slot + 1), u", ".join(systems),
+		(u"CAID %04X" % caids[0]) if len(caids) == 1 else
+		(_("CAID-uri posibile: %s") % u", ".join(u"%04X" % c for c in caids) if caids else u"")])
+
+
 def decodor_memorie(r):
 	"""Who decodes the playing service now, from memory only: {"kind": "ci", "slot", "system"},
 	{"kind": "other", "slot": -1, "name", "system"} or {}. Never reads a file, /proc, the route or imports a module,
@@ -5150,7 +5252,7 @@ def decodor_memorie(r):
 			return {}
 		if t[1][0] == "ci":
 			slot = t[1][1]
-			return {"kind": "ci", "slot": slot, "system": _ci_sistem(r, slot)}
+			return {"kind": "ci", "slot": slot, "system": _ci_sistem(r, slot), "caids": ci_caids(r, slot)}
 		m = _ecm_mod[0]
 		if not m or not hasattr(m, "instantaneu"):
 			return {}
@@ -5217,7 +5319,7 @@ def ecm_info():
 	if m is None:
 		return {}
 	try:
-		return m.stare() or {}
+		return getattr(m, "stareFundal", m.stare)() or {}
 	except Exception as e:
 		log_once("ecm", e)
 		return {}
@@ -5388,6 +5490,9 @@ def ecm_line(r, cititor=True):
 	"""Randul ECM din bara canalului, cat camul decripteaza acum canalul si alegerea e pornita: sistemul, CAID-ul,
 	timpul ECM si protocolul (aceleasi date ca pagina 4, intr-un rand), plus hop-urile si eticheta cititorului cu
 	alegerea „Arată hop-urile și cititorul” (ecm_sursa). Gol altfel."""
+	ci = ci_bar_line(r)
+	if ci:
+		return ci
 	if not optiune_usage("hds_bara_ecm", False):
 		return u""
 	caid = ecm_active(r)
@@ -5925,17 +6030,27 @@ def fit(text, font, size, width):
 		return text
 
 
+_fitParsate = {}
+
+
 def parse_fit(tokens):
 	"""(font, marime, latime) din bucata `Fit=HdsBold:38:852` a argumentului, sau None."""
 	for tk in tokens:
 		tk = str(tk).strip()
 		if not tk.startswith("Fit="):
 			continue
+		if tk in _fitParsate:
+			return _fitParsate[tk]
 		p = tk[4:].split(":")
 		try:
-			return (p[0], int(p[1]), int(p[2]))
+			rez = (p[0], int(p[1]), int(p[2]))
 		except Exception:
-			return None
+			rez = None
+		if len(tk) <= 1024:
+			if len(_fitParsate) >= 128:
+				_fitParsate.pop(next(iter(_fitParsate)))
+			_fitParsate[tk] = rez
+		return rez
 	return None
 
 

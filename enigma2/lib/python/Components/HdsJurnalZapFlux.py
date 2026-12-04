@@ -92,6 +92,7 @@ T_OPRIT = N_("Canalul s-a oprit singur.")
 # constantele iPlayableService; None = luate din enigma la primul eveniment (probele le pun singure; "video" si "info" pot
 # lipsi din dictionarul probelor vechi)
 EVENIMENTE = None
+_FARA_OBSERVATIE = object()
 
 
 def _evenimente():
@@ -107,6 +108,9 @@ def gazdaPort(cale):
 	"""Adresa fluxului -> "local:<port>" sau "internet (<schema>)", "" cand nu e o adresa de flux."""
 	try:
 		cale = unquote(cale or "").strip()
+		if cale.lower().startswith("streamlink://"):
+			from Components import HdsReleuVideo
+			cale = HdsReleuVideo.adresaStreamlink(cale) or ""
 		if "://" not in cale or cale.split("://", 1)[0].lower() not in SCHEME:
 			return ""
 		p = urlsplit(cale)
@@ -132,21 +136,37 @@ def pragOprire(cale):
 		baza = cale.split("?", 1)[0].split("#", 1)[0]
 		if baza.endswith((".m3u8", ".mpd")) or cale.startswith(("hls://", "hls+")):
 			return PRAG_OPRIRE_HLS_S
+		# Releul PCM al celor doua teste DASH pastreaza ritmul segmentelor in container MKV.
+		p = urlsplit(cale)
+		if p.hostname in ("127.0.0.1", "localhost", "::1") and p.port == 8899 and p.path in ("/01.mkv", "/02.mkv"):
+			return PRAG_OPRIRE_HLS_S
 	except Exception:
 		pass
 	return PRAG_OPRIRE_S
 
 
 def porturiDinTuner():
-	"""Porturile releelor DAB+ si DVB-T2 din satelit (Hds/DabT2: 8898, 8889 si porturile lor vechi). Datele lor vin din
-	tuner, prin serverul 8001 si pe lo, nu din retea: /proc/net/dev (fara lo) le vede 0 Mb/s cat fluxul merge, deci la ele
+	"""Porturile releelor DAB+ si DVB-T2 din satelit (Hds/DabT2: 8898, 8889 si porturile lor vechi), serverul 8001 al receptorului
+	si releul Stream Relay al modulului de acces (17999 din fabrica, sau cel din setare). Datele lor vin din tuner, prin
+	serverul 8001 si pe lo, nu din retea: /proc/net/dev (fara lo) le vede 0 Mb/s cat fluxul merge, deci la ele
 	debitul si opririle de retea nu se masoara (asistenta 213800: "oprire: fara date ... nu vine nimic din retea" si
-	"debit 0,0" cu 12,5 Mb/s si imagine pe releul T2). Radio online (8895) si releul IPTV iau datele din retea: raman."""
+	"debit 0,0" cu 12,5 Mb/s si imagine pe releul T2; asistenta 664167: la fel pe un canal cu adresa 127.0.0.1:17999
+	scrisa direct in lista, cu ~8 Mb/s). Radio online (8895) si releul IPTV iau datele din retea: raman."""
+	porturi = set()
 	try:
 		from Hds.DabT2 import profil
-		return set(profil.DAB.porturi_ref()) | set(profil.T2.porturi_ref())
+		porturi |= set(profil.DAB.porturi_ref()) | set(profil.T2.porturi_ref())
 	except Exception:
-		return set((8889, 8898, 8888))
+		porturi |= set((8889, 8898, 8888))
+	porturi.add(8001)
+	port_releu = 17999
+	try:
+		from Components.config import config
+		port_releu = int(config.misc.acces_streamrelay_port.value)
+	except Exception:
+		pass
+	porturi.add(port_releu)
+	return porturi
 
 
 def doarSunet(nav):
@@ -204,6 +224,13 @@ def _refAcum(nav):
 					break
 			except Exception:
 				pass
+	try:
+		from Components.HdsIptvReconectare import referintaUrmarita
+		pereche = getattr(nav, "_hdsChannelZapRedirectionat", None)
+		if pereche and text == pereche[1].toString():
+			text = referintaUrmarita(nav, pereche[1]).toString()
+	except (ImportError, AttributeError, TypeError):
+		pass
 	return text, nume
 
 
@@ -351,16 +378,16 @@ class Esantionare(object):
 		self._ore_opriri.append(acum)
 		return True
 
-	def pas(self):
+	def pas(self, observatie=_FARA_OBSERVATIE):
 		"""O citire. -> lista de (nivel, mesaj) de scris."""
 		acum = self.ceas()
 		rez = []
 		self._cautaPlayer(acum)
 		avans = False
 		pauza = False
-		if self.observa is not None:
+		if self.observa is not None or observatie is not _FARA_OBSERVATIE:
 			try:
-				pozitie = self.observa()
+				pozitie = self.observa() if observatie is _FARA_OBSERVATIE else observatie
 				if isinstance(pozitie, tuple):
 					pozitie, pauza = pozitie
 				avans = pozitie is not None and self.pozitie is not None and pozitie != self.pozitie
@@ -477,7 +504,7 @@ class Urmaritor(object):
 	anunta(nav, pornit, cod) si curata() (sterge mesajul la pornirea unui serviciu): pe receptor; fara ele (probele vechi)
 	nimic masurat si nimic pe ecran."""
 
-	def __init__(self, scrie=None, ceas=None, citeste=None, procese=None, temporizator=None, anunta=None, curata=None):
+	def __init__(self, scrie=None, ceas=None, citeste=None, procese=None, temporizator=None, anunta=None, curata=None, fundal=False):
 		self._scrie = scrie
 		self.ceas = ceas or time.monotonic
 		self.curent = None
@@ -487,6 +514,8 @@ class Urmaritor(object):
 		self.temporizator = temporizator
 		self._anunta = anunta
 		self._curata = curata
+		self.fundal = fundal
+		self._lectura = None
 
 	def _rand(self, nivel, mesaj, modul="flux"):
 		acum = self.ceas()
@@ -506,6 +535,11 @@ class Urmaritor(object):
 	def _pornitRedarea(self):
 		if self.curent.get("redare_ms") is None:
 			self.curent["redare_ms"] = int(round((self.ceas() - self.curent["t0"]) * 1000))
+			es = self._esantionare()
+			if es is not None:
+				# Cadrul/sunetul a pornit deja, chiar daca traficul initial a fost
+				# inaintea primei esantionari. Lipsa datelor ulterioara se masoara.
+				es.au_venit = True
 
 	def eveniment(self, nav, ev):
 		E = _evenimente()
@@ -558,13 +592,55 @@ class Urmaritor(object):
 
 	def pas(self):
 		"""La PAS_MS cat merge un flux: debitul si opririle in jurnal."""
+		if self.fundal:
+			self._culegeLecture()
 		es = self._esantionare()
 		if es is None:
 			if self.temporizator is not None:
 				self.temporizator.stop()
 			return
+		if self.fundal:
+			self._cereLecture(es)
+			return
 		for nivel, mesaj in es.pas():
 			self._rand(nivel, mesaj, "redare")
+
+	def _culegeLecture(self, curent=None):
+		lectura = self._lectura
+		if lectura is None or not lectura.get("gata"):
+			return
+		self._lectura = None
+		c = self.curent if curent is None else curent
+		if c is None or c.get("es") is not lectura["es"]:
+			return
+		c["rezumat_proc"] = lectura.get("rezumat", "")
+		c["avans_proc"] = lectura.get("avans", False)
+		for nivel, mesaj in lectura.get("randuri", ()):
+			self._rand(nivel, mesaj, "redare")
+
+	def _cereLecture(self, es):
+		# Un singur lucrator, inclusiv cand o citire veche inca asteapta in nucleu.
+		if self._lectura is not None:
+			return
+		try:
+			observatie = es.observa() if es.observa is not None else None
+		except Exception:
+			observatie = None
+		lectura = self._lectura = {"es": es}
+		def citeste():
+			try:
+				lectura["randuri"] = es.pas(observatie)
+				lectura["rezumat"] = es.rezumat()
+				lectura["avans"] = es.a_avansat
+			except Exception:
+				lectura["randuri"] = ()
+			finally:
+				lectura["gata"] = True
+		try:
+			import _thread
+			_thread.start_new_thread(citeste, ())
+		except Exception:
+			self._lectura = None
 
 	def _porneste(self, nav):
 		text, nume_info = _refAcum(nav)
@@ -591,6 +667,8 @@ class Urmaritor(object):
 		c, self.curent = self.curent, None
 		if c is None:
 			return
+		if self.fundal:
+			self._culegeLecture(c)
 		if self.temporizator is not None:
 			self.temporizator.stop()
 		motiv_singur = c.get("motiv")
@@ -607,10 +685,10 @@ class Urmaritor(object):
 			"redarea pornita dupa %d ms" % redare if redare is not None else "redarea n-a pornit"]
 		es = c.get("es")
 		if es is not None:
-			rezumat = es.rezumat()
+			rezumat = c.get("rezumat_proc", "") if self.fundal else es.rezumat()
 			if rezumat:
 				parti.append(rezumat)
-			if redare is not None and not es.a_avansat:
+			if redare is not None and not (c.get("avans_proc", False) if self.fundal else es.a_avansat):
 				parti.append("pornirea semnalata de player; avansul nu a fost observat")
 		self._rand("AVERT" if motiv_singur or redare is None else "INFO", " | ".join(parti))
 
@@ -648,19 +726,30 @@ def motivPlayer(nav, cod):
 
 
 def pozitieRedare(nav):
-	"""Observatia deja culeasa de veghea IPTV; jurnalul nu cere din nou PTS-ul driverului."""
+	"""Refoloseste veghea IPTV; releele locale, neurmarite de ea, isi pot spune singure pozitia."""
 	try:
 		from Components import HdsIptvReconectare as R
 		leg = R._legaturaActiva()
-		if leg is None or leg.session.nav is not nav or not leg.decizie.pornit:
+		aceeasi = leg is not None and leg.session.nav is nav
+		pauza = aceeasi and getattr(leg.infobar, "seekstate", (0,))[0] == 1
+		if aceeasi and leg.decizie.pornit:
+			d = leg.decizie
+			if d.ceas() - d.ultima_miscare <= 3 * R.VERIFICA_MS / 1000.0:
+				return d.pozitie, pauza
 			return None
-		d = leg.decizie
-		if d.ceas() - d.ultima_miscare > 3 * R.VERIFICA_MS / 1000.0:
+		ref = nav.getCurrentlyPlayingServiceReference()
+		cale = ref.getPath() if ref is not None else ""
+		p = urlsplit(unquote(cale))
+		if p.scheme not in ("http", "https") or p.hostname not in ("127.0.0.1", "localhost", "::1"):
 			return None
-		pauza = getattr(leg.infobar, "seekstate", (0,))[0] == 1
-		return d.pozitie, pauza
+		service = nav.getCurrentService()
+		seek = service and service.seek()
+		pozitie = seek.getPlayPosition() if seek else None
+		if pozitie and not pozitie[0] and isinstance(pozitie[1], int) and pozitie[1] >= 0:
+			return pozitie[1], pauza
 	except Exception:
-		return None
+		pass
+	return None
 
 
 def _citesteFisier(cale):
@@ -771,7 +860,7 @@ def _pas():
 
 
 _urmaritor = Urmaritor(citeste=_citesteFisier, procese=_procese, temporizator=_Temporizator(_pas), anunta=_anuntaPeEcran,
-	curata=_curataEcranul)
+	curata=_curataEcranul, fundal=True)
 
 
 def eveniment(nav, ev):

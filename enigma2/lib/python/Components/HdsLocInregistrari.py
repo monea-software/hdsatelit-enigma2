@@ -650,6 +650,8 @@ def _candidatiPeFir(hm=None, tabel=None, realpath=None, citeste=None, uuid=None)
 			"tip": felDisc(dispozitiv, amovibil),
 			"legatura": legatura(dispozitiv, citeste=citeste) if dispozitiv else "",
 			"imagine": bool(getattr(p, "system_disk", False)),
+			# HDD0312A: stickul de pe care porneste un ZGEMMA tine /media/hdd numai ca rezerva; in decizie e un disc obisnuit
+			"rezerva": bool(getattr(p, "fallback", False)),
 			"eroare_montare": dict((getattr(hm, "mount_errors", None) or {}).get(dispozitiv) or {}),
 		})
 	return rez
@@ -1454,7 +1456,8 @@ def decizie(stare, retinut="", scop=SCOP_INREGISTRARE):
 	# un loc din retea (id "retea:...") se ia singur numai cand e cel tinut minte (ales anume de om): altfel un NAS cu
 	# mult loc liber ar castiga mereu, si cand serverul e stins la ora inregistrarii; la intrebare apare dupa discuri
 	locale = [d for d in buni if not str(d.get("id") or "").startswith("retea:")]
-	pornire = [d for d in locale if d.get("imagine")]
+	# HDD0312A: nu si stickul ZGEMMA (rezerva): un disc adevarat langa el nu pierde in fata lui fara intrebare
+	pornire = [d for d in locale if d.get("imagine") and not d.get("rezerva")]
 	if pornire:
 		# fara intrebare: e discul mare de pe care porneste imaginea, fara limita de 4 GB a unui stick FAT32
 		rez.update(fel=DEC_DISC, disc=pornire[0], de_ce=DE_CE_PORNIRE)
