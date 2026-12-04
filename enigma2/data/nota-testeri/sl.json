@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "sl": {
+  "titlu": "Zasebnostna opomba za beta testere",
+  "versiune_text": "Različica 5, 29. november 2026",
+  "rezumat": "Katere podatke pošilja vaš sprejemnik, ko ste beta preizkuševalec slike HD Satelit, kdo jih prejme, zakaj, koliko časa jih hranimo in kako lahko kadarkoli odstopite.",
+  "sectiuni": [
+   {
+    "titlu": "Kratko",
+    "paragrafe": [
+     "Sprejemnik dobri naključni identifikator. Ime in e-pošta sta neobvezna. Podatke uporabljamo za izboljšanje slike za vaš model. Dnevniki lahko vključujejo tehnične podatke, opisane spodaj; gesla so zakrivljena.",
+     "Sprejemnik pošlje tudi prstni odtis, izračunan iz njegove plošče, da se šteje samo enkrat, tudi če je nameščen v več režih ali ponovno nameščen. Iz prstnega odtisa ni mogoče ugotoviti naslova MAC ali serijske številke, in ti ne zapustita sprejemnika.",
+     "Podatki programa testnikov izhajo po soglasju, le za izbrane vrste. Ločeno, neuspešna zagon lahko samodejno pošlje tehnično poročilo, opisano spodaj. Pomoč se zažene samo ko jo zahtevate.",
+     "Če ste oznakili „Samodejno pošlji vsak dan“, sprejemnik same pošlje enkrat na dan, nočjo, le izbrane vrste podatkov. Oznako lahko odstranite kdaj.",
+     "Opcno z registracijo kot testni uporabnik, lahko sprejemnik ob neuspešnem zagonu samodejno pošlji anonimno tehnično poročilo brez osebnih podatkov za popravek zagona. Če pišete na forumu sprejemnika, objava se javno z izbrane imeni ali samodejno generiranim imenom."
+    ]
+   },
+   {
+    "titlu": "Kdo prejme podatke",
+    "paragrafe": [
+     "Podatke sprejema Eduard Monea, fizična oseba, ki izdeluje sliko HD Satelit. Monea Software in HD Satelit so izmenjajte, ki delujejo; niso podjetja.",
+     "Za kakršno koli vprašanje glede vaših podatkov nam pišite na contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Piši nam na contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Brež plačila ali drugih nagrad",
+    "paragrafe": [
+     "Dejavnost beta-testerjev je dobrovoljna in ni plačana s denarom ali na drug način. Tvoj dobiček je boljša programska oprema za tvoj sprejemnik, narejena tako, kot želiš. HD Satelit se razvija od fizične osebe z zelo omejenimi viri, ki se uporabljajo za testne sprejemnike in orodja za razvoj, ki so draga. Če dobimo sponzorške prispevke od proizvajalcev, nove sprejemnike ali nagrade, jih bomo ponudili beta-testerjem preko tečajev, kolikor nam bo dovolil proračun. Dokler potem delujemo v duhu odprte kode: prispevek vsakega dela programsko opreto boljšo za vse."
+    ]
+   },
+   {
+    "titlu": "Katere podatke pošilja sprejemnik",
+    "paragrafe": [
+     "Ob prijavi vam sprejemnik pokaže šest vrst podatkov, vse tovarniško označene, vsako s svojo kratko vrstico, in pod njimi polje „Samodejno pošlji vsak dan“ (glejte spodaj pri samodejnem pošiljanju). Katerokoli lahko odznačite, ob prijavi ali pozneje, v meniju preizkuševalca pod „Podatki, ki jih pošiljam“, na sprejemniku ali v spletnem vmesniku. Pošljejo se le označene vrste."
+    ],
+    "tabel": [
+     [
+      "Dnevniki krutitev in napak",
+      "Kaj se je zgodilo pri ustavitvi vmesnika ali padu zaslona; gesla so zakrita, druge tehnične podatke iz dnevnika lahko ostanejo."
+     ],
+     [
+      "Skenirani kanali",
+      "Sateliti, frekvence in imena kanalov, najdeni pri iskanju, za podatkovno bazo vseh sprejemnikov in za SatBase. Brez priljubljenih, brez kabla in prizemnega sprejema."
+     ],
+     [
+      "Pomnilnik, procesor, temperatura in zagon",
+      "Kako obremljen je sprejemnik med danom in koliko časa traja zagon."
+     ],
+     [
+      "Uporabljeni zasloni in funkcije",
+      "Katere zaslone odprite in kolikokrat, da vedmo, kaj najprej izboljšati."
+     ],
+     [
+      "Podatki sprejemnika",
+      "Pomnilnik, tunerji, omrežne kartice (brez naslova MAC), izhod HDMI, gonilniki in nameščeni dostopni moduli, da prilagodimo sliko in seznam sprejemnikov."
+     ],
+     [
+      "Rezultati preizkusov",
+      "Kaj so našli testi, ki ste jih zagnali iz menija testnikov: kaj deluje in kaj ne na vašem modelu."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Vsak paket ima na začetku istih nekaj vrstic: naključni identifikator, prstni odtis sprejemnika, model sprejemnika, oceno zaščite modela (čip, vrsta plošče in notranji pomnilnik, zaokrožen na GB, torej vrednosti modela, ne vašega konkretnega sprejemnika), različico slike, jezik menijev, ure delovanja in uro zbiranja podatkov. Model sporoči slika, ne vi: če zaščita modela ne prepozna sprejemnika, se model pošlje prazen.",
+     "Pri „Strinjam se“ pošlje sporazum (tvoje zaznake, verzijo opombe in, če si jih zapisal, ime in e-pošto) in prvo pošiljanje oznacenih vnosov. Nato vsak vnos pošlje, kot je napisano pod njim."
+    ]
+   },
+   {
+    "titlu": "Dnevniki krutitev in napak",
+    "paragrafe": [
+     "Kaj vsebuje: novi dnevniki, napisani, ko je vmesnik ustal ali zaslon padel. Tistih, napisani sistem, izhaja le zadnje vrstice dnevnika vmesnika in različica; tistih, ki so od padelega zaslona, ime zaslona in posledica napake. Izhaja tudi ostali dnevniki napak slik, ki jih sprejemnik hrani po ponovnem zagonu: dnevnik posodobitve (kaj je nameščeno in z kakšen rezultat) in dnevniki razširitve (namestitev, posodobitev, brisanje). Plus novi vrstici dnevnika strážnega sprejemnika: ko je vmesnik ponovno zagnan in zakaj. Sistemski dnevnik ne izhaja.",
+     "Dnevniki se pošljejo ekipi z gesli, zakritimi z ***. Lahko vsebujejo imena kanalov, omrežne naslove, poti datotek in druge tehnične podatke, prisotne v dnevniku. Ne predpostavljajte, da je celotno besedilo anonimno. V sporočila ne pišite gesel ali osebnih podatkov.",
+     "Kako pogosto: le novi dnevniki od zadnjega pošiljanja. S samodejnim pošiljanjem sprejemnik poišče 5 minut po vsakem vklopu vmesnika (tudi po nepričakovanem ustanovitvi ali neuspešni posodobitvi) in enkrat na dan, v noči; drugače, ko pritisnete „Pošlji zdaj“. Odide največ 3 dnevnika na dan. Kako velike: iz dnevnika odide največ zadnjih 64 KB besedila; paket običajno vsebuje 3-20 KB, stisnjen."
+    ]
+   },
+   {
+    "titlu": "Skenirani kanali",
+    "paragrafe": [
+     "Kaj vsebuje: samo satelitske kanale. Transponderi (polozaj satelita, frekvenca, stopa simbolov, polarizacija, FEC, sistem DVB-S ali DVB-S2, modulacija, roll-off in pilot) in storitve na njimi (številke SID, TSID in ONID, vrsta storitve, ime in ponudnik).",
+     "Ne gre: kablenske in zemeljska kanali (prikazujejo vašega operaterja in regijo), seznami oblubjenih, PID-ji in potoki s interneta.",
+     "Kako pogosto: pri registraciji; nato, s samodejnim pošiljanjem, le nakon skeniranja, ki spremeni seznam, in največ enkrat na teden; z „Pošlji zdaj“ kadar koli, ko se je seznam spremenil od zadnjega pošiljanja. Kako velike: običajno 20-150 KB, stisnjene; seznam večji od 512 KB ne odide.",
+     "Za kaj je: za bazo podatkov vseh sprejemnikov in SatBase (satbase.hdsatelit.com), da bodo frekvence posodobljene za vse."
+    ]
+   },
+   {
+    "titlu": "Pomnilnik, procesor, temperatura in zagon",
+    "paragrafe": [
+     "Kaj vsebuje: spomin (tisti, prost, najmanjša in največja povprečna na dan, največja spomin uporabljena vmesnikom), obremenjevanje procesorja (povprečje in vrh na dan), temperatura procesorja (povprečje in vrh), koliko časa traja vklapljanje, kolikokrat se je vmesnik ta dan ponovno zagnal in koliko časa je bil sprejemnik vklopljen. Sprejemnik jih meri vsakih 10 minut, le dokler ste registrirani.",
+     "Kako pogosto: enkrat na dan, s samodejnim pošiljanjem, ali ko pritisnete „Pošlji zdaj“; odide kar se je zbralo od zadnjega pošiljanja. Kako velike: manj kot 1 KB."
+    ]
+   },
+   {
+    "titlu": "Uporabljeni zasloni in funkcije",
+    "paragrafe": [
+     "Kaj vsebuje: kolikokrat je odprt vsak zaslon sprejemnika, po njegovem imenu v programu (npr. ChannelSelection, seznam kanalov; najvec 150 zaslonov), koliko sprememb kanalov in koliko posnetkov je začelo. Sprejemnik jih šteje le dokler ste prijavljeni. Ne izhaja, katere kanale ste gledali, kar ste posnali ali imena datotek.",
+     "Kako pogosto: enkrat na dan, s samodejnim pošiljanjem, ali ko pritisnete „Pošlji zdaj“; odide štetje od zadnjega pošiljanja. Kako velike: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Podatki sprejemnika",
+    "paragrafe": [
+     "Kaj vsebuje: kako je zgrajen vaš sprejemnik, ne kar delujete z njim. Plošča (model podan s pazi modela, čip, tip plošče, ime plošče iz sistema, procesor in koliko jedr imajo), spomin (RAM, notranji spomin in imena in velikosti njegovih particij, brez vsebine), tunerji (lokacija, vrsta, načini in imena), omrežne kartice Wi-Fi, Bluetooth in Ethernet (vrsta, kako so povezane v sprejemniku, koda izdelka, ime in controler), izhod HDMI (načini slike, HDR in CEC), zaslon iz prednje strani, tip daljinskega nadzora, različice kontrolerjev, priključene naprave USB (vrsta, koda izdelka in ime) in imena paketov, ki ostanejo nenamestjeni do konca po posodobitvi.",
+     "Nameščeni dostopni moduli: za vsakega ime paketa in njegova različica, vir (feed), iz katerega je mogoče dobiti isto različico, ali je to izbrani modul in ali deluje. Brez njihovih konfiguracijskih datotek, ključev, strežnikov, čitalnikov ali kanalov, odprtih z njimi.",
+     "Ne gre: naslov MAC mrežnih kartic, ime vaše omrežja, naslovi IP, serijske številke USB naprav in imena datotek na njih.",
+     "Kako pogosto: pri registraciji, nato le ko se nekaj spremeni. Sprejemnik si zapomni vsoto nadzora zadnjega poslanega paketa in ponovno pošlje le če novi podatki dajejo drugo vsoto.",
+     "Za kaj je: da prilagodimo sliko vsakega modela in dopolnimo seznam sprejemnikov na spletnem mestu (pomnilnik, tunerji, Wi-Fi). Strežnik shrani samo zadnji paket tvojega sprejemnika."
+    ]
+   },
+   {
+    "titlu": "Rezultati preizkusov",
+    "paragrafe": [
+     "Kaj vsebuje: kaj so našli testi sprejemnika, ki jih poženete iz menija testnikov, pri „Preizkusi sprejemnika”, ko je vaša slika imela: kaj testi so pognali, kateri so uspeli in kateri ne in zakaj, koliko so trajali in meritvene vrednosti, z modelom in različico slike. Strežnik hrani le znana polja testov in zamenja z znakom besedilo, ki se podobja naslovu MAC ali IP.",
+     "Kako pogosto: ko pošljete rezultate iz zaslona preizkusov in, s samodejnim pošiljanjem, enkrat na dan, le če se je rezultat zadnjega izvajanja spremenil od zadnjega pošiljanja. Kako velike: največ 128 KB.",
+     "Za kaj je: da vedemo, kaj deluje in kaj ne na vsakem modelu sprejemnika."
+    ]
+   },
+   {
+    "titlu": "Avtomatsko pošiljanje",
+    "paragrafe": [
+     "Če pustite označeno „Samodejno pošlji vsak dan“, sprejemnik sam pošlje enkrat na dan, ponoči, le vrste podatkov, ki ste jih označili, ter takoj po nepričakovani ustavitvi vmesnika ali po neuspešni posodobitvi. Nič se ne pošlje dvakrat. Oznako lahko kadarkoli odstranite; takrat se pošlje le to, kar pošljete s „Pošlji zdaj“, ali vaša sporočila. Oznaka je nastavljena tovarniško, tako kot vrste podatkov, in jo spremenite v meniju preizkuševalca pod „Podatki, ki jih pošiljam“.",
+     "Kaj: enkrat na dan, med 03:00 in 06:00 po uri sprejemnika, pri naključno izbranem času ob vsakem vklopu (da ne bi vsi sprejemniki vklopljeni od razu) in najmanj 20 ur po predhodni pošiljanju. Če je bil sprejemnik v stanju pripravljenosti preko noči in je minilo več kot 26 ur, pošlje ob naslednjem vklopu, po 5-35 minutah. Nov dnevnik poišče tudi 5 minut po vsakem vklopu vmesnika. Ne pošlje med snimanjem in med namestitvijo paketov: poskusi znova po 10 minutah.",
+     "\"Pošlji zdaj\", iz menija testeralca ali spletnega vmesnika, skupaj vsa označena polja in jih pošlje, s samodejno označenim ali ne označenim poljem.",
+     "Brež interneta, paketi čakajo na sprejemniku, v vrsti: največ 20 paketov in 1 MB, kot pa preseže, se izgrijejo najprej najstarejši. Sprejemnik poskuša znova ob uri. Kaj je odšlo kaj čakate, vidi v meniju testnega orodja, na „Kaj sem poslal“; ura zadnjega pošiljanja je zapisana dol, v meniju testnega orodja."
+    ]
+   },
+   {
+    "titlu": "Sporočila iz menija testnega programa",
+    "paragrafe": [
+     "Ko se prijavite, iz menija testnega orodja lahko pošljete sporočilo: vrsta (napaka, idea ali vprašanje), vaše besedilo in, če želite, zaslon ali funkcija, o kateri pišete.",
+     "Samo če ob pošiljanju označite, sporočilo prejme tudi dnevnik zadnje napake, očiščen kot zgoraj, in posnetek zaslona samo z meniji, brez slike kanala. Na sprejemniku imate po pritisku na Pošlji 15 sekund, da zaprete meni preizkuševalca in odprete zaslon, o katerem pišete; nato sprejemnik naredi posnetek. Iz spletnega vmesnika se posnetek naredi takoj s tem, kar je takrat na zaslonu.",
+     "Omejitve: besedilo ima največ 4000 znakov, posnetek zaslona največ 400 KB in pošlje se največ 10 sporočil na dan. Odgovore ekipe najdete v meniju preizkuševalca pod „Odgovori ekipe“.",
+     "Sporočila se ne pošljejo samodejno na forum. Če je sporočilo uporabno tudi drugim, mi napišemo temo na forum, brez tvojih podatkov, in ti pošljemo povezavo. Ne vpiši gesel ali drugih podatkov, ki jih ne želite, da jih razumemo."
+    ]
+   },
+   {
+    "titlu": "Česa sprejemnik ne pošilja",
+    "lista": [
+     "naslov povezave se ne shrani kot polje profila; tehnični naslovi lahko obstajajo v poslanih dnevnikih;",
+     "MAC naslov in serija sprejemnika ali USB naprav (otisak se izračuna iz plošče, a ne razkrije);",
+     "gesla, ključi in žetoni;",
+     "ime Wi-Fi mreže;",
+     "vaši sezname kanalov: obljubljeni, kablovska in terestrična kanala, poti iz interneta;",
+     "imena filmov in posnetkov v vašem ogledu;"
+    ]
+   },
+   {
+    "titlu": "Anonimizacija",
+    "paragrafe": [
+     "Identifikator: pri registraciji sprejemnik naključno naredi številko 32 šesnajstknih števk. Ni iz naslova MAC, serije ali drugega iz sprejemnika, zato ne vodi do vas. Ga vidite v meniju testnega orodja in v spletni strani sprejemnika; beležite ga, če želite nam napisati brez sprejemnika. Ko izstopite iz programa z brisanjem podatkov, anonimni identificator ostane na sprejemniku za nedoločen čas. Profil in osebni podatki se izbrišejo.",
+     "Prstni odtis: sprejemnik ga izračuna iz naslova MAC omrežne kartice in serijske številke notranjega pomnilnika z enosmerno funkcijo (PBKDF2-SHA256, 100.000 prehodov); pošlje se le rezultat, 32 šestnajstiških števk. Enak je v katerikoli reži in po vsaki ponovni namestitvi, zato strežnik vaš sprejemnik šteje le enkrat. Iz njega ni mogoče ugotoviti naslova MAC ali serijske številke, in ti ne zapustita sprejemnika. Ne uporabljamo ga za nič drugega.",
+     "IP naslov: strežniški program ne bere in ne zapiše, a dnevnik strežnika spletnih je prekinjen za naslove strežniškega programa. Strežnik spletnih ga uporablja le v spominu, da bi blokiral preveč zahtevkih, ki prihajajo z isti naslov, brez da ga poveže z podatki. To ne izključuje tehničnih naslovov, ki se pojavijo v besedilu poslanih dnevnikov.",
+     "Čas: čas zbiranja podatkov je zaokrožen na minuto, v UTC, brez vašega časovnega pasu.",
+     "Potek: podatki izhajajo po HTTPS, s certifikatom strežnika, ki ga preverimo. Povezava teče skozi Cloudflare, ki zaščiti celotno spletno stran stb.hdsatelit.com, kot katerikoli drugi stran."
+    ]
+   },
+   {
+    "titlu": "Ime in e-pošta (neobvezno)",
+    "paragrafe": [
+     "Lahko jih pustiš prazne; program deluje enako. Če jih vpišeš, pošljejo samo skupaj z sporazumom (pri vpisu in ko spremeniš zaznake) in ostanejo na strežniku v ločeni tabeli. Ime uporabljamo samo, da bi te lahko vprašali kaj o težavi, najdeni na tvojem sprejemniku, in e-poštā samo za odgovore ekipe.",
+     "Če ste poslali e-pošto, na njo boste prejeli odgovore ekipe na vaša sporočila (največ en e-poštni sporočilo na 10 minut) in se lahko katerikoli odjavite z enim klikom, iz povezave na koncu vsakega e-poštnega sporočila.",
+     "Ne prikazujejo nikje javno in jih nikomur ne damo; niso javna imena navedena spodaj. Če jih izbrišete iz menija testera, v „Podatki, ki jih pošiljam”, se izbrišejo tudi iz strežnika."
+    ]
+   },
+   {
+    "titlu": "Javno ime in povezanje računa (neobvezno)",
+    "paragrafe": [
+     "Če želite javno nastopati kot beta preizkuševalec, v meniju preizkuševalca pod „Javni profil“ izberete javno ime: 2-40 znakov, črk, števk, presledkov, pik ali vezajev. Strežnik ga doda na javni seznam preizkuševalcev vsakega modela, da se prikaže na spletni strani, na strani beta preizkuševalcev in pri vašem modelu sprejemnika. Brez javnega imena se ne prikažete nikjer.",
+     "Za javno ime sprejemnik ustvari tajni ključ, ki se shrani le na sprejemniku, nikoli se ne prikaže na zaslonu ali v spletni vmesniku; strežnik shrani le odtis tistega ključa (SHA-256). Na sprejemniku ne vnašate gesla.",
+     "Ko se sprejemnik prikaže, so dve poti: se priključite k računu, ki ga že imate na forumu slike (stb.hdsatelit.com/forum), s QR kodo, skenirano s telefonom, ki je povezan na forumu, ali s 6-mestno kodo iz strani povezivanja; ali pošljete e-pošto s sprejemnika in strežnik vam pošlje povezavo za potrditev novega računa na forumu, kjer nastavite geslo, s katerekoli naprave. Kode so namensko za enkratno uporabo, potekajo po 10 minutah in imajo omejitev poskusov. Te dve poti se prikažejo na sprejemniku le po tem, jih sprožimo na strežniku.",
+     "Pri povezovanju računa strežnik testnega programa shrani samo ime tvojega foruma, povezano s identifikatorjem sprejemnika. Forum ne vidi identifikatorja ani podatkov, poslancek sprejemnika. E-pošta za račun se uporablja samo za račun in za odgovore ekipe.",
+     "Javno ime lahko kadarkoli odstranite s sprejemnika („Ne prikazuj se več javno“) ali iz spletnega vmesnika; prav tako prekinete povezavo računa. Izhod iz programa izbriše tako javno ime kot povezavo; vaš račun na forumu ostane vaš."
+    ]
+   },
+   {
+    "titlu": "Daljinska pomoč (opcijsko)",
+    "paragrafe": [
+     "Račun zgore zgoraj, lahko omogočite Pomoč na daljavo preko Menij > Nastavitve > Pomoc na daljavo (do verzije 0.6.12 preko testnega menija) ali preko strani /asistenta spletnega vmesnika. Jo omogočite le vi sami in izberete trajanje: 2 ure (privzeto), 24 ur, en teden, en mesec ali trajno. Trajanje lahko spreminjate med delovanjem in jo prekinitte kadarkoli, iz sprejemnika ali preko spletnega vmesnika; po koncu izbranega trajanja se samodejno ustavi. Če izberete trajno, ostane aktivna, dokler jo ne prekinitte.",
+     "Dokler je vklopljena, vidite znak na zaslonu. Ekipa lahko vidi zaslone, nastavitve in sliko kanala ter lahko upravlja sprejemnik prek vseh menijev, vključno z meniji modulov za dostop, lahko namesti pakete in znova zažene vmesnik. Zahteve se prikažejo v dnevniku. Lahko jo kadarkoli ustavite.",
+     "Kaj pride do nas: model in različica sprejemnika, država, ura in trajanje zagona, kar ste izbrali pri „Pri čem ti lahko pomagamo?“ in vrstica, ki ste jo napisali, če ste ju podali, ter odgovori na zahteve iz dnevnika. Vašega internetnega naslova ne hranimo. Podatki ostanejo na našem strežniku 30 dni, nato se izbrišejo. Sprejemnik pošlje tudi prstni odtis plošče; če ste prijavljeni kot preizkuševalec, pošlje ime prijave ali javno ime. Pomoč omogoča dostop do nastavitev in datotek v skladu z obvestilom, prikazanim ob njenem zagonu."
+    ]
+   },
+   {
+    "titlu": "Za kaj uporabljamo podatke",
+    "paragrafe": [
+     "Samo da izboljšamo sliko HD Satelit za vaš model sprejemnika: najdemo in popravimo padke, preverimo koliko je obremenjen sprejemnik, katere zaslone so pomembnejše in kaj deluje ali ne deluje na vsakem modelu, ter prilagodimo sliko vsakemu modelu. Skenirani kanali delujejo v podatkovni bazi vseh sprejemnikov ter v SatBase, da bodo frekvence posodobljene za vse, podatki sprejemnika pa nam pomagajo dopolniti seznam sprejemnikov na spletnem mestu. Ne prodajamo podatkov in jih ne uporabljamo za oglaševanje.",
+     "Podlaga: vaše soglasje. Podate ga na sprejemniku ali v spletnem vmesniku s poljem „Prebral(a) sem obvestilo o zasebnosti in se strinjam s pošiljanjem zgoraj označenih podatkov.“ ter z gumbom „Strinjam se“. Polje je edino tovarniško neoznačeno in brez njega gumb ne deluje. Soglasje lahko kadarkoli prekličete (glejte spodaj).",
+     "Samodejno nalogo s podatki: strežnik šteti receptacle zapisanega na vsak model, na vsak model ednakrat (po nadgradnji), in štetje se pojavi na receptornem pristoriku na spletni strani. Ko je model v alfi ima testerja, katero receptacle je izšlo z sliko nekaj ur, lahko model preprekne na beta na spletni strani. Število in datum niso v resnici o tebe."
+    ]
+   },
+   {
+    "titlu": "Kje se shranjujejo podatki",
+    "paragrafe": [
+     "Na strežniku spletnega mesta stb.hdsatelit.com, najemnega pri Hetznerju v Nemčiji (Evropska unija). Te preberemo samo mi, ki delamo na sliki."
+    ]
+   },
+   {
+    "titlu": "Kako dolgo jih hranimo",
+    "lista": [
+     "dnevniki ruševanja in napak in rezultati preizkusov: 6 mesecev;",
+     "pomnilnik, procesor, temperatura in zagon, nato uporabljeni zasloni in funkcije: 12 mesecev;",
+     "programski kanal in podatki sprejemnika: samo zadnji paket sprejemnika, dokler ste prijavljeni;",
+     "soglasje, ime in e-pošta, javno ime in povezava računa: dokler ne izstopite iz programa ali dokler ne mine 12 mesecev brez sporočil iz sprejemnika;",
+     "prstni odtis sprejemnika: kolikokrat ste prijavljeni; po izstopu iz programa strežnik 12 mesecev ohranja samo vsoto, brez identifikatorja in drugih podatkov, da nova registracija isti sprejemnik ne bi bil oglašen kot nov sprejemnik;",
+     "sporočila, odgovori in priloženi dnevniki: celotno dokler niste v programu ali dokler ne upošte 12 mesecev brez sporočila iz sprejemnika; priložene slike: 6 mesecev;",
+     "Dnevne varnostne kopije baze hranijo tudi izbrisane podatke največ 14 dni."
+    ],
+    "paragrafe_dupa": [
+     "Anonimni identificator, izbran naključno, ostane na sprejemniku za nedoločen čas, vključno po brisanju podatkov. Ime, e-pošta, javno ime, povezava računa, ključ profila in osebni paketi se izbrišejo; ohranjeni identificator ne ohrani profila ali registracije na strežniku.",
+     "„Brez sporočil“ pomeni brez kakršnega paketa, pogodbe ali sporočila iz sprejemnika. Strežnik vsak dan samodejno izbriše, kar je poteklo. Ostanejo le številka testeralcev na vsak model in datum potrditve modela: niso podatki nikogar."
+    ]
+   },
+   {
+    "titlu": "Kako preklicati in prositi za brisanje",
+    "pasi": [
+     "Izberite vrsto podatkov v meniju testnega orodja, na „Podatki, ki jih pošiljam“, na sprejemniku ali v spletni vmesnik: ta vrsta podatkov več ne izhaja, in strežnik jo zavrne.",
+     "Odstranite potrditveno polje „Samodejno pošlji vsak dan”: nič ne gre samodejno, le kar pošljete vi. Če odstranite vse opcije, podatki se ne pošljejo nikoli. Kar ste poslali, ostane shranjeno do zgornjih pogojev.",
+     "Izberete „V premor (registracija se ohrani)“: pošiljanje se ustavi in izstopite iz štetja aktivnih preizkuševalcev. Identifikator, profil, ime, e-pošta, povezani račun in vaše izbire ostanejo; ko znova zaženete, nadaljujete isto prijavo. Premor ni izbris podatkov.",
+     "Izberete „Zapusti program in izbriši podatke“ na sprejemniku ali v spletnem vmesniku: strežnik izbriše vse, kar se nanaša na vaš identifikator (prstni odtis, pakete, kanale, podatke sprejemnika, rezultate preizkusov, sporočila, ime in e-pošto, javno ime ter povezavo računa). Sprejemnik izbriše osebne podatke, ključ profila in osebne pakete, vendar obdrži anonimni identifikator za nedoločen čas. Brez interneta ostane zahteva za izbris shranjena in se pošlje prva, ko se povezava vrne. Ponovna prijava uporabi isti identifikator z novim soglasjem in brez izbrisanega profila.",
+     "Brež sprejemnika (ga ste dali drugemu, ga ste prepisali ali ne zagnaj več): napišite nam na contact@hdsatelit.com z identificatorjem, in mi izbrišemo podatke."
+    ],
+    "paragrafe_dupa": [
+     "Povlečitve soglasja ne spremenita, kar se je s podatki storilo do takrat."
+    ]
+   },
+   {
+    "titlu": "Vaša prava",
+    "paragrafe": [
+     "Imate pravico izvedeti, katere podatke imamo za vaš identifikator, in prejeti njihovo kopijo, popraviti ime, e-poštni naslov in javno ime, zahtevati izbris podatkov in kadarkoli preklicati soglasje. Preklic ne spremeni tega, kar je bilo s podatki storjeno do takrat. Pišite nam na contact@hdsatelit.com z identifikatorjem in odgovorili vam bomo najkasneje v enem mesecu. Zadnji poslani paket lahko kadarkoli vidite kar na sprejemniku pod „Kaj pošiljam zdaj“.",
+     "Če mislite, da ne obravnavamo vaših podatkov pravilno, lahko podaljšate pritožbo nadzornemu organu za varstvo podatkov: v Romuniji, Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro), ali nadzornemu organu v vaši državi."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Ko se opomba spremeni",
+    "paragrafe": [
+     "Različica 5, iz 29. novembra 2026, popravi opis celotne podpore, dnevnikov z maskiranimi gesli in tehničnega poročila o zagonu. Različica 4 je določila ohranjevanje lokalnega identifikatorja; različica 3 je dodala module dostopa in pavzo. Sprememba zapisa zahteva novo soglasje za označene podatke. Dokler ne sprejmete, program testiranja ustavi pošiljanje, razen zahtevka za brisanje.",
+     "Spodaj v meniju testnega programa pogledaj datum sporazuma in verzijo opombe, ki si jo sprejel."
+    ]
+   }
+  ],
+  "noutati": [
+   "Opomba opisuje popolno podporo, dnevnike z zakritimi gesli in avtomatizirano tehnično poročilo o zagonu. Podpora se začne samo, ko jo zahtevaš ti in jo lahko prekličeš kadar koli."
+  ]
+ }
+}

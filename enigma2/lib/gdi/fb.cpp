@@ -181,6 +181,17 @@ int fbClass::SetMode(unsigned int nxRes, unsigned int nyRes, unsigned int nbpp)
 		return -1;
 	screeninfo.xres_virtual=screeninfo.xres=nxRes;
 	screeninfo.yres_virtual=(screeninfo.yres=nyRes)*2;
+#ifdef HAVE_DREAMBOX_ION
+	// Keep the reservation made before mmap when the initial visible mode is SD.
+	// Shrinking it can replace the physical pages while ION surfaces still use them.
+	if (m_dream_on)
+	{
+		if (screeninfo.xres_virtual < HDS_DREAM_X)
+			screeninfo.xres_virtual = HDS_DREAM_X;
+		if (screeninfo.yres_virtual < HDS_DREAM_Y * 2)
+			screeninfo.yres_virtual = HDS_DREAM_Y * 2;
+	}
+#endif
 	screeninfo.height=0;
 	screeninfo.width=0;
 	screeninfo.xoffset=screeninfo.yoffset=0;
@@ -215,6 +226,10 @@ int fbClass::SetMode(unsigned int nxRes, unsigned int nyRes, unsigned int nbpp)
 	{
 		// try single buffering
 		screeninfo.yres_virtual=screeninfo.yres=nyRes;
+#ifdef HAVE_DREAMBOX_ION
+		if (m_dream_on && screeninfo.yres_virtual < HDS_DREAM_Y)
+			screeninfo.yres_virtual = HDS_DREAM_Y;
+#endif
 		
 		if (ioctl(fd, FBIOPUT_VSCREENINFO, &screeninfo)<0)
 		{

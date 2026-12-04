@@ -1152,7 +1152,7 @@ __STIL_PAGINI__
   </section>
   <section class="card">
     <h2>Tema și culorile</h2>
-    <p class="nota">Tema skinului HD Satelit (Clasic sau Pro) și culorile lui au paginile lor.</p>
+    <p class="nota">Tema skinului HD Satelit (Clasic, Pro sau Simplu) și culorile lui au paginile lor.</p>
     <div class="butoane">
       <button type="button" id="spreTema">Tema interfeței</button>
       <button type="button" id="spreCulori">Culorile skinului</button>
@@ -1160,7 +1160,7 @@ __STIL_PAGINI__
   </section>
   <p class="mesaj" id="mesaj"></p>
   <div id="confirmare" class="card ascuns"></div>
-  <p class="nota">Skinul ales se încarcă la pornirea interfeței. Ecranele pe care skinul ales nu le are (cele ale receptorului HD Satelit) vin din skinul HD Satelit, potrivite la rezoluția skinului ales, deci încap întregi, cu culorile și literele lor; pe un skin mai îngust de 1024 de puncte (720x576) literele lor sunt mici. Dacă skinul ales nu pornește (lipsește, e stricat sau interfața se oprește cu el), receptorul revine singur la skinul HD Satelit și spune de ce, aici și pe televizor. Tema Clasic sau Pro e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. Același ecran e pe televizor, în __DRUM_MENIU__.</p>
+  <p class="nota">Skinul ales se încarcă la pornirea interfeței. Ecranele pe care skinul ales nu le are (cele ale receptorului HD Satelit) vin din skinul HD Satelit, potrivite la rezoluția skinului ales, deci încap întregi, cu culorile și literele lor; pe un skin mai îngust de 1024 de puncte (720x576) literele lor sunt mici. Dacă skinul ales nu pornește (lipsește, e stricat sau interfața se oprește cu el), receptorul revine singur la skinul HD Satelit și spune de ce, aici și pe televizor. Tema Clasic, Pro sau Simplu e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. Același ecran e pe televizor, în __DRUM_MENIU__.</p>
 </div>
 </main>
 <script>
@@ -1307,7 +1307,7 @@ TEXTE_PAGINA = {
 		N_("Aspectul meniului"),
 		N_("Meniul ca"),
 		N_("Tema și culorile"),
-		N_("Tema skinului HD Satelit (Clasic sau Pro) și culorile lui au paginile lor."),
+		N_("Tema skinului HD Satelit (Clasic, Pro sau Simplu) și culorile lui au paginile lor."),
 		N_("Tema interfeței"),
 		N_("Culorile skinului"),
 		N_("Șterge scoate tema de pe receptor. Tema HD Satelit nu se șterge; tema de pe ecran se șterge după ce interfața "
@@ -1317,7 +1317,7 @@ TEXTE_PAGINA = {
 			"încap întregi, cu culorile și literele lor; pe un skin mai îngust de 1024 de puncte (720x576) "
 			"literele lor sunt mici. Dacă skinul ales nu pornește (lipsește, e stricat sau interfața se "
 			"oprește cu el), receptorul revine singur la skinul HD Satelit și spune de ce, aici și pe "
-			"televizor. Tema Clasic sau Pro e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. "
+			"televizor. Tema Clasic, Pro sau Simplu e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. "
 			"Același ecran e pe televizor, în __DRUM_MENIU__."),
 	),
 	"js": (

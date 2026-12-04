@@ -28,6 +28,8 @@ python hds_verifica_tunere_usb() {
 # Completarile in imagine (0.7.5, HDS_COMPLETARI_IN_IMAGINE si HDS_COMPLETARI_PACHETE din conf/distro/hdsatelit.conf; Eduard
 # 13.11.2026 11:44): limbile din feed, recunoasterea textului si driverele USB din feed, pe masinile unde incap
 def hds_completari_in_imagine(d):
+    if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':'):
+        return ''
     if d.getVar('HDS_COMPLETARI_IN_IMAGINE') != '1':
         return ''
     pachete = (d.getVar('HDS_COMPLETARI_PACHETE') or '').split()
@@ -36,6 +38,9 @@ def hds_completari_in_imagine(d):
         pachete = [p for p in pachete if not p.startswith('hds-ocr')]
     return (' ' + ' '.join(pachete)) if pachete else ''
 IMAGE_INSTALL:append = "${@hds_completari_in_imagine(d)}"
+# LMB1: numai modelele cu flash mic au mai putine limbi. Pe cele mari continutul
+# ramane acelasi, dar si nativele au pachete proprii, dezinstalabile separat.
+IMAGE_INSTALL:append = "${@' ' + ' '.join('enigma2-hdsatelit-po-' + l for l in (d.getVar('HDS_LIMBI_NATIVE') or '').split()) if 'hdsflashmic' not in (d.getVar('OVERRIDES') or '').split(':') else ''}"
 
 # fara arhiva de localizari si fara limbi in plus: interfata are traducerile ei in enigma2-hdsatelit
 IMAGE_LINGUAS = ""
@@ -167,12 +172,57 @@ SSTATE_ALLOW_OVERLAP_FILES += "${DEPLOY_DIR_IMAGE}"
 export IMAGE_BASENAME = "hdsatelit-image"
 
 inherit hds-zgemma-nand
+# IMG0212A: ext4-ul de recuperare HiSilicon cu -i 16384 (classes/hds-ext4-inoduri.bbclass), tot inainte de image
+inherit hds-ext4-inoduri
 inherit image
 inherit hds-usb-image
 HDS_SMOKE_TOOL := "${THISDIR}/../../files/hds-smoke-gate.py"
 inherit hds-smoke
 HDS_VENDOR_TOOL := "${THISDIR}/../../files/hds-vendor-gate.py"
 inherit hds-vendor
+# Poarta vendor pe model (PRT0212B, 03.12.2026). Catalogul aprobat e files/hds-vendor/<MACHINEBUILD>.json, scris de
+# receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py NUMAI din arhivele fixate in retete (DL_DIR, stratul OE-Alliance) si
+# din schimbarile retetelor refacute pe ele, niciodata din radacina verificata; se revizuieste si se comite ca orice cod.
+# HDS_VENDOR_PACHETE_INCHISE[<MACHINEBUILD>] = pachetele inchise ale modelului, toate cu inventar in catalog (unealta opreste
+# daca pkgdata are un pachet inchis necatalogat si neexclus). Un model fara rand aici nu are catalog aprobat: ambele variabile
+# raman goale si poarta opreste imaginea lui intreaga (fara aprobare implicita). Faza 2 (03.12): Dinobot, sf8008m, Dreambox,
+# GigaBlue Quad 4K Pro si Vu+; unde A5 aduce firmware-mn8847x prin hdsatelit-tunere-usb, versiunea lui (pachet allarch) e luata din
+# alta imagine A5 pana la prima imagine A5 a cheii (version_source in catalog), iar poarta si --acoperire o verifica pe constructia
+# cheii.
+HDS_VENDOR_DIR := "${THISDIR}/../../files/hds-vendor"
+HDS_VENDOR_PACHETE_INCHISE[sf8008] = "firmware-mn8847x octagon-dvb-modules-sf8008 octagon-hihalt-hisi3798mv200 octagon-libs-sf8008 octagon-opengl-hisi3798mv200 octagon-partitions-sf8008 octagon-reader-sf8008 octagon-showiframe-hisi3798mv200 octagon-tntfs-3798mv200"
+HDS_VENDOR_PACHETE_INCHISE[ustym4kpro] = "firmware-mn8847x uclan-dvb-modules-ustym4kpro uclan-hihalt-hisi3798mv200 uclan-libs-ustym4kpro uclan-opengl-hisi3798mv200 uclan-partitions-ustym4kpro uclan-reader-ustym4kpro uclan-showiframe-hisi3798mv200 uclan-tntfs-3798mv200"
+HDS_VENDOR_PACHETE_INCHISE[viper4k] = "amiko-dvb-modules-viper4k amiko-hihalt-viper4k amiko-libs-viper4k amiko-opengl-viper4k amiko-partitions-viper4k amiko-reader-viper4k amiko-showiframe-viper4k amiko-tntfs-3798mv200 firmware-mn8847x"
+HDS_VENDOR_PACHETE_INCHISE[gbtrio4k] = "firmware-mn8847x gigablue-dvb-modules-gbtrio4k gigablue-hihalt-gbmv200 gigablue-libs-gbmv200 gigablue-opengl-gbmv200 gigablue-partitions-gbtrio4k gigablue-reader-gbtrio4k gigablue-showiframe-gbmv200 gigablue-tntfs-3798mv200"
+HDS_VENDOR_PACHETE_INCHISE[ax51] = "firmware-mn8847x gfutures-dvb-modules-hd51 hd-v3ddriver-hd51"
+HDS_VENDOR_PACHETE_INCHISE[sf8008m] = "firmware-mn8847x octagon-dvb-modules-sf8008m octagon-hihalt-hisi3798mv200 octagon-libs-sf8008m octagon-opengl-hisi3798mv200 octagon-partitions-sf8008m octagon-reader-sf8008m octagon-showiframe-hisi3798mv200 octagon-tntfs-3798mv200"
+HDS_VENDOR_PACHETE_INCHISE[viper4kv20] = "dinobot-dvb-modules-u57 dinobot-hihalt-u57 dinobot-libs-u57 dinobot-opengl-hisi3798mv200 dinobot-partitions-hisi3798mv200 dinobot-showiframe-u57 firmware-mn8847x"
+HDS_VENDOR_PACHETE_INCHISE[viper4kv30] = "dinobot-dvb-modules-u57 dinobot-hihalt-u57 dinobot-libs-u57 dinobot-opengl-hisi3798mv200 dinobot-partitions-hisi3798mv200 dinobot-showiframe-u57 firmware-mn8847x"
+HDS_VENDOR_PACHETE_INCHISE[protek4kx2] = "dinobot-dvb-modules-u57 dinobot-hihalt-u57 dinobot-libs-u57 dinobot-opengl-hisi3798mv200 dinobot-partitions-hisi3798mv200 dinobot-showiframe-u57 firmware-mn8847x"
+HDS_VENDOR_PACHETE_INCHISE[viper4kv40] = "dinobot-dvb-modules-u571 dinobot-hihalt-u571 dinobot-libs-u571 dinobot-opengl-hisi3798mv200 dinobot-partitions-hisi3798mv200 dinobot-showiframe-u571 firmware-mn8847x"
+HDS_VENDOR_PACHETE_INCHISE[dm900] = "dreambox-dvb-modules-dm900 dreambox-dvb-modules-dm900-lcd dreambox-dvb-modules-dm900-stb-core firmware-mn8847x flash-scripts libvc5dream libvc5driver tpmd"
+HDS_VENDOR_PACHETE_INCHISE[dm920] = "dreambox-dvb-modules-dm920 dreambox-dvb-modules-dm920-lcd dreambox-dvb-modules-dm920-stb-core firmware-mn8847x flash-scripts libvc5dream libvc5driver tpmd"
+HDS_VENDOR_PACHETE_INCHISE[gbquad4kpro] = "firmware-aic8800d80 firmware-mn8847x gb-v3ddriver-gb7252pro gigablue-platform-util-gb7252pro"
+HDS_VENDOR_PACHETE_INCHISE[vusolo4k] = "firmware-mn8847x vuplus-dvb-proxy-vusolo4k vuplus-libgles-vusolo4k vuplus-platform-util-vusolo4k vuplus-tuner-turbo vuplus-tuner-turbo2"
+HDS_VENDOR_PACHETE_INCHISE[vuultimo4k] = "firmware-mn8847x vuplus-dvb-proxy-vuultimo4k vuplus-hdmi-in-helper vuplus-libgles-vuultimo4k vuplus-platform-util-vuultimo4k vuplus-tuner-turbo vuplus-tuner-turbo2 vuplus-wifi-util-vuultimo4k"
+HDS_VENDOR_PACHETE_INCHISE[vuuno4k] = "firmware-mn8847x vuplus-dvb-proxy-vuuno4k vuplus-libgles-vuuno4k vuplus-pau vuplus-platform-util-vuuno4k vuplus-tuner-turbo vuplus-tuner-turbo2"
+HDS_VENDOR_PACHETE_INCHISE[vuuno4kse] = "firmware-mn8847x vuplus-dvb-proxy-vuuno4kse vuplus-hdmi-in-helper vuplus-libgles-vuuno4kse vuplus-platform-util-vuuno4kse vuplus-tuner-turbo vuplus-tuner-turbo2"
+HDS_VENDOR_PACHETE_INCHISE[vuduo4k] = "firmware-mn8847x vuplus-dvb-proxy-vuduo4k vuplus-hdmi-in-helper vuplus-libgles-vuduo4k vuplus-platform-util-vuduo4k vuplus-tuner-turbo vuplus-tuner-turbo2 vuplus-wifi-util-vuduo4k"
+HDS_VENDOR_PACHETE_INCHISE[vuduo4kse] = "firmware-mn8847x vuplus-dvb-proxy-vuduo4kse vuplus-hdmi-in-helper vuplus-libgles-vuduo4kse vuplus-platform-util-vuduo4kse vuplus-tuner-turbo vuplus-tuner-turbo2 vuplus-wifi-util-vuduo4kse"
+HDS_VENDOR_PACHETE_INCHISE[vuzero4k] = "firmware-mn8847x vuplus-dvb-proxy-vuzero4k vuplus-libgles-vuzero4k vuplus-pau vuplus-platform-util-vuzero4k vuplus-tuner-turbo vuplus-tuner-turbo2"
+HDS_VENDOR_PACHETE_INCHISE[vuduo4klite] = "firmware-aic8800d80 firmware-mn8847x vuplus-platform-util-vuduo4klite vuplus-v3ddriver-vuduo4klite"
+HDS_VENDOR_PACHETE_INCHISE[vuduo2] = "firmware-mn8847x vuplus-coldboot vuplus-dvb-proxy-vuduo2 vuplus-ethwol vuplus-libgles-vuduo2 vuplus-platform-util-vuduo2 vuplus-tuner-turbo vuplus-tuner-turbo2"
+HDS_VENDOR_PACHETE_INCHISE[vusolose] = "firmware-mn8847x vuplus-dvb-proxy-vusolose vuplus-libgles-vusolose vuplus-pau vuplus-platform-util-vusolose"
+# Zgemma H8: legatura /usr/lib/hisilicon/ld-linux.so are tinta absoluta; poarta o rezolva in radacina (PRT0212B)
+HDS_VENDOR_PACHETE_INCHISE[zgemmah82hplus] = "airdigital-bootargs-3716mv430 airdigital-dvb-modules-h8 airdigital-fastboot-3716mv430 airdigital-libs-3716mv430 airdigital-tntfs-3716mv430 firmware-mn8847x firmware-rtl8192cu"
+HDS_VENDOR_PACHETE_INCHISE[zgemmah8se] = "airdigital-bootargs-3798mv200 airdigital-dvb-modules-h8se airdigital-fastboot-3798mv200 airdigital-libs-3798mv200 airdigital-mali-3798mv200 airdigital-tntfs-3798mv200 firmware-mn8847x firmware-rtl8192cu kernel-module-mali-4.4.35 kernel-module-mali-h8se"
+# Referinta initiala din surse fixate; --acoperire cere inventarul primei constructii reale.
+HDS_VENDOR_PACHETE_INCHISE[novaler4kse] = "firmware-mn8847x maxytec-bootargs-multiboxse maxytec-dvb-modules-multiboxse maxytec-libs-3798mv200 maxytec-mali-3798mv200 maxytec-tntfs-3798mv200"
+# MBX0412A: aceeasi referinta din surse pentru Multibox 4K PRO si 4K; --acoperire cere inventarul primei constructii reale.
+HDS_VENDOR_PACHETE_INCHISE[novaler4kpro] = "firmware-mn8847x maxytec-bootargs-multiboxpro maxytec-dvb-modules-multiboxpro maxytec-libs-3798mv200 maxytec-mali-3798mv200 maxytec-tntfs-3798mv200"
+HDS_VENDOR_PACHETE_INCHISE[novaler4k] = "firmware-mn8847x maxytec-bootargs-multibox maxytec-dvb-modules-multibox maxytec-libs-3798mv200 maxytec-mali-3798mv200 maxytec-tntfs-3798mv200"
+HDS_VENDOR_REQUIRED_PACKAGES = "${@d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE', d.getVar('MACHINEBUILD') or '') or ''}"
+HDS_VENDOR_CATALOG = "${@'%s/%s.json' % (d.getVar('HDS_VENDOR_DIR'), d.getVar('MACHINEBUILD')) if d.getVar('HDS_VENDOR_REQUIRED_PACKAGES') else ''}"
 
 # Completarile in imagine (0.7.5, 13.11.2026; STADIU-CPL.md): radacina creste cu 78-87 MiB (SF8008 0.7.4: 497,9 + 78,1 MiB).
 # Clasele HiSilicon ale producatorilor (octagon-hisi.inc, uclan-hisi.inc, amiko-hisi.inc, gigablue-mv200.inc: 624288 KB;
@@ -380,12 +430,13 @@ python hds_paza_imagine_mica () {
     if flashmic:
         asteptate, asteptate_po = ['en', 'ro'], ['enigma2-hdsatelit-po-en', 'enigma2-hdsatelit-po-ro']
     else:
-        asteptate, asteptate_po = sorted((d.getVar('HDS_LIMBI_NATIVE') or '').split()), []
+        asteptate = sorted((d.getVar('HDS_LIMBI_NATIVE') or '').split())
+        asteptate_po = sorted('enigma2-hdsatelit-po-' + l for l in asteptate)
     if completari:
         # toate limbile: cele native in enigma2-hdsatelit, celelalte HDS_LIMBI_FEED_NUMAR in pachetele lor (po-toate exista
         # numai pe hdsflashmic)
         cu_pachet = sorted(p[len('enigma2-hdsatelit-po-'):] for p in pachete_po)
-        numar = int(d.getVar('HDS_LIMBI_FEED_NUMAR') or '0')
+        numar = int(d.getVar('HDS_LIMBI_FEED_NUMAR') or '0') + len((d.getVar('HDS_LIMBI_NATIVE') or '').split())
         if len(cu_pachet) != numar:
             bb.fatal('paza imaginii mici: completarile in imagine cer %d pachete de limbi, sunt: %s' % (numar,
                 ' '.join(pachete_po) or '-'))
@@ -1543,7 +1594,12 @@ MKUBIFS_ARGS:append:sh1 = " -x zlib"
 # - paza marimii: sistemul (root_cfe_auto.bin, UBI) peste HDS_FLASH_MIC_MAXIM_MIB opreste constructia. Pe Solo SE V1
 #   UBIFS are ~211 MiB (1745 LEB), din care df arata ~194 MiB; 150 MiB lasa macar ~44 MiB pentru setari, canale, EPG si
 #   pachetele instalate de om. Planul (lucru-sesiune/oe-60/mips-solose/STADIU.md) socoteste ~110-120 MB.
-HDS_FLASH_MIC_MAXIM_MIB ?= "150"
+#   IMG0212A (02.12.2026): Actualizarea 5 are 154 MiB pe Solo SE fara semnalele de calibrare (0.8.0: 145,5): enigma2 +8,9
+#   MiB necomprimat (codul rundelor A3-A5), Bluetooth USB (BT1) +4,8, tema, FFmpeg; scoaterea Wi-Fi USB si a Bluetooth-ului
+#   din imagine ar castiga numai ~0,3 + ~1,9 MiB UBI (masurat), deci nu ajunge si ar lua functii. Limita urca la 158 MiB:
+#   raman macar ~36 MiB in df pentru setari, canale, EPG si pachete (~31 cu semnalele r1 aduse de Actualizarea 3) si ~4 MiB
+#   pentru actualizarea urmatoare.
+HDS_FLASH_MIC_MAXIM_MIB ?= "158"
 # Vu+ Duo2 (V22): NAND de 1 GB, imaginea are si completarile (~+80 MiB fata de Solo SE, ~230 MiB asteptat); 400 MiB lasa
 # sute de MiB pentru setari, canale, EPG si pachete (de ajustat cand testerul trimite /proc/mtd)
 HDS_FLASH_MIC_MAXIM_MIB:vuduo2 = "400"
@@ -1571,3 +1627,58 @@ BAD_RECOMMENDATIONS:remove:h7 = "kernel-module-wireguard kernel-module-wireguard
 IMAGE_ROOTFS_SIZE:h7 = "655360"
 IMAGEDIR:zgemmah7 = "zgemma/h7"
 HDS_MARCAJ_ZIP:zgemmah7 = "${IMAGE_NAME}_multi.zip"
+
+# Poarta de marime a radacinii (IMG0212A, 02.12.2026): Actualizarea 5 a trecut de do_rootfs pe SF8008 si a cazut abia la
+# do_image_octagonemmc (mkfs.ext4: Could not allocate block), fiindca ext4-ul de recuperare are marime fixa
+# (IMAGE_ROOTFS_SIZE, 768 MiB cu -i 4096 = 702,2 MiB loc de date). Ultimul pas din ROOTFS_POSTPROCESS_COMMAND (sfarsitul lui
+# do_rootfs, inainte de do_image si de orice do_image_*), cu HDS_POARTA_ADAOS_MIB pentru ce pune do_image dupa el
+# (licentele din hds_licente_imagine: ~500 de fisiere, 2,8 MiB in blocuri pe SF8008; ld.so.cache). In do_image poarta nu
+# a stat in do_image o singura constructie (a4ab53313), cand bitbake a scris o data "Taskhash mismatch" la do_image (cauza
+# nedovedita: basehash-ul se potrivea); in do_rootfs nu s-a vazut niciodata, deci ramane aici;
+# files/hds-poarta-marime.py socoteste ocuparea radacinii in blocuri de 4 KiB si o compara cu:
+# - locul de date al ext4-ului fix, pentru fiecare tip de imagine din IMAGE_FSTYPES care face mkfs.ext4 pe IMAGE_ROOTFS_SIZE
+#   (clasele HiSilicon ale producatorilor), cu HDS_REZERVA_RADACINA_PROCENT rezerva pentru actualizarile urmatoare;
+# - pe NAND (ubi): UBIFS estimat cu zlib pe bucati de 4 KiB x HDS_FACTOR_UBI (masurat pe Solo SE 0.8.0: 145,5 / 134,7)
+#   fata de limita care exista deja dupa imagine (HDS_NAND_UBI_MAX pe ZGEMMA H8, altfel HDS_FLASH_MIC_MAXIM_MIB); limitele
+#   acelea au deja rezerva pentru setari, canale si pachete (150 din ~194 MiB pe Solo SE), deci fara alte 5%; fiindca e o
+#   estimare (~2-3%), aici opreste numai o depasire de peste 3%, iar paza exacta a fisierului UBI ramane dupa imagine.
+# Masinile fara memorie de marime fixa (tar.bz2 / zip pe partitii mari) primesc numai o nota. Cand trece, randul BUN cu
+# marimile ramane in log.do_rootfs (si in ${T}/poarta-marime.txt); cand nu, bbfatal cu marimile si cele mai mari pachete.
+HDS_POARTA_MARIME_TOOL := "${THISDIR}/../../files/hds-poarta-marime.py"
+HDS_POARTA_MARIME ?= "1"
+HDS_REZERVA_RADACINA_PROCENT ?= "5"
+HDS_FACTOR_UBI ?= "1.08"
+# factorul masurat pe 0.8.0 (fisierul UBI / UBIFS estimat): Solo SE 1,080, Duo2 1,074, ZGEMMA H8.2H Plus 1,050, H8.2H SE 1,046
+HDS_FACTOR_UBI:vuduo2 = "1.075"
+HDS_FACTOR_UBI:h8 = "1.05"
+HDS_FACTOR_UBI:h8se = "1.05"
+HDS_POARTA_ADAOS_MIB ?= "4"
+do_rootfs[file-checksums] += "${HDS_POARTA_MARIME_TOOL}:True"
+# cu spatiu la coada: image.bbclass lipeste dupa noi IMAGE_TYPEDEP:<tip> fara spatiu (altfel iese un nume de variabila lipit)
+do_rootfs[vardeps] += "HDS_POARTA_MARIME HDS_REZERVA_RADACINA_PROCENT HDS_FACTOR_UBI HDS_POARTA_ADAOS_MIB IMAGE_ROOTFS_SIZE HDS_FLASH_MIC_MAXIM_MIB "
+python hds_poarta_marime_radacina () {
+    import importlib.util
+    if d.getVar('HDS_POARTA_MARIME') != '1':
+        bb.warn('poarta de marime: oprita (HDS_POARTA_MARIME=%s)' % d.getVar('HDS_POARTA_MARIME'))
+        return
+    spec = importlib.util.spec_from_file_location('hds_poarta_marime', d.getVar('HDS_POARTA_MARIME_TOOL'))
+    modul = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modul)
+    ubi = 'ubi' in (d.getVar('IMAGE_FSTYPES') or '').split()
+    maxim = 0
+    if ubi:
+        octeti = (d.getVar('HDS_NAND_UBI_MAX') or '').strip()
+        maxim = int(octeti) // 1048576 if octeti.isdigit() else int(d.getVar('HDS_FLASH_MIC_MAXIM_MIB') or '0')
+    bun, randuri = modul.verifica(d.getVar('IMAGE_ROOTFS'), d.getVar, int(d.getVar('HDS_REZERVA_RADACINA_PROCENT')),
+                                  float(d.getVar('HDS_FACTOR_UBI')), maxim, ubi,
+                                  int(d.getVar('HDS_POARTA_ADAOS_MIB') or '0') * 256)
+    raport = os.path.join(d.getVar('T'), 'poarta-marime.txt')
+    with open(raport, 'w') as f:
+        f.write('\n'.join(randuri) + '\n')
+    if not bun:
+        bb.fatal('poarta de marime (%s): radacina nu incape in memoria modelului cu rezerva; %s' % (
+            d.getVar('MACHINEBUILD'), ' | '.join(randuri)))
+    for r in randuri:
+        bb.note('poarta de marime: ' + r)
+}
+ROOTFS_POSTPROCESS_COMMAND:append = " hds_poarta_marime_radacina"

@@ -247,6 +247,7 @@ protected:
 	
 	std::string m_timeshift_file, m_timeshift_file_next;
 	int m_timeshift_fd;
+	int m_hds_timeshift_path_error;
 	ePtr<iDVBDemux> m_decode_demux;
 
 	int m_current_audio_stream;
@@ -279,6 +280,12 @@ protected:
 	void hdsCeasImagine();
 		/* jurnalul schimbarii de canal (lib/service/hdsjurnalzap.h) */
 	hdsjzap::Zap m_hds_zap;
+	long long m_soft_cw_after_ms = 0;
+	ePtr<eTimer> m_hds_ca_start_timer;
+	bool m_hds_ca_start_armed = false, m_hds_ca_start_checked = false, m_hds_ca_start_done = false;
+	pts_t m_hds_ca_start_pts = 0;
+	void hdsArmCaStartup(bool crypted);
+	void hdsCaStartup();
 	RESULT setFastForward_internal(int ratio, bool final_seek=false);
 		/* the decoder of a recording or of the timeshift buffer paused (true) or playing (false): told to the playback
 		   channel (iDVBPVRChannel::setPlaybackPaused) */

@@ -59,9 +59,11 @@ class _ChannelZapProxy:
 		return self._apel(lambda: self._obiect == (other._obiect if isinstance(other, _ChannelZapProxy) else other))
 
 
-def _channelZapRezolva(functii, session, service, anulat):
+def _channelZapRezolva(functii, session, service, anulat, diagnostic=None):
 	"""Numai codul resolverelor si rezultatele text; fara descriptor sau raportor."""
 	url = None
+	motiv = None
+	mesaj_propriu = False
 	for functie in functii:
 		if anulat.is_set():
 			break
@@ -69,11 +71,26 @@ def _channelZapRezolva(functii, session, service, anulat):
 			rez = functie(session=session, service=service)
 			if url is None and isinstance(rez, tuple) and len(rez) == 2 and isinstance(rez[0], str) and rez[0]:
 				url = rez[0]
+			elif isinstance(rez, tuple) and len(rez) == 2 and rez[1]:
+				from Components import HdsReleuVideo as V
+				motiv = V.motivResolver(rez[1])
+				mesaj_propriu = functie is V.zap
 		except _ChannelZapAnulat:
 			break
 		except Exception:
 			# Nici mesajul, nici traceback-ul, nici rezultatul nu sunt publice.
 			print("[Navigation] plugin de zap: apel esuat")
+	if not url and motiv and not anulat.is_set():
+		if diagnostic is not None:
+			diagnostic(motiv)
+		if session is not None and not mesaj_propriu:
+			try:
+				from Screens.MessageBox import MessageBox
+				session.open(MessageBox, motiv, type=MessageBox.TYPE_ERROR, timeout=20)
+			except _ChannelZapAnulat:
+				pass
+			except Exception:
+				print("[Navigation] mesajul resolverului nu a fost afisat")
 	return url
 
 
@@ -95,6 +112,7 @@ class ChannelZapRunner:
 		self._curent = self._asteapta = None
 		self._fire = 0
 		self._verificare = False
+		self.motiv = ""
 
 	@property
 	def ocupat(self):
@@ -102,6 +120,7 @@ class ChannelZapRunner:
 			return bool(self._fire)
 
 	def anuleaza(self):
+		self.motiv = ""
 		with self._lock:
 			if self._curent is not None:
 				self._curent.set()
@@ -109,6 +128,7 @@ class ChannelZapRunner:
 
 	def porneste(self, functii, session, service, continua):
 		self.anuleaza()
+		self.motiv = ""
 		cerere = (self._threading.Event(), functii, session, service, continua)
 		with self._lock:
 			self._curent = cerere[0]
@@ -191,7 +211,12 @@ class ChannelZapRunner:
 				return type(v)(impacheteaza(x) for x in v)
 			return _ChannelZapProxy(v, apel)
 
-		return _channelZapRezolva(functii, impacheteaza(session), impacheteaza(service), anulat)
+		def diagnostic(text):
+			def pastreaza():
+				if not anulat.is_set():
+					self.motiv = text
+			self._reactor.callFromThread(pastreaza)
+		return _channelZapRezolva(functii, impacheteaza(session), impacheteaza(service), anulat, diagnostic)
 
 	def _gata(self, anulat, continua, url):
 		if not anulat.is_set():
@@ -370,7 +395,14 @@ def loadSVG(filename, width=0, height=0, cached=True):
 	return incarca(filename, width, height, cached)
 
 
-NUME = ("loadSVG", "getBoxType", "getBoxBrand", "checkInternetAccess", "detectImageType", "getPeerStreamingBoxes", "setSpinnerOnOff", "getBsodCounter",
+class eTuxtxtApp:
+	@staticmethod
+	def getInstance():
+		from Components.HdsTuxtxtApp import instanta
+		return instanta()
+
+
+NUME = ("eTuxtxtApp", "loadSVG", "getBoxType", "getBoxBrand", "checkInternetAccess", "detectImageType", "getPeerStreamingBoxes", "setSpinnerOnOff", "getBsodCounter",
 	"getE2Rev", "eGetEnigmaDebugLvl", "setPreferredTuner")
 
 
@@ -392,28 +424,115 @@ def _primulOcteti(f):
 	return apel
 
 
-def completeazaTwisted():
-	"""Completeaza API-ul HTTP vechi pentru pluginuri. Intoarce numele schimbate."""
+class _DupaImport(object):
+	"""PRF0312A (03.12.2026): o functie chemata o data, chiar dupa ce un modul anume s-a incarcat (de oricine), fara sa-l
+	incarce ea. Un cautator pus primul in sys.meta_path gaseste specificatia prin ceilalti si invelste incarcatorul."""
+
+	def __init__(self, nume, functie):
+		self.nume = nume
+		self.functie = functie
+		self.facut = False
+
+	def find_spec(self, fullname, path=None, target=None):
+		if fullname != self.nume or self.facut:
+			return None
+		spec = None
+		for cautator in sys.meta_path:
+			if cautator is self or not hasattr(cautator, "find_spec"):
+				continue
+			spec = cautator.find_spec(fullname, path, target)
+			if spec is not None:
+				break
+		if spec is None or spec.loader is None or not hasattr(spec.loader, "exec_module"):
+			return spec
+		spec.loader = _IncarcatorDupa(spec.loader, self)
+		return spec
+
+	def chemat(self, modul):
+		if self.facut:
+			return
+		self.facut = True
+		try:
+			sys.meta_path.remove(self)
+		except ValueError:
+			pass
+		try:
+			self.functie(modul)
+		except Exception as e:
+			print("[HdsEnigmaCompat] dupa importul %s: %r" % (self.nume, e))
+
+
+class _IncarcatorDupa(object):
+	def __init__(self, incarcator, dupa):
+		self._incarcator = incarcator
+		self._dupa = dupa
+
+	def create_module(self, spec):
+		return self._incarcator.create_module(spec)
+
+	def exec_module(self, modul):
+		self._incarcator.exec_module(modul)
+		self._dupa.chemat(modul)
+
+	def __getattr__(self, nume):
+		return getattr(self._incarcator, nume)
+
+
+def dupaImport(nume, functie):
+	"""functie(modul) acum, daca modulul e deja incarcat, altfel chiar dupa primul lui import. -> True daca a ramas in asteptare."""
+	modul = sys.modules.get(nume)
+	if modul is not None:
+		functie(modul)
+		return False
+	sys.meta_path.insert(0, _DupaImport(nume, functie))
+	return True
+
+
+def _completeazaClient(client):
+	"""getPage/downloadPage cu adresa text si setURL, pe twisted.web.client deja incarcat."""
 	schimbate = []
-	try:
-		from twisted.web import client
-		from Components import HdsTwistedCompat
-		schimbate.extend(HdsTwistedCompat.completeaza())
-		for nume in ("getPage", "downloadPage"):
-			f = getattr(client, nume, None)
-			if f is not None and not getattr(f, "_textOcteti", False):
-				setattr(client, nume, _primulOcteti(f))
-				schimbate.append(nume)
-		fabrica = getattr(client, "HTTPClientFactory", None)
-		pune_adresa = getattr(fabrica, "setURL", None)
-		if pune_adresa is not None and not getattr(pune_adresa, "_textOcteti", False):
-			def setURL(self, url):
-				return pune_adresa(self, _octeti(url))
-			setURL._textOcteti = True
-			fabrica.setURL = setURL
-			schimbate.append("HTTPClientFactory.setURL")
-	except Exception as e:
-		print("[HdsEnigmaCompat] twisted.web.client: %r" % (e,))
+	from Components import HdsTwistedCompat
+	schimbate.extend(HdsTwistedCompat.completeaza())
+	for nume in ("getPage", "downloadPage"):
+		f = getattr(client, nume, None)
+		if f is not None and not getattr(f, "_textOcteti", False):
+			setattr(client, nume, _primulOcteti(f))
+			schimbate.append(nume)
+	fabrica = getattr(client, "HTTPClientFactory", None)
+	pune_adresa = getattr(fabrica, "setURL", None)
+	if pune_adresa is not None and not getattr(pune_adresa, "_textOcteti", False):
+		def setURL(self, url):
+			return pune_adresa(self, _octeti(url))
+		setURL._textOcteti = True
+		fabrica.setURL = setURL
+		schimbate.append("HTTPClientFactory.setURL")
+	return schimbate
+
+
+def completeazaTwisted(lenes=True):
+	"""Completeaza API-ul HTTP vechi pentru pluginuri. Intoarce numele schimbate.
+
+	PRF0312A (03.12.2026): in imagine numai codul acesta importa twisted.web.client la pornire (si odata cu el lantul TLS);
+	pe ZGEMMA H8.2H Plus pasul Twisted al pornirii tinea 4,7 s. Acum completarea clientului se face chiar dupa primul import
+	al lui twisted.web.client (de catre un plugin sau de catre noi), cu acelasi rezultat pentru plugin; lenes=False = ca inainte."""
+	schimbate = []
+	if lenes:
+		# incarcat deja de cineva: in sys.modules sau ca atribut al pachetului twisted.web
+		client = sys.modules.get("twisted.web.client") or getattr(sys.modules.get("twisted.web"), "client", None)
+		try:
+			if client is not None:
+				schimbate.extend(_completeazaClient(client))
+			else:
+				dupaImport("twisted.web.client", _completeazaClient)
+		except Exception as e:
+			print("[HdsEnigmaCompat] twisted.web.client la import: %r" % (e,))
+			lenes = client is not None
+	if not lenes:
+		try:
+			from twisted.web import client
+			schimbate.extend(_completeazaClient(client))
+		except Exception as e:
+			print("[HdsEnigmaCompat] twisted.web.client: %r" % (e,))
 	try:
 		from twisted.web import resource
 		f = resource.Resource.putChild
@@ -425,7 +544,39 @@ def completeazaTwisted():
 			schimbate.append("putChild")
 	except Exception as e:
 		print("[HdsEnigmaCompat] twisted.web.resource: %r" % (e,))
+	try:
+		schimbate.extend(ceasJurnalHttpLaCerere())
+	except Exception as e:
+		print("[HdsEnigmaCompat] twisted.web.http: %r" % (e,))
 	return schimbate
+
+
+def ceasJurnalHttpLaCerere(http=None):
+	"""PRF0212A (02.12.2026): ora jurnalului de acces al serverelor HTTP twisted se face la cerere, nu printr-un
+	callLater(1) care se reporneste singur. Pe ZGEMMA H8.2H Plus, in repaus, cele trei servere ale interfetei web trezeau
+	firul principal de 3 ori pe secunda (HTTPFactory._updateLogDateTime, plus coada callLater a twisted), desi twisted
+	26 scrie jurnalul de acces numai cu logPath (aici niciodata). log() pune ora pe loc, inaintea randului, deci un jurnal
+	de acces cerut de un plugin are aceeasi ora (si exacta, nu de pana la o secunda in urma). Intoarce numele schimbate."""
+	if http is None:
+		from twisted.web import http
+	fabrica = getattr(http, "HTTPFactory", None)
+	data = getattr(http, "datetimeToLogString", None)
+	vechi = getattr(fabrica, "_updateLogDateTime", None)
+	jurnal = getattr(fabrica, "log", None)
+	if fabrica is None or data is None or vechi is None or jurnal is None or getattr(vechi, "_laCerere", False):
+		return []
+
+	def _updateLogDateTime(self):
+		self._logDateTime = data(self.reactor.seconds())
+
+	def log(self, request):
+		self._logDateTime = data(self.reactor.seconds())
+		return jurnal(self, request)
+	_updateLogDateTime._laCerere = True
+	log._laCerere = True
+	fabrica._updateLogDateTime = _updateLogDateTime
+	fabrica.log = log
+	return ["HTTPFactory.ceasJurnal"]
 
 
 # constante pe clasele din enigma pe care le cer pluginurile (clasa, nume, valoare): evGstRecordEnded = sfarsitul unei inregistrari facute

@@ -19,7 +19,7 @@ MAX_TEXT = 4096
 def _secret(el, text):
 	from Components.HdsAsistentaControl import campSecret
 	# What the television shows, the web shows too: an address is plain text on both, written and read in clear.
-	# Only real password and key fields are kept out of the page (after saving the row says "set"), like on the television.
+	# campSecret is False (Regula 0): a password or PIN row (fel "secret") shows its value in the box, as on the receiver.
 	return campSecret(el, text)
 
 
@@ -311,7 +311,7 @@ function arata(d){
     if(r.fel==="bool"||r.fel==="alegere"){
       c=el("select");(r.alegeri||[]).forEach(function(a){var o=el("option",a[1]);o.value=a[0];c.appendChild(o);});c.value=r.valoare;
     }else if(r.fel==="text"||r.fel==="secret"){
-      c=el("input");c.type="text";c.value=r.fel==="secret"?"":r.valoare;c.maxLength=r.max;c.autocomplete="off";c.spellcheck=false;
+      c=el("input");c.type="text";c.value=(r.fel==="secret"?(r.valoare!==undefined?r.valoare:r.valoare_text):r.valoare)||"";c.maxLength=r.max;c.autocomplete="off";c.spellcheck=false;
       if(r.secret){c.dataset.hdsSecret="1";c.placeholder=r.valoare_text||"";}
     }else if(["numar","glisor","cifre"].indexOf(r.fel)!==-1){
       c=el("input");c.type="number";c.min=r.min;c.max=r.max;c.step=r.pas;c.value=r.valoare;

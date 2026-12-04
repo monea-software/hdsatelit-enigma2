@@ -16,7 +16,8 @@ PV = "0.1.0"
 #     (proba: teste/test_rfu_oprire_brusca_075.py)
 # r5 (0.7.8, GBT, asistenta 751207): tot dupa o oprire necurata, ora ultimului semn de viata in /var/run/hds-oprire-brusca;
 #     HdsCeas scrie la prima ora sigura cat a stat receptorul fara nucleu pornit (proba: teste/test_gbt_semn_oprire_078.py)
-PR = "r7"
+# r8: adresele web vechi sunt instalate si pe receptoarele actualizate.
+PR = "r8"
 
 SRC_URI = "file://hds-jurnal file://hds-wifi-jurnal file://hds-rtl8188fu.conf"
 S = "${UNPACKDIR}"
@@ -37,6 +38,10 @@ do_install() {
     install -m 0755 ${S}/hds-jurnal ${D}${sysconfdir}/init.d/hds-jurnal
     install -m 0755 ${S}/hds-wifi-jurnal ${D}${sbindir}/hds-wifi-jurnal
     install -m 0644 ${S}/hds-rtl8188fu.conf ${D}${sysconfdir}/modprobe.d/hds-rtl8188fu.conf
+    # Pluginul reparatiei apartine imaginii si in modul sigur: lista opkg a
+    # jurnalului este deja in lista pachetelor originale ale imaginii.
+    install -d ${D}${libdir}/enigma2/python/Plugins/SystemPlugins/HdsRuteVechi
+    : > ${D}${libdir}/enigma2/python/Plugins/SystemPlugins/HdsRuteVechi/.hds-imagine
     # paze: fara CRLF, sintaxa sh buna, randul install exact (un rand gresit in modprobe.d ar opri placa Wi-Fi)
     for f in ${D}${sysconfdir}/init.d/hds-jurnal ${D}${sbindir}/hds-wifi-jurnal ${D}${sysconfdir}/modprobe.d/hds-rtl8188fu.conf; do
         if grep -q "$(printf '\r')" "$f"; then
@@ -60,5 +65,6 @@ do_install() {
 }
 
 FILES:${PN} = "${sysconfdir}/init.d/hds-jurnal ${sbindir}/hds-wifi-jurnal ${sysconfdir}/modprobe.d/hds-rtl8188fu.conf"
+FILES:${PN} += "${libdir}/enigma2/python/Plugins/SystemPlugins/HdsRuteVechi/.hds-imagine"
 # /sbin/modprobe din kmod (--ignore-install si $CMDLINE_OPTS); kmod e oricum in imagine (0.4.0: kmod 34.2)
-RDEPENDS:${PN} = "kmod"
+RDEPENDS:${PN} = "kmod enigma2-plugin-systemplugins-hdsrutevechi"

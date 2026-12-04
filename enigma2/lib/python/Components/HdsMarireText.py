@@ -438,7 +438,7 @@ def potrivesteInaltimile(ecran):
 				th = int(inst.calculateSize().height())
 				if th <= 0 or va == "bottom":
 					continue
-				nevoie = th + 2 if va == "center" else inaltimeText(inst)
+				nevoie = th + 2 if va == "center" else th + m * 45 // 100 + 2
 				if va != "center" and nevoie - s.height() > m * 80 // 100:
 					continue
 			elif va == "center":

@@ -133,8 +133,22 @@ class Sistem(object):
 		return os.readlink(self.cale(p))
 
 	def citeste(self, p, maxim=TEXT_MAXIM):
-		with open(self.cale(p), 'rb') as fh:
-			return fh.read(maxim).decode('utf-8', 'replace')
+		# PRF0212A (02.12.2026): os.open/os.read in loc de open(); citirea intreaga a modulelor (firul HdsModuleCitire, la
+		# 2 min si la orice schimbare) si descoperirea lor trec prin /proc al tuturor proceselor, iar pe ZGEMMA H8.2H Plus un
+		# open() costa ~0,6-1 ms de procesor, os.read ~0,15 ms. Arunca OSError ca open().
+		fd = os.open(self.cale(p), os.O_RDONLY | getattr(os, 'O_BINARY', 0))
+		try:
+			parti = []
+			n = 0
+			while n < maxim:
+				b = os.read(fd, min(65536, maxim - n))
+				if not b:
+					break
+				parti.append(b)
+				n += len(b)
+		finally:
+			os.close(fd)
+		return b''.join(parti).decode('utf-8', 'replace')
 
 	def exista(self, p):
 		return os.path.lexists(self.cale(p))

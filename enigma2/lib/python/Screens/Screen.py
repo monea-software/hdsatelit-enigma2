@@ -10,6 +10,15 @@ from Components.GUIComponent import GUIComponent
 profile("LOAD:eRCInput")
 from enigma import eRCInput
 
+
+def _apelEcran(functie):
+	try:
+		from Components.HdsApelLent import cheama
+	except ImportError:
+		return functie()
+	return cheama(functie)
+
+
 class Screen(dict, GUISkin):
 
 	SUSPEND_NONE, SUSPEND_STOPS, SUSPEND_PAUSES = list(range(3))
@@ -112,7 +121,13 @@ class Screen(dict, GUISkin):
 			single = self.onFirstExecBegin
 			self.onFirstExecBegin = []
 			for x in self.onExecBegin + single:
-				x()
+				try:
+					_apelEcran(x)
+				except Exception:
+					from Components.HdsPluginExtern import ascultatorCazut
+					if not ascultatorCazut(x):
+						raise
+					return
 				if not self.stand_alone and self.session.current_dialog != self:
 					return
 
@@ -128,7 +143,7 @@ class Screen(dict, GUISkin):
 			self.execing = True
 	
 			for x in self.onShown:
-				x()
+				_apelEcran(x)
 	
 	def execEnd(self):
 		active_components = self.active_components

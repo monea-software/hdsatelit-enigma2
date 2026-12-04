@@ -176,8 +176,11 @@ def randuriDecodor(service, ref, tip_text, C=None):
 		sursa.service, sursa.serviceref = service, ref
 		d = C.decodor_memorie(C.Reader(sursa, None))
 		nume, sistem = C.decodor_nume(d), d.get("system", "")
+		caids = d.get("caids") or []
 		return ([(_t("Decodează acum"), nume, tip_text)] if nume else []) + \
-			([(_t("Sistem de codare"), sistem, tip_text)] if nume and sistem else [])
+			([(_t("Sistem de codare"), sistem, tip_text)] if nume and sistem else []) + \
+			([("CAID" if len(caids) == 1 else _t("CAID-uri posibile"),
+				", ".join("%04X" % c for c in caids), tip_text)] if nume and caids else [])
 	except Exception as eroare:
 		_jurnal("decodorul: %r" % eroare)
 		return []

@@ -47,6 +47,7 @@
 #
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
 
+import errno
 import os
 import struct
 import sys
@@ -101,11 +102,26 @@ def _jurnal(text):
 # ---------------------------------------------------------------- citirea pasiva (fara nimic trimis)
 
 def _citeste(cale, maxim=65536):
+	"""PRF0212A (02.12.2026): os.open/os.read in loc de open(); firul de citire face asta la fiecare secunda (rutele,
+	adresele, legatura, Wi-Fi), iar pe ZGEMMA H8.2H Plus un open() costa ~0,6-1 ms de procesor, os.read ~0,15 ms."""
 	try:
-		with open(cale, "rb") as f:
-			return f.read(maxim).decode("utf-8", "replace")
+		fd = os.open(cale, os.O_RDONLY | getattr(os, "O_BINARY", 0))
 	except (IOError, OSError):
 		return ""
+	try:
+		parti = []
+		n = 0
+		while n < maxim:
+			b = os.read(fd, min(65536, maxim - n))
+			if not b:
+				break
+			parti.append(b)
+			n += len(b)
+		return b"".join(parti).decode("utf-8", "replace")
+	except (IOError, OSError):
+		return ""
+	finally:
+		os.close(fd)
 
 
 def _hex_ip(h):
@@ -307,6 +323,19 @@ def legatura(radacina=""):
 	treapta = treapta_wifi(radacina, interfata) if fel == WIFI and not _virtuala(interfata) else 0
 	return {"interfata": interfata, "fel": fel, "poarta": poarta or poarta_oricare, "ip": ip, "fizic": fizic,
 		"treapta": treapta}
+
+
+def semne_citire(rez, radacina=""):
+	"""PRF0212D: semnele ieftine ale fotografiei citire_pasiva ((legatura, fel_gol)) pe care nucleul nu le anunta prin
+	rtnetlink: numai treapta semnalului Wi-Fi, cand calea e o placa Wi-Fi adevarata (aceeasi socoteala ca in legatura()).
+	Restul (rutele, adresele, legatura placilor, placile) vine cu anunturile nucleului."""
+	s = rez[0] if rez else None
+	if not s or s.get("fel") != WIFI:
+		return None
+	interfata = s.get("interfata") or ""
+	if not interfata or _virtuala(interfata):
+		return None
+	return (interfata, treapta_wifi(radacina, interfata))
 
 
 def semnatura(s):
@@ -633,28 +662,127 @@ PICTOGRAME = ("cablu_ok", "cablu_fara_internet", "cablu_fara_router", "cablu_ver
 # Fara porneste() (probele de pe PC, apelurile directe) totul ramane pe loc.
 PERIOADA_CITIRE_S = 1.0
 PROASPAT_S = 2.5
+# PRF0212D (02.12.2026, Eduard 11:17: mai rapida si mai usoara decat oricare alta imagine): cele doua fire de citire
+# (aici si in Components/HdsComutareRetea.py) refaceau TOATA fotografia la fiecare secunda (rutele, adresele din
+# fib_trie, legatura placilor, fisierele de setari ale retelei): 1,7 % dintr-un nucleu pe ZGEMMA H8.2H Plus cu
+# receptorul in repaus, cand nimic nu se schimba. Acum, pe receptor, firul asculta schimbarile din nucleu (rtnetlink:
+# placile, legatura lor, adresele, rutele) si semnele ieftine date de cel care il foloseste (cheile fisierelor de
+# setari, treapta semnalului Wi-Fi cand calea e Wi-Fi). Fara nicio schimbare, fotografia de dinainte se CONFIRMA: ora
+# noua, acelasi continut (plus partile care tin de ceas, refacute de `completeaza`), deci tic-ul o ia la fel de proaspata
+# ca inainte. Citirea intreaga se face la orice schimbare, cel tarziu la REFACERE_S, si la fiecare pas cand ascultarea
+# nu se poate (PC, nucleu fara netlink) sau cand cel care foloseste firul nu da semne: purtarea de dinainte.
+REFACERE_S = 30.0
+# grupurile rtnetlink: RTMGRP_LINK, RTMGRP_IPV4_IFADDR, RTMGRP_IPV4_ROUTE, RTMGRP_IPV6_IFADDR, RTMGRP_IPV6_ROUTE
+GRUPURI_NETLINK = 0x1 | 0x10 | 0x40 | 0x100 | 0x400
+
+
+class AscultareNetlink(object):
+	"""Schimbarile retelei anuntate de nucleu (rtnetlink), citite fara blocare. schimbat() -> True daca a venit ceva de
+	la ultima intrebare (sau s-au pierdut mesaje: nucleul a umplut coada); disponibila -> False cand nu se poate asculta
+	(fara AF_NETLINK, socket refuzat, o eroare necunoscuta la citire): atunci cel care o foloseste citeste tot, ca
+	inainte."""
+
+	def __init__(self, grupuri=GRUPURI_NETLINK):
+		self.s = None
+		self.mesaje = 0
+		try:
+			import socket
+			familie = getattr(socket, "AF_NETLINK", None)
+			if familie is None:
+				return
+			s = socket.socket(familie, socket.SOCK_RAW, 0)     # 0 = NETLINK_ROUTE
+			try:
+				s.setblocking(False)
+				s.bind((0, grupuri))
+			except Exception:
+				s.close()
+				raise
+			self.s = s
+		except Exception as e:
+			_jurnal("ascultarea schimbarilor retelei nu merge (%r): citirea intreaga la fiecare pas, ca inainte" % (e,))
+			self.s = None
+
+	@property
+	def disponibila(self):
+		return self.s is not None
+
+	def schimbat(self):
+		s = self.s
+		if s is None:
+			return True
+		venit = False
+		while True:
+			try:
+				b = s.recv(65536)
+			except (BlockingIOError, InterruptedError):
+				break
+			except OSError as e:
+				if getattr(e, "errno", None) == errno.ENOBUFS:     # mesaje pierdute, deci ceva s-a schimbat
+					venit = True
+					continue
+				_jurnal("ascultarea schimbarilor retelei s-a oprit (%r): citirea intreaga la fiecare pas" % (e,))
+				self.inchide()
+				return True
+			if not b:
+				break
+			venit = True
+			self.mesaje += 1
+		return venit
+
+	def inchide(self):
+		s, self.s = self.s, None
+		if s is not None:
+			try:
+				s.close()
+			except Exception:
+				pass
+
+
+def cheie_fisier(cale):
+	"""Ce se schimba cand un fisier se scrie: (ora schimbarii in ns, marimea, inodul), sau None fara fisier."""
+	try:
+		st = os.stat(cale)
+	except OSError:
+		return None
+	return (getattr(st, "st_mtime_ns", st.st_mtime), st.st_size, st.st_ino)
 
 
 class CitireFir(object):
 	"""functie() rulata pe un fir la fiecare `perioada` secunde; ultima() -> rezultatul ei daca e mai nou de `proaspat`
 	secunde, altfel None. Fotografia se publica dintr-o data (un tuplu nou), deci firul enigma2 o ia fara zavor si fara
-	asteptare. Folosita si de Components/HdsComutareRetea.py."""
+	asteptare. Folosita si de Components/HdsComutareRetea.py.
+	PRF0212D: cu `semne` (functie(rezultatul intreg de dinainte) -> o valoare comparabila, ieftina), firul citeste tot
+	numai cand nucleul anunta o schimbare a retelei, cand semnele se schimba sau la REFACERE_S; altfel confirma
+	fotografia. `completeaza(rezultatul intreg)` -> fotografia publicata (partile care tin de ceas), la fiecare pas."""
 
-	def __init__(self, functie, nume, perioada=PERIOADA_CITIRE_S, proaspat=PROASPAT_S, ceas=None):
+	def __init__(self, functie, nume, perioada=PERIOADA_CITIRE_S, proaspat=PROASPAT_S, ceas=None, semne=None,
+			completeaza=None, ascultare=None, refacere=REFACERE_S):
 		self.functie = functie
 		self.nume = nume
 		self.perioada = perioada
 		self.proaspat = proaspat
 		self.ceas = ceas or time.monotonic
-		self.fotografie = None      # (ora monotona a citirii, rezultatul)
-		self.citiri = 0
+		# (ora monotona a confirmarii, rezultatul, ora monotona la care a inceput citirea intreaga a continutului)
+		self.fotografie = None
+		self.citiri = 0             # citirile intregi
+		self.confirmari = 0         # pasii fara nicio schimbare (fara citirea intreaga)
 		self.erori = 0
 		self.durata_max = 0.0       # cea mai lunga citire (pentru masuratori)
+		self.semne = semne
+		self.completeaza = completeaza
+		self.ascultare = ascultare  # None: o face porneste() cand sunt semne (pe receptor); in probe una falsa
+		self.refacere = refacere
+		self._rez_intreg = None
+		self._semne_vechi = None
+		self._cere_intreaga = False
 		self._oprit = threading.Event()
 		self._fir = None
 
 	def porneste(self):
 		if self._fir is None:
+			# ascultarea se deschide INAINTEA primei citiri intregi: o schimbare din timpul ei se vede la pasul urmator
+			if self.semne is not None and self.ascultare is None:
+				self.ascultare = AscultareNetlink()
 			self._fir = threading.Thread(target=self._bucla, name=self.nume)
 			self._fir.daemon = True
 			self._fir.start()
@@ -663,29 +791,70 @@ class CitireFir(object):
 	def opreste(self):
 		self._oprit.set()
 
-	def citeste_o_data(self):
+	def citeste_o_data(self, semne=None):
 		t0 = self.ceas()
 		try:
-			rez = self.functie()
+			intreg = self.functie()
+			rez = self.completeaza(intreg) if self.completeaza is not None else intreg
 		except Exception as e:
 			self.erori += 1
 			if self.erori <= 3:
 				_jurnal("citirea pe fir (%s): %r" % (self.nume, e))
-			return
+			# PRF0212D: anuntul nucleului e deja consumat; pasul urmator citeste tot din nou (fotografia veche nu se
+			# confirma, deci expira dupa PROASPAT_S si tic-ul citeste pe loc, ca inainte)
+			self._cere_intreaga = True
+			return False
 		self.citiri += 1
-		self.fotografie = (t0, rez)
+		self._rez_intreg = intreg
+		self._semne_vechi = semne
+		self.fotografie = (t0, rez, t0)
 		self.durata_max = max(self.durata_max, self.ceas() - t0)
+		return True
+
+	def pas(self):
+		"""Un pas al firului: citirea intreaga sau confirmarea fotografiei (vezi PRF0212D mai sus)."""
+		a = self.ascultare
+		if self.semne is None or a is None or not a.disponibila:
+			self.citeste_o_data()
+			return
+		t0 = self.ceas()
+		schimbat = a.schimbat()     # intai golita coada: o schimbare din timpul citirii de mai jos ramane pentru pasul urmator
+		f = self.fotografie
+		try:
+			# cu rezultatul intreg de dinainte (None la prima citire): semnele care nu depind de el se potrivesc de la
+			# primul pas; cele care depind (treapta Wi-Fi pe placa rutei) mai cer cel mult o citire intreaga dupa
+			# fiecare schimbare a placii
+			semne = self.semne(self._rez_intreg)
+		except Exception:
+			f = None                # semnele nu se pot lua: citirea intreaga
+			semne = None
+		if (f is None or schimbat or self._cere_intreaga or semne != self._semne_vechi or not a.disponibila
+				or not 0.0 <= t0 - f[2] < self.refacere):
+			self._cere_intreaga = False
+			self.citeste_o_data(semne)
+			return
+		try:
+			rez = self.completeaza(self._rez_intreg) if self.completeaza is not None else f[1]
+		except Exception:
+			self.citeste_o_data(semne)
+			return
+		self.confirmari += 1
+		self.fotografie = (t0, rez, f[2])
 
 	def _bucla(self):
 		while not self._oprit.is_set():
-			self.citeste_o_data()
+			self.pas()
 			self._oprit.wait(self.perioada)
 
 	def ultima(self, acum=None, dupa=None):
-		"""Fotografia proaspata, sau None; cu `dupa` (ora monotona), numai una inceputa dupa acea ora (de pilda dupa ce
-		pasii trecerii pe alta retea au schimbat rutele: una mai veche ar arata rutele de dinainte)."""
+		"""Fotografia proaspata, sau None; cu `dupa` (ora monotona), numai una al carei CONTINUT a inceput sa fie citit
+		dupa acea ora (de pilda dupa ce pasii trecerii pe alta retea au schimbat rutele: una mai veche ar arata rutele de
+		dinainte, chiar confirmata dupa); atunci pasul urmator al firului citeste tot."""
 		f = self.fotografie
-		if f is None or (dupa is not None and f[0] <= dupa):   # la ceas egal: nu se stie, deci veche
+		if f is None:
+			return None
+		if dupa is not None and f[2] <= dupa:   # la ceas egal: nu se stie, deci veche (f[2] <= f[0] mereu)
+			self._cere_intreaga = True
 			return None
 		acum = self.ceas() if acum is None else acum
 		return f[1] if 0.0 <= acum - f[0] < self.proaspat else None
@@ -896,7 +1065,7 @@ def porneste(session=None):
 			HdsAnuntRetea.arata(session, text_mesaj(cod, fel), cheie_pictograma({"cod": cod, "fel": fel, "treapta": 4}))
 		u.anunta = anunta
 	if u.citire is None:
-		u.citire = CitireFir(u.citire_pasiva, "HdsStareRetea-citire").porneste()
+		u.citire = CitireFir(u.citire_pasiva, "HdsStareRetea-citire", semne=semne_citire).porneste()
 	if _ceas[0] is None:
 		from enigma import eTimer
 		t = eTimer()

@@ -44,7 +44,7 @@ def stare(V=None):
 def seteaza(argumente, V=None):
 	V = _v(V)
 	V.initConfig()
-	alegeri = {k: v for k, v in argumente.items() if k in ("unitate", "oras", "tema", "zile", "scara", "loc_bara")}
+	alegeri = {k: v for k, v in argumente.items() if k in ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi")}
 	bun, mesaj = V.seteaza(alegeri)
 	rez = stare(V)
 	rez.update(result=bool(bun), message=_t(mesaj))
@@ -65,7 +65,7 @@ def cauta(nume, V=None):
 
 
 def argumente(request):
-	chei = ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "q")
+	chei = ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "q")
 	rez = {}
 	for cheie, valori in list((getattr(request, "args", None) or {}).items()):
 		if isinstance(cheie, bytes):
@@ -172,6 +172,8 @@ PAGINA = """<!DOCTYPE html>
   .cautare input{flex:1;min-width:160px;}
   .legaturi{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0;}
   #oras{width:100%;}
+  .rand select{width:100%;min-width:0;}
+  .rand{min-width:0;}
   #orasAcum{font:inherit;text-align:left;}
 </style>
 </head>
@@ -198,6 +200,11 @@ PAGINA = """<!DOCTYPE html>
       placeholder="Caută un oraș după nume" aria-label="Caută un oraș după nume">
     <button type="button" id="cauta">Caută</button>
   </div>
+  <div class="rand">
+    <label for="oras_vechi">Orașul din extensia meteo</label>
+    <select id="oras_vechi"><option value="nu">Nu</option><option value="da">Da</option></select>
+  </div>
+  <p class="nota">Cu orașul automat ales, Da folosește orașul salvat în extensia meteo, dacă are coordonate valide.</p>
   <p class="nota" id="rezultate" role="status" aria-live="polite"></p>
   <div class="rand">
     <label for="tema">Vremea pe televizor</label>
@@ -255,6 +262,7 @@ function arata(d){
   $("zile").value = salvate.zile || "1";
   $("scara").value = salvate.scara || "100";
   $("loc_bara").value = salvate.loc_bara || "sus";
+  $("oras_vechi").value = salvate.oras_vechi ? "da" : "nu";
   var s = $("oras");
   while(s.options.length > 1){ s.remove(1); }
   if(salvate.oras){ s.appendChild(optiune(salvate.oras, salvate.oras_nume)); }
@@ -306,7 +314,7 @@ $("anuleaza").addEventListener("click", function(){
 $("setari").addEventListener("submit", function(e){
   e.preventDefault();
   var q = new URLSearchParams();
-  ["unitate", "oras", "tema", "zile", "scara", "loc_bara"].forEach(function(k){ q.set(k, $(k).value); });
+  ["unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi"].forEach(function(k){ q.set(k, $(k).value); });
   $("salveaza").disabled = true; $("cauta").disabled = true; $("anuleaza").disabled = true;
   mesaj("Se salvează...");
   cerere("/api/weather-set", "POST", q).then(function(d){
@@ -334,6 +342,8 @@ cerere("/api/weather").then(function(d){
 
 TEXTE_PAGINA = {
 	"html": (
+		N_("Orașul din extensia meteo"),
+		N_("Cu orașul automat ales, Da folosește orașul salvat în extensia meteo, dacă are coordonate valide."),
 		N_("Vremea"),
 		N_("Aceleași setări pentru afișajul din față și pentru televizor."),
 		N_("Se citesc setările..."),

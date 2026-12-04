@@ -32,6 +32,7 @@ fiecare mesaj diferit, primele REZUMAT_EXEMPLE. Ecranul pluginului (inelul lui d
 """
 
 import atexit
+import errno
 import os
 import re
 import stat
@@ -77,12 +78,18 @@ _STIVA = b"most recent call"
 # Cuvintele de eroare: aceleasi ca in HdsBetaTester._CUVINTE_EROARE (cine alege jurnalele de trimis), plus stiva.
 _EROARE_REZERVA = r"eroare|esec|eșec|error|fail|cazut|căzut|blocat|timeout|traceback|exception"
 TEXT_SARITE = "[HdsJurnalInterfata] %d randuri sarite (prea multe pe secunda, erorile raman)"
+# Some weather converters print their disabled state twice every second.
+# Keep the first state and periodic counts; errors still pass immediately.
+METEO_DEPANARE = (b"[TheWeather] DEBUG ", b"[TheWeather] current_dialog = ")
+METEO_INTERVAL = 60.0
 # Rezumatul randurilor scrise cate unul pe canal sau pe eveniment (vezi capul fisierului). Inceputul randului si felul:
 # "nume" = se scriu toate valorile, in ordine (numele canalelor, referintele); "exemple" = numarul pe fiecare mesaj
 # diferit, primele REZUMAT_EXEMPLE, si cate alte mesaje au mai fost. Textele sunt ale EPGImport (OE-Alliance XMLTV-Import,
 # plugin.py, EPGConfig.py, xmltvconverter.py) si ale imaginii (Navigation.py, lib/nav/core.cpp); daca pluginul le
 # schimba, randurile trec ca pana acum, unul cate unul.
 RANDURI_REZUMATE = (
+	(METEO_DEPANARE[0], "exemple"),
+	(METEO_DEPANARE[1], "exemple"),
 	(b"[XMLTVConverter] Unknown channel: ", "nume"),
 	(b"Serviceref not in bouquets: ", "nume"),
 	(b"Serviceref is in ignore list:", "nume"),
@@ -110,6 +117,41 @@ REZUMAT_EXEMPLE = 20
 TEXT_REZUMAT = "[HdsJurnalInterfata] \"%s\" inca %d (%s-%sZ): %s"
 TEXT_REZUMAT_CONTINUARE = "[HdsJurnalInterfata] \"%s\" (continuare): %s"
 TEXT_ALTE_MESAJE = "alte %d mesaje diferite"
+# FIRUL NU SE MAI OPRESTE (asistenta AS351, 02.12.2026, GigaBlue TRIO 4K, 0.8.0): jurnalul s-a oprit la 21:52:38Z, cu
+# interfata vie; iesirea enigma2 mergea tot in teava, dar nimeni n-o mai citea (o exceptie care nu era OSError omora firul
+# pe tacute, prin except-ul din _ruleaza; sau o scriere pe disc esuata arunca grupul de randuri fara urma). Acum:
+# - un rand care arunca o exceptie se sare singur (randul de dupa merge), cu un rand de jurnal care spune felul si locul
+#   (numai numele exceptiei si linia din acest fisier: nimic din textul randului, deci nicio parola);
+# - o eroare in afara randurilor (verificarea, pauza) nu opreste bucla; dupa CADERI_RAFALA caderi in CADERI_FEREASTRA_S
+#   secunde bucla asteapta CADERI_PAUZA_S, ca o greseala care se repeta sa nu tina procesorul;
+# - o scriere esuata pastreaza randurile in memorie (cel mult PASTRATE_OCTETI) si le scrie la urmatoarea scriere buna,
+#   cu un rand despre ce s-a intamplat; un nume de jurnal care nu mai e fisier obisnuit (legatura, alt fel de fisier) se
+#   muta deoparte (.strain) si se incepe un jurnal nou; dosarul lipsa se face din nou;
+# - paza (asigura, chemata de bataia paznicului, Components/HdsPaznic.py, la 10 s): firul mort se reporneste pe aceeasi
+#   teava, iar un fir care sta de FIR_BLOCAT_S intr-un apel lasa in jurnalul paznicului unde sta (fisierul, linia).
+CADERI_RAFALA = 20
+CADERI_FEREASTRA_S = 10.0
+CADERI_PAUZA_S = 1.0
+PASTRATE_OCTETI = 256 * 1024
+FIR_BLOCAT_S = 60.0
+TEXT_RAND_CAZUT = "[HdsJurnalInterfata] un rand nu s-a putut scrie (%s, %s); firul merge mai departe (%d de la pornire)"
+TEXT_FIR_CAZUT = "[HdsJurnalInterfata] eroare in firul jurnalului (%s, %s); firul merge mai departe (%d de la pornire)"
+TEXT_SCRIERI_ESUATE = "[HdsJurnalInterfata] jurnalul nu s-a putut scrie de la %sZ (%s, %d incercari); %s"
+TEXT_PASTRATE = "randurile au fost pastrate si sunt scrise acum"
+TEXT_PIERDUTE = "%d octeti mai vechi s-au pierdut (memoria de rezerva era plina), restul e scris acum"
+TEXT_STRAIN = "[HdsJurnalInterfata] %s nu era un fisier obisnuit (%s): mutat in %s, jurnal nou"
+TEXT_FIR_REPORNIT = "[HdsJurnalInterfata] firul jurnalului era oprit (%s): pornit din nou pe aceeasi teava"
+
+
+def _locul(e):
+	"""Felul exceptiei si locul ei (fisierul si linia celui mai adanc cadru), fara mesajul ei (poate avea textul unui
+	rand, deci o parola)."""
+	tb = getattr(e, "__traceback__", None)
+	loc = "?"
+	while tb is not None:
+		loc = "%s:%d" % (os.path.basename(tb.tb_frame.f_code.co_filename), tb.tb_lineno)
+		tb = tb.tb_next
+	return type(e).__name__, loc
 
 
 def _cuvinteEroare():
@@ -132,6 +174,10 @@ def _oraUtc(secunde):
 	return time.strftime("%H:%M:%S", time.gmtime(secunde))
 
 
+class JurnalStrain(OSError):
+	"""Numele jurnalului nu e un fisier obisnuit cu o singura legatura (goleste il muta deoparte)."""
+
+
 class _Rezumat(object):
 	"""O rafala de randuri de acelasi fel (un inceput din RANDURI_REZUMATE): numarul, intervalul si valorile, pana la
 	scriere."""
@@ -141,6 +187,7 @@ class _Rezumat(object):
 		self.fel = fel
 		self.eticheta = inceput.decode("utf-8", "replace").strip()
 		self.ultim = acum
+		self.raportat = acum
 		self.goleste(perete)
 
 	def goleste(self, perete):
@@ -201,10 +248,17 @@ class Jurnal:
 		# Fara filtrul parolelor nu se pastreaza niciun text brut (importul cade, jurnalul nu porneste).
 		from Components.HdsAsistentaControl import mascheazaParole
 		self._filtre = (mascheazaParole,)
+		# MSK0212B: masca depinde si de sursele IPTV din setari; generatia lor intra in cheia cache-ului
+		try:
+			from Components.HdsAsistentaControl import generatieSurse
+		except ImportError:
+			generatieSurse = None
+		self._generatie = generatieSurse or (lambda: 0)
 		self._cuvinte = _cuvinteEroare()
 		self._eroare = re.compile(b"|".join(re.escape(c) for c in self._cuvinte))
-		# Filtrele sunt functii pure: acelasi rand da acelasi rezultat. O exceptie nu se tine minte.
-		self._filtreazaCache = lru_cache(maxsize=CACHE_RANDURI)(self._filtreaza)
+		# Filtrele sunt functii pure: acelasi rand (si aceeasi generatie a surselor) da acelasi rezultat. O exceptie nu se
+		# tine minte.
+		self._filtreazaCache = lru_cache(maxsize=CACHE_RANDURI)(self._filtreazaPeGeneratie)
 		self.cale = cale
 		self.maxim = max(64, min(MAX_OCTETI, int(maxim)))
 		self.grup = max(64, min(self.maxim, int(grup)))
@@ -231,6 +285,11 @@ class Jurnal:
 		self._prea_lung = False
 		self._grup = bytearray()
 		self._ultima_scriere = time.monotonic()
+		# FIRUL NU SE MAI OPRESTE (sus): randurile cazute, randurile nescrise pastrate si scrierile esuate
+		self.caderi = 0
+		self._pastrate = bytearray()
+		self._pierdute = 0
+		self._esec = None                # (ora de perete a primei scrieri esuate, felul erorii, incercari)
 		os.makedirs(os.path.dirname(os.path.abspath(cale)), mode=0o700, exist_ok=True)
 		for nume in (cale, cale + ".1", cale + ".2"):
 			try:
@@ -254,7 +313,8 @@ class Jurnal:
 		st = os.fstat(fd)
 		if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
 			os.close(fd)
-			raise OSError("jurnalul nu este un fisier obisnuit")
+			raise JurnalStrain("nu e fisier obisnuit" if not stat.S_ISREG(st.st_mode) else
+				"%d legaturi" % st.st_nlink)
 		return fd
 
 	def _adauga(self, text):
@@ -278,6 +338,9 @@ class Jurnal:
 		for filtru in self._filtre:
 			text = filtru(text)
 		return text
+
+	def _filtreazaPeGeneratie(self, text, _generatie):
+		return self._filtreaza(text)
 
 	def _reumple(self):
 		acum = self._ceas()
@@ -329,6 +392,8 @@ class Jurnal:
 		else:
 			self._scrieRezumate()
 			return False
+		if inceput in METEO_DEPANARE and self._eroare.search(rand.lower()):
+			return False
 		acum = self._ceas()
 		r = self._rezumate.get(inceput)
 		if r is None:
@@ -338,7 +403,7 @@ class Jurnal:
 		# o parola in doua si ar lasa-o pe disc (taierea se face numai dupa mascare)
 		valoare = _CONTROALE.sub("", bytes(rand[len(inceput):]).decode("utf-8", "replace")).strip()
 		r.adauga(valoare, acum, self._perete())
-		if r.octeti >= REZUMAT_VALORI:
+		if r.octeti >= REZUMAT_VALORI or (inceput in METEO_DEPANARE and acum - r.raportat >= METEO_INTERVAL):
 			# memoria ramane mica si la o rafala foarte lunga: ce s-a strans se scrie acum, rafala continua
 			self._scrieRezumat(r)
 		return True
@@ -346,6 +411,7 @@ class Jurnal:
 	def _scrieRezumat(self, r):
 		randuri = r.randuri()
 		r.goleste(self._perete())
+		r.raportat = self._ceas()
 		for text in randuri:
 			try:
 				text = self._filtreaza(text)
@@ -382,7 +448,7 @@ class Jurnal:
 				text = _CONTROALE.sub("", self._rand.decode("utf-8", "replace"))
 				try:
 					if len(text) <= CACHE_LUNGIME:
-						text = self._filtreazaCache(text)
+						text = self._filtreazaCache(text, self._generatie())
 					else:
 						text = self._filtreaza(text)
 					if text:
@@ -427,7 +493,11 @@ class Jurnal:
 					self._rand.extend(date[inceput:capat])
 			if sfarsit < 0:
 				break
-			self._randIntreg()
+			try:
+				self._randIntreg()
+			except Exception as e:
+				# FIRUL NU SE MAI OPRESTE (sus): numai randul acesta se pierde, cu un rand care spune de ce
+				self.randCazut(e)
 			inceput = sfarsit + 1
 			if inceput < len(date) and not self._bloc and self._faraBuget():
 				# Fara buget: randurile complete pana la primul cuvant de eroare se sar dintr-o singura cautare.
@@ -445,6 +515,27 @@ class Jurnal:
 						self._sare(date.count(b"\n", inceput, sari))
 						inceput = sari
 
+	def reseteaza(self):
+		"""Randul inceput si starea stivei se uita (dupa o eroare): randul urmator incepe curat."""
+		self._rand.clear()
+		self._prea_lung = False
+		self._bloc = 0
+
+	def noteaza(self, text):
+		"""Un rand al modulului (fara filtre: textul e al nostru), scris ca orice rand. Nu arunca."""
+		try:
+			self._adauga(text)
+		except Exception:
+			pass
+
+	def randCazut(self, e, text=TEXT_RAND_CAZUT):
+		"""Un rand (sau un pas al firului) a aruncat o exceptie: starea randului se uita, iar in jurnal ramane felul si
+		locul (fara textul randului)."""
+		self.caderi += 1
+		self.reseteaza()
+		fel, loc = _locul(e)
+		self.noteaza(text % (fel, loc, self.caderi))
+
 	def verifica(self):
 		# Un val lung de randuri sarite se spune macar o data la INTERVAL, nu abia la sfarsitul lui.
 		if self._sarite and time.monotonic() - self._sarite_de_la >= self.interval:
@@ -454,15 +545,48 @@ class Jurnal:
 		if self._grup and time.monotonic() - self._ultima_scriere >= self.interval:
 			self.goleste()
 
+	def _randDirect(self, text):
+		"""Un rand al modulului ca octeti, cu ora de acum (scris direct, in afara grupului)."""
+		ora = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(time.time())))
+		return (ora + " " + text + "\n").encode("utf-8", "replace")
+
+	def _deschideSauRepara(self):
+		"""_deschide, iar cand nu merge: dosarul lipsa se face din nou; un nume care nu mai e fisier obisnuit (legatura,
+		alt fel de fisier) se muta deoparte (.strain), iar jurnalul incepe din nou. -> (fd, rand de spus sau None)."""
+		try:
+			return self._deschide(), None
+		except JurnalStrain as e:
+			motiv = str(e)
+		except FileNotFoundError:
+			os.makedirs(os.path.dirname(os.path.abspath(self.cale)), mode=0o700, exist_ok=True)
+			return self._deschide(), None
+		except OSError as e:
+			if e.errno != getattr(errno, "ELOOP", None):
+				raise
+			motiv = "legatura simbolica"
+		deoparte = self.cale + ".strain"
+		os.replace(self.cale, deoparte)
+		return self._deschide(), TEXT_STRAIN % (os.path.basename(self.cale), motiv, os.path.basename(deoparte))
+
 	def goleste(self):
-		if not self._grup:
+		if not self._grup and not self._pastrate:
 			return
-		date = bytes(self._grup)
+		date = bytes(self._pastrate) + bytes(self._grup)
+		self._pastrate.clear()
 		self._grup.clear()
 		self._ultima_scriere = time.monotonic()
+		inainte = b""
 		fd = None
 		try:
-			fd = self._deschide()
+			fd, strain = self._deschideSauRepara()
+			if strain:
+				inainte += self._randDirect(strain)
+			if self._esec is not None:
+				# FIRUL NU SE MAI OPRESTE (sus): ce s-a intamplat cat nu s-a putut scrie, inaintea randurilor pastrate
+				de_la, fel, incercari = self._esec
+				ce = TEXT_PIERDUTE % self._pierdute if self._pierdute else TEXT_PASTRATE
+				inainte += self._randDirect(TEXT_SCRIERI_ESUATE % (_oraUtc(de_la), fel, incercari, ce))
+			date = inainte + date
 			if os.fstat(fd).st_size + len(date) > self.maxim:
 				os.close(fd)
 				fd = None
@@ -476,12 +600,37 @@ class Jurnal:
 				if n <= 0:
 					break
 				pozitie += n
-		except OSError:
-			# Discul plin nu opreste citirea si nu mareste memoria.
-			pass
+			date = date[pozitie:]
+			if not date:
+				self._esec = None
+				self._pierdute = 0
+		except OSError as e:
+			# Discul plin (sau alta eroare) nu opreste citirea: randurile raman in memorie, cel mult PASTRATE_OCTETI (cele
+			# mai vechi pleaca primele), si se scriu la urmatoarea scriere buna, cu un rand despre pauza (FIRUL NU SE MAI
+			# OPRESTE, sus). Randul despre pauza se face din nou atunci, deci nu se pastreaza aici.
+			if inainte and date.startswith(inainte):
+				date = date[len(inainte):]
+			fel = errno.errorcode.get(e.errno, None) if e.errno is not None else None
+			fel = fel or type(e).__name__
+			if self._esec is None:
+				self._esec = (time.time(), fel, 1)
+			else:
+				self._esec = (self._esec[0], fel, self._esec[2] + 1)
 		finally:
 			if fd is not None:
-				os.close(fd)
+				try:
+					os.close(fd)
+				except OSError:
+					pass
+		if date:
+			if len(date) > PASTRATE_OCTETI:
+				taiat = len(date) - PASTRATE_OCTETI
+				# la granita unui rand, ca jurnalul sa nu inceapa cu o jumatate de rand
+				rand = date.find(b"\n", taiat)
+				taiat = len(date) if rand < 0 else rand + 1
+				self._pierdute += taiat
+				date = date[taiat:]
+			self._pastrate.extend(date)
 
 	def incheie(self):
 		if self._rand or self._prea_lung:
@@ -499,16 +648,69 @@ class _Captura:
 		self.salvate = salvate
 		self.stop = threading.Event()
 		self._val = 0
-		self.fir = threading.Thread(target=self._ruleaza, name="HdsJurnalInterfata", daemon=True)
+		# paza (asigura): ceasul monoton al ultimului pas al buclei, caderile recente si cate porniri din nou
+		self.bataie = time.monotonic()
+		self._caderi = []
+		self.reporniri = 0
+		self.ultima_cadere = None        # (felul, locul) ultimei exceptii prinse in bucla
+		self._blocat_spus = False
+		self.fir = self._firNou()
+
+	def _firNou(self):
+		return threading.Thread(target=self._ruleaza, name="HdsJurnalInterfata", daemon=True)
 
 	def _citeste(self):
 		try:
 			date = os.read(self.citire, _CITIRE)
-			if date:
-				self.jurnal.primeste(date)
-			return len(date)
 		except (OSError, ValueError):
 			return 0
+		if date:
+			# primeste prinde singura exceptiile fiecarui rand (FIRUL NU SE MAI OPRESTE, sus)
+			self.jurnal.primeste(date)
+		return len(date)
+
+	def _cazut(self, e):
+		"""O exceptie in bucla, in afara randurilor: un rand in jurnal si bucla merge mai departe. -> pauza de facut
+		(CADERI_PAUZA_S cand caderile vin in rafala, altfel PAUZA)."""
+		acum = time.monotonic()
+		self.ultima_cadere = _locul(e)
+		self.jurnal.randCazut(e, TEXT_FIR_CAZUT)
+		self._caderi = [t for t in self._caderi if acum - t < CADERI_FEREASTRA_S] + [acum]
+		return CADERI_PAUZA_S if len(self._caderi) >= CADERI_RAFALA else PAUZA
+
+	def asigura(self):
+		"""Paza firului (bataia paznicului, pe firul principal, la ~10 s). Firul mort (orice motiv) porneste din nou pe
+		aceeasi teava, cu un rand in jurnal; un fir care sta de FIR_BLOCAT_S intr-un apel (scrierea pe disc, de pilda) nu
+		se dubleaza (doi scriitori pe acelasi jurnal), dar se spune o data unde sta. -> textul pentru jurnalul paznicului
+		cand a fost ceva de facut sau de spus, altfel None."""
+		if self.stop.is_set():
+			return None
+		if not self.fir.is_alive():
+			motiv = "%s, %s" % self.ultima_cadere if self.ultima_cadere else "fara exceptie prinsa"
+			self.reporniri += 1
+			self.jurnal.reseteaza()
+			self.jurnal.noteaza(TEXT_FIR_REPORNIT % motiv)
+			self.bataie = time.monotonic()
+			self._blocat_spus = False
+			self.fir = self._firNou()
+			self.fir.start()
+			return TEXT_FIR_REPORNIT % motiv
+		trecut = time.monotonic() - self.bataie
+		if trecut < FIR_BLOCAT_S:
+			self._blocat_spus = False
+			return None
+		if self._blocat_spus:
+			return None
+		self._blocat_spus = True
+		unde = "?"
+		try:
+			import sys
+			cadru = sys._current_frames().get(self.fir.ident)
+			if cadru is not None:
+				unde = "%s:%d (%s)" % (os.path.basename(cadru.f_code.co_filename), cadru.f_lineno, cadru.f_code.co_name)
+		except Exception:
+			pass
+		return "[HdsJurnalInterfata] firul jurnalului sta de %d s in %s" % (int(trecut), unde)
 
 	def _pauza(self, primit):
 		"""Cat se asteapta dupa o citire de `primit` octeti (0: se citeste din nou imediat)."""
@@ -522,13 +724,21 @@ class _Captura:
 		return PAUZA
 
 	def _ruleaza(self):
-		try:
-			while not self.stop.is_set():
+		while not self.stop.is_set():
+			self.bataie = time.monotonic()
+			try:
 				primit = self._citeste()
 				self.jurnal.verifica()
 				pauza = self._pauza(primit)
-				if pauza:
-					self.stop.wait(pauza)
+			except Exception as e:
+				# FIRUL NU SE MAI OPRESTE (sus): pana in 02.12.2026 o exceptie de aici iesea din bucla, pe tacute
+				try:
+					pauza = self._cazut(e)
+				except Exception:
+					pauza = CADERI_PAUZA_S
+			if pauza:
+				self.stop.wait(pauza)
+		try:
 			# Oprirea nu asteapta dupa scriitori care continua sa vorbeasca.
 			for _i in range(16):
 				if not self._citeste():
@@ -551,6 +761,18 @@ class _Captura:
 		self.stop.set()
 		self.fir.join(0.2)
 		# Citirea ramane deschisa pana la iesirea procesului.
+
+
+def asigura():
+	"""Paza firului jurnalului (_Captura.asigura), chemata de bataia paznicului. -> text pentru jurnalul paznicului sau
+	None. Nu arunca."""
+	c = _ACTIV
+	if c is None:
+		return None
+	try:
+		return c.asigura()
+	except Exception as e:
+		return "[HdsJurnalInterfata] paza firului: %s" % type(e).__name__
 
 
 def porneste(cale=CALE_JURNAL):

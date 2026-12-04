@@ -56,17 +56,67 @@ def _dinTastatura():
 		return False
 
 
+def _hdsProTastatura():
+	try:
+		from Components.config import config
+		from Components.HdsSkinuri import esteImaginii
+		# THM0112A: tema Simplu are aceleasi taste desenate (carduri rotunjite, tasta aleasa plina) ca tema Pro
+		return config.skin.tema_tv.value in ("pro", "simplu") and esteImaginii(config.skin.primary_skin.value)
+	except (AttributeError, ImportError, KeyError):
+		return False
+
+
+def _aspectNou():
+	try:
+		from Components.config import config
+		return bool(config.usage.hds_tastatura_aspect_nou.value)
+	except (ImportError, AttributeError):
+		return False
+
+
+def _inaltimeTaste():
+	return 68 if _aspectNou() else 45
+
+
+def _tasteSimplu():
+	"""THM0212A: tastele temei Simplu (macheta Stitch 10-tastatura-pin): taste-card mari in culorile temei. Aspectul nou al
+	tastaturii are tastele lui si ramane; Clasic, Pro si skinurile straine: False, ca pana acum."""
+	if _aspectNou():
+		return False
+	try:
+		from Components.HdsTemaTv import esteSimplu
+		return esteSimplu()
+	except Exception:
+		return False
+
+
+def _bazaSimplu():
+	"""THM0212A: marimea tastelor in procente. Tema Simplu are taste de 1,5 ori cat cele desenate la Pro, la scara ecranului
+	(skinul vine deja rescris la rezolutia lui, deci la 720p tastele raman cat la Pro pe 1080p, intr-o lista cat a lor);
+	altfel 100, ca pana acum."""
+	if not _tasteSimplu():
+		return 100
+	try:
+		from enigma import getDesktop
+		inaltime = getDesktop(0).size().height()
+	except Exception:
+		return 100
+	return max(60, 150 * inaltime // 1080) if inaltime > 0 else 100
+
+
 class VirtualKeyBoardList(MenuList):
-	def __init__(self, list, enableWrapAround=False):
+	def __init__(self, list, enableWrapAround=False, baza=100):
+		# baza: marimea tastelor in procente (_bazaSimplu; 100 = ca pana acum)
 		MenuList.__init__(self, list, enableWrapAround, eListboxPythonMultiContent)
-		self.l.setFont(0, gFont("Regular", 28))
-		self.l.setItemHeight(45)
-		if nativ("VirtualKeyboardNative"):
+		self.l.setFont(0, gFont("Regular", (32 if _aspectNou() else 28) * baza // 100))
+		self.l.setFont(3, gFont("Regular", 14 * baza // 100))
+		self.l.setItemHeight(_inaltimeTaste() * baza // 100)
+		if nativ("VirtualKeyboardNative") or _aspectNou() or _hdsProTastatura():
 			# OE-Alliance: tastele desenate de tema (_tasteNative): textul mic al tastelor fara glifa si glifele
-			self.l.setFont(1, gFont("Regular", 28 * 5 // 9))
+			self.l.setFont(1, gFont("Regular", (24 if _aspectNou() else 28 * 5 // 9) * baza // 100))
 			# glifele incap in tasta: cel mult inaltimea ei fara spatiul din jur (VirtualKeyboardNativeGeometry)
 			spatiu = _parametruTastatura("VirtualKeyboardNativeGeometry", (4, 6, 2))[0]
-			self.l.setFont(2, fontPictograme("VirtualKeyboardIcons", 28, max(12, 45 - 2 * int(spatiu))))
+			self.l.setFont(2, fontPictograme("VirtualKeyboardIcons", 28 * baza // 100, max(12, 45 - 2 * int(spatiu)) * baza // 100))
 
 # OE-Alliance: VirtualKeyboardNative=1 in tema deseneaza tastele ca dreptunghiuri in culorile temei
 # (VirtualKeyboardNativeColors: fond, fond ales, chenar, text, rosu, verde, galben, albastru; VirtualKeyboardNativeGeometry:
@@ -89,14 +139,35 @@ def _parametruTastatura(nume, implicit):
 	return implicit
 
 
+class _RandTaste(list):
+	def __init__(self, keys):
+		list.__init__(self, [keys])
+		self.hdsTaste = []
+
+
 def _tasteNative(keys, selectedKey, shiftMode, latimi, marime=100):
 	culori = _parametruTastatura("VirtualKeyboardNativeColors", (0x00202020, 0x00404040, 0x00ffffff, 0x00ffffff, 0x00cc4444, 0x0044cc66, 0x00ddcc44, 0x004488cc))
+	if _aspectNou():
+		culori = (0x00272d38, 0x00515e72, 0x00c5cfdf, 0x00ffffff, 0x00ed5555, 0x0055d477, 0x00ebd65a, 0x006aafff)
+	elif _tasteSimplu():
+		# tema Simplu: tastele in culorile cardurilor temei (si ale paletei alese), tasta aleasa plina in accent, ca in macheta
+		culori = list(culori)
+		try:
+			from skin import colors
+			for i, nume in ((0, "hdsCell"), (1, "hdsBrand"), (2, "hdsBrandLight"), (3, "hdsText")):
+				if nume in colors:
+					culori[i] = colors[nume].argb()
+		except (ImportError, AttributeError):
+			pass
 	fond, ales, chenar, text, rosu, verde, galben, albastru = [culoare(c) for c in culori]
 	geometrie = _parametruTastatura("VirtualKeyboardNativeGeometry", (4, 6, 2))
 	try:
 		spatiu, raza, grosime = [max(0, int(v)) for v in geometrie]
 	except (TypeError, ValueError):
 		spatiu, raza, grosime = 4, 6, 2
+	if _tasteSimplu():
+		# tema Simplu: spatiul dintre taste si colturile cresc cu tasta, ca in macheta (taste-card despartite)
+		spatiu, raza = spatiu * marime // 100, raza * marime // 100
 	try:
 		from skin import parameters
 		coduri = parameters.get("VirtualKeyboardNativeIcons", ())
@@ -106,17 +177,20 @@ def _tasteNative(keys, selectedKey, shiftMode, latimi, marime=100):
 		coduri = (coduri,)
 	glife = dict((n, c) for n, c in zip(_NUME_GLIFE, coduri) if codBun(c))
 	glife.setdefault("CLEARICON", glife.get("DELETEICON"))
+	if _aspectNou():
+		glife = {}
 	sublinieri = {"EXIT": rosu, "OK": verde, "SHIFT": albastru if shiftMode else galben}
-	inaltime = 45 * marime // 100
-	res = [(keys)]
-	x = 0
+	inaltime = _inaltimeTaste() * marime // 100
+	res = _RandTaste(keys)
+	x = max(0, (630 * marime // 100 - sum(latimi(k) for k in keys)) // 2) if _hdsProTastatura() and not _aspectNou() else 0
 	for count, key in enumerate(keys):
 		latime = latimi(key)
+		res.hdsTaste.append((x, latime))
 		activ = selectedKey == count
 		w, h = max(1, latime - spatiu * 2), max(1, inaltime - spatiu * 2)
 		fondTasta = ales if activ or (key == "SHIFT" and shiftMode) else fond
 		res.append(MultiContentEntryRectangle(pos=(x + spatiu, spatiu), size=(w, h), backgroundColor=fondTasta,
-			backgroundColorSelected=fondTasta, borderWidth=grosime if activ else 0, borderColor=chenar, borderColorSelected=chenar, cornerRadius=raza))
+			backgroundColorSelected=fondTasta, borderWidth=grosime if activ else (1 if _aspectNou() else 0), borderColor=chenar, borderColorSelected=chenar, cornerRadius=raza))
 		if key in sublinieri and sublinieri[key] is not None:
 			res.append(MultiContentEntryRectangle(pos=(x + spatiu + raza, inaltime - spatiu - grosime * 2), size=(max(1, w - raza * 2), max(1, grosime)),
 				backgroundColor=sublinieri[key], backgroundColorSelected=sublinieri[key]))
@@ -125,10 +199,14 @@ def _tasteNative(keys, selectedKey, shiftMode, latimi, marime=100):
 			eticheta, font = chr(cod), 2
 		else:
 			eticheta = "\u25cc" + key if len(key) == 1 and "\u064b" <= key <= "\u0652" else key
-			if marime != 100:
+			if marime != 100 or _aspectNou() or _hdsProTastatura():
 				eticheta = {"EXIT": _("Ieșire"), "BACKSPACE": _("Șterge"), "CLEAR": _("Gol"),
-					"SHIFT": _("ABC"), "SPACE": _("Spațiu"), "OK": _("OK")}.get(key, eticheta)
+					"SHIFT": _("Shift"), "SPACE": _("Spațiu"), "OK": _("OK")}.get(key, eticheta)
 			font = 0 if len(eticheta) <= 2 else 1
+			if _aspectNou() and key in ("EXIT", "BACKSPACE", "CLEAR"):
+				font = 3
+		if _aspectNou():
+			eticheta = {"EXIT":"Exit", "OK":"Enter", "SHIFT":"Shift", "CAPS":"Caps", "TAB":"Tab", "BACKSPACE":"Bksp", "CLEAR":"Clear", "SPACE":"Space", "HOME":"Home", "LEFT":"Left", "RIGHT":"Right", "END":"End", "LANG":"Lang"}.get(key, key)
 		# textul pe toata tasta (ca in tastatura obisnuita), dreptunghiul cu spatiul din jur
 		res.append(MultiContentEntryText(pos=(x, 0), size=(latime, inaltime), font=font, text=eticheta,
 			flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER, color=text, color_sel=text))
@@ -136,6 +214,16 @@ def _tasteNative(keys, selectedKey, shiftMode, latimi, marime=100):
 	return res
 
 def VirtualKeyBoardEntryComponent(keys, selectedKey,shiftMode=False, marime=100):
+	if _aspectNou():
+		def latimeNoua(key):
+			units = 1
+			if len(keys) == 13 and key == "OK": units = 2
+			elif len(keys) == 12 and key == "SHIFT": units = 2
+			elif len(keys) == 9 and key == "SPACE": units = 6
+			elif key == "SPACE": units = max(1, 14 - (len(keys)-1))
+			return 70 * units * marime // 100
+		return _tasteNative(keys, selectedKey, shiftMode, latimeNoua, marime)
+
 	key_backspace = LoadPixmap(cached=True, path=resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/vkey_backspace.png"))
 	key_bg = LoadPixmap(cached=True, path=resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/vkey_bg.png"))
 	key_clr = LoadPixmap(cached=True, path=resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/vkey_clr.png"))
@@ -145,13 +233,15 @@ def VirtualKeyBoardEntryComponent(keys, selectedKey,shiftMode=False, marime=100)
 	key_shift = LoadPixmap(cached=True, path=resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/vkey_shift.png"))
 	key_shift_sel = LoadPixmap(cached=True, path=resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/vkey_shift_sel.png"))
 	key_space = LoadPixmap(cached=True, path=resolveFilename(SCOPE_CURRENT_SKIN, "skin_default/vkey_space.png"))
-	if marime != 100 or nativ("VirtualKeyboardNative"):
+	if marime != 100 or nativ("VirtualKeyboardNative") or _hdsProTastatura():
 		poze = {"EXIT": key_esc, "BACKSPACE": key_backspace, "CLEAR": key_clr, "SHIFT": key_shift, "SPACE": key_space, "OK": key_ok}
 		def latimi(key):
+			if key == "SPACE" and _hdsProTastatura():
+				return 450 * marime // 100
 			poza = poze.get(key, key_bg)
 			return (poza.size().width() if poza is not None else 45) * marime // 100
 		return _tasteNative(keys, selectedKey, shiftMode, latimi, marime)
-	res = [ (keys) ]
+	res = _RandTaste(keys)
 	
 	x = 0
 	count = 0
@@ -192,6 +282,7 @@ def VirtualKeyBoardEntryComponent(keys, selectedKey,shiftMode=False, marime=100)
 				MultiContentEntryText(pos=(x, 0), size=(width, 45), font=0, text=keyText, flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER)
 			))
 		
+		res.hdsTaste.append((x, width or 45))
 		if selectedKey == count:
 			width = key_sel.size().width()
 			res.append(MultiContentEntryPixmapAlphaTest(pos=(x, 0), size=(width, 45), png=key_sel))
@@ -212,6 +303,8 @@ class VirtualKeyBoard(Screen):
 		# HDSatelit: pluginurile altor imagini dau si maxSize, visible_width, type, currPos, allMarked, style, windowTitle; aici nu schimba
 		# nimic (tastatura e aceeasi), dar nu mai opresc deschiderea. windowTitle, cand vine, e titlul ferestrei.
 		Screen.__init__(self, session)
+		if self.hdsNoua():
+			self.skinName = ["HdsVirtualKeyBoardNou", "VirtualKeyBoard"]
 		from Components.HdsAsistentaControl import campSecret
 		self.hdsCampSecret = bool(optiuni.get("hdsSecret") or campSecret(eticheta=title))
 		titlu = optiuni.get("windowTitle")
@@ -248,7 +341,9 @@ class VirtualKeyBoard(Screen):
 		# HDSatelit: campul pe un rand; cand textul nu mai incape, se vede coada lui, ce scrii acum
 		# (Components/HdsCampText.py)
 		self["text"] = CampText(self.text)
-		self["list"] = VirtualKeyBoardList([])
+		# THM0212A: marimea tastelor (tema Simplu: taste mari; altfel 100, ca pana acum)
+		self._hdsBaza = self.hdsBazaTaste()
+		self["list"] = VirtualKeyBoardList([], baza=self._hdsBaza) if self._hdsBaza != 100 else VirtualKeyBoardList([])
 		self._hdsNumeTemeStraine(title)
 
 		self["actions"] = ActionMap(["OkCancelActions", "WizardActions", "ColorActions", "KeyboardInputActions", "InputBoxActions", "InputAsciiActions", "MenuActions"],
@@ -260,9 +355,10 @@ class VirtualKeyBoard(Screen):
 				"right": self.right,
 				"up": self.up,
 				"down": self.down,
-				"red": self.backClicked,
+				"red": self.hdsRosu,
 				"green": self.ok,
-				"yellow": self.switchLang,
+				"yellow": self.hdsGalben,
+				"blue": self.hdsMajuscule,
 				"menu": self.meniuText,
 				"home": lambda: self.comandaText("inceput"),
 				"end": lambda: self.comandaText("sfarsit"),
@@ -276,9 +372,49 @@ class VirtualKeyBoard(Screen):
 		self.onLayoutFinish.append(self._laDeschidere)
 		getattr(self, "onClose", []).append(self._inchideEditare)
 		self._titluCerut = bool(titlu)
+		self.hdsLegendaNoua()
+
+	@staticmethod
+	def hdsBazaTaste():
+		"""Marimea tastelor in procente (_bazaSimplu: tema Simplu cu taste mari); orice lipsa sau eroare: 100, ca pana acum."""
+		try:
+			return _bazaSimplu()
+		except Exception:
+			return 100
+
+	def hdsNoua(self):
+		try:
+			from Components.config import config
+			return bool(config.usage.hds_tastatura_aspect_nou.value)
+		except (ImportError, AttributeError):
+			return False
+
+	def hdsLegendaNoua(self):
+		if self.hdsNoua():
+			self["key_red"].setText(_("Ieșire"))
+			self["key_green"].setText(_("Confirmă"))
+			self["key_yellow"].setText(_("Shift"))
+			self["key_blue"].setText(_("Majuscule"))
+			self["locale"].setText("Locale: " + self.lang.replace("en_EN", "en_US"))
+
+	def hdsRosu(self):
+		return self.exit() if self.hdsNoua() else self.backClicked()
+
+	def hdsGalben(self):
+		if not self.hdsNoua():
+			return self.switchLang()
+		self.shiftMode = not self.shiftMode
+		self._hdsShiftOdata = self.shiftMode
+		self.buildVirtualKeyBoard()
+
+	def hdsMajuscule(self):
+		if self.hdsNoua():
+			self.shiftMode = not self.shiftMode
+			self._hdsShiftOdata = False
+			self.buildVirtualKeyBoard()
 
 	def optiuniText(self):
-		return [(_("Început de rând"), "inceput"), (_("Sfârșit de rând"), "sfarsit"),
+		return [(_("Limba tastaturii"), "limba"), (_("Început de rând"), "inceput"), (_("Sfârșit de rând"), "sfarsit"),
 			(_("Cuvânt înapoi"), "cuvant-inapoi"), (_("Cuvânt înainte"), "cuvant-inainte"),
 			(_("Mărime tastatură: 100% (din fabrică)"), "marime-100"),
 			(_("Mărime tastatură: 125%"), "marime-125"), (_("Mărime tastatură: 150%"), "marime-150")]
@@ -289,7 +425,10 @@ class VirtualKeyBoard(Screen):
 
 	def _alesText(self, alegere):
 		if alegere:
-			self.comandaText(alegere[1])
+			if alegere[1] == "limba":
+				self.switchLang()
+			else:
+				self.comandaText(alegere[1])
 
 	def _campEditare(self):
 		from Components.Input import Input
@@ -389,11 +528,14 @@ class VirtualKeyBoard(Screen):
 			max(0, poz.y() - (inaltime - mar.height()) // 2)), eSize(latime, inaltime))
 		if factor == 100:
 			self.locSkin = (poz, mar)
-		self["list"].l.setItemHeight(45 * factor // 100)
-		self["list"].l.setFont(0, gFont("Regular", 28 * factor // 100))
-		self["list"].l.setFont(1, gFont("Regular", 28 * 5 // 9 * factor // 100))
+		# tastele: marimea aleasa peste marimea temei (_hdsBaza; 100 = ca pana acum)
+		taste = factor * getattr(self, "_hdsBaza", 100) // 100
+		self["list"].l.setItemHeight(_inaltimeTaste() * taste // 100)
+		self["list"].l.setFont(0, gFont("Regular", (32 if self.hdsNoua() else 28) * taste // 100))
+		self["list"].l.setFont(3, gFont("Regular", 14 * taste // 100))
+		self["list"].l.setFont(1, gFont("Regular", (24 if self.hdsNoua() else 28 * 5 // 9) * taste // 100))
 		spatiu = _parametruTastatura("VirtualKeyboardNativeGeometry", (4, 6, 2))[0]
-		self["list"].l.setFont(2, fontPictograme("VirtualKeyboardIcons", 28 * factor // 100, max(12, 45 - 2 * int(spatiu)) * factor // 100))
+		self["list"].l.setFont(2, fontPictograme("VirtualKeyboardIcons", 28 * taste // 100, max(12, 45 - 2 * int(spatiu)) * taste // 100))
 		self._potrivesteFereastra()
 		self.buildVirtualKeyBoard()
 		if self._editText is not None:
@@ -716,6 +858,19 @@ class VirtualKeyBoard(Screen):
 				["SHIFT", "SPACE", "OK"]]
 			self.lang = 'en_EN'
 			self.nextLang = 'de_DE'		
+		if self.hdsNoua() and self.lang == 'en_EN':
+			self.keys_list = [
+				['`','1','2','3','4','5','6','7','8','9','0','-','=','BACKSPACE'],
+				['TAB','q','w','e','r','t','y','u','i','o','p','[',']','\\'],
+				['CAPS','a','s','d','f','g','h','j','k','l',';',"'",'OK'],
+				['SHIFT','z','x','c','v','b','n','m',',','.','/','SHIFT'],
+				['HOME','LEFT','RIGHT','END','SPACE','EXIT','LANG','CLEAR','BACKSPACE']]
+			self.shiftkeys_list = [
+				['~','!','@','#','$','%','^','&','*','(',')','_','+','BACKSPACE'],
+				['TAB','Q','W','E','R','T','Y','U','I','O','P','{','}','|'],
+				['CAPS','A','S','D','F','G','H','J','K','L',':','"','OK'],
+				['SHIFT','Z','X','C','V','B','N','M','<','>','?','SHIFT'],
+				['HOME','LEFT','RIGHT','END','SPACE','EXIT','LANG','CLEAR','BACKSPACE']]
 		self["country"].setText(self.lang)
 		nume = {"en_EN": _("English"), "de_DE": _("German"), "es_ES": _("Spanish"), "fi_FI": _("Finnish"),
 			"sv_SE": _("Swedish"), "sk_SK": _("Slovakian"), "cs_CZ": _("Czech"), "uk_UA": _("Ukrainian"),
@@ -724,13 +879,15 @@ class VirtualKeyBoard(Screen):
 		self["locale"].setText(nume)
 		self["key_yellow"].setText(nume)
 		self._hdsLocale()
+		self.hdsLegendaNoua()
 		if hasattr(self["text"], "setRtl"):
 			self["text"].setRtl(self.lang == 'ar_AE')
-		self.max_key=47+len(self.keys_list[4])
+		self.max_key=(len(self.keys_list)-1)*self.hdsColoane()+len(self.keys_list[-1])-1
 
 	def buildVirtualKeyBoard(self, selectedKey=None):
 		list = []
-		factor = getattr(self, "_factorMarime", 100)
+		# marimea aleasa (alegeMarime) peste marimea tastelor temei (tema Simplu: taste mari)
+		factor = getattr(self, "_factorMarime", 100) * getattr(self, "_hdsBaza", 100) // 100
 		# YTN2 (0.8.0): un rand de taste costa ~25 ms pe ZGEMMA H8.2H (9 cautari de poze in tema), iar fiecare sageata
 		# refacea toate cele 5 randuri si redesena toata lista: 330-810 ms pe tasta. Randurile facute se tin pentru cat
 		# e deschisa tastatura (cheie: tastele, tasta aleasa, Shift, marimea), iar mai jos se redeseneaza numai randurile
@@ -750,28 +907,28 @@ class VirtualKeyBoard(Screen):
 			selectedKey = self.selectedKey
 		self.k_list = self.shiftkeys_list if self.shiftMode else self.keys_list
 		# Limba noua poate avea mai putine taste pe rand. Selectia desenata si cea folosita la OK raman identice.
-		rand, coloana = divmod(max(0, selectedKey), 12)
+		rand, coloana = divmod(max(0, selectedKey), self.hdsColoane())
 		rand = min(rand, len(self.k_list) - 1)
-		self.selectedKey = rand * 12 + min(coloana, len(self.k_list[rand]) - 1)
+		self.selectedKey = rand * self.hdsColoane() + min(coloana, len(self.k_list[rand]) - 1)
 		selectedKey = self.selectedKey
-		self.max_key = (len(self.k_list) - 1) * 12 + len(self.k_list[-1]) - 1
+		self.max_key = (len(self.k_list) - 1) * self.hdsColoane() + len(self.k_list[-1]) - 1
 		
 		if self.shiftMode:
 			self.k_list = self.shiftkeys_list
 			for keys in self.k_list:
-				if selectedKey < 12 and selectedKey > -1:
+				if selectedKey < self.hdsColoane() and selectedKey > -1:
 					list.append(intrare(keys, selectedKey,True))
 				else:
 					list.append(intrare(keys, -1,True))
-				selectedKey -= 12
+				selectedKey -= self.hdsColoane()
 		else:
 			self.k_list = self.keys_list
 			for keys in self.k_list:
-				if selectedKey < 12 and selectedKey > -1:
+				if selectedKey < self.hdsColoane() and selectedKey > -1:
 					list.append(intrare(keys, selectedKey))
 				else:
 					list.append(intrare(keys, -1))
-				selectedKey -= 12
+				selectedKey -= self.hdsColoane()
 
 		# in place only when the keys, Shift and the size are the ones of the last build (only the chosen key moved);
 		# another language, Shift or size goes through setList as before
@@ -787,6 +944,40 @@ class VirtualKeyBoard(Screen):
 		else:
 			self["list"].setList(list)
 	
+	def hdsGestMouse(self, fel, x=None, y=None, **optiuni):
+		"""USB si panoul web folosesc chiar dreptunghiurile tastelor desenate."""
+		if fel not in ("clic", "dublu") or self.modTastatura:
+			return None
+		inst = getattr(self["list"], "instance", None)
+		if inst is None or x is None or y is None:
+			return None
+		try:
+			p, size = inst.getAbsolutePosition(), inst.size()
+			px, py = float(x) - p.x(), float(y) - p.y()
+			if not (0 <= px < size.width() and 0 <= py < size.height()):
+				return None
+			h = self["list"].l.getItemSize().height()
+			if h <= 0:
+				return {"facut": "nimic"}
+			row = int(py // h)
+			rows = self["list"].list
+			if row < len(rows):
+				for col, (left, width) in enumerate(getattr(rows[row], "hdsTaste", ())):
+					if left <= px < left + width:
+						self.selectedKey = row * self.hdsColoane() + col
+						self.showActiveKey()
+						self.okClicked()
+						return {"facut": "tasta"}
+		except (AttributeError, IndexError, TypeError, ValueError):
+			pass
+		return {"facut": "nimic"}
+
+	def backSelected(self):
+		return self.backClicked()
+
+	def processSelect(self):
+		return self.okClicked()
+
 	def backClicked(self):
 		if getattr(self, "_editText", None) is not None:
 			self._campEditare().stergeInainteCursor()
@@ -808,18 +999,25 @@ class VirtualKeyBoard(Screen):
 		text = None
 
 		for x in list:
-			if selectedKey < 12:
+			if selectedKey < self.hdsColoane():
 				if selectedKey < len(x):
 					text = x[selectedKey]
 				break
 			else:
-				selectedKey -= 12
+				selectedKey -= self.hdsColoane()
 
 		if text is None:
 			return
 		if text not in ("EXIT", "BACKSPACE", "CLEAR", "SHIFT", "OK") and self._secretOprit():
 			return
 
+		if self.hdsNoua() and text == "SHIFT":
+			return self.hdsGalben()
+		if self.hdsNoua() and text in ("HOME","LEFT","RIGHT","END","LANG","TAB","CAPS"):
+			if text == "LANG": return self.switchLang()
+			if text == "CAPS": return self.hdsMajuscule()
+			if text == "TAB": return self.scrieText("\t")
+			return self.comandaText({"HOME":"inceput","LEFT":"caracter-inapoi","RIGHT":"caracter-inainte","END":"sfarsit"}[text])
 		if text == "EXIT":
 			self.close(None)
 		
@@ -853,6 +1051,10 @@ class VirtualKeyBoard(Screen):
 		
 		else:
 			self.scrieText(text)
+		if text not in ("SHIFT", "EXIT", "OK", "BACKSPACE", "CLEAR") and getattr(self, "_hdsShiftOdata", False):
+			self._hdsShiftOdata = False
+			self.shiftMode = False
+			self.buildVirtualKeyBoard()
 
 	def ok(self):
 		self.close(self["text"].getText())
@@ -861,6 +1063,9 @@ class VirtualKeyBoard(Screen):
 		self.close(None)
 
 	def left(self):
+		if self.hdsNoua() and not (self.modTastatura and _dinTastatura()):
+			if self._sageata(): return
+			return self.hdsMuta(-1,0)
 		if self.modTastatura and _dinTastatura() and getattr(self, "_editText", None) is not None:
 			return self.comandaText("caracter-inapoi")
 		if self._sageata():
@@ -881,6 +1086,9 @@ class VirtualKeyBoard(Screen):
 		self.showActiveKey()
 
 	def right(self):
+		if self.hdsNoua() and not (self.modTastatura and _dinTastatura()):
+			if self._sageata(): return
+			return self.hdsMuta(1,0)
 		if self.modTastatura and _dinTastatura() and getattr(self, "_editText", None) is not None:
 			return self.comandaText("caracter-inainte")
 		if self._sageata():
@@ -901,6 +1109,9 @@ class VirtualKeyBoard(Screen):
 		self.showActiveKey()
 
 	def up(self):
+		if self.hdsNoua() and not (self.modTastatura and _dinTastatura()):
+			if self._sageata(): return
+			return self.hdsMuta(0,-1)
 		if self._sageata():
 			return
 		self.selectedKey -= 12
@@ -913,6 +1124,9 @@ class VirtualKeyBoard(Screen):
 		self.showActiveKey()
 
 	def down(self):
+		if self.hdsNoua() and not (self.modTastatura and _dinTastatura()):
+			if self._sageata(): return
+			return self.hdsMuta(0,1)
 		if self._sageata():
 			return
 		self.selectedKey += 12
@@ -922,6 +1136,21 @@ class VirtualKeyBoard(Screen):
 		elif self.selectedKey > self.max_key:
 			self.selectedKey -= 48
 		
+		self.showActiveKey()
+
+	def hdsColoane(self):
+		return max(len(row) for row in self.keys_list) if self.hdsNoua() else 12
+
+	def hdsMuta(self, dx, dy):
+		rows = self.shiftkeys_list if self.shiftMode else self.keys_list
+		stride = self.hdsColoane()
+		r, c = divmod(self.selectedKey, stride)
+		r = min(r, len(rows)-1)
+		if dy:
+			r = (r+dy) % len(rows); c = min(c,len(rows[r])-1)
+		else:
+			c = (c+dx) % len(rows[r])
+		self.selectedKey = r*stride+c
 		self.showActiveKey()
 
 	def showActiveKey(self):

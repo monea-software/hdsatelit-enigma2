@@ -234,6 +234,7 @@ class _PazaMarime(object):
 		"""evStart (o singura data pe eveniment, oricate convertoare il primesc)."""
 		if what is self._what:
 			return
+		C.refresh_lang()
 		self._what = what
 		self.opreste()
 		try:
@@ -673,6 +674,11 @@ def _deplasare(centru, buchet, fa_ref):
 			return 0
 	except Exception:
 		return 0
+	global _VERSIUNE_DEPLASARE
+	versiune = _versiune_numerotarii()
+	if versiune is not None and versiune != _VERSIUNE_DEPLASARE:
+		_DEPLASARE.clear()
+		_VERSIUNE_DEPLASARE = versiune
 	cale = _cale(buchet)
 	fel = (2, "radio") if '.radio"' in cale else (1, "tv")
 	radacina = fa_ref('1:7:%d:0:0:0:0:0:0:0:FROM BOUQUET "bouquets.%s" ORDER BY bouquet' % fel)
@@ -710,6 +716,19 @@ DEPLASARE_TINE_S = 60
 _DEPLASARE = {}
 _NUMAR_BUCHET = {}
 _FISIER_BUCHET = None
+_NUMAR_BUCHET_NATIV = {}
+_VERSIUNE_DEPLASARE = None
+MAX_BUCHETE_MEMORATE = 512
+
+
+def _versiune_numerotarii():
+	"""Versiunea buchetelor din memorie, fara importarea listei sau citirea fisierelor."""
+	import sys
+	modul = sys.modules.get("Screens.ChannelSelection")
+	functie = getattr(modul, "hds_stare_numerotare_la_zi", None)
+	if functie is not None:
+		return (functie, getattr(functie, "versiune", 0))
+	return None
 
 
 def _fisier_buchet(cale):
@@ -722,6 +741,23 @@ def _fisier_buchet(cale):
 
 
 def _canale_buchet(centru, b, cb, citite=None):
+	versiune = _versiune_numerotarii()
+	if versiune is not None:
+		v = _NUMAR_BUCHET_NATIV.get(cb)
+		if v is not None and v[0] == versiune:
+			return v[1]
+		try:
+			from enigma import hdsNumarCanale
+			n = hdsNumarCanale(b, MAX_NUMARATE)
+		except Exception:
+			n = -1
+		if n >= 0:
+			if cb not in _NUMAR_BUCHET_NATIV and len(_NUMAR_BUCHET_NATIV) >= MAX_BUCHETE_MEMORATE:
+				_NUMAR_BUCHET_NATIV.pop(next(iter(_NUMAR_BUCHET_NATIV)))
+			_NUMAR_BUCHET_NATIV[cb] = (versiune, n)
+			if citite is not None:
+				citite[0] += 1
+			return n
 	fisier = _fisier_buchet(cb)
 	semn = None
 	if fisier:
@@ -990,6 +1026,17 @@ class HdsInfo(Converter):
 		# altceva din serviciu
 		self._amana = not self._filters and (self._fn == "_channel_number" or (self._fn == "_name" and
 			("IfNumber" in self._opts or "IfNoNumber" in self._opts)))
+		self._setare_numar = None
+		if "Infobar" in self._opts:
+			try:
+				from Components.config import config
+				self._setare_numar = config.usage.hds_bara_numar
+				self._setare_numar.addNotifier(self._numarSchimbat, initial_call=False)
+			except (ImportError, AttributeError):
+				pass
+
+	def _numarSchimbat(self, cfg):
+		self.changed((self.CHANGED_ALL,))
 
 	def _setup(self, arg):
 		if C is None:
@@ -1084,7 +1131,6 @@ class HdsInfo(Converter):
 				if not bits:
 					return
 				if bits & EV_START and C is not None:
-					C.refresh_lang()
 					if what[1] == _EV_START and _EV_START is not None:
 						_PAZA.la_start(self.source, what)
 				if bits & EV_EPG and C is not None:
@@ -1323,6 +1369,9 @@ class HdsInfo(Converter):
 	range = 100
 
 	def destroy(self):
+		if getattr(self, "_setare_numar", None) is not None:
+			self._setare_numar.removeNotifier(self._numarSchimbat)
+			self._setare_numar = None
 		try:
 			if C is not None:
 				C.page_unsubscribe(self)
@@ -1839,6 +1888,8 @@ class HdsInfo(Converter):
 
 	def _channel_number(self, r):
 		"""Numarul din lista de canale (ca render="ChannelNumber"); gol sau `---` (optiunea Dashes)."""
+		if "Infobar" in self._opts and not C.optiune_usage("hds_bara_numar", True):
+			return u""
 		if r.info() is None:
 			return u""
 		n = self._numar_lista(r)

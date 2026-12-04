@@ -17,8 +17,10 @@ imagine.porneste; pluginul pentru alte imagini nu il foloseste):
     face langa o cale din /proc: enigma2 le sare (prepare intoarce -255 numai pentru .meta, inregistrarea merge);
   - un fir pe sesiune muta datele din teava in soclu; firul principal porneste si opreste inregistrarea (enigma2 se
     atinge numai din bucla principala; trezirea vine printr-o teava de trezire cu eSocketNotifier, nu prin twisted);
-  - serviciul nu porneste (tuner ocupat, acord cazut, referinta necunoscuta): „HTTP/1.0 400 Bad Request" in corp,
-    dupa antetul 200, apoi inchidere (asa asteapta surse.CititorHttp si t2mi_decap; TunerOcupat, reincercare).
+  - serviciul nu porneste (tuner ocupat, acord cazut): „HTTP/1.0 503 Service Unavailable" ca raspuns, fara antetul
+    200 (din 0.8.x, SCB0212A; inainte 200 si apoi 400 in corp), apoi inchidere; surse.CititorHttp si t2mi_decap il iau
+    ca tuner ocupat (TunerOcupat, reincercare), ca si 400 venit in corp dupa 200 (ramas numai cand inregistrarea cade
+    dupa antet). Referinta pe care enigma2 n-o poate inregistra: 404. O cerere straina (nu e referinta de serviciu): 400.
 Cel mult SESIUNI_MAX sesiuni ale clientilor din retea deodata si SESIUNI_LOCALE_MAX ale releelor receptorului (0.7.8:
 pana atunci un singur plafon pentru toate); numai referinte DVB de serviciu (fara cai de fisier, fara alte cereri).
 
@@ -97,6 +99,17 @@ SECUNDE_FARA_DATE = 10       # o sesiune fara niciun octet atata timp lasa in ju
 # rand in jurnal (un singur rand la inceputul fiecarei pauze). O sesiune cu date, uita_refuzurile (zap nou) sau
 # fara_pauza (readucerea antenei, care vrea acordul pe loc) pornesc iar fara asteptare.
 GOALE_LIBERE = 2
+# STM0212A (02.12.2026, masurat pe receptorul de probe .129 dupa asistenta AS351): o cerere pe alta frecventa venita la
+# ~1 s dupa oprirea altei sesiuni gasea uneori tunerul inca tinut ("allocate Channel: res -6", "available channel" al
+# canalului vechi; la "stop recording!" nu urma "start release channel timer", deci obiectul inregistrarii oprite nu era
+# inca distrus). Atunci gunoiul Python se strange o data si pornirea se reia la RELUARE_PAS_MS, cel mult RELUARE_MAX_S,
+# in loc de 400 pe loc (clientul asteapta oricum raspunsul, TERMEN_PORNIRE_S); numai la RELUARE_DUPA_OPRIRE_S dupa o
+# oprire a acestui server, deci un tuner ocupat de altceva (televizorul, o inregistrare) primeste refuzul ca pana acum.
+# Si numai cat canalul sesiunii oprite apare inca in managerul de tunere (getChannelUseCounts, semnul masurat) si nu e
+# canalul televizorului: un client care lasa canalul televizorului si cere unul ocupat primeste refuzul pe loc.
+RELUARE_DUPA_OPRIRE_S = 5.0
+RELUARE_PAS_MS = 250
+RELUARE_MAX_S = 4.0
 PAUZE_GOL_S = (5, 10, 20, 30, 60)
 PRAG_DATE_OCTETI = 188 * 1000
 CERERE_RECENTA_S = 90        # clientul canalului fara date "inca cere" daca a cerut in ultimele atatea secunde
@@ -117,6 +130,12 @@ REF_BUNA = re.compile(r'^1:0:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:
                       r'[0-9A-Fa-f]{1,8}:[0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}:0:?$')
 ANTET_200 = b'HTTP/1.0 200 OK\r\nConnection: Close\r\nContent-Type: video/mpeg\r\nServer: HDSatelit\r\n\r\n'
 RASPUNS_400 = b'HTTP/1.0 400 Bad Request\r\nConnection: Close\r\n\r\n'
+# SCB0212A (0.8.x): serviciul cerut nu porneste acum (tuner ocupat, pauza canalului fara date, plafonul sesiunilor): 503,
+# nu 400, ca un receptor care foloseste acest receptor ca tuner de rezerva (lib/service/hdsfluxhttp.cpp) sa reincerce (un
+# 4xx il opreste pana la zap); fara Retry-After, ca niciun client sa nu fie chemat inapoi in mijlocul unei pauze
+RASPUNS_503 = b'HTTP/1.0 503 Service Unavailable\r\nConnection: Close\r\n\r\n'
+# ... iar o referinta pe care enigma2 n-o poate inregistra deloc (necunoscuta aici): 404, ca rezerva sa nu reincerce
+RASPUNS_404 = b'HTTP/1.0 404 Not Found\r\nConnection: Close\r\n\r\n'
 RASPUNS_403 = b'HTTP/1.0 403 Forbidden\r\nConnection: Close\r\n\r\n'
 
 
@@ -227,15 +246,18 @@ class Sesiune(object):
         self.pornita = threading.Event()     # firul principal a raspuns la pornire (bine sau cu eroare)
         self.oprita = threading.Event()      # firul principal a oprit inregistrarea si a inchis w
         self.eroare = None                   # text: de ce nu merge (pus de firul principal)
+        self.cod_refuz = 503                 # SCB0212A: raspunsul la pornirea esuata (404 la referinta necunoscuta)
         self.octeti = 0
         self.inceput = _monoton()
         self.notat_fara_date = False
         self.pornita_bine = False            # numai firul principal: inregistrarea a pornit (pentru pauza canalelor fara date)
         self.in_pauza = False                # numai firul principal: cererea a venit in pauza, fara inregistrare
+        self.reluare_pana = None             # STM0212A: pornirea se reia pana atunci (tunerul se elibereaza inca)
         self.tuner = None                    # (tuner_number, orbital_position) citite la pornire, sau None
         self.cedata = False                  # firul principal: oprita ca televizorul sa ia tunerul (cedeaza_televizorului)
         self.motiv_cedare = MOTIV_TV         # sau MOTIV_INREGISTRARE (cedeaza_inregistrarii): sfarsitul sesiunii cedate
         self.locala = None                   # 0.7.8: ceruta de pe receptor (_de_pe_receptor, tinut minte la prima citire)
+        self.plecata = False                 # STM0212A: clientul a plecat (firul sesiunii a iesit din _muta), se goleste
         self.fir = threading.Thread(target=self._lucreaza, name='hds8001')
         self.fir.daemon = True
 
@@ -345,8 +367,13 @@ class Sesiune(object):
             if not self.pornita.wait(TERMEN_PORNIRE_S):
                 self.eroare = self.eroare or 'pornirea nu a raspuns in termen'
             if self.eroare:
+                # SCB0212A (02.12.2026, asistenta AS356): numai 503, fara antetul 200 inainte. Cu 200 si apoi 400 in corp
+                # (ca streamserverul OE-Alliance) playerul de pe receptor (4097) vedea 200 si astepta fluxul pana la
+                # termenul lui (~15 s) pe un canal care nu putea porni (alt satelit decat cel de pe televizor, tunerele
+                # FBC pe acelasi cablu). Cititorii de pe receptor (surse.CititorHttp, t2mi_decap) iau 503 din antet tot
+                # ca tuner ocupat. Dupa 200 (in _muta, inregistrarea cazuta inainte de date) ramane 400 in corp.
                 motiv = self.eroare
-                self._trimite(ANTET_200 + RASPUNS_400)
+                self._trimite(RASPUNS_404 if self.cod_refuz == 404 else RASPUNS_503)
                 return
             if not self._trimite(ANTET_200):
                 motiv = 'clientul a plecat inainte de antet'
@@ -355,6 +382,9 @@ class Sesiune(object):
         except Exception as e:
             motiv = 'eroare: %s' % e
         finally:
+            # STM0212A: de aici sesiunea nu mai are client: nu se mai numara la plafon (_accepta) si o pornire noua o
+            # opreste pe loc daca 'opreste' inca n-a ajuns la firul principal (_porneste_inregistrarea)
+            self.plecata = True
             if self.pornita.is_set() and not self.oprita.is_set():
                 self.server.cere('opreste', self)
                 if self.r is not None:
@@ -395,6 +425,11 @@ class Server(object):
         self._refuzuri = {}
         # pe cheia canalului: sesiunile pornite bine si incheiate fara date, la rand ({'n', 'la', 'cerere', 'tuner'})
         self._goale = {}
+        # STM0212A: ora ultimei opriri a unei inregistrari a acestui server si sesiunile a caror pornire se reia
+        self._ultima_oprire = None
+        self._ultima_oprire_ref = None
+        self._de_reluat = []
+        self._ceas_reluare = None
 
     # ------------------------------------------------------------ firul principal
     def porneste(self):
@@ -417,6 +452,8 @@ class Server(object):
             self._ascultare = (self._notificatori[0], self._maniere[0])
             self._ceas = eTimer()
             self._maniere.append(compat.conecteaza_timer(self._ceas, self._verifica))
+            self._ceas_reluare = eTimer()
+            self._maniere.append(compat.conecteaza_timer(self._ceas_reluare, self._reluari))
             jurnal.noteaza(ET, 'serverul local de flux asculta pe %s:%d' % (self.gazda, self.port))
             return True
         except Exception as e:
@@ -437,6 +474,12 @@ class Server(object):
             except Exception:
                 pass
             self._ceas = None
+        if self._ceas_reluare is not None:
+            try:
+                self._ceas_reluare.stop()
+            except Exception:
+                pass
+            self._ceas_reluare = None
         for obiect in (self.sock,):
             try:
                 if obiect is not None:
@@ -527,7 +570,9 @@ class Server(object):
             ses = Sesiune(self, conn, adresa)
             # 0.7.8: plafonul clientilor din retea nu se umple cu releele receptorului si nici invers
             locala = _de_pe_receptor(ses)
-            la_fel = sum(1 for s in self.sesiuni if _de_pe_receptor(s) == locala)
+            # STM0212A (asistenta AS351, 02.12.2026): o sesiune al carei client a plecat (se goleste) nu mai ocupa locul
+            # unui client nou; pana atunci un player din retea care schimba repede canalul (plafonul 2) era refuzat
+            la_fel = sum(1 for s in self.sesiuni if _de_pe_receptor(s) == locala and not s.plecata)
             if la_fel >= (SESIUNI_LOCALE_MAX if locala else self.sesiuni_max):
                 ses.eroare = 'prea multe sesiuni (%d)' % la_fel
                 ses.pornita.set()
@@ -595,6 +640,21 @@ class Server(object):
             ses.oprita.set()
             ses.pornita.set()
             return
+        # STM0212A: sesiunile acestui server al caror client a plecat, cu 'opreste' inca in coada, se opresc acum, inainte
+        # sa ceara tunerul cererea noua (altfel tunerul lor ramanea ocupat pana la randul lor in coada)
+        for vechi in list(self.sesiuni):
+            if vechi is not ses and vechi.plecata and not vechi.oprita.is_set() and vechi.pornita.is_set():
+                self._opreste_inregistrarea(vechi)
+        # STM0212A (asistenta AS351, 02.12.2026): sesiunea unui player extern plecat de pe pagina TV a panoului
+        # (/tv-external, Components/HdsTransmisie.py) tinea tunerul inca 15 s, iar cererile 8001 pe alta frecventa primeau
+        # 400; acum o opreste pe loc cererea care are nevoie de tuner (numai cand nu e liber)
+        amanata = False
+        transmisie = sys.modules.get('Components.HdsTransmisie')
+        if transmisie is not None and hasattr(transmisie, 'lasaTunerulPlecatilor'):
+            try:
+                transmisie.lasaTunerulPlecatilor(ses.ref, lambda: _tuner_liber_text(ses.ref))
+            except Exception:
+                jurnal.eroare(ET, 'tunerul playerelor plecate')
         try:
             from enigma import eServiceCenter, eServiceReference
             r, w = os.pipe()
@@ -607,6 +667,7 @@ class Server(object):
             rec = eServiceCenter.getInstance().record(eServiceReference(ses.ref))
             if rec is None:
                 ses.eroare = 'serviciul nu se poate inregistra (referinta necunoscuta)'
+                ses.cod_refuz = 404
                 return
             ses.rec = rec
             # Orice cerere (VLC, Kodi, telefonul, browserul prin HdsTransmisie, un releu Stream Relay pus de om) primeste
@@ -626,7 +687,12 @@ class Server(object):
             # -255: numai fisierul .meta nu se poate face langa /proc/self/fd/N; inregistrarea e pregatita
             rez = rec.prepare(cale_teava(w), int(time.time()), -1, -1, 'HDSatelit 8001', '', '')
             if rez not in (0, -255):
+                if self._amana_pornirea(ses, rez):
+                    amanata = True
+                    return
                 ses.eroare = 'acordul nu porneste (%d)' % rez
+                if rez == -6:
+                    ses.eroare += ': %s' % _starea_tunerelor(ses.ref)
                 return
             rez = rec.start()
             if rez:
@@ -649,11 +715,67 @@ class Server(object):
                 self._refuzuri[cheie] = self._refuzuri.get(cheie, 0) + 1
                 jurnal.noteaza(ET, 'sesiune refuzata %s: %s' % (ses.ref, ses.eroare))
                 self._opreste_inregistrarea(ses)
-            ses.pornita.set()
+            if not amanata or ses.eroare:
+                ses.pornita.set()
+
+    def _amana_pornirea(self, ses, rez):
+        """STM0212A (RELUARE_*, sus): tunerul ocupat (-6, errAllSourcesBusy) la cel mult RELUARE_DUPA_OPRIRE_S dupa o
+        oprire a acestui server: incercarea se curata (inregistrarea nepornita, teava), gunoiul se strange la prima, iar
+        pornirea se reia din ceasul _ceas_reluare, cel mult RELUARE_MAX_S. -> True cand s-a amanat."""
+        if rez != -6 or self._ceas_reluare is None:
+            return False
+        acum = _monoton()
+        vechi = self._ultima_oprire_ref
+        # canalul sesiunii oprite trebuie sa fie inca alocat (altfel tunerul il tine altceva) si sa nu fie al televizorului
+        if not vechi or not _canal_inca_tinut(vechi) or _al_televizorului(vechi):
+            return False
+        if ses.reluare_pana is None:
+            if self._ultima_oprire is None or acum - self._ultima_oprire > RELUARE_DUPA_OPRIRE_S:
+                return False
+            ses.reluare_pana = acum + RELUARE_MAX_S
+            t = _monoton()
+            n = gc.collect()
+            jurnal.noteaza(ET, 'tunerul inca ocupat la %.1f s dupa oprirea sesiunii de dinainte, pentru %s: gunoiul strans '
+                '(%d obiecte, %d ms), pornirea se reia cel mult %d s' % (acum - self._ultima_oprire, ses.ref, n,
+                int((_monoton() - t) * 1000), RELUARE_MAX_S))
+            pas = 0
+        elif acum >= ses.reluare_pana:
+            return False
+        else:
+            pas = RELUARE_PAS_MS
+        ses.rec = None
+        for capat in ('w', 'r'):
+            fd = getattr(ses, capat)
+            setattr(ses, capat, None)
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+        if ses not in self._de_reluat:
+            self._de_reluat.append(ses)
+        self._ceas_reluare.start(pas, True)
+        return True
+
+    def _reluari(self):
+        """Ceasul reluarilor (firul principal): pornirea sesiunilor amanate de _amana_pornirea, inca o data."""
+        lista, self._de_reluat = self._de_reluat, []
+        for ses in lista:
+            if self.oprit or ses.pornita.is_set() or ses not in self.sesiuni:
+                continue
+            try:
+                self._porneste_inregistrarea(ses)
+            except Exception:
+                jurnal.eroare(ET, 'reluarea pornirii')
+        if not self._de_reluat:
+            self._porneste_ceasul()
 
     def _opreste_inregistrarea(self, ses):
         rec, ses.rec = ses.rec, None
         if rec is not None:
+            if ses.pornita_bine:
+                self._ultima_oprire = _monoton()     # numai o inregistrare pornita (RELUARE_*), nu un refuz
+                self._ultima_oprire_ref = ses.ref
             try:
                 rec.stop()
             except Exception:
@@ -904,12 +1026,42 @@ def _acelasi_transponder(a, b):
 
 def _fel_tuner(ref):
     """Felul de tuner al unei referinte, dupa spatiul de nume: 'ct' cablu si terestru (FFFF..., EEEE...; tunerele
-    combinate le iau pe amandoua), 'atsc' (DDDD...), altfel 's' (satelit, pozitia orbitala in partea de sus)."""
+    combinate le iau pe amandoua), altfel 's' (satelit, pozitia orbitala in partea de sus). Canalele ATSC (0.8.0,
+    lib/dvb/hdsatsc.h) au spatiul listelor OE-Alliance, EEEE... sau FFFF..., deci ies si ele 'ct'; ramura 'atsc' (DDDD...)
+    nu prinde niciun canal: DDDD e numai semnul de stergere al nucleului, nu spatiul unui canal."""
     try:
         sus = int(str(ref or '').split(':')[6], 16) >> 16
     except (IndexError, ValueError):
         return None
     return 'ct' if sus in (0xFFFF, 0xEEEE) else 'atsc' if sus == 0xDDDD else 's'
+
+
+def _canal_inca_tinut(ref):
+    """STM0212A (RELUARE_*): canalul (TSID, ONID, spatiul de nume) referintei `ref` e inca alocat in managerul de tunere
+    (eDVBResourceManager.getChannelUseCounts, lib/dvb/hdscedare.h). False cand nu se poate afla (alt enigma2)."""
+    p = str(ref or '').split(':')
+    try:
+        tsid, onid, ns = int(p[4], 16), int(p[5], 16), int(p[6], 16)
+        from enigma import eDVBResourceManager
+        citire = getattr(eDVBResourceManager.getInstance(), 'getChannelUseCounts', None)
+        if citire is None:
+            return False
+        # folosiri peste cea a cache-ului (c[5]): numai cache-ul nu tine tunerul (allocateChannel il elibereaza)
+        return any(int(c[0]) == tsid and int(c[1]) == onid and (int(c[2]) & 0xFFFFFFFF) == ns
+                   and int(c[3]) > (1 if c[5] else 0) for c in citire())
+    except Exception:
+        return False
+
+
+def _al_televizorului(ref):
+    """STM0212A: `ref` e pe transponderul canalului de pe televizor (in standby nu e niciunul)."""
+    try:
+        import NavigationInstance
+        nav = NavigationInstance.instance
+        acum = nav.getCurrentlyPlayingServiceReference() if nav is not None else None
+        return acum is not None and _acelasi_transponder(acum.toString(), ref)
+    except Exception:
+        return False
 
 
 def _eroare_rec(rec):
@@ -1030,6 +1182,23 @@ def _tuner_liber_text(text):
         return _tuner_liber(eServiceReference(text))
     except Exception:
         return True
+
+
+def _starea_tunerelor(text):
+    """SCB0212A (02.12.2026, asistenta AS356): pentru randul de jurnal al unui refuz -6 (errAllSourcesBusy), daca un
+    tuner poate lua canalul acum si ce canal tine televizorul (tunerele FBC de pe acelasi cablu nu pot lua alt satelit
+    decat cel de pe televizor). Numai citiri."""
+    tv = None
+    try:
+        import NavigationInstance
+        nav = NavigationInstance.instance
+        acum = nav.getCurrentlyPlayingServiceReference() if nav is not None else None
+        # numai primele 10 campuri: dupa ele vine adresa unui canal din internet (poate avea utilizator si parola)
+        tv = ':'.join(acum.toString().split(':')[:10]) if acum is not None else None
+    except Exception:
+        tv = None
+    return 'un tuner poate lua canalul: %s; televizorul pe %s' % ('da' if _tuner_liber_text(text) else 'nu',
+                                                                   tv or 'nimic')
 
 
 def _text_serviciu(ref):

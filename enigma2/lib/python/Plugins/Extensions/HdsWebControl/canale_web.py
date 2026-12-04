@@ -1793,7 +1793,8 @@ def _intreg(text, implicit, minim, maxim):
 
 def _ora(t):
 	try:
-		return time.strftime("%H:%M", time.localtime(int(t)))
+		from Tools.HdsFormatOra import textOra
+		return textOra("%H:%M", time.localtime(int(t)))
 	except (TypeError, ValueError, OverflowError, OSError):
 		return ""
 
@@ -2582,7 +2583,7 @@ def gen_porneste(argumente_, M=None):
 	if varianta:
 		uita_listele()
 	_jurnal("pornit din web")
-	return 200, {"result": True, "message": _t("Pornește pe televizor: %s") % nume, "acum": _acum(M)}
+	return 200, {"result": True, "message": _t("Pornește pe receptor: %s") % nume, "acum": _acum(M)}
 
 
 def _dvbi_fara_liste(X):
@@ -3522,7 +3523,7 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 	return api, PaginaResource()
 
 
-def pagina(request):
+def pagina(request, sablon=None):
 	"""Aceeasi poarta ca /search: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
 	neconectat primeste pagina de asociere. Pagina porneste canale, deci cu cookie primeste tokenul CSRF."""
 	from . import plugin as P
@@ -3544,7 +3545,14 @@ def pagina(request):
 		request.setHeader(b"content-security-policy", tv_web.CSP_TV)
 	except Exception as eroare:
 		print("[HdsWebControl] canale: politica playerului: %s" % eroare)
-	return pagina_text(P._STIL_COMUN, config_pagina).encode("utf-8", "replace")
+	if sablon is None:
+		from Components.HdsIptvClasic import activ
+		from Screens.InfoBar import InfoBar
+		bara = InfoBar.instance
+		ref = bara.session.nav.getCurrentlyPlayingServiceReference() if bara is not None else None
+		if activ(ref=ref):
+			from .iptv_clasic_web import pagina_text as sablon
+	return (sablon or pagina_text)(P._STIL_COMUN, config_pagina).encode("utf-8", "replace")
 
 
 def _aparate():
@@ -4634,7 +4642,7 @@ function porneste(r, b, varianta){
   q.set("fila", S.tip); q.set("buchet", buchetActiv()); q.set("ref", r.ref);
   if(varianta){ q.set("varianta", "1"); }
   cerere("/api/channels-start", "POST", q).then(function(d){
-    mesaj(d.message || (d.result ? "Pornește pe televizor." : "Canalul nu a pornit."), !d.result);
+    mesaj(d.message || (d.result ? "Pornește pe receptor." : "Canalul nu a pornit."), !d.result);
     if(d.result && varianta){ MEMORIE = {}; incarcaLista(); }
     if(d.result && d.acum){ MEMORIE = {}; marcheaza(d.acum.cheie); arataAcum(d.acum, null); setTimeout(citesteAcum, 1500); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); })
@@ -4946,7 +4954,7 @@ TEXTE_PAGINA = {
 		N_("Ghid"),
 		N_("Ghidul canalului"),
 		N_("Alte variante ("),
-		N_("Pornește pe televizor."),
+		N_("Pornește pe receptor."),
 		N_("Canalul nu a pornit."),
 		N_("Scoate din Favorite"),
 		N_("Adaugă la Favorite"),

@@ -281,6 +281,8 @@ def dinFeedulExtern(catalog, p):
 def sursaPachet(catalog, p):
 	if p is None:
 		return _t('Imaginea HD Satelit'), '', True
+	if p.nume == 'enigma2-plugin-extensions-ipaudiopro' and p.sursa == 'IPAudioPro (autor)':
+		return p.sursa, 'https://github.com/zKhadiri/IPAudioPro-Releases-', False
 	if p.sursa:
 		return sursa(catalog, p.sursa)
 	if p.din_imagine:
@@ -1106,7 +1108,35 @@ def file(catalog, nrInstalate, nrFisiere=None):
 		('fisiere', _t(ETICHETA_FISIERE), nrFisiere)]
 
 
+_SEMN_LOCURI = {'rezultat': None, 'lucru': None, 'la': -1000.0}
+
+
 def semnLocuriFisiere(tmp='/tmp'):
+	if tmp != '/tmp':
+		return _semnLocuriFisiereDirect(tmp)
+	stare = _SEMN_LOCURI
+	lucru = stare['lucru']
+	if lucru is not None and lucru['gata']:
+		stare['rezultat'] = lucru['rezultat']
+		stare['lucru'], stare['la'] = None, time.monotonic()
+	if stare['lucru'] is None and time.monotonic() - stare['la'] >= 1.0:
+		lucru = {'gata': False, 'rezultat': stare['rezultat']}
+		stare['lucru'] = lucru
+		def citeste():
+			try:
+				lucru['rezultat'] = _semnLocuriFisiereDirect(tmp)
+			except Exception as e:
+				_jurnal('semnul locurilor: %s' % type(e).__name__)
+			finally:
+				lucru['gata'] = True
+		try:
+			P._fire.start_new_thread(citeste, ())
+		except Exception:
+			stare['lucru'] = None
+	return stare['rezultat']
+
+
+def _semnLocuriFisiereDirect(tmp='/tmp'):
 	"""Montarile si fisierele .ipk puse direct in /tmp (nume, marime, data), fara acces la stick, disc sau retea. O
 	schimbare cere o noua cautare.
 	Nu data dosarului /tmp (12.11.2026, Eduard pe Octagon SF8008 0.7.4): modulul de acces conditionat rescrie fisiere in
@@ -1603,7 +1633,7 @@ def detalii(catalog, fel, obj, extra):
 			(_t('Locul'), _t(P.ETICHETE.get(cat, N_('Extensii'))))]
 		d['etichete'] = [a for a, b in rand if b]
 		d['valori'] = [b for a, b in rand if b]
-		d['descriere'] = obj['mesaj']
+		d['descriere'] = chr(10).join(x for x in (obj['mesaj'], obj.get('sugestie')) if x)
 		ind = [_t('OK repornește interfața acum') if obj['fel'] == 'repornire' else _t('OK arată motivul')]
 		if p is not None and p.se_poate_sterge:
 			ind.append(_t('Roșu șterge'))
@@ -1828,6 +1858,9 @@ def taste(catalog, fel, obj, extra, pluginuri):
 			verde = N_('Actualizează')
 		if extra is not None and extra.se_poate_sterge:
 			rosu = N_('Șterge')
+		elif obj['fel'] == 'copie_dubla':
+			# TEH0212A: copia fara pachet pusa de un panou peste un plugin care e al unui pachet (Components/HdsPluginDublu)
+			rosu = N_('Delete the copy')
 	elif fel == 'pachet':
 		if extra == 'repornire':
 			verde = N_('Repornește interfața')
@@ -2327,6 +2360,9 @@ def eroareImagine(trase, toate=False):
 def planInstalare(catalog, p, argumente=None, nota=None):
 	"""(plan, None) sau (None, (mesaj, culoare)). `argumente`: opkgArguments (ecranul da functia lui); `nota`:
 	functia capatului care scrie nota din surseExterne()."""
+	if p.nume == 'enigma2-plugin-extensions-ipaudiopro' and p.sursa == 'IPAudioPro (autor)':
+		from Components import HdsIPAudio
+		return HdsIPAudio.plan(p, _t), None
 	dep = catalog.dependente_de_instalat(p)
 	# un pachet numai pentru Python 2 (sau care cere unul): fereastra cu motivul si inlocuitorul, fara opkg (0.6.8)
 	if p.python2:
@@ -2356,7 +2392,9 @@ def planInstalare(catalog, p, argumente=None, nota=None):
 		'externe': surseExterne(catalog, [p] + dep), 'notaCuloare': culoareNota(catalog, [p] + dep),
 		'buton': N_('Instalează'), 'argumente': a,
 		'repornire': any(x.categorie not in FARA_REPORNIRE_INSTALARE for x in [p] + dep),
-		'pachete': [p.nume], 'tinte': [_tinta(p)]}
+		'pachete': [p.nume], 'tinte': [_tinta(p)],
+		# ASF0312A: planul facut din catalog se poate reface din lista noua (Lucrare._planNou); planurile scrise de mana nu
+		'din_catalog': True}
 	_cuVerificare(catalog, plan, [p] + dep, 'install', [p.nume], argumente, optiuni)
 	return plan, None
 
@@ -2439,7 +2477,7 @@ def planActualizare(catalog, pachete, argumente=None, nota=None):
 		'notaCuloare': culoareNota(catalog, pachete), 'buton': N_('Actualizează'), 'argumente': a,
 		'repornire': any(p.categorie not in FARA_REPORNIRE_SCHIMBARE for p in pachete),
 		'textGata': _t('Gata. Extensiile sunt la zi.') if len(pachete) > 1 else None,
-		'pachete': [p.nume for p in pachete], 'tinte': [_tinta(p) for p in pachete]}
+		'pachete': [p.nume for p in pachete], 'tinte': [_tinta(p) for p in pachete], 'din_catalog': True}
 	# o versiune noua dintr-o sursa straina se citeste inainte (o actualizare numai pentru Python 2 ar strica pluginul)
 	_cuVerificare(catalog, plan, pachete, 'upgrade', [p.nume for p in pachete], argumente, optiuni)
 	return plan, None
@@ -2452,6 +2490,8 @@ def planStergere(catalog, p, argumente=None):
 		from HdsPluginPolicy import PROTECTED
 	if p.nume in PROTECTED:
 		return None, (_t('This component is required by the image and cannot be removed.'), 'rau')
+	if P.limbaProtejata(p.nume):
+		return None, (_t('Limba aleasă, engleza și româna nu se pot șterge.'), 'rau')
 	optiuni = ('--autoremove',)
 	if getattr(p, 'destinatie', '') == 'hdsstick':
 		optiuni += ('--dest=hdsstick',)
@@ -2598,6 +2638,27 @@ def textDescarcare(catalog, stare, inainte=None):
 	return motiv
 
 
+_PLAN_FISIER = []
+
+
+def planFisierPeFir(f, gata, argumente=None, catalog=None):
+	"""Pregateste un singur fisier; rezultatul si confirmarea raman pe firul interfetei."""
+	if _PLAN_FISIER:
+		return None
+	from copy import copy
+	from Components.HdsImportSurse import Lucrare as Citire
+	# Verificarea modifica memoria de lucru a fisierului, nu randul inca afisat.
+	copie = copy(f)
+	def terminat(rezultat, eroare):
+		del _PLAN_FISIER[:]
+		if eroare:
+			rezultat = (None, (_t('Fișierul nu a putut fi verificat acum. Încearcă din nou după încheierea operațiilor în curs.'), 'rau'))
+		gata(rezultat)
+	lucrare = Citire(lambda: planFisier(copie, argumente, catalog), terminat)
+	_PLAN_FISIER.append(lucrare)
+	return lucrare
+
+
 def planFisier(f, argumente=None, catalog=None):
 	"""(plan, None) sau (None, (mesaj, culoare)). `catalog`: pentru inlocuitorul unui fisier numai pentru Python 2."""
 	if not f.utf8:
@@ -2645,6 +2706,70 @@ def planFisier(f, argumente=None, catalog=None):
 		'cale_fisier': cale, 'teme': '--force-overwrite' in optiuni,
 		'tinte': [{'nume': f.nume, 'titlu': f.titlu, 'la': f.versiune or '', 'de': '', 'acces': False}]
 			if P.nume_valid(f.nume or '') else []}, None
+
+
+LISTE_VECHI_S = 3 * 24 * 3600
+
+
+def listeLipsesc(radacina='/', acum=None):
+	"""True cand dosarul listelor opkg exista, dar nicio lista a surselor nu e descarcata sau cea mai noua are peste 3 zile;
+	fara dosar (probe, imagini fara opkg) sau la orice eroare False, ca pana acum."""
+	try:
+		conf = P.citeste_configurarea(radacina)
+		dosar = P._cale(radacina, conf.lists_dir)
+		if not conf.surse or not os.path.isdir(dosar):
+			return False
+		timpuri = []
+		for nume_sursa, _adresa in conf.surse:
+			f = os.path.join(dosar, nume_sursa)
+			if os.path.isfile(f):
+				timpuri.append(os.path.getmtime(f))
+		if not timpuri:
+			return True
+		return (time.time() if acum is None else acum) - max(timpuri) > LISTE_VECHI_S
+	except Exception:
+		return False
+
+
+# ASF0312A (03.12.2026, Aplicatii pe SF8008, cod 255): opkg a cerut pachetul din lista veche (2026.12.01.4), iar serverul avea
+# deja 2026.12.02.1 („wget returned 8”, 404, „Perhaps you need to run 'opkg update'?”). La instalarea si actualizarea din
+# feed, Lucrare descarca lista din nou cand e mai veche de LISTE_PROASPETE_S, si o data dupa un 404 la un .ipk, apoi
+# reface planul din lista noua (tintele cu versiunea noua) si incearca o singura data din nou.
+LISTE_PROASPETE_S = 3600
+TEXT_LISTE_VECHI = N_('Lista extensiilor e mai veche de o oră: o descarc din nou înainte de instalare...')
+TEXT_LISTE_404 = N_('Pachetul nu mai era pe server, fiindcă lista extensiilor era veche. Am descărcat-o din nou și încerc încă o dată...')
+TEXT_LISTE_A_DOUA = N_('Am descărcat din nou lista extensiilor și am încercat a doua oară, tot fără succes.')
+TEXT_LISTE_NEDESCARCATE = N_('Lista extensiilor nu s-a putut descărca din nou.')
+TEXT_LISTE_TOT_VECHE = N_('Am descărcat din nou lista extensiilor, dar ea cere tot versiunea care lipsește pe server.')
+TEXT_LISTE_FARA_PACHET = N_('Extensia nu mai este în lista nouă a extensiilor.')
+
+
+def listeVechiDe(radacina='/', secunde=LISTE_PROASPETE_S, acum=None):
+	"""True cand listele surselor opkg sunt descarcate, dar cea mai noua are peste `secunde`; fara dosar, fara nicio lista
+	(acolo e listeLipsesc) sau la orice eroare False."""
+	try:
+		conf = P.citeste_configurarea(radacina)
+		dosar = P._cale(radacina, conf.lists_dir)
+		if not conf.surse or not os.path.isdir(dosar):
+			return False
+		timpuri = [os.path.getmtime(os.path.join(dosar, n)) for n, _a in conf.surse if os.path.isfile(os.path.join(dosar, n))]
+		if not timpuri:
+			return False
+		return (time.time() if acum is None else acum) - max(timpuri) > secunde
+	except Exception:
+		return False
+
+
+def pachetLipsaPeServer(linii):
+	"""True cand opkg n-a gasit pe server un .ipk din lista lui (404: „wget returned 8” la un .ipk, fara erori de retea, sau
+	„Perhaps you need to run 'opkg update'”)."""
+	t = '\n'.join(linii or ()).lower()
+	try:
+		if P._server_a_raspuns(t) == 'pachet':
+			return True
+	except Exception:
+		pass
+	return "perhaps you need to run 'opkg update'" in t and 'wget returned 8' in t
 
 
 def biblioteciPentruFisier(cale):
@@ -2796,8 +2921,47 @@ def scrieJurnal(linie, sincron=False):
 	interna (ramane dupa repornire), cel mult P.MARIME_JURNAL plus o copie veche (.1); fara a urma o legatura simbolica
 	pusa in locul fisierului; numele si parola din adresele surselor nu se scriu (P.fara_parola). sincron (fsync):
 	numai randurile de rezumat (inceputul si sfarsitul lucrarii, avertismentele), ca sa ramana si dupa o repornire dura"""
-	P.scrie_jurnal_rotit(JURNAL_OPKG, '%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'),
+	P.scrie_jurnal_fundal(JURNAL_OPKG, '%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'),
 		P._curat(P.fara_parola(linie), 400)), P.MARIME_JURNAL, sincron)
+
+
+def ceFaceOpkg(pid, proc='/proc'):
+	"""JRZ0112C a0c56b53/b6911aec (Vu+ Duo 4K SE, 0.8.0): o instalare a stat 94 s fara niciun rand de la opkg si s-a
+	incheiat cu cod -1, iar jurnalul nu spunea nici cine a oprit-o, nici la ce astepta opkg. Textul scurt pentru jurnal:
+	starea si wchan ale lui opkg si copiii lui (numele programului si, pentru o adresa, numai gazda). Numai /proc (RAM),
+	cel mult 8 copii; "" cand nu se poate afla. Nu arunca."""
+	try:
+		pid = int(pid)
+	except (TypeError, ValueError):
+		return ''
+	if pid <= 0:
+		return ''
+
+	def citeste(cale, maxim=512):
+		try:
+			with open(cale, 'rb') as f:
+				return f.read(maxim)
+		except (IOError, OSError):
+			return b''
+
+	baza = os.path.join(proc, str(pid))
+	stare = citeste(os.path.join(baza, 'stat')).decode('utf-8', 'replace')
+	litera = stare.rsplit(')', 1)[-1].split()[:1]
+	wchan = citeste(os.path.join(baza, 'wchan'), 64).decode('utf-8', 'replace').strip()
+	parti = ['opkg stare=%s wchan=%s' % (litera[0] if litera else '?', re.sub(r'[^A-Za-z0-9_.]', '', wchan)[:40] or '?')]
+	copii = citeste(os.path.join(baza, 'task', str(pid), 'children'), 256).decode('ascii', 'replace').split()
+	for copil in copii[:8]:
+		argv = [a.decode('utf-8', 'replace') for a in citeste(os.path.join(proc, copil, 'cmdline'), 2048).split(b'\0') if a]
+		if not argv:
+			continue
+		nume = posixpath.basename(argv[0])[:24]
+		gazde = []
+		for a in argv[1:]:
+			m = re.match(r'^[a-z][a-z0-9+.-]*://(?:[^@/]*@)?([^/:?#]+)', a, re.I)
+			if m and m.group(1) not in gazde:
+				gazde.append(m.group(1)[:64])
+		parti.append('copil %s%s' % (nume, (' -> ' + ','.join(gazde[:2])) if gazde else ''))
+	return '; '.join(parti)
 
 
 def imagineSchimbata():
@@ -2967,11 +3131,21 @@ def pornesteDescarcarea(ipkg=None, inainte=None, rezerva=False, reincercare=Fals
 				'rezerva': rezerva}
 			catalogVechi()
 	d.addCallback(eveniment)
+	pazite = {'gata': False, 'liste': []}
+	def verificaListele():
+		pazite['liste'] = pazesteListeleHds()
+		pazite['gata'] = True
+	# Ipkg tine descarcarea ocupata si amana toate callbackurile pana se termina paza.
+	# Implementarile de proba care nu au aceasta poarta pastreaza ordinea sincrona.
+	pregateste = getattr(d, 'pregatesteFinalulInFundal', None)
+	if pregateste is not None:
+		pregateste(verificaListele)
 
 	def paza(e, parametru):
 		if e == IpkgComponent.EVENT_DONE:
 			d.removeCallback(paza)
-			if pazesteListeleHds() and not reincercare:
+			liste = pazite['liste'] if pazite['gata'] else pazesteListeleHds()
+			if liste and not reincercare:
 				reincearcaListele()
 			if parametru != 0:
 				treciPeRezerva(linii)
@@ -3844,17 +4018,23 @@ class Lucrare(object):
 		self.ipkg = ipkg if ipkg is not None else IpkgComponent()
 		self.ipkg.addCallback(self._eveniment)
 		self.radacina = '/'              # pentru starea pachetelor de la sfarsit (probele de pe PC dau alta)
-		self.etapa = None                # 'verificare' (numai descarcarea, 0.6.8) sau 'biblioteci' (0.7.8), apoi 'instalare'
+		self.etapa = None                # 'verificare' (numai descarcarea, 0.6.8), 'liste' (opkg update inaintea unui fisier) sau 'biblioteci' (0.7.8), apoi 'instalare'
 		self._inainte = {}
 		self._ceas = None
 		# pachetele ramase neconfigurate dinainte de lucrare (None = nu se stie): numai ele pot fi motivul unui cod opkg
 		# nenul la o lucrare cu toate tintele facute
 		self.neconfigurateInainte = None
 		self._provenienta = None
+		self._opkgPornit = None
 		self._pregatire = False
 		self._finalizare = False
 		self._eroareSiguranta = False
 		self._configurate = set()
+		self._listeReluate = False      # ASF0312A: lista descarcata din nou dupa un 404 (o singura data)
+		self._listeMotiv = None         # 'vechi' (inainte de lucru) sau '404' (dupa un .ipk lipsa)
+		self._listeInainte = None       # (cod, linii) ale incercarii cazute, pentru mesajul de la sfarsit
+		self._notaListe = None         # nota de la sfarsit; '' = fara nota
+		self._listeProaspete = False    # lista abia descarcata inainte de lucru: un 404 nu se mai reia
 
 	def asculta(self, functie):
 		if functie not in self._ascultatori:
@@ -3881,6 +4061,19 @@ class Lucrare(object):
 		self.ultimaLinie = self.pornita = time.time()
 		STARE['lucrare'] = self
 		self.plan.setdefault('titluri', {})
+		if self.plan.get('ipaudio'):
+			from Components import HdsIPAudio
+			self._scrie('pas', _t('Descarc pachetul oficial IPAudioPro...'))
+			self._peFir(lambda: HdsIPAudio.descarca(self.plan['ipaudio'], oprit=lambda: self.oprit),
+				self._ipaudioPregatit)
+			return
+		if self._dinFeed() and listeVechiDe(self.radacina):
+			self._improspateazaListele('vechi')
+			return
+		self._pornesteLucrul()
+
+	def _pornesteLucrul(self):
+		"""Pasii de dupa pornire (si de dupa lista descarcata din nou): verificarea, bibliotecile fisierului, instalarea."""
 		if self.plan.get('verifica'):
 			# 0.6.8: intai numai descarcarea (opkg --download-only), apoi pachetele din cache se citesc pentru Python 2
 			self.etapa = 'verificare'
@@ -3894,7 +4087,159 @@ class Lucrare(object):
 			# opkg separata (biblioteciPentruFisier); un preinst care cauta OpenSSL 1.x nu mai cade
 			self._scrie('pas', _t(TEXT_VERIFICARE))
 			cale = self.plan.get('cale_fisier')
+			if listeLipsesc(self.radacina):
+				# TDN2011 (TODO 20.11 18:20, tfrc, tema Aglare 7.3): cu listele opkg goale sau vechi dependintele fisierului nu se
+				# gasesc si opkg cere --force-depends; intai se pun la zi listele, apoi se pleaca mai departe ca pana acum
+				self.etapa = 'liste'
+				pastreazaListeleHds()
+				scrieJurnal('---- opkg update (listele de pachete lipsesc sau sunt vechi, dependintele fisierului se cauta in ele)', True)
+				self.ipkg.startCmd(IpkgComponent.CMD_UPDATE)
+				return
 			self._peFir(lambda: biblioteciPentruFisier(cale), self._biblioteciCitite)
+			return
+		self._temaSiInstalarea()
+
+	# ------------------------------------------------------------ lista extensiilor descarcata din nou (ASF0312A)
+
+	def _dinFeed(self):
+		# numai planurile facute de planInstalare / planActualizare din catalog (nu driverele, modulele, ghidul TV sau
+		# IPAudio, scrise de mana, cu alte argumente)
+		return self.plan.get('din_catalog') is True and self.plan.get('fel') in ('instaleaza', 'actualizeaza') and \
+			bool(self.plan.get('pachete')) and not self.plan.get('ipaudio') and not self.plan.get('cale_fisier')
+
+	def _improspateazaListele(self, motiv, cod=None):
+		"""opkg update (listele HD Satelit pazite ca la orice descarcare), apoi planul refacut din lista noua"""
+		self._listeMotiv = motiv
+		if motiv == '404':
+			self._listeReluate = True
+			self._listeInainte = (cod, list(self.linii))
+		self._scrie('pas', _t(TEXT_LISTE_VECHI if motiv == 'vechi' else TEXT_LISTE_404))
+		self.etapa = 'liste_feed'
+		self.linii = []
+		pastreazaListeleHds()
+		scrieJurnal('---- opkg update (%s)' % ('lista mai veche de %d s' % LISTE_PROASPETE_S if motiv == 'vechi' else
+			'pachetul din lista nu era pe server; o singura reluare'), True)
+		self.ipkg.startCmd(IpkgComponent.CMD_UPDATE)
+
+	def _reiaDupaListe(self, cod):
+		"""True cand incercarea cazuta are un .ipk lipsa pe server si inca n-am reluat: lista se descarca din nou"""
+		if cod == 0 or self.oprit or self._listeReluate or self._listeProaspete or not self._dinFeed() or \
+				not pachetLipsaPeServer(self.linii):
+			return False
+		scrieJurnal('---- cod %s: pachetul din lista nu e pe server' % cod, True)
+		self._improspateazaListele('404', cod)
+		return True
+
+	def _planNou(self, catalog):
+		"""(plan, eroare) refacut din listele de pe disc (aceleasi pachete, tintele cu versiunile de acum): eroarea e a
+		planurilor (de pilda extensia cere acum o imagine mai noua, EroareImagine); (None, None) cand un pachet lipseste
+		din liste sau nu mai e nimic de facut"""
+		if catalog is None:
+			return None, None
+		fel, nume = self.plan.get('fel'), self.plan.get('pachete') or []
+		if fel == 'instaleaza' and len(nume) != 1:
+			return None, None
+		pachete = [catalog.pachete.get(n) for n in nume]
+		if not pachete or any(p is None for p in pachete):
+			return None, None
+		if fel == 'instaleaza':
+			plan, eroare = planInstalare(catalog, pachete[0])
+		else:
+			plan, eroare = planActualizare(catalog, pachete)
+		if eroare is not None:
+			return None, eroare
+		if not plan or not plan.get('argumente') or plan.get('fel') != fel:
+			return None, None
+		return plan, None
+
+	def _dupaListeFeed(self, cod):
+		scrieJurnal('---- cod liste %s' % cod, True)
+		self.etapa = None
+		catalogVechi()
+		if self.oprit:
+			self._gata(cod)
+			return
+		radacina = self.radacina
+
+		def citeste():
+			# si cand opkg update iese cu cod nenul (o singura sursa cazuta): planul se reface din listele de pe disc
+			pazesteListeleHds()
+			try:
+				return self._planNou(P.incarca(radacina))
+			except Exception as e:
+				_jurnal('lista noua: %s' % e)
+				return None, None
+		self._peFir(citeste, lambda rez: self._planRefacut(cod, *(rez or (None, None))))
+
+	def _versiuniTinte(self, plan):
+		return [(t.get('nume'), t.get('la')) for t in (plan or {}).get('tinte') or []]
+
+	def _planRefacut(self, cod, plan, eroare=None):
+		if self.oprit:
+			# oprita de om cat se citea catalogul pe fir (stop() nu mai are ce opri)
+			self._gata(-1)
+			return
+		if self._listeMotiv == 'vechi' and cod == 0:
+			self._listeProaspete = True
+		if eroare is not None:
+			# lista noua schimba planul intr-unul care nu se face aici (extensia cere o imagine mai noua): nimic prin opkg,
+			# nici planul vechi (ar trage pachetele imaginii pe bucati)
+			self._oprireFaraOpkg(eroare[0])
+			return
+		alte_argumente = plan is not None and plan.get('argumente') != self.plan.get('argumente')
+		if alte_argumente:
+			# alta comanda decat cea confirmata de om (alta destinatie, alte optiuni): planul vechi ramane
+			scrieJurnal('planul din lista noua are alte argumente (%s), ramane cel confirmat' % ' '.join(plan.get('argumente') or ()),
+				True)
+			plan = None
+		la_fel = plan is not None and self._versiuniTinte(plan) == self._versiuniTinte(self.plan)
+		if self._listeMotiv == '404' and (plan is None or la_fel):
+			# lista nu s-a descarcat, pachetul nu mai e in ea sau are aceeasi versiune (ar cadea iar): rezultatul incercarii
+			# cazute, cu motivul ei
+			codInainte, liniiInainte = self._listeInainte
+			self.linii = liniiInainte
+			self._notaListe = '' if alte_argumente else _t(TEXT_LISTE_NEDESCARCATE if cod != 0 else TEXT_LISTE_TOT_VECHE
+				if la_fel else TEXT_LISTE_FARA_PACHET)
+			self._gata(codInainte)
+			return
+		if plan is not None:
+			for k in ('argumente', 'tinte', 'pachete', 'verifica', 'fisiere', 'catalog', 'teme', 'repornire'):
+				if k in plan:
+					self.plan[k] = plan[k]
+				elif k in ('verifica', 'fisiere', 'catalog', 'teme'):
+					self.plan.pop(k, None)
+			scrieJurnal('planul refacut din lista noua: %s' % ', '.join('%s %s' % x for x in self._versiuniTinte(self.plan)), True)
+		self.linii = []
+		self._pornesteLucrul()
+
+	def _oprireFaraOpkg(self, text):
+		"""lucrarea se incheie fara opkg, cu `text` ca motiv (ca refuzurile verificarii)"""
+		fel, nume = self.plan.get('fel'), self.plan.get('nume', '')
+		scrieJurnal('planul refacut din lista noua nu se face aici: %s' % text, True)
+		self.etapa = None
+		self.faza = 'gata'
+		self.cod = 'liste'
+		self._scrie('eroare', text)
+		texte = {'instaleaza': _t('%s nu a fost instalat.'), 'actualizeaza': _t('%s nu a fost actualizat.')}
+		self.rezultat = {'reusit': False, 'titlu': (texte.get(fel) or _t('%s: nu a reușit.')) % nume,
+			'stare': text + '\n' + _t('Nu s-a instalat nimic.'), 'culoare': 'rau', 'butoane': [N_('Închide')], 'ales': 0,
+			'repornire': False, 'python2': False, 'inlocuitor': None, 'textInlocuitor': '', 'imagine_schimbata': False,
+			'cod_opkg': None, 'cod_efectiv': -1}
+		scrieJurnal('---- cod liste')
+		self._anunta('gata', self.cod)
+
+	def _ipaudioPregatit(self, cale):
+		from Components import HdsIPAudio
+		if not cale or self.oprit:
+			if cale:
+				os.unlink(cale)
+			self._scrie('eroare', _t('Pachetul IPAudioPro nu a fost descărcat sau verificat. Încearcă din nou.'))
+			self._gata(-1)
+			return
+		self.plan['ipaudio_cale'] = cale
+		self.plan['argumente'] = opkgArguments('install', [HdsIPAudio.DEPENDINTE, cale])
+		if not self.plan['argumente']:
+			self._gata(-1)
 			return
 		self._temaSiInstalarea()
 
@@ -3954,6 +4299,23 @@ class Lucrare(object):
 		scrieJurnal('---- biblioteci %s' % ' '.join(a), True)
 		self.ipkg.runCmd(a)
 
+	def _dupaListe(self, cod):
+		"""sfarsitul lui opkg update de dinaintea unui fisier: listele HD Satelit nesemnate se pazesc ca la orice descarcare, apoi
+		se continua cu bibliotecile fisierului (si cand descarcarea a cazut: fisierul se instaleaza ca pana acum)"""
+		scrieJurnal('---- cod liste %s' % cod, True)
+		self.etapa = None
+		self.linii = []
+		self.schimbat = False
+		if self.oprit:
+			self._gata(cod)
+			return
+		cale = self.plan.get('cale_fisier')
+
+		def citeste():
+			pazesteListeleHds()
+			return biblioteciPentruFisier(cale)
+		self._peFir(citeste, self._biblioteciCitite)
+
 	def _dupaBiblioteci(self, cod):
 		"""sfarsitul rularii cu bibliotecile: fisierul se instaleaza si cand ea a cazut (ca pana acum); randurile ei si semnul
 		schimbarii nu se socotesc la rezultatul fisierului"""
@@ -3968,6 +4330,7 @@ class Lucrare(object):
 
 	def _instaleaza(self):
 		self.etapa = 'instalare'
+		inceputPregatire = time.monotonic()
 		scrieJurnal('---- %s %s' % (self.plan.get('fel'), ' '.join(self.plan.get('argumente') or ())), True)
 		self._pregatire = True
 
@@ -3985,16 +4348,15 @@ class Lucrare(object):
 					scrieJurnal('scripturi de pachet fara BOM/CRLF acum: %s' % ', '.join(reparate), True)
 			except Exception:
 				_jurnal('scripturile pachetelor nu au putut fi pregatite')
-			# INS2 (Regula 0): copia configurarilor si registrul executabilelor nu mai opresc niciodata lucrarea; o greseala
-			# a lor se scrie in jurnal, iar opkg porneste ca de obicei
-			inceput = time.time()
-			try:
-				self._provenienta = ProvenientaExtensii(self.radacina, self.plan)
-				self._provenienta.pregateste()
-			except Exception as e:
-				self._provenienta = None
-				scrieJurnal('copia configurarilor inainte de opkg: %s' % e, True)
-			scrieJurnal('pregatire %.1f s' % (time.time() - inceput))
+			self._provenienta = None
+			if self.plan.get('fel') == 'sterge':
+				try:
+					self._provenienta = ProvenientaExtensii(self.radacina, self.plan)
+					self._provenienta.pregateste()
+				except Exception as e:
+					self._provenienta = None
+					scrieJurnal('copia configurarilor inainte de opkg: %s' % e, True)
+			scrieJurnal('pregatire %.1f s' % (time.monotonic() - inceputPregatire))
 			return True
 
 		def porneste(_gata):
@@ -4002,6 +4364,7 @@ class Lucrare(object):
 			if self.oprit:
 				self._gata(-1)
 			else:
+				self._opkgPornit = time.monotonic()
 				self.ipkg.runCmd(self.plan.get('argumente'))
 		self._peFir(pregateste, porneste)
 
@@ -4042,6 +4405,8 @@ class Lucrare(object):
 
 	def _dupaDescarcare(self, cod):
 		if cod != 0:
+			if self._reiaDupaListe(cod):
+				return
 			# descarcarea n-a mers (retea, sursa): nimic instalat, motivul din randurile opkg
 			self.etapa = None
 			self._gata(cod)
@@ -4210,7 +4575,11 @@ class Lucrare(object):
 				self._dupaDescarcare(parametru)
 			elif self.etapa == 'biblioteci':
 				self._dupaBiblioteci(parametru)
-			else:
+			elif self.etapa == 'liste':
+				self._dupaListe(parametru)
+			elif self.etapa == 'liste_feed':
+				self._dupaListeFeed(parametru)
+			elif not self._reiaDupaListe(parametru):
 				self._gata(parametru)
 
 	def secundeFaraRaspuns(self):
@@ -4228,6 +4597,13 @@ class Lucrare(object):
 		if not self.poateOpri():
 			return False
 		self._scrie('eroare', _t('Oprit de tine, după un minut fără răspuns.'))
+		try:
+			cmd = getattr(self.ipkg, 'cmd', None)
+			pid = cmd.getPID() if cmd is not None and cmd.running() else None
+			scrieJurnal('oprit de utilizator dupa %d s fara niciun rand de la opkg%s' % (self.secundeFaraRaspuns(),
+				('; ' + ceFaceOpkg(pid)) if pid else ''), True)
+		except Exception as e:
+			_jurnal('starea opkg la oprire: %s' % type(e).__name__)
 		self.oprit = True
 		self.ipkg.stop()
 		return True
@@ -4247,21 +4623,43 @@ class Lucrare(object):
 		if self._finalizare or self.faza == 'gata':
 			return
 		self._finalizare = True
+		if self._opkgPornit is not None:
+			scrieJurnal('opkg incheiat: cod %s, %.1f s' % (cod, time.monotonic() - self._opkgPornit))
+			self._opkgPornit = None
 
 		def verifica():
-			inceput = time.time()
+			inceput = time.monotonic()
+			if self.plan.get('ipaudio') and cod == 0:
+				try:
+					from Components import HdsIPAudio
+					HdsIPAudio.pastreazaSetarile(self.radacina)
+				except Exception as e:
+					# INS2: instalarea facuta de opkg ramane reusita; corectura setarilor IPAudioPro numai in jurnal
+					scrieJurnal('IPAudioPro: verificarea setarilor: %s' % type(e).__name__, True)
+			if self.schimbat or cod == 0:
+				# Restaurarea precede reincarcarea pluginurilor si nu citeste listele opkg pe UI.
+				try:
+					puse = TS.refa(self.radacina)
+					if puse:
+						scrieJurnal('fisierele imaginii puse la loc dupa stergerea temei: %s' % ', '.join(puse), True)
+				except Exception as e:
+					_jurnal('fisierele imaginii: %s' % type(e).__name__)
 			try:
 				if self._provenienta is not None:
+					pas = time.monotonic()
 					self._provenienta.incheie(self.oprit, self._configurate)
+					scrieJurnal('configurari dupa opkg %.1f s' % (time.monotonic() - pas))
 			except Exception as e:
 				# INS2 (Regula 0): numai in jurnal; rezultatul il dau opkg si starea pachetelor
 				scrieJurnal('configurarile dupa opkg: %s' % e, True)
+			pas = time.monotonic()
 			bune, rele = rezultatePachete(self.plan, self.radacina)
-			scrieJurnal('verificare dupa opkg %.1f s' % (time.time() - inceput))
+			scrieJurnal('rezultate pachete %.1f s' % (time.monotonic() - pas))
 			try:
 				acum = P.pachete_neconfigurate(self.radacina)
 			except Exception:
 				acum = None
+			scrieJurnal('verificare dupa opkg %.1f s' % (time.monotonic() - inceput))
 			return bune, rele, acum
 
 		self._peFir(verifica, lambda rez: self._gataVerificata(cod, rez))
@@ -4275,7 +4673,9 @@ class Lucrare(object):
 		trebuieRepornire = False
 		if self.schimbat or cod == 0:
 			self.schimbat = True
+			inceput = time.monotonic()
 			trebuieRepornire = reincarcaPluginuri(self.plugins)
+			scrieJurnal('reincarcare pluginuri %.1f s' % (time.monotonic() - inceput))
 		tinte = self.plan.get('tinte') or []
 		bune, rele, acum = verificare if verificare is not None else ([], tinte, None)
 		# reusita: codul 0, sau toate tintele facute si numai pachete neconfigurate de dinainte (opkg iese cu 255 si cand
@@ -4350,6 +4750,13 @@ class Lucrare(object):
 				culoare = 'chihlimbar'
 		else:
 			motiv = P.motiv_eroare(self.linii)
+			detaliu = P.detaliu_descarcare(self.linii, getattr(self.plan.get('catalog'), 'configurare', None))
+			if detaliu:
+				motiv += '\n' + detaliu
+			if self._notaListe:
+				motiv += '\n' + self._notaListe
+			elif self._notaListe is None and self._listeMotiv == '404':
+				motiv += '\n' + _t(TEXT_LISTE_A_DOUA)
 			if self.oprit:
 				motiv = _t('Oprit după un minut fără răspuns. Verifică legătura la internet.')
 			elif cod == -1 and not self.linii and not self.program():
@@ -4380,14 +4787,6 @@ class Lucrare(object):
 				self.rezultat['repornire_singura'] = bool(f is not None and f())
 			except Exception as e:
 				_jurnal('repornirea dupa programul imaginii schimbat: %s' % e)
-		if self.schimbat:
-			# fisierele imaginii suprascrise de o tema stearsa acum (sau altfel) se pun la loc (HdsTemeSuprascrise)
-			try:
-				puse = TS.refa(self.radacina)
-				if puse:
-					scrieJurnal('fisierele imaginii puse la loc dupa stergerea temei: %s' % ', '.join(puse), True)
-			except Exception as e:
-				_jurnal('fisierele imaginii: %s' % e)
 		if reusit and cod != 0:
 			scrieJurnal('---- cod 0 (opkg: %s; tintele cerute verificate)' % cod, True)
 		elif not reusit and cod == 0:
@@ -4398,6 +4797,11 @@ class Lucrare(object):
 		if reusit and fel == 'fisier' and stergeIpkDinTmp(self.plan.get('cale_fisier'), self.radacina):
 			scrieJurnal('fisierul instalat sters din /tmp: %s' % posixpath.basename(self.plan.get('cale_fisier')))
 		# pachetele descarcate de opkg nu mai trebuie (cache-ul e in RAM): sterse acum, nu la repornire (0.6.6)
+		if self.plan.get('ipaudio_cale'):
+			try:
+				os.unlink(self.plan.pop('ipaudio_cale'))
+			except OSError:
+				pass
 		try:
 			n = P.curata_cache()
 			if n:

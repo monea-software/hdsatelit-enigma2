@@ -532,9 +532,6 @@ msgstr "Conf. interfaccia"
 msgid "Adauga manual"
 msgstr "Aggiungi manualmente"
 
-#~ msgid "Adaugă URL"
-#~ msgstr "Aggiungi URL"
-
 #~ msgid "Adaugă URL DVB-I"
 #~ msgstr "Aggiungi URL DVB-I"
 
@@ -4547,7 +4544,7 @@ msgstr "Impostazioni"
 
 #
 msgid "Settings"
-msgstr "Configurazioni"
+msgstr "Impostazioni"
 
 #
 msgid "Setup"
@@ -11669,6 +11666,10 @@ msgstr "L'elenco locale era danneggiato. Ho conservato la copia esatta, ma i can
 #: lib/python/Components/UsageConfig.py:350
 msgid "Lista mare, două rânduri"
 msgstr "Elenco grande, due righe"
+
+#: lib/python/Components/UsageConfig.py
+msgid "Lista medie, două rânduri"
+msgstr "Elenco medio, due righe"
 
 #: lib/python/Components/HdsGasireSemnal.py:1933
 msgid "Lista nu spune dacă frecvența e DVB-T sau DVB-T2: încerc pe rând amândouă."
@@ -25805,7 +25806,7 @@ msgstr "Caricamento dell'elenco in corso..."
 
 #: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py lib/python/Plugins/Extensions/HdsWebControl/jurnal_web.py
 msgid "Se încarcă..."
-msgstr "Caricamento in corso..."
+msgstr "Caricamento..."
 
 #: lib/python/Plugins/Extensions/HdsWebControl/internet_web.py
 msgid "Se încearcă:"
@@ -25982,10 +25983,6 @@ msgstr "Il sistema"
 #: lib/python/Plugins/Extensions/HdsWebControl/disc_web.py
 msgid "Sistemul de fișiere pentru"
 msgstr "Il file system per"
-
-#: lib/python/Plugins/Extensions/HdsWebControl/intrari_web.py
-msgid "Skinul ales se încarcă la pornirea interfeței. Ecranele pe care skinul ales nu le are (cele ale receptorului HD Satelit) vin din skinul HD Satelit, potrivite la rezoluția skinului ales, deci încap întregi, cu culorile și literele lor; pe un skin mai îngust de 1024 de puncte (720x576) literele lor sunt mici. Dacă skinul ales nu pornește (lipsește, e stricat sau interfața se oprește cu el), receptorul revine singur la skinul HD Satelit și spune de ce, aici și pe televizor. Tema Clasic sau Pro e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. Același ecran e pe televizor, în __DRUM_MENIU__."
-msgstr "Lo skin scelto si carica all'avvio dell'interfaccia. Le schermate che lo skin scelto non ha (quelle del ricevitore HD Satelit) arrivano dallo skin HD Satelit, adattate alla risoluzione dello skin scelto, quindi entrano intere, con i loro colori e caratteri; su uno skin più stretto di 1024 punti (720x576) i loro caratteri sono piccoli. Se lo skin scelto non parte (manca, è danneggiato o l'interfaccia si arresta con esso), il ricevitore torna da solo allo skin HD Satelit e dice perché, qui e sul televisore. Il tema Classico o Pro è solo dello skin HD Satelit. Il menu resta per ora un elenco. La stessa schermata è sul televisore, in __DRUM_MENIU__."
 
 #: lib/python/Plugins/Extensions/HdsWebControl/intrari_web.py
 msgid "Skinurile instalate pe receptor. Skinul ales se vede pe televizor după repornirea interfeței."
@@ -38622,7 +38619,7 @@ msgstr "Manca il programma che crea la password (hds-ssh-parola)."
 
 #: lib/python/Components/HdsAccesSsh.py
 msgid "Setarea nu s-a putut salva."
-msgstr "Impossibile salvare l’impostazione."
+msgstr "Salvataggio dell'impostazione non riuscito."
 
 #~ msgid "Pornit: din rețeaua ta de acasă se intră pe receptor fără parolă."
 #~ msgstr "Attivato: dalla tua rete di casa si accede al ricevitore senza password."
@@ -38866,7 +38863,7 @@ msgstr "Collegato."
 
 #: lib/python/Plugins/Extensions/HdsWebControl/acces_ssh_web.py
 msgid "Conectează"
-msgstr "Collega"
+msgstr "Connetti"
 
 #~ msgid "Conectează browserul cu codul"
 #~ msgstr "Collega il browser con il codice"
@@ -43420,8 +43417,6 @@ msgstr "India"
 #~ msgid "Is this videomode ok?"
 #~ msgstr "La modalità video è corretta?"
 
-#
-
 #~ msgid ""
 #~ "It's possible to restrict an AutoTimer to certain Services or Bouquets or "
 #~ "to deny specific ones.\n"
@@ -46107,8 +46102,6 @@ msgstr "Taiwan"
 #
 #~ msgid "Transmission Mode"
 #~ msgstr "Modalità trasmissione"
-
-#
 
 #
 #~ msgid "Transponder Type"
@@ -61272,6 +61265,7 @@ msgstr "Altri messaggi del programma, non tradotti:"
 
 #~ msgid "Aceasta a fost numai o verificare: nu s-a scris nimic pe receptor."
 #~ msgstr "Questa era solo una verifica: non è stato scritto nulla sul ricevitore."
+
 #: lib/python/Screens/MessageBox.py (0.7.0, ferestrele de mesaj)
 msgid "Atenție"
 msgstr "Attenzione"
@@ -61284,6 +61278,7 @@ msgstr "Si chiude tra %d s"
 #: lib/python/Screens/MessageBox.py (0.7.0, ferestrele de mesaj)
 msgid "Adaugă feed"
 msgstr "Aggiungi feed"
+
 #: lib/python/Components/HdsImagineOnline.py
 msgid "Da, actualizează"
 msgstr "Sì, aggiorna"
@@ -61502,6 +61497,7 @@ msgstr "Aggiungi automaticamente"
 
 #~ msgid "Pe stick nu se poate scrie, deci nu pornește scrierea. Pe receptor nu s-a schimbat nimic."
 #~ msgstr "Non è possibile scrivere sulla chiavetta USB, quindi la scrittura non si avvia. Sul ricevitore non è cambiato nulla."
+
 #: lib/python/Screens/IptvSetup.py
 msgid "Legătura cu acest server nu este criptată, fiindcă furnizorul nu are HTTPS."
 msgstr "Il collegamento con questo server non è cifrato, perché il fornitore non ha HTTPS."
@@ -62604,6 +62600,7 @@ msgstr "Elaborazione in corso"
 #, python-format
 msgid "Afisajul nu primeste comanda live: %s"
 msgstr "Il display non accetta il comando per l'immagine in diretta: %s"
+
 # Vremea
 
 msgid "Aceleași setări pentru afișajul din față și pentru televizor."
@@ -62865,6 +62862,7 @@ msgstr "Manca l’elemento da modificare: lista, evenimente, asteptare, viteza, 
 
 msgid "HD Satelit"
 msgstr "HD Satelit"
+
 #: lib/python/Components/HdsExtensiiLucru.py:1394
 #, python-format
 msgid "%d extensii"
@@ -65625,7 +65623,7 @@ msgstr "Il sistema non consente lo spostamento atomico delle cartelle senza sovr
 
 #: pluginuri-feed/RadioOnline/date.py:44
 msgid "Sport"
-msgstr "Programmi sportivi"
+msgstr "Sport"
 
 #: lib/python/Components/HdsEgalizator.py:95
 msgid "Stadion"
@@ -66361,11 +66359,13 @@ msgstr "la cattura non è JPG o PNG"
 #. Fisa 50: reparatii a3.
 msgid "oprita cu SIGKILL din afara (de obicei un plugin sau o comanda care reporneste interfata)"
 msgstr "arrestata dall'esterno con SIGKILL (di solito da un plugin o un comando che riavvia l'interfaccia)"
+
 #: data/menu.xml lib/python/Components/HdsPornireMultipla.py
 #: lib/python/Screens/HdsPornireMultipla.py
 #: lib/python/Plugins/Extensions/HdsWebControl/alimentare_web.py
 msgid "Repornește în altă imagine"
 msgstr "Riavvia con un'altra immagine"
+
 #: Fisa 47: ecranul de pornire si pagina web
 msgid "Din comunitate"
 msgstr "Dalla comunità"
@@ -66721,6 +66721,7 @@ msgstr "Sinistra e destra durante la visione"
 #: lib/python/Components/UsageConfig.py
 msgid "Volumul (stânga mai încet, dreapta mai tare)"
 msgstr "Volume (sinistra più basso, destra più alto)"
+
 #: lib/python/Screens/Ci.py:439
 #: lib/python/Plugins/Extensions/HdsWebControl/ci_web.py:454
 msgid "Adaugă CAID"
@@ -66828,6 +66829,7 @@ msgstr "Inserisci CAID (esadecimale)"
 #: data/setup.xml
 msgid "Nu: o singură culoare. Colțurile rămân rotunjite. În web, reîncarcă pagina."
 msgstr "No: colore unico. Gli angoli restano arrotondati. Nel web ricarica la pagina."
+
 #: lib/python/Plugins/Extensions/HdsWebControl/antena_web.py:227
 msgid "Alege produsul și banda de utilizator. Formatul și frecvențele se pun automat."
 msgstr "Scegli il prodotto e la banda utente. Il formato e le frequenze si impostano automaticamente."
@@ -66923,6 +66925,7 @@ msgstr "Campo Unicable non ripristinato: %s"
 #: lib/python/Components/HdsUnicableConfig.py:120
 msgid "Nu s-au restaurat valorile salvate Unicable"
 msgstr "I valori salvati Unicable non sono stati ripristinati"
+
 # Fisa 68: instalare de pe stick. Traducerile urmeaza separat.
 msgid "Alege un fișier cu extensia .ipk, fără cale în nume."
 msgstr "Scegli un file con estensione .ipk, senza percorso nel nome."
@@ -66975,6 +66978,7 @@ msgstr "Il plugin ha una parte fatta per un'altra versione di Python e non può 
 #, python-format
 msgid "făcut pentru Python %s, imaginea are Python %s"
 msgstr "fatto per Python %s, l'immagine ha Python %s"
+
 msgid "Radio DAB+ prin USB"
 msgstr "Radio DAB+ via USB"
 
@@ -67051,6 +67055,7 @@ msgstr "L'estensione %s non può essere configurata su questa immagine; non dipe
 #: lib/python/Screens/HdsEgalizator.py
 msgid "Oprit din fabrică. Lucrează numai la posturile cu sunet MPEG (MP2), radio și TV. Pe unele receptoare poate produce distorsiuni sau întreruperi; atunci oprește-l."
 msgstr "Disattivato per impostazione predefinita. Funziona solo sui canali con audio MPEG (MP2), radio e TV. Su alcuni ricevitori può produrre distorsioni o interruzioni; in tal caso disattivarlo."
+
 #: lib/python/Screens/HdsTraducereSubtitrari.py:679
 msgid "%d reglaje ascunse schimbate"
 msgstr "Regolazioni nascoste modificate: %d"
@@ -67209,6 +67214,7 @@ msgstr "pronta (VERDE salva)"
 #: lib/python/Screens/HdsTraducereSubtitrari.py:1182
 msgid "Ștergere pregătită. VERDE salvează; EXIT renunță."
 msgstr "Eliminazione pronta. VERDE salva; EXIT annulla."
+
 #. Fisa 71: discuri, stocare si locuri.
 #: lib/python/Components/HdsLocInregistrari.py
 #, python-format
@@ -67337,6 +67343,7 @@ msgstr "Riprova dopo aver verificato il collegamento del disco."
 #: lib/python/Components/HdsStocareRetea.py
 msgid "Proba de viteză nu pornește în timpul redării unui fișier, al timeshift-ului sau al înregistrărilor, nici înaintea unei înregistrări apropiate."
 msgstr "Il test di velocità non si avvia durante la riproduzione di un file, il timeshift o le registrazioni, né prima di una registrazione imminente."
+
 #. Fisa 73, 09.11.2026
 #: lib/python/Components/HdsTasteRapide.py
 msgid "ALBASTRU"
@@ -68295,6 +68302,7 @@ msgstr "cattura con i menu e l'immagine del canale, come sul televisore"
 #: lib/python/Components/HdsAsistentaCatalog.py:69
 msgid "textul ecranului, ca pe televizor; rândurile cu parole trec prin filtrul de secrete"
 msgstr "il testo dello schermo, come sul televisore; le righe con password passano per il filtro dei segreti"
+
 #. Fisa 76, 09.11.2026
 #: lib/python/Plugins/Extensions/HdsWebControl/afisaj_web.py
 msgid "Alege lista, apoi Salvează. Catalogul complet rămâne mai jos."
@@ -68416,6 +68424,7 @@ msgstr "Le impostazioni dei LED non sono valide."
 #: lib/python/Components/HdsAfisaj.py
 msgid "Valoarea LED-ului nu este acceptată."
 msgstr "Il valore del LED non è accettato."
+
 # Fisa 75: lista canalelor si textele
 
 #~ msgid "Alegere buchet"
@@ -68679,6 +68688,7 @@ msgstr "Il nome locale non è disponibile. Usa l'indirizzo IP del ricevitore."
 
 msgid "Numele în rețea:"
 msgstr "Nome nella rete:"
+
 # Fisa 82, 09.11.2026: stick, curatenie, Partea a doua, pornire si CI.
 
 #: lib/python/Plugins/Extensions/HdsWebControl/actualizare_web.py
@@ -68922,6 +68932,7 @@ msgstr "Il tema è già applicato."
 #: lib/python/Plugins/Extensions/HdsWebControl/media_web.py:2189
 msgid "Trimite și pornește pe televizor"
 msgstr "Invia e avvia sul televisore"
+
 #: data/setup.xml:0
 msgid "Pornită (din fabrică), fluxurile canalelor le pot cere și aparatele din rețeaua de acasă (adrese 192.168.x.x, 10.x.x.x, 172.16-31.x.x, 169.254.x.x): VLC, Kodi, aplicațiile de telefon, un releu Stream Relay de pe alt receptor; din internet, niciodată. Oprită, fluxurile rămân numai pe acest receptor."
 msgstr "Attivata (predefinita): i flussi dei canali possono chiederli anche i dispositivi della rete di casa (indirizzi 192.168.x.x, 10.x.x.x, 172.16-31.x.x, 169.254.x.x): VLC, Kodi, le app per telefono, uno Stream Relay su un altro ricevitore; da internet, mai. Disattivata, i flussi restano solo su questo ricevitore."
@@ -81991,6 +82002,7 @@ msgstr "Cerco il programma su chiavetta, su disco e in /tmp..."
 #: CamSetup.py
 msgid "Adaug %s..."
 msgstr "Aggiungo %s..."
+
 #: lib/python/Components/HdsLoculInternet.py
 msgid "Coordonatele orașelor din listă: %s. Locul după internet vine de la serverul HD Satelit, care nu păstrează adresa de internet."
 msgstr "Le coordinate delle città in elenco: %s. La posizione via internet proviene dal server HD Satelit, che non memorizza l'indirizzo internet."
@@ -82660,6 +82672,7 @@ msgstr "Avviso video successivo: %s"
 #: lib/python/Screens/HdsYouTube.py
 msgid "Anunțul clipului următor"
 msgstr "Avviso video successivo"
+
 #: lib/python/Components/HdsMotorStare.py
 msgid "Antena se mută pe %s"
 msgstr "L'antenna si sposta su %s"
@@ -88497,6 +88510,7 @@ msgstr ""
 # TDN3B: acelasi model TV/web, Nu implicit.
 msgid "Previzualizare completă cu chenar roșu"
 msgstr "Anteprima completa con cornice rossa"
+
 #: lib/python/Components/HdsCopieImagine.py
 #, python-format
 msgid "%s (%s total, %s liberi)"
@@ -90174,3 +90188,2804 @@ msgstr "Cancello la posizione %s..."
 #: lib/python/Screens/HdsPornireMultipla.py
 msgid "Șterge locul"
 msgstr "Cancella la posizione"
+
+#: lib/python/Components/HdsCopieImagine.py:579
+msgid "; nu este loc suficient pe acest disc"
+msgstr "; non c'è spazio sufficiente su questo disco"
+
+#: lib/python/Components/HdsDvbISetari.py:964
+msgid ""
+"Adaugă în buchetul DVB-I cele nouă canale RTL din surse oficiale de "
+"internet, când țara aleasă este Italia. Sunt o completare, separată de lista"
+" națională DVB-I; dacă Italia Internet este deja aleasă, canalele apar o "
+"singură dată."
+msgstr ""
+"Aggiunge al bouquet DVB-I i nove canali RTL da fonti internet ufficiali, "
+"quando il paese scelto è l'Italia. Sono un'integrazione, separata dalla "
+"lista nazionale DVB-I; se Italia Internet è già selezionata, i canali "
+"appaiono una sola volta."
+
+#: data/setup.xml
+msgid "Arată modulul CI pe bara canalului"
+msgstr "Mostra il modulo CI sulla barra del canale"
+
+#: data/setup.xml
+msgid "Arată numărul canalului pe bară"
+msgstr "Mostra il numero del canale sulla barra"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/canal_info_web.py:182
+msgid "CAID-uri posibile"
+msgstr "CAID possibili"
+
+#: lib/python/Components/Converter/HdsCommon.py:5208
+msgid "CAID-uri posibile: %s"
+msgstr "CAID possibili: %s"
+
+#: lib/python/Components/Converter/HdsCommon.py:5206
+msgid "CI %d"
+msgstr "CI %d"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/internet_web.py:3093
+msgid ""
+"Cele nouă canale RTL din surse oficiale sunt o completare, separată de lista"
+" națională DVB-I. Canalele deja prezente în Italia Internet apar o singură "
+"dată."
+msgstr ""
+"I nove canali RTL da fonti ufficiali sono un'integrazione, separata dalla "
+"lista nazionale DVB-I. I canali già presenti in Italia Internet appaiono una"
+" sola volta."
+
+#: lib/python/Components/HdsPachete.py:1899
+msgid ""
+"Configurarea pachetului %s a eșuat: un fișier existent blochează legătura "
+"executabilului. Fișierul a fost păstrat."
+msgstr ""
+"La configurazione del pacchetto %s è fallita: un file esistente blocca il "
+"collegamento dell'eseguibile. Il file è stato mantenuto."
+
+#: data/setup.xml
+msgid ""
+"Da: arată slotul CI, sistemul și CAID-urile comune canalului și modulului "
+"care decodează. Dacă sunt mai multe CAID-uri, lista nu pretinde că toate "
+"sunt active. Nu: păstrează bara ca înainte."
+msgstr ""
+"Sì: mostra lo slot CI, il sistema e i CAID comuni al canale e al modulo di "
+"decodifica. Se ci sono più CAID, l'elenco non garantisce che siano tutti "
+"attivi. No: mantiene la barra come prima."
+
+#: data/setup.xml
+msgid ""
+"Da: păstrează numărul canalului pe bara de informații. Nu: ascunde numărul "
+"și centrează sigla în locul rămas. Numerele din lista de canale rămân la "
+"fel."
+msgstr ""
+"Sì: mantiene il numero del canale sulla barra delle informazioni. No: "
+"nasconde il numero e centra il logo nello spazio rimanente. I numeri nella "
+"lista canali rimangono invariati."
+
+#: lib/python/Components/HdsPluginExtern.py:556
+msgid ""
+"Fișierul este folosit ca memorie virtuală și a fost păstrat. Oprește memoria"
+" virtuală înainte de ștergere."
+msgstr ""
+"Il file è usato come memoria virtuale ed è stato mantenuto. Disattiva la "
+"memoria virtuale prima di eliminarlo."
+
+#: lib/python/Components/HdsExtensiiLucru.py:2643
+msgid ""
+"Fișierul nu a putut fi verificat acum. Încearcă din nou după încheierea "
+"operațiilor în curs."
+msgstr ""
+"Non è stato possibile verificare il file in questo momento. Riprova al "
+"termine delle operazioni in corso."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/extensii_web.py:844
+#: lib/python/Screens/HdsExtensii.py:2174
+#: lib/python/Screens/HdsExtensii.py:2186
+msgid "Fișierul nu a putut fi verificat."
+msgstr "Non è stato possibile verificare il file."
+
+#: lib/python/Components/HdsSpatiuPlugin.py:287
+#, python-format
+msgid "Pozele salvate ale pluginului (afișe și fundaluri) au fost șterse: %d."
+msgstr "Immagini salvate del plugin (locandine e sfondi) eliminate: %d."
+
+#: lib/python/Components/HdsDvbISetari.py:963
+#: lib/python/Plugins/Extensions/HdsWebControl/internet_web.py:3092
+msgid "Include și canalele RTL Italia"
+msgstr "Includi anche i canali RTL Italia"
+
+#: lib/python/Components/HdsRepornireModul.py:26
+#: lib/python/Components/HdsRepornireModul.py:39
+msgid "Lista modulelor nu a putut fi citită. Încearcă din nou."
+msgstr "Non è stato possibile leggere la lista dei moduli. Riprova."
+
+#: lib/python/Components/HdsRepornireModul.py:46
+msgid "Modulul de repornit"
+msgstr "Modulo da riavviare"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/acces_conditionat_web.py:912
+msgid "NCam și OSCam pot citi CCcam.cfg din dosarul lor de configurare."
+msgstr ""
+"NCam e OSCam possono leggere CCcam.cfg dalla loro cartella di "
+"configurazione."
+
+#: lib/python/Components/HdsReleuVideo.py:114
+msgid ""
+"Nu am găsit un flux pentru acest canal. Verifică sursa și pachetul "
+"Streamlink din Extensii, apoi încearcă din nou."
+msgstr ""
+"Non è stato trovato un flusso per questo canale. Controlla la sorgente e il "
+"pacchetto Streamlink in Estensioni, poi riprova."
+
+#: lib/python/Components/HdsHbbtvPornire.py:2516
+#: lib/python/Components/HdsHbbtvPornire.py:2528
+msgid "Nu am putut pregăti fișierele aplicației HbbTV. Încearcă din nou."
+msgstr ""
+"Non è stato possibile preparare i file dell'applicazione HbbTV. Riprova."
+
+#: lib/python/Components/HdsSpatiuPlugin.py:287
+msgid ""
+"Nu s-au putut șterge toate pozele salvate ale pluginului (afișe și "
+"fundaluri). Verifică discul."
+msgstr ""
+"Impossibile eliminare tutte le immagini salvate del plugin (locandine e "
+"sfondi). Controllare il disco."
+
+#: lib/python/Components/HdsImportSurse.py:3044
+msgid ""
+"Nu sunt resurse libere pentru această operație. Încearcă din nou după "
+"încheierea operațiilor în curs."
+msgstr ""
+"Non ci sono risorse libere per questa operazione. Riprova al termine delle "
+"operazioni in corso."
+
+#: RecordTimer.py:798
+msgid ""
+"Programările sunt păstrate în memorie, dar nu au putut fi salvate pe disc. "
+"Salvarea se reîncearcă automat. Verifică spațiul liber din memoria internă."
+msgstr ""
+"Le registrazioni programmate sono mantenute in memoria, ma non è stato "
+"possibile salvarle sul disco. Il salvataggio verrà riprovato "
+"automaticamente. Controlla lo spazio libero nella memoria interna."
+
+#: lib/python/Components/HdsRepornireModul.py:56
+msgid "Repornești %s? Sunetul și imaginea se pot opri pentru câteva secunde."
+msgstr ""
+"Vuoi riavviare %s? L'audio e il video potrebbero interrompersi per alcuni "
+"secondi."
+
+#: lib/python/Components/HdsTermenPluginuri.py:66
+msgid "Răspunsul de rețea durează prea mult. Încearcă din nou."
+msgstr "Timeout di rete. Riprova."
+
+#: lib/python/Components/HdsBetaTester.py:2997
+#: lib/python/Components/HdsBetaTester.py:2999
+msgid "Răspunsurile nu au putut fi salvate."
+msgstr "Non è stato possibile salvare le risposte."
+
+#: lib/python/Hds/DabT2/ecrane.py:464
+#: lib/python/Plugins/Extensions/HdsWebControl/dabt2_web.py:322
+msgid "Se reface buchetul..."
+msgstr "Ricostruzione del bouquet..."
+
+#: lib/python/Screens/HdsExtensii.py:645 lib/python/Screens/HdsExtensii.py:698
+msgid "Se încarcă lista de extensii..."
+msgstr "Caricamento della lista estensioni..."
+
+#: lib/python/Plugins/SystemPlugins/SkinSelector/plugin.py:219
+msgid "Se încarcă lista de teme..."
+msgstr "Caricamento della lista temi..."
+
+#: lib/python/Components/HdsEgalizator.py:1246
+msgid ""
+"Sunetul TV a revenit pe placa de sunet după o întrerupere a egalizatorului. "
+"Pentru a evita alte întreruperi, proba rămâne oprită până la repornirea "
+"interfeței. Setările tale sunt păstrate."
+msgstr ""
+"L'audio TV è tornato sulla scheda audio dopo un'interruzione "
+"dell'equalizzatore. Per evitare altre interruzioni, la prova rimane "
+"disattivata fino al riavvio dell'interfaccia. Le tue impostazioni sono state"
+" mantenute."
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Adaugă pagină"
+msgstr "Aggiungi pagina"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Adresa textului de pe internet"
+msgstr "Indirizzo testo internet"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Al doilea ecran este oprit. Îl poți porni din setările afișajului."
+msgstr ""
+"Il secondo schermo è spento. Puoi accenderlo dalle impostazioni del display."
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Al doilea ecran în browser"
+msgstr "Secondo schermo nel browser"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Așezarea elementelor"
+msgstr "Disposizione elementi"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Așezarea elementelor nu este validă."
+msgstr "La disposizione degli elementi non è valida."
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Calendar"
+msgstr "Calendario"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Dosarul fotografiilor"
+msgstr "Cartella foto"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Durata (secunde)"
+msgstr "Durata (secondi)"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Ecran complet"
+msgstr "Schermo intero"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Elementul"
+msgstr "Elemento"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Fișierul cu text"
+msgstr "File di testo"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Fotografii din dosar"
+msgstr "Foto dalla cartella"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Lățime (%)"
+msgstr "Larghezza (%)"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Modul"
+msgstr "Modalità"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid ""
+"Mută elementele sau schimbă procentele. Fiecare element are activare Da/Nu."
+msgstr ""
+"Sposta elementi o cambia percentuali. Ogni elemento ha attivazione Sì/No."
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Pagini personale pe afișaj"
+msgstr "Pagine personali sul display"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Ramă foto Pearl DPF"
+msgstr "Cornice foto Pearl DPF"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Ramă foto Samsung SPF"
+msgstr "Cornice foto Samsung SPF"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Salvarea nu a reușit."
+msgstr "Salvataggio non riuscito."
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Scoate pagina"
+msgstr "Rimuovi pagina"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Se pregătește afișajul..."
+msgstr "Preparazione display..."
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Stânga (%)"
+msgstr "Sinistra (%)"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Sus (%)"
+msgstr "Alto (%)"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Text de pe internet"
+msgstr "Testo da internet"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Text din fișier"
+msgstr "Testo da file"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "În funcțiune"
+msgstr "In funzione"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Înălțime (%)"
+msgstr "Altezza (%)"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Adresa FRITZ!Box pentru apeluri"
+msgstr "Indirizzo FRITZ!Box per chiamate"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Adresa imaginii de pe internet"
+msgstr "Indirizzo immagine da internet"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Adresa sau fișierul agendei iCalendar"
+msgstr "Indirizzo o file agenda iCalendar"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Adresa sistemului audio Sonos"
+msgstr "Indirizzo del sistema audio Sonos"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Adresa stației meteo WeatherLink Live"
+msgstr "Indirizzo della stazione meteo WeatherLink Live"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid ""
+"Afișajul nu a fost eliberat. Alegerea se aplică după repornirea interfeței."
+msgstr ""
+"Display occupato. La scelta viene applicata dopo il riavvio "
+"dell'interfaccia."
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Agenda iCalendar"
+msgstr "Agenda iCalendar"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Alinierea textului"
+msgstr "Allineamento testo"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Apeluri telefonice"
+msgstr "Chiamate telefoniche"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Ceas analogic"
+msgstr "Orologio analogico"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Cine folosește afișajul"
+msgstr "Chi usa il display"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Coperta filmului sau albumului"
+msgstr "Copertina film o album"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Culoarea textului"
+msgstr "Colore testo"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Fazele Lunii"
+msgstr "Fasi lunari"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Fișierul contului de poștă IMAP"
+msgstr "File dell'account di posta IMAP"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Imagine de pe internet"
+msgstr "Immagine da internet"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Imaginea de fundal din fișier"
+msgstr "Immagine di sfondo da file"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Mesaje necitite"
+msgstr "Messaggi non letti"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Mărimea literelor (0 = automat)"
+msgstr "Dimensione caratteri (0 = automatico)"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Rotire (grade)"
+msgstr "Rotazione (gradi)"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Se schimbă cine folosește afișajul..."
+msgstr "Cambio utente del display..."
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Sistemul audio"
+msgstr "Sistema audio"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Stația meteo"
+msgstr "Stazione meteo"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Port"
+msgstr "Porta"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Centru"
+msgstr "Centro"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Cont de poștă IMAP"
+msgstr "Account IMAP"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Adresa centralei telefonice"
+msgstr "Indirizzo della centrale telefonica"
+
+#: lib/python/Components/HdsAfisajPagini.py
+msgid "Adresa sistemului audio"
+msgstr "Indirizzo del sistema audio"
+
+#: lib/python/Components/HdsAfisajTableta.py
+msgid "Adaugă pe ecranul de pornire"
+msgstr "Aggiungi alla schermata Home"
+
+#: lib/python/Components/HdsAfisajTableta.py
+msgid "Afișaj pe telefon sau tabletă"
+msgstr "Visualizzazione su telefono o tablet"
+
+#: lib/python/Components/HdsAfisajTableta.py
+msgid ""
+"Browserul cere HTTPS pentru ecranul aprins. Deschide legătura HTTPS sau "
+"oprește stingerea automată din setările tabletei."
+msgstr ""
+"Il browser richiede HTTPS per lo schermo acceso. Apri il collegamento HTTPS "
+"o disattiva lo spegnimento automatico dalle impostazioni del tablet."
+
+#: lib/python/Components/HdsAfisajTableta.py
+msgid ""
+"Din meniul browserului alege Adaugă pe ecranul de pornire. Pe iPhone sau "
+"iPad folosește Partajare."
+msgstr ""
+"Dal menu del browser scegli Aggiungi alla schermata Home. Su iPhone o iPad "
+"usa Condividi."
+
+#: lib/python/Components/HdsAfisajTableta.py
+msgid "Legătura a fost refăcută. Scanează din nou codul de pe receptor."
+msgstr ""
+"Il link è stato rigenerato. Scansiona di nuovo il codice sul ricevitore."
+
+#: lib/python/Components/HdsAfisajTableta.py
+msgid "Pornește afișajul"
+msgstr "Avvia visualizzazione"
+
+#: lib/python/Components/HdsAfisajTableta.py
+msgid "Refă legătura"
+msgstr "Genera un nuovo link"
+
+#: lib/python/Components/HdsAfisajTableta.py
+msgid ""
+"Scanează codul cu telefonul sau tableta, în aceeași rețea Wi-Fi. Se deschide"
+" direct afișajul color."
+msgstr ""
+"Scansiona il codice con il telefono o il tablet, sulla stessa rete Wi-Fi. Si"
+" apre direttamente la visualizzazione a colori."
+
+#: lib/python/Components/HdsAfisajTableta.py
+msgid "Ține ecranul aprins"
+msgstr "Mantieni lo schermo acceso"
+
+#: lib/python/Screens/HdsAfisajTableta.py
+msgid "Fără rețea"
+msgstr "Nessuna rete"
+
+#: lib/python/Screens/HdsAfisajTableta.py
+msgid "Cauți, instalezi sau deschizi extensia pentru afișajul din față."
+msgstr "Cerca, installa o apri l'estensione per il display frontale."
+
+#: lib/python/Components/HdsGhidInternet.py:649
+msgid "%s: %d emisiuni din grila oficială."
+msgstr "%s: %d programmi dal palinsesto ufficiale."
+
+#: lib/python/Components/HdsGhidInternet.py:650
+msgid ""
+"%s: nu am putut citi acum ore complete pentru import. Ghidul existent se "
+"păstrează."
+msgstr ""
+"%s: al momento non riesco a leggere gli orari completi per l'importazione. "
+"La guida esistente viene mantenuta."
+
+#: lib/python/Components/HdsMotorComenzi.py:896
+msgid "Actualizează imaginea pentru această comandă."
+msgstr "Aggiorna l'immagine per questo comando."
+
+#: lib/python/Components/HdsCeas.py:1322
+#: lib/python/Plugins/Extensions/HdsWebControl/ceas_web.py:93
+msgid "Alegerea pentru ceasul de 12 ore nu este validă."
+msgstr "La selezione per l'orologio a 12 ore non è valida."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/internet_web.py:3178
+#: lib/python/Screens/IptvSetup.py:357
+msgid "Canale gratuite din Aplicații, verificate la două zile."
+msgstr "Canali gratuiti in Applicazioni, verificati ogni due giorni."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/ceas_web.py:376
+#: lib/python/Screens/Time.py:116
+msgid "Ceas de 12 ore, cu AM/PM"
+msgstr "Orologio a 12 ore, con AM/PM"
+
+#: lib/python/Components/HdsIPAudio.py:36
+msgid "Componentele audio IPAudioPro"
+msgstr "Componenti audio IPAudioPro"
+
+#: lib/python/Screens/VirtualKeyBoard.py:335
+msgid "Confirmă"
+msgstr "Conferma"
+
+#: data/setup.xml
+msgid ""
+"Câte secunde așteaptă după pornirea interfeței. Înregistrările continuă în "
+"standby."
+msgstr ""
+"Secondi di attesa dopo l'avvio dell'interfaccia. Le registrazioni continuano"
+" in standby."
+
+#: lib/python/Components/HdsCautareOarba.py:594
+#: lib/python/Screens/ScanerSatelit.py:83
+msgid "Da (păstrează sursele)"
+msgstr "Sì (mantieni i feed)"
+
+#: data/setup.xml
+msgid ""
+"Da: acces direct la setările HDMI și CEC din Standby și repornire, la fel și"
+" în pagina web de oprire. Nu: locul de până acum din Sistem și dispozitive."
+msgstr ""
+"Sì: accesso diretto alle impostazioni HDMI e CEC da Standby e riavvio, anche"
+" nella pagina web di spegnimento. No: la posizione precedente in Sistema e "
+"dispositivi."
+
+#: data/setup.xml
+msgid ""
+"Da: când rândul tehnic este ascuns, mută panoul de informații spre lista "
+"canalelor, în spațiul liber."
+msgstr ""
+"Sì: quando la riga tecnica è nascosta, sposta il pannello informazioni verso"
+" l'elenco canali, nello spazio libero."
+
+#: lib/python/Components/HdsDvbISetari.py:978
+msgid ""
+"Da: folosește cele patru canale Mediaset publice deja existente în listele "
+"receptorului. Nu adaugă conturi, parole sau adrese de mână. Este o "
+"completare locală, separată de lista națională DVB-I."
+msgstr ""
+"Sì: usa i quattro canali Mediaset pubblici già presenti nelle liste del "
+"ricevitore. Non aggiunge account, password o indirizzi manuali. È "
+"un'integrazione locale, separata dall'elenco nazionale DVB-I."
+
+#: data/setup.xml
+msgid ""
+"Da: pașii mici se trimit pe tunerul programului pornit, fără oprirea și "
+"repornirea lui. Nu: tunerul se ia ca până acum. Semnalul poate varia cât se "
+"mișcă antena."
+msgstr ""
+"Sì: i piccoli passi vengono inviati al tuner del canale in riproduzione, "
+"senza fermarlo e riavviarlo. No: il tuner viene acquisito come finora. Il "
+"segnale può variare mentre l'antenna si muove."
+
+#: data/setup.xml
+msgid ""
+"Da: taste clare, spațiu lat și legenda Ieșire / Confirmă / Shift / "
+"Majuscule. Limba se schimbă din MENIU pe tastatură. Nu: aspectul și "
+"butoanele de până acum."
+msgstr ""
+"Sì: tasti chiari, spazio ampio e legenda Esci / Conferma / Shift / "
+"Maiuscole. La lingua si cambia dal MENU sulla tastiera. No: aspetto e "
+"pulsanti precedenti."
+
+#: lib/python/Components/HdsExtensiiLucru.py:3951
+msgid "Descarc pachetul oficial IPAudioPro..."
+msgstr "Scarico il pacchetto ufficiale IPAudioPro..."
+
+#: data/setup.xml
+msgid "După o pană de curent pornește în standby"
+msgstr "Dopo un'interruzione di corrente si avvia in standby"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/internet_web.py:3109
+msgid ""
+"Folosește canalele Mediaset publice deja existente în listele receptorului. "
+"Este o completare locală, separată de lista națională DVB-I."
+msgstr ""
+"Usa i canali Mediaset pubblici già presenti nelle liste del ricevitore. È "
+"un'integrazione locale, separata dall'elenco nazionale DVB-I."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/oarba_web.py:114
+#: lib/python/Plugins/Extensions/HdsWebControl/scanare_web.py:613
+#: lib/python/Screens/ScanerOarba.py:153
+#: lib/python/Screens/ScanerSatelit.py:2671
+msgid "Golire înainte de căutare"
+msgstr "Svuota prima della ricerca"
+
+#: lib/python/Components/HdsDvbISetari.py:977
+#: lib/python/Plugins/Extensions/HdsWebControl/internet_web.py:3108
+msgid "Include Mediaset din listele mele"
+msgstr "Includi Mediaset dalle mie liste"
+
+#: lib/python/Components/HdsIPAudio.py:35
+msgid ""
+"Instalează pluginul oficial al autorului pentru sunet Internet peste canalul"
+" TV. Necesită o repornire a interfeței."
+msgstr ""
+"Installa il plugin ufficiale dell'autore per l'audio Internet sul canale TV."
+" Richiede il riavvio dell'interfaccia."
+
+#: data/menu.xml
+msgid "LCD4Linux"
+msgstr "LCD4Linux"
+
+#: lib/python/Components/HdsCautareOarba.py:696
+msgid ""
+"La scanarea canalelor se înlocuiește lista veche numai de pe satelitul "
+"căutat."
+msgstr ""
+"Durante la ricerca dei canali, la vecchia lista viene sostituita solo sul "
+"satellite cercato."
+
+#: lib/python/Screens/VirtualKeyBoard.py:357
+msgid "Limba tastaturii"
+msgstr "Lingua della tastiera"
+
+#: lib/python/Screens/IptvSetup.py:1510
+msgid "Mai multe canale gratuite: Aplicații > Legal Online TV Channels."
+msgstr "Altri canali gratuiti: Applicazioni > Legal Online TV Channels."
+
+#: lib/python/Screens/VirtualKeyBoard.py:337
+msgid "Majuscule"
+msgstr "Maiuscole"
+
+#: data/setup.xml
+msgid ""
+"Nu: descrierea emisiunii ocupă și locul datelor tehnice. Da: păstrează "
+"frecvența și referința, ca până acum."
+msgstr ""
+"No: la descrizione del programma occupa anche lo spazio dei dati tecnici. "
+"Sì: mantiene frequenza e riferimento, come finora."
+
+#: data/setup.xml
+msgid ""
+"Nu: receptorul rămâne pornit. Da: după revenirea alimentării intră singur în"
+" standby la timpul ales. O tastă apăsată anulează așteptarea. Nu se aplică "
+"la repornirea cerută din meniu sau la pornirea pentru un temporizator."
+msgstr ""
+"No: il ricevitore rimane acceso. Sì: al ritorno della corrente entra da solo"
+" in standby dopo l'attesa scelta. La pressione di un tasto annulla l'attesa."
+" Non si applica al riavvio richiesto dal menu o all'accensione per un timer."
+
+#: lib/python/Components/HdsGasireSemnal.py:1195
+msgid ""
+"Nucleul receptorului a raportat o eroare internă. Am oprit măsurarea pentru "
+"a evita blocarea interfeței. După terminarea înregistrărilor, repornește "
+"receptorul complet din meniu, apoi revino aici."
+msgstr ""
+"Il kernel del ricevitore ha segnalato un errore interno. Ho fermato la "
+"misurazione per evitare che l’interfaccia si blocchi. Quando le "
+"registrazioni sono terminate, riavvia completamente il ricevitore dal menu, "
+"poi torna qui."
+
+#: lib/python/Screens/IptvSetup.py:388
+msgid "OK: deschide Legal Online TV Channels din Aplicații."
+msgstr "OK: apri Legal Online TV Channels dalle Applicazioni."
+
+#: lib/python/Components/HdsIPAudio.py:37
+msgid ""
+"Pachet proprietar, descărcat direct de la autor. Setările tale Timeshift se "
+"păstrează."
+msgstr ""
+"Pacchetto proprietario, scaricato direttamente dall'autore. Le tue "
+"impostazioni Timeshift vengono mantenute."
+
+#: lib/python/Components/HdsExtensiiLucru.py:3977
+msgid ""
+"Pachetul IPAudioPro nu a fost descărcat sau verificat. Încearcă din nou."
+msgstr "Il pacchetto IPAudioPro non è stato scaricato o verificato. Riprova."
+
+#: data/setup.xml
+msgid "Panoul de informații puțin spre stânga"
+msgstr "Pannello informazioni leggermente a sinistra"
+
+#: lib/python/Components/HdsMotorComenzi.py:900
+msgid "Pas trimis fără oprirea programului."
+msgstr "Passo inviato senza interrompere il canale."
+
+#: data/setup.xml
+msgid "Păstrează programul la reglajul fin al antenei"
+msgstr "Mantieni il canale attivo durante la regolazione fine dell'antenna"
+
+#: data/setup.xml
+msgid "Rândul tehnic în alegerea canalului"
+msgstr "Riga tecnica nella scelta del canale"
+
+#: lib/python/Screens/ScanerSatelit.py:103
+msgid ""
+"Se înlocuiesc canalele vechi numai de pe satelitul căutat, inclusiv cele "
+"dispărute din favorite."
+msgstr ""
+"I vecchi canali vengono sostituiti solo sul satellite cercato, inclusi i "
+"canali scomparsi presenti nei preferiti."
+
+#: lib/python/Screens/ScanerSatelit.py:104
+msgid "Se înlocuiesc canalele vechi numai de pe transponderele căutate."
+msgstr "I vecchi canali vengono sostituiti solo sui transponder cercati."
+
+#: data/menu.xml
+msgid ""
+"Setările HDMI și CEC pentru oprirea televizorului împreună cu receptorul."
+msgstr ""
+"Impostazioni HDMI e CEC per spegnere il televisore insieme al ricevitore."
+
+#: lib/python/Screens/VirtualKeyBoard.py:159
+#: lib/python/Screens/VirtualKeyBoard.py:336
+msgid "Shift"
+msgstr "Shift"
+
+#: data/setup.xml
+msgid "Standby și televizorul în meniul de oprire"
+msgstr "Standby e televisore nel menu di spegnimento"
+
+#: data/setup.xml
+msgid "Tastatură cu taste egale și legendă completă"
+msgstr "Tastiera con tasti uniformi e legenda completa"
+
+#: data/setup.xml
+msgid "Timp până la standby după pana de curent"
+msgstr "Attesa prima dello standby dopo un'interruzione di corrente"
+
+#: lib/python/Components/HdsMotorComenzi.py:899
+msgid "Tunerul încă lucrează. Încearcă pasul din nou."
+msgstr "Il tuner sta ancora lavorando. Riprova il passo."
+
+#: data/setup.xml
+msgid "ALBASTRU pornește indicatorul în aplicațiile TV"
+msgstr "BLU attiva il puntatore nelle app TV"
+
+#: data/setup.xml
+msgid ""
+"Da: în aplicațiile TV deschise în navigatorul imaginii, ALBASTRU pornește "
+"sau oprește indicatorul. Săgețile îl mișcă, OK face clic. Nu: tastele "
+"aplicației rămân ca până acum."
+msgstr ""
+"Sì: nelle app TV aperte nel browser del sistema, BLU attiva o disattiva il "
+"puntatore. Le frecce lo spostano e OK fa clic. No: i tasti dell’app restano "
+"come prima."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/canale_web.py:4950
+msgid "Pornește pe receptor."
+msgstr "Avvio sul ricevitore."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/aplicatii_web.py:1936
+#: lib/python/Plugins/Extensions/HdsWebControl/canale_web.py:2586
+msgid "Pornește pe receptor: %s"
+msgstr "Avvio sul ricevitore: %s"
+
+#: lib/python/Components/HdsPachete.py lib/python/Components/HdsPluginuriImagine.py
+msgid "Lipsesc fișiere ale extensiei din imagine. Le poți pune la loc din Actualizare software > Repară imaginea."
+msgstr "Mancano file di un’estensione dell’immagine. Puoi ripristinarli da Aggiornamento software > Ripara l'immagine."
+
+#: lib/python/Components/HdsPachete.py lib/python/Components/HdsPluginuriImagine.py
+#, python-format
+msgid "Nu am putut descărca pachetul %s din sursa %s."
+msgstr "Non è stato possibile scaricare il pacchetto %s dalla fonte %s."
+
+#: lib/python/Components/HdsPachete.py lib/python/Components/HdsPluginuriImagine.py
+#, python-format
+msgid "Nu am putut descărca pachetul %s."
+msgstr "Non è stato possibile scaricare il pacchetto %s."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/afisaj_web.py:692
+msgid "Canal și siglă când OSD este gol"
+msgstr "Canale e logo quando l'OSD è vuoto"
+
+#: lib/python/Components/HdsIptvClient.py:588
+msgid ""
+"Canalele TV salvate rămân disponibile; catalogul vechi de filme este "
+"păstrat."
+msgstr ""
+"I canali TV salvati rimangono disponibili; il vecchio catalogo di film viene"
+" conservato."
+
+#: lib/python/Components/HdsIptvClient.py:586
+#, python-format
+msgid ""
+"Citirea catalogului IPTV a depășit timpul disponibil: %d secunde, %d KiB "
+"citite. Poți folosi contul Xtream, dacă furnizorul îl oferă."
+msgstr ""
+"La lettura del catalogo IPTV ha superato il tempo disponibile: %d secondi, "
+"%d KiB letti. Puoi usare l'account Xtream, se il fornitore lo offre."
+
+#: lib/python/Screens/HdsAfisaj.py:706
+msgid ""
+"Cu Numai OSD, Da arată canalul și sigla când nu este niciun meniu. La "
+"deschiderea meniului revine OSD. Cu Nu, fundalul rămâne negru."
+msgstr ""
+"Con Solo OSD, Sì mostra il canale e il logo quando non ci sono menu aperti. "
+"Aprendo un menu torna l'OSD. Con No, lo sfondo rimane nero."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/oarba_web.py:112
+#: lib/python/Screens/ScanerOarba.py:151
+msgid "Căutare oarbă curată, fără catalog"
+msgstr "Ricerca cieca pura, senza catalogo"
+
+#: lib/python/Components/HdsCautareOarba.py:690
+msgid ""
+"Căutare oarbă curată: numai purtătoarele măsurate, fără catalog. Ratele sub "
+"1 MSym/s se caută numai dacă le alegi separat."
+msgstr ""
+"Ricerca cieca pura: solo le portanti misurate, senza catalogo. I symbol rate"
+" inferiori a 1 MSym/s vengono cercati solo se li selezioni separatamente."
+
+#: data/setup.xml
+msgid ""
+"Da: canalele citite devin disponibile în timpul încărcării filmelor și rămân"
+" dacă se depășește timpul. Nu: salvează lista întreagă la sfârșit, ca până "
+"acum."
+msgstr ""
+"Sì: i canali letti diventano disponibili durante il caricamento dei film e "
+"rimangono se il tempo scade. No: salva l'intera lista alla fine, come "
+"finora."
+
+#: lib/python/Plugins/Extensions/HdsNavigator/setari.py:98
+msgid ""
+"Da: după EXIT, pagina YouTube rămâne ascunsă cel mult 5 minute, cu filmul "
+"oprit, dacă sunt liberi cel puțin 128 MB de memorie. Se închide la standby, "
+"la deschiderea altui navigator sau când memoria scade. Nu: pagina se închide"
+" la fiecare ieșire."
+msgstr ""
+"Sì: dopo EXIT, la pagina YouTube rimane nascosta per al massimo 5 minuti, "
+"con il video interrotto, se sono liberi almeno 128 MB di memoria. Si chiude "
+"in standby, all'apertura di un altro browser o quando la memoria diminuisce."
+" No: la pagina si chiude a ogni uscita."
+
+#: data/setup.xml
+msgid ""
+"Da: tastatură lată, taste egale și spațiu mare. Limba se alege din MENIU. "
+"Nu: aspectul de până acum."
+msgstr ""
+"Sì: tastiera larga, tasti della stessa dimensione e barra spaziatrice "
+"grande. Scegli la lingua dal MENU. No: layout precedente."
+
+#: data/setup.xml
+msgid ""
+"Da: în bibliotecă vezi un singur rând mai înalt, cu șase postere mari; SUS "
+"și JOS aleg în continuare categoriile. Nu: rândurile și mărimea de până "
+"acum. Se aplică la următoarea deschidere a bibliotecii, și în pagina web."
+msgstr ""
+"Sì: nella libreria vedi una singola riga più alta, con sei poster grandi; SU"
+" e GIÙ scelgono ancora le categorie. No: righe e dimensioni di prima. Si "
+"applica alla prossima apertura della libreria e nella pagina web."
+
+#: data/setup.xml
+msgid ""
+"Da: în vizualizările Wall și InfoWall, posterele și coperțile albumelor sunt"
+" cu 25 la sută mai mari și încap mai puține pe un rând. Nu: dimensiunea de "
+"până acum. Se aplică la următoarea pornire a Media Center, cu tema din "
+"pachet."
+msgstr ""
+"Sì: nelle viste Wall e InfoWall, le locandine e le copertine degli album "
+"sono più grandi del 25 per cento e ne entrano meno per riga. No: la "
+"dimensione precedente. Si applica al prossimo avvio di Media Center, con il "
+"tema incluso nel pacchetto."
+
+#: lib/python/Components/HdsRezolutieTv.py:321
+msgid ""
+"Dacă meniul 2K are dungi la ieșirea 1080p, alege Automată sau 1080p pentru "
+"interfață. Poți păstra 2K cu ieșirea video 2160p, dacă televizorul o "
+"acceptă."
+msgstr ""
+"Se il menu 2K presenta delle strisce con l'uscita 1080p, scegli Automatica o"
+" 1080p per l'interfaccia. Puoi mantenere 2K con l'uscita video 2160p, se il "
+"televisore la supporta."
+
+#: lib/python/Screens/HdsRezolutieTv.py:29
+msgid "Dungi în 2K? Alege Automată sau interfața 1080p."
+msgstr "Strisce in 2K? Scegli Automatica o l'interfaccia 1080p."
+
+#: lib/python/Components/HdsIptvSurse.py:1099
+msgid ""
+"Lipsesc datele sursei IPTV. Grupele vechi sunt păstrate. Deschide Meniu > "
+"IPTV și adaugă din nou sursa ta; un buchet singur nu conține contul."
+msgstr ""
+"Mancano i dati della sorgente IPTV. I vecchi gruppi vengono conservati. Apri"
+" Menu > IPTV e aggiungi di nuovo la tua sorgente; un singolo bouquet non "
+"contiene l'account."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/afisaj_web.py:691
+msgid "Mărirea OSD numai pe afișaj"
+msgstr "Ingrandimento OSD solo sul display"
+
+#: lib/python/Components/HdsVod.py:79
+msgid ""
+"Nu ai niciun cont IPTV cu filme. Apasă OK ca să adaugi contul primit de la "
+"furnizor. Îl găsești și în Meniu > Setări > Surse de pe internet > IPTV."
+msgstr ""
+"Non hai alcun account IPTV con film. Premi OK per aggiungere l’account "
+"ricevuto dal fornitore. Lo trovi anche in Menu > Configurazioni > Sorgenti "
+"Internet > IPTV."
+
+#: lib/python/Components/HdsAfisaj.py:815
+#: lib/python/Components/HdsAfisaj.py:1034
+#: lib/python/Components/HdsAfisajColor.py:352
+msgid "Numai OSD"
+msgstr "Solo OSD"
+
+#: lib/python/Screens/HdsAfisaj.py:708
+msgid ""
+"Numai pe afișajul cu imaginea copiată de software. 100% arată meniul întreg;"
+" o mărire mai mare taie marginile. Televizorul rămâne neschimbat."
+msgstr ""
+"Solo sul display con l'immagine copiata dal software. 100 percento mostra "
+"l'intero menu; un ingrandimento maggiore taglia i bordi. Il televisore "
+"rimane invariato."
+
+#: data/setup.xml
+msgid "Postere și coperți mai mari în Media Center"
+msgstr "Locandine e copertine più grandi in Media Center"
+
+#: lib/python/Plugins/Extensions/HdsNavigator/setari.py:76
+msgid "Păstrează pagina YouTube între deschideri"
+msgstr "Mantieni la pagina YouTube tra le aperture"
+
+#: data/setup.xml
+msgid "Salvează canalele TV înaintea catalogului M3U"
+msgstr "Salva i canali TV prima del catalogo M3U"
+
+#: data/setup.xml
+msgid "Șase postere mai mari în Filme și seriale"
+msgstr "Sei poster più grandi in Film e serie"
+
+#: lib/python/Components/HdsDvbISetari.py
+msgid ""
+"Adaugă listele publicate în registrul DVB, inclusiv 3Cat, radiourile Get Me "
+"Radio și listele de demonstrație disponibile. Siglele vin direct de la "
+"sursele din liste. Disponibilitatea canalelor depinde de furnizor și de "
+"țară."
+msgstr ""
+"Aggiungi gli elenchi pubblicati nel registro DVB, inclusi 3Cat, le radio Get"
+" Me Radio e gli elenchi dimostrativi disponibili. I loghi provengono "
+"direttamente dalle sorgenti degli elenchi. La disponibilità dei canali "
+"dipende dal fornitore e dal paese."
+
+#: lib/python/Components/HdsDvbISetari.py
+#: lib/python/Plugins/Extensions/HdsWebControl/internet_web.py
+msgid "Include listele publice suplimentare DVB-I"
+msgstr "Includi elenchi pubblici supplementari DVB-I"
+
+#: lib/python/Components/HdsReleuVideo.py
+msgid "Legătura cu sursa canalului a eșuat sau a expirat."
+msgstr ""
+"Connessione alla sorgente del canale non riuscita o tempo di attesa scaduto."
+
+#: lib/python/Components/HdsReleuVideo.py
+#, python-format
+msgid "Sursa a refuzat accesul la acest canal (HTTP %s)."
+msgstr "La sorgente ha negato l'accesso a questo canale (HTTP %s)."
+
+#: lib/python/Components/HdsReleuVideo.py
+msgid "Sursa nu oferă acest canal în țara în care te afli."
+msgstr "La sorgente non offre questo canale nel tuo paese."
+
+#: lib/python/Components/HdsCopieImagine.py
+#, python-format
+msgid "Copii făcute aici: %d, ocupă %s (%s)."
+msgstr "Copie fatte qui: %d, occupano %s (%s)."
+
+#: lib/python/Components/HdsCopieImagine.py
+msgid "Copia se face acum. Așteaptă să se termine."
+msgstr "La copia è in corso. Aspetta che finisca."
+
+#: lib/python/Components/HdsCopieImagine.py
+msgid "Nu e nicio copie făcută aici."
+msgstr "Non c'è nessuna copia fatta qui."
+
+#: lib/python/Components/HdsCopieImagine.py
+#, python-format
+msgid "Copii șterse: %d, eliberați %s. Poți face acum o copie nouă."
+msgstr "Copie eliminate: %d, liberati %s. Ora puoi fare una nuova copia."
+
+#: lib/python/Components/HdsCopieImagine.py
+msgid "Copiile nu s-au putut șterge. Verifică dacă stickul e doar pentru citire."
+msgstr "Non è stato possibile eliminare le copie. Controlla se la chiavetta è in sola lettura."
+
+#: lib/python/Components/HdsCopieImagine.py
+#, python-format
+msgid "Salvată pe stick sau disc, în %s."
+msgstr "Salvata su chiavetta o disco, in %s."
+
+#: lib/python/Screens/HdsCopieImagine.py
+msgid "Copii făcute aici"
+msgstr "Copie fatte qui"
+
+#: lib/python/Screens/HdsCopieImagine.py
+msgid "șterge"
+msgstr "elimina"
+
+#: lib/python/Screens/HdsCopieImagine.py
+msgid "OK sau ALBASTRU: șterge copiile făcute pe acest loc."
+msgstr "OK o BLU: elimina le copie fatte in questa posizione."
+
+#: lib/python/Screens/HdsCopieImagine.py
+msgid "Șterge copiile"
+msgstr "Elimina le copie"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/copie_imagine_web.py
+msgid "Șterge copiile de pe acest loc"
+msgstr "Elimina le copie di questa posizione"
+
+#: lib/python/Components/HdsHbbtvPornire.py
+msgid "Se încarcă filmul, poate dura până la jumătate de minut..."
+msgstr "Caricamento del film in corso, può richiedere fino a mezzo minuto..."
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "A-Z"
+msgstr "A-Z"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Adaugă / scoate din favorite"
+msgstr "Aggiungi / rimuovi dai preferiti"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "CH+ Pagină"
+msgstr "CH+ Pagina"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "CH- Pagină"
+msgstr "CH- Pagina"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Canalul pornește pe receptor."
+msgstr "Il canale si avvia sul ricevitore."
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Deschide lista IPTV"
+msgstr "Apri l'elenco IPTV"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Emisiunea pornește pe receptor."
+msgstr "Il programma si avvia sul ricevitore."
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Enigma2"
+msgstr "Enigma2"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Enigma2 păstrează lista de acum. Stilul de aplicație IPTV aduce grupele, canalele, previzualizarea și ghidul împreună. Alege numai IPTV, numai satelit, cablu, terestru și DVB-I, sau peste tot. OK la vizionare deschide mini-ghidul. Canalele și favoritele rămân aceleași."
+msgstr "Enigma2 mantiene l'elenco attuale. Lo stile app IPTV riunisce gruppi, canali, anteprima e guida. Scegli solo IPTV, solo satellite, cavo, terrestre e DVB-I, oppure ovunque. OK durante la visione apre la mini-guida. Canali e preferiti restano gli stessi."
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "IPTV"
+msgstr "IPTV"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Listă / grilă"
+msgstr "Elenco / griglia"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "OK Pornește / ecran întreg   EPG Listă / grilă   MENU Mai multe   EXIT Înapoi"
+msgstr "OK Avvia / schermo intero   EPG Elenco / griglia   MENU Altro   EXIT Indietro"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Ora anterioară"
+msgstr "Ora precedente"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Ora următoare"
+msgstr "Ora successiva"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Pornește pe receptor"
+msgstr "Avvia sul ricevitore"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Recente"
+msgstr "Recenti"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Semnalul canalului redat"
+msgstr "Segnale del canale riprodotto"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Stil aplicație IPTV la satelit, cablu, terestru și DVB-I"
+msgstr "Stile app IPTV su satellite, cavo, terrestre e DVB-I"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Stil aplicație IPTV numai la IPTV"
+msgstr "Stile app IPTV solo su IPTV"
+
+#: lib/python/Screens/HdsIptvClasic.py lib/python/Plugins/Extensions/HdsWebControl/iptv_clasic_web.py data/setup.xml
+msgid "Stil aplicație IPTV peste tot"
+msgstr "Stile app IPTV ovunque"
+
+#: data/setup.xml lib/python/Components/HdsIptvClasic.py
+msgid "Fereastra listei Enigma2"
+msgstr "Finestra della lista Enigma2"
+
+#: data/setup.xml lib/python/Components/HdsIptvClasic.py
+msgid "Lista curentă"
+msgstr "Lista corrente"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:489
+msgid "A doua bară cu toate componentele imaginii"
+msgstr "La seconda barra con tutti i componenti del sistema"
+
+#: lib/python/Screens/HdsYouTube.py:1192
+#, python-format
+msgid "A doua bară cu toate componentele imaginii: %s"
+msgstr "La seconda barra con tutti i componenti del sistema: %s"
+
+#: lib/python/Components/HdsHbbtvPornire.py:2167
+#: lib/python/Components/HdsHbbtvPornire.py:2175
+msgid "Adresa aplicației HbbTV nu este validă."
+msgstr "L'indirizzo dell'applicazione HbbTV non è valido."
+
+#: lib/python/Components/HdsAlegerePornirePlugin.py:132
+msgid "Alegerea anterioară a rămas păstrată. Receptorul nu a fost repornit."
+msgstr ""
+"La scelta precedente è stata mantenuta. Il ricevitore non è stato riavviato."
+
+#: lib/python/Components/HdsAmneziaWG.py:69
+msgid "AmneziaWG Jmin must not exceed Jmax."
+msgstr "AmneziaWG Jmin non deve superare Jmax."
+
+#: lib/python/Components/HdsAmneziaWG.py:108
+msgid "AmneziaWG could not create its tunnel. See the VPN log."
+msgstr "AmneziaWG non è riuscito a creare il suo tunnel. Vedere il log VPN."
+
+#: tools/verifica-recuperare-h8.py:56
+msgid "Archive contains an unsafe or repeated path."
+msgstr "L'archivio contiene un percorso non sicuro o ripetuto."
+
+#: tools/verifica-recuperare-h8.py:49
+msgid "Archive exceeds the verification limits."
+msgstr "L'archivio supera i limiti di verifica."
+
+#: lib/python/Components/HdsListeInternet.py:339
+msgid "Canale din catalogul SatBase, cu parametri DVB verificați."
+msgstr "Canali dal catalogo SatBase, con parametri DVB verificati."
+
+#: lib/python/Screens/HdsCautaGhid.py:15
+msgid "Caută în ghid"
+msgstr "Cerca nella guida"
+
+#: lib/python/Components/HdsEpgSearchCompat.py:58
+msgid "Caută în ghid HD Satelit"
+msgstr "Cerca nella guida HD Satelit"
+
+#: lib/python/Components/HdsWarp.py:55
+msgid ""
+"Cloudflare registration is unavailable. Try again later or import an "
+"existing WARP WireGuard profile."
+msgstr ""
+"La registrazione Cloudflare non è disponibile. Riprova più tardi o importa "
+"un profilo WireGuard WARP esistente."
+
+#: tools/verifica-recuperare-h8.py:105
+msgid "Compare recovery files with saved partitions, using read-only access."
+msgstr ""
+"Confronta i file di ripristino con le partizioni salvate, usando l'accesso "
+"di sola lettura."
+
+#: lib/python/Screens/HdsYouTube.py:121
+msgid ""
+"Contul se deschide în pagina oficială YouTube. Conectarea, istoricul și "
+"lista Vizionează mai târziu rămân în navigatorul receptorului."
+msgstr ""
+"L'account si apre nella pagina ufficiale YouTube. L'accesso, la cronologia e"
+" la lista Guarda dopo rimangono nel browser del ricevitore."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/resetare_web.py:464
+#: lib/python/Screens/CleanupWizard.py:94
+msgid "Curățare automată"
+msgstr "Pulizia automatica"
+
+#: lib/python/Components/HdsCuratenieAutomata.py:16
+msgid ""
+"Curățare automată: păstrează programările încheiate și jurnalele de cădere "
+"14 zile. Copiile automate păstrează numărul ales la Copia setărilor; cele "
+"făcute de mână rămân."
+msgstr ""
+"Pulizia automatica: mantiene le programmazioni concluse e i log di arresto "
+"anomalo per 14 giorni. Le copie automatiche mantengono il numero scelto in "
+"Copia delle impostazioni; quelle fatte a mano rimangono."
+
+#: data/setup.xml:398
+msgid ""
+"Da: pentru aplicațiile verificate care oferă DASH și HLS public, alege HLS "
+"nativ cu aceleași piste și opțiuni de calitate. Momentan Wedo. Dacă "
+"furnizorul refuză HLS, revine la DASH. Nu: păstrează fluxul cerut de "
+"aplicație."
+msgstr ""
+"Sì: per le applicazioni verificate che offrono DASH e HLS pubblici, sceglie "
+"HLS nativo con le stesse tracce e opzioni di qualità. Al momento Wedo. Se il"
+" fornitore rifiuta HLS, torna a DASH. No: mantiene il flusso richiesto "
+"dall'applicazione."
+
+#: data/setup.xml:399
+msgid ""
+"Da: pentru posturile verificate, aduce fluxul nativ de pe pagina oficială a "
+"postului. Momentan Action24. Contul listei rămâne pe receptor și nu este "
+"trimis postului. Nu: folosește adresa din lista ta, ca până acum."
+msgstr ""
+"Sì: per le emittenti verificate, prende il flusso nativo dalla pagina "
+"ufficiale dell'emittente. Al momento Action24. L'account della lista rimane "
+"sul ricevitore e non è inviato all'emittente. No: usa l'indirizzo della tua "
+"lista, come prima."
+
+#: data/setup.xml:42
+msgid ""
+"Da: verifică porturile fixe pe un tuner liber, fără să schimbe configurarea."
+" Înregistrările și redarea au prioritate. Nu: nu pornește proba, ca până "
+"acum. Motorul, SCR și legăturile FBC rămân neschimbate."
+msgstr ""
+"Sì: verifica le porte fisse su un tuner libero, senza cambiare la "
+"configurazione. Le registrazioni e la riproduzione hanno priorità. No: non "
+"avvia la prova, come prima. Il motore, SCR e i collegamenti FBC rimangono "
+"invariati."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:492
+#: lib/python/Screens/HdsYouTube.py:1179
+msgid "Deschide clipul în pagina contului YouTube"
+msgstr "Apri il clip nella pagina account YouTube"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:490
+#: lib/python/Screens/HdsYouTube.py:64
+msgid "Deschide contul în pagina YouTube"
+msgstr "Apri l'account nella pagina YouTube"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:492
+#: lib/python/Screens/HdsYouTube.py:1177
+msgid "Disconnect pagina contului YouTube"
+msgstr "Disconnetti dalla pagina account YouTube"
+
+#: lib/python/Components/HdsEpgSearchCompat.py:59
+msgid "EPGSearch este pentru alt Python. Se folosește căutarea imaginii."
+msgstr "EPGSearch è per un altro Python. Si usa la ricerca dell'immagine."
+
+#: data/setup.xml:399
+msgid "Folosește sursa publică oficială a postului"
+msgstr "Usa la fonte pubblica ufficiale dell'emittente"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/traducere_subtitrari_web.py:1879
+#: lib/python/Screens/HdsTraducereSubtitrari.py:587
+msgid "HD Satelit fără cheie, ca rezervă"
+msgstr "HD Satelit senza chiave, come riserva"
+
+#: data/setup.xml:398
+msgid "HLS public pentru aplicațiile HbbTV"
+msgstr "HLS pubblico per le applicazioni HbbTV"
+
+#: lib/python/Components/HdsHbbtvPornire.py:2178
+msgid "HbbTV este oprit din setările navigatorului."
+msgstr "HbbTV è disattivato dalle impostazioni del browser."
+
+#: lib/python/Components/HdsPycCompat.py:151
+#, python-format
+msgid "Intrarea originală a eșuat (%s)."
+msgstr "L'input originale è fallito (%s)."
+
+#: lib/python/Components/HdsEpgSearchCompat.py:65
+msgid ""
+"Intrarea originală nu a pornit după adaptare. Se folosește căutarea "
+"imaginii."
+msgstr ""
+"L'input originale non è partito dopo l'adattamento. Si usa la ricerca "
+"dell'immagine."
+
+#: lib/python/Components/HdsTuxtxtCompat.py:61
+msgid ""
+"Intrarea originală nu a pornit după adaptare. Se folosește teletextul "
+"imaginii."
+msgstr ""
+"L'input originale non è partito dopo l'adattamento. Si usa il teletext "
+"dell'immagine."
+
+#: lib/python/Components/HdsPycCompat.py:505
+msgid ""
+"Intrarea originală nu a putut fi adaptată. Funcția imaginii rămâne "
+"disponibilă."
+msgstr ""
+"L'input originale non ha potuto essere adattato. La funzione dell'immagine "
+"rimane disponibile."
+
+#: lib/python/Components/HdsAmneziaWG.py:53
+#, python-format
+msgid "Invalid AmneziaWG parameter: %s."
+msgstr "Parametro AmneziaWG non valido: %s."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:491
+msgid "Istoricul contului"
+msgstr "Cronologia account"
+
+#: lib/python/Screens/HdsYouTube.py:1174
+msgid "Istoricul contului în pagina YouTube"
+msgstr "Cronologia account nella pagina YouTube"
+
+#: lib/python/Components/HdsPycCompat.py:146
+#, python-format
+msgid "Lipsește modulul %s."
+msgstr "Manca il modulo %s."
+
+#: lib/python/Components/HdsPycCompat.py:150
+#, python-format
+msgid "Lipsește numele %s."
+msgstr "Manca il nome %s."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/liste_internet_web.py:330
+#: lib/python/Screens/HdsListeInternet.py:221
+msgid "Liste SatBase"
+msgstr "Liste SatBase"
+
+#: lib/python/Components/HdsHbbtvPornire.py:2183
+msgid "Navigatorul web e deschis. Închide-l, apoi deschide din nou aplicația."
+msgstr "Il browser web è aperto. Chiudilo, poi apri di nuovo l'applicazione."
+
+#: lib/python/Components/HdsAlegerePornirePlugin.py:131
+msgid "Nu am putut salva alegerea pentru următoarea pornire."
+msgstr "Non ho potuto salvare la scelta per il prossimo avvio."
+
+#: lib/python/Components/HdsAlegerePornirePlugin.py:128
+msgid "Nu există drept de scriere în dosarul alegerii."
+msgstr "Nessun diritto di scrittura nella cartella della scelta."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:161
+#: lib/python/Screens/HdsYouTube.py:2721
+msgid ""
+"Pagina YouTube nu a putut fi deschisă pe receptor. Încearcă din nou din "
+"Aplicații."
+msgstr ""
+"La pagina YouTube non ha potuto essere aperta sul ricevitore. Riprova da "
+"Applicazioni."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:53
+msgid ""
+"Pagina contului YouTube se deschide pe receptor. Autentificarea rămâne în "
+"navigatorul receptorului."
+msgstr ""
+"La pagina account YouTube si apre sul ricevitore. L'autenticazione rimane "
+"nel browser del ricevitore."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:156
+msgid "Pagina contului nu este validă."
+msgstr "La pagina account non è valida."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:493
+msgid "Pagina oficială folosește contul conectat în navigatorul receptorului."
+msgstr ""
+"La pagina ufficiale usa l'account connesso nel browser del ricevitore."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:490
+msgid "Pentru cont folosește pagina YouTube"
+msgstr "Per l'account usa la pagina YouTube"
+
+#: lib/python/Screens/HdsYouTube.py:1173
+#, python-format
+msgid "Pentru cont folosește pagina YouTube: %s"
+msgstr "Per l'account usa la pagina YouTube: %s"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/alimentare_web.py:1476
+msgid "Permite pornirea de pe stick"
+msgstr "Permetti avvio da stick"
+
+#: lib/python/Screens/ChannelSelection.py:341
+msgid "Picture in Picture"
+msgstr "Picture in Picture"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/resetare_web.py:465
+msgid ""
+"Programările încheiate și jurnalele de cădere se păstrează 14 zile. Copiile "
+"automate păstrează numărul ales la Copia setărilor. Copiile făcute de mână "
+"rămân."
+msgstr ""
+"Le programmazioni concluse e i log di arresto anomalo si mantengono 14 "
+"giorni. Le copie automatiche mantengono il numero scelto in Copia delle "
+"impostazioni. Le copie fatte a mano rimangono."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:491
+msgid "Recomandările contului"
+msgstr "Consigli account"
+
+#: lib/python/Screens/HdsYouTube.py:1176
+msgid "Recomandările contului în pagina YouTube"
+msgstr "Consigli account nella pagina YouTube"
+
+#: tools/verifica-recuperare-h8.py:61
+msgid "Recovery files for the selected model are missing."
+msgstr "I file di ripristino per il modello selezionato mancano."
+
+#: lib/python/Components/HdsCatalogPlugin.py:10
+msgid "Se incarca lista de categorii. Asteptati."
+msgstr "Caricamento della lista categorie in corso. Attendere."
+
+#: lib/python/Components/HdsListeInternet.py:161
+msgid "Se lucrează la liste. Încearcă din nou după terminare."
+msgstr "Elaborazione delle liste in corso. Riprova al termine."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/resetare_web.py:493
+msgid "Setarea a fost salvată."
+msgstr "L'impostazione è stata salvata."
+
+#: lib/python/Components/HdsAlegerePornirePlugin.py:124
+msgid ""
+"Spațiul sau numărul de fișiere disponibile pe volum s-a epuizat. Eliberați "
+"spațiu, apoi alegeți din nou imaginea."
+msgstr ""
+"Lo spazio o il numero di file disponibili sul volume si è esaurito. Liberare"
+" spazio, poi scegliere di nuovo l'immagine."
+
+#: lib/python/Components/HdsTuxtxtCompat.py:54
+msgid "Teletext HD Satelit"
+msgstr "Teletext HD Satelit"
+
+#: lib/python/Components/HdsWarp.py:48
+msgid "The WARP account file is unavailable."
+msgstr "Il file account WARP non è disponibile."
+
+#: lib/python/Components/HdsWarp.py:62
+msgid "The WARP profile could not be generated. Try again later."
+msgstr "Il profilo WARP non ha potuto essere generato. Riprova più tardi."
+
+#: lib/python/Components/HdsWarp.py:75
+msgid "The WARP profile could not be saved."
+msgstr "Il profilo WARP non ha potuto essere salvato."
+
+#: lib/python/Components/HdsWarp.py:69
+msgid "The WARP profile is invalid. The existing VPN settings were kept."
+msgstr ""
+"Il profilo WARP non è valido. Le impostazioni VPN esistenti sono state "
+"mantenute."
+
+#: lib/python/Components/HdsWarp.py:66
+msgid "The WARP profile is too large."
+msgstr "Il profilo WARP è troppo grande."
+
+#: lib/python/Components/HdsWarp.py:44
+msgid "The WARP profile utility is unavailable."
+msgstr "L'utility del profilo WARP non è disponibile."
+
+#: lib/python/Components/HdsTuxtxtCompat.py:55
+msgid "Tuxtxt este pentru alt Python. Se folosește teletextul imaginii."
+msgstr "Tuxtxt è per un altro Python. Si usa il teletext dell'immagine."
+
+#: tools/verifica-recuperare-h8.py:36
+msgid "Unknown model."
+msgstr "Modello sconosciuto."
+
+#: lib/python/Components/HdsAlegerePornirePlugin.py:130
+msgid "Verificați discul și dosarul alegerii înainte de a încerca din nou."
+msgstr "Verificate il disco e la cartella della scelta prima di riprovare."
+
+#: data/setup.xml:42
+msgid "Verifică porturile DiSEqC după salvare"
+msgstr "Verifica porte DiSEqC dopo il salvataggio"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/youtube_web.py:491
+msgid "Vizionează mai târziu"
+msgstr "Guarda dopo"
+
+#: lib/python/Screens/HdsYouTube.py:1175
+msgid "Vizionează mai târziu în pagina YouTube"
+msgstr "Guarda dopo nella pagina YouTube"
+
+#: lib/python/Components/HdsAlegerePornirePlugin.py:126
+msgid ""
+"Volumul este disponibil numai pentru citire. Verificați volumul înainte de a"
+" încerca din nou."
+msgstr ""
+"Il volume è disponibile solo in lettura. Verificate il volume prima di "
+"riprovare."
+
+#: lib/python/Components/HdsWarp.py:70
+msgid ""
+"WARP profile created. Select Cloudflare WARP and start the VPN when ready."
+msgstr ""
+"Profilo WARP creato. Seleziona Cloudflare WARP e avvia la VPN quando pronto."
+
+#: lib/python/Components/Converter/HdsConvertoareStraine.py:2671
+msgid "folosit"
+msgstr "usato"
+
+#: lib/python/Components/Renderer/HdsRandatoareStraine.py:523
+msgid "indisponibil"
+msgstr "non disponibile"
+
+#: lib/python/Components/HdsDosarPlugin.py:40
+msgid "Ținta aleasă nu mai este disponibilă. Lista a fost reîmprospătată."
+msgstr ""
+"La destinazione scelta non è più disponibile. La lista è stata aggiornata."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:32
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:134
+msgid " Unele liste nu au răspuns."
+msgstr " Alcune liste non hanno risposto."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:42
+msgid "Adaugă URL"
+msgstr "Aggiungi URL"
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py:100
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:21
+msgid "Adresa listei DVB-I"
+msgstr "Indirizzo lista DVB-I"
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:25
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:74
+msgid "Adresa listei nu este validă."
+msgstr "L'indirizzo della lista non è valido."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:23
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:56
+msgid "Adresa listei trebuie să înceapă cu http:// sau https://."
+msgstr "L'indirizzo della lista deve iniziare con http:// o https://."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:6
+msgid "Albastru: Adaugă URL"
+msgstr "Blu: Aggiungi URL"
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:22
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:53
+msgid "Alege țara din listă."
+msgstr "Scegli il paese dall'elenco."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:31
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:134
+#, python-format
+msgid "Am încărcat %d canale.%s"
+msgstr "Ho caricato %d canali.%s"
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:7
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:13
+msgid "Canale de pe internet (DVB-I HD Satelit)"
+msgstr "Canali via Internet (DVB-I HD Satelit)"
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:8
+#: pluginuri-feed/HdsDvbIIndependent/plugin.py:38
+msgid "Canale de pe internet, după țară"
+msgstr "Canali via Internet, per paese"
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:43
+msgid "Cererea nu a reușit."
+msgstr "La richiesta non è riuscita."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:39
+msgid "Cheia de acces apare pe receptor, în extensia HD Satelit DVB-I."
+msgstr ""
+"La chiave di accesso appare sul ricevitore, nell'estensione HD Satelit "
+"DVB-I."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:44
+#: pluginuri-feed/HdsDvbIIndependent/web.py:62
+msgid "Cheia de acces nu este corectă."
+msgstr "La chiave di accesso non è corretta."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:40
+msgid "Cheie "
+msgstr "Chiave "
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:6
+msgid "Galben: Registre"
+msgstr "Giallo: Registri"
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py:49
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:13
+msgid "Include și canalele RTL Italia: "
+msgstr "Includi anche i canali RTL Italia: "
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py:67
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:16
+msgid "Interfața web este oprită."
+msgstr "Interfaccia web disattivata."
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py:49
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:14
+msgid "Interfață web: "
+msgstr "Interfaccia web: "
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py:42
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:15
+msgid "Interfață web: port 18781. Cheia de acces: "
+msgstr "Interfaccia web: porta 18781. Chiave di accesso: "
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py:33
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:9
+msgid ""
+"Italia Internet este o alternativă din surse oficiale, separată de lista "
+"națională DVB-I."
+msgstr ""
+"Italia Internet è una lista alternativa da fonti ufficiali, separata dalla "
+"lista nazionale DVB-I."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:41
+msgid ""
+"Italia Internet și completarea RTL folosesc surse oficiale de internet. Sunt"
+" separate de lista națională DVB-I."
+msgstr ""
+"Italia Internet e i canali RTL aggiuntivi usano fonti Internet ufficiali. "
+"Sono separati dalla lista nazionale DVB-I."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:26
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:78
+msgid "Lista este prea mare."
+msgstr "La lista è troppo grande."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:28
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:120
+msgid "Lista nu conține canale de internet."
+msgstr "La lista non contiene canali via Internet."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:24
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:58
+msgid "Liste nevalide."
+msgstr "Liste non valide."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:30
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:130
+msgid "Listele de dinainte rămân. Nicio listă nu a furnizat canale."
+msgstr "Le liste precedenti restano. Nessuna lista ha fornito canali."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:33
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:136
+msgid "Listele nu s-au putut salva. Listele de dinainte rămân."
+msgstr "Salvataggio non riuscito. Le liste precedenti restano."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:35
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:189
+msgid "Listele se reîncarcă. Așteaptă terminarea lor."
+msgstr "Le liste vengono ricaricate. Attendi il termine."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:29
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:124
+msgid "O listă nu a răspuns sau nu conține canale de internet."
+msgstr "Un elenco non ha risposto o non contiene canali Internet."
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py:66
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:17
+msgid ""
+"Portul web 18781 este ocupat. Alege alt serviciu sau oprește-l înainte."
+msgstr ""
+"La porta web 18781 è occupata. Scegli un altro servizio o fermalo prima."
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py:118
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:37
+msgid "Registre actualizate. Alege țara și apasă Verde."
+msgstr "Registri aggiornati. Scegli il paese e premi Verde."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:43
+msgid "Reîncarcă listele"
+msgstr "Ricarica gli elenchi"
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:5
+msgid "Roșu: Înapoi"
+msgstr "Rosso: Indietro"
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:10
+msgid ""
+"Roșu: Înapoi   Verde: Reîncarcă   Galben: Registre   Albastru: Adaugă URL"
+msgstr ""
+"Rosso: Indietro   Verde: Ricarica   Giallo: Registri   Blu: Aggiungi URL"
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py:69
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:18
+msgid "Salvat. Verde reîncarcă listele."
+msgstr "Salvato. Premi Verde per ricaricare gli elenchi."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:27
+#: pluginuri-feed/HdsDvbIIndependent/motor.py:104
+msgid "Se descarcă listele..."
+msgstr "Scaricamento delle liste..."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:5
+msgid "Verde: Reîncarcă"
+msgstr "Verde: Ricarica"
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:45
+#: pluginuri-feed/HdsDvbIIndependent/web.py:87
+msgid "Încărcarea nu a reușit."
+msgstr "Caricamento non riuscito."
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py:123
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:38
+msgid "Încărcarea nu a reușit. Listele de dinainte rămân."
+msgstr "Caricamento non riuscito. Le liste precedenti restano."
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:42
+msgid "Întreabă registrele"
+msgstr "Interroga i registri"
+
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:20
+msgid "Șterge adresa proprie "
+msgstr "Elimina indirizzo personale "
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py:54
+#: pluginuri-feed/HdsDvbIIndependent/limba.py:19
+#, python-format
+msgid "Șterge adresa proprie %d"
+msgstr "Elimina indirizzo personale %d"
+
+#: data/setup.xml
+msgid "Fundalul radio din fișierul comun"
+msgstr "Sfondo radio dal file comune"
+
+#: data/setup.xml
+msgid ""
+"Nu (din fabrică): la posturile de radio se vede fundalul temei sau cel ales "
+"în galeria siglelor. Da: se vede fișierul comun "
+"/usr/share/enigma2/radio.mvi, pe care îl poți înlocui cu al tău. O cale "
+"aleasă de tine rămâne. Schimbarea se vede pe loc; fundalul din galerie trece"
+" pe noul fișier la următoarea pornire."
+msgstr ""
+"No (di fabbrica): sulle stazioni radio si vede lo sfondo del tema o quello "
+"scelto nella galleria dei loghi. Sì: si vede il file comune "
+"/usr/share/enigma2/radio.mvi, che puoi sostituire con il tuo. Un percorso "
+"scelto da te resta. La modifica si vede subito; lo sfondo della galleria "
+"passa al nuovo file al prossimo avvio."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/vremea_web.py
+msgid "Orașul din extensia meteo"
+msgstr "Città dall'estensione meteo"
+
+#: lib/python/Screens/HdsVremea.py
+#, python-format
+msgid "Orașul din extensia meteo: %s"
+msgstr "Città dall'estensione meteo: %s"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/vremea_web.py
+msgid ""
+"Cu orașul automat ales, Da folosește orașul salvat în extensia meteo, dacă "
+"are coordonate valide."
+msgstr ""
+"Con la città automatica scelta, Sì usa la città salvata nell'estensione "
+"meteo, se ha coordinate valide."
+
+#: lib/python/Components/HdsDvbIItalia.py
+msgid ""
+"Lista națională DVB-I italiană configurată nu este disponibilă. Italia "
+"Internet este o listă alternativă din surse oficiale; canalele locale se "
+"completează din Legal Online TV Channels, dacă este instalat."
+msgstr ""
+"La lista nazionale DVB-I italiana configurata non è disponibile. Italia "
+"Internet è una lista alternativa da fonti ufficiali; i canali locali si "
+"completano da Legal Online TV Channels, se è installato."
+
+#: pluginuri-feed/HdsDvbIIndependent/italia.py
+msgid ""
+"Lista națională DVB-I italiană configurată nu este disponibilă. Italia "
+"Internet este o listă alternativă din surse oficiale; canalele locale vin "
+"din catalogul inclus în plugin sau din Legal Online TV Channels, dacă este "
+"instalat."
+msgstr ""
+"La lista nazionale DVB-I italiana configurata non è disponibile. Italia "
+"Internet è una lista alternativa da fonti ufficiali; i canali locali vengono"
+" dal catalogo incluso nel plugin o da Legal Online TV Channels, se è "
+"installato."
+
+#: data/setup.xml
+msgid "Verificarea ciclului cheii (aruncă un răspuns greșit și îl folosește pe al celeilalte linii)"
+msgstr "Verifica del ciclo della chiave (scarta una risposta errata e usa quella dell'altra linea)"
+
+#: data/setup.xml
+msgid "Nu (din fabrică): modulul de acces folosește cheia care vine prima, ca până acum. Da: la pornirea OSCam, OSCam-emu sau NCam, receptorul pune în [cache] din fișierul .conf al modulului cwcycle_check_enable = 1, cwcycle_check_caid cu sistemele de mai jos și cwcycle_onbad = 1. La NCam pune și cwcycle_onbad_lg = 1: o cheie marcată lg (făcută de card) care rupe șirul este aruncată și ea, cât timp altă linie răspunde la aceeași cerere. O cheie care rupe șirul cheilor canalului este aruncată, iar pentru aceeași cerere se folosește cheia celeilalte linii, ca imaginea să nu se oprească. Ajută numai cu cel puțin două linii care dau canalul și cu lb_mode = 0 în [global], cum e în configurarea receptorului; fără rândul lb_mode, NCam întreabă întâi o singură linie. Rândurile cwcycle_ scrise de tine rămân cum sunt. Modulul pornit se repornește singur după terminarea înregistrărilor, PiP și fluxurilor spre alt aparat. Copia de dinainte rămâne lângă fișier. Nu: receptorul scoate numai rândurile puse de el."
+msgstr "No (predefinito di fabbrica): il modulo di accesso usa la chiave che arriva per prima, come finora. Sì: all'avvio di OSCam, OSCam-emu o NCam, il ricevitore inserisce nella sezione [cache] del file .conf del modulo cwcycle_check_enable = 1, cwcycle_check_caid con i sistemi indicati sotto e cwcycle_onbad = 1. Con NCam inserisce anche cwcycle_onbad_lg = 1: una chiave marcata lg (fatta da una carta) che interrompe la sequenza viene scartata anch'essa, finché un'altra linea risponde alla stessa richiesta. Una chiave che interrompe la sequenza delle chiavi del canale viene scartata e, per la stessa richiesta, viene usata la chiave dell'altra linea, così l'immagine non si blocca. È utile solo con almeno due linee che forniscono il canale e con lb_mode = 0 in [global], come nella configurazione del ricevitore; senza la riga lb_mode, NCam interroga prima una sola linea. Le righe cwcycle_ scritte da te restano invariate. Il modulo attivo si riavvia da solo al termine delle registrazioni, del PiP e dei flussi verso un altro dispositivo. La copia precedente resta accanto al file. No: il ricevitore rimuove solo le righe che ha inserito."
+
+#: data/setup.xml
+msgid "Sistemele pentru verificarea ciclului cheii"
+msgstr "Sistemi per la verifica del ciclo della chiave"
+
+#: data/setup.xml
+msgid "Codurile sistemelor de acces (CAID) la care se verifică ciclul cheii, despărțite prin virgulă. Din fabrică 183E, singurul încercat: 22 de minute fără nicio cheie bună aruncată. Adaugă alt sistem numai după o probă pe un canal al lui: dacă furnizorul schimbă ambele jumătăți ale cheii deodată, verificarea ar arunca și chei bune. Gol sau greșit: 183E."
+msgstr "I codici dei sistemi di accesso (CAID) per cui verificare il ciclo della chiave, separati da virgole. Valore predefinito di fabbrica: 183E, l'unico provato: 22 minuti senza scartare nemmeno una chiave valida. Aggiungi un altro sistema solo dopo averlo provato su un suo canale: se il provider cambia entrambe le metà della chiave contemporaneamente, la verifica scarterebbe anche chiavi valide. Vuoto o errato: 183E."
+
+#: lib/python/Components/HdsAccesLocal.py
+msgid "Verificarea ciclului cheii este pornită pentru: %s."
+msgstr "La verifica del ciclo della chiave è attiva per: %s."
+
+#: lib/python/Components/HdsAccesLocal.py
+msgid "Verificarea ciclului cheii: cwcycle_check_enable din configurarea ta a rămas cum l-ai scris."
+msgstr "Verifica del ciclo della chiave: cwcycle_check_enable nella tua configurazione è rimasto come lo hai scritto."
+
+#: lib/python/Screens/HdsVpn.py lib/python/Plugins/Extensions/HdsWebControl/vpn_web.py
+msgid "Test DNS"
+msgstr "Test DNS"
+
+#: lib/python/Screens/HdsVpn.py lib/python/Plugins/Extensions/HdsWebControl/vpn_web.py
+msgid "Folosește DNS-ul tunelului"
+msgstr "Usa il DNS del tunnel"
+
+#: lib/python/Components/HdsVpn.py
+msgid "Se testează DNS-ul..."
+msgstr "Test del DNS in corso..."
+
+#: lib/python/Components/HdsVpn.py
+msgid "prin tunel"
+msgstr "attraverso il tunnel"
+
+#: lib/python/Components/HdsVpn.py
+msgid "în afara tunelului"
+msgstr "fuori dal tunnel"
+
+#: lib/python/Components/HdsVpn.py
+msgid "blocat de VPN"
+msgstr "bloccato dalla VPN"
+
+#: lib/python/Components/HdsVpn.py
+msgid "neclar"
+msgstr "non chiaro"
+
+#: lib/python/Components/HdsVpn.py
+msgid "VPN oprit"
+msgstr "VPN spenta"
+
+#: lib/python/Components/HdsVpn.py
+msgid "fără server DNS"
+msgstr "nessun server DNS"
+
+#: lib/python/Components/HdsVpn.py
+#, python-format
+msgid "DNS prin tunel: %s."
+msgstr "DNS attraverso il tunnel: %s."
+
+#: lib/python/Components/HdsVpn.py
+#, python-format
+msgid ""
+"DNS în afara tunelului: %s. Cererile DNS ocolesc VPN-ul și se văd la "
+"furnizorul de internet."
+msgstr ""
+"DNS fuori dal tunnel: %s. Le richieste DNS aggirano la VPN e sono visibili "
+"al provider internet."
+
+#: lib/python/Components/HdsVpn.py
+#, python-format
+msgid ""
+"DNS blocat (%s): nimic nu iese pe lângă tunel, dar numele nu se găsesc până "
+"revine VPN-ul."
+msgstr ""
+"DNS bloccato (%s): niente passa fuori dal tunnel, ma i nomi non vengono "
+"trovati finché non torna la VPN."
+
+#: lib/python/Components/HdsVpn.py
+#, python-format
+msgid "Nu se vede pe unde pleacă DNS-ul spre %s."
+msgstr "Non si capisce che strada prende il DNS verso %s."
+
+#: lib/python/Components/HdsVpn.py
+#, python-format
+msgid "VPN-ul este oprit: DNS-ul merge direct, prin %s."
+msgstr "La VPN è spenta: il DNS passa direttamente da %s."
+
+#: lib/python/Components/HdsVpn.py
+msgid "Receptorul nu are niciun server DNS în /etc/resolv.conf."
+msgstr "Il ricevitore non ha nessun server DNS in /etc/resolv.conf."
+
+#: lib/python/Components/HdsVpn.py
+#, python-format
+msgid "Nume găsite: %d din %d."
+msgstr "Nomi trovati: %d su %d."
+
+#: lib/python/Components/HdsVpn.py
+msgid "Serverul DNS nu a răspuns."
+msgstr "Il server DNS non ha risposto."
+
+#: lib/python/Components/HdsVpn.py
+msgid ""
+"Testul e pentru navigator și HbbTV; restul receptorului folosește DNS-ul de "
+"acasă."
+msgstr ""
+"Il test è per il browser e HbbTV; il resto del ricevitore usa il DNS di "
+"casa."
+
+#: lib/python/Components/HdsVpn.py
+msgid "Alege Da la Folosește DNS-ul tunelului ca DNS-ul să treacă prin VPN."
+msgstr ""
+"Scegli sì alla voce «Usa il DNS del tunnel» per far passare il DNS "
+"attraverso la VPN."
+
+#: lib/python/Components/HdsVpn.py
+msgid ""
+"Fișierul WireGuard nu are un server DNS în rețelele care trec prin tunel."
+msgstr ""
+"Nel file WireGuard non c'è un server DNS nelle reti che passano attraverso "
+"il tunnel."
+
+#: lib/python/Components/HdsVpn.py
+msgid "Repornește VPN-ul și fă testul din nou."
+msgstr "Riavvia la VPN e ripeti il test."
+
+#: lib/python/Components/HdsVpn.py
+msgid ""
+"Da: cât VPN-ul e pornit, cererile DNS merg prin tunel, la serverul DNS din "
+"configurarea lui, și în modul cu adresele alese. La oprire revine DNS-ul de "
+"acasă. Nu: ca până acum."
+msgstr ""
+"Sì: con la VPN accesa, le richieste DNS passano dal tunnel al server DNS "
+"della sua configurazione, anche nella modalità con gli indirizzi scelti. "
+"Quando la VPN si spegne, torna il DNS di casa. No: come prima."
+
+#: lib/python/Components/HdsVpn.py
+msgid ""
+"Arată dacă cererile DNS pleacă prin tunelul VPN sau îl ocolesc spre DNS-ul "
+"furnizorului de internet."
+msgstr ""
+"Mostra se le richieste DNS passano attraverso il tunnel VPN o lo aggirano e "
+"vanno al DNS del provider internet."
+
+#: lib/python/Components/HdsVpn.py
+msgid "Cu Folosește DNS-ul tunelului, DNS-ul trece și el prin VPN."
+msgstr "Con «Usa il DNS del tunnel», anche il DNS passa attraverso la VPN."
+
+#: lib/python/Screens/HdsVpn.py
+msgid ""
+"DNS-ul ocolește tunelul VPN. Folosești DNS-ul tunelului cât VPN-ul e pornit?"
+msgstr ""
+"Il DNS aggira il tunnel VPN. Vuoi attivare «Usa il DNS del tunnel» quando "
+"la VPN è accesa?"
+
+#: lib/python/Screens/HdsVpn.py lib/python/Plugins/Extensions/HdsWebControl/vpn_web.py
+msgid "Fixează adresele site-urilor alese"
+msgstr "Fissa gli indirizzi dei siti scelti"
+
+#: lib/python/Components/HdsVpn.py
+msgid ""
+"Da: numele scrise la Alte adrese rămân pe adresele trecute prin VPN "
+"(receptorul le fixează și le reîmprospătează la 2 minute), ca să nu iasă pe "
+"lângă VPN când serverul își schimbă adresa. Nu: ca până acum."
+msgstr ""
+"Sì: i nomi inseriti in Altri indirizzi restano associati agli indirizzi IP "
+"che passano dalla VPN (il ricevitore li fissa e li aggiorna ogni 2 minuti), "
+"così non aggirano la VPN quando il server cambia indirizzo. No: come prima."
+
+#: lib/python/Screens/HdsVpn.py
+msgid "Canale refuzate"
+msgstr "Canali rifiutati"
+
+#: lib/python/Components/HdsVpn.py
+#, python-format
+msgid "%s: HTTP %d, încercat prin VPN (%s), la %s"
+msgstr "%s: HTTP %d, provato tramite VPN (%s), alle %s"
+
+#: lib/python/Components/HdsVpn.py
+#, python-format
+msgid "%s: HTTP %d, încercat prin VPN, la %s"
+msgstr "%s: HTTP %d, provato tramite VPN, alle %s"
+
+#: lib/python/Components/HdsVpn.py
+#, python-format
+msgid "%s: HTTP %d, încercat direct, fără VPN, la %s"
+msgstr "%s: HTTP %d, provato direttamente, senza VPN, alle %s"
+
+#: lib/python/Components/HdsVpn.py
+msgid ""
+"Dacă sursa e numai pentru o țară, alege un server VPN din țara ei și lasă "
+"canalul să treacă prin VPN."
+msgstr ""
+"Se la sorgente è solo per un Paese, scegli un server VPN di quel Paese e "
+"lascia passare il canale dalla VPN."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "Adresa de e-mail a contului"
+msgstr "Indirizzo e-mail dell'account"
+
+#: lib/python/Components/HdsServiciiRedare.py
+msgid "Adresa locală nu este validă."
+msgstr "L'indirizzo locale non è valido."
+
+#: lib/python/Components/HdsServiciiDisney.py lib/python/Components/HdsServiciiMax.py lib/python/Components/HdsServiciiRedare.py
+msgid "Adresa serviciului nu este validă."
+msgstr "L'indirizzo del servizio non è valido."
+
+#: lib/python/Screens/HdsServicii.py
+msgid "Am cerut codul. Scrie codul primit prin e-mail cu butonul roșu."
+msgstr "Codice richiesto. Digita il codice ricevuto via e-mail con il tasto rosso."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py
+msgid "Am cerut codul. Scrie codul primit prin e-mail."
+msgstr "Codice richiesto. Digita il codice ricevuto via e-mail."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "Catalog"
+msgstr "Catalogo"
+
+#: lib/python/Components/HdsServiciiDisney.py lib/python/Components/HdsServiciiMax.py
+msgid "Catalogul ales nu este valid."
+msgstr "Il catalogo scelto non è valido."
+
+#: lib/python/Components/HdsServiciiDisney.py
+msgid "Codul a expirat. Cere un cod nou."
+msgstr "Il codice è scaduto. Richiedine uno nuovo."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "Codul primit prin e-mail"
+msgstr "Codice ricevuto via e-mail"
+
+#: lib/python/Components/HdsServicii.py lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py
+msgid "Comanda aleasă nu este validă."
+msgstr "Il comando scelto non è valido."
+
+#: lib/python/Components/HdsServiciiDisney.py lib/python/Components/HdsServiciiMax.py
+msgid "Conectarea contului a expirat. Conectează-l din nou."
+msgstr "La connessione all'account è scaduta. Collegalo di nuovo."
+
+#: lib/python/Screens/HdsServicii.py
+msgid "Conectează contul cu butonul roșu."
+msgstr "Collega l'account con il tasto rosso."
+
+#: lib/python/Components/HdsServiciiDisney.py lib/python/Components/HdsServiciiMax.py
+msgid "Conectează contul pentru a continua."
+msgstr "Collega l'account per continuare."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "Cont conectat."
+msgstr "Account collegato."
+
+#: lib/python/Components/HdsServiciiDisney.py lib/python/Components/HdsServiciiMax.py
+msgid "Contul a fost deconectat."
+msgstr "L'account è stato scollegato."
+
+#: lib/python/Components/HdsServiciiCont.py lib/python/Components/HdsServiciiMax.py
+msgid "Contul este deconectat acum, dar conectarea salvată nu a putut fi ștearsă de pe receptor."
+msgstr "L'account ora è scollegato, ma non è stato possibile eliminare dal ricevitore l'accesso salvato."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py
+msgid "Datele de conectare se trimit în formular."
+msgstr "I dati di accesso vengono inviati nel modulo."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "Deconectezi contul?"
+msgstr "Scollegare l'account?"
+
+#: lib/python/Components/HdsServiciiDisney.py lib/python/Components/HdsServiciiMax.py
+msgid "Filmul ales nu este valid."
+msgstr "Il film scelto non è valido."
+
+#: lib/python/Components/HdsServiciiHls.py
+msgid "Filmul are o protecție pe care receptorul nu o poate folosi."
+msgstr "Il film ha una protezione che il ricevitore non può usare."
+
+#: lib/python/Components/HdsServiciiHls.py
+msgid "Filmul are o structură pe care receptorul nu o poate reda încă."
+msgstr "Il film ha una struttura che il ricevitore non può ancora riprodurre."
+
+#: lib/python/Components/HdsServiciiHls.py
+msgid "Filmul are prea multe părți separate."
+msgstr "Il film ha troppe parti separate."
+
+#: lib/python/Components/HdsServiciiHls.py
+msgid "Filmul are prea multe segmente."
+msgstr "Il film ha troppi segmenti."
+
+#: lib/python/Components/HdsServiciiHls.py
+msgid "Filmul vine în segmente MPEG-TS; pe receptor merge aici numai formatul fMP4."
+msgstr "Il film arriva in segmenti MPEG-TS; sul ricevitore qui funziona solo il formato fMP4."
+
+#: lib/python/Components/HdsServiciiCont.py
+msgid "Fișierul contului este prea mare."
+msgstr "Il file dell'account è troppo grande."
+
+#: lib/python/Components/HdsServiciiCont.py lib/python/Components/HdsServiciiMax.py
+msgid "Fișierul contului nu este disponibil."
+msgstr "Il file dell'account non è disponibile."
+
+#: lib/python/Components/HdsServiciiRedare.py
+msgid "Intervalul cerut nu este valid."
+msgstr "L'intervallo richiesto non è valido."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "Lista mea"
+msgstr "La mia lista"
+
+#: lib/python/Components/HdsServicii.py
+msgid "Lista s-a schimbat. Alege din nou."
+msgstr "La lista è cambiata. Scegli di nuovo."
+
+#: lib/python/Components/HdsServiciiRedare.py
+msgid "Manifestul are descrieri media incompatibile."
+msgstr "Il manifest ha descrizioni dei contenuti multimediali incompatibili."
+
+#: lib/python/Components/HdsServiciiRedare.py
+msgid "Manifestul are mai multe căi media; alegerea lor trebuie confirmată de client."
+msgstr "Il manifest ha più percorsi multimediali; il client deve confermare quale usare."
+
+#: lib/python/Components/HdsServiciiRedare.py
+msgid "Manifestul are prea multe adrese."
+msgstr "Il manifest ha troppi indirizzi."
+
+#: lib/python/Components/HdsServiciiRedare.py
+msgid "Manifestul nu este valid."
+msgstr "Il manifest non è valido."
+
+#: lib/python/Screens/HdsServicii.py
+msgid "OK: deschide serviciul   EXIT: închide"
+msgstr "OK: apri il servizio   EXIT: chiudi"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "PIN-ul profilului"
+msgstr "PIN del profilo"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py
+msgid "PIN-ul se trimite în formular."
+msgstr "Il PIN viene inviato nel modulo."
+
+#: lib/python/Components/HdsServiciiDisney.py lib/python/Components/HdsServiciiMax.py
+msgid "Profilul ales nu este valid."
+msgstr "Il profilo scelto non è valido."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "Profiluri"
+msgstr "Profili"
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py
+msgid "Receptorul este ocupat. Încearcă din nou după închiderea ferestrei de pe ecran."
+msgstr "Il ricevitore è occupato. Riprova dopo aver chiuso la finestra sullo schermo."
+
+#: lib/python/Components/HdsServiciiDisney.py
+msgid "Redarea acestui format nu este încă pregătită pe receptor."
+msgstr "La riproduzione di questo formato non è ancora pronta sul ricevitore."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "Redarea nu a pornit. Încearcă din nou."
+msgstr "La riproduzione non è partita. Riprova."
+
+#: lib/python/Components/HdsServiciiRedare.py
+msgid "Redarea s-a închis."
+msgstr "Riproduzione chiusa."
+
+#: lib/python/Screens/HdsServicii.py
+msgid "Roșu: cont   Verde: catalog   Galben: caută   Albastru: profil   MENU: opțiuni"
+msgstr "Rosso: account   Verde: catalogo   Giallo: cerca   Blu: profilo   MENU: opzioni"
+
+#: lib/python/Components/HdsServiciiRedare.py
+msgid "Răspunsul serviciului are un format neașteptat."
+msgstr "La risposta del servizio ha un formato inatteso."
+
+#: lib/python/Components/HdsServiciiCont.py lib/python/Components/HdsServiciiMax.py lib/python/Components/HdsServiciiRedare.py
+msgid "Răspunsul serviciului este prea mare."
+msgstr "La risposta del servizio è troppo grande."
+
+#: lib/python/Components/HdsServiciiDisney.py
+msgid "Scrie adresa de e-mail a contului."
+msgstr "Digita l'indirizzo e-mail dell'account."
+
+#: lib/python/Components/HdsServiciiDisney.py lib/python/Components/HdsServiciiMax.py
+msgid "Scrie ce vrei să cauți."
+msgstr "Digita cosa vuoi cercare."
+
+#: lib/python/Components/HdsServiciiDisney.py
+msgid "Scrie codul de șase cifre primit prin e-mail."
+msgstr "Digita il codice di sei cifre ricevuto via e-mail."
+
+#: lib/python/Components/HdsServiciiRedare.py
+msgid "Segmentul cerut nu este valid."
+msgstr "Il segmento richiesto non è valido."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "Servicii cu cont"
+msgstr "Servizi con account"
+
+#: lib/python/Components/HdsServiciiRedare.py
+msgid "Serviciul a redirecționat cererea de prea multe ori."
+msgstr "Il servizio ha reindirizzato la richiesta troppe volte."
+
+#: lib/python/Components/HdsServiciiDisney.py lib/python/Components/HdsServiciiMax.py lib/python/Components/HdsServiciiRedare.py
+#, python-format
+msgid "Serviciul a refuzat cererea (HTTP %d)."
+msgstr "Il servizio ha rifiutato la richiesta (HTTP %d)."
+
+#: lib/python/Components/HdsServiciiCont.py lib/python/Components/HdsServiciiMax.py
+msgid "Serviciul a trimis date într-un format neașteptat."
+msgstr "Il servizio ha inviato dati in un formato inatteso."
+
+#: lib/python/Components/HdsServicii.py
+msgid "Serviciul a trimis date într-un format neașteptat. Încearcă din nou."
+msgstr "Il servizio ha inviato dati in un formato inatteso. Riprova."
+
+#: lib/python/Components/HdsServiciiHls.py
+msgid "Serviciul a trimis un început de film fără informații de timp."
+msgstr "Il servizio ha inviato l'inizio di un film senza informazioni sui tempi."
+
+#: lib/python/Components/HdsServicii.py lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py
+msgid "Serviciul ales nu este disponibil."
+msgstr "Il servizio scelto non è disponibile."
+
+#: lib/python/Components/HdsServiciiDisney.py
+msgid "Serviciul nu a acceptat această operație. Verifică datele și încearcă din nou."
+msgstr "Il servizio non ha accettato questa operazione. Controlla i dati e riprova."
+
+#: lib/python/Components/HdsServiciiDisney.py lib/python/Components/HdsServiciiMax.py
+msgid "Serviciul nu a confirmat conectarea contului."
+msgstr "Il servizio non ha confermato il collegamento dell'account."
+
+#: lib/python/Components/HdsServiciiDisney.py
+msgid "Serviciul nu a confirmat trimiterea codului."
+msgstr "Il servizio non ha confermato l'invio del codice."
+
+#: lib/python/Components/HdsServiciiDisney.py
+msgid "Serviciul nu a trimis configurația aplicației."
+msgstr "Il servizio non ha inviato la configurazione dell'app."
+
+#: lib/python/Components/HdsServiciiHls.py
+msgid "Serviciul nu a trimis datele de licență ale filmului."
+msgstr "Il servizio non ha inviato i dati della licenza del film."
+
+#: lib/python/Components/HdsServicii.py
+msgid "Serviciul nu a trimis informațiile de redare ale filmului. Încearcă din nou."
+msgstr "Il servizio non ha inviato le informazioni di riproduzione del film. Riprova."
+
+#: lib/python/Components/HdsServiciiHls.py
+msgid "Serviciul nu a trimis o listă HLS validă."
+msgstr "Il servizio non ha inviato un elenco HLS valido."
+
+#: lib/python/Components/HdsServiciiHls.py
+msgid "Serviciul nu a trimis o variantă de film pe care receptorul o poate reda."
+msgstr "Il servizio non ha inviato una versione del film che il ricevitore possa riprodurre."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "Serviciul nu a trimis titluri pentru această listă."
+msgstr "Il servizio non ha inviato i titoli per questa lista."
+
+#: lib/python/Components/HdsServiciiRedare.py
+msgid "Serviciul nu a trimis un manifest DASH."
+msgstr "Il servizio non ha inviato un manifest DASH."
+
+#: lib/python/Components/HdsServiciiDisney.py
+msgid "Serviciul nu arată catalogul pentru acest cont. Verifică abonamentul și profilul ales."
+msgstr "Il servizio non mostra il catalogo per questo account. Controlla l'abbonamento e il profilo scelto."
+
+#: lib/python/Components/HdsServiciiCont.py lib/python/Components/HdsServiciiMax.py lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py lib/python/Screens/HdsServicii.py
+msgid "Serviciul nu răspunde acum. Încearcă din nou."
+msgstr "Il servizio non risponde in questo momento. Riprova."
+
+#: lib/python/Components/HdsServiciiHls.py
+msgid "Sunetul și imaginea filmului nu au aceleași părți."
+msgstr "Audio e video del film non hanno le stesse parti."
+
+#: lib/python/Components/HdsServiciiHls.py
+msgid "Transmisiunile în direct HLS nu sunt încă pregătite pe receptor."
+msgstr "Le dirette HLS non sono ancora pronte sul ricevitore."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/servicii_native_web.py
+msgid "Trimite codul"
+msgstr "Invia il codice"
+
+#: lib/python/Components/HdsServiciiMax.py
+msgid "Serviciul nu a trimis informațiile de protecție ale filmului."
+msgstr "Il servizio non ha inviato le informazioni di protezione del film."
+
+#: lib/python/Components/HdsServiciiMax.py
+msgid "Serviciul nu a anunțat adresa acestei funcții."
+msgstr "Il servizio non ha comunicato l'indirizzo di questa funzione."
+
+#: lib/python/Components/HdsServiciiMax.py
+msgid "Catalogul serviciului este prea mare."
+msgstr "Il catalogo del servizio è troppo grande."
+
+#: lib/python/Components/HdsServiciiMax.py
+msgid "Serviciul nu a trimis un cod de conectare valid."
+msgstr "Il servizio non ha inviato un codice di accesso valido."
+
+#: lib/python/Components/HdsServiciiMax.py
+msgid "Sezonul ales nu este valid."
+msgstr "La stagione scelta non è valida."
+
+#: lib/python/Components/HdsServiciiMax.py
+msgid "Manifestul are informații DRM nevalide."
+msgstr "Il manifest ha informazioni DRM non valide."
+
+#: lib/python/Components/HdsServiciiMax.py
+#, python-format
+msgid "Serviciul a refuzat licența (HTTP %d)."
+msgstr "Il servizio ha rifiutato la licenza (HTTP %d)."
+
+#: data/menu.xml
+msgid "Conectezi contul și răsfoiești catalogul serviciului."
+msgstr "Colleghi l'account e sfogli il catalogo del servizio."
+
+#: lib/python/Components/HdsPluginExtern.py
+#, python-format
+msgid "VPN-ul imaginii merge și fără acest plugin: %s."
+msgstr "La VPN dell'immagine funziona anche senza questo plugin: %s."
+
+msgid "Ordinea sistemelor de acces"
+msgstr "Ordine dei sistemi di accesso"
+
+msgid "Ordinea învățată pe canal"
+msgstr "Ordine appreso per canale"
+
+msgid "SoftCSA și în configurarea ta"
+msgstr "SoftCSA anche nella tua configurazione"
+
+#: data/menu.xml
+msgid "Canalele cu mai multe sisteme de acces pornesc direct pe cel care merge."
+msgstr "I canali con più sistemi di accesso partono direttamente con quello che funziona."
+
+#: data/setup.xml
+msgid "Fluxul local când decodorul nu primește imaginea"
+msgstr "Flusso locale quando il decoder non riceve l'immagine"
+
+#: data/setup.xml
+msgid ""
+"Da (din fabrică): dacă un canal descifrat de receptor rămâne fără imagine "
+"fiindcă bucla nu-i trimite nimic decodorului, deși cheile vin, canalul trece"
+" singur, în câteva secunde, pe fluxul local al receptorului "
+"(127.0.0.1:8001), unde merge. Nu: canalul rămâne pe bucla receptorului, ca "
+"înainte."
+msgstr ""
+"Sì (predefinito di fabbrica): se un canale decrittato dal ricevitore resta "
+"senza immagine perché il loop non invia nulla al decoder, anche se le chiavi"
+" arrivano, il canale passa da solo, in pochi secondi, al flusso locale del "
+"ricevitore (127.0.0.1:8001), dove funziona. No: il canale resta sul loop del"
+" ricevitore, come prima."
+
+#: lib/python/Screens/HdsPaznic.py lib/python/Components/HdsCautaSetari.py
+#: lib/python/Plugins/Extensions/HdsWebControl/paznic_web.py
+msgid "Repornește forțat când oprirea se agață"
+msgstr "Riavvio forzato quando lo spegnimento si blocca"
+
+#: lib/python/Components/HdsCautaSetari.py
+msgid "repornire agățată oprire blocată multiboot priză"
+msgstr "riavvio bloccato spegnimento fermo multiboot presa"
+
+#: lib/python/Screens/HdsPaznic.py
+#: lib/python/Plugins/Extensions/HdsWebControl/paznic_web.py
+msgid ""
+"Dacă oprirea sau repornirea receptorului nu se termină în 2 minute, "
+"receptorul se repornește (sau se stinge) singur, ca să nu fie nevoie să-l "
+"scoți din priză."
+msgstr ""
+"Se lo spegnimento o il riavvio del ricevitore non termina entro 2 minuti, il"
+" ricevitore si riavvia (o si spegne) da solo, così non devi staccarlo dalla "
+"presa."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/paznic_web.py
+msgid "Se alege cu fortat=1 sau fortat=0."
+msgstr "Si sceglie con fortat=1 o fortat=0."
+
+#: lib/python/Components/HdsIptvLucru.py
+msgid "Motivul: serverul a răspuns cu codul %d, adresa nu mai există. Cere adresa nouă de la furnizor."
+msgstr "Motivo: il server ha risposto con il codice %d, l'indirizzo non esiste più. Chiedi il nuovo indirizzo al fornitore."
+
+#: lib/python/Components/HdsIptvLucru.py
+msgid "Motivul: serverul a răspuns cu codul %d."
+msgstr "Motivo: il server ha risposto con il codice %d."
+
+#: lib/python/Components/HdsIptvLucru.py
+msgid "Motivul: numele serverului nu se găsește (DNS). Verifică adresa scrisă."
+msgstr "Motivo: il nome del server non si trova (DNS). Controlla l'indirizzo che hai scritto."
+
+#: lib/python/Components/HdsIptvLucru.py
+msgid "Motivul: serverul nu a răspuns la timp."
+msgstr "Motivo: il server non ha risposto in tempo."
+
+#: lib/python/Components/HdsIptvLucru.py
+msgid "Motivul: serverul a refuzat legătura. Verifică portul din adresă."
+msgstr "Motivo: il server ha rifiutato la connessione. Controlla la porta nell'indirizzo."
+
+#: lib/python/Components/HdsIptvLucru.py
+msgid "Motivul: serverul a închis legătura înainte să răspundă."
+msgstr "Motivo: il server ha chiuso la connessione prima di rispondere."
+
+#: data/setup.xml
+msgid "Portalurile Stalker prin playerul 5002"
+msgstr "Portali Stalker con il player 5002"
+
+#: data/setup.xml
+msgid "Da: canalele portalurilor Stalker (MAC) pornesc prin playerul 5002 (exteplayer3) cât timp ServiceApp este instalat. La unele portaluri serverul închide fluxul la câteva zeci de secunde, iar 5002 merge mai departe fără opriri. Fără ServiceApp, sau dacă ai ales alt player pentru sursă, rămâne playerul ales. Nu: canalele portalurilor rămân pe playerul sursei (implicit 4097)."
+msgstr "Sì: i canali dei portali Stalker (MAC) partono con il player 5002 (exteplayer3) finché ServiceApp è installato. Su alcuni portali il server chiude il flusso dopo circa mezzo minuto, e 5002 continua senza interruzioni. Senza ServiceApp, o se hai scelto un altro player per la sorgente, resta il player scelto. No: i canali dei portali restano sul player della sorgente (4097 predefinito)."
+
+#: lib/python/Components/HdsPluginExtern.py
+#, python-format
+msgid "Media Center (Kodi) is already in the image: %s."
+msgstr "Media Center (Kodi) è già nell'immagine: %s."
+
+#: data/setup.xml
+msgid "Allow power off and receiver restart from apps"
+msgstr "Consenti alle applicazioni di spegnere e riavviare il ricevitore"
+
+#: data/setup.xml
+msgid ""
+"Yes: phone and computer apps that talk to the receiver (port 80, powerstate "
+"1 and 2) can turn it off completely or restart it, like the menu; during a "
+"recording the TV asks first. No: they can only put it in standby or restart "
+"the interface, as before."
+msgstr ""
+"Sì: le applicazioni del telefono e del computer che comunicano con il "
+"ricevitore (porta 80, powerstate 1 e 2) possono spegnerlo completamente o "
+"riavviarlo, come dal menu; durante una registrazione il televisore chiede "
+"prima conferma. No: possono solo metterlo in standby o riavviare "
+"l'interfaccia, come prima."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/aplicatii_web.py
+msgid "The receiver is turning off..."
+msgstr "Il ricevitore si sta spegnendo..."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/aplicatii_web.py
+msgid "The receiver is restarting..."
+msgstr "Il ricevitore si sta riavviando..."
+
+#: data/setup.xml
+msgid "Keep reader and server visible during assistance"
+msgstr "Il lettore e il server restano visibili durante l'assistenza remota"
+
+#: data/setup.xml
+msgid ""
+"Yes: the reader label and the server host chosen above stay on screen also "
+"while remote assistance runs or a screenshot is taken. Ports and login "
+"details stay hidden. No: they are hidden then, as before."
+msgstr ""
+"Sì: l'etichetta del lettore e l'host del server scelti sopra restano sullo "
+"schermo anche durante l'assistenza remota o una cattura dello schermo. Porte"
+" e dati di accesso restano nascosti. No: in quel caso vengono nascosti, come"
+" prima."
+
+#: lib/python/Components/HdsDiagnostic.py
+#, python-format
+msgid ""
+"The interface is waiting for a read from the USB stick %(disc)s: the stick "
+"is slow or has errors. Start another image or move the image to another "
+"stick."
+msgstr ""
+"L'interfaccia attende una lettura dalla penna USB %(disc)s: la penna è lenta"
+" o presenta errori. Avvia un'altra immagine o sposta l'immagine su un'altra "
+"penna USB."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/intrari_web.py
+msgid "Skinul ales se încarcă la pornirea interfeței. Ecranele pe care skinul ales nu le are (cele ale receptorului HD Satelit) vin din skinul HD Satelit, potrivite la rezoluția skinului ales, deci încap întregi, cu culorile și literele lor; pe un skin mai îngust de 1024 de puncte (720x576) literele lor sunt mici. Dacă skinul ales nu pornește (lipsește, e stricat sau interfața se oprește cu el), receptorul revine singur la skinul HD Satelit și spune de ce, aici și pe televizor. Tema Clasic, Pro sau Simplu e numai a skinului HD Satelit. Meniul rămâne deocamdată listă. Același ecran e pe televizor, în __DRUM_MENIU__."
+msgstr "Lo skin scelto si carica all'avvio dell'interfaccia. Le schermate che lo skin scelto non ha (quelle del ricevitore HD Satelit) arrivano dallo skin HD Satelit, adattate alla risoluzione dello skin scelto, quindi entrano intere, con i loro colori e caratteri; su uno skin più stretto di 1024 punti (720x576) i loro caratteri sono piccoli. Se lo skin scelto non parte (manca, è danneggiato o l'interfaccia si arresta con esso), il ricevitore torna da solo allo skin HD Satelit e dice perché, qui e sul televisore. Il tema Classico, Pro o Semplice è solo dello skin HD Satelit. Il menu resta per ora un elenco. La stessa schermata è sul televisore, in __DRUM_MENIU__."
+
+#: lib/python/Components/HdsTemaTv.py
+msgid "Simplu"
+msgstr "Semplice"
+
+#: lib/python/Components/HdsTemaTv.py
+msgid "Ca o aplicație"
+msgstr "Come un'app"
+
+#: lib/python/Components/HdsTemaTv.py
+msgid "Ca o aplicație de televiziune"
+msgstr "Come un'app per la TV"
+
+#: lib/python/Components/HdsTemaTv.py
+msgid "Carduri rotunjite, sigle și ghidul la vedere; lista de canale cu grupe, previzualizare și Acum/Urmează, fără alte setări."
+msgstr "Schede arrotondate, loghi e la guida in vista; elenco dei canali con gruppi, anteprima e Ora/A seguire, senza altre impostazioni."
+
+#: lib/python/Components/HdsTemaTv.py
+msgid "Tema Simplu lipsește din skinul instalat. Actualizează skinul HDSatelit."
+msgstr "Il tema Semplice manca nella skin installata. Aggiorna la skin HDSatelit."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/tema_tv_web.py
+msgid "Se cere id=clasic, id=pro sau id=simplu."
+msgstr "Serve id=clasic, id=pro o id=simplu."
+
+#: data/menu.xml
+msgid "Alegi varianta Clasic, Pro sau Simplu pentru meniurile de pe receptor."
+msgstr "Scegli tra Classico, Pro e Semplice per i menu del ricevitore."
+
+#: lib/python/Plugins/Extensions/HdsWebControl/intrari_web.py
+msgid "Tema skinului HD Satelit (Clasic, Pro sau Simplu) și culorile lui au paginile lor."
+msgstr "Il tema dello skin HD Satelit (Classico, Pro o Semplice) e i suoi colori hanno le loro pagine."
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py
+#: pluginuri-feed/HdsDvbIIndependent/limba.py
+msgid "Italia Internet pe regiuni"
+msgstr "Italia Internet per regioni"
+
+#. LMB1: descarcarea limbilor din feed.
+msgid "Descărcarea limbilor"
+msgstr "Download delle lingue"
+
+#. LMB1: descarcarea limbilor din feed.
+msgid "Descarcă automat limba aleasă"
+msgstr "Scarica automaticamente la lingua scelta"
+
+#. LMB1: descarcarea limbilor din feed.
+msgid "Descarcă ajutorul și modelul OCR al limbii"
+msgstr "Scarica la guida e il modello OCR della lingua"
+
+#. LMB1: descarcarea limbilor din feed.
+msgid ""
+"Fără internet, alegerea se păstrează până la prima conexiune. Se descarcă "
+"numai limba aleasă și completările ei disponibile. Limbile instalate se pot "
+"șterge din Extensii, categoria Limbi. Limba aleasă, engleza și româna sunt "
+"protejate."
+msgstr ""
+"Senza internet, la scelta viene conservata fino alla prima connessione. "
+"Vengono scaricati solo la lingua scelta e i suoi componenti aggiuntivi "
+"disponibili. Le lingue installate si possono eliminare in Estensioni, "
+"categoria Lingue. La lingua scelta, l'inglese e il rumeno sono protetti."
+
+#. LMB1: descarcarea limbilor din feed.
+msgid "Roșu: Anulează   Verde: Salvează   Albastru: Extensii"
+msgstr "Rosso: Annulla   Verde: Salva   Blu: Estensioni"
+
+#. LMB1: descarcarea limbilor din feed.
+msgid ""
+"Descarci automat numai limba aleasă, ajutorul și modelul OCR disponibile."
+msgstr ""
+"Scarichi automaticamente solo la lingua scelta, la guida e il modello OCR "
+"disponibili."
+
+#. LMB1: descarcarea limbilor din feed.
+msgid "Setările limbilor au fost salvate."
+msgstr "Le impostazioni delle lingue sono state salvate."
+
+#. LMB1: descarcarea limbilor din feed.
+msgid "Limba aleasă, engleza și româna nu se pot șterge."
+msgstr "La lingua scelta, l'inglese e il rumeno non si possono eliminare."
+
+#. LMB1: descarcarea limbilor din feed.
+msgid "Salvează setările limbilor"
+msgstr "Salva impostazioni lingue"
+
+#. LMB1: descarcarea limbilor din feed.
+msgid "Extensii: instalarea și ștergerea limbilor"
+msgstr "Estensioni: installazione ed eliminazione delle lingue"
+
+#. LMB1: descarcarea limbilor din feed.
+msgid "Se descarcă la prima conexiune la internet."
+msgstr "Verrà scaricato alla prima connessione internet."
+
+#, python-format
+msgid "Duplicate copy from another image: the working plugin is %s"
+msgstr "Copia doppia da un altro firmware: il plugin funzionante è %s"
+
+msgid "Delete the copy"
+msgstr "Elimina la copia"
+
+msgid "The copy was deleted."
+msgstr "La copia è stata eliminata."
+
+#, python-format
+msgid "The copy could not be deleted: %s"
+msgstr "Impossibile eliminare la copia: %s"
+
+msgid "Language flag on the startup screen"
+msgstr "Bandiera della lingua nella schermata di avvio"
+
+msgid ""
+"Yes: while the receiver starts, the startup screen shows the flag of the "
+"menu language above the line with HD Satelit and the version. It changes "
+"when you choose another language. No: no flag, as before."
+msgstr ""
+"Sì: mentre il ricevitore si avvia, la schermata di avvio mostra la bandiera "
+"della lingua dei menu sopra la riga con HD Satelit e la versione. Cambia "
+"quando scegli un'altra lingua. No: nessuna bandiera, come prima."
+
+msgid "Movies and series in Media"
+msgstr "Film e serie TV in Media"
+
+msgid ""
+"Yes: Movies and series leaves the main menu and appears at the end of the "
+"Media menu; the rows below it in the main menu move up one place. The screen"
+" and the web page stay the same. No: it stays in the main menu, as before."
+msgstr ""
+"Sì: Film e serie TV esce dal menu principale e appare alla fine del menu "
+"Media; le righe sotto di esso nel menu principale salgono di un posto. Lo "
+"schermo e la pagina web restano uguali. No: resta nel menu principale, come "
+"prima."
+
+#, python-format
+msgid "The request did not finish in %d s; the next requests continue."
+msgstr ""
+"La richiesta non si è conclusa in %d s; le richieste successive proseguono."
+
+msgid "Film protejat (DRM)"
+msgstr "Film protetto (DRM)"
+
+msgid "Filmul vine criptat (DRM), iar receptorul nu îl poate decripta."
+msgstr "Il film arriva criptato (DRM) e il ricevitore non può decriptarlo."
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py
+#: pluginuri-feed/HdsDvbIIndependent/limba.py
+msgid "Sigle din dosarul Picon"
+msgstr "Loghi dalla cartella Picon"
+
+#: pluginuri-feed/HdsDvbIIndependent/ecran.py
+#: pluginuri-feed/HdsDvbIIndependent/limba.py
+msgid "Salvat. Siglele canalelor se refac acum."
+msgstr "Salvato. I loghi dei canali vengono aggiornati ora."
+
+msgid "ATSC"
+msgstr "ATSC"
+
+msgid ""
+"Cauți canalele americane ATSC primite cu antena sau prin cablu, pe tunerul "
+"USB ATSC."
+msgstr ""
+"Cerca i canali nordamericani ATSC ricevuti con antenna o via cavo sul tuner "
+"USB ATSC."
+
+msgid "Cauți toate canalele ATSC primite cu antena, pe toată banda."
+msgstr "Cerca tutti i canali ATSC ricevuti con antenna su tutta la banda."
+
+msgid "Un canal de emisie"
+msgstr "Un canale di trasmissione"
+
+msgid "Cauți posturile de pe un singur canal de emisie ATSC."
+msgstr "Cerca le emittenti di un singolo canale di trasmissione ATSC."
+
+msgid "După listă"
+msgstr "Da elenco"
+
+msgid "Cauți după o listă de frecvențe: antena sau cablul american (QAM)."
+msgstr "Cerca da un elenco di frequenze: antenna o cavo USA (QAM)."
+
+msgid "Introduci frecvența și modulația pentru a căuta canale ATSC."
+msgstr "Inserisci frequenza e modulazione per cercare i canali ATSC."
+
+msgid "8VSB (antenă)"
+msgstr "8VSB (antenna)"
+
+msgid "256QAM (cablu SUA)"
+msgstr "256QAM (cavo USA)"
+
+msgid "64QAM (cablu SUA)"
+msgstr "64QAM (cavo USA)"
+
+msgid "Un canal"
+msgstr "Un canale"
+
+#, python-format
+msgid ""
+"Tunerul ATSC (%s) e trecut pe „nimic conectat” în Setări tuner. Pornește-l "
+"acolo, apoi revino aici."
+msgstr ""
+"Il tuner ATSC (%s) è impostato su «Non collegato» in Impostazioni tuner. "
+"Attivalo lì, poi torna qui."
+
+msgid ""
+"Receptorul nu are niciun tuner ATSC. Bagă stickul USB ATSC în receptor, apoi"
+" repornește interfața o dată."
+msgstr ""
+"Il ricevitore non ha alcun tuner ATSC. Collega la chiavetta USB ATSC al "
+"ricevitore, poi riavvia l'interfaccia una volta."
+
+msgid "Frecvența (MHz, ex. 503)"
+msgstr "Frequenza (MHz, es. 503)"
+
+msgid "VHF jos, canalele 2-6:"
+msgstr "VHF basso, canali 2-6:"
+
+msgid "VHF sus, canalele 7-13:"
+msgstr "VHF alto, canali 7-13:"
+
+msgid "UHF, canalele 14-36:"
+msgstr "UHF, canali 14-36:"
+
+msgid "UHF, canalele 38-69 (în SUA, Canada și Mexic libere din 2020):"
+msgstr "UHF, canali 38-69 (liberati in USA, Canada e Messico dal 2020):"
+
+#, python-format
+msgid ""
+"Toată banda ATSC prin antenă: canalele 2-36 și 38-51 (%d frecvențe), cel "
+"mult %d minute."
+msgstr ""
+"Tutta la banda ATSC via antenna: canali 2-36 e 38-51 (%d frequenze), al "
+"massimo %d minuti."
+
+#, python-format
+msgid "Canalul %d, %s MHz, 8VSB."
+msgstr "Canale %d, %s MHz, 8VSB."
+
+msgid "Lista ATSC (atsc.xml) lipsește de pe receptor. Caută cu „Toată banda”."
+msgstr ""
+"L'elenco ATSC (atsc.xml) manca sul ricevitore. Cerca con «Tutta la banda»."
+
+msgid "Alege lista (OK)."
+msgstr "Scegli l'elenco (OK)."
+
+#, python-format
+msgid ""
+"Frecvența %s MHz e în afara benzii ATSC (%d-%d MHz). Scrie-o în MHz, de "
+"exemplu 503."
+msgstr ""
+"La frequenza %s MHz è fuori dalla banda ATSC (%d-%d MHz). Inseriscila in "
+"MHz, ad esempio 503."
+
+msgid "Introdu frecvența în MHz, de exemplu 503."
+msgstr "Inserisci la frequenza in MHz, ad esempio 503."
+
+#, python-format
+msgid "O singură frecvență: %s MHz, %s."
+msgstr "Una sola frequenza: %s MHz, %s."
+
+msgid "Scanare ATSC"
+msgstr "Ricerca ATSC"
+
+msgid ""
+"Receptorul are un tuner ATSC: alege la Sistem „ATSC 1.0” sau caută din "
+"Scanare > ATSC."
+msgstr ""
+"Il ricevitore ha un tuner ATSC: scegli «ATSC 1.0» su Sistema oppure cerca da"
+" Ricerca canali > ATSC."
+
+msgid ""
+"Receptorul n-are tuner DVB-T, dar are un tuner ATSC: se caută toată banda "
+"ATSC (Scanare > ATSC are și celelalte feluri)."
+msgstr ""
+"Il ricevitore non ha un tuner DVB-T, ma ha un tuner ATSC: viene cercata "
+"tutta la banda ATSC (Ricerca canali > ATSC offre anche gli altri tipi)."
+
+msgid "Canalele se caută din Scanare > ATSC."
+msgstr "I canali si cercano da Ricerca canali > ATSC."
+
+msgid "Cablu SUA (QAM)"
+msgstr "Cavo USA (QAM)"
+
+msgid "Cablu SUA"
+msgstr "Cavo USA"
+
+msgid "Canal RF"
+msgstr "Canale RF"
+
+msgid "Toată banda (canalele 2-51)"
+msgstr "Tutta la banda (canali 2-51)"
+
+#: lib/python/Screens/ScanerAtsc.py
+#, python-format
+msgid "%s: %d frecvență."
+msgid_plural "%s: %d frecvențe."
+msgstr[0] "%s: %d frequenza."
+msgstr[1] "%s: %d frequenze."
+
+msgid ""
+"Lista extensiilor e mai veche de o oră: o descarc din nou înainte de "
+"instalare..."
+msgstr ""
+"L'elenco delle estensioni ha più di un'ora: lo scarico di nuovo prima "
+"dell'installazione..."
+
+msgid ""
+"Pachetul nu mai era pe server, fiindcă lista extensiilor era veche. Am "
+"descărcat-o din nou și încerc încă o dată..."
+msgstr ""
+"Il pacchetto non era più sul server perché l'elenco delle estensioni era "
+"vecchio. L'ho scaricato di nuovo e riprovo..."
+
+msgid ""
+"Am descărcat din nou lista extensiilor și am încercat a doua oară, tot fără "
+"succes."
+msgstr ""
+"Ho scaricato di nuovo l'elenco delle estensioni e ho riprovato una seconda "
+"volta, ancora senza successo."
+
+msgid "Lista extensiilor nu s-a putut descărca din nou."
+msgstr "Non è stato possibile scaricare di nuovo l'elenco delle estensioni."
+
+msgid ""
+"Am descărcat din nou lista extensiilor, dar ea cere tot versiunea care "
+"lipsește pe server."
+msgstr ""
+"Ho scaricato di nuovo l'elenco delle estensioni, ma chiede ancora la "
+"versione che manca sul server."
+
+msgid "Extensia nu mai este în lista nouă a extensiilor."
+msgstr "L'estensione non è più nel nuovo elenco delle estensioni."
+
+msgid ""
+"Acum /media/hdd e pe stickul de pe care pornește imaginea. După următoarea "
+"repornire a receptorului, /media/hdd trece singur pe acest disc."
+msgstr ""
+"Ora /media/hdd è sulla chiavetta da cui si avvia l'immagine. Al prossimo "
+"riavvio del ricevitore, /media/hdd passa da solo su questo disco."
+
+#, python-format
+msgid ""
+"Instalarea este oprită: fișierele imaginii stau chiar în imaginea pornită "
+"acum de pe stick (%s)."
+msgstr ""
+"Installazione fermata: i file dell'immagine si trovano proprio nell'immagine"
+" avviata ora dalla chiavetta (%s)."
+
+msgid ""
+"Instalarea scrie peste imaginea pornită, deci ar șterge chiar fișierele pe care le citește și receptorul nu ar mai porni.\n"
+"\n"
+"Copiază software-ul (kernel.bin, rootfs.tar.bz2, imageversion) într-un dosar de pe stick din afara imaginii pornite (de pildă direct în rădăcina stickului) sau pe alt stick, apoi încearcă din nou. Nu s-a instalat nimic."
+msgstr ""
+"L'installazione scrive sopra l'immagine avviata, quindi cancellerebbe proprio i file che legge e il ricevitore non si avvierebbe più.\n"
+"\n"
+"Copia il software (kernel.bin, rootfs.tar.bz2, imageversion) in una cartella della chiavetta fuori dall'immagine avviata (per esempio direttamente nella radice della chiavetta) o su un'altra chiavetta, poi riprova. Non è stato installato nulla."
+
+msgid ""
+"Instalarea scrie peste imaginea pornită, deci ar șterge chiar fișierele pe care le citește și receptorul nu ar mai porni.\n"
+"\n"
+"Copiază software-ul (kernel.bin, rootfs.tar.bz2, imageversion) pe alt stick, introdu-l și încearcă din nou. Nu s-a instalat nimic."
+msgstr ""
+"L'installazione scrive sopra l'immagine avviata, quindi cancellerebbe proprio i file che legge e il ricevitore non si avvierebbe più.\n"
+"\n"
+"Copia il software (kernel.bin, rootfs.tar.bz2, imageversion) su un'altra chiavetta, inseriscila e riprova. Non è stato installato nulla."

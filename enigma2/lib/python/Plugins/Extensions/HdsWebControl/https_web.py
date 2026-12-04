@@ -318,7 +318,12 @@ def _citesteFotografia(g, reactor):
 	try:
 		nume, adrese = numeDorite()
 		cert, cheie, refacut = asiguraCertificat(nume_adrese=(nume, adrese))
-		optiuni = optiuniTls(cert, cheie)
+		if not refacut and _stare["pornit"] and _certificat == (cert, cheie):
+			# PRF0212C: nimic schimbat (acelasi certificat pe disc, portul pornit): _aplicaFotografia nu face nimic cu
+			# fotografia asta, deci optiunile TLS (PEM citit, contextul OpenSSL facut) nu se mai fac la fiecare minut
+			optiuni = None
+		else:
+			optiuni = optiuniTls(cert, cheie)
 		if (nume, adrese) == numeDorite():
 			fotografie = (nume, adrese, cert, cheie, refacut, optiuni)
 	except Exception as e:
@@ -356,6 +361,11 @@ def _aplicaFotografia():
 		return
 	if not fotografie[4] and _stare["pornit"] and _certificat == fotografie[2:4]:
 		_pregatita = None
+		return
+	if fotografie[5] is None:
+		# fotografia fara optiuni TLS (PRF0212C: nimic schimbat cand s-a citit), dar intre timp portul s-a oprit: alta citire
+		_pregatita = None
+		verifica(reactor)
 		return
 	try:
 		port = _stare.get("port")

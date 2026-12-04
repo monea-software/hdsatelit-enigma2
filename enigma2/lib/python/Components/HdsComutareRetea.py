@@ -138,8 +138,7 @@ def _nume_local_citit(cale=STARE_NUME_LOCAL, proc="/proc", acum=None, init=NUME_
 	if not os.path.exists(cale):
 		return "hdsatelit.local" if os.path.exists(init) and not os.path.exists(serviciu_nou) else ""
 	try:
-		with open(cale, encoding="utf-8") as f:
-			stare = json.loads(f.read(4096))
+		stare = json.loads(_citeste_strict(cale, 4096))
 		varsta = (time.monotonic() if acum is None else acum) - float(stare["actualizat"])
 		if not 0 <= varsta <= 15:
 			return ""
@@ -147,8 +146,7 @@ def _nume_local_citit(cale=STARE_NUME_LOCAL, proc="/proc", acum=None, init=NUME_
 			pid = int(stare[cheie])
 			if pid <= 1 or not stare[start]:
 				return ""
-			with open(os.path.join(proc, str(pid), "stat"), encoding="utf-8") as f:
-				date = f.read(4096).rsplit(")", 1)[1].split()
+			date = _citeste_strict(os.path.join(proc, str(pid), "stat"), 4096).rsplit(")", 1)[1].split()
 			if date[0] in ("Z", "X") or date[19] != stare[start]:
 				return ""
 		nume = stare["nume"]
@@ -160,6 +158,26 @@ def _nume_local_citit(cale=STARE_NUME_LOCAL, proc="/proc", acum=None, init=NUME_
 	except (OSError, ValueError, OverflowError, KeyError, TypeError, IndexError, AttributeError):
 		pass
 	return ""
+
+
+def _citeste_strict(cale, maxim):
+	"""PRF0212D: ca open(cale, encoding="utf-8").read(maxim) (OSError fara fisier, UnicodeDecodeError la octeti
+	stricati), dar cu os.open/os.read: numele local se citeste la fiecare pas al firului (trei fisiere), iar pe ZGEMMA
+	H8.2H Plus un open() in mod text costa ~0,6-1 ms de procesor, os.read ~0,15 ms. Fisierele citite (starea numelui
+	local, /proc/<pid>/stat) sunt ASCII, deci maxim in octeti = maxim in litere."""
+	fd = os.open(cale, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+	try:
+		parti = []
+		n = 0
+		while n < maxim:
+			b = os.read(fd, maxim - n)
+			if not b:
+				break
+			parti.append(b)
+			n += len(b)
+	finally:
+		os.close(fd)
+	return b"".join(parti).decode("utf-8")
 
 
 def _ipv6DupaRetea():
@@ -176,11 +194,26 @@ def _jurnal(text):
 
 
 def _citeste(cale, maxim=262144):
+	"""PRF0212A (02.12.2026): os.open/os.read in loc de open(); firul de citire face asta la fiecare secunda (caile,
+	rutele, legatura placilor), iar pe ZGEMMA H8.2H Plus un open() costa ~0,6-1 ms de procesor, os.read ~0,15 ms."""
 	try:
-		with open(cale, "rb") as f:
-			return f.read(maxim).decode("utf-8", "replace")
+		fd = os.open(cale, os.O_RDONLY | getattr(os, "O_BINARY", 0))
 	except (IOError, OSError):
 		return ""
+	try:
+		parti = []
+		n = 0
+		while n < maxim:
+			b = os.read(fd, min(65536, maxim - n))
+			if not b:
+				break
+			parti.append(b)
+			n += len(b)
+		return b"".join(parti).decode("utf-8", "replace")
+	except (IOError, OSError):
+		return ""
+	finally:
+		os.close(fd)
 
 
 # ---------------------------------------------------------------- setarile
@@ -822,17 +855,40 @@ class Comutator(object):
 	def citeste_pe_fir(self):
 		if self.citire is None:
 			from Components import HdsStareRetea
-			self.citire = HdsStareRetea.CitireFir(self.fotografie, "HdsComutareRetea-citire").porneste()
+			# PRF0212D: citirea intreaga numai la o schimbare (anuntul nucleului, fisierele de setari, ordinea), altfel
+			# fotografia de dinainte confirmata, cu numele local citit din nou (tine de ceas: starea lui avahi)
+			self.citire = HdsStareRetea.CitireFir(self.fotografie_retea, "HdsComutareRetea-citire",
+				semne=self.semne_citire, completeaza=self.cu_nume_local).porneste()
 		return self.citire
 
 	def fotografie(self):
 		"""Pe firul de citire: tot ce citeste tic-ul din fisiere, cu ordinea data de firul enigma2 (caile date din afara,
 		cai_fn, in probe, se cer ca atare)."""
+		return self.cu_nume_local(self.fotografie_retea())
+
+	def fotografie_retea(self):
+		"""fotografie() fara numele local: numai ce se schimba odata cu reteaua (placile, rutele, legatura) sau cu
+		fisierele de setari (caile)."""
 		lista = cai(self.sistem.radacina, self._ordine) if self._cai_implicit else self.cai_fn()
 		rute = self.sistem.rute()
 		placi = set(c["placa"] for c in lista) | set(x[0] for x in rute)
 		return {"cai": lista, "rute": rute, "legatura": dict((p, self.lucru.legatura(p)) for p in placi),
-			"are_wifi": self._are_wifi(), "nume_local": nume_local_confirmat()}
+			"are_wifi": self._are_wifi()}
+
+	@staticmethod
+	def cu_nume_local(f):
+		d = dict(f)
+		d["nume_local"] = nume_local_confirmat()
+		return d
+
+	def semne_citire(self, _rez=None):
+		"""PRF0212D: ce schimba caile fara niciun anunt al nucleului: ordinea aleasa si fisierele de setari (interfaces,
+		wpa_supplicant.conf). Caile date din afara (probe) se cer la fiecare pas: None nu se potriveste cu un tuplu."""
+		if not self._cai_implicit:
+			return object()
+		from Components import HdsStareRetea
+		r = self.sistem.radacina
+		return (self._ordine, HdsStareRetea.cheie_fisier(r + CALE_INTERFACES), HdsStareRetea.cheie_fisier(r + CALE_WPA))
 
 	def _cai(self):
 		return self._f["cai"] if self._f is not None else self.cai_fn()

@@ -253,6 +253,8 @@ _FARA_DESCRIERE = re.compile(r"\b(?:ohne|without|sans|fara|no|non|senza|sin|bez)
 
 def _faraDiacritice(text):
 	"""Litere mici, fara semne diacritice (ș, ț, ä, é devin s, t, a, e); chirilicul si greaca raman."""
+	if text.isascii():
+		return text.lower().strip()
 	t = unicodedata.normalize("NFKD", text)
 	t = u"".join(c for c in t if not unicodedata.combining(c))
 	return t.lower().strip()
@@ -395,16 +397,19 @@ FEL_SUBTITRARE = {0: "dvb", 1: "ttx", 2: "fisier"}
 _ORDINE_FEL = {"dvb": 0, "fisier": 1, "ttx": 2}
 
 
-def subtitrareDinTuplu(tuplu, index=0):
+def subtitrareDinTuplu(tuplu, index=0, doar_tuplu=False):
 	"""Un tuplu din getSubtitleList() -> forma comuna, sau None daca tuplul nu e bun.
 	DVB: (0, pid, pagina compozitie, pagina auxiliara, limba); teletext: (1, pid, pagina, magazin, limba);
-	fisier: (2, index, fel, 0, limba). Un al 6-lea camp adevarat = pentru surzi (daca il da nucleul)."""
+	fisier: (2, index, fel, 0, limba). Un al 6-lea camp adevarat = pentru surzi (daca il da nucleul).
+	doar_tuplu pastreaza validarea, fara construirea campurilor de afisare."""
 	if not isinstance(tuplu, (list, tuple)) or len(tuplu) < 4:
 		return None
 	try:
 		tip, pid, a, b = int(tuplu[0]), int(tuplu[1]), int(tuplu[2]), int(tuplu[3])
 	except (TypeError, ValueError):
 		return None
+	if doar_tuplu:
+		return {"tuplu": tuple(tuplu)}
 	limba = tuplu[4] if len(tuplu) > 4 else u""
 	pagina = ("%x%02x" % ((b & 7) or 8, a & 0xFF)) if tip == 1 else None
 	return {
@@ -1526,10 +1531,11 @@ def pisteAudio(service):
 	return (piste, curenta)
 
 
-def subtitrari(sursa):
+def subtitrari(sursa, doar_tupluri=False):
 	"""Serviciul care merge, sau ecranul InfoBar -> lista subtitrarilor in forma comuna (fiecare cu tuplul
 	original in "tuplu"), plus campurile cerute de afisajul interactiv: "tip" (dvb/ttx/fisier), "limba" (numele
-	pentru om), "pid_sau_pagina" si "pornita"."""
+	pentru om), "pid_sau_pagina" si "pornita". Vorbirea cere doar_tupluri: aceleasi piste validate,
+	fara traducerea numelor ori citirea alegerii pentru afisaj."""
 	if sursa is not None and hasattr(sursa, "subtitle_window") and hasattr(sursa, "session"):
 		infobar = sursa
 		service = infobar.session.nav.getCurrentService()
@@ -1538,11 +1544,14 @@ def subtitrari(sursa):
 		service = sursa
 	sub = service and service.subtitle()
 	lista = (sub and sub.getSubtitleList()) or []
-	pornita = subtitrare_pornita(infobar if infobar is not None else infobarActiv())
+	pornita = None if doar_tupluri else subtitrare_pornita(infobar if infobar is not None else infobarActiv())
 	rezultat = []
 	for tuplu in list(lista)[:MAX_PISTE]:
-		s = subtitrareDinTuplu(tuplu, len(rezultat))
+		s = subtitrareDinTuplu(tuplu, len(rezultat), doar_tuplu=doar_tupluri)
 		if s is not None:
+			if doar_tupluri:
+				rezultat.append(s)
+				continue
 			s["tip"] = s["fel"]
 			s["limba"] = numeLimba(s["limbi"][0]) if s["limbi"] else s["text"]
 			s["pid_sau_pagina"] = s["pagina"] if s["fel"] == "ttx" else s["pid"]

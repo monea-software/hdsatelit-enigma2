@@ -286,7 +286,41 @@ class MovieList(GUIComponent):
 			stari[cale] = "part_%d_4" % min(4, parte // 25) if parte else "unwatched"
 		return pictograma("MovieList", stari[cale]) or (stari[cale] != "unwatched" and pictograma("MovieList", "unwatched") or None)
 
+	# THM0112B: textOffset="x,y" al listei (tema Simplu, randurile ca niste carduri): textele randului stau la x puncte
+	# de marginile cardului; fara el (Clasic, Pro), ca pana acum
+	hdsMargine = 0
+	_hdsSigle = None
+
+	def hdsSigle(self):
+		"""Siglele canalelor in randuri, cu tema Simplu (Components/HdsSigleRand), facute la primul rand desenat, la
+		inaltimea randului (se reface cand se schimba felul listei); None cu Clasic si Pro."""
+		inaltime = self.l.getItemSize().height()
+		if self._hdsSigle is None or (self._hdsSigle and self._hdsSigle.inaltimeRand != inaltime):
+			from Components.HdsSigleRand import esteSimplu, masuri, SigleRand
+			if self._hdsSigle:
+				self._hdsSigle.opreste()
+			if not esteSimplu() or inaltime <= 0:
+				self._hdsSigle = False
+			else:
+				_m, w, h = masuri(inaltime)
+				self._hdsSigle = SigleRand(w, h, self.l)
+				self._hdsSigle.inaltimeRand = inaltime
+		return self._hdsSigle or None
+
 	def applySkin(self, desktop, parent):
+		for atribut, valoare in (self.skinAttributes or ()):
+			if atribut == "textOffset":
+				# cu scara ecranului, ca in skin.py (la 720p skinul vine deja rescris la rezolutia ecranului, scara 1)
+				try:
+					x = max(0, int(str(valoare).split(",")[0]))
+				except (ValueError, TypeError):
+					x = 0
+				try:
+					scara = parent.scale[0]
+					x = x * int(scara[0]) // int(scara[1])
+				except (AttributeError, TypeError, IndexError, ValueError, ZeroDivisionError):
+					pass
+				self.hdsMargine = x
 		ret = GUIComponent.applySkin(self, desktop, parent)
 		# with the fonts of the skin the row height follows the kind of list, not itemHeight= of the widget
 		if hasListFont(self.fontAliases()[0][0]):
@@ -331,9 +365,23 @@ class MovieList(GUIComponent):
 			t = FuzzyTime(begin)
 			begin_string = t[0] + ", " + t[1]
 		
+		# THM0212A: cu tema Simplu sigla canalului inregistrarii intr-un card in stanga randului (HdsSigleRand); textele
+		# care incep din stanga se muta dupa ea, cele asezate de la marginea din dreapta raman pe loc
+		dx = 0
+		sigle = self.hdsSigle()
+		if sigle is not None:
+			inaltime = self.l.getItemSize().height()
+			margine = (inaltime - sigle.inaltime) // 2
+			x0 = max(self.hdsMargine, margine)
+			numeCanal = service.getServiceName() if service is not None else ""
+			res.extend(sigle.card(x0, margine, service.ref.toString() if service is not None else "", numeCanal or txt, 0))
+			dx = x0 + sigle.latime + margine - self.hdsMargine
+
 		def text(name, default, font, align, value):
 			rect, skinned = getParameterFromSkin(name, default)
-			x, y, w, h = listRect(rect, width)
+			m = self.hdsMargine
+			x, y, w, h = listRect(rect, width - 2 * m - dx)
+			x += m + dx
 			if glyph is not None and name.endswith(("Name", "NameDate")):
 				# OE-Alliance: the glyph of the state in front of the name, as tall as the name
 				s = max(1, h)
@@ -403,6 +451,9 @@ class MovieList(GUIComponent):
 		instance.selectionChanged.get().append(self.selectionChanged)
 
 	def preWidgetRemove(self, instance):
+		if self._hdsSigle:
+			self._hdsSigle.opreste()
+		self._hdsSigle = None
 		instance.setContent(None)
 		instance.selectionChanged.get().remove(self.selectionChanged)
 

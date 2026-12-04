@@ -68,3 +68,31 @@ do_install:append() {
         install -m 0755 ${UNPACKDIR}/hds-networking ${D}${sysconfdir}/init.d/networking
     fi
 }
+
+# PRF0212C: pe masinile cu scriptul networking al masinii (nu hds-networking), „ifup -a” de la start devine
+# „/usr/sbin/hds-retea-pornire || ifup -a”: lo si interfetele cu fir pornesc asteptate ca inainte, iar Wi-Fi-ul porneste in
+# fundal numai cand cablul are legatura (pe ZGEMMA H8.2H Plus, cu „auto wlan0” si cablu, S10networking tinea ~12 s pentru
+# wlan0). Fara cablu, totul ca inainte. Pe masinile cu hds-networking randul lor nu e „ifup -a” singur, deci raman cum sunt.
+SRC_URI:append = " file://hds-retea-pornire"
+PR:append = ".prf1"
+FILES:${PN} += "${sbindir}/hds-retea-pornire"
+
+do_install:append() {
+	install -d ${D}${sbindir}
+	install -m 0755 ${UNPACKDIR}/hds-retea-pornire ${D}${sbindir}/hds-retea-pornire
+	s=${D}${sysconfdir}/init.d/networking
+	if [ -f "$s" ]; then
+		awk 'BEGIN { z = 0; f = 0 }
+			/^[ \t]*start\)/ { z = 1 }
+			z == 1 && f == 0 && $0 ~ /^[ \t]*ifup -a[ \t]*$/ { sub(/ifup -a/, "/usr/sbin/hds-retea-pornire || ifup -a"); f = 1 }
+			/;;/ { if (z == 1) z = 2 }
+			{ print }' "$s" > "$s.hds"
+		cat "$s.hds" > "$s"
+		rm -f "$s.hds"
+		if grep -q "hds-retea-pornire" "$s"; then
+			bbnote "networking: Wi-Fi in fundal cand cablul are legatura (hds-retea-pornire)"
+		else
+			bbnote "networking: scriptul masinii nu are ifup -a singur la start; ramane cum e"
+		fi
+	fi
+}

@@ -79,6 +79,14 @@ struct eListboxStyle
 	int m_item_radius[2], m_item_edges[2];
 	std::vector<gRGB> m_item_gradient[2];
 	int m_item_gradient_vertical[2];
+	/* HDSatelit (THM0112B): the colour of the values of a settings list on the rows that are not selected (valueColor;
+	   the Simplu theme gives the accent colour); unset = the colour of the text, as before */
+	gRGB m_value_color;
+	int m_value_color_set;
+	/* HDSatelit (THM0212A): a border around the selected row (itemBorderWidthSelected, itemBorderColorSelected; the
+	   Simplu theme gives 2 px in the light accent), following its rounded corners; 0 = none, as before */
+	int m_item_border_width_selected;
+	gRGB m_item_border_color_selected;
 
 		/*
 			{m_transparent_background m_background_color_set m_background}
@@ -221,6 +229,11 @@ public:
 	void setBackgroundColorSelected(gRGB &col);
 	void setForegroundColor(gRGB &col);
 	void setForegroundColorSelected(gRGB &col);
+		/* HDSatelit (THM0112B): the colour of the values of a settings list (valueColor), on the rows not selected */
+	void setValueColor(gRGB &col);
+		/* HDSatelit (THM0212A): the border of the selected row (with itemCornerRadiusSelected or itemGradientSelected) */
+	void setItemBorderWidthSelected(int width);
+	void setItemBorderColorSelected(gRGB &col);
 	void setBackgroundPicture(ePtr<gPixmap> &pixmap);
 	void setSelectionPicture(ePtr<gPixmap> &pixmap);
 

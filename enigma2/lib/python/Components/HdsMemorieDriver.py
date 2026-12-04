@@ -593,14 +593,49 @@ def noteazaMinim(liber_kb, cale=None, boot=None):
 		_log("cea mai mica masuratoare: %r" % (e,))
 
 
-def pasMasuratoare(standby, cale_minim=None, boot=None, esant=None):
+_minimLacat = threading.Lock()
+_minimCereri = {}
+_minimInLucru = False
+
+
+def noteazaMinimFundal(liber_kb, cale=None, boot=None):
+	"""Scrierea minimului din bataia paznicului; reuneste valorile pana termina discul."""
+	global _minimInLucru
+	cheie = (cale, boot)
+	with _minimLacat:
+		_minimCereri[cheie] = min(liber_kb, _minimCereri.get(cheie, liber_kb))
+		if _minimInLucru:
+			return
+		_minimInLucru = True
+	def lucru():
+		global _minimInLucru
+		while True:
+			with _minimLacat:
+				if not _minimCereri:
+					_minimInLucru = False
+					return
+				cheie = next(iter(_minimCereri))
+				valoare = _minimCereri.pop(cheie)
+			try:
+				noteazaMinim(valoare, *cheie)
+			except Exception as e:
+				_log("minimul pe fir: %s" % type(e).__name__)
+	try:
+		import _thread
+		_thread.start_new_thread(lucru, ())
+	except Exception:
+		with _minimLacat:
+			_minimInLucru = False
+
+
+def pasMasuratoare(standby, cale_minim=None, boot=None, esant=None, pe_fir=False):
 	"""Din bataia paznicului (10 s): citirile memoriei (Esantioane, si in standby, pentru repornire) si, in afara
 	standby-ului, cea mai mica masuratoare crezuta din aceasta pornire. Nimic pe ecran. Nu arunca."""
 	try:
 		s = bool(standby())
 		m = (esant or esantioane()).pas(s)
 		if not s and m and m.get("liber_kb") is not None:
-			noteazaMinim(m["liber_kb"], cale_minim, boot)
+			(noteazaMinimFundal if pe_fir else noteazaMinim)(m["liber_kb"], cale_minim, boot)
 	except Exception as e:
 		_log("cea mai mica masuratoare: %r" % (e,))
 

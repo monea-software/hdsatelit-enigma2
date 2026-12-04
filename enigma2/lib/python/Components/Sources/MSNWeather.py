@@ -3,7 +3,9 @@
 """Contractul meteo vechi al temelor, adaptat la sursa meteo proprie."""
 import os
 import sys
-from Components.Sources.OAWeather import OAWeather
+# TEH0212B: sursa imaginii, nu numele vechi (pachetul OAWeather il scrie peste cu sursa lui, care importa pluginul la
+# incarcare; un plugin stricat ar opri interfata la pornire, din SessionGlobals)
+from Components.Sources.HdsOAWeather import OAWeather
 
 
 class MSNWeather(OAWeather):

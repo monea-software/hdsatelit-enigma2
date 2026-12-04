@@ -214,6 +214,13 @@ class Satfinder(ConfigListScreen, Screen):
 		self.cFecS2 = ConfigSelection(choices=alegeri(HdsGasireSemnal.fec_dvbs2()), default="3")
 		self.cRolloff = ConfigSelection(choices=alegeri(HdsGasireSemnal.rolloffuri()), default="0")
 		self.cPilot = ConfigSelection(choices=alegeri(HdsGasireSemnal.piloti()), default="2")
+		# fluxul unui transponder multistream (DVB-S2, numai pe un tuner care il poate alege): aceleasi randuri si texte
+		# ca la cautarea cu date introduse manual (Screens/ScanerSatelit.py); fluxul gol = numai codul PLS
+		from Screens import ScanerSatelit as S
+		self.cMultistream = ConfigSelection(choices=list(S.DA_NU), default="0")
+		self.cIsi = ConfigSelection(choices=[("", "-")] + [(str(i), str(i)) for i in range(S.ISI_MAX + 1)], default="")
+		self.cPlsMod = ConfigSelection(choices=alegeri(S.PLS_MODURI), default="1")
+		self.cPlsCod = ConfigNumber(default=0)
 		# GST7: frecventa terestra sau de cablu scrisa de mana (MHz), latimea si sistemul (PLP automat), rata si QAM
 		self.cFrecventaTC = ConfigNumber(default=474)
 		self.cLatime = ConfigSelection(choices=alegeri(HdsGasireSemnal.latimi()), default="0")
@@ -247,7 +254,7 @@ class Satfinder(ConfigListScreen, Screen):
 	def _pregatesteSatelit(self, tpInitial=None):
 		t = self._tunerCurent()
 		poz = int(self.cSatelit.value)
-		self._transpondere, self._sarite = HdsGasireSemnal.transpondere(poz, t["s2"])
+		self._transpondere, self._sarite = HdsGasireSemnal.transpondere(poz, t["s2"], t.get("ms", True))
 		alegeri = [(str(i), HdsGasireSemnal.text_transponder(e["tp"])) for i, e in enumerate(self._transpondere)]
 		alegeri.append((MANUAL, _("Introdus de mână")))
 		implicit = "0" if self._transpondere else MANUAL
@@ -306,6 +313,22 @@ class Satfinder(ConfigListScreen, Screen):
 			self.cPilot.value = str(tp["pilot"])
 		else:
 			self.cFecS.value = str(tp["fec"])
+		ms = HdsGasireSemnal.flux_tp(tp)
+		self.cMultistream.value = "1" if ms else "0"
+		if ms:
+			self.cIsi.value = str(ms["is_id"]) if 0 <= ms["is_id"] <= 255 else ""
+			self.cPlsMod.value = str(ms["pls_mode"])
+			self.cPlsCod.value = ms["pls_code"]
+
+	def _randuriFlux(self, lista):
+		"""Randurile fluxului, sub Pilot: numai la DVB-S2 si pe un tuner care poate alege fluxul."""
+		if not self._tunerCurent().get("ms"):
+			return
+		lista.append(getConfigListEntry(_("Multistream"), self.cMultistream))
+		if self.cMultistream.value == "1":
+			lista.append(getConfigListEntry(_("Fluxul (ISI, 0-255)"), self.cIsi))
+			lista.append(getConfigListEntry(_("Secvența PLS"), self.cPlsMod))
+			lista.append(getConfigListEntry(_("Codul PLS"), self.cPlsCod))
 
 	def _construiesteLista(self):
 		lista = []
@@ -338,6 +361,7 @@ class Satfinder(ConfigListScreen, Screen):
 						lista.append(getConfigListEntry("FEC", self.cFecS2))
 						lista.append(getConfigListEntry("Roll-off", self.cRolloff))
 						lista.append(getConfigListEntry(_("Pilot"), self.cPilot))
+						self._randuriFlux(lista)
 					else:
 						lista.append(getConfigListEntry("FEC", self.cFecS))
 		if self.tunere:
@@ -365,7 +389,10 @@ class Satfinder(ConfigListScreen, Screen):
 		valori = {"frecventa": self.cFrecventa.value, "sr": self.cRata.value, "pol": self.cPol.value,
 			"sistem": self.cSistem.value, "fec": self.cFecS2.value if s2 else self.cFecS.value,
 			"mod": self.cMod.value, "rolloff": self.cRolloff.value, "pilot": self.cPilot.value}
-		tp, eroare = HdsGasireSemnal.transponder_din_campuri(valori, poz, t["s2"])
+		if s2 and t.get("ms"):
+			valori.update(multistream=self.cMultistream.value, is_id=self.cIsi.value, pls_mod=self.cPlsMod.value,
+				pls_cod=self.cPlsCod.value)
+		tp, eroare = HdsGasireSemnal.transponder_din_campuri(valori, poz, t["s2"], t.get("ms", True))
 		return tp, {"tsid": -1, "onid": -1, "sarite": self._sarite, "fara_lista": not self._transpondere}, eroare
 
 	# ---------------------------------------------------------------- măsurarea
@@ -520,19 +547,22 @@ class Satfinder(ConfigListScreen, Screen):
 		if obiect is self.cFrecventaTC or obiect is self.cRataC:
 			self._numericSchimbat = True
 			return
+		if obiect is self.cPlsCod:
+			self._numericSchimbat = True
+			return
 		if obiect is self.cFrecventa or obiect is self.cRata:
 			# cifrele se bat pe rând: nu se acordează la fiecare cifră (21494 MHz în drum spre 11494), ci la
 			# ieșirea de pe rând sau la OK
 			self._numericSchimbat = True
 			return
-		if obiect is self.cSistem:
+		if obiect is self.cSistem or obiect is self.cMultistream:
 			self._construiesteLista()
 		self._programeazaAcord()
 
 	def _randSchimbat(self):
 		if self._numericSchimbat:
 			cur = self["config"].getCurrent()
-			if cur is None or cur[1] not in (self.cFrecventa, self.cRata, self.cFrecventaTC, self.cRataC):
+			if cur is None or cur[1] not in (self.cFrecventa, self.cRata, self.cFrecventaTC, self.cRataC, self.cPlsCod):
 				self._programeazaAcord()
 
 	def keyOk(self):
@@ -653,6 +683,11 @@ class Satfinder(ConfigListScreen, Screen):
 			"inversare": str(tp["inversion"]),
 			"tip": "1",    # un singur transponder, cel de aici (felul „manual” al scanerului)
 		}
+		ms = HdsGasireSemnal.flux_tp(tp)
+		if ms:
+			# fluxul merge si el in scaner, altfel s-ar cauta purtatoarea fara filtru (alt flux, alte canale)
+			config_initial.update({"multistream": "1", "is_id": str(ms["is_id"]) if 0 <= ms["is_id"] <= 255 else "",
+				"pls_mod": str(ms["pls_mode"]), "pls_cod": str(ms["pls_code"])})
 		self.masurare.opreste(reda_canalul=False, cine="ecran")
 		from Screens.ScanerSatelit import ScanerSatelit
 		self.session.openWithCallback(self._dupaScaner, ScanerSatelit, config_initial=config_initial)

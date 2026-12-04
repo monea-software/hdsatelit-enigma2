@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
+#include <string.h>
 #include <dlfcn.h>
 #include <execinfo.h>
 
@@ -195,6 +196,18 @@ void eTimer::activate()   // Internal Funktion... called from eApplication
 	if (!bSingleShot)
 	{
 		nextActivation += interval;
+		if (&context == eApp)
+		{
+			// An overdue UI pulse is current work, not a debt of old pulses.
+			// Otherwise it can stay before every later timer indefinitely.
+			timespec now = {0, 0};
+			clock_gettime(CLOCK_MONOTONIC, &now);
+			if (nextActivation <= now)
+			{
+				nextActivation = now;
+				nextActivation += interval > 0 ? interval : 1;
+			}
+		}
 		context.addTimer(this);
 	}
 	else
@@ -311,7 +324,11 @@ int eMainloop::processOneEvent(unsigned int twisted_timeout, PyObject **res, ePy
 
 	if (!m_timer_list.empty())
 	{
-		/* process all timers which are ready. first remove them out of the list. */
+		timespec hds_timer_start = {0, 0};
+		unsigned int hds_timer_count = 0;
+		if (hds_numara)
+			clock_gettime(CLOCK_MONOTONIC, &hds_timer_start);
+		/* process ready timers. first remove them out of the list. */
 		while (!m_timer_list.empty() && (poll_timeout = timeout_usec( m_timer_list.begin()->getNextActivation() ) ) <= 0 )
 		{
 			eTimer *tmr = m_timer_list.begin();
@@ -320,6 +337,21 @@ int eMainloop::processOneEvent(unsigned int twisted_timeout, PyObject **res, ePy
 			tmr->AddRef();
 			tmr->activate();
 			tmr->Release();
+			if (hds_numara)
+			{
+				/* A periodic timer can remain overdue after its callback. A burst
+				   must still let tuner, CA and reactor descriptors run. Leave every
+				   pending timer and its deadline intact for the next pass. */
+				timespec now;
+				clock_gettime(CLOCK_MONOTONIC, &now);
+				long long ns = (long long)(now.tv_sec - hds_timer_start.tv_sec) * 1000000000LL
+					+ now.tv_nsec - hds_timer_start.tv_nsec;
+				if (++hds_timer_count >= 32 || ns >= 8000000LL)
+				{
+					poll_timeout = 0;
+					break;
+				}
+			}
 		}
 		if (poll_timeout < 0)
 			poll_timeout = 0;
@@ -390,13 +422,22 @@ int eMainloop::processOneEvent(unsigned int twisted_timeout, PyObject **res, ePy
 		clock_gettime(CLOCK_MONOTONIC, &hds_t0);
 	}
 
+	/* PRF0312A (03.12.2026): errno se ia imediat dupa poll(). Pe ARM pe 32 de biti cu nucleul 4.4 (ZGEMMA H8.2H Plus, SF8008)
+	   clock_gettime de mai jos incearca intai clock_gettime64, primeste ENOSYS si trece pe apelul vechi, dar lasa errno = ENOSYS;
+	   un poll() intrerupt de un semnal (EINTR) ajungea astfel in jurnal ca "poll made error (Function not implemented)"
+	   (986 de randuri pe .129 intr-un jurnal) si bucla credea ca termenul a trecut. */
+	int poll_errno = 0;
 	if (this == eApp)
 	{
 		Py_BEGIN_ALLOW_THREADS
 		ret = ::poll(pfd, fdcount, poll_timeout);
+		poll_errno = errno;
 		Py_END_ALLOW_THREADS
 	} else
+	{
 		ret = ::poll(pfd, fdcount, poll_timeout);
+		poll_errno = errno;
+	}
 
 	if (hds_numara)
 	{
@@ -489,8 +530,8 @@ int eMainloop::processOneEvent(unsigned int twisted_timeout, PyObject **res, ePy
 	else if (ret < 0)
 	{
 			/* when we got a signal, we get EINTR. */
-		if (errno != EINTR)
-			eDebug("poll made error (%m)");
+		if (poll_errno != EINTR)
+			eDebug("poll made error (%s)", strerror(poll_errno));
 		else
 			return_reason = 2; /* don't assume the timeout has passed when we got a signal */
 	}

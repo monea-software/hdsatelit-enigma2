@@ -251,7 +251,8 @@ class Navigation:
 
 	def playService(self, ref, checkParentalControl = True, forceRestart = False, adjust = True):
 		# O repetare cat resolverul lucreaza nu porneste aceeasi cerere de doua ori.
-		if ref and not forceRestart and ref == getattr(self, "_hdsChannelZapCerere", None):
+		cerere = getattr(self, "_hdsChannelZapCerere", None)
+		if ref and not forceRestart and cerere is not None and ref == cerere:
 			return 0
 		self._hdsChannelZapCerere = None
 		runner = getattr(self, "_hdsChannelZapRunner", None)
@@ -332,6 +333,9 @@ class Navigation:
 		if self.pnav:
 			t = _monoton()
 			self.hdsCazutLa = None      # o acordare noua; evTuneFailed de acum il pune din nou
+			# evStart poate veni din apelul nativ; veghea trebuie sa cunoasca
+			# pagina originala si cand playerul primeste un manifest local.
+			self._hdsChannelZapRedirectionat = (ref, playref) if redirectionat else None
 			rez = self.pnav.playService(playref)
 			if _masura is not None:
 				_masura.pas("pnav.playService", t, _monoton() - t)
@@ -344,6 +348,7 @@ class Navigation:
 				return 0
 		if extensii:
 			self.currentlyPlayingServiceReference = None
+		self._hdsChannelZapRedirectionat = None
 		return 1
 
 	def _pluginuriChannelZap(self, ref, service):
@@ -358,13 +363,20 @@ class Navigation:
 		# a altor imagini, YT-DLP://) o rezolva numai imaginea (Components/HdsReleuVideo, yt-dlp pe acest fir): fara a doua
 		# extragere cu acelasi yt-dlp in YTDLPWrapper (resolverele ruleaza toate, castiga primul rezultat)
 		try:
-			from Components import HdsReleuVideo
-			if HdsReleuVideo.esteLink(service.getPath()):
-				functii = [HdsReleuVideo.zap]
+			cale = service.getPath()
+			if cale:
+				from Components import HdsReleuVideo
+				if HdsReleuVideo.esteLink(cale):
+					functii = [HdsReleuVideo.zap]
 		except Exception as e:
 			print("[Navigation] HdsReleuVideo: %s" % e.__class__.__name__)
 		if not functii:
 			return None
+		# La esec, prefixul unei pagini nu trebuie trimis ca protocol catre player.
+		try:
+			streamlink = HdsReleuVideo.esteLink(service.getPath())
+		except (NameError, AttributeError):
+			streamlink = False
 		from Components.HdsEnigmaCompat import ChannelZapRunner
 		runner = getattr(self, "_hdsChannelZapRunner", None)
 		if runner is None:
@@ -378,6 +390,8 @@ class Navigation:
 			if generatie != self.hdsGeneratieZap or not self.pnav:
 				return 0
 			self._hdsChannelZapCerere = None
+			if streamlink and not url:
+				return 1
 			nou = service
 			if url:
 				try:
@@ -514,6 +528,14 @@ class Navigation:
 
 	# numele din celelalte imagini; aici un grup nu se tine separat de serviciul redat
 	def getCurrentlyPlayingServiceOrGroup(self):
+		pereche = getattr(self, "_hdsChannelZapRedirectionat", None)
+		if pereche and self.currentlyPlayingServiceReference == pereche[1]:
+			try:
+				from Components import HdsReleuVideo
+				if HdsReleuVideo.esteLink(pereche[0].getPath()):
+					return pereche[0]
+			except (ImportError, AttributeError):
+				pass
 		return self.currentlyPlayingServiceReference
 
 	# AS257 (27.11.2026): extensiile scrise pentru OE-Alliance citesc atributul currentlyPlayingServiceOrGroup (SlowZap 2.7 a

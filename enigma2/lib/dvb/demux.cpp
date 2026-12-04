@@ -123,12 +123,79 @@ RESULT eDVBDemux::setSourceFrontend(int fenum)
 	return 0;
 }
 
+/* ==== SCB0212A (02.12.2026, Vu+ Duo 4K Lite, assistance sessions AS345 and AS356): the first source number the driver
+   takes as a dvr. The Broadcom drivers of these boards read a DMX_SET_SOURCE number below the one in
+   /proc/stb/frontend/dvr_source_offset as a tuner, and from it up as the playback of the demux (read in the driver: 24 on
+   the Lite, whose FBC inputs go up to 23; 18 on gb7252). There DMX_SOURCE_DVR0 + N (16..23) was a tuner: the dvr took no
+   write, and the picture of the SoftCSA loop (and of recordings and timeshift) never came. The Vu+ 4K drivers give "32"
+   there and take as playback everything above 4, 11, 13, 19 or 21 (by model), so DMX_SOURCE_DVR0 + N was a tuner on the
+   Duo 4K, Duo 4K SE and Ultimo 4K too, and stays playback on the others. Without the file (Duo2, Solo SE, Dreambox)
+   the number stays DMX_SOURCE_DVR0 + N. The HiSilicon drivers have a writable file of the same name whose meaning
+   was never read in their code; their playback works with DMX_SOURCE_DVR0 + N, so there the file is not read at all.
+   On these Broadcom drivers the number above the offset only says "playback": each demux takes the writes of its own dvr
+   (measured on the Lite: demux4 with 40 and 44, demux8 with 24), so two dvr numbers may get the same source number. ==== */
+#if HAVE_DVB_API_VERSION >= 3
+#if !HAVE_HISILICON
+static const char HDS_DVR_SOURCE_OFFSET[] = "/proc/stb/frontend/dvr_source_offset";
+static const int HDS_DVR_SOURCE_OFFSET_MAX = 64;
+
+/* the number in the file of the driver, or -1 without the file or when it holds no sane number */
+static int hdsReadDvrSourceOffset(const char *path)
+{
+	FILE *f = fopen(path, "r");
+	if (!f)
+		return -1;
+	int offset = -1;
+	if (fscanf(f, "%d", &offset) != 1 || offset <= 0 || offset > HDS_DVR_SOURCE_OFFSET_MAX)
+		offset = -1;
+	fclose(f);
+	return offset;
+}
+#endif
+
+/* the DMX_SET_SOURCE number for dvr<pvrnum>: DMX_SOURCE_DVR0 + pvrnum as on every board, unless the driver would read
+   that number as a tuner (below its offset); then the same dvr counted from the offset */
+static int hdsDvrSourceNumber(int pvrnum, int offset)
+{
+	int n = DMX_SOURCE_DVR0 + pvrnum;
+	if (offset > 0 && n < offset)
+		n = offset + pvrnum;
+	return n;
+}
+
+static int hdsDvrSourceOffset()
+{
+#if HAVE_HISILICON
+	return -1;
+#else
+	/* a constant of the driver: read once per process */
+	static const int offset = hdsReadDvrSourceOffset(HDS_DVR_SOURCE_OFFSET);
+	return offset;
+#endif
+}
+#endif
+/* ==== end SCB0212A ==== */
+
 RESULT eDVBDemux::setSourcePVR(int pvrnum)
 {
 #if HAVE_DVB_API_VERSION >= 3
 	int fd = openDemux();
-	int n = DMX_SOURCE_DVR0 + pvrnum;
+	int offset = hdsDvrSourceOffset();
+	int n = hdsDvrSourceNumber(pvrnum, offset);
 	int res = ::ioctl(fd, DMX_SET_SOURCE, &n);
+	if (n != DMX_SOURCE_DVR0 + pvrnum)
+	{
+		/* one line per allocation, only on the boards with the offset: the log of one zap says what the driver got */
+		if (res)
+		{
+			eDebug("[eDVBDemux] demux%d from dvr%d: DMX_SET_SOURCE %d (dvr_source_offset %d) refused: %m, %d as before",
+				demux, pvrnum, n, offset, DMX_SOURCE_DVR0 + pvrnum);
+			n = DMX_SOURCE_DVR0 + pvrnum;
+			res = ::ioctl(fd, DMX_SET_SOURCE, &n);
+		}
+		else
+			eDebug("[eDVBDemux] demux%d from dvr%d: DMX_SET_SOURCE %d (dvr_source_offset %d)", demux, pvrnum, n, offset);
+	}
 	source = -1;
 	::close(fd);
 	return res;
@@ -732,38 +799,70 @@ RESULT eDVBSectionReader::connectRead(const sigc::slot<void(const __u8*)> &r, eP
 
 void eDVBPESReader::data(int)
 {
+	int total = 0;
+	bool overflow = false;
+	/* PRF0212E: when this pass came, measured from the previous one (see the learning of the interval below) */
+	int64_t now_us = bitrateMonotonicUs();
+	int64_t since_us = m_last_read_us ? now_us - m_last_read_us : -1;
+	m_last_read_us = now_us;
 	while (1)
 	{
 		__u8 buffer[16384];
 		int r;
 		r = ::read(m_fd, buffer, 16384);
 		if (!r)
-			return;
+			break;
 		if(r < 0)
 		{
 			if (errno == EAGAIN || errno == EINTR) /* ok */
-				return;
+				break;
+			if (errno == EOVERFLOW)
+				overflow = true;
 			eWarning("ERROR reading PES (fd=%d) - %m", m_fd);
-			return;
+			break;
 		}
 
+		total += r;
 		if (m_active)
 			m_read(buffer, r);
 		else
 			eWarning("PES reader not active");
-		if (r != 16384)
+		/* PRF0212D: with a read interval nothing wakes the reader before the next tick, so it reads until the driver
+		   has nothing left (EAGAIN), not only until a short read (a driver may give one PES at a time) */
+		if (r != 16384 && !(m_interval_ms > 0 && m_interval_timer && m_interval_timer->isActive()))
 			break;
+	}
+	/* PRF0212D: a read interval that lets the buffer fill to half (or over it) is halved, down to
+	   HDS_PES_INTERVAL_MIN_MS: a heavier stream than expected, or a driver that kept its small default buffer.
+	   PRF0212E (ZGEMMA H8.2H Plus, 03.12.2026): only from a pass that came on time (at most twice the interval after the
+	   previous one). A late tick means the main loop itself was stopped (the start of the interface holds it for seconds,
+	   and then the driver overflows at every read interval, as it does at every packet): there the interval was halved
+	   three times in 10 s and stayed at 40 ms, although the driver keeps the 64 KB (a second filter on the same teletext,
+	   read every 250 ms outside the interface: 9.5 KB a read, no overflow in 15 s). */
+	bool on_time = since_us >= 0 && since_us <= (int64_t)m_interval_ms * 2000;
+	if (m_interval_ms > HDS_PES_INTERVAL_MIN_MS && m_interval_timer && on_time &&
+		(overflow || total >= m_buffer_bytes / 2))
+	{
+		m_interval_ms = m_interval_ms / 2 < HDS_PES_INTERVAL_MIN_MS ? HDS_PES_INTERVAL_MIN_MS : m_interval_ms / 2;
+		m_interval_learned = m_interval_ms;     /* kept for the next setReadInterval (a subtitle page off again) */
+		eDebug("[eDVBPESReader] %d bytes in one read%s (buffer %d): read interval %d ms", total,
+			overflow ? ", overflow" : "", m_buffer_bytes, m_interval_ms);
+		if (m_active)
+			m_interval_timer->start(m_interval_ms, false);
 	}
 }
 
-eDVBPESReader::eDVBPESReader(eDVBDemux *demux, eMainloop *context, RESULT &res): m_demux(demux)
+eDVBPESReader::eDVBPESReader(eDVBDemux *demux, eMainloop *context, RESULT &res): m_demux(demux), m_active(0),
+	m_context(context), m_interval_ms(0), m_interval_learned(0), m_buffer_bytes(8192), m_last_read_us(0)
 {
 	char filename[128];
 	m_fd = m_demux->openDemux();
 	
 	if (m_fd >= 0)
 	{
-		setBufferSize(64*1024);
+		/* PRF0212D: the buffer the driver really has (its default, 8 KB in the DVB core, when it refuses the size) */
+		if (setBufferSize(64*1024) == 0)
+			m_buffer_bytes = 64*1024;
 		::fcntl(m_fd, F_SETFL, O_NONBLOCK);
 		m_notifier = eSocketNotifier::create(context, m_fd, eSocketNotifier::Read, false);
 		CONNECT(m_notifier->activated, eDVBPESReader::data);
@@ -807,7 +906,19 @@ RESULT eDVBPESReader::start(int pid)
 		return -EINVAL;
 	}
 
-	m_notifier->start();
+	/* PRF0212D: with a read interval, the timer reads instead of the notifier (see setReadInterval) */
+	m_last_read_us = 0;	/* PRF0212E: the first pass of a new filter teaches nothing (no previous pass) */
+	if (m_interval_ms > 0 && m_interval_timer)
+	{
+		m_notifier->stop();
+		m_interval_timer->start(m_interval_ms, false);
+	}
+	else
+	{
+		if (m_interval_timer)
+			m_interval_timer->stop();
+		m_notifier->start();
+	}
 
 #if HAVE_DVB_API_VERSION < 3
 	dmxPesFilterParams flt;
@@ -828,7 +939,12 @@ RESULT eDVBPESReader::start(int pid)
 	res = ::ioctl(m_fd, DMX_SET_PES_FILTER, &flt);
 	
 	if (res)
+	{
 		eWarning("PES filter: DMX_SET_PES_FILTER - %m");
+		/* PRF0212D: no filter, nothing to read: the interval timer would only log read errors */
+		if (m_interval_timer)
+			m_interval_timer->stop();
+	}
 	if (!res)
 		m_active = 1;
 	return res;
@@ -842,7 +958,55 @@ RESULT eDVBPESReader::stop()
 	m_active=0;
 	::ioctl(m_fd, DMX_STOP);
 	m_notifier->stop();
+	if (m_interval_timer)
+		m_interval_timer->stop();
 
+	return 0;
+}
+
+/*
+ * HDSatelit (PRF0212D, 02.12.2026; the goal: faster than any other image): the teletext of the channel being watched
+ * woke the main loop ~48 times a second (one PES or half of one per wake-up, ZGEMMA H8.2H Plus, ZDFinfo HD), all of it
+ * needed only when a teletext subtitle is on screen. With an interval the filter keeps gathering into its buffer (64 KB:
+ * a teletext service with every VBI line used brings ~37 KB/s, so 250 ms is ~9 KB) and the timer reads it all at once;
+ * the parser gets the same bytes in the same order, only grouped. 0 puts the notifier back: the demux is readable while
+ * its buffer holds anything, so what was gathered is read at the next pass of the main loop and a subtitle page asked
+ * for now does not wait for the next tick.
+ * REV-UNI-R8 (03.12.2026): not read here, from inside the call. setPageAndMagazine comes from enableSubtitles, and the
+ * caller in Python (Screens/InfoBarGenerics.py setSubtitlesEnable) sets the new track for the translation and OCR
+ * (pistaAleasa) only after that returns; a page read here reached newSubtitlePage -> prefetchText / the translation
+ * with the state of the track before. Through the notifier the first page comes after it, as before the grouping.
+ */
+RESULT eDVBPESReader::setReadInterval(int ms)
+{
+	if (ms < 0)
+		ms = 0;
+	if (m_fd < 0 || !m_notifier)
+		return -ENODEV;
+	if (ms > 0 && m_interval_learned > 0 && m_interval_learned < ms)
+		ms = m_interval_learned;
+	/* the driver kept its small default buffer (8 KB): 100 ms of the fullest teletext (~37 KB/s) still fit in half of it */
+	if (ms > HDS_PES_INTERVAL_PE_TAMPON_MIC_MS && m_buffer_bytes < 64*1024)
+		ms = HDS_PES_INTERVAL_PE_TAMPON_MIC_MS;
+	if (ms > 0 && !m_interval_timer)
+	{
+		m_interval_timer = eTimer::create(m_context);
+		CONNECT(m_interval_timer->timeout, eDVBPESReader::intervalRead);
+	}
+	m_interval_ms = ms;
+	if (!m_active)
+		return 0;
+	if (ms > 0)
+	{
+		m_notifier->stop();
+		m_interval_timer->start(ms, false);
+	}
+	else
+	{
+		if (m_interval_timer)
+			m_interval_timer->stop();
+		m_notifier->start();
+	}
 	return 0;
 }
 
@@ -1394,6 +1558,12 @@ void eDVBTSRecorder::filepushEvent(int event)
 	{
 	case eFilePushThread::evtWriteError:
 		m_event(eventWriteError);
+		break;
+	case eFilePushThread::evtDvrRefused:
+		m_event(eventDvrRefused);
+		break;
+	case eFilePushThread::evtDvrAccepted:
+		m_event(eventDvrAccepted);
 		break;
 	}
 }

@@ -148,8 +148,10 @@ class ScanerOarba(Screen):
         if self._doua_benzi:
             rez.append(('banda', _('Banda'), O.alegeri_traduse('banda')))
         rez += [('polarizari', _('Polarizările'), O.alegeri_traduse('polarizari')),
+                ('curata', _('Căutare oarbă curată, fără catalog'), O.alegeri_traduse('curata')),
                 ('trepte', _('Treptele căutării'), O.alegeri_traduse('trepte')),
-                ('rata_min', _('Rata minimă'), O.alegeri_traduse('rata_min'))]
+                ('rata_min', _('Rata minimă'), O.alegeri_traduse('rata_min')),
+                ('golire', _('Golire înainte de căutare'), O.alegeri_traduse('golire'))]
         return rez
 
     def _text_satelit(self):

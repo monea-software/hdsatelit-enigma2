@@ -338,6 +338,7 @@ def fondPentru(text, fond, prag=PRAG_TEXT):
 _SKIN = {"cale": None, "semn": None, "culori": None}
 _RE_CULOARE = re.compile(r'<color\s+name="([A-Za-z0-9_]+)"\s+value="#([0-9A-Fa-f]{6,8})"\s*/>')
 CITIRE_SKIN = 65536  # blocul <colors> e la inceputul fisierului (ca HdsSkinSetari/paleta.py, CITIRE_INCEPUT)
+_CALE_SKIN_REZOLVATA = {}
 
 
 def _caleSkin():
@@ -346,8 +347,11 @@ def _caleSkin():
 	try:
 		from Tools.Directories import resolveFilename, SCOPE_SKIN
 		cale = resolveFilename(SCOPE_SKIN, "HDSatelit/skin.xml")
-		if os.path.isfile(cale):
-			return cale
+		if cale not in _CALE_SKIN_REZOLVATA:
+			if len(_CALE_SKIN_REZOLVATA) >= 4:
+				_CALE_SKIN_REZOLVATA.clear()
+			_CALE_SKIN_REZOLVATA[cale] = cale if os.path.isfile(cale) else "/usr/share/enigma2/HDSatelit/skin.xml"
+		return _CALE_SKIN_REZOLVATA[cale]
 	except Exception:
 		pass
 	return "/usr/share/enigma2/HDSatelit/skin.xml"
@@ -2008,7 +2012,8 @@ SCRIPT_CADRU = u"""<script>
   function ceas(){
     if(!C){ return; }
     var d = new Date();
-    C.textContent = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    var h = d.getHours(), ora12 = (document.documentElement.getAttribute("data-ora12") || C.getAttribute("data-ora12")) === "1";
+    C.textContent = ("0" + (ora12 ? (h % 12 || 12) : h)).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2) + (ora12 ? (h < 12 ? " AM" : " PM") : "");
   }
   ceas();
   setInterval(ceas, 15000);
@@ -2080,6 +2085,7 @@ def antetHtml(ctx):
 	"""Antetul, umbra, meniul (sertarul) si bara de jos de pe telefon, plus scriptul lor.
 	`ctx` vine din context()."""
 	jeton = ctx.get("jeton") or ""
+	from Tools.HdsFormatOra import ora12
 	cale = ctx.get("cale") or "/"
 	drum = ctx.get("drum") or []
 	elemente = []
@@ -2117,7 +2123,7 @@ def antetHtml(ctx):
 		u'<span class="hds-stare" id="hdsStare" role="status"><span class="hds-punct" id="hdsStarePunct"></span>'
 		u'<span id="hdsStareText" class="hds-derulant">%s</span></span>' % _e(_t("Se citește starea...")),
 		ctx["pictograma_retea"] if "pictograma_retea" in ctx else _pictogramaRetea(),
-		u'<span class="hds-ceas" id="hdsCeas"></span></div>',
+		u'<span class="hds-ceas" id="hdsCeas" data-ora12="%s"></span></div>' % ("1" if ora12() else "0"),
 		u"</div></header>",
 		randSusHtml(ctx),
 		u'<div class="hds-umbra" id="hdsUmbra" hidden></div>',
@@ -2520,6 +2526,8 @@ def _antetRaspuns(request, nume):
 
 def deImbracat(request, corp):
 	"""Raspunsul e o pagina HTML intreaga, de imbracat? (fara poarta: aceea se verifica in imbracaRaspuns)"""
+	if getattr(request, "hdsFaraCadru", False):
+		return False
 	if not isinstance(corp, bytes) or not corp.startswith(b"<!DOCTYPE html>") or len(corp) > MAX_PAGINA:
 		return False
 	if getattr(request, "method", b"GET") not in (b"GET", b"HEAD"):

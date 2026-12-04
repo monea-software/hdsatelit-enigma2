@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
@@ -15,6 +16,39 @@ def digest(path, algorithm='sha256'):
         for block in iter(lambda: stream.read(1024 * 1024), b''):
             value.update(block)
     return value.hexdigest()
+
+
+def in_root(root, name, follow_last=True):
+    """The image path `name` resolved the way the image itself sees it, inside `root`: an absolute link target starts again at
+    root, a relative one at the link's directory (the host is never followed). A link that climbs above root, or a loop, is
+    refused as escaping. follow_last=False stops at the entry itself (for symlink rows and for absent rows)."""
+    def parts(text):
+        # '/' and '//' (PurePosixPath keeps exactly two leading slashes as their own part) both mean the image root here
+        return [part for part in PurePosixPath(text).parts if part.strip('/') not in ('', '.')]
+
+    rest = parts(name)
+    current, hops = root, 0
+    while rest:
+        part = rest.pop(0)
+        if part == '..':
+            if current == root:
+                raise ValueError('vendor path escapes rootfs: ' + name)
+            current = current.parent
+            continue
+        candidate = current / part
+        if not candidate.is_relative_to(root):
+            raise ValueError('vendor path escapes rootfs: ' + name)
+        if candidate.is_symlink() and (rest or follow_last):
+            hops += 1
+            if hops > 40:
+                raise ValueError('vendor path escapes rootfs: ' + name)
+            target = os.readlink(candidate)
+            if target.startswith('/'):
+                current = root
+            rest = parts(target) + rest
+            continue
+        current = candidate
+    return current
 
 
 def installed(manifest):
@@ -50,9 +84,9 @@ def check(root, manifest, catalog, model):
         package = row.get('package')
         if package not in pins:
             raise ValueError('file lacks pinned package: ' + name)
-        path = root / name.lstrip('/')
-        if not path.resolve().is_relative_to(root):
-            raise ValueError('vendor path escapes rootfs: ' + name)
+        # every link on the way (and at the end) is resolved inside root, never on the host; one that leaves root is refused
+        in_root(root, name)
+        path = in_root(root, name, follow_last=False)
         expected = row
         exception = row.get('exception')
         if exception:

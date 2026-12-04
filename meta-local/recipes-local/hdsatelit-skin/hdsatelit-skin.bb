@@ -14,6 +14,14 @@ PV = "${DISTRO_VERSION}"
 # Lista meteo pastreaza cele 6 optiuni actuale; OSD este generat de cod dupa zile si scara, fara un ecran static in tema.
 PR = "r3.hds1"
 PR:append = ".prm2pal1.tdn3badge1.tdn3bara1.tdn3bprev1"
+PR:append = ".tdn8pro1"
+# THM0112A: a treia tema, Simplu (skin_simplu.xml, tema/simplu.jpg) si alegerea temei cu trei cartonase
+PR:append = ".thm0112a1"
+# THM0112B si THM0212A: randuri-card, chenarul randului ales, tastatura cu taste mari, PIN-ul in casute, a doua bara
+PR:append = ".thm0212a1"
+# UNI0212B (Actualizarea 5): ecranul YouTubeMain (TDN5 6c9f9a0bf, YouTube lizibil) era numai in copia skinului din
+# depozitul imaginii, deci nu ajungea pe receptor; acum e si in skin.xml al pachetului (si in Simplu, prin unealta)
+PR:append = ".uni6yt1"
 
 # arborele de instalare al skinului (dosarul skin/usr al sursei), pus sau montat doar-citire in /hds/skin;
 # o cale file:// absoluta se despacheteaza cu tot cu cale, deci sursa ajunge in skin/hds/skin

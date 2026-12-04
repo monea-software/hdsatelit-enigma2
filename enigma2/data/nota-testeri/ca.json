@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "ca": {
+  "titlu": "Nota de confidencialitat per a beta testers",
+  "versiune_text": "Versió 5, 29 novembre 2026",
+  "rezumat": "Quines dades envia el teu receptor quan ets beta tester de la imatge HD Satelit, qui les rep, per què, quant temps les guardem i com hi renuncies en qualsevol moment.",
+  "sectiuni": [
+   {
+    "titlu": "En resum",
+    "paragrafe": [
+     "El receptor rep un identificador aleatori. El nom i el correu són opcionals. Fem servir les dades per millorar la imatge al vostre model. Els registres poden incloure les dades tècniques descrites més avall; les contrasenyes estan mascarejades.",
+     "El receptor també envia una empremta calculada a partir de la seva placa, perquè es compti una sola vegada encara que estigui instal·lat en diverses ranures o reinstal·lat. De l'empremta no es pot saber l'adreça MAC ni el número de sèrie, i aquests no surten del receptor.",
+     "Les dades del programa de testers surten amb consentiment, només per als tipus marcats. Separat, una arrencada fallada pot enviar automàticament l'informe tècnic descrit més avall. L'assistència s'inicia només quan la demaneu vosaltres.",
+     "Si deixeu marcada \"Envia automàticament cada dia\", el receptor envia sol, una vegada al dia, de nit, només els tipus marcats per vostè. La marca es pot treure en qualsevol moment.",
+     "Separat de la inscripció com a tester, a una arrencada fallada el receptor pot enviar automàticament un informe tècnic anòmic, sense dades personals, per a la reparació de l'arrencada. Si escriviu al fòrum del receptor, el missatge apareix públicament amb el nom triat per vostè o amb un nom automàtic."
+    ]
+   },
+   {
+    "titlu": "Qui rep les dades",
+    "paragrafe": [
+     "Les dades les rep Eduard Monea, persona física, que fa la imatge HD Satelit. Monea Software i HD Satelit són les marques sota les quals treballa; no són empreses.",
+     "Per a qualsevol pregunta sobre les vostres dades ens escriviu a contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Escriviu-nos a contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Sense pagament ni altres recompenses",
+    "paragrafe": [
+     "L'activitat de beta tester és voluntària i no es repaga amb diners ni d'altra manera. El teu guany és un programari cada cop millor al teu propi receptor, fet com tu vols. HD Satelit està desenvolupat per una persona física, amb recursos molt limitats, utilitzats per als receptors de prova i per les eines de desenvolupament, que són cares. Si obtenim patrocinis de fabricants, receptors nous o premis, els oferirem als beta testers mitjançant concursos, a mesura que el pressupost ens ho permeti. Fins aleshores treballem en l'esperit de la comunitat open source: la contribució de cadascú fa que el programari sigui millor per a tothom."
+    ]
+   },
+   {
+    "titlu": "Quines dades envia el receptor",
+    "paragrafe": [
+     "A l'inscripció, el receptor us mostra sis tipus de dades, tots marcats de fàbrica, cadascú amb la seva línia curta, i sota ells la marca \"Envia automàticament cada dia\" (veieu més avall, a l'enviament automàtic). Podeu desmarcar qualsevol, a la inscripció o més endavant, al menú del tester, a \"Les dades que envio\", al receptor o a la interfície web. N'enviarem només els tipus marcats."
+    ],
+    "tabel": [
+     [
+      "Registres de caigudes i errors",
+      "Què ha passat a l'aturada de la interfície o a la caiguda d'una pantalla; les contrasenyes estan mascarejades, altres dades tècniques del registre poden romandre."
+     ],
+     [
+      "Els canals escanejats",
+      "Els satèl·lits, les freqüències i els noms dels canals trobats a la cerca, per a la base de dades de tots els receptors i per a SatBase. Sense preferits, sense cable ni terrestre."
+     ],
+     [
+      "Memòria, processador, temperatura i arrencada",
+      "Com d'ocupat està el receptor durant el dia i quant triga a arrencar."
+     ],
+     [
+      "Les pantalles i les funcions utilitzades",
+      "Quines pantalles obres i amb quina freqüència, per saber què millorar primer."
+     ],
+     [
+      "Les dades del receptor",
+      "La memòria, els sintonitzadors, les targetes de xarxa (sense l'adreça MAC), la sortida HDMI, els controladors i els mòduls d'accés instal·lats, per adaptar la imatge i la llista de receptors."
+     ],
+     [
+      "Els resultats de les proves",
+      "Què han trobat les proves que has iniciat des del menú del provador: què funciona i què no en el teu model."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Cada paquet té al principi les mateixes poques línies: l'identificador aleatori, l'empremta del receptor, el model del receptor, el verdicte de la guàrdia del model (el xip, el tipus de plaça i la memòria interna arrodonida a GB, és a dir, valors del model, no del vostre receptor concret), la versió de la imatge, l'idioma dels menus, les hores de funcionament i l'hora a la qual s'han recollit les dades. El model el diu la imatge, no vostè: si la guàrdia del model no reconeix el receptor, el model surt buit.",
+     "A \"Accepto\" surt el consentiment (les vostres marques, la versió de la nota i, si l'heu escrit, el nom i el correu) i un primer enviament dels tipus marcats. Després, cada tipus surt tal com s'escriu a ell més avall."
+    ]
+   },
+   {
+    "titlu": "Registres de caigudes i errors",
+    "paragrafe": [
+     "Què contenen: els registres nous, escrits quan la interfície s'ha aturat o una pantalla ha caigut. Dels escrits pel sistema n'envia només les últimes línies del registre de la interfície i la versió; dels d'una pantalla caiguda, el nom de la pantalla i el rastreig de l'error. També n'envia els altres registres d'errors de la imatge, que el receptor guarda després de reiniciar: el registre d'actualització (qué s'ha instal·lat i amb quin resultat) i els registres de les extensions (instal·lació, actualització, eliminació). Més les línies noves del guardià del receptor: quan ha reiniciat la interfície i per què. El registre del sistema no n'envia.",
+     "Els registres s'envien a l'equip amb les contrasenyes mascarejades per ***. Pot contenir noms de canals, adreces de xarxa, rutes de fitxers i altres dades tècniques presents al registre. No assumiu que el text sencer és anònim. No escriviu contrasenyes ni dades personals als missatges.",
+     "Amb quina freqüència: només els registres nous des de l'últim enviament. Amb l'enviament automàtic, el receptor els busca 5 minuts després de cada arrencada de la interfície (doncs també després d'una aturada inesperada o després d'una actualització que no ha tingut èxit) i una vegada al dia, de nit; altrament, quan premeu \"Envia ara\". N'envia com a màxim 3 registres al dia. Quant de gran: d'un registre n'envia com a màxim els últims 64 KB de text; un paquet sol ser de 3-20 KB, comprimit."
+    ]
+   },
+   {
+    "titlu": "Els canals escanejats",
+    "paragrafe": [
+     "Què contenen: només els canals de satèl·lit. Els transpondedors (la posició del satèl·lit, la freqüència, la taxa de símbols, la polarització, FEC, el sistema DVB-S o DVB-S2, la modulació, roll-off i pilot) i els serveis que hi ha (els números SID, TSID i ONID, el tipus de servei, el nom i el proveïdor).",
+     "No surten: els canals de cable i terrestres (mostrarien l'operador i la vostra regió), les llistes de preferits, els PIDs i els fluxos d'internet.",
+     "Amb quina freqüència: a la inscripció; després, amb l'enviament automàtic, només després d'una cerca que hagi canviat la llista i com a màxim una vegada a la setmana; amb \"Envia ara\", quan la llista hagi canviat des de l'últim enviament. Quant de gran: normalment 20-150 KB, comprimit; una llista més gran de 512 KB no surt.",
+     "Per què serveixen: a la base de dades de tots els receptors i a SatBase (satbase.hdsatelit.com), perquè les freqüències estiguin al dia per a tothom."
+    ]
+   },
+   {
+    "titlu": "Memòria, processador, temperatura i arrencada",
+    "paragrafe": [
+     "Què contenen: la memòria (tot, quant n'hi ha lliure, a la més petita i a la mitjana del dia, a la major memòria usada per la interfície), a la càrrega del processador (a la mitjana i a la pic del dia), a la temperatura del processador (a la mitjana i a la pic), quant dura l'arrencada, quantes vegades ha reiniciat la interfície aquell dia i quant temps ha estat el receptor ences. El receptor les mesura cada 10 minuts, només mentre esteu inscrit.",
+     "Amb quina freqüència: una vegada al dia, amb l'enviament automàtic, o quan premeu \"Envia ara\"; n'envia el que s'ha acumulat des de l'últim enviament. Quant de gran: menys de 1 KB."
+    ]
+   },
+   {
+    "titlu": "Les pantalles i les funcions utilitzades",
+    "paragrafe": [
+     "Què contenen: quantes vegades s'ha obert cada pantalla del receptor, pel seu nom al programa (per exemple ChannelSelection, la llista de canals; com a màxim 150 pantalles), quants canvis de canal i quantes gravacions han començat. El receptor les compta només mentre esteu inscrit. No surten quin canals heu mirat, què heu gravat o els noms dels fitxers.",
+     "Amb quina freqüència: una vegada al dia, amb l'enviament automàtic, o quan premeu \"Envia ara\"; n'envia el recompte des de l'últim enviament. Quant de gran: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Les dades del receptor",
+    "paragrafe": [
+     "Què contenen: com és fet el vostre receptor, no el que feu amb ell. La placa (el model donat per la guàrdia del model, el xip, el tipus de placa, el nom de la placa dit pel sistema, el processador i quants nuclis té), la memòria (RAM, la memòria interna i el nom i la mida de les seves particions, sense el que hi ha dins), els sintonitzadors (el lloc, el tipus, els modes i els seus noms), les targetes de xarxa Wi-Fi, Bluetooth i Ethernet (el tipus, com estan connectades al receptor, el codi de producte, el nom i el controlador), la sortida HDMI (els modes d'imatge, HDR i CEC), el display frontal, el tipus de comandament a distància, les versions dels controladors, els dispositius USB connectats (el tipus, el codi de producte i el nom) i els noms dels paquets que han romàn sense instal·lar fins al final després d'una actualització.",
+     "Mòduls d'accés instal·lats: per a cadascun, el nom del paquet i la seva versió, el feed d'on es pot obtenir la mateixa versió, si és el mòdul triat i si s'està executant. Sense els seus fitxers de configuració, claus, servidors, lectors o canals oberts amb ells.",
+     "No surten: l'adreça MAC de les targetes de xarxa, el nom de la vostra xarxa, les adreces IP, la sèrie dels dispositius USB i els noms dels fitxers que hi han.",
+     "Amb quina freqüència: a la inscripció, després només quan canvia alguna cosa. El receptor guarda un sumatori de control de l'últim paquet enviat i torna a enviar només quan les dades d'ara donen un altre sumatori.",
+     "Per què serveixen: per adaptar la imatge a cada model i per completar la llista de receptors del web (la memòria, els sintonitzadors, el Wi-Fi). El servidor guarda només l'últim paquet del vostre receptor."
+    ]
+   },
+   {
+    "titlu": "Els resultats de les proves",
+    "paragrafe": [
+     "Què contenen: el que han trobat les proves del receptor que inicieu vosaltres des del menú del tester, a \"Les proves del receptor\", quan la vostra imatge les té: quines proves s'han executat, quines han funcionat i quines no i per què, quant han durat i els valors mesurats, amb el model i la versió de la imatge. El servidor guarda només els camps coneguts de les proves i substitueix amb un signe qualsevol text que sembli una adreça MAC o IP.",
+     "Amb quina freqüència: quan envieu els resultats des de la pantalla de les proves i, amb l'enviament automàtic, una vegada al dia, només si el resultat de l'última execució ha canviat des de l'enviament d'abans. Quant de gran: com a màxim 128 KB.",
+     "Per què serveixen: per saber què funciona i què no a cada model de receptor."
+    ]
+   },
+   {
+    "titlu": "Enviament automàtic",
+    "paragrafe": [
+     "Si deixeu marcada \"Envia automàticament cada dia\", el receptor envia sol, una vegada al dia, de nit, només els tipus de dades marcats per vostè, i immediatament després d'una aturada inesperada de la interfície o després d'una actualització que no ha tingut èxit. Res no surt dues vegades. Podeu treure la marca en qualsevol moment; aleshores n'envia només el que envieu vosaltres amb \"Envia ara\" o els vostres missatges. La marca està posada de fàbrica, com els tipus de dades, i la canvieu al menú del tester, a \"Les dades que envio\".",
+     "Quan: una vegada al dia, entre les 03:00 i les 06:00 segons l'hora del receptor, en un minut triat aleatòriament a cada arrencada (perquè no vinguin tots els receptors a la vegada) i almenys 20 hores després de l'enviament d'abans. Si el receptor ha estat aturat la nit i han passat més de 26 hores, envia a la propera arrencada, després de 5-35 minuts. Els registres nous els busca també a les 5 minuts després de cada arrencada de la interfície. No envia durant una gravació ni mentre s'instal·len paquets: torna a provar en 10 minuts.",
+     "\"Envia ara\", des del menú del tester o des de la interfície web, recopila al moment tots els tipus marcats i els envia, amb la marca automàtica posada o no.",
+     "Sense internet, els paquets esperen al receptor, a la cua: com a màxim 20 paquets i 1 MB, i per sobre d'això es perden primer els més antics. El receptor torna a provar en una hora. El que ha sortit i el que espera el veieu al menú del tester, a \"Què he enviat\"; l'hora de l'últim enviament està escrita avall, al menú del tester."
+    ]
+   },
+   {
+    "titlu": "Missatges del menú del tester",
+    "paragrafe": [
+     "Després de la inscripció, des del menú del tester ens podeu enviar un missatge: el tipus (error, idea o pregunta), el vostre text i, si voleu, la pantalla o la funció sobre la que escriviu.",
+     "Només si marqueu a l'enviament, el missatge rep també el registre de l'últim error, netejat com més amunt, i una captura de pantalla només amb els menus, sense la imatge del canal. Al receptor, després de prémer Envia, teniu 15 segons per tancar el menú del tester i obrir la pantalla sobre la que escriviu; llavors el receptor fa la captura. Des de la interfície web, la captura es fa al moment, amb el que hi hagi llavors a la pantalla.",
+     "Limites: el text té com a màxim 4000 signes, la captura com a màxim 400 KB i n'envia com a màxim 10 missatges al dia. Les respostes de l'equip les trobeu al menú del tester, a \"Les respostes de l'equip\".",
+     "Els missatges no arriben sols al fòrum. Si un missatge és útil per a altres, nosaltres escrivim un tema al fòrum, sense les vostres dades, i us enviem l'enllaç. No escriviu als missatges contrasenyes ni altres dades que no voleu que sabem."
+    ]
+   },
+   {
+    "titlu": "Què NO envia el receptor",
+    "lista": [
+     "l'adreça de la connexió no es guarda com un camp del perfil; adreces tècniques poden existir als registres enviats;",
+     "l'adreça MAC i la sèrie del receptor o dels dispositius USB (l'empremta es calcula de la placa, però no les revela);",
+     "contrasenyes, claus i tokens;",
+     "nom de la xarxa Wi-Fi;",
+     "les vostres llistes de canals: les preferides, els canals de cable i terrestri, els fluxos d'internet;",
+     "noms de les pel·lícules i dels vostres enregistraments;"
+    ]
+   },
+   {
+    "titlu": "Anonimització",
+    "paragrafe": [
+     "L'identificador: a la inscripció, el receptor crea aleatòriament un número de 32 xifres hexadecimals. No ve de l'adreça MAC, de la sèrie ni d'altre cosa del receptor, per tant no porta a vostè. El veieu al menú del tester i a la pàgina web del receptor; aneu-ho si voleu poder ens demanar alguna cosa i sense receptor. Quan surteu del programa amb l'eliminació de dades, l'identificador anònim romàs al receptor indefinidament. El perfil i les dades personals s'eliminen.",
+     "L'empremta: el receptor la calcula a partir de l'adreça MAC de la targeta de xarxa i de la sèrie de la memòria interna, amb una funció que va en un sol sentit (PBKDF2-SHA256, 100.000 passes); n'envia només el resultat, 32 xifres hexadecimals. És la mateixa en qualsevol slot i després de qualsevol reinstal·lació, així que el servidor compta el teu receptor una sola vegada. D'ella no es pot saber l'adreça MAC ni la sèrie, i aquestes no surten del receptor. No la utilitzem per a res més.",
+     "Adreça IP: el programa del servidor no la llegeix ni l'escriu, i el registre del servidor web està aturat per a les adreces del programa. El servidor web la utilitza només a memòria, per aturar les peticions massa freqüents que provenen de la mateixa adreça, sense vincular-les a dades. Això no exclou les adreces tècniques que apareixen al text dels registres enviats.",
+     "L'hora: l'hora a la qual s'han recollit les dades surt arrodonida al minut, en UTC, sense el vostre fus horari.",
+     "El camí: les dades surten només per HTTPS, amb el certificat del servidor verificat. La connexió passa per Cloudflare, que protegeix tot el lloc stb.hdsatelit.com, com a qualsevol pàgina seva."
+    ]
+   },
+   {
+    "titlu": "El nom i el correu (opcionals)",
+    "paragrafe": [
+     "Podeu deixar-los buits; el programa funciona igual. Si els escriviu, surten només juntament amb el consentiment (a la inscripció i quan canvieu les marques) i romanen al servidor en una taula separada. El nom el fem servir només per poder us preguntar alguna cosa sobre un problema trobat al vostre receptor, i el correu només per les respostes de l'equip.",
+     "Si heu donat un correu electrònic, el rebereu amb les respostes de l'equip als vostres missatges (com a màxim un correu cada 10 minuts) i us podeu desinscriure en qualsevol moment, d'un clic, des de l'enllaç al final de cada correu.",
+     "No apareixen enlloc públicament i no se les donem a ningú; no són el nom públic de més avall. Si les elimineu al menú del tester, a \"Les dades que envio\", s'eliminen també del servidor."
+    ]
+   },
+   {
+    "titlu": "El nom públic i la vinculació d'un compte (opcionals)",
+    "paragrafe": [
+     "Si voleu aparèixer públicament com a beta tester, al menú del tester, a \"El perfil públic\", trieu un nom públic: 2-40 signes, lletres, xifres, espai, punt o ratlla. El servidor el dona a la llista pública de testers de cada model, perquè aparegui al web, a la pàgina de beta testers i al vostre model de receptor. Sense nom públic no apareixeu enlloc.",
+     "Pel nom públic, el receptor fa una clau secreta seva, guardada només al receptor, que no apareix mai a la pantalla ni a la interfície web; el servidor guarda només una empremta d'ella (SHA-256). Al receptor no escriviu cap contrasenya.",
+     "Quan el receptor us les mostra, hi ha dos camins més: vinculeu un compte que ja tingueu al fòrum de la imatge (stb.hdsatelit.com/forum), amb un codi QR escanejat amb el mòbil al qual esteu connectat al fòrum o amb un codi de 6 xifres de la pàgina de vinculació; o escriviu al receptor un correu electrònic, i el servidor us envia un enllaç de confirmació per un compte nou al fòrum, on poseu la contrasenya, des de qualsevol dispositiu. Els codis són d'únic ús, expiren en 10 minuts i tenen un límit d'intents. Estos dos camins apareixen al receptor només després que nosaltres els activem al servidor.",
+     "Per a la vinculació d'un compte, el servidor de testers guarda només el nom del vostre compte del fòrum, vinculat a l'identificador del receptor. El fòrum no veu l'identificador ni les dades enviades pel receptor. El correu per al compte el fem servir només pel compte i per les respostes de l'equip.",
+     "Treieu el nom públic en qualsevol moment, des del receptor (\"Deixa d'aparèixer públicament\") o des de l'interfície web; igual desvinculeu el compte. La sortida del programa elimina tant el nom públic com la vinculació; el vostre compte del fòrum romàs vostre."
+    ]
+   },
+   {
+    "titlu": "Assistència remota (opcional)",
+    "paragrafe": [
+     "Separat de les dades de més amunt, podeu iniciar l'Assistència remota, des de Menú > Configuració > Assistència remota (fins a 0.6.12, des del menú del tester) o des de la pàgina /asistenta de la interfície web. La inicieu només vosaltres i trieu la durada: 2 hores (per defecte), 24 hores, una setmana, un mes o permanent. Podeu canviar la durada mentre està activa i l'atureu en qualsevol moment, des del receptor o des de l'interfície web; al final de la durada triada s'atura sola. Si trieu permanent, romàs activa fins que l'atureu vosaltres.",
+     "Durant el temps que està activa, veieu un signe a la pantalla. L'equip pot veure les pantalles, la configuració i la imatge del canal i pot controlar el receptor per tots els menus, inclosos els dels mòduls d'accés, pot instal·lar paquets i reiniciar la interfície. Les peticions apareixen al registre. Podeu aturar-la en qualsevol moment.",
+     "Què arriba a nosaltres: el model i la versió del receptor, el país, l'hora i la durada de l'arrencada, el que heu triat a \"En què et podem ajudar?\" i la línia escrita per vostè, si l'heu donat, i les respostes a les peticions del registre. No guardem la vostra adreça d'internet. Les dades romanen al nostre servidor 30 dies, després s'esborren. El receptor també envia l'empremta de la targeta; si esteu inscrit com a tester, envia el nom de la inscripció o el nom públic. L'assistència permet l'accés a configuracions i fitxers, segons la informació mostrada al seu inici."
+    ]
+   },
+   {
+    "titlu": "Per què usem les dades",
+    "paragrafe": [
+     "Només per millorar la imatge HD Satelit del vostre model de receptor: per trobar i arreglar les caigudes, per veure quin de carregat està el receptor, quines pantalles compten més i què funciona o no a cada model, i per adaptar la imatge a cada model. Els canals escanejats van també a la base de dades de tots els receptors i a SatBase, perquè les freqüències estiguin al dia per a tothom, i les dades del receptor ens ajuden a completar la llista de receptors del web. No venem dades ni les fem servir per a publicitat.",
+     "El fonament: el vostre consentiment. El doneu al receptor o a la interfície web, amb la marca \"He llegit la Nota de confidencialitat i accepto enviar les dades marcades més amunt.\" i amb el botó \"Accepto\". La marca és l'única no marcada de fàbrica, i sense ella el botó no funciona. El consentiment el retireu en qualsevol moment (veieu més avall).",
+     "L'únic fet automàtic amb les dades: el servidor compta els receptors inscrit a cada model, a cadascun una sola vegada (per empremta), i el nombre apareix a la pàgina del receptor del web. Quan un model en alfa té un tester al qual receptor ha anat amb la imatge unes hores, el model pot passar a beta al web. El nombre i la data no diuen res sobre vostè."
+    ]
+   },
+   {
+    "titlu": "On roman les dades",
+    "paragrafe": [
+     "Al servidor del lloc stb.hdsatelit.com, llogat a Hetzner, a Alemanya (Unió Europea). Les llegim només nosaltres, els que treballem a la imatge."
+    ]
+   },
+   {
+    "titlu": "Quant temps les guardem",
+    "lista": [
+     "els registres de caiguda i d'errors i els resultats de les proves: 6 mesos;",
+     "memòria, processador, temperatura i arrencada, després les pantalles i les funcions utilitzades: 12 mesos;",
+     "els canals escanejats i les dades del receptor: només l'últim paquet del receptor, quant temps estiu inscrit;",
+     "el consentiment, el nom i el correu, el nom públic i la vinculació d'un compte: fins que surteu del programa o fins que passin 12 mesos sense cap notícia del receptor;",
+     "l'empremta del receptor: quant temps estiu inscrit; després de sortir del programa, el servidor guarda 12 mesos només una suma d'ella, sense identificador i sense altres dades, perquè una nova inscripció d'aquell mateix receptor no sigui anunciada com un receptor nou;",
+     "missatges, respostes i registres adjunts: tot fins que surtis del programa o fins que passin 12 mesos sense cap notícia del receptor; captures adjuntes: 6 mesos;",
+     "les còpies de seguretat de la base, fetes diàriament, guarden també les dades eliminades com a màxim 14 dies."
+    ],
+    "paragrafe_dupa": [
+     "L'identificador anònim, triat a l'atzar, romà al receptor indefinidament, fins i tot després d'esborrar les dades. El nom, el correu electrònic, el nom públic, l'enllaç del compte, la clau del perfil i els paquets personals s'esborren; l'identificador conservat no manté el perfil ni el registre del servidor.",
+     "\"Sense cap notícia\" vol dir sense cap paquet, consentiment o missatge del receptor. El servidor elimina sol, cada dia, el que ha passat el termini. Roman només el nombre de testers de cada model i la data en què un model ha estat confirmat: no són dades de ningú."
+    ]
+   },
+   {
+    "titlu": "Com renunciar i com sol·licitar l'eliminació",
+    "pasi": [
+     "Desmarqueu un tipus de dades al menú del tester, a \"Les dades que envio\", al receptor o a la interfície web: aquest tipus ja no surt, i el servidor també el rebutja.",
+     "Treieu la marca \"Envia automàticament cada dia\": ja no surt res sol, només el que envieu vosaltres. Si desmarqueu també tots els tipus, ja no surten dades del tot. El que heu enviat roman guardat fins als terminis de més amunt.",
+     "Trieu \"Posa en pausa (mantens el registre)\": l'enviament s'atura i surts del recompte de testers actius. L'identificador, el perfil, el nom, el correu, el compte vinculat i les teves eleccions romanen; quan torneu a començar, continueu la mateixa inscripció. La pausa no és l'eliminació de dades.",
+     "Trieu \"Surt del programa i esborra les dades\", al receptor o a la interfície web: el servidor esborra tot el que tingui a veure amb el teu identificador (l'empremta, els paquets, els canals, les dades del receptor, els resultats de les proves, els missatges, el nom i el correu, el nom públic i la vinculació d'un compte). El receptor esborra les dades personals, la clau del perfil i els paquets personals, però manté l'identificador anònim indefinidament. Sense internet, la petició d'eliminació romàn guardada i surt la primera vegada que torni la connexió. La reinscripció utilitza el mateix identificador, amb un consentiment nou i sense el perfil esborrat.",
+     "Sense receptor (el heu donat a un altre, l'heu refet o ja no s'engega): ens escriviu a contact@hdsatelit.com amb l'identificador, i nosaltres eliminem les dades."
+    ],
+    "paragrafe_dupa": [
+     "La retirada del consentiment no canvia el que s'ha fet amb les dades fins aleshores."
+    ]
+   },
+   {
+    "titlu": "Els vostres drets",
+    "paragrafe": [
+     "Tens dret a saber quines dades tenim pel teu identificador i a rebre'n una còpia, a corregir el nom, el correu electrònic i el nom públic, a sol·licitar l'eliminació de les dades i a retirar el teu consentiment en qualsevol moment. La retirada no canvia el que s'ha fet amb les dades fins aleshores. Ens escris a contact@hdsatelit.com, amb l'identificador, i et respondrem en com a molt un mes. L'últim paquet enviat el veus en qualsevol moment al mateix receptor, a \"Què envio ara\".",
+     "Si creus que no ens comportem correctament amb les vostres dades, podeu fer una queixa a l'autoritat de protecció de dades: a România, l'Autoritatea Nacional de Supevisió de la Prelucrarea de Dades Personals (ANSPDCP, dataprotection.ro), o l'autoritat del vostre país."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Quan canvia la nota",
+    "paragrafe": [
+     "La versió 5, del 29 de novembre de 2026, corregeix la descripció de l'assistència completa, dels registres amb contrasenyes mascarejades i de l'informe tècnic automàtic d'arrencada. La versió 4 va especificar la retenció de l'identificador local; la versió 3 va afegir els mòduls d'accés i la pausa. El canvi de nota demana de nou el consentiment per a les dades marcades. Fins que l'acceptau, el programa de testers atura l'enviament, amb l'excepció de la petició d'eliminació.",
+     "Avall al menú del tester veieu la data del vostre consentiment i a la versió de la nota que heu acceptat."
+    ]
+   }
+  ],
+  "noutati": [
+   "La nota descriu l'assistència completa, els registres amb contrasenyes mascarejades i l'informe tècnic automàtic d'arrencada. L'assistència s'inicia només quan la demaneu vosaltres i la podeu aturar en qualsevol moment."
+  ]
+ }
+}

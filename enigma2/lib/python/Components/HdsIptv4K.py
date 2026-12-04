@@ -233,10 +233,12 @@ def _scrieRezultate(canale, ora=None, pp=None):
 	_cache = (None, ({}, {}))
 
 
-def eticheta(cale):
+def eticheta(cale, verificate=None):
 	"""Eticheta din lista de canale a unui canal verificat, sau ""."""
 	sid, cheie = I.desparteCale(cale)
-	return eticheta4k(rezultate().get("%s/%s" % (sid, cheie))) if sid is not None else ""
+	if verificate is None:
+		verificate = rezultate()
+	return eticheta4k(verificate.get("%s/%s" % (sid, cheie))) if sid is not None else ""
 
 
 def _tradus(text):

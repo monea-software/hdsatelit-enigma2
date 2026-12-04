@@ -57,6 +57,11 @@ def _importComponenta(name):
 		def find_spec(self, fullname, path=None, target=None):
 			if len(fullname.split(".")) != 3 or not fullname.startswith(("Components.Converter.", "Components.Renderer.")):
 				return None
+			pregatit = sys.modules.get('Components.HdsCodPregatit')
+			if pregatit is not None and target is None:
+				spec = pregatit.specificatie(fullname, path)
+				if spec is not None:
+					return spec
 			spec = machinery.PathFinder.find_spec(fullname, path, target)
 			if spec is not None and isinstance(spec.loader, machinery.SourceFileLoader) and not isfile(spec.origin + ".hds-pyc.json"):
 				spec.loader = Incarcator(fullname, spec.origin)
@@ -73,15 +78,24 @@ def _importComponenta(name):
 
 
 
+# Convertoarele de stare VPN ale temelor (vpn / wireguard / openvpn, contract boolean), care pornesc "ip link show" si
+# "pgrep" pe firul interfetei la fiecare getBoolean: Aglare-FHD-PLI (AglareVpn) si Luka-FHD-PLI (LukaVpn, acelasi
+# contract). TEH0212B (TODO 15.11 nr 98): LukaVpn tinea firul principal 27 s la readSkin (zgemmah82hplus, dm920, pachetele
+# 14675, 14718, 15199, 02.12). Imaginea raspunde din Components/HdsVpnSondaj.py (un singur lucrator in fundal); tema ramane
+# neschimbata pe disc.
+_CONVERTOARE_VPN = ("AglareVpn", "LukaVpn")
+
+
 def my_import(name):
 	inceput = _ceasImport()
 	incarcat = name in sys.modules
 	try:
-		if name == "Components.Converter.AglareVpn":
+		pachet, _punct, clasa = name.rpartition(".")
+		if pachet == "Components.Converter" and clasa in _CONVERTOARE_VPN:
 			# Contractul temei se rezolva in imagine inaintea importului extern.
 			from Components.Converter.HdsVpnStare import HdsVpnStare
 			from types import SimpleNamespace
-			return SimpleNamespace(AglareVpn=HdsVpnStare)
+			return SimpleNamespace(**{clasa: HdsVpnStare})
 		try:
 			mod = _importComponenta(name)
 		except ModuleNotFoundError as eroare:
@@ -100,9 +114,12 @@ def my_import(name):
 		components = name.split('.')
 		for comp in components[1:]:
 			mod = getattr(mod, comp)
-		if name == "Components.Converter.NitroAccess":
+		if name in ("Components.Converter.NitroAccess", "Components.Converter.NOVAccess"):
 			from Components.HdsAdaptariPluginuri import nitroAccess
-			nitroAccess(mod)
+			nitroAccess(mod, components[-1])
+		if name == "Components.Converter.NitroTemp":
+			from Components.HdsAdaptariPluginuri import nitroTemp
+			nitroTemp(mod)
 		if name == "Components.Renderer.MXPosterX":
 			from Components.HdsPostereCompat import adapteaza
 			adapteaza(mod)

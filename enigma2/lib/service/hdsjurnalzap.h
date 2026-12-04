@@ -148,7 +148,28 @@ private:
 	void textCanalScurt(char *buf, size_t n);
 	void textMarcaje(char *buf, size_t n) const;
 	void textSunet(char *buf, size_t n) const;
+	/* SCB0112A (01.12.2026, Vu+ Duo 4K Lite, asistenta AS345): un canal criptat fara imagine era scris „fara acces sau
+	   raspuns lent al modulului” desi cheile veneau la timp: bucla SoftCSA nu scria nimic in decodor. Acum motivul se
+	   alege din .stat-ul buclei (/tmp/hds-inregistrare-<fir>.stat) si din contorul descifrarii (/tmp/hds-softcsa.stat,
+	   „descifrate” la program() si la avertisment): „descifrarea merge, decodorul nu primeste fluxul (bucla SoftCSA:
+	   ...)”. Fara bucla sau cu bucla care scrie: motivul de dinainte. */
+	double m_descifrate0;  /* descifrate= la primul program() al canalului criptat, -1 = necitit */
+	void motivCriptat(char *buf, size_t n);
 };
+
+/* .stat-urile SoftCSA (SCB0112A), in afara clasei ca probele de pe PC sa le cheme cu un dosar al lor */
+struct StatBucla
+{
+	unsigned long citiri, scrieri, refuzate; /* scrieri = luate de dvr (pe HiSilicon writes - loop_full) */
+	double secunde;
+};
+extern const char *dosarStat; /* "/tmp" */
+/* bucla care ruleaza acum, cea mai noua pornita de cel mult varsta_max_s; false cand nu e niciuna */
+bool citesteBucla(const char *dosar, double varsta_max_s, StatBucla &b);
+/* descifrate= din <dosar>/hds-softcsa.stat; -1 cand nu se poate citi */
+double citesteDescifrate(const char *dosar);
+/* textul motivului pentru un canal criptat fara imagine */
+void textMotivCriptat(char *buf, size_t n, bool bucla, const StatBucla &b, bool descifrare_merge);
 
 }
 

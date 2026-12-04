@@ -424,6 +424,47 @@ def _pe_fir(tinta, functie, la_gata, la_eroare=None):
 
 _ZAVOR = {"s": None}
 _ASCULTATORI = []
+_DESCHIDERI = {}
+
+
+def anuleaza_deschidere(cine=TV, id_client=""):
+	ceas = _DESCHIDERI.pop((cine, id_client), None)
+	if ceas is not None:
+		ceas.stop()
+
+
+def asteapta_deschidere(cine=TV, id_client=""):
+	return (cine, id_client) in _DESCHIDERI
+
+
+def _asteapta_reparatia(cine, nume, la_gata, la_eroare, id_client, director, sateliti, preia):
+	"""Lista revine din meniul contextual si porneste verificarea buchetelor. Editorul o asteapta pe UI."""
+	import sys
+	r = sys.modules.get("Components.HdsReparaBuchete")
+	if r is None or not r.lucreaza():
+		return False
+	cheie = (cine, id_client)
+	vechi = _DESCHIDERI.pop(cheie, None)
+	if vechi is not None:
+		vechi.stop()
+	inceput = time.monotonic()
+	def verifica():
+		if r.lucreaza() and time.monotonic() - inceput < 30:
+			return
+		ceas.stop()
+		_DESCHIDERI.pop(cheie, None)
+		try:
+			deschide_fundal(cine, nume, la_gata, la_eroare, id_client, director, sateliti, preia,
+				_asteapta=False)
+		except Exception as e:
+			if la_eroare is not None:
+				la_eroare(e)
+	ceas = _nucleu().ceas(verifica)
+	if ceas is None:
+		return False
+	_DESCHIDERI[cheie] = ceas
+	ceas.start(100, False)
+	return True
 
 
 def asculta(functie):
@@ -492,8 +533,11 @@ def deschide(cine=TV, nume="", id_client="", director=DIRECTOR, sateliti=None, p
 
 
 def deschide_fundal(cine=TV, nume="", la_gata=None, la_eroare=None, id_client="", director=DIRECTOR,
-		sateliti=None, preia=False):
+		sateliti=None, preia=False, _asteapta=True):
 	"""Sesiunea, cu citirea pe un fir. Zavorul se ia pe loc (cine vine intre timp vede „lucreaza”)."""
+	if _asteapta and _asteapta_reparatia(cine, nume, la_gata, la_eroare, id_client, director, sateliti, preia):
+		return
+	anuleaza_deschidere(cine, id_client)
 	if preia:
 		_ia_de_la_celalalt(cine, nume)
 	_verifica_liber(cine, id_client)
@@ -902,7 +946,7 @@ class Sesiune(object):
 		return termina_pasi(self._numere_pasi())
 
 	def _numere_pasi(self):
-		"""{id intrare: numarul de pe telecomanda} (ca zapToNumber: buchet dupa buchet, fara marcaje si dosare)."""
+		"""{id intrare: numarul de pe telecomanda}, inclusiv locurile tinute de marcajele numerotate."""
 		c = self._cache.get("numere")
 		if c is None:
 			c = {}
@@ -920,7 +964,7 @@ class Sesiune(object):
 						continue
 					for j in b.intrari:
 						yield
-						if j.fel in ("canal", "flux", "alternative", "altul"):
+						if j.r.steaguri & D.NUMEROTAT or j.fel in ("canal", "flux", "alternative", "altul"):
 							n += 1
 							c[j.id] = n
 			self._cache["numere"] = c

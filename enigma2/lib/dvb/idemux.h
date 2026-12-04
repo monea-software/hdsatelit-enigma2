@@ -23,6 +23,10 @@ public:
 	virtual RESULT start(int pid)=0;
 	virtual RESULT stop()=0;
 	virtual RESULT connectRead(const sigc::slot<void(const __u8*, int)> &read, ePtr<eConnection> &conn)=0;
+		/* HDSatelit (PRF0212D): ms > 0: what the filter gathered is read every ms milliseconds, together, instead of at
+		   every packet (the main loop wakes less often; nothing is lost while the demux buffer holds that much);
+		   0 (the default): read as soon as the driver has data, as before. A reader that cannot do it says -1. */
+	virtual RESULT setReadInterval(int ms) { return -1; }
 	virtual ~iDVBPESReader() { };
 };
 
@@ -55,6 +59,11 @@ public:
 		eventReachedBoundary,
 				/* the programmed boundary was reached. you might set a new target fd. you can close the */
 				/* old one. */
+		eventDvrRefused,
+				/* SoftCSA loop (setDvrLoop, generic path): the dvr has taken nothing since the start; again */
+				/* about every second while it lasts (lib/service/servicedvbsoftdecoder.cpp) */
+		eventDvrAccepted,
+				/* ... and the first part it took after that */
 	};
 	virtual RESULT connectEvent(const sigc::slot<void(int)> &event, ePtr<eConnection> &conn)=0;
 

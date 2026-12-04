@@ -90,9 +90,43 @@ PV = "0.1.0"
 # r21 (25.11.2026, 0.8.0, WDG0, gol gasit de JHD9): o tema straina in proba (/tmp/hds-skin-proba) care nu ajunge la prima
 # bataie in 360 s de la incarcare e oprita ca un blocaj moale (semnul paznicului), iar la pornirea urmatoare tema e
 # refuzata si revine HD Satelit. Fara importuri noi.
-PR = "r26"
+# r27: pastreaza protectia scripturilor opkg si a copiilor ramasi dupa parinte;
+# identitate PID + starttime si acelasi termen maxim al instalarii, fara prelungire pe fiecare copil.
+# r28 (01.12.2026, TDN1811, TODO 18.11 10:20): un rand in jurnalul paznicului cand intre doua hraniri ale ceasului de garda
+# trec peste 30 s (cel mult unul la 10 minute, restul numarat). Nicio hotarare noua de repornire. Fara importuri noi.
+# r28 (01.12.2026, AVH0112A, asistenta AS348, Vu+ Zero 4K 0.8.0): (1) paza opririi: /etc/init.d/hds-oprire-paza, legat
+# K00 in rc0.d si rc6.d (legaturi puse aici, fara update-rc.d, ca nicio instalare sa nu-l cheme cu "stop"), porneste un ceas
+# in sesiunea lui rc care, daca oprirea sau repornirea nu s-a terminat in 120 s (rc 6 omorat de un script de oprire, cum
+# facea K19avahi-daemon cu pid-ul gol), face reboot -f / poweroff -f, apoi sysrq; asteapta cat ruleaza ofgwrite sau opkg;
+# setarea config.hds_paznic.repornire_fortata (implicit Da), pe ecran si in web. (2) curata_pid_serviciu si pentru dbus:
+# pid-ul /run/dbus/pid fara dbus-daemon --system viu se sterge inainte de `dbus-1 start` (init-ul OE-Alliance de pe
+# receptoarele actualizate lua pid-ul gol drept dbus viu). Fara importuri noi, deci RDEPENDS neschimbat.
+# r28.hr1.avh1 (02.12.2026, UNI0212A, unirea rundei 5): ambele r28 de mai sus impreuna (randul de hranire intarziata al
+# lui TDN1811 si paza opririi a lui AVH0112A); PR peste amandoua (r28.hr1 si r28), ca pachetul sa ajunga si unde a fost pus
+# unul din ele la proba.
+# r29 (02.12.2026, PRF0212A, masurat pe ZGEMMA H8.2H Plus .129): paznicul lua 3,7-9 % dintr-un nucleu in repaus (treceri
+# de 0,4-1,3 s de procesor la 15 s), aproape tot in open() pe /proc (~1 ms pe fisier acolo, os.read 0,12-0,2 ms).
+# /proc se citeste cu os.read; o singura trecere stat pe verificare pentru enigma2 si instalare (_TABEL), cmdline-ul unui
+# proces o data pe (pid, inceput, nume); starea firelor din stat, wchan numai pentru D; setarile despartite numai cand
+# textul se schimba. Aceleasi hotarari. Fara importuri noi, deci RDEPENDS neschimbat. (r28 = AVH0112A, alta ramura: la
+# unire PR-ul cel mai mare, cu ambele schimbari.)
+# r29.prf0212a.avh1 (02.12.2026, UNI0212B, unirea rundei 6): r29 PRF0212A peste r28.hr1.avh1 (TDN1811 + AVH0112A),
+# toate schimbarile impreuna; PR peste r29.prf0212a si peste r28.hr1.avh1.
+# r30 (02.12.2026, TDN0212F, din peticul FX2/03, AS219 ozgurc67 Vu+ Solo SE; hotararea coordonatorului 02.12 07:32): dupa
+# un oops in driverul dvb (raportul numeste un modul [dvb...]), nivelul 2 confirma firul blocat in D dupa 2 verificari, nu 4,
+# iar cand aceeasi interfata care batea inainte de oops tace 60 s receptorul reporneste dur; o interfata noua ramane la
+# nivelul 2; nimic cat enigma2 e ocupat, cat ruleaza opkg sau culegerea de noapte. r30 sorteaza peste r27.cpu1, r28.* si
+# r29.prf0212a ale ramurilor de unit. Fara importuri noi.
+# r30.tdn0212f.prf1 (02.12.2026, UNI0212B, unirea rundei 6): r30 TDN0212F peste r29.prf0212a.avh1 (PRF0212A, TDN1811,
+# AVH0112A), toate schimbarile impreuna; PR peste r30.tdn0212f si peste r29.prf0212a.avh1.
+# r31 (02.12.2026, 0.8.0, TEH0212B, TODO 15.11 nr 98): tema straina fara bataie in 360 s nu mai e oprita si nu mai e
+# refuzata; paznicul scrie o data pe proces randul cu tema si stivele firelor Python (hotararea coordonatorului 10:10).
+# Fara importuri noi.
+# r31.teh1.tdn1 (02.12.2026, UNI0212B, unirea rundei 6): r31 TEH0212B peste r30.tdn0212f.prf1 (TDN0212F, PRF0212A, TDN1811,
+# AVH0112A), toate schimbarile impreuna; PR peste r31.teh1 si peste r30.tdn0212f.prf1.
+PR = "r31.teh1.tdn1"
 
-SRC_URI = "file://hds-watchdog.py file://hds-servicii-pregateste"
+SRC_URI = "file://hds-watchdog.py file://hds-servicii-pregateste file://hds-oprire-paza"
 S = "${UNPACKDIR}"
 
 inherit allarch
@@ -105,6 +139,14 @@ do_install() {
     install -m 0755 ${S}/hds-watchdog.py ${D}${bindir}/hds-watchdog.py
     install -m 0755 ${S}/hds-servicii-pregateste ${D}${bindir}/hds-servicii-pregateste
     sh -n ${D}${bindir}/hds-servicii-pregateste || bbfatal "hds-servicii-pregateste: eroare de sintaxa"
+    install -d ${D}${sysconfdir}/init.d ${D}${sysconfdir}/rc0.d ${D}${sysconfdir}/rc6.d
+    install -m 0755 ${S}/hds-oprire-paza ${D}${sysconfdir}/init.d/hds-oprire-paza
+    sh -n ${D}${sysconfdir}/init.d/hds-oprire-paza || bbfatal "hds-oprire-paza: eroare de sintaxa"
+    if grep -q "$(printf '\r')" ${D}${sysconfdir}/init.d/hds-oprire-paza; then
+        bbfatal "hds-oprire-paza: sfarsit de rand CRLF, nu ar rula pe receptor"
+    fi
+    ln -sf ../init.d/hds-oprire-paza ${D}${sysconfdir}/rc0.d/K00hds-oprire-paza
+    ln -sf ../init.d/hds-oprire-paza ${D}${sysconfdir}/rc6.d/K00hds-oprire-paza
     # paza: scriptul instalat trebuie sa fie Python valid, cu sfarsit de rand LF si cu adresa pazita;
     # altfel constructia se opreste (un paznic care nu porneste nu mai hraneste nici watchdogul HW)
     if grep -q "$(printf '\r')" ${D}${bindir}/hds-watchdog.py; then
@@ -116,7 +158,8 @@ do_install() {
         ${D}${bindir}/hds-watchdog.py || bbfatal "hds-watchdog.py: eroare de sintaxa Python"
 }
 
-FILES:${PN} = "${bindir}/hds-watchdog.py ${bindir}/hds-servicii-pregateste"
+FILES:${PN} = "${bindir}/hds-watchdog.py ${bindir}/hds-servicii-pregateste ${sysconfdir}/init.d/hds-oprire-paza \
+    ${sysconfdir}/rc0.d/K00hds-oprire-paza ${sysconfdir}/rc6.d/K00hds-oprire-paza"
 
 # python3-core: struct/signal/os/sys (module built-in, verificat ca NU au reteta separata in
 # python3-manifest.json -- vin cu core). python3-fcntl: verificat DIRECT in python3-manifest.json

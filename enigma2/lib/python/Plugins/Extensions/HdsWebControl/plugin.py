@@ -136,6 +136,10 @@ CALE_PORT_ACUM = "/var/run/hdswebcontrol.port"
 # alt receptor din casa il are deja
 CALE_NUME_LOCAL = "/var/run/hds-nume-local.nume"
 NUME_LOCAL_IMPLICIT = "hdsatelit"
+# cat se tine minte numele citit din CALE_NUME_LOCAL (UIF, TODO 16.11 13:30): fisierul se citea la fiecare cerere a
+# aplicatiilor de telefon, pe firul interfetei, unde fiecare deschidere de fisier asteapta lacatul Python dupa firele de
+# lucru; serviciul hds-nume-local schimba numele rar (alt receptor cu acelasi nume in casa), deci o citire la 30 s ajunge
+NUME_LOCAL_TINUT_S = 30.0
 # /favicon.ico: iconita paginilor (PNG 64x64: patratul in culoarea hdsBrand a skinului, „HD” alb cu HdsBold, linia in
 # culoarea hdsAmber). Browserele o cer singure la prima pagina; fara ea consola arata o eroare 404.
 _FAVICON_PNG_B64 = (
@@ -559,18 +563,16 @@ def _cerereSigura(request):
 		return False
 
 
-def _numeProprii():
-	"""Numele receptorului in retea ('viper4kv20') si varianta mDNS ('viper4kv20.local'), pentru gazdaPermisa.
-	Citit la fiecare cerere: numele se poate schimba din setarile de retea, fara repornire."""
-	try:
-		nume = socket.gethostname().strip().lower().rstrip(".")
-	except Exception:
-		return ()
-	if not nume or nume == "localhost":
-		nume_retea = ()
-	else:
-		nume_retea = (nume, nume + ".local")
-	# numele publicat de avahi pe langa numele receptorului (hdsatelit.local, sau hdsatelit2.local)
+_numeLocalTinut = {"nume": None, "la": 0.0}
+
+
+def _numeLocal():
+	"""Numele publicat de avahi pe langa numele receptorului ('hdsatelit', sau 'hdsatelit2'), fara .local. Citit din
+	CALE_NUME_LOCAL cel mult o data la NUME_LOCAL_TINUT_S; intre timp din memorie."""
+	acum = time.monotonic()
+	tinut = _numeLocalTinut["nume"]
+	if tinut is not None and 0 <= acum - _numeLocalTinut["la"] < NUME_LOCAL_TINUT_S:
+		return tinut
 	local = NUME_LOCAL_IMPLICIT
 	try:
 		with open(CALE_NUME_LOCAL, encoding="utf-8", errors="replace") as f:
@@ -581,6 +583,24 @@ def _numeProprii():
 			local = citit
 	except (IOError, OSError):
 		pass
+	_numeLocalTinut["nume"], _numeLocalTinut["la"] = local, acum
+	return local
+
+
+def _numeProprii():
+	"""Numele receptorului in retea ('viper4kv20') si varianta mDNS ('viper4kv20.local'), pentru gazdaPermisa.
+	Numele de retea se cere la fiecare cerere (se poate schimba din setarile de retea, fara repornire, si nu e citire de
+	fisier); numele avahi vine din _numeLocal."""
+	try:
+		nume = socket.gethostname().strip().lower().rstrip(".")
+	except Exception:
+		return ()
+	if not nume or nume == "localhost":
+		nume_retea = ()
+	else:
+		nume_retea = (nume, nume + ".local")
+	# numele publicat de avahi pe langa numele receptorului (hdsatelit.local, sau hdsatelit2.local)
+	local = _numeLocal()
 	return nume_retea + (local + ".local",)
 
 
@@ -1428,6 +1448,7 @@ _PAGINA_PANOU = """<!DOCTYPE html>
     <h2>Acum pe receptor</h2>
     <div id="stare">
       <div class="status-linie"><span>Canal</span><span id="stServiciu">-</span></div>
+      <div id="stEroareCanal" role="status" aria-live="polite"></div>
       <div class="status-linie cu-nota" id="stSemnalRand"><span>Semnal</span><span id="stSemnal">-</span><small class="nota-rand" id="stSemnalText"></small></div>
       <div class="status-linie"><span>Volum</span><span id="stVolum">-</span></div>
       <div class="status-linie"><span>Sonor oprit</span><span id="stMut">-</span></div>
@@ -1931,6 +1952,7 @@ function actualizeazaStare(){
       (cale.indexOf("127.0.0.1:8889/t2/") >= 0 ? "DVB-T2" : "");
     document.getElementById("stServiciu").textContent = (d.currservice_name || "necunoscut") + (fel ? " · " + fel : "");
     arataSemnal(d.semnal);
+    document.getElementById("stEroareCanal").textContent = d.channel_error || "";
     var dv = d.dvbi || {};
     if(dv.prin_internet){
       document.getElementById("stServiciu").textContent += " · DVB-I";
@@ -2443,6 +2465,8 @@ def _semneLegaturi(pagina):
 	Starea se scrie numai in menu.xml / setup.xml (Components/HdsStareMeniu.py)."""
 	try:
 		from Components import HdsStareMeniu
+		if not HdsStareMeniu.STARI_ARATATE:
+			return pagina
 		from . import scanare_web
 		stari = HdsStareMeniu.stariWeb(scanare_web._caleMeniu())
 		s = HdsStareMeniu.stareSetare(_caleSetup(), "config.usage.hds_accel_2d")
@@ -2483,8 +2507,14 @@ def _motorPentruWeb():
 
 # Pagina /motor (afisajul rotirii si comenzile motorului) sta in antena_web.py, langa paginile
 # „Configurare LNB” si „Găsire semnal”, din aceeasi sectiune; numele de aici ramane pentru cine il foloseste
-# (_paginaMotor, probele).
-from .antena_web import PAGINA_MOTOR as _PAGINA_MOTOR  # noqa: E402
+# (_paginaMotor, probele). PRF0212C: numele se ia la prima cerere (__getattr__ al modulului), nu la pornire: importul de
+# aici incarca tot antena_web.py (~190 KB, paginile lui intregi) in memorie la fiecare pornire, desi rutele antenei sunt
+# amanate (_ruteAmanate) si nimic din plugin.py nu foloseste numele.
+def __getattr__(nume):
+	if nume == "_PAGINA_MOTOR":
+		from .antena_web import PAGINA_MOTOR
+		return PAGINA_MOTOR
+	raise AttributeError("module %r has no attribute %r" % (__name__, nume))
 
 
 _PAGINA_FONTURI = """<!DOCTYPE html>
@@ -3133,6 +3163,7 @@ def _construiesteResurse():
 			return self._raspunde(request, {
 				"result": True,
 				"currservice_name": nume_serviciu,
+				"channel_error": getattr(getattr(nav, "_hdsChannelZapRunner", None), "motiv", ""),
 				"currservice_serviceref": ref_serviciu,
 				"volume": volum,
 				"muted": mut,
@@ -3963,6 +3994,9 @@ def _construiesteResurse():
 	_YOUTUBE, _YOUTUBE_PAGINA = _ruteAmanate(
 		'youtube_web', (b'youtube', b'youtube-play', b'youtube-queue', b'youtube-settings', b'youtube-account', b'youtube-account-page'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
+	_SERVICII_NATIVE, _SERVICII_NATIVE_PAGINA = _ruteAmanate(
+		'servicii_native_web', (b'native-services', b'native-services-action'),
+		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# Ghidul TV din internet: EPG Import cu sursele tarii intr-un pas (ghid_internet_web.py, perechea ecranului
 	# Screens/HdsGhidInternet.py)
 	_GHID_INTERNET, _GHID_INTERNET_PAGINA = _ruteAmanate(
@@ -4025,7 +4059,7 @@ def _construiesteResurse():
 	# ---------------------------------------------------------------- Afisajul din fata (4 cifre)
 	# Aceleasi setari si acelasi text ca ecranul „Afișajul din față” (Screens/HdsAfisaj.py, Components/HdsAfisaj.py).
 	_AFISAJ, _AFISAJ_PAGINA = _ruteAmanate(
-		'afisaj_web', (b'display', b'display-set'),
+		'afisaj_web', (b'display', b'display-set', b'display-mail'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	_NOUTATI_SATELITI, _NOUTATI_SATELITI_PAGINA = _ruteAmanate(
@@ -4049,7 +4083,7 @@ def _construiesteResurse():
 	# ---------------------------------------------------------------- Copia completa a imaginii (copie_imagine_web.py)
 	# Perechea ecranului „Copia completă a imaginii” (Screens/HdsCopieImagine.py, Components/HdsCopieImagine.py).
 	_COPIE_IMAGINE, _COPIE_IMAGINE_PAGINA = _ruteAmanate(
-		'copie_imagine_web', (b'image-backup', b'image-backup-execute', b'image-backup-stop'),
+		'copie_imagine_web', (b'image-backup', b'image-backup-execute', b'image-backup-stop', b'image-backup-delete'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- Modul sigur (mod_sigur_web.py)
@@ -4233,15 +4267,22 @@ def _construiesteResurse():
 	_CANALE, _CANALE_PAGINA = _ruteAmanate(
 		'canale_web', (b'channels-bouquets', b'channels-repair-bouquets', b'channels-bouquet-repair-status', b'channels-list', b'channels-epg', b'channels-now', b'channels-history', b'channels-history-start', b'channels-start', b'channels-export', b'channels-favourite', b'channels-startup', b'channels-rename-bouquet', b'channels-stream-relay', b'channels-window-iptv', b'channels-window-iptv-change', b'channels-logo'),
 		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
+	_IPTV_CLASIC, _IPTV_CLASIC_PAGINA = _ruteAmanate(
+		'iptv_clasic_web', (b'iptv-classic-list', b'iptv-classic-change', b'iptv-classic-logo'),
+		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
 	# ---------------------------------------------------------------- editorul de canale (editor_canale_web.py)
 	# Perechea ecranelor Screens/HdsEditorCanale*.py: aceeasi sesiune, aceleasi operatii, aceeasi anulare si aceleasi
-	# copii de siguranta (Components/HdsEditorCanale.py). Importul e pazit: un modul care nu se incarca nu strica restul.
-	try:
-		from . import editor_canale_web
-		_EDITOR_CANALE, _EDITOR_CANALE_PAGINA = editor_canale_web.rute(HdsJsonResource, resource, NOT_DONE_YET)
-	except Exception as eroare:
-		print("[HdsWebControl] editorul de canale nu s-a incarcat: %r" % (eroare,))
-		_EDITOR_CANALE, _EDITOR_CANALE_PAGINA = {}, None
+	# copii de siguranta (Components/HdsEditorCanale.py). Un modul care nu se incarca nu strica restul.
+	# PRF0212C: importul la prima cerere (_ruteAmanate), ca la celelalte pagini mari: editor_canale_web.py (~220 KB, cu
+	# pagina intreaga) statea in memoria interfetei de la pornire, desi editorul se deschide rar.
+	_EDITOR_CANALE, _EDITOR_CANALE_PAGINA = _ruteAmanate(
+		'editor_canale_web', (b'channel-editor-state', b'channel-editor-open', b'channel-editor-close',
+			b'channel-editor-bouquets', b'channel-editor-inputs', b'channel-editor-services', b'channel-editor-op',
+			b'channel-editor-save', b'channel-editor-backups', b'channel-editor-changes', b'channel-editor-details',
+			b'channel-editor-transponder', b'channel-editor-backup', b'channel-editor-satellites',
+			b'channel-editor-satellites-op', b'channel-editor-logo', b'channel-editor-return', b'channel-editor-tools',
+			b'channel-editor-export', b'channel-editor-import', b'channel-editor-import-apply', b'channel-editor-filters'),
+		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
 
 	# ---------------------------------------------------------------- Inregistrari programate (temporizatoare_web.py)
 	# Aceeasi lista, aceleasi texte si acelasi loc al inregistrarilor ca ecranul de pe televizor (Screens/TimerEdit.py,
@@ -4389,6 +4430,8 @@ def _construiesteResurse():
 				self.putChild(nume, resursa)
 			for nume, resursa in _YOUTUBE.items():
 				self.putChild(nume, resursa)
+			for nume, resursa in _SERVICII_NATIVE.items():
+				self.putChild(nume, resursa)
 			for nume, resursa in _GHID_INTERNET.items():
 				self.putChild(nume, resursa)
 			for nume, resursa in _SSV.items():
@@ -4501,6 +4544,7 @@ def _construiesteResurse():
 			# afisajul din fata (afisaj_web.py)
 			self.putChild(b"display", _AFISAJ[b"display"])
 			self.putChild(b"display-set", _AFISAJ[b"display-set"])
+			self.putChild(b"display-mail", _AFISAJ[b"display-mail"])
 			self.putChild(b"settings-from-backup", _SETARI_COPIE[b"settings-from-backup"])
 			self.putChild(b"settings-from-backup-restart", _SETARI_COPIE[b"settings-from-backup-restart"])
 			for nume, resursa in _NOUTATI_SATELITI.items():
@@ -4508,7 +4552,7 @@ def _construiesteResurse():
 			# copia setarilor (copie_setari_web.py): /api/settings-backup, -fa, -pune, -sterge, -automat, -anuleaza
 			for nume_ruta, resursa in _COPIE_SETARI.items():
 				self.putChild(nume_ruta, resursa)
-			# copia completa a imaginii (copie_imagine_web.py): /api/image-backup, -fa, -opreste
+			# copia completa a imaginii (copie_imagine_web.py): /api/image-backup, -fa, -opreste, -delete
 			for nume_ruta, resursa in _COPIE_IMAGINE.items():
 				self.putChild(nume_ruta, resursa)
 			# modul sigur (mod_sigur_web.py): /api/safe-mode, /api/safe-mode-select, /api/safe-mode-raw
@@ -4550,7 +4594,7 @@ def _construiesteResurse():
 			for nume_ruta, resursa in _IMAGINE_ONLINE.items():
 				self.putChild(nume_ruta, resursa)
 			# limbile, telecomenzile, meniul, setarile din setup.xml, informatiile
-			for rute_lot in (_LIMBI, _LIMBA_INTERFATA, _STOCARE, _MONTARE, _LOCURI_RETEA, _TELECOMENZI, _MENIU, _SETARI, _INFORMATII, _CANALE, _EDITOR_CANALE, _TEMPORIZATOARE, _SUBTITRARI_FILM, _FILME, _DESCARCARE, _RADIO, _PAZA_MODEL, _ACTUALIZARE, _ACTUALIZARI, _PARTEA_DOUA, _LICENTE, _OCR_LIMBI, _EGALIZATOR, _ACCES_SSH, _TERMINAL, _DABT2, _STANDBY_TV, _CULEGERE_CANALE, _CAUTA_SETARI, _NAVIGATOR, _APLICATII_TV, _OARBA):
+			for rute_lot in (_LIMBI, _LIMBA_INTERFATA, _STOCARE, _MONTARE, _LOCURI_RETEA, _TELECOMENZI, _MENIU, _SETARI, _INFORMATII, _CANALE, _IPTV_CLASIC, _EDITOR_CANALE, _TEMPORIZATOARE, _SUBTITRARI_FILM, _FILME, _DESCARCARE, _RADIO, _PAZA_MODEL, _ACTUALIZARE, _ACTUALIZARI, _PARTEA_DOUA, _LICENTE, _OCR_LIMBI, _EGALIZATOR, _ACCES_SSH, _TERMINAL, _DABT2, _STANDBY_TV, _CULEGERE_CANALE, _CAUTA_SETARI, _NAVIGATOR, _APLICATII_TV, _OARBA):
 				for nume_ruta, resursa in rute_lot.items():
 					self.putChild(nume_ruta, resursa)
 			self.putChild(b"portal", _PORTAL[b"portal"])
@@ -4622,6 +4666,7 @@ def _construiesteResurse():
 			self.putChild(b"sports-today", _SPORT_AZI_PAGINA)
 			self.putChild(b"quadpip", _QUADPIP_PAGINA)
 			self.putChild(b"youtube", _YOUTUBE_PAGINA)
+			self.putChild(b"native-services", _SERVICII_NATIVE_PAGINA)
 			self.putChild(b"guide-internet", _GHID_INTERNET_PAGINA)
 			self.putChild(b"screensaver", _SSV_PAGINA)
 			self.putChild(b"interfaces-cam", InterfeteCamPaginaResource())
@@ -4689,6 +4734,7 @@ def _construiesteResurse():
 			self.putChild(b"licences", _LICENTE_PAGINA)
 			self.putChild(b"help", _AJUTOR_PAGINA)
 			self.putChild(b"channels", _CANALE_PAGINA)
+			self.putChild(b"iptv-list", _IPTV_CLASIC_PAGINA)
 			if _EDITOR_CANALE_PAGINA is not None:
 				self.putChild(b"channel-editor", _EDITOR_CANALE_PAGINA)
 			self.putChild(b"timers", _TEMPORIZATOARE_PAGINA)
@@ -5085,11 +5131,27 @@ def _adresaFaraPort(request):
 	return b"http://" + gazda.encode("ascii", "ignore") + cale
 
 
+def cedeazaPortRezerva():
+	"""Cedeaza numai redirectionarea veche, niciodata serverul principal."""
+	global _server_8080
+	if _server_8080 is None:
+		return
+	server = _server_8080
+	rezultat = server.stopListening()
+	_server_8080 = None
+	_jurnal("redirectionarea de pe 8080 cedata extensiei audio")
+	return rezultat
+
+
 def _pornesteTrimitereaDin8080():
 	"""Portul 8080 (adresa din 0.1.5 si din semnele de carte) trimite spre acelasi drum pe 80, cu 307 (metoda si
 	corpul raman, deci si scripturile cu POST). Nu raspunde la nimic altceva; daca 8080 e ocupat, nu se intampla nimic."""
 	global _server_8080
 	if _server_8080 is not None:
+		return
+	from sys import modules
+	if any(n == "Plugins.Extensions.IPAudio" or n.startswith("Plugins.Extensions.IPAudio.") for n in modules):
+		_jurnal("portul 8080 ramane disponibil extensiei audio")
 		return
 	try:
 		from twisted.internet import reactor

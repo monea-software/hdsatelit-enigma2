@@ -3,6 +3,7 @@
  * Modificat de moneasoftware.com si hdsatelit.com, 2026: only the loop (see servicedvbsoftdecoder.h). */
 #include <lib/service/servicedvbsoftdecoder.h>
 #include <lib/dvb/csaengine.h>
+#include <lib/dvb/demux.h>
 #include <lib/dvb/dvb.h>
 #include <lib/base/eerror.h>
 #include <algorithm>
@@ -12,6 +13,15 @@
 #include <time.h>
 
 DEFINE_REF(eDVBSoftDecoder);
+
+int eDVBSoftDecoder::s_dvr_own_number = -1;
+
+static int64_t softNowMs()
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 
 eDVBSoftDecoder::eDVBSoftDecoder(eDVBServicePMTHandler& source_handler)
 	: m_source_handler(source_handler)
@@ -27,6 +37,11 @@ eDVBSoftDecoder::eDVBSoftDecoder(eDVBServicePMTHandler& source_handler)
 	, m_stream_stalled(false)
 	, m_last_health_check(0)
 	, m_writer_restarts(0)
+	, m_dvr_source(0)
+	, m_dvr_source_first(0)
+	, m_dvr_switches(0)
+	, m_decoder_since(0)
+	, m_dvr_switch_time(0)
 {
 	m_health_timer = eTimer::create(eApp);
 	CONNECT(m_health_timer->timeout, eDVBSoftDecoder::streamHealthCheck);
@@ -87,6 +102,7 @@ void eDVBSoftDecoder::setDecoder(ePtr<iTSMPEGDecoder> decoder)
 	if (m_decoder && (iTSMPEGDecoder*)m_decoder != (iTSMPEGDecoder*)decoder)
 		m_decoder->freeDecoder();
 	m_decoder = decoder;
+	m_decoder_since = m_decoder ? softNowMs() : 0;
 	m_last_pts = 0;
 	m_stall_count = 0;
 	m_stream_stalled = false;
@@ -131,6 +147,22 @@ int eDVBSoftDecoder::start()
 	}
 	uint8_t decode_demux_id = 0;
 	m_decode_demux->getCADemuxID(decode_demux_id);
+	/* SCB0112A: the source allocateDemux gave the playback demux (lib/dvb/dvb.cpp: DVR0 + N on gb7252, DVR0 elsewhere),
+	   then the one that made the dvr take the loop before in this process, when it is the other one */
+#if HDS_PVR_DVR_PE_DEMUX
+	m_dvr_source = m_dvr_source_first = decode_demux_id;
+#else
+	m_dvr_source = m_dvr_source_first = 0;
+#endif
+	m_dvr_switches = 0;
+	m_dvr_switch_time = 0;
+	if (s_dvr_own_number >= 0 && decode_demux_id)
+	{
+		int remembered = s_dvr_own_number ? decode_demux_id : 0;
+		if (remembered != m_dvr_source && setDvrSource(remembered) == 0)
+			eDebug("[eDVBSoftDecoder] demux %d from DVR%d, the source that made the dvr take the loop before",
+				decode_demux_id, remembered);
+	}
 
 	m_dvr_fd = m_decode_demux->openDVR(O_WRONLY | O_NONBLOCK | O_CLOEXEC);
 	if (m_dvr_fd < 0)
@@ -236,6 +268,9 @@ void eDVBSoftDecoder::stop()
 	}
 	m_decode_demux = 0;
 	m_pvr_channel = 0;
+	m_decoder_since = 0;
+	m_dvr_switches = 0;
+	m_dvr_switch_time = 0;
 
 	m_pids_active.clear();
 	m_running = false;
@@ -264,6 +299,12 @@ void eDVBSoftDecoder::recordEvent(int event)
 		}
 		else
 			eWarning("[eDVBSoftDecoder] TS write error - giving up after %d writer restarts", m_writer_restarts);
+		break;
+	case iDVBTSRecorder::eventDvrRefused:
+		dvrRefused();
+		break;
+	case iDVBTSRecorder::eventDvrAccepted:
+		dvrAccepted();
 		break;
 	default:
 		eDebug("[eDVBSoftDecoder] Unhandled record event %d", event);
@@ -387,6 +428,69 @@ void eDVBSoftDecoder::streamHealthCheck()
 	}
 
 	m_last_pts = current_pts;
+}
+
+int eDVBSoftDecoder::setDvrSource(int source)
+{
+	if (!m_decode_demux)
+		return -1;
+	/* every iDVBDemux is an eDVBDemux (lib/dvb/demux.h); the interface has no setSourcePVR */
+	eDVBDemux *demux = static_cast<eDVBDemux*>((iDVBDemux*)m_decode_demux);
+	int res = demux->setSourcePVR(source);
+	if (res == 0)
+		m_dvr_source = source;
+	return res;
+}
+
+void eDVBSoftDecoder::dvrRefused()
+{
+	if (!m_running || m_stopping || m_paused || !m_decode_demux)
+		return;
+	int64_t now = softNowMs();
+	/* the loop may start before the PMT, and a dvr may take nothing before the decoder plays from its demux: only a
+	   whole refused second after the decoder came counts, and after a change, a whole second with the new source */
+	if (!m_decoder || !m_decoder_since || now - m_decoder_since < DVR_REFUSED_AFTER_MS)
+		return;
+	if (m_dvr_switch_time && now - m_dvr_switch_time < DVR_REFUSED_AFTER_MS)
+		return;
+	uint8_t nr = 0;
+	m_decode_demux->getCADemuxID(nr);
+	if (!nr || m_dvr_switches >= 2)
+	{
+		if (m_dvr_switches != 3)
+		{
+			m_dvr_switches = 3; /* said once per loop */
+			eWarning("[eDVBSoftDecoder] the dvr of demux %d takes nothing from the loop with DVR0%s: the picture of this "
+				"channel cannot come from the loop on this receiver", nr, nr ? " nor with its own number" : "");
+		}
+		return;
+	}
+	int from = m_dvr_source;
+	int other = from ? 0 : nr;
+	int res = setDvrSource(other);
+	m_dvr_switches++;
+	m_dvr_switch_time = now;
+	eWarning("[eDVBSoftDecoder] the dvr of demux %d took nothing with the source DVR%d: %s DVR%d (%s)", nr, from,
+		m_dvr_switches == 1 ? "trying" : "back to", other, res == 0 ? "set" : "refused by the driver");
+	if (res != 0 && m_dvr_switches == 1)
+		m_dvr_switches = 2; /* the driver does not take the other source: nothing more to try */
+}
+
+void eDVBSoftDecoder::dvrAccepted()
+{
+	if (!m_decode_demux)
+		return;
+	uint8_t nr = 0;
+	m_decode_demux->getCADemuxID(nr);
+	if (m_dvr_switches == 1 && m_dvr_source != m_dvr_source_first)
+	{
+		s_dvr_own_number = m_dvr_source ? 1 : 0;
+		eWarning("[eDVBSoftDecoder] the dvr of demux %d takes the loop now, with the source DVR%d: kept for the next "
+			"channels", nr, m_dvr_source);
+	}
+	else
+		eDebug("[eDVBSoftDecoder] the dvr of demux %d takes the loop now, with the source DVR%d (no change kept)", nr,
+			m_dvr_source);
 }
 
 void eDVBSoftDecoder::keepCountedBytes()

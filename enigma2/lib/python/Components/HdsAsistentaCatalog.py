@@ -33,7 +33,7 @@ _NUME_ARG = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 # cel mult atatea argumente la o operatie si atatea semne intr-un argument (dincolo oricum nu trece niciun tipar); un
 # argument poate cere in catalog o margine proprie ("max_semne"), dar niciodata peste MAX_SEMNE_ARG_LUNG (textul
 # concluziilor echipei)
-MAX_ARGUMENTE = 4
+MAX_ARGUMENTE = 7     # flux: POZITIE FRECVENTA POL RATA ISI PLS COD (multistream, TEH0212A)
 MAX_SEMNE_ARG = 256
 MAX_SEMNE_ARG_LUNG = 16384
 

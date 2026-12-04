@@ -11,6 +11,14 @@ def _c(culoare):
 	cerut de desenarea listei; numerele si None raman cum sunt. O culoare pe care tema n-o stie: None (culoarea listei)."""
 	if not isinstance(culoare, str):
 		return culoare
+	if len(culoare) in (7, 9) and culoare.startswith('#'):
+		try:
+			valoare = int(culoare[1:], 16)
+			if 0 <= valoare <= 0x7fffffff:
+				# Lista cere deja numarul ARGB, fara un gRGB temporar pentru fiecare celula.
+				return valoare
+		except ValueError:
+			pass
 	try:
 		from skin import parseColor
 		return parseColor(culoare).argb()

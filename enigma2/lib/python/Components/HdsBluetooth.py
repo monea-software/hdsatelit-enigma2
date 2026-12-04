@@ -14,6 +14,11 @@ import tempfile
 import threading
 import time
 
+try:
+	from Components import HdsBluetoothRestaurare
+except ImportError:
+	HdsBluetoothRestaurare = None
+
 _ADDRESS = r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"
 _PRIVATE_ADDRESS = re.compile(r"(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}")
 _DEVICE = re.compile(r"^Device (" + _ADDRESS + r") (.+)$", re.M)
@@ -280,6 +285,8 @@ class Manager:
 	def _lucreaza(self, actiune, address):
 		try:
 			self._controler()
+			if HdsBluetoothRestaurare is not None:
+				HdsBluetoothRestaurare.importa()
 			if actiune == "cauta":
 				self._cere(["power", "on"])
 				# The discovery session belongs to this short lived client only.
@@ -291,6 +298,8 @@ class Manager:
 					info = self._cere(["info", address], timeout=3)
 					if not re.search(r"Paired: yes", info):
 						raise RuntimeError("pair")
+					if HdsBluetoothRestaurare is not None:
+						HdsBluetoothRestaurare.perecheNoua()
 				if not _input(info):
 					raise RuntimeError("not_input")
 				try:

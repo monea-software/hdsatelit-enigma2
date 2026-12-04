@@ -1533,7 +1533,7 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 					}
 					if (labels_left)
 						reserved = std::max(0, area.left() + area.width() - labels_left);
-					text = '(' + evt->getEventName() + ')';
+					text = evt->getEventName();
 					break;
 				}
 				}
@@ -1541,11 +1541,11 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				eRect tmp = area;
 				tmp.setWidth(tmp.width()-xoffs-reserved);
 				/* HDSatelit 0.7.5 (LCS): with the event column (setInfoColumn) the name ends before the column */
-				if (e == celServiceName && m_info_column > area.left() + xoffs + 8)
+				if (isPlayable && e == celServiceName && m_info_column > area.left() + xoffs + 8)
 					tmp.setWidth(std::min(tmp.width(), m_info_column - 8 - area.left() - xoffs));
 				/* HDSatelit 0.8.0 (API1): setColumnWidth, from the themes written for other images: the width of the name column
 				   after the number and the picon (setInfoColumn, when set, stays first) */
-				else if (e == celServiceName && m_info_column <= 0 && m_column_width > 8)
+				else if (isPlayable && e == celServiceName && m_info_column <= 0 && m_column_width > 8)
 					tmp.setWidth(std::min(tmp.width(), m_column_width - 8));
 				if (tmp.width() <= 0)
 					continue;
@@ -1554,7 +1554,7 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				para->setFont(m_element_font[e]);
 				para->renderString(text.c_str());
 
-				if (e == celServiceName)
+				if (isPlayable && e == celServiceName)
 				{
 					eRect bbox = para->getBoundBox();
 					int name_width = bbox.width()+8;

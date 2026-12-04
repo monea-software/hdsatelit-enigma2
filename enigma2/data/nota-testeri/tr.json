@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "tr": {
+  "titlu": "Beta testler için gizlilik notu",
+  "versiune_text": "Sürüm 5, 29 Kasım 2026",
+  "rezumat": "HD Satelit imajı beta testçisi olduğunuzda alıcınızın ne gönderdiğini, kim aldığını, nedeni, ne kadar süre saklandığını ve istediğiniz zaman nasıl iptal edebileceğinizi açıklar.",
+  "sectiuni": [
+   {
+    "titlu": "Kısaca",
+    "paragrafe": [
+     "Alıcı rastgele bir tanımlayıcı alır. Ad ve e-posta isteğe bağlıdır. Modelinizdeki görüntüyü iyileştirmek için verileri kullanırız. Günlükler aşağıda tanımlanan teknik verileri içerebilir; şifreler gizlenir.",
+     "Alıcı, birden fazla slota kurulmuş veya yeniden kurulmuş olsa bile yalnızca bir kez sayılması için kartından hesaplanan bir parmak izi de gönderir. Parmak izinden MAC adresi veya seri numarası öğrenilemez ve bunlar alıcıdan ayrılmaz.",
+     "Test programı verileri, onay sonrası sadece işaretlenen verilerle gönderilir. Ayrı olarak, başarısız bir başlatma aşağıda açıklanan teknik raporu otomatik olarak gönderebilir. Destek sadece siz istediğinizde başlar.",
+     "\"Her gün otomatik gönder\" işaretliyse, alıcı, geceleri, günlük bir kez, sadece işaretlediğiniz öğeleri kendi başına gönderir. Bu işareti istediğiniz zaman kaldırabilirsiniz.",
+     "Testör olarak kaydolmaktan bağımsız olarak, alıcı başlatma hatası durumunda otomatik olarak kişisel veri içermeyen anonim bir teknik rapor gönderabilir. Alıcı forumunda yazdığınızda mesajınız, seçtiğiniz ad veya otomatik bir ad ile görünür."
+    ]
+   },
+   {
+    "titlu": "Veriyi alan",
+    "paragrafe": [
+     "Veriler, HD Satelit görüntüsünü oluşturan gerçek kişi Eduard Monea tarafından alınır. Monea Software ve HD Satelit, çalışmalar altında kullanılan markalardır; şirket değillerdir.",
+     "Verilerinizle ilgili herhangi bir sorunuz varsa contact@hdsatelit.com adresine yazın."
+    ],
+    "legaturi": [
+     [
+      "contact@hdsatelit.com adresine bize yazın",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Ödeme veya başka bir ödül olmadan",
+    "paragrafe": [
+     "Beta testerlik faaliyeti gönüllüdür ve para veya başka bir şekilde ücretlendirilmez. Kazancınız, tercih ettiğiniz gibi kendi alıcınızda daha iyi bir yazılımdır. HD Satelit çok sınırlı kaynakları olan tek bir fiziksel kişi tarafından geliştirilmiştir ve bu kaynaklar test alıcıları ile geliştirme araçları için kullanılır; bu araçlar pahalıdır. Üreticilerden sponsorluk, yeni alıcılar veya ödüller elde ederse, bütçemiz izin verdiği müddetçe beta testerlara yarışmalar yoluyla sunulacaktır. O zamana kadar açık kaynak topluluğu ruhunda çalışıyoruz: herkesin katkısı yazılımi herkes için daha iyi hale getirir."
+    ]
+   },
+   {
+    "titlu": "Alıcı ne gönderir",
+    "paragrafe": [
+     "Kayıt olurken alıcı size 6 tür veri gösterir, hepsi fabrika ayarlarında işaretli ve her birinin altında kısa bir açıklama vardır; altta \"Her gün otomatik gönder\" (aşağıda, otomatik gönderme kısmına bakın) seçeneği yer alır. İstediğiniz her işareti kayıt sırasında veya daha sonra, tester menüsünden, \"Gönderdiğim veriler\" bölümünden, alıcı üzerinden veya web arayüzünden kaldırabilirsiniz. Sadece işaretli özellikler gönderilir."
+    ],
+    "tabel": [
+     [
+      "Çökme ve hata günlükleri",
+      "Arayüz kapanma sırasındaki olay veya ekranın çökmesi; şifreler maskeleyici, diğer teknik günlük veriler kalabilir."
+     ],
+     [
+      "Taranan kanallar",
+      "Taramada bulunan uydular, frekanslar ve kanal adları; tüm alıcılar veritabanı ve SatBase için. Favoriler, kablo ve karasal yok."
+     ],
+     [
+      "Bellek, işlemci, sıcaklık ve başlatma",
+      "Alıcının gün içinde ne kadar yüklü olduğu ve açılışın ne kadar sürdüğü."
+     ],
+     [
+      "Kullanılan ekranlar ve işlevler",
+      "Hangi ekranları ve ne sıklıkta açtığınız; önce neyi iyileştireceğimizi bilmek için."
+     ],
+     [
+      "Alıcı bilgileri",
+      "İmajı ve alıcı listesini uyarlamak için bellek, tunerler, ağ kartları (MAC adresi hariç), HDMI çıkışı, kurulu sürücüler ve erişim modülleri."
+     ],
+     [
+      "Test sonuçları",
+      "Testçi menüsünden başlattığınız testlerin buldukları: modelinizde neyin çalıştığı ve neyin çalışmadığı."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Her paket başlangıçta aynı birkaç satıra sahiptir: rastgele tanımlayıcı, alıcı parmak izi, alıcı modeli, model doğrulama kararı (çipl, plaka tipi ve iç bellek boyutu yani model değerleri, ancak belirli alıcının değerleri değil), görüntü sürümü, menü dili, çalışma saatleri ve verilerin toplandığı saat. Modeli görüntü söyler, siz değil: model doğrulaması alıcıyı tanımıyorsa model boş kalır.",
+     "\"Kabul ediyorum\" seçildiğinde (işaretleriniz, not sürümü ve isterseniz yazdığınız isim ve e-posta) ile birlikte ilk gönderim gerçekleşir. Sonrasında her şey aşağıda belirtilen şekilde ayrı ayrı gönderilir."
+    ]
+   },
+   {
+    "titlu": "Çökme ve hata günlükleri",
+    "paragrafe": [
+     "İçerik: yeni günlükler, arayüz durduğunda veya bir ekran çöktüğünde yazılanlar. Sistem tarafından yazılanlardan sadece arayüz günlüğünün son birkaç satırı ve sürümü çıkar; bir ekran çökmesi durumunda, ekran adı ve hata izi. Ayrıca alıcı yeniden başlattıktan sonra koruduğu diğer görüntü hata günlükleri: güncelleme günlüğü (ne kuruldu ve sonuç neydi) ve uzantı günlükleri (kurulum, güncelleme, silme). Plus alıcı koruyucunun yeni satırları: arayüz ne zaman ve neden yeniden başlattı. Sistem günlüğü çıkmaz.",
+     "Günlükler, parolaların *** ile maskelendiği şekilde ekibe gönderilir. Kanal adları, ağ adresleri, dosya yolları ve günlükte bulunan diğer teknik veriler içerebilir. Metnin tamamının anonim olduğunu varsaymayın. Mesajlarda şifre ya da kişisel veriler yazmayın.",
+     "Nasıl sıkı: sadece sonradan gelen günlükler. Otomatik gönderme ile, Alıcı arayüzü başlatıldığında 5 dakikada günlükler bulur (dolaylı olarak beklemeden kapanış veya başarısız bir güncelleme sonrası) ve günlük bir kez gece; aksi takdirde 'Şimdi gönder' ile basılır. Günlükten en fazla 3 çıkabilir. Bir günlükten en fazla 64 KB metin çıkar; bir paket genellikle 3-20 KB, sıkıştırılmış."
+    ]
+   },
+   {
+    "titlu": "Taranan kanallar",
+    "paragrafe": [
+     "İçindekiler: sadece uydu kanalları. Transponderlar (uydu pozisyonu, frekans, sembol hızı, polarizasyon, FEC, DVB-S veya DVB-S2 sistemi, modülasyon, roll-off ve pilot) ve üzerlerindeki hizmetler (SID, TSID ve ONID numaraları, hizmet türü, isim ve sağlayıcı).",
+     "Gönderilmez: Kablo ve karasal kanallar (operatörünüzü ve bölgenizi gösterir), favoriler, PID'ler ve internet akışları.",
+     "Nasıl sıkı: kaydolma sonrası; sonra, otomatik gönderme ile, sadece listenin değiştirildiği bir tarama ve haftada en fazla bir kere; 'Şimdi gönder' ile her zaman, listen listen değiştirildikten sonra. Genellikle 20-150 KB, sıkıştırılmış; 512 KB'dan büyük bir liste çıkmaz.",
+     "Kullanım amacı: Tüm alıcılar veritabanı ve SatBase (satbase.hdsatelit.com) için frekansların her model için güncel tutulması için."
+    ]
+   },
+   {
+    "titlu": "Bellek, işlemci, sıcaklık ve başlatma",
+    "paragrafe": [
+     "İçindekiler: bellek (tümü, boş olan, en az günlük, en fazla arayüz tarafından kullanılan günlük), işlemci yükü (günlük ortalama ve zirve), işlemci sıcaklığı (ortalama ve zirve), açılış süresi, aynı gün arayüzün yeniden başlatılma sayısı ve alıcının açık kalma süresi. Alıcı her 10 dakikada bir ölçer, sadece üye olduğunuz anda.",
+     "Nasıl sıkı: günlük bir kez, otomatik gönderme ile ya da 'Şimdi gönder' bana basınca; biriken önceki gönderimden fazlası. Maksimum: 1 KB."
+    ]
+   },
+   {
+    "titlu": "Kullanılan ekranlar ve işlevler",
+    "paragrafe": [
+     "İçerik: alıcının her ekranının, program adına göre (örneğin ChannelSelection, kanal listesi; en fazla 150 ekran) kaç kez açıldığı, kaç kanal değişimi ve kaç kayıt başlatıldığı. Alıcı sadece üye olduğunuz sürece bunları sayar. Hangi kanalları izlediğiniz, kaydettiğiniz veya dosya isimleri çıkmaz.",
+     "Nasıl sıkı: günlük bir kez, otomatik gönderme ile ya da 'Şimdi gönder' bana basınca; önceki gönderimden sayaç. Maksimum: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Alıcı bilgileri",
+    "paragrafe": [
+     "İçerik: alıcınızın nasıl yapıldığı, bununla ne yaptığınız değil. Kart (model koruması tarafından belirtilen model, çip, kart tipi, sistem tarafından belirtilen kart adı, işlemci ve çekirdek sayısı), bellek (RAM, dahili bellek ve bölümlerinin adı ve boyutu, içindekiler hariç), tunerler (yer, tip, modlar ve isimler), Wi-Fi, Bluetooth ve Ethernet ağ kartları (tip, alıcıya nasıl bağlandığı, ürün kodu, isim ve sürücü), HDMI çıkışı (görüntü modları, HDR ve CEC), ön ekran, kumanda tipi, sürücü sürümleri, bağlı USB cihazları (tip, ürün kodu ve isim) ve bir güncellemenin sonunda kurulmayan paketlerin isimleri.",
+     "Kurulu erişim modülleri: her biri için paket adı ve sürümü, aynı sürümün alınabileceği paket kaynağı, modülün seçili olup olmadığı ve çalışıp çalışmadığı. Yapılandırma dosyaları, anahtarlar, sunucular, kart okuyucular veya bunlarla açılan kanallar hariç.",
+     "Gönderilmez: Ağ kartlarının MAC adresleri, ağ adınız, IP adresleri, USB cihazlarının seri numaraları ve içindeki dosyaların adları.",
+     "Nasıl sıkı: kaydolma sonrası, sadece bir şey değiştiğinde. Alıcı, en son gönderilen paketin kontrol toplamını hatırlar ve veriler değişik olduğunda tekrar gönderir.",
+     "Kullanım amacı: Her model için imajı uyarlamak ve web sayfasında (bellek, tunerler, Wi-Fi) alıcı listesini tamamlamak için."
+    ]
+   },
+   {
+    "titlu": "Test sonuçları",
+    "paragrafe": [
+     "İçerik: resminiz varsa, \"Alıcı testleri\" bölümünden testçi menüsünden başlattığınız testlerin buldukları: hangi testler çalıştı, hangileri başarılı oldu ve hangileri başarısız oldu ve neden, ne kadar sürdü ve ölçülen değerler, alıcı modeli ve resim sürümüyle birlikte. Sunucu sadece testlerin bilinen alanlarını saklar ve MAC veya IP adresine benzeyen herhangi bir metni bir işaretle değiştirir.",
+     "Nasıl sıkı: ekran test sonuçlarını gönderirken ve otomatik gönderme ile, günlük bir kez, sadece son çalışma sonucu önceki göndermenden farklı olursa. Maksimum: 128 KB.",
+     "Kullanım amacı: Her alıcı modelde neyin çalışıp çalışmadığını bilmek için."
+    ]
+   },
+   {
+    "titlu": "Otomatik gönderim",
+    "paragrafe": [
+     "\"Her gün otomatik gönder\" işaretliyse, alıcı, geceleri, günlük bir kez, sadece işaretlediğiniz veri türlerini kendi başına gönderir, arayüz beklenmedik şekilde durduğunda veya başarısız bir güncellemeden hemen sonra. Aynı şey iki kez gönderilmez. Bu işareti istediğiniz zaman kaldırabilirsiniz; bu durumda sadece \"Şimdi gönder\" ile gönderdiğiniz şeyler veya mesajlarınız gönderilir. İşaret ve veri türleri fabrika ayarlarında olduğu gibidir ve test menüsündeki \"Gönderdiğim veriler\" kısmından değiştirebilirsiniz.",
+     "Gün: günlük bir kez, 03:00 ile 06:00 alıcı saati arasında, her başlatmada rastgele bir dakika (hepselere aynı anda gelmemesi için) ve en az 20 saat veri gönderildikten sonra. Alıcı gece boyunca kapalıysa ve 26 saat geçtiyse, sonraki açılışta 5-35 dakika içinde gönderilir. Yeni günlükler her arayüz başlatmasından 5 dakika sonra bulunur. Bir kayıt yapılıyor olmıyorsa ve paketler yüklenmiyor olmıyorsa: 10 dakikada tekrar deneyin.",
+     "\"Şimdi gönder\", testçi menüsünden veya web arayüzünden işaretli tüm türleri anında toplar ve otomatik işaret açık olsun ya da olmasın gönderir.",
+     "İnternet olmadan, paketler alıcıda sıraya alınır: en fazla 20 paket ve 1 MB, bu aşırı olduğu zaman en eski olanlar ilk olarak silinir. Alıcı bir saat sonra tekrar denemektedir. Ne gönderildiği ve ne beklediği test menüsündeki \"Gönderdiklerim\" bölümünden görülebilir; son gönderme saati test menüsünün alt kısmında yazmaktadır."
+    ]
+   },
+   {
+    "titlu": "Tester menüsünden mesajlar",
+    "paragrafe": [
+     "Kayıt olduktan sonra test menüsünden bize bir mesaj gönderebilirsiniz: durum (hata, öneri veya soru), metniniz ve isterseniz, yazdığınız ekran veya işlev.",
+     "Gönderi işaretlenirse, mesaj son hata günlüğünü (yukarıdaki gibi temizlenmiş) ve sadece menülerden oluşan ekran görüntüsünü içerir; kanal görüntüsü yoktur. Alıcıda, Gönder'e bastıktan sonra 15 saniyeniz var, menüyü kapatmak ve yazdığınız ekranı açmak için; ardından alıcı ekran görüntüsü alır. Web arayüzünden ise ekran görüntüsü anlık olarak, o an ekranda olan şekilde alınır.",
+     "Sınırlar: Metin en fazla 4000 karakter, ekran görüntüsü en fazla 400 KB ve günde en fazla 10 mesaj gönderilebilir. Ekipten gelen yanıtlar tester menüsündeki \"Ekibin yanıtları\" bölümünde bulunur.",
+     "Mesajlar kendi kendine foruma gitmez. Bir mesaj faydalıysa, verileriniz olmaksızın bir konu oluşturup size bağlantıyı göndeririz. Mesajlarda şifre veya öğrenilmesini istemediğiniz diğer veriler yazmayın."
+    ]
+   },
+   {
+    "titlu": "Alıcı ne göndermez",
+    "lista": [
+     "Bağlantı adresi profil alanı olarak saklanmaz; teknik adresler gönderilen günlüklerde yer alabilir;",
+     "Alıcı veya USB cihazlarının MAC adresi ve seri numarası (parmak izi plakadan hesaplanır ama bu bilgileri açığa çıkarmaz);",
+     "parolalar, anahtarlar ve tokenler;",
+     "Wi-Fi ağın adı;",
+     "Kanal listeleriniz: favorileriniz, kablo ve yerel kanallar, internet akışları;",
+     "filmlerin ve kayıtlarınızın isimleri;"
+    ]
+   },
+   {
+    "titlu": "Anonimleştirme",
+    "paragrafe": [
+     "Tanımlayıcı: kayıt olurken alıcı rastgele bir 32 haneli onaltılık sayı üretir. MAC adresinden, seri numarasından veya alıcının başka bir şeyinden gelmez, bu nedenle size götürmez. Test menüsünde ve alıcının web sayfasında görürsünüz; alıcı olmadan bizden bir şey istemek istiyorsanız not alın. Programdan çıkarken verileri sildiğinizde anonim tanımlayıcı süresiz olarak alıcıda kalır. Profil ve kişisel veriler silinir.",
+     "Parmak izi: alıcı, ağ kartının MAC adresi ve dahili belleğin seri numarasından tek yönlü bir işlevle (PBKDF2-SHA256, 100.000 geçiş) hesaplar; sadece 32 onaltılık haneden oluşan sonuç çıkar. Her yuva ve her yeniden kurulumda aynıdır, bu yüzden sunucu alıcınızı bir kez sayar. Bundan MAC adresi veya seri numarası bulunamaz ve alıcıdan çıkmaz. Hiçbir başka amaç için kullanılmaz.",
+     "IP adresi: Sunucu programı okuyup yazmıyor ve web sunucu günlüğü program adresleri için kapatıldı. Web sunucusu sadece aynı adrestan gelen fazla istekleri durdurmak için bellekte kullanılır, veriyle ilişkilendirilmez. Bu, gönderilen günlük metininde görünen teknik adresleri dışlamaz.",
+     "Saat: Verilerin toplanacağı saat, dakikaya yuvarlanarak UTC'de, saat diliminiz olmaksızın.",
+     "Yol: veriler sadece HTTPS üzerinden gönderilir ve sunucu sertifikası doğrulanır. Bağlantı Cloudflare aracılığıyla geçer, stb.hdsatelit.com sitesinin tamamını, herhangi bir sayfa gibi korur."
+    ]
+   },
+   {
+    "titlu": "Ad ve e-posta (isteğe bağlı)",
+    "paragrafe": [
+     "Boş bırakılabilir; program aynı şekilde çalışır. Eğer doldurursanız, sadece kabul sırasında (kayıt olurken ve ayarları değiştirirken) gelen seçenekler ve sunucudaki ayrı tabloda kalır. İsim, alıcınızda bulunan bir sorun hakkında sizi sorabilmek için kullanılır, e-posta ise ekiple yanıtlar için kullanılır.",
+     "E-posta girerseniz, sizinle iletişime geçen ekipten mesajlarınıza yanıtlar gelir (en fazla 10 dakikada bir e-posta) ve her e-postanın sonundaki bağlantıyla tek bir tıkla istediğiniz zaman aboneliğinizi iptal edebilirsiniz.",
+     "Hiçbir yerde ortalık vermez ve kimseyle paylaşmazız; aşağıda yer almayan isimler yok. Testör menüsünden silerseniz, \"Gönderdiğim veriler\" kısmından da sunucudan silinir."
+    ]
+   },
+   {
+    "titlu": "Kullanıcı adı ve Hesap Bağlantısı (isteğe bağlı)",
+    "paragrafe": [
+     "Resmi olarak beta tester olarak görünmek istiyorsanız, test menüsündeki \"Herkese açık profil\" bölümünden bir genel ad seçersiniz: 2-40 karakter, harf, rakam, boşluk, nokta veya tire. Sunucu, her model için testçilerin genel listesine ekler; böylece web sitesi, beta testçiler sayfası ve alıcı modelinizde görünürsünüz. Genel bir ad yoksa hiçbir yerde görünmezsiniz.",
+     "Kullanıcı adı için, alıcının sadece kendinde tutulan, ekranda veya web arayüzünde asla görünmeyen gizli bir anahtarı vardır; sunucu sadece onun bir iz tutar (SHA-256). Alıcıda hiçbir parola yazılmaz.",
+     "Alıcıda göründüğünde, iki yol vardır: Zaten sahip olduğunuz bir hesapla imaj forumuna (stb.hdsatelit.com/forum), telefonunuzla taranan bir QR kodu ile veya 6 haneli bir bağlama kodu ile birleştirme sayfasından; ya da alıcıya bir e-posta yazarak, sunucu yeni bir forum hesabı için onay bağlantısı gönderir, burada şifreyi belirlersiniz. Kodlar tek kullanımlı, 10 dakika sonra süresi dolar ve deneme sınırı vardır. Bu iki yol alıcıda sadece sunucuda etkinleştirildikten sonra görünür.",
+     "Bir forum hesabına bağlanırken, tester sunucu sadece forum hesabınızın ismini alıcı kimliğinizle ilişkilendirir. Forum kimliği veya alıcının gönderdiği verileri göremez. Hesap e-postası sadece hesap ve ekiple yanıtlar için kullanılır.",
+     "Kullanıcı adını her zaman alıcıdan \"Artık herkese açık görünme\" veya web arayüzünden silebilirsiniz; aynı şekilde hesap bağlantınızı da kesin. Programdan çıkış yapıldığında kullanıcı adı ve bağlantı silinir; forum hesabınız size kalır."
+    ]
+   },
+   {
+    "titlu": "Uzaktan yardım (isteğe bağlı)",
+    "paragrafe": [
+     "Yukarıdaki verilerden bağımsız olarak, Uzak Yardım Destek'yi Menü > Ayarlar > Uzak Yardım Destek'ten (0.6.12 ve öncesinde test menüsünden) veya web arayüzünün /asistenta sayfasından başlatabilirsiniz. Yalnızca siz başlatabilir ve süreyi seçebilirsiniz: 2 saat (varsayılan), 24 saat, bir hafta, bir ay veya kalıcı. Süreyi çalışırken değiştirebilir ve alıcıdan veya web arayüzünden istediğiniz zaman durdurabilirsiniz; seçilen sürenin sonunda kendi kendine durur. Kalıcı seçerseniz, siz durdurana kadar açık kalır.",
+     "Açık olduğunda, ekrana bir işaret var. Ekib ekranlar, ayarlar ve kanal görüntüsünü görebiliyor ve alıcıyı bütün menülerden, erişim modülleri dahil olmak üzere kontrol edebiliyor. İstekler günlüğe kaydedilir. Her zaman durdurabilirsiniz.",
+     "Bize ulaştıkları: alıcı modeli ve sürümü, ülke, saat ve başlangıç süresi, \"Sana ne konuda yardım edelim?\" bölümünde seçtiğinizler ve verdiyseniz yazdığınız satır, yanıt verilen günlük istekleri. İnternet adresiniz saklanmaz. Veriler sunucumuzda 30 gün tutulur, ardından silinir. Alıcı aynı zamanda kart parmak izini gönderir; tester olarak kayıtlıysanız kayıt isminiz veya genel isminizi gönderir. Yardım, başlatıldığında gösterilen bilgiler kapsamında ayarlara ve dosyalara erişime izin verir."
+    ]
+   },
+   {
+    "titlu": "Neden verileri kullanıyoruz",
+    "paragrafe": [
+     "HD Satelit modelinizdeki görüntüyü iyileştirmek için: arıza ve bozuklukları bulup onarmak, alıcınızın ne kadar yüklendiğini görmek, hangi ekranların daha önemli olduğunu belirlemek ve her modelde neyin çalışıp çalışmadığını anlamak; böylece her model için görüntüyü uyarlayabiliriz. Taraılan kanallar tüm alıcılar veritabanı ve SatBase'e de eklenir, böylece frekanslar herkes için güncel kalır ve alıcı verileri site üzerindeki alıcı listesinin tamamlanmasına yardımcı olur. Verileri satmıyor ve reklam amaçlı kullanmıyoruz.",
+     "Hukuki dayanak: Onayınız. Alıcı üzerinden veya web arayüzünden \"Gizlilik bildirimini okudum ve yukarıda işaretlenen verileri göndermeyi kabul ediyorum.\" kutusunu işaretleyerek ve \"Kabul ediyorum\" düğmesini kullanarak verirsiniz. Bu kutu fabrika ayarlarında işaretli olmayan tek kutudur ve bu işaret olmadan düğme çalışmaz. Onayınızı istediğiniz zaman geri alabilirsiniz (aşağıya bakın).",
+     "Verilerle yapılan tek otomatik işlem: sunucu, her model için kayıtlı alıcı sayısını her model için tek bir kez (parmak izinden sonra) sayar ve sayı alıcının site üzerindeki sayfada görünür. Bir model alfa aşamasındaysa ve alıcısı birkaç saat imaj ile çalışan bir testör sahipse, model site üzerinden beta aşamasına geçebilir. Sayı ve bu tarih sizin hakkında bir şey ifade etmez."
+    ]
+   },
+   {
+    "titlu": "Veri nerede saklanır",
+    "paragrafe": [
+     "Site sunucusu stb.hdsatelit.com, Hetzner'den kiralanmış, Almanya (Avrupa Birliği)'de. Bunu sadece biz, görüntü üzerinde çalışanlar okuyoruz."
+    ]
+   },
+   {
+    "titlu": "Ne kadar süreyle saklarız",
+    "lista": [
+     "Çökme ve hata günlükleri ve test sonuçları: 6 ay;",
+     "bellek, işlemci, sıcaklık ve başlatma, ardından ekranlar ve kullanılan işlevler: 12 ay;",
+     "Taranan kanallar ve alıcı verileri: yalnızca alıcının son paketi, üye olduğunuz sürece;",
+     "Anlaşma, ad ve e-posta, kamusal ad ve hesap bağlantısı: programdan çıkış yapana kadar veya alıcından 12 ay boyunca hiç bildirim alınana kadar;",
+     "Alıcı parmak izi: üye olduğunuz sürece; programdan çıkıştan sonra sunucu 12 ay boyunca yalnızca bir özetini tutar, tanımlayıcı veya başka veri olmadan ve aynı alıcının yeni bir kayıt oluşturulup yeni bir alıcı olarak ilan edilmesi engellenir;",
+     "mesajlar, yanıtlar ve ekli günlükler: tamamen çıkış yapıncaya kadar ya da alıcıdan haber olmadan 12 ay geçene kadar; eklenen ekran görüntüleri: 6 ay;",
+     "Günlük yapılan veritabanı yedekleri, silinen verileri en fazla 14 gün tutar."
+    ],
+    "paragrafe_dupa": [
+     "Rastgele seçilen anonim tanımlayıcı, veriler silindikten sonra bile süresiz olarak alıcıda kalır. Ad, e-posta, herkese açık ad, hesap bağlantısı, profil anahtarı ve kişisel paketler silinir; korunan tanımlayıcı sunucudaki profili veya kaydı korumaz.",
+     "\"Hiçbir haber yok\" alıcıdan hiçbir paket, onay veya mesaj gelmemesi demektir. Sunucu her gün süresi dolanları kendiliğinden siler. Yalnızca her modeldeki tester sayısı ve bir modelin onaylandığı tarih kalır: bunlar kimseye ait veriler değildir."
+    ]
+   },
+   {
+    "titlu": "Nasıl iptal edilir ve nasıl silme talep edilir",
+    "pasi": [
+     "Test menüsündeki \"Gönderdiğim veriler\" kısmından, alıcıda veya web arayüzünden bir veri türünün işaretini kaldırırsanız, bu veri türü artık gönderilmez ve sunucu tarafından reddedilir.",
+     "'Her gün otomatik gönder' işaretini kaldırın: artık hiçbir şey otomatik gitmez, sadece gönderdiğiniz şeyler gider. Tüm türlerin işaretini de kaldırırsanız hiçbir veri gitmez. Gönderdiğiniz şeyler yukarıdaki sürelere kadar saklanır.",
+     "\"Duraklat (kaydı koru)\" seçeneğini seçin: gönderim durdurulur ve aktif tester sayısından çıkarılır. Kimlik, profil, isim, e-posta, bağlı hesap ve seçimler kalır; tekrar başlattığınızda aynı kayda devam edersiniz. Duraklatma veri silme işlemi değildir.",
+     "\"Programdan çık ve verileri sil\" seçeneğini alıcıda veya web arayüzünde seçin: sunucu kimliğinize bağlı her şeyi siler (parmak izi, paketler, kanallar, alıcı verileri, test sonuçları, mesajlar, isim ve e-posta, genel isim ve bağlı hesap). Alıcı kişisel verileri, profil anahtarını ve kişisel paketleri siler ancak anonim kimliği süresiz olarak korur. İnternet yoksa, silme isteği kaydedilir ve bağlantı geri geldiğinde ilk iletişimde gönderilir. Yeniden kayıt, silinen profil olmadan, yeni bir izin ile aynı kimliği kullanır.",
+     "Alıcı yoksa (başkasını verdiyseniz, yeniden yaptıysanız veya açılmıyorsa): contact@hdsatelit.com adresine tanımlayıcıyı gönderin, verilerimizi sileriz."
+    ],
+    "paragrafe_dupa": [
+     "Onayın geri alınması, o zamana kadar yapılan işlemleri değiştirmez."
+    ]
+   },
+   {
+    "titlu": "Haklarınız",
+    "paragrafe": [
+     "Kişisel kimliğiniz için tutulan verilere erişme, bir kopyasını alma, isim, e-posta ve genel ismi düzeltme, veri silme ve istediğiniz zaman izin geri alma hakkına sahipsiniz. İzin geri alma, o ana kadar yapılmış işlemleri değiştirmez. Bize contact@hdsatelit.com adresinden kimliğinizle yazın, en fazla bir ay içinde yanıt veririz. Son gönderilen paketi her zaman alıcınızda, \"Şu anda gönderdiklerim\" bölümünden görebilirsiniz.",
+     "Verilerinizin doğru yönetilmediğini düşünüyorsanız, kişisel verilerin koruma yetkilisine şikayette bulunabilirsiniz: Romanya'da, Ulusal Kişisel Verilerin İşlenmesinin Denetlenmesi Yetkisi (ANSPDCP, dataprotection.ro) veya ülkenizdeki yetkili kurum."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Bildirimin değiştiği zaman",
+    "paragrafe": [
+     "Sürüm 5, 29 Kasım 2026, tam yardım desteği, şifreli günlükler ve başlatma teknik raporu açıklamalarını düzeltir. Sürüm 4 yerel tanımlayıcının korunmasını belirtir; sürüm 3 erişim ve duraklatma modüllerini ekler. Notun değişikliği, işaretli veriler için yeniden onay gerektirir. Kabul etmediğiniz sürece test programları göndermeyi durdurur, silme talebi hariç.",
+     "Tester menüsünün alt kısmında hesabınızın tarihini ve notun sürümünü göreceksiniz."
+    ]
+   }
+  ],
+  "noutati": [
+   "Not açıklaması tam destek, maskelenmiş günlükler ve otomatik başlatma teknik raporu içerir. Destek sadece talebinizde başlatılır ve istediğiniz zaman durdurulabilir."
+  ]
+ }
+}

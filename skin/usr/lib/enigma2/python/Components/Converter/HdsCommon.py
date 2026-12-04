@@ -5127,10 +5127,36 @@ def optiune_usage(nume, implicit):
 		return implicit
 
 
+def ci_caids(r, slot):
+	"""CAIDs shared by the current service and the proven CI slot, never guessed active."""
+	try:
+		ci = _ci_if()
+		caps = clean_caids(ci.readCICaIds(slot)) if ci is not None else []
+		return sorted(set(c for c in _service_caids(r) if c in caps))
+	except Exception:
+		return []
+
+
+def ci_bar_line(r):
+	if not optiune_usage("hds_bara_ci", False):
+		return u""
+	kind, slot = cam_source(r)
+	if kind != "ci":
+		return u""
+	caids = ci_caids(r, slot)
+	systems = sorted(set(caid_name(c) or (u"0x%04X" % c) for c in caids))
+	return join([_("CI %d") % (slot + 1), u", ".join(systems),
+		(u"CAID %04X" % caids[0]) if len(caids) == 1 else
+		(_("CAID-uri posibile: %s") % u", ".join(u"%04X" % c for c in caids) if caids else u"")])
+
+
 def ecm_line(r, cititor=True):
 	"""Randul ECM din bara canalului, cat camul decripteaza acum canalul si alegerea e pornita: sistemul, CAID-ul,
 	timpul ECM si protocolul (aceleasi date ca pagina 4, intr-un rand), plus hop-urile si eticheta cititorului cu
 	alegerea „Arată hop-urile și cititorul” (ecm_sursa). Gol altfel."""
+	ci = ci_bar_line(r)
+	if ci:
+		return ci
 	if not optiune_usage("hds_bara_ecm", False):
 		return u""
 	caid = ecm_active(r)

@@ -732,7 +732,7 @@ class CamSetup(Screen):
 		self["key_yellow"].setText(_("Repornește"))
 		self["key_blue"].setText(_("Interfața web"))
 		e = st.emulator(sufix) if sufix is not None else None
-		randuri = []
+		randuri = [_(HdsModuleAcces.TEXT_CCCAM)]
 		if e is not None:
 			if e.descriere:
 				randuri.append(_("Descriere: %s") % e.descriere)

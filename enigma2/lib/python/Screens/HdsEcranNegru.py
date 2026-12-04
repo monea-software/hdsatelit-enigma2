@@ -428,6 +428,8 @@ class HdsEcranNegruFereastra(HdsEcranNegru):
 		HdsEcranNegru.__init__(self, session)
 		self.skinName = "HdsEcranNegru"
 		self.verdict = dict(verdict or {}, fapta=None)
+		from Tools.HdsMeniuMesaj import leaga
+		leaga(self)
 		# ca fereastra veche (MessageBox cu close_on_any_key): OK, EXIT si sagetile o inchid. Ridicarea sagetii (upUp...)
 		# nu face nimic: fereastra se poate deschide cat o sageata e tinuta apasata, iar ridicarea ei ar inchide-o pe loc;
 		# prinsa aici, nu mai lasa „unknown action” in jurnal

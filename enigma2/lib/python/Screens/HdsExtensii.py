@@ -74,6 +74,39 @@ PAS_CAUTARE = 100                   # ms: cat de des se uita ecranul daca a term
 PAS_SCHIMBARI = 2000                # ms: cat de des se uita ecranul daca fisierele opkg s-au schimbat (pagina web)
 PAS_SEMN_FIR = 50                   # ms: cat de des se uita ecranul daca firul a luat semnul fisierelor opkg (0.7.6)
 FIR_SEMN = True                     # semnul fisierelor opkg pe un fir (0.7.6, FRY); False numai in probe: pe loc
+_primaCitireCatalog = None
+
+
+def _cerePrimaCitireCatalog():
+	"""Cel mult o prima citire in curs, chiar daca ecranul este inchis si redeschis."""
+	global _primaCitireCatalog
+	if L.lucrareInCurs() or L.descarcareInCurs() or L.rezervaAsteapta():
+		return {'gata': True, 'generatie': -1, 'catalog': None, 'semn': None}
+	if _primaCitireCatalog is not None and not _primaCitireCatalog['gata']:
+		return _primaCitireCatalog
+	cerere = {'gata': False, 'generatie': P._generatie_strofe, 'catalog': None, 'semn': None}
+	_primaCitireCatalog = cerere
+	def citeste():
+		try:
+			conf = P.Catalog()
+			conf.configurare = P.citeste_configurarea()
+			inainte = L.semnCatalog(conf)
+			catalog = P.incarca()
+			dupa = L.semnCatalog(catalog)
+			if inainte == dupa:
+				cerere.update(catalog=catalog, semn=dupa)
+		except Exception as eroare:
+			cerere['eroare'] = type(eroare).__name__
+		finally:
+			cerere['gata'] = True
+	try:
+		import _thread
+		_thread.start_new_thread(citeste, ())
+	except Exception as eroare:
+		cerere.update(gata=True, eroare=type(eroare).__name__)
+	return cerere
+
+
 CAUTARE_LENTA = 10                  # s: dupa atat, textul spune ca un stick, un disc sau o retea raspunde greu
 REPORNIRE_IMAGINE_MS = 5000         # ms: dupa o lucrare care a schimbat programul imaginii, interfata reporneste singura (0.7.7)
 MESAJ_CAUTA_FISIERE = N_('Căutarea fișierelor rulează încă.')
@@ -435,14 +468,15 @@ class HdsExtensii(Screen, HelpableScreen):
 	# ultima descarcare a listei (automata, cu albastru sau din pagina web), pentru toata sesiunea:
 	# HdsExtensiiLucru.STARE['ultima_descarcare']
 
-	def __init__(self, session, fila='instalate'):
+	def __init__(self, session, fila='instalate', cautare=''):
 		Screen.__init__(self, session)
 		HelpableScreen.__init__(self)
 		# si PluginBrowser / PluginDownloadBrowser (subclase) folosesc acelasi ecran din skin
 		self.skinName = 'HdsExtensii'
 		self.setTitle(_t(TITLU))
 
-		self.filaInitiala = fila
+		self.cautare = P._curat(cautare or '', 40).replace('\n', ' ').strip()
+		self.filaInitiala = 'cautare' if self.cautare else fila
 		self.surseDeschise = fila == 'surse'
 		self.catalog = P.Catalog()
 		self.pluginuri = []
@@ -459,8 +493,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.decalajFile = 0
 		self.pozitii = {}              # id fila -> randul ales ultima oara
 		self.randuri = []
-		self.cautare = ''
-		self.filaDinaintea = None
+		self.filaDinaintea = fila if self.cautare else None
 		self.descarca = None           # IpkgComponent al descarcarii listei, cat ruleaza
 		self.liniiDescarcare = []
 		self.mesajStare = ''
@@ -547,6 +580,11 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.semnFir = None
 		self.timerSemnFir = eTimer()
 		self.timerSemnFir.callback.append(self._semnFirGata)
+		self.catalogPrimaCitire = None
+		self._catalogRecitire = False
+		self._dupaRecitireCatalog = None
+		self.timerCatalogPrimaCitire = eTimer()
+		self.timerCatalogPrimaCitire.callback.append(self._preiaPrimaCitireCatalog)
 
 		self.onLayoutFinish.append(self._pregateste)
 		# la intrare nicio fereastra peste lista: motivul fiecarui plugin sta pe randul lui. Ce a mai ramas de anuntat s-a vazut
@@ -603,7 +641,44 @@ class HdsExtensii(Screen, HelpableScreen):
 			self.locDescriere = None
 		self['semn'].hide()
 		self['pista'].hide()
-		self._incarca()
+		self.catalogPrimaCitire = _cerePrimaCitireCatalog()
+		self._mesaj(_t('Se încarcă lista de extensii...'), 'eticheta')
+		self.timerCatalogPrimaCitire.start(PAS_SEMN_FIR, False)
+		self._semn()
+
+	def _preiaPrimaCitireCatalog(self):
+		if getattr(self, '_inchisSortare', False):
+			self.timerCatalogPrimaCitire.stop()
+			return
+		cerere = self.catalogPrimaCitire
+		if cerere is None or not cerere['gata']:
+			return
+		if self.descarca is not None or L.lucrareInCurs() or L.descarcareInCurs() or L.rezervaAsteapta():
+			self._catalogPrimaAsteapta = True
+			return
+		if getattr(self, '_catalogPrimaAsteapta', False):
+			self._catalogPrimaAsteapta = False
+			self.catalogPrimaCitire = _cerePrimaCitireCatalog()
+			return
+		if cerere['generatie'] != P._generatie_strofe or cerere['catalog'] is None:
+			if cerere.get('eroare') and cerere['eroare'] != getattr(self, '_eroareCatalogPrima', None):
+				_jurnal('prima citire a catalogului: %s; se reincearca' % cerere['eroare'])
+				self._eroareCatalogPrima = cerere['eroare']
+			self.catalogPrimaCitire = _cerePrimaCitireCatalog()
+			self.timerCatalogPrimaCitire.start(1000, False)
+			return
+		self.timerCatalogPrimaCitire.stop()
+		self.catalogPrimaCitire = None
+		self.mesajStare = ''
+		self._incarca(cerere['catalog'], cerere['semn'])
+		self._semn()
+		if self._catalogRecitire:
+			self._catalogRecitire = False
+			gata, self._dupaRecitireCatalog = self._dupaRecitireCatalog, None
+			self._arataFila()
+			if gata is not None:
+				gata()
+			return
 		ids = [i for i, _e, _n in self.file]
 		if self.filaInitiala in ids:
 			self.fila = ids.index(self.filaInitiala)
@@ -612,22 +687,41 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._descarcaAutomat()
 		self.timerSchimbari.start(PAS_SCHIMBARI, False)
 
+	def _recitesteCatalog(self, gata=None):
+		"""Acelasi inventar sigur si dupa o actiune, fara citiri de disc in callback."""
+		if getattr(self, '_inchisSortare', False):
+			return
+		self._catalogRecitire = True
+		self._dupaRecitireCatalog = gata
+		self.catalogPrimaCitire = _cerePrimaCitireCatalog()
+		self.timerCatalogPrimaCitire.start(PAS_SEMN_FIR, False)
+		self._mesaj(_t('Se încarcă lista de extensii...'), 'eticheta')
+		self._semn()
+
 	def _avertismente(self):
-		if plugins.warnings:
+		avertismente = L.I.avertismentePluginuri(plugins)
+		if avertismente:
 			text = _t('Unele extensii nu au putut porni:') + '\n'
-			for (nume, eroare) in plugins.warnings[:6]:
+			for (nume, eroare) in avertismente[:6]:
 				text += '%s (%s)\n' % (nume, P._curat(str(eroare), 80))
 			plugins.resetWarnings()
 			self.session.open(MessageBox, text=text.strip(), type=MessageBox.TYPE_WARNING)
 
 	def _laInchidere(self):
 		self._inchisSortare = True
+		plan = getattr(self, '_planFisierLucrare', None)
+		if plan is not None:
+			plan.opreste()
+			self._planFisierLucrare = None
 		self.timerSemn.stop()
 		self.timerSchimbari.stop()
 		self.timerIntoarcere.stop()
 		# un semn inca in lucru pe fir isi termina firul singur; rezultatul lui nu mai e asteptat
 		self.timerSemnFir.stop()
 		self.semnFir = None
+		self.timerCatalogPrimaCitire.stop()
+		self.catalogPrimaCitire = None
+		self._dupaRecitireCatalog = None
 		self._opresteDescrierea()
 		# o cautare de fisiere neterminata isi termina firul singura (HdsPachete._cautari); rezultatul ei nu mai e asteptat
 		self.timerCautare.stop()
@@ -641,17 +735,19 @@ class HdsExtensii(Screen, HelpableScreen):
 
 	# ------------------------------------------------------------ date
 
-	def _incarca(self):
+	def _incarca(self, catalog=None, semn=None):
 		t = time.time()
-		try:
-			self.catalog = P.incarca()
-		except Exception as e:
-			_jurnal('catalogul nu s-a putut citi: %s' % e)
-			self.catalog = P.Catalog()
+		if catalog is None:
+			try:
+				catalog = P.incarca()
+			except Exception as e:
+				_jurnal('catalogul nu s-a putut citi: %s' % e)
+				catalog = P.Catalog()
+		self.catalog = catalog
 		self.pluginuri = L.pluginuriDeDeschis(plugins)
 		_jurnal('catalog: %d pachete, %d surse (%d cu lista), %d pluginuri, %.0f ms' % (len(self.catalog.pachete),
 			len(self.catalog.configurare.surse), len(self.catalog.surse_cu_lista), len(self.pluginuri), (time.time() - t) * 1000))
-		self.semnCatalog = self._semnCatalog()
+		self.semnCatalog = semn if semn is not None else self._semnCatalog()
 		self.semnOrdine = (L.ordineExtensii(), O.sortareExtensii(L))
 		self._construiesteFile()
 
@@ -685,6 +781,8 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._arataFila()
 		if self.descarca is not None or L.lucrareInCurs() or L.descarcareInCurs() or L.rezervaAsteapta():
 			return
+		if self.catalogPrimaCitire is not None:
+			return
 		self._pornesteSemnFir()
 
 	def _pornesteSemnFir(self):
@@ -694,24 +792,41 @@ class HdsExtensii(Screen, HelpableScreen):
 		_semnFirGata il compara din firul principal. FIR_SEMN False (numai probele): pe loc, ca inainte."""
 		if self.semnFir is not None:
 			return
-		lucrare = {'baza': self.semnCatalog, 'catalog': self.catalog, 'semn': None, 'gata': False}
+		lucrare = {'baza': self.semnCatalog, 'catalog': self.catalog, 'semn': None, 'gata': False,
+			'generatie': P._generatie_strofe}
 
 		def fa():
 			try:
 				lucrare['semn'] = L.semnCatalog(lucrare['catalog'])
+				if lucrare['semn'] != lucrare['baza']:
+					# Numai starea Python; nu chemam niciun obiect grafic de aici.
+					if self.semnFir is not lucrare or self.semnCatalog is not lucrare['baza']:
+						return
+					if getattr(self.session, 'current_dialog', self) is not self:
+						return
+					if self.descarca is not None or L.lucrareInCurs() or L.descarcareInCurs() or L.rezervaAsteapta():
+						return
+					# Semnul singur nu ajunge: si recitirea de dupa el poate dura secunde.
+					conf = P.Catalog()
+					conf.configurare = P.citeste_configurarea()
+					inainte = L.semnCatalog(conf)
+					catalog = P.incarca()
+					dupa = L.semnCatalog(catalog)
+					if inainte == dupa:
+						lucrare['catalog_nou'] = catalog
+						lucrare['semn_nou'] = dupa
 			except Exception as e:
 				_jurnal('semnul fisierelor opkg: %s' % e)
-			lucrare['gata'] = True
+			finally:
+				lucrare['gata'] = True
 
 		self.semnFir = lucrare
 		if not FIR_SEMN:
 			fa()
 			return self._semnFirGata()
 		try:
-			import threading
-			fir = threading.Thread(target=fa, name='HdsExtensiiSemn')
-			fir.daemon = True
-			fir.start()
+			import _thread
+			_thread.start_new_thread(fa, ())
 		except Exception as e:
 			self.semnFir = None
 			_jurnal('semnul fisierelor opkg: firul nu porneste: %s' % e)
@@ -739,10 +854,14 @@ class HdsExtensii(Screen, HelpableScreen):
 			return
 		if semn is None or semn == self.semnCatalog:
 			return
+		if getattr(self, 'catalogPrimaCitire', None) is not None:
+			return
+		if lucrare['generatie'] != P._generatie_strofe or 'catalog_nou' not in lucrare:
+			return
 		_jurnal('fisierele opkg s-au schimbat (pagina web sau alt program): catalogul se citeste din nou')
 		# un mesaj de asteptare ("Altă instalare rulează acum") nu mai e adevarat
 		self.mesajStare = ''
-		self._incarca()
+		self._incarca(lucrare['catalog_nou'], lucrare['semn_nou'])
 		self._arataFila()
 
 	def _construiesteFile(self):
@@ -1073,6 +1192,12 @@ class HdsExtensii(Screen, HelpableScreen):
 		if self.randuri:
 			self.pozitii[fid] = self['lista'].getSelectionIndex()
 		fel, obj, extra = self._selectat()
+		if fel == 'plugin':
+			try:
+				from Components.HdsCodPregatit import pregatestePlugin
+				pregatestePlugin(obj)
+			except Exception:
+				pass
 		self._detalii(fel, obj, extra)
 		self._taste(fel, obj, extra)
 		self._stare()
@@ -1392,11 +1517,6 @@ class HdsExtensii(Screen, HelpableScreen):
 			if d is not None:
 				d.removeCallback(self._evenimentDescarcare)
 			self._semn()
-			fid = self._idFila()
-			self._incarca()
-			ids = [i for i, _e, _n in self.file]
-			if fid in ids:
-				self.fila = ids.index(fid)
 			if parametru != 0 and L.rezervaAsteapta():
 				# moneasoftware.com nu a raspuns, iar sursa pluginurilor externe a trecut pe serverul de rezerva (paza din
 				# HdsExtensiiLucru.pornesteDescarcarea, inaintea acestui ascultator): lista se descarca inca o data, de acolo.
@@ -1407,25 +1527,28 @@ class HdsExtensii(Screen, HelpableScreen):
 				self._arataFila()
 				L.laRezerva(self._preiaRezerva)
 				return
-			# OPK1: the dead foreign sources skipped by this download stay named on the status line
-			sarite = L.noteSarite()
-			if parametru == 0 and sarite:
-				self._mesaj(' '.join(sarite), 'chihlimbar')
-			elif parametru == 0:
-				self.mesajStare = ''
-			else:
-				motiv = P.motiv_eroare(self.liniiDescarcare)
-				if sarite:
-					motiv = ' '.join(sarite) + ' ' + motiv
-				if self.catalog.surse_cu_lista:
-					motiv += ' ' + _t('Se folosește lista din %s.') % P.text_varsta(self.catalog.varsta_liste)
-				self._mesaj(motiv, 'chihlimbar')
-			self._arataFila()
-			if getattr(self, 'descarcareCeruta', False):
-				self.descarcareCeruta = False
-				stare = {'cod': parametru, 'motiv': '' if parametru == 0 else P.motiv_eroare(self.liniiDescarcare)}
-				self.session.open(MessageBox, L.textDescarcare(self.catalog, stare, self.inainteDescarcare),
-					type=MessageBox.TYPE_INFO if parametru == 0 else MessageBox.TYPE_WARNING)
+			self._recitesteCatalog(lambda: self._dupaListaDescarcata(parametru))
+
+	def _dupaListaDescarcata(self, parametru):
+		# OPK1: the dead foreign sources skipped by this download stay named on the status line
+		sarite = L.noteSarite()
+		if parametru == 0 and sarite:
+			self._mesaj(' '.join(sarite), 'chihlimbar')
+		elif parametru == 0:
+			self.mesajStare = ''
+		else:
+			motiv = P.motiv_eroare(self.liniiDescarcare)
+			if sarite:
+				motiv = ' '.join(sarite) + ' ' + motiv
+			if self.catalog.surse_cu_lista:
+				motiv += ' ' + _t('Se folosește lista din %s.') % P.text_varsta(self.catalog.varsta_liste)
+			self._mesaj(motiv, 'chihlimbar')
+		self._arataFila()
+		if getattr(self, 'descarcareCeruta', False):
+			self.descarcareCeruta = False
+			stare = {'cod': parametru, 'motiv': '' if parametru == 0 else P.motiv_eroare(self.liniiDescarcare)}
+			self.session.open(MessageBox, L.textDescarcare(self.catalog, stare, self.inainteDescarcare),
+				type=MessageBox.TYPE_INFO if parametru == 0 else MessageBox.TYPE_WARNING)
 
 	def _preiaRezerva(self, d):
 		"""A doua descarcare, de pe serverul de rezerva al feedului extern (HdsExtensiiLucru.treciPeRezerva), urmarita ca o
@@ -1453,7 +1576,7 @@ class HdsExtensii(Screen, HelpableScreen):
 
 	def _semn(self):
 		"""semnul care se misca sub linia de stare: cat se descarca lista sau se cauta fisiere .ipk"""
-		if self.descarca is not None or self.cautareFisiere is not None or self.cautareRetea is not None:
+		if self.catalogPrimaCitire is not None or self.descarca is not None or self.cautareFisiere is not None or self.cautareRetea is not None:
 			if not self.timerSemn.isActive():
 				self._pornesteSemn()
 		else:
@@ -1488,6 +1611,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		pass
 
 	def _muta(self, miscare):
+		if not self.file:
+			return
 		# mesajul din linia de stare (un refuz, un motiv) tine de randul pe care a aparut: se sterge cand alegi alt rand
 		# (inainte ramanea pana la schimbarea filei). Doar la tastele de mutare: setList anunta si el o schimbare de
 		# selectie (randul 0, apoi cel tinut minte), iar un mesaj pus chiar atunci (sfarsitul descarcarii) trebuie sa ramana.
@@ -1549,6 +1674,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		self.close()
 
 	def keyOk(self):
+		if not self.file:
+			return
 		fel, obj, extra = self._selectat()
 		if fel == 'dinfisier':
 			from Components.HdsIpkDosare import enabled
@@ -1630,6 +1757,8 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._arataFila(pastreaza=False)
 
 	def keyVerde(self):
+		if not self.file:
+			return
 		if self._idFila() == 'surse':
 			self._alegeAdaugare()
 			return
@@ -1682,11 +1811,15 @@ class HdsExtensii(Screen, HelpableScreen):
 			self.session.open(TryQuitMainloop, 3)
 
 	def keyRosu(self):
+		if not self.file:
+			return
 		fel, obj, extra = self._selectat()
 		if fel in ('plugin', 'indisponibil') and extra is not None and extra.actualizare:
 			self._planActualizare([extra])
 		elif fel in ('plugin', 'indisponibil') and extra is not None and extra.se_poate_sterge:
 			self._planStergere(extra)
+		elif fel == 'indisponibil' and obj.get('fel') == 'copie_dubla':
+			self._stergeCopia(obj)
 		elif fel == 'pachet' and obj.se_poate_sterge:
 			self._planStergere(obj)
 		elif fel == 'sursa' and self.catalog.configurare.e_a_utilizatorului(obj[0]):
@@ -1699,6 +1832,8 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._actualizeazaTot()
 
 	def keyMeniu(self):
+		if not self.file:
+			return
 		"""MENU (0.7.5): in Instalate, pe randul unui plugin, mutarea si ascunderea lui, ca in meniul Aplicatii; "Arată toate
 		extensiile" cand sunt ascunse; din orice fila, Actualizează toate, cand sunt actualizari. Cand ramane numai
 		actualizarea, porneste direct, ca inainte."""
@@ -1808,15 +1943,21 @@ class HdsExtensii(Screen, HelpableScreen):
 		self._planActualizare(pachete)
 
 	def keySursa(self):
+		if not self.file:
+			return
 		"""INFO: sursa deschisa a pachetului ales, cand are arhiva ei in feed"""
 		fel, obj, extra = self._selectat()
 		if L.pachetCuSursa(self.catalog, fel, obj, extra) is not None:
 			self._descarcaSursa(fel, obj, extra)
 
 	def keyGalben(self):
+		if not self.file:
+			return
 		self.session.openWithCallback(self._dupaCautare, VirtualKeyBoard, title=_t('Caută o extensie după nume'), text=self.cautare)
 
 	def keyAlbastru(self):
+		if not self.file:
+			return
 		if self._idFila() == 'fisiere':
 			# din nou, in fundal; lista de pana acum ramane pe ecran pana vine cea noua. Reteaua se cauta din nou doar
 			# daca a fost deschisa aici
@@ -1924,6 +2065,14 @@ class HdsExtensii(Screen, HelpableScreen):
 				_t('Extensia %s nu a putut porni.\n%s') % (p.titlu, P._curat(str(e), 200)), nota) if x),
 				type=MessageBox.TYPE_ERROR)
 
+	def _stergeCopia(self, e):
+		"""Rosu pe copia dubla a unui plugin (TEH0212A): dosarul copiei sters dintr-o apasare, randul scos din lista."""
+		from Components import HdsPluginDublu
+		ok, text = HdsPluginDublu.sterge(e.get('path'), plugins)
+		self._mesaj(text, 'bun' if ok else 'rau')
+		if ok:
+			self._arataFila()
+
 	def _arataMotiv(self, e):
 		"""OK pe un plugin care nu se poate deschide: repornirea, cand asteapta numai atat, altfel motivul intreg"""
 		if e['fel'] == 'repornire':
@@ -1936,6 +2085,8 @@ class HdsExtensii(Screen, HelpableScreen):
 	# si opkgProgram, pe care probele le inlocuiesc)
 
 	def _poateLucra(self):
+		if self.catalogPrimaCitire is not None:
+			return False
 		motiv = L.motivOcupat(self.descarca, opkgProgram)
 		if motiv is not None:
 			self._mesaj(*motiv)
@@ -2002,20 +2153,56 @@ class HdsExtensii(Screen, HelpableScreen):
 			self._planFisier(f)
 
 	def _planFisier(self, f):
+		if getattr(self, '_inchisSortare', False):
+			return
 		if not f.utf8:
 			self._mesaj(_t('Numele fișierului nu se poate citi pe receptor. Redenumește-l fără diacritice.'), 'rau')
 			return
 		if not self._poateLucra():
 			return
-		self._dinPlan(L.planFisier(f, opkgArguments, self.catalog))
+		if getattr(self, '_planFisierLucrare', None) is not None:
+			return
+		from Components.HdsPazaModel import LucrareFundal
+		from copy import copy
+		fisier = copy(f)
+		catalog, generatie = self.catalog, P._generatie_strofe
+
+		def gata(rezultat, eroare):
+			if getattr(self, '_inchisSortare', False):
+				self._planFisierLucrare = None
+				return
+			def arata():
+				if arata in getattr(self, 'onExecBegin', ()):
+					self.onExecBegin.remove(arata)
+				self._planFisierLucrare = None
+				if getattr(self, '_inchisSortare', False) or not self._poateLucra():
+					return
+				if catalog is not self.catalog or generatie != P._generatie_strofe:
+					self._planFisier(f)
+					return
+				if eroare is not None:
+					_jurnal('verificarea fisierului: %s' % eroare)
+					self._mesaj(_t('Fișierul nu a putut fi verificat.'), 'rau')
+					return
+				self._dinPlan(rezultat)
+			if getattr(self, 'execing', True):
+				arata()
+			else:
+				self.onExecBegin.append(arata)
+
+		try:
+			self._planFisierLucrare = LucrareFundal(lambda: L.planFisier(fisier, opkgArguments, catalog), gata)
+		except Exception as eroare:
+			_jurnal('pornirea verificarii fisierului: %s' % type(eroare).__name__)
+			self._mesaj(_t('Fișierul nu a putut fi verificat.'), 'rau')
 
 	def _dupaActiune(self, schimbat=False):
 		if isinstance(schimbat, tuple) and schimbat[:1] == ('inlocuitor',):
 			# butonul "Instalează înlocuitorul" din fereastra unui pachet numai pentru Python 2 (0.6.8): confirmarea
 			# obisnuita a instalarii pachetului pentru Python 3; dupa o verificare din sursa straina, catalogul e recitit
 			if schimbat[2]:
-				self._incarca()
-				self._arataFila()
+				self._recitesteCatalog(lambda: self._dupaActiune(('inlocuitor', schimbat[1], False)))
+				return
 			p = self.catalog.pachete.get(schimbat[1])
 			if p is not None and p.se_poate_instala:
 				self._planInstalare(p)
@@ -2027,10 +2214,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		if self.fisiere is not None:
 			self._cautaFisiere()
 		self.mesajStare = ''
-		self._incarca()
-		self._arataFila()
-		if plugins.warnings:
-			self._avertismente()
+		self._recitesteCatalog(self._avertismente)
 
 	# ------------------------------------------------------------ surse
 
@@ -2052,9 +2236,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		if eroare:
 			self.session.open(MessageBox, eroare, type=MessageBox.TYPE_ERROR)
 			return
-		self._incarca()
-		self._arataFila()
-		self._descarcaLista()
+		self._recitesteCatalog(self._descarcaLista)
 
 	def _stergeSursa(self, nume):
 		self.sursaDeSters = nume
@@ -2069,8 +2251,7 @@ class HdsExtensii(Screen, HelpableScreen):
 		if eroare:
 			self.session.open(MessageBox, eroare, type=MessageBox.TYPE_ERROR)
 			return
-		self._incarca()
-		self._arataFila()
+		self._recitesteCatalog()
 
 
 def reincarcaPluginuri():

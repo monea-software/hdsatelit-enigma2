@@ -16,6 +16,7 @@ formatului trece neschimbat prin time.strftime. Fara catalog sau fara traducere,
 """
 
 import re
+from functools import lru_cache
 import time
 
 
@@ -84,6 +85,16 @@ def numeLuna(t, scurt=False, dupaZi=False):
 	return s
 
 
+@lru_cache(maxsize=128)
+def _coduriMemorate(format):
+	return tuple(_COD.finditer(format))
+
+
+def _coduriFormat(format):
+	# Se tine numai analiza formatelor mici, niciodata rezultatul sau limba.
+	return _coduriMemorate(format) if len(format) <= 512 else _COD.finditer(format)
+
+
 def dataText(format, t=None):
 	"""time.strftime(format, t) cu numele zilelor si lunilor traduse (%A %a %B %b %h %c). t: struct_time, secunde sau
 	None (acum). Semnul ^ (litere mari, „%^A”) se pastreaza; celelalte coduri trec neschimbate prin time.strftime."""
@@ -96,7 +107,7 @@ def dataText(format, t=None):
 	parti = []
 	poz = 0
 	inainte = None  # codul de dinainte, pentru luna scrisa dupa numarul zilei
-	for m in _COD.finditer(format):
+	for m in _coduriFormat(format):
 		intre = format[poz:m.start()]
 		parti.append(intre)
 		poz = m.end()

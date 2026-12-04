@@ -74,6 +74,15 @@ MESAJ_S = 8
 # panoul automat dupa o mutare terminata fara semnal (_urmeazaFaraSemnal): NORMAL = ca pana acum; MESAJ = arata oprirea
 # fara semnal cat o tine starea; LINISTIT = nu se mai arata la nicio mutare, pana la o sosire cu semnal
 NORMAL, MESAJ, LINISTIT = "normal", "mesaj", "linistit"
+
+
+def _repausSigur():
+	"""HdsMotorStare.repaus() (PRF0212C); o imagine fara ea: False, deci stareMotor() la fiecare bataie, ca inainte"""
+	try:
+		from Components.HdsMotorStare import repaus
+	except ImportError:
+		return False
+	return repaus()
 # EXIT pe panoul automat: inaintea barei (ShowHideActions 1) si a mesajului de ecran negru (-1), numai cat se vede panoul
 PRIO_IESIRE = -2
 
@@ -595,6 +604,15 @@ class HdsDishMotor(Screen):
 		if panouAutomatAscuns():
 			# Rotirea antenei sau Gasire semnal e deschis si arata el miscarea (si citeste starea, deci si invata):
 			# panoul automat sta ascuns
+			self._ascunde()
+			return MS_IN_ASTEPTARE
+		if _repausSigur():
+			# PRF0212C: motorul in repaus de mult, comenzile libere: stareMotor() ar da starea de repaus (activ False,
+			# fara sosire, fara semnal stiut). Aceleasi urmari ca ea, fara textele si restul starii la fiecare secunda:
+			# mesajul dupa o oprire fara semnal trece in LINISTIT, EXIT-ul omului se uita, panoul sta ascuns.
+			if self._fara_semnal == MESAJ:
+				self._fara_semnal = LINISTIT
+			self._inchis_de_om = False
 			self._ascunde()
 			return MS_IN_ASTEPTARE
 		stare = stareMotor()

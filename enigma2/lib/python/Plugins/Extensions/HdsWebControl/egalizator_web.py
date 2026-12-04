@@ -56,6 +56,7 @@ def stare(E=None):
 	E = _e(E)
 	s = E.stareCompleta()
 	s["result"] = True
+	s["avertizare_tv"] = E.avertizareTv() if hasattr(E, "avertizareTv") else ""
 	s["presetari"] = [{"cheie": p[0], "nume": _t(p[1]), "benzi": list(p[2]), "noapte": bool(p[3])} for p in E.PRESETARI]
 	m = s["manual"]
 	s["presetari"].append({"cheie": E.MANUAL, "nume": _t(E.NUME_MANUAL), "benzi": list(m["benzi"]),
@@ -361,6 +362,7 @@ PAGINA = """<!DOCTYPE html>
     </div>
     <p class="nota">Păstrează salvează reglajele. Renunță reface reglajele păstrate înaintea probei.</p>
     <p class="mesaj" id="mesaj"></p>
+    <p class="nota" id="avertizare_tv" role="status"></p>
   </section>
   <section class="card">
     <details id="avansat">
@@ -480,6 +482,7 @@ function arataReglaje(d){
   $("comprimare").classList.toggle("ascuns", !NOAPTE);
 }
 function arataStarea(d){
+  $("avertizare_tv").textContent = d.avertizare_tv || "";
   var a = $("acum"); a.textContent = d.text || "";
   a.classList.toggle("bine", d.bine === true); a.classList.toggle("rau", d.bine === false);
   $("detaliu").textContent = d.detaliu || "";

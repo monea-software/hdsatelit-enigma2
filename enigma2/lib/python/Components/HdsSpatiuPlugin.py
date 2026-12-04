@@ -11,6 +11,8 @@ import threading
 from functools import wraps
 
 _OVERLAY = "Plugins.Extensions.UltraStalker.player_premium_overlays"
+_SETARI = "Plugins.Extensions.UltraStalker.ui_screens_settings"
+_SETARI_SHA = "c2222824f6faf1215df98563a5215b54e9fba3bd90f1a01cb892d707f5563ef4"
 _cacheLock = threading.RLock()
 _cautatorOverlay = [None]
 
@@ -174,7 +176,10 @@ class _IncarcatorOverlay:
 
 	def exec_module(self, modul):
 		self.original.exec_module(modul)
-		completeazaOverlay(modul, self.cache)
+		if modul.__name__ == _SETARI:
+			completeazaSetari(modul, self.cache)
+		else:
+			completeazaOverlay(modul, self.cache)
 
 	def __getattr__(self, nume):
 		return getattr(self.original, nume)
@@ -186,7 +191,7 @@ class _CautatorOverlay:
 		self.local = threading.local()
 
 	def find_spec(self, nume, cale=None, tinta=None):
-		if nume != _OVERLAY or getattr(self.local, "activ", False):
+		if nume not in (_OVERLAY, _SETARI) or getattr(self.local, "activ", False):
 			return None
 		self.local.activ = True
 		try:
@@ -216,3 +221,88 @@ def instaleazaOverlay(cache):
 	modul = sys.modules.get(_OVERLAY)
 	if modul is not None:
 		completeazaOverlay(modul, cache)
+	modul = sys.modules.get(_SETARI)
+	if modul is not None:
+		completeazaSetari(modul, cache)
+
+
+def stergeImaginiSalvate(radacina):
+	"""Sterge numai fisiere grafice din cele trei dosare ale bibliotecii de imagini."""
+	import stat
+	root = os.path.realpath(radacina)
+	if os.path.basename(root) != "UltraStalker" or not os.path.isdir(root):
+		raise ValueError("biblioteca de imagini necunoscuta")
+	numar = 0
+	for nume in ("posters", "backdrops", "generated"):
+		baza = os.path.join(root, nume)
+		if os.path.islink(baza):
+			raise ValueError("dosarul imaginilor este o legatura")
+		for dosar, copii, fisiere in os.walk(baza, followlinks=False):
+			copii[:] = [n for n in copii if not os.path.islink(os.path.join(dosar, n))]
+			for fisier in fisiere:
+				if os.path.splitext(fisier)[1].lower() not in (".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"):
+					continue
+				cale = os.path.join(dosar, fisier)
+				try:
+					if stat.S_ISREG(os.lstat(cale).st_mode):
+						os.unlink(cale)
+						numar += 1
+				except FileNotFoundError:
+					pass
+	return numar
+
+
+def completeazaSetari(modul, cache, porneste=None, interfata=None, anunta=None):
+	"""Leaga numai confirmarea absenta a versiunii verificate a ecranului."""
+	import hashlib
+	clasa = getattr(modul, "NovaSettingsScreen", None)
+	if not isinstance(clasa, type) or hasattr(clasa, "_confirm_clear_persistent_artwork") or not isinstance(getattr(cache, "ROOT", None), str):
+		return False
+	try:
+		with open(modul.__file__, "rb") as f:
+			if hashlib.sha256(f.read()).hexdigest() != _SETARI_SHA:
+				return False
+	except (OSError, AttributeError):
+		return False
+	def confirmare(self, alegere):
+		if isinstance(alegere, (tuple, list)) and len(alegere) == 2:
+			alegere = alegere[1]
+		if alegere != "delete" or getattr(self, "_hdsStergereImagini", False):
+			return
+		trimite = interfata
+		if trimite is None:
+			from twisted.internet import reactor
+			trimite = reactor.callFromThread
+		self._hdsStergereImagini = True
+		stare = {"inchis": False}
+		def inchide():
+			stare["inchis"] = True
+		self.onClose.append(inchide)
+		def gata(numar, esec):
+			if stare["inchis"]:
+				return
+			self._hdsStergereImagini = False
+			if inchide in self.onClose:
+				self.onClose.remove(inchide)
+			text = _("Nu s-au putut șterge toate pozele salvate ale pluginului (afișe și fundaluri). Verifică discul.") if esec else _("Pozele salvate ale pluginului (afișe și fundaluri) au fost șterse: %d.") % numar
+			if anunta is not None:
+				anunta(text, esec)
+			else:
+				from Screens.MessageBox import MessageBox
+				self.session.open(MessageBox, text, type=MessageBox.TYPE_ERROR if esec else MessageBox.TYPE_INFO)
+		def lucru():
+			try:
+				numar = stergeImaginiSalvate(cache.ROOT)
+			except (OSError, ValueError):
+				trimite(gata, 0, True)
+			else:
+				trimite(gata, numar, False)
+		try:
+			if porneste is not None:
+				porneste(lucru)
+			else:
+				threading.Thread(target=lucru, name="HdsStergereImagini", daemon=True).start()
+		except RuntimeError:
+			gata(0, True)
+	clasa._confirm_clear_persistent_artwork = confirmare
+	return True

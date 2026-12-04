@@ -39,8 +39,9 @@ public:
 	 * @param serviceId Softcam's internal service ID (from CA_SET_DESCR msgid)
 	 * @param engine The CSA engine to set keys on
 	 * @param ecm_mode Current ecm_mode for key setting
+	 * @param replay_after_ms Earliest reusable CW for a new live zap (CLOCK_MONOTONIC); 0 keeps shared playback
 	 */
-	void registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, uint8_t ecm_mode);
+	void registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, uint8_t ecm_mode, int64_t replay_after_ms = 0);
 
 	/**
 	 * Unregister a specific engine (called from CSASession destructor)
@@ -81,6 +82,7 @@ private:
 	struct CwTarget {
 		eDVBCSAEngine* engine;
 		uint8_t ecm_mode;
+		int64_t replay_after_ms;
 	};
 	std::multimap<uint32_t, CwTarget> m_targets;
 

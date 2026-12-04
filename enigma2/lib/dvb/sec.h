@@ -471,6 +471,7 @@ public:
    nu e pe `orbital` sau tunerul e inchis (pozitia ramane), -3 = acordarea a dat eroare.
    hdsMotorReaducere: randul "readucere" din urma (faza, incercarea, satelitul, timpii in ms, -1 = nu se stie). */
 	int hdsReaduceAntena(int slot, int orbital);
+	int hdsMotorPasViu(int slot, bool east, int steps);
 	void hdsMotorReaducere(int slot, const char *faza, int incercare, int orbital, int fara_semnal_ms, int dupa_ms,
 		int mers_ms, int urmatoarea_s, int cod);
 /* HDSatelit (lib/dvb/hdsrotire.h): pe tunerele care nu masoara curentul motorului, motorul se roteste

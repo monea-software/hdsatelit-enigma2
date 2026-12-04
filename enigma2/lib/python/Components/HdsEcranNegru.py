@@ -81,6 +81,7 @@ PRAG_SUNET_FLUX = 8.0  # flux prin alt serviciu de redare, fara numarul pistelor
 URMARIRE_FLUX_S = 30.0 # fluxul prin GStreamer fara imagine si fara verdict se mai urmareste atatea secunde
 PAS_ASTEPTARE_MS = 1000
 PAS_IMAGINE_MS = 2000
+RAPID_MAX = 14              # PRF0212C: batai numai cu contorul de cadre (~28 s) intre doua fotografii intregi
 # fondul negru: fara niciun cadru nou atatea secunde de la schimbare (toate zap-urile reusite masurate pe Vu+ Duo 4K SE in
 # asistenta 888733 au dat imaginea in 0,7-2,9 s), apoi verificarea repede a cadrelor cat se vede fondul
 PRAG_FOND = 4.0
@@ -833,7 +834,7 @@ def _procFundal(functie, *argumente):
 		from Components import HdsProcFundal
 	except Exception:
 		return functie(*argumente)
-	return HdsProcFundal.citeste(functie, *argumente)
+	return HdsProcFundal.citestePeriodic(functie, *argumente)
 
 
 def _citeste_proc_direct(cale):
@@ -1146,10 +1147,20 @@ class Urmaritor(object):
 		self.verdict = None
 		self.pas = 0
 		self.timer = None
+		# PRF0212C: canalul DVB al ultimei fotografii intregi cu imaginea venind sigur (contorul de cadre), si cate batai
+		# s-au facut de atunci numai cu contorul (_pasRapid)
+		self._rapid = None
+		self._rapid_n = 0
 
 	# ---- evenimentele serviciului (InfoBarGenerics)
 
 	def _dinNou(self, acum):
+		try:
+			from Components.HdsProcFundal import invalideazaPeriodic
+			invalideazaPeriodic(__name__)
+		except ImportError:
+			pass
+		self._rapid = None
 		self.pornit_la = acum
 		self.cadre_prev = None
 		self.cadre_la = -1.0
@@ -1165,6 +1176,7 @@ class Urmaritor(object):
 		self._planifica(500)
 
 	def laEveniment(self, nume):
+		self._rapid = None
 		if nume == "evVideoSizeChanged":
 			self.video_ev = True
 		elif nume == "evEnd":
@@ -1174,9 +1186,11 @@ class Urmaritor(object):
 		self._planifica(200)
 
 	def acum(self):
+		self._rapid = None
 		self._planifica(0)
 
 	def opreste(self):
+		self._rapid = None
 		if self.timer is not None:
 			self.timer.stop()
 
@@ -1191,12 +1205,55 @@ class Urmaritor(object):
 		self.pas = ms
 		self.timer.start(max(0, int(ms)), True)
 
+	def _refRedata(self):
+		try:
+			ref = self.session.nav.getCurrentlyPlayingServiceReference()
+			return ref.toString() if ref is not None else None
+		except Exception:
+			return None
+
+	def _pasRapid(self):
+		"""PRF0212C: cat imaginea unui canal DVB vine sigur (contorul de cadre creste) si nimic nu s-a intamplat de la
+		ultima fotografie intreaga (niciun eveniment al serviciului, acelasi canal), bataia citeste numai contorul: verdictul
+		ramane None, fondul None si urmarirea la PAS_IMAGINE_MS, exact ce ar fi dat fotografia intreaga (analizeaza() nu se
+		uita la nimic altceva cand imaginea vine pe DVB). La fiecare RAPID_MAX batai, sau cand contorul nu mai creste, o
+		fotografie intreaga. Pe .129 fotografia intreaga era ~9 % din firul principal in repaus. -> True daca
+		bataia s-a facut aici."""
+		if self._rapid is None or self._rapid_n >= RAPID_MAX or self.oprit:
+			return False
+		if _pasiPornite():
+			# pasii decriptarii (setarea pornita) se noteaza din fotografia intreaga, la fiecare bataie, ca inainte
+			return False
+		if self._refRedata() != self._rapid:
+			return False
+		vine, _negru = self.imagine(self.ceas(), 0)
+		if vine is not True or not self.sigur:
+			return False
+		self._rapid_n += 1
+		self.stare_fond = None
+		if self.fond is not None:
+			try:
+				self.fond(None)
+			except Exception as e:
+				print("[HdsEcranNegru] fondul: %s: %s" % (type(e).__name__, e))
+		self._planifica(PAS_IMAGINE_MS)
+		return True
+
 	def _pas(self):
+		if self._pasRapid():
+			return
+		self._rapid = None
+		ref = self._refRedata()
 		try:
 			v, urmarit, vine = self.calculeaza()
 		except Exception as e:
 			print("[HdsEcranNegru] %s: %s" % (type(e).__name__, e))
 			v, urmarit, vine = None, False, False
+		d = getattr(self, "_ultima", None) or {}
+		if (v is None and urmarit and vine and self.sigur and ref is not None and d.get("fel") in FEL_DVB
+				and not d.get("radio") and not d.get("nimic") and not d.get("flux_dvb") and not d.get("flux_gst")):
+			self._rapid = ref
+			self._rapid_n = 0
 		if v != self.verdict:
 			self.verdict = v
 			try:
@@ -1215,6 +1272,7 @@ class Urmaritor(object):
 		"""(verdict, mai e de urmarit, imaginea vine)."""
 		self.sigur = False
 		d = self.fotografie()
+		self._ultima = d
 		v = analizeaza(d)
 		self.stare_fond = self.stareFond(d)
 		urmarit = not d.get("nimic") and not d.get("radio") and (d.get("fel") in FEL_DVB or bool(d.get("flux_dvb")))
@@ -1641,6 +1699,15 @@ def multistream_fara_tuner(sref, tp=None, nim=None):
 	except Exception as e:
 		print("[HdsEcranNegru] multistream fara tuner: %s" % e)
 		return None
+
+
+def _pasiPornite():
+	"""setarea pasilor decriptarii pornita (Components/HdsPasiDecriptare.pornit); fara modul, False"""
+	try:
+		from Components import HdsPasiDecriptare as P
+		return P.pornit()
+	except Exception:
+		return False
 
 
 def _pasi_noteaza(r, C, d, t0, acum):

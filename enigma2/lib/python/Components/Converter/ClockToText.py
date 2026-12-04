@@ -7,19 +7,26 @@
 # despartitorul <c>), "Separator:<text>" intre cele doua ore ale unui interval (sursa da o pereche: inceput, sfarsit), iar
 # "NoSpace" si "Proportional" se trec cu vederea. Ceasul e de 24 de ore; zilele si lunile in limba meniului (dataText).
 # Un cuvant necunoscut da ora, ca pana acum.
+import re
+import time as _time
 from .Converter import Converter
 from time import localtime, strftime
 from Components.Element import cached
+from Tools.HdsFormatOra import formatOra, ora12, textOra
 
 # Numele zilelor si lunilor (%A %a %B %b %c) in limba meniului, din cataloagele noastre: strftime le da in engleza in orice
 # limba (imaginea nu are datele de limba ale glibc). La orice eroare, strftime ca inainte.
-try:
-	from Tools.HdsNumeData import dataText as _dataText
-except Exception:
-	_dataText = None
+_dataText = None
 
 
 def dataText(format, t):
+	global _dataText
+	format = formatOra(format, t)
+	if _dataText is None:
+		try:
+			from Tools.HdsNumeData import dataText as _dataText
+		except Exception:
+			return strftime(format, t)
 	if _dataText is not None:
 		try:
 			return _dataText(format, t)
@@ -29,10 +36,14 @@ def dataText(format, t):
 
 
 def _ora(t):
+	if ora12():
+		return textOra("%H:%M", t)
 	return "%02d:%02d" % (t.tm_hour, t.tm_min)
 
 
 def _oraSecunde(t):
+	if ora12():
+		return textOra("%H:%M:%S", t)
 	return "%2d:%02d:%02d" % (t.tm_hour, t.tm_min, t.tm_sec)
 
 
@@ -84,6 +95,57 @@ ORE_SECUNDE = frozenset(("WithSeconds", "Time", "TimeLong", "TimeNoMeridiem", "M
 DURATE = frozenset(("InMinutes", "AsLength", "AsLengthHours", "AsLengthSeconds", "Timestamp"))
 IGNORATE = ("NoSpace", "Proportional", "Parse")
 
+# PRF0212C: codurile strftime care arata secundele (sau le pot arata: %c, %X, %r, %T, %s, %+); %E si %O sunt modificatori
+_CU_SECUNDE = re.compile(r"%[-_0^#]*[0-9]*[EO]?[SsTXcr+f]")
+
+
+def _faraSecunde(cuvant):
+	"""True cand textul cuvantului depinde numai de minut (orele fara secunde, datele, formatele fara cod de secunde)."""
+	fel, sir = cuvant
+	if fel in DURATE or fel in ORE_SECUNDE:
+		return False
+	if fel == "Format":
+		sir = sir or ""
+	else:
+		sir = FORMATE_DATA.get(fel, "")
+	return not _CU_SECUNDE.search(sir)
+
+
+def _fus():
+	return (_time.timezone, _time.altzone, _time.daylight)
+
+
+_limba_ob = []
+
+
+def _limba():
+	"""limba meniului (numele zilelor si lunilor): limba aleasa si functia de traducere de acum (un catalog incarcat din nou
+	sau schimbat fara Components.Language, ca in probe, schimba functia _); fara Components.Language numai functia"""
+	try:
+		import builtins
+		traducere = getattr(builtins, "_", None)
+	except Exception:
+		traducere = None
+	return (_limbaAleasa(), traducere)
+
+
+def _limbaAleasa():
+	# numai daca Components.Language e deja incarcat (in interfata e, de la pornire): importul lui de aici ar alege o limba
+	# si ar schimba functia _ (in probe, catalogul pus de proba)
+	if not _limba_ob:
+		import sys
+		modul = sys.modules.get("Components.Language")
+		if modul is None:
+			return None
+		_limba_ob.append(getattr(modul, "language", None))
+	language = _limba_ob[0]
+	if language is None:
+		return None
+	try:
+		return language.getLanguage()
+	except Exception:
+		return None
+
 
 class ClockToText(Converter, object):
 	DEFAULT = 0
@@ -126,6 +188,13 @@ class ClockToText(Converter, object):
 			self.fmt_string = sir
 		else:
 			self.type = self.TIPURI.get(primul, self.DEFAULT)
+		# PRF0212C: textul unei ore fara secunde se schimba numai la minut; se face din nou numai la alt minut, alt fus
+		# orar, alta limba sau alta alegere a ceasului de 12 ore (TDN8, config.hds_time.ora_12; UNI0212C) (pe .129 trei
+		# ceasuri ale afisajului din fata il faceau la fiecare secunda: Clock.poll, HdsNumeData.dataText, un nume de zi
+		# sau de luna tradus si cate un strftime pe cod)
+		self._hdsLaMinut = all(_faraSecunde(c) for c in self.cuvinte)
+		self._hdsCheie = None
+		self._hdsText = ""
 
 	def _text(self, cuvant, time):
 		fel, sir = cuvant
@@ -153,6 +222,12 @@ class ClockToText(Converter, object):
 			# interval (inceput, sfarsit): fiecare ora cu cuvantul ei, ultimul cuvant pentru restul
 			n = len(self.cuvinte) - 1
 			return self.separator.join(self._text(self.cuvinte[min(i, n)], x) for i, x in enumerate(time) if x is not None)
+		if self._hdsLaMinut and isinstance(time, (int, float)):
+			cheie = (int(time // 60), _fus(), _limba(), ora12())
+			if cheie != self._hdsCheie:
+				self._hdsText = self._text(self.cuvinte[0], time)
+				self._hdsCheie = cheie
+			return self._hdsText
 		return self._text(self.cuvinte[0], time)
 
 	text = property(getText)

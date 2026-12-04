@@ -164,7 +164,10 @@ def _lcdBlocat():
 	if clasa is None:
 		return False
 	lcd = clasa.getInstance()
-	return bool(lcd is not None and getattr(lcd, "islocked", lambda: False)())
+	if lcd is None or not getattr(lcd, "islocked", lambda: False)():
+		return False
+	propriu = getattr(sys.modules.get("Plugins.Extensions.HdsLcdTv.plugin"), "lcdtv", None)
+	return not (propriu is not None and getattr(propriu, "fd", -1) >= 0)
 
 
 def _resurseProc(cale):
@@ -298,6 +301,11 @@ def stare(color=False, mod=None):
 	folosite = {r for n, rs in proprietari for r in rs}
 	continut = "lcd" if color else "text"
 	cedat = continut in folosite
+	from Components import HdsAfisajStapan as ST
+	if not ST.permiteImagine():
+		cedat = True
+		folosite.update(LCD_RESURSE)
+		proprietari.append(("LCD4Linux", LCD_RESURSE))
 	# Traducerea ramane aceeasi pe ecran si in pagina web.
 	m = sys.modules.get("Components.HdsAfisaj")
 	tr = getattr(m, "_", lambda text: text)
@@ -305,12 +313,20 @@ def stare(color=False, mod=None):
 	if not cedat:
 		nume.insert(0, tr("HD Satelit"))
 	text = tr("Afisaj folosit de: %s") % ", ".join(nume)
+	stapan = ST.stare()
+	if stapan["tranzitie"]:
+		text = tr(ST.ASTEPTARE)
+	elif stapan["eroare"]:
+		text = tr(ST.EROARE)
 	return {"text": text, "cedat": cedat,
 		"proprietari": [{"nume": tr(n), "resurse": list(r)}
 			for n, r in proprietari], "resurse": sorted(folosite)}
 
 
 def permite(resursa, color=None):
+	from Components.HdsAfisajStapan import permiteImagine
+	if not permiteImagine() and resursa != "leduri":
+		return False
 	if color is None:
 		m = sys.modules.get("Components.HdsAfisaj")
 		color = bool(getattr(m, "esteColor", lambda: False)())

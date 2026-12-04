@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "de": {
+  "titlu": "Datenschutznotiz für Betatester",
+  "versiune_text": "Version 5, 29. November 2026",
+  "rezumat": "Welche Daten dein Receiver sendet, wenn du Betatester des HD Satelit Images bist, wer sie empfängt, warum, wie lange wir sie behalten und wie du jederzeit widerrufen kannst.",
+  "sectiuni": [
+   {
+    "titlu": "Kurz gefasst",
+    "paragrafe": [
+     "Der Receiver erhält eine zufällige Kennung. Name und E-Mail sind optional. Wir nutzen die Daten, um das Image auf deinem Modell zu verbessern. Logs können die unten beschriebenen technischen Daten enthalten; Passwörter sind maskiert.",
+     "Der Receiver sendet auch einen aus seiner Platine berechneten Fingerabdruck, damit er nur einmal gezählt wird, auch wenn er in mehreren Slots installiert oder neu installiert ist. Aus dem Fingerabdruck lassen sich die MAC-Adresse und die Seriennummer nicht ermitteln, und diese verlassen den Receiver nicht.",
+     "Die Daten des Testprogramms werden nach Einwilligung gesendet, nur für die angekreuzten Arten. Separat kann ein misslungener Start automatisch den unten beschriebenen technischen Bericht senden. Die Unterstützung startet nur wenn du sie anforderst.",
+     "Wenn du „Jeden Tag automatisch senden“ angekreuzt lässt, sendet der Receiver selbst, einmal täglich nachts, nur die von dir angekreuzten Arten. Das Häkchen kannst du jederzeit entfernen.",
+     "Getrennt von der Testerregistrierung kann der Receiver bei einem misslungenen Start automatisch einen anonymen technischen Bericht ohne persönliche Daten senden, für die Reparatur des Starts. Wenn du im Receiver-Forum schreibst, erscheint die Nachricht öffentlich mit deinem gewählten Namen oder einem automatischen Namen."
+    ]
+   },
+   {
+    "titlu": "Wer die Daten erhält",
+    "paragrafe": [
+     "Die Daten erhält Eduard Monea, Einzelperson, der das HD Satelit Image erstellt. Monea Software und HD Satelit sind die Marken, unter denen er arbeitet; es sind keine Firmen.",
+     "Bei Fragen zu deinen Daten schreib uns an contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Schreib uns an contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Ohne Bezahlung oder andere Belohnung",
+    "paragrafe": [
+     "Die Betatester-Tätigkeit ist freiwillig und wird nicht mit Geld oder in anderer Form vergütet. Dein Gewinn ist eine immer bessere Software auf deinem eigenen Receiver, so wie du sie dir wünschst. HD Satelit wird von einer Einzelperson mit sehr begrenzten Ressourcen entwickelt, die für Test-Receiver und Entwicklungswerkzeuge verwendet werden, die teuer sind. Falls wir Sponsoring von Herstellern, neue Receiver oder Preise erhalten, werden wir diese den Betatestern über Wettbewerbe anbieten, soweit es der Budgetrahmen erlaubt. Bis dahin arbeiten wir im Geist der Open-Source-Community: Der Beitrag jedes Einzelnen macht die Software für alle besser."
+    ]
+   },
+   {
+    "titlu": "Welche Daten der Receiver sendet",
+    "paragrafe": [
+     "Bei der Registrierung zeigt dir der Receiver sechs Datentypen, alle ab Werk angekreuzt, jeder mit seiner kurzen Zeile, und darunter das Häkchen „Jeden Tag automatisch senden“ (siehe unten, bei automatischer Sendung). Du kannst beliebige davon abwählen, bei der Registrierung oder später im Testermenü unter „Die Daten, die ich sende“, auf dem Receiver oder im Webinterface. Es werden nur die angekreuzten Arten gesendet."
+    ],
+    "tabel": [
+     [
+      "Absturz- und Fehlerprotokolle",
+      "Was beim Stoppen der Oberfläche oder Absturz eines Bildschirms passiert ist; Passwörter sind maskiert, andere technische Daten aus dem Log können bleiben."
+     ],
+     [
+      "Sender aus dem Suchlauf",
+      "Die Satelliten, Frequenzen und Sendernamen, die der Suchlauf gefunden hat, für die Datenbank aller Receiver und für SatBase. Keine Favoriten, kein Kabel- oder terrestrischer Empfang."
+     ],
+     [
+      "Speicher, Prozessor, Temperatur und Start",
+      "Wie ausgelastet der Receiver im Lauf des Tages ist und wie lange der Start dauert."
+     ],
+     [
+      "Verwendete Bildschirme und Funktionen",
+      "Welche Bildschirme du öffnest und wie oft, damit wir wissen, was wir zuerst verbessern sollen."
+     ],
+     [
+      "Daten des Receivers",
+      "Speicher, Tuner, Netzwerkkarten (ohne MAC-Adresse), HDMI-Ausgang, installierte Treiber und Zugangsmodule, um das Image und die Receiver-Liste anzupassen."
+     ],
+     [
+      "Testergebnisse",
+      "Was die Tests gefunden haben, die du im Tester-Menü gestartet hast: was auf deinem Modell funktioniert und was nicht."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Jedes Paket hat am Anfang dieselben Zeilen: die zufällige Kennung, den Fingerabdruck des Receivers, das Receivermodell, das Urteil des Modell-Wächters (Chip, Kartentyp und interner Speicher auf GB gerundet, also Werte des Modells, nicht deines spezifischen Receivers), die Image-Version, die Menüsprache, die Betriebsstunden und die Uhrzeit der Datenerfassung. Das Modell nennt das Image, nicht du: Wenn der Modell-Wächter den Receiver nicht erkennt, wird das Modell leer gesendet.",
+     "Bei „Einverstanden“ wird die Einwilligung (deine Häkchen, die Notizversion und, falls du sie geschrieben hast, Name und E-Mail) und eine erste Sendung der angekreuzten Arten gesendet. Danach wird jede Art so gesendet, wie unten bei ihr beschrieben."
+    ]
+   },
+   {
+    "titlu": "Absturz- und Fehlerprotokolle",
+    "paragrafe": [
+     "Inhalt: Die neuen Logs, die geschrieben wurden, als die Oberfläche stoppte oder ein Bildschirm abstürzte. Von den System-Logs werden nur die letzten Zeilen des Oberflächen-Logs und die Version gesendet; von einem abgestürzten Bildschirm der Bildschirmname und der Fehlerverlauf. Dazu kommen die anderen Fehler-Logs des Images, die der Receiver nach einem Neustart behält: das Update-Log (was installiert wurde und mit welchem Ergebnis) und die Erweiterungs-Logs (Installation, Update, Löschung). Plus die neuen Zeilen des Receiver-Wächters: wann die Oberfläche neugestartet wurde und warum. Das System-Log wird nicht gesendet.",
+     "Die Logs werden dem Team mit per *** maskierten Passwörtern gesendet. Sie können Kanalnamen, Netzwerkadressen, Dateipfade und andere technische Daten enthalten, die im Log vorhanden sind. Nimm nicht an, dass der gesamte Text anonym ist. Schreib keine Passwörter oder persönlichen Daten in Nachrichten.",
+     "Wie oft: Nur die neuen Logs seit der letzten Sendung. Bei automatischer Sendung sucht der Receiver sie 5 Minuten nach jedem Oberflächen-Start (also auch nach einem unerwarteten Stop oder nach einem misslungenen Update) und einmal täglich nachts; sonst wenn du „Jetzt senden“ drückst. Es werden höchstens 3 Logs pro Tag gesendet. Wie groß: Aus einem Log werden höchstens die letzten 64 KB Text gesendet; ein Paket hat meist 3-20 KB, komprimiert."
+    ]
+   },
+   {
+    "titlu": "Sender aus dem Suchlauf",
+    "paragrafe": [
+     "Inhalt: Nur Satellitenkanäle. Die Transponder (Satellitenposition, Frequenz, Symbolrate, Polarisation, FEC, DVB-S- oder DVB-S2-System, Modulation, Roll-off und Pilot) und die Dienste darauf (SID-, TSID- und ONID-Nummern, Dienstart, Name und Anbieter).",
+     "Nicht gesendet: Kabel- und terrestrische Kanäle (sie würden deinen Anbieter und deine Region zeigen), Favoritenlisten, PIDs und Internet-Streams.",
+     "Wie oft: Bei Registrierung; dann bei automatischer Sendung nur nach einem Scan, der die Liste geändert hat, und höchstens einmal pro Woche; mit „Jetzt senden“, wann immer die Liste sich seit der letzten Sendung geändert hat. Wie groß: Meist 20-150 KB, komprimiert; eine Liste über 512 KB wird nicht gesendet.",
+     "Wozu dienen: Für die Datenbank aller Receiver und für SatBase (satbase.hdsatelit.com), damit die Frequenzen für alle aktuell sind."
+    ]
+   },
+   {
+    "titlu": "Speicher, Prozessor, Temperatur und Start",
+    "paragrafe": [
+     "Inhalt: Der Speicher (gesamt, frei, kleinste und Tagesdurchschnitt, größte vom Interface genutzte Speicher), die Prozessorlast (Tagesdurchschnitt und Spitze), die Prozessortemperatur (Durchschnitt und Spitze), wie lange der Start dauert, wie oft die Oberfläche an diesem Tag neugestartet wurde und wie lange der Receiver eingeschaltet war. Der Receiver misst sie alle 10 Minuten, nur solange du registriert bist.",
+     "Wie oft: Einmal täglich bei automatischer Sendung oder wenn du „Jetzt senden“ drückst; es wird gesendet, was sich seit der letzten Sendung angesammelt hat. Wie groß: Unter 1 KB."
+    ]
+   },
+   {
+    "titlu": "Verwendete Bildschirme und Funktionen",
+    "paragrafe": [
+     "Inhalt: Wie oft jeder Receiver-Bildschirm geöffnet wurde, nach seinem Programmnamen (z. B. ChannelSelection, Kanalliste; höchstens 150 Bildschirme), wie viele Kanalwechsel und wie viele Aufnahmen gestartet wurden. Der Receiver zählt sie nur solange du registriert bist. Es wird nicht gesendet, welche Kanäle du gesehen hast, was du aufgenommen hast oder die Dateinamen.",
+     "Wie oft: Einmal täglich bei automatischer Sendung oder wenn du „Jetzt senden“ drückst; es wird der Zählerstand seit der letzten Sendung gesendet. Wie groß: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Daten des Receivers",
+    "paragrafe": [
+     "Inhalt: Wie dein Receiver gebaut ist, nicht was du damit machst. Die Karte (das vom Modell-Wächter gegebene Modell, der Chip, der Kartentyp, der vom System genannte Kartenname, der Prozessor und wie viele Kerne er hat), der Speicher (RAM, interner Speicher und Namen und Größen seiner Partitionen, ohne deren Inhalt), die Tuner (Platz, Art, Modi und ihre Namen), die Wi-Fi-, Bluetooth- und Ethernet-Netzwerkkarten (Art, wie sie im Receiver verbunden sind, Produktcode, Name und Treiber), der HDMI-Ausgang (Bildmodi, HDR und CEC), die Frontanzeige, der Fernbedienungstyp, die Treiberversionen, die angeschlossenen USB-Geräte (Art, Produktcode und Name) und die Namen der bis zum Ende nicht installierten Pakete nach einem Update.",
+     "Installierte Zugangsmodule: für jedes der Paketname und seine Version, der Feed, aus dem dieselbe Version bezogen werden kann, ob es ausgewählt ist und läuft. Ohne deren Konfigurationsdateien, Schlüssel, Server, Kartenleser oder damit geöffnete Kanäle.",
+     "Nicht gesendet: MAC-Adressen der Netzwerkkarten, der Name deines Netzwerks, IP-Adressen, Seriennummern von USB-Geräten und Dateinamen darauf.",
+     "Wie oft: Bei Registrierung, dann nur wenn sich etwas ändert. Der Receiver behält eine Prüfsumme des letzten gesendeten Pakets und sendet erneut nur wenn die aktuellen Daten eine andere Prüfsumme ergeben.",
+     "Wozu dienen: Damit wir das Image an jedes Modell anpassen und die Receiverliste auf der Seite vervollständigen können (Speicher, Tuner, Wi-Fi). Der Server behält nur das letzte Paket deines Receivers."
+    ]
+   },
+   {
+    "titlu": "Testergebnisse",
+    "paragrafe": [
+     "Inhalt: Was die Receiver-Tests gefunden haben, die du im Testermenü unter „Tests des Receivers“ startest, falls dein Image sie hat: welche Tests gelaufen sind, welche funktioniert haben und welche nicht und warum, wie lange sie gedauert haben und die gemessenen Werte, mit Modell und Image-Version. Der Server behält nur die bekannten Felder der Tests und ersetzt jeden Text, der einer MAC- oder IP-Adresse ähnelt, durch ein Zeichen.",
+     "Wie oft: Wenn du die Ergebnisse vom Testbildschirm sendest und bei automatischer Sendung einmal täglich, nur wenn das Ergebnis des letzten Laufs sich seit der vorherigen Sendung geändert hat. Wie groß: Höchstens 128 KB.",
+     "Wozu dienen: Damit wir wissen, was funktioniert und was nicht auf jedem Receivermodell."
+    ]
+   },
+   {
+    "titlu": "Automatische Sendung",
+    "paragrafe": [
+     "Wenn du „Jeden Tag automatisch senden“ angekreuzt lässt, sendet der Receiver selbst, einmal täglich nachts, nur die von dir angekreuzten Datentypen, und sofort nach einem unerwarteten Stopp der Oberfläche oder nach einem misslungenen Update. Nichts wird zweimal gesendet. Du kannst das Häkchen jederzeit entfernen; dann wird nur gesendet, was du mit „Jetzt senden“ sendest oder deine Nachrichten. Das Häkchen ist ab Werk gesetzt, wie die Datentypen, und du änderst es im Testermenü unter „Die Daten, die ich sende“.",
+     "Wann: Einmal täglich, zwischen 03:00 und 06:00 nach Receiver-Zeit, zu einer bei jedem Start zufällig gewählten Minute (damit nicht alle Receiver gleichzeitig kommen) und mindestens 20 Stunden nach der vorherigen Sendung. Wenn der Receiver nachts ausgeschaltet war und mehr als 26 Stunden vergangen sind, sendet er beim nächsten Start nach 5-35 Minuten. Die neuen Logs sucht er auch 5 Minuten nach jedem Oberflächen-Start. Nicht während einer Aufnahme und nicht während Pakete installiert werden: Er versucht es nach 10 Minuten erneut.",
+     "„Jetzt senden“, aus dem Testermenü oder Webinterface, sammelt sofort alle angekreuzten Arten und sendet sie, mit oder ohne automatisches Häkchen.",
+     "Ohne Internet warten die Pakete auf dem Receiver, in der Warteschlange: höchstens 20 Pakete und 1 MB, darüber gehen zuerst die ältesten verloren. Der Receiver versucht es nach einer Stunde erneut. Was gesendet wurde und was wartet, siehst du im Testermenü unter „Was ich gesendet habe“; die Uhrzeit der letzten Sendung steht unten im Testermenü."
+    ]
+   },
+   {
+    "titlu": "Nachrichten aus dem Testermenü",
+    "paragrafe": [
+     "Nach der Registrierung kannst du uns über das Testermenü eine Nachricht senden: die Art (Fehler, Idee oder Frage), deinen Text und, falls du willst, den Bildschirm oder die Funktion, über die du schreibst.",
+     "Nur wenn du bei der Sendung ankreuzst, erhält die Nachricht auch das letzte Fehlerlog, bereinigt wie oben, und einen Screenshot nur mit den Menüs, ohne Kanalbild. Auf dem Receiver hast du nach dem Drücken von Senden 15 Sekunden, das Testermenü zu schließen und den Bildschirm zu öffnen, über den du schreibst; dann macht der Receiver den Screenshot. Im Webinterface wird der Screenshot sofort gemacht, mit dem was gerade auf dem Bildschirm ist.",
+     "Grenzen: Der Text hat höchstens 4000 Zeichen, der Screenshot höchstens 400 KB und es werden höchstens 10 Nachrichten pro Tag gesendet. Die Teamantworten findest du im Testermenü unter „Antworten des Teams“.",
+     "Die Nachrichten kommen nicht von allein ins Forum. Wenn eine Nachricht nützlich und für andere ist, erstellen wir ein Forenthema, ohne deine Daten, und senden dir den Link. Schreib in Nachrichten keine Passwörter oder anderen Daten, die du nicht preisgeben willst."
+    ]
+   },
+   {
+    "titlu": "Was der Receiver nicht sendet",
+    "lista": [
+     "die Verbindungsadresse wird nicht als Profilfeld gespeichert; technische Adressen können in den gesendeten Logs existieren;",
+     "die MAC-Adresse und Seriennummer des Receivers oder der USB-Geräte (der Fingerabdruck wird aus der Karte berechnet, aber verrät sie nicht);",
+     "Passwörter, Schlüssel und Token;",
+     "Name Ihres Wi-Fi-Netzwerks;",
+     "deine Kanallisten: Favoriten, Kabel- und terrestrische Kanäle, Internet-Streams;",
+     "Namen deiner Filme und Aufnahmen;"
+    ]
+   },
+   {
+    "titlu": "Anonymisierung",
+    "paragrafe": [
+     "Die Kennung: Bei der Registrierung erstellt der Receiver eine zufällige 32-stellige Hexadezimalzahl. Sie kommt nicht von der MAC-Adresse, der Seriennummer oder etwas anderem am Receiver, also führt sie nicht zu dir. Du siehst sie im Testermenü und in der Webseite des Receivers; notiere sie, wenn du uns auch ohne Receiver kontaktieren möchtest. Wenn du das Programm mit Datenlöschung verlässt, bleibt die anonyme Kennung unbefristet auf dem Receiver. Das Profil und die persönlichen Daten werden gelöscht.",
+     "Fingerabdruck: Der Receiver berechnet ihn aus der MAC-Adresse der Netzwerkkarte und der Seriennummer des internen Speichers mit einer Einwegfunktion (PBKDF2-SHA256, 100.000 Durchläufe); es wird nur das Ergebnis gesendet, 32 hexadezimale Ziffern. Er ist derselbe in jedem Slot und nach jeder Neuinstallation, sodass der Server deinen Receiver nur einmal zählt. Daraus lassen sich weder die MAC-Adresse noch die Seriennummer ableiten, und diese verlassen den Receiver nicht. Wir verwenden ihn für nichts anderes.",
+     "IP-Adresse: Das Serverprogramm liest sie nicht und schreibt sie nicht, und das Webserver-Log ist für die Programm-Adressen gestoppt. Der Webserver verwendet sie nur im Speicher, um zu häufige Anfragen von derselben Adresse zu stoppen, ohne sie mit Daten zu verknüpfen. Dies schließt nicht die technischen Adressen aus, die im Text der gesendeten Logs erscheinen.",
+     "Die Uhrzeit: Die Uhrzeit der Datenerfassung wird auf Minuten gerundet in UTC gesendet, ohne deine Zeitzone.",
+     "Der Weg: Die Daten werden nur per HTTPS gesendet, mit verifiziertem Serverzertifikat. Die Verbindung läuft über Cloudflare, das die gesamte Seite stb.hdsatelit.com schützt, wie jede seiner Seiten."
+    ]
+   },
+   {
+    "titlu": "Name und E-Mail (optional)",
+    "paragrafe": [
+     "Du kannst sie leer lassen; das Programm funktioniert gleich. Wenn du sie schreibst, werden sie nur zusammen mit der Einwilligung gesendet (bei Registrierung und wenn du die Häkchen änderst) und bleiben auf dem Server in einer separaten Tabelle. Der Name wird nur verwendet, um dich zu etwas zu fragen, das an deinem Receiver gefunden wurde, und die E-Mail nur für die Teamantworten.",
+     "Wenn du eine E-Mail angegeben hast, erhältst du darauf die Antworten des Teams auf deine Nachrichten (höchstens eine E-Mail alle 10 Minuten) und kannst dich jederzeit mit einem Klick abmelden, über den Link am Ende jeder E-Mail.",
+     "Sie erscheinen nirgendwo öffentlich und wir geben sie niemandem; sie sind nicht der öffentliche Name von unten. Wenn du sie im Testermenü löschst, unter „Die Daten, die ich sende\", werden sie auch vom Server gelöscht."
+    ]
+   },
+   {
+    "titlu": "Öffentlicher Name und Kontoverknüpfung (optional)",
+    "paragrafe": [
+     "Wenn du öffentlich als Betatester erscheinen willst, wählst du im Testermenü unter „Öffentliches Profil“ einen öffentlichen Namen: 2-40 Zeichen, Buchstaben, Ziffern, Leerzeichen, Punkt oder Bindestrich. Der Server zeigt ihn in der öffentlichen Testerliste jedes Modells an, damit er auf der Seite, auf der Betatester-Seite und bei deinem Receiver-Modell erscheint. Ohne öffentlichen Namen erscheinst du nirgendwo.",
+     "Für den öffentlichen Namen erstellt der Receiver einen geheimen Schlüssel, der nur auf dem Receiver bleibt, nie auf dem Bildschirm oder im Webinterface erscheint; der Server behält nur einen Fingerabdruck davon (SHA-256). Auf dem Receiver schreibst du kein Passwort.",
+     "Wenn der Receiver sie dir anzeigt, gibt es noch zwei Wege: Du verknüpfst ein Konto, das du bereits im Image-Forum hast (stb.hdsatelit.com/forum), mit einem per Handy gescannten QR-Code, während du im Forum eingeloggt bist, oder mit einem 6-stelligen Code von der Verknüpfungsseite; oder du gibst auf dem Receiver eine E-Mail ein, und der Server sendet dir einen Bestätigungslink für ein neues Forum-Konto, wo du dein Passwort festlegst, von jedem Gerät aus. Die Codes sind einmalig, laufen in 10 Minuten ab und haben ein Versuchslimit. Diese beiden Wege erscheinen auf dem Receiver erst, nachdem wir sie auf dem Server aktiviert haben.",
+     "Bei der Kontoverknüpfung behält der Testerserver nur den Namen deines Forenkontos, verknüpft mit der Receiverkennung. Das Forum sieht die Kennung nicht und auch nicht die vom Receiver gesendeten Daten. Die E-Mail für das Konto wird nur für das Konto und für die Teamantworten verwendet.",
+     "Du entfernst den öffentlichen Namen jederzeit, am Receiver („Nicht mehr öffentlich erscheinen“) oder im Webinterface; genauso hebst du die Kontoverknüpfung auf. Das Verlassen des Programms löscht sowohl den öffentlichen Namen als auch die Verknüpfung; dein Forenkonto bleibt deins."
+    ]
+   },
+   {
+    "titlu": "Fernunterstützung (optional)",
+    "paragrafe": [
+     "Getrennt von den obigen Daten kannst du die Fernunterstützung starten, aus Menü > Einstellungen > Fernunterstützung (bis 0.6.12 aus dem Testermenü) oder aus der Seite /asistenta des Webinterfaces. Du startest sie nur selbst und wählst die Dauer: 2 Stunden (Standard), 24 Stunden, eine Woche, ein Monat oder permanent. Du kannst die Dauer ändern solange sie läuft und sie jederzeit stoppen, vom Receiver oder aus dem Webinterface; am Ende der gewählten Dauer stoppt sie von selbst. Wenn du permanent wählst, bleibt sie laufen bis du sie stoppst.",
+     "Solange sie läuft, siehst du ein Zeichen auf dem Bildschirm. Das Team kann die Bildschirme, Einstellungen und das Kanalbild sehen und den Receiver über alle Menüs steuern, einschließlich der Zugriffsmodul-Menüs, Pakete installieren und die Oberfläche neustarten. Die Anfragen erscheinen im Log. Du kannst sie jederzeit stoppen.",
+     "Was bei uns ankommt: Modell und Version des Receivers, Land, Uhrzeit und Dauer des Starts, was du bei „Wobei helfen wir dir?“ gewählt hast und die von dir geschriebene Zeile, falls du sie gegeben hast, sowie die Antworten auf die Anfragen aus dem Log. Wir speichern nicht deine Internet-Adresse. Die Daten bleiben 30 Tage auf unserem Server und werden dann gelöscht. Der Receiver sendet auch den Fingerabdruck der Karte; wenn du als Tester registriert bist, sendet er den Registrierungsnamen oder den öffentlichen Namen. Die Unterstützung erlaubt den Zugriff auf Einstellungen und Dateien, gemäß der bei ihrem Start angezeigten Information."
+    ]
+   },
+   {
+    "titlu": "Wofür wir die Daten verwenden",
+    "paragrafe": [
+     "Nur um das HD Satelit Image auf deinem Receivermodell zu verbessern: Abstürze finden und reparieren, sehen wie ausgelastet der Receiver ist, welche Bildschirme wichtiger sind und was auf jedem Modell funktioniert oder nicht, und das Image an jedes Modell anpassen. Die gescannten Kanäle gehen auch in die Datenbank aller Receiver und in SatBase, damit die Frequenzen für alle aktuell sind, und die Receiverdaten helfen uns, die Receiverliste auf der Seite zu vervollständigen. Wir verkaufen die Daten nicht und nutzen sie nicht für Werbung.",
+     "Grundlage: deine Einwilligung. Du gibst sie auf dem Receiver oder im Webinterface, mit dem Häkchen „Ich habe den Datenschutzhinweis gelesen und bin einverstanden, die oben angekreuzten Daten zu senden.“ und dem Button „Einverstanden“. Das Häkchen ist das einzige ab Werk nicht angekreuzte, und ohne es funktioniert der Button nicht. Die Einwilligung kannst du jederzeit widerrufen (siehe unten).",
+     "Das Einzige, was automatisch mit den Daten geschieht: Der Server zählt die registrierten Receiver pro Modell, jedes nur einmal (nach Fingerabdruck), und die Zahl erscheint auf der Receiverseite der Seite. Wenn ein Modell in Alpha einen Tester hat, dessen Receiver mit dem Image einige Stunden funktioniert hat, kann das Modell auf der Seite zu Beta wechseln. Die Zahl und jenes Datum sagen nichts über dich aus."
+    ]
+   },
+   {
+    "titlu": "Wo die Daten liegen",
+    "paragrafe": [
+     "Auf dem Server der Seite stb.hdsatelit.com, gemietet bei Hetzner in Deutschland (Europäische Union). Wir lesen sie nur, die wir am Image arbeiten."
+    ]
+   },
+   {
+    "titlu": "Wie lange wir sie behalten",
+    "lista": [
+     "die Absturz- und Fehlerlogs und die Testergebnisse: 6 Monate;",
+     "Speicher, Prozessor, Temperatur und Start, dann Bildschirme und genutzte Funktionen: 12 Monate;",
+     "die gescannten Kanäle und Receiverdaten: nur das letzte Paket des Receivers, solange du registriert bist;",
+     "die Einwilligung, Name und E-Mail, öffentlicher Name und Kontoverknüpfung: bis du das Programm verlässt oder 12 Monate ohne jede Nachricht vom Receiver vergehen;",
+     "der Receiver-Fingerabdruck: solange du registriert bist; nach Verlassen des Programms behält der Server 12 Monate nur eine Summe davon, ohne Kennung und ohne andere Daten, damit eine neue Registrierung desselben Receivers nicht als neuer Receiver angekündigt wird;",
+     "Nachrichten, Antworten und angehängte Logs: alles bis du das Programm verlässt oder 12 Monate ohne jede Nachricht vom Receiver vergehen; angehängte Screenshots: 6 Monate;",
+     "die Sicherheitskopien der Basis, täglich gemacht, behalten auch gelöschte Daten höchstens 14 Tage."
+    ],
+    "paragrafe_dupa": [
+     "Die anonyme Kennung, zufällig gewählt, bleibt unbefristet auf dem Receiver, auch nach dem Löschen der Daten. Name, E-Mail, öffentlicher Name, Kontoverknüpfung, Profilschlüssel und persönliche Pakete werden gelöscht; die behaltene Kennung behält weder das Profil noch die Anmeldung auf dem Server.",
+     "„Ohne jede Nachricht“ bedeutet ohne Paket, Einwilligung oder Nachricht vom Receiver. Der Server löscht täglich selbst, was die Frist überschritten hat. Es bleiben nur die Testerzahl pro Modell und das Datum, an dem ein Modell bestätigt wurde: Es sind niemands Daten."
+    ]
+   },
+   {
+    "titlu": "Wie du widerrufst und Löschung forderst",
+    "pasi": [
+     "Du entfernst das Häkchen bei einem Datentyp im Testermenü unter „Die Daten, die ich sende“, auf dem Receiver oder im Webinterface: Diese Art wird nicht mehr gesendet, und der Server lehnt sie auch ab.",
+     "Du entfernst das Häkchen „Jeden Tag automatisch senden\": Nichts wird mehr automatisch gesendet, nur was du sendest. Wenn du auch alle Arten entfernst, werden gar keine Daten mehr gesendet. Was du gesendet hast, bleibt bis zu den oben genannten Fristen gespeichert.",
+     "Du wählst „Pausieren (Registrierung behalten)“: Das Senden stoppt und du verlässt die Zählung der aktiven Tester. Die Kennung, das Profil, der Name, die E-Mail, das verknüpfte Konto und deine Einstellungen bleiben; wenn du wieder startest, führst du dieselbe Registrierung fort. Pause ist nicht das Löschen von Daten.",
+     "Du wählst „Programm verlassen und Daten löschen“, auf dem Receiver oder im Webinterface: Der Server löscht alles, was zu deiner Kennung gehört (Fingerabdruck, Pakete, Kanäle, Receiver-Daten, Testergebnisse, Nachrichten, Namen und E-Mail, öffentlichen Namen und die Verknüpfung eines Kontos). Der Receiver löscht persönliche Daten, den Profilschlüssel und persönliche Pakete, behält aber die anonyme Kennung unbefristet. Ohne Internet bleibt die Löschanfrage gespeichert und wird beim nächsten Verbindungsaufbau als erstes gesendet. Eine erneute Registrierung verwendet dieselbe Kennung, mit einer neuen Einwilligung und ohne das gelöschte Profil.",
+     "Ohne Receiver (du hast ihn weggegeben, neu geflasht oder er startet nicht mehr): Schreib uns an contact@hdsatelit.com mit der Kennung, und wir löschen die Daten."
+    ],
+    "paragrafe_dupa": [
+     "Der Widerruf der Einwilligung ändert nichts an dem, was bis dahin mit den Daten geschehen ist."
+    ]
+   },
+   {
+    "titlu": "Deine Rechte",
+    "paragrafe": [
+     "Du hast das Recht zu erfahren, welche Daten wir zu deiner Kennung haben und eine Kopie davon zu erhalten, den Namen, die E-Mail und den öffentlichen Namen zu korrigieren, die Löschung der Daten zu verlangen und deine Einwilligung jederzeit zu widerrufen. Der Widerruf ändert nichts an dem, was bis dahin mit den Daten geschehen ist. Schreib uns an contact@hdsatelit.com mit der Kennung, und wir antworten innerhalb von höchstens einem Monat. Das letzte gesendete Paket siehst du jederzeit direkt auf dem Receiver unter „Was ich jetzt sende“.",
+     "Wenn du glaubst, dass wir nicht korrekt mit deinen Daten umgehen, kannst du eine Beschwerde bei der Datenschutzbehörde einreichen: in Rumänien die Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro) oder die Behörde deines Landes."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "Wenn sich die Notiz ändert",
+    "paragrafe": [
+     "Version 5, vom 29. November 2026, korrigiert die Beschreibung der vollständigen Unterstützung, der Logs mit maskierten Passwörtern und des automatischen technischen Startberichts. Version 4 präzisierte die lokale Beibehaltung der Kennung; Version 3 fügte Zugriffsmodule und Pause hinzu. Die Änderung der Notiz erfordert erneut die Einwilligung für die angekreuzten Daten. Bis du akzeptierst, stoppt das Testprogramm die Sendung, mit Ausnahme der Löschanfrage.",
+     "Unten im Testermenü sehen Sie das Datum Ihrer Zustimmung und die Version der Notiz, die Sie akzeptiert haben."
+    ]
+   }
+  ],
+  "noutati": [
+   "Die Notiz beschreibt die vollständige Unterstützung, die Logs mit maskierten Passwörtern und den automatischen technischen Startbericht. Die Unterstützung startet nur wenn du sie anforderst und du kannst sie jederzeit stoppen."
+  ]
+ }
+}

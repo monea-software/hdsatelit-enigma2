@@ -4,6 +4,7 @@
 """Optional clock while watching TV; no input map and no work while disabled."""
 
 import time
+from Tools.HdsFormatOra import ora12, textOra
 
 from enigma import eTimer, getDesktop
 from Components.Label import Label
@@ -16,7 +17,7 @@ class HdsCeasPermanent(Screen):
 	def __init__(self, session):
 		size = getDesktop(0).size()
 		width, height = size.width(), size.height()
-		w, h = max(80, width * 136 // 1920), max(28, height * 52 // 1080)
+		w, h = max(80, width * (220 if ora12() else 136) // 1920), max(28, height * 52 // 1080)
 		x, y = width - w - width * 48 // 1920, height * 36 // 1080
 		font = max(16, height * 32 // 1080)
 		self.skin = ('<screen position="%d,%d" size="%d,%d" flags="wfNoBorder" '
@@ -55,7 +56,7 @@ class LegaturaCeas(object):
 			if self.ecran is None:
 				self.ecran = b.session.instantiateDialog(HdsCeasPermanent)
 			now = time.time()
-			self.ecran["ceas"].setText(time.strftime("%H:%M", time.localtime(now)))
+			self.ecran["ceas"].setText(textOra("%H:%M", time.localtime(now)))
 			self.ecran.show()
 			self.ceas.start(max(1, int((60 - now % 60) * 1000)), True)
 		except Exception as error:

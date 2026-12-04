@@ -149,12 +149,44 @@ def ConvertToHumanReadable(tp, type = None):
 			T.Inversion_Unknown : _("Auto"),
 			T.Inversion_On : _("On"),
 			T.Inversion_Off : _("Off")})
+	elif type == "ATSC":
+		# ATS0312A: numerele din lib/dvb/hdsatsc.h (eDVBFrontendParametersATSC), scrise aici ca modulul sa se incarce si
+		# pe un binar fara structura ATSC
+		ret["tuner_type"] = "ATSC"
+		ret["modulation"] = text("modulation", {0: _("Auto"), 1: "QAM16", 2: "QAM32", 3: "QAM64", 4: "QAM128",
+			5: "QAM256", 6: "8VSB", 7: "16VSB"})
+		ret["system"] = text("system", {0: "ATSC", 1: _("Cablu SUA (QAM)")})
+		ret["inversion"] = text("inversion", {2: _("Auto"), 1: _("On"), 0: _("Off")})
+		canal = canalAtsc(tp.get("frequency"))
+		if canal:
+			ret["channel"] = str(canal)
 	else:
 		print("ConvertToHumanReadable: no or unknown type in tpdata dict!")
 	for x in list(tp.keys()):
 		if x not in ret:
 			ret[x] = tp[x]
 	return ret
+
+def canalAtsc(frecventa):
+	"""ATS0312A: canalul de emisie FCC (2-69, 6 MHz) al unei frecvente in Hz, ca hdsatsc::canalDinFrecventa; None daca
+	nu e la cel mult 1 MHz de centrul unui canal."""
+	try:
+		hz = int(frecventa)
+	except (TypeError, ValueError):
+		return None
+	for canal in range(2, 70):
+		if canal <= 4:
+			centru = 57000000 + (canal - 2) * 6000000
+		elif canal <= 6:
+			centru = 79000000 + (canal - 5) * 6000000
+		elif canal <= 13:
+			centru = 177000000 + (canal - 7) * 6000000
+		else:
+			centru = 473000000 + (canal - 14) * 6000000
+		if abs(hz - centru) <= 1000000:
+			return canal
+	return None
+
 
 # numele cerute de pluginuri: canalele terestre din Europa
 def getChannelNumber(frequency, nim):

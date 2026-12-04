@@ -855,6 +855,17 @@ def cale_pro(cale=None):
 	return os.path.join(os.path.dirname(cale or SKIN_XML), "skin_pro.xml")
 
 
+def cale_simplu(cale=None):
+	"""skin_simplu.xml (tema Simplu, THM0112A: toate ecranele lui skin.xml in stilul Simplu) din dosarul lui skin.xml.
+	Are si el cele doua forme ale paginii tehnice, deci afisajul ales se pune si acolo."""
+	return os.path.join(os.path.dirname(cale or SKIN_XML), "skin_simplu.xml")
+
+
+def _teme(cale=None):
+	"""fisierele temelor de langa skin.xml care au si ele pagina tehnica: (cale, nume)"""
+	return ((cale_pro(cale), "skin_pro.xml"), (cale_simplu(cale), "skin_simplu.xml"))
+
+
 def afisaj_la_zi(conf=None, cale=None, conf_cale=None):
 	"""True daca skin.xml (si skin_pro.xml, cand exista) au deja afisajul din .conf (sau skinul nu stie de el: skin
 	vechi, nimic de facut)."""
@@ -867,12 +878,15 @@ def afisaj_la_zi(conf=None, cale=None, conf_cale=None):
 		return True
 	if not (acum is None or acum == dorit):
 		return False
-	try:
-		with open(cale_pro(cale), "rb") as f:
-			acum_pro = afisaj_din_skin(f.read())
-	except Exception:
-		return True
-	return acum_pro is None or acum_pro == dorit
+	for cale_tema, _nume in _teme(cale):
+		try:
+			with open(cale_tema, "rb") as f:
+				acum_tema = afisaj_din_skin(f.read())
+		except Exception:
+			continue
+		if not (acum_tema is None or acum_tema == dorit):
+			return False
+	return True
 
 
 def _scrie_afisaj_in(alegere, cale, nume):
@@ -894,10 +908,11 @@ def _scrie_afisaj_in(alegere, cale, nume):
 
 
 def scrie_afisaj(alegere, cale=None):
-	"""Pune afisajul ales in skin.xml si in skin_pro.xml, daca exista (scriere atomica). True daca s-a schimbat ceva."""
+	"""Pune afisajul ales in skin.xml si in skin_pro.xml si skin_simplu.xml, daca exista (scriere atomica). True daca s-a
+	schimbat ceva."""
 	cale = cale or SKIN_XML
 	schimbat = _scrie_afisaj_in(alegere, cale, "skin.xml")
-	pro = cale_pro(cale)
-	if os.path.exists(pro):
-		schimbat = _scrie_afisaj_in(alegere, pro, "skin_pro.xml") or schimbat
+	for cale_tema, nume in _teme(cale):
+		if os.path.exists(cale_tema):
+			schimbat = _scrie_afisaj_in(alegere, cale_tema, nume) or schimbat
 	return schimbat

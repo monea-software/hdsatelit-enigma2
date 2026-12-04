@@ -367,9 +367,15 @@ class HdsFilmeSeriale(Screen):
 	def _pregateste(self):
 		w = self["rand0"].instance.size().width()
 		self.scara = w / 1744.0
+		self._postereMari = V.activ("postere_mari")
+		if self._postereMari:
+			from enigma import eSize
+			self["rand0"].instance.resize(eSize(w, int(540 * self.scara)))
+			self["rand1"].hide()
+			self["eticheta1"].hide()
 		for n in ("rand0", "rand1"):
 			self[n].instance.setSelectionEnable(False)
-		self.desen = [_Postere(self["rand0"], int(170 * self.scara), int(300 * self.scara), self.scara),
+		self.desen = [_Postere(self["rand0"], int(170 * self.scara), int((540 if self._postereMari else 300) * self.scara), self.scara),
 			_Postere(self["rand1"], int(170 * self.scara), int(300 * self.scara), self.scara)]
 		self._formaRand = [None, None]
 		f = self["file"].l
@@ -601,6 +607,8 @@ class HdsFilmeSeriale(Screen):
 		if r2 is not None:
 			self._cereRand(r2)
 		for n, d in enumerate(self.desen):
+			if n and getattr(self, "_postereMari", False):
+				continue
 			r = self._randVazut(n)
 			self["eticheta%d" % n].setText(r.titlu if r else "")
 			self._forma(n, d, r is not None and r.fel == "continua")
@@ -625,7 +633,7 @@ class HdsFilmeSeriale(Screen):
 		self._formaRand[n] = lat
 		s = self.scara
 		d.lat = lat
-		d.l = int((300 if lat else 170) * s)
+		d.l = int((300 if lat else 1744 / 6 if getattr(self, "_postereMari", False) else 170) * s)
 		d._marimi()
 		self["rand%d" % n].instance.setItemWidth(d.l)
 
@@ -748,6 +756,9 @@ class HdsFilmeSeriale(Screen):
 		if self.ales == -2 or self.src is None:
 			if self.src is None and self.grupa in ("emby", "jellyfin"):
 				self._adaugaServer(self.grupa)
+			elif self.src is None and self.grupa == "iptv":
+				from Screens.IptvSetup import IptvAlege
+				self.session.openWithCallback(self._iptvFel, IptvAlege)
 			elif self.src is not None:
 				self.ales = 0 if self.randuri else -1
 				self._arata()
@@ -895,6 +906,18 @@ class HdsFilmeSeriale(Screen):
 		else:
 			self._pornesteTip()
 		self._arata()
+
+	def _iptvFel(self, fel=None):
+		if not fel:
+			return
+		from Screens.IptvSetup import IptvDateAcces, IptvSetup
+		if fel == "demo":
+			self.session.openWithCallback(self._iptvInchis, IptvSetup)
+		else:
+			self.session.openWithCallback(self._iptvInchis, IptvDateAcces, fel)
+
+	def _iptvInchis(self, *args):
+		self._reiaSursele()
 
 	# ------------------------------------------------------------ adaugarea serverului Emby / Jellyfin
 

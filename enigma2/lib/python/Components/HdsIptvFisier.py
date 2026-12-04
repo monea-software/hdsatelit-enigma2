@@ -652,7 +652,17 @@ def _lucreaza():
 		except IndexError:
 			return
 		try:
-			if sarcina[0] == "cauta":
+			if sarcina[0] == "tic":
+				try:
+					_paznic.verifica()
+					if sarcina[1] and preluareAutomata():
+						if _paznicListe is not None:
+							_paznicListe.verifica()
+					elif not preluareAutomata():
+						_gata.extend(_cautaInFir(sarcina[2]))
+				finally:
+					_ticInCurs[0] = False
+			elif sarcina[0] == "cauta":
 				_gata.extend(_cautaInFir(sarcina[1]))
 			elif sarcina[0] == "verifica":
 				_gata.append(("verificat", sarcina[1], _verificaInFir(sarcina[1])))
@@ -727,7 +737,9 @@ def _aplica(unelte=None):
 		except IndexError:
 			break
 		try:
-			if r[0] == "gasit":
+			if r[0] == "mesaj":
+				_anuntaPeTelevizor(r[1])
+			elif r[0] == "gasit":
 				_adaugaCerere(r[1])
 			elif r[0] == "verificat":
 				_dupaVerificare(r[1], r[2], unelte, de_tinut)
@@ -854,9 +866,13 @@ def _intreaba():
 _paznic = None
 _paznicListe = None
 _ceas = None
+_ticInCurs = [False]
 
 
 def _anuntaPeTelevizor(text):
+	if threading.current_thread() is not threading.main_thread():
+		_gata.append(("mesaj", text))
+		return
 	try:
 		from Tools import Notifications
 		from Screens.MessageBox import MessageBox
@@ -869,21 +885,25 @@ def _tic():
 	global _ceas
 	if _ceas is not None:
 		_ceas.start(PAS_S * 1000, True)
+	if _ticInCurs[0]:
+		# Daca sistemul a refuzat pornirea firului, sarcina ramane in coada.
+		if _deFacut and (_fir[0] is None or not _fir[0].is_alive()):
+			_pornesteFir()
+		return
 	try:
-		_paznic.verifica()
+		automat = preluareAutomata()
+		if automat:
+			_cereri.clear()
+			_uita[0] = True
+		elif _uita[0]:
+			_uita[0] = False
+			_deFacut.append(("uita",))
+		_ticInCurs[0] = True
+		_deFacut.append(("tic", automat, _dosar()))
+		_pornesteFir()
 	except Exception as e:
-		print("[HdsIptvFisier] verificarea: %r" % (e,))
-	try:
-		if _paznicListe is not None:
-			if preluareAutomata():
-				_cereri.clear()
-				_uita[0] = True
-				_paznicListe.verifica()
-			else:
-				# pe Nu firul interfetei nu priveste dosarele: le priveste firul de fundal
-				_cereCautare()
-	except Exception as e:
-		print("[HdsIptvFisier] listele de canale: %r" % (e,))
+		_ticInCurs[0] = False
+		print("[HdsIptvFisier] listele de canale: %s" % type(e).__name__)
 
 
 def porneste():

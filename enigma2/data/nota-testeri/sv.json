@@ -1,0 +1,256 @@
+{
+ "versiune": 5,
+ "data": "2026-11-29",
+ "sv": {
+  "titlu": "Integritetsmeddelande för betatestare",
+  "versiune_text": "Version 5, 29 november 2026",
+  "rezumat": "Vilka uppgifter din mottagare skickar när du är betatestare för HD Satelit-imagen, vem som tar emot dem, varför, hur länge vi sparar dem och hur du avslutar när som helst.",
+  "sectiuni": [
+   {
+    "titlu": "Kort sagt",
+    "paragrafe": [
+     "Mottagaren får en slumpmässig identifierare. Namn och e-post är valfria. Vi använder uppgifterna för att förbättra imagen på din modell. Loggarna kan innehålla de tekniska uppgifter som beskrivs nedan; lösenord maskeras.",
+     "Mottagaren skickar också ett fingeravtryck beräknat från sitt kort, så att den räknas bara en gång även om den installeras i flera kortplatser eller installeras om. Ur fingeravtrycket går det inte att få fram MAC-adressen eller serienumret, och dessa lämnar inte mottagaren.",
+     "Testarprogrammets uppgifter skickas efter samtycke, bara för de markerade typerna. Separat kan en misslyckad start automatiskt skicka den tekniska rapport som beskrivs nedan. Assistansen startar bara när du begär det.",
+     "Om du lämnar \"Skicka automatiskt varje dag\" markerat skickar mottagaren själv, en gång om dagen på natten, bara de typer du markerat. Du kan ta bort markeringen när som helst.",
+     "Separat från anmälan som testare kan mottagaren vid en misslyckad start automatiskt skicka en anonym teknisk rapport, utan personuppgifter, för att laga starten. Om du skriver på mottagarens forum visas meddelandet offentligt med det namn du valt eller med ett automatiskt namn."
+    ]
+   },
+   {
+    "titlu": "Vem som tar emot uppgifterna",
+    "paragrafe": [
+     "Uppgifterna tas emot av Eduard Monea, privatperson, som gör HD Satelit-imagen. Monea Software och HD Satelit är varumärkena han arbetar under; de är inga företag.",
+     "För alla frågor om dina uppgifter skriver du till oss på contact@hdsatelit.com."
+    ],
+    "legaturi": [
+     [
+      "Skriv till oss på contact@hdsatelit.com",
+      "mailto:contact@hdsatelit.com"
+     ]
+    ]
+   },
+   {
+    "titlu": "Utan betalning eller andra belöningar",
+    "paragrafe": [
+     "Arbetet som betatestare är frivilligt och belönas inte med pengar eller på annat sätt. Din vinst är en allt bättre programvara på din egen mottagare, gjord som du vill ha den. HD Satelit utvecklas av en privatperson med mycket begränsade resurser, som används till testmottagare och utvecklingsverktyg som är dyra. Om vi får sponsring från tillverkare, nya mottagare eller priser, kommer vi att erbjuda dem till betatestare genom tävlingar, i den mån budgeten tillåter. Fram till dess arbetar vi i open source-gemenskapens anda: allas bidrag gör programvaran bättre för alla."
+    ]
+   },
+   {
+    "titlu": "Vilka uppgifter mottagaren skickar",
+    "paragrafe": [
+     "Vid anmälan visar mottagaren sex typer av uppgifter, alla markerade från fabrik, var och en med sin korta rad, och under dem rutan \"Skicka automatiskt varje dag\" (se nedan under automatisk sändning). Du kan avmarkera vilken som helst, vid anmälan eller senare, i testmenyn under \"Data jag skickar\", på mottagaren eller i webbgränssnittet. Bara de markerade typerna skickas."
+    ],
+    "tabel": [
+     [
+      "Krasch- och felloggar",
+      "Vad som hände när gränssnittet stoppade eller en skärm kraschade; lösenord maskeras, andra tekniska uppgifter i loggen kan finnas kvar."
+     ],
+     [
+      "Skannade kanaler",
+      "Satelliter, frekvenser och kanalnamn som hittats vid skanning, till databasen för alla mottagare och till SatBase. Utan favoriter, utan kabel och markbundet."
+     ],
+     [
+      "Minne, processor, temperatur och start",
+      "Hur belastad mottagaren är under dagen och hur lång tid starten tar."
+     ],
+     [
+      "Använda skärmar och funktioner",
+      "Vilka skärmar du öppnar och hur ofta, så att vi vet vad vi ska förbättra först."
+     ],
+     [
+      "Mottagarens uppgifter",
+      "Minne, mottagardelar, nätverkskort (utan MAC-adress), HDMI-utgång, drivrutiner och installerade åtkomstmoduler, för att anpassa imagen och listan över mottagare."
+     ],
+     [
+      "Testresultat",
+      "Vad testerna du startat från testmenyn hittade: vad som fungerar och inte fungerar på din modell."
+     ]
+    ],
+    "paragrafe_dupa": [
+     "Varje rapportpaket har i början samma få rader: den slumpmässiga identifieraren, mottagarens fingeravtryck, mottagarmodellen, modellskyddets utslag (chip, korttyp och internminne avrundat till GB, alltså värden för modellen, inte för just din mottagare), imageversion, menyspråk, drifttimmar och tidpunkten då uppgifterna samlades in. Imagen anger modellen, inte du: om modellskyddet inte känner igen mottagaren skickas modellen tom.",
+     "Vid \"Jag godkänner\" skickas samtycket (dina markeringar, meddelandets version och, om du skrivit dem, namn och e-post) samt en första sändning av de markerade typerna. Därefter skickas varje typ så som det står under den nedan."
+    ]
+   },
+   {
+    "titlu": "Krasch- och felloggar",
+    "paragrafe": [
+     "Vad de innehåller: nya loggar som skrivits när gränssnittet stoppade eller en skärm kraschade. Från systemets loggar skickas bara de sista raderna i gränssnittsloggen och versionen; från en kraschad skärm skickas skärmens namn och felspåret. Även imagen övriga felloggar som mottagaren sparar efter omstart skickas: uppdateringsloggen (vad som installerades och med vilket resultat) och tilläggsloggarna (installation, uppdatering, borttagning). Dessutom nya rader från mottagarens övervakare: när gränssnittet startades om och varför. Systemloggen skickas inte.",
+     "Loggarna skickas till teamet med lösenord maskerade med ***. De kan innehålla kanalnamn, nätverksadresser, filsökvägar och andra tekniska uppgifter som finns i loggen. Anta inte att hela texten är anonym. Skriv inte lösenord eller personuppgifter i meddelanden.",
+     "Hur ofta: bara nya loggar sedan senaste sändningen. Med automatisk sändning letar mottagaren efter dem 5 minuter efter varje start av gränssnittet (alltså även efter en oväntad avstängning eller en misslyckad uppdatering) och en gång om dagen på natten; annars när du trycker på \"Skicka nu\". Högst 3 loggar per dag skickas. Hur stort: från en logg skickas högst de sista 64 KB text; ett rapportpaket är vanligtvis 3-20 KB, komprimerat."
+    ]
+   },
+   {
+    "titlu": "Skannade kanaler",
+    "paragrafe": [
+     "Vad de innehåller: bara satellitkanalerna. Transpondrarna (satellitposition, frekvens, symbolhastighet, polarisation, FEC, DVB-S- eller DVB-S2-system, modulation, roll-off och pilot) och tjänsterna på dem (SID-, TSID- och ONID-nummer, tjänstetyp, namn och leverantör).",
+     "Skickas inte: kabel- och markbundna kanaler (de skulle visa din operatör och din region), favoritlistor, PID-nummer och internetströmmar.",
+     "Hur ofta: vid anmälan; därefter, med automatisk sändning, bara efter en skanning som ändrat listan och högst en gång i veckan; med \"Skicka nu\", när som helst listan ändrats sedan senaste sändningen. Hur stort: vanligtvis 20-150 KB, komprimerat; en lista större än 512 KB skickas inte.",
+     "Vad de används till: till databasen för alla mottagare och till SatBase (satbase.hdsatelit.com), så att frekvenserna är uppdaterade för alla."
+    ]
+   },
+   {
+    "titlu": "Minne, processor, temperatur och start",
+    "paragrafe": [
+     "Vad de innehåller: minnet (totalt, ledigt, lägsta och genomsnitt under dagen, högsta minne som gränssnittet använt), processorbelastningen (genomsnitt och topp under dagen), processortemperaturen (genomsnitt och topp), hur lång tid starten tar, hur många gånger gränssnittet startat om den dagen och hur länge mottagaren varit påslagen. Mottagaren mäter dem var 10:e minut, bara medan du är anmäld.",
+     "Hur ofta: en gång om dagen med automatisk sändning, eller när du trycker på \"Skicka nu\"; det som samlats in sedan senaste sändningen skickas. Hur stort: under 1 KB."
+    ]
+   },
+   {
+    "titlu": "Använda skärmar och funktioner",
+    "paragrafe": [
+     "Vad de innehåller: hur många gånger varje skärm på mottagaren öppnats, enligt dess namn i programmet (till exempel ChannelSelection, kanallistan; högst 150 skärmar), hur många kanalbyten och hur många inspelningar som startats. Mottagaren räknar dem bara medan du är anmäld. Det skickas inte vilka kanaler du tittat på, vad du spelat in eller filnamn.",
+     "Hur ofta: en gång om dagen med automatisk sändning, eller när du trycker på \"Skicka nu\"; räkningen sedan senaste sändningen skickas. Hur stort: 1-4 KB."
+    ]
+   },
+   {
+    "titlu": "Mottagarens uppgifter",
+    "paragrafe": [
+     "Vad de innehåller: hur din mottagare är byggd, inte vad du gör med den. Kortet (modellen från modellskyddet, chipet, korttypen, kortnamnet som systemet anger, processorn och antal kärnor), minnet (RAM, internminnet samt namn och storlek på dess partitioner, utan innehållet i dem), mottagardelarna (plats, typ, lägen och namn), nätverkskorten för Wi-Fi, Bluetooth och Ethernet (typ, hur de är anslutna i mottagaren, produktkod, namn och drivrutin), HDMI-utgången (bildlägen, HDR och CEC), frontdisplayen, fjärrkontrolltypen, drivrutinsversioner, anslutna USB-enheter (typ, produktkod och namn) samt namnen på paket som blivit ofullständigt installerade efter en uppdatering.",
+     "Installerade åtkomstmoduler: för varje modul paketnamnet och dess version, flödet varifrån samma version kan hämtas, om den är den valda modulen och om den körs. Utan deras konfigurationsfiler, nycklar, servrar, kortläsare eller kanalerna som öppnas med dem.",
+     "Skickas inte: nätverkskortens MAC-adress, namnet på ditt nätverk, IP-adresser, USB-enheternas serienummer och namnen på filerna på dem.",
+     "Hur ofta: vid anmälan, därefter bara när något ändras. Mottagaren kommer ihåg en kontrollsumma av det senast skickade rapportpaketet och skickar igen bara när de aktuella uppgifterna ger en annan summa.",
+     "Vad de används till: för att anpassa imagen för varje modell och komplettera listan över mottagare på webbplatsen (minne, mottagardelar, Wi-Fi). Servern sparar bara din mottagares senaste rapportpaket."
+    ]
+   },
+   {
+    "titlu": "Testresultat",
+    "paragrafe": [
+     "Vad de innehåller: vad mottagarens tester som du startar i testmenyn under \"Mottagartester\" hittade, när din image har dem: vilka tester som kördes, vilka som fungerade och vilka som inte gjorde det och varför, hur länge de pågick och uppmätta värden, tillsammans med modell och imageversion. Servern sparar bara kända fält från testerna och ersätter all text som liknar en MAC- eller IP-adress med ett tecken.",
+     "Hur ofta: när du själv skickar resultaten från testskärmen och, med automatisk sändning, en gång om dagen, bara om resultatet av den senaste körningen ändrats sedan föregående sändning. Hur stort: högst 128 KB.",
+     "Vad de används till: för att vi ska veta vad som fungerar och inte fungerar på varje mottagarmodell."
+    ]
+   },
+   {
+    "titlu": "Automatisk sändning",
+    "paragrafe": [
+     "Om du lämnar \"Skicka automatiskt varje dag\" markerat skickar mottagaren själv, en gång om dagen på natten, bara de datatyper du markerat, samt direkt efter en oväntad avstängning av gränssnittet eller efter en misslyckad uppdatering. Inget skickas två gånger. Du kan ta bort markeringen när som helst; då skickas bara det du skickar med \"Skicka nu\" eller dina meddelanden. Markeringen är satt från fabrik, liksom datatyperna, och du ändrar den i testmenyn under \"Data jag skickar\".",
+     "När: en gång om dagen, mellan 03:00 och 06:00 enligt mottagarens klocka, på en slumpmässigt vald minut vid varje start (så att inte alla mottagare kommer samtidigt) och minst 20 timmar efter föregående sändning. Om mottagaren varit avstängd på natten och mer än 26 timmar har gått, skickar den vid nästa start, efter 5-35 minuter. Nya loggar söks också 5 minuter efter varje start av gränssnittet. Den skickar inte under en inspelning eller medan paket installeras: den försöker igen om 10 minuter.",
+     "\"Skicka nu\", i testmenyn eller i webbgränssnittet, samlar direkt ihop alla markerade typer och skickar dem, oavsett om den automatiska markeringen är satt eller inte.",
+     "Utan internet väntar rapportpaketen på mottagaren i en kö: högst 20 paket och 1 MB, och över det går de äldsta förlorade först. Mottagaren försöker igen efter en timme. Vad som skickats och vad som väntar ser du i testmenyn under \"Vad jag har skickat\"; tiden för senaste sändningen står längst ned i testmenyn."
+    ]
+   },
+   {
+    "titlu": "Meddelanden från testmenyn",
+    "paragrafe": [
+     "Efter anmälan kan du skicka ett meddelande till oss från testmenyn: typ (fel, idé eller fråga), din text och, om du vill, vilken skärm eller funktion du skriver om.",
+     "Bara om du markerar det vid sändning får meddelandet också med sig loggen från det senaste felet, rensad som ovan, och en skärmdump med bara menyerna, utan kanalbilden. På mottagaren har du 15 sekunder efter att du tryckt på Skicka på dig att stänga testmenyn och öppna skärmen du skriver om; sedan tar mottagaren skärmdumpen. Från webbgränssnittet tas skärmdumpen direkt med det som då visas på skärmen.",
+     "Gränserna: texten får ha högst 4000 tecken, skärmdumpen högst 400 KB och högst 10 meddelanden per dag skickas. Teamets svar hittar du i testmenyn under \"Teamets svar\".",
+     "Meddelandena hamnar inte automatiskt på forumet. Om ett meddelande är användbart även för andra skriver vi ett ämne på forumet utan dina uppgifter och skickar länken till dig. Skriv inte lösenord eller andra uppgifter i meddelanden som du inte vill att vi ska få veta."
+    ]
+   },
+   {
+    "titlu": "Vad mottagaren inte skickar",
+    "lista": [
+     "anslutningens adress sparas inte som ett fält i profilen; tekniska adresser kan förekomma i skickade loggar;",
+     "mottagarens eller USB-enheternas MAC-adress och serienummer (fingeravtrycket beräknas från kortet, men avslöjar dem inte);",
+     "lösenord, nycklar och token;",
+     "namnet på Wi-Fi-nätverket;",
+     "dina kanallistor: favoriter, kabel- och markbundna kanaler, internetströmmar;",
+     "namnen på dina filmer och inspelningar;"
+    ]
+   },
+   {
+    "titlu": "Anonymisering",
+    "paragrafe": [
+     "Identifieraren: vid anmälan skapar mottagaren slumpmässigt ett tal på 32 hexadecimala tecken. Det kommer inte från MAC-adressen, serienumret eller något annat i mottagaren, så det leder inte till dig. Du ser det i testmenyn och på mottagarens webbsida; anteckna det om du vill kunna begära något även utan mottagaren. När du lämnar programmet med radering av uppgifter stannar den anonyma identifieraren kvar på mottagaren på obestämd tid. Profilen och personuppgifterna raderas.",
+     "Fingeravtryck: mottagaren beräknar det från nätverkskortets MAC-adress och internminnets serienummer med en envägsfunktion (PBKDF2-SHA256, 100 000 iterationer); bara resultatet skickas, 32 hexadecimala tecken. Det är samma i varje kortplats och efter varje ominstallation, så servern räknar din mottagare bara en gång. Ur det går det inte att få fram MAC-adressen eller serienumret, och dessa lämnar inte mottagaren. Vi använder det inte till något annat.",
+     "IP-adress: serverprogrammet varken läser eller skriver den, och webbserverns logg är avstängd för programmets adresser. Webbservern använder den bara i minnet för att stoppa alltför täta förfrågningar från samma adress, utan att koppla den till data. Detta utesluter inte tekniska adresser som förekommer i texten i skickade loggar.",
+     "Tid: tiden då uppgifterna samlades in skickas avrundad till minut, i UTC, utan din tidszon.",
+     "Vägen: uppgifterna skickas bara via HTTPS, med verifierat servercertifikat. Anslutningen går genom Cloudflare, som skyddar hela webbplatsen stb.hdsatelit.com, precis som alla dess sidor."
+    ]
+   },
+   {
+    "titlu": "Namn och e-post (valfria)",
+    "paragrafe": [
+     "Du kan lämna dem tomma; programmet fungerar likadant. Om du skriver dem skickas de bara tillsammans med samtycket (vid anmälan och när du ändrar markeringar) och ligger på servern i en separat tabell. Namnet använder vi bara för att kunna fråga dig något om ett problem som hittats på din mottagare, och e-posten bara för teamets svar.",
+     "Om du angett en e-postadress får du teamets svar på dina meddelanden dit (högst ett e-postmeddelande var 10:e minut) och du kan avregistrera dig när som helst med ett klick via länken i slutet av varje e-postmeddelande.",
+     "De visas inte offentligt någonstans och vi ger dem inte till någon; de är inte det offentliga namnet nedan. Om du raderar dem i testmenyn under \"Data jag skickar\" raderas de också från servern."
+    ]
+   },
+   {
+    "titlu": "Offentligt namn och kontokoppling (valfria)",
+    "paragrafe": [
+     "Om du vill synas offentligt som betatestare väljer du ett offentligt namn i testmenyn under \"Offentlig profil\": 2-40 tecken, bokstäver, siffror, mellanslag, punkt eller bindestreck. Servern visar det i den offentliga listan över testare för varje modell så att det syns på webbplatsen, på betatestarsidan och vid din mottagarmodell. Utan offentligt namn syns du ingenstans.",
+     "För det offentliga namnet skapar mottagaren en egen hemlig nyckel, som bara sparas på mottagaren och aldrig visas på skärmen eller i webbgränssnittet; servern sparar bara ett fingeravtryck av den (SHA-256). På mottagaren skriver du inget lösenord.",
+     "När mottagaren visar dem finns det två vägar till: du kopplar ett konto som du redan har på imagen forum (stb.hdsatelit.com/forum) med en QR-kod som skannas med telefonen där du är inloggad på forumet eller med en 6-siffrig kod från kopplingssidan; eller så skriver du en e-postadress på mottagaren och servern skickar en bekräftelselänk för ett nytt forumkonto, där du sätter ditt lösenord från valfri enhet. Koderna är för engångsbruk, gäller i 10 minuter och har en gräns för antal försök. Dessa två vägar visas på mottagaren först när vi slår på dem på servern.",
+     "Vid koppling av ett konto sparar testservern bara namnet på ditt forumkonto, kopplat till mottagarens identifierare. Forumet ser varken identifieraren eller de uppgifter som mottagaren skickat. E-postadressen för kontot använder vi bara för kontot och för teamets svar.",
+     "Du tar bort det offentliga namnet när som helst från mottagaren (\"Sluta synas offentligt\") eller från webbgränssnittet; på samma sätt kopplar du bort kontot. Att lämna programmet raderar både det offentliga namnet och kopplingen; ditt forumkonto förblir ditt."
+    ]
+   },
+   {
+    "titlu": "Fjärrassistans (valfri)",
+    "paragrafe": [
+     "Separat från uppgifterna ovan kan du starta Fjärrassistans från Meny > Inställningar > Fjärrassistans (fram till 0.6.12 från testmenyn) eller från sidan /asistenta i webbgränssnittet. Bara du startar den och väljer längd: 2 timmar (standard), 24 timmar, en vecka, en månad eller permanent. Du kan ändra längden medan den är igång och stoppa den när som helst, från mottagaren eller i webbgränssnittet; vid slutet av den valda tiden stoppar den av sig själv. Om du väljer permanent förblir den igång tills du stoppar den.",
+     "Medan den är igång ser du ett tecken på skärmen. Teamet kan se skärmar, inställningar och kanalbilden och kan styra mottagaren genom alla menyer, inklusive åtkomstmodulernas, installera paket och starta om gränssnittet. Förfrågningarna visas i loggen. Du kan stoppa när som helst.",
+     "Vad som når oss: mottagarens modell och version, land, tidpunkt och längd för starten, vad du valt under \"Vad kan vi hjälpa dig med?\" och raden du skrivit, om du angett dem, samt svaren på förfrågningarna i loggen. Vi sparar inte din internetadress. Uppgifterna finns på vår server i 30 dagar och raderas sedan. Mottagaren skickar också kortets fingeravtryck; om du är anmäld som testare skickas anmälningsnamnet eller det offentliga namnet. Assistansen ger åtkomst till inställningar och filer enligt informationen som visas när den startas."
+    ]
+   },
+   {
+    "titlu": "Varför vi använder uppgifterna",
+    "paragrafe": [
+     "Bara för att förbättra HD Satelit-imagen på din mottagarmodell: för att hitta och åtgärda krascher, se hur belastad mottagaren är, vilka skärmar som betyder mest och vad som fungerar eller inte på varje modell, samt anpassa imagen för varje modell. Skannade kanaler går också till databasen för alla mottagare och till SatBase, så att frekvenserna är uppdaterade för alla, och mottagarens uppgifter hjälper oss att komplettera listan över mottagare på webbplatsen. Vi säljer inte uppgifterna och använder dem inte för reklam.",
+     "Grunden: ditt samtycke. Du ger det på mottagaren eller i webbgränssnittet med rutan \"Jag har läst sekretessmeddelandet och godkänner att skicka de data som är markerade ovan.\" och med knappen \"Jag godkänner\". Rutan är den enda som är omarkerad från fabrik, och utan den fungerar inte knappen. Samtycket kan du återkalla när som helst (se nedan).",
+     "Det enda som görs automatiskt med uppgifterna: servern räknar anmälda mottagare för varje modell, varje mottagare bara en gång (efter fingeravtryck), och antalet visas på mottagarens sida på webbplatsen. När en modell i alfa har en testare vars mottagare körts med imagen i några timmar kan modellen gå vidare till beta på webbplatsen. Det antalet och det datumet säger ingenting om dig."
+    ]
+   },
+   {
+    "titlu": "Var uppgifterna lagras",
+    "paragrafe": [
+     "På servern för webbplatsen stb.hdsatelit.com, hyrd från Hetzner i Tyskland (Europeiska unionen). Bara vi som arbetar med imagen läser dem."
+    ]
+   },
+   {
+    "titlu": "Hur länge vi sparar dem",
+    "lista": [
+     "krasch- och felloggar samt testresultat: 6 månader;",
+     "minne, processor, temperatur och start, samt använda skärmar och funktioner: 12 månader;",
+     "skannade kanaler och mottagarens uppgifter: bara mottagarens senaste rapportpaket, så länge du är anmäld;",
+     "samtycket, namnet och e-posten, det offentliga namnet och kontokopplingen: tills du lämnar programmet eller tills 12 månader gått utan något livstecken från mottagaren;",
+     "mottagarens fingeravtryck: så länge du är anmäld; efter att du lämnat programmet sparar servern i ytterligare 12 månader bara en kontrollsumma av det, utan identifierare och utan andra uppgifter, så att en ny anmälan av samma mottagare inte räknas som en ny mottagare;",
+     "meddelanden, svar och bifogade loggar: också tills du lämnar programmet eller tills 12 månader gått utan något livstecken från mottagaren; bifogade skärmdumpar: 6 månader;",
+     "databasens säkerhetskopior, som görs dagligen, behåller även raderade uppgifter i högst 14 dagar."
+    ],
+    "paragrafe_dupa": [
+     "Den slumpmässigt valda anonyma identifieraren stannar kvar på mottagaren på obestämd tid, även efter radering av uppgifter. Namn, e-post, offentligt namn, kontokoppling, profilnyckel och personliga rapportpaket raderas; den sparade identifieraren behåller inte profilen eller anmälan på servern.",
+     "\"Utan något livstecken\" betyder utan något rapportpaket, samtycke eller meddelande från mottagaren. Servern raderar varje dag själv det som passerat tidsfristen. Kvar blir bara antalet testare för varje modell och datumet då en modell bekräftades: de är inte någons uppgifter."
+    ]
+   },
+   {
+    "titlu": "Hur du avslutar och begär radering",
+    "pasi": [
+     "Du avmarkerar en datatyp i testmenyn under \"Data jag skickar\", på mottagaren eller i webbgränssnittet: den typen skickas inte längre, och servern avvisar den också.",
+     "Du tar bort markeringen \"Skicka automatiskt varje dag\": inget skickas längre av sig självt, bara det du skickar. Om du också avmarkerar alla typer skickas inga uppgifter alls. Det du redan skickat sparas fram till tidsfristerna ovan.",
+     "Du väljer \"Pausa (behåll registreringen)\": sändningen stoppas och du tas bort från räkningen av aktiva testare. Identifieraren, profilen, namnet, e-posten, det kopplade kontot och dina val finns kvar; när du startar igen fortsätter du samma anmälan. Paus är inte radering av uppgifter.",
+     "Du väljer \"Lämna programmet och radera data\" på mottagaren eller i webbgränssnittet: servern raderar allt som hör till din identifierare (fingeravtrycket, rapportpaketen, kanalerna, mottagarens uppgifter, testresultaten, meddelandena, namnet och e-posten, det offentliga namnet samt kontokopplingen). Mottagaren raderar personuppgifter, profilnyckeln och personliga rapportpaket, men behåller den anonyma identifieraren på obestämd tid. Utan internet sparas raderingsbegäran och skickas först när anslutningen kommer tillbaka. En ny anmälan använder samma identifierare, med ett nytt samtycke och utan den raderade profilen.",
+     "Utan mottagare (du har gett den till någon annan, gjort om den eller den startar inte längre): skriv till oss på contact@hdsatelit.com med identifieraren, så raderar vi uppgifterna."
+    ],
+    "paragrafe_dupa": [
+     "Återkallande av samtycket ändrar inte vad som gjorts med uppgifterna fram till dess."
+    ]
+   },
+   {
+    "titlu": "Dina rättigheter",
+    "paragrafe": [
+     "Du har rätt att få veta vilka uppgifter vi har för din identifierare och få en kopia av dem, att rätta namn, e-post och offentligt namn, att begära radering av uppgifterna och att när som helst återkalla ditt samtycke. Återkallande ändrar inte vad som gjorts med uppgifterna fram till dess. Skriv till oss på contact@hdsatelit.com med identifieraren, så svarar vi inom högst en månad. Det senast skickade rapportpaketet ser du när som helst direkt på mottagaren under \"Vad jag skickar nu\".",
+     "Om du anser att vi inte hanterar dina uppgifter korrekt kan du lämna in ett klagomål till dataskyddsmyndigheten: i Rumänien Autoritatea Națională de Supraveghere a Prelucrării Datelor cu Caracter Personal (ANSPDCP, dataprotection.ro), eller myndigheten i ditt land."
+    ],
+    "legaturi": [
+     [
+      "ANSPDCP: dataprotection.ro",
+      "https://www.dataprotection.ro/"
+     ]
+    ]
+   },
+   {
+    "titlu": "När meddelandet ändras",
+    "paragrafe": [
+     "Version 5, från den 29 november 2026, rättar beskrivningen av fullständig assistans, loggar med maskerade lösenord och den tekniska startrapporten. Version 4 klargjorde att den lokala identifieraren behålls; version 3 lade till åtkomstmoduler och paus. Ändring av meddelandet kräver nytt samtycke för de markerade uppgifterna. Tills du godkänner stoppar testarprogrammet sändningen, med undantag för raderingsbegäran.",
+     "Längst ned i testmenyn ser du datumet för ditt samtycke och versionen av meddelandet som du godkänt."
+    ]
+   }
+  ],
+  "noutati": [
+   "Meddelandet beskriver fullständig assistans, loggar med maskerade lösenord och den automatiska tekniska startrapporten. Assistansen startar bara när du begär det och du kan stoppa den när som helst."
+  ]
+ }
+}

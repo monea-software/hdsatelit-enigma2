@@ -52,7 +52,9 @@ _NIVEL = re.compile(r"\bnivel ([0-9]+)%")
 _sesiune = None
 _ceas = None
 _citiri = 0
-_inceput = ""
+_inceput = None
+_citire = None
+_generatie = 0
 
 
 def _jurnal(text):
@@ -104,6 +106,17 @@ def judeca(randuri, inceput=""):
 	if acordari >= ACORDARI_MIN and len(transpondere) >= TRANSPONDERE_MIN:
 		return OFERTA
 	return ASTEAPTA
+
+
+_oferta_acum = False         # intrebarea de pe televizor asteapta raspunsul omului (se arata si in web)
+
+
+def oferta_web():
+	"""Perechea din interfata web a intrebarii de pe televizor (TDN2211, TODO 22.11 19:17 UFB8): textul ofertei cat intrebarea
+	asteapta raspuns, ca omul sa vada acelasi lucru si din browser; altfel None."""
+	if not _oferta_acum:
+		return None
+	return {"text": text_oferta(), "buton": _("Repornește receptorul"), "web": "/power"}
 
 
 def text_oferta():
@@ -176,6 +189,8 @@ def _scrie_semn(text):
 
 def _raspuns(da):
 	import time
+	global _oferta_acum
+	_oferta_acum = False
 	_scrie_semn("%s:%s" % ("da" if da else "nu", time.strftime("%Y-%m-%d %H:%M")))
 	try:
 		from Components import HdsJurnal
@@ -188,17 +203,52 @@ def _raspuns(da):
 
 
 def _bataie():
-	global _citiri
-	_citiri += 1
+	global _citiri, _citire, _inceput
 	if _semn().value:
 		return
-	stare = judeca(_citeste_jurnal(), _inceput)
+	if _citire is None:
+		import _thread
+		_citiri += 1
+		cerere = {"gata": False, "generatie": _generatie, "inceput": _inceput}
+		def citeste():
+			try:
+				inceput = cerere["inceput"]
+				if inceput is None:
+					inceput = _inceputul()
+				cerere["inceput"] = inceput
+				cerere["stare"] = judeca(_citeste_jurnal(), inceput)
+			except Exception as e:
+				_jurnal("analiza jurnalului: %s" % type(e).__name__)
+				cerere["stare"] = ASTEAPTA
+			finally:
+				cerere["gata"] = True
+		_citire = cerere
+		try:
+			_thread.start_new_thread(citeste, ())
+		except Exception:
+			_citire = None
+			if _ceas is not None:
+				_ceas.start(PAS_S * 1000, True)
+			return
+	if not _citire["gata"]:
+		if _ceas is not None:
+			_ceas.start(100, True)
+		return
+	cerere, _citire = _citire, None
+	if cerere["generatie"] != _generatie:
+		if _ceas is not None:
+			_ceas.start(100, True)
+		return
+	_inceput = cerere["inceput"]
+	stare = cerere["stare"]
 	if stare == OFERTA and _mutare_ocupata():
 		stare = ASTEAPTA
 	if stare == OFERTA:
 		_jurnal("FBC fara sincronizare de la pornire: oferta de repornire completa")
 		from Tools import Notifications
 		from Screens.MessageBox import MessageBox
+		global _oferta_acum
+		_oferta_acum = True
 		Notifications.AddNotificationWithCallback(_raspuns, MessageBox, text_oferta(), MessageBox.TYPE_YESNO, default=False)
 		return
 	if stare == ASTEAPTA and _citiri < CITIRI_MAX and _ceas is not None:
@@ -207,10 +257,13 @@ def _bataie():
 
 def porneste(session):
 	"""Din mytest.py. Cu semnul pus (oferta facuta o data) nu face nimic."""
-	global _sesiune, _ceas, _citiri, _inceput
+	global _sesiune, _ceas, _citiri, _inceput, _generatie
 	_sesiune = session
 	_citiri = 0
-	_inceput = _inceputul()
+	_generatie += 1
+	_inceput = None
+	if _ceas is not None:
+		_ceas.stop()
 	if _semn().value:
 		return
 	from enigma import eTimer

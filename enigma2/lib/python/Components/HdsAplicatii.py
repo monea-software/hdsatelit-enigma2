@@ -857,6 +857,15 @@ def exitInapoi():
 		return False
 
 
+def indicatorTv():
+	"""Alegerea comuna pentru indicatorul navigatorului in aplicatiile TV."""
+	try:
+		from Components.config import config
+		return bool(config.usage.hds_aplicatii_indicator_tv.value)
+	except (ImportError, AttributeError):
+		return False
+
+
 _optiuni_program = {}
 
 
