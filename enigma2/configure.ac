@@ -81,6 +81,8 @@ dnl which puts them on the separate picture player: source MEMORY would rebuild 
 dnl "nobox" is the PC build. Any other value, or no value, defines nothing. --with-libhiaccel is only for HiSilicon
 dnl boxes and the PC build, so together with any other value, or no value, configure stops: a HiSilicon image built
 dnl without this path has no sound on radio channels.
+dnl Novaler Multibox 4K, 4K SE and 4K PRO (multibox, multiboxse, multiboxpro: Hi3798MV200, meta-maxytec, no libreader)
+dnl are HiSilicon boards like h8se; without this entry they were built on the generic path.
 AC_ARG_WITH(boxtype,
 	AS_HELP_STRING([--with-boxtype=NAME],[machine name (MACHINE), used to select the HiSilicon decoder path; nobox for a PC build]),
 	[BOXTYPE="$withval"],[BOXTYPE="none"])
@@ -89,7 +91,8 @@ AM_CONDITIONAL(HDS_ZGEMMA, test "$BOXTYPE" = "h8" || test "$BOXTYPE" = "h8se")
 AC_MSG_CHECKING([whether boxtype $BOXTYPE uses the HiSilicon still picture path])
 case "$BOXTYPE" in
 	u5|u5pvr|u51|u52|u54|u55|u56|u57|u571|u41|u42|u43|u45|u53|u532|u533|\
-	sf8008|sf8008m|sx988|ip8|ustym4kpro|ustym4kottpremium|ustym4ks2ottx|gbmv200|beyonwizv2|viper4k|dagsmv200|og2ott4k|og2s4k|sfx6008|sx88v2|h8|h8se)
+	sf8008|sf8008m|sx988|ip8|ustym4kpro|ustym4kottpremium|ustym4ks2ottx|gbmv200|beyonwizv2|viper4k|dagsmv200|og2ott4k|og2s4k|sfx6008|sx88v2|h8|h8se|\
+	multibox|multiboxse|multiboxpro)
 		AC_DEFINE([HAVE_HISILICON],[1],[Define to 1 on HiSilicon boxes where video0 and audio0 share one player])
 		hds_hisilicon=yes
 		AC_MSG_RESULT([yes])

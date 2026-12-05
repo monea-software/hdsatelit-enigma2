@@ -208,6 +208,30 @@ do_configure:append:h8se() {
 	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || bbfatal "H8 SE: lipseste decodorul HiSilicon"
 	! grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || bbfatal "H8 SE: libreader nu apartine acestui BSP"
 }
+# Novaler Multibox 4K, 4K SE si 4K PRO (masinile multibox, multiboxse, multiboxpro; Hi3798MV200, meta-maxytec; MBX0412A
+# 04.12.2026): aceeasi lume ca H8 SE si H9 COMBO (drivere monolitice, fara libreader, fara hihalt, fara showiframe Dinobot,
+# deci fara maparea pozelor si filmelor de 34 611 200 o): calea HiSilicon a lui enigma2 (configure.ac le pune in
+# HAVE_HISILICON: poza radio, sunetul radio cu poza de fundal, inregistrarea si timeshift) si paza memoriei video oprita,
+# altfel orice film, flux IPTV si poza radio ar fi refuzate (ca H8 in 0.7.8). Pana la MBX0412A erau construite pe calea
+# generica (PUB0412A).
+CXXFLAGS:append:multibox = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:multiboxse = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:multiboxpro = " -DHDS_FARA_MEMORIE_ES=1"
+hds_paza_novaler() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || bbfatal "Novaler ${MACHINE}: lipseste decodorul HiSilicon (configure.ac)"
+	! grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || bbfatal "Novaler ${MACHINE}: libreader nu apartine acestui BSP"
+}
+do_configure:append:multibox() {
+	hds_paza_novaler
+}
+do_configure:append:multiboxse() {
+	hds_paza_novaler
+}
+do_configure:append:multiboxpro() {
+	hds_paza_novaler
+}
 
 # Pachetul tine de masina, nu numai de procesor: configure primeste --with-boxtype=${MACHINE} (HAVE_HISILICON pe
 # u5x/u4x: poza radio, alegerea demux-ului, inregistrarea citita fara blocare) si --with-libhiaccel dupa
