@@ -299,7 +299,7 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				if (R["stocare"] != "" && R["stocare"] != "nand") bune = 0
 				# model_id= poate fi numai una din placile cu pagina (HdsPazaModel.MODELE_PLACI, reguliValide)
 				if ("model_id" in R && (R["model_id"] !~ /^[a-z0-9]+$/ ||
-					index(" gbquad4kpro duo4kse duo4k duo4klite uno4kse solo4k h8 h8se ", " " R["model_id"] " ") == 0)) bune = 0
+					index(" gbx34k gbquad4k gbue4k gbquad4kpro duo4kse duo4k duo4klite uno4kse solo4k h8 h8se ", " " R["model_id"] " ") == 0)) bune = 0
 				ids = modele(mi)
 				ne = (fam && R["partitions"] == "-") ? 0 : split(R["partitions"], E, ",")
 				for (j = 1; j <= ne; j++) {

@@ -241,3 +241,12 @@ RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:dm900 = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:dm920 = " ${HDS_DF_ATSC}"
+
+# GigaBlue UHD QUAD 4K si UE 4K: platforma Broadcom legacy.
+RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt7601u rt8723a ax88179-178a"
+RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt7601u rt8723a ax88179-178a"
+
+# Adaptoare seriale USB, module prezente in ambele configuratii de nucleu.
+RDEPENDS:${PN}:append:gbx34k = " ${HDS_DF_SERIAL}"
+RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_SERIAL}"
+RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_SERIAL}"

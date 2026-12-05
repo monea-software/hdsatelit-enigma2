@@ -216,6 +216,8 @@ HDS_VENDOR_PACHETE_INCHISE[vusolose] = "firmware-mn8847x vuplus-dvb-proxy-vusolo
 # Zgemma H8: legatura /usr/lib/hisilicon/ld-linux.so are tinta absoluta; poarta o rezolva in radacina (PRT0212B)
 HDS_VENDOR_PACHETE_INCHISE[zgemmah82hplus] = "airdigital-bootargs-3716mv430 airdigital-dvb-modules-h8 airdigital-fastboot-3716mv430 airdigital-libs-3716mv430 airdigital-tntfs-3716mv430 firmware-mn8847x firmware-rtl8192cu"
 HDS_VENDOR_PACHETE_INCHISE[zgemmah8se] = "airdigital-bootargs-3798mv200 airdigital-dvb-modules-h8se airdigital-fastboot-3798mv200 airdigital-libs-3798mv200 airdigital-mali-3798mv200 airdigital-tntfs-3798mv200 firmware-mn8847x firmware-rtl8192cu kernel-module-mali-4.4.35 kernel-module-mali-h8se"
+# GigaBlue UHD X3 4K (QVG0412A, 04.12.2026): referinta din surse (pregateste-vendor-surse.py, hds-vendor-spec/gigablue-x3.py), fara imagine construita; prima constructie o verifica cu poarta si --acoperire
+HDS_VENDOR_PACHETE_INCHISE[gbx34k] = "firmware-mn8847x gb-v3ddriver-gb72604 gigablue-platform-util-gb72604"
 HDS_VENDOR_REQUIRED_PACKAGES = "${@d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE', d.getVar('MACHINEBUILD') or '') or ''}"
 HDS_VENDOR_CATALOG = "${@'%s/%s.json' % (d.getVar('HDS_VENDOR_DIR'), d.getVar('MACHINEBUILD')) if d.getVar('HDS_VENDOR_REQUIRED_PACKAGES') else ''}"
 
@@ -517,6 +519,7 @@ python () {
     identitati = {'vuduo4klite': 'duo4klite'}
     identitati['gbquad4kpro'] = 'gbquad4kpro'  # GigaBlue UHD Quad 4K Pro (ALFA, 12.11.2026): gbmodel scris de gigablue-ddbootup
     identitati['gbx34k'] = 'gbx34k'  # GigaBlue UHD X3 4K (MGX, 12.11.2026): gbmodel scris de driver si de gigablue-ddbootup
+    identitati.update({model: model for model in ('gbquad4k', 'gbue4k')})
     if mb in identitati and reguli.get('model_id') != identitati[mb]:
         bb.fatal('paza de model: %s cere model_id=%s' % (mb, identitati[mb]))
     nume = [k for k in ('kernel_name', 'rootfs_name') if k in reguli]
@@ -1677,3 +1680,15 @@ python hds_poarta_marime_radacina () {
         bb.note('poarta de marime: ' + r)
 }
 ROOTFS_POSTPROCESS_COMMAND:append = " hds_poarta_marime_radacina"
+
+# GigaBlue UHD QUAD 4K si UE 4K: platforma Broadcom legacy.
+BAD_RECOMMENDATIONS:remove:gbquad4k = "kernel-module-wireguard kernel-module-wireguard-4.4.35 wireguard-module"
+BAD_RECOMMENDATIONS:remove:gbue4k = "kernel-module-wireguard kernel-module-wireguard-4.4.35 wireguard-module"
+IMAGEDIR:gbquad4k = "gigablue/quad4k"
+IMAGEDIR:gbue4k = "gigablue/ue4k"
+HDS_MARCAJ_ZIP:gbquad4k = "${IMAGE_NAME}_usb.zip"
+HDS_MARCAJ_ZIP:gbue4k = "${IMAGE_NAME}_usb.zip"
+IMAGE_CMD:tar:prepend:gbquad4k = "install -m 0644 ${HDS_SPLASH_GIGABLUE} ${DEPLOY_DIR_IMAGE}/splash.bin; "
+IMAGE_CMD:tar:prepend:gbue4k = "install -m 0644 ${HDS_SPLASH_GIGABLUE} ${DEPLOY_DIR_IMAGE}/splash.bin; "
+IMAGE_CMD:tar:append:gbquad4k = "; hds_marcaj_model_zip; "
+IMAGE_CMD:tar:append:gbue4k = "; hds_marcaj_model_zip; "

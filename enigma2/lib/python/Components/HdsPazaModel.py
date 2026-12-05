@@ -247,6 +247,9 @@ ALIAS_MODELE = {"quad4kpro": "gbquad4kpro"}
 MODELE_PLACI = {
 	"h8": ("ZGEMMA H8.2H PLUS", "zgemma-h8-2h-plus"),
 	"h8se": ("ZGEMMA H8.2H SE", "zgemma-h8-2h-se"),
+	"gbx34k": ("GigaBlue UHD X3 4K", "gigablue-uhd-x3-4k"),
+	"gbquad4k": ("GigaBlue UHD QUAD 4K", "gigablue-uhd-quad-4k"),
+	"gbue4k": ("GigaBlue UHD UE 4K", "gigablue-uhd-ue-4k"),
 	"gbquad4kpro": ("GigaBlue UHD Quad 4K Pro", "gigablue-uhd-quad-4k-pro"),
 	"duo4kse": ("Vu+ Duo 4K SE", "vu-duo4k-se"),
 	"duo4k": ("Vu+ Duo 4K", "vu-duo4k"),

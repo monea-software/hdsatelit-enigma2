@@ -7,7 +7,7 @@ import re
 
 MODELE = {"vusolo4k": (480, 320, 32), "vuuno4kse": (400, 240, 32),
 	"vuduo4k": (480, 320, 32), "vuduo4kse": (480, 320, 32),
-	"gbquad4kpro": (400, 240, 16), "dm900": (400, 240, 16), "dm920": (400, 240, 16),
+	"gbquad4kpro": (400, 240, 16), "gbquad4k": (400, 240, 16), "gbue4k": (220, 176, 16), "dm900": (400, 240, 16), "dm920": (400, 240, 16),
 	"dm820": (96, 64, 16), "vuduo4klite": (400, 240, 16), "vuultimo4k": (800, 480, 32)}
 
 
@@ -39,7 +39,8 @@ def detecteaza(radacina="/proc/stb/lcd", model=None, _citire=None):
 				x, y, b = [int(t, baza) for t in texte]
 			except ValueError:
 				continue
-			compact = model == "dm820" and (x, y, b) == (96, 64, 16)
+			compact = ((model == "dm820" and (x, y, b) == (96, 64, 16)) or
+				(model == "gbue4k" and (x, y, b) == (220, 176, 16)))
 			if compact or (320 <= x <= 1920 and 180 <= y <= 1080 and b in (16, 24, 32)):
 				return {"latime": x, "inaltime": y, "bpp": b}
 		return None

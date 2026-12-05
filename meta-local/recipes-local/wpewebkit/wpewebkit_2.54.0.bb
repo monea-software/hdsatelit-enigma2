@@ -406,3 +406,9 @@ SRC_URI:append = " file://0038-WebCore-optional-near-viewport-spatial-navigation
 PR:append = ".spatial1"
 SRC_URI:append = " file://0039-WebCore-optional-scrollbar-without-opacity-animation.patch"
 PR:append = ".bara1"
+
+# GigaBlue UHD QUAD 4K si UE 4K: platforma Broadcom legacy.
+CFLAGS:append:gbquad4k = " -DBROADCOM_PLATFORM"
+CFLAGS:append:gbue4k = " -DBROADCOM_PLATFORM"
+CXXFLAGS:append:gbquad4k = " -DBROADCOM_PLATFORM"
+CXXFLAGS:append:gbue4k = " -DBROADCOM_PLATFORM"

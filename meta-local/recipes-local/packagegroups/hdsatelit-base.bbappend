@@ -552,3 +552,22 @@ PR:append = ".bt1"
 
 # H8 compressed swap modules are installed without enabling a swap device.
 RRECOMMENDS:${PN}:append:h8 = " kernel-module-zram kernel-module-zsmalloc"
+
+# GigaBlue UHD QUAD 4K si UE 4K: platforma Broadcom legacy.
+RDEPENDS:${PN}:append:gbquad4k = " kernel-module-nandsim"
+RDEPENDS:${PN}:append:gbue4k = " kernel-module-nandsim"
+RDEPENDS:${PN}:append:gbquad4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
+RDEPENDS:${PN}:append:gbue4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
+PR:append:gbquad4k = ".1"
+PR:append:gbue4k = ".1"
+RDEPENDS:${PN}:append:gbquad4k = " libfaad2 twolame"
+RDEPENDS:${PN}:append:gbue4k = " libfaad2 twolame"
+RDEPENDS:${PN}:append:gbquad4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
+RDEPENDS:${PN}:append:gbue4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
+RDEPENDS:${PN}:append:gbquad4k = " gstreamer1.0-plugins-bad-faad"
+RDEPENDS:${PN}:append:gbue4k = " gstreamer1.0-plugins-bad-faad"
+
+# Adaptoare seriale USB, module prezente in ambele configuratii de nucleu.
+RDEPENDS:${PN}:append:gbx34k = " ${HDS_SERIAL_USB}"
+RDEPENDS:${PN}:append:gbquad4k = " ${HDS_SERIAL_USB}"
+RDEPENDS:${PN}:append:gbue4k = " ${HDS_SERIAL_USB}"
