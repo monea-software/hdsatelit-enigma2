@@ -187,12 +187,15 @@ PR:h8se = "r6"
 # fiindca git57+7c9715ef5f si chiar git58+7c9715ef5f ies MAI VECHI decat git58+09d0464f69 (57 < 58; 7 < 09 ca numar), iar
 # receptoarele cu Actualizarea 3 n-ar mai fi primit enigma2-hdsatelit (si limbile, YouTube, OAWeather, legate de EXTENDPKGV).
 # La 0.8.1 blocul se scoate (0.8.1+git0 > 0.8.0+git59).
+# NOV0512A (05.12.2026): alfa Novaler cu parseFont reparat iese 0.8.0+git59+pf1+<hash>, aceeasi versiune ca pachetul din feedul
+# 0.8.0 a19 (0.8.0+git59+pf1+64fc9a5223-r6): "pf" trece peste orice hash la acea pozitie (e03891e4b1 si 8247533bad, ale alfelor
+# Novaler de dinainte), iar Actualizarea 6 (+git60+) trece peste el.
 python package_setup_pkgv:append() {
     v = d.getVar('PKGV', False)
     if '+git${PRSERV_PV_AUTOINC}+' in v:
-        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git59+', 1))
+        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git59+pf1+', 1))
     elif '+gitAUTOINC+' in v:
-        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git59+', 1))
+        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git59+pf1+', 1))
     else:
         bb.fatal('UPD2: PKGV fara +git<numar>+: %s' % v)
 }
@@ -207,6 +210,30 @@ do_configure:append:h8se() {
 		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
 	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || bbfatal "H8 SE: lipseste decodorul HiSilicon"
 	! grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || bbfatal "H8 SE: libreader nu apartine acestui BSP"
+}
+# Novaler Multibox 4K, 4K SE si 4K PRO (masinile multibox, multiboxse, multiboxpro; Hi3798MV200, meta-maxytec; MBX0412A
+# 04.12.2026): aceeasi lume ca H8 SE si H9 COMBO (drivere monolitice, fara libreader, fara hihalt, fara showiframe Dinobot,
+# deci fara maparea pozelor si filmelor de 34 611 200 o): calea HiSilicon a lui enigma2 (configure.ac le pune in
+# HAVE_HISILICON: poza radio, sunetul radio cu poza de fundal, inregistrarea si timeshift) si paza memoriei video oprita,
+# altfel orice film, flux IPTV si poza radio ar fi refuzate (ca H8 in 0.7.8). Pana la MBX0412A erau construite pe calea
+# generica (PUB0412A).
+CXXFLAGS:append:multibox = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:multiboxse = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:multiboxpro = " -DHDS_FARA_MEMORIE_ES=1"
+hds_paza_novaler() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || bbfatal "Novaler ${MACHINE}: lipseste decodorul HiSilicon (configure.ac)"
+	! grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || bbfatal "Novaler ${MACHINE}: libreader nu apartine acestui BSP"
+}
+do_configure:append:multibox() {
+	hds_paza_novaler
+}
+do_configure:append:multiboxse() {
+	hds_paza_novaler
+}
+do_configure:append:multiboxpro() {
+	hds_paza_novaler
 }
 
 # Pachetul tine de masina, nu numai de procesor: configure primeste --with-boxtype=${MACHINE} (HAVE_HISILICON pe

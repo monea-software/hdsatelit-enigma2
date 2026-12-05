@@ -345,13 +345,27 @@ def decodoare(rad=None):
 
 BIBLIOTECI_PLACA = "usr/lib/hisilicon"     # ZGEMMA H8 (h8): decodoarele platformei, fara /proc/msp
 _FARA_DOLBY = {}
+# Novaler Multibox (multibox, multiboxse, multiboxpro), acelasi fisier ca in arhiva ZGEMMA H8 SE: AC-3 / E-AC-3 le decodeaza
+# libHA.AUDIO.MULTI.decode.so ("hisil decoder", prin libavcodec.so.57 al SDK-ului; tot el deschide AC3PASSTHROUGH pentru
+# trecerea directa). Procesul driverului il incarca numai daca libavformat.so.57 gaseste OpenSSL 1.0 (NEEDED libssl.so.1.0.0
+# si libcrypto.so.1.0.0): in usr/lib/hisilicon (ca in arhiva producatorului) sau in bibliotecile sistemului.
+DECODOR_MULTI = "MULTI"
+OPENSSL_10 = ("libssl.so.1.0.0", "libcrypto.so.1.0.0")
+LOCURI_OPENSSL_10 = (BIBLIOTECI_PLACA, "usr/lib", "lib")
+
+
+def multiSeIncarca(rad=None):
+	"""True cand libHA.AUDIO.MULTI.decode.so are tot ce cere: fiecare biblioteca OpenSSL 1.0 exista intr-unul din locuri
+	(o legatura rupta nu se numara)."""
+	return all(any(os.path.exists(_cale(rad, os.path.join(loc, n))) for loc in LOCURI_OPENSSL_10) for n in OPENSSL_10)
 
 
 def faraDolby(rad=None):
 	"""True cand placa nu are decodor AC-3 / E-AC-3: AUD LIB (avplay00) spune ac3 False, sau, fara /proc/msp (ZGEMMA H8.2H
 	Plus, masurat la DLB1), in usr/lib/hisilicon sunt decodoare libHA.AUDIO.*.decode.so dar niciunul Dolby (numai
-	AC3PASSTHROUGH). Bibliotecile se citesc numai fara /proc/msp; cu /proc/msp si AUD LIB inca necitit raspunsul e False si nu
-	se tine minte. Un raspuns sigur se afla o data pe pornire (bibliotecile nu se schimba cat merge interfata)."""
+	AC3PASSTHROUGH), iar MULTI lipseste sau nu se poate incarca (fara OpenSSL 1.0). Bibliotecile se citesc numai fara
+	/proc/msp; cu /proc/msp si AUD LIB inca necitit raspunsul e False si nu se tine minte. Un raspuns sigur se afla o data pe
+	pornire (bibliotecile nu se schimba cat merge interfata)."""
 	cheie = rad or radacina()
 	if cheie in _FARA_DOLBY:
 		return _FARA_DOLBY[cheie]
@@ -367,7 +381,7 @@ def faraDolby(rad=None):
 			nume = []
 		dec = set(m.group(1).upper() for m in
 			(re.match(r"libHA\.AUDIO\.([A-Za-z0-9_]+)\.(?:decode|codec)\.so$", n) for n in nume) if m)
-		rez = bool(dec) and not any(x in dec for x in DECODOARE["ac3"])
+		rez = bool(dec) and not any(x in dec for x in DECODOARE["ac3"]) and not (DECODOR_MULTI in dec and multiSeIncarca(rad))
 	_FARA_DOLBY[cheie] = rez
 	return rez
 

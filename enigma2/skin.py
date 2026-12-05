@@ -1548,7 +1548,7 @@ def _hds_scaleaza(marime):
 	return max(1, (marime * _hds_fontscale_procent) // 100)
 
 
-def parseFont(s, scale):
+def parseFont(s, scale=((1, 1), (1, 1))):
 	if not s:
 		return gFont("Regular", _hds_scaleaza(20))
 	if ';' in s:
