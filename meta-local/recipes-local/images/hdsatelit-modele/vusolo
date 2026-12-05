@@ -1,0 +1,19 @@
+# Vu+ Solo: NAND 128 MB, BCM7325. Datele de model provin din driverul OEM
+# 20151124 si configuratia OE-Alliance. Tabela este cea fixa din nucleul
+# OEM 3.9.6, arch/mips/brcmstb/board.c, CONFIG_BCM7325B0.
+# Neconfirmata pe receptor; nu este dedusa din Solo SE.
+format=1
+distro=hdsatelit
+model=Vu+ Solo
+machine=vusolo
+machinebuild=vusolo
+chip=7325
+boxtype=solo
+hw=-
+partitions=rootfs:116M,kernel:4M,boot:4M,cfe:1M,mac:512K,env:512K,nvm:1M
+kernel_part=mtd1
+kernel_kib=4096
+rootfs_part=mtd0
+stocare=nand
+confirmat=nu
+familie=broadcom

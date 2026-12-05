@@ -216,6 +216,10 @@ HDS_VENDOR_PACHETE_INCHISE[vusolose] = "firmware-mn8847x vuplus-dvb-proxy-vusolo
 # Zgemma H8: legatura /usr/lib/hisilicon/ld-linux.so are tinta absoluta; poarta o rezolva in radacina (PRT0212B)
 HDS_VENDOR_PACHETE_INCHISE[zgemmah82hplus] = "airdigital-bootargs-3716mv430 airdigital-dvb-modules-h8 airdigital-fastboot-3716mv430 airdigital-libs-3716mv430 airdigital-tntfs-3716mv430 firmware-mn8847x firmware-rtl8192cu"
 HDS_VENDOR_PACHETE_INCHISE[zgemmah8se] = "airdigital-bootargs-3798mv200 airdigital-dvb-modules-h8se airdigital-fastboot-3798mv200 airdigital-libs-3798mv200 airdigital-mali-3798mv200 airdigital-tntfs-3798mv200 firmware-mn8847x firmware-rtl8192cu kernel-module-mali-4.4.35 kernel-module-mali-h8se"
+# Vu+ Solo2, Vu+ Zero si Vu+ Solo (QVG0412A, 04.12.2026): referinte din surse (pregateste-vendor-surse.py, hds-vendor-spec/vuplus-mips.py), fara imagine construita; prima constructie le verifica cu poarta si --acoperire
+HDS_VENDOR_PACHETE_INCHISE[vusolo2] = "vuplus-dvb-proxy-vusolo2 vuplus-libgles-vusolo2 vuplus-platform-util-vusolo2"
+HDS_VENDOR_PACHETE_INCHISE[vuzero] = "vuplus-dvb-modules-vuzero vuplus-pau"
+HDS_VENDOR_PACHETE_INCHISE[vusolo] = "vuplus-dvb-modules-vusolo"
 HDS_VENDOR_REQUIRED_PACKAGES = "${@d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE', d.getVar('MACHINEBUILD') or '') or ''}"
 HDS_VENDOR_CATALOG = "${@'%s/%s.json' % (d.getVar('HDS_VENDOR_DIR'), d.getVar('MACHINEBUILD')) if d.getVar('HDS_VENDOR_REQUIRED_PACKAGES') else ''}"
 
@@ -1677,3 +1681,14 @@ python hds_poarta_marime_radacina () {
         bb.note('poarta de marime: ' + r)
 }
 ROOTFS_POSTPROCESS_COMMAND:append = " hds_poarta_marime_radacina"
+
+# Vu+ Solo: incarcatorul cere extensia jffs2, dar continutul este UBI.
+# Nu exista initrd separat in arhiva acestei masini.
+IMAGEDIR:vusolo = "vuplus/${UPDATE_DIR}"
+HDS_MARCAJ_ZIP:vusolo = "${IMAGE_NAME}_usb.zip"
+IMAGE_CMD:ubi:prepend:vusolo = "install -m 0644 ${HDS_SPLASH_VUPLUS} ${DEPLOY_DIR_IMAGE}/splash_cfe_auto.bin; "
+# 128 MB NAND: plafon conservator, de masurat la prima constructie.
+# Daca baza il depaseste, constructia se opreste; limita nu se relaxeaza.
+HDS_FLASH_MIC_MAXIM_MIB:vusolo = "80"
+# Compresia favor_lzo si geometria raman cele ale masinii OE-Alliance.
+MKFS_EXTRA:vusolo:hdsflashmic = "-F"
