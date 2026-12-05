@@ -138,7 +138,16 @@ BAD_RECOMMENDATIONS:remove:hd51 = "kernel-module-wireguard kernel-module-wiregua
 # 684015 KiB in imaginea publica). Radacina Duo 4K 0.7.4 are 390 MiB de fisiere (-i 4096: ~36 MiB tabele de inoduri, plus
 # jurnalul): 640 MiB lasa loc si incape tot in userdata-ul din disk.img. Arhiva de stick are rootfs.tar.bz2, nu ext4-ul.
 BAD_RECOMMENDATIONS:remove:h17 = "kernel-module-wireguard kernel-module-wireguard-4.4.35 wireguard-module"
-IMAGE_ROOTFS_SIZE:h17 = "655360"
+# ZHS0512A (05.12.2026): A5 (radacina ~569 MiB, ca H7) nu mai incape cu 5% rezerva in ext4-ul de 640 MiB, iar ext4-ul nu poate
+# creste singur: clasa pune userdata la capatul unui disk.img de EMMC_IMAGE_SIZE (1048576 KiB = 1 GiB, deci userdata de
+# 684015 KiB), iar un ext4 mai mare ar trece peste tabela GPT de rezerva de la capat. Pe receptor toate cele 8 locuri
+# (STARTUP root=/dev/mmcblk0p12 rootsubdir=linuxrootfsN) stau in userdata p12, pe eMMC-ul de 16 GB, deci marim disk.img-ul
+# de recuperare (nepublicat) si ext4-ul impreuna: 1 MiB + boot 3 + rescue 32 + 8 nuclee x 8 + swap 256 = 356 MiB inaintea
+# lui userdata, plus 1024 MiB ext4, plus 1 MiB pentru GPT-ul de rezerva = 1381 MiB. resizerootfs nu intra (hds-zgemma-h17.inc),
+# deci ext4-ul ramane cat userdata-ul din disk.img. _multi.zip are rootfs.tar.bz2 si nu se schimba. Proba: R/ZHS0512A,
+# test_zhs0512a_h17_loc_080 (disk.img facut pe PC cu comenzile clasei: valid, sgdisk -v fara probleme).
+IMAGE_ROOTFS_SIZE:h17 = "1048576"
+EMMC_IMAGE_SIZE:h17 = "1414144"
 # Dreambox DM900 si DM920 (MDM dm900 wireguard, 12.11.2026; meta-dream, linux-dreambox 3.14-1.17): defconfig-urile
 # dm900 si dm920 nu au CONFIG_WIREGUARD, deci modulul din afara nucleului intra (wireguard-linux-compat merge de la 3.10);
 # CONFIG_TUN=m, deci kernel-module-tun ramane.
@@ -180,6 +189,11 @@ HDS_SMOKE_TOOL := "${THISDIR}/../../files/hds-smoke-gate.py"
 inherit hds-smoke
 HDS_VENDOR_TOOL := "${THISDIR}/../../files/hds-vendor-gate.py"
 inherit hds-vendor
+# Zgemma H7, H17 COMBO, H9 SE, H9 COMBO, H9 TWIN SE (ZGA0412A, 04.12.2026): ce tine numai de masina (pachetele inchise ale
+# portii vendor de mai jos, paza pornirii, locul arhivei) sta in recipes-local/images/hds-zgemma-<masina>.inc; pe celelalte
+# masini fisierul nu exista si include nu face nimic. Randul sta aici, nu langa HDS_VENDOR_PACHETE_INCHISE, ca ramurile
+# celorlalte modele (care adauga acolo) sa se uneasca fara conflict.
+include recipes-local/images/hds-zgemma-${MACHINE}.inc
 # Poarta vendor pe model (PRT0212B, 03.12.2026). Catalogul aprobat e files/hds-vendor/<MACHINEBUILD>.json, scris de
 # receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py NUMAI din arhivele fixate in retete (DL_DIR, stratul OE-Alliance) si
 # din schimbarile retetelor refacute pe ele, niciodata din radacina verificata; se revizuieste si se comite ca orice cod.
