@@ -180,6 +180,11 @@ HDS_SMOKE_TOOL := "${THISDIR}/../../files/hds-smoke-gate.py"
 inherit hds-smoke
 HDS_VENDOR_TOOL := "${THISDIR}/../../files/hds-vendor-gate.py"
 inherit hds-vendor
+# Zgemma H7, H17 COMBO, H9 SE, H9 COMBO, H9 TWIN SE (ZGA0412A, 04.12.2026): ce tine numai de masina (pachetele inchise ale
+# portii vendor de mai jos, paza pornirii, locul arhivei) sta in recipes-local/images/hds-zgemma-<masina>.inc; pe celelalte
+# masini fisierul nu exista si include nu face nimic. Randul sta aici, nu langa HDS_VENDOR_PACHETE_INCHISE, ca ramurile
+# celorlalte modele (care adauga acolo) sa se uneasca fara conflict.
+include recipes-local/images/hds-zgemma-${MACHINE}.inc
 # Poarta vendor pe model (PRT0212B, 03.12.2026). Catalogul aprobat e files/hds-vendor/<MACHINEBUILD>.json, scris de
 # receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py NUMAI din arhivele fixate in retete (DL_DIR, stratul OE-Alliance) si
 # din schimbarile retetelor refacute pe ele, niciodata din radacina verificata; se revizuieste si se comite ca orice cod.
