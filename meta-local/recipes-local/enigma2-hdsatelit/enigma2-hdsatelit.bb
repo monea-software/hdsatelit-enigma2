@@ -85,6 +85,33 @@ do_configure:append() {
 	fi
 }
 
+# Zgemma H9.2H SE / H9S SE (h9se), H9 COMBO / H9 TWIN (h9combo) si H9 TWIN SE (h9combose) (ZGA0412A, 04.12.2026; calea
+# gasita de PUB0412A la H9 COMBO): ca ZGEMMA H8.2H SE mai jos, Hi3798MV200 cu driverele Airdigital, fara libreader si fara
+# showiframe Dinobot, deci fara maparea de 34 611 200 o; cu paza, orice film, flux IPTV si poza radio ar fi refuzate.
+# configure.ac din imaginea zga-h9se pune masinile in HAVE_HISILICON (nu in familia libreader). Randurile sunt aceleasi pe
+# toate trei ramurile zga-h9*-strat si stau aici, nu langa h8se, ca unirea cu celelalte modele sa nu dea conflict.
+CXXFLAGS:append:h9se = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:h9combo = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:h9combose = " -DHDS_FARA_MEMORIE_ES=1"
+do_configure:append:h9se() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (ZGA0412A, imaginea zga-h9*)"
+}
+do_configure:append:h9combo() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (ZGA0412A, imaginea zga-h9*)"
+}
+do_configure:append:h9combose() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (ZGA0412A, imaginea zga-h9*)"
+}
+
 # Primul Amiko Viper 4K (V10, masina viper4k, lotul imagine-060-v10; codul de la 0.6.3): pe el nu exista demonul
 # Dinobot care mapeaza memoria pozelor si a filmelor (showiframe Amiko afiseaza un cadru si iese, platforma o tine
 # libreader), deci paza scrierilor pe video0/audio0 din lib/dvb/hdspazavideo.h (maparea de 34 611 200 o in

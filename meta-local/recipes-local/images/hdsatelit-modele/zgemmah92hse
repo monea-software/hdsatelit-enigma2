@@ -1,0 +1,48 @@
+# HD Satelit: regulile garzii de model pentru Zgemma H9.2H SE si H9S SE (masina h9se, MACHINEBUILD zgemmah92hse), alfa
+# (V12, 13.11.2026). Cele doua sunt aceeasi masina OE (h9se.conf, OE-Alliance 6.0: MACHINEBUILDS zgemmah92hse zgemmah9sse;
+# aceleasi drivere, acelasi nucleu, aceeasi tabela; diferenta e numai trasatura dvb-c la H9.2H SE, care la noi nu aduce
+# nimic), deci aceeasi arhiva h9se si aceleasi reguli. Masina h9se e stratul producatorului meta-airdigital: nucleul
+# linux-airdigital 4.4.35 (defconfig h9se identic cu h9combose), driverele airdigital-dvb-modules-h9se 20211207 (patru
+# module monolitice h9se_1..4.ko), fara libreader si fara hihalt. Ca la H9 TWIN SE (hdsatelit-modele/zgemmah9twinse).
+# familie=broadcom: NU e un receptor Broadcom; e numai ramura garzii care citeste tipul placii din /proc/stb/info/boxtype si
+# locul nucleului si al sistemului din kernel= si root= ale lui /proc/cmdline. /proc/msp/sys (ramura HiSilicon eMMC) nu
+# apare in nicio iesire publica de pe H9, deci nu se foloseste. hw= si tabela nu se compara pe ramura.
+# Valorile si sursele lor:
+#   boxtype=H9.2H.SE: DOVEDIT ca iesire reala: postul unui utilizator pe un forum public de receptoare, 10.01.2022 (postul #1
+#            al subiectului despre streamproxy pe unele modele Zgemma): pe receptorul lui h9se, „cat /proc/stb/info/boxtype” -> H9.2H.SE
+#            si „cat /proc/stb/info/model” -> h9se. Pentru H9S SE nu exista iesire publica; codul OpenWebif (owibranding.py
+#            getAllInfo, citeste boxtype cu .lower(), r. 249-251 si 505-523) asteapta pe aceasta familie „h9se” (H9S SE),
+#            „h9.s.se”, „h9.2s.se” si „h9.2h.se”: le punem pe toate, in forma mare (ca H9.2H.SE) si mica. Toate inseamna
+#            aceeasi masina h9se (aceleasi drivere), deci o potrivire larga nu lasa sa treaca alta placa. H9.2H si celelalte
+#            H9 fara SE (masina h9, NAND, alte drivere) au boxtype H9.2H, H9.S ... (fara .SE): acolo garda opreste imaginea.
+#   chip=-: cipul nu se citeste si nu se compara (ca la H9 TWIN SE; mecanismul din garda 0.7.4 facut de MHD pentru AX HD51):
+#            „hi3798mv200” e numai spus in acelasi post, nu aratat ca iesire a lui /proc/stb/info/chipset.
+#   partitions, kernel_part, rootfs_part, kernel_kib: bootargs.bin al producatorului pentru h9se (h9se/bootargs.bin din arhiva
+#            publica de recuperare a unei imagini OE-Alliance pentru h9se, din 08.11.2026, modelname=h9se), identic cu cel al
+#            H9 COMBO si H9 TWIN SE: blkdevparts=mmcblk0:1M(fastboot),1M(bootargs),18M(recovery),2M(bootoptions),
+#            2M(deviceinfo),4M(baseparam),4M(pqparam),4M(logo),40M(fastplay),20M(kernel),20M(trustedcore),4M(misc),
+#            1024M(system),150M(vendor),306M(e2tv),256M(cache),50M(private),8M(securestore),16M(linuxkernel1),
+#            16M(linuxkernel2),16M(linuxkernel3),16M(linuxkernel4),-(userdata); MTD_KERNEL mmcblk0p19 si MTD_ROOTFS
+#            mmcblk0p23 din h9se.conf.
+# hw=- : antetul fabricii din deviceinfo (p5) nu e cunoscut pentru H9 (nu se compara).
+# confirmat=nu: imaginea n-a pornit inca pe un H9 SE; ramane pana la fisa testerului.
+# ZGA0412A (04.12.2026): profilul V12 adus pe stratul 0.8.0 A5 (nu era in A5), cu H9SSE si h9sse din ZGN0112A (01.12) in
+# boxtype; aceleasi tipuri sunt in TIPURI_CUNOSCUTE ale garzii (imaginea zga-h9se), ca o placa H9 COMBO sau H9 cu NAND sa fie
+# oprita, nu doar avertizata. O singura imagine pentru H9.2H SE si H9S SE.
+# Reteta imaginii (hdsatelit-image.bb) citeste fisierul cand MACHINEBUILD=zgemmah92hse.
+format=1
+distro=hdsatelit
+model=Zgemma H9.2H SE
+machine=h9se
+machinebuild=zgemmah92hse
+chip=-
+boxtype=H9.2H.SE,H9S.SE,H9.S.SE,H9.2S.SE,H9SE,H9SSE,h9.2h.se,h9s.se,h9.s.se,h9.2s.se,h9se,h9sse,zgemmah92hse,zgemmah9sse
+hw=-
+partitions=fastboot:1M,bootargs:1M,recovery:18M,bootoptions:2M,deviceinfo:2M,baseparam:4M,pqparam:4M,logo:4M,fastplay:40M,kernel:20M,trustedcore:20M,misc:4M,system:1024M,vendor:150M,e2tv:306M,cache:256M,private:50M,securestore:8M,linuxkernel1:16M,linuxkernel2:16M,linuxkernel3:16M,linuxkernel4:16M,userdata
+kernel_name=linuxkernel1
+rootfs_name=userdata
+kernel_part=mmcblk0p19
+kernel_kib=16384
+rootfs_part=mmcblk0p23
+confirmat=nu
+familie=broadcom
