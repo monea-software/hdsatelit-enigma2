@@ -216,6 +216,8 @@ HDS_VENDOR_PACHETE_INCHISE[vusolose] = "firmware-mn8847x vuplus-dvb-proxy-vusolo
 # Zgemma H8: legatura /usr/lib/hisilicon/ld-linux.so are tinta absoluta; poarta o rezolva in radacina (PRT0212B)
 HDS_VENDOR_PACHETE_INCHISE[zgemmah82hplus] = "airdigital-bootargs-3716mv430 airdigital-dvb-modules-h8 airdigital-fastboot-3716mv430 airdigital-libs-3716mv430 airdigital-tntfs-3716mv430 firmware-mn8847x firmware-rtl8192cu"
 HDS_VENDOR_PACHETE_INCHISE[zgemmah8se] = "airdigital-bootargs-3798mv200 airdigital-dvb-modules-h8se airdigital-fastboot-3798mv200 airdigital-libs-3798mv200 airdigital-mali-3798mv200 airdigital-tntfs-3798mv200 firmware-mn8847x firmware-rtl8192cu kernel-module-mali-4.4.35 kernel-module-mali-h8se"
+# Qviart DUAL 4K UHD (QVG0412A, 04.12.2026): referinta din surse (pregateste-vendor-surse.py, hds-vendor-spec/dags.py), fara imagine construita; prima constructie o verifica cu poarta si --acoperire
+HDS_VENDOR_PACHETE_INCHISE[dual] = "dags-blindscan-utils-hisi3798mv200 dags-bootoptions-dual dags-dvb-modules-dagsmv200 dags-libs-hisi3798mv200 dags-opengl-hisi3798mv200 dags-partitions-dual dags-reader-hisi3798mv200 deepsleep-hisi3798mv200"
 HDS_VENDOR_REQUIRED_PACKAGES = "${@d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE', d.getVar('MACHINEBUILD') or '') or ''}"
 HDS_VENDOR_CATALOG = "${@'%s/%s.json' % (d.getVar('HDS_VENDOR_DIR'), d.getVar('MACHINEBUILD')) if d.getVar('HDS_VENDOR_REQUIRED_PACKAGES') else ''}"
 
@@ -1677,3 +1679,122 @@ python hds_poarta_marime_radacina () {
         bb.note('poarta de marime: ' + r)
 }
 ROOTFS_POSTPROCESS_COMMAND:append = " hds_poarta_marime_radacina"
+
+# Qviart DUAL 4K UHD (V11, 13.11.2026; masina dagsmv200, MACHINEBUILD dual, meta-dags): HiSilicon Hi3798MV200 cu asezarea
+# Android a memoriei interne (31 de partitii; nucleul locului 1 pe mmcblk0p26 = linuxkernel1, sistemul pe mmcblk0p30 = rootfs,
+# subdosarul linuxrootfs1; bootargs.bin din dags-partitions-dual 20230911 si STARTUP_1 din dags-bootoptions-dual). MTD_KERNEL
+# vine pe p26 din conf/distro/hdsatelit.conf (OE-Alliance spune p27, locul 2). Acelasi corp ca ustym4kpro: masina are o
+# singura constructie (MACHINEBUILDS: dual), deci suprascrierea e pe MACHINE (meta-dags nu pune MACHINEBUILD in OVERRIDES).
+hds_reguli_model:dagsmv200() {
+	[ "${MACHINEBUILD}" = "${HDS_MODEL_MACHINEBUILD}" ] || bbfatal "paza de model: regulile sunt pentru ${HDS_MODEL_MACHINEBUILD}, constructia e pentru ${MACHINEBUILD}"
+	[ "${MTD_KERNEL}" = "${HDS_MODEL_KERNEL_PART}" ] || bbfatal "paza de model: nucleul masinii e pe ${MTD_KERNEL}, regulile spun ${HDS_MODEL_KERNEL_PART}"
+	[ "${MTD_ROOTFS}" = "${HDS_MODEL_ROOTFS_PART}" ] || bbfatal "paza de model: sistemul masinii e pe ${MTD_ROOTFS}, regulile spun ${HDS_MODEL_ROOTFS_PART}"
+	[ -n "${HDS_MODEL_KERNEL_NAME}" ] && [ -n "${HDS_MODEL_ROOTFS_NAME}" ] || bbfatal "paza de model: pe ${MACHINE} regulile trebuie sa aiba kernel_name= si rootfs_name="
+	hds_dosar="${HDS_MODEL_UPD_PATH}"
+	if [ -n "$hds_dosar" ]; then
+		case "$hds_dosar" in
+			/*[!A-Za-z0-9_./-]*|[!/]*) bbfatal "paza de model: dosarul de recuperare $hds_dosar nu e o cale sigura" ;;
+		esac
+		[ ${#hds_dosar} -le 60 ] || bbfatal "paza de model: dosarul de recuperare are peste 60 de caractere"
+	fi
+	case "${HDS_MODEL_CONFIRMAT}" in
+		''|nu) ;;
+		*) bbfatal "paza de model: confirmat=${HDS_MODEL_CONFIRMAT} (poate fi numai nu)" ;;
+	esac
+	printf '%s\n' \
+		"# HD Satelit: receptorul pentru care e construita imaginea (paza de model)" \
+		"format=1" \
+		"distro=${DISTRO_NAME}" \
+		"version=${DISTRO_VERSION}" \
+		"model=${HDS_MODEL_NUME}" \
+		"machine=${MACHINE}" \
+		"machinebuild=${MACHINEBUILD}" \
+		"chip=${HDS_MODEL_CIP}" \
+		"boxtype=${HDS_MODEL_BOXTYPE}" \
+		"hw=${HDS_MODEL_HW}" \
+		"partitions=${HDS_MODEL_PARTITII}" \
+		"kernel_name=${HDS_MODEL_KERNEL_NAME}" \
+		"rootfs_name=${HDS_MODEL_ROOTFS_NAME}" \
+		"kernel_part=${HDS_MODEL_KERNEL_PART}" \
+		"kernel_kib=${HDS_MODEL_KERNEL_KIB}" \
+		"rootfs_part=${HDS_MODEL_ROOTFS_PART}"
+	[ -z "$hds_dosar" ] || printf 'upd_path=%s\n' "$hds_dosar"
+	[ -z "${HDS_MODEL_EMMC_MIN}" ] || printf 'emmc_min_kib=%s\n' "${HDS_MODEL_EMMC_MIN}"
+	[ -z "${HDS_MODEL_EMMC_MAX}" ] || printf 'emmc_max_kib=%s\n' "${HDS_MODEL_EMMC_MAX}"
+	[ -z "${HDS_MODEL_STOCARE}" ] || printf 'stocare=%s\n' "${HDS_MODEL_STOCARE}"
+	[ -z "${HDS_MODEL_CONFIRMAT}" ] || printf 'confirmat=%s\n' "${HDS_MODEL_CONFIRMAT}"
+	[ -z "${HDS_MODEL_FAMILIE}" ] || printf 'familie=%s\n' "${HDS_MODEL_FAMILIE}"
+	[ -z "${HDS_MODEL_ID}" ] || printf 'model_id=%s\n' "${HDS_MODEL_ID}"
+}
+
+# Qviart DUAL 4K UHD (V11, 13.11.2026; masina dagsmv200, MACHINEBUILD dual): tipul de imagine al masinii e dagsemmc
+# (meta-dags, dags-emmc_image.bbclass si IMAGE_CMD:dagsemmc:append din dags-hisi.inc). Acolo ${IMAGE_NAME}_mmc.zip se face cu
+# „zip -j”, deci FARA dosar: imageversion, kernel.bin si rootfs.tar.bz2 stau la radacina arhivei (ca in imaginea publica
+# OE-Alliance pentru dual, 13.11.2026). Actualizarea din meniu (Screens/HdsSoftwareUpdate.py) cauta kernel.bin si
+# rootfs.tar.bz2 oriunde in arhiva si marcajul langa ele, deci marcajul intra tot la radacina: acelasi corp ca
+# hds_marcaj_model_zip, fara ${IMAGEDIR}/ in cai, numai pe dagsmv200. ${IMAGE_NAME}_restore_mmc.zip (dual/apploader.bin,
+# kernel.bin, rootfs.ext4, imageversion: recuperarea producatorului de pe stick) nu se atinge.
+hds_marcaj_model_zip:dagsmv200() {
+	zip_imagine="${DEPLOY_DIR_IMAGE}/${HDS_MARCAJ_ZIP}"
+	dosar="${WORKDIR}/hds-marcaj-model"
+	gol=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+	[ -f "$zip_imagine" ] || bbfatal "paza de model: lipseste $zip_imagine"
+	for f in ${KERNEL_FILE} ${ROOTFS_FILE} imageversion; do
+		unzip -l "$zip_imagine" "$f" > /dev/null || bbfatal "paza de model: lipseste $f la radacina zip-ului"
+	done
+	kernel_sha=$(unzip -p "$zip_imagine" "${KERNEL_FILE}" | sha256sum | cut -d' ' -f1)
+	rootfs_sha=$(unzip -p "$zip_imagine" "${ROOTFS_FILE}" | sha256sum | cut -d' ' -f1)
+	versiune=$(unzip -p "$zip_imagine" "imageversion" | head -n 1 | tr -cd 'A-Za-z0-9_.+-')
+	[ -n "$kernel_sha" ] && [ "$kernel_sha" != "$gol" ] || bbfatal "paza de model: ${KERNEL_FILE} din zip e gol"
+	[ -n "$rootfs_sha" ] && [ "$rootfs_sha" != "$gol" ] || bbfatal "paza de model: ${ROOTFS_FILE} din zip e gol"
+	[ -n "$versiune" ] || bbfatal "paza de model: imageversion din zip e gol"
+	rm -rf "$dosar"
+	mkdir -p "$dosar"
+	hds_reguli_model > "$dosar/hdsatelit-model"
+	printf '%s\n' "imageversion=$versiune" "kernel_sha256=$kernel_sha" "rootfs_sha256=$rootfs_sha" \
+		>> "$dosar/hdsatelit-model"
+	(cd "$dosar" && zip -q -X "$zip_imagine" "hdsatelit-model") || bbfatal "paza de model: marcajul nu a intrat in zip"
+	unzip -p "$zip_imagine" "hdsatelit-model" | cmp -s - "$dosar/hdsatelit-model" || \
+		bbfatal "paza de model: marcajul din zip difera de cel scris"
+	bbnote "paza de model: hdsatelit-model la radacina $zip_imagine (kernel $kernel_sha, rootfs $rootfs_sha)"
+}
+IMAGE_CMD:dagsemmc:append = " hds_marcaj_model_zip; "
+
+# QVA0112A: arhiva obisnuita, fara recuperare sau modificarea incarcatorului.
+IMAGEDIR:dagsmv200 = "dual"
+IMAGE_ROOTFS_SIZE:dagsmv200 = "786432"
+IMAGE_FSTYPES:dagsmv200 = "tar.bz2"
+IMAGE_FSTYPES:pulse4k = "tar.bz2"
+IMAGE_FSTYPES:pulse4kmini = "tar.bz2"
+# Generatoarele BSP amesteca arhiva obisnuita cu recuperarea. Aici se face
+# exclusiv zip-ul de slot; nu se construieste imaginea de disc.
+IMAGE_POSTPROCESS_COMMAND:append:dagsmv200 = " hds_qva_zip; "
+IMAGE_POSTPROCESS_COMMAND:append:pulse4k = " hds_qva_zip; "
+IMAGE_POSTPROCESS_COMMAND:append:pulse4kmini = " hds_qva_zip; "
+hds_qva_zip() {
+    zip_imagine="${DEPLOY_DIR_IMAGE}/${HDS_MARCAJ_ZIP}"
+    rm -f "$zip_imagine"
+    [ -s "${DEPLOY_DIR_IMAGE}/uImage" ] || bbfatal "QVA: nucleul lipseste sau este gol"
+    [ -s "${IMGDEPLOYDIR}/${IMAGE_NAME}.tar.bz2" ] || bbfatal "QVA: sistemul lipseste sau este gol"
+    dosar="${WORKDIR}/hds-qva-zip"
+    rm -rf "$dosar"
+    install -d "$dosar"
+    cale="$dosar/${IMAGEDIR}"
+    [ "${MACHINE}" != dagsmv200 ] || cale="$dosar"
+    install -d "$cale"
+    install -m 0644 "${DEPLOY_DIR_IMAGE}/uImage" "$cale/${KERNEL_FILE}"
+    install -m 0644 "${IMGDEPLOYDIR}/${IMAGE_NAME}.tar.bz2" "$cale/${ROOTFS_FILE}"
+    printf '%s\n' "${IMAGE_NAME}" > "$cale/imageversion"
+    if [ "${MACHINE}" != dagsmv200 ]; then
+        printf '%s\n' "${IMAGE_NAME}_mmc.zip" > "$dosar/unforce_${MACHINE}.txt"
+    fi
+    hds_reguli_model > "$cale/hdsatelit-model"
+    kernel_sha=$(sha256sum "$cale/${KERNEL_FILE}" | cut -d' ' -f1)
+    rootfs_sha=$(sha256sum "$cale/${ROOTFS_FILE}" | cut -d' ' -f1)
+    printf '%s\n' "imageversion=${IMAGE_NAME}" "kernel_sha256=$kernel_sha" "rootfs_sha256=$rootfs_sha" >> "$cale/hdsatelit-model"
+    zip_imagine="${DEPLOY_DIR_IMAGE}/${HDS_MARCAJ_ZIP}"
+    [ ! -e "$zip_imagine" ] || rm -f "$zip_imagine"
+    (cd "$dosar" && zip -q -X -r "$zip_imagine" .) || bbfatal "QVA: arhiva nu a fost creata"
+}
+
+do_image_complete[depends] += "${@'virtual/kernel:do_deploy zip-native:do_populate_sysroot' if d.getVar('MACHINE') in ('dagsmv200', 'pulse4k', 'pulse4kmini') else ''}"

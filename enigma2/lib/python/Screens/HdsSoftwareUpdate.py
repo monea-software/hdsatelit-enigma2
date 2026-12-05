@@ -188,6 +188,7 @@ def elibereazaDupaLucrare(proprietar, lucrare):
 
 
 NUME_KERNEL = "kernel.bin"
+NUME_KERNEL_UIMAGE = "uImage"
 NUME_KERNEL_VUPLUS = HdsPazaModel.NUME_NUCLEU_VUPLUS  # arhivele Vu+ 4K (vuplus/<model>/), vezi _radacinaPachet
 NUME_ROOTFS = "rootfs.tar.bz2"
 NUME_VERSIUNE = "imageversion"
@@ -521,8 +522,11 @@ def _candidatiVuplus(disc):
 
 def numeNucleu(intrari, radacina):
 	"""Numele nucleului in dosarul `radacina` al arhivei: kernel.bin, sau kernel_auto.bin al arhivelor Vu+ 4K numai cand
-	dosarul nu are kernel.bin (un dosar cu amandoua ramane cu kernel.bin, ca pana acum)."""
-	return NUME_KERNEL if radacina + NUME_KERNEL in intrari else NUME_KERNEL_VUPLUS
+	dosarul nu are kernel.bin. Nucleul uImage al PULSe este recunoscut dupa cele doua nume existente."""
+	for nume in (NUME_KERNEL, NUME_KERNEL_VUPLUS, NUME_KERNEL_UIMAGE):
+		if radacina + nume in intrari:
+			return nume
+	return NUME_KERNEL_VUPLUS
 
 
 def esteVuplus(c):
@@ -567,7 +571,7 @@ def _radacinaPachet(intrari):
 	sufix = "/".join(SUBCALE_UPDATE) + "/"
 	bune = []
 	for n in intrari:
-		for nucleu in (NUME_KERNEL, NUME_KERNEL_VUPLUS):
+		for nucleu in (NUME_KERNEL, NUME_KERNEL_VUPLUS, NUME_KERNEL_UIMAGE):
 			if n == nucleu or n.endswith("/" + nucleu):
 				radacina = n[: -len(nucleu)]
 				if radacina + NUME_ROOTFS in toate and numeNucleu(toate, radacina) == nucleu:

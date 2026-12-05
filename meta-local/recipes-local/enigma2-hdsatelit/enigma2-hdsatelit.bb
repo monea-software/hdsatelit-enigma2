@@ -755,3 +755,16 @@ do_install:append() {
     git -C ${S} rev-parse HEAD > ${D}${datadir}/hdsatelit/enigma-source
 }
 FILES:${PN} += "${datadir}/hdsatelit/enigma-source"
+
+# Qviart DUAL 4K UHD (V11, 13.11.2026; masina dagsmv200, MACHINEBUILD dual, meta-dags): HiSilicon Hi3798MV200 fara demonul
+# Dinobot care mapeaza memoria pozelor (platforma o tine app_init, din dags-reader-hisi3798mv200; showiframe e cel generic
+# OE-Alliance, care afiseaza un cadru, pune singur sursa DEMUX la loc si iese), deci aceeasi paza oprita ca pe SF8008.
+# configure.ac pune dagsmv200 (--with-boxtype=${MACHINE}) in HAVE_HISILICON; NU in familia libreader (masina nu are
+# libreader, iar showiframe-ul ei nu lasa video0 pe MEMORY), deci nicio verificare HAVE_HISILICON_LIBREADER.
+CXXFLAGS:append:dagsmv200 = " -DHDS_FARA_MEMORIE_ES=1"
+do_configure:append:dagsmv200() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES (codul V10 e de la 0.6.3): pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: --with-boxtype=${MACHINE} nu a ajuns la configure"
+}

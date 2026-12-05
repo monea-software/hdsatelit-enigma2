@@ -94,6 +94,7 @@ NUME_MARCAJ = "hdsatelit-model"
 NUME_PACHET = ("kernel.bin", "rootfs.tar.bz2", "imageversion", NUME_MARCAJ)
 # arhivele Vu+ 4K de pe site: nucleul e vuplus/<model>/kernel_auto.bin (HdsPazaModel.SCRIERE_VUPLUS, _nume_din_zip)
 NUME_NUCLEU_VUPLUS = "kernel_auto.bin"
+NUME_NUCLEU_UIMAGE = "uImage"
 CALE_PROGRAM = "/usr/bin/ofgwrite"
 NUME_JURNAL_STICK = "hds-actualizare-jurnal.txt"
 JURNAL = "/home/root/logs/hds-imagine-online.log"
@@ -1133,7 +1134,7 @@ def _nume_din_zip(z, cu_marcaj=True, masina=None):
 	for n in z.namelist():
 		curat = n.replace("\\", "/")
 		dosar, _bara, scurt = curat.rpartition("/")
-		if scurt in NUME_PACHET or scurt == NUME_NUCLEU_VUPLUS:
+		if scurt in NUME_PACHET or scurt in (NUME_NUCLEU_VUPLUS, NUME_NUCLEU_UIMAGE):
 			if dosar not in dosare:
 				dosare[dosar] = {}
 				ordine.append(dosar)
@@ -1142,6 +1143,8 @@ def _nume_din_zip(z, cu_marcaj=True, masina=None):
 		if "kernel.bin" not in dosare[d] and NUME_NUCLEU_VUPLUS in dosare[d]:
 			dosare[d]["kernel.bin"] = dosare[d][NUME_NUCLEU_VUPLUS]
 			dosare[d]["vuplus"] = True
+		if "kernel.bin" not in dosare[d] and NUME_NUCLEU_UIMAGE in dosare[d]:
+			dosare[d]["kernel.bin"] = dosare[d][NUME_NUCLEU_UIMAGE]
 	cerute = ("kernel.bin", "rootfs.tar.bz2") + ((NUME_MARCAJ,) if cu_marcaj else ())
 	bune = [d for d in ordine if all(x in dosare[d] for x in cerute)]
 	if masina and re.fullmatch(r"vu[a-z0-9]+", masina):
