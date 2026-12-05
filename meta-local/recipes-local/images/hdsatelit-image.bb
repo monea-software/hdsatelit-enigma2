@@ -180,6 +180,11 @@ HDS_SMOKE_TOOL := "${THISDIR}/../../files/hds-smoke-gate.py"
 inherit hds-smoke
 HDS_VENDOR_TOOL := "${THISDIR}/../../files/hds-vendor-gate.py"
 inherit hds-vendor
+# Zgemma H7, H17 COMBO, H9 SE, H9 COMBO, H9 TWIN SE (ZGA0412A, 04.12.2026): ce tine numai de masina (pachetele inchise ale
+# portii vendor de mai jos, paza pornirii, locul arhivei) sta in recipes-local/images/hds-zgemma-<masina>.inc; pe celelalte
+# masini fisierul nu exista si include nu face nimic. Randul sta aici, nu langa HDS_VENDOR_PACHETE_INCHISE, ca ramurile
+# celorlalte modele (care adauga acolo) sa se uneasca fara conflict.
+include recipes-local/images/hds-zgemma-${MACHINE}.inc
 # Poarta vendor pe model (PRT0212B, 03.12.2026). Catalogul aprobat e files/hds-vendor/<MACHINEBUILD>.json, scris de
 # receptor/imagine-hdsatelit/oe-build/fa-catalog-vendor.py NUMAI din arhivele fixate in retete (DL_DIR, stratul OE-Alliance) si
 # din schimbarile retetelor refacute pe ele, niciodata din radacina verificata; se revizuieste si se comite ca orice cod.
@@ -1619,7 +1624,14 @@ hds_copie_sistem_flash_mic() {
 
 # H7: acelasi defconfig ca H17, verificat din nou pentru portul V13.
 BAD_RECOMMENDATIONS:remove:h7 = "kernel-module-wireguard kernel-module-wireguard-4.4.35 wireguard-module"
-IMAGE_ROOTFS_SIZE:h7 = "655360"
+# H7: ext4-ul radacinii e cat partitia lui (ZHS0512A, 05.12.2026). Clasa masinii, airdigital-emmc_image_multiboot.bbclass
+# (meta-airdigital), face p3 linuxrootfs de ROOTFS_PARTITION_SIZE = 1048576 KiB (1 GiB), cu STARTUP root=/dev/mmcblk0p3
+# rootsubdir=linuxrootfs1; locurile 2-4 stau pe userdata (p8). La fel geamanul AX HD51 (hdemmc_image_multiboot): disk.img-ul
+# nostru 0.8.0 din 27.11 are p3 de 1048576 KiB si ext4-ul de 786432 KiB. Cei 655360 KiB de aici veneau de la H17, unde
+# limita e userdata-ul din disk.img-ul de 1 GiB al clasei 16gb, nu partitia H7; A5 (568,8 MiB) nu mai incapea in ei cu 5%
+# rezerva. resizerootfs nu intra (hds-zgemma-h7.inc), deci ext4-ul din disk.img nu creste pe receptor: trebuie sa fie cat
+# partitia. _multi.zip are rootfs.tar.bz2, dezarhivat in p3/linuxrootfs1. Proba: R/ZHS0512A, test_zhs0512a_h7_loc_080.
+IMAGE_ROOTFS_SIZE:h7 = "1048576"
 IMAGEDIR:zgemmah7 = "zgemma/h7"
 HDS_MARCAJ_ZIP:zgemmah7 = "${IMAGE_NAME}_multi.zip"
 
