@@ -74,3 +74,29 @@ The manufacturer recipes (`maxytec-*`) need its OE-Alliance layer in `bblayers.c
 
 This is an alpha image: the Dolby sound fix is checked on a computer (the libraries and their links), not yet on a real
 Novaler Multibox 4K PRO; the receiver parts are proven by testers.
+
+## Actualizarea din 05.12.2026: feedul 0.8.0, a19 (parseFont)
+
+Pachetele enigma2-hdsatelit, enigma2-hdsatelit-oaweather-compat si enigma2-hdsatelit-youtube cu versiunea
+0.8.0+git59+pf1+64fc9a5223-r6, pentru multibox, multiboxse si multiboxpro, sunt facute din pachetele imaginii alfa din
+05.12.2026 (imaginea e03891e4b, stratul d9ca9a048), cu o singura schimbare in cod: in enigma2/skin.py functia parseFont
+primeste scala implicita ((1, 1), (1, 1)), ca pluginurile care o cheama cu un singur argument (de pilda Novaler Store) sa
+mearga. In enigma2-hdsatelit se schimba numai skin.py si skin.pyc (compilat din skin.py cu Python 3.14, optimize=1); restul
+fisierelor raman octet cu octet cele din constructie. In preinst si postinst se adauga doua blocuri de shell: primul pastreaza
+peste actualizare fisierele .py/.js/.xml/.json schimbate de mana pe receptor, al doilea cere repornirea completa a receptorului
+cand decodorul AC-3 al placii (libHA.AUDIO.MULTI.decode.so) nu e inca incarcat. oaweather-compat si youtube primesc numai
+versiunea noua in control. Uneltele cu care s-au facut pachetele sunt in actualizari/0.8.0-pf1/ (fa_pf1.py, nov_petice.py,
+petice_control.py).
+
+## Update of 05.12.2026: 0.8.0 feed, a19 (parseFont)
+
+The packages enigma2-hdsatelit, enigma2-hdsatelit-oaweather-compat and enigma2-hdsatelit-youtube with version
+0.8.0+git59+pf1+64fc9a5223-r6, for multibox, multiboxse and multiboxpro, are made from the packages of the alpha image of
+05.12.2026 (image e03891e4b, build layer d9ca9a048), with a single code change: in enigma2/skin.py the parseFont function gets
+a default scale ((1, 1), (1, 1)), so plugins that call it with one argument (for example Novaler Store) work. In
+enigma2-hdsatelit only skin.py and skin.pyc change (skin.pyc is compiled from skin.py with Python 3.14, optimize=1); all other
+files are byte for byte those of the build. Two shell blocks are added to preinst and postinst: the first keeps files changed
+by hand on the receiver (.py/.js/.xml/.json) across the update, the second asks for a full restart of the receiver when the
+board's AC-3 decoder (libHA.AUDIO.MULTI.decode.so) is not loaded yet. oaweather-compat and youtube only get the new version in
+their control file. The tools used to make the packages are in actualizari/0.8.0-pf1/ (fa_pf1.py, nov_petice.py,
+petice_control.py).
