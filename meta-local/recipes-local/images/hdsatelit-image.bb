@@ -216,6 +216,11 @@ HDS_VENDOR_PACHETE_INCHISE[vusolose] = "firmware-mn8847x vuplus-dvb-proxy-vusolo
 # Zgemma H8: legatura /usr/lib/hisilicon/ld-linux.so are tinta absoluta; poarta o rezolva in radacina (PRT0212B)
 HDS_VENDOR_PACHETE_INCHISE[zgemmah82hplus] = "airdigital-bootargs-3716mv430 airdigital-dvb-modules-h8 airdigital-fastboot-3716mv430 airdigital-libs-3716mv430 airdigital-tntfs-3716mv430 firmware-mn8847x firmware-rtl8192cu"
 HDS_VENDOR_PACHETE_INCHISE[zgemmah8se] = "airdigital-bootargs-3798mv200 airdigital-dvb-modules-h8se airdigital-fastboot-3798mv200 airdigital-libs-3798mv200 airdigital-mali-3798mv200 airdigital-tntfs-3798mv200 firmware-mn8847x firmware-rtl8192cu kernel-module-mali-4.4.35 kernel-module-mali-h8se"
+# Referinta initiala din surse fixate; --acoperire cere inventarul primei constructii reale.
+HDS_VENDOR_PACHETE_INCHISE[novaler4kse] = "firmware-mn8847x maxytec-bootargs-multiboxse maxytec-dvb-modules-multiboxse maxytec-libs-3798mv200 maxytec-mali-3798mv200 maxytec-tntfs-3798mv200"
+# MBX0412A: aceeasi referinta din surse pentru Multibox 4K PRO si 4K; --acoperire cere inventarul primei constructii reale.
+HDS_VENDOR_PACHETE_INCHISE[novaler4kpro] = "firmware-mn8847x maxytec-bootargs-multiboxpro maxytec-dvb-modules-multiboxpro maxytec-libs-3798mv200 maxytec-mali-3798mv200 maxytec-tntfs-3798mv200"
+HDS_VENDOR_PACHETE_INCHISE[novaler4k] = "firmware-mn8847x maxytec-bootargs-multibox maxytec-dvb-modules-multibox maxytec-libs-3798mv200 maxytec-mali-3798mv200 maxytec-tntfs-3798mv200"
 HDS_VENDOR_REQUIRED_PACKAGES = "${@d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE', d.getVar('MACHINEBUILD') or '') or ''}"
 HDS_VENDOR_CATALOG = "${@'%s/%s.json' % (d.getVar('HDS_VENDOR_DIR'), d.getVar('MACHINEBUILD')) if d.getVar('HDS_VENDOR_REQUIRED_PACKAGES') else ''}"
 
