@@ -88,6 +88,9 @@ dnl Only these boards install the model-specific remote module and key map.
 AM_CONDITIONAL(HDS_ZGEMMA, test "$BOXTYPE" = "h8" || test "$BOXTYPE" = "h8se")
 AC_MSG_CHECKING([whether boxtype $BOXTYPE uses the HiSilicon still picture path])
 case "$BOXTYPE" in
+dnl Zgemma H9.2H SE / H9S SE, H9 COMBO / H9 TWIN, H9 TWIN SE (h9se, h9combo, h9combose: Hi3798MV200, meta-airdigital, no
+dnl libreader) are HiSilicon boards like h8se; without this entry they were built on the generic path (ZGA0412A, 04.12.2026).
+	h9se|h9combo|h9combose|\
 	u5|u5pvr|u51|u52|u54|u55|u56|u57|u571|u41|u42|u43|u45|u53|u532|u533|\
 	sf8008|sf8008m|sx988|ip8|ustym4kpro|ustym4kottpremium|ustym4ks2ottx|gbmv200|beyonwizv2|viper4k|dagsmv200|og2ott4k|og2s4k|sfx6008|sx88v2|h8|h8se)
 		AC_DEFINE([HAVE_HISILICON],[1],[Define to 1 on HiSilicon boxes where video0 and audio0 share one player])
