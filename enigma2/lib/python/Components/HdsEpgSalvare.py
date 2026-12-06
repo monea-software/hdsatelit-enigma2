@@ -76,7 +76,26 @@ def _leaga_iesirea():
 		pass
 	_iesire_legata = True
 
-CALE = "/home/root/epg.dat"
+CALE_NAND = "/home/root/epg.dat"
+# DHB0412A (04.12.2026): Dreambox DM500HD varianta B (varianta=nand-mica in /etc/hdsatelit-model) are tot sistemul in
+# memoria interna si numai ~8 MiB scriibili, iar ghidul are pana la 7 MB (masurat pe receptor). Acolo ghidul intern sta
+# in RAM (/var/volatile) si se reface din satelit dupa o repornire a receptorului; pastrat intre porniri numai pe un disc
+# ales de om (config.misc.hds_epg_loc), ca pana acum.
+CALE_RAM = "/var/volatile/epg.dat"
+
+
+def cale_interna(fisier_model="/etc/hdsatelit-model"):
+	"""CALE_RAM pe un receptor cu varianta=nand-mica, altfel CALE_NAND (ca pana acum)"""
+	try:
+		with open(fisier_model, "r") as f:
+			if any(r.strip() == "varianta=nand-mica" for r in f):
+				return CALE_RAM
+	except (IOError, OSError):
+		pass
+	return CALE_NAND
+
+
+CALE = cale_interna()
 CALE_VECHE = "/hdd/epg.dat"
 SALVARE_ORE = 6
 INTERN = "intern"
