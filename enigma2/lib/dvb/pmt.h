@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <lib/base/buffer.h>
+#include <lib/base/filepush.h>
 #include <lib/dvb/idvb.h>
 #include <lib/dvb/dvb.h>
 #include <lib/dvb/idemux.h>
@@ -78,6 +79,7 @@ public:
 	static RESULT register_service( const eServiceReferenceDVB &ref, int demux_nums[2], eDVBCAService *&caservice, const void *owner = nullptr, uint32_t usage = 1 );
 	static RESULT unregister_service( const eServiceReferenceDVB &ref, int demux_nums[2], eTable<ProgramMapSection> *ptr, const void *owner = nullptr );
 	void buildCAPMT(eTable<ProgramMapSection> *ptr);
+	bool replaceDecodeDemux(const void *owner, int data, int before, int after);
 	bool retryLiveStartup(const void *owner);
 	sigc::signal<void(long long)> caPmtTrimis;
 
@@ -115,6 +117,9 @@ class eDVBServicePMTHandler: public sigc::trackable
 
 	eUsePtr<iDVBChannel> m_channel;
 	eUsePtr<iDVBPVRChannel> m_pvr_channel;
+	ePtr<iTsSource> m_pvr_init_source;
+	std::shared_ptr<eFilePushStartup> m_pvr_init;
+	void clearPvrInit();
 	ePtr<eDVBResourceManager> m_resourceManager;
 	ePtr<iDVBDemux> m_demux, m_pvr_demux_tmp;
 
@@ -134,6 +139,13 @@ class eDVBServicePMTHandler: public sigc::trackable
 		   m_hds_pmt_devreme = acel PID pana la primul PAT, altfel -1 (PMT-ul porneste dupa PAT, ca inainte) */
 	int m_hds_pmt_devreme;
 	void pornesteTabele(bool rapid);
+		/* HDSatelit (0.8.0, PMT0412A): PAT-ul transponderului fara SID-ul serviciului (sau gol, forumul nostru 800: 13E
+		   11895 V, TSID 1074): PMT-ul se citeste de pe PID-ul tinut minte (cPMTPID, lamedb c:19), cu setarea
+		   config.usage.hds_pmt_din_memorie. m_hds_pmt_rezerva = PID-ul pe care merge filtrul PMT asa, altfel -1; o
+		   actualizare a PAT-ului tot fara SID nu-l mai reporneste. pidPmtRezerva(): PID-ul tinut minte bun de folosit, sau -1. */
+	int m_hds_pmt_rezerva;
+	int pidPmtRezerva();
+	void hdsPmtSosit(int error);
 	
 	uint32_t m_access_usage = 1;
 	int m_use_decode_demux;
@@ -322,6 +334,7 @@ public:
 	int getProgramInfo(program &program);
 	int getDataDemux(ePtr<iDVBDemux> &demux);
 	int getDecodeDemux(ePtr<iDVBDemux> &demux);
+	int getFCCDecodeDemux(ePtr<iDVBDemux> &demux);
 	/* HD Satelit (CI+, lib/dvb_ci/hdscica.h): numarul CA al demuxului decodorului, daca a fost deja aflat (-1 altfel); nu cere demux */
 	int getDecodeDemuxNum() { return m_decode_demux_num == 0xFF ? -1 : (int)m_decode_demux_num; }
 	PyObject *getCaIds(bool pair=false); // caid / ecmpid pair
@@ -334,6 +347,8 @@ public:
 	void resetCachedProgram() { m_have_cached_program = false; }
 		/* citirea AIT-ului HbbTV (oprita din oficiu); se cere inainte de tune / tuneExt */
 	void setAITReading(bool on) { m_ait_wanted = on; }
+	/* A prepared service already has its PMT when it becomes the visible channel. */
+	void refreshAITReading() { updateAIT(); }
 		/* CA PMT-ul din memorie (vezi m_ca_din_memorie); oprit din oficiu, se cere inainte de tune / tuneExt */
 	void setCaDinMemorie(bool on) { m_ca_din_memorie = on; }
 #ifndef SWIG

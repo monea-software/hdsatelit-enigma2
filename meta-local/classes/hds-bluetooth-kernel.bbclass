@@ -50,13 +50,66 @@ python hds_bt_configure() {
 }
 
 hds_bt_oldconfig() {
-    oe_runmake -C ${S} O=${B} olddefconfig
+    if grep -q 'olddefconfig' "${S}/scripts/kconfig/Makefile"; then
+        oe_runmake -C ${S} O=${B} olddefconfig
+    else
+        oe_runmake -C ${S} O=${B} oldnoconfig
+    fi
+}
+
+# MOD0512A (05.12.2026): pentru nucleele < 3.7 (vezi __anonymous). oldnoconfig din 3.2 pune simbolurile noi pe valoarea
+# implicita (redenumit olddefconfig in 3.7), deci acelasi efect; UHID (3.6), BT_BCM, BT_INTEL, BT_RTL, BT_MTK si HID_GENERIC
+# se cer numai daca nucleul le are in Kconfig. Pe linux-dreambox 3.2 raman cerute BT_HCIBTUSB si BT_HIDP (proba pe .config-ul
+# DM800SE: R/MOD0512A/proba_kconfig_32.sh).
+python hds_bt_configure_vechi() {
+    import pathlib
+    import re
+    import subprocess
+    source = pathlib.Path(d.getVar('S'))
+    config = pathlib.Path(d.getVar('B')) / '.config'
+    values = dict(re.findall(r'^CONFIG_(\w+)=(.*)$', config.read_text(), re.M))
+    if values.get('USB') not in ('y', 'm'):
+        return
+    symbols = set()
+    for folder in ('net/bluetooth', 'drivers/bluetooth', 'drivers/hid'):
+        for path in (source / folder).rglob('Kconfig*'):
+            symbols.update(re.findall(r'^\s*(?:menu)?config\s+(\w+)', path.read_text(), re.M))
+    options = []
+    for name, value in re.findall(r'^CONFIG_(\w+)=(\w+)', pathlib.Path(d.getVar('HDS_BT_FRAGMENT')).read_text(), re.M):
+        if name not in symbols:
+            continue
+        if name in ('BT', 'HID') and values.get(name) in ('y', 'm'):
+            continue
+        options += ['--module' if value == 'm' else '--enable', name]
+    subprocess.check_call([str(source / 'scripts/config'), '--file', str(config)] + options)
+    bb.build.exec_func('hds_bt_oldconfig_vechi', d)
+    values = dict(re.findall(r'^CONFIG_(\w+)=(.*)$', config.read_text(), re.M))
+    required = ['BT_HCIBTUSB', 'BT_HIDP']
+    required += [name for name in ('UHID', 'BT_BCM', 'BT_INTEL', 'BT_RTL', 'BT_MTK', 'HID_GENERIC') if name in symbols]
+    missing = [name for name in required if values.get(name) != 'm']
+    if missing:
+        bb.fatal('Bluetooth USB/HID: missing modules for %s: %s' % (d.getVar('MACHINE'), ', '.join(missing)))
+    bb.note('Bluetooth USB/HID modules verified for %s (kernel < 3.7)' % d.getVar('MACHINE'))
+}
+
+hds_bt_oldconfig_vechi() {
+    if grep -qw olddefconfig ${S}/scripts/kconfig/Makefile; then
+        oe_runmake -C ${S} O=${B} olddefconfig
+    else
+        oe_runmake -C ${S} O=${B} oldnoconfig
+    fi
 }
 
 python __anonymous() {
     if bb.data.inherits_class('kernel', d):
         d.appendVarFlag('do_patch', 'postfuncs', ' hds_bt_patch')
-        d.appendVarFlag('do_configure', 'postfuncs', ' hds_bt_configure')
+        # MOD0512A (05.12.2026): nucleele mai vechi de 3.7 (Dreambox DM800SE, DM500HD, DM800, DM800SE V2: linux-dreambox 3.2)
+        # nu au tinta olddefconfig si nici UHID (3.6): acolo ruleaza hds_bt_configure_vechi. Alegerea se face aici, nu in
+        # hds_bt_configure, ca semnatura configurarii nucleului sa ramana aceeasi pe toate celelalte modele.
+        import re
+        m = re.match(r'(\d+)\.(\d+)', d.getVar('PV') or '')
+        vechi = bool(m) and (int(m.group(1)), int(m.group(2))) < (3, 7)
+        d.appendVarFlag('do_configure', 'postfuncs', ' hds_bt_configure_vechi' if vechi else ' hds_bt_configure')
         d.appendVarFlag('do_patch', 'file-checksums', ' %s:True' % d.getVar('HDS_BT_LEGACY_PATCH'))
         d.appendVarFlag('do_configure', 'file-checksums', ' %s:True' % d.getVar('HDS_BT_FRAGMENT'))
 }

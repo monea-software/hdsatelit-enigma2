@@ -359,7 +359,7 @@ def _pornireInLucru(hm, dispozitiv):
 	return any(t and t[0] == ("sistem", dispozitiv) for t in list(getattr(hm, "_mount_plan_queue", None) or []))
 
 
-def _randPornire(H, dispozitiv, p, listat):
+def _randPornire(H, dispozitiv, p, listat, hm=None):
 	"""Randul discului de pornire: fara alegeri si fara demontare. `p` None: partitia nu e in manager (nemontata)."""
 	loc = (getattr(p, "mountpoint", "") or "") if listat else ""
 	rand = {"dispozitiv": dispozitiv, "nume": "%s (%s)" % (_("Discul de pornire"), dispozitiv),
@@ -367,6 +367,10 @@ def _randPornire(H, dispozitiv, p, listat):
 		"stare": "montat" if listat else "se_monteaza", "loc": loc,
 		"locuri": [m for m in H.findMountpoints(dispozitiv) if m.startswith(MEDIA)], "ales": "", "alegeri": [],
 		"sd": False, "poate_demonta": False, "poate_monta": False, "pornire": True}
+	if getattr(p, "date_imagine", None) or getattr(hm, "system_root_data", False):
+		rand["date_imagine"] = True
+		if not listat and not _pornireInLucru(hm, dispozitiv):
+			rand["stare"] = "nefolosit"
 	if p is None:
 		rand["nemontat"] = True
 	return rand
@@ -378,6 +382,8 @@ def _monteazaPornirea(hm, dispozitiv):
 	if dispozitiv in hm.pending or any(getattr(p, "device", None) == dispozitiv for p in hm.partitions):
 		return False
 	if _pornireInLucru(hm, dispozitiv):
+		return False
+	if getattr(hm, "system_root_data", False) and getattr(hm, "system_data_status", "") == "nefolosit":
 		return False
 	radacina = hm.externalRoot()
 	if not radacina or radacina.get("partitie") != dispozitiv:
@@ -422,6 +428,8 @@ def notaRand(rand, locInregistrari=None):
 	if not (rand or {}).get("pornire"):
 		return ""
 	text = textPornire()
+	if rand.get("date_imagine"):
+		return text + " " + _("Dosarul de lucru este în imaginea de pe USB. Nu este loc pentru înregistrări sau copii de siguranță; datele lui nu se păstrează la reinstalare.")
 	cale = (locInregistrari or _locInregistrari)()
 	if cale and rand.get("stare") == "montat" and _peLoc(cale, rand):
 		text += " " + _("Înregistrările se salvează pe el, în %s.") % cale
@@ -458,7 +466,7 @@ def lista(hm=None):
 			continue
 		listat = p in hm.partitions
 		if estePornirea(dev, hm, p):
-			rez.append(_randPornire(H, dev, p, listat))
+			rez.append(_randPornire(H, dev, p, listat, hm))
 			continue
 		eticheta = H.deviceLabel(dev)
 		mediu, sd = _feluri(p)
@@ -469,13 +477,13 @@ def lista(hm=None):
 			alegeri.append([valoare, _("Automat") if not valoare else text])
 		rez.append({"dispozitiv": dev, "nume": _numele(p, dev, eticheta), "eticheta": eticheta, "marime": _marime(dev),
 			"sistem": H.deviceFsType(dev), "stare": "montat" if listat else "se_monteaza", "loc": loc,
-			"locuri": [m for m in H.findMountpoints(dev)], "ales": info.get("valoare", ""), "alegeri": alegeri, "sd": sd,
+			"oferta": info.get("oferta", ""), "locuri": [m for m in H.findMountpoints(dev)], "ales": info.get("valoare", ""), "alegeri": alegeri, "sd": sd,
 			"poate_demonta": listat, "poate_monta": False, "schimb_hdd": mediu and listat and loc.rstrip("/") != HDD})
 	if pornire and pornire not in partitii and _prezent(pornire):
 		# lasat deoparte de _partitiiAle (de pilda pe un card SD) sau iesit din manager (prima montare cazuta, ori scos din
 		# liste): in al doilea caz reparaNecunoscute il monteaza la loc
 		p = next((x for x in hm.partitions if getattr(x, "device", None) == pornire), None) or hm.pending.get(pornire)
-		rand = _randPornire(H, pornire, p, p is not None and p in hm.partitions)
+		rand = _randPornire(H, pornire, p, p is not None and p in hm.partitions, hm)
 		if p is None and _pornireInLucru(hm, pornire):
 			rand.pop("nemontat", None)
 		rez.append(rand)
@@ -547,6 +555,8 @@ def _sfatDiscPrincipal(rez, hm, H):
 
 def textStare(rand):
 	"""Starea unui rand, in cuvinte."""
+	if rand["stare"] == "nefolosit":
+		return _("Dosarul de lucru al imaginii nu este folosit în /media/hdd.")
 	if rand["stare"] == "demontat":
 		if rand.get("sd"):
 			return _("Demontat. Poți scoate cardul; ca să-l montezi la loc, scoate-l și pune-l din nou.")
@@ -701,7 +711,7 @@ def _ceasNou(functie):
 	return t
 
 
-def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None):
+def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None, oferta=None):
 	"""Porneste lucrarea (pe firul interfetei). -> (bun, mesaj): bun=False cu motivul cand nu porneste. Starea se
 	citeste cu stareLucru() (ecranul si pagina o urmaresc)."""
 	hm = _hm(hm)
@@ -727,13 +737,14 @@ def porneste(fel, dispozitiv, nume=None, hm=None, cere=None, ceas=None):
 	if cere is None:
 		from Components.HdsStocareDisc import cere
 	_stare["gen"] += 1
-	l = {"fel": fel, "dispozitiv": dispozitiv, "nume": nume, "stare": IN_LUCRU, "mesaj": _("Se lucrează..."),
+	l = {"fel": fel, "dispozitiv": dispozitiv, "nume": nume, "oferta": oferta, "stare": IN_LUCRU, "mesaj": _("Se lucrează..."),
 		"timp": time.time(), "sfarsit": None, "gen": _stare["gen"], "pas": "fir", "pana": 0, "vechi": ""}
 	_stare["lucru"] = l
 	cheie = ("montare-discuri", l["gen"])
 	if fel == LOC:
 		pana = time.monotonic() + TERMEN_FIR_S
-		functie = lambda: hm.setMediaName(dispozitiv, nume, valid=lambda: time.monotonic() < pana)
+		optiuni = {"oferta": oferta} if oferta is not None else {}
+		functie = lambda: hm.setMediaName(dispozitiv, nume, valid=lambda: time.monotonic() < pana, **optiuni)
 	elif fel == DEMONTARE:
 		inregistrari = _inregistrari()
 		def functie():
@@ -778,6 +789,22 @@ def pas(hm=None, stare=None, acum=None):
 			_termina(l, False, _("Discul nu răspunde la timp. Încearcă din nou."))
 			return
 		_dupaFir(l, rez["valoare"], hm, acum)
+	elif l["pas"] == "identitate":
+		if stare is None:
+			from Components.HdsStocareDisc import stare
+		rez = stare(l["cheie_identitate"])
+		if rez is None or rez["stare"] == "asteapta":
+			return
+		v = rez.get("valoare") or {}
+		p = v.get("partitie")
+		if rez["stare"] != "gata" or not v.get("bun") or not any(x is p for x in list(hm.partitions) + list(hm.pending.values())) or not hm.mediaNameOfferValid(l["dispozitiv"], l["oferta"], connection=l["dupa_identitate"] == "loc", readUuid=False):
+			_termina(l, False, _("Discul s-a schimbat sau oferta a expirat. Actualizează lista discurilor și alege din nou."))
+			return
+		if l["dupa_identitate"] == "loc":
+			l["identitate_loc"] = True
+			_dupaFir(l, l.pop("rezultat_loc"), hm, acum)
+		else:
+			_incheieNumele(l, hm, acum)
 	elif l["pas"] == "nume":
 		_asteaptaNumele(l, hm, acum)
 
@@ -802,6 +829,10 @@ def _dupaFir(l, valoare, hm, acum):
 		valoare = valoare or {}
 		if not valoare.get("result"):
 			_termina(l, False, valoare.get("message") or _("Numele nu se poate schimba acum."))
+			return
+		if l.get("oferta") is not None and not l.pop("identitate_loc", False):
+			l["rezultat_loc"] = valoare
+			_cereIdentitate(l, hm, "loc")
 			return
 		if valoare.get("dupa_repornire"):
 			# 0.8.0 (SBD1): locul e tinut de card sau de discul de pornire; numele se schimba la pornirea urmatoare. Caile
@@ -870,6 +901,26 @@ def _asteaptaNumele(l, hm, acum):
 	if p is None:
 		if acum >= l["pana"]:
 			_termina(l, False, _("Discul nu s-a montat la timp. Scoate-l și pune-l din nou."))
+		return
+	if l.get("oferta") is not None:
+		_cereIdentitate(l, hm, "nume")
+		return
+	_incheieNumele(l, hm, acum)
+
+
+def _cereIdentitate(l, hm, dupa):
+	# Numai workerul citeste UUID-ul; o fotografie tardiva nu autorizeaza montarea.
+	l.update(pas="identitate", dupa_identitate=dupa, cheie_identitate=("montare-identitate", l["gen"], dupa))
+	def citeste():
+		p = hm.mediaPartition(l["dispozitiv"])
+		return {"bun": hm.mediaNameOfferValid(l["dispozitiv"], l["oferta"], connection=dupa == "loc"), "partitie": p}
+	l["cere"](l["cheie_identitate"], citeste, termen=TERMEN_FIR_S, varsta=VARSTA_LUCRU_S)
+
+
+def _incheieNumele(l, hm, acum):
+	p = _partitiaListata(hm, l["dispozitiv"])
+	if p is None:
+		_termina(l, False, _("Discul ales nu mai este conectat. Alege din nou."))
 		return
 	nou = getattr(p, "mountpoint", "") or ""
 	schimbate = mutaCaile(l["vechi"], nou) if l["vechi"] else []

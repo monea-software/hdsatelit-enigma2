@@ -203,7 +203,7 @@ def foloseste(argumente, L=None):
 
 def argumente(request):
 	"""Argumentele cererii ca text: {cheie: text}, fara token; numai cheile cunoscute."""
-	permise = set(("punct", "dispozitiv", "nume", "pornit"))
+	permise = set(("punct", "dispozitiv", "nume", "pornit", "oferta"))
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
@@ -227,7 +227,7 @@ def alegeNumeMedia(argumente, L=None):
 	elif "nume" not in argumente:
 		rez = {"result": False, "message": _t(N_("Nu s-a trimis niciun nume.")), "amanat": False}
 	else:
-		rez = L.alegeNumeMedia(dispozitiv, argumente["nume"])
+		rez = L.alegeNumeMedia(dispozitiv, argumente["nume"], oferta=argumente.get("oferta", ""))
 	starea = stare(L)
 	starea.update(rez)
 	return starea
@@ -627,7 +627,7 @@ function foloseste(k){
   });
 }
 function schimbaNumeMedia(k, nume){
-  var q = new URLSearchParams(); q.set("dispozitiv", k.dispozitiv); q.set("nume", nume);
+  var q = new URLSearchParams(); q.set("dispozitiv", k.dispozitiv); q.set("nume", nume); q.set("oferta", (k.nume_media || {}).oferta || "");
   NUME_OCUPAT = k.dispozitiv;
   NUME_RASPUNS = {dispozitiv: k.dispozitiv, text: "Se trimite...", detaliu: "", eroare: false};
   if(ULTIMA){ arata(ULTIMA); }

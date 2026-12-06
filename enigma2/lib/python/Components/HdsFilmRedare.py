@@ -189,6 +189,13 @@ TXT_DRM_TITLU = N_("Canal protejat (DRM)")
 TXT_DRM = N_("Televiziunea trimite acest canal criptat (DRM), iar receptorul nu îl poate decripta.")
 TXT_DRM_FILM_TITLU = N_("Film protejat (DRM)")
 TXT_DRM_FILM = N_("Filmul vine criptat (DRM), iar receptorul nu îl poate decripta.")
+# DRL0412A (cererea: "sa scrie ... ca licenta e contra cost si se poate obtine doar de producatorul
+# receptorului" si "sa scrie asta si in mesajul de pe receptor"): de ce, numai la un canal, lipit dupa TXT_DRM (text
+# separat, ca traducerile lui TXT_DRM sa ramana bune). Verificat pe paginile Microsoft PlayReady (licensing): clientul se da
+# numai sub contractul Final Product License, cu taxe, firmelor, cu certificatul Microsoft al fiecarui produs; canalele
+# DVB-I protejate din registre (AnixeTV, Action 24, RTL) sunt numai PlayReady. Nu orice DRM e PlayReady: "de obicei".
+# Acelasi text in pagina web Priveste (HdsWebControl/internet_web.py).
+TXT_DRM_LICENTA = N_("De obicei, protecția este PlayReady, de la Microsoft. Licența lui este contra cost și se dă numai producătorilor de receptoare, așa că o imagine gratuită ca a noastră nu o poate include.")
 _HTTP = re.compile(r"\bhttp-(\d{3})\b")
 PENTRU_CANAL = {
 	TXT_REFUZ: TXT_CANAL_REFUZ,
@@ -560,7 +567,8 @@ def verdictDrm(tehnic="", canal=True):
 	(canal=False, TDN0212G); felul "drm" is not transient, so Components/HdsIptvReconectare does not retry."""
 	if not canal:
 		return Verdict("drm", True, _t(TXT_DRM_FILM_TITLU), _t(TXT_DRM_FILM), tehnic)
-	return Verdict("drm", True, _t(TXT_DRM_TITLU), _t(TXT_DRM), tehnic)
+	# DRL0412A: la canal si de ce (licenta PlayReady); fereastra de mesaj creste pana la 9 randuri, apoi trece pe pagini
+	return Verdict("drm", True, _t(TXT_DRM_TITLU), _t(TXT_DRM) + " " + _t(TXT_DRM_LICENTA), tehnic)
 
 
 def _protejatDrm(cale):

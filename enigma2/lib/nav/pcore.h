@@ -18,6 +18,7 @@ public:
 	
 	RESULT playService(const eServiceReference &service);
 	RESULT stopService();
+	RESULT stopServiceForZap();
 	RESULT pause(int p);
 	SWIG_VOID(RESULT) getCurrentService(ePtr<iPlayableService> &SWIG_OUTPUT);
 

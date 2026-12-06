@@ -93,7 +93,7 @@ def pachete(U, H, discuri, candidati=None):
 		# lista de pe televizor
 		stick = getattr(U, "scurtNumeStick", lambda m: None)(c.get("nume_stick"))
 		# stickul pus pe numai citire, fara alt disc pentru dezarhivare (U.marcheazaMediu); verificarea e in pagina Discurile
-		fara_loc = bool(c.get("numai_citire")) and not c.get("loc_lucru") and c.get("fel") != "rea"
+		fara_loc = bool(c.get("numai_citire")) and not c.get("loc_lucru") and not U.pachetRefuzat(c)
 		rez.append({
 			# copia completa facuta de receptor (HdsCopieImagine): „Copia completă din <data, ora>”, ca pe televizor
 			"nume": U.numeImagineStraina(c) if c.get("fel") == "straina" else (U.titluPachet(c) if getattr(
@@ -107,7 +107,7 @@ def pachete(U, H, discuri, candidati=None):
 			"bun": cod == H.PACHET_BUN and not stick and not fara_loc,
 			"verdict": stick or (_t("Pe stick se poate numai citi") if fara_loc else "") or (
 				(U.textScurtStrain(c) if hasattr(U, "textScurtStrain") else _t("Nu este imagine HD Satelit și nu o putem verifica"))
-				if c.get("fel") == "straina" else H.scurtRefuz(cod)),
+				if c.get("fel") == "straina" else U.scurtRefuzPachet(c)),
 			"text": (_t("Pune stickul în calculator, schimbă-i numele într-unul fără spații și fără semne (de exemplu "
 				"HDSATELIT), apoi introdu-l din nou în receptor.") if stick else "") or (U.textStickCazut(c, cu_ok=False) if fara_loc else "") or text or "",
 			"repara": _t("Repară") if fara_loc and c.get("disc_reparat") else "",
@@ -310,7 +310,10 @@ def rute(baza, resource, NOT_DONE_YET, U=None, H=None, sesiune=None, R=None):
 		def render_GET(self, request):
 			try:
 				u, h = _u(U), _h(H)
-				discuri = u._discuriMontate()
+				from collections import namedtuple
+				Disc = namedtuple("DiscCautareWeb", "mountpoint description device")
+				discuri = tuple(Disc(d.mountpoint, getattr(d, "description", ""), getattr(d, "device", None))
+					for d in u._discuriMontate())
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 			resursa = self

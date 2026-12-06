@@ -30,6 +30,19 @@ _VERSIUNE_NUCLEU = re.compile(r"^\d+\.\d+\.\d+ \d{4}-\d{2}-\d{2}$")
 FISIER_REGULI_MODEL = "/etc/hdsatelit-model"
 
 
+# Imaginile comune mai multor modele (aceeasi masina, aceeasi arhiva): numele aratat vine din tipul placii scris de driver
+# (/proc/stb/info/boxtype, fara spatii, cu litere mici), nu din „model=” al regulilor, care numeste numai primul model (PUB0512C,
+# 05.12.2026, JAKITAKI pe forumul 829: pe un Zgemma H9S SE, Despre imagine arata „Zgemma H9.2H SE”). Valorile sunt cele din
+# boxtype= al regulilor (hdsatelit-modele/zgemmah92hse si zgemmah9combo, cu sursele lor): H9.2H.SE pe H9.2H SE (iesire reala
+# publica), h9se / h9s.se / h9.s.se pe H9S SE, h9.2s.se pe H9.2S SE; „H9 Combo” pe H9 COMBO si „H9Twin” pe H9 TWIN. Un tip
+# necunoscut lasa numele din reguli, ca pana acum.
+VARIANTE_MODEL = {
+	"zgemmah92hse": {"h9.2h.se": "Zgemma H9.2H SE", "h9se": "Zgemma H9S SE", "h9sse": "Zgemma H9S SE",
+		"h9s.se": "Zgemma H9S SE", "h9.s.se": "Zgemma H9S SE", "h9.2s.se": "Zgemma H9.2S SE"},
+	"zgemmah9combo": {"h9combo": "Zgemma H9 COMBO", "h9twin": "Zgemma H9 TWIN"},
+}
+
+
 # cipurile HiSilicon din /proc/stb/info/chipset ("3798mv200", "hi3716mv430" pe ZGEMMA H8.2H Plus): numele cu firma
 _HISILICON = re.compile(r"^(?:hi)?(3[0-9]{3}[a-z]{1,2}v[0-9]{3}[a-z]?)$", re.I)
 
@@ -123,6 +136,17 @@ class About:
 				return "".join(ch for ch in v.strip() if ch.isalnum() or ch in " ._-+()").strip()[:60]
 		return ""
 
+	def numeVarianta(self):
+		"""Numele modelului pentru imaginile comune (VARIANTE_MODEL), dupa tipul placii din driver; "" cand nu e cazul."""
+		tabel = VARIANTE_MODEL.get(self.valoareDinReguli("machinebuild"))
+		if not tabel:
+			return ""
+		return tabel.get(re.sub(r"\s+", "", self._readFile("/proc/stb/info/boxtype")).lower(), "")
+
+	def numeModelReguli(self):
+		"""„model=” din reguli sau, pentru imaginile comune, numele variantei care ruleaza."""
+		return self.numeVarianta() or self.valoareDinReguli("model")
+
 	def _esteViper4kV10(self):
 		"""Primul Amiko Viper 4K (V10, masina viper4k), dupa Components/HdsPlatforma.py: regulile modelului sau boxtype.
 		Numele lui de gazda ("viper4k") l-ar fi facut V20 la randul de mai jos."""
@@ -153,7 +177,7 @@ class About:
 						return v.strip()
 		except (IOError, OSError):
 			pass
-		marca, sep, model = self.valoareDinReguli("model").partition(" ")
+		marca, sep, model = self.numeModelReguli().partition(" ")
 		if sep:
 			return marca
 		if self._esteViper4kV20() or self._esteViper4kV10():
@@ -171,7 +195,7 @@ class About:
 						return v.strip()
 		except (IOError, OSError):
 			pass
-		marca, sep, model = self.valoareDinReguli("model").partition(" ")
+		marca, sep, model = self.numeModelReguli().partition(" ")
 		if sep:
 			return model
 		if self._esteViper4kV20():
@@ -204,8 +228,9 @@ class About:
 		elif model:
 			return model
 
-		# 2. Numele din regulile modelului (acelasi pe V20; pe un alt model din familie, numele lui)
-		model = self.valoareDinReguli("model")
+		# 2. Numele din regulile modelului (acelasi pe V20; pe un alt model din familie, numele lui; pe imaginile comune numele
+		# variantei care ruleaza, VARIANTE_MODEL)
+		model = self.numeModelReguli()
 		if model:
 			return model
 

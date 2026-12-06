@@ -479,9 +479,19 @@ def argv_program(lista, osc=None, tuner=0, timp_max=None, vuplus=None, rata_min=
     comutare: comutare_din_lnb() a satelitului aratat (portul DiSEqC / toneburst), trimisa de program inainte de
     fiecare trecere."""
     jos, sus, _prag = (int(x) for x in (osc or LNB_UNIVERSAL))
-    if vuplus:
+    standard = bool(vuplus and vuplus.get('standard'))
+    if standard:
+        from Components.HdsOarbaVuplus import rate_standard
+        argv = [PYTHON, vuplus['adaptor'], '--standard', '1', '--frontend', vuplus['frontend'],
+                '--rata-min', str(max(100, int(rata_min or 1000))),
+                '--rate', ','.join(str(r) for r in rate_standard((pasi or {}).get('trepte', 3)))]
+        if comutare:
+            argv += ['--comutare', json.dumps(comutare, separators=(',', ':'))]
+    elif vuplus:
         argv = [PYTHON, vuplus['adaptor'], '--program', vuplus['program'], '--i2c', str(int(vuplus['i2c'])),
                 '--rata-min', str(max(1, int(rata_min or 0) // 1000))]
+        if vuplus.get('frontend'):
+            argv += ['--frontend', vuplus['frontend']]
     else:
         argv = [PROGRAM]
         # Limita aleasa merge si la program; zero pastreaza podeaua lui de 1000 kSym/s.
@@ -494,8 +504,9 @@ def argv_program(lista, osc=None, tuner=0, timp_max=None, vuplus=None, rata_min=
     for t in lista:
         argv += ['--trecere', '%s,%d,%d,%d' % (t['pol'], t['ton'], t['if_start'], t['if_stop'])]
     # 0.8.0 (BSH1): calea pasi: ratele treptei si cunoscutele satelitului (incercate intai), numai pe tunerele ei
-    if pasi and not vuplus:
-        argv += ['--rate', ','.join(str(int(r)) for r in pasi.get('rate') or RATE_PASI[1])]
+    if pasi and (not vuplus or standard):
+        if not standard:
+            argv += ['--rate', ','.join(str(int(r)) for r in pasi.get('rate') or RATE_PASI[1])]
         for tp in pasi.get('cunoscute') or []:
             r = int(tp.get('symbol_rate') or 0) // 1000
             if prag_rata(rata_min) <= r <= 70000 and 1000000 <= int(tp['frequency']) <= 30000000:
@@ -675,7 +686,10 @@ def text_previzualizare(antena, config):
         return pregatit['eroare']
     n = len(pregatit['treceri'])
     trepte = trepte_din(config.get('trepte'))
-    if antena.get('fel') == FEL_PASI:
+    if (antena.get('vuplus') or {}).get('standard'):
+        text = _t(N_('Căutare prin acord DVB, cel mult %s. La limita de timp păstrezi rezultatele parțiale. '
+                     'Sunt afișate numai purtătoarele prinse de tuner.')) % text_durata(PASI_TIMP_MAX_S)
+    elif antena.get('fel') == FEL_PASI:
         # 0.8.0 (BSH1): durata socotita din acordari, cu cunoscutele satelitului
         cunoscute = cunoscute_in_cautare([] if str(config.get('curata', '0')) == '1' else _cunoscute_pentru(antena.get('pozitie')), pregatit['benzi'],
                                          pregatit['polarizari'])
@@ -914,8 +928,15 @@ def citeste_eveniment(linie):
             pol = parti[4]
             if pol not in POLARIZARI:
                 return None
-            return {'tip': 'tp', 'frecventa': int(parti[1]), 'rata_ksym': int(parti[2]), 'sistem': int(parti[3]),
-                    'pol': pol, 'if_khz': int(parti[5]), 'calitate': int(parti[6])}
+            ev = {'tip': 'tp', 'frecventa': int(parti[1]), 'rata_ksym': int(parti[2]), 'sistem': int(parti[3]),
+                  'pol': pol, 'if_khz': int(parti[5]), 'calitate': int(parti[6])}
+            if len(parti) == 13 and parti[7] == 'DVB' and ev['sistem'] in (0, 1):
+                valori = [int(x) for x in parti[8:]]
+                if (valori[0] in range(10) and valori[1] in (1, 2) and valori[2] in (0, 1, 2)
+                        and valori[3] in (0, 1, 2, 3) and valori[4] in (0, 1, 2)):
+                    ev['parametri_dvb'] = dict(zip(('fec', 'modulation', 'inversion', 'rolloff', 'pilot'), valori))
+                    ev['parametri_dvb']['system'] = ev['sistem']
+            return ev
         if cap == 'PROGRES' and len(parti) >= 3:
             return {'tip': 'progres', 'procent': max(0, min(100, int(parti[1]))), 'gasite': int(parti[2])}
         if cap == 'TRECERE' and len(parti) >= 6:
@@ -942,11 +963,14 @@ def citeste_eveniment(linie):
 def transponder_gasit(ev, orbpos):
     """Un eveniment 'tp' -> transponderul gasit, in forma scanerului (frequency kHz, symbol_rate Sym/s, polarisation
     0..3), plus calitatea. 0.8.0 (AMR4): si sistemul spus de program ('sistem_cautare': 0 DVB-S, 1 DVB-S2, -1 nestiut;
-    pe calea /dev/hife si la adaptorul Vu+ il da cipul, pe calea bibliotecii nu), NUMAI pentru raport: "Scanează
-    canalele" trimite tot DVB-S Auto (din_cautare), singura forma primita de nucleu fara FEC stiut."""
-    return {'frequency': int(ev['frecventa']), 'symbol_rate': int(ev['rata_ksym']) * 1000,
+    pe calea /dev/hife si la adaptorul Vu+ il da cipul, pe calea bibliotecii nu). Extensia DVB a acordului standard
+    pastreaza separat parametrii cititi; protocolul vechi ramane fara FEC/modulatie masurate."""
+    rez = {'frequency': int(ev['frecventa']), 'symbol_rate': int(ev['rata_ksym']) * 1000,
             'polarisation': POLARIZARI.index(ev['pol']), 'orbital_position': int(orbpos) if orbpos is not None else 0,
             'calitate': int(ev.get('calitate') or 0), 'sistem_cautare': int(ev.get('sistem', -1))}
+    if ev.get('parametri_dvb'):
+        rez['parametri_cautare'] = dict(ev['parametri_dvb'])
+    return rez
 
 
 def mesaj_eroare(cod):
@@ -964,11 +988,13 @@ def _curat(tp):
 
 
 def din_cautare(tp, orbpos):
-    """Un transponder gasit orb, pentru nucleu: DVB-S cu FEC si modulatia Auto (sistemul nu vine de la cip)."""
-    return {'frequency': int(tp['frequency']), 'symbol_rate': int(tp['symbol_rate']),
+    """Parametrii masurati ai acordului standard, sau forma DVB-S Auto a protocolului vechi fara FEC."""
+    rez = {'frequency': int(tp['frequency']), 'symbol_rate': int(tp['symbol_rate']),
             'polarisation': int(tp['polarisation']), 'fec': FEC_AUTO, 'inversion': 2,
             'orbital_position': int(orbpos), 'system': SISTEM_DVB_S, 'modulation': MODULATIE_QPSK, 'rolloff': 0,
             'pilot': 2}
+    rez.update(tp.get('parametri_cautare') or {})
+    return rez
 
 
 def masurata(tp, index):
@@ -1017,6 +1043,7 @@ def pentru_scanare(cunoscute, gasite, orbpos, rata_min=0, lasate=()):
         if g is not None:
             for k in ('frequency', 'symbol_rate', 'polarisation'):
                 tp[k] = int(g[k])
+            tp.update(g.get('parametri_cautare') or {})
         if int(tp['symbol_rate']) >= prag_rata(rata_min) * 1000:
             rez.append(tp)
     idx_c = _Index(rez)
@@ -1026,7 +1053,21 @@ def pentru_scanare(cunoscute, gasite, orbpos, rata_min=0, lasate=()):
             rez.append(din_cautare(g, orbpos))
     for tp in rez:
         tp['orbital_position'] = int(orbpos)
-    return rez
+    # Unele drivere lasa FEC_AUTO in readback chiar dupa lock S2. Nu il numim FEC masurat si nu trimitem Auto
+    # nucleului care cere FEC real: dam variante legale de acord la aceeasi purtatoare masurata, o singura data in raport.
+    de_completat = set(cheie_tp(g) for g in gasite if (g.get('parametri_cautare') or {}).get('system') == 1
+                       and (g.get('parametri_cautare') or {}).get('fec') == 0)
+    scanare = []
+    for tp in rez:
+        if cheie_tp(tp) in de_completat and tp.get('system') == 1 and tp.get('fec') == 0:
+            variante = (7, 2, 3, 4, 6, 9) if tp.get('modulation') == 2 else (1, 7, 2, 3, 8, 4, 6, 9)
+            for fec in variante:
+                incercare = dict(tp)
+                incercare['fec'] = fec
+                scanare.append(incercare)
+        else:
+            scanare.append(tp)
+    return scanare
 
 
 def text_tp(tp):
@@ -1394,7 +1435,7 @@ class Cautare(object):
         self.nr_trecere = 0
         pasi = None
         if self.cerere.get('fel') == FEL_PASI:
-            pasi = {'rate': rate_pasi(self.trepte), 'cunoscute': self.cunoscute}
+            pasi = {'rate': rate_pasi(self.trepte), 'cunoscute': self.cunoscute, 'trepte': self.trepte}
         argv = argv_program(self._lot, self.osc, self.cerere.get('tuner') or 0, self.cerere.get('timp_max'),
                             self.cerere.get('vuplus'), self.cerere.get('rata_min'), self.cerere.get('comutare'), pasi)
         try:
@@ -1924,6 +1965,43 @@ def tuner_cautare(S, nim, sesiune):
     return slot if slot is not None else S.slot_satelit(nim)
 
 
+def slot_fizic(nim, slot):
+    """Intrarea cu cablu a unui demodulator virtual FBC. Al doilea cablu ramane o radacina independenta.
+
+    Topologia si connectedTo sunt deja validate de backendul propriu, fara deducerea mufei din numele cipului.
+    """
+    try:
+        tuner = nim.nim_slots[slot]
+        rol = getattr(tuner, 'fbc_role', 0)
+        if rol == 3:
+            return None
+        mod = getattr(getattr(getattr(tuner, 'config', None), 'configMode', None), 'value', None)
+        if rol != 2 and not (rol == 1 and mod == 'loopthrough'):
+            return slot
+        cap = nim.sec.hdsCapFbc(slot)
+        if cap is None:
+            return None
+        radacina = nim.nim_slots[cap]
+        if getattr(radacina, 'fbc_role', 0) != 1 or radacina.fbc_set_id != tuner.fbc_set_id:
+            return None
+        return cap
+    except (AttributeError, IndexError, KeyError, TypeError):
+        return None
+
+
+def ocupat_fbc(nim, slot, sesiune):
+    """Nu schimbam LNB-ul intrarii fizice folosite de o inregistrare, inclusiv de un demodulator virtual."""
+    try:
+        for serviciu in sesiune.nav.getRecordings():
+            date = serviciu.frontendInfo().getFrontendData()
+            altul = date.get('tuner_number')
+            if altul is not None and slot_fizic(nim, int(altul)) == slot:
+                return True
+    except (AttributeError, TypeError, ValueError):
+        pass
+    return False
+
+
 def _modele_tunere(S, nim, slot):
     """[(slot, modelul tunerului din Components/HdsLnb.citeste)]: tunerul cautarii intai, apoi celelalte tunere de
     satelit cu antena pusa (S.sloturi_satelit), fiecare citit o singura data."""
@@ -2158,6 +2236,8 @@ def antena(sesiune, pozitie=None):
            'alegeri': [], 'motiv': '', 'rotire': False, 'de_la': None, 'secunde_rotire': 0, 'fel': ''}
     nim = S._nimmanager()
     slot = tuner_cautare(S, nim, sesiune) if nim is not None else None
+    if slot is not None:
+        slot = slot_fizic(nim, slot)
     if slot is None:
         rez['motiv'] = _t('Receptorul nu are tuner de satelit.')
         return rez
@@ -2196,6 +2276,10 @@ def antena(sesiune, pozitie=None):
                     sateliti = S.sateliti_tuner(nim, slot)
                     pozitii = [x for x, _n in sateliti]
                     break
+    slot = slot_fizic(nim, slot)
+    if slot is None:
+        rez['motiv'] = mesaj_eroare('placa-necunoscuta')
+        return rez
     rez['slot'] = slot
     try:
         rez['tuner_descriere'] = nim.nim_slots[slot].description
@@ -2214,9 +2298,16 @@ def antena(sesiune, pozitie=None):
     if poz is not None:
         rez['nume'] = dict(rez['sateliti']).get(poz) or S.text_pozitie(poz)
     # H8B9: tunerul fara cautare oarba (sonda): mesajul pe loc, fara rotire
-    porneste_sonda(slot)
-    rez['motiv'] = motiv_sonda(slot)
-    rez['fel'] = fel_sonda(slot)
+    vu = vuplus_pentru(slot)
+    if vu is not None:
+        rez['vuplus'] = vu
+        rez['fel'] = FEL_PASI if vu.get('standard') else ''
+        if vu.get('standard') and ocupat_fbc(nim, slot, sesiune):
+            rez['motiv'] = mesaj_eroare('frontend-ocupat')
+    else:
+        porneste_sonda(slot)
+        rez['motiv'] = motiv_sonda(slot)
+        rez['fel'] = fel_sonda(slot)
     if rez['motiv']:
         return rez
     osc = None
@@ -2267,31 +2358,37 @@ def porneste_pe_receptor(sesiune, cerere):
         return _t('O căutare oarbă e deja în curs pe acest receptor.')
     import os
     pe_vuplus = model_vuplus() is not None
-    if not pe_vuplus and not os.path.exists(PROGRAM):
-        return _t('Programul de căutare oarbă nu e instalat pe acest receptor. Îl aduce actualizarea software.')
     # 0.7.7 (WLD): satelitul ales in randul "Satelit" (cerere["pozitie"]); fara el, cel pe care sta antena
     a = antena(sesiune, cerere.get('pozitie'))
     if a['motiv']:
         return a['motiv']
-    cerere_omului = cerere
+    # Cipul si Frontend_Device au prioritate fata de fisierul modelului, care poate lipsi.
+    vu = a.get('vuplus') or vuplus_pentru(a['slot'])
+    if vu is not None:
+        if vu.get('standard'):
+            from Components import HdsOarbaVuplus as V
+            motiv = V.verifica_standard(vu['frontend'])
+            if motiv:
+                return mesaj_eroare(motiv)
+        elif not os.path.exists(vu['program']):
+            return _instaleaza_vuplus(sesiune, cerere, vu)
+    elif pe_vuplus:
+        return mesaj_eroare('placa-necunoscuta')
+    elif not os.path.exists(PROGRAM):
+        return _t('Programul de căutare oarbă nu e instalat pe acest receptor. Îl aduce actualizarea software.')
     cerere = dict(cerere)
     cerere['tuner'] = a['slot']
     cerere['tuner_descriere'] = a.get('tuner_descriere', '')
     cerere['rata_min'] = prag_rata(cerere.get('rata_min'), cerere['tuner_descriere'])
     # satelitul aratat e si cel cautat: comutatorul lui se pune din nou (enigma2 a taiat tensiunea LNB-ului)
     cerere['comutare'] = a.get('comutare')
-    if pe_vuplus:
-        vu = vuplus_pentru(a['slot'])
-        if vu is None:
-            return mesaj_eroare('placa-necunoscuta')
-        if not os.path.exists(vu['program']):
-            return _instaleaza_vuplus(sesiune, cerere_omului, vu)
+    if vu is not None:
         cerere['vuplus'] = vu
     poz = a['pozitie']
     cunoscute = _cunoscute_satelit(poz) if poz is not None and not cerere.get('curata') else []
     sateliti = [p for p, _n in a['sateliti']]
     durata_paznic = DURATA_OARBA_S
-    if a.get('fel') == FEL_PASI and not pe_vuplus:
+    if (vu and vu.get('standard')) or (a.get('fel') == FEL_PASI and not vu):
         # 0.8.0 (BSH1): pe pasi cautarea poate tine mai mult decat paznicul de timp de pe celelalte cai
         cerere['fel'] = FEL_PASI
         pregatit = treceri(cerere, a.get('osc'))
@@ -2301,6 +2398,9 @@ def porneste_pe_receptor(sesiune, cerere):
             trepte = trepte_din(cerere.get('trepte'))
             est = estimare_pasi_s(pregatit['treceri'], [], trepte) + len(cun) * PASI_SECUNDE_CUNOSCUT
             cerere['timp_max'] = min(PASI_TIMP_MAX_S, max(TIMP_MAX_S, int(2 * est)))
+            if vu and vu.get('standard'):
+                # Alte rate si timpi de acord decat profilul HiSi. Termen explicit, nu o estimare de viteza RF.
+                cerere['timp_max'] = PASI_TIMP_MAX_S
             durata_paznic = max(DURATA_OARBA_S, int(cerere['timp_max']) + 300)
 
     def candidati():
@@ -2353,7 +2453,10 @@ def _roteste_apoi_cauta(c, a, cerere, poz, cunoscute, candidati, nume_pozitii):
     putut, iar programul isi afla singur satelitul dupa prima treapta."""
     try:
         from Hds.DabT2 import tuner as hds_tuner
-        t = hds_tuner.Tuner('oarba')
+        if (cerere.get('vuplus') or {}).get('standard'):
+            t = tuner_rotire_pe_slot(hds_tuner, a['slot'])
+        else:
+            t = hds_tuner.Tuner('oarba')
     except Exception as e:
         print('[HdsCautareOarba] tunerul rotirii: %s' % e)
         return mesaj_eroare('')
@@ -2384,6 +2487,26 @@ def _roteste_apoi_cauta(c, a, cerere, poz, cunoscute, candidati, nume_pozitii):
 
     t.acordeaza(tp_rotire(poz, cunoscute), gata)
     return None
+
+
+def tuner_rotire_pe_slot(T, slot):
+    """Adaptor local pentru Tuner.acordeaza, al carui API alege implicit primul tuner al satelitului.
+
+    Fixam intrarea si repregatim termenele motorului INAINTEA oricarei alocari sau tune, inclusiv la reincercari.
+    Alocarea, urmarirea si anularea raman cele comune. Nu schimbam alegerea globala a slotului.
+    """
+    class RotirePeSlot(T.Tuner):
+        def _aloca_si_acordeaza(self):
+            self.slot, self._rotor = int(slot), True
+            ultima = T.pozitie_motor_stiuta(self.slot)
+            self._motor_la = ultima
+            self._necunoscuta = ultima is None or T.pozitie_necunoscuta(ultima)
+            arc = T.arc_grade(ultima, self._poz) if ultima != self._poz else 0.0
+            self._asezare = T.secunde_asezare(arc)
+            self._termen = min(self._asezare + 45, 180) if self._asezare else 20
+            return super(RotirePeSlot, self)._aloca_si_acordeaza()
+
+    return RotirePeSlot('oarba')
 
 
 # ---------------------------------------------------------------- Vu+ Solo SE: programul producatorului, adus la cerere

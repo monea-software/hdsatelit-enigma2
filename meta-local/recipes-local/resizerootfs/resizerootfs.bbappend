@@ -38,3 +38,18 @@ do_install:append:hd51() {
         bbfatal "HDSatelit: resizerootfs a pierdut redimensionarea lui userdata"
     fi
 }
+
+PR:append:pulse4k = ".hds1"
+PR:append:pulse4kmini = ".hds1"
+do_install:append:pulse4k() {
+    hds_pulse_fara_formatare
+}
+do_install:append:pulse4kmini() {
+    hds_pulse_fara_formatare
+}
+hds_pulse_fara_formatare() {
+    f="${D}${sysconfdir}/init.d/resizerootfs"
+    [ "$(grep -c '^ *mkfs.ext4 -F /dev/block/by-name/userdata$' "$f")" = 1 ] || bbfatal "PULSe: scriptul de redimensionare s-a schimbat"
+    sed -i '/Setup userdata partitions/d; s|^ *mkfs.ext4 -F /dev/block/by-name/userdata$|    echo "userdata: filesystem not changed at startup"|' "$f"
+    ! grep -q 'mkfs' "$f" || bbfatal "PULSe: formatare ramasa in script"
+}

@@ -376,29 +376,104 @@ class Session:
 			if HdsAnimatiiFerestre is not None:
 				HdsAnimatiiFerestre.dupaInchidere()
 
-	def processDelayHds(self):
-		# HDSatelit 0.7.7 (DLG): un ecran ajuns de doua ori in stiva (deschis inainte de garda din execDialog, de un plugin)
-		# n-are callback la a doua inchidere: era AttributeError si interfata se oprea. Se trece mai departe, cu rand in jurnal,
-		# iar popCurrent aduce ecranul de dedesubt, ca la o inchidere obisnuita.
-		callback = getattr(self.current_dialog, "callback", None)
+	def processDelayHds(self, numaiCallbackuri=False):
+		if not numaiCallbackuri:
+			# Parintele este cel de sub dialogul inchis. La reluare poate inchide
+			# chiar el sau poate deschide un copil, inainte de primirea rezultatului.
+			parinti = tuple(d[0] for d in reversed(self.dialog_stack))
+			inchis = self.current_dialog
+			# HDSatelit 0.7.7 (DLG): un ecran ajuns de doua ori in stiva (deschis inainte de garda din execDialog, de un plugin)
+			# n-are callback la a doua inchidere: era AttributeError si interfata se oprea. Se trece mai departe, cu rand in jurnal,
+			# iar popCurrent aduce ecranul de dedesubt, ca la o inchidere obisnuita.
+			callback = getattr(self.current_dialog, "callback", None)
 
-		retval = getattr(self.current_dialog, "returnValue", ())
+			retval = getattr(self.current_dialog, "returnValue", ())
 
-		if self.current_dialog is None:
-			print("[Session] inchidere fara ecran curent")
-		elif self.current_dialog.isTmp:
-			self.current_dialog.doClose()
-#			dump(self.current_dialog)
-			del self.current_dialog
-		elif hasattr(self.current_dialog, "callback"):
-			del self.current_dialog.callback
-		else:
-			print("[Session] %s inchis a doua oara (era de doua ori in stiva), merg la ecranul de dedesubt" % self.current_dialog.__class__.__name__)
+			if self.current_dialog is None:
+				print("[Session] inchidere fara ecran curent")
+			elif self.current_dialog.isTmp:
+				self.current_dialog.doClose()
+				del self.current_dialog
+			elif hasattr(self.current_dialog, "callback"):
+				del self.current_dialog.callback
+			else:
+				print("[Session] %s inchis a doua oara (era de doua ori in stiva), merg la ecranul de dedesubt" % self.current_dialog.__class__.__name__)
 
-		self.popCurrent()
-		if callback is not None:
-			from Tools.HdsRezultatDialog import argumente
-			callback(*argumente(callback, retval))
+			if callback is not None:
+				# Numai un callback legat explicit de un Screen ii apartine.
+				# O continuare generica poate supravietui notificarii de dedesubt.
+				from functools import partial
+				functie = callback
+				for _ in range(8):
+					if isinstance(functie, partial):
+						functie = functie.func
+					elif isinstance(functie, boundFunction):
+						functie = functie.fnc
+					else:
+						break
+				proprietar = getattr(functie, "__self__", None)
+				legat = proprietar is not None and isinstance(proprietar, Screen) and (proprietar is inchis or
+					any(proprietar is p for p in parinti))
+				if not legat:
+					proprietar = None
+				if not hasattr(self, "_hdsCallbackuriAmanate"):
+					self._hdsCallbackuriAmanate = []
+				self._hdsCallbackuriAmanate.append((parinti, callback, retval, proprietar))
+			inchidereInainte = getattr(self, "_hdsInchidereInCurs", False)
+			self._hdsInchidereInCurs = True
+			try:
+				self.popCurrent()
+			finally:
+				self._hdsInchidereInCurs = inchidereInainte
+		# Coada este a sesiunii, fara ceas separat: reluarea modalitatii o goleste.
+		# Un parinte suspendat nu blocheaza rezultatele copilului aflat deasupra.
+		if getattr(self, "_hdsInchidereInCurs", False) or getattr(self, "_hdsPredareCallbackuri", False):
+			return
+		cereri = getattr(self, "_hdsCallbackuriAmanate", [])
+		self._hdsPredareCallbackuri = True
+		try:
+			while cereri:
+				for i, (parinti, callback, retval, proprietar) in enumerate(cereri):
+					if proprietar is not None and proprietar is not self.current_dialog and not any(
+						d[0] is proprietar for d in self.dialog_stack):
+						del cereri[i]
+						break
+					parinte = next((p for p in parinti if p is self.current_dialog or
+						any(d[0] is p for d in self.dialog_stack)), None)
+					if parinte is not None and parinte is not self.current_dialog:
+						continue
+					if parinte is None:
+						if self.current_dialog is not None:
+							continue
+					elif not self.in_exec or self.delay_timer.isActive():
+						continue
+					del cereri[i]
+					# Invocarea ramane in processDelayHds: adaptoarele callbackurilor
+					# compilate folosesc cadrul lui pentru identificarea apelantului.
+					from Tools.HdsRezultatDialog import argumente
+					callback(*argumente(callback, retval))
+					break
+				else:
+					break
+		finally:
+			self._hdsPredareCallbackuri = False
+
+	def hdsPregatesteRezumat(self, c, summary=None):
+		"""Micul ecran al listei permanente poate fi pregatit ascuns, cand interfata este in repaus."""
+		summary = summary or c.createSummary() or SimpleSummary
+		nume = getattr(c, "skinName", ())
+		semn = (summary, tuple(nume) if isinstance(nume, list) else nume,
+			getattr(c, "skinSummary", None), c.__dict__.get("skin_summary"), self.summary_desktop)
+		vechi = getattr(c, "_hdsRezumat", None)
+		if vechi is not None and getattr(c, "_hdsRezumatSemn", None) != semn:
+			c._hdsRezumat = None
+			vechi.doClose()
+			vechi = None
+		if vechi is None:
+			vechi = self.instantiateSummaryDialog(summary, c)
+			vechi.hide()
+			c._hdsRezumat, c._hdsRezumatSemn = vechi, semn
+		return vechi
 
 	def execBegin(self, first=True, do_show = True):
 		assert not self.in_exec 
@@ -410,7 +485,9 @@ class Session:
 		if first:
 			self.pushSummary()
 			summary = c.createSummary() or SimpleSummary
-			self.summary = self.instantiateSummaryDialog(summary, c)
+			# Lista permanenta isi pastreaza si micul ecran dintre deschideri.
+			pastreaza = getattr(c, "hdsPastreazaRezumat", False)
+			self.summary = self.hdsPregatesteRezumat(c, summary) if pastreaza else self.instantiateSummaryDialog(summary, c)
 			self.summary.show()
 			c.addSummary(self.summary)
 
@@ -418,8 +495,10 @@ class Session:
 		c.execBegin()
 
 		# when execBegin opened a new dialog, don't bother showing the old one.
-		if c == self.current_dialog and do_show:
+		if c == self.current_dialog and self.in_exec and do_show:
 			c.show()
+		if getattr(self, "_hdsCallbackuriAmanate", None):
+			self.processDelayHds(True)
 
 	def execEnd(self, last=True):
 		assert self.in_exec
@@ -431,6 +510,9 @@ class Session:
 
 		if last:
 			self.current_dialog.removeSummary(self.summary)
+			if getattr(self.current_dialog, "_hdsRezumat", None) is self.summary and self.summary is not None:
+				self.summary.hide()
+				self.summary = None
 			self.popSummary()
 
 	def handleScreenCrash(self, screen, error, tb_str):
@@ -728,6 +810,11 @@ class Session:
 		# gain focus again (for a short time), thus triggering
 		# the onExec, which opens the dialog again, closing the loop.
 		assert screen == self.current_dialog
+		# Cererile unei activari incheiate nu mai apartin unei eventuale
+		# redeschideri a aceluiasi ecran permanent.
+		cereri = getattr(self, "_hdsCallbackuriAmanate", None)
+		if cereri:
+			cereri[:] = [c for c in cereri if c[3] is not screen]
 
 		self.current_dialog.returnValue = retval
 		self.delay_timer.start(0, 1)
@@ -937,6 +1024,8 @@ def runScreenTest():
 		from Components import HdsDateFundal
 		HdsDateFundal.interfataPornita = True
 		HdsCodPregatit.porneste(sys.modules['skin'].dom_skins)
+		from Components import HdsPregatireExtensii
+		HdsPregatireExtensii.porneste()
 	except Exception as eroare:
 		print('[mytest] pregatirea codului ecranelor: %s' % type(eroare).__name__)
 	try:
@@ -1049,6 +1138,14 @@ def runScreenTest():
 		HdsIptvLucru.porneste()
 	except Exception as e:
 		print("[mytest] IPTV:", e)
+
+	# FCS0412A: schimbarea rapida a canalului (Components/HdsFcc.py), numai pe receptoarele cu /dev/fccN; cu setarea pe Nu
+	# (din fabrica) nu atinge nimic. Pornirea receptorului nu depinde de ea: orice eroare ramane doar in jurnal.
+	try:
+		from Components import HdsFcc
+		HdsFcc.porneste(session)
+	except Exception as e:
+		print("[mytest] FCC:", e)
 
 	# HDSatelit: copia setarilor (Components/HdsCopieSetari.py). Dupa o punere la loc facuta de enigma2.sh, mesajul scurt
 	# cu ce s-a pus intra in coada de notificari INAINTEA lui „Ce e nou” (coada se deschide in ordine): cand reteaua din
@@ -1183,6 +1280,13 @@ def runScreenTest():
 		HdsPluginuriExterne.porneste()
 	except Exception as e:
 		print("[mytest] feedul pluginurilor externe:", e)
+	# HDSatelit (ADR0512A): adresele scrise gresit in fisierele pluginurilor straine (e-portals.txt al EStalker,
+	# playlists.txt) se corecteaza singure, pe un fir al lor (Components/HdsAdresa.py)
+	try:
+		from Components import HdsAdresa
+		HdsAdresa.pornestePaznic()
+	except Exception as e:
+		print("[mytest] corectarea adreselor:", e)
 	# HDSatelit: actualizarile prin pachete (Components/HdsActualizari.py): config-ul si verificarea zilnica (la 5
 	# minute dupa pornire, apoi o data pe zi; numai anunta, nu instaleaza nimic). Pornirea nu depinde de ea.
 	try:

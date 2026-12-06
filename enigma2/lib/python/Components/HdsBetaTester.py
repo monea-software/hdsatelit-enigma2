@@ -877,9 +877,13 @@ class StergereLocala:
 	def _curata(self):
 		with _LACAT:
 			golesteCoada(pastreaza_stergerea=True, strict=True)
-			for nume in ("ultimul.json", "trimise.json", "raspunsuri.json", "stare.json", "cheie", "forum-vazut.json"):
+			for nume in ("ultimul.json", "trimise.json", "raspunsuri.json", "raspunsuri-pastrate.json", "stare.json", "cheie", "forum-vazut.json"):
 				try:
-					os.remove(cale(nume))
+					if nume == "raspunsuri-pastrate.json":
+						with _LACAT_ARHIVA_RASPUNSURI:
+							os.remove(cale(nume))
+					else:
+						os.remove(cale(nume))
 				except FileNotFoundError:
 					pass
 			if idValid(self.corp["id"]):
@@ -3118,6 +3122,7 @@ class Cerere(threading.Thread):
 				self.cod, octeti = self.posteaza(self.url, gz)
 				self.raspuns = _json(octeti)
 				if self.ruta == "raspunsuri" and 200 <= self.cod < 300:
+					_raspunsuriAnterioare(self)
 					with _LACAT:
 						if not cerereActuala(self):
 							return
@@ -3301,6 +3306,7 @@ def capturaOsdInFundal(gata, latime=CAPTURA_LATIME):
 
 
 _RASPUNSURI_MEMORATE = None
+_LACAT_ARHIVA_RASPUNSURI = threading.RLock()
 
 
 def _tineRaspunsuriMemo(date):
@@ -3308,11 +3314,57 @@ def _tineRaspunsuriMemo(date):
 	_RASPUNSURI_MEMORATE = (DOSAR, _GENERATIE, copy.deepcopy(date))
 
 
+def _cuRaspunsuriPastrate(date):
+	"""Istoricul inscrierilor refacute ramane vizibil dupa raspunsul noului id."""
+	pastrate = citesteJson(cale("raspunsuri-pastrate.json"), {}) or {}
+	if not pastrate:
+		return date
+	mesaje = {str(m.get("mesaj")): m for m in date.get("mesaje", []) if isinstance(m, dict)}
+	# Arhiva poate fi mai noua decat raspunsuri.json dupa o intrerupere intre cele doua scrieri.
+	mesaje.update((str(m.get("mesaj")), m) for m in pastrate.get("mesaje", []) if isinstance(m, dict))
+	return dict(date, mesaje=sorted(mesaje.values(), key=lambda m: _intreg(m.get("mesaj")), reverse=True))
+
+
+def _raspunsuriAnterioare(cerere):
+	"""Raspunsurile viitoare la mesajele vechi continua sa vina dupa reinscriere."""
+	with _LACAT_ARHIVA_RASPUNSURI:
+		if not cerereActuala(cerere):
+			return
+		arhiva = citesteJson(cale("raspunsuri-pastrate.json"), {}) or {}
+		ids = [i for i in arhiva.get("inscrieri", []) if idValid(i) and i != cerere.corp.get("id")]
+	mesaje = {}
+	actual_in_arhiva = cerere.corp.get("id") in arhiva.get("inscrieri", [])
+	if actual_in_arhiva:
+		# Salvarea id-ului poate fi refuzata dupa arhivare: acel id este inca cel actual.
+		mesaje.update((str(m.get("mesaj")), m) for m in cerere.raspuns.get("mesaje", []) if isinstance(m, dict))
+	for identificator in ids:
+		if not cerereActuala(cerere):
+			return
+		try:
+			_, gz = comprima(cuAmprenta({"v": PROTOCOL, "id": identificator}))
+			cod, octeti = cerere.posteaza(cerere.url, gz)
+			if 200 <= cod < 300:
+				for m in (_json(octeti).get("mesaje") or [])[:50]:
+					if isinstance(m, dict):
+						mesaje[str(m.get("mesaj"))] = m
+		except Exception:
+			_jurnal("raspunsurile inscrierii anterioare se reiau mai tarziu")
+	if ids or actual_in_arhiva:
+		with _LACAT_ARHIVA_RASPUNSURI:
+			if cerereActuala(cerere):
+				# Reteaua a lasat loc unei reinscrieri: pastram ID-urile si mesajele ei.
+				acum = citesteJson(cale("raspunsuri-pastrate.json"), {}) or {}
+				pastrate = {str(m.get("mesaj")): m for m in acum.get("mesaje", []) if isinstance(m, dict)}
+				pastrate.update(mesaje)
+				acum["mesaje"] = list(pastrate.values())
+				scrieJson(cale("raspunsuri-pastrate.json"), acum)
+
+
 def citesteRaspunsuri():
 	vechi = _RASPUNSURI_MEMORATE
 	if vechi is not None and vechi[:2] == (DOSAR, _GENERATIE):
 		return copy.deepcopy(vechi[2])
-	date = citesteJson(cale("raspunsuri.json"), {}) or {}
+	date = _cuRaspunsuriPastrate(citesteJson(cale("raspunsuri.json"), {}) or {})
 	if _RASPUNSURI_MEMORATE is vechi:
 		_tineRaspunsuriMemo(date)
 	return date
@@ -3326,7 +3378,7 @@ def tineRaspunsuri(raspuns):
 		"anuntate": vechi.get("anuntate") or {}}
 	try:
 		scrieJson(cale("raspunsuri.json"), date)
-		_tineRaspunsuriMemo(date)
+		_tineRaspunsuriMemo(_cuRaspunsuriPastrate(date))
 		return True
 	except (OSError, IOError) as e:
 		_jurnal("raspunsurile: %s" % e)
@@ -3455,6 +3507,190 @@ def citesteCheie():
 	return t if re.match(r"\A[0-9a-f]{64}\Z", t) else ""
 
 
+def reinscrieProfil(b=None):
+	with _LACAT:
+		return _reinscrieProfil(b)
+
+
+_REINSCRIERE = None
+
+
+def reinscrieProfilFundal(b=None, gata=None):
+	"""Pornire pe UI; numai fotografiile de octeti ajung la disc pe lucrator."""
+	global _REINSCRIERE
+	if _REINSCRIERE is not None and not _REINSCRIERE.gata:
+		if gata is not None:
+			_REINSCRIERE.dupa.append(gata)
+		return _REINSCRIERE
+	_REINSCRIERE = ReinscriereProfil(_b(b), gata)
+	return _REINSCRIERE
+
+
+class ReinscriereProfil:
+	def __init__(self, b, gata=None):
+		self.gata = self.reusit = False
+		self.mesaj = self.cod = ""
+		self.rezultat = None
+		self.dupa = [gata] if gata is not None else []
+		self.b = b
+		self.rezervare = None
+		self.identitate = (_GENERATIE, _REVIZIE_ACORD, b.id.value, b.acord.value, b.public.value)
+		if not inscris(b) or (_STERGERE is not None and not _STERGERE.gata):
+			self._termina(False)
+			return
+		try:
+			from Components.config import configfile, config, _octetiSetari, TranzactieSetari
+			self.rezervare = TranzactieSetari()
+			self.fisier = configfile.CONFIG_FILE
+			self.nou = (identificatorNou(), oraUtc(), "")
+			# Snapshot nou, apoi memoria revine imediat la profilul inca persistent.
+			try:
+				b.id.value, b.acord.value, b.public.value = self.nou
+				b.save()
+				self.octeti = _octetiSetari(config.pickle())
+			finally:
+				b.id.value, b.acord.value, b.public.value = self.identitate[2:]
+				b.save()
+			self._lucru(self._scrie, self._scrisa)
+		except Exception:
+			self._termina(False)
+
+	def _lucru(self, functie, dupa):
+		from Components.HdsPazaModel import LucrareFundal
+		self.lucrare = LucrareFundal(functie, dupa)
+
+	def _scrie(self):
+		return self.rezervare.ruleaza(self._scrieRezervat)
+
+	def _scrieRezervat(self):
+		from Components.config import _scrieSigur
+		# Acest lacat apartine numai lucratorilor arhivei; UI nu-l asteapta.
+		with _LACAT_ARHIVA_RASPUNSURI:
+			raspunsuri = citesteRaspunsuri()
+			arhiva = citesteJson(cale("raspunsuri-pastrate.json"), {}) or {}
+			ids = [i for i in arhiva.get("inscrieri", []) if idValid(i)]
+			if self.identitate[2] not in ids:
+				ids.append(self.identitate[2])
+			scrieJson(cale("raspunsuri-pastrate.json"), dict(raspunsuri, inscrieri=ids))
+			_syncDosar(DOSAR)
+			try:
+				with open(self.fisier, "rb") as f:
+					vechi = f.read()
+			except FileNotFoundError:
+				vechi = None
+			try:
+				if not _scrieSigur(self.fisier, self.octeti):
+					raise OSError("Profile settings write failed")
+				with open(self.fisier, "rb") as f:
+					if f.read() != self.octeti:
+						raise OSError("Profile settings verification failed")
+			except Exception:
+				if vechi is not None:
+					if not _scrieSigur(self.fisier, vechi):
+						raise OSError("Profile settings rollback failed")
+				else:
+					try:
+						os.remove(self.fisier)
+						_syncDosar(os.path.dirname(self.fisier))
+					except FileNotFoundError:
+						pass
+				raise
+
+	def _scrisa(self, rezultat, eroare):
+		global _GENERATIE, _REVIZIE_ACORD
+		b = self.b
+		actuala = (_GENERATIE, _REVIZIE_ACORD, b.id.value, b.acord.value, b.public.value)
+		self.ok = not eroare and actuala == self.identitate and inscris(b)
+		if self.ok:
+			b.id.value, b.acord.value, b.public.value = self.nou
+			b.save()
+			_GENERATIE += 1
+			_REVIZIE_ACORD += 1
+		elif not eroare:
+			# Acordul s-a schimbat in timpul discului: scriem fotografia curenta.
+			from Components.config import config, _octetiSetari
+			octeti = _octetiSetari(config.pickle())
+			def reface():
+				from Components.config import _scrieSigur
+				if not self.rezervare.ruleaza(_scrieSigur, self.fisier, octeti):
+					raise OSError("Changed profile settings write failed")
+			self._lucru(reface, self._descarca)
+			return
+		self._descarca(None, eroare)
+
+	def _descarca(self, rezultat, eroare):
+		if eroare:
+			self.ok = False
+		try:
+			cereri = self.rezervare.preia()
+			if cereri:
+				self._lucru(lambda: self.rezervare.termina(cereri), self._descarca)
+				return
+			self._termina(self.ok)
+		except Exception:
+			self._termina(False)
+
+	def _termina(self, ok):
+		if self.rezervare is not None:
+			self.rezervare.inchide(fortat=True)
+			self.rezervare = None
+		self.reusit = bool(ok)
+		if ok:
+			_ceruteAcum["acord"] = _ceruteAcum["trimite"] = True
+			_starea["cerere_raspunsuri"] = _starea["numar_cand"] = None
+			self.mesaj = _t("Înscrierea nouă este salvată. Mesajele tale sunt păstrate. Poți trimite din nou mesajul de pe forum.")
+		else:
+			self.mesaj = _t("Înscrierea nouă nu s-a putut salva. Mesajele tale sunt păstrate; încearcă din nou.")
+		self.gata = True
+		for dupa in self.dupa:
+			dupa(self)
+
+
+def _reinscrieProfil(b=None):
+	"""Inscriere noua dupa pierderea cheii vechi, fara stergerea cozii sau a raspunsurilor.
+
+	Cheia locala ramane: serverul o poate primi cu noul id. Mesajele deja in coada
+	isi pastreaza id-ul original si se trimit in continuare sub acea inscriere.
+	Se apeleaza pe firul interfetei, dupa confirmarea utilizatorului.
+	"""
+	global _GENERATIE, _REVIZIE_ACORD
+	b = _b(b)
+	if not inscris(b) or (_STERGERE is not None and not _STERGERE.gata):
+		return False, _t("Se verifică datele programului în fundal. Așteaptă puțin.")
+	from Components.config import configfile, config, _octetiSetari, _scrieSigur
+	vechi = (b.id.value, b.acord.value, b.public.value)
+	b.id.value = identificatorNou()
+	b.acord.value = oraUtc()
+	b.public.value = ""
+	try:
+		# Separat de raspunsul noului id, care poate veni cu o lista goala.
+		raspunsuri = citesteRaspunsuri()
+		arhiva = citesteJson(cale("raspunsuri-pastrate.json"), {}) or {}
+		ids = [i for i in arhiva.get("inscrieri", []) if idValid(i)]
+		if vechi[0] not in ids:
+			ids.append(vechi[0])
+		scrieJson(cale("raspunsuri-pastrate.json"), dict(raspunsuri, inscrieri=ids))
+		_syncDosar(DOSAR)
+		b.save()
+		date = _octetiSetari(config.pickle())
+		if not _scrieSigur(configfile.CONFIG_FILE, date):
+			raise OSError("profile settings write")
+		with open(configfile.CONFIG_FILE, "rb") as f:
+			if f.read() != date:
+				raise OSError("profile settings verification")
+	except Exception:
+		b.id.value, b.acord.value, b.public.value = vechi
+		b.save()
+		return False, _t("Înscrierea nouă nu s-a putut salva. Mesajele tale sunt păstrate; încearcă din nou.")
+	_GENERATIE += 1
+	_REVIZIE_ACORD += 1
+	_ceruteAcum["acord"] = True
+	_ceruteAcum["trimite"] = True
+	_starea["cerere_raspunsuri"] = None
+	_starea["numar_cand"] = None
+	return True, _t("Înscrierea nouă este salvată. Mesajele tale sunt păstrate. Poți trimite din nou mesajul de pe forum.")
+
+
 def cheieProfil():
 	"""Cheia receptorului pentru profil: facuta la prima nevoie, tinuta numai in DOSAR/cheie (0600), niciodata
 	aratata."""
@@ -3556,7 +3792,7 @@ def mesajRaspunsProfil(cerere):
 		"cod_gresit": _t("Codul nu e bun sau a expirat. Cere un cod nou de pe site."),
 		"prea_multe": _t("Prea multe încercări. Mai încearcă peste o oră."),
 		"fara_acord": _t("Serverul nu are încă acordul tău. Mai încearcă peste câteva minute."),
-		"cheie": _t("Profilul e legat de alt receptor."),
+		"cheie": _t("Cheia profilului nu corespunde înscrierii. Deschide Forumul receptorului pentru a reface înscrierea; mesajele tale sunt păstrate."),
 	}
 	if cerere.cod == 429:
 		return False, texte["prea_multe"]

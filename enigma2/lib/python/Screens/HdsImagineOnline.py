@@ -77,7 +77,7 @@ class HdsImagineOnline(Screen):
 			"red": self.nu,
 			"yellow": self.straine,
 			"blue": self.standby,
-			"cancel": self.close,
+			"cancel": self.iesire,
 		}, -2)
 		self.ceas = eTimer()
 		self.ceas_taste = eTimer()
@@ -95,7 +95,15 @@ class HdsImagineOnline(Screen):
 		self.ceas.stop()
 		self.ceas_taste.stop()
 
+	def _jurnal(self, ce):
+		"""IMN0512A: deschiderea si raspunsul omului in hds-imagine-online.log (in pachetul-punte vechi functia poate lipsi)."""
+		f = getattr(IO, "jurnal_fereastra", None)
+		o = getattr(self, "oferta", None)
+		if f is not None and o:
+			f(o, "%s (%s)" % (ce, "din meniu" if getattr(self, "din_meniu", False) else "singura"))
+
 	def _prima(self):
+		self._jurnal("deschisa")
 		if self.taste_oprite:
 			# fereastra apare singura: o tasta apasata chiar atunci, pentru altceva, nu porneste nimic
 			self.ceas_taste.start(PAUZA_TASTE_MS, True)
@@ -125,7 +133,7 @@ class HdsImagineOnline(Screen):
 	def _loc_strain(self):
 		"""True cand oferta e o imagine si locul de scriere nu e bun; locul citit ramane in _tinta_loc (textul lui)."""
 		o = self.oferta
-		self._tinta_loc = IO.citeste_tinta() if bool(o) and o.get("fel") == "imagine" else None
+		self._tinta_loc = getattr(IO, "citeste_tinta_afisare", IO.citeste_tinta)() if bool(o) and o.get("fel") == "imagine" else None
 		return self._tinta_loc is not None and not self._tinta_loc.get("bun")
 
 	def _text_stare(self):
@@ -162,7 +170,9 @@ class HdsImagineOnline(Screen):
 				rosu = _("Close")
 			else:
 				text = io.text_oferta(o)
-				pas = self.mesaj or io.mesaj
+				# IMN0512A: pe punte, dedesubt de ce meniurile arata deja versiunea oferita
+				explicatie = io.explicatie_oferta(o) if hasattr(io, "explicatie_oferta") else ""
+				pas = self.mesaj or io.mesaj or explicatie
 				verde, rosu = _(IO.T_DA), _(IO.T_NU)
 		else:
 			text = self._text_stare()
@@ -192,6 +202,7 @@ class HdsImagineOnline(Screen):
 	def da(self):
 		if self.taste_oprite or self.lucrez_feed or self.io.ocupat() or not self.oferta or self._loc_strain():
 			return
+		self._jurnal("omul a ales Da")
 		if self.oferta.get("fel") == "feed":
 			if IO.porneste_feed(self.session):
 				self.lucrez_feed = True
@@ -213,6 +224,13 @@ class HdsImagineOnline(Screen):
 			return self._arata()
 		if self.io.faza == "scriu":
 			return
+		if self.io.faza == "liber":
+			self._jurnal("omul a ales Nu acum")
+		self.close()
+
+	def iesire(self):
+		if self.io.faza == "liber" and not getattr(self, "_inchis", False):
+			self._jurnal("inchisa cu EXIT")
 		self.close()
 
 	def straine(self):

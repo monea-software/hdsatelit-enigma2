@@ -157,6 +157,12 @@ class Sistem(object):
 		c = self.cale(p)
 		return os.path.isfile(c) and os.access(c, os.X_OK)
 
+	def semn(self, p):
+		"""Identitatea continutului si dreptul de executie; destinatiile se verifica numai cand sunt folosite."""
+		c = self.cale(p)
+		st = os.stat(c)
+		return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_mode)
+
 	def tinta(self, p):
 		"""calea fara legaturi, ca os.path.realpath, dar prin legatura(): merge si cu sistemul fals"""
 		parti = [x for x in p.split('/') if x]
@@ -386,6 +392,23 @@ def variabile_script(text):
 	return valori
 
 
+# CAM0612A (06.12.2026, AS543, Vu+ Solo2 0.8.0): scriptul unui modul care cheama un ajutor prin /usr/bin/python3 (sau sh,
+# bash, busybox) scria in lista programelor lui si interpretorul; /usr/bin/python3 e o legatura spre python3.14, iar
+# paznicul imaginii (hds-watchdog.py) e un proces python3 cu comm „python3”, deci era luat drept modulul pornit: modulul
+# aparea „ruleaza” cu pid-ul paznicului si alegerea altui modul cadea cu „nu s-a oprit”. Interpretoarele si uneltele cu
+# mai multe nume nu sunt programele unui modul: raman in Script.cai (ca pana acum, deci si Emulator.verificabil), dar nu
+# se potrivesc cu niciun proces (_scriptul_porneste).
+_INTERPRETOR = re.compile(r'^(?:python[0-9.]*|perl[0-9.]*|lua[0-9.]*|(?:a|ba|da|k|z)?sh|busybox(?:\.[a-z]+)?|toybox|env)$')
+
+
+def e_interpretor(scris, tinta=None):
+	"""True cand calea scrisa in script (sau tinta ei fara legaturi) e un interpretor sau o unealta cu mai multe nume"""
+	for c in (scris, tinta):
+		if c and _INTERPRETOR.match(posixpath.basename(c)):
+			return True
+	return False
+
+
 class Script(object):
 	__slots__ = ('nume', 'cale', 'sufix', 'descriere', 'cai', 'interpretor', 'ales')
 
@@ -399,12 +422,14 @@ class Script(object):
 		self.ales = False          # legatura alegerii felului lui arata spre el
 
 
-def citeste_script(sistem, nume):
+def _citeste_script(sistem, nume, dependente=None):
 	s = Script(nume)
 	try:
 		text = sistem.citeste(s.cale, SCRIPT_MAXIM)
 	except (OSError, IOError):
 		return s
+	if dependente is not None:
+		dependente.append((s.cale, _semnScript(sistem, s.cale), False))
 	antet = {}
 	for m in _ANTET.finditer(text):
 		if m.group(2).strip():
@@ -419,13 +444,71 @@ def citeste_script(sistem, nume):
 		if len(cai) >= 200:
 			break
 	for c in sorted(cai):
+		if dependente is not None:
+			dependente.append((c, _semnScript(sistem, c), False))
 		if sistem.executabil(c):
-			s.cai[c] = sistem.tinta(c)
+			s.cai[c] = _tintaScript(sistem, c, dependente)
 	if text.startswith('#!'):
 		prima = text[2:].split('\n', 1)[0].split()
 		if prima:
-			s.interpretor = sistem.tinta(prima[0])
+			s.interpretor = _tintaScript(sistem, prima[0], dependente)
 	return s
+
+
+_scripturi_lacat = threading.Lock()
+_scripturi_citite = {}
+
+
+def _semnScript(sistem, cale, rezolva=False):
+	try:
+		try:
+			semn = sistem.semn(cale)
+		except (OSError, ValueError):
+			semn = None
+		return (semn, sistem.tinta(cale)) if rezolva else semn
+	except (AttributeError, OSError, ValueError):
+		return None
+
+
+def _tintaScript(sistem, cale, dependente):
+	if dependente is not None:
+		semn = _semnScript(sistem, cale, True)
+		dependente.append((cale, semn, True))
+		if semn is not None:
+			return semn[1]
+	return sistem.tinta(cale)
+
+
+def _copieScript(s):
+	# Fiecare cititor poate schimba alegerea sau atributele propriei liste.
+	c = object.__new__(Script)
+	for atribut in Script.__slots__:
+		setattr(c, atribut, dict(s.cai) if atribut == 'cai' else getattr(s, atribut))
+	return c
+
+
+def citeste_script(sistem, nume):
+	"""O singura parsare pe fisier intre fire; schimbarile de script sau de program il invalideaza."""
+	cale = DOSAR_SCRIPTURI + '/' + nume
+	semn = _semnScript(sistem, cale)
+	if semn is None:
+		return _citeste_script(sistem, nume)
+	cheie = os.path.abspath(sistem.cale(cale))
+	with _scripturi_lacat:
+		# Un alt cititor poate termina parsarea cat noi asteptam lacatul.
+		semn = _semnScript(sistem, cale)
+		vechi = _scripturi_citite.get(cheie)
+		if semn is not None and vechi is not None and vechi[0] == semn and all(
+				_semnScript(sistem, c, rezolva) == s for c, s, rezolva in vechi[1]):
+			return _copieScript(vechi[2])
+		dependente = []
+		rez = _citeste_script(sistem, nume, dependente)
+		if dependente and semn is not None and _semnScript(sistem, cale) == semn and all(
+				_semnScript(sistem, c, rezolva) == s for c, s, rezolva in dependente):
+			_scripturi_citite[cheie] = (semn, dependente, rez)
+		else:
+			_scripturi_citite.pop(cheie, None)
+		return _copieScript(rez)
 
 
 def citeste_scripturi(sistem, feluri_=None):
@@ -451,10 +534,13 @@ def citeste_scripturi(sistem, feluri_=None):
 def _scriptul_porneste(script, proces):
 	"""True cand procesul e unul pornit de script: executabilul lui e scris in script. O cale care e o legatura spre
 	executabil se socoteste numai cand procesul poarta numele ei (comm): o unealta cu mai multe nume (/bin/sleep ->
-	busybox) nu face din orice alt proces al ei un cam."""
-	if proces.exe == script.interpretor:
+	busybox) nu face din orice alt proces al ei un cam. Interpretoarele (e_interpretor) nu se socotesc niciodata: un
+	proces python3 sau sh e oricine ruleaza un script (CAM0612A)."""
+	if proces.exe == script.interpretor or e_interpretor(proces.exe, proces.exe):
 		return False
 	for scris, tinta in script.cai.items():
+		if e_interpretor(scris, tinta):
+			continue
 		if scris == proces.exe:
 			return True
 		if tinta == proces.exe and posixpath.basename(scris)[:15] == proces.comm[:15]:

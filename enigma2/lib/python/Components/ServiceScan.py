@@ -34,6 +34,15 @@ def showScanSignal():
 	except (AttributeError, KeyError):
 		return False
 
+
+def markMissingServices():
+	"""Optiune comuna TV/web; absenta configurarii pastreaza purtarea existenta."""
+	try:
+		from Components.config import config
+		return bool(config.usage.hds_scan_missing.value)
+	except (AttributeError, KeyError):
+		return False
+
 SCAN_ONLY_FREE = eComponentScan.scanOnlyFree
 
 ETA_SAMPLES = 10     # media pe ultimele N transpondere terminate
@@ -239,9 +248,15 @@ class ServiceScan:
 		self.pendingResults = []
 		self.pendingNetwork = None
 		self.firstResult = None
+		self.hdsOperatorStare = None
+		self.hdsOperatorMesaj = ""
 
 	def doRun(self):
 		self.scan = eComponentScan()
+		self.hdsOperatorCriteriu = self.scanList[self.run].get("hds_operator")
+		self.hdsOperatorStare = None
+		if self.hdsOperatorCriteriu is not None and hasattr(self.scan, "deferResults"):
+			self.scan.deferResults(True)
 		if self.confirmResults:
 			if hasattr(self.scan, "deferResults"):
 				self.scan.deferResults(True)
@@ -250,6 +265,9 @@ class ServiceScan:
 		self.frontendInfo.frontend_source = lambda : self.scan.getFrontend()
 		self.feid = self.scanList[self.run]["feid"]
 		self.flags = self.scanList[self.run]["flags"]
+		# Valoarea nativa trece prin eComponentScan.start fara modificare.
+		if markMissingServices() and not (self.flags & (4 | 256)):
+			self.flags |= 512  # eDVBScan.hdsMarcareLipsuri
 		self.state = self.Idle
 		# HDSatelit: numaratorii exacti vin din nucleu (eComponentScan.getTranspondersDone etc.);
 		# pe un binar mai vechi, fara ei, numaratoarea se face aici, din transponderul curent
@@ -320,7 +338,19 @@ class ServiceScan:
 		self.servicelist.clear()
 		self.state = self.Running
 		self.hdsElibereazaTunerul()
-		err = self.scan.start(self.feid, self.flags)
+		if self.hdsOperatorCriteriu is not None:
+			from Components.HdsOperatoriSatelit import cerere_nativa
+			err = -1
+			if hasattr(self.scan, "deferResults"):
+				with cerere_nativa(self.hdsOperatorCriteriu) as stare:
+					self.hdsOperatorStare = stare
+					err = self.scan.start(self.feid, self.flags)
+					if not stare.get("preluata"):
+						err = -1
+			if err:
+				self.hdsOperatorMesaj = _("Căutare incompletă: selecția operatorului nu a putut porni. Lista existentă a fost păstrată.")
+		else:
+			err = self.scan.start(self.feid, self.flags)
 		self.frontendInfo.updateFrontendData()
 		self.hdsMotivTuner = None
 		if err:
@@ -447,6 +477,8 @@ class ServiceScan:
 		return self.state == self.Done or self.state == self.Error
 
 	def newService(self):
+		if getattr(self, "hdsOperatorCriteriu", None) is not None:
+			return  # numararea se face din rezultatul filtrat, la sfarsit
 		newServiceName = self.scan.getLastServiceName()
 		self.servicelist.addItem(newServiceName)
 		self.lcd_summary.updateService(newServiceName)
@@ -703,6 +735,18 @@ class ServiceScan:
 			counts["other"] += 1
 
 	def finishPass(self):
+		if getattr(self, "hdsOperatorCriteriu", None) is not None:
+			stare = self.hdsOperatorStare or {}
+			if self.state == self.Done and not stare.get("filtrata"):
+				self.state, self.errorcode = self.Error, 1
+			if self.state == self.Done:
+				if not self.confirmResults and self.scan.saveResults() != 0:
+					self.state, self.errorcode = self.Error, 1
+				self.passTypeCounts = dict.fromkeys(self.passTypeCounts, 0)
+				for item in self.scan.getFoundServices():
+					self.countServiceType(item[4])
+			if self.state == self.Error or not stare.get("complet"):
+				self.hdsOperatorMesaj = _("Căutare incompletă: lipsesc date de apartenență sau transpondere. Se păstrează numai canalele confirmate; lista existentă nu a fost golită.")
 		if self.confirmResults and self.state == self.Done and self.scan not in self.pendingResults:
 			self.pendingResults.append(self.scan)
 			if self.firstResult is None:
@@ -793,8 +837,12 @@ class ServiceScan:
 					print("[ServiceScan] retelele scanarii: %r" % (e,))
 			if self.state == self.Error:
 				eroare = "trecerea %d: %s" % (self.run + 1, self.Errors.get(getattr(self, "errorcode", 1), self.Errors[1]))
+			if getattr(self, "hdsOperatorMesaj", ""):
+				eroare = self.hdsOperatorMesaj
 			self.hdsUltima.trecere(self.run, transpondere, servicii, eroare, retele)
 			public_state = "asteapta_alegerea" if self.confirmResults and stare == "terminata" else stare
+			if stare == "terminata" and getattr(self, "hdsOperatorMesaj", ""):
+				public_state = "incompleta"
 			corp = self.hdsUltima.publica(public_state)
 			self.hdsFaraTv = corp.get("pozitii_fara_tv", [])
 		except Exception as e:
@@ -854,7 +902,7 @@ class ServiceScan:
 			self.hdsPastreazaRetele(self.pendingNetwork)
 			self.hdsFluxuriDupaScanare()
 		if getattr(self, "hdsUltima", None) is not None:
-			corp = self.hdsUltima.publica("terminata")
+			corp = self.hdsUltima.publica("incompleta" if getattr(self, "hdsOperatorMesaj", "") else "terminata")
 			self.hdsSatbase(corp)
 		self.confirmResolved = True
 		self.resultsKept = True
@@ -872,6 +920,8 @@ class ServiceScan:
 		"""La sfarsitul scanarii: fluxurile DVB-T2 prin satelit cu programele scrise in lista (30W) de pe pozitiile
 		scanate isi refac buchetul si purtatorii (Hds/DabT2/imagine.dupa_scanare), in fundal. O eroare de aici nu
 		ajunge la scanare."""
+		if any(x.get("hds_operator") is not None for x in self.scanList):
+			return
 		try:
 			from Hds.DabT2 import imagine as hds_imagine
 			hds_imagine.dupa_scanare([p for p in self.hdsCeAScanat()["pozitii"] if isinstance(p, int)])
@@ -1045,6 +1095,8 @@ class ServiceScan:
 		if faraCifre and self.hdsCifre() is None:
 			faraCifre = False
 		lines = []
+		if getattr(self, "hdsOperatorMesaj", ""):
+			lines.append(self.hdsOperatorMesaj)
 		services = self.foundServices
 		done = self.tpDoneBase
 		unavailable = self.tpUnavailableBase if self.unavailableKnown else None

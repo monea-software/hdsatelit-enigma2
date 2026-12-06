@@ -20,6 +20,7 @@
 # Pozițiile rămân brute peste tot (0..3599; 5,0° vest = 3550). Nucleul face singur USALS din ele; o traducere în
 # -50 ar trimite antena spre 5,0° EST (sec.cpp: SatLon = abs(orbital_position) / 10).
 
+import os
 import sys
 import time
 
@@ -34,6 +35,7 @@ CAMPURI_NUCLEU = ("frequency", "symbol_rate", "polarisation", "fec", "inversion"
 # codul ei. Merg la nucleu numai cand transponderul le cere (ScanerSatelit.are_multistream); un transponder obisnuit
 # ramane cu cele 10 campuri de mai sus, ca pana acum. Valorile implicite sunt ale structurii: fara filtru, Gold 0.
 CAMPURI_FLUX = ("is_id", "pls_mode", "pls_code")
+CAMPURI_T2MI = ("t2mi_plp_id", "t2mi_pid")
 FLUX_IMPLICIT = {"is_id": -1, "pls_mode": 1, "pls_code": 0}
 
 SISTEM_DVB_S, SISTEM_DVB_S2 = 0, 1
@@ -173,7 +175,7 @@ def campuri_tp(tp):
 		return _liste().CAMPURI_TERESTRU + _liste().CAMPURI_DVBT2
 	if fel == FEL_CABLU:
 		return _liste().CAMPURI_CABLU
-	return CAMPURI_NUCLEU + CAMPURI_FLUX
+	return CAMPURI_NUCLEU + CAMPURI_FLUX + CAMPURI_T2MI
 
 
 def _intreg(v, implicit):
@@ -204,12 +206,53 @@ def cheie_flux(tp):
 	return (isi, pls)
 
 
+def t2mi_tp(tp):
+	"""PID si PLP distincte de ISI/PLS. PLP 0 este activ; -1 opreste decapsularea."""
+	if not tp or not any(tp.get(k) is not None for k in CAMPURI_T2MI):
+		return {}
+	return {"t2mi_plp_id": _intreg(tp.get("t2mi_plp_id"), -1),
+		"t2mi_pid": _intreg(tp.get("t2mi_pid"), 4096)}
+
+
+def cheie_t2mi(tp):
+	t = t2mi_tp(tp)
+	return (t["t2mi_plp_id"], t["t2mi_pid"]) if t.get("t2mi_plp_id", -1) >= 0 else None
+
+
+def suporta_t2mi(slot):
+	"""Acord nativ pe frontendul DVB ales, nu pe numarul slotului. Finderul nu porneste releul."""
+	try:
+		s = next(s for s in _nim().nim_slots if s.slot == slot)
+		fe = s.frontend_id
+		from enigma import eDVBFrontendParametersSatellite
+		return (s.isCompatible("DVB-S2") and fe is not None and int(fe) >= 0
+			and hasattr(eDVBFrontendParametersSatellite(), "t2mi_plp_id")
+			and os.path.exists("/proc/stb/frontend/%d/t2mi" % int(fe)))
+	except (AttributeError, TypeError, ValueError, StopIteration):
+		return False
+
+
+def refuz_t2mi(tp, slot=None):
+	"""Aceeasi plaja manuala ca in scaner. Fara PLP activ nu se cere suport nativ."""
+	t = t2mi_tp(tp)
+	plp = t.get("t2mi_plp_id", -1)
+	if plp == -1:
+		return ""
+	if tp.get("system") != SISTEM_DVB_S2 or not 0 <= plp <= 255 or not 32 <= t["t2mi_pid"] <= 8190:
+		return _("T2-MI cere DVB-S2, un PLP între 0 și 255 și un PID între 32 și 8190.")
+	if slot is not None and not suporta_t2mi(slot):
+		return _("Tunerul ales nu are decapsulare T2-MI nativă. Alege un tuner cu suport T2-MI.")
+	return ""
+
+
 def copie_tp(tp):
 	"""Numai campurile nucleului. La satelit toate cele 10 trebuie sa fie (ca pana acum), iar fluxul se adauga numai
-	cand transponderul il cere (flux_tp); la terestru system si plp_id pot lipsi (None = nestiut)."""
+	cand transponderul il cere (flux_tp); PID/PLP explicite se pastreaza inclusiv cu PLP=-1.
+	La terestru system si plp_id pot lipsi (None = nestiut)."""
 	if fel_tp(tp) == FEL_SATELIT:
 		rez = dict((k, tp[k]) for k in CAMPURI_NUCLEU)
 		rez.update(flux_tp(tp))
+		rez.update(t2mi_tp(tp))
 		return rez
 	return dict((k, tp.get(k)) for k in campuri_tp(tp))
 
@@ -282,7 +325,11 @@ def text_transponder(tp):
 			NUME_MODULATIE.get(tp["modulation"], "?"), fec)
 		# fluxurile aceleiasi purtatoare se deosebesc in lista: „flux 4”, „PLS Root 8” (ScanerSatelit.text_multistream)
 		ms = flux_tp(tp)
-		return text + " " + _reguli().text_multistream(ms) if ms else text
+		if ms:
+			text += " " + _reguli().text_multistream(ms)
+		if cheie_t2mi(tp) is not None:
+			text += " " + _("T2-MI PLP %d, PID %d.") % cheie_t2mi(tp)
+		return text
 	return "%d %s %d DVB-S %s" % (tp["frequency"] // 1000, pol, tp["symbol_rate"] // 1000, fec)
 
 
@@ -488,7 +535,7 @@ def tunere():
 				"unghi": round(unghi, 1) if unghi is not None else None, "elevatie": round(el, 1) if el is not None else None}
 			(nevazuti if motiv == "sub_orizont" else departe if motiv else vazuti).append(sat)
 		rez.append({"slot": s.slot, "nume": s.friendly_full_description, "fel": FEL_SATELIT,
-			"s2": s.isCompatible("DVB-S2"), "ms": _poate_flux(nim, s.slot), "motor": motor,
+			"s2": s.isCompatible("DVB-S2"), "ms": _poate_flux(nim, s.slot), "t2mi": suporta_t2mi(s.slot), "motor": motor,
 			"sateliti": vazuti + departe + nevazuti})
 	return sorted(rez, key=lambda t: not t["sateliti"])
 
@@ -715,19 +762,19 @@ def transpondere(poz, s2=True, multistream=True):
 	(tunerul nu poate alege fluxul): cele care cer un tuner multistream trec la sărite (ScanerSatelit)."""
 	r = _reguli()
 	lista_xml = _nim().getTransponders(poz) or []
-	bune, sarite = r.transpondere_satelit(poz, lista_xml, multistream)
-	id_uri = {}
+	rez, nr_sarite = [], 0
 	for x in lista_xml:
-		if x[0] == 0 and len(x) > 11:
-			ms = {"is_id": x[12], "pls_mode": x[13], "pls_code": x[14]} if len(x) > 14 else {}
-			id_uri[(x[1], x[3], x[2], cheie_flux(ms))] = (x[10], x[11])
-	rez, nr_sarite = [], len(sarite)
-	for tp in bune:
-		if tp["system"] == SISTEM_DVB_S2 and not s2:
-			nr_sarite += 1
-			continue
-		tsid, onid = id_uri.get((tp["frequency"], tp["polarisation"], tp["symbol_rate"], cheie_flux(tp)), (-1, -1))
-		rez.append({"tp": copie_tp(tp), "tsid": tsid, "onid": onid})
+		# Pastreaza legatura cu randul XML, inclusiv cand aceeasi purtatoare are alte PID/PLP si alte ID-uri.
+		bune, sarite = r.transpondere_satelit(poz, [x], multistream)
+		nr_sarite += len(sarite)
+		for tp in bune:
+			if len(x) > 16 and x[15] >= 0:
+				tp.update(t2mi_plp_id=x[15], t2mi_pid=x[16])
+			if (tp["system"] == SISTEM_DVB_S2 and not s2) or refuz_t2mi(tp):
+				nr_sarite += 1
+				continue
+			tsid, onid = (x[10], x[11]) if len(x) > 11 else (-1, -1)
+			rez.append({"tp": copie_tp(tp), "tsid": tsid, "onid": onid})
 	return rez, nr_sarite
 
 
@@ -741,7 +788,7 @@ def potriveste(tp, lista):
 		t = e["tp"]
 		if t["polarisation"] != tp["polarisation"]:
 			continue
-		if cheie_flux(t) != flux:
+		if cheie_flux(t) != flux or cheie_t2mi(t) != cheie_t2mi(tp):
 			continue
 		dif = abs(t["frequency"] - tp["frequency"])
 		if dif > TOLERANTA_FRECVENTA_KHZ:
@@ -817,6 +864,18 @@ def transponder_din_campuri(valori, poz, s2=True, multistream=True):
 			return None, _("Transponder pe care imaginea nu îl poate acorda: %s") % _(
 				"multistream, iar tunerul nu poate alege fluxul")
 		tp.update(ms)
+	if valori.get("t2mi") is not None:
+		if r._da(valori.get("t2mi")):
+			plp, pid = _int(valori.get("t2mi_plp")), _int(valori.get("t2mi_pid"))
+			if (sistem != SISTEM_DVB_S2 or plp is None or pid is None
+					or not 0 <= plp <= 255 or not 32 <= pid <= 8190):
+				return None, _("T2-MI cere DVB-S2, un PLP între 0 și 255 și un PID între 32 și 8190.")
+			tp.update(t2mi_plp_id=plp, t2mi_pid=pid)
+		else:
+			pid = _intreg(valori.get("t2mi_pid"), 4096)
+			# Fara optiune activa, valorile implicite ale structurii pastreaza acordul obisnuit cu zece campuri.
+			if pid != 4096:
+				tp.update(t2mi_plp_id=-1, t2mi_pid=pid)
 	motiv = r.motiv_refuz(tp)
 	if motiv:
 		return None, _("Transponder pe care imaginea nu îl poate acorda: %s") % motiv
@@ -847,6 +906,8 @@ def transponder_din_serviciu(serviciu, pozitii):
 		tp["rolloff"], tp["pilot"] = 0, 2
 	# fluxul canalului (frontend.cpp, PutSatelliteDataToDict: is_id, pls_mode, pls_code), ca acordul sa ia acelasi flux
 	tp.update(flux_tp(d))
+	if cheie_t2mi(d) is not None:
+		tp.update(t2mi_tp(d))
 	if _reguli().motiv_refuz(tp):
 		return None
 	return tp
@@ -1628,6 +1689,9 @@ class Masurare(object):
 			return _("Frecvență pe care tunerul nu o poate acorda: %s") % motiv if motiv else ""
 		if tp["system"] == SISTEM_DVB_S2 and not self.s2:
 			return _("Tunerul nu are DVB-S2. Alege un transponder DVB-S.")
+		motiv = refuz_t2mi(tp, self.slot)
+		if motiv:
+			return motiv
 		motiv = _reguli().motiv_refuz(tp)
 		if motiv:
 			return _("Transponder pe care imaginea nu îl poate acorda: %s") % motiv

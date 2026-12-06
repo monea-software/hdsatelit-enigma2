@@ -229,8 +229,6 @@ rz_pagina_simpla() {
 	{
 		echo "HD Satelit $rz_c"
 		echo
-		echo "Interfața receptorului nu pornește. Fă o poză acestui ecran sau copiază textul și trimite-l pe forumul unde"
-		echo "ai găsit software-ul ($FORUM) sau la $EMAIL."
 		echo "The interface of the receiver does not start. Take a photo of this screen or copy this text and send it to"
 		echo "the forum where you found the software ($FORUM) or to $EMAIL."
 		echo

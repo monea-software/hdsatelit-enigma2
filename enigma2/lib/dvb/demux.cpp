@@ -814,7 +814,12 @@ void eDVBPESReader::data(int)
 			break;
 		if(r < 0)
 		{
-			if (errno == EAGAIN || errno == EINTR) /* ok */
+			if (errno == EAGAIN) /* the queue was drained */
+				break;
+			/* An interrupted/failed drain may leave old data in the driver. The next
+			   pass cannot attribute that backlog to its own read interval. */
+			m_last_read_us = 0;
+			if (errno == EINTR)
 				break;
 			if (errno == EOVERFLOW)
 				overflow = true;
@@ -999,6 +1004,7 @@ RESULT eDVBPESReader::setReadInterval(int ms)
 	if (ms > 0)
 	{
 		m_notifier->stop();
+		m_last_read_us = 0; /* a restarted timer has no preceding drain at this cadence */
 		m_interval_timer->start(ms, false);
 	}
 	else

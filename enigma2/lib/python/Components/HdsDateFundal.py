@@ -5,11 +5,12 @@
 PRF0312A (03.12.2026): si poarta pornirii. Masurat pe ZGEMMA H8.2H Plus .129: socketul web asculta de la ~28 s, dar API-ul
 raspundea abia la 78-104 s, fiindca dupa RunReactor firele de fundal (DVB-I, semnele bazei, ordinea modulelor, citirea
 modulelor, verificarea ECM, importuri) luau lacatul Python si firul principal ramanea cu 11-20 % din procesor; si InfoBar-ul
-se facea mai incet din acelasi motiv. Cea mai buna alta imagine nu porneste nimic de felul asta la pornire. Aici: pornirile
-care nu trebuie la primul ecran asteapta poarta (dupaPornire, pe firul interfetei, in ordinea cererii, cate una la
+se facea mai incet din acelasi motiv. Pornirile care nu trebuie la primul ecran asteapta poarta
+(dupaPornire, pe firul interfetei, in ordinea cererii, cate una la
 PAS_COADA_MS) sau o asteapta pe firul lor (asteaptaPornirea). Poarta se deschide cand bara canalului exista, un canal e
-pornit (sau receptorul e in standby) si ceasul vine la timp de LA_RAND ori la rand (aceeasi regula ca paza DVB-I a lui
-PRF0212A), dar cel tarziu la PORNIRE_MAX_S (asistentul primei porniri, receptor fara canale). Fara bucla (unelte, probe)
+pregatit (evUpdatedInfo, nu doar referinta ceruta la zap, sau receptorul e in standby) si ceasul vine la timp de LA_RAND
+ori la rand (aceeasi regula ca paza DVB-I a lui PRF0212A), dar cel tarziu la PORNIRE_MAX_S (asistentul primei porniri,
+receptor fara canale). Fara bucla (unelte, probe)
 poarta e deschisa: nimic nu asteapta."""
 import _thread
 import threading
@@ -89,7 +90,7 @@ def deschidePoarta(motiv="", timer=None):
 
 class PazaPornirii(object):
 	"""Pe firul interfetei, la PAS_S: poarta se deschide dupa LA_RAND batai la rand venite la timp (nici tarziu, nici in
-	rafala dupa un blocaj) cu bara canalului facuta si un canal pornit sau standby; cel tarziu la PORNIRE_MAX_S."""
+	rafala dupa un blocaj) cu bara canalului facuta si programul canalului pregatit sau standby; cel tarziu la PORNIRE_MAX_S."""
 
 	def __init__(self, session, ceas=None, gata=None, timer=None, timerCoada=None):
 		self.session = session
@@ -98,6 +99,8 @@ class PazaPornirii(object):
 		self.la_rand = 0
 		self.ultima = None
 		self.inceput = None
+		self.serviciuGata = False
+		self.evenimente = None
 		if timer is None:
 			from enigma import eTimer
 			timer = eTimer()
@@ -106,11 +109,33 @@ class PazaPornirii(object):
 		self.timer.callback.append(self.tic)
 
 	def porneste(self):
+		# Referinta curenta exista deja la cererea zap-ului. Numai programul primit
+		# confirma ca prima acordare a trecut de SEC si ca decodorul poate porni.
+		if self.session is not None:
+			self.evenimente = self.session.nav.event
+			# Inaintea pluginurilor: daca unul schimba canalul chiar in evUpdatedInfo,
+			# evStart al canalului nou trebuie sa ramana ultimul semn vazut aici.
+			self.evenimente.insert(0, self.eveniment)
 		_stare["pornita"] = True
 		_stare["paza"] = self
 		self.inceput = self.ultima = self.ceas()
 		self.timer.start(int(PAS_S * 1000), False)
 		return self
+
+	def eveniment(self, ev):
+		from enigma import iPlayableService as P
+		if ev in (P.evStart, P.evEnd, P.evTuneFailed):
+			self.serviciuGata = False
+			self.la_rand = 0
+		elif ev == P.evUpdatedInfo:
+			self.serviciuGata = True
+
+	def opreste(self):
+		self.timer.stop()
+		if self.evenimente is not None:
+			if self.eveniment in self.evenimente:
+				self.evenimente.remove(self.eveniment)
+			self.evenimente = None
 
 	def _gataImplicit(self):
 		try:
@@ -126,7 +151,7 @@ class PazaPornirii(object):
 		except Exception:
 			pass
 		try:
-			return self.session.nav.getCurrentlyPlayingServiceReference() is not None
+			return self.serviciuGata and self.session.nav.getCurrentService() is not None
 		except Exception:
 			return False
 
@@ -136,17 +161,17 @@ class PazaPornirii(object):
 		la_timp = pas is not None and (PAS_S - INTARZIERE_MAX_S <= pas <= PAS_S + INTARZIERE_MAX_S)
 		self.ultima = acum
 		if _poarta.is_set():
-			self.timer.stop()
+			self.opreste()
 			return
 		if la_timp and self.gata():
 			self.la_rand += 1
 		else:
 			self.la_rand = 0
 		if self.la_rand >= LA_RAND:
-			self.timer.stop()
+			self.opreste()
 			deschidePoarta("interfata gata la %.1f s" % (acum - self.inceput), self.timerCoada)
 		elif acum - self.inceput >= PORNIRE_MAX_S:
-			self.timer.stop()
+			self.opreste()
 			deschidePoarta("termenul de %d s" % PORNIRE_MAX_S, self.timerCoada)
 
 

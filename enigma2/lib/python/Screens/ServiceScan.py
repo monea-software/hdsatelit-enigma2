@@ -23,7 +23,7 @@ class ServiceScanSummary(Screen):
 		Screen.__init__(self, session, parent)
 		
 		self["Title"] = Label(parent.title or "ServiceScan")
-		self["Service"] = Label("No Service")
+		self["Service"] = Label(_("Niciun serviciu"))
 		self["scan_progress"] = ProgressBar()
 		
 	def updateProgress(self, value):

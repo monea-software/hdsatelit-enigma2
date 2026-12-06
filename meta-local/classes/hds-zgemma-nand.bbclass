@@ -17,7 +17,6 @@ python () {
         bb.fatal('H8 NAND: modelul si masina nu se potrivesc')
     d.setVar('IMAGEDIR', machine)
     d.setVar('HDS_MARCAJ_ZIP', '${IMAGE_NAME}_nand.zip')
-    d.setVar('HDS_NAND_COMPACT', '1')
     # Limita imaginii lasa loc UBI si blocurilor NAND defecte.
     d.setVar('HDS_NAND_UBI_MAX', '377487360' if machine == 'h8' else '419430400')
     # Scoatem append-ul BSP care face recovery ZIP cu fastboot/bootargs.
@@ -31,9 +30,11 @@ python () {
     d.setVar('MKUBIFS_ARGS', '-m 4096 -e 253952 -c 2048 -x zlib')
     d.appendVar('IMAGE_PREPROCESS_COMMAND', ' hds_copie_sistem_flash_mic ')
     d.appendVarFlag('do_image_ubi', 'depends', ' virtual/kernel:do_deploy zip-native:do_populate_sysroot unzip-native:do_populate_sysroot')
-    # Pastram traducerile, fara OCR/modele si grupul mare de drivere din feed.
-    d.setVar('HDS_COMPLETARI_PACHETE', ' '.join(p for p in (d.getVar('HDS_COMPLETARI_PACHETE') or '').split()
-             if p not in ('hds-ocr', 'hds-ocr-modele', 'hdsatelit-drivere-feed')))
+    # FLT0512A (05.12.2026; Eduard 05.12 01:09: nimic scos din imagine decat cand nu incape): completarile intra intregi si pe
+    # NAND, ca pe eMMC (traducerile, recunoasterea textului cu modelele ei, driverele din feed). Masurat cu mkfs.ubifs pe
+    # radacinile 0.8.0 din 28.11 (lucru-sesiune/paralel-1111b/runda-0013/FLT0512A/masurare-ubifs-h8.txt): SDK-ul intreg plus
+    # completarile cresc radacina cu ~30 MiB (Plus) si ~27 MiB (SE), din 235,7 / 242,4 MiB; limitele de mai sus sunt 360 / 400 MiB,
+    # iar hds_zgemma_nand_zip opreste constructia daca sistemul trece de ele.
 }
 
 hds_zgemma_nand_zip() {

@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Instalarea la cerere a pachetului oficial IPAudioPro, direct de la autor, TV si web."""
-import ast
+"""Instalarea la cerere a pachetului oficial IPAudioPro, direct de la autor, TV si web.
+
+Pachetul se instaleaza NESCHIMBAT: imaginea nu atinge plugin.py si nici alt fisier al lui (/etc/enigma2/IPAudioPro.json),
+nu il pune in imagine si nici in feedul nostru (licenta autorului din 02.12.2026 nu da voie la modificari sau la
+redistribuire; regula lui Eduard: pluginurile altora nu le modificam). Daca pluginul nemodificat nu merge, se repara
+imaginea (de pilda eNavigation::instance in enigma2, setQpipMode pe serviciu, libswresample incarcata inainte in
+Components/HdsAdaptariPluginuri._pregatesteIPaudio), nu pluginul."""
 import builtins
 import hashlib
-import json
 import os
-import shutil
 import sys
 import tempfile
 from urllib.request import urlopen
@@ -15,16 +18,18 @@ from urllib.request import urlopen
 PACHET = 'enigma2-plugin-extensions-ipaudiopro'
 DEPENDINTE = 'enigma2-plugin-extensions-ipaudio-dependinte'
 SURSA = 'IPAudioPro (autor)'
-REV = 'da60dc4849da76ae3c343e9defc8df0d7ef7d105'
+REV = '19fa20f7efb2df7a8b44b9cc4d74b4742d072ff4'
+VERSIUNE = '2.5'
 BAZA = 'https://raw.githubusercontent.com/zKhadiri/IPAudioPro-Releases-/' + REV
-# Pachete oficiale py3.14 / FFmpeg9, verificate la 30.11.2026. Nu sunt republicate in feed.
+# Pachete oficiale py3.14 / FFmpeg9, verificate la 05.12.2026 (2.5; pe 02.12 autorul a refacut depozitul si 2.0 nu mai
+# exista, adresa ei dadea 404). 2.5 cere eNavigation::instance din enigma2 (lib/nav/core.h). Nu sunt republicate in feed.
 PACHETE = {
-    'aarch64': ('aarch64', 'e0815a1054233b6df5acd21b565760afce2618a2b579f32578591ff992b315ec', 1102844),
-    'armv7ahf-neon': ('arm', 'c9b512b7975b2395458da3807911adde73a953a30341e4022e8e8698f3dd5cb7', 1114390),
-    'cortexa15hf-neon-vfpv4': ('arm', '9308f3d957440f4db94d16dcb9048b02c1853225a03b4e92a8b9fde420eff53c', 1115018),
-    'cortexa7hf-vfp': ('arm', '4ad403149c199d27fe351756d8aa8373dbb00b8668e426ecea48f812166ecc91', 1113924),
-    'cortexa9hf-neon': ('arm', '69eefa20edb0baf2c6f6a433904b3311d59070e386e1955e154a61adb2d5db15', 1114290),
-    'mips32el': ('mipsel', '53bd2b3215562f209fe1ea4fb45906fc2f1b177f591fbbae9727a7ab248d21e0', 1146750),
+    'aarch64': ('aarch64', '102e799713eb3d5a9fb50f8f87f2f42f48b313ce14c0ec31ab2597fca0ab15f0', 1162766),
+    'armv7ahf-neon': ('arm', '43ec7fc9022a7bcd9851166fb56732644b27a3e3b6ef4e0a313cf7f6e53b34fc', 1174834),
+    'cortexa15hf-neon-vfpv4': ('arm', '8a0ffed35969ff67380e08b49d2a3305243928c9421d34c7bdc5fc62ed8f738e', 1174414),
+    'cortexa7hf-vfp': ('arm', '395788801cbe1ad39a92b8a0703abbabd7b46279ccffeb84395b45bb90003709', 1171776),
+    'cortexa9hf-neon': ('arm', '7acd816e7687c8b3bfa4a94208f97700f8a39f206be210b4c7ed53f43353812b', 1174898),
+    'mips32el': ('mipsel', '644eb9637b403a89d5281d0c30d3147ab02a5eeb692ff985b73cc38f7e7a308e', 1210042),
 }
 
 
@@ -34,14 +39,14 @@ def N_(text):
 
 TEXT_PLUGIN = N_('Instalează pluginul oficial al autorului pentru sunet Internet peste canalul TV. Necesită o repornire a interfeței.')
 TEXT_COMPONENTE = N_('Componentele audio IPAudioPro')
-TEXT_NOTA = N_('Pachet proprietar, descărcat direct de la autor. Setările tale Timeshift se păstrează.')
+TEXT_NOTA = N_('Pachet proprietar, descărcat direct de la autor.')
 
 
 def oferta(arh):
     folder, sha, marime = PACHETE[arh]
-    nume = '%s_2.0_%s_py3.14_ff9.0.ipk' % (PACHET, arh)
+    nume = '%s_%s_%s_py3.14_ff9.0.ipk' % (PACHET, VERSIUNE, arh)
     return {'arhitectura': arh, 'sha256': sha, 'marime': marime,
-            'url': BAZA + '/v2.0/python3.14/' + folder + '/' + nume}
+            'url': BAZA + '/v' + VERSIUNE + '/python3.14/' + folder + '/' + nume}
 
 
 def completeazaCatalog(catalog, fabrica, radacina='/', versiune=None):
@@ -58,7 +63,7 @@ def completeazaCatalog(catalog, fabrica, radacina='/', versiune=None):
     if p is not None and (p.instalat or p.disponibil):
         return
     p = p or fabrica(PACHET)
-    p.versiune, p.arhitectura = '2.0', arh
+    p.versiune, p.arhitectura = VERSIUNE, arh
     p.marime = PACHETE[arh][2]
     p.marime_instalat = 6 * 1024 * 1024
     p.sursa, p.depinde = SURSA, [DEPENDINTE]
@@ -71,12 +76,12 @@ def plan(pachet, traducere=lambda t: t):
     t = traducere
     return {'fel': 'instaleaza', 'titlu': t('Instalezi %s?') % 'IPAudioPro',
             'nume': 'IPAudioPro', 'subtitlu': '', 'icoana': 'extensii', 'buton': 'Instalează',
-            'randuri': [(t('Versiune'), '2.0'), (t('Feed'), 'GitHub / zKhadiri'),
+            'randuri': [(t('Versiune'), VERSIUNE), (t('Feed'), 'GitHub / zKhadiri'),
                         (t('Se mai instalează'), t(TEXT_COMPONENTE))],
             'nota': t(TEXT_NOTA),
             'notaCuloare': 'chihlimbar', 'externe': [(SURSA, BAZA)],
             'argumente': [], 'ipaudio': oferta(pachet.arhitectura), 'repornire': True,
-            'pachete': [PACHET], 'tinte': [{'nume': PACHET, 'titlu': 'IPAudioPro', 'la': '2.0',
+            'pachete': [PACHET], 'tinte': [{'nume': PACHET, 'titlu': 'IPAudioPro', 'la': VERSIUNE,
                                           'de': pachet.versiune_instalata, 'acces': False}]}
 
 
@@ -109,51 +114,3 @@ def descarca(date, deschide=None, director=None, oprit=lambda: False):
         except OSError:
             pass
         raise
-
-
-def _atomic(cale, text):
-    fd, nou = tempfile.mkstemp(prefix='.hds-ipaudio-', dir=os.path.dirname(cale))
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            f.write(text)
-        os.chmod(nou, os.stat(cale).st_mode & 0o777)
-        os.replace(nou, cale)
-    finally:
-        if os.path.exists(nou):
-            os.unlink(nou)
-
-
-def pastreazaSetarile(radacina='/'):
-    """Corecteaza numai fortarea Timeshift si exemplul invalid din pluginul instalat."""
-    cale = os.path.join(radacina, 'usr/lib/enigma2/python/Plugins/Extensions/IPaudioPro/plugin.py')
-    with open(cale, encoding='utf-8') as f:
-        text = f.read()
-    arbore = ast.parse(text)
-    linii = text.splitlines(keepends=True)
-    chei = ('config.timeshift.skipreturntolive', 'config.usage.timeshift_skipreturntolive')
-    schimbat = False
-    for nod in ast.walk(arbore):
-        if isinstance(nod, ast.Assign) and isinstance(nod.value, ast.Constant) and nod.value.value is True:
-            if len(nod.targets) == 1 and ast.unparse(nod.targets[0]) in tuple(k + '.value' for k in chei):
-                for i in range(nod.lineno - 1, nod.end_lineno):
-                    linii[i] = ' ' * nod.col_offset + 'pass\n' if i == nod.lineno - 1 else '\n'
-                schimbat = True
-    if schimbat:
-        nou = ''.join(linii)
-        ast.parse(nou)
-        if not os.path.exists(cale + '.hds-original'):
-            shutil.copy2(cale, cale + '.hds-original')
-        _atomic(cale, nou)
-    cale = os.path.join(radacina, 'etc/enigma2/IPAudioPro.json')
-    if not os.path.isfile(cale):
-        return
-    with open(cale, encoding='utf-8') as f:
-        date = json.load(f)
-    streams = date.get('Playlist', {}).get('streams', [])
-    rele = [s for s in streams if s.get('url') == 'http://streams-link']
-    if rele:
-        streams[:] = [s for s in streams if s not in rele]
-        url = 'https://icecast.radiofrance.fr/fip-hifi.aac'
-        if not any(s.get('url') == url for s in streams):
-            streams.append({'name': 'FIP', 'display_name': 'FIP - AAC', 'url': url})
-        _atomic(cale, json.dumps(date, ensure_ascii=False, indent=4) + '\n')

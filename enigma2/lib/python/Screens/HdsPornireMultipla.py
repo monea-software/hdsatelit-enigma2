@@ -182,7 +182,7 @@ class HdsPornireMultipla(Screen):
 			return
 		asteptat = (l.get("date"), l["imagine"])
 		self.session.openWithCallback(lambda da, loc=l["loc"]: self.confirmat(da, loc, asteptat), MessageBox,
-			_(P.INTREBARE) % l["imagine"], MessageBox.TYPE_YESNO, default=True)
+			P.intrebare(l), MessageBox.TYPE_YESNO, default=True)
 
 	def confirmatIncarcator(self, da, date):
 		if not da or self.inchis:
@@ -492,6 +492,8 @@ class HdsPornireStick(Screen):
 			return
 		from Screens.ChoiceBox import ChoiceBox
 		alegeri = []
+		if self.stare.get("bootoptions"):
+			alegeri = [(_(self.S.SURSA_ZIP), "zip"), (_("Despre pregătirea discului"), "pregatire-externa")]
 		if self.stare.get("o_data_numai"):
 			alegeri.append((_(self.S.OPTIUNE) + ": " + (_("Yes") if self.stare.get("activat") else _("No")), "activare"))
 		if self.stare.get("stick"):
@@ -511,6 +513,9 @@ class HdsPornireStick(Screen):
 		from Screens.MessageBox import MessageBox
 		from Screens.ChoiceBox import ChoiceBox
 		ce = ales[1]
+		if ce == "pregatire-externa":
+			self.session.open(MessageBox, _(self.S.PREGATIRE), MessageBox.TYPE_INFO)
+			return
 		if ce == "activare":
 			def salveazaActivarea(alegere):
 				if alegere:
@@ -544,6 +549,15 @@ class HdsPornireStick(Screen):
 
 	def cuSetari(self, sursa):
 		from Screens.ChoiceBox import ChoiceBox
+		if self.stare.get("bootoptions"):
+			def tintaAleasa(alegere):
+				if alegere:
+					tinta = {k: alegere[1][k] for k in ("loc", "disc", "identitate")}
+					cerere = dict(sursa, tinta=tinta, intentia=self.S.INTENTIE)
+					self._lucreaza("instaleaza", lambda: self.S.instaleaza(cerere, tinta["loc"], False))
+			self.session.openWithCallback(tintaAleasa, ChoiceBox, title=_(self.S.ALEGE),
+				list=[(t["nume"], t) for t in self.stare.get("tinte", [])])
+			return
 		self.session.openWithCallback(lambda a: a and self._lucreaza("instaleaza",
 			lambda: self.S.instaleaza(sursa, "", a[1])), ChoiceBox, title=_(self.S.TITLU),
 			list=[(_(self.S.CU_SETARI), True), (_(self.S.FARA_SETARI), False)])

@@ -303,6 +303,7 @@ def stare(F=None):
 	inscris = bool(F.poateScrie())
 	rez = {"result": True, "inscris": inscris, "poze_max": POZE_MAX, "text_max": textMax(F),
 		"urcare_max": URCARE_MAX, "latime_max": LATIME_MAX}
+	rez["reface_profil"] = bool(getattr(F, "profilDeRefacut", lambda: False)())
 	if inscris:
 		try:
 			rez["nume"] = F.numePublic() or ""
@@ -336,6 +337,8 @@ def fa(arg, F=None, C=None, B=None):
 	"""POST /api/forum-receiver-execute."""
 	F = _f(F)
 	ce = arg.get("fa", "")
+	if ce == "reinscrie":
+		return _lucrare("reinscrie", F.reinscrieProfilFundal())
 	if ce in ('cont-conecteaza','cont-deconecteaza','cont-activeaza'):
 		if not F.poateScrie():
 			return {'result':False,'message':_t('Ca să scrii pe forum, devino beta tester.')}
@@ -397,7 +400,8 @@ def lucrare(arg, F=None, C=None):
 	# lucrarea terminata ramane (pana o scot cele mai noi, MAX_LUCRARI): o captura ceruta din doua navigatoare deodata
 	# are acelasi numar, iar al doilea afla si el rezultatul
 	if not l.reusit:
-		return {"result": False, "gata": True, "message": l.mesaj or _t("Nu s-a putut face.")}
+		return {"result": False, "gata": True, "message": l.mesaj or _t("Nu s-a putut face."),
+			"reface_profil": getattr(l, "cod", "") == "cheie"}
 	if fel in ("citeste", "citeste-vechi"):
 		F = _f(F)
 		if fel == "citeste":
@@ -409,6 +413,7 @@ def lucrare(arg, F=None, C=None):
 		rez.update({"result": True, "gata": True, "message": ""})
 		cod_jeton = getattr(l, "cod_jeton", "")
 		rez["nota_jeton"] = F.textEroare(cod_jeton) if cod_jeton else ""
+		rez["reface_profil"] = cod_jeton == "cheie"
 		return rez
 	if fel == "trimite":
 		r = l.rezultat if isinstance(l.rezultat, dict) else {}
@@ -420,6 +425,8 @@ def lucrare(arg, F=None, C=None):
 	if fel == "nume":
 		r = l.rezultat if isinstance(l.rezultat, dict) else {}
 		return {"result": True, "gata": True, "nume": _sir(r.get("nume"), 80), "message": _t("Numele e salvat.")}
+	if fel == "reinscrie":
+		return {"result": True, "gata": True, "message": l.mesaj}
 	if fel == 'cont':
 		r=l.rezultat if isinstance(l.rezultat,dict) else {}
 		return {'result':True,'gata':True,'nume':_sir(r.get('nume'),100),'activ':r.get('activ') is True,'message':_t('Gata :) Alegerea a fost păstrată.')}
@@ -798,6 +805,11 @@ __STIL_PAGINI__
     <div id="mesaje" aria-live="polite"></div>
   </section>
   <aside class="laturi">
+    <div id="profilRefuzat" class="cutie ascuns">
+      <p>Cheia profilului nu corespunde înscrierii. Poate lipsi din copia setărilor. Poți reface înscrierea; mesajele tale sunt păstrate.</p>
+      <button type="button" id="reinscrie">Refă înscrierea</button>
+      <p class="mesaj" id="mesajProfil"></p>
+    </div>
     <div id="vizitator" class="cutie vizitator ascuns">
       <h2>Scrie și tu pe forum</h2>
       <p>Aici scriu beta testerii acestui receptor. Ca să scrii și tu, devino beta tester.</p>
@@ -883,6 +895,7 @@ function citesteStarea(){
     if(!d.result){ spune("subiect", d.message || "Receptorul nu a putut citi starea.", true); return; }
     var primaScriere = !STARE;
     STARE = d;
+    $("profilRefuzat").classList.toggle("ascuns", !d.reface_profil);
     if(d.cont){ $("contActiv").value=d.cont.activ?"1":"0"; spune("mesajCont",d.cont.nume||""); }
     $("vizitator").classList.toggle("ascuns", d.inscris);
     $("scrie").classList.toggle("ascuns", !d.inscris);
@@ -918,6 +931,7 @@ function citesteFir(inainte, deLaCapat){
     if(inainte || deLaCapat || MESAJE.length === (d.mesaje || []).length){ VECHI = !!d.mai_vechi; }
     if(STARE && STARE.inscris && d.nume){ arataNumele(d.nume); }
     if(d.nota_jeton){ spune("mesajScrie", d.nota_jeton, true); }
+    $("profilRefuzat").classList.toggle("ascuns", !d.reface_profil);
     arataMesajele();
     if(primul){ var e = $("m" + primul); if(e){ e.scrollIntoView({block: "start"}); } }
     else if(PRIMA && MESAJE.length){ PRIMA = false; var u = $("m" + MESAJE[MESAJE.length - 1].nr); if(u){ u.scrollIntoView({block: "end"}); } }
@@ -1005,8 +1019,18 @@ $("trimite").addEventListener("click", function(){
   var b = $("trimite"); b.disabled = true; spune("mesajScrie", "Se trimite...");
   porneste("/api/forum-receiver-execute", q, function(d){
     b.disabled = false; spune("mesajScrie", d.message, !d.result);
+    if(d.reface_profil){ $("profilRefuzat").classList.remove("ascuns"); }
     if(d.result){ $("text").value = ""; ATASATE = []; arataAtasate(); citesteFir(0, false); }
   }, "mesajScrie");
+});
+$("reinscrie").addEventListener("click", function(){
+  if(!window.confirm("Refaci înscrierea cu un profil nou? Mesajele scrise și cele netrimise sunt păstrate. Va trebui să alegi din nou numele public și să legi contul de forum, dacă îl foloseai.")){ return; }
+  var b = $("reinscrie"); b.disabled = true;
+  var q = new URLSearchParams(); q.set("fa", "reinscrie");
+  porneste("/api/forum-receiver-execute", q, function(d){
+    b.disabled = false; spune("mesajProfil", d.message, !d.result);
+    if(d.result){ $("profilRefuzat").classList.add("ascuns"); citesteStarea(false); }
+  }, "mesajProfil");
 });
 $("salveazaNume").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("fa", "nume"); q.set("nume", $("nume").value.trim());
@@ -1213,12 +1237,15 @@ TEXTE_PAGINA = {
 		N_("Încarcă de pe calculator"),
 		N_("Șterge"),
 		N_("Renunță"),
+		N_("Cheia profilului nu corespunde înscrierii. Poate lipsi din copia setărilor. Poți reface înscrierea; mesajele tale sunt păstrate."),
+		N_("Refă înscrierea"),
 		N_("Adaugă la mesaj"),
 		N_("Același forum e pe televizor: __DRUM_MENIU__, Forumul receptorului."),
 		N_("Scrie mesajul tău..."),
 		N_("Mesajul"),
 	),
 	"js": (
+		N_("Refaci înscrierea cu un profil nou? Mesajele scrise și cele netrimise sunt păstrate. Va trebui să alegi din nou numele public și să legi contul de forum, dacă îl foloseai."),
 		N_("Receptorul nu a terminat la timp. Încearcă din nou."),
 		N_("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."),
 		N_("Receptorul nu a putut citi starea."),

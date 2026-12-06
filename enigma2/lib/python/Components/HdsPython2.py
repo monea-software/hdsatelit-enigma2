@@ -183,19 +183,69 @@ def e_pachet_python3(nume):
 	return n.startswith('python3') or n.startswith('libpython3')
 
 
+_dependinteAnalizate = OrderedDict()
+_lacatDependinte = Lock()
+_octetiDependinte = 0
+
+
+def _rezumat_dependinte(text):
+	"""Numai date imutabile, independente de Verdict si de politica perechilor."""
+	dependinte, vazute, python3 = [], set(), False
+	for grupa in _alternative(text):
+		if all(e_pachet_python2(n) for n in grupa):
+			nume = grupa[0]
+			if nume not in vazute:
+				vazute.add(nume)
+				dependinte.append(nume)
+		elif any(e_pachet_python3(n) for n in grupa):
+			python3 = True
+	return tuple(dependinte), python3
+
+
+def _dependinte_analizate(text):
+	"""LRU: cel mult 128 texte si 256 KiB de date, fara a pastra verdicte."""
+	global _octetiDependinte
+	text = text or ''
+	# Textele foarte mari se evalueaza complet, dar nu ocupa memoria permanenta.
+	if len(text) > 32768:
+		return _rezumat_dependinte(text)
+	with _lacatDependinte:
+		gasit = _dependinteAnalizate.get(text)
+		if gasit is not None:
+			_dependinteAnalizate.move_to_end(text)
+			return gasit[0]
+		# Calculul sub lacat evita doua parsari ale aceluiasi text pe fire diferite.
+		rezultat = _rezumat_dependinte(text)
+		# Buget conservator: pana la 4 octeti/caracter pentru text, inca unul
+		# pentru numele ASCII retinute, plus obiectele si legaturile din LRU.
+		# Nu mai masuram fiecare nume separat la textele intalnite o singura data.
+		marime = 512 + 5 * len(text) + 128 * len(rezultat[0])
+		if marime <= 256 * 1024:
+			while _dependinteAnalizate and (len(_dependinteAnalizate) >= 128
+					or _octetiDependinte + marime > 256 * 1024):
+				_vechi, (_rezultat, octeti) = _dependinteAnalizate.popitem(last=False)
+				_octetiDependinte -= octeti
+			_dependinteAnalizate[text] = (rezultat, marime)
+			_octetiDependinte += marime
+		return rezultat
+
+
 def din_dependinte(text, verdict=None):
 	"""verdictul dupa Depends (sau Pre-Depends): o grupa cu numai alternative Python 2 intra in v.dependinte (din 0.7.4;
 	inainte, cu DEPENDINTE_PERECHI oprit, era semn tare: Python 2)"""
 	v = verdict if verdict is not None else Verdict()
-	for grupa in _alternative(text):
-		if all(e_pachet_python2(n) for n in grupa):
-			if DEPENDINTE_PERECHI:
-				if grupa[0] not in v.dependinte and len(v.dependinte) < 40:
-					v.dependinte.append(grupa[0])
-			else:
-				v.adauga(DEPENDINTA, grupa[0])
-		elif any(e_pachet_python3(n) for n in grupa):
-			v.python3 = True
+	dependinte, python3 = _dependinte_analizate(text)
+	if DEPENDINTE_PERECHI:
+		for nume in dependinte:
+			if len(v.dependinte) >= 40:
+				break
+			if nume not in v.dependinte:
+				v.dependinte.append(nume)
+	else:
+		for nume in dependinte:
+			v.adauga(DEPENDINTA, nume)
+	if python3:
+		v.python3 = True
 	return v
 
 

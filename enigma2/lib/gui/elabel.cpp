@@ -6,6 +6,10 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <list>
+#include <tuple>
+#include <pthread.h>
+#include <lib/base/elock.h>
 
 /* Codurile valide schimba numai culoarea. Cele incomplete raman text literal. */
 static bool hdsParseTextColors(const std::string &source, std::string &plain, std::vector<size_t> &starts, std::vector<unsigned int> &colors)
@@ -1007,6 +1011,121 @@ void eLabel::measureLine()
 		m_measured = m_overflow;
 		m_derulare.reset();
 	}
+}
+
+namespace
+{
+/* Numai valori: mutatiile native si modificarile directe ale gFont sunt citite
+   la fiecare apel. Alinierea, culoarea, cursorul si fontScale nu sunt intrari
+   ale calculateSize; acesta foloseste m_font, nu scaledFont de la desen. */
+struct HdsLabelSizeKey
+{
+	std::string text, family;
+	int pointSize, width, height, nowrap, left, top, right, bottom;
+	unsigned long long generation;
+	bool operator<(const HdsLabelSizeKey &o) const
+	{
+		return std::tie(generation, pointSize, width, height, nowrap, left, top, right, bottom, family, text) <
+			std::tie(o.generation, o.pointSize, o.width, o.height, o.nowrap, o.left, o.top, o.right, o.bottom, o.family, o.text);
+	}
+	unsigned int bytes() const { return 2 * (text.size() + family.size()); }
+};
+
+struct HdsLabelSizeCache
+{
+	struct Value
+	{
+		eSize size;
+		std::list<HdsLabelSizeKey>::iterator age;
+	};
+	std::map<HdsLabelSizeKey, Value> values;
+	std::list<HdsLabelSizeKey> ages;
+	unsigned long long generation;
+	unsigned long hits, misses;
+	unsigned int bytes;
+	HdsLabelSizeCache(): generation(0), hits(0), misses(0), bytes(0) {}
+	void clear() { values.clear(); ages.clear(); bytes = 0; }
+	void refresh(unsigned long long next)
+	{
+		if (generation != next)
+		{
+			clear();
+			generation = next;
+		}
+	}
+};
+
+static pthread_mutex_t hdsLabelSizeLock = PTHREAD_MUTEX_INITIALIZER;
+static HdsLabelSizeCache &hdsLabelSizes()
+{
+	static HdsLabelSizeCache cache;
+	return cache;
+}
+}
+
+void eLabel::clearSizeCache()
+{
+	singleLock lock(hdsLabelSizeLock);
+	HdsLabelSizeCache &cache = hdsLabelSizes();
+	cache.clear();
+	cache.hits = cache.misses = 0;
+}
+
+void eLabel::getSizeCacheStats(unsigned long &hits, unsigned long &misses, unsigned int &entries, unsigned int &bytes)
+{
+	singleLock lock(hdsLabelSizeLock);
+	HdsLabelSizeCache &cache = hdsLabelSizes();
+	cache.refresh(fontRenderClass::getFontGeneration());
+	hits = cache.hits;
+	misses = cache.misses;
+	entries = cache.values.size();
+	bytes = cache.bytes;
+}
+
+eSize eLabel::calculateSizeCached()
+{
+	/* GUI ca calculateSize: widgetul se citeste numai pe firul apelant.
+	   Textele foarte mari urmeaza calculul vechi, fara copii in cache. */
+	if (!m_font || m_text.size() > 16384 || m_font->family.size() > 1024)
+		return calculateSize();
+	const eSize area = textSize();
+	HdsLabelSizeKey key = {m_text, m_font->family, m_font->pointSize,
+		area.width(), area.height(), m_nowrap,
+		m_padding_left, m_padding_top, m_padding_right, m_padding_bottom,
+		0};
+	{
+		singleLock lock(hdsLabelSizeLock);
+		HdsLabelSizeCache &cache = hdsLabelSizes();
+		key.generation = fontRenderClass::getFontGeneration();
+		cache.refresh(key.generation);
+		std::map<HdsLabelSizeKey, HdsLabelSizeCache::Value>::iterator found = cache.values.find(key);
+		if (found != cache.values.end())
+		{
+			cache.ages.splice(cache.ages.begin(), cache.ages, found->second.age);
+			++cache.hits;
+			return found->second.size;
+		}
+		++cache.misses;
+	}
+	const eSize result = calculateSize();
+	singleLock lock(hdsLabelSizeLock);
+	HdsLabelSizeCache &cache = hdsLabelSizes();
+	const unsigned long long generation = fontRenderClass::getFontGeneration();
+	cache.refresh(generation);
+	/* Un font incarcat in timpul calculului nu publica un rezultat vechi. */
+	if (generation != key.generation || cache.values.find(key) != cache.values.end())
+		return result;
+	while (!cache.ages.empty() && (cache.values.size() >= 256 || cache.bytes + key.bytes() > 256 * 1024))
+	{
+		cache.bytes -= cache.ages.back().bytes();
+		cache.values.erase(cache.ages.back());
+		cache.ages.pop_back();
+	}
+	cache.ages.push_front(key);
+	HdsLabelSizeCache::Value value = {result, cache.ages.begin()};
+	cache.values.insert(std::make_pair(key, value));
+	cache.bytes += key.bytes();
+	return result;
 }
 
 eSize eLabel::calculateSize()

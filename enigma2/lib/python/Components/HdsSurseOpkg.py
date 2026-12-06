@@ -18,7 +18,11 @@ What this module does:
   reads them, with the src line of that source commented out. A timeout does not change the files of the user.
   Proven on the receiver: `opkg -f FILE` (or --conf) loads only the given files, not /etc/opkg/*.conf, and an
   update that skips a source keeps the list already downloaded from it (/var/lib/opkg/lists/<name>);
-- any HTTP answer (404, 405, 5xx), a TLS or certificate error counts as alive: opkg fails fast there, it does not hang;
+- any HTTP answer (405, 5xx), a TLS or certificate error counts as alive: opkg fails fast there, it does not hang;
+- OSP0412A (AS425, 04.12.2026): a foreign source whose package list is gone from its server (HTTP 404 or 410, read
+  from the server response of the probe, wget -S; opkg says "wget returned 8" and Software update ends with an error
+  at every update; seen with an old feed file put back from a settings backup) is skipped for this run the same way,
+  with its own note. Only the final status counts (after redirects); 405 to the HEAD of --spider stays alive;
 - our sources (hdsatelit.com, moneasoftware.com) are never probed and never skipped. One of ours is probed only as a
   reference: when it does not answer either (no internet, DNS down), nothing is skipped and no note names a foreign
   source; without a default route nothing is probed;
@@ -26,7 +30,9 @@ What this module does:
 
 No enigma import: the functions run on the PC tests with a root directory (radacina)."""
 import os
+import re
 import subprocess
+import tempfile
 import time
 
 try:
@@ -43,6 +49,10 @@ DOMENII_NOASTRE = ('hdsatelit.com', 'moneasoftware.com')
 SCHEME_PROBATE = ('http', 'https', 'ftp')
 # wget exit codes: 4 = network failure (connect timeout, unreachable, DNS); everything else means some answer
 COD_FARA_RASPUNS = 4
+COD_EROARE_SERVER = 8       # the server answered with an error status (which one: the -S response, stare_wget)
+CODURI_LISTA_LIPSA = (404, 410)
+LISTA_LIPSA = 'lipsa'       # probe result: the server says the list is not there (truthy: the source answers)
+_RE_STARE_HTTP = re.compile(r'^\s*HTTP/[0-9.]+\s+([0-9]{3})\b', re.M)
 WGET = ('/usr/bin/wget', '/bin/wget')
 # lines the image adds to the opkg output (IpkgComponent EVENT_LINE): already translated, shown as they are
 PREFIX_NOTA = '[HDS] '
@@ -154,17 +164,33 @@ def _wget():
 	return None
 
 
-def proba_wget(adrese, termen=TERMEN_PROBA_S, total=TERMEN_TOTAL_S):
-	"""{url: alive} for all urls at once; one request each, no retries. Without wget everything counts as alive."""
+def stare_wget(cod, iesire=''):
+	"""The probe result from the exit code of wget and (with -S) its output: False = no answer (4), LISTA_LIPSA = the
+	server answered 404/410 as final status (8), True = any other answer."""
+	if cod == COD_FARA_RASPUNS:
+		return False
+	if cod == COD_EROARE_SERVER:
+		stari = _RE_STARE_HTTP.findall(iesire or '')
+		if stari and int(stari[-1]) in CODURI_LISTA_LIPSA:
+			return LISTA_LIPSA
+	return True
+
+
+def proba_wget(adrese, termen=TERMEN_PROBA_S, total=TERMEN_TOTAL_S, stari=False):
+	"""{url: alive} for all urls at once; one request each, no retries. Without wget everything counts as alive.
+	stari=True (OSP0412A): wget -S, and a list gone from the server (stare_wget) gives LISTA_LIPSA."""
 	program = _wget()
 	if program is None:
 		return dict((a, True) for a in adrese)
-	procese = {}
+	procese, iesiri = {}, {}
 	for a in adrese:
 		try:
-			procese[a] = subprocess.Popen([program, '-q', '--spider', '--tries=1', '--dns-timeout=%d' % termen,
-				'--connect-timeout=%d' % termen, '--read-timeout=%d' % termen, '-O', '/dev/null', a],
-				stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+			# the -S output goes to a temporary file, not a pipe: a full pipe would stop wget until the deadline
+			iesiri[a] = tempfile.TemporaryFile() if stari else None
+			procese[a] = subprocess.Popen([program] + (['-S'] if stari else ['-q']) + ['--spider', '--tries=1',
+				'--dns-timeout=%d' % termen, '--connect-timeout=%d' % termen, '--read-timeout=%d' % termen, '-O',
+				'/dev/null', a], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+				stderr=iesiri[a] if stari else subprocess.DEVNULL, close_fds=True)
 		except (OSError, ValueError):
 			procese[a] = None
 	rez = {}
@@ -178,7 +204,17 @@ def proba_wget(adrese, termen=TERMEN_PROBA_S, total=TERMEN_TOTAL_S):
 				continue
 			cod = p.poll()
 			if cod is not None:
-				rez[a] = cod != COD_FARA_RASPUNS
+				if stari:
+					try:
+						f = iesiri[a]
+						f.seek(0, os.SEEK_END)
+						f.seek(max(0, f.tell() - 65536))     # the last status is at the end
+						iesire = f.read().decode('utf-8', 'replace')
+					except (OSError, ValueError, AttributeError):
+						iesire = ''
+					rez[a] = stare_wget(cod, iesire)
+				else:
+					rez[a] = cod != COD_FARA_RASPUNS
 		if len(rez) == len(procese) or time.time() >= sfarsit:
 			break
 		time.sleep(0.1)
@@ -190,6 +226,9 @@ def proba_wget(adrese, termen=TERMEN_PROBA_S, total=TERMEN_TOTAL_S):
 				p.wait()
 			except OSError:
 				pass
+	for f in iesiri.values():
+		if f is not None:
+			f.close()
 	return rez
 
 
@@ -203,9 +242,10 @@ def _proba(adrese):
 		else:
 			de_probat.append(a)
 	if de_probat:
-		noi = (PROBA or proba_wget)(de_probat, TERMEN_PROBA_S)
+		noi = PROBA(de_probat, TERMEN_PROBA_S) if PROBA else proba_wget(de_probat, TERMEN_PROBA_S, stari=True)
 		for a in de_probat:
-			rez[a] = bool(noi.get(a, True))
+			v = noi.get(a, True)
+			rez[a] = v if v == LISTA_LIPSA else bool(v)
 			_cache[a] = (acum, rez[a])
 	return rez
 
@@ -325,9 +365,10 @@ def pregateste_update(radacina='/'):
 		_jurnal('our source %s gives no answer either: nothing skipped (network problem)' % gazda(referinta[0]))
 		return Pregatire()
 	moarte = [(n, a, f) for n, a, g, f in straine if not vii.get(adresa_probei(a, g), True)]
-	if not moarte and not mutate:
+	fara_lista = [(n, a, f) for n, a, g, f in straine if vii.get(adresa_probei(a, g)) == LISTA_LIPSA]
+	if not moarte and not fara_lista and not mutate:
 		return Pregatire()
-	cale = scrie_conf_temporar(radacina, set(n for n, _a, _f in moarte))
+	cale = scrie_conf_temporar(radacina, set(n for n, _a, _f in moarte + fara_lista))
 	if cale is None:
 		return Pregatire()
 	note = []
@@ -337,7 +378,12 @@ def pregateste_update(radacina='/'):
 		_jurnal('source %s (%s, %s) gives no answer in %d s: skipped for this opkg update' % (
 			n, a, os.path.basename(f), TERMEN_TOTAL_S))
 		note.append(nota(_t('Sursa de pachete „%s” (%s) nu răspunde; o sar de data asta.') % (n, gazda(a) or a)))
-	return Pregatire(['-f', CONF_TEMPORAR if not radacina or radacina == '/' else cale], moarte, note)
+	for n, a, f in fara_lista:
+		_jurnal('source %s (%s, %s): the package list is not on the server (404/410): skipped for this opkg update' % (
+			n, a, os.path.basename(f)))
+		note.append(nota(_t('Sursa de pachete „%s” (%s) nu mai are lista de pachete pe server; o sar de data asta.') % (
+			n, gazda(a) or a)))
+	return Pregatire(['-f', CONF_TEMPORAR if not radacina or radacina == '/' else cale], moarte + fara_lista, note)
 
 
 def scrie_conf_temporar(radacina, sarite):

@@ -28,6 +28,8 @@ import time
 import threading
 import _thread
 import weakref
+import copy
+import hashlib
 
 try:
 	from Components import HdsCapLista as _Cap
@@ -46,7 +48,11 @@ MODURI = {"tv": 1, "radio": 2}
 
 _VII = {}          # id -> {"la_intrare": f, "text_gol": f}: ce a dat extensia in sesiunea asta
 _CACHE = {"semn": None, "locuri": []}
+_CACHE_BUCHETE = {}
+_MAX_BUCHETE = 128
+_BUCHETE_LACAT = threading.Lock()
 _foto = None
+_fotoSimpla = False
 _fotoInCurs = None
 _fotoLa = -1000.0
 _fotoGeneratie = 0
@@ -97,10 +103,21 @@ def _cereFoto():
 	def citeste():
 		try:
 			dosar, pluginuri, director = cerere["cai"]
-			locuri = [d for d in _citesteRegistrul(dosar) if os.path.isdir(os.path.join(pluginuri, d["plugin"]))]
-			semne = tuple((d["id"], _semn(os.path.join(director, d["buchet"]))) for d in locuri)
+			registru, semn = _registruFoto(dosar)
+			locuri = [d for d in registru if os.path.isdir(os.path.join(pluginuri, d["plugin"]))]
+			cai = [os.path.join(director, d["buchet"]) for d in locuri]
+			inainte = tuple(_semn(cale) for cale in cai)
+			semne = tuple((d["id"], _semnBuchet(cale, s)) for d, cale, s in zip(locuri, cai, inainte))
 			sigle = [d["sigle"] for d in locuri if d.get("sigle") and os.path.isdir(d["sigle"])]
+			if inainte != tuple(_semn(cale) for cale in cai) or semn != _inventarRegistru(dosar):
+				raise _LecturaInstabila()
+			with _BUCHETE_LACAT:
+				active = set(cai)
+				for cale in tuple(_CACHE_BUCHETE):
+					if cale not in active:
+						_CACHE_BUCHETE.pop(cale, None)
 			cerere["foto"] = (locuri, semne, sigle)
+			cerere["simpla"] = all(type(v) in (str, int, float, bool, type(None)) for d in locuri for v in d.values())
 		except Exception as eroare:
 			cerere["eroare"] = type(eroare).__name__
 		finally:
@@ -119,7 +136,7 @@ def _cereFoto():
 
 
 def _preiaFoto():
-	global _foto, _fotoInCurs, _fotoLa
+	global _foto, _fotoSimpla, _fotoInCurs, _fotoLa
 	cerere = _fotoInCurs
 	if cerere is None:
 		_cereFoto()
@@ -138,6 +155,7 @@ def _preiaFoto():
 		return
 	schimbat = _foto != cerere["foto"]
 	_foto = cerere["foto"]
+	_fotoSimpla = cerere.get("simpla", False)
 	_puneInCapLista(_foto[0])
 	if schimbat:
 		for w in list(_fotoClienti):
@@ -162,9 +180,64 @@ def _jurnal(text):
 def _semn(cale):
 	try:
 		st = os.stat(cale)
-		return (st.st_mtime, st.st_size, st.st_ino)
-	except OSError:
+		return (st.st_dev, st.st_ino, st.st_size,
+			getattr(st, "st_mtime_ns", st.st_mtime), getattr(st, "st_ctime_ns", st.st_ctime))
+	except (FileNotFoundError, NotADirectoryError):
 		return None
+
+
+class _LecturaInstabila(Exception):
+	"""Citirea se reia pe lucrator, fotografia publicata ramane intreaga."""
+
+
+def _inventarRegistru(dosar):
+	"""Data directorului singura nu observa rescrierea unui JSON existent."""
+	inainte = _semn(dosar)
+	try:
+		nume = sorted(n for n in os.listdir(dosar) if n.endswith(".json"))
+	except FileNotFoundError:
+		if inainte is not None:
+			raise _LecturaInstabila()
+		nume = []
+	semne = tuple((n, _semn(os.path.join(dosar, n))) for n in nume)
+	if inainte != _semn(dosar) or any(s is None for n, s in semne):
+		raise _LecturaInstabila()
+	return (os.path.abspath(dosar), inainte, semne)
+
+
+def _registruFoto(dosar):
+	"""Un singur registru retinut; copia nu imprumuta obiecte mutabile apelantului."""
+	global _CACHE
+	semn = _inventarRegistru(dosar)
+	cache = _CACHE
+	if semn != cache["semn"]:
+		locuri = _citesteRegistrul(dosar)
+		if not getattr(locuri, "complet", True) or semn != _inventarRegistru(dosar):
+			raise _LecturaInstabila()
+		cache = {"semn": semn, "locuri": locuri}
+		_CACHE = cache
+	return copy.deepcopy(cache["locuri"]), semn
+
+
+def _semnBuchet(cale, semn):
+	"""Continutul decide refacerea; amprenta se calculeaza numai dupa schimbarea metadatelor."""
+	if semn is None:
+		with _BUCHETE_LACAT:
+			_CACHE_BUCHETE.pop(cale, None)
+		return None
+	with _BUCHETE_LACAT:
+		cache = _CACHE_BUCHETE.get(cale)
+	if cache is not None and cache[0] == semn:
+		return cache[1]
+	text = _citeste(cale)
+	if text is None or semn != _semn(cale):
+		raise _LecturaInstabila()
+	amprenta = hashlib.sha256(text.encode("utf-8", "surrogateescape")).digest()
+	with _BUCHETE_LACAT:
+		# Excedentul nu evacueaza intrarile calde la fiecare parcurgere.
+		if cale in _CACHE_BUCHETE or len(_CACHE_BUCHETE) < _MAX_BUCHETE:
+			_CACHE_BUCHETE[cale] = (semn, amprenta)
+	return amprenta
 
 
 def _scrie(cale, text):
@@ -191,11 +264,19 @@ def _valid(d):
 		and isinstance(d.get("nume"), str) and bool(d["nume"]))
 
 
+class _Registru(list):
+	# Iterarea pentru curatarea orfanelor pastreaza exact regulile existente.
+	complet = True
+
+
 def _citesteRegistrul(dosar=DOSAR):
-	rez = []
+	rez = _Registru()
 	try:
 		nume = sorted(os.listdir(dosar))
+	except (FileNotFoundError, NotADirectoryError):
+		return rez
 	except OSError:
+		rez.complet = False
 		return rez
 	for n in nume:
 		if not n.endswith(".json"):
@@ -203,6 +284,7 @@ def _citesteRegistrul(dosar=DOSAR):
 		try:
 			d = json.loads(_citeste(os.path.join(dosar, n)) or "")
 		except ValueError:
+			rez.complet = False
 			continue
 		if _valid(d):
 			rez.append(d)
@@ -216,13 +298,13 @@ def locuri(mod=None, dosar=DOSAR, pluginuri=PLUGINURI):
 			pregateste()
 		if _fotoCai is not None and _fotoCai[:2] == (dosar, pluginuri):
 			_cereFoto()
-			return [dict(d) for d in (_foto[0] if _foto is not None else ()) if mod is None or d["mod"] == mod]
-	semn = _semn(dosar)
-	if semn != _CACHE["semn"]:
-		_CACHE["semn"] = semn
-		_CACHE["locuri"] = _citesteRegistrul(dosar)
-		_puneInCapLista(_CACHE["locuri"])
-	rez = [d for d in _CACHE["locuri"] if os.path.isdir(os.path.join(pluginuri, d["plugin"]))]
+			lista = _foto[0] if _foto is not None else ()
+			if _fotoSimpla:
+				return [dict(d) for d in lista if mod is None or d["mod"] == mod]
+			return copy.deepcopy([d for d in lista if mod is None or d["mod"] == mod])
+	registru, semn = _registruFoto(dosar)
+	_puneInCapLista(registru)
+	rez = [d for d in registru if os.path.isdir(os.path.join(pluginuri, d["plugin"]))]
 	return [d for d in rez if mod is None or d["mod"] == mod]
 
 
@@ -329,7 +411,8 @@ def semnatura(mod=None):
 			return ()
 		ident = {d["id"] for d in _foto[0] if mod is None or d["mod"] == mod}
 		return tuple(s for s in _foto[1] if s[0] in ident)
-	return tuple((d["id"], _semn(os.path.join(DIRECTOR, d["buchet"]))) for d in locuri(mod))
+	return tuple((d["id"], _semnBuchet(os.path.join(DIRECTOR, d["buchet"]),
+		_semn(os.path.join(DIRECTOR, d["buchet"])))) for d in locuri(mod))
 
 
 def laIntrare(cale, gata):

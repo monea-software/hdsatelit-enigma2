@@ -72,8 +72,10 @@ MAX_CANALE_XML = 60000
 MAX_TEXTE = 2048
 MAX_ADANCIME = 32
 ZILE = 7
-TERMEN_TOTAL_S = 300               # ghidul unui abonament mare: 52-110 s masurat pe receptor, server lent inclus
+TERMEN_TOTAL_S = 300               # numai deschiderea si citirile de retea cumulate, inclusiv EOF
 TERMEN_CITIRE_S = 45               # serverul tace in mijlocul fisierului (il genereaza din mers)
+TERMEN_LUCRU_S = 1800              # gzip, SAX si consumator; fara somnul GUI/coada, inmultit numai aici cu factorul CPU
+TERMEN_CACHE_S = 300               # o trimitere/bariera fara raspuns; separat de retea si de analiza
 FACTOR_PROCESOR_LENT = 3           # ARM fara NEON (Cortex-A7, ZGEMMA H8.2H Plus): aceeasi munca ia de 3 ori mai mult
 CPUINFO = "/proc/cpuinfo"
 _factor_procesor = {}
@@ -101,6 +103,7 @@ def _factorProcesor(cpuinfo=None):
 
 
 def _termenTotal():
+	# Compatibilitate pentru apelantii vechi; reteaua foloseste direct TERMEN_TOTAL_S.
 	return TERMEN_TOTAL_S * _factorProcesor()
 INCERCARI = 3                      # caderile de retea (termen, legatura rupta, 5xx) se reiau; un fisier stricat nu
 PAUZA_INCERCARE_S = 20
@@ -119,11 +122,17 @@ E_NUCLEU = N_("Ghidul TV pentru canalele de internet cere actualizarea imaginii.
 E_ESUAT = N_("Ghidul TV nu s-a putut descărca. Verifică internetul și încearcă din nou.")
 E_GATA = N_("Ghidul TV este actualizat.")
 E_GOL = N_("Furnizorul nu a trimis programe pentru canalele din listă.")
+E_SURSA = N_("Nu este configurată o sursă XMLTV pentru ghidul TV al acestei liste.")
+E_CANALE = N_("Lista nu conține canale pentru asocierea ghidului TV.")
+E_ASOCIERE = N_("Ghidul XMLTV nu are asocieri pentru canalele din listă.")
 
 _DATA = re.compile(r"^(\d{14})(?:\s*(Z|[+-]\d{4}))?$")
 _lacat = threading.Lock()
 _coada = OrderedDict()
 _ultimele = OrderedDict()
+_generatii = OrderedDict()
+_generatie = 0
+_EXPIRATA = object()
 _fir = None
 _in_lucru = None
 _de_notificat = False
@@ -175,6 +184,7 @@ class _CachePrincipal:
 		if self.eroare is not None:
 			raise self.eroare
 		gata = threading.Event()
+		inceput = time.monotonic()
 		if threading.current_thread() is threading.main_thread():
 			if not self._executa(ref, lot, gata):
 				# Calea normala este lucratorul; un apel sincron nu poate astepta UI-ul.
@@ -183,20 +193,30 @@ class _CachePrincipal:
 			t = time.monotonic()
 			while True:
 				_verificaOprire()
+				self._verificaAsteptare(inceput)
 				try:
 					_cereri_cache.put((self, ref, lot, gata), timeout=0.1)
 					break
 				except queue.Full:
 					pass
+			self._verificaAsteptare(inceput)
 			self.pauze += time.monotonic() - t
 			_trezesteCache()
 		if asteapta:
 			t = time.monotonic()
 			while not gata.wait(0.1):
 				_verificaOprire()
+				self._verificaAsteptare(inceput)
+			self._verificaAsteptare(inceput)
 			self.pauze += time.monotonic() - t
 		_verificaOprire()
 		if self.eroare is not None:
+			raise self.eroare
+
+	def _verificaAsteptare(self, inceput):
+		_verificaOprire()
+		if time.monotonic() - inceput > TERMEN_CACHE_S:
+			self.eroare = EroareEpg("cache")
 			raise self.eroare
 
 	def importEvents(self, ref, lot):
@@ -282,6 +302,14 @@ class EroareEpg(Exception):
 	def __init__(self, mesaj):
 		Exception.__init__(self, mesaj)
 		self.mesaj = mesaj
+
+
+class _FaraEpg(int):
+	"""Pastreaza contractul numeric 0, cu diagnosticul pentru worker si apelantii directi."""
+	def __new__(cls, stare, mesaj):
+		rez = int.__new__(cls, 0)
+		rez.epg_stare, rez.epg_mesaj = stare, mesaj
+		return rez
 
 
 def adresaEpg(s):
@@ -410,8 +438,37 @@ class _Ritm:
 			self.pauze += p
 
 
-def _bucati(f, inceput, ritm=None):
-	"""Gzip cu iesire limitata la o bucata chiar si pentru o arhiva foarte comprimata."""
+class _BugetEpg:
+	"""Reteaua se taxeaza numai in jurul deschiderii/read1, niciodata intre yield-uri.
+	Lucrul local are propriul plafon, inclusiv consumatorul, cu pauzele existente scazute.
+	Verificarile sunt dupa fiecare apel/bucata; socketul pastreaza timeout-ul citirii blocate."""
+	def __init__(self, ritm=None):
+		self.ritm = ritm
+		self.retea = self.lucru = 0.0
+		self.max_lucru = TERMEN_LUCRU_S * _factorProcesor()
+
+	def citit(self, inceput):
+		_verificaOprire()
+		durata = max(0.0, time.monotonic() - inceput)
+		self.retea += durata
+		if durata > TERMEN_CITIRE_S or self.retea > TERMEN_TOTAL_S:
+			raise EroareEpg("termen")
+
+	def incepe(self):
+		return time.monotonic(), self.ritm.pauze if self.ritm else 0.0
+
+	def lucrat(self, reper):
+		_verificaOprire()
+		t, pauze = reper
+		pauze = (self.ritm.pauze if self.ritm else 0.0) - pauze
+		self.lucru += max(0.0, time.monotonic() - t - pauze)
+		if self.lucru > self.max_lucru:
+			raise EroareEpg("lucru")
+
+
+def _bucati(f, inceput, ritm=None, buget=None):
+	"""Gzip limitat la o bucata. inceput ramane pentru apelantii vechi, nu este termen de perete."""
+	buget = _BugetEpg(ritm) if buget is None else buget
 	n = total = 0
 	dec = None
 	prima = True
@@ -419,18 +476,20 @@ def _bucati(f, inceput, ritm=None):
 	citeste = getattr(f, "read1", f.read)  # un singur recv: un server care picura octeti nu ascunde termenul total
 	while True:
 		_verificaOprire()
-		if time.monotonic() - inceput - (ritm.pauze if ritm else 0) > _termenTotal():
-			raise EroareEpg("termen")
+		t = time.monotonic()
 		b = citeste(BUCATA)
+		buget.citit(t)
 		if not b:
 			break
 		n += len(b)
 		if n > MAX_COMPRIMAT:
 			raise EroareEpg("intrare")
+		reper = buget.incepe()
 		if prima:
 			b = prefix + b
 			if len(b) < 2:
 				prefix = b
+				buget.lucrat(reper)
 				continue
 			# Nu facem presupuneri despre extensia URL-ului; primii doi octeti pot veni separat.
 			prima = False
@@ -441,10 +500,10 @@ def _bucati(f, inceput, ritm=None):
 			if total > MAX_XML:
 				raise EroareEpg("xml")
 			yield b
+			buget.lucrat(reper)
 		else:
 			while b:
-				if time.monotonic() - inceput - (ritm.pauze if ritm else 0) > _termenTotal():
-					raise EroareEpg("termen")
+				_verificaOprire()
 				if dec.eof:
 					dec = zlib.decompressobj(31)  # membri gzip concatenati
 				x = dec.decompress(b, BUCATA)
@@ -454,10 +513,14 @@ def _bucati(f, inceput, ritm=None):
 					raise EroareEpg("xml")
 				if x:
 					yield x
+				buget.lucrat(reper)
+				reper = buget.incepe()
 	if dec is not None and not dec.eof:
 		raise EroareEpg("gzip")
 	if prima and prefix:
+		reper = buget.incepe()
 		yield prefix
+		buget.lucrat(reper)
 
 
 class _Xmltv:
@@ -476,6 +539,7 @@ class _Xmltv:
 		except Exception:
 			self.alese = set()
 		self.total = self.importate = self.canale_xml = 0
+		self.are_programe = self.are_asocieri = False
 		self.octeti = 0
 		self.copie = None          # PRF0112C: _Copie, care scrie si in fisier fiecare lot trimis cache-ului
 		self.decalaj = decalaj()
@@ -578,10 +642,13 @@ class _Xmltv:
 					raise EroareEpg("canale")
 				self.canal = {"id": attr.get("id", "")[:256], "ref": None}
 			elif tag == "programme":
+				self.are_programe = True
 				if self.pe_canal is None:
 					self._imparte()      # la prima emisiune, legata sau nu, ca inainte
 				cid = attr.get("channel", "")[:256]
 				refs = self._refs(cid)
+				if refs:
+					self.are_asocieri = True
 				# fara canal legat, cu toate canalele lui pline, terminata deja, peste ZILE zile sau cu ore rele: nimic de importat,
 				# deci nici texte de adunat (abonamentele trimit si zilele trecute: pe receptor 160.000 de emisiuni pentru 17.600)
 				if refs and self.total < MAX_EVENIMENTE and any(
@@ -620,6 +687,8 @@ class _Xmltv:
 					self.legate[cid] = [self.canal["ref"]]
 				elif cid and cid not in self.iduri and self.canal.get("larg"):
 					self.legate[cid] = self.canal["larg"]
+				if self.iduri.get(cid) or self.legate.get(cid):
+					self.are_asocieri = True
 				if self.cu_canal is not None and len(self.cu_canal) < I.MAX_CANALE:
 					self.cu_canal.update(self.iduri.get(cid) or self.legate.get(cid) or ())
 				self.canal = None
@@ -924,7 +993,8 @@ def _reiaCopia(sid, semn, cache, acum=None):
 					cache.importEvents(ref, lot)
 					n += len(lot)
 				ritm.dupa(t)
-	except _Oprit:
+	except (_Oprit, EroareEpg):
+		# O copie buna nu devine invalida fiindca importul local/coada nu a raspuns.
 		raise
 	except Exception as e:
 		# neterminata (EOFError) sau stricata: nimic de pastrat de aici; ce s-a trimis deja ramane, descarcarea scrie peste
@@ -943,10 +1013,9 @@ def lucreaza(s, canale, cache=None):
 	din_copie = bool(s.pop("_din_copie", False)) if isinstance(s, dict) else False
 	adresa = adresaEpg(s)
 	if adresa is None:
-		return 0
+		return _FaraEpg("fara_sursa", E_SURSA)
 	if cache is None:
 		cache = _CachePrincipal()
-		cache._trimite(asteapta=True)
 	if cache is None or not hasattr(cache, "importEvents"):
 		raise EroareEpg(E_NUCLEU)
 	harta = cheie = None
@@ -955,6 +1024,8 @@ def lucreaza(s, canale, cache=None):
 		octeti = I.octetiCanale(s["id"])
 		cheie = _cheieHarta(s["id"], octeti, potrivireLarga())
 		if din_copie and cheie is not None:
+			if isinstance(cache, _CachePrincipal):
+				cache._trimite(asteapta=True)
 			n = _reiaCopia(s["id"], _semnCopie(s, cheie), cache)
 			if n is not None:
 				if isinstance(cache, _CachePrincipal):
@@ -966,11 +1037,15 @@ def lucreaza(s, canale, cache=None):
 			canale = I.canaleDinOcteti(octeti) if octeti is not None else I.citesteCanale(s["id"])
 		octeti = None
 		if harta is None and not canale:
-			return 0
+			return _FaraEpg("fara_canale", E_CANALE)
 	elif not canale:
-		return 0
+		return _FaraEpg("fara_canale", E_CANALE)
+	if isinstance(cache, _CachePrincipal):
+		cache._trimite(asteapta=True)
 	inceput = time.monotonic()
 	ritm = _Ritm()
+	buget = _BugetEpg(ritm)
+	reper = buget.incepe()
 	xml = _Xmltv(s, canale, cache, time.time(), ritm, harta)
 	canale = None  # dupa mapare eliberam lista citita din JSON, inclusiv toate adresele de flux
 	if cheie is not None and harta is None:
@@ -978,8 +1053,11 @@ def lucreaza(s, canale, cache=None):
 	if cheie is not None:
 		xml.copie = _Copie.deschide(s["id"], _semnCopie(s, cheie))
 	try:
+		buget.lucrat(reper)
+		t = time.monotonic()
 		with C.deschide(adresa, C.anteteSursa(s), termen=TERMEN_CITIRE_S) as f:
-			for b in _bucati(f, inceput, ritm):
+			buget.citit(t)
+			for b in _bucati(f, inceput, ritm, buget):
 				_verificaOprire()
 				t = time.monotonic()
 				pauze = cache.pauze if isinstance(cache, _CachePrincipal) else 0
@@ -988,12 +1066,22 @@ def lucreaza(s, canale, cache=None):
 				# Coada nu este retea sau analiza si nu cere inca o pauza de procesor.
 				ritm.pauze += asteptare
 				ritm.dupa(t + asteptare)
+			reper = buget.incepe()
+			pauze = cache.pauze if isinstance(cache, _CachePrincipal) else 0
 			xml.citeste(b"", True)
+		if xml.are_programe and not xml.are_asocieri:
+			return _FaraEpg("fara_asociere", E_ASOCIERE)
+		if not xml.total:
+			return _FaraEpg("fara_evenimente", E_GOL)
 		n = xml.gata()
 		rez = cache.gata() if isinstance(cache, _CachePrincipal) else n
+		ritm.pauze += cache.pauze - pauze if isinstance(cache, _CachePrincipal) else 0
+		buget.lucrat(reper)
 		# xml.total: emisiunile trimise; importEvents al cache-ului de pe receptor (_CachePrincipal) intoarce 0, deci n nu spune
 		if xml.copie is not None and xml.total:
+			reper = buget.incepe()
 			xml.copie.termina()
+			buget.lucrat(reper)
 		return rez
 	finally:
 		if xml.copie is not None:
@@ -1032,9 +1120,36 @@ def _cuIncercari(s, canale, asteapta=time.sleep):
 				asteapta(PAUZA_INCERCARE_S)
 
 
-def _stare(sid, stare, n=0, mesaj=""):
+_CAMPURI_CONFIG = ("fel", "adresa", "server", "baza", "utilizator", "parola", "portal", "mac",
+	"epg_personal", "epg_url", "user_agent", "referer", "x_user_agent", "stb_type")
+
+
+def _configuratie(s):
+	return tuple(s.get(k) or "" for k in _CAMPURI_CONFIG)
+
+
+def _actuala(s):
+	"""Numai in worker, sub I._LACAT: niciun rezultat al altei configuratii sau cereri."""
+	curenta = I.sursa(s["id"])
+	if curenta is None or _configuratie(curenta) != _configuratie(s):
+		return False
+	with _lacat:
+		return s.get("_epg_generatie") == _generatii.get(s["id"])
+
+
+def _stare(sid, stare, n=0, mesaj="", sursa=None):
 	try:
-		return I.actualizeazaSursa(sid, epg_stare=stare, epg_evenimente=n, epg_mesaj=mesaj, epg_ora=int(time.time()))
+		with I._LACAT:
+			if sursa is not None and not _actuala(sursa):
+				return _EXPIRATA
+			inainte = I.sursa(sid) if sursa is not None else None
+			scris = I.actualizeazaSursa(sid, epg_stare=stare, epg_evenimente=n, epg_mesaj=mesaj, epg_ora=int(time.time()))
+			# cere() nu asteapta discul. Daca a venit alta cerere in timpul scrierii,
+			# retragem numai campurile proprii, inainte de a publica rezultatul.
+			if sursa is not None and not _actuala(sursa):
+				_refaceStarea(sid, inainte, scris)
+				return _EXPIRATA
+			return scris
 	except Exception as e:
 		print("[HdsIptvEpg] salvarea starii: %s" % type(e).__name__)
 
@@ -1068,6 +1183,8 @@ def _refaceStarea(sid, inainte, scris):
 		for s in surse:
 			if s.get("id") != sid:
 				continue
+			if _configuratie(s) != _configuratie(scris):
+				return
 			if any(s.get(k) != scris.get(k) for k in _CAMPURI_STARE):
 				return
 			for k in _CAMPURI_STARE:
@@ -1104,16 +1221,20 @@ def _lucreazaCoada():
 			if S.inchis():
 				continue
 			inainte = I.sursa(_in_lucru)
-			scris = _stare(_in_lucru, "lucreaza")
+			scris = _stare(_in_lucru, "lucreaza", sursa=s)
+			if scris is _EXPIRATA:
+				continue
 			_stare_de_refacut = (_in_lucru, inainte, scris)
 		try:
 			_verificaOprire()
 			n = _cuIncercari(s, canale)
 			_verificaOprire()
-			mesaj = ""
+			mesaj = "" if n else getattr(n, "epg_mesaj", E_GOL)
 			with I._LACAT:
 				_verificaOprire()
-				scris = _stare(_in_lucru, "gata", n, E_GATA if n else E_GOL)
+				scris = _stare(_in_lucru, "gata" if n else getattr(n, "epg_stare", "fara_evenimente"), n, E_GATA if n else mesaj, sursa=s)
+				if scris is _EXPIRATA:
+					continue
 				_stare_de_refacut = (_in_lucru, inainte, scris)
 				_verificaOprire()
 		except _Oprit:
@@ -1129,7 +1250,9 @@ def _lucreazaCoada():
 				if S.inchis():
 					_revine(_in_lucru, inainte, scris)
 					continue
-				scris = _stare(_in_lucru, "eroare", n, mesaj)
+				scris = _stare(_in_lucru, "eroare", n, mesaj, sursa=s)
+				if scris is _EXPIRATA:
+					continue
 				_stare_de_refacut = (_in_lucru, inainte, scris)
 				if S.inchis():
 					_revine(_in_lucru, inainte, scris)
@@ -1137,15 +1260,18 @@ def _lucreazaCoada():
 		finally:
 			_stare_de_refacut = None
 		canale = None  # nu pastram lista sursei terminate cat timp incepe urmatoarea
-		with _lacat:
-			if S.inchis():
+		with I._LACAT:
+			if not _actuala(s):
 				continue
-			_ultimele[_in_lucru] = (n, mesaj)
-			if n:
-				_de_notificat = True
-			_ultimele.move_to_end(_in_lucru)
-			while len(_ultimele) > I.MAX_SURSE:
-				_ultimele.popitem(last=False)
+			with _lacat:
+				if S.inchis() or s.get("_epg_generatie") != _generatii.get(_in_lucru):
+					continue
+				_ultimele[_in_lucru] = (n, mesaj)
+				if n:
+					_de_notificat = True
+				_ultimele.move_to_end(_in_lucru)
+				while len(_ultimele) > I.MAX_SURSE:
+					_ultimele.popitem(last=False)
 		if n:
 			_trezesteLucrul()
 
@@ -1154,12 +1280,11 @@ def cere(s, canale=None, din_copie=False):
 	"""Pune sursa in coada si revine imediat. Reteaua si analiza nu tin firul UI.
 	din_copie (PRF0112C, numai ghidul cerut singur dupa pornire; sau s["_din_copie"]): intai copia ghidului (_reiaCopia), daca
 	e buna; o cerere obisnuita aflata deja in coada pentru aceeasi sursa ramane obisnuita."""
-	global _fir
+	global _fir, _generatie
 	if not isinstance(s, dict) or not I._ID_SURSA.match(s.get("id", "")):
 		return False
 	try:
-		if adresaEpg(s) is None:
-			return False
+		adresaEpg(s)  # Lipsa adresei este diagnosticata si salvata numai de worker.
 	except Exception:
 		return False
 	with _lacat:
@@ -1180,6 +1305,13 @@ def cere(s, canale=None, din_copie=False):
 		din_copie = din_copie or bool(s.get("_din_copie"))
 		copie = dict(s)
 		copie.pop("_din_copie", None)
+		_generatie += 1
+		copie["_epg_generatie"] = _generatie
+		_generatii[s["id"]] = _generatie
+		_generatii.move_to_end(s["id"])
+		while len(_generatii) > I.MAX_SURSE:
+			_generatii.popitem(last=False)
+		_ultimele.pop(s["id"], None)
 		if din_copie and s["id"] not in _coada:
 			copie["_din_copie"] = True
 		_coada[s["id"]] = (copie, meta)

@@ -16,9 +16,24 @@ import tarfile
 import tempfile
 import zipfile
 
-TITLU = "Imagini pe stick"
-OPTIUNE = "Permite pornirea de pe stick"
-NOTA = "Pornirea de pe stick este o singură dată. Următoarea pornire revine în HD Satelit. MENU: activare, imagine nouă sau pregătirea stickului."
+
+
+def _(text):
+    """Traducere la folosire, inclusiv dupa schimbarea limbii meniului."""
+    try:
+        from builtins import _ as translate
+    except ImportError:
+        return text
+    return translate(text)
+
+
+def N_(text):
+    """Marcaj de catalog pentru textele traduse abia la afisare."""
+    return text
+
+TITLU = N_("Imagini pe stick")
+OPTIUNE = N_("Permite pornirea de pe stick")
+NOTA = N_("Pornirea de pe stick este o singură dată. Următoarea pornire revine în HD Satelit. MENU: activare, imagine nouă sau pregătirea stickului.")
 CERERE = 'etc/hds-stick-o-data'
 COMUTATOR = '/usr/bin/hds-pornire-stick'
 MANIFEST = '.hds-usb-v20.json'
@@ -286,25 +301,25 @@ def locuri(radacina=None,monteaza=None,element=None):
 
 def randuri(stare): return _b().randuri(stare)
 def nota(stare):
-    return ('%s: %s. ' % (OPTIUNE,'Da' if stare.get('activat') else 'Nu'))+NOTA
+    return ('%s: %s. ' % (_(OPTIUNE),_('Da') if stare.get('activat') else _('Nu')))+_(NOTA)
 def publice(stare):
     result=_b().publice(stare)
-    result.update(activat=stare['activat'],optiune=OPTIUNE,o_data_numai=True,nota=nota(stare))
+    result.update(activat=stare['activat'],optiune=_(OPTIUNE),o_data_numai=True,nota=nota(stare))
     return result
 
 def alege(loc,o_data=True,radacina=None,monteaza=None,element=None):
     if str(loc)=='flash' and pornitAcum(radacina)['loc']!='flash': return True,'HD Satelit'
     enabled=bool((initConfig() if element is None else element).value)
-    if not enabled or not disponibil(radacina): return False,'Activează mai întâi pornirea de pe stick.'
+    if not enabled or not disponibil(radacina): return False,_('Activează mai întâi pornirea de pe stick.')
     state=locuri(radacina,element=element); st=state['stick']
-    if not st or not re.fullmatch(r'[1-9][0-9]?',str(loc)): return False,'Imaginea aleasă nu mai este pe stick.'
+    if not st or not re.fullmatch(r'[1-9][0-9]?',str(loc)): return False,_('Imaginea aleasă nu mai este pe stick.')
     path=os.path.join(st['montare'],'linuxrootfs'+str(loc)); checked=verifica(path,radacina)
-    if not checked['ok']: return False,'Imaginea are nevoie de refacere: '+checked['motiv']
+    if not checked['ok']: return False,_('Imaginea are nevoie de refacere: ')+checked['motiv']
     # Nu se urmeaza legatura init pentru schimbarea ei.
     init=os.path.join(radacina or '/','sbin/init')
     target=os.readlink(init) if os.path.islink(init) else ''
     if os.path.basename(target)!='init.sysvinit' or not os.path.isfile(_path(radacina,COMUTATOR)):
-        return False,'Pornirea obișnuită nu este cea așteptată. Păstrez imaginea de acum.'
+        return False,_('Pornirea obișnuită nu este cea așteptată. Păstrez imaginea de acum.')
     request=('root=UUID=%s rootsubdir=linuxrootfs%s rootfstype=ext4\n'%(st['uuid'].lower(),loc)).encode()
     try:
         _atomic(_path(radacina,CERERE),request)
@@ -312,7 +327,7 @@ def alege(loc,o_data=True,radacina=None,monteaza=None,element=None):
         if hasattr(os,'sync'): os.sync()
         _inapoi[0]=True
     except OSError:
-        inapoi(radacina); return False,'Alegerea nu s-a păstrat. Receptorul rămâne în HD Satelit.'
+        inapoi(radacina); return False,_('Alegerea nu s-a păstrat. Receptorul rămâne în HD Satelit.')
     return True,_b()._numeImagine(path)
 
 def inapoi(radacina=None,monteaza=None):
@@ -331,7 +346,7 @@ def inapoi(radacina=None,monteaza=None):
 def pornitAcum(radacina=None): return _b().pornitAcum(radacina)
 
 def reporneste(sesiune,loc,o_data=True,dupa_ms=0,fabrica_ceas=None,radacina=None,monteaza=None,Standby=None):
-    if sesiune is None: return False,'Sesiunea receptorului nu este pornită.'
+    if sesiune is None: return False,_('Sesiunea receptorului nu este pornită.')
     ok,text=alege(loc,True,radacina,monteaza)
     if not ok: return ok,text
     def start():
@@ -346,7 +361,7 @@ def reporneste(sesiune,loc,o_data=True,dupa_ms=0,fabrica_ceas=None,radacina=None
         from Components import HdsAlimentare
         HdsAlimentare.programeaza(start,dupa_ms,fabrica_ceas,nume='usb-v20')
     else: start()
-    return True,'Receptorul pornește o dată în %s. Apoi revine în HD Satelit.'%text
+    return True,_('Receptorul pornește o dată în %s. Apoi revine în HD Satelit.')%text
 
 def _extract(archive,member,target):
     """Toate destinatiile sunt verificate inainte de prima scriere."""
@@ -381,11 +396,11 @@ def _extract(archive,member,target):
 
 def instaleaza(sursa,loc='',setari=True,radacina=None,monteaza=None,**kwargs):
     B=_b();state=locuri(radacina);st=state['stick']
-    if not st: return False,'Pregătește un stick USB ext4 din același meniu.'
+    if not st: return False,_('Pregătește un stick USB ext4 din același meniu.')
     loc=str(loc or state['liber'])
-    if not re.fullmatch(r'[1-9][0-9]?',loc): return False,'Nu mai este un loc liber pe stick.'
+    if not re.fullmatch(r'[1-9][0-9]?',loc): return False,_('Nu mai este un loc liber pe stick.')
     final=os.path.join(st['montare'],'linuxrootfs'+loc)
-    if os.path.lexists(final): return False,'Locul ales este deja ocupat.'
+    if os.path.lexists(final): return False,_('Locul ales este deja ocupat.')
     stage=tempfile.mkdtemp(prefix='.hds-v20-',dir=st['montare'])
     try:
         kind=sursa.get('fel');file=sursa.get('cale','')
@@ -407,45 +422,45 @@ def instaleaza(sursa,loc='',setari=True,radacina=None,monteaza=None,**kwargs):
         if setari: B.copiazaSetari(stage,radacina)
         pregatesteImagine(stage,radacina)
         os.rename(stage,final);stage=None
-        return True,'Imaginea este pe stick, în locul %s. O poți porni o singură dată.'%loc
+        return True,_('Imaginea este pe stick, în locul %s. O poți porni o singură dată.')%loc
     except (OSError,ValueError,tarfile.TarError,zipfile.BadZipFile) as e:
-        return False,'Imaginea nu a fost adăugată: '+(str(e) if isinstance(e,ValueError) else 'arhivă incompletă')
+        return False,_('Imaginea nu a fost adăugată: ')+(str(e) if isinstance(e,ValueError) else _('arhivă incompletă'))
     finally:
         if stage and os.path.isdir(stage): shutil.rmtree(stage)
 
 def stergeLoc(loc,radacina=None,monteaza=None,**kwargs):
-    if not re.fullmatch(r'[1-9][0-9]?',str(loc)): return False,'Loc necunoscut.'
+    if not re.fullmatch(r'[1-9][0-9]?',str(loc)): return False,_('Loc necunoscut.')
     state=locuri(radacina);st=state['stick']
-    if not st: return False,'Stickul nu este prezent.'
+    if not st: return False,_('Stickul nu este prezent.')
     path=os.path.join(st['montare'],'linuxrootfs'+str(loc))
-    if os.path.islink(path) or not os.path.isdir(path): return False,'Locul nu mai există.'
-    if os.path.ismount(path) or pornitAcum(radacina)['loc']==str(loc): return False,'Imaginea aleasă este folosită acum.'
+    if os.path.islink(path) or not os.path.isdir(path): return False,_('Locul nu mai există.')
+    if os.path.ismount(path) or pornitAcum(radacina)['loc']==str(loc): return False,_('Imaginea aleasă este folosită acum.')
     shutil.rmtree(path)
-    return True,'Locul %s este liber.'%loc
+    return True,_('Locul %s este liber.')%loc
 
 def pregatesteStick(disc,radacina=None,ruleaza=None):
     B=_b();disks=B.discuri(radacina)
     if not re.fullmatch(r'sd[a-z]+',disc or '') or not any(d['disc']==disc for d in disks):
-        return False,'Stick necunoscut.'
+        return False,_('Stick necunoscut.')
     dev='/dev/'+disc
     mounts=[(source,point,root,kind) for source,point,root,kind in B._montari(radacina)
         if re.fullmatch(re.escape(dev)+r'[0-9]*',source)]
     if any(point=='/' for source,point,root,kind in mounts):
-        return False,'Receptorul folosește acum acest stick pentru pornire. Îl păstrez.'
+        return False,_('Receptorul folosește acum acest stick pentru pornire. Îl păstrez.')
     if any(line.split() and re.fullmatch(re.escape(dev)+r'[0-9]*',line.split()[0])
            for line in _text(radacina,'proc/swaps').splitlines()[1:]):
-        return False,'Stickul este folosit ca memorie suplimentară.'
+        return False,_('Stickul este folosit ca memorie suplimentară.')
     run=ruleaza or B._ruleaza
     for source,point,root,kind in sorted(mounts,key=lambda row:-len(row[1])):
-        code,_=run(['umount',point])
-        if code:return False,'Stickul este folosit. Îl păstrez așa cum este.'
-    code,_=run(['sfdisk','--wipe','always',dev],intrare=b'label: dos\n,,L\n')
-    if code: return False,'Partiția stickului nu a putut fi pregătită.'
+        code,_iesire=run(['umount',point])
+        if code:return False,_('Stickul este folosit. Îl păstrez așa cum este.')
+    code,_iesire=run(['sfdisk','--wipe','always',dev],intrare=b'label: dos\n,,L\n')
+    if code: return False,_('Partiția stickului nu a putut fi pregătită.')
     run(['blockdev','--rereadpt',dev])
-    code,_=run(['mkfs.ext4','-F','-L','HDS-USB',dev+'1'])
-    if code: return False,'Formatarea stickului nu a reușit.'
+    code,_iesire=run(['mkfs.ext4','-F','-L','HDS-USB',dev+'1'])
+    if code: return False,_('Formatarea stickului nu a reușit.')
     run(['udevadm','trigger','--action=add','--subsystem-match=block'])
-    return True,'Stickul este pregătit pentru imagini.'
+    return True,_('Stickul este pregătit pentru imagini.')
 
 if __name__=='__main__':
     if len(sys.argv)!=3 or sys.argv[1]!='--check': raise SystemExit(2)

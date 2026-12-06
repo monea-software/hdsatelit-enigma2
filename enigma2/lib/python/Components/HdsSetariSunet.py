@@ -46,6 +46,7 @@ import json
 import os
 import re
 import time
+import _thread
 
 PLACA = "proc/msp/sound0"
 MAX_OCTETI_PLACA = 65536
@@ -95,7 +96,8 @@ INCERCARI_NAVIGARE = 90
 _STARE = {"memorie": None, "pornit": False, "nav": None, "ceas_nav": None, "incercari": 0, "ceas": None,
 	"verificari": [], "volum_initial": False, "mut_initial": False, "ceas_volum": None, "ceas_scriere": None,
 	"avc_scris": None, "erori": {}, "standby_legat": False,
-	"placa_de_verificat": False, "avl": []}
+	"placa_de_verificat": False, "avl": [], "radio": None, "citire_radio": None,
+	"ceas_radio": None, "radio_cerut": False}
 
 
 def N_(text):
@@ -1045,11 +1047,53 @@ def laSchimbareaPistei():
 
 def _sincronRadio():
 	"""Radioul care nu porneste cu sincronul placii pe PCR (placile cu libreader): Components/HdsSincronRadio.py."""
+	_STARE["radio_cerut"] = True
 	try:
-		from Components import HdsSincronRadio
-		HdsSincronRadio.incepe(_STARE["nav"])
+		if _STARE["radio"] is not None:
+			HdsSincronRadio = _STARE["radio"]
+			HdsSincronRadio.incepe(_STARE["nav"])
+			return
+		if _STARE["citire_radio"] is not None:
+			return
+		if _STARE["ceas_radio"] is None:
+			from enigma import eTimer
+			_STARE["ceas_radio"] = eTimer()
+			_STARE["ceas_radio"].callback.append(_preiaSincronRadio)
+		cerere = {"gata": False}
+		_STARE["citire_radio"] = cerere
+		try:
+			_thread.start_new_thread(_incarcaSincronRadio, (cerere,))
+		except Exception:
+			_STARE["citire_radio"] = None
+			raise
+		_STARE["ceas_radio"].start(50, False)
 	except Exception as e:
 		_jurnal("sincronul radioului: %s" % e)
+
+
+def _incarcaSincronRadio(cerere):
+	"""Numai importul pe lucrator: citirea modulului poate astepta discul cateva secunde."""
+	try:
+		from Components import HdsSincronRadio
+		cerere["modul"] = HdsSincronRadio
+	except Exception as e:
+		cerere["eroare"] = str(e)
+	finally:
+		cerere["gata"] = True
+
+
+def _preiaSincronRadio():
+	"""Ceasul UI foloseste ultima navigare; un import terminat dupa standby nu porneste radioul."""
+	cerere = _STARE["citire_radio"]
+	if cerere is None or not cerere["gata"]:
+		return
+	_STARE["ceas_radio"].stop()
+	_STARE["citire_radio"] = None
+	_STARE["radio"] = cerere.get("modul")
+	if cerere.get("eroare"):
+		_jurnal("sincronul radioului: %s" % cerere["eroare"])
+	elif _STARE["radio_cerut"]:
+		_sincronRadio()
 
 
 # ---------------------------------------------------------------- evenimentele
@@ -1108,14 +1152,16 @@ def _laSchimbareaIesirii(el):
 
 
 def _laStandby(el):
+	_STARE["radio_cerut"] = False
 	try:
 		from Components import HdsJurnalZapAudio
 		HdsJurnalZapAudio.inchide()
 	except Exception:
 		pass
 	try:
-		from Components import HdsSincronRadio
-		HdsSincronRadio.opreste()
+		if _STARE["radio"] is not None:
+			HdsSincronRadio = _STARE["radio"]
+			HdsSincronRadio.opreste()
 	except Exception:
 		pass
 	try:

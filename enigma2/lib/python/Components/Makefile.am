@@ -6,6 +6,7 @@ hds_lib_python_Components_installdir = $(pkglibdir)/python/Components
 # 0.3.2: HdsSubtitrariInternet, descarcarea subtitrarilor de pe internet (inainte pluginul separat HdsSubtitleDownloader)
 
 hds_lib_python_Components_install_PYTHON = \
+	lib/python/Components/HdsDreamboxRecuperare.py \
 	lib/python/Components/HdsServiciiRedare.py \
 	lib/python/Components/HdsServicii.py lib/python/Components/HdsServiciiMax.py \
 	lib/python/Components/HdsServiciiPozitie.py \
@@ -14,6 +15,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsStandbyDupaCurent.py \
 	lib/python/Components/HdsGhidCompletari.py \
 	lib/python/Components/HdsIptvClasic.py \
+	lib/python/Components/HdsListaCuVideo.py \
 	lib/python/Components/HdsIptvAspect.py \
 	lib/python/Components/HdsRepornireModul.py \
 	lib/python/Components/HdsListaSloturiCompat.py \
@@ -26,7 +28,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsIptvTransfer.py lib/python/Components/HdsTerminal.py \
 	lib/python/Components/HdsIpkDosare.py lib/python/Components/HdsPluginPolicy.py \
 	lib/python/Components/HdsCopieLoc.py lib/python/Components/HdsListeText.py \
-	lib/python/Components/HdsListaSetari.py lib/python/Components/HdsSalvareLista.py \
+	lib/python/Components/HdsListaSetari.py lib/python/Components/HdsSalvareLista.py lib/python/Components/HdsFcc.py \
 	lib/python/Components/HdsMeniuOrdine.py lib/python/Components/Genres.py lib/python/Components/QRCode.py \
 	lib/python/Components/HdsFunctiiImagine.py lib/python/Components/International.py \
 	lib/python/Components/HdsParteaDoua.py lib/python/Components/HdsRadacinaUsb.py \
@@ -153,6 +155,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsOarbaVuplus.py lib/python/Components/HdsStareMeniu.py \
 	lib/python/Components/HdsDale.py lib/python/Components/HdsCautaSetari.py \
 	lib/python/Components/HdsCautaSetariAnunt.py lib/python/Components/HdsBucheteOrfane.py \
+	lib/python/Components/HdsCautaRaspunsuri.py lib/python/Components/HdsCautiCeva.py \
 	lib/python/Components/HdsReparaBuchete.py lib/python/Components/HdsRedenumireBuchet.py \
 	lib/python/Components/HdsRedenumireCanal.py lib/python/Components/HdsAccesCanale.py \
 	lib/python/Components/HdsBazaCanale.py lib/python/Components/HdsBazaPornire.py \
@@ -165,6 +168,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsImportRetea.py lib/python/Components/HdsLatimeText.py \
 	lib/python/Components/HdsModSigur.py lib/python/Components/HdsPluginExtern.py lib/python/Components/HdsPluginDublu.py \
 	lib/python/Components/HdsAdaptariPluginuri.py lib/python/Components/HdsPazaBara.py \
+	lib/python/Components/HdsAdresa.py \
 	lib/python/Components/HdsEnigmaCompat.py lib/python/Components/HdsRepornireCeruta.py \
 	lib/python/Components/HdsNumeStandard.py lib/python/Components/HdsModuleLipsa.py \
 	lib/python/Components/HdsPartiTema.py lib/python/Components/HdsBibliotecaLipsa.py \
@@ -261,6 +265,7 @@ hds_lib_python_Components_install_PYTHON += \
 # imaginile NAND ale altor echipe
 hds_lib_python_Components_install_PYTHON += \
 	lib/python/Components/HdsPornireStick.py lib/python/Components/HdsUsbV20.py \
+	lib/python/Components/HdsPornireStickBootoptions.py \
 	lib/python/Components/HdsTraducereFaraCheie.py lib/python/Components/HdsCititorUbi.py \
 	lib/python/Components/HdsAccesLocal.py lib/python/Components/HdsCodecuriFeed.py
 
@@ -331,6 +336,7 @@ hds_lib_python_Components_install_PYTHON += \
 	lib/python/Components/HdsWebVideoRelay.py \
 	lib/python/Components/HdsDateFundal.py \
 	lib/python/Components/HdsCodPregatit.py \
+	lib/python/Components/HdsPregatireExtensii.py \
 	lib/python/Components/HdsDownloadPluginuri.py \
 	lib/python/Components/HdsIconPluginuri.py \
 	lib/python/Components/HdsYouTubeBara.py \
@@ -360,3 +366,8 @@ hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsMohSync.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsBluetoothRestaurare.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsGhidRegional.py
 hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsOpkgOrfane.py
+hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsComponenteTema.py
+hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsHdmi4kStabil.py
+
+# LCN0412A: numarul canalului pentru LCD4linux din memorie (Components/HdsAdaptariPluginuri.lcd4linuxNumar)
+hds_lib_python_Components_install_PYTHON += lib/python/Components/HdsNumarCanalPlugin.py

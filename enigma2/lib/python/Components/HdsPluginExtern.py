@@ -283,7 +283,11 @@ def _pluginSiCadru(stiva):
 	while stiva is not None:
 		cale, rand = stiva.tb_frame.f_code.co_filename, stiva.tb_lineno
 		p = pluginDinCale(cale)
-		if p is None and cale == "<string>":
+		# "<string>": cod rulat cu exec. Un nume fara dosar ("main.py"): un plugin compilat cu Cython (module .so, de
+		# pilda NovalerStore: main.py:416, execute.py:246 pe Novaler 4K PRO, 04-05.12.2026); cadrul facut de Cython pentru
+		# stiva are numele sursei de pe calculatorul autorului, dar variabilele globale sunt ale modulului, cu __file__ (calea
+		# .so) si __name__. Inainte nu se recunostea pluginul, deci eroarea lui repornea interfata.
+		if p is None and (cale == "<string>" or "/" not in cale.replace("\\", "/")):
 			date = stiva.tb_frame.f_globals
 			fisier, modul = date.get("__file__"), date.get("__name__")
 			identitate = pluginDinCale(fisier) if isinstance(fisier, str) else None
@@ -592,6 +596,8 @@ def raporteazaIncarcare(fel, nume, tip, valoare, stiva, etapa="import"):
 	try:
 		if tip is None or issubclass(tip, (SystemExit, KeyboardInterrupt)):
 			return
+		if "%s/%s" % (fel, nume) not in PLUGINURI_IMAGINE and motivIncompatibil(valoare):
+			return raporteazaRefuz(fel, nume, valoare, incarcare=True)
 		# Importul nativ si descriptorul pot cadea fara cadru din plugin.
 		# SyntaxError are fisierul si randul in exceptie, nu in stiva.
 		baza = "%s/%s/" % (fel, nume)
@@ -683,7 +689,31 @@ def cauzaEcran(cod, valoare):
 	return cod
 
 
-def raporteazaRefuz(fel, nume, valoare, acum=None, mono=None):
+def motivIncompatibil(valoare):
+	"""Motiv scurt numai pentru incompatibilitatea dovedita de incarcator."""
+	try:
+		from Components import HdsAltPython
+		e = HdsAltPython.exceptieDinLant(valoare)
+		if e is not None:
+			v = e.hdsAltPython
+			if re.fullmatch(r"\d+\.\d+", v):
+				return _("făcut pentru Python %s, imaginea are Python %s") % (v, HdsAltPython.textVersiune(HdsAltPython.ACUM))
+			return _("făcut pentru altă versiune de Python")
+	except Exception:
+		pass
+	vazute = set()
+	for _i in range(16):
+		if valoare is None or id(valoare) in vazute:
+			break
+		vazute.add(id(valoare))
+		if isinstance(valoare, ImportError) and re.search(
+				r"\.so(?:\.\d+)*: (?:ELF file data encoding not (?:little|big)-endian|wrong ELF class: ELFCLASS(?:32|64))", str(valoare)):
+			return _("fișier binar făcut pentru altă arhitectură")
+		valoare = getattr(valoare, "__cause__", None) or getattr(valoare, "__context__", None)
+	return ""
+
+
+def raporteazaRefuz(fel, nume, valoare, acum=None, mono=None, incarcare=False):
 	"""Un plugin extern pe care incarcatorul (Components/PluginComponent.py) nu l-a pornit fiindca un modul al lui e
 	facut pentru alt Python (valoare: exceptia, cu calea modulului in .path): jurnalul de cadere si raportul, ca la o
 	eroare, o data pe semnatura in sesiune, fara mesajul pe ecran (il da lista pluginurilor care nu s-au incarcat).
@@ -704,9 +734,9 @@ def raporteazaRefuz(fel, nume, valoare, acum=None, mono=None):
 		if sem in st["semnaturi"]:
 			return False
 		st["semnaturi"].add(sem)
-		cod = cauza(tip, valoare)
+		cod = CAUZA_INCARCARE if incarcare else cauza(tip, valoare)
 		raport = compuneRaport(fel, nume, cod, sem, tip, valoare, getattr(valoare, "__traceback__", None), None, None,
-			st["erori"], acum, mono)
+			st["erori"], acum, mono, neincarcat=True)
 		_jurnal("pluginul extern %s nu s-a incarcat (%s): raportul pe fir" % (nume, cod))
 		lucru = Lucru(raport)
 		lucru.start()
@@ -760,12 +790,13 @@ def masca(text):
 	return _IP6.sub("<ascuns>", text)
 
 
-def textJurnalCadere(nume, tip, valoare, stiva):
+def textJurnalCadere(nume, tip, valoare, stiva, neincarcat=False):
 	"""Textul jurnalului de cadere (si al sectiunii [jurnal_cadere]): antetul, pluginul, stiva."""
-	return "%s\nPlugin extern: %s\n%s" % (ANTET, nume, stivaText(tip, valoare, stiva))
+	stare = "Stare plugin: incompatibil (neincarcat)\n" if neincarcat else ""
+	return "%s\nPlugin extern: %s\n%s%s" % (ANTET, nume, stare, stivaText(tip, valoare, stiva))
 
 
-def compuneRaport(fel, nume, cod, sem, tip, valoare, stiva, apel, jurnal, erori, acum, mono):
+def compuneRaport(fel, nume, cod, sem, tip, valoare, stiva, apel, jurnal, erori, acum, mono, neincarcat=False):
 	"""Ce se stie fara sa se citeasca nimic de pe disc; restul il pune firul (completeaza)."""
 	antet = dict((k, "") for k in ANTET_CHEI)
 	antet.update({"format": "1", "cheie": os.urandom(16).hex(), "python": platform.python_version(),
@@ -773,9 +804,13 @@ def compuneRaport(fel, nume, cod, sem, tip, valoare, stiva, apel, jurnal, erori,
 		"semnatura": sem, "cauza": cod, "exceptie": getattr(tip, "__name__", str(tip)),
 		"mesaj": unRand(masca(_text(valoare)), MESAJ_MAX), "erori_sesiune": str(erori)})
 	stiva_text = stivaText(tip, valoare, stiva).rstrip("\n")
+	if neincarcat:
+		stiva_text = "Stare plugin: incompatibil (neincarcat)\n" + stiva_text
+		antet["mesaj"] = unRand("Stare plugin: incompatibil (neincarcat); %s; %s" % (
+			motivIncompatibil(valoare), antet["mesaj"]), MESAJ_MAX)
 	if apel:
 		stiva_text += "\n" + apel
-	cadere = textJurnalCadere(nume, tip, valoare, stiva)
+	cadere = textJurnalCadere(nume, tip, valoare, stiva, neincarcat)
 	return {"antet": antet, "mono": mono, "acum": acum, "stiva": stiva_text, "jurnal_brut": jurnal or "",
 		"jurnal_cadere": cadere}
 

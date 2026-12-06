@@ -133,7 +133,11 @@ def curata_fisiere(py, radacina='/'):
 	intoarce (fisiere sterse, dosare sterse)"""
 	fisiere = 0
 	dosare = set()
+	from Components.HdsComponenteTema import referinte, folosita
+	refs = referinte(radacina)
 	for p in py:
+		if folosita(p, refs):
+			continue
 		sursa = _cale(radacina, p)
 		if os.path.exists(sursa):
 			continue  # fisierul e inca acolo (al altui pachet sau readus): compilatele lui raman

@@ -1,0 +1,7 @@
+# ARM64 uses the native 64-bit JSC backend, without the ARMv7 patches.
+PR:append:meson64 = ".hdsdream1"
+DEPENDS:append:meson64 = " gstreamer1.0 gstreamer1.0-plugins-base"
+SRC_URI:append:meson64 = " file://0008-GStreamer-require-gl-and-mpegts-only-when-their-options-are-on.patch file://0009-GStreamer-add-the-hdsdvb-quirk-for-the-board-decoder-of-satellite-receivers.patch file://0010-GStreamer-punch-the-video-hole-when-painting-without-compositing.patch file://0011-GStreamer-hdsdvb-stops-decodebin3-at-the-caps-of-the-board-sinks.patch file://0012-GStreamer-hdsdvb-board-sinks-preroll-e2-async-for-playbin3-and-MSE.patch"
+EXTRA_OECMAKE:remove:meson64 = "-DUSE_GSTREAMER=OFF -DENABLE_VIDEO=OFF -DENABLE_JIT=OFF -DENABLE_DFG_JIT=OFF"
+EXTRA_OECMAKE:append:meson64 = " -DUSE_GSTREAMER=ON -DENABLE_VIDEO=ON -DENABLE_MEDIA_SOURCE=ON -DUSE_GSTREAMER_GL=OFF -DUSE_GSTREAMER_MPEGTS=OFF -DUSE_GSTREAMER_WEBRTC=OFF -DENABLE_JIT=ON -DENABLE_DFG_JIT=ON"
+RDEPENDS:${PN}:append:meson64 = " gstreamer1.0-plugin-dvbmediasink gstreamer1.0-plugins-base-app gstreamer1.0-plugins-base-playback gstreamer1.0-plugins-base-typefindfunctions gstreamer1.0-plugins-base-audioconvert gstreamer1.0-plugins-base-audioresample gstreamer1.0-plugins-base-volume gstreamer1.0-plugins-good-isomp4 gstreamer1.0-plugins-good-matroska gstreamer1.0-plugins-good-audioparsers gstreamer1.0-plugins-good-id3demux gstreamer1.0-plugins-bad-videoparsersbad"

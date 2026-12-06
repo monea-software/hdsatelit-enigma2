@@ -67,6 +67,13 @@ class PictureInPicture(Screen):
 		else:
 			ref = service
 		if ref:
+			# FCS0412A: canalele pregatite de FCC (Components/HdsFcc.py) cedeaza tunerele inaintea PiP-ului, care nu trece prin
+			# eNavigation (acolo nucleul le elibereaza singur, ca la inregistrare); cu FCC oprit nu face nimic
+			try:
+				from Components import HdsFcc
+				HdsFcc.elibereaza()
+			except Exception as e:
+				print("[PictureInPicture] FCC:", e)
 			self.pipservice = eServiceCenter.getInstance().play(ref)
 			if self.pipservice and not self.pipservice.setTarget(1):
 				self.pipservice.start()

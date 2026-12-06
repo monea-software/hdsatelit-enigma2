@@ -426,8 +426,44 @@ int eMPEGStreamInformation::getStructureEntry(off_t &offset, unsigned long long 
 	return 0;
 }
 
-eMPEGStreamParserTS::eMPEGStreamParserTS(eMPEGStreamInformation &streaminfo): m_streaminfo(streaminfo), m_pktptr(0), m_pid(-1), m_streamtype(-1), m_need_next_packet(0), m_skip(0), m_last_pts_valid(0)
+eMPEGStreamParserTS::eMPEGStreamParserTS(eMPEGStreamInformation &streaminfo): m_streaminfo(streaminfo), m_pktptr(0), m_pid(-1), m_streamtype(-1), m_need_next_packet(0), m_skip(0), m_last_pts_valid(0), m_broken_startcode_seen(false), m_broken_startcode_repeated(0)
 {
+}
+
+eMPEGStreamParserTS::~eMPEGStreamParserTS()
+{
+	flushBrokenStartcodes("close");
+}
+
+void eMPEGStreamParserTS::flushBrokenStartcodes(const char *reason)
+{
+	if (m_broken_startcode_repeated)
+	{
+		eWarning("[TSPARSE] broken startcode: parser=%p pid=0x%04x repeated=%llu reason=%s",
+			static_cast<void*>(this), m_pid, m_broken_startcode_repeated, reason);
+		m_broken_startcode_repeated = 0;
+	}
+}
+
+void eMPEGStreamParserTS::reportBrokenStartcode(unsigned int scrambling)
+{
+	const auto now = std::chrono::steady_clock::now();
+	if (!m_broken_startcode_seen)
+	{
+		eWarning("[TSPARSE] broken startcode: parser=%p pid=0x%04x scrambling=%u count=1",
+			static_cast<void*>(this), m_pid, scrambling);
+		m_broken_startcode_seen = true;
+		m_broken_startcode_reported = now;
+		return;
+	}
+	++m_broken_startcode_repeated;
+	/* Numai diagnosticul este grupat; antetul invalid ramane refuzat. Ceasul monoton
+	   nu depinde de reglarea orei. Prima eroare a fluxului este numarata separat. */
+	if (now - m_broken_startcode_reported >= std::chrono::seconds(60))
+	{
+		flushBrokenStartcodes("interval");
+		m_broken_startcode_reported = now;
+	}
 }
 
 int eMPEGStreamParserTS::processPacket(const unsigned char *pkt, off_t offset)
@@ -470,7 +506,7 @@ int eMPEGStreamParserTS::processPacket(const unsigned char *pkt, off_t offset)
 			// ok, we now have the start of the payload, aligned with the PES packet start.
 		if (pkt[0] || pkt[1] || (pkt[2] != 1))
 		{
-			eWarning("broken startcode");
+			reportBrokenStartcode((begin[3] >> 6) & 3);
 			return 0;
 		}
 
@@ -601,6 +637,7 @@ inline int eMPEGStreamParserTS::wantPacket(const unsigned char *hdr) const
 
 void eMPEGStreamParserTS::parseData(off_t offset, const void *data, unsigned int len)
 {
+	std::lock_guard<std::mutex> lock(m_parse_lock);
 	const unsigned char *packet = (const unsigned char*)data;
 	const unsigned char *packet_start = packet;
 	
@@ -714,6 +751,9 @@ void eMPEGStreamParserTS::parseData(off_t offset, const void *data, unsigned int
 
 void eMPEGStreamParserTS::setPid(int _pid, int type)
 {
+	std::lock_guard<std::mutex> lock(m_parse_lock);
+	flushBrokenStartcodes("reset");
+	m_broken_startcode_seen = false;
 	m_pktptr = 0;
 	m_pid = _pid;
 	m_streamtype = type;

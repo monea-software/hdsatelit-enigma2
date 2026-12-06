@@ -14,6 +14,12 @@
 # aliniere, de sincronizare, modulul inchis, informatia de format si de versiune), apoi masca cu penalizarea cea mai
 # mica dintre cele opt.
 
+from functools import lru_cache
+import re
+
+_REPETITII = re.compile(b"\x00{5,}|\x01{5,}")
+_TIPAR = b"\x01\x00\x01\x01\x01\x00\x01\x00\x00\x00\x00"
+
 # (cuvinte de corectie pe bloc, [(blocuri, cuvinte de date pe bloc), ...]) pentru nivelul M, versiunile 1-20 (ISO/IEC
 # 18004 tabelul 9; 11-20 verificate cu RS_BLOCK_TABLE al bibliotecii qrcode, proba test_qr_rapoarte_074.py)
 _BLOCURI_M = {
@@ -282,32 +288,23 @@ class _Matrice(object):
 
 	def penalizare(self):
 		n = self.n
-		m = self.m
+		randuri = list(map(bytes, self.m))
 		p = 0
-		linii = [m[y] for y in range(n)] + [[m[y][x] for y in range(n)] for x in range(n)]
-		tipar1 = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0]
-		tipar2 = tipar1[::-1]
+		linii = randuri + list(map(bytes, zip(*self.m)))
 		for linie in linii:
-			lung = 1
-			for i in range(1, n):
-				if linie[i] == linie[i - 1]:
-					lung += 1
-				else:
-					if lung >= 5:
-						p += lung - 2
-					lung = 1
-			if lung >= 5:
-				p += lung - 2
-			for i in range(n - 10):
-				bucata = linie[i:i + 11]
-				if bucata == tipar1 or bucata == tipar2:
-					p += 40
-		for y in range(n - 1):
-			for x in range(n - 1):
-				c = m[y][x]
-				if c == m[y][x + 1] == m[y + 1][x] == m[y + 1][x + 1]:
-					p += 3
-		inchise = sum(sum(r) for r in m)
+			# Cautarea in octeti evita felii si comparatii Python la fiecare modul.
+			for repetitie in _REPETITII.finditer(linie):
+				p += repetitie.end() - repetitie.start() - 2
+			p += 40 * (linie.count(_TIPAR) + linie.count(_TIPAR[::-1]))
+		# Fiecare octet are numai bitul 0: deplasarea cu 8 compara vecinii
+		# orizontali, iar AND/OR intre randuri gaseste patratele uniforme 2x2.
+		biti = [int.from_bytes(r, "little") for r in randuri]
+		masca = int.from_bytes(b"\x01" * n, "little")
+		for sus, jos in zip(biti, biti[1:]):
+			inchis = sus & jos
+			deschis = masca ^ (sus | jos)
+			p += 3 * ((inchis & (inchis >> 8)) | (deschis & (deschis >> 8))).bit_count()
+		inchise = sum(r.count(b"\x01") for r in randuri)
 		procent = inchise * 100.0 / (n * n)
 		p += int(abs(procent - 50) // 5) * 10
 		return p
@@ -316,21 +313,30 @@ class _Matrice(object):
 def matrice(text):
 	"""Matricea codului QR pentru `text` (str sau bytes); ValueError daca nu incape in versiunea VERSIUNE_MAXIMA."""
 	date = text.encode("utf-8") if not isinstance(text, bytes) else text
+	# Copia apartine apelantului; desenarea sau schimbarea ei nu atinge cache-ul.
+	return [list(r) for r in _matrice(date)]
+
+
+@lru_cache(maxsize=32)
+def _matrice(date):
+	"""Cel mult 32 coduri, cu randuri compacte si nemodificabile, numai in memorie."""
 	versiune = versiunea_pentru(len(date))
 	if versiune is None:
 		raise ValueError("textul are %d octeti, prea lung pentru codul QR" % len(date))
 	cuvinte = _intretese(_cuvinte_date(date, versiune), versiune)
+	q = _Matrice(versiune)
+	q.tipare()
+	q.aseaza(cuvinte)
+	baza = [r[:] for r in q.m]
 	cea_mai_buna = None
 	for masca in range(8):
-		q = _Matrice(versiune)
-		q.tipare()
-		q.aseaza(cuvinte)
+		q.m = [r[:] for r in baza]
 		q.mascheaza(masca)
 		q.format(masca)
 		p = q.penalizare()
 		if cea_mai_buna is None or p < cea_mai_buna[0]:
-			cea_mai_buna = (p, q)
-	return [list(r) for r in cea_mai_buna[1].m]
+			cea_mai_buna = (p, q.m)
+	return tuple(map(bytes, cea_mai_buna[1]))
 
 
 def deseneaza(canvas, text, latime, inaltime, inchis=0x00000000, deschis=0x00FFFFFF, margine=4):

@@ -744,6 +744,7 @@ class HdsExtensii(Screen, HelpableScreen):
 				_jurnal('catalogul nu s-a putut citi: %s' % e)
 				catalog = P.Catalog()
 		self.catalog = catalog
+		self.generatieVersiuni = getattr(catalog, 'generatie_versiuni', 0)
 		self.pluginuri = L.pluginuriDeDeschis(plugins)
 		_jurnal('catalog: %d pachete, %d surse (%d cu lista), %d pluginuri, %.0f ms' % (len(self.catalog.pachete),
 			len(self.catalog.configurare.surse), len(self.catalog.surse_cu_lista), len(self.pluginuri), (time.time() - t) * 1000))
@@ -772,6 +773,10 @@ class HdsExtensii(Screen, HelpableScreen):
 		lor schimba semnul inca o data) si nici cat alt ecran e deasupra (atunci la intoarcere, _laAratare)."""
 		if self.semnCatalog is None or getattr(self.session, 'current_dialog', self) is not self:
 			return
+		generatie = getattr(self.catalog, 'generatie_versiuni', 0)
+		if generatie != getattr(self, 'generatieVersiuni', generatie):
+			self.generatieVersiuni = generatie
+			self._arataFila()
 		self._verificaLocuriFisiere()
 		# ordinea sau pluginurile ascunse schimbate din pagina web (0.7.5): lista se reface, fila si randul raman
 		ordine = (L.ordineExtensii(), O.sortareExtensii(L))

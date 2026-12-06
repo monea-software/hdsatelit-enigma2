@@ -8,6 +8,7 @@ Cache-ul inlocuieste numai citirea unui fisier local neschimbat.
 """
 import os
 import sys
+from _thread import allocate_lock
 
 MAX_TOTAL = 4 * 1024 * 1024
 MAX_FISIER = 512 * 1024
@@ -64,6 +65,7 @@ _original = None
 _originalFaraSursa = None
 _pornit = False
 _generatie = 0
+_lacat_cache = allocate_lock()
 
 
 def _pregatesteDirectoare(radacina):
@@ -88,7 +90,11 @@ def _semn(path):
 
 
 def _citesteCu(loader, path, original):
-	r = _cache.get(path)
+	global _octeti
+	with _lacat_cache:
+		r = _cache.pop(path, None)
+		if r is not None:
+			_octeti = max(0, _octeti - len(r[1]))
 	if r is not None:
 		try:
 			if _semn(path) == r[0]:
@@ -109,8 +115,11 @@ def _citesteFaraSursa(loader, path):
 def _pregateste(radacina, generatie):
 	global _cache, _octeti
 	from importlib.util import cache_from_source
-	cache, octeti = {}, 0
+	cache, octeti, module_fisiere = {}, 0, {}
 	for nume in MODULE:
+		modul = nume[:-9] if nume.endswith('.__init__') else nume
+		if modul in sys.modules:
+			continue
 		py = os.path.join(radacina, *nume.split('.')) + '.py'
 		if nume.startswith(('Crypto.', 'Cryptodome.')) and not os.path.isfile(py):
 			for baza in tuple(sys.path)[:64]:
@@ -127,7 +136,9 @@ def _pregateste(radacina, generatie):
 					py_compile.compile(py, doraise=True)
 			except (OSError, ValueError, py_compile.PyCompileError):
 				pass
-		for path in (py + "c", cache_from_source(py), py):
+		# Cu sursa prezenta, incarcatorul Python foloseste __pycache__, nu bytecode-ul legacy de langa ea.
+		cai = (cache_from_source(py), py) if os.path.isfile(py) else (py + "c",)
+		for path in cai:
 			if generatie != _generatie:
 				return
 			try:
@@ -138,12 +149,20 @@ def _pregateste(radacina, generatie):
 					date = f.read(MAX_FISIER+1)
 				if len(date) != semn[2] or _semn(path) != semn:
 					continue
+				if modul in sys.modules:
+					break
 				cache[path] = (semn, date)
+				module_fisiere[path] = modul
 				octeti += len(date)
+				# Bytecode-ul valid evita citirea sursei; o singura forma pregatita este suficienta.
+				break
 			except (OSError, ValueError):
 				continue
 	if generatie == _generatie:
-		_cache, _octeti = cache, octeti
+		with _lacat_cache:
+			if generatie == _generatie:
+				_cache = {p: v for p, v in cache.items() if module_fisiere[p] not in sys.modules}
+				_octeti = sum(len(v[1]) for v in _cache.values())
 		_pregatesteDirectoare(radacina)
 
 

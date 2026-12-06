@@ -219,6 +219,7 @@ class eEPGCache: public eMainloop, private eThread, public sigc::trackable
 		void readDataViasat(const __u8 *data);
 		void startChannel();
 		void startEPG();
+		void hdsStartEPG(); // ESD0312A: startEPG numai cu EPG din satelit pornit (config.epg.satelit)
 		bool finishEPG();
 		void abortEPG();
 		void abortNonAvail();
@@ -245,7 +246,8 @@ public:
 			got_mhw2_summary_pid,
 			timeChanged,
 			save /* HDSatelit: write the cache file now (requestSave) */,
-			load /* HDSatelit: replace the guide with the cache file (loadLater) */
+			load /* HDSatelit: replace the guide with the cache file (loadLater) */,
+			hds_satelit /* HDSatelit ESD0312A: EPG din satelit pornit sau oprit (avail), pe firul EPG */
 		};
 		int type;
 		iDVBChannel *channel;
@@ -316,6 +318,7 @@ private:
 	int importIptvRows(const uniqueEPGKey &key, std::vector<hdsEpgRand> &rows, time_t now);
 	int importExternEvents(ePyObject services, ePyObject events);
 	bool importExternRow(const uniqueEPGKey &key, hdsEpgRand &row);
+	static std::atomic<bool> m_hds_epg_satelit; // ESD0312A: EPG din satelit (config.epg.satelit), din fabrica pornit
 	std::atomic<int> m_flushPending; // cereri flushEPG() trimise firului EPG si neterminate inca
 	int m_externAcceptate, m_externColiziuni, m_externPlafon; // de la pornire, sub import_lock; pentru jurnal
 	// EPG1 (0.8.0): locul ghidului importat, socotit la inceputul fiecarui import (hdsepgloc.h); sub import_lock
@@ -343,6 +346,11 @@ public:
 #endif
 	// must be called once!
 	void setCacheFile(const char *filename);
+	// HDSatelit ESD0312A: EPG din satelit (sectiunile DVB: acum/urmeaza, program, alte transpondere, Viasat si EPG-ul
+	// privat). false = cititoarele DVB nu mai pornesc si cele pornite se opresc; ghidul primit ramane, iar importul extern
+	// (importEvents, EPG-Importer) merge mai departe. true = cititoarele pornesc din nou pe canalele de acum.
+	void hdsEpgSatelit(bool da);
+	static bool hdsEpgSatelitPornit() { return m_hds_epg_satelit.load(); }
 	// HDSatelit: the epg thread writes the cache file now, as at its end (Components/HdsEpgSalvare.py:
 	// at standby and every few hours); false when the thread does not run (no valid time yet) or there is no file
 	bool requestSave();

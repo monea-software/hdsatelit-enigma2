@@ -249,6 +249,8 @@ T = {
 	"role_hdsBrand": u"شريط التحديد",
 	"role_hdsBrandLight": u"الإبراز والتركيز",
 	"role_hdsAmber": u"الوقت والبرنامج الحالي",
+	"role_hdsCryptBadge": u"شارة «مشفر»",
+	"role_hdsFtaBadge": u"شارة FTA",
 	"role_hdsGood": u"إشارة جيدة",
 	"role_hdsWarn": u"إشارة ضعيفة",
 	"role_hdsBad": u"لا إشارة وتسجيل",

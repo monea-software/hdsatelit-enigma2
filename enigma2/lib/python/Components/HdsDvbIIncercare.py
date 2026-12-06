@@ -52,7 +52,8 @@ CODURI_MOARTA = (404, 410)
 # "oprit pentru tara" NU mai ascunde canalul, fiindca omul il poate porni cu VPN-ul; ramane in buchet cu eticheta lui
 # ("oprit în țara ta" sau "merge doar în <țara listei>": Components/ServiceList, pagina web). La fel DRM: canalul ramane,
 # cu eticheta "protejat (DRM)" si mesajul de la pornire (DRM1, HdsFilmRedare "Canal protejat (DRM)"); licenta lor e
-# PlayReady (DRM2), deci se vor putea reda mai tarziu.
+# PlayReady (DRM2): contra cost si numai pentru producatorii de receptoare, deci imaginea nu le poate reda (DRL0412A,
+# mesajul spune de ce: HdsFilmRedare.TXT_DRM_LICENTA).
 STARI_ASCUNSE = (ADRESA_MOARTA, NU_RASPUNDE)
 # adresele care nu sunt canale (EPG2)
 CLIP = "clip"

@@ -1000,11 +1000,12 @@ class Partition:
 
 	@property
 	def description(self):
+		fallback = _("Discul de pornire") if getattr(self, "system_disk", False) else self._description
 		place = self.mountpoint
 		if not place:
-			return self._description
+			return fallback
 		text = storagePathName(place, self.device)
-		return text if text != place else self._description
+		return text if text != place else fallback
 
 	@description.setter
 	def description(self, value):
@@ -1115,6 +1116,9 @@ class SystemDiskPartition(Partition):
 		self.removable = removable
 
 	def mounted(self, mounts = None):
+		if getattr(self, "date_imagine", None):
+			from Components.HdsStocare import dateImagineMontate
+			return dateImagineMontate(self.date_imagine, self.mountpoint)
 		found = _mountpointsIn(self.device, mountPairs(mounts))
 		return any(self.mountpoint == m or isAliasOf(self.mountpoint, m) for m in found)
 
@@ -1217,6 +1221,8 @@ class HarddiskManager:
 		# 0.8.0 (HDD0312A): the disk of the image found only in mountinfo (a ZGEMMA started from its stick) holds /media/hdd
 		# only as a fallback, when no other partition takes it (_systemMountPlan, hddOwnerWaits)
 		self.system_fallback = bool(external_root and external_root.get("rezerva"))
+		self.system_root_data = bool(external_root and external_root.get("dosar_date"))
+		self.system_data_status = ""
 		if external_root:
 			self.system_disk = external_root["disc"]
 		from Components.HdsMontareDiscuri import recuperareLaPornire
@@ -1282,8 +1288,8 @@ class HarddiskManager:
 	def externalRoot(self):
 		"""the image runs from a big external disk, in a folder of its partition (Components/HdsStocare.discRadacina)"""
 		try:
-			from Components.HdsStocare import discRadacina
-			return discRadacina()
+			from Components.HdsStocare import discRadacina, dateRadacina
+			return discRadacina() or dateRadacina()
 		except Exception as err:
 			print("[Harddisk] where the image runs from: %s" % err)
 			return None
@@ -1354,6 +1360,8 @@ class HarddiskManager:
 		from Components.HdsStocareMontare import inTermen
 		if not inTermen():
 			return
+		if root.get("dosar_date"):
+			return self._systemDataPlan(root)
 		device = root["partitie"]
 		stable = [m.rstrip("/") for m in findMountpoints(device) if isMediaName(m)]
 		if stable:
@@ -1390,6 +1398,66 @@ class HarddiskManager:
 			self.busy[device] = place
 			return place, args
 		return place, None
+
+	def _systemDataPlan(self, root):
+		"""Only a work-data bind on the USB root; never expose its whole filesystem.
+		Called with media_allocation_lock on the mount worker."""
+		from Components.HdsStocare import DOSAR_DATE_IMAGINE, dateImagineMontate, pregatesteDateImagine
+		from Components.HdsStocareMontare import inTermen
+		device, place = root["partitie"], MEDIA_ROOT + "hdd"
+		if root.get("dosar_date") != DOSAR_DATE_IMAGINE:
+			return False
+		if dateImagineMontate(root, place):
+			self.system_data_status = "montat"
+			return place, None
+		if device in self.mount_timeouts or device in self.busy:
+			return {"wait": True}
+		final = root.get("incercare", 0) >= len(self.FALLBACK_RETRY_MS)
+		# A data disk is preferred even when its owner chose another media name.
+		# Wait for its startup mount before deciding whether it is usable.
+		for p in list(self.partitions) + list(self.pending.values()):
+			dev = getattr(p, "device", None)
+			if not dev or dev == device or getattr(p, "is_cdrom", False) or getattr(p, "has_partitions", False):
+				continue
+			if not (getattr(p, "usb", False) or getattr(p, "sata", False) or isCardPartition(dev)) or isBootSlot(dev):
+				continue
+			places = findMountpoints(dev)
+			rows = [r for r in getProcMounts() if len(r) >= 4 and unescapeMountPath(r[1]) in places]
+			fstype = next((r[2] for r in rows), "") or deviceFsType(dev)
+			if not fstype and not final and dev in self.pending:
+				return {"wait": True}
+			if not fstype or fstype in NOT_MOUNTED_FS:
+				continue
+			if any("rw" in r[3].split(",") for r in rows):
+				self.system_data_status = "nefolosit"
+				return False
+			if not final and dev in self.pending and not places:
+				return {"wait": True}
+		state = self.fallbackHdd(final)
+		if state == "wait":
+			return {"wait": True}
+		# Unlike a multiboot partition, this folder has no purpose under another
+		# name. An eligible data disk always wins; no work data is moved live.
+		if state != "yes" or not self.mediaPlaceFree(place) or path.islink(place):
+			self.system_data_status = "nefolosit"
+			return False
+		try:
+			if path.isdir(place) and listdir(place):
+				self.system_data_status = "nefolosit"
+				return False
+			if not pregatesteDateImagine(root, inTermen) or not inTermen():
+				self.system_data_status = "nefolosit"
+				return False
+			if not path.isdir(place):
+				makedirs(place)
+		except OSError as err:
+			print("[Harddisk] USB work folder: %s" % err)
+			self.system_data_status = "nefolosit"
+			return False
+		if not inTermen() or environ.get("HDS_PROBA_MOUNT"):
+			return False
+		self.busy[device] = place
+		return place, ["mount", "mount", "--bind", DOSAR_DATE_IMAGINE, place]
 
 	# HDD0312A: on the stick the image runs from at least this much stays free before it holds /media/hdd (plugin caches,
 	# timeshift and recordings write there; the same stick keeps the settings). Below the guard of a recording on the disk
@@ -1468,6 +1536,23 @@ class HarddiskManager:
 	def systemMountFinished(self, data, retval, extra_args):
 		root, place = extra_args
 		self.busy.pop(root["partitie"], None)
+		if root.get("dosar_date"):
+			from Components.HdsStocare import dateImagineMontate
+			if not dateImagineMontate(root, place):
+				self.system_data_status = "nefolosit"
+				if root["partitie"] in self.mount_timeouts:
+					# The old bind can still complete: keep its target reserved
+					# until the real process answer, including a failed kill.
+					self.busy[root["partitie"]] = place
+				# The timeout can precede the real mount answer. The next plan
+				# first reconciles mountinfo, without a second bind of a live command.
+				self.retryFallback(root)
+				return
+			self.system_data_status = "montat"
+			if any(getattr(p, "date_imagine", None) and p.device == root["partitie"] for p in self.partitions):
+				return
+			self.addSystemPartition(root, place)
+			return
 		if place not in findMountpoints(root["partitie"]):
 			self.removeEmptyDir(place)
 			return
@@ -1480,6 +1565,8 @@ class HarddiskManager:
 
 	def addSystemPartition(self, root, place):
 		device = root["partitie"]
+		if root.get("dosar_date") and (device in self.pending or any(p.device == device for p in self.partitions)):
+			return True
 		try:
 			# o imagine poate porni si de pe un stick mare: il arata ca stick, nu ca hard disk
 			removable = readFile("/sys/block/%s/removable" % root["disc"]) == "1"
@@ -1489,6 +1576,7 @@ class HarddiskManager:
 		# HDD0312A: the stick of a ZGEMMA started from it is only the fallback for /media/hdd (not remembered in hds-disc-hdd,
 		# not preferred without a question by Locul inregistrarilor)
 		p.fallback = bool(root.get("rezerva"))
+		p.date_imagine = dict(root) if root.get("dosar_date") else None
 		# 09.11.2026: culegerea intarziata de la pornire nu porneste MediaScanner.
 		p.notify_mount = False
 		self.announceMounted(device, place, p)
@@ -1669,6 +1757,9 @@ class HarddiskManager:
 		timer = eTimer()
 		state = {"done": False, "name": None, "timeout": False}
 		device = next((a[5:] for a in args if isinstance(a, str) and a.startswith("/dev/")), None)
+		work_data = bool(extra_args and isinstance(extra_args[0], dict) and extra_args[0].get("dosar_date"))
+		if work_data:
+			device = extra_args[0]["partitie"]
 		if not hasattr(self, "command_timers"):
 			self.command_timers = {}
 		key = id(timer)
@@ -1677,6 +1768,8 @@ class HarddiskManager:
 			if state["done"]:
 				if state["timeout"] and device:
 					self.mount_timeouts.discard(device)
+					if work_data and callback:
+						callback(data, retval, values)
 				return
 			state["done"] = True
 			timer.stop()
@@ -2101,8 +2194,32 @@ class HarddiskManager:
 					choices.append([name, MEDIA_ROOT + name])
 			if value and value not in [c[0] for c in choices]:
 				choices.append([value, MEDIA_ROOT + value])
-		return {"valoare": value, "alegeri": choices, "amanat": bool(value and p and p.mountpoint != MEDIA_ROOT + value),
-			"mesaj": self.media_messages.get(device, "")}
+		oferta = ""
+		if choices:
+			with self.media_name_lock:
+				if not hasattr(p, "_hds_media_connection"):
+					p._hds_media_connection = str(time.perf_counter_ns())
+			# Identitate publica a ofertei, nu autorizare. Fiecare citire are propriul termen.
+			oferta = json.dumps([device, uuid, p._hds_media_connection, time.monotonic() + 120, time.perf_counter_ns()])
+		return {"oferta": oferta, "valoare": value, "alegeri": choices, "amanat": bool(value and p and p.mountpoint != MEDIA_ROOT + value),
+			"mesaj": self.media_messages.get(device, ""), "uuid": uuid}
+
+	def mediaNameOfferValid(self, device, oferta, connection=True, readUuid=True):
+		"""Oferta afisata: UUID, conexiune si termen. None pastreaza contractul apelantilor vechi."""
+		if oferta is None:
+			return True
+		try:
+			if not isinstance(oferta, str) or not oferta or len(oferta) > 1024:
+				return False
+			dev, uuid, legatura, pana, numar = json.loads(oferta)
+			p = self.mediaPartition(device) if readUuid else next((p for p in list(self.partitions) + list(self.pending.values()) if p.device == device), None)
+			acum = time.monotonic()
+			return bool(dev == device and isinstance(uuid, str) and UUID_RX.fullmatch(uuid) and p is not None
+				and isinstance(numar, int) and numar > 0 and isinstance(pana, (int, float)) and acum <= pana <= acum + 120
+				and (not connection or legatura == getattr(p, "_hds_media_connection", None))
+				and (not readUuid or deviceUuid(device) == uuid))
+		except (ValueError, TypeError):
+			return False
 
 	def scheduleMediaNames(self):
 		return
@@ -2113,11 +2230,13 @@ class HarddiskManager:
 	def retryMediaNames(self):
 		return
 
-	def setMediaName(self, device, value, valid=None):
+	def setMediaName(self, device, value, valid=None, oferta=None):
 		with self.media_name_lock:
-			return self.saveNextMediaName(device, value, valid)
+			return self.saveNextMediaName(device, value, valid, oferta=oferta)
 
-	def saveNextMediaName(self, device, value, valid=None):
+	def saveNextMediaName(self, device, value, valid=None, oferta=None):
+		if not self.mediaNameOfferValid(device, oferta):
+			return {"result": False, "message": _("Discul s-a schimbat sau oferta a expirat. Actualizează lista discurilor și alege din nou."), "amanat": False}
 		if getattr(self, "media_recovery_error", False):
 			return {"result": False, "message": _("A previous disk exchange must be recovered before another mount. Data have been kept."), "amanat": False}
 		from Components.HdsMontareDiscuri import estePornirea, textPornire
@@ -2128,7 +2247,18 @@ class HarddiskManager:
 			return {"result": False, "message": _("Discul nu are un UUID cunoscut sau nu mai este conectat."), "amanat": False}
 		if value not in [c[0] for c in info["alegeri"]]:
 			return {"result": False, "message": _("Alege un nume din listă."), "amanat": False}
-		uuid = deviceUuid(device)
+		uuid = info["uuid"]
+		identity_changed = False
+		def current():
+			nonlocal identity_changed
+			if identity_changed or (valid is not None and not valid()):
+				return False
+			identity_changed = self.mediaPartition(device) is None or deviceUuid(device) != uuid or not self.mediaNameOfferValid(device, oferta)
+			return not identity_changed
+		def changed():
+			return {"result": False, "message": _("Discul s-a schimbat sau nu mai este conectat. Actualizează lista discurilor și alege din nou."), "amanat": False}
+		if not current():
+			return changed() if identity_changed else {"result": False, "message": _("Nu am putut ține minte numele discului. Încearcă din nou."), "amanat": False}
 		# 09.11.2026: si un nume ocupat acum de alt disc ramane protejat.
 		yields = ""
 		if value and self.mediaAssignmentFree(value, uuid) and not self.mediaPlaceFree(MEDIA_ROOT + value, device):
@@ -2145,14 +2275,15 @@ class HarddiskManager:
 		if value and not yields and (not self.mediaAssignmentFree(value, uuid) or not self.mediaPlaceFree(MEDIA_ROOT + value, device)):
 			return {"result": False, "message": _("Numele %s este ocupat de alt disc sau dosar. Alege alt nume.") % (MEDIA_ROOT + value), "amanat": False}
 		values = dict(self.media_names)
-		uuid = deviceUuid(device)
-		if not uuid or not UUID_RX.fullmatch(uuid):
-			return {"result": False, "message": _("Discul nu are un UUID cunoscut sau nu mai este conectat."), "amanat": False}
+		if not current():
+			return changed() if identity_changed else {"result": False, "message": _("Nu am putut ține minte numele discului. Încearcă din nou."), "amanat": False}
 		if value:
 			values[uuid] = value
 		else:
 			values.pop(uuid, None)
-		if not self.writeMediaNames(values, valid):
+		if not self.writeMediaNames(values, current):
+			if identity_changed:
+				return changed()
 			return {"result": False, "message": _("Nu am putut ține minte numele discului. Încearcă din nou."), "amanat": False}
 		if yields:
 			# nothing is unmounted now (the card may hold the running image, a recording may write on it): the names change
@@ -2620,7 +2751,7 @@ class HarddiskManager:
 				# HDD0312A: the stick of a ZGEMMA started from it holds /media/hdd only as a fallback; remembering it would
 				# keep the name from a disk at the next start and forget the disk that had it
 				self.rememberHdd(uuid, valid=valid)
-			elif mountpoint.rstrip("/") == MEDIA_ROOT + "hdd":
+			elif mountpoint.rstrip("/") == MEDIA_ROOT + "hdd" and not getattr(p, "date_imagine", None):
 				# HDD0312A: /hdd/movie/ (the factory place of recordings, where plugins put their buffer) exists on the stick at
 				# once, as the OE-Alliance images make the recordings folder at start; it is at the top of the partition,
 				# outside the folders of the images, so it stays after an update
@@ -2633,7 +2764,7 @@ class HarddiskManager:
 					print("[Harddisk] %s: %s" % (movie, err))
 			if not valid():
 				return
-			if getattr(p, "usb", False) or getattr(p, "sata", False):
+			if (getattr(p, "usb", False) or getattr(p, "sata", False)) and not getattr(p, "date_imagine", None):
 				target = path.realpath(mountpoint) if path.islink(mountpoint) else mountpoint
 				if not valid():
 					return

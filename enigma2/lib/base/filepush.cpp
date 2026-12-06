@@ -4,6 +4,98 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/ioctl.h>
+#include <map>
+#include <algorithm>
+#include <string.h>
+
+namespace
+{
+	std::mutex startup_lock;
+	std::map<iTsSource *, std::weak_ptr<eFilePushStartup> > startups;
+}
+
+std::shared_ptr<eFilePushStartup> eFilePushStartup::attach(iTsSource *source)
+{
+	std::lock_guard<std::mutex> lock(startup_lock);
+	std::shared_ptr<eFilePushStartup> result(new eFilePushStartup);
+	startups[source] = result;
+	return result;
+}
+
+std::shared_ptr<eFilePushStartup> eFilePushStartup::find(iTsSource *source)
+{
+	std::lock_guard<std::mutex> lock(startup_lock);
+	auto entry = startups.find(source);
+	return entry == startups.end() ? std::shared_ptr<eFilePushStartup>() : entry->second.lock();
+}
+
+void eFilePushStartup::detach(iTsSource *source)
+{
+	std::lock_guard<std::mutex> lock(startup_lock);
+	startups.erase(source);
+}
+
+void eFilePushStartup::advance(int phase, int pid)
+{
+	std::lock_guard<std::mutex> lock(m_lock);
+	if (m_phase >= 0 && phase > m_phase)
+	{
+		m_phase = phase;
+		m_pid = pid;
+		m_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(TIMEOUT_MS);
+	}
+	m_changed.notify_all();
+}
+
+void eFilePushStartup::cancel()
+{
+	std::lock_guard<std::mutex> lock(m_lock);
+	m_phase = -2;
+	m_changed.notify_all();
+}
+
+int eFilePushStartup::phase()
+{
+	std::lock_guard<std::mutex> lock(m_lock);
+	if (m_phase >= 0 && m_phase < ready && std::chrono::steady_clock::now() >= m_deadline)
+		m_phase = -1;
+	return m_phase;
+}
+
+int eFilePushStartup::wait(int previous, bool eof)
+{
+	std::unique_lock<std::mutex> lock(m_lock);
+	/* At EOF a timeshift file may gain the missing table. Recheck that offset
+	   without rewinding, under the same deadline; stop/phase changes wake early. */
+	auto until = m_deadline;
+	if (eof)
+		until = std::min(until, std::chrono::steady_clock::now() + std::chrono::milliseconds(100));
+	m_changed.wait_until(lock, until, [this, previous] { return m_phase != previous; });
+	if (m_phase == previous && std::chrono::steady_clock::now() >= m_deadline)
+		m_phase = -1;
+	return m_phase;
+}
+
+int eFilePushStartup::tables(unsigned char *buffer, int length, int blocksize)
+{
+	std::lock_guard<std::mutex> lock(m_lock);
+	int kept = 0;
+	/* Probe only PSI. Queuing PES before the decoder exists would show the end
+	   of a small clip before its replayed beginning. No useful payload is queued. */
+	if (blocksize != 188)
+		return 0;
+	for (int at = 0; at + 188 <= length; at += 188)
+	{
+		int pid = ((buffer[at + 1] & 0x1f) << 8) | buffer[at + 2];
+		if (buffer[at] == 0x47 && (pid == 0 || pid == m_pid))
+		{
+			if (kept != at)
+				memmove(buffer + kept, buffer + at, 188);
+			kept += 188;
+		}
+	}
+	return kept;
+}
 #if HAVE_HISILICON
 #else
 /* the end of a file played into the dvr (Broadcom and the others; HiSilicon keeps its own playback path) */
@@ -519,6 +611,14 @@ void eFilePushThread::thread()
 	size_t current_span_remaining = 0;
 	
 	size_t written_since_last_sync = 0;
+	/* Save the first scatter/gather span, including a resume position selected by
+	   the caller. Probe bytes are replayed only after a filter/decoder transition,
+	   with no PES queued before that. A seek calls stop/flush and cancels this handshake. */
+	std::shared_ptr<eFilePushStartup> startup = m_startup;
+	int startup_phase = eFilePushStartup::waiting;
+	off_t startup_offset = 0;
+	size_t startup_span = 0;
+	bool startup_span_saved = false;
 #if HAVE_HISILICON
 	bool hisi_gather = true; /* the last read of a descriptor source did not fill the buffer */
 	bool hisi_small = true;   /* ... and it brought less than HISI_FULL_READ (or nothing) */
@@ -564,6 +664,34 @@ void eFilePushThread::thread()
 		/* m_stop must be evaluated after each syscall. */
 	while (!m_stop)
 	{
+		if (startup)
+		{
+			int phase = startup->phase();
+			if (phase == eFilePushStartup::waiting)
+				phase = startup->wait(phase);
+			if (phase < 0)
+			{
+				if (phase == -1 && !m_stop)
+				{
+					eWarning("[eFilePushThread] playback tables did not progress for %d ms", eFilePushStartup::TIMEOUT_MS);
+					sendEvent(evtReadError);
+				}
+				break;
+			}
+			if (startup_span_saved && (phase != startup_phase))
+			{
+				m_current_position = startup_offset;
+				current_span_offset = startup_offset;
+				current_span_remaining = startup_span;
+				bytes_read = 0;
+				flush();
+			}
+			startup_phase = phase;
+			if (phase == eFilePushStartup::ready)
+				startup.reset();
+			if (m_stop)
+				break;
+		}
 #if HAVE_HISILICON
 		if (hisi_dvr_full)
 		{
@@ -735,6 +863,12 @@ void eFilePushThread::thread()
 			ASSERT(!(current_span_remaining % m_blocksize));
 			m_current_position = current_span_offset;
 			bytes_read = 0;
+		}
+		if (startup && !startup_span_saved)
+		{
+			startup_offset = m_current_position;
+			startup_span = current_span_remaining;
+			startup_span_saved = true;
 		}
 
 		size_t maxread = READ_SIZE;
@@ -926,6 +1060,11 @@ void eFilePushThread::thread()
 
 		if (m_buf_end == 0)
 		{
+			if (startup)
+			{
+				startup->wait(startup_phase, true);
+				continue;
+			}
 				/* on EOF, try COMMITting once. */
 			if (m_send_pvr_commit)
 			{
@@ -980,6 +1119,8 @@ void eFilePushThread::thread()
 			bytes_read += m_buf_end;
 			if (m_sg)
 				current_span_remaining -= m_buf_end;
+			if (startup)
+				m_buf_end = startup->tables(m_buffer, m_buf_end, m_blocksize);
 		}
 //		printf("FILEPUSH: read %d bytes\n", m_buf_end);
 	}
@@ -1018,6 +1159,7 @@ int eFilePushThread::start(const char *file, int fd_dest)
 void eFilePushThread::start(ePtr<iTsSource> &source, int fd_dest)
 {
 	m_source = source;
+	m_startup = m_sg && !m_dvr_loop ? eFilePushStartup::find(source.operator->()) : std::shared_ptr<eFilePushStartup>();
 	m_fd_dest = fd_dest;
 	m_current_position = 0;
 	resume();
@@ -1025,15 +1167,21 @@ void eFilePushThread::start(ePtr<iTsSource> &source, int fd_dest)
 
 void eFilePushThread::stop()
 {
+	if (m_startup)
+		m_startup->cancel();
 		/* if we aren't running, don't bother stopping. */
 	if (!sync())
+	{
+		m_startup.reset();
 		return;
+	}
 
 	m_stop = 1;
 
 	eDebug("stopping thread."); /* just do it ONCE. it won't help to do this more than once. */
 	sendSignal(SIGUSR1);
 	kill(0);
+	m_startup.reset();
 }
 
 void eFilePushThread::pause()

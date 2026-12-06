@@ -157,8 +157,6 @@ class SincronRadio:
 		"""La pornirea unui serviciu, la informatii noi si la alta pista: verificarea de la capat."""
 		self.generatie += 1
 		self.nav = nav
-		if not esteLibreader():
-			return
 		if self.ceas is None:
 			from enigma import eTimer
 			self.ceas = eTimer()
@@ -178,9 +176,11 @@ class SincronRadio:
 			print("[HdsSincronRadio] verificarea serviciului: %s" % e)
 			return
 		if self.fir is not None and self.fir.is_alive():
+			# Citirea veche poate astepta driverul. Ultima cerere nu se pierde la un zap intre timp.
+			self.ceas.start(100, True)
 			return
 		gen = self.generatie
-		self.fir = threading.Thread(target=self._verifica, args=(gen,), name="HdsSincronRadio")
+		self.fir = threading.Thread(target=self._verificaPePlaca, args=(gen,), name="HdsSincronRadio")
 		self.fir.daemon = True
 		self.fir.start()
 
@@ -209,6 +209,15 @@ class SincronRadio:
 		schimbaDecodorul(BYPASS_MPEG)
 		print("[HdsSincronRadio] decodorul MP3 nu scoate cadre, nici AAC (%s, %s cadre): pus MPEG la loc" % (d[0], d[1]))
 		return False
+
+	def _verificaPePlaca(self, gen):
+		"""Inclusiv stat pe /dev si /proc ramane pe lucrator, inainte de citiri si ioctl."""
+		try:
+			if gen != self.generatie or not esteLibreader() or gen != self.generatie:
+				return
+			self._verifica(gen)
+		except Exception as e:
+			print("[HdsSincronRadio] %s" % e)
 
 	def _verifica(self, gen):
 		try:

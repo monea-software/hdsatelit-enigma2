@@ -37,6 +37,7 @@ public:
 
 class eDVBVideo: public iObject, public sigc::trackable
 {
+	bool m_fcc_video = false;
 	DECLARE_REF(eDVBVideo);
 private:
 	ePtr<eDVBDemux> m_demux;
@@ -60,6 +61,7 @@ public:
 	   singura exceptie: H265_HEVC ajunge la driverul Dreambox ca 22 (decoder.cpp, HAVE_DREAMBOX_AV) */
 	enum { MPEG2, MPEG4_H264, VC1 = 3, MPEG4_Part2, VC1_SM, MPEG1, H265_HEVC, CAVS = 16 };
 	eDVBVideo(eDVBDemux *demux, int dev);
+	void setFCCVideo(bool enabled) { m_fcc_video = enabled; }
 	void stop();
 #if HAVE_DVB_API_VERSION < 3
 	int setPid(int pid);
@@ -118,6 +120,7 @@ public:
 
 class eTSMPEGDecoder: public sigc::trackable, public iTSMPEGDecoder
 {
+	bool m_fcc_video = false;
 	DECLARE_REF(eTSMPEGDecoder);
 private:
 	static int m_pcm_delay;
@@ -156,6 +159,7 @@ public:
 	eTSMPEGDecoder(eDVBDemux *demux, int decoder);
 	virtual ~eTSMPEGDecoder();
 	RESULT setVideoPID(int vpid, int type);
+	void setFCCVideo(bool enabled) override { m_fcc_video = enabled; }
 	RESULT setAudioPID(int apid, int type);
 	RESULT setAudioChannel(int channel);
 	int getAudioChannel();

@@ -48,6 +48,16 @@ try:
 except (ImportError, ValueError):
     import compat                        # rulat ca modul de sine statator (detector, probe)
 
+
+
+def _(text):
+    """Traducerea mesajelor la folosire; uneltele PC pastreaza sursa."""
+    try:
+        from builtins import _ as translate
+    except ImportError:
+        return text
+    return translate(text)
+
 TIPURI = ('dab', 't2')
 FORMAT_MAX = 1
 MARIME_MAX = 1024 * 1024
@@ -152,21 +162,21 @@ def verifica_transponder(t, tip=None):
 def verifica_lista(date, tip=None):
     """-> (lista curatata sau None, mesaj)."""
     if not isinstance(date, dict):
-        return None, 'nu e obiect JSON'
+        return None, _('nu e obiect JSON')
     v = date.get('versiune')
     if not _int(v, 1, 1000000):
-        return None, 'lipseste versiunea'
+        return None, _('lipseste versiunea')
     if v > FORMAT_MAX:
-        return None, 'format %d necunoscut (stiu pana la %d)' % (v, FORMAT_MAX)
+        return None, _('format %d necunoscut (stiu pana la %d)') % (v, FORMAT_MAX)
     tp = date.get('transpondere')
     if not isinstance(tp, list):
-        return None, 'lipsesc transponderele'
+        return None, _('lipsesc transponderele')
     bune = [x for x in (verifica_transponder(t, tip) for t in tp) if x]
     n_total = sum(len(t.get('feeduri') or []) for t in tp if isinstance(t, dict) and isinstance(t.get('feeduri'), list))
     n_bune = sum(len(t['feeduri']) for t in bune)
     act = date.get('actualizat') if _text(date.get('actualizat'), 32) else ''
     return ({'versiune': v, 'actualizat': act, 'transpondere': bune},
-            '%d feed-uri bune din %d' % (n_bune, n_total))
+            _('%d feed-uri bune din %d') % (n_bune, n_total))
 
 
 # ---------------------------------------------------------------- fisiere
@@ -295,7 +305,7 @@ def _cu_suma(url, timp, limita, sha256, citeste_url):
         ceas = _mesaj_ceas(e)
         if ceas:
             return None, ceas
-        return None, 'descarcare esuata: %s' % (e.__class__.__name__ if not str(e) else e)
+        return None, _('descarcare esuata: %s') % (e.__class__.__name__ if not str(e) else e)
     if sha256 != 'nu':
         try:
             suma = citeste_url(url + '.sha256', timp, 512)
@@ -304,11 +314,11 @@ def _cu_suma(url, timp, limita, sha256, citeste_url):
             suma = None
         if suma is None:
             if sha256 == 'obligatoriu':
-                return None, 'lipseste suma sha256'
+                return None, _('lipseste suma sha256')
         elif len(suma) != 64 or any(c not in '0123456789abcdef' for c in suma):
-            return None, 'suma sha256 publicata nu e valida'
+            return None, _('suma sha256 publicata nu e valida')
         elif hashlib.sha256(corp).hexdigest() != suma:
-            return None, 'suma sha256 nu se potriveste'
+            return None, _('suma sha256 nu se potriveste')
     return corp, None
 
 
@@ -316,7 +326,7 @@ def descarca(tip, url=None, director=None, timp=TIMP_DESCARCARE, sha256='obligat
     """Descarca lista si o scrie atomic in <director>/frecvente.json. -> (ok, mesaj). Blocant: fir separat.
     Fara url: intai stb.hdsatelit.com, apoi adresa veche de pe www (daca stb nu da o lista buna)."""
     if tip not in TIPURI:
-        return False, 'tip necunoscut'
+        return False, _('tip necunoscut')
     if url is None:
         ok, mesaj = descarca(tip, URL_IMPLICIT[tip], director, timp, sha256, citeste_url)
         if ok:
@@ -331,17 +341,17 @@ def descarca(tip, url=None, director=None, timp=TIMP_DESCARCARE, sha256='obligat
     try:
         date = _nativ(json.loads(corp.decode('utf-8')))
     except (ValueError, UnicodeDecodeError):
-        return False, 'JSON stricat'
+        return False, _('JSON stricat')
     lista, msg = verifica_lista(date, tip)
     if lista is None:
-        return False, 'lista respinsa: %s' % msg
+        return False, _('lista respinsa: %s') % msg
     if not lista['transpondere']:
-        return False, 'lista fara niciun feed bun (%s)' % msg
+        return False, _('lista fara niciun feed bun (%s)') % msg
     try:
         salveaza_lista(os.path.join(director, FISIER['descarcat']), lista)
     except (IOError, OSError) as e:
-        return False, 'scriere esuata: %s' % e
-    return True, 'lista din %s: %s' % (lista['actualizat'] or '?', msg)
+        return False, _('scriere esuata: %s') % e
+    return True, _('lista din %s: %s') % (lista['actualizat'] or '?', msg)
 
 
 def url_servicii(url_frecvente):
@@ -353,12 +363,12 @@ def verifica_servicii(date, tip):
     """servicii.json publicat -> (dictionarul feed-urilor curatat sau None, mesaj). Formatul: {versiune 1, tip,
     actualizat, feeduri: {id: {actualizat, servicii: [...], cheie: {...}}}}; feed-urile fara servicii se sar."""
     if not isinstance(date, dict) or not _int(date.get('versiune'), 1, FORMAT_MAX):
-        return None, 'format necunoscut'
+        return None, _('format necunoscut')
     if date.get('tip') != tip:
-        return None, 'alt tip (%s)' % date.get('tip')
+        return None, _('alt tip (%s)') % date.get('tip')
     feeduri = date.get('feeduri')
     if not isinstance(feeduri, dict):
-        return None, 'lipsesc feed-urile'
+        return None, _('lipsesc feed-urile')
     bune = {}
     for fid, d in feeduri.items():
         if not (_text(fid, 80) and fid and isinstance(d, dict) and isinstance(d.get('servicii'), list)
@@ -369,7 +379,7 @@ def verifica_servicii(date, tip):
         if servicii:
             bune[fid] = {'actualizat': d.get('actualizat') if _text(d.get('actualizat'), 32) else '',
                          'servicii': servicii, 'cheie': d.get('cheie') or {}}
-    return bune, '%d feed-uri cu posturi din %d' % (len(bune), len(feeduri))
+    return bune, _('%d feed-uri cu posturi din %d') % (len(bune), len(feeduri))
 
 
 def descarca_servicii(tip, url_frecvente=None, director=None, timp=TIMP_DESCARCARE, sha256='obligatoriu',
@@ -377,7 +387,7 @@ def descarca_servicii(tip, url_frecvente=None, director=None, timp=TIMP_DESCARCA
     """servicii.json de langa lista (posturile publicate), scris atomic in <director>/servicii-stb.json.
     -> (ok, mesaj). Blocant: fir separat. Fara url: stb, apoi adresa veche."""
     if tip not in TIPURI:
-        return False, 'tip necunoscut'
+        return False, _('tip necunoscut')
     if url_frecvente is None:
         ok, mesaj = descarca_servicii(tip, URL_IMPLICIT[tip], director, timp, sha256, citeste_url)
         if ok:
@@ -388,21 +398,21 @@ def descarca_servicii(tip, url_frecvente=None, director=None, timp=TIMP_DESCARCA
     corp, eroare = _cu_suma(url_servicii(url_frecvente), timp, MARIME_SERVICII_MAX, sha256,
                             citeste_url or _citeste_url)
     if corp is None:
-        return False, 'posturile: %s' % eroare
+        return False, _('posturile: %s') % eroare
     try:
         date = _nativ(json.loads(corp.decode('utf-8')))
     except (ValueError, UnicodeDecodeError):
-        return False, 'posturile: JSON stricat'
+        return False, _('posturile: JSON stricat')
     feeduri, msg = verifica_servicii(date, tip)
     if feeduri is None:
-        return False, 'posturile respinse: %s' % msg
+        return False, _('posturile respinse: %s') % msg
     act = date.get('actualizat') if _text(date.get('actualizat'), 32) else ''
     try:
         salveaza_lista(os.path.join(director, FISIER_SERVICII_STB),
                        {'versiune': 1, 'tip': tip, 'actualizat': act, 'feeduri': feeduri})
     except (IOError, OSError) as e:
-        return False, 'posturile: scriere esuata: %s' % e
-    return True, 'posturile: %s' % msg
+        return False, _('posturile: scriere esuata: %s') % e
+    return True, _('posturile: %s') % msg
 
 
 def actualizeaza(tip, director=None, citeste_url=None):
@@ -413,7 +423,7 @@ def actualizeaza(tip, director=None, citeste_url=None):
     if not ok:
         return False, mesaj
     ok_s, mesaj_s = descarca_servicii(tip, None, director, citeste_url=citeste_url)
-    return True, '%s; %s' % (mesaj, mesaj_s if ok_s else 'posturile nu au venit (%s)' % mesaj_s)
+    return True, '%s; %s' % (mesaj, mesaj_s if ok_s else _('posturile nu au venit (%s)') % mesaj_s)
 
 
 # ---------------------------------------------------------------- descarcarea zilnica

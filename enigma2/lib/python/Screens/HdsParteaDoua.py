@@ -27,22 +27,39 @@ class HdsParteaDoua(Screen):
 		self["key_green"] = Label(_("Instaleaza / actualizeaza"))
 		self["key_yellow"] = Label(_("Reciteste"))
 		self._candidatDirect = None
+		self._inchis = False
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"], {
 			"cancel": self.close, "red": self.close, "ok": self.porneste,
-			"green": self.porneste, "yellow": self.arata}, -1)
+			"green": self.porneste, "yellow": self.reciteste}, -1)
 		self.ceas = eTimer()
 		# callback.append, ca in restul imaginii: pe un SF8008 0.7.2 timeout.connect a dat „'eTimer' object has no attribute
 		# 'connect'” (raportul 530155, 09.11.2026)
 		self.ceas.callback.append(self.arata)
-		self.onClose.append(self.ceas.stop)
+		self.onClose.append(self._inchide)
 		self.onLayoutFinish.append(self.arata)
 		if candidat is not None:
 			self.onLayoutFinish.append(lambda: self._incepe(candidat, ident))
 		self.ceas.start(2000)
 
+	def _inchide(self):
+		self._inchis = True
+		self.ceas.stop()
+
+	def reciteste(self):
+		if self._inchis:
+			return
+		P.invalideazaStarea()
+		self.arata()
+
 	def arata(self):
+		if self._inchis:
+			return
 		d = P.starePublica()
 		self._candidatDirect = d.get("stick_unic")
+		if d.get("in_pregatire") or d.get("eroare_citire"):
+			self["text"].setText(d["mesaj"])
+			self["key_green"].setText("")
+			return
 		stare = _("Stick montat") if d.get("montat") else _("Niciun stick legat")
 		if d.get("legat") and not d.get("montat"):
 			stare = _(P.MESAJ_LIPSA)
@@ -68,8 +85,10 @@ class HdsParteaDoua(Screen):
 				(_("Folosește stickul") if self._candidatDirect else (_("Alege stickul") if d.get("candidati") else ""))))
 
 	def porneste(self):
+		if self._inchis:
+			return
 		d = P.starePublica()
-		if d.get("ocupat") or not d.get("descris"):
+		if d.get("in_pregatire") or d.get("ocupat") or not d.get("descris"):
 			return
 		if d.get("montat"):
 			return self._incepe(None)
@@ -87,7 +106,7 @@ class HdsParteaDoua(Screen):
 			list=[(_("%s (%d MiB liberi)") % (x["punct"], x["liber_mib"]), x) for x in c])
 
 	def _ales(self, alegere):
-		if alegere:
+		if alegere and not self._inchis:
 			c = alegere[1]
 			self.session.openWithCallback(lambda da: self._incepe(c["punct"], c.get("ident")) if da else None,
 				MessageBox, (_("Folosesc spațiu pe stickul %s pentru limbile suplimentare? Fișierele existente rămân.") %
@@ -95,6 +114,8 @@ class HdsParteaDoua(Screen):
 				type=MessageBox.TYPE_YESNO, default=False)
 
 	def _incepe(self, punct, ident=None):
+		if self._inchis:
+			return
 		if not P.lucrare.porneste(punct, ident=ident):
 			self.session.open(MessageBox, _("Alta operatie este in lucru sau interfata trebuie repornita."),
 				type=MessageBox.TYPE_INFO)
@@ -122,7 +143,7 @@ def pornesteParteaDoua(session):
 			cerere["ocupat"] = True
 			def citeste():
 				try:
-					cerere["date"] = P.oferta()
+					cerere["date"] = P.ofertaFundal()
 				except Exception as e:
 					print("[HdsParteaDoua] oferta de spatiu: %s" % type(e).__name__)
 					cerere["date"] = None

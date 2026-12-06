@@ -548,6 +548,7 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 		self._ceas = eTimer()
 		self._ceas.callback.append(self._improspateaza)
 		self._facLista()
+		self.onExecBegin.append(self._improspateaza)
 		self["config"].onSelectionChanged.append(self._selectie)
 		self.onLayoutFinish.append(self._pornit)
 		getattr(self, "onLayoutFinish", []).append(self._cozileAjutorului)
@@ -592,6 +593,7 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 			lista.append(getConfigListEntry(_("Caută în rețeaua de acasă"), self.randCauta))
 		# Chei multiple per serviciu: minim 3 randuri de cheie + rand adauga cheie
 		lista_chei = self._listaChei(serv)
+		self._semnCheilor = (serv, len(lista_chei), getattr(T.chei(), "inCurs", lambda: False)())
 		n_randuri = max(3, len(lista_chei)) if self._toate else 1
 		while len(self.randChei) < n_randuri:
 			idx = len(self.randChei)
@@ -752,6 +754,8 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 	def _textCheie(self):
 		serv = self.setari.serviciu.value
 		are = bool(self._listaChei(serv))
+		if getattr(T.chei(), "inCurs", lambda: False)():
+			return _("Se citesc cheile salvate. Încearcă din nou în câteva clipe.")
 		if are and serv in getattr(T, "CU_ADRESA", ()) and serv not in self._cheiPuse:
 			try:
 				if T.configuratia(self.setari).get("cheie_oprita"):
@@ -769,6 +773,8 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 	def _textCheieIndice(self, idx):
 		serv = self.setari.serviciu.value
 		chei_s = self._listaChei(serv)
+		if getattr(T.chei(), "inCurs", lambda: False)():
+			return _("Se citesc cheile salvate. Încearcă din nou în câteva clipe.")
 		if idx >= len(chei_s):
 			return _("lipsește (OK o scrie)")
 		if any(c["serviciu"] == serv for c in self._cheiNoi):
@@ -1035,6 +1041,13 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 					self["config"].invalidate(rand)
 
 	def _improspateaza(self):
+		if self._ecranInchis:
+			return
+		serv = self.setari.serviciu.value
+		semn = (serv, len(self._listaChei(serv)), getattr(T.chei(), "inCurs", lambda: False)())
+		if semn != self._semnCheilor:
+			# Citirea poate aduce mai multe randuri sau poate confirma ca nu exista chei.
+			self._facLista()
 		self._puneValoare(self.randContor, "contor", self._textContor())
 		self._puneValoare(self.randContorEpg, "contor", self._textContorEpg())
 		self._puneValoare(self.randContorTexte, "contor", self._textContorTexte())
@@ -1632,6 +1645,10 @@ class HdsTraducereSubtitrari(Screen, ConfigListScreen):
 	def _inchis(self):
 		self._ecranInchis = True
 		self._ceas.stop()
+		if self._improspateaza in self._ceas.callback:
+			self._ceas.callback.remove(self._improspateaza)
+		if self._improspateaza in self.onExecBegin:
+			self.onExecBegin.remove(self._improspateaza)
 		try:
 			self["proba"].ascunde()
 		except Exception:

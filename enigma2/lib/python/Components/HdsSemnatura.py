@@ -13,7 +13,8 @@
 #     ed25519 <id cheie: primele 16 semne hex din sha256(cheia publica)> <semnatura de 64 de octeti, base64>
 # cate un rand pe cheie (la o rotire semneaza doua). Se semneaza PREFIX + scop + 0 + octetii fisierului, ca o semnatura
 # facuta pentru alt fisier sa nu treaca drept aceasta. Ed25519 vine din python3-cryptography (in imagine, cu
-# python3-pyopenssl); fara ea verificarea cade (nu se instaleaza nimic), nu se sare niciodata.
+# python3-pyopenssl) sau, unde ea lipseste (SH4), din libcrypto prin ctypes (_incarcaLibcrypto, cu autotest); fara
+# amandoua verificarea cade (nu se instaleaza nimic), nu se sare niciodata.
 #
 # Cheile (CHEI) vin in pachetul enigma2-hdsatelit, deci se schimba prin actualizare, semnata cu o cheie pe care
 # receptorul o are deja. Rotirea:
@@ -124,18 +125,110 @@ def citeste(text):
 	return parti[2], semnaturi
 
 
+# Rezerva fara python3-cryptography (SPK0512C, 05.12.2026): pe receptoarele unde cryptography nu se poate construi (GI S8120,
+# SH4: Rust nu are tinta SuperH) Ed25519 se verifica prin libcrypto (OpenSSL, aceeasi biblioteca pe care o incarca si ssl
+# din Python), cu ctypes. Biblioteca se foloseste numai dupa autotestul pe vectorul RFC 8032 (7.1, TEST 1, mesaj gol):
+# semnatura buna trece, aceeasi cu un bit schimbat nu. Numai EVP_DigestVerify == 1 inseamna semnatura buna (0, -1, -2 nu).
+# Orice esec la incarcare sau la autotest = ImportError, deci FARA_VERIFICARE, ca fara cryptography: nu se sare nimic.
+# Numele: fara ldconfig pe receptor, deci soname-ul direct (OpenSSL 4.x in arborele 6.0: libcrypto.so.4).
+NUME_LIBCRYPTO = ('libcrypto.so.4', 'libcrypto.so.3', 'libcrypto.so')
+EVP_PKEY_ED25519 = 1087  # NID_ED25519 (obj_mac.h), acelasi in OpenSSL 1.1.1, 3.x si 4.x
+_RFC8032_PUBLICA = binascii.unhexlify('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a')
+_RFC8032_SEMNATURA = binascii.unhexlify(
+	'e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b')
+_libcrypto = None  # None = neincercata; False = nu se poate folosi; altfel biblioteca incarcata si probata
+
+
+def _verificaLibcrypto(lc, publica, semnatura, date):
+	"""True numai cand libcrypto spune ca semnatura Ed25519 se potriveste (EVP_DigestVerify == 1)"""
+	try:
+		# ctypes.c_char_p primeste numai bytes (nu bytearray sau memoryview); orice alt tip = semnatura care nu trece
+		# (memoryview, nu bytes(x): bytes(32) ar face 32 de zerouri dintr-un numar)
+		publica, semnatura, date = (memoryview(x).tobytes() for x in (publica, semnatura, date))
+	except (TypeError, ValueError):
+		return False
+	if len(publica) != 32 or len(semnatura) != 64:
+		return False
+	cheie = lc.EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, None, publica, 32)
+	if not cheie:
+		lc.ERR_clear_error()
+		return False
+	ctx = lc.EVP_MD_CTX_new()
+	try:
+		if not ctx or lc.EVP_DigestVerifyInit(ctx, None, None, None, cheie) != 1:
+			return False
+		return lc.EVP_DigestVerify(ctx, semnatura, 64, date, len(date)) == 1
+	finally:
+		if ctx:
+			lc.EVP_MD_CTX_free(ctx)
+		lc.EVP_PKEY_free(cheie)
+		lc.ERR_clear_error()
+
+
+def _incarcaLibcrypto(nume=None):
+	"""libcrypto incarcata cu ctypes si trecuta prin autotest, sau None"""
+	global _libcrypto
+	if _libcrypto is not None:
+		return _libcrypto or None
+	nume = NUME_LIBCRYPTO if nume is None else nume
+	try:
+		import ctypes
+	except Exception:
+		_libcrypto = False
+		return None
+	p, n = ctypes.c_void_p, ctypes.c_size_t
+	semnaturi = (
+		('EVP_PKEY_new_raw_public_key', p, [ctypes.c_int, p, ctypes.c_char_p, n]),
+		('EVP_MD_CTX_new', p, []),
+		('EVP_DigestVerifyInit', ctypes.c_int, [p, p, p, p, p]),
+		('EVP_DigestVerify', ctypes.c_int, [p, ctypes.c_char_p, n, ctypes.c_char_p, n]),
+		('EVP_MD_CTX_free', None, [p]),
+		('EVP_PKEY_free', None, [p]),
+		('ERR_clear_error', None, []),
+	)
+	stricata = bytes(bytearray(_RFC8032_SEMNATURA[:63]) + bytearray([_RFC8032_SEMNATURA[63] ^ 1]))
+	for fisier in nume:
+		try:
+			lc = ctypes.CDLL(fisier)
+			for functie, rez, argumente in semnaturi:
+				f = getattr(lc, functie)
+				f.restype = rez
+				f.argtypes = argumente
+			if _verificaLibcrypto(lc, _RFC8032_PUBLICA, _RFC8032_SEMNATURA, b'') is True \
+					and _verificaLibcrypto(lc, _RFC8032_PUBLICA, stricata, b'') is False:
+				_libcrypto = lc
+				return lc
+			print('[HdsSemnatura] %s: autotestul Ed25519 nu trece' % fisier)
+		except (OSError, AttributeError):
+			continue
+	_libcrypto = False
+	return None
+
+
 def _ed25519(publica, semnatura, date):
 	"""True cand semnatura Ed25519 se potriveste; ImportError cand verificarea nu se poate face pe receptor"""
 	try:
 		from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 		from cryptography.exceptions import InvalidSignature
 	except Exception as e:
-		raise ImportError('python3-cryptography: %s' % e)
+		lc = _incarcaLibcrypto()
+		if lc is None:
+			raise ImportError('python3-cryptography: %s; libcrypto: nu se poate folosi' % e)
+		return _verificaLibcrypto(lc, publica, semnatura, date)
 	try:
 		Ed25519PublicKey.from_public_bytes(publica).verify(semnatura, date)
 	except (InvalidSignature, ValueError, TypeError):
 		return False
 	return True
+
+
+def poateVerifica():
+	"""True cand semnaturile Ed25519 se pot verifica pe receptor (prin python3-cryptography sau prin libcrypto), cu
+	vectorul RFC 8032 ca proba; folosit de asistenta (HdsAsistenta.disponibil)"""
+	try:
+		return _ed25519(_RFC8032_PUBLICA, _RFC8032_SEMNATURA, b'') is True
+	except Exception:  # ImportError si orice alta (de pilda cryptography fara Ed25519)
+		return False
 
 
 def verifica(date, text, scop, chei=None, revocate=None):

@@ -38,6 +38,7 @@ except ImportError:  # Python 2
 
 from Components import HdsIptvSurse as I
 from Components.HdsIptvSurse import N_
+from Components import HdsAdresa as A   # ADR0512A: adresa scrisa gresit de om se corecteaza singura
 
 MAX_LISTA = 64 * 1024 * 1024         # un playlist sau un raspuns de server
 MAX_RAND = 8192                      # un rand de playlist mai lung e sarit
@@ -623,8 +624,9 @@ def aducePlaylist(s, canale_gata=None):
 # ------------------------------------------------------------------ Xtream
 
 def _baze(server):
-	"""Adresele de incercat, HTTPS intai cand omul n-a ales schema."""
-	d = I.desparteServer(server)
+	"""Adresele de incercat, HTTPS intai cand omul n-a ales schema. O schema scrisa gresit („http//”, din sursele salvate
+	inainte de ADR0512A) se repara aici (HdsAdresa.pentruCamp)."""
+	d = I.desparteServer(A.pentruCamp(server, I.desparteServer))
 	if d is None:
 		raise EroareIptv(E_ADRESA)
 	schema, gazda, port, cale = d
@@ -1432,13 +1434,15 @@ def _verificaDate(fel, date):
 	nume = date.get("nume") or ""
 	if not I.textBun(nume, I.MAX_NUME * 2):
 		return None, E_NUME
+	# ADR0512A: ce a scris omul, corectat singur (Components/HdsAdresa.py): „http//gazda”, „htp://”, „gazda/lista.m3u” fara
+	# schema; ce era primit pana acum ramane neschimbat
 	if fel == "m3u":
-		adresa = I.adresaListaBuna(date.get("adresa"))
+		adresa = I.adresaListaBuna(A.pentruCamp(date.get("adresa"), I.adresaListaBuna))
 		if adresa is None:
 			return None, E_ADRESA
 		return I.sursaNouaM3U(adresa, nume), None
 	if fel == "xtream":
-		server = (date.get("server") or "").strip()
+		server = A.pentruCamp((date.get("server") or "").strip(), I.desparteServer)
 		utilizator = (date.get("utilizator") or "").strip()
 		parola = date.get("parola") or ""
 		if I.desparteServer(server) is None:
@@ -1452,7 +1456,7 @@ def _verificaDate(fel, date):
 			return None, E_PAROLA
 		return I.sursaNouaXtream(server, utilizator, parola, nume), None
 	if fel == "stalker":
-		portal = (date.get("portal") or "").strip()
+		portal = A.pentruCamp((date.get("portal") or "").strip(), I.desparteServer)
 		mac = I.macCurat(date.get("mac"))
 		if I.desparteServer(portal) is None:
 			return None, E_ADRESA
@@ -1590,6 +1594,10 @@ def aduce(s, canale_gata=None):
 E_OPTIUNI = N_("Alege un player din listă și Da sau Nu pentru piconuri.")
 
 
+def _epgBun(epg):
+	return epg.lower().startswith(("http://", "https://")) and I.adresaListaBuna(epg) is not None
+
+
 def verificaOptiuni(date, veche=None):
 	veche = veche or {}
 	player = str(date.get("player", I.playerSursa(veche)))
@@ -1599,8 +1607,8 @@ def verificaOptiuni(date, veche=None):
 	epg = date.get("epg_personal", veche.get("epg_personal", ""))
 	if not isinstance(epg, str):
 		return None, N_("Scrie o adresă HTTP sau HTTPS pentru ghidul XMLTV.")
-	epg = epg.strip()
-	if epg and (not epg.lower().startswith(("http://", "https://")) or I.adresaListaBuna(epg) is None):
+	epg = A.pentruCamp(epg.strip(), _epgBun)
+	if epg and not _epgBun(epg):
 		return None, N_("Scrie o adresă HTTP sau HTTPS pentru ghidul XMLTV.")
 	rez = {"player": player, "piconuri": str(piconuri).lower() in ("true", "1")}
 	if "epg_personal" in date or "epg_personal" in veche:

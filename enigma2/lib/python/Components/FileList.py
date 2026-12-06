@@ -395,7 +395,10 @@ class FileList(MenuList):
 			files = [ ]
 			directories = [ ]
 		elif self.useServiceRef:
-			root = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + directory)
+			# "%" and ":" encoded: the text constructor (lib/service/service.cpp, decode) reads "%" as the start of %xx and ":" as
+			# the end of the path, so a folder "Show [80%]", "100%" or "a:b" was another path and was listed empty in Media Player 1
+			# and 2 (lollozryben, forum 798 #6076, PCT0512A); the same in the two lists below
+			root = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + directory.replace("%", "%25").replace(":", "%3a"))
 			if self.additional_extensions:
 				root.setName(self.additional_extensions)
 			serviceHandler = eServiceCenter.getInstance()
@@ -564,7 +567,7 @@ class FileList(MenuList):
 		elif not directory:
 			pass   # FileList("", ...): nimic de listat pana la primul changeDir
 		elif self.useServiceRef:
-			root = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + directory)
+			root = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + directory.replace("%", "%25").replace(":", "%3a"))
 			if self.additional_extensions:
 				root.setName(self.additional_extensions)
 			lista = eServiceCenter.getInstance().list(root)
@@ -875,7 +878,7 @@ class MultiFileSelectList(FileList):
 			files = [ ]
 			directories = [ ]
 		elif self.useServiceRef:
-			root = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + directory)
+			root = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + directory.replace("%", "%25").replace(":", "%3a"))
 			if self.additional_extensions:
 				root.setName(self.additional_extensions)
 			serviceHandler = eServiceCenter.getInstance()

@@ -63,6 +63,7 @@ ARHIVE = r"(?i)^.*\.(zip|tar|tgz|gz|xz|txz|bz2|tbz2|ipk)$"
 # randurile ecranului; PORNIT (0.7.5, LCF, dorinelu forumul 795 #2479): setarea Da/Nu Siglele canalelor
 # (config.usage.hds_piconuri), primul rand, ca sa fie unde omul cauta siglele, nu numai jos in Setari generale
 LOC, NUMAI_LISTA, ADRESA, STICK, ACTUALIZARE, DEZINSTALARE, PORNIT = range(7)
+BARA, LISTA, SURSA = 7, 8, 9
 
 
 def _pornite():
@@ -155,6 +156,9 @@ class HdsPiconuri(Screen):
 		self.ceasLocuri.callback.append(self._vedeLocuri)
 		self.onClose.append(self._inchideLocuri)
 		self.onLayoutFinish.append(self._cereLocuri)
+		self["list"].onSelectionChanged.append(self._ajutorSursa)
+		from Components.HdsListaSetari import inregistreazaEcranSigle
+		inregistreazaEcranSigle(self)
 		if P.Lucru.ocupat:
 			self.ceas.start(500, False)
 
@@ -237,6 +241,9 @@ class HdsPiconuri(Screen):
 		loc = "%s  (%s %s)" % (l["nume"], P.marime_text(l["liber"]), _("liberi")) if l else self.loc
 		self.randuri = [
 			(PORNIT, "%s: %s" % (_("Siglele canalelor (piconuri)"), _("Da") if _pornite() else _("Nu"))),
+			(BARA, "%s: %s" % (_("Sigle în bara canalului"), _("Da") if self.sigleZona("bara") else _("Nu"))),
+			(LISTA, "%s: %s" % (_("Sigle în lista de canale"), _("Da") if self.sigleZona("lista") else _("Nu"))),
+			(SURSA, self._randSursa()),
 			(LOC, _("Locul: %s") % loc),
 			(NUMAI_LISTA, _("Numai canalele din lista mea: %s") % (_("Da") if self.numaiLista else _("Nu"))),
 			(ADRESA, _("Instalează de la o adresă")),
@@ -252,6 +259,31 @@ class HdsPiconuri(Screen):
 		self["key_red"].setText(_("Dezinstalează") if j else "")
 		self.arataStarea()
 		self.arataSigle(j)
+
+	def _randSursa(self):
+		from Components.HdsListaSetari import SURSA_PICTOGRAME_TITLU, pictogrameSursa
+		return "%s: %s" % (_(SURSA_PICTOGRAME_TITLU), _("Da") if pictogrameSursa() else _("Nu"))
+
+	def _ajutorSursa(self):
+		from Components.HdsListaSetari import SURSA_PICTOGRAME_AJUTOR
+		i = self["list"].getSelectedIndex()
+		if 0 <= i < len(self.randuri) and self.randuri[i][0] == SURSA:
+			self["detalii"].setText(_(SURSA_PICTOGRAME_AJUTOR))
+		else:
+			self.arataStarea()
+
+	def actualizeazaAlegeriSigle(self):
+		"""Reflecta inclusiv schimbarea din web, fara recitirea previzualizarilor."""
+		if not self.randuri:
+			return
+		texte = {PORNIT: _("Siglele canalelor (piconuri)"),
+			BARA: _("Sigle în bara canalului"), LISTA: _("Sigle în lista de canale")}
+		zone = {PORNIT: "general", BARA: "bara", LISTA: "lista"}
+		self.randuri = [(f, "%s: %s" % (texte[f], _("Da") if self.sigleZona(zone[f]) else _("Nu")))
+			if f in zone else (f, self._randSursa() if f == SURSA else t) for f, t in self.randuri]
+		poz = self["list"].getSelectedIndex()
+		self["list"].setList([t for f, t in self.randuri])
+		self["list"].moveToIndex(poz)
 
 	def arataSigle(self, j):
 		"""Cel mult 4 sigle din locul ales (intai cele puse de aici), ca previzualizare."""
@@ -301,10 +333,17 @@ class HdsPiconuri(Screen):
 			self.fa(self.randuri[i][0])
 
 	def fa(self, fel):
-		if self._citireLocuri is not None or self.loc is None:
+		if fel == SURSA:
+			from Components.HdsListaSetari import salveazaPictogrameSursa, pictogrameSursa
+			salveazaPictogrameSursa(not pictogrameSursa())
 			return
 		if fel == PORNIT:
 			self.schimbaPornirea()
+			return
+		if fel in (BARA, LISTA):
+			self.schimbaPornirea("bara" if fel == BARA else "lista")
+			return
+		if self._citireLocuri is not None or self.loc is None:
 			return
 		if P.Lucru.ocupat:
 			self.session.open(MessageBox, _("Se instalează deja. Așteaptă să se termine."), MessageBox.TYPE_INFO, timeout=5)
@@ -331,14 +370,15 @@ class HdsPiconuri(Screen):
 					_("Ștergi siglele puse din acest ecran? Siglele tale de dinainte rămân."), MessageBox.TYPE_YESNO,
 					default=False)
 
-	def schimbaPornirea(self):
-		"""Da/Nu pe setarea Siglele canalelor; HdsPiconBare o aplica pe loc pe bare si in lista (notificatorul ei)."""
+	def sigleZona(self, context):
+		from Components.HdsListaSetari import sigleContext
+		return sigleContext(context)
+
+	def schimbaPornirea(self, context="general"):
+		"""Aceeasi salvare ca in pagina web, cu aplicare imediata."""
 		try:
-			from Components.config import config, configfile
-			el = config.usage.hds_piconuri
-			el.value = not el.value
-			el.save()
-			configfile.save()
+			from Components.HdsListaSetari import salveazaSigle
+			salveazaSigle(context, not self.sigleZona(context))
 		except Exception as eroare:
 			print("[HdsPiconuri] setarea siglelor: %s" % eroare)
 		self.umple()

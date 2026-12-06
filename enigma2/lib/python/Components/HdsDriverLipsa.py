@@ -143,6 +143,8 @@ def harta():
 					if _NUME_PACHET.match(p) and isinstance(d, dict) and isinstance(d.get("alias"), list):
 						h[p] = {"nume": str(d.get("nume") or p), "alias": [a for a in d["alias"] if isinstance(a, str)],
 							"masini": [m for m in d.get("masini") or [] if isinstance(m, str)],
+							"alias_masini": {m: [a for a in v if isinstance(a, str)] for m, v in (d.get("alias_masini") or {}).items() if isinstance(v, list)},
+							"cu_masini": {m: [x for x in v if isinstance(x, str) and _NUME_PACHET.match(x)] for m, v in (d.get("cu_masini") or {}).items() if isinstance(v, list)},
 							# firmware-ul cerut de modul (pachetul care il pune), instalat odata cu driverul
 							"cu": [x for x in d.get("cu") or [] if isinstance(x, str) and _NUME_PACHET.match(x)],
 							# "tuner": un tuner DVB (apare in Setari tunere dupa repornirea interfetei)
@@ -151,6 +153,15 @@ def harta():
 			_jurnal("harta %s: %s" % (HARTA, e))
 		_harta[0] = h
 	return _harta[0]
+
+
+def _insotitoare(pachet):
+	el = harta().get(pachet, {})
+	return el.get("cu_masini", {}).get(masina(), el.get("cu", []))
+
+
+def _complet(pachet):
+	return instalat(pachet) and all(instalat(p) for p in _insotitoare(pachet))
 
 
 def masina():
@@ -184,7 +195,7 @@ def _aliasuriPeProducator(m):
 		for p, d in sorted(h.items()):
 			if m not in d["masini"]:
 				continue
-			for a in d["alias"]:
+			for a in d.get("alias_masini", {}).get(m, d["alias"]):
 				v = a[5:9] if a.startswith("usb:v") else ""
 				if len(v) == 4 and not any(c in v for c in "*?["):
 					pe.setdefault(v, []).append((p, a))
@@ -320,6 +331,14 @@ def verifica(devpath, modalias=None, laPornire=False, decizii=None):
 		baza = _c("/sys" + devpath)
 		if not modalias or not os.path.isdir(baza):
 			return None
+		# Un bridge poate fi deja incarcat, dar sa-i lipseasca frontendul ori
+		# firmware-ul adaugat de tabela noua. Completam si instalarea veche.
+		for p in pachetePentru(modalias):
+			if any(not instalat(x) for x in _insotitoare(p)) and p not in _rezultat:
+				if decizii is not None:
+					decizii.append(("cere", p, devpath, modalias, numeDispozitiv(devpath, p)))
+					return p
+				return cere(p, devpath, modalias, numeDispozitiv(devpath, p))
 		if os.path.exists(baza + "/driver"):
 			if laPornire:
 				return None
@@ -329,7 +348,7 @@ def verifica(devpath, modalias=None, laPornire=False, decizii=None):
 				tunerConectat(numeDispozitiv(devpath, tuner))
 			return None
 		pachete = pachetePentru(modalias)
-		gata = [p for p in pachete if instalat(p)]
+		gata = [p for p in pachete if _complet(p)]
 		if gata and gata[0] not in _rezultat:
 			if decizii is not None:
 				decizii.append(("instalat", gata[0], devpath, modalias))
@@ -356,7 +375,7 @@ def verifica(devpath, modalias=None, laPornire=False, decizii=None):
 		# acelasi ID in doua drivere (produsul a iesit cu doua cipuri, ca 050d:7050 la rt2500usb si rt73usb): urmatorul
 		# pachet numai cand cel dinainte e pe receptor si stickul tot n-are driver
 		for p in pachete:
-			if not instalat(p) and p not in _rezultat:
+			if not _complet(p) and p not in _rezultat:
 				if decizii is not None:
 					decizii.append(("cere", p, devpath, modalias, numeDispozitiv(devpath, p)))
 					return p
@@ -656,7 +675,7 @@ def listaCazuta():
 def planDriver(el, versiune):
 	"""planul lucrarii opkg (Components/HdsExtensiiLucru.Lucrare) pentru driverul din coada"""
 	X = _X()
-	pachete = [el["pachet"]] + [x for x in harta().get(el["pachet"], {}).get("cu", []) if not instalat(x)]
+	pachete = [el["pachet"]] + [x for x in _insotitoare(el["pachet"]) if not instalat(x)]
 	argumente = X.opkgArguments("install", pachete)
 	if argumente is None:
 		return None
@@ -787,7 +806,7 @@ def dinStick(el):
 	except Exception as e:
 		_jurnal("stick: %r" % (e,))
 		return False
-	pachete = [el["pachet"]] + [x for x in harta().get(el["pachet"], {}).get("cu", []) if not instalat(x)]
+	pachete = [el["pachet"]] + [x for x in _insotitoare(el["pachet"]) if not instalat(x)]
 	_stare["lucrare"] = el
 	_jurnal("%s din fisierul de completari de pe stick, pentru %s" % (el["pachet"], el["nume"]))
 	_mesaj(_cuNume(el["nume"], _t("Am găsit completările pe stick. Se instalează driverul pentru %s."),

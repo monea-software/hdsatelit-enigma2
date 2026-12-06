@@ -4,6 +4,9 @@
 #include <errno.h>
 #include <png.h>
 #include <fcntl.h>
+#include <memory>
+#include <new>
+#include <webp/decode.h>
 
 #include <lib/gdi/picload.h>
 #include <lib/gdi/picexif.h>
@@ -19,8 +22,8 @@ DEFINE_REF(ePicLoad);
 
 static std::string getSize(const char* file)
 {
-	struct stat64 s;
-	if (stat64(file, &s) < 0)
+	struct stat s;
+	if (stat(file, &s) < 0)
 		return "";
 	char tmp[32];
 	snprintf(tmp, sizeof(tmp), "%lld kB", (long long)s.st_size / 1024);
@@ -149,6 +152,37 @@ static bool read_all(int fd, void *buf, size_t count)
 		count -= rd;
 	}
 	return true;
+}
+
+static unsigned char *webp_load(const char *file, int *x, int *y, int *bypp)
+{
+	/* Read and decode on the worker, using the same new[] ownership as the other decoders. */
+	int fd = open(file, O_RDONLY);
+	if (fd < 0)
+		return NULL;
+	struct stat st;
+	if (fstat(fd, &st) || st.st_size < 12 || st.st_size > 64 * 1024 * 1024)
+	{
+		close(fd);
+		return NULL;
+	}
+	size_t length = static_cast<size_t>(st.st_size);
+	std::unique_ptr<unsigned char[]> input(new (std::nothrow) unsigned char[length]);
+	bool loaded = input && read_all(fd, input.get(), length);
+	close(fd);
+	int width = 0, height = 0;
+	if (!loaded || !WebPGetInfo(input.get(), length, &width, &height) ||
+		width <= 0 || height <= 0 || width > 16384 || height > 16384 ||
+		static_cast<size_t>(width) * height > 32 * 1024 * 1024)
+		return NULL;
+	size_t size = static_cast<size_t>(width) * height * 4;
+	std::unique_ptr<unsigned char[]> output(new (std::nothrow) unsigned char[size]);
+	if (!output || !WebPDecodeRGBAInto(input.get(), length, output.get(), size, width * 4))
+		return NULL;
+	*x = width;
+	*y = height;
+	*bypp = 4;
+	return output.release();
 }
 
 static bool fetch_pallete(int fd, struct color pallete[], int count)
@@ -301,13 +335,17 @@ static unsigned char *png_load(const char *file, int *ox, int *oy, int *_bypp)
 	int bit_depth, color_type, interlace_type;
 	png_byte *fbptr;
 	FILE *fh;
+	unsigned char * volatile pic_buffer = NULL;
 
 	if (!(fh = fopen(file, "rb")))
 		return NULL;
 
 	png_structp png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
 	if (png_ptr == NULL)
+	{
+		fclose(fh);
 		return NULL;
+	}
 	png_infop info_ptr = png_create_info_struct(png_ptr);
 	if (info_ptr == NULL)
 	{
@@ -318,6 +356,7 @@ static unsigned char *png_load(const char *file, int *ox, int *oy, int *_bypp)
 
 	if (setjmp(png_jmpbuf(png_ptr)))
 	{
+		delete [] pic_buffer;
 		png_destroy_read_struct(&png_ptr, &info_ptr, (png_infopp)NULL);
 		fclose(fh);
 		return NULL;
@@ -347,7 +386,7 @@ static unsigned char *png_load(const char *file, int *ox, int *oy, int *_bypp)
 		return NULL;
 	}
 
-	unsigned char *pic_buffer = new unsigned char[height * width * bypp];
+	pic_buffer = new unsigned char[height * width * bypp];
 	*ox=width;
 	*oy=height;
 	*_bypp = bypp;
@@ -386,7 +425,7 @@ static unsigned char *jpeg_load(const char *file, int *ox, int *oy)
 	struct jpeg_decompress_struct *ciptr = &cinfo;
 	struct r_jpeg_error_mgr emgr;
 	FILE *fh;
-	unsigned char *pic_buffer=NULL;
+	unsigned char * volatile pic_buffer=NULL;
 
 	if (!(fh = fopen(file, "rb")))
 		return NULL;
@@ -395,6 +434,7 @@ static unsigned char *jpeg_load(const char *file, int *ox, int *oy)
 	emgr.pub.error_exit = jpeg_cb_error_exit;
 	if (setjmp(emgr.envbuffer) == 1)
 	{
+		delete [] pic_buffer;
 		jpeg_destroy_decompress(ciptr);
 		fclose(fh);
 		return NULL;
@@ -431,7 +471,7 @@ static unsigned char *jpeg_load(const char *file, int *ox, int *oy)
 }
 
 
-static int jpeg_save(const char * filename, int ox, int oy, unsigned char *pic_buffer)
+static int jpeg_save(const char * filename, int ox, int oy, unsigned char *pic_buffer, int bypp)
 {
  	struct jpeg_compress_struct cinfo;
  	struct jpeg_error_mgr jerr;
@@ -458,10 +498,17 @@ static int jpeg_save(const char * filename, int ox, int oy, unsigned char *pic_b
  	jpeg_set_defaults(&cinfo);
  	jpeg_set_quality(&cinfo, 70, TRUE );
  	jpeg_start_compress(&cinfo, TRUE);
- 	row_stride = ox * 3;
+	row_stride = ox * bypp;
+	std::vector<unsigned char> rgb(bypp == 4 ? ox * 3 : 0);
  	while (cinfo.next_scanline < cinfo.image_height) 
 	{
  		row_pointer[0] = & pic_buffer[cinfo.next_scanline * row_stride];
+		if (bypp == 4)
+		{
+			for (int x = 0; x < ox; ++x)
+				memcpy(&rgb[x * 3], row_pointer[0] + x * 4, 3);
+			row_pointer[0] = rgb.data();
+		}
  		(void) jpeg_write_scanlines(&cinfo, row_pointer, 1);
  	}
  	jpeg_finish_compress(&cinfo);
@@ -645,6 +692,7 @@ void ePicLoad::decodePic()
 		case F_JPEG:	m_filepara->pic_buffer = jpeg_load(m_filepara->file, &m_filepara->ox, &m_filepara->oy);	break;
 		case F_BMP:	m_filepara->pic_buffer = bmp_load(m_filepara->file, &m_filepara->ox, &m_filepara->oy);	break;
 		case F_GIF:	m_filepara->pic_buffer = gif_load(m_filepara->file, &m_filepara->ox, &m_filepara->oy);	break;
+		case F_WEBP:	m_filepara->pic_buffer = webp_load(m_filepara->file, &m_filepara->ox, &m_filepara->oy, &m_filepara->bypp);	break;
 	}
 	
 	if(m_filepara->pic_buffer != NULL)
@@ -730,6 +778,7 @@ void ePicLoad::decodeThumb()
 		case F_JPEG:	m_filepara->pic_buffer = jpeg_load(m_filepara->file, &m_filepara->ox, &m_filepara->oy);	break;
 		case F_BMP:	m_filepara->pic_buffer = bmp_load(m_filepara->file, &m_filepara->ox, &m_filepara->oy);	break;
 		case F_GIF:	m_filepara->pic_buffer = gif_load(m_filepara->file, &m_filepara->ox, &m_filepara->oy);	break;
+		case F_WEBP:	m_filepara->pic_buffer = webp_load(m_filepara->file, &m_filepara->ox, &m_filepara->oy, &m_filepara->bypp);	break;
 	}
 	
 	if(exif_thumbnail)
@@ -760,7 +809,7 @@ void ePicLoad::decodeThumb()
 			m_filepara->ox = imx;
 			m_filepara->oy = imy;
 
-			if(jpeg_save(cachefile.c_str(), m_filepara->ox, m_filepara->oy, m_filepara->pic_buffer))
+			if(jpeg_save(cachefile.c_str(), m_filepara->ox, m_filepara->oy, m_filepara->pic_buffer, m_filepara->bypp))
 				eDebug("[Picload] error saving cachefile");
 		}
 
@@ -852,12 +901,12 @@ int ePicLoad::startThread(int what, const char *file, int x, int y, bool async)
 	}
 	
 	int file_id = -1;
-	unsigned char id[10];
+	unsigned char id[12];
 	int fd = ::open(file, O_RDONLY);
 	if (fd == -1) return 1;
-	ssize_t id_len = ::read(fd, id, 10);
+	ssize_t id_len = ::read(fd, id, sizeof(id));
 	::close(fd);
-	if (id_len != 10)
+	if (id_len < 10)
 	{
 		eDebug("[Picload] %s: file too short to be a picture", file);
 		return 1;
@@ -868,6 +917,7 @@ int ePicLoad::startThread(int what, const char *file, int x, int y, bool async)
 	else if(id[0] == 0xff && id[1] == 0xd8 && id[2] == 0xff) 		file_id = F_JPEG;
 	else if(id[0] == 'B' && id[1] == 'M' )					file_id = F_BMP;
 	else if(id[0] == 'G' && id[1] == 'I' && id[2] == 'F')			file_id = F_GIF;
+	else if(id_len >= 12 && !memcmp(id, "RIFF", 4) && !memcmp(id + 8, "WEBP", 4)) file_id = F_WEBP;
 	
 	if(file_id < 0)
 	{

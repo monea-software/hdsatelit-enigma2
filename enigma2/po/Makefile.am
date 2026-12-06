@@ -24,7 +24,12 @@ po/enigma2-xml.pot: $(top_srcdir)/po/xml2po.py $(wildcard $(top_srcdir)/data/*.x
 	$(AM_V_at)$(MKDIR_P) $(@D)
 	$(PYTHON) $^ > $@
 
-po/enigma2.pot: po/enigma2-py.pot po/enigma2-xml.pot
+# Textele native ale caderii se traduc fara Python, din acelasi catalog ca meniurile.
+po/enigma2-cpp.pot: $(top_srcdir)/main/bsod.cpp
+	$(AM_V_at)$(MKDIR_P) $(@D)
+	$(XGETTEXT) -L C++ --from-code=UTF-8 --keyword=hdsCrashText:1 -d @PACKAGE_NAME@ -s -o $@ $^
+
+po/enigma2.pot: po/enigma2-py.pot po/enigma2-xml.pot po/enigma2-cpp.pot
 	$(AM_V_at)$(MKDIR_P) $(@D)
 	cat $^ | $(MSGUNIQ) --no-location -o $@ -
 
@@ -38,7 +43,7 @@ po/%.mo: po/%.po
 	$(MSGFMT) -o $@ $<
 
 BUILT_SOURCES += $(LANGMO)
-CLEANFILES += $(LANGMO) po/enigma2-py.pot po/enigma2-xml.pot po/enigma2.pot
+CLEANFILES += $(LANGMO) po/enigma2-py.pot po/enigma2-xml.pot po/enigma2-cpp.pot po/enigma2.pot
 
 hds_po_dist_hook: $(LANGPO)
 

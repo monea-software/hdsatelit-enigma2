@@ -113,13 +113,19 @@ def marimeFont(eticheta, implicit=24):
 		return implicit
 
 
+def _masoara(eticheta):
+	"""Nativa citeste toate intrarile; versiunile vechi pastreaza calculul lor."""
+	masoara = getattr(eticheta, "calculateSizeCached", None)
+	return masoara() if callable(masoara) else eticheta.calculateSize()
+
+
 def inaltimeText(eticheta):
 	"""Pixelii ocupati de textul de acum al unei eLabel, de la marginea de sus a casetei pana sub ultimul rand. Cu valign
 	top primul rand are linia de baza la ascendentul fontului (lib/gdi/font.cpp, cursor = area.y + ascender), iar
 	calculateSize da numai dreptunghiul literelor, fara locul de deasupra lor: se adauga, socotit larg, 0,45 x marimea
 	fontului (cat lasa un rand fara majuscule). 0 fara text."""
 	try:
-		h = int(eticheta.calculateSize().height())
+		h = int(_masoara(eticheta).height())
 	except Exception:
 		return 0
 	if h <= 0:
@@ -129,7 +135,7 @@ def inaltimeText(eticheta):
 
 def latimeText(eticheta):
 	try:
-		return int(eticheta.calculateSize().width())
+		return int(_masoara(eticheta).width())
 	except Exception:
 		return 0
 
@@ -435,8 +441,10 @@ def potrivesteInaltimile(ecran):
 			p, s = inst.position(), inst.size()
 			va = a.get("valign", "top")
 			if randuri:
-				th = int(inst.calculateSize().height())
-				if th <= 0 or va == "bottom":
+				if va == "bottom":
+					continue
+				th = int(_masoara(inst).height())
+				if th <= 0:
 					continue
 				nevoie = th + 2 if va == "center" else th + m * 45 // 100 + 2
 				if va != "center" and nevoie - s.height() > m * 80 // 100:

@@ -117,6 +117,8 @@ def initConfig():
 		# valoarea egala cu cea din fabrica, deci "Nu" ales de om nu se deosebeste altfel de "Nu" din fabrica (seteaza).
 		c.tema_aleasa = ConfigYesNo(default=False)
 	c = config.hds_vremea
+	if not hasattr(c, "bara_orizontala"):
+		c.bara_orizontala = ConfigYesNo(default=False)
 	if not hasattr(c, "oras_vechi"):
 		c.oras_vechi = ConfigYesNo(default=False)
 	if not hasattr(c, "zile"):
@@ -168,21 +170,22 @@ def setari():
 			zile=getattr(getattr(c, "zile", None), "value", "1"),
 			scara=getattr(getattr(c, "scara", None), "value", "100"),
 			loc_bara=getattr(getattr(c, "loc_bara", None), "value", "sus"),
+			bara_orizontala=bool(c.bara_orizontala.value),
 			oras_vechi=bool(c.oras_vechi.value))
 		if rez["oras"]:
 			rez["oras_nume"] = _oras(rez["oras"])["nume"]
 		return rez
 	except (ImportError, KeyError, AttributeError, TypeError, ValueError):
-		return dict(unitate="C", oras="", oras_nume="", tema="nu", zile="1", scara="100", loc_bara="sus", oras_vechi=False)
+		return dict(unitate="C", oras="", oras_nume="", tema="nu", zile="1", scara="100", loc_bara="sus", oras_vechi=False, bara_orizontala=False)
 
 
 def seteaza(valori):
-	if not isinstance(valori, dict) or set(valori) - {"unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi"}:
+	if not isinstance(valori, dict) or set(valori) - {"unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala"}:
 		return False, _t("Setare necunoscută.")
 	nou = {}
 	try:
 		for k, v in valori.items():
-			if k == "oras_vechi":
+			if k in ("oras_vechi", "bara_orizontala"):
 				if type(v) is not bool and (not isinstance(v, str) or v not in ("da", "nu")):
 					raise ValueError()
 				v = v is True or v == "da"
@@ -469,26 +472,48 @@ def _stare(cod, zi=True):
 
 
 def _prognoza(v, oras):
-	curent = v["current"]
-	t = _numar(curent["temperature_2m"])
-	if not -150 <= t <= 100:
-		raise ValueError("Temperatura nevalida")
-	stare, poza = _stare(int(curent["weather_code"]),
-		bool(curent.get("is_day", 1)))
+	curent = v.get("current")
+	if not isinstance(curent, dict):
+		curent = {}
+	if not curent and not isinstance(v.get("daily"), dict):
+		raise ValueError("Prognoza lipsa")
+	t = _optional(curent.get("temperature_2m"), -150, 100)
+	cod_curent = _codPrognoza(curent.get("weather_code"))
+	stare, poza = _stare(cod_curent, bool(curent.get("is_day", 1)))
 	rez = dict(temperatura=t, oras=oras["nume"], stare=stare,
-		pictograma=POZE + "/" + poza + ".png", cod=int(curent["weather_code"]),
+		pictograma=POZE + "/" + poza + ".png" if cod_curent is not None else "", cod=cod_curent,
 		actualizat=time.time())
+	# Unitati fixate in cererea comuna: Celsius, km/h, grade si procente.
+	for camp, sursa, minim, maxim in (
+		("resimtita", "apparent_temperature", -150, 100),
+		("umiditate", "relative_humidity_2m", 0, 100),
+		("vant", "wind_speed_10m", 0, 500),
+		("directie", "wind_direction_10m", 0, 360)):
+		rez[camp] = _optional(curent.get(sursa), minim, maxim)
+	rez["fus"] = v.get("timezone", "")
+	rez["ora_locala"] = curent.get("time", "")
+	rez["zi"] = bool(curent.get("is_day", 1))
 	zile = v.get("daily")
 	if not isinstance(zile, dict):
 		zile = {}
 	rez["zile"] = []
-	for zi, i in (("azi", 0), ("maine", 1), ("poimaine", 2)):
+	for i, zi in enumerate(("azi", "maine", "poimaine", "a_treia")):
 		# Data si codul provin din aceeasi pozitie a seriilor furnizorului.
 		# Nu construim o zi lipsa adunand 24 de ore si nu reutilizam codul de azi.
 		data = _ziPrognoza(_seriePrognoza(zile, "time", i))
 		cod = _codPrognoza(_seriePrognoza(zile, "weather_code", i))
 		rez[zi + "_data"], rez[zi + "_cod"] = data, cod
 		zi_date = dict(data=data, cod=cod)
+		zi_date["precipitatii"] = _optional(_seriePrognoza(zile, "precipitation_probability_max", i), 0, 100)
+		zi_date["pictograma"] = POZE + "/" + _stare(cod)[1] + ".png" if cod is not None else ""
+		for camp, sursa in (("rasarit", "sunrise"), ("apus", "sunset")):
+			valoare = _seriePrognoza(zile, sursa, i)
+			try:
+				from datetime import datetime
+				moment = datetime.fromisoformat(valoare)
+				zi_date[camp] = moment.strftime("%H:%M") if moment.date().isoformat() == data else None
+			except (TypeError, ValueError):
+				zi_date[camp] = None
 		for fel in ("min", "max"):
 			try:
 				v = _numar(_seriePrognoza(zile, "temperature_2m_" + fel, i))
@@ -500,6 +525,62 @@ def _prognoza(v, oras):
 			zi_date[fel] = rez[zi + "_" + fel]
 		rez["zile"].append(zi_date)
 	return rez
+
+
+def _optional(valoare, minim, maxim):
+	try:
+		valoare = _numar(valoare)
+		return valoare if minim <= valoare <= maxim else None
+	except (TypeError, ValueError, OverflowError):
+		return None
+
+
+def baraOrizontala(date, unitate="C", acum=None):
+	"""Model comun TV/web. Zilele sunt datele locale ale sursei, nu secunde UTC."""
+	lipsa = _t("Indisponibil")
+	def temp(v):
+		return textTemperatura(v, unitate) if v is not None else lipsa
+	def procent(v):
+		return "%g%%" % v if v is not None else lipsa
+	def zi(d):
+		data = _ziPrognoza(d.get("data"))
+		nume = (N_("Luni"), N_("Marți"), N_("Miercuri"), N_("Joi"),
+			N_("Vineri"), N_("Sâmbătă"), N_("Duminică"))
+		return dict(data=data, nume=_t(nume[DataCalendar.fromisoformat(data).weekday()]) if data else lipsa,
+			pictograma=d.get("pictograma", ""), minim=temp(d.get("min")), maxim=temp(d.get("max")),
+			precipitatii=procent(d.get("precipitatii")), rasarit=d.get("rasarit") or lipsa, apus=d.get("apus") or lipsa)
+	zile = date.get("zile") or []
+	# Un cache de ieri nu este etichetat drept prognoza de azi dupa miezul noptii.
+	azi_local = _ziPrognoza(acum) if acum else _ziPrognoza(str(date.get("ora_locala", ""))[:10])
+	try:
+		from datetime import datetime
+		from zoneinfo import ZoneInfo
+		if acum is None:
+			azi_local = datetime.now(ZoneInfo(date["fus"])).date().isoformat()
+	except (KeyError, ValueError, TypeError):
+		pass
+	if azi_local:
+		from datetime import timedelta
+		calendar = DataCalendar.fromisoformat(azi_local)
+		dupa_data = {d.get("data"): d for d in zile}
+		zile = [dupa_data.get((calendar + timedelta(days=i)).isoformat(), {}) for i in range(4)]
+		data_curenta = _ziPrognoza(str(date.get("ora_locala", ""))[:10])
+		if data_curenta and data_curenta != azi_local:
+			date = dict(date)
+			for camp in ("temperatura", "resimtita", "umiditate", "vant", "directie"):
+				date[camp] = None
+			date["pictograma"] = ""
+	azi = zi(zile[0] if zile else {})
+	directie = date.get("directie")
+	puncte = (N_("N"), N_("NE"), N_("E"), N_("SE"), N_("S"), N_("SV"), N_("V"), N_("NV"))
+	vant = date.get("vant")
+	return dict(oras=(date.get("oras") or "").split(",", 1)[0].strip() or lipsa,
+		temperatura=temp(date.get("temperatura")), resimtita=temp(date.get("resimtita")),
+		umiditate=procent(date.get("umiditate")),
+		vant=("%g km/h" % vant) if vant is not None else lipsa,
+		directie=_t(puncte[int((directie + 22.5) // 45) % 8]) if directie is not None else lipsa,
+		pictograma=date.get("pictograma", ""), azi=azi,
+		zile=[zi(zile[i] if i < len(zile) else {}) for i in range(1, 4)])
 
 
 def _seriePrognoza(zile, cheie, i):
@@ -577,9 +658,9 @@ class Serviciu(object):
 			oras = _oras(oras)
 			url = PROGNOZA + "?" + urlencode(dict(
 				latitude=oras["latitudine"], longitude=oras["longitudine"],
-				current="temperature_2m,weather_code,is_day",
-				daily="temperature_2m_min,temperature_2m_max,weather_code",
-				forecast_days=3, temperature_unit="celsius", timezone="auto"))
+				current="temperature_2m,weather_code,is_day,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m",
+				daily="temperature_2m_min,temperature_2m_max,weather_code,precipitation_probability_max,sunrise,sunset",
+				forecast_days=4, temperature_unit="celsius", wind_speed_unit="kmh", timezone="auto"))
 			nou = _prognoza(self._citeste_json(url), oras)
 			with self._lacat:
 				if cheie == self._cheie:

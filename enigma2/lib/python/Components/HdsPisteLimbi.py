@@ -1419,11 +1419,11 @@ def numeLimba(cod):
 
 
 _TEXT_MOTIV = {
-	"memorat": "aleasă de mână pe canalul acesta",
-	"memorat-oprit": "oprită de mână pe canalul acesta",
-	"niciodata": "oprite din setări",
-	"canal": "pista implicită a canalului",
-	"fara-potrivire": "nu există în limbile alese",
+	"memorat": N_("aleasă de mână pe canalul acesta"),
+	"memorat-oprit": N_("oprită de mână pe canalul acesta"),
+	"niciodata": N_("oprite din setări"),
+	"canal": N_("pista implicită a canalului"),
+	"fara-potrivire": N_("nu există în limbile alese"),
 	"fara-piste": "",
 	MOTIV_TRADUCERE_TINTA: N_("în limba traducerii"),
 	MOTIV_TRADUCERE_TEXT: N_("teletext tradus automat"),

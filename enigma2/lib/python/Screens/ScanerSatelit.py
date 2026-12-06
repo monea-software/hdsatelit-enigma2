@@ -51,7 +51,8 @@ from Components.HdsLatimeText import INDENT
 from Components.HdsCursorLista import pune_randurile
 from Components import HdsLimiteTuner
 from Components.HdsOperatoriSatelit import (FEL_JSON, NUME_TARI, grupe, nume_tara, operator as operator_dupa_id,
-                                            operatori, tara_utilizatorului, transponder_hdscomun, transponder_nucleu)
+                                            operatori, tara_utilizatorului, transponder_hdscomun, transponder_nucleu,
+                                            criteriu_operator, STEAG_OPERATOR)
 
 # ---------------------------------------------------------------- constante
 CALE_CONFIG = '/etc/enigma2/hdsscaner_satelit.conf'
@@ -77,6 +78,11 @@ FEL_DIN_TIP = {'0': 'satelit', '1': 'manual', '2': 'operator'}
 
 # Campul din configurare in care se tine operatorul ales, pe fiecare fel (fiecare fel isi tine alegerea lui).
 CAMP_OPERATOR = {'operator': 'operator', 'dvbt2': 'operator_dvbt2', 'dab': 'operator_dab'}
+
+
+def permite_golire(fel, id_operator=None):
+    """O lista filtrata nu poate goli transpondere impartite cu alti operatori."""
+    return fel != 'operator' or bool((operator_dupa_id(id_operator) or {}).get('fastscan'))
 PROFIL_FEL = {'dvbt2': 't2', 'dab': 'dab'}
 
 DA_NU = [('0', _('Nu')), ('1', _('Da'))]
@@ -805,12 +811,18 @@ def roteste(nim, slot):
     return are_motor(nim, slot) or lista_toata(nim, slot)
 
 
+# Cat asteapta bifele scanarii lista proaspata a pozitiilor cu canale (lamedb citit de lucratorul din HdsMotorStare). Cu
+# lista neschimbata raspunsul vine in cateva milisecunde; numai dupa o scanare sau o editare se asteapta citirea, ca
+# inainte, dar cu o margine: dupa ea bifele se fac din ultima lista buna (FSD0412A, MPC0412A).
+ASTEAPTA_POZITII_S = 20.0
+
+
 def pozitii_cu_canale(cale_lamedb=None):
     """Pozitiile care au deja transpondere in lista de canale (Components/HdsMotorStare.pozitiiCuCanale, lamedb citit
     din nou numai cand se schimba). Gol daca lista nu se poate citi."""
     try:
         from Components import HdsMotorStare
-        return HdsMotorStare.pozitiiCuCanale(cale_lamedb)
+        return HdsMotorStare.pozitiiCuCanale(cale_lamedb, asteapta=ASTEAPTA_POZITII_S)
     except Exception as e:
         print('[ScanerSatelit] pozitiile cu canale: %s' % e)
         return frozenset()
@@ -1149,10 +1161,13 @@ def pregateste(fel, valori, nim=None):
         return dict(baza, transpondere=[tp], flags=retea, fastscan=optiuni,
                     text=text + text_golire(valori) + _text_motor(motor, op['pozitie']))
     if fel == 'operator':
-        text = _('Căutare după operator: %s, pe %s. Se pornește de la transponderul %s, restul vin din ce anunță '
-                 'operatorul în semnal.') % (op['nume'], text_pozitie(op['pozitie']), _descriere_tp(tp))
-        return dict(baza, transpondere=[tp], flags=retea | steag_golire(valori, False),
-                    text=text + text_golire(valori, False) + _text_motor(motor, op['pozitie']))
+        criteriu = criteriu_operator(op)
+        text = _('Căutare după operator: %s, pe %s. Se păstrează numai canalele cu apartenență confirmată din '
+                 'tabele. Canalele existente din afara selecției rămân neschimbate.') % (op['nume'], text_pozitie(op['pozitie']))
+        if not criteriu['complet'] or criteriu['mod'] == 'necunoscut':
+            text += ' ' + _('Datele operatorului sunt incomplete; rezultatul va fi marcat ca incomplet.')
+        return dict(baza, transpondere=[tp], flags=retea | STEAG_OPERATOR, hds_operator=criteriu,
+                    text=text + _text_motor(motor, op['pozitie']))
     hds = transponder_hdscomun(op)
     if fel == 'dvbt2':
         text = _('DVB-T2 prin satelit: %s, pe %s. Se acordează transponderul %s și se caută fluxurile DVB-T2.')
@@ -2674,7 +2689,7 @@ class ScanerSatelit(Screen):
                     campuri.append(rand)
         elif fel == 'manual':
             campuri += self.campuri_manual(self._config)
-        if fel in ('transponder', 'satelit', 'manual', 'operator'):
+        if fel in ('transponder', 'satelit', 'manual', 'operator') and permite_golire(fel, self._config.get('operator')):
             campuri.append(('golire', _('Golire înainte de căutare'), 'lista', GOLIRE))
         return campuri
 
@@ -2997,7 +3012,10 @@ class ScanerSatelit(Screen):
                 self._porneste_manual(rez['transpondere'][0], rez.get('note') or [], rez['slot'], rez['text'],
                                       rez['flags'])
                 return
-            self._porneste(rez['transpondere'], rez['slot'], rez['flags'], rez['text'])
+            if 'hds_operator' in rez:
+                self._porneste(rez['transpondere'], rez['slot'], rez['flags'], rez['text'], rez['hds_operator'])
+            else:
+                self._porneste(rez['transpondere'], rez['slot'], rez['flags'], rez['text'])
         except Exception as e:
             print('[ScanerSatelit] pornirea cautarii: %s' % e)
             self.scrie_stare(_('Căutarea nu a putut porni. %s') % motiv_eroare(e))
@@ -3021,7 +3039,7 @@ class ScanerSatelit(Screen):
         self._reactualizeaza()
         self._porneste_manual(tp, note, slot_sat, flags=self._flags_manual())
 
-    def _porneste(self, lista_tp, slot_sat, flags, text):
+    def _porneste(self, lista_tp, slot_sat, flags, text, criteriu=None):
         """Poarta finala: niciun transponder nu pleaca spre nucleu daca motiv_refuz gaseste ceva."""
         for tp in lista_tp:
             motiv = motiv_refuz(tp, slot_sat)
@@ -3033,8 +3051,11 @@ class ScanerSatelit(Screen):
         parametri = [in_parametri(eDVBFrontendParametersSatellite, tp) for tp in lista_tp]
         self.scrie_stare(text)
         # hds_fel: felul scanarii in /api/scan-latest (Components/HdsScanareUltima.py)
-        self.session.open(ServiceScan, [{"transponders": parametri, "feid": slot_sat, "flags": flags,
-                                         "hds_fel": "satelit/%s" % self._fel()}])
+        cerere = {"transponders": parametri, "feid": slot_sat, "flags": flags,
+                  "hds_fel": "satelit/%s" % self._fel()}
+        if criteriu is not None:
+            cerere['hds_operator'] = criteriu
+        self.session.open(ServiceScan, [cerere])
 
     def _flags_manual(self):
         """Steagurile cautarii manuale dupa randurile "Cautare in retea" si "Canale de cautat" (ca pregateste,

@@ -197,6 +197,8 @@ RDEPENDS:${PN}:append:pulse4kmini = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-mo
 # Zgemma H9 TWIN SE si H9 COMBO SE (MHS, 12.11.2026; masina h9combose): linux-airdigital-4.4.35/h9combose/defconfig e
 # identic cu cel h9combo (diff gol), deci aceleasi liste ca la h9combo
 RDEPENDS:${PN}:append:h9combose = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
+# Zgemma H9.2H SE si H9S SE (V12 13.11, adus pe A5 de ZGA0412A; masina h9se): defconfig-ul h9se e identic cu h9combose
+RDEPENDS:${PN}:append:h9se = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
 # AX HD51 (MHD, 12.11.2026; masina hd51, MACHINEBUILD ax51, linux-gfutures 4.10.12): toate modulele din cele doua liste sunt
 # =m in linux-gfutures-4.10.12/hd51/defconfig (OE-Alliance 6.0), plus CONFIG_MT7601U=m, deci mt7601u din nucleu, ca pe
 # viper4k. CONFIG_MTD_NAND_NANDSIM lipseste din defconfig: fara kernel-module-nandsim (ar opri constructia).
@@ -361,6 +363,7 @@ RDEPENDS:${PN}:append:multibox = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:pulse4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:pulse4kmini = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:h9combose = " ${HDS_WIFI_VANDUTE} rt8821cu"
+RDEPENDS:${PN}:append:h9se = " ${HDS_WIFI_VANDUTE} rt8821cu"
 # AX HD51 (MHD): rtl8821au, rtl88x2bu si rtl88xxau se construiesc pe 4.10.12 (imaginea publica OE-Alliance 6.0 pentru ax51
 # are 8812au, 8821au si 8822bu din aceleasi retete, comparatia din STADIU-MHD.md); rt8821cu de probat la constructie
 RDEPENDS:${PN}:append:ax51 = " ${HDS_WIFI_VANDUTE} rt8821cu"
@@ -501,7 +504,8 @@ PR:append:vuduo4klite = ".1"
 # The board provides its internal adapter driver and firmware.
 RDEPENDS:${PN}:append:gbquad4kpro = " bluez5 gigablue-aic8800-driver"
 
-# H8 NAND: lasam loc pentru setari. Recunoasterea textului ramane in feed.
+# H8 NAND: recunoasterea textului nu e ceruta de pachetul de grup (ca pe celelalte masini, mai sus); intra in imagine prin
+# completari (HDS_COMPLETARI_PACHETE, FLT0512A 05.12.2026: si pe NAND-ul H8, unde e loc; classes/hds-zgemma-nand.bbclass).
 # NAV9 (0.8.0, Eduard 26.11 22:02 si 22:08: â€žorice imagine are si navigator webkit inclusâ€ť; 0.8.0 nu iese pe ZGEMMA fara
 # navigator si HbbTV): navigatorul (WPE WebKit, si HbbTV-ul, care e tot el) intra in imagine si pe H8.2H Plus si pe H8.2H SE.
 # Pe h8 cere furnizorul EGL din conf/distro/hdsatelit.conf (libglvnd); pe h8se EGL e Mali-ul producatorului. Locul: radacina
@@ -552,3 +556,29 @@ PR:append = ".bt1"
 
 # H8 compressed swap modules are installed without enabling a swap device.
 RRECOMMENDS:${PN}:append:h8 = " kernel-module-zram kernel-module-zsmalloc"
+
+# Qviart DUAL 4K UHD (dagsmv200, V11): nucleul linux-dags 4.4.35 are CONFIG_TUN=m si aceleasi drivere Wi-Fi in nucleu
+# ca Ustym (MT7601U=m, defconfig dagsmv200), deci aceeasi lista; imaginea OE-Alliance a masinii are si ea rtl8192eu.
+RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_WIFI_OCTAGON} firmware-rtk8822cbtusb"
+RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
+PR:append:dagsmv200 = ".1"
+RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_WIFI_VANDUTE}"
+
+# GigaBlue UHD QUAD 4K si UE 4K: platforma Broadcom legacy.
+RDEPENDS:${PN}:append:gbquad4k = " kernel-module-nandsim"
+RDEPENDS:${PN}:append:gbue4k = " kernel-module-nandsim"
+RDEPENDS:${PN}:append:gbquad4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
+RDEPENDS:${PN}:append:gbue4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
+PR:append:gbquad4k = ".1"
+PR:append:gbue4k = ".1"
+RDEPENDS:${PN}:append:gbquad4k = " libfaad2 twolame"
+RDEPENDS:${PN}:append:gbue4k = " libfaad2 twolame"
+RDEPENDS:${PN}:append:gbquad4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
+RDEPENDS:${PN}:append:gbue4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
+RDEPENDS:${PN}:append:gbquad4k = " gstreamer1.0-plugins-bad-faad"
+RDEPENDS:${PN}:append:gbue4k = " gstreamer1.0-plugins-bad-faad"
+
+# Adaptoare seriale USB, module prezente in ambele configuratii de nucleu.
+RDEPENDS:${PN}:append:gbx34k = " ${HDS_SERIAL_USB}"
+RDEPENDS:${PN}:append:gbquad4k = " ${HDS_SERIAL_USB}"
+RDEPENDS:${PN}:append:gbue4k = " ${HDS_SERIAL_USB}"

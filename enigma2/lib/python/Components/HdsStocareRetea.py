@@ -2059,7 +2059,8 @@ def referinta(rez):
 	from enigma import eServiceReference
 	adresa = rez["adresa"]
 	if adresa.startswith("/") and adresa.lower().endswith(".ts"):
-		ref = eServiceReference("1:0:0:0:0:0:0:0:0:0:" + adresa)
+		# "%" si ":" codate: constructorul din text (service.cpp, decode) le citea drept %xx si sfarsitul caii (PCT0512A)
+		ref = eServiceReference("1:0:0:0:0:0:0:0:0:0:" + adresa.replace("%", "%25").replace(":", "%3a"))
 	else:
 		ref = eServiceReference(4097, 0, adresa)
 	ref.setName(rez.get("nume") or os.path.basename(adresa))

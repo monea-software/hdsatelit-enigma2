@@ -20,15 +20,20 @@
 # eTimer, nu cu sleep pe firul enigma2. Modulul nu importa nimic din enigma2 la incarcare: probele de pe PC dau ecrane
 # false (orice obiect cu aceleasi metode).
 
+import base64
+import binascii
 import os
 import re
 import sys
 import threading
 import time
+import types
 import unicodedata
 from functools import lru_cache
 from itertools import count
 from urllib.parse import quote, quote_plus, unquote, unquote_plus, urlsplit
+
+_surse_captura_gui = threading.local()
 
 # lista alba a tastelor (numele din cerere -> codul Linux al tastei, ca telecomanda fizica si interfata web)
 TASTE = {
@@ -207,8 +212,10 @@ def _stelutePastreazaGhilimele(m):
 # linia de comanda a unui proces (/proc/<pid>/cmdline): --password x, -pass x
 _PAROLA_OPTIUNE = re.compile(r"(?i)(?<![\w-])(--?(?:password|passwd|pass|pwd|psk)[ \t]+)\S+")
 # adresele cu cont: schema://nume:parola@gazda, forma codata din referintele de serviciu si nume:parola@gazda fara schema
-_PAROLA_URL = re.compile(r"(?i)([a-z][a-z0-9+.-]*://[^/\s:@]+:)[^\s/@]*(@)")
-_PAROLA_URL_CODAT = re.compile(r"(?i)(%3a//[^/\s:@%]+%3a)[^\s/@]*?(%40|@)")
+# PRL0412A (04.12.2026, AS438): parola cu @ in ea (http://u:pa@ss@gazda, codat u%3apa%40ss@gazda): pana la ULTIMUL @ dinaintea
+# caii (/ sau %2f) sau a unui spatiu, nu pana la primul; altfel coada parolei de dupa @ ramanea in clar
+_PAROLA_URL = re.compile(r"(?i)([a-z][a-z0-9+.-]*://[^/\s:@]+:)[^\s/]*(@)")
+_PAROLA_URL_CODAT = re.compile(r"(?i)(%3a//[^/\s:@%]+%3a)(?:(?!%2f)[^\s/@])*(%40|@)")
 # gazda de dupa @ are o litera sau e o adresa IP cu puncte: "ceas.ora:HH@5" (formatul afisajului din config.hds_afisaj.lista,
 # AS350) nu e un cont
 _PAROLA_URL_GOL = re.compile(r"(?<![\w.:/%+-])([\w.+-]+:)[^\s/@:]+(@(?:(?=[\w-]*[A-Za-z])[\w-]+(?:\.[\w-]+)*|\d+(?:\.\d+)+))")
@@ -224,17 +231,19 @@ _FLUX_CALE_FARA_SCHEMA = re.compile(r"(?im)((?:^|[\s\"'(\[=,;|])/(?:live|movie|s
 	_FLUX_CAPAT + r"(?=/[^/\s])")
 _FLUX_CALE_CODAT = re.compile(r"(?i)(%3a%2f%2f(?:(?!%2f)[^\s/:])+(?:%2f(?:(?!%2f)[^\s/:])+)*?%2f(?:live|movie|series|timeshifts?)%2f"
 	r"(?:(?!%2f)[^\s/:&|])+%2f)(?:(?!%2f)[^\s/:&|?#])+")
-_FLUX_CONT = re.compile(r"(?i)([a-z][a-z0-9+.-]*://[^/\s:@]+:)[^\s/@]*@")
-_FLUX_CONT_CODAT = re.compile(r"(?i)(%3a(?://|%2f%2f)(?:(?!%3a)[^/\s:@%]|%(?!3a)[0-9a-f]{2})+%3a)(?:(?!%2f)[^\s/@])*?(%40|@)")
-_FLUX_PARAMETRU = re.compile(r"(?i)([?&](?:password|passwd|pass|pwd|(?:[a-z0-9]+_)?token)=)[^&#\s'\"<>)|]*")
+_FLUX_CONT = re.compile(r"(?i)([a-z][a-z0-9+.-]*://[^/\s:@]+:)[^\s/]*@")
+_FLUX_CONT_CODAT = re.compile(r"(?i)(%3a(?://|%2f%2f)(?:(?!%3a)[^/\s:@%]|%(?!3a)[0-9a-f]{2})+%3a)(?:(?!%2f)[^\s/@])*(%40|@)")
+_FLUX_PARAMETRU = re.compile(r"(?i)([?&](?:password|passwd|pass|pwd|(?:[a-z0-9]+_)?token)=)[^&#;\s'\"<>)}\]|]*")
 _FLUX_PARAMETRU_CODAT = re.compile(r"(?i)((?:%3f|%26)(?:password|passwd|pass|pwd|(?:[a-z0-9]+_)?token)%3d)"
-	r"(?:(?!%26)[^&#\s'\"<>):|])*")
+	r"(?:(?!%26|%23|%3b)[^&#;\s'\"<>)}\]:|])*")
 # MSK0112A (02.12.2026, AS350; masca PRL1 a lui Eduard din 24.11, hotararea coordonatorului): in adresele listelor IPTV
-# numai PAROLA devine ***; utilizatorul, MAC-ul portalului, gazda, portul si id-ul canalului raman. Forma Xtream fara
-# prefix (<gazda>/<utilizator>/<parola>/<id>) se recunoaste numai in referinta unui canal: schema codata http%3a// sau
-# http%3a%2f%2f, cum o scrie enigma2 in buchete, in config.tv.lastservice si in op canal (":" e despartitorul
+# numai PAROLA devine ***; utilizatorul, gazda, portul si id-ul canalului raman (MAC-ul portalului se ascunde din
+# MSM0512A, mascheazaMac). Forma Xtream fara prefix (<gazda>/<utilizator>/<parola>/<id>) se recunoaste numai in
+# referinta unui canal: schema codata http%3a// sau http%3a%2f%2f, cum o scrie enigma2 in buchete, in config.tv.lastservice si in op canal (":" e despartitorul
 # campurilor referintei). O adresa obisnuita cu trei segmente si un numar la capat (http://site/a/b/123) ramane.
-_LISTA_ID = r"\d+(?:\.(?:ts|m3u8|mp4|mkv|avi|flv|m4v|mpd|ch))?"
+# PRL0412A: si extensiile de radio si de fisier media (config.radio.lastservice, buchetele de radio IPTV: /u/p/77.mp3)
+_LISTA_ID = (r"\d+(?:\.(?:ts|m3u8|mp4|mkv|avi|flv|m4v|mpd|ch|mp3|aac|m4a|ogg|oga|opus|flac|wav|ac3|webm|mov|mpe?g|m2ts|mts|"
+	r"wmv|3gp))?")
 _LISTA_SEGMENT = r"[^/\s?#'\"<>]+"
 # MSK0212A: bucla locala nu are cont. Referinta canalelor noastre, 127.0.0.1:8897/tv/<sursa>/<cheie>
 # (Components/HdsIptvSurse.refCanal), iesea /tv/***/<cheie> cand cheia e numerica (id-ul Xtream): id-ul sursei ascuns.
@@ -244,6 +253,58 @@ _LISTA_REFERINTA = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*%3a//" + _FARA_BUCLA_LOC
 _LISTA_SEGMENT_CODAT = r"(?:(?!%2f)[^\s/:?#&|\"'<>])+"
 _LISTA_REFERINTA_CODAT = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*%3a%2f%2f" + _FARA_BUCLA_LOCALA + _LISTA_SEGMENT_CODAT + r"%2f" +
 	_LISTA_SEGMENT_CODAT + r"%2f)" + _LISTA_SEGMENT_CODAT + r"(%2f" + _LISTA_ID + r")(?=$|[\s\"'<>)\]|:,;&?#%])")
+# Contextul comenzii playerului identifica fluxul chiar daca URL-ul compact nu are extensie.
+# In afara lui, o adresa obisnuita /a/b/123 nu dovedeste existenta unui cont.
+_PLAYER_RAND = re.compile(r"(?im)^[^\r\n]*\bPlayerApp::processStart\b[^\r\n]*")
+_PLAYER_SEGMENT = r'''[^/\s?#<>|]+'''
+_PLAYER_SEGMENT_CODAT = r'''(?:(?!%2f|%3f|%23)[^\s"'<>|)\]])+'''
+_PLAYER_GAZDA = r'''[^/\s?#"'<>|)]+'''
+_PLAYER_CONT = re.compile(r"(?i)(\bhttps?(?::|%3a)//" + _FARA_BUCLA_LOCALA +
+	_PLAYER_GAZDA + r"/(?:(?:live|movie|series|timeshifts?)/)?" +
+	_PLAYER_SEGMENT + r"/)" + _PLAYER_SEGMENT + r"(/" + _LISTA_ID +
+	r")(?=$|[\s\"'<>)\]|:,;&?#])")
+_PLAYER_CONT_CODAT = re.compile(r"(?i)(\bhttps?%3a%2f%2f" + _FARA_BUCLA_LOCALA +
+	_PLAYER_SEGMENT_CODAT + r"%2f(?:(?:live|movie|series|timeshifts?)%2f)?" +
+	_PLAYER_SEGMENT_CODAT + r"%2f)" + _PLAYER_SEGMENT_CODAT + r"(%2f" + _LISTA_ID +
+	r")(?=$|[\s\"'<>)\]|:,;&?#]|%3f|%23|%26)")
+
+
+def _mascheazaComandaPlayer(text):
+	if "playerapp::processstart" not in text.lower():
+		return text
+	return _PLAYER_RAND.sub(lambda m: _PLAYER_CONT_CODAT.sub(r"\1***\2",
+		_PLAYER_CONT.sub(r"\1***\2", m.group())), text)
+
+
+# MSK0512A: randurile „hds-navigator: pagina: ...” (erorile JavaScript si console.* ale paginii, si in aplicatii: Netflix,
+# YouTube TV, cu omul logat) pot purta jetoane ale aplicatiilor. Navigatorul scoate deja adresele (<adresa>) si
+# pass*=; aici, numai in aceste randuri, dupa forma valorii: cheile Google (AIza + 35), jetoanele OAuth (ya29.,
+# 1//0...) si orice sir opac de 32+ semne [A-Za-z0-9_+/=%-] cu litere si cifre devin ***. Raman: cuvintele, mesajele de
+# eroare, numerele, numele fisierelor (si cele cu hash de build: main.<hash>.js), <adresa>. Cheile dupa nume (token=,
+# "access_token": ..., Bearer) le ascund regulile obisnuite, pe tot textul.
+_RAND_NAVIGATOR = re.compile(r"(?m)^[^\n]*hds-navigator: pagina: [^\n]*")
+_JETON_NAVIGATOR = re.compile(r"(?<![A-Za-z0-9_-])(?:AIza[0-9A-Za-z_-]{35}|ya29\.[0-9A-Za-z_.-]{16,}|1//0[0-9A-Za-z_-]{16,})"
+	r"(?![A-Za-z0-9_-])")
+_OPAC_NAVIGATOR = re.compile(r"(?<![A-Za-z0-9_+/=%-])[A-Za-z0-9_+/=%-]{32,}(?![A-Za-z0-9_+/=%-])")
+_FISIER_DUPA = re.compile(r"\.(?:[A-Za-z0-9_-]{1,20}\.){0,3}(?:m?js|css|json|html?|wasm|map|png|jpe?g|svg|woff2?)\b")
+_CIFRA_MASCA = re.compile(r"[0-9]")
+_LITERA_MASCA = re.compile(r"[A-Za-z]")
+
+
+def _opacNavigator(m):
+	s = m.group()
+	if not (_CIFRA_MASCA.search(s) and _LITERA_MASCA.search(s)) or _FISIER_DUPA.match(m.string, m.end()):
+		return s
+	return "***"
+
+
+def _mascheazaNavigator(text):
+	"""Jetoanele dupa forma din randurile hds-navigator: pagina: (vezi sus); restul textului ramane neatins."""
+	if "hds-navigator: pagina:" not in text:
+		return text
+	return _RAND_NAVIGATOR.sub(lambda r: _OPAC_NAVIGATOR.sub(_opacNavigator, _JETON_NAVIGATOR.sub("***", r.group())), text)
+
+
 # randurile cititoarelor (CCcam.cfg, newcamd.list): C:/N:/L: gazda port utilizator PAROLA, F: utilizator PAROLA,
 # CWS = gazda port utilizator PAROLA; gazda, portul si utilizatorul raman
 _PAROLA_LINIE = re.compile(r"(?m)^([ \t]*(?:[CNL]:|CWS[ \t]*=)[ \t]*\S+[ \t]+\S+[ \t]+\S+[ \t]+)\S+")
@@ -328,15 +389,15 @@ def _contineJeton(valoare):
 	return False
 
 
-_CHEIE_JETON = r"(?:[a-z0-9_.-]*(?:token|api[_-]?key|client[_-]?secret|access[_-]?key|private[_-]?key|secret[_-]?key)[a-z0-9_.-]*|(?:[a-z0-9_.-]*[._-])?(?:key|secret|cw[01]?|biss[0-9]*))"
+_CHEIE_JETON = r"(?:[a-z0-9_.-]*(?:token|api[_-]?key|client[_-]?secret|access[_-]?key|private[_-]?key|secret[_-]?key|session[_-]?key|encryption[_-]?key)[a-z0-9_.-]*|(?:[a-z0-9_.-]*[._-])?(?:key|secret|pin[0-9]*|servicepin|setuppin|auth|authorization|cookie|jwt|cw[01]?|biss[0-9]*))"
 _JETON_RAND = re.compile(r"(?im)^([ \t]*" + _CHEIE_JETON + r"[ \t]*[=:][ \t]*)\S.*$")
-_JETON_VALOARE = re.compile(r"(?i)(?<![\w.-])(" + _CHEIE_JETON + r"[\"']?[ \t]*[=:][ \t]*)(?:(\")[^\"]*\"|(')[^']*'|[^\s,;&\"'<>]+)")
+_JETON_VALOARE = re.compile(r"(?i)(?<![\w.-])(" + _CHEIE_JETON + r"[\"']?[ \t]*[=:][ \t]*)(?:(\")[^\"]*\"|(')[^']*'|[^\s,;&#\"'<>)}\]]+)")
 _CW_DIAGNOSTIC = re.compile(r"(?i)(\bcw[01]?[ \t]*[=:][ \t]*)(?:[0-9a-f]{2}[ \t]*){8,32}(?![0-9a-f])")
 
 
 # Cheile complete din settings apar si in JSON sau dupa un prefix de jurnal.
 # Nu folosim forma valorii: un jeton scurt si o parola cu spatii sunt tot private.
-_SETARE_CONFIG = re.compile(r'''(?<![\w.-])(config(?:\.[\w-]+)+)(["'])?([ \t]*[=:][ \t]*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\[[^\]\r\n]*\]|(?(2)[^,}\]\r\n]*|[^\r\n]*?(?=[,; \t]+["']?config\.|[\r\n]|$)))''')
+_SETARE_CONFIG = re.compile(r'''(?<![\w.-])(config(?:\.[\w-]+)+)(["'])?([ \t]*[=:][ \t]*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\[[^\]\r\n]*\]|(?(2)[^,}\]\r\n]*|[^\r\n]*?(?=[,; \t]+["']?config\.|[\r\n]|$)))''', re.I)
 _NUME_ACCES_CONFIG = re.compile(r"(?i)token|secret|password|passwd|passphrase|pwd|parol|credential|"
 	r"(?:^|[_-])(?:pass|psk|pin[0-9]*|servicepin|setuppin|auth|cookie)(?:$|[_-])|"
 	r"(?:api|access|private|public|session|des|wep|wpa|aes|ssh)[_-]?key|pin[0-9]*$")
@@ -345,6 +406,7 @@ _NUME_CHEIE_CONFIG = re.compile(_CHEIE_IN_CUVANT + r"key[0-9]*$", re.I)
 # ca un ConfigPassword al unui plugin sa nu fie exceptat numai dupa nume.
 _OPTIUNE_ACCES_CONFIG = re.compile(r"(?i)(?:active|enabled|enable|disabled|disable|timeout|interval|length|tries|retries|"
 	r"visible|visibility|show|hide|save|remember|type|mode|url|port)$|^(?:store|use|has|is|ask|require|protect)(?:_|(?-i:[A-Z]))")
+_API_COMPACTA_VALOARE = re.compile(r'''(?i)(?<![\w.-])([\w.-]+_api)(["']?[ \t]*[=:][ \t]*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s,;&#"'<>)}\]\[{]+)''')
 
 
 @lru_cache(maxsize=4096)
@@ -406,14 +468,33 @@ def _setarePrivata(cheie):
 	return _numeSetarePrivata(cheie)
 
 
+def _apiCompactaPrivata(cheie, valoare):
+	"""Cheia compacta a furnizorului; un comutator Da/Nu ramane public."""
+	if not cheie.lower().endswith("_api"):
+		return False
+	if _tipSetarePrivata(cheie):
+		return True
+	if _tipSetareBooleana(cheie):
+		return False
+	return str(valoare).strip().lower() not in ("true", "false")
+
+
+def _mascheazaApiCompacta(m):
+	cheie, separator, valoare = m.groups()
+	if not _apiCompactaPrivata(cheie, valoare):
+		return m.group()
+	citat = valoare[:1] if valoare.startswith(('"', "'")) else ""
+	return cheie + separator + citat + "***" + citat
+
+
 def mascheazaSetariPrivate(text):
 	"""Numai copia pentru echipa pierde valorile setarilor de acces; restul ramane identic."""
-	if "config." not in text:
+	if "config." not in text.lower():
 		return text
 	def inlocuieste(m):
 		cheie, citat, separator, valoare = m.groups()
 		separator = (citat or "") + separator
-		if not _setarePrivata(cheie):
+		if not (_setarePrivata(cheie) or _apiCompactaPrivata(cheie, valoare)):
 			return m.group()
 		ghilimea = valoare[:1] if valoare.startswith(('"', "'")) else ""
 		if citat and not ghilimea:
@@ -431,13 +512,146 @@ _INCEPUT_VALOARE_CITATA = re.compile(r'''(?<![\w.-])([\w.-]+)["']?[ \t]*[=:][ \t
 _CONTINUT_CITAT = re.compile(r"[^\r\n]+")
 
 
+def _cheieAccesJsonPrivata(cheie):
+	if cheie.lower().startswith("config."):
+		return _setarePrivata(cheie)
+	return _numeSetarePrivata("config." + cheie) or (not _OPTIUNE_ACCES_CONFIG.search(cheie) and _etichetaParola(cheie))
+
+
+class MascaValoriJsonPrivate:
+	"""Context lexical intre randuri: o cheie privata si intreaga ei valoare JSON."""
+	def __init__(self):
+		self.mod = ""
+		self.stiva = []
+		self.citat = ""
+		self.escapat = False
+		self.citat_public = ""
+		self.escapat_public = False
+		self.candidat = ""
+		self.cheie_citata = False
+		self.asteapta = False
+		self.api_compacta = ""
+
+	def _cheiePrivata(self):
+		cheie = self.candidat or ""
+		if "\\" in cheie:
+			import json
+			try:
+				cheie = json.loads('"' + cheie + '"')
+			except ValueError:
+				return False
+		self.candidat = cheie
+		return _cheieAccesJsonPrivata(cheie)
+
+	def aplica(self, text):
+		if not (self.mod or self.citat_public or self.asteapta or self.cheie_citata) and '"' not in text and "'" not in text:
+			# Cheile JSON sunt citate; un rand obisnuit fara context deschis ramane intact.
+			self.candidat = ""
+			return text
+		parti = []
+		for pozitie, c in enumerate(text):
+			if self.mod == "scalar":
+				if c not in ",}];) \t\r\n":
+					continue
+				self.mod = ""
+			if self.mod:
+				if c in "\r\n":
+					parti.append(c)
+				if self.citat:
+					if self.escapat:
+						self.escapat = False
+					elif c == "\\":
+						self.escapat = True
+					elif c == self.citat:
+						self.citat = ""
+						if self.mod == "sir":
+							self.mod = ""
+				elif c in ('"', "'"):
+					self.citat = c
+				elif c in "[{":
+					self.stiva.append(c)
+				elif c in "]}" and (self.stiva[-1], c) in (("[", "]"), ("{", "}")):
+					self.stiva.pop()
+					if not self.stiva:
+						self.mod = ""
+				continue
+			if self.citat_public:
+				parti.append(c)
+				if c in "\r\n":
+					# Un citat public JSON nu poate continua printr-un newline literal.
+					# Un apostrof obisnuit din jurnal nu acopera cheia randului urmator.
+					self.citat_public = ""
+					self.escapat_public = False
+					self.candidat = ""
+					self.cheie_citata = False
+					continue
+				if self.escapat_public:
+					self.escapat_public = False
+				elif c == "\\":
+					self.escapat_public = True
+				elif c == self.citat_public:
+					self.citat_public = ""
+					self.cheie_citata = True
+					continue
+				if self.candidat is not None:
+					self.candidat = self.candidat + c if len(self.candidat) < 512 else None
+				continue
+			if self.asteapta:
+				if c in " \t\r\n":
+					parti.append(c)
+					continue
+				self.asteapta = False
+				self.candidat = ""
+				if self.api_compacta:
+					cheie, self.api_compacta = self.api_compacta, ""
+					inceput = text[pozitie:pozitie + 6]
+					valoare = re.match(r"(?i)(?:true|false)(?=$|[\s,}\]])", inceput)
+					if not _apiCompactaPrivata(cheie, valoare.group() if valoare else inceput):
+						parti.append(c)
+						continue
+				parti.append('"***"')
+				if c in "[{":
+					self.mod = "container"
+					self.stiva = [c]
+				elif c in ('"', "'"):
+					self.mod = "sir"
+					self.citat = c
+					self.escapat = False
+				else:
+					self.mod = "scalar"
+				continue
+			parti.append(c)
+			if c in ('"', "'"):
+				self.citat_public = c
+				self.escapat_public = False
+				self.candidat = ""
+				self.cheie_citata = False
+			elif c == ":":
+				self.asteapta = self.cheie_citata and self._cheiePrivata()
+				self.api_compacta = self.candidat if (self.cheie_citata and self.candidat and
+					self.candidat.lower().endswith("_api") and not self.asteapta) else ""
+				self.asteapta = self.asteapta or bool(self.api_compacta)
+				self.candidat = ""
+				self.cheie_citata = False
+			elif c.isalnum() or c in "_.-":
+				self.cheie_citata = False
+				if self.candidat is not None:
+					self.candidat = self.candidat + c if len(self.candidat) < 512 else None
+			elif c not in " \t\r\n":
+				self.candidat = ""
+				self.cheie_citata = False
+		return "".join(parti)
+
+
 class MascaValoriCitate:
 	"""Context mic, pastrat intre randurile unei citiri. Ghilimelele escapate nu inchid valoarea."""
 	def __init__(self):
 		self.ghilimea = ""
 		self.escapat = False
+		self.containere = MascaValoriJsonPrivate()
 
 	def aplica(self, text):
+		text = self.containere.aplica(text)
 		parti = []
 		pozitie = 0
 		while pozitie < len(text):
@@ -447,7 +661,7 @@ class MascaValoriCitate:
 					parti.append(text[pozitie:])
 					break
 				cheie = m.group(1)
-				privata = _setarePrivata(cheie) if cheie.startswith("config.") else _numeSetarePrivata("config." + cheie)
+				privata = _setarePrivata(cheie) if cheie.lower().startswith("config.") else _numeSetarePrivata("config." + cheie)
 				parti.append(text[pozitie:m.end()])
 				pozitie = m.end()
 				if not privata:
@@ -490,13 +704,44 @@ def _steluteValoarePrivata(m):
 	return m.group() if _setarePublica(m) else _stelutePastreazaGhilimele(m)
 
 
+# MSK0512A: dupa cheile de jeton (key, pin, auth, cookie, secret, token, cw, biss...) un cuvant obisnuit nu e un secret:
+# „Quick key: Menu > Settings”, „auth=none”, „pin: disabled” raman (o cheie, un PIN sau un jeton au cifre, semne sau sunt
+# lungi). Un cuvant numai din literele a-f (cafebabe) poate fi un CW in hexa si se ascunde in continuare. Parolele
+# (_PAROLA_VALOARE) nu au aceasta exceptie: o parola poate fi un cuvant.
+_CUVANT_OBISNUIT = re.compile(r"[^\W\d_]{1,12}\Z")
+_NUMAI_LITERE_HEXA = re.compile(r"[a-fA-F]+\Z")
+
+
+def _valoareCuvant(valoare):
+	v = valoare.strip().strip("\"'")
+	return bool(_CUVANT_OBISNUIT.match(v)) and not _NUMAI_LITERE_HEXA.match(v)
+
+
+def _steluteJetonPrivat(m):
+	return m.group() if _valoareCuvant(m.group()[len(m.group(1)):]) else _steluteValoarePrivata(m)
+
+
+def _steluteRandJeton(m):
+	return m.group() if _valoareCuvant(m.group()[len(m.group(1)):]) else _steluteRandPrivat(m)
+
+
 # UNI0212A (REV0212A D1, 02.12.2026): PRL1 si dupa FORMA valorii, oricare ar fi cheia (contul Disney+ avea "access" si
-# "refresh", nume pe care regulile dupa cheie nu le stiu): un JWT (eyJ... a.b.c) si un jeton base64url de peste 40 de semne
-# cu litere mari, litere mici si cifre devin ***. Un hash in hex (sha256, comiterile git), caile, referintele de canal,
-# adresele MAC si numele obisnuite nu au aceasta forma si raman. Nu e o masca noua: aceeasi PRL1 (jetoane), dupa forma.
-_JETON_FORMA = re.compile(r"(?<![A-Za-z0-9_-])(?:eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}|[A-Za-z0-9_-]{41,}={0,2})"
-	r"(?![A-Za-z0-9_=-])")
+# "refresh", nume pe care regulile dupa cheie nu le stiu): un JWT (eyJ... a.b.c) devine ***. Un hash in hex (sha256,
+# comiterile git), caile, referintele de canal, adresele MAC si numele obisnuite nu au aceasta forma si raman.
+# MSM0512A (hotararea coordonatorului, Regula 0: se ascund numai parolele si MAC-urile portalurilor): sirurile base64
+# lungi raman intregi (un fisier adus cu op comanda base64, o captura in base64), deci un jeton base64url fara cheie
+# si fara forma de JWT nu se mai taie dupa forma; cheile private PEM se ascund aparte (_mascheazaCheiPrivate).
+_JETON_FORMA = re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?![A-Za-z0-9_=-])")
 _LITERA_MICA, _LITERA_MARE, _CIFRA = re.compile(r"[a-z]"), re.compile(r"[A-Z]"), re.compile(r"[0-9]")
+_NUME_IDENTITATE = r"(?:username|user|usr|uname|login|account|cont|utilizator|httpuser|email|e-mail|mac)"
+_IDENTITATE_CHEIE = re.compile(_NUME_IDENTITATE, re.I)
+_IDENTITATE_VALOARE = re.compile(r"(?i)(?:(?<![\w.-])|(?<=%26)|(?<=%3f)|(?<=%3b))"
+	r"(?:config(?:\.[\w-]+)*\.)?" + _NUME_IDENTITATE + r'''["']?[ \t]*(?:[=:]|%3d)[ \t]*'''
+	r'''("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:(?!%26|%23|%3b|%3f)[^\s,;&#"'<>)}\]|])+)''')
+_IDENTITATE_URL = re.compile(r"(?i)(?:://|%3a//|%3a%2f%2f)((?:(?!%2f|%3a)[^/\s:@])+)(?=:|%3a)")
+_IDENTITATE_CALE = re.compile(r"(?i)(?:://|%3a//|%3a%2f%2f)(?:(?!%2f)[^/\s])+(?:/|%2f)"
+	r"(?:(?:live|movie|series|timeshifts?|hls)(?:/|%2f))?"
+	r"((?:(?!%2f)[^/\s?#\"'<>])+)(?=/(?:\*\*\*)/|%2f(?:\*\*\*)%2f)")
 
 
 def _jetonDupaForma(m):
@@ -510,18 +755,59 @@ def _jetonDupaForma(m):
 
 def mascheazaJetoaneDupaForma(text):
 	"""JWT si jetoanele lungi base64url devin ***, fara sa conteze numele cheii (PRL1 dupa forma valorii)."""
-	return _JETON_FORMA.sub(_jetonDupaForma, text) if text else text
+	if not text:
+		return text
+	if not _JETON_FORMA.search(text):
+		return text
+	# Forma opaca nu transforma identitatea explicita intr-un secret. Masca parolelor
+	# si a campurilor de acces continua separat, inclusiv in aceleasi adrese.
+	spanuri = [m.span(1) for expresie in (_IDENTITATE_VALOARE, _IDENTITATE_URL, _IDENTITATE_CALE)
+		for m in expresie.finditer(text)]
+	spanuri.extend(m.span(4) for m in _PARAMETRU_ACCES.finditer(text)
+		if _IDENTITATE_CHEIE.fullmatch(unquote_plus(m.group(2))))
+	identitati = []
+	for inceput, sfarsit in spanuri:
+		# Cautarea formei opace poate incepe chiar in octetii separatorului codat.
+		if text[max(0, inceput - 3):inceput].lower() in ("%3d", "%2f"):
+			inceput -= 3
+		identitati.append((inceput, sfarsit))
+	identitati.sort()
+	pozitie = 0
+	def inlocuieste(m):
+		nonlocal pozitie
+		while pozitie < len(identitati) and identitati[pozitie][1] <= m.start():
+			pozitie += 1
+		if pozitie < len(identitati) and identitati[pozitie][0] <= m.start() and m.end() <= identitati[pozitie][1]:
+			return m.group()
+		return _jetonDupaForma(m)
+	return _JETON_FORMA.sub(inlocuieste, text)
+
+
+# Parametrii unei adrese pot avea nume camelCase, majuscule sau separatori codati.
+# Alegerea se face dupa numele campului de acces, niciodata dupa forma unui cont.
+_PARAMETRU_ACCES = re.compile(r"(?i)([?&;]|%3f|%26|%3b)((?:(?!%3d|%26|%3b|%23|%3f)[a-z0-9_.%+-])+)(=|%3d)"
+	r"((?:(?!%26|%23|%3b)[^&#;\s\"'<>}|])*)")
+
+
+def _parametruAcces(m):
+	cheie = unquote_plus(m.group(2))
+	if not (_numeSetarePrivata("config." + cheie) or _apiCompactaPrivata("config." + cheie, unquote_plus(m.group(4)))):
+		return m.group()
+	return m.group(1) + m.group(2) + m.group(3) + "***"
 
 
 def mascheazaJetoane(text):
 	"""Campurile de acces din diagnostic, inclusiv cele scurte, nu pleaca in clar."""
+	text = _API_COMPACTA_VALOARE.sub(_mascheazaApiCompacta, text or "")
+	text = _PARAMETRU_ACCES.sub(_parametruAcces, text or "")
+	text = _BEARER.sub(r"\1***", text)
 	text = mascheazaJetoaneDupaForma(mascheazaSetariPrivate(text or ""))
 	litere = text.lower()
-	if not any(cuvant in litere for cuvant in ("token", "key", "secret", "cw", "biss")):
+	if not any(cuvant in litere for cuvant in ("token", "key", "secret", "pin", "auth", "cookie", "jwt", "cw", "biss")):
 		return text
 	text = _CW_DIAGNOSTIC.sub(r"\1***", text)
-	text = _JETON_RAND.sub(_steluteRandPrivat, text)
-	return _JETON_VALOARE.sub(_steluteValoarePrivata, text)
+	text = _JETON_RAND.sub(_steluteRandJeton, text)
+	return _JETON_VALOARE.sub(_steluteJetonPrivat, text)
 
 
 # fisierele de parole nu au o eticheta inaintea valorii: randul din /etc/shadow (nume:hash:zile:...) si cel din smbpasswd
@@ -548,7 +834,8 @@ def _randJsonPrivat(d):
 	if fel == "secret" or d.get("secret") is True:
 		return True
 	setare = d.get("setare")
-	if isinstance(setare, str) and setare.startswith("config.") and _setarePrivata(setare):
+	if isinstance(setare, str) and setare.startswith("config.") and (_setarePrivata(setare) or
+			_apiCompactaPrivata(setare, d.get("valoare", d.get("valoare_text", "")))):
 		return True
 	eticheta = d.get("text")
 	if fel in ("text", "citire") and isinstance(eticheta, str) and _etichetaParola(eticheta):
@@ -581,26 +868,378 @@ def _mascheazaRanduriJson(text):
 	return _OBIECT_JSON.sub(inlocuieste, text)
 
 
+def _mascheazaAccesJson(text):
+	"""O valoare JSON privata se ascunde intreaga, inclusiv un PIN numeric sau o lista."""
+	if '"' not in text or ':' not in text:
+		return text
+	import json
+	decodor = json.JSONDecoder()
+	parti, pozitie = [], 0
+	for m in _SIR_JSON_JETON.finditer(text):
+		if m.start() < pozitie or not m.group().startswith('"'):
+			continue
+		separator = _DUPA_CHEIE_JSON.match(text, m.end())
+		if separator is None:
+			continue
+		try:
+			cheie = json.loads(m.group())
+		except ValueError:
+			continue
+		privata = _cheieAccesJsonPrivata(cheie)
+		if not privata:
+			continue
+		inceput = separator.end()
+		while inceput < len(text) and text[inceput] in " \t\r\n":
+			inceput += 1
+		try:
+			_valoare, sfarsit = decodor.raw_decode(text, inceput)
+		except ValueError:
+			# Citatele deschise au propriul context intre randuri. Un container taiat
+			# ramane privat pana la sfarsitul textului, inclusiv dupa un newline.
+			if text[inceput:inceput + 1] not in ("[", "{"):
+				continue
+			sfarsit = len(text)
+		parti.extend((text[pozitie:inceput], '"***"'))
+		pozitie = sfarsit
+	if not parti:
+		return text
+	parti.append(text[pozitie:])
+	return "".join(parti)
+
+
+# MSM0512A, ca parolele (PRL1): MAC-ul unui PORTAL IPTV (Stalker/MAG: tine loc de cheie de acces) pleaca de pe receptor ca
+# 00:1A:79:**:**:**
+# (primii trei octeti raman, ca sa se vada felul; acelasi despartitor) si parametrul chCode (MAC-ul in base64 din adresele
+# de redare EStalker) ca chCode=***. Raman vizibile: MAC-urile receptorului (interfetele din RETEA_PROPRIE, recitite cel
+# mult o data la MAC_PROPRII_S secunde), 00:00:00:00:00:00, ff:ff:ff:ff:ff:ff si orice MAC din afara unui context de portal:
+# Bluetooth, Wi-Fi, ip link, jurnalul nucleului (masurat pe 587 de sesiuni: caile /var/lib/bluetooth/<MAC>/<MAC> trebuie
+# sa se poata scrie in continuare). Un MAC (6 grupe cu acelasi despartitor : - sau %3A, nu in mijlocul unui sir mai lung)
+# e al unui portal cand:
+# 1. incepe cu 00:1A:79 (MAG), oriunde;
+# 2. e valoarea cheii mac, numai ea, cu litere mici si cu = (?mac=, &mac=, mac%3D, cookie mac=, mac= la inceput de
+#    rand); o cheie cu prefix (config.plugins.X.mac=, stalker_mac=) si cheia JSON "mac": numai cu regula 3 sau 4, fiindca
+#    config.network.mac, MAC-ul unui PC de trezit prin retea si 'mac': din lista placilor scrisa de Network.py (MAC-ul
+#    propriu, pe care PC-ul si serverul nu-l stiu) nu sunt ale unui portal; la fel cele 12 cifre lipite
+#    (mac=001A79123456 -> mac=001A79******); MAC: si MAC= cu litere mari sunt ale nucleului (placa proprie) si raman;
+# 3. randul lui are un semn de portal (stalker, portal, chCode, load.php, <gazda>/c/);
+# 4. textul are un semn de portal, iar randul are o adresa (://, http//: tabelele pluginurilor, AJPanel > IPTV) sau nu are
+#    nicio litera in afara MAC-ului (e-portals.txt, si sub o adresa scrisa "http//" sau comentata);
+# 5. textul e al unui fisier de portaluri (Broker: op citeste, comanda si scrie pe estalker, e-portals, stalker, portal):
+#    toate, in afara celor proprii.
+# Pe PC si pe serverul asistentei (aceeasi functie, unelte/asistenta/masca_secrete.py) RETEA_PROPRIE nu e a receptorului
+# (pe server sunt placile serverului, care nu apar in textele receptoarelor): acolo nu exista lista proprie, deci ramane
+# vizibil orice MAC din afara regulilor 1-4.
+RETEA_PROPRIE = "/sys/class/net"
+MAC_PROPRII_S = 60.0
+# fara (?i) si cu cautarea ieftina intai: pe un jurnal de 1,4 MB de trei ori mai repede (masurat pe PC)
+_HEXA = "[0-9A-Fa-f]"
+_MAC_POATE = re.compile(":" + _HEXA + "{2}:" + _HEXA + "{2}:" + _HEXA + "{2}:" + _HEXA + "{2}:|-" + _HEXA + "{2}-" +
+	_HEXA + "{2}-" + _HEXA + "{2}-" + _HEXA + "{2}-|%3[aA]" + _HEXA + "{2}%3[aA]")
+# inainte: nimic hexa (in afara unui %XX: mac%3D00%3A1A...), nici un sir mai lung (8 grupe, IPv6); acelasi despartitor
+_MAC = re.compile(r"(?=" + _HEXA + "{2}(?:[:-]|%3[aA]))(?:(?<!" + _HEXA + r")|(?<=%" + _HEXA + "{2}))(?<!" + _HEXA +
+	r"[:-])(?<!" + _HEXA + r"%3[aA])(" + _HEXA + r"{2}(:|-|%3[aA])" + _HEXA + r"{2}\2" + _HEXA + r"{2})\2(" + _HEXA +
+	r"{2})\2(" + _HEXA + r"{2})\2(" + _HEXA + r"{2})(?!" + _HEXA + r")(?!(?::|-|%3[aA])" + _HEXA + ")")
+_DUPA_CHEIE_MAC = r'''["']?[ \t]*(?:=|:|%3[dD])[ \t]*["']?'''
+_MAC_DUPA_CHEIE = re.compile(r'''(?:(?<![\w.-])|(?<=%26)|(?<=%3[fF]))mac[ \t]*(?:=|%3[dD])[ \t]*["']?\Z''')
+_MAC_LIPIT = re.compile(r"(?m)((?:^|(?<=[^\w-])|(?<=%26)|(?<=%3[fF]))((?:[\w.-]*[._])?mac)" + _DUPA_CHEIE_MAC +
+	r"([0-9A-Fa-f]{6}))([0-9A-Fa-f]{6})(?![0-9A-Za-z])")
+_MAC_LIPIT_POATE = re.compile(r'''mac["']?[ \t]*(?:=|:|%3[dD])[ \t]*["']?[0-9A-Fa-f]{12}(?![0-9A-Za-z])''')
+_CHCODE = re.compile(r'''(?i)((?:(?<![\w-])|(?<=%26)|(?<=%3f))chCode(?:["']?[ \t]*[=:][ \t]*["']?|%3d))'''
+	r'''((?:(?!%26|%23)[^&#\s"'<>,;)}\]|])+)''')
+# MSK0512A: parametrul chCm (comanda canalului Stalker din adresele de redare ale pluginurilor IPTV: adresa
+# play/live.php?mac=<MAC>&..., in clar, codata cu %3a sau in base64 dupa un prefix scurt) pleaca ca chCm=***, ca chCode.
+# Valoarea tine pana la &end= (asa o citesc pluginurile, si cand are & in ea), daca &end= vine inaintea unui spatiu, a
+# unei ghilimele, a altui chCm si a 4096 de semne; altfel pana la primul & (cautare liniara, fara revenire).
+_CHCM_CHEIE = re.compile(r'''(?i)(?:(?<![\w-])|(?<=%26)|(?<=%3f))chCm(?:["']?[ \t]*[=:][ \t]*["']?|%3d|%253d)''')
+_CHCM_CAPAT = re.compile(r'''(?i)&end=|%26end%3d|%2526end%253d|chcm|[\s"'<>|]''')
+_CHCM_SCURT = re.compile(r'''(?:(?!%26|%23)[^&#\s"'<>,;)}\]|])*''')
+# MSK0512A, dupa FORMA, oricare ar fi cheia: valoarea unui parametru (dupa =, %3D sau %253D) scrisa in base64 (si dupa un
+# prefix de cel mult 3 semne, cu sau fara =-urile de la capat, taiata) sau codata de doua ori (%253A) devine *** cand,
+# decodata, are un MAC de portal (regulile de mai jos, cu cheia ei in fata), u:p@, o parola sau un jeton dupa cheie.
+# Altfel ramane: hst= (gazda portalului in base64, http://gazda:80) se vede, ca gazda din adresa; la fel sumele si
+# sirurile base64 din afara parametrilor (Regula 0: numai parolele, jetoanele, cheile si MAC-urile de portal). Caile
+# releului nostru (127.0.0.1:8897/tv/<sursa>/<cheie>) nu sunt atinse.
+# Semnele se iau in siruri (o bucla C, fara o stare de revenire pe fiecare semn: pe o valoare de 4 MB memoria si timpul
+# raman mici), iar grupul se repeta numai la fiecare %XX; fiecare repetare cere semne dupa %XX, deci nu e ambigua, si
+# nimic dupa valoare nu poate cadea (fara revenire). Cele mai scurte de 16 semne le lasa inlocuieste.
+_PARAM_CODAT = re.compile(r'''(?:(?<==)|(?<=%3[dD])|(?<=%253[dD]))([A-Za-z0-9+/_-]+'''
+	r'''(?:(?:%2[BbFf]|%25(?!2[36])[0-9A-Fa-f]{2})+[A-Za-z0-9+/_-]+)*(?:%2[BbFf]|%25(?!2[36])[0-9A-Fa-f]{2})*'''
+	r'''(?:%3[dD]|=){0,2})''')
+# o valoare mai lunga nu se decodeaza (un fisier intreg pus intr-un parametru): timpul ramane marginit
+_PARAM_CODAT_MAX = 256 * 1024
+_PARAM_CODAT_POATE = re.compile(r"(?:=|%3[dD]|%253[dD])[A-Za-z0-9+/_%-]{16}")
+# cheia parametrului: dupa un semn care nu e al ei sau dupa un %XX (%26mac%3D: cheia e mac, nu 26mac)
+_CHEIE_PARAM = re.compile(r"(?:^|(?<=[^A-Za-z0-9_.%-])|(?<=%[0-9A-Fa-f]{2}))([A-Za-z0-9_.-]{1,40})(?:=|%3[dD]|%253[dD])\Z")
+# un text decodat din octeti oarecare (o suma, o aliniere gresita) are semne de control sau UTF-8 rupt: nu se mai cauta in el
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_B64_SEMNE = re.compile(r"[A-Za-z0-9+/_-]{16,}")
+_B64_URMARE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/_-")
+_SECRET_DECODAT = re.compile(r"(?i)mac|[:@-]|%3a|pass|pwd|psk|parol|token|key|secret|auth|chcode")
+_SEMNE_PORTAL = ("stalker", "portal", "chcode", "load.php")
+# gazda unei adrese de portal Stalker, inaintea lui /c/: cu un punct sau cu port (si scrisa http//, fara doua puncte)
+_GAZDA_C = re.compile(r"(?:[\w-]\.[\w-]|:\d)[\w.:-]*\Z")
+_ARE_ADRESA = re.compile(r"(?i)://|%3a//|%3a%2f%2f|\bhttps?//")
+_LITERA = re.compile(r"[A-Za-z]")
+_MAC_SPECIALE = frozenset(("000000000000", "ffffffffffff"))
+_VECIN_MAC = 300
+_macProprii = [frozenset(), -1e9]
+
+
+def _cifreMac(text):
+	"""Cele 12 cifre hexa mici ale unui MAC scris cu : - sau %3A ("" daca nu e un MAC)."""
+	cifre = (text or "").strip().lower().replace("%3a", "").replace(":", "").replace("-", "")
+	return cifre if len(cifre) == 12 and not cifre.strip("0123456789abcdef") else ""
+
+
+def macuriProprii():
+	"""MAC-urile placilor de retea ale receptorului (12 cifre hexa mici), din RETEA_PROPRIE/<placa>/address; citite la prima
+	folosire si din nou cel mult o data la MAC_PROPRII_S secunde (un adaptor Wi-Fi pus pe USB dupa pornire)."""
+	acum = _ceasSurse()
+	stiute, cand = _macProprii
+	if acum - cand < MAC_PROPRII_S:
+		return stiute
+	gasite = set()
+	try:
+		placi = os.listdir(RETEA_PROPRIE)
+	except OSError:
+		placi = ()
+	for placa in placi:
+		try:
+			with open(os.path.join(RETEA_PROPRIE, placa, "address"), encoding="ascii", errors="replace") as f:
+				cifre = _cifreMac(f.read(64))
+		except OSError:
+			continue
+		if cifre:
+			gasite.add(cifre)
+	_macProprii[:] = [frozenset(gasite), acum]
+	return _macProprii[0]
+
+
+def _semnPortal(mic):
+	"""Un semn de portal IPTV intr-un text cu litere mici: stalker, portal, chcode, load.php sau <gazda>/c/."""
+	if any(semn in mic for semn in _SEMNE_PORTAL):
+		return True
+	poz = mic.find("/c/")
+	while poz >= 0:
+		if _GAZDA_C.search(mic, max(0, poz - 80), poz):
+			return True
+		poz = mic.find("/c/", poz + 3)
+	return False
+
+
+def textDePortal(text):
+	"""Textul are un semn de portal IPTV (regula 4 de mai sus); cautare ieftina, si pe un jurnal de cativa MB."""
+	return _semnPortal((text or "").lower())
+
+
+def _randul(text, inceput, sfarsit):
+	"""Randul in care sta o potrivire, cel mult _VECIN_MAC semne de fiecare parte."""
+	margine = max(0, inceput - _VECIN_MAC)
+	i = text.rfind("\n", margine, inceput)
+	j = text.find("\n", sfarsit, sfarsit + _VECIN_MAC)
+	return text[i + 1 if i >= 0 else margine:j if j >= 0 else min(len(text), sfarsit + _VECIN_MAC)]
+
+
+def _macDePortal(text, m, portal):
+	"""Regulile 2-4 pentru MAC-ul potrivit de m. portal: textul intreg are un semn de portal (fara el niciun rand nu are)."""
+	inceput_mac, sfarsit_mac = m.span()
+	# cheia mac nu trece de capatul randului (dupa ea numai spatii si tab-uri)
+	if _MAC_DUPA_CHEIE.search(text, max(0, inceput_mac - 64), inceput_mac):
+		return True
+	if not portal:
+		return False
+	margine = max(0, inceput_mac - _VECIN_MAC)
+	i = text.rfind("\n", margine, inceput_mac)
+	inceput = i + 1 if i >= 0 else margine
+	j = text.find("\n", sfarsit_mac, sfarsit_mac + _VECIN_MAC)
+	sfarsit = j if j >= 0 else min(len(text), sfarsit_mac + _VECIN_MAC)
+	rand = text[inceput:sfarsit]
+	if _semnPortal(rand.lower()) or _ARE_ADRESA.search(rand):
+		return True
+	# randul intreg (nu o bucata dintr-un rand lung) fara litere in afara MAC-urilor (si a unui comentariu #)
+	intreg = (i >= 0 or margine == 0) and (j >= 0 or sfarsit == len(text))
+	return intreg and not _LITERA.search(_MAC.sub("", rand.split("#", 1)[0]))
+
+
+def _decodari(valoare):
+	"""MSK0512A: textele pe care le poate ascunde valoarea unui parametru: codarea de doua ori in adresa (%253A) si base64
+	(standard sau pentru adrese), si dupa un prefix de cel mult 3 semne, cu sau fara =-urile de la capat, si taiata."""
+	if len(valoare) > _PARAM_CODAT_MAX:
+		return
+	v = valoare
+	if "%" in v:
+		v = unquote(v)
+		if "%" in v:
+			# codata de doua ori: textul, apoi (mai jos) si base64-ul scris asa (%252B, %253D)
+			v = unquote(v)
+			yield v
+	v = v.rstrip("=")
+	# numai cifre hexa si liniute (sume, identificatori, UUID): nu e base64 de text (masurat: pe un jurnal cu multe sume,
+	# timpul ramane)
+	if not _B64_SEMNE.fullmatch(v) or not v.strip("0123456789abcdefABCDEF-"):
+		return
+	v = v.replace("-", "+").replace("_", "/")
+	for k in range(4):
+		s = v[k:]
+		if len(s) % 4 == 1:
+			s = s[:-1]
+		try:
+			d = base64.b64decode(s + "=" * (-len(s) % 4)).decode("utf-8", "replace")
+		except (binascii.Error, ValueError):
+			continue
+		if d.count("\ufffd") <= 2 and not _CONTROL.search(d):
+			yield d
+
+
+def _codatCuSecret(cheie, decodat, rand_portal):
+	"""MSK0512A: valoarea decodata a parametrului cheie are un MAC de portal (cu cheia ei in fata: mac=, chCode=; sau numai
+	un MAC, pe un rand cu semn de portal, ca regula 3 pentru textul clar), u:p@, o parola sau un jeton dupa cheie.
+	rand_portal: functia care spune daca randul parametrului are un semn de portal (chemata numai la nevoie)."""
+	proba = cheie + "=" + decodat
+	if not _SECRET_DECODAT.search(proba):
+		return False
+	if mascheazaMac(proba, codate=False) != proba:
+		return True
+	if _MAC_POATE.search(decodat) and rand_portal() and mascheazaMac(decodat, True, codate=False) != decodat:
+		return True
+	return bool(_PAROLA_URL.search(decodat) or _PAROLA_VALOARE.search(proba) or _JETON_VALOARE.search(proba))
+
+
+def _mascheazaChCm(text):
+	"""MSK0512A: valoarea fiecarui chCm= devine *** (vezi _CHCM_CHEIE)."""
+	parti, poz = [], 0
+	for m in _CHCM_CHEIE.finditer(text):
+		inceput = m.end()
+		if m.start() < poz:
+			continue
+		capat = _CHCM_CAPAT.search(text, inceput, inceput + 4096)
+		if capat and capat.start() > inceput and capat.group()[:1] in "&%":
+			sfarsit = capat.start()
+		else:
+			sfarsit = _CHCM_SCURT.match(text, inceput).end()
+		if sfarsit > inceput:
+			parti.append(text[poz:inceput])
+			parti.append("***")
+			poz = sfarsit
+	if not parti:
+		return text
+	parti.append(text[poz:])
+	return "".join(parti)
+
+
+def _mascheazaParametriCodati(text):
+	"""MSK0512A: chCm=*** dupa cheie; dupa forma, valorile codate ale parametrilor care ascund un secret (vezi sus)."""
+	if "chcm" in text.lower():
+		text = _mascheazaChCm(text)
+	if not _PARAM_CODAT_POATE.search(text):
+		return text
+
+	def inlocuieste(m):
+		if len(m.group(1)) < 16:
+			return m.group(0)
+		# „=” urmat de alte semne base64 nu e capatul unei valori (a=QUJD=QUJD=...), ci un despartitor: nu se decodeaza
+		if m.group(1)[-1:] == "=" and m.string[m.end():m.end() + 1] in _B64_URMARE:
+			return m.group(0)
+		c = _CHEIE_PARAM.search(m.string, max(0, m.start() - 48), m.start())
+		cheie = c.group(1) if c else ""
+
+		def rand_portal():
+			return _semnPortal(_randul(m.string, *m.span()).lower())
+		for decodat in _decodari(m.group(1)):
+			if _codatCuSecret(cheie, decodat, rand_portal):
+				return "***"
+		return m.group(0)
+	return _PARAM_CODAT.sub(inlocuieste, text)
+
+
+def mascheazaMac(text, portal=None, fisier_portal=False, codate=True):
+	"""MAC-urile portalurilor IPTV devin 00:1A:79:**:**:**, chCode=*** si chCm=***; MAC-urile receptorului si cele din
+	afara unui context de portal raman (vezi regulile de mai sus). portal: semnul de portal al textului intreg, dat de
+	apelant cand textul e o bucata dintr-unul mai mare (None: se cauta in text); fisier_portal: textul e al unui fisier
+	de portaluri; codate: si valorile codate ale parametrilor (MSK0512A; False numai pentru textul deja decodat)."""
+	if not text:
+		return text or ""
+	if codate:
+		text = _mascheazaParametriCodati(text)
+	if "chcode" in text.lower():
+		text = _CHCODE.sub(r"\1***", text)
+	proprii = None
+	if "mac" in text and _MAC_LIPIT_POATE.search(text):
+		proprii = macuriProprii()
+
+		def lipit(m):
+			cifre = (m.group(3) + m.group(4)).lower()
+			if cifre in proprii or cifre in _MAC_SPECIALE:
+				return m.group(0)
+			cheie_mac = m.group(2) == "mac" and _MAC_DUPA_CHEIE.search(m.group(1)[:-6])
+			if not (fisier_portal or cheie_mac or _semnPortal(_randul(m.string, *m.span()).lower())):
+				return m.group(0)
+			return m.group(1) + "******"
+		text = _MAC_LIPIT.sub(lipit, text)
+	if not _MAC_POATE.search(text):
+		return text
+	if proprii is None:
+		proprii = macuriProprii()
+	if fisier_portal:
+		portal = True
+	elif portal is None:
+		portal = textDePortal(text)
+
+	def inlocuieste(m):
+		cifre = _cifreMac(m.group(0))
+		if cifre in _MAC_SPECIALE or cifre in proprii:
+			return m.group(0)
+		if not (fisier_portal or cifre.startswith("001a79") or _macDePortal(text, m, portal)):
+			return m.group(0)
+		s = m.group(2)
+		return m.group(1) + s + "**" + s + "**" + s + "**"
+	return _MAC.sub(inlocuieste, text)
+
+
+# MSM0512A: o cheie privata dintr-un bloc PEM (-----BEGIN ... PRIVATE KEY----- ... -----END ... PRIVATE KEY-----) nu
+# pleaca: fiecare rand al ei devine *** (randurile raman, ca la masca pe bucati si la citirea pe randuri); un bloc taiat,
+# fara END, pana la capatul textului; si scrisa intr-un sir (JSON, Python) cu \n. Certificatele (publice) raman.
+_PEM_BLOC = re.compile(r"(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[ \t]*\r?\n)(.*?)(?=-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)", re.S)
+_PEM_BLOC_SCRIS = re.compile(r"(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:\\r)?\\n)(.*?)"
+	r"(?=(?:\\r)?\\n-----END [A-Z0-9 ]*PRIVATE KEY-----|[\"'\r\n]|\Z)", re.S)
+_RAND_PLIN = re.compile(r"[^\r\n]+")
+
+
+def _mascheazaCheiPrivate(text):
+	"""Corpul cheilor private PEM devine *** (rand cu rand); restul textului ramane."""
+	if "PRIVATE KEY-----" not in text:
+		return text
+	text = _PEM_BLOC_SCRIS.sub(lambda m: m.group(1) + ("***" if m.group(2) else ""), text)
+	return _PEM_BLOC.sub(lambda m: m.group(1) + _RAND_PLIN.sub("***", m.group(2)), text)
+
+
 def mascheazaParole(text):
 	"""Iesirea spre echipa: parolele, PIN-urile, cheile si jetoanele devin ***; tot restul
 	textului ramane cum e. Scoasa din 0.7.8 (REGULA 0) si pusa la loc in 0.8.0: Eduard, 24.11.2026 11:39 („e greseala la
 	ultimele doua versiuni”), dupa analiza lui el bandido (LegitFTA 28717 post-110339). Pe televizor si in web parolele
-	raman in clar; aici trece numai ce pleaca de pe receptor si jurnalul interfetei de pe disc.
+	raman in clar; aici trece numai ce pleaca de pe receptor si jurnalul interfetei de pe disc. Din MSM0512A si MAC-urile
+	portalurilor IPTV (mascheazaMac); MAC-urile receptorului raman.
 	Un text mare (un jurnal de 1,4 MB: ~10 s pe un SF8008 ocupat) se lucreaza pe bucati de randuri intregi
 	(_BUCATA_MASCA), ca lacatul global Python sa fie lasat intre bucati si firul interfetei sa nu stea; rezultatul e
 	acelasi ca pe tot textul odata (valorile citate sunt curatate inaintea impartirii)."""
 	if not text:
 		return ""
+	text = _mascheazaComandaPlayer(text)
+	text = _mascheazaNavigator(text)
+	# MSM0512A: inaintea impartirii pe bucati (un bloc PEM poate trece peste marginea unei bucati)
+	text = _mascheazaCheiPrivate(text)
 	if len(text) >= _TEXT_MARE_SURSE:
 		# MSK0212B: un jurnal intreg (jurnalele testerilor, op jurnal) vede si sursa adaugata acum o clipa
 		verificaSurseAcum()
 	# randurile de setari din JSON-ul paginilor web (citit prin op comanda sau op citeste)
 	text = _mascheazaRanduriJson(text)
+	text = _mascheazaAccesJson(text)
 	# Intai valorile citate: regulile pe rand nu trebuie sa le piarda ghilimeaua deschisa.
 	text = MascaValoriCitate().aplica(text)
 	if len(text) <= _BUCATA_MASCA:
 		# MSK0212A: inaintea portii _POATE_PAROLA (un rand http://gazda/u/p/1.ts nu are niciun semn al ei) si a regulilor
 		# vechi de adrese (o parola cu @ : = nu se rupe in ele)
+		text = mascheazaMac(text)
 		text = _parolaSurse(text)
 		text = mascheazaConturi(text)
 		text = mascheazaJetoane(text)
@@ -608,6 +1247,8 @@ def mascheazaParole(text):
 			return text
 		text = _mascheazaDupaRand(_PAROLA_RAND.sub(_steluteRandPrivat, text))
 		return _parolaLimbi(text) if _POATE_PAROLA_LIMBI.search(text) else text
+	# MSM0512A: semnul de portal se cauta o data, in tot textul (adresa portalului poate sta in alta bucata decat MAC-urile)
+	portal = textDePortal(text)
 	bucati = []
 	limbi = False
 	inceput, lungime = 0, len(text)
@@ -620,6 +1261,7 @@ def mascheazaParole(text):
 			if sfarsit < lungime and _valoareDeschisa(bucata):
 				capat = sfarsit + _BUCATA_MASCA
 				continue
+			bucata = mascheazaMac(bucata, portal)
 			bucata = _parolaSurse(bucata)
 			bucata = mascheazaConturi(bucata)
 			bucata = mascheazaJetoane(bucata)
@@ -1055,6 +1697,8 @@ def _listaSurse(fortat=False):
 	"""Instantaneul de acum; semnatura se verifica dupa VERIFICARE_SURSE_S secunde (si cand ceasul pare dat inapoi). Cu
 	fortat (verificaSurseAcum), acum, chiar daca alt fir tocmai a verificat (poate inaintea unei scrieri)."""
 	global _lista_surse, _surse_verificat_la
+	if hasattr(_surse_captura_gui, "snapshot"):
+		return _surse_captura_gui.snapshot
 	acum = _ceasSurse()
 	lista, la = _lista_surse, _surse_verificat_la
 	if not fortat and lista is not None and la is not None and 0 <= acum - la < VERIFICARE_SURSE_S:
@@ -1214,7 +1858,8 @@ def _parolaLimbi(text):
 	for rand in text.split("\n"):
 		m = _ATRIBUIRE.match(rand)
 		# o cale (mainmenu/password_setup.png, intr-o lista de fisiere) nu e eticheta unei parole
-		if m and not _tipSetareBooleana(m.group(1).strip()) and "/" not in m.group(1) and _PAROLA_LIMBI.search("".join(c for c in unicodedata.normalize("NFKD", m.group(1))
+		# In JSON cheia privata a fost mascata separat; celelalte campuri raman.
+		if m and not rand.lstrip().startswith(("{", "[")) and not _tipSetareBooleana(m.group(1).strip()) and "/" not in m.group(1) and _PAROLA_LIMBI.search("".join(c for c in unicodedata.normalize("NFKD", m.group(1))
 				if not unicodedata.combining(c))):
 			rand = m.group(1) + m.group(2) + "***"
 		randuri.append(rand)
@@ -1329,9 +1974,15 @@ def campParola(element=None, eticheta=""):
 
 def componentaParola(ecran, comp, nume):
 	"""O componenta a ecranului in care se vede o parola scrisa: campul de text al tastaturii de pe ecran sau al unei
-	ferestre de scris, cand eticheta lui, numele lui sau titlul ferestrei e al unei parole."""
+	ferestre de scris, dupa marcajul campului, contextul ecranului sau eticheta parolei."""
 	if str(nume).startswith("key_"):
 		return False
+	if getattr(ecran, "hdsSecret", False) or getattr(ecran, "hdsCampSecret", False):
+		# Contextul urmeaza numai intrarea ferestrei, nu titlul, legenda sau campurile publice vecine.
+		# Tastatura poate folosi Label ca rezerva pentru CampText; InputBox are in "text" doar explicatia.
+		if nume in ("text", "input") and (any(n in ("Input", "ConfigText", "ConfigSearchText", "CampText")
+				for n in _clase(comp)) or (nume == "text" and "VirtualKeyBoard" in _clase(ecran))):
+			return True
 	return campParola(comp, nume) or campParola(comp, _titlu(ecran))
 
 
@@ -1426,9 +2077,31 @@ def _apasa(cod, lung):
 
 # ---------------------------------------------------------------- stiva ecranelor
 
+class _StivaEcrane(list):
+	"""Tinta tastelor ramane ultima fereastra modala; dialogurile globale sunt numai metadate pentru text."""
+	dialoguriGlobale = ()
+
+
+def _dialogGlobalAratat(dialog):
+	# Screen porneste cu shown=True, dar already_shown=False. doClose goleste atributele.
+	return (dialog is not None and getattr(dialog, "instance", None) is not None
+		and bool(getattr(dialog, "shown", False)) and bool(getattr(dialog, "already_shown", False))
+		and not getattr(dialog, "closing", False))
+
+
+def _dialoguriVolum(session):
+	"""Numai instantele globale ale sesiunii, fara importarea controlului sau ascultatori permanenti."""
+	modul = sys.modules.get("Components.VolumeControl")
+	control = getattr(getattr(modul, "VolumeControl", None), "instance", None)
+	if control is None or getattr(control, "session", None) is not session:
+		return ()
+	return tuple((fel, dialog) for fel, nume in (("volum", "volumeDialog"), ("mut", "muteDialog"))
+		for dialog in (getattr(control, nume, None),) if _dialogGlobalAratat(dialog))
+
+
 def stiva(session):
-	"""Ecranele deschise, de jos in sus: cele din session.dialog_stack (tupluri (ecran, aratat)) si cel de sus."""
-	ecrane = []
+	"""Stiva modala de jos in sus, cu dialogurile globale vizibile pastrate separat pentru fotografia textuala."""
+	ecrane = _StivaEcrane()
 	for el in list(getattr(session, "dialog_stack", None) or []):
 		d = el[0] if isinstance(el, tuple) else el
 		if d is not None:
@@ -1436,6 +2109,7 @@ def stiva(session):
 	sus = getattr(session, "current_dialog", None)
 	if sus is not None and (not ecrane or ecrane[-1] is not sus):
 		ecrane.append(sus)
+	ecrane.dialoguriGlobale = _dialoguriVolum(session)
 	return ecrane
 
 
@@ -1559,6 +2233,23 @@ def _textRand(e, adancime=0):
 		elif isinstance(x, (list, tuple)):
 			for y in x:
 				culege(y, ad + 1)
+		elif isinstance(x, dict):
+			# AS544 (06.12.2026): randul „indisponibil” din Extensii > Instalate e ('indisponibil', {nume, path, fel, mesaj,
+			# motiv}, pachet), iar dictul era sarit: echipa vedea „indisponibil” fara plugin si fara motiv. Acum numele si
+			# motivul (cel scurt pentru om, apoi textul tehnic, de ex. ImportError), fara cale
+			def sir(*chei):
+				for k in chei:
+					v = x.get(k)
+					if isinstance(v, str) and v.strip():
+						return " ".join(v.split())
+				return ""
+			nume = sir("nume", "name", "titlu", "title")
+			motiv, tehnic = sir("motiv", "reason"), sir("mesaj", "message")
+			if tehnic and tehnic != motiv:
+				motiv = "%s: %s" % (motiv, tehnic) if motiv else tehnic
+			for s in (nume, motiv):
+				if s and len(parti) < 3 and s[:200] not in parti:
+					parti.append(s[:200])
 		elif x is not None and not isinstance(x, (int, float, bool, bytes)):
 			# un rand facut dintr-un obiect (cautarea setarilor, listele noastre): numele lui
 			for nume in _ATRIBUTE_TEXT:
@@ -1719,12 +2410,32 @@ def _randuriServicii(nume, comp):
 	return rez
 
 
+def _randuriDialoguriGlobale(ecrane):
+	randuri = []
+	for fel, dialog in getattr(ecrane, "dialoguriGlobale", ()):
+		if not _dialogGlobalAratat(dialog):
+			continue
+		if fel == "mut":
+			randuri.append(_("Mut afișat: fără sunet"))
+		elif fel == "volum":
+			# Volume.setValue actualizeaza aceasta bara inclusiv fara VolumeText si in temele cu renderere.
+			# Driverul poate pastra alt nivel cat bara arata zero pe mut; nu il interogam aici.
+			try:
+				nivel = dialog.volumeBar.getValue()
+				if type(nivel) is not int or not 0 <= nivel <= 100:
+					raise ValueError("nivel")
+				randuri.append(_("Volum afișat: %d%%") % nivel)
+			except (AttributeError, TypeError, ValueError, RuntimeError):
+				randuri.append(_("Volum afișat: nivel necunoscut"))
+	return randuri
+
+
 def textEcran(ecrane, mod_ascii=False, ssh_deschis=False):
 	"""Textul ecranului de sus, pentru echipa: stiva (clasele si titlurile), listele cu randul ales, setarile
 	"eticheta = valoare", textele si tastele colorate, la fel cum se vad pe televizor. `ssh_deschis` ramane in
 	semnatura pentru apelurile de dinainte (nu mai schimba nimic)."""
 	if not ecrane:
-		return "(niciun ecran deschis)"
+		return mascheazaSecrete("\n".join(["(niciun ecran deschis)"] + _randuriDialoguriGlobale(ecrane)))
 	cap = []
 	for e in ecrane:
 		t = _titlu(e)
@@ -1733,6 +2444,7 @@ def textEcran(ecrane, mod_ascii=False, ssh_deschis=False):
 	parti = ["Ecrane: " + " > ".join(cap),
 		"Sus: %s (%s)" % (type(sus).__name__, _modul(sus)),
 		"Tastatura: " + ("câmp de text deschis (scrii cu op text)" if mod_ascii else "telecomanda")]
+	parti.extend(_randuriDialoguriGlobale(ecrane))
 	if "MessageBox" in _clase(sus):
 		parti.append("Warning: keys go to the message above the application; OK or EXIT closes this message first.")
 	parti.extend(_randuriDedesubt(ecrane))
@@ -1813,6 +2525,8 @@ def _randuriDedesubt(ecrane):
 				continue
 			text = _text(comp) or ""
 			if text.strip():
+				if componentaParola(e, comp, nume):
+					text = "***"
 				break
 		t = _titlu(e)
 		r = "Dedesubt: %s (%s)" % ('%s "%s"' % (type(e).__name__, t) if t else type(e).__name__, _modul(e))
@@ -1986,6 +2700,397 @@ def curataCapturaEchipa(octeti, ecrane, marime):
 		return _refuzCaptura("acoperirea campurilor private a cazut: %s" % type(e).__name__)
 
 
+class CapturaEchipa(bytes):
+	"""Octeti sanitizati local, fara original, geometrie sau metadate atasate."""
+
+
+class ObservatorCaptura(object):
+	"""Observa contractele Python ale GUI, fara sa schimbe vreun pixel pe receptor.
+	Contorul monoton respinge inclusiv inchidere/redeschidere si mutare/inapoi.
+	Nu este un observator al suprafetelor desenate de procese binare externe.
+	"""
+	def __init__(self):
+		import weakref
+		self.ecrane = weakref.WeakValueDictionary()
+		self.stiluri = weakref.WeakKeyDictionary()
+		self.private = weakref.WeakKeyDictionary()
+		self.texte_private = weakref.WeakKeyDictionary()
+		self.generatie = 0
+		self.instalat = False
+		self.eroare = False
+		self.activ = False
+		self.surse = None
+
+	def incepe(self):
+		# Chemata pe lucrator. GUI primeste numai instantaneul deja cules.
+		self.surse = _listaSurse(fortat=True)
+		self.activ = True
+
+	def termina(self):
+		self.activ = False
+		self.surse = None
+
+	def retine(self, ecran):
+		self.ecrane[id(ecran)] = ecran
+
+	def instaleaza(self, enigma, screen):
+		if self.instalat:
+			return
+		observator = self
+		def inveleste(functie, nume):
+			def apel(obj, *args, **kwargs):
+				try:
+					schimbare = True
+					if nume in ("show", "hide"):
+						vizibil = bool(obj.isVisible()) if hasattr(obj, "isVisible") else bool(getattr(obj, "shown", False))
+						schimbare = vizibil != (nume == "show")
+					elif nume == "setText" and args and observator.activ:
+						# Ceasul si banda publica nu muta campurile private. Trecerea unui
+						# text public la continut privat (inclusiv inapoi) schimba generatia.
+						precedent = getattr(_surse_captura_gui, "snapshot", None)
+						_surse_captura_gui.snapshot = observator.surse
+						try:
+							text_nou = str(args[0])
+							privat = len(text_nou) > 4096 or _textCuSecret(text_nou)
+						finally:
+							if precedent is None:
+								del _surse_captura_gui.snapshot
+							else:
+								_surse_captura_gui.snapshot = precedent
+						schimbare = bool(observator.private.get(obj) or observator.texte_private.get(obj) or privat)
+						observator.texte_private[obj] = privat
+					elif nume == "setText":
+						schimbare = False
+					if schimbare:
+						observator.generatie += 1
+				except Exception:
+					# Un proxy fara suport de observare refuza asistenta, nu operatia TV.
+					observator.eroare = True
+				rezultat = functie(obj, *args, **kwargs)
+				if nume in ("setFont", "setSecondFont", "setTextOffset", "setItemCornerRadius", "setSeperation",
+						"setContent", "setItemWidth", "setOrientation", "setGridSize", "setItemSpacing", "setZPosition"):
+					try:
+						observator.stiluri.setdefault(obj, {})[nume] = args
+					except (TypeError, AttributeError):
+						observator.eroare = True
+				return rezultat
+			return apel
+		# Numai metodele definite de clasa, pentru a nu inveli de doua ori mostenirile.
+		for nume in ("eWidget", "eWindow", "eLabel", "ePixmap", "eListbox", "eListboxPythonStringContent",
+				"eListboxPythonConfigContent", "eListboxPythonMultiContent", "eCanvas"):
+			clasa = getattr(enigma, nume, None)
+			if clasa is None:
+				continue
+			for metoda, functie in list(vars(clasa).items()):
+				if callable(functie) and (metoda.startswith(("set", "move", "entry", "invalidate")) or
+						metoda in ("show", "hide", "resize", "clear", "writeText")):
+					setattr(clasa, metoda, inveleste(functie, metoda))
+		initial = screen.__init__
+		def creeaza(obj, *args, **kwargs):
+			initial(obj, *args, **kwargs)
+			try:
+				observator.retine(obj)
+			except TypeError:
+				observator.eroare = True
+			observator.generatie += 1
+		screen.__init__ = creeaza
+		self.screen = screen
+		for nume in ("show", "hide", "doClose"):
+			functie = getattr(screen, nume, None)
+			if callable(functie):
+				setattr(screen, nume, inveleste(functie, nume))
+		self.instalat = True
+
+	def vizibile(self, session):
+		# Include ferestrele nemodale instantiate prin Screen, care nu sunt in dialog_stack.
+		for ecran in stiva(session):
+			self.retine(ecran)
+		# Ferestre create inaintea instalarii, pastrate de sesiune/ecran/controler.
+		vazute = set()
+		def culege(obj, nivel):
+			if nivel > 4 or id(obj) in vazute:
+				return
+			vazute.add(id(obj))
+			if len(vazute) > 2048:
+				raise ValueError("registru de ecrane prea mare")
+			if isinstance(obj, self.screen):
+				self.retine(obj)
+			if isinstance(obj, dict):
+				copii = list(obj.values()) + list(getattr(obj, "__dict__", {}).values())
+			elif isinstance(obj, (tuple, list)):
+				copii = obj
+			else:
+				copii = list(getattr(obj, "__dict__", {}).values())
+			for copil in copii:
+				if not isinstance(copil, (str, bytes, int, float, bool, type, types.ModuleType)):
+					culege(copil, nivel + 1)
+		culege(session, 0)
+		return [e for e in self.ecrane.values() if getattr(e, "shown", False) and
+			getattr(e, "instance", None) is not None and e.instance.isVisible() and not getattr(e, "closing", False)]
+
+
+def _elementePrivateCaptura():
+	"""Identitatile setarilor deja incarcate. Niciun import de plugin sau acces la disc."""
+	modul = sys.modules.get("Components.config")
+	rad = vars(modul).get("config") if modul else None
+	private, vazute = set(), set()
+	def culege(obj, cale):
+		if _esteElement(obj):
+			if campParola(obj) or (not any(c in _CLASE_DA_NU for c in _clase(obj)) and
+					(_numeSetarePrivata(cale) or _apiCompactaPrivata(cale, getattr(obj, "value", "")))):
+				private.add(id(obj))
+			return
+		if id(obj) in vazute:
+			return
+		vazute.add(id(obj))
+		if len(vazute) > 20000:
+			raise ValueError("arbore config prea mare")
+		if isinstance(obj, dict):
+			intrari = obj.items()
+		elif isinstance(obj, (tuple, list)):
+			intrari = enumerate(obj)
+		else:
+			continut = getattr(obj, "__dict__", {}).get("content")
+			intrari = getattr(continut, "items", {}).items()
+		for nume, copil in intrari:
+			culege(copil, cale + "." + str(nume))
+	if rad is not None:
+		culege(rad, "config")
+	return private
+
+
+def _privatCaptura(element, nume, private):
+	if campParola(element, nume) or id(element) in private:
+		return True
+	if any(c in _CLASE_DA_NU for c in _clase(element)):
+		return False
+	return (_numeSetarePrivata("config." + str(nume)) or
+		_apiCompactaPrivata("config." + str(nume), getattr(element, "value", "")) or
+		valoareCheieHex(_text(element) or ""))
+
+
+# Locul valorii unui rand de setari, ca in lib/gui/elistboxcontent.cpp (ConfigContent::paint, valueStart, labelRoom):
+# eticheta se termina cu cel putin VALUE_GAP (20 px) inaintea valorii, deci o margine sub acest gol acopera abaterile de
+# cateva pixeli ale glifelor (alinierea la dreapta se face dupa avansuri, latimea dupa cutia glifelor) fara sa atinga
+# eticheta. Fundalul golului nu e continut public. FSD0412A (04.12.2026): fara functie nativa noua.
+_GOL_VALOARE = 20
+_MARJA_VALOARE = 14
+
+
+def _latimeCaptura(text, font, latime):
+	"""Latimea cutiei glifelor unui text pe un singur rand, ca eTextPara din ConfigContent (getBoundBox().width()):
+	eLabel.calculateTextSize(..., nowrap) face acelasi calcul nativ, fara desen si fara widget."""
+	from enigma import eLabel, eSize
+	masura = getattr(eLabel, "calculateTextSize", None)
+	if masura is None:
+		raise ValueError("masurarea nativa a textului lipseste")
+	return masura(font, text, eSize(max(1, int(latime)), 100), True).width()
+
+
+def _zonaValoareConfig(comp, instanta, rand, indice, observator):
+	"""Locul valorii din contractul nativ ConfigContent text/mtext, in pixeli OSD.
+	Stilul vine din apelurile native observate, nu din presupuneri despre rezolutie.
+	"""
+	from enigma import gFont
+	x, y, w, h = _dreptunghi(instanta)
+	continut = getattr(comp, "l", None)
+	stil = observator.stiluri.get(instanta, {})
+	sep = observator.stiluri.get(continut, {}).get("setSeperation")
+	if not sep or any(k in stil for k in ("setItemWidth", "setOrientation", "setGridSize", "setItemSpacing")):
+		raise ValueError("geometrie ConfigList neobservata sau nesuportata")
+	item = continut.getItemSize()
+	w = item.width()
+	inaltime = instanta.getItemHeight()
+	sus = instanta.getTopIndex()
+	if inaltime <= 0 or w <= 0:
+		raise ValueError("marime ConfigList necunoscuta")
+	dy = (indice - sus) * inaltime
+	if dy < 0 or dy >= h:
+		return None
+	font = stil.get("setFont", (None,))[0] or gFont("Regular", 20)
+	font_val = stil.get("setSecondFont", (None,))[0] or gFont("Regular", 16)
+	# fonturile vazute de observator; altfel (puse inaintea lui sau implicite) nu avem masura sigura a valorii
+	fonturi = "setFont" in stil and "setSecondFont" in stil
+	offset = stil.get("setTextOffset", (None,))[0]
+	dx = offset.x() if offset is not None else 0
+	raza = stil.get("setItemCornerRadius", (0,))[0]
+	pad = max(0, min(dx, w // 4)) if raza else 0
+	eticheta, element = rand[:2]
+	eticheta = str(eticheta) if eticheta else ""
+	if len(eticheta) > 1024:
+		raise ValueError("eticheta prea lunga pentru masurare GUI")
+	ales = _indexAles(comp) == indice
+	multi = element(ales)
+	if not isinstance(multi, tuple) or len(multi) < 2 or multi[0] not in ("text", "mtext"):
+		raise ValueError("valoare ConfigList fara contract text")
+	valoare = str(multi[1])
+	if len(valoare) > 4096:
+		raise ValueError("valoare prea lunga pentru masurare GUI")
+	if not valoare:
+		return None
+	dreapta = w - pad
+	if not eticheta:
+		# fara eticheta valoarea e la stanga, pe tot randul: nimic public pe rand
+		return (x, y + dy, w, min(inaltime, h - dy))
+	if "\\c" in eticheta:
+		# culorile din eticheta nu sunt masurate la fel de calculateTextSize si de valueStart
+		raise ValueError("eticheta cu coduri de culoare")
+	# valueStart: locul valorii incepe la coloana, sau dupa o eticheta mai lata (cel mult doua treimi din rand);
+	# niciodata inaintea coloanei
+	start = int(sep[0])
+	if fonturi:
+		capat = dx + _latimeCaptura(eticheta, font, w) + _GOL_VALOARE
+		if capat > start:
+			start = max(start, min(w * 2 // 3, capat))
+	stanga = start
+	# Cutia glifelor nu numara spatiile, iar alinierea la dreapta le numara pe cele de la coada (in afara de ultimul):
+	# o valoare cu spatii la coada sta mai la stanga decat latimea ei; atunci, ca si la fonturile nevazute, la "mtext"
+	# (valoarea scrisa acum, cu cursorul) si la textul cu culori: tot locul valorii.
+	if fonturi and multi[0] == "text" and "\\c" not in valoare and valoare == valoare.rstrip():
+		# labelRoom: valoarea care incape sta la dreapta locului; mai lata, e taiata si incepe la loc
+		stanga = max(start, dreapta - _latimeCaptura(valoare, font_val, dreapta))
+	stanga = max(0, stanga - _MARJA_VALOARE)
+	if not stanga < dreapta:
+		raise ValueError("valoare ConfigList fara loc")
+	# Bitmapul glifei poate depasi avansul spre dreapta; pana la clipul randului.
+	return (x + stanga, y + dy, w - stanga, min(inaltime, h - dy))
+
+
+def planCapturaEchipa(session, observator):
+	if not observator.activ:
+		raise ValueError("fara captura activa")
+	precedent = getattr(_surse_captura_gui, "snapshot", None)
+	_surse_captura_gui.snapshot = observator.surse
+	try:
+		return _planCapturaEchipa(session, observator)
+	finally:
+		if precedent is None:
+			del _surse_captura_gui.snapshot
+		else:
+			_surse_captura_gui.snapshot = precedent
+
+
+def _planCapturaEchipa(session, observator):
+	"""Pe GUI: copia imutabila a geometriei si generatiei. Nu decodeaza imagini."""
+	from enigma import getDesktop
+	if not observator.instalat or observator.eroare:
+		raise ValueError("observator GUI indisponibil")
+	private = _elementePrivateCaptura()
+	zone, semne, proprietari = [], [], []
+	ecrane = observator.vizibile(session)
+	ecrane.sort(key=lambda e: observator.stiluri.get(e.instance, {}).get("setZPosition", (0,))[0])
+	stiva_actuala = stiva(session)
+	def tastaturaPrivata(ecran):
+		if "VirtualKeyBoard" not in _clase(ecran):
+			return False
+		if getattr(ecran, "hdsCampSecret", False):
+			return True
+		for dedesubt in reversed(stiva_actuala[:-1]):
+			for comp in dedesubt.values():
+				lista = getattr(comp, "list", ())
+				ales = _indexAles(comp)
+				if isinstance(lista, (tuple, list)) and ales is not None and 0 <= ales < len(lista):
+					rand = lista[ales]
+					if isinstance(rand, (tuple, list)) and len(rand) >= 2 and _esteElement(rand[1]):
+						return _privatCaptura(rand[1], rand[0], private)
+		return bool(getattr(ecran, "hdsCampSecret", False))
+	def adauga(zona, ecran, inst):
+		observator.private[inst] = True
+		zone.append(zona)
+		proprietari.append(ecran)
+	for ecran in ecrane:
+		semne.append((id(ecran), _dreptunghi(ecran.instance)))
+		for nume, comp in list(ecran.items()):
+			toate = _instanteComponenta(ecran, comp)
+			instante = [inst for inst in toate if inst.isVisible()]
+			if toate and not instante:
+				continue
+			lista = getattr(comp, "list", None)
+			if isinstance(lista, (tuple, list)):
+				for i, rand in enumerate(lista):
+					if not (isinstance(rand, (tuple, list)) and len(rand) >= 2 and _esteElement(rand[1])):
+						if _randSecret(rand):
+							raise ValueError("lista privata fara contract ConfigList")
+						continue
+					el = rand[1]
+					if not _privatCaptura(el, rand[0], private):
+						if _textCuSecret(_valoare(el)):
+							raise ValueError("valoare mixta fara geometria secretului")
+						continue
+					if not instante:
+						raise ValueError("ConfigList privat fara pozitie")
+					for inst in instante:
+						zona = _zonaValoareConfig(comp, inst, rand, i, observator)
+						if zona is not None:
+							adauga(zona, ecran, inst)
+				continue
+			text = _text(comp)
+			if text is not None and len(text) > 4096 and instante:
+				raise ValueError("text prea lung pentru analiza GUI")
+			secret = bool(getattr(comp, "hdsSecret", False)) or componentaParola(ecran, comp, nume)
+			secret = secret or (tastaturaPrivata(ecran) and str(nume) == "text" and
+				any(n in _clase(comp) for n in ("CampText", "Input")))
+			# Componente dedicate valorii, inclusiv StaticText -> renderer Label.
+			secret = secret or (text is not None and not str(nume).startswith("key_") and
+				(_numeSetarePrivata("config." + str(nume)) or _apiCompactaPrivata("config." + str(nume), text)))
+			if secret and text and (mascheazaSecrete(text) != text or re.search(r"[=:]|\r|\n", text)):
+				# Numele componentei nu dovedeste ca un text mixt contine numai valoarea.
+				raise ValueError("componenta privata cu text mixt")
+			if not secret:
+				if text and _textCuSecret(text) and instante:
+					raise ValueError("text mixt fara geometria secretului")
+				continue
+			if not instante:
+				if _desenata(ecran, comp):
+					raise ValueError("componenta privata fara pozitie")
+				continue
+			for inst in instante:
+				adauga(_dreptunghi(inst), ecran, inst)
+	for zona, proprietar in zip(zone, proprietari):
+		x, y, w, h = zona
+		pozitie = next(i for i, e in enumerate(ecrane) if e is proprietar)
+		for alt in ecrane[pozitie + 1:]:
+			a, b, c, d = _dreptunghi(alt.instance)
+			if x < a + c and a < x + w and y < b + d and b < y + h:
+				raise ValueError("regiune privata acoperita de alta fereastra")
+	marime = getDesktop(0).size()
+	return (observator.generatie, tuple(semne), tuple(zone), (marime.width(), marime.height()))
+
+
+def sanitizaCapturaEchipa(octeti, plan, latime_max=None):
+	"""Pe lucrator: imagine noua PNG, numai pixeli, fara EXIF/comentarii/thumbnail.
+	PNG conserva exact pixelii publici ai imaginii decodate, inclusiv pentru JPG.
+	"""
+	import io
+	import math
+	from PIL import Image, ImageDraw
+	_, _, zone, (w, h) = plan
+	if w <= 0 or h <= 0 or len(octeti) > 32 * 1024 * 1024:
+		raise ValueError("captura prea mare sau dimensiuni necunoscute")
+	with Image.open(io.BytesIO(octeti)) as sursa:
+		if sursa.format not in ("PNG", "JPEG") or sursa.width * sursa.height > 3840 * 2160:
+			raise ValueError("format sau dimensiuni nesuportate")
+		# frombytes nu mosteneste info, EXIF sau alte date din containerul original.
+		rgb = sursa.convert("RGB")
+		imagine = Image.frombytes("RGB", rgb.size, rgb.tobytes())
+	sx, sy = imagine.width / float(w), imagine.height / float(h)
+	desen = ImageDraw.Draw(imagine)
+	for x, y, latime, inaltime in zone:
+		if latime <= 0 or inaltime <= 0:
+			raise ValueError("regiune privata invalida")
+		x0, y0 = max(0, math.floor(x * sx)), max(0, math.floor(y * sy))
+		x1, y1 = min(imagine.width, math.ceil((x + latime) * sx)), min(imagine.height, math.ceil((y + inaltime) * sy))
+		if x1 > x0 and y1 > y0:
+			desen.rectangle((x0, y0, x1 - 1, y1 - 1), fill=(20, 28, 40))
+	if latime_max and imagine.width > latime_max:
+		# Micsorarea urmeaza mascarii. NEAREST nu amesteca un secret cu
+		# pixelii publici vecini; pixelii publici selectati raman identici.
+		imagine = imagine.resize((latime_max, max(1, imagine.height * latime_max // imagine.width)), Image.Resampling.NEAREST)
+	iesire = io.BytesIO()
+	imagine.save(iesire, format="PNG")
+	return CapturaEchipa(iesire.getvalue())
+
+
 def modAscii():
 	try:
 		from Components import HdsMouseEcran
@@ -2049,17 +3154,18 @@ class PeFir(object):
 
 
 def refuzTastaAsistenta(ecrane, cod):
-	"""Tastele de inchidere ale paginii asistentei raman numai la utilizator."""
+	"""Inchiderea ferestrei pastreaza sesiunea; pornirea si oprirea raman utilizatorului."""
 	if not ecrane:
 		return ""
 	clase = _clase(ecrane[-1])
 	if not any(n in clase for n in ("HdsAsistenta", "HdsAsistentaConcluzii", "HdsAsistentaTermeni", "HdsAsistentaAlege")):
 		return ""
-	# ROSU, EXIT/ESC si oprirea receptorului; numele Linux si aliasurile au aceleasi coduri.
-	inchide = cod in (398, 174, 1, 116, 142)
-	# Aceste pagini se inchid si cu OK/ENTER sau VERDE.
-	if any(n in clase for n in ("HdsAsistentaConcluzii", "HdsAsistentaTermeni", "HdsAsistentaAlege")):
-		inchide = inchide or cod in (352, 28, 399)
+	# ROSU si oprirea receptorului pot termina sesiunea. EXIT/ESC din panoul activ sau concluzii inchid numai
+	# fereastra, prin actiunea ei normala; concluziile se ascund la fel si cu OK/ENTER sau VERDE.
+	inchide = cod in (398, 116, 142)
+	# Paginile de pornire raman utilizatorului, inclusiv acordul cu OK/VERDE si iesirea fara pornire.
+	if any(n in clase for n in ("HdsAsistentaTermeni", "HdsAsistentaAlege")):
+		inchide = inchide or cod in (174, 1, 352, 28, 399)
 	return "Tasta refuzata: ecranul Asistenta este sus; tasta ar inchide ecranul sau ar opri asistenta. Numai utilizatorul poate iesi de aici." if inchide else ""
 
 

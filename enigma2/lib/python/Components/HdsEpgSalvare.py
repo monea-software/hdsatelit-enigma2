@@ -571,7 +571,9 @@ def _reimprospateaza(lista=None, nume=None):
 	try:
 		from Components.config import config
 		el = config.misc.hds_epg_loc
-		pastrat = el.value if el.value != INTERN else el.saved_value
+		# Alegerea salvata a fost restaurata de creeaza_setarea. Aici conteaza
+		# valoarea curenta, inclusiv "intern" ales cat inventarul era pe fir.
+		pastrat = el.value
 		el.setChoices(alegeri(pastrat, lista=lista, nume=nume), default=INTERN)
 		if pastrat and el.value != pastrat:
 			el.value = pastrat
@@ -591,34 +593,91 @@ def _citeste_alegerile():
 	return lista, dict((punct, _nume_disc(punct)) for punct, _ro in lista)
 
 
+_inventar_lacat = threading.Lock()
+_inventar_cerut = threading.Event()
+_inventar_generatie = 0
+_inventar_pornit = False
+
+
+def _opreste_inventarul():
+	# Trezeste lucratorul in repaus; o citire deja intrata in sistem nu se
+	# asteapta la iesire, iar rezultatul ei nu mai poate ajunge in configurare.
+	_inventar_cerut.set()
+
+
+_la_oprire.append(_opreste_inventarul)
+
+
+def _pune_inventarul(generatie, date, eroare):
+	if inchis() or generatie != _inventar_generatie:
+		return
+	if eroare is not None:
+		_jurnal("alegerile: %r" % (eroare,))
+	else:
+		_reimprospateaza(*date)
+
+
+def _citeste_inventarul(reactor):
+	"""Un singur lucrator dedicat, fara asteptare dupa UI sau scrierea ghidului."""
+	global _inventar_pornit
+	try:
+		while True:
+			_inventar_cerut.wait()
+			with _inventar_lacat:
+				if inchis():
+					return
+				generatie = _inventar_generatie
+				_inventar_cerut.clear()
+			date = eroare = None
+			try:
+				date = _citeste_alegerile()
+			except Exception as e:
+				eroare = e
+			if not inchis():
+				try:
+					reactor.callFromThread(_pune_inventarul, generatie, date, eroare)
+				except Exception as e:
+					_jurnal("livrarea alegerilor: %r" % (e,))
+			date = eroare = None
+	finally:
+		with _inventar_lacat:
+			_inventar_pornit = False
+
+
 def _reimprospateaza_pe_fir():
-	# numai pe receptor (montarile adevarate); probele de pe PC (MONTARI pus pe un fisier) vad alegerile pe loc, ca inainte
-	if MONTARI != "/proc/mounts" or not os.path.exists(MONTARI):
+	global _inventar_generatie, _inventar_pornit
+	if inchis():
+		return
+	if threading.current_thread() is not threading.main_thread():
+		try:
+			from twisted.internet import reactor
+			reactor.callFromThread(_reimprospateaza_pe_fir)
+		except ImportError:
+			pass
+		return
+	# Radacina temporara a CLI/probelor ramane sincrona. Pe sistemul real
+	# nici macar verificarea existentei montarilor nu se face pe UI.
+	if MONTARI != "/proc/mounts":
 		_reimprospateaza()
 		return
 	try:
 		from twisted.internet import reactor
 	except ImportError:
-		_reimprospateaza()
 		return
-
-	def pune(lista, nume):
-		if not inchis():
-			_reimprospateaza(lista, nume)
-
-	def lucru():
-		try:
-			lista, nume = _citeste_alegerile()
-		except Exception as e:
-			_jurnal("alegerile: %r" % (e,))
+	with _inventar_lacat:
+		if inchis():
 			return
-		if not inchis():
-			reactor.callFromThread(pune, lista, nume)
-	try:
-		import _thread
-		_thread.start_new_thread(lucru, ())
-	except Exception as e:
-		_jurnal("alegerile pe fir: %r" % (e,))
+		_inventar_generatie += 1
+		_inventar_cerut.set()
+		if _inventar_pornit:
+			return
+		_inventar_pornit = True
+		try:
+			import _thread
+			_thread.start_new_thread(_citeste_inventarul, (reactor,))
+		except Exception as e:
+			_inventar_pornit = False
+			_jurnal("alegerile pe fir: %r" % (e,))
 
 
 def _cand_salveaza(el):

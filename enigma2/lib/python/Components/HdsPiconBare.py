@@ -82,7 +82,17 @@ def _obiecte(ecran):
 
 def _numere(text):
 	try:
-		a, b = [int(v) for v in str(text).replace(" ", "").split(",")]
+		text = str(text)
+	except (ValueError, TypeError):
+		return None
+	# Cheia este numai textul, niciodata componenta sau ecranul; atributele se citesc la fiecare plan.
+	return _perecheNumere(text) if type(text) is str and len(text) <= 256 else _perecheNumere.__wrapped__(text)
+
+
+@lru_cache(maxsize=512)
+def _perecheNumere(text):
+	try:
+		a, b = [int(v) for v in text.replace(" ", "").split(",")]
 		return a, b
 	except (ValueError, TypeError):
 		return None
@@ -276,7 +286,14 @@ def _leaga():
 		return
 	try:
 		m = sys.modules["Components.config"]
+		try:
+			from Components.HdsListaSetari import setariSigle
+			zone = setariSigle()
+		except ImportError:
+			zone = ()
 		m.config.usage.hds_piconuri.addNotifier(_schimbata, initial_call=False)
+		for el in zone:
+			el.addNotifier(_schimbata, initial_call=False)
 		if hasattr(m.config.usage, "hds_bara_numar"):
 			m.config.usage.hds_bara_numar.addNotifier(_schimbata, initial_call=False)
 		_legat[0] = True
@@ -300,7 +317,15 @@ def sigle_vii():
 def _schimbata(_cfg=None):
 	"""Setarea s-a schimbat: fiecare sigla deschisa (si cele ale ecranelor create o data si ascunse) se cauta din nou
 	sau se ascunde, iar vecinii ei se muta odata cu ea (schimbat)."""
+	u = sys.modules["Components.config"].config.usage
+	context = None
+	if _cfg is not None and _cfg is getattr(u, "hds_piconuri_bara", None):
+		context = "bara"
+	elif _cfg is not None and _cfg is getattr(u, "hds_piconuri_lista", None):
+		context = "lista"
 	for r in sigle_vii():
+		if context is not None and getattr(r, "hdsContext", "general") != context:
+			continue
 		try:
 			r.changed((r.CHANGED_ALL,))
 			schimbat(r)

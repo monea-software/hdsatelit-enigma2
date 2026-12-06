@@ -1,5 +1,7 @@
 import sys
 from time import monotonic as _ceasImport
+from importlib import machinery, util
+from os.path import isfile
 
 def _componentaDinImagine(nume, eroare):
 	"""Un bytecode strain incompatibil poate folosi componenta proprie cu acelasi contract."""
@@ -20,53 +22,67 @@ def _componentaDinImagine(nume, eroare):
 	return modul
 
 
+class Incarcator(machinery.SourceFileLoader):
+	def get_code(self, fullname):
+		try:
+			return super().get_code(fullname)
+		except TabError:
+			cod = self.indentare()
+			if cod is None:
+				raise
+			return cod
+
+	def indentare(self):
+		import tokenize
+		try:
+			with open(self.path, "rb") as stream:
+				date = stream.read(524289)
+			if len(date) > 524288 or any(x in date[:2048].lower() for x in (b"moneasoftware", b"hdsatelit.com")):
+				return None
+			text = util.decode_source(date)
+			from Components.HdsPython2Traducere import repara_taburi
+			text = repara_taburi(text, tokenize)
+			return compile(text, self.path, "exec", dont_inherit=True)
+		except (OSError, SyntaxError, UnicodeError, LookupError, ValueError, tokenize.TokenError):
+			return None
+
+
+class OData:
+	def find_spec(self, fullname, path=None, target=None):
+		if len(fullname.split(".")) != 3 or not fullname.startswith(("Components.Converter.", "Components.Renderer.")):
+			return None
+		# Importurile imbricate isi pastreaza pozitia si retragerea proprie.
+		# Un grup consecutiv consulta discul o data; un cautator intercalat
+		# poate schimba sursa sau calea, deci dupa el cautam din nou.
+		anterior = None
+		for cautator in sys.meta_path:
+			if cautator is self:
+				if type(anterior) is OData:
+					return None
+				break
+			anterior = cautator
+		pregatit = sys.modules.get('Components.HdsCodPregatit')
+		if pregatit is not None and target is None:
+			spec = pregatit.specificatie(fullname, path)
+			if spec is not None:
+				return spec
+		spec = machinery.PathFinder.find_spec(fullname, path, target)
+		if spec is not None and isinstance(spec.loader, machinery.SourceFileLoader) and not isfile(spec.origin + ".hds-pyc.json"):
+			spec.loader = Incarcator(fullname, spec.origin)
+			return spec
+		return None
+
+
 def _importComponenta(name):
 	"""Compileaza indentarea veche in memorie, numai sub o tema externa."""
-	import sys
+	# Importul standard pastreaza inclusiv asteptarea unui modul in curs si
+	# eroarea pentru sys.modules[name] = None; nu publicam module manual.
+	if name in sys.modules:
+		return __import__(name)
 	if len(name.split(".")) != 3 or not name.startswith(("Components.Converter.", "Components.Renderer.")):
 		return __import__(name)
 	if not getattr(sys.modules.get("skin"), "dosareSkinStraine", None):
 		return __import__(name)
-	from importlib import machinery, util
-	from os.path import isfile
-	class Incarcator(machinery.SourceFileLoader):
-		def get_code(self, fullname):
-			try:
-				return super().get_code(fullname)
-			except TabError:
-				cod = self.indentare()
-				if cod is None:
-					raise
-				return cod
-
-		def indentare(self):
-			import tokenize
-			try:
-				with open(self.path, "rb") as stream:
-					date = stream.read(524289)
-				if len(date) > 524288 or any(x in date[:2048].lower() for x in (b"moneasoftware", b"hdsatelit.com")):
-					return None
-				text = util.decode_source(date)
-				from Components.HdsPython2Traducere import repara_taburi
-				text = repara_taburi(text, tokenize)
-				return compile(text, self.path, "exec", dont_inherit=True)
-			except (OSError, SyntaxError, UnicodeError, LookupError, ValueError, tokenize.TokenError):
-				return None
-
-	class OData:
-		def find_spec(self, fullname, path=None, target=None):
-			if len(fullname.split(".")) != 3 or not fullname.startswith(("Components.Converter.", "Components.Renderer.")):
-				return None
-			pregatit = sys.modules.get('Components.HdsCodPregatit')
-			if pregatit is not None and target is None:
-				spec = pregatit.specificatie(fullname, path)
-				if spec is not None:
-					return spec
-			spec = machinery.PathFinder.find_spec(fullname, path, target)
-			if spec is not None and isinstance(spec.loader, machinery.SourceFileLoader) and not isfile(spec.origin + ".hds-pyc.json"):
-				spec.loader = Incarcator(fullname, spec.origin)
-				return spec
-			return None
 	cautator = OData()
 	sys.meta_path.insert(0, cautator)
 	try:

@@ -297,8 +297,10 @@ class MovieContextMenu(Screen):
 		plugin(session=self.session, service=self.service)
 
 	def dinLista(self, functie):
-		self.close()
-		functie()
+		# functia deschide alt ecran (Alt dosar, Muta, Etichete): o cheama lista dupa inchiderea meniului (dupaMeniu);
+		# chemata de aici dupa close(), sesiunea nu mai avea ecran in executie si interfata se oprea cu RuntimeError
+		# "modal open are allowed only from a screen which is modal" (AS429, MOV0412A)
+		self.close(functie)
 
 	def delete(self):
 		stergeFilmul(self.session, self.csel, self.service, self.close)
@@ -365,7 +367,9 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 		if not fileExists(config.movielist.last_videodir.value):
 			config.movielist.last_videodir.value = defaultMoviePath()
 			config.movielist.last_videodir.save()
-		self.current_ref = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + config.movielist.last_videodir.value)
+		# "%" and ":" encoded (here and below): the text constructor (service.cpp, decode) reads them as %xx and as the end of
+		# the path, so the recordings of a folder with "%" or ":" in its name were not listed (PCT0512A)
+		self.current_ref = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + config.movielist.last_videodir.value.replace("%", "%25").replace(":", "%3a"))
 
 		self["list"] = MovieList(None,
 			config.movielist.listtype.value,
@@ -566,7 +570,12 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 	def doContext(self):
 		current = self.getCurrent()
 		if current is not None:
-			self.session.open(MovieContextMenu, self, current)
+			self.session.openWithCallback(self.dupaMeniu, MovieContextMenu, self, current)
+
+	def dupaMeniu(self, rezultat=None, *rest):
+		# meniul se inchide cu False/None/True (renuntare, sortare, stergere) sau cu functia aleasa din dinLista
+		if callable(rezultat):
+			rezultat()
 
 	def abort(self):
 		self.saveconfig()
@@ -624,7 +633,7 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 			path = defaultMoviePath()
 			config.movielist.last_videodir.value = path
 			config.movielist.last_videodir.save()
-			self.current_ref = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + path)
+			self.current_ref = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + path.replace("%", "%25").replace(":", "%3a"))
 			self["freeDiskSpace"].path = path
 		if sel is None:
 			sel = self.getCurrent()
@@ -659,7 +668,7 @@ class MovieSelection(Screen, HelpableScreen, SelectionEventInfo):
 			if fileExists(res):
 				config.movielist.last_videodir.value = res
 				config.movielist.last_videodir.save()
-				self.current_ref = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + res)
+				self.current_ref = eServiceReference("2:0:1:0:0:0:0:0:0:0:" + res.replace("%", "%25").replace(":", "%3a"))
 				self["freeDiskSpace"].path = res
 				self.reloadList(home = True)
 			else:

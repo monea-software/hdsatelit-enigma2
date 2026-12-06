@@ -741,23 +741,30 @@ def text_transponder(date):
 
 
 def citeste_lamedb(text, ritm=None):
-	"""Textul lamedb -> lista de Canal. Un fisier care nu se intelege da lista goala (nu ridica). ritm: Ritm, chemat la
-	fiecare transponder si serviciu (pauzele firului indexului)."""
+	"""Contractul public: text lamedb -> lista de Canal, inclusiv furnizorii dedusi."""
+	import io
 	text = _text_lista_repede(text)
-	randuri = text.split('\n')
-	if not randuri or not randuri[0].startswith('eDVB services /'):
-		return []
-	n = len(randuri)
-	i = 1
-	if i >= n or randuri[i].strip() != 'transponders':
-		return []
-	i += 1
+	def linii():
+		yield from io.StringIO(text)
+		if text.endswith('\n'):
+			yield ''
+	canale = list(_lamedb_randuri(linii(), Canal, ritm))
+	furnizori_pe_transponder(canale)
+	return canale
+
+
+def _lamedb_randuri(linii, fabrica, ritm=None):
+	linii = iter(linii)
+	if not next(linii, '').startswith('eDVB services /') or next(linii, '').strip() != 'transponders':
+		return
 	transpondere, frecvente = {}, {}
-	while i < n and randuri[i].strip() != 'end':
+	for linie in linii:
+		if linie.strip() == 'end':
+			break
 		if ritm is not None:
 			ritm()
-		cheie = randuri[i].strip().lower()
-		date = randuri[i + 1].strip() if i + 1 < n else ''
+		cheie = linie.strip().lower()
+		date = next(linii, '').strip()
 		poz = None
 		if date.startswith('s '):
 			try:
@@ -765,34 +772,33 @@ def citeste_lamedb(text, ritm=None):
 				if poz < 0:
 					poz += 3600
 			except (ValueError, IndexError):
-				poz = None
+				pass
 		elif date.startswith('c '):
 			poz = POZ_CABLU
 		elif date.startswith('t '):
 			poz = POZ_TERESTRU
 		transpondere[_cheie_tp(cheie)] = poz
 		frecvente[_cheie_tp(cheie)] = text_transponder(date)
-		# blocul se incheie cu „/"; sarim pana la el (un rand in plus nu strica citirea)
-		i += 1
-		while i < n and randuri[i].strip() != '/' and randuri[i].strip() != 'end':
-			i += 1
-		if i < n and randuri[i].strip() == '/':
-			i += 1
-	i += 1
-	if i >= n or randuri[i].strip() != 'services':
-		return []
-	i += 1
-	canale = []
-	while i + 2 < n and randuri[i].strip() != 'end':
+		sfarsit = ''
+		for sfarsit in linii:
+			if sfarsit.strip() in ('/', 'end'):
+				break
+		if sfarsit.strip() == 'end':
+			break
+	if next(linii, '').strip() != 'services':
+		return
+	for linie in linii:
+		if linie.strip() == 'end':
+			break
+		nume, date = next(linii, None), next(linii, None)
+		if nume is None or date is None:
+			break
 		if ritm is not None:
 			ritm()
-		cheie, nume, date = randuri[i].strip(), randuri[i + 1].rstrip('\r'), randuri[i + 2].rstrip('\r')
-		i += 3
-		c = _canal_lamedb(cheie, nume, date, transpondere, frecvente)
+		c = _canal_lamedb(linie.strip(), nume.rstrip('\r\n'), date.rstrip('\r\n'),
+			transpondere, frecvente, fabrica)
 		if c is not None:
-			canale.append(c)
-	furnizori_pe_transponder(canale)
-	return canale
+			yield c
 
 
 def _cheie_tp(cheie):
@@ -803,7 +809,7 @@ def _cheie_tp(cheie):
 		return None
 
 
-def _canal_lamedb(cheie, nume, date, transpondere, frecvente=None):
+def _canal_lamedb(cheie, nume, date, transpondere, frecvente=None, fabrica=Canal):
 	parti = cheie.split(':')
 	if len(parti) < 6:
 		return None
@@ -884,7 +890,7 @@ def _canal_lamedb(cheie, nume, date, transpondere, frecvente=None):
 	fara_nume = ' SID 0x' in nume and _NUME_SCANARE.match(nume) is not None
 	if furnizor.startswith('DVB-') and _FURNIZOR_SCANARE.match(furnizor):
 		furnizor = ''
-	return Canal(nume, ref, '%x:%x:%x:%x' % (sid, ns, tsid, onid), tip, stype, poz, sisteme,
+	return fabrica(nume, ref, '%x:%x:%x:%x' % (sid, ns, tsid, onid), tip, stype, poz, sisteme,
 		'criptat' if caids or steaguri & DX_CODAT else 'fta', rez, rez_et, cod, sigur, radio=(tip == 'radio'), ttx_lamedb=tpid is not None,
 		furnizor=furnizor, fara_nume=fara_nume, fs_lamedb=formate,
 		tp=(frecvente or {}).get((ns, tsid, onid), ''))
@@ -1111,27 +1117,38 @@ def _grupe_iptv(director):
 
 
 def citeste_buchet(text, nume_fisier, pozitii_feed=None, ritm=None):
-	"""Fluxurile dintr-un buchet (referintele DVB fara cale vin din lamedb) -> lista de Canal. ritm: Ritm, chemat la fiecare
-	intrare (pauzele firului indexului)."""
-	text = text_lista(text or "")
+	"""Contractul public: fluxurile unui buchet -> lista de Canal."""
+	text = text_lista(text or '')
+	return list(_buchet_randuri(lambda: text.splitlines(), nume_fisier, pozitii_feed, Canal, ritm))
+
+
+def _intrari_buchet(linii):
+	ref, descriere = None, None
+	for linie in linii:
+		linie = linie.rstrip('\r\n')
+		if linie.startswith('#SERVICE '):
+			if ref is not None:
+				yield ref, descriere
+			ref, descriere = linie[9:].strip(), None
+		elif linie.startswith('#DESCRIPTION ') and ref is not None and descriere is None:
+			descriere = linie[13:].strip()
+	if ref is not None:
+		yield ref, descriere
+
+
+def _buchet_randuri(linii, nume_fisier, pozitii_feed, fabrica, ritm=None):
 	pozitii_feed = pozitii_feed or {}
-	rez = []
-	intrari = []
 	grupa = ''
-	for linie in (text or '').splitlines():
-		linie = linie.rstrip('\r')
-		if linie.startswith('#NAME ') and nume_fisier.startswith(_PREFIX_GRUPA_IPTV):
-			grupa = linie[6:].strip()
-		elif linie.startswith('#SERVICE '):
-			intrari.append([linie[9:].strip(), None])
-		elif linie.startswith('#DESCRIPTION ') and intrari and intrari[-1][1] is None:
-			intrari[-1][1] = linie[13:].strip()
+	if nume_fisier.startswith(_PREFIX_GRUPA_IPTV):
+		for linie in linii():
+			if linie.startswith('#NAME '):
+				grupa = linie[6:].strip()
 	radio_buchet = nume_fisier.endswith('.radio')
 	marcaje_locuri = _marcaje_locuri()
 	# marcajul de deasupra: in buchetele DAB+ / DVB-T2 din satelit fiecare ansamblu (feed) are un marcaj cu numele lui
 	# (Hds/DabT2/buchete.py, intrari_noi), urmat de posturile lui
 	marcaj = ''
-	for ref, descriere in _cu_ritm(intrari, ritm):
+	for ref, descriere in _cu_ritm(_intrari_buchet(linii()), ritm):
 		parti = ref.split(':')
 		if len(parti) > 1 and parti[1] == '64':
 			# numai marcajele noastre (1:64:4844xxxx, Hds/DabT2/buchete.ref_marcaj) sunt ansambluri; un marcaj pus de om
@@ -1156,30 +1173,29 @@ def citeste_buchet(text, nume_fisier, pozitii_feed=None, ritm=None):
 		marcaj_dab = _marcaj_dab(simpla)
 		if marcaj_dab:
 			feed = _feed_din_url(cale, marcaj_dab)
-			c = Canal(nume, ref, cheie_mas, 'dab', stype, pozitii_feed.get(('dab', feed)), (), 'fta', (), '', '',
+			c = fabrica(nume, ref, cheie_mas, 'dab', stype, pozitii_feed.get(('dab', feed)), (), 'fta', (), '', '',
 				False, buchet=nume_fisier, radio=True, ansamblu=marcaj)
 		elif MARCAJ_IPTV in simpla or (nume_fisier.startswith(_PREFIX_GRUPA_IPTV) or nume_fisier == BUCHET_IPTV) and '://' in simpla:
 			# un canal de la furnizorul omului, si cand e pus de om in alt buchet; grupa furnizorului (#NAME) se cauta si ea
-			c = Canal(nume, ref, cheie_mas, 'iptv', stype, None, (), None, (), '', '', False, buchet=nume_fisier, radio=False,
+			c = fabrica(nume, ref, cheie_mas, 'iptv', stype, None, (), None, (), '', '', False, buchet=nume_fisier, radio=False,
 				ansamblu=grupa)
 		elif any(m in simpla for m in marcaje_locuri):
 			# un post al unui loc adaugat de o extensie, si cand e pus de om in alt buchet
-			c = Canal(nume, ref, cheie_mas, 'online', stype, None, (), None, (), '', '', False, buchet=nume_fisier,
+			c = fabrica(nume, ref, cheie_mas, 'online', stype, None, (), None, (), '', '', False, buchet=nume_fisier,
 				radio=radio_buchet or stype in TIPURI_RADIO)
 		elif MARCAJ_T2 in simpla:
 			feed = _feed_din_url(cale, MARCAJ_T2)
 			radio = stype in TIPURI_RADIO
-			c = Canal(nume, ref, cheie_mas, 't2', stype, pozitii_feed.get(('t2', feed)), (), None,
+			c = fabrica(nume, ref, cheie_mas, 't2', stype, pozitii_feed.get(('t2', feed)), (), None,
 				*(((), '') if radio else rez_din_tip_si_nume(stype, nume)),
 				'' if radio else COD_DIN_TIP.get(stype, ''), False, buchet=nume_fisier, radio=radio, ansamblu=marcaj)
 		elif '://' in simpla:
 			radio = radio_buchet or stype in TIPURI_RADIO
-			c = Canal(nume, ref, cheie_mas, 'internet', stype, None, (), None, (), '', '', False,
+			c = fabrica(nume, ref, cheie_mas, 'internet', stype, None, (), None, (), '', '', False,
 				buchet=nume_fisier, radio=radio)
 		else:
 			continue
-		rez.append(c)
-	return rez
+		yield c
 
 
 def _citeste_text(cale):
@@ -1384,6 +1400,200 @@ def _semnatura(cai):
 
 
 # ---------------------------------------------------------------- indexul
+
+
+# Blocurile limiteaza atat tabelele temporare de coduri, cat si memoria retinuta de un rezultat vechi.
+PAS_COMPACT = 512
+_CALDE = frozenset(('cheie', 'sufixe', 'masti', 'fara_nume', 'alte'))
+
+
+class _TamponDuplicat(Canal):
+	"""Un singur tampon reutilizat pentru intrarile care nu ajung in index."""
+	__slots__ = ()
+
+
+class _ValoriCompacte:
+	__slots__ = ('valori', 'coduri', 'tabel')
+
+	def __init__(self):
+		from array import array
+		self.valori, self.coduri, self.tabel = [], array('B'), {}
+
+	def _cod(self, valoare):
+		if self.tabel is None:
+			self.tabel = {}
+			for i, v in enumerate(self.valori):
+				try:
+					self.tabel[(type(v), v)] = i
+				except TypeError:
+					pass
+		cheie = (type(valoare), valoare)
+		try:
+			return self.tabel[cheie]
+		except (KeyError, TypeError):
+			cod = len(self.valori)
+			if cod >= (1 << (8 * self.coduri.itemsize)):
+				from array import array
+				self.coduri = array('H' if cod < 65536 else 'I', self.coduri)
+			self.valori.append(valoare)
+			try:
+				self.tabel[cheie] = cod
+			except TypeError:
+				pass
+			return cod
+
+	def ia(self, i):
+		return self.valori[self.coduri[i]]
+
+	def pune(self, i, valoare):
+		if i < len(self.coduri):
+			vechi = self.ia(i)
+			if vechi is valoare or (type(vechi) is type(valoare) and vechi == valoare):
+				return
+			# Actualizarile repetate nu pastreaza fara limita valorile iesite din folosinta.
+			if len(self.valori) > 2 * len(self.coduri) + 256:
+				from array import array
+				valori, coduri = self.valori, self.coduri
+				self.valori, self.coduri, self.tabel = [], array('B'), {}
+				for cod in coduri:
+					nou = self._cod(valori[cod])
+					self.coduri.append(nou)
+		cod = self._cod(valoare)
+		if i == len(self.coduri):
+			self.coduri.append(cod)
+		else:
+			self.coduri[i] = cod
+
+
+class _TextCompact:
+	__slots__ = ('date', 'offseturi', 'schimbari')
+
+	def __init__(self):
+		from array import array
+		self.date, self.offseturi, self.schimbari = bytearray(), array('I', [0]), {}
+
+	def ia(self, i):
+		if i in self.schimbari:
+			return self.schimbari[i]
+		p = self.offseturi[i]
+		if not self.date[p]:
+			return None
+		return self.date[p + 1:self.offseturi[i + 1]].decode('utf-8', 'surrogatepass')
+
+	def pune(self, i, valoare):
+		if i < len(self.offseturi) - 1:
+			self.schimbari[i] = valoare
+			return
+		self.date.append(0 if valoare is None else 1)
+		if isinstance(valoare, str):
+			self.date.extend(valoare.encode('utf-8', 'surrogatepass'))
+		elif valoare is not None:
+			self.schimbari[i] = valoare
+		self.offseturi.append(len(self.date))
+
+
+class _BlocCanale:
+	__slots__ = ('coloane', 'n')
+
+	def __init__(self):
+		self.n = 0
+		self.coloane = {a: (_TextCompact() if a in ('nume', 'ref') else _ValoriCompacte())
+			for a in Canal.__slots__ if a not in _CALDE}
+
+	def incheie(self):
+		for col in self.coloane.values():
+			if isinstance(col, _ValoriCompacte):
+				col.tabel = None
+
+
+class _CanalCompact:
+	__slots__ = ('_bloc', '_i', 'cheie', 'sufixe', 'masti', 'fara_nume', 'alte')
+
+
+def _camp_compact(atribut):
+	def ia(c):
+		return c._bloc.coloane[atribut].ia(c._i)
+	def pune(c, valoare):
+		c._bloc.coloane[atribut].pune(c._i, valoare)
+	return property(ia, pune)
+
+
+for _a in Canal.__slots__:
+	if _a not in _CALDE:
+		setattr(_CanalCompact, _a, _camp_compact(_a))
+for _a, _f in Canal.__dict__.items():
+	if callable(_f) and _a != '__init__':
+		setattr(_CanalCompact, _a, _f)
+
+
+class ColoaneCanale:
+	"""Secventa cu identitati stabile; constructorul si fotografia adauga direct in blocul curent."""
+	__slots__ = ('randuri', '_bloc')
+
+	def __init__(self):
+		self.randuri, self._bloc = [], None
+
+	def _nou(self):
+		if self._bloc is None or self._bloc.n == PAS_COMPACT:
+			if self._bloc is not None:
+				self._bloc.incheie()
+			self._bloc = _BlocCanale()
+		c = object.__new__(_CanalCompact)
+		c._bloc, c._i = self._bloc, self._bloc.n
+		self._bloc.n += 1
+		return c
+
+	def creeaza(self, *args, **kwargs):
+		c = self._nou()
+		Canal.__init__(c, *args, **kwargs)
+		return c
+
+	def adauga(self, c):
+		self.randuri.append(c)
+
+	def fotografie(self, c):
+		r = self._nou()
+		for a in Canal.__slots__:
+			setattr(r, a, getattr(c, a))
+		self.adauga(r)
+
+	def incheie(self):
+		for bloc in {c._bloc for c in self.randuri}:
+			bloc.incheie()
+		if self._bloc is not None:
+			self._bloc.incheie()
+
+	def __len__(self):
+		return len(self.randuri)
+
+	def __iter__(self):
+		return iter(self.randuri)
+
+	def __getitem__(self, i):
+		return self.randuri[i]
+
+	def __setitem__(self, i, valoare):
+		self.randuri[i] = valoare
+
+	def __eq__(self, alta):
+		return self.randuri == (alta.randuri if isinstance(alta, ColoaneCanale) else alta)
+
+	def __mul__(self, n):
+		return self.randuri * n
+
+	__rmul__ = __mul__
+
+	def __add__(self, alta):
+		return self.randuri + (alta.randuri if isinstance(alta, ColoaneCanale) else alta)
+
+	def __radd__(self, alta):
+		return alta + self.randuri
+
+	def sort(self, *args, **kwargs):
+		self.randuri.sort(*args, **kwargs)
+
+	def index(self, *args):
+		return self.randuri.index(*args)
 
 # 0.7.7 (UIF): pe firul indexului, list.sort pe cele ~23.500 de canale ale unei liste mari compara cheile in C cu lacatul
 # Python tinut, ~0,35 s pe ARM, cat firul enigma2 nu poate lucra. Index(complet=False) le sorteaza pe bucati de
@@ -1761,17 +1971,14 @@ class Index(object):
 			piste_marcaj = (trasaturi.versiune, None, limba_receptor)
 		v = getattr(masurari, 'versiune', None)
 		marcaj = (masurari, v) if v is not None else (None, None)
-		canale, bucata = [], []
+		canale = ColoaneCanale()
 		for i, c in enumerate(self.canale):
-			bucata.extend(getattr(c, a) for a in Canal.__slots__)
-			if i % pas == pas - 1:
-				canale.append(tuple(bucata))
-				bucata = []
+			canale.fotografie(c)
+			if i % min(pas, PAS_COMPACT) == min(pas, PAS_COMPACT) - 1:
+				if generatie != _GENERATIE_INDEX:
+					raise RuntimeError(_('Pregătirea indexului a fost înlocuită.'))
 				yield
-		if bucata:
-			canale.append(tuple(bucata))
-		# Freeze batches, avoiding one tracked tuple allocation per channel.
-		canale = tuple(canale)
+		canale.incheie()
 		if nume_limba is not None:
 			nume_limba(limba_receptor or '')
 		biti = _ingheata_index(self.biti)
@@ -1803,8 +2010,7 @@ class Index(object):
 					time.sleep(0.001)
 					ceas_ritm[0] = time.perf_counter()
 			try:
-				poz_cheie = Canal.__slots__.index('cheie_mas')
-				chei = B.tabel_chei(valori[poz_cheie] for valori in _randuri_index(canale)) if B else {}
+				chei = B.tabel_chei(c.cheie_mas for c in canale) if B else {}
 				decodate = {}
 				for k, f in fotografii:
 					functii = tuple(functie for identitate, functie in vederi if identitate == k)
@@ -1823,19 +2029,15 @@ class Index(object):
 						date.append(dict((k, valori.get(canonica)) for k, canonica in chei.items()))
 				m, p = date
 				x = object.__new__(Index)
-				x.biti, x.pozitii, x.canale = _dezgheata_index(biti), pozitii, []
+				x.biti, x.pozitii, x.canale = _dezgheata_index(biti), pozitii, canale
 				x.masurari_aplicate = {}
 				x.limba_receptor = limba_receptor
 				x.limbi = {'lsunet': [], 'lsub': []}
 				limbi = set()
-				for valori in _randuri_index(canale):
+				for c in canale:
 					ritm()
 					if oprit.is_set():
 						return
-					c = object.__new__(Canal)
-					for a, valoare in zip(Canal.__slots__, valori):
-						setattr(c, a, valoare)
-					x.canale.append(c)
 					k = c.cheie_mas
 					masurare = m.get(k) if k else None
 					if masurare:
@@ -1863,6 +2065,7 @@ class Index(object):
 					ritm()
 					if oprit.is_set():
 						return
+				canale.incheie()
 				rez['index'], rez['numere'] = x, _numere_optiuni(numere, ritm)
 				rez['sarite'] = dict((k, v[1]) for k, v in decodate.items())
 				decodate.clear()
@@ -2099,27 +2302,71 @@ def semnatura(director=DIRECTOR, pozitii_feed=None):
 	return (director, _semnatura(cai), tuple(sorted((pozitii_feed or {}).items(), key=repr)))
 
 
+def _linii_index(cale, buchet=False):
+	try:
+		f = open(cale, 'r', encoding='utf-8', errors='surrogateescape', newline=None if buchet else '\n')
+	except (IOError, OSError):
+		return
+	# O eroare dupa deschidere anuleaza constructia, fara a declara completa o lista citita partial.
+	with f:
+		ultima = ''
+		for linie in f:
+			ultima = linie
+			linie = _text_lista_repede(linie)
+			if buchet:
+				yield from linie.splitlines()
+			else:
+				yield linie
+		if not buchet and ultima.endswith('\n'):
+			yield ''
+
+
 def construieste(director=DIRECTOR, pozitii_feed=None, complet=True, ritm=None):
-	"""Citirea lamedb-ului si a buchetelor si indexul, fara masuratori si piste (cu tabelul cheilor pentru baza unica,
-	_tabel_chei). Numai fisiere si obiecte noi, nimic din enigma2 si nimic comun: se poate chema de pe un fir.
-	ritm: Ritm, numai pe firul indexului (pauzele lui); None pe orice alt fir (fara pauze, ca inainte).
-	-> (semnatura, Index)."""
+	"""Index privat construit direct pe coloane, numai din fisiere, fara apeluri enigma."""
 	sem = semnatura(director, pozitii_feed)
 	buchete = fisiere_buchete(director)
 	grupe_online = _grupe_online(director, buchete)
 	canonice = {g[0] for g in grupe_online}
-	canale = citeste_lamedb(_citeste_text(os.path.join(director, 'lamedb')) or '', ritm)
-	grupe_online_canale = {}
-	for b in buchete:
-		intrari = citeste_buchet(_citeste_text(os.path.join(director, b)), b, pozitii_feed, ritm)
-		if b in canonice:
-			grupe_online_canale[b] = [c.cheie_mas or c.ref for c in intrari]
-		canale.extend(intrari)
-	numar_radacina_online = sum(1 for c in canale if c.buchet == BUCHET_IPTV)
-	# acelasi flux in doua buchete: o singura data. Copia pastrata (de pilda din Favorite, fara marcaj) ia ansamblul
-	# postului DAB+ / DVB-T2 din copia din buchetul lui, unde marcajul de deasupra il da (la fel grupa unui canal IPTV)
-	vazute, unice = {}, []
-	for c in _cu_ritm(canale, ritm):
+	unice = ColoaneCanale()
+	vazute, grupe_online_canale = {}, {}
+	numar_radacina_online = 0
+	tampon = object.__new__(_TamponDuplicat)
+
+	def fabrica(*args, **kwargs):
+		if (args[2] or args[1]) in vazute:
+			Canal.__init__(tampon, *args, **kwargs)
+			return tampon
+		return unice.creeaza(*args, **kwargs)
+
+	def surse():
+		# Furnizorii se deduc numai din lamedb, inaintea adaugarii fluxurilor.
+		furnizori = {}
+		for c in _lamedb_randuri(_linii_index(os.path.join(director, 'lamedb')), fabrica, ritm):
+			if c.furnizor and not c.fara_nume and c.cheie_mas:
+				transponder = c.cheie_mas.split(':', 1)[1]
+				numere = furnizori.setdefault(transponder, {})
+				numere[c.furnizor] = numere.get(c.furnizor, 0) + 1
+			yield c
+		for c in unice:
+			if c.fara_nume and not c.furnizor and c.cheie_mas:
+				numere = furnizori.get(c.cheie_mas.split(':', 1)[1])
+				if numere:
+					c.furnizor = min(numere, key=lambda f: (-numere[f], f))
+					c.cheie, c.sufixe = normalizeaza(c.text_cautat()), None
+		furnizori.clear()
+		for b in buchete:
+			chei = [] if b in canonice else None
+			for c in _buchet_randuri(lambda: _linii_index(os.path.join(director, b), buchet=True), b,
+					pozitii_feed, fabrica, ritm):
+				if chei is not None:
+					chei.append(c.cheie_mas or c.ref)
+				yield c
+			if chei is not None:
+				grupe_online_canale[b] = chei
+
+	for c in _cu_ritm(surse(), ritm):
+		if c.buchet == BUCHET_IPTV:
+			numar_radacina_online += 1
 		k = c.cheie_mas or c.ref
 		pastrat = vazute.get(k)
 		if pastrat is not None:
@@ -2132,7 +2379,9 @@ def construieste(director=DIRECTOR, pozitii_feed=None, complet=True, ritm=None):
 				pastrat.alte = cuvinte_flux(pastrat.tip, c.ansamblu) if pastrat.tip in CUVINTE_FEL else ()
 			continue
 		vazute[k] = c
-		unice.append(c)
+		unice.adauga(c)
+	unice.incheie()
+	del vazute
 	index = Index(unice, complet=complet, ritm=ritm)
 	index.grupe_online = grupe_online
 	index.grupe_online_canale = grupe_online_canale

@@ -461,6 +461,7 @@ class PluginComponent:
 		self.amanate = {}           # calea pluginului -> descriptorul care asteapta repornirea interfetei
 		self.amanateToate = {}      # calea pluginului -> toti descriptorii lui amanati (activeazaAcum)
 		self._codAmanateAnuntate = set()
+		self._incompatibileAnuntate = set()
 		self.fisiereImagineLipsa = []
 		self._verificareFisiereImagine = False
 		try:
@@ -501,6 +502,15 @@ class PluginComponent:
 					print('[PluginComponent] avertizarea fisierelor imaginii:', type(exc).__name__)
 
 		def lucru():
+			try:
+				# PRF0312B (03.12.2026): la pornirea interfetei verificarea (stat pe fiecare fisier al pachetului imaginii) lua
+				# lacatul Python chiar dupa RunReactor, cand firul interfetei raspunde primei cereri web (17 din 39 de stive ale
+				# lucratorului in primele 20 s pe .129); acum asteapta poarta pornirii (Components/HdsDateFundal), ca firele
+				# grele. Dupa pornire (o recitire a listei) poarta e deschisa si verificarea merge imediat, ca inainte.
+				from Components import HdsDateFundal
+				HdsDateFundal.asteaptaPornirea()
+			except Exception as exc:
+				print('[PluginComponent] poarta pornirii:', type(exc).__name__)
 			try:
 				from Components.HdsPluginuriImagine import verificaFisiereImagine
 				rez = verificaFisiereImagine()
@@ -641,6 +651,15 @@ class PluginComponent:
 					print("[PluginComponent] fisierele pentru pluginurile altor imagini:", ", ".join(scrise))
 			except Exception as exc:
 				print("[PluginComponent] HdsPluginuriExterne:", exc)
+			# HDSatelit STK0512A: extensiile puse pe stick (Components/HdsAplicatiiStick) se leaga inainte de prima citire,
+			# ca un stick montat azi in alt loc (/media/usb in loc de /media/hdd) sa le aduca de la pornire; numai legatura
+			# stabila si destinatia opkg (reconcilierea intreaga ramane la pornirea sesiunii); fara stick legat nu face
+			# nimic, iar cu stickul scos legaturile lor raman fara tinta si dosarele lor sunt sarite mai jos
+			try:
+				from Components import HdsAplicatiiStick
+				HdsAplicatiiStick.reparaRepede()
+			except Exception as exc:
+				print("[PluginComponent] HdsAplicatiiStick:", exc)
 		# the first read is the start of the interface, before the first heartbeat
 		semn = None if self.firstRun else _SemnRecitire()
 		try:
@@ -777,8 +796,18 @@ class PluginComponent:
 							if alt is not None:
 								# un modul al pluginului e facut pentru alt Python: nu s-a incarcat, interfata merge mai departe
 								self._puneEroare(c, pluginname, path, "alt_python", _textEroare(alt))
-								self.warnings.append((c + "/" + pluginname, self._motiv(self.erori[c + "/" + pluginname])))
+								self._avertizeazaIncompatibil(c, pluginname)
 								_raporteazaAltPython(c, pluginname, alt)
+								continue
+							try:
+								from Components.HdsPluginExtern import motivIncompatibil, PLUGINURI_IMAGINE
+								incompatibil = c + "/" + pluginname not in PLUGINURI_IMAGINE and motivIncompatibil(exc)
+							except Exception:
+								incompatibil = False
+							if incompatibil:
+								self._puneEroare(c, pluginname, path, "incompatibil", str(incompatibil))
+								self._avertizeazaIncompatibil(c, pluginname)
+								_raporteazaIncarcare(c, pluginname, exc, etapa)
 								continue
 							self.warnings.append( (c + "/" + pluginname, str(exc)) )
 							self._puneEroare(c, pluginname, path, etapa, _textEroare(exc), _modulLipsa(exc))
@@ -900,8 +929,16 @@ class PluginComponent:
 			# modulul Python care lipseste (ModuleNotFoundError.name): Components/HdsModuleLipsa.py il poate aduce din feed
 			self.erori[categorie + "/" + nume]["modul"] = modul
 
+	def _avertizeazaIncompatibil(self, categorie, nume):
+		cheie = categorie + "/" + nume
+		if cheie not in self._incompatibileAnuntate:
+			self._incompatibileAnuntate.add(cheie)
+			self.warnings.append((cheie, self._motiv(self.erori[cheie])))
+
 	def _motiv(self, eroare):
 		fel = eroare["fel"]
+		if fel == "incompatibil":
+			return _("Plugin extern incompatibil (neîncărcat): %s") % eroare["mesaj"]
 		if fel == "pyc_adaptare" and HdsPycCompat is not None:
 			return HdsPycCompat.textStare(eroare["path"]) or eroare["mesaj"]
 		if fel == "mod_sigur":

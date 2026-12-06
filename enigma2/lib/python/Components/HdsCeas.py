@@ -96,10 +96,17 @@ SALVARE_OPRIRE_S = 2.0           # discul blocat nu tine firul care inchide inte
 
 MODURI = ("auto", "ntp", "dvb")
 MOD_IMPLICIT = "auto"
+
+
+def N_(text):
+	"""Marcaj de catalog, tradus de ConfigSelection sau de pagina web la afisare."""
+	return text
+
+
 SERVERE = (
-	("ro.pool.ntp.org", "ro.pool.ntp.org (România)"),
-	("europe.pool.ntp.org", "europe.pool.ntp.org (Europa)"),
-	("pool.ntp.org", "pool.ntp.org (Global)"),
+	("ro.pool.ntp.org", N_("ro.pool.ntp.org (România)")),
+	("europe.pool.ntp.org", N_("europe.pool.ntp.org (Europa)")),
+	("pool.ntp.org", N_("pool.ntp.org (Global)")),
 	("time.cloudflare.com", "time.cloudflare.com"),
 	("time.google.com", "time.google.com"),
 )

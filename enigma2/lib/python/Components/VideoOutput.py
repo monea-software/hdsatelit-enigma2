@@ -1296,28 +1296,37 @@ def hdmiRecoveryContext(nav, output=None, sesiune=None):
 		calibrare = any(el is not None and (int(el.value) != 0 or el.isChanged())
 			for el in (margini.get(nume) for nume in ("cal_left", "cal_top", "cal_width", "cal_height")))
 		if output is None or output.simulation or not mod or not mod.startswith("2160p"):
+			context["motiv_jurnal"] = "ieșirea 4K nu este disponibilă"
 			context["motiv"] = _("ieșirea 4K nu este disponibilă")
 		elif inStandby():
+			context["motiv_jurnal"] = "receptorul este în standby; fără reaplicare"
 			context["motiv"] = _("receptorul este în standby; fără reaplicare")
 		elif videoChanged():
+			context["motiv_jurnal"] = "setări video neconfirmate; fără reaplicare"
 			context["motiv"] = _("setări video neconfirmate; fără reaplicare")
 		elif calibrare:
+			context["motiv_jurnal"] = "margini de ecran configurate; geometria nu se verifică automat"
 			context["motiv"] = _("margini de ecran configurate; geometria nu se verifică automat")
 		elif sesiune is not None and any("Scan" in cls.__name__ or "Wizard" in cls.__name__
 			or cls.__name__ == "VideoSetup" for cls in type(getattr(sesiune, "current_dialog", None)).__mro__):
+			context["motiv_jurnal"] = "configurare sau scanare în curs; fără reaplicare"
 			context["motiv"] = _("configurare sau scanare în curs; fără reaplicare")
 		elif nav is None or nav.getRecordings() or (getattr(nav, "RecordTimer", None) is not None
 			and nav.RecordTimer.isRecording()):
+			context["motiv_jurnal"] = "înregistrare în curs sau navigare indisponibilă; fără reaplicare"
 			context["motiv"] = _("înregistrare în curs sau navigare indisponibilă; fără reaplicare")
 		else:
 			ref = nav.getCurrentlyPlayingServiceReference()
 			if ref is None or ref.getPath() or nav.getCurrentService() is None:
+				context["motiv_jurnal"] = "nu rulează un canal live; fără reaplicare"
 				context["motiv"] = _("nu rulează un canal live; fără reaplicare")
 			elif timeshiftOn(nav, necunoscut=True):
+				context["motiv_jurnal"] = "timeshift în curs; fără reaplicare"
 				context["motiv"] = _("timeshift în curs; fără reaplicare")
 			else:
 				context["permis"] = True
 	except Exception:
+		context["motiv_jurnal"] = "starea redării nu se poate verifica; fără reaplicare"
 		context["motiv"] = _("starea redării nu se poate verifica; fără reaplicare")
 	return context
 

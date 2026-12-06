@@ -26,7 +26,16 @@ import json
 import os
 import shutil
 import threading
-from gettext import gettext as _
+
+
+
+def _(text):
+    """Traducerea mesajelor la folosire; uneltele PC pastreaza sursa."""
+    try:
+        from builtins import _ as translate
+    except ImportError:
+        return text
+    return translate(text)
 
 FELURI = ("Extensions", "SystemPlugins")
 DOSAR_PLUGINURI = "/usr/lib/enigma2/python/Plugins"
@@ -73,10 +82,10 @@ def stergeCopia(cale, dosare=None, radacina=DOSAR_PLUGINURI):
 		cale = os.path.normpath(cale or "")
 		categorie, nume = os.path.basename(os.path.dirname(cale)), os.path.basename(cale)
 		if categorie not in FELURI or not nume or os.path.normpath(os.path.join(radacina, categorie, nume)) != cale:
-			return False, "nu e un dosar de plugin: %s" % cale
+			return False, _("nu e un dosar de plugin: %s") % cale
 		bun = copieDubla(categorie, nume, dosare)
 		if not bun:
-			return False, "%s/%s nu mai e copie dubla" % (categorie, nume)
+			return False, _("%s/%s nu mai e copie dubla") % (categorie, nume)
 		if os.path.islink(cale):
 			os.unlink(cale)
 		else:

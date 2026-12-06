@@ -738,6 +738,7 @@ class InfoBarChannelSelection:
 			print("[InfoBar] HdsCanalTinut: %r" % (e,))
 		#instantiate forever
 		self.servicelist = self.session.instantiateDialog(ChannelSelection)
+		self.onClose.append(self._hdsInchideListaAudio)
 
 		# ecranul negru la pornire:
 		# ChannelSelection are propriul mecanism intern (lastChannelRootTimer,
@@ -1097,6 +1098,7 @@ class InfoBarChannelSelection:
 		t.start(500, True)
 
 	def showTvChannelList(self, zap=False):
+		self._hdsRadioListaExplicita = None
 		self.servicelist.setModeTv()
 		if zap:
 			self.servicelist.zap()
@@ -1105,6 +1107,9 @@ class InfoBarChannelSelection:
 		self.session.execDialog(self.servicelist)
 
 	def showRadioChannelList(self, zap=False):
+		alege = getattr(self, "_hdsAlegeListaRadioAudio", None)
+		if alege is not None:
+			alege()
 		self.servicelist.setModeRadio()
 		if zap:
 			self.servicelist.zap()
@@ -1128,6 +1133,79 @@ class InfoBarChannelSelection:
 
 	def historyNext(self):
 		self.servicelist.historyNext()
+
+	def _hdsInchideListaAudio(self):
+		self._hdsListaAudioInchisa = True
+		self._hdsRadioListaExplicita = None
+
+	def _hdsIstoricListaAudio(self):
+		lista = getattr(self, "servicelist", None)
+		istoric = getattr(lista, "history", ())
+		poz = getattr(lista, "history_pos", -1)
+		return istoric[poz] if 0 <= poz < len(istoric) else None
+
+	def _hdsAlegeListaRadioAudio(self):
+		# O singura intrare tinuta ca marcaj, fara referinte la ferestre. Chiar acelasi post ales explicit din Radio
+		# ramane pe traseul radio; un zap ulterior din buchetul TV scrie o alta intrare in istoric.
+		self._hdsRadioListaExplicita = self._hdsIstoricListaAudio() or True
+
+	def _hdsListaOrigineAudio(self, sus=None):
+		"""Lista curenta a unui serviciu audio dintr-un buchet TV, fara schimbarea redarii sau a modului."""
+		sesiune = getattr(self, "session", None)
+		lista = getattr(self, "servicelist", None)
+		if sesiune is None or lista is None or getattr(self, "_hdsListaAudioInchisa", False):
+			return False
+		if getattr(lista, "mode", -1) != 0 or getattr(self, "hdsListaRadioDeschisa", False):
+			return False
+		if getattr(lista, "movemode", False) or getattr(lista, "bouquet_mark_edit", 0):
+			return False
+		ref = sesiune.nav.getCurrentlyPlayingServiceReference()
+		if ref is None or not ref.valid():
+			return False
+		if not self._hdsPeRadio():
+			from Components.HdsRadioDate import este_radio_ref
+			if not este_radio_ref(ref.toString()):
+				return False
+		original = getattr(sesiune.nav, "getCurrentServiceReferenceOriginal", None)
+		original = original() if original is not None else None
+		if original is not None and original.valid():
+			ref = original
+		intrare = self._hdsIstoricListaAudio()
+		explicit = getattr(self, "_hdsRadioListaExplicita", None)
+		if (explicit is True and intrare is None) or (explicit is not None and intrare is explicit):
+			return False
+		if intrare and len(intrare) > 1 and intrare[-1] == ref:
+			cale = intrare[:-1]
+		elif explicit is None and lista.getCurrentSelection() == ref:
+			# Pornirea fara istoric: numai selectia exacta, niciodata simplul tip radio al serviciului.
+			cale = getattr(lista, "servicePath", ())[:]
+		else:
+			return False
+		if not cale or any(not r.valid() for r in cale):
+			return False
+		buchet = cale[-1].getPath()
+		parti = buchet.split('"')
+		if 'FROM BOUQUET "' not in buchet or len(parti) < 3 or not parti[1].endswith(".tv"):
+			return False
+		continut = eServiceCenter.getInstance().list(cale[-1])
+		if continut is None or ref.toString() not in (continut.getContent("S", True) or ()):
+			return False
+		# Ca setHistoryPath din API-ul listei: servicePath este aliasul listei TV, deci se modifica in loc.
+		if list(getattr(lista, "servicePath", ())) != list(cale):
+			del lista.servicePath[:]
+			lista.servicePath += cale
+			lista.setRoot(cale[-1])
+		lista.setCurrentSelection(ref)
+		self._hdsRadioListaExplicita = None
+		if sus is not None:
+			from Components.HdsSageti import cursor_pe_canal
+			if not cursor_pe_canal():
+				if sus:
+					lista.moveUp()
+				else:
+					lista.moveDown()
+		sesiune.execDialog(lista)
+		return True
 
 	def _hdsPeRadio(self):
 		radio = getattr(self, "hdsRadio", None)
@@ -1238,7 +1316,10 @@ class InfoBarChannelSelection:
 
 	def _hdsListaDinOk(self):
 		alegere = getattr(config.usage, "hds_ok_privire", None)
-		if getattr(alegere, "value", "bara") != "lista" or not self._hdsTastePrivitActive():
+		if getattr(alegere, "value", "bara") != "lista":
+			return False
+		flux = getattr(self, "_hdsFluxInDirect", None)
+		if not self._hdsTastePrivitActive() and not (flux is not None and flux()):
 			return False
 		self.openServiceList()
 		return True
@@ -1266,6 +1347,9 @@ class InfoBarChannelSelection:
 		from Components.HdsSageti import sageata
 		fel = sageata(sus)
 		if fel == "current":
+			origine = getattr(self, "_hdsListaOrigineAudio", None)
+			if origine is not None and origine(sus):
+				return
 			fel = "radio" if self._hdsPeRadio() else "tv"
 		if fel in ("zap", "zap_invers"):
 			if sus == (fel == "zap"):
@@ -1311,6 +1395,9 @@ class InfoBarChannelSelection:
 		return deschide(self, mini=mini)
 
 	def openServiceList(self):
+		origine = getattr(self, "_hdsListaOrigineAudio", None)
+		if origine is not None and origine():
+			return
 		iptv = getattr(self, "_hdsIptvClasic", None)
 		if iptv is not None and iptv():
 			return
@@ -1937,6 +2024,73 @@ class InfoBarSeek:
 		self.lockedBecauseOfSkipping = False
 
 		self.__seekableStatusChanged()
+		self.__hdsPregatesteAsteptarea()
+
+	# HDSatelit (SLT0412A, 04.12.2026): ServiceApp (exteplayer3, gstplayer; 4097 cu „inlocuieste servicemp3”, 5001,
+	# 5002, deci si MediaPlayer2) trimite evStart inainte sa porneasca playerul si nu trimite niciodata
+	# evSeekableStatusChanged. Cu peticul nostru 0007 (fara durata pozitiva nu se deruleaza) isCurrentlySeekable() e 0
+	# la evStart, iar __seekableStatusChanged lasa SeekActions dezlegata pentru tot filmul: 1/3/4/6/7/9, << >>, pauza nu
+	# faceau nimic si nu ajungeau nici in jurnal. Cand serviciul are interfata de derulare, dar inca nu e derulabil,
+	# intrebarea se repeta rar (pasii de mai jos, ~1 minut de la pornire si din nou de la primul evUpdatedInfo, pe care
+	# ServiceApp il da la o secunda dupa pornirea reala); prima intrebare de dupa pornire cere si lungimea filmului.
+	# Un flux in direct (fara lungime) ramane nederulabil: cifrele raman la schimbarea canalului. Canalele DVB nu
+	# intra aici (ele trimit evSeekableStatusChanged).
+	HDS_PASI_DERULARE = (500, 1000, 1000, 2000, 2000, 3000, 5000, 5000, 10000, 10000, 20000)
+
+	def __hdsPregatesteAsteptarea(self):
+		self.__hdsPas = 0
+		self.__hdsCeasDerulare = eTimer()
+		self.__hdsCeasDerulare.callback.append(self.__hdsVerificaDerularea)
+		self.__hdsUrmaritorDerulare = ServiceEventTracker(screen=self, eventmap=
+			{
+				iPlayableService.evStart: self.__hdsAsteaptaDerularea,
+				iPlayableService.evUpdatedInfo: self.__hdsLaPrimaInfo,
+			})
+		self.__hdsDupaInfo = False
+		inchidere = getattr(self, "onClose", None)
+		if isinstance(inchidere, list):
+			inchidere.append(self.__hdsCeasDerulare.stop)
+		self.__hdsAsteaptaDerularea()
+
+	def __hdsDerulareAsteptata(self):
+		"""True cand serviciul de acum are interfata de derulare, nu e un canal DVB, iar tastele derularii sunt oprite."""
+		if self["SeekActions"].enabled:
+			return False
+		ref = self.session.nav.getCurrentlyPlayingServiceReference()
+		if ref is None or ref.type == 1:
+			return False
+		service = self.session.nav.getCurrentService()
+		return service is not None and service.seek() is not None
+
+	def __hdsAsteaptaDerularea(self):
+		"""La pornirea unui serviciu: daca nu e inca derulabil, intreaba din nou dupa HDS_PASI_DERULARE."""
+		self.__hdsCeasDerulare.stop()
+		self.__hdsPas = 0
+		self.__hdsDupaInfo = False
+		if self.__hdsDerulareAsteptata():
+			self.__hdsCeasDerulare.start(self.HDS_PASI_DERULARE[0], True)
+
+	def __hdsLaPrimaInfo(self):
+		"""Primul evUpdatedInfo de dupa evStart (ServiceApp: playerul chiar a pornit) reia pasii de la capat."""
+		if self.__hdsDupaInfo:
+			return
+		self.__hdsDupaInfo = True
+		self.__hdsCeasDerulare.stop()
+		self.__hdsPas = 0
+		if self.__hdsDerulareAsteptata():
+			self.__hdsCeasDerulare.start(self.HDS_PASI_DERULARE[0], True)
+
+	def __hdsVerificaDerularea(self):
+		"""Numai trecerea nederulabil -> derulabil: fara setSeekState la fiecare pas (nu se cere unpause)."""
+		if not self.__hdsDerulareAsteptata():
+			return
+		if self.isSeekable():
+			print("[InfoBarSeek] serviciul a devenit derulabil dupa %d verificari: tastele derularii pornesc" % (self.__hdsPas + 1))
+			self.__seekableStatusChanged()
+			return
+		self.__hdsPas += 1
+		if self.__hdsPas < len(self.HDS_PASI_DERULARE):
+			self.__hdsCeasDerulare.start(self.HDS_PASI_DERULARE[self.__hdsPas], True)
 
 	def makeStateForward(self, n):
 		return (0, n, 0, ">> %dx" % n)
@@ -2018,7 +2172,10 @@ class InfoBarSeek:
 
 	def __seekableStatusChanged(self):
 #		print "seekable status changed!"
-		if not self.isSeekable():
+		derulabil = self.isSeekable()
+		if bool(self["SeekActions"].enabled) != bool(derulabil):
+			print("[InfoBarSeek] context=%s activ=%s" % (self["SeekActions"].contexts, bool(derulabil)))
+		if not derulabil:
 			self["SeekActions"].setEnabled(False)
 #			print "not seekable, return to play"
 			self.setSeekState(self.SEEK_STATE_PLAY)
@@ -2047,6 +2204,7 @@ class InfoBarSeek:
 			print("not pauseable.")
 			state = self.SEEK_STATE_PLAY
 
+		anterior = self.seekstate
 		self.seekstate = state
 
 		if pauseable is not None:
@@ -2055,10 +2213,12 @@ class InfoBarSeek:
 				pauseable.pause()
 			elif self.seekstate[1]:
 				print("resolved to FAST FORWARD")
-				pauseable.setFastForward(self.seekstate[1])
+				if pauseable.setFastForward(self.seekstate[1]):
+					self.__hdsSaltInLocDeDerulare(anterior)
 			elif self.seekstate[2]:
 				print("resolved to SLOW MOTION")
-				pauseable.setSlowMotion(self.seekstate[2])
+				if pauseable.setSlowMotion(self.seekstate[2]):
+					self.__hdsSaltInLocDeDerulare(anterior)
 			else:
 				print("resolved to PLAY")
 				pauseable.unpause()
@@ -2072,6 +2232,20 @@ class InfoBarSeek:
 			self.screenSaverTimerStart()
 
 		return True
+
+	def __hdsSaltInLocDeDerulare(self, anterior):
+		"""HDSatelit (SLT0412A): serviciul a refuzat derularea rapida (ServiceApp: setFastForward si setSlowMotion intorc
+		mereu -1, fara alt efect), iar bara ar fi aratat „>> 2x” cu filmul mergand normal: << si >> pareau sa nu faca
+		nimic. In afara canalelor DVB (acolo decodorul placii, ca pana acum) starea ramane cea de dinainte (redare sau
+		pauza), iar << si >> sar inapoi sau inainte cat tastele 1 si 3. Tinute, cer ca pana acum timpul saltului."""
+		ref = self.session.nav.getCurrentlyPlayingServiceReference()
+		if ref is None or ref.type == 1:
+			return
+		directie = -1 if self.seekstate[1] < 0 else 1
+		self.seekstate = anterior if anterior in (self.SEEK_STATE_PLAY, self.SEEK_STATE_PAUSE) else self.SEEK_STATE_PLAY
+		secunde = config.seek.selfdefined_13.value
+		print("[InfoBarSeek] derularea rapida refuzata de serviciu: salt de %+d s in locul ei" % (directie * secunde))
+		self.doSeekRelative(directie * secunde * 90000)
 
 	def playpauseService(self):
 		if self.seekstate != self.SEEK_STATE_PLAY:
@@ -2108,6 +2282,7 @@ class InfoBarSeek:
 	def doSeekRelative(self, pts):
 		seekable = self.getSeek()
 		if seekable is None:
+			print("[InfoBarSeek] salt relativ pts=%s: serviciul nu ofera derulare" % pts)
 			return
 		prevstate = self.seekstate
 
@@ -2116,7 +2291,8 @@ class InfoBarSeek:
 				self.setSeekState(self.SEEK_STATE_PAUSE)
 			else:
 				self.setSeekState(self.SEEK_STATE_PLAY)
-		seekable.seekRelative(pts<0 and -1 or 1, abs(pts))
+		rezultat = seekable.seekRelative(pts<0 and -1 or 1, abs(pts))
+		print("[InfoBarSeek] salt relativ pts=%s rezultat=%s" % (pts, rezultat))
 		if abs(pts) > 100 and config.usage.show_infobar_on_skip.value:
 			self.showAfterSeek()
 
@@ -2405,8 +2581,8 @@ class InfoBarTimeshift:
 			self.session.openWithCallback(self.hdsLocTimeshiftAles, HdsLocInregistrari, loc, motiv, "timeshift")
 
 	def hdsFaraTimeshift(self):
-		"""Serviciul nu a dat pauza (getTimeshift() e None). Nucleul spune de ce numai in jurnal
-		(lib/service/servicedvb.cpp, eDVBServicePlay::timeshift), deci cauza se cauta aici, in aceeasi ordine
+		"""Serviciul nu are pauza sau pornirea ei a esuat. Nucleul spune de ce numai in jurnal
+		(lib/service/servicedvb.cpp, timeshift/startTimeshift), deci cauza se cauta aici, in aceeasi ordine
 		(Components/HdsStocare.cauzaFaraTimeshift): fara pista video, locul care nu e un disc, sub 1 GB liberi.
 		True cand cauza se stie si omul a primit mesajul ei (sau ecranul locului)."""
 		try:
@@ -2482,6 +2658,8 @@ class InfoBarTimeshift:
 				self.__seekableStatusChanged()
 			else:
 				print("timeshift failed")
+				if self.hdsFaraTimeshift():
+					return 0
 				try:
 					loc = config.usage.timeshift_path.value
 				except (AttributeError, KeyError):
@@ -2671,7 +2849,7 @@ class InfoBarExtensions:
 		circular = getattr(getattr(usage, "hds_meniu_circular", None), "value", False)
 		self.session.openWithCallback(self.extensionCallback, ChoiceBox, title=_("Please choose an extension..."), list = list, keys = keys, skin_name = "ExtensionsList", enableWrapAround = bool(circular))
 
-	def extensionCallback(self, answer):
+	def extensionCallback(self, answer=None):
 		if answer is not None:
 			answer[1][1]()
 
@@ -3639,6 +3817,10 @@ class InfoBarFilmRefuz:
 	mesaj scurt, filmul merge mai departe. O singura data pe film (pe canal)."""
 
 	MESAJ_CANAL_S = 8
+	# DRL0412A: mesajul DRM al unui canal spune si de ce (licenta PlayReady, Components/HdsFilmRedare.TXT_DRM_LICENTA), deci
+	# sta cat sa fie citit: MESAJ_SEMNE_PE_S semne pe secunda, intre MESAJ_CANAL_S si MESAJ_LUNG_MAX_S (orice tasta il inchide)
+	MESAJ_SEMNE_PE_S = 15
+	MESAJ_LUNG_MAX_S = 30
 
 	def __init__(self):
 		self.__filmSpus = False
@@ -3708,15 +3890,22 @@ class InfoBarFilmRefuz:
 		self.__filmSpus = True if verdict.refuza else "sunet"
 		print("[InfoBarFilmRefuz] %s, se opreste: %s (%s)" % (verdict.fel, verdict.refuza, verdict.tehnic))
 		if peCanal:
-			# pe un canal nu se asteapta OK: mesajul pleaca singur (si la canalul urmator, __filmPornit)
+			# pe un canal nu se asteapta OK: mesajul pleaca singur (si la canalul urmator, __filmPornit); cel cu DRM, mai lung
+			# (spune si de ce, DRL0412A), sta cat sa fie citit (__secundeMesaj)
 			Notifications.RemovePopup(id = "HdsFilm")
-			Notifications.AddPopup(text = verdict.text(), type = MessageBox.TYPE_ERROR if verdict.refuza else MessageBox.TYPE_INFO, timeout = self.MESAJ_CANAL_S, id = "HdsFilm")
+			Notifications.AddPopup(text = verdict.text(), type = MessageBox.TYPE_ERROR if verdict.refuza else MessageBox.TYPE_INFO, timeout = self.__secundeMesaj(verdict), id = "HdsFilm")
 			return
 		if verdict.refuza:
 			Notifications.RemovePopup(id = "HdsFilm")
 			Notifications.AddNotificationWithCallback(self.__dupaRefuz, MessageBox, verdict.text(), MessageBox.TYPE_ERROR)
 		else:
 			Notifications.AddPopup(text = verdict.text(), type = MessageBox.TYPE_INFO, timeout = 8, id = "HdsFilm")
+
+	def __secundeMesaj(self, verdict):
+		"""Cat sta pe ecran mesajul de pe canal: MESAJ_CANAL_S, iar cel cu DRM (mai lung) dupa lungimea textului."""
+		if getattr(verdict, "fel", "") != "drm":
+			return self.MESAJ_CANAL_S
+		return max(self.MESAJ_CANAL_S, min(self.MESAJ_LUNG_MAX_S, -(-len(verdict.text()) // self.MESAJ_SEMNE_PE_S)))
 
 	def __pornireaContinua(self, fel):
 		try:

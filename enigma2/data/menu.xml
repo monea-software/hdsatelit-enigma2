@@ -266,6 +266,9 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 		<item level="0" text="Caută în meniu" entryID="hds_cauta_setari" description="Cauți o opțiune după cuvinte și deschizi direct ecranul găsit." pictograma="cauta" weight="1" web="/search-settings">
 			<screen module="HdsCautaSetari" screen="HdsCautaSetari" />
 		</item>
+		<item level="0" text="IPTV" entryID="hds_iptv_principal" description="Adaugi liste sau conturi pentru a primi canale TV prin internet." pictograma="lista-redare" web="/iptv" weight="5">
+			<screen module="IptvSetup" screen="IptvSetup" />
+		</item>
 
 		<!-- Scanarea și antena sunt primele două intrări din meniul principal (mai sus), cu toate ecranele lor. În Setări
 		     stă numai submeniul scurt „Tunere și scanare” (mai jos, între Interfață și Acces condiționat, locul din
@@ -277,6 +280,8 @@ self.session.openWithCallback(self.menuClosed, DiseqcTesterNimSelection)
 		     Programe și Rețea. -->
 		<menu key="internet_sources" weight="95" level="0" text="Internet Sources" entryID="internet_sources_selection" description="Reglezi accesul la televiziune, radio și alte servicii prin internet." pictograma="surse-internet">
 			<id val="internet_sources" />
+			<!-- ServiceApp instalat si incarcat primeste o singura intrare optionala prin
+			     HdsPluginuriImagine.meniuriUtilizator, comuna TV, web si cautarii. -->
 			<item level="0" text="Radio online" entryID="hds_radio_online" description="Găsești și asculți posturi de radio transmise prin internet." pictograma="radio" web="/radio-online" weight="5">
 				<screen module="HdsRadioOnline" screen="HdsRadioOnline" />
 			</item>
@@ -970,6 +975,9 @@ self.session.openWithCallback(msgClosed, FactoryReset)
 		</item>
 		<item text="Restart Box" entryID="restart" description="Repornești receptorul de tot, nu numai interfața." pictograma="repornire" web="/power?f=receptor" weight="30">
 			<screen module="Standby" screen="TryQuitMainloop">2</screen>
+		</item>
+		<item text="Repornește în modul de recuperare" entryID="dreambox_recuperare" description="Pornești recuperarea Dreambox, fără să instalezi o imagine." pictograma="repornire" web="/dreambox-recovery" weight="32" requires="HdsDreamboxRecuperare">
+			<screen module="Standby" screen="HdsRepornireRecuperare" />
 		</item>
 		<!-- Acelasi ecran pentru bootoptions, kexec instalat si sloturi GPT.
 		     Capacitatile receptorului decid daca intrarea apare.

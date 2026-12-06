@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsLocul.py (ecranul) - alegerea locului antenei pe televizor: locul aflat dupa internet (prima optiune, numai cand
-# receptorul are ruta spre internet, scris pe loc, fara intrebare), tara si orasul din tabel, sau coordonatele scrise de
+# receptorul are ruta spre internet, confirmat intai pe motor), tara si orasul din tabel, sau coordonatele scrise de
 # mana. Locul il tine Components/HdsLocul.py (locul unic al motorului USALS); ecranul doar il arata si il schimba.
 # Tabelul e in imagine (GeoNames, CC BY 4.0; orasele in /usr/share/enigma2/hds-locuri.tsv.gz). Cererea pe internet o
 # face Components/HdsLoculInternet.py, spre serverul nostru. Din 0.8.0 (LOC2: implicit cat timp e internet)
 # locul dupa internet e cel implicit: cat omul nu a ales singur un oras sau coordonate, ecranul il afla din nou la
-# deschidere si il scrie fara intrebare (fara internet sau cu VPN-ul receptorului pornit ramane ultimul loc stiut).
+# deschidere; cu motor cere confirmarea, fara motor il scrie singur. Fara internet ramane ultimul loc stiut.
 #
 # Il deschid: meniul „Orientarea și setarea antenei" > „Locul antenei", Rotirea antenei („Mergi la satelit" cu locul
 # nestabilit si randul „Schimbă locul antenei"), Setari tuner (randul „Locul antenei"), Calculatorul de unghiuri si
@@ -46,7 +46,7 @@ PAS_MS = 250
 TASTA_LISTA = N_("Țara și orașul")
 TASTA_DE_MANA = N_("Coordonatele")
 TASTA_INTERNET = N_("După internet")
-NOTA_DE_MANA = N_("Scrie cifrele cu tastele telecomenzii, cu trei zecimale (de exemplu 43.651). În America alege Vest, în emisfera sudică (de exemplu Brazilia sau Australia) alege Sud.")
+NOTA_DE_MANA = N_("Sub 100 de grade, scrie 0 în față (016234 = 16,234) sau apasă DREAPTA după grade, apoi cele trei zecimale. Pentru 1,234: 001234. Alege Vest sau Sud unde este cazul.")
 
 
 def _fara_efect():
@@ -308,6 +308,8 @@ class HdsLoculEcran(Screen):
 		self.actualizeaza_sec = actualizeaza_sec
 		self.mesajInitial = mesaj or ""
 		self.cautand = False
+		self._inchis = False
+		self._confirmareInternet = None
 		# True cat cautarea e cea pornita singura la deschidere (fara ferestre: numai randul de sus)
 		self.singur = False
 		self._orasDorit = None
@@ -333,11 +335,12 @@ class HdsLoculEcran(Screen):
 		self.ceas = eTimer()
 		self.ceas.callback.append(self._urmareste)
 		self.onClose.append(self.ceas.stop)
+		self.onClose.append(self._laInchidereLoc)
 		# locul scris din alta parte (pagina web) se vede aici fara sa inchizi ecranul
 		L.laSchimbare(self._locSchimbat)
 		self.onClose.append(lambda: L.nuMaiAscultaLaSchimbare(self._locSchimbat))
 		self._arata()
-		# locul dupa internet e cel implicit (LOC2): la deschidere se afla din nou si se scrie fara intrebare
+		# La deschidere se afla din nou; backendul cere confirmare pentru motor.
 		self.onLayoutFinish.append(self._cautaSingur)
 
 	def _mesajRepaus(self):
@@ -377,7 +380,12 @@ class HdsLoculEcran(Screen):
 		self._arata()
 
 	def inchide(self):
+		self._laInchidereLoc()
 		self.close(self.schimbat)
+
+	def _laInchidereLoc(self):
+		self._inchis = True
+		self.ceas.stop()
 
 	def alege(self):
 		ales = self["optiuni"].getCurrent()
@@ -392,17 +400,20 @@ class HdsLoculEcran(Screen):
 	# ---- locul dupa internet (Components/HdsLoculInternet.py)
 
 	def internet(self):
-		"""omul alege locul dupa internet: de acum e iar cel implicit (si la pornire), iar locul gasit se scrie pe loc"""
+		"""Cerere explicita; pe motor, modul si coordonatele raman neatinse pana la confirmare."""
 		if not self.cuInternet:
 			return
-		L.alegeInternet()
+		if self._confirmareInternet:
+			return
+		if not L.areMotor():
+			L.alegeInternet()
 		if self.cautand:
 			# cautarea pornita singura la deschidere continua; rezultatul se arata acum ca pentru o alegere a omului
 			self.singur = False
-			I.CAUTARE.porneste(scrie=True, actualizeaza_sec=self.actualizeaza_sec)
+			I.CAUTARE.porneste(scrie=True, actualizeaza_sec=self.actualizeaza_sec, la_cerere=True)
 			return
 		self.singur = False
-		if not I.CAUTARE.porneste(scrie=True, actualizeaza_sec=self.actualizeaza_sec):
+		if not I.CAUTARE.porneste(scrie=True, actualizeaza_sec=self.actualizeaza_sec, la_cerere=True):
 			# ruta a disparut intre timp: nicio cerere; omul afla de ce si primeste lista
 			self.cuInternet = False
 			self["optiuni"].setList(self._optiuni())
@@ -414,6 +425,8 @@ class HdsLoculEcran(Screen):
 		self.ceas.start(PAS_MS, True)
 
 	def _urmareste(self):
+		if self._inchis:
+			return
 		st = I.CAUTARE.stare()
 		if st["stare"] == I.LUCREAZA:
 			self.ceas.start(PAS_MS, True)
@@ -423,10 +436,29 @@ class HdsLoculEcran(Screen):
 		self._rezultat(st)
 
 	def _rezultat(self, st):
-		"""locul gasit e deja scris (Cautare.porneste(scrie=True)): se arata; un refuz (antena se roteste, o
+		"""Pe motor se confirma propunerea; fara motor locul gasit e deja scris. Un refuz (antena se roteste, o
 		inregistrare) sau o eroare (fara internet, serverul nu raspunde): la cautarea pornita singura numai in randul de
 		sus, la cea ceruta de om fereastra, apoi lista, ca pana acum"""
+		if self._inchis:
+			return
 		singur, self.singur = self.singur, False
+		if st.get("confirmare"):
+			if self._confirmareInternet:
+				return
+			semn = st["semn"]
+			self._confirmareInternet = semn
+
+			def raspuns(ales):
+				self._confirmareInternet = None
+				if self._inchis:
+					return
+				if ales is True:
+					self._dupa(*I.CAUTARE.foloseste(semn, actualizeaza_sec=self.actualizeaza_sec))
+				else:
+					I.CAUTARE.renunta(semn)
+					self._arata()
+			self.session.openWithCallback(raspuns, MessageBox, st["intrebare"], MessageBox.TYPE_YESNO, default=False)
+			return
 		if st["stare"] == I.GASIT and st.get("scris") is None:
 			# omul a ales intre timp singur locul: ramane al lui, fara nicio fereastra
 			self._arata()

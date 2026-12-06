@@ -42,6 +42,7 @@ TID_PAT, TID_NIT, TID_SDT = 0x00, 0x40, 0x42
 POLARIZARE = ("H", "V", "L", "R")
 MODULATIE_S = ("auto", "QPSK", "8PSK", "16QAM")
 MODULATIE_C = {1: "QAM16", 2: "QAM32", 3: "QAM64", 4: "QAM128", 5: "QAM256"}
+FEC_S = {1: "1/2", 2: "2/3", 3: "3/4", 4: "5/6", 5: "7/8", 6: "8/9", 7: "3/5", 8: "4/5", 9: "9/10"}
 
 
 # ---------------------------------------------------------------- partea curata: descriptorii de livrare
@@ -74,13 +75,35 @@ def livrare_satelit(c):
 	b = c[6]
 	est = bool(b & 0x80)
 	s2 = bool(b & 0x04)
-	sr = _bcd(c[7:11])                   # 7 cifre in primii 28 de biti, in 100 simboluri/s (+ ultima cifra = FEC)
+	sr = _bcd(c[7:10] + bytearray([c[10] & 0xF0]))  # FEC nu este o cifra BCD (poate fi si 0xF)
 	if sr is not None:
 		sr //= 10
 	return {"fel": "satelit", "frecventa_mhz": (f / 100.0) if f is not None else None, "pozitie": poz, "est": est,
 		"text_pozitie": text_pozitie(poz, est), "polarizare": POLARIZARE[(b >> 5) & 3],
 		"sistem": "DVB-S2" if s2 else "DVB-S", "modulatie": MODULATIE_S[b & 3],
-		"rata_ks": (sr / 10.0) if sr is not None else None}
+		"rata_ks": (sr / 10.0) if sr is not None else None, "fec": FEC_S.get(c[10] & 0x0F),
+		"rolloff": ("0.35", "0.25", "0.20")[(b >> 3) & 3] if s2 and ((b >> 3) & 3) < 3 else None}
+
+
+def livrare_s2(c):
+	"""Descriptor 0x79: numai ISI si indexul Gold anuntate explicit, nu valori presupuse."""
+	c = bytearray(c or b"")
+	if not c:
+		return None
+	i, rez = 1, {}
+	if c[0] & 0x80:
+		if len(c) < i + 3:
+			return None
+		gold = ((c[i] & 3) << 16) | (c[i + 1] << 8) | c[i + 2]
+		if gold >= PLS_COD_MAX:
+			return None
+		rez.update(pls_mode=1, pls_code=gold)
+		i += 3
+	if c[0] & 0x40:
+		if len(c) < i + 1:
+			return None
+		rez["is_id"] = c[i]
+	return rez
 
 
 def livrare_cablu(c):
@@ -144,31 +167,53 @@ def citeste_nit_livrare(s):
 	"""NIT actual -> {"retea_id", "nume", "transporturi": [{"tsid", "onid", "livrare"}]}, sau None. Spre deosebire de
 	HdsAnalizaFlux.citeste_nit, tine si descriptorul de livrare al fiecarui transport."""
 	s = sectiune(s)
-	if s is None or s[0] != TID_NIT or len(s) < 16:
+	if s is None or s[0] != TID_NIT or len(s) < 16 or not s[1] & 0x80 or not s[5] & 1 or s[6] > s[7]:
 		return None
 	sfarsit = len(s) - 4
 	n = ((s[8] & 0x0F) << 8) | s[9]
+	if 10 + n + 2 > sfarsit or not _descriptori_intregi(s, 10, 10 + n):
+		return None
 	rez = {"retea_id": _u16(s, 3), "nume": u"", "transporturi": []}
 	for tag, c in descriptori(s, 10, min(10 + n, sfarsit)):
 		if tag == 0x40:
 			rez["nume"] = text_dvb_curat(c)
 	i = 10 + n
-	if i + 2 > sfarsit:
-		return rez
 	lungime = ((s[i] & 0x0F) << 8) | s[i + 1]
 	i += 2
-	capat = min(sfarsit, i + lungime)
+	capat = i + lungime
+	if capat != sfarsit:
+		return None
 	while i + 6 <= capat:
 		tsid, onid = _u16(s, i), _u16(s, i + 2)
 		n = ((s[i + 4] & 0x0F) << 8) | s[i + 5]
+		if i + 6 + n > capat or not _descriptori_intregi(s, i + 6, i + 6 + n):
+			return None
 		livrare = None
+		s2, s2_valid = {}, True
 		for tag, c in descriptori(s, i + 6, min(i + 6 + n, capat)):
 			f = LIVRARE.get(tag)
 			if f is not None and livrare is None:
 				livrare = f(c)
+			if tag == 0x79:
+				flux = livrare_s2(c)
+				if flux is None or any(k in s2 and s2[k] != v for k, v in (flux or {}).items()):
+					s2_valid = False
+				else:
+					s2.update(flux)
+		if livrare and livrare["fel"] == "satelit":
+			livrare.update(s2)
+			livrare["valid"] = s2_valid and all(livrare.get(k) is not None for k in ("frecventa_mhz", "pozitie", "rata_ks"))
 		rez["transporturi"].append({"tsid": tsid, "onid": onid, "livrare": livrare})
 		i += 6 + n
+	if i != capat:
+		return None
 	return rez
+
+
+def _descriptori_intregi(s, i, capat):
+	while i + 2 <= capat:
+		i += 2 + s[i + 1]
+	return i == capat
 
 
 def din_referinta(sref):
@@ -398,6 +443,20 @@ def litera(slot):
 	return chr(ord("A") + slot) if isinstance(slot, int) and 0 <= slot < 26 else str(slot)
 
 
+def _referinta_transport(tp, lista):
+	"""Identitatea randului ales sta separat de campurile trimise nucleului."""
+	identitati = set()
+	for e in lista or []:
+		if e.get("tp") == tp:
+			tsid, onid = e.get("tsid"), e.get("onid")
+			if all(isinstance(v, int) and 0 <= v <= 65535 for v in (tsid, onid)):
+				identitati.add((tsid, onid))
+	if len(identitati) == 1:
+		tsid, onid = identitati.pop()
+		return {"tsid": tsid, "onid": onid}
+	return {}
+
+
 def _primul(x):
 	"""Legaturile SWIG intorc uneori (cod, obiect)."""
 	if isinstance(x, (tuple, list)):
@@ -528,7 +587,8 @@ def ia_tuner_liber(cerut, tunere, transpondere, aloca, acordeaza, motiv_refuz=No
 				text_tp(tp))}, None
 		from enigma import eTimer
 		rez = {"demux": None, "slot": slot, "litera": litera(slot), "tuner": t.get("nume") or "", "tp": tp,
-			"de_unde": de_unde, "ales": cerut, "ref": None}
+			"de_unde": de_unde, "ales": cerut, "ref": None,
+			"referinta_transport": _referinta_transport(tp, lista) if de_unde == "satellites.xml" else {}}
 		acord = AcordFlux(canal, fe, rez, eTimer())
 		rez["acord"] = acord
 		_acord_activ = acord
@@ -563,7 +623,9 @@ class Tabel(object):
 
 	def primeste(self, s):
 		s = sectiune(s)
-		if s is None or s[0] != self.tid or len(s) < 12:
+		if s is None or s[0] != self.tid or len(s) < 12 or not s[1] & 0x80 or not s[5] & 1 or s[6] > s[7]:
+			return
+		if self.tid == TID_NIT and citeste_nit_livrare(s) is None:
 			return
 		tid, ext, ver, nr, ultima = antet(s)
 		if not self.acordat:
@@ -571,8 +633,10 @@ class Tabel(object):
 				self.ext = ext
 			elif ext != self.ext:
 				return
-			if self.versiune is not None and ver != self.versiune:
+			onid = _u16(s, 8) if self.tid == TID_SDT and len(s) >= 15 else None
+			if self.versiune is not None and (ver, ultima, onid) != (self.versiune, self.ultima, self.onid):
 				self.sectiuni = {}
+			self.onid = onid
 			self.versiune, self.ultima = ver, ultima
 			self.sectiuni[nr] = s
 			return
@@ -586,8 +650,6 @@ class Tabel(object):
 		self.sectiuni[nr] = s
 
 	def gata(self):
-		if not self.acordat:
-			return self.ultima is not None and len(self.sectiuni) >= self.ultima + 1
 		return self.ultima is not None and all(k in self.sectiuni for k in range(self.ultima + 1))
 
 	def lista(self):
@@ -683,6 +745,8 @@ def citeste(sursa, termen=TERMEN_S, ceas=None, anulat=None, acordat=False):
 				else:
 					rez["pat"]["programe"].update(d["programe"])
 	t = tabele[PID_SDT]
+	if rez["pat"] is not None:
+		rez["pat"]["intreg"] = tabele[PID_PAT].gata()
 	if t.sectiuni:
 		sdt = None
 		for s in t.lista():
@@ -750,6 +814,113 @@ def _num(x):
 	return ("%.3f" % x).rstrip("0").rstrip(".")
 
 
+def _pls_egal(mod, cod, gold):
+	"""Compara doua scrieri ale secventei, fara conversie a parametrilor acordarii."""
+	if _pls_implicit(mod, cod):
+		return gold == 0
+	if mod in (1, 2):
+		return cod == gold
+	if mod != 0 or not 0 < cod <= PLS_COD_MAX:
+		return None
+	# Aceeasi recurenta EN 302 307 folosita de nucleul propriu, hdsmultistream.h.
+	s = 1
+	for _i in range(gold):
+		s = (s >> 1) | (((s ^ (s >> 7)) & 1) << 17)
+	return s == cod
+
+
+def compara_transport(rez, param):
+	"""Contract comun pentru text/asistenta si consumatori web: numai date PSI asociate,
+	fara scrieri, acordare sau verdict hardware. Parametrii acordarii nu sunt masuratori RF."""
+	d = {"stare": "neconcludent", "motiv": "tabele", "transport": None, "diferente": []}
+	pat, sdt, nit = (rez.get(k) for k in ("pat", "sdt", "nit"))
+	if not (pat and sdt and nit and pat.get("intreg") and sdt.get("intreg") and nit.get("intreg")):
+		return d
+	if pat["tsid"] != sdt["tsid"]:
+		d["motiv"] = "pat_sdt"
+		return d
+	transporturi = [t for t in nit["transporturi"] if (t["tsid"], t["onid"]) == (sdt["tsid"], sdt["onid"])]
+	if not transporturi or any(t.get("livrare") != transporturi[0].get("livrare") for t in transporturi):
+		d["motiv"] = "asociere_nit"
+		return d
+	l = transporturi[0].get("livrare")
+	if not l or l.get("valid") is False:
+		d["motiv"] = "descriptor"
+		return d
+	d["transport"] = transporturi[0]
+	ales, tp = param.get("ales") or {}, param.get("tp") or {}
+	lista = din_referinta(None if ales else param.get("ref"))
+	# La o cerere pe tuner liber referinta canalului redat apartine altui tuner.
+	if ales:
+		identitate_ceruta = param.get("referinta_transport") or {}
+		lista.update(tsid=identitate_ceruta.get("tsid"), onid=identitate_ceruta.get("onid"), text_pozitie=ales.get("text_pozitie"))
+	def diferenta(camp, cerut, primit, sursa="cerut"):
+		if cerut is not None and primit is not None and cerut != primit:
+			d["diferente"].append({"camp": camp, "cerut": cerut, "primit": primit, "sursa": sursa})
+	for k in ("tsid", "onid"):
+		diferenta(k, lista.get(k), sdt[k], "lista")
+	identitate = all(lista.get(k) == sdt[k] for k in ("tsid", "onid"))
+	if l["fel"] == "satelit":
+		diferenta("text_pozitie", lista.get("text_pozitie"), l.get("text_pozitie"))
+		f = ales.get("frecventa_mhz") if ales else (tp["frequency"] / 1000.0 if tp.get("frequency") else None)
+		sr = ales.get("rata_ks")
+		if sr is None and tp.get("symbol_rate"):
+			sr = tp["symbol_rate"] / 1000.0
+		pol = ales.get("pol") if ales else (POLARIZARE[tp["polarisation"]] if tp.get("polarisation") in range(4) else None)
+		if f is not None and l.get("frecventa_mhz") is not None and abs(f - l["frecventa_mhz"]) > TOLERANTA_KHZ / 1000.0:
+			diferenta("frecventa_mhz", f, l["frecventa_mhz"])
+		if sr is not None and l.get("rata_ks") is not None and abs(sr - l["rata_ks"]) > max(1.0, sr * .01):
+			diferenta("rata_ks", sr, l["rata_ks"])
+		diferenta("polarizare", pol, l.get("polarizare"))
+		diferenta("sistem", {0: "DVB-S", 1: "DVB-S2"}.get(tp.get("system")), l.get("sistem"), "acord")
+		diferenta("modulatie", {1: "QPSK", 2: "8PSK", 3: "16QAM", 4: "16APSK", 5: "32APSK"}.get(tp.get("modulation")),
+			l.get("modulatie") if l.get("modulatie") != "auto" else None, "acord")
+		diferenta("fec", FEC_S.get(tp.get("fec")), l.get("fec"), "acord")
+		diferenta("rolloff", {0: "0.35", 1: "0.25", 2: "0.20"}.get(tp.get("rolloff")), l.get("rolloff"), "acord")
+		flux = ales.get("flux") or tp
+		isi = flux.get("is_id")
+		if isi is not None and 0 <= isi <= ISI_MAX:
+			diferenta("is_id", isi, l.get("is_id"))
+		if "pls_code" in l and "pls_code" in flux:
+			mod, cod = flux.get("pls_mode", 1), flux["pls_code"]
+			if _pls_egal(mod, cod, l["pls_code"]) is False:
+				diferenta("pls_code", "%s %d" % (PLS_NUME.get(mod, "?"), cod), "Gold %d" % l["pls_code"])
+	campuri = {x["camp"] for x in d["diferente"]}
+	if campuri & {"tsid", "onid", "text_pozitie", "frecventa_mhz", "polarizare", "is_id", "pls_code"}:
+		d["stare"] = "alt_transport"
+	elif campuri:
+		d["stare"] = "parametri_istorici" if identitate else "parametri_diferiti"
+	else:
+		d["stare"] = "corespunde"
+	d["motiv"] = "nit_asociat"
+	return d
+
+
+def _text_comparatie(d):
+	if d["stare"] == "neconcludent":
+		return [_("Comparație neconcludentă: sunt necesare PAT, SDT și NIT complete pentru același transport. Lipsa sau incompletitudinea lor nu dovedesc un defect al tunerului.")]
+	texte = {"rata_ks": lambda: _("Rata de simboluri: cerută/listă %s kS/s, NIT %s kS/s"),
+		"frecventa_mhz": lambda: _("frecventa: cerut %s MHz, NIT spune %s MHz"),
+		"polarizare": lambda: _("polarizarea: cerut %s, NIT spune %s"),
+		"text_pozitie": lambda: _("Poziția: cerută/listă %s, NIT %s"),
+		"sistem": lambda: _("Sistemul: acord %s, NIT %s"), "modulatie": lambda: _("Modulația: acord %s, NIT %s"),
+		"fec": lambda: _("FEC: acord %s, NIT %s"), "rolloff": lambda: _("Roll-off: acord %s, NIT %s"),
+		"is_id": lambda: _("ISI: cerut %s, NIT %s"), "pls_code": lambda: _("PLS: cerut %s, NIT %s"),
+		"tsid": lambda: _("TSID: listă %s, flux %s"), "onid": lambda: _("ONID: listă %s, flux %s")}
+	r = []
+	for x in d["diferente"]:
+		def valoare(v):
+			return _num(v) if isinstance(v, (int, float)) else str(v)
+		r.append(texte[x["camp"]]() % (valoare(x["cerut"]), valoare(x["primit"])))
+	if d["stare"] == "parametri_istorici":
+		r.append(_("Intrarea din listă are parametri vechi față de NIT-ul primit pentru același TSID/ONID. Diferența nu dovedește un tuner defect; lista și acordarea rămân neschimbate."))
+	elif d["stare"] == "alt_transport":
+		r.append(_("Alt transport primit față de identitatea sau parametrii ceruți. Această diferență nu dovedește un defect al tunerului."))
+	elif d["stare"] == "parametri_diferiti":
+		r.append(_("Parametrii primiți diferă de cei ceruți. Fără TSID/ONID de referință nu se poate confirma o intrare veche; diferența nu dovedește un defect al tunerului."))
+	return r
+
+
 def text(rez, param):
 	"""Raspunsul operatiei: ce s-a primit din flux, apoi concluzia (pozitia antenei) si nepotrivirile cu lista."""
 	ales = param.get("ales")
@@ -758,6 +929,7 @@ def text(rez, param):
 		# transponderul cerut de echipa, pe un tuner liber: "lista" e ce s-a cerut (pozitia), nu canalul deschis
 		lista["text_pozitie"] = ales.get("text_pozitie")
 	pat, sdt, nit = rez.get("pat"), rez.get("sdt"), rez.get("nit")
+	comparatie = compara_transport(rez, param)
 	if ales:
 		r = ["Fluxul de pe transponderul cerut, pe tunerul liber %s (canalul omului neschimbat; citit din demux %s in %s s):"
 			% (param.get("litera"), param.get("demux"), rez.get("secunde"))]
@@ -803,8 +975,7 @@ def text(rez, param):
 			l = t.get("livrare")
 			if l and l["fel"] == "satelit":
 				pozitii[l["text_pozitie"]] = pozitii.get(l["text_pozitie"], 0) + 1
-			if t["tsid"] == tsid and (onid is None or t["onid"] == onid):
-				al_nostru = t
+		al_nostru = comparatie["transport"]
 		r.append("NIT actual: reteaua %s \"%s\", %d transporturi%s" % (_hexa(nit["retea_id"]), nit["nume"],
 			len(nit["transporturi"]), "" if nit.get("intreg") else " (nu toate sectiunile)"))
 		if pozitii:
@@ -820,9 +991,6 @@ def text(rez, param):
 	if l and l["fel"] == "satelit":
 		poz = l["text_pozitie"]
 		r.append("Concluzie: antena e pe %s (descriptorul de livrare al transponderului prins, din NIT)." % poz)
-	elif len(pozitii) == 1:
-		poz = list(pozitii)[0]
-		r.append("Concluzie: probabil %s (NIT anunta numai aceasta pozitie, dar fara transponderul prins)." % poz)
 	elif l:
 		r.append("Concluzie: transponderul prins e pe %s." % _text_livrare(l))
 	else:
@@ -834,16 +1002,13 @@ def text(rez, param):
 		nepotriviri.append("ONID: lista %s, fluxul %s" % (_hexa(lista["onid"]), _hexa(onid)))
 	if poz and lista["text_pozitie"] and lista["text_pozitie"] not in ("cablu", "terestru") and poz != lista["text_pozitie"]:
 		nepotriviri.append("pozitia: %s %s, fluxul %s" % ("cerut" if ales else "lista", lista["text_pozitie"], poz))
-	if ales and l and l["fel"] == "satelit":
-		# transportul prins e descris in NIT cu alta frecventa sau polarizare: alt transponder decat cel cerut
-		# (comutatorul DiSEqC, alt satelit, LNB-ul sau tonul de 22 kHz)
-		if l.get("frecventa_mhz") is not None and abs(l["frecventa_mhz"] - ales["frecventa_mhz"]) > TOLERANTA_KHZ / 1000.0:
-			nepotriviri.append("frecventa: cerut %d MHz, NIT spune %s MHz" % (ales["frecventa_mhz"], _num(l["frecventa_mhz"])))
-		if l.get("polarizare") in ("H", "V") and ales.get("pol") in ("H", "V") and l["polarizare"] != ales["pol"]:
-			nepotriviri.append("polarizarea: cerut %s, NIT spune %s" % (ales["pol"], l["polarizare"]))
+	if comparatie["diferente"]:
+		nepotriviri.extend(_text_comparatie(comparatie))
 	if nepotriviri:
 		r.append(("NEPOTRIVIRE cu transponderul cerut: " if ales else "NEPOTRIVIRE cu lista de canale: ") +
 			"; ".join(nepotriviri))
+	if comparatie["stare"] == "neconcludent":
+		r.extend(_text_comparatie(comparatie))
 	for e in rez.get("erori") or []:
 		r.append("(eroare: %s)" % e)
 	return "\n".join(r)

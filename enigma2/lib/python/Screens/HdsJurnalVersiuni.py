@@ -29,6 +29,7 @@ from Components.ActionMap import HelpableActionMap
 from Components.Label import Label
 from Components.MenuList import MenuList
 from Components.MultiContent import MultiContentEntryText
+from Components.Sources.StaticText import StaticText
 from Components import HdsJurnalVersiuni as J
 
 # id-ul cu care ecranul intra in coada de notificari (chemat o singura data, din mytest.py)
@@ -223,9 +224,10 @@ class HdsJurnalVersiuni(Screen, HelpableScreen):
 		self['stare'] = Label('')
 		self['ajutor'] = Label(_('Sus/Jos: intrarea următoare · Stânga/Dreapta: pagina · OK sau EXIT: închide'))
 		self['key_red'] = Label(_('Închide'))
-		self['key_green'] = Label('')
-		self['key_yellow'] = Label('')
-		self['key_blue'] = Label('')
+		# Sursele goale ascund si semnele tastelor din panoul temei.
+		self['key_green'] = StaticText('')
+		self['key_yellow'] = StaticText('')
+		self['key_blue'] = StaticText('')
 		self['masura'] = Label('')
 
 		self['actiuni'] = HelpableActionMap(self, 'OkCancelActions', {

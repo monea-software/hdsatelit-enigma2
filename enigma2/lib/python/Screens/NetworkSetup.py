@@ -38,7 +38,7 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 		self.wlan_errortext = _("No working wireless network adapter found.\nPlease verify that you have attached a compatible WLAN device and your network is configured correctly.")
 		self.lan_errortext = _("No working local network adapter found.\nPlease verify that you have attached a network cable and your network is configured correctly.")
 		self.oktext = _("Press OK on your remote control to continue.")
-		self.edittext = _("Press OK to edit the settings.")
+		self.edittext = _("OK/Verde: continuă. MENU: setările plăcii.")
 		self.defaulttext = _("Press yellow to set this interface as default interface.")
 		self.restartLanRef = None
 		
@@ -65,6 +65,8 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 			{
 			"yellow": (self.setDefaultInterface, [_("Set interface as default Interface"),_("* Only available if more than one interface is active.")] ),
 			})
+		self["AdapterSettingsActions"] = HelpableActionMap(self, "MenuActions",
+			{"menu": (self.openAdapterSettings, _("Setările plăcii"))})
 
 		self.adapters = [(iNetwork.getFriendlyAdapterName(x),x) for x in HdsRetea.adaptoare(iNetwork)]
 		self.placiCitite = None
@@ -191,7 +193,29 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 			return
 		selection = self["list"].getCurrent()
 		if selection is not None:
+			self.hdsOpenAdapter(selection[0])
+
+	def openAdapterSettings(self):
+		if self.citesteAdaptoare:
+			return
+		selection = self["list"].getCurrent()
+		if selection is not None:
 			self.session.openWithCallback(self.AdapterSetupClosed, AdapterSetupConfiguration, selection[0])
+
+	def hdsOpenAdapter(self, iface):
+		# Detectia este cea comuna Wi-Fi, inclusiv pentru placile fara nume wlan.
+		try:
+			from Components import WlanTools
+			if WlanTools.getWlanDriver(iface):
+				from Screens.WlanSetup import WlanScanScreen
+				self.session.openWithCallback(self.AdapterSetupClosed, WlanScanScreen, iface)
+				return
+		except Exception:
+			from traceback import print_exc
+			print_exc()
+			self.session.open(MessageBox, _("Lista rețelelor Wi-Fi nu poate fi deschisă. Încearcă din nou sau apasă MENU pentru setările plăcii."), type=MessageBox.TYPE_ERROR, timeout=10)
+			return
+		self.session.openWithCallback(self.AdapterSetupClosed, AdapterSetupConfiguration, iface)
 
 	def AdapterSetupClosed(self, *ret):
 		self.refaStarea()

@@ -1736,6 +1736,16 @@ bool eDVBSatelliteEquipmentControl::isOrbitalPositionConfigured(int orbital_posi
 	return false;
 }
 
+bool eDVBSatelliteEquipmentControl::hdsSatelitCuMotor(int orbital_position, int slot_mask) const
+{
+	for (int i = 0; i <= m_lnbidx && i < (int)(sizeof(m_lnbs) / sizeof(m_lnbs[0])); ++i)
+		if ((m_lnbs[i].m_slot_mask & slot_mask) &&
+			m_lnbs[i].m_diseqc_parameters.m_diseqc_mode == eDVBSatelliteDiseqcParameters::V1_2 &&
+			m_lnbs[i].m_satellites.find(orbital_position) != m_lnbs[i].m_satellites.end())
+			return true;
+	return false;
+}
+
 bool eDVBSatelliteEquipmentControl::isRotorMoving()
 {
 	return m_rotorMoving;

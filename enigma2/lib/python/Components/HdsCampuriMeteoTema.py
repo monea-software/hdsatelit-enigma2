@@ -3,7 +3,8 @@
 """Campurile meteo cu nume ale unui ecran vechi, alimentate de sursa proprie."""
 from Components.Element import Element
 from Components.Label import Label
-from Components.Sources.MSNWeather import MSNWeather
+# HOT0312A: sursa imaginii, nu numele vechi (o tema il poate scrie peste sau il poate sterge odata cu ea)
+from Components.Sources.HdsMSNWeather import MSNWeather
 
 
 CAMPURI = {

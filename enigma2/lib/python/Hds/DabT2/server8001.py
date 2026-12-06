@@ -19,8 +19,8 @@ imagine.porneste; pluginul pentru alte imagini nu il foloseste):
     atinge numai din bucla principala; trezirea vine printr-o teava de trezire cu eSocketNotifier, nu prin twisted);
   - serviciul nu porneste (tuner ocupat, acord cazut): „HTTP/1.0 503 Service Unavailable" ca raspuns, fara antetul
     200 (din 0.8.x, SCB0212A; inainte 200 si apoi 400 in corp), apoi inchidere; surse.CititorHttp si t2mi_decap il iau
-    ca tuner ocupat (TunerOcupat, reincercare), ca si 400 venit in corp dupa 200 (ramas numai cand inregistrarea cade
-    dupa antet). Referinta pe care enigma2 n-o poate inregistra: 404. O cerere straina (nu e referinta de serviciu): 400.
+    ca tuner ocupat (TunerOcupat, reincercare). Dupa antetul 200, o eroare inchide fluxul fara alt raspuns HTTP in corp.
+    Referinta pe care enigma2 n-o poate inregistra: 404. O cerere straina (nu e referinta de serviciu): 400.
 Cel mult SESIUNI_MAX sesiuni ale clientilor din retea deodata si SESIUNI_LOCALE_MAX ale releelor receptorului (0.7.8:
 pana atunci un singur plafon pentru toate); numai referinte DVB de serviciu (fara cai de fisier, fara alte cereri).
 
@@ -297,9 +297,7 @@ class Sesiune(object):
         while True:
             if self.server.oprit:
                 return 'serverul se opreste'
-            if self.eroare and not self.octeti:
-                self._trimite(RASPUNS_400)
-                return self.eroare
+            # Antetul 200 a plecat deja: inclusiv fara TS, eroarea incheie corpul, fara alt raspuns HTTP.
             if self.eroare:
                 return self.eroare
             try:
@@ -307,14 +305,17 @@ class Sesiune(object):
             except (OSError, select.error) as e:
                 if getattr(e, 'errno', None) == errno.EINTR:
                     continue
-                return 'select: %s' % e
+                return self.eroare or 'select: %s' % e
+            # Firul principal poate afla eroarea cat select asteapta datele sau inchiderea tevii.
+            if self.eroare:
+                return self.eroare
             if fd_conn in gata:
                 try:
                     b = conn.recv(4096)
                 except (OSError, socket.error):
                     b = b''
                 if not b:
-                    return 'clientul a inchis'
+                    return self.eroare or 'clientul a inchis'
             if r in gata:
                 try:
                     if _SPLICE is not None:
@@ -331,11 +332,11 @@ class Sesiune(object):
                         # soclul a stat plin TERMEN_TRIMITERE_S: clientul nu citeste; dupa TERMEN_FARA_CITIRE_S e lasat
                         blocat_din = blocat_din or _monoton()
                         if _monoton() - blocat_din >= TERMEN_FARA_CITIRE_S:
-                            return 'clientul nu mai citeste de %d s' % TERMEN_FARA_CITIRE_S
+                            return self.eroare or 'clientul nu mai citeste de %d s' % TERMEN_FARA_CITIRE_S
                         continue
-                    return 'clientul nu mai primeste (%s)' % (getattr(e, 'strerror', None) or e)
+                    return self.eroare or 'clientul nu mai primeste (%s)' % (getattr(e, 'strerror', None) or e)
                 if not n:
-                    return self.motiv_cedare if self.cedata else 'inregistrarea a inchis teava'
+                    return self.eroare or (self.motiv_cedare if self.cedata else 'inregistrarea a inchis teava')
                 blocat_din = None
                 self.octeti += n
 
@@ -371,7 +372,7 @@ class Sesiune(object):
                 # (ca streamserverul OE-Alliance) playerul de pe receptor (4097) vedea 200 si astepta fluxul pana la
                 # termenul lui (~15 s) pe un canal care nu putea porni (alt satelit decat cel de pe televizor, tunerele
                 # FBC pe acelasi cablu). Cititorii de pe receptor (surse.CititorHttp, t2mi_decap) iau 503 din antet tot
-                # ca tuner ocupat. Dupa 200 (in _muta, inregistrarea cazuta inainte de date) ramane 400 in corp.
+                # ca tuner ocupat. Dupa 200, _muta inchide fluxul si pastreaza motivul in jurnal.
                 motiv = self.eroare
                 self._trimite(RASPUNS_404 if self.cod_refuz == 404 else RASPUNS_503)
                 return

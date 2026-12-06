@@ -6,7 +6,7 @@
 # Se deschide cu o tasta din bara (actiunea "mozaic" din Components/HdsTasteRapide.py, din fabrica 0 tinut apasat).
 # Celula aleasa e vie, cu sunet (decodorul 0); a doua fereastra video, unde exista, arata viu inca o celula si, pe
 # HiSilicon, lasa poze in urma (Components/HdsMozaic.py). Tastele: sagetile muta celula (si canalul cu sunet), CH+/CH- si
-# PAGE+/PAGE- schimba pagina, ROSU 2, VERDE 4, GALBEN 9 (tinut minte), OK pune canalul ales pe tot ecranul, EXIT
+# PAGE+/PAGE- schimba pagina, HOME/END primul/ultimul canal, ROSU 2, VERDE 4, GALBEN 9 (tinut minte), OK pune canalul ales pe tot ecranul, EXIT
 # intoarce canalul de dinainte. Perechea web: Plugins/Extensions/HdsWebControl/mozaic_web.py.
 # Desenul: celule pe fond inchis, chenar albastru pe celula aleasa, numarul si numele canalului sub imagine, emisiunea de
 # acum dedesubt, bara tastelor jos; acelasi desen in pagina web.
@@ -132,6 +132,8 @@ class HdsMozaic(Screen):
 			"fallbackPageDown": lambda: self.pagina(-1),
 			"pageUp": lambda: self.pagina(1),
 			"pageDown": lambda: self.pagina(-1),
+			"moveTop": lambda: self.capat(False),
+			"moveEnd": lambda: self.capat(True),
 		}, -2)
 		self.__urmaritor = ServiceEventTracker(screen=self, eventmap={
 			iPlayableService.evVideoSizeChanged: self._video,
@@ -420,6 +422,19 @@ class HdsMozaic(Screen):
 		self._opresteRunda()
 		vechi = M.paginaIndexului(self.ales, self.pe)
 		self.ales = M.muta(self.ales, directie, len(self.canale), self.pe)
+		if M.paginaIndexului(self.ales, self.pe) != vechi:
+			self.opresteDoi()
+			self.deseneaza()
+		else:
+			self.alegeCelula()
+
+	def capat(self, ultimul):
+		"""HOME/END (HdsPaginiActions moveTop/moveEnd): primul sau ultimul canal, pe aceeasi cale ca sagetile"""
+		if not self.canale:
+			return
+		self._opresteRunda()
+		vechi = M.paginaIndexului(self.ales, self.pe)
+		self.ales = len(self.canale) - 1 if ultimul else 0
 		if M.paginaIndexului(self.ales, self.pe) != vechi:
 			self.opresteDoi()
 			self.deseneaza()

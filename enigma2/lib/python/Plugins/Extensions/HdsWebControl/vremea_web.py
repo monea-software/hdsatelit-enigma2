@@ -38,13 +38,14 @@ def stare(V=None):
 	for cheie in ("temperatura", "azi_min", "azi_max", "maine_min", "maine_max"):
 		valoare = date.get(cheie)
 		texte[cheie] = V.textTemperatura(valoare, unitate) if valoare is not None else ""
-	return {"result": True, "setari": setari, "date": date, "texte": texte}
+	return {"result": True, "setari": setari, "date": date, "texte": texte,
+		"bara_orizontala": V.baraOrizontala(date, unitate)}
 
 
 def seteaza(argumente, V=None):
 	V = _v(V)
 	V.initConfig()
-	alegeri = {k: v for k, v in argumente.items() if k in ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi")}
+	alegeri = {k: v for k, v in argumente.items() if k in ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala")}
 	bun, mesaj = V.seteaza(alegeri)
 	rez = stare(V)
 	rez.update(result=bool(bun), message=_t(mesaj))
@@ -65,7 +66,7 @@ def cauta(nume, V=None):
 
 
 def argumente(request):
-	chei = ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "q")
+	chei = ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "q")
 	rez = {}
 	for cheie, valori in list((getattr(request, "args", None) or {}).items()):
 		if isinstance(cheie, bytes):
@@ -234,6 +235,10 @@ PAGINA = """<!DOCTYPE html>
       <option value="jos">Jos în dreapta, mai mare</option>
     </select>
   </div>
+  <div class="rand">
+    <label for="bara_orizontala">Bara meteo orizontală sus</label>
+    <select id="bara_orizontala"><option value="nu">Nu</option><option value="da">Da</option></select>
+  </div>
   <div class="butoane"><button type="submit" id="salveaza" class="principal">Salvează</button>
     <button type="button" id="anuleaza">Anulează</button></div>
   <p class="nota">Pe afișajul din față, alege vremea din lista de rotire.</p>
@@ -263,6 +268,7 @@ function arata(d){
   $("scara").value = salvate.scara || "100";
   $("loc_bara").value = salvate.loc_bara || "sus";
   $("oras_vechi").value = salvate.oras_vechi ? "da" : "nu";
+  $("bara_orizontala").value = salvate.bara_orizontala ? "da" : "nu";
   var s = $("oras");
   while(s.options.length > 1){ s.remove(1); }
   if(salvate.oras){ s.appendChild(optiune(salvate.oras, salvate.oras_nume)); }
@@ -314,7 +320,7 @@ $("anuleaza").addEventListener("click", function(){
 $("setari").addEventListener("submit", function(e){
   e.preventDefault();
   var q = new URLSearchParams();
-  ["unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi"].forEach(function(k){ q.set(k, $(k).value); });
+  ["unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala"].forEach(function(k){ q.set(k, $(k).value); });
   $("salveaza").disabled = true; $("cauta").disabled = true; $("anuleaza").disabled = true;
   mesaj("Se salvează...");
   cerere("/api/weather-set", "POST", q).then(function(d){
@@ -363,6 +369,7 @@ TEXTE_PAGINA = {
 		N_("Prognoza din colț"),
 		N_("Scara panoului meteo"),
 		N_("Locul vremii în bara canalului"),
+		N_("Bara meteo orizontală sus"),
 		N_("Sus, lângă ceas"),
 		N_("Jos în dreapta, mai mare"),
 		N_("1 zi"),

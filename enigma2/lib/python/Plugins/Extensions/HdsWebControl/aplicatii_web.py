@@ -1107,12 +1107,22 @@ class _Furnizor(object):
 	def nume(self, ref):
 		return self._cm().nume(ref)
 
+	# PRF0312B (03.12.2026): canalul de acum si numele lui direct (acelasi cod ca furnizorul din canale_web), fara importul
+	# lui canale_web: prima cerere /web/getcurrent dupa pornire il importa numai pentru ele (~0,7 s pe firul interfetei pe
+	# ZGEMMA H8.2H Plus, chiar cand interfata raspunde prima data). Listele si siglele raman prin canale_web.
 	def ref_acum(self):
-		return self._cm().ref_acum()
+		import NavigationInstance
+		nav = NavigationInstance.instance
+		if nav is None:
+			return None
+		ref = nav.getCurrentlyPlayingServiceReference()
+		return ref.toString() if ref is not None else None
 
 	def nume_serviciu(self, ref):
 		try:
-			return self._cm().nume_serviciu(ref)
+			from ServiceReference import ServiceReference
+			from enigma import eServiceReference
+			return ServiceReference(eServiceReference(ref)).getServiceName()
 		except Exception:
 			return ""
 

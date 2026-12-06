@@ -160,7 +160,18 @@ FORMA_VUPLUS = {"fel": "vuplus", "subcale": "vuplus/%s", "kernel": "kernel_auto.
 # Broadcom pe eMMC care nu e Vu+ (machinebuild -> dosarul din zip): IMAGEDIR din reteta imaginii, acelasi dosar ca in
 # arhiva de pe site (hdsatelit-0.7.6-ax51-*.zip: hd51/, hdsatelit-0.7.4-gbquad4kpro-*.zip: gigablue/quad4kpro/); forma
 # FORMA_EMMC, numai cu alt dosar. Un model nou se adauga aici dupa arhiva lui de pe site (proba test_cpf_* o cere).
-DOSARE_MODEL = {"ax51": "hd51", "gbquad4kpro": "gigablue/quad4kpro", "dm900": "dm900", "dm920": "dm920"}
+DOSARE_MODEL = {"ax51": "hd51", "gbquad4kpro": "gigablue/quad4kpro", "dm900": "dm900", "dm920": "dm920",
+	# Zgemma (PUB0512C, 05.12.2026; JAKITAKI, H7S): H7 si H17 COMBO sunt Broadcom pe eMMC, cu arhiva de pe site in
+	# zgemma/h7/ si zgemma/h17/ (IMAGEDIR din hdsatelit-image.bb, kernel.bin si rootfs.tar.bz2 ca la AX HD51); familia H9
+	# (HiSilicon, dar cu familie=broadcom in marcaj pentru ramura garzii) are dosarul meniului de recuperare (IMAGEDIR h9se,
+	# h9combo, h9combose). Copia pune in el kernel.bin (nucleul uImage al locului pornit), pe care instalarea de pe stick il
+	# gaseste in orice dosar, ca la celelalte modele.
+	"zgemmah7": "zgemma/h7", "zgemmah17combo": "zgemma/h17", "zgemmah92hse": "h9se", "zgemmah9combo": "h9combo",
+	"zgemmah9twinse": "h9combose",
+	# GigaBlue UHD X3 4K (RZC0612A, 06.12.2026; publicat pe site pe 05.12): arhiva hdsatelit-0.8.0-gbx34k-*.zip are
+	# gigablue/x34k/{kernel.bin (zImage), rootfs.tar.bz2, imageversion, hdsatelit-model} plus fisierele de pornire ale
+	# producatorului (boot, gpt, rescue, splash), care nu intra in copie, ca la Quad 4K Pro; IMAGEDIR:gbx34k din reteta
+	"gbx34k": "gigablue/x34k"}
 
 PAS_NUCLEU, PAS_SISTEM, PAS_VERIFICARE = 1, 2, 3
 PASI = 3

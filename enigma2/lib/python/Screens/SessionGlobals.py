@@ -17,7 +17,13 @@ except Exception as _eroareOAWeather:
 	# interfata porneste cu sursa meteo a imaginii, iar PluginComponent pune pluginul la loc din feed (HdsPluginDublu).
 	print("[SessionGlobals] sursa OAWeather a pluginului nu se incarca (%r): sursa meteo a imaginii" % (_eroareOAWeather,))
 	from Components.Sources.HdsOAWeather import OAWeather
-from Components.Sources.MSNWeather import MSNWeather
+try:
+	from Components.Sources.MSNWeather import MSNWeather
+except Exception as _eroareMSNWeather:
+	# HOT0312A (03.12.2026, AS383): o tema (Fury-FHD) pune peste Components/Sources/MSNWeather.py sursa ei; la stergerea temei
+	# fisierul pleaca, iar importul de aici oprea interfata la FIECARE pornire, inainte de pluginuri (ca OAWeather, TEH0212B).
+	print("[SessionGlobals] sursa MSNWeather a temei nu se incarca (%r): sursa meteo a imaginii" % (_eroareMSNWeather,))
+	from Components.Sources.HdsMSNWeather import MSNWeather
 from Components.Converter.Combine import Combine
 from Components.Renderer.FrontpanelLed import FrontpanelLed
 

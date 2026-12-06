@@ -38,6 +38,8 @@ from Components import HdsMarireText as MT
 
 CALE_CONFIG = S.CALE_CONFIG
 CITIRE_MS = 1500
+# DRL0412A: cat sta o pagina a explicatiei randului ales cand nu incape in eticheta (ca Screens/Setup.AJUTOR_PAGINA_MS)
+RAND_PAGINA_MS = 6000
 
 # culorile sistemului HD Satelit Control (Stitch): fundal, linii, accent, textele, verde, chihlimbar, rosu
 FUNDAL = "#0010162a"
@@ -293,8 +295,15 @@ class HdsDvbISetup(Screen):
         # reincarcare, iar ultima alegere chiar se descarca, si cand o reincarcare era deja in curs)
         self._ceasReincarcare = eTimer()
         self._ceasReincarcare.callback.append(self._reincarcaAcum)
+        # DRL0412A: explicatia randului ales, pe pagini care se schimba singure cand nu incape (_arataRandul)
+        self._randText = None
+        self._randPagini = []
+        self._randPagina = 0
+        self._ceasRand = eTimer()
+        self._ceasRand.callback.append(self._randPaginaUrmatoare)
         self.onLayoutFinish.append(self._porneste)
         self.onClose.append(self._laInchidere)
+        self.onClose.append(self._ceasRand.stop)
 
     def _laInchidere(self):
         self._inchis = True
@@ -370,7 +379,58 @@ class HdsDvbISetup(Screen):
 
     def _randAles(self):
         r = self._randAlesAcum()
-        self['rand'].setText(r[3] if r is not None else '')
+        self._arataRandul(r[3] if r is not None else '')
+
+    def _etichetaRand(self):
+        """Eticheta care deseneaza explicatia (sursa rand), din skinul de aici sau din tema; None fara ea."""
+        sursa = self['rand']
+        for r in getattr(self, 'renderer', None) or []:
+            if getattr(r, 'source', None) is sursa and getattr(r, 'instance', None) is not None:
+                return r.instance
+        return None
+
+    def _arataRandul(self, text):
+        """DRL0412A: explicatia randului ales sta in eticheta sursei rand (doua randuri in skin); una mai lunga (randul
+        incercarilor, cu canalele protejate) se taia jos. Ca ajutorul din Setup (Screens/Setup.arataAjutorul): pe pagini
+        masurate cu eticheta insasi, care se schimba singure la RAND_PAGINA_MS. Acelasi text (citirea de la CITIRE_MS il
+        pune din nou) nu reia paginile de la inceput."""
+        inst = self._etichetaRand()
+        if inst is not None and text == self._randText:
+            return
+        # fara eticheta (inainte de asezare, alta tema) textul se pune intreg, ca inainte, si se masoara la urmatoarea citire
+        self._randText = text if inst is not None else None
+        pagini = [text]
+        if inst is not None and text:
+            try:
+                from Screens.Setup import imparteAjutorul
+                from enigma import fontRenderClass
+                inaltime = inst.size().height()
+                rand = fontRenderClass.getInstance().getLineHeight(inst.getFont())
+                # numai randuri intregi: cutia literelor (calculateSize) a randului taiat jos poate incapea in caseta
+                if rand and 0 < rand <= inaltime:
+                    inaltime = (inaltime // rand) * rand
+
+                def incape(t):
+                    inst.setText(t)
+                    return inst.calculateSize().height() <= inaltime
+                pagini = imparteAjutorul(text, incape) or [text]
+            except Exception as eroare:
+                print('[HdsDvbI] explicatia pe pagini: %r' % (eroare,))
+                pagini = [text]
+        self._randPagini = pagini
+        self._randPagina = 0
+        if inst is not None:
+            inst.setText(pagini[0])
+        self['rand'].setText(pagini[0])
+        if len(pagini) > 1:
+            self._ceasRand.start(RAND_PAGINA_MS, False)
+        else:
+            self._ceasRand.stop()
+
+    def _randPaginaUrmatoare(self):
+        if len(self._randPagini) > 1:
+            self._randPagina = (self._randPagina + 1) % len(self._randPagini)
+            self['rand'].setText(self._randPagini[self._randPagina])
 
     def _mesaj(self, text):
         self['mesaj'].setText(text)

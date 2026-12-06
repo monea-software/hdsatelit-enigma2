@@ -21,6 +21,11 @@
 import os
 import shutil
 import stat
+import threading
+from contextlib import contextmanager
+
+_zavor_planuri = threading.RLock()
+_stergeri_rezervate = set()  # acces numai pe principal, inclusiv din TV si web
 
 STARE = "/etc/enigma2/hds-tema-de-sters"
 INCERCARI_MAX = 2
@@ -61,8 +66,44 @@ def _L():
 	return _vecin("HdsExtensiiLucru")
 
 
+def _verificaOpkg():
+	L = _L()
+	if L.lucrareInCurs() or L.descarcareInCurs() or L.rezervaAsteapta():
+		raise OSError('O operatie opkg este in curs')
+
+
+@contextmanager
+def _lacatOpkg(radacina):
+	"""Lacatul POSIX deja existent, ca la curata_cache; nu creeaza un fals opkg activ.
+	Fara lacat existent, un opkg extern pornit ulterior ramane autoritatea propriei
+	operatii. Operatiile imaginii sunt verificate separat inainte/dupa inventar.
+	"""
+	try:
+		import fcntl
+	except ImportError:  # probe Windows; concurenta este verificata separat pe Linux
+		yield
+		return
+	try:
+		conf = _P().citeste_configurarea(radacina)
+		fd = os.open(_P()._cale(radacina, conf.lock_file), os.O_RDWR)
+	except FileNotFoundError:
+		yield
+		return
+	try:
+		fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+		try:
+			yield
+		finally:
+			fcntl.lockf(fd, fcntl.LOCK_UN)
+	finally:
+		os.close(fd)
+
+
 def N_(text):
 	return text
+
+
+_PLAN_SCHIMBAT = N_('Planul temei s-a schimbat. Verifică din nou ștergerea.')
 
 
 def _t(text, traducere=None):
@@ -114,10 +155,12 @@ def _dependenti(radacina):
 	P = _P()
 	try:
 		conf = P.citeste_configurarea(radacina)
-		strofe = P.citeste_strofe(P._cale(radacina, conf.status_file))
+		semn, strofe = P._strofe_stabile(P._cale(radacina, conf.status_file))
+		if semn is None:
+			raise OSError('Lipseste starea opkg')
 	except Exception as eroare:
 		_jurnal("starea pachetelor: %s" % eroare)
-		return {}
+		raise
 	rez = {}
 	for s in strofe:
 		st = s.get("status", "").split()
@@ -231,10 +274,10 @@ def _cuPachet(nume_lista, root, radacina):
 		dosar_info = P._cale(radacina, P.DOSAR_INFO)
 	try:
 		liste = [n for n in os.listdir(dosar_info) if n.endswith(".list")]
-	except OSError:
+	except FileNotFoundError:
 		return rez
 	for n in liste:
-		for r in P._randuri(os.path.join(dosar_info, n)):
+		for r in P.randuri_lista(os.path.join(dosar_info, n)):
 			c = r.split("\t", 1)[0].strip()
 			if c.startswith(baza):
 				primul = c[len(baza):].split("/", 1)[0]
@@ -289,7 +332,70 @@ def titluTema(nume):
 	return "HD Satelit" if nume == S.DOSAR_IMAGINE else nume
 
 
+def _semnPlan(root, radacina):
+	"""Numai pe lucrator: inclusiv liste in-place si tema schimbata in timpul citirii."""
+	P = _P()
+	conf = P.citeste_configurarea(radacina)
+	info = P._cale(radacina, conf.info_dir)
+	dosar_conf = P._cale(radacina, '/etc/opkg')
+	cai = [P._cale(radacina, conf.status_file), dosar_conf, P._cale(radacina, '/etc/opkg.conf'), root]
+	cai += [os.path.join(P._cale(radacina, conf.lists_dir), n) for n, _adresa in conf.surse]
+	try:
+		cai += [os.path.join(dosar_conf, n) for n in sorted(os.listdir(dosar_conf)) if n.endswith('.conf')]
+	except FileNotFoundError:
+		pass
+	cai.append(('configurare', conf.status_file, conf.lists_dir, conf.info_dir, conf.lock_file,
+		tuple(conf.surse), tuple(sorted(conf.arhitecturi.items()))))
+	try:
+		cai += [os.path.join(info, n) for n in sorted(os.listdir(info)) if n.endswith('.list')]
+	except FileNotFoundError:
+		pass
+	def esec(eroare):
+		raise eroare
+	for baza, dosare, fisiere in os.walk(root, followlinks=False, onerror=esec):
+		cai += [os.path.join(baza, n) for n in dosare + fisiere]
+	return (P._generatie_strofe, tuple((c, P._semnatura_strofe(c)) if isinstance(c, str) else c for c in cai))
+
+
+def _proprietari(cai, radacina):
+	"""Aceeasi harta ca TemeSuprascrise, cu citiri stricte si cache-ul comun opkg."""
+	P = _P()
+	info = P._cale(radacina, P.citeste_configurarea(radacina).info_dir)
+	rez = {}
+	try:
+		nume = sorted(n for n in os.listdir(info) if n.endswith('.list'))
+	except FileNotFoundError:
+		return rez
+	cai = set(cai)
+	for n in nume:
+		for rand in P.randuri_lista(os.path.join(info, n)):
+			cale = rand.split('\t', 1)[0].rstrip('/')
+			if cale in cai:
+				rez.setdefault(cale, []).append((n[:-5], rand))
+	return rez
+
+
 def planuri(nume_lista, root=None, radacina="/", activa=None, aleasa=None, traducere=None):
+	"""Contract sincron pentru lucratorii inventarului TV/web; planurile nu se tin peste schimbari."""
+	root = root if root is not None else _S().radacina()
+	nume_lista = list(nume_lista)
+	with _zavor_planuri:
+		try:
+			_verificaOpkg()
+			inainte = _semnPlan(root, radacina)
+			rez = _planuri(nume_lista, root, radacina, activa, aleasa, traducere)
+			if inainte != _semnPlan(root, radacina):
+				raise OSError('Inventarul temelor s-a schimbat in timpul citirii')
+			_verificaOpkg()
+			return rez
+		except (OSError, ValueError) as eroare:
+			_jurnal('inventar incomplet: %s' % eroare)
+			return {n: dict(nume=n, poate=False, motiv=_t('Lista temelor nu poate fi verificată acum. Încearcă din nou.', traducere),
+				fel=None, pachet='', activa=False, pe_ecran=False, urmatoarea='', elibereaza=0,
+				dependenti=[], intrebare='', detalii=[]) for n in nume_lista}
+
+
+def _planuri(nume_lista, root=None, radacina="/", activa=None, aleasa=None, traducere=None):
 	"""{nume: plan} pentru temele din lista (o singura citire a listelor opkg si a starii). `activa`: dosarul temei de pe
 	ecran; `aleasa`: dosarul temei alese pentru pornirea urmatoare. Planul: poate, motiv (de ce nu), fel (pachet, dosar,
 	legatura), pachet, activa (pe ecran sau aleasa), pe_ecran, urmatoarea (tema pe care trece receptorul cand tema e pe ecran), elibereaza (octeti),
@@ -302,11 +408,7 @@ def planuri(nume_lista, root=None, radacina="/", activa=None, aleasa=None, tradu
 	for nume in nume_lista:
 		if numeBun(nume):
 			cai[nume] = _caleReceptor(os.path.join(root, nume, "skin.xml"), radacina)
-	try:
-		prop = _TS().proprietari(cai.values(), radacina) if cai else {}
-	except Exception as eroare:
-		_jurnal("proprietarii temelor: %s" % eroare)
-		prop = {}
+	prop = _proprietari(cai.values(), radacina) if cai else {}
 	imagine = None
 	dependenti = None
 	# temele incomplete: verificarile de pe disc, apoi listele opkg citite o singura data pentru toate
@@ -399,6 +501,72 @@ def planCurent(nume, config=None, root=None, traducere=None):
 	return plan(nume, root, "/", S.numeDinValoare(S.skinPornit()) or S.DOSAR_IMAGINE, S.curent(config), traducere)
 
 
+def pregateste(nume, root=None, radacina='/', activa=None, aleasa=None, traducere=None, argumente=None):
+	"""Pe lucrator: planul temei si, numai daca trebuie, planul opkg complet."""
+	with _zavor_planuri, _lacatOpkg(radacina):
+		return _pregateste(nume, root, radacina, activa, aleasa, traducere, argumente)
+
+
+def _pregateste(nume, root=None, radacina='/', activa=None, aleasa=None, traducere=None, argumente=None):
+	root = root if root is not None else _S().radacina()
+	inainte = _semnPlan(root, radacina)
+	L = _L()
+	_verificaOpkg()
+	p = plan(nume, root, radacina, activa, aleasa, traducere)
+	pl, eroare = None, None
+	if p['poate'] and p['fel'] == FEL_PACHET and not p['pe_ecran']:
+		pl, eroare = planPachet(p, catalog=_P().incarca(radacina), argumente=argumente, traducere=traducere)
+	if inainte != _semnPlan(root, radacina) or L.lucrareInCurs() or L.descarcareInCurs() or L.rezervaAsteapta():
+		raise OSError('Inventarul opkg s-a schimbat in timpul pregatirii')
+	p['_generatie'] = inainte[0]
+	return p, pl, eroare
+
+
+def peFir(functie):
+	"""Executorul existent Twisted: rezultatul/eroarea se predau pe firul principal."""
+	from twisted.internet.threads import deferToThread
+	try:
+		return deferToThread(functie)
+	except Exception:
+		from twisted.internet.defer import fail
+		return fail()
+
+
+def acelasiPlan(vechi, nou):
+	return nou.get('poate') and all(vechi.get(k) == nou.get(k) for k in
+		('nume', 'fel', 'pachet', 'activa', 'pe_ecran', 'urmatoarea'))
+
+
+def stergereInCurs(nume, root):
+	return (os.path.abspath(root), nume) in _stergeri_rezervate
+
+
+def rezervaStergere(nume, root):
+	cheie = (os.path.abspath(root), nume)
+	if cheie in _stergeri_rezervate:
+		return False
+	_stergeri_rezervate.add(cheie)
+	return True
+
+
+def elibereazaStergerea(nume, root):
+	_stergeri_rezervate.discard((os.path.abspath(root), nume))
+
+
+def rezervaLucrare(lucrare, nume, root):
+	"""Pastreaza rezervarea si daca fereastra se inchide in timpul opkg."""
+	if not rezervaStergere(nume, root):
+		return False
+	def gata(fel, *date):
+		if fel == 'gata':
+			lucrare.lasa(gata)
+			elibereazaStergerea(nume, root)
+	lucrare.asculta(gata)
+	if lucrare.rezultat is not None:
+		gata('gata')
+	return True
+
+
 # ------------------------------------------------------------------ stergerea
 
 def _lasaAlegerea(nume, config=None, urmatoarea=None):
@@ -428,6 +596,10 @@ def stergeDosar(nume, root=None, traducere=None, incompleta=False, radacina="/")
 		return False, _t("Tema aceasta nu se poate șterge.", traducere)
 	dosar = os.path.join(root, nume)
 	try:
+		# Confirmarea poate fi mai veche decat o instalare. Niciun dosar al
+		# unui pachet nu se sterge direct, nici cand skin.xml a disparut.
+		if _cuPachet([nume], root, radacina):
+			return False, _t(_PLAN_SCHIMBAT, traducere)
 		if os.path.islink(dosar):
 			os.unlink(dosar)
 		else:
@@ -446,6 +618,7 @@ def stergeDosar(nume, root=None, traducere=None, incompleta=False, radacina="/")
 		_jurnal("%s: %s" % (dosar, eroare))
 		return False, _t("Tema %s nu s-a șters: %s", traducere) % (nume, eroare.strerror or eroare)
 	_jurnal("sters dosarul %s" % dosar)
+	_P().invalideaza_strofe()
 	return True, _t("Tema %s a fost ștearsă.", traducere) % nume
 
 
@@ -453,6 +626,8 @@ def planPachet(p, catalog=None, argumente=None, traducere=None):
 	"""(planul Extensiilor pentru opkg remove, None) sau (None, (mesaj, culoare)); titlul spune ca e o tema"""
 	L = _L()
 	if catalog is None:
+		# Contractul sincron ramane pentru apelantii vechi. Calea interactiva
+		# pregateste() da explicit catalogul construit pe lucrator.
 		catalog = L.catalogLaZi() or L.incarcaCatalog()
 	pachet = catalog._toate.get(p["pachet"])
 	if pachet is None or not pachet.se_poate_sterge:
@@ -469,15 +644,34 @@ def planPachet(p, catalog=None, argumente=None, traducere=None):
 		rez["nota"] = (_t("E aleasă pentru pornirea următoare; în locul ei rămâne tema %s.", traducere) %
 			titluTema(p.get("urmatoarea") or _S().DOSAR_IMAGINE) + " " + (rez.get("nota") or "")).strip()
 	rez["tema"] = p["nume"]
+	rez['titluri'] = L.titluri(catalog)
 	return rez, None
 
 
 def stergeDosarAles(p, config=None, root=None, traducere=None, radacina="/"):
 	"""Tema copiata de mana (sau legatura), care nu e pe ecran: daca e aleasa pentru pornirea urmatoare, alegerea trece
 	intai pe tema urmatoare, apoi se sterge dosarul. (bun, mesaj)"""
-	if p.get("activa"):
+	bun, mesaj = stergePregatit(p, root, radacina, traducere)
+	if bun and p.get("activa"):
 		_lasaAlegerea(p["nume"], config, p.get("urmatoarea"))
-	return stergeDosar(p["nume"], root, traducere, p.get("fel") == FEL_INCOMPLETA, radacina)
+	return bun, mesaj
+
+
+def stergePregatit(p, root=None, radacina='/', traducere=None):
+	"""Pe lucrator: reverifica dupa confirmare, apoi sterge numai datele temei.
+	Alegerea din config se schimba separat, pe principal, dupa succes.
+	"""
+	try:
+		with _zavor_planuri, _lacatOpkg(radacina):
+			_verificaOpkg()
+			nou = plan(p['nume'], root, radacina,
+				p['nume'] if p.get('pe_ecran') else None,
+				p['nume'] if p.get('activa') and not p.get('pe_ecran') else None, traducere)
+			if p.get('pe_ecran') or not acelasiPlan(p, nou) or nou['fel'] == FEL_PACHET:
+				return False, _t(_PLAN_SCHIMBAT, traducere)
+			return stergeDosar(p['nume'], root, traducere, p.get('fel') == FEL_INCOMPLETA, radacina)
+	except OSError:
+		return False, _t('Lista temelor nu poate fi verificată acum. Încearcă din nou.', traducere)
 
 
 def maiEste(nume, root, fel=None):

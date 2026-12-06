@@ -3,9 +3,14 @@
 """Optional TMDS bandwidth guard. Only applied output fields can trigger it."""
 import re
 
+
+def N_(text):
+	return text
+
+
 KEY = "hdmi_bandwidth"
 ATTR = "hds_hdmi_bandwidth"
-LABEL = "Protect HDR colour depth on HDMI"
+LABEL = N_("Protect HDR colour depth on HDMI")
 _control = None
 _state = {"status": "unknown", "reason": "no applied HDMI output data"}
 
@@ -89,6 +94,10 @@ class Controller:
 		from Components.HdsVideoContinut import Controller as ContentController
 		try:
 			if not self.enabled() and not self.pending and not self.changed:
+				return
+			# The explicit 4K transport option owns new colour requests while enabled.
+			from Components import HdsHdmi4kStabil
+			if not self.pending and HdsHdmi4kStabil.ownsTransport():
 				return
 			if self.changed and not self.enabled():
 				old, written = self.changed

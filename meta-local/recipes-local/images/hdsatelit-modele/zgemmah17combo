@@ -17,8 +17,8 @@
 #            (familia broadcom), ca la ax51 (chip=7251s din bcm7251s, masurat la darog69). Ramura chip=- a garzii (MHD) e
 #            aleasa numai prin profil; pentru H17 nu are niciun motiv acum, cand nodul exista si da valoarea asteptata.
 #            Urmarea: si cu confirmat=nu, un cip diferit sau un nod lipsa opreste imaginea (ecranul "alt receptor").
-#   boxtype: MASURAT exact "h17" (primul in lista). Dovedit inainte si din cod public: OpenWebif (GPL,
-#            E2OpenPlugins/e2openplugin-OpenWebif, plugin/controllers/models/owibranding.py, getAllInfo) citeste primul rand
+#   boxtype: MASURAT exact "h17" (primul in lista). Dovedit inainte si din cod public: o interfata web libera
+#            pentru Enigma2 (GPL, functia getAllInfo) citeste primul rand
 #            din /proc/stb/info/boxtype cu litere mici si recunoaste "h17" = Zgemma H17Combo (commitul 95144c381f,
 #            21.10.2024) si separat "h17twin" = Zgemma H17Twin (commitul e46534fb66, 15.05.2026). H17 si numele lungi
 #            (h17combo, H17Combo, H17COMBO, zgemmah17combo) raman numai rezerva pentru alte versiuni ale driverului.

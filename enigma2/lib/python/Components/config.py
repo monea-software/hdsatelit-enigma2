@@ -266,6 +266,9 @@ class choicesList(object): # XXX: we might want a better name for this
 		return len(self.choices) or 1
 
 	def __getitem__(self, index):
+		if not self.choices:
+			# Aceeasi alegere virtuala ca la lungime, iteratie si default.
+			return [""][index]
 		if self.type == choicesList.LIST_TYPE_LIST:
 			ret = self.choices[index]
 			if isinstance(ret, tuple):
@@ -363,8 +366,11 @@ class ConfigSelection(ConfigElement):
 
 	def setChoices(self, choices, default = None):
 		self.choices = choicesList(choices)
+		self._descr = None
 
-		if default is None:
+		if default is not None and default not in self.choices:
+			default = self.fromstring(self.tostring(default))
+		if default is None or default not in self.choices:
 			default = self.choices.default()
 		self.default = default
 
@@ -1761,14 +1767,16 @@ class Config(ConfigSubsection):
 		ConfigSubsection.__init__(self)
 
 	def pickle_this(self, prefix, topickle, result):
-		for (key, val) in list(topickle.items()):
-			name = '.'.join((prefix, key))
+		# Fotografia saved_value este deja completa; aici nu modificam dictionarele.
+		# Retinem prefixul comun separat, fara un nume sau rand nou per setare.
+		prefix = prefix + '.'
+		for key, val in topickle.items():
 			if isinstance(val, dict):
-				self.pickle_this(name, val, result)
-			elif isinstance(val, tuple):
-				result += [name, '=', val[0], '\n']
+				self.pickle_this(prefix + key, val, result)
 			else:
-				result += [name, '=', val, '\n']
+				if isinstance(val, tuple):
+					val = val[0]
+				result.extend((prefix, key, '=', val, '\n'))
 
 	def pickle(self):
 		result = []

@@ -100,6 +100,7 @@ import os
 import re
 import shutil
 import socket
+import stat
 import threading
 import time
 import zlib
@@ -199,6 +200,7 @@ DOSAR_PACHETE = '/tmp/hds-actualizare'
 LOC_IN_PLUS = 16 * 1024 * 1024
 TIMP_PACHET = 60
 INDEXURI_SEMNATE = '/etc/enigma2/hds-indexuri-semnate.json'
+_LACAT_INDEXURI_SEMNATE = threading.Lock()
 # 0.7.5 (FED, TODO 14.11 02:12): copia listelor HD Satelit facuta chiar inainte de opkg update (pastreaza_listele). Cand
 # feedul se republica in timpul descarcarii (listele arhitecturilor vin una dupa alta, stare.json separat), o lista noua
 # nepotrivita se inlocuieste cu copia ei veche, numai daca si copia e cea dintr-un stare.json semnat; apoi o singura
@@ -434,9 +436,9 @@ def motiv_imagine_noua(nume):
 
 
 def versiune_scurta(versiune):
-	"""0.3.2+git0+20d834b510-r0 -> 0.3.2 (20d834b510); 0.1.0-r0.hds2 -> 0.1.0-r0.hds2"""
+	"""Versiune si hash scurt, inclusiv cu etichete +hot1+ats1; fara hash, forma primita ramane."""
 	v = (versiune or '').split(':', 1)[-1]
-	m = re.match(r'^([0-9.]+)\+git[0-9]*\+([0-9a-f]{7,40})(?:-.*)?\Z', v)
+	m = re.match(r'^([0-9.]+)\+git[0-9]*\+([0-9a-f]{7,40})(?:\+[0-9A-Za-z][0-9A-Za-z.~]*)*(?:-.*)?\Z', v)
 	if m:
 		return '%s (%s)' % (m.group(1), m.group(2)[:10])
 	return v
@@ -879,6 +881,9 @@ def stare_cu_feedul_unic(radacina, canal, baza_feed, credentiale=None, muta=True
 	stare, cod = descarca_stare(adresa_stare(canal, baza_feed), credentiale, deschide=deschide)
 	if cod or not muta or canal not in ('proba', 'public'):
 		return stare, cod, baza_feed, ''
+	# Migratia locala recunoaste feedul unic din starea semnata, inclusiv dupa repornire.
+	if stare.get('baza') == baza_feed and (not stare.get('canal') or stare.get('canal') == canal):
+		tine_minte_indexurile(radacina, canal, baza_feed, stare)
 	baza_scrisa = baza_receptorului(radacina)
 	if not baza_scrisa:
 		return stare, cod, baza_feed, ''
@@ -892,10 +897,19 @@ def stare_cu_feedul_unic(radacina, canal, baza_feed, credentiale=None, muta=True
 	if not _BAZA.match(tinta) or tinta == baza_feed or (baza_feed != baza_scrisa and stare.get(CHEIE_UNIC) is not True):
 		return stare, cod, baza_feed, ''
 	arhitecturi = set(s[2] for s in surse_feed(radacina)[canal])
+	if canal == 'public':
+		try:
+			from Components.HdsFeedMigratie import template_arches
+		except ImportError:
+			from HdsFeedMigratie import template_arches
+		arhitecturi.update(template_arches(radacina))
 	unica, cod_u = descarca_stare(adresa_stare(canal, tinta), credentiale, deschide=deschide)
 	motiv = curata(unica.get('eroare') or cod_u) if cod_u else \
 		feed_unic_potrivit(unica, tinta, canal, baza_scrisa, arhitecturi)
 	if not motiv:
+		# Inainte de rescriere: canalul() reciteste si repara sursele imediat dupa trecere.
+		if not tine_minte_indexurile(radacina, canal, tinta, unica):
+			return stare, cod, baza_feed, 'ramane pe feedul bazei %s (starea feedului unic nu s-a putut pastra)' % baza_feed
 		if rescrie_baza_feedului(radacina, baza_feed, tinta):
 			return unica, None, tinta, 'trecut de pe feedul bazei %s pe feedul unic %s' % (baza_feed, tinta)
 		# trecut chiar acum de alta lucrare (verificarea zilnica si cautarea deodata): sursele sunt deja pe feedul unic
@@ -1521,7 +1535,8 @@ def planul_reinstalarii(feed, neterminate):
 # pachet separat, vine in enigma2-hdsatelit, iar opkg il socoteste instalat si nu-l mai pune) se pun la loc prin reinstalarea
 # pachetului lor din feedul semnat, cu aceeasi versiune (--force-reinstall, pe drumul reinstalarii de mai sus). Se cauta
 # numai fisierele si legaturile din info/<pachet>.list care lipsesc: opkg 0.10 nu tine sume pentru fisierele obisnuite
-# (numai pentru conffiles, care raman ale omului), deci un fisier schimbat, dar prezent, nu se vede. Nu intra: dosarele,
+# (numai pentru conffiles, care raman ale omului). Intrarile plugin.py proprii se verifica si pentru definitia Plugins,
+# fara executie; restul fisierelor prezente nu au o verificare de continut. Nu intra: dosarele,
 # dosarele golite la pornire sau ale omului (DOSARE_FARA_REPARATIE), conffiles, legaturile de pornire din /etc/rc*.d
 # (serviciile oprite raman oprite), un .pyc cu .py langa (pachetele de proba il sterg ca sa ruleze .py-ul peticit), un
 # fisier de sub o legatura spre un stick scos (partea a doua) si fisierele care lipsesc si dupa o reinstalare a aceleiasi
@@ -1556,6 +1571,64 @@ TEXT_REPARA_PUN = N_('Pun la loc fișierele lipsă')
 TEXT_REPARA_INTREAGA = N_('Imaginea e întreagă.')
 TEXT_REPARA_PUSE = N_('Am pus la loc: %s.')
 TEXT_REPARA_NEPUSE = N_('Nu am putut pune la loc: %s.')
+TEXT_REPARA_EXTERNE = N_('Fișiere lipsă ale extensiilor externe: %s.')
+TEXT_REPARA_RESTURI = N_('Inventar rămas fără pachet instalat: %s.')
+TEXT_REPARA_NECONCLUDENTA = N_('Verificarea imaginii nu este concludentă: %s.')
+
+
+def _intrare_proprie(cale):
+	"""Numai intrarile extensiilor proprii, nici __init__.py, nici cod extern."""
+	return bool(re.match(r'^/usr/lib/enigma2/python/Plugins/(Extensions|SystemPlugins)/Hds[^/]+/plugin\.py[co]?$', cale))
+
+
+def _intrare_utila(disc):
+	"""Verifica definitia Plugins fara sa importe sau sa execute extensia."""
+	try:
+		if disc.endswith('.py'):
+			import ast
+			with open(disc, 'rb') as f:
+				arbore = ast.parse(f.read(), filename=disc)
+			compile(arbore, disc, 'exec')
+			# Nu acceptam o functie imbricata intr-o clasa sau in alta functie.
+			de_vazut = list(arbore.body)
+			while de_vazut:
+				nod = de_vazut.pop()
+				if isinstance(nod, ast.FunctionDef) and nod.name == 'Plugins':
+					return True
+				if not isinstance(nod, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+					de_vazut.extend(ast.iter_child_nodes(nod))
+		else:
+			import dis
+			import importlib.util
+			import marshal
+			import types
+			with open(disc, 'rb') as f:
+				antet = f.read(16)
+				if antet[:4] != importlib.util.MAGIC_NUMBER or len(antet) != 16 or int.from_bytes(antet[4:8], 'little') & ~3:
+					return False
+				cod = marshal.load(f)
+			return isinstance(cod, types.CodeType) and any(isinstance(c, types.CodeType) and c.co_name == 'Plugins'
+				for c in cod.co_consts) and any(i.opname == 'STORE_NAME' and i.argval == 'Plugins'
+				for i in dis.get_instructions(cod))
+	except (OSError, ValueError, SyntaxError, EOFError, TypeError):
+		pass
+	return False
+
+
+def text_limite_reparatie(rep):
+	"""Acelasi diagnostic pentru televizor si web, inclusiv dupa o reparatie partiala."""
+	lipsa = rep.get('lipsa') or {}
+	externe = rep.get('externe') or []
+	nepuse = [c for n in (rep.get('sarite') or []) + (rep.get('fara_feed') or []) if n not in externe
+		for c in lipsa.get(n, [])]
+	texte = [text_reparatie((), nepuse)] if nepuse else []
+	if externe:
+		texte.append(_t(TEXT_REPARA_EXTERNE) % nume_din_cai([c for n in externe for c in lipsa.get(n, [])]))
+	if rep.get('resturi'):
+		texte.append(_t(TEXT_REPARA_RESTURI) % ', '.join(sorted(rep['resturi'])))
+	if rep.get('eroare'):
+		texte.append(_t(TEXT_REPARA_NECONCLUDENTA) % rep['eroare'])
+	return ' '.join(texte)
 
 
 def _sub_legatura_rupta(cale, radacina='/'):
@@ -1577,7 +1650,7 @@ def fisiere_lipsa(radacina, conf, nume, ignorate=()):
 	"""Fisierele si legaturile pachetului instalat `nume` (info/<nume>.list) care lipsesc de pe disc, fara cele care nu
 	intra in reparatie (vezi mai sus) si fara `ignorate`"""
 	lista = os.path.join(conf.info_dir, nume + '.list')
-	if nume == 'enigma2-hdsatelit' and not os.path.isfile(_cale(radacina, lista)):
+	if nume == 'enigma2-hdsatelit' and not _randuri_info(radacina, conf, nume, 'list'):
 		# Fara inventarul programului nu putem declara imaginea intreaga.
 		return [lista]
 	conffiles = set(r.split()[0] for r in _randuri_info(radacina, conf, nume, 'conffiles') if r.strip())
@@ -1587,22 +1660,51 @@ def fisiere_lipsa(radacina, conf, nume, ignorate=()):
 		from HdsPluginPolicy import ignoredPaths
 	ignored_prefixes = ignoredPaths(radacina)
 	rez = []
+	intrari = set()
+	if nume in ('enigma2-plugin-extensions-hdsfisiere', 'enigma2-plugin-extensions-hdscutlisteditor'):
+		intrari.add('/usr/lib/enigma2/python/Plugins/Extensions/%s/plugin.py' %
+			('HdsFisiere' if nume.endswith('-hdsfisiere') else 'HdsCutListEditor'))
 	for r in _randuri_info(radacina, conf, nume, 'list'):
 		parti = r.split('\t')
 		cale = parti[0].strip()
 		mod = parti[1].strip() if len(parti) > 1 else ''
-		if not cale.startswith('/') or mod.startswith('04') or cale in conffiles or cale in ignorate or cale.startswith(ignored_prefixes):
+		if '/Hds' in cale:
+			m = re.match(r'^(/usr/lib/enigma2/python/Plugins/(?:Extensions|SystemPlugins)/Hds[^/]+)(?:/|$)', cale)
+			if m:
+				intrari.add(m.group(1) + '/plugin.py')
+		proprie = '/Hds' in cale and _intrare_proprie(cale)
+		if not cale.startswith('/') or mod.startswith('04') or cale in conffiles or (cale in ignorate and not proprie) or cale.startswith(ignored_prefixes):
 			continue
 		if cale.startswith(DOSARE_FARA_REPARATIE) or _RC_PORNIRE.match(cale) or '/__pycache__/' in cale:
 			continue
 		disc = _cale(radacina, cale)
+		if proprie and cale.endswith(('.pyc', '.pyo')) and os.path.exists(disc[:-1]):
+			if not _intrare_utila(disc[:-1]) and cale[:-1] not in rez:
+				rez.append(cale[:-1])
+			continue
 		if os.path.lexists(disc):
+			# Sursa prezenta are intaietate. Un pyc vechi nu salveaza o sursa golita.
+			if proprie and (cale.endswith('.py') or not os.path.exists(disc[:-1])) and not _intrare_utila(disc) and cale not in rez:
+				rez.append(cale)
+			continue
+		if proprie and cale.endswith('.py') and any(_intrare_utila(disc + c) for c in ('c', 'o')):
 			continue
 		if cale.endswith(('.pyc', '.pyo')) and os.path.lexists(disc[:-1]):
 			continue
 		if _sub_legatura_rupta(disc, radacina):
 			continue
 		rez.append(cale)
+	for cale in sorted(intrari):
+		if cale in conffiles or cale.startswith(ignored_prefixes):
+			continue
+		disc = _cale(radacina, cale)
+		if _sub_legatura_rupta(disc, radacina):
+			continue
+		utila = _intrare_utila(disc) if os.path.exists(disc) else any(_intrare_utila(disc + c) for c in ('c', 'o'))
+		if not utila and not any(c in rez for c in (cale, cale + 'c', cale + 'o')):
+			rez.append(cale)
+	if not rez and nume.startswith(('enigma2-plugin-extensions-hds', 'enigma2-plugin-systemplugins-hds')) and not _randuri_info(radacina, conf, nume, 'list'):
+		rez.append(lista)
 	return rez
 
 
@@ -1654,7 +1756,16 @@ def reparatia(radacina, conf, feed, inst, stare, in_plan=(), toate=False, ignora
 	pachetele instalate, ca sa se spuna si ce nu se poate pune la loc."""
 	if ignorate is None:
 		ignorate = citeste_reparatia(radacina)['ignorate']
-	rez = {'plan': [], 'actualizare': [], 'lipsa': {}, 'sarite': [], 'fara_feed': []}
+	rez = {'plan': [], 'actualizare': [], 'lipsa': {}, 'sarite': [], 'fara_feed': [], 'externe': [], 'resturi': {}}
+	if toate and getattr(conf, 'status_file', None):
+		# .list nu este dovada instalarii. Resturile se raporteaza, fara reinstalare implicita.
+		try:
+			stari = {s.get('package'): s.get('status', '') for s in P.citeste_strofe(_cale(radacina, conf.status_file))}
+			for f in os.listdir(_cale(radacina, conf.info_dir)):
+				if f.endswith('.list') and f[:-5] not in inst:
+					rez['resturi'][f[:-5]] = stari.get(f[:-5], 'lipsa')
+		except (OSError, IOError, AttributeError) as e:
+			rez['eroare'] = curata(e)
 	for n, v in sorted(inst.items()):
 		if n in in_plan:
 			lipsa = [] if motiv_imagine_noua(n) else fisiere_lipsa(radacina, conf, n)
@@ -1676,6 +1787,8 @@ def reparatia(radacina, conf, feed, inst, stare, in_plan=(), toate=False, ignora
 			rez['sarite'].append(n)
 		elif not din_feed:
 			rez['fara_feed'].append(n)
+			if n.startswith('enigma2-plugin-') and not n.startswith(('enigma2-plugin-extensions-hds', 'enigma2-plugin-systemplugins-hds')):
+				rez['externe'].append(n)
 		else:
 			rez['plan'].append({'nume': n, 'titlu': P.nume_scurt(n) if n.startswith(P.PREFIX) else n, 'de_la': v,
 				'la': v, 'marime': P._int(s.get('size')), 'depends': s.get('depends', ''),
@@ -1835,9 +1948,10 @@ def verifica_reparatia(radacina, conf, lipsa_inainte, inst):
 		acum = fisiere_lipsa(radacina, conf, n)
 		multime = set(acum)
 		puse.extend(c for c in inainte if c not in multime)
-		nepuse.extend(c for c in acum if c not in stiute)
+		nepuse.extend(c for c in acum if c not in stiute or _intrare_proprie(c))
 		if acum and inst.get(n):
-			d['ignorate'][n] = {'versiune': inst[n], 'cai': sorted(multime)}
+			# O intrare proprie obligatorie nu devine sanatoasa prin memorarea unui esec.
+			d['ignorate'][n] = {'versiune': inst[n], 'cai': sorted(c for c in multime if not _intrare_proprie(c))}
 		else:
 			d['ignorate'].pop(n, None)
 	d['ultima'] = {'cand': int(time.time()), 'puse': puse[:MAX_CAI_REPARATIE * 4], 'nepuse': nepuse[:MAX_CAI_REPARATIE * 4]}
@@ -1867,6 +1981,9 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 	in_plan = set(x['nume'] for x in plan)
 	plan += [x for x in planul_driverelor(stare, inst, conf.arhitecturi, radacina) if x['nume'] not in in_plan]
 	plan = sorted(plan, key=lambda x: x['nume'])
+	if repara:
+		# Nici actualizarea gasita in timpul reparatiei nu poate scrie pe pornire.
+		plan = [p for p in plan if not pachet_de_pornire(radacina, conf, p['nume'])]
 	img = imaginea(radacina, conf)
 	furn = furnizate(radacina, conf)
 	# 0.7.9 (UNF9): baza din adresele surselor (a feedului unic, dupa trecere), pentru verdict
@@ -1914,12 +2031,12 @@ def rezultat_din_liste(radacina, surse, stare, conf=None, repara=False):
 			if cheie in rez:
 				nou[cheie] = rez[cheie]
 		rez = nou
-	if rep['lipsa'] or rep.get('eroare'):
+	if rep['lipsa'] or rep.get('eroare') or rep.get('resturi'):
 		puse = [x['nume'] for x in rep['plan']] + (rep['actualizare'] if mod == 'tot' else []) if mod else []
 		rez['reparatie'] = {'pachete': sorted(puse), 'reinstalate': [x['nume'] for x in rep['plan']] if mod else [],
 			'lipsa': dict((n, c[:MAX_CAI_REPARATIE]) for n, c in rep['lipsa'].items()),
 			'numar': sum(len(c) for c in rep['lipsa'].values()), 'sarite': rep['sarite'], 'fara_feed': rep['fara_feed'],
-			'eroare': rep.get('eroare', '')}
+			'eroare': rep.get('eroare', ''), 'externe': rep.get('externe', []), 'resturi': rep.get('resturi', {})}
 	return rez
 
 
@@ -2145,17 +2262,33 @@ def pune_la_loc_sau_sterge(radacina, surse, stari, conf=None):
 def tine_minte_indexurile(radacina, canal, baza, stare):
 	"""Indexurile din stare.json semnat (canalul, baza, sha256 si marimea fiecarei liste), pentru pazeste_listele"""
 	indexuri = stare.get('indexuri') if isinstance(stare, dict) else None
-	if canal not in ('proba', 'public') or not _BAZA.match(u'%s' % baza) or not isinstance(indexuri, dict):
+	if canal not in ('proba', 'public') or not _BAZA.match(u'%s' % baza) or not isinstance(indexuri, dict) or \
+			stare.get('baza') != baza or (stare.get('canal') and stare.get('canal') != canal):
 		return False
 	cale = _cale(radacina, INDEXURI_SEMNATE)
-	try:
-		with open(cale + '.nou', 'w', encoding='utf-8') as f:
-			json.dump({'canal': canal, 'baza': baza, 'actualizare': stare.get('actualizare'), 'indexuri': indexuri}, f,
-				sort_keys=True)
-		os.replace(cale + '.nou', cale)
-	except (IOError, OSError, TypeError, ValueError) as e:
-		print('[HdsActualizari] indexurile semnate: %s' % e)
-		return False
+	with _LACAT_INDEXURI_SEMNATE:
+		tinute = _amprente_tinute(radacina)
+		public = tinute.get('feed_public')
+		if not isinstance(public, dict):
+			public = {k: v for k, v in tinute.items() if k != 'feed_public'} if tinute.get('canal') == 'public' else None
+		noi = {'canal': canal, 'baza': baza, 'actualizare': stare.get('actualizare'), 'indexuri': indexuri,
+			'unic': stare.get(CHEIE_UNIC) is True, 'imagine_minima': stare.get('imagine_minima'),
+			'intoarce_baze': intoarce_baze(stare)}
+		# Paza poate citi si celalalt canal sau alta baza. Numai starea publica a
+		# feedului unic insusi poate revoca confirmarea deja pastrata pentru el.
+		if canal == 'public' and stare.get('baza') == baza and (not stare.get('canal') or stare.get('canal') == canal) and \
+				(noi['unic'] or not public or public.get('baza') == baza):
+			public = dict(noi)
+		if public:
+			noi['feed_public'] = public
+		try:
+			os.makedirs(os.path.dirname(cale), exist_ok=True)
+			with open(cale + '.nou', 'w', encoding='utf-8') as f:
+				json.dump(noi, f, sort_keys=True)
+			os.replace(cale + '.nou', cale)
+		except (IOError, OSError, TypeError, ValueError) as e:
+			print('[HdsActualizari] indexurile semnate: %s' % e)
+			return False
 	return True
 
 
@@ -2331,7 +2464,16 @@ def _candidatii_spatiului(stare, radacina, conf):
 					if s.get('architecture') not in conf.arhitecturi or not P.nume_valid(s.get('package')):
 						continue
 					q = {'nume': s['package'], 'versiune': s.get('version', ''),
-						'arhitectura': s['architecture'], 'provides': s.get('provides', '')}
+						'arhitectura': s['architecture'], 'provides': s.get('provides', ''),
+						'depends': ', '.join(s[c] for c in ('pre-depends', 'depends') if s.get(c)),
+						'recommends': s.get('recommends', '')}
+					# Installed-Size al opkg este in octeti, nu in KiB. Ramane numai al versiunii din aceasta lista.
+					try:
+						octeti = int(s.get('installed-size', ''))
+						if 0 <= octeti <= 2 * 1024 * 1024 * 1024:
+							q['instalare'] = {'format': 1, 'unitate': 'octeti', 'octeti': octeti, 'intrari': 1}
+					except (ValueError, TypeError):
+						pass
 					# O versiune ori o furnizare din alt feed nu mosteneste dimensiunea semnata.
 					if not any(p['nume'] == q['nume'] and p['versiune'] == q['versiune'] and
 							p['arhitectura'] == q['arhitectura'] and p.get('sha256') == s.get('sha256sum') and
@@ -2341,7 +2483,18 @@ def _candidatii_spatiului(stare, radacina, conf):
 						disponibile.append(q)
 	except (OSError, EOFError, ValueError, zlib.error):
 		return None
-	return disponibile
+	# Aceeasi dependinta poate fi in mai multe surse. Ordinea surselor nu trebuie sa aleaga o versiune veche mai mica.
+	alese = {}
+	for q in disponibile:
+		cheie = (q['nume'], q['arhitectura'])
+		vechi = alese.get(cheie)
+		cmp = P.compara_versiuni(q['versiune'], vechi['versiune']) if vechi else 1
+		if cmp > 0:
+			alese[cheie] = q
+		elif cmp == 0 and any(q.get(c) != vechi.get(c) for c in ('instalare', 'depends', 'provides', 'recommends')):
+			# Aceeasi versiune, doua continuturi diferite: nu avem o dimensiune dovedita.
+			return None
+	return list(alese.values())
 
 
 def _pachetele_spatiului(stare, rezultat, radacina, conf):
@@ -2359,6 +2512,10 @@ def _pachetele_spatiului(stare, rezultat, radacina, conf):
 		p = coada.pop(0)
 		x = driver_din_stare(stare, p.get('nume'), p.get('arhitectura')) if p.get('driver_placii') else \
 			pachet_din_stare(stare, p.get('nume'), p.get('arhitectura'))
+		if not x or x.get('versiune') != p.get('la'):
+			# Dependinta aleasa dintr-o alta sursa opkg: dimensiunea acelei versiuni, fara mostenire din feedul semnat.
+			x = next((q for q in disponibile if q['nume'] == p.get('nume') and q['versiune'] == p.get('la') and
+				q.get('arhitectura') == p.get('arhitectura')), None)
 		if not x or x.get('versiune') != p.get('la') or _marime_instalarii(x) is None or \
 				any(not isinstance(x.get(c), str) for c in ('depends', 'provides', 'recommends')):
 			return None
@@ -2474,27 +2631,80 @@ def verifica_loc_radacina(semnat, rezultat, radacina='/'):
 			return None, None
 		return None, ('dimensiuni', 'metadate de instalare sau dependinte lipsa ori necunoscute')
 	noteaza_module_dependinte(pachete, radacina)
-	nevoie = LOC_IN_PLUS
+	# Rezerva pentru listele opkg, configurari si diferentele dintre sistemele de fisiere.
+	nevoie = 4 * 1024 * 1024
 	try:
 		bloc = max(4096, os.statvfs(radacina).f_frsize)
 	except (AttributeError, OSError):
 		bloc = 65536
+	vechi = _marimi_instalate(pachete, radacina, conf, bloc)
 	for x in pachete:
 		m = _marime_instalarii(x)
 		nou = m['octeti'] + m['intrari'] * bloc
-		# Numele sterse nu elibereaza blocurile fisierelor inca deschise sau mapate.
-		# Nu putem dovedi ca vreun fisier vechi este eliberat pe durata instalarii.
-		nevoie += nou
+		# Nu cheltuim in avans spatiul castigat de un alt pachet care se micsoreaza.
+		nevoie += max(0, nou - vechi.get(x['nume'], 0))
 	liber = loc_liber(radacina)
 	if liber is None:
 		return nevoie, ('loc-necunoscut', 'statvfs radacina indisponibil')
 	if liber < nevoie:
-		return nevoie, ('loc', 'radacina: %d octeti liberi, necesari %d' % (liber, nevoie))
+		return nevoie, ('loc', {'liber': liber, 'necesar': nevoie, 'lipsa': nevoie - liber})
 	return nevoie, None
 
 
-def _text_refuz_loc(fel):
+def _marimi_instalate(pachete, radacina, conf, bloc):
+	"""Marimea inlocuita, numai pentru versiunea instalata acum, din liste si lstat.
+	Nu urmarim legaturi, nu scadem directoare comune, fisiere de pe alte discuri sau cai duplicate.
+	Fara lista citibila, Installed-Size din status este alternativa opkg, in octeti.
+	"""
+	status = {s.get('package'): s for s in P.citeste_strofe(_cale(radacina, conf.status_file))
+		if s.get('status', '').split()[-1:] in (['installed'], ['unpacked'], ['half-configured'])}
+	try:
+		dispozitiv = os.stat(radacina).st_dev
+	except OSError:
+		return {}
+	rez, vazute = {}, set()
+	for x in pachete:
+		nume = x['nume']
+		if nume not in status or not P.nume_valid(nume):
+			continue
+		marime = 0
+		try:
+			with open(_cale(radacina, os.path.join(conf.info_dir, nume + '.list')), encoding='utf-8') as f:
+				for rand in f:
+					rel = rand.split('\t', 1)[0].strip()
+					if not rel.startswith('/') or '..' in rel.split('/'):
+						continue
+					cale = _cale(radacina, rel)
+					# Parintii pot fi legaturi legitime (/var -> /volatile); verificam dispozitivul rezultat.
+					try:
+						s = os.lstat(cale)
+						if s.st_dev != dispozitiv or not (stat.S_ISREG(s.st_mode) or stat.S_ISLNK(s.st_mode)):
+							continue
+						if stat.S_ISREG(s.st_mode) and s.st_nlink > 1:
+							continue
+						cheie = (s.st_dev, s.st_ino)
+						if cheie in vazute:
+							continue
+						vazute.add(cheie)
+						marime += s.st_size + bloc
+					except FileNotFoundError:
+						pass
+		except (OSError, UnicodeError):
+			# O lista partial citita nu justifica scaderea intregii marimi din status.
+			if not marime:
+				try:
+					marime = int(status[nume].get('installed-size', '0'))
+				except (TypeError, ValueError):
+					marime = 0
+		rez[nume] = max(0, min(marime, 2 * 1024 * 1024 * 1024))
+	return rez
+
+
+def _text_refuz_loc(fel, detaliu=None):
 	if fel == 'loc':
+		if isinstance(detaliu, dict) and detaliu.get('lipsa', 0) > 0:
+			return _t('Pentru actualizare mai lipsesc %d MiB din memoria receptorului. Poți șterge copii de siguranță sau fișiere descărcate din memoria internă ori dezinstala extensii nefolosite, apoi încearcă din nou.') % \
+				((detaliu['lipsa'] + 1048575) // 1048576)
 		return _t('Nu mai este loc în memoria receptorului.')
 	if fel == 'dimensiuni':
 		return _t('Actualizarea nu are dimensiunile de instalare necesare verificării spațiului. Instalarea este oprită. Încearcă din nou după actualizarea feedului.')
@@ -2566,7 +2776,9 @@ def argumente_instalare(cai, dosar=None, reinstaleaza=False, downgrade=False, ra
 	pe care opkg l-ar refuza din cale ("matches the installed version") fara --force-reinstall. downgrade: a doua
 	incercare, cand opkg a cerut sa coboare un pachet strain la versiunea din feedul HD Satelit (downgrade_straine)."""
 	from Components.Ipkg import opkgArguments
-	radacina = os.path.join(os.path.realpath(dosar or DOSAR_PACHETE), '')
+	# AS540: dosarul pachetelor in variabila lui; inainte suprascria parametrul radacina, deci recommendationOptions
+	# (TD5B) citea setarile si semnele din dosarul pachetelor, nu din receptor, si nu intorcea nimic
+	dosar_pachete = os.path.join(os.path.realpath(dosar or DOSAR_PACHETE), '')
 	# --force-overwrite (12.11.2026, dupa TM): o tema straina instalata ca in OE-Alliance (--force-overwrite) poate lua un fisier al
 	# imaginii in lista ei; fara optiune, actualizarea imaginii ar cadea pe aceeasi ciocnire. Pachetele imaginii sunt semnate si
 	# verificate mai sus, deci ele iau fisierul inapoi.
@@ -2575,12 +2787,13 @@ def argumente_instalare(cai, dosar=None, reinstaleaza=False, downgrade=False, ra
 		from Components.HdsPluginPolicy import recommendationOptions
 	except ImportError:
 		from HdsPluginPolicy import recommendationOptions
+	# AS540: si navigatorul web scos de om (semnul hds-navigator-scos) nu revine ca recomandare a lui hdsatelit-base
 	optiuni.extend(recommendationOptions(radacina))
 	if reinstaleaza:
 		optiuni.append('--force-reinstall')
 	if downgrade:
 		optiuni.append('--force-downgrade')
-	return opkgArguments('install', list(cai), tuple(optiuni), (radacina,))
+	return opkgArguments('install', list(cai), tuple(optiuni), (dosar_pachete,))
 
 
 # Pachetele straine cu numele unui pachet al imaginii si versiunea mai mare (14.11.2026, Vu+ Uno 4K SE, pachetele 2081 si
@@ -3369,7 +3582,7 @@ class Actualizari(object):
 			self.mesaj = ''
 			self.rezultat = dict(self.rezultat, stare=NESEMNATA, poate_instala=False, eroare=curata(detaliu))
 		else:
-			motiv = _text_refuz_loc(fel)
+			motiv = _text_refuz_loc(fel, detaliu)
 			self.rezultat = dict(self.rezultat, stare='eroare-instalare', poate_instala=False, ramase=list(nume))
 			self.mesaj = text_eroare_instalare(motiv)
 		self._sfarsit_rapid('pachetele nu s-au instalat (%s)' % fel)
@@ -3640,6 +3853,9 @@ class Actualizari(object):
 					self._jurnal('repara imaginea: puse la loc %d (%s); lipsesc inca %d (%s)' % (len(puse),
 						', '.join(puse[:20]) or '-', len(nepuse), ', '.join(nepuse[:20]) or '-'))
 					nota_rep = text_reparatie(puse, nepuse)
+			limite = text_limite_reparatie(rep)
+			if limite:
+				nota_rep = (nota_rep + ' ' + limite).strip()
 			# Chiar si verificarea status-ului poate esua dupa o instalare partiala.
 			self._refa_legaturile_partii_doua()
 			self._elibereaza_lacatul_partii_doua()
@@ -3808,10 +4024,10 @@ class Actualizari(object):
 					', '.join(rep['sarite']))
 			if rep.get('fara_feed'):
 				self._jurnal('repara imaginea: nu sunt in feedul semnat cu aceeasi versiune: %s' % ', '.join(rep['fara_feed']))
-			self.mesaj = text_reparatie((), nepuse) if nepuse else _t(TEXT_REPARA_INTREAGA)
-			self.rapid_pas = 'nepusa' if nepuse else 'intreaga'
-			self._jurnal('repara imaginea: %s' % ('lipsesc %d fisiere care nu se pot pune la loc: %s' % (len(nepuse),
-				', '.join(nepuse[:20])) if nepuse else 'imaginea e intreaga'))
+			limite = text_limite_reparatie(rep)
+			self.mesaj = limite or _t(TEXT_REPARA_INTREAGA)
+			self.rapid_pas = 'nepusa' if limite else 'intreaga'
+			self._jurnal('repara imaginea: %s' % (limite if limite else 'imaginea e intreaga'))
 			self._sfarsit_rapid('repara imaginea: nimic de pus la loc')
 			self._schimbat()
 			return

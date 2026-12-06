@@ -172,6 +172,7 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 			BEGIN {
 				# Known startup values, mirrored in HdsPazaModel. Unknown values only warn.
 				n = split("H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse " \
+					"H9.2H.SE H9S.SE H9.S.SE H9.2S.SE H9SE H9SSE h9.2h.se h9s.se h9.s.se h9.2s.se h9se h9sse zgemmah92hse zgemmah9sse H9.2H H9.2S H9.S H9.T H9.SPLUS H9.S.PLUS H9 h9.2h h9.2s h9.s h9.t h9.splus h9.s.plus h9 zgemmah92h zgemmah92s zgemmah9s zgemmah9splus zgemmah9t " \
 					"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 duo2 duo4k duo4kse gbmv200 " \
 					"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro " \
 					"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini sf8008 sf8008m sh1 zgemmass " \
@@ -299,7 +300,7 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				if (R["stocare"] != "" && R["stocare"] != "nand") bune = 0
 				# model_id= poate fi numai una din placile cu pagina (HdsPazaModel.MODELE_PLACI, reguliValide)
 				if ("model_id" in R && (R["model_id"] !~ /^[a-z0-9]+$/ ||
-					index(" gbquad4kpro duo4kse duo4k duo4klite uno4kse solo4k h8 h8se ", " " R["model_id"] " ") == 0)) bune = 0
+					index(" gbx34k gbquad4k gbue4k gbquad4kpro duo4kse duo4k duo4klite uno4kse solo4k h8 h8se ", " " R["model_id"] " ") == 0)) bune = 0
 				ids = modele(mi)
 				ne = (fam && R["partitions"] == "-") ? 0 : split(R["partitions"], E, ",")
 				for (j = 1; j <= ne; j++) {
@@ -1136,7 +1137,7 @@ fi
 # enigma2 writes its settings from memory at its clean end, so they are put back here, before enigma2 reads settings.
 # settings.bune is the copy that enigma2 made after 10 minutes without an unclean end (from the snapshot taken after
 # the hook below, at each start). The replacement is whole (a key added since then can be the cause), except the web
-# control token, which stays the one of today (it belongs to this receiver). The settings replaced are kept as
+# control token and menu language, which stay those of today. The settings replaced are kept as
 # settings.inainte-de-mod-sigur. The window of the crash guard for settings from a copy is closed (mark and snapshot
 # deleted), so it cannot swap the settings put back for older ones. Nothing is replaced unless the new file holds
 # every line awk printed. A restart of the receiver clears the RAM: mark, count and request go away with it.
@@ -1164,13 +1165,27 @@ if [ -f "$HDS_MOD_SIGUR_CERERE" ]; then
 		else
 			hds_ms_acum=$HDS_SETARI
 			[ -f "$hds_ms_acum" ] || hds_ms_acum=/dev/null
-			# the copy without its token lines, then the first token line of today (the one of the copy only when
-			# settings has none: the copy was made on this receiver); the count of lines to stderr
-			hds_linii=$(awk -v j="config.plugins.hdswebcontrol.token=" '
+			# Keep the current menu language even after automatic recovery: the E302 screen reads settings too.
+			# No current language line means the normal default (English), not the language of an older copy.
+			# Only when settings itself is missing do we use the language of the copy. Count every output line.
+			hds_linii=$(awk -v j="config.plugins.hdswebcontrol.token=" -v l="config.osd.language=" -v a="$hds_ms_acum" '
 				{ sub(/\r$/, "") }
-				FILENAME == ARGV[1] { if (index($0, j) != 1) { print; c++ } else if (b == "") b = $0; next }
+				FILENAME == ARGV[1] {
+					if (index($0, l) == 1) bl = $0
+					else if (index($0, j) != 1) { print; c++ }
+					else if (b == "") b = $0
+					next
+				}
 				index($0, j) == 1 && !t { print; c++; t = 1 }
-				END { if (!t && b != "") { print b; c++ }; print c + 0 > "/dev/stderr" }
+				index($0, l) == 1 { lang = $0 }
+				END {
+					if (!t && b != "") { print b; c++ }
+					if (a == "/dev/null") lang = bl
+					if (length(lang) <= 64 && lang ~ /^config\.osd\.language=[A-Za-z][A-Za-z]([_-][A-Za-z0-9-]+)?$/) {
+						print lang; c++
+					}
+					print c + 0 > "/dev/stderr"
+				}
 			' "$HDS_SETARI_BUNE" "$hds_ms_acum" 2>&1 > "$HDS_SETARI.nou")
 			hds_motiv=""
 			case $hds_linii in
@@ -1539,6 +1554,49 @@ esac
 	[ -z "$hds_iesire_sf" ] || printf 'sfarsit=%s\n' "$hds_iesire_sf"
 } 2>/dev/null > "$HDS_IESIRE.nou" && mv -f "$HDS_IESIRE.nou" "$HDS_IESIRE" 2>/dev/null
 # HDS_IESIRE_END
+
+# HDS_PLAYERE_ORFANE_BEGIN
+# AS533 (06.12.2026, assistance 235054, Novaler 4K PRO): players started by plugins from enigma2 (ffmpeg -f alsa for an
+# internet radio track, gst-launch, aplay, mpg123, the image's own exteplayer3 / gstplayer) stay alive when enigma2 ends
+# (crash or restart), are adopted by init and keep playing over the sound of the channel: no plugin can stop them after the
+# interface starts again (two ffmpeg played for 8 h and 1 h over the channel, "audio mixed"). After every end of enigma2 the
+# orphans are stopped here: parent init (PPid 1), a player name from the list, and an open playback device (/dev/snd/pcm*
+# or /dev/dvb/adapter*/audio*); SIGTERM, then SIGKILL after 1 s for the ones still alive (one of the two ignored SIGTERM).
+# One line each in the small crash log. In a subshell, without touching $ret; HDS_PLAYERE_PROC only for the tests on the PC.
+(
+	hds_po_proc=${HDS_PLAYERE_PROC:-/proc}
+	hds_po_jurnal=${HDS_CADERI_JURNAL:-/home/root/logs/hds-caderi.log}
+	hds_po_oprite=""
+	for hds_po_d in "$hds_po_proc"/[0-9]*; do
+		[ -d "$hds_po_d" ] || continue
+		hds_po_pid=${hds_po_d##*/}
+		case $hds_po_pid in ''|*[!0-9]*|1) continue ;; esac
+		hds_po_pp=$(sed -n 's/^PPid:[[:space:]]*//p' "$hds_po_d/status" 2>/dev/null)
+		[ "$hds_po_pp" = 1 ] || continue
+		hds_po_nume=$(cat "$hds_po_d/comm" 2>/dev/null)
+		case $hds_po_nume in ffmpeg|ffplay|gst-launch-1.0|aplay|mpg123|exteplayer3|gstplayer) ;; *) continue ;; esac
+		hds_po_dev=""
+		for hds_po_fd in "$hds_po_d"/fd/*; do
+			hds_po_t=$(readlink "$hds_po_fd" 2>/dev/null) || continue
+			case $hds_po_t in /dev/snd/pcm*|/dev/dvb/adapter*/audio*) hds_po_dev=$hds_po_t; break ;; esac
+		done
+		[ -n "$hds_po_dev" ] || continue
+		kill -TERM "$hds_po_pid" 2>/dev/null || continue
+		hds_po_oprite="$hds_po_oprite $hds_po_pid"
+		mkdir -p "${hds_po_jurnal%/*}" 2>/dev/null
+		echo "$(date '+%Y-%m-%d %H:%M:%S') player ramas fara interfata, oprit (iesirea $ret): $hds_po_nume pid $hds_po_pid, tinea $hds_po_dev" >> "$hds_po_jurnal" 2>/dev/null
+	done
+	if [ -n "$hds_po_oprite" ]; then
+		sleep 1
+		for hds_po_pid in $hds_po_oprite; do
+			if [ -d "$hds_po_proc/$hds_po_pid" ]; then
+				kill -KILL "$hds_po_pid" 2>/dev/null
+			fi
+		done
+	fi
+	exit 0
+) < /dev/null 2>/dev/null || true
+# HDS_PLAYERE_ORFANE_END
 
 # Unclean ends of enigma2: a signal (>128: 137 after the crash screen, 139 without it,
 # 143 = SIGTERM, which hds-watchdog sends to an interface that stopped answering) or 5 (Python crash). They are counted

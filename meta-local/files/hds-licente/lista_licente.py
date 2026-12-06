@@ -73,7 +73,9 @@ PREFIXE_SLABE = ("LGPL-", "MPL-", "EPL-", "CDDL-", "GFDL-", "EUPL-", "CPL-")
 # MPEG-H requires its complete source and license to accompany redistribution.
 SLABE = set(["MS-PL", "MS-RL", "GCR-docs", "Fraunhofer-FDK-MPEG-H"])
 EXCEPTII = set(["GCC-exception-3.1"])
-PREFIXE_COPYLEFT = ("GPL-", "AGPL-")
+# FLT0512A (05.12.2026): NPOSL-3.0 / OSL-3.0 (Open Software License, copyleft puternic, aprobat OSI): LCD4Linux (LCD3011A,
+# NPOSL-3.0, cu sursa arhivata ca la GPL) ramane in imaginea Vu+ Duo2, unde il cere configuratia masinii
+PREFIXE_COPYLEFT = ("GPL-", "AGPL-", "OSL-", "NPOSL-")
 
 # fisiere din dosarul unei retete care nu sunt texte de licenta: datele retetei si inlocuitorii pusi de OE pentru
 # licentele inchise

@@ -1060,6 +1060,64 @@ class PosterX(_AfisCautat):
 		return _AfisCautat.applySkin(self, desktop, parent)
 
 
+class AglarePosterX(PosterX):
+	"""Contractul XML al afiselor, pe cautarea si cache-ul propriu al imaginii."""
+
+	def __init__(self):
+		PosterX.__init__(self)
+		self._afisVizibil = True
+		self._afisGol = False
+		self._afisSelectat = None
+		self._afisIncarca = False
+
+	def applySkin(self, desktop, parent):
+		rezultat = PosterX.applySkin(self, desktop, parent)
+		# Instanta si indexul din XML exista acum, chiar daca datele au venit mai devreme.
+		self.changed((self.CHANGED_DEFAULT,))
+		return rezultat
+
+	def changed(self, what):
+		# Invalideaza abonamentele inainte de tic, inclusiv in intervalul delayPic.
+		self._hds_afis_cerut = self._hds_media_cerut = None
+		self._afisGol = what[0] == self.CHANGED_CLEAR
+		from Components import HdsAfiseTema as A
+		selectat = None if self._afisGol else A.descriere(self.source, self._index)
+		if selectat != self._afisSelectat or self._afisGol:
+			self._imagine_key = None
+			if self.instance is not None:
+				self.instance.hide()
+		self._afisSelectat = selectat
+		if self._afisVizibil:
+			PosterX.changed(self, what)
+
+	def onHide(self):
+		self._afisVizibil = False
+		PosterX.onHide(self)
+
+	def onShow(self):
+		self._afisVizibil = True
+		PosterX.onShow(self)
+
+	def preWidgetRemove(self, instance):
+		self._afisVizibil = False
+		self._afisSelectat = None
+		PosterX.preWidgetRemove(self, instance)
+
+	def _incarca(self):
+		# Livrarea backendului poate reintra in consumator cand goleste coada.
+		if not getattr(self, "_afisVizibil", False) or self._afisGol or self._afisIncarca:
+			return
+		self._afisIncarca = True
+		try:
+			PosterX._incarca(self)
+		finally:
+			self._afisIncarca = False
+
+	def destroy(self):
+		self.onHide()
+		Renderer.destroy(self)
+
+
 class xtraNextEvents(_PozaXtraEvent):
 	pass
 

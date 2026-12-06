@@ -50,7 +50,7 @@ import time
 
 # ce se poate trimite si cat de lung
 ARGUMENTE = ("rezolutie", "frecventa", "colorspace", "colordepth", "hdrtype", "zapmode", "imagine43", "imagine169",
-	"culori_hdmi", "poza_canal", "prima_imagine", "auto_resolution", "deinterlace", "hdmi_bandwidth")
+	"culori_hdmi", "poza_canal", "prima_imagine", "auto_resolution", "deinterlace", "hdmi_bandwidth", "hdmi_4k_stabil")
 CULORI = (("colorspace", "HDMI color space"), ("colordepth", "Color depth"), ("hdrtype", "HDR type"))
 MAX_VALOARE = 40
 # ceasul de rezerva: atatea secunde dupa termenul intrebarii, modul revine si daca intrebarea nu s-a inchis singura
@@ -96,7 +96,9 @@ def _hdmiStare():
 
 
 def _continutStare():
+	from Components import HdsHdmi4kStabil
 	return [{"cheie":key, "eticheta":_t(label), "valoare":"1" if el.value else "0",
+		"descriere": _t(HdsHdmi4kStabil.DESCRIPTION) if key == HdsHdmi4kStabil.KEY else "",
 		"alegeri":[["0",_t("No")],["1",_t("Yes")]]} for key,label,el in _continutElements()]
 
 
@@ -403,7 +405,7 @@ def seteaza(argumente, V=None, S=None, sesiune=None, configfile=None, acum=None,
 			return _cuMesaj(baza, False, _t("Alegerea „%s” nu există pentru „%s”.") % (argumente["culori_hdmi"][:MAX_VALOARE], _t("Culorile pe HDMI")))
 	content = {key:el for key,label,el in _continutElements()}
 	content_changes = []
-	for key in ("auto_resolution", "deinterlace", "hdmi_bandwidth"):
+	for key in ("auto_resolution", "deinterlace", "hdmi_bandwidth", "hdmi_4k_stabil"):
 		if key in argumente:
 			if key not in content or argumente[key] not in ("0", "1"):
 				return _cuMesaj(baza, False, _t("This video setting is unavailable."))
@@ -978,6 +980,7 @@ function arata(d){
     if(!s){
       var box = document.createElement("div"), label = document.createElement("label");
       box.className = "rand"; label.textContent = row.eticheta; label.htmlFor = id;
+      if(row.descriere){var help=document.createElement("p");help.textContent=row.descriere;box.appendChild(help);}
       s = document.createElement("select"); s.id = id;
       s.addEventListener("change",function(){var q=new URLSearchParams();q.set(row.cheie,s.value);trimite("/api/video-set",q);});
       box.appendChild(label); box.appendChild(s); $("videoContent").appendChild(box);

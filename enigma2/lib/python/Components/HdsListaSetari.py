@@ -30,6 +30,7 @@
 import re
 import sys
 import time
+import weakref
 
 from Components.config import config, ConfigSelection, ConfigYesNo, ConfigText
 
@@ -37,6 +38,84 @@ from Components.config import config, ConfigSelection, ConfigYesNo, ConfigText
 def N_(text):
 	"""Marcaj pentru xgettext; ConfigSelection traduce alegerile la afisare."""
 	return text
+
+
+_listeSigle = weakref.WeakSet()
+_ecraneSigle = {}
+
+
+def setariSigle():
+	"""Valorile lipsa mostenesc comanda veche. Fara scriere pe disc la import."""
+	u = config.usage
+	veche = getattr(u, "hds_piconuri", None)
+	implicit = bool(veche.value) if veche is not None else True
+	if veche is not None and not getattr(veche, "_hdsZoneLegate", False):
+		veche.addNotifier(_sigleListaSchimbate, initial_call=False)
+		veche._hdsZoneLegate = True
+	rez = []
+	for nume in ("hds_piconuri_bara", "hds_piconuri_lista"):
+		if not hasattr(u, nume):
+			setattr(u, nume, ConfigYesNo(default=implicit))
+			el = getattr(u, nume)
+			# Si valoarea egala cu implicitul trebuie sa supravietuiasca migrarii.
+			el.save_forced = True
+			el.addNotifier(_sigleListaSchimbate, initial_call=False)
+		rez.append(getattr(u, nume))
+	return tuple(rez)
+
+
+def sigleContext(context):
+	veche = getattr(config.usage, "hds_piconuri", None)
+	if veche is not None and not veche.value:
+		return False
+	if context in ("bara", "lista"):
+		return bool(setariSigle()[context == "lista"].value)
+	return True
+
+
+def salveazaSigle(context, da):
+	"""TV si web salveaza aceleasi elemente. Oprirea unei zone pastreaza resolverul."""
+	from Components.config import configfile
+	if context not in ("bara", "lista", "general"):
+		raise ValueError("context sigle")
+	bara, lista = setariSigle()
+	u = config.usage
+	el = u.hds_piconuri if context == "general" else (lista if context == "lista" else bara)
+	if el.value != bool(da):
+		el.value = bool(da)
+	if da and not u.hds_piconuri.value:
+		u.hds_piconuri.value = True
+	for e in (u.hds_piconuri, bara, lista):
+		e.save()
+	configfile.save()
+	return sigleContext(context)
+
+
+def inregistreazaListaSigle(lista):
+	setariSigle()
+	_listeSigle.add(lista)
+
+
+def inregistreazaEcranSigle(ecran):
+	setariSigle()
+	# Screen mosteneste dict, deci nu poate intra intr-un WeakSet.
+	cheie = id(ecran)
+	_ecraneSigle[cheie] = weakref.ref(ecran, lambda ref: _ecraneSigle.pop(cheie, None))
+
+
+def _sigleListaSchimbate(el):
+	for ref in list(_ecraneSigle.values()):
+		ecran = ref()
+		if ecran is not None and not getattr(ecran, "_inchis", True):
+			ecran.actualizeazaAlegeriSigle()
+	if el not in (getattr(config.usage, "hds_piconuri_lista", None),
+			getattr(config.usage, "hds_piconuri", None)):
+		return
+	for lista in list(_listeSigle):
+		if getattr(lista, "instance", None) is not None:
+			lista.hdsSigle()
+			lista.hdsColoanaCheie = None
+			lista.hdsColoanaInfo()
 
 
 # marimea fata de textul listei: "text" = ca Mărimea textului în lista de canale, altfel pasi de 10% (-3 = 70%, +5 = 150%)
@@ -73,7 +152,34 @@ def coloanaProgram(inceput_nume, maxim, nume, masoara, rezerva):
 		latime = max(latime, w)
 	return max(inceput_nume + 1, min(maxim, inceput_nume + latime + rezerva))
 
+SURSA_PICTOGRAME_TITLU = N_("Pictograme pentru sursa din listă")
+SURSA_PICTOGRAME_AJUTOR = N_("Înlocuiește textele Satelit, Cablu și Terestru cu pictograme mici când sursa este afișată. Sigla postului și semnele HD/UHD și CA se aleg separat.")
+
+
+def pictogrameSursa():
+	return bool(config.usage.hds_lista_sursa_pictograme.value)
+
+
+def salveazaPictogrameSursa(da):
+	from Components.config import configfile
+	el = config.usage.hds_lista_sursa_pictograme
+	el.value = bool(da)
+	el.save()
+	configfile.save()
+	return pictogrameSursa()
+
+
+def _sursaSchimbata(el):
+	# Numai semnele, fara golirea memoriei siglelor sau refacerea geometriei lor.
+	for lista in list(_listeSigle):
+		lista.hdsSemne()
+	_sigleListaSchimbate(el)
+
+
 c = config.usage
+if not hasattr(c, "hds_lista_sursa_pictograme"):
+	c.hds_lista_sursa_pictograme = ConfigYesNo(default=False)
+	c.hds_lista_sursa_pictograme.addNotifier(_sursaSchimbata, initial_call=False)
 if not hasattr(c, "hds_lista_nume_centrat"):
 	c.hds_lista_nume_centrat = ConfigYesNo(default=False)
 if not hasattr(c, "hds_lista_actiuni_directe"):
@@ -210,6 +316,11 @@ if not hasattr(c, "hds_dvbi_rezerva"):
 # canale si in OSD Preferences (langa randul ECM din bara canalului), deci si in web la /settings.
 if not hasattr(c, "hds_semnal_unitate"):
 	c.hds_semnal_unitate = ConfigSelection(default="db", choices=[("db", N_("dB")), ("procent", N_("Procente (%)"))])
+# FCS0412A (04.12.2026, AS444): „Schimbare rapidă a canalului (FCC)”, Nu din fabrica. Randul are requires="FastChannelChange"
+# (numai receptoarele cu /dev/fccN); pornirea, oprirea si canalele pregatite sunt in Components/HdsFcc.py (notificatorul
+# il pune HdsFcc.porneste, din mytest.py). In web: /settings?id=hds_lista_canale.
+if not hasattr(c, "hds_fcc"):
+	c.hds_fcc = ConfigYesNo(default=False)
 del c
 
 

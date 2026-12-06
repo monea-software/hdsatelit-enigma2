@@ -19,7 +19,7 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=730404357c1f5cc99e543a52ded00509 \
 # configure.ac (gstreamer-1.0, gstreamer-pbutils-1.0); pachetele RUNTIME sunt in hdsatelit-base.bb.
 DEPENDS = " \
     freetype fribidi libdvbsi++ libpng libxml2 libsigc++-3 \
-    jpeg giflib \
+    jpeg giflib libwebp \
     gstreamer1.0 gstreamer1.0-plugins-base \
     python3 swig-native gettext-native \
     "
@@ -83,6 +83,33 @@ do_configure:append() {
 		grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
 			bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: --with-boxtype=${MACHINE} nu a ajuns la configure sau masina lipseste din lista din configure.ac"
 	fi
+}
+
+# Zgemma H9.2H SE / H9S SE (h9se), H9 COMBO / H9 TWIN (h9combo) si H9 TWIN SE (h9combose) (ZGA0412A, 04.12.2026; calea
+# gasita de PUB0412A la H9 COMBO): ca ZGEMMA H8.2H SE mai jos, Hi3798MV200 cu driverele Airdigital, fara libreader si fara
+# showiframe Dinobot, deci fara maparea de 34 611 200 o; cu paza, orice film, flux IPTV si poza radio ar fi refuzate.
+# configure.ac din imaginea zga-h9se pune masinile in HAVE_HISILICON (nu in familia libreader). Randurile sunt aceleasi pe
+# toate trei ramurile zga-h9*-strat si stau aici, nu langa h8se, ca unirea cu celelalte modele sa nu dea conflict.
+CXXFLAGS:append:h9se = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:h9combo = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:h9combose = " -DHDS_FARA_MEMORIE_ES=1"
+do_configure:append:h9se() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (ZGA0412A, imaginea zga-h9*)"
+}
+do_configure:append:h9combo() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (ZGA0412A, imaginea zga-h9*)"
+}
+do_configure:append:h9combose() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (ZGA0412A, imaginea zga-h9*)"
 }
 
 # Primul Amiko Viper 4K (V10, masina viper4k, lotul imagine-060-v10; codul de la 0.6.3): pe el nu exista demonul
@@ -186,13 +213,16 @@ PR:h8se = "r6"
 # Actualizarea 3 reparata (b6041217d, publicata 02.12.2026) a iesit 0.8.0+git58+09d0464f69-r6. REV0212C (Actualizarea 5): git59,
 # fiindca git57+7c9715ef5f si chiar git58+7c9715ef5f ies MAI VECHI decat git58+09d0464f69 (57 < 58; 7 < 09 ca numar), iar
 # receptoarele cu Actualizarea 3 n-ar mai fi primit enigma2-hdsatelit (si limbile, YouTube, OAWeather, legate de EXTENDPKGV).
-# La 0.8.1 blocul se scoate (0.8.1+git0 > 0.8.0+git59).
+# r10 (Actualizarea 6, 04.12.2026): git60, fiindca git59+9d90dde593 (varful r10) iese MAI VECHI decat git59+94b15ae0fd al
+# Actualizarii 5, care se publica (9 < 94 ca numar), iar receptoarele cu A5 n-ar mai fi primit enigma2-hdsatelit din A6.
+# Cu git60, A6 trece peste A5 (si peste A3) oricum ar incepe hash-ul.
+# La 0.8.1 blocul se scoate (0.8.1+git0 > 0.8.0+git60).
 python package_setup_pkgv:append() {
     v = d.getVar('PKGV', False)
     if '+git${PRSERV_PV_AUTOINC}+' in v:
-        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git59+', 1))
+        d.setVar('PKGV', v.replace('+git${PRSERV_PV_AUTOINC}+', '+git60+', 1))
     elif '+gitAUTOINC+' in v:
-        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git59+', 1))
+        d.setVar('PKGV', v.replace('+gitAUTOINC+', '+git60+', 1))
     else:
         bb.fatal('UPD2: PKGV fara +git<numar>+: %s' % v)
 }
@@ -207,6 +237,30 @@ do_configure:append:h8se() {
 		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
 	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || bbfatal "H8 SE: lipseste decodorul HiSilicon"
 	! grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || bbfatal "H8 SE: libreader nu apartine acestui BSP"
+}
+# Novaler Multibox 4K, 4K SE si 4K PRO (masinile multibox, multiboxse, multiboxpro; Hi3798MV200, meta-maxytec; MBX0412A
+# 04.12.2026): aceeasi lume ca H8 SE si H9 COMBO (drivere monolitice, fara libreader, fara hihalt, fara showiframe Dinobot,
+# deci fara maparea pozelor si filmelor de 34 611 200 o): calea HiSilicon a lui enigma2 (configure.ac le pune in
+# HAVE_HISILICON: poza radio, sunetul radio cu poza de fundal, inregistrarea si timeshift) si paza memoriei video oprita,
+# altfel orice film, flux IPTV si poza radio ar fi refuzate (ca H8 in 0.7.8). Pana la MBX0412A erau construite pe calea
+# generica (PUB0412A).
+CXXFLAGS:append:multibox = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:multiboxse = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:multiboxpro = " -DHDS_FARA_MEMORIE_ES=1"
+hds_paza_novaler() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || bbfatal "Novaler ${MACHINE}: lipseste decodorul HiSilicon (configure.ac)"
+	! grep -q '^#define HAVE_HISILICON_LIBREADER 1' ${B}/enigma2_config.h || bbfatal "Novaler ${MACHINE}: libreader nu apartine acestui BSP"
+}
+do_configure:append:multibox() {
+	hds_paza_novaler
+}
+do_configure:append:multiboxse() {
+	hds_paza_novaler
+}
+do_configure:append:multiboxpro() {
+	hds_paza_novaler
 }
 
 # Pachetul tine de masina, nu numai de procesor: configure primeste --with-boxtype=${MACHINE} (HAVE_HISILICON pe
@@ -361,6 +415,18 @@ HDS_CALIBRARE_PACHET:hdsflashmic = ""
 RDEPENDS:${PN}:append = " libdvbcsa ${HDS_CALIBRARE_PACHET} alsa-lib"
 FILES:${PN} += "${datadir}/hdsatelit/softcsa"
 
+# Dreambox One si Two (meson64: masinile dreamone, dreamtwo; MES0412A, 04.12.2026): configure.ac le pune in
+# HAVE_DREAMBOX_MESON (sunetul pe dreamaudio0 prin serviciul dreamaudiod, ceasul tsync, volumul in ALSA "Master" prin
+# libasound de mai sus, numerele de flux meson64 cu H.265 22, poza cu VIDEO_SET_FRAME, iesirea video prin
+# /sys/class/display). Fara el imaginea porneste, dar canalele ies fara sunet, iar H.265 si AVS fara imagine: constructia
+# se opreste. dreamaudiod il cere bbappend-ul din recipes-local/dream-meson64 (ramura dmt0312a-strat).
+do_configure:append:meson64() {
+	grep -q '^#define HAVE_DREAMBOX_MESON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_DREAMBOX_MESON pe ${MACHINE}: --with-boxtype=${MACHINE} nu a ajuns la configure sau masina lipseste din lista din configure.ac"
+	! grep -q '^#define HAVE_DREAMBOX_ION 1' ${B}/enigma2_config.h || bbfatal "${MACHINE}: ION Dream (Broadcom) nu e al acestui BSP"
+	grep -q 'HDS_DREAM_VIDEO_SET_FRAME' ${S}/lib/dvb/hdsdreammeson.h || bbfatal "lib/dvb/hdsdreammeson.h lipseste: sursa e mai veche decat MES0412A"
+}
+
 # python3-cryptography: semnatura Ed25519 a actualizarilor (Components/HdsSemnatura.py); fara ea nicio actualizare
 # semnata nu se instaleaza, deci se cere aici, nu se lasa pe seama altor pachete care o aduc intamplator. E reteta
 # separata (nu vine din python3), deci si in DEPENDS: numai pentru ordinea constructiei si proba QA build-deps.
@@ -403,6 +469,12 @@ RRECOMMENDS:${PN} += "hdsatelit-opensubtitles"
 # REL8, 17.11.2026 (hotararea coordonatorului 20:25, varianta (a)).
 RRECOMMENDS:${PN} += "hdsatelit-ajutor"
 RRECOMMENDS:${PN}:remove:hdsflashmic = "hdsatelit-ajutor"
+
+# dictionarul cautarii din meniu (reteta hdsatelit-cauta-dictionar, pachet allarch separat, CAU0512A 05.12.2026): cum cauta
+# oamenii setarile, in limbile meniului; il citeste a doua trecere a „Cauta in meniu” (Components/HdsCautaSetari.py). Recomandat,
+# ca ajutorul: fara el cautarea merge ca inainte. Pe hdsflashmic (memoria mica) nu.
+RRECOMMENDS:${PN} += "hdsatelit-cauta-dictionar"
+RRECOMMENDS:${PN}:remove:hdsflashmic = "hdsatelit-cauta-dictionar"
 
 # PRB8 (22.11.2026): probele 0.7.7 (pachetele enigma2-plugin-hds-proba-*, puse de asistenta sau din Extensii) tin in
 # /usr/lib/hds-proba/<cod>/vechi copiile fisierelor 0.7.7 si o paza care le pune la loc (la cadere, la 30 de minute fara
@@ -532,6 +604,48 @@ true
 # /etc/hds-interfata-pornita. O instalare prin actualizare din meniu inseamna ca interfata a mers pe receptor, deci
 # semnul se pune atunci (numai pe receptor: la constructia imaginii $D e plin si nu se face nimic).
 pkg_postinst:${PN}() {
+# NOV0512A (05.12.2026, AS492/AS521): pe placile HiSilicon cu decodorul Dolby al producatorului (Novaler, ZGEMMA H9, Pulse) MULTI se
+# incarca in procesul driverului numai la pornirea receptorului. Daca dupa actualizare decodorul exista, nu e incarcat de niciun
+# proces si OpenSSL 1.0 din /usr/lib/hisilicon nu mai cere stiva executabila, blocul scrie SEMN_DRIVER_NOU cu boot_id-ul de acum,
+# iar meniul reporneste RECEPTORUL (nu numai interfata). Acelasi bloc ca in pachetele din feedul 0.8.0 a19 (NOV0512A/nov_petice.py).
+# HDS repornire Dolby NOV0512A inceput: decodorul MULTI se incarca numai la pornirea receptorului
+if [ -z "$D" ]; then
+( set +e
+jurnal() { mkdir -p /home/root/logs; echo "$(date '+%Y-%m-%d %H:%M:%S') [repornire Dolby] $*" >> /home/root/logs/hds-actualizari.log; }
+M=/usr/lib/hisilicon/libHA.AUDIO.MULTI.decode.so
+[ -f "$M" ] || exit 0
+if grep -l -F libHA.AUDIO.MULTI.decode.so /proc/[0-9]*/maps > /dev/null 2>&1; then exit 0; fi
+command -v python3 > /dev/null 2>&1 || exit 0
+python3 - << 'HDS_STIVA_X' || { jurnal "decodorul MULTI nu e incarcat, dar OpenSSL 1.0 din /usr/lib/hisilicon cere inca stiva executabila: fara repornire"; exit 0; }
+import struct, sys
+def stiva_x(cale):
+    try:
+        with open(cale, 'rb') as f:
+            h = f.read(52)
+            if len(h) < 52 or h[:4] != b'\x7fELF' or h[4] != 1 or h[5] != 1:
+                return False
+            phoff, = struct.unpack_from('<I', h, 28)
+            phentsize, phnum = struct.unpack_from('<HH', h, 42)
+            f.seek(phoff)
+            t = f.read(phentsize * phnum)
+        for i in range(phnum):
+            if struct.unpack_from('<I', t, i * phentsize)[0] == 0x6474e551:
+                return bool(struct.unpack_from('<I', t, i * phentsize + 24)[0] & 1)
+        return False
+    except (IOError, OSError, struct.error):
+        return False
+sys.exit(1 if any(stiva_x('/usr/lib/hisilicon/' + n) for n in ('libcrypto.so.1.0.0', 'libssl.so.1.0.0')) else 0)
+HDS_STIVA_X
+B=$(cat /proc/sys/kernel/random/boot_id 2> /dev/null || true)
+[ -n "$B" ] || exit 0
+S=/etc/enigma2/hds-driver-nou.json
+mkdir -p /etc/enigma2
+if printf '{"boot_id": "%s", "pachete": ["maxytec-libs-3798mv200"], "ora": %s}\n' "$B" "$(date +%s)" > "$S.tmp" && mv -f "$S.tmp" "$S"; then
+	jurnal "decodorul MULTI nu e incarcat la pornirea de acum: cer repornirea completa a receptorului ($S)"
+fi
+) || true
+fi
+# HDS repornire Dolby NOV0512A sfarsit
 # TD2: remove the obsolete native YouTube trial entry, now part of the image.
 # YTN1Proba cleanup begin
 if [ -e "$D${libdir}/enigma2/python/Plugins/Extensions/YTN1Proba" ] || [ -L "$D${libdir}/enigma2/python/Plugins/Extensions/YTN1Proba" ]; then
@@ -755,3 +869,31 @@ do_install:append() {
     git -C ${S} rev-parse HEAD > ${D}${datadir}/hdsatelit/enigma-source
 }
 FILES:${PN} += "${datadir}/hdsatelit/enigma-source"
+
+# Qviart DUAL 4K UHD (V11, 13.11.2026; masina dagsmv200, MACHINEBUILD dual, meta-dags): HiSilicon Hi3798MV200 fara demonul
+# Dinobot care mapeaza memoria pozelor (platforma o tine app_init, din dags-reader-hisi3798mv200; showiframe e cel generic
+# OE-Alliance, care afiseaza un cadru, pune singur sursa DEMUX la loc si iese), deci aceeasi paza oprita ca pe SF8008.
+# configure.ac pune dagsmv200 (--with-boxtype=${MACHINE}) in HAVE_HISILICON; NU in familia libreader (masina nu are
+# libreader, iar showiframe-ul ei nu lasa video0 pe MEMORY), deci nicio verificare HAVE_HISILICON_LIBREADER.
+CXXFLAGS:append:dagsmv200 = " -DHDS_FARA_MEMORIE_ES=1"
+do_configure:append:dagsmv200() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES (codul V10 e de la 0.6.3): pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: --with-boxtype=${MACHINE} nu a ajuns la configure"
+}
+
+# AB-COM PULSe 4K (pulse4k) si PULSe 4K MINI (pulse4kmini) (PUB0512C, 05.12.2026): ca Zgemma H9 si ZGEMMA H8.2H SE, Hi3798MV200
+# fara libreader si fara showiframe Dinobot, deci fara maparea de 34 611 200 o; cu paza, orice film, flux IPTV si poza radio ar fi
+# refuzate. Constructiile din 05.12 (imaginea a2aafe051, stratul 4829f78be) erau pe calea generica si fara macro; configure.ac din
+# imaginea pub0512c-pulse-hisi pune masinile in HAVE_HISILICON. Randurile stau la coada, ca unirea cu celelalte modele sa nu dea conflict.
+CXXFLAGS:append:pulse4k = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:pulse4kmini = " -DHDS_FARA_MEMORIE_ES=1"
+do_configure:append:pulse4k() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || 		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || 		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (PUB0512C, imaginea pub0512c-pulse-hisi)"
+}
+do_configure:append:pulse4kmini() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || 		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || 		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (PUB0512C, imaginea pub0512c-pulse-hisi)"
+}

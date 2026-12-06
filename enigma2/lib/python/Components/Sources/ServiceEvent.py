@@ -14,7 +14,10 @@ class ServiceEvent(Source, object):
 
 	@cached
 	def getCurrentEvent(self):
-		return self.service and self.info and self.info.getEvent(self.service)
+		if not self.service:
+			return self.service
+		info = self.info
+		return info and info.getEvent(self.service)
 
 	@cached
 	def getInfo(self):

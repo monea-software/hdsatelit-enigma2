@@ -6,8 +6,11 @@
 # (Screens/HdsMontareDiscuri.py). Aceeasi logica (Components/HdsMontareDiscuri.py): locul fiecarui disc in /media (hdd,
 # usb, usb2.., mmc, eticheta; ramane si dupa repornire), demontarea ca sa-l scoti in siguranta si montarea la loc.
 #   GET  /api/mount-disks                                           discurile si lucrarea de acum
-#   POST /api/mount-disks-work?disc=<sdb1>&fel=loc&nume=<usb|gol>  locul ales, aplicat pe loc
+#   POST /api/mount-disks-work?disc=<sdb1>&fel=loc&nume=<usb|gol>&oferta=<oferta randului>  locul ales, aplicat pe loc
 #   POST /api/mount-disks-work?disc=<sdb1>&fel=demontare|montare
+# 0.8.3 (MOW, dupa UID/UOT): locul se alege pentru discul AFISAT. Randul din /api/mount-disks are campul oferta (UUID-ul,
+# legatura si termenul discului citit, vezi Harddisk.mediaNameInfo); pagina o trimite neschimbata, iar backendul refuza
+# daca discul de pe sdb1 s-a schimbat intre timp sau oferta a expirat. Lipsa ofertei ajunge sir gol (refuz), nu None.
 # Fara confirmare (nimic nu se pierde); refuzul (o inregistrare sau timeshift-ul scrie pe disc, swap pornit pe el) vine
 # cu motivul, ca pe televizor. Citirea discurilor merge pe un fir, cu termen (HdsStocareDisc.cere); pagina intreaba din
 # nou cat asteapta. Fisierul nu importa nimic din enigma2 la incarcare (probele de pe PC dau modulul M).
@@ -17,6 +20,7 @@
 TERMEN_CITIRE_S = 3
 MAX_DISC = 40
 MAX_NUME = 40
+MAX_OFERTA = 1024   # aceeasi margine ca Harddisk.mediaNameOfferValid (parserul comun nu taie nimic)
 
 
 def _t(text):
@@ -88,7 +92,12 @@ def lucru(argumente, M=None):
 	nume = argumente.get("nume") if fel == M.LOC else None
 	if fel == M.LOC and nume is None:
 		return {"result": False, "message": _t("Alege un nume din listă."), "lucru": _lucru(M)}
-	bun, mesaj = M.porneste(fel, disc, nume)
+	if fel == M.LOC:
+		# oferta randului afisat, neschimbata; fara ea sir gol, pe care backendul il refuza (None ar fi contractul vechi)
+		oferta = argumente.get("oferta")
+		bun, mesaj = M.porneste(fel, disc, nume, oferta=oferta if isinstance(oferta, str) else "")
+	else:
+		bun, mesaj = M.porneste(fel, disc, nume)
 	return {"result": bool(bun), "message": mesaj, "lucru": _lucru(M)}
 
 
@@ -96,6 +105,7 @@ def argumente(request):
 	C = _c()
 	rez = C.argumente(request, ("disc", "fel"), MAX_DISC)
 	rez.update(C.argumente(request, ("nume",), MAX_NUME))
+	rez.update(C.argumente(request, ("oferta",), MAX_OFERTA))
 	return rez
 
 
@@ -173,11 +183,22 @@ PAGINA = """<!DOCTYPE html>
 </main>
 <script>
 __SCRIPT_COMUN__
-var CEAS = null, SEMN = null;
+var CEAS = null, SEMN = null, AFISATE = [];
 function programeaza(f, ms){ if(CEAS){ clearTimeout(CEAS); } CEAS = setTimeout(f, ms); }
+// oferta randului: [dispozitiv, UUID, legatura, termen, numar]; fiecare citire are termen si numar noi. Semnul listei tine
+// numai discul (primele trei), ca lista sa nu se refaca la fiecare citire si alegerea deschisa sa nu se inchida.
+function discOferta(o){
+  try { var v = JSON.parse(o); if(Array.isArray(v)){ return v.slice(0, 3); } } catch(e){}
+  return o;
+}
+function semnDiscuri(discuri){
+  return discuri.map(function(k){
+    var c = {}; Object.keys(k).forEach(function(x){ c[x] = x === "oferta" ? discOferta(k.oferta || "") : k[x]; }); return c;
+  });
+}
 function trimite(k, fel, nume){
   var q = new URLSearchParams(); q.set("disc", k.dispozitiv); q.set("fel", fel);
-  if(nume !== null){ q.set("nume", nume); }
+  if(nume !== null){ q.set("nume", nume); q.set("oferta", k.oferta || ""); }
   mesaj("Se lucrează...");
   cerere("/api/mount-disks-work", "POST", q).then(function(d){ mesaj(d.message, !d.result); SEMN = null; citeste(); }).catch(nimicNuRaspunde);
 }
@@ -207,12 +228,15 @@ function arata(d){
   $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
   var ocupat = !!(d.lucru && d.lucru.stare === "in_lucru");
   if(ocupat){ mesaj(d.lucru.text); }
-  var semn = JSON.stringify([d.discuri, ocupat]);
+  var semn = JSON.stringify([semnDiscuri(d.discuri), ocupat]);
   if(semn !== SEMN){
-    SEMN = semn;
+    SEMN = semn; AFISATE = d.discuri;
     var c = $("discuri"); c.textContent = "";
     d.discuri.forEach(function(k){ c.appendChild(disc(k, ocupat)); });
     $("gol").classList.toggle("ascuns", d.discuri.length > 0);
+  } else {
+    // aceleasi discuri (acelasi UUID si aceeasi legatura): randul afisat ia termenul nou al ofertei lui; alt disc reface lista
+    d.discuri.forEach(function(k, i){ AFISATE[i].oferta = k.oferta; });
   }
   if(!ocupat && d.lucru && SEMN_LUCRU !== d.lucru.text){ SEMN_LUCRU = d.lucru.text; mesaj(d.lucru.text, d.lucru.stare === "eroare"); }
   programeaza(citeste, ocupat ? 1000 : 4000);

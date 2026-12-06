@@ -9,9 +9,18 @@
 # raman recomandate: opkg le pune unde sunt in feed (/etc/opkg/opkg.conf n-are no_install_recommends), iar invelisul
 # -955q- le cere pe ale lui. firmware-xc5000 al OE-A pune acelasi fisier ca linux-firmware-xc5000: scos.
 # Allarch, aceleasi Depends pe toate masinile; il publicam numai pe masinile cu modulele (hdsatelit-drivere-feed.bb).
-PR = "r0.hds1"
+PR = "r0.hds2"
 RRECOMMENDS:${PN}:remove = "firmware-xc5000 kernel-module-xc5000 kernel-module-au8522"
 RRECOMMENDS:${PN}:append = " linux-firmware-cx231xx"
 HDS_ATSC_HAUPPAUGE_DEP = "kernel-module-au0828 kernel-module-au8522-common kernel-module-au8522-dig kernel-module-tveeprom \
     linux-firmware-xc5000 linux-firmware-xc5000c hds-atsc-usb"
 RDEPENDS:${PN}:append = " ${HDS_ATSC_HAUPPAUGE_DEP}"
+
+# PixelView 1554:5010, reviziile 4000/4001: cx231xx + MB86A20S (ISDB-T).
+# MB86A20S este modul pe toate masinile pe care oferim invelisul general.
+RDEPENDS:${PN}:append = " kernel-module-cx231xx-dvb kernel-module-cx25840 kernel-module-mb86a20s linux-firmware-cx231xx"
+# Frontenduri incarcate dinamic, necuprinse in Depends-ul ELF al bridge-ului.
+RRECOMMENDS:${PN}:append = " kernel-module-em28xx-dvb kernel-module-lgdt330x kernel-module-s5h1409 kernel-module-s5h1411 kernel-module-s5h1432"
+
+RDEPENDS:${PN}:append = " firmware-hds-tunere-usb"
+RRECOMMENDS:${PN}:append = " kernel-module-si2165"

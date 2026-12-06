@@ -189,6 +189,7 @@ import sys
 import threading
 import time
 from collections import OrderedDict, deque
+from Tools.HdsFirFundal import FirFundal
 
 try:
 	from urllib.request import Request, build_opener, HTTPSHandler, HTTPHandler, HTTPRedirectHandler, ProxyHandler
@@ -772,6 +773,8 @@ def configuratia(s=None, cheile=None, serviciu=None, legaturi=None):
 		"model": (model or "").strip(),
 		"tinta": limbaTinta(s),
 	}
+	if getattr(cheile, "in_lucru", False) or (_CHEI[0] is not None and getattr(_CHEI[0], "inCurs", lambda: False)()):
+		cfg["chei_in_curs"] = True
 	if serv == "cloudflare":
 		cfg["cont"] = (_valoareSetare(s, "cont_cloudflare") or u"").strip().lower()
 	if serv == "propriu":
@@ -798,6 +801,8 @@ def ceLipseste(cfg=None):
 	"""campurile obligatorii goale ale serviciului ales: lista din cheie/adresa/model (si adresa gresita); la propriu
 	si propriu_text (lipseste {text}), propriu_http (http in afara casei), propriu_corp, propriu_antet, cale"""
 	cfg = cfg or configuratia()
+	if cfg.get("chei_in_curs"):
+		return ["chei_in_curs"]
 	lipsa = []
 	for camp in CERE.get(cfg["serviciu"], ()):
 		if not cfg.get(camp):
@@ -1246,6 +1251,8 @@ def inceputRaspuns(date, cheie=u""):
 def textCeLipseste(cfg=None):
 	"""„Pentru DeepL API lipsește: cheia API.” sau "" """
 	cfg = cfg or configuratia()
+	if cfg.get("chei_in_curs"):
+		return _textCitireChei()
 	lipsa = ceLipseste(cfg)
 	if not lipsa:
 		return u""
@@ -1274,6 +1281,8 @@ def textCeMaiPoate(s=None, cheile=None, legaturi=None, lant=None):
 			lant = lantul(s, cheile, legaturi)
 		if not lant:
 			return u""
+		if any(c.get("chei_in_curs") for c in lant):
+			return u""
 		if any(not ceLipseste(c) for c in lant):
 			return u""
 		if not _surseDescarcarePregatite():
@@ -1286,6 +1295,8 @@ def textCeMaiPoate(s=None, cheile=None, legaturi=None, lant=None):
 
 def mesajConfigurareLipsa(cfg, sfat=None):
 	# A plain configuration can be formatted on the disk worker without ConfigElements.
+	if cfg.get("chei_in_curs"):
+		return _textCitireChei()
 	mesaj = _t("Traducerea subtitrărilor nu merge încă. %s Completează în Meniu › Setări › Sunet și "
 		"subtitrări › Traducerea subtitrărilor.") % textCeLipseste(cfg)
 	sfat = textCeMaiPoate() if sfat is None else sfat
@@ -1294,7 +1305,10 @@ def mesajConfigurareLipsa(cfg, sfat=None):
 
 def textCeLipsesteCuSfat(cfg=None, s=None):
 	"""textCeLipseste, urmat de textCeMaiPoate cand nimic din lant nu merge; pentru mesajele catre om (televizor, web)"""
+	cfg = cfg or configuratia(s)
 	lipsa = textCeLipseste(cfg)
+	if cfg.get("chei_in_curs"):
+		return lipsa
 	if not lipsa:
 		return lipsa
 	sfat = textCeMaiPoate(s)
@@ -1495,6 +1509,27 @@ def _desface(date):
 	return curat, legaturi
 
 
+class CheiInCurs(dict):
+	"""Snapshot indisponibil temporar, distinct de un depozit citit si gol."""
+	in_lucru = True
+
+
+def _textCitireChei():
+	return _t(N_("Se citesc cheile salvate. Încearcă din nou în câteva clipe."))
+
+
+def _tranzactieChei(functie):
+	def tranzactie(self, *args, **kw):
+		# Nu asteapta un lucrator de disc pe firul GUI. Salvarea poate fi reluata dupa citire.
+		if self._inchis or not self._disc.acquire(False):
+			return False, _textCitireChei()
+		try:
+			return functie(self, *args, **kw)
+		finally:
+			self._disc.release()
+	return tranzactie
+
+
 class Chei(object):
 	"""cheile serviciilor; `cale`, `identitate` (plicul v2) si `identitate_veche` (plicul v1; implicit aceeasi cu
 	`identitate` cand ea e data) se pot schimba (probele)"""
@@ -1506,6 +1541,150 @@ class Chei(object):
 		self._aflata = None	# identitatea v2 citita o data (adresa si CID-ul nu se schimba cat merge receptorul)
 		self._spus = None
 		self._memorie = None	# (semnul fisierului, chei, legaturi): citirea nu se reface la fiecare pagina
+		self._contextMemorie = None
+		self._disc = threading.RLock()
+		self._fundal = False
+		self._fir = None
+		self._rezultat = None
+		self._generatie = 0
+		self._inchis = False
+		self._ceasGUI = None
+		self._ceas = time.monotonic
+		self._urmatoarea = 0.0
+		self._proprietar = None
+		self._pornire = None
+		self._dePus = False
+		self._contextVazut = self._context()
+		self._automata = False
+		self._validare = lambda: True
+
+	def _context(self):
+		return self.cale, self._identitate, self._identitateVeche, self._aflata
+
+	@staticmethod
+	def _copie(memorie):
+		return dict((k, list(v)) for k, v in memorie[1].items()), dict(memorie[2])
+
+	@staticmethod
+	def _semn(st):
+		return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+	def activeazaFundal(self, ceas=time.monotonic):
+		"""Numai pe firul GUI. Instantele secundare raman sincrone pe firul lor de disc."""
+		if self._fundal:
+			return
+		self._fundal = True
+		self._ceas = ceas
+		self._urmatoarea = 0.0
+		self._proprietar = threading.get_ident()
+		try:
+			from enigma import eTimer
+			self._ceasGUI = eTimer()
+			self._ceasGUI.callback.append(self.proceseaza)
+		except ImportError:
+			pass	# proba PC livreaza explicit pe firul care detine depozitul
+
+	def reset(self):
+		"""Invalideaza rezultatele deja pornite, fara asteptarea firului de disc."""
+		self._generatie += 1
+		self._memorie = None
+		self._contextMemorie = None
+		self._aflata = None
+		self._urmatoarea = 0.0
+		self._dePus = False
+		self._pornire = None
+
+	def close(self):
+		self.reset()
+		self._inchis = True
+		self._pornire = None
+		if self._ceasGUI is not None:
+			self._ceasGUI.stop()
+			self._ceasGUI.callback.remove(self.proceseaza)
+			self._ceasGUI = None
+
+	def reverifica(self):
+		"""Solicitare fara I/O pe apelant. Un singur lucrator, inclusiv la invalidare."""
+		if not self._fundal or self._inchis or self._fir is not None or threading.get_ident() != self._proprietar:
+			return
+		context, generatie = self._context(), self._generatie
+		pornire = self._pornire
+		memorie, lectura = self._memorie, self._octeti
+		def lucru():
+			try:
+				with self._disc:
+					# Identitatea si memoria lucratorului sunt izolate: un rezultat tardiv nu schimba instanta GUI.
+					cititor = Chei(context[0], context[1], context[2])
+					cititor._aflata = context[3]
+					cititor._octeti = lectura
+					cititor._memorie = memorie
+					cititor._contextMemorie = context
+					cititor._validare = lambda: (not self._inchis and self._generatie == generatie and
+						self._context() == context)
+					cititor._spus = self._spus
+					rez_pornire = None
+					if pornire is not None:
+						rez_pornire = cititor.verificaLaPornire()
+						if rez_pornire != "incomplet":
+							cititor.legaCheileVechi(adrese=pornire[0])
+					date = cititor._citesteDisc()
+					mem = None if getattr(date[0], "in_lucru", False) else cititor._memorie
+					rez = (mem, cititor._aflata, cititor._spus, rez_pornire, cititor.deDinNou())
+			except Exception as e:
+				_jurnal("citirea cheilor in fundal: %s" % e.__class__.__name__)
+				rez = (None, context[3], None, None, False)
+			self._rezultat = (generatie, context, rez, pornire)
+		self._fir = FirFundal(target=lucru, name="HdsCheiDisc")
+		try:
+			self._fir.start()
+		except Exception as e:
+			self._fir = None
+			self._urmatoarea = self._ceas() + 1.0
+			_jurnal("pornirea citirii cheilor: %s" % e.__class__.__name__)
+			return
+		if self._ceasGUI is not None:
+			self._ceasGUI.start(100, False)
+
+	def proceseaza(self):
+		"""Publicarea snapshotului si callback-ul au loc exclusiv pe firul proprietar."""
+		if threading.get_ident() != self._proprietar:
+			return
+		if self._fir is None and self._pornire is not None and not self._inchis and self._ceas() >= self._urmatoarea:
+			self.reverifica()
+		if self._fir is None or self._fir.is_alive() or self._rezultat is None:
+			return
+		generatie, context, rez, pornire = self._rezultat
+		self._rezultat = None
+		self._fir = None
+		if self._ceasGUI is not None:
+			self._ceasGUI.stop()
+		if self._inchis or generatie != self._generatie or context != self._context():
+			if not self._inchis and self._pornire is not None:
+				self.reverifica()
+			return
+		memorie, aflata, spus, rez_pornire, de_pus = rez
+		self._spus = spus
+		if memorie is not None:
+			self._aflata = aflata
+			self._memorie = memorie
+			self._contextMemorie = self._context()
+			self._dePus = de_pus
+			self._contextVazut = self._context()
+		self._urmatoarea = self._ceas() + 1.0
+		if pornire is not None and rez_pornire is not None and memorie is not None and rez_pornire != "incomplet":
+			self._pornire = None
+			pornire[1](rez_pornire)
+		elif self._pornire is not None and self._ceasGUI is not None:
+			self._ceasGUI.start(1000, False)
+
+	def pregatestePornirea(self, functie):
+		adrese = dict((k, adresaServiciului(k)) for k in CU_ADRESA)
+		self.reset()
+		self._pornire = (adrese, functie)
+		self.reverifica()
+
+	def inCurs(self):
+		return self._fundal and (self._memorie is None or self._contextMemorie != self._context())
 
 	def identitate(self):
 		"""identitatea plicului v2; "" cand nu se poate citi complet (atunci nu se scrie nimic)"""
@@ -1549,32 +1728,73 @@ class Chei(object):
 		except (OSError, IOError):
 			return None
 
-	def _citesteTot(self):
+	def _citesteDisc(self):
 		"""-> (chei {serviciu: cheie}, legaturi {serviciu: origine}); ({}, {}) daca fisierul lipseste sau nu se poate
 		citi (spus o singura data in jurnal)"""
 		try:
 			st = os.stat(self.cale)
-		except OSError:
-			self._memorie = None
+		except FileNotFoundError:
+			self._memorie = (None, {}, {})
+			self._contextMemorie = self._context()
 			return {}, {}
-		semn = (st.st_size, int(st.st_mtime * 1000), st.st_ino)
-		if self._memorie is not None and self._memorie[0] == semn:
-			return dict(self._memorie[1]), dict(self._memorie[2])
+		except OSError:
+			return CheiInCurs(), CheiInCurs()
+		semn = self._semn(st)
+		if self._memorie is not None and self._memorie[0] == semn and self._contextMemorie == self._context():
+			return self._copie(self._memorie)
 		octeti = self._octeti(self.cale)
 		if octeti is None:
-			return {}, {}
+			return CheiInCurs(), CheiInCurs()
+		try:
+			if self._semn(os.stat(self.cale)) != semn:
+				return CheiInCurs(), CheiInCurs()
+		except OSError:
+			return CheiInCurs(), CheiInCurs()
 		date, v, complet = self._decripteaza(octeti)
 		if date is None:
 			if self._spus != semn:
 				self._spus = semn
 				_jurnal("cheile nu se pot citi (%s)" % ("identitatea receptorului nu se poate citi acum" if not complet
 					else "fisier schimbat, de pe alt receptor sau dinaintea unui flash"))
-			return {}, {}
+			if complet:
+				self._memorie = (semn, {}, {})
+				self._contextMemorie = self._context()
+				return {}, {}
+			return CheiInCurs(), CheiInCurs()
 		curat, legaturi = _desface(date)
 		self._memorie = (semn, curat, legaturi)
-		return dict(curat), dict(legaturi)
+		self._contextMemorie = self._context()
+		return self._copie(self._memorie)
+
+	def _citesteTot(self):
+		if not self._fundal:
+			return self._citesteDisc()
+		if self._contextVazut != self._context():
+			self._memorie = None
+			self._dePus = False
+			self._urmatoarea = 0.0
+			self._contextVazut = self._context()
+		if not self._inchis and self._fir is None and self._ceas() >= self._urmatoarea:
+			self.reverifica()
+		memorie = self._memorie
+		return self._copie(memorie) if memorie is not None else (CheiInCurs(), CheiInCurs())
+
+	def _citestePentruScriere(self):
+		"""Citire proaspata explicita pentru o tranzactie de salvare, niciodata pentru afisare."""
+		date = self._citesteDisc()
+		if getattr(date[0], "in_lucru", False):
+			raise IOError("citire temporar indisponibila")
+		return date
 
 	def verificaLaPornire(self):
+		if self._inchis or not self._disc.acquire(False):
+			return "incomplet"
+		try:
+			return self._verificaLaPornire()
+		finally:
+			self._disc.release()
+
+	def _verificaLaPornire(self):
 		"""o data, la pornire (legaNucleul), inaintea legarii cheilor vechi -> ce s-a facut:
 		  ""          nimic de facut (fisierul lipseste sau e deja plic v2 citit);
 		  "recriptat" plicul v1 se citeste cu identitatea veche (actualizare fara flash, sau machine-id pus la loc):
@@ -1584,6 +1804,7 @@ class Chei(object):
 		  "deoparte"  fisierul nu se poate citi cu nicio identitate (de pe alt receptor, sau v1 dupa un flash care a
 		              facut alt machine-id): mutat in <cale>.vechi (aceleasi drepturi); mesajul il da cel care cheama;
 		  "incomplet" identitatea nu se poate citi acum: nimic schimbat, fisierul ramane pentru pornirea urmatoare."""
+		self.reset()
 		vechi = self.cale + SUFIX_CHEI_VECHI
 		octeti = self._octeti(self.cale)
 		if octeti is None:
@@ -1613,6 +1834,8 @@ class Chei(object):
 		if not complet:
 			_jurnal("cheile nu se verifica acum: identitatea receptorului nu se poate citi")
 			return "incomplet"
+		if not self._validare():
+			return "incomplet"
 		try:
 			os.replace(self.cale, vechi)
 		except OSError as e:
@@ -1625,11 +1848,16 @@ class Chei(object):
 
 	def deDinNou(self):
 		"""True cat timp cheile vechi stau deoparte (nu se mai puteau citi) si nu s-a scris inca niciun fisier nou"""
+		if self._fundal:
+			self._citesteTot()
+			return self._dePus
 		return os.path.exists(self.cale + SUFIX_CHEI_VECHI) and not os.path.exists(self.cale)
 
 	def citeste(self):
 		"""{serviciu: cheie}; {} daca fisierul lipseste sau nu se poate citi; prima cheie din lista pentru compatibilitate"""
 		chei_toate = self._citesteTot()[0]
+		if getattr(chei_toate, "in_lucru", False):
+			return CheiInCurs()
 		return dict((k, v[0]) for k, v in chei_toate.items() if v)
 
 	def citeste_toate(self):
@@ -1641,6 +1869,18 @@ class Chei(object):
 		return self._citesteTot()[1]
 
 	def scrie(self, date, legaturi=None):
+		if getattr(date, "in_lucru", False) or getattr(legaturi, "in_lucru", False):
+			return False
+		if not self._disc.acquire(False):
+			return False
+		try:
+			if self._inchis or not self._validare():
+				return False
+			return self._scrie(date, legaturi)
+		finally:
+			self._disc.release()
+
+	def _scrie(self, date, legaturi=None):
 		"""cheile (si legaturile lor; None = cele din fisier, pentru cheile ramase) criptate in fisier, plicul v2.
 		date poate contine fie siruri simple (compatibilitate), fie liste de siruri.
 		Nimic nu se scrie cand identitatea nu se poate citi complet (cheile ar ramane legate de o identitate gresita).
@@ -1654,7 +1894,10 @@ class Chei(object):
 			_jurnal("cheile nu s-au scris: identitatea receptorului nu se poate citi")
 			return False
 		if legaturi is None:
-			legaturi = self.legaturi()
+			try:
+				legaturi = self._citestePentruScriere()[1]
+			except (OSError, IOError):
+				return False
 		continut = {}
 		for k, v in date.items():
 			if k in SERVICII and v:
@@ -1674,6 +1917,8 @@ class Chei(object):
 			return False
 		nou = self.cale + ".nou"
 		try:
+			if not self._validare():
+				return False
 			d = os.path.dirname(self.cale)
 			if d and not os.path.isdir(d):
 				os.makedirs(d)
@@ -1687,8 +1932,17 @@ class Chei(object):
 				os.fsync(fd)
 			finally:
 				os.close(fd)
+			if not self._validare():
+				os.unlink(nou)
+				return False
 			os.replace(nou, self.cale)
-			self._memorie = None
+			self._generatie += 1
+			curat, legaturi = _desface(continut)
+			self._memorie = (self._semn(os.stat(self.cale)), curat, legaturi)
+			self._contextMemorie = self._context()
+			self._dePus = False
+			self._contextVazut = self._context()
+			self._urmatoarea = self._ceas() + 1.0
 		except (OSError, IOError) as e:
 			_jurnal("cheile nu s-au scris: %s" % e.__class__.__name__)
 			try:
@@ -1702,6 +1956,7 @@ class Chei(object):
 			pass
 		return True
 
+	@_tranzactieChei
 	def schimba(self, serviciu, valoare, adresa=None, indice=None):
 		"""pune, inlocuieste sau sterge o cheie a unui serviciu.
 		Daca indice este None:
@@ -1714,7 +1969,10 @@ class Chei(object):
 		-> (True/False, mesaj)"""
 		if serviciu not in SERVICII:
 			return False, _t("Serviciu necunoscut.")
-		date, legaturi = self._citesteTot()
+		try:
+			date, legaturi = self._citestePentruScriere()
+		except (OSError, IOError):
+			return False, _textCitireChei()
 		lista = list(date.get(serviciu) or [])
 		if valoare is None or not str(valoare).strip():
 			if indice is None:
@@ -1767,9 +2025,10 @@ class Chei(object):
 		except Exception as e:
 			_jurnal("setarile cheilor: %s" % e.__class__.__name__)
 
+	@_tranzactieChei
 	def schimbaMaiMulte(self, modificari, s=None):
 		"""Valideaza tot lotul, apoi scrie cheile o data; nicio valoare nu intra in mesaje."""
-		ok, mesaj, date, legaturi = self.pregatesteMaiMulte(modificari, s)
+		ok, mesaj, date, legaturi = self.pregatesteMaiMulte(modificari, s, proaspat=True)
 		if not ok:
 			return False, mesaj
 		if not modificari:
@@ -1783,12 +2042,14 @@ class Chei(object):
 		self._anuntaSchimbarea()
 		return True, _t("Cheia e salvată pe receptor.")
 
-	def pregatesteMaiMulte(self, modificari, s=None):
+	def pregatesteMaiMulte(self, modificari, s=None, proaspat=False):
 		"""Pregateste lotul numai in RAM: (ok, mesaj, chei, legaturi). Cheile nu ies in raspunsuri sau jurnal."""
 		if not isinstance(modificari, (list, tuple)):
 			return False, _t("Lista schimbărilor de chei nu este bună."), None, None
 		try:
-			citite, legaturi = self._citesteTot()
+			citite, legaturi = self._citestePentruScriere() if proaspat else self._citesteTot()
+			if getattr(citite, "in_lucru", False):
+				return False, _textCitireChei(), None, None
 			date = dict((k, list(v)) for k, v in citite.items())
 			legaturi = dict(legaturi)
 			rescrise = dict((k, [False] * len(v)) for k, v in date.items())
@@ -1847,13 +2108,17 @@ class Chei(object):
 			return False, _t("Cheia nu s-a putut salva pe receptor."), None, None
 		return True, u"", date, legaturi
 
+	@_tranzactieChei
 	def adauga_cheie(self, serviciu, valoare, adresa=None):
 		"""adauga o cheie noua la sfarsitul listei de chei a serviciului"""
 		if serviciu not in SERVICII:
 			return False, _t("Serviciu necunoscut.")
 		if valoare is None or not str(valoare).strip():
 			return False, _t("Cheia este goală.")
-		date, _ = self._citesteTot()
+		try:
+			date, _ = self._citestePentruScriere()
+		except (OSError, IOError):
+			return False, _textCitireChei()
 		lista = list(date.get(serviciu) or [])
 		return self.schimba(serviciu, valoare, adresa=adresa, indice=len(lista))
 
@@ -1862,12 +2127,20 @@ class Chei(object):
 		return self.schimba(serviciu, None, indice=indice)
 
 	def legaDeAdresa(self, serviciu, adresa=None):
+		if self._inchis or not self._disc.acquire(False):
+			return False
+		try:
+			return self._legaDeAdresa(serviciu, adresa)
+		finally:
+			self._disc.release()
+
+	def _legaDeAdresa(self, serviciu, adresa=None):
 		"""cheia deja salvata a unui serviciu cu adresa, legata de gazda `adresa` (None = adresa din setari); numai
 		pentru o cheie pusa chiar atunci de om, pe televizor (ecranul o leaga de adresa salvata odata cu ea). -> True
 		daca s-a schimbat ceva"""
 		if serviciu not in CU_ADRESA:
 			return False
-		date, legaturi = self._citesteTot()
+		date, legaturi = self._citestePentruScriere()
 		if serviciu not in date:
 			return False
 		noua = origine(adresaServiciului(serviciu) if adresa is None else adresa)
@@ -1879,16 +2152,24 @@ class Chei(object):
 		self._anuntaSchimbarea()
 		return True
 
-	def legaCheileVechi(self, s=None):
+	def legaCheileVechi(self, s=None, adrese=None):
+		if self._inchis or not self._disc.acquire(False):
+			return 0
+		try:
+			return self._legaCheileVechi(s, adrese)
+		finally:
+			self._disc.release()
+
+	def _legaCheileVechi(self, s=None, adrese=None):
 		"""o singura data, la pornire: cheile serviciilor cu adresa salvate fara legatura (fisierul versiunii vechi) se
 		leaga de adresa de acum, numai daca e https sau in reteaua de acasa; altfel raman nelegate ("") si nu pleaca
 		nicaieri pana nu sunt puse din nou. -> cate s-au legat (si scris)"""
-		date, legaturi = self._citesteTot()
+		date, legaturi = self._citestePentruScriere()
 		vechi = [k for k in CU_ADRESA if k in date and k not in legaturi]
 		if not vechi:
 			return 0
 		for k in vechi:
-			adresa = adresaServiciului(k, s)
+			adresa = adrese[k] if adrese is not None else adresaServiciului(k, s)
 			g = gazdaSiPort(adresa)
 			buna = g is not None and (g[2] == "https" or clasaAdresa(adresa) == CASA) and clasaAdresa(adresa) != RECEPTOR
 			legaturi[k] = origine(adresa) if buna else u""
@@ -1900,6 +2181,8 @@ class Chei(object):
 	def stare(self):
 		"""{serviciu: True/False}: numai daca exista o cheie, niciodata cheia"""
 		date = self.citeste()
+		if getattr(date, "in_lucru", False):
+			return dict((k, None) for k in SERVICII)
 		return dict((k, k in date) for k in SERVICII)
 
 	def stare_chei(self, serviciu=None):
@@ -1944,6 +2227,14 @@ _CHEI = [None]
 def chei():
 	if _CHEI[0] is None:
 		_CHEI[0] = Chei()
+		_CHEI[0]._automata = True
+	if getattr(_CHEI[0], "_automata", False) and not _CHEI[0]._fundal and threading.current_thread() is threading.main_thread():
+		try:
+			from enigma import eTimer
+		except ImportError:
+			pass
+		else:
+			_CHEI[0].activeazaFundal()
 	return _CHEI[0]
 
 
@@ -2711,30 +3002,87 @@ def _corpHtml(date):
 	return t.startswith("<!doctype html") or t.startswith("<html") or "<html" in t[:200]
 
 
+def _autentificareExplicita(date, mesaj=u""):
+	"""Dovada autentificarii refuzate de API, nu simpla lipsa a permisiunii HTTP."""
+	j = _jsonEroare(date) or {}
+	e = j.get("error")
+	marcaje = ("invalid_api_key", "api_key_invalid", "authentication_error", "unauthenticated", "invalid_subscription")
+	for obiect in (j, e):
+		if isinstance(obiect, dict) and any(str(obiect.get(c) or "").lower() in marcaje for c in ("code", "type", "status")):
+			return True
+	return any(c in mesaj for c in ("api key not valid", "api_key_invalid", "invalid_api_key", "invalid api key",
+		"api key is invalid", "unauthorized", "invalid subscription", "wrong key", "unregistered callers"))
+
+
+_COD_MODEL_OPRIT = frozenset(("model_permission_blocked_org",))
+_NUME_MODEL_OPRIT = re.compile(r"model `([A-Za-z0-9._:/@+-]{1,80})`")
+PAGINA_MODELE = {"groq": "https://console.groq.com/settings/limits"}
+
+
+def modelOpritInCont(date):
+	"""Raspunsul spune ca modelul e oprit in contul omului, nu ca cheia e rea (AS461, 05.12: Groq, HTTP 403, cod
+	model_permission_blocked_org, „The model `whisper-large-v3-turbo` is blocked at the organization level”; cheia
+	buna). -> numele modelului din mesaj, "" cand mesajul nu il spune, None pentru orice alt raspuns. Se recunoaste
+	dupa codul din JSON, nu dupa cuvinte: mesajul lui Groq trimite la /settings/limits, iar „limit” ar parea cota."""
+	j = _jsonEroare(date)
+	e = j.get("error") if isinstance(j, dict) else None
+	if not isinstance(e, dict) or str(e.get("code") or u"") not in _COD_MODEL_OPRIT:
+		return None
+	m = _NUME_MODEL_OPRIT.search(u"%s" % (e.get("message") or u""))
+	return m.group(1) if m else u""
+
+
+def textModelOprit(serv, model):
+	"""ce s-a intamplat cand modelul e oprit in contul serviciului (fara ce faci, vezi textPasModel)"""
+	if not model:
+		return _t("Modelul folosit e oprit în contul tău %s (cheia e bună).") % numeServiciu(serv)
+	return _t("Modelul %s e oprit în contul tău %s (cheia e bună).") % (model, numeServiciu(serv))
+
+
+def textPasModel(serv, model):
+	"""pasul exact pentru modelul oprit in cont; receptorul reincearca singur (E_LIPSA, PAUZA_S)"""
+	if serv == "groq" and model:
+		return _t("Deschide console.groq.com/settings/limits și pornește acolo modelul %s. Receptorul încearcă din "
+			"nou singur.") % model
+	if serv == "groq":
+		return _t("Deschide console.groq.com/settings/limits și pornește acolo modelul folosit. Receptorul încearcă din "
+			"nou singur.")
+	return _t("Pornește modelul în setările contului tău %s. Receptorul încearcă din nou singur.") % numeServiciu(serv)
+
+
 def felEroareHttp(serv, cod, date):
 	"""cod HTTP (si mesajul serviciului) -> felul erorii. Plata (402: credit terminat, la orice serviciu cu credit) si
 	capacitatea depasita (498 la Groq) sunt cota: cererea trece la rezerva. Un 400 care cere o cheie (LibreTranslate pe
 	un server cu chei) e cheia. La Cloudflare un 403 sau 400 pentru model (plan platit, termenii modelului, model
-	necunoscut) e modelul, nu cheia refuzata."""
+	necunoscut) e modelul, nu cheia refuzata. Un 407 cere autentificarea proxy-ului, iar un 403 fara dovada
+	autentificarii refuzate ramane raspuns neasteptat, fara refuzuri ale cheii. Modelul oprit in contul omului
+	(modelOpritInCont) e tot modelul (E_LIPSA: trece la serviciul urmator si reincearca singur dupa PAUZA_S), nu cheia
+	si nu cota."""
+	if cod == 407:
+		return E_RETEA
+	if cod in (400, 403, 404) and modelOpritInCont(date) is not None:
+		return E_LIPSA
 	m = _mesajServiciu(date).lower()
 	if cod == 403 and (serv == "groq" and not isinstance(_jsonEroare(date), dict) or _corpHtml(date)):
 		# O pagina HTML sau un text de la un proxy, firewall sau furnizorul de internet nu dovedeste ca serviciul a refuzat cheia
 		# (TD4-1346: cheia buna, dar 403 de la retea, aratat omului drept cheie gresita).
 		return E_RASPUNS
+	if cod == 403 and _autentificareExplicita(date):
+		# Codul explicit al API-ului are prioritate fata de cuvintele generale din mesaj.
+		return E_CHEIE
 	if cod in (402, 429, 456, 498) or "quota" in m or "resource_exhausted" in m or "limit" in m and cod in (403, 429):
 		return E_COTA
 	if serv == "cloudflare" and cod in (400, 403, 404):
 		c = eroareCloudflare(_jsonEroare(date))
 		if (c is not None and str(c[0]) in _CLOUDFLARE_MODEL) or "paid plan" in m or "model" in m:
 			return E_LIPSA
-	if cod in (401, 407) or "api key not valid" in m or "api_key_invalid" in m or "invalid api key" in m \
-			or "unauthorized" in m or "permission_denied" in m or "invalid subscription" in m \
-			or "access denied" in m or "wrong key" in m:
-		return E_CHEIE
-	if cod == 403 and "paid plan" in m:
+	if cod == 403 and ("paid plan" in m or "model" in m and (any(c in m for c in _MODEL_LIPSA) or
+			any(c in m for c in ("permission", "access", "not allowed")))):
 		return E_LIPSA
-	if cod == 403:
+	if cod == 401 or _autentificareExplicita(date, m) or cod != 403 and ("permission_denied" in m or "access denied" in m):
 		return E_CHEIE
+	if cod == 403:
+		return E_RASPUNS
 	if cod == 400 and ("api key" in m or "api_key" in m):
 		return E_CHEIE
 	if cod == 400 and ("language" in m or "not supported" in m or "unsupported" in m):
@@ -2901,6 +3249,11 @@ def raspuns(cfg, cod, date, n):
 		if serv == "cloudflare" and fel == E_LIPSA:
 			raise EroareTraducere(fel, _t("Cloudflare Workers nu dă modelul ales din acest cont (HTTP %d): modelul cere "
 				"planul plătit sau nu există. Alege alt model, de exemplu %s.") % (cod, MODEL_CLOUDFLARE_IMPLICIT), cod)
+		model = modelOpritInCont(date) if fel == E_LIPSA else None
+		if model is not None:
+			model = model or cfg.get("model") or (MODEL_GROQ_IMPLICIT if serv == "groq" else u"")
+			cauza, pas = textModelOprit(serv, model), textPasModel(serv, model)
+			raise EroareTraducere(fel, cauza + u" " + pas, cod, cauza=cauza, ce_faci=pas)
 		raise EroareTraducere(fel, textEroare(fel, serv, cod), cod)
 	try:
 		j = json.loads(date.decode("utf-8"))
@@ -4098,7 +4451,9 @@ class Traducator(object):
 			serv = c["serviciu"]
 			lipsa = ceLipseste(c)
 			b = blocat.get(serv)
-			if lipsa:
+			if c.get("chei_in_curs"):
+				st, ramas = "in_lucru", None
+			elif lipsa:
 				st, ramas = "lipsa", None
 			elif b is not None and b[0] is None:
 				st, ramas = "setari", None
@@ -4540,6 +4895,8 @@ def stareCheie(cfg=None):
 	"""starea cheii serviciului ales, pentru paginile web (ca randul cheii de pe televizor) -> (fel, text): "pusa",
 	"oprita" (pusa, dar nu pleaca: legata de alt server, nelegata sau http spre internet) sau "lipsa"; niciodata cheia"""
 	cfg = cfg or configuratia()
+	if cfg.get("chei_in_curs"):
+		return "in_lucru", _textCitireChei()
 	serv = cfg.get("serviciu")
 	pusa = bool(chei().stare().get(serv))
 	oprita = cfg.get("cheie_oprita")
@@ -4629,6 +4986,8 @@ def diagnosticPornire(s=None, pista=None, ocr=None):
 	if _tvStins():
 		return rezultat("tv_stins", _t(TEXT_TV_STINS))
 	lant = lantul(s)
+	if any(c.get("chei_in_curs") for c in lant):
+		return rezultat("chei_in_curs", _textCitireChei())
 	if not any(not ceLipseste(c) for c in lant):
 		return rezultat("configurare", textCeLipsesteCuSfat(lant[0], s))
 	if deAcum and opritPeCanalulDeAcum():
@@ -5154,14 +5513,15 @@ def _mesajCheiDinNou():
 	_CEAS_MESAJ[0] = ceas
 
 
-def verificaCheileLaPornire():
+def verificaCheileLaPornire(rez=None):
 	"""fisierul cheilor verificat o data, la pornire (Chei.verificaLaPornire): plicul vechi recriptat, cel care nu se
 	mai poate citi pus deoparte, cu mesajul pe televizor o singura data -> ce s-a facut"""
-	try:
-		rez = chei().verificaLaPornire()
-	except Exception as e:
-		_jurnal("cheile la pornire: %s" % e.__class__.__name__)
-		return ""
+	if rez is None:
+		try:
+			rez = chei().verificaLaPornire()
+		except Exception as e:
+			_jurnal("cheile la pornire: %s" % e.__class__.__name__)
+			return ""
 	if rez == "deoparte":
 		_mesajCheiDinNou()
 	elif rez in ("refacut", "recriptat"):
@@ -5180,11 +5540,32 @@ def legaNucleul():
 	"""Screens/SubtitleDisplay.py, la pornire; setarile urmarite (o singura data). Intai fisierul cheilor
 	(verificaCheileLaPornire), apoi legarea cheilor vechi de adresele lor."""
 	if not _URMARIT[0]:
+		depozit = chei()
+		if depozit._fundal:
+			if depozit._pornire is None:
+				depozit.pregatestePornirea(_dupaCitireaCheilor)
+			return puneLegatura()
 		verificaCheileLaPornire()
 		try:
 			chei().legaCheileVechi()
 		except Exception as e:
 			_jurnal("cheile vechi: %s" % e.__class__.__name__)
+		_urmaresteSetarileTraducerii()
+	return puneLegatura()
+
+
+def _dupaCitireaCheilor(rez):
+	verificaCheileLaPornire(rez)
+	# Aceeasi migrare a alegerii vechi si cand plicul era deja v2 la prima citire.
+	s = initConfig()
+	if s.serviciu.saved_value is None:
+		mutaServiciulVechi(s)
+	_urmaresteSetarileTraducerii()
+	puneLegatura()
+
+
+def _urmaresteSetarileTraducerii():
+	if not _URMARIT[0]:
 		# randul serviciului si al rezervelor pus in settings cu valoarea de acum, abia dupa verificaCheileLaPornire
 		# (mutaServiciulVechi se uita la randul lipsa); fara configfile.save(): intra la urmatoarea salvare
 		try:
@@ -5204,4 +5585,3 @@ def legaNucleul():
 			_URMARIT[0] = True
 		except Exception as e:
 			_jurnal("setarile nu se pot urmari: %s" % e)
-	return puneLegatura()

@@ -368,6 +368,10 @@ public:
 	void prepareTurnOffSatCR(iDVBFrontend &frontend, int satcr); // used for unicable
 	int canTune(const eDVBFrontendParametersSatellite &feparm, iDVBFrontend *, int frontend_id, int *highest_score_lnb=0);
 	bool currentLNBValid() { return m_lnbidx > -1 && m_lnbidx < (int)(sizeof(m_lnbs) / sizeof(eDVBSatelliteLNBParameters)); }
+	/* HDSatelit (WEB0512A): vreun LNB al tunerului (slot_mask, aceeasi masca pe care o da prepare()) care are pozitia
+	   orbitala e pe motor (DiSEqC 1.2)? Recuperarea acordarii (eDVBChannel::hdsReincearcaAcordarea) cere "fara comanda de
+	   motor" numai atunci; pe o antena fixa acel semn face canTune sa sara LNB-ul fara motor, deci prepare() intorcea -1. */
+	bool hdsSatelitCuMotor(int orbital_position, int slot_mask) const;
 #endif
 	static eDVBSatelliteEquipmentControl *getInstance() { return instance; }
 	static void setParam(int param, int value);

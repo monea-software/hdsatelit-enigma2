@@ -55,7 +55,8 @@ class HdsVorbire(Screen, ConfigListScreen):
 			getConfigListEntry(_("Serviciul care ascultă"), s.serviciu), getConfigListEntry(_("Limba textului"), s.limba)], session=session)
 		self["qr"] = CanvasSource()
 		self["stare"] = StaticText("")
-		self["ajutor"] = StaticText(_("Scanează codul cu telefonul. Pe pagina deschisă alegi Gemini (gratuit, fără card), îți faci cheia și o lipești acolo. Subtitrările pornesc singure.") + "\n\n" + V.confidentialitate())
+		self.textAjutor = _("Scanează codul cu telefonul. Pe pagina deschisă alegi Gemini (gratuit, fără card), îți faci cheia și o lipești acolo. Subtitrările pornesc singure.") + "\n\n" + V.confidentialitate()
+		self["ajutor"] = StaticText(self.textAjutor)
 		self["adresa"] = StaticText("")
 		self["jos"] = StaticText("")
 		self["key_green"] = StaticText(_("Save"))
@@ -90,10 +91,25 @@ class HdsVorbire(Screen, ConfigListScreen):
 
 	def verificaCheia(self):
 		# The key comes from the phone page; the screen follows the key store, not the TV loop copy.
-		if self.areCheie():
-			if self.asteaptaCheia:
-				self.close()
-				return
+		are = self.areCheie()
+		if are and self.asteaptaCheia:
+			self.close()
+			return
+		# AS461: a service with its model turned off in the account (Groq Whisper): what happened in the status line,
+		# the exact step (and who listens meanwhile) in the larger help text
+		m = V.modelOpritAcum() if are else None
+		if m:
+			T = V._traducere()
+			ajutor = " ".join(x for x in (T.textPasModel(m[0], m[1]), V.textAscultaAlt(m[2])) if x) + "\n\n" + V.confidentialitate()
+			self["stare"].setText(T.textModelOprit(m[0], m[1]))
+			if getattr(self, "ajutorModel", None) != ajutor:
+				self.ajutorModel = ajutor
+				self["ajutor"].setText(ajutor)
+			return
+		if getattr(self, "ajutorModel", None):
+			self.ajutorModel = None
+			self["ajutor"].setText(self.textAjutor)
+		if are:
 			self["stare"].setText(_("Cheia e pusă: subtitrările din vorbire pot porni."))
 		elif self.asteaptaCheia:
 			self["stare"].setText(_("Lipsește cheia: scanează codul și lipește cheia pe telefon. Ecranul se închide singur când vine cheia."))

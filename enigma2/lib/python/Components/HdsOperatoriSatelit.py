@@ -32,6 +32,7 @@ from __future__ import absolute_import, unicode_literals
 import io
 import json
 import os
+from contextlib import contextmanager
 
 NUME_FISIER = 'operatori-satelit.json'
 
@@ -49,6 +50,75 @@ MODULATIE = {'QPSK': 1, '8PSK': 2, 'QAM16': 3, '16APSK': 4, '32APSK': 5}
 FEC = {'1/2': 1, '2/3': 2, '3/4': 3, '5/6': 4, '7/8': 5, '8/9': 6, '3/5': 7, '4/5': 8, '9/10': 9}
 
 _cache = {}
+
+# Contract intern cu eDVBScan::start: cererea exista numai in apelul sincron
+# start(), apoi fiecare scaner nativ detine fotografia lui. Nu este o setare.
+STEAG_OPERATOR = 256
+_cerere_nativa = None
+
+
+def criteriu_operator(op):
+    """Domeniu explicit, verificat din catalog; niciodata dupa numele canalului.
+
+    Lipsa identificatorilor este o cautare incompleta, nu acceptarea satelitului.
+    BAT este autoritar; regulile SDT nu completeaza implicit o lista BAT lipsa.
+    """
+    c = (op or {}).get('selectie') or {}
+    mod = c.get('mod')
+    rez = {'id': (op or {}).get('id', ''), 'pozitie': int((op or {}).get('pozitie', -1)),
+           'mod': mod if mod in ('bat', 'sdt') else 'necunoscut',
+           'complet': c.get('complet') is True, 'bat_pid': 17,
+           'buchete': [], 'onid': [], 'furnizori': []}
+    def numere(cheie):
+        v = c.get(cheie, [])
+        if not isinstance(v, list) or not v or len(v) > 32:
+            return []
+        if any(type(x) is not int or not 0 <= x <= 65535 for x in v):
+            return []
+        return sorted(set(v))
+    if rez['mod'] == 'bat':
+        pid = c.get('bat_pid', 17)
+        rez['buchete'] = numere('buchete')
+        if type(pid) is not int or not 16 <= pid < 8191 or not rez['buchete']:
+            rez['mod'] = 'necunoscut'
+        else:
+            rez['bat_pid'] = pid
+    elif rez['mod'] == 'sdt':
+        rez['onid'] = numere('onid')
+        p = c.get('furnizori', [])
+        if not isinstance(p, list) or len(p) > 32 or any(
+                not isinstance(x, str) or not x or len(x.encode('utf-8')) > 256 for x in p):
+            rez['mod'] = 'necunoscut'
+        else:
+            rez['furnizori'] = list(dict.fromkeys(p))
+        if not rez['onid']:
+            rez['mod'] = 'necunoscut'
+    if not rez['id'] or not 0 <= rez['pozitie'] < 3600 or not c.get('sursa'):
+        rez['mod'] = 'necunoscut'
+    return rez
+
+
+@contextmanager
+def cerere_nativa(criteriu):
+    """Puntea Python/C++ pe API-ul Python existent, fara stare pe disc sau SWIG nou.
+
+    Ecranul amana obligatoriu salvarea. Un binar vechi nu confirma preluarea,
+    deci nu poate salva accidental rezultatul nefiltrat.
+    """
+    global _cerere_nativa
+    if _cerere_nativa is not None:
+        raise RuntimeError('cerere de scanare imbricata')
+    stare = {'criteriu': dict(criteriu), 'preluata': False, 'complet': False}
+    _cerere_nativa = stare
+    try:
+        yield stare
+    finally:
+        _cerere_nativa = None
+
+
+def preia_cerere_nativa():
+    """Numai eDVBScan::start, inaintea primului acord; nu consuma cererea altui scaner."""
+    return _cerere_nativa
 
 
 def N_(text):

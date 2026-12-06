@@ -419,6 +419,16 @@ public:
 		sHdsSpeechDvb,
 		sHdsSpeechEpoch,
 
+		/* tot la coada: sunetul serviciului redat dat altui program, pentru setQpipMode(value, audio) al pluginurilor de
+		   sunet extern (lib/python/HdsEnigmaCompat.py). getInfoObject(sHdsServiceAudioOff): decodorul placii ramane fara
+		   PID de sunet (audio0 se inchide) si egalizatorul isi lasa ALSA, imaginea si timeshift-ul merg mai departe, peste
+		   reluarile PMT, pana la getInfoObject(sHdsServiceAudioOn) (pista de dinainte inapoi) sau pana la zap. Raspunsul:
+		   True la serviciul DVB, None la celelalte. getInfo(sHdsServiceAudio): 1 sunetul e al serviciului, 0 dat altuia,
+		   -1 serviciul nu stie */
+		sHdsServiceAudio,
+		sHdsServiceAudioOff,
+		sHdsServiceAudioOn,
+
 		sUser = 0x100
 	};
 	enum {
@@ -973,6 +983,7 @@ public:
 			/* the PMT of the playing DVB channel was read again (OE-Alliance: after evUpdatedInfo); the themes made for
 			   OE-Alliance reread the tuner data on it (MercPliExtraInfo, VfdDisplay); at the tail */
 		evNewProgramInfo,
+		evFccFailed,
 
 		evUser = 0x100
 	};

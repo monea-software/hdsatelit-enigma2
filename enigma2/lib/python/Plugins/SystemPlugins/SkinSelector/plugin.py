@@ -21,6 +21,62 @@ from _thread import start_new_thread as _pornesteFirTeme
 _citireInventarTeme = None
 
 
+def _alegereaTemei():
+	return (HdsSkinuri.numeDinValoare(HdsSkinuri.skinPornit()) or HdsSkinuri.DOSAR_IMAGINE,
+		HdsSkinuri.curent(config))
+
+
+def _ecranStergereTema():
+	"""Acelasi ecran de confirmare; doar verificarea temei este pregatita pe lucrator."""
+	from Screens.HdsExtensii import HdsExtensiiActiune
+	from Components import HdsTemaStergere as T
+	class ActiuneTema(HdsExtensiiActiune):
+		def __init__(self, session, plan, tema, root):
+			self._temaConfirmata, self._rootTema = tema, root
+			self._verificareTema = None
+			self._temaInchisa = False
+			HdsExtensiiActiune.__init__(self, session, plan)
+
+		def _porneste(self):
+			if self._verificareTema is not None:
+				return
+			from Components.Ipkg import opkgArguments
+			alegere = _alegereaTemei()
+			d = T.peFir(lambda: T.pregateste(self._temaConfirmata['nume'], self._rootTema, '/',
+				alegere[0], alegere[1], _, opkgArguments))
+			self._verificareTema = d
+			def preia(rez):
+				if self._temaInchisa:
+					return
+				self._verificareTema = None
+				p, pl, eroare = rez
+				if (alegere != _alegereaTemei() or not T.acelasiPlan(self._temaConfirmata, p) or pl is None
+						or p.get('_generatie') != T._P()._generatie_strofe):
+					self.session.open(MessageBox, _(T._PLAN_SCHIMBAT), MessageBox.TYPE_ERROR)
+					self.close(False)
+					return
+				self.plan = pl
+				self.lucrare.plan = pl
+				if not T.rezervaLucrare(self.lucrare, p['nume'], self._rootTema):
+					return
+				HdsExtensiiActiune._porneste(self)
+				if self.faza != 'lucru' and self.lucrare.rezultat is None:
+					T.elibereazaStergerea(p['nume'], self._rootTema)
+			def esec(f):
+				self._verificareTema = None
+				if not self._temaInchisa:
+					self['nota'].setText(_("Lista temelor nu poate fi verificată acum. Încearcă din nou."))
+			d.addCallbacks(preia, esec)
+
+		def _laInchidere(self):
+			self._temaInchisa = True
+			if self._verificareTema is not None:
+				self._verificareTema.cancel()
+				self._verificareTema = None
+			HdsExtensiiActiune._laInchidere(self)
+	return ActiuneTema
+
+
 def _pornesteInventarTeme(root, activa, aleasa, traducere):
 	"""Un singur inventar pe proces, inclusiv la inchiderea si redeschiderea ferestrei."""
 	global _citireInventarTeme
@@ -50,6 +106,7 @@ class SkinSelector(Screen):
 	# for i18n:
 	# _("Choose your Skin")
 	skinlist = []
+	_inchisTeme = True  # Screen.doClose sterge atributele instantei; callbackul intarziat ramane inert.
 	root = eEnv.resolve("${datadir}/enigma2/")
 
 	def __init__(self, session, args = None):
@@ -66,6 +123,7 @@ class SkinSelector(Screen):
 		self._citireTeme = None
 		self._timerTeme = None
 		self._inchisTeme = False
+		self._planTema = None
 		self._indexDupaCitire = None
 		self._eroareTeme = None
 		self.onClose.append(self._opresteCitireaTemelor)
@@ -93,6 +151,10 @@ class SkinSelector(Screen):
 		# receptoare treceau pe ecranul nostru). Se tin la zi impreuna cu ale noastre; ecranul lucreaza cu lista pe care o
 		# deseneaza tema (hdsListeEchivalente, Components/HdsTemaExterna.motivEcran).
 		self["skins"] = List(self._randuriTema())
+		self._sincronizeazaTeme = False
+		self._indiceTeme = 0
+		self["SkinList"].onSelectionChanged.append(lambda: self._selectieTemei(False))
+		self["skins"].onSelectionChanged.append(lambda: self._selectieTemei(True))
 		self["preview"] = Pixmap()
 		self["description"] = StaticText(self["introduction"].getText())
 		self._mesajTeme = self["introduction"].getText()
@@ -116,6 +178,7 @@ class SkinSelector(Screen):
 		}, -1)
 
 		self.onLayoutFinish.append(self.layoutFinished)
+		self.onShow.append(self._ascundeDubluri)
 
 	def _lista(self):
 		lista = HdsSkinuri.lista(self.root)
@@ -144,35 +207,74 @@ class SkinSelector(Screen):
 			rez.append((str(x).upper(), x, "", nume, fisier, "", "", x))
 		return rez
 
+	def _widgetTema(self, element, lista=False):
+		"""GUIcreate face si rezerve fara XML. Cautam numai widgeturi desenate de tema."""
+		de_vazut, vazute = [element], set()
+		while de_vazut:
+			el = de_vazut.pop(0)
+			if id(el) in vazute:
+				continue
+			vazute.add(id(el))
+			inst = getattr(el, "instance", None)
+			if (inst is not None and getattr(el, "skinAttributes", None) is not None and getattr(el, "visible", True)
+					and (not lista or (hasattr(inst, "getCurrentIndex") and hasattr(inst, "moveSelection")))):
+				# In layout parintele nu este inca aratat, deci isVisible pe copil ar refuza toate listele.
+				parinte = getattr(self, "instance", None)
+				if parinte is None or not parinte.isVisible() or inst.isVisible():
+					marime = inst.size()
+					if marime.width() > 0 and marime.height() > 0:
+						return inst
+			de_vazut.extend(getattr(el, "downstream_elements", ()))
+		return None
+
 	def _peTema(self):
-		"""True cand pe ecran e lista "skins" a temei (lista noastra nu are fereastra)."""
-		return self["SkinList"].instance is None and "skins" in self
+		return self._widgetTema(self["SkinList"], True) is None and self._widgetTema(self["skins"], True) is not None
 
 	def _lista_activa(self):
 		return self["skins"] if self._peTema() else self["SkinList"]
 
 	def _index(self):
-		return (self["skins"].getIndex() or 0) if self._peTema() else self["SkinList"].getSelectionIndex()
+		widget = self._widgetTema(self._lista_activa(), True)
+		return widget.getCurrentIndex() if widget is not None else 0
 
 	def _laIndex(self, idx):
-		if self._peTema():
-			self["skins"].setIndex(idx)
-		else:
+		if not self.skinlist:
+			return
+		idx = max(0, min(idx, len(self.skinlist) - 1))
+		self._indiceTeme = idx
+		self._sincronizeazaTeme = True
+		try:
 			self["SkinList"].moveToIndex(idx)
+			self["skins"].setIndex(idx)
+			widget = self._widgetTema(self._lista_activa(), True)
+			if widget is not None and widget.getCurrentIndex() != idx:
+				widget.moveSelectionTo(idx)
+		finally:
+			self._sincronizeazaTeme = False
+
+	def _selectieTemei(self, peTema):
+		if self._inchisTeme or self._sincronizeazaTeme or peTema != self._peTema():
+			return
+		self._laIndex(self._index())
+		self.loadPreview()
 
 	def _ales(self):
-		if self._peTema():
-			r = self["skins"].getCurrent()
-			return r[1] if r else None
-		return self["SkinList"].getCurrent()
+		if self._widgetTema(self._lista_activa(), True) is None:
+			return None
+		idx = self._index()
+		return self.skinlist[idx] if 0 <= idx < len(self.skinlist) else None
 
 	def _text(self, text):
 		self["introduction"].setText(text)
 		self["description"].setText(text)
 
 	def _listaNoua(self):
-		self["SkinList"].setList(self.skinlist)
-		self["skins"].setList(self._randuriTema())
+		self._sincronizeazaTeme = True
+		try:
+			self["SkinList"].setList(self.skinlist)
+			self["skins"].setList(self._randuriTema())
+		finally:
+			self._sincronizeazaTeme = False
 
 	def _curent(self):
 		"""(dosarul temei de pe randul ales, e incompleta)"""
@@ -200,11 +302,18 @@ class SkinSelector(Screen):
 				element.hide()
 			for jos in getattr(element, "downstream_elements", ()):
 				ascunde(jos, vazute)
-		if self["SkinList"].instance is not None:
+		# Alegerea intre doua widgeturi exista abia cand parintele se vede. onShow urmeaza dupa instance.show().
+		parinte = getattr(self, "instance", None)
+		if parinte is not None and not parinte.isVisible():
+			return
+		if self._widgetTema(self["SkinList"], True) is not None:
 			for nume in ("skins", "description"):
 				ascunde(self[nume], set())
-		if self["Preview"].instance is not None and self["preview"].instance is not None:
-			self["preview"].hide()
+		elif self._widgetTema(self["skins"], True) is not None:
+			self["SkinList"].hide()
+		if self._widgetTema(self["Preview"]) is not None and self._widgetTema(self["preview"]) is not None:
+			(self["Preview"] if self._peTema() else self["preview"]).hide()
+		self._laIndex(self._indiceTeme)
 
 	def layoutFinished(self):
 		try:
@@ -261,6 +370,7 @@ class SkinSelector(Screen):
 		if self._indexDupaCitire is not None and self.skinlist:
 			self._laIndex(max(0, min(self._indexDupaCitire, len(self.skinlist) - 1)))
 		self._indexDupaCitire = None
+		self._laIndex(self._index())
 		self._eroareTeme = None
 		self._text(self._mesajTeme)
 		self.loadPreview()
@@ -272,6 +382,9 @@ class SkinSelector(Screen):
 
 	def _opresteCitireaTemelor(self):
 		self._inchisTeme = True
+		if self._planTema is not None:
+			self._planTema.cancel()
+			self._planTema = None
 		if self._timerTeme is not None:
 			self._timerTeme.stop()
 			self._timerTeme.callback.remove(self._preiaListaTemelor)
@@ -297,8 +410,35 @@ class SkinSelector(Screen):
 		if not nume:
 			return
 		from Components import HdsTemaStergere
-		# planul se face din nou acum: intre timp tema poate fi fost stearsa sau aleasa din pagina web
-		p = HdsTemaStergere.planCurent(nume, config, self.root, _)
+		self._cerePlanTema(nume, self._arataStergereTema)
+
+	def _cerePlanTema(self, nume, gata):
+		if self._planTema is not None or self._inchisTeme:
+			return
+		from Components import HdsTemaStergere as T
+		from Components.Ipkg import opkgArguments
+		alegere = _alegereaTemei()
+		self._text(_("Se încarcă lista de teme..."))
+		d = T.peFir(lambda: T.pregateste(nume, self.root, '/', alegere[0], alegere[1], _, opkgArguments))
+		self._planTema = d
+		def preia(rez):
+			if self._planTema is not d or self._inchisTeme:
+				return
+			self._planTema = None
+			if alegere != _alegereaTemei() or rez[0].get('_generatie') != T._P()._generatie_strofe:
+				self._text(_(T._PLAN_SCHIMBAT))
+				return
+			gata(rez)
+		def eroare(f):
+			if self._planTema is d:
+				self._planTema = None
+				if not self._inchisTeme:
+					self._text(_("Lista temelor nu poate fi verificată acum. Încearcă din nou."))
+		d.addCallbacks(preia, eroare)
+
+	def _arataStergereTema(self, rez):
+		from Components import HdsTemaStergere
+		p, plan, eroare = rez
 		if not p["poate"]:
 			self._text(p["motiv"])
 			return
@@ -306,18 +446,14 @@ class SkinSelector(Screen):
 		if p["fel"] == HdsTemaStergere.FEL_PACHET and not p["pe_ecran"]:
 			# tema din pachet: confirmarea si progresul Extensiilor (opkg remove), intr-o singura fereastra
 			from Components import HdsExtensiiLucru as L
-			from Components.Ipkg import opkgArguments
 			motiv = L.motivOcupat(None)
 			if motiv is not None:
 				self._text(motiv[0])
 				return
-			plan, eroare = HdsTemaStergere.planPachet(p, argumente=opkgArguments, traducere=_)
 			if plan is None:
 				self._text(eroare[0])
 				return
-			from Screens.HdsExtensii import HdsExtensiiActiune
-			plan.setdefault("titluri", L.titluri(L.catalogLaZi() or L.incarcaCatalog()))
-			self.session.openWithCallback(self._dupaPachet, HdsExtensiiActiune, plan)
+			self.session.openWithCallback(self._dupaPachet, _ecranStergereTema(), plan, p, self.root)
 			return
 		text = "\n".join([p["intrebare"]] + p["detalii"])
 		self.session.openWithCallback(self._confirmaStergerea, MessageBox, text, MessageBox.TYPE_YESNO, default=False)
@@ -326,7 +462,14 @@ class SkinSelector(Screen):
 		p = getattr(self, "deSters", None)
 		if da is not True or not p:
 			return
+		self._cerePlanTema(p['nume'], lambda rez: self._stergeTemaVerificata(p, rez))
+
+	def _stergeTemaVerificata(self, vechi, rez):
 		from Components import HdsTemaStergere
+		p = rez[0]
+		if not HdsTemaStergere.acelasiPlan(vechi, p):
+			self._text(_(HdsTemaStergere._PLAN_SCHIMBAT))
+			return
 		if p["pe_ecran"]:
 			# tema de pe ecran: interfata trece pe tema urmatoare, iar tema se sterge la pornire (HdsTemaStergere.laPornire)
 			if not HdsTemaStergere.programeaza(p, config):
@@ -335,10 +478,22 @@ class SkinSelector(Screen):
 			configfile.save()
 			self.session.open(TryQuitMainloop, 3)
 			return
-		bun, mesaj = HdsTemaStergere.stergeDosarAles(p, config, self.root, _)
-		if bun:
-			configfile.save()
-		self._dupaStergere(mesaj)
+		if not HdsTemaStergere.rezervaStergere(p['nume'], self.root):
+			return
+		d = HdsTemaStergere.peFir(lambda: HdsTemaStergere.stergePregatit(p, self.root, traducere=_))
+		def gata(rez):
+			HdsTemaStergere.elibereazaStergerea(p['nume'], self.root)
+			bun, mesaj = rez
+			if bun:
+				HdsTemaStergere._lasaAlegerea(p['nume'], config, p.get('urmatoarea'))
+				configfile.save()
+			if not self._inchisTeme:
+				self._dupaStergere(mesaj)
+		def esec(f):
+			HdsTemaStergere.elibereazaStergerea(p['nume'], self.root)
+			if not self._inchisTeme:
+				self._text(_("Lista temelor nu poate fi verificată acum. Încearcă din nou."))
+		d.addCallbacks(gata, esec)
 
 	def _dupaPachet(self, schimbat=False):
 		p = getattr(self, "deSters", None)
@@ -358,21 +513,26 @@ class SkinSelector(Screen):
 			self._mesajTeme = mesaj
 		self._cereListaTemelor()
 
-	def up(self):
-		self._lista_activa().up()
+	def _mutaSelectia(self, directie):
+		widget = self._widgetTema(self._lista_activa(), True)
+		if widget is None or not self.skinlist:
+			return
+		# O sursa poate avea mai multe renderere, cu masterul ascuns. Miscam chiar lista vizibila.
+		widget.moveSelection(getattr(widget, directie))
+		self._laIndex(self._index())
 		self.loadPreview()
+
+	def up(self):
+		self._mutaSelectia("moveUp")
 
 	def down(self):
-		self._lista_activa().down()
-		self.loadPreview()
+		self._mutaSelectia("moveDown")
 
 	def left(self):
-		self._lista_activa().pageUp()
-		self.loadPreview()
+		self._mutaSelectia("pageUp")
 
 	def right(self):
-		self._lista_activa().pageDown()
-		self.loadPreview()
+		self._mutaSelectia("pageDown")
 
 	def info(self):
 		aboutbox = self.session.open(MessageBox,_("Enigma2 Skinselector\n\nIf you experience any problems please contact\nstephan@reichholf.net\n\n© 2006 - Stephan Reichholf"), MessageBox.TYPE_INFO)
@@ -380,14 +540,13 @@ class SkinSelector(Screen):
 
 
 	def ok(self, acum=True):
+		from Components import HdsTemaStergere as T
+		if T.stergereInCurs(self._curent()[0], self.root):
+			self._text(_(T._PLAN_SCHIMBAT))
+			return
 		if not self.skinlist:
 			return
-		lista = self["SkinList"]
-		if getattr(lista, "instance", 1) is None and "skins" in self:  # API1: lista temei e pe ecran
-			rand = self["skins"].getCurrent()
-			nume = rand[1] if rand else None
-		else:
-			nume = self["SkinList"].getCurrent()
+		nume = self._ales()
 		if not nume:
 			return
 		incomplete = getattr(self, "incomplete", None) or {}
@@ -437,7 +596,8 @@ class SkinSelector(Screen):
 		except Exception as e:
 			print("[SkinSelector] poza skinului ramane la marimea ei: %s" % e)
 		# API1: poza in fereastra pe care o are tema (Preview la noi, preview la temele altor imagini)
-		fereastra = self["Preview"].instance or self["preview"].instance
+		ordine = ("preview", "Preview") if self._peTema() else ("Preview", "preview")
+		fereastra = self._widgetTema(self[ordine[0]]) or self._widgetTema(self[ordine[1]])
 		if fereastra is None:
 			return
 		if poza is not None:

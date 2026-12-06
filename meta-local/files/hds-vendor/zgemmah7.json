@@ -1,0 +1,254 @@
+{
+ "format": 1,
+ "ready": true,
+ "model": "zgemmah7",
+ "generated_by": "pregateste-vendor-zgemma.py + fa-catalog-vendor.py Model (ZGA0412A); referinta din surse, radacina imaginii nu e citita; fara imagine construita",
+ "bootstrap": {
+  "rootfs_read": false,
+  "manifest_read": false,
+  "pkgdata_read": false,
+  "coverage_required": "fa-catalog-vendor.py --acoperire pe prima constructie reala"
+ },
+ "layers": {
+  "meta-oe-alliance": "87fb81188",
+  "openembedded-core": "ae5caface"
+ },
+ "excluded": [],
+ "sources": [
+  {
+   "package": "airdigital-dvb-modules-h7",
+   "kind": "dl",
+   "name": "h7-drivers-4.10.12-20250706.zip",
+   "sha256": "08b6a7db0a63f6776ea2b63840bdf0c5683002a37ca941212c9eb1733a1c9b8f",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h7.bb"
+  },
+  {
+   "package": "airdigital-v3ddriver-h7",
+   "kind": "dl",
+   "name": "h7-v3ddriver-20250217.zip",
+   "sha256": "fc06f47c9791c3aea0d696e1c04e2a2af950beca493bcfa563968b94d23d1a19",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb"
+  },
+  {
+   "package": "firmware-mn8847x",
+   "kind": "layer",
+   "name": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb"
+  }
+ ],
+ "packages": {
+  "airdigital-dvb-modules-h7": {
+   "source_sha256": "08b6a7db0a63f6776ea2b63840bdf0c5683002a37ca941212c9eb1733a1c9b8f",
+   "source": "h7-drivers-4.10.12-20250706.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h7.bb",
+   "version": "4.10.12+20250706-r0",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-drivers/airdigital-dvb-modules-h7.bb",
+     "sha256": "b26b397a81aa29fb205e6141e2704649e3c73a307734ceba16e1fe38207e84da"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "airdigital-v3ddriver-h7": {
+   "source_sha256": "fc06f47c9791c3aea0d696e1c04e2a2af950beca493bcfa563968b94d23d1a19",
+   "source": "h7-v3ddriver-20250217.zip",
+   "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb",
+   "version": "20250217-r2",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb",
+     "sha256": "7a21a80437ec5d6d34b315fd97c45fac4d205a5b0339a1328e727299ef5dda68"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  },
+  "firmware-mn8847x": {
+   "source_sha256": "23bebdfe5b10eff4434093e915f52b51bb06481a6715954acec2c97685c945ff",
+   "source": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/files/mn8847x.zip",
+   "recipe": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+   "version": "1.0-r0.hds1",
+   "version_inputs": [
+    {
+     "path": "meta-oe-alliance/meta-oe/recipes-kernel/linux-firmwares/firmware-mn8847x.bb",
+     "sha256": "736fa9c2ac8313a12d550ad607697c78a6d70110757d5575052f46d7f514a1dd"
+    },
+    {
+     "path": "recipes-local/firmware-mn8847x/firmware-mn8847x.bbappend",
+     "sha256": "23bab86b0820d4a4c2348f9aa470f161520fdaf89a514f70dbc51557cc5d98dc"
+    }
+   ],
+   "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
+  }
+ },
+ "files": [
+  {
+   "path": "/etc/modules-load.d/_zgemmah7.conf",
+   "package": "airdigital-dvb-modules-h7",
+   "source": "do_install din airdigital-dvb-modules.inc: echo ${MACHINE_DRIVER}_1.._4 >> _${MACHINEBUILD}.conf (MACHINE_DRIVER h7, MACHINEBUILD zgemmah7)",
+   "algorithm": "sha256",
+   "hash": "689c06fc6a7ed0f80a39c054993538510bc23d58c0ae626815acf535ae851006"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/h7_1.ko",
+   "package": "airdigital-dvb-modules-h7",
+   "source": "h7-drivers-4.10.12-20250706.zip:h7_1.ko",
+   "algorithm": "sha256",
+   "hash": "99316f39a08d7c4c235be5fd562db516de9c9b3b1ec55bd55855b604e9b66eac"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/h7_2.ko",
+   "package": "airdigital-dvb-modules-h7",
+   "source": "h7-drivers-4.10.12-20250706.zip:h7_2.ko",
+   "algorithm": "sha256",
+   "hash": "2e911af7a88c3ef426eb4c5512da4cb455222e42df024813e425bb14458d3696"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/h7_3.ko",
+   "package": "airdigital-dvb-modules-h7",
+   "source": "h7-drivers-4.10.12-20250706.zip:h7_3.ko",
+   "algorithm": "sha256",
+   "hash": "7cc0da995776f91e91f772981a5d934aa7b0121ee81f5c25675def73d06e6a37"
+  },
+  {
+   "path": "/lib/modules/4.10.12/extra/h7_4.ko",
+   "package": "airdigital-dvb-modules-h7",
+   "source": "h7-drivers-4.10.12-20250706.zip:h7_4.ko",
+   "algorithm": "sha256",
+   "hash": "19072e80eaf85b80a5b06e4dc14cce6f51faceb17b312ef8b40e513a518ee9e4"
+  },
+  {
+   "path": "/usr/lib/libEGL.so",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libEGL.so.1.4"
+  },
+  {
+   "path": "/usr/lib/libEGL.so.1.4",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv1_CM.so.1.1"
+  },
+  {
+   "path": "/usr/lib/libGLESv1_CM.so.1.1",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libGLESv2.so.2.0"
+  },
+  {
+   "path": "/usr/lib/libGLESv2.so.2.0",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libgbm.so",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libgbm.so.1"
+  },
+  {
+   "path": "/usr/lib/libgbm.so.1",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver-h7.bb (ln -s)",
+   "kind": "symlink",
+   "target": "libv3ddriver.so"
+  },
+  {
+   "path": "/usr/lib/libnexus.so",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "h7-v3ddriver-20250217.zip:libnexus.so",
+   "algorithm": "sha256",
+   "hash": "795d243ee8b88606ac9d36826106cfd78eabd642a0318f29eddfa5b89ad3a8c4"
+  },
+  {
+   "path": "/usr/lib/libnxpl.so",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "h7-v3ddriver-20250217.zip:libnxpl.so",
+   "algorithm": "sha256",
+   "hash": "a125b583e85bd2fbdeb69a4f52095752a51ac97702aa3ed1c932151d9c4bf449"
+  },
+  {
+   "path": "/usr/lib/libv3ddriver.so",
+   "package": "airdigital-v3ddriver-h7",
+   "source": "h7-v3ddriver-20250217.zip:libv3ddriver.so",
+   "algorithm": "sha256",
+   "hash": "6c3ef21164c72179ad76daf413d00d9e7105da9278816745b082fa084809405e",
+   "exception": {
+    "reason": "reteta OE-Alliance airdigital-v3ddriver.inc: patchelf --set-soname libv3ddriver.so",
+    "decision": "meta-oe-alliance 87fb81188 meta-brands/meta-airdigital/recipes-graphics/libgles/airdigital-v3ddriver.inc (sha256 19ac11295286da4ec4a52882d6d154edffd8e6971888694b33d39761009162a1); patchelf-native 0.19.2 (openembedded-core ae5caface, builds/hds070/sf8008/tmp/sysroots-components/x86_64/patchelf-native/usr/bin/patchelf, sha256 9fb24af2415a5b79f89e84b52a2f06ef3500bcac17b5dcce452ebc623c0edbc3)",
+    "algorithm": "sha256",
+    "hash": "9fb23e5ef388a047c17a167db803a1ce1b1a5c508ba5fe53c088d2bf01ce65a2"
+   }
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88472-02.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:dvb-demod-mn88472-02.fw",
+   "algorithm": "sha256",
+   "hash": "7c5f7cd2675d0c69cae61bc4f0a442d9a0f7907fdc16fbd4c2ca34ab6c8cb94e"
+  },
+  {
+   "path": "/lib/firmware/dvb-demod-mn88473-01.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  },
+  {
+   "path": "/lib/firmware/mn88472.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88472.fw",
+   "algorithm": "sha256",
+   "hash": "42845f794903eed6a4fd2c5628655dd258cac1c99cc9ba83af5f0adb575d9e19"
+  },
+  {
+   "path": "/lib/firmware/mn88473.fw",
+   "package": "firmware-mn8847x",
+   "source": "mn8847x.zip:mn88473.fw",
+   "algorithm": "sha256",
+   "hash": "3a9efa01ee9a5a3d05b94c72c93423f647cc2697e597270a019bb643f9f9a3ed"
+  }
+ ]
+}

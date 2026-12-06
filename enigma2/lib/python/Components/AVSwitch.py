@@ -255,6 +255,47 @@ class AVSwitch:
 			print("[AVSwitch] setMode: %r" % (e,))
 			return False
 
+	# HDSatelit: tabelul frecventelor si numele de langa el din OE-Alliance, citite de pluginuri inainte de setMode
+	# (RetroGaming: avSwitch.rates[rezolutie]["60Hz"] inainte sa porneasca RetroArch). Tot din Videomode (VideoHardware),
+	# din aceeasi lista ca getModeList si setMode: ce arata rates, setMode primeste. Gol cand nu se poate afla.
+	@property
+	def rates(self):
+		"""{rezolutie: {"50Hz": {50: modul driverului}, ...}}; {} cand nu se poate afla"""
+		return _videoHw("rates", {})
+
+	@property
+	def modes(self):
+		"""{"HDMI": [rezolutii]}; {} cand nu se poate afla"""
+		return _videoHw("modes", {})
+
+	@property
+	def widescreenModes(self):
+		"""rezolutiile cu ecran lat (fara 576/480)"""
+		return _videoHw("widescreen_modes", ())
+
+	# acelasi tabel sub numele din Videomode (VideoHardware), cerut de pluginurile care il cauta pe obiectul AVSwitch
+	widescreen_modes = widescreenModes
+
+	def isModeAvailable(self, port, mode, rate, availableModes=None):
+		return bool(_videoHw("isModeAvailable", False, port, mode, rate))
+
+	def isWidescreenMode(self, port, mode):
+		return bool(_videoHw("isWidescreenMode", False, port, mode))
+
+	def getPortList(self):
+		return _videoHw("getPortList", [])
+
+
+def _videoHw(nume, gol, *argumente):
+	"""numele `nume` al lui video_hw (chemat cu `argumente` cand e functie); `gol` cand Videomode lipseste sau cade"""
+	try:
+		from Plugins.SystemPlugins.Videomode.VideoHardware import video_hw
+		valoare = getattr(video_hw, nume)
+		return valoare(*argumente) if callable(valoare) else valoare
+	except Exception as e:
+		print("[AVSwitch] %s: %r" % (nume, e))
+		return gol
+
 def InitAVSwitch():
 	config.av = ConfigSubsection()
 	# Dictionarul cerut la incarcare; gol, fara notificatori si fara schimbari ale modului video.

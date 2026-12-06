@@ -340,6 +340,10 @@ class VideoSetup(ConfigListScreen, Screen):
 		rate warning; without the warning, the recommended mode on the "Resolution" and "Frecventa" rows"""
 		current = self["config"].getCurrent()
 		from Components import HdsVideoContinut
+		from Components import HdsHdmi4kStabil
+		if current and current[1] is VideoOutput.configElement(HdsHdmi4kStabil.ATTR):
+			self.showDescription(_(HdsHdmi4kStabil.DESCRIPTION))
+			return
 		if current and any(current[1] is el for key, label, el in HdsVideoContinut.elements()):
 			self.showDescription(_(HdsVideoContinut.DESCRIPTION))
 			return

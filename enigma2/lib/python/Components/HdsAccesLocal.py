@@ -24,9 +24,17 @@ o cheie marcata lg (facuta de card) cu ciclul rupt e aruncata si ea cand alta li
 raspunde la aceeasi cerere. Numai cand aruncarea e pornita (cwcycle_onbad pus de
 imagine sau al utilizatorului diferit de 0); un NCam mai vechi doar scrie in jurnal
 ca nu cunoaste cheia. OSCam nu o primeste.
+
+Panoul web pe un port liber (OSP0412A, config.misc.hds_acces_panou_port_liber, Da din
+fabrica): httpport din [webif] care cade pe un port al receptorului sau al unei extensii
+pornite (OpenWebif) trece pe primul port liber de la PANOU_PORT. Cititorul intern
+(config.misc.hds_acces_cititor_intern, Da din fabrica): un [reader] protocol = internal
+pentru fiecare /dev/sciN fara cititor, o singura data. Amandoua merg si cu potrivirea
+automata oprita; amanuntele la _panou_si_cititor.
 """
 import contextlib
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -51,6 +59,26 @@ _CICLU_ACTIVA = b'cwcycle_check_enable'
 _CICLU_CAID = b'cwcycle_check_caid'
 _CICLU_RAU = b'cwcycle_onbad'
 _CICLU_RAU_LG = b'cwcycle_onbad_lg'
+# OSP0412A (AS425, 04.12.2026): panoul web al modulului si cititorul intern (_panou_si_cititor)
+SETARE_PORT_PANOU = 'config.misc.hds_acces_panou_port_liber'
+SETARE_CITITOR = 'config.misc.hds_acces_cititor_intern'
+PANOU_PORT = 8888
+# porturile receptorului, aceleasi ca HdsPorturi.PORTURI_FIXE (FTP, SSH, Telnet, fluxul canalelor, releele DVB-T2 si
+# DAB+); fisierul ruleaza si inainte de Enigma2, deci nu importa paznicul porturilor (proba test_osp0412a le tine la fel)
+PORTURI_IMAGINE = (21, 22, 23, 8001, 8889, 8890, 8898)
+SETARE_INTERFATA_ACTIVA = 'config.plugins.hdswebcontrol.activ'
+SETARE_INTERFATA_PORT = 'config.plugins.hdswebcontrol.port'
+SETARE_RELEU_PORT = 'config.misc.acces_streamrelay_port'
+PORT_INTERFATA_REZERVA = 8080
+FISIER_PORT_INTERFATA = '/var/run/hdswebcontrol.port'
+FISIER_PORT_OPENWEBIF = '/etc/enigma2/openwebif-port'
+DOSAR_EXTENSII = '/usr/lib/enigma2/python/Plugins/Extensions'
+EXTENSII_MAXIM = 300
+_NUME_EXTENSIE = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,63}$')
+_HTTPPORT = re.compile(rb'(\+?)([0-9]{1,5})')
+DISPOZITIVE_CARD = ('/dev/sci0', '/dev/sci1')
+STARE_CITITOR = '.hds-cititor-intern-%s.json'
+_DISPOZITIV_CARD = re.compile(r'^/dev/sci[0-9]$')
 
 
 def activata(radacina='', setare=SETARE):
@@ -497,18 +525,251 @@ def _lacat(dosar):
             os.close(fd)
 
 
+# ---------------------------------------------------------------- OSP0412A: panoul web si cititorul intern
+# AS425 (04.12.2026, Amiko Viper 4K, 0.8.0): config.OpenWebif.port=8888, adus din copia setarilor, si httpport = 8888 in
+# oscam.conf: panoul modulului nu pornea deloc („couldn't bind on port 8888”); iar cardul din receptor nu era citit,
+# fiindca oscam.server nu avea niciun cititor intern. Amandoua se fac aici, inainte ca modulul sa-si deschida fisierele
+# (la pornirea receptorului, din scriptul modulului, si din ecranul modulelor).
+
+def _toate_setarile(radacina):
+    """{cheie: valoare} din settings (ultima valoare a fiecarei chei); {} fara fisier; None cand nu se poate citi."""
+    try:
+        with open(radacina + '/etc/enigma2/settings', 'rb') as f:
+            continut = f.read(LIMITA + 1)
+    except FileNotFoundError:
+        return {}
+    except OSError:
+        return None
+    if len(continut) > LIMITA:
+        return None
+    rez = {}
+    for r in continut.splitlines():
+        if b'=' in r:
+            k, v = r.split(b'=', 1)
+            rez[k.strip().decode('utf-8', 'replace')] = v.strip().decode('utf-8', 'replace')
+    return rez
+
+
+def _da(valoare, implicit=True):
+    if valoare is None or valoare == '':
+        return implicit
+    return valoare.strip().lower() in ('true', '1', 'yes', 'da', 'on')
+
+
+def _port(valoare):
+    try:
+        p = int(str(valoare).strip())
+    except (TypeError, ValueError):
+        return None
+    return p if 0 < p < 65536 else None
+
+
+def _citeste_mic(cale):
+    try:
+        with open(cale, 'rb') as f:
+            return f.read(64).decode('ascii', 'replace')
+    except OSError:
+        return ''
+
+
+def porturi_ocupate(radacina='', setari=None):
+    """Porturile pe care nu poate sta panoul unui modul, ca la paznicul porturilor (HdsPorturi.porturi_imagine si
+    servicii_extensii): ale receptorului (PORTURI_IMAGINE, interfata web cu 8080, Stream Relay) si ale extensiilor
+    instalate si pornite (config.<Extensie>.port si, cu https_enabled, https_port). OpenWebif fara port in settings:
+    portul ales la instalarea lui (FISIER_PORT_OPENWEBIF), altfel 80. None cand settings nu se poate citi."""
+    if setari is None:
+        setari = _toate_setarile(radacina)
+    if setari is None:
+        return None
+    rez = set(PORTURI_IMAGINE)
+    acum = _port(_citeste_mic(radacina + FISIER_PORT_INTERFATA))
+    if _da(setari.get(SETARE_INTERFATA_ACTIVA)) or acum:
+        rez.update((_port(setari.get(SETARE_INTERFATA_PORT)) or 80, PORT_INTERFATA_REZERVA))
+        if acum:
+            rez.add(acum)
+    rez.add(_port(setari.get(SETARE_RELEU_PORT)) or 17999)
+    dosar = radacina + DOSAR_EXTENSII
+    try:
+        nume = sorted(os.listdir(dosar))[:EXTENSII_MAXIM]
+    except OSError:
+        nume = []
+    for d in nume:
+        if not _NUME_EXTENSIE.match(d) or not os.path.isdir(os.path.join(dosar, d)):
+            continue
+        if not _da(setari.get('config.%s.enabled' % d)):
+            continue
+        port = _port(setari.get('config.%s.port' % d))
+        if port is None and d == 'OpenWebif':
+            port = _port(_citeste_mic(radacina + FISIER_PORT_OPENWEBIF)) or 80
+        if port:
+            rez.add(port)
+        if _da(setari.get('config.%s.https_enabled' % d), False):
+            port = _port(setari.get('config.%s.https_port' % d))
+            if port is None and d == 'OpenWebif':
+                port = 443
+            if port:
+                rez.add(port)
+    return rez
+
+
+def port_liber(ocupate, de_la=PANOU_PORT):
+    """Primul port de la `de_la` in sus care nu e in `ocupate` (dupa 65535, de la 1025); None daca nu e niciunul."""
+    for p in itertools.chain(range(de_la, 65536), range(1025, de_la)):
+        if p not in ocupate:
+            return p
+    return None
+
+
+def _port_panou(c, ocupate):
+    """(configurarea, portul vechi, portul nou): httpport din [webif] care e in `ocupate` trece pe port_liber; numai
+    cifrele, „+” (HTTPS), spatiile si comentariul randului raman. Panoul oprit (0) sau un port ales de om care nu se
+    bate cu nimic raman. Fara schimbare: (c, None, None)."""
+    vechi = nou = None
+    for _ in range(8):
+        for s in _sectiuni(c)[1]:
+            m = _HTTPPORT.fullmatch(s['valori'].get(b'httpport', b'')) if s['nume'] == b'webif' else None
+            if m and int(m.group(2)) in ocupate:
+                p = port_liber(ocupate)
+                if p is None:
+                    return c, vechi, nou
+                c = _pune(c, s, b'httpport', m.group(1) + str(p).encode('ascii'))
+                vechi, nou = int(m.group(2)), p
+                break
+        else:
+            break
+    return c, vechi, nou
+
+
+def _citeste_cititor(cale):
+    """Dispozitivele pe care imaginea le-a pus deja o data (lista); un fisier stricat sau lipsa = []."""
+    try:
+        m = json.loads(_citeste(cale, lipsa=True).decode('ascii') or '{}')
+        pus = m.get('pus', []) if isinstance(m, dict) else []
+        return [d for d in pus if isinstance(d, str) and _DISPOZITIV_CARD.match(d)][:8]
+    except (OSError, ValueError, UnicodeDecodeError):
+        return []
+
+
+def _scrie_cititor(cale, pus):
+    fd, temporar = tempfile.mkstemp(prefix='.hds-cititor-', dir=os.path.dirname(cale))
+    try:
+        with os.fdopen(fd, 'w', encoding='ascii') as f:
+            json.dump({'pus': sorted(pus)}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporar, cale)
+    finally:
+        if os.path.exists(temporar):
+            os.unlink(temporar)
+
+
+def _grup_local(c, u):
+    """Cel mai mic grup al contului local (user din [dvbapi], altfel dvbapi), sau 1."""
+    dvb = [s for s in _sectiuni(c)[1] if s['nume'] == b'dvbapi']
+    local = (dvb[-1]['valori'].get(b'user') if dvb else None) or b'dvbapi'
+    for s in reversed(_sectiuni(u)[1]):
+        if s['nume'] == b'account' and s['valori'].get(b'user') == local:
+            grupuri = _grupuri(s['valori'].get(b'group', b''))
+            if grupuri:
+                return min(grupuri)
+    return 1
+
+
+def _cititor_intern(r, c, u, pus, radacina):
+    """(oscam.server nou, dispozitivele puse acum): un [reader] protocol = internal la coada pentru fiecare
+    DISPOZITIVE_CARD care exista pe receptor, nu e in `pus` (pus o data de imagine: sters de om, nu revine) si nu are
+    niciun cititor in fisier (al omului, chiar oprit, cu orice protocol). detect = cd: modulul vede singur cardul pus
+    mai tarziu; fara card cititorul trece in „fara card” si pornirea nu-l asteapta. Cititorii omului raman neatinsi."""
+    folosite, etichete = set(), set()
+    for s in _sectiuni(r)[1]:
+        if s['nume'] == b'reader':
+            folosite.add(s['valori'].get(b'device', b'').split(b',', 1)[0].strip())
+            etichete.add(s['valori'].get(b'label', b'').lower())
+    noi = [d for d in DISPOZITIVE_CARD if d not in pus and d.encode('ascii') not in folosite and
+        os.path.exists(radacina + d)]
+    if not noi:
+        return r, []
+    nl = b'\r\n' if b'\r\n' in r else b'\n'
+    grup = str(_grup_local(c, u)).encode('ascii')
+    for d in noi:
+        eticheta = b'card-' + d.rsplit('/', 1)[1].encode('ascii')
+        while eticheta.lower() in etichete:
+            eticheta += b'-hds'
+        etichete.add(eticheta.lower())
+        if r:
+            r += (b'' if r.endswith(b'\n') else nl) + nl     # un rand gol intre cititorul omului si al nostru
+        r += nl.join((b'[reader]', b'label = ' + eticheta, b'protocol = internal', b'device = ' + d.encode('ascii'),
+            b'detect = cd', b'group = ' + grup, b''))
+    return r, noi
+
+
+def _panou_si_cititor(dosar, nume, radacina, port_da, cititor_da, verifica=False):
+    """Sub lacat, inaintea potrivirii contului: portul panoului (port_da) si cititorul intern (cititor_da). Intoarce
+    numai numere si cai de dispozitive. O eroare nu opreste pornirea: modulul porneste cu fisierele de pana atunci.
+    verifica=True: nimic scris, numai True cand ar fi ceva de schimbat (fara lacat; cu potrivirea automata oprita nu
+    se scrie nici lacatul, nici starea, cand nu e nimic de facut)."""
+    rez = {}
+    conf = os.path.join(dosar, nume + '.conf')
+    # cele doua parti au fiecare incercarea ei: o configurare lipsa sau stricata nu opreste cititorul, si invers
+    try:
+        if port_da:
+            ocupate = porturi_ocupate(radacina)
+            c = _citeste(conf, lipsa=True) if ocupate else b''
+            nou, vechi_p, nou_p = _port_panou(c, ocupate) if c else (c, None, None)
+            if verifica and nou_p:
+                return True
+            if nou_p and _scrie(conf, c, nou):
+                rez.update(panou_port_vechi=vechi_p, panou_port=nou_p)
+    except (OSError, ValueError):
+        rez['panou_cititor_eroare'] = True
+    try:
+        if cititor_da:
+            server = os.path.join(dosar, nume + '.server')
+            marcaj = os.path.join(dosar, STARE_CITITOR % nume)
+            pus = _citeste_cititor(marcaj)
+            r = _citeste(server, lipsa=True)
+            nou, noi = _cititor_intern(r, _citeste(conf, lipsa=True),
+                _citeste(os.path.join(dosar, nume + '.user'), lipsa=True), pus, radacina)
+            if verifica:
+                return bool(noi)
+            if noi:
+                exista = os.path.lexists(server)
+                _scrie(server, r, nou)
+                try:
+                    _scrie_cititor(marcaj, pus + noi)
+                except (OSError, ValueError):
+                    if _citeste(server) == nou:
+                        if exista:
+                            _scrie(server, nou, r)
+                        else:
+                            os.unlink(server)
+                    raise
+                rez['cititor_intern'] = noi
+    except (OSError, ValueError):
+        if verifica:
+            return False
+        rez['panou_cititor_eroare'] = True
+    return False if verifica else rez
+
+
 def potriveste(dosar, nume, radacina='', nativ=True):
     """OSCam/NCam; apelat numai la pornire, sub lacat, fara date private in rezultat."""
     if nume not in ('oscam', 'ncam') or not os.path.isabs(dosar):
         return {}
     automat = activata(radacina)
     ciclu = ciclu_cerut(radacina)
-    # Verificarea ciclului e o alegere aparte a utilizatorului: se pune sau se scoate si cu potrivirea automata oprita.
-    if not automat and not ciclu and not os.path.lexists(os.path.join(dosar, STARE_CICLU % nume)):
+    port_da = activata(radacina, SETARE_PORT_PANOU)
+    cititor_da = activata(radacina, SETARE_CITITOR)
+    # Verificarea ciclului, portul panoului si cititorul intern sunt alegeri aparte ale utilizatorului: merg si cu
+    # potrivirea automata oprita. Atunci, cand nu e nimic de facut, nu se scrie nimic (nici lacatul, nici starea).
+    if not automat and not ciclu and not os.path.lexists(os.path.join(dosar, STARE_CICLU % nume)) and \
+            not _panou_si_cititor(dosar, nume, radacina, port_da, cititor_da, verifica=True):
         return {'oprit': True}
     try:
         with _lacat(dosar):
+            extra = _panou_si_cititor(dosar, nume, radacina, port_da, cititor_da)
             rezultat = _potriveste(dosar, nume, radacina, nativ, automat, ciclu)
+            rezultat.update(extra)
             cale = os.path.join(dosar, STARE)
             _scrie_stare(cale, rezultat)
             return rezultat
@@ -721,6 +982,7 @@ def citeste_stare(dosar, radacina=''):
     if not activata(radacina):
         stare = {'oprit': True}
         stare.update(_stare_ciclu(rezultat))
+        stare.update(_stare_extra(rezultat))
         return stare
     if not rezultat:
         return {}
@@ -729,6 +991,30 @@ def citeste_stare(dosar, radacina=''):
             any(type(g) is not int or not 1 <= g <= 64 for g in grupuri):
         return {}
     return rezultat
+
+
+def _stare_extra(rezultat):
+    """Numai cheile OSP0412A, verificate: porturi intre 1 si 65535 si cai /dev/sciN."""
+    rez = {}
+    vechi, nou = rezultat.get('panou_port_vechi'), rezultat.get('panou_port')
+    if all(type(p) is int and 0 < p < 65536 for p in (vechi, nou)):
+        rez.update(panou_port_vechi=vechi, panou_port=nou)
+    pus = rezultat.get('cititor_intern')
+    if isinstance(pus, list) and 0 < len(pus) <= 8 and \
+            all(isinstance(d, str) and _DISPOZITIV_CARD.match(d) for d in pus):
+        rez['cititor_intern'] = pus
+    return rez
+
+
+def _text_extra(stare, traduce):
+    extra, rez = _stare_extra(stare), []
+    if 'panou_port' in extra:
+        rez.append(traduce('Panoul web al modulului a trecut de pe portul %(vechi)d, folosit de receptor, pe portul %(nou)d.')
+            % {'vechi': extra['panou_port_vechi'], 'nou': extra['panou_port']})
+    if 'cititor_intern' in extra:
+        rez.append(traduce('Cititorul de card al receptorului a fost adăugat în configurarea modulului: %s.')
+            % ', '.join(extra['cititor_intern']))
+    return rez
 
 
 def _text_ciclu(stare, traduce):
@@ -743,11 +1029,12 @@ def text(stare, traduce=lambda x: x):
     if not stare:
         return ''
     if stare.get('oprit'):
-        return ' '.join([traduce('Potrivirea automată a accesului local este oprită.')] + _text_ciclu(stare, traduce))
+        return ' '.join([traduce('Potrivirea automată a accesului local este oprită.')] + _text_ciclu(stare, traduce) +
+            _text_extra(stare, traduce))
     if stare.get('eroare'):
         return traduce('Potrivirea accesului local nu s-a salvat. Verifică spațiul liber și drepturile fișierelor, apoi repornește modulul.')
     if stare.get('fara_local'):
-        return ' '.join(_text_ciclu(stare, traduce))
+        return ' '.join(_text_ciclu(stare, traduce) + _text_extra(stare, traduce))
     parti = []
     if stare.get('softcsa'):
         parti.append(traduce('Legătura locală potrivită pentru SoftCSA: PMT 6, cuvinte extinse 1, protocol receptor.'))
@@ -760,7 +1047,7 @@ def text(stare, traduce=lambda x: x):
         parti.append(traduce('Acces local potrivit cu grupurile: %s.') % ', '.join(str(g) for g in grupuri))
     if stare.get('fara_asteptare'):
         parti.append(traduce('Pornire fără așteptarea cititoarelor locale absente.'))
-    return ' '.join(parti + _text_ciclu(stare, traduce))
+    return ' '.join(parti + _text_ciclu(stare, traduce) + _text_extra(stare, traduce))
 
 
 if __name__ == '__main__':

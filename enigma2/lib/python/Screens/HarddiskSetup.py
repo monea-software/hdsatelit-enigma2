@@ -324,16 +324,16 @@ class HarddiskSetup(Screen):
 		if not alegere:
 			return
 		device, info = alegere[1]
-		self.montare_device = device
-		self.session.openWithCallback(self.montareAleasa, ChoiceBox,
+		self.session.openWithCallback(lambda alegere: self.montareAleasa(alegere, device, info.get("oferta", "")), ChoiceBox,
 			title=_("Punct de montare la următoarea montare"), list=[(text, val) for val, text in info["alegeri"]])
 
-	def montareAleasa(self, alegere):
+	def montareAleasa(self, alegere, device=None, oferta=None):
 		if not alegere:
 			return
 		from Components.Harddisk import harddiskmanager
 		pana = time.monotonic() + 3
-		self.citeste(lambda: harddiskmanager.setMediaName(self.montare_device, alegere[1], valid=lambda: time.monotonic() < pana),
+		self.citeste(lambda: harddiskmanager.setMediaName(device if device is not None else self.montare_device, alegere[1],
+			oferta=oferta, valid=lambda: time.monotonic() < pana),
 			lambda rez: self.session.open(MessageBox, rez["message"],
 				MessageBox.TYPE_INFO if rez["result"] else MessageBox.TYPE_ERROR))
 

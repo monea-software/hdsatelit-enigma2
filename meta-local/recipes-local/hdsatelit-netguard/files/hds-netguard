@@ -44,8 +44,13 @@ say() {
 
 # 0 daca exista exact ruta blackhole spre $1/32 in tabela principala
 has_blackhole() {
-    case "$($IP -4 route show exact "$1"/32 2>/dev/null)" in
-        blackhole*) return 0 ;;
+    guard_route=$("$IP" -4 route show exact "$1"/32 2>/dev/null) || return 1
+    case "$guard_route" in
+        *'
+'*) return 1 ;;
+    esac
+    case "$guard_route" in
+        "blackhole $1"|"blackhole $1/32"|"blackhole $1 "*|"blackhole $1/32 "*) return 0 ;;
     esac
     return 1
 }
@@ -57,7 +62,7 @@ effective_blackhole() {
     guard_rc=$?
     [ "$guard_rc" -eq 2 ] || return 1
     case "$guard_answer" in
-        *"RTNETLINK answers: Invalid argument"*) return 0 ;;
+        "RTNETLINK answers: Invalid argument"|"RTNETLINK answers: Network is unreachable") return 0 ;;
     esac
     return 1
 }
