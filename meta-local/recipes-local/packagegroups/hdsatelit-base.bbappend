@@ -552,3 +552,13 @@ PR:append = ".bt1"
 
 # H8 compressed swap modules are installed without enabling a swap device.
 RRECOMMENDS:${PN}:append:h8 = " kernel-module-zram kernel-module-zsmalloc"
+
+# Vu+ Solo: baza compacta, extensiile mari in feed si pe mediul USB.
+RDEPENDS:${PN}:remove:vusolo = "rt8188fu firmware-rt8188fu hds-ocr hds-ocr-modele"
+RDEPENDS:${PN}:append:vusolo = " hdsatelit-radacina-usb libfaad2 twolame gstreamer1.0-plugins-bad-faad ${HDS_SERIAL_USB}"
+PR:append:vusolo = ".vum1"
+# Aceste module seriale sunt =m si in cele doua defconfig-uri 3.13.5.
+RDEPENDS:${PN}:append:vusolo2 = " ${HDS_SERIAL_USB}"
+RDEPENDS:${PN}:append:vuzero = " ${HDS_SERIAL_USB}"
+PR:append:vusolo2 = ".vum1"
+PR:append:vuzero = ".vum1"

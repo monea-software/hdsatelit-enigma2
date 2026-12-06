@@ -241,3 +241,6 @@ RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:dm900 = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:dm920 = " ${HDS_DF_ATSC}"
+
+# Solo 3.9.6: module confirmate =m in defconfig, fara drivere pentru 4.x.
+RDEPENDS:${PN}:append:vusolo = " kernel-module-rt2800usb linux-firmware-ralink kernel-module-rtl8187 ${HDS_DF_SERIAL}"
