@@ -19,6 +19,9 @@ CFLAGS:append:gbquad4kpro = " -DBROADCOM_PLATFORM"
 CFLAGS:append:gbx34k = " -DBROADCOM_PLATFORM"
 # AX HD51 (MHD): EGL din hd-v3ddriver-hd51 (Broadcom v3d-nxpl, gfutures-arm.inc)
 CFLAGS:append:ax51 = " -DBROADCOM_PLATFORM"
+# Galaxy Innovations ET11000 (ETX0412A, 04.12.2026; masina et1x000): EGL din et-v3ddriver-et1x000 (Broadcom v3d-nxpl, antetele
+# et-v3ddriver-headers); macro-ul nu strica daca antetul nu-l cere
+CFLAGS:append:et1x000 = " -DBROADCOM_PLATFORM"
 # Edision (MED): EGL din edision-libv3d (V3D Broadcom al producatorului)
 CFLAGS:append:osmio4kplus = " -DBROADCOM_PLATFORM"
 CFLAGS:append:osmini4k = " -DBROADCOM_PLATFORM"

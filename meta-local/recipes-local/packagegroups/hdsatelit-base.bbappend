@@ -468,6 +468,16 @@ RDEPENDS:${PN}:append:vuultimo4k = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:vusolose = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:sh1 = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:vusolo2 = " gstreamer1.0-plugins-bad-faad"
+# Galaxy Innovations ET11000 (ETX0412A, 04.12.2026; masina et1x000, linux-etxx00 4.1.37). Modulele de mai jos sunt dovedite pe
+# .config-ul REZOLVAT (make olddefconfig pe sursa fixata linux-4.1.37-20170227 cu defconfig-ul et1x000 al retetei; ETX0412A/
+# config-et1x000-olddefconfig.txt), nu numai pe defconfig: toate cele 10 module Wi-Fi din HDS_WIFI_USB sunt =m (CONFIG_WLAN=m
+# din defconfig e invalid si ramane y); din HDS_RETEA_USB r8152 e in nucleu (CONFIG_USB_RTL8152=y, fara pachet), iar cdc-ether
+# e modul (CONFIG_USB_USBNET=m il coboara de la y la m), deci lista fara r8152; MT7601U si AX88179 lipsesc (in feed, driverele
+# din afara); masina are omb si CONFIG_MTD_NAND_NANDSIM=m; seriale USB si USB_ACM =m; Broadcom (bcm7251s), deci aceeasi cale de
+# sunet DAB+ si faad ca AX HD51 si SF4008; driverele vandute din afara nucleului merg pe 4.1 (Duo 4K Lite, Quad 4K Pro, X3 4K).
+RDEPENDS:${PN}:append:et1x000 = " ${HDS_WIFI_USB} kernel-module-asix kernel-module-cdc-ether kernel-module-cdc-ncm \
+    kernel-module-rndis-host kernel-module-smsc95xx kernel-module-dm9601 kernel-module-sr9700 kernel-module-nandsim \
+    libfaad2 twolame ${HDS_WIFI_VANDUTE} rt8821cu gstreamer1.0-plugins-bad-faad ${HDS_SERIAL_USB}"
 RDEPENDS:${PN}:append:vuduo2 = " gstreamer1.0-plugins-bad-faad"
 RDEPENDS:${PN}:append:vuzero = " gstreamer1.0-plugins-bad-faad"
 # Revizia urca peste ".1" de la SER, ca receptoarele de mai sus sa ia pluginul prin actualizarea din meniu.

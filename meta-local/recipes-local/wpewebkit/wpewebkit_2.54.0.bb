@@ -159,6 +159,10 @@ CFLAGS:append:gbx34k = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:gbx34k = " -DBROADCOM_PLATFORM"
 CFLAGS:append:ax51 = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:ax51 = " -DBROADCOM_PLATFORM"
+# Galaxy Innovations ET11000 (ETX0412A, 04.12.2026; masina et1x000): EGL din et-v3ddriver-et1x000 (Broadcom v3d-nxpl), ca la
+# libepoxy_1.5.10.bbappend; desenul ramane pe procesor (peticul 0006), deci nxserver (pornit numai cu Kodi) nu trebuie
+CFLAGS:append:et1x000 = " -DBROADCOM_PLATFORM"
+CXXFLAGS:append:et1x000 = " -DBROADCOM_PLATFORM"
 CFLAGS:append:osmio4kplus = " -DBROADCOM_PLATFORM"
 CXXFLAGS:append:osmio4kplus = " -DBROADCOM_PLATFORM"
 CFLAGS:append:osmini4k = " -DBROADCOM_PLATFORM"

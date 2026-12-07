@@ -1175,6 +1175,68 @@ MODELE["dm900"] = {'architecture': 'cortexa15hf-neon-vfpv4',
  'wwol': False,
  'yuv': False}
 
+# ETX0412A (04.12.2026): Galaxy Innovations ET11000 (masina et1x000 din meta-xtrend, MACHINEBUILD gi11000), NUMAI
+# intrarea lui, din functia model() a lui unelte/genereaza_boxinfo_modele.py pe ~/oe/build-enviroment-60 (OE-Alliance
+# 87fb81188); celelalte modele nu sunt regenerate. setdefault: o intrare pentru acelasi model pusa altundeva ramane.
+MODELE.setdefault('gi11000', {'architecture': 'cortexa15hf-neon-vfpv4',
+ 'avjack': False,
+ 'blindscanbinary': 'blindscan',
+ 'brand': 'xtrend',
+ 'chkrootmb': True,
+ 'ci': True,
+ 'dboxlcd': False,
+ 'displaytype': '7segment',
+ 'dvi': False,
+ 'e2egl': False,
+ 'fhdskin': True,
+ 'fpu': 'hard',
+ 'hasUBIMB': False,
+ 'hdmi': True,
+ 'hdmifhdin': False,
+ 'hdmihdin': False,
+ 'hdmistandbymode': 0,
+ 'imagedir': 'et1x000',
+ 'imagefs': 'tar.bz2',
+ 'kernel': '4.1.37',
+ 'kernelfile': 'kernel.bin',
+ 'kexecmb': False,
+ 'machine_features': 'alsa 3dtv switchoff hdmicec omb blindscan-tbs retrogaming retrogaming-bcm-nxpl '
+					 'retrogaming-bcm-nextv chkrootmb ci videoenhancement skins1080 hbbtv-browser-webkit emmc mmc HDMI '
+					 'v3d kodi22 7segment',
+ 'mediaservice': 'servicegstreamer',
+ 'middleflash': False,
+ 'minitv': False,
+ 'mkubifs': '',
+ 'model': 'et1x000',
+ 'mtdblack': 'mmcblk0',
+ 'mtdbootfs': '',
+ 'mtdkernel': 'mmcblk0p3',
+ 'mtdrootfs': 'mmcblk0p4',
+ 'multilib': False,
+ 'multitranscoding': False,
+ 'noscartswitch': False,
+ 'platform': 'et1x000',
+ 'rca': False,
+ 'rcidnum': 2,
+ 'rcname': 'et7x00mini',
+ 'rctype': 504,
+ 'rootfile': 'rootfs.tar.bz2',
+ 'scart': False,
+ 'scartyuv': False,
+ 'singlecore': False,
+ 'smallflash': False,
+ 'socfamily': 'bcm7251s',
+ 'svideo': False,
+ 'timerwakeupmode': 0,
+ 'transcoding': False,
+ 'ubinize': '',
+ 'vfdsymbol': False,
+ 'wol': False,
+ 'wqhdskin': False,
+ 'wwol': False,
+ 'yuv': False})
+
+
 def valori(machinebuild):
 	"""Dict-ul placii pentru machinebuild (copie); {} pentru un receptor necunoscut."""
 	return dict(MODELE.get(machinebuild or "", {}))

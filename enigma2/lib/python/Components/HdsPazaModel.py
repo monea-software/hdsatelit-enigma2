@@ -228,6 +228,7 @@ FAMILII = (FAMILIE_BROADCOM, "hisilicon")
 # Values from our hardware profiles, not a guess based on a receiver name.
 TIPURI_CUNOSCUTE = frozenset("H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse "
 	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 duo2 duo4k duo4kse gbmv200 "
+	"et11000 ET11000 "
 	"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro "
 	"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini sf8008 sf8008m sh1 zgemmass "
 	"solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro viper4k vuplus zero zero4k".split())

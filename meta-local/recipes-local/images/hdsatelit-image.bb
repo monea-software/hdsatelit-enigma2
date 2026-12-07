@@ -1502,6 +1502,11 @@ IMAGE_CMD:tar:append:dm920 = " hds_marcaj_model_zip; "
 IMAGEDIR:dm820 = "dm820"
 HDS_MARCAJ_ZIP:dm820 = "${IMAGE_NAME}_flash.zip"
 CONVERSION_CMD:bz2:append:dm820 = " hds_marcaj_model_zip; "
+# Galaxy Innovations ET11000 (ETX0412A, 04.12.2026; masina et1x000 din meta-xtrend): ce tine numai de masina (pachetele inchise ale
+# portii vendor, WireGuard, dosarul arhivei si marcajul) sta in recipes-local/images/hds-xtrend-<masina>.inc; pe celelalte
+# masini fisierul nu exista si include nu face nimic. Randul sta langa marcajele arhivelor, departe de locurile in care adauga
+# ramurile celorlalte modele (langa HDS_VENDOR_PACHETE_INCHISE si la coada fisierului), ca unirile sa nu dea conflict.
+include recipes-local/images/hds-xtrend-${MACHINE}.inc
 IMAGE_CMD:hdemmc:append = " hds_marcaj_model_zip; "
 # Zgemma H17 COMBO (MH7): IMAGE_CMD:airdigitalemmc:append din airdigital-arm.inc (meta-airdigital) face
 # ${IMAGE_NAME}_recovery_emmc.zip (disk.img, nu-l atingem) si ${IMAGE_NAME}_multi.zip cu ${IMAGEDIR}/{imageversion,
