@@ -2457,3 +2457,67 @@ for _model, _valori in {'dm820': {'architecture': 'mips32el',
 		              'yuv': False}}.items():
 	MODELE.setdefault(_model, _valori)
 del _model, _valori
+
+# DRB0412A 04.12.2026, Dreambox DM800SE V2 (pregatirea DMD0312A, testerul slax78): dm800sev2, din aceeasi unealta unelte/genereaza_boxinfo_modele.py (functia model, pe conf-urile masinilor din
+# ~/oe/build-enviroment-60, OE-Alliance 87fb81188), ca blocul de mai sus; dm820 iese identic din aceeasi rulare.
+# mtdkernel mtd2, nu mtd3 din dreambox-ubi.inc: imaginea HD Satelit pune nucleul pe mtd2 (MTD_KERNEL:dm800sev2 din stratul DMD0312A).
+# setdefault: o intrare pentru acelasi model pusa altundeva ramane.
+for _model, _valori in {'dm800sev2': {'architecture': 'mips32el',
+			   'avjack': False,
+			   'blindscanbinary': 'blindscan',
+			   'brand': 'dreambox',
+			   'chkrootmb': True,
+			   'ci': False,
+			   'dboxlcd': False,
+			   'displaytype': 'bwlcd96colorlcd',
+			   'dvi': False,
+			   'e2egl': False,
+			   'fhdskin': False,
+			   'fpu': 'soft',
+			   'hasUBIMB': True,
+			   'hdmi': True,
+			   'hdmifhdin': False,
+			   'hdmihdin': False,
+			   'hdmistandbymode': 0,
+			   'imagedir': 'dm800sev2',
+			   'imagefs': 'ubinfi',
+			   'kernel': '3.2',
+			   'kernelfile': 'N/A',
+			   'kexecmb': False,
+			   'machine_features': 'ubimb chkrootmb emmc dvb-c blindscan-dvbc colorlcd bwlcd96 hdmicec fan '
+								   'libpassthrough usbconsole dreamboxv1 omb smallflash HDMI SCART dreambox alsa '
+								   'usbhost 3dtv switchoff tpm blindscan-dvbs boxmodel feature1 feature2',
+			   'mediaservice': 'servicegstreamer',
+			   'middleflash': False,
+			   'minitv': False,
+			   'mkubifs': '-m 2048 -e 124KiB -c 3320 -x favor_lzo -F',
+			   'model': 'dm800sev2',
+			   'mtdblack': 'mtd',
+			   'mtdbootfs': '',
+			   'mtdkernel': 'mtd2',
+			   'mtdrootfs': 'mtd3',
+			   'multilib': False,
+			   'multitranscoding': False,
+			   'noscartswitch': False,
+			   'platform': 'dm800sev2',
+			   'rca': False,
+			   'rcidnum': 2,
+			   'rcname': 'dmm2',
+			   'rctype': 0,
+			   'rootfile': 'rootfs.bin',
+			   'scart': True,
+			   'scartyuv': False,
+			   'singlecore': False,
+			   'smallflash': True,
+			   'socfamily': 'bcm7405',
+			   'svideo': False,
+			   'timerwakeupmode': 0,
+			   'transcoding': False,
+			   'ubinize': '-m 2048 -p 128KiB -s 2048',
+			   'vfdsymbol': False,
+			   'wol': False,
+			   'wqhdskin': False,
+			   'wwol': False,
+			   'yuv': False}}.items():
+	MODELE.setdefault(_model, _valori)
+del _model, _valori
