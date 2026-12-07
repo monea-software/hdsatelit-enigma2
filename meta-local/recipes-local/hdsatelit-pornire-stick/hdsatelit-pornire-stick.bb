@@ -11,7 +11,8 @@
 SUMMARY = "HD Satelit: pornirea de pe stick din memoria interna (Dreambox DM8000HD, DM800SE)"
 LICENSE = "CLOSED"
 PV = "0.1.0"
-COMPATIBLE_MACHINE = "^(dm8000|dm800se)$"
+# DHD0412A (04.12.2026): si Dreambox DM500HD, cu sistemul pe discul eSATA (scriptul cauta pe orice volum sd*).
+COMPATIBLE_MACHINE = "^(dm8000|dm800se|dm500hd)$"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 
 BOOTLOGO_DREAM = "1.3"
@@ -23,6 +24,8 @@ SRC_URI = " \
     "
 SRC_URI[dm8000.sha256sum] = "91e4402190fe88cf394ae780141d968a1ebecd8db7b23c1f0ca3f4bfa9c9512a"
 SRC_URI[dm800se.sha256sum] = "8a283442c231e82ee1a2093e53dc5bf52c478e12d22c79af7e7026b52711fc9c"
+# DHD0412A: arhiva Dream pentru DM500HD, descarcata 04.12.2026 de pe aceeasi sursa (543537 o; bootlogo-dm500hd.elf.gz, .jpg)
+SRC_URI[dm500hd.sha256sum] = "d4b0f650711d5d6fdecb42efe9e13987ef803cba829d0950e899608a784ae3b2"
 S = "${UNPACKDIR}"
 
 # busybox: sh, mount, losetup, pivot_root, swapon, mkswap, udhcpc, nc, tar, awk; mke2fs face ext4 (busybox numai ext2)

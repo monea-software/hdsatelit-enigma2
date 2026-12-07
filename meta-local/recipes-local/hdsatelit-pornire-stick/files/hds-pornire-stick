@@ -32,6 +32,11 @@ RADACINA_MIB=${HDS_RADACINA_MIB:-2048}
 SWAP_MIB=${HDS_SWAP_MIB:-512}
 # radacina + swap + 64 MiB rezerva
 NEVOIE_MIB=$((RADACINA_MIB + SWAP_MIB + 64))
+# VSO0512A (05.12.2026): pe Vu+ Solo pornirea mica se scrie din dosarul vuplus/solo al stickului (incarcatorul CFE, cu
+# reboot.update: incarcatorul cere apasarea Power la fiecare pornire cat timp dosarul e pe stick). Calea vine din
+# /etc/hds-pornire-scriere (numai pe Vu+ Solo); cand scriptul ruleaza, scrierea a reusit, deci dosarul se redenumeste
+# <cale>-scris. Pe Dreambox fisierul lipseste si nu se schimba nimic.
+SCRIERE=$(cat "$R/etc/hds-pornire-scriere" 2>/dev/null)
 
 PATH=/sbin:/bin:/usr/sbin:/usr/bin
 export PATH
@@ -202,6 +207,18 @@ instaleaza() {
 	return 0
 }
 
+# dosarul de scriere al incarcatorului (SCRIERE) de pe stickul gasit: redenumit, ca incarcatorul sa nu mai ceara scrierea
+curata_scrierea() {
+	[ -n "$SCRIERE" ] || return 0
+	[ -d "$STICK/$SCRIERE" ] || return 0
+	[ -e "$STICK/$SCRIERE-scris" ] && fa rm -rf "$STICK/$SCRIERE-scris"
+	if fa mv "$STICK/$SCRIERE" "$STICK/$SCRIERE-scris"; then
+		jurnal "dosarul de scriere $SCRIERE redenumit $SCRIERE-scris (pornirea mica e scrisa)"
+		sync
+	fi
+	return 0
+}
+
 intra_in_sistem() {
 	d=$STICK/$DOSAR
 	mkdir -p "$RAD"
@@ -239,6 +256,7 @@ porneste_reteaua
 GRESIT=
 while :; do
 	if gaseste_stick; then
+		curata_scrierea
 		if [ ! -s "$STICK/$DOSAR/radacina.ext4" ]; then
 			instaleaza || GRESIT=1
 		fi

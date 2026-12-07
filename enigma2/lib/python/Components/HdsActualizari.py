@@ -133,6 +133,12 @@ def _t(text):
 ADRESA_FEED = 'https://stb.hdsatelit.com/feed'
 GAZDA_FEED = 'stb.hdsatelit.com'
 FISIER_MODEL = '/etc/hdsatelit-model'
+# DHB0412A (04.12.2026): Dreambox DM500HD varianta B (varianta=nand-mica in FISIER_MODEL): sistemul sta in memoria interna
+# ca squashfs (numai citire) cu un strat scriibil de ~8 MiB; o actualizare din feed a unui pachet al imaginii l-ar copia
+# intreg in stratul scriibil (enigma2-hdsatelit are zeci de MB). Pachetele imaginii (lista facuta la constructie,
+# classes/hds-nand-mica.bbclass din strat) se schimba numai cu imaginea noua (.nfi); ce s-a luat din feed la cerere
+# (limbi, pluginuri) se actualizeaza ca pana acum.
+FISIER_PACHETE_NAND = '/usr/share/hdsatelit/pachete-imagine-nand.txt'
 CONF_PUBLIC = '/etc/opkg/hdsatelit-feed.conf'
 CONF_PROBA = '/etc/opkg/hdsatelit-proba-feed.conf'
 NETRC = ('/home/root/.netrc', '/.netrc')
@@ -339,6 +345,12 @@ MOTIVE = (
 	('drivere', N_('Actualizarea schimbă driverele receptorului.')),
 	('biblioteci', N_('Actualizarea cere biblioteci de bază pe care imaginea de acum nu le are.')),
 	('prea-multe', N_('Actualizarea are prea multe pachete pentru o instalare din meniu.')),
+	# DHB0412A: DM500HD cu tot sistemul in memoria interna (FISIER_PACHETE_NAND)
+	('nfi', N_('Pe acest receptor sistemul stă întreg în memoria internă, deci versiunea nouă vine ca imagine nouă (.nfi). '
+		'O scrii din modul de salvare: pagina web a receptorului, din browser.')),
+	# VSO0512A (05.12.2026): Vu+ Solo varianta B (acelasi marcaj varianta=nand-mica): imaginea noua se scrie de pe stick (CFE)
+	('nand-vuplus', N_('Pe acest receptor sistemul stă întreg în memoria internă, deci versiunea nouă vine ca imagine nouă. '
+		'O scrii de pe stick: dosarul vuplus/solo din arhiva HD Satelit pentru Vu+ Solo (varianta pentru memoria internă).')),
 	('alt-motiv', N_('Pentru această actualizare trebuie pusă imaginea nouă.')),
 )
 TEXT_MOTIV = dict(MOTIVE)
@@ -552,8 +564,46 @@ def imaginea(radacina='/', conf=None):
 	conf = conf or P.citeste_configurarea(radacina)
 	baza = baza_receptorului(radacina)
 	v = instalate(radacina, conf).get(PACHET_PRINCIPAL, '')
-	return {'baza': baza, 'versiune': versiune_din_pachet(v), 'pachet': v,
+	rez = {'baza': baza, 'versiune': versiune_din_pachet(v), 'pachet': v,
 		'arhitecturi': list(getattr(conf, 'arhitecturi', None) or [])}
+	# DHB0412A: numai pe DM500HD varianta B (pe celelalte receptoare dictionarul ramane cel de pana acum)
+	nfi = pachete_nfi(radacina)
+	if nfi:
+		rez['pachete_nfi'] = nfi
+		# VSO0512A: motivul spune omului cum se scrie imaginea noua pe placa lui (Dreambox .nfi sau Vu+ Solo de pe stick)
+		rez['motiv_nfi'] = motiv_imagine_nand(radacina)
+	return rez
+
+
+# VSO0512A (05.12.2026): receptoarele cu tot sistemul in memoria interna care scriu imaginea noua de pe stick (CFE Vu+)
+MODELE_NAND_VUPLUS = ('vusolo',)
+
+
+def motiv_imagine_nand(radacina='/'):
+	"""VSO0512A: motivul imaginii noi pe un receptor nand-mica: 'nand-vuplus' pe Vu+ Solo (de pe stick), altfel 'nfi'
+	(Dreambox DM500HD/DM800SE, din modul de salvare)"""
+	return 'nand-vuplus' if _model_scris(radacina) in MODELE_NAND_VUPLUS else 'nfi'
+
+
+def este_nand_mica(radacina='/'):
+	"""DHB0412A: receptorul are varianta=nand-mica in FISIER_MODEL (Dreambox DM500HD, tot sistemul in memoria interna)"""
+	try:
+		with open(_cale(radacina, FISIER_MODEL), 'r', encoding='utf-8', errors='replace') as f:
+			return any(r.strip() == 'varianta=nand-mica' for r in f)
+	except (IOError, OSError):
+		return False
+
+
+def pachete_nfi(radacina='/'):
+	"""DHB0412A: pachetele care se schimba numai cu imaginea noua (.nfi), pe un receptor nand-mica (este_nand_mica);
+	[] pe orice alt receptor sau fara lista"""
+	if not este_nand_mica(radacina):
+		return []
+	try:
+		with open(_cale(radacina, FISIER_PACHETE_NAND), 'r', encoding='utf-8', errors='replace') as f:
+			return sorted({r.strip() for r in f if r.strip()})
+	except (IOError, OSError):
+		return []
 
 
 def baza_pentru_despre(radacina='/'):
@@ -1430,7 +1480,7 @@ def dependinte_lipsa(plan, inst, feed, furn=None):
 	return rez
 
 
-def verdict(stare, baza, plan, lipsa=(), baza_feed=None, arhitecturi=None):
+def verdict(stare, baza, plan, lipsa=(), baza_feed=None, arhitecturi=None, pachete_nfi=(), motiv_nfi='nfi'):
 	"""{'motive': [...], 'detalii': [...], 'imagine_noua': bool, 'poate_instala': bool}. baza = baza scrisa, baza_feed =
 	baza din adresele feedului (implicit aceeasi; alta numai pentru un feed unic, motiv_baza); arhitecturi: ale
 	receptorului (VAN0: imagine_noua numai cand e si pentru el, imagine_noua_pentru)"""
@@ -1457,6 +1507,12 @@ def verdict(stare, baza, plan, lipsa=(), baza_feed=None, arhitecturi=None):
 		# 0.7.7 (DRV): driverul placii semnat in „drivere_placii” si potrivit receptorului (planul_driverelor)
 		if m and not (m == 'drivere' and x.get('driver_placii')):
 			adauga(m, x['nume'])
+	# DHB0412A: pe DM500HD varianta B pachetele imaginii (din squashfs) vin numai cu imaginea noua (pachete_nfi)
+	nfi = set(pachete_nfi or ())
+	for x in plan:
+		if x['nume'] in nfi:
+			# VSO0512A: pe Vu+ Solo B motivul 'nand-vuplus' (imaginea noua de pe stick), pe Dreambox 'nfi'
+			adauga(motiv_nfi if motiv_nfi in TEXT_MOTIV else 'nfi', x['nume'])
 	if lipsa:
 		adauga('biblioteci')
 		detalii.extend(lipsa)
@@ -1586,6 +1642,9 @@ def fisiere_lipsa(radacina, conf, nume, ignorate=()):
 	except ImportError:
 		from HdsPluginPolicy import ignoredPaths
 	ignored_prefixes = ignoredPaths(radacina)
+	# DHB0412A: pe DM500HD varianta B sursa .py lipseste dinadins (numai .pyc, ca sistemul sa incapa in memoria interna);
+	# .pyc-ul alaturat e programul, iar o reinstalare din feed ar umple stratul scriibil
+	fara_py = este_nand_mica(radacina)
 	rez = []
 	for r in _randuri_info(radacina, conf, nume, 'list'):
 		parti = r.split('\t')
@@ -1599,6 +1658,8 @@ def fisiere_lipsa(radacina, conf, nume, ignorate=()):
 		if os.path.lexists(disc):
 			continue
 		if cale.endswith(('.pyc', '.pyo')) and os.path.lexists(disc[:-1]):
+			continue
+		if fara_py and cale.endswith('.py') and os.path.lexists(disc + 'c'):
 			continue
 		if _sub_legatura_rupta(disc, radacina):
 			continue
@@ -1940,7 +2001,8 @@ def pachet_din_stare(stare, nume, arhitectura=None):
 
 def rezultat_cautare(stare, img, plan, lipsa, cand=None, baza_feed=None):
 	"""Rezultatul unei cautari reusite, cum il arata ecranul si pagina web"""
-	v = verdict(stare, img['baza'], plan, lipsa, baza_feed, img.get('arhitecturi'))
+	v = verdict(stare, img['baza'], plan, lipsa, baza_feed, img.get('arhitecturi'), img.get('pachete_nfi'),
+		img.get('motiv_nfi', 'nfi'))
 	# ZGO9 (0.8.0): versiunea pentru arhitectura receptorului; un model lasat pe dinafara nu vede numarul si noutatile
 	# versiunii celorlalte
 	v_rec = versiunea_receptorului(stare, img.get('arhitecturi'))
