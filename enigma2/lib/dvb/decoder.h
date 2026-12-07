@@ -55,6 +55,13 @@ private:
 	int m_hds_aspect_pending;
 	void hdsFollowAspect();
 #endif
+#ifdef HAVE_DREAMBOX_MESON
+	/* Dreambox One/Two: the size, rate and scan read again after the start (decoder.cpp, hdsdreammeson) */
+	ePtr<eTimer> m_hds_meson_timer;
+	int m_hds_meson_citiri;
+	bool m_hds_meson_marime_trimisa;
+	void hdsMesonMarime();
+#endif
 public:
 	/* numerotarea driverului (VIDEO_SET_STREAMTYPE), egala cu videoStream din pmt.h si cu valorile VIDEO_STREAMTYPE_* din decoder.cpp;
 	   singura exceptie: H265_HEVC ajunge la driverul Dreambox ca 22 (decoder.cpp, HAVE_DREAMBOX_AV) */

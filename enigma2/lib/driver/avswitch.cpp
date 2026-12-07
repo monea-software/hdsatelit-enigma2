@@ -9,6 +9,10 @@
 #include <lib/base/eerror.h>
 #include <lib/base/ebase.h>
 #include <lib/driver/avswitch.h>
+#ifdef HAVE_DREAMBOX_MESON
+#include <stdio.h>
+#include <lib/dvb/hdsdreammeson.h>
+#endif
 
 eAVSwitch *eAVSwitch::instance = 0;
 
@@ -188,6 +192,31 @@ void eAVSwitch::setAspectRatio(int ratio)
 	const char *policy[] = {"letterbox", "panscan", "bestfit", "panscan", "letterbox", "panscan", "letterbox"};
 
 	int fd;
+#ifdef HAVE_DREAMBOX_MESON
+	/* Dreambox One/Two (configure.ac: HAVE_DREAMBOX_MESON): there is no /proc/stb/video/aspect or policy; the Amlogic
+	   video layer takes one mode number in /sys/class/video/screen_mode (lib/dvb/hdsdreammeson.h, modRaport) */
+	{
+		int mod = hdsdreammeson::modRaport(ratio);
+		if (mod < 0)
+		{
+			eDebug("[eAVSwitch] aspect %d unknown", ratio);
+			return;
+		}
+		if ((fd = open(hdsdreammeson::FISIER_RAPORT, O_WRONLY)) < 0)
+		{
+			eDebug("[eAVSwitch] cannot open %s (%m)", hdsdreammeson::FISIER_RAPORT);
+			return;
+		}
+		char text[8];
+		int n = snprintf(text, sizeof(text), "%d", mod);
+		if (write(fd, text, n) < 0)
+			eDebug("[eAVSwitch] write %s to %s failed (%m)", text, hdsdreammeson::FISIER_RAPORT);
+		close(fd);
+		(void)aspect;
+		(void)policy;
+		return;
+	}
+#endif
 	if((fd = open("/proc/stb/video/aspect", O_WRONLY)) < 0) {
 		eDebug("cannot open /proc/stb/video/aspect");
 		return;

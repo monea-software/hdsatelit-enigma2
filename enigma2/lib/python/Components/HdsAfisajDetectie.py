@@ -39,7 +39,8 @@ def detecteaza(radacina="/proc/stb/lcd", model=None, _citire=None):
 				x, y, b = [int(t, baza) for t in texte]
 			except ValueError:
 				continue
-			compact = model == "dm820" and (x, y, b) == (96, 64, 16)
+			compact = (model == "dm820" and (x, y, b) == (96, 64, 16)) or (
+				model == "dreamtwo" and (x, y) == (240, 80) and b in (16, 24, 32))
 			if compact or (320 <= x <= 1920 and 180 <= y <= 1080 and b in (16, 24, 32)):
 				return {"latime": x, "inaltime": y, "bpp": b}
 		return None

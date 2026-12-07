@@ -10,6 +10,12 @@ PR:append = "${@'.1' if d.getVar('HDS_XBOX_DISPONIBIL') == '1' else ''}"
 # iar hdsatelit-base.bb nu se atinge (verificarile lui fata de 0.5.0 raman aceleasi).
 RDEPENDS:${PN}:remove:sf8008 = "kernel-module-tun"
 #
+# Dreambox One si Dreambox Two (masinile dreamone si dreamtwo, nucleul linux-meson64 4.9.269): CONFIG_TUN=y, la fel ca pe
+# SF8008, deci pachetul kernel-module-tun nu se face si cererea din hdsatelit-base.bb oprea constructia la do_package_qa
+# (build-deps, 07.12.2026 20:18). /dev/net/tun exista oricum, OpenVPN merge.
+RDEPENDS:${PN}:remove:dreamone = "kernel-module-tun"
+RDEPENDS:${PN}:remove:dreamtwo = "kernel-module-tun"
+#
 # Octagon SF8008: load-ul producatorului incarca rtk_8822cbtusb.ko pe orice placa sf8008, iar placile cu cipul 8822C
 # (Supreme, V3 Supreme) ii cer firmware-ul; imaginile facute pentru masina il au in /lib/firmware (rtl8822cu_fw si
 # rtl8822cu_config, reteta OE-Alliance firmware-rtk8822cbtusb). Numai pe sf8008 (MINI nu are cipul).

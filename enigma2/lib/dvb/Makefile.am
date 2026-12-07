@@ -37,6 +37,10 @@ lib_dvb_libenigma_dvb_a_CPPFLAGS = -I$(top_builddir)/lib/dvb -I$(top_srcdir)/lib
 lib_dvb_libenigma_dvb_a_CXXFLAGS = $(hds_lib_dvb_AM_CXXFLAGS)
 lib_dvb_libenigma_dvb_a_CFLAGS = $(hds_lib_dvb_AM_CFLAGS)
 
+# Dreambox One si Two (HAVE_DREAMBOX_MESON): numerele si aritmetica decodorului meson64 (decoder.cpp, volume.cpp)
+noinst_HEADERS += \
+	lib/dvb/hdsdreammeson.h
+
 hds_lib_dvb_dvbinclude_HEADERS += \
 	lib/dvb/hdsfbclease.h
 
