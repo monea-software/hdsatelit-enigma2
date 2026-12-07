@@ -241,3 +241,6 @@ RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:dm900 = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:dm920 = " ${HDS_DF_ATSC}"
+
+# Qviart DUAL 4K UHD (dagsmv200, V11): linux-dags 4.4.35, R8723AU=m, fara AX88179, ca Ustym
+RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_DF_WIFI_NOI} ax88179-178a kernel-module-r8723au"

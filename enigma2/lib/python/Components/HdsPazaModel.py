@@ -191,7 +191,9 @@ SCRIERE_VUPLUS = False
 
 # tipuri de placa din eticheta si un receptor cunoscut de acel tip (oe-alliance, u571.conf); numai pentru mesaj
 EXEMPLU_TIP = {"u571": "Amiko Viper 4K V40", "sf8008": "Octagon SF8008 4K UHD", "sf8008m": "Octagon SF8008 MINI 4K",
-	"viper4k": "Amiko Viper 4K V10", "ustym4kpro": "Uclan Ustym 4K PRO", "gbmv200": "GigaBlue UHD TRIO 4K"}
+	"viper4k": "Amiko Viper 4K V10", "ustym4kpro": "Uclan Ustym 4K PRO", "gbmv200": "GigaBlue UHD TRIO 4K",
+	"dual": "Qviart DUAL 4K UHD", "dagsmv200": "Qviart DUAL 4K UHD",
+	"pulse4k": "AB-COM PULSe 4K", "pulse4kmini": "AB-COM PULSe 4K MINI"}
 # masinile Octagon: recuperarea e din meniul de pornire al receptorului (Recovery From USB), nu Maintenance Mode
 MASINI_OCTAGON = ("sf8008", "sf8008m")
 # Ustym 4K PRO are buton RECOVERY in spate (manualul producatorului); textul spune numai butonul: secventa de pornire nu e probata aici
@@ -229,7 +231,7 @@ FAMILII = (FAMILIE_BROADCOM, "hisilicon")
 TIPURI_CUNOSCUTE = frozenset("H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse "
 	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 duo2 duo4k duo4kse gbmv200 "
 	"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro "
-	"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini sf8008 sf8008m sh1 zgemmass "
+	"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini PULSe4KMINI PULSE4KMINI Pulse4KMini dual dagsmv200 sf8008 sf8008m sh1 zgemmass "
 	"solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro viper4k vuplus zero zero4k".split())
 CIPURI_CUNOSCUTE = frozenset("7241 7251s 7252s 72604 7278 7356 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200".split())
 PLACI_CUNOSCUTE = frozenset(("00000001", "U5SLIM", "U5TWIN"))
@@ -258,6 +260,10 @@ MODELE_PLACI = {
 PAGINA_MODEL = "https://stb.hdsatelit.com/receptoare/%s/"
 # Bootloader names are only hints for recovery, never evidence that permits writing.
 MODELE_PORNIRE = {
+	"dual": ("Qviart DUAL 4K UHD", "qviart-dual-4k-uhd"),
+	"dagsmv200": ("Qviart DUAL 4K UHD", "qviart-dual-4k-uhd"),
+	"pulse4k": ("AB-COM PULSe 4K", "ab-com-pulse-4k"),
+	"pulse4kmini": ("AB-COM PULSe 4K MINI", "ab-com-pulse-4k-mini"),
 	"sf8008": ("Octagon SF8008 4K UHD", "octagon-sf8008-4k-uhd"),
 	"sf8008m": ("Octagon SF8008 MINI 4K", "octagon-sf8008-mini-4k"),
 }

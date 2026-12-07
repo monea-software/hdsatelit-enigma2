@@ -552,3 +552,10 @@ PR:append = ".bt1"
 
 # H8 compressed swap modules are installed without enabling a swap device.
 RRECOMMENDS:${PN}:append:h8 = " kernel-module-zram kernel-module-zsmalloc"
+
+# Qviart DUAL 4K UHD (dagsmv200, V11): nucleul linux-dags 4.4.35 are CONFIG_TUN=m si aceleasi drivere Wi-Fi in nucleu
+# ca Ustym (MT7601U=m, defconfig dagsmv200), deci aceeasi lista; imaginea OE-Alliance a masinii are si ea rtl8192eu.
+RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_WIFI_OCTAGON} firmware-rtk8822cbtusb"
+RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
+PR:append:dagsmv200 = ".1"
+RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_WIFI_VANDUTE}"

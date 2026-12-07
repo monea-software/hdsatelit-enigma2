@@ -755,3 +755,31 @@ do_install:append() {
     git -C ${S} rev-parse HEAD > ${D}${datadir}/hdsatelit/enigma-source
 }
 FILES:${PN} += "${datadir}/hdsatelit/enigma-source"
+
+# Qviart DUAL 4K UHD (V11, 13.11.2026; masina dagsmv200, MACHINEBUILD dual, meta-dags): HiSilicon Hi3798MV200 fara demonul
+# Dinobot care mapeaza memoria pozelor (platforma o tine app_init, din dags-reader-hisi3798mv200; showiframe e cel generic
+# OE-Alliance, care afiseaza un cadru, pune singur sursa DEMUX la loc si iese), deci aceeasi paza oprita ca pe SF8008.
+# configure.ac pune dagsmv200 (--with-boxtype=${MACHINE}) in HAVE_HISILICON; NU in familia libreader (masina nu are
+# libreader, iar showiframe-ul ei nu lasa video0 pe MEMORY), deci nicio verificare HAVE_HISILICON_LIBREADER.
+CXXFLAGS:append:dagsmv200 = " -DHDS_FARA_MEMORIE_ES=1"
+do_configure:append:dagsmv200() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || \
+		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES (codul V10 e de la 0.6.3): pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: --with-boxtype=${MACHINE} nu a ajuns la configure"
+}
+
+# AB-COM PULSe 4K (pulse4k) si PULSe 4K MINI (pulse4kmini) (PUB0512C, 05.12.2026): ca Zgemma H9 si ZGEMMA H8.2H SE, Hi3798MV200
+# fara libreader si fara showiframe Dinobot, deci fara maparea de 34 611 200 o; cu paza, orice film, flux IPTV si poza radio ar fi
+# refuzate. Constructiile din 05.12 (imaginea a2aafe051, stratul 4829f78be) erau pe calea generica si fara macro; configure.ac din
+# imaginea pub0512c-pulse-hisi pune masinile in HAVE_HISILICON. Randurile stau la coada, ca unirea cu celelalte modele sa nu dea conflict.
+CXXFLAGS:append:pulse4k = " -DHDS_FARA_MEMORIE_ES=1"
+CXXFLAGS:append:pulse4kmini = " -DHDS_FARA_MEMORIE_ES=1"
+do_configure:append:pulse4k() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || 		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || 		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (PUB0512C, imaginea pub0512c-pulse-hisi)"
+}
+do_configure:append:pulse4kmini() {
+	grep -q 'HDS_FARA_MEMORIE_ES' ${S}/lib/dvb/hdspazavideo.h || 		bbfatal "lib/dvb/hdspazavideo.h nu stie HDS_FARA_MEMORIE_ES: pe ${MACHINE} filmele ar fi refuzate"
+	grep -q '^#define HAVE_HISILICON 1' ${B}/enigma2_config.h || 		bbfatal "enigma2_config.h fara HAVE_HISILICON pe ${MACHINE}: configure.ac nu stie masina (PUB0512C, imaginea pub0512c-pulse-hisi)"
+}
