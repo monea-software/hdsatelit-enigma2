@@ -361,6 +361,18 @@ HDS_CALIBRARE_PACHET:hdsflashmic = ""
 RDEPENDS:${PN}:append = " libdvbcsa ${HDS_CALIBRARE_PACHET} alsa-lib"
 FILES:${PN} += "${datadir}/hdsatelit/softcsa"
 
+# Dreambox One si Two (meson64: masinile dreamone, dreamtwo; MES0412A, 04.12.2026): configure.ac le pune in
+# HAVE_DREAMBOX_MESON (sunetul pe dreamaudio0 prin serviciul dreamaudiod, ceasul tsync, volumul in ALSA "Master" prin
+# libasound de mai sus, numerele de flux meson64 cu H.265 22, poza cu VIDEO_SET_FRAME, iesirea video prin
+# /sys/class/display). Fara el imaginea porneste, dar canalele ies fara sunet, iar H.265 si AVS fara imagine: constructia
+# se opreste. dreamaudiod il cere bbappend-ul din recipes-local/dream-meson64 (ramura dmt0312a-strat).
+do_configure:append:meson64() {
+	grep -q '^#define HAVE_DREAMBOX_MESON 1' ${B}/enigma2_config.h || \
+		bbfatal "enigma2_config.h fara HAVE_DREAMBOX_MESON pe ${MACHINE}: --with-boxtype=${MACHINE} nu a ajuns la configure sau masina lipseste din lista din configure.ac"
+	! grep -q '^#define HAVE_DREAMBOX_ION 1' ${B}/enigma2_config.h || bbfatal "${MACHINE}: ION Dream (Broadcom) nu e al acestui BSP"
+	grep -q 'HDS_DREAM_VIDEO_SET_FRAME' ${S}/lib/dvb/hdsdreammeson.h || bbfatal "lib/dvb/hdsdreammeson.h lipseste: sursa e mai veche decat MES0412A"
+}
+
 # python3-cryptography: semnatura Ed25519 a actualizarilor (Components/HdsSemnatura.py); fara ea nicio actualizare
 # semnata nu se instaleaza, deci se cere aici, nu se lasa pe seama altor pachete care o aduc intamplator. E reteta
 # separata (nu vine din python3), deci si in DEPENDS: numai pentru ordinea constructiei si proba QA build-deps.

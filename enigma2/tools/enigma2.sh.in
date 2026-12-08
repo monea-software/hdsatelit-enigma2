@@ -172,14 +172,14 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 			BEGIN {
 				# Known startup values, mirrored in HdsPazaModel. Unknown values only warn.
 				n = split("H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse " \
-					"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 duo2 duo4k duo4kse gbmv200 " \
+					"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 dreamone dreamtwo duo2 duo4k duo4kse gbmv200 " \
 					"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro " \
 					"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini sf8008 sf8008m sh1 zgemmass " \
 					"solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro viper4k vuplus zero zero4k", X, " ")
 				for (j = 1; j <= n; j++) TIPURI[X[j]] = 1
 				n = split("7241 7251s 7252s 72604 7278 7356 7376 7424 7444s hi3716mv430 hi3796mv200 hi3798mv200 hi3798mv300 hi3798cv200", X, " ")
 				for (j = 1; j <= n; j++) CIPURI[X[j]] = 1
-				NM = split("duo4k duo4klite duo4kse gbmv200 gbquad4k gbquad4kpro gbtrio4k gbue4k gbx34k h8 h8se protek4k sf8008 sf8008m " \
+				NM = split("dm900 dm920 dreamone dreamtwo duo4k duo4klite duo4kse gbmv200 gbquad4k gbquad4kpro gbtrio4k gbue4k gbx34k h8 h8se protek4k sf8008 sf8008m " \
 					"solo4k ultimo4k uno4k uno4kse ustym4kpro viper4k viper4kv20 viper4kv30 viper4kv40 zero4k", LM, " ")
 				for (j = 1; j <= NM; j++) MODELE[LM[j]] = 1
 			}
@@ -226,7 +226,7 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				if (k == "boxtype" || k == "eticheta") {
 					t = (k == "boxtype") ? bt : lt
 					# Dream model and mid are constants in the loaded driver, not measured hardware.
-					if (R["machinebuild"] ~ /^dm/ && t ~ /^dm/) return 0
+					if (R["machinebuild"] ~ /^(dm|dream)/ && t ~ /^dm/) return 0
 					return t in TIPURI
 				}
 				return 0
@@ -273,13 +273,13 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 					if (GN[j] == kn && kp == "") kp = pn
 					if (GN[j] == rn && rp == "") rp = pn
 				}
-				fam = (R["familie"] == "broadcom")
+				fam = (R["familie"] == "broadcom" || R["familie"] == "meson64")
 				if (fam) {
 					# the box type: boxtype, else vumodel (Vu+), else model (Dreambox: the only node its drivers give), the
 					# last one only on eMMC: on NAND boards (Zgemma H9) model is not proof of the box type
 					cip = cs; if (bt == "") bt = vm; if (bt == "" && !nand) bt = mo; et = ""
 					# Native Dream node before compatibility helpers (vumodel=ultimo).
-					if (R["machinebuild"] ~ /^dm/ && mo != "" && (bt == "" || bt == "ultimo" || bt ~ /^dm/)) bt = mo
+					if (R["machinebuild"] ~ /^(dm|dream)/ && mo != "" && (bt == "" || bt == "ultimo" || bt ~ /^(dm|dream)/)) bt = mo
 					# on eMMC the place comes from /proc/cmdline; on NAND (Vu+ Solo SE) from the /proc/mtd list above
 					if (!nand) {
 						rp = brp; kp = bkp; parti = ""
@@ -299,7 +299,7 @@ if [ -f "$HDS_PAZA_REGULI" ]; then
 				if (R["stocare"] != "" && R["stocare"] != "nand") bune = 0
 				# model_id= poate fi numai una din placile cu pagina (HdsPazaModel.MODELE_PLACI, reguliValide)
 				if ("model_id" in R && (R["model_id"] !~ /^[a-z0-9]+$/ ||
-					index(" gbquad4kpro duo4kse duo4k duo4klite uno4kse solo4k h8 h8se ", " " R["model_id"] " ") == 0)) bune = 0
+					index(" dreamone dreamtwo gbquad4kpro duo4kse duo4k duo4klite uno4kse solo4k h8 h8se ", " " R["model_id"] " ") == 0)) bune = 0
 				ids = modele(mi)
 				ne = (fam && R["partitions"] == "-") ? 0 : split(R["partitions"], E, ",")
 				for (j = 1; j <= ne; j++) {
@@ -1309,6 +1309,16 @@ if [ -d /home/root ]; then
 fi
 
 LIBS=@libdir@/libopen.so.0.0.0
+
+# Dreambox One and Two (meson64; MES0412A, 04.12.2026): the BSP puts the modules-load.d file of the front display driver
+# (lcd.ko) in its -src package, so nothing loads it, and the fp driver decodes the NEC infrared remote only after
+# nec_ir is 1 (the Amlogic remote decoder then on protocol 2), as the OE-Alliance images do for these boxes. Only where
+# the meson64 fp driver offers /proc/stb/fp/nec_ir; every write is idempotent, so it runs at every start.
+if [ -f /proc/stb/fp/nec_ir ]; then
+	[ -d /sys/module/lcd ] || /sbin/modprobe lcd 2>/dev/null
+	echo 1 > /proc/stb/fp/nec_ir 2>/dev/null
+	[ -f /sys/class/remote/amremote/protocol ] && echo 2 > /sys/class/remote/amremote/protocol 2>/dev/null
+fi
 
 #check for dreambox specific passthrough helper lib
 if [ -e @libdir@/libpassthrough.so ]; then

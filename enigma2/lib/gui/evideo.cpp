@@ -3,6 +3,10 @@
 #include <lib/gui/ewidgetdesktop.h>
 #include <cerrno>
 #include <cstring>
+#ifdef HAVE_DREAMBOX_MESON
+#include <unistd.h>
+#include <lib/dvb/hdsdreammeson.h>
+#endif
 
 /* HDSatelit (imaginea mica in fereastra listei de canale): ca eVideoWidget din enigma2-ul
    mai nou (lib/gui/evideo.cpp), care merge pe u57. Dupa dst_left/top/width/height se scrie si
@@ -40,11 +44,52 @@ static bool writeVideoProc(int decoder, const char *target, int value)
 	return true;
 }
 
+#ifdef HAVE_DREAMBOX_MESON
+/* Dreambox One si Two (configure.ac: HAVE_DREAMBOX_MESON): stratul video principal si cel PiP se pun prin
+   /sys/class/video/axis si axis_pip, in pixelii iesirii (dupa /sys/class/display/mode), nu prin /proc/stb/vmpeg/N/dst_*;
+   lib/dvb/hdsdreammeson.h face textul. false cand fisierul lipseste (atunci se incearca /proc, ca pe celelalte). */
+static bool setVideoAxis(int decoder, int left, int top, int width, int height)
+{
+	if (decoder > 1)
+		return false;
+	const char *axa = decoder == 0 ? hdsdreammeson::FISIER_AXA : hdsdreammeson::FISIER_AXA_PIP;
+	if (access(axa, W_OK) != 0)
+		return false;
+	char mod[32] = "";
+	FILE *m = fopen(hdsdreammeson::FISIER_MOD_IESIRE, "r");
+	if (m)
+	{
+		if (!fgets(mod, sizeof(mod), m))
+			mod[0] = 0;
+		fclose(m);
+	}
+	int latime, inaltime;
+	hdsdreammeson::marimeIesire(mod, latime, inaltime);
+	char text[64];
+	hdsdreammeson::textAxa(text, sizeof(text), left, top, width, height, latime, inaltime);
+	FILE *f = fopen(axa, "w");
+	if (!f)
+	{
+		eDebug("[eVideoWidget] failed to open %s - %m", axa);
+		return false;
+	}
+	bool bun = fputs(text, f) >= 0;
+	if (fclose(f) != 0)
+		bun = false;
+	eDebug("[eVideoWidget] decoder %d: %s = %s (%dx%d)%s", decoder, axa, text, latime, inaltime, bun ? "" : " failed");
+	return bun;
+}
+#endif
+
 /* left/top/width/height in coordonate 720x576; 0 0 0 0 = ecran intreg */
 static bool setVideoPosition(int decoder, int left, int top, int width, int height)
 {
 	eDebug("[eVideoWidget] decoder %d: %d,%d %dx%d (720x576)%s", decoder, left, top, width, height,
 		(width || height) ? "" : " ecran intreg");
+#ifdef HAVE_DREAMBOX_MESON
+	if (setVideoAxis(decoder, left, top, width, height))
+		return true;
+#endif
 	if (writeVideoProc(decoder, "left", left)
 		&& writeVideoProc(decoder, "top", top)
 		&& writeVideoProc(decoder, "width", width)

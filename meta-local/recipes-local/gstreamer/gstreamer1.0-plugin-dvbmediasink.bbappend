@@ -54,11 +54,16 @@ SRC_URI:append = " file://0011-dvbaudiosink-rate-standard.patch"
 RDEPENDS:${PN}:append = " gstreamer1.0-plugins-base-audioresample"
 PR:append = ".cod4"
 
+HDS_DVBMS_VB6 = "1"
+HDS_DVBMS_VB6:meson64 = "0"
+
 do_configure:append() {
 	h=${B}/config.h
 	[ -f "$h" ] || h=${S}/config.h
 	grep -q '^#define HAVE_AAC_LOAS 1' "$h" || bbfatal "dvbmediasink: lipseste HAVE_AAC_LOAS in $h"
-	grep -q '^#define HAVE_VB6 1' "$h" || bbfatal "dvbmediasink: lipseste HAVE_VB6 in $h"
+	if [ "${HDS_DVBMS_VB6}" = "1" ]; then
+		grep -q '^#define HAVE_VB6 1' "$h" || bbfatal "dvbmediasink: lipseste HAVE_VB6 in $h"
+	fi
 	if grep -q '^#define HAVE_WMA 1' "$h"; then
 		bbfatal "dvbmediasink: HAVE_WMA e inca pornit"
 	fi
@@ -186,4 +191,28 @@ do_configure:append() {
 }
 do_compile:append() {
     grep -q hds_avcc_decode ${S}/gstdvbvideosink.c || bbfatal "dvbmediasink: parserul avcC (hds-avcc.h) lipseste"
+}
+
+# Dreambox One si Two (meson64: dreamone, dreamtwo; MES0412A, 04.12.2026). Decodorul Dream de pe aceste receptoare refuza
+# scrierile PES pe video0 (ia cadre intregi cu VIDEO_SET_FRAME, dupa VIDEO_SET_DEC_SYSINFO), nu trimite evenimente de marime,
+# iar sunetul merge la /dev/dvb/adapter0/dreamaudio0 (serviciul dreamaudiod); BSP-ul OE-Alliance da aceste optiuni in
+# DVBMEDIASINK_CONFIG (--with-audio-device=..., --with-vb6=no, --with-h263=no). Sursa fixata mai sus (66ff8288, 01.10.2026)
+# nu le stie: filmele, IPTV si YouTube ar iesi fara sunet si fara imagine. Pe meson64 sursa e varful ramurii la 25.10.2026
+# (ff41cc6d: dvbvideosink si dvbaudiosink pentru decodorul Dream, AVS2, redarea rapida, flv2mpeg4), iar peticele noastre
+# sunt aceleasi, refacute pe ea fara fuzz (files/meson64/, aceleasi nume: cautarea fisierelor ia intai dosarul masinii),
+# in aceeasi ordine; hds-avcc.h de acolo nu mai coboara nivelul H.264 la 4.1 cu DREAMNEXTGEN (decodorul Amlogic isi
+# masoara tampoanele dupa nivelul adevarat, ca in sursa din amonte). Fara VP6 la placa (driverul nu are decodor VP6: il
+# decodeaza FFmpeg), deci fara --with-vb6 de mai sus. Probat pe PC (hdsatelit/e2emu:314m, optiunile masinii dreamtwo):
+# toate peticele intra cu fuzz 0 si fara deplasare, compilarea trece cu aceleasi 22 de avertismente ca sursa fara petice.
+SRCREV:pn-gstreamer1.0-plugin-dvbmediasink:meson64 = "ff41cc6d77b69fb833f409f7eb0d4ebdab8e4e7f"
+DVBMEDIASINK_CONFIG:remove:meson64 = "--with-vb6"
+PR:append:meson64 = ".mes1"
+
+do_configure:append:meson64() {
+	h=${B}/config.h
+	[ -f "$h" ] || h=${S}/config.h
+	grep -q '^#define DREAMNEXTGEN 1' "$h" || bbfatal "dvbmediasink pe ${MACHINE}: lipseste DREAMNEXTGEN (sursa nu e ff41cc6d sau --with-machine nu a ajuns)"
+	grep -q '^#define AUDIO_DEVICE "/dev/dvb/adapter0/dreamaudio0"' "$h" || bbfatal "dvbmediasink pe ${MACHINE}: sunetul nu merge la dreamaudio0"
+	! grep -q '^#define HAVE_VB6 1' "$h" || bbfatal "dvbmediasink pe ${MACHINE}: VP6 nu se da decodorului Dream"
+	grep -q '^#ifndef DREAMNEXTGEN' ${S}/hds-avcc.h || bbfatal "dvbmediasink pe ${MACHINE}: hds-avcc.h nu e cel din files/meson64"
 }

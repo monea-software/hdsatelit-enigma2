@@ -180,7 +180,25 @@ def _procFundal(functie, *argumente):
 	return HdsProcFundal.citeste(functie, *argumente)
 
 
+def _punteMeson():
+	"""Dreambox One/Two (MES0412A): no /proc/stb/video, the output is Amlogic sysfs (Components/HdsIesireMeson.py);
+	decided once, at import; None everywhere else and in the tests on a PC"""
+	try:
+		from Components import HdsIesireMeson
+		return HdsIesireMeson if HdsIesireMeson.activ() else None
+	except ImportError:
+		return None
+
+
+_MESON = _punteMeson()
+
+
 def readText_direct(path):
+	# the bridge is looked up by name, so this function still works alone (the tests run it outside the module)
+	punte = globals().get("_MESON")
+	if punte and path.startswith(VIDEO):
+		text = punte.citeste(path[len(VIDEO):])
+		return text.strip() if text is not None else None
 	try:
 		with open(path) as f:
 			return f.read().strip()
@@ -194,6 +212,9 @@ def readText(path):
 
 
 def writeText(path, value):
+	punte = globals().get("_MESON")
+	if punte and path.startswith(VIDEO):
+		return punte.scrie(path[len(VIDEO):], value)
 	try:
 		with open(path, "w") as f:
 			f.write(value)

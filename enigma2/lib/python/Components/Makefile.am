@@ -150,6 +150,7 @@ hds_lib_python_Components_install_PYTHON = \
 	lib/python/Components/HdsAnuntStocare.py lib/python/Components/HdsPazaModel.py \
 	lib/python/Components/HdsDiagnostic.py lib/python/Components/HdsPlatforma.py \
 	lib/python/Components/HdsPlacaVuplus.py lib/python/Components/HdsCautareOarba.py \
+	lib/python/Components/HdsIesireMeson.py \
 	lib/python/Components/HdsOarbaVuplus.py lib/python/Components/HdsStareMeniu.py \
 	lib/python/Components/HdsDale.py lib/python/Components/HdsCautaSetari.py \
 	lib/python/Components/HdsCautaSetariAnunt.py lib/python/Components/HdsBucheteOrfane.py \

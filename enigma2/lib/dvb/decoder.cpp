@@ -96,6 +96,80 @@ static void hdsInchideCadrul(int fd)
 		eWarning("[HdsVideo] retained_frame replacement failed");
 }
 #endif
+#ifdef HAVE_DREAMBOX_MESON
+
+/* Dreambox One si Two (configure.ac: HAVE_DREAMBOX_MESON; numerele si aritmetica in lib/dvb/hdsdreammeson.h). Tot ce
+   e aici e o incercare: o comanda refuzata de nucleu se scrie in jurnalul decodorului (hdsjdecodor, cu pasul) si
+   canalul merge mai departe, ca pe celelalte receptoare. */
+#include <lib/dvb/hdsdreammeson.h>
+#include <lib/dvb/volume.h>
+#include <string.h>
+
+static bool hdsMesonScrie(const char *cale, const char *valoare)
+{
+	int fd = ::open(cale, O_WRONLY | O_CLOEXEC);
+	if (fd < 0)
+		return false;
+	size_t n = strlen(valoare);
+	bool bun = ::write(fd, valoare, n) == (ssize_t)n;
+	int err = errno;
+	::close(fd);
+	errno = err;
+	return bun;
+}
+
+/* un numar zecimal dintr-un fisier mic al driverului (sysfs, /proc/stb/vmpeg); -1 cand lipseste */
+static int hdsMesonCiteste(const char *cale)
+{
+	char text[32];
+	int fd = ::open(cale, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return -1;
+	ssize_t n = ::read(fd, text, sizeof(text) - 1);
+	::close(fd);
+	if (n <= 0)
+		return -1;
+	text[n] = 0;
+	return hdsdreammeson::numarZecimal(text);
+}
+
+/* ceasul tsync al nucleului pe PCR-ul canalului, inaintea pornirii decodoarelor (dreamaudiod potriveste sunetul dupa
+   el): oprirea ceasului vechi, modul pcrmaster, decalajul imaginii fata de PCR si PID-urile serviciului */
+static void hdsMesonSincron(hdsdreammeson::Sincron ce, int vpid, int apid, int pcrpid, int demux)
+{
+	using namespace hdsdreammeson;
+	if (ce == SINCRON_NIMIC)
+		return;
+	int fd = ::open(DISPOZITIV_TSYNC, O_RDWR | O_CLOEXEC);
+	if (fd < 0)
+		hdsjdecodor::eroare("video", 0, "tsync deschiderea", errno);
+	else if (::ioctl(fd, HDS_TSYNC_IOC_STOP_TSYNC_PCR) < 0 && errno != EBUSY)
+		hdsjdecodor::eroare("video", 0, "TSYNC_IOC_STOP_TSYNC_PCR", errno);
+	if (ce == SINCRON_PORNESTE)
+	{
+		if (!hdsMesonScrie(FISIER_TSYNC_MOD, TSYNC_MOD_PCR))
+			hdsjdecodor::eroare("video", 0, "tsync mode pcrmaster", errno);
+		if (!hdsMesonScrie(FISIER_TSYNC_PORNIT, TSYNC_PORNIT))
+			hdsjdecodor::eroare("video", 0, "tsync enable", errno);
+		if (!hdsMesonScrie(FISIER_PCR_DECALAJ, PCR_DECALAJ))
+			hdsjdecodor::eroare("video", 0, "pcr_offset", errno);
+		if (!hdsMesonScrie(FISIER_PCR_DECALAJ_AUTO, PCR_DECALAJ_AUTO))
+			hdsjdecodor::eroare("video", 0, "auto_pcr_offset", errno);
+		if (fd >= 0 && demux >= 0)
+		{
+			InfoDemux info = { demux, 0, pidSauNimic(vpid), pidSauNimic(apid), pidSauNimic(pcrpid) };
+			if (::ioctl(fd, HDS_TSYNC_IOC_SET_DEMUX_INFO, &info) < 0)
+				hdsjdecodor::eroare("video", 0, "TSYNC_IOC_SET_DEMUX_INFO", errno);
+		}
+		eDebug("[eTSMPEGDecoder] tsync pcrmaster: demux %d video %04x audio %04x pcr %04x", demux, pidSauNimic(vpid),
+			pidSauNimic(apid), pidSauNimic(pcrpid));
+	}
+	else
+		eDebug("[eTSMPEGDecoder] tsync oprit");
+	if (fd >= 0)
+		::close(fd);
+}
+#endif
 
 	/* these are quite new... */
 #ifndef AUDIO_GET_PTS
@@ -114,7 +188,22 @@ eDVBAudio::eDVBAudio(eDVBDemux *demux, int dev)
 #else
 	sprintf(filename, "/dev/dvb/adapter%d/audio%d", demux->adapter, dev);
 #endif
+#ifdef HAVE_DREAMBOX_MESON
+	/* Dreambox One/Two: the SoC has no audio decoder; dreamaudio<N> takes the DVB audio API and dreamaudiod decodes
+	   for it. audio<N> only when the kernel has no dreamaudio device (an older kernel than the one of the BSP). */
+	char dreamaudio[128];
+	hdsdreammeson::caleSunet(dreamaudio, sizeof(dreamaudio), demux->adapter, dev);
+	m_fd = ::open(dreamaudio, O_RDWR | O_CLOEXEC);
+	if (m_fd >= 0)
+		strcpy(filename, dreamaudio);
+	else
+	{
+		hdsjdecodor::eroare("audio", dev, "dreamaudio deschiderea", errno);
+		m_fd = ::open(filename, O_RDWR);
+	}
+#else
 	m_fd = ::open(filename, O_RDWR);
+#endif
 	if (m_fd < 0)
 	{
 		hdsjdecodor::eroare("audio", dev, "deschiderea", errno);
@@ -330,6 +419,10 @@ int eDVBAudio::startPid(int pid, int type)
 	}
 	else
 		eDebug("ok");
+#ifdef HAVE_DREAMBOX_MESON
+	/* the volume that did not reach ALSA "Master" yet (lib/dvb/volume.cpp) */
+	eDVBVolumecontrol::getInstance()->reaplicaAlsa();
+#endif
 	return 0;
 
 }
@@ -498,6 +591,14 @@ eDVBVideo::eDVBVideo(eDVBDemux *demux, int dev)
 		m_hds_aspect_pending = -1;
 		m_hds_aspect_timer = eTimer::create(eApp);
 		CONNECT(m_hds_aspect_timer->timeout, eDVBVideo::hdsFollowAspect);
+#elif defined(HAVE_DREAMBOX_MESON)
+		/* Dreambox One/Two: no VIDEO_SELECT_SOURCE when a decoder is opened (the meson64 decoder takes the demux by
+		   the PES filter; a player selects memory input itself). The size, rate and scan of the picture come from
+		   sysfs and /proc/stb/vmpeg after the start (hdsMesonMarime), the driver sends no reliable events. */
+		m_hds_meson_citiri = 0;
+		m_hds_meson_marime_trimisa = false;
+		m_hds_meson_timer = eTimer::create(eApp);
+		CONNECT(m_hds_meson_timer->timeout, eDVBVideo::hdsMesonMarime);
 #elif HAVE_DVB_API_VERSION > 2
 		/* The other boards too (as the sound decoder above, and as OE-Alliance does at every open): a player that writes
 		   to video0 itself (internet streams, films, plugins with their own player) selects source MEMORY and may end
@@ -650,6 +751,11 @@ int eDVBVideo::startPid(int pid, int type)
 		streamtype = VIDEO_STREAMTYPE_CAVS;
 		break;
 	}
+#ifdef HAVE_DREAMBOX_MESON
+	/* the numbers of the meson64 driver (hdsdreammeson::tipFlux): AVS 7, VC-1 SM 17, MPEG-1 on MPEG-2, H.265 22 */
+	if (hdsdreammeson::tipFlux(type) >= 0)
+		streamtype = hdsdreammeson::tipFlux(type);
+#endif
 
 	eDebugNoNewLine("VIDEO_SET_STREAMTYPE %d - ", streamtype);
 	if (::ioctl(m_fd, VIDEO_SET_STREAMTYPE, streamtype) < 0)
@@ -695,6 +801,16 @@ int eDVBVideo::startPid(int pid, int type)
 	}
 	else
 		eDebug("ok");
+#ifdef HAVE_DREAMBOX_MESON
+
+	/* the size, rate and scan of the new picture, read again a few times (hdsMesonMarime) */
+	if (m_hds_meson_timer)
+	{
+		m_hds_meson_citiri = 0;
+		m_hds_meson_marime_trimisa = false;
+		m_hds_meson_timer->start(hdsdreammeson::CITIRI_MARIME_MS[0], true);
+	}
+#endif
 	return 0;
 }
 #endif
@@ -721,6 +837,10 @@ void eDVBVideo::stop()
 	if (m_hds_aspect_timer)
 		m_hds_aspect_timer->stop();
 	m_hds_aspect_pending = -1;
+#endif
+#ifdef HAVE_DREAMBOX_MESON
+	if (m_hds_meson_timer)
+		m_hds_meson_timer->stop();
 #endif
 }
 
@@ -947,10 +1067,74 @@ static int readApiFrameRate(int fd, int &framerate)
 	return -1;
 }
 
+#ifdef HAVE_DREAMBOX_MESON
+/* Dreambox One/Two: the meson64 driver sends no reliable size, rate or scan events, so they are read here after the
+   start, on the steps of hdsdreammeson::CITIRI_MARIME_MS, and told as events when they change (the first good size
+   always, even when getWidth read it before: the bar and the automatic resolution wait for the event). The size comes
+   from /sys/class/video, the main video layer (decoder 0 only); rate and scan from /proc/stb/vmpeg/N, in decimal. The
+   reads stop once all three are known and nothing changed; until then the last step repeats. */
+void eDVBVideo::hdsMesonMarime()
+{
+	using namespace hdsdreammeson;
+	char cale[64];
+	int latime = m_dev == 0 ? hdsMesonCiteste(FISIER_LATIME) : -1;
+	int inaltime = m_dev == 0 ? hdsMesonCiteste(FISIER_INALTIME) : -1;
+	int cadenta = hdsMesonCiteste(fisierVmpeg(cale, sizeof(cale), m_dev, "frame_rate"));
+	int progresiv = hdsMesonCiteste(fisierVmpeg(cale, sizeof(cale), m_dev, "progressive"));
+	bool schimbat = false;
+	if (marimeBuna(latime, inaltime) && (!m_hds_meson_marime_trimisa || latime != m_width || inaltime != m_height))
+	{
+		int w = -1, h = -1, a = -1;
+		if (readApiSize(m_fd, w, h, a) == 0 && (a == 2 || a == 3))
+			m_aspect = a;
+		else if (m_aspect != 2 && m_aspect != 3)
+			m_aspect = 3; /* no aspect from the driver: 16:9, as most pictures */
+		struct iTSMPEGDecoder::videoEvent event;
+		event.type = iTSMPEGDecoder::videoEvent::eventSizeChanged;
+		m_width = event.width = latime;
+		m_height = event.height = inaltime;
+		event.aspect = m_aspect;
+		hdsjdecodor::evenimentVideo(m_dev, 1, m_width, m_height, m_aspect);
+		m_hds_meson_marime_trimisa = true;
+		schimbat = true;
+		/* emit */ m_event(event);
+	}
+	if (cadenta > 0 && cadenta != m_framerate)
+	{
+		struct iTSMPEGDecoder::videoEvent event;
+		event.type = iTSMPEGDecoder::videoEvent::eventFrameRateChanged;
+		m_framerate = event.framerate = cadenta;
+		hdsjdecodor::evenimentVideo(m_dev, 2, m_framerate, 0, 0);
+		schimbat = true;
+		/* emit */ m_event(event);
+	}
+	if ((progresiv == 0 || progresiv == 1) && progresiv != m_progressive)
+	{
+		struct iTSMPEGDecoder::videoEvent event;
+		event.type = iTSMPEGDecoder::videoEvent::eventProgressiveChanged;
+		m_progressive = event.progressive = progresiv;
+		hdsjdecodor::evenimentVideo(m_dev, 16, m_progressive, 0, 0);
+		schimbat = true;
+		/* emit */ m_event(event);
+	}
+	bool gata = (m_dev != 0 || m_hds_meson_marime_trimisa) && cadenta > 0 && (progresiv == 0 || progresiv == 1);
+	if (gata && !schimbat)
+		return;
+	int pas = CITIRI_MARIME_MS[m_hds_meson_citiri < CITIRI_MARIME ? m_hds_meson_citiri : CITIRI_MARIME - 1];
+	if (m_hds_meson_citiri < CITIRI_MARIME)
+		m_hds_meson_citiri++;
+	m_hds_meson_timer->start(pas, true);
+}
+
+#endif
 int eDVBVideo::getWidth()
 {
 	if (m_width == -1)
 		readApiSize(m_fd, m_width, m_height, m_aspect);
+#ifdef HAVE_DREAMBOX_MESON
+	if (m_width == -1 && m_dev == 0)
+		m_width = hdsMesonCiteste(hdsdreammeson::FISIER_LATIME);
+#endif
 	if (m_width == -1)
 		m_width = readMpegProc("xres", m_dev);
 	return m_width;
@@ -960,6 +1144,10 @@ int eDVBVideo::getHeight()
 {
 	if (m_height == -1)
 		readApiSize(m_fd, m_width, m_height, m_aspect);
+#ifdef HAVE_DREAMBOX_MESON
+	if (m_height == -1 && m_dev == 0)
+		m_height = hdsMesonCiteste(hdsdreammeson::FISIER_INALTIME);
+#endif
 	if (m_height == -1)
 		m_height = readMpegProc("yres", m_dev);
 	return m_height;
@@ -976,6 +1164,12 @@ int eDVBVideo::getAspect()
 
 int eDVBVideo::getProgressive()
 {
+#ifdef HAVE_DREAMBOX_MESON
+	/* meson64: decimal in /proc/stb/vmpeg/N/progressive */
+	char cale[64];
+	if (m_progressive == -1)
+		m_progressive = hdsMesonCiteste(hdsdreammeson::fisierVmpeg(cale, sizeof(cale), m_dev, "progressive"));
+#endif
 	if (m_progressive == -1)
 		m_progressive = readMpegProc("progressive", m_dev);
 	return m_progressive;
@@ -985,6 +1179,12 @@ int eDVBVideo::getFrameRate()
 {
 	if (m_framerate == -1)
 		readApiFrameRate(m_fd, m_framerate);
+#ifdef HAVE_DREAMBOX_MESON
+	/* meson64: decimal in /proc/stb/vmpeg/N/frame_rate (there is no "framerate" file) */
+	char cale[64];
+	if (m_framerate <= 0)
+		m_framerate = hdsMesonCiteste(hdsdreammeson::fisierVmpeg(cale, sizeof(cale), m_dev, "frame_rate"));
+#endif
 	if (m_framerate == -1)
 #if HAVE_HISILICON
 		m_framerate = readMpegProc("framerate", m_dev, false);
@@ -1282,6 +1482,19 @@ int eTSMPEGDecoder::setState()
 			m_text->stop();
 		m_text = 0;
 	}
+#ifdef HAVE_DREAMBOX_MESON
+	/* Dreambox One/Two: the tsync clock of the kernel on the PCR of the service before the decoders start (dreamaudiod
+	   paces the sound by it); stopped when the main decoder stops; left alone when only the sound changes */
+	if (changed & (changeState|changeVideo|changePCR))
+	{
+		static hdsdreammeson::UltimSincron ultim;
+		uint8_t demux = 0;
+		int dmx = (m_demux && m_demux->getCADemuxID(demux) == 0) ? demux : -1;
+		hdsMesonSincron(hdsdreammeson::ceSincron(m_decoder == 0, m_state == statePlay || m_state == statePause,
+			(changed & (changeVideo|changePCR)) != 0, m_vpid, m_apid, m_pcrpid, dmx, ultim),
+			m_vpid, m_apid, m_pcrpid, dmx);
+	}
+#endif
 	if (m_changed & changePCR)
 	{
 		if ((m_pcrpid >= 0) && (m_pcrpid < 0x1FFF))
@@ -1894,6 +2107,37 @@ RESULT eTSMPEGDecoder::showSinglePic(const char *filename)
 							"shares with the platform daemon, a write on video0 would crash the kernel; picture not written",
 							filename);
 #endif
+#ifdef HAVE_DREAMBOX_MESON
+					/* Dreambox One/Two: the meson64 decoder refuses PES writes on video0; the picture goes in as one
+					   elementary stream frame with VIDEO_SET_FRAME (a PES header of the file is left out), with the
+					   sequence end when the file has none and the stuffing after it, as on the other receivers */
+					(void)writeAll;
+					(void)pos;
+					(void)seq_end_avail;
+					(void)pes_header;
+					{
+						size_t es = hdsdreammeson::inceputEs(iframe.data(), s.st_size);
+						std::vector<unsigned char> cadru(iframe.begin() + es, iframe.end());
+						if (!hdsdreammeson::areSfarsitSecventa(cadru.data(), cadru.size()))
+							cadru.insert(cadru.end(), seq_end, seq_end + sizeof(seq_end));
+						cadru.insert(cadru.end(), stuffing, stuffing + sizeof(stuffing));
+						int fd = m_video_clip_fd;
+						int ultima = 0;
+						bool bun = hdsdreammeson::trimiteCadru(cadru.data(), cadru.size(),
+							[fd, &ultima](hdsdreammeson::CadruVideo &c, int &eroare) -> long {
+								long r = ::ioctl(fd, HDS_DREAM_VIDEO_SET_FRAME, &c);
+								eroare = r < 0 ? errno : 0;
+								ultima = eroare;
+								return r;
+							},
+							[] { usleep(5000); }, 50);
+						if (!bun)
+						{
+							hdsjdecodor::eroare("video", 0, "VIDEO_SET_FRAME (poza)", ultima);
+							eDebug("[eTSMPEGDecoder] picture %s: VIDEO_SET_FRAME failed (%d)", filename, ultima);
+						}
+					}
+#else
 					while(pos <= (size_t)(s.st_size-4) && !(seq_end_avail = (!iframe[pos] && !iframe[pos+1] && iframe[pos+2] == 1 && iframe[pos+3] == 0xB7)))
 						++pos;
 					if ((iframe[3] >> 4) != 0xE) // no pes header
@@ -1908,6 +2152,7 @@ RESULT eTSMPEGDecoder::showSinglePic(const char *filename)
 					if (!seq_end_avail)
 						writeAll(seq_end, sizeof(seq_end));
 					writeAll(stuffing, 8192);
+#endif
 #if HAVE_HISILICON
 					/* no timer here: the picture stays on the picture player until it is closed by the next
 					   picture, by the start of real video on any decoder or by the destructor (finishShowSinglePic) */

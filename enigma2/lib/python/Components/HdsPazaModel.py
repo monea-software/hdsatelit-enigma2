@@ -222,12 +222,13 @@ CHEIE_FAMILIE = "familie"
 # chip=- in regulile Broadcom: cipul nu se citeste si nu se compara (AX HD51, nodul chipset nesigur; MHD 12.11.2026)
 FARA_CIP = "-"
 FAMILIE_BROADCOM = "broadcom"
-FAMILII = (FAMILIE_BROADCOM, "hisilicon")
+FAMILIE_MESON64 = "meson64"
+FAMILII = (FAMILIE_BROADCOM, "hisilicon", FAMILIE_MESON64)
 
 # Startup evidence only. Unknown values remain visible as warnings; package checks stay strict.
 # Values from our hardware profiles, not a guess based on a receiver name.
 TIPURI_CUNOSCUTE = frozenset("H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse "
-	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 duo2 duo4k duo4kse gbmv200 "
+	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 dreamone dreamtwo duo2 duo4k duo4kse gbmv200 "
 	"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro "
 	"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini sf8008 sf8008m sh1 zgemmass "
 	"solo2 solo4k solose sx88v2 sx988 u57 u571 ultimo4k uno4kse ustym4kpro viper4k vuplus zero zero4k".split())
@@ -237,7 +238,7 @@ PLACI_CUNOSCUTE = frozenset(("00000001", "U5SLIM", "U5TWIN"))
 # Modelul placii (cheia model_id, cifra 08 a codurilor E108 si E208). Numele scurte ale modelelor cunoscute, cum le dau
 # arborele dispozitivului (DT) si nodurile driverului, fara "vu" in fata, in ordine alfabetica (garda din enigma2.sh le
 # scrie in aceeasi ordine). Un nume generic al cipului (brcm,bcm7252s) sau unul necunoscut nu numeste niciun model.
-MODELE_CUNOSCUTE = ("duo4k", "duo4klite", "duo4kse", "gbmv200", "gbquad4k", "gbquad4kpro", "gbtrio4k", "gbue4k", "gbx34k", "h8", "h8se",
+MODELE_CUNOSCUTE = ("dm900", "dm920", "dreamone", "dreamtwo", "duo4k", "duo4klite", "duo4kse", "gbmv200", "gbquad4k", "gbquad4kpro", "gbtrio4k", "gbue4k", "gbx34k", "h8", "h8se",
 	"protek4k", "sf8008", "sf8008m", "solo4k", "ultimo4k", "uno4k", "uno4kse", "ustym4kpro", "viper4k", "viper4kv20",
 	"viper4kv30", "viper4kv40", "zero4k")
 # alt nume al aceleiasi placi (/proc/stb/info/gbmodel pe GigaBlue UHD Quad 4K Pro)
@@ -245,6 +246,8 @@ ALIAS_MODELE = {"quad4kpro": "gbquad4kpro"}
 # placile cu nume pentru om si pagina pe site; model_id= din reguli poate fi numai una din ele. Tipul din driver al
 # placilor GigaBlue (gigablue) e comun mai multor modele: regulile lor cer modelul exact prin model_id=.
 MODELE_PLACI = {
+	"dreamone": ("Dreambox One", "dreambox-dreamone"),
+	"dreamtwo": ("Dreambox Two", "dreambox-dreamtwo"),
 	"h8": ("ZGEMMA H8.2H PLUS", "zgemma-h8-2h-plus"),
 	"h8se": ("ZGEMMA H8.2H SE", "zgemma-h8-2h-se"),
 	"gbquad4kpro": ("GigaBlue UHD Quad 4K Pro", "gigablue-uhd-quad-4k-pro"),
@@ -322,7 +325,8 @@ def paginaModel(a):
 
 def broadcom(reguli):
 	"""True pentru regulile unui receptor Broadcom („familie=broadcom”)"""
-	return (reguli or {}).get(CHEIE_FAMILIE) == FAMILIE_BROADCOM
+	# Both families expose the model nodes and an eMMC root in cmdline.
+	return (reguli or {}).get(CHEIE_FAMILIE) in (FAMILIE_BROADCOM, FAMILIE_MESON64)
 
 
 def radacinaImplicita():
@@ -907,8 +911,8 @@ def amprenta(radacina=None, reguli=None):
 			tip=_citesteText(_cale(radacina, "proc/stb/info/type"), 64), compatibil=dt, cmdline=cmdline,
 			partitions=_citesteText(_cale(radacina, "proc/partitions"), 65536), model_placa=model_placa,
 			gbmodel=gbmodel)
-		if broadcom(fam) and fam.get("machinebuild", "").startswith("dm") and model_placa and \
-				(a["boxtype"] in ("", "ultimo") or a["boxtype"].startswith("dm")):
+		if broadcom(fam) and fam.get("machinebuild", "").startswith(("dm", "dream")) and model_placa and \
+				(a["boxtype"] in ("", "ultimo") or a["boxtype"].startswith(("dm", "dream"))):
 			a["boxtype"] = _simplu(model_placa.split("\n")[0]) or a["boxtype"]
 		# H8 native model nodes are measured; the display boxtype uses a different spelling.
 		if (model_placa or "").strip() in ("h8", "h8se") and a["boxtype"] not in TIPURI_CUNOSCUTE:
@@ -939,8 +943,8 @@ def amprenta(radacina=None, reguli=None):
 		gbmodel=gbmodel,
 		kernel_part=(fam or {}).get("kernel_part") if broadcom(fam) else None)
 	# Dream's native node takes precedence over compatibility nodes such as vumodel=ultimo.
-	if broadcom(fam) and (fam or {}).get("machinebuild", "").startswith("dm") and model_placa and \
-			(a["boxtype"] in ("", "ultimo") or a["boxtype"].startswith("dm")):
+	if broadcom(fam) and (fam or {}).get("machinebuild", "").startswith(("dm", "dream")) and model_placa and \
+			(a["boxtype"] in ("", "ultimo") or a["boxtype"].startswith(("dm", "dream"))):
 		a["boxtype"] = _simplu(model_placa.split("\n")[0]) or a["boxtype"]
 	if (model_placa or "").strip() in ("h8", "h8se") and a["boxtype"] not in TIPURI_CUNOSCUTE:
 		a["boxtype"] = model_placa.strip()
@@ -1131,7 +1135,7 @@ def dovadaPornire(reguli, a, cheie):
 	if cheie in ("boxtype", "eticheta"):
 		tip = (a.get("boxtype") or "") if cheie == "boxtype" else tipDinEticheta(a.get("eticheta"))
 		# Both model and mid in stb-core are build constants, not a hardware measurement.
-		if reguli.get("machinebuild", "").startswith("dm") and tip.startswith("dm"):
+		if reguli.get("machinebuild", "").startswith(("dm", "dream")) and tip.startswith("dm"):
 			return False
 		return tip in TIPURI_CUNOSCUTE
 	if cheie == "hw":
