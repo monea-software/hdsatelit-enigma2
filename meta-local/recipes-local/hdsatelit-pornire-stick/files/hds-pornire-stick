@@ -63,11 +63,24 @@ montat() {
 	grep -q " $1 " "$R/proc/mounts" 2>/dev/null
 }
 
+# DHD0412A (04.12.2026): nucleul DM800 (2.6.18) nu are ext4 si nici devtmpfs; fisierul sistemului se face atunci ext3
+# (numele radacina.ext4 ramane, scriptul il cauta asa). Nucleele 3.2 ale DM8000/DM800SE/DM500HD au ext4: neschimbat.
+fs_radacina() {
+	if [ -n "${HDS_FS_RADACINA:-}" ]; then
+		echo "$HDS_FS_RADACINA"
+	elif [ -r "$R/proc/filesystems" ] && ! grep -qw ext4 "$R/proc/filesystems"; then
+		echo ext3
+	else
+		echo ext4
+	fi
+}
+
 pregateste_baza() {
 	# remontare numai citire: memoria interna nu se scrie niciodata din pornirea mica
 	montat "/proc" || fa mount -t proc proc "$R/proc"
 	montat "/sys" || fa mount -t sysfs sysfs "$R/sys"
-	montat "/dev" || fa mount -t devtmpfs devtmpfs "$R/dev"
+	# fara devtmpfs (nucleul 2.6.18 al DM800): /dev pe tmpfs, umplut de mdev din busybox
+	montat "/dev" || fa mount -t devtmpfs devtmpfs "$R/dev" || { fa mount -t tmpfs -o mode=0755,size=512k tmpfs "$R/dev"; fa mdev -s; }
 	fa mount -o remount,ro /
 	montat "/run" || fa mount -t tmpfs -o mode=0755,size=2m tmpfs "$R/run"
 	montat "/tmp" || fa mount -t tmpfs -o size=4m tmpfs "$R/tmp"
@@ -107,7 +120,7 @@ gaseste_stick() {
 	montat "/media/stick" && fa umount "$STICK"
 	for v in $(lista_volume); do
 		[ -e "$R/dev/$v" ] || continue
-		for t in vfat ext4; do
+		for t in vfat ext4 ext3; do
 			# numai citire la cautare: discul de inregistrari al omului (DM8000 are des un HDD intern) nu se atinge
 			fa mount -t "$t" -o ro,noatime "/dev/$v" "$STICK" || continue
 			if [ -d "$STICK/$DOSAR" ]; then
@@ -177,9 +190,13 @@ instaleaza() {
 	umple "$n" "$RADACINA_MIB" "Prima pornire, pregătesc stickul" || { stare eroare "Nu pot scrie pe stick (plin sau protejat la scriere)."; return 1; }
 	stare pregatire "Prima pornire: formatez fișierul sistemului (nu stickul)"
 	# nucleul 3.2 nu cunoaste trasaturile noi pe care mke2fs (e2fsprogs 1.47) le pune implicit: fara ele fisierul nu s-ar monta
-	fa mke2fs -F -q -t ext4 -L hdsradacina -m 0 -O ^metadata_csum,^metadata_csum_seed,^orphan_file,^64bit "$n" || { stare eroare "Nu pot pregăti fișierul sistemului pe stick."; return 1; }
+	if [ "$(fs_radacina)" = ext3 ]; then
+		fa mke2fs -F -q -t ext3 -L hdsradacina -m 0 "$n" || { stare eroare "Nu pot pregăti fișierul sistemului pe stick."; return 1; }
+	else
+		fa mke2fs -F -q -t ext4 -L hdsradacina -m 0 -O ^metadata_csum,^metadata_csum_seed,^orphan_file,^64bit "$n" || { stare eroare "Nu pot pregăti fișierul sistemului pe stick."; return 1; }
+	fi
 	mkdir -p "$RAD"
-	fa mount -t ext4 -o loop,noatime "$n" "$RAD" || { stare eroare "Nu pot monta fișierul sistemului."; return 1; }
+	fa mount -t "$(fs_radacina)" -o loop,noatime "$n" "$RAD" || { stare eroare "Nu pot monta fișierul sistemului."; return 1; }
 	stare pregatire "Prima pornire: desfac sistemul HD Satelit (5-15 minute pe acest procesor)"
 	if [ "${HDS_PROBA:-0}" = 1 ]; then
 		fa tar-bz2 "$d/rootfs.tar.bz2" "$RAD"
@@ -205,7 +222,7 @@ instaleaza() {
 intra_in_sistem() {
 	d=$STICK/$DOSAR
 	mkdir -p "$RAD"
-	fa mount -t ext4 -o loop,noatime "$d/radacina.ext4" "$RAD" || { stare eroare "Nu pot monta $DOSAR/radacina.ext4. Șterge-l de pe stick ca să fie refăcut."; return 1; }
+	fa mount -t "$(fs_radacina)" -o loop,noatime "$d/radacina.ext4" "$RAD" || { stare eroare "Nu pot monta $DOSAR/radacina.ext4. Șterge-l de pe stick ca să fie refăcut."; return 1; }
 	if [ ! -L "$RAD/sbin/init" ] && [ ! -x "$RAD/sbin/init" ]; then
 		fa umount "$RAD"
 		stare eroare "Sistemul de pe stick nu are /sbin/init. Șterge $DOSAR/radacina.ext4 ca să fie refăcut."

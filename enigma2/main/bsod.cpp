@@ -3,7 +3,7 @@
 #include <csignal>
 #include <cstdio>
 #include <dlfcn.h>
-#include <execinfo.h>
+#include <lib/base/hdsstiva.h>
 #include <fcntl.h>
 #include <fstream>
 #include <pthread.h>

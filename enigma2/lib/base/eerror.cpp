@@ -12,7 +12,7 @@
 #ifdef MEMLEAK_CHECK
 AllocList *allocList;
 pthread_mutex_t memLock =
-	PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+	HDS_MUTEX_RECURSIV;
 
 void DumpUnfreed()
 {
@@ -77,7 +77,7 @@ sigc::signal<void(int, const std::string&)> logOutput;
 int logOutputConsole=1;
 
 static pthread_mutex_t DebugLock =
-	PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP;
+	HDS_MUTEX_ADAPTIV;
 
 extern void bsodFatal(const char *component);
 

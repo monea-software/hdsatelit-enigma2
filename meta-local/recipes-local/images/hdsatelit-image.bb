@@ -540,8 +540,11 @@ python () {
         for k in ('kernel_part', 'rootfs_part'):
             if not re.fullmatch(r'mtd[0-9]+', reguli[k]):
                 bb.fatal('paza de model: hdsatelit-modele/%s: cu stocare=nand, %s= trebuie sa fie mtdN' % (mb, k))
+        # DSE0512A (05.12.2026): si varianta usb a masinilor cu pornirea mica a noastra in NAND (HDS_MASINI_STICK_PROPRIU:
+        # DM500HD, DM800SE): in NAND stau numai nucleul si pornirea mica, sistemul e pe stick sau disc, ca la Solo SE pe stick
         if ('hdsflashmic' not in (d.getVar('OVERRIDES') or '').split(':')
-                and not (d.getVar('HDS_VARIANTA') == 'usb' and mb == 'vusolose')
+                and not (d.getVar('HDS_VARIANTA') == 'usb' and (mb == 'vusolose'
+                    or d.getVar('MACHINE') in (d.getVar('HDS_MASINI_STICK_PROPRIU') or '').split()))
                 and d.getVar('MACHINE') not in (d.getVar('HDS_MASINI_NAND_MARE') or '').split()):
             bb.fatal('paza de model: hdsatelit-modele/%s are stocare=nand, dar masina %s nu e in HDS_MASINI_FLASH_MIC '
                 '(conf/distro/hdsatelit.conf)' % (mb, d.getVar('MACHINE')))
