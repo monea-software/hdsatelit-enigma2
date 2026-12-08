@@ -1,0 +1,8 @@
+Firmware of the STMicroelectronics coprocessors of the spark board (ST231 audio.elf and video.elf, fdma, stmfb)
+
+These files are proprietary (closed source), made by STMicroelectronics and shipped by the receiver maker. They are
+redistributed unchanged, exactly as found in the image of the receiver, only so that the receiver keeps working. No
+source code is available for them. All rights belong to their owners.
+
+The Linux kernel 2.6.32.81_stm24_0217 and its modules in the same package are GPL-2.0-only; their source is listed in
+the recipe linux-spark-bin_2.6.32.81.bb.

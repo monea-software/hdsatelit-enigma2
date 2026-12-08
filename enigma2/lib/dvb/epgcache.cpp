@@ -268,11 +268,11 @@ void eventData::save(FILE *f)
 
 eEPGCache* eEPGCache::instance;
 pthread_mutex_t eEPGCache::cache_lock=
-	PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+	HDS_MUTEX_RECURSIV;
 pthread_mutex_t eEPGCache::channel_map_lock=
-	PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+	HDS_MUTEX_RECURSIV;
 pthread_mutex_t eEPGCache::import_lock=
-	PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+	HDS_MUTEX_RECURSIV;
 
 DEFINE_REF(eEPGCache)
 
@@ -2063,7 +2063,7 @@ void eEPGCache::save()
 	eDebug("[EPGC] store epg to realpath '%s'", buf);
 
 	struct statfs s;
-	off64_t tmp;
+	off_t tmp;
 	if (statfs(buf, &s) < 0) {
 		eDebug("[EPGC] statfs '%s' failed in save (%m)", buf);
 		free(buf);

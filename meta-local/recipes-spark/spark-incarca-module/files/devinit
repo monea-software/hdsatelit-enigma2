@@ -1,0 +1,16 @@
+#!/bin/sh
+# /bin/devinit pentru placa spark (SPK0512A, 05.12.2026; dupa stinit/init.sh4 din OE-A 5.1 meta-fulan): nucleul pornit de
+# U-Boot-ul Spark are init=/bin/devinit in bootargs. Firmware-ul coprocesoarelor ST231 (video.elf pe st231-0, audio.elf pe
+# st231-1) se incarca inainte de orice modul player2, apoi porneste init-ul obisnuit. Fara firmware nu exista imagine si sunet.
+# SPK0512C (06.12.2026): aceiasi pasi, in aceeasi ordine, ca /bin/devinit de pe receptorul testerului (conversatia privata 9,
+# mesajul 77): ustslave /dev/st231-0 /boot/video.elf, ustslave /dev/st231-1 /boot/audio.elf, exec /sbin/init. Pe receptor
+# devtmpfs e montat pe /dev de nucleu (mesajul 75 si transferul din 06.12: dmesg "devtmpfs: mounted"), deci nodurile st231
+# exista; numai daca lipsesc, devtmpfs se monteaza aici. ustslave se cauta in /usr/bin, apoi in /bin.
+[ -e /dev/st231-0 ] || mount -t devtmpfs devtmpfs /dev 2>/dev/null
+U=/usr/bin/ustslave
+[ -x "$U" ] || U=/bin/ustslave
+if [ -x "$U" ]; then
+	"$U" /dev/st231-0 /boot/video.elf
+	"$U" /dev/st231-1 /boot/audio.elf
+fi
+exec /sbin/init "$@"

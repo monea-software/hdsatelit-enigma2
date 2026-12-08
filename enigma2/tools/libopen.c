@@ -8,6 +8,23 @@
 
 #undef DEBUG
 
+/*
+ * HDSatelit (SPK0512B, 05.12.2026): biblioteca e pusa in fata lui enigma2 (LD_PRELOAD, tools/enigma2.sh.in). Cu glibc
+ * functiile adevarate se iau din /lib/libc.so.6, ca pana acum. Pe musl (Dreambox DM800, GI S8120) fisierul acela nu
+ * exista: dlopen ar cadea, exit(1) ar opri enigma2 la primul open(). Acolo functiile se iau din biblioteca de dupa
+ * aceasta (RTLD_NEXT), iar open64/fopen64 cer open/fopen, care pe musl sunt deja pe 64 de biti.
+ */
+#ifdef __GLIBC__
+#define HDS_LIBC() dlopen("/lib/libc.so.6", RTLD_LAZY)
+#define HDS_NUME64(nume64, nume) nume64
+#else
+#define HDS_LIBC() RTLD_NEXT
+#define HDS_NUME64(nume64, nume) nume
+/* musl cu _LARGEFILE64_SOURCE le face macrouri spre open/fopen: functiile de mai jos trebuie sa ramana open64/fopen64 */
+#undef open64
+#undef fopen64
+#endif
+
 int open64(const char *pathname, int flags, ...)
 {
 	typedef int (*FUNC_PTR) (const char* pathname, int flags, ...);
@@ -17,13 +34,13 @@ int open64(const char *pathname, int flags, ...)
 	{
 		void *handle;
 		char *error;
-		handle = dlopen("/lib/libc.so.6", RTLD_LAZY);
+		handle = HDS_LIBC();
 		if (!handle)
 		{
 			fputs(dlerror(), stderr);
 			exit(1);
 		}
-		libc_open64 = (FUNC_PTR) dlsym(handle, "open64");
+		libc_open64 = (FUNC_PTR) dlsym(handle, HDS_NUME64("open64", "open"));
 		if ((error = dlerror()) != NULL) {
 			fprintf(stderr, "%s\n", error);
 			exit(1);
@@ -55,7 +72,7 @@ int open(const char *pathname, int flags, ...)
 	{
 		void *handle;
 		char *error;
-		handle = dlopen("/lib/libc.so.6", RTLD_LAZY);
+		handle = HDS_LIBC();
 		if (!handle)
 		{
 			fputs(dlerror(), stderr);
@@ -93,13 +110,13 @@ FILE *fopen64(const char *pathname, const char *mode)
 	{
 		void *handle;
 		char *error;
-		handle = dlopen("/lib/libc.so.6", RTLD_LAZY);
+		handle = HDS_LIBC();
 		if (!handle)
 		{
 			fputs(dlerror(), stderr);
 			exit(1);
 		}
-		libc_fopen64 = (FUNC_PTR) dlsym(handle, "fopen64");
+		libc_fopen64 = (FUNC_PTR) dlsym(handle, HDS_NUME64("fopen64", "fopen"));
 		if ((error = dlerror()) != NULL) {
 			fprintf(stderr, "%s\n", error);
 			exit(1);
@@ -132,7 +149,7 @@ FILE *fopen(const char *pathname, const char *mode)
 	{
 		void *handle;
 		char *error;
-		handle = dlopen("/lib/libc.so.6", RTLD_LAZY);
+		handle = HDS_LIBC();
 		if (!handle)
 		{
 			fputs(dlerror(), stderr);
@@ -171,7 +188,7 @@ int socket(int domain, int type, int protocol)
 	{
 		void *handle;
 		char *error;
-		handle = dlopen("/lib/libc.so.6", RTLD_LAZY);
+		handle = HDS_LIBC();
 		if (!handle)
 		{
 			fputs(dlerror(), stderr);
@@ -208,7 +225,7 @@ int socketpair(int d, int type, int protocol, int sv[2])
 	{
 		void *handle;
 		char *error;
-		handle = dlopen("/lib/libc.so.6", RTLD_LAZY);
+		handle = HDS_LIBC();
 		if (!handle)
 		{
 			fputs(dlerror(), stderr);
@@ -251,7 +268,7 @@ int pipe(int modus[2])
 	{
 		void *handle;
 		char *error;
-		handle = dlopen("/lib/libc.so.6", RTLD_LAZY);
+		handle = HDS_LIBC();
 		if (!handle)
 		{
 			fputs(dlerror(), stderr);

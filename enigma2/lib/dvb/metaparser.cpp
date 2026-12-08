@@ -28,16 +28,16 @@ long long eDVBMetaParser::fileSize(const std::string &basename)
 {
 	long long filesize = 0;
 	char buf[255];
-	struct stat64 s;
+	struct stat s;
 		/* get filesize */
-	if (!stat64(basename.c_str(), &s))
+	if (!stat(basename.c_str(), &s))
 		filesize = (long long) s.st_size;
 		/* handling for old splitted recordings (enigma 1) */
 	int slice=1;
 	while(true)
 	{
 		snprintf(buf, 255, "%s.%03d", basename.c_str(), slice++);
-		if (stat64(buf, &s) < 0)
+		if (stat(buf, &s) < 0)
 			break;
 		filesize += (long long) s.st_size;
 	}
