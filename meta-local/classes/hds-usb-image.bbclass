@@ -19,6 +19,10 @@
 # acestei constructii, numai pentru recunoastere, NU se scrie), STARTUP_1 si STARTUP_FLASH (sabloanele), imageversion in
 # radacina zipului. Pe stick: tools/zgemma-h8-stick/pregateste-stick-h8.sh din depozitul uneltelor (runda-0013/USB1).
 HDS_USB_MASINI = "vusolose h8 h8se"
+# DHD0412A (04.12.2026): Dreambox DM500HD, sistemul intreg pe discul eSATA, pornit de pornirea mica a noastra din NAND
+# (HDS_MASINI_STICK_PROPRIU din conf/distro/hdsatelit.conf). Arhiva: hdsatelit-<masina>/{rootfs.tar.bz2, imageversion}
+# (_stick.zip), forma pe care o cauta recipes-local/hdsatelit-pornire-stick/files/hds-pornire-stick pe orice volum sd*.
+HDS_USB_MASINI:append = " dm500hd"
 IMAGE_FSTYPES:hdsusb = "tar.bz2"
 IMAGE_ROOTFS_MAXSIZE:hdsusb = ""
 IMAGE_POSTPROCESS_COMMAND:append:hdsusb = " hds_usb_transport "
@@ -54,6 +58,39 @@ hds_usb_marcaj_rootfs() {
 	esac
 }
 
+# V21B (14.11.2026) / DHD0412A (04.12.2026): masinile cu pornirea mica a NOASTRA in memoria interna (HDS_MASINI_STICK_PROPRIU):
+# arhiva _stick.zip cu hdsatelit-<masina>/{rootfs.tar.bz2, imageversion}; files/hds-pornire-stick face din ea radacina.ext4
+# si swap.img la prima pornire. .nfi-ul pornirii mici se adauga la publicare (oe-build/uneste_arhiva_dreambox.py).
+def hds_usb_stick_propriu(d, deploy, nume, masina):
+    import os
+    import shutil
+    import zipfile
+    tar = os.path.join(deploy, nume + '.tar.bz2')
+    if not os.path.isfile(tar):
+        # Dreambox 3.2 (dm500hd, dm800se): dreambox-tar.inc a mutat arhiva in ${IMAGE_NAME}_flash.zip (<masina>/rootfs.tar.bz2)
+        flash = os.path.join(d.getVar('DEPLOY_DIR_IMAGE'), nume + '_flash.zip')
+        if not os.path.isfile(flash):
+            bb.fatal('USB: lipseste %s.tar.bz2 si %s_flash.zip' % (nume, nume))
+        with zipfile.ZipFile(flash) as z, z.open(masina + '/rootfs.tar.bz2') as sursa, open(tar + '.partial', 'wb') as tinta:
+            shutil.copyfileobj(sursa, tinta)
+        os.replace(tar + '.partial', tar)
+    versiune = '%s-%s.%s\n' % (d.getVar('DISTRO_NAME'), d.getVar('DISTRO_VERSION'), d.getVar('DATE'))
+    dosar = 'hdsatelit-%s' % masina
+    # Direct in DEPLOY_DIR_IMAGE (ca _flash.zip din dreambox-tar.inc): portile smoke si vendor (postfunctii ale lui
+    # do_image_complete) ruleaza INAINTEA copierii sstate din IMGDEPLOYDIR (sstate.bbclass pune sstate_task_postfunc dupa
+    # celelalte postfunctii), deci acolo cauta ele DEPLOY_DIR_IMAGE/HDS_MARCAJ_ZIP.
+    os.makedirs(d.getVar('DEPLOY_DIR_IMAGE'), exist_ok=True)
+    iesire = os.path.join(d.getVar('DEPLOY_DIR_IMAGE'), nume + '_stick.zip')
+    temporar = iesire + '.partial'
+    try:
+        with zipfile.ZipFile(temporar, 'w', compression=zipfile.ZIP_STORED, allowZip64=True) as arhiva:
+            arhiva.writestr(dosar + '/imageversion', versiune)
+            arhiva.write(tar, dosar + '/rootfs.tar.bz2')
+        os.replace(temporar, iesire)
+    finally:
+        if os.path.exists(temporar):
+            os.unlink(temporar)
+
 python hds_usb_transport() {
     import gzip
     import os
@@ -61,14 +98,17 @@ python hds_usb_transport() {
 
     masina = d.getVar('MACHINE')
     mb = d.getVar('MACHINEBUILD')
-    perechi = {'vusolose': 'vusolose', 'h8': 'zgemmah82hplus', 'h8se': 'zgemmah8se'}
+    perechi = {'vusolose': 'vusolose', 'h8': 'zgemmah82hplus', 'h8se': 'zgemmah8se', 'dm500hd': 'dm500hd', 'dm800': 'dm800'}
     if d.getVar('HDS_VARIANTA') != 'usb' or perechi.get(masina) != mb:
-        bb.fatal('Transportul USB este pregatit numai pentru vusolose, zgemmah82hplus (h8) si zgemmah8se (h8se)')
+        bb.fatal('Transportul USB este pregatit numai pentru vusolose, zgemmah82hplus (h8), zgemmah8se (h8se), dm500hd si dm800')
     deploy = d.getVar('IMGDEPLOYDIR')
     nume = d.getVar('IMAGE_NAME')
     asteptat = '%s-%s-%s-%s' % (d.getVar('DISTRO_NAME'), d.getVar('DISTRO_VERSION'), mb, d.getVar('DATE'))
     if nume != asteptat:
         bb.fatal('USB: numele imaginii nu respecta distro-versiune-model-data')
+    if masina in (d.getVar('HDS_MASINI_STICK_PROPRIU') or '').split():
+        hds_usb_stick_propriu(d, deploy, nume, masina)
+        return
     # OE 6.0 foloseste IMAGE_NAME.tar.bz2. Acceptam si sufixul .rootfs
     # al altor versiuni OE, dar nu alegem in tacere intre doua arhive.
     candidati = [os.path.join(deploy, nume + sufix)

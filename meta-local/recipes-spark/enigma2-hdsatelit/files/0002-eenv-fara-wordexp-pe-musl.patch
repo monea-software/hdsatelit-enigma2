@@ -1,0 +1,122 @@
+RST0812A (09.12.2026, GI S8120, proba 2 la Wlad): eEnv rezolva ${nume} si $nume fara wordexp pe musl. wordexp din musl cu
+WRDE_NOCMD respinge acoladele (WRDE_BADCHAR), deci toate caile (${prefix}, ${datadir}, ${libdir}) ieseau goale; in plus porneste
+/bin/sh la fiecare apel. Pe glibc ramane wordexp.
+
+Upstream-Status: Inappropriate [HD Satelit, numai spark (musl)]
+
+--- a/lib/base/eenv.cpp.in
++++ b/lib/base/eenv.cpp.in
+@@ -1,7 +1,9 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#ifdef __GLIBC__
+ #include <wordexp.h>
++#endif
+ #include <lib/base/eenv.h>
+ #include <lib/base/eerror.h>
+ 
+@@ -44,6 +46,95 @@
+ 	}
+ }
+ 
++#ifndef __GLIBC__
++/*
++ * RST0812A (09.12.2026, GI S8120, proba 2 la Wlad): pe musl wordexp() cu WRDE_NOCMD respinge acoladele (WRDE_BADCHAR), deci
++ * "${prefix}", "${datadir}/enigma2/..." nu se rezolvau niciodata: initialize() punea toate caile pe "" (jurnalul receptorului:
++ * "resolveVar: bad character" si setenv('prefix', '', 1)), PYTHONPATH gol, pal.png, mytest.py, temele si fonturile negasite.
++ * Si cand merge, wordexp din musl porneste /bin/sh la fiecare apel (lent pe sh4, iar resolve() se cheama la fiecare cale).
++ * Aici: aceeasi rezolvare facuta pe loc, fara shell: ${nume} si $nume se iau din mediu (o valoare care contine iar $ se
++ * rezolva si ea, cel mult HDS_EENV_ADANCIME niveluri), restul textului ramane neschimbat. O variabila nedefinita da eroarea
++ * de pana acum (WRDE_UNDEF: "bad value"), ${...} fara nume valid da "bad character"; la eroare dest ramane neatins.
++ * Pe glibc ramane wordexp, ca pana acum.
++ */
++#define HDS_EENV_ADANCIME 8
++
++static bool hdsEenvNume(char c, bool primul)
++{
++	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || (!primul && c >= '0' && c <= '9');
++}
++
++static int hdsEenvRezolva(std::string &out, const char *src, int adancime)
++{
++	if (adancime > HDS_EENV_ADANCIME)
++	{
++		eDebug("eEnv::resolveVar: syntax error");
++		return -1;
++	}
++	for (const char *c = src; *c; ++c)
++	{
++		if (*c != '$')
++		{
++			out += *c;
++			continue;
++		}
++		std::string nume;
++		if (c[1] == '{')
++		{
++			const char *sf = strchr(c + 2, '}');
++			if (!sf || sf == c + 2)
++			{
++				eDebug("eEnv::resolveVar: bad character");
++				return -1;
++			}
++			nume.assign(c + 2, sf - (c + 2));
++			for (size_t k = 0; k < nume.size(); ++k)
++				if (!hdsEenvNume(nume[k], k == 0))
++				{
++					eDebug("eEnv::resolveVar: bad character");
++					return -1;
++				}
++			c = sf;
++		}
++		else if (hdsEenvNume(c[1], true))
++		{
++			const char *sf = c + 1;
++			while (hdsEenvNume(*sf, false))
++				++sf;
++			nume.assign(c + 1, sf - (c + 1));
++			c = sf - 1;
++		}
++		else
++		{
++			out += '$';
++			continue;
++		}
++		const char *val = getenv(nume.c_str());
++		if (!val)
++		{
++			eDebug("eEnv::resolveVar: bad value");
++			return -1;
++		}
++		if (strchr(val, '$'))
++		{
++			if (hdsEenvRezolva(out, val, adancime + 1) < 0)
++				return -1;
++		}
++		else
++			out += val;
++	}
++	return 0;
++}
++
++int eEnv::resolveVar(std::string &dest, const char *src)
++{
++	std::string out;
++	if (hdsEenvRezolva(out, src, 0) < 0)
++		return -1;
++	dest.append(out);
++	return 0;
++}
++#else
+ int eEnv::resolveVar(std::string &dest, const char *src)
+ {
+ 	size_t i = 0;
+@@ -92,6 +183,7 @@
+ 	wordfree(&p);
+ 	return ret;
+ }
++#endif
+ 
+ int eEnv::resolveVar(std::string &dest, const std::string &src)
+ {

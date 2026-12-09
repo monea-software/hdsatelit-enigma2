@@ -467,12 +467,13 @@ def _oraPerete():
 
 
 def disponibil():
-	"""Functia merge numai daca verificarea semnaturii se poate face pe receptor (python3-cryptography)."""
+	"""Functia merge numai daca verificarea semnaturii se poate face pe receptor: python3-cryptography sau, unde lipseste
+	(GI S8120, SH4, fara Rust), libcrypto prin ctypes (HdsSemnatura.poateVerifica, cu vectorul RFC 8032; SPK0512C).
+	Restul asistentei foloseste numai urllib si ssl din biblioteca standard."""
 	if HdsSemnatura is None:
 		return False
 	try:
-		import cryptography  # noqa: F401
-		return True
+		return bool(HdsSemnatura.poateVerifica())
 	except Exception:
 		return False
 

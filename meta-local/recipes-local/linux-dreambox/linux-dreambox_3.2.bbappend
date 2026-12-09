@@ -33,3 +33,20 @@ pkg_postinst:kernel-image:dm800se() {
 pkg_postrm:kernel-image:dm800se() {
 :
 }
+
+# DM500HD (DHD0412A, 04.12.2026): ca DM800SE, pornirea mica a noastra in memoria interna si sistemul intreg pe discul eSATA.
+# Linia nucleului fixata pe jffs2 numai citire (hds-pornire-stick nu scrie memoria interna). Placa nu are USB gazda, deci
+# fara usbcore. Sigla Dream (bootlogo-dm500hd) ramane in autoexec: pe ea scrie pornirea mica ce are de facut omul.
+CMDLINE:dm500hd = "root=/dev/mtdblock3 rootfstype=jffs2 ro ${CMDLINE_CONSOLE}"
+pkg_preinst:kernel-image:dm500hd() {
+:
+}
+pkg_prerm:kernel-image:dm500hd() {
+:
+}
+pkg_postinst:kernel-image:dm500hd() {
+:
+}
+pkg_postrm:kernel-image:dm500hd() {
+:
+}

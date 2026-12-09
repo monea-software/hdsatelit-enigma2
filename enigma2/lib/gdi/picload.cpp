@@ -19,8 +19,8 @@ DEFINE_REF(ePicLoad);
 
 static std::string getSize(const char* file)
 {
-	struct stat64 s;
-	if (stat64(file, &s) < 0)
+	struct stat s;
+	if (stat(file, &s) < 0)
 		return "";
 	char tmp[32];
 	snprintf(tmp, sizeof(tmp), "%lld kB", (long long)s.st_size / 1024);
