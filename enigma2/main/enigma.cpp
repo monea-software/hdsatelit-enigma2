@@ -454,8 +454,19 @@ void dump_malloc_stats(void)
 #if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
 	struct mallinfo2 mi = mallinfo2(); /* mallinfo is deprecated and overflows past 2 GB */
 	eDebug("MALLOC: %zu total", mi.uordblks);
-#else
+#elif defined(__GLIBC__)
 	struct mallinfo mi = mallinfo();
 	eDebug("MALLOC: %d total", mi.uordblks);
+#else
+	/* HDSatelit (SPK0512B): musl n-are mallinfo; aici memoria de date a procesului (/proc/self/statm, campul 6) */
+	long pagini = 0, date = 0;
+	FILE *f = fopen("/proc/self/statm", "r");
+	if (f)
+	{
+		if (fscanf(f, "%ld %*s %*s %*s %*s %ld", &pagini, &date) != 2)
+			date = 0;
+		fclose(f);
+	}
+	eDebug("MALLOC: %ld total (statm data)", date * sysconf(_SC_PAGESIZE));
 #endif
 }

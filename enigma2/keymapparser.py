@@ -67,8 +67,11 @@ def parseKeys(context, filename, actionmap, device, keys, help=True):
 # Telecomenzile Vu+ Duo 4K Lite: driverul placii numeste telecomanda in infrarosu "vuplus remote control", iar cea
 # Bluetooth "VUPLUS-BLE-RCU"; amandoua primesc tastele telecomenzii Vu+ obisnuite ("dreambox advanced remote control
 # (native)"). Pe celelalte receptoare nu exista dispozitive cu aceste nume, deci legaturile in plus nu se folosesc.
+# SPK0512C (06.12.2026): pe placile Spark (GI S8120) telecomanda vine prin lircd, al carui dispozitiv uinput se numeste
+# "remote control" (stlirc, lirc-0.9.0-rename_input_device.patch): primeste si el tastele telecomenzii obisnuite, deci
+# si < si > care sterg in campurile de text (parola Wi-Fi), ca pe celelalte receptoare.
 DEVICE_ALIASES = {
-	"dreambox advanced remote control (native)": ("vuplus remote control", "VUPLUS-BLE-RCU"),
+	"dreambox advanced remote control (native)": ("vuplus remote control", "VUPLUS-BLE-RCU", "remote control"),
 }
 
 
