@@ -23,8 +23,7 @@
 # Un ecran de setari la care duc doua intrari (avsetup, usage) are randurile sub amandoua; in rezultate ramane drumul
 # care se potriveste mai bine.
 #
-# Traseele TV/web pregatesc XML pe lucratorul comun si primesc un index complet pe UI; API-ul index() ramane sincron.
-# Indexul se reface numai cand se schimba limba, nivelul, menu.xml / setup.xml,
+# Indexul se face o data, la prima cautare, si se reface numai cand se schimba limba, nivelul, menu.xml / setup.xml,
 # SystemInfo-ul din requires=, rezultatul unui conditional= sau randurile inscrise; valorile de acum se citesc la
 # afisare, numai pentru rezultatele aratate. Valoarea se arata numai la setarile simple (Da / Nu, alegeri, numere,
 # glisoare), niciodata la texte (parole, chei, adrese). Conditional= se evalueaza fara eval: numai setari config,
@@ -39,8 +38,6 @@
 # Fisierul nu importa nimic din enigma2 la incarcare: il folosesc ecranul, interfata web si probele de pe PC.
 
 import ast
-from functools import lru_cache
-import functools
 import os
 import re
 import unicodedata
@@ -130,8 +127,6 @@ REGISTRU = {
 		(N_("Repornește interfața când nu mai răspunde"), "config.hds_paznic.interfata", ""),
 		(N_("Așteaptă înainte de repornire"), "config.hds_paznic.asteptare", ""),
 		(N_("Eliberează memoria decodorului în standby"), "config.hds_paznic.repornire_noapte", ""),
-		(N_("Repornește forțat când oprirea se agață"), "config.hds_paznic.repornire_fortata",
-			N_("repornire agățată oprire blocată multiboot priză")),
 	),
 	"hds_procesor": (      # Screens/HdsProcesor.py
 		(N_("Modul de lucru"), "config.hds_procesor.mod", ""),
@@ -242,14 +237,6 @@ _ULTIMA_SCANARE_PLUGIN = 0.0
 _CEAS_PLUGIN = None
 _CONTEXT_PLUGIN = None
 _DESCHIDERI_PLUGIN = []
-# Numai eTimer publica. Workerul comun pastreaza separat arborii XML,
-# astfel incat API-ul sincron sa nu poata modifica o lectura in curs.
-_XML_PREGATIT = {}
-_PREGATIRE = None
-_CEAS_INDEX = None
-_ASTEAPTA_INDEX = []
-_EPOCA_INDEX = 0
-_INDEX_PREGATIT = {"semn": None, "index": None}
 
 
 def _jurnal(text):
@@ -275,17 +262,6 @@ _NU_LITERE = re.compile(r"[\W_]+", re.UNICODE)
 
 
 def normalizeaza(text):
-	if isinstance(text, str) and len(text) <= 4096:
-		return _normalizeazaMemorat(text)
-	return _normalizeazaDirect(text)
-
-
-@functools.lru_cache(maxsize=1024)
-def _normalizeazaMemorat(text):
-	return _normalizeazaDirect(text)
-
-
-def _normalizeazaDirect(text):
 	"""Textul de cautare: litere mici, fara diacritice (ă â î ș ț, s si t cu sedila, si cele din alte limbi), semnele
 	devin spatii. „Setări & Sunet” -> „setari sunet”."""
 	if not text:
@@ -293,252 +269,6 @@ def _normalizeazaDirect(text):
 	t = unicodedata.normalize("NFKD", str(text).casefold())
 	t = "".join(c for c in t if not unicodedata.combining(c))
 	return " ".join(x for x in _NU_LITERE.split(t) if x)
-
-
-# ------------------------------------------------------------------ a doua trecere (CAU0512A, Eduard 05.12 14:40)
-# Prima trecere (Intrare.scor) e cea de dinainte, neschimbata: fiecare cuvant trebuie sa fie undeva. Cand ea da putine
-# rezultate (TREAPTA2_SUB), a doua trecere le adauga DUPA ele pe cele gasite mai larg, ca un ajutor care intelege cum
-# scriu oamenii: cuvintele de legatura („nu”, „am”, „cum”, „the”...) nu mai sunt cerute, un cuvant cu terminatie
-# („ceasul”, „subtitrarile”) gaseste radacina lui, o greseala de tastare mica („subtirari”, „ceaz”) gaseste cuvantul bun
-# (distanta 1 la 4-7 litere, 2 de la 8), iar sinonimele din dictionarul cautarii (pachetul hdsatelit-cauta-dictionar,
-# cuvintele oamenilor in limba meniului, romana si engleza) se potrivesc si ele. Potrivirile se fac pe cuvinte intregi
-# sau pe inceputul lor (niciodata „port” in „sport”), o data pe cuvantul cautat, pe vocabularul indexului (nu pe fiecare
-# intrare): pe un receptor MIPS costul ramane cel al primei treceri.
-TREAPTA2_SUB = 10          # a doua trecere numai cand prima a gasit mai putin de atatea
-PRAG_PUTERNIC = 5          # scorul pe cuvant (prima trecere) peste care un rezultat ramane inaintea raspunsurilor
-MAX_CORECTURI = 25         # cuvintele bune propuse pentru un cuvant scris gresit (toate formele lui: „actualizare”, „actualizari”)
-MIN_FUZZY = 4              # cuvintele mai scurte nu se corecteaza (prea multe potriviri intamplatoare)
-MAX_CANDIDATI = 80         # cuvintele incercate cu distanta de editare pentru un cuvant scris gresit
-# terminatiile mai lungi de doua litere care lasa radacina (articolul si pluralul in romana, cateva in engleza)
-TERMINATII = frozenset("ului urile elor ilor lor ile ele uri ul ing ings ed ers ies".split())
-# cuvintele de legatura din limbile meniului (fara diacritice, ca normalizeaza): nu sunt cerute in a doua trecere,
-# dar daca se potrivesc tot adauga la scor
-CUVINTE_GOALE = frozenset(normalizeaza(_w) for _w in (
-	# ro
-	"nu am ai are un o una unei unui la de din pe cu si sa se ce cum unde cand care este e sunt imi mi ma meu mea mele "
-	"vreau vrea as pot poate trebuie fac face pentru in sau ca mai foarte tot toate nici acum mie lui ei il le "
-	# en
-	"i my me the a an to of on for is are not no how do does can cant want where what with and or it its dont doesnt "
-	"there please "
-	# de
-	"ich mein meine der die das ein eine nicht kein keine wie wo was ist und oder mit fur zu im auf "
-	# fr
-	"je mon mes les une des du pas ne comment ou quoi est et avec pour sur dans "
-	# es / it / pt
-	"yo mi el los las del como donde que y con para por io il lo gli di non come dove che eu meu minha os as um uma "
-	"do da nao em "
-	# nl / pl / cs / hu
-	"ik mijn het een niet geen hoe waar wat en met voor op ja moj nie jak gdzie co jest z w muj jak kde je s v az egy "
-	"nem hogyan hol mi van es "
-	# ru / uk / tr / ar
-	"я мои мой не как где что это и с на в мій як де що це і з ben benim bir ve ile nasil nerede ne bu icin "
-	"لا كيف اين ما في على من مع و").split())
-
-
-def _distanta(a, b, maxim):
-	"""Distanta de editare (inlocuire, adaugare, stergere, doua litere schimbate intre ele), oprita peste `maxim`:
-	maxim + 1 inseamna „prea departe”. Cuvintele sunt scurte (sub 30 de litere)."""
-	la, lb = len(a), len(b)
-	if abs(la - lb) > maxim:
-		return maxim + 1
-	if a == b:
-		return 0
-	anterior = None
-	rand = list(range(lb + 1))
-	for i in range(1, la + 1):
-		nou = [i] + [0] * lb
-		ai = a[i - 1]
-		minim = i
-		for j in range(1, lb + 1):
-			cost = 0 if ai == b[j - 1] else 1
-			v = min(rand[j] + 1, nou[j - 1] + 1, rand[j - 1] + cost)
-			if anterior is not None and i > 1 and j > 1 and ai == b[j - 2] and a[i - 2] == b[j - 1]:
-				v = min(v, anterior[j - 2] + 1)
-			nou[j] = v
-			if v < minim:
-				minim = v
-		if minim > maxim:
-			return maxim + 1
-		anterior, rand = rand, nou
-	return rand[lb] if rand[lb] <= maxim else maxim + 1
-
-
-def _bigrame(cuvant):
-	c = "^" + cuvant
-	return set(c[k:k + 2] for k in range(len(c) - 1))
-
-
-def _maximGreseli(cuvant):
-	n = len(cuvant)
-	if n < MIN_FUZZY:
-		return 0
-	return 1 if n < 8 else 2
-
-
-class Vocabular(object):
-	"""Cuvintele indexului (titluri, cuvinte de cautare, sinonime), facut o data pe index, la prima cautare larga.
-	potriviri(c) -> (exacte, apropiate): cuvintele care incep cu c; cele care sunt radacina lui c („ceas” pentru
-	„ceasul”) sau sunt la o greseala de tastare de el (tot sau inceputul lor)."""
-
-	def __init__(self, cuvinte):
-		import bisect
-		self._bisect = bisect
-		self.lista = sorted(set(w for w in cuvinte if w))
-		self.toate = frozenset(self.lista)
-		self._bg = None
-		self._memorie = {}
-
-	def _indexBigrame(self):
-		if self._bg is None:
-			bg = {}
-			for nr, w in enumerate(self.lista):
-				if len(w) >= MIN_FUZZY - 1:
-					for b in _bigrame(w[:16]):
-						bg.setdefault(b, []).append(nr)
-			self._bg = bg
-		return self._bg
-
-	def _incepCu(self, c):
-		lista = self.lista
-		k = self._bisect.bisect_left(lista, c)
-		rez = set()
-		while k < len(lista) and lista[k].startswith(c):
-			rez.add(lista[k])
-			k += 1
-			if len(rez) > 400:
-				break
-		return rez
-
-	def _corecturi(self, c):
-		d = _maximGreseli(c)
-		if not d:
-			return set()
-		bg = self._indexBigrame()
-		mele = _bigrame(c)
-		prag = max(1, len(mele) - 2 * d)
-		numar = {}
-		for b in mele:
-			for nr in bg.get(b, ()):
-				numar[nr] = numar.get(nr, 0) + 1
-		# cei mai apropiati candidati intai (cele mai multe bigrame comune), cel mult MAX_CANDIDATI incercati: pe un
-		# procesor lent distanta se calculeaza pentru zeci de cuvinte, nu pentru tot vocabularul
-		candidati = sorted((n, nr) for nr, n in numar.items() if n >= prag)
-		gasite = []
-		for n, nr in reversed(candidati[-MAX_CANDIDATI:]):
-			w = self.lista[nr]
-			if len(w) < MIN_FUZZY or len(w) < len(c) - d:
-				continue
-			# tot cuvantul, sau inceputul lui (omul inca scrie)
-			dist = _distanta(c, w, d)
-			if dist > d and len(w) > len(c):
-				dist = _distanta(c, w[:len(c)], d)
-				if dist > d:
-					dist = min(_distanta(c, w[:len(c) + 1], d), _distanta(c, w[:len(c) - 1], d))
-			if dist <= d:
-				gasite.append((dist, len(w), w))
-		gasite.sort()
-		return set(w for _d, _l, w in gasite[:MAX_CORECTURI])
-
-	def potriviri(self, c):
-		rez = self._memorie.get(c)
-		if rez is not None:
-			return rez
-		exacte = self._incepCu(c)
-		apropiate = set()
-		if any(ch.isdigit() for ch in c):
-			# un cuvant cu cifre (ac3, dvb-t2, 4k, „setari0” scris din greseala) se potriveste numai la inceputul
-			# cuvintelor: fara radacina si fara corecturi („ac3” nu e „ac4”)
-			rez = (frozenset(exacte), frozenset())
-			self._memorie[c] = rez
-			return rez
-		# radacina: „ceasul” -> „ceas”, „subtitrarile” -> „subtitrari”, „channels” -> „channel” (radacina de macar 4
-		# litere, terminatia de 1-2 litere sau una din TERMINATII); cantareste cat cuvantul intreg
-		for k in range(max(MIN_FUZZY, len(c) - 5), len(c)):
-			if c[:k] in self.toate and (len(c) - k <= 2 or c[k:] in TERMINATII):
-				exacte.add(c[:k])
-		if not exacte:
-			apropiate = self._corecturi(c)
-		rez = (frozenset(exacte), frozenset(apropiate))
-		if len(self._memorie) > 512:
-			self._memorie.clear()
-		self._memorie[c] = rez
-		return rez
-
-
-# ------------------------------------------------------------------ dictionarul cautarii (CAU0512A)
-# Pachetul hdsatelit-cauta-dictionar (separat de enigma2, actualizat prin feed): cate un fisier <limba>.json in
-# DOSAR_DICTIONAR, {"v": versiunea, "limba": "ro", "chei": {cheie: "fraza|fraza|..."}}, frazele deja normalizate (ca
-# normalizeaza) cand s-a facut pachetul: cum scriu oamenii fiecare meniu, setare si raspuns, in limba lor. Cheile sunt
-# stabile, nu titluri: „m:<entryID>” (meniu sau intrare), „s:<cheia setup.xml>:<config...>” (rand din setup.xml),
-# „r:<entryID>:<config... sau textul>” (randurile ecranelor noastre, REGISTRU), „a:<id>” (raspunsurile la problemele
-# dese). Se citesc limba meniului, romana si engleza. Fara pachet totul merge ca inainte (fara sinonime).
-DOSAR_DICTIONAR = "/usr/share/hdsatelit-cauta-dictionar"
-MAX_DICTIONAR = 4 * 1024 * 1024        # un fisier mai mare nu se citeste (pachet stricat)
-_DICTIONAR = {}                        # (dosar, limbi) -> (semnele fisierelor, dictionarul)
-_GENERATIE_DICTIONAR = [0]             # creste la fiecare citire noua (semnul indexului, nu id())
-
-
-def limbiDictionar(limba):
-	"""Limbile citite pentru limba meniului („pt_BR” -> pt, apoi ro si en), fara dubluri."""
-	scurta = (limba or "").split("_")[0].lower()
-	rez = []
-	for lb in (scurta, "ro", "en"):
-		if lb and lb.isalpha() and len(lb) <= 3 and lb not in rez:
-			rez.append(lb)
-	return tuple(rez)
-
-
-def _semnDictionar(dosar, limbi):
-	semne = []
-	for lb in limbi:
-		try:
-			st = os.stat(os.path.join(dosar, lb + ".json"))
-			semne.append((lb, st.st_size, st.st_mtime_ns))
-		except OSError:
-			semne.append((lb, None, None))
-	return tuple(semne)
-
-
-def citesteDictionar(dosar=None, limba=None):
-	"""{cheie: "fraza|fraza"} din limbile limbiDictionar(limba); {} fara pachet. Numai fisiere (merge pe lucrator);
-	refacut cand se schimba fisierele."""
-	dosar = dosar or DOSAR_DICTIONAR
-	limbi = limbiDictionar(limba if limba is not None else limbaMeniului())
-	semn = _semnDictionar(dosar, limbi)
-	vechi = _DICTIONAR.get((dosar, limbi))
-	if vechi is not None and vechi[0] == semn:
-		return vechi[1]
-	import json
-	rez = {}
-	for lb, marime, _m in semn:
-		if marime is None or marime > MAX_DICTIONAR:
-			continue
-		try:
-			with open(os.path.join(dosar, lb + ".json"), "rb") as f:
-				date = json.loads(f.read().decode("utf-8"))
-			chei = date.get("chei") if isinstance(date, dict) else None
-			if not isinstance(chei, dict):
-				continue
-			for k, v in chei.items():
-				if not isinstance(k, str) or not isinstance(v, str) or len(k) > 200 or not v:
-					continue
-				v = v[:2000]
-				rez[k] = (rez[k] + "|" + v) if k in rez else v
-		except Exception as eroare:
-			_jurnal("dictionarul %s: %s" % (lb, eroare))
-	if len(_DICTIONAR) > 4:
-		_DICTIONAR.clear()
-	_GENERATIE_DICTIONAR[0] += 1
-	_DICTIONAR[(dosar, limbi)] = (semn, rez)
-	return rez
-
-
-def generatieDictionar(dictionar):
-	"""Semnul unui dictionar dat de citesteDictionar (pentru semnul indexului): (generatia, numarul cheilor)."""
-	for semn, d in list(_DICTIONAR.values()):
-		if d is dictionar:
-			return (semn, len(d))
-	return (None, len(dictionar or {}))
 
 
 def _tr(text):
@@ -732,28 +462,9 @@ def cerintaMeniu(nume, SystemInfo):
 	return bool(SystemInfo.get(nume, False))
 
 
-def cerintaSetup(nume, SystemInfo, config=None):
-	"""requires= din setup.xml, ca Setup.includeElement: chei SystemInfo sau setari config.*, mai multe cu ';', '!' in
-	fata = negat; o setare config.* care nu exista ascunde randul. REV0212B (02.12.2026): inainte tot textul era luat ca
-	nume de cheie, deci randurile cu „!” (Aspectul listei de canale, tema Simplu) sau cu ';' (intarzierea AC3/PCM)
-	lipseau din cautare desi ecranul le arata."""
-	if not nume:
-		return True
-	for c in [c.strip() for c in nume.split(";") if c.strip()]:
-		negat = c.startswith("!")
-		if negat:
-			c = c[1:].strip()
-		if c.startswith("config."):
-			el = element(c, config)
-			if el is None:
-				return False
-			v = getattr(el, "value", None)
-			rezultat = bool(v) and str(v).lower() not in ("0", "disable", "false", "no", "off")
-		else:
-			rezultat = bool(SystemInfo.get(c, False))
-		if negat == rezultat:
-			return False
-	return True
+def cerintaSetup(nume, SystemInfo):
+	"""requires= din setup.xml, ca Setup.addItems: SystemInfo.get(nume, False), fara „!”."""
+	return not nume or bool(SystemInfo.get(nume, False))
 
 
 def copiiVizibili(nod, nivel, SystemInfo):
@@ -947,12 +658,6 @@ def _evalueaza(nod, config):
 	raise _Necunoscut(type(nod).__name__)
 
 
-@lru_cache(maxsize=512)
-def _conditieParsata(expresie):
-	# Numai sintaxa se memoreaza. Valorile config se citesc la fiecare evaluare.
-	return ast.parse(expresie, mode="eval").body
-
-
 def conditieAdevarata(expresie, config=None):
 	"""conditional= din setup.xml, ca Setup.conditieAdevarata, fara eval: o expresie care nu se poate evalua (sau o
 	setare care lipseste) arata randul."""
@@ -962,7 +667,7 @@ def conditieAdevarata(expresie, config=None):
 		except Exception:
 			return True
 	try:
-		return bool(_evalueaza(_conditieParsata((expresie or "").strip()), config))
+		return bool(_evalueaza(ast.parse((expresie or "").strip(), mode="eval").body, config))
 	except Exception:
 		return True
 
@@ -975,7 +680,7 @@ def randuriSetup(nodSetup, nivel, SystemInfo, config):
 	for x in nodSetup:
 		if x.tag != "item" or _nivelNod(x) > nivel:
 			continue
-		if not cerintaSetup(x.get("requires"), SystemInfo, config):
+		if not cerintaSetup(x.get("requires"), SystemInfo):
 			continue
 		cond = x.get("conditional")
 		if cond and not conditieAdevarata(cond, config):
@@ -995,11 +700,10 @@ class Intrare(object):
 	un rand de setari („rand”). `nod` = nodul din menu.xml al meniului sau al intrarii care deschide ecranul; `parinti` =
 	meniurile de deasupra, de la meniul principal pana la cel care o contine."""
 	__slots__ = ("cheie", "fel", "titlu", "nume", "drum", "entryID", "setup", "setare", "web", "ajutor", "ordine",
-		"nod", "parinti", "_variante", "_cuvTitlu", "_drum", "_cuvDrum", "_alte", "_textSecret", "_configPlugin", "_siPlugin",
-		"_sin", "_sinFraze", "cheieDictionar", "date")
+		"nod", "parinti", "_variante", "_cuvTitlu", "_drum", "_cuvDrum", "_alte", "_textSecret", "_configPlugin", "_siPlugin")
 
 	def __init__(self, cheie, fel, titlu, nume, drum, entryID, nod, parinti, ordine, setup="", setare="", web="",
-			ajutor="", variante=(), drumuri=(), alte=(), sinonime="", cheieDictionar="", date=None):
+			ajutor="", variante=(), drumuri=(), alte=()):
 		self.cheie = cheie
 		self.fel = fel
 		self.titlu = titlu
@@ -1028,12 +732,6 @@ class Intrare(object):
 		self._drum = " ".join(d)
 		self._cuvDrum = self._drum.split()
 		self._alte = " ".join(normalizeaza(t) for t in alte if t)
-		# CAU0512A: sinonimele din dictionarul cautarii, deja normalizate la constructie, frazele despartite cu „|”;
-		# se cauta numai in a doua trecere (Index._cautaLarg)
-		self.cheieDictionar = cheieDictionar
-		self._sinFraze = sinonime or ""
-		self._sin = tuple(sorted(set(self._sinFraze.replace("|", " ").split()))) if sinonime else ()
-		self.date = date              # raspunsurile la problemele dese (fel „raspuns”): datele lor
 
 	def dublura(self):
 		"""Cheia dupa care doua rezultate sunt acelasi lucru (randurile aceluiasi ecran de setari sub doua intrari)."""
@@ -1117,131 +815,19 @@ class Index(object):
 		cuvinte = intreg.split()
 		gasite = []
 		for i in self.intrari:
-			if i.fel == "raspuns":
-				continue           # raspunsurile la problemele dese vin dupa, cu a doua trecere (_cautaLarg)
 			s = i.scor(cuvinte, intreg)
 			if s is not None:
 				gasite.append((-s, i.ordine, i))
 		gasite.sort(key=lambda x: (x[0], x[1]))
 		rez, vazute = [], set()
-		puternice = 0          # cate rezultate de la inceput se potrivesc bine (cuvintele in titlu, nu numai in descriere)
-		for s, _o, i in gasite:
+		for _s, _o, i in gasite:
 			d = i.dublura()
 			if d in vazute:
 				continue
 			vazute.add(d)
 			rez.append(i)
-			if -s >= PRAG_PUTERNIC * len(cuvinte):
-				puternice = len(rez)
 			if len(rez) >= maxim:
 				break
-		try:
-			# CAU0512A: raspunsurile la problemele dese, mereu: dupa rezultatele care se potrivesc bine si inaintea celor
-			# gasite numai prin descriere sau drum („ceasul nu se vede” aduce intai raspunsul); apoi, cand prima trecere a
-			# gasit putin, restul celei de a doua
-			if len(cuvinte) < 2:
-				puternice = len(rez)       # un singur cuvant e numele unui meniu, nu o problema: raspunsurile la coada
-			raspunsuri = self._cautaLarg(cuvinte, intreg, vazute, raspunsuri=True) if puternice < maxim else []
-			if raspunsuri:
-				rez[puternice:puternice] = raspunsuri
-				del rez[maxim:]
-			if len(rez) < min(TREAPTA2_SUB, maxim):
-				for i in self._cautaLarg(cuvinte, intreg, vazute):
-					rez.append(i)
-					if len(rez) >= maxim:
-						break
-		except Exception as eroare:
-			_jurnal("a doua trecere: %s" % eroare)
-		return rez
-
-	# ------------------------------------------------------------ a doua trecere (vezi TREAPTA2_SUB)
-
-	def vocabular(self):
-		"""Vocabularul si, pentru fiecare intrare, multimile ei de cuvinte (titlu, sinonime, cuvinte de cautare, drum);
-		facute o data, refacute cand lista intrarilor se schimba (pluginurile adaugate)."""
-		semn = (id(self.intrari), len(self.intrari))
-		v = getattr(self, "_vocabular", None)
-		if v is not None and v[0] == semn:
-			return v[1], v[2]
-		seturi, toate = [], set()
-		for i in self.intrari:
-			t = frozenset(i._cuvTitlu)
-			s = frozenset(i._sin)
-			a = frozenset(i._alte.split())
-			d = frozenset(i._cuvDrum)
-			seturi.append((t, s, a, d))
-			toate |= t
-			toate |= s
-			toate |= a
-		voc = Vocabular(toate)
-		self._vocabular = (semn, voc, seturi)
-		return voc, seturi
-
-	def _cautaLarg(self, cuvinte, intreg, vazute, raspunsuri=False):
-		"""Rezultatele celei de a doua treceri, fara cele deja date de prima (`vazute`, cheile dublura()); numai
-		raspunsurile la problemele dese (raspunsuri=True) sau numai restul."""
-		voc, seturi = self.vocabular()
-		unice = []
-		for c in cuvinte:
-			if c not in unice:
-				unice.append(c)
-		continut = [c for c in unice if c not in CUVINTE_GOALE] or unice
-		# unul sau doua cuvinte cu inteles: toate („codarea xyzq” nu gaseste nimic, ca inainte); de la trei, macar doua si
-		# macar jumatate („cum pun ceasul pe ecran”: „pun” poate lipsi)
-		necesar = len(continut) if len(continut) <= 2 else max(2, (len(continut) + 1) // 2)
-		pot = dict((c, voc.potriviri(c)) for c in unice)
-		if not any(ex or ap for ex, ap in pot.values()):
-			return []
-		gasite = []
-		for nr, i in enumerate(self.intrari):
-			if (i.fel == "raspuns") != raspunsuri:
-				continue
-			t, s, a, d = seturi[nr]
-			scor = 0.0
-			propriu = False
-			potrivite = 0
-			for c in unice:
-				ex, ap = pot[c]
-				if ex and not t.isdisjoint(ex):
-					w = 6
-				elif ex and not s.isdisjoint(ex):
-					w = 4.5
-				elif ap and not t.isdisjoint(ap):
-					w = 4
-				elif ap and not s.isdisjoint(ap):
-					w = 3.5
-				elif ex and not a.isdisjoint(ex):
-					w = 2
-				elif ap and not a.isdisjoint(ap):
-					w = 1.5
-				else:
-					w = 0
-				if w:
-					propriu = True
-					scor += w
-					if c in continut:
-						potrivite += 1
-				elif (ex and not d.isdisjoint(ex)) or (ap and not d.isdisjoint(ap)):
-					scor += 1
-					if c in continut:
-						potrivite += 1
-				elif c in continut:
-					scor -= 2
-			if not propriu or potrivite < necesar:
-				continue
-			if i._sinFraze and ("|" + intreg) in ("|" + i._sinFraze):
-				scor += 4
-			if i.fel != "rand":
-				scor += 1
-			gasite.append((-scor, i.ordine, i))
-		gasite.sort(key=lambda x: (x[0], x[1]))
-		rez = []
-		for _s, _o, i in gasite:
-			dd = i.dublura()
-			if dd in vazute:
-				continue
-			vazute.add(dd)
-			rez.append(i)
 		return rez
 
 
@@ -1280,11 +866,8 @@ def _extensiiMeniu(nod):
 	return rez
 
 
-def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=None, reg=None, extensii=None,
-		dictionar=None):
-	"""Indexul pentru meniul vazut acum. `extensii(nod)` -> [(nume, id, weight)] (implicit: PluginComponent);
-	`dictionar` = citesteDictionar() (sinonimele, vezi DOSAR_DICTIONAR), {} sau None = fara sinonime."""
-	dictionar = dictionar or {}
+def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=None, reg=None, extensii=None):
+	"""Indexul pentru meniul vazut acum. `extensii(nod)` -> [(nume, id, weight)] (implicit: PluginComponent)."""
 	tr = tr or _tr
 	trRo = trRo or (lambda t: t)
 	reg = registru() if reg is None else reg
@@ -1326,15 +909,13 @@ def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=No
 			alte = (tr(cuvinte), cuvinte) if cuvinte else ()
 			if x.tag == "menu":
 				intrari.append(Intrare("m:" + ident, "grup", titlu, nume, drum, ident, x, parinti, ordine(),
-					web=x.get("web") or "", variante=variante(msgid), drumuri=drumuri, alte=alte,
-					sinonime=dictionar.get("m:" + ident, ""), cheieDictionar="m:" + ident))
+					web=x.get("web") or "", variante=variante(msgid), drumuri=drumuri, alte=alte))
 				umbla(x, parinti + [x], drum + [nume], drumAlte + [msgid, numeRo], adancime + 1)
 				continue
 			t = tinta(x)
 			setup = t["id"] if t and t["fel"] == "setup" else ""
 			intrari.append(Intrare("m:" + ident, "intrare", titlu, nume, drum, ident, x, parinti, ordine(), setup=setup,
-				web=x.get("web") or "", variante=variante(msgid), drumuri=drumuri, alte=alte,
-				sinonime=dictionar.get("m:" + ident, ""), cheieDictionar="m:" + ident))
+				web=x.get("web") or "", variante=variante(msgid), drumuri=drumuri, alte=alte))
 			drumRand = drum + [nume]
 			drumuriRand = drumuri + [nume, msgid, numeRo]
 			if setup:
@@ -1343,50 +924,20 @@ def construieste(radMeniu, radSetup, nivel, SystemInfo, config, tr=None, trRo=No
 					n = tr(m)
 					descriere = r.get("description") or ""
 					ajutor = tr(descriere) if descriere else ""
-					cd = "s:%s:%s" % (setup, cale)
 					intrari.append(Intrare("s:%s:%s" % (ident, cale), "rand", _textNod(r, tr, n), n, drumRand, ident, x,
 						parinti, ordine(), setup=setup, setare=cale, web=x.get("web") or "", ajutor=ajutor,
-						variante=variante(m), drumuri=drumuriRand, alte=(ajutor, trRo(descriere) if descriere else ""),
-						sinonime=dictionar.get(cd, ""), cheieDictionar=cd))
+						variante=variante(m), drumuri=drumuriRand, alte=(ajutor, trRo(descriere) if descriere else "")))
 			for k, (m, cale, cuv) in enumerate(reg.get(ident, ())):
 				n = tr(m)
-				cd = "r:%s:%s" % (ident, cale or m)
 				intrari.append(Intrare("r:%s:%d" % (ident, k), "rand", n, n, drumRand, ident, x, parinti, ordine(),
 					setare=cale, web=x.get("web") or "", variante=variante(m), drumuri=drumuriRand,
-					alte=(tr(cuv), cuv) if cuv else (), sinonime=dictionar.get(cd, ""), cheieDictionar=cd))
+					alte=(tr(cuv), cuv) if cuv else ()))
 		for nume, ident, _greut in ext:
 			intrari.append(Intrare("e:%s:%s" % (nod.get("key") or "", ident), "extensie", nume, nume, drum, ident, None,
 				parinti, ordine(), variante=(nume,), drumuri=drumuri))
 
 	umbla(principal, [principal], [], [], 0)
-	intrari.extend(_raspunsuri(intrari, tr, trRo, dictionar, ordine))
 	return Index(intrari)
-
-
-def _raspunsuri(intrari, tr, trRo, dictionar, ordine):
-	"""CAU0512A: raspunsurile la problemele dese (Components/HdsCautaRaspunsuri.py) ca intrari de felul „raspuns”;
-	unul apare numai cand macar o tinta a lui e in meniul de acum sau are o reparatie. date = {"raspuns", "tinta"}."""
-	try:
-		from Components import HdsCautaRaspunsuri as R
-	except ImportError:
-		return []
-	dupaCheie = dict((i.cheie, i) for i in intrari)
-	rez = []
-	drum = [tr(R.TITLU_DRUM)]
-	for r in R.RASPUNSURI:
-		tinta = None
-		for k in r.get("tinte", ()):
-			if k in dupaCheie:
-				tinta = dupaCheie[k]
-				break
-		if tinta is None and not r.get("repara"):
-			continue
-		cd = "a:" + r["id"]
-		rez.append(Intrare(cd, "raspuns", tr(r["titlu"]), tr(r["titlu"]), drum, "", None, [], ordine(),
-			ajutor=tr(r["text"]), variante=(tr(r["titlu"]), r["titlu"], trRo(r["titlu"])), drumuri=(),
-			alte=(tr(r["cuvinte"]), r["cuvinte"]), sinonime=dictionar.get(cd, ""), cheieDictionar=cd,
-			date={"raspuns": r, "tinta": tinta}))
-	return rez
 
 
 def _instantaneu(radMeniu, radSetup, SystemInfo, config):
@@ -1397,15 +948,13 @@ def _instantaneu(radMeniu, radSetup, SystemInfo, config):
 		if rad is None:
 			continue
 		for x in rad.iter():
-			# fiecare cheie din requires= (REV0212B: si cele cu ';', fara „!”; o setare config.* cu valoarea ei)
-			for r in (x.get("requires") or "").split(";"):
-				r = r.strip().lstrip("!").strip()
-				if r:
-					nume.add(r)
+			r = x.get("requires")
+			if r:
+				nume.add(r.lstrip("!"))
 			c = x.get("conditional")
 			if c:
 				conditii.append(c)
-	return (tuple((n, cerintaSetup(n, SystemInfo, config)) for n in sorted(nume)),
+	return (tuple((n, bool(SystemInfo.get(n, False))) for n in sorted(nume)),
 		tuple(conditieAdevarata(c, config) for c in conditii))
 
 
@@ -1436,7 +985,7 @@ def _xmlPlugin(cale):
 	# Citire si arbore limitate; declaratiile de entitati sunt respinse inainte de parsare.
 	try:
 		st = os.stat(cale)
-		semn = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+		semn = (st.st_mtime_ns, st.st_size, st.st_ino)
 		vechi = _XML_PLUGIN.get(cale)
 		if vechi is not None and vechi[0] == semn:
 			return vechi[1]
@@ -1484,13 +1033,11 @@ class _EcranPlugin:
 		return iter(self.nod)
 
 
-def _ecranePlugin(radacina, urmarire=None):
+def _ecranePlugin(radacina):
 	# Numai fisiere: niciun plugin importat sau chemat, nici pentru metadate.
 	rez, vazute, identificatori = [], set(), set()
 	buget = MAX_DOSARE_PLUGIN
 	octeti = MAX_XML_TOTAL_PLUGIN
-	if urmarire is not None:
-		urmarire[radacina] = _semnXmlSauLipsa(radacina)
 	try:
 		categorii = sorted(os.listdir(radacina))
 	except OSError:
@@ -1498,23 +1045,13 @@ def _ecranePlugin(radacina, urmarire=None):
 	for cat in categorii[:MAX_DOSARE_PLUGIN]:
 		if not _NUME_PLUGIN.fullmatch(cat):
 			continue
-		if urmarire is not None:
-			caleCat = os.path.join(radacina, cat)
-			urmarire[caleCat] = _semnXmlSauLipsa(caleCat)
 		try:
 			nume = sorted(os.listdir(os.path.join(radacina, cat)))
 		except OSError:
 			continue
 		for n in nume[:buget]:
 			buget -= 1
-			if urmarire is not None and _NUME_PLUGIN.fullmatch(n):
-				lexical = os.path.join(radacina, cat, n)
-				urmarire[lexical] = _semnXmlSauLipsa(lexical)
-				lexical = os.path.join(lexical, "setup.xml")
-				urmarire[lexical] = _semnXmlSauLipsa(lexical)
 			cale = _fisierPlugin(cat + "/" + n, radacina)
-			if urmarire is not None and cale:
-				urmarire[cale] = _semnXmlSauLipsa(cale)
 			if not cale or not os.path.isfile(cale):
 				continue
 			try:
@@ -1676,10 +1213,10 @@ def _randuriPlugin(nod, config, SystemInfo, adancime=0):
 				yield x, cale
 
 
-def _cuPluginuri(baza, config, SystemInfo, tr, trRo, ecranePregatite=None):
+def _cuPluginuri(baza, config, SystemInfo, tr, trRo):
 	from hashlib import sha256
 	ecrane = []
-	for ident, plugin, nod in (_REZULTAT_PLUGIN if ecranePregatite is None else ecranePregatite):
+	for ident, plugin, nod in _REZULTAT_PLUGIN:
 		randuri, vazute = [], set()
 		web = _setariWebPlugin(nod, config, SystemInfo)
 		for x, cale in _randuriPlugin(nod, config, SystemInfo):
@@ -1761,14 +1298,12 @@ def index(config=None, SystemInfo=None, limba=None, tr=None, trRo=None, fortat=F
 	nivel = nivelUtilizator(config)
 	if limba is None:
 		limba = limbaMeniului()
-	dictionar = citesteDictionar(limba=limba)
 	semn = (caleMeniu(), caleSetup(), limba, nivel, semnM, semnS, _instantaneu(radM, radS, SystemInfo, config),
-		_VERSIUNE[0], generatieDictionar(dictionar))
+		_VERSIUNE[0])
 	if not fortat and _INDEX["index"] is not None and _INDEX["semn"] == semn:
 		idx = _INDEX["index"]
 	else:
-		idx = construieste(radM, radS, nivel, SystemInfo, config, tr=tr, trRo=trRo or traducereRo(),
-			dictionar=dictionar)
+		idx = construieste(radM, radS, nivel, SystemInfo, config, tr=tr, trRo=trRo or traducereRo())
 		_INDEX.update(semn=semn, index=idx)
 	global _CONTEXT_PLUGIN
 	_actualizeazaPluginuri(fortat=fortat)
@@ -1776,209 +1311,9 @@ def index(config=None, SystemInfo=None, limba=None, tr=None, trRo=None, fortat=F
 	return _cuPluginuri(*_CONTEXT_PLUGIN)
 
 
-def _semnXml(cale):
-	st = os.stat(cale)
-	return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
-
-
-def _semnXmlSauLipsa(cale):
-	try:
-		return _semnXml(cale)
-	except OSError:
-		return None
-
-
-def _citesteIndexXml(cai, limba):
-	"""Numai disc/XML pe executorul unic existent, fara config sau obiecte GUI.
-	Stat inainte/dupa intregul lot respinge inlocuirea fisierului in timpul parsarii.
-	Un XML corupt este memorat pana la schimbarea lui, dar nu devine index gol."""
-	radacini, semne = [], []
-	for cale in cai[:2]:
-		semn = _semnXml(cale)
-		vechi = _XML_PREGATIT.get(cale)
-		if vechi is None or vechi[0] != semn:
-			try:
-				rad, eroare = ET.parse(cale).getroot(), None
-			except Exception as e:
-				rad, eroare = None, str(e)
-			vechi = (semn, rad, eroare)
-			_XML_PREGATIT[cale] = vechi
-		radacini.append(vechi[1])
-		semne.append(semn)
-	# Refoloseste cititorul si limitele JRL, inclusiv cache-ul XML al pluginurilor.
-	urmarire = {}
-	pluginuri = tuple(_ecranePlugin(cai[2], urmarire))
-	if tuple(_semnXml(c) for c in cai[:2]) != tuple(semne):
-		return None
-	if any(_semnXmlSauLipsa(c) != semn for c, semn in urmarire.items()):
-		return None
-	for cale in cai[:2]:
-		if _XML_PREGATIT[cale][2] is not None:
-			raise ValueError(_XML_PREGATIT[cale][2])
-	# CAU0512A: sinonimele (numai fisiere, pe lucrator); fara pachet {} si totul ca inainte
-	try:
-		dictionar = citesteDictionar(limba=limba)
-	except Exception as e:
-		_jurnal("dictionarul: %s" % e)
-		dictionar = {}
-	# Nicio retinere nelimitata a cailor vechi dupa schimbarea surselor.
-	for cale in list(_XML_PREGATIT):
-		if cale not in cai[:2]:
-			del _XML_PREGATIT[cale]
-	return tuple(radacini), tuple(semne), pluginuri, dictionar
-
-
-def _contextIndex(cerere):
-	config, si, limba, tr, trRo = cerere[1:6]
-	if config is None:
-		from Components.config import config
-	if si is None:
-		try:
-			from Components.SystemInfo import SystemInfo as si
-		except ImportError:
-			si = {}
-	return (config, dict(si), limbaMeniului() if limba is None else limba,
-		tr or _tr, trRo or traducereRo())
-
-
-def _caiIndex():
-	# SCOPE_SKIN/SCOPE_PLUGINS sunt cai fixe; nu rezolva tema curenta.
-	return (caleMeniu(), caleSetup(), calePluginuri())
-
-
-def _pornesteIndex():
-	global _PREGATIRE, _CEAS_INDEX
-	if _PREGATIRE is not None or not _ASTEAPTA_INDEX:
-		return
-	if _CEAS_INDEX is None:
-		from enigma import eTimer
-		_CEAS_INDEX = eTimer()
-		_CEAS_INDEX.callback.append(_publicaIndex)
-	cai, limba = _caiIndex(), limbaMeniului()
-	try:
-		viitor = _lectorPlugin().submit(_citesteIndexXml, cai, limba)
-	except Exception as e:
-		from concurrent.futures import Future
-		viitor = Future()
-		viitor.set_exception(e)
-	_PREGATIRE = (viitor, _EPOCA_INDEX, cai, limba)
-	_CEAS_INDEX.start(50, True)
-
-
-def _indexDinXml(date, cerere):
-	radacini, semne, pluginuri = date[:3]
-	dictionar = date[3] if len(date) > 3 else {}
-	config, si, limba, tr, trRo = _contextIndex(cerere)
-	radM, radS = radacini
-	if radM.find("menu") is None:
-		raise ValueError("menu.xml fara meniu principal")
-	# Config, SystemInfo, extensiile meniului si traducerile se fotografiaza aici,
-	# pe firul lor. Constructia nu cedeaza controlul intre fotografie si publicare.
-	extensii = {id(n): tuple(_extensiiMeniu(n)) for n in radM.iter("menu")}
-	def eligibile(rad):
-		return tuple(((x.text or '').strip(), felSetare(element((x.text or '').strip(), config)))
-			for x in rad.iter('item') if (x.text or '').strip().startswith('config.'))
-	semnPlugin = tuple((ident, plugin, id(n.nod), tuple(sorted(n.traduceri.items())),
-		_instantaneu(None, n.nod, si, config), eligibile(n.nod)) for ident, plugin, n in pluginuri)
-	semn = (_EPOCA_INDEX, _caiIndex(), semne, id(config), limba, nivelUtilizator(config),
-		_instantaneu(radM, radS, si, config), eligibile(radS), _VERSIUNE[0], semnPlugin,
-		tuple(extensii.items()), tr, trRo, generatieDictionar(dictionar))
-	if _INDEX_PREGATIT["semn"] == semn:
-		return _INDEX_PREGATIT["index"]
-	idx = construieste(radM, radS, nivelUtilizator(config), si, config, tr=tr, trRo=trRo,
-		extensii=lambda nod: extensii.get(id(nod), ()), dictionar=dictionar)
-	_cuPluginuri(idx, config, si, tr, trRo, ecranePregatite=pluginuri)
-	# Un index predat este complet si nu se mai modifica din cauta/dupaCheie.
-	idx._pluginuri = False
-	_INDEX_PREGATIT.update(semn=semn, index=idx)
-	# CAU0512A: vocabularul si bigramele celei de a doua treceri se fac pe lucrator, cat omul inca nu a scris (pe un
-	# Cortex-A7 incarcat ~0,2 s + ~0,7 s cu dictionarul); daca omul cauta inainte, cautarea le face ea, la fel de bune
-	try:
-		_lectorPlugin().submit(_incalzeste, idx)
-	except Exception as e:
-		_jurnal("pregatirea vocabularului: %s" % e)
-	return idx
-
-
-def _incalzeste(idx):
-	"""Pe lucrator: numai date Python ale indexului (cuvintele intrarilor), nimic din enigma2."""
-	voc, _seturi = idx.vocabular()
-	voc._indexBigrame()
-
-
-def _publicaIndex():
-	"""Pompa UI; niciun stat/open/parse si niciun Future.result care asteapta."""
-	global _PREGATIRE
-	lot = _PREGATIRE
-	if lot is None:
-		return
-	viitor, epoca, cai, limba = lot
-	if not viitor.done():
-		_CEAS_INDEX.start(50, True)
-		return
-	_PREGATIRE = None
-	if epoca != _EPOCA_INDEX or cai != _caiIndex() or limba != limbaMeniului():
-		_pornesteIndex()
-		return
-	try:
-		date, eroare = viitor.result(), None
-	except Exception as e:
-		date, eroare = None, e
-	if date is None and eroare is None:
-		_pornesteIndex()
-		return
-	# Scoate lotul inainte de callbackuri, care pot cere alta generatie/anula.
-	cereri = list(_ASTEAPTA_INDEX)
-	for cerere in cereri:
-		if cerere not in _ASTEAPTA_INDEX:
-			continue
-		if epoca != _EPOCA_INDEX or cai != _caiIndex() or limba != limbaMeniului():
-			break
-		try:
-			idx = _indexDinXml(date, cerere) if eroare is None else None
-			err = eroare
-		except Exception as e:
-			idx, err = None, e
-		_ASTEAPTA_INDEX.remove(cerere)
-		gata, cerere[0] = cerere[0], None
-		try:
-			gata(idx, err)
-		except Exception as e:
-			_jurnal("publicarea indexului: %s" % e)
-	_pornesteIndex()
-
-
-def pregatesteIndex(la_gata, config=None, SystemInfo=None, limba=None, tr=None, trRo=None):
-	"""Traseul interactiv TV/web. Callback (index complet, eroare), numai pe UI.
-	Intoarce anularea abonamentului; nu opreste workerul comun al altor cereri.
-	Fiecare lot verifica fisierele pe worker, inclusiv cand indexul este cald."""
-	cerere = [la_gata, config, SystemInfo, limba, tr, trRo, object()]
-	anulat = [False]
-	def dupaRo():
-		if not anulat[0]:
-			_ASTEAPTA_INDEX.append(cerere)
-			try:
-				_pornesteIndex()
-			except Exception as e:
-				_ASTEAPTA_INDEX.remove(cerere)
-				gata, cerere[0] = cerere[0], None
-				gata(None, e)
-	anuleazaRo = pregatesteTraducereRo(dupaRo)
-	def anuleaza(*args):
-		anulat[0] = True
-		anuleazaRo()
-		if cerere in _ASTEAPTA_INDEX:
-			_ASTEAPTA_INDEX.remove(cerere)
-		cerere[0] = None
-	return anuleaza
-
-
 def uita():
 	"""Indexul se face din nou la cautarea urmatoare."""
 	global _GENERATIE_PLUGIN, _ULTIMA_SCANARE_PLUGIN, _REZULTAT_PLUGIN, _CONTEXT_PLUGIN
-	global _EPOCA_INDEX
-	_EPOCA_INDEX += 1
-	_INDEX_PREGATIT.update(semn=None, index=None)
 	_INDEX.update(semn=None, index=None)
 	_INDEX_PLUGIN.clear()
 	_GENERATIE_PLUGIN += 1
@@ -2117,8 +1452,6 @@ def poateDeschide(intrare):
 			getattr(intrare, "_configPlugin", None), getattr(intrare, "_siPlugin", {})), "ecran"
 	if intrare.fel == "grup":
 		return True, "submeniu"
-	if intrare.fel == "raspuns":
-		return True, "raspuns"
 	if intrare.fel == "extensie":
 		return False, "meniu"
 	if seDeschideDirect(tinta(intrare.nod)):
@@ -2250,9 +1583,6 @@ def deschide(sesiune, intrare, laInchidere=None, config=None, laDeschidere=None)
 	if fel == "submeniu":
 		from Screens.Menu import Menu
 		return sesiune.openWithCallback(gata, Menu, intrare.nod)
-	if fel == "raspuns":
-		from Components import HdsCautaRaspunsuri
-		return HdsCautaRaspunsuri.deschide(sesiune, intrare, laInchidere=gata, config=config)
 	if not merge:
 		from Screens.Menu import Menu
 		dlg = sesiune.openWithCallback(gata, Menu, intrare.parinti[-1])

@@ -283,7 +283,6 @@ def stare(rt=None, H=None, L=None, acum=None, locuri=None):
 	aratate = active[:MAX_LISTA] + terminate[:MAX_TERMINATE]
 	rez = {
 		"result": True,
-		"salvare_eroare": _text(getattr(rt, "hdsEroareSalvare", "")),
 		"temporizatoare": [_intrare(t, procesat, H, acum) for t, procesat in aratate],
 		"numar": len(lista),
 		"numar_terminate": len(terminate),
@@ -302,8 +301,6 @@ def stare(rt=None, H=None, L=None, acum=None, locuri=None):
 
 
 def _cuMesaj(rez, bun, mesaj):
-	if rez.get("salvare_eroare"):
-		mesaj = mesaj + " " + rez["salvare_eroare"]
 	rez.update({"result": bool(bun), "message": mesaj})
 	return rez
 
@@ -874,7 +871,6 @@ PAGINA = """<!DOCTYPE html>
 <main>
 <h1>Înregistrări programate</h1>
 <p class="mesaj" id="incarcare">Se citește lista...</p>
-<p class="mesaj eroare" id="salvare"></p>
 <div id="continut" class="ascuns">
   <section class="card">
     <h2>Unde se salvează</h2>
@@ -984,7 +980,6 @@ function arataAlegeri(r, t){
   r.appendChild(a);
 }
 function arataLista(d){
-  $("salvare").textContent = d.salvare_eroare || "";
   var loc = d.loc || {};
   $("loc").textContent = loc.text || "";
   $("loc").classList.toggle("problema", loc.citit && !loc.bun);

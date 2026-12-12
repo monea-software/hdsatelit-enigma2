@@ -51,39 +51,6 @@ def runtimePartitionLayout(root=None, rules=None, cmdline=""):
 		"runtime_verified": bool(kernel in known and rootfs in known and kernel != rootfs),
 		"base_matches": bool(rules and kernel == rules.get("kernel_part") and rootfs == rules.get("rootfs_part"))}
 
-# PRF0312B (03.12.2026): at interface start the harddisk manager asks for every partition (251 calls on .129), and each call
-# read and parsed /etc/hdsatelit-model again (~0.6 s on the interface thread). The parsed rules are kept per file and
-# reused while the file is the same (path, size, mtime, inode); a changed or new file is read again.
-_MODEL_RULES = {}
-
-
-def _modelRules(path):
-	"""{kernel_part, rootfs_part} from the model file ({} when missing), or None for conflicting repeated keys."""
-	try:
-		st = os.stat(path)
-		sign = (st.st_size, st.st_mtime_ns, st.st_ino, st.st_dev)
-	except OSError:
-		_MODEL_RULES.pop(path, None)
-		return {}
-	old = _MODEL_RULES.get(path)
-	if old is not None and old[0] == sign:
-		return dict(old[1]) if old[1] is not None else None
-	rules = {}
-	try:
-		with open(path, encoding="utf-8") as f:
-			for line in f.read(16384).splitlines():
-				key, sep, value = line.partition("=")
-				if sep and key in ("kernel_part", "rootfs_part"):
-					if key in rules:
-						rules = None
-						break
-					rules[key] = value.strip()
-	except OSError:
-		return {}
-	_MODEL_RULES[path] = (sign, rules)
-	return dict(rules) if rules is not None else None
-
-
 PARTITION_P_RX = re.compile(r"^(mmcblk[0-9]+|nvme[0-9]+n[0-9]+)p[0-9]+$")
 SPECIAL_MMC_RX = re.compile(r"^mmcblk[0-9]+(rpmb|boot[0-9]+)$")
 
@@ -92,10 +59,19 @@ def internalMmcDisk(root=None, rules=None):
 	Conflicting model partitions fail closed. Older images without a model retain mmcblk0.
 	Never infer the internal disk from root=, which can name removable storage.
 	"""
+	import os
 	if rules is None:
-		rules = _modelRules(os.path.join(root or "/", "etc", "hdsatelit-model"))
-		if rules is None:
-			return ""
+		rules = {}
+		try:
+			with open(os.path.join(root or "/", "etc", "hdsatelit-model"), encoding="utf-8") as f:
+				for line in f.read(16384).splitlines():
+					key, sep, value = line.partition("=")
+					if sep and key in ("kernel_part", "rootfs_part"):
+						if key in rules:
+							return ""
+						rules[key] = value.strip()
+		except OSError:
+			pass
 	disks = set()
 	for key in ("kernel_part", "rootfs_part"):
 		m = re.fullmatch(r"(mmcblk[0-9]+)p[1-9][0-9]*", rules.get(key, ""))

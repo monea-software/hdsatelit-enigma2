@@ -368,10 +368,6 @@ public:
 	void prepareTurnOffSatCR(iDVBFrontend &frontend, int satcr); // used for unicable
 	int canTune(const eDVBFrontendParametersSatellite &feparm, iDVBFrontend *, int frontend_id, int *highest_score_lnb=0);
 	bool currentLNBValid() { return m_lnbidx > -1 && m_lnbidx < (int)(sizeof(m_lnbs) / sizeof(eDVBSatelliteLNBParameters)); }
-	/* HDSatelit (WEB0512A): vreun LNB al tunerului (slot_mask, aceeasi masca pe care o da prepare()) care are pozitia
-	   orbitala e pe motor (DiSEqC 1.2)? Recuperarea acordarii (eDVBChannel::hdsReincearcaAcordarea) cere "fara comanda de
-	   motor" numai atunci; pe o antena fixa acel semn face canTune sa sara LNB-ul fara motor, deci prepare() intorcea -1. */
-	bool hdsSatelitCuMotor(int orbital_position, int slot_mask) const;
 #endif
 	static eDVBSatelliteEquipmentControl *getInstance() { return instance; }
 	static void setParam(int param, int value);
@@ -475,7 +471,6 @@ public:
    nu e pe `orbital` sau tunerul e inchis (pozitia ramane), -3 = acordarea a dat eroare.
    hdsMotorReaducere: randul "readucere" din urma (faza, incercarea, satelitul, timpii in ms, -1 = nu se stie). */
 	int hdsReaduceAntena(int slot, int orbital);
-	int hdsMotorPasViu(int slot, bool east, int steps);
 	void hdsMotorReaducere(int slot, const char *faza, int incercare, int orbital, int fara_semnal_ms, int dupa_ms,
 		int mers_ms, int urmatoarea_s, int cod);
 /* HDSatelit (lib/dvb/hdsrotire.h): pe tunerele care nu masoara curentul motorului, motorul se roteste

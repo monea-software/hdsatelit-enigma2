@@ -184,8 +184,6 @@ def model(radacina=None):
 
 def disponibil(radacina=None):
 	"""ZGEMMA H8.2H Plus / H8.2H SE (memoria NAND cu ubi0:rootfs). Nu cere stickul: fara el ecranul arata Pregateste."""
-	if model(radacina).get("machine") in ("ustym4kpro", "sf8008"):
-		return True
 	if model(radacina).get("machine") == "u57":
 		from Components import HdsUsbV20
 		return HdsUsbV20.disponibil(radacina)
@@ -197,9 +195,6 @@ def disponibil(radacina=None):
 
 def modulPentruModel(radacina=None):
 	"""Ecran comun, mecanism propriu fiecarui receptor."""
-	if model(radacina).get("machine") in ("ustym4kpro", "sf8008"):
-		from Components import HdsPornireStickBootoptions
-		return HdsPornireStickBootoptions
 	from Components import HdsUsbV20
 	if HdsUsbV20.disponibil(radacina):
 		return HdsUsbV20

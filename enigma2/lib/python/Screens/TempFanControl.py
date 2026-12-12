@@ -27,10 +27,6 @@ REIMPROSPATARE_MS = 3000
 
 def randuriVentilator(s):
 	"""Textele din dreapta, sus: ce face ventilatorul acum (din stare(), fara scrieri)."""
-	if s.get("eroare"):
-		return [_("Eroare la citirea ventilatorului:"), s["eroare"]]
-	if s.get("incarcare"):
-		return [_("Se citește ventilatorul...")]
 	if not s["are"]:
 		return [_("Niciun ventilator detectat pe acest receptor."), _("Nimic de reglat aici.")]
 	rez = []
@@ -56,8 +52,6 @@ def randuriVentilator(s):
 
 
 def randuriTemperatura(s):
-	if s.get("incarcare"):
-		return []
 	if not s["temperaturi"]:
 		return [_("Temperatura nu se poate citi pe acest receptor.")] if s["are"] else []
 	return ["%s: %d °C" % (nume, grade) for nume, grade in s["temperaturi"]]
@@ -78,8 +72,10 @@ class TempFanControl(Screen, ConfigListScreen):
 		V.initConfig()
 		self._cfg = V._cfg()
 		self._initial = self._cfg.mod.value
-		self._inchis = False
-		self._salvare = False
+		lista = []
+		if len(V.alegeri()) > 1:
+			lista.append(getConfigListEntry(_("Ventilatorul"), self._cfg.mod))
+		self["config"].list = lista
 
 		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions"], {
 			"cancel": self.anuleaza,
@@ -92,22 +88,11 @@ class TempFanControl(Screen, ConfigListScreen):
 		self._ceas = eTimer()
 		self._ceas.callback.append(self.citeste)
 		self.onShown.append(self.citeste)
-		self.onClose.append(self._inchide)
-		V.asculta(self.citeste)
-
-	def _inchide(self):
-		self._inchis = True
-		self._ceas.stop()
-		V.nuMaiAsculta(self.citeste)
+		self.onClose.append(self._ceas.stop)
 
 	def citeste(self):
-		if self._inchis:
-			return
 		try:
 			s = V.stare()
-			lista = [getConfigListEntry(_("Ventilatorul"), self._cfg.mod)] if len(s["alegeri"]) > 1 else []
-			if bool(lista) != bool(self["config"].list):
-				self["config"].list = lista
 			sus, jos = randuriVentilator(s), randuriTemperatura(s)
 		except Exception as eroare:
 			sus, jos = [_("Eroare la citirea ventilatorului:"), str(eroare)], []
@@ -118,25 +103,16 @@ class TempFanControl(Screen, ConfigListScreen):
 		self._ceas.start(REIMPROSPATARE_MS, True)
 
 	def salveaza(self):
-		if self._salvare:
-			return
 		try:
-			self._salvare = V.seteazaFundal(self._cfg.mod.value, self._salvat, self._cfg)
+			bun = V.seteaza(self._cfg.mod.value, self._cfg)
 		except Exception as eroare:
-			self._salvat(False, eroare)
-
-	def _salvat(self, bun, eroare):
-		self._salvare = False
-		if self._inchis:
-			return
-		if eroare:
 			from Screens.MessageBox import MessageBox
 			self.session.open(MessageBox, str(eroare), type=MessageBox.TYPE_ERROR)
 			return
-		if bun:
-			self.close(True)
+		if not bun:
+			return
+		self.close(True)
 
 	def anuleaza(self):
-		if not self._salvare:
-			self._cfg.mod.value = self._initial
+		self._cfg.mod.value = self._initial
 		self.close(False)

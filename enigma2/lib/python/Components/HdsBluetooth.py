@@ -14,11 +14,6 @@ import tempfile
 import threading
 import time
 
-try:
-	from Components import HdsBluetoothRestaurare
-except ImportError:
-	HdsBluetoothRestaurare = None
-
 _ADDRESS = r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"
 _PRIVATE_ADDRESS = re.compile(r"(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}")
 _DEVICE = re.compile(r"^Device (" + _ADDRESS + r") (.+)$", re.M)
@@ -72,12 +67,13 @@ def _load_usb_modules():
 	devices = _usb_bluetooth()
 	if not devices:
 		return "no_controller"
-	builtin = _builtin_modules()
 	program = shutil.which("modprobe")
-	if not program and "btusb" not in builtin:
+	if not program:
 		return "driver_missing"
+	hid_missing = False
+	builtin = _builtin_modules()
 	for module in ("btusb", "hidp", "uhid", "hid_generic"):
-		if module in builtin or not program:
+		if module in builtin:
 			continue
 		try:
 			result = subprocess.run([program, module], stdin=subprocess.DEVNULL,
@@ -86,15 +82,16 @@ def _load_usb_modules():
 				print("[HdsBluetooth] module_load_failed module=%s code=%d" % (module, result.returncode))
 				if module == "btusb":
 					return "driver_missing"
-				# HID requirements depend on the remote's service, not on discovery.
+				hid_missing = True
 		except (OSError, subprocess.TimeoutExpired):
 			print("[HdsBluetooth] module_load_failed module=%s" % module)
 			if module == "btusb":
 				return "driver_missing"
+			hid_missing = True
 	# Probe completion is asynchronous, especially when firmware must be loaded.
 	for attempt in range(10):
 		if glob.glob("/sys/class/bluetooth/hci*"):
-			return ""
+			return "hid_driver_missing" if hid_missing else ""
 		time.sleep(0.2)
 	bound = any(os.path.basename(os.path.realpath(path + "/driver")) == "btusb" for path in devices)
 	return "controller_init" if bound else "adapter_unsupported"
@@ -280,41 +277,20 @@ class Manager:
 			self.devices, self.rows = devices, rows
 			self.ready = True
 
-	def _verifica_hid(self, info):
-		# A name or an input icon does not establish a transport. A dual-service
-		# remote can still use classic HID when UHID or LE is unavailable.
-		services = "\n".join(re.findall(r"^\s*UUID:[ \t]*([^\r\n]+)", info, re.M | re.I)).lower()
-		if _HID[1] not in services or _HID[0] in services:
-			return
-		if not os.path.exists("/dev/uhid"):
-			raise RuntimeError("le_uhid_missing")
-		controller = self._cere(["show"])
-		# HCI versions before Bluetooth 4.0 cannot offer LE. A newer version
-		# alone does not prove LE support; missing properties remain unknown.
-		version = re.search(r"^\s*Version:[ \t]*(0x[0-9a-f]+|[0-9]+)\b", controller, re.M | re.I)
-		if version and int(version.group(1), 16 if version.group(1).lower().startswith("0x") else 10) < 6:
-			raise RuntimeError("le_unavailable")
-
 	def _lucreaza(self, actiune, address):
 		try:
 			self._controler()
-			if HdsBluetoothRestaurare is not None:
-				HdsBluetoothRestaurare.importa()
 			if actiune == "cauta":
 				self._cere(["power", "on"])
 				# The discovery session belongs to this short lived client only.
 				self._cere(["scan", "on"], timeout=20)
 			elif actiune == "asociaza":
 				info = self._cere(["info", address], timeout=3)
-				self._verifica_hid(info)
 				if not re.search(r"Paired: yes", info):
 					self._cere(["pair", address], timeout=35, agent=True)
 					info = self._cere(["info", address], timeout=3)
 					if not re.search(r"Paired: yes", info):
 						raise RuntimeError("pair")
-					if HdsBluetoothRestaurare is not None:
-						HdsBluetoothRestaurare.perecheNoua()
-					self._verifica_hid(info)
 				if not _input(info):
 					raise RuntimeError("not_input")
 				try:
@@ -343,8 +319,6 @@ class Manager:
 				"no_controller": _("Nu este disponibil niciun controler Bluetooth. Imaginea nu a detectat un adaptor activ."),
 				"driver_missing": _("Adaptorul Bluetooth USB este detectat, dar driverul nu a putut fi încărcat. Lipsesc modulele necesare sau nu corespund nucleului. Reparăm suportul în imagine."),
 				"hid_driver_missing": _("Controlerul Bluetooth este disponibil, dar lipsesc driverele HID pentru telecomandă. Reparăm pachetele necesare în imagine."),
-				"le_uhid_missing": _("Telecomanda folosește Bluetooth LE, dar suportul UHID nu este disponibil pe receptor."),
-				"le_unavailable": _("Telecomanda folosește Bluetooth LE, dar adaptorul activ nu oferă LE."),
 				"adapter_unsupported": _("Adaptorul Bluetooth USB este detectat, dar driverul imaginii nu îl recunoaște. Reparăm suportul pentru acest adaptor în imagine."),
 				"controller_init": _("Driverul Bluetooth este încărcat, dar controlerul nu a pornit. Verificăm inițializarea și firmware-ul în imagine."),
 				"missing": _("Programul Bluetooth lipsește din imagine. Reparăm pachetele necesare."),

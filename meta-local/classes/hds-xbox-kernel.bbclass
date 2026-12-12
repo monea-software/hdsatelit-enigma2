@@ -4,11 +4,7 @@ HDS_XBOX_CONFIG_FRAGMENT ?= ""
 kernel_do_configure:append() {
     if [ -n "${HDS_XBOX_CONFIG_FRAGMENT}" ]; then
         cat ${UNPACKDIR}/${HDS_XBOX_CONFIG_FRAGMENT} >> ${B}/.config
-        if grep -q 'olddefconfig' "${S}/scripts/kconfig/Makefile"; then
-            oe_runmake -C ${S} O=${B} olddefconfig
-        else
-            oe_runmake -C ${S} O=${B} oldnoconfig
-        fi
+        oe_runmake -C ${S} O=${B} olddefconfig
     fi
 }
 

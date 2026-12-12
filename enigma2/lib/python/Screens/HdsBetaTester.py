@@ -791,7 +791,7 @@ class HdsBetaTester(Screen):
 		self.ceas.stop()
 		self._cerere = None
 		if B.cerereActuala(c) and 200 <= c.cod < 300:
-			B.tineRaspunsulCererii(c)
+			B.tineRaspunsuri(c.raspuns)
 		self.reface()
 
 	# ------------------------------------------------------------ ultimele mesaje de pe forum (vizitatorul)

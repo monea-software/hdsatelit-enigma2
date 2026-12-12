@@ -99,12 +99,9 @@ def _textStare(d):
 	if not d.get("pornit") and not (d.get("proba") or {}).get("lucreaza"):
 		# the TV loop keeps its last reason after a stop: off is said as off
 		return _t("Subtitrările din vorbire sunt oprite."), "nota"
-	if d.get("motiv") in ("serviciu", "sunet", "format", "nucleu", "model"):
-		# a problem seen now (quota, no sound, the model turned off in the account) comes before the key check result
+	if d.get("motiv") in ("serviciu", "sunet", "format", "nucleu"):
+		# a problem seen now (quota, no sound) comes before the result of the key check
 		return d.get("mesaj") or "", "avertisment"
-	if d.get("model_oprit"):
-		# AS461: the other service listens, but this one has its model turned off in the account (the key is good)
-		return d["model_oprit"]["text"], "avertisment"
 	if conf and conf["stare"] == "ok":
 		return _t("Gata: cheia pentru %s merge, iar subtitrările din vorbire sunt pornite.") % nume(conf["serviciu"]), "ok"
 	if not chei.get(serv):
@@ -121,21 +118,8 @@ def stare():
 	from Components import HdsSubtitrariAspect as A
 	d["aspect"] = A.stare()
 	d.update(_cheia())
-	d["model_oprit"] = _modelOprit(TV, d)
 	d["stare_text"], d["stare_fel"] = _textStare(d)
 	return d
-
-
-def _modelOprit(TV, d):
-	"""AS461: the first speech service whose model is turned off in the user's account, with the text (the exact step,
-	who listens meanwhile) and the official settings page for the button; None when no model is off"""
-	oprite = d.get("modele_oprite") or {}
-	if not oprite or not d.get("pornit") and not (d.get("proba") or {}).get("lucreaza"):
-		return None
-	serv = sorted(oprite)[0]
-	pagina = getattr(V._traducere(), "PAGINA_MODELE", {}).get(serv, "")
-	return {"serviciu": serv, "model": oprite[serv], "text": TV.textModel(),
-		"pagina": pagina if pagina.startswith("https://") else ""}
 
 
 def _valori(a, s):
@@ -314,7 +298,6 @@ def pagina(stil, cfg):
 <h1>''' + e(_t("Subtitrări din vorbire")) + '''</h1>
 <p class="nota">''' + html.escape(V.confidentialitate()) + '''</p>
 <p class="stare nota" id="stare" role="status">''' + e(_t("Se citește starea...")) + '''</p>
-<a class="mare principal ascuns" id="model-pagina" target="_blank" rel="noopener noreferrer">''' + e(_t("Deschide setările modelelor")) + '''</a>
 <section class="card" id="card-setari">
   <label for="pornit">''' + e(_t("Subtitrări din vorbire")) + '''</label>
   <select id="pornit"><option value="0">''' + e(_t("Oprit")) + '''</option><option value="1">''' + e(_t("Pornit")) + '''</option></select>
@@ -381,8 +364,6 @@ function mostra(d){
   arataCheia(d);
   var t=d.stare_text||''; if(d.indiciu&&d.stare_fel!=='eroare')t+=(t?' ':'')+'~'+Math.round(d.intarziere||4)+' s';
   $('stare').textContent=t; $('stare').className='stare '+(d.stare_fel||'nota')+(t?'':' ascuns');
-  var mp=$('model-pagina'), pg=(d.model_oprit||{}).pagina||'';
-  if(pg.indexOf('https://')===0){mp.href=pg; mp.classList.remove('ascuns')}else{mp.removeAttribute('href'); mp.classList.add('ascuns')}
   $('text').textContent=(d.proba||{}).text||d.text||'';
   var lucru=!!(d.configurare&&d.configurare.stare==='lucru');
   $('salveaza').disabled=!!d.salveaza; $('cheie-trimite').disabled=lucru||!!d.salveaza;

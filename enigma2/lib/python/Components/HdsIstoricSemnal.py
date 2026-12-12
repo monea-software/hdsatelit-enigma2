@@ -239,7 +239,6 @@ class Istoric(object):
 		self.termen_nou = None       # cand trebuie scrisa prima prindere
 		self._lacat = threading.Lock()
 		self._lacatCitire = threading.Lock()
-		self._citirePornita = False
 		self.scrieri = 0
 		self.esecuri = 0             # scrieri cazute la rand (ESECURI_MAX = numai citire)
 
@@ -260,20 +259,11 @@ class Istoric(object):
 	def incarca_in_fundal(self):
 		"""La pornire: citirea pe un fir (un istoric mare, de mii de transpondere, cere cateva zecimi de secunda pe
 		receptor), ca prima notare de pe firul interfetei sa-l gaseasca gata."""
-		if self.incarcat or self._citirePornita:
+		if self.incarcat:
 			return
-		self._citirePornita = True
-		def citeste():
-			try:
-				self.incarca()
-			finally:
-				self._citirePornita = False
-		try:
-			import _thread
-			_thread.start_new_thread(citeste, ())
-		except RuntimeError:
-			self._citirePornita = False
-			_jurnal("citirea istoricului asteapta un fir disponibil")
+		t = threading.Thread(target=self.incarca, name="hds-istoric-semnal-citire")
+		t.daemon = True
+		t.start()
 
 	def _incarca(self):
 		try:
@@ -939,7 +929,8 @@ class Urmaritor(object):
 					self._prag_tp = fe.getTransponderData(True)
 				from Components.HdsRezervaSemnal import store, key
 				if key(self._prag_tp):
-					store().sample(("live", id(self)), self._prag_tp, d, moving=_seMisca())
+					from Components.HdsMotorStare import stareMotor
+					store().sample(("live", id(self)), self._prag_tp, d, moving=bool(stareMotor().get("se_misca")))
 					self.ceas.start(VERIFICARE_MS, True)
 		except Exception as e:
 			_jurnal("pragul observat: %s" % e)
@@ -958,16 +949,6 @@ class Urmaritor(object):
 				self.nav.event.remove(self._eveniment)
 			except ValueError:
 				pass
-
-
-def _seMisca():
-	"""motorul antenei se misca acum (HdsMotorStare.seMisca: fara textele starii cand nimic nu se misca; o imagine fara
-	ea: stareMotor, ca inainte)"""
-	from Components import HdsMotorStare as M
-	f = getattr(M, "seMisca", None)
-	if f is not None:
-		return f()
-	return bool(M.stareMotor().get("se_misca"))
 
 
 _URMARITOR = {"u": None}

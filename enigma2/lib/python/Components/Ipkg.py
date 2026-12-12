@@ -82,23 +82,6 @@ def opkgArguments(command, packages = (), options = (), roots = PACKAGE_FILE_ROO
 		return None
 	if isinstance(packages, str):
 		packages = (packages,)
-	try:
-		packages = tuple(packages)
-	except TypeError:
-		return None
-	if command == 'remove':
-		try:
-			from Components.HdsLimbiFeed import protejat
-		except ImportError:
-			from HdsLimbiFeed import protejat
-		if any(protejat(p) for p in packages):
-			return None
-		# REV0212C (Actualizarea 5): --autoremove ramane la stergerea extensiilor. Limba aleasa, engleza si romana nu pot
-		# pleca drept dependinte: _pastreazaComune (HdsPachete.pastreaza_instalate) le face instalate de utilizator inainte,
-		# ca pe playerele comune; cand nu poate, --autoremove iese din comanda. Inainte iesea pe orice receptor, fiindca
-		# marcajul /etc/hds-limbi-feed e pus pe toate modelele. Stergerea unui catalog ramane fara --autoremove.
-		if any(isinstance(p, str) and p.startswith('enigma2-hdsatelit-po-') for p in packages):
-			options = tuple(o for o in options if o != '--autoremove')
 	arguments = [command]
 	for option in options:
 		if option not in _OPTIONS and not (isinstance(option, str) and option.startswith('--add-ignore-recommends=') and isPackageName(option.partition('=')[2])):
@@ -136,25 +119,6 @@ def _pycInainte(arguments):
 	except Exception as e:
 		print("[Ipkg] HdsPycRamase:", e)
 		return None
-
-
-def _pastreazaComune(arguments):
-	"""VOD0112A (asistenta AS346, 01.12.2026): before an opkg remove --autoremove, the players and libraries shared by several
-	plugins (ServiceApp, exteplayer3, gstplayer...) and the packages built into the image become user-installed
-	(Components/HdsPachete.pastreaza_instalate), so --autoremove no longer takes them with the plugin that brought them. When
-	that cannot be done (another opkg holds the lock, the status file cannot be written), --autoremove leaves the command:
-	`arguments` is changed in place, it is the list that runs."""
-	if not isinstance(arguments, list) or '--autoremove' not in arguments:
-		return
-	try:
-		rez = _pachete().pastreaza_instalate()
-	except Exception as e:
-		print("[Ipkg] pastreaza_instalate:", type(e).__name__)
-		rez = None
-	if rez is None:
-		while '--autoremove' in arguments:
-			arguments.remove('--autoremove')
-		print("[Ipkg] --autoremove left out: the shared players and the image packages could not be kept")
 
 
 def _pycDupa(stare):
@@ -222,18 +186,6 @@ def _pachete():
 	return HdsPachete
 
 
-def _revalideazaStergerea(arguments):
-	"""LMB1: o stergere se verifica din nou chiar inaintea lui opkg (limba aleasa, engleza si romana raman). UNI0212B: cand
-	verificarea nu scoate nimic, comanda ramane exact in ordinea data (VOD0112A: pachetul, apoi --autoremove); altfel
-	se ia forma refacuta de opkgArguments (fara --autoremove la stergerea unui catalog), sau None la refuz."""
-	pachete = [p for p in arguments[1:] if not p.startswith('--')]
-	optiuni = [p for p in arguments[1:] if p.startswith('--')]
-	valid = opkgArguments('remove', pachete, optiuni)
-	if valid is not None and sorted(valid) == sorted(arguments):
-		return list(arguments)
-	return valid
-
-
 class IpkgComponent:
 	EVENT_INSTALL = 0
 	EVENT_DOWNLOAD = 1
@@ -265,13 +217,10 @@ class IpkgComponent:
 		self._decoder = None
 		# HDSatelit 0.7.5: what opkg remove leaves behind (.pyc, __pycache__) is cleaned at the end, before EVENT_DONE
 		self._pycRamase = None
-		self._componenteTema = None
 		self._inventarToken = 0
 		self._inventar = None
 		self._inventarCeas = None
 		self._pregatesteInventar = True
-		self._functieFinalFundal = None
-		self._finalFundal = None
 		# OPK1: probing the sources ('proba') or waiting for the opkg lock ('zavor') before opkg starts
 		self._asteptare = None
 		self._lockRetries = 0
@@ -298,9 +247,6 @@ class IpkgComponent:
 		self._networkRetries = 0
 		self._networkFailure = False
 		program = opkgProgram()
-		if isinstance(arguments, (list, tuple)) and arguments and arguments[0] == 'remove':
-			# Revalidare dupa confirmare si asteptarea altei operatii: limba poate fi schimbata din web.
-			arguments = _revalideazaStergerea(arguments)
 		if not isinstance(arguments, (list, tuple)) or not arguments or program is None:
 			print("[Ipkg] not run:", arguments, "(opkg missing)" if program is None else "(refused)")
 			token = self._inventarToken
@@ -324,52 +270,8 @@ class IpkgComponent:
 		self._execute(program, arguments, [])
 
 	def _execute(self, program, arguments, prefix):
-		if arguments[0] == 'remove' or (arguments[0] in ('install', 'upgrade') and
-			os.path.isdir('/usr/lib/enigma2/python/Components')):
-			# Lista fisierelor trebuie citita inainte de stergere, dar nu pe UI.
-			self._startPyc(program, list(arguments), list(prefix))
-			return
-		self._executePregatit(program, arguments, prefix)
-
-	def _startPyc(self, program, arguments, prefix):
-		rezultat = {'gata': False}
-		ceas = _timer()
-		ceas.callback.append(self._waitTick)
-		stare = {'etapa': 'pyc', 'program': program, 'argumente': arguments, 'prefix': prefix,
-			'ceas': ceas, 'fir': None, 'rezultat': rezultat, 'inceput': time.time(), 'anuntat': False}
-		self._asteptare = stare
-		def citeste():
-			try:
-				_pastreazaComune(arguments)
-				rezultat['pyc'] = _pycInainte(arguments)
-				if not any(o in arguments for o in ('--noaction', '--download-only')) and self._componenteTema is None:
-					from Components.HdsComponenteTema import salveaza, restaureaza
-					rezultat['tema'] = salveaza()
-					if self._asteptare is not stare:
-						restaureaza(rezultat.pop('tema', None))
-			except Exception as e:
-				rezultat['eroare'] = type(e).__name__
-			finally:
-				rezultat['gata'] = True
-		try:
-			ceas.start(20, True)
-			import _thread
-			_thread.start_new_thread(citeste, ())
-		except Exception:
-			self._cancelWait()
-			token = self._inventarToken
-			self.callCallbacks(self.EVENT_ERROR, None)
-			if token == self._inventarToken:
-				self._termina(-1)
-
-	def _executePregatit(self, program, arguments, prefix, pyc=None):
 		"""starts opkg; `prefix` (['-f', file] from HdsSurseOpkg) goes only on the command line, never in the lists
 		that describe the command (_argumenteCmd, the .pyc snapshot, the cache cleaning)"""
-		if arguments[0] == 'remove':
-			arguments = _revalideazaStergerea(arguments)
-			if arguments is None:
-				self.runCmd(None)
-				return
 		# Feed updates have ordered guards that may replace a list during EVENT_DONE.
 		# Keep that path and read-only/download-only commands as before this repair.
 		self._pregatesteInventar = arguments[0] in ('install', 'remove', 'upgrade') and not any(
@@ -380,7 +282,7 @@ class IpkgComponent:
 		self._program = program
 		self._argumenteCmd = list(arguments)
 		self._prefixCmd = list(prefix)
-		self._pycRamase = pyc
+		self._pycRamase = _pycInainte(arguments)
 		self._decoder = codecs.getincrementaldecoder('utf-8')('replace')
 		self.cmd.appClosed.append(self.cmdFinished)
 		self.cmd.dataAvail.append(self.cmdData)
@@ -425,18 +327,6 @@ class IpkgComponent:
 		a = self._asteptare
 		if a is None:
 			return
-		if a['etapa'] == 'pyc':
-			if not a['rezultat']['gata']:
-				a['ceas'].start(20, True)
-				return
-			self._cancelWait()
-			if a['rezultat'].get('eroare'):
-				print('[Ipkg] theme components could not be saved:', a['rezultat']['eroare'])
-				self._termina(-1)
-				return
-			self._componenteTema = a['rezultat'].get('tema') or self._componenteTema
-			self._executePregatit(a['program'], a['argumente'], a['prefix'], a['rezultat'].get('pyc'))
-			return
 		S = _surse()
 		if a['etapa'] == 'retea':
 			a['etapa'], a['inceput'] = 'zavor', time.time()
@@ -477,9 +367,6 @@ class IpkgComponent:
 		return a is not None
 
 	def startCmd(self, cmd, args = None):
-		if getattr(self, '_finalFundal', None) is not None:
-			self.callCallbacks(self.EVENT_ERROR, None)
-			return
 		args = args or {}
 		self.setCurrentCommand(cmd)
 		if cmd == self.CMD_UPDATE:
@@ -615,45 +502,6 @@ class IpkgComponent:
 			citire.retrage()
 
 	def _termina(self, retval):
-		if getattr(self, '_finalFundal', None) is not None:
-			return
-		if self._componenteTema is not None:
-			precedent = getattr(self, '_functieFinalFundal', None)
-			def puneComponente():
-				from Components.HdsComponenteTema import restaureaza
-				stare, self._pycRamase = self._pycRamase, None
-				if stare:
-					_pycDupa(stare)
-				copie, self._componenteTema = self._componenteTema, None
-				try:
-					puse = restaureaza(copie)
-				except Exception:
-					print('[Ipkg] theme component copy kept for recovery:', copie)
-					raise
-				if puse:
-					print('[Ipkg] theme components restored:', ', '.join(puse))
-				if precedent is not None:
-					precedent()
-			self._functieFinalFundal = puneComponente
-		functie, self._functieFinalFundal = getattr(self, '_functieFinalFundal', None), None
-		if functie is not None:
-			# Folosit de descarcarea listelor: niciun EVENT_DONE inaintea pazei semnaturii.
-			self._finalFundal = {'functie': functie, 'gata': False, 'pornit': False, 'retval': retval, 'oprit': False}
-			try:
-				ceas = _timer()
-				self._finalFundal['ceas'] = ceas
-				ceas.callback.append(self._pasFinalFundal)
-			except Exception:
-				# Fara pompa interfetei, ordinea verificarii are intaietate.
-				self._finalFundal = None
-				try:
-					functie()
-				except Exception as eroare:
-					print('[Ipkg] final preparation failed: %s' % type(eroare).__name__)
-					retval = retval or -1
-			else:
-				self._pasFinalFundal()
-				return
 		self.retval = retval
 		# before EVENT_DONE: the callers reload the plugin list then (a plugin.pyc left behind would still be a plugin)
 		stare, self._pycRamase = getattr(self, '_pycRamase', None), None
@@ -664,48 +512,6 @@ class IpkgComponent:
 		if argumente:
 			_golesteCacheOpkg(argumente)
 		self.callCallbacks(self.EVENT_DONE, retval)
-
-	def pregatesteFinalulInFundal(self, functie):
-		"""Paza IO a unei descarcari update; apelata pe UI inainte de startCmd."""
-		if not callable(functie) or self._finalFundal is not None or self._functieFinalFundal is not None:
-			raise ValueError('Final preparation already registered or invalid')
-		self._functieFinalFundal = functie
-
-	def _pasFinalFundal(self):
-		stare = self._finalFundal
-		if stare is None:
-			return
-		if not stare['pornit']:
-			def citeste():
-				try:
-					stare['functie']()
-				except Exception as eroare:
-					stare['eroare'] = type(eroare).__name__
-				finally:
-					stare['gata'] = True
-			try:
-				import _thread
-				_thread.start_new_thread(citeste, ())
-			except Exception as eroare:
-				if 'refuz' not in stare:
-					print('[Ipkg] final preparation waits for a worker: %s' % type(eroare).__name__)
-					stare['refuz'] = True
-				stare['ceas'].start(1000, True)
-				return
-			stare['pornit'] = True
-		if not stare['gata']:
-			stare['ceas'].start(20, True)
-			return
-		stare['ceas'].stop()
-		stare['ceas'].callback.remove(self._pasFinalFundal)
-		self._finalFundal = None
-		retval = stare['retval']
-		if stare.get('eroare'):
-			print('[Ipkg] final preparation failed: %s' % stare['eroare'])
-			retval = retval or -1
-		if stare['oprit']:
-			retval = -1
-		self._termina(retval)
 
 	def cmdData(self, data):
 		token = self._inventarToken
@@ -799,10 +605,6 @@ class IpkgComponent:
 		return self.fetchedList
 
 	def stop(self):
-		if getattr(self, '_finalFundal', None) is not None:
-			# Paza poate inlocui listele: ramane ocupat pana la sfarsitul verificarii deja pornite.
-			self._finalFundal['oprit'] = True
-			return
 		# HDSatelit: eConsoleAppContainer.kill() closes the pipes without appClosed (lib/base/console.cpp), so the
 		# callers never got EVENT_DONE and waited for ever (the progress window of HdsExtensii stayed open, every key
 		# ignored) and the killed opkg stayed a zombie. Now the end is reported here and the child is reaped.
@@ -826,7 +628,7 @@ class IpkgComponent:
 			self._termina(-1)
 
 	def isRunning(self):
-		return self.cmd.running() or self._inventar is not None or self._asteptare is not None or getattr(self, '_finalFundal', None) is not None
+		return self.cmd.running() or self._inventar is not None or self._asteptare is not None
 
 	def write(self, what):
 		if what:

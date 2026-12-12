@@ -50,12 +50,8 @@ class GUISkin:
 		self.desktop = None
 
 	def createGUIScreen(self, parent, desktop, updateonly = False):
-		vazute = set()
 		for val in self.renderer:
 			if isinstance(val, GUIComponent):
-				if id(val) in vazute:
-					continue
-				vazute.add(id(val))
 				try:
 					if not updateonly:
 						val.GUIcreate(parent)
@@ -69,9 +65,6 @@ class GUISkin:
 		for key in self:
 			val = self[key]
 			if isinstance(val, GUIComponent):
-				if id(val) in vazute:
-					continue
-				vazute.add(id(val))
 				if not updateonly:
 					val.GUIcreate(parent)
 				depr = val.deprecationInfo
@@ -116,12 +109,6 @@ class GUISkin:
 				from Components.HdsMarireText import potrivesteInaltimile, potrivesteEticheteleFixe
 				potrivesteInaltimile(self)
 				potrivesteEticheteleFixe(self)
-		except Exception:
-			print_exc()
-
-		try:
-			from Components.HdsRepornireModul import instaleaza
-			instaleaza(self)
 		except Exception:
 			print_exc()
 

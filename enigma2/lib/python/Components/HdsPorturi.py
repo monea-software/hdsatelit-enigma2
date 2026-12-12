@@ -878,31 +878,21 @@ def _verifica():
 		return
 	_STARE['lucru'] = True
 
-	def lucru():
-		return _analiza_vie(), citeste_amanat(_sistem())
-
-	def gata(date):
+	def gata(a):
 		_STARE['lucru'] = False
-		if date is not None:
-			a, amanat = date
+		if a is not None:
 			_tine_minte_web(a)
-			_arata(a, amanat)
-	try:
-		pe_fir(lucru, gata)
-	except Exception as eroare:
-		_STARE['lucru'] = False
-		_jurnal('citirea porturilor nu a pornit: %s; se reincearca' % type(eroare).__name__)
-		_programeaza(INTARZIERE_SCHIMBARE_MS)
+			_arata(a)
+	pe_fir(_analiza_vie, gata)
 
 
-def _arata(a, amanat=None):
+def _arata(a):
 	sistem = _sistem()
-	if amanat is None:
-		amanat = citeste_amanat(sistem)
 	if not a['conflicte']:
-		if amanat:
+		if citeste_amanat(sistem):
 			scrie_amanat(sistem, '')
 		return
+	amanat = citeste_amanat(sistem)
 	if not de_aratat(a, amanat):
 		return
 	reparat = _STARE['reparat']

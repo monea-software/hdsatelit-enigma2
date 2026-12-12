@@ -63,9 +63,6 @@ public:
 	float getLineHeight(const gFont& font);
 	static fontRenderClass *getInstance();
 #ifndef SWIG
-	/* Se schimba la orice modificare a fonturilor folosite de masurare. Numai pentru C++ (elabel.cpp): sub SWIG,
-	   unsigned long long aduce SWIG_From_unsigned_SS_long_SS_long, care nu se compileaza cu PyLong_FromLong din python.h. */
-	static unsigned long long getFontGeneration();
 	std::string AddFont(const std::string &filename, const std::string &name, int scale, int renderflags = 0);
 	FT_Error FTC_Face_Requester(FTC_FaceID	face_id, FT_Face* aface);
 	int getFont(ePtr<Font> &font, const std::string &face, int size, int tabwidth=-1);
@@ -155,10 +152,10 @@ public:
 	}
 	virtual ~eTextPara();
 	
-	static void setReplacementFont(std::string font);
-	static void setFallbackFont(std::string font);
-	static void setEmojiFont(std::string font);
-	static void forceReplacementGlyph(int unicode);
+	static void setReplacementFont(std::string font) { replacement_facename=font; }
+	static void setFallbackFont(std::string font) { fallback_facename=font; }
+	static void setEmojiFont(std::string font) { emoji_facename=font; }
+	static void forceReplacementGlyph(int unicode) { forced_replaces.insert(unicode); }
 	/* HDSatelit: how many of the code points have no glyph in the font `face` nor in the replacement font, nor in the
 	   fallback font: the ones renderString leaves out (-1: no such font). own = true (the subtitles): a letter only the
 	   fallback font has counts as missing too, so the chosen font must write the text whole by itself (symbols excepted) */

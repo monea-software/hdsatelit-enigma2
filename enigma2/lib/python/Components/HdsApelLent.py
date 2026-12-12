@@ -7,10 +7,6 @@ import sys
 import time
 import types
 import threading
-try:
-	from time import thread_time as _cpuFir
-except ImportError:
-	_cpuFir = None
 
 PRAG_S = 1.0
 PAS_S = 0.25
@@ -103,10 +99,6 @@ def cheama(functie, *args, **kwargs):
 			_pornit = True
 		except Exception:
 			pass
-	try:
-		cpu = _cpuFir() if _cpuFir is not None else None
-	except Exception:
-		cpu = None
 	activ = {"inceput": time.monotonic(), "locuri": [], "numar": 0}
 	_activ = activ
 	try:
@@ -121,13 +113,8 @@ def cheama(functie, *args, **kwargs):
 			else:
 				_ultimul = acum
 				try:
-					try:
-						cpu_ms = "%.1f" % ((_cpuFir() - cpu) * 1000) if cpu is not None else "necunoscut"
-					except Exception:
-						cpu_ms = "necunoscut"
-					print("[HdsApelLent] apel=%.1f ms monoton=%.3f-%.3f functie=%s mostre=%d sarite=%d cpu_fir_ms=%s%s stiva=%s" % (
+					print("[HdsApelLent] apel=%.1f ms monoton=%.3f-%.3f functie=%s mostre=%d sarite=%d%s stiva=%s" % (
 						durata * 1000, activ["inceput"], acum, _nume(functie), activ["numar"], _sarite,
-						cpu_ms,
 						(" cerere=" + activ["cerere"]) if "cerere" in activ else "",
 						" | ".join(activ["locuri"]) or "fara mostra; firul de diagnostic nu a rulat in acest interval"))
 					_sarite = 0

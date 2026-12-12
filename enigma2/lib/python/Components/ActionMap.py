@@ -243,31 +243,12 @@ class NumberActionMap(ActionMap):
 	def action(self, contexts, action):
 		numbers = ("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")
 		if (action in numbers and action in self.actions):
-			functie = self.actions[action]
-			argumente = (int(action),)
-			# Unele extensii leaga fiecare cifra la o functie fara argumente.
-			# Verificam semnatura inainte de apel; o eroare din functie nu se reincearca.
-			from inspect import signature
-			try:
-				semnatura = signature(functie)
-			except (TypeError, ValueError):
-				pass
-			else:
-				try:
-					semnatura.bind(*argumente)
-				except TypeError:
-					try:
-						semnatura.bind()
-					except TypeError:
-						pass
-					else:
-						argumente = ()
 			try:
 				from Components.HdsApelLent import cheama
 			except ImportError:
-				res = functie(*argumente)
+				res = self.actions[action](int(action))
 			else:
-				res = cheama(functie, *argumente)
+				res = cheama(self.actions[action], int(action))
 			if res is not None:
 				return res
 			return 1

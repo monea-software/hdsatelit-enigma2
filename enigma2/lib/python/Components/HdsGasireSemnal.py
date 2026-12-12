@@ -20,7 +20,6 @@
 # Pozițiile rămân brute peste tot (0..3599; 5,0° vest = 3550). Nucleul face singur USALS din ele; o traducere în
 # -50 ar trimite antena spre 5,0° EST (sec.cpp: SatLon = abs(orbital_position) / 10).
 
-import os
 import sys
 import time
 
@@ -31,12 +30,6 @@ from Components import HdsSemnalDetalii as SignalDetails
 # Câmpurile structurii eDVBFrontendParametersSatellite (lib/dvb/frontendparms.h). Numai ele ajung la nucleu.
 CAMPURI_NUCLEU = ("frequency", "symbol_rate", "polarisation", "fec", "inversion", "orbital_position",
 	"system", "modulation", "rolloff", "pilot")
-# Fluxul unui transponder multistream DVB-S2 (aceeasi structura; lib/dvb/hdsmultistream.h): fluxul (ISI), secventa PLS si
-# codul ei. Merg la nucleu numai cand transponderul le cere (ScanerSatelit.are_multistream); un transponder obisnuit
-# ramane cu cele 10 campuri de mai sus, ca pana acum. Valorile implicite sunt ale structurii: fara filtru, Gold 0.
-CAMPURI_FLUX = ("is_id", "pls_mode", "pls_code")
-CAMPURI_T2MI = ("t2mi_plp_id", "t2mi_pid")
-FLUX_IMPLICIT = {"is_id": -1, "pls_mode": 1, "pls_code": 0}
 
 SISTEM_DVB_S, SISTEM_DVB_S2 = 0, 1
 
@@ -169,91 +162,20 @@ def fel_tp(tp):
 
 
 def campuri_tp(tp):
-	"""Campurile structurii din nucleu pentru felul transponderului (la satelit si fluxul, care poate lipsi)."""
+	"""Campurile structurii din nucleu pentru felul transponderului."""
 	fel = fel_tp(tp)
 	if fel == FEL_TERESTRU:
 		return _liste().CAMPURI_TERESTRU + _liste().CAMPURI_DVBT2
 	if fel == FEL_CABLU:
 		return _liste().CAMPURI_CABLU
-	return CAMPURI_NUCLEU + CAMPURI_FLUX + CAMPURI_T2MI
-
-
-def _intreg(v, implicit):
-	try:
-		return int(v)
-	except (TypeError, ValueError):
-		return implicit
-
-
-def flux_tp(tp):
-	"""{"is_id", "pls_mode", "pls_code"} cand transponderul cere un flux sau o secventa PLS, altfel {} (transponder
-	obisnuit, fara nimic in plus pentru nucleu). Ce lipseste ia valoarea implicita a structurii."""
-	if not tp or not any(tp.get(k) is not None for k in CAMPURI_FLUX):
-		return {}
-	ms = dict((k, _intreg(tp.get(k), FLUX_IMPLICIT[k])) for k in CAMPURI_FLUX)
-	return ms if _reguli().are_multistream(ms) else {}
-
-
-def cheie_flux(tp):
-	"""Fluxul ca pereche comparabila: (ISI sau -1, (secventa, cod) sau None la secventa implicita). Fluxul 0 cu
-	secventa implicita (coada ":0:0:1" a listelor facute pe alte imagini) e acelasi transponder cu cel fara flux, ca in
-	nucleu la alegerea tunerului (hdsmultistream.h, cereTunerMultistream)."""
-	ms = flux_tp(tp)
-	if not ms or not _reguli().cere_tuner_multistream(ms):
-		return (-1, None)
-	isi = ms["is_id"] if 0 <= ms["is_id"] <= 255 else -1
-	pls = None if _reguli()._pls_implicit(ms["pls_mode"], ms["pls_code"]) else (ms["pls_mode"], ms["pls_code"])
-	return (isi, pls)
-
-
-def t2mi_tp(tp):
-	"""PID si PLP distincte de ISI/PLS. PLP 0 este activ; -1 opreste decapsularea."""
-	if not tp or not any(tp.get(k) is not None for k in CAMPURI_T2MI):
-		return {}
-	return {"t2mi_plp_id": _intreg(tp.get("t2mi_plp_id"), -1),
-		"t2mi_pid": _intreg(tp.get("t2mi_pid"), 4096)}
-
-
-def cheie_t2mi(tp):
-	t = t2mi_tp(tp)
-	return (t["t2mi_plp_id"], t["t2mi_pid"]) if t.get("t2mi_plp_id", -1) >= 0 else None
-
-
-def suporta_t2mi(slot):
-	"""Acord nativ pe frontendul DVB ales, nu pe numarul slotului. Finderul nu porneste releul."""
-	try:
-		s = next(s for s in _nim().nim_slots if s.slot == slot)
-		fe = s.frontend_id
-		from enigma import eDVBFrontendParametersSatellite
-		return (s.isCompatible("DVB-S2") and fe is not None and int(fe) >= 0
-			and hasattr(eDVBFrontendParametersSatellite(), "t2mi_plp_id")
-			and os.path.exists("/proc/stb/frontend/%d/t2mi" % int(fe)))
-	except (AttributeError, TypeError, ValueError, StopIteration):
-		return False
-
-
-def refuz_t2mi(tp, slot=None):
-	"""Aceeasi plaja manuala ca in scaner. Fara PLP activ nu se cere suport nativ."""
-	t = t2mi_tp(tp)
-	plp = t.get("t2mi_plp_id", -1)
-	if plp == -1:
-		return ""
-	if tp.get("system") != SISTEM_DVB_S2 or not 0 <= plp <= 255 or not 32 <= t["t2mi_pid"] <= 8190:
-		return _("T2-MI cere DVB-S2, un PLP între 0 și 255 și un PID între 32 și 8190.")
-	if slot is not None and not suporta_t2mi(slot):
-		return _("Tunerul ales nu are decapsulare T2-MI nativă. Alege un tuner cu suport T2-MI.")
-	return ""
+	return CAMPURI_NUCLEU
 
 
 def copie_tp(tp):
-	"""Numai campurile nucleului. La satelit toate cele 10 trebuie sa fie (ca pana acum), iar fluxul se adauga numai
-	cand transponderul il cere (flux_tp); PID/PLP explicite se pastreaza inclusiv cu PLP=-1.
-	La terestru system si plp_id pot lipsi (None = nestiut)."""
+	"""Numai campurile nucleului. La satelit toate trebuie sa fie (ca pana acum); la terestru system si plp_id pot
+	lipsi (None = nestiut)."""
 	if fel_tp(tp) == FEL_SATELIT:
-		rez = dict((k, tp[k]) for k in CAMPURI_NUCLEU)
-		rez.update(flux_tp(tp))
-		rez.update(t2mi_tp(tp))
-		return rez
+		return dict((k, tp[k]) for k in CAMPURI_NUCLEU)
 	return dict((k, tp.get(k)) for k in campuri_tp(tp))
 
 
@@ -321,15 +243,8 @@ def text_transponder(tp):
 	pol = "HVLR"[tp["polarisation"]] if 0 <= tp["polarisation"] <= 3 else "?"
 	fec = _("Auto") if tp["fec"] == 0 else NUME_FEC.get(tp["fec"], str(tp["fec"]))
 	if tp["system"] == SISTEM_DVB_S2:
-		text = "%d %s %d DVB-S2 %s %s" % (tp["frequency"] // 1000, pol, tp["symbol_rate"] // 1000,
+		return "%d %s %d DVB-S2 %s %s" % (tp["frequency"] // 1000, pol, tp["symbol_rate"] // 1000,
 			NUME_MODULATIE.get(tp["modulation"], "?"), fec)
-		# fluxurile aceleiasi purtatoare se deosebesc in lista: „flux 4”, „PLS Root 8” (ScanerSatelit.text_multistream)
-		ms = flux_tp(tp)
-		if ms:
-			text += " " + _reguli().text_multistream(ms)
-		if cheie_t2mi(tp) is not None:
-			text += " " + _("T2-MI PLP %d, PID %d.") % cheie_t2mi(tp)
-		return text
 	return "%d %s %d DVB-S %s" % (tp["frequency"] // 1000, pol, tp["symbol_rate"] // 1000, fec)
 
 
@@ -535,17 +450,8 @@ def tunere():
 				"unghi": round(unghi, 1) if unghi is not None else None, "elevatie": round(el, 1) if el is not None else None}
 			(nevazuti if motiv == "sub_orizont" else departe if motiv else vazuti).append(sat)
 		rez.append({"slot": s.slot, "nume": s.friendly_full_description, "fel": FEL_SATELIT,
-			"s2": s.isCompatible("DVB-S2"), "ms": _poate_flux(nim, s.slot), "t2mi": suporta_t2mi(s.slot), "motor": motor,
-			"sateliti": vazuti + departe + nevazuti})
+			"s2": s.isCompatible("DVB-S2"), "motor": motor, "sateliti": vazuti + departe + nevazuti})
 	return sorted(rez, key=lambda t: not t["sateliti"])
-
-
-def _poate_flux(nim, slot):
-	"""Tunerul poate alege fluxul unui transponder multistream (ScanerSatelit.tuner_multistream). Nu arunca."""
-	try:
-		return bool(_reguli().tuner_multistream(nim, slot))
-	except Exception:
-		return False
 
 
 def pozitie_implicita(tuner):
@@ -755,40 +661,34 @@ def text_satelit(sat):
 	return nume
 
 
-def transpondere(poz, s2=True, multistream=True):
+def transpondere(poz, s2=True):
 	"""Transponderele satelitului pe care tunerul le poate acorda: ([{"tp", "tsid", "onid"}], câte_sarite).
-	„tp” are cele 10 câmpuri ale nucleului și, la un transponder multistream, fluxul (copie_tp); tsid/onid (-1 =
-	necunoscut) vin din satellites.xml și stau separat, ca să nu ajungă pe structura nucleului. multistream=False
-	(tunerul nu poate alege fluxul): cele care cer un tuner multistream trec la sărite (ScanerSatelit)."""
+	„tp” are numai cele 10 câmpuri ale nucleului; tsid/onid (-1 = necunoscut) vin din satellites.xml și stau
+	separat, ca să nu ajungă pe structura nucleului."""
 	r = _reguli()
 	lista_xml = _nim().getTransponders(poz) or []
-	rez, nr_sarite = [], 0
+	bune, sarite = r.transpondere_satelit(poz, lista_xml)
+	id_uri = {}
 	for x in lista_xml:
-		# Pastreaza legatura cu randul XML, inclusiv cand aceeasi purtatoare are alte PID/PLP si alte ID-uri.
-		bune, sarite = r.transpondere_satelit(poz, [x], multistream)
-		nr_sarite += len(sarite)
-		for tp in bune:
-			if len(x) > 16 and x[15] >= 0:
-				tp.update(t2mi_plp_id=x[15], t2mi_pid=x[16])
-			if (tp["system"] == SISTEM_DVB_S2 and not s2) or refuz_t2mi(tp):
-				nr_sarite += 1
-				continue
-			tsid, onid = (x[10], x[11]) if len(x) > 11 else (-1, -1)
-			rez.append({"tp": copie_tp(tp), "tsid": tsid, "onid": onid})
+		if x[0] == 0 and len(x) > 11:
+			id_uri[(x[1], x[3], x[2])] = (x[10], x[11])
+	rez, nr_sarite = [], len(sarite)
+	for tp in bune:
+		if tp["system"] == SISTEM_DVB_S2 and not s2:
+			nr_sarite += 1
+			continue
+		tsid, onid = id_uri.get((tp["frequency"], tp["polarisation"], tp["symbol_rate"]), (-1, -1))
+		rez.append({"tp": dict((k, tp[k]) for k in CAMPURI_NUCLEU), "tsid": tsid, "onid": onid})
 	return rez, nr_sarite
 
 
 def potriveste(tp, lista):
 	"""Indicele transponderului din listă care e același cu tp (aceeași polarizare, frecvența la ±2 MHz, rata la
-	±1 %, același flux la multistream), cel mai apropiat, sau -1. lamedb și satellites.xml pot diferi cu câțiva kHz;
-	fluxurile aceleiași purtătoare sunt transpondere diferite (alt TSID, alte canale)."""
+	±1 %), cel mai apropiat, sau -1. lamedb și satellites.xml pot diferi cu câțiva kHz."""
 	gasit, dif_min = -1, None
-	flux = cheie_flux(tp)
 	for i, e in enumerate(lista):
 		t = e["tp"]
 		if t["polarisation"] != tp["polarisation"]:
-			continue
-		if cheie_flux(t) != flux or cheie_t2mi(t) != cheie_t2mi(tp):
 			continue
 		dif = abs(t["frequency"] - tp["frequency"])
 		if dif > TOLERANTA_FRECVENTA_KHZ:
@@ -807,31 +707,10 @@ def _int(v):
 		return None
 
 
-def _flux_din_campuri(multistream, is_id, pls_mod, pls_cod):
-	"""Fluxul bătut de mână ({"is_id", "pls_mode", "pls_code"} sau {}, cu textul de eroare): „multistream” pe Da,
-	„is_id” gol = numai codul PLS. Aceleași reguli și texte ca la căutarea cu date introduse manual
-	(ScanerSatelit.transponder_manual)."""
-	r = _reguli()
-	if not r._da(multistream):
-		return {}, ""
-	text_isi = str(is_id if is_id is not None else "").strip()
-	isi = _intreg(text_isi, -2) if text_isi else -1
-	if not -1 <= isi <= r.ISI_MAX:
-		return {}, _("Fluxul (ISI) e un număr între 0 și %d. Lasă-l gol dacă știi numai codul PLS.") % r.ISI_MAX
-	mod = _intreg(pls_mod, 1)
-	if mod not in (0, 1, 2):
-		mod = 1
-	cod = _intreg(pls_cod, 0)
-	if not 0 <= cod <= r.PLS_COD_MAX:
-		return {}, _("Codul PLS e un număr între 0 și %d.") % r.PLS_COD_MAX
-	return flux_tp({"is_id": isi, "pls_mode": mod, "pls_code": cod}), ""
-
-
-def transponder_din_campuri(valori, poz, s2=True, multistream=True):
+def transponder_din_campuri(valori, poz, s2=True):
 	"""Transponderul bătut de mână, EXACT cum a fost bătut: (tp, "") sau (None, text pentru om).
-	valori: frecventa (MHz), sr (kSymb/s), pol, sistem, fec, mod, rolloff, pilot; la un transponder multistream și
-	multistream (Da/Nu), is_id, pls_mod, pls_cod. Nimic nu se înlocuiește din satellites.xml (revizia, punctul 5): ce
-	se acordează e ce arată câmpurile."""
+	valori: frecventa (MHz), sr (kSymb/s), pol, sistem, fec, mod, rolloff, pilot. Nimic nu se înlocuiește din
+	satellites.xml (revizia, punctul 5): ce se acordează e ce arată câmpurile."""
 	r = _reguli()
 	frecventa, sr = _int(valori.get("frecventa")), _int(valori.get("sr"))
 	if not frecventa or not sr or frecventa <= 0 or sr <= 0:
@@ -855,27 +734,6 @@ def transponder_din_campuri(valori, poz, s2=True, multistream=True):
 			return None, _("Transponder pe care imaginea nu îl poate acorda: %s") % _("pilot necunoscut")
 	if tp["orbital_position"] is None:
 		return None, _("Transponder pe care imaginea nu îl poate acorda: %s") % _("satelit necunoscut")
-	ms, eroare = _flux_din_campuri(valori.get("multistream"), valori.get("is_id"), valori.get("pls_mod"),
-		valori.get("pls_cod"))
-	if eroare:
-		return None, eroare
-	if ms:
-		if not multistream and r.cere_tuner_multistream(ms):
-			return None, _("Transponder pe care imaginea nu îl poate acorda: %s") % _(
-				"multistream, iar tunerul nu poate alege fluxul")
-		tp.update(ms)
-	if valori.get("t2mi") is not None:
-		if r._da(valori.get("t2mi")):
-			plp, pid = _int(valori.get("t2mi_plp")), _int(valori.get("t2mi_pid"))
-			if (sistem != SISTEM_DVB_S2 or plp is None or pid is None
-					or not 0 <= plp <= 255 or not 32 <= pid <= 8190):
-				return None, _("T2-MI cere DVB-S2, un PLP între 0 și 255 și un PID între 32 și 8190.")
-			tp.update(t2mi_plp_id=plp, t2mi_pid=pid)
-		else:
-			pid = _intreg(valori.get("t2mi_pid"), 4096)
-			# Fara optiune activa, valorile implicite ale structurii pastreaza acordul obisnuit cu zece campuri.
-			if pid != 4096:
-				tp.update(t2mi_plp_id=-1, t2mi_pid=pid)
 	motiv = r.motiv_refuz(tp)
 	if motiv:
 		return None, _("Transponder pe care imaginea nu îl poate acorda: %s") % motiv
@@ -904,10 +762,6 @@ def transponder_din_serviciu(serviciu, pozitii):
 		tp["inversion"] = 2
 	if tp["system"] == SISTEM_DVB_S:
 		tp["rolloff"], tp["pilot"] = 0, 2
-	# fluxul canalului (frontend.cpp, PutSatelliteDataToDict: is_id, pls_mode, pls_code), ca acordul sa ia acelasi flux
-	tp.update(flux_tp(d))
-	if cheie_t2mi(d) is not None:
-		tp.update(t2mi_tp(d))
 	if _reguli().motiv_refuz(tp):
 		return None
 	return tp
@@ -1037,14 +891,14 @@ def demux_program():
 
 
 def acordeaza(frontend, tp):
-	"""Acordul direct pe frontendul unui canal brut, ca Components/TuneTest.py: cele 10 câmpuri ale nucleului și, la
-	un transponder multistream, fluxul (ISI, secvența și codul PLS; copie_tp), setDVBS(parm, False) (motorul se mișcă singur prin SEC, ca la orice schimbare de canal), apoi frontend.tune.
+	"""Acordul direct pe frontendul unui canal brut, ca Components/TuneTest.py: numai cele 10 câmpuri ale nucleului,
+	setDVBS(parm, False) (motorul se mișcă singur prin SEC, ca la orice schimbare de canal), apoi frontend.tune.
 	Întoarce codul nucleului: 0 = secvența a pornit; altceva = refuz înainte de orice mișcare (satelit fără
 	configurare, frecvența intermediară în afara benzii LNB-ului, DVB-S2 fără FEC real)."""
 	if fel_tp(tp) != FEL_SATELIT:
 		return acordeaza_tc(frontend, tp)
 	from enigma import eDVBFrontendParametersSatellite, eDVBFrontendParameters
-	parm = _reguli().in_parametri(eDVBFrontendParametersSatellite, copie_tp(tp))
+	parm = _reguli().in_parametri(eDVBFrontendParametersSatellite, dict((k, tp[k]) for k in CAMPURI_NUCLEU))
 	fp = eDVBFrontendParameters()
 	fp.setDVBS(parm, False)
 	cod = frontend.tune(fp)
@@ -1325,23 +1179,6 @@ def _ora(t):
 
 
 # ---------------------------------------------------------------- luarea tunerului
-def nucleu_cazut(cale="/proc/sys/kernel/tainted"):
-	"""Bitul D semnaleaza un Oops/BUG in pornirea curenta; P/O/W nu inseamna cadere.
-	Citeste numai contorul nucleului, fara ioctl, jurnal sau noduri ale driverului.
-	Dupa un Oops, alocarea sincronizata cu driverul poate astepta definitiv un mutex.
-	"""
-	try:
-		with open(cale, "r") as f:
-			return bool(int(f.read(32).strip()) & 128)
-	except (IOError, OSError, ValueError):
-		return False
-
-
-def text_nucleu_cazut():
-	return _("Nucleul receptorului a raportat o eroare internă. Am oprit măsurarea pentru a evita blocarea interfeței. "
-		"După terminarea înregistrărilor, repornește receptorul complet din meniu, apoi revino aici.")
-
-
 class LuareTuner(object):
 	"""Un tuner de satelit luat pentru acord direct (canal brut), cu oprirea și punerea la loc a canalului.
 
@@ -1383,8 +1220,6 @@ class LuareTuner(object):
 
 	def ia(self, slot, la_gata, sesiune=None):
 		"""Cere tunerul. la_gata(True, "") sau la_gata(False, "ocupat" | "inregistrare"); pe loc sau din eTimer."""
-		if self._refuza_nucleu(la_gata):
-			return
 		if self.frontend is not None and self.slot == slot:
 			la_gata(True, "")
 			return
@@ -1395,8 +1230,6 @@ class LuareTuner(object):
 		if coord is not None:
 			coord.cere_tuner(self)      # DAB+ / T2-MI cedează acum, sincron
 		if self._incearca():
-			return
-		if self._refuza_nucleu(self._la_gata):
 			return
 		self._opreste_canalul()
 		self._termen = time.monotonic() + ALOCARE_MAXIM_S
@@ -1419,8 +1252,6 @@ class LuareTuner(object):
 	def _reincearca(self):
 		if self._la_gata is None:
 			return
-		if self._refuza_nucleu(self._la_gata):
-			return
 		if self._incearca():
 			return
 		if time.monotonic() < self._termen:
@@ -1432,19 +1263,6 @@ class LuareTuner(object):
 		self._elibereaza_la_coordonator()
 		self.pune_canalul_la_loc()
 		la_gata(False, motiv)
-
-	def _refuza_nucleu(self, la_gata):
-		if not nucleu_cazut():
-			return False
-		astepta = self._la_gata is not None
-		self._la_gata = None
-		if self._ceas is not None:
-			self._ceas.stop()
-		if astepta:
-			self._elibereaza_la_coordonator()
-		print("[HdsGasireSemnal] nucleul a raportat Oops/BUG; nu realoc tunerul")
-		la_gata(False, "nucleu")
-		return True
 
 	def _opreste_canalul(self):
 		nav = _nav()
@@ -1465,9 +1283,6 @@ class LuareTuner(object):
 
 	def pune_canalul_la_loc(self):
 		if not self.am_oprit_canalul:
-			return
-		if nucleu_cazut():
-			# Repornirea programului ar intra iar in driverul care a raportat Oops.
 			return
 		nav = _nav()
 		acum = nav.getCurrentlyPlayingServiceReference()
@@ -1668,10 +1483,9 @@ class Masurare(object):
 			self._plafon_din = None
 
 	def _seteaza_tp(self, tp, extra):
-		nou = copie_tp(tp)
-		schimbat = self.tp is None or fel_tp(self.tp) != fel_tp(tp) or any(self.tp.get(k) != nou.get(k)
+		schimbat = self.tp is None or fel_tp(self.tp) != fel_tp(tp) or any(self.tp.get(k) != tp.get(k)
 			for k in campuri_tp(tp))
-		self.tp = nou
+		self.tp = copie_tp(tp)
 		self.extra = dict(extra or {})
 		if schimbat:
 			self._generatie_tp += 1
@@ -1689,9 +1503,6 @@ class Masurare(object):
 			return _("Frecvență pe care tunerul nu o poate acorda: %s") % motiv if motiv else ""
 		if tp["system"] == SISTEM_DVB_S2 and not self.s2:
 			return _("Tunerul nu are DVB-S2. Alege un transponder DVB-S.")
-		motiv = refuz_t2mi(tp, self.slot)
-		if motiv:
-			return motiv
 		motiv = _reguli().motiv_refuz(tp)
 		if motiv:
 			return _("Transponder pe care imaginea nu îl poate acorda: %s") % motiv
@@ -1706,26 +1517,6 @@ class Masurare(object):
 		self._standby_legat = True
 
 	# ---- pornire, schimbare, oprire
-	def _refuza_nucleu(self):
-		"""Opreste si masurarea deja activa, nu numai o noua alocare de tuner."""
-		if not nucleu_cazut():
-			return False
-		self._opreste_paza()
-		for ceas in (self._ceas_canale, self._ceas_datorie):
-			if ceas is not None:
-				ceas.stop()
-		self._generatie_tp += 1
-		self._tsid_in_asteptare = False
-		self._canale_jeton += 1
-		self._tp_dupa_motor = None
-		self._mesaj_scurt = ("", 0.0)
-		self.canale = None
-		self.canale_stare = "necitit"
-		self.canale_mesaj = text_nucleu_cazut()
-		self.canale_rezumat = ""
-		self._refuz(text_nucleu_cazut())
-		return True
-
 	def _cine(self, cine):
 		"""Numai ecranul spune „ecran”; orice altceva e web-ul."""
 		return "ecran" if cine == "ecran" else "web"
@@ -1742,8 +1533,6 @@ class Masurare(object):
 		refuz = self._refuz_pentru(cine)
 		if refuz:
 			return False, refuz
-		if self._refuza_nucleu():
-			return False, self._mesaj
 		if cine == "web":
 			self._ultima_cerere_web = time.monotonic()
 		preluata = cine == "ecran" and self.cine == "web" and (self.tuner.are_tuner() or self.tuner.asteapta())
@@ -1807,10 +1596,6 @@ class Masurare(object):
 		if not ok:
 			self._opreste_paza()
 			self._goleste()
-			if motiv == "nucleu":
-				self._refuz(text_nucleu_cazut())
-				self._notifica()
-				return
 			# tunerul tinut de o transmisie in retea: textul spune de ce si ce poti face (verdictul se schimba si el)
 			self._mesaj = mesaj_tuner_ocupat(_adrese_transmisie()) if motiv == "ocupat" else ""
 			self._ocupat_transmisie = bool(self._mesaj)
@@ -1951,8 +1736,6 @@ class Masurare(object):
 		refuz = self._refuz_pentru(cine)
 		if refuz:
 			return False, refuz
-		if self._refuza_nucleu():
-			return False, self._mesaj
 		if tp is None or self.slot < 0:
 			return False, _("Măsurarea nu e pornită.")
 		if cine == "web":
@@ -1967,7 +1750,7 @@ class Masurare(object):
 				and fel_tp(self.tp) == FEL_SATELIT and tp["orbital_position"] == self.tp["orbital_position"]):
 			# același satelit cât merge motorul: un acord acum ar uita poziția de plecare (estimarea dispare,
 			# timpul maxim devine 6 minute); se acordează după oprire (revizia, punctul 4)
-			self._tp_dupa_motor = (copie_tp(tp), dict(extra or {}))
+			self._tp_dupa_motor = (dict((k, tp[k]) for k in CAMPURI_NUCLEU), dict(extra or {}))
 			self._notifica()
 			return True, ""
 		self._tp_dupa_motor = None
@@ -1989,8 +1772,6 @@ class Masurare(object):
 		refuz = self._refuz_pentru(cine)
 		if refuz:
 			return False, refuz
-		if self._refuza_nucleu():
-			return False, self._mesaj
 		if cine == "web":
 			self._ultima_cerere_web = time.monotonic()
 		if self.tp is None or self.slot < 0:
@@ -2075,8 +1856,6 @@ class Masurare(object):
 
 	# ---- acordul
 	def _acordeaza(self, faza="acord", ce="gasire semnal"):
-		if self._refuza_nucleu():
-			return False, self._mesaj
 		self._opreste_citirea()
 		# la reacordarea singură a aceluiași transponder vârful din ultimele 10 s rămâne (ajută la aliniere)
 		self._goleste(si_varful=faza == "acord")
@@ -2229,8 +2008,6 @@ class Masurare(object):
 
 	def _pas(self):
 		if self.faza not in FAZE_CU_CITIRE:
-			return
-		if self._refuza_nucleu():
 			return
 		if self.din_program:
 			# GSW2 A: frontendul programului de acum (tunerul e al lui), fara acord de la noi
@@ -2386,8 +2163,6 @@ class Masurare(object):
 		refuz = self._refuz_pentru(cine)
 		if refuz:
 			return False, refuz
-		if self._refuza_nucleu():
-			return False, self._mesaj
 		if self.faza != "prins" or (self.tuner.canal is None and not self.din_program):
 			return False, _("Canalele se citesc după ce semnalul e recepționat.")
 		if self.canale_stare == "se_citeste":
@@ -2471,8 +2246,6 @@ class Masurare(object):
 	def _citeste_canalele_pas(self):
 		"""Ce s-a strans in filtre, fara asteptare (filtrele sunt deschise fara blocare), cel mult
 		CANALE_CITIRI_PE_PAS citiri pe filtru. Filtrul unui tabel intreg se inchide pe loc."""
-		if self._refuza_nucleu():
-			return
 		lucru = self._canale_lucru
 		if lucru is None:
 			return
@@ -2532,8 +2305,6 @@ class Masurare(object):
 
 	# ---- paza: înregistrări, pagina web
 	def _pazeste(self):
-		if self._refuza_nucleu():
-			return
 		acum = time.time()
 		inceput = urmatoarea_inregistrare()
 		self._inregistrare_la = None
@@ -2609,8 +2380,6 @@ class Masurare(object):
 		tunerul nu mai e ținut de nimeni prin coordonator, nu merge niciun canal și nu e deschis ecranul Standby. Un
 		canal pornit între timp rămâne și datoria se stinge; în standby canalul trece la ecranul Standby, care îl
 		pornește la trezire (Screens/Standby.py, __onClose)."""
-		if self._refuza_nucleu():
-			return
 		ref = self._program_datorat
 		if ref is None:
 			return

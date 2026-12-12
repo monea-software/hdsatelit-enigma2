@@ -41,16 +41,21 @@ def stare(V=None):
 		"turatie_neconfirmata": bool(s.get("turatie_neconfirmata"))}
 	if s.get("vu"):
 		rez["vu"] = s["vu"]
-	for nume in ("incarcare", "eroare", "ocupat"):
-		rez[nume] = s.get(nume)
 	return rez
 
 
-def seteaza(argumente, V=None, configfile=None, callback=None):
-	"""Pregateste POST /api/fan-set pe acelasi lucrator ca fotografia."""
+def seteaza(argumente, V=None, configfile=None):
+	"""POST /api/fan-set: mod=<una din alegerile receptorului>."""
 	V = _v(V)
 	V.initConfig()
-	return V.seteazaFundal(argumente.get("mod", ""), callback, configfile=configfile)
+	if not V.areVentilator():
+		rez = {"result": False, "message": _t("Niciun ventilator detectat pe acest receptor.")}
+	elif V.seteaza(argumente.get("mod", ""), configfile=configfile):
+		rez = {"result": True, "message": _t("Salvat.")}
+	else:
+		rez = {"result": False, "message": _t("Alegerea trimisă nu e una a acestui receptor.")}
+	rez["stare"] = stare(V)
+	return rez
 
 
 def rute(baza, resource, V=None, configfile=None):
@@ -68,24 +73,7 @@ def rute(baza, resource, V=None, configfile=None):
 
 		def render_POST(self, request):
 			try:
-				from twisted.web.server import NOT_DONE_YET
-				v = _v(V)
-				v.initConfig()
-				valoare = _c().argumente(request, ("mod",), 16).get("mod", "")
-				inchis = [False]
-				def deconectat(eroare):
-					inchis[0] = True
-				request.notifyFinish().addErrback(deconectat)
-				def gata(bun, eroare):
-					if inchis[0]:
-						return
-					mesaj = str(eroare) if eroare else _t("Salvat.")
-					corp = self._raspunde(request, {"result": bun, "message": mesaj, "stare": stare(v)}, 200 if bun else 500)
-					request.write(corp)
-					request.finish()
-				if not seteaza({"mod": valoare}, v, configfile, gata):
-					return self._raspunde(request, {"result": False, "message": _t("Se salvează...")})
-				return NOT_DONE_YET
+				return self._raspunde(request, seteaza(_c().argumente(request, ("mod",), 16), V, configfile))
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
@@ -148,11 +136,6 @@ function rand(stanga, dreapta){
   l.appendChild(a); l.appendChild(b); return l;
 }
 function arata(d){
-	if(d.incarcare || d.eroare){
-	  $("incarcare").classList.remove("ascuns");
-	  $("incarcare").textContent = d.eroare || "Se citește ventilatorul...";
-	  return;
-	}
   $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
   $("faraVentilator").classList.toggle("ascuns", !!d.are);
   var t = $("temperaturi"); t.textContent = "";
@@ -215,7 +198,6 @@ TEXTE_PAGINA = {
 		N_("Aceleași setări sunt pe televizor, în __DRUM_MENIU__."),
 	),
 	"js": (
-		N_("Se citește ventilatorul..."),
 		N_("Ventilatorul"),
 		N_("Receptorul nu a putut citi ventilatorul."),
 		N_("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."),

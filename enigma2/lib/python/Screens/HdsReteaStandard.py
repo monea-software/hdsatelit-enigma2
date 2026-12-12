@@ -7,8 +7,7 @@
 # clasice (NetworkAdapterSelection...) si le deseneaza ca pana acum; tema HD Satelit la fel.
 #
 # Nimic nou pentru om: aceleasi date si aceleasi taste ca lista clasica a placilor (Screens/NetworkSetup.py, din care
-# NetworkOverview mosteneste tot: citirea placilor, starea pe loc, OK/Verde = retele Wi-Fi sau setarile placii, MENU =
-# setarile detaliate, galben = placa implicita, albastru =
+# NetworkOverview mosteneste tot: citirea placilor, starea pe loc, OK = setarile placii, galben = placa implicita, albastru =
 # asistentul retelei), numai aspectul temei alese. Perechea din web e aceeasi pagina /network (aceleasi functii, HdsRetea).
 #
 # Contractul ecranului (documentatia standardului, network/screen-contracts): sursele adapterList si savedList (List cu
@@ -192,7 +191,7 @@ class NetworkOverview(NetworkAdapterSelection):
 		# lipseste din tema”); randurile ei le face updateList de mai jos in adapterList
 		del self["list"]
 		self["savedLabel"] = StaticText("")
-		self["key_menu"] = StaticText(_("Setările plăcii"))
+		self["key_menu"] = StaticText("")
 		self["key_info"] = StaticText("")
 		self["adapterList"] = List([], indexNames=INDEX_PLACI)
 		self["savedList"] = List([], indexNames=INDEX_SALVATE)
@@ -251,13 +250,6 @@ class NetworkOverview(NetworkAdapterSelection):
 
 	# tastele listei clasice, cu placa aleasa din adapterList
 	def okbuttonClick(self):
-		if self.citesteAdaptoare:
-			return
-		placa = self.hdsPlacaAleasa()
-		if placa is not None:
-			self.hdsOpenAdapter(placa)
-
-	def openAdapterSettings(self):
 		if self.citesteAdaptoare:
 			return
 		placa = self.hdsPlacaAleasa()

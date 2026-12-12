@@ -45,16 +45,6 @@ _DISC_MMC_RX = re.compile(r"^mmcblk[0-9]+$")
 # partitia nu se monta intreaga, /media/hdd ajungea legat de / (dosarul locului) si inregistrarile erau refuzate ca pe
 # memoria interna, desi celelalte imagini inregistreaza pe acelasi disc, in varful partitiei)
 _SUBDOSAR_RX = re.compile(r"(?:^|\s)rootsubdir=((?:[A-Za-z0-9_-]{1,40}/)?[A-Za-z0-9_]+)(?:\s|$)")
-# 0.8.0 (HDD0312A, 03.12.2026, .129 ZGEMMA H8.2H Plus pornit de pe stick): la pornirea de pe stick a ZGEMMA h8/h8se
-# (Components/HdsPornireStick) initramfs-ul nucleului din memoria interna citeste singur STARTUP de pe stick si porneste
-# <p2>/linuxrootfsN, iar /proc/cmdline ramane root=ubi0:rootfs, fara rootsubdir=. Subdosarul se vede atunci numai in
-# /proc/self/mountinfo: campul root al randului lui / (de pilda /linuxrootfs1). Numai locurile de imagini (linuxrootfsN, cu
-# dosarul modelului in fata la kexec), nu orice subdosar.
-_SUBDOSAR_INFO_RX = re.compile(r"^(?:[A-Za-z0-9_-]{1,40}/)?linuxrootfs[0-9]{1,2}$")
-CALE_MOUNTINFO = "/proc/self/mountinfo"
-# Date de lucru ale imaginii USB pe intreaga partitie. /run intra gol in copia
-# completa (HdsCopieImagine.GOALE); reinstalarea sterge si acest dosar.
-DOSAR_DATE_IMAGINE = "/run/hds-date-imagine"
 # dosarele imaginilor si ale datelor lor, in varful unei partitii cu pornire multipla
 _DOSAR_IMAGINE_RX = re.compile(r"^(linuxrootfs[0-9]+|userdata[0-9]*)$")
 
@@ -171,109 +161,16 @@ def uitaRadacina():
 	_radacina.clear()
 
 
-def dateRadacina(cmdline=None, st_dev=None, realpath=None, citeste=None, mountinfo=None):
-	"""Numai rezerva de date, niciodata destinatie sigura de backup: intreaga
-	partitie ext USB dovedita de st_dev, sysfs si mountinfo. Fara citiri de disc."""
-	proba = cmdline is not None or st_dev is not None
-	if not proba and "date" in _radacina:
-		return _radacina["date"]
-	try:
-		rez = _afla(cmdline, st_dev, None, realpath, citeste,
-			"" if proba and mountinfo is None else mountinfo, numai_date=True)
-		if rez and not rez.get("dosar_date"):
-			rez = None
-	except (OSError, IOError, AttributeError, ValueError, TypeError):
-		rez = None
-	if not proba:
-		_radacina["date"] = rez
-	return rez
-
-
-def dateImagineMontate(radacina, punct, mountinfo=None):
-	"""Bindul exact al dosarului dedicat, nu alta montare a aceleiasi partitii."""
-	rand = None
-	for linie in (_citesteSys(CALE_MOUNTINFO) if mountinfo is None else mountinfo).splitlines():
-		campuri = linie.split()
-		if len(campuri) >= 10 and campuri[4] == punct:
-			rand = campuri
-	if not rand or "-" not in rand:
-		return False
-	sep = rand.index("-")
-	return bool(len(rand) > sep + 3 and rand[2] == radacina.get("dev") and rand[3] == DOSAR_DATE_IMAGINE
-		and "rw" in rand[5].split(",") and rand[sep + 1] in ("ext2", "ext3", "ext4")
-		and "ro" not in rand[sep + 3].split(","))
-
-
-def pregatesteDateImagine(radacina, valid=lambda: True):
-	"""Pe worker: fara RAM, legaturi ori dosar strain; numai scrieri locale mici.
-	Un dosar existent trebuie sa aiba marcajul nostru. Nimic nu se sterge."""
-	if radacina.get("dosar_date") != DOSAR_DATE_IMAGINE or not valid():
-		return False
-	try:
-		dev = os.stat("/").st_dev
-		if "%d:%d" % (os.major(dev), os.minor(dev)) != radacina.get("dev"):
-			return False
-		for cale in ("/run", DOSAR_DATE_IMAGINE, DOSAR_DATE_IMAGINE + "/movie"):
-			if os.path.islink(cale):
-				return False
-			if os.path.lexists(cale) and (not os.path.isdir(cale) or os.stat(cale).st_dev != dev):
-				return False
-		if not os.path.isdir("/run") or montataNumaiCitire("/run"):
-			return False
-		v = os.statvfs("/run")
-		if v.f_flag & ST_RDONLY:
-			return False
-		marcaj = DOSAR_DATE_IMAGINE + "/.hds-date"
-		if os.path.isdir(DOSAR_DATE_IMAGINE):
-			if os.path.islink(marcaj) or _citesteSys(marcaj) != "hds-date-1":
-				return False
-		else:
-			if not valid():
-				return False
-			os.mkdir(DOSAR_DATE_IMAGINE, 0o700)
-			with open(marcaj, "x", encoding="ascii") as f:
-				f.write("hds-date-1\n")
-		if not valid():
-			return False
-		os.makedirs(DOSAR_DATE_IMAGINE + "/movie", exist_ok=True)
-		return valid()
-	except (OSError, IOError, AttributeError, ValueError):
-		return False
-
-
-def subdosarRadacina(mountinfo, dev=None):
-	"""Subdosarul partitiei pe care sta radacina, din textul lui /proc/self/mountinfo: campul root al ultimului rand cu
-	punctul de montare / (o montare mai tarzie o acopera pe cea dinainte), fara / la inceput; "" cand radacina e toata
-	partitia, cand campul nu are forma unui loc de imagine sau cand lipseste. `dev`: "major:minor" al radacinii; atunci se
-	ia numai randul acelui dispozitiv."""
-	gasit = ""
-	for rand in (mountinfo or "").splitlines():
-		parti = rand.split(" - ", 1)[0].split()
-		if len(parti) < 5 or parti[4] != "/":
-			continue
-		if dev is not None and parti[2] != dev:
-			continue
-		gasit = parti[3]
-	sub = gasit.strip("/")
-	if not sub or not _SUBDOSAR_INFO_RX.match(sub):
-		return ""
-	return sub
-
-
-def discRadacina(cmdline=None, st_dev=None, statvfs=None, realpath=None, citeste=None, mountinfo=None):
+def discRadacina(cmdline=None, st_dev=None, statvfs=None, realpath=None, citeste=None):
 	"""{partitie, disc, subdosar, real} cand imaginea porneste de pe un disc extern, dintr-un subdosar al
 	partitiei, altfel None. Numele vine din numerele radacinii (stat, /sys/dev/block), nu din /proc/mounts si nici din
-	root= : acolo pot sta /dev/root sau UUID=... Numai /sys si /proc, deci merge pe firul enigma2; o singura data.
-	Subdosarul vine din rootsubdir= (/proc/cmdline); fara el, din /proc/self/mountinfo (pornirea de pe stick a ZGEMMA,
-	HDD0312A), iar atunci rezultatul are si "rezerva": True: discul de pornire ia /media/hdd numai cand nu-l ia alt disc
-	(Components/Harddisk.addSystemDisk). `mountinfo`: textul lui /proc/self/mountinfo, pentru probe; in probe (cmdline sau
-	st_dev dat) fara el nu se citeste fisierul adevarat."""
+	root= : acolo pot sta /dev/root sau UUID=... Numai /sys si /proc, deci merge pe firul enigma2; o singura data."""
 	proba = cmdline is not None or st_dev is not None
 	if "rez" in _radacina and not proba:
 		return _radacina["rez"]
 	rez = None
 	try:
-		rez = _afla(cmdline, st_dev, statvfs, realpath, citeste, "" if proba and mountinfo is None else mountinfo)
+		rez = _afla(cmdline, st_dev, statvfs, realpath, citeste)
 	except (OSError, IOError, AttributeError, ValueError, TypeError):
 		rez = None
 	if not proba:
@@ -281,7 +178,7 @@ def discRadacina(cmdline=None, st_dev=None, statvfs=None, realpath=None, citeste
 	return rez
 
 
-def _afla(cmdline, st_dev, statvfs, realpath, citeste, mountinfo=None, numai_date=False):
+def _afla(cmdline, st_dev, statvfs, realpath, citeste):
 	citeste = citeste or _citesteSys
 	realpath = realpath or os.path.realpath
 	if st_dev is None:
@@ -301,25 +198,6 @@ def _afla(cmdline, st_dev, statvfs, realpath, citeste, mountinfo=None, numai_dat
 	cmd = _cmdline() if cmdline is None else cmdline
 	gasit = _SUBDOSAR_RX.search(cmd or "")
 	if gasit is None:
-		if mountinfo is None:
-			mountinfo = _citesteSys(CALE_MOUNTINFO)
-		sub = subdosarRadacina(mountinfo, "%d:%d" % (mare, mic))
-		if sub:
-			# ZGEMMA de pe stick (HDD0312A): acelasi loc ca la rootsubdir=, dar discul tine /media/hdd numai ca rezerva
-			return {"partitie": partitie, "disc": disc, "subdosar": sub, "real": real, "rezerva": True}
-		if numai_date and _DISC_SD_RX.match(disc) and "/usb" in real:
-			# Campul root trebuie sa fie exact /, pe dispozitivul real al lui /.
-			# Un subdosar necunoscut, NFS, NAND sau RAM nu devine rezerva.
-			rand = None
-			for linie in (mountinfo or "").splitlines():
-				parti_m = linie.split()
-				if len(parti_m) >= 10 and parti_m[4] == "/":
-					rand = parti_m
-			if rand and rand[2] == "%d:%d" % (mare, mic) and rand[3] == "/":
-				sep = rand.index("-") if "-" in rand else -1
-				if sep >= 6 and len(rand) > sep + 2 and rand[sep + 1] in ("ext2", "ext3", "ext4"):
-					return {"partitie": partitie, "disc": disc, "subdosar": "", "real": real,
-						"rezerva": True, "dosar_date": DOSAR_DATE_IMAGINE, "dev": "%d:%d" % (mare, mic)}
 		# imaginea ocupa toata partitia: scrierea unei imagini sterge tot de pe ea, deci acolo nu e niciun loc care ramane
 		return None
 	# Identitatea discului protejeaza si montarea, si formatarea. Spatiul
@@ -362,11 +240,9 @@ def verificaDisc(cale, montari=None, dev_radacina=None, statvfs=None, realpath=N
 		return False, "lipsa"
 	if pe_radacina:
 		if radacina is None:
-			radacina = discRadacina() or dateRadacina()
+			radacina = discRadacina()
 		if not radacina:
 			return False, "intern"
-		if radacina.get("dosar_date"):
-			return False, "imagine"
 		if m is None or m[0] == "/" or _inDosarImagine(cale, m[0], radacina, realpath):
 			# prin montarea radacinii, sau prin a doua montare in dosarul unei imagini: scrierea unei imagini il sterge
 			return False, "imagine"
@@ -427,12 +303,12 @@ def mesajTimeshift(motiv, cale):
 
 # ---------------------------------------------------------------- pauza (timeshift) refuzata de nucleu
 #
-# Nucleul nu da pauza unui serviciu fara pista video (timeshift; si la redarea unui fisier). La pornirea efectiva
-# (startTimeshift) refuza locul ales lipsa (config.usage.timeshift_path), statfs nereusit sau sub 1 GB liberi. Python
-# primeste None de la timeshift sau un cod nenul de la startTimeshift, deci cauza se cauta aici, in aceeasi ordine,
+# Nucleul nu da pauza unui serviciu (lib/service/servicedvb.cpp, eDVBServicePlay::timeshift) fara pista video (radio;
+# si la redarea unui fisier), fara locul ales (config.usage.timeshift_path), cand statfs pe loc nu merge si cand pe loc
+# sunt sub 1 GB liberi. Python primeste numai None (service.timeshift()), deci cauza se cauta aici, in aceeasi ordine,
 # ca omul sa afle ce sa faca, nu ca "canalul nu poate fi pus pe pauza".
 
-# Oglinda pragului din eDVBServicePlay::startTimeshift (f_bavail * f_bsize sub 1024*1024*1024 -> fara pauza); se schimba
+# Oglinda pragului din eDVBServicePlay::timeshift (f_bavail * f_bsize sub 1024*1024*1024 -> fara pauza); se schimba
 # numai impreuna cu el. statfs din nucleu si os.statvfs dau acelasi f_bsize (pe ext4 si FAT egal cu f_frsize).
 MINIM_LIBER_TIMESHIFT = 1024 * 1024 * 1024
 TS_FARA_VIDEO = "fara_video"

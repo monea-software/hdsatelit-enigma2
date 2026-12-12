@@ -17,8 +17,8 @@
 #   - iesirea din standby (Screens/Standby.py, inaintea pornirii canalului): paza oprita, „on” (numai daca „off” e al
 #     nostru), semnul sters, apoi CEC (daca e ales si trezirea nu e de la un temporizator) si o privire HdmiColors
 #     curand (Components/VideoOutput.py), ca o scriere YCbCr sa cada in aceleasi secunde cu pornirea iesirii.
-#   - pornirea enigma2 (mytest.py): intentia actualizarii de revenire in standby intra devreme in coada existenta,
-#     cu HDMI oprit. Fara aceasta intentie, iesirea ramasa oprita de instanta precedenta se reporneste.
+#   - pornirea enigma2 (mytest.py): daca receptorul nu e in standby si iesirea e oprita (PhyOutputEnable NO) sau semnul
+#     din /tmp exista (enigma2 a iesit cu iesirea oprita), se scrie „on”.
 #   - oprirea completa (Screens/Standby.py, TryQuitMainloop cu 1, chiar inainte de quitMainloop; nu la repornire): cu
 #     „Stinge si televizorul (CEC)” aleasa, acelasi mesaj ca la intrarea in standby, apoi cel mult OPRIRE_ASTEAPTA_S
 #     pana termina scrierea si OPRIRE_LINIE_S cat pleaca mesajul pe fir (la iesirea enigma2 nodul se inchide, iar
@@ -153,15 +153,6 @@
 # ultima=ora ultimului. Un LG stins trimite catre toti <Device Vendor ID> la ~10 s fara oprire (Viper 4K V20, 15.11.2026),
 # iar cele 200 de randuri ale fisierului se umpleau numai cu el in ~34 de minute. Nu e o intrebare pentru receptor (LG nu
 # trimite <Give Device Vendor ID>, iar OE-Alliance nu raspunde la 0x87), deci nu se trimite nimic in plus.
-# PRF0212B (repausul interfetei, 02.12.2026): pe .129 ceasul citirii batea de 10 ori pe secunda cat tastele
-# televizorului sunt pornite (din fabrica), chiar fara niciun mesaj. Pe nodul obisnuit (nu familia libreader, unde
-# firul principal nu atinge nodul) citirea vine acum si la cerere: un eSocketNotifier pe nod (poll, citire) cheama pasul
-# citirii cand driverul are un mesaj. Antetul de mai sus spune ca poll() nu era trezit pe placa masurata atunci, deci
-# notificatorul trebuie intai sa se dovedeasca: ceasul ramane la intervalul de pana acum (100 / 400 ms) pana cand
-# notificatorul a adus singur EVENIMENT_PROBA mesaje, fara niciun mesaj ratat; abia apoi ceasul trece la
-# CITIRE_LENTA_MS (plasa de siguranta) si tastele vin pe loc, fara ceas. Datele gasite de ceas reiau proba si intervalul
-# rapid, fara oprirea notificatorului: cele 20 ms nu dovedesc o tura de poll intr-o bucla ocupata. Numai EVENIMENT_GOALE
-# treziri la rand fara nimic de citit opresc notificatorul (un poll care arata mereu date ar invarti bucla).
 # Caile se pot muta sub un dosar cu HDS_PROBA_STANDBY_TV (emulatorul si probele de pe PC). Fisierul nu importa nimic
 # din enigma2 la incarcare: probele de pe PC il folosesc direct.
 
@@ -198,7 +189,6 @@ OPRIRE_LINIE_S = 0.35       # ... si apoi cat pleaca mesajele pe fir: 0.7.5 CEC4
 TEXT_OPRIRE_S = 1.0         # 0.7.7 (OSD): „Receptorul se oprește...” (Screens/Standby.py) sta pe ecran macar atat inainte
                             # de „off” pe HDMI; timpul CEC de mai sus intra in el. CEC poate stinge televizorul mai devreme.
 PAZA_MS = 2500
-STANDBY_PORNIRE_VALABIL_S = 600  # vechimea maxima a intentiei tmpfs, nu o intarziere a pornirii
 PAZA_LIMITA = 30            # rescrieri ale lui „off” pe ora
 CULORI_DUPA_MS = 2000       # privirea HdmiColors dupa „on”
 SURSA_DUPA_TREZIRE_MS = 6000  # dupa trezire: <Active Source> din nou (daca eram sursa), cand imaginea a pornit
@@ -320,10 +310,6 @@ NUME_MESAJ = {CEC_STANDBY: "standby", CEC_INACTIVE_SOURCE: "inactive_source", CE
 # ---------------------------------------------------------------- telecomanda televizorului prin CEC
 
 CITIRE_RAPIDA_MS = 100      # citirea cat telecomanda televizorului e pornita (tastele raspund repede)
-CITIRE_LENTA_MS = 2000      # PRF0212B: ceasul citirii cand driverul anunta mesajele (notificatorul s-a dovedit)
-EVENIMENT_PROBA = 3         # PRF0212B: mesajele aduse de notificator, fara niciunul ratat, inainte ca ceasul sa se rareasca
-EVENIMENT_GOALE = 5         # PRF0212B: trezirile la rand fara nimic de citit dupa care notificatorul se opreste
-VERIFICARE_NOTIFICARE_MS = 20   # ragaz pentru notificator, apoi citire de rezerva chiar daca bucla a fost ocupata
 ELIBERARE_MS = 600          # o tasta fara repetare sau ridicare atata timp se socoteste ridicata (standardul: 550 ms)
 OK_LUNG_MS = 900            # OK tinut atat pe telecomanda televizorului deschide panoul "Mai multe taste"
 STEAG_APASARE, STEAG_RIDICARE, STEAG_REPETARE = 0, 1, 2
@@ -734,10 +720,6 @@ def _trezesteReceptorul():
 	m = sys.modules.get("Screens.Standby")
 	ecran = getattr(m, "inStandby", None)
 	if ecran is None:
-		tv = _tv
-		if tv is not None and tv._standbyPornire:
-			tv.laIesire()
-			return True
 		return False
 	ecran.Power()
 	return True
@@ -750,70 +732,7 @@ def _faTimer(functie):
 	return t
 
 
-_POLLIN, _POLLPRI = 0x001, 0x002   # valorile Linux ale lui poll() (eSocketNotifier le da mai departe nucleului)
-
-
-def _faNotificator(fd, functie):
-	"""PRF0212B: functie(ce) pe firul principal cand nodul `fd` are ceva de citit (poll, POLLIN sau POLLPRI).
-	Ambele evenimente raman pentru driverii diferiti; pe ZGEMMA H8.2H Plus mesajele trezesc POLLIN. O citire facuta de
-	ceas inaintea notificatorului nu dovedeste ca driverul nu anunta mesajele."""
-	from enigma import eSocketNotifier
-	n = eSocketNotifier(fd, _POLLIN | _POLLPRI)
-	n.callback.append(functie)
-	return n
-
-
 # ---------------------------------------------------------------- setarile
-
-_disponibilitate = None
-_disponibilitateCai = None
-_disponibilitateDate = None
-_disponibilitateLa = -1000.0
-
-
-def _noduriDisponibile(cai):
-	return cai, (os.path.exists(cai[0]), os.path.exists(cai[1]))
-
-
-def _puneDisponibilitatea(date, eroare=None):
-	global _disponibilitateDate
-	if eroare is not None:
-		_jurnal("detectarea nodurilor: %s" % eroare)
-		return
-	if date[0] != _disponibilitateCai:
-		return
-	_disponibilitateDate = date
-	from Components.SystemInfo import SystemInfo
-	a, b = date[1]
-	SystemInfo.update(HdsHdmiStandby=a, HdsCec=b, HdsStandbyTv=a or b)
-
-
-def _pregatesteDisponibilitatea():
-	global _disponibilitate, _disponibilitateCai, _disponibilitateDate, _disponibilitateLa
-	cai = (IESIRE, CEC)
-	if _disponibilitateDate is not None and _disponibilitateDate[0] == cai:
-		_puneDisponibilitatea(_disponibilitateDate)
-		return
-	if _disponibilitateCai != cai:
-		if _disponibilitate is not None:
-			_disponibilitate.inchide()
-		_disponibilitate = None
-		_disponibilitateCai = cai
-		_disponibilitateLa = -1000.0
-	if _disponibilitate is not None and _disponibilitate.cerere is not None:
-		return
-	if time.monotonic() - _disponibilitateLa < 1.0:
-		return
-	_disponibilitateLa = time.monotonic()
-	try:
-		if _disponibilitate is None:
-			from Components.HdsDateFundal import Citire
-			_disponibilitate = Citire(_noduriDisponibile, _puneDisponibilitatea)
-	except (ImportError, AttributeError):
-		# Uneltele fara bucla enigma2 isi pastreaza rezultatul sincron.
-		_puneDisponibilitatea(_noduriDisponibile(cai))
-		return
-	_disponibilitate.cere(cai)
 
 def initConfig():
 	"""config.hds_standby si SystemInfo HdsHdmiStandby / HdsCec (randurile din setup.xml)."""
@@ -850,11 +769,11 @@ def initConfig():
 		config.hds_standby.cec_stinge_orice_sursa = ConfigYesNo(default=False)
 	try:
 		from Components.SystemInfo import SystemInfo
-		_pregatesteDisponibilitatea()
+		SystemInfo["HdsHdmiStandby"] = os.path.exists(IESIRE)
+		SystemInfo["HdsCec"] = os.path.exists(CEC)
 		# meniul „Standby și televizorul” (menu.xml): oricare din cele doua. Vu+ 4K n-au /proc/stb/hdmi/output, dar au
 		# CEC (/dev/hdmi_cec); fara asta tot meniul era ascuns, cu randurile CEC cu tot (0.7.4)
-		for nume in ("HdsHdmiStandby", "HdsCec", "HdsStandbyTv"):
-			SystemInfo.setdefault(nume, False)
+		SystemInfo["HdsStandbyTv"] = SystemInfo["HdsHdmiStandby"] or SystemInfo["HdsCec"]
 	except Exception as e:
 		_jurnal("SystemInfo: %r" % (e,))
 
@@ -1090,13 +1009,14 @@ class FirCec(object):
 
 	def __init__(self, ceas):
 		import queue
+		import threading
 		self.ceas = ceas
 		self.oprit = False
 		self.coada = queue.Queue()
-		from Tools.HdsFirFundal import FirFundal
-		self.tid = None
-		self.fir = FirFundal(target=self._lucreaza, name="HdsCecLucru")
+		self.fir = threading.Thread(target=self._lucreaza, name="HdsCecLucru")
+		self.fir.daemon = True
 		self.fir.start()
+		self.tid = getattr(self.fir, "native_id", None)
 
 	def pune(self, cerere):
 		self.coada.put(cerere)
@@ -1108,8 +1028,6 @@ class FirCec(object):
 		self.oprit = False
 
 	def _lucreaza(self):
-		import threading
-		self.tid = threading.get_native_id()
 		while True:
 			c = self.coada.get()
 			if not self.oprit and not c.sarita:
@@ -1333,7 +1251,7 @@ class Cec(object):
 
 	def __init__(self, deschide=None, scrieFd=None, inchide=None, ioctl=None, ceas=None, timer=None, citesteFd=None,
 			nume=None, inStandby=None, telecomanda=None, injecteaza=None, panou=None, poll=None, dupaPoll=None,
-			inFir=None, stareFir=None, notificator=None):
+			inFir=None, stareFir=None):
 		# 0.8.0 (AS186): pe Dreambox nodul se citeste si se scrie prin NodCecDream (numai cand probele nu dau altele)
 		dream = NodCecDream(ioctl=ioctl) if CEC_DREAM else None
 		if dream is not None:
@@ -1363,22 +1281,6 @@ class Cec(object):
 		self.ceas = ceas or time.time
 		self.ceasLucru = ceas or time.monotonic   # cat sta un apel in driver (un salt al orei nu opreste CEC)
 		self.faceTimer = timer or _faTimer
-		# PRF0212B: citirea la cerere (eSocketNotifier pe nod); numai cu ceasurile adevarate ale enigma2 sau cand proba
-		# da un notificator fals; probele vechi (ceasul lor, fara notificator) merg ca inainte.
-		# PRF0212C: StandbyTv da mereu un ceas (timer or _faTimer), deci „timer is None” nu era niciodata adevarat pe
-		# receptor si notificatorul nu se facea (masurat pe .129: citirea la 100 ms, notificator False); ceasul adevarat
-		# al enigma2 (_faTimer) primeste si el notificatorul
-		self.faceNotificator = notificator if notificator is not None else (
-			_faNotificator if (timer is None or timer is _faTimer) else None)
-		self.notificator = None
-		self.modCitire = "ceas"      # "ceas" (intervalul de pana acum) sau "eveniment" (notificatorul dovedit)
-		self.octetiCititi = 0        # octetii cititi din nod pe firul principal (cine i-a luat: notificatorul sau ceasul)
-		self.aduseNotificator = 0    # citirile cu date facute la trezirea notificatorului
-		self.rateNotificator = 0     # citirile de rezerva cu date (nu dovedesc un defect al notificatorului)
-		self.goaleNotificator = 0    # trezirile la rand fara nimic de citit
-		self.notificatorRefuzat = None   # motivul pentru care notificatorul s-a oprit (pana la repornirea interfetei)
-		self.timerVerificare = None
-		self._verificaDeLa = None    # octetiCititi cand ceasul a vazut un mesaj (poll(0)) si l-a lasat notificatorului
 		self.nume = nume or numeTv
 		self.inStandby = inStandby or _inStandby
 		self.fd = None
@@ -1486,8 +1388,14 @@ class Cec(object):
 		except Exception as e:
 			_jurnal("jurnalul CEC in %s: %r" % (JURNAL_TMP, e), "cec-jurnal-tmp")
 
-	def fotografieJurnal(self):
-		"""Starea si copiile randurilor, luate pe interfata; formatarea nu atinge obiectul CEC."""
+	def textJurnal(self):
+		"""Jurnalul CEC ca text: un rand de stare, apoi ultimele JURNAL_TMP_RANDURI intrari (ora, felul, campurile). Il
+		citeste asistenta (op „citeste” pe JURNAL_TMP_REL): ce primeste si ce trimite receptorul, fara web si fara SSH."""
+		def ora(t):
+			try:
+				return time.strftime("%H:%M:%S", time.localtime(t)) + (".%03d" % int(round((t % 1) * 1000) % 1000))
+			except Exception:
+				return str(t)
 		setari = {}
 		try:
 			c = _cfg()
@@ -1507,23 +1415,9 @@ class Cec(object):
 			("pid", os.getpid())] + sorted(setari.items())
 		# pid = procesul interfetei care a scris fisierul (0.7.5 ASY): un fisier ramas de la alt proces (o interfata
 		# mai veche, fara scriitor, ori o proba cu fisiere legate) se vede dupa el (TODO 14.11 19:13)
-		return self.ceas(), stare, [dict(x) for x in self.jurnalCec[-JURNAL_TMP_RANDURI:]]
-
-	def textJurnal(self):
-		"""API sincron explicit pentru citirea textului complet."""
-		return self._textJurnalFotografie(self.fotografieJurnal())
-
-	@staticmethod
-	def _textJurnalFotografie(fotografie):
-		acum, stare, jurnal = fotografie
-		def ora(t):
-			try:
-				return time.strftime("%H:%M:%S", time.localtime(t)) + (".%03d" % int(round((t % 1) * 1000) % 1000))
-			except Exception:
-				return str(t)
-		randuri = [u"# HD Satelit: jurnalul CEC (ultimele %d intrari), scris la %s" % (JURNAL_TMP_RANDURI, ora(acum)),
+		randuri = [u"# HD Satelit: jurnalul CEC (ultimele %d intrari), scris la %s" % (JURNAL_TMP_RANDURI, ora(self.ceas())),
 			u"stare: " + u" ".join(u"%s=%s" % (k, v) for k, v in stare)]
-		for x in jurnal:
+		for x in self.jurnalCec[-JURNAL_TMP_RANDURI:]:
 			campuri = u" ".join(u"%s=%s" % (k, ora(x[k]) if k == "ultima" else x[k]) for k in sorted(x) if k not in ("t", "fel"))
 			randuri.append(u"%s %s %s" % (ora(x.get("t", 0)), x.get("fel", u"?"), campuri))
 		return u"\n".join(randuri) + u"\n"
@@ -1557,14 +1451,14 @@ class Cec(object):
 			return False
 
 	def cereJurnalTmp(self):
-		"""Fotografia pe interfata, formatarea si scrierea atomica pe lucratorul unic."""
+		"""Fotografia pe interfata, scrierea atomica pe un singur lucrator, ultima cerere pastrata."""
 		self.jurnalTmpAsteapta = False
 		pornire = False
 		try:
-			fotografie = self.fotografieJurnal()
+			text = self.textJurnal()
 			with self._jurnalLacat:
 				self._jurnalGeneratie += 1
-				self._jurnalUltim = (self._jurnalGeneratie, fotografie)
+				self._jurnalUltim = (self._jurnalGeneratie, text)
 				if self._jurnalFir:
 					return True
 				self._jurnalFir = True
@@ -1588,10 +1482,7 @@ class Cec(object):
 				if cerere is None:
 					self._jurnalFir = False
 					return
-			try:
-				self._scrieJurnalText(cerere[0], self._textJurnalFotografie(cerere[1]))
-			except Exception as e:
-				_jurnal("formatarea jurnalului CEC: %s" % type(e).__name__, "cec-jurnal-tmp")
+			self._scrieJurnalText(*cerere)
 
 	def _tasta(self, cod, steag):
 		"""O tasta a receptorului data mai departe (injecteaza), trecuta si in jurnal."""
@@ -1610,11 +1501,9 @@ class Cec(object):
 	def deschis(self):
 		return self.fd is not None
 
-	def deschide(self, pe_fir=False):
+	def deschide(self):
 		if self.fd is not None:
 			return True
-		if pe_fir:
-			return self._deschideInFir()
 		if not os.path.exists(CEC):
 			return False
 		# Redeschiderea asteapta si close-ul vechi pus dupa o scriere EAGAIN.
@@ -1636,7 +1525,6 @@ class Cec(object):
 		except Exception as e:
 			_jurnal("golirea cozii CEC: %r" % (e,), "cec-goleste")
 		self._pornesteAnuntul()
-		self._pornesteNotificatorul()
 		self._pornesteCitirea()
 		# 0.7.5 ASY: fisierul ramas de la alt proces (o interfata fara scriitor, o proba cu fisiere legate) se rescrie acum,
 		# nu abia la primul mesaj: doua randuri in tmpfs (TODO 14.11 19:13)
@@ -1660,7 +1548,7 @@ class Cec(object):
 		self._seDeschide = True
 		self._deschidereRestanta = True
 		self._pornesteCitirea()
-		return self._cere("deschiderea lui", _deschideNodul, (self.deschideFd, self._ioctlPe, CEC), self._deschisInFir, asteapta=False)
+		return self._cere("deschiderea lui", _deschideNodul, (self.deschideFd, self._ioctlPe, CEC), self._deschisInFir)
 
 	def _deschisInFir(self, rezultat, eroare):
 		self._deschidereRestanta = False
@@ -1676,8 +1564,7 @@ class Cec(object):
 		if isinstance(eroare, CecNefacut):
 			return self._deschideInFir()     # 0.7.5 CEZ: sarita cat CEC era oprit: din nou, dupa reluare
 		if eroare is not None:
-			if getattr(eroare, "errno", None) not in (errno.ENOENT, errno.ENOTDIR):
-				_jurnal("nu pot deschide %s: %s" % (CEC, eroare), "cec-deschide")
+			_jurnal("nu pot deschide %s: %s" % (CEC, eroare), "cec-deschide")
 			self._opresteTimer(self.timerCitire)
 			return False
 		self.fd, eroareGolire = rezultat
@@ -1689,9 +1576,6 @@ class Cec(object):
 		if eroareGolire is not None:
 			_jurnal("golirea cozii CEC: %r" % (eroareGolire,), "cec-goleste")
 		self._pornesteAnuntul()
-		if not self._cuFir():
-			# PRF0212B: nodul obisnuit (deschis tot prin firul de lucru, apoi citit pe firul principal): citirea la cerere
-			self._pornesteNotificatorul()
 		self.cereJurnalTmp()
 		return True
 
@@ -1715,8 +1599,7 @@ class Cec(object):
 		self._scriereOprita.set()
 		self._redeschideDupa = False
 		self.opresteTastele()
-		self._opresteNotificatorul()
-		for t in (self.timerAnunt, self.timerCitire, self.timerVerificare):
+		for t in (self.timerAnunt, self.timerCitire):
 			if t is not None:
 				try:
 					t.stop()
@@ -1988,131 +1871,9 @@ class Cec(object):
 
 	def _pasCitire(self):
 		try:
-			if self.notificator is not None and self.fd is not None:
-				self._pasCuNotificator()
-			else:
-				self.citeste()
-		except Exception as e:
-			_jurnal("citirea CEC: %r" % (e,), "cec-citire")
-
-	# ---- PRF0212B: citirea la cerere (notificatorul), cu ceasul ca plasa de siguranta
-
-	def stareCitire(self):
-		"""Cum se citesc mesajele primite: {"mod": "eveniment" / "ceas", "ms": intervalul ceasului, "aduse", "ratate",
-		"refuzat": motivul opririi notificatorului sau None}."""
-		return {"mod": self.modCitire if self.notificator is not None else "ceas", "ms": self.intervalCitire(),
-			"notificator": self.notificator is not None, "aduse": self.aduseNotificator, "ratate": self.rateNotificator,
-			"refuzat": self.notificatorRefuzat}
-
-	def _pornesteNotificatorul(self):
-		"""Notificatorul pe nodul deschis (nodul obisnuit, firul principal), la proba: ceasul ramane la intervalul de
-		pana acum pana cand notificatorul aduce EVENIMENT_PROBA mesaje fara niciunul ratat."""
-		if self.faceNotificator is None or self.notificatorRefuzat or self.fd is None or self.notificator is not None:
-			return
-		self.modCitire = "ceas"
-		self.aduseNotificator = self.rateNotificator = self.goaleNotificator = 0
-		self._verificaDeLa = None
-		try:
-			self.notificator = self.faceNotificator(self.fd, self._laNotificare)
-		except Exception as e:
-			self.notificator = None
-			_jurnal("CEC: fara notificator pe nod (%r); citirea ramane la ceas" % (e,), "cec-eveniment")
-
-	def _opresteNotificatorul(self):
-		"""Notificatorul oprit (la inchiderea nodului sau dupa ce a ratat). Obiectul ramane tinut: se poate opri chiar din
-		chemarea lui, iar enigma2 nu are voie sa-l stearga atunci."""
-		n, self.notificator = self.notificator, None
-		self.modCitire = "ceas"
-		self._verificaDeLa = None
-		self._opresteTimer(self.timerVerificare)
-		if n is not None:
-			try:
-				n.stop()
-			except Exception:
-				pass
-			self._notificatorOprit = n
-
-	def _renuntaLaNotificator(self, motiv):
-		aduse, ratate, era = self.aduseNotificator, self.rateNotificator, self.modCitire
-		self.notificatorRefuzat = motiv
-		self._opresteNotificatorul()
-		self._repornesteCeasulCitirii()
-		_jurnal("CEC: %s; notificatorul oprit, citirea ramane la ceas, %d ms (aduse de el %d, ratate %d, era %s)" % (
-			motiv, self.intervalCitire(), aduse, ratate, era), "cec-eveniment")
-
-	def _repornesteCeasulCitirii(self):
-		if self.fd is not None and self.timerCitire is not None:
-			try:
-				self.timerCitire.start(self.intervalCitire(), False)
-			except Exception as e:
-				_jurnal("citirea CEC: %r" % (e,), "cec-citire-timer")
-
-	def _laNotificare(self, _ce=None):
-		"""Driverul are ceva de citit: pasul citirii acum. Dupa EVENIMENT_PROBA citiri cu date si niciun mesaj ratat,
-		ceasul trece la CITIRE_LENTA_MS; EVENIMENT_GOALE treziri la rand fara date opresc notificatorul."""
-		try:
-			if self.notificator is None or self.fd is None:
-				return
-			inainte = self.octetiCititi
 			self.citeste()
-			if self.octetiCititi != inainte:
-				self.goaleNotificator = 0
-				self.aduseNotificator += 1
-				if (self.modCitire != "eveniment" and self.aduseNotificator >= EVENIMENT_PROBA
-						and self.notificator is not None):
-					self.modCitire = "eveniment"
-					self._repornesteCeasulCitirii()
-					_jurnal("CEC: driverul anunta mesajele primite (%d aduse consecutiv); citirea la cerere, ceasul de "
-						"siguranta la %d ms" % (self.aduseNotificator, CITIRE_LENTA_MS), "cec-eveniment")
-			elif self.notificator is not None:
-				self.goaleNotificator += 1
-				if self.goaleNotificator >= EVENIMENT_GOALE:
-					self._renuntaLaNotificator("poll() arata date de %d ori la rand fara nimic de citit" % self.goaleNotificator)
 		except Exception as e:
 			_jurnal("citirea CEC: %r" % (e,), "cec-citire")
-
-	def _pasCuNotificator(self):
-		"""Pasul ceasului cu notificatorul pornit. Un mesaj aratat de poll(0) se lasa notificatorului: _verificaNotificarea
-		vine dupa VERIFICARE_NOTIFICARE_MS. Timerele sunt inainte de poll(), iar o bucla ocupata poate ajunge la verificare
-		inaintea notificatorului. Citirea de rezerva nu il opreste: reia proba lui cu ceasul rapid. Fara mesaj aratat,
-		citirea de pana acum ramane plasa de siguranta."""
-		if self._verificaDeLa is not None:
-			return
-		if self.pollFd(self.fd) is True:
-			self._verificaDeLa = self.octetiCititi
-			try:
-				if self.timerVerificare is None:
-					self.timerVerificare = self.faceTimer(self._verificaNotificarea)
-				self.timerVerificare.start(VERIFICARE_NOTIFICARE_MS, True)
-				return
-			except Exception as e:
-				self._verificaDeLa = None
-				_jurnal("citirea CEC: %r" % (e,), "cec-citire-timer")
-		inainte = self.octetiCititi
-		self.citeste()
-		if self.octetiCititi != inainte:
-			self._ratat("poll(0) nu a aratat un mesaj primit")
-
-	def _verificaNotificarea(self):
-		try:
-			de_la, self._verificaDeLa = self._verificaDeLa, None
-			if de_la is None or self.fd is None or self.notificator is None or self.octetiCititi != de_la:
-				return       # notificatorul a luat mesajul intre timp (sau s-a oprit)
-			self.citeste()
-			if self.octetiCititi != de_la:
-				self._ratat("poll() nu a trezit bucla la un mesaj primit")
-		except Exception as e:
-			_jurnal("citirea CEC: %r" % (e,), "cec-citire")
-
-	def _ratat(self, motiv):
-		"""Ceasul a citit date. Aceasta nu dovedeste un defect al notificatorului: poate nu a primit inca o tura.
-		Driverul care nu trezeste ramane la ceasul rapid; unul bun poate dovedi din nou citirea la cerere."""
-		self.rateNotificator += 1
-		self.aduseNotificator = 0
-		self.goaleNotificator = 0
-		if self.modCitire != "ceas":
-			self.modCitire = "ceas"
-			self._repornesteCeasulCitirii()
 
 	def citeste(self):
 		"""Tot ce e acum in coada driverului, impartit in inregistrari; fiecare primeste raspunsul ei. Intoarce cate
@@ -2143,7 +1904,6 @@ class Cec(object):
 				break
 			if not date:
 				break
-			self.octetiCititi += len(date)
 			self.tampon.extend(bytearray(date))
 		if control and len(self.tampon) > inainte:
 			self.dupaPoll = False
@@ -2537,10 +2297,7 @@ class Cec(object):
 	# ---- telecomanda televizorului
 
 	def intervalCitire(self):
-		"""Citirea la 100 ms cat tastele televizorului sunt pornite (raspund repede), altfel la 400 ms. PRF0212B: cu
-		notificatorul dovedit (mesajele vin la cerere), ceasul e numai plasa de siguranta, la CITIRE_LENTA_MS."""
-		if self.modCitire == "eveniment" and self.notificator is not None:
-			return CITIRE_LENTA_MS
+		"""Citirea la 100 ms cat tastele televizorului sunt pornite (raspund repede), altfel la 400 ms."""
 		try:
 			return CITIRE_RAPIDA_MS if self.telecomanda() else CITIRE_MS
 		except Exception:
@@ -3134,11 +2891,6 @@ class StandbyTv(object):
 		self.legat = False
 		self.timerAprindere = None
 		self.aprindere = None             # {"motiv", "inceput", "trimiteri", "ok" (trimiteri bune la rand)} cat se aprinde
-		self._standbyPornire = False
-		self._timerStandbyPornire = None
-		self._semnStandbyRamas = None
-		inStandbyCec = getattr(self.cec, "inStandby", _inStandby)
-		self.cec.inStandby = lambda: self._standbyPornire or inStandbyCec()
 
 	# ---- setarile
 
@@ -3223,7 +2975,7 @@ class StandbyTv(object):
 		"""Nodul CEC deschis pe orice receptor care il are, oricare ar fi setarile de standby: numele pe televizor vine
 		numai prin CEC. Setarile de standby hotarasc numai daca se trimit <Standby> / <Image View On>."""
 		try:
-			self.cec.deschide(pe_fir=True) if isinstance(self.cec, Cec) else self.cec.deschide()
+			self.cec.deschide()
 		except Exception as e:
 			_jurnal("CEC: %r" % (e,), "cec-potriveste")
 
@@ -3269,10 +3021,6 @@ class StandbyTv(object):
 
 	def laIntrare(self):
 		"""Din Screens/Standby.py, dupa ce inStandby e pus (canalul e deja oprit)."""
-		self._anuleazaPornire()
-		if self._semnStandbyRamas:
-			self._stergeIntentiaStandby(self._semnStandbyRamas)
-		self._incheieStandbyPornire()
 		_uitaMotivul()      # un motiv pus inaintea standby-ului nu e al trezirii urmatoare
 		eraActiv = False
 		activMesaje = None
@@ -3483,7 +3231,7 @@ class StandbyTv(object):
 			return
 		cec = self.cec
 		try:
-			if _inStandby() or self._standbyPornire:
+			if _inStandby():
 				return self._opresteAprinderea("receptorul e in standby")
 			if cec.altaSursaLa is not None and cec.altaSursaLa > a["inceput"]:
 				# numai un mesaj venit dupa inceput: la pornire televizorul poate fi pe tunerul lui (raspunsul la
@@ -3524,7 +3272,7 @@ class StandbyTv(object):
 		televizorul se aprinde ca la trezire. Nu la repornirea interfetei (sistemul pornit de mai mult de
 		PORNIRE_UPTIME_S), nu cand l-a pornit ceasul (temporizator), nu daca interfata e in standby."""
 		try:
-			if not _cfg().cec_porneste.value or _inStandby() or self._standbyPornire:
+			if not _cfg().cec_porneste.value or _inStandby():
 				return False
 		except Exception:
 			return False
@@ -3559,7 +3307,7 @@ class StandbyTv(object):
 		"""Un pas al pazei: iesirea pornita de platforma (o conectare a televizorului) se opreste din nou."""
 		if not self.pazaPornita:
 			return
-		if not self.oprit or not (_inStandby() or self._standbyPornire):
+		if not self.oprit or not _inStandby():
 			self._opresteePaza()
 			return
 		try:
@@ -3589,13 +3337,6 @@ class StandbyTv(object):
 
 	def laIesire(self):
 		"""Din Screens/Standby.py, dupa inStandby = None si inaintea pornirii canalului."""
-		self._anuleazaPornire()
-		if self._semnStandbyRamas:
-			self._stergeIntentiaStandby(self._semnStandbyRamas)
-		if self._standbyPornire:
-			from Screens.Standby import stergeStandbyDinCoada
-			stergeStandbyDinCoada()
-		self._incheieStandbyPornire()
 		try:
 			self.cec.trezitLa = self.cec.ceasLucru()    # un <Standby> de la televizor chiar acum nu-l mai stinge
 			if self.cec.activ is False:
@@ -3648,132 +3389,8 @@ class StandbyTv(object):
 		except Exception as e:
 			_jurnal("culorile HDMI: %r" % (e,), "culori")
 
-	def _citestePornire(self):
-		if not os.path.exists(IESIRE):
-			return None
-		return (iesirePornita(), os.path.exists(SEMN))
-
-	def _incheieStandbyPornire(self):
-		self._standbyPornire = False
-		if self._timerStandbyPornire is not None:
-			self._timerStandbyPornire.stop()
-
-	def _standbyInCoada(self):
-		from Tools import Notifications
-		from Screens.Standby import Standby
-		return (any(n[1] is Standby for n in Notifications.notifications) or
-			any(isinstance(n[1], Standby) for n in Notifications.current_notifications))
-
-	def _verificaStandbyPornire(self):
-		if not self._standbyPornire:
-			return
-		if _inStandby():
-			self._incheieStandbyPornire()
-		elif self._standbyInCoada():
-			self._timerStandbyPornire.start(100, True)
-		else:
-			# Trezirea din web poate scoate cererea nedeschisa fara sa inchida un ecran Standby.
-			motivTrezire("interfata web (anularea standby-ului de la pornire)")
-			self.laIesire()
-
-	def _preiaStandbyLaPornire(self):
-		"""Acelasi semn scris de actualizare, consumat o data, prin coada obisnuita de standby."""
-		if self._standbyPornire:
-			return True
-		try:
-			from Components import HdsImagineOnline as I
-			cale = os.path.join(I._rad(), I.STANDBY_DUPA_REPORNIRE.lstrip('/'))
-			with io.open(cale, 'r', encoding='ascii') as f:
-				text = f.read(16)
-				vechime = self.ceas() - os.fstat(f.fileno()).st_mtime
-		except (IOError, OSError, ImportError, AttributeError):
-			return False
-		except UnicodeError:
-			text, vechime = '', -1
-		if text != '1\n' or not 0 <= vechime <= STANDBY_PORNIRE_VALABIL_S:
-			self._stergeIntentiaStandby(cale)
-			_jurnal("intentia revenirii in standby este veche sau nevalida", "standby-pornire")
-			return False
-		self._standbyPornire = True
-		try:
-			_standbyReceptor()
-			if not _inStandby() and not self._standbyInCoada():
-				self._incheieStandbyPornire()
-				return False
-		except Exception:
-			self._incheieStandbyPornire()
-			raise
-		# O cerere deja acceptata ramane standby si daca semnul a disparut intre citire si consum.
-		self._stergeIntentiaStandby(cale)
-		if self._standbyPornire:
-			if _cfg().hdmi_oprit.value and os.path.exists(IESIRE):
-				self.oprit = self._opresteIesirea()
-				if self.oprit:
-					self._pornestePaza()
-			if self._timerStandbyPornire is None:
-				self._timerStandbyPornire = self.faceTimer(self._verificaStandbyPornire)
-			self._timerStandbyPornire.start(100, True)
-		_jurnal("revenirea in standby preluata la pornire", "standby-pornire")
-		return True
-
-	def _stergeIntentiaStandby(self, cale):
-		try:
-			os.remove(cale)
-			self._semnStandbyRamas = None
-		except OSError as e:
-			if e.errno != errno.ENOENT:
-				self._semnStandbyRamas = cale
-				_jurnal("semnul revenirii in standby nu s-a sters: %s" % type(e).__name__, "standby-pornire")
-			else:
-				self._semnStandbyRamas = None
-
-	def _pornirePeFir(self):
-		if getattr(self, "_pornireCitire", None) is not None or _inStandby() or self._standbyPornire:
-			return None
-		job = {"gata": False}
-		self._pornireCitire = job
-		def gata():
-			if self._pornireCitire is not job:
-				return
-			if not job["gata"]:
-				job["ceas"].start(100, True)
-				return
-			self._pornireCitire = None
-			date = job.get("date")
-			if date is not None and not _inStandby() and not self._standbyPornire:
-				pornita, semn = date
-				if pornita is False or semn:
-					motiv = "la pornire: %s" % ("iesirea era oprita" if pornita is False else "ramasa oprita de enigma2 de dinainte")
-					self._pornesteIesirea(motiv)
-		job["ceas"] = self.faceTimer(gata)
-		def lucru():
-			try:
-				job["date"] = self._citestePornire()
-			except Exception as e:
-				_jurnal("citirea HDMI la pornire: %s" % type(e).__name__)
-			finally:
-				job["gata"] = True
-		try:
-			import _thread
-			_thread.start_new_thread(lucru, ())
-		except Exception:
-			self._pornireCitire = None
-			return False
-		job["ceas"].start(100, True)
-		return None
-
-	def _anuleazaPornire(self):
-		job = getattr(self, "_pornireCitire", None)
-		self._pornireCitire = None
-		if job is not None:
-			job["ceas"].stop()
-
-	def laPornire(self, pe_fir=False):
-		"""La pornire: intentia actualizarii are prioritate fata de recuperarea iesirii HDMI."""
-		if self._preiaStandbyLaPornire():
-			return False
-		if pe_fir:
-			return self._pornirePeFir()
+	def laPornire(self):
+		"""O data, la pornirea enigma2: iesirea lasata oprita (enigma2 iesit in standby) se porneste."""
 		if not os.path.exists(IESIRE) or _inStandby():
 			return False
 		pornita = iesirePornita()
@@ -3833,7 +3450,6 @@ class StandbyTv(object):
 			"cec_ultimul": dict(self.cec.ultimul) if self.cec.ultimul else None,
 			"cec_primite": self.cec.primite,
 			"cec_golite": self.cec.golite,
-			"cec_citire": self.cec.stareCitire(),   # PRF0212B: la cerere (notificatorul) sau la ceas, si de ce
 			"cec_ultima_primire": dict(self.cec.ultimaPrimire) if self.cec.ultimaPrimire else None,
 			"nume_tv": numeTv(),
 			"nume_implicit": numeImplicit(),
@@ -3889,7 +3505,7 @@ def porneste(session=None):
 	except Exception as e:
 		_jurnal("notificatorii: %r" % (e,), "leaga")
 	try:
-		tv.laPornire(pe_fir=True)
+		tv.laPornire()
 	except Exception as e:
 		_jurnal("siguranta la pornire: %r" % (e,), "pornire")
 	tv.potrivesteCec()

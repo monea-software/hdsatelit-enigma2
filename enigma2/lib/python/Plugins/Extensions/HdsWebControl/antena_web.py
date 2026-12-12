@@ -54,9 +54,7 @@ import os
 
 TENSIUNI = ("polarization", "13V", "18V")
 TONURI = ("band", "on", "off")
-CAMPURI_MANUAL = ("frecventa", "sr", "pol", "sistem", "fec", "mod", "rolloff", "pilot",
-	# fluxul unui transponder multistream (DVB-S2), ca pe televizor: multistream 0/1, is_id (gol = numai PLS), PLS
-	"multistream", "is_id", "pls_mod", "pls_cod", "t2mi", "t2mi_plp", "t2mi_pid")
+CAMPURI_MANUAL = ("frecventa", "sr", "pol", "sistem", "fec", "mod", "rolloff", "pilot")
 # GST7: frecventa terestra sau de cablu scrisa de mana (numele din cerere -> numele din transponder_din_campuri_tc)
 CAMPURI_MANUAL_TC = (("frecventa", "frecventa"), ("latime", "latime"), ("sistem_t", "sistem"), ("sr", "sr"),
 	("mod_c", "mod"))
@@ -662,9 +660,7 @@ def _tuneriSemnal(G):
 		# GSW2 D: "departe" = in afara cursei motorului, prea jos sau sub orizont (se intreaba inainte de comanda)
 		sateliti = [{"poz": s["poz"], "nume": s["nume"], "vizibil": bool(s.get("vizibil", True)),
 			"departe": s.get("departe") or "", "text": G.text_satelit(s)} for s in t["sateliti"]]
-		tunere.append({"slot": t["slot"], "nume": t["nume"], "s2": bool(t["s2"]), "ms": bool(t.get("ms")),
-			"t2mi": bool(t.get("t2mi")),
-			"motor": bool(t["motor"]),
+		tunere.append({"slot": t["slot"], "nume": t["nume"], "s2": bool(t["s2"]), "motor": bool(t["motor"]),
 			"sateliti": sateliti, "fel": t.get("fel", "S")})
 	return tunere
 
@@ -679,7 +675,7 @@ def _listaTC(G, tuner, tp=None):
 
 
 def _listaTranspondere(G, tuner, poz, tp=None):
-	lista, sarite = G.transpondere(poz, tuner["s2"], tuner.get("ms", True))
+	lista, sarite = G.transpondere(poz, tuner["s2"])
 	ales = G.potriveste(tp, lista) if tp is not None else (0 if lista else -1)
 	text_sarite = ""
 	if sarite:
@@ -690,15 +686,6 @@ def _listaTranspondere(G, tuner, poz, tp=None):
 			_jurnal("textul transponderelor sarite: %s" % eroare)
 	return {"transpondere": [{"text": G.text_transponder(e["tp"]), "tp": e["tp"], "tsid": e["tsid"], "onid": e["onid"]}
 		for e in lista], "sarite": sarite, "text_sarite": text_sarite, "ales": ales}
-
-
-def _plsModuri():
-	"""Secventele PLS ale randului de pe televizor (Screens/ScanerSatelit.PLS_MODURI): Gold, Root, Combo."""
-	try:
-		from Screens.ScanerSatelit import PLS_MODURI
-		return [[c, n] for c, n in PLS_MODURI]
-	except Exception:
-		return [[1, "Gold"], [0, "Root"], [2, "Combo"]]
 
 
 def semnalInstrumente(cerere=None, cfg=None, fisier=None):
@@ -766,8 +753,7 @@ def semnalDate():
 			initial = None
 	liste = {"polarizari": G.polarizari(), "sisteme": G.sisteme(True), "fec_dvbs": G.fec_dvbs(),
 		"fec_dvbs2": G.fec_dvbs2(), "modulatii": G.modulatii_dvbs2(), "rolloffuri": G.rolloffuri(), "piloti": G.piloti(),
-		"latimi": G.latimi(), "sisteme_t": G.sisteme_terestre(), "modulatii_c": G.modulatii_cablu(),
-		"pls_moduri": _plsModuri()}
+		"latimi": G.latimi(), "sisteme_t": G.sisteme_terestre(), "modulatii_c": G.modulatii_cablu()}
 	return {"result": True, "tunere": tunere, "initial": initial, "liste": liste, "stare": semnalStare(False),
 		"sistem_s2": G.SISTEM_DVB_S2}
 
@@ -906,7 +892,7 @@ def semnalPorneste(cerere):
 	if poz not in [s["poz"] for s in t["sateliti"]]:
 		return {"result": False, "message": _t("Satelitul ales nu este în setările acestui tuner."),
 			"stare": semnalStare(False)}
-	lista, sarite = G.transpondere(poz, t["s2"], t.get("ms", True))
+	lista, sarite = G.transpondere(poz, t["s2"])
 	ales = cerere.get("tp", "")
 	if ales not in ("", "manual"):
 		i = _int(ales, 0, len(lista) - 1)
@@ -918,7 +904,7 @@ def semnalPorneste(cerere):
 		extra = {"tsid": e["tsid"], "onid": e["onid"], "sarite": sarite, "fara_lista": False}
 	else:
 		valori = dict((k, cerere.get(k)) for k in CAMPURI_MANUAL)
-		tp, eroare = G.transponder_din_campuri(valori, poz, t["s2"], t.get("ms", True))
+		tp, eroare = G.transponder_din_campuri(valori, poz, t["s2"])
 		if eroare:
 			reusit, text = m.arata_refuz(eroare, slot, cine="web")
 			return {"result": False, "message": eroare if reusit else text, "stare": semnalStare(False)}
@@ -1441,8 +1427,8 @@ def loculDate(cerere=None):
 
 
 def loculInternetPorneste(cerere=None):
-	"""POST /api/location-internet: porneste cautarea; pe motor rezultatul cere confirmare, fara motor se scrie singur.
-	Fara ruta spre internet nu pleaca nicio cerere (starea spune de ce). Cu singur=1 (pagina
+	"""POST /api/location-internet: porneste cautarea locului dupa internet; locul gasit se scrie singur, fara intrebare
+	(LOC2, ca pe televizor). Fara ruta spre internet nu pleaca nicio cerere (starea spune de ce). Cu singur=1 (pagina
 	abia deschisa) numai cat locul e cel dupa internet (cu VPN pe receptor cererea iese direct); fara el (butonul)
 	locul redevine cel dupa internet."""
 	I = _loculInternet()
@@ -1451,9 +1437,8 @@ def loculInternetPorneste(cerere=None):
 		if L.automat():
 			I.CAUTARE.porneste(scrie=True)
 	else:
-		if not L.areMotor():
-			L.alegeInternet()
-		I.CAUTARE.porneste(scrie=True, la_cerere=True)
+		L.alegeInternet()
+		I.CAUTARE.porneste(scrie=True)
 	return {"result": True, "internet": _stareInternet(), "locul": L.stare()}
 
 
@@ -1467,10 +1452,7 @@ def loculSeteaza(cerere):
 	(semnul locului gasit dupa internet; paginile de pana la 0.8.0). Acelasi HdsLocul.seteaza ca pe televizor: locul unic,
 	copiile din Setari tuner, settings, nucleul."""
 	L = _locul()
-	if cerere.get("renunta_internet"):
-		ok = _loculInternet().CAUTARE.renunta(str(cerere["renunta_internet"]))
-		return {"result": ok, "message": "", "locul": L.stare()}
-	elif cerere.get("internet"):
+	if cerere.get("internet"):
 		# numai locul aratat in pagina (semnul lui), cat e inca valabil
 		ok, text = _loculInternet().CAUTARE.foloseste(str(cerere.get("internet")))
 	elif cerere.get("tara") or cerere.get("oras"):
@@ -1988,7 +1970,6 @@ PAGINA_LOCUL = """<!DOCTYPE html>
   <p class="nota" id="felInternet"></p>
   <div class="butoane"><button type="button" class="buton" id="cautaInternet">Află locul după internet</button></div>
   <p class="mesaj" id="mesajInternet" role="status"></p>
-  <div class="intrebare ascuns" id="intrebareInternet"></div>
   <p class="nota">Orașul după adresa de internet: <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a>, licența CC BY 4.0. Serverul nu păstrează adresa de internet.</p>
 </div>
 <p class="nota avert ascuns" id="faraInternet">Receptorul nu are internet acum: alege țara și orașul din listă.</p>
@@ -2020,7 +2001,7 @@ PAGINA_LOCUL = """<!DOCTYPE html>
 """ + _SUBSOL + """
 </main>
 <script>""" + _JS_COMUN + """
-var S = {tari: [], orase: [], ultim: null, propunere: null};
+var S = {tari: [], orase: [], ultim: null};
 var IMPLICIT = {RO: "București", MD: "Chișinău"};
 // cautarea dupa litere (LOC1, 0.8.0: toata lumea, ~245 de tari): fara semne si fara spatii, ca "sao" sa gaseasca "São Paulo"
 // literele fara descompunere (ø, ł, đ, ı, æ, œ, þ, ð, ß) trec in literele de baza, ca in HdsLocul.faraSemne
@@ -2111,19 +2092,8 @@ function urmaresteInternet(d){
   }
   $("cautaInternet").disabled = !CFG.csrf;
   arataInternet(i);
-  if (!i.confirmare){ arata($("intrebareInternet"), false); S.propunere = null; }
-  if (i.confirmare && i.gasit){
-    mesaj($("mesajInternet"), "");
-    if (S.propunere !== i.semn){
-      S.propunere = i.semn;
-      intreaba($("intrebareInternet"), i.intrebare, "Da", "Nu",
-        function(){ confirmaInternet(i.semn, true); },
-        function(){ confirmaInternet(i.semn, false); });
-    }
-    return;
-  }
   if (i.stare === "gasit" && i.gasit){
-    // Fara motor locul este deja scris; pe motor ajunge aici numai dupa confirmare.
+    // locul gasit e deja scris de receptor, fara intrebare (LOC2); "Acum" si listele trec pe el
     // scris null: omul a ales intre timp singur locul, care ramane al lui (fara mesaj)
     mesaj($("mesajInternet"), i.scris ? (i.mesaj_scris || "") : (i.mesaj_scris || ""), i.scris === false);
     if (d.locul) locSchimbat(d.locul);
@@ -2141,16 +2111,6 @@ function cautaInternet(singur){
   const p = new URLSearchParams();
   if (singur) p.set("singur", "1");
   cerere("/api/location-internet", "POST", p).then(urmaresteInternet).catch(cautareCazuta);
-}
-function confirmaInternet(semn, foloseste){
-  const p = new URLSearchParams();
-  p.set(foloseste ? "internet" : "renunta_internet", semn);
-  arata($("intrebareInternet"), false);
-  S.propunere = null;
-  cerere("/api/location-set", "POST", p).then(function(d){
-    mesaj($("mesajInternet"), d.message || "", !d.result);
-    if (d.locul) locSchimbat(d.locul);
-  }).catch(cautareCazuta);
 }
 $("cautaInternet").addEventListener("click", function(){ cautaInternet(false); });
 $("tara").addEventListener("change", function(){ incarcaOrase(this.value, IMPLICIT[this.value] || ""); });
@@ -2756,21 +2716,6 @@ PAGINA_SEMNAL = """<!DOCTYPE html>
       <div><label class="eticheta" for="rolloff">Roll-off</label><select id="rolloff"></select></div>
       <div><label class="eticheta" for="pilot">Pilot</label><select id="pilot"></select></div>
     </div>
-    <div id="randFlux" class="ascuns">
-      <label class="eticheta" for="multistream">Multistream</label><select id="multistream"></select>
-      <div id="randFluxDate" class="doua ascuns">
-        <div><label class="eticheta" for="isId">Fluxul (ISI, 0-255)</label><input class="text" id="isId" inputmode="numeric"></div>
-        <div><label class="eticheta" for="plsMod">Secvența PLS</label><select id="plsMod"></select></div>
-        <div><label class="eticheta" for="plsCod">Codul PLS</label><input class="text" id="plsCod" inputmode="numeric"></div>
-      </div>
-    </div>
-    <div id="randT2mi" class="ascuns">
-      <label class="eticheta" for="t2mi">T2-MI</label><select id="t2mi"></select>
-      <div id="randT2miDate" class="doua ascuns">
-        <div><label class="eticheta" for="t2miPlp">T2-MI PLP (0-255)</label><input class="text" id="t2miPlp" inputmode="numeric"></div>
-        <div><label class="eticheta" for="t2miPid">T2-MI PID (32-8190)</label><input class="text" id="t2miPid" inputmode="numeric"></div>
-      </div>
-    </div>
     <div id="randS1"><label class="eticheta" for="fec1">FEC</label><select id="fec1"></select></div>
   </div>
   <div id="manualTC" class="ascuns">
@@ -2870,12 +2815,6 @@ function puneListe(){
   optiuni($("latime"), L.latimi || [], "0");
   optiuni($("sistemT"), L.sisteme_t || [], "1");
   optiuni($("modC"), L.modulatii_c || [], "0");
-  optiuni($("multistream"), [["0", "Nu"], ["1", "Da"]], "0");
-  optiuni($("plsMod"), L.pls_moduri || [], "1");
-  $("plsCod").value = "0";
-  optiuni($("t2mi"), [["0", "Nu"], ["1", "Da"]], "0");
-  $("t2miPlp").value = "0";
-  $("t2miPid").value = "4096";
   $("frecventaTC").value = "474";
   $("srC").value = "6900";
 }
@@ -2888,11 +2827,6 @@ function arataSistemul(){
   var s2 = $("sistem").value === String(S.date.sistem_s2);
   arata($("randS2"), s2);
   arata($("randS1"), !s2);
-  // fluxul unui transponder multistream: numai la DVB-S2, pe un tuner care il poate alege (ca pe televizor)
-  arata($("randFlux"), s2 && !!tunerAles().ms);
-  arata($("randFluxDate"), s2 && !!tunerAles().ms && $("multistream").value === "1");
-  arata($("randT2mi"), s2);
-  arata($("randT2miDate"), s2 && $("t2mi").value === "1");
 }
 function umpleManual(tp){
   $("frecventa").value = String(Math.round(tp.frequency / 1000));
@@ -2903,15 +2837,6 @@ function umpleManual(tp){
     $("mod").value = String(tp.modulation); $("fec2").value = String(tp.fec);
     $("rolloff").value = String(tp.rolloff); $("pilot").value = String(tp.pilot);
   } else { $("fec1").value = String(tp.fec); }
-  var flux = tp.is_id !== undefined || tp.pls_mode !== undefined;
-  $("multistream").value = flux ? "1" : "0";
-  $("isId").value = flux && tp.is_id >= 0 && tp.is_id <= 255 ? String(tp.is_id) : "";
-  $("plsMod").value = flux && tp.pls_mode !== undefined ? String(tp.pls_mode) : "1";
-  $("plsCod").value = flux && tp.pls_code !== undefined ? String(tp.pls_code) : "0";
-  var t2 = tp.t2mi_plp_id !== undefined && tp.t2mi_plp_id >= 0;
-  $("t2mi").value = t2 ? "1" : "0";
-  $("t2miPlp").value = t2 ? String(tp.t2mi_plp_id) : "0";
-  $("t2miPid").value = tp.t2mi_pid !== undefined ? String(tp.t2mi_pid) : "4096";
   arataSistemul();
 }
 function puneSatelitii(pozitie){
@@ -2967,17 +2892,6 @@ function parametri(){
     p.set("mod", $("mod").value);
     p.set("rolloff", $("rolloff").value);
     p.set("pilot", $("pilot").value);
-    if(s2 && tunerAles().ms){
-      p.set("multistream", $("multistream").value);
-      p.set("is_id", $("isId").value.trim());
-      p.set("pls_mod", $("plsMod").value);
-      p.set("pls_cod", $("plsCod").value.trim());
-    }
-    if(s2){
-      p.set("t2mi", $("t2mi").value);
-      p.set("t2mi_plp", $("t2miPlp").value.trim());
-      p.set("t2mi_pid", $("t2miPid").value.trim());
-    }
   }
   return p;
 }
@@ -3234,10 +3148,8 @@ $("transponder").addEventListener("change", function(){
 });
 ["frecventaTC", "srC"].forEach(function(id){ $(id).addEventListener("input", laSchimbare); });
 ["latime", "sistemT", "modC"].forEach(function(id){ $(id).addEventListener("change", laSchimbare); });
-["frecventa", "sr", "isId", "plsCod", "t2miPlp", "t2miPid"].forEach(function(id){ $(id).addEventListener("input", laSchimbare); });
-["pol", "mod", "fec1", "fec2", "rolloff", "pilot", "plsMod"].forEach(function(id){ $(id).addEventListener("change", laSchimbare); });
-$("multistream").addEventListener("change", function(){ arataSistemul(); laSchimbare(); });
-$("t2mi").addEventListener("change", function(){ arataSistemul(); laSchimbare(); });
+["frecventa", "sr"].forEach(function(id){ $(id).addEventListener("input", laSchimbare); });
+["pol", "mod", "fec1", "fec2", "rolloff", "pilot"].forEach(function(id){ $(id).addEventListener("change", laSchimbare); });
 $("sistem").addEventListener("change", function(){ arataSistemul(); laSchimbare(); });
 $("masoara").addEventListener("click", masoara);
 $("programAcum").addEventListener("click", masoaraProgramul);
@@ -3363,7 +3275,6 @@ PAGINA_MOTOR = """<!DOCTYPE html>
       <select id="tunerMotor"></select>
     </div>
     <div class="stare-comenzi" id="stareComenzi"></div>
-    <p class="nota"><a href="/settings?id=usage">Păstrează programul la reglajul fin al antenei: Da / Nu</a></p>
     <div class="stare-comenzi" id="limite"></div>
     <div class="mesaj avert" id="mesajMotor" role="status"></div>
     <div class="stare-comenzi" id="semnalMotor"></div>
@@ -3960,14 +3871,6 @@ TEXTE_PAGINA = {
 		N_("Lățimea de bandă"),
 		N_("Roll-off"),
 		N_("Pilot"),
-		# fluxul multistream (aceleasi texte ca randurile de pe televizor, Screens/ScanerSatelit.py)
-		N_("Multistream"),
-		N_("Fluxul (ISI, 0-255)"),
-		N_("Secvența PLS"),
-		N_("Codul PLS"),
-		N_("T2-MI"),
-		N_("T2-MI PLP (0-255)"),
-		N_("T2-MI PID (32-8190)"),
 		N_("Pornește măsurarea"),
 		N_("Acordează din nou"),
 		N_("Oprește măsurarea"),

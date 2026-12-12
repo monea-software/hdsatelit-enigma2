@@ -38,7 +38,7 @@ class HdsPanouUnelte(Screen):
 		for n in range(9):
 			self["card%d" % n] = Label("")
 		self["actions"] = ActionMap(["OkCancelActions", "DirectionActions"], {
-			"cancel": lambda: self.close(None), "ok": self.alege,
+			"cancel": self.close, "ok": self.alege,
 			"left": lambda: self.muta(-1), "right": lambda: self.muta(1),
 			"up": lambda: self.muta(-3), "down": lambda: self.muta(3)}, -1)
 		self.onLayoutFinish.append(self.arata)

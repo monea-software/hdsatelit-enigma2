@@ -698,7 +698,6 @@ def medii(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, citeste=None, realp
 
 	rez = []
 	vazute = set()
-	feluri_disc = {}
 	for disp, punct, fel_fs in montari:
 		disc = disc_din_dispozitiv(disp)
 		if disc is None or punct == "/":
@@ -732,10 +731,10 @@ def medii(cale_mounts=CALE_MOUNTS, sys_block=CALE_SYS_BLOCK, citeste=None, realp
 		vazute.add(cheie)
 		if disc == disc_radacina and (not discul_pornirii or disc.startswith("mmcblk")):
 			fel = "intern"
+		elif este_amovibil(disc, sys_block, citeste, realpath):
+			fel = "stick"
 		else:
-			if disc not in feluri_disc:
-				feluri_disc[disc] = "stick" if este_amovibil(disc, sys_block, citeste, realpath) else "disc"
-			fel = feluri_disc[disc]
+			fel = "disc"
 		m = {"punct": punct, "dispozitiv": disp, "fel": fel, "eticheta": eticheta(punct, disp)}
 		if radacina_intreaga:
 			m["radacina"] = True
@@ -3034,14 +3033,9 @@ class Lucrare(object):
 			self._legatura = self._ceas.timeout.connect(self._verifica)
 		except AttributeError:
 			self._ceas.callback.append(self._verifica)
-		try:
-			fir = threading.Thread(target=self._ruleaza, args=(functie,), name="HdsImportSurse")
-			fir.daemon = True
-			fir.start()
-		except (RuntimeError, OSError, MemoryError):
-			# Pastreaza acelasi drum de finalizare, dupa revenirea constructorului.
-			# Apelantul isi poate elibera starea; lucrul nu se muta pe firul interfetei.
-			self._rez = {"gata": True, "e": _("Nu sunt resurse libere pentru această operație. Încearcă din nou după încheierea operațiilor în curs.")}
+		fir = threading.Thread(target=self._ruleaza, args=(functie,), name="HdsImportSurse")
+		fir.daemon = True
+		fir.start()
 		self._ceas.start(interval_ms, False)
 
 	def _ruleaza(self, functie):

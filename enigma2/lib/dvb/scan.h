@@ -9,11 +9,6 @@
 #include <dvbsi++/program_map_section.h>
 
 #include <set>
-#include <map>
-#include <tuple>
-#include <vector>
-#include <string>
-#include <stdint.h>
 
 #include <lib/dvb/idemux.h>
 #include <lib/dvb/esection.h>
@@ -23,134 +18,6 @@
 #include <lib/dvb/hdsvct.h>
 
 class SatelliteDeliverySystemDescriptor;
-
-/* HDSatelit: apartenenta din SDT sau BAT DVB (EN 300 468, descriptor 0x41).
-   Colector independent de tuner, probat cu sectiuni PSI locale pe PC. */
-namespace hdsoperator
-{
-struct Tabela
-{
-	int versiune = -1, ultima = -1;
-	std::map<int, std::vector<uint8_t> > sectiuni;
-};
-
-class Filtru
-{
-	std::map<int, Tabela> m_bat;
-	std::set<std::tuple<int, int, int> > m_servicii;
-	bool m_bat_complet = false;
-public:
-	int pozitie = -1, mod = 0, pid = 17; /* 0 necunoscut, 1 SDT, 2 BAT */
-	bool catalog_complet = false, lipsa = false;
-	std::set<int> onid, buchete;
-	std::set<std::string> furnizori;
-
-	static uint32_t crc(const uint8_t *d, size_t n)
-	{
-		uint32_t c = 0xFFFFFFFFu;
-		for (size_t i = 0; i < n; ++i)
-		{
-			c ^= uint32_t(d[i]) << 24;
-			for (int b = 0; b < 8; ++b) c = (c << 1) ^ ((c & 0x80000000u) ? 0x04C11DB7u : 0);
-		}
-		return c;
-	}
-	static int u16(const uint8_t *d) { return (d[0] << 8) | d[1]; }
-
-	bool citesteBat(const uint8_t *d, size_t n)
-	{
-		if (mod != 2 || !d || n < 16 || n > 4096 || d[0] != 0x4A || (d[1] & 0xF0) != 0xF0 ||
-			(size_t)(3 + (u16(d + 1) & 4095)) != n || !(d[5] & 1) || d[6] > d[7] || crc(d, n)) return false;
-		int id = u16(d + 3);
-		if (!buchete.count(id)) return false;
-		Tabela &t = m_bat[id];
-		int v = (d[5] >> 1) & 31;
-		if (t.versiune != v)
-		{
-			if (t.versiune >= 0)
-			{
-				int pas = (v - t.versiune) & 31;
-				if (pas > 16) return false; // sectiune intarziata a versiunii vechi
-				if (pas == 16) { lipsa = true; return false; }
-			}
-			t = Tabela(); t.versiune = v; t.ultima = d[7];
-		}
-		// O versiune noua sau o sectiune neintreaga nu lasa snapshotul vechi drept complet.
-		m_bat_complet = false; m_servicii.clear();
-		std::set<std::tuple<int, int, int> > servicii;
-		if (!serviciiBat(d, n, servicii)) { t.sectiuni.erase(d[6]); return false; }
-		size_t numar = 0;
-		for (const auto &b : m_bat) numar += b.second.sectiuni.size();
-		if (numar >= 512 && !t.sectiuni.count(d[6])) { lipsa = true; return false; }
-		if (t.ultima != d[7]) { lipsa = true; return false; }
-		auto veche = t.sectiuni.find(d[6]);
-		std::vector<uint8_t> noua(d, d + n);
-		if (veche != t.sectiuni.end() && veche->second != noua) { lipsa = true; return false; }
-		t.sectiuni[d[6]] = noua;
-		m_bat_complet = false;
-		m_servicii.clear();
-		for (int b : buchete)
-		{
-			auto i = m_bat.find(b);
-			if (i == m_bat.end() || i->second.sectiuni.size() != size_t(i->second.ultima + 1)) return true;
-			for (const auto &s : i->second.sectiuni)
-				if (!serviciiBat(s.second.data(), s.second.size(), m_servicii)) return false;
-		}
-		m_bat_complet = !m_servicii.empty();
-		return true;
-	}
-
-	static bool serviciiBat(const uint8_t *d, size_t n, std::set<std::tuple<int, int, int> > &servicii)
-	{
-		size_t capat = n - 4, p = 10 + (u16(d + 8) & 4095);
-		if (p + 2 > capat) return false;
-		size_t sfarsit = p + 2 + (u16(d + p) & 4095);
-		if (sfarsit != capat) return false;
-		p += 2;
-		while (p < sfarsit)
-		{
-			if (p + 6 > sfarsit) return false;
-			int tsid = u16(d + p), onid = u16(d + p + 2);
-			size_t pana = p + 6 + (u16(d + p + 4) & 4095);
-			if (pana > sfarsit) return false;
-			p += 6;
-			bool lista = false;
-			while (p < pana)
-			{
-				if (p + 2 > pana || p + 2 + d[p + 1] > pana) return false;
-				size_t urmator = p + 2 + d[p + 1];
-				if (d[p] == 0x41)
-				{
-					lista = true;
-					if (d[p + 1] % 3) return false;
-					for (size_t x = p + 2; x < urmator; x += 3)
-						servicii.insert(std::make_tuple(onid, tsid, u16(d + x)));
-					if (servicii.size() > 65536) return false;
-				}
-				p = urmator;
-			}
-			// Un descriptor privat necunoscut nu devine dovada de lista completa.
-			if (!lista) return false;
-		}
-		return true;
-	}
-
-	bool batComplet() const { return m_bat_complet && !lipsa; }
-	bool acoperite(const std::set<std::tuple<int, int, int> > &gasite) const
-	{
-		if (mod != 2) return true;
-		for (const auto &s : m_servicii) if (!gasite.count(s)) return false;
-		return batComplet();
-	}
-	bool accepta(int sat, int o, int t, int s, const std::string &furnizor, bool din_sdt) const
-	{
-		if (sat != pozitie || !din_sdt) return false;
-		if (mod == 2) return batComplet() && m_servicii.count(std::make_tuple(o, t, s));
-		return mod == 1 && onid.count(o) && (furnizori.empty() || furnizori.count(furnizor));
-	}
-	bool complet() const { return catalog_complet && !lipsa && (mod == 1 || (mod == 2 && batComplet())); }
-};
-} // namespace hdsoperator
 
 struct service
 {
@@ -201,24 +68,6 @@ class eDVBScan: public sigc::trackable, public iObject
 	std::map<eServiceReferenceDVB, ePtr<eDVBService> >::iterator m_last_service;
 		/* HDSatelit: the services of m_new_services that came from an SDT (the others were found only in PAT/PMT) */
 	std::set<eServiceReferenceDVB> m_sdt_services;
-	/* Cererea este copiata sincron la start; rezultatul nu poate fi salvat nefiltrat. */
-	bool m_hds_operator_activ = false, m_hds_operator_final = false;
-	bool m_hds_operator_acoperire_lipsa = false;
-	hdsoperator::Filtru m_hds_operator;
-	ePyObject m_hds_operator_stare;
-	ePtr<iDVBSectionReader> m_hds_operator_bat;
-	ePtr<eConnection> m_hds_operator_bat_conn;
-	ePtr<eTimer> m_hds_operator_ceas;
-	bool m_hds_operator_asteapta = false, m_hds_operator_timeout = false;
-	bool hdsPreiaOperator();
-	void hdsOperatorStare(const char *cheie, bool valoare);
-	void hdsPornesteOperatorBat();
-	void hdsOpresteOperatorBat();
-	void hdsSectiuneOperatorBat(const __u8 *data);
-	void hdsOperatorPlafon();
-	bool hdsAsteaptaOperatorBat();
-	void hdsFiltreazaOperator();
-	bool hdsAcceptaOperator(const eServiceReferenceDVB &ref, const eDVBService &service) const;
 		/* HDSatelit: what the NITs read in this scan say (network id and name, announced transponders, logical channel
 		   numbers), for the result of the last scan in the web interface; nothing of it goes to the channel list.
 		   NIT-ul se citeste la cautarea in retea si, numai pentru informatie, la cablu pe o frecventa
@@ -231,9 +80,6 @@ class eDVBScan: public sigc::trackable, public iObject
 	void hdsNoteFromNIT(const eDVBChannelID &chid, iDVBFrontendParameters *feparm);
 
 	std::map<unsigned short, service> m_pmts_to_read;
-	/* PMT0412A: SID -> PID-ul PMT din PAT-ul transponderului curent (ramane si dupa PMT-urile citite sau pierdute);
-	   serviciile gasite il tin minte in cache (cPMTPID), pentru PAT-urile de mai tarziu fara SID */
-	std::map<unsigned short, unsigned short> m_hds_pid_pmt;
 	std::map<unsigned short, service>::iterator m_pmt_in_progress;
 	bool m_pmt_running;
 	bool m_abort_current_pmt;
@@ -316,16 +162,6 @@ class eDVBScan: public sigc::trackable, public iObject
 	std::string hdsContinutSdt();
 	void hdsColiziuniLaSfarsit(iDVBChannelList *db);
 	void hdsMutaCanal(const eDVBChannelID &din, const eDVBChannelID &spre);
-	struct HdsTransportVerificat
-	{
-		ePtr<iDVBFrontendParameters> parametri;
-		std::set<int> prezente;
-	};
-	std::map<eDVBChannelID, HdsTransportVerificat> m_hds_verificate;
-	std::map<eServiceReferenceDVB, ePtr<eDVBService> > m_hds_servicii_vechi;
-	bool m_hds_pat_complet = false, m_hds_sdt_complet = false, m_hds_scan_terminata = false;
-	void hdsRetineLipsuri(eDVBNamespace ns);
-	void hdsAplicaLipsuri(iDVBChannelList *db, bool fundal);
 	sigc::signal<void(int)> m_event;
 	RESULT processSDT(eDVBNamespace dvbnamespace, const ServiceDescriptionSection &sdt);
 	
@@ -349,11 +185,7 @@ public:
 		clearToScanOnFirstNIT = 32, scanOnlyFree = 64,
 		/* HDSatelit: NIT-ul se asteapta si se pastreaza (reteaua, numerele canalelor), dar frecventele anuntate
 		   nu intra in scanare; pus numai la cablu pe o frecventa (Screens/ScanerCablu.py) */
-		hdsNitInformativ = 128,
-		/* Components/HdsOperatoriSatelit.STEAG_OPERATOR, contract fara SWIG nou. */
-		hdsDupaOperator = 256,
-		/* Numai transporturi cu PAT si SDT actuale complete; separat de golire. */
-		hdsMarcareLipsuri = 512 };
+		hdsNitInformativ = 128 };
 
 	void start(const eSmartPtrList<iDVBFrontendParameters> &known_transponders, int flags);
 

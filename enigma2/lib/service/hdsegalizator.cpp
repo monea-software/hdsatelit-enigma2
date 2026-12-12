@@ -1078,7 +1078,7 @@ private:
 		eDebug("[HdsEgalizator] sunetul se intoarce pe placa: %s", motiv.c_str());
 		/* Un ceas neprobat: placa revine inaintea oricarei asteptari dupa ALSA/GStreamer.
 		   Intrerupatorul este numai in RAM si nu se reseteaza la zap sau la schimbarea setarilor. */
-		const bool tv_proba = s.tv && s.fisier.empty();
+		const bool tv_proba = s.tv && tvDeProba() && s.fisier.empty();
 		if (!tv_proba)
 			inchideSesiunea();
 		{
@@ -1592,7 +1592,6 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 #endif
 }
 
-#if HAVE_GSTREAMER /* chemata numai din ramurile GStreamer (deschideSesiunea, deschideFlux) */
 /* iesirea: ALSA pentru posturi si pentru proba in timp real (iesirea „alsa”), altfel fisierul WAV al probei. La esec a chemat
    esec() si intoarce false. */
 bool eHdsEgalizatorMotor::deschideIesirea(Sesiune *s, const Sursa &sursa, const Sursa &cerut, std::string &placa)
@@ -1623,7 +1622,7 @@ bool eHdsEgalizatorMotor::deschideIesirea(Sesiune *s, const Sursa &sursa, const 
 				std::lock_guard<std::mutex> l(m_lacat);
 				s->pcm = pcm;
 			}
-			r = alsa.nonblock(pcm, (!sursa.flux.empty() || sursa.tv) ? 1 : 0);
+			r = alsa.nonblock(pcm, (!sursa.flux.empty() || (sursa.tv && tvDeProba())) ? 1 : 0);
 			if (r >= 0)
 				r = alsa.set_params(pcm, Alsa::S16_LE, Alsa::RW_INTRETESUT, CANALE, RATA, 1, LATENTA_ALSA_US);
 		}
@@ -1641,7 +1640,6 @@ bool eHdsEgalizatorMotor::deschideIesirea(Sesiune *s, const Sursa &sursa, const 
 	}
 	return true;
 }
-#endif
 
 void eHdsEgalizatorMotor::reiaMasurile()
 {
@@ -1659,7 +1657,6 @@ void eHdsEgalizatorMotor::reiaMasurile()
 		m_ultime_fir[i] = 0;
 }
 
-#if HAVE_GSTREAMER /* chemata numai din ramura GStreamer a lui deschideSesiunea */
 /* un post de pe internet: numai iesirea si lantul; decodeaza playbin-ul serviciului, iar mostrele vin prin mostreFlux */
 void eHdsEgalizatorMotor::deschideFlux(Sesiune *s, const Sursa &cerut)
 {
@@ -1688,7 +1685,6 @@ void eHdsEgalizatorMotor::deschideFlux(Sesiune *s, const Sursa &cerut)
 	}
 	eDebug("[HdsEgalizator] pornit: flux online, iesirea %s", s->pcm ? placa.c_str() : s->sursa.wav.c_str());
 }
-#endif
 
 void eHdsEgalizatorMotor::inchideSesiunea()
 {
@@ -2066,7 +2062,7 @@ void eHdsEgalizatorMotor::firIesire(Sesiune *s)
 		s->conv.converteste(f.data(), b.data(), PERIOADA_ALSA * CANALE);
 		s->abatere_ppm = (s->potrivire.raport() - 1.0) * 1e6;
 		long w = alsa.writei(s->pcm, b.data(), PERIOADA_ALSA);
-		if (!s->sursa.flux.empty() || s->sursa.tv)
+		if (!s->sursa.flux.empty() || (s->sursa.tv && tvDeProba()))
 		{
 			/* Fluxul foloseste ALSA neblocant: oprirea nu poate ramane prinsa in writei.
 			   Scrierile partiale se termina aici; la placa blocata nu pastram date fara limita. */
@@ -2095,7 +2091,7 @@ void eHdsEgalizatorMotor::firIesire(Sesiune *s)
 		{
 			/* recover(-ESTRPIPE) poate astepta resume fara limita, chiar pe un PCM neblocant.
 			   Fluxul online revine pe decodorul placii; oprirea nu asteapta o placa suspendata. */
-			if ((!s->sursa.flux.empty() || s->sursa.tv) &&
+			if ((!s->sursa.flux.empty() || (s->sursa.tv && tvDeProba())) &&
 				(s->gata || s->rampaJos || (w != -EPIPE && w != -EINTR)))
 			{
 				s->caderi_alsa = CADERI_ALSA;
@@ -2153,8 +2149,7 @@ bool eHdsEgalizatorMotor::asteaptaPista(Sesiune *s)
 	int r = alsa.open(&pcm, s->placa_amanata.c_str(), Alsa::REDARE, Alsa::NEBLOCANT);
 	if (r >= 0)
 	{
-		/* Deschiderea amanata TV are aceeasi limita ca drumul direct: writei nu poate astepta driverul. */
-		r = alsa.nonblock(pcm, 1);
+		r = alsa.nonblock(pcm, 0);
 		if (r >= 0)
 			r = alsa.set_params(pcm, Alsa::S16_LE, Alsa::RW_INTRETESUT, CANALE, RATA, 1, LATENTA_ALSA_US);
 		if (r < 0)

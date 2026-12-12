@@ -239,11 +239,16 @@ def modRaportat(proba):
 	return moduri.get('videomode')
 
 
-def _dateStare(proba, necunoscut, legatura):
+def textStare(proba):
+	"""Rand compact pentru compararea iesirii inainte si dupa o schimbare."""
+	if not proba:
+		return _('Starea ieșirii nu este disponibilă')
+	necunoscut = _('necunoscut')
 	moduri = proba.get('moduri') or {}
 	gp0 = proba.get('gp0')
 	contori = proba.get('evenimente') or {}
-	return {
+	legatura = {True: _('da'), False: _('nu'), None: necunoscut}
+	return _('mod %(mod)s | nod videomode %(nod)s | disp %(disp)s | OutColorSpace %(culoare)s | TMDS %(tmds)s | GP0 Output %(gp0)s | rate 50:%(hz50)s 60:%(hz60)s 24:%(hz24)s | hpd %(hpd)s | rsen %(rsen)s | proaspat %(proaspat)s complet %(complet)s tranzitie %(tranzitie)s | HPD %(HPD)s UnHPD %(UnHPD)s RsenCon %(RsenCon)s RsenDis %(RsenDis)s') % {
 		'mod': modRaportat(proba) or necunoscut,
 		'nod': moduri.get('videomode') or necunoscut,
 		'disp': proba.get('disp') or necunoscut,
@@ -263,21 +268,3 @@ def _dateStare(proba, necunoscut, legatura):
 		'RsenCon': contori.get('RsenCon', necunoscut),
 		'RsenDis': contori.get('RsenDis', necunoscut),
 	}
-
-
-def textStare(proba):
-	"""Rand compact pentru compararea iesirii inainte si dupa o schimbare."""
-	if not proba:
-		return _('Starea ieșirii nu este disponibilă')
-	necunoscut = _('necunoscut')
-	legatura = {True: _('da'), False: _('nu'), None: necunoscut}
-	return _('mod %(mod)s | nod videomode %(nod)s | disp %(disp)s | OutColorSpace %(culoare)s | TMDS %(tmds)s | GP0 Output %(gp0)s | rate 50:%(hz50)s 60:%(hz60)s 24:%(hz24)s | hpd %(hpd)s | rsen %(rsen)s | proaspat %(proaspat)s complet %(complet)s tranzitie %(tranzitie)s | HPD %(HPD)s UnHPD %(UnHPD)s RsenCon %(RsenCon)s RsenDis %(RsenDis)s') % _dateStare(proba, necunoscut, legatura)
-
-
-def textJurnal(proba):
-	"""Format tehnic propriu; nici cheile, nici valorile de stare nu sunt traduse."""
-	if not proba:
-		return 'Starea ieșirii nu este disponibilă'
-	necunoscut = 'necunoscut'
-	legatura = {True: 'da', False: 'nu', None: necunoscut}
-	return 'mod %(mod)s | nod videomode %(nod)s | disp %(disp)s | OutColorSpace %(culoare)s | TMDS %(tmds)s | GP0 Output %(gp0)s | rate 50:%(hz50)s 60:%(hz60)s 24:%(hz24)s | hpd %(hpd)s | rsen %(rsen)s | proaspat %(proaspat)s complet %(complet)s tranzitie %(tranzitie)s | HPD %(HPD)s UnHPD %(UnHPD)s RsenCon %(RsenCon)s RsenDis %(RsenDis)s' % _dateStare(proba, necunoscut, legatura)

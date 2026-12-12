@@ -43,7 +43,6 @@ import re
 import sys
 import threading
 import time
-from functools import lru_cache
 
 try:
 	import _thread as _fire_joase
@@ -64,12 +63,6 @@ MAX_ALESE = 400
 INTARZIERE_FIR_S = 0.0
 PAS_FIR_S = 1.0
 _NUMERE = (None, {"tv": {}, "radio": {}})
-
-
-def _cedeaza(numar):
-	# Predare scurta a GIL-ului, fara pauze lungi care ar cobori frecventa placii.
-	if not (numar & 63) and threading.current_thread() is not threading.main_thread():
-		time.sleep(0.001)
 
 
 def _ascuns(date):
@@ -98,8 +91,7 @@ def numere_din_lamedb(text):
 	if final is None:
 		return None
 	dish = frozenset((128, 133, 137, 140, 144, 145, 150, 154, 160, 163, 164, 165, 166, 167, 168, 173, 174))
-	for numar, i in enumerate(range(i, final, 3), 1):
-		_cedeaza(numar)
+	for i in range(i, final, 3):
 		if not randuri[i + 1] or randuri[i + 1] == "(...)" or _ascuns(randuri[i + 2]):
 			continue
 		try:
@@ -118,10 +110,8 @@ def numere_din_lamedb(text):
 
 
 def numere_pregatite(tip):
-	"""None fara fir sau pana termina firul prima citire (lista ia atunci calea de rezerva, corecta); altfel ultima vedere
-	completa, fara lacat sau citire. PRF0312A (recenzia REV-PRF0312A, T2-2): firul porneste acum dupa poarta pornirii, deci lista
-	poate fi deschisa intre pornirea lui si sfarsitul primei citiri; {} de atunci ar fi aratat antetele fara numar."""
-	if _FIR["semn"] is None or _NUMERE[0] is None:
+	"""None fara fir; altfel ultima vedere completa, fara lacat sau citire."""
+	if _FIR["semn"] is None:
 		return None
 	return _NUMERE[1][tip]
 
@@ -130,14 +120,8 @@ def numere_pregatite(tip):
 TIPURI_HD = frozenset((0x11, 0x19, 0x1F, 0x20))
 # HD / FHD / SD la coada numelui (cuvant intreg, si in paranteze): "TLC HD", "Kanal Yek SD", "Pro TV (HD)"; 4K si UHD
 # raman in nume (de cele mai multe ori alt program)
-_SUFIX = r"^(.*?[^\s_.\-(\[])[\s_.\-]*[(\[]?\s*(?:F?HD|SD)\s*[)\]]?\s*$"
-_HD_IN_NUME = r"(?<![0-9a-z])(f?hd|uhd|4k)(?![0-9a-z])"
-
-
-@lru_cache(maxsize=2)
-def _expresie(text):
-	# Pregatirea grupelor o cere prima, pe lucrator, dupa importul modulului.
-	return re.compile(text, re.I)
+_SUFIX = re.compile(r"^(.*?[^\s_.\-(\[])[\s_.\-]*[(\[]?\s*(?:F?HD|SD)\s*[)\]]?\s*$", re.I)
+_HD_IN_NUME = re.compile(r"(?<![0-9a-z])(f?hd|uhd|4k)(?![0-9a-z])", re.I)
 
 
 def _t(text):
@@ -166,7 +150,7 @@ def nume_de_baza(nume):
 	litere sau cifre) ramane intreg."""
 	n = (nume or "").strip()
 	for _i in range(3):
-		m = _expresie(_SUFIX).match(n)
+		m = _SUFIX.match(n)
 		if not m:
 			break
 		baza = m.group(1).strip()
@@ -245,12 +229,9 @@ def grupe_din_lamedb(text):
 		return {}
 	i += 1
 	pe_grupa = {}
-	numar = 0
 	norm = X.normalizeaza
 	tv, radio = X.TIPURI_TV, X.TIPURI_RADIO
 	while i + 2 < n:
-		numar += 1
-		_cedeaza(numar)
 		k = randuri[i].strip()
 		if k == "end":
 			break
@@ -290,8 +271,7 @@ def grupe_din_lamedb(text):
 		g = "%s|%d|%s" % (norm(baza), poz, tip)
 		pe_grupa.setdefault(g, []).append((p, stype, nume, date, tp))
 	rez = {}
-	for numar, (g, lista) in enumerate(pe_grupa.items(), 1):
-		_cedeaza(numar)
+	for g, lista in pe_grupa.items():
 		if len(lista) < 2:
 			continue
 		variante = []
@@ -322,7 +302,7 @@ def grupe_din_lamedb(text):
 				continue
 			if furnizor.startswith("DVB-") and X._FURNIZOR_SCANARE.match(furnizor):
 				furnizor = ""
-			hd = stype in TIPURI_HD or bool(_expresie(_HD_IN_NUME).search(nume))
+			hd = stype in TIPURI_HD or bool(_HD_IN_NUME.search(nume))
 			ref = "1:0:%X:%X:%X:%X:%X:0:0:0:" % (stype, sid, tsid, onid, ns)
 			cheie = "%x:%x:%x:%x" % (sid, ns, tsid, onid)
 			variante.append(Varianta(ref, cheie, nume, int(g.rsplit("|", 2)[1]), g.rsplit("|", 1)[1], criptat,
@@ -454,8 +434,7 @@ class Variante(object):
 		self.stiute = stiute or (lambda: frozenset())
 		self.pe_ref = {}
 		self.pe_cheie = {}
-		for numar, (g, lista) in enumerate(grupe.items(), 1):
-			_cedeaza(numar)
+		for g, lista in grupe.items():
 			for v in lista:
 				self.pe_ref[v.ref] = g
 				self.pe_cheie[v.cheie] = g
@@ -586,7 +565,7 @@ def locuri_din_canale_pasi(canale, stare_=None, stiute=None):
 			tpc = getattr(c, "tp_cheie", None)
 			tpk = "%x:%x:%x" % tuple(tpc) if tpc else ""
 			stype = getattr(c, "stype", 0) or 0
-			hd = stype in TIPURI_HD or bool(_expresie(_HD_IN_NUME).search(c.nume or ""))
+			hd = stype in TIPURI_HD or bool(_HD_IN_NUME.search(c.nume or ""))
 			variante.append(Varianta(c.ref, c.cheie, (c.nume or "").strip(), c.poz, c.tip, c.acces == "criptat",
 				furnizor, hd, getattr(c, "tp_text", "") or "", tpk, getattr(c, "frecv", 0) or 0, getattr(c, "sid", 0) or 0,
 				stype, g))
@@ -667,12 +646,7 @@ def _stiute():
 			return _STIUTE["set"]
 		cheie = (id(b), b.versiune_grupe(("vd",)))
 		if cheie != _STIUTE["cheie"]:
-			nou = frozenset(b.chei_cu(("vd",)))
-			# PRF0112C: o masurare noua a unui canal deja masurat schimba versiunea grupei, nu si multimea cheilor; acelasi
-			# obiect ramane, deci ordinile tinute minte (Variante.ordine, dupa id(stiute)) nu se mai refac la fiecare
-			# deschidere a listei dupa un zap
-			if nou != _STIUTE["set"]:
-				_STIUTE["set"] = nou
+			_STIUTE["set"] = frozenset(b.chei_cu(("vd",)))
 			_STIUTE["cheie"] = cheie
 	except Exception as e:
 		_jurnal("baza unica: %r" % (e,))

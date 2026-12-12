@@ -18,16 +18,12 @@
 #                   (DRM1, 0.8.0: fel = FEL_INCERCARE; imaginile de dinainte scriau numai [stare, cod, ora]).
 #                   Dupa adresa, nu dupa id: o reincarcare nu pierde ce s-a aflat.
 #
-# Pe interfata cititorii folosesc fotografia pregatita in fundal. Lucratorii si tranzactiile de scriere citesc
-# sincron dupa semnul fisierului. Modulul nu importa enigma2: publicarea este injectata de plugin.
+# Citirile tin minte fisierul dupa data si marime (un os.stat pe apel); fara fisier, totul e gol. Fisierul nu importa
+# nimic din enigma2 la incarcare: probele de pe PC il folosesc ca atare.
 from __future__ import absolute_import, unicode_literals
 
 import json
-import copy
-import errno
 import os
-import tempfile
-import threading
 import time
 
 def N_(text):
@@ -47,206 +43,54 @@ CALE_INCERCARI = "/etc/enigma2/hdsdvbi-incercari.json"
 MAX_INCERCARI = 20000
 
 _CACHE = {}
-_SCRIERE = threading.RLock()
-_fotografii = None
 
 
-def _semn(cale):
-	try:
-		st = os.stat(cale)
-		return (st.st_mtime_ns, st.st_size, st.st_ino)
-	except OSError as eroare:
-		if eroare.errno in (errno.ENOENT, errno.ENOTDIR):
-			return None
-		raise
-
-
-class _Fotografii(object):
-	"""Un singur cititor de disc; numai principalul publica fotografia completa."""
-	def __init__(self, publica, schimbat):
-		self.publica, self.schimbat = publica, schimbat
-		self.cai = (CALE_STARE, CALE_INCERCARI)
-		self.lacat = threading.Lock()
-		self.trezire = threading.Event()
-		self.activ = True
-		self.ruleaza = True
-		self.generatie = 0
-		self.instalata = -1
-		self.date = {}
-		self.urluri = {}
-		self.pregatita = None
-		self.vazute = None
-		self.fir = threading.Thread(target=self._lucreaza, name="HdsDvbI-date", daemon=True)
-
-	def invalideaza(self, cale):
-		if cale in self.cai:
-			with self.lacat:
-				self.generatie += 1
-			self.trezire.set()
-
-	def opreste(self):
-		with self.lacat:
-			self.activ = False
-			self.generatie += 1
-		self.trezire.set()
-
-	def gata(self):
-		with self.lacat:
-			return self.activ and self.instalata == self.generatie
-
-	def _instaleaza(self, generatie, semne, date, urluri):
-		with self.lacat:
-			if not self.activ or generatie != self.generatie:
-				return
-			self.date, self.urluri = date, urluri
-			self.instalata = generatie
-		if self.schimbat is not None:
-			self.schimbat()
-
-	def _lucreaza(self):
-		while True:
-			with self.lacat:
-				if not self.activ:
-					self.ruleaza = False
-					return
-			self.trezire.clear()
-			try:
-				semne = tuple(_semn(c) for c in self.cai)
-				with self.lacat:
-					if self.vazute != semne:
-						self.generatie += 1
-						self.vazute = semne
-					generatie = self.generatie
-				marca = (generatie, semne)
-				if marca != self.pregatita:
-					date = dict((c, _citesteJson(c, {}, strict=True)) for c in self.cai)
-					# O inlocuire in timpul parsarii nu poate publica date sub semnul nou.
-					if semne != tuple(_semn(c) for c in self.cai):
-						self.trezire.set()
-					else:
-						stare = date[self.cai[0]]
-						canale = stare.get("canale", [])
-						legaturi = stare.get("legaturi", {})
-						if (not isinstance(canale, list) or not isinstance(legaturi, dict) or
-								any(not isinstance(c, dict) or not isinstance(c.get("url", ""), str) for c in canale) or
-								any(not isinstance(l, dict) for l in legaturi.values())):
-							raise ValueError("forma starii")
-						urluri = dict((c.get("url"), c) for c in canale)
-						self.publica(self._instaleaza, generatie, semne, date, urluri)
-						self.pregatita = marca
-			except (IOError, OSError, ValueError, TypeError):
-				# Fotografia buna ramane pentru afisare; rezerva asteapta date certe.
-				with self.lacat:
-					if self.instalata == self.generatie:
-						self.generatie += 1
-			# Detecteaza si inlocuirile facute din afara procesului, fara stat pe GUI.
-			self.trezire.wait(2.0)
-
-
-def pornesteCitirea(publica, schimbat=None):
-	"""Apel pe principal, publica=reactor.callFromThread. Nu citeste discul."""
-	global _fotografii
-	if _fotografii is not None:
-		with _fotografii.lacat:
-			if not _fotografii.activ and _fotografii.ruleaza:
-				# Oprirea din timpul unei citiri nu porneste un al doilea cititor.
-				_fotografii.activ = True
-				_fotografii.generatie += 1
-				_fotografii.publica, _fotografii.schimbat = publica, schimbat
-				_fotografii.pregatita = None
-				_fotografii.trezire.set()
-	if _fotografii is None or not _fotografii.activ:
-		_fotografii = _Fotografii(publica, schimbat)
-		_fotografii.fir.start()
-	return _fotografii
-
-
-def opresteCitirea():
-	if _fotografii is not None:
-		_fotografii.opreste()
-
-
-def invalideaza(cale=None):
-	if _fotografii is not None:
-		_fotografii.invalideaza(cale or CALE_STARE)
-
-
-def _peInterfata():
-	return _fotografii is not None and threading.current_thread() is threading.main_thread()
-
-
-def _dateCititor(cale):
-	if _peInterfata() and cale in _fotografii.cai:
-		return _fotografii.date.get(cale, {})
-	return _citesteJson(cale, {})
-
-
-def _cunoscuta():
-	return not _peInterfata() or _fotografii.gata()
-
-
-def _citesteJson(cale, gol, strict=False):
-	"""Citire sincrona pentru lucrator si tranzactia de scriere, nu pentru GUI."""
+def _citesteJson(cale, gol):
 	try:
 		st = os.stat(cale)
 		semn = (st.st_mtime_ns, st.st_size, st.st_ino)
-	except OSError as eroare:
-		if strict and eroare.errno not in (errno.ENOENT, errno.ENOTDIR):
-			raise
+	except OSError:
 		_CACHE.pop(cale, None)
 		return gol
 	vechi = _CACHE.get(cale)
 	if vechi is not None and vechi[0] == semn:
 		return vechi[1]
 	try:
-		# Inchide fisierul inainte de parsare: scriitorul il poate inlocui intre timp.
-		with _SCRIERE:
-			with open(cale, encoding="utf-8") as f:
-				text = f.read()
-		date = json.loads(text)
+		with open(cale, encoding="utf-8") as f:
+			date = json.load(f)
 		if not isinstance(date, type(gol)):
 			raise ValueError("forma")
 	except (IOError, OSError, ValueError):
-		if strict:
-			raise
-		return gol
+		date = gol
 	_CACHE[cale] = (semn, date)
 	return date
 
 
 def scrieJson(cale, date):
-	"""Scriere serializata, cu fisier temporar propriu si inlocuire atomica."""
-	with _SCRIERE:
-		nou = None
+	"""prin .nou si redenumire. -> True daca s-a scris"""
+	nou = cale + ".nou"
+	try:
+		with open(nou, "w", encoding="utf-8") as f:
+			json.dump(date, f)
+		os.replace(nou, cale)
+		_CACHE.pop(cale, None)
+		return True
+	except (IOError, OSError, TypeError, ValueError) as eroare:
+		print("[HdsDvbIDate] scrierea %s: %s" % (cale, eroare))
 		try:
-			fd, nou = tempfile.mkstemp(prefix=os.path.basename(cale) + ".", suffix=".nou",
-				dir=os.path.dirname(os.path.abspath(cale)))
-			with os.fdopen(fd, "w", encoding="utf-8") as f:
-				json.dump(date, f)
-				f.flush()
-				os.fsync(f.fileno())
-			os.replace(nou, cale)
-			_CACHE.pop(cale, None)
-			invalideaza(cale)
-			return True
-		except (IOError, OSError, TypeError, ValueError) as eroare:
-			print("[HdsDvbIDate] scrierea %s: %s" % (cale, eroare))
-			return False
-		finally:
-			if nou is not None:
-				try:
-					os.unlink(nou)
-				except OSError:
-					pass
+			os.unlink(nou)
+		except OSError:
+			pass
+		return False
 
 
 # ------------------------------------------------------------------ starea listelor
 def stare(cale=None):
-	return copy.deepcopy(_dateCititor(cale or CALE_STARE))
+	return _citesteJson(cale or CALE_STARE, {})
 
 
 def canale(cale=None):
-	return copy.deepcopy(_dateCititor(cale or CALE_STARE).get("canale") or [])
+	return list(stare(cale).get("canale") or [])
 
 
 def canal(id_canal, cale=None):
@@ -257,7 +101,7 @@ def canal(id_canal, cale=None):
 
 
 def legaturi(cale=None):
-	return copy.deepcopy(_dateCititor(cale or CALE_STARE).get("legaturi") or {})
+	return stare(cale).get("legaturi") or {}
 
 
 def _cheieRef(ref):
@@ -276,19 +120,14 @@ def _cheieRef(ref):
 def legaturaRef(ref, cale=None):
 	"""{"nume", "url", "id"} pentru canalul de satelit care are si varianta de internet, altfel None"""
 	cale = cale or CALE_STARE
-	# Rezerva nu porneste pana cand si diagnosticul fluxurilor este cunoscut.
-	if cale == CALE_STARE and not _cunoscuta():
-		return None
-	leg = _dateCititor(cale).get("legaturi") or {}
+	leg = legaturi(cale)
 	if not leg:
 		return None
 	cheie = _cheieRef(ref if isinstance(ref, str) else _text(ref))
-	return copy.deepcopy(leg.get(cheie)) if cheie else None
+	return leg.get(cheie) if cheie else None
 
 
 def areInternet(ref, cale=None):
-	if (cale is None or cale == CALE_STARE) and not _cunoscuta():
-		return None
 	return legaturaRef(ref, cale) is not None
 
 
@@ -309,14 +148,11 @@ def canalUrl(url, cale=None):
 	starea (lista de canale si pagina web intreaba pentru fiecare rand)"""
 	if not url:
 		return None
-	cale = cale or CALE_STARE
-	if _peInterfata() and cale == CALE_STARE:
-		return copy.deepcopy(_fotografii.urluri.get(url))
-	lista = _dateCititor(cale).get("canale") or []
+	lista = stare(cale).get("canale") or []
 	if _INDEX["lista"] is not lista:
 		_INDEX["dupa_url"] = dict((c.get("url"), c) for c in lista)
 		_INDEX["lista"] = lista
-	return copy.deepcopy(_INDEX["dupa_url"].get(url))
+	return _INDEX["dupa_url"].get(url)
 
 
 # DVI2 (0.8.0, Eduard 26.11.2026 17:34): canalele oprite pentru tara omului raman in lista (se pot porni cu VPN-ul), cu
@@ -345,17 +181,13 @@ def doarIn(url, cale=None, stare=None, cod=None):
 
 
 def esteDvbI(ref, cale=None):
-	"""True pentru un canal DVB-I pe internet; None pana la prima fotografie cunoscuta pe GUI."""
-	if (cale is None or cale == CALE_STARE) and not _cunoscuta():
-		return None
+	"""True cand referinta e un canal DVB-I redat prin internet (din buchetul DVB-I sau din trecerea pe internet)"""
 	return canalUrl(urlDinRef(ref), cale) is not None
 
 
 def areDvbI(ref, cale=None):
 	"""True pentru canalul de satelit care are si varianta de internet si pentru canalul DVB-I insusi (eticheta DVB-I
-	din bara si din lista). None pe GUI cat fotografia e necunoscuta; pluginul anunta cand poate fi recitita."""
-	if (cale is None or cale == CALE_STARE) and not _cunoscuta():
-		return None
+	din bara si din lista)"""
 	return legaturaRef(ref, cale) is not None or esteDvbI(ref, cale)
 
 
@@ -373,29 +205,15 @@ def _text(ref):
 
 # ------------------------------------------------------------------ incercarile din casa
 def incercari(cale=None):
-	return copy.deepcopy(_dateCititor(cale or CALE_INCERCARI))
+	return _citesteJson(cale or CALE_INCERCARI, {})
 
 
 def stareUrl(url, cale=None):
 	"""(stare, cod, ora) pentru adresa fluxului; ("", 0, 0) cand n-a fost incercata"""
-	v = _dateCititor(cale or CALE_INCERCARI).get(url)
+	v = incercari(cale).get(url)
 	if isinstance(v, list) and len(v) >= 3:
 		return v[0], v[1], v[2]
 	return "", 0, 0
-
-
-def codHttpRefuz(info):
-	"""Codul mascat de player, inclusiv cand manifestul merge dar un segment este refuzat."""
-	try:
-		from enigma import iServiceInformation
-		motiv = info.getInfoString(iServiceInformation.sUser + 15) if info else ""
-		campuri = (motiv or "").split("|", 3)
-		if len(campuri) == 4 and campuri[3] in (
-				"stream-error http-401", "stream-error http-403", "stream-error http-451"):
-			return int(campuri[3][-3:])
-	except Exception:
-		pass
-	return 0
 
 
 # DRM1: al patrulea camp al unei incercari = felul ei; FEL_INCERCARE: incercarea care se uita si in manifest dupa DRM.
@@ -405,7 +223,7 @@ FEL_INCERCARE = 3
 
 def incercareVeche(url, cale=None):
 	"""True pentru incercarile fara DRM sau fara citirea listei media HLS."""
-	v = _dateCititor(cale or CALE_INCERCARI).get(url)
+	v = incercari(cale).get(url)
 	return isinstance(v, list) and len(v) >= 3 and (len(v) == 3 or
 		not isinstance(v[3], int) or v[3] < FEL_INCERCARE)
 
@@ -419,7 +237,7 @@ def protejatDrm(url, cale=None):
 	if not url:
 		return False
 	try:
-		inc = _dateCititor(cale or CALE_INCERCARI)
+		inc = incercari(cale)
 		for u in _formeUrl(url):
 			v = inc.get(u)
 			if isinstance(v, list) and len(v) >= 3:
@@ -433,9 +251,6 @@ def _formeUrl(url):
 	"""adresa asa cum e data, apoi decodata ca la scrierea buchetului (%3a, %20, %25: urlDinRef), apoi decodata intreaga
 	(calea unei referinte poate veni decodata de nucleu); fara repetari"""
 	forme = [url, url.replace("%3a", ":").replace("%3A", ":").replace("%20", " ").replace("%25", "%")]
-	# TDN0212G: si fara antetele puse de liste dupa # sau | (User-Agent, Referer): proba DRM din HdsFilmRedare noteaza
-	# adresa curata, iar HdsIptvReconectare intreaba cu adresa intreaga din referinta
-	forme += [f.split("#", 1)[0].split("|", 1)[0] for f in list(forme)]
 	try:
 		from urllib.parse import unquote
 	except ImportError:  # Python 2
@@ -452,17 +267,14 @@ def noteazaIncercari(rezultate, cale=None, acum=None):
 	"""rezultate = {url: (stare, cod)}; le scrie peste cele vechi (celelalte adrese raman). -> True daca s-a scris"""
 	cale = cale or CALE_INCERCARI
 	acum = int(time.time() if acum is None else acum)
-	# TDN0212G: citirea, schimbarea si scrierea sub acelasi lacat (RLock, scrieJson il ia din nou): pluginul DVB-I,
-	# HdsDvbIRezerva si proba DRM din HdsFilmRedare scriu de pe fire diferite, iar o nota nu trebuie sa se piarda
-	with _SCRIERE:
-		d = dict(_citesteJson(cale, {}))
-		for url, (st, cod) in rezultate.items():
-			d[url] = [st, int(cod), acum, FEL_INCERCARE]
-		if len(d) > MAX_INCERCARI:
-			# cele mai vechi pleaca
-			for url in sorted(d, key=lambda u: d[u][2])[:len(d) - MAX_INCERCARI]:
-				d.pop(url, None)
-		return scrieJson(cale, d)
+	d = dict(incercari(cale))
+	for url, (st, cod) in rezultate.items():
+		d[url] = [st, int(cod), acum, FEL_INCERCARE]
+	if len(d) > MAX_INCERCARI:
+		# cele mai vechi pleaca
+		for url in sorted(d, key=lambda u: d[u][2])[:len(d) - MAX_INCERCARI]:
+			d.pop(url, None)
+	return scrieJson(cale, d)
 
 
 def ascunse(cale=None):

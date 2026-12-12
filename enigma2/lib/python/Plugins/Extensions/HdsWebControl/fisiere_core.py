@@ -1180,21 +1180,13 @@ class FisiereCore:
 
     def _default_shortcuts(self):
         recording = self.recordings_path() if callable(self.recordings_path) else self.recordings_path
-        satellites = "/etc/tuxbox/satellites.xml"
-        try:
-            if os.path.isfile("/etc/enigma2/satellites.xml") and os.access("/etc/enigma2/satellites.xml", os.R_OK):
-                with open("/etc/enigma2/satellites.xml", "rb"):
-                    pass
-                satellites = "/etc/enigma2/satellites.xml"
-        except OSError:
-            pass
         entries = [
             ("extensions", _("Pluginuri"), "/usr/lib/enigma2/python/Plugins/Extensions"),
             ("systemplugins", _("Pluginuri de sistem"), "/usr/lib/enigma2/python/Plugins/SystemPlugins"),
             ("tuxbox", _("Configurări module de acces"), "/etc/tuxbox/config"),
             ("softcams", _("Programele modulelor"), "/usr/softcams"),
-            # Preferatul trebuie sa poata fi deschis pentru citire; altfel ramane rezerva nucleului.
-            ("satellites", _("satellites.xml"), satellites),
+            # fisierul citit de nucleu: /etc/enigma2/satellites.xml cand exista (lib/dvb/db.cpp), altfel /etc/tuxbox
+            ("satellites", _("satellites.xml"), "/etc/enigma2/satellites.xml" if os.path.isfile("/etc/enigma2/satellites.xml") else "/etc/tuxbox/satellites.xml"),
             ("enigma2", _("Lista de canale și setările"), "/etc/enigma2"),
             ("skins", _("Teme"), "/usr/share/enigma2"),
             ("logs", _("Jurnale"), "/home/root/logs"),

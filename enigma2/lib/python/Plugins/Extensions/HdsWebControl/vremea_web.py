@@ -38,14 +38,13 @@ def stare(V=None):
 	for cheie in ("temperatura", "azi_min", "azi_max", "maine_min", "maine_max"):
 		valoare = date.get(cheie)
 		texte[cheie] = V.textTemperatura(valoare, unitate) if valoare is not None else ""
-	return {"result": True, "setari": setari, "date": date, "texte": texte,
-		"bara_orizontala": V.baraOrizontala(date, unitate)}
+	return {"result": True, "setari": setari, "date": date, "texte": texte}
 
 
 def seteaza(argumente, V=None):
 	V = _v(V)
 	V.initConfig()
-	alegeri = {k: v for k, v in argumente.items() if k in ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala")}
+	alegeri = {k: v for k, v in argumente.items() if k in ("unitate", "oras", "tema", "zile", "scara", "loc_bara")}
 	bun, mesaj = V.seteaza(alegeri)
 	rez = stare(V)
 	rez.update(result=bool(bun), message=_t(mesaj))
@@ -66,7 +65,7 @@ def cauta(nume, V=None):
 
 
 def argumente(request):
-	chei = ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala", "q")
+	chei = ("unitate", "oras", "tema", "zile", "scara", "loc_bara", "q")
 	rez = {}
 	for cheie, valori in list((getattr(request, "args", None) or {}).items()):
 		if isinstance(cheie, bytes):
@@ -173,8 +172,6 @@ PAGINA = """<!DOCTYPE html>
   .cautare input{flex:1;min-width:160px;}
   .legaturi{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0;}
   #oras{width:100%;}
-  .rand select{width:100%;min-width:0;}
-  .rand{min-width:0;}
   #orasAcum{font:inherit;text-align:left;}
 </style>
 </head>
@@ -201,11 +198,6 @@ PAGINA = """<!DOCTYPE html>
       placeholder="Caută un oraș după nume" aria-label="Caută un oraș după nume">
     <button type="button" id="cauta">Caută</button>
   </div>
-  <div class="rand">
-    <label for="oras_vechi">Orașul din extensia meteo</label>
-    <select id="oras_vechi"><option value="nu">Nu</option><option value="da">Da</option></select>
-  </div>
-  <p class="nota">Cu orașul automat ales, Da folosește orașul salvat în extensia meteo, dacă are coordonate valide.</p>
   <p class="nota" id="rezultate" role="status" aria-live="polite"></p>
   <div class="rand">
     <label for="tema">Vremea pe televizor</label>
@@ -235,10 +227,6 @@ PAGINA = """<!DOCTYPE html>
       <option value="jos">Jos în dreapta, mai mare</option>
     </select>
   </div>
-  <div class="rand">
-    <label for="bara_orizontala">Bara meteo orizontală sus</label>
-    <select id="bara_orizontala"><option value="nu">Nu</option><option value="da">Da</option></select>
-  </div>
   <div class="butoane"><button type="submit" id="salveaza" class="principal">Salvează</button>
     <button type="button" id="anuleaza">Anulează</button></div>
   <p class="nota">Pe afișajul din față, alege vremea din lista de rotire.</p>
@@ -267,8 +255,6 @@ function arata(d){
   $("zile").value = salvate.zile || "1";
   $("scara").value = salvate.scara || "100";
   $("loc_bara").value = salvate.loc_bara || "sus";
-  $("oras_vechi").value = salvate.oras_vechi ? "da" : "nu";
-  $("bara_orizontala").value = salvate.bara_orizontala ? "da" : "nu";
   var s = $("oras");
   while(s.options.length > 1){ s.remove(1); }
   if(salvate.oras){ s.appendChild(optiune(salvate.oras, salvate.oras_nume)); }
@@ -320,7 +306,7 @@ $("anuleaza").addEventListener("click", function(){
 $("setari").addEventListener("submit", function(e){
   e.preventDefault();
   var q = new URLSearchParams();
-  ["unitate", "oras", "tema", "zile", "scara", "loc_bara", "oras_vechi", "bara_orizontala"].forEach(function(k){ q.set(k, $(k).value); });
+  ["unitate", "oras", "tema", "zile", "scara", "loc_bara"].forEach(function(k){ q.set(k, $(k).value); });
   $("salveaza").disabled = true; $("cauta").disabled = true; $("anuleaza").disabled = true;
   mesaj("Se salvează...");
   cerere("/api/weather-set", "POST", q).then(function(d){
@@ -348,8 +334,6 @@ cerere("/api/weather").then(function(d){
 
 TEXTE_PAGINA = {
 	"html": (
-		N_("Orașul din extensia meteo"),
-		N_("Cu orașul automat ales, Da folosește orașul salvat în extensia meteo, dacă are coordonate valide."),
 		N_("Vremea"),
 		N_("Aceleași setări pentru afișajul din față și pentru televizor."),
 		N_("Se citesc setările..."),
@@ -369,7 +353,6 @@ TEXTE_PAGINA = {
 		N_("Prognoza din colț"),
 		N_("Scara panoului meteo"),
 		N_("Locul vremii în bara canalului"),
-		N_("Bara meteo orizontală sus"),
 		N_("Sus, lângă ceas"),
 		N_("Jos în dreapta, mai mare"),
 		N_("1 zi"),

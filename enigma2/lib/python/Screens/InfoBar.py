@@ -771,9 +771,6 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 		self.showTvChannelList(True)
 
 	def showRadio(self, faraPornire=False):
-		alege = getattr(self, "_hdsAlegeListaRadioAudio", None)
-		if alege is not None:
-			alege()
 		# amandoua listele radio pornesc la deschidere config.radio.lastservice (ChannelSelectionRadio.onCreate, zap-ul
 		# din setModeRadio): postul de radio care merge acum (pornit din cautare, din web, din cifre) devine ultimul
 		# post, ca tasta RADIO sa nu-l schimbe; un canal TV nu il atinge.
@@ -795,8 +792,6 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 			self.session.openWithCallback(self.ChannelSelectionRadioClosed, ChannelSelectionRadio, self, faraPornire)
 
 	def ChannelSelectionRadioClosed(self, *arg):
-		if getattr(self, "session", None) is None or getattr(self, "_hdsListaAudioInchisa", False):
-			return
 		self.hdsListaRadioDeschisa = False
 		# chemat dupa Session.popCurrent, deci dupa ce bara a fost aratata din nou (daca se vedea la deschiderea listei)
 		self.hdsDupaListaRadio()
@@ -1061,7 +1056,7 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 	ENABLE_RESUME_SUPPORT = True
 	ALLOW_SUSPEND = True
 		
-	def __init__(self, session, service, lastservice=None):
+	def __init__(self, session, service):
 		Screen.__init__(self, session)
 		
 		# HDSatelit (tastele Viper): EPG = detaliile emisiunii inregistrate, cele doua taste cu desen de
@@ -1093,7 +1088,7 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 		# playerului, nu o extensie: un rand in lista tastei albastre, numai cand ce merge are marcaje (cue sheet)
 		self.addExtension((self.hdsNumeEditorMarcaje, self.hdsEditorMarcaje, self.hdsAreMarcaje))
 
-		self.lastservice = lastservice if lastservice is not None else session.nav.getCurrentlyPlayingServiceReference()
+		self.lastservice = session.nav.getCurrentlyPlayingServiceReference()
 		# filmul acestui player: o adresa de retea data de un plugin (YouTube in direct, un film IPTV) nu e un canal
 		# pornit peste film (hdsVerificaCanalul)
 		self.hdsRefFilm = service

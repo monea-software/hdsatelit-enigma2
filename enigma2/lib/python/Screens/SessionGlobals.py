@@ -8,22 +8,8 @@ from Components.Sources.TunerInfo import TunerInfo
 from Components.Sources.Boolean import Boolean
 from Components.Sources.RecordState import RecordState
 from Components.Sources.Clock import Clock
-try:
-	from Components.Sources.OAWeather import OAWeather
-except Exception as _eroareOAWeather:
-	# TEH0212B (TODO 15.11 11:00 SAB): pachetul OAWeather pune peste Components/Sources/OAWeather.py sursa lui, care importa
-	# pluginul la incarcare. Un plugin stricat sau scris peste de alt panou oprea interfata la FIECARE pornire, chiar aici,
-	# inainte de pluginuri (pe .129, 02.12: sase opriri, apoi modul sigur), deci nu mai ajungea sa fie pus la loc. Acum
-	# interfata porneste cu sursa meteo a imaginii, iar PluginComponent pune pluginul la loc din feed (HdsPluginDublu).
-	print("[SessionGlobals] sursa OAWeather a pluginului nu se incarca (%r): sursa meteo a imaginii" % (_eroareOAWeather,))
-	from Components.Sources.HdsOAWeather import OAWeather
-try:
-	from Components.Sources.MSNWeather import MSNWeather
-except Exception as _eroareMSNWeather:
-	# HOT0312A (03.12.2026, AS383): o tema (Fury-FHD) pune peste Components/Sources/MSNWeather.py sursa ei; la stergerea temei
-	# fisierul pleaca, iar importul de aici oprea interfata la FIECARE pornire, inainte de pluginuri (ca OAWeather, TEH0212B).
-	print("[SessionGlobals] sursa MSNWeather a temei nu se incarca (%r): sursa meteo a imaginii" % (_eroareMSNWeather,))
-	from Components.Sources.HdsMSNWeather import MSNWeather
+from Components.Sources.OAWeather import OAWeather
+from Components.Sources.MSNWeather import MSNWeather
 from Components.Converter.Combine import Combine
 from Components.Renderer.FrontpanelLed import FrontpanelLed
 

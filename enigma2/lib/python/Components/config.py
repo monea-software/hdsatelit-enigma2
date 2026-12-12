@@ -266,9 +266,6 @@ class choicesList(object): # XXX: we might want a better name for this
 		return len(self.choices) or 1
 
 	def __getitem__(self, index):
-		if not self.choices:
-			# Aceeasi alegere virtuala ca la lungime, iteratie si default.
-			return [""][index]
 		if self.type == choicesList.LIST_TYPE_LIST:
 			ret = self.choices[index]
 			if isinstance(ret, tuple):
@@ -366,11 +363,8 @@ class ConfigSelection(ConfigElement):
 
 	def setChoices(self, choices, default = None):
 		self.choices = choicesList(choices)
-		self._descr = None
 
-		if default is not None and default not in self.choices:
-			default = self.fromstring(self.tostring(default))
-		if default is None or default not in self.choices:
+		if default is None:
 			default = self.choices.default()
 		self.default = default
 
@@ -1767,16 +1761,14 @@ class Config(ConfigSubsection):
 		ConfigSubsection.__init__(self)
 
 	def pickle_this(self, prefix, topickle, result):
-		# Fotografia saved_value este deja completa; aici nu modificam dictionarele.
-		# Retinem prefixul comun separat, fara un nume sau rand nou per setare.
-		prefix = prefix + '.'
-		for key, val in topickle.items():
+		for (key, val) in list(topickle.items()):
+			name = '.'.join((prefix, key))
 			if isinstance(val, dict):
-				self.pickle_this(prefix + key, val, result)
+				self.pickle_this(name, val, result)
+			elif isinstance(val, tuple):
+				result += [name, '=', val[0], '\n']
 			else:
-				if isinstance(val, tuple):
-					val = val[0]
-				result.extend((prefix, key, '=', val, '\n'))
+				result += [name, '=', val, '\n']
 
 	def pickle(self):
 		result = []
@@ -2147,19 +2139,15 @@ class ConfigFile:
 					cerere, fundal["cerere"] = fundal["cerere"], None
 				if cerere is not None:
 					text, canal = cerere
-					egalCitit = False
 					if canal:
 						try:
-							inainte = self._semnFisier(self.CONFIG_FILE)
 							with open(self.CONFIG_FILE, "rb") as f:
 								baza = f.read().decode("utf-8", "surrogateescape")
 						except FileNotFoundError:
 							baza = ""
 						text = _canalDinBaza(text, baza)
 					semn = self._semnFisier(self.CONFIG_FILE)
-					if canal:
-						egalCitit = (semn is not None and semn == inainte and text == baza)
-					bine = egalCitit or (text == self._scris and semn is not None and semn == self._semnScris)
+					bine = (text == self._scris and semn is not None and semn == self._semnScris)
 					if not bine:
 						bine = _scrieSigurDirect(self.CONFIG_FILE, _octetiSetari(text))
 					self._eroareScriere = not bine

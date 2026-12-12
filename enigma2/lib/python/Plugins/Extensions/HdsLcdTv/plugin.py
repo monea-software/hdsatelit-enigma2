@@ -50,19 +50,11 @@ class LcdTv(object):
 		self.timer.start(400, False)
 
 	def porneste(self, mod):
-		from Components.config import config
-		zoom = str(getattr(getattr(config.hds_afisaj, "color_osd_zoom", None), "value", "100"))
-		alegere = (mod, zoom)
-		if self.proc is not None and (self.proc.poll() is not None or self.mod != alegere):
+		if self.proc is not None and (self.proc.poll() is not None or self.mod != mod):
 			self.opresteBucla()
 		if self.proc is None:
-			try:
-				os.unlink("/tmp/lcdtv.raw")
-			except OSError:
-				pass
-			self.mtime = 0
-			self.mod = alegere
-			self.proc = subprocess.Popen(["python3", os.path.join(AICI, "lcdtv.py"), "0.4", mod, zoom],
+			self.mod = mod
+			self.proc = subprocess.Popen(["python3", os.path.join(AICI, "lcdtv.py"), "0.4", mod],
 				stdout=open("/tmp/lcdtv.log", "a"), stderr=subprocess.STDOUT)
 		if self.fd < 0:
 			self.fd = eDBoxLCD.getInstance().lock()
@@ -84,7 +76,7 @@ class LcdTv(object):
 
 	def pas(self):
 		mod = citeste()
-		if mod not in ("1", "2", "3") or Screens.Standby.inStandby:
+		if mod not in ("1", "3") or Screens.Standby.inStandby:
 			self.opreste(); return
 		self.porneste(mod)
 		if self.fd < 0:

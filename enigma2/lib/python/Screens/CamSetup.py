@@ -141,7 +141,7 @@ def randuri_panou_oprit(x):
 		return [x["mesaj"], _("Blue: enable DVB API and restart the module. Existing settings are backed up.")]
 	return [_("Panoul web e oprit în configurarea modulului (%s), de aceea adresa lui nu se deschide.") % x["cale"],
 		_("Albastru: pornește panoul web pe portul %d. Restul configurării rămâne la fel, iar copia veche stă lângă ea.") %
-		(x.get("port") or HdsModuleAcces.PANOU_PORT)]
+		HdsModuleAcces.PANOU_PORT]
 
 
 def _liniiStreamRelay(stari=None):
@@ -732,7 +732,7 @@ class CamSetup(Screen):
 		self["key_yellow"].setText(_("Repornește"))
 		self["key_blue"].setText(_("Interfața web"))
 		e = st.emulator(sufix) if sufix is not None else None
-		randuri = [_(HdsModuleAcces.TEXT_CCCAM)]
+		randuri = []
 		if e is not None:
 			if e.descriere:
 				randuri.append(_("Descriere: %s") % e.descriere)
@@ -1120,15 +1120,13 @@ class CamSetup(Screen):
 			self["stare"].setText(_("Panoul web nu a putut fi pornit în %s.") % x["cale"])
 			return
 		self.faraPanou = [y for y in self.faraPanou if y is not x]
-		# OSP0412A: portul pus in fisier (porneste_panou_web il intoarce; nu cel tinut de OpenWebif)
-		ok = rezultat["ok"]
-		port = ok if type(ok) is int else (x.get("port") or HdsModuleAcces.PANOU_PORT)
 		if (self.operatie is not None and not self.operatie.gata) or HdsModuleAcces.in_curs() is not None:
 			# alta comanda e in curs: configurarea are panoul, modulul il citeste la repornire
-			self["stare"].setText(_("Panoul web e pornit pe portul %d. Apasă Repornește ca modulul să-l citească.") % port)
+			self["stare"].setText(_("Panoul web e pornit pe portul %d. Apasă Repornește ca modulul să-l citească.") %
+				HdsModuleAcces.PANOU_PORT)
 			return
 		self.pornesteOperatia("reporneste", x["fel"], x["sufix"])
-		self["stare"].setText(_("Panoul web e pornit pe portul %d; modulul repornește.") % port)
+		self["stare"].setText(_("Panoul web e pornit pe portul %d; modulul repornește.") % HdsModuleAcces.PANOU_PORT)
 
 	def albastru(self):
 		"""Interfata web a modulului care ruleaza, pe televizor (navigatorul imaginii, modul cam). Modulul il gaseste

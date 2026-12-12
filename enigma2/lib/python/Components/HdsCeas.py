@@ -66,8 +66,6 @@ import calendar
 import os
 import re
 import time
-import threading
-import _thread
 
 CALE_FAKE_HWCLOCK = "/etc/fake-hwclock.data"
 CALE_ORA_SIGURA = "/etc/hds-ora-sigura.data"   # aceeasi cale ca HDS_ORA_SIGURA din lib/dvb/dvbtime.cpp
@@ -96,17 +94,10 @@ SALVARE_OPRIRE_S = 2.0           # discul blocat nu tine firul care inchide inte
 
 MODURI = ("auto", "ntp", "dvb")
 MOD_IMPLICIT = "auto"
-
-
-def N_(text):
-	"""Marcaj de catalog, tradus de ConfigSelection sau de pagina web la afisare."""
-	return text
-
-
 SERVERE = (
-	("ro.pool.ntp.org", N_("ro.pool.ntp.org (România)")),
-	("europe.pool.ntp.org", N_("europe.pool.ntp.org (Europa)")),
-	("pool.ntp.org", N_("pool.ntp.org (Global)")),
+	("ro.pool.ntp.org", "ro.pool.ntp.org (România)"),
+	("europe.pool.ntp.org", "europe.pool.ntp.org (Europa)"),
+	("pool.ntp.org", "pool.ntp.org (Global)"),
 	("time.cloudflare.com", "time.cloudflare.com"),
 	("time.google.com", "time.google.com"),
 )
@@ -163,7 +154,6 @@ def initConfig():
 	config.hds_time.sync_mode = ConfigSelection(default=MOD_IMPLICIT, choices=alegeriMod())
 	config.hds_time.ntp_server = ConfigSelection(default=SERVER_IMPLICIT, choices=list(SERVERE))
 	config.hds_time.ntp_tara = ConfigYesNo(default=False)
-	config.hds_time.ora_12 = ConfigYesNo(default=False)
 
 
 def serverTara(tara):
@@ -445,74 +435,15 @@ def oraSigura(h):
 		return False
 
 
-_lacatOrdine = threading.Lock()
-_lacatSalvare = threading.Lock()
-_serieSalvare = 0
-_ultimeleSalvari = {}
-_cereriSalvare = {}
-_salvareInCurs = False
-
-
-def _ordineSalvare():
-	global _serieSalvare
-	with _lacatOrdine:
-		_serieSalvare += 1
-		return _serieSalvare
-
-
-def salveazaOraSigura(acum=None, cale_ceas=None, cale_sigura=None, _ordine=None):
+def salveazaOraSigura(acum=None, cale_ceas=None, cale_sigura=None):
 	"""Ora de acum, stiuta sigura, in fake-hwclock (ceasul de la pornire) si in CALE_ORA_SIGURA (limita de jos a lui
 	C++ la pornire), amandoua „fortat”. Intoarce (scris, motiv)."""
 	acum = time.time() if acum is None else acum
-	cheie = (cale_ceas or CALE_FAKE_HWCLOCK, cale_sigura or CALE_ORA_SIGURA)
-	ordine = _ordineSalvare() if _ordine is None else _ordine
-	with _lacatSalvare:
-		if ordine < _ultimeleSalvari.get(cheie, -1):
-			return True, "inlocuita de o salvare mai noua"
-		if cheie not in _ultimeleSalvari and len(_ultimeleSalvari) >= 64:
-			_ultimeleSalvari.pop(next(iter(_ultimeleSalvari)))
-		_ultimeleSalvari[cheie] = ordine
-		scris1, motiv1 = salveazaCeas(acum, cheie[0], forteaza=True)
-		scris2, motiv2 = salveazaCeas(acum, cheie[1], forteaza=True)
-		if scris1 and scris2:
-			return True, motiv1
-		return False, motiv1 if not scris1 else motiv2
-
-
-def salveazaOraInFundal(acum, cale_ceas, cale_sigura):
-	"""O singura scriere activa; cererile repetate pastreaza ultima ora confirmata."""
-	global _serieSalvare, _salvareInCurs
-	cheie = (cale_ceas, cale_sigura)
-	with _lacatOrdine:
-		if cheie not in _cereriSalvare and len(_cereriSalvare) >= 8:
-			return False
-		_serieSalvare += 1
-		_cereriSalvare[cheie] = (acum, _serieSalvare)
-		if not _salvareInCurs:
-			_salvareInCurs = True
-			try:
-				_thread.start_new_thread(_scrieOreleInFundal, ())
-			except Exception:
-				_salvareInCurs = False
-				return False
-	return True
-
-
-def _scrieOreleInFundal():
-	global _salvareInCurs
-	while True:
-		with _lacatOrdine:
-			if not _cereriSalvare:
-				_salvareInCurs = False
-				return
-			cheie = next(iter(_cereriSalvare))
-			acum, ordine = _cereriSalvare.pop(cheie)
-		try:
-			scris, motiv = salveazaOraSigura(acum, *cheie, _ordine=ordine)
-			if not scris:
-				_jurnal("salvarea pe fir: fake-hwclock nesalvat: %s" % motiv)
-		except Exception as eroare:
-			_jurnal("salvarea pe fir: %s" % type(eroare).__name__)
+	scris1, motiv1 = salveazaCeas(acum, cale_ceas or CALE_FAKE_HWCLOCK, forteaza=True)
+	scris2, motiv2 = salveazaCeas(acum, cale_sigura or CALE_ORA_SIGURA, forteaza=True)
+	if scris1 and scris2:
+		return True, motiv1
+	return False, motiv1 if not scris1 else motiv2
 
 
 _salvareOprire = [None]
@@ -885,7 +816,9 @@ class Sincronizator(object):
 				finally:
 					self.in_confirmare = False
 			# ora NTP e sigura: fake-hwclock si ora sigura salvata, „fortat”
-			self._salveazaSigur("NTP")
+			scris, motiv = salveazaOraSigura(self.perete(), self.cale_ceas, self.cale_sigura)
+			if not scris:
+				_jurnal("fake-hwclock: %s" % motiv)
 			self.stare_vazuta = stareOra(h)
 			self._oprireBrusca()
 			self.aplicaSursa()
@@ -986,7 +919,9 @@ class Sincronizator(object):
 				_jurnal("hdsConfirmTime: %r" % (e,))
 			finally:
 				self.in_confirmare = False
-		self._salveazaSigur("HTTPS")
+		scris, motiv = salveazaOraSigura(self.perete(), self.cale_ceas, self.cale_sigura)
+		if not scris:
+			_jurnal("fake-hwclock: %s" % motiv)
 		self.stare_vazuta = stareOra(h)
 		self._oprireBrusca()
 		self._rezultatHttps("reusit", pas=pas, mutat=mutat)
@@ -1037,12 +972,12 @@ class Sincronizator(object):
 		return oraSigura(self.handler())
 
 	def _salveazaSigur(self, cand):
-		"""Programeaza ora sigura pe lucrator; starea C++ si ceasul se citesc pe interfata."""
-		pornit = salveazaOraInFundal(self.perete(), self.cale_ceas, self.cale_sigura)
-		if not pornit:
-			_jurnal("%s: salvarea ceasului pe fir se reia la urmatoarea confirmare" % cand)
+		"""Scrie ora de acum (sigura) in fake-hwclock si in ora sigura salvata. Intoarce True daca a scris."""
+		scris, motiv = salveazaOraSigura(self.perete(), self.cale_ceas, self.cale_sigura)
+		if not scris:
+			_jurnal("%s: fake-hwclock nesalvat: %s" % (cand, motiv))
 		self.nesalvat_scris = None
-		return pornit
+		return scris
 
 	def _nesalvat(self, cand):
 		"""Ora nu e sigura: nu se scrie nimic; un rand in jurnal o data pe stare."""
@@ -1314,7 +1249,7 @@ def textFus():
 		return ""
 
 
-def seteaza(mod=None, server=None, fus=None, fus_automat=None, server_tara=None, ora_12=None):
+def seteaza(mod=None, server=None, fus=None, fus_automat=None, server_tara=None):
 	"""Schimba si salveaza setarile ceasului (web). Intoarce (reusit, mesaj). O valoare straina nu schimba nimic.
 	Un fus ales de om ramane (config.timezone.automat Nu); fus_automat True il intoarce la cel aflat dupa internet."""
 	from Components.config import config, configfile
@@ -1325,8 +1260,6 @@ def seteaza(mod=None, server=None, fus=None, fus_automat=None, server_tara=None,
 		return False, _("Serverul NTP ales nu este unul din cele permise.")
 	if server_tara is not None and not isinstance(server_tara, bool):
 		return False, _("Invalid choice for the regional NTP server.")
-	if ora_12 is not None and not isinstance(ora_12, bool):
-		return False, _("Alegerea pentru ceasul de 12 ore nu este validă.")
 	if fus is not None:
 		lista = fusuri()
 		if fus not in lista:
@@ -1345,9 +1278,6 @@ def seteaza(mod=None, server=None, fus=None, fus_automat=None, server_tara=None,
 	if server_tara is not None:
 		c.ntp_tara.value = server_tara
 		c.ntp_tara.save()
-	if ora_12 is not None:
-		c.ora_12.value = ora_12
-		c.ora_12.save()
 	if mod is not None and mod != c.sync_mode.value:
 		c.sync_mode.value = mod
 		c.sync_mode.save()

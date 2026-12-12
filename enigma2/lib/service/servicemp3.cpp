@@ -20,7 +20,6 @@
 #include <lib/service/hdsegalizator.h>
 #include <lib/service/hdsradioonline.h>
 #include <lib/service/hdshttp.h>
-#include <lib/service/hdsnative.h>
 #include <lib/service/hdssoftwarevideo.h>
 #include <lib/service/service.h>
 #include <lib/gdi/gpixmap.h>
@@ -31,7 +30,6 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
-#include <limits>
 #include <string>
 #include <thread>
 #include <vector>
@@ -123,73 +121,6 @@ struct eServiceMP3::Poarta
    takes the lock. Then the pipeline goes to NULL and the cue file is written. */
 typedef std::vector<std::pair<pts_t, unsigned int> > listaCues;
 
-/* Ceasul comun: PTS90k <-> ns, raport exact 100000/9. Impartim inainte de
-   inmultire; -1 este necunoscut, inclusiv la depasirea domeniului ns semnat.
-   ns -> PTS rotunjeste la cel mai apropiat tick, PTS -> ns in jos (< 1 ns). */
-static gint64 nsDinPts(pts_t pts)
-{
-	if (pts < 0) return -1;
-	gint64 coada = (pts % 9) * 100000 / 9;
-	if (pts / 9 > (std::numeric_limits<gint64>::max() - coada) / 100000) return -1;
-	return (pts / 9) * 100000 + coada;
-}
-
-static pts_t ptsDinNs(gint64 ns)
-{
-	if (ns < 0) return -1;
-	pts_t pts = (ns / 100000) * 9 + ((ns % 100000) * 9 + 50000) / 100000;
-	/* Ultimul tick nearest ar depasi ns semnat la conversia inversa. */
-	const gint64 maxim = std::numeric_limits<gint64>::max();
-	const pts_t limita = (maxim / 100000) * 9 + (maxim % 100000) * 9 / 100000;
-	return std::min(pts, limita);
-}
-
-template<typename T>
-static bool adunaTimp(gint64 a, gint64 b, T &rezultat)
-{
-	static_assert(std::numeric_limits<T>::is_signed && std::numeric_limits<T>::digits == 63, "ceas semnat pe 64 biti");
-	if ((b > 0 && a > std::numeric_limits<gint64>::max() - b) ||
-		(b < 0 && a < std::numeric_limits<gint64>::min() - b)) return false;
-	rezultat = a + b;
-	return true;
-}
-
-/* Numai PTS33 brut, niciodata o pozitie continua din GST_FORMAT_TIME. Reperul
-   alege epoca, nu pozitia: abaterea reala a mostrei fata de salt ramane. */
-static pts_t epocaPts33(pts_t brut, pts_t reper)
-{
-	const pts_t ciclu = 1LL << 33;
-	if (brut < 0 || brut >= ciclu) return -1;
-	if (reper < 0) return brut;
-	pts_t baza = (reper / ciclu) * ciclu, rezultat;
-	if (!adunaTimp(baza, brut, rezultat)) return -1;
-	pts_t diferenta = brut - reper % ciclu;
-	if (diferenta > ciclu / 2 && baza >= ciclu) rezultat -= ciclu;
-	else if (diferenta < -ciclu / 2 && !adunaTimp(rezultat, ciclu, rezultat)) return -1;
-	return rezultat;
-}
-
-/* Contractul sinkului DVB fixat in strat: semnal = PTS brut * 11111 -
-   (segment.start - segment.position). Recuperam tickurile inaintea conversiei
-   exacte. Nu aplicam acest adaptor pozitiilor continue sau altor fabrici.
-   Dupa o schimbare a acestui ABI, adaptorul trebuie revizuit impreuna cu sinkul. */
-static pts_t ptsDinDecodorDvb(gint64 semnal, gint64 offset, pts_t reper)
-{
-	if (semnal == -1) return -1;
-	gint64 brut_ns;
-	if (!adunaTimp(semnal, offset, brut_ns) || brut_ns < 0 || brut_ns % 11111) return -1;
-	pts_t brut = brut_ns / 11111;
-	if (brut < (1LL << 33))
-	{
-		gint64 reper_ns = nsDinPts(reper), reper_brut_ns;
-		pts_t reper_brut = reper_ns >= 0 && adunaTimp(reper_ns, offset, reper_brut_ns) ? ptsDinNs(reper_brut_ns) : -1;
-		brut = epocaPts33(brut, reper_brut);
-	}
-	gint64 exact = nsDinPts(brut), pozitie;
-	if (exact < 0 || offset == std::numeric_limits<gint64>::min() || !adunaTimp(exact, -offset, pozitie)) return -1;
-	return ptsDinNs(pozitie);
-}
-
 struct eServiceMP3::FirFilm
 {
 	std::mutex lacat;
@@ -210,10 +141,6 @@ struct eServiceMP3::FirFilm
 	bool salt;				/* a jump is waiting: only the last one asked is kept */
 	bool salt_derulare;			/* the waiting jump is a step of fast winding (the end of the winding drops it) */
 	gint64 salt_ns;
-	/* Sub lacat; numai un salt executat cu succes schimba reperul epocii. */
-	pts_t reper_ceas = -1;
-	unsigned generatie_ceas = 0;
-	bool salt_in_lucru = false;
 	int salt_fel;				/* GstSeekFlags */
 	bool schimba_starea;			/* a change of state is waiting: PAUSED when pauza, PLAYING otherwise */
 	bool pauza;
@@ -235,7 +162,7 @@ struct eServiceMP3::FirFilm
 	~FirFilm() { if (text_sink) gst_object_unref(text_sink); }
 };
 
-static pts_t pozitiePistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f);
+static pts_t pozitiePistaFilm(GstElement *pipeline);
 
 /* Apelata cu lacatul cozii luat. GStreamer ruleaza numai dupa eliberarea lui:
    interfata poate alege alta pista, relua filmul sau opri chiar in timpul schimbarii. */
@@ -278,16 +205,15 @@ static bool schimbaPistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f, std::uniqu
 	l.unlock();
 	/* Citim ceasul acum, pe firul filmului. Alegerea din pauza sau o schimbare lenta
 	   nu trebuie sa intoarca filmul la pozitia veche de la primirea cererii. */
-	pts_t pozitie = salt ? pozitiePistaFilm(f) : -1;
-	gint64 ns = nsDinPts(pozitie);
+	pts_t pozitie = salt ? pozitiePistaFilm(f->pipeline) : -1;
 	l.lock();
 	f->subtitrare_in_lucru = false;
 	/* O alegere noua, saltul cerut de om sau oprirea au prioritate. */
-	if (!f->opreste && !f->salturi_oprite.load() && generatie == f->subtitrare_generatie && !f->salt && pozitie > 90000 && ns >= 0)
+	if (!f->opreste && !f->salturi_oprite.load() && generatie == f->subtitrare_generatie && !f->salt && pozitie > 90000)
 	{
 		f->salt = true;
 		f->salt_derulare = false;
-		f->salt_ns = ns;
+		f->salt_ns = (gint64)pozitie * 11111LL;
 		f->salt_fel = GST_SEEK_FLAG_FLUSH;
 		f->subtitrare_resync = false;
 	}
@@ -439,8 +365,6 @@ static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 	{
 		if (f->schimba_sunetul)
 		{
-			f->reper_ceas = -1;
-			++f->generatie_ceas;
 			f->schimba_sunetul = false;
 			GstElement *sink = f->sunet_nou;
 			f->sunet_nou = NULL;
@@ -548,17 +472,10 @@ static void firFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
 				continue;
 			gint64 ns = f->salt_ns;
 			int fel = f->salt_fel;
-			f->salt_in_lucru = true;
-			unsigned generatie = ++f->generatie_ceas;
 			l.unlock();
-			bool reusit = saltaFilm(f->pipeline, ns, fel, f->cale.find("://") == std::string::npos);
-			if (!reusit)
+			if (!saltaFilm(f->pipeline, ns, fel, f->cale.find("://") == std::string::npos))
 				eDebug("[eServiceMP3] the jump to %" GST_TIME_FORMAT " failed", GST_TIME_ARGS(ns));
 			l.lock();
-			f->salt_in_lucru = false;
-			if (reusit && !f->opreste && generatie == f->generatie_ceas)
-				f->reper_ceas = ptsDinNs(ns);
-			++f->generatie_ceas;
 			continue;
 		}
 		if (f->schimba_subtitrarea && !f->pauza && !f->salturi_oprite.load())
@@ -661,61 +578,25 @@ static GstElement *sinkSunetBluetooth()
 	return sink;
 }
 
-/* Acelasi ceas pentru interfata si FirFilm; nicio citire GStreamer sub lacatul
-   cozii. O mostra suprapusa unui salt/reset nu poate publica epoca veche. */
-static pts_t pozitiePistaFilm(std::shared_ptr<eServiceMP3::FirFilm> f)
+/* Ceasul decodorului, fara avansul citirii subtitrarilor. Numai FirFilm foloseste
+   aceasta varianta; realPlayPosition continua sa tina pozitia pentru interfata. */
+static pts_t pozitiePistaFilm(GstElement *pipeline)
 {
-	if (!f) return -1;
-	pts_t reper;
-	unsigned generatie;
-	{
-		std::lock_guard<std::mutex> l(f->lacat);
-		if (f->opreste || f->salt_in_lucru) return -1;
-		reper = f->reper_ceas;
-		generatie = f->generatie_ceas;
-	}
-	GstElement *sink = sinkFolosit(f->pipeline, "audio-sink");
-	if (!sink) sink = sinkFolosit(f->pipeline, "video-sink");
+	GstElement *sink = sinkFolosit(pipeline, "audio-sink");
+	if (!sink) sink = sinkFolosit(pipeline, "video-sink");
 	if (!sink) return -1;
-	GstElementFactory *fabrica = gst_element_get_factory(sink);
-	const gchar *nume = fabrica ? gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(fabrica)) : NULL;
-	pts_t pozitie = -1;
-	if (nume && (!strcmp(nume, "dvbaudiosink") || !strcmp(nume, "dvbvideosink")))
+	gchar *nume = gst_element_get_name(sink);
+	gint64 pozitie = -1;
+	if (strstr(nume, "dvbaudiosink") || strstr(nume, "dvbvideosink"))
+		g_signal_emit_by_name(sink, "get-decoder-time", &pozitie);
+	if (!GST_CLOCK_TIME_IS_VALID((GstClockTime)pozitie) || pozitie <= 0)
 	{
-		GstPad *pad = gst_element_get_static_pad(sink, "sink");
-		GstEvent *eveniment = pad ? gst_pad_get_sticky_event(pad, GST_EVENT_SEGMENT, 0) : NULL;
-		if (eveniment)
-		{
-			const GstSegment *segment = NULL;
-			gst_event_parse_segment(eveniment, &segment);
-			gint64 offset, semnal = -1;
-			if (segment && segment->format == GST_FORMAT_TIME && segment->start <= G_MAXINT64 &&
-				segment->position <= G_MAXINT64)
-			{
-				offset = (gint64)segment->start - (gint64)segment->position;
-				g_signal_emit_by_name(sink, "get-decoder-time", &semnal);
-				/* Zero era folosit de unele decodoare si cand nu redau. */
-				if (semnal != 0) pozitie = ptsDinDecodorDvb(semnal, offset, reper);
-			}
-			GstEvent *dupa = gst_pad_get_sticky_event(pad, GST_EVENT_SEGMENT, 0);
-			if (!dupa || gst_event_get_seqnum(dupa) != gst_event_get_seqnum(eveniment)) pozitie = -1;
-			if (dupa) gst_event_unref(dupa);
-			gst_event_unref(eveniment);
-		}
-		if (pad) gst_object_unref(pad);
+		if (!gst_element_query_position(sink, GST_FORMAT_TIME, &pozitie))
+			pozitie = -1;
 	}
-	if (pozitie < 0)
-	{
-		gint64 ns = -1;
-		/* Query TIME este continuu, chiar daca valoarea e sub un ciclu PTS33.
-		   Nu folosim playbin: appsinkul subtitrarilor poate fi in avans. */
-		if (gst_element_query_position(sink, GST_FORMAT_TIME, &ns)) pozitie = ptsDinNs(ns);
-	}
+	g_free(nume);
 	gst_object_unref(sink);
-	std::lock_guard<std::mutex> l(f->lacat);
-	if (f->opreste || f->salt_in_lucru || generatie != f->generatie_ceas) return -1;
-	if (pozitie >= 0) f->reper_ceas = pozitie;
-	return pozitie;
+	return pozitie < 0 ? -1 : pozitie / 11111LL;
 }
 
 /* the video0 and audio0 nodes the process already holds when a film starts (the decoder of the channel before, a
@@ -1146,11 +1027,6 @@ eServiceMP3::eServiceMP3(eServiceReference ref)
 	else
 	{
 		if (anteteHTTP) gst_element_set_context(m_gst_playbin, anteteHTTP);
-		GstContext* native = hdsnative::context(uri);
-		if (native) {
-			gst_element_set_context(m_gst_playbin, native);
-			gst_context_unref(native);
-		}
 		g_object_set (G_OBJECT (m_gst_playbin), "uri", uri, NULL);
 		int flags = softwareVideo ? 0x07 : 0x47; // ( GST_PLAY_FLAG_VIDEO | GST_PLAY_FLAG_AUDIO | GST_PLAY_FLAG_NATIVE_VIDEO | GST_PLAY_FLAG_TEXT );
 		g_object_set (G_OBJECT (m_gst_playbin), "flags", flags, NULL);
@@ -1316,7 +1192,6 @@ RESULT eServiceMP3::start()
 	ASSERT(m_state == stIdle);
 
 	m_state = stRunning;
-	m_hds_flux_urma.porneste(g_get_monotonic_time());
 #if HAVE_HISILICON
 	/* what the decoder still holds from the channel before (hdsmarime) */
 	m_hds_x0 = vmpegProc("xres", true);
@@ -1703,8 +1578,6 @@ RESULT eServiceMP3::stop()
 	/* nothing of GStreamer reaches this service any more; the film thread stops the pipeline */
 	m_poarta->inchide();
 	std::unique_lock<std::mutex> l(m_fir->lacat);
-	m_fir->reper_ceas = -1;
-	++m_fir->generatie_ceas;
 	m_fir->salt = false;
 	m_fir->schimba_starea = false;
 	m_fir->scrie = scrie;
@@ -1805,7 +1678,7 @@ RESULT eServiceMP3::setFastForward(int ratio)
 		{
 			std::lock_guard<std::mutex> l(m_fir->lacat);
 			if (m_fir->salt && !m_fir->salt_derulare)
-				pozitie = ptsDinNs(m_fir->salt_ns);
+				pozitie = m_fir->salt_ns / 11111;
 		}
 		if (pozitie < 0 && realPlayPosition(pozitie) < 0)
 			pozitie = 0;
@@ -1854,7 +1727,7 @@ void eServiceMP3::trickTick()
 	int fel = GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT;
 	if (m_currentTrickRatio > 0)
 	{
-		if (!adunaTimp(m_trick_target, pas, m_trick_target)) { trickStop(); return; }
+		m_trick_target += pas;
 		pts_t lungime = 0;
 		if (getLength(lungime) == 0 && lungime > 0 && m_trick_target >= lungime - 2 * 90000)
 		{
@@ -1870,7 +1743,7 @@ void eServiceMP3::trickTick()
 	}
 	else
 	{
-		if (!adunaTimp(m_trick_target, pas, m_trick_target)) { trickStop(); return; }
+		m_trick_target += pas;
 		if (m_trick_target <= 0)
 		{
 			m_trick_target = 0;
@@ -1880,14 +1753,12 @@ void eServiceMP3::trickTick()
 		}
 		fel |= GST_SEEK_FLAG_SNAP_BEFORE;
 	}
-	gint64 ns = nsDinPts(m_trick_target);
-	if (ns < 0) { trickStop(); return; }
 	std::lock_guard<std::mutex> l(m_fir->lacat);
 	if (m_fir->salturi_oprite.load() || m_fir->opreste)
 		return;
 	m_fir->salt = true;
 	m_fir->salt_derulare = true;
-	m_fir->salt_ns = ns;
+	m_fir->salt_ns = (gint64)m_trick_target * 11111LL;
 	m_fir->salt_fel = fel;
 	m_fir->semnal.notify_all();
 }
@@ -1975,7 +1846,6 @@ RESULT eServiceMP3::seek(ePtr<iSeekableService> &ptr)
 
 RESULT eServiceMP3::getLength(pts_t &pts)
 {
-	pts = -1;
 	if (!m_gst_playbin)
 		return -1;
 
@@ -1989,8 +1859,7 @@ RESULT eServiceMP3::getLength(pts_t &pts)
 		return -1;
 		/* len is in nanoseconds. we have 90 000 pts per second. */
 	
-	pts = ptsDinNs(len);
-	if (pts < 0) return -1;
+	pts = len / 11111;
 	if (pts > 0)
 		m_last_length = pts;
 	return 0;
@@ -2001,18 +1870,17 @@ RESULT eServiceMP3::getLength(pts_t &pts)
    jump asked is kept; its failure is said in the log by the film thread. */
 RESULT eServiceMP3::seekToImpl(pts_t to)
 {
-	gint64 ns = nsDinPts(to);
-	if (!m_fir || ns < 0)
+	if (!m_fir)
 		return -1;
 	std::lock_guard<std::mutex> l(m_fir->lacat);
 	if (m_fir->salturi_oprite.load() || m_fir->opreste)
 		return -1;
 	m_fir->salt = true;
 	m_fir->salt_derulare = false;
-	m_fir->salt_ns = ns;
+	m_fir->salt_ns = (gint64)to * 11111LL;
 	m_fir->salt_fel = GST_SEEK_FLAG_FLUSH;
-	m_hds_flux_urma.cauta(g_get_monotonic_time());
 	m_fir->semnal.notify_all();
+	m_last_position = to;
 	return 0;
 }
 
@@ -2032,7 +1900,6 @@ RESULT eServiceMP3::seekTo(pts_t to)
 	}
 	else
 		m_watched_to_end = false;
-	if (nsDinPts(to) < 0) return -1;
 	++m_hds_speech_epoch;
 	if (m_currentTrickRatio)
 	{
@@ -2093,16 +1960,7 @@ RESULT eServiceMP3::seekRelative(int direction, pts_t to)
 		ppos = m_pending_seek;
 	else if (getPlayPosition(ppos) < 0)
 		return -1;
-	/* Pasul relativ pastreaza orice directie intreaga, fara overflow semnat. */
-	pts_t pas = 0;
-	if (direction && to)
-	{
-		const pts_t maxim = std::numeric_limits<pts_t>::max(), minim = std::numeric_limits<pts_t>::min();
-		if (direction > 0 ? (to > maxim / direction || to < minim / direction) :
-			(to > 0 ? direction < minim / to : direction < maxim / to)) return -1;
-		pas = to * direction;
-	}
-	if (!adunaTimp(ppos, pas, ppos)) return -1;
+	ppos += to * direction;
 	if (ppos < 0)
 		ppos = 0;
 	return seekTo(ppos);
@@ -2121,12 +1979,59 @@ RESULT eServiceMP3::getPlayPosition(pts_t &pts)
 
 RESULT eServiceMP3::realPlayPosition(pts_t &pts)
 {
-	pts = -1;
-	if (!m_gst_playbin || m_state != stRunning) return -1;
-	pts = pozitiePistaFilm(m_fir);
-	if (pts < 0) return -1;
-	/* Pastram numai pozitia masurata, nu tinta unui salt doar cerut. */
-	if (!m_currentTrickRatio) m_last_position = pts;
+	GstFormat fmt = GST_FORMAT_TIME;
+	gint64 pos = -1;
+	GstElement *sink;
+	pts = 0;
+
+	if (!m_gst_playbin)
+		return -1;
+	if (m_state != stRunning)
+		return -1;
+
+	/* the sound sink when the sound plays, else the picture sink (a film whose sound track was left out) */
+	sink = sinkFolosit(m_gst_playbin, "audio-sink");
+	if (!sink)
+		sink = sinkFolosit(m_gst_playbin, "video-sink");
+
+	if (!sink)
+		return -1;
+
+	gchar *name = gst_element_get_name(sink);
+	gboolean use_get_decoder_time = strstr(name, "dvbaudiosink") || strstr(name, "dvbvideosink");
+	g_free(name);
+
+	gboolean gasit = TRUE;
+	if (use_get_decoder_time)
+	{
+		g_signal_emit_by_name(sink, "get-decoder-time", &pos);
+		/* The sink answers GST_CLOCK_TIME_NONE (-1) while its decoder does not play: after a flush (a jump) and when the
+		   sound codec changes (another sound track: AUDIO_STOP, bypass), and a negative time right after a jump.
+		   -1 / 11111 gave 0 as a valid position: the subtitle timer then waited for the whole time of the next line
+		   (minutes) and the subtitles stayed away until a jump or a pause; stop() kept 0 as the last position. Some
+		   sound decoders also keep answering 0 while they play. The position of the same sink is asked instead
+		   (OE-Alliance trusts only a valid time above 0 and falls back the same way). */
+		if (!GST_CLOCK_TIME_IS_VALID((GstClockTime)pos) || pos <= 0)
+			gasit = gst_element_query_position(sink, fmt, &pos);
+	}
+	else
+		/* the position of the sound (or picture) sink, not of the whole playbin: a bin answers with the largest
+		   position of its sinks, and the subtitle appsink (sync=FALSE) is always ahead, by as much as the demuxer
+		   sends the text early (seconds); the subtitles then came too late and a seek seemed to stop the film */
+		gasit = gst_element_query_position(sink, fmt, &pos);  // GST1.0: al doilea argument e acum GstFormat direct, nu pointer
+
+	gst_object_unref(sink);
+
+	if (!gasit || pos < 0) {
+		eDebug("gst_element_query_position failed in getPlayPosition");
+		return -1;
+	}
+
+	/* pos is in nanoseconds. we have 90 000 pts per second. */
+	pts = pos / 11111;
+	/* the last position of the play, kept for stop() (not the key frames shown during fast winding) */
+	if (!m_currentTrickRatio && pts >= 0)
+		m_last_position = pts;
 	return 0;
 }
 
@@ -3116,22 +3021,7 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 			GError *err = NULL;
 			gst_message_parse_error (msg, &err, &debug);
 			if (m_sourceinfo.is_streaming)
-			{
-				/* Quark numbers vary between processes. Use the actual bus domain and a standard message;
-				   raw error/debug text can contain signed addresses and stays out of assistance logs. */
-				const char *domain = g_quark_to_string(err->domain);
-				gchar *message = gst_error_get_message(err->domain, err->code);
-				const char *reason = debug && strstr(debug, "not-linked") ? "not-linked" :
-					debug && strstr(debug, "not-negotiated") ? "not-negotiated" : "unspecified";
-				eWarning("Gstreamer stream error: domain=%s code=%i element=%s reason=%s message=%s",
-					domain ? domain : "unknown", err->code, G_OBJECT_TYPE_NAME(source), reason,
-					message ? message : "unknown");
-				g_free(message);
-				gint64 acum = g_get_monotonic_time();
-				eWarning("Gstreamer stream timing: start_ms=%d seek_ms=%d preroll=%d paused=%d",
-					hdsfluxurma::trecutMs(acum, m_hds_flux_urma.inceput),
-					hdsfluxurma::trecutMs(acum, m_hds_flux_urma.salt), (int)m_prerolled, (int)m_paused);
-			}
+				eWarning("Gstreamer stream error: domain=%u code=%i", (unsigned)err->domain, err->code);
 			else
 				eWarning("Gstreamer error: %s (%i) from %s", err->message, err->code, sourceName );
 			/* the old pipeline while the sound changes sink; and a stream the equalizer cannot decode (AAC on the receiver, there is
@@ -3286,15 +3176,6 @@ void eServiceMP3::gstBusCall(GstBus *bus, GstMessage *msg)
 				hdsInfoDinEtichete();
 			break;
 		}
-		case GST_MESSAGE_STREAM_START:
-			if (m_fir)
-			{
-				std::lock_guard<std::mutex> l(m_fir->lacat);
-				m_fir->reper_ceas = -1;
-				++m_fir->generatie_ceas;
-			}
-			break;
-
 		case GST_MESSAGE_ASYNC_DONE:
 		{
 			if(GST_MESSAGE_SRC(msg) != GST_OBJECT(m_gst_playbin))
@@ -3732,7 +3613,6 @@ GstFlowReturn eServiceMP3::gstCBsubtitleAvail(GstElement *appsink, gpointer user
 
 void eServiceMP3::gstElementAdded(GstBin *bin, GstBin *sub, GstElement *element, gpointer user_data)
 {
-	hdsnative::element(GST_ELEMENT(bin), element);
 	GstContext *context = gst_element_get_context(GST_ELEMENT(bin), "hds.http.headers");
 	hdshttp::aplica(element, context);
 	if (context) gst_context_unref(context);
@@ -3828,8 +3708,7 @@ void eServiceMP3::teletextPackets()
 	{
 		/* the parser takes whole PES packets and tsdemux gives their payload: a header with the time of the buffer, 0x24 bytes long,
 		   the size the parser skips */
-		pts_t pts = ptsDinNs(it->pts);
-		if (pts < 0) continue;
+		pts_t pts = it->pts / 11111L;
 		std::vector<__u8> pes(9 + 0x24 + it->date.size(), 0xFF);
 		static const __u8 inceput[9] = { 0x00, 0x00, 0x01, 0xBD, 0x00, 0x00, 0x80, 0x80, 0x24 };
 		memcpy(&pes[0], inceput, 9);
@@ -3840,7 +3719,6 @@ void eServiceMP3::teletextPackets()
 		pes[13] = ((pts << 1) & 0xFE) | 1;
 		if (!it->date.empty())
 			memcpy(&pes[9 + 0x24], &it->date[0], it->date.size());
-		m_ttx_parser_pts = pts;
 		m_ttx->feed(&pes[0], (int)pes.size());
 	}
 	/* a page found later: the menu and the choice by language (Components/HdsPisteLimbi.py) find out */
@@ -3860,8 +3738,7 @@ void eServiceMP3::teletextPage(const eDVBTeletextSubtitlePage &p)
 	for (unsigned int i = 0; i < p.m_elements.size(); ++i)
 		if (!p.m_elements[i].m_text.empty())
 			page.pango_page.m_elements.push_back(ePangoSubtitlePageElement(p.m_elements[i].m_color, p.m_elements[i].m_text));
-	page.pango_page.m_show_pts = epocaPts33(p.m_pts, m_ttx_parser_pts);
-	if (page.pango_page.m_show_pts < 0) return;
+	page.pango_page.m_show_pts = p.m_pts;
 	page.pango_page.m_timeout = p.m_timeout / 90;
 	m_subtitle_pages.push_back(page);
 }
@@ -4171,7 +4048,7 @@ void eServiceMP3::pullSubtitle()
 				gint64 duration_ns = GST_BUFFER_DURATION(buffer);
 				size_t len = are_date ? map.size : 0;
 
-				if ( are_date && (map.data || !len) && !arunca && tip != stUnknown && buf_pos >= 0 )
+				if ( are_date && (map.data || !len) && !arunca && tip != stUnknown )
 				{
 					if ( tip == stPlainText || tip == stSSA || tip == stASS || tip == stSRT || tip == stWebVTT )
 					{
@@ -4179,7 +4056,7 @@ void eServiceMP3::pullSubtitle()
 						/* lines from files written on Windows keep their "\r\n" through the demuxer; the widget splits at
 						   "\n" only */
 						line.erase(std::remove(line.begin(), line.end(), '\r'), line.end());
-						eDebug("got new text subtitle @ buf_pos = %lld ns (in pts=%lld): '%s' ", (long long)buf_pos, (long long)(ptsDinNs(buf_pos)), line.c_str());
+						eDebug("got new text subtitle @ buf_pos = %lld ns (in pts=%lld): '%s' ", (long long)buf_pos, (long long)(buf_pos/11111), line.c_str());
 						gRGB rgbcol(0xD0,0xD0,0xD0);
 						SubtitlePage page;
 						page.type = SubtitlePage::Pango;
@@ -4190,7 +4067,7 @@ void eServiceMP3::pullSubtitle()
 						else
 						{
 							page.pango_page.m_elements.push_back(ePangoSubtitlePageElement(rgbcol, faraCoduriAss(line, page.pango_page.m_top)));
-							page.pango_page.m_show_pts = ptsDinNs(buf_pos);
+							page.pango_page.m_show_pts = buf_pos / 11111L;
 							/* a text of unknown length (GST_CLOCK_TIME_NONE) gets the widget default */
 							page.pango_page.m_timeout = GST_CLOCK_TIME_IS_VALID(duration_ns) ? (int)(duration_ns / 1000000) : 0;
 							m_subtitle_pages.push_back(page);
@@ -4227,7 +4104,7 @@ void eServiceMP3::pullSubtitle()
 						}
 						/* the parser takes whole PES packets and tsdemux gives their payload: a header with the time of the
 						   buffer, in the same clock as the other pictures */
-						pts_t pts = ptsDinNs(buf_pos);
+						pts_t pts = buf_pos / 11111L;
 						std::vector<__u8> pes(14 + len);
 						static const __u8 inceput[9] = { 0x00, 0x00, 0x01, 0xBD, 0x00, 0x00, 0x80, 0x80, 0x05 };
 						memcpy(&pes[0], inceput, 9);
@@ -4237,7 +4114,6 @@ void eServiceMP3::pullSubtitle()
 						pes[12] = (pts >> 7) & 0xFF;
 						pes[13] = ((pts << 1) & 0xFE) | 1;
 						memcpy(&pes[14], map.data, len);
-						m_dvb_parser_pts = pts;
 						m_dvbsub->feed(&pes[0], (int)pes.size());
 					}
 					else
@@ -4293,11 +4169,10 @@ static void paginaDvb(const eHdsPaginaImagine &p, eDVBSubtitlePage &dvb)
    the packet says when it ends, an empty page then; the list stays in the order of the times */
 void eServiceMP3::pagesFromPicture(const eHdsPaginaImagine &p, gint64 pts_ns, gint64 duration_ns)
 {
-	if (pts_ns < 0) return;
 	SubtitlePage pagina;
 	pagina.type = SubtitlePage::Dvb;
 	paginaDvb(p, pagina.dvb_page);
-	pts_t start = ptsDinNs(pts_ns) + (pts_t)p.start_ms * 90;
+	pts_t start = pts_ns / 11111L + (pts_t)p.start_ms * 90;
 	pagina.dvb_page.m_show_time = start;
 	pagina.dvb_timeout = p.stop_ms > p.start_ms ? p.stop_ms - p.start_ms :
 		(p.stop_ms < 0 && GST_CLOCK_TIME_IS_VALID(duration_ns) && duration_ns > 0 ? (int)(duration_ns / 1000000) : 0);
@@ -4322,8 +4197,6 @@ void eServiceMP3::dvbSubtitlePage(const eDVBSubtitlePage &p)
 	SubtitlePage pagina;
 	pagina.type = SubtitlePage::Dvb;
 	pagina.dvb_page = p;
-	pagina.dvb_page.m_show_time = epocaPts33(p.m_show_time, m_dvb_parser_pts);
-	if (pagina.dvb_page.m_show_time < 0) return;
 	pagina.dvb_timeout = 0;
 	std::vector<SubtitlePage> noi;
 	noi.push_back(pagina);

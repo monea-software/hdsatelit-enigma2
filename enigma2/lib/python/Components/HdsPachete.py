@@ -22,10 +22,6 @@ import tarfile
 import io
 import time
 import zlib
-import hashlib
-from collections import OrderedDict
-from threading import RLock
-from sys import getsizeof
 try:
 	from urllib.parse import urlsplit
 except ImportError:  # Python 2 (doar pentru teste vechi)
@@ -78,7 +74,7 @@ PREFIX = 'enigma2-plugin-'
 # si cautarea lor dupa nume), dar nu in listele Extensiilor (se_arata cere prefixul). Pana in 0.7.6 catalogul tinea numai
 # enigma2-plugin-*, deci programul Vu+ nu se gasea niciodata: dupa descarcarea listei venea „nu e in lista de pe internet”.
 PACHETE_APLICATII = frozenset(('hds-navigator', 'enigma2-hdsatelit-youtube'))
-PACHETE_LA_CERERE = frozenset(('vuplus-blindscan-dvbs-utils', 'hds-calibration-assets')) | PACHETE_APLICATII
+PACHETE_LA_CERERE = frozenset(('vuplus-blindscan-dvbs-utils',)) | PACHETE_APLICATII
 
 def N_(text):
 	"""Marcaj pentru xgettext (po/Makefile.am, --keyword=N_), fara efect: textele se traduc la folosire, cu _t."""
@@ -86,19 +82,15 @@ def N_(text):
 
 
 OWN_PACKAGE_TEXTS = {
-	'hds-calibration-assets': (N_('Semnale de calibrare'), N_('Semnale video pentru reglarea imaginii și sincronizarea sunetului.')),
 	'enigma2-plugin-extensions-ajpanel-unelte': (N_('AJPanel optional tools'), N_('Installs command-line tools for AJPanel. Install AJPanel itself separately; this package has no screen.')),
 	'enigma2-plugin-extensions-ipaudio-dependinte': (N_('IPAudioPro optional tools'), N_("Provides audio utilities and Python modules for a compatible IPAudioPro plugin. Install the author's plugin separately.")),
 	'enigma2-plugin-extensions-opkg-tools': (N_('GNU ar for IPK packages'), N_('Installs GNU ar from binutils for reading and creating IPK and DEB packages. This package has no screen.')),
 	'p7zip': (N_('7-Zip compatibility package'), N_('Provides 7za through 7-Zip for plugins that request p7zip. This package has no screen.')),
-	# NSF0512A (Eduard 05.12 22:09): cand e bun navigatorul mic si unde merg YouTube si Netflix
-	'enigma2-plugin-extensions-hdsnavigatormic': (N_('Navigator web mic'), N_('Bun pentru pagini simple, știri, forumuri și site-ul nostru: pornește repede și folosește cam 30 MB. YouTube și Netflix merg în navigatorul mare sau în aplicațiile lor.')),
 }
 
 
 # categoriile, in ordinea filelor; eticheta si icoana (skinul: liste/ext_<icoana>_<88|160>.png, HdsExtensiiImage)
 CATEGORII = (
-	('limbi', N_('Limbi'), 'altele'),
 	('extensions', N_('Extensii'), 'extensii'),
 	('systemplugins', N_('Setări de sistem'), 'sistem'),
 	('skins', N_('Skinuri'), 'skinuri'),
@@ -251,7 +243,6 @@ def marime_text(octeti):
 
 
 _ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-_]')
-_CONTROALE = re.compile(r'[\x00-\x09\x0b-\x1f\x7f]')
 
 
 def text_utf8(text):
@@ -279,7 +270,7 @@ def _curat(text, maxim=400):
 	"""Textul din liste, doar pentru afisare: fara secvente de terminal si caractere de control, cel mult `maxim`
 	caractere."""
 	text = _ANSI.sub('', text_utf8(text))
-	text = _CONTROALE.sub(' ', text)
+	text = ''.join(ch if (ch == '\n' or (ch >= ' ' and ch != '\x7f')) else ' ' for ch in text)
 	text = re.sub(r'[ \t]+', ' ', text).strip()
 	if len(text) > maxim:
 		text = text[:maxim - 1].rstrip() + '…'
@@ -356,8 +347,6 @@ def scurt_mijloc(text, incape):
 def categorie_din_nume(nume):
 	"""Categoria din numele pachetului (enigma2-plugin-<categorie>-<nume>). Categoria modulelor de acces se recunoaste
 	dupa forma, fara numele ei in cod: un cuvant care se termina in "cams" (TIPAR_CATEGORIE_ACCES) da cheia 'acces'."""
-	if esteLimba(nume):
-		return 'limbi'
 	if not nume.startswith(PREFIX):
 		return 'altele'
 	rest = nume[len(PREFIX):]
@@ -378,26 +367,10 @@ def nume_scurt(nume):
 
 def in_catalog(nume):
 	"""True pentru pachetele tinute in catalog (_toate): extensiile (PREFIX) si cele aduse de imagine la cerere"""
-	return nume.startswith(PREFIX) or nume in PACHETE_LA_CERERE or esteLimba(nume)
-
-
-def esteLimba(nume):
-	return bool(re.fullmatch(r'enigma2-hdsatelit-po-[a-z]{2,3}', nume or ''))
-
-
-def limbaProtejata(nume):
-	if not esteLimba(nume):
-		return False
-	try:
-		from Components.HdsLimbiFeed import protejat
-	except ImportError:
-		from HdsLimbiFeed import protejat
-	return protejat(nume)
+	return nume.startswith(PREFIX) or nume in PACHETE_LA_CERERE
 
 
 def se_arata(nume):
-	if esteLimba(nume):
-		return True
 	if not nume.startswith(PREFIX) or nume in ASCUNSE:
 		return False
 	if nume.endswith(SUFIXE_ASCUNSE) or '-locale-' in nume:
@@ -424,7 +397,6 @@ class Configurare(object):
 		self.lists_dir = '/var/lib/opkg/lists'
 		self.status_file = '/var/lib/opkg/status'
 		self.info_dir = DOSAR_INFO
-		self.lock_file = '/run/opkg.lock'
 		self.cache_dir = '/var/cache/opkg'  # option cache_dir: pachetele descarcate (in RAM pe receptor)
 		self.semnatura = False          # option check_signature 1
 
@@ -465,19 +437,6 @@ def gazda(adresa):
 		return ''
 
 
-def _adresa_sursa_actuala(adresa):
-	if "j00zek.one.pl" not in adresa:
-		return adresa
-	try:
-		from Components.HdsSurseOpkg import adresa_actuala
-	except ImportError:
-		try:
-			from HdsSurseOpkg import adresa_actuala
-		except ImportError:
-			return adresa
-	return adresa_actuala(adresa)
-
-
 def citeste_configurarea(radacina='/'):
 	c = Configurare()
 	fisiere = []
@@ -510,7 +469,7 @@ def citeste_configurarea(radacina='/'):
 			if cheie in ('src', 'src/gz') and len(parti) >= 3:
 				if parti[1] not in vazute:
 					vazute.add(parti[1])
-					c.surse.append((parti[1], _adresa_sursa_actuala(parti[2])))
+					c.surse.append((parti[1], parti[2]))
 					c.fisier_sursa[parti[1]] = p
 			elif cheie == 'arch' and len(parti) >= 3:
 				try:
@@ -524,8 +483,6 @@ def citeste_configurarea(radacina='/'):
 					c.status_file = parti[2]
 				elif parti[1] == 'info_dir':
 					c.info_dir = parti[2]
-				elif parti[1] == 'lock_file' and parti[2].startswith('/'):
-					c.lock_file = parti[2]
 				elif parti[1] == 'cache_dir':
 					c.cache_dir = parti[2]
 				elif parti[1] == 'check_signature':
@@ -537,141 +494,39 @@ def citeste_configurarea(radacina='/'):
 
 _strofe_pregatite = {}
 _generatie_strofe = 0
-_date_indici = OrderedDict()
-_zavor_indici = RLock()
-_MARIME_INDICI = 24 * 1024 * 1024
-_date_metadate = OrderedDict()
-_octeti_metadate = 0
-_MAXIM_METADATE = 16384
-_MARIME_METADATE = 48 * 1024 * 1024
 
 
 def invalideaza_strofe():
 	"""Called on the UI thread when a new package command starts."""
-	global _strofe_pregatite, _generatie_strofe, _octeti_metadate
-	with _zavor_indici:
-		_generatie_strofe += 1
-		_strofe_pregatite = {}
-		_date_indici.clear()
-		_date_metadate.clear()
-		_octeti_metadate = 0
+	global _strofe_pregatite, _generatie_strofe
+	_generatie_strofe += 1
+	_strofe_pregatite = {}
 	return _generatie_strofe
 
 
-def _metadate_strofe(s):
+def _semnatura_strofe(cale):
+	try:
+		s = os.stat(cale)
+	except FileNotFoundError:
+		return None
 	return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
 
 
-class _InventarSchimbat(OSError):
-	pass
-
-
-def _semnatura_strofe(cale):
-	"""Verificare pe lucrator: stat singur nu identifica o rescriere de aceeasi marime.
-	Citirea binara streaming evita reparsarea si nu pastreaza o a doua copie a indexului.
-	Interfata foloseste fotografia publicata, fara aceasta verificare pentru fiecare rand.
-	"""
-	try:
-		s = os.stat(cale)
-		# Apelantii planurilor folosesc aceeasi functie si pentru directoare.
-		# Numai fisierele obisnuite sunt indici care pot fi cititi.
-		if not stat.S_ISREG(s.st_mode):
-			return _metadate_strofe(s)
-		with io.open(cale, 'rb') as fh:
-			inainte = _metadate_strofe(os.fstat(fh.fileno()))
-			precedenta = None
-			# Doua scanari identice prind si scrierea in cursul primei citiri,
-			# cand nici metadatele descriptorului nu disting continuturile.
-			for _scanare in range(2):
-				fh.seek(0)
-				amprenta = hashlib.sha256()
-				while True:
-					bloc = fh.read(256 * 1024)
-					if not bloc:
-						break
-					amprenta.update(bloc)
-				curenta = amprenta.digest()
-				if precedenta is not None and precedenta != curenta:
-					raise _InventarSchimbat('Package inventory changed during reading')
-				precedenta = curenta
-			if inainte != _metadate_strofe(os.fstat(fh.fileno())):
-				raise _InventarSchimbat('Package inventory changed during reading')
-		# Pe unele sisteme stat pe cale are timpi din inventarul directorului,
-		# diferiti de cei actuali ai descriptorului. Aici verificam inlocuirea;
-		# marimea/timpii si continutul au fost citite de pe descriptor.
-		if inainte[:2] != _metadate_strofe(os.stat(cale))[:2]:
-			raise _InventarSchimbat('Package inventory changed during reading')
-	except FileNotFoundError:
-		return None
-	return inainte + (amprenta.digest(),)
-
-
-def _date_stabile(cale, fel, parseaza, erori='replace'):
-	"""Cache limitat al citirilor opkg; semnele se verifica pe lucratorul apelantului.
-	O operatie opkg invalideaza si citirile deja pornite, nu numai intrarile publicate.
-	Datele interne nu se dau apelantilor pentru modificare.
-	"""
-	cheie = (os.path.abspath(cale), fel)
-	generatie = _generatie_strofe
+def _strofe_stabile(cale):
+	"""Never keep a partial read across an atomic replacement or an in-place write."""
 	for _incercare in range(3):
-		try:
-			inainte = _semnatura_strofe(cale)
-		except _InventarSchimbat:
-			continue
+		inainte = _semnatura_strofe(cale)
 		if inainte is None:
 			return None, []
-		with _zavor_indici:
-			if generatie != _generatie_strofe:
-				raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
-			vechi = _date_indici.get(cheie)
-		if vechi is not None and vechi[:2] == (generatie, inainte):
-			with _zavor_indici:
-				if generatie != _generatie_strofe:
-					raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
-				if _date_indici.get(cheie) is vechi:
-					_date_indici.move_to_end(cheie)
-				return inainte, vechi[2]
 		try:
-			with open(cale, 'rb') as fh:
-				continut = fh.read()
+			with open(cale, 'r', encoding='utf-8', errors='replace') as fh:
+				text = fh.read()
 		except FileNotFoundError:
 			continue
-		# Parsam exact octetii identificati de semnatura, inclusiv daca scriitorul
-		# revine la continutul initial intre cele doua verificari (A/B/A).
-		if hashlib.sha256(continut).digest() != inainte[-1]:
-			continue
-		text = continut.decode('utf-8', errors=erori).replace('\r\n', '\n').replace('\r', '\n')
-		del continut
-		date = parseaza(text)
-		if generatie != _generatie_strofe:
-			raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
-		try:
-			dupa = _semnatura_strofe(cale)
-		except _InventarSchimbat:
-			continue
-		if inainte == dupa:
-			with _zavor_indici:
-				if generatie != _generatie_strofe:
-					raise OSError('Inventarul opkg a fost invalidat in timpul citirii')
-				# Dicturile si sirurile parsate ocupa mai mult decat textul de pe disc.
-				cost = max(1024, len(text) * 8)
-				if cost <= _MARIME_INDICI:
-					_date_indici[cheie] = (generatie, inainte, date, cost)
-					_date_indici.move_to_end(cheie)
-					while len(_date_indici) > 128 or sum(x[3] for x in _date_indici.values()) > _MARIME_INDICI:
-						_date_indici.popitem(last=False)
-			return inainte, date
+		strofe = strofe_din_text(text)
+		if inainte == _semnatura_strofe(cale):
+			return inainte, strofe
 	raise OSError('Package inventory changed during reading')
-
-
-def _strofe_stabile(cale):
-	semn, date = _date_stabile(cale, 'strofe', strofe_din_text)
-	return semn, [dict(s) for s in date]
-
-
-def randuri_lista(cale):
-	"""Lista opkg verificata, inclusiv in-place/replace, fara reparsare la redeschidere."""
-	return list(_date_stabile(cale, 'lista', str.splitlines, 'surrogateescape')[1])
 
 
 def _cai_inventar(conf):
@@ -719,12 +574,10 @@ class CitireInventar(object):
 	def verifica(self):
 		"""Schedule the final disk checks without blocking the UI timer."""
 		self.gata = False
-		self.valid = False
 		self.verificat = True
 		_fire.start_new_thread(self._verifica, ())
 
 	def _verifica(self):
-		self.valid = False
 		try:
 			if self.anulat or self.cai != _cai_inventar(citeste_configurarea()):
 				return
@@ -760,9 +613,11 @@ def citeste_strofe(cale):
 		if pregatit is not None:
 			# Callers have always owned their result, including the dictionaries.
 			return [dict(s) for s in pregatit[1]]
-		return _strofe_stabile(cale)[1]
+		with open(cale, 'r', encoding='utf-8', errors='replace') as fh:
+			text = fh.read()
 	except OSError:
 		return []
+	return strofe_din_text(text)
 
 
 def strofe_din_text(text):
@@ -855,16 +710,13 @@ class Pachet(object):
 	def actualizare(self):
 		# 0.7.4 (PY3): nici cand versiunea din surse cere pachete Python 2 (dependinte_py2): opkg nu o actualizeaza dupa nume, nici
 		# cu --force-depends (probat pe receptor); pachetul vechi instalat ramane cum e
-		# STK0512A: si pachetele de pe stick (destinatie hdsstick, in catalog numai cat stickul e pus): opkg pune versiunea
-		# noua in destinatia celei vechi (opkg 0.10.0 libsolv, opkg_solver_libsolv.c), iar planActualizare cere
-		# --dest=hdsstick, ca si dependintele noi sa mearga pe stick
-		return self.instalat and self.disponibil and not self.python2 and not self.dependinte_py2 and \
+		return not self.destinatie and self.instalat and self.disponibil and not self.python2 and not self.dependinte_py2 and \
 			compara_versiuni(self.versiune, self.versiune_instalata) > 0
 
 	@property
 	def se_poate_sterge(self):
 		# si cele venite cu imaginea (confirmarea spune asta si daca se mai pot pune la loc)
-		return self.instalat and nume_valid(self.nume) and not I.pachetProtejat(self.nume) and not limbaProtejata(self.nume)
+		return self.instalat and nume_valid(self.nume) and not I.pachetProtejat(self.nume)
 
 	@property
 	def se_poate_instala(self):
@@ -908,77 +760,6 @@ def _text_descriere(strofa):
 	return rezumat, extins
 
 
-def _metadate_pachet(s, sursa):
-	"""Date exclusiv din index, inghetate inaintea aplicarii starii instalate."""
-	p = Pachet(s['package'])
-	p.versiune = s.get('version', '')
-	p.arhitectura = s.get('architecture', '')
-	p.marime = _int(s.get('size'))
-	p.marime_instalat = _int(s.get('installed-size'))
-	p.sursa = sursa
-	p.depinde = _dependente(s.get('depends', ''))
-	p.texte(*_text_descriere(s))
-	p.fisier = s.get('filename', '')
-	p.sectiune = s.get('section', '').strip().lower()
-	p.arhiva = arhiva_sursa(s.get('description', ''))
-	v2 = H.din_control(s)
-	p.python2 = v2.motiv if v2.python2 else v2.python2
-	p.dependinte_py2 = list(v2.dependinte)
-	return (p.nume, p.categorie, p.titlu, p.subtitlu, p.descriere, p.versiune,
-		p.marime, p.marime_instalat, p.sursa, tuple(p.depinde), p.arhitectura,
-		p.sectiune, p.fisier, p.arhiva, p.python2, tuple(p.dependinte_py2)), p
-
-
-def _pachet_din_metadate(date):
-	"""Un obiect nou pentru fiecare catalog; numai sirurile/tuplele sunt partajate."""
-	p = Pachet.__new__(Pachet)
-	(p.nume, p.categorie, p.titlu, p.subtitlu, p.descriere, p.versiune,
-		p.marime, p.marime_instalat, p.sursa, depinde, p.arhitectura,
-		p.sectiune, p.fisier, p.arhiva, p.python2, dependinte_py2) = date
-	p.depinde = list(depinde)
-	p.dependinte_py2 = list(dependinte_py2)
-	p.versiune_instalata = p.destinatie = p.dosar_plugin = p.versiune_plugin = ''
-	p.din_imagine = False
-	return p
-
-
-def _marime_metadate(date):
-	# Supraevaluare intentionata: si referintele repetate se numara, plus locul
-	# intrarii din OrderedDict. Sunt admise numai valori imuabile din parser.
-	return getsizeof(date) + sum(getsizeof(x) +
-		(sum(getsizeof(v) for v in x) if isinstance(x, tuple) else 0) for x in date)
-
-
-def _pachet_sursa(s, sursa, generatie):
-	global _octeti_metadate
-	# Cheie prin continut, inclusiv Pre-Depends folosit de verdictul Python.
-	# Pachetele cu texte proprii se traduc la fiecare incarcare, in limba curenta.
-	cheie = (sursa, H.DEPENDINTE_PERECHI) + tuple(s.get(c, '') for c in
-		('package', 'version', 'architecture', 'size', 'installed-size', 'depends',
-		 'pre-depends', 'description', 'filename', 'section'))
-	memoreaza = s['package'] not in OWN_PACKAGE_TEXTS
-	with _zavor_indici:
-		vechi = _date_metadate.get(cheie) if memoreaza and generatie == _generatie_strofe else None
-		if vechi is not None:
-			_date_metadate.move_to_end(cheie)
-	if vechi is not None:
-		return _pachet_din_metadate(vechi[0])
-	date, p = _metadate_pachet(s, sursa)
-	if memoreaza:
-		marime = _marime_metadate(cheie) + _marime_metadate(date) + 256
-		with _zavor_indici:
-			if generatie == _generatie_strofe and marime <= _MARIME_METADATE:
-				precedent = _date_metadate.pop(cheie, None)
-				if precedent is not None:
-					_octeti_metadate -= precedent[1]
-				while _date_metadate and (len(_date_metadate) >= _MAXIM_METADATE or
-						_octeti_metadate + marime > _MARIME_METADATE):
-					_octeti_metadate -= _date_metadate.popitem(last=False)[1][1]
-				_date_metadate[cheie] = (date, marime)
-				_octeti_metadate += marime
-	return p
-
-
 class Catalog(object):
 	def __init__(self):
 		self.configurare = Configurare()
@@ -988,7 +769,6 @@ class Catalog(object):
 		self.surse_cu_lista = []
 		self.erori = []
 		self._toate = {}                # si pachetele ascunse (dependentele), pentru textul confirmarii
-		self.generatie_versiuni = 0     # completari locale primite pe firul principal
 		# 0.7.4: pachetele python3*/libpython3* din liste (nume -> (versiunea cea mai noua, sursa ei)) si cele instalate: perechile
 		# pentru dependintele Python 2 ale pachetelor vechi (Components/HdsExtensiiLucru.perechiPython3)
 		self.python3 = {}
@@ -1043,7 +823,6 @@ def _arhitectura_buna(arh, arhitecturi):
 def incarca(radacina='/'):
 	"""Tot catalogul. Nu arunca exceptii: ce nu se poate citi ajunge in catalog.erori."""
 	cat = Catalog()
-	generatie = _generatie_strofe
 	try:
 		cat.configurare = citeste_configurarea(radacina)
 	except Exception as e:
@@ -1084,7 +863,22 @@ def incarca(radacina='/'):
 				# aceeasi versiune: arhitectura cu prioritatea mai mare (ca opkg)
 				if r < 0 or (r == 0 and conf.arhitecturi.get(arh, 0) <= conf.arhitecturi.get(p.arhitectura, 0)):
 					continue
-			toate[n] = _pachet_sursa(s, sursa, generatie)
+			if p is None:
+				p = toate[n] = Pachet(n)
+			p.versiune = v
+			p.arhitectura = arh
+			p.marime = _int(s.get('size'))
+			p.marime_instalat = _int(s.get('installed-size'))
+			p.sursa = sursa
+			p.depinde = _dependente(s.get('depends', ''))
+			p.texte(*_text_descriere(s))
+			p.fisier = s.get('filename', '')
+			p.sectiune = s.get('section', '').strip().lower()
+			p.arhiva = arhiva_sursa(s.get('description', ''))
+			# 0.6.8: dupa Depends (None = nu se stie, False = cere ceva din Python 3, altfel motivul Python 2)
+			v2 = H.din_control(s)
+			p.python2 = v2.motiv if v2.python2 else v2.python2
+			p.dependinte_py2 = list(v2.dependinte)
 
 	# 1b. pachetele cu cod Python din feedurile imaginilor cu Python 2 (grupul sursei are python-core 2.x), care nu cer
 	# nimic din Python 3: facute pentru Python 2 (0.6.8)
@@ -1147,11 +941,7 @@ def incarca(radacina='/'):
 		from HdsVersiunePlugin import diferita
 	for p in toate.values():
 		if p.versiune_instalata and p.dosar_plugin:
-			def gata(value, p=p):
-				if p.versiune_plugin != value:
-					p.versiune_plugin = value
-					cat.generatie_versiuni += 1
-			p.versiune_plugin = diferita(_cale(radacina, p.dosar_plugin), p.versiune_instalata, gata=gata)
+			p.versiune_plugin = diferita(_cale(radacina, p.dosar_plugin), p.versiune_instalata)
 
 	# Unele pachete separa modulele interne ale unui plugin. Ele raman
 	# pentru dependente, dar nu sunt extensii de sine statatoare.
@@ -1173,40 +963,18 @@ def incarca(radacina='/'):
 				parinte.startswith(r + '/') for r in fisiere):
 			interne.add(n)
 
-	# Pachetele de pe stick (NAV8; din STK0512A orice pachet din feed care nu a incaput in memoria interna) au o baza
-	# opkg proprie: conteaza ca instalate, cu destinatia lor (stergerea si actualizarea merg tot acolo), numai cat stickul
-	# e pus. Listele lor au in fata prefixul destinatiei (legatura stabila /etc/hds-stick/radacina/usr/... din 0.8.0, calea
-	# reala a stickului din STK0612A): dosarul pluginului se citeste fara el (S.relDinLista), ca la cele din radacina.
+	# Aplicatiile NAV8 au o baza opkg proprie. Nu le reinstalam sau actualizam in radacina.
 	try:
 		from Components import HdsAplicatiiStick as S
 		if S.gasesteStick(radacina):
-			info_stick = os.path.join(S._dosarOpkg(radacina), 'info')
 			for n, versiune in S.instalate(radacina).items():
-				if not in_catalog(n) or not nume_valid(n) or (n in toate and toate[n].instalat):
+				if n not in PACHETE_APLICATII or (n in toate and toate[n].instalat):
 					continue
-				p = toate.get(n)
-				if p is None:
-					p = toate[n] = Pachet(n)
-					control = citeste_strofe(os.path.join(info_stick, n + '.control'))
-					if control:
-						p.texte(*_text_descriere(control[0]))
-						p.marime_instalat = _int(control[0].get('installed-size'))
-						p.depinde = _dependente(control[0].get('depends', ''))
+				p = toate.setdefault(n, Pachet(n))
 				p.versiune_instalata, p.destinatie = versiune, S.DEST
-				if H.e_pachet_python3(n):
-					cat.python3_instalate.add(n)
-				if not n.startswith('enigma2') or p.dosar_plugin:
-					continue
-				for r in _randuri(os.path.join(info_stick, n + '.list')):
-					rel = S.relDinLista(r)
-					r = '/' + rel if rel is not None else r.split('\t', 1)[0].strip()
-					intrare = _FISIER_PLUGIN.match(r)
-					if intrare:
-						cat.dupa_dosar[intrare.group(1)] = n
-						p.dosar_plugin = intrare.group(1)
 	except ImportError:
 		pass
-	except (OSError, UnicodeError, ValueError) as e:
+	except OSError as e:
 		cat.erori.append('application storage: %s' % e)
 
 	# Manifestul ramane cel de la constructie, inclusiv dupa actualizarea unui pachet.
@@ -1217,12 +985,7 @@ def incarca(radacina='/'):
 	cat._toate = toate
 	arata_imagine = getattr(I, 'arataPacheteImagine', lambda rad: False)(radacina)
 	cat.pachete = dict((n, p) for n, p in toate.items()
-		if n in PACHETE_APLICATII or n == 'hds-calibration-assets' or (se_arata(n) and (not p.din_imagine or arata_imagine or esteLimba(n)) and n not in interne and not (n.startswith(PREFIX_PROBA) and not p.instalat)))
-	try:
-		from Components import HdsIPAudio
-		HdsIPAudio.completeazaCatalog(cat, Pachet, radacina)
-	except ImportError:
-		pass
+		if n in PACHETE_APLICATII or (se_arata(n) and (not p.din_imagine or arata_imagine) and n not in interne and not (n.startswith(PREFIX_PROBA) and not p.instalat)))
 	return cat
 
 
@@ -1241,8 +1004,6 @@ def marime_din_fisiere(nume, dosar_info=None):
 
 def _randuri(cale):
 	try:
-		if cale.endswith('.list'):
-			return randuri_lista(cale)
 		with open(cale, 'r', encoding='utf-8', errors='replace') as fh:
 			return fh.read().splitlines()
 	except OSError:
@@ -1406,163 +1167,6 @@ def curata_cache(radacina='/', lacat=LACAT_OPKG):
 	return sterse
 
 
-# ---------------------------------------------------------------- playerele comune si pachetele imaginii: fara --autoremove
-
-# VOD0112A (asistenta AS346, 01.12.2026, SF8008 0.8.0): stergerea unei extensii din Extensii (opkg remove --autoremove
-# enigma2-plugin-extensions-lukatv) a sters si ServiceApp, venit ca dependinta a ei; GT IPTV Player Pro il folosea fara sa-l
-# ceara in Depends si n-a mai pornit niciun flux. opkg-ul imaginii (0.10, libsolv; probat sub qemu cu el insusi) sterge la
-# --autoremove orice pachet cu "Auto-Installed: yes" pe care nu-l mai cere altul. Nici `opkg install` peste el, nici
-# `opkg flag user` nu scot marcajul, iar `opkg flag hold` l-ar opri si de la actualizari. Deci, inaintea unei stergeri cu
-# --autoremove (Components/Ipkg.py, pe firul de dinainte), playerele si bibliotecile folosite de mai multe extensii si pachetele
-# puse la constructia imaginii devin instalate de utilizator: randul "Auto-Installed: yes" iese din strofa lor. Restul fisierului
-# ramane octet cu octet; dependintele unei extensii care nu sunt nici comune, nici ale imaginii pleaca cu ea, ca pana acum.
-PACHETE_COMUNE = frozenset((
-	'enigma2-plugin-systemplugins-serviceapp', 'exteplayer3', 'gstplayer', 'gstplayer2', 'libgstplayer-1.0-0', 'ffmpeg',
-	'rtmpdump', 'librtmp1', 'uchardet', 'hlsdl', 'f4mdump', 'duktape', 'streamlink', 'streamlinksrv', 'python3-streamlink',
-	'python3-yt-dlp', 'python3-youtube-dl', 'yt-dlp', 'wget', 'curl', 'gstreamer1.0-libav',
-	'enigma2-plugin-extensions-streamlinkwrapper', 'enigma2-plugin-extensions-ytdlpwrapper', 'enigma2-plugin-extensions-ytdlwrapper',
-))
-PREFIXE_COMUNE = ('gstreamer1.0-plugins-', 'gstreamer1.0-libav', 'python3-yt-dlp', 'python3-streamlink', 'libavcodec', 'libavformat',
-	'libavutil', 'libswresample', 'libswscale', 'libavfilter')
-_AUTOMAT = re.compile(r'^auto-installed:\s*yes\s*$', re.I)
-_AUTOMAT_ORIUNDE = re.compile(r'^auto-installed:\s*yes\s*$', re.I | re.M)
-
-
-def pachet_comun(nume):
-	"""Un player sau o biblioteca pe care o folosesc mai multe extensii, adesea fara sa o ceara in Depends."""
-	return nume in PACHETE_COMUNE or nume.startswith(PREFIXE_COMUNE)
-
-
-def fara_marcaj_automat(text, pastreaza):
-	"""(textul fisierului de stare fara "Auto-Installed: yes" la pachetele pentru care pastreaza(nume) e adevarat, numele
-	schimbate). Toate celelalte randuri raman cum erau, cu ordinea si spatiile lor."""
-	rez, schimbate, strofa = [], [], []
-
-	def inchide():
-		nume = ''
-		for r in strofa:
-			if r[:8].lower() == 'package:':
-				nume = r.split(':', 1)[1].strip()
-		if nume and pastreaza(nume):
-			noi = [r for r in strofa if not _AUTOMAT.match(r)]
-			if len(noi) != len(strofa):
-				schimbate.append(nume)
-				strofa[:] = noi
-		rez.extend(strofa)
-		del strofa[:]
-
-	for r in text.split('\n'):
-		if r.strip():
-			strofa.append(r)
-		else:
-			inchide()
-			rez.append(r)
-	inchide()
-	return '\n'.join(rez), schimbate
-
-
-def limbi_protejate(radacina='/'):
-	"""LMB1 / REV0212C: numele pachetelor cataloagelor care nu pleaca niciodata (engleza, romana si limba aleasa)."""
-	try:
-		from Components import HdsLimbiFeed as L
-	except ImportError:
-		import HdsLimbiFeed as L
-	rad = radacina or '/'
-	return frozenset(L.PREFIX + c for c in ('en', 'ro', L.cod(L.aleasa(rad))))
-
-
-def pastreaza_instalate(radacina='/', imagine=None, lacat=LACAT_OPKG):
-	"""Pachetele comune (pachet_comun), cele ale imaginii (manifestul de la constructie, HdsPluginuriImagine.pacheteImagine) si
-	cataloagele protejate ale limbilor (limbi_protejate, REV0212C), instalate ca dependinte, devin instalate de utilizator, ca un
-	`opkg remove --autoremove` sa nu le mai stearga. Numai cu
-	lacatul lui opkg luat (ca la curata_cache) si numai cand e ceva de schimbat; scrierea e atomica (alt fisier, fsync, rename).
-	-> lista numelor schimbate ([] = nimic de facut), sau None cand nu s-a putut (alt opkg ruleaza, manifestul sau fisierul de
-	stare nu se pot citi ori scrie): atunci Components/Ipkg.py sterge fara --autoremove."""
-	try:
-		conf = citeste_configurarea(radacina)
-		cale = _cale(radacina, conf.status_file)
-		with open(cale, 'rb') as fh:
-			text = fh.read().decode('utf-8', 'surrogateescape')
-	except (OSError, IOError) as e:
-		import errno
-		if getattr(e, 'errno', None) == errno.ENOENT:
-			return []              # niciun pachet instalat: nimic de pastrat (si opkg ar cadea oricum)
-		print('[HdsPachete] starea pachetelor: %s' % type(e).__name__)
-		return None
-	if not _AUTOMAT_ORIUNDE.search(text):
-		return []
-	if imagine is None:
-		try:
-			try:
-				from Components.HdsPluginuriImagine import pacheteImagine
-			except ImportError:
-				from HdsPluginuriImagine import pacheteImagine
-			imagine = pacheteImagine('' if radacina == '/' else radacina)
-		except Exception as e:
-			print('[HdsPachete] pachetele imaginii: %s' % type(e).__name__)
-			return None
-	imagine = frozenset(imagine or ())
-	try:
-		limbi = limbi_protejate(radacina)
-	except Exception as e:
-		print('[HdsPachete] limbile protejate: %s' % type(e).__name__)
-		return None
-
-	def pastreaza(nume):
-		return pachet_comun(nume) or nume in imagine or nume in limbi
-
-	if not fara_marcaj_automat(text, pastreaza)[1]:
-		return []
-	fd = None
-	try:
-		import fcntl
-	except ImportError:            # probele de pe Windows: fara lacat
-		fcntl = None
-	if fcntl is not None:
-		try:
-			fd = os.open(_cale(radacina, lacat), os.O_RDWR)
-		except OSError as e:
-			import errno
-			if e.errno != errno.ENOENT:
-				return None
-			fd = None              # fara fisier nu ruleaza niciun opkg (il face si il sterge el)
-	if fd is not None:
-		try:
-			fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-		except (IOError, OSError):
-			os.close(fd)
-			return None
-	tmp = cale + '.hds-pastrate'
-	try:
-		with open(cale, 'rb') as fh:
-			text = fh.read().decode('utf-8', 'surrogateescape')
-		nou, schimbate = fara_marcaj_automat(text, pastreaza)
-		if schimbate:
-			mod = stat.S_IMODE(os.stat(cale).st_mode)
-			with open(tmp, 'wb') as fh:
-				fh.write(nou.encode('utf-8', 'surrogateescape'))
-				fh.flush()
-				os.fsync(fh.fileno())
-			os.chmod(tmp, mod)
-			os.replace(tmp, cale)
-			print('[HdsPachete] instalate de utilizator acum (nu mai pleaca la --autoremove): %s' % ', '.join(schimbate))
-		return schimbate
-	except (OSError, IOError) as e:
-		print('[HdsPachete] starea pachetelor, scrierea: %s' % type(e).__name__)
-		try:
-			os.remove(tmp)
-		except OSError:
-			pass
-		return None
-	finally:
-		if fd is not None:
-			try:
-				fcntl.lockf(fd, fcntl.LOCK_UN)
-			except (IOError, OSError):
-				pass
-			os.close(fd)
-
-
 # ---------------------------------------------------------------- pachetele neconfigurate si jurnalele pe disc
 
 # starile din Status (opkg) ale unui pachet despachetat dar neconfigurat: scriptul lui de dupa instalare (postinst) a
@@ -1633,73 +1237,6 @@ def scrie_jurnal_rotit(cale, text, maxim=MARIME_JURNAL, sincron=False):
 # scris ramane si dupa repornirea interfetei (memoria nucleului nu se pierde); fsync-ul tine randurile si dupa o repornire
 # dura, ca inainte, cu o intarziere de cel mult cat dureaza un fsync.
 SINCRON_FUNDAL = 'fundal'
-
-
-class _ScriitorJurnale:
-	"""O singura coada, in ordinea cererilor, cu limita de memorie si bariera la iesire."""
-	def __init__(self):
-		import threading
-		from collections import deque
-		self._cond = threading.Condition()
-		self._coada = deque()
-		self._octeti = self._cerut = self._scris = 0
-		self._pornit = False
-
-	def trimite(self, cale, text, maxim, sincron):
-		import _thread
-		date = (text if isinstance(text, str) else str(text)).encode('utf-8', 'replace')[:maxim]
-		with self._cond:
-			if self._octeti + len(date) > 1024 * 1024:
-				print('[HdsPachete] jurnalul asteapta discul; coada este plina')
-				return False
-			if not self._pornit:
-				try:
-					_thread.start_new_thread(self._ruleaza, ())
-				except Exception:
-					return False
-				self._pornit = True
-			self._cerut += 1
-			self._coada.append((self._cerut, cale, date, maxim, sincron))
-			self._octeti += len(date)
-			self._cond.notify()
-		return True
-
-	def _ruleaza(self):
-		import threading
-		threading.current_thread().name = 'HdsJurnaleDisc'
-		while True:
-			with self._cond:
-				while not self._coada:
-					self._cond.wait()
-				cerut, cale, date, maxim, sincron = self._coada.popleft()
-			try:
-				if not scrie_jurnal_rotit(cale, date.decode('utf-8', 'replace'), maxim, bool(sincron)):
-					print('[HdsPachete] jurnalul nu a putut fi scris')
-			except Exception as eroare:
-				print('[HdsPachete] jurnalul: %s' % type(eroare).__name__)
-			finally:
-				with self._cond:
-					self._octeti -= len(date)
-					self._scris = cerut
-					self._cond.notify_all()
-
-	def asteapta(self, timeout=2):
-		with self._cond:
-			cerut = self._cerut
-			return self._cond.wait_for(lambda: self._scris >= cerut, timeout)
-
-
-_scriitorJurnale = _ScriitorJurnale()
-
-
-def scrie_jurnal_fundal(cale, text, maxim=MARIME_JURNAL, sincron=False):
-	"""Accepta un rand fara I/O pe apelant; rezultatul confirma numai punerea in coada."""
-	return _scriitorJurnale.trimite(cale, text, maxim, sincron)
-
-
-import atexit
-atexit.register(_scriitorJurnale.asteapta)
-
 _sincron_fundal = {}            # cale -> True cand trebuie inca un fsync dupa cel de acum
 _lacat_sincron = _fire.allocate_lock()
 
@@ -2277,8 +1814,6 @@ def _motiv_configurare(linii):
 			text = _t('Configurarea pachetului %s a eșuat: lipsește un script de instalare.')
 		elif 'unsupported version of python' in context:
 			text = _t('Configurarea pachetului %s a eșuat: instalatorul a raportat o problemă cu versiunea Python a imaginii.')
-		elif 'update-alternatives:' in context and 'exists and is not a link' in context:
-			text = _t('Configurarea pachetului %s a eșuat: un fișier existent blochează legătura executabilului. Fișierul a fost păstrat.')
 		elif "can't stat" in context and 'no such file or directory' in context:
 			text = _t('Configurarea pachetului %s a eșuat: lipsește un fișier cerut de instalator.')
 		elif re.search(r'(?:wget|curl).*server returned error|http/[0-9.]+ [45][0-9]{2}\b', context):
@@ -2287,35 +1822,6 @@ def _motiv_configurare(linii):
 			text = _t('Configurarea pachetului %s a eșuat. Detaliile sunt în jurnalul extensiilor.')
 		texte.append(text % n)
 	return '\n'.join(texte)
-
-
-def detaliu_descarcare(linii, conf=None):
-	"""Pachetul lipsa si fisierul sursei, fara URL, cont, parola sau presupuneri despre HTTP."""
-	rez = []
-	text = '\n'.join(linii)
-	for m in re.finditer(_RE_SERVER_EROARE.pattern, text, re.I):
-		adresa = m.group(1).rstrip(',.')
-		try:
-			fisier = posixpath.basename(urlsplit(adresa).path)
-		except ValueError:
-			continue
-		parti = fisier.rsplit('_', 2)
-		if len(parti) != 3 or not fisier.endswith('.ipk') or not nume_valid(parti[0]):
-			continue
-		pachet = parti[0]
-		potrivite = [(len(baza), nume) for nume, baza in (getattr(conf, 'surse', ()) or ())
-			if adresa.startswith(baza.rstrip('/') + '/')]
-		fisier_sursa = ''
-		if potrivite:
-			nume = max(potrivite)[1]
-			fisier_sursa = os.path.basename((getattr(conf, 'fisier_sursa', {}) or {}).get(nume, ''))
-		if fisier_sursa and re.fullmatch(r'[A-Za-z0-9_.-]{1,100}\.conf', fisier_sursa):
-			rand = _t('Nu am putut descărca pachetul %s din sursa %s.') % (pachet, fisier_sursa)
-		else:
-			rand = _t('Nu am putut descărca pachetul %s.') % pachet
-		if rand not in rez:
-			rez.append(rand)
-	return '\n'.join(rez[:4])
 
 
 def motiv_eroare(linii, implicit=N_('Operațiunea nu a reușit.'), ceas=True):

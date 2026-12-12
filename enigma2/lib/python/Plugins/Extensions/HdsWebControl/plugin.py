@@ -136,10 +136,6 @@ CALE_PORT_ACUM = "/var/run/hdswebcontrol.port"
 # alt receptor din casa il are deja
 CALE_NUME_LOCAL = "/var/run/hds-nume-local.nume"
 NUME_LOCAL_IMPLICIT = "hdsatelit"
-# cat se tine minte numele citit din CALE_NUME_LOCAL (UIF, TODO 16.11 13:30): fisierul se citea la fiecare cerere a
-# aplicatiilor de telefon, pe firul interfetei, unde fiecare deschidere de fisier asteapta lacatul Python dupa firele de
-# lucru; serviciul hds-nume-local schimba numele rar (alt receptor cu acelasi nume in casa), deci o citire la 30 s ajunge
-NUME_LOCAL_TINUT_S = 30.0
 # /favicon.ico: iconita paginilor (PNG 64x64: patratul in culoarea hdsBrand a skinului, „HD” alb cu HdsBold, linia in
 # culoarea hdsAmber). Browserele o cer singure la prima pagina; fara ea consola arata o eroare 404.
 _FAVICON_PNG_B64 = (
@@ -563,16 +559,18 @@ def _cerereSigura(request):
 		return False
 
 
-_numeLocalTinut = {"nume": None, "la": 0.0}
-
-
-def _numeLocal():
-	"""Numele publicat de avahi pe langa numele receptorului ('hdsatelit', sau 'hdsatelit2'), fara .local. Citit din
-	CALE_NUME_LOCAL cel mult o data la NUME_LOCAL_TINUT_S; intre timp din memorie."""
-	acum = time.monotonic()
-	tinut = _numeLocalTinut["nume"]
-	if tinut is not None and 0 <= acum - _numeLocalTinut["la"] < NUME_LOCAL_TINUT_S:
-		return tinut
+def _numeProprii():
+	"""Numele receptorului in retea ('viper4kv20') si varianta mDNS ('viper4kv20.local'), pentru gazdaPermisa.
+	Citit la fiecare cerere: numele se poate schimba din setarile de retea, fara repornire."""
+	try:
+		nume = socket.gethostname().strip().lower().rstrip(".")
+	except Exception:
+		return ()
+	if not nume or nume == "localhost":
+		nume_retea = ()
+	else:
+		nume_retea = (nume, nume + ".local")
+	# numele publicat de avahi pe langa numele receptorului (hdsatelit.local, sau hdsatelit2.local)
 	local = NUME_LOCAL_IMPLICIT
 	try:
 		with open(CALE_NUME_LOCAL, encoding="utf-8", errors="replace") as f:
@@ -583,24 +581,6 @@ def _numeLocal():
 			local = citit
 	except (IOError, OSError):
 		pass
-	_numeLocalTinut["nume"], _numeLocalTinut["la"] = local, acum
-	return local
-
-
-def _numeProprii():
-	"""Numele receptorului in retea ('viper4kv20') si varianta mDNS ('viper4kv20.local'), pentru gazdaPermisa.
-	Numele de retea se cere la fiecare cerere (se poate schimba din setarile de retea, fara repornire, si nu e citire de
-	fisier); numele avahi vine din _numeLocal."""
-	try:
-		nume = socket.gethostname().strip().lower().rstrip(".")
-	except Exception:
-		return ()
-	if not nume or nume == "localhost":
-		nume_retea = ()
-	else:
-		nume_retea = (nume, nume + ".local")
-	# numele publicat de avahi pe langa numele receptorului (hdsatelit.local, sau hdsatelit2.local)
-	local = _numeLocal()
 	return nume_retea + (local + ".local",)
 
 
@@ -860,39 +840,6 @@ def _ruleazaGrab(comanda, timeout_s, asteptare_oprire_s=2):
 def _grabRamasInViata():
 	from Components import HdsCapturi
 	return HdsCapturi.grabRamasInViata()
-
-
-def _ruleazaCaptura(comanda, timeout_s, asteptare_oprire_s=2):
-	"""Pe firul de lucru: o captura costisitoare are o rezerva mica, in acelasi buget.
-	Procesul ramas in driver opreste si rezerva, prin paza comuna tuturor capturilor.
-	"""
-	latime = int(comanda[comanda.index("-r") + 1]) if "-r" in comanda else None
-	rezerva = "-p" in comanda or latime is None or latime > 640
-	termen = time.monotonic() + timeout_s
-	stare, rezultat = _ruleazaGrab(comanda, min(4, timeout_s / 2.0) if rezerva else timeout_s, asteptare_oprire_s)
-	if stare != "timeout" or not rezerva or _grabRamasInViata():
-		return stare, rezultat
-	ramas = termen - time.monotonic()
-	if ramas <= 0:
-		return stare, rezultat
-	# Pastram modul (all/video/osd), schimbam numai codarea si latimea. MIME si numele descarcarii
-	# se aleg mai jos dupa octetii primiti, inclusiv cand cererea initiala a fost PNG.
-	redusa = []
-	i = 0
-	while i < len(comanda):
-		opt = comanda[i]
-		if opt in ("-j", "-r"):
-			i += 2
-			continue
-		if opt != "-p":
-			redusa.append(opt)
-		i += 1
-	redusa += ["-j", "70", "-r", str(min(latime or 640, 640))]
-	_jurnal("screenshot: captura lenta, incercare JPG de cel mult 640 in %.1f s" % ramas)
-	stare, rezultat = _ruleazaGrab(redusa, ramas, asteptare_oprire_s)
-	if stare == "ok" and rezultat.returncode == 0:
-		rezultat.hdsRedusa = min(latime or 640, 640)
-	return stare, rezultat
 
 
 class _AsteptareCaptura(object):
@@ -1481,7 +1428,6 @@ _PAGINA_PANOU = """<!DOCTYPE html>
     <h2>Acum pe receptor</h2>
     <div id="stare">
       <div class="status-linie"><span>Canal</span><span id="stServiciu">-</span></div>
-      <div id="stEroareCanal" role="status" aria-live="polite"></div>
       <div class="status-linie cu-nota" id="stSemnalRand"><span>Semnal</span><span id="stSemnal">-</span><small class="nota-rand" id="stSemnalText"></small></div>
       <div class="status-linie"><span>Volum</span><span id="stVolum">-</span></div>
       <div class="status-linie"><span>Sonor oprit</span><span id="stMut">-</span></div>
@@ -1857,7 +1803,7 @@ function descarcaCaptura(mod){
     var optiuni = {cache: "no-store", credentials: "same-origin"};
     if(opritor){ optiuni.signal = opritor.signal; }
     fetch(adresa("/api/screenshot?format=jpg&quality=95&mode=" + mod + "&download=1&_=" + Date.now()), optiuni).then(function(r){
-      if(r.status === 503 && r.headers.get("x-hds-captura-termen") !== "1" && incercari < 10){
+      if(r.status === 503 && incercari < 10){
         // 503: e in curs captura pentru caseta; se reincearca dupa ea
         incercari++;
         if(ceas){ clearTimeout(ceas); }
@@ -1985,7 +1931,6 @@ function actualizeazaStare(){
       (cale.indexOf("127.0.0.1:8889/t2/") >= 0 ? "DVB-T2" : "");
     document.getElementById("stServiciu").textContent = (d.currservice_name || "necunoscut") + (fel ? " · " + fel : "");
     arataSemnal(d.semnal);
-    document.getElementById("stEroareCanal").textContent = d.channel_error || "";
     var dv = d.dvbi || {};
     if(dv.prin_internet){
       document.getElementById("stServiciu").textContent += " · DVB-I";
@@ -2239,7 +2184,6 @@ _PAGINA_PROGRAMATORI = """<!DOCTYPE html>
   <li><code>GET /api/receiver-settings</code>: ecranele de setări din meniu; cu <code>id=&lt;cheie&gt;</code>, rândurile lor (aceleași ca pe televizor, cu alegerile)</li>
   <li><code>GET /api/search-settings?q=&lt;text&gt;</code>: „Caută în meniu”: meniurile și setările care au textul în nume (fără diacritice), cu drumul din meniu, valoarea de acum și pagina web</li>
   <li><code>POST /api/search-settings-tv?cheie=&lt;cheie&gt;</code>: deschide pe televizor un rezultat al căutării, cu rândul găsit ales</li>
-  <li><code>POST /api/search-settings-fix?cheie=a:&lt;id&gt;</code>: „Repară” la un răspuns rapid al căutării (numai reparațiile pe care imaginea le are deja)</li>
   <li><code>POST /api/settings-set?id=&lt;cheie&gt;&amp;r&lt;N&gt;=&lt;valoare&gt;</code>: schimbă și salvează rândurile trimise (o valoare greșită nu schimbă nimic; la o alegere multiplă, ca vitezele de derulare, alegerile despărțite prin virgulă, de pildă <code>r20=2,8,16</code>; gol = nicio alegere)</li>
   <li><code>GET /api/information?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi</code>: ecranele „System Information”, cu aceleași texte ca pe televizor</li>
   <li><code>GET /api/channels-bouquets?fila=tv|radio</code>: listele de ales și lista pe care stă televizorul</li>
@@ -2499,8 +2443,6 @@ def _semneLegaturi(pagina):
 	Starea se scrie numai in menu.xml / setup.xml (Components/HdsStareMeniu.py)."""
 	try:
 		from Components import HdsStareMeniu
-		if not HdsStareMeniu.STARI_ARATATE:
-			return pagina
 		from . import scanare_web
 		stari = HdsStareMeniu.stariWeb(scanare_web._caleMeniu())
 		s = HdsStareMeniu.stareSetare(_caleSetup(), "config.usage.hds_accel_2d")
@@ -2541,14 +2483,8 @@ def _motorPentruWeb():
 
 # Pagina /motor (afisajul rotirii si comenzile motorului) sta in antena_web.py, langa paginile
 # „Configurare LNB” si „Găsire semnal”, din aceeasi sectiune; numele de aici ramane pentru cine il foloseste
-# (_paginaMotor, probele). PRF0212C: numele se ia la prima cerere (__getattr__ al modulului), nu la pornire: importul de
-# aici incarca tot antena_web.py (~190 KB, paginile lui intregi) in memorie la fiecare pornire, desi rutele antenei sunt
-# amanate (_ruteAmanate) si nimic din plugin.py nu foloseste numele.
-def __getattr__(nume):
-	if nume == "_PAGINA_MOTOR":
-		from .antena_web import PAGINA_MOTOR
-		return PAGINA_MOTOR
-	raise AttributeError("module %r has no attribute %r" % (__name__, nume))
+# (_paginaMotor, probele).
+from .antena_web import PAGINA_MOTOR as _PAGINA_MOTOR  # noqa: E402
 
 
 _PAGINA_FONTURI = """<!DOCTYPE html>
@@ -3197,7 +3133,6 @@ def _construiesteResurse():
 			return self._raspunde(request, {
 				"result": True,
 				"currservice_name": nume_serviciu,
-				"channel_error": getattr(getattr(nav, "_hdsChannelZapRunner", None), "motiv", ""),
 				"currservice_serviceref": ref_serviciu,
 				"volume": volum,
 				"muted": mut,
@@ -3297,14 +3232,14 @@ def _construiesteResurse():
 		firul enigma2 prin _AsteptareCaptura (pipe propriu in reactor, plus un eTimer ca plasa de siguranta si termen),
 		nu prin reactor.callLater sau callFromThread (vezi _AsteptareCaptura).
 		Raspunsuri: 200 cu imaginea; 400 format sau mode gresit; 500 fara grab sau eroare interna; 502 grab a esuat;
-		503 o captura e deja in curs, grab nu s-a oprit sau captura a depasit termenul (cu Retry-After).
-		Bariera `_captura_in_curs` se ridica la fiecare raspuns."""
+		503 o captura e deja in curs sau un grab oprit cu kill() n-a iesit inca; 504 grab n-a terminat in TIMEOUT_S sau
+		rezultatul n-a ajuns in TERMEN_S. Bariera `_captura_in_curs` se ridica la fiecare raspuns."""
 		isLeaf = True
 
 		LATIME_MAXIMA = 3840  # cf. `grab -h`: "resize to a fixed width, maximum: 1920, 3840 on e2egl/UHD boxes"
-		TIMEOUT_S = 8  # buget comun: captura ceruta, apoi JPG mic daca prima e prea lenta
+		TIMEOUT_S = 8  # o captura reala dureaza sub 1 s; dupa 8 s procesul grab e oprit
 		ASTEPTARE_OPRIRE_S = 2  # dupa kill(), cat mai asteapta firul iesirea procesului (marginit si in starea D)
-		TERMEN_S = TIMEOUT_S + ASTEPTARE_OPRIRE_S + 2  # include oprirea procesului si livrarea rezultatului
+		TERMEN_S = TIMEOUT_S + ASTEPTARE_OPRIRE_S + 2  # pe firul enigma2: fara rezultat dupa atat, 504 si bariera ridicata
 		CEAS_MS = 250  # plasa de siguranta: verificarea rezultatului daca trezirea prin pipe n-ar veni
 
 		def _poarta(self, request):
@@ -3431,9 +3366,7 @@ def _construiesteResurse():
 					if stare == "lipsa":
 						_eroareJson(500, "unealta 'grab' nu e disponibila pe acest sistem")
 					elif stare == "timeout":
-						request.setHeader(b"retry-after", b"2")
-						request.setHeader(b"x-hds-captura-termen", b"1")
-						_eroareJson(503, _t("Captura nu s-a putut face la timp. Reîncearcă peste câteva secunde."))
+						_eroareJson(504, "captura a durat prea mult (peste %ds)" % timeout_s)
 					elif stare in ("ramas", "ocupat"):
 						request.setHeader(b"retry-after", b"5" if stare == "ramas" else b"1")
 						_eroareJson(503, _("A previous screenshot is still running. Please try again shortly."))
@@ -3450,8 +3383,6 @@ def _construiesteResurse():
 						request.setHeader(b"cache-control", b"no-store")
 						if motiv:
 							request.setHeader(b"x-hds-captura", ("osd-" + motiv).encode("ascii"))
-						if getattr(rezultat, "hdsRedusa", False):
-							request.setHeader(b"x-hds-captura-redusa", ("jpg-%d" % rezultat.hdsRedusa).encode("ascii"))
 						if video_pazit:
 							CS.tine(cheie_pastrare, rezultat.stdout, tip_continut)
 						if descarcare:
@@ -3476,17 +3407,15 @@ def _construiesteResurse():
 			def _laTermen():
 				global _captura_in_curs
 				_captura_in_curs = False  # o cerere fara rezultat nu tine bariera pana la repornire
-				_jurnal("screenshot: niciun rezultat in %d s, raspuns 503" % termen_s)
+				_jurnal("screenshot: niciun rezultat in %d s, raspuns 504" % termen_s)
 				try:
-					request.setHeader(b"retry-after", b"2")
-					request.setHeader(b"x-hds-captura-termen", b"1")
-					_eroareJson(503, _t("Captura nu s-a putut face la timp. Reîncearcă peste câteva secunde."))
+					_eroareJson(504, "captura nu a venit in %d s" % termen_s)
 					request.finish()
 				except Exception as eroare:
 					_jurnal("screenshot: nu am putut trimite raspunsul (client plecat?): %s" % eroare)
 
 			def _lucru():
-				return _ruleazaCaptura(comanda, timeout_s, asteptare_oprire_s)
+				return _ruleazaGrab(comanda, timeout_s, asteptare_oprire_s)
 
 			_captura_in_curs = True
 			if video_pazit:
@@ -4001,7 +3930,7 @@ def _construiesteResurse():
 	# Perechea ecranului „Caută setări” de pe televizor (Screens/HdsCautaSetari.py): acelasi index
 	# (Components/HdsCautaSetari.py), legaturile spre paginile web si „Deschide pe televizor” cu randul ales.
 	_CAUTA_SETARI, _CAUTA_SETARI_PAGINA = _ruteAmanate(
-		'cauta_setari_web', (b'search-settings', b'search-settings-tv', b'search-settings-fix'),
+		'cauta_setari_web', (b'search-settings', b'search-settings-tv'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Ecranul de pornire, Ce e nou
 	# (ecran_pornire_web.py, jurnal_web.py: aceleasi date ca ecranele de pe televizor)
@@ -4034,9 +3963,6 @@ def _construiesteResurse():
 	_YOUTUBE, _YOUTUBE_PAGINA = _ruteAmanate(
 		'youtube_web', (b'youtube', b'youtube-play', b'youtube-queue', b'youtube-settings', b'youtube-account', b'youtube-account-page'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
-	_SERVICII_NATIVE, _SERVICII_NATIVE_PAGINA = _ruteAmanate(
-		'servicii_native_web', (b'native-services', b'native-services-action'),
-		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	# Ghidul TV din internet: EPG Import cu sursele tarii intr-un pas (ghid_internet_web.py, perechea ecranului
 	# Screens/HdsGhidInternet.py)
 	_GHID_INTERNET, _GHID_INTERNET_PAGINA = _ruteAmanate(
@@ -4099,7 +4025,7 @@ def _construiesteResurse():
 	# ---------------------------------------------------------------- Afisajul din fata (4 cifre)
 	# Aceleasi setari si acelasi text ca ecranul „Afișajul din față” (Screens/HdsAfisaj.py, Components/HdsAfisaj.py).
 	_AFISAJ, _AFISAJ_PAGINA = _ruteAmanate(
-		'afisaj_web', (b'display', b'display-set', b'display-mail'),
+		'afisaj_web', (b'display', b'display-set'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	_NOUTATI_SATELITI, _NOUTATI_SATELITI_PAGINA = _ruteAmanate(
@@ -4123,7 +4049,7 @@ def _construiesteResurse():
 	# ---------------------------------------------------------------- Copia completa a imaginii (copie_imagine_web.py)
 	# Perechea ecranului „Copia completă a imaginii” (Screens/HdsCopieImagine.py, Components/HdsCopieImagine.py).
 	_COPIE_IMAGINE, _COPIE_IMAGINE_PAGINA = _ruteAmanate(
-		'copie_imagine_web', (b'image-backup', b'image-backup-execute', b'image-backup-stop', b'image-backup-delete'),
+		'copie_imagine_web', (b'image-backup', b'image-backup-execute', b'image-backup-stop'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 
 	# ---------------------------------------------------------------- Modul sigur (mod_sigur_web.py)
@@ -4256,9 +4182,6 @@ def _construiesteResurse():
 		'telecomenzi_web', (b'remotes', b'remotes-capture', b'remotes-pairing', b'remotes-change', b'remotes-export'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	_MENIU, _MENIU_PAGINA = meniu_web.rute(HdsJsonResource, resource)
-	_RECUPERARE, _RECUPERARE_PAGINA = _ruteAmanate(
-		'recuperare_web', (b'dreambox-recovery', b'dreambox-recovery-execute'),
-		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	_SETARI, _SETARI_PAGINA = _ruteAmanate(
 		'setari_web', (b'receiver-settings', b'settings-set', b'theme-web', b'theme-web-set', b'settings-opened', b'settings-opened-command'),
 		lambda modul: modul.rute(HdsJsonResource, resource, chei=meniu_web.cheiSetup), resource)
@@ -4308,24 +4231,17 @@ def _construiesteResurse():
 	# ---------------------------------------------------------------- lista de canale (canale_web.py)
 	# Alegerea si pornirea canalului pe televizor, cu buchetele, cautarea si filtrele de pe televizor.
 	_CANALE, _CANALE_PAGINA = _ruteAmanate(
-		'canale_web', (b'channels-bouquets', b'channels-repair-bouquets', b'channels-bouquet-repair-status', b'channels-list', b'channels-epg', b'channels-now', b'channels-history', b'channels-history-start', b'channels-start', b'channels-export', b'channels-favourite', b'channels-startup', b'channels-rename-bouquet', b'channels-stream-relay', b'channels-window-iptv', b'channels-window-iptv-change', b'channels-satellite-direct', b'channels-satellite-direct-change', b'channels-logo'),
-		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
-	_IPTV_CLASIC, _IPTV_CLASIC_PAGINA = _ruteAmanate(
-		'iptv_clasic_web', (b'iptv-classic-list', b'iptv-classic-change', b'iptv-classic-logo'),
+		'canale_web', (b'channels-bouquets', b'channels-repair-bouquets', b'channels-bouquet-repair-status', b'channels-list', b'channels-epg', b'channels-now', b'channels-history', b'channels-history-start', b'channels-start', b'channels-export', b'channels-favourite', b'channels-startup', b'channels-rename-bouquet', b'channels-stream-relay', b'channels-window-iptv', b'channels-window-iptv-change', b'channels-logo'),
 		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
 	# ---------------------------------------------------------------- editorul de canale (editor_canale_web.py)
 	# Perechea ecranelor Screens/HdsEditorCanale*.py: aceeasi sesiune, aceleasi operatii, aceeasi anulare si aceleasi
-	# copii de siguranta (Components/HdsEditorCanale.py). Un modul care nu se incarca nu strica restul.
-	# PRF0212C: importul la prima cerere (_ruteAmanate), ca la celelalte pagini mari: editor_canale_web.py (~220 KB, cu
-	# pagina intreaga) statea in memoria interfetei de la pornire, desi editorul se deschide rar.
-	_EDITOR_CANALE, _EDITOR_CANALE_PAGINA = _ruteAmanate(
-		'editor_canale_web', (b'channel-editor-state', b'channel-editor-open', b'channel-editor-close',
-			b'channel-editor-bouquets', b'channel-editor-inputs', b'channel-editor-services', b'channel-editor-op',
-			b'channel-editor-save', b'channel-editor-backups', b'channel-editor-changes', b'channel-editor-details',
-			b'channel-editor-transponder', b'channel-editor-backup', b'channel-editor-satellites',
-			b'channel-editor-satellites-op', b'channel-editor-logo', b'channel-editor-return', b'channel-editor-tools',
-			b'channel-editor-export', b'channel-editor-import', b'channel-editor-import-apply', b'channel-editor-filters'),
-		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
+	# copii de siguranta (Components/HdsEditorCanale.py). Importul e pazit: un modul care nu se incarca nu strica restul.
+	try:
+		from . import editor_canale_web
+		_EDITOR_CANALE, _EDITOR_CANALE_PAGINA = editor_canale_web.rute(HdsJsonResource, resource, NOT_DONE_YET)
+	except Exception as eroare:
+		print("[HdsWebControl] editorul de canale nu s-a incarcat: %r" % (eroare,))
+		_EDITOR_CANALE, _EDITOR_CANALE_PAGINA = {}, None
 
 	# ---------------------------------------------------------------- Inregistrari programate (temporizatoare_web.py)
 	# Aceeasi lista, aceleasi texte si acelasi loc al inregistrarilor ca ecranul de pe televizor (Screens/TimerEdit.py,
@@ -4473,8 +4389,6 @@ def _construiesteResurse():
 				self.putChild(nume, resursa)
 			for nume, resursa in _YOUTUBE.items():
 				self.putChild(nume, resursa)
-			for nume, resursa in _SERVICII_NATIVE.items():
-				self.putChild(nume, resursa)
 			for nume, resursa in _GHID_INTERNET.items():
 				self.putChild(nume, resursa)
 			for nume, resursa in _SSV.items():
@@ -4587,7 +4501,6 @@ def _construiesteResurse():
 			# afisajul din fata (afisaj_web.py)
 			self.putChild(b"display", _AFISAJ[b"display"])
 			self.putChild(b"display-set", _AFISAJ[b"display-set"])
-			self.putChild(b"display-mail", _AFISAJ[b"display-mail"])
 			self.putChild(b"settings-from-backup", _SETARI_COPIE[b"settings-from-backup"])
 			self.putChild(b"settings-from-backup-restart", _SETARI_COPIE[b"settings-from-backup-restart"])
 			for nume, resursa in _NOUTATI_SATELITI.items():
@@ -4595,7 +4508,7 @@ def _construiesteResurse():
 			# copia setarilor (copie_setari_web.py): /api/settings-backup, -fa, -pune, -sterge, -automat, -anuleaza
 			for nume_ruta, resursa in _COPIE_SETARI.items():
 				self.putChild(nume_ruta, resursa)
-			# copia completa a imaginii (copie_imagine_web.py): /api/image-backup, -fa, -opreste, -delete
+			# copia completa a imaginii (copie_imagine_web.py): /api/image-backup, -fa, -opreste
 			for nume_ruta, resursa in _COPIE_IMAGINE.items():
 				self.putChild(nume_ruta, resursa)
 			# modul sigur (mod_sigur_web.py): /api/safe-mode, /api/safe-mode-select, /api/safe-mode-raw
@@ -4637,7 +4550,7 @@ def _construiesteResurse():
 			for nume_ruta, resursa in _IMAGINE_ONLINE.items():
 				self.putChild(nume_ruta, resursa)
 			# limbile, telecomenzile, meniul, setarile din setup.xml, informatiile
-			for rute_lot in (_LIMBI, _LIMBA_INTERFATA, _STOCARE, _MONTARE, _LOCURI_RETEA, _TELECOMENZI, _MENIU, _RECUPERARE, _SETARI, _INFORMATII, _CANALE, _IPTV_CLASIC, _EDITOR_CANALE, _TEMPORIZATOARE, _SUBTITRARI_FILM, _FILME, _DESCARCARE, _RADIO, _PAZA_MODEL, _ACTUALIZARE, _ACTUALIZARI, _PARTEA_DOUA, _LICENTE, _OCR_LIMBI, _EGALIZATOR, _ACCES_SSH, _TERMINAL, _DABT2, _STANDBY_TV, _CULEGERE_CANALE, _CAUTA_SETARI, _NAVIGATOR, _APLICATII_TV, _OARBA):
+			for rute_lot in (_LIMBI, _LIMBA_INTERFATA, _STOCARE, _MONTARE, _LOCURI_RETEA, _TELECOMENZI, _MENIU, _SETARI, _INFORMATII, _CANALE, _EDITOR_CANALE, _TEMPORIZATOARE, _SUBTITRARI_FILM, _FILME, _DESCARCARE, _RADIO, _PAZA_MODEL, _ACTUALIZARE, _ACTUALIZARI, _PARTEA_DOUA, _LICENTE, _OCR_LIMBI, _EGALIZATOR, _ACCES_SSH, _TERMINAL, _DABT2, _STANDBY_TV, _CULEGERE_CANALE, _CAUTA_SETARI, _NAVIGATOR, _APLICATII_TV, _OARBA):
 				for nume_ruta, resursa in rute_lot.items():
 					self.putChild(nume_ruta, resursa)
 			self.putChild(b"portal", _PORTAL[b"portal"])
@@ -4709,7 +4622,6 @@ def _construiesteResurse():
 			self.putChild(b"sports-today", _SPORT_AZI_PAGINA)
 			self.putChild(b"quadpip", _QUADPIP_PAGINA)
 			self.putChild(b"youtube", _YOUTUBE_PAGINA)
-			self.putChild(b"native-services", _SERVICII_NATIVE_PAGINA)
 			self.putChild(b"guide-internet", _GHID_INTERNET_PAGINA)
 			self.putChild(b"screensaver", _SSV_PAGINA)
 			self.putChild(b"interfaces-cam", InterfeteCamPaginaResource())
@@ -4769,7 +4681,6 @@ def _construiesteResurse():
 			self.putChild(b"remotes", _TELECOMENZI_PAGINA)
 			self.putChild(b"remote-tv", _TELECOMANDA_TV_PAGINA)
 			self.putChild(b"menu", _MENIU_PAGINA)
-			self.putChild(b"dreambox-recovery", _RECUPERARE_PAGINA)
 			# MNH: aceeasi pagina, deschisa pe fila Aranjeaza (ordinea si ascunderea intrarilor din meniu)
 			self.putChild(b"menus", _MENIU_PAGINA)
 			self.putChild(b"settings", _SETARI_PAGINA)
@@ -4778,7 +4689,6 @@ def _construiesteResurse():
 			self.putChild(b"licences", _LICENTE_PAGINA)
 			self.putChild(b"help", _AJUTOR_PAGINA)
 			self.putChild(b"channels", _CANALE_PAGINA)
-			self.putChild(b"iptv-list", _IPTV_CLASIC_PAGINA)
 			if _EDITOR_CANALE_PAGINA is not None:
 				self.putChild(b"channel-editor", _EDITOR_CANALE_PAGINA)
 			self.putChild(b"timers", _TEMPORIZATOARE_PAGINA)
@@ -5175,27 +5085,11 @@ def _adresaFaraPort(request):
 	return b"http://" + gazda.encode("ascii", "ignore") + cale
 
 
-def cedeazaPortRezerva():
-	"""Cedeaza numai redirectionarea veche, niciodata serverul principal."""
-	global _server_8080
-	if _server_8080 is None:
-		return
-	server = _server_8080
-	rezultat = server.stopListening()
-	_server_8080 = None
-	_jurnal("redirectionarea de pe 8080 cedata extensiei audio")
-	return rezultat
-
-
 def _pornesteTrimitereaDin8080():
 	"""Portul 8080 (adresa din 0.1.5 si din semnele de carte) trimite spre acelasi drum pe 80, cu 307 (metoda si
 	corpul raman, deci si scripturile cu POST). Nu raspunde la nimic altceva; daca 8080 e ocupat, nu se intampla nimic."""
 	global _server_8080
 	if _server_8080 is not None:
-		return
-	from sys import modules
-	if any(n == "Plugins.Extensions.IPAudio" or n.startswith("Plugins.Extensions.IPAudio.") for n in modules):
-		_jurnal("portul 8080 ramane disponibil extensiei audio")
 		return
 	try:
 		from twisted.internet import reactor
@@ -5630,8 +5524,6 @@ TEXTE_PAGINA = {
 			"au textul în nume (fără diacritice), cu drumul din meniu, valoarea de acum și pagina web"),
 		N_("<code>POST /api/search-settings-tv?cheie=&lt;cheie&gt;</code>: deschide pe televizor un "
 			"rezultat al căutării, cu rândul găsit ales"),
-		N_("<code>POST /api/search-settings-fix?cheie=a:&lt;id&gt;</code>: „Repară” la un răspuns rapid al "
-			"căutării (numai reparațiile pe care imaginea le are deja)"),
 		N_("<code>POST /api/settings-set?id=&lt;cheie&gt;&amp;r&lt;N&gt;=&lt;valoare&gt;</code>: schimbă "
 			"și salvează rândurile trimise (o valoare greșită nu schimbă nimic; la o alegere multiplă, ca "
 			"vitezele de derulare, alegerile despărțite prin virgulă, de pildă <code>r20=2,8,16</code>; gol "

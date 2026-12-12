@@ -280,25 +280,11 @@ def pluginDinStiva(stiva):
 def _pluginSiCadru(stiva):
 	"""(fel, nume, fisierul relativ la Plugins/, randul) pentru cadrul extern cel mai adanc, sau None."""
 	gasit = None
-	while stiva is not None:
-		cale, rand = stiva.tb_frame.f_code.co_filename, stiva.tb_lineno
+	for cale, rand in cadre(stiva):
 		p = pluginDinCale(cale)
-		# "<string>": cod rulat cu exec. Un nume fara dosar ("main.py"): un plugin compilat cu Cython (module .so, de
-		# pilda NovalerStore: main.py:416, execute.py:246 pe Novaler 4K PRO, 04-05.12.2026); cadrul facut de Cython pentru
-		# stiva are numele sursei de pe calculatorul autorului, dar variabilele globale sunt ale modulului, cu __file__ (calea
-		# .so) si __name__. Inainte nu se recunostea pluginul, deci eroarea lui repornea interfata.
-		if p is None and (cale == "<string>" or "/" not in cale.replace("\\", "/")):
-			date = stiva.tb_frame.f_globals
-			fisier, modul = date.get("__file__"), date.get("__name__")
-			identitate = pluginDinCale(fisier) if isinstance(fisier, str) else None
-			if identitate is not None and isinstance(modul, str):
-				prefix = "Plugins.%s.%s" % identitate
-				if modul == prefix or modul.startswith(prefix + "."):
-					cale, p = fisier, identitate
 		if p is not None:
 			cale = cale.replace("\\", "/")
 			gasit = (p[0], p[1], cale[cale.rindex("/Plugins/") + len("/Plugins/"):], rand)
-		stiva = stiva.tb_next
 	return gasit
 
 
@@ -502,30 +488,6 @@ def _dupaSelectie(tip, valoare, loc, ecran):
 		% (loc, nume, unRand(_text(valoare), MESAJ_MAX), ecran or "?"))
 
 
-def _swapActiv(valoare):
-	"""Refuzul nucleului la stergerea memoriei virtuale este o protectie asteptata."""
-	if not isinstance(valoare, PermissionError) or valoare.errno != errno.EPERM or not valoare.filename:
-		return False
-	try:
-		with open(_r('/proc/swaps'), 'r', encoding='utf-8', errors='replace') as f:
-			randuri = f.read(65536).splitlines()[1:]
-		for rand in randuri:
-			parti = rand.split()
-			if not parti:
-				continue
-			cale = parti[0].replace('\\040', ' ')
-			if cale == valoare.filename:
-				return True
-			try:
-				if os.path.samefile(cale, valoare.filename):
-					return True
-			except OSError:
-				pass
-	except OSError:
-		pass
-	return False
-
-
 def trateaza(tip, valoare, stiva, apel=None, jurnal=None):
 	"""Chemata din C++ (ePython::call) cu exceptia luata. Numele pluginului extern (interfata merge mai departe),
 	NUME_SELECTIE pentru o eroare la mutarea cursorului unei liste (la fel, fara raport) sau None (ca inainte: ecranul de
@@ -554,13 +516,6 @@ def trateaza(tip, valoare, stiva, apel=None, jurnal=None):
 		return NUME_SELECTIE
 	fel, nume, fisier, rand = p
 	try:
-		if nume == "FileCommander" and _swapActiv(valoare):
-			from Tools import Notifications
-			from Screens.MessageBox import MessageBox
-			Notifications.AddPopup(_("Fișierul este folosit ca memorie virtuală și a fost păstrat. Oprește memoria virtuală înainte de ștergere."),
-				type=MessageBox.TYPE_INFO, timeout=12, id="HdsSwapActiv")
-			_jurnal("FileCommander: fisierul de memorie virtuala activ a fost pastrat; ecranul ramane deschis")
-			return nume
 		_dupaDecizie(fel, nume, "%s:%d" % (fisier, rand), tip, valoare, stiva, apel, jurnal)
 	except Exception as e:
 		# ce urmeaza dupa decizie (jurnalul, raportul, mesajul) nu are voie sa duca la repornire
@@ -596,8 +551,6 @@ def raporteazaIncarcare(fel, nume, tip, valoare, stiva, etapa="import"):
 	try:
 		if tip is None or issubclass(tip, (SystemExit, KeyboardInterrupt)):
 			return
-		if "%s/%s" % (fel, nume) not in PLUGINURI_IMAGINE and motivIncompatibil(valoare):
-			return raporteazaRefuz(fel, nume, valoare, incarcare=True)
 		# Importul nativ si descriptorul pot cadea fara cadru din plugin.
 		# SyntaxError are fisierul si randul in exceptie, nu in stiva.
 		baza = "%s/%s/" % (fel, nume)
@@ -689,31 +642,7 @@ def cauzaEcran(cod, valoare):
 	return cod
 
 
-def motivIncompatibil(valoare):
-	"""Motiv scurt numai pentru incompatibilitatea dovedita de incarcator."""
-	try:
-		from Components import HdsAltPython
-		e = HdsAltPython.exceptieDinLant(valoare)
-		if e is not None:
-			v = e.hdsAltPython
-			if re.fullmatch(r"\d+\.\d+", v):
-				return _("făcut pentru Python %s, imaginea are Python %s") % (v, HdsAltPython.textVersiune(HdsAltPython.ACUM))
-			return _("făcut pentru altă versiune de Python")
-	except Exception:
-		pass
-	vazute = set()
-	for _i in range(16):
-		if valoare is None or id(valoare) in vazute:
-			break
-		vazute.add(id(valoare))
-		if isinstance(valoare, ImportError) and re.search(
-				r"\.so(?:\.\d+)*: (?:ELF file data encoding not (?:little|big)-endian|wrong ELF class: ELFCLASS(?:32|64))", str(valoare)):
-			return _("fișier binar făcut pentru altă arhitectură")
-		valoare = getattr(valoare, "__cause__", None) or getattr(valoare, "__context__", None)
-	return ""
-
-
-def raporteazaRefuz(fel, nume, valoare, acum=None, mono=None, incarcare=False):
+def raporteazaRefuz(fel, nume, valoare, acum=None, mono=None):
 	"""Un plugin extern pe care incarcatorul (Components/PluginComponent.py) nu l-a pornit fiindca un modul al lui e
 	facut pentru alt Python (valoare: exceptia, cu calea modulului in .path): jurnalul de cadere si raportul, ca la o
 	eroare, o data pe semnatura in sesiune, fara mesajul pe ecran (il da lista pluginurilor care nu s-au incarcat).
@@ -734,9 +663,9 @@ def raporteazaRefuz(fel, nume, valoare, acum=None, mono=None, incarcare=False):
 		if sem in st["semnaturi"]:
 			return False
 		st["semnaturi"].add(sem)
-		cod = CAUZA_INCARCARE if incarcare else cauza(tip, valoare)
+		cod = cauza(tip, valoare)
 		raport = compuneRaport(fel, nume, cod, sem, tip, valoare, getattr(valoare, "__traceback__", None), None, None,
-			st["erori"], acum, mono, neincarcat=True)
+			st["erori"], acum, mono)
 		_jurnal("pluginul extern %s nu s-a incarcat (%s): raportul pe fir" % (nume, cod))
 		lucru = Lucru(raport)
 		lucru.start()
@@ -790,13 +719,12 @@ def masca(text):
 	return _IP6.sub("<ascuns>", text)
 
 
-def textJurnalCadere(nume, tip, valoare, stiva, neincarcat=False):
+def textJurnalCadere(nume, tip, valoare, stiva):
 	"""Textul jurnalului de cadere (si al sectiunii [jurnal_cadere]): antetul, pluginul, stiva."""
-	stare = "Stare plugin: incompatibil (neincarcat)\n" if neincarcat else ""
-	return "%s\nPlugin extern: %s\n%s%s" % (ANTET, nume, stare, stivaText(tip, valoare, stiva))
+	return "%s\nPlugin extern: %s\n%s" % (ANTET, nume, stivaText(tip, valoare, stiva))
 
 
-def compuneRaport(fel, nume, cod, sem, tip, valoare, stiva, apel, jurnal, erori, acum, mono, neincarcat=False):
+def compuneRaport(fel, nume, cod, sem, tip, valoare, stiva, apel, jurnal, erori, acum, mono):
 	"""Ce se stie fara sa se citeasca nimic de pe disc; restul il pune firul (completeaza)."""
 	antet = dict((k, "") for k in ANTET_CHEI)
 	antet.update({"format": "1", "cheie": os.urandom(16).hex(), "python": platform.python_version(),
@@ -804,13 +732,9 @@ def compuneRaport(fel, nume, cod, sem, tip, valoare, stiva, apel, jurnal, erori,
 		"semnatura": sem, "cauza": cod, "exceptie": getattr(tip, "__name__", str(tip)),
 		"mesaj": unRand(masca(_text(valoare)), MESAJ_MAX), "erori_sesiune": str(erori)})
 	stiva_text = stivaText(tip, valoare, stiva).rstrip("\n")
-	if neincarcat:
-		stiva_text = "Stare plugin: incompatibil (neincarcat)\n" + stiva_text
-		antet["mesaj"] = unRand("Stare plugin: incompatibil (neincarcat); %s; %s" % (
-			motivIncompatibil(valoare), antet["mesaj"]), MESAJ_MAX)
 	if apel:
 		stiva_text += "\n" + apel
-	cadere = textJurnalCadere(nume, tip, valoare, stiva, neincarcat)
+	cadere = textJurnalCadere(nume, tip, valoare, stiva)
 	return {"antet": antet, "mono": mono, "acum": acum, "stiva": stiva_text, "jurnal_brut": jurnal or "",
 		"jurnal_cadere": cadere}
 
@@ -1869,77 +1793,8 @@ def textMesaj(nume, cod, primit):
 	"""Titlul, cauza, "Receptorul merge mai departe." si fraza echipei (primit: serverul a raspuns ok)."""
 	echipa = _("Echipa HD Satelit a primit datele erorii și va încerca să o rezolve.") if primit else \
 		_("Datele erorii ajung la echipa HD Satelit imediat ce receptorul are internet.")
-	text = "%s\n%s %s %s" % (_("Pluginul extern %s a avut o eroare.") % nume, textCauza(cod),
+	return "%s\n%s %s %s" % (_("Pluginul extern %s a avut o eroare.") % nume, textCauza(cod),
 		_("Receptorul merge mai departe."), echipa)
-	vpn = sugestie(nume)
-	return "%s\n%s" % (text, vpn) if vpn else text
-
-
-# 0.8.1 (TODO 17.11 16:04, AS62, GigaBlue UHD Trio 4K): omul pusese pluginul extern Wireguard (facut pentru alt Python, nu
-# porneste) ca sa aiba VPN, desi imaginea are VPN-ul ei. Un plugin al altora cu "vpn", "wireguard" sau "openvpn" in nume care
-# nu merge primeste in motiv (lista pluginurilor care nu se pot deschide, pe televizor si in web) si in mesajul erorii drumul
-# spre VPN-ul imaginii; numai cand imaginea chiar il are (SystemInfo["HdsVpn"]: programele openvpn sau wg).
-_PLUGIN_VPN = re.compile(r"(?i)vpn|wireguard|openvpn|wg-quick")
-
-
-def sugestieVpn(nume, cale=""):
-	"""Randul care trimite la VPN-ul imaginii pentru un plugin VPN strain care nu merge; "" cand nu se potriveste
-	(alt fel de plugin, plugin al imaginii, imagine fara programele VPN). Nu arunca."""
-	try:
-		if not _PLUGIN_VPN.search("%s %s" % (nume or "", cale or "")):
-			return ""
-		if (nume or "") in set(c.split("/")[-1] for c in PLUGINURI_IMAGINE):
-			return ""
-		from Components.SystemInfo import SystemInfo
-		if not SystemInfo.get("HdsVpn"):
-			return ""
-		return _("VPN-ul imaginii merge și fără acest plugin: %s.") % " > ".join(
-			(_("Settings"), _("Network & Internet"), "VPN"))
-	except Exception:
-		return ""
-
-
-# TDN0112S (TODO 15.11 11:05, MCX, raportul de plugin 641467, SF8008 0.7.5): omul copiase din alta imagine pluginul de
-# pornire Kodi (Extensions/Kodi, numai .pyc de Python 3.13), care nu poate rula aici, desi imaginea are Media Center (Kodi)
-# in Aplicatii (regula 12.11 20:28: intai ce avem noi). Un plugin al altora cu "kodi" in nume sau in cale care nu se incarca
-# sau cade primeste, langa motiv (lista pluginurilor care nu se pot deschide, pe televizor si in web) si in mesajul erorii,
-# drumul spre Media Center; numai cand cardul Media Center se vede in Aplicatii (instalat sau in feedul modelului).
-_PLUGIN_KODI = re.compile(r"(?i)kodi")
-
-
-def sugestieMediaCenter(nume, cale=""):
-	"""Randul care trimite la Media Center din Aplicatii pentru un plugin Kodi strain care nu merge; "" cand nu se
-	potriveste (alt fel de plugin, Media Center al nostru, card nevazut pe acest model). Nu arunca."""
-	try:
-		text = "%s %s" % (nume or "", cale or "")
-		if not _PLUGIN_KODI.search(text) or "HdsMediaCenter" in text:
-			return ""
-		if (nume or "") in set(c.split("/")[-1] for c in PLUGINURI_IMAGINE):
-			return ""
-		from Components import HdsAplicatii as A
-		card = None
-		for x in A.MAGAZIN_IMAGINE:
-			if x.get("id") == "media-center":
-				card = A.magazinBun(x)
-				break
-		if card is None:
-			return ""
-		catalog = None
-		try:
-			from Components import HdsExtensiiLucru as L
-			catalog = L.catalogLaZi()   # numai catalogul tinut minte; listele opkg nu se citesc pe firul interfetei
-		except Exception:
-			pass
-		if A.stareMagazin(card, catalog) not in (A.INSTALAT, A.ACTUALIZARE, A.DISPONIBIL):
-			return ""
-		return _("Media Center (Kodi) is already in the image: %s.") % " > ".join((_("Aplicații"), "Media Center"))
-	except Exception:
-		return ""
-
-
-def sugestie(nume, cale=""):
-	"""Drumul spre ce are imaginea in locul pluginului strain care nu merge (VPN-ul, Media Center); "" daca nu e cazul."""
-	return sugestieVpn(nume, cale) or sugestieMediaCenter(nume, cale)
 
 
 def textTraducere(nume, tradus):

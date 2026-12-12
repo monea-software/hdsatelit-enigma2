@@ -52,14 +52,13 @@ CALE_MENIU = None           # probele pun aici un menu.xml; pe receptor: resolve
 # cheia paginii -> key-ul nodului din menu.xml (Menu.py deschide nodul, la tasta MENU)
 SECTIUNI = (("scanare", "scan"), ("antena", "hds_antena"))
 
-SCANERE = ("satelit", "cablu", "terestru", "atsc")
+SCANERE = ("satelit", "cablu", "terestru")
 
 # tinta din menu.xml (modul, ecran) -> scanerul; felul vine ca argument (<screen ...>"fel"</screen>)
 TINTE_SCANARE = {
 	("ScanerSatelit", "ScanerSatelit"): "satelit",
 	("ScanerCablu", "ScanerCablu"): "cablu",
 	("ScanerTerestru", "ScanerTerestru"): "terestru",
-	("ScanerAtsc", "ScanerAtsc"): "atsc",       # ATS0312A: tunerele ATSC pe USB, numai cu tunerul in receptor
 }
 # „Mai mulți sateliți" si „Căutare oarbă" au ecranul lor, fara argument. Căutarea oarbă se face cu un program
 # (ScanerOarba + hds-blindscan), nu cu ServiceScan; are pagina ei, /blind (oarba_web.py), la care duce butonul
@@ -328,8 +327,6 @@ def _modulScaner(scaner):
 		import Screens.ScanerCablu as modul
 	elif scaner == "terestru":
 		import Screens.ScanerTerestru as modul
-	elif scaner == "atsc":
-		import Screens.ScanerAtsc as modul
 	else:
 		return None
 	return modul
@@ -612,12 +609,6 @@ def _campuriSatelit(S, fel, v):
 			[{"cod": str(p), "text": nume or S.text_pozitie(p)} for p, nume in sateliti],
 			[p for p in alese if p in [str(x) for x in pozitii]])
 		campuri.append(camp)
-	if (fel in ("transponder", "satelit", "manual", "operator", "mai_multi") and hasattr(S, "GOLIRE")
-			and S.permite_golire(fel, v.get("operator"))):
-		camp = _camp("golire", _t("Golire înainte de căutare"), "lista", _optiuni(S.GOLIRE), str(v.get("golire", "no")))
-		_valoareInLista(camp)
-		v["golire"] = camp["valoare"]
-		campuri.append(camp)
 	info = {"motor": motor, "slot": slot, "are_tuner": slot is not None, "toti_permis": toti_permis}
 	if bife is not None and toti_permis:
 		# pozitiile bifate de "Bifeaza toti"; mai putine decat lista = numai cele cu canale (motorul USALS peste tot)
@@ -636,15 +627,10 @@ def _valoriPregateste(S, fel, v):
 	return valori
 
 
-# ---- cablul, terestrul si ATSC (acelasi ecran, EcranScaner)
-def _clasaEcran(scaner, M):
-	"""Clasa ecranului de pe televizor a scanerului (fisierul configuratiei si potriveste_config)."""
-	return getattr(M, {"cablu": "ScanerCablu", "terestru": "ScanerTerestru", "atsc": "ScanerAtsc"}[scaner])
-
-
+# ---- cablul si terestrul
 def _valoriCabluTerestru(scaner, M, fel, cerere):
 	import Screens.ScanerCablu as C
-	clasa = _clasaEcran(scaner, M)
+	clasa = M.ScanerCablu if scaner == "cablu" else M.ScanerTerestru
 	c = C.citeste_config(clasa.CALE_CONFIG, M.config_implicit())
 	try:
 		# configuratia scrisa de o versiune veche, ca pe televizor: la terestru frecventa in Hz devine MHz, la cablu un
@@ -930,9 +916,6 @@ def _citesteDialog(dlg):
 	except AttributeError:
 		gata = False                # starea se pune abia la pornirea cautarii (CScan.doRun)
 	st["gata"] = gata
-	if getattr(cscan, "hdsOperatorCriteriu", None) is not None:
-		st["operator"] = cscan.hdsOperatorCriteriu.get("id", "")
-		st["incompleta"] = bool(gata and not (getattr(cscan, "hdsOperatorStare", None) or {}).get("complet"))
 	st["confirm_result"] = bool(gata and getattr(cscan, "confirmResults", False) and not cscan.confirmResolved)
 	st["keep_label"] = _t("Keep and play")
 	st["dab_dupa_terestru"] = bool(gata and getattr(dlg, "hdsDabDupaTerestru", lambda: False)())
@@ -1165,7 +1148,7 @@ def _salveazaConfigSatelit(S, fel, v):
 
 def _salveazaConfigCabluTerestru(scaner, M, fel, v):
 	import Screens.ScanerCablu as C
-	clasa = _clasaEcran(scaner, M)
+	clasa = M.ScanerCablu if scaner == "cablu" else M.ScanerTerestru
 	c = C.citeste_config(clasa.CALE_CONFIG, M.config_implicit())
 	for cheie in list(c.keys()):
 		if cheie in v:
@@ -1346,8 +1329,6 @@ def porneste(scaner, fel, cerere=None, confirmat=False):
 			from enigma import eDVBFrontendParametersSatellite
 			lista = [{"transponders": [M.in_parametri(eDVBFrontendParametersSatellite, tp) for tp in rez["transpondere"]],
 				"feid": rez["slot"], "flags": rez["flags"], "hds_fel": "satelit/%s" % fel}]   # felul, pentru /api/scan-latest
-			if "hds_operator" in rez:
-				lista[0]["hds_operator"] = rez["hds_operator"]
 			# cu motor, mai multi sateliti pe rand: cate o trecere pe satelit, ca pe televizor (ScanerMaiMultiSateliti)
 			if fel == "mai_multi" and hasattr(M, "treceri_pe_satelit") and M.roteste(M._nimmanager(), rez["slot"]):
 				treceri = M.treceri_pe_satelit(lista[0]["transponders"], rez["slot"], rez["flags"], lista[0]["hds_fel"])
@@ -1595,7 +1576,7 @@ def _tunere():
 	tunere = []
 	for n in getattr(nimmanager, "nim_slots", []) or []:
 		t = {"slot": n.slot, "litera": chr(ord("A") + n.slot), "descriere": "", "mod": "",
-			"satelit": False, "cablu": False, "terestru": False, "atsc": False}
+			"satelit": False, "cablu": False, "terestru": False}
 		try:
 			t["descriere"] = n.friendly_full_description
 		except Exception:
@@ -1604,7 +1585,7 @@ def _tunere():
 			t["mod"] = n.config_mode
 		except Exception:
 			pass
-		for cheie, tip in (("satelit", "DVB-S"), ("cablu", "DVB-C"), ("terestru", "DVB-T"), ("atsc", "ATSC")):
+		for cheie, tip in (("satelit", "DVB-S"), ("cablu", "DVB-C"), ("terestru", "DVB-T")):
 			try:
 				t[cheie] = bool(n.isCompatible(tip))
 			except Exception:
@@ -2064,14 +2045,6 @@ def antena(lat=None, lon=None, doar=""):
 	except Exception as eroare:
 		_jurnal("tunerele: %s" % eroare)
 		rez["tunere"] = []
-	try:
-		# oferta de repornire completa pentru tunerele FBC fara sincronizare (Components/HdsFbcFaraSincron.py), ca pe televizor
-		from Components import HdsFbcFaraSincron
-		oferta = HdsFbcFaraSincron.oferta_web()
-		if oferta:
-			rez["fbc_sincron"] = oferta
-	except Exception as eroare:
-		_jurnal("oferta FBC fara sincronizare: %s" % eroare)
 	try:
 		from Components import NimManager as N
 		el = N.hdsConfigTunerPreferat(N.nimmanager)
@@ -3275,11 +3248,6 @@ function tunereSatelit(){
   return ((S.antena && S.antena.tunere) || []).filter(function(t){ return t.satelit; });
 }
 function cartelaTunere(c){
-  if(S.antena && S.antena.fbc_sincron){
-    c.appendChild(el("p", "nota", S.antena.fbc_sincron.text));
-    var ar = el("a", "buton", S.antena.fbc_sincron.buton); ar.href = S.antena.fbc_sincron.web;
-    c.appendChild(butoane([ar]));
-  }
   if(S.antena && S.antena.preferat){ randTunerPreferat(c, S.antena.preferat); }
   var tunere = (S.antena && S.antena.tunere) || [];
   if(!tunere.length){
@@ -3293,7 +3261,6 @@ function cartelaTunere(c){
     if(t.satelit){ tipuri.push("satelit"); }
     if(t.cablu){ tipuri.push("cablu"); }
     if(t.terestru){ tipuri.push("terestru"); }
-    if(t.atsc){ tipuri.push("ATSC"); }
     linie(c, "Recepție", tipuri.join(", "));
     linie(c, "Mod", MODURI[t.mod] || t.mod);
     if(t.tip_alegeri){ randContractTuner(c, t, true); }

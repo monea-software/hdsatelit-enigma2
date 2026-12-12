@@ -2,111 +2,14 @@
 from .ConditionalWidget import ConditionalWidget
 from .GUIComponent import GUIComponent
 
-from enigma import ePixmap, eTimer, eLabel, ePoint, eSize
+from enigma import ePixmap, eTimer, eLabel
 
 from Tools.Directories import resolveFilename, SCOPE_SKIN_IMAGE
 from os import path
-from skin import loadPixmap, parseColor, _ori, _marime
-
-
-class _PixmapScalat(ePixmap):
-	"""Coordonatele Python raman in grila pluginului; desenul nativ foloseste pixelii ecranului."""
-	def __init__(self, parent):
-		ePixmap.__init__(self, parent)
-		self.scara = None
-		self.marimeLogica = None
-		self.intindeImplicit = False
-		self.scaraExplicita = False
-		self.poza = None
-		self.ultimaPozitie = self.ultimaMarime = None
-
-	def move(self, pos):
-		if self.scara is not None:
-			fizic = ePoint(_ori(pos.x(), self.scara.sx), _ori(pos.y(), self.scara.sy))
-			self.ultimaPozitie = (pos, fizic)
-			pos = fizic
-		ePixmap.move(self, pos)
-
-	def resize(self, size):
-		if self.scara is not None:
-			fizic = eSize(_marime(size.width(), self.scara.sx), _marime(size.height(), self.scara.sy))
-			self.ultimaMarime = (size, fizic)
-			self.marimeLogica = (size.width(), size.height())
-			size = fizic
-		ePixmap.resize(self, size)
-		self._scaraPozei()
-
-	def position(self):
-		pos = ePixmap.position(self)
-		if self.scara is None:
-			return pos
-		if self.ultimaPozitie is not None and pos == self.ultimaPozitie[1]:
-			return self.ultimaPozitie[0]
-		return ePoint(_ori(pos.x(), self.scara.sx[::-1]), _ori(pos.y(), self.scara.sy[::-1]))
-
-	def size(self):
-		size = ePixmap.size(self)
-		if self.scara is None:
-			return size
-		if self.ultimaMarime is not None and size == self.ultimaMarime[1]:
-			return self.ultimaMarime[0]
-		if self.marimeLogica is not None:
-			return eSize(*self.marimeLogica)
-		return eSize(_marime(size.width(), self.scara.sx[::-1]), _marime(size.height(), self.scara.sy[::-1]))
-
-	def csize(self):
-		return self.size() if self.scara is not None else ePixmap.csize(self)
-
-	def setPixmap(self, pixmap):
-		self.poza = pixmap
-		self._scaraPozei()
-		ePixmap.setPixmap(self, pixmap)
-
-	def _scaraPozei(self):
-		if self.intindeImplicit:
-			m = self.poza.size() if self.poza is not None else None
-			# Numai poza desenata pentru widgetul intreg se mareste/micsoreaza. Clippingul intentionat ramane.
-			ePixmap.setScale(self, int(m is not None and (m.width(), m.height()) == self.marimeLogica))
-
-	def setScale(self, scale):
-		self.scaraExplicita = True
-		self.intindeImplicit = False
-		ePixmap.setScale(self, scale)
-
-	def setPixmapScale(self, flags):
-		self.scaraExplicita = True
-		self.intindeImplicit = False
-		ePixmap.setPixmapScale(self, flags)
-
-	def setPixmapScaleFlags(self, flags):
-		self.setPixmapScale(flags)
+from skin import loadPixmap, parseColor
 
 class Pixmap(GUIComponent):
 	GUI_WIDGET = ePixmap
-
-	def createWidget(self, parent):
-		return _PixmapScalat(parent) if self.GUI_WIDGET is ePixmap else GUIComponent.createWidget(self, parent)
-
-	def applySkin(self, desktop, screen):
-		if not isinstance(self.instance, _PixmapScalat):
-			return GUIComponent.applySkin(self, desktop, screen)
-		# Atributele XML sunt deja scalate. Remaparea incepe abia dupa aplicarea lor, inclusiv la reaplicare.
-		self.instance.scara = None
-		self.instance.ultimaPozitie = self.instance.ultimaMarime = None
-		if self.instance.intindeImplicit:
-			ePixmap.setScale(self.instance, 0)
-		self.instance.intindeImplicit = False
-		rezultat = GUIComponent.applySkin(self, desktop, screen)
-		self.instance.scara = getattr(self, "hdsScaraPixmap", None)
-		try:
-			marime = tuple(int(v.strip()) for v in (getattr(self, "hdsMarimePixmap", None) or "").split(","))
-		except ValueError:
-			marime = ()
-		self.instance.marimeLogica = marime if len(marime) == 2 and min(marime) > 0 else None
-		self.instance.intindeImplicit = self.instance.scara is not None and self.instance.marimeLogica is not None and not self.instance.scaraExplicita and not any(
-			a in ("scale", "scaleFlags") for a, _v in (self.skinAttributes or ()))
-		self.instance._scaraPozei()
-		return rezultat
 
 	def getSize(self):
 		s = self.instance.size()
@@ -259,7 +162,7 @@ class MultiPixmap(Pixmap):
 			if pixmap:
 				attribs.append(("pixmap", pixmap))
 			self.skinAttributes = attribs
-		return Pixmap.applySkin(self, desktop, screen)
+		return GUIComponent.applySkin(self, desktop, screen)
 
 	def setPixmapNum(self, x):
 		if self.iconGlyphs is not None:

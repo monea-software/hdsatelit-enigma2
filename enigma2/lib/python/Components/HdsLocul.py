@@ -24,7 +24,7 @@
 #     (tariAfisate) si cautarea dupa litere (potriveste). Tarile stau in Components/HdsLocuriDate.py (numele lor sunt
 #     msgid), orasele (~76.000 din 0.8.0, LOC2) in FISIER_ORASE, citit numai cand cineva cere orasele unei tari;
 #   - locul aflat dupa adresa de internet (Components/HdsLoculInternet.py) intra tot prin seteaza(), cu sursa
-#     SURSA_INTERNET; cu motor numai dupa confirmare, fara motor automat (LOC2): cat omul nu a
+#     SURSA_INTERNET, fara nicio intrebare (LOC2, 26.11.2026: implicit cat timp e internet): cat omul nu a
 #     ales singur un oras sau coordonate (automat()), receptorul afla locul singur la pornire si la deschiderea
 #     ecranului; fara internet ramane ultimul loc stiut. Un oras sau coordonatele alese de om opresc asta (mod "ales"),
 #     "Afla locul dupa internet" il porneste iar (mod "internet");
@@ -78,7 +78,7 @@ MESAJ_ORAS = N_("Orașul ales nu e în tabel.")
 # longitudinea inversate): intrebarea de pe televizor si din pagina web; "Da" scrie varianta, "Nu" scrie ce s-a scris
 # satelitul sub orizont din locul antenei (acelasi calcul ca nucleul, Components/DishMath.py): fara comanda USALS spre el
 MESAJ_SUB_ORIZONT = N_("Din locul antenei (%(loc)s), satelitul %(sat)s e sub orizont, deci motorul nu rotește antena spre el. Verifică Locul antenei: emisfera (Nord sau Sud) și partea față de Greenwich (Est sau Vest).")
-MESAJ_DEPARTE = N_("Locul scris (%(scris)s) e departe de %(tara)s. Verifică emisferele, ordinea coordonatelor și cifrele gradelor. Salvez varianta %(propus)s?")
+MESAJ_DEPARTE = N_("Locul scris (%(scris)s) e departe de %(tara)s. Probabil emisfera (Nord sau Sud) ori partea față de Greenwich (Est sau Vest) e aleasă greșit. Salvez %(propus)s?")
 TEXT_NESTABILIT = N_("nestabilit")
 TEXT_MANA = N_("scris de mână")
 TEXT_MIGRARE = N_("from previous settings")
@@ -595,11 +595,6 @@ def grupuriConfig():
 	return rez
 
 
-def areMotor():
-	"""Motor configurat, inclusiv LNB 1.2 cu pozitii memorate, pe oricare tuner."""
-	return any(motor for _nume, _sectiune, motor in grupuriConfig())
-
-
 def _cheiScrise(sectiune):
 	"""{camp: textul din settings} pentru cheile locului care sunt in settings"""
 	rez = {}
@@ -860,12 +855,6 @@ def _actualizeazaSec():
 
 
 _ascultatori = []
-_revizieLoc = 0
-
-
-def revizie():
-	"""Alegerea locului din acest proces; invalideaza rezultatele internet intarziate."""
-	return _revizieLoc
 
 
 def laSchimbare(functie):
@@ -902,7 +891,6 @@ def seteaza(lat_mii, lon_mii, tara="", oras="", sursa=SURSA_MANA, actualizeaza_s
 		return False, _t(MESAJ_MISCARE)
 	if actualizeaza_sec and _inregistrareInCurs():
 		return False, _t(MESAJ_INREGISTRARE)
-	global _revizieLoc
 	s = initConfig()
 	_puneLocul(s, (lat_mii, lon_mii), tara, oras, sursa)
 	# locul dupa internet tine felul "internet"; orice loc ales de om (tabel, de mana) opreste aflarea singura
@@ -913,7 +901,6 @@ def seteaza(lat_mii, lon_mii, tara="", oras="", sursa=SURSA_MANA, actualizeaza_s
 	_salveazaSettings()
 	if actualizeaza_sec:
 		_actualizeazaSec()
-	_revizieLoc += 1
 	jurnal("locul antenei: %s" % textLoc())
 	_anunta()
 	return True, ""
@@ -972,12 +959,7 @@ def variantaPotrivita(lat_mii, lon_mii, tara=None):
 	if departe(lat_mii, lon_mii) <= PRAG_DEPARTE_KM:
 		return None
 	variante = set()
-	# O cifra a gradelor poate fi de fapt prima zecimala (162,340 -> 16,234).
-	# Numai propunere explicita, numai daca locul initial este departe de tara.
-	redus_lat = int(round(lat_mii / 10.0))
-	redus_lon = int(round(lon_mii / 10.0))
-	for a, b in ((lat_mii, lon_mii), (lon_mii, lat_mii), (redus_lat, lon_mii),
-			(lat_mii, redus_lon), (redus_lat, redus_lon)):
+	for a, b in ((lat_mii, lon_mii), (lon_mii, lat_mii)):
 		if abs(a) > LAT_MAX or abs(b) > LON_MAX:
 			continue
 		for semn_a in (1, -1):
@@ -1200,7 +1182,6 @@ def _clasaGrade():
 		def __init__(self, default, limits):
 			C.ConfigFloat.__init__(self, default=default, limits=limits)
 			self.hdsCifre = ""
-			self.hdsDupaGrade = False
 
 		def hdsLatime(self):
 			"""cate pozitii are campul gradelor pe ecran (2 pentru 90, 3 pentru 180)"""
@@ -1211,15 +1192,9 @@ def _clasaGrade():
 			if key in C.KEY_NUMBERS or key == C.KEY_ASCII:
 				if self.marked_pos >= latime:
 					self.hdsCifre = ""
-					self.hdsDupaGrade = False
 					return C.ConfigFloat.handleKey(self, key)
 				if key == C.KEY_ASCII:
 					cod = C.getPrevAsciiCode()
-					if cod in (ord("."), ord(",")):
-						self.hdsCifre = ""
-						self.marked_pos = latime
-						self.changed()
-						return
 					if cod < 48 or cod > 57:
 						return
 					cifra = cod - 48
@@ -1231,17 +1206,10 @@ def _clasaGrade():
 				if len(self.hdsCifre) >= 3 or int(self.hdsCifre + "0") > maxim:
 					self.hdsCifre = ""
 					self.marked_pos = latime
-					self.hdsDupaGrade = True
 				else:
 					self.marked_pos = min(len(self.hdsCifre), latime - 1)
 				self.changed()
 				return
-			if key == C.KEY_RIGHT and self.hdsDupaGrade:
-				self.hdsDupaGrade = False
-				self.marked_pos = latime
-				self.changed()
-				return
-			self.hdsDupaGrade = False
 			self.hdsCifre = ""
 			inainte = self.marked_pos
 			C.ConfigFloat.handleKey(self, key)
@@ -1252,7 +1220,6 @@ def _clasaGrade():
 
 		def onSelect(self, session):
 			self.hdsCifre = ""
-			self.hdsDupaGrade = False
 			self.marked_pos = 0
 			C.ConfigFloat.onSelect(self, session)
 

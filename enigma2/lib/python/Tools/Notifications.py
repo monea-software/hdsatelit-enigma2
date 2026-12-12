@@ -49,8 +49,6 @@ from Screens.MessageBox import MessageBox
 
 # optiuni: ce mai primeste MessageBox (titlu, fel, puncte)
 def AddPopup(text, type, timeout, id = None, **optiuni):
-	if id == "ZapError":
-		optiuni["hdsMeniu"] = True
 	if id is not None:
 		RemovePopup(id)
 	print("AddPopup, id =", id)

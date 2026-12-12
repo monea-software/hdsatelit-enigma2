@@ -25,7 +25,6 @@
 
 import sys
 import weakref
-from functools import lru_cache
 
 _siglele = []         # weakref.ref la renderer-ele Picon create
 _legat = [False]      # notificarea setarii pusa o data
@@ -36,13 +35,6 @@ def _jurnal(text):
 
 
 def reguli(text):
-	text = str(text or "")
-	# Nicio componenta a ecranului nu ramane in memorie, numai numerele regulii.
-	return list(_reguliNumere(text) if len(text) <= 16384 else _reguliNumere.__wrapped__(text))
-
-
-@lru_cache(maxsize=32)
-def _reguliNumere(text):
 	"""Atributul vecini -> [(x, y, l, i, x2, l2)]; o regula stricata se sare (si se spune in jurnal)."""
 	rez = []
 	for parte in str(text or "").split("|"):
@@ -56,7 +48,7 @@ def _reguliNumere(text):
 			rez.append((x, y, l, i, x2, l2))
 		except ValueError:
 			_jurnal("regula stricata: %r" % parte)
-	return tuple(rez)
+	return rez
 
 
 def _e_picon(o):
@@ -82,17 +74,7 @@ def _obiecte(ecran):
 
 def _numere(text):
 	try:
-		text = str(text)
-	except (ValueError, TypeError):
-		return None
-	# Cheia este numai textul, niciodata componenta sau ecranul; atributele se citesc la fiecare plan.
-	return _perecheNumere(text) if type(text) is str and len(text) <= 256 else _perecheNumere.__wrapped__(text)
-
-
-@lru_cache(maxsize=512)
-def _perecheNumere(text):
-	try:
-		a, b = [int(v) for v in text.replace(" ", "").split(",")]
+		a, b = [int(v) for v in str(text).replace(" ", "").split(",")]
 		return a, b
 	except (ValueError, TypeError):
 		return None
@@ -188,67 +170,6 @@ def aplica(ecran):
 				inst.resize(eSize(l, mar.height()))
 		except Exception as e:
 			_jurnal("mutarea: %s" % e)
-	centreazaFaraNumar(ecran, p)
-
-
-def centreazaFaraNumar(ecran, plan):
-	"""Sigla barei ocupa centrul locului sigla + numar, numai cand numarul este ascuns."""
-	try:
-		m = sys.modules["Components.config"]
-		ascuns = not m.config.usage.hds_bara_numar.value
-	except (KeyError, AttributeError):
-		ascuns = False
-	from enigma import ePoint
-	n, d = _scara(ecran)
-	for o, r, baza, delta in plan.values():
-		c = getattr(o, "source", None)
-		if getattr(c, "_fn", None) != "_channel_number" or "Infobar" not in getattr(c, "_opts", ()):
-			continue
-		try:
-			a = dict(r.skinAttributes)
-			poz, mar = _numere(a.get("position")), _numere(a.get("size"))
-			if poz is None or mar is None or r.instance is None:
-				continue
-			x, latime = poz[0] * n // d, mar[0] * n // d
-			x_skin = x
-			if ascuns and getattr(r, "hdsAre", False) and not _numeleInLoculNumarului(plan):
-				dreapta = baza[0] + delta[0] + baza[1] + delta[1]
-				x = (x + dreapta - latime) // 2
-			if r.instance.position().x() != x:
-				r.instance.move(ePoint(x, r.instance.position().y()))
-			_cardulSiglei(plan, r, x_skin, latime, x - x_skin)
-		except Exception as e:
-			_jurnal("centrul siglei: %s" % e)
-
-
-def _numeleInLoculNumarului(plan):
-	"""THM0112B (gasit in bancul nativ, si in Clasic): un canal fara numar in lista (de pilda unul de pe internet pornit din
-	afara buchetelor) are numele in locul numarului (HdsInfo Name,IfNoNumber); cu numarul ascuns, sigla centrata in locul
-	numarului ar fi stat peste nume. Atunci sigla ramane la locul ei."""
-	for o, _r, _b, _d in plan.values():
-		c = getattr(o, "source", None)
-		if getattr(c, "_fn", None) == "_name" and "IfNoNumber" in getattr(c, "_opts", ()):
-			try:
-				if c.text:
-					return True
-			except Exception:
-				pass
-	return False
-
-
-def _cardulSiglei(plan, r, x_sigla, latime, dx):
-	"""THM0112B: elementul care incadreaza sigla cat se vede ea (cardul siglei din tema Simplu, adus de regula vecini) se
-	muta odata cu sigla cand ea e centrata in locul numarului ascuns; altfel ramane unde l-a pus regula. Celelalte teme
-	n-au un astfel de element (vecinii lor stau in dreapta siglei), deci nu se schimba nimic."""
-	from enigma import ePoint
-	for o, r2, baza, delta in plan.values():
-		inst = getattr(o, "instance", None)
-		if r2 is not r or inst is None or not getattr(r, "hdsAre", False):
-			continue
-		cx, cw = baza[0] + delta[0], baza[1] + delta[1]
-		if cx <= x_sigla and cx + cw >= x_sigla + latime:
-			if inst.position().x() != cx + dx:
-				inst.move(ePoint(cx + dx, inst.position().y()))
 
 
 def aseaza(ecran):
@@ -286,16 +207,7 @@ def _leaga():
 		return
 	try:
 		m = sys.modules["Components.config"]
-		try:
-			from Components.HdsListaSetari import setariSigle
-			zone = setariSigle()
-		except ImportError:
-			zone = ()
 		m.config.usage.hds_piconuri.addNotifier(_schimbata, initial_call=False)
-		for el in zone:
-			el.addNotifier(_schimbata, initial_call=False)
-		if hasattr(m.config.usage, "hds_bara_numar"):
-			m.config.usage.hds_bara_numar.addNotifier(_schimbata, initial_call=False)
 		_legat[0] = True
 	except Exception:
 		# setarea nu exista inca (renderer creat inaintea ei): se incearca la urmatorul
@@ -317,17 +229,8 @@ def sigle_vii():
 def _schimbata(_cfg=None):
 	"""Setarea s-a schimbat: fiecare sigla deschisa (si cele ale ecranelor create o data si ascunse) se cauta din nou
 	sau se ascunde, iar vecinii ei se muta odata cu ea (schimbat)."""
-	u = sys.modules["Components.config"].config.usage
-	context = None
-	if _cfg is not None and _cfg is getattr(u, "hds_piconuri_bara", None):
-		context = "bara"
-	elif _cfg is not None and _cfg is getattr(u, "hds_piconuri_lista", None):
-		context = "lista"
 	for r in sigle_vii():
-		if context is not None and getattr(r, "hdsContext", "general") != context:
-			continue
 		try:
 			r.changed((r.CHANGED_ALL,))
-			schimbat(r)
 		except Exception as e:
 			_jurnal("sigla %s: %s" % (type(r).__name__, e))

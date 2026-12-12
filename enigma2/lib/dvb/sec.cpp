@@ -1736,16 +1736,6 @@ bool eDVBSatelliteEquipmentControl::isOrbitalPositionConfigured(int orbital_posi
 	return false;
 }
 
-bool eDVBSatelliteEquipmentControl::hdsSatelitCuMotor(int orbital_position, int slot_mask) const
-{
-	for (int i = 0; i <= m_lnbidx && i < (int)(sizeof(m_lnbs) / sizeof(m_lnbs[0])); ++i)
-		if ((m_lnbs[i].m_slot_mask & slot_mask) &&
-			m_lnbs[i].m_diseqc_parameters.m_diseqc_mode == eDVBSatelliteDiseqcParameters::V1_2 &&
-			m_lnbs[i].m_satellites.find(orbital_position) != m_lnbs[i].m_satellites.end())
-			return true;
-	return false;
-}
-
 bool eDVBSatelliteEquipmentControl::isRotorMoving()
 {
 	return m_rotorMoving;
@@ -1959,23 +1949,6 @@ int eDVBSatelliteEquipmentControl::hdsRestoreRotorPosition(int slot, int orbital
 void eDVBSatelliteEquipmentControl::hdsMotorCerere(const char *text, int ttl_ms)
 {
 	hdsurma::anuntaCerere(text, ttl_ms);
-}
-
-int eDVBSatelliteEquipmentControl::hdsMotorPasViu(int slot, bool east, int steps)
-{
-	if (slot < 0 || slot >= HDS_MAX_ROTOR_SLOTS || isRotorMoving())
-		return 0;
-	for (eSmartPtrList<eDVBRegisteredFrontend>::iterator it(m_avail_frontends.begin()); it != m_avail_frontends.end(); ++it)
-	{
-		eDVBFrontend *fe = it->m_frontend;
-		if (!fe || fe->getSlotID() != slot || it->m_inuse <= 0)
-			continue;
-		eDVBFrontend *root = 0;
-		if (!hdsSlotFrontend(m_avail_frontends, slot, m_not_linked_slot_mask, &root) || !root)
-			return 0;
-		return root->hdsMotorPasViu(east, steps);
-	}
-	return 0;
 }
 
 int eDVBSatelliteEquipmentControl::hdsReaduceAntena(int slot, int orbital)

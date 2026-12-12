@@ -38,24 +38,7 @@ def rute(baza, resource):
 	class DateResource(baza):
 		def render_GET(self, request):
 			try:
-				from twisted.web.server import NOT_DONE_YET
-				stare = {"inchis": False, "lucrare": None}
-				def gata(randuri, eroare):
-					stare["lucrare"] = None
-					if stare["inchis"]:
-						return
-					stare["inchis"] = True
-					r = self._eroare(request, _t("Eroare pe receptor."), 500) if eroare else self._raspunde(request, date(randuri or []))
-					request.write(r)
-					request.finish()
-				def inchis(eroare):
-					stare["inchis"] = True
-					if stare["lucrare"] is not None:
-						stare["lucrare"].opreste()
-					return None
-				request.notifyFinish().addErrback(inchis)
-				stare["lucrare"] = _S().cereSport(gata)
-				return NOT_DONE_YET
+				return self._raspunde(request, date(_S().sportAzi()))
 			except Exception as e:
 				print("[HdsWebControl] sport-azi: %s" % e)
 				return self._eroare(request, _t("Eroare pe receptor."), 500)

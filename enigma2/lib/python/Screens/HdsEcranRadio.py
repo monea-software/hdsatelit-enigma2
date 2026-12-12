@@ -2128,9 +2128,6 @@ class LegaturaRadio(object):
 		"""OK pe un post de radio in lista de canale (Screens/ChannelSelection.py): ecranul radio pe tot ecranul, si daca
 		fusese ascuns cu EXIT. Un post nou vine cu evStart (laStart il arata); pe postul care merge deja se arata aici."""
 		try:
-			lista = getattr(self.infobar, "servicelist", None)
-			if self.session.current_dialog is lista and getattr(lista, "mode", -1) == 0:
-				self.infobar._hdsRadioListaExplicita = None
 			self.ascuns_de_om = False
 			if self.radio and self.pornit() and not self.vizibil:
 				self.arata()
@@ -2262,13 +2259,7 @@ class LegaturaRadio(object):
 			return self._zap(-1 if sus else 1)
 		if fel == "zap":
 			return self._zap(1 if sus else -1)
-		origine = getattr(self.infobar, "_hdsListaOrigineAudio", None)
-		if fel == "current" and origine is not None and origine(sus):
-			return 1
 		if fel in ("current", "radio"):
-			alege = getattr(self.infobar, "_hdsAlegeListaRadioAudio", None)
-			if fel == "radio" and alege is not None:
-				alege()
 			return self.listaRadio()
 		arata_tv = getattr(self.infobar, "showTv", None)
 		if arata_tv is None:
@@ -2286,9 +2277,6 @@ class LegaturaRadio(object):
 	def lista(self):
 		"""Lista de canale pe radio: lista comuna (TV / Radio) sau, cu „mod radio separat” oprit, lista radio."""
 		ib = self.infobar
-		origine = getattr(ib, "_hdsListaOrigineAudio", None)
-		if origine is not None and origine():
-			return
 		# amandoua listele pornesc la deschidere config.radio.lastservice (lista separata il porneste sau opreste
 		# serviciul daca e gol; lista comuna face zap pe el daca difera): postul care merge acum (pornit din web, din
 		# cautare, din cifre) devine ultimul post, ca sa ramana pornit

@@ -133,7 +133,7 @@ ERORI = {
 	"cont_expirat": N_("Contul a fost deconectat. Conectează-l din nou sau alege Nu la scrierea cu contul tău."),
 	"jeton": N_("Legătura cu forumul a expirat. Încearcă din nou."),
 	"fara_acord": N_("Serverul nu are încă acordul tău. Mai încearcă peste câteva minute."),
-	"cheie": N_("Cheia profilului nu corespunde înscrierii. Poate lipsi din copia setărilor. Poți reface înscrierea; mesajele tale sunt păstrate."),
+	"cheie": N_("Profilul e legat de alt receptor."),
 	"nume_luat": N_("Numele e deja folosit. Alege altul."),
 	"nume": N_("Numele public are 2-40 de semne: litere, cifre, spațiu, punct, liniuță."),
 	"neinscris": N_("Ca să scrii pe forum, devino beta tester."),
@@ -299,8 +299,6 @@ def cereForum(ruta, corp, forum=None, ritm=None, doarme=None):
 
 _jeton = {"jeton": "", "id": "", "expira": 0.0, "nume": "", "cont": None}
 _lacat_jeton = threading.Lock()
-_profil_refuzat = None
-INTREBARE_REINSCRIERE = N_("Refaci înscrierea cu un profil nou? Mesajele scrise și cele netrimise sunt păstrate. Va trebui să alegi din nou numele public și să legi contul de forum, dacă îl foloseai.")
 
 
 def uitaJetonul():
@@ -317,49 +315,6 @@ def _context():
 	inscris = B.inscris(b)
 	return {"inscris": inscris, "id": b.id.value if inscris else "", "profil": B.contextProfil(b),
 		"limba": limbaForum(), "model": B._modelTinut()[0]}
-
-
-def _identitateProfil(ctx):
-	p = ctx.get("profil") or {}
-	return ctx.get("id"), p.get("generatie"), p.get("revizie")
-
-
-def profilDeRefacut():
-	"""Numai refuzul primit pentru inscrierea curenta permite reinscrierea."""
-	ctx = _context()
-	with _lacat_jeton:
-		return bool(ctx["inscris"] and _profil_refuzat == _identitateProfil(ctx))
-
-
-def reinscrieProfil():
-	global _profil_refuzat
-	if not profilDeRefacut():
-		return False, textEroare("neinscris")
-	ok, text = _beta().reinscrieProfil()
-	if ok:
-		uitaJetonul()
-		with _lacat_jeton:
-			_profil_refuzat = None
-	return ok, text
-
-
-def reinscrieProfilFundal(gata=None):
-	"""Captura si finalizarea pe UI, arhivarea si settings numai pe lucrator."""
-	def dupa(l):
-		global _profil_refuzat
-		if l.reusit:
-			uitaJetonul()
-			with _lacat_jeton:
-				_profil_refuzat = None
-		if gata is not None:
-			gata(l)
-	if not profilDeRefacut():
-		from types import SimpleNamespace
-		l = SimpleNamespace(gata=True, reusit=False, mesaj=textEroare("neinscris"), cod="", rezultat=None)
-		if gata is not None:
-			gata(l)
-		return l
-	return _beta().reinscrieProfilFundal(gata=dupa)
 
 
 def _actual(ctx):
@@ -399,23 +354,13 @@ def _faProfil(ctx):
 	if not (200 <= cod < 300):
 		eroare = codDinRaspuns(cod, raspuns)
 		_jurnal("profil: %s %s" % (cod, eroare))
-		if eroare == "cheie":
-			_marcheazaProfilRefuzat(ctx)
 		raise EroareForum(eroare)
-
-
-def _marcheazaProfilRefuzat(ctx):
-	global _profil_refuzat
-	with _lacat_jeton:
-		_actual(ctx)
-		_profil_refuzat = _identitateProfil(ctx)
 
 
 def jeton(ctx, nou=False, acum=None, doarme=None):
 	"""Jetonul de forum (pe un fir): din memorie, sau cerut serverului testerilor (forum-jeton) -> jetonul sau
 	EroareForum (fara_acord, cheie, prea_multe, ...). Fara profil, il face singur si cere din nou. Cu
 	ctx["asteapta_acord"], la fara_acord mai incearca de INCERCARI_ACORD ori (acordul abia dat e inca in coada)."""
-	global _profil_refuzat
 	if not ctx.get("inscris"):
 		raise EroareForum("neinscris")
 	_actual(ctx)
@@ -436,8 +381,6 @@ def jeton(ctx, nou=False, acum=None, doarme=None):
 			break
 		eroare = codDinRaspuns(cod, raspuns)
 		_jurnal("forum-jeton: %s %s" % (cod, eroare))
-		if eroare == "cheie":
-			_marcheazaProfilRefuzat(ctx)
 		if eroare == "fara_profil" and not profil_facut:
 			_faProfil(ctx)
 			profil_facut = True
@@ -457,8 +400,6 @@ def jeton(ctx, nou=False, acum=None, doarme=None):
 	cont = raspuns.get("cont") if isinstance(raspuns.get("cont"), str) else None
 	with _lacat_jeton:
 		_actual(ctx)
-		if _profil_refuzat == _identitateProfil(ctx):
-			_profil_refuzat = None
 		_jeton.update({"jeton": raspuns["jeton"][:4096], "id": ctx["id"], "expira": acum_ + expira_s,
 			"cont": cont, "identitate": identitate})
 		if nume:

@@ -613,7 +613,6 @@ int eDVBVideo::stopPid()
 #else
 int eDVBVideo::startPid(int pid, int type)
 {
-	if (m_fcc_video) return 0;
 	int streamtype = VIDEO_STREAMTYPE_MPEG2;
 
 	if ((m_fd < 0) || (m_fd_demux < 0))
@@ -655,13 +654,8 @@ int eDVBVideo::startPid(int pid, int type)
 	eDebugNoNewLine("VIDEO_SET_STREAMTYPE %d - ", streamtype);
 	if (::ioctl(m_fd, VIDEO_SET_STREAMTYPE, streamtype) < 0)
 	{
-		const int err = errno;
-		hdsjdecodor::eroare("video", m_dev, "VIDEO_SET_STREAMTYPE", err, hdsjdecodor::numeVideo(type));
-		errno = err;
+		hdsjdecodor::eroare("video", m_dev, "VIDEO_SET_STREAMTYPE", errno, hdsjdecodor::numeVideo(type));
 		eDebug("failed (%m)");
-		/* Unele drivere recunosc singure codecul si nu implementeaza acest ioctl. */
-		if (err != ENOTTY && err != EOPNOTSUPP)
-			return -err;
 	}
 	else
 		eDebug("ok");
@@ -680,34 +674,24 @@ int eDVBVideo::startPid(int pid, int type)
 	eDebugNoNewLine("DMX_SET_PES_FILTER(0x%02x) - video - ", pid);
 	if (::ioctl(m_fd_demux, DMX_SET_PES_FILTER, &pes) < 0)
 	{
-		const int err = errno;
-		hdsjdecodor::eroare("video", m_dev, "DMX_SET_PES_FILTER", err);
-		errno = err;
+		hdsjdecodor::eroare("video", m_dev, "DMX_SET_PES_FILTER", errno);
 		eDebug("failed (%m)");
-		return -err;
+		return -errno;
 	}
 	eDebug("ok");
 	eDebugNoNewLine("DEMUX_START - video - ");
 	if (::ioctl(m_fd_demux, DMX_START) < 0)
 	{
-		const int err = errno;
-		hdsjdecodor::eroare("video", m_dev, "DMX_START", err);
-		errno = err;
 		eDebug("failed (%m)");
-		return -err;
+		return -errno;
 	}
 	eDebug("ok");
 	freeze();  // why freeze here?!? this is a problem when only a pid change is requested... because of the unfreeze logic in Decoder::setState
 	eDebugNoNewLine("VIDEO_PLAY - ");
 	if (::ioctl(m_fd, VIDEO_PLAY) < 0)
 	{
-		const int err = errno;
-		hdsjdecodor::eroare("video", m_dev, "VIDEO_PLAY", err);
-		errno = err;
+		hdsjdecodor::eroare("video", m_dev, "VIDEO_PLAY", errno);
 		eDebug("failed (%m)");
-		/* Filtrul pornit nu ramane activ dupa o pornire video refuzata. */
-		::ioctl(m_fd_demux, DMX_STOP);
-		return -err;
 	}
 	else
 		eDebug("ok");
@@ -717,7 +701,6 @@ int eDVBVideo::startPid(int pid, int type)
 
 void eDVBVideo::stop()
 {
-	if (m_fcc_video) return;
 #if HAVE_DVB_API_VERSION > 2
 	eDebugNoNewLine("DEMUX_STOP - video - ");
 	if (::ioctl(m_fd_demux, DMX_STOP) < 0)
@@ -1187,7 +1170,6 @@ DEFINE_REF(eTSMPEGDecoder);
 int eTSMPEGDecoder::setState()
 {
 	int res = 0;
-	bool video_failed = false;
 
 	int noaudio = (m_state != statePlay) && (m_state != statePause);
 	int nott = noaudio; /* actually same conditions */
@@ -1324,13 +1306,9 @@ int eTSMPEGDecoder::setState()
 				hisiPictureOwner->finishShowSinglePic();
 #endif
 			m_video = new eDVBVideo(m_demux, m_decoder);
-			m_video->setFCCVideo(m_fcc_video);
 			m_video->connectEvent(sigc::mem_fun(*this, &eTSMPEGDecoder::video_event), m_video_event_conn);
 			if (m_video->startPid(m_vpid, m_vtype))
-			{
 				res = -1;
-				video_failed = true;
-			}
 		}
 		m_changed &= ~changeVideo;
 	}
@@ -1369,7 +1347,7 @@ int eTSMPEGDecoder::setState()
 				/* [stateSlowMotion] =           */ {1, m_ff_sm_ratio, 0}
 			};
 		int *s = state_table[m_state];
-		if (changed & (changeState|changeVideo) && m_video && !video_failed)
+		if (changed & (changeState|changeVideo) && m_video)
 		{
 			m_video->setSlowMotion(s[1]);
 			m_video->setFastForward(s[2]);
@@ -1399,9 +1377,6 @@ int eTSMPEGDecoder::setState()
 #endif
 		showSinglePic(m_radio_pic.c_str());
 
-	/* Urmatoarea aplicare reincearca video; nu poate declara pregatit un decodor refuzat anterior. */
-	if (video_failed)
-		m_changed |= changeVideo;
 	return res;
 }
 

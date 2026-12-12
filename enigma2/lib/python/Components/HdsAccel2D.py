@@ -35,21 +35,6 @@
 
 import os
 
-
-
-def _(text):
-    """Traducere la folosire, inclusiv dupa schimbarea limbii meniului."""
-    try:
-        from builtins import _ as translate
-    except ImportError:
-        return text
-    return translate(text)
-
-
-def N_(text):
-    """Marcaj de catalog pentru textele traduse abia la afisare."""
-    return text
-
 FISIER_OPRIT = '/etc/enigma2/hds-fara-accel'
 # fisierul imaginilor in care accelerarea trebuia pornita: fara efect acum, sters la urmatoarea alegere
 FISIER_VECHI = '/etc/enigma2/hds-cu-accel'
@@ -64,34 +49,33 @@ MOTIV_AUTOMAT = 'oprita automat'
 
 # codul scris de accel.cpp -> ce inseamna, in cuvinte simple (pagina web si jurnalul)
 TEXTE_COD = {
-	'ok': N_('Pornită: umplerile mari se fac pe placa video.'),
-	'asteapta-proba': N_('Pornită, dar proba de la pornire nu s-a făcut încă.'),
-	'setare': N_('Oprită din setări: totul se desenează cu procesorul.'),
-	'cadere': N_('Oprită singură: pornirea plăcii de data trecută nu s-a terminat (interfața sau receptorul s-a oprit '
-		'între timp). Se poate porni din nou din setări.'),
-	'cadere-in-lucru': N_('Oprită singură: interfața s-a oprit neașteptat cât placa video desena ecranul. '
-		'Se poate porni din nou din setări.'),
-	'repornire': N_('Oprită singură: receptorul a repornit de două ori la rând în primele 10 minute cât placa video '
-		'desena ecranul (blocare sau pană de curent). Se poate porni din nou din setări.'),
-	'lipsa-tde': N_('Nu există: receptorul nu are motorul 2D (/dev/hi_tde lipsește).'),
-	'alt-receptor': N_('Nu există: receptorul nu este din familia u4/u5.'),
-	'lipsa-biblioteca': N_('Nu există: biblioteca plăcii (libhiaccel.so) lipsește din imagine.'),
-	'lipsa-showiframe': N_('Oprită: programul de sistem al plăcii (showiframe) nu pornise încă.'),
-	'biblioteca': N_('Oprită: biblioteca plăcii (libhiaccel.so) nu s-a putut încărca.'),
-	'functie': N_('Oprită: biblioteca plăcii nu are funcțiile cunoscute (altă versiune a ei).'),
-	'init': N_('Oprită: biblioteca plăcii nu a pornit motorul 2D.'),
-	'proba': N_('Oprită: proba de la pornire a ieșit greșit, totul se desenează cu procesorul.'),
-	'memorie': N_('Oprită: nu este memorie pentru probă.'),
-	'eroare': N_('Oprită în timpul folosirii: placa a lucrat greșit sau prea încet. '
-		'Totul se desenează cu procesorul până '
-		'la următoarea pornire a interfeței.'),
+	'ok': 'Pornită: umplerile mari se fac pe placa video.',
+	'asteapta-proba': 'Pornită, dar proba de la pornire nu s-a făcut încă.',
+	'setare': 'Oprită din setări: totul se desenează cu procesorul.',
+	'cadere': 'Oprită singură: pornirea plăcii de data trecută nu s-a terminat (interfața sau receptorul s-a oprit '
+		'între timp). Se poate porni din nou din setări.',
+	'cadere-in-lucru': 'Oprită singură: interfața s-a oprit neașteptat cât placa video desena ecranul. Se poate porni '
+		'din nou din setări.',
+	'repornire': 'Oprită singură: receptorul a repornit de două ori la rând în primele 10 minute cât placa video '
+		'desena ecranul (blocare sau pană de curent). Se poate porni din nou din setări.',
+	'lipsa-tde': 'Nu există: receptorul nu are motorul 2D (/dev/hi_tde lipsește).',
+	'alt-receptor': 'Nu există: receptorul nu este din familia u4/u5.',
+	'lipsa-biblioteca': 'Nu există: biblioteca plăcii (libhiaccel.so) lipsește din imagine.',
+	'lipsa-showiframe': 'Oprită: programul de sistem al plăcii (showiframe) nu pornise încă.',
+	'biblioteca': 'Oprită: biblioteca plăcii (libhiaccel.so) nu s-a putut încărca.',
+	'functie': 'Oprită: biblioteca plăcii nu are funcțiile cunoscute (altă versiune a ei).',
+	'init': 'Oprită: biblioteca plăcii nu a pornit motorul 2D.',
+	'proba': 'Oprită: proba de la pornire a ieșit greșit, totul se desenează cu procesorul.',
+	'memorie': 'Oprită: nu este memorie pentru probă.',
+	'eroare': 'Oprită în timpul folosirii: placa a lucrat greșit sau prea încet. Totul se desenează cu procesorul până '
+		'la următoarea pornire a interfeței.',
 }
 # codurile care spun ca receptorul (sau imaginea) nu are deloc accelerarea 2D: setarea nu se arata
 CODURI_INDISPONIBIL = ('lipsa-tde', 'alt-receptor', 'lipsa-biblioteca')
-TEXT_NECUNOSCUT = N_('Nu există în interfața pornită acum (versiune fără accelerarea 2D) sau interfața încă pornește.')
+TEXT_NECUNOSCUT = 'Nu există în interfața pornită acum (versiune fără accelerarea 2D) sau interfața încă pornește.'
 # codul „setare” cu motivul pus de oprirea automata (fisierul de oprire nu l-a pus omul)
-TEXT_OPRITA_AUTOMAT = (N_('Oprită singură, după o problemă cu placa video: totul se desenează cu procesorul. Se poate '
-	'porni din nou din setări.'))
+TEXT_OPRITA_AUTOMAT = ('Oprită singură, după o problemă cu placa video: totul se desenează cu procesorul. Se poate '
+	'porni din nou din setări.')
 
 
 def pornita_in_setari():
@@ -125,16 +109,16 @@ def stare(cale=None):
 		with open(cale or FISIER_STARE) as f:
 			randuri = f.read(2000).split('\n')
 	except Exception:
-		return {'stare': None, 'cod': '', 'text': _(TEXT_NECUNOSCUT), 'detalii': ''}
+		return {'stare': None, 'cod': '', 'text': TEXT_NECUNOSCUT, 'detalii': ''}
 	cuvant = randuri[0].strip() if randuri else ''
 	cod = randuri[1].strip() if len(randuri) > 1 else ''
 	detalii = randuri[2].strip() if len(randuri) > 2 else ''
 	if cuvant not in ('pornit', 'oprit', 'asteapta'):
-		return {'stare': None, 'cod': cod, 'text': _(TEXT_NECUNOSCUT), 'detalii': detalii}
+		return {'stare': None, 'cod': cod, 'text': TEXT_NECUNOSCUT, 'detalii': detalii}
 	text = TEXTE_COD.get(cod, cuvant)
 	if cod == 'setare' and detalii.startswith(MOTIV_AUTOMAT):
 		text = TEXT_OPRITA_AUTOMAT
-	return {'stare': cuvant, 'cod': cod, 'text': _(text), 'detalii': detalii}
+	return {'stare': cuvant, 'cod': cod, 'text': text, 'detalii': detalii}
 
 
 def disponibila(cale=None):

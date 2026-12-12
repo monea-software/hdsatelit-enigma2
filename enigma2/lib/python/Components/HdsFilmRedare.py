@@ -187,15 +187,6 @@ TXT_DNS = N_("Numele serverului nu se găsește. Verifică adresa din listă și
 # (Components/HdsDvbIIncercare.DRM, stored in HdsDvbIDate); GStreamer has no decryptor, the person saw "another error"
 TXT_DRM_TITLU = N_("Canal protejat (DRM)")
 TXT_DRM = N_("Televiziunea trimite acest canal criptat (DRM), iar receptorul nu îl poate decripta.")
-TXT_DRM_FILM_TITLU = N_("Film protejat (DRM)")
-TXT_DRM_FILM = N_("Filmul vine criptat (DRM), iar receptorul nu îl poate decripta.")
-# DRL0412A (cererea: "sa scrie ... ca licenta e contra cost si se poate obtine doar de producatorul
-# receptorului" si "sa scrie asta si in mesajul de pe receptor"): de ce, numai la un canal, lipit dupa TXT_DRM (text
-# separat, ca traducerile lui TXT_DRM sa ramana bune). Verificat pe paginile Microsoft PlayReady (licensing): clientul se da
-# numai sub contractul Final Product License, cu taxe, firmelor, cu certificatul Microsoft al fiecarui produs; canalele
-# DVB-I protejate din registre (AnixeTV, Action 24, RTL) sunt numai PlayReady. Nu orice DRM e PlayReady: "de obicei".
-# Acelasi text in pagina web Priveste (HdsWebControl/internet_web.py).
-TXT_DRM_LICENTA = N_("De obicei, protecția este PlayReady, de la Microsoft. Licența lui este contra cost și se dă numai producătorilor de receptoare, așa că o imagine gratuită ca a noastră nu o poate include.")
 _HTTP = re.compile(r"\bhttp-(\d{3})\b")
 PENTRU_CANAL = {
 	TXT_REFUZ: TXT_CANAL_REFUZ,
@@ -498,77 +489,15 @@ def verdictDinInfo(info, cale="", canal=False):
 	v = verdict(motiv, video, sunet, esteFlux(cale) or canal, canal, not _adresaLocala(cale))
 	if v is not None and v.refuza and v.fel not in ("decodor", "pipeline") and _releuServer(cale):
 		v = verdictServer(v, cale)
-	if v is not None and v.refuza and v.fel not in ("decodor", "pipeline") and esteFlux(cale):
-		url = _manifestFlux(cale)
-		if _protejatDrm(cale):
-			v = verdictDrm(v.tehnic, canal)
-		elif url is not None and not _adresaLocala(cale):
-			_cereProbaDrm(url)
+	if v is not None and v.refuza and v.fel not in ("decodor", "pipeline") and esteFlux(cale) and _protejatDrm(cale):
+		v = verdictDrm(v.tehnic)
 	return v
 
 
-# DRM1 (TODO 26.11 DRM1, TDN0212G 02.12.2026): un flux DASH sau HLS dintr-o lista .m3u sau dintr-un plugin (nu DVB-I) n-are
-# incercarea din casa, deci unul criptat cu DRM ramanea „redarea n-a pornit” si se relua la nesfarsit. La primul refuz al unui
-# asemenea flux, manifestul se citeste o data, pe un fir (ecranul nu asteapta), cu aceeasi incercare ca la DVB-I
-# (HdsDvbIIncercare.incearca); numai un DRM gasit se noteaza (HdsDvbIDate.noteazaIncercari), iar verdictul urmator (reluarea)
-# spune „Canal protejat (DRM)” si HdsIptvReconectare nu mai reia (HdsDvbIDate.protejatDrm gaseste adresa si cu antetele
-# listei dupa # sau |). O adresa se citeste o data pe pornire; numai cand reteaua n-a raspuns deloc se poate citi din nou.
-_DRM_CERUTE = set()
-MOTIVE_RETEA = ("timeout", "dns", "tls", "network")
-
-
-def _manifestFlux(cale):
-	"""adresa unui manifest DASH (.mpd) sau HLS (.m3u8), fara antetele puse dupa # sau |; altfel None"""
-	c = (cale or "").split("#", 1)[0].split("|", 1)[0].strip()
-	if not c.lower().startswith(("http://", "https://")):
-		return None
-	return c if c.split("?", 1)[0].lower().endswith((".mpd", ".m3u8")) else None
-
-
-def _probaDrm(url):
-	"""pe firul probei: manifestul citit o data; se scrie numai rezultatul DRM (restul nu atinge incercarile DVB-I)"""
-	try:
-		from Components import HdsDvbIIncercare as I
-		from Components import HdsDvbIDate as D
-		stare, cod, diagnostic = I.incearcaDetaliat(url)
-		if stare == I.NU_RASPUNDE and diagnostic.get("motiv") in MOTIVE_RETEA:
-			# fara retea (nu un manifest stricat): adresa se poate citi din nou la refuzul urmator
-			_DRM_CERUTE.discard(url)
-		if stare == I.DRM:
-			D.noteazaIncercari({url: (stare, cod)})
-			print("[HdsFilmRedare] DRM: manifestul fluxului cere DRM (HTTP %d); verdictul urmator il spune" % cod)
-		return stare
-	except Exception as e:
-		_DRM_CERUTE.discard(url)
-		print("[HdsFilmRedare] proba DRM: %s" % type(e).__name__)
-		return None
-
-
-def _cereProbaDrm(url):
-	"""porneste proba DRM pe un fir, o singura data pentru o adresa; True cand a pornit-o"""
-	if url in _DRM_CERUTE:
-		return False
-	_DRM_CERUTE.add(url)
-	try:
-		import threading
-		fir = threading.Thread(target=_probaDrm, args=(url,), name="HdsFilmRedareDrm")
-		fir.daemon = True
-		fir.start()
-		return True
-	except Exception as e:
-		_DRM_CERUTE.discard(url)
-		print("[HdsFilmRedare] proba DRM nepornita: %s" % type(e).__name__)
-		return False
-
-
-def verdictDrm(tehnic="", canal=True):
-	"""DRM1: the stream is encrypted with DRM (found by the home check, or by the manifest check of HdsFilmRedare for
-	DASH/HLS from other lists): "Canal protejat (DRM)" instead of the generic refusal, "Film protejat (DRM)" for a film
-	(canal=False, TDN0212G); felul "drm" is not transient, so Components/HdsIptvReconectare does not retry."""
-	if not canal:
-		return Verdict("drm", True, _t(TXT_DRM_FILM_TITLU), _t(TXT_DRM_FILM), tehnic)
-	# DRL0412A: la canal si de ce (licenta PlayReady); fereastra de mesaj creste pana la 9 randuri, apoi trece pe pagini
-	return Verdict("drm", True, _t(TXT_DRM_TITLU), _t(TXT_DRM) + " " + _t(TXT_DRM_LICENTA), tehnic)
+def verdictDrm(tehnic=""):
+	"""DRM1: the stream of a DVB-I channel is encrypted with DRM (found by the home check): "Canal protejat (DRM)"
+	instead of the generic refusal; felul "drm" is not transient, so Components/HdsIptvReconectare does not retry."""
+	return Verdict("drm", True, _t(TXT_DRM_TITLU), _t(TXT_DRM), tehnic)
 
 
 def _protejatDrm(cale):

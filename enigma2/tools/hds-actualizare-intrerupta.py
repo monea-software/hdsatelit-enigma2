@@ -412,57 +412,24 @@ def intrari_verificate(surse):
 
 
 def compara_versiuni(a, b):
-	"""Ordinea opkg/dpkg: epoca, versiunea sursei, apoi revizia de dupa ultimul '-'.
-	Ramane independenta de modulele imaginii, care pot fi amestecate la recuperare.
-	"""
-	def numar(s):
-		s = s.lstrip('0')
-		return len(s), s
-
+	"""Comparatia lui opkg/dpkg, suficienta pentru versiunile noastre (epoca, apoi bucati de cifre si litere)"""
 	def epoca(v):
 		e, semn, rest = v.partition(':')
-		return (numar(e), rest) if semn and e and all('0' <= c <= '9' for c in e) else (numar('0'), v)
+		return (int(e), rest) if semn and e.isdigit() else (0, v)
 
-	def cifra(c):
-		return '0' <= c <= '9'
-
-	def ordine(c):
-		if c == '~':
-			return -1
-		if not c or cifra(c):
-			return 0
-		return ord(c) if 'A' <= c <= 'Z' or 'a' <= c <= 'z' else ord(c) + 256
-
-	def parte(x, y):
-		i = j = 0
-		while i < len(x) or j < len(y):
-			while (i < len(x) and not cifra(x[i])) or (j < len(y) and not cifra(y[j])):
-				cx = x[i] if i < len(x) else ''
-				cy = y[j] if j < len(y) else ''
-				ox, oy = ordine(cx), ordine(cy)
-				if ox != oy:
-					return -1 if ox < oy else 1
-				if cx and not cifra(cx):
-					i += 1
-				if cy and not cifra(cy):
-					j += 1
-			inceput_x, inceput_y = i, j
-			while i < len(x) and cifra(x[i]):
-				i += 1
-			while j < len(y) and cifra(y[j]):
-				j += 1
-			nx, ny = numar(x[inceput_x:i]), numar(y[inceput_y:j])
-			if nx != ny:
-				return -1 if nx < ny else 1
-		return 0
-
+	def bucati(s):
+		return [int(x) if x.isdigit() else x for x in re.findall(r'[0-9]+|[A-Za-z]+|[^0-9A-Za-z]', s)]
 	ea, ra = epoca(a)
 	eb, rb = epoca(b)
 	if ea != eb:
 		return -1 if ea < eb else 1
-	va, semn_a, rev_a = ra.rpartition('-')
-	vb, semn_b, rev_b = rb.rpartition('-')
-	return parte(va if semn_a else ra, vb if semn_b else rb) or parte(rev_a if semn_a else '', rev_b if semn_b else '')
+	for x, y in zip(bucati(ra), bucati(rb)):
+		if x == y:
+			continue
+		if isinstance(x, int) and isinstance(y, int):
+			return -1 if x < y else 1
+		return -1 if str(x) < str(y) else 1
+	return (len(bucati(ra)) > len(bucati(rb))) - (len(bucati(ra)) < len(bucati(rb)))
 
 
 # ---------------------------------------------------------------- hotararea

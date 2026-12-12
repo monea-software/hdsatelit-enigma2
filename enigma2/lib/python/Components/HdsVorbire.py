@@ -5,7 +5,6 @@
 import base64
 import json
 import queue
-import re
 import shutil
 import subprocess
 import struct
@@ -13,23 +12,12 @@ import threading
 import time
 import weakref
 
-BUCATA_S = 6.4
+BUCATA_S = 3.2
 MAX_AUDIO = 2 * 1024 * 1024
 MAX_VARSTA = 9.0
 TERMEN = 3.0
-# AS461 (SF8008, 05.12): Gemini (gemini-3.5-flash-lite) answered a 6.4 s chunk correctly in 4.4-4.8 s, 2.7-3.3 s with
-# thinkingLevel minimal, so the 3 s limit cut every request ("did not answer in time"). Only Gemini waits longer, never
-# past the age of the chunk (Anulare.ramas); Groq keeps TERMEN.
-TERMEN_GEMINI = 8.0
-# Smallest gap between two request STARTS to one service after a success: the free tiers allow about 20 (Groq) and
-# 15 (Gemini) requests a minute. Counted from the start, one chunk every BUCATA_S keeps up whatever the latency up to
-# BUCATA_S; counted from the end (until 05.12) 3-5 s + 4.1 s was more than a chunk and the next chunk was thrown away.
-PAS_SERVICIU = {"groq": 3.05, "gemini": 4.1}
 SERVICII = ("groq", "gemini")
 _lucratori = weakref.WeakSet()
-_modele_oprite = {}	# serviciu -> model turned off in the user's account (Groq 403 model_permission_blocked_org)
-_epoca_modele = [0]	# +1 when the settings or keys change: the receiver tells about a model again
-_fara_gandire = set()	# Gemini models that refused thinkingConfig (HTTP 400): sent without it from then on
 _alegere_nativa = False
 _cheie_asteptata = 0	# monotonic time until which a key check started from the web page may still save a key
 
@@ -80,83 +68,14 @@ def _traducere():
 	return HdsTraducereSubtitrari
 
 
-def _configuratie(T, s):
-	ordine = [s.serviciu.value] + [x for x in SERVICII if x != s.serviciu.value]
-	return {"tinta": T.limbaMeniului() if s.limba.value == "meniu" else s.limba.value,
-		"recunoastere": [T.configuratia(serviciu=x, cheile={}, legaturi={}) for x in ordine],
-		"traducere": T.lantul(cheile={}, legaturi={})}
-
-
-class _ConfiguratieMemorata:
-	def __init__(self):
-		self.radacini = None
-		self.elemente = []
-		self.cfg = None
-		self.versiune = 0
-		self.texte = []
-		self.valori_texte = None
-
-	def invalideaza(self, *args):
-		self.versiune += 1
-		self.cfg = None
-
-	def _dezleaga(self):
-		for element in self.elemente:
-			element.removeNotifier(self.invalideaza)
-		self.elemente = []
-		self.texte = []
-		self.valori_texte = None
-		self.radacini = None
-		self.invalideaza()
-
-	def citeste(self, T, s, radacini):
-		if self.radacini != radacini:
-			from Components.config import ConfigText
-			self._dezleaga()
-			elemente = list(s.dict().values()) + list(radacini[1].dict().values()) + [radacini[2]]
-			# Un apelant fara ConfigElement pastreaza calea directa.
-			if any(not callable(getattr(e, "addNotifier", None)) or
-					not callable(getattr(e, "removeNotifier", None)) for e in elemente):
-				return _configuratie(T, s)
-			for element in elemente:
-				element.addNotifier(self.invalideaza, initial_call=False)
-				self.elemente.append(element)
-			self.texte = [e for e in elemente if isinstance(e, ConfigText)]
-			self.radacini = radacini
-		# ConfigText.setValue nu cheama changed(); inclusiv atribuirea din web
-		# sau load/cancel trebuie observata la urmatorul pas.
-		valori_texte = tuple(e.value for e in self.texte)
-		if valori_texte != self.valori_texte:
-			self.invalideaza()
-			self.valori_texte = valori_texte
-		cfg = self.cfg
-		if cfg is None:
-			versiune = self.versiune
-			cfg = _configuratie(T, s)
-			if versiune == self.versiune and valori_texte == tuple(e.value for e in self.texte):
-				self.cfg = cfg
-		# Apelantul poate adauga filmul sau poate schimba copia primita.
-		return {"tinta": cfg["tinta"],
-			"recunoastere": [dict(c) for c in cfg["recunoastere"]],
-			"traducere": [dict(c) for c in cfg["traducere"]]}
-
-
-_configMemorata = _ConfiguratieMemorata()
-
-
 def configuratie():
 	# Main loop: only ConfigElements, never the key store or channel files.
 	T = _traducere()
 	s = initConfig()
-	try:
-		from Components.config import config
-		radacini = (s, T.initConfig(), config.osd.language)
-		if not callable(getattr(s, "dict", None)) or not callable(getattr(radacini[1], "dict", None)):
-			raise AttributeError("Configuratie fara sectiuni")
-	except (AttributeError, KeyError):
-		_configMemorata._dezleaga()
-		return _configuratie(T, s)
-	return _configMemorata.citeste(T, s, radacini)
+	ordine = [s.serviciu.value] + [x for x in SERVICII if x != s.serviciu.value]
+	return {"tinta": T.limbaMeniului() if s.limba.value == "meniu" else s.limba.value,
+		"recunoastere": [T.configuratia(serviciu=x, cheile={}, legaturi={}) for x in ordine],
+		"traducere": T.lantul(cheile={}, legaturi={})}
 
 
 class Date(object):
@@ -169,8 +88,6 @@ class Date(object):
 		self.la = 0
 		self.citita = -1
 		self.depozit = self.memorie = None
-		self._trezeste = threading.Event()
-		self._ocupat = False
 
 	@property
 	def copie(self):
@@ -185,27 +102,10 @@ class Date(object):
 		if cfg != self.cerere:
 			self.cerere = cfg
 			self.invalideaza()
-		if not self._ocupat and (self.citita != self.versiune or time.monotonic() - self.la >= 1):
-			if self.fir is None or not self.fir.is_alive():
-				from Tools.HdsFirFundal import FirFundal
-				self.fir = FirFundal(target=self._buclaDate, name="HdsVorbireDisc")
-				try:
-					self.fir.start()
-				except Exception:
-					self.fir = None
-					return self.copie
-			self._ocupat = True
-			self._trezeste.set()
+		if (self.fir is None or not self.fir.is_alive()) and (self.citita != self.versiune or time.monotonic() - self.la >= 1):
+			self.fir = threading.Thread(target=self._lucru, name="HdsVorbireDisc", daemon=True)
+			self.fir.start()
 		return self.copie
-
-	def _buclaDate(self):
-		while True:
-			self._trezeste.wait()
-			self._trezeste.clear()
-			try:
-				self._lucru()
-			finally:
-				self._ocupat = False
 
 	def _lucru(self):
 		from Components import HdsPisteLimbi as P
@@ -256,60 +156,7 @@ class Date(object):
 _date = Date()
 
 
-def modeleOprite():
-	"""{serviciu: model} turned off in the user's account, as the worker saw it last (a copy)"""
-	return dict(_modele_oprite)
-
-
-def modelOpritAcum():
-	"""(serviciu, model, alt) for the first service whose model is turned off in the account; alt = another
-	recognition service with a key that listens meanwhile, or None. None when no model is off."""
-	oprite = modeleOprite()
-	if not oprite:
-		return None
-	serv = sorted(oprite)[0]
-	cfg = _date.copie or {}
-	alt = next((c["serviciu"] for c in cfg.get("recunoastere", []) if c.get("cheie") and c["serviciu"] not in oprite), None)
-	return serv, oprite[serv], alt
-
-
-def textAscultaAlt(alt):
-	return _t("Până atunci ascult cu %s.") % _traducere().numeServiciu(alt) if alt else ""
-
-
-def textModelOprit(serviciu, model, alt=None):
-	"""what happened, the exact step and, when another service with a key still listens, who listens meanwhile"""
-	T = _traducere()
-	return " ".join(x for x in (T.textModelOprit(serviciu, model), T.textPasModel(serviciu, model), textAscultaAlt(alt)) if x)
-
-
-def gandireGemini(model):
-	"""thinkingConfig for a Gemini recognition request, or None. AS461 (05.12): gemini-3.5-flash-lite refuses
-	thinkingBudget 0 (HTTP 400) and answers in 2.7-3.3 s with thinkingLevel minimal instead of 4.4-4.8 s. Models 3 and
-	newer: minimal on flash, low on the others (minimal is a flash level); 2.5-flash: thinkingBudget 0, as the subtitle
-	translator. A model that refused it once (gandireRefuzata) goes without."""
-	m = str(model or "")
-	if m in _fara_gandire:
-		return None
-	v = re.search(r"gemini-(\d+)", m)
-	if v and int(v.group(1)) >= 3:
-		return {"thinkingLevel": "minimal" if "flash" in m else "low"}
-	if "2.5-flash" in m:
-		return {"thinkingBudget": 0}
-	return None
-
-
-def gandireRefuzata(cod, raw):
-	"""HTTP 400 about the thinking settings (the model does not know that level or budget)"""
-	try:
-		return cod == 400 and b"thinking" in bytes(raw[:4096]).lower()
-	except (TypeError, ValueError):
-		return False
-
-
 def setariSchimbate():
-	_modele_oprite.clear()
-	_epoca_modele[0] += 1
 	_date.invalideaza()
 	# Safe from either thread: these are Python events and queues, not service objects.
 	for lucrator in list(_lucratori):
@@ -539,7 +386,7 @@ def converteste(date, fel, stop, executabil=None):
 	if not format_ or len(date) > MAX_AUDIO or stop.is_set():
 		raise ValueError("format")
 	p = subprocess.Popen([exe, "-nostdin", "-v", "error", "-threads", "1", "-f", format_, "-i", "pipe:0",
-		"-t", str(BUCATA_S + 0.8), "-ac", "1", "-ar", "16000", "-threads", "1", "-f", "s16le", "pipe:1"],
+		"-t", "4", "-ac", "1", "-ar", "16000", "-threads", "1", "-f", "s16le", "pipe:1"],
 		stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 	try:
 		try:
@@ -548,7 +395,7 @@ def converteste(date, fel, stop, executabil=None):
 			p.kill()
 			p.communicate()
 			raise ValueError("conversie")
-		if p.returncode or stop.is_set() or not raw or len(raw) > int((BUCATA_S + 0.8) * 32000):
+		if p.returncode or stop.is_set() or not raw or len(raw) > 128000:
 			raise ValueError("conversie")
 		return wavPcm(raw, 16000, 1)
 	finally:
@@ -640,75 +487,13 @@ def antetMp3(b, i):
 	return ((144000 if v == 3 else 72000) * bitrates[idx] // rate + ((b[i + 2] >> 1) & 1), bitrates[idx], rate, 1152 if v == 3 else 576)
 
 
-def limbaRecunoscuta(value):
-	from Components import HdsTraducereSubtitrari as T
-	value = value.strip().casefold()
-	if re.fullmatch(r'[a-z]{2,3}(?:[-_][a-z]{2,4})?', value):
-		return T.cod2(value)
-	names = {name.casefold(): code for code, name in T.LIMBI_TINTA}
-	names.update({'slovak': 'sk', 'farsi': 'fa', 'mandarin': 'zh'})
-	return names.get(value, '')
-
-
-def raspunsRecunoastere(j):
-	# Accepted forms: one object with both text and language (Groq verbose_json, the Gemini schema), or an array of
-	# such segments; an empty array is silence. Anything else (null, a missing field, an element that is not an
-	# object, nested arrays) is a bad response: ValueError, a service error for _trimiteLot, never text (VRL0312A).
-	if isinstance(j, list):
-		if not j:
-			return "", ""
-		if len(j) > 64:
-			raise ValueError("raspuns: prea multe segmente")
-		if not all(isinstance(x, dict) for x in j):
-			raise ValueError("raspuns: segment care nu e obiect")
-		rez = [raspunsRecunoastere(x) for x in j]
-		limbi = {limba for text, limba in rez if text and limba}
-		if len(limbi) > 1:
-			raise ValueError("raspuns: limbi diferite")
-		return " ".join(text for text, limba in rez if text)[:1200], next(iter(limbi), "")
-	if not isinstance(j, dict):
-		raise ValueError("raspuns: obiect asteptat")
-	if "text" not in j or "language" not in j:
-		raise ValueError("raspuns: text sau limba lipsa")
-	text, lang = j["text"], j["language"]
-	if not isinstance(text, str) or not isinstance(lang, str):
-		raise ValueError("raspuns: text sau limba invalida")
-	return text.strip()[:1200], limbaRecunoscuta(lang)
-
-
-def textGemini(j):
-	"""the JSON text of the first Gemini generateContent candidate; any other shape is a bad response (ValueError)"""
-	if not isinstance(j, dict):
-		raise ValueError("raspuns: obiect Gemini asteptat")
-	candidati = j.get("candidates")
-	if not isinstance(candidati, list) or not candidati or not isinstance(candidati[0], dict):
-		raise ValueError("raspuns: fara candidat")
-	continut = candidati[0].get("content")
-	parti = continut.get("parts") if isinstance(continut, dict) else None
-	if not isinstance(parti, list) or not parti or not all(isinstance(p, dict) for p in parti):
-		raise ValueError("raspuns: candidat fara parti")
-	texte = [p.get("text", "") for p in parti if p.get("thought") is not True]
-	if not all(isinstance(t, str) for t in texte):
-		raise ValueError("raspuns: parte cu text invalid")
-	return "".join(texte)
-
-
-def jsonRaspuns(raw):
-	try:
-		return json.loads(raw)
-	except (ValueError, TypeError):
-		raise ValueError("raspuns: JSON stricat")
-
-
 class Motor(object):
-	def __init__(self, cfg, trimite=None, ceas=time.monotonic, conversie=converteste, dormi=time.sleep):
+	def __init__(self, cfg, trimite=None, ceas=time.monotonic, conversie=converteste):
 		self.cfg, self.ceas = cfg, ceas
 		self.T = _traducere()
 		self.trimite = trimite or self.T.trimite
 		self.conversie = conversie
-		self.dormi = dormi
 		self.blocat = {}
-		self.ritm = {}		# serviciu -> end of the pace after its last success (PAS_SERVICIU, from the request start)
 		self.rec = self.T.Traducator(acum=ceas, cu_trezire=False)
 		self.tr = self.T.Traducator(acum=ceas, cu_trezire=False)
 
@@ -729,29 +514,12 @@ class Motor(object):
 				"--%s\r\nContent-Disposition: form-data; name=\"file\"; filename=\"audio.%s\"\r\nContent-Type: %s\r\n\r\n" %
 				(bord, bord, bord, ext, mime)).encode("ascii") + date + ("\r\n--%s--\r\n" % bord).encode("ascii")
 			return "https://api.groq.com/openai/v1/audio/transcriptions", {
-				"Authorization": "Bearer " + cfg["cheie"], "User-Agent": "HDSatelit-receptor", "Content-Type": "multipart/form-data; boundary=" + bord}, body
-		body = {"contents": [{"parts": [{"text": ("Translate the spoken words directly into the target language specified below. Silence or music: empty text. Return one JSON object with text (translated words only) and language (the target ISO 639-1 code). Target language: %s" % self.cfg["tinta"])},
+				"Authorization": "Bearer " + cfg["cheie"], "Content-Type": "multipart/form-data; boundary=" + bord}, body
+		body = {"contents": [{"parts": [{"text": "Transcribe only spoken words. Silence or music: empty text. Return JSON with text and language (ISO 639-1). Do not translate."},
 			{"inlineData": {"mimeType": mime, "data": base64.b64encode(date).decode("ascii")}}]}],
-			"generationConfig": {"temperature": 0, "maxOutputTokens": 512, "responseMimeType": "application/json",
-			"responseSchema": {"type": "OBJECT", "properties": {"text": {"type": "STRING"},
-				"language": {"type": "STRING"}}, "required": ["text", "language"]}}}
+			"generationConfig": {"temperature": 0, "maxOutputTokens": 512, "responseMimeType": "application/json"}}
 		model = cfg.get("model") or self.T.MODEL_GEMINI_IMPLICIT
-		gandire = gandireGemini(model)
-		if gandire:
-			body["generationConfig"]["thinkingConfig"] = gandire
 		return self.T.GEMINI_ADRESA % model, {"x-goog-api-key": cfg["cheie"], "Content-Type": "application/json"}, json.dumps(body).encode("utf-8")
-
-	def _asteaptaRitmul(self, durata, stop):
-		"""Wait on the worker thread for the pace of a service (at most `durata`, counted in sleeps, not on the clock,
-		so a stopped clock cannot hold it); False when the chunk was cancelled meanwhile (zap, age, stop)."""
-		dormit = 0.0
-		while dormit < durata:
-			if stop.is_set():
-				return False
-			pas = min(0.05, durata - dormit)
-			self.dormi(pas)
-			dormit += pas
-		return not stop.is_set()
 
 	def _lant(self, lant, stop, executa=None, text="", limba=""):
 		T = self.T
@@ -766,92 +534,37 @@ class Motor(object):
 		self.eroare = err
 		return rez, lot.cfg
 
-	def _libere(self, acum):
-		"""the recognition services not held now: a chunk that finds them all held only by the pace after a
-		success waits for the first one (AS461, 05.12: it was thrown away, "recognition failed: services []", and short
-		phrases were missing); held by an error (quota, key, model, network) they are skipped, as before. Only services
-		with a key count: the configuration always lists both, and a keyless one that is never held would hide the
-		pace of the other (with only a Gemini key the chunk was still thrown away)."""
-		rec = [c for c in self.cfg["recunoastere"] if c.get("cheie")]
-		lant = [c for c in rec if self.blocat.get(c["serviciu"], 0) <= acum]
-		if lant:
-			return lant, 0.0
-		pas = dict((c["serviciu"], self.ritm[c["serviciu"]]) for c in rec if c["serviciu"] in self.ritm and
-			acum < self.ritm[c["serviciu"]] and self.blocat.get(c["serviciu"], 0) <= self.ritm[c["serviciu"]])
-		if not pas:
-			return [], 0.0
-		pana = min(pas.values())
-		return [c for c in rec if pas.get(c["serviciu"], pana + 1) <= pana], pana - acum
-
 	def recunoaste(self, date, fel, stop):
 		if not date or len(date) > MAX_AUDIO or stop.is_set():
 			return "", "", "oprit"
-		inceput = {}
-		rezerva = set()		# services followed in this chain by another service with a key
 		def executa(cfg, termen):
 			serv = cfg["serviciu"]
-			if serv == "gemini":
-				# up to TERMEN_GEMINI, never past the age of the chunk, and leaving TERMEN to the next service
-				ramas = getattr(stop, "ramas", None)
-				if callable(ramas):
-					termen = max(termen, min(TERMEN_GEMINI, ramas() - (TERMEN if serv in rezerva else 0)))
-				else:
-					termen = max(termen, TERMEN_GEMINI)
 			try:
 				url, headers, body = self._cerere(cfg, date, fel, stop)
 			except ValueError:
 				raise self.T.EroareTraducere(self.T.E_LIMBA, "format")
 			if stop.is_set():
 				raise self.T.EroareTraducere(self.T.E_TERMEN, "oprit")
-			inceput[serv] = self.ceas()
 			r = self.trimite(url, headers, body, termen)
 			cod, raw = r
-			model = cfg.get("model") or self.T.MODEL_GEMINI_IMPLICIT
-			if serv == "gemini" and gandireRefuzata(cod, raw) and gandireGemini(model) is not None:
-				# the thinking level is not known to this model: once more without it, and so from now on
-				_fara_gandire.add(model)
-				_jurnal("gemini %s refused the thinking setting; sent without it from now on" % model)
-				url, headers, body = self._cerere(cfg, date, fel, stop)
-				if stop.is_set():
-					raise self.T.EroareTraducere(self.T.E_TERMEN, "oprit")
-				r = self.trimite(url, headers, body, termen)
-				cod, raw = r
 			if cod != 200:
 				wait, zilnic = self.T.asteptareDinRaspuns(cod, getattr(r, "antete", {}), raw) if cod == 429 else (None, False)
 				if zilnic:
 					wait = max(wait or 0, self.T.panaLaMiezulNoptiiPacific() if serv == "gemini" else self.T.panaLaMiezulNoptiiUtc())
-				fel_e = self.T.felEroareHttp(serv, cod, raw)
-				oprit = self.T.modelOpritInCont(raw) if fel_e == self.T.E_LIPSA else None
-				if oprit is not None:
-					# AS461: Groq 403 model_permission_blocked_org = Whisper turned off in the user's Groq account
-					oprit = oprit or ("whisper-large-v3-turbo" if serv == "groq" else model)
-					_modele_oprite[serv] = oprit
-					cauza, pas = self.T.textModelOprit(serv, oprit), self.T.textPasModel(serv, oprit)
-					raise self.T.EroareTraducere(fel_e, cauza + " " + pas, cod, cauza=cauza, ce_faci=pas)
-				raise self.T.EroareTraducere(fel_e, "serviciu", cod, wait, zilnic)
-			j = jsonRaspuns(raw)
+				raise self.T.EroareTraducere(self.T.felEroareHttp(serv, cod, raw), "serviciu", cod, wait, zilnic)
+			j = json.loads(raw.decode("utf-8"))
 			if serv == "gemini":
-				j = jsonRaspuns(textGemini(j))
-			text, lang = raspunsRecunoastere(j)
-			if serv == "gemini" and text and lang != self.cfg["tinta"]:
-				raise ValueError("raspuns: limba tinta incorecta")
-			_modele_oprite.pop(serv, None)
+				j = json.loads("".join(p.get("text", "") for p in j["candidates"][0]["content"]["parts"]))
+			text, lang = j.get("text", ""), j.get("language", "")
+			if not isinstance(text, str) or not isinstance(lang, str):
+				raise ValueError("raspuns")
 			return text.strip()[:1200], self.T.cod2(lang), serv
-		lant, asteapta = self._libere(self.ceas())
-		if asteapta > 0 and not self._asteaptaRitmul(asteapta, stop):
-			return "", "", "oprit"
-		cu_cheie = [c["serviciu"] for c in lant if c.get("cheie")]
-		rezerva.update(cu_cheie[:-1])
+		lant = [c for c in self.cfg["recunoastere"] if self.blocat.get(c["serviciu"], 0) <= self.ceas()]
 		rez, c = self._lant(lant, stop, executa)
 		for serv, b in self.rec.blocat.items():
 			self.blocat[serv] = b[0] or self.ceas() + 3600
 		if rez is not None:
-			if rez[0] and self.ceas() >= getattr(self, "_rezultat_jurnal_la", 0):
-				self._rezultat_jurnal_la = self.ceas() + 60
-				_jurnal("recognition result: %s language %s chars %d" % (c["serviciu"], rez[1], len(rez[0])))
-			s = c["serviciu"]
-			self.ritm[s] = inceput.get(s, self.ceas()) + PAS_SERVICIU.get(s, 0)
-			self.blocat[s] = self.ritm[s]
+			self.blocat[c["serviciu"]] = self.ceas() + (3.05 if c["serviciu"] == "groq" else 0)
 		elif not stop.is_set():
 			e = getattr(self, "eroare", None)
 			semn = ([x["serviciu"] for x in lant], getattr(e, "fel", None), getattr(e, "cod", None),
@@ -859,8 +572,6 @@ class Motor(object):
 			if semn != getattr(self, "spus", None):
 				self.spus = semn
 				_jurnal("recognition failed: services %s, %s HTTP %s %s" % semn)
-			if any(x["serviciu"] in _modele_oprite for x in self.cfg["recunoastere"]):
-				return "", "", "model"
 		return rez or ("", "", "serviciu")
 
 	def traduce(self, text, limba, stop):
@@ -869,9 +580,6 @@ class Motor(object):
 		if limba == self.cfg["tinta"]:
 			return text
 		rez, c = self._lant(self.cfg["traducere"], stop, text=text, limba=limba)
-		if rez and not getattr(self, "_traducere_jurnal_pusa", False):
-			self._traducere_jurnal_pusa = True
-			_jurnal("speech translated: %s -> %s chars %d" % (limba, self.cfg["tinta"], len(rez[0])))
 		return rez[0] if rez else ""
 
 
@@ -883,10 +591,6 @@ class Anulare(object):
 	def is_set(self):
 		w = self.lucrator
 		return w.stop.is_set() or w.versiune != self.versiune or w.ceas() - self.la > MAX_VARSTA
-
-	def ramas(self):
-		"""seconds until the chunk is too old to be shown (a longer request would be thrown away)"""
-		return MAX_VARSTA - (self.lucrator.ceas() - self.la)
 
 
 class Lucrator(object):
@@ -948,12 +652,6 @@ def _jurnal(text):
 
 
 TACERE_PES_S = 2.0	# a PES filter silent this long (from the start or after a few bytes) is replaced by a TS filter
-# PRF0112B: on ZGEMMA H8.2H Plus the TS tap of one audio PID woke the reader ~85 times a second with 1-2 packets, and
-# each wake ran the whole Python chain (FiltruTs, Pes, Cadre): the HdsVorbireAudio thread took 14-20% of a core. After a
-# short read the reader now waits ADUNARE_S so the driver gathers more packets (the 64 KB demux buffer holds ~2 s of
-# one audio PID). Chunks for recognition are BUCATA_S long, so the extra wait does not change what is sent or when.
-ADUNARE_S = 0.08
-CITIRE_SCURTA = 8192
 
 
 class Cititor(object):
@@ -1005,8 +703,6 @@ class Cititor(object):
 					for audio, fel in cadre.adauga(pes.adauga(date)):
 						ultim_audio = time.monotonic()
 						puneUltima(self.lucrator.intrare, (time.monotonic(), audio, fel, versiune))
-					if len(date) < CITIRE_SCURTA:
-						self.lucrator.stop.wait(ADUNARE_S)
 				elif (ts is None and hasattr(self.sursa, "iesire") and
 						time.monotonic() - ultim > TACERE_PES_S):
 					self.sursa.inchide()
@@ -1078,7 +774,7 @@ class CititorPlayer(object):
 				if fel == "pcm":
 					if not (8000 <= rate <= 96000 and 1 <= ch <= 8):
 						continue
-					marime = int(rate * BUCATA_S) * ch * 2
+					marime = (rate * 32 // 10) * ch * 2
 					if marime + 44 > MAX_AUDIO:
 						self.detaliu = "player: PCM %d Hz x %d too large" % (rate, ch)
 						self.motiv = "format"

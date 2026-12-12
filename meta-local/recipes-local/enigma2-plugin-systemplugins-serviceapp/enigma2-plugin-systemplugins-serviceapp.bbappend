@@ -23,11 +23,6 @@ SRC_URI = "git://github.com/oe-mirrors/serviceapp.git;branch=sig3;protocol=https
            file://0007-serviceapp-hds-uri-live.patch \
            "
 # TDR3B: variante HLS cu port, ../, query si gazda relativa; seek refuzat fara durata pozitiva.
-# 04.12.2026 (SVA0412A, dovedit de SLT0412A): cu 0007, evStart vine inaintea playerului si ServiceApp nu trimitea niciodata
-# evSeekableStatusChanged, deci InfoBarSeek lasa tastele de salt, << >>, PAUZA si PLAY moarte tot filmul (MoviePlayer,
-# MediaPlayer, MediaPlayer2). 0007 intreaba acum lungimea dupa pornirea playerului (250 ms 10 s, apoi 2 s pana la ~1 min) si
-# trimite evSeekableStatusChanged cand e pozitiva; un flux in direct ramane nederulabil. PR r20; proba PC:
-# teste/test_sva0412a_serviceapp_derulabil_080.py.
 # 29.11.2026 (HLS3, AS283, Vu+ Solo 4K 0.8.0): un master cu un grup AUDIO extern referit ramane intreg pentru
 # exteplayer3/gstplayer, inclusiv cand inlocuiesc servicemp3. Playerul alege video si audio asociat, cu toate limbile.
 # Exploratorul continua sa aleaga variantele fara audio extern. PR r15; probe PC: test_jrn_hls3_audio_separat_080.py.
@@ -66,9 +61,7 @@ RDEPENDS:${PN}:remove = "enigma2"
 PE = "1"
 # Rebuilds for a new Enigma2 ABI must also upgrade an installed package with the same upstream revision.
 PKGV = "${PV}+hds${DISTRO_VERSION}"
-# 04.12.2026 (UNI0412C, la unirea in stratul r10): r20 e publicat pe feed din ramura sva0412a-strat; seria r10 il
-# reface cu alta amprenta, deci PR r21, ca opkg sa vada o versiune mai noua decat r20 de pe feed.
-PR = "r21"
+PR = "r19"
 # The ABI generation also covers rebuilds from the public source repository.
 RDEPENDS:${PN}:append = " enigma2-hdsatelit (>= 0.8.0+git57) gstplayer"
 CXXFLAGS:remove = "-std=c++11"

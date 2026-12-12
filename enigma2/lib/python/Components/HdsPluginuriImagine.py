@@ -29,42 +29,6 @@ def _cale(radacina, cale):
 	return os.path.join(radacina, cale.lstrip('/')) if radacina and radacina != '/' else cale
 
 
-def verificaFisiereImagine(radacina='/'):
-	"""Doar inventarul pachetului nostru; pe lucrator, fara a deschide codul altor extensii.
-
-	Prinde si inlocuirea unui dosar propriu cu bytecode strain, cand sursele
-	din lista pachetului lipsesc. Probele active si pluginurile optionale scoase
-	sunt excluse de acelasi verificator folosit la Repararea imaginii.
-	"""
-	try:
-		from Components import HdsActualizari as A
-	except ImportError:
-		import HdsActualizari as A
-	conf = A.P.citeste_configurarea(radacina)
-	lipsa = A.fisiere_lipsa(radacina, conf, 'enigma2-hdsatelit')
-	rez = set()
-	for cale in lipsa:
-		if '/Plugins/' in cale and cale.endswith(('.py', '.pyc', '.pyo')):
-			cheie = _cheie(cale)
-			if cheie:
-				rez.add(cheie)
-	return sorted(rez)
-
-
-def textFisiereImagine():
-	return _("Lipsesc fișiere ale extensiei din imagine. Le poți pune la loc din Actualizare software > Repară imaginea.")
-
-
-def avertismentePluginuri(plugins):
-	"""Aceeasi stare persistenta in Extensii si in web, chiar dupa inchiderea ferestrei."""
-	rez = list(getattr(plugins, 'warnings', None) or [])
-	for nume in getattr(plugins, 'fisiereImagineLipsa', None) or ():
-		rand = (nume, textFisiereImagine())
-		if rand not in rez:
-			rez.append(rand)
-	return rez
-
-
 def pachetProtejat(name):
 	try:
 		from Components.HdsPluginPolicy import PROTECTED
@@ -130,6 +94,7 @@ ID_MENIU_REFERINTA = {
 	"software_menu": ("software_manager", "advanced_software"),
 	"video_audio": ("video_menu",),
 	"harddisk": ("rec", "timermenu"),
+	"setup": ("epg",),
 	"hds_epg": ("epg",),
 }
 
@@ -146,19 +111,6 @@ def pluginuriInPrincipal():
 		return True
 
 
-def _intrareServiceApp():
-	"""Accesul optional al imaginii, cu actiunea extensiei deja incarcate."""
-	from importlib import import_module
-	try:
-		main = getattr(import_module('Plugins.SystemPlugins.ServiceApp.plugin'), 'main', None)
-	except Exception as eroare:
-		print("[HdsPluginuriImagine] ServiceApp: %s" % eroare)
-		return None
-	if callable(main):
-		return (_("ServiceApp"), main, 'hds_serviceapp', 45)
-	return None
-
-
 def meniuriUtilizator(plugins, menuid):
 	"""Intrarile de meniu adaugate de pluginurile omului, in ordinea lor (si cele cerute pe id-urile de referinta ale
 	meniului; o intrare data de acelasi plugin pe doua id-uri apare o singura data)."""
@@ -169,19 +121,8 @@ def meniuriUtilizator(plugins, menuid):
 	ascunse = hiddenPluginPaths()
 	iduri = (menuid,) + ID_MENIU_REFERINTA.get(menuid, ())
 	rez = []
-	serviceapp_vazut = False
 	for plugin in plugins.getPlugins(PluginDescriptor.WHERE_MENU):
-		cale = _cheie(getattr(plugin, 'path', ''))
-		if cale in ascunse:
-			continue
-		if cale == 'SystemPlugins/ServiceApp':
-			# Numai ServiceApp are locul propriu aici; aliasurile rec/timermenu
-			# raman pentru celelalte extensii de inregistrare, in Stocare.
-			if menuid == 'internet_sources' and not serviceapp_vazut:
-				serviceapp_vazut = True
-				intrare = _intrareServiceApp()
-				if intrare is not None:
-					rez.append(intrare)
+		if _cheie(getattr(plugin, 'path', '')) in ascunse:
 			continue
 		if pluginImagine(getattr(plugin, 'path', '')):
 			continue
@@ -201,14 +142,5 @@ def meniuriUtilizator(plugins, menuid):
 				vazute.add(cheie)
 				if getattr(plugin, 'path', '').replace('\\', '/').rstrip('/').lower().endswith('/m3uiptv') and x[0] == 'IPTV':
 					x = (_("M3UIPTV settings"),) + tuple(x[1:])
-				if menuid == 'setup' and len(x) >= 4:
-					# Accesul IPTV al imaginii ramane primul; extensiile isi pastreaza
-					# numele si actiunea, separat, si pe ecran si in web.
-					id_intrare = 'ext.' + x[2] if x[2] == 'hds_iptv_principal' else x[2]
-					try:
-						greutate = max(10, int(x[3] or 50))
-					except (TypeError, ValueError):
-						greutate = 50
-					x = tuple(x[:2]) + (id_intrare, greutate) + tuple(x[4:])
 				rez.append(x)
 	return rez

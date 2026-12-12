@@ -51,7 +51,6 @@ is usually caused by not marking PSignals as immutable.
 #include <lib/service/iservice.h>
 #include <lib/service/service.h>
 #include <lib/service/servicedvb.h>
-#include <lib/service/servicefcc.h>
 #include <lib/gdi/fb.h>
 #include <lib/gdi/font.h>
 #include <lib/gdi/gpixmap.h>
@@ -338,8 +337,6 @@ hds_AsCharPtr(PyObject *obj, char **cptr, int *alloc)
 %include <lib/service/event.h>
 %include <lib/service/iservice.h>
 %include <lib/service/service.h>
-%immutable eFCCServiceManager::m_fcc_event;
-%include <lib/service/servicefcc.h>
 
 // TODO: embed these...
 %immutable ePicLoad::PictureData;

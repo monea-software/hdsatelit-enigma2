@@ -10,7 +10,7 @@
 SUMMARY = "HD Satelit: pornirea mica de pe stick (Dreambox DM8000HD, DM800SE)"
 LICENSE = "MIT"
 PV = "0.1.0"
-COMPATIBLE_MACHINE = "^(dm8000|dm800se|dm500hd|dm800)$"
+COMPATIBLE_MACHINE = "^(dm8000|dm800se)$"
 
 inherit image image_types_nfi
 
@@ -56,10 +56,6 @@ hds_pornire_stick_verifica() {
 	kib=$(du -sk $r/boot | cut -f1)
 	lim=7000
 	[ "${MACHINE}" = dm800se ] && lim=3500
-	# DM500HD (DHD0412A): aceeasi partitie boot de 3840 KiB ca DM800SE
-	[ "${MACHINE}" = dm500hd ] && lim=3500
-	# DM800 (DHD0412A): aceeasi partitie boot de 3840 KiB
-	[ "${MACHINE}" = dm800 ] && lim=3500
 	[ "$kib" -lt "$lim" ] || bbfatal "pornirea mica: /boot are $kib KiB, peste $lim KiB"
 	true
 }

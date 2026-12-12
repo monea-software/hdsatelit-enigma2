@@ -8,34 +8,6 @@
 #include <lib/base/message.h>
 #include <sys/types.h>
 #include <lib/base/rawfile.h>
-#include <memory>
-#include <mutex>
-#include <condition_variable>
-#include <chrono>
-
-/* A playback probe has a deadline for each of its three forward transitions. Only PMT handlers explicitly
-   attach one; live demux readers and the descrambling loop never use it. */
-class eFilePushStartup
-{
-public:
-	enum { waiting = 0, pat = 1, pmt = 2, ready = 3 };
-	enum { TIMEOUT_MS = 15000 };
-	void advance(int phase, int pid = -1);
-	void cancel();
-	int phase();
-	int wait(int previous, bool eof = false);
-	int tables(unsigned char *buffer, int length, int blocksize);
-	static std::shared_ptr<eFilePushStartup> attach(iTsSource *source);
-	static std::shared_ptr<eFilePushStartup> find(iTsSource *source);
-	static void detach(iTsSource *source);
-private:
-	std::mutex m_lock;
-	std::condition_variable m_changed;
-	int m_phase = waiting;
-	int m_pid = -1;
-	std::chrono::steady_clock::time_point m_deadline =
-		std::chrono::steady_clock::now() + std::chrono::milliseconds(TIMEOUT_MS);
-};
 
 class iFilePushScatterGather
 {
@@ -85,10 +57,6 @@ public:
 	bool dvrLoop() const { return m_dvr_loop != 0; }
 	
 	enum { evtEOF, evtReadError, evtWriteError, evtUser };
-		/* the SoftCSA loop on the generic path (SCB0112A): the dvr has taken nothing since the thread started (sent
-		   about once a second while it lasts), and the first part it took after that. Far from evtUser + n, which the
-		   playback of eDVBChannel uses for its own events. */
-	enum { evtDvrRefused = evtUser + 100, evtDvrAccepted };
 	sigc::signal<void(int)> m_event;
 
 	void installSigUSR1Handler();
@@ -117,7 +85,6 @@ private:
 	enum { DVR_LOOP_PART = 348 * 188 }; /* 65424 bytes, whole packets, about the write of a playback (READ_SIZE) */
 
 	ePtr<iTsSource> m_source;
-	std::shared_ptr<eFilePushStartup> m_startup;
 
 	eFixedMessagePump<int> m_messagepump;
 

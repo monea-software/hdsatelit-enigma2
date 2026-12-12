@@ -930,27 +930,16 @@ static const char *hdsCaSystem(uint16_t caid)
 	return "";
 }
 
-/* Only a playable broadcast reference can carry DVB service and transport labels. */
-static bool hdsDvbServiceRow(const eServiceReference &ref)
-{
-	return ref.type == eServiceReference::idDVB && ref.path.empty() &&
-		!(ref.flags & (eServiceReference::isDirectory | eServiceReference::isMarker | eServiceReference::isGroup)) &&
-		ref.getUnsignedData(1) > 0 && ref.getUnsignedData(1) <= 0xFFFF;
-}
-
-/* SD, HD, UHD, Radio or Data by the service type in the reference (EN 300 468), "" for the other types */
+/* SD, HD, UHD, Radio or Data by the service type in the reference (EN 300 468 table 87), "" for the other types */
 std::string eListboxServiceContent::serviceTypeLabel(const eServiceReference &ref) const
 {
-	if (!hdsDvbServiceRow(ref))
-		return "";
 	switch (ref.getData(0))
 	{
 	case 0x01: case 0x16: case 0x17: case 0x18:
 		return m_type_sd;
 	case 0x11: case 0x19: case 0x1A: case 0x1B:
 		return m_type_hd;
-	/* 0x1F signals HEVC, which can be HD or UHD. Without component descriptors its resolution is unknown. */
-	case 0x20:
+	case 0x1F: case 0x20:
 		return m_type_uhd;
 	case 0x02: case 0x0A:
 		return m_type_radio;
@@ -960,78 +949,11 @@ std::string eListboxServiceContent::serviceTypeLabel(const eServiceReference &re
 	return "";
 }
 
-/* Small source symbols: own monochrome masks, no pixmap loading at paint time. */
-static int hdsSourceIconSize(int height, int width)
-{
-	int size = std::min(24, std::min(height - 8, width / 3 - 6));
-	return size >= 12 ? size : 0;
-}
-
-static void hdsDrawSourceIcon(gPainter &painter, int source, int x, int y, int size)
-{
-	static const unsigned short masks[3][16] = {
-		{0, 0x0038, 0x0028, 0x0038, 0x0040, 0x1880, 0x0d00, 0x0600,
-		 0x0700, 0x0f80, 0x1fc0, 0x3fe0, 0x0180, 0x0180, 0x07e0, 0},
-		{0, 0, 0x03c0, 0x0420, 0x0810, 0x1008, 0x300c, 0x300c,
-		 0x300c, 0x300c, 0x1008, 0x0810, 0x0420, 0x03c0, 0, 0},
-		{0, 0x0180, 0x0180, 0x7ffe, 0x0180, 0x3ffc, 0x0180, 0x1ff8,
-		 0x0180, 0x0180, 0x0180, 0x0180, 0x0180, 0x0180, 0x07e0, 0}
-	};
-	if (source < 1 || source > 3 || size < 12)
-		return;
-	for (int row = 0; row < 16; ++row)
-		for (int col = 0; col < 16; )
-		{
-			if (!(masks[source - 1][row] & (1 << col))) { ++col; continue; }
-			int begin = col++;
-			while (col < 16 && (masks[source - 1][row] & (1 << col))) ++col;
-			int left = begin * size / 16, top = row * size / 16;
-			painter.fill(eRect(x + left, y + top, col * size / 16 - left,
-				(row + 1) * size / 16 - top));
-		}
-}
-
 /* the marks of a DVB service row (setServiceMarks), "" for anything else: read from the service database at paint
    time, so CAIDs learned at a zap show at once */
-int eListboxServiceContent::serviceSource(const eServiceReference &ref)
-{
-	if (!hdsDvbServiceRow(ref))
-	return 0;
-	/* The channel database is already in memory. A namespace alone is not proof of a satellite transport;
-	   ATSC also shares the cable/terrestrial namespaces. Do not retain a guess when the channel disappears. */
-	int source = 0;
-	eDVBDB *db = eDVBDB::getInstance();
-	eDVBChannelID chid;
-	((const eServiceReferenceDVB&)ref).getChannelID(chid);
-	ePtr<iDVBFrontendParameters> parameters;
-	int system = -1;
-	if (db && !db->getChannelFrontendData(chid, parameters) && parameters && !parameters->getSystem(system))
-	{
-		switch (system)
-		{
-		case iDVBFrontend::feSatellite: source = 1; break;
-		case iDVBFrontend::feCable: source = 2; break;
-		case iDVBFrontend::feTerrestrial: source = 3; break;
-		case iDVBFrontend::feATSC:
-		{
-			eDVBFrontendParametersATSC atsc;
-			if (!parameters->getATSC(atsc))
-			{
-				if (atsc.system == eDVBFrontendParametersATSC::System_DVB_C_ANNEX_B)
-					source = 2;
-				else if (atsc.system == eDVBFrontendParametersATSC::System_ATSC)
-					source = 3;
-			}
-			break;
-		}
-		}
-	}
-	return source;
-}
-
 std::string eListboxServiceContent::serviceMarks(const eServiceReference &ref) const
 {
-	if (!m_service_marks || !hdsDvbServiceRow(ref))
+	if (!m_service_marks || ref.type != eServiceReference::idDVB || !ref.path.empty())
 		return "";
 	std::string marks;
 	if (m_service_marks & markCrypted)
@@ -1072,10 +994,11 @@ std::string eListboxServiceContent::serviceMarks(const eServiceReference &ref) c
 		if (!type.empty())
 			marks += (marks.empty() ? "" : "  ") + type;
 	}
-	if ((m_service_marks & markSource) && !(m_service_marks & markSourceIcon))
+	if (m_service_marks & markSource)
 	{
-		int kind = serviceSource(ref);
-		std::string source = kind == 1 ? m_mark_satellite : kind == 2 ? m_mark_cable : kind == 3 ? m_mark_terrestrial : "";
+		unsigned int orbpos = ref.getUnsignedData(4) >> 16;
+		const std::string &source = (orbpos == 0xFFFF) ? m_mark_cable : (orbpos == 0xEEEE) ? m_mark_terrestrial :
+			m_mark_satellite;
 		if (!source.empty())
 			marks += (marks.empty() ? "" : "  ") + source;
 	}
@@ -1505,37 +1428,24 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 		/* label of a service by its path (setPathLabel): kept free at the right end of the row; the row ends where the
 		   item ends (m_itemsize: without the scrollbar), even if the name area is wider */
 		std::string label;
-		int label_width = 0, label_right = 0, source_icon = 0, source_size = 0;
+		int label_width = 0, label_right = 0;
 		if (isPlayable && m_visual_mode == visModeComplex && m_element_font[celServiceInfo])
 		{
 			std::map<eServiceReference, std::string>::const_iterator rl = m_ref_labels.find(ref);
 			label = rl != m_ref_labels.end() ? rl->second : pathLabel(ref);
 			if (label.empty())
-			{
 				label = serviceMarks(ref);
-				if ((m_service_marks & (markSource | markSourceIcon)) == (markSource | markSourceIcon))
-				{
-					source_icon = serviceSource(ref);
-					if (source_icon)
-						source_size = hdsSourceIconSize(m_itemsize.height(), std::min(m_itemsize.width(), service_name_area.right()) - service_name_area.left() - mark_width);
-				}
-			}
-			if (!label.empty() || source_size)
+			if (!label.empty())
 			{
 				ePtr<eTextPara> measure = new eTextPara(eRect(0, 0, m_itemsize.width(), m_itemsize.height()));
 				measure->setFont(m_element_font[celServiceInfo]);
 				measure->renderString(label.c_str());
-				label_width = (label.empty() ? 0 : measure->getBoundBox().width()) + 16 + (source_size ? source_size + 6 : 0);
+				label_width = measure->getBoundBox().width() + 16;
 				const eRect &row = service_name_area;
 				label_right = row.left() + row.width();
 				if (m_itemsize.width() > 0 && m_itemsize.width() < label_right)
 					label_right = m_itemsize.width();
 				label_right -= mark_width;
-				if (m_service_marks & markSourceIcon)
-				{
-					int available = std::max(0, label_right - service_name_area.left());
-					label_width = std::min(label_width, std::min(available, std::max(available / 2, source_size + 22)));
-				}
 			}
 		}
 		/* where the labels at the right end of the row begin (0: none) */
@@ -1599,7 +1509,7 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				case celServiceInfo:
 				{
 					bool has_event = isPlayable && service_info && !service_info->getEvent(*m_cursor, evt) && !evt->getEventName().empty();
-					if (!has_event && label.empty() && !source_size)
+					if (!has_event && label.empty())
 						continue;
 					if (serviceAvail)
 					{
@@ -1608,35 +1518,22 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 						else if (selected && m_color_set[serviceDescriptionColorSelected])
 							painter.setForegroundColor(m_color[serviceDescriptionColorSelected]);
 					}
-					if (source_size)
-					{
-						painter.clip(eRect(offset.x(), offset.y(), m_itemsize.width(), m_itemsize.height()));
-						hdsDrawSourceIcon(painter, source_icon, offset.x() + label_right - source_size,
-							offset.y() + (m_itemsize.height() - source_size) / 2, source_size);
-						painter.clippop();
-					}
 					if (!label.empty())
 					{
 						/* right end of the row, vertically centered */
-						eRect where(label_right - label_width + 16, area.top(), std::max(0, label_width - 16 - (source_size ? source_size + 6 : 0)), area.height());
+						eRect where(label_right - label_width + 16, area.top(), label_width - 16, area.height());
 						ePtr<eTextPara> lpara = new eTextPara(where);
 						lpara->setFont(m_element_font[e]);
 						lpara->renderString(label.c_str());
 						lpara->realign(eTextPara::dirRight);
 						eRect lbox = lpara->getBoundBox();
-						if (m_service_marks & markSourceIcon)
-							painter.clip(eRect(offset.x() + where.left(), offset.y() + where.top(), where.width(), where.height()));
 						painter.renderPara(lpara, offset + ePoint(0, (area.height() - lbox.height()) / 2 - lbox.top()));
-						if (m_service_marks & markSourceIcon)
-							painter.clippop();
 						if (!has_event)
 							continue;
 					}
 					if (labels_left)
 						reserved = std::max(0, area.left() + area.width() - labels_left);
-					if (!has_event)
-						continue;
-					text = evt->getEventName();
+					text = '(' + evt->getEventName() + ')';
 					break;
 				}
 				}
@@ -1644,11 +1541,11 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				eRect tmp = area;
 				tmp.setWidth(tmp.width()-xoffs-reserved);
 				/* HDSatelit 0.7.5 (LCS): with the event column (setInfoColumn) the name ends before the column */
-				if (isPlayable && e == celServiceName && m_info_column > area.left() + xoffs + 8)
+				if (e == celServiceName && m_info_column > area.left() + xoffs + 8)
 					tmp.setWidth(std::min(tmp.width(), m_info_column - 8 - area.left() - xoffs));
 				/* HDSatelit 0.8.0 (API1): setColumnWidth, from the themes written for other images: the width of the name column
 				   after the number and the picon (setInfoColumn, when set, stays first) */
-				else if (isPlayable && e == celServiceName && m_info_column <= 0 && m_column_width > 8)
+				else if (e == celServiceName && m_info_column <= 0 && m_column_width > 8)
 					tmp.setWidth(std::min(tmp.width(), m_column_width - 8));
 				if (tmp.width() <= 0)
 					continue;
@@ -1657,7 +1554,7 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 				para->setFont(m_element_font[e]);
 				para->renderString(text.c_str());
 
-				if (isPlayable && e == celServiceName)
+				if (e == celServiceName)
 				{
 					eRect bbox = para->getBoundBox();
 					int name_width = bbox.width()+8;
@@ -1706,8 +1603,6 @@ void eListboxServiceContent::paint(gPainter &painter, eWindowStyle &style, const
 			}
 			else if (e == celServiceTypePixmap || e == celFolderPixmap || e == celMarkerPixmap)
 			{
-				if (e == celServiceTypePixmap && (m_service_marks & markSourceIcon) && !(ref.flags & eServiceReference::isGroup))
-					continue;
 				int orbpos = m_cursor->getUnsignedData(4) >> 16;
 				ePtr<gPixmap> &pixmap =
 					(e == celFolderPixmap) ? m_pixmaps[picFolder] :

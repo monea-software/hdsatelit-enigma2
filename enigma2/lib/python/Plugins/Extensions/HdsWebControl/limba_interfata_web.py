@@ -152,17 +152,9 @@ def _steaguri(coduri):
 def stare(Lg=None, cfg=None, nume=None, pe_stick=None):
 	"""Pentru GET /api/language-interface."""
 	Lg, cfg, nume = _limba(Lg), _config(cfg), _nume(nume)
-	el = cfg.osd.language
-	rez = {"result": True, "activa": Lg.getActiveLanguage() or cfg.osd.language.value,
-		"aleasa": getattr(el, "saved_value", el.value) or getattr(el, "default", el.value),
+	return {"result": True, "activa": Lg.getActiveLanguage() or cfg.osd.language.value,
 		"limbi": _limbi(Lg, cfg, nume, pe_stick),
 		"steaguri": _steaguri([c for c, d in _listaCuStick(Lg)])}
-	try:
-		from Components.HdsLimbiFeed import optiuni
-		rez["optiuni"] = optiuni()
-	except ImportError:
-		pass
-	return rez
 
 
 def seteaza(argumente, Lg=None, cfg=None, nume=None, configfile=None, cere=None, pe_stick=None):
@@ -170,13 +162,6 @@ def seteaza(argumente, Lg=None, cfg=None, nume=None, configfile=None, cere=None,
 	limba din feed (fara catalog) se salveaza la fel, iar receptorul o descarca singur, pe loc (cere)."""
 	Lg, cfg, nume = _limba(Lg), _config(cfg), _nume(nume)
 	cod = argumente.get("limba", "")
-	if any(c in argumente for c in ("hds_limbi_feed", "hds_limbi_completari")):
-		# Cererea optiunilor este separata de schimbarea limbii.
-		from Components.HdsLimbiFeed import salveaza
-		salveaza(argumente)
-		rez = stare(Lg, cfg, nume, pe_stick)
-		rez["message"] = _t("Setările limbilor au fost salvate.")
-		return rez
 	coduri = [c for c, n in Lg.getLanguageList()]
 	if not cod:
 		rez = stare(Lg, cfg, nume, pe_stick)
@@ -207,7 +192,6 @@ def seteaza(argumente, Lg=None, cfg=None, nume=None, configfile=None, cere=None,
 		sufix = " " + _eticheta(pe_stick)
 		rez.update({"result": True, "message": _textSeDescarca(ales[:-len(sufix)] if ales.endswith(sufix) else ales)})
 		return rez
-	(cere or _cereDescarcarea)()
 	rez.update({"result": True, "message": _t("Limba meniurilor este acum: %s. Ecranele deschise deja pe televizor "
 		"se schimbă la următoarea deschidere.") % ales})
 	return rez
@@ -219,7 +203,7 @@ def argumente(request):
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
 			cheie = cheie.decode("utf-8", "replace")
-		if cheie not in ("limba", "hds_limbi_feed", "hds_limbi_completari"):
+		if cheie != "limba":
 			continue
 		v = (valori or [b""])[0]
 		if isinstance(v, bytes):
@@ -346,10 +330,6 @@ PAGINA = """<!DOCTYPE html>
     <div id="grilaLimbi" role="radiogroup" aria-label="Limba meniurilor"></div>
 	<p><a href="/part-two">Partea a doua pe stick</a></p>
     <div class="butoane"><button type="button" class="verde" id="salveaza">Salvează</button></div>
-    <div class="rand"><label for="hds_limbi_feed">Descarcă automat limba aleasă</label><select id="hds_limbi_feed"><option value="1">Da</option><option value="0">Nu</option></select></div>
-    <div class="rand"><label for="hds_limbi_completari">Descarcă ajutorul și modelul OCR al limbii</label><select id="hds_limbi_completari"><option value="1">Da</option><option value="0">Nu</option></select></div>
-    <button type="button" id="salveaza-optiuni">Salvează setările limbilor</button>
-    <p><a href="/extensions">Extensii: instalarea și ștergerea limbilor</a></p>
     <p class="nota">Limba se schimbă pe loc, fără repornire. Ce se deschide pe televizor de acum apare în limba nouă; ecranele deschise deja se schimbă la următoarea deschidere. Paginile interfeței web se schimbă la următoarea încărcare.</p>
   </section>
   <p class="mesaj" id="mesaj"></p>
@@ -385,19 +365,15 @@ function numeActiv(d){
 }
 function arata(d, cuAlegere){
   DATE = d;
-  if(!OPTIUNI_SCHIMBATE && d.optiuni){
-    ["hds_limbi_feed", "hds_limbi_completari"].forEach(function(c){ $(c).value = d.optiuni[c] ? "1" : "0"; });
-  }
   $("acum").textContent = "Acum: " + numeActiv(d) + ".";
   if(cuAlegere || !SCHIMBAT){
     var sel = $("limba"); sel.textContent = "";
     (d.limbi || []).forEach(function(a){ var o = document.createElement("option"); o.value = a[0]; o.textContent = a[1]; sel.appendChild(o); });
-    var ales = d.aleasa || d.activa;
-    sel.value = ales;
+    sel.value = d.activa;
     var grila = $("grilaLimbi"); grila.textContent = "";
     (d.limbi || []).forEach(function(a){
       var label = document.createElement("label"), input = document.createElement("input");
-      input.type = "radio"; input.name = "limbaGrila"; input.value = a[0]; input.checked = a[0] === ales;
+      input.type = "radio"; input.name = "limbaGrila"; input.value = a[0]; input.checked = a[0] === d.activa;
       input.addEventListener("change", function(){ sel.value = input.value; SCHIMBAT = true; });
       label.appendChild(input);
       if((d.steaguri || {})[a[0]]){ var img = document.createElement("img"); img.src = d.steaguri[a[0]]; img.alt = ""; label.appendChild(img); }
@@ -429,17 +405,6 @@ $("salveaza").addEventListener("click", function(){
     if(d.limbi){ arata(d, true); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
-var OPTIUNI_SCHIMBATE = false;
-["hds_limbi_feed", "hds_limbi_completari"].forEach(function(c){
-  $(c).addEventListener("change", function(){ OPTIUNI_SCHIMBATE = true; });
-});
-$("salveaza-optiuni").addEventListener("click", function(){
-  var q = new URLSearchParams();
-  ["hds_limbi_feed", "hds_limbi_completari"].forEach(function(c){ q.set(c, $(c).value); });
-  cerere("/api/language-interface-set", "POST", q).then(function(d){
-    mesaj(d.message, !d.result); if(d.result){ OPTIUNI_SCHIMBATE = false; }
-  }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
-});
 citeste(true);
 setInterval(function(){ citeste(false); }, 15000);
 </script>
@@ -458,11 +423,6 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
-		N_("Descarcă automat limba aleasă"),
-		N_("Descarcă ajutorul și modelul OCR al limbii"),
-		N_("Salvează setările limbilor"),
-		N_("Extensii: instalarea și ștergerea limbilor"),
-		N_("Da"), N_("Nu"),
 		N_("Partea a doua pe stick"),
 		N_("Limba meniurilor"),
 		N_("Se citește limba de acum..."),

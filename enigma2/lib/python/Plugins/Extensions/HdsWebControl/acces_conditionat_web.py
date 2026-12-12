@@ -515,8 +515,7 @@ def interfete_web(H=None):
 	# 0.8.0 OSC0: modulele care ruleaza fara panou web in configurare (o eroare aici nu strica adresele)
 	try:
 		rez["fara_panou"] = M.fara_panou_web(interfete=lista)
-		# OSP0412A: portul pe care il va pune butonul (nu cel tinut de OpenWebif)
-		rez["port_panou"] = (rez["fara_panou"][0].get("port") if rez["fara_panou"] else None) or M.PANOU_PORT
+		rez["port_panou"] = M.PANOU_PORT
 	except Exception:
 		rez["fara_panou"] = []
 	return rez
@@ -541,13 +540,10 @@ def panou_web(a, H=None):
 			break
 	if x is None:
 		return {"result": False, "message": _t("Modulul nu rulează sau are deja panoul web.")}
-	port = M.porneste_panou_web(x["cale"])
-	if not port:
+	if not M.porneste_panou_web(x["cale"]):
 		return {"result": False, "message": _t("Panoul web nu a putut fi pornit în %s.") % x["cale"]}
-	# OSP0412A: portul pus in fisier (porneste_panou_web il intoarce)
-	port = port if type(port) is int else (x.get("port") or M.PANOU_PORT)
-	return {"result": True, "fel": fel, "sufix": sufix, "port": port,
-		"message": _t("Panoul web e pornit pe portul %d; modulul repornește.") % port}
+	return {"result": True, "fel": fel, "sufix": sufix, "port": M.PANOU_PORT,
+		"message": _t("Panoul web e pornit pe portul %d; modulul repornește.") % M.PANOU_PORT}
 
 
 def dosare_configurare(H=None):
@@ -913,7 +909,6 @@ def _drumMeniu(id_intrare):
 
 # textele cardului „Pagina web a modulului” (0.2.8), traduse la afisare
 TEXTE_CAM = {
-	"__T_CCCAM__": N_("NCam și OSCam pot citi CCcam.cfg din dosarul lor de configurare."),
 	"__T_CAM_NOTA__": N_("Pagina web a modulului care rulează se deschide pe televizor, neschimbată, cu toate comenzile ei. Dacă cere utilizator și parolă, receptorul le dă singur, din setările modulului; dacă nu le găsește, le scrii cu telecomanda."),
 	"__T_CAM_TV__": N_("Deschide pe televizor"),
 	"__T_CAM_FARA__": N_("Niciun modul nu rulează acum, deci nu e nicio pagină web de deschis."),
@@ -1022,7 +1017,6 @@ PAGINA = """<!DOCTYPE html>
     <div class="butoane"><button type="button" id="camTv">__T_CAM_TV__</button></div>
     <p class="nota ascuns" id="camFara">__T_CAM_FARA__</p>
     <p class="nota">__T_CAM_TELEFON__</p>
-    <p class="nota">__T_CCCAM__</p>
     <div class="legaturi"><a id="interfete" href="/interfaces-cam">Interfețele web ale modulelor</a></div>
   </section>
   <p class="nota">Aceleași comenzi sunt pe televizor, în __DRUM_MENIU__.</p>
@@ -1178,7 +1172,7 @@ function randModul(f, m){
     FARA_PANOU.forEach(function(x){
       if(x.fel !== f.fel || x.sufix !== m.sufix){ return; }
       stanga.appendChild(el("div", "detaliu", "Panoul web e oprit în configurarea modulului (" + x.cale + "), de aceea adresa lui nu se deschide."));
-      var bp = el("button", "verde", "Pornește panoul web (portul " + (x.port || PORT_PANOU) + ")");
+      var bp = el("button", "verde", "Pornește panoul web (portul " + PORT_PANOU + ")");
       bp.type = "button";
       bp.addEventListener("click", function(){ pornestePanoul(f.fel, m.sufix); });
       b.appendChild(bp);

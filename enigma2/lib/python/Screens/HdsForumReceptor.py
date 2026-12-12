@@ -628,9 +628,6 @@ class HdsForum(Screen):
 				self["gol"].setText(c.mesaj)
 			return
 		self._arata(c.rezultat, vechi=self._fel_citire == "vechi")
-		if getattr(c, "cod_jeton", "") == "cheie":
-			self["stare"].setText(F.textEroare("cheie"))
-			self["banda_jos"].setText(_("VERDE: refă înscrierea"))
 
 	def _arata(self, rezultat, vechi=False):
 		rezultat = rezultat if isinstance(rezultat, dict) else {}
@@ -828,28 +825,12 @@ class HdsForum(Screen):
 			self.verde(rezultat.get("text") or "")
 
 	def verde(self, text=""):
-		if F.profilDeRefacut():
-			self.session.openWithCallback(self._dupaReinscriere, MessageBox, _(F.INTREBARE_REINSCRIERE),
-				MessageBox.TYPE_YESNO, default=False)
-			return
 		if self.tester:
 			self.session.openWithCallback(self._dupaScriere, HdsForumScrie, text if isinstance(text, str) else "",
 				self.subiect.get("titlu") or "")
 			return
 		from Screens.HdsBetaTester import HdsBetaAcord
 		self.session.openWithCallback(self._dupaAcord, HdsBetaAcord)
-
-	def _dupaReinscriere(self, da):
-		if not da or self._inchis or (getattr(self, "_reinscriere", None) is not None and not self._reinscriere.gata):
-			return
-		self._reinscriere = F.reinscrieProfilFundal(self._profilRefacut)
-
-	def _profilRefacut(self, l):
-		if self._inchis:
-			return
-		self["stare"].setText(l.mesaj)
-		if l.reusit:
-			self._citeste()
 
 	def _dupaAcord(self, *_r):
 		if not F.poateScrie():
@@ -1305,7 +1286,7 @@ class HdsForumScrie(Screen):
 			_punePixmap(self["poza%d" % cheie[1]], ptr, self["loc%d" % cheie[1]])
 
 	def _ocupat(self):
-		return self._trimitere is not None or (getattr(self, "_reinscriere", None) is not None and not self._reinscriere.gata)
+		return self._trimitere is not None
 
 	# ------------------------------------------------------------ tastele
 
@@ -1410,37 +1391,11 @@ class HdsForumScrie(Screen):
 			self.close(l.rezultat)
 			return
 		self["stare"].setText(l.mesaj)
-		if l.cod == "cheie":
-			self._intreabaReinscriere()
 
 	def _dupaJeton(self, l):
+		# fara mesaj pe ecran: la trimitere jetonul se cere din nou
 		if l.reusit:
 			self._arata()
-		elif l.cod == "cheie":
-			self["stare"].setText(l.mesaj)
-			self._intreabaReinscriere()
-
-	def _intreabaReinscriere(self):
-		if getattr(self, "_intrebareProfil", False) or not F.profilDeRefacut():
-			return
-		self._intrebareProfil = True
-		self.session.openWithCallback(self._dupaReinscriere, MessageBox, _(F.INTREBARE_REINSCRIERE),
-			MessageBox.TYPE_YESNO, default=False)
-
-	def _dupaReinscriere(self, da):
-		self._intrebareProfil = False
-		if not da or self._inchis or (getattr(self, "_reinscriere", None) is not None and not self._reinscriere.gata):
-			return
-		self._reinscriere = F.reinscrieProfilFundal(self._profilRefacut)
-
-	def _profilRefacut(self, l):
-		if self._inchis:
-			return
-		self["stare"].setText(l.mesaj)
-		if l.reusit:
-			# Textul si pozele raman in acest editor; numai identitatea se pregateste din nou.
-			self._jeton = F.cereJetonul()
-			self._ceas.start(PAS_MS, False)
 
 	def schimbaNumele(self):
 		if self._ocupat() or self._nume is not None or not F.poateScrie():

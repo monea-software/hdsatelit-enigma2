@@ -89,7 +89,6 @@ class _Stare(object):
 		self.oprit = False          # oprit pana la repornire, dupa erori
 		self.ceasLiniste = None
 		self.scrieri = 0            # cate scrieri reusite (pentru probe si jurnal)
-		self.citireInstante = None
 
 
 _S = _Stare()
@@ -134,28 +133,12 @@ def pornit():
 		and not os.path.exists(PROBA_OPRITA))
 
 
-def _citesteInstante():
+def _listeaza():
 	"""lista instantelor din dosarul /proc/msp (numai numele intrarilor, nu continutul lor)"""
 	try:
-		return instante(os.listdir(MSP))
+		_S.instante = instante(os.listdir(MSP))
 	except OSError:
-		return []
-
-
-def _instanteCitite(date, eroare):
-	if eroare is None:
-		_S.instante = date
-		_jurnal("instantele: %s" % ", ".join(os.path.basename(c) for c in date))
-	else:
-		_jurnal("lista instantelor: %s" % eroare)
-
-
-def _listeaza():
-	"""O singura citire in curs; lista veche ramane disponibila pana vine cea noua."""
-	if _S.citireInstante is None:
-		from Components.HdsDateFundal import Citire
-		_S.citireInstante = Citire(_citesteInstante, _instanteCitite)
-	_S.citireInstante.cere()
+		_S.instante = []
 
 
 def _scrie(cale):
@@ -266,4 +249,5 @@ def porneste(session):
 		_S.ceasLiniste = _ceas(_laLiniste)
 	except Exception:
 		_S.ceasLiniste = None
+	_jurnal("instantele: %s" % ", ".join(os.path.basename(c) for c in _S.instante))
 	return e

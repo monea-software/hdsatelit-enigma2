@@ -123,7 +123,7 @@ def _tip_cheie(cheie):
         return None
 
 
-def _alege_tp(p, sid, tp_reali, identitate=None, strict=False):
+def _alege_tp(p, sid, tp_reali, identitate=None):
     """Transponderul purtatorului dintre cele din lamedb cu aceeasi pozitie, polarizare, frecventa (+-2 MHz) si is_id:
     intai cel pe care e deja purtatorul nostru pentru SID, apoi cel cu orice serviciu pe SID, apoi cel mai apropiat ca
     frecventa, cel cu namespace-ul frecventei si cel mai mic namespace. Ordinea din fisier nu conteaza (enigma2 rescrie
@@ -133,9 +133,6 @@ def _alege_tp(p, sid, tp_reali, identitate=None, strict=False):
     randuri = tp_reali.get('randuri') or {}
     alese = []
     for t in tp_reali.get('tp') or []:
-        if strict and (t['is_id'] != p['is_id'] or t.get('pls_cod', 0) != p['pls_code']
-                       or t.get('pls_mod', 0) != p['pls_mode'] or t.get('plp', -1) >= 0):
-            continue
         # Identitatea T2-MI invatata are prioritate fata de lamedb vechi.
         if identitate and any(k in identitate and identitate[k] != t[k] for k in ('tsid', 'onid')):
             continue
@@ -188,8 +185,7 @@ def _purtator_real(f, p, pid, cheie, tp_reali, doar_scanat=False):
     tp_reali = tp_reali or {}
     pt = f.get('purtator') or {}
     sid = abertis.sid_purtator(f)
-    ales = _alege_tp(p, sid, tp_reali, identitate=pt if f.get('fel') == 't2mi' else None,
-                    strict=f.get('fel') == 't2mi')
+    ales = _alege_tp(p, sid, tp_reali, identitate=pt if f.get('fel') == 't2mi' else None)
     if ales is None:
         ns = _ns_satelit(p)
         tsid, onid = pt.get('tsid'), pt.get('onid')
@@ -199,23 +195,7 @@ def _purtator_real(f, p, pid, cheie, tp_reali, doar_scanat=False):
         tsid, onid = int(tsid) & 0xFFFF, int(onid) & 0xFFFF
     except (TypeError, ValueError):
         return None
-    if f.get('fel') == 't2mi' and ales is None and any(
-            (t['ns'], t['tsid'], t['onid']) == (ns, tsid, onid) for t in tp_reali.get('tp') or []):
-        return None                        # cheia calculata apartine altui MIS/PLP/PLS
     randuri = (tp_reali.get('randuri') or {}).get((sid, ns, tsid, onid)) or ()
-    if f.get('fel') == 't2mi':
-        # Refolosim referinta completa numai cu PMT si acces compatibile in acelasi rand.
-        complete = []
-        for r in (tp_reali.get('metadate') or {}).get((sid, ns, tsid, onid), {}).values():
-            if (0 < r['pmt'] < 0x1FFF and not (r['steaguri'] & 4)
-                    and abertis.CAID_BISS in r['caid'] and r['date'] in (None, pid)):
-                complete.append(r)
-        if complete:
-            r = min(complete, key=lambda x: (x['date'] != pid, x['tip']))
-            return {'cheie': cheie, 'parametri': p, 'pid': pid, 'ns': ns, 'tsid': tsid,
-                    'onid': onid, 'sid': sid, 'tip': r['tip'], 'strain': True, 'real': False, 'refoloseste': True,
-                    'nume': _nume_purtator(f, pid),
-                    'ref': '1:0:%X:%X:%X:%X:%X:0:0:0:' % (r['tip'], sid, tsid, onid, ns)}
     if f.get('fel') == 't2mi':
         # Keep every existing personal service; use a free reference type.
         randuri = [(t, pids, ours, True) for t, pids, ours, _s in randuri]
@@ -238,7 +218,7 @@ def tp_reali_din(text4):
     noastre, ONID 4844), 'sv': {(sid, ns, tsid, onid): tip (al ultimului din fisier)}, 'randuri': {(sid, ns, tsid,
     onid): [(tip, PID-urile tinute minte, al_nostru, al_altui_automat)] in ordinea din fisier}}. Pe aceeasi cheie pot fi
     mai multe servicii cu tipuri diferite, pe care enigma2 le tine separat."""
-    rez = {'tp': [], 'sv': {}, 'randuri': {}, 'metadate': {}}
+    rez = {'tp': [], 'sv': {}, 'randuri': {}}
     try:
         _antet, tp, sv, _coada = desparte4(text4 or '')
     except Stricat:
@@ -251,10 +231,7 @@ def tp_reali_din(text4):
             c = b[1].lstrip()[2:].split(':')
             poz = int(c[4])
             rez['tp'].append({'ns': ns, 'tsid': tsid, 'onid': onid, 'poz': poz + 3600 if poz < 0 else poz,
-                              'khz': int(c[0]), 'pol': int(c[2]), 'is_id': int(c[11]) if len(c) > 11 else -1,
-                              'pls_cod': int(c[12]) if len(c) > 12 else 0,
-                              'pls_mod': int(c[13]) if len(c) > 13 else 0,
-                              'plp': int(c[14]) if len(c) > 14 else -1})
+                              'khz': int(c[0]), 'pol': int(c[2]), 'is_id': int(c[11]) if len(c) > 11 else -1})
         except (ValueError, IndexError):
             continue
     for b in sv:
@@ -265,28 +242,8 @@ def tp_reali_din(text4):
         except (ValueError, IndexError):
             continue
         rez['sv'][k] = tip
-        # enigma2 retine prima intrare pe referinta CU tip, fara unirea dublurilor.
-        rez['metadate'].setdefault(k, {}).setdefault(tip, _metadate_purtator(tip, b[2]))
         rez['randuri'].setdefault(k, []).append((tip, _pid_uri_tinute_minte(b[2]),
                                                  _al_nostru_furnizor(b[2], (FURNIZOR_ABERTIS, FURNIZOR)), _rand_strain(b[2])))
-    return rez
-
-
-def _metadate_purtator(tip, rand):
-    rez = {'tip': tip, 'pmt': -1, 'date': None, 'caid': set(), 'steaguri': 0,
-           'propriu': _al_nostru_furnizor(rand, (FURNIZOR_ABERTIS, FURNIZOR))}
-    for camp in str(rand or '').split(','):
-        try:
-            if camp.startswith('c:19'):
-                rez['pmt'] = int(camp[4:], 16)
-            elif camp.startswith('c:18'):
-                rez['date'] = int(camp[4:], 16)
-            elif camp.startswith('C:'):
-                rez['caid'].add(int(camp[2:], 16))
-            elif camp.startswith('f:'):
-                rez['steaguri'] = int(camp[2:], 16)
-        except ValueError:
-            continue
     return rez
 
 
@@ -511,8 +468,6 @@ def _cheie_tp_din_serviciu4(cheie):
 def compune4(text, lista_purtatori, furnizor=FURNIZOR):
     antet, tp, sv, coada = desparte4(text)
     furnizori = _furnizorii(furnizor)
-    refolosite = set((x['sid'], x['ns'], x['tsid'], x['onid'], x['tip'])
-                     for x in lista_purtatori if x.get('refoloseste'))
     lista_purtatori = [x for x in lista_purtatori if not x.get('strain')]
     # purtatorii adevarati (felul abertis) iau locul serviciului scanat cu aceeasi cheie (un serviciu de date fara
     # nume, „11222H SID 0xbd1”), oricare i-ar fi tipul; randurile altor automate de pe cheie raman (_rand_pastrat);
@@ -520,8 +475,6 @@ def compune4(text, lista_purtatori, furnizor=FURNIZOR):
     reali = dict(((x['sid'], x['ns'], x['tsid'], x['onid']), x) for x in lista_purtatori if x.get('real'))
 
     def ramane(b):
-        if (_cheie_sv(b[0]) or ()) + (_tip_cheie(b[0]),) in refolosite:
-            return True
         if _al_nostru_furnizor(b[2], furnizori):
             return False
         x = reali.get(_cheie_sv(b[0]))
@@ -570,16 +523,11 @@ def compune5(text, lista_purtatori, furnizor=FURNIZOR):
     if not randuri or not randuri[0].startswith('eDVB services /5/'):
         raise Stricat('antet lamedb5 necunoscut')
     furnizori = _furnizorii(furnizor)
-    refolosite = set((x['sid'], x['ns'], x['tsid'], x['onid'], x['tip'])
-                     for x in lista_purtatori if x.get('refoloseste'))
     lista_purtatori = [x for x in lista_purtatori if not x.get('strain')]
     reali = dict(((x['sid'], x['ns'], x['tsid'], x['onid']), x) for x in lista_purtatori if x.get('real'))
 
     def al_nostru_s(r):
         """Randul s: e al nostru sau il inlocuieste un purtator adevarat (ca ramane() din compune4)."""
-        cheie = r[2:].split(',', 1)[0]
-        if (_cheie_sv(cheie) or ()) + (_tip_cheie(cheie),) in refolosite:
-            return False
         if any((',p:%s,' % f) in r or r.endswith(',p:%s' % f) for f in furnizori):
             return True
         if not reali:
@@ -704,22 +652,16 @@ def _citeste_transpondere(cale):
     din asistenta 213800) nu se mai decodeaza si nu se mai despart in randuri. transpondere_receptor ruleaza in firul
     interfetei la zap (pornire._t2mi_strain) dupa fiecare schimbare a fisierului. Fara "services" la inceput de rand:
     tot fisierul, ca inainte."""
-    date = bytearray()
     try:
         with open(cale, 'rb') as f:
-            while True:
-                bucata = f.read(65536)
-                if not bucata:
-                    break
-                inceput = max(0, len(date) - 14)
-                date.extend(bucata)
-                for capat in (b'\nservices\n', b'\nservices\r\n'):
-                    i = date.find(capat, inceput)
-                    if i >= 0:
-                        return _din_octeti(bytes(date[:i + 1]))
+            date = f.read()
     except (IOError, OSError):
         return None
-    return _din_octeti(bytes(date))
+    for capat in (b'\nservices\n', b'\nservices\r\n'):
+        i = date.find(capat)
+        if i >= 0:
+            return _din_octeti(date[:i + 1])
+    return _din_octeti(date)
 
 
 def _fir_curent():

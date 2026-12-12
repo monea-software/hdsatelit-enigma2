@@ -52,15 +52,6 @@ def _pregatesteIPaudio(path):
 
 def importaCompatibil(categorie, nume, importa, path=None):
 	"""Importul unui instalator vechi primeste numai local o creare idempotenta a legaturilor."""
-	if (categorie, nume) == ("Extensions", "IPAudio"):
-		from sys import modules
-		web = modules.get("Plugins.Extensions.HdsWebControl.plugin")
-		cedeaza = getattr(web, "cedeazaPortRezerva", None)
-		if callable(cedeaza):
-			cedeaza()
-		return importa()
-	if (categorie, nume) == ("Extensions", "E2m3u2bouquet"):
-		return _importaBranding(importa)
 	if categorie == "Extensions" and nume in ("NGsetting", "MovieBrowser"):
 		return _importaStructura(nume, importa)
 	if (categorie, nume) == ("Extensions", "TiviMateE2"):
@@ -133,32 +124,6 @@ _STRUCTURI_VERIFICATE = {
 	"Plugins.Extensions.NGsetting.Moduli.Select": "1405ae4839d4e2c5beb493a5c6d18b1283ed3ac3bd7f832b5ee5a114ca488235",
 	"Plugins.Extensions.MovieBrowser.movie_config": "50d12cf47c79f43ba97a520923b178aa0d625fd216e8b5d26c409098769891b7",
 }
-
-
-def _importaBranding(importa):
-	"""Modulul de identitate lipsa al extensiei foloseste datele reale ale imaginii."""
-	from importlib.machinery import ModuleSpec
-	import sys
-	nume = "Plugins.Extensions.E2m3u2bouquet.modules.branding"
-	class Branding:
-		def find_spec(self, fullname, path=None, target=None):
-			return ModuleSpec(fullname, self) if fullname == nume else None
-		def create_module(self, spec):
-			return None
-		def exec_module(self, modul):
-			import boxbranding
-			modul.__all__ = tuple(n for n, v in vars(boxbranding).items() if n.startswith("get") and callable(v))
-			for atribut in modul.__all__:
-				setattr(modul, atribut, getattr(boxbranding, atribut))
-			modul.__getattr__ = lambda atribut: getattr(boxbranding, atribut)
-	# Incarcatoarele normale si fisierul real al extensiei au prioritate.
-	cautator = Branding()
-	sys.meta_path.append(cautator)
-	try:
-		return importa()
-	finally:
-		if cautator in sys.meta_path:
-			sys.meta_path.remove(cautator)
 
 
 def _importaStructura(nume, importa):
@@ -497,9 +462,9 @@ def filmon(modul):
 	clasa.__init__ = init
 
 
-def nitroAccess(modul, nume="NitroAccess"):
+def nitroAccess(modul):
 	"""Un serviciu fara informatii CAID are o lista goala pentru convertor."""
-	clasa = getattr(modul, nume, None)
+	clasa = getattr(modul, "NitroAccess", None)
 	vechi = getattr(clasa, "Caids", None)
 	if not callable(vechi) or getattr(vechi, "hdsCaidsDisponibile", False):
 		return
@@ -512,22 +477,6 @@ def nitroAccess(modul, nume="NitroAccess"):
 		return vechi(ecran, *args, **kwargs)
 	caids.hdsCaidsDisponibile = True
 	clasa.Caids = caids
-
-
-def nitroTemp(modul):
-	"""Adresa locala vine din fotografia retelei, inclusiv cand ruta lipseste."""
-	clasa = getattr(modul, "NitroTemp", None)
-	text = getattr(clasa, "text", None)
-	if not isinstance(text, property) or not callable(text.fget) or getattr(text.fget, "hdsIplocal", False):
-		return
-	def getText(ecran):
-		if getattr(ecran, "converter_arguments", None) != "Iplocal":
-			return text.fget(ecran)
-		from Components.Converter.HdsCommon import net_default
-		return net_default()[1] or ""
-	getText.hdsIplocal = True
-	clasa.getText = getText
-	clasa.text = property(getText, text.fset, text.fdel, text.__doc__)
 
 
 def flashOnline(modul):
@@ -634,227 +583,13 @@ def mmPicons(modul):
 		setattr(clasa, nume, leaga(original))
 
 
-_E2IPTV_BROWSER_SHA = "20dd773fce91b93316483c41d69676af934f657e4fa9e3f4c9b6381bf429166a"
-
-
-def e2iptvLab(modul):
-	"""Dosarul inregistrarilor nu depinde de un import local din alta ramura."""
-	import hashlib
-	import sys
-	ecran = sys.modules.get("Plugins.Extensions.E2iPTVLab.screen2")
-	clasa = getattr(ecran, "Screen2", None)
-	original = getattr(clasa, "_other_open_browser", None)
-	if not callable(original) or getattr(original, "hdsE2Browser", False):
-		return
-	try:
-		with open(ecran.__file__, "rb") as f:
-			if hashlib.sha256(f.read()).hexdigest() != _E2IPTV_BROWSER_SHA:
-				return
-	except (OSError, AttributeError):
-		return
-	def browser(self):
-		if getattr(self, "_other_sel", None) != 0:
-			return original(self)
-		lipsa = object()
-		cale = getattr(ecran.state, "recording_path", lipsa)
-		if cale is lipsa:
-			from Components.UsageConfig import defaultMoviePath
-			cale = defaultMoviePath()
-		self._b10_target = "recording"
-		self._b10_load(cale)
-		self._show_b10()
-	browser.hdsE2Browser = True
-	clasa._other_open_browser = browser
-
-
-def freearhey(modul):
-	"""Tastele de navigare asteapta selectia listei fara sa inventeze un canal."""
-	from functools import wraps
-	for clasa in vars(modul).values():
-		if not isinstance(clasa, type) or clasa.__module__ != modul.__name__:
-			continue
-		for nume in ("down", "left", "right"):
-			original = getattr(clasa, nume, None)
-			if not callable(original) or getattr(original, "hdsSelectiePrezenta", False):
-				continue
-			def leaga(functie):
-				@wraps(functie)
-				def navigheaza(ecran, *args, **kwargs):
-					try:
-						lista = ecran["menulist"]
-					except KeyError:
-						return functie(ecran, *args, **kwargs)
-					selectie = getattr(lista, "getCurrent", None)
-					if callable(selectie) and selectie() is None:
-						return None
-					return functie(ecran, *args, **kwargs)
-				navigheaza.hdsSelectiePrezenta = True
-				return navigheaza
-			setattr(clasa, nume, leaga(original))
-
-
 def mizouRetea(modul):
 	from Components.HdsReteaInterfata import adapteazaMizou
 	numar = adapteazaMizou(modul)
 	_jurnal("Mizou1984Store: verificari de versiune pe lucrator:", numar)
 
 
-# IPAudioPro: nicio adaptare pe plugin (05.12.2026, QPP0512A). Pana atunci aici se invelea sessionstart-ul lui (ca sa puna la
-# loc alegerea Timeshift pe care o forteaza) si se rescria exemplul din /etc/enigma2/IPAudioPro.json. Licenta autorului (din
-# 02.12) nu da voie la modificari, iar regula e ca pluginurile altora nu le modificam; ramane numai _pregatesteIPaudio, care
-# pregateste imaginea (libswresample in proces) inainte de import, fara sa atinga pluginul.
-
-
-def ajutorPaginiObsidian(modul):
-	"""Paginile de aspect primesc sursele din initializatorul propriu al temei."""
-	ajutor = getattr(modul, "addHelpSlots", None)
-	if not callable(ajutor):
-		return 0
-
-	def inveleste(original):
-		def initializare(self, *args, **kwargs):
-			original(self, *args, **kwargs)
-			pagini = getattr(self, "skinName", ())
-			if isinstance(pagini, str):
-				pagini = (pagini,)
-			if "ObsidianFHDApp" in (pagini or ()) and "infohint" not in self:
-				ajutor(self)
-		initializare.hdsAjutorPagini = True
-		return initializare
-
-	numar = 0
-	for nume in ("ObsidianFHDStylePage", "ObsidianFHDLook"):
-		clasa = getattr(modul, nume, None)
-		original = getattr(clasa, "__dict__", {}).get("__init__")
-		if callable(original) and not getattr(original, "hdsAjutorPagini", False):
-			clasa.__init__ = inveleste(original)
-			numar += 1
-	return numar
-
-
-def lcd4linuxNumar(modul):
-	"""Numarul serviciului curent vine din acelasi motor ca afisajul si pagina sa web."""
-	original = getattr(modul, 'getNumber', None)
-	if not callable(original) or getattr(original, '_hds_numar', False):
-		return
-
-	def numar(ref):
-		try:
-			from Screens.InfoBar import InfoBar
-			from Components.HdsAfisaj import numarSiCate
-			ib = InfoBar.instance
-			session = getattr(ib, 'session', None)
-			nav = getattr(session, 'nav', None)
-			curent = getattr(nav, 'getCurrentlyPlayingServiceReference', lambda: None)()
-			grup = getattr(nav, 'getCurrentlyPlayingServiceOrGroup', lambda: None)()
-			if ref is not None and (ref == curent or ref == grup):
-				valoare, _cate = numarSiCate(session)
-				if isinstance(valoare, int) and valoare > 0:
-					return valoare
-		except (ImportError, AttributeError, TypeError, RuntimeError):
-			pass
-		# LCN0412A (AS422, Duo2 cu 13.402 servicii): numaratoarea pluginului, cu acelasi rezultat, dintr-un index tinut minte
-		# (Components/HdsNumarCanalPlugin.py), nu din toate buchetele la fiecare apel; functia lui numai unde indexul nu merge
-		try:
-			from Components.HdsNumarCanalPlugin import numarCaInBuchete
-		except Exception:
-			return original(ref)
-		return numarCaInBuchete(ref, original)
-
-	numar._hds_numar = True
-	modul.getNumber = numar
-
-
-# HLB0312A (HDD0312A, proba B2 pe .129): E2iPlayer bufereaza din fabrica live HLS (config.plugins.iptvplayer.
-# buforowanie_m3u8 = Da) si cere pentru buffer ~1,5 GB liberi in bufferingPath (sau in /tmp, unde il muta singur cand nu
-# vede disc); pe receptoarele fara disc, pornite din memoria interna, canalul nu porneste. Cu bufferul oprit canalul merge
-# direct (exteplayer3, sub 6 s). Adaptarea: numai cand omul n-a ales nimic (valoarea din fabrica) si locul bufferului nu are
-# BUFFER_HLS_MB liberi, bufferul HLS se opreste PENTRU ACEASTA PORNIRE (in memorie): nu se scrie in setari, iar daca
-# meniul pluginului salveaza fara ca omul sa fi schimbat randul, alegerea de sesiune nu devine preferinta. Descarcarile
-# si celelalte setari ale pluginului raman neatinse; cu disc potrivit, bufferul ramane.
-BUFFER_HLS_MB = 1536
-
-
-def _locLiberMb(cale):
-	"""MB liberi pe partitia cailor `cale` (primul parinte care exista; legaturile moarte se urca), None daca nu se stie"""
-	import os
-	cale = cale or "/"
-	while cale and not os.path.isdir(cale) and os.path.dirname(cale.rstrip("/")) != cale:
-		cale = os.path.dirname(cale.rstrip("/")) or "/"
-	try:
-		s = os.statvfs(cale)
-	except (OSError, AttributeError):
-		return None
-	return s.f_bavail * s.f_frsize // (1024 * 1024)
-
-
-def _exista(cale):
-	import os
-	return bool(cale) and os.path.isdir(cale)
-
-
-def e2iplayer(_modul, config=None, liber=None, exista=None):
-	"""E2iPlayer: live HLS direct, fara bufferul pe disc, cand nu e loc pentru el si omul n-a ales singur (HLB0312A)"""
-	if config is None:
-		from Components.config import config
-	liber = _locLiberMb if liber is None else liber
-	exista = _exista if exista is None else exista
-	try:
-		setari = config.plugins.iptvplayer
-		rand = setari.buforowanie_m3u8
-	except (AttributeError, KeyError):
-		_jurnal("E2iPlayer", "fara config.plugins.iptvplayer.buforowanie_m3u8; nimic schimbat")
-		return
-	if rand.saved_value is not None or rand.value is not True:
-		return          # omul a ales (Da sau Nu) sau bufferul e deja oprit
-
-	def valoare(nume, implicit):
-		try:
-			return getattr(setari, nume).value or implicit
-		except (AttributeError, KeyError):
-			return implicit
-	# locul in care bufereaza pluginul: bufferingPath cand dosarul exista (discul), altfel TmpDir (acolo il muta singur
-	# cand nu gaseste dosarul sau discul; /hdd mort pe receptoarele fara disc)
-	cale = valoare("bufferingPath", "")
-	efectiv = cale if exista(cale) else valoare("TmpDir", "/tmp/")
-	mb = liber(efectiv)
-	if mb is not None and mb >= BUFFER_HLS_MB:
-		return          # bufferul are loc: ramane cum l-a lasat pluginul
-	rand.value = False
-	rand.hdsSesiune = True
-
-	def schimbat(element):
-		if element.value is not False:
-			element.hdsSesiune = False
-	rand.addNotifier(schimbat, initial_call=False)
-	salveaza, renunta = rand.save, getattr(rand, "cancel", None)
-
-	def save():
-		if getattr(rand, "hdsSesiune", False) and rand.value is False:
-			rand.saved_value = None      # alegerea de sesiune nu devine preferinta omului
-			return
-		salveaza()
-	rand.save = save
-	if renunta is not None:
-		def cancel():
-			# EXIT din meniul pluginului reia valoarea salvata (din fabrica Da); alegerea de sesiune ramane
-			sesiune = getattr(rand, "hdsSesiune", False)
-			renunta()
-			if sesiune and rand.saved_value is None:
-				rand.value = False
-				rand.hdsSesiune = True
-		rand.cancel = cancel
-	_jurnal("E2iPlayer", "bufferul HLS oprit pentru aceasta pornire: %s cu %s MB liberi, trebuie %d" % (
-		efectiv, "?" if mb is None else mb, BUFFER_HLS_MB))
-
-
 ADAPTARI = {
-	("Extensions", "IPTVPlayer"): e2iplayer,
-	("SystemPlugins", "ObsidianFHD"): ajutorPaginiObsidian,
-
-	("Extensions", "LCD4linux"): lcd4linuxNumar,
-	("Extensions", "freearhey"): freearhey,
-	("Extensions", "E2iPTVLab"): e2iptvLab,
 	("Extensions", "setupGlass17"): fullhdglass,
 	("Extensions", "s4aUpdater"): s4aupdater,
 	("Extensions", "m3u_services_converter"): m3uConverter,

@@ -17,11 +17,6 @@
  * pentru un camp) le deseneaza enigma2: lansatorul le cere cu un rand „HDS-NAV CERERE ...” si primeste raspunsul pe
  * intrarea standard.
  *
- * Improspatarea stratului (NOV0212A, 0.8.0): pe driverul ecranului care arata pe televizor numai paginile cerute cu
- * FBIOPAN_DISPLAY (hifb fara fisierul de stare /proc/msp/hifb0: Novaler/Maxytec Multibox), lansatorul cere pan dupa
- * fiecare desen, cel mult o data pe trecerea buclei (randurile „HDS-NAV PAN da ...” la pornire si „HDS-NAV PAN gata N E”
- * la iesire); pe celelalte drivere nimic nu se schimba. Vezi pan_hotarare; --pan-dupa-desen auto|da|nu.
- *
  * Randarea: implicit procesul web compune cu GLES pe ecranul EGL disponibil si citeste cadrul inapoi in memoria
  * partajata; --pictura-cpu lasa numai compunerea pe GLES; --cpu desenul si compunerea pe procesor (Skia).
  * Pe Mali-450 (GLES 2.0: SF8008, V20, Ustym) desenul GL nu merge in WebKit 2.54: compunerea prin Skia (functia interna
@@ -163,7 +158,6 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <glib-unix.h>
-#include <glib/gi18n.h>
 #include <grp.h>
 #include <linux/fb.h>
 #include <linux/input.h>
@@ -194,7 +188,6 @@ static void stare(const char *text);
 static void stare_f(const char *format, ...) G_GNUC_PRINTF(1, 2);
 static void jit_cadere(void);
 static void jit_rezerva_anulata(void);
-static void erori_script_goleste(const char *document);
 
 static struct {
     char *url;
@@ -230,7 +223,6 @@ static struct {
     gboolean autoplay;
     char *agent_adaugat;
     char *agent;
-    gboolean fara_abateri_site;   /* WEB0512A: fara abaterile WebKit pe site-uri (agentul dat ramane si pe netflix.com) */
     char *script;
     char *utilizator;
     gboolean chenar;
@@ -243,11 +235,9 @@ static struct {
     char *hbbtv_js;
     char **hbbtv_parti;
     gboolean marire_copiere;
-    gboolean youtube_mips;
     char *dvb_dosar;
     int margine_x;
     int margine_y;
-    char *pan;
 } opt = {
     .latime = 1280,
     .inaltime = 720,
@@ -290,7 +280,6 @@ static GOptionEntry intrari_optiuni[] = {
     { "autoplay", 0, 0, G_OPTION_ARG_NONE, &opt.autoplay, "Filmele paginii pornesc si cu sunet, ca la televizoare (aplicatiile meniului Aplicatii)", NULL },
     { "agent-adaugat", 0, 0, G_OPTION_ARG_STRING, &opt.agent_adaugat, "Text adaugat la sfarsitul User-Agent-ului (partea HbbTV)", "TEXT" },
     { "agent", 0, 0, G_OPTION_ARG_STRING, &opt.agent, "User-Agent-ul intreg, in locul celui WebKit (scurtaturile meniului Aplicatii)", "TEXT" },
-    { "fara-abateri-site", 0, 0, G_OPTION_ARG_NONE, &opt.fara_abateri_site, "Fara abaterile WebKit pentru anumite site-uri: agentul dat cu --agent ramane peste tot", NULL },
     { "script", 0, 0, G_OPTION_ARG_FILENAME, &opt.script, "Script JavaScript pus in toate cadrele la inceputul fiecarui document (harta tastelor unei aplicatii)", "CALE" },
     { "utilizator", 0, 0, G_OPTION_ARG_STRING, &opt.utilizator, "Dupa deschiderea dispozitivelor, ruleaza ca acest utilizator (nu root)", "NUME" },
     { "chenar", 0, 0, G_OPTION_ARG_NONE, &opt.chenar, "Chenarul pe elementul cu focalizare, desenat de lansator peste pagina", NULL },
@@ -303,11 +292,9 @@ static GOptionEntry intrari_optiuni[] = {
     { "hbbtv-js", 0, 0, G_OPTION_ARG_FILENAME, &opt.hbbtv_js, "Scriptul obiectelor HbbTV (implicit /usr/share/hds-navigator/hds-hbbtv.js)", "CALE" },
     { "hbbtv-parte", 0, 0, G_OPTION_ARG_STRING_ARRAY, &opt.hbbtv_parti, "O parte a starii HbbTV, JSON in base64 (se poate repeta)", "CHEIE=BASE64" },
     { "marire-la-copiere", 0, 0, G_OPTION_ARG_NONE, &opt.marire_copiere, "Cu --scara 1.5, in modul HbbTV sau cu desenul pe procesor: pagina desenata la scara 1 (1280x720) si marita de 1,5 ori la copierea pe ecran", NULL },
-    { "youtube-mips", 0, 0, G_OPTION_ARG_NONE, &opt.youtube_mips, "Profilul YouTube TV pentru MIPS", NULL },
     { "margine-x", 0, 0, G_OPTION_ARG_INT, &opt.margine_x, "Marginea din stanga si din dreapta a paginii pe /dev/fb0, in puncte de ecran (nu in modul HbbTV)", "N" },
     { "margine-y", 0, 0, G_OPTION_ARG_INT, &opt.margine_y, "Marginea de sus si de jos a paginii pe /dev/fb0, in puncte de ecran (nu in modul HbbTV)", "N" },
     { "dvb-dosar", 0, 0, G_OPTION_ARG_FILENAME, &opt.dvb_dosar, "Modul HbbTV: dosarul arborilor de carusel pentru adresele dvb:// (implicit /tmp/hds-carusel)", "CALE" },
-    { "pan-dupa-desen", 0, 0, G_OPTION_ARG_STRING, &opt.pan, "Pe /dev/fb0: FBIOPAN_DISPLAY dupa fiecare desen: auto (implicit, dupa driverul ecranului), da, nu", "MOD" },
     { NULL }
 };
 
@@ -409,11 +396,6 @@ static struct {
     gboolean este_fb;
     gboolean format_anuntat;
     gboolean ascuns;  /* framebufferul e al enigma2: cadrele raman numai in tamponul paginii */
-    gboolean pan;     /* NOV0212A: stratul arata pe televizor numai dupa FBIOPAN_DISPLAY (vezi pan_hotarare) */
-    guint pan_sursa;  /* cererea de pan pusa la trecerea urmatoare a buclei (0: niciuna) */
-    unsigned int pan_cereri;
-    unsigned int pan_erori;
-    unsigned int pan_erori_la_rand;   /* se face 0 la fiecare cerere reusita */
 } ecran = { .fd = -1 };
 
 /* Copia intreaga a paginii (ARGB8888 premultiplicat, ca tamponul WPE), tinuta la zi din zonele fiecarui cadru, si cat
@@ -431,92 +413,6 @@ static struct {
  * copierea pe ecran: fiecare bloc de 2x2 pixeli ai paginii da 3x3 pe ecran (colturile copiate, marginile media a doi,
  * mijlocul media celor patru), in valori premultiplicate, apoi depremultiplicate. */
 static gboolean ecran_x15;
-static gboolean ecran_x2;
-
-/* Improspatarea stratului (NOV0212A, 02.12.2026; asistenta AS360, Novaler Multibox 4K SE): pe unele drivere ale ecranului
- * stratul grafic arata pe televizor numai ce i s-a cerut cu FBIOPAN_DISPLAY (enigma2 o cere la fiecare desen, cand isi
- * schimba pagina). Lansatorul scria pagina direct in memoria fb0 fara cererea asta, deci televizorul ramanea pe ultimul
- * cadru al enigma2 (incarcarea la 50 %), desi pagina era in fb0 (captura buna); un pan cu acelasi yoffset, cerut de
- * pe receptor, a adus pagina pe televizor. Acolo lansatorul cere pan dupa fiecare desen pe pagina vizibila: cel mult o
- * cerere pe trecerea buclei (ecran_cere_pan), cu pagina de acum (FBIOGET_VSCREENINFO, apoi FBIOPAN_DISPLAY cu aceleasi
- * valori, ca enigma2), si niciuna cat ecranul e al enigma2 (ascuns). Masurat: 0,06 ms pe cerere pe Novaler 4K SE.
- * Unde (o singura regula, dupa driver, fara nume de modele): driverul „hifb” al placilor HiSilicon fara fisierul de
- * stare al driverului (/proc/msp/hifb0), adica modulele placii intr-un singur bloc. Dovedit pe Novaler Multibox 4K SE;
- * aceeasi familie de driver are si Zgemma H8.2H SE (h8se_1..4, acelasi /proc/fb si aceleasi valori FBIOGET), unde
- * nevoia nu e dovedita, iar pan-ul cu acelasi yoffset costa la fel de putin (0,06 ms masurat) si nu schimba pagina
- * aratata. Unde driverul are fisierul de stare (SF8008, Viper 4K V20/V30/V40, Ustym, Trio 4K) stratul citeste memoria
- * direct (Viper 4K V20 si SF8008: „Cur HD Disp Addr” = prima pagina) si pe celelalte drivere (Broadcom, Vu+, Dreambox)
- * nu se schimba nimic: nicio cerere, niciun rand nou. --pan-dupa-desen da/nu hotaraste altfel (probe).
- * Blocul dintre PAN-INCEPUT si PAN-SFARSIT e C simplu (fara glib): proba de pe PC il compileaza singur. */
-/* PAN-INCEPUT */
-#define PAN_STARE_DRIVER "/proc/msp/hifb0"
-#define PAN_ERORI_MAXIM 50
-
-/* 1: pan dupa fiecare desen; *motiv: un cuvant pentru randul de stare. mod: "auto" (sau NULL, sau necunoscut), "da",
- * "nu"; id_driver: id-ul din FBIOGET_FSCREENINFO; are_stare: driverul are fisierul de stare (PAN_STARE_DRIVER). */
-static int pan_hotarare(const char *mod, const char *id_driver, int are_stare, const char **motiv)
-{
-    if (mod && strcmp(mod, "da") == 0) {
-        *motiv = "cerut";
-        return 1;
-    }
-    if (mod && strcmp(mod, "nu") == 0) {
-        *motiv = "oprit";
-        return 0;
-    }
-    if (!id_driver || strncmp(id_driver, "hifb", 4) != 0) {
-        *motiv = "alt-driver";
-        return 0;
-    }
-    if (are_stare) {
-        *motiv = "hifb-cu-stare";
-        return 0;
-    }
-    *motiv = "hifb-fara-stare";
-    return 1;
-}
-/* PAN-SFARSIT */
-
-/* O cerere FBIOPAN_DISPLAY acum, cu pagina de acum: stratul arata ce e in memorie. Dupa PAN_ERORI_MAXIM erori LA RAND se
- * opreste (randul „PAN oprit”), iar lansatorul merge mai departe ca inainte; cateva erori rare nu-l opresc. */
-static void ecran_pan_acum(void)
-{
-    if (ecran.pan_sursa) {
-        g_source_remove(ecran.pan_sursa);
-        ecran.pan_sursa = 0;
-    }
-    if (!ecran.pan || !ecran.este_fb || ecran.ascuns)
-        return;
-    struct fb_var_screeninfo v;
-    if (ioctl(ecran.fd, FBIOGET_VSCREENINFO, &v) < 0 || ioctl(ecran.fd, FBIOPAN_DISPLAY, &v) < 0) {
-        int e = errno;
-        if (++ecran.pan_erori == 1)
-            stare_f("AVERTISMENT pan %d", e);
-        if (++ecran.pan_erori_la_rand >= PAN_ERORI_MAXIM) {
-            ecran.pan = FALSE;
-            stare_f("PAN oprit %u", ecran.pan_erori);
-        }
-        return;
-    }
-    ecran.pan_erori_la_rand = 0;
-    ecran.pan_cereri++;
-}
-
-static gboolean ecran_pan_pas(gpointer d)
-{
-    (void)d;
-    ecran.pan_sursa = 0;
-    ecran_pan_acum();
-    return G_SOURCE_REMOVE;
-}
-
-/* Dupa un desen pe pagina vizibila: o singura cerere la trecerea urmatoare a buclei, oricate desene ar fi in aceasta
- * (cadrul paginii, chenarul, textele de jos, sageata, bara de volum). Fara pan (celelalte drivere): nimic. */
-static void ecran_cere_pan(void)
-{
-    if (ecran.pan && ecran.este_fb && !ecran.ascuns && !ecran.pan_sursa)
-        ecran.pan_sursa = g_idle_add_full(G_PRIORITY_DEFAULT, ecran_pan_pas, NULL, NULL);
-}
 
 static gboolean ecran_deschide_fb(const char *cale)
 {
@@ -549,14 +445,6 @@ static gboolean ecran_deschide_fb(const char *cale)
     ecran.inaltime = v.yres;
     ecran.pas = f.line_length;
     ecran.este_fb = TRUE;
-    /* NOV0212A: pan dupa desen numai pe driverul care il cere (pan_hotarare); pe celelalte nici randul de stare */
-    char id_driver[sizeof(f.id) + 1];
-    memcpy(id_driver, f.id, sizeof(f.id));
-    id_driver[sizeof(f.id)] = '\0';
-    const char *motiv_pan = "";
-    ecran.pan = pan_hotarare(opt.pan, id_driver, access(PAN_STARE_DRIVER, F_OK) == 0, &motiv_pan) != 0;
-    if (ecran.pan)
-        stare_f("PAN da %s", motiv_pan);
     /* marginile: ecranul lansatorului devine dreptunghiul din interior (acelasi pas pe rand) */
     int mx = opt.hbbtv ? 0 : opt.margine_x, my = opt.hbbtv ? 0 : opt.margine_y;
     if (mx > 0 && my >= 0 && 2 * mx < ecran.latime && 2 * my < ecran.inaltime) {
@@ -570,13 +458,11 @@ static gboolean ecran_deschide_fb(const char *cale)
     return TRUE;
 }
 
-/* Pagina vizibila: enigma2 tine doua pagini (yres_virtual = 2 * yres) si o alege cu FBIOPAN_DISPLAY. Cine o cere
- * deseneaza pe ea (si captura o citeste): pe driverul cu pan dupa desen pleaca o cerere la trecerea urmatoare a buclei. */
+/* Pagina vizibila: enigma2 tine doua pagini (yres_virtual = 2 * yres) si o alege cu FBIOPAN_DISPLAY. */
 static guint8 *ecran_pagina_vizibila(void)
 {
     if (!ecran.este_fb)
         return ecran.mem;
-    ecran_cere_pan();
     struct fb_var_screeninfo v;
     if (ioctl(ecran.fd, FBIOGET_VSCREENINFO, &v) < 0)
         return ecran.mem;
@@ -717,56 +603,22 @@ static void ecran_x15_copiaza(guint8 *dest, const WPERectangle *zone, guint n_zo
     }
 }
 
-/* Copiere dubla pentru pagina TV pe MIPS. Un pixel se converteste o singura data,
- * apoi se repeta pe doua randuri. Numai zonele schimbate, fara alocari pe cadru. */
-static void ecran_x2_copiaza(guint8 *dest, const WPERectangle *zone, guint n_zone)
-{
-    WPERectangle tot = { 0, 0, copie_pagina.latime, copie_pagina.inaltime };
-    if (!n_zone) {
-        zone = &tot;
-        n_zone = 1;
-    }
-    for (guint z = 0; z < n_zone; z++) {
-        int x0 = MAX(zone[z].x, 0), y0 = MAX(zone[z].y, 0);
-        int x1 = MIN(zone[z].x + zone[z].width, MIN(copie_pagina.latime, ecran.latime / 2));
-        int y1 = MIN(zone[z].y + zone[z].height, MIN(copie_pagina.inaltime, ecran.inaltime / 2));
-        if (x1 <= x0 || y1 <= y0)
-            continue;
-        for (int y = y0; y < y1; y++) {
-            const guint8 *s = copie_pagina.mem + ((gsize)y * copie_pagina.latime + x0) * 4;
-            guint8 *d = dest + (gsize)y * 2 * ecran.pas + (gsize)x0 * 8;
-            for (int x = x0; x < x1; x++, s += 4, d += 8) {
-                guint8 pixel[4];
-                depremul_rand(pixel, s, 1);
-                memcpy(d, pixel, 4);
-                memcpy(d + 4, pixel, 4);
-                memcpy(d + ecran.pas, d, 8);
-            }
-        }
-    }
-}
-
-/* Zonele din copia paginii pe ecran; n_zone 0: toata pagina. Nimic cat ecranul
- * e al enigma2 (ascuns pe fb0). Pixelii semitransparenti HbbTV se depremultiplica. */
+/* Zonele din copia paginii pe ecran (pagina vizibila a fb0 sau panza din memorie); n_zone 0: toata pagina. Nimic cat
+ * ecranul e al enigma2 (ascuns pe fb0); in modul HbbTV nici pe panza, ca proba sa vada aplicatia ascunsa. In modul HbbTV
+ * pixelii semitransparenti se depremultiplica (mai sus). */
 static void ecran_din_pagina(const WPERectangle *zone, guint n_zone)
 {
     if (!copie_pagina.mem)
         return;
     int bl = copie_pagina.latime, bi = copie_pagina.inaltime;
-    int el = ecran_x2 ? bl * 2 : ecran_x15 ? bl * 3 / 2 : bl;
-    int ei = ecran_x2 ? bi * 2 : ecran_x15 ? bi * 3 / 2 : bi;
-    ecran_panza_asigura(el, ei);
+    ecran_panza_asigura(ecran_x15 ? bl * 3 / 2 : bl, ecran_x15 ? bi * 3 / 2 : bi);
     if (ecran.ascuns && (ecran.este_fb || opt.hbbtv))
         return;
-    if (!ecran.format_anuntat && (el != ecran.latime || ei != ecran.inaltime)) {
+    if (!ecran.format_anuntat && ((ecran_x15 ? bl * 3 / 2 : bl) != ecran.latime || (ecran_x15 ? bi * 3 / 2 : bi) != ecran.inaltime)) {
         g_printerr("HDS-NAV AVERTISMENT marimi-diferite pagina %dx%d ecran %dx%d\n", bl, bi, ecran.latime, ecran.inaltime);
         ecran.format_anuntat = TRUE;
     }
     guint8 *dest = ecran_pagina_vizibila();
-    if (ecran_x2) {
-        ecran_x2_copiaza(dest, zone, n_zone);
-        return;
-    }
     if (ecran_x15) {
         ecran_x15_copiaza(dest, zone, n_zone);
         return;
@@ -845,7 +697,6 @@ static void ecran_goleste(void)
     guint8 *p = ecran_pagina_vizibila();
     for (int y = 0; y < ecran.inaltime; y++)
         memset(p + (gsize)y * ecran.pas, 0, (gsize)ecran.latime * 4);
-    ecran_pan_acum();   /* NOV0212A: chiar acum, inainte ca ecranul sa treaca la enigma2 (ascuns sau iesire) */
 }
 
 /* Captura ecranului: PPM (RGB); cu o cale care se termina in ".pam", PAM cu alfa (RGB_ALPHA), ca proba sa vada si
@@ -1300,7 +1151,6 @@ static struct {
     gint64 trimisa;                   /* cand a plecat ea */
     guint sarite;                     /* repetarile sarite de la ultima eliberare */
 } tinuta;
-static guint hbbtv_taste_in_zbor;
 
 /* TINUTA-INCEPUT */
 /* Hotararea pentru o tasta de navigare: 1 = se trimite paginii, 0 = se sare. valoare: 1 apasare, 2 repetare, 0 eliberare
@@ -1350,14 +1200,7 @@ static gboolean tinuta_lasa(guint cod, int valoare)
 static void tasta_gata(WebKitUserContentManager *m, JSCValue *v, gpointer d)
 {
     (void)m; (void)v; (void)d;
-    if (opt.hbbtv) {
-        /* Apasarile noi trec chiar daca precedenta nu s-a terminat. Un raspuns
-         * vechi nu trebuie sa elibereze repetarile celei mai noi. */
-        if (hbbtv_taste_in_zbor)
-            hbbtv_taste_in_zbor--;
-        tinuta.in_zbor = hbbtv_taste_in_zbor != 0;
-    } else
-        tinuta.in_zbor = FALSE;
+    tinuta.in_zbor = FALSE;
 }
 
 /* ---------------------------------------------------------------- textele stratului (FreeType) */
@@ -1575,12 +1418,7 @@ static void eticheta_pune(guint8 *pagina, const Eticheta *e, int x, int y)
 static void strat_zona_inapoi(const Zona *z)
 {
     WPERectangle r = { z->x, z->y, z->l, z->i };
-    if (ecran_x2) {
-        r.x = z->x / 2;
-        r.y = z->y / 2;
-        r.width = (z->x + z->l + 1) / 2 - r.x;
-        r.height = (z->y + z->i + 1) / 2 - r.y;
-    } else if (ecran_x15) {
+    if (ecran_x15) {
         int x0 = z->x * 2 / 3, y0 = z->y * 2 / 3;
         r.x = x0;
         r.y = y0;
@@ -1656,10 +1494,7 @@ static guint32 culoare_puls(void)
 static const guint32 *pagina_curata(int x, int y)
 {
     /* x, y sunt pixeli de ecran; cu --marire-la-copiere copia paginii e la scara 1 (YTS0) */
-    if (ecran_x2) {
-        x /= 2;
-        y /= 2;
-    } else if (ecran_x15) {
+    if (ecran_x15) {
         x = x * 2 / 3;
         y = y * 2 / 3;
     }
@@ -2307,7 +2142,6 @@ static WebKitWebView *vedere;
 static WebKitNetworkSession *sesiune;
 static int cod_iesire;
 static gboolean pagina_incarcata;
-static gboolean incarcare_anulata;
 static gboolean prima_pagina_anuntata;
 static guint captura_programata;
 static char **argv_pornire;      /* argumentele initiale, pentru repornirea pe procesor */
@@ -2318,13 +2152,12 @@ static guint cadre_primite;
 static guint paza_cadre;
 /* Pagina aratata devreme (0.7.7, HB4, r12): pe un procesor slab (desen pe procesor, JavaScript fara JIT) paginile grele
  * ajung la LOAD_FINISHED tarziu sau deloc (www.hdsatelit.com/?tv=1 pe receptorul de proba: 90 % la 5 s, fara "load" in 40 s, procesul web
- * plin; pe Vu+ Solo SE termenul de 30 s al enigma2), iar pana atunci pagina sta ascunsa. In afara modului CAM,
- * PRIMA-PAGINA se anunta si la primul cadru dupa LOAD_COMMITTED, cand progresul a trecut de ARATARE_PROGRES
- * sau au trecut ARATARE_DUPA_MS de la angajare. HbbTV cere in plus show() de la documentul curent. */
+ * plin; pe Vu+ Solo SE termenul de 30 s al enigma2), iar pana atunci pagina sta ascunsa. In afara modului HbbTV si a
+ * modului CAM, PRIMA-PAGINA se anunta si la primul cadru dupa LOAD_COMMITTED, cand progresul a trecut de ARATARE_PROGRES
+ * sau au trecut ARATARE_DUPA_MS de la angajare. */
 #define ARATARE_PROGRES 50
 #define ARATARE_DUPA_MS 3000
 static gboolean pagina_angajata;
-static gboolean hbbtv_arata_ceruta;
 static gint64 angajata_la;
 static guint cadre_dupa_angajare;
 static gboolean primul_cadru_scris;
@@ -2518,13 +2351,6 @@ static const char SCRIPT_TASTA_GATA[] =
     "window.addEventListener('keydown',function(){setTimeout(function(){"
     "try{window.webkit.messageHandlers.hdsnavtasta.postMessage('');}catch(x){}},0);},true);})();";
 
-/* In HbbTV confirmam numai sagetile si P+/P-. Ascultatorul se pune inaintea
- * stratului paginii, care poate opri propagarea evenimentului de tastatura. */
-static const char SCRIPT_TASTA_HBBTV_GATA[] =
-    "(function(){if(window.__hdsTastaGata)return;window.__hdsTastaGata=1;"
-    "window.addEventListener('keydown',function(e){if(!e.isTrusted||[33,34,37,38,39,40].indexOf(e.keyCode)<0)return;"
-    "setTimeout(function(){try{window.webkit.messageHandlers.hdsnavtasta.postMessage('');}catch(x){}},0);},true);})();";
-
 /* Injectat in toate cadrele (in afara modului HbbTV): fiecare regula CSS cu :hover a paginii (si din @media) se copiaza,
  * cu :focus-within in loc de :hover, intr-o foaie <style id="hds-meniuri"> pusa la sfarsitul lui <head>; numai partile
  * selectorului care au :hover. Foile noi (<style>, <link> adaugate sau incarcate mai tarziu) se trec si ele, o singura
@@ -2587,7 +2413,6 @@ static int vk_media(guint cod)
 
 static void termina(int cod)
 {
-    erori_script_goleste(NULL);
     cod_iesire = cod;
     if (bucla)
         g_main_loop_quit(bucla);
@@ -2637,9 +2462,7 @@ static void verifica_aratare_devreme(void)
 {
     if (!pagina_angajata || pagina_incarcata || prima_pagina_anuntata || !cadre_dupa_angajare)
         return;
-    /* HbbTV ramane ascuns pana la show() al aplicatiei. Dupa show() si un cadru,
-     * o imagine sau o resursa lenta nu mai tine prima pagina in asteptare. */
-    if ((opt.hbbtv && !hbbtv_arata_ceruta) || (opt.numai_gazda && *opt.numai_gazda))
+    if (opt.hbbtv || (opt.numai_gazda && *opt.numai_gazda))
         return;
     gint64 ms = (g_get_monotonic_time() - angajata_la) / 1000;
     if (ultim_progres >= ARATARE_PROGRES || ms >= ARATARE_DUPA_MS) {
@@ -2856,18 +2679,13 @@ static void incarcare_schimbata(WebKitWebView *v, WebKitLoadEvent ev, gpointer d
 {
     (void)d;
     if (ev == WEBKIT_LOAD_STARTED) {
-        erori_script_goleste(NULL);
         erori_resurse = 0;
-        pagina_incarcata = FALSE;
-        incarcare_anulata = FALSE;
-        hbbtv_arata_ceruta = FALSE;
         ultim_progres = -1;
         pagina_angajata = FALSE;
         stare("INCARCARE");
     } else if (ev == WEBKIT_LOAD_COMMITTED) {
         pagina_angajata = TRUE;
         tinuta.in_zbor = FALSE;     /* documentul nou nu raspunde pentru tastele celui vechi */
-        hbbtv_taste_in_zbor = 0;
         angajata_la = g_get_monotonic_time();
         cadre_dupa_angajare = 0;
         if (ceas_aratare)
@@ -2881,10 +2699,6 @@ static void incarcare_schimbata(WebKitWebView *v, WebKitLoadEvent ev, gpointer d
             strat_camp(FALSE);
         }
     } else if (ev == WEBKIT_LOAD_FINISHED) {
-        /* WebKit trimite FINISHED si dupa anulare. Documentul parasit nu
-         * pregateste pagina noua si nici cadrele lui nu sunt cadrele ei. */
-        if (incarcare_anulata)
-            return;
         diagnostic_acces_site(v);
         stare("INCARCAT");
         pagina_incarcata = TRUE;
@@ -2981,11 +2795,8 @@ static gboolean incarcare_esuata(WebKitWebView *v, WebKitLoadEvent ev, const cha
             WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))
         return TRUE;
     if (g_error_matches(e, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED)
-        || g_error_matches(e, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE)) {
-        incarcare_anulata = TRUE;
-        hbbtv_arata_ceruta = FALSE;
+        || g_error_matches(e, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))
         return FALSE;
-    }
     stare_f("EROARE-INCARCARE %s", fel_eroare_incarcare(e));
     return FALSE;
 }
@@ -3926,15 +3737,6 @@ static void tasta_hbbtv(guint cod, int valoare)
             tasta_js(vk_media(cod), apasat);
         return;
     }
-    /* La expirarea plasei nu pastram raspunsuri datorate de o pagina care nu
-     * le-a mai trimis. Altfel fiecare ACK nou ar lasa contorul tot nenul. */
-    if (apasat && tasta_de_navigare(cod) && tinuta.in_zbor &&
-            g_get_monotonic_time() - tinuta.trimisa >= (gint64)TASTA_IN_ZBOR_MAXIM_MS * 1000)
-        hbbtv_taste_in_zbor = 0;
-    if (!tinuta_lasa(cod, valoare))
-        return;
-    if (apasat && tasta_de_navigare(cod))
-        hbbtv_taste_in_zbor++;
     trimite_tasta(keyval, cod, apasat);
 }
 
@@ -4354,15 +4156,8 @@ static void hbbtv_mesaj(WebKitUserContentManager *m, JSCValue *v, gpointer d)
     if (!jsc_value_is_string(v))
         return;
     char *t = jsc_value_to_string(v);
-    if (t && hbbtv_mesaj_bun(t) && hbbtv_debit()) {
+    if (t && hbbtv_mesaj_bun(t) && hbbtv_debit())
         stare_f("HBBTV %s", t);
-        if (!strcmp(t, "arata")) {
-            hbbtv_arata_ceruta = TRUE;
-            verifica_aratare_devreme();
-        } else if (!strcmp(t, "ascunde") || !strcmp(t, "distruge")) {
-            hbbtv_arata_ceruta = FALSE;
-        }
-    }
     g_free(t);
 }
 
@@ -4426,31 +4221,17 @@ static void hbbtv_strat_incarca(WebKitUserContentManager *c)
 
 /* Injectat in toate cadrele, la inceputul documentului: exceptiile neprinse (ErrorEvent pe window), promisiunile
  * respinse fara tratare, console.log/warn/error si scripturile sau foile de stil care nu s-au incarcat (evenimentul "error" al
- * elementului, prins la capturare). Din adrese ramane numai numele fisierului; orice adresa din text devine <adresa>.
- * WEB0512A (TODO 05.12 12:42, AS470): pus si in modul aplicatie (Netflix, YouTube TV ...), nu numai in HbbTV; ca
- * o pagina vorbareata sa nu trimita sute de mesaje pe secunda prin puntea WebKit, pagina insasi trimite cel mult
- * ERORI_JS_PE_SECUNDA pe secunda (acelasi plafon ca erori_js_debit, care le-ar arunca oricum). */
+ * elementului, prins la capturare). Din adrese ramane numai numele fisierului; orice adresa din text devine <adresa>. */
 static const char SCRIPT_ERORI[] =
-    "(function(){if(window.__hdsErori)return;window.__hdsErori=1;var h=null,hs=null;"
-    "try{h=window.webkit.messageHandlers.hdsnaverori;hs=window.webkit.messageHandlers.hdsnavscript;}catch(x){h=null;}if(!h)return;"
+    "(function(){if(window.__hdsErori)return;window.__hdsErori=1;var h=null;"
+    "try{h=window.webkit.messageHandlers.hdsnaverori;}catch(x){h=null;}if(!h)return;"
     "function a(s){return String(s).replace(/\\b(pass\\w*|parola)(\\s*[=:]\\s*)\\S+/gi,'$1$2<ascuns>').replace(/\\b[a-z][a-z0-9+.-]*:\\/\\/[^\\s'\")]*/gi,'<adresa>')"
     ".replace(/\\s+/g,' ').slice(0," G_STRINGIFY(ERORI_JS_SEMNE) ");}"
     "function f(u){u=String(u||'').split(/[?#]/)[0];return u.slice(u.lastIndexOf('/')+1).slice(0,60)||'-';}"
-    "var nt=0,st=0;"
-    "function t(s){var q=Date.now();if(q-st>=1000){st=q;nt=0;}if(++nt>" G_STRINGIFY(ERORI_JS_PE_SECUNDA) ")return;"
-    "try{h.postMessage(a(s));}catch(x){}}"
-    "function ts(s){try{if(hs)hs.postMessage(a(s));}catch(x){}}"
-    /* Adresele raman numai in document, plafonate; puntea primeste identificatori fara date din URL. */
-    "var doc=Date.now().toString(36)+'.'+Math.random().toString(36).slice(2,12)+'.'+Math.random().toString(36).slice(2,12);"
-    "var res=[],serie=0,poz=0;"
-    "function script(u){u=String(u||'');var id=0;"
-    "for(var i=0;i<res.length;i++)if(res[i].u===u){id=res[i].id;break;}"
-    "if(!id){id=++serie;if(u.length<=8192){res[poz]={u:u,id:id};poz=(poz+1)%32;}}"
-    "if(hs)ts('HDS_SCRIPT '+doc+':'+id+' '+f(u));else t('scriptul nu s-a incarcat: '+f(u));}"
-    "window.addEventListener('pagehide',function(){ts('HDS_SCRIPT_FIN '+doc);});"
+    "function t(s){try{h.postMessage(a(s));}catch(x){}}"
     "window.addEventListener('error',function(e){var g=e&&e.target;"
     "if(g&&g!==window&&g.tagName){var x=String(g.tagName).toLowerCase();"
-    "if(x==='script')script(g.src);"
+    "if(x==='script')t('scriptul nu s-a incarcat: '+f(g.src));"
     "else if(x==='link')t('foaia de stil nu s-a incarcat: '+f(g.href));return;}"
     "if(e)t('eroare: '+a(e.message)+' ('+f(e.filename)+':'+(e.lineno|0)+':'+(e.colno|0)+')');},true);"
     "window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;"
@@ -4475,129 +4256,15 @@ static gboolean erori_js_debit(void)
     return TRUE;
 }
 
-/* NSE: numai esecurile resurselor script. Exceptiile si console.error raman independente.
- * Un document/cadru are propriul identificator opac. Fara URL-uri in tabel, cel mult 64 de intrari,
- * o singura sursa GLib si o fereastra fixa de doua secunde (nu se prelungeste la fiecare repetare). */
-#define ERORI_SCRIPT_INTRARI 64
-#define ERORI_SCRIPT_INTERVAL_US (2 * G_USEC_PER_SEC)
-typedef struct {
-    char cheie[96];
-    char nume[256];
-    guint64 total;
-    gint64 inceput;
-    gboolean primul_publicat;
-} EroareScript;
-static EroareScript erori_script[ERORI_SCRIPT_INTRARI];
-static guint erori_script_ceas;
-
-static void erori_script_publica(EroareScript *e)
+/* Un rand pe iesirea de erori: UTF-8 valid, fara caractere de control, cel mult ERORI_JS_SEMNE semne. */
+static void erori_js_mesaj(WebKitUserContentManager *m, JSCValue *v, gpointer d)
 {
-    if (e->total && (e->total > 1 || !e->primul_publicat)) {
-        fprintf(stderr, N_("hds-navigator: pagina: scriptul nu s-a încărcat: %s (repetări: %llu; total: %llu)\n"),
-            e->nume, (unsigned long long)(e->total - 1), (unsigned long long)e->total);
-        fflush(stderr);
-    }
-    memset(e, 0, sizeof(*e));
-}
-
-static gboolean erori_script_expira(gpointer d)
-{
-    (void)d;
-    gboolean ramase = FALSE;
-    gint64 acum = g_get_monotonic_time();
-    for (unsigned i = 0; i < ERORI_SCRIPT_INTRARI; i++) {
-        EroareScript *e = &erori_script[i];
-        if (e->total && acum - e->inceput >= ERORI_SCRIPT_INTERVAL_US)
-            erori_script_publica(e);
-        ramase |= e->total != 0;
-    }
-    if (!ramase)
-        erori_script_ceas = 0;
-    return ramase ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
-}
-
-static void erori_script_goleste(const char *document)
-{
-    size_t n = document ? strlen(document) : 0;
-    for (unsigned i = 0; i < ERORI_SCRIPT_INTRARI; i++) {
-        EroareScript *e = &erori_script[i];
-        if (!document || (!strncmp(e->cheie, document, n) && e->cheie[n] == ':'))
-            erori_script_publica(e);
-    }
-    if (!document && erori_script_ceas) {
-        g_source_remove(erori_script_ceas);
-        erori_script_ceas = 0;
-    }
-}
-
-/* Protocol intern, verificat inaintea jurnalizarii. Nu afisam niciodata identificatorii. */
-static gboolean erori_script_mesaj(const char *t)
-{
-    gboolean sfarsit = g_str_has_prefix(t, "HDS_SCRIPT_FIN ");
-    if (!sfarsit && !g_str_has_prefix(t, "HDS_SCRIPT "))
-        return FALSE;
-    const char *a = t + (sfarsit ? 15 : 11);
-    const char *sp = strchr(a, ' ');
-    size_t n = sfarsit ? strlen(a) : (sp ? (size_t)(sp - a) : 0);
-    if (!n || n >= sizeof(erori_script[0].cheie) || (!sfarsit && (!sp || strlen(sp + 1) >= sizeof(erori_script[0].nume))))
-        return TRUE;
-    for (size_t i = 0; i < n; i++) {
-        if (!g_ascii_isalnum(a[i]) && a[i] != '.' && (sfarsit || a[i] != ':'))
-            return TRUE;
-    }
-    char cheie[sizeof(erori_script[0].cheie)];
-    memcpy(cheie, a, n);
-    cheie[n] = '\0';
-    if (sfarsit) {
-        erori_script_goleste(cheie);
-        return TRUE;
-    }
-    gint64 acum = g_get_monotonic_time();
-    for (unsigned i = 0; i < ERORI_SCRIPT_INTRARI; i++) {
-        if (erori_script[i].total && acum - erori_script[i].inceput >= ERORI_SCRIPT_INTERVAL_US)
-            erori_script_publica(&erori_script[i]);
-    }
-    EroareScript *ales = NULL;
-    EroareScript *vechi = &erori_script[0];
-    for (unsigned i = 0; i < ERORI_SCRIPT_INTRARI; i++) {
-        EroareScript *e = &erori_script[i];
-        if (e->total && !strcmp(e->cheie, cheie) && !strcmp(e->nume, sp + 1)) {
-            if (e->total == G_MAXUINT64)
-                erori_script_publica(e);
-            else {
-                ++e->total;
-                return TRUE;
-            }
-        }
-        if (!e->total && !ales)
-            ales = e;
-        if (e->inceput < vechi->inceput)
-            vechi = e;
-    }
-    if (!ales) {
-        ales = vechi;
-        erori_script_publica(ales);
-    }
-    memcpy(ales->cheie, cheie, n + 1);
-    memcpy(ales->nume, sp + 1, strlen(sp + 1) + 1);
-    ales->total = 1;
-    ales->inceput = g_get_monotonic_time();
-    if (erori_js_debit()) {
-        fprintf(stderr, "hds-navigator: pagina: scriptul nu s-a incarcat: %s\n", ales->nume);
-        fflush(stderr);
-        ales->primul_publicat = TRUE;
-    }
-    if (!erori_script_ceas)
-        erori_script_ceas = g_timeout_add(250, erori_script_expira, NULL);
-    return TRUE;
-}
-
-/* Acelasi plafon si aceeasi normalizare pentru ambele punti. */
-static char *erori_js_text(JSCValue *v)
-{
+    (void)m; (void)d;
+    if (!jsc_value_is_string(v) || !erori_js_debit())
+        return;
     char *t = jsc_value_to_string(v);
     if (!t)
-        return NULL;
+        return;
     if (!g_utf8_validate(t, -1, NULL)) {
         char *bun = g_utf8_make_valid(t, -1);
         g_free(t);
@@ -4609,43 +4276,16 @@ static char *erori_js_text(JSCValue *v)
     }
     glong n = g_utf8_strlen(t, -1);
     char *scurt = g_utf8_substring(t, 0, MIN(n, ERORI_JS_SEMNE));
-    g_free(t);
-    return scurt;
-}
-
-static void erori_script_primeste(WebKitUserContentManager *m, JSCValue *v, gpointer d)
-{
-    (void)m; (void)d;
-    if (!jsc_value_is_string(v))
-        return;
-    char *t = erori_js_text(v);
-    if (t) {
-        erori_script_mesaj(t);
-        g_free(t);
-    }
-}
-
-/* Un rand pe iesirea de erori: UTF-8 valid, fara caractere de control, cel mult ERORI_JS_SEMNE semne.
- * Debitul se verifica inaintea conversiei, ca si pana acum; repetarile scripturilor au punte separata. */
-static void erori_js_mesaj(WebKitUserContentManager *m, JSCValue *v, gpointer d)
-{
-    (void)m; (void)d;
-    if (!jsc_value_is_string(v) || !erori_js_debit())
-        return;
-    char *scurt = erori_js_text(v);
-    if (!scurt)
-        return;
     fprintf(stderr, "hds-navigator: pagina: %s\n", scurt);
     fflush(stderr);
     g_free(scurt);
+    g_free(t);
 }
 
 static void erori_js_incarca(WebKitUserContentManager *c)
 {
     g_signal_connect(c, "script-message-received::hdsnaverori", G_CALLBACK(erori_js_mesaj), NULL);
     webkit_user_content_manager_register_script_message_handler(c, "hdsnaverori", NULL);
-    g_signal_connect(c, "script-message-received::hdsnavscript", G_CALLBACK(erori_script_primeste), NULL);
-    webkit_user_content_manager_register_script_message_handler(c, "hdsnavscript", NULL);
     WebKitUserScript *s = webkit_user_script_new(SCRIPT_ERORI, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
     webkit_user_content_manager_add_script(c, s);
@@ -5214,22 +4854,6 @@ static void apasa_enter(void)
     trimite_tasta(WPE_KEY_Return, KEY_ENTER, FALSE);
 }
 
-/* The page may stay alive only after media has been unloaded. No page data leaves the process. */
-static void repaus_gata(GObject *o, GAsyncResult *r, gpointer d)
-{
-    (void)d;
-    GError *eroare = NULL;
-    JSCValue *v = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(o), r, &eroare);
-    gboolean bun = !eroare && v && jsc_value_is_boolean(v) && jsc_value_to_boolean(v);
-    if (v) g_object_unref(v);
-    g_clear_error(&eroare);
-    if (bun) {
-        WPEView *wv = webkit_web_view_get_wpe_view(vedere);
-        if (wv) wpe_view_set_visible(wv, FALSE);
-    }
-    stare_f("REPAUS %d", bun ? 1 : 0);
-}
-
 /* Comenzi pe intrarea standard, cate una pe rand (le trimite enigma2 prin eConsoleAppContainer.write). */
 static void comanda(char *rand)
 {
@@ -5275,20 +4899,6 @@ static void comanda(char *rand)
         arata(TRUE);
     else if (!strcmp(rand, "ascunde"))
         arata(FALSE);
-    else if (!strcmp(rand, "repaus") && arg && !opt.hbbtv) {
-        if (atoi(arg)) {
-            arata(FALSE);
-            ruleaza_js("(function(){function stop(w){try{var d=w.document;"
-                "var m=d.querySelectorAll('video,audio');for(var i=0;i<m.length;i++){"
-                "m[i].pause();m[i].srcObject=null;m[i].removeAttribute('src');"
-                "var s=m[i].querySelectorAll('source');for(var j=0;j<s.length;j++)s[j].remove();m[i].load();}"
-                "for(var k=0;k<w.frames.length;k++)if(!stop(w.frames[k]))return false;"
-                "return true;}catch(e){return false;}}return stop(window);})()", repaus_gata, NULL);
-        } else {
-            WPEView *wv = webkit_web_view_get_wpe_view(vedere);
-            if (wv) wpe_view_set_visible(wv, TRUE);
-        }
-    }
     else if (!strcmp(rand, "autentificare") && arg)
         raspuns_autentificare(arg);
     else if (!strcmp(rand, "autentificare-anulata"))
@@ -5346,63 +4956,27 @@ static void comanda(char *rand)
         stare("EROARE comanda");
 }
 
-/* INTRARE-STDIN-INCEPUT */
-static guint stdin_continuare;
-static gboolean intrare_stdin(GIOChannel *ch, GIOCondition c, gpointer d);
-
-static gboolean intrare_stdin_reia(gpointer ch)
-{
-    stdin_continuare = 0;
-    intrare_stdin(ch, 0, NULL);
-    return G_SOURCE_REMOVE;
-}
-
 static gboolean intrare_stdin(GIOChannel *ch, GIOCondition c, gpointer d)
 {
     (void)d;
-    if (bucla && !g_main_loop_is_running(bucla))
+    if (c & (G_IO_HUP | G_IO_ERR)) {
+        termina(0);
         return G_SOURCE_REMOVE;
-    /* O scriere in pipe poate fi fragmentata. Nu asteptam aici randul intreg:
-     * aceeasi bucla livreaza tastele, confirma cadrele si executa ceasurile.
-     * La HUP citim intai comenzile deja primite. Canalul pastreaza fragmentele
-     * si randurile ramase pentru urmatoarea trecere, in ordinea primirii. */
-    gint64 termen = g_get_monotonic_time() + 4000;
-    for (guint i = 0; i < 32; i++) {
-        char *rand = NULL;
-        gsize n = 0;
-        GIOStatus st = g_io_channel_read_line(ch, &rand, &n, NULL, NULL);
-        if (rand) {
-            comanda(rand);
-            memset(rand, 0, n);  /* comenzile pot purta parole sau texte scrise de om */
-            g_free(rand);
-            if (bucla && !g_main_loop_is_running(bucla))
-                return G_SOURCE_REMOVE;
-        }
-        if (st == G_IO_STATUS_EOF || st == G_IO_STATUS_ERROR) {
-            if (stdin_continuare) {
-                g_source_remove(stdin_continuare);
-                stdin_continuare = 0;
-            }
-            termina(0);
-            return G_SOURCE_REMOVE;
-        }
-        if (st == G_IO_STATUS_AGAIN)
-            return G_SOURCE_CONTINUE;
-        if (g_get_monotonic_time() >= termen)
-            break;
     }
-    if (!stdin_continuare)
-        stdin_continuare = g_idle_add_full(G_PRIORITY_DEFAULT, intrare_stdin_reia, ch, NULL);
-    (void)c;
+    char *rand = NULL;
+    GIOStatus st = g_io_channel_read_line(ch, &rand, NULL, NULL, NULL);
+    if (st == G_IO_STATUS_EOF) {
+        termina(0);
+        return G_SOURCE_REMOVE;
+    }
+    if (rand) {
+        gsize n = strlen(rand);
+        comanda(rand);
+        memset(rand, 0, n);  /* comenzile pot purta parole sau texte scrise de om */
+        g_free(rand);
+    }
     return G_SOURCE_CONTINUE;
 }
-
-static gboolean intrare_stdin_fd(int fd, GIOCondition c, gpointer ch)
-{
-    (void)fd;
-    return intrare_stdin(ch, c, NULL);
-}
-/* INTRARE-STDIN-SFARSIT */
 
 /* --utilizator: grupurile, apoi grupul, apoi utilizatorul; orice esec opreste lansatorul (nu merge mai departe ca root).
  * HOME devine dosarul utilizatorului (cache-ul fonturilor si alte fisiere ale bibliotecilor). */
@@ -5734,16 +5308,6 @@ int main(int argc, char **argv)
     }
 
     WPEDisplay *afisaj = WPE_DISPLAY(g_object_new(HDS_TYPE_DISPLAY, NULL));
-    if (opt.youtube_mips && opt.cpu) {
-        /* Preferintele platformei ajung in procesul web de pe afisajul principal. */
-        wpe_display_set_primary(afisaj);
-        WPESettings *preferinte = wpe_display_get_settings(afisaj);
-        /* WPE 2.54.0 inverseaza aceasta cheie in SystemSettingsManagerProxy::reducedMotion.
-         * Numai aceasta versiune cere valoarea inversa pentru prefers-reduced-motion. */
-        gboolean miscare_redusa = !(webkit_get_major_version() == 2 && webkit_get_minor_version() == 54 && webkit_get_micro_version() == 0);
-        wpe_settings_set_boolean(preferinte, WPE_SETTING_REDUCED_MOTION, miscare_redusa, WPE_SETTINGS_SOURCE_APPLICATION, NULL);
-        stare("YOUTUBE-MIPS miscare-redusa");
-    }
     if (!wpe_display_connect(afisaj, &eroare)) {
         g_printerr("HDS-NAV EROARE afisaj %s\n", eroare->message);
         return 1;
@@ -5808,7 +5372,7 @@ int main(int argc, char **argv)
 
     WebKitSettings *setari = webkit_settings_new();
     /* In modul HbbTV aplicatia isi muta singura focalizarea cu sagetile (navigarea spatiala ar muta-o si ea). */
-    webkit_settings_set_enable_spatial_navigation(setari, !opt.hbbtv && !opt.youtube_mips);
+    webkit_settings_set_enable_spatial_navigation(setari, !opt.hbbtv);
     /* WVN1 (0.8.0): Encrypted Media Extensions (filmele protejate ale serviciilor, prin libocdm: Clear Key si modulul Widevine
      * adus de receptor). In WPE setarea e oprita din fabrica; fara ea navigator.requestMediaKeySystemAccess lipseste chiar
      * cu WebKit construit cu ENABLE_ENCRYPTED_MEDIA. Pe un WebKit fara EME nu schimba nimic. */
@@ -5823,11 +5387,6 @@ int main(int argc, char **argv)
         webkit_settings_set_user_agent(setari, agent);
         g_free(agent);
     }
-    /* WEB0512A (TODO 05.12 12:42, AS470): WebKit are abateri proprii pe unele site-uri (UserAgentQuirks); pe www.netflix.com
-     * pagina vede agentul Firefox armv7l, nu pe cel dat de card cu --agent (masurat in pagina). Cu --fara-abateri-site cardul
-     * isi pastreaza agentul; fara optiune purtarea ramane cea de pana acum (abaterile pornite). */
-    if (opt.fara_abateri_site)
-        webkit_settings_set_enable_site_specific_quirks(setari, FALSE);
     if (opt.agent_adaugat && *opt.agent_adaugat) {
         /* agentul WebKit ramane intreg (siturile il cer), partea HbbTV vine la sfarsit; fara semne de control */
         char *adaugat = g_strdup(opt.agent_adaugat);
@@ -5855,25 +5414,8 @@ int main(int argc, char **argv)
     webkit_user_content_manager_add_script(continut, script);
     webkit_user_script_unref(script);
     script_aplicatie_incarca(continut);
-    if (opt.youtube_mips && opt.cpu) {
-        /* Durate scurte pastreaza evenimentele de sfarsit pe care le asteapta pagina.
-         * Nu atingem transform-urile statice, filmele sau timerele JavaScript. */
-        WebKitUserStyleSheet *miscare = webkit_user_style_sheet_new(
-            "*,*::before,*::after{animation-duration:0.001ms!important;animation-delay:0ms!important;"
-            "animation-iteration-count:1!important;transition-duration:0.001ms!important;transition-delay:0ms!important}",
-            WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
-        webkit_user_content_manager_add_style_sheet(continut, miscare);
-        webkit_user_style_sheet_unref(miscare);
-    }
     if (!opt.hbbtv)
         video_fallback_incarca(continut);
-    /* Confirmarea tastelor preceda toate adaptarile HbbTV ale paginii. */
-    g_signal_connect(continut, "script-message-received::hdsnavtasta", G_CALLBACK(tasta_gata), NULL);
-    webkit_user_content_manager_register_script_message_handler(continut, "hdsnavtasta", NULL);
-    WebKitUserScript *tg = webkit_user_script_new(opt.hbbtv ? SCRIPT_TASTA_HBBTV_GATA : SCRIPT_TASTA_GATA,
-        WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
-    webkit_user_content_manager_add_script(continut, tg);
-    webkit_user_script_unref(tg);
     if (opt.hbbtv) {
         WebKitUserScript *vk = webkit_user_script_new(SCRIPT_HBBTV_TASTE, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
             WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
@@ -5889,6 +5431,13 @@ int main(int argc, char **argv)
             WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
         webkit_user_content_manager_add_script(continut, ch);
         webkit_user_script_unref(ch);
+        /* tasta tinuta: pagina spune cand a terminat fiecare tasta */
+        g_signal_connect(continut, "script-message-received::hdsnavtasta", G_CALLBACK(tasta_gata), NULL);
+        webkit_user_content_manager_register_script_message_handler(continut, "hdsnavtasta", NULL);
+        WebKitUserScript *tg = webkit_user_script_new(SCRIPT_TASTA_GATA, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
+        webkit_user_content_manager_add_script(continut, tg);
+        webkit_user_script_unref(tg);
         /* meniurile deschise numai sub mouse se deschid si la focalizare */
         WebKitUserScript *mn = webkit_user_script_new(SCRIPT_MENIURI, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
             WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
@@ -5899,10 +5448,6 @@ int main(int argc, char **argv)
             WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
         webkit_user_content_manager_add_style_sheet(continut, fara_animatie);
         webkit_user_style_sheet_unref(fara_animatie);
-        /* WEB0512A (TODO 05.12 12:42, AS470): erorile JavaScript ale paginii ("hds-navigator: pagina: ...") si in modul
-         * aplicatie; pana acum numai HbbTV le scria, deci Netflix si YouTube TV din meniu n-aveau niciun jurnal JS (pagina
-         * alba Netflix, AS434/AS463/AS470). In HbbTV ramane locul de dinainte, dupa stratul HbbTV. */
-        erori_js_incarca(continut);
     }
 
     /* autoplay (H20-AUTOPLAY): in modul HbbTV filmele aplicatiilor pornesc si cu sunet, ca la televizoare (tastele vin de la
@@ -5940,12 +5485,9 @@ int main(int argc, char **argv)
     if (opt.marire_copiere && (opt.hbbtv || opt.cpu) && opt.scara > 1.499 && opt.scara < 1.501 && !(opt.latime & 1) && !(opt.inaltime & 1)) {
         ecran_x15 = TRUE;
         stare("MARIRE-LA-COPIERE 1.5");
-    } else if (opt.marire_copiere && opt.youtube_mips && opt.cpu && opt.scara > 1.999 && opt.scara < 2.001) {
-        ecran_x2 = TRUE;
-        stare("MARIRE-LA-COPIERE 2");
     } else if (opt.marire_copiere)
         stare("AVERTISMENT marire-la-copiere-nefolosita");
-    if (opt.scara != 1.0 && !ecran_x15 && !ecran_x2)
+    if (opt.scara != 1.0 && !ecran_x15)
         wpe_toplevel_scale_changed(t, opt.scara);
     wpe_toplevel_resize(t, opt.latime, opt.inaltime);
     wpe_view_focus_in(v);
@@ -5970,15 +5512,7 @@ int main(int argc, char **argv)
         intrari_apuca(TRUE);
 
     GIOChannel *in = g_io_channel_unix_new(STDIN_FILENO);
-    g_io_channel_set_encoding(in, NULL, NULL);
-    if (g_io_channel_set_flags(in, g_io_channel_get_flags(in) | G_IO_FLAG_NONBLOCK, NULL) != G_IO_STATUS_NORMAL) {
-        stare("EROARE intrare-neblocanta");
-        return 1;
-    }
-    /* GIOChannel considera si un fragment fara newline drept G_IO_IN. Watch-ul
-     * urmareste descriptorul, ca fragmentul pastrat de read_line sa nu invarta
-     * bucla pana la sosirea urmatorilor octeti. Continuarea goleste loturile. */
-    guint stdin_sursa = g_unix_fd_add(STDIN_FILENO, G_IO_IN | G_IO_HUP | G_IO_ERR, intrare_stdin_fd, in);
+    g_io_add_watch(in, G_IO_IN | G_IO_HUP | G_IO_ERR, intrare_stdin, NULL);
     g_timeout_add_seconds(2, semn_de_viata, NULL);
     g_unix_signal_add(SIGTERM, semnal_oprire, NULL);
     g_unix_signal_add(SIGINT, semnal_oprire, NULL);
@@ -5986,12 +5520,11 @@ int main(int argc, char **argv)
         g_timeout_add_seconds(opt.iesire_dupa_s, iesire_programata, NULL);
 
     stare("PORNIT");
-    stare("CAPABILITATI anunt-asistenta pagina-pastrata");
+    stare("CAPABILITATI anunt-asistenta");
     webkit_web_view_load_uri(vedere, opt.url);
 
     bucla = g_main_loop_new(NULL, FALSE);
     g_main_loop_run(bucla);
-    erori_script_goleste(NULL);
 
     g_object_unref(vedere);
     if (continut_pagina) {
@@ -6004,19 +5537,9 @@ int main(int argc, char **argv)
     g_object_unref(sesiune);
     g_object_unref(context);
     g_object_unref(afisaj);
-    if (stdin_continuare)
-        g_source_remove(stdin_continuare);
-    if (g_main_context_find_source_by_id(NULL, stdin_sursa))
-        g_source_remove(stdin_sursa);
     g_io_channel_unref(in);
     if (opt.hbbtv && !reporneste_pe_cpu)
         ecran_goleste();
-    if (ecran.pan_sursa) {
-        g_source_remove(ecran.pan_sursa);
-        ecran.pan_sursa = 0;
-    }
-    if (ecran.pan_cereri || ecran.pan_erori)
-        stare_f("PAN gata %u %u", ecran.pan_cereri, ecran.pan_erori);   /* NOV0212A: cate cereri, cate erori */
     if (ecran.este_fb)
         munmap(ecran.mmap_mem, ecran.mmap_marime);
     else

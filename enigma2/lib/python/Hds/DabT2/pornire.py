@@ -216,9 +216,7 @@ def cere_tunerul(text, ref_purtator):
     if not t.strip():
         return False
     if '%3a//' in t.lower() or '://' in t:
-        from . import straine
-        # Un decapsulator local poate cere alt purtator prin 8001. Cedam tunerul.
-        return straine.adresa_decapsulator(t) is not None
+        return False
     parti = t.split(':')
     if len(parti) < 10:
         return True
@@ -667,11 +665,11 @@ class Controlor(object):
         noastra (releul T2, acelasi program), daca feed-ul (pozitie, frecventa +-2 MHz, polarizare, PID, PLP) e in lista;
         altfel None. Pe placile al caror driver nu decapsuleaza T2-MI (straine.driver_decapsuleaza_t2mi) un feed care
         lipseste din lista se face singur din lamedb (straine.feed_din_t2mi, pus in scanate.json); acolo unde driverul
-        decapsuleaza, canalul merge direct chiar daca feed-ul exista in catalog (frontend.cpp trimite PID-ul si PLP-ul).
+        decapsuleaza, canalul fara feed in lista merge direct (frontend.cpp trimite PID-ul si PLP-ul driverului).
         Tunere amestecate (straine.tunere_amestecate: unul cu T2-MI in driver, altul fara): direct numai cand enigma2 il
         poate porni acum (_t2mi_direct_acum: frontend.cpp il da numai tunerului cu T2-MI, deci acela e liber si prinde
-        satelitul), altfel prin releu, pe orice tuner. nav: Navigation (canalul de acum se socoteste liber, zap-ul il
-        inlocuieste). Din alt fir alegerea pentru tunere amestecate se amana in firul principal."""
+        satelitul), altfel prin releu, pe orice tuner; un feed facut asa (id lista_...) nu tine canalul pe releu cand
+        tunerul cu T2-MI s-a eliberat. nav: Navigation (canalul de acum se socoteste liber, zap-ul il inlocuieste)."""
         x = self._t2mi_strain(text, doar_din_memorie)
         if x is None:
             return None
@@ -679,19 +677,25 @@ class Controlor(object):
         from . import straine
         pol = 'HVLR'[t['pol'] & 3]
         desc = '%d %d %s, PID %d, PLP %d' % (t['poz'], t['khz'] // 1000, pol, t['pid'], t['plp'])
-        if straine.driver_decapsuleaza_t2mi():
-            amestecate = straine.tunere_amestecate()
-            if not amestecate or (not doar_din_memorie and self._t2mi_direct_acum(text, nav)):
-                if not doar_din_memorie:
-                    jurnal.noteaza(self.et, 'canal T2-MI (%s): %smerge direct, PID si PLP din lista de canale' %
-                                   (desc, 'tunerul cu T2-MI e liber, ' if amestecate else ''))
-                return None
         ref = self._ref_t2mi_in_lista(parti, t, tip, sid, tsid, onid)
         if ref is not None:
+            if (not doar_din_memorie and str(self._feed_t2mi_in_lista(t).get('id') or '').startswith('lista_')
+                    and straine.tunere_amestecate() and self._t2mi_direct_acum(text, nav)):
+                jurnal.noteaza(self.et, 'canal T2-MI din alta lista (%s): tunerul cu T2-MI in driver e liber si prinde '
+                               'satelitul, merge direct (nu prin feed-ul facut din lamedb)' % desc)
+                return None
             return ref
         if doar_din_memorie:
             return None
         if straine.driver_decapsuleaza_t2mi():
+            if not straine.tunere_amestecate():
+                jurnal.noteaza(self.et, 'canal T2-MI din alta lista (%s) fara feed in lista noastra; driverul decapsuleaza '
+                               'T2-MI, merge direct' % desc)
+                return None
+            if self._t2mi_direct_acum(text, nav):
+                jurnal.noteaza(self.et, 'canal T2-MI din alta lista (%s) fara feed in lista noastra; tunere amestecate, '
+                               'cel cu T2-MI in driver e liber si prinde satelitul: merge direct' % desc)
+                return None
             jurnal.noteaza(self.et, 'canal T2-MI din alta lista (%s): tunere amestecate, cel cu T2-MI in driver e ocupat '
                            'sau nu prinde satelitul, prin releul nostru' % desc)
         facut = straine.feed_din_t2mi(t)
@@ -763,34 +767,25 @@ class Controlor(object):
         """Feed-ul din lista noastra pentru transponderul T2-MI t (pozitie, frecventa +-2 MHz, polarizare, flux, PID,
         PLP); altfel {}."""
         pol = 'HVLR'[t['pol'] & 3]
-        gasite = []
         for tp in self.lista().get('transpondere', []):
             try:
                 if (int(tp.get('pozitie')) != t['poz'] or tp.get('pol') != pol
                         or abs(int(tp.get('frecventa')) - t['khz']) > 2000):
                     continue
-                p = tuner.parametri(tp)
-                if p['is_id'] != t['is_id']:
+                if t['is_id'] >= 0 and tp.get('is_id') is not None and int(tp.get('is_id')) != t['is_id']:
                     continue
             except (TypeError, ValueError):
                 continue
             for f in tp.get('feeduri', []):
                 if (f.get('tip') == 't2' and str(f.get('fel') or '') == 't2mi' and f.get('pid') == t['pid']
                         and int(f.get('plp') or 0) == t['plp']):
-                    gasite.append(f)
-        return gasite[0] if len(gasite) == 1 else {}
+                    return f
+        return {}
 
     def _ref_din_lista_altei_imagini(self, text):
         """Post DAB+ (4115 dab://, dabstreamer pe 5237) sau DVB-T2 (decapsulator pe 9999) din lista altei imagini ->
         referinta noastra pentru acelasi post (straine.py), daca feed-ul e in lista noastra; altfel None."""
-        # Un serviciu DVB obisnuit nu are adresa la campul 10. Nu incarca
-        # recunoasterea listelor externe la fiecare prima acordare DVB.
-        parti = str(text or '').split(':')
-        if len(parti) < 11 or not parti[10]:
-            return None
         from . import straine
-        if self.profil.tip == 't2' and straine.decapsulator_local(text):
-            return None
         if not straine.pare_strain(text, self.profil.tip):
             return None
         if self.profil.tip == 'dab':
@@ -1147,9 +1142,6 @@ class Controlor(object):
     def _arma_verificarea(self, text, repunere=False):
         """text None: imagine fara extensii de zap; serviciul nou se afla la verificare. repunere: canalul de dinainte
         de „Caută posturile din flux” (rezultatul ajunge si in /dabt2)."""
-        from . import straine
-        if straine.adresa_decapsulator(text):
-            return                       # playerul HTTP nu expune tunerul decapsulatorului
         if not repunere:
             self._noteaza_repunerea(self._verificare, 'depasit')   # alt canal decat cel repus: nu mai e urmarit
         try:

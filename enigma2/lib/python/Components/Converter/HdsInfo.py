@@ -64,60 +64,6 @@ def _event_bits():
 _EVBITS = _event_bits()
 
 
-# Numai valori Python, pentru notificarile sincrone ale aceleiasi pagini.
-# Ceasul de 0 ms incheie fotografia inaintea urmatoarei ture a interfetei.
-_citiri_pagina = {}
-_ceas_pagina = [None]
-_eveniment_pagina = [None]
-_MAX_CITIRI_PAGINA = 16
-
-
-def golesteCitiriPagina():
-	_citiri_pagina.clear()
-	_eveniment_pagina[0] = None
-
-
-def invalideazaCitiriPagina(what):
-	"""Un eveniment/refresh nou invalideaza si fotografia fara eveniment a paginii."""
-	if _eveniment_pagina[0] is not what:
-		_citiri_pagina.clear()
-		_eveniment_pagina[0] = what
-
-
-def cititorPagina(source, what=None):
-	"""Cititor comun pe o tura GUI; fara obiecte native pastrate intre apeluri."""
-	if what is not None:
-		invalideazaCitiriPagina(what)
-		return C.Reader(source, what)
-	try:
-		from threading import current_thread, main_thread
-		from weakref import ref
-		from Components.config import config
-		if current_thread() is not main_thread():
-			return C.Reader(source, None)
-		cheie = (ref(source), C.page_active(), C.page_valid(), C.page_hidden(1),
-			getattr(C, "_pages", {}).get("t0"), config.skin.primary_skin.value)
-		ceas = _ceas_pagina[0]
-		if ceas is None:
-			from enigma import eTimer
-			ceas = eTimer()
-			ceas.callback.append(golesteCitiriPagina)
-			_ceas_pagina[0] = ceas
-		if not _citiri_pagina:
-			ceas.start(0, True)
-		f = _citiri_pagina.get(cheie)
-		r = C.Reader(source, None)
-		if f is None:
-			if len(_citiri_pagina) >= _MAX_CITIRI_PAGINA:
-				golesteCitiriPagina()
-			_citiri_pagina[cheie] = r.f
-		else:
-			r.f = f
-		return r
-	except (ImportError, AttributeError, TypeError):
-		return C.Reader(source, None)
-
-
 def _cam_events():
 	"""Evenimentele care conteaza pentru CAM: valoare -> nume."""
 	names = {}
@@ -288,7 +234,6 @@ class _PazaMarime(object):
 		"""evStart (o singura data pe eveniment, oricate convertoare il primesc)."""
 		if what is self._what:
 			return
-		C.refresh_lang()
 		self._what = what
 		self.opreste()
 		try:
@@ -728,11 +673,6 @@ def _deplasare(centru, buchet, fa_ref):
 			return 0
 	except Exception:
 		return 0
-	global _VERSIUNE_DEPLASARE
-	versiune = _versiune_numerotarii()
-	if versiune is not None and versiune != _VERSIUNE_DEPLASARE:
-		_DEPLASARE.clear()
-		_VERSIUNE_DEPLASARE = versiune
 	cale = _cale(buchet)
 	fel = (2, "radio") if '.radio"' in cale else (1, "tv")
 	radacina = fa_ref('1:7:%d:0:0:0:0:0:0:0:FROM BOUQUET "bouquets.%s" ORDER BY bouquet' % fel)
@@ -770,19 +710,6 @@ DEPLASARE_TINE_S = 60
 _DEPLASARE = {}
 _NUMAR_BUCHET = {}
 _FISIER_BUCHET = None
-_NUMAR_BUCHET_NATIV = {}
-_VERSIUNE_DEPLASARE = None
-MAX_BUCHETE_MEMORATE = 512
-
-
-def _versiune_numerotarii():
-	"""Versiunea buchetelor din memorie, fara importarea listei sau citirea fisierelor."""
-	import sys
-	modul = sys.modules.get("Screens.ChannelSelection")
-	functie = getattr(modul, "hds_stare_numerotare_la_zi", None)
-	if functie is not None:
-		return (functie, getattr(functie, "versiune", 0))
-	return None
 
 
 def _fisier_buchet(cale):
@@ -795,23 +722,6 @@ def _fisier_buchet(cale):
 
 
 def _canale_buchet(centru, b, cb, citite=None):
-	versiune = _versiune_numerotarii()
-	if versiune is not None:
-		v = _NUMAR_BUCHET_NATIV.get(cb)
-		if v is not None and v[0] == versiune:
-			return v[1]
-		try:
-			from enigma import hdsNumarCanale
-			n = hdsNumarCanale(b, MAX_NUMARATE)
-		except Exception:
-			n = -1
-		if n >= 0:
-			if cb not in _NUMAR_BUCHET_NATIV and len(_NUMAR_BUCHET_NATIV) >= MAX_BUCHETE_MEMORATE:
-				_NUMAR_BUCHET_NATIV.pop(next(iter(_NUMAR_BUCHET_NATIV)))
-			_NUMAR_BUCHET_NATIV[cb] = (versiune, n)
-			if citite is not None:
-				citite[0] += 1
-			return n
 	fisier = _fisier_buchet(cb)
 	semn = None
 	if fisier:
@@ -1080,17 +990,6 @@ class HdsInfo(Converter):
 		# altceva din serviciu
 		self._amana = not self._filters and (self._fn == "_channel_number" or (self._fn == "_name" and
 			("IfNumber" in self._opts or "IfNoNumber" in self._opts)))
-		self._setare_numar = None
-		if "Infobar" in self._opts:
-			try:
-				from Components.config import config
-				self._setare_numar = config.usage.hds_bara_numar
-				self._setare_numar.addNotifier(self._numarSchimbat, initial_call=False)
-			except (ImportError, AttributeError):
-				pass
-
-	def _numarSchimbat(self, cfg):
-		self.changed((self.CHANGED_ALL,))
 
 	def _setup(self, arg):
 		if C is None:
@@ -1185,6 +1084,7 @@ class HdsInfo(Converter):
 				if not bits:
 					return
 				if bits & EV_START and C is not None:
+					C.refresh_lang()
 					if what[1] == _EV_START and _EV_START is not None:
 						_PAZA.la_start(self.source, what)
 				if bits & EV_EPG and C is not None:
@@ -1239,21 +1139,13 @@ class HdsInfo(Converter):
 	def _on_page(self):
 		"""Chemat de HdsCommon.page_set cand pagina acestui convertor intra sau iese de pe ecran."""
 		try:
-			vechi = self._val
 			self._val = None
-			# page_set nu transmite un eveniment comun ca page_refresh.
-			self._cititor = cititorPagina(self.source)
 			self._what = None
-			if vechi is not None and self._get() == vechi:
-				self._rearm()
-				return
 			Converter.changed(self, (self.CHANGED_ALL,))
 			self._rearm()
 		except Exception as e:
 			if C is not None:
 				C.log_once("page", e)
-		finally:
-			self._cititor = None
 
 	def _on_refresh(self, what):
 		"""Chemat de HdsCommon.page_refresh dupa o alegere din afisaj: acelasi `what` pentru toata pagina, deci
@@ -1376,7 +1268,7 @@ class HdsInfo(Converter):
 				v = EMPTY
 			elif self._label is not None:
 				self._gen = C.lang_gen()
-				r = (self._cititor or cititorPagina(self.source, self._what)) if (self._filters or self._ifvalue) else None
+				r = C.Reader(self.source, self._what) if (self._filters or self._ifvalue) else None
 				if self._filters and not C.filter_ok(r, self._filters):
 					v = EMPTY
 				elif self._ifvalue is not None and not getattr(self, self._ifvalue)(r):
@@ -1389,7 +1281,7 @@ class HdsInfo(Converter):
 						t = C.upper(t)
 					v = (C.out(C.ltr(t)), bool(t))
 			elif self._fn is not None:
-				r = self._cititor if self._cititor is not None else cititorPagina(self.source, self._what)
+				r = self._cititor if self._cititor is not None else C.Reader(self.source, self._what)
 				if self._filters and not C.filter_ok(r, self._filters):
 					self._due = None
 					res = None
@@ -1431,9 +1323,6 @@ class HdsInfo(Converter):
 	range = 100
 
 	def destroy(self):
-		if getattr(self, "_setare_numar", None) is not None:
-			self._setare_numar.removeNotifier(self._numarSchimbat)
-			self._setare_numar = None
 		try:
 			if C is not None:
 				C.page_unsubscribe(self)
@@ -1950,8 +1839,6 @@ class HdsInfo(Converter):
 
 	def _channel_number(self, r):
 		"""Numarul din lista de canale (ca render="ChannelNumber"); gol sau `---` (optiunea Dashes)."""
-		if "Infobar" in self._opts and not C.optiune_usage("hds_bara_numar", True):
-			return u""
 		if r.info() is None:
 			return u""
 		n = self._numar_lista(r)

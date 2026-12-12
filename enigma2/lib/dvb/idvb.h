@@ -427,7 +427,6 @@ public:
 	virtual SWIG_VOID(RESULT) getDVBS(eDVBFrontendParametersSatellite &SWIG_OUTPUT) const = 0;
 	virtual SWIG_VOID(RESULT) getDVBC(eDVBFrontendParametersCable &SWIG_OUTPUT) const = 0;
 	virtual SWIG_VOID(RESULT) getDVBT(eDVBFrontendParametersTerrestrial &SWIG_OUTPUT) const = 0;
-	virtual SWIG_VOID(RESULT) getATSC(eDVBFrontendParametersATSC &SWIG_OUTPUT) const = 0;
 	virtual SWIG_VOID(RESULT) getFlags(unsigned int &SWIG_OUTPUT) const = 0;
 #ifndef SWIG
 	virtual SWIG_VOID(RESULT) calculateDifference(const iDVBFrontendParameters *parm, int &, bool exact) const = 0;
@@ -466,8 +465,7 @@ class iDVBFrontend_ENUMS
 	~iDVBFrontend_ENUMS();
 #endif
 public:
-	/* feATSC (0.8.0, ATS0312A): tunerele ATSC pe USB (lib/dvb/hdsatsc.h); numai frontend-urile cu FE_GET_INFO = FE_ATSC */
-	enum { feSatellite, feCable, feTerrestrial, feATSC };
+	enum { feSatellite, feCable, feTerrestrial };
 	enum { stateIdle, stateTuning, stateFailed, stateLock, stateLostLock, stateClosed };
 	enum { toneOff, toneOn };
 	enum { voltageOff, voltage13, voltage18, voltage13_5, voltage18_5 };
@@ -776,8 +774,6 @@ public:
 	virtual int getVideoFrameRate() = 0;
 	virtual int getVideoAspect() = 0;
 	virtual int getVideoGamma() = 0;
-	/* Appended to preserve the existing decoder interface slots. */
-	virtual void setFCCVideo(bool) { }
 };
 
 #endif //SWIG

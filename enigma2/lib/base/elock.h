@@ -156,33 +156,4 @@ public:
 	int value();
 };
 
-/*
- * HDSatelit (SPK0512B, 05.12.2026): PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP si PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP sunt
- * numai in glibc; pe glibc numele de mai jos sunt chiar ele, deci nimic nu se schimba. Pe musl (linia veche: Dreambox
- * DM800, GI S8120):
- * - mutexul adaptiv e un mutex obisnuit: acelasi inteles (nerecursiv), fara rotirea scurta a glibc inainte de asteptare;
- * - mutexul recursiv ramane RECURSIV, facut cu pthread_mutexattr_settype la pornirea programului (musl n-are
- *   initializator static pentru el). Cele din enigma2 (epgcache.cpp) se folosesc abia dupa main().
- */
-#ifdef PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP
-#define HDS_MUTEX_ADAPTIV PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP
-#else
-#define HDS_MUTEX_ADAPTIV PTHREAD_MUTEX_INITIALIZER
-#endif
-#ifdef PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP
-#define HDS_MUTEX_RECURSIV PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP
-#else
-static inline pthread_mutex_t hdsMutexRecursiv()
-{
-	pthread_mutex_t m;
-	pthread_mutexattr_t a;
-	pthread_mutexattr_init(&a);
-	pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
-	pthread_mutex_init(&m, &a);
-	pthread_mutexattr_destroy(&a);
-	return m;
-}
-#define HDS_MUTEX_RECURSIV hdsMutexRecursiv()
-#endif
-
 #endif

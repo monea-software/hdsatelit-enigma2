@@ -37,7 +37,6 @@
 import subprocess
 import time
 import sys
-import threading
 
 from enigma import eTimer
 
@@ -45,11 +44,6 @@ from Screens.Screen import Screen
 from Components.Sources.StaticText import StaticText
 from Components import HdsAsistenta as A
 from Components import HdsAsistentaControl as Control
-
-# Instalat inaintea ferestrelor pluginurilor; registre slabe, fara valori de acces.
-_observatorCaptura = Control.ObservatorCaptura()
-import enigma as _enigmaCaptura
-_observatorCaptura.instaleaza(_enigmaCaptura, Screen)
 
 GRAB = "/usr/bin/grab"
 # grab ruleaza pe firul sesiunii asistentei, niciodata pe firul enigma2: pe receptorul nostru de probe (HiSilicon, ca Trio 4K
@@ -70,16 +64,6 @@ CAPTURA_CALITATE = 70
 
 def _jurnal(text):
 	print("[HdsAsistentaSemn] %s" % text)
-
-
-def _inStandby():
-	"""Receptorul e in standby (Screens.Standby.inStandby); False la orice greseala. Se citeste si de pe firul sesiunii
-	(o simpla citire a variabilei modulului)."""
-	try:
-		from Screens import Standby
-		return Standby.inStandby is not None
-	except Exception:
-		return False
 
 
 def _hms(secunde):
@@ -123,9 +107,6 @@ ECRANE_FARA_BANDA = ("HdsAsistenta", "HdsAsistentaAlege", "HdsAsistentaTermeni",
 MESAJ_S = 30
 MESAJ_TASTA_MS = 5000
 MESAJ_MAX_S = 180
-# raspunsul lui cereMesaj cand receptorul e in standby: mesajul asteapta in coada iesirea din standby (op "mesaj" spune
-# echipei ca nu s-a vazut)
-MESAJ_IN_STANDBY = "standby"
 # raspunsurile ferestrei intrebarii (op "intrebare") care nu sunt ale omului: timpul ferestrei s-a terminat, sau am inchis-o
 # noi (raspuns din web, timpul intrebarii, oprirea asistentei)
 INTREBARE_TERMEN = "termen"
@@ -219,7 +200,7 @@ class PesteNavigator(object):
 		except Exception:
 			return False
 
-	def gata(self, trezeste=None, sigur=False):
+	def gata(self, trezeste=None):
 		"""Inainte de o fereastra a asistentei: True cand se poate deschide acum (ecranul si tastele sunt ale enigma2);
 		False cand se asteapta (ascunderea navigatorului e in curs, trezeste() vine cand e gata, sau o aplicatie HbbTV
 		se incarca: o fereastra peste bara ar inchide-o) si se incearca la tic-ul urmator."""
@@ -256,7 +237,7 @@ class PesteNavigator(object):
 			return not getattr(nav, "_fb_blocat", False) if nav is not None else True
 		except Exception as e:
 			_jurnal("suspendarea navigatorului: %r" % (e,))
-			return not sigur
+			return True
 
 	def reda(self):
 		"""Dupa ultima fereastra: tastele Controlorului legate la loc si pagina reluata, numai ce am luat noi, o data.
@@ -305,9 +286,6 @@ class Controler(object):
 		self.ceas = eTimer()
 		self.ceas.callback.append(self._tic)
 		self._mesaje = []
-		# MESAJELE IN STANDBY (la _tic): sesiunea care a pus mesajele din coada (id-ul ei), ca o sesiune noua sa nu vada
-		# mesajele celei vechi (ca la concluzii, A.fereastraVeche)
-		self._mesaje_ses = None
 		self._mesaj_liber_la = 0.0
 		self._mesaj_aratat = None
 		self._concluzii = []
@@ -317,7 +295,6 @@ class Controler(object):
 		# intrebarile echipei (op "intrebare", A.Intrebare) de deschis pe televizor si (nr, fereastra) celei deschise
 		self._intrebari = []
 		self.fereastraIntrebare = None
-		self._afisareIntrebare = None
 		# intrebarile (nr) la care omul a ales "Scrie răspunsul": la deschidere din coada vine tastatura, nu fereastra
 		self._deScris = set()
 		# peste navigator (0.7.8, ASV4): contractul, ferestrele de aratat cat navigatorul tine ecranul ((fel, date):
@@ -334,19 +311,8 @@ class Controler(object):
 		self._schimbare()
 
 	def cereMesaj(self, text):
-		"""Chemata de pe firul sesiunii (brokerul): pune un mesaj in coada; _tic il arata pe firul enigma2. -> STANDBY
-		cand receptorul e in standby (mesajul ramane in coada, nevazut, pana iese din standby: MESAJELE IN STANDBY,
-		la _tic), altfel None (aratat ca pana acum)."""
-		ses = A.sesiune()
-		id_ = getattr(ses, "id", None)
-		if self._mesaje and id_ != self._mesaje_ses:
-			# mesajele ramase ale altei sesiuni (pastrate in standby) nu mai au rost langa cele noi
-			del self._mesaje[:]
-		self._mesaje_ses = id_
+		"""Chemata de pe firul sesiunii (brokerul): pune un mesaj in coada; _tic il arata pe firul enigma2."""
 		self._mesaje.append(text)
-		if _inStandby():
-			return MESAJ_IN_STANDBY
-		return None
 
 	def cereConcluzii(self, text):
 		"""Chemata de pe firul sesiunii (op "concluzii"): pastreaza concluziile pe receptor (se recitesc din ecranul
@@ -393,29 +359,12 @@ class Controler(object):
 		if ses is not None and getattr(ses, "paza", None) is not None:
 			ses.paza.ui()
 		activa = ses is not None and ses.activa()
-		if self._afisareIntrebare is not None:
-			q, _dlg, callback = self._afisareIntrebare
-			if A.intrebareCuNr(q.id) is not q:
-				A._inchideLaTermen(q)
-				self.inchideIntrebare(q.id)
-			else:
-				# Si dupa predarea tarzie a navigatorului, daca onShow a trecut deja.
-				callback()
 		if self._intrebari:
 			self._deschideIntrebarea(activa)
 		# mesajele: la rand, fiecare cel putin MESAJ_S secunde (si dupa oprire, cele ramase in coada); nu cat e deschisa o
 		# intrebare a echipei: fereastra mesajului, nemodala si deasupra, ar acoperi-o (vazut pe receptor peste Da/Nu).
 		# Cat navigatorul tine ecranul, mesajele, concluziile si anunturile vin peste el, modale (_pesteNavigator).
-		# MESAJELE IN STANDBY (asistenta AS351, 02.12.2026: in standby mesajul se "arata" pe un ecran stins si pleca din
-		# coada dupa MESAJ_MAX_S, nevazut): cat receptorul e in standby mesajele raman in coada si se arata la iesire, ca
-		# concluziile: si dupa sfarsitul sesiunii care le-a trimis, afara de cazul cand merge acum alta sesiune
-		if self._mesaje and activa and self._mesaje_ses is not None and getattr(ses, "id", None) != self._mesaje_ses:
-			_jurnal("%d mesaje ale sesiunii %s nu se mai arata: merge alta sesiune" % (len(self._mesaje), self._mesaje_ses))
-			del self._mesaje[:]
-		standby = bool(self._mesaje) and _inStandby()
 		if self._pesteNavigator():
-			pass
-		elif standby:
 			pass
 		elif self._mesaje and time.time() >= self._mesaj_liber_la and self.fereastraIntrebare is None and not self._deScris:
 			self._mesaj_aratat = self._mesaje.pop(0)
@@ -553,7 +502,7 @@ class Controler(object):
 	def _poateDeschideFereastra(self):
 		"""O fereastra a asistentei se poate deschide acum peste ecranul de sus: Session.open poate, receptorul nu e in
 		standby si intrebarea echipei (sau tastatura ei) nu e deschisa."""
-		if self.fereastraIntrebare is not None or self._intrebari or self._deScris or not self._poateDeschide():
+		if self.fereastraIntrebare is not None or self._deScris or not self._poateDeschide():
 			return False
 		try:
 			from Screens import Standby
@@ -659,18 +608,14 @@ class Controler(object):
 
 	def cereIntrebare(self, q):
 		"""Chemata de pe firul sesiunii (_intrebare): pune intrebarea in coada; _tic o deschide pe firul enigma2."""
-		if A.asteaptaAfisarea(q):
-			self._intrebari.append(q)
+		self._intrebari.append(q)
 
 	def _deschideIntrebarea(self, activa):
 		"""Prima intrebare din coada, pe televizor: o fereastra Da/Nu (MessageBox) cu variantele intrebarii, prima aleasa
 		(fara variante: Nu), cu timpul ramas al intrebarii, peste orice ecran, cand Session.open poate deschide acum
 		(altfel la tic-ul urmator). In standby nu se arata: echipa afla pe loc. Fereastra mesajului se ascunde cat sta."""
 		q = self._intrebari[0]
-		if not activa or A.sesiune() is not q.sesiune:
-			A.inchideIntrebarea(q.id, "oprita")
-		if q.gata.is_set() or q.ramasS() <= 0 or not activa:
-			A._inchideLaTermen(q)
+		if q.gata.is_set() or q.ramasS() <= 1 or not activa:
 			self._intrebari.pop(0)
 			self._deScris.discard(q.id)
 			return
@@ -690,12 +635,7 @@ class Controler(object):
 			# acum; cea noua se deschide la tic-ul urmator (dupa o inchidere Session.open trebuie sa astepte)
 			self._inchideFereastraIntrebarii()
 			return
-		# Concluziile deja deschise raman ale utilizatorului; intrebarea asteapta inchiderea lor.
-		modul = sys.modules.get("Screens.HdsAsistenta")
-		concluzii = getattr(modul, "HdsAsistentaConcluzii", None)
-		if getattr(concluzii, "deschise", 0):
-			return
-		if not self.navigator.gata(self._trezesteTic, sigur=True):
+		if not self.navigator.gata(self._trezesteTic):
 			# 0.7.8 (ASV4): navigatorul se ascunde intai (sau aplicatia HbbTV inca se incarca); la tic-ul urmator
 			return
 		self._intrebari.pop(0)
@@ -722,73 +662,20 @@ class Controler(object):
 				# raspunsul scris (0.7.8): ultimul rand; la "*" singur e singurul, deci deja ales
 				# AST8: intrebarea de inceput are eticheta ei ("Altceva, scriu eu")
 				lista.append((getattr(q, "eticheta_scris", None) or _(A.TEXT_INTREBARE_SCRIE), A.INTREBARE_SCRIS))
-			inchisa = [False]
-
-			def dupa(rez=None):
-				if not inchisa[0]:
-					inchisa[0] = True
-					self._dupaIntrebare(q.id, rez)
-
-			dlg = self.session.openWithCallback(dupa, MessageBox, q.text,
-				MessageBox.TYPE_YESNO, timeout=0, timeout_default=INTREBARE_TERMEN, list=lista,
+			dlg = self.session.openWithCallback(lambda rez=None, nr=q.id: self._dupaIntrebare(nr, rez), MessageBox, q.text,
+				MessageBox.TYPE_YESNO, timeout=max(1, q.ramasS()), timeout_default=INTREBARE_TERMEN, list=lista,
 				default=0, title=_(A.TEXT_INTREBARE_TITLU))
-			if inchisa[0]:
-				return
-			if dlg is None:
-				# Session poate refuza/amana deschiderea. Bugetul tehnic ramane cel initial.
-				if not q.gata.is_set():
-					self._intrebari.insert(0, q)
-				return
 			self.fereastraIntrebare = (q.id, dlg)
-			if q.gata.is_set():
-				# Web/oprire in timpul construirii: si acest dialog trebuie retras.
-				self._inchideFereastraIntrebarii()
-				return
-
-			confirmata = [False]
-
-			def afisata():
-				if not confirmata[0] and not inchisa[0]:
-					confirmata[0] = self._confirmaAfisarea(q, dlg)
-					if confirmata[0] and self._afisareIntrebare is not None and self._afisareIntrebare[0] is q:
-						self._afisareIntrebare = None
-
-			# onShown este in execBegin, inainte de show(). Cerem si desenul si executia.
-			dlg.onShown.append(afisata)
-			dlg.onShow.append(afisata)
-			self._afisareIntrebare = (q, dlg, afisata)
-			afisata()  # deschiderea sincrona a trecut deja prin ambele callbackuri
+			q.aratata = True
 		except Exception as e:
 			_jurnal("intrebarea: %r" % (e,))
 			A.inchideIntrebarea(q.id, "nearatata: %s" % type(e).__name__)
-
-	def _confirmaAfisarea(self, q, dlg):
-		"""Identitatea ferestrei si a intrebarii, executia si desenul confirma inceputul raspunsului."""
-		f = self.fereastraIntrebare
-		if f is None or f[0] != q.id or f[1] is not dlg or q.gata.is_set():
-			return False
-		if _inStandby():
-			A.inchideIntrebarea(q.id, "standby")
-			return False
-		if self.session.current_dialog is not dlg or not self._poateDeschide() or \
-				not getattr(dlg, "execing", False) or not getattr(dlg, "shown", False):
-			return False
-		if not self.navigator.gata(self._trezesteTic, sigur=True) or not A.confirmaAfisarea(q):
-			return False
-		# Callbackul devine inert; nu mutam lista pe care Screen o parcurge acum.
-		# MessageBox scade prima secunda in initTimeout daca e deja in executie.
-		# Ceasul lui porneste abia acum, cu acelasi buget ca obiectul TV/web.
-		dlg.initTimeout(max(1, q.ramasS()) + 1)
-		dlg.startTimer()
-		return True
 
 	def _dupaIntrebare(self, nr, rez):
 		"""Raspunsul ferestrei: OK pe o varianta ("0", "1" ...) e raspunsul omului; EXIT (False) inchide fara raspuns;
 		timpul ferestrei (INTREBARE_TERMEN) si inchiderea de catre noi (INTREBARE_INCHISA) nu mai schimba nimic."""
 		if self.fereastraIntrebare is not None and self.fereastraIntrebare[0] == nr:
 			self.fereastraIntrebare = None
-		if self._afisareIntrebare is not None and self._afisareIntrebare[0].id == nr:
-			self._afisareIntrebare = None
 		if isinstance(rez, str) and rez.isdigit():
 			A.raspundeIntrebare(nr, int(rez), "televizor")
 		elif rez == getattr(A, "INTREBARE_SCRIS", None):
@@ -870,21 +757,19 @@ class Controler(object):
 		trimisa apoi de echipa sa n-o poata alege in locul omului. -> True."""
 		self._intrebari = [q for q in self._intrebari if q.id != nr]
 		self._deScris.discard(nr)
-		if self._afisareIntrebare is not None and self._afisareIntrebare[0].id == nr:
-			self._afisareIntrebare = None
 		if self.fereastraIntrebare is not None and self.fereastraIntrebare[0] == nr:
 			self._inchideFereastraIntrebarii()
 		return True
 
 	def _inchideFereastraIntrebarii(self):
-		"""Inchide numai dialogul nostru. Daca e acoperit, Screen.close il retrage la urmatoarea executie,
-		fara sa inchida ecranul de deasupra si fara sa lase un dialog nevazut cu timeout zero."""
+		"""Fereastra intrebarii deschise jos, cand e ecranul de sus; altfel o inchide timpul ei, iar un raspuns dat acolo
+		mai tarziu nu mai e luat (intrebarea nu mai e deschisa)."""
 		f = self.fereastraIntrebare
 		self.fereastraIntrebare = None
 		if f is None:
 			return
 		try:
-			if self.session.current_dialog is f[1] or not getattr(f[1], "execing", False):
+			if self.session.current_dialog is f[1]:
 				# tastatura raspunsului (0.7.8) da textul la inchidere: None, ca nimic sa nu para scris de om
 				f[1].close(None if getattr(f[1], "hdsRaspunsScris", False) else INTREBARE_INCHISA)
 		except Exception as e:
@@ -1030,7 +915,7 @@ def _grab(termen_s, navigator=""):
 	from Components import HdsCapturi
 	cu = " (navigatorul deschis)" if navigator else ""
 	stare, cod, rez = HdsCapturi.ruleazaGrab(
-		[GRAB, "-q", "-s", "-p"],
+		[GRAB, "-q", "-s", "-j", str(CAPTURA_CALITATE), "-r", str(CAPTURA_LATIME)],
 		termen_s, CAPTURA_OPRIRE_S)
 	if stare == "termen":
 		_jurnal("captura nereusita%s: grab a depasit %d s" % (cu, termen_s))
@@ -1054,77 +939,38 @@ def _refuzText():
 	return "(captura oprita: %s)" % motiv if motiv else False
 
 
-_lacatCapturaEchipa = threading.Lock()
-
-
 def _captura():
-	if not _lacatCapturaEchipa.acquire(False):
-		return _textRefuzCaptura()
-	try:
-		_observatorCaptura.incepe()
-		return _capturaPeLucrator()
-	finally:
-		_observatorCaptura.termina()
-		_lacatCapturaEchipa.release()
-
-
-def _capturaPeLucrator():
-	"""Geometrie pe GUI, grab si raster pe lucrator. Numai aceeasi generatie pleaca.
-	Un callback expirat culege cel mult un plan, nu atinge componentele ecranului.
-	"""
+	"""Video si OSD, cu datele conturilor scoase numai din copia pentru echipa. grab-ul ruleaza aici, pe firul sesiunii
+	(CAPTURA_TERMEN_S, cu navigatorul deschis CAPTURA_TERMEN_NAVIGATOR_S), cu bucla enigma2 libera (vezi GRAB); pe firul
+	enigma2 numai stiva ecranelor inainte de grab, apoi compararea ei si curatarea. Un ecran deschis sau inchis in timpul
+	grab-ului refuza captura cu motiv (curatarea ar acoperi zonele altui ecran decat cel din poza); se compara numai
+	ecranele (id), nu textele lor: ecranul Asistenta isi scrie jurnalul la fiecare cerere (bucla din 0.7.2)."""
 	navigator = _navigatorDeschis()
-	if navigator:
-		return _textRefuzCaptura()
 	cu = " (navigatorul deschis)" if navigator else ""
 	if _session() is None:
 		return "(captura: interfata nu e gata)"
-	def plan(gata, redeseneaza=False):
-		from enigma import getDesktop
-		desktop = getDesktop(0)
-		termen = time.monotonic() + 2.0
-		ceas = eTimer()
-		def verifica():
-			try:
-				if desktop.captureReady():
-					ceas.stop()
-					ceas.callback[:] = []
-					gata(Control.planCapturaEchipa(_session(), _observatorCaptura))
-				elif time.monotonic() >= termen:
-					ceas.stop()
-					ceas.callback[:] = []
-					gata(False)
-				else:
-					ceas.start(20, True)
-			except Exception:
-				ceas.stop()
-				ceas.callback[:] = []
-				gata(False)
-		ceas.callback.append(verifica)
-		if redeseneaza and not desktop.requestCaptureRedraw():
-			gata(False)
-		else:
-			verifica()
-	inainte = _peFir.cere(lambda gata: plan(gata, True), TERMEN_FIR_S)
+	inainte = _peFir.cere(lambda gata: gata([id(e) for e in _stivaAcum()]), TERMEN_FIR_S)
 	if inainte is None:
 		_jurnal("captura nereusita%s: firul interfetei nu a raspuns in %d s" % (cu, TERMEN_FIR_S))
 		return None
-	if not inainte:
-		return _textRefuzCaptura()
 	brut = _grab(CAPTURA_TERMEN_NAVIGATOR_S if navigator else CAPTURA_TERMEN_S, navigator)
 	if not brut:
 		return None
 
-	dupa = _peFir.cere(plan, TERMEN_FIR_S)
-	if dupa != inainte:
-		return _textRefuzCaptura()
-	try:
-		return Control.sanitizaCapturaEchipa(brut, inainte, CAPTURA_LATIME)
-	except Exception:
-		return _textRefuzCaptura()
-
-
-def _textRefuzCaptura():
-	return _("Captura pentru asistență nu este disponibilă pe acest ecran sau ecranul s-a schimbat. Încearcă din nou.")
+	def curata(gata):
+		ecrane = _stivaAcum()
+		if [id(e) for e in ecrane] != inainte:
+			_jurnal("captura refuzata: ecranele s-au schimbat in timpul capturii")
+			gata("(captura oprita: ecranul s-a schimbat in timpul capturii, cere din nou)")
+			return
+		from enigma import getDesktop
+		s = getDesktop(0).size()
+		# False (nu None) cand curatarea nu da nimic: None inseamna numai "firul nu a raspuns la timp"
+		gata(Control.curataCapturaEchipa(brut, ecrane, (s.width(), s.height())) or _refuzText() or False)
+	rez = _peFir.cere(curata, TERMEN_FIR_S)
+	if rez is None:
+		_jurnal("captura nereusita%s: firul interfetei nu a raspuns in %d s" % (cu, TERMEN_FIR_S))
+	return rez or None
 
 
 def _pisteCanal():
@@ -1420,7 +1266,7 @@ def _intrebare(text, variante="", secunde="", stop=None):
 	if c is None:
 		return 1, "(intrebarea nu se poate arata: interfata nu e gata)"
 	# ASP7 (REGULA 0, 22.11.2026): raspunsul scris se cere la orice intrebare, si despre parole, chei sau conturi
-	q = A.puneIntrebare(text, variante, secunde, asteapta_afisarea=True)
+	q = A.puneIntrebare(text, variante, secunde)
 	if q is None:
 		return 1, "(variante rele: intre 2 si %d, diferite, fiecare cel mult %d semne, despartite cu |)" % (
 			A.INTREBARE_VARIANTE_MAX, A.INTREBARE_VARIANTA_SEMNE)

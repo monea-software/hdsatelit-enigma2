@@ -750,8 +750,7 @@ class HdsEditorCanale(Screen, HelpableScreen):
 			return
 		_jurnal('sesiunea nu s-a deschis: %r' % (e,))
 		self.session.openWithCallback(self._inchideFaraIntrebare, MessageBox,
-			str(e) if isinstance(e, G.Eroare) else _('Editorul de canale nu se poate deschide acum.'),
-			MessageBox.TYPE_INFO, timeout=10)
+			_('Editorul de canale nu se poate deschide acum.'), MessageBox.TYPE_INFO, timeout=10)
 
 	def _raspunsPreia(self, da):
 		if not da or self.inchis:
@@ -883,9 +882,6 @@ class HdsEditorCanale(Screen, HelpableScreen):
 
 	def _laInchidere(self):
 		self.inchis = True
-		m = G.nucleu()
-		if m is not None and hasattr(m, 'anuleaza_deschidere'):
-			m.anuleaza_deschidere('tv')
 		variante = getattr(self, '_varianteCitire', None)
 		if variante is not None:
 			variante[1].opreste()

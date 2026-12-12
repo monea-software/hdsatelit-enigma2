@@ -57,8 +57,6 @@
 #   POST /api/channels-stream-relay?fila=&buchet=&ref=&vrea=1|0  canalul trece prin Stream Relay (1) sau nu (0): butonul SR
 #        al randului (0.7.0, Components/HdsStreamRelay.py; aceeasi lista ca meniul listei de pe televizor)
 #   GET  /api/channels-window-iptv                 fereastra pasilor la canalele IPTV (fi=1|0), config.usage.hds_iptv_fereastra
-#   GET  /api/channels-satellite-direct            alegerea intrarii directe in satelit
-#   POST /api/channels-satellite-direct-change?vrea=1|0  aceeasi alegere ca in meniul listei
 #   POST /api/channels-window-iptv-change?vrea=1|0  fereastra pornita (1) sau oprita (0), casuta de sus a paginii; aceeasi
 #        setare ca pe televizor (Functiile televiziunii prin internet); numai fereastra, playerul ramane neschimbat
 #   GET  /api/channels-logo?p=<nume>                 sigla (PNG), numai un nume gasit pe disc
@@ -325,33 +323,6 @@ def sursa_pornita():
 
 # sursa canalului, ca pe televizor (Components/ServiceList.py, hdsSemne): pozitia din index -> textul
 SURSE = {"cablu": "Cablu", "terestru": "Terestru"}
-
-
-def _modSursaPictograme():
-	# Setarea este deja creata de componenta comuna la pornire; randul nu incarca module.
-	try:
-		import sys
-		return bool(sys.modules["Components.config"].config.usage.hds_lista_sursa_pictograme.value)
-	except (KeyError, AttributeError):
-		return False
-
-
-def _sursaPictograma(c):
-	"""Transportul din baza nativa in memorie, fara ghicire dupa namespace sau nume."""
-	if c is None or getattr(c, "tip", None) not in ("tv", "radio"):
-		return ""
-	fields = _campuri(getattr(c, "ref", ""))
-	if fields is None:
-		return ""
-	date, cale = fields
-	if date[0] != 1 or date[1] & (MARCAJ | DOSAR | 128) or not 0 < date[3] <= 0xFFFF or cale:
-		return ""
-	try:
-		from enigma import eListboxServiceContent, eServiceReference
-		ref = eServiceReference(c.ref)
-		return {1: "satelit", 2: "cablu", 3: "terestru"}.get(eListboxServiceContent.serviceSource(ref), "")
-	except (ImportError, AttributeError, TypeError, ValueError):
-		return ""
 
 
 def _sursa(c):
@@ -1822,8 +1793,7 @@ def _intreg(text, implicit, minim, maxim):
 
 def _ora(t):
 	try:
-		from Tools.HdsFormatOra import textOra
-		return textOra("%H:%M", time.localtime(int(t)))
+		return time.strftime("%H:%M", time.localtime(int(t)))
 	except (TypeError, ValueError, OverflowError, OSError):
 		return ""
 
@@ -2081,8 +2051,6 @@ def _semne(c, X):
 	fel = X.ETICHETA_TIP.get(c.tip, "") if c.tip not in ("tv", "radio") else ""
 	# la posturile DAB+ / DVB-T2 din satelit si ansamblul (numele marcajului din buchet), ca in cautarea de pe TV
 	sursa = _sursa(c) if sursa_pornita() else ""
-	if _modSursaPictograme() and getattr(c, "tip", None) in ("tv", "radio"):
-		sursa = ""
 	if sursa == fel:
 		fel = ""
 	return " · ".join(curat(x) for x in ("" if c.radio else c.rez_eticheta, c.eticheta_acces(), sursa, fel, getattr(c, "ansamblu", "")) if x)
@@ -2143,11 +2111,6 @@ def _rand_json(r, sigle, X, favorite=None, deosebire="", releu=None, variante=No
 	sigla = _sigla_rand(r, sigle)
 	if sigla:
 		d["s"] = sigla
-	if _modSursaPictograme() and sursa_pornita():
-		sursa = _sursaPictograma(r.canal)
-		if sursa:
-			d["sursa_icon"] = sursa
-			d["sursa_text"] = _t({"satelit": "Satelit", "cablu": "Cablu", "terestru": "Terestru"}[sursa])
 	semne = _semne(r.canal, X)
 	if semne:
 		d["semne"] = semne
@@ -2263,7 +2226,7 @@ def gen_deosebiri(randuri, X, lista=None):
 	f = getattr(X, "deosebiri_treptat", None)
 	if f is None:
 		return {}
-	cheie = (id(randuri), sursa_pornita(), _modSursaPictograme(), lista.index.masurari_marcaj[1], lista.index.piste_aplicate) if lista else None
+	cheie = (id(randuri), sursa_pornita(), lista.index.masurari_marcaj[1], lista.index.piste_aplicate) if lista else None
 	if lista is not None and cheie in lista.deosebiri:
 		return lista.deosebiri[cheie][1]
 
@@ -2619,7 +2582,7 @@ def gen_porneste(argumente_, M=None):
 	if varianta:
 		uita_listele()
 	_jurnal("pornit din web")
-	return 200, {"result": True, "message": _t("Pornește pe receptor: %s") % nume, "acum": _acum(M)}
+	return 200, {"result": True, "message": _t("Pornește pe televizor: %s") % nume, "acum": _acum(M)}
 
 
 def _dvbi_fara_liste(X):
@@ -2705,19 +2668,6 @@ def gen_pornire(argumente_, M=None):
 	if vrea == "1":
 		return 200, {"result": True, "pn": 1, "message": _t("Receptorul va porni pe acest canal după o repornire.")}
 	return 200, {"result": True, "pn": 0, "message": _t("Receptorul va porni pe ultimul canal urmărit.")}
-
-
-def satelit_direct(argumente_=None):
-	"""Aceeasi alegere locala ca in meniul listei, fara zap sau invalidarea listelor."""
-	from Screens.ChannelSelection import hdsSetareSatelitDirect
-	el = hdsSetareSatelitDirect()
-	if argumente_ is not None:
-		vrea = argumente_.get("vrea")
-		if vrea not in ("0", "1"):
-			return 400, {"result": False, "message": _t("Nu s-a cerut ce să se facă.")}
-		el.value = vrea == "1"
-		el.save()
-	return 200, {"result": True, "direct": bool(el.value)}
 
 
 def _setare_fereastra_iptv(C=None):
@@ -3441,18 +3391,6 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 		def render_GET(self, request):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
-	class SatelitDirectResource(baza):
-		def render_GET(self, request):
-			cod, corp = satelit_direct()
-			return self._raspunde(request, corp, cod)
-
-	class SatelitDirectSchimbaResource(baza):
-		schimbaCeva = True
-
-		def render_POST(self, request):
-			cod, corp = satelit_direct(argumente(request))
-			return self._raspunde(request, corp, cod)
-
 	class StreamRelayResource(_PeFelii):
 		"""POST /api/channels-stream-relay: schimba lista Stream Relay pe receptor; trece inaintea listelor in lucru."""
 		schimbaCeva = True
@@ -3579,14 +3517,12 @@ def rute(baza, resource, NOT_DONE_YET=None, M=None):
 		b"channels-stream-relay": StreamRelayResource(),
 		b"channels-window-iptv": FereastraIptvResource(),
 		b"channels-window-iptv-change": FereastraIptvSchimbaResource(),
-		b"channels-satellite-direct": SatelitDirectResource(),
-		b"channels-satellite-direct-change": SatelitDirectSchimbaResource(),
 		b"channels-logo": SiglaResource(),
 	}
 	return api, PaginaResource()
 
 
-def pagina(request, sablon=None):
+def pagina(request):
 	"""Aceeasi poarta ca /search: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
 	neconectat primeste pagina de asociere. Pagina porneste canale, deci cu cookie primeste tokenul CSRF."""
 	from . import plugin as P
@@ -3608,14 +3544,7 @@ def pagina(request, sablon=None):
 		request.setHeader(b"content-security-policy", tv_web.CSP_TV)
 	except Exception as eroare:
 		print("[HdsWebControl] canale: politica playerului: %s" % eroare)
-	if sablon is None:
-		from Components.HdsIptvClasic import activ
-		from Screens.InfoBar import InfoBar
-		bara = InfoBar.instance
-		ref = bara.session.nav.getCurrentlyPlayingServiceReference() if bara is not None else None
-		if activ(ref=ref):
-			from .iptv_clasic_web import pagina_text as sablon
-	return (sablon or pagina_text)(P._STIL_COMUN, config_pagina).encode("utf-8", "replace")
+	return pagina_text(P._STIL_COMUN, config_pagina).encode("utf-8", "replace")
 
 
 def _aparate():
@@ -3776,7 +3705,6 @@ PAGINA = """<!DOCTYPE html>
   .linie{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;min-width:0;}
   /* numele se rupe numai intre cuvinte; un singur cuvant mai lung decat tot randul se rupe ca ultima scapare */
   .nume{flex:1 1 100%;font-weight:bold;min-width:0;overflow-wrap:break-word;}
-  .sursa-icon{width:1.2em;height:1.2em;flex:none;vertical-align:middle;fill:currentColor;}
   .semne{color:var(--text-slab);font-size:.8rem;white-space:nowrap;}
   .semne.deosebire{color:#f5b83d;font-weight:bold;}
   /* transponderul canalului (LCF 0.7.5), ca randul de sub lista de pe televizor: mic si gri, ca celelalte semne, pe
@@ -3814,7 +3742,6 @@ PAGINA = """<!DOCTYPE html>
   .antet .nume-grupa{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;}
   .antet .nr-grupa{flex:0 0 auto;color:var(--text-slab);font-weight:normal;font-size:.88rem;}
   .antet:focus-visible{outline:2px solid #7fb8ff;outline-offset:2px;}
-  #lista [hidden],#satelitInapoi[hidden]{display:none;}
   .grupa-canale{margin:6px 0 0 12px;}
   .grupa-incarca{color:var(--text-slab);font-size:.85rem;padding:6px 4px;}
   #mesaj{position:fixed;left:calc(16px + var(--cadru-stanga,0px));right:16px;bottom:calc(16px + var(--cadru-jos,0px));max-width:560px;margin:0 auto;background:#242a33;border:1px solid var(--bordura);border-radius:10px;padding:12px 14px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.4);z-index:5;}
@@ -3846,7 +3773,6 @@ __LIVE_STIL__
   <a class="leg-editor" href="/channel-editor#buchet-nou">Creează buchet nou</a>
   <a class="leg-editor" href="/channel-editor">Editează lista de canale</a>
   <label class="fereastra-iptv" id="fereastraIptvEt" hidden><input type="checkbox" id="fereastraIptv"><span>Fereastra de încărcare la canalele IPTV</span></label>
-  <label class="fereastra-iptv"><span>Deschide direct canalele satelitului</span><select id="satelitDirect"><option value="0">Nu</option><option value="1">Da</option></select></label>
 </div>
 <div class="bara-sus" id="baraSus">
 <div class="comenzi">
@@ -3869,7 +3795,6 @@ __LIVE_STIL__
 <div class="asezare">
   <section>
     <div class="bara">
-      <button type="button" class="buton" id="satelitInapoi" hidden>Înapoi la sateliți</button>
       <span class="numar" id="numar">Se citește lista...</span>
       <span>
         <button type="button" class="buton ascuns" id="inToate"></button>
@@ -4052,7 +3977,6 @@ function cuFiltre(){ return Object.keys(S.ales).some(function(g){ return S.ales[
 // "Toate canalele" fara text si fara filtre = pe grupe; altfel lista plata, peste toate canalele listei alese
 function eGrupat(){ return S.buchet === "toate" && !S.text && !cuFiltre(); }
 function incarcaLista(){
-  inapoiSatelit(false);
   arataRedenumire();
   S.gen += 1;
   S.fundal += 1;
@@ -4154,39 +4078,9 @@ function arataToate(){
   if(b){ b.textContent = toateDeschise() ? "Închide ceilalți sateliți" : "Deschide toate canalele pe toți sateliții"; }
 }
 function comutaGrupa(k){
-  if($("satelitDirect").value === "1" && /^[0-9]+$/.test(k) && Number(k) < 3600){
-    deschideSatelit(k); return;
-  }
   if(S.deschise[k]){ inchideGrupa(k); } else { deschideGrupa(k); }
   arataToate();
 }
-function deschideSatelit(k){
-  var o = S.elGrupe[k];
-  if(!o || S.satelitDeschis){ return; }
-  S.satelitDeschis = {k:k, deschis:!!S.deschise[k], scroll:window.scrollY, numar:$("numar").textContent};
-  $("numar").textContent = o.g.nume + " · " + (o.g.nt || String(o.g.n));
-  Array.from($("lista").children).forEach(function(li){ li.hidden = li !== o.b.parentNode; });
-  o.b.hidden = true;
-  $("satelitInapoi").hidden = false;
-  deschideGrupa(k);
-  $("satelitInapoi").focus();
-}
-function inapoiSatelit(focus){
-  var v = S.satelitDeschis;
-  if(!v){ return; }
-  var o = S.elGrupe[v.k];
-  Array.from($("lista").children).forEach(function(li){ li.hidden = false; });
-  if(o){ o.b.hidden = false; if(!v.deschis){ inchideGrupa(v.k); } }
-  $("satelitInapoi").hidden = true;
-  $("numar").textContent = v.numar;
-  S.satelitDeschis = null;
-  arataToate();
-  if(focus && o){ o.b.focus(); window.scrollTo(0, v.scroll); }
-}
-$("satelitInapoi").addEventListener("click", function(){ inapoiSatelit(true); });
-document.addEventListener("keydown", function(e){
-  if(e.key === "Escape" && S.satelitDeschis){ e.preventDefault(); inapoiSatelit(true); }
-});
 // butonul de sus: deschide toate grupele (fiecare isi cere prima pagina, pe rand, prin coada grupelor) sau le inchide pe toate
 // afara de grupa canalului de pe televizor
 function comutaToate(){
@@ -4568,13 +4462,6 @@ function deseneaza(randuri, tinta){
     var corp = el("span", "corp");
     var linie = el("span", "linie");
     linie.appendChild(el("span", "nume", r.nume));
-    if(r.sursa_icon){
-      var forme={satelit:"M3 5L11 13A8 8 0 0 1 3 5M8 9L13 3M11 2H15V5H11ZM7 12V15M4 15H11",cablu:"M6 3H10L13 6V10L10 13H6L3 10V6ZM6 1V3M10 13V15",terestru:"M8 1V15M1 4H15M3 7H13M5 10H11M5 15H11"};
-      if(forme[r.sursa_icon]){
-        var svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 16 16");svg.setAttribute("class","sursa-icon");svg.setAttribute("role","img");svg.setAttribute("aria-label",r.sursa_text||"");
-        var path=document.createElementNS(svg.namespaceURI,"path");path.setAttribute("d",forme[r.sursa_icon]);path.setAttribute("fill","none");path.setAttribute("stroke","currentColor");path.setAttribute("stroke-width","1.5");svg.appendChild(path);linie.appendChild(svg);
-      }
-    }
     if(r.semne){ linie.appendChild(el("span", "semne", r.semne)); }
     // ce il deosebeste de randurile care arata la fel (frecventa si polarizarea, furnizorul sau SID-ul)
     if(r.d){ linie.appendChild(el("span", "semne deosebire", r.d)); }
@@ -4747,7 +4634,7 @@ function porneste(r, b, varianta){
   q.set("fila", S.tip); q.set("buchet", buchetActiv()); q.set("ref", r.ref);
   if(varianta){ q.set("varianta", "1"); }
   cerere("/api/channels-start", "POST", q).then(function(d){
-    mesaj(d.message || (d.result ? "Pornește pe receptor." : "Canalul nu a pornit."), !d.result);
+    mesaj(d.message || (d.result ? "Pornește pe televizor." : "Canalul nu a pornit."), !d.result);
     if(d.result && varianta){ MEMORIE = {}; incarcaLista(); }
     if(d.result && d.acum){ MEMORIE = {}; marcheaza(d.acum.cheie); arataAcum(d.acum, null); setTimeout(citesteAcum, 1500); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); })
@@ -4873,7 +4760,6 @@ function citesteAcum(){
   }).catch(function(){});
 }
 function laAcum(){
-  inapoiSatelit(false);
   var vazut = S.acum && S.el[S.acum] && S.el[S.acum][0];
   if(vazut){
     if(S.grupat){
@@ -4996,19 +4882,6 @@ $("fereastraIptv").addEventListener("change", function(){
   }).catch(function(){ c.checked = !vrea; mesaj("Receptorul nu răspunde.", true); })
     .then(function(){ c.disabled = false; });
 });
-$("satelitDirect").addEventListener("change", function(){
-  var c = $("satelitDirect"), v = c.value, q = new URLSearchParams();
-  c.disabled = true; q.set("vrea", v);
-  cerere("/api/channels-satellite-direct-change", "POST", q).then(function(d){
-    if(!d.result){ throw new Error(); }
-    c.value = d.direct ? "1" : "0";
-    if(!d.direct){ inapoiSatelit(true); }
-  }).catch(function(){ c.value = v === "1" ? "0" : "1"; mesaj("Receptorul nu răspunde.", true); })
-    .then(function(){ c.disabled = false; });
-});
-cerere("/api/channels-satellite-direct").then(function(d){
-  if(d.result){ $("satelitDirect").value = d.direct ? "1" : "0"; }
-}).catch(function(){});
 incarcaBuchete();
 citesteAcum();
 citesteFereastraIptv();
@@ -5025,10 +4898,6 @@ if($("recente")){ $("recente").addEventListener("toggle", citesteRecente); }
 TEXTE_PAGINA = {
 	"html": (
 		N_("Canale"),
-		N_("Deschide direct canalele satelitului"),
-		N_("Înapoi la sateliți"),
-		N_("Da"),
-		N_("Nu"),
 		N_("Editează lista de canale"),
 		N_("Creează buchet nou"),
 		N_("Redenumește buchetul"),
@@ -5077,7 +4946,7 @@ TEXTE_PAGINA = {
 		N_("Ghid"),
 		N_("Ghidul canalului"),
 		N_("Alte variante ("),
-		N_("Pornește pe receptor."),
+		N_("Pornește pe televizor."),
 		N_("Canalul nu a pornit."),
 		N_("Scoate din Favorite"),
 		N_("Adaugă la Favorite"),

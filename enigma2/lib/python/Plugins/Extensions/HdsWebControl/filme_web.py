@@ -793,8 +793,7 @@ def porneste(argumente, sesiune=None, cfg=None, deschide=None, F=None):
 def _referinta(cale):
 	from enigma import eServiceReference
 	if _extensie(cale) == EXTENSIE_INREGISTRARE:
-		# "%" si ":" codate: constructorul din text (service.cpp, decode) le citea drept %xx si sfarsitul caii (PCT0512A)
-		return eServiceReference("1:0:0:0:0:0:0:0:0:0:" + cale.replace("%", "%25").replace(":", "%3a"))
+		return eServiceReference("1:0:0:0:0:0:0:0:0:0:" + cale)
 	return eServiceReference(TIP_FILM, 0, cale)
 
 

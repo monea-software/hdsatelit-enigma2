@@ -36,13 +36,6 @@
 # evUpdatedInfo (ServiceApp nu trimite evUser+17), numai cand chiar ServiceApp reda (5001/5002, sau 4097 cu "inlocuieste
 # servicemp3"). Playerul propriu al unui plugin (ecranul de redare din XStreamity) nu e bara canalelor: acolo nu ajungem.
 #
-# PORNIREA IN DOI PASI (IRC0512A, AS468: canalele Stalker din AJPanel pornesc in 4-6 s): unele pluginuri pornesc canalul intai cu o
-# adresa de trecere (cade in ~1 s), apoi, chiar in timpul caderii ei, cu adresa reala. Evenimentul de sfarsit al adresei vechi ajunge
-# atunci la noi dupa pornirea celei noi (Navigation.hdsGeneratieEveniment) si o relua la 2 s, taind-o cat se deschidea. Acum un
-# eveniment al serviciului de dinainte nu mai atinge urmarirea celui nou (Legatura._evenimentVechi); adresa noua isi pastreaza paza,
-# iar daca se opreste singura in primele PE_LOC_FEREASTRA_S e pornita din nou pe loc (PE_LOC_S), o singura data pe alegerea canalului,
-# fara sa consume pasii de mai jos. Fara pornirea in doi pasi purtarea e cea de dinainte.
-#
 # Optional: config.usage.hds_iptv_reconectare (Da din fabrica; setup.xml hds_iptv_functii, web /settings?id=hds_iptv_functii). Oprita:
 # niciun ceas pornit, nimic urmarit. Partea de sus (Decizie) nu cere enigma2: se probeaza pe PC
 # (depozitul de unelte, teste/test_iptv_ipi_075.py).
@@ -61,8 +54,6 @@ VERIFICA_MS = 2000                         # cat de des se uita la imagine, numa
 INAPOI_LA_DIRECT_S = 3                     # dupa sfarsitul unei emisiuni din arhiva, canalul ei in direct
 PASI_PORNIRE_S = (2, 3, 5, 5, 8, 10)       # canalul care n-a dat inca imagine: asteptarea inaintea fiecarei porniri din nou
 PORNIRE_S = 45.0                           # cat timp de la alegerea canalului se mai incearca (alte imagini: 30 s ale souphttpsrc)
-PE_LOC_S = 0.1                             # IRC0512A: adresa noua a unei porniri in doi pasi care se opreste singura porneste din nou pe loc
-PE_LOC_FEREASTRA_S = 10.0                  # ... numai daca se opreste in atatea secunde de la inlocuirea adresei vechi
 # felurile din sUser+15 (lib/service/servicemp3.cpp, refuza) dupa care un canal care n-a pornit inca se mai incearca: eroarea
 # fluxului fara alt motiv (souphttpsrc fara raspuns), sursa (legatura), formatul nedescoperit (typefind fara octeti: raspuns gol)
 TRECATOARE = ("", "eroare", "fisier", "format")
@@ -101,9 +92,6 @@ def eFluxDinAfara(cale):
 	Bouquet Maker). Nu: caile releului nostru (eCanalViu), adresele de pe receptor (127.0.0.1, localhost: Radio online si
 	releele locale au reconectarea lor), fisierele (extensia unui film sau a unei melodii, /movie/ si /series/ din Xtream)."""
 	cale = (cale or "").replace("%3a", ":").replace("%3A", ":").strip()
-	if cale.lower().startswith("streamlink://"):
-		from Components import HdsReleuVideo
-		cale = HdsReleuVideo.adresaStreamlink(cale) or ""
 	if "://" not in cale:
 		return False
 	schema, rest = cale.split("://", 1)
@@ -126,19 +114,6 @@ def eFluxDinAfara(cale):
 	if _EXT_FISIER.search(drum) or _VOD_XTREAM.search(drum):
 		return False
 	return True
-
-
-def referintaUrmarita(nav, ref):
-	"""Manifestul temporar apartine paginii originale; reluarea reface rezolvarea."""
-	try:
-		pereche = getattr(nav, "_hdsChannelZapRedirectionat", None)
-		if ref is not None and pereche and ref.toString() == pereche[1].toString():
-			from Components import HdsReleuVideo
-			if HdsReleuVideo.adresaStreamlink(pereche[0].getPath()):
-				return pereche[0]
-	except (AttributeError, TypeError, ValueError):
-		pass
-	return ref
 
 
 def felCanal(ref):
@@ -208,10 +183,6 @@ class Decizie(object):
 		self.pornire_t0 = self.ceas()   # alegerea canalului (pornirea care nu e a noastra), pentru PORNIRE_S
 		self.pornire_incercari = 0
 		self.repornim = False       # pornirea care urmeaza e a noastra (laCeas a dat True)
-		self.refuzat = False
-		self.pe_loc = None          # IRC0512A: ora la care adresa noua a unei porniri in doi pasi a primit reluarea pe loc
-		self.pe_loc_folosit = False # reluarea pe loc s-a folosit in alegerea asta a canalului
-		self.pe_loc_acum = None     # ultimul laEsec a dat reluarea pe loc: ora la care fusese armata, altfel None
 
 	def laStart(self, ref, viu):
 		"""Un serviciu nou. Aceeasi referinta = pornirea noastra din nou: tinem minte ca a mers si cate incercari au fost."""
@@ -226,10 +197,7 @@ class Decizie(object):
 			# alt canal, trezirea, intoarcerea din player: canalul care n-a pornit inca are iar PORNIRE_S
 			self.pornire_t0 = acum
 			self.pornire_incercari = 0
-			self.pe_loc_folosit = False
-		self.pe_loc = None
 		self.repornim = False
-		self.refuzat = False
 		self.asteapta = False
 		self.pornit = False
 		self.pornit_la = acum
@@ -238,11 +206,9 @@ class Decizie(object):
 		self.ultima_miscare = acum
 
 	def laPornit(self):
-		if self.ref is None or self.refuzat:
+		if self.ref is None:
 			return
 		acum = self.ceas()
-		self.asteapta = False
-		self.repornim = False
 		self.a_mers = True
 		self.pornit = True
 		self.pornit_la = acum
@@ -266,54 +232,11 @@ class Decizie(object):
 	def poateReporni(self, ref_acum, activ=True, standby=False, film=False, trec=True):
 		"""Fara sa schimbe nimic: canalul care n-a dat inca imagine se porneste singur din nou dupa caderea de acum (sau e deja
 		programat). Pentru mesajele de pe ecran, oricare ar fi ordinea ascultatorilor."""
-		return (self.pornireInCurs() or (not self.a_mers and self._peLocPosibil(ref_acum, activ, standby, film, trec)) or
-			self._pasPornire(ref_acum, activ, standby, film, trec) is not None)
+		return self.pornireInCurs() or self._pasPornire(ref_acum, activ, standby, film, trec) is not None
 
-	def laAdresaNoua(self):
-		"""IRC0512A: pluginul a inlocuit adresa de trecere cu adresa reala chiar in timpul caderii celei vechi (evenimentul vechi a
-		fost ignorat). Prima cadere a adresei noi, in PE_LOC_FEREASTRA_S, porneste din nou pe loc, o data pe alegerea canalului.
-		-> True cand reluarea pe loc e armata."""
-		if self.ref is None or self.refuzat or self.pe_loc_folosit:
-			return False
-		if self.pe_loc is None:
-			self.pe_loc = self.ceas()
-		return True
-
-	def _peLocPosibil(self, ref_acum, activ, standby, film, trec):
-		armat = self.pe_loc
-		return not (armat is None or self.asteapta or self.refuzat or not activ or standby or film or self.ref is None or
-			ref_acum != self.ref or not (trec or self.a_mers) or self.ceas() - armat > PE_LOC_FEREASTRA_S)
-
-	def _pasPeLoc(self, ref_acum, activ, standby, film, trec):
-		"""Caderea adresei noi a unei porniri in doi pasi: PE_LOC_S (o singura data, fara sa consume PASI_PORNIRE_S sau PASI_S), sau
-		None (nearmata, folosita, dupa PE_LOC_FEREASTRA_S, alt canal, caderea nu e trecatoare: atunci pasii obisnuiti)."""
-		armat = self.pe_loc
-		if armat is None:
-			return None
-		posibil = self._peLocPosibil(ref_acum, activ, standby, film, trec)
-		self.pe_loc = None
-		if not posibil:
-			return None
-		self.pe_loc_folosit = True
-		self.pe_loc_acum = armat
-		self.asteapta = True
-		self.pornit = False
-		return PE_LOC_S
-
-	def laEsec(self, ref_acum, activ=True, standby=False, film=False, trec=True, refuz=False):
+	def laEsec(self, ref_acum, activ=True, standby=False, film=False, trec=True):
 		"""Playerul a spus EOF sau o eroare. -> secundele de asteptare pana la pornirea din nou, sau None (nimic de facut).
 		trec: caderea e trecatoare (trecator()); conteaza numai cat canalul n-a dat inca imagine."""
-		self.pe_loc_acum = None
-		if refuz:
-			self.asteapta = self.repornim = self.pornit = False
-			self.refuzat = True
-			self.pe_loc = None
-			return None
-		if self.refuzat:
-			return None
-		pas = self._pasPeLoc(ref_acum, activ, standby, film, trec)
-		if pas is not None:
-			return pas
 		if not self.a_mers:
 			pas = self._pasPornire(ref_acum, activ, standby, film, trec)
 			if pas is not None:
@@ -343,16 +266,12 @@ class Decizie(object):
 	def pas(self, pozitie, octeti, pauza=False):
 		"""La VERIFICA_MS cat canalul are imagine. -> True cand imaginea sta pe loc de OPRIT_S (fara pauza ceruta de om).
 		Se uita la pozitia imaginii; cand playerul n-o spune, la octetii primiti de releu."""
-		if self.ref is None or self.asteapta:
+		if self.ref is None or not self.pornit or self.asteapta:
 			return False
 		acum = self.ceas()
 		if pauza:
 			self.ultima_miscare = acum
 			return False
-		if not self.pornit:
-			# O reluare poate ramane fara PLAYING si fara EOF. Bugetul si pasii
-			# deja folositi raman aceiasi, chiar daca playerul nu mai da evenimente.
-			return self.a_mers and acum - self.ultima_miscare >= OPRIT_S
 		if pozitie is not None:
 			if pozitie != self.pozitie:
 				self.pozitie = pozitie
@@ -467,121 +386,9 @@ class Legatura(object):
 		self.ceas_veghe = None
 		self.arhiva = None          # (referinta emisiunii din arhiva, a mers) cat se reda una
 		self.ceas_direct = None
-		self._generatie_repornire = 0
-		self._callback_repornire = None
-		self._pozitie_cadere = None
-		self.identitate = None
-		self._in_repornire = False
-		self._generatie_zap = None
-		self._gen_start = None      # IRC0512A: generatia trimiterii in care laStart a pornit urmarirea serviciului de acum
-		self._vechi_scris = None    # instanta pentru care s-a scris randul evenimentului vechi (o data pe instanta)
-		# Oprirea serviciului anuleaza asteptarea chiar daca nu urmeaza evStart.
-		self._evenimente = getattr(self.session.nav, "event", None)
-		if self._evenimente is not None:
-			self._evenimente.append(self._eveniment)
-
-	def _eveniment(self, eveniment):
-		from enigma import iPlayableService
-		if eveniment == iPlayableService.evEnd and not self._evenimentVechi():
-			self.laEnd()
-
-	def _generatieEveniment(self):
-		"""Navigation.hdsGeneratieEveniment: generatia zap-ului de la inceputul trimiterii de acum, None in afara ei."""
-		try:
-			f = getattr(self.session.nav, "hdsGeneratieEveniment", None)
-			g = f() if f is not None else None
-		except Exception:
-			return None
-		return g if isinstance(g, int) else None
-
-	def _evenimentVechi(self):
-		"""IRC0512A: evenimentul de acum a inceput sa fie trimis inainte ca serviciul urmarit sa porneasca. Un ascultator dinaintea
-		noastra a pornit alt serviciu chiar in timpul trimiterii (pornirea in doi pasi a unui plugin), deci evenimentul e al
-		serviciului de dinainte. Numai "mai mica": un playService fara efect (acelasi canal, parental, resolver) creste generatia
-		fara sa schimbe serviciul, iar evenimentul serviciului de acum ramane al lui."""
-		pornire = getattr(self, "_gen_start", None)
-		if pornire is None:
-			return False
-		g = self._generatieEveniment()
-		return g is not None and g < pornire
-
-	def _vechiIgnorat(self, de_ce):
-		"""Caderea adresei de dinainte, venita dupa pornirea adresei noi: nu o reia pe cea noua, care isi pastreaza paza; prima ei
-		cadere porneste din nou pe loc (Decizie.laAdresaNoua). Randul in jurnal, o data pe instanta, cu cele doua generatii."""
-		d = self.decizie
-		if d.ref is None or not _activ():
-			return
-		armat = d.laAdresaNoua()
-		if getattr(self, "_vechi_scris", None) is not None and self._vechi_scris == self.identitate:
-			return
-		self._vechi_scris = self.identitate
-		_jurnal("%s al adresei de dinainte, venit la %d ms dupa pornirea adresei noi (generatia trimiterii %s, a pornirii %s): nu se "
-			"socoteste; %s" % (de_ce, int((d.ceas() - d.pornit_la) * 1000), self._generatieEveniment(), self._gen_start,
-			"daca adresa noua se opreste singura, porneste din nou pe loc" if armat else "adresa noua isi pastreaza paza"))
-
-	def _anuleazaRepornire(self):
-		self._generatie_repornire = getattr(self, "_generatie_repornire", 0) + 1
-		ceas = getattr(self, "ceas_repornire", None)
-		if ceas is not None:
-			ceas.stop()
-			callback = getattr(self, "_callback_repornire", None)
-			if callback in ceas.callback:
-				ceas.callback.remove(callback)
-		self._callback_repornire = None
-
-	def _identitateServiciu(self):
-		try:
-			service = self.session.nav.getCurrentService()
-			return service.getPtrString() if service is not None and hasattr(service, "getPtrString") else id(service)
-		except AttributeError:
-			return None
-
-	def _curent(self):
-		return self._refText() == self.decizie.ref and self._identitateServiciu() == self.identitate
-
-	def _pozitieRedare(self):
-		try:
-			service = self.session.nav.getCurrentService()
-			seek = service and service.seek()
-			rez = seek.getPlayPosition() if seek else None
-			return rez[1] if rez and not rez[0] else None
-		except Exception:
-			return None
-
-	def _redareReluata(self):
-		"""Marimea sau PLAYING intarziat singure nu anuleaza un EOF: cerem progres in aceeasi instanta."""
-		if not self.decizie.asteapta or self.decizie.refuzat or not self._curent():
-			return False
-		if getattr(self.infobar, "seekstate", (0,))[0] == 1 or not self._trecator(None):
-			return False
-		pozitie = self._pozitieRedare()
-		baza = self._pozitie_cadere
-		if pozitie is None:
-			return False
-		if baza is None or pozitie < baza:
-			self._pozitie_cadere = pozitie
-			return False
-		return pozitie > baza
-
-	def laEnd(self):
-		# Navigation poate rezolva pagina pe fundal; evEnd propriu vine si dupa
-		# intoarcerea din playService. O cerere noua/standby schimba generatia.
-		generatie = getattr(self.session.nav, "hdsGeneratieZap", None)
-		proprie = self.decizie.repornim and (self._in_repornire or
-			(self._generatie_zap is not None and generatie == self._generatie_zap))
-		self._anuleazaRepornire()
-		self._veghe(False)
-		if self.ceas_direct is not None:
-			self.ceas_direct.stop()
-		if proprie and not _standby():
-			return
-		self.decizie.laStart(None, False)
-		self.serviciu = self.identitate = self.arhiva = None
-		self._generatie_zap = self._gen_start = None
 
 	def _ref(self):
 		ref = self.session.nav.getCurrentlyPlayingServiceReference()
-		ref = referintaUrmarita(self.session.nav, ref)
 		return ref if ref is not None and ref.valid() else None
 
 	def _refText(self):
@@ -609,21 +416,6 @@ class Legatura(object):
 			self.ceas_veghe.stop()
 
 	def laStart(self):
-		if self._evenimentVechi():
-			return  # IRC0512A: evStart-ul unui serviciu inlocuit chiar in timpul trimiterii lui; urmarim deja serviciul nou
-		self._anuleazaRepornire()
-		self._veghe(False)
-		if getattr(self, "ceas_direct", None) is not None:
-			self.ceas_direct.stop()
-		self._generatie_zap = None
-		self.identitate = self._identitateServiciu()
-		g = self._generatieEveniment()
-		if g is None:
-			try:
-				g = getattr(self.session.nav, "hdsGeneratieZap", None)
-			except AttributeError:
-				g = None
-		self._gen_start = g if isinstance(g, int) else None
 		ref = self._ref()
 		text = ref.toString() if ref is not None else ""
 		self.arhiva = [text, False] if refInDirect(text) else None
@@ -643,35 +435,25 @@ class Legatura(object):
 		self.cheie = fel[1]
 		self.serviceapp = redaServiceApp(getattr(ref, "type", 0))
 		self.decizie.laStart(ref.toString(), True)
-		if self.decizie.a_mers:
-			self._veghe(True)
 
 	def laInfo(self):
 		"""evUpdatedInfo. ServiceApp nu trimite evUser+17 si nici evVideoSizeChanged la orice flux: evUpdatedInfo vine la ~1 s dupa
 		ce playerul extern a pornit redarea, deci inseamna "a pornit". Cu servicemp3 nu (acolo vine si din etichetele fluxului,
 		inainte de prima imagine)."""
-		if self.decizie.ref is None or self.decizie.pornit or not self.serviceapp or self._evenimentVechi():
+		if self.decizie.ref is None or self.decizie.pornit or self.decizie.asteapta or not self.serviceapp:
 			return
 		self.laPornit()
 
 	def laPornit(self):
-		if self._evenimentVechi():
-			return  # IRC0512A: imaginea serviciului de dinainte nu inseamna ca a pornit cel nou
 		if self.arhiva is not None:
 			self.arhiva[1] = True
-		if self.decizie.ref is None or self.decizie.refuzat:
+		if self.decizie.ref is None:
 			return
-		if self.decizie.asteapta and not self._redareReluata():
-			return
-		self._anuleazaRepornire()
 		self.decizie.laPornit()
 		self._veghe(True)
 
 	def _inchide(self):
 		self.inchisa = True
-		self._anuleazaRepornire()
-		if self._evenimente is not None and self._eveniment in self._evenimente:
-			self._evenimente.remove(self._eveniment)
 		# Ecranul nu mai primeste evenimente, dar eTimer poate pastra metoda vie.
 		# Nici veghea, nici o reluare deja programata nu mai apartin acestui player.
 		for ceas in (self.ceas_veghe, self.ceas_repornire, self.ceas_direct):
@@ -690,44 +472,15 @@ class Legatura(object):
 			service = self.session.nav.getCurrentService()
 			info = service and service.info()
 			motiv = info.getInfoString(iServiceInformation.sUser + 15) if info else ""
-			from Components import HdsDvbIDate
-			if HdsDvbIDate.codHttpRefuz(info):
-				return "acces"
-			if motiv.startswith("lipsa|audio/") and motiv.split("|", 3)[2:3] == ["1"]:
-				return ""  # o pista audio lipsa nu refuza imaginea care continua
 			return (motiv or "").split("|", 1)[0]
 		except Exception:
 			return ""
-
-	def _refuzHttp(self):
-		"""Refuzul explicit al accesului ramane refuz si dupa ce canalul a mers."""
-		try:
-			from enigma import iServiceInformation
-			service = self.session.nav.getCurrentService()
-			info = service and service.info()
-			motiv = info.getInfoString(iServiceInformation.sUser + 15) if info else ""
-			return bool(re.search(r"\|stream-error http-(401|403|451)$", motiv or ""))
-		except Exception:
-			return False
-
-	def _numaiSunetLipsa(self):
-		try:
-			from enigma import iServiceInformation
-			service = self.session.nav.getCurrentService()
-			info = service and service.info()
-			motiv = (info.getInfoString(iServiceInformation.sUser + 15) or "") if info else ""
-			return motiv.startswith("lipsa|audio/") and motiv.split("|", 3)[2:3] == ["1"]
-		except Exception:
-			return False
 
 	def _trecator(self, cod, fel=None):
 		"""trecator() pentru pornirea de acum, plus: numai pe bara canalelor, iar la sursele noastre releul n-a spus deja motivul
 		(refuzul serverului, conexiunile ocupate, contul: are fereastra lui, HdsIptvLucru.eroareRedare, si o pornire din nou ar
 		cere iar contului care tocmai a refuzat)."""
-		masurat = self._felRefuz()
-		if not self.pe_canal or masurat == "acces" or not trecator(cod, masurat if fel is None else fel):
-			return False
-		if self._refuzHttp():
+		if not self.pe_canal or not trecator(cod, self._felRefuz() if fel is None else fel):
 			return False
 		try:
 			from Components import HdsDvbIDate as D
@@ -767,19 +520,12 @@ class Legatura(object):
 		"""Vezi pornireaContinua() de sus: aceeasi judecata ca laEsec, fara sa schimbe nimic."""
 		if self.decizie.ref is None or not _activ():
 			return False
-		if self._evenimentVechi():
-			return True  # IRC0512A: caderea adresei de dinainte; adresa noua merge, mesajul de esec nu e al ei
 		if self.decizie.pornireInCurs():
 			return True
 		return self.decizie.poateReporni(self._refText(), True, _standby(), self._film(), self._trecator(cod, fel))
 
 	def laEsec(self, cod=None):
 		"""evEOF (cod None) sau evUser+cod (10, 11, 12, 16)."""
-		if self._evenimentVechi():
-			self._vechiIgnorat("evEOF" if cod is None else "eroarea %d" % cod)
-			return
-		if cod in (10, 11, 12) and self._numaiSunetLipsa():
-			return  # imaginea continua; un EOF ulterior se trateaza separat
 		if self.arhiva is not None and self.arhiva[1]:
 			self._spreDirect()
 			return
@@ -809,91 +555,42 @@ class Legatura(object):
 		self.session.nav.playService(eServiceReference(direct))
 
 	def _caderea(self, de_ce, trec=True):
-		if self._film():
-			self.laEnd()
-			return
 		d = self.decizie
 		a_mers = d.a_mers
-		definitiv = self._refuzHttp() or (not trec and (a_mers or bool(self._felRefuz())))
-		pas = d.laEsec(self._refText(), _activ(), _standby(), self._film(), trec, definitiv)
-		if d.refuzat:
-			self._anuleazaRepornire()
-			self._veghe(False)
+		pas = d.laEsec(self._refText(), _activ(), _standby(), self._film(), trec)
 		if pas is None:
-			if self._film() or (not d.asteapta and (d.refuzat or d.incercari >= len(PASI_S))):
-				self._veghe(False)
 			if d.ref is not None and a_mers and not d.asteapta:
 				print("[HdsIptvReconectare] %s: nu se mai porneste din nou (incercari %d)" % (de_ce, d.incercari))
 			elif d.ref is not None and not a_mers and not d.asteapta and _activ():
 				_jurnal("%s inainte de prima imagine, dupa %d s de la alegere: %s" % (de_ce, int(d.ceas() - d.pornire_t0),
 					"nu se mai incearca (mesajul ramane)" if trec else "refuzul ramane (nu se mai incearca)"))
 			return
-		if d.pe_loc_acum is not None:
-			_jurnal("%s al adresei noi (pornire in doi pasi), la %d ms dupa ce a inlocuit adresa veche: canalul porneste din nou pe loc" % (
-				de_ce, int((d.ceas() - d.pe_loc_acum) * 1000)))
-		elif not a_mers:
+		if not a_mers:
 			_jurnal("%s inainte de prima imagine, dupa %d s de la alegere: canalul porneste din nou peste %d s (incercarea %d)" % (
 				de_ce, int(d.ceas() - d.pornire_t0), pas, d.pornire_incercari))
 		else:
 			print("[HdsIptvReconectare] %s: canalul porneste din nou peste %d s (incercarea %d)" % (de_ce, pas, d.incercari))
-		self._pozitie_cadere = self._pozitieRedare()
-		self._generatie_zap = None
-		self._anuleazaRepornire()
+		self._veghe(False)
 		if self.ceas_repornire is None:
 			from enigma import eTimer
 			self.ceas_repornire = eTimer()
-		generatie = self._generatie_repornire
-		self._callback_repornire = lambda: self._reporneste() if generatie == self._generatie_repornire else None
-		self.ceas_repornire.callback.append(self._callback_repornire)
-		self.ceas_repornire.start(int(pas * 1000), True)
+			self.ceas_repornire.callback.append(self._reporneste)
+		self.ceas_repornire.start(pas * 1000, True)
 
 	def _reporneste(self):
 		if self.inchisa:
 			return
-		if not self._curent() or _standby() or not _activ() or _legaturaActiva() is not self:
-			self.laEnd()
-			return
-		if self._film():
-			self.laEnd()
-			return
-		if not self._trecator(None):
-			self._caderea(_("Refuz înainte de reluare"), False)
-			return
-		if self._redareReluata():
-			self.laPornit()
-			return
 		if not self.decizie.laCeas(self._refText(), _activ(), _standby()) or self.serviciu is None:
 			self.decizie.repornim = False
 			return
-		self._anuleazaRepornire()
-		generatie = getattr(self.session.nav, "hdsGeneratieZap", None)
-		self._generatie_zap = generatie + 1 if generatie is not None else None
-		self._in_repornire = True
 		try:
-			try:
-				self.session.nav.playService(self.serviciu, checkParentalControl=False, forceRestart=True, adjust=False)
-			except TypeError:
-				self.session.nav.playService(self.serviciu, forceRestart=True)
-		finally:
-			self._in_repornire = False
+			self.session.nav.playService(self.serviciu, checkParentalControl=False, forceRestart=True, adjust=False)
+		except TypeError:
+			self.session.nav.playService(self.serviciu, forceRestart=True)
 
 	def _pas(self):
 		if self.inchisa or self.decizie.ref is None or not _activ():
 			self._veghe(False)
-			return
-		if self.decizie.asteapta:
-			if _standby() or self._film() or not self._curent() or _legaturaActiva() is not self:
-				self.laEnd()
-			elif not self._trecator(None):
-				self._caderea(_("Refuz înainte de reluare"), False)
-			elif self._redareReluata():
-				self.laPornit()
-			return
-		if not self.decizie.pornit:
-			if self.decizie.pas(None, 0):
-				self._caderea("reluarea n-a pornit in %d s" % OPRIT_S, self._trecator(None))
-				if not self.decizie.asteapta:
-					self._veghe(False)
 			return
 		pozitie, pauza = None, False
 		try:

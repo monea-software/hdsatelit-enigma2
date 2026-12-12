@@ -2,9 +2,8 @@
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
-#include <cstring>
 #include <dlfcn.h>
-#include <lib/base/hdsstiva.h>
+#include <execinfo.h>
 #include <fcntl.h>
 #include <fstream>
 #include <pthread.h>
@@ -145,131 +144,16 @@ static const std::string getConfigString(const std::string &key, const std::stri
 		do {
 			std::string line;
 			std::getline(in, line);
-			if (!line.empty() && line[line.size() - 1] == '\r')
-				line.resize(line.size() - 1);
 			size_t size = key.size();
-			if (line.size() > size && !line.compare(0, size, key) && line[size] == '=') {
+			if (!key.compare(0, size, line) && line[size] == '=') {
 				value = line.substr(size + 1);
+				break;
 			}
 		} while (in.good());
 		in.close();
 	}
 
 	return value;
-}
-
-// BEGIN HDS_CRASH_LANGUAGE
-// The crash handler cannot enter Python or alter the process locale. Read only the chosen MO catalog.
-class HdsCrashMo
-{
-	std::ifstream in;
-	unsigned long bytes;
-	bool big;
-
-	bool word(unsigned long at, unsigned long &value)
-	{
-		if (at > bytes || bytes - at < 4)
-			return false;
-		unsigned char b[4];
-		in.seekg(at);
-		if (!in.read(reinterpret_cast<char *>(b), sizeof(b)))
-			return false;
-		value = big ? ((unsigned long)b[0] << 24) | ((unsigned long)b[1] << 16) | ((unsigned long)b[2] << 8) | b[3]
-			: ((unsigned long)b[3] << 24) | ((unsigned long)b[2] << 16) | ((unsigned long)b[1] << 8) | b[0];
-		return true;
-	}
-
-	bool entry(unsigned long table, unsigned long index, std::string &text, bool original = false)
-	{
-		unsigned long length, offset;
-		if (!word(table + index * 8, length) || !word(table + index * 8 + 4, offset) ||
-			length > 16384 || offset >= bytes || length >= bytes - offset)
-			return false;
-		text.assign(length + 1, '\0');
-		in.seekg(offset);
-		if (!in.read(&text[0], length + 1) || text[length] != '\0' || (!original && text.find('\0') != length))
-			return false;
-		text.resize(length);
-		return true;
-	}
-
-public:
-	explicit HdsCrashMo(const std::string &path) : in(path.c_str(), std::ios::binary), bytes(0), big(false) {}
-
-	std::string text(const char *source)
-	{
-		in.seekg(0, std::ios::end);
-		std::streamoff size = in.tellg();
-		if (size < 28 || size > 8 * 1024 * 1024)
-			return "";
-		bytes = static_cast<unsigned long>(size);
-		unsigned long magic, revision, count, originals, translated;
-		if (!word(0, magic) || (magic != 0x950412deUL && magic != 0xde120495UL))
-			return "";
-		big = magic == 0xde120495UL;
-		if (!word(4, revision) || (revision >> 16) > 1 || !word(8, count) ||
-			!word(12, originals) || !word(16, translated) || originals > bytes || translated > bytes ||
-			count > (bytes - originals) / 8 || count > (bytes - translated) / 8)
-			return "";
-		unsigned long low = 0, high = count;
-		while (low < high)
-		{
-			unsigned long middle = low + (high - low) / 2;
-			std::string key;
-			if (!entry(originals, middle, key, true))
-				return "";
-			int order = key.compare(source);
-			if (order < 0)
-				low = middle + 1;
-			else if (order > 0)
-				high = middle;
-			else
-			{
-				std::string result;
-				return entry(translated, middle, result) ? result : "";
-			}
-		}
-		return "";
-	}
-};
-
-static std::string hdsCrashLanguage(std::string value)
-{
-	if (!value.empty() && value[value.size() - 1] == '\r')
-		value.resize(value.size() - 1);
-	if (value.size() < 2 || (value.size() > 2 && (value.size() < 4 || (value[2] != '_' && value[2] != '-'))))
-		return "en";
-	for (size_t i = 0; i < value.size(); ++i)
-	{
-		char c = value[i];
-		if (c >= 'A' && c <= 'Z')
-			value[i] = c = c - 'A' + 'a';
-		if (!((c >= 'a' && c <= 'z') || (i > 2 && c >= '0' && c <= '9') || (i >= 2 && (c == '_' || c == '-'))))
-			return "en";
-	}
-	return value.substr(0, 2);
-}
-
-static std::string hdsCrashCatalogText(const std::string &path, const std::string &language,
-	const char *source, const char *english)
-{
-	if (language == "ro")
-		return source;
-	HdsCrashMo catalog(path);
-	std::string translated = catalog.text(source);
-	// The path is substituted as text below, never passed through printf or gettext format processing.
-	if (translated.empty() || translated == source || (strstr(source, "%s") &&
-		(translated.find("%s") == std::string::npos || translated.find("%s", translated.find("%s") + 2) != std::string::npos)))
-		return english;
-	return translated;
-}
-// END HDS_CRASH_LANGUAGE
-
-static std::string hdsCrashText(const char *source, const char *english)
-{
-	const std::string language = hdsCrashLanguage(getConfigString("config.osd.language", "en_EN"));
-	return hdsCrashCatalogText(eEnv::resolve("${datadir}/enigma2/po/") + language + "/LC_MESSAGES/enigma2.mo",
-		language, source, english);
 }
 
 static bool getConfigBool(const std::string &key, bool defaultValue)
@@ -620,19 +504,15 @@ void bsodFatal(const char *component)
 	ePtr<gFont> fontTitle = new gFont("HdsBold", sizeTitle);
 	p.setFont(fontTitle);
 	p.setForegroundColor(gRGB(0xF59E0B));
-	p.renderText(eRect(margin, y, w - 2 * margin, titleHeight), hdsCrashText("Receptorul repornește interfața", "The receiver is restarting the interface"), gPainter::RT_HALIGN_LEFT);
+	p.renderText(eRect(margin, y, w - 2 * margin, titleHeight), "Receptorul repornește interfața", gPainter::RT_HALIGN_LEFT);
 	y += titleHeight + h / 80;
 
 	const int textHeight = sizeText * 4 * 13 / 10 + 4;
 	ePtr<gFont> fontText = new gFont("HdsRegular", sizeText);
 	p.setFont(fontText);
 	p.setForegroundColor(gRGB(0xF8FAFC));
-	std::string details = hdsCrashText("Detaliile sunt salvate în %s", "Details are saved in %s");
-	const size_t pathPosition = details.find("%s");
-	if (pathPosition != std::string::npos)
-		details.replace(pathPosition, 2, logfile);
-	std::string text = hdsCrashText("A apărut o eroare în programul receptorului. Interfața pornește din nou singură în câteva secunde.",
-		"An error occurred in the receiver software. The interface will restart automatically in a few seconds.") + "\n" + details;
+	std::string text("A apărut o eroare în programul receptorului. Interfața pornește din nou singură în câteva secunde.\n"
+		"Detaliile sunt salvate în " + logfile);
 	p.renderText(eRect(margin, y, w - 2 * margin, textHeight), text, gPainter::RT_WRAP | gPainter::RT_HALIGN_LEFT);
 	y += textHeight + h / 60;
 

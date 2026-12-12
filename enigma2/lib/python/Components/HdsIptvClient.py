@@ -38,7 +38,6 @@ except ImportError:  # Python 2
 
 from Components import HdsIptvSurse as I
 from Components.HdsIptvSurse import N_
-from Components import HdsAdresa as A   # ADR0512A: adresa scrisa gresit de om se corecteaza singura
 
 MAX_LISTA = 64 * 1024 * 1024         # un playlist sau un raspuns de server
 MAX_RAND = 8192                      # un rand de playlist mai lung e sarit
@@ -95,10 +94,7 @@ COD_TEMPORAR = (500, 502, 503, 504)
 
 
 class EroareIptv(Exception):
-	"""mesaj = unul dintre textele E_*; se traduce la afisare. retea (VOD0112A): felul caderii legaturii, cand nu a venit un raspuns
-	HTTP ("timeout", "refuzat", "inchis", "ssl" sau numele exceptiei), fara adresa; il scrie jurnalul surselor (HdsIptvLucru)."""
-	retea = ""
-	dns = False
+	"""mesaj = unul dintre textele E_*; se traduce la afisare."""
 
 	def __init__(self, mesaj, expira=0, cod=0, dupa=0):
 		Exception.__init__(self, mesaj)
@@ -114,25 +110,6 @@ class EroareIptv(Exception):
 			except (ValueError, OverflowError, OSError):
 				pass
 		return self.mesaj
-
-
-def felRetea(motiv):
-	"""Felul unei caderi de retea, din exceptie, fara textul ei (textul poate cuprinde adresa)."""
-	if isinstance(motiv, (socket.timeout, TimeoutError)):
-		return "timeout"
-	if isinstance(motiv, ConnectionRefusedError):
-		return "refuzat"
-	if isinstance(motiv, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
-		return "inchis"
-	if isinstance(motiv, ssl.SSLError):
-		return "ssl"
-	return type(motiv).__name__ if isinstance(motiv, BaseException) else ""
-
-
-def _eroareRetea(motiv, mesaj=None):
-	e = EroareIptv(mesaj or E_NU_RASPUNDE)
-	e.retea = felRetea(motiv)
-	return e
 
 
 def eroareDns():
@@ -211,7 +188,7 @@ def deschide(adresa, antete=None, termen=TERMEN_S, metoda=None):
 		motiv = getattr(e, "reason", e)
 		if isinstance(motiv, socket.gaierror):
 			raise eroareDns()
-		raise _eroareRetea(motiv, E_CERTIFICAT if isinstance(motiv, ssl.SSLError) else E_NU_RASPUNDE)
+		raise EroareIptv(E_CERTIFICAT if isinstance(motiv, ssl.SSLError) else E_NU_RASPUNDE)
 
 
 def descarca(adresa, antete=None, maxim=MAX_LISTA, termen=TERMEN_S, total=TERMEN_TOTAL_S):
@@ -234,7 +211,7 @@ def descarca(adresa, antete=None, maxim=MAX_LISTA, termen=TERMEN_S, total=TERMEN
 				if n > maxim:
 					raise EroareIptv(E_PREA_MARE)
 				if time.time() - inceput > total:
-					raise _eroareRetea(TimeoutError())
+					raise EroareIptv(E_NU_RASPUNDE)
 				bucati.append(b)
 			return b"".join(bucati)
 		finally:
@@ -255,12 +232,12 @@ def descarca(adresa, antete=None, maxim=MAX_LISTA, termen=TERMEN_S, total=TERMEN
 		motiv = getattr(e, "reason", None)
 		if isinstance(motiv, ssl.SSLError):
 			_jurnal("certificat sau TLS la %s: %s" % (I.gazdaAdresei(adresa), type(motiv).__name__))
-			raise _eroareRetea(motiv, E_CERTIFICAT)
+			raise EroareIptv(E_CERTIFICAT)
 		_jurnal("legatura la %s: %s" % (I.gazdaAdresei(adresa), type(motiv).__name__))
-		raise eroareDns() if isinstance(motiv, socket.gaierror) else _eroareRetea(motiv)
+		raise eroareDns() if isinstance(motiv, socket.gaierror) else EroareIptv(E_NU_RASPUNDE)
 	except (socket.timeout, socket.error, ssl.SSLError, ValueError, OSError) as e:
 		_jurnal("legatura la %s: %s" % (I.gazdaAdresei(adresa), type(e).__name__))
-		raise _eroareRetea(e)
+		raise EroareIptv(E_NU_RASPUNDE)
 
 
 def _text(octeti):
@@ -529,7 +506,7 @@ def canaleDinM3U(octeti, filtru=None, filme=None):
 	return rez, filtru.taiate + filme.taiate, sarite
 
 
-def _playlistFlux(flux, filtru=None, filme=None, canale_gata=None):
+def _playlistFlux(flux, filtru=None, filme=None):
 	"""Playlistul citit pe bucati. 0.7.7 (FLM2, Eduard 16.11 11:01): filmele (dupa adresa) nu mai intra in lista de canale; merg
 	din mers in `filme` (HdsIptvSurse.ScriitorFilme, fisierul lor, plafonul lor) si se rasfoiesc in aplicatia IPTV, sub sursa
 	lor, si in Filme si seriale. Cheile canalelor si ale filmelor se fac impreuna (aceleasi duplicate), deci nu se calca."""
@@ -537,8 +514,6 @@ def _playlistFlux(flux, filtru=None, filme=None, canale_gata=None):
 	sarite = 0
 	filtru = filtru or I.Filtru()
 	filme = filme if filme is not None else I.ScriitorFilme()
-	ultima_salvare = time.monotonic()
-	trimise = 0
 	for c in _m3u(flux, info):
 		if not I.adresaDirecta(c["adresa"])[1]:
 			sarite += 1
@@ -548,9 +523,6 @@ def _playlistFlux(flux, filtru=None, filme=None, canale_gata=None):
 		cheie = I.cheieDinNume(c["tvg_id"], nume, vazute)
 		grupa = I.numeCurat(c["grupa"])
 		meta = {"tvg_id": c["tvg_id"][:256], "logo": c["logo"][:I.MAX_ADRESA], "antete": c["antete"]}
-		if canale_gata and vii and (not trimise or time.monotonic() - ultima_salvare >= 30) and len(vii) != trimise and (_eFilm(c["adresa"]) or len(vii) % 500 == 0):
-			canale_gata(vii)
-			trimise, ultima_salvare = len(vii), time.monotonic()
 		if _eFilm(c["adresa"]):
 			# grupele ascunse de om (Grupele, de pilda una pentru adulti) raman ascunse si la filme: nici in aplicatia IPTV, nici in
 			# Filme si seriale; grupa lor sta in catalogul grupelor, ca sa se poata arata iar
@@ -566,7 +538,7 @@ def _playlistFlux(flux, filtru=None, filme=None, canale_gata=None):
 		"vii": len(vii), "filme": filme.scrise, "taiate_filme": filme.taiate}
 
 
-def aducePlaylist(s, canale_gata=None):
+def aducePlaylist(s):
 	from Components.HdsIptvCitire import CuInceput
 	adresa = s.get("adresa") or ""
 	if I.adresaListaBuna(adresa) is None:
@@ -574,16 +546,12 @@ def aducePlaylist(s, canale_gata=None):
 	filtru = I.Filtru(s)
 	# 0.7.7 (FLM2): filmele listei, in fisierul lor; puse in locul celor vechi numai dupa o citire buna
 	filme = I.ScriitorFilme(s.get("id"))
-	live_salvate = [0]
-	def salva_live(canale):
-		canale_gata(canale)
-		live_salvate[0] = len(canale)
 	try:
 		with open(adresa, "rb") if adresa.startswith("/") else deschide(adresa, anteteSursa(s)) as f:
 			prima, inceput = b"", time.monotonic()
 			while len(prima) < 512 and b"\n" not in prima:
 				if time.monotonic() - inceput > TERMEN_S:
-					raise _eroareRetea(TimeoutError())
+					raise EroareIptv(E_NU_RASPUNDE)
 				b = getattr(f, "read1", f.read)(512 - len(prima))
 				if not b:
 					break
@@ -599,19 +567,13 @@ def aducePlaylist(s, canale_gata=None):
 				canale, taiate, sarite = canaleDinM3U(b, filtru, filme)
 				info = {"taiate": taiate, "sarite": sarite, "vii": len(canale), "filme": filme.scrise, "taiate_filme": filme.taiate}
 			else:
-				canale, info = _playlistFlux(flux, filtru, filme, salva_live if canale_gata else None)
-	except OSError as e:
+				canale, info = _playlistFlux(flux, filtru, filme)
+	except OSError:
 		filme.renunta()
-		# VOD0112A: felul caderii (timeout, legatura inchisa) ajunge in jurnalul surselor, fara textul ei
-		raise EroareIptv(E_FISIER) if adresa.startswith("/") else _eroareRetea(e)
+		raise EroareIptv(E_FISIER if adresa.startswith("/") else E_NU_RASPUNDE)
 	except ValueError as e:
 		filme.renunta()
-		if str(e) == "termen":
-			mesaj = _tradus(N_("Citirea catalogului IPTV a depășit timpul disponibil: %d secunde, %d KiB citite. Poți folosi contul Xtream, dacă furnizorul îl oferă.")) % (int(getattr(e, "secunde", 180)), int(getattr(e, "octeti", 0)) // 1024)
-			if live_salvate[0]:
-				mesaj += " " + _tradus(N_("Canalele TV salvate rămân disponibile; catalogul vechi de filme este păstrat."))
-			raise EroareIptv(mesaj)
-		raise EroareIptv(E_PREA_MARE)
+		raise EroareIptv(E_NU_RASPUNDE if str(e) == "termen" else E_PREA_MARE)
 	except BaseException:
 		filme.renunta()
 		raise
@@ -624,9 +586,8 @@ def aducePlaylist(s, canale_gata=None):
 # ------------------------------------------------------------------ Xtream
 
 def _baze(server):
-	"""Adresele de incercat, HTTPS intai cand omul n-a ales schema. O schema scrisa gresit („http//”, din sursele salvate
-	inainte de ADR0512A) se repara aici (HdsAdresa.pentruCamp)."""
-	d = I.desparteServer(A.pentruCamp(server, I.desparteServer))
+	"""Adresele de incercat, HTTPS intai cand omul n-a ales schema."""
+	d = I.desparteServer(server)
 	if d is None:
 		raise EroareIptv(E_ADRESA)
 	schema, gazda, port, cale = d
@@ -796,7 +757,7 @@ def stareContXtream(s, proaspat=False):
 			return None
 	_conturi[sid] = (time.time(), rez)
 	if len(_conturi) > 32:
-		_conturi.pop(next(iter(_conturi), None), None)
+		_conturi.pop(next(iter(_conturi)))
 	return rez
 
 
@@ -1434,15 +1395,13 @@ def _verificaDate(fel, date):
 	nume = date.get("nume") or ""
 	if not I.textBun(nume, I.MAX_NUME * 2):
 		return None, E_NUME
-	# ADR0512A: ce a scris omul, corectat singur (Components/HdsAdresa.py): „http//gazda”, „htp://”, „gazda/lista.m3u” fara
-	# schema; ce era primit pana acum ramane neschimbat
 	if fel == "m3u":
-		adresa = I.adresaListaBuna(A.pentruCamp(date.get("adresa"), I.adresaListaBuna))
+		adresa = I.adresaListaBuna(date.get("adresa"))
 		if adresa is None:
 			return None, E_ADRESA
 		return I.sursaNouaM3U(adresa, nume), None
 	if fel == "xtream":
-		server = A.pentruCamp((date.get("server") or "").strip(), I.desparteServer)
+		server = (date.get("server") or "").strip()
 		utilizator = (date.get("utilizator") or "").strip()
 		parola = date.get("parola") or ""
 		if I.desparteServer(server) is None:
@@ -1456,7 +1415,7 @@ def _verificaDate(fel, date):
 			return None, E_PAROLA
 		return I.sursaNouaXtream(server, utilizator, parola, nume), None
 	if fel == "stalker":
-		portal = A.pentruCamp((date.get("portal") or "").strip(), I.desparteServer)
+		portal = (date.get("portal") or "").strip()
 		mac = I.macCurat(date.get("mac"))
 		if I.desparteServer(portal) is None:
 			return None, E_ADRESA
@@ -1569,11 +1528,11 @@ def aduceDemo(s, cale=None):
 	return canale, {"taiate": 0, "sarite": 0, "fara_https": False}
 
 
-def aduce(s, canale_gata=None):
+def aduce(s):
 	"""Canalele sursei de la server sau din fisier. -> (canale, informatii de pus in sursa). Arunca EroareIptv."""
 	fel = s.get("fel")
 	if fel == "m3u":
-		canale, info = aducePlaylist(s, canale_gata) if canale_gata else aducePlaylist(s)
+		canale, info = aducePlaylist(s)
 	elif fel == "xtream":
 		canale, info = aduceXtream(s)
 	elif fel == "stalker":
@@ -1594,10 +1553,6 @@ def aduce(s, canale_gata=None):
 E_OPTIUNI = N_("Alege un player din listă și Da sau Nu pentru piconuri.")
 
 
-def _epgBun(epg):
-	return epg.lower().startswith(("http://", "https://")) and I.adresaListaBuna(epg) is not None
-
-
 def verificaOptiuni(date, veche=None):
 	veche = veche or {}
 	player = str(date.get("player", I.playerSursa(veche)))
@@ -1607,8 +1562,8 @@ def verificaOptiuni(date, veche=None):
 	epg = date.get("epg_personal", veche.get("epg_personal", ""))
 	if not isinstance(epg, str):
 		return None, N_("Scrie o adresă HTTP sau HTTPS pentru ghidul XMLTV.")
-	epg = A.pentruCamp(epg.strip(), _epgBun)
-	if epg and not _epgBun(epg):
+	epg = epg.strip()
+	if epg and (not epg.lower().startswith(("http://", "https://")) or I.adresaListaBuna(epg) is None):
 		return None, N_("Scrie o adresă HTTP sau HTTPS pentru ghidul XMLTV.")
 	rez = {"player": player, "piconuri": str(piconuri).lower() in ("true", "1")}
 	if "epg_personal" in date or "epg_personal" in veche:

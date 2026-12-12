@@ -9,7 +9,6 @@
 #include <gst/base/gstbasetransform.h>
 #include <gst/gstprotection.h>
 #include "open_cdm_adapter.h"
-#include "hdswvlicense.h"
 #include <cstring>
 
 #ifndef PACKAGE
@@ -21,7 +20,6 @@ typedef struct _HdsWvDecrypt {
     GMutex mutex;
     OpenCDMSystem* system;
     GObject* owner;
-    gchar* native_tag;
     gint flushing;
     gint wait_ms;
 } HdsWvDecrypt;
@@ -48,30 +46,6 @@ enum { PROP_ZERO, PROP_KEY_WAIT_MS };
 static void set_context(GstElement* element, GstContext* context)
 {
     HdsWvDecrypt* self = reinterpret_cast<HdsWvDecrypt*>(element);
-    if (gst_context_has_context_type(context, "hds-native-license")) {
-        const GstStructure* info = gst_context_get_structure(context);
-        const char* endpoint = gst_structure_get_string(info, "endpoint");
-        const char* keys = gst_structure_get_string(info, "key-system");
-        gchar* tag = endpoint && keys ? g_strdup_printf("%s|%s", endpoint, keys) : nullptr;
-        g_mutex_lock(&self->mutex);
-        bool same = tag && self->native_tag && !std::strcmp(tag, self->native_tag);
-        g_mutex_unlock(&self->mutex);
-        OpenCDMSystem* system = nullptr;
-        GObject* owner = same ? nullptr : hds_license_owner(context, &system);
-        if (owner) {
-            g_mutex_lock(&self->mutex);
-            GObject* old = self->owner;
-            self->owner = owner;
-            self->system = system;
-            g_free(self->native_tag);
-            self->native_tag = tag;
-            tag = nullptr;
-            g_mutex_unlock(&self->mutex);
-            if (old) g_object_unref(old);
-            g_atomic_int_set(&self->wait_ms, 10000);
-        }
-        g_free(tag);
-    }
     if (gst_context_has_context_type(context, "hds-opencdm-system")) {
         gpointer system = nullptr;
         GObject* owner = nullptr;
@@ -147,35 +121,17 @@ static gboolean start(GstBaseTransform* base)
 
 static gboolean stop(GstBaseTransform* base)
 {
-    HdsWvDecrypt* self = reinterpret_cast<HdsWvDecrypt*>(base);
-    g_atomic_int_set(&self->flushing, TRUE);
-    g_mutex_lock(&self->mutex);
-    hds_license_cancel(self->owner);
-    g_mutex_unlock(&self->mutex);
+    g_atomic_int_set(&reinterpret_cast<HdsWvDecrypt*>(base)->flushing, TRUE);
     return TRUE;
 }
 
 static gboolean sink_event(GstBaseTransform* base, GstEvent* event)
 {
     HdsWvDecrypt* self = reinterpret_cast<HdsWvDecrypt*>(base);
-    if (GST_EVENT_TYPE(event) == GST_EVENT_FLUSH_START) {
+    if (GST_EVENT_TYPE(event) == GST_EVENT_FLUSH_START)
         g_atomic_int_set(&self->flushing, TRUE);
-        g_mutex_lock(&self->mutex);
-        hds_license_cancel(self->owner);
-        g_mutex_unlock(&self->mutex);
-    }
     if (GST_EVENT_TYPE(event) == GST_EVENT_FLUSH_STOP)
         g_atomic_int_set(&self->flushing, FALSE);
-    if (GST_EVENT_TYPE(event) == GST_EVENT_PROTECTION) {
-        const char* system = nullptr;
-        GstBuffer* data = nullptr;
-        gst_event_parse_protection(event, &system, &data, nullptr);
-        g_mutex_lock(&self->mutex);
-        GObject* owner = self->owner ? G_OBJECT(g_object_ref(self->owner)) : nullptr;
-        g_mutex_unlock(&self->mutex);
-        hds_license_init(owner, system, data);
-        if (owner) g_object_unref(owner);
-    }
     return GST_BASE_TRANSFORM_CLASS(hds_wv_decrypt_parent_class)->sink_event(base, event);
 }
 
@@ -255,7 +211,6 @@ static void finalize(GObject* object)
     HdsWvDecrypt* self = reinterpret_cast<HdsWvDecrypt*>(object);
     if (self->owner)
         g_object_unref(self->owner);
-    g_free(self->native_tag);
     g_mutex_clear(&self->mutex);
     G_OBJECT_CLASS(hds_wv_decrypt_parent_class)->finalize(object);
 }
@@ -289,7 +244,6 @@ static void hds_wv_decrypt_init(HdsWvDecrypt* self)
     g_mutex_init(&self->mutex);
     self->system = nullptr;
     self->owner = nullptr;
-    self->native_tag = nullptr;
     g_atomic_int_set(&self->flushing, FALSE);
     g_atomic_int_set(&self->wait_ms, 2500);
     gst_base_transform_set_in_place(GST_BASE_TRANSFORM(self), TRUE);

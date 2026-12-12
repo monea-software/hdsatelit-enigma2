@@ -36,16 +36,7 @@
 
 fontRenderClass *fontRenderClass::instance;
 
-static pthread_mutex_t ftlock=HDS_MUTEX_ADAPTIV;
-
-/* Protejata de ftlock, inclusiv inainte/dupa viata unui renderer. */
-static unsigned long long hdsFontGeneration = 1;
-
-unsigned long long fontRenderClass::getFontGeneration()
-{
-	singleLock s(ftlock);
-	return hdsFontGeneration;
-}
+static pthread_mutex_t ftlock=PTHREAD_ADAPTIVE_MUTEX_INITIALIZER_NP;
 
 struct fntColorCacheKey
 {
@@ -165,7 +156,6 @@ std::string fontRenderClass::AddFont(const std::string &filename, const std::str
 		n->face = name;
 		n->next = font;
 		font = n;
-		++hdsFontGeneration;
 		return n->face;
 	}
 
@@ -176,7 +166,6 @@ std::string fontRenderClass::AddFont(const std::string &filename, const std::str
 	n->next=font;
 	eDebug("OK (%s)", n->face.c_str());
 	font=n;
-	++hdsFontGeneration;
 
 	return n->face;
 }
@@ -187,10 +176,6 @@ fontRenderClass::fontListEntry::~fontListEntry()
 
 fontRenderClass::fontRenderClass(): fb(fbClass::getInstance())
 {
-	{
-		singleLock s(ftlock);
-		++hdsFontGeneration;
-	}
 	instance=this;
 	eDebug("[FONT] initializing lib...");
 	{
@@ -267,7 +252,6 @@ float fontRenderClass::getLineHeight(const gFont& font)
 fontRenderClass::~fontRenderClass()
 {
 	singleLock s(ftlock);
-	++hdsFontGeneration;
 	while(font)
 	{
 		fontListEntry *f=font;
@@ -514,43 +498,6 @@ std::string eTextPara::replacement_facename;
 std::string eTextPara::fallback_facename;
 std::string eTextPara::emoji_facename;
 std::set<int> eTextPara::forced_replaces;
-
-void eTextPara::setReplacementFont(std::string font)
-{
-	singleLock s(ftlock);
-	if (replacement_facename != font)
-	{
-		replacement_facename = font;
-		++hdsFontGeneration;
-	}
-}
-
-void eTextPara::setFallbackFont(std::string font)
-{
-	singleLock s(ftlock);
-	if (fallback_facename != font)
-	{
-		fallback_facename = font;
-		++hdsFontGeneration;
-	}
-}
-
-void eTextPara::setEmojiFont(std::string font)
-{
-	singleLock s(ftlock);
-	if (emoji_facename != font)
-	{
-		emoji_facename = font;
-		++hdsFontGeneration;
-	}
-}
-
-void eTextPara::forceReplacementGlyph(int unicode)
-{
-	singleLock s(ftlock);
-	if (forced_replaces.insert(unicode).second)
-		++hdsFontGeneration;
-}
 
 /* Only pictographs, never letters, punctuation or the private skin icon area. */
 static inline bool hdsEmojiCode(unsigned long chr)

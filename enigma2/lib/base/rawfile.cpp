@@ -40,7 +40,7 @@ int eRawFile::open(const char *filename, int cached)
 		return m_fd;
 	} else
 	{
-		m_file = ::fopen(filename, "rb");
+		m_file = ::fopen64(filename, "rb");
 		if (!m_file)
 			return -1;
 		return 0;
@@ -234,7 +234,7 @@ FILE *eRawFile::openFileCached(int nr)
 		snprintf(suffix, 5, ".%03d", nr);
 		filename += suffix;
 	}
-	return ::fopen(filename.c_str(), "rb");
+	return ::fopen64(filename.c_str(), "rb");
 }
 
 /* !m_cached */

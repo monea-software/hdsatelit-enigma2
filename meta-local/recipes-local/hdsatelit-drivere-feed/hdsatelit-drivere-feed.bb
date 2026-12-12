@@ -37,7 +37,7 @@ SUMMARY = "Driverele USB din feedul imaginii HDSatelit"
 DESCRIPTION = "Metapachet gol pentru constructia si culegerea driverelor USB care nu sunt in imagine; receptorul le instaleaza singur cand omul baga stickul."
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
-PV = "0.1.7"
+PV = "0.1.6"
 
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 inherit packagegroup
@@ -212,47 +212,3 @@ RDEPENDS:${PN}:append:dm920 = " ${HDS_DF_SERIAL}"
 
 # H7: acelasi defconfig ca H17, verificat din nou pentru portul V13.
 RDEPENDS:${PN}:append:zgemmah7 = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} rt8723a ax88179-178a"
-# Zgemma H9.2H SE si H9S SE (V12 13.11, adus pe A5 de ZGA0412A; linux-airdigital 4.4.35, defconfig h9se): ca la PULSe 4K,
-# MT7601U si R8723AU =m (mt7601u in imagine), AX88179 lipseste (driverul din afara)
-RDEPENDS:${PN}:append:h9se = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} ax88179-178a kernel-module-r8723au"
-
-# 0.8.0 (ATS0312A, 03.12.2026; tester de0095, Octagon SF8008, SUA, Hauppauge WinTV-HVR-950Q): tunerele USB ATSC. Invelisurile
-# OE-A cu bbappend-urile noastre (recipes-local/enigma2-plugin-drivers-atsc-usb-hauppauge: modulele si firmware-ul prin
-# RDEPENDS, optiunile au0828 in hds-atsc-usb); enigma2 acordeaza ATSC din 0.8.0 (feATSC, lib/dvb/hdsatsc.h). Numai masinile
-# ARM ale caror pachete de nucleu construite au au0828, au8522-common/-dig si tveeprom (verificat in deploy/ipk pe 03.12:
-# toate de mai jos); XC5000 e in nucleu peste tot. 955Q (cx231xx + LGDT3306A + Si2157) numai unde exista
-# kernel-module-lgdt3306a: nu pe nucleele 3.14 (Vu+ Solo4K, Ultimo4K, Uno4K, Dreambox DM900/DM920). Nimic pe MIPS (Vu+ Solo
-# SE, Duo2, Solo2, Zero): fara module noi acolo (regula de la publicarea Actualizarii 3).
-HDS_DF_ATSC = "enigma2-plugin-drivers-atsc-usb-hauppauge enigma2-plugin-drivers-atsc-950q-usb-hauppauge"
-HDS_DF_ATSC_955Q = "${HDS_DF_ATSC} enigma2-plugin-drivers-atsc-955q-usb-hauppauge"
-RDEPENDS:${PN}:append:sf8008 = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:sf8008m = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:ustym4kpro = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:gbtrio4k = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:viper4k = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:zgemmah8se = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:zgemmah82hplus = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:ax51 = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:gbquad4kpro = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:vuduo4klite = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:vuuno4kse = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:vuzero4k = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:vuduo4k = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:vuduo4kse = " ${HDS_DF_ATSC_955Q}"
-RDEPENDS:${PN}:append:vusolo4k = " ${HDS_DF_ATSC}"
-RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_DF_ATSC}"
-RDEPENDS:${PN}:append:vuuno4k = " ${HDS_DF_ATSC}"
-RDEPENDS:${PN}:append:dm900 = " ${HDS_DF_ATSC}"
-RDEPENDS:${PN}:append:dm920 = " ${HDS_DF_ATSC}"
-
-# Qviart DUAL 4K UHD (dagsmv200, V11): linux-dags 4.4.35, R8723AU=m, fara AX88179, ca Ustym
-RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_DF_WIFI_NOI} ax88179-178a kernel-module-r8723au"
-
-# GigaBlue UHD QUAD 4K si UE 4K: platforma Broadcom legacy.
-RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt7601u rt8723a ax88179-178a"
-RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt7601u rt8723a ax88179-178a"
-
-# Adaptoare seriale USB, module prezente in ambele configuratii de nucleu.
-RDEPENDS:${PN}:append:gbx34k = " ${HDS_DF_SERIAL}"
-RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_SERIAL}"
-RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_SERIAL}"

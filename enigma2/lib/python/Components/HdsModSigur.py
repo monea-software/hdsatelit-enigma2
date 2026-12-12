@@ -293,74 +293,12 @@ def pluginuriDinListe(pachete, info=None, prefix=None):
 	return gasite, citite
 
 
-# PRF0312B (03.12.2026): la pornirea interfetei, SystemInfo (HdsFunctiiImagine.disponibil) cere pluginurile imaginii si
-# pluginuriDinListe citea lista .list a fiecarui pachet al imaginii: ~1,9 s pe firul interfetei pe ZGEMMA H8.2H Plus (16-17
-# mostre ale firului principal la 10 pe secunda). Rezultatul se tine minte in RAM (/tmp, pierdut la repornirea receptorului)
-# impreuna cu semnul intrarilor: lista licentelor, fisierul de stare opkg (rescris la orice instalare, actualizare sau
-# stergere de pachet), dosarul listelor opkg si listele pachetelor de rezerva (cele care aduc pluginurile imaginii). La o
-# repornire a interfetei cu acelasi semn nu se mai citeste nicio lista; orice schimbare a pachetelor schimba semnul si
-# lista se citeste din nou, ca inainte. Caile goale se iau la apel din RAM si OPKG_INFO (probele le muta).
-CACHE_PLUGINURI = None
-OPKG_STARE = None
-
-
-def _caleCachePluginuri():
-	return CACHE_PLUGINURI or os.path.join(RAM, "hds-pluginuri-imagine.json")
-
-
-def _semnPluginuri():
-	semn = []
-	cai = [LISTA_LICENTE, OPKG_STARE or os.path.join(os.path.dirname(OPKG_INFO), "status"), OPKG_INFO]
-	cai += [os.path.join(OPKG_INFO, p + ".list") for p in PACHETE_REZERVA]
-	for cale in cai:
-		try:
-			st = os.stat(cale)
-		except OSError:
-			semn.append(None)
-			continue
-		semn.append([st.st_mtime_ns, st.st_size, st.st_ino])
-	return semn
-
-
-def _pluginuriDinCache(semn, cale=None):
-	try:
-		with io.open(cale or _caleCachePluginuri(), "r", encoding="utf-8") as f:
-			date = json.load(f)
-		if date.get("semn") != semn or not isinstance(date.get("set"), list) or date.get("sursa") not in ("lista", "rezerva"):
-			return None
-		gasite = set(p for p in date["set"] if isinstance(p, str))
-		return (gasite, date["sursa"]) if gasite else None
-	except (IOError, OSError, ValueError, AttributeError, TypeError):
-		return None
-
-
-def _scriePluginuriCache(semn, gasite, sursa, cale=None):
-	cale = cale or _caleCachePluginuri()
-	try:
-		with io.open(cale + ".nou", "w", encoding="utf-8") as f:
-			json.dump({"semn": semn, "set": sorted(gasite), "sursa": sursa}, f)
-		os.replace(cale + ".nou", cale)
-	except (IOError, OSError, TypeError, ValueError):
-		try:
-			os.remove(cale + ".nou")
-		except OSError:
-			pass
-
-
 def pluginuriImagine(lista=None, info=None, din_nou=False):
 	"""(set de „<fel>/<nume>” sau None, sursa): pluginurile venite cu imaginea. None = nu se poate afla (nicio lista
-	opkg a pachetelor imaginii). Se calculeaza o data pe proces (si se tine minte in /tmp cat timp pachetele nu se schimba)."""
+	opkg a pachetelor imaginii). Se calculeaza o data pe proces."""
 	with _lacat:
 		if _imagine["calculat"] and not din_nou and lista is None and info is None:
 			return _imagine["set"], _imagine["sursa"]
-	semn = None
-	if lista is None and info is None:
-		semn = _semnPluginuri()
-		stiut = None if din_nou else _pluginuriDinCache(semn)
-		if stiut is not None:
-			with _lacat:
-				_imagine.update(calculat=True, set=stiut[0], sursa=stiut[1])
-			return stiut
 	pachete, sursa = _pacheteImagine(lista)
 	gasite, citite = pluginuriDinListe(pachete, info)
 	if not gasite and sursa == "lista":
@@ -375,8 +313,6 @@ def pluginuriImagine(lista=None, info=None, din_nou=False):
 	if lista is None and info is None:
 		with _lacat:
 			_imagine.update(calculat=True, set=rez[0], sursa=rez[1])
-		if gasite and semn is not None and semn == _semnPluginuri():
-			_scriePluginuriCache(semn, gasite, sursa)
 	return rez
 
 

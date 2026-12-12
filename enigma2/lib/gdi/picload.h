@@ -50,7 +50,7 @@ class ePicLoad: public eMainloop, public eThread, public sigc::trackable, public
 {
 	DECLARE_REF(ePicLoad);
 
-	enum{ F_PNG, F_JPEG, F_BMP, F_GIF, F_WEBP};
+	enum{ F_PNG, F_JPEG, F_BMP, F_GIF};
 	
 	void decodePic();
 	void decodeThumb();
