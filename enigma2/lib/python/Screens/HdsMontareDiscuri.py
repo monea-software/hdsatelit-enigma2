@@ -160,7 +160,7 @@ class HdsMontareDiscuri(Screen):
 		if not ales:
 			return
 		fel, nume = ales[1]
-		bun, mesaj = M.porneste(fel, r["dispozitiv"], nume, **({"oferta": r.get("oferta", "")} if fel == M.LOC else {}))
+		bun, mesaj = M.porneste(fel, r["dispozitiv"], nume)
 		if not bun:
 			self.session.open(MessageBox, mesaj, MessageBox.TYPE_ERROR)
 			return

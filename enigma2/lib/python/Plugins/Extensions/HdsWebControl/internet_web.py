@@ -1850,7 +1850,6 @@ PAGINA_DVBI = "<!DOCTYPE html>" + _CAP + "DVB-I: Configurare" + _STIL + """<h1>C
     <div class="butoane"><button type="button" id="incearca">Încearcă din nou</button></div>
     <div class="dvbi-tabel" id="canale"></div>
     <div class="dvbi-vpn ascuns" id="notaVpn"><span id="notaVpnText"></span> <a href="/vpn" id="legaturaVpn">Setări VPN</a></div>
-    <p class="nota ascuns" id="notaDrm">Canalele protejate (DRM) nu se pot reda pe receptor: de obicei, licența lor PlayReady este contra cost și se dă numai producătorilor de receptoare.</p>
   </section>
   <details class="card" id="avansat">
     <summary><h2>Adrese puse de mână și liste predefinite (avansat)</h2></summary>
@@ -1954,8 +1953,6 @@ function arataCanale(d){
   pune("canale", c.map(rand));
   var oprite = n.oprit_tara || 0, v = d.vpn || {};
   $("notaVpn").classList.toggle("ascuns", !oprite);
-  // de ce cele protejate nu se pot reda (ca explicatia randului incercarilor de pe televizor)
-  $("notaDrm").classList.toggle("ascuns", !n.drm);
   var t = "Canalele oprite pentru țara ta se pot vedea cu VPN-ul receptorului pornit, cu o adresă din " + (d.tara_nume || "țara listei") + ". După pornirea VPN-ului, canalele se încearcă din nou singure.";
   if(v.conectat && v.mod === "navigator"){ t += " Acum VPN-ul duce numai navigatorul: la Ce trece prin VPN alege tot traficul."; }
   $("notaVpnText").textContent = t;
@@ -2058,9 +2055,7 @@ function nuMerge(text){ $("nuMerge").textContent = text; $("nuMerge").classList.
 function arataCanal(c){
   document.title = c.nume + " · DVB-I";
   $("titlu").textContent = c.nume;
-  $("stareCanal").textContent = (STARI[c.stare] || STARI[""]) + (c.cod && c.stare !== "merge" && c.stare !== "drm" ? " (cod " + c.cod + ")" : "") + "." +
-    // ca mesajul de pe televizor: si de ce canalul protejat nu se poate reda
-    (c.stare === "drm" ? " " + "De obicei, protecția este PlayReady, de la Microsoft. Licența lui este contra cost și se dă numai producătorilor de receptoare, așa că o imagine gratuită ca a noastră nu o poate include." : "");
+  $("stareCanal").textContent = (STARI[c.stare] || STARI[""]) + (c.cod && c.stare !== "merge" && c.stare !== "drm" ? " (cod " + c.cod + ")" : "") + ".";
   $("adresaFlux").value = c.url;
   // adresa vine dintr-o lista din internet: numai adrese de flux, ca un javascript: din lista sa nu ruleze in pagina receptorului
   if(/^(https?|rtsp|rtmp|mms|udp):/i.test(c.url)){ $("deschide").href = c.url; } else { $("deschide").classList.add("ascuns"); }
@@ -3193,9 +3188,6 @@ TEXTE_PAGINA = {
 		N_("Canalele"),
 		N_("Încearcă din nou"),
 		N_("Setări VPN"),
-		# DRL0412A: nota canalelor protejate (aceeasi propozitie ca in explicatia de pe televizor, HdsDvbISetari.TEXT_DRM_LICENTA)
-		N_("Canalele protejate (DRM) nu se pot reda pe receptor: de obicei, licența lor PlayReady este contra cost și se "
-			"dă numai producătorilor de receptoare."),
 		N_("Adrese puse de mână și liste predefinite (avansat)"),
 		N_("Acum"),
 		N_("DVB-I activ"),
@@ -3351,9 +3343,6 @@ TEXTE_PAGINA = {
 		N_("Protejat (DRM)"),
 		N_("protejate (DRM)"),
 		N_("Canal protejat (DRM)"),
-		# DRL0412A: de ce canalul protejat nu se poate reda (pagina Priveste), acelasi text ca pe televizor
-		N_("De obicei, protecția este PlayReady, de la Microsoft. Licența lui este contra cost și se dă numai "
-			"producătorilor de receptoare, așa că o imagine gratuită ca a noastră nu o poate include."),
 		N_("Nicio țară (numai adresele puse de mână)"),
 		N_("· liste:"),
 		N_("· numai liste de probă"),

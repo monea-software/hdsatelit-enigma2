@@ -26,28 +26,6 @@ class Progress(VariableValue, Renderer):
 
 	GUI_WIDGET = eSlider
 
-	def applySkin(self, desktop, parent):
-		# Only the image's XML opts in. Consume this attribute before the common skin parser.
-		roles = {"epg": 1, "signal": 2, "quality": 2}
-		role = 0
-		original = self.skinAttributes
-		if self.skinAttributes is not None:
-			attributes = []
-			for name, value in self.skinAttributes:
-				if name == "hdsProgressRole":
-					role = roles.get(value, 0)
-				else:
-					attributes.append((name, value))
-			self.skinAttributes = attributes
-		try:
-			result = Renderer.applySkin(self, desktop, parent)
-		finally:
-			self.skinAttributes = original
-		# The old ABI remains usable during a package update; the uniform foreground stays intact.
-		if hasattr(self.instance, "setHdsProgressRole"):
-			self.instance.setHdsProgressRole(role)
-		return result
-
 	def changed(self, what):
 		if what[0] == self.CHANGED_CLEAR:
 			(self.range, self.value) = ((0, 1), 0)

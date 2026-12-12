@@ -34,7 +34,3 @@ CFLAGS:append:vuduo4kse = " -DBROADCOM_PLATFORM"
 
 # H7: acelasi defconfig ca H17, verificat din nou pentru portul V13.
 CFLAGS:append:zgemmah7 = " -DBROADCOM_PLATFORM"
-
-# GigaBlue UHD QUAD 4K si UE 4K: platforma Broadcom legacy.
-CFLAGS:append:gbquad4k = " -DBROADCOM_PLATFORM"
-CFLAGS:append:gbue4k = " -DBROADCOM_PLATFORM"

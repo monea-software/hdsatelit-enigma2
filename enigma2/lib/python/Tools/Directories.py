@@ -179,53 +179,6 @@ def _gasitDeCautareaNoastra(base):
 	return False
 
 
-_pictogrameCurente = {}
-_ceasPictograme = [None]
-_MAX_PICTOGRAME = 128
-
-
-def golestePictograme():
-	"""Invalideaza cautarile dupa schimbari de resurse in aceeasi tura GUI."""
-	_pictogrameCurente.clear()
-
-
-def _pictogramaCurenta(base):
-	"""Aceeasi ordine de cautare, memorata numai pana la urmatoarea tura GUI."""
-	cheie = None
-	try:
-		from threading import current_thread, main_thread
-		from Components.config import config
-		if current_thread() is main_thread():
-			ceas = _ceasPictograme[0]
-			if ceas is None:
-				from enigma import eTimer
-				ceas = eTimer()
-				ceas.callback.append(golestePictograme)
-				_ceasPictograme[0] = ceas
-			cheie = (base, config.skin.primary_skin.value, _dosarSkin("display_skin"),
-				defaultPaths[SCOPE_CONFIG], defaultPaths[SCOPE_SKIN], _inaltimeEcran(0))
-			if cheie in _pictogrameCurente:
-				return _pictogrameCurente[cheie]
-			if not _pictogrameCurente:
-				ceas.start(0, True)
-	except (ImportError, AttributeError, TypeError):
-		cheie = None
-	gasit = _cautaSuprascriere(SCOPE_CURRENT_SKIN, base)
-	if not gasit:
-		radacina = defaultPaths[SCOPE_SKIN][0]
-		tema = _dosarSkin("primary_skin")
-		gasit = radacina + base
-		if tema:
-			for dosar in (tema + "/", "HDSatelit/", "skin_default/"):
-				candidat = radacina + dosar + base
-				if fileExists(candidat):
-					gasit = candidat
-					break
-	if cheie is not None and len(_pictogrameCurente) < _MAX_PICTOGRAME:
-		_pictogrameCurente[cheie] = gasit
-	return gasit
-
-
 def resolveFilename(scope, base = "", path_prefix = None):
 	if scope == SCOPE_LIBDIR:
 		return os_path.join(eEnv.resolve("${libdir}/"), base)
@@ -252,8 +205,6 @@ def resolveFilename(scope, base = "", path_prefix = None):
 	# don't resolve absolute paths
 	if base[0:1] == '/':
 		return base
-	if scope == SCOPE_CURRENT_SKIN and base.lower().endswith((".png", ".svg", ".jpg", ".jpeg", ".gif")):
-		return _pictogramaCurenta(base)
 
 	# standard (documentatia pentru dezvoltatori, skinning/files): inaintea skin-ului ales se cauta suprascrierile
 	# omului, /etc/enigma2/<dosarul skin-ului>/ si /etc/enigma2/skin_common/ (la .xml si /etc/enigma2/); fonturile se cauta

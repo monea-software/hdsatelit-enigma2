@@ -7,7 +7,7 @@ import re
 
 MODELE = {"vusolo4k": (480, 320, 32), "vuuno4kse": (400, 240, 32),
 	"vuduo4k": (480, 320, 32), "vuduo4kse": (480, 320, 32),
-	"gbquad4kpro": (400, 240, 16), "gbquad4k": (400, 240, 16), "gbue4k": (220, 176, 16), "dm900": (400, 240, 16), "dm920": (400, 240, 16),
+	"gbquad4kpro": (400, 240, 16), "dm900": (400, 240, 16), "dm920": (400, 240, 16),
 	"dm820": (96, 64, 16), "vuduo4klite": (400, 240, 16), "vuultimo4k": (800, 480, 32)}
 
 
@@ -39,8 +39,7 @@ def detecteaza(radacina="/proc/stb/lcd", model=None, _citire=None):
 				x, y, b = [int(t, baza) for t in texte]
 			except ValueError:
 				continue
-			compact = ((model == "dm820" and (x, y, b) == (96, 64, 16)) or
-				(model == "gbue4k" and (x, y, b) == (220, 176, 16)))
+			compact = model == "dm820" and (x, y, b) == (96, 64, 16)
 			if compact or (320 <= x <= 1920 and 180 <= y <= 1080 and b in (16, 24, 32)):
 				return {"latime": x, "inaltime": y, "bpp": b}
 		return None
@@ -48,16 +47,6 @@ def detecteaza(radacina="/proc/stb/lcd", model=None, _citire=None):
 	if marime:
 		return {"latime": marime[0], "inaltime": marime[1], "bpp": marime[2]}
 	return None
-
-
-def pregateste():
-	"""Fotografie imuabila completa pentru publicarea ulterioara pe GUI.
-
-	Se apeleaza numai de lucrator. None este absenta confirmata de detector,
-	nu semnul unei citiri inca neterminate.
-	"""
-	info = detecteaza()
-	return tuple(info[n] for n in ("latime", "inaltime", "bpp")) if info is not None else None
 
 
 def diagnostic(radacina="/"):

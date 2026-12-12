@@ -8112,54 +8112,6 @@
     })();
 })();
 
-/* Rai Tv+: livram sagetile si OK in acelasi eveniment, fara ceasul intermediar
- * al paginii. Pastram tasta anterioara si schimbarile de ascultatori. */
-(function () {
-    if (location.hostname !== "www.raiplay.it" ||
-            location.pathname.indexOf("/hbbtv/launcher/RemoteControl/") !== 0 ||
-            window.__hdsRaiNavigareDirecta) return;
-    window.__hdsRaiNavigareDirecta = true;
-    var coada = [], livreazaAcum = false;
-
-    function livreaza(taste, eveniment) {
-        window.keyLock = true;
-        try {
-            taste.listeners.slice().forEach(function (ascultator) {
-                ascultator.handler.call(ascultator.handler, eveniment);
-            });
-        } finally {
-            window.keyLock = false;
-            while (window.pendingTask.length) window.pendingTask.pop()();
-        }
-    }
-
-    window.addEventListener("keydown", function (eveniment) {
-        if ([13, 37, 38, 39, 40].indexOf(eveniment.keyCode) < 0) return;
-        var taste = window.$DEVICE && window.$DEVICE.keyManager;
-        if (!taste || !Array.isArray(taste.listeners) || !Array.isArray(window.pendingTask) ||
-                !taste.listeners.every(function (a) { return a && typeof a.handler === "function"; })) return;
-        eveniment.preventDefault();
-        eveniment.stopImmediatePropagation();
-        var asteptata = window.pending;
-        if (asteptata && asteptata.evnt) {
-            clearTimeout(asteptata.id);
-            window.pending = undefined;
-            coada.push(asteptata.evnt);
-        }
-        coada.push(eveniment);
-        /* Un ascultator poate emite o alta tasta sincron. Ea vine dupa toti
-         * ascultatorii tastei curente si dupa schimbarile lor, fara alt ceas. */
-        if (livreazaAcum) return;
-        livreazaAcum = true;
-        try {
-            while (coada.length) livreaza(taste, coada.shift());
-        } finally {
-            livreazaAcum = false;
-            coada.length = 0;
-        }
-    }, true);
-})();
-
 /* Navigarea verticala a hub-ului foloseste focusul DOM existent si pentru randurile de sub fereastra. */
 (function () {
     "use strict";

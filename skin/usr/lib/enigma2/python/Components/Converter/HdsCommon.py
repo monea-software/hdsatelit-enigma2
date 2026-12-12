@@ -5042,26 +5042,6 @@ def ecm_system_name(caid, d=None):
 	return u"0x%04X" % caid
 
 
-def ecm_display_name(caid, d=None):
-	"""Prezentarea compacta nu schimba numele si campurile din detaliile tehnice."""
-	from Components.HdsEcmTema import compact
-	name = ecm_system_name(caid, d)
-	if compact():
-		return {0x01: "SECA", 0x05: "VIA", 0x06: "IRDETO", 0x09: "NDS",
-			0x0B: "CONAX", 0x0D: "CW", 0x18: "NAGRA"}.get(caid >> 8, name)
-	return name
-
-
-def ecm_display_systems(text):
-	"""Numai nume de sisteme deja separate de metadatele ori sursa ECM."""
-	from Components.HdsEcmTema import compact
-	if not compact():
-		return text
-	for caid in (0x0100, 0x0500, 0x0600, 0x0900, 0x0B00, 0x0D00, 0x1800):
-		text = text.replace(caid_name(caid), ecm_display_name(caid))
-	return text
-
-
 def ecm_rows(r, cititor=True):
 	"""Randurile „de la CAM” pentru pagina 4, numai cand camul decripteaza acum canalul: sistemul si CAID-ul, PID-ul
 	ECM si furnizorul, timpul ECM si pasii, protocolul si locul (local / prin retea)."""
@@ -5170,34 +5150,24 @@ def ci_bar_line(r):
 		(_("CAID-uri posibile: %s") % u", ".join(u"%04X" % c for c in caids) if caids else u"")])
 
 
-def ecm_line(r, cititor=True, campuri=False):
-	"""Cu alegerea pornita, sistemele si CAID-urile PMT raman vizibile si fara ECM valid (ECM: --).
-	Numai un ECM valid adauga timpul, protocolul si detaliile permise de ecm_sursa; PMT-ul nu dovedeste decriptarea."""
-	def rezultat(parts):
-		return parts if campuri else join(parts)
+def ecm_line(r, cititor=True):
+	"""Randul ECM din bara canalului, cat camul decripteaza acum canalul si alegerea e pornita: sistemul, CAID-ul,
+	timpul ECM si protocolul (aceleasi date ca pagina 4, intr-un rand), plus hop-urile si eticheta cititorului cu
+	alegerea „Arată hop-urile și cititorul” (ecm_sursa). Gol altfel."""
 	ci = ci_bar_line(r)
 	if ci:
-		return rezultat([ecm_display_systems(ci)])
+		return ci
 	if not optiune_usage("hds_bara_ecm", False):
-		return rezultat([])
+		return u""
 	caid = ecm_active(r)
 	if caid <= 0:
 		# no ECM for this service: a CI module proven by the CAM field (memory only)
 		dec = decodor_memorie(r)
 		if dec.get("kind") == "ci":
-			return rezultat([decodor_nume(dec), ecm_display_systems(dec.get("system", u""))])
-		# PMT-ul descrie sistemele oferite de canal, chiar daca ECM-ul lipseste sau nu mai este valabil.
-		if r.kind() not in DVB_KINDS_ALL:
-			return rezultat([])
-		caids = sorted(set(c for c in r.caids() if 0 < c <= 0xFFFF))
-		if not caids and r.acces() != "criptat":
-			return rezultat([])
-		ids = u", ".join(u"%04X" % c for c in caids[:2])
-		if len(caids) > 2:
-			ids += u" +%d" % (len(caids) - 2)
-		return rezultat([ecm_display_systems(access_head(r)), (u"CAID " + ids) if ids else u"", _("ECM: --")])
+			return join([decodor_nume(dec), dec.get("system", u"")])
+		return u""
 	d = ecm_info()
-	parts = [ecm_display_name(caid, d), u"CAID %04X" % caid]
+	parts = [ecm_system_name(caid, d), u"CAID %04X" % caid]
 	if d.get("ms", -1) >= 0:
 		parts.append(u"%d ms" % d["ms"])
 	if d.get("protocol"):
@@ -5211,7 +5181,7 @@ def ecm_line(r, cititor=True, campuri=False):
 		parts.append(src["server"])
 	# who decodes: from memory only (the ECM snapshot read just above, the CAM field result)
 	parts.append(decodor_nume(decodor_memorie(r)))
-	return rezultat(parts)
+	return join(parts)
 
 
 DEBIT_KINDS = ("s", "c", "t", "a")
@@ -5412,7 +5382,7 @@ def active_system_short(r):
 	caid = ecm_active(r)
 	if caid <= 0:
 		return u""
-	return ecm_display_name(caid)
+	return caid_name(caid) or (u"0x%04X" % caid)
 
 
 # ---------------------------------------------------------------- pagina 6: procesorul si reteaua

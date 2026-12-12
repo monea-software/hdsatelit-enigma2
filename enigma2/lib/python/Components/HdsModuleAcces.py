@@ -1156,7 +1156,7 @@ def fara_panou_web(sistem=None, stari=None, interfete=None):
 	sistem = sistem or SistemAcces()
 	stari = feluri_de_aratat(sistem) if stari is None else stari
 	cu_panou = set((i.get('fel'), i.get('sufix')) for i in (interfete or ()))
-	rez, port = [], None    # port: port_panou_propus, citit o data, numai cand e un modul fara panou
+	rez = []
 	for st in stari:
 		for e in st.emulatoare:
 			if not e.pids or (st.fel, e.sufix) in cu_panou:
@@ -1167,27 +1167,8 @@ def fara_panou_web(sistem=None, stari=None, interfete=None):
 			# configuration of a module with httpport in [webif]; the file name says so
 			if randuri is not None and (_are_global(randuri) or posixpath.basename(cale) in CONFIGURARI_WEBIF) and \
 					port_web_din_randuri(randuri) is None:
-				if port is None:
-					port = port_panou_propus(sistem)
-				rez.append({'fel': st.fel, 'sufix': e.sufix, 'eticheta': eticheta_modul(e), 'cale': cale, 'port': port})
+				rez.append({'fel': st.fel, 'sufix': e.sufix, 'eticheta': eticheta_modul(e), 'cale': cale})
 	return rez
-
-
-def port_panou_propus(sistem=None):
-	"""OSP0412A (AS425): portul pe care il pune butonul panoului web. PANOU_PORT, sau primul port liber de la el cand il
-	tine receptorul sau o extensie pornita (OpenWebif adus din copia setarilor pe 8888); aceeasi alegere ca la pornirea
-	modulului (HdsAccesLocal.porturi_ocupate, port_liber). Cu setarea Nu sau la o eroare, PANOU_PORT. Citeste fisiere:
-	pe un fir."""
-	sistem = sistem or SistemAcces()
-	try:
-		m = _modul_pregatire('HdsAccesLocal')
-		radacina = sistem.radacina.rstrip('/\\')
-		if not m.activata(radacina, m.SETARE_PORT_PANOU):
-			return PANOU_PORT
-		ocupate = m.porturi_ocupate(radacina)
-		return (m.port_liber(ocupate, PANOU_PORT) if ocupate else None) or PANOU_PORT
-	except Exception:
-		return PANOU_PORT
 
 
 def panou_in_randuri(randuri, port=PANOU_PORT):
@@ -1218,20 +1199,17 @@ def panou_in_randuri(randuri, port=PANOU_PORT):
 	return iesire
 
 
-def porneste_panou_web(cale, sistem=None, port=None):
+def porneste_panou_web(cale, sistem=None, port=PANOU_PORT):
 	"""Adauga panoul web in configurarea `cale` (panou_in_randuri), cu copia veche langa ea (cale + PANOU_COPIE, o
-	singura data: copia primei stari ramane). Fara `port`, port_panou_propus (OSP0412A: nu portul tinut de OpenWebif).
-	Intoarce portul panoului din fisier (un numar, deci adevarat) si False la o eroare; modulul il citeste la repornire
-	(o face cel care cheama)."""
+	singura data: copia primei stari ramane). Intoarce True daca fisierul are acum panou (si False la o eroare);
+	modulul il citeste la repornire (o face cel care cheama)."""
 	sistem = sistem or SistemAcces()
 	randuri = _citeste_configurare(sistem, cale)
 	if randuri is None:
 		return False
-	if port is None:
-		port = port_panou_propus(sistem)
 	noi = panou_in_randuri(randuri, port)
 	if noi is None:
-		return (port_web_din_randuri(randuri) or {}).get('port') or True
+		return True
 	p = sistem.cale(cale)
 	try:
 		mod = os.stat(p).st_mode & 0o7777
@@ -1248,7 +1226,7 @@ def porneste_panou_web(cale, sistem=None, port=None):
 		_jurnal("panoul web in %s: %r" % (cale, e))
 		return False
 	_jurnal("panoul web pornit in %s (portul %d, copia veche %s%s)" % (cale, port, cale, PANOU_COPIE))
-	return port
+	return True
 
 
 # ---------------------------------------------------------------- parola din reteaua de acasa

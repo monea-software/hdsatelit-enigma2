@@ -30,13 +30,11 @@ def rute(baza, resource, P=None):
 			punct = (request.args.get(b"punct") or [b""])[0].decode("utf-8", "replace")
 			ident = (request.args.get(b"ident") or [b""])[0].decode("utf-8", "replace") or None
 			d = P.starePublica()
-			if d.get("in_pregatire") or not d.get("descris"):
+			if not d.get("descris"):
 				return self._raspunde(request, {"result": False, "message": _t("Alege un stick disponibil.")})
 			if d.get("montat"):
-				if punct or ident:
-					return self._raspunde(request, {"result": False, "message": _t("Stickul ales nu mai este disponibil sau nu are loc.")})
 				punct, ident = None, None
-			elif not ident or not P.alegereDisponibila(d, punct, ident):
+			elif not P.alegereDisponibila(d, punct, ident):
 				return self._raspunde(request, {"result": False, "message": _t("Stickul ales nu mai este disponibil sau nu are loc.")})
 			ok = P.lucrare.porneste(punct, ident=ident)
 			return self._raspunde(request, dict(P.starePublica(), result=ok,

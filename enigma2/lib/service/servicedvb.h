@@ -227,7 +227,7 @@ protected:
 		/* events */
 	void gotNewEvent();
 	
-	virtual void serviceEvent(int event);
+	void serviceEvent(int event);
 	void hdsInfoLiveReady();
 	void hdsEtapaZap(int etapa, long long t);
 	void serviceEventTimeshift(int event);
@@ -247,6 +247,7 @@ protected:
 	
 	std::string m_timeshift_file, m_timeshift_file_next;
 	int m_timeshift_fd;
+	int m_hds_timeshift_path_error;
 	ePtr<iDVBDemux> m_decode_demux;
 
 	int m_current_audio_stream;
@@ -254,10 +255,6 @@ protected:
 		/* egalizatorul din procesor (lib/service/hdsegalizator.h): sunetul serviciului trece prin procesor, iar poza
 		   radio se trimite o data pe serviciu, fiindca fara pista pornita pe placa decodorul nu o mai arata singur */
 	bool m_hds_sunet_procesor, m_hds_poza_radio;
-		/* sunetul dat altui program (setQpipMode al pluginurilor, getInfoObject sHdsServiceAudioOff/On): selectAudioStream
-		   lasa decodorul placii fara PID de sunet si egalizatorul fara sunet; ramane peste reluarile PMT si timeshift */
-	bool m_hds_sunet_cedat;
-	void hdsCedeazaSunetul(bool cedat);
 	void hdsReaplicaSunetul();
 	void hdsPozaRadio(int vpid);
 		/* The previous online radio releases ALSA/audio0 on its worker. Keep decoder commands on the main loop,
@@ -304,9 +301,7 @@ protected:
 	void resetTimeshift(int start);
 	void switchToTimeshift();
 
-	virtual void updateDecoder(bool sendSeekableStateChanged=false);
-	virtual void decoderCreated() {}
-	virtual void acquireDecodeDemux(eDVBServicePMTHandler &handler) { handler.getDecodeDemux(m_decode_demux); }
+	void updateDecoder(bool sendSeekableStateChanged=false);
 
 		/* SoftCSA (lib/dvb/csasession.h, lib/service/servicedvbsoftdecoder.h): a CSA-ALT service of the main window,
 		   descrambled in software. The session is made at the first PMT with a VideoGuard ECM, when software

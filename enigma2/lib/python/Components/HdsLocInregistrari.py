@@ -365,7 +365,7 @@ def numeMedia(dispozitiv, hm=None):
 _numeLucru = None
 
 
-def alegeNumeMedia(dispozitiv, nume, hm=None, oferta=None):
+def alegeNumeMedia(dispozitiv, nume, hm=None):
 	"""Salveaza alegerea prin managerul de discuri; el verifica numele si folosirea discului."""
 	global _numeLucru
 	from Components import HdsStocareDisc
@@ -376,12 +376,10 @@ def alegeNumeMedia(dispozitiv, nume, hm=None, oferta=None):
 		manager_dat = hm is not None
 		if hm is None:
 			from Components.Harddisk import harddiskmanager as hm
-		_numeLucru = {"dispozitiv": dispozitiv, "nume": nume, "hm": hm, "oferta": oferta, "id": time.monotonic()}
+		_numeLucru = {"dispozitiv": dispozitiv, "nume": nume, "hm": hm, "id": time.monotonic()}
 		pana = _numeLucru["id"] + TERMEN_IO_S
-		optiuni = {"oferta": oferta} if oferta is not None else {}
-		if not manager_dat:
-			optiuni["valid"] = lambda: time.monotonic() < pana
-		salveaza = lambda: hm.setMediaName(dispozitiv, nume, **optiuni)
+		salveaza = (lambda: hm.setMediaName(dispozitiv, nume)) if manager_dat else (
+			lambda: hm.setMediaName(dispozitiv, nume, valid=lambda: time.monotonic() < pana))
 		HdsStocareDisc.cere(("nume-media-salveaza", _numeLucru["id"]), salveaza,
 			termen=TERMEN_IO_S, varsta=3600)
 		return stareNumeMedia()
@@ -405,8 +403,7 @@ def stareNumeMedia():
 		return {"result": False, "message": _("Discul nu răspunde."), "in_lucru": False,
 			"dispozitiv": l["dispozitiv"]}
 	valoare = rez["valoare"]
-	if valoare.get("result") and l["dispozitiv"] in _numeInfo and (l.get("oferta") is None or
-		_numeInfo[l["dispozitiv"]].get("oferta") == l["oferta"]):
+	if valoare.get("result") and l["dispozitiv"] in _numeInfo:
 		info = dict(_numeInfo[l["dispozitiv"]])
 		info.update(valoare=l["nume"], amanat=bool(valoare.get("amanat")), mesaj=valoare.get("message") or "")
 		_numeInfo[l["dispozitiv"]] = info

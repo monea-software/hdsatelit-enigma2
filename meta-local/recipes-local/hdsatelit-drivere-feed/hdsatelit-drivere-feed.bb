@@ -212,9 +212,6 @@ RDEPENDS:${PN}:append:dm920 = " ${HDS_DF_SERIAL}"
 
 # H7: acelasi defconfig ca H17, verificat din nou pentru portul V13.
 RDEPENDS:${PN}:append:zgemmah7 = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} rt8723a ax88179-178a"
-# Zgemma H9.2H SE si H9S SE (V12 13.11, adus pe A5 de ZGA0412A; linux-airdigital 4.4.35, defconfig h9se): ca la PULSe 4K,
-# MT7601U si R8723AU =m (mt7601u in imagine), AX88179 lipseste (driverul din afara)
-RDEPENDS:${PN}:append:h9se = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} ax88179-178a kernel-module-r8723au"
 
 # 0.8.0 (ATS0312A, 03.12.2026; tester de0095, Octagon SF8008, SUA, Hauppauge WinTV-HVR-950Q): tunerele USB ATSC. Invelisurile
 # OE-A cu bbappend-urile noastre (recipes-local/enigma2-plugin-drivers-atsc-usb-hauppauge: modulele si firmware-ul prin
@@ -244,15 +241,3 @@ RDEPENDS:${PN}:append:vuultimo4k = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:vuuno4k = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:dm900 = " ${HDS_DF_ATSC}"
 RDEPENDS:${PN}:append:dm920 = " ${HDS_DF_ATSC}"
-
-# Qviart DUAL 4K UHD (dagsmv200, V11): linux-dags 4.4.35, R8723AU=m, fara AX88179, ca Ustym
-RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_DF_WIFI_NOI} ax88179-178a kernel-module-r8723au"
-
-# GigaBlue UHD QUAD 4K si UE 4K: platforma Broadcom legacy.
-RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt7601u rt8723a ax88179-178a"
-RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_WIFI_NOI} ${HDS_DF_WIFI_OCTAGON} mt7601u rt8723a ax88179-178a"
-
-# Adaptoare seriale USB, module prezente in ambele configuratii de nucleu.
-RDEPENDS:${PN}:append:gbx34k = " ${HDS_DF_SERIAL}"
-RDEPENDS:${PN}:append:gbquad4k = " ${HDS_DF_SERIAL}"
-RDEPENDS:${PN}:append:gbue4k = " ${HDS_DF_SERIAL}"

@@ -106,7 +106,7 @@
    "source_sha256": "6ddd99ac799f0c7f493fda0f61744efd6651a19170e1c679127e2eb440f6bd55",
    "source": "zgemma-libs-3716mv430-20220201.zip",
    "recipe": "meta-oe-alliance/meta-brands/meta-airdigital/recipes-bsp/airdigital-libs-3716mv430.bb",
-   "version": "1.0-20220201.r1.hds2"
+   "version": "1.0-20220201.r1.hds1"
   },
   "airdigital-tntfs-3716mv430": {
    "source_sha256": "3ca38c87ba88a53582fdb1ffcd93a4c7b08764da04afda8bdf65678be5d3b3df",
@@ -252,7 +252,12 @@
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:hisilicon/libHA.AUDIO.FFMPEG_ADEC.decode.so",
    "algorithm": "sha256",
-   "hash": "34d8d3998402cabdeb7d34ef3dc365ecb84f4d48bc057ffa3eabda581605165e"
+   "hash": "34d8d3998402cabdeb7d34ef3dc365ecb84f4d48bc057ffa3eabda581605165e",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libHA.AUDIO.G711.codec.so",
@@ -287,7 +292,12 @@
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:hisilicon/libHA.AUDIO.MULTI.decode.so",
    "algorithm": "sha256",
-   "hash": "ceb3e1fbedcf3a3a4225e21695470add1464cf7e20924cee8dec2372df396dd3"
+   "hash": "ceb3e1fbedcf3a3a4225e21695470add1464cf7e20924cee8dec2372df396dd3",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libHA.AUDIO.SONIC.so",
@@ -301,28 +311,48 @@
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:hisilicon/libHV.VIDEO.FFMPEG_VDEC.decode.so",
    "algorithm": "sha256",
-   "hash": "df8c247caecd14388782925d709e3f7aafa67540da6d1db6288cf3e3b6d65de5"
+   "hash": "df8c247caecd14388782925d709e3f7aafa67540da6d1db6288cf3e3b6d65de5",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libavcodec.so.57",
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:ffmpeg/libavcodec.so.57",
    "algorithm": "sha256",
-   "hash": "e12995489ecc8679c4a6ed20c262e37be9ae6116d685410787b1501f6938b9b8"
+   "hash": "e12995489ecc8679c4a6ed20c262e37be9ae6116d685410787b1501f6938b9b8",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libavformat.so.57",
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:ffmpeg/libavformat.so.57",
    "algorithm": "sha256",
-   "hash": "675f7af24de345cec23a70aeb43633bf1d357351601868ecb05209656dccf007"
+   "hash": "675f7af24de345cec23a70aeb43633bf1d357351601868ecb05209656dccf007",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libavutil.so.55",
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:ffmpeg/libavutil.so.55",
    "algorithm": "sha256",
-   "hash": "40d4de2b9607df1f362d4b1c733fe62420f2ec41b67e1cdcb8e454894c4080c3"
+   "hash": "40d4de2b9607df1f362d4b1c733fe62420f2ec41b67e1cdcb8e454894c4080c3",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libbdformat.so",
@@ -343,7 +373,12 @@
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:hisilicon/libbluray.so.1",
    "algorithm": "sha256",
-   "hash": "913917162502381513b90f116c4794c3501d5b1ebc6997e70129200810541852"
+   "hash": "913917162502381513b90f116c4794c3501d5b1ebc6997e70129200810541852",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libclientadp.so",
@@ -357,14 +392,24 @@
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:hisilicon/libcodec_hi_ext.so",
    "algorithm": "sha256",
-   "hash": "22bc34c8e96c670ca9819259ce3ac855e05078ce0cdfb0c32cb9e811e2284df6"
+   "hash": "22bc34c8e96c670ca9819259ce3ac855e05078ce0cdfb0c32cb9e811e2284df6",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libcrypto.so",
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:hisilicon/libcrypto.so",
    "algorithm": "sha256",
-   "hash": "eca2c47fb042ce720bb28bf8f75fba7403d9c53796950f86ea0fc30583d9cd84"
+   "hash": "eca2c47fb042ce720bb28bf8f75fba7403d9c53796950f86ea0fc30583d9cd84",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libcutils.so",
@@ -378,14 +423,24 @@
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:hisilicon/libdash.so",
    "algorithm": "sha256",
-   "hash": "6810735801e019288576a3d6a03f9f97b04c7752a68878251218af5fcc74b656"
+   "hash": "6810735801e019288576a3d6a03f9f97b04c7752a68878251218af5fcc74b656",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libdashadp.so",
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:hisilicon/libdashadp.so",
    "algorithm": "sha256",
-   "hash": "8729594bb129d52265c78dfdefab94b6176e600852585f96cac0a8296f992e77"
+   "hash": "8729594bb129d52265c78dfdefab94b6176e600852585f96cac0a8296f992e77",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libdrm.so",
@@ -427,7 +482,12 @@
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:hisilicon/libffmpegformat.so",
    "algorithm": "sha256",
-   "hash": "edac48419ab57d28caa7553c8f67f732b5a8f71cb18fa02c59849797b67c3808"
+   "hash": "edac48419ab57d28caa7553c8f67f732b5a8f71cb18fa02c59849797b67c3808",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libformat.so",
@@ -441,7 +501,12 @@
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:hisilicon/libformat_hi_ext.so",
    "algorithm": "sha256",
-   "hash": "ab5353425715bd01182c10e3718fa486048a3737051432a94f1a0092fe6b3e20"
+   "hash": "ab5353425715bd01182c10e3718fa486048a3737051432a94f1a0092fe6b3e20",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libhi_cc.so",
@@ -567,7 +632,12 @@
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:hisilicon/libssl.so",
    "algorithm": "sha256",
-   "hash": "2799adc5651eb1fc1fdd618cf745bb1b8a7b11d4025108f9cca17dfcc2c28121"
+   "hash": "2799adc5651eb1fc1fdd618cf745bb1b8a7b11d4025108f9cca17dfcc2c28121",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libsubdec.so",
@@ -588,7 +658,12 @@
    "package": "airdigital-libs-3716mv430",
    "source": "zgemma-libs-3716mv430-20220201.zip:ffmpeg/libswscale.so.4",
    "algorithm": "sha256",
-   "hash": "2e1dc2287bed0b1fbcaad456d10409b1da72a185c61fe2aeb34e4fc6f7c066af"
+   "hash": "2e1dc2287bed0b1fbcaad456d10409b1da72a185c61fe2aeb34e4fc6f7c066af",
+   "exception": {
+    "reason": "playerul FFmpeg vechi al SDK-ului e scos (filtreaza-biblioteci-h8.py din bbappend-ul nostru): bibliotecile FFmpeg, libssl/libcrypto/libbluray/libdash ale SDK-ului si cele care depind de ele; imaginea foloseste playerul HDS/GStreamer, bibliotecile native libhi_msp/libhi_common raman",
+    "decision": "hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/files/filtreaza-biblioteci-h8.py (sha256 0e40b0871798b6e344197d012840a6c99469bdce795b586b88044609b4e748da); hdsatelit-unelte db47ddda7 meta-local/recipes-local/airdigital-libs/airdigital-libs-3716mv430.bbappend (sha256 885870660b9011c78efb02112d937cb4faecb544d8b7e71207666b7bab609553)",
+    "kind": "absent"
+   }
   },
   {
    "path": "/usr/lib/hisilicon/libtsdec_hisi.so",

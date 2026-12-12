@@ -23,56 +23,9 @@ SEMN = "/tmp/hds-repornire-ceruta"
 _OPRESTE = re.compile(
 	r"\b(?:killall|pkill)\b[^;&|\n]*?(?<![\w./-])enigma2(?![\w.-])"
 	r"|\bkill\b[^;&|\n]*?(?:\$\(\s*pidof\s+enigma2\s*\)|`\s*pidof\s+enigma2\s*`)")
-# inaintea lui killall/pkill/kill gasit de _OPRESTE: inceputul comenzii, un separator de shell, „-c” (sh -c), un cuvant
-# care porneste o comanda, apoi cel mult niste prefixe si calea programului. Altfel cuvantul e argumentul altei comenzi
-# (grep -E 'killall enigma2|init 4' in asistenta, 05.12 AS495) si interfata nu se opreste.
-_INAINTE_COMANDA = re.compile(
-	r"(?:^|[;&|(`{\n]|\$\(|(?<![\w-])-c|\b(?:then|do|else|exec|nohup|sudo|busybox|xargs|time|env))"
-	r"\s*(?:(?:sudo|nohup|exec|busybox|env|setsid|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|ionice(?:\s+-\S+)*"
-	r"|timeout(?:\s+-[sk]\s*\S+|\s+-\S+)*\s+\d+[smhd]?)\s+)*(?:/[\w.+-]+)*/?$")
 _PERMISE = re.compile(r"[^A-Za-z0-9 ._+:/-]")
 _PLUGIN = re.compile(r"/Plugins/(?:Extensions|SystemPlugins)/([^/]+)/")
 _instalat = False
-
-
-def _inceputComanda(text, poz):
-	"""Cuvantul de la poz porneste o comanda? Intr-un text intre ghilimele numai cand ghilimelele sunt scriptul lui -c
-	(sh -c 'sleep 2; killall -9 enigma2'), iar acolo se socoteste de la inceputul scriptului."""
-	# textul de dinainte, cu ghilimelele obisnuite inlocuite prin „x” (un „;” sau „|” din ele nu desparte comenzi),
-	# iar ghilimeaua care deschide scriptul lui -c socotita inceput de comanda
-	masca = []
-	ghilimea = None
-	script = False
-	i = 0
-	while i < poz:
-		c = text[i]
-		if ghilimea:
-			if c == ghilimea:
-				ghilimea = None
-				masca.append("x")
-			else:
-				masca.append(c if script else "x")
-		elif c in "'\"":
-			ghilimea = c
-			script = re.search(r"(?<![\w-])-c\s*$", "".join(masca)) is not None
-			masca.append(";" if script else "x")
-		elif c == "\\" and i + 1 < poz:
-			masca.append("xx")
-			i += 1
-		else:
-			masca.append(c)
-		i += 1
-	if ghilimea and not script:
-		return False
-	return _INAINTE_COMANDA.search("".join(masca)) is not None
-
-
-def _comandaOprire(text):
-	"""Prima potrivire a lui _OPRESTE care chiar e o comanda (nu un argument), altfel None."""
-	for m in _OPRESTE.finditer(text):
-		if _inceputComanda(text, m.start()):
-			return m
-	return None
 
 
 def comandaText(cmd):
@@ -90,9 +43,8 @@ def comandaText(cmd):
 
 
 def opresteInterfata(text):
-	"""Comanda opreste enigma2 (repornirea interfetei facuta de pluginuri)? Cautarea scumpa numai cand apar ambele cuvinte.
-	Numai killall/pkill/kill pornite ca o comanda; cuvintele din argumentele altei comenzi (un model de cautare) nu."""
-	return bool(text) and "enigma2" in text and "kill" in text and _comandaOprire(text) is not None
+	"""Comanda opreste enigma2 (repornirea interfetei facuta de pluginuri)? Cautarea scumpa numai cand apar ambele cuvinte."""
+	return bool(text) and "enigma2" in text and "kill" in text and _OPRESTE.search(text) is not None
 
 
 def cine(cadre=None):
@@ -122,7 +74,7 @@ def scrieSemn(text, de, semn=None, ora=None):
 	try:
 		semn = semn or SEMN
 		comanda = " ".join(text.split())
-		m = _comandaOprire(comanda) or _OPRESTE.search(comanda)
+		m = _OPRESTE.search(comanda)
 		if m:
 			comanda = m.group(0)
 		# enigma2.sh pastreaza 80 de litere: comanda ramane intreaga, numele celui care a cerut-o se scurteaza

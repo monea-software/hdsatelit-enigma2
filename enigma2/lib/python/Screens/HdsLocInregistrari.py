@@ -563,13 +563,13 @@ class HdsLocInregistrari(Screen):
 			self._mesajNou(_("Numele nu se poate schimba acum."))
 			return
 		index = next((i for i, a in enumerate(alegeri) if a[1] == info.get("valoare", "")), 0)
-		self.session.openWithCallback(lambda alegere: self._numeMediaAles(dispozitiv, alegere, info.get("oferta", "")), ChoiceBox,
+		self.session.openWithCallback(lambda alegere: self._numeMediaAles(dispozitiv, alegere), ChoiceBox,
 			title=_("Numele în /media pentru „%s”") % rand["nume"], list=alegeri, selection=index)
 
-	def _numeMediaAles(self, dispozitiv, alegere=None, oferta=None):
+	def _numeMediaAles(self, dispozitiv, alegere=None):
 		if alegere is None:
 			return
-		rez = L.alegeNumeMedia(dispozitiv, alegere[1], **({"oferta": oferta} if oferta is not None else {}))
+		rez = L.alegeNumeMedia(dispozitiv, alegere[1])
 		if rez.get("in_lucru"):
 			self._urmaresteNumele = True
 			self._ceas.start(PAS_MS, True)

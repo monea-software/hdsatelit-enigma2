@@ -53,8 +53,8 @@ def stare(IO=None):
 	rez = IO.imagine_online.stare_publica()
 	loc_bun, tinta = True, None
 	if rez.get("fel") == "imagine":
-		tinta = getattr(IO, "citeste_tinta_afisare", IO.citeste_tinta)()
-		loc_bun = tinta is None or bool(tinta.get("bun"))
+		tinta = IO.citeste_tinta()
+		loc_bun = bool(tinta.get("bun"))
 	# acelasi text ca pe televizor: al garzii pornirii cand l-a dat (ce s-a intamplat si locul bun), altfel T_LOC_STRAIN
 	text_loc = " ".join(x for x in ((tinta or {}).get("text"), (tinta or {}).get("ajutor")) if x) or _t(IO.T_LOC_STRAIN)
 	rez.update({"result": True, "text_rezultat": _text_rezultat(IO), "loc_bun": loc_bun,

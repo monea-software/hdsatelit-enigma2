@@ -30,8 +30,6 @@
 #   ramanea pe ecran oricat (asistenta 888733, Vu+ Duo 4K SE; mesajul de tester 18 „imaginea ingheata la schimbarea
 #   canalului”). Contorul din PTS se foloseste numai dupa ce PTS-ul s-a vazut miscandu-se pe acel receptor in pornirea de
 #   acum (_PTS["dovedit"]); pana atunci, si pe un enigma2 fara cheie, ramane felul de dinainte.
-#   Pe DM900 nodul /proc/stb/vmpeg/0/pts are PTS video - STC = diferenta. Numai primul camp masoara imaginea;
-#   zero este o masura valida de la pornire, iar marimea video nu inlocuieste contorul valid.
 # - fondul negru (0.7.7): cu „La schimbarea canalului” = „Ultima imagine” (din fabrica) driverul tine cadrul canalului de
 #   dinainte pana vine primul cadru al celui nou, deci pe un canal care nu da imagine ramanea fara limita. Cand masura e
 #   sigura (contorul de mai sus, nu evenimentul sau inaltimea) si de la schimbare au trecut PRAG_FOND secunde fara niciun
@@ -120,7 +118,6 @@ SUB_ORIZONT = "sub_orizont"
 ANTENA = "antena"
 FARA_SEMNAL = "fara_semnal"
 FRECVENTA_GOALA = "frecventa_goala"
-# Identificator istoric folosit de rezerva DVB-I si web. SID lipsa nu dovedeste mutarea postului.
 POST_MUTAT = "post_mutat"
 FARA_PMT = "fara_pmt"
 FORMAT = "format"
@@ -183,8 +180,8 @@ TITLURI = {
 	SUB_ORIZONT: N_("Satelitul nu se vede din locul antenei"),
 	ANTENA: N_("Antena se rotește"),
 	FARA_SEMNAL: N_("Fără semnal"),
-	FRECVENTA_GOALA: N_("Datele canalelor nu au fost primite"),
-	POST_MUTAT: N_("Canal negăsit în datele primite"),
+	FRECVENTA_GOALA: N_("Frecvența nu trimite nimic"),
+	POST_MUTAT: N_("Postul nu mai e pe această frecvență"),
 	FARA_PMT: N_("Canalul nu răspunde"),
 	FORMAT: N_("Imagine într-un format necunoscut"),
 	DATE: N_("Serviciu de date"),
@@ -204,8 +201,8 @@ TEXTE = {
 	# numai ce s-a masurat (un sfat despre cablu sau vreme poate fi gresit cand cauza nu se
 	# stie)
 	FARA_SEMNAL: N_("Receptorul nu recepționează semnalul acestui canal."),
-	FRECVENTA_GOALA: N_("Receptorul nu a primit la timp tabela PAT cu lista serviciilor. Lipsa ei nu confirmă oprirea emisiei. Poți căuta din nou canalele."),
-	POST_MUTAT: N_("Canalul cerut nu apare în tabela PAT primită acum. Datele pot fi vechi sau pot aparține altui flux. O căutare nouă poate actualiza lista de canale."),
+	FRECVENTA_GOALA: N_("Pe această frecvență nu vine nicio emisiune. Canalele de aici s-au oprit sau s-au mutat. O căutare nouă a canalelor le poate găsi."),
+	POST_MUTAT: N_("Postul nu mai emite pe această frecvență. Probabil s-a mutat sau s-a oprit. O căutare nouă a canalelor îl poate găsi."),
 	FARA_PMT: N_("Canalul nu trimite datele de pornire. Poate e oprit acum sau s-a mutat. O căutare nouă pe această frecvență îl poate găsi."),
 	FORMAT: N_("Canalul trimite imaginea într-un format pe care acest receptor nu îl poate reda."),
 	DATE: N_("Acest serviciu nu are imagine și nici sunet. Trimite numai date, de exemplu actualizări sau ghidul programelor."),
@@ -227,10 +224,6 @@ T_INREGISTREAZA = N_("Se înregistrează: %s")
 T_FORMAT_TITLU = N_("Imagine în formatul %s")
 T_FORMAT_NUMIT = N_("Canalul trimite imaginea în formatul %s, pe care acest receptor nu îl poate reda.")
 T_SI_INCA = N_("și încă %d")
-T_PAT_ACORDARE_TITLU = N_("Semnalul canalului nu este confirmat")
-T_PAT_ACORDARE = N_("Tunerul nu confirmă semnalul acestui canal. Canalul cerut nu apare în tabela PAT primită acum; verifică semnalul înainte de o căutare nouă.")
-T_PAT_INCEPUT_TITLU = N_("Se verifică datele canalului")
-T_PAT_INCEPUT = N_("Canalul cerut nu apare în tabela PAT primită la începutul acordării. Receptorul verifică în continuare datele canalului.")
 
 FAPTE_TEXT = {
 	F_CAUTA_TP: N_("Caută din nou pe această frecvență"),
@@ -469,14 +462,6 @@ def analizeaza(d):
 	if eroare == E_FARA_PAT:
 		return _verdict(FRECVENTA_GOALA, d, fapta=F_CAUTA, detaliu=_detaliu(_t(DETALII[FRECVENTA_GOALA])))
 	if eroare == E_FARA_SID:
-		# Evenimentul spune numai ca SID lipseste din PAT-ul primit. Python nu primeste TSID-ul,
-		# versiunea sau vechimea tabelei; nici timpul trecut nu confirma o mutare a postului.
-		if semnal_prins(d.get("lock", -1), d.get("stare_tuner")) is False:
-			return _verdict(POST_MUTAT, d, titlu=_t(T_PAT_ACORDARE_TITLU), text=_t(T_PAT_ACORDARE),
-				detaliu=_detaliu(_t(DETALII[POST_MUTAT])), bare=True)
-		if d.get("secunde") is not None and secunde < PRAG_SEMNAL:
-			return _verdict(POST_MUTAT, d, titlu=_t(T_PAT_INCEPUT_TITLU), text=_t(T_PAT_INCEPUT),
-				detaliu=_detaliu(_t(DETALII[POST_MUTAT])))
 		if d.get("alt_satelit"):
 			return _verdict_alt_satelit(POST_MUTAT, d)
 		return _verdict(POST_MUTAT, d, fapta=_fapta_cautare(d), detaliu=_detaliu(_t(DETALII[POST_MUTAT])))
@@ -1123,43 +1108,6 @@ class CadreDinPts(object):
 		return self.n if _PTS["dovedit"] else None
 
 
-_DM900_PTS = {"are": None}
-
-
-def dm900_pts():
-	if _DM900_PTS["are"] is None:
-		_DM900_PTS["are"] = (_citeste_proc_direct("/proc/stb/info/model") or "").strip().lower() == "dm900"
-	return _DM900_PTS["are"]
-
-
-def pts_dm900_din_text(text):
-	"""Primul camp hexazecimal este PTS video; STC si diferenta pot avansa fara cadre."""
-	if not text:
-		return None
-	try:
-		v = text.strip().split("-", 1)[0].strip()
-		if not v or len(v) > 16 or any(c not in "0123456789abcdefABCDEF" for c in v):
-			return None
-		return int(v, 16)
-	except (TypeError, ValueError, AttributeError):
-		return None
-
-
-class CadreDinPtsDm900(CadreDinPts):
-	"""Contorul video DM900 citit in fundal, inclusiv zero inaintea primului cadru decodat."""
-	def __call__(self):
-		v = pts_dm900_din_text(_citeste_proc("/proc/stb/vmpeg/0/pts"))
-		if v is None:
-			return None
-		if v == 0:
-			self.ultim = None
-		else:
-			if self.ultim is not None and v != self.ultim:
-				self.n += 1
-			self.ultim = v
-		return self.n
-
-
 def _monoton():
 	try:
 		return time.monotonic()
@@ -1183,8 +1131,7 @@ class Urmaritor(object):
 		self.schimbat = schimbat
 		self.infobar = infobar
 		self.ceas = ceas or _monoton
-		self.cadre = cadre if cadre is not None else (cadre_hisilicon if hisilicon() else
-			(CadreDinPtsDm900(self._citestePts) if dm900_pts() else CadreDinPts(self._citestePts)))
+		self.cadre = cadre if cadre is not None else (cadre_hisilicon if hisilicon() else CadreDinPts(self._citestePts))
 		# fondul negru: fond(stare) la fiecare pas, cu stare "negru" / "asteapta" / None (stareFond)
 		self.fond = fond
 		self.stare_fond = None
@@ -1346,7 +1293,7 @@ class Urmaritor(object):
 					self.cadre_la = acum
 				self.cadre_prev = n
 				vazut = self.cadre_la >= self.pornit_la
-				if not vazut and self.video_ev and not isinstance(self.cadre, CadreDinPtsDm900):
+				if not vazut and self.video_ev:
 					# marimea imaginii a venit dupa pornire, dar contorul nu s-a miscat deloc: contorul nu spune nimic despre acest decodor
 					# (de pilda dupa un flux de internet); fara cadre deloc nu vine nici marimea, deci nu e ecran negru
 					return True, 0.0
@@ -1578,7 +1525,7 @@ def transponder_nu_emite():
 # AS26 (asistenta de la distanta, GigaBlue UHD Quad 4K Pro): tunerul A setat corect pe 42,0E prindea doua
 # frecvente (12207 H si 12245 H, SNR 55-57 %), dar fluxurile nu aveau canalele din lista (eventNoPATEntry), iar celelalte nu
 # aveau purtatoare: antena din mufa A era pe alt satelit. Ecranul spunea "Postul nu mai emite pe aceasta frecventa" si "Fara
-# semnal", deci omul n-avea de unde sti. Un singur transponder cu SID negasit nu dovedeste mutarea postului; doua sau mai multe
+# semnal", deci omul n-avea de unde sti. Un singur transponder cu SID negasit poate fi un post mutat; doua sau mai multe
 # transpondere diferite ale aceluiasi satelit, pe acelasi tuner, prinse cu fluxuri fara canalele din lista, in STRAIN_S
 # secunde si fara nicio imagine pe acel satelit intre timp, arata antena (sau cablul) pe alt satelit. Atunci mesajul de
 # SID negasit si cel de fara semnal pentru canalele acelui satelit pe acel tuner spun asta. Codul verdictului ramane cel
@@ -1626,8 +1573,7 @@ def _alt_satelit(d, tp, C, acum):
 		flux_strain_uita(poz)
 		return None
 	tuner = d.get("tuner") or u""
-	if (d.get("eroare") == E_FARA_SID and (d.get("secunde") or 0) >= PRAG_SEMNAL and not d.get("rotor")
-			and semnal_prins(d.get("lock", -1), d.get("stare_tuner")) is True):
+	if d.get("eroare") == E_FARA_SID and semnal_prins(d.get("lock", -1), d.get("stare_tuner")) is True:
 		frecventa = C.ival(tp, "frequency")
 		if frecventa > 0:
 			mhz, pol = int(round(frecventa / 1000.0)), C.ival(tp, "polarization")

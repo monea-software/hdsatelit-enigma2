@@ -146,19 +146,6 @@ def pluginuriInPrincipal():
 		return True
 
 
-def _intrareServiceApp():
-	"""Accesul optional al imaginii, cu actiunea extensiei deja incarcate."""
-	from importlib import import_module
-	try:
-		main = getattr(import_module('Plugins.SystemPlugins.ServiceApp.plugin'), 'main', None)
-	except Exception as eroare:
-		print("[HdsPluginuriImagine] ServiceApp: %s" % eroare)
-		return None
-	if callable(main):
-		return (_("ServiceApp"), main, 'hds_serviceapp', 45)
-	return None
-
-
 def meniuriUtilizator(plugins, menuid):
 	"""Intrarile de meniu adaugate de pluginurile omului, in ordinea lor (si cele cerute pe id-urile de referinta ale
 	meniului; o intrare data de acelasi plugin pe doua id-uri apare o singura data)."""
@@ -169,19 +156,8 @@ def meniuriUtilizator(plugins, menuid):
 	ascunse = hiddenPluginPaths()
 	iduri = (menuid,) + ID_MENIU_REFERINTA.get(menuid, ())
 	rez = []
-	serviceapp_vazut = False
 	for plugin in plugins.getPlugins(PluginDescriptor.WHERE_MENU):
-		cale = _cheie(getattr(plugin, 'path', ''))
-		if cale in ascunse:
-			continue
-		if cale == 'SystemPlugins/ServiceApp':
-			# Numai ServiceApp are locul propriu aici; aliasurile rec/timermenu
-			# raman pentru celelalte extensii de inregistrare, in Stocare.
-			if menuid == 'internet_sources' and not serviceapp_vazut:
-				serviceapp_vazut = True
-				intrare = _intrareServiceApp()
-				if intrare is not None:
-					rez.append(intrare)
+		if _cheie(getattr(plugin, 'path', '')) in ascunse:
 			continue
 		if pluginImagine(getattr(plugin, 'path', '')):
 			continue
@@ -201,14 +177,5 @@ def meniuriUtilizator(plugins, menuid):
 				vazute.add(cheie)
 				if getattr(plugin, 'path', '').replace('\\', '/').rstrip('/').lower().endswith('/m3uiptv') and x[0] == 'IPTV':
 					x = (_("M3UIPTV settings"),) + tuple(x[1:])
-				if menuid == 'setup' and len(x) >= 4:
-					# Accesul IPTV al imaginii ramane primul; extensiile isi pastreaza
-					# numele si actiunea, separat, si pe ecran si in web.
-					id_intrare = 'ext.' + x[2] if x[2] == 'hds_iptv_principal' else x[2]
-					try:
-						greutate = max(10, int(x[3] or 50))
-					except (TypeError, ValueError):
-						greutate = 50
-					x = tuple(x[:2]) + (id_intrare, greutate) + tuple(x[4:])
 				rez.append(x)
 	return rez

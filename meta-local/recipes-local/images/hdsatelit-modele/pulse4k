@@ -13,15 +13,11 @@
 #            STARTUP_LINUX_1 din abemmc-fastboot8gb_image.bbclass si din bootoptions.img-ul public: root=/dev/mmcblk0p23
 #            rootsubdir=linuxrootfs1 kernel=/dev/mmcblk0p19. ATENTIE: pulse4k.conf spune MTD_KERNEL p20 si MTD_ROOTFS p21
 #            (gresit); stratul nostru le pune p19/p23 in conf/distro/hdsatelit.conf.
-# GARDA (V7, 13.11.2026): ramura broadcom (familie=broadcom) cu chip=-, ca Zgemma H9 TWIN SE si AX HD51: cipul NU se
-# citeste si nu se compara (driverele nu arata /proc/msp/sys in nicio sursa publica), hotarasc tipul placii si locul din
-# /proc/cmdline. DOVEDIT pe un PULSe 4K adevarat (un jurnal de cadere public din 25.12.2022; sursa exacta in
-# paralel-1111b/runda-0013/STADIU-V7.md; codul care scrie jurnalul, main/bsod.cpp al enigma2 OE-Alliance 7.0, pune primul rand din
-# /proc/stb/info/boxtype neschimbat): stbmodel=pulse4k, kernelcmdline=root=/dev/mmcblk0p23 rootsubdir=linuxrootfs4
-# kernel=/dev/mmcblk0p22 cu aceeasi blkdevparts ca mai sus, modulele pulse4k_1..4 si mali, „Hardware name: bigfish”.
-# Interfata web GPL a receptoarelor recunoaste placa tot din /proc/stb/info/boxtype (procmodel pulse4k).
-# boxtype= NU contine pulse4kmini: driverele celor doua masini difera (pulse4k_4.ko), imaginea uneia pe cealalta ar porni fara
-# tunere. confirmat=nu ramane pana porneste imaginea noastra pe un PULSe.
+# NEDOVEDITE (de confirmat de un tester INAINTE de publicare, vezi STADIU-MPU.md): chip= si boxtype=. Driverele au sirurile
+# ascunse, iar imaginile publice nu arata ce scriu ele in /proc/msp/sys si /proc/stb/info/boxtype. Valorile de mai jos sunt
+# cele asteptate dupa familie (cip Hi3798MV200 ca la SF8008; tipul placii = numele masinii), nu masurate: o valoare gresita
+# opreste interfata cu ecranul „imagine pentru alt receptor”. boxtype= NU contine pulse4kmini: driverele celor doua masini difera
+# (pulse4k_4.ko), iar imaginea uneia pe cealalta ar porni fara tunere.
 # WireGuard e in nucleu (CONFIG_WIREGUARD=y), ca pe V20: fara modulul din afara nucleului.
 # hw=- : antetul fabricii din deviceinfo (p5) nu e cunoscut (nu se compara).
 # Reteta imaginii (hdsatelit-image.bb) citeste fisierul cand MACHINEBUILD=pulse4k.
@@ -30,7 +26,7 @@ distro=hdsatelit
 model=AB-COM PULSe 4K
 machine=pulse4k
 machinebuild=pulse4k
-chip=-
+chip=Hi3798MV200
 boxtype=pulse4k
 hw=-
 partitions=fastboot:1M,bootargs:1M,recovery:18M,bootoptions:2M,deviceinfo:2M,baseparam:4M,pqparam:4M,logo:4M,fastplay:40M,kernel:20M,trustedcore:20M,misc:4M,system:1024M,vendor:150M,e2tv:306M,cache:256M,private:50M,securestore:8M,linuxkernel1:16M,linuxkernel2:16M,linuxkernel3:16M,linuxkernel4:16M,userdata
@@ -40,4 +36,3 @@ kernel_part=mmcblk0p19
 kernel_kib=16384
 rootfs_part=mmcblk0p23
 confirmat=nu
-familie=broadcom

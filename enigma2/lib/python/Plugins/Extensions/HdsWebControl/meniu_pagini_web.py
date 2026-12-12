@@ -48,7 +48,7 @@ def _modul(nume):
 
 # Adresele se leaga fara importul paginilor la pornire.
 AMANATE = {
-	'calibration_web': ((b'calibration', b'calibration-show', b'calibration-preview', b'calibration-media', b'calibration-delay', b'calibration-install'), (b'calibration',)),
+	'calibration_web': ((b'calibration', b'calibration-show', b'calibration-preview', b'calibration-media', b'calibration-delay'), (b'calibration',)),
 	'infrared_web': ((b'infrared', b'infrared-action'), (b'infrared',)),
 	'vpn_nord_web': ((b'vpn-nord', b'vpn-nord-change'), (b'vpn-nord',)),
 	'alimentare_web': ((b'power', b'power-sleep', b'power-auto', b'power-shutdown-text', b'power-execute', b'startup-multiple', b'startup-multiple-kexec', b'startup-multiple-kexec-execute', b'startup-stick', b'startup-stick-execute'), (b'power',)),

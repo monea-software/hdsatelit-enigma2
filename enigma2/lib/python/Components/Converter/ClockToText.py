@@ -9,7 +9,6 @@
 # Un cuvant necunoscut da ora, ca pana acum.
 import re
 import time as _time
-from functools import lru_cache
 from .Converter import Converter
 from time import localtime, strftime
 from Components.Element import cached
@@ -112,34 +111,6 @@ def _faraSecunde(cuvant):
 	return not _CU_SECUNDE.search(sir)
 
 
-def _analizeazaCeas(text):
-	"""Plan fara stare de instanta, limba, fus orar sau sursa."""
-	separator = " - "
-	cuvinte = []
-	if text.startswith("Parse") and len(text) > 5:
-		parti = text[6:].split(text[5])
-	elif text.startswith("Format"):
-		# Virgula apartine formatului; numai punctul si virgula desparte formatele.
-		parti = text.split(";")
-	else:
-		parti = text.replace(",", ";").split(";")
-	for p in (x.lstrip() for x in parti):
-		if p.startswith("Format"):
-			cuvinte.append(("Format", p[7:]))
-		elif p.startswith("Separator"):
-			separator = p[10:]
-		elif p.strip() and not p.startswith(IGNORATE):
-			cuvinte.append((p.strip(), None))
-	if not cuvinte:
-		cuvinte.append(("Default", None))
-	return (tuple(cuvinte), separator, all(_faraSecunde(c) for c in cuvinte))
-
-
-@lru_cache(maxsize=128)
-def _planCeas(text):
-	return _analizeazaCeas(text)
-
-
 def _fus():
 	return (_time.timezone, _time.altzone, _time.daylight)
 
@@ -189,13 +160,28 @@ class ClockToText(Converter, object):
 
 	def __init__(self, type):
 		Converter.__init__(self, type)
+		self.separator = " - "
 		self.fmt_string = ""
+		# cuvintele, in ordine: ("Format", sir) sau (cuvant, None); al doilea se foloseste pentru a doua ora a unui interval
+		self.cuvinte = []
 		text = (type or "").lstrip()
-		# Limita dubla: cel mult 128 de argumente de cel mult 512 caractere.
-		# Formatele mai lungi raman acceptate, fara sa fie retinute in cache.
-		cuvinte, self.separator, self._hdsLaMinut = _planCeas(text) if len(text) <= 512 else _analizeazaCeas(text)
-		# Lista publica ramane proprie fiecarei instante; numai tuplurile imutabile sunt comune.
-		self.cuvinte = list(cuvinte)
+		if text.startswith("Parse") and len(text) > 5:
+			parti = text[6:].split(text[5])
+		elif text.startswith("Format"):
+			# virgula ramane in format ("%d.%m, %H:%M"); mai multe formate numai cu ";"
+			parti = text.split(";")
+		else:
+			parti = text.replace(",", ";").split(";")
+		for p in (x.lstrip() for x in parti):
+			if p.startswith("Format"):
+				self.cuvinte.append(("Format", p[7:]))
+			elif p.startswith("Separator"):
+				# spatiile din jurul despartitorului raman ("Separator: / ")
+				self.separator = p[10:]
+			elif p.strip() and not p.startswith(IGNORATE):
+				self.cuvinte.append((p.strip(), None))
+		if not self.cuvinte:
+			self.cuvinte.append(("Default", None))
 		primul, sir = self.cuvinte[0]
 		if primul == "Format":
 			self.type = self.FORMAT
@@ -206,6 +192,7 @@ class ClockToText(Converter, object):
 		# orar, alta limba sau alta alegere a ceasului de 12 ore (TDN8, config.hds_time.ora_12; UNI0212C) (pe .129 trei
 		# ceasuri ale afisajului din fata il faceau la fiecare secunda: Clock.poll, HdsNumeData.dataText, un nume de zi
 		# sau de luna tradus si cate un strftime pe cod)
+		self._hdsLaMinut = all(_faraSecunde(c) for c in self.cuvinte)
 		self._hdsCheie = None
 		self._hdsText = ""
 

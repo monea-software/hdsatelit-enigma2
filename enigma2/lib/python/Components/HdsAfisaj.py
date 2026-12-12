@@ -38,7 +38,6 @@
 # pe lista C++ a buchetului (cel mult MAX_CANALE_NUMARATE intrari); o lista care nu e buchet nu se numara deloc.
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il folosesc direct.
 
-import _thread
 import errno
 import os
 import sys
@@ -797,109 +796,19 @@ def _lcdDuo2():
 	return None
 
 
-class _PregatireColor(object):
-	"""O singura citire in fundal; numai fotografia completa paraseste lucratorul."""
-	def __init__(self):
-		self.fotografie = None
-		self.pornit = False
-		self.reia = 0.0
-		self.zavor = _thread.allocate_lock()
-
-	def cere(self):
-		if self.fotografie is not None or self.pornit or time.monotonic() < self.reia:
-			return
-		if not self.zavor.acquire(False):
-			return
-		try:
-			if self.fotografie is None and not self.pornit and time.monotonic() >= self.reia:
-				self.pornit = True
-				try:
-					_thread.start_new_thread(self._culege, ())
-				except (RuntimeError, OSError):
-					self.pornit = False
-					self.reia = time.monotonic() + 1.0
-		finally:
-			self.zavor.release()
-
-	def _culege(self):
-		try:
-			# Importul si citirile reci raman impreuna, fara obiecte Enigma.
-			from Components.HdsAfisajDetectie import pregateste
-			self.fotografie = (pregateste(),)
-		except Exception:
-			# O pregatire esuata nu inseamna ca panoul lipseste.
-			self.reia = time.monotonic() + 1.0
-		finally:
-			self.pornit = False
+def colorInfo():
+	if "info" in _COLOR:
+		return _COLOR["info"]
+	try:
+		from Components.HdsAfisajDetectie import detecteaza
+	except ImportError:
+		return None
+	if "info" not in _COLOR:
+		_COLOR["info"] = detecteaza()
+	return _COLOR["info"]
 
 
 _COLOR = {}
-_COLOR_PREGATIRE = _PregatireColor()
-_COLOR_CEAS = None
-_COLOR_INCHIS = False
-_COLOR_SESIUNE = []
-
-
-def _opresteCeasColor():
-	global _COLOR_CEAS
-	ceas, _COLOR_CEAS = _COLOR_CEAS, None
-	if ceas is not None:
-		ceas.stop()
-		ceas.callback[:] = []
-
-
-def _actualizeazaInfoColor():
-	"""Consumatorii configurati primesc rezultatul tardiv pe firul interfetei."""
-	config = getattr(sys.modules.get("Components.config"), "config", None)
-	c = getattr(config, "hds_afisaj", None)
-	info = getattr(sys.modules.get("Components.SystemInfo"), "SystemInfo", None)
-	if c is not None and info is not None:
-		info["HdsAfisajColor"] = esteColor()
-		info["HdsAfisajSimplu"] = info.get("Display", False) and not esteColor()
-		info["HdsAfisaj"] = afisajConfigurabil(c)
-
-
-def _cereColor():
-	global _COLOR_CEAS
-	if _COLOR_INCHIS or "info" in _COLOR:
-		return
-	_COLOR_PREGATIRE.cere()
-	if _COLOR_CEAS is not None or threading.current_thread() is not threading.main_thread():
-		return
-	clasa = getattr(sys.modules.get("enigma"), "eTimer", None)
-	if clasa is None:
-		return
-	ceas = clasa()
-	_COLOR_CEAS = ceas
-	def publica():
-		if _COLOR_INCHIS or _COLOR_CEAS is not ceas:
-			return
-		fotografie = _COLOR_PREGATIRE.fotografie
-		if fotografie is None:
-			_COLOR_PREGATIRE.cere()
-			ceas.start(50, True)
-			return
-		marime = fotografie[0]
-		_COLOR["info"] = (dict(zip(("latime", "inaltime", "bpp"), marime))
-			if marime is not None else None)
-		_opresteCeasColor()
-		try:
-			_actualizeazaInfoColor()
-		except Exception as eroare:
-			_jurnal("metadatele afisajului: %r" % (eroare,))
-		if _COLOR_SESIUNE:
-			session = _COLOR_SESIUNE.pop()
-			_pornesteAfisaj(session)
-	ceas.callback.append(publica)
-	ceas.start(0, True)
-
-
-def colorInfo():
-	"""Numai memoria pe GUI; necunoscut nu se memoreaza drept panou absent."""
-	if "info" in _COLOR:
-		return _COLOR["info"]
-	_cereColor()
-	return None
 
 
 def esteColor():
@@ -1112,7 +1021,6 @@ def _treceRamasPeHm(c):
 
 def initConfig():
 	"""config.hds_afisaj si SystemInfo["HdsAfisaj"] (intrarea din meniu)."""
-	_cereColor()
 	from Components.config import config
 	if "hds_afisaj" in config.content.items:
 		return
@@ -2431,8 +2339,7 @@ _afisaj = None
 
 def porneste(session):
 	"""Din mytest.py, dupa ce exista sesiunea. Fara afisaj nu face nimic."""
-	global _COLOR_INCHIS
-	_COLOR_INCHIS = False
+	global _afisaj
 	initConfig()
 	from Components import HdsAfisajPagini as PP
 	PP.porneste(session)
@@ -2443,19 +2350,7 @@ def porneste(session):
 		legaLedInAsteptare()
 	except Exception as e:
 		_jurnal("ledul in asteptare: %r" % (e,))
-	_pornesteAfisaj(session)
-
-
-def _pornesteAfisaj(session):
-	global _afisaj
-	if _COLOR_INCHIS or _afisaj is not None:
-		return
-	if "info" not in _COLOR:
-		# Nu alegem protocolul celor patru cifre cat timp geometria este necunoscuta.
-		_COLOR_SESIUNE[:] = [session]
-		_cereColor()
-		return
-	if not disponibil() or monocromDisponibil():
+	if _afisaj is not None or not disponibil() or monocromDisponibil():
 		# Panoul bitmap este scris numai de desktopul LCD, niciodata cu textul celor patru cifre.
 		return
 	info = colorInfo()
@@ -2470,10 +2365,7 @@ def _pornesteAfisaj(session):
 
 def opreste():
 	"""La iesirea din enigma2: afisajul ramane gol (in oprirea completa il tine microcontrolerul)."""
-	global _afisaj, _COLOR_INCHIS
-	_COLOR_INCHIS = True
-	_COLOR_SESIUNE[:] = []
-	_opresteCeasColor()
+	global _afisaj
 	from Components import HdsAfisajPagini as PP
 	PP.opreste()
 	from Components import HdsAfisajTableta as AT

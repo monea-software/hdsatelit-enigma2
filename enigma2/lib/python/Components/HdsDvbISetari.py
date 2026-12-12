@@ -289,9 +289,6 @@ def urlBun(url):
 def adaugaUrl(config, url):
 	"""Albastru pe televizor (Adauga URL). -> (reusit, mesaj)."""
 	url = (url or "").strip()
-	# ADR0512A: „http//gazda/lista”, „htp://”, „gazda/lista” fara schema se corecteaza singure (Components/HdsAdresa.py)
-	from Components import HdsAdresa
-	url = HdsAdresa.pentruCamp(url, urlBun)
 	if not urlBun(url):
 		# 0.6.2: "adresa" (text deja tradus), ca pagina web; urlBun refuza si spatiile
 		return False, _("Adresa trebuie să înceapă cu http:// sau https:// și să nu aibă spații sau semne speciale.")
@@ -859,7 +856,7 @@ def textIncercari(rez, incercare=None):
 	text = _("Canalele încercate din casă: merg %d, oprite pentru țara ta %d, adrese moarte %d, fără răspuns %d") % (
 		rez.get("merge", 0), rez.get("oprit_tara", 0), rez.get("adresa_moarta", 0), rez.get("nu_raspunde", 0))
 	if rez.get("drm"):
-		# DRM1: criptate cu DRM (Components/HdsDvbIIncercare.DRM); raman in lista de canale cu eticheta lor (DVI2)
+		# DRM1: criptate cu DRM (Components/HdsDvbIIncercare.DRM), ascunse din lista de canale
 		text += ". " + _("Protejate (DRM), pe care receptorul nu le poate decripta: %d") % rez["drm"]
 	return text
 
@@ -880,15 +877,15 @@ def numarAscunse(stare=None):
 def textAscunse(stare=None):
 	"""EPG2: fraza din explicatia randului incercarilor: canalele care nu merg din casa nu apar in lista de canale pana
 	merg din nou, clipurile si imaginile de proba nu intra deloc; cu numerele de acum. DVI2 (Eduard 26.11.2026 17:34-17:36,
-	"nu ascunzi nimic"): cele oprite pentru tara (se pornesc cu VPN-ul) si cele cu DRM raman in lista, cu eticheta lor.
-	DRL0412A: si de ce cele cu DRM nu se pot reda (TEXT_DRM_LICENTA, scurt; mesajul de la pornire are explicatia intreaga)"""
+	"nu ascunzi nimic"): cele oprite pentru tara (se pornesc cu VPN-ul) si cele cu DRM (PlayReady, se vor putea reda mai
+	tarziu, DRM2) raman in lista, cu eticheta lor"""
 	ascunse, scoase = numarAscunse(stare)
 	text = _("Canalele blocate pentru țara ta și cele protejate (DRM) rămân în lista de canale, cu eticheta lor: pe cele "
 		"blocate le poți porni cu VPN-ul. Cele cu adresă moartă sau fără răspuns nu apar până merg din nou; clipurile și "
 		"imaginile de probă din liste nu intră deloc.")
 	if ascunse or scoase:
 		text += " " + _("Acum ascunse: %d, scoase: %d.") % (ascunse, scoase)
-	return text + " " + _(TEXT_DRM_LICENTA)
+	return text
 
 
 def textFaraRegistre(raspuns):
@@ -917,10 +914,6 @@ def canaleLista(stare, adresa):
 # pagina web spun la fiecare lista de cand nu raspunde si cand se incearca din nou. Datele vin din aceeasi stare ca a
 # pluginului (pluginul._surse()): o a doua citire a fisierului ar ramane in urma, pentru ca starea se citeste o data.
 TEXT_SEMN_NU_RASPUNDE = N_("nu răspunde")
-# DRL0412A: de ce canalele protejate nu se pot reda, scurt, in explicatia randului
-# incercarilor (textAscunse) si in nota paginii web /dvb-i (HdsWebControl/internet_web.py); explicatia intreaga e in
-# mesajul de la pornirea canalului (Components/HdsFilmRedare.TXT_DRM_LICENTA)
-TEXT_DRM_LICENTA = N_("Canalele protejate (DRM) nu se pot reda pe receptor: de obicei, licența lor PlayReady este contra cost și se dă numai producătorilor de receptoare.")
 
 
 def _surse(plugin=None):

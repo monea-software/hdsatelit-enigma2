@@ -36,13 +36,11 @@ import os
 from Screens.Screen import Screen
 from Components.ActionMap import ActionMap, NumberActionMap
 from Components.Label import Label
+from Components.Sources.List import List
 from Components.Sources.StaticText import StaticText
 from Screens.ChoiceBox import ChoiceBox
-
-# reload reface numele amanate, la fel cum un import nou reface tabelul de modulatii.
-_NUME_AMANATE = ('liste', 'List', 'pune_randurile', 'BANDA_MOD')
-for _nume_amanat in _NUME_AMANATE:
-    globals().pop(_nume_amanat, None)
+import Components.HdsListeCabluTerestru as liste
+from Components.HdsCursorLista import pune_randurile
 
 CALE_CONFIG = '/etc/enigma2/hdsscaner_cablu.conf'
 FELURI = ('frecventa', 'banda', 'operator', 'manual', 'automat')
@@ -86,43 +84,8 @@ def optiuni_banda_mod():
 
 
 BANDA_SR = {'ambele': (6900, 6875), '6900': (6900,), '6875': (6875,)}
-
-
-def _dependenta(nume):
-    """Rezolva o singura data si respecta inlocuitorii pusi explicit de consumatorii modulului."""
-    if nume in globals():
-        return globals()[nume]
-    return __getattr__(nume)
-
-
-def _modulatii_banda():
-    """Pastreaza tabelul public, dar citeste constantele backendului numai cand sunt cerute."""
-    if 'BANDA_MOD' not in globals():
-        liste = _dependenta('liste')
-        globals()['BANDA_MOD'] = {
-            'ambele': (liste.CAB_QAM256, liste.CAB_QAM64), '256': (liste.CAB_QAM256,),
-            '64': (liste.CAB_QAM64,), 'auto': (liste.CAB_MOD_AUTO,)}
-    return globals()['BANDA_MOD']
-
-
-def __dir__():
-    return sorted(set(globals()).union(_NUME_AMANATE))
-
-
-def __getattr__(nume):
-    """Numele exportate raman disponibile, fara dependinte ale scanerului pe ruta ferestrei de alegere."""
-    if nume == 'BANDA_MOD':
-        return _modulatii_banda()
-    if nume == 'liste':
-        import Components.HdsListeCabluTerestru as valoare
-    elif nume == 'List':
-        from Components.Sources.List import List as valoare
-    elif nume == 'pune_randurile':
-        from Components.HdsCursorLista import pune_randurile as valoare
-    else:
-        raise AttributeError("module %r has no attribute %r" % (__name__, nume))
-    globals()[nume] = valoare
-    return valoare
+BANDA_MOD = {'ambele': (liste.CAB_QAM256, liste.CAB_QAM64), '256': (liste.CAB_QAM256,), '64': (liste.CAB_QAM64,),
+             'auto': (liste.CAB_MOD_AUTO,)}
 
 
 # ---------------------------------------------------------------- configuratia (ultimii parametri folositi)
@@ -155,7 +118,6 @@ def scrie_config(cale, c, antet):
 
 
 def _din_tara(cale_xml=None):
-    liste = _dependenta('liste')
     tara3 = liste.tara_alfa3()
     return [l for l in liste.liste_cablu(cale_xml) if tara3 and l['tara'] == tara3]
 
@@ -164,7 +126,6 @@ def config_implicit(cale_xml=None):
     """Frecventa de pornire implicita: primul transponder al primului operator din tara utilizatorului (in
     Romania: Digi, 306 MHz, 6900 kSymb/s, QAM64). Fara operator cunoscut, campul ramane gol si ecranul cere
     frecventa."""
-    liste = _dependenta('liste')
     c = {'fel': 'manual', 'frecventa_lista': '', 'operator': '', 'frecventa': '', 'sr': '6900',
          'mod': str(liste.CAB_MOD_AUTO), 'banda_sr': 'ambele', 'banda_mod': 'ambele', 'operator_ales': ''}
     for lista in _din_tara(cale_xml):
@@ -179,7 +140,6 @@ def config_implicit(cale_xml=None):
 # ---------------------------------------------------------------- ce se cauta (fara ecran: ecranul si web-ul)
 def _frecvente_pornire(lista):
     """'306' sau '306, 314': frecventele de pornire ale unui operator, fiecare o data, in ordinea din fisier."""
-    liste = _dependenta('liste')
     vazute = []
     for tp in lista['transpondere']:
         text = liste.mhz(tp['frequency'] * 1000)
@@ -197,7 +157,6 @@ def nume_operator(lista):
 
 def _text_operator(lista):
     """Rândul operatorului în lista de alegere, întreg (un rând care nu încape derulează, lib/gui/elabel.h)."""
-    liste = _dependenta('liste')
     if lista.get('fel') == 'pornire':
         sufix = _(': toată rețeaua, pornind de la %s MHz') % _frecvente_pornire(lista)
     else:
@@ -215,7 +174,6 @@ def _si(parti):
 
 def descriere_pornire(transpondere):
     """'306 MHz (6900 kSymb/s, QAM64 și QAM256)': transponderele de pornire, grupate pe frecventa si rata."""
-    liste = _dependenta('liste')
     grupe = []
     for tp in transpondere:
         for g in grupe:
@@ -287,7 +245,6 @@ def campuri(fel):
 def alegeri(camp, cale_xml=None):
     """Randurile listei de alegere a unui camp: [(text, cheie)]; titlurile de grupa si notele au cheia None
     (notele se deosebesc prin textul tras spre dreapta, liste.este_nota)."""
-    liste = _dependenta('liste')
     if camp == 'operator':
         # listele fara tara din cables.xml sunt maturari, nu operatori; maturarea are felul ei („Toata banda")
         toate = liste.liste_cablu(cale_xml)
@@ -326,8 +283,6 @@ def pregateste(fel, valori, nimmanager=None, cale_xml=None):
     """Ce se cauta pentru felul ales si valorile date (aceleasi chei ca in configuratia ecranului).
     Intoarce {'fel', 'transpondere': [dict in unitatile nucleului], 'slot', 'flags', 'text', 'intrebare'} sau
     {'eroare': text}. Durata si intreruperea canalului se arata in text inainte de pornire."""
-    liste = _dependenta('liste')
-    BANDA_MOD = _modulatii_banda()
     valori = valori or {}
     if fel not in FELURI:
         return {'eroare': _('Felul de scanare „%s" nu există. Alege unul din listă.') % fel}
@@ -419,7 +374,6 @@ def pregateste(fel, valori, nimmanager=None, cale_xml=None):
 
 def cerere_scanare(rez, clasa=None):
     """Rezultatul lui pregateste -> lista primita de Screens.ServiceScan.ServiceScan."""
-    liste = _dependenta('liste')
     if clasa is None:
         from enigma import eDVBFrontendParametersCable as clasa
     parametri = [liste.in_parametri(clasa, tp)[0] for tp in rez['transpondere']]
@@ -681,7 +635,6 @@ class AlegereDinLista(ChoiceBox):
         from enigma import eListboxPythonMultiContent, RT_HALIGN_LEFT, RT_VALIGN_CENTER
         culoare = None
         if rand[1] is None:
-            liste = _dependenta('liste')
             culoare = _culoare_skin('hdsAmber' if liste.este_nota(rand) else 'hdsBrandLight')
         x, y, w, h = cote
         return [rand, (eListboxPythonMultiContent.TYPE_TEXT, x, y, w, h, 0, RT_HALIGN_LEFT | RT_VALIGN_CENTER,
@@ -788,7 +741,6 @@ class EcranScaner(Screen):
     COTE = {}
 
     def __init__(self, session, fel=None, config_initial=None):
-        List = _dependenta('List')
         Screen.__init__(self, session)
         self.skin = skin_rezerva(self.__class__.__name__, self.COTE)
         self._fonturi = fonturi_texte(self.__class__.__name__)
@@ -917,7 +869,6 @@ class EcranScaner(Screen):
     def _reactualizeaza(self):
         """Randurile din nou dupa o schimbare; cursorul ramane pe randul schimbat (dupa cheie, Components/HdsCursorLista):
         setList singur l-ar duce pe primul rand."""
-        pune_randurile = _dependenta('pune_randurile')
         self._construieste_lista()
         pune_randurile(self['lista'], self._intrari)
         self._actualizeaza_preview()
@@ -1034,7 +985,6 @@ class EcranScaner(Screen):
         self.session.open(self.__class__, fel)
 
     def _dupaAlegere(self, rand=None):
-        liste = _dependenta('liste')
         cheie, self._alegere_in_editare = self._alegere_in_editare, None
         if not rand or cheie is None:
             return
@@ -1054,7 +1004,6 @@ class EcranScaner(Screen):
         self._reactualizeaza()
 
     def _dupaTastatura(self, text=None):
-        liste = _dependenta('liste')
         cheie, self._camp_in_editare = self._camp_in_editare, None
         if text is None or cheie is None:
             return
@@ -1142,7 +1091,6 @@ class ScanerCablu(EcranScaner):
         """Operatorul salvat de o versiune mai veche, cand ecranul tinea minte orice rand (operator_ales gol), si care
         nu e din tara omului (de exemplu Ziggo, primul rand al listei vechi) trece pe primul operator din tara lui.
         Dupa o alegere a omului (_la_schimbare), operatorul ramane oricare ar fi."""
-        liste = _dependenta('liste')
         if c.get('operator_ales') == '1':
             return c
         tara3 = liste.tara_alfa3()
@@ -1164,7 +1112,3 @@ class ScanerCablu(EcranScaner):
 
     def cerere(self, rez):
         return cerere_scanare(rez)
-
-
-# Inclusiv importul cu * pastreaza numele publice disponibile inainte de amanare.
-__all__ = [nume for nume in __dir__() if not nume.startswith('_')]

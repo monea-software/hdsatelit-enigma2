@@ -146,7 +146,9 @@ CPU_SONDAJ_SCURT_MS = 250
 CPU_SONDAJE_SCURTE = 3
 
 _layer_memo = {"t": -1000.0, "ref": None, "val": None}
-_eveniment_citire = [None]
+# valorile citite din serviciu, impartite de widgeturile care se reimprospateaza la ceas (acelasi serviciu, 0,5 s);
+# se tine doar dictionarul de valori Python al cititorului, niciun obiect enigma2
+_rf = {"t": -1000.0, "key": None, "f": None}
 
 
 
@@ -163,9 +165,6 @@ class HdsSignal(Poll, Converter):
 		self._filters = ()
 		self._fok = None
 		self._ctx = None
-		self._citire = None
-		self._calcul = False
-		self._what = None
 		self._cpu_gol = True
 		self._cpu_scurte = 0
 		self._fara_cititor = False
@@ -226,7 +225,6 @@ class HdsSignal(Poll, Converter):
 			elif self._fn is not None:
 				self._fara_cititor = False
 				self._val = None
-				self._what = None
 				self._fok = None
 				self._ctx = None
 				self._cpu_gol = True
@@ -253,11 +251,6 @@ class HdsSignal(Poll, Converter):
 			if kind == self.CHANGED_SPECIFIC:
 				if what[1] not in _EVENTS:
 					return
-				if C is not None and _eveniment_citire[0] is not what:
-					from Components.Converter.HdsInfo import invalideazaCitiriPagina
-					invalideazaCitiriPagina(what)
-					_layer_memo.update(t=-1000.0, ref=None, val=None)
-					_eveniment_citire[0] = what
 				if what[1] == _EV_START:
 					self._lipsa_ref = None
 					self._lipsa_din = None
@@ -265,7 +258,6 @@ class HdsSignal(Poll, Converter):
 					C.refresh_lang()
 				self._fok = None
 				self._ctx = None
-			self._what = what if kind == self.CHANGED_SPECIFIC else None
 			self._val = None
 			if self._hidden_page():
 				return  # pagina lui nu se vede: iese inainte de orice citire din placa
@@ -294,31 +286,17 @@ class HdsSignal(Poll, Converter):
 	def _on_page(self):
 		"""Chemat de HdsCommon.page_set cand pagina acestui convertor intra sau iese de pe ecran."""
 		try:
-			vechi = self._val
 			self._val = None
-			self._what = None
-			self._fok = None
-			self._ctx = None
 			if self._fn == "_cpu_load":
 				# pagina intra: procentul se cere iar cu pasul scurt; pagina iese: sondajul inapoi la intervalul lui
 				self._cpu_gol = True
 				self._cpu_scurte = 0
 				if self._hidden_page():
 					self._sondaj(self._interval)
-			if vechi is not None and self._get() == vechi:
-				return
 			Converter.changed(self, (self.CHANGED_ALL,))
 		except Exception as e:
 			if C is not None:
 				C.log_once("page", e)
-
-	def _on_refresh(self, what):
-		"""Date comune ca HdsInfo dupa alegerea unei piste sau reimprospatare."""
-		self._what = what
-		self._fok = None
-		self._ctx = None
-		self._val = None
-		Converter.changed(self, (self.CHANGED_ALL,))
 
 	def _get(self):
 		v = self._val
@@ -326,10 +304,9 @@ class HdsSignal(Poll, Converter):
 			return v
 		v = EMPTY
 		try:
-			self._calcul = True
 			if C is not None and self._fn is not None and not self._hidden_page():
 				if self._filters and self._fok is None:
-					self._fok = C.filter_ok(self._reader(), self._filters)
+					self._fok = C.filter_ok(C.Reader(self.source, None), self._filters)
 				res = getattr(self, self._fn)() if (self._fok or not self._filters) else None
 				if self._isbool:
 					v = ("", bool(res), 0)
@@ -343,10 +320,6 @@ class HdsSignal(Poll, Converter):
 			v = EMPTY
 			if C is not None:
 				C.log_once(self._fn or "HdsSignal", e)
-		finally:
-			# Cititorul poate tine serviciul nativ numai cat se calculeaza acest camp.
-			self._citire = None
-			self._calcul = False
 		self._val = v
 		return v
 
@@ -401,8 +374,21 @@ class HdsSignal(Poll, Converter):
 	# ------------------------------------------------------------ citiri
 
 	def _service_ref(self):
-		r = self._reader()
-		return r.service(), r.sref()
+		try:
+			service = self.source.service
+		except Exception:
+			return None, u""
+		if service is None:
+			return None, u""
+		sref = u""
+		try:
+			info = service.info()
+			c = C.isi("sServiceref")
+			if info and c is not None:
+				sref = C.u(info.getInfoString(c))
+		except Exception:
+			sref = u""
+		return service, sref
 
 	def _status(self, chei=None):
 		# chei: numai ce arata convertorul (pe Vu+ fiecare valoare e o citire pe I2C, vezi HdsCommon.frontend_status)
@@ -421,7 +407,7 @@ class HdsSignal(Poll, Converter):
 
 	def _iptv(self):
 		"""Starea fluxului, cand canalul redat e de internet (Components/HdsIptvAdrese.py), altfel None."""
-		r = self._reader()
+		r = C.Reader(self.source, None)
 		sref = r.sref() if r.info() is not None else u""
 		if not sref or "8897/tv/" not in sref:
 			return None
@@ -518,7 +504,7 @@ class HdsSignal(Poll, Converter):
 			return _layer_memo["val"]
 		val = None
 		try:
-			val = layer_info(self._reader())
+			val = layer_info(C.Reader(self.source, None))
 		except Exception as e:
 			C.log_once("layer", e)
 			val = None
@@ -556,7 +542,7 @@ class HdsSignal(Poll, Converter):
 	def _kind(self):
 		"""(fel receptie din transponder, tunerul, pozitia orbitala), tinut pana la urmatorul eveniment de serviciu."""
 		if self._ctx is None:
-			r = self._reader()
+			r = C.Reader(self.source, None)
 			if r.info() is None:
 				self._ctx = ("", -1, -1)
 			else:
@@ -749,13 +735,17 @@ class HdsSignal(Poll, Converter):
 	# ------------------------------------------------------------ pagina 4 si bara de jos: accesul, camul
 
 	def _reader(self):
-		"""Un cititor pe calcul; valorile Python sunt comune numai aceleiasi ture GUI."""
-		r = self._citire
-		if r is None:
-			from Components.Converter.HdsInfo import cititorPagina
-			r = cititorPagina(self.source, self._what)
-			if self._calcul:
-				self._citire = r
+		"""Cititorul serviciului, cu valorile impartite intre widgeturile de la acelasi ceas (acelasi serviciu, 0,5 s)."""
+		service, sref = self._service_ref()
+		r = C.Reader(self.source, None)
+		key = (id(self.source), sref)
+		now = C._now()
+		if _rf["key"] == key and _rf["f"] is not None and 0.0 <= now - _rf["t"] < 0.5:
+			r.f = _rf["f"]
+		else:
+			_rf["t"] = now
+			_rf["key"] = key
+			_rf["f"] = r.f
 		return r
 
 	def _row_n(self):
@@ -784,7 +774,7 @@ class HdsSignal(Poll, Converter):
 		r, e = self._ca_entry()
 		if e is None or e[0] != C.ecm_active(r):
 			return u""
-		return C.ecm_display_name(e[0])
+		return self._ca_name(e[0])
 
 	def _ca_sys_on(self):
 		r, e = self._ca_entry()
@@ -842,12 +832,12 @@ class HdsSignal(Poll, Converter):
 		return C.join([db, u"BER %d" % ber])
 
 	def _ecm_line(self):
-		"""Semnalul ramane la coada; forma compacta se masoara cu fontul final."""
+		"""Randul ECM; cu "dB si BER" pornit, semnalul sta la coada (in tema clasica randul e aliniat la dreapta, deci un
+		rand prea lung pierde inceputul, nu semnalul) si partea ECM e fara hop-uri si cititor, ca sa incapa."""
 		semnal = self._semnal_bara()
-		from Components.HdsEcmTema import compact, randBara
-		cititor = False if semnal else not self._fara_cititor
-		text = C.ecm_line(self._reader(), cititor, campuri=True) if compact() else C.ecm_line(self._reader(), cititor)
-		return randBara(self, text, semnal)
+		if semnal:
+			return C.join([C.ecm_line(self._reader(), False), semnal])
+		return C.ecm_line(self._reader(), not self._fara_cititor)
 
 	def _ecm_line_on(self):
 		return bool(self._ecm_line())

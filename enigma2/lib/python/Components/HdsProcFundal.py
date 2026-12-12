@@ -20,10 +20,8 @@
 
 import os
 import _thread
-import struct
 import threading
 import time
-import types
 
 ASTEPTARE_S = 0.2
 TIMP_S = 1.0
@@ -131,7 +129,7 @@ def _citestePermis(functie, argumente):
 	return functie(*argumente)
 
 
-def _citesteInFir(cheie, functie, argumente, primita=None):
+def _citesteInFir(cheie, functie, argumente):
 	while True:
 		t0 = time.monotonic()
 		try:
@@ -142,16 +140,12 @@ def _citesteInFir(cheie, functie, argumente, primita=None):
 		if durata > TIMP_S:
 			_jurnal("citirea lui %s a durat %.1f s" % (argumente[0] if argumente else "?", durata))
 		with _LACAT:
-			if primita is not None:
-				primita._rezultat = date
-				primita = None
-			if type(cheie[2]) is tuple:
-				if cheie not in _CITITE and len(_CITITE) >= MAX_CITITE_MEMO:
-					veche = next(iter(_CITITE))
-					_CITITE.pop(veche, None)
-					_CITITE_LA.pop(veche, None)
-				_CITITE[cheie] = date
-				_CITITE_LA[cheie] = time.monotonic()
+			if cheie not in _CITITE and len(_CITITE) >= MAX_CITITE_MEMO:
+				veche = next(iter(_CITITE))
+				_CITITE.pop(veche, None)
+				_CITITE_LA.pop(veche, None)
+			_CITITE[cheie] = date
+			_CITITE_LA[cheie] = time.monotonic()
 			_STARE["blocat"] = False
 			if not _CERERI_MEMO:
 				return
@@ -165,7 +159,6 @@ class _CitireRapida:
 	def __init__(self, cheie, functie, argumente):
 		global _lucratorPornit, _cerereLucrator
 		self._gata = threading.Event()
-		self._rezultat = None
 		self._argumente = (cheie, functie, argumente)
 		if not _lucratorPornit:
 			_thread.start_new_thread(_buclaCitiri, ())
@@ -175,7 +168,7 @@ class _CitireRapida:
 
 	def _ruleaza(self):
 		try:
-			_citesteInFir(*self._argumente, primita=self)
+			_citesteInFir(*self._argumente)
 		finally:
 			self._argumente = None
 			self._gata.set()
@@ -229,98 +222,13 @@ def invalideazaPeriodic(modul):
 					tabela.pop(cheie, None)
 
 
-class _IdentitateCititor:
-	# Referintele tari impiedica refolosirea unui id cat timp cheia este in cache.
-	# Nu apelam __hash__/__eq__ ale unui callable furnizat de apelant.
-	def __init__(self, functie):
-		if type(functie) is types.MethodType:
-			self.obiect, self.functie = functie.__self__, functie.__func__
-		else:
-			self.obiect, self.functie = None, functie
-
-	def __hash__(self):
-		return hash((id(self.obiect), id(self.functie)))
-
-	def __eq__(self, alta):
-		return type(alta) is _IdentitateCititor and self.obiect is alta.obiect and self.functie is alta.functie
-
-
-def _fotografieArgumente(argumente):
-	"""Cheie si copie pentru valori simple, list/tuple/dict/bytearray exacte.
-	Ordinea dict si aliasurile containerelor sunt observabile de cititor, deci intra
-	in cheie. Tipurile arbitrare, ciclurile si cererile peste 4096 valori/32 niveluri
-	sau 64 KiB nu au un contract de copie sigur: TypeError intern, fara hookuri
-	__hash__, __deepcopy__ sau repr ale apelantului pe interfata. Contractul sincron
-	al celorlalte apeluri nu trece prin acest ajutor.
-	"""
-	copiate, active = {}, set()
-	buget = [4096, 65536]
-
-	def copiaza(valoare, nivel=0):
-		buget[0] -= 1
-		if buget[0] < 0 or nivel > 32:
-			raise TypeError
-		tip = type(valoare)
-		if tip in (str, bytes, bytearray):
-			buget[1] -= len(valoare) * (4 if tip is str else 1)
-		elif tip is int:
-			buget[1] -= (valoare.bit_length() + 7) // 8
-		if buget[1] < 0:
-			raise TypeError
-		if tip in (type(None), bool, int, str, bytes):
-			return (tip, valoare), valoare
-		# NaN nu are egalitate de valoare; identitatea unei chei NaN din dict
-		# schimba rezultatul cautarii. Folosim ruta fara memorare.
-		if tip in (float, complex) and valoare != valoare:
-			raise TypeError
-		if tip is float:
-			return (tip, struct.pack('!d', valoare)), valoare
-		if tip is complex:
-			return (tip, struct.pack('!dd', valoare.real, valoare.imag)), valoare
-		if tip not in (list, tuple, dict, bytearray):
-			raise TypeError(tip)
-		ident = id(valoare)
-		if ident in active:
-			raise TypeError
-		if ident in copiate:
-			numar, copie = copiate[ident]
-			return ('ref', numar), copie
-		numar = len(copiate)
-		copiate[ident] = (numar, None)
-		active.add(ident)
-		if tip is bytearray:
-			continut = bytes(valoare)
-			copie = bytearray(continut)
-		elif tip is dict:
-			perechi = [(copiaza(k, nivel + 1), copiaza(v, nivel + 1)) for k, v in valoare.items()]
-			continut = tuple((k[0], v[0]) for k, v in perechi)
-			copie = dict((k[1], v[1]) for k, v in perechi)
-		else:
-			elemente = [copiaza(v, nivel + 1) for v in valoare]
-			continut = tuple(v[0] for v in elemente)
-			copie = tip(v[1] for v in elemente)
-		active.remove(ident)
-		copiate[ident] = (numar, copie)
-		return (tip, numar, continut), copie
-
-	return copiaza(argumente)
-
-
-def _pregatesteCererea(functie, cale, argumente):
-	toate = (cale,) + tuple(argumente)
-	try:
-		identitate, copie = _fotografieArgumente(toate)
-	except TypeError:
-		# Compatibilitate pentru obiectele fara contract de copie: imprumutul vechi,
-		# dar cerere unica, niciodata rezultat in cache sau deduplicare dupa cale.
-		# Numai citeste poate primi rezultatul propriei asteptari plafonate; apelantii
-		# periodici au nevoie de valori simple pentru o fotografie reutilizabila.
-		identitate, copie = object(), toate
-	return (getattr(functie, '__module__', ''), _IdentitateCititor(functie), identitate), copie
-
-
 def _memorat(functie, cale, argumente, generatie=None):
-	cheie, toate = _pregatesteCererea(functie, cale, argumente)
+	toate = (cale,) + tuple(argumente)
+	cheie = (getattr(functie, "__module__", ""), getattr(functie, "__name__", ""), toate)
+	try:
+		hash(cheie)
+	except TypeError:
+		cheie = (getattr(functie, "__module__", ""), getattr(functie, "__name__", ""), str(cale)) if generatie is not None else (getattr(functie, "__name__", ""), str(cale))
 	if generatie is not None:
 		cheie += (generatie,)
 	with _LACAT:
@@ -349,7 +257,11 @@ def citeste(functie, cale, *argumente):
 		return functie(*toate)
 	if not _peFirulPrincipal():
 		return _citestePermis(functie, toate)
-	cheie, toate = _pregatesteCererea(functie, cale, argumente)
+	try:
+		cheie = (getattr(functie, "__module__", ""), getattr(functie, "__name__", ""), toate)
+		hash(cheie)
+	except TypeError:
+		cheie = (getattr(functie, "__name__", ""), str(cale))
 	nou = None
 	with _LACAT:
 		_verificaFirulSubLacat()
@@ -368,4 +280,4 @@ def citeste(functie, cale, *argumente):
 		nou.join(ASTEPTARE_S)
 		_verificaFirul()
 	with _LACAT:
-		return nou._rezultat if nou is not None and type(cheie[2]) is not tuple else _CITITE.get(cheie)
+		return _CITITE.get(cheie)

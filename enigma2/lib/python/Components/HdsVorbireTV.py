@@ -13,8 +13,6 @@ _proba = {"text": "", "lucreaza": False, "pana": 0}
 _pagini = {}
 LIPSA_S = 10		# seconds the missing-key message stays on the TV
 LIPSA_DIN_NOU_S = 600.0	# and again after this long while the key is still missing (or after speech is turned on again)
-MODEL_S = 15		# seconds the "model turned off in your account" message stays on the TV (it carries the exact step)
-_model_aratat = set()	# (epoch of the settings, service, model) already told on the TV: once, again after a key or setting change
 # A reader that gets no sound right after a zap is tried again: some drivers give nothing to a PES filter opened while
 # the decoder starts (ZGEMMA H8.2H Plus), and a slow internet stream may need more than the reader waits (measured:
 # 8 s to PLAYING). After the short retries, keep trying at a low rate on the same channel.
@@ -93,15 +91,7 @@ def stare():
 		"indiciu": bool(v and v.lucrator and time.monotonic() - v.pornit_la < 8),
 		"proba": {"text": _proba["text"] if time.monotonic() < _proba["pana"] else "", "lucreaza": _proba["lucreaza"]}, "confidentialitate": V.confidentialitate(), "configurare": "/translation-configuration",
 		"sursa": "post" if v and getattr(v, "post_activ", False) else "vorbire",
-		"chei": {c["serviciu"]: bool(c.get("cheie")) for c in cfg.get("recunoastere", [])},
-		"modele_oprite": V.modeleOprite()}, **V.stareSalvare())
-
-
-def textModel(cu_alt=True):
-	"""AS461: the message for a service whose model is turned off in the user's account (the step included), and with
-	cu_alt who listens meanwhile (another service with a key); "" when no model is off"""
-	m = V.modelOpritAcum()
-	return V.textModelOprit(m[0], m[1], m[2] if cu_alt else None) if m else ""
+		"chei": {c["serviciu"]: bool(c.get("cheie")) for c in cfg.get("recunoastere", [])}}, **V.stareSalvare())
 
 
 def date(cale=""):
@@ -184,8 +174,6 @@ def pagina(texte, legatura=None):
 
 
 def mesaj(motiv):
-	if motiv == "model":
-		return textModel(cu_alt=False) or mesaj("serviciu")
 	return {"ascult": _t("Ascult sunetul canalului."), "cheie": _t("Pune întâi cheia: deschide configurarea de mai jos."),
 		"post": _t("Subtitrarea postului are prioritate."),
 		"sunet": _t("Sunetul nu este disponibil pentru această probă."),
@@ -339,26 +327,8 @@ class Legatura(object):
 				pass
 		try:
 			self.mesajLipsa()
-			self.mesajModel()
 		except Exception as e:
 			self.jurnalSunet("message", "%s: %s" % (e.__class__.__name__, str(e)[:120]))
-
-	def mesajModel(self):
-		# AS461: the service refused with the model turned off in the user's account (Groq: Whisper blocked at the
-		# organization level; the key is good). Told once on the TV with the exact step, while the person watches (as
-		# the missing-key message), also when another service listens meanwhile; again after a key or setting change.
-		oprite = V.modeleOprite()
-		if not oprite or getattr(self.owner.session, "current_dialog", self.owner) is not self.owner:
-			return
-		serv = sorted(oprite)[0]
-		semn = (V._epoca_modele[0], serv, oprite[serv])
-		if semn in _model_aratat:
-			return
-		_model_aratat.add(semn)
-		from Tools import Notifications
-		from Screens.MessageBox import MessageBox
-		Notifications.AddPopup(textModel(), MessageBox.TYPE_INFO, MODEL_S, "HdsVorbireModel")
-		V._jurnal("model turned off message shown: %s %s" % (serv, oprite[serv]))
 
 	def suspenda(self):
 		if not getattr(self, "suspendat", False):
@@ -589,8 +559,8 @@ class Legatura(object):
 						self.opreste()
 						return
 				self.afiseaza(text, delay)
-			elif serv in ("serviciu", "model"):
-				self.motiv = serv
+			elif serv == "serviciu":
+				self.motiv = "serviciu"
 		if self.text and time.monotonic() >= self.expira:
 			self.sterge()
 

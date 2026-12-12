@@ -103,77 +103,6 @@ def _verificaCatalog(catalog):
 	except Exception as eroare:
 		print("[Language] verificarea catalogului: %s" % eroare.__class__.__name__)
 
-# PRF0312B (03.12.2026): catalogul limbii era citit de gettext in Python la fiecare pornire a interfetei (~1 s pe ZGEMMA
-# H8.2H Plus, 9 mostre ale firului principal la 10 pe secunda) si apoi verificat de curataCatalog. Acum catalogul deja
-# verificat se tine minte in RAM (/tmp, un singur fisier, pierdut la repornirea receptorului), cu semnul fisierului .mo
-# (cale, marime, data, inod), si se citeste cu marshal; intra si in memoria gettext (gettext._translations), deci orice
-# alt cititor al aceluiasi catalog in proces primeste acelasi dictionar curatat, ca inainte. Un catalog deja citit de
-# gettext in proces, un .mo schimbat (actualizare) sau mai multe cataloage pentru aceeasi limba merg pe calea veche.
-# Traducerile si formele de plural sunt aceleasi.
-CATALOG_TMP = "/tmp/hds-catalog.marshal"
-_VERSIUNE_CATALOG = 1
-
-
-def _pluralDinInfo(info):
-	"""Expresia formelor de plural din antetul catalogului, ca in gettext (None fara antet)."""
-	v = (info or {}).get("plural-forms")
-	if not v:
-		return None
-	try:
-		return v.split(";")[1].split("plural=")[1]
-	except IndexError:
-		return None
-
-
-def _catalogTinutMinte(limba, dosar, cale=None):
-	"""(catalog, cheie): catalogul tinut minte pentru acelasi .mo, sau (None, cheie) cand trebuie citit cu gettext;
-	cheie None cand nu e nevoie sau nu se poate tine minte (deja in memoria gettext, fara .mo sau cu mai multe)."""
-	import copy
-	try:
-		gasite = gettext.find("enigma2", dosar, languages=[limba], all=True)
-		if len(gasite) != 1:
-			return None, None
-		st = os.stat(gasite[0])
-		cheie = [_VERSIUNE_CATALOG, gasite[0], st.st_size, st.st_mtime_ns, st.st_ino]
-		k = (gettext.GNUTranslations, os.path.abspath(gasite[0]))
-	except (OSError, TypeError, ValueError):
-		return None, None
-	if k in gettext._translations:
-		# deja citit in proces (de pilda coltul semnaturii, inaintea limbii): gettext da copia lui, ca inainte
-		return None, None
-	try:
-		import marshal
-		with open(cale or CATALOG_TMP, "rb") as f:
-			date = marshal.load(f)
-		if not isinstance(date, tuple) or len(date) != 4 or date[0] != cheie or not isinstance(date[1], dict) or 				not isinstance(date[2], dict):
-			return None, cheie
-		catalog = gettext.GNUTranslations()
-		catalog._catalog, catalog._info, catalog._charset = date[1], date[2], date[3]
-		plural = _pluralDinInfo(date[2])
-		catalog.plural = gettext.c2py(plural) if plural else (lambda n: int(n != 1))
-	except Exception:
-		return None, cheie
-	_VERIFICATE[id(catalog._catalog)] = catalog._catalog     # verificat inainte de a fi tinut minte
-	catalog = gettext._translations.setdefault(k, catalog)
-	return copy.copy(catalog), cheie
-
-
-def _tineMinteCatalog(limba, cheie, catalog, cale=None):
-	cale = cale or CATALOG_TMP
-	try:
-		import marshal
-		date = marshal.dumps((cheie, catalog._catalog, catalog._info, catalog._charset))
-		with open(cale + ".nou", "wb") as f:
-			f.write(date)
-		os.replace(cale + ".nou", cale)
-	except Exception as eroare:
-		print("[Language] catalogul tinut minte: %s" % eroare.__class__.__name__)
-		try:
-			os.remove(cale + ".nou")
-		except OSError:
-			pass
-
-
 def cataloageDisponibile():
 	"""Limbile („tr”, „ro” ...) care au catalogul (po/<lang>/LC_MESSAGES/enigma2.mo) pe receptor, sau None cand dosarul
 	nu are niciun catalog (pe PC, in probe): atunci nu se filtreaza nimic."""
@@ -302,21 +231,10 @@ class Language:
 		try:
 			lang = self.toate[index]
 			print("Activating language " + lang[0])
-			dosar = resolveFilename(SCOPE_LANGUAGE, "")
-			catalog, cheie = _catalogTinutMinte(lang[1], dosar)
-			nou = catalog is None
-			if nou:
-				catalog = gettext.translation('enigma2', dosar, languages=[lang[1]])
+			catalog = gettext.translation('enigma2', resolveFilename(SCOPE_LANGUAGE, ""), languages=[lang[1]])
 			_verificaCatalog(catalog)
-			if nou and cheie is not None:
-				_tineMinteCatalog(lang[1], cheie, catalog)
 			catalog.install()
 			_puneNgettext(catalog)
-			# HDS AS549 06.12.2026: limba si in mediu (LANGUAGE): pluginurile altor autori (XStreamity, WireGuard, EPGImport)
-			# isi traduc textele cu gettext.dgettext pe domeniul lor, care afla limba numai din mediu; fara ea raman in
-			# engleza desi au catalogul limbii
-			os.environ["LANGUAGE"] = index
-			print("[Language] LANGUAGE=%s" % index)
 			self.activeLanguage = index
 			for x in self.callbacks:
 				x()

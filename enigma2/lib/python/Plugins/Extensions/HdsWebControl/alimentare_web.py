@@ -75,7 +75,7 @@ CHEI_KEXEC = ("ce",)
 #                               ce=sterge&loc=N                    stergerea locului (pe un fir)
 #                               ce=instaleaza&sursa=feed|zip|adresa[&cale=..][&adresa=..]&setari=1|0   (pe un fir)
 #                               ce=pregateste&disc=sdX             sterge stickul (intrebarea o pune pagina)
-CHEI_STICK = ("ce", "loc", "sursa", "cale", "adresa", "setari", "disc", "activat", "identitate", "intentia")
+CHEI_STICK = ("ce", "loc", "sursa", "cale", "adresa", "setari", "disc", "activat")
 _citireStick = [False]
 
 
@@ -93,7 +93,7 @@ def stick(PS=None, SystemInfo=None):
 		return {"result": False, "message": _t("Imaginea nu are altă memorie din care să pornească, deci intrarea nu e nici pe televizor.")}
 	PS = _ps(PS)
 	rez = PS.publice(PS.locuri())
-	rez["zipuri"] = PS.zipuri() if rez.get("stick") or rez.get("bootoptions") else []
+	rez["zipuri"] = PS.zipuri() if rez.get("stick") else []
 	return rez
 
 
@@ -135,9 +135,6 @@ def stickFa(argumente, sesiune=None, PS=None, Standby=None, fabrica_ceas=None, S
 	elif ce == "instaleaza":
 		sursa = {"fel": argumente.get("sursa", ""), "cale": argumente.get("cale", ""), "adresa": argumente.get("adresa", "")}
 		setari = argumente.get("setari", "1") != "0"
-		if getattr(PS, "BOOTOPTIONS", False):
-			sursa.update(intentia=argumente.get("intentia", ""), tinta={
-				"loc": loc, "disc": argumente.get("disc", ""), "identitate": argumente.get("identitate", "")})
 		ok, text = PS.pornesteLucrare("instaleaza", lambda: PS.instaleaza(sursa, loc, setari))
 	elif ce == "pregateste":
 		disc = argumente.get("disc", "")
@@ -354,9 +351,7 @@ def _faImagine(argumente, PM, sesiune, SI, Standby, job_manager, fabrica_ceas, A
 		if not gasit[0]["alegere"]:
 			return {"result": False, "message": gasit[0].get("refuz") or _t(PM.REFUZ) % loc}
 		r = A.stareReceptor(sesiune, Standby=_standby(Standby), job_manager=job_manager)
-		# MBT0412A: aceeasi intrebare ca pe televizor, cu AVERTISMENT_DISCURI cand sunt mai multe discuri puse
-		text = PM.intrebare(gasit[0], _t) if hasattr(PM, "intrebare") else _t(PM.INTREBARE) % gasit[0]["imagine"]
-		rez = MC.raspunsIntrebare(CONFIRMARE, tinta, text, _t(PM.BUTON),
+		rez = MC.raspunsIntrebare(CONFIRMARE, tinta, _t(PM.INTREBARE) % gasit[0]["imagine"], _t(PM.BUTON),
 			[x for x in _detalii("flash", r)])
 		if len(_alegeriConfirmate) >= 64:
 			_alegeriConfirmate.clear()
@@ -937,8 +932,6 @@ def rute(baza, resource, A=None, sesiune=None, config=None, SystemInfo=None, Sta
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 		def render_GET(self, request):
-			if getattr(_ps(), "BOOTOPTIONS", False):
-				return self._eroare(request, _t("Instalarea în slot extern cere POST."), 405)
 			return self.render_POST(request)
 
 	class PaginaResource(resource.Resource):
@@ -1077,7 +1070,6 @@ __SCURT_TV__
       <div id="stickLista"></div>
       <p class="nota" id="stickLucrare" role="status" aria-live="polite"></p>
       <div id="stickInstalare" class="ascuns">
-        <div class="rand ascuns" id="stickTintaRand"><label for="stickTinta">Slotul extern și dispozitivul</label><select id="stickTinta"></select></div>
         <div class="rand">
           <label for="stickSursa">Pune o imagine într-un loc liber</label>
           <select id="stickSursa"><option value="feed">Din feedul HD Satelit</option><option value="zip">Dintr-o arhivă de pe stick</option><option value="adresa">De la o adresă de pe internet</option></select>
@@ -1262,7 +1254,6 @@ function butonStick(r, text, clasa, cb){
   var b = document.createElement("button"); b.type = "button"; b.className = clasa; b.textContent = text;
   b.addEventListener("click", cb); r.appendChild(b);
 }
-var stickTinte = [], stickBootoptions = false;
 function citesteStick(){
   stickCitit = true;
   cerere("/api/startup-stick").then(function(d){
@@ -1288,16 +1279,7 @@ function citesteStick(){
       if(x.sterge){ butonStick(bs, "Șterge", "", function(){ faStick("sterge", x.loc); }); }
       r.appendChild(bs); l.appendChild(r);
     });
-    stickBootoptions = !!d.bootoptions; stickTinte = d.tinte || [];
-    $("stickInstalare").classList.toggle("ascuns", !d.stick && !stickBootoptions);
-    $("stickTintaRand").classList.toggle("ascuns", !stickBootoptions);
-    var st = $("stickTinta"); st.textContent = "";
-    var vide = document.createElement("option"); vide.value = ""; vide.textContent = "Alege explicit slotul extern și dispozitivul pentru instalare."; st.appendChild(vide);
-    stickTinte.forEach(function(x, i){var o=document.createElement("option");o.value=String(i);o.textContent=x.nume;st.appendChild(o);});
-    Array.from($("stickSursa").options).forEach(function(o){o.disabled=stickBootoptions && o.value!=="zip";});
-    if(stickBootoptions){$("stickSursa").value="zip";$("stickSetari").value="0";}
-    $("stickSetari").disabled=stickBootoptions;
-    sursaStick();
+    $("stickInstalare").classList.toggle("ascuns", !d.stick);
     var z = $("stickZip"); z.textContent = "";
     (d.zipuri || []).forEach(function(x){ var o = document.createElement("option"); o.value = x.cale; o.textContent = x.nume + " (" + x.marime + ")"; z.appendChild(o); });
     var di = $("stickDisc"); di.textContent = "";
@@ -1327,12 +1309,6 @@ function sursaStick(){
 $("stickSursa").addEventListener("change", sursaStick);
 $("stickAdresa").value = "https://";
 $("stickPune").addEventListener("click", function(){
-  if(stickBootoptions){
-    var i=$("stickTinta").value, t=i!=="" ? stickTinte[Number(i)] : null;
-    if(!t){mesaj("Alege explicit slotul extern și dispozitivul pentru instalare.",true);return;}
-    faStick("instaleaza",t.loc,{sursa:"zip",cale:$("stickZip").value||"",setari:"0",disc:t.disc,identitate:t.identitate,intentia:"instalare-slot-extern"});
-    return;
-  }
   faStick("instaleaza", "", {sursa: $("stickSursa").value, cale: $("stickZip").value || "", adresa: $("stickAdresa").value.trim(), setari: $("stickSetari").value});
 });
 $("stickPregateste").addEventListener("click", function(){
@@ -1427,7 +1403,6 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
-		N_("Slotul extern și dispozitivul"),
 		N_("Keep the shutdown message until the interface exits"),
 		N_("Keep this image selected"),
 		N_("Standby și repornire"),
@@ -1520,7 +1495,6 @@ TEXTE_PAGINA = {
 		N_("O dată"),
 		N_("Șterge"),
 		N_("Șterg TOT de pe stickul"),
-		N_("Alege explicit slotul extern și dispozitivul pentru instalare."),
 		N_("și îl pregătesc pentru mai multe imagini? Ce e pe el se pierde."),
 	),
 }

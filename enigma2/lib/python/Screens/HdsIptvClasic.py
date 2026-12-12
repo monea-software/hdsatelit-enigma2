@@ -12,7 +12,6 @@ from Components.Label import Label
 from Components.ProgressBar import ProgressBar
 from Components.HdsIptvAspect import Desen, progres
 from Components.VideoWindow import VideoWindow
-from Components.HdsListaCuVideo import ListaCuVideo
 from Screens.HdsGhidGrafic import HdsGhidGrafic, HdsGrila, Sigle, G, _font
 from Tools.ScaledSkin import scaledSkin
 
@@ -107,7 +106,7 @@ class _Redat(_Grila):
 		return self.ecran.randRedat()
 
 
-class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
+class HdsIptvClasic(HdsGhidGrafic):
 	def __init__(self, session, lista, sursa_id=None, mini=False):
 		self.listaComuna, self.sursa_id, self.mini = lista, sursa_id, mini
 		self.grupeIptv, self.deCitit, self._canaleGrupe = [], [], {}
@@ -150,9 +149,6 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			"dayBack": self.ziInapoi, "dayForward": self.ziInainte, "info": self.detalii,
 			"red": self.favorite, "green": self.recente, "yellow": self.cauta, "blue": self.arhiva,
 			"menu": self.meniu, "epg": self.comutaGrila,
-			# harta ghidului e oprita aici: "acum" (0 in keymap) ramane al ecranului, ca in ghid; tasta 0 a
-			# telecomenzii o ia intai harta cifrelor (-3), deci in lista IPTV 0 ramane numar de canal
-			"now": self.laAcum,
 		}, -2)
 		self["numere"] = NumberActionMap(["NumberActions"], dict((str(i), self.numar) for i in range(10)), -3)
 		self.ceasCatalog = eTimer()
@@ -193,15 +189,6 @@ class HdsIptvClasic(ListaCuVideo, HdsGhidGrafic):
 			else:
 				self["vizionat"].hide()
 		self.deCitit = list(C.grupe(self.listaComuna, self.sursa_id, self.felListe))
-		self._primaGrupaInainteDeAfisare()
-
-	def _primaGrupaInainteDeAfisare(self):
-		# eServiceCenter citeste lista din memorie. Primul grup cu randuri se pune
-		# in eListbox in timpul layout-ului, nu pe un ceas dupa aparitia PiG.
-		# Alfabetul are nevoie de toate grupele pentru a putea prezenta primul rand.
-		while self.deCitit and not self.randuri:
-			self._citesteGrupa()
-		# Si catalogul gol trece prin finalizare sau asteapta sursa in curs.
 		self.ceasCatalog.start(10, True)
 
 	def _citesteGrupa(self):

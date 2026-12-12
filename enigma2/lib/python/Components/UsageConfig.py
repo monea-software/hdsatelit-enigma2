@@ -183,9 +183,6 @@ def _setariCerutePluginuri():
 		pune(config.usage, nume, ConfigYesNo(default=True))
 	for nume in ("alternative_number_mode", "sort_settings", "timeshift_skipreturntolive"):
 		pune(config.usage, nume, ConfigYesNo(default=False))
-	# rotita de asteptare: pluginurile care pornesc un program pe tot ecranul (RetroGaming) o citesc si o opresc cu
-	# setSpinnerOnOff (la noi fara efect, rotita o tine nucleul); fara ea scriau un avertisment in jurnal la fiecare joc
-	pune(config.usage, "show_spinner", ConfigYesNo(default=True))
 	pune(config.usage, "servicelist_cursor_behavior", ConfigText(default="keep"))
 	pune(config.usage, "show_menupath", ConfigText(default="small"))
 	# randul cu modulul de acces din bara temelor facute pentru OE-Alliance (convertorul MercPliExtraInfo: int(valoare) > 0);
@@ -399,9 +396,6 @@ def InitUsageConfig():
 		("full", _("Technical row")), ("type", _("Tuner letter and reception type")),
 		("access", _("Access module status"))])
 	config.usage.hds_ceas_permanent = ConfigYesNo(default = False)
-	# CAU0512A: „Cauti ceva?” cand omul intra si iese din meniuri fara sa aleaga nimic (Components/HdsCautiCeva.py);
-	# pornit din fabrica (a doua parere: cei care au nevoie nu gasesc nici optiunea), se opreste si din fereastra
-	config.usage.hds_cauti_ceva = ConfigYesNo(default = True)
 	# 0.8.0 (FX1, Maumixio Digital-Forum 224632): "Sport azi" also in the main menu, after Media (data/menu.xml
 	# hds_sport_azi_principal, requires HdsSportPrincipal); off by default, Media > Sport azi stays
 	config.usage.hds_sport_principal = ConfigYesNo(default = False)
@@ -568,12 +562,6 @@ def InitUsageConfig():
 	# scan.cpp, hdsBuchetUltimaScanare), rescris la fiecare scanare, ca in OE-Alliance; pornita din fabrica. Oprita: nu se
 	# mai scrie si iese din lista buchetelor. C++ o citeste la fiecare sfarsit de scanare ("True" / "False")
 	config.usage.hds_ultima_scanare = ConfigYesNo(default = True)
-	# HDSatelit (0.8.0, PMT0412A, forumul nostru 800): 'Canalul pornește și când lipsește din tabelul PAT' (data/setup.xml,
-	# sectiunea usage; in web /settings?id=usage). Pornita din fabrica: cand PAT-ul transponderului nu are SID-ul canalului
-	# (sau vine gol), lib/dvb/pmt.cpp (PATready, pidPmtRezerva) citeste PMT-ul de pe PID-ul tinut minte in lista (c:19, invatat
-	# la un PAT bun sau la cautare). Oprita: canalul ramane cu "serviciul lipseste din PAT", ca inainte. C++ o citeste numai
-	# cand PAT-ul nu are SID-ul ("True" / "False"), deci se aplica pe loc
-	config.usage.hds_pmt_din_memorie = ConfigYesNo(default = True)
 	# HDSatelit: siglele canalelor (Components/Renderer/Picon.py): oprita, nicio sigla nu se arata (caseta ramane goala,
 	# transparenta), iar pe bare textele raman la locul lor (Components/HdsPiconBare.py); se schimba pe loc
 	config.usage.hds_piconuri = ConfigYesNo(default = True)
@@ -760,14 +748,6 @@ def InitUsageConfig():
 	config.misc.hds_softcsa_flux_local = ConfigYesNo(default=True)
 	config.misc.hds_acces_softcsa_om = ConfigYesNo(default=True)
 	config.misc.hds_acces_local_automat = ConfigYesNo(default=True)
-	# OSP0412A (AS425, 04.12.2026, Amiko Viper 4K): la pornirea OSCam/NCam (Components/HdsAccesLocal.py). Panoul web pe un
-	# port liber: httpport de pe un port al receptorului sau al unei extensii pornite (OpenWebif adus din copia setarilor
-	# pe 8888) trece pe primul port liber de la 8888. Cititorul intern: /dev/sciN fara cititor in <x>.server primeste o
-	# data un [reader] protocol = internal. Da din fabrica (repara); Nu: fisierele raman cum sunt. Ca si celelalte, se
-	# salveaza pe loc (scriptul de pornire citeste settings). Ecranul: Acces conditionat > Ordinea sistemelor de acces;
-	# in web /settings?id=hds_acces_ordine.
-	config.misc.hds_acces_panou_port_liber = ConfigYesNo(default=True)
-	config.misc.hds_acces_cititor_intern = ConfigYesNo(default=True)
 
 	def _softCsaOm(el):
 		try:
@@ -778,8 +758,6 @@ def InitUsageConfig():
 			print("[UsageConfig] SoftCSA in configurarea omului: %s" % e)
 	config.misc.hds_acces_softcsa_om.addNotifier(_softCsaOm, initial_call=False)
 	config.misc.hds_acces_local_automat.addNotifier(_softCsaOm, initial_call=False)
-	config.misc.hds_acces_panou_port_liber.addNotifier(_softCsaOm, initial_call=False)
-	config.misc.hds_acces_cititor_intern.addNotifier(_softCsaOm, initial_call=False)
 	# CWC0112B (Eduard 01.12.2026, dupa CWC0112A): verificarea ciclului cheii in [cache] din <x>.conf (cwcycle_check_enable,
 	# cwcycle_check_caid, cwcycle_onbad; Components/HdsAccesLocal.py). Nu din fabrica: fisierul ramane neatins. Da: la
 	# pornirea modulului se pun numai cheile lipsa, pentru sistemele din text (gol sau gresit = 183E, singurul masurat);
@@ -987,36 +965,8 @@ def defaultStorageDevice():
 _InitUsageConfigImagine = InitUsageConfig
 
 
-def _epgSatelit():
-	"""ESD0312A (forum 787 #5570, graf72): EPG din satelit Da/Nu: sectiunile DVB (acum/urmeaza si programul EIT, alte
-	transpondere, Viasat, EPG-ul privat), citite de eEPGCache. Din fabrica Da, purtarea de pana acum. Nu: cititoarele DVB
-	nu mai pornesc si cele pornite se opresc, ghidul vine numai din importul extern (EPG-Importer, XMLTV-ul nostru), iar
-	ce s-a primit deja din satelit ramane pana expira. Se aplica la salvare, fara repornire; cu un nucleu fara
-	hdsEpgSatelit nu se intampla nimic."""
-	from Components.config import ConfigSubsection, ConfigYesNo, config
-	if not hasattr(config, "epg"):
-		config.epg = ConfigSubsection()
-	if hasattr(config.epg, "satelit"):
-		return
-	config.epg.satelit = ConfigYesNo(default=True)
-
-	def aplica(element):
-		try:
-			from enigma import eEPGCache
-			cache = eEPGCache.getInstance()
-			if cache is not None and hasattr(cache, "hdsEpgSatelit"):
-				cache.hdsEpgSatelit(bool(element.value))
-		except Exception as e:
-			print("[UsageConfig] EPG din satelit:", e)
-	config.epg.satelit.addNotifier(aplica, initial_call=True, immediate_feedback=False)
-
-
 def InitUsageConfig():
 	_InitUsageConfigImagine()
-	try:
-		_epgSatelit()
-	except Exception as e:
-		print("[UsageConfig] EPG din satelit:", e)
 	from Components.HdsAplicatii import initConfig
 	initConfig()
 	try:

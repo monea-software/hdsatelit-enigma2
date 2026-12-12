@@ -110,7 +110,6 @@ class VirtualKeyBoardList(MenuList):
 		MenuList.__init__(self, list, enableWrapAround, eListboxPythonMultiContent)
 		self.l.setFont(0, gFont("Regular", (32 if _aspectNou() else 28) * baza // 100))
 		self.l.setFont(3, gFont("Regular", 14 * baza // 100))
-		self.l.setFont(4, gFont("Regular", 12 * baza // 100))
 		self.l.setItemHeight(_inaltimeTaste() * baza // 100)
 		if nativ("VirtualKeyboardNative") or _aspectNou() or _hdsProTastatura():
 			# OE-Alliance: tastele desenate de tema (_tasteNative): textul mic al tastelor fara glifa si glifele
@@ -195,7 +194,7 @@ def _tasteNative(keys, selectedKey, shiftMode, latimi, marime=100):
 		if key in sublinieri and sublinieri[key] is not None:
 			res.append(MultiContentEntryRectangle(pos=(x + spatiu + raza, inaltime - spatiu - grosime * 2), size=(max(1, w - raza * 2), max(1, grosime)),
 				backgroundColor=sublinieri[key], backgroundColorSelected=sublinieri[key]))
-		cod = glife.get(_TASTA_GLIFA.get(key, "")) if key != "SPACE" else None
+		cod = glife.get(_TASTA_GLIFA.get(key, ""))
 		if cod:
 			eticheta, font = chr(cod), 2
 		else:
@@ -208,15 +207,6 @@ def _tasteNative(keys, selectedKey, shiftMode, latimi, marime=100):
 				font = 3
 		if _aspectNou():
 			eticheta = {"EXIT":"Exit", "OK":"Enter", "SHIFT":"Shift", "CAPS":"Caps", "TAB":"Tab", "BACKSPACE":"Bksp", "CLEAR":"Clear", "SPACE":"Space", "HOME":"Home", "LEFT":"Left", "RIGHT":"Right", "END":"End", "LANG":"Lang"}.get(key, key)
-			if key == "OK":
-				font = 1
-		if key == "SPACE":
-			eticheta = _("Spațiu")
-			if latime < 100:
-				font = 4
-		elif key in ("SYMBOLS", "LETTERS"):
-			eticheta = _("Simboluri") if key == "SYMBOLS" else _("Litere")
-			font = 3 if _aspectNou() else 4
 		# textul pe toata tasta (ca in tastatura obisnuita), dreptunghiul cu spatiul din jur
 		res.append(MultiContentEntryText(pos=(x, 0), size=(latime, inaltime), font=font, text=eticheta,
 			flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER, color=text, color_sel=text))
@@ -276,8 +266,6 @@ def VirtualKeyBoardEntryComponent(keys, selectedKey,shiftMode=False, marime=100)
 		elif key == "SPACE":
 			width = key_space.size().width()
 			res.append(MultiContentEntryPixmapAlphaTest(pos=(x, 0), size=(width, 45), png=key_space))
-			res.append(MultiContentEntryText(pos=(x, 0), size=(width, 45), font=4 if width < 100 else 0, text=_("Spațiu"),
-				flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER))
 		elif key == "OK":
 			width = key_ok.size().width()
 			res.append(MultiContentEntryPixmapAlphaTest(pos=(x, 0), size=(width, 45), png=key_ok))
@@ -291,8 +279,7 @@ def VirtualKeyBoardEntryComponent(keys, selectedKey,shiftMode=False, marime=100)
 			keyText = "\u25cc" + key if len(key) == 1 and "\u064b" <= key <= "\u0652" else key
 			res.extend((
 				MultiContentEntryPixmapAlphaTest(pos=(x, 0), size=(width, 45), png=key_bg),
-				MultiContentEntryText(pos=(x, 0), size=(width, 45), font=4 if key == "LETTERS" else 0,
-					text=_("Litere") if key == "LETTERS" else keyText, flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER)
+				MultiContentEntryText(pos=(x, 0), size=(width, 45), font=0, text=keyText, flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER)
 			))
 		
 		res.hdsTaste.append((x, width or 45))
@@ -408,7 +395,7 @@ class VirtualKeyBoard(Screen):
 			self["key_green"].setText(_("Confirmă"))
 			self["key_yellow"].setText(_("Shift"))
 			self["key_blue"].setText(_("Majuscule"))
-			self["locale"].setText(_("Locale: ") + self.lang.replace("en_EN", "en_US"))
+			self["locale"].setText("Locale: " + self.lang.replace("en_EN", "en_US"))
 
 	def hdsRosu(self):
 		return self.exit() if self.hdsNoua() else self.backClicked()
@@ -427,7 +414,7 @@ class VirtualKeyBoard(Screen):
 			self.buildVirtualKeyBoard()
 
 	def optiuniText(self):
-		return [(_("Simboluri / litere"), "simboluri"), (_("Limba tastaturii"), "limba"), (_("Început de rând"), "inceput"), (_("Sfârșit de rând"), "sfarsit"),
+		return [(_("Limba tastaturii"), "limba"), (_("Început de rând"), "inceput"), (_("Sfârșit de rând"), "sfarsit"),
 			(_("Cuvânt înapoi"), "cuvant-inapoi"), (_("Cuvânt înainte"), "cuvant-inainte"),
 			(_("Mărime tastatură: 100% (din fabrică)"), "marime-100"),
 			(_("Mărime tastatură: 125%"), "marime-125"), (_("Mărime tastatură: 150%"), "marime-150")]
@@ -440,28 +427,8 @@ class VirtualKeyBoard(Screen):
 		if alegere:
 			if alegere[1] == "limba":
 				self.switchLang()
-			elif alegere[1] == "simboluri":
-				self.hdsSimboluri()
 			else:
 				self.comandaText(alegere[1])
-
-	def hdsSimboluri(self):
-		self._hdsSimboluri = not getattr(self, "_hdsSimboluri", False)
-		if self._hdsSimboluri:
-			self._hdsSelectieLitere = self.selectedKey
-		else:
-			self.selectedKey = getattr(self, "_hdsSelectieLitere", self.selectedKey)
-		self.buildVirtualKeyBoard()
-
-	def hdsRanduri(self):
-		if getattr(self, "_hdsSimboluri", False):
-			return [
-				["EXIT", "!", '"', "№", "#", "$", "%", "&", "(", ")", "*", "BACKSPACE"],
-				["@", "/", "\\", ":", ";", "?", "+", "-", "=", "_", "~", "^"],
-				["[", "]", "{", "}", "<", ">", "|", "`", "€", "£", "¥", "§"],
-				["°", "©", "®", "…", "×", "÷", "0", "1", "2", "3", "4", "CLEAR"],
-				["SHIFT", "SPACE", ".", ",", "'", "LETTERS", "OK"]]
-		return self.shiftkeys_list if self.shiftMode else self.keys_list
 
 	def _campEditare(self):
 		from Components.Input import Input
@@ -481,9 +448,7 @@ class VirtualKeyBoard(Screen):
 		return camp
 
 	def comandaText(self, comanda):
-		if comanda == "simboluri":
-			self.hdsSimboluri()
-		elif comanda in ("marime-100", "marime-125", "marime-150"):
+		if comanda in ("marime-100", "marime-125", "marime-150"):
 			self.alegeMarime(int(comanda.split("-")[1]))
 		elif comanda in ("inceput", "sfarsit", "cuvant-inapoi", "cuvant-inainte", "caracter-inapoi", "caracter-inainte"):
 			self._campEditare().deplaseazaText(comanda)
@@ -568,7 +533,6 @@ class VirtualKeyBoard(Screen):
 		self["list"].l.setItemHeight(_inaltimeTaste() * taste // 100)
 		self["list"].l.setFont(0, gFont("Regular", (32 if self.hdsNoua() else 28) * taste // 100))
 		self["list"].l.setFont(3, gFont("Regular", 14 * taste // 100))
-		self["list"].l.setFont(4, gFont("Regular", 12 * taste // 100))
 		self["list"].l.setFont(1, gFont("Regular", (24 if self.hdsNoua() else 28 * 5 // 9) * taste // 100))
 		spatiu = _parametruTastatura("VirtualKeyboardNativeGeometry", (4, 6, 2))[0]
 		self["list"].l.setFont(2, fontPictograme("VirtualKeyboardIcons", 28 * taste // 100, max(12, 45 - 2 * int(spatiu)) * taste // 100))
@@ -692,7 +656,6 @@ class VirtualKeyBoard(Screen):
 			self._arataEditare()
 
 	def setLang(self):
-		self._hdsSimboluri = False
 		# Codurile scurte si cele cu cratima folosesc aceeasi asezare ca limba completa.
 		cod = (self.lang or "en_EN").replace('-', '_').split('_', 1)[0].lower()
 		self.lang = {"pl": "pl_PL", "ar": "ar_AE", "de": "de_DE", "es": "es_ES", "fi": "fi_FI", "sv": "sv_SE",
@@ -895,9 +858,6 @@ class VirtualKeyBoard(Screen):
 				["SHIFT", "SPACE", "OK"]]
 			self.lang = 'en_EN'
 			self.nextLang = 'de_DE'		
-		if self.hdsNoua() and self.lang == 'uk_UA':
-			for rows in (self.keys_list, self.shiftkeys_list):
-				rows[-1].insert(-1, "SYMBOLS")
 		if self.hdsNoua() and self.lang == 'en_EN':
 			self.keys_list = [
 				['`','1','2','3','4','5','6','7','8','9','0','-','=','BACKSPACE'],
@@ -945,7 +905,7 @@ class VirtualKeyBoard(Screen):
 			return r
 		if selectedKey is None:
 			selectedKey = self.selectedKey
-		self.k_list = self.hdsRanduri()
+		self.k_list = self.shiftkeys_list if self.shiftMode else self.keys_list
 		# Limba noua poate avea mai putine taste pe rand. Selectia desenata si cea folosita la OK raman identice.
 		rand, coloana = divmod(max(0, selectedKey), self.hdsColoane())
 		rand = min(rand, len(self.k_list) - 1)
@@ -953,9 +913,22 @@ class VirtualKeyBoard(Screen):
 		selectedKey = self.selectedKey
 		self.max_key = (len(self.k_list) - 1) * self.hdsColoane() + len(self.k_list[-1]) - 1
 		
-		for keys in self.k_list:
-			list.append(intrare(keys, selectedKey if 0 <= selectedKey < self.hdsColoane() else -1, self.shiftMode))
-			selectedKey -= self.hdsColoane()
+		if self.shiftMode:
+			self.k_list = self.shiftkeys_list
+			for keys in self.k_list:
+				if selectedKey < self.hdsColoane() and selectedKey > -1:
+					list.append(intrare(keys, selectedKey,True))
+				else:
+					list.append(intrare(keys, -1,True))
+				selectedKey -= self.hdsColoane()
+		else:
+			self.k_list = self.keys_list
+			for keys in self.k_list:
+				if selectedKey < self.hdsColoane() and selectedKey > -1:
+					list.append(intrare(keys, selectedKey))
+				else:
+					list.append(intrare(keys, -1))
+				selectedKey -= self.hdsColoane()
 
 		# in place only when the keys, Shift and the size are the ones of the last build (only the chosen key moved);
 		# another language, Shift or size goes through setList as before
@@ -1016,7 +989,10 @@ class VirtualKeyBoard(Screen):
 	def okClicked(self):
 		if self.modTastatura:
 			return self.ok()
-		list = self.hdsRanduri()
+		if self.shiftMode:
+			list = self.shiftkeys_list
+		else:
+			list = self.keys_list
 		
 		selectedKey = self.selectedKey
 
@@ -1032,8 +1008,6 @@ class VirtualKeyBoard(Screen):
 
 		if text is None:
 			return
-		if text in ("SYMBOLS", "LETTERS"):
-			return self.hdsSimboluri()
 		if text not in ("EXIT", "BACKSPACE", "CLEAR", "SHIFT", "OK") and self._secretOprit():
 			return
 
@@ -1168,7 +1142,7 @@ class VirtualKeyBoard(Screen):
 		return max(len(row) for row in self.keys_list) if self.hdsNoua() else 12
 
 	def hdsMuta(self, dx, dy):
-		rows = self.hdsRanduri()
+		rows = self.shiftkeys_list if self.shiftMode else self.keys_list
 		stride = self.hdsColoane()
 		r, c = divmod(self.selectedKey, stride)
 		r = min(r, len(rows)-1)

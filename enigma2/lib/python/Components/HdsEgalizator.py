@@ -1268,10 +1268,10 @@ def detaliuTehnic(st):
 
 
 # numele pe intelesul oricui al elementelor GStreamer (cele brute raman in „Text brut”)
-NUME_DECODOR = {"mpg123audiodec": N_("decodor MPEG audio"), "avdec_mp2float": N_("decodor MPEG audio"), "faad": N_("decodor AAC"),
-	"avdec_aac": N_("decodor AAC"), "avdec_aac_latm": N_("decodor AAC"), "fdkaacdec": N_("decodor AAC")}
-NUME_STARE = {"oprit": N_("Oprit"), "porneste": N_("Pornește"), "merge": N_("Merge"), "fara-date": N_("Așteaptă sunet de la post"),
-	"eroare": N_("Sunetul s-a întors pe placa de sunet"), "proba-gata": N_("Proba s-a terminat")}
+NUME_DECODOR = {"mpg123audiodec": u"decodor MPEG audio", "avdec_mp2float": u"decodor MPEG audio", "faad": u"decodor AAC",
+	"avdec_aac": u"decodor AAC", "avdec_aac_latm": u"decodor AAC", "fdkaacdec": u"decodor AAC"}
+NUME_STARE = {"oprit": u"Oprit", "porneste": u"Pornește", "merge": u"Merge", "fara-date": u"Așteaptă sunet de la post",
+	"eroare": u"Sunetul s-a întors pe placa de sunet", "proba-gata": u"Proba s-a terminat"}
 
 
 def _nr(v, zecimale=1):
@@ -1279,7 +1279,8 @@ def _nr(v, zecimale=1):
 
 
 def randuriTehnice(st, posturi_tinute=0):
-	"""Datele tehnice pentru web, traduse la citire: [eticheta, valoarea], in cuvinte si unitati."""
+	"""Datele tehnice pentru web („Pentru probe și potriviri”), pe randuri [eticheta, valoarea], in cuvinte si unitati;
+	pagina e numai in romana, ca celelalte pagini noi."""
 	m = st or {}
 	rez = []
 
@@ -1287,53 +1288,53 @@ def randuriTehnice(st, posturi_tinute=0):
 		if valoare not in (None, u"", ""):
 			rez.append([eticheta, valoare])
 	stare = m.get("stare")
-	rand(_t("Starea"), _t(NUME_STARE[stare]) if stare in NUME_STARE else stare)
+	rand(u"Starea", NUME_STARE.get(stare, stare))
 	if stare == "eroare" and m.get("motiv"):
-		rand(_t("De ce"), textMotiv(m.get("motiv")))
+		rand(u"De ce", textMotiv(m.get("motiv")))
 	if m.get("codec"):
 		debit = u""
 		if m.get("debit"):
-			debit = (_t(", cam %d kbit/s") if m.get("debit_aprox") else _t(", %d kbit/s")) % m.get("debit")
-		rand(_t("Sunetul postului"), m.get("codec") + debit)
+			debit = (u", cam %d kbit/s" if m.get("debit_aprox") else u", %d kbit/s") % m.get("debit")
+		rand(u"Sunetul postului", m.get("codec") + debit)
 	if m.get("decodor"):
-		rand(_t("Decodorul"), _t(NUME_DECODOR.get(m.get("decodor"), N_("decodor audio"))) +
-			(_t(", cadrele LATM trecute prin ADTS") if m.get("latm_prin_adts") else u""))
+		rand(u"Decodorul", NUME_DECODOR.get(m.get("decodor"), u"decodor audio") +
+			(u", cadrele LATM trecute prin ADTS" if m.get("latm_prin_adts") else u""))
 	if m.get("esantionare"):
 		canale = m.get("canale") or 0
-		rand(_t("Eșantionarea"), u"%s kHz, %s" % (_virgula(m["esantionare"] / 1000.0, 1).replace(",0", ""),
-			_t("mono") if canale == 1 else (_t("stereo") if canale == 2 else _t("%d canale") % canale)))
+		rand(u"Eșantionarea", u"%s kHz, %s" % (_virgula(m["esantionare"] / 1000.0, 1).replace(",0", ""),
+			u"mono" if canale == 1 else (u"stereo" if canale == 2 else u"%d canale" % canale)))
 	if m.get("procesor") is not None:
-		rand(_t("Procesorul folosit"), _t("%s%% dintr-un nucleu") % _nr(m.get("procesor", 0.0)))
+		rand(u"Procesorul folosit", u"%s%% dintr-un nucleu" % _nr(m.get("procesor", 0.0)))
 	if m.get("tampon_ms"):
-		rand(_t("Tamponul din fața plăcii"), u"%d ms" % int(round(m["tampon_ms"])))
+		rand(u"Tamponul din fața plăcii", u"%d ms" % int(round(m["tampon_ms"])))
 	if m.get("abatere_ppm") is not None and m.get("codec"):
-		rand(_t("Potrivirea ceasului"), _t("%s milionimi") % _nr(m["abatere_ppm"], 0))
+		rand(u"Potrivirea ceasului", u"%s milionimi" % _nr(m["abatere_ppm"], 0))
 	if m.get("goluri") is not None and m.get("codec"):
-		rand(_t("Goluri de sunet"), u"%d" % m["goluri"])
+		rand(u"Goluri de sunet", u"%d" % m["goluri"])
 	if m.get("castig_inainte_db") is not None and m.get("codec"):
-		rand(_t("Câștigul scăzut înainte"), u"%s dB" % _nr(m["castig_inainte_db"]))
+		rand(u"Câștigul scăzut înainte", u"%s dB" % _nr(m["castig_inainte_db"]))
 	iesire = m.get("iesire") or u""
 	if iesire == u"alsa:default":
-		rand(_t("Ieșirea"), _t("placa de sunet a receptorului"))
+		rand(u"Ieșirea", u"placa de sunet a receptorului")
 	elif iesire.startswith(u"alsa:"):
-		rand(_t("Ieșirea"), _t("placa de sunet „%s” (probă)") % iesire[5:])
+		rand(u"Ieșirea", u"placa de sunet „%s” (probă)" % iesire[5:])
 	elif iesire.startswith(u"wav:"):
-		rand(_t("Ieșirea"), _t("fișier WAV (probă)"))
+		rand(u"Ieșirea", u"fișier WAV (probă)")
 	if m.get("sesiune_tv"):
-		rand(_t("Sincronul cu imaginea"), u"%s ms" % _nr(m.get("sincron_tv_ms", 0.0), 0))
+		rand(u"Sincronul cu imaginea", u"%s ms" % _nr(m.get("sincron_tv_ms", 0.0), 0))
 		if m.get("ceas_imagine_sursa") == "placa":
 			# HiSilicon: ceasul imaginii aratate din sincronul placii; PTS-ul decodorului ramane numai pentru comparatie
-			rand(_t("Ceasul imaginii"), _t("din sincronul plăcii, în ms") if m.get("ceas_imagine") else _t("încă necitit"))
+			rand(u"Ceasul imaginii", u"din sincronul plăcii, în ms" if m.get("ceas_imagine") else u"încă necitit")
 			if m.get("ceas_decodor_fata_de_placa_ms") is not None:
-				rand(_t("PTS-ul decodorului față de imagine"), u"%s ms" % _nr(m["ceas_decodor_fata_de_placa_ms"], 0))
+				rand(u"PTS-ul decodorului față de imagine", u"%s ms" % _nr(m["ceas_decodor_fata_de_placa_ms"], 0))
 		else:
-			rand(_t("Ceasul imaginii"), _t({1: N_("citit de la decodor, în ms"), 90: N_("citit de la decodor, la 90 kHz")}.get(
-				m.get("ceas_imagine"), N_("încă necitit"))))
-		rand(_t("Tăceri și aruncări la potrivire"), u"%d, %d" % (m.get("taceri_tv", 0), m.get("aruncari_tv", 0)))
+			rand(u"Ceasul imaginii", {1: u"citit de la decodor, în ms", 90: u"citit de la decodor, la 90 kHz"}.get(
+				m.get("ceas_imagine"), u"încă necitit"))
+		rand(u"Tăceri și aruncări la potrivire", u"%d, %d" % (m.get("taceri_tv", 0), m.get("aruncari_tv", 0)))
 	if m.get("ceas_tv"):
-		rand(_t("Ceasul imaginii la TV (STC)"), _t({u"da": N_("driverul îl dă"), u"nu": N_("driverul nu îl dă")}.get(
-			m["ceas_tv"], N_("nu s-a putut citi"))))
-	rand(_t("Posturi cu reglaje proprii"), u"%d" % (posturi_tinute or 0))
+		rand(u"Ceasul imaginii la TV (STC)", {u"da": u"driverul îl dă", u"nu": u"driverul nu îl dă"}.get(
+			m["ceas_tv"], u"nu s-a putut citi"))
+	rand(u"Posturi cu reglaje proprii", u"%d" % (posturi_tinute or 0))
 	return rez
 
 

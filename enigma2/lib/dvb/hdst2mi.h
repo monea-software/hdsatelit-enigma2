@@ -26,15 +26,6 @@ namespace hdst2mi
 {
 	enum { MAX_FE = 16 };
 
-	/* Fluxul brut si fiecare pereche PLP/PID sunt multiplexuri diferite pe aceeasi purtatoare.
-	 * Fara PLP activ, PID-ul ramas implicit nu schimba identitatea transponderului. */
-	inline bool aceeasiSelectie(int plp_a, int pid_a, int plp_b, int pid_b)
-	{
-		const bool activ_a = plp_a >= 0 && plp_a <= 255;
-		const bool activ_b = plp_b >= 0 && plp_b <= 255;
-		return activ_a == activ_b && (!activ_a || (plp_a == plp_b && pid_a == pid_b));
-	}
-
 	/* Campurile T2-MI ale transponderului ajung la driver (aceeasi poarta ca in setFrontend: PLP 0..255, PID 1..0x1FFE,
 	 * numai la DVB-S2). Functie pura. */
 	inline bool areT2mi(bool dvbs2, int t2mi_plp_id, int t2mi_pid)

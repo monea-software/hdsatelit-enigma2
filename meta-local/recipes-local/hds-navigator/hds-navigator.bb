@@ -103,31 +103,9 @@ PV = "0.7.0"
 # r44.uni1: reuneste TD2 cu cache, redare si ASR1.
 # Prima pagina HbbTV poate fi gata dupa show() si un cadru, inaintea resurselor lente.
 # r50: bounded hidden application retention after media and decoder release.
-# r51 (NAV0512A, 05.12.2026): PR compactat. Cu sufixele lipite lot dupa lot (baza r50.uni1... plus 24 de PR:append)
-# versiunea ajunsese la 207 de semne si numele IPK la 252 (hds-navigator-dbg pe cortexa15hf-neon-vfpv4): peste ce primesc
-# receptorul (HdsActualizari._FISIER_IPK: nume de fisier de cel mult 205 semne) si poarta aduna (feed_actualizare._VERSIUNE:
-# versiune de cel mult 128). Un singur rand respins face receptorul sa refuze TOT planul de actualizare (PBA0412A, la A5).
-# r51 iese la opkg mai nou decat 0.7.0-r50 (re-etichetarea A5 pe feed), decat orice 0.7.0-r50.* si decat 0.7.0-r49.*
-# publicat (51 > 50 > 49 ca numere). DE AICI INAINTE un lot nou urca numarul (r52, r53, ...) si isi scrie fisa in
-# comentariu, nu mai lipeste sufixe cu PR:append; poarta seriei r10 (poarta_a5.py) si test_nav0512a_lungime_080 opresc
-# orice versiune peste 128 sau nume de fisier peste 205.
-# Istoria PR-ului pana la r51 sta in randurile "# PR-ISTORIE:" (baza, apoi fiecare fost PR:append langa nota lui, in
-# ordine); lipite dau versiunea veche intreaga, 0.7.0-r50.uni1.tdn0112l1.tdn0112m.tdn0112k.td8b1.codec1.drm1.health1.tdr2.tdr3.cod4b1.tdr7.spatial1.bara1.cadre1.acces1.tdr6.asi1.dsh1.fix3.yts0312a1.tdn8lcn1.tdn9nav1.tdn0212d1.lan0212b1.nov1.hbb0312a1.ytv1.
-# Nu mai intra in versiune; probele le citesc ca istorie.
-# r52 (WEB0512A, 05.12.2026; TODO 05.12 12:42, AS470/AS463): (1) erorile JavaScript ale paginii ("hds-navigator: pagina:")
-# si in modul aplicatie, nu numai in HbbTV (Netflix si YouTube TV din meniu n-aveau jurnal JS), cu plafonul de mesaje pe
-# secunda pus si in pagina; (2) optiunea --fara-abateri-site (webkit_settings_set_enable_site_specific_quirks oprit): cardul
-# cu --agent isi pastreaza agentul si pe site-urile unde WebKit il schimba (www.netflix.com -> Firefox armv7l); fara optiune,
-# ca pana acum; (3) scriptul cardului Netflix pe wpe, netflix-fara-vp9.js, in /usr/share/hds-navigator/aplicatii.
-# r53 (AS540/AS541, 06.12.2026, asistentele 069577 si 482374, SF8008 0.8.0): postrm-ul facea "install -d /etc/enigma2", dar pe
-# receptor nu exista comanda install (busybox fara appletul install, coreutils nu e in imagine); cu "set -e" pus de OE scriptul
-# se oprea cu 127 inainte de touch, deci semnul hds-navigator-scos nu se scria, opkg dadea cod 255, iar NAV10
-# (navigatorAutomat) punea navigatorul la loc la urmatoarea pornire a interfetei sau la primul zap. Acum "mkdir -p" (busybox).
-# PR-ISTORIE: r50.uni1.tdn0112l1.tdn0112m.tdn0112k
-PR = "r53"
+PR = "r50.uni1.tdn0112l1.tdn0112m.tdn0112k"
 
-SRC_URI = "file://hds-navigator.c file://hds-public-html.h file://hds-hbbtv.js file://hds-video-fallback.js \
-           file://netflix-fara-vp9.js"
+SRC_URI = "file://hds-navigator.c file://hds-public-html.h file://hds-hbbtv.js file://hds-video-fallback.js"
 S = "${UNPACKDIR}"
 
 # freetype: textele de ajutor desenate de lansator peste pagina (libfreetype6 e deja in imagine, a enigma2)
@@ -147,7 +125,7 @@ USERADD_PARAM:${PN} = "--system --home-dir /var/lib/hds-navigator --no-create-ho
 do_configure[noexec] = "1"
 
 do_compile() {
-    if grep -q "$(printf '\r')" ${S}/hds-navigator.c ${S}/hds-hbbtv.js ${S}/netflix-fara-vp9.js; then
+    if grep -q "$(printf '\r')" ${S}/hds-navigator.c ${S}/hds-hbbtv.js; then
         bbfatal "hds-navigator: sursa are sfarsit de rand CRLF"
     fi
     ${CC} ${CFLAGS} ${LDFLAGS} -std=gnu11 -Wall -Wextra -Werror=implicit-function-declaration \
@@ -163,9 +141,6 @@ do_install() {
     install -m 0755 ${B}/hds-navigator ${D}${bindir}/hds-navigator
     install -m 0644 ${S}/hds-hbbtv.js ${D}${datadir}/hds-navigator/hds-hbbtv.js
     install -m 0644 ${S}/hds-video-fallback.js ${D}${datadir}/hds-navigator/hds-video-fallback.js
-    # scripturile cardurilor din meniul Aplicatii (HdsAplicatii.DOSAR_SCRIPTURI)
-    install -d ${D}${datadir}/hds-navigator/aplicatii
-    install -m 0644 ${S}/netflix-fara-vp9.js ${D}${datadir}/hds-navigator/aplicatii/netflix-fara-vp9.js
 }
 
 FILES:${PN} = "${bindir}/hds-navigator ${datadir}/hds-navigator"
@@ -174,11 +149,10 @@ FILES:${PN} = "${bindir}/hds-navigator ${datadir}/hds-navigator"
 RDEPENDS:${PN} = "wpewebkit ttf-dejavu-sans ttf-dejavu-serif"
 RDEPENDS:${PN} += "gstreamer1.0-libav hds-software-video"
 
-# Alegerea explicita de a scoate aplicatia ramane dupa repornire (NAV10). Pe receptor numai comenzi busybox: fara install
-# (r53, AS540: "install: command not found" oprea scriptul inainte de semn).
+# Alegerea explicita de a scoate aplicatia ramane dupa repornire (NAV10).
 pkg_postrm:${PN}() {
     if [ -z "$D" ] && [ "$1" = "remove" ]; then
-        mkdir -p /etc/enigma2
+        install -d /etc/enigma2
         touch /etc/enigma2/hds-navigator-scos
     fi
 }
@@ -188,57 +162,47 @@ pkg_postinst:${PN}:append() {
     fi
 }
 
-# PR-ISTORIE: .td8b1
-# PR-ISTORIE: .codec1
+PR:append = ".td8b1"
+PR:append = ".codec1"
 
-# PR-ISTORIE: .drm1
-# PR-ISTORIE: .health1
+PR:append = ".drm1"
+PR:append = ".health1"
 
-# PR-ISTORIE: .tdr2
+PR:append = ".tdr2"
 
-# PR-ISTORIE: .tdr3
+PR:append = ".tdr3"
 # COD4B: software video stays in the page through the guarded local relay.
-# PR-ISTORIE: .cod4b1
+PR:append = ".cod4b1"
 
 # TDR7: diagnosticulDRM si timpiiDASH, peste toate repararile unite.
-# PR-ISTORIE: .tdr7
-# PR-ISTORIE: .spatial1
-# PR-ISTORIE: .bara1
-# PR-ISTORIE: .cadre1
-# PR-ISTORIE: .acces1
+PR:append = ".tdr7"
+PR:append = ".spatial1"
+PR:append = ".bara1"
+PR:append = ".cadre1"
+PR:append = ".acces1"
 
 # TDR6: diagnosticul resurselor si textul nativ, peste toate completarile unite.
-# PR-ISTORIE: .tdr6
+PR:append = ".tdr6"
 
 # Reluarea HbbTV dupa eroarea de decodare, fara schimbarea setarilor.
-# PR-ISTORIE: .asi1
+PR:append = ".asi1"
 
 # DASH first; the verified HLS source remains a fallback.
-# PR-ISTORIE: .dsh1
+PR:append = ".dsh1"
 
 # FIX3: pozitia si evenimentele paginii la reluarea dupa o eroare MSE.
-# PR-ISTORIE: .fix3
-
-# Pagina TV pe MIPS: desen redus si miscari reduse numai pe procesor.
-# PR-ISTORIE: .yts0312a1
+PR:append = ".fix3"
 
 # LCN-ul real separa Social TV de corectia Caliente; nota MIT este neschimbata, mutata cu5randuri.
-# PR-ISTORIE: .tdn8lcn1
+PR:append = ".tdn8lcn1"
 # TDN9: rezerva sagetilor in hub-ul Nove/Giallo, fara a schimba navigarea care functioneaza.
-# PR-ISTORIE: .tdn9nav1
+PR:append = ".tdn9nav1"
 # TDN0212D: puntea dash.js reia o singura data filmul cazut inainte de prima imagine; nota MIT neschimbata, mutata cu 32 de randuri.
-# PR-ISTORIE: .tdn0212d1
+PR:append = ".tdn0212d1"
 # LAN0212B: reluarea MSE cand eroarea cod 3 vine inaintea raspunsului la manifestul HLS (RTL 102.5 JUMP / Caliente); nota MIT neschimbata, mutata cu 37 de randuri.
-# PR-ISTORIE: .lan0212b1
+PR:append = ".lan0212b1"
 # nov1 (NOV0212A): FBIOPAN_DISPLAY dupa desen pe driverul hifb fara /proc/msp/hifb0 (Novaler Multibox: televizorul
 # ramanea pe ecranul de incarcare 50 %); pe celelalte drivere nimic schimbat; --pan-dupa-desen auto|da|nu.
 # REV-UNI-R7 (03.12.2026): sufixul sta la coada, ca toate celelalte; pus in PR = "..." iesea ...tdn0112k.nov1.td8b1..., pe care
 # opkg il compara MAI MIC decat ...tdn0112k.td8b1... din runda 6 ("nov" < "td"; test_rev_uni_r7_navigator_pr_080).
-# PR-ISTORIE: .nov1
-
-# Intrare neblocanta, repetari HbbTV confirmate de pagina si navigare Rai directa.
-# PR-ISTORIE: .hbb0312a1
-# YTV0412A (AS435, Vu+ Solo4K): hds-video-fallback.js refuza pe paginile YouTube codecurile din window.hdsCodecuriFaraPlaca
-# (pus de lansator.py prin --script, dupa sablonul dvbvideosink: VP9 pe placile fara VP9, AV1 pe toate), ca filmul sa
-# ceara H.264 (sau VP9 unde placa il are). Fara lista, nimic schimbat. Sufixul la coada (REV-UNI-R7).
-# PR-ISTORIE: .ytv1
+PR:append = ".nov1"

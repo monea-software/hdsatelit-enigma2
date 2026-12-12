@@ -89,14 +89,7 @@ def stare(T=None, R=None, **cai):
 	except Exception as eroare:
 		rez["rezolutie"] = {"se_alege": False, "eroare": str(eroare)}
 	rez["result"] = True
-	rez["progres_colorat"] = bool(_progres(cai.get("config")).value)
 	return rez
-
-
-def _progres(config=None):
-	if config is None:
-		from Components.config import config
-	return config.skin.progres_colorat
 
 
 def seteazaRezolutie(argumente, R=None, config=None, sesiune=None, **cai):
@@ -120,18 +113,6 @@ def seteazaRezolutie(argumente, R=None, config=None, sesiune=None, **cai):
 
 def seteaza(argumente, T=None, config=None, configfile=None, sesiune=None, **cai):
 	"""POST /api/theme-tv-set."""
-	if "progres_colorat" in argumente:
-		valoare = argumente["progres_colorat"]
-		if valoare not in ("0", "1") or "tema" in argumente:
-			return {"result": False, "message": _t("Alege Da sau Nu pentru bara de progres colorată.")}
-		setare = _progres(config)
-		setare.value = valoare == "1"
-		setare.save()
-		if configfile is None:
-			from Components.config import configfile
-		configfile.save()
-		return {"result": True, "progres_colorat": bool(setare.value),
-			"message": _t("Alegerea barei de progres a fost salvată.")}
 	T = _tema(T)
 	mod = argumente.get("aplicare", "pornire")
 	if mod not in ("acum", "pornire"):
@@ -415,14 +396,6 @@ PAGINA = """<!DOCTYPE html>
   .alegeri{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 0;}
   .alegeri button{min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--bordura);background:var(--panou);color:inherit;font:inherit;cursor:pointer;}
   .alegeri button.aleasa{border-color:var(--albastru);box-shadow:0 0 0 1px var(--albastru);}
-  .progres-exemplu{height:12px;background:#2a3350;border-radius:6px;overflow:hidden;position:relative;}
-  .progres-exemplu i{position:absolute;inset:0;border-radius:6px;}
-  .progres-exemplu i.epg{background:linear-gradient(to right,#4fd18b 0%,#f1c40f 33.333333%,#f5902d 66.666667%,#ff6b5e 100%);}
-  .progres-exemplu i.signal,.progres-exemplu i.quality{background:linear-gradient(to right,#ff6b5e 0%,#f5902d 33.333333%,#f1c40f 66.666667%,#4fd18b 100%);}
-  .progres-exemplu i.uniform{background:#9fb4ff;}
-  .progres-exemplu i.quality.uniform{background:#4fd18b;}
-  .progres-rand{display:grid;grid-template-columns:1fr 70px;gap:12px;align-items:center;}
-  #bare label{display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
 </style>
 </head>
 <body>
@@ -435,18 +408,6 @@ PAGINA = """<!DOCTYPE html>
 <div id="continut" class="ascuns">
   <p class="mesaj eroare ascuns" id="altSkin"></p>
   <div class="teme" id="teme"></div>
-  <section class="card rezolutie" id="bare">
-    <h2>Bara de progres colorată</h2>
-    <label>Alegerea de pe receptor <select id="progresColorat"><option value="1">Da</option><option value="0">Nu</option></select></label>
-    <p class="descriere">Previzualizare cu valori de exemplu. Emisiunea trece de la verde la roșu; semnalul, de la roșu la verde. Cu Nu, rămâne culoarea uniformă a temei.</p>
-    <label>Valoare de exemplu <input id="progresExemplu" type="range" min="0" max="100" value="50"></label>
-    <span>Emisiune</span>
-    <div class="progres-rand"><div class="progres-exemplu"><i id="progresEpg"></i></div><output id="progresEpgNumar"></output></div>
-    <span>Semnal</span>
-    <div class="progres-rand"><div class="progres-exemplu"><i id="progresSemnal"></i></div><output id="progresSemnalNumar"></output></div>
-    <span>Calitate</span>
-    <div class="progres-rand"><div class="progres-exemplu"><i id="progresCalitate"></i></div><output id="progresCalitateNumar"></output></div>
-  </section>
   <div class="repornire ascuns" id="repornire">
     <span id="repornire_text"></span>
     <button type="button" id="reporneste">Repornește interfața acum</button>
@@ -494,35 +455,7 @@ function cerere(cale, metoda, date){
   });
 }
 function mesaj(text, eroare){ var m = $("mesaj"); m.textContent = text || ""; m.classList.toggle("eroare", !!eroare); }
-function baraExemplu(id, valoare, rol){
-  var valida = typeof valoare === "number" && Number.isFinite(valoare);
-  var procent = valida ? Math.max(0, Math.min(100, valoare)) : 0;
-  var b = $(id), colorat = $("progresColorat").value === "1";
-  b.className = rol + (colorat ? "" : " uniform");
-  // Keep the full ramp and clip the visible part, including its rounded moving end.
-  b.style.clipPath = "inset(0 " + (100 - procent) + "% 0 0 round 6px)";
-  b.parentElement.nextElementSibling.textContent = valida ? procent + "%" : "Indisponibil";
-}
-function previzualizeazaBare(){
-  var v = Number($("progresExemplu").value);
-  baraExemplu("progresEpg", v, "epg");
-  baraExemplu("progresSemnal", v, "signal");
-  baraExemplu("progresCalitate", v, "quality");
-}
-$("progresExemplu").addEventListener("input", previzualizeazaBare);
-$("progresColorat").addEventListener("change", function(){
-  var b = $("progresColorat"), q = new URLSearchParams();
-  q.set("progres_colorat", b.value); b.disabled = true;
-  cerere("/api/theme-tv-set", "POST", q).then(function(d){
-    if(typeof d.progres_colorat === "boolean"){ b.value = d.progres_colorat ? "1" : "0"; }
-    mesaj(d.message, !d.result); previzualizeazaBare();
-    if(!d.result){ citeste(); }
-  }).catch(function(){ mesaj("Receptorul nu răspunde.", true); citeste(); })
-    .finally(function(){ b.disabled = false; });
-});
 function arata(d){
-  $("progresColorat").value = d.progres_colorat ? "1" : "0";
-  previzualizeazaBare();
   var c = $("teme"); c.textContent = "";
   d.teme.forEach(function(t){
     var card = document.createElement("section"); card.className = "card" + (t.aleasa ? " aleasa" : "");
@@ -675,12 +608,6 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
-		N_("Bara de progres colorată"),
-		N_("Alegerea de pe receptor"),
-		N_("Da"), N_("Nu"),
-		N_("Previzualizare cu valori de exemplu. Emisiunea trece de la verde la roșu; semnalul, de la roșu la verde. Cu Nu, rămâne culoarea uniformă a temei."),
-		N_("Valoare de exemplu"),
-		N_("Emisiune"), N_("Semnal"), N_("Calitate"),
 		N_("Aplică acum repornește interfața. La următoarea pornire păstrează alegerea fără repornire."),
 		N_("Tema interfeței de pe televizor"),
 		N_("Vremea pe televizor și pe afișaj"),
@@ -699,7 +626,6 @@ TEXTE_PAGINA = {
 			"televizor, în __DRUM_MENIU__."),
 	),
 	"js": (
-		N_("Indisponibil"),
 		N_("Aplică acum"),
 		N_("La următoarea pornire"),
 		N_("browser deconectat"),

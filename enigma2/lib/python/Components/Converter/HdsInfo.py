@@ -64,60 +64,6 @@ def _event_bits():
 _EVBITS = _event_bits()
 
 
-# Numai valori Python, pentru notificarile sincrone ale aceleiasi pagini.
-# Ceasul de 0 ms incheie fotografia inaintea urmatoarei ture a interfetei.
-_citiri_pagina = {}
-_ceas_pagina = [None]
-_eveniment_pagina = [None]
-_MAX_CITIRI_PAGINA = 16
-
-
-def golesteCitiriPagina():
-	_citiri_pagina.clear()
-	_eveniment_pagina[0] = None
-
-
-def invalideazaCitiriPagina(what):
-	"""Un eveniment/refresh nou invalideaza si fotografia fara eveniment a paginii."""
-	if _eveniment_pagina[0] is not what:
-		_citiri_pagina.clear()
-		_eveniment_pagina[0] = what
-
-
-def cititorPagina(source, what=None):
-	"""Cititor comun pe o tura GUI; fara obiecte native pastrate intre apeluri."""
-	if what is not None:
-		invalideazaCitiriPagina(what)
-		return C.Reader(source, what)
-	try:
-		from threading import current_thread, main_thread
-		from weakref import ref
-		from Components.config import config
-		if current_thread() is not main_thread():
-			return C.Reader(source, None)
-		cheie = (ref(source), C.page_active(), C.page_valid(), C.page_hidden(1),
-			getattr(C, "_pages", {}).get("t0"), config.skin.primary_skin.value)
-		ceas = _ceas_pagina[0]
-		if ceas is None:
-			from enigma import eTimer
-			ceas = eTimer()
-			ceas.callback.append(golesteCitiriPagina)
-			_ceas_pagina[0] = ceas
-		if not _citiri_pagina:
-			ceas.start(0, True)
-		f = _citiri_pagina.get(cheie)
-		r = C.Reader(source, None)
-		if f is None:
-			if len(_citiri_pagina) >= _MAX_CITIRI_PAGINA:
-				golesteCitiriPagina()
-			_citiri_pagina[cheie] = r.f
-		else:
-			r.f = f
-		return r
-	except (ImportError, AttributeError, TypeError):
-		return C.Reader(source, None)
-
-
 def _cam_events():
 	"""Evenimentele care conteaza pentru CAM: valoare -> nume."""
 	names = {}
@@ -1239,21 +1185,13 @@ class HdsInfo(Converter):
 	def _on_page(self):
 		"""Chemat de HdsCommon.page_set cand pagina acestui convertor intra sau iese de pe ecran."""
 		try:
-			vechi = self._val
 			self._val = None
-			# page_set nu transmite un eveniment comun ca page_refresh.
-			self._cititor = cititorPagina(self.source)
 			self._what = None
-			if vechi is not None and self._get() == vechi:
-				self._rearm()
-				return
 			Converter.changed(self, (self.CHANGED_ALL,))
 			self._rearm()
 		except Exception as e:
 			if C is not None:
 				C.log_once("page", e)
-		finally:
-			self._cititor = None
 
 	def _on_refresh(self, what):
 		"""Chemat de HdsCommon.page_refresh dupa o alegere din afisaj: acelasi `what` pentru toata pagina, deci
@@ -1376,7 +1314,7 @@ class HdsInfo(Converter):
 				v = EMPTY
 			elif self._label is not None:
 				self._gen = C.lang_gen()
-				r = (self._cititor or cititorPagina(self.source, self._what)) if (self._filters or self._ifvalue) else None
+				r = C.Reader(self.source, self._what) if (self._filters or self._ifvalue) else None
 				if self._filters and not C.filter_ok(r, self._filters):
 					v = EMPTY
 				elif self._ifvalue is not None and not getattr(self, self._ifvalue)(r):
@@ -1389,7 +1327,7 @@ class HdsInfo(Converter):
 						t = C.upper(t)
 					v = (C.out(C.ltr(t)), bool(t))
 			elif self._fn is not None:
-				r = self._cititor if self._cititor is not None else cititorPagina(self.source, self._what)
+				r = self._cititor if self._cititor is not None else C.Reader(self.source, self._what)
 				if self._filters and not C.filter_ok(r, self._filters):
 					self._due = None
 					res = None

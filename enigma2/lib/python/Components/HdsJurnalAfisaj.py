@@ -55,26 +55,9 @@ def textMod(valori, ok, atins):
 	return _("aplicat %s | %s") % (" ".join(parti) if parti else "-", rez)
 
 
-def textModJurnal(valori, ok, atins):
-	"""Diagnostic din valorile brute, independent de limba interfetei."""
-	parti = []
-	for k in sorted(valori):
-		v = valori[k]
-		if v in (None, ""):
-			continue
-		parti.append("%s=%s" % (k, "da" if v is True else ("nu" if v is False else v)))
-	rez = "primit" if ok else ("modul refuzat de driver" if atins is False else "o setare refuzată de driver")
-	return "aplicat %s | %s" % (" ".join(parti) if parti else "-", rez)
-
-
-def _motivContext(context, implicit):
-	# Contextul vechi nu expune cauza bruta. Nu reconstruim cauza din traducere.
-	return context.get("motiv_jurnal") or implicit
-
-
 def modAplicat(valori, ok, atins):
 	try:
-		text = textModJurnal(valori or {}, ok, atins)
+		text = textMod(valori or {}, ok, atins)
 		if text != _ultimMod[0]:
 			_ultimMod[0] = text
 			(HdsJurnal.info if ok else HdsJurnal.avert)("hdmi", "mod", text)
@@ -111,46 +94,35 @@ def _format(text):
 	return mod_tv(t)
 
 
-def N_(text):
-	"""Marcaj pentru catalog; diagnosticul pastreaza mesajul sursa."""
-	return text
-
-
-def _compara(proba, context):
+def compara(proba, context):
 	"""Coerenta campurilor expuse; nu constituie o masurare a claritatii televizorului."""
 	for nod, ales in context.get("rate_asteptate", {}).items():
 		valoare = (proba.get("moduri") or {}).get(nod)
 		if not valoare:
-			return None, N_("fișierele de rată nu se pot verifica")
+			return None, _("fișierele de rată nu se pot verifica")
 		if valoare != ales:
-			return False, N_("fișierele de rată diferă de setarea aleasă")
+			return False, _("fișierele de rată diferă de setarea aleasă")
 	mod = _format(proba.get("disp"))
 	asteptate = {_format(m) for m in context.get("moduri_asteptate", (context.get("mod"),))}
 	if mod is None or None in asteptate or not asteptate:
-		return None, N_("formatul nu se poate compara")
+		return None, _("formatul nu se poate compara")
 	if mod not in asteptate:
-		return False, N_("formatul efectiv diferă de cel ales")
+		return False, _("formatul efectiv diferă de cel ales")
 	gp0 = proba.get("gp0")
 	if gp0 is None:
-		return None, N_("geometria GP0 lipsește")
+		return None, _("geometria GP0 lipsește")
 	if tuple(gp0) != (0, 0, mod[0], mod[1]):
-		return False, N_("geometria GP0 diferă de ieșirea aleasă")
+		return False, _("geometria GP0 diferă de ieșirea aleasă")
 	# 4:2:2 exista in captura clara. 4:2:0 nu este singur o dovada de defect.
 	culoare = (proba.get("out_color") or "").upper().replace(" ", "")
 	if culoare not in ("RGB", "RGB444", "YCBCR444", "YCBCR422"):
-		return None, N_("claritatea nu se poate deduce din culoarea raportată")
+		return None, _("claritatea nu se poate deduce din culoarea raportată")
 	tmds = (proba.get("tmds") or "").upper().replace(" ", "")
 	if not tmds.startswith("HDMI"):
-		return None, N_("starea TMDS nu se poate compara")
+		return None, _("starea TMDS nu se poate compara")
 	if mod[1] >= 2160 and mod[3] >= 50 and not tmds.startswith("HDMI2"):
-		return None, N_("legătura 4K este încă neconfirmată")
-	return True, N_("starea expusă este coerentă")
-
-
-def compara(proba, context):
-	"""Rezultatul pentru afisare pastreaza traducerea."""
-	bun, motiv = _compara(proba, context)
-	return bun, _(motiv)
+		return None, _("legătura 4K este încă neconfirmată")
+	return True, _("starea expusă este coerentă")
 
 
 class Paza:
@@ -175,16 +147,16 @@ class Paza:
 		try:
 			return self.context()
 		except Exception:
-			return {"permis": False, "motiv_jurnal": "starea receptorului nu se poate verifica"}
+			return {"permis": False, "motiv": _("starea receptorului nu se poate verifica")}
 
 	def _stare(self, proba, faza, identificator=None):
 		context = self._contextSigur()
-		self.jurnal("info", "stare-osd", "id=%s faza=%s ales=%s după_canal=%s %s" % (
+		self.jurnal("info", "stare-osd", _("id=%s faza=%s ales=%s după_canal=%s %s") % (
 			self.identificator if identificator is None else identificator, faza, context.get("mod") or "-",
-			"da" if context.get("rate_by_channel") else "nu", HdsStareOsd.textJurnal(proba)))
+			_("da") if context.get("rate_by_channel") else _("nu"), HdsStareOsd.textStare(proba)))
 
 	def _decizie(self, text):
-		self.jurnal("info", "reaplicare", "id=%d %s" % (self.identificator, text))
+		self.jurnal("info", "reaplicare", _("id=%d %s") % (self.identificator, text))
 
 	def _proaspata(self, proba, acum):
 		inceput, sfarsit = proba.get("inceput"), proba.get("sfarsit")
@@ -202,12 +174,12 @@ class Paza:
 		HdsStareOsd.actualizeaza(proba)
 		if not proaspata:
 			if not self.lentSpus:
-				self._stare(proba, "citire-veche")
+				self._stare(proba, _("citire-veche"))
 			self.lentSpus = True
 			self.asteptare = None
 			self.anterioara = None
 			if self.dupa is not None:
-				self._stare(proba, "după-reaplicare-citire-veche", self.dupa[1])
+				self._stare(proba, _("după-reaplicare-citire-veche"), self.dupa[1])
 				self.dupa = None
 			return
 		self.lentSpus = False
@@ -217,17 +189,17 @@ class Paza:
 			self.asteptare = None
 			self.anterioara = None
 			if not self.necunoscutSpus:
-				self._stare(proba, "conectare-necunoscută")
+				self._stare(proba, _("conectare-necunoscută"))
 			self.necunoscutSpus = True
 			if self.dupa is not None:
-				self._stare(proba, "după-reaplicare-stare-necunoscută", self.dupa[1])
+				self._stare(proba, _("după-reaplicare-stare-necunoscută"), self.dupa[1])
 				self.dupa = None
 			return
 		self.necunoscutSpus = False
 		veche = self.anterioara
 		self.anterioara = proba
 		if veche is None:
-			self._stare(proba, "referință")
+			self._stare(proba, _("referință"))
 			return
 		evenimente = proba.get("evenimente", {})
 		anterioare = veche.get("evenimente", {})
@@ -238,59 +210,59 @@ class Paza:
 			(veche.get("rsen") is False and proba.get("rsen") is True) or contor)
 		if not conectat:
 			if veche.get("conectat"):
-				self._stare(proba, "deconectare")
+				self._stare(proba, _("deconectare"))
 			self.asteptare = None
 		if front:
 			self.identificator += 1
-			self._stare(proba, "conectare")
+			self._stare(proba, _("conectare"))
 			self.asteptare = None
 			if acum < self.ecouPana:
-				self._decizie("fereastră de protecție după reaplicare; numai diagnostic")
+				self._decizie(_("fereastră de protecție după reaplicare; numai diagnostic"))
 			else:
 				context = self._contextSigur()
 				if context.get("permis"):
 					self.asteptare = (acum, context.get("identitate"))
 				else:
-					self._decizie(_motivContext(context, "recuperare oprită pentru protejarea redării; cauza brută indisponibilă"))
+					self._decizie(context.get("motiv") or _("recuperare oprită pentru protejarea redării"))
 		# Dupa reaplicare citim un lot nou; fronturile ei nu rearmeaza recuperarea.
 		if self.dupa is not None and proba["inceput"] >= self.dupa[0] + STABILIZARE_S:
 			inceputDupa, identificator, tinta = self.dupa
-			self._stare(proba, "după-reaplicare", identificator)
-			bun, motiv = _compara(proba, tinta)
-			self.jurnal("info", "reaplicare", "id=%d verificare=%s; claritatea necesită probă vizuală" % (
-				identificator, motiv if conectat and proba.get("complet") else "stare incompletă sau deconectată"))
+			self._stare(proba, _("după-reaplicare"), identificator)
+			bun, motiv = compara(proba, tinta)
+			self.jurnal("info", "reaplicare", _("id=%d verificare=%s; claritatea necesită probă vizuală") % (
+				identificator, motiv if conectat and proba.get("complet") else _("stare incompletă sau deconectată")))
 			self.dupa = None
 		if self.asteptare is None or proba["inceput"] - self.asteptare[0] < STABILIZARE_S:
 			return
 		inceputAsteptare, identitate = self.asteptare
 		self.asteptare = None  # consumat inainte de orice scriere, inclusiv refuz sau exceptie
-		self._stare(proba, "înainte-reaplicare")
+		self._stare(proba, _("înainte-reaplicare"))
 		context = self._contextSigur()
 		if context.get("identitate") != identitate:
-			self._decizie("setarea video s-a schimbat; încercare anulată")
+			self._decizie(_("setarea video s-a schimbat; încercare anulată"))
 			return
 		if not proba.get("msp") or not proba.get("complet") or proba.get("rsen") is False:
-			self._decizie("probă incompletă; fără reaplicare")
+			self._decizie(_("probă incompletă; fără reaplicare"))
 			return
 		if any(not (proba.get("moduri") or {}).get(nod) for nod in context.get("rate_asteptate", {})):
-			self._decizie("fișierele de rată nu se pot verifica; fără reaplicare")
+			self._decizie(_("fișierele de rată nu se pot verifica; fără reaplicare"))
 			return
 		mod = _format(context.get("mod"))
 		if mod is None or mod[1] != 2160:
-			self._decizie("modul ales nu este 4K; fără reaplicare")
+			self._decizie(_("modul ales nu este 4K; fără reaplicare"))
 			return
 		if not context.get("permis"):
-			self._decizie(_motivContext(context, "recuperare amânată pentru protejarea redării; cauza brută indisponibilă"))
+			self._decizie(context.get("motiv") or _("recuperare amânată pentru protejarea redării"))
 			return
-		bun, motiv = _compara(proba, context)
+		bun, motiv = compara(proba, context)
 		intermediar = context.get("intermediar")
 		# 1180: starea expusa poate parea coerenta si cu textul neclar, deci la 4K trecem oricum prin Full HD
 		if bun is True and not intermediar:
-			self._decizie("%s; fără reaplicare" % motiv)
+			self._decizie(_("%s; fără reaplicare") % motiv)
 			return
 		self.incercari = [t for t in self.incercari if 0 <= acum - t < 3600]
 		if len(self.incercari) >= LIMITA_ORA or (self.incercari and acum - self.incercari[-1] < DISTANTA_S):
-			self._decizie("limită de protecție: cel mult trei încercări pe oră, la minimum 60 s")
+			self._decizie(_("limită de protecție: cel mult trei încercări pe oră, la minimum 60 s"))
 			return
 		self.incercari.append(acum)
 		self.ecouPana = acum + DISTANTA_S
@@ -301,19 +273,19 @@ class Paza:
 				rezultat = {}
 			if rezultat.get("scris"):
 				self.ciclu = (acum, self.identificator, context, intermediar)
-				self._decizie("motiv=%s; trec prin %s și înapoi, ca din meniu (restart_cerut=%s)" % (
-					motiv, intermediar, "da" if rezultat.get("restart_cerut") else "nu"))
+				self._decizie(_("motiv=%s; trec prin %s și înapoi, ca din meniu (restart_cerut=%s)") % (
+					motiv, intermediar, _("da") if rezultat.get("restart_cerut") else _("nu")))
 				return
 			# Full HD nefacut (poate scris pe jumatate): modul ales se scrie din nou, ca intoarcere
-			self._decizie("trecerea prin %s nu s-a scris; scriu din nou modul ales" % intermediar)
+			self._decizie(_("trecerea prin %s nu s-a scris; scriu din nou modul ales") % intermediar)
 		self.dupa = (acum, self.identificator, context)
 		try:
 			rezultat = self.reaplica(context, None, bool(intermediar)) or {}
 		except Exception:
 			rezultat = {}
-		self._decizie("motiv=%s scris=%s restart_cerut=%s; aștept proba efectivă" % (
-			motiv, "da" if rezultat.get("scris") else "nu",
-			"da" if rezultat.get("restart_cerut") else "nu"))
+		self._decizie(_("motiv=%s scris=%s restart_cerut=%s; aștept proba efectivă") % (
+			motiv, _("da") if rezultat.get("scris") else _("nu"),
+			_("da") if rezultat.get("restart_cerut") else _("nu")))
 
 	def urmeazaCiclu(self, fortat=False):
 		"""Intoarcerea pe modul ales: cand disp1 arata modul Full HD (driverul l-a aplicat), dupa CICLU_MAX_S sau
@@ -338,10 +310,10 @@ class Paza:
 			rezultat = self.reaplica(tinta, None, True) or {}
 		except Exception:
 			rezultat = {}
-		self.jurnal("info", "reaplicare", "id=%d înapoi pe %s după %.1f s (%s %s) scris=%s restart_cerut=%s; aștept proba efectivă" % (
+		self.jurnal("info", "reaplicare", _("id=%d înapoi pe %s după %.1f s (%s %s) scris=%s restart_cerut=%s; aștept proba efectivă") % (
 			identificator, tinta.get("mod") or "-", max(0.0, acum - inceput), intermediar,
-			"arătat de driver" if ajuns else "neconfirmat", "da" if rezultat.get("scris") else "nu",
-			"da" if rezultat.get("restart_cerut") else "nu"))
+			_("arătat de driver") if ajuns else _("neconfirmat"), _("da") if rezultat.get("scris") else _("nu"),
+			_("da") if rezultat.get("restart_cerut") else _("nu")))
 
 	def pas(self):
 		proba = self.cititor.preia()
@@ -355,12 +327,12 @@ class Paza:
 			self.asteptare = None
 			self.anterioara = None
 			if not self.lentSpus:
-				self.jurnal("avert", "stare-osd", "citire HDMI întârziată; fără reaplicare și fără alt fir de citire")
+				self.jurnal("avert", "stare-osd", _("citire HDMI întârziată; fără reaplicare și fără alt fir de citire"))
 				self.lentSpus = True
 			if self.dupa is not None:
 				veche = HdsStareOsd.ultima() or {}
 				veche["proaspat"] = False
-				self._stare(veche, "după-reaplicare-citire-indisponibilă", self.dupa[1])
+				self._stare(veche, _("după-reaplicare-citire-indisponibilă"), self.dupa[1])
 				self.dupa = None
 		self.cititor.porneste()
 		return PAUZA_S * 1000 if expirat else 200
@@ -383,7 +355,7 @@ def _verifica():
 		except Exception:
 			control.ciclu = None
 		try:
-			_jurnal("avert", "stare-osd", "paza HDMI nu a putut prelua proba; următoarea verificare rămâne programată")
+			_jurnal("avert", "stare-osd", _("paza HDMI nu a putut prelua proba; următoarea verificare rămâne programată"))
 		except Exception:
 			pass
 	finally:

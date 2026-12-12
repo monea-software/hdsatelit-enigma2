@@ -116,7 +116,6 @@ class Navigation:
 		self.pnav.m_event.get().append(self.dispatchEvent)
 		self.pnav.m_record_event.get().append(self.dispatchRecordEvent)
 		self.event = [ ]
-		self._hdsGeneratiiEveniment = []   # IRC0512A: generatiile trimiterilor in curs (hdsGeneratieEveniment)
 		self.record_event = [ ]
 		self.currentlyPlayingServiceReference = None
 		self.currentlyPlayingService = None
@@ -157,21 +156,7 @@ class Navigation:
 				self._tamponCeas.stop()
 				self._tamponAmanat = False
 			self._tamponLa = None
-		# IRC0512A: generatia zap-ului de la inceputul trimiterii (hdsGeneratieEveniment). Un ascultator poate porni alt serviciu
-		# chiar in timpul ei (playService imbricat): evEnd si evStart ale serviciului nou se trimit inauntru, iar ascultatorii de
-		# dupa el primesc evenimentul serviciului de dinainte. Stiva, fiindca trimiterile se imbrica; scoasa si cand cineva arunca.
-		stiva = getattr(self, "_hdsGeneratiiEveniment", None)
-		if stiva is None:
-			stiva = []
-			try:
-				self._hdsGeneratiiEveniment = stiva
-			except AttributeError:
-				pass
-		stiva.append(getattr(self, "hdsGeneratieZap", 0))
-		try:
-			self._dispatch(i)
-		finally:
-			stiva.pop()
+		self._dispatch(i)
 
 	def _tamponAmana(self):
 		"""True cand evBuffering asteapta (RAR_TAMPON_S); unul singur ajunge la sfarsitul ferestrei, cu starea de atunci."""
@@ -195,18 +180,7 @@ class Navigation:
 	def _tamponDupa(self):
 		self._tamponAmanat = False
 		self._tamponLa = _monoton()
-		stiva = getattr(self, "_hdsGeneratiiEveniment", None)
-		if stiva is None:
-			stiva = []
-			try:
-				self._hdsGeneratiiEveniment = stiva
-			except AttributeError:
-				pass
-		stiva.append(getattr(self, "hdsGeneratieZap", 0))
-		try:
-			self._dispatch(_EV_TAMPON)
-		finally:
-			stiva.pop()
+		self._dispatch(_EV_TAMPON)
 
 	def _dispatch(self, i):
 		# hdsCazutLa dupa evenimentul serviciului redat. La un canal pornit pe un tuner ocupat (allocate Channel: res -6)
@@ -256,16 +230,6 @@ class Navigation:
 #		print "record_event", rec_service, event
 		for x in self.record_event:
 			x(rec_service, event)
-
-	def hdsGeneratieEveniment(self):
-		"""Generatia zap-ului (hdsGeneratieZap) de la inceputul trimiterii evenimentului care ajunge acum la ascultatori, sau None
-		in afara unei trimiteri (ceasuri, apeluri directe). Nucleul arunca evenimentele unui serviciu oprit (lib/nav/core.cpp),
-		dar un ascultator care porneste alt serviciu chiar in timpul trimiterii (un plugin care, la sfarsitul adresei de trecere
-		a unui canal, porneste adresa reala) lasa ascultatorilor de dupa el evenimentul vechi, cand se reda deja serviciul nou.
-		Un ascultator care tine minte generatia la care a pornit urmarirea serviciului (la evStart) recunoaste asa evenimentul
-		serviciului de dinainte: generatia trimiterii lui e mai mica (Components/HdsIptvReconectare.py, IRC0512A)."""
-		stiva = getattr(self, "_hdsGeneratiiEveniment", None)
-		return stiva[-1] if stiva else None
 
 	def hdsAcordareCazuta(self):
 		"""True cand acordarea serviciului redat a cazut si redarea n-a pornit (hdsCazutLa): lista de canale porneste
@@ -365,11 +329,6 @@ class Navigation:
 		if extensii:
 			playref, asincron = self._extensiiZap(playref)
 			if asincron or (generatie is not None and generatie != self.hdsGeneratieZap):
-				try:
-					from enigma import eFCCServiceManager
-					eFCCServiceManager.getInstance().cleanupFCCService()
-				except (ImportError, AttributeError):
-					pass
 				return 0
 		if self.pnav:
 			t = _monoton()
@@ -516,7 +475,7 @@ class Navigation:
 		-> (playref, asincron)."""
 		self.hdsRefDinainteDeZap = self.currentlyPlayingServiceReference
 		t = _monoton()
-		getattr(self.pnav, "stopServiceForZap", self.pnav.stopService)()
+		self.pnav.stopService()
 		if _masura is not None:
 			_masura.pas("oprire", t, _monoton() - t)
 		self.hdsCazutLa = None

@@ -34,8 +34,6 @@
 #                             scris cand e ceva;
 #   parola-locala.json        alegerea parolei din casa si bifele; numai cand e pusa, textul si hash-ul root (0600).
 #                             Numai pe acelasi receptor; restul lui /etc/shadow nu intra in copie;
-#   profil-tester.json        id-ul inscrierii si cheia home/root/hds-beta/cheie (0600), numai pe acelasi receptor;
-#                             perechea se verifica fata de settings, cheia se pune inaintea id-ului;
 #   acces-conditionat.tar.gz  modulele de acces conditionat instalate, gasite dupa conventia pachetelor (fisiere in
 #                             /usr/<fel>s sau un script /etc/init.d/<fel>.<x>, felurile dupa forma: feluri_acces):
 #                             pachetul .ipk daca e pe receptor, altfel fisierele lui dupa lista opkg
@@ -135,11 +133,6 @@ FIS_MASINA = "machine-id"
 FIS_CHEI = "authorized_keys"
 FIS_SISTEM = "sistem.json"
 FIS_PAROLA = "parola-locala.json"
-# Perechea inscrierii: id-ul din settings si cheia din afara /etc/enigma2.
-FIS_PROFIL_TESTER = "profil-tester.json"
-CHEIE_PROFIL_TESTER = "home/root/hds-beta/cheie"
-ID_PROFIL_TESTER = "config.hds_beta.id"
-MAX_PROFIL_TESTER = 1024
 # Cheile gazdei SSH (TODO 09.11 05:05): actualizarile din feed le pastreaza (dropbear_%.bbappend, hdsatelit-ssh r5), dar o
 # imagine noua (flash, alt loc de pornire) porneste cu /etc/dropbear gol si dropbear face chei noi; oricine intrase prin SSH
 # primea "REMOTE HOST IDENTIFICATION HAS CHANGED". DSS nu: e scos din dropbear 2026. Valorile nu intra in jurnale.
@@ -169,7 +162,7 @@ FISIERE_CIPLUS = tuple(DOSAR_CIPLUS + "/" + n for n in ("param", "root.pem", "cu
 MAX_FISIER_CIPLUS = 64 * 1024
 # o imagine mai veche sare randul md5 al unui fisier pe care nu-l stie (citeste_descriere): copia ramane buna acolo
 FISIERE_COPIE = (ARH_SETARI, ARH_RETEA, ARH_ACCES, ARH_PLUGINURI, FIS_MASINA, FIS_CHEI, FIS_SISTEM, FIS_PAROLA,
-	ARH_CHEI_GAZDA, ARH_CHEI_MODULE, ARH_CIPLUS, FIS_PROFIL_TESTER)
+	ARH_CHEI_GAZDA, ARH_CHEI_MODULE, ARH_CIPLUS)
 SETTINGS_COPIE = "etc/enigma2/settings-fara-token"
 
 DOSAR_RESTAURARE = "home/root/hds-restaurare"
@@ -780,9 +773,6 @@ def _medii_de_proba():
 
 def nume_mediu(mediu):
 	fel = mediu.get("fel")
-	if fel == "intern":
-		# MIG0312A: locul intern al scrierii fara stick (partitia userdata, in afara locului scris)
-		return _("Memoria receptorului (copia de la instalarea fără stick)")
 	nume = mediu.get("eticheta") or mediu.get("punct") or ""
 	try:
 		from Components.Harddisk import storagePathName
@@ -803,90 +793,10 @@ def nume_mediu(mediu):
 	return text
 
 
-# LOCUL INTERN (MIG0312A, 03.12.2026): „Imagine nouă” fara stick pune copia si scriere.json in partitia userdata a memoriei,
-# in afara locului scris (Tools/MediuImagine, LOCUL INTERN), montata intreaga in punctul ei (/media/hds-loc-intern). La
-# prima pornire a imaginii scrise copia se cauta si acolo: pornire() monteaza locul cand e nevoie (prima pornire, sau o
-# cerere ori o restaurare intrerupta care arata acolo), iar medii() il da, la coada, cat e montat. Fara scriere.json acolo,
-# locul nu ramane montat dupa pornire(), ca o copie mai veche din memorie sa nu fie aleasa singura. HDS_LOC_INTERN (numai
-# probele): punctul fals sub HDS_RADACINA conteaza montat cand exista, iar montarea si demontarea nu ruleaza.
-
-def _mediu_imagine():
-	try:
-		from Tools import MediuImagine as M
-	except ImportError:
-		return None
-	return M if hasattr(M, "locIntern") and hasattr(M, "monteazaLocIntern") else None
-
-
-def punct_intern(rad=None):
-	"""Punctul locului intern (sub radacina probelor, cand e alta), sau None fara MediuImagine nou."""
-	M = _mediu_imagine()
-	if M is None:
-		return None
-	rad = radacina(rad)
-	return M.PUNCT_LOC_INTERN if rad == "/" else _c(rad, M.PUNCT_LOC_INTERN.lstrip("/"))
-
-
-def loc_intern_montat(rad=None):
-	"""Punctul locului intern daca e montat acum, altfel None."""
-	p = punct_intern(rad)
-	if not p:
-		return None
-	if os.environ.get("HDS_LOC_INTERN"):
-		return p if os.path.isdir(p) else None
-	try:
-		with open("/proc/mounts", "r", encoding="utf-8", errors="surrogateescape") as f:
-			for rand in f:
-				c = rand.split()
-				if len(c) >= 2 and c[1].replace("\\040", " ") == p:
-					return p
-	except (OSError, IOError):
-		pass
-	return None
-
-
-def _are_scriere(punct):
-	return bool(punct) and os.path.isfile(os.path.join(punct, "hdsatelit", "imagine-noua", "scriere.json"))
-
-
-def monteaza_loc_intern(rad=None):
-	"""Monteaza locul intern, cand receptorul il are; punctul sau None. Nu arunca."""
-	rad = radacina(rad)
-	M = _mediu_imagine()
-	if M is None:
-		return None
-	if os.environ.get("HDS_LOC_INTERN"):
-		return loc_intern_montat(rad)
-	try:
-		cmdline = (_citeste_mic(_c(rad, "proc/cmdline"), 8192) or b"").decode("utf-8", "surrogateescape")
-		li = M.locIntern(cmdline=cmdline, sysBlock=_c(rad, "sys/class/block"))
-		if not li:
-			return None
-		punct, motiv = M.monteazaLocIntern(li, punct=punct_intern(rad))
-		if not punct:
-			_jurnal("locul intern din memorie nu s-a montat: %s" % motiv)
-		return punct
-	except Exception as eroare:
-		_jurnal("locul intern din memorie: %s" % eroare.__class__.__name__)
-		return None
-
-
-def demonteaza_loc_intern(rad=None):
-	"""Scoate montarea locului intern (numai a noastra). Nu arunca."""
-	M = _mediu_imagine()
-	if M is None or os.environ.get("HDS_LOC_INTERN"):
-		return
-	try:
-		M.demonteazaLocIntern(punct=punct_intern(rad))
-	except Exception as eroare:
-		_jurnal("demontarea locului intern: %s" % eroare.__class__.__name__)
-
-
 def medii(rad=None, cale_mounts=None):
 	"""Unde se poate face o copie: stickurile si discurile montate (HdsImportSurse.medii: dupa /proc/mounts), fara
 	memoria interna. Stickul de actualizare intai, apoi celelalte stickuri, apoi discurile. Fiecare:
-	{"id" (punctul de montare), "punct", "fel", "eticheta", "actualizare", "nume"}. La coada, cat e montat, locul intern
-	al scrierii fara stick (MIG0312A, fel „intern”)."""
+	{"id" (punctul de montare), "punct", "fel", "eticheta", "actualizare", "nume"}."""
 	rad = radacina(rad)
 	lista = _medii_de_proba()
 	if not lista and not os.environ.get("HDS_COPIE_MEDII"):
@@ -908,11 +818,6 @@ def medii(rad=None, cale_mounts=None):
 		m["nume"] = nume_mediu(m)
 		rez.append(m)
 	rez.sort(key=lambda m: (0 if m["actualizare"] else 1, 0 if m["fel"] == "stick" else 1))
-	intern = loc_intern_montat(rad)
-	if intern and os.path.isdir(intern) and intern not in [m["punct"] for m in rez]:
-		m = {"punct": intern, "dispozitiv": "", "fel": "intern", "eticheta": "", "actualizare": False, "id": intern}
-		m["nume"] = nume_mediu(m)
-		rez.append(m)
 	return rez
 
 
@@ -924,12 +829,8 @@ def mediu_dupa_id(id_mediu, lista):
 
 
 def mediu_implicit(lista):
-	"""Stickul de actualizare daca e bagat (de pe el se face flash-ul), altfel primul stick, altfel discul. Niciodata locul
-	intern al scrierii fara stick (MIG0312A): e montat numai cat tine scrierea sau prima pornire."""
-	for m in lista or []:
-		if m.get("fel") != "intern":
-			return m
-	return None
+	"""Stickul de actualizare daca e bagat (de pe el se face flash-ul), altfel primul stick, altfel discul."""
+	return lista[0] if lista else None
 
 
 # ---------------------------------------------------------------- facerea copiei
@@ -2267,10 +2168,6 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 		# canalele, listele, fisierele hds si settings fara jeton
 		if text_setari is None:
 			text_setari = _text_settings_de_pe_disc(rad)
-		profil_tester = _profil_tester_de_pe_disc(rad, text_setari)
-		if profil_tester is not None:
-			_scrie_atomic(os.path.join(part, FIS_PROFIL_TESTER),
-				json.dumps(profil_tester, ensure_ascii=True).encode("ascii"), 0o600)
 		cale = os.path.join(part, ARH_SETARI)
 		f, tf = _deschide_tar_scriere(cale)
 		nr = 0
@@ -3155,51 +3052,6 @@ def cerere_in_asteptare(rad=None):
 
 # ---------------------------------------------------------------- verificarea copiei
 
-def _profil_tester_valid(profil):
-	return (isinstance(profil, dict) and set(profil) == {"id", "cheie"} and
-		isinstance(profil["id"], str) and re.fullmatch(r"[0-9a-f]{32}", profil["id"]) and
-		isinstance(profil["cheie"], str) and re.fullmatch(r"[0-9a-f]{64}", profil["cheie"]))
-
-
-def _profil_tester_de_pe_disc(rad, settings):
-	identificator = dict(_perechi(settings or "")).get(ID_PROFIL_TESTER, "")
-	if not re.fullmatch(r"[0-9a-f]{32}", identificator):
-		return None
-	cale = _c(rad, CHEIE_PROFIL_TESTER)
-	if not os.path.lexists(cale):
-		# Copiile vechi pot avea deja un id fara cheie. Nu inventam una in timpul copiei.
-		return None
-	if not _fara_legaturi(rad, CHEIE_PROFIL_TESTER) or not os.path.isfile(cale):
-		raise ValueError("profile key path")
-	date = _citeste_mic(cale, 130)
-	if date is None or len(date) > 129:
-		raise IOError("profile key read")
-	profil = {"id": identificator, "cheie": date.decode("ascii").strip()}
-	if not _profil_tester_valid(profil):
-		raise ValueError("profile key format")
-	return profil
-
-
-def _profil_tester_din_copie(dosar, d):
-	if FIS_PROFIL_TESTER not in d["md5"]:
-		return None
-	date = _citeste_mic(os.path.join(dosar, FIS_PROFIL_TESTER), MAX_PROFIL_TESTER + 1)
-	try:
-		profil = json.loads(date.decode("ascii")) if date else None
-	except (ValueError, UnicodeError):
-		profil = None
-	if not _profil_tester_valid(profil):
-		raise ValueError("profile backup format")
-	settings = []
-	def citeste(nume, membru, date):
-		if nume == SETTINGS_COPIE and membru.isreg():
-			settings.append(date.decode("utf-8", "surrogateescape"))
-	eroare = _parcurge(os.path.join(dosar, ARH_SETARI), _permis_setari, citeste)
-	if eroare or len(settings) != 1 or dict(_perechi(settings[0])).get(ID_PROFIL_TESTER) != profil["id"]:
-		raise ValueError("profile backup identity")
-	return profil
-
-
 def _normalizat(nume):
 	if not nume or nume.startswith("/") or "\\" in nume or any(ord(ch) < 32 for ch in nume):
 		return None
@@ -3219,7 +3071,7 @@ def verifica_copia(dosar, d=None):
 		if not os.path.isfile(cale) or os.path.islink(cale):
 			return Nota.N_("lipsește %s din copie", n)
 		maxim = {ARH_RETEA: MAX_RETEA, FIS_MASINA: 64, FIS_CHEI: MAX_CHEI, FIS_SISTEM: MAX_SISTEM,
-			FIS_PAROLA: MAX_PAROLA_COPIE, FIS_PROFIL_TESTER: MAX_PROFIL_TESTER, ARH_CHEI_GAZDA: 8 * MAX_CHEIE_GAZDA,
+			FIS_PAROLA: MAX_PAROLA_COPIE, ARH_CHEI_GAZDA: 8 * MAX_CHEIE_GAZDA,
 			ARH_CIPLUS: 8 * MAX_FISIER_CIPLUS}.get(n, MAX_ARHIVA)
 		if os.path.getsize(cale) > maxim:
 			return Nota.N_("%s e prea mare", n)
@@ -3237,10 +3089,6 @@ def verifica_punerea(dosar, d=None):
 	motiv = verifica_copia(dosar, d)
 	if motiv:
 		return motiv
-	try:
-		_profil_tester_din_copie(dosar, d)
-	except (ValueError, UnicodeError):
-		return Nota.N_("Profilul de tester din copie nu corespunde înscrierii.")
 	eroare = _parcurge(os.path.join(dosar, ARH_SETARI), _permis_setari)
 	if eroare:
 		return eroare
@@ -3520,11 +3368,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		return rez
 	acest = _e_acest_receptor(d, amprenta_aici(rad), model_aici(rad))
 	rez["acest"] = acest
-	try:
-		profil_tester = _profil_tester_din_copie(dosar, d) if acest else None
-	except (ValueError, UnicodeError):
-		note.append(Nota.N_("Profilul de tester din copie nu corespunde înscrierii."))
-		return rez
 	if not acest:
 		_jurnal("copia e de pe alt receptor (amprenta sau modelul difera): pun numai canalele, fara setari, fara retea "
 			"si fara fisierele receptorului")
@@ -3597,7 +3440,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 	S = os.path.join(E, "settings")
 	canale = _Pregatire()     # etc/enigma2 si instantaneul setarilor
 	rest = _Pregatire()       # reteaua, machine-id, cheile: mutate dupa setari
-	profil = _Pregatire()     # cheia profilului trebuie sa ajunga inaintea id-ului
 	stare_canale = {"n": 0, "settings": None}
 	retea_puse = []
 	masina = False
@@ -3676,15 +3518,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		if acest and settings_copie is not None:
 			acum_text = _text_settings_de_pe_disc(rad)
 			unit = unire_setari(acum_text, settings_copie)
-			if profil_tester is not None:
-				if dict(_perechi(unit)).get(ID_PROFIL_TESTER) != profil_tester["id"]:
-					raise ValueError("profile restore identity")
-				if not _fara_legaturi(rad, CHEIE_PROFIL_TESTER) or not _fara_legaturi(rad, CHEIE_PROFIL_TESTER + ".hds-nou"):
-					raise IOError("profile key target")
-				tinta = _c(rad, CHEIE_PROFIL_TESTER)
-				os.makedirs(os.path.dirname(tinta), mode=0o700, exist_ok=True)
-				os.chmod(os.path.dirname(tinta), 0o700)
-				profil.scrie(tinta, profil_tester["cheie"].encode("ascii"), 0o600)
 			asteptate = len(set(k for k, _v in _perechi(settings_copie) if k not in SCOT and k != JETON))
 			nn = unit.count("\n")
 			if nn < asteptate:
@@ -3814,7 +3647,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 	except Exception as eroare:
 		canale.curata()
 		rest.curata()
-		profil.curata()
 		_jurnal("pregatirea a cazut (%s), nu scriu nimic" % eroare.__class__.__name__)
 		note.append(Nota.N_("Copia nu s-a putut pregăti pe receptor (memoria plină sau copia stricată); nu s-a pus nimic "
 			"la loc."))
@@ -3832,9 +3664,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 				_jurnal("DAB+: semnul %s scos; trecerea lui se face din nou la pornirea care urmeaza, si peste buchetele "
 					"copiei" % s)
 		if nou_settings is not None:
-			# Enigma2 e oprit; intentia durabila reia perechea dupa o intrerupere.
-			profil.muta()
-			_sincronizeaza()
 			# semnul garzii inaintea setarilor: o cadere de curent intre ele nu lasa setari unite fara garda
 			A = _uptime()
 			B = _boot_id(rad)
@@ -3915,7 +3744,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		canale.curata()
 		rest.curata()
 		_jurnal("mutarea s-a oprit (%s)" % eroare.__class__.__name__)
-		profil.curata()
 		note.append(Nota.N_("Punerea la loc s-a întrerupt. Se reia la pornirea următoare."))
 		return rez
 	if acest and stare_canale["settings"] is not None:
@@ -4581,56 +4409,15 @@ def repara_regula_ssh(rad=None):
 	return pornita
 
 
-def _arata_spre_intern(rad, d):
-	"""True cand o cerere sau o restaurare intrerupta arata o copie din locul intern (MIG0312A)."""
-	p = punct_intern(rad)
-	if not p:
-		return False
-	for nume in (CERERE, SEMN_INCEPUT):
-		date = (_citeste_mic(os.path.join(d, nume), MAX_DESCRIERE) or b"").decode("utf-8", "surrogateescape")
-		if p + "/" in date:
-			return True
-	return False
-
-
-def _cere_locul_intern(rad, d):
-	"""True cand pornire() are nevoie de locul intern (MIG0312A): prima pornire a imaginii (semnul ei lipseste), sau o
-	cerere ori o restaurare intrerupta care arata o copie de acolo."""
-	if not punct_intern(rad):
-		return False
-	return not os.path.exists(os.path.join(d, SEMN_PRIMA)) or _arata_spre_intern(rad, d)
-
-
 def pornire(rad=None, asteapta=True):
 	"""Chemata din enigma2.sh inainte de enigma2: cererea din meniu sau web, altfel prima pornire a imaginii.
-	Intoarce 0 mereu (pornirea receptorului nu depinde de copie). Locul intern al scrierii fara stick (MIG0312A) se
-	monteaza numai cand e nevoie si ramane montat numai cand are un scriere.json (il verifica interfata, HdsImagineOnline)."""
+	Intoarce 0 mereu (pornirea receptorului nu depinde de copie)."""
 	rad = radacina(rad)
 	d = dosar_restaurare(rad)
 	try:
 		os.makedirs(d, exist_ok=True)
 	except OSError:
 		return 0
-	intern = None
-	try:
-		if _cere_locul_intern(rad, d):
-			intern = monteaza_loc_intern(rad)
-			if intern and not _are_scriere(intern) and not _arata_spre_intern(rad, d):
-				# nicio scriere fara stick de verificat: o copie mai veche de acolo nu se alege singura la prima pornire
-				demonteaza_loc_intern(rad)
-				intern = None
-			elif intern:
-				_jurnal("locul intern din memorie montat in %s (scrierea fara stick)" % intern)
-	except Exception as eroare:
-		_jurnal("locul intern din memorie: %s" % eroare.__class__.__name__)
-	try:
-		return _pornire(rad, d, asteapta)
-	finally:
-		if intern and not _are_scriere(intern):
-			demonteaza_loc_intern(rad)
-
-
-def _pornire(rad, d, asteapta):
 	if _reia_restaurarea(rad, asteapta):
 		return 0
 	cerere = os.path.join(d, CERERE)

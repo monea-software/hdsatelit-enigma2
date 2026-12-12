@@ -25,18 +25,18 @@ class FrontendStatus(Source):
 			self.poll_timer.start(update_interval, True)
 
 	def invalidate(self):
-		self.snr = self.agc = self.ber = self.lock = self.snr_db = 0
+		self.snr = self.agc = self.ber = self.lock = self.snr_db = None
 
 	def updateFrontendStatus(self):
 		status = self.getFrontendStatus()
 		if not status:
 			self.invalidate()
 		else:
-			self.snr = status.get("tuner_signal_quality") or 0
-			self.snr_db = status.get("tuner_signal_quality_db") or 0
-			self.agc = status.get("tuner_signal_power") or 0
-			self.ber = status.get("tuner_bit_error_rate") or 0
-			self.lock = status.get("tuner_locked") or 0
+			self.snr = status.get("tuner_signal_quality")
+			self.snr_db = status.get("tuner_signal_quality_db")
+			self.agc = status.get("tuner_signal_power")
+			self.ber = status.get("tuner_bit_error_rate")
+			self.lock = status.get("tuner_locked")
 		self.changed((self.CHANGED_ALL, ))
 		if self._mereu or not self.suspended:
 			self.poll_timer.start(self.update_interval, True)

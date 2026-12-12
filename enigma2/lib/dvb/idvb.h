@@ -776,8 +776,6 @@ public:
 	virtual int getVideoFrameRate() = 0;
 	virtual int getVideoAspect() = 0;
 	virtual int getVideoGamma() = 0;
-	/* Appended to preserve the existing decoder interface slots. */
-	virtual void setFCCVideo(bool) { }
 };
 
 #endif //SWIG

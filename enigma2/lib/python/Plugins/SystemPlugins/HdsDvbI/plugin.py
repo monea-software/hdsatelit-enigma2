@@ -1362,38 +1362,12 @@ def incearca_acum(forteaza=True, numai=None):
 
 # ---------------------------------------------------------------- instanta globala
 _manager = None
-_sesiune_date = [None]
-_paznic_date = [None]
-
-
-def _dupaCitireaStarii():
-    """Fotografia este deja publicata pe principal; reface si primele verdicturi necunoscute."""
-    sesiune = _sesiune_date[0]
-    if sesiune is not None:
-        try:
-            from enigma import iPlayableService
-            sesiune.screen['CurrentService'].serviceEvent(iPlayableService.evUpdatedInfo)
-        except Exception as eroare:
-            print('[HdsDvbI] afisajul dupa citire: %s' % eroare)
-        paznic = _paznic_date[0]
-        if paznic is not None:
-            # Diagnosticul manual memoreaza referinta chiar daca fotografia inca lipsea.
-            paznic.dvbi_vazut = ''
-            try:
-                paznic.bate()
-            except Exception as eroare:
-                print('[HdsDvbI] diagnosticul dupa citire: %s' % eroare)
-    _anuntaSchimbarea()
 
 
 def autostart(reason, **kwargs):
     """Apelata de enigma2 la pornire (reason=0) si oprire (reason=1)."""
     global _manager
     if reason == 0:   # pornire
-        D = _date()
-        if D is not None:
-            from twisted.internet import reactor
-            D.pornesteCitirea(reactor.callFromThread, _dupaCitireaStarii)
         _manager = HdsDvbIManager()
         if _manager.activ:
             if _asiguraBuchetul():
@@ -1403,14 +1377,8 @@ def autostart(reason, **kwargs):
                 except Exception as e:
                     print('[HdsDvbI] reloadBouquets la pornire: %s' % e)
             _manager.porneste_refresh_periodic()
-    elif reason == 1:  # oprire
-        _sesiune_date[0] = None
-        _paznic_date[0] = None
-        D = _date()
-        if D is not None:
-            D.opresteCitirea()
-        if _manager:
-            _manager.opreste()
+    elif reason == 1 and _manager:  # oprire
+        _manager.opreste()
 
 
 class _PazaInterfetei(object):
@@ -1502,13 +1470,8 @@ _paza_interfetei = [None]
 def sessionstart(reason, session=None, **kwargs):
     """La pornirea sesiunii: trecerea singura pe internet cand satelitul nu se receptioneaza si mesajul
     pentru canalele oprite pe tara (Components/HdsDvbIRezerva.py; bataia ei pe firul enigma2)."""
-    if reason != 0:
-        _sesiune_date[0] = None
-        _paznic_date[0] = None
+    if reason != 0 or session is None:
         return
-    if session is None:
-        return
-    _sesiune_date[0] = session
     try:
         if _paza_interfetei[0] is None and not _INTERFATA_GATA[0]:
             _paza_interfetei[0] = _PazaInterfetei(session).porneste()
@@ -1522,7 +1485,7 @@ def sessionstart(reason, session=None, **kwargs):
         print('[HdsCodecs] external player bridge: %s' % type(error).__name__)
     try:
         from Components import HdsDvbIRezerva
-        _paznic_date[0] = HdsDvbIRezerva.porneste(session)
+        HdsDvbIRezerva.porneste(session)
     except Exception as e:
         print('[HdsDvbI] trecerea pe internet nu a pornit: %s' % e)
 

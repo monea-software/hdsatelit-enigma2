@@ -61,7 +61,7 @@ def stare(C=None, acum=None):
 		"server": s["server"],
 		"server_tara": bool(s.get("server_tara", False)),
 		"server_efectiv": s.get("server_efectiv", s["server"]),
-		"servere": [[v, _t(t)] for (v, t) in C.SERVERE],
+		"servere": [[v, t] for (v, t) in C.SERVERE],
 		"in_curs": s["in_curs"],
 		"confirmata": s["confirmata"],
 		# starea orei, ca pe ecranul „Data si ora” (provizorie, salvata, sigura si de unde)

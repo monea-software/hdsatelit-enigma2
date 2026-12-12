@@ -61,7 +61,6 @@ TIPURI = ("remote", "keyboard", "mouse")
 DEP = {}
 
 _STEAG_SKIN = [False]
-_CONFIRMARI_TEMA = {}
 
 
 def _mc():
@@ -533,9 +532,6 @@ def alegeSkin(request):
 	nume = _numeSkin(a)
 	if nume is None:
 		return {"result": False, "message": _t("Tema nu există.")}
-	T = _dep('HdsTemaStergere')
-	if T.stergereInCurs(nume, _dep('radacina')):
-		return {'result': False, 'message': _t(T._PLAN_SCHIMBAT)}
 	bun, mesaj, avertisment = S.alege(nume, _dep("config"), _dep("radacina"), _t, _dep("refuz"))
 	if not bun:
 		return {"result": False, "message": mesaj}
@@ -557,38 +553,20 @@ def stergeSkin(request):
 	nume = a.get("nume", "")
 	radacina = _dep("radacina")
 
+	def planAcum():
+		activ = S.numeDinValoare(_dep("skinPornit")()) or S.DOSAR_IMAGINE
+		return T.plan(nume, radacina, "/", activ, S.curent(config), _t)
+
 	if not T.numeBun(nume):
 		return {"result": False, "message": _t("Tema nu există.")}
 	if a.get("pas") == "renunta":
-		_CONFIRMARI_TEMA.pop(nume, None)
 		return _doiPasi(request, a, "skin-sterge", nume, "", "", None, None)
+	p = planAcum()
+	if not p["poate"]:
+		return {"result": False, "message": p["motiv"]}
 
-	def alegere():
-		return (S.numeDinValoare(_dep('skinPornit')()) or S.DOSAR_IMAGINE, S.curent(config))
-
-	def esec(f):
-		return {'result': False, 'message': _t('Lista temelor nu poate fi verificată acum. Încearcă din nou.')}
-
-	def pregateste(confirmat=None):
-		ales = alegere()
-		d = T.peFir(lambda: T.pregateste(nume, radacina, '/', ales[0], ales[1], _t))
-		def preia(rez):
-			p, pl, eroare = rez
-			if ales != alegere() or p.get('_generatie') != T._P()._generatie_strofe:
-				return {'result': False, 'message': _t(T._PLAN_SCHIMBAT)}
-			if not p['poate']:
-				return {'result': False, 'message': p['motiv']}
-			if confirmat is None:
-				if len(_CONFIRMARI_TEMA) >= 128:
-					_CONFIRMARI_TEMA.clear()
-				_CONFIRMARI_TEMA[nume] = p
-				return _doiPasi(request, a, 'skin-sterge', nume, p['intrebare'], _t('Șterge'), p['detalii'], None)
-			if not T.acelasiPlan(confirmat, p):
-				return {'result': False, 'message': _t(T._PLAN_SCHIMBAT)}
-			return fapta(p, pl, eroare)
-		return d.addCallback(preia).addErrback(esec)
-
-	def fapta(p, plan, eroare):
+	def fapta():
+		p = planAcum()
 		if not p["poate"]:
 			return {"result": False, "message": p["motiv"]}
 		if p["pe_ecran"]:
@@ -607,12 +585,11 @@ def stergeSkin(request):
 			motiv = L.motivOcupat(None)
 			if motiv is not None:
 				return {"result": False, "message": motiv[0]}
+			plan, eroare = T.planPachet(p, traducere=_t)
 			if plan is None:
 				return {"result": False, "message": eroare[0]}
-			if T.stergereInCurs(nume, radacina):
-				return {'result': False, 'message': _t(T._PLAN_SCHIMBAT)}
+			plan.setdefault("titluri", L.titluri(L.catalogLaZi() or L.incarcaCatalog()))
 			l = L.pornesteLucrarea(plan, plugins=_dep("plugins"), din_web=True)
-			T.rezervaLucrare(l, nume, radacina)
 
 			def gata(fel, *date):
 				if fel == "gata":
@@ -621,30 +598,12 @@ def stergeSkin(request):
 						_dep("configfile").save()
 			l.asculta(gata)
 			return {"result": True, "message": _t("A pornit ștergerea temei %s.") % nume, "lucrare": _lucrareTema()}
-		if not T.rezervaStergere(nume, radacina):
-			return {'result': False, 'message': _t(T._PLAN_SCHIMBAT)}
-		d = T.peFir(lambda: T.stergePregatit(p, radacina, traducere=_t))
-		def gata(rez):
-			T.elibereazaStergerea(nume, radacina)
-			bun, mesaj = rez
-			if bun:
-				T._lasaAlegerea(nume, config, p.get('urmatoarea'))
-				_dep('configfile').save()
-			return {'result': bun, 'message': mesaj}
-		def eroareStergere(f):
-			T.elibereazaStergerea(nume, radacina)
-			return esec(f)
-		return d.addCallback(gata).addErrback(eroareStergere)
+		bun, mesaj = T.stergeDosarAles(p, config, radacina, _t)
+		if bun:
+			_dep("configfile").save()
+		return {"result": bun, "message": mesaj}
 
-	if a.get('cod'):
-		confirme = _CONFIRMARI_TEMA.get(nume)
-		def executa():
-			_CONFIRMARI_TEMA.pop(nume, None)
-			if confirme is None:
-				return {'result': False, 'message': _t(T._PLAN_SCHIMBAT)}
-			return pregateste(confirme)
-		return _doiPasi(request, a, 'skin-sterge', nume, '', '', None, executa)
-	return pregateste()
+	return _doiPasi(request, a, "skin-sterge", nume, p["intrebare"], _t("Șterge"), p["detalii"], fapta)
 
 
 def aspectMeniu(request):

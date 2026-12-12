@@ -1123,11 +1123,9 @@ def deschide(arg, request, M):
 	plugin = pluginuri[i]
 	avertismente = len(getattr(M.plugins, "warnings", None) or [])
 	try:
-		rezultat = plugin.deschide(s, M.L.listaCanale())
+		plugin.deschide(s, M.L.listaCanale())
 	except Exception as eroare:
 		return _refuz(_t("Extensia %s nu a putut porni: %s") % (plugin.name, M.P._curat(str(eroare), 200)))
-	if getattr(rezultat, "in_pregatire", False):
-		return {"result": True, "pending": True, "message": _t("E2iPlayer se pregătește... Mesajul este pe receptor.")}
 	if len(getattr(M.plugins, "warnings", None) or []) > avertismente:
 		motiv = M.L.motivDeschidere(plugin)
 		return _refuz("%s: %s" % (plugin.name, motiv) if motiv else _t("Extensia %s nu a putut porni. Mesajul e pe televizor.") % plugin.name)

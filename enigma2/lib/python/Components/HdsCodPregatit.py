@@ -179,9 +179,22 @@ def _dependinte(sursa, nume, pachet=False):
 
 def pregatestePlugin(plugin):
 	"""Pornita la selectia extensiei; nu asteapta si nu apeleaza nicio functie din plugin."""
-	from Components.HdsPregatireExtensii import esteE2i, pregateste
-	return pregateste() if esteE2i(plugin) else None
-
+	global _pluginPregatit
+	nume = getattr(getattr(plugin, 'fnc', None), '__module__', '')
+	if not isinstance(nume, str) or not nume.startswith('Plugins.Extensions.IPTVPlayer.'):
+		return None
+	acum = time.monotonic()
+	if _pluginPregatit is not None:
+		stare, pornit, generatie = _pluginPregatit
+		if not stare['gata'] or (generatie == _generatie and acum - pornit < 30):
+			return stare
+	prefix = 'Plugins.Extensions.IPTVPlayer.'
+	cereri = []
+	for modul in ('libs.pCommon', 'hosts.hostxxx', 'components.iptvplayerwidget', 'components.iconmenager', 'components.cover'):
+		cereri.extend(cereriPentru(prefix + modul))
+	stare = pregateste(cereri, dependinte=prefix)
+	_pluginPregatit = (stare, acum, _generatie)
+	return stare
 
 
 def porneste(teme=()):

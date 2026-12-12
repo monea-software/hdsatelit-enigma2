@@ -624,10 +624,6 @@ class Menu(Screen):
 		self._surseJos()
 		self.onExecBegin.append(self._actualizeazaTasteMeniu)
 		self.onExecBegin.append(self._actualizeazaCautarea)
-		# CAU0512A: „Cauti ceva?” cand omul intra si iese din meniuri fara sa aleaga nimic (Components/HdsCautiCeva.py)
-		self.onExecBegin.append(self._hdsCautiCevaIntrare)
-		if hasattr(self, "onExecEnd"):          # `list` e o variabila locala aici; Screen are mereu onExecEnd
-			self.onExecEnd.append(self._hdsCautiCevaIesire)
 		self._panouMeniu()
 		# panoul radio online din tema Pro nu are voie sa strice meniul
 		try:
@@ -1640,20 +1636,6 @@ class Menu(Screen):
 			if raspuns is not None:
 				raspuns[1]()
 		self.session.openWithCallback(ales, ChoiceBox, title=_("Opțiunile ecranului"), list=lista)
-
-	def _hdsCautiCevaIntrare(self):
-		try:
-			from Components import HdsCautiCeva
-			HdsCautiCeva.laMeniu(self)
-		except Exception as e:
-			print("[Menu] Cauti ceva: %s" % e)
-
-	def _hdsCautiCevaIesire(self):
-		try:
-			from Components import HdsCautiCeva
-			HdsCautiCeva.laIesire(self)
-		except Exception as e:
-			print("[Menu] Cauti ceva: %s" % e)
 
 	def cautaSetari(self):
 		"""„Caută în meniu” (Screens/HdsCautaSetari.py); ecranul se incarca abia la apasare. Inchis cu MENU, inchide si

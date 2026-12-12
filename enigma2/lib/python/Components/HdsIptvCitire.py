@@ -32,36 +32,21 @@ class TermenCitire(ValueError):
 
 
 class Limitat(object):
-	"""Buget total pentru timpul din read/read1, implicit 180 s, nu pentru consumator.
-
-	Pauzele dintre apeluri (parsare, salvare, yield) nu sunt citire. Bugetul nu
-	se reinnoieste la primirea datelor: picaturile succesive raman marginite.
-	Inactivitatea unui apel blocat ramane limitata de timeout-ul fluxului
-	(20 s pentru HTTP in client); un flux general trebuie sa-l asigure singur.
-	Verificam si dupa apel, inclusiv EOF; secunde din TermenCitire masoara
-	totalul activ, iar octeti include tot ce a fost primit din flux.
-	"""
 
 	def __init__(self, flux, maxim, secunde=180):
 		self.flux, self.ramas = flux, maxim
-		self.secunde, self.citire, self.octeti = secunde, 0.0, 0
+		self.inceput, self.octeti = time.monotonic(), 0
+		self.sfarsit = self.inceput + secunde
 
 	def read(self, n=-1):
-		if self.citire > self.secunde:
-			raise TermenCitire(self.octeti, self.citire)
+		if time.monotonic() > self.sfarsit:
+			raise TermenCitire(self.octeti, time.monotonic() - self.inceput)
 		n = min(65536 if n < 0 else n, self.ramas + 1)
-		citeste = getattr(self.flux, "read1", self.flux.read)
-		inceput = time.monotonic()
-		try:
-			b = citeste(n)
-		finally:
-			self.citire += time.monotonic() - inceput
+		b = getattr(self.flux, "read1", self.flux.read)(n)
 		self.ramas -= len(b)
 		self.octeti += len(b)
 		if self.ramas < 0:
 			raise ValueError("marime")
-		if self.citire > self.secunde:
-			raise TermenCitire(self.octeti, self.citire)
 		return b
 
 

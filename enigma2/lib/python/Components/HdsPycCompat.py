@@ -223,30 +223,19 @@ PAS_LISTARE_S = 1.0
 _LISTARI = {}
 
 
-def _listare(dosar, verifica=False):
-    memorie = sys.modules.get("Tools.HdsCautareTema")
-    if memorie is not None:
-        return memorie.retine("pyc-listare", (dosar, verifica), _listareDirect, dosar, verifica)
-    return _listareDirect(dosar, verifica)
-
-
-def _listareDirect(dosar, verifica=False):
+def _listare(dosar):
     acum = time.monotonic()
     v = _LISTARI.get(dosar)
-    if not verifica and v is not None and acum - v[0] < PAS_LISTARE_S:
+    if v is not None and acum - v[0] < PAS_LISTARE_S:
         return v[2]
-    mt = None
-    if not verifica:
-        try:
-            mt = os.stat(dosar).st_mtime_ns
-        except OSError:
-            _LISTARI[dosar] = (acum, None, None)
-            return None
-        if v is not None and v[1] == mt:
-            _LISTARI[dosar] = (acum, mt, v[2])
-            return v[2]
-    # Un bytecode poate aparea imediat, inclusiv cu acelasi mtime al
-    # directorului. In afara fotografiei ecranului citim cache-ul proaspat.
+    try:
+        mt = os.stat(dosar).st_mtime_ns
+    except OSError:
+        _LISTARI[dosar] = (acum, None, None)
+        return None
+    if v is not None and v[1] == mt:
+        _LISTARI[dosar] = (acum, mt, v[2])
+        return v[2]
     try:
         nume = frozenset(os.listdir(dosar))
     except OSError:
@@ -259,6 +248,7 @@ def _nimicDeAdaptat(fullname, path):
     """Adevarat cand cautarea de mai jos ar da sigur None: primul dosar din path care are modulul il are ca sursa .py (sau
     pachet cu __init__.py) fara marcajul .hds-pyc.json, ori niciun dosar n-are nici sursa, nici bytecode, nici __pycache__."""
     simplu = fullname.rsplit(".", 1)[-1]
+    gasit_ceva = False
     for dosar in path:
         if not isinstance(dosar, str):
             return False
@@ -269,33 +259,15 @@ def _nimicDeAdaptat(fullname, path):
             sub = _listare(os.path.join(dosar, simplu))
             if sub is None:
                 return False
-            if any("__init__" + ext in sub for ext in machinery.EXTENSION_SUFFIXES):
-                return True
-            if "__init__.py" in sub:
-                return "__init__.py.hds-pyc.json" not in sub
-            if _areBytecode(sub, "__init__", os.path.join(dosar, simplu)):
-                return False
-        if any(simplu + ext in lista for ext in machinery.EXTENSION_SUFFIXES):
-            return True
+            return "__init__.py" in sub and "__init__.py.hds-pyc.json" not in sub
         if simplu + ".py" in lista:
             return simplu + ".py.hds-pyc.json" not in lista
-        if _areBytecode(lista, simplu, dosar):
+        if simplu + ".pyc" in lista or simplu + ".pyo" in lista or "__pycache__" in lista:
+            gasit_ceva = True
+            break
+        if any(n.startswith(simplu + ".") for n in lista):
             return False
-    return True
-
-
-def _areBytecode(lista, simplu, dosar):
-    if simplu + ".pyc" in lista or simplu + ".pyo" in lista:
-        return True
-    if "__pycache__" not in lista:
-        return False
-    cache = _listare(os.path.join(dosar, "__pycache__"), True)
-    if cache is None:
-        return True
-    # Numai formele recunoscute de _candidati pot necesita adaptarea. Un cache
-    # al altui modul nu cere nici o cautare PathFinder in plus, nici scanare.
-    return any(simplu + ".cpython-3%d%s.pyc" % (v, opt) in cache
-        for v in (8, 9, 10, 11, 12, 13) for opt in ("", ".opt-1", ".opt-2"))
+    return not gasit_ceva
 
 
 def _stareSursa(cale):
@@ -688,7 +660,7 @@ def _candidati(nume, path):
             # JRZ0112C c0c6eb8a: aceleasi versiuni ca strain() (3.8-3.13); numai 3.11/3.12 lasa ModuleNotFoundError
             # pentru un submodul adus doar ca __pycache__/<nume>.cpython-310.pyc.
             try:
-                for n in sorted(_listare(cache, True) or ()):
+                for n in sorted(os.listdir(cache)):
                     if re.fullmatch(re.escape(os.path.basename(baza)) + r"\.cpython-3(?:8|9|10|11|12|13)(?:\.opt-[12])?\.pyc", n):
                         yield os.path.join(cache, n), pachet
             except OSError:
@@ -697,12 +669,6 @@ def _candidati(nume, path):
 
 class Cautator:
     hdsPycCompat = True
-
-    def invalidate_caches(self):
-        _LISTARI.clear()
-        memorie = sys.modules.get("Tools.HdsCautareTema")
-        if memorie is not None:
-            memorie.invalideaza()
 
     def find_spec(self, fullname, path=None, target=None):
         if path is None or not _extern(fullname):

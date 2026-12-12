@@ -174,7 +174,7 @@ eM2TSFile::eM2TSFile(const char *filename, bool cached)
 	if (!m_cached)
 		m_fd = ::open(filename, O_RDONLY | O_LARGEFILE);
 	else
-		m_file = ::fopen(filename, "rb");
+		m_file = ::fopen64(filename, "rb");
 	if (valid())
 		m_current_offset = m_length = lseek_internal(0, SEEK_END);
 }

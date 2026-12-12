@@ -728,7 +728,7 @@ class HdsGhidGrafic(Screen):
 			except Exception:
 				pass
 		self["emTitlu"].setText(titlu)
-		self["emOra"].setText(_("%s - %s  (%d min)") % (G.hhmm(e[1]), G.hhmm(G.sfarsitul(e)), max(1, (e[2] + 30) // 60)))
+		self["emOra"].setText("%s - %s  (%d min)" % (G.hhmm(e[1]), G.hhmm(G.sfarsitul(e)), max(1, (e[2] + 30) // 60)))
 		self["emDescriere"].setText(self._descriere(ref, e))
 
 	def _eveniment(self, ref, e):

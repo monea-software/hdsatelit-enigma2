@@ -30,8 +30,6 @@ import io
 import os
 import posixpath
 import re
-import stat
-import tempfile
 import threading
 import time
 
@@ -54,7 +52,6 @@ _AMPRENTA = re.compile(r"^# amprenta: ([0-9a-f]{16})$", re.M)
 _CONTROL = re.compile(u"[\u0000-\u001f\u007f-\u009f|]")
 _BUCHET = re.compile(r'FROM BOUQUET "([^"/]+)"')
 _SERVICIU = re.compile(r"^#SERVICE 1:0:([0-9a-fA-F]+):([0-9a-fA-F]+):([0-9a-fA-F]+):([0-9a-fA-F]+):([0-9a-fA-F]+):", re.M)
-_SCRIERE = threading.RLock()
 
 
 def _jurnal(text):
@@ -210,36 +207,20 @@ def randuri(lista, ordine=(), maxim=RANDURI_MAXIM):
 	return alese
 
 
-def amprenta(dosar=DOSAR_ENIGMA, _produse=()):
-	"""Metadate precise, fara citirea listelor. Un buchet poate avea orice nume:
-	includem conservator fisierele din dosar, exceptand produsele acestui lot.
-	Subdosarele nu pot fi referite de listele de buchete."""
+def amprenta(dosar=DOSAR_ENIGMA):
+	"""amprenta listei si a buchetelor (marimea si ora fiecarui fisier): alta = lista s-a schimbat"""
 	h = hashlib.sha1()
-	try:
-		nume = sorted(os.listdir(dosar))
-	except OSError:
-		nume = []
-	for nume_fisier in nume:
-		if any(nume_fisier == p or nume_fisier.startswith(p + ".hds-") for p in _produse):
-			continue
-		cale = posixpath.join(dosar, nume_fisier)
+	for cale in [posixpath.join(dosar, n) for n in LAMEDB + FISIERE_BUCHETE] + fisiere_buchete(dosar):
 		try:
 			st = os.stat(cale)
 		except OSError:
 			continue
-		if not stat.S_ISREG(st.st_mode):
-			continue
-		h.update(repr((nume_fisier, st.st_dev, st.st_ino, st.st_mode, st.st_size,
-			st.st_mtime_ns, st.st_ctime_ns)).encode("utf-8", "surrogateescape"))
+		h.update(("%s %d %d\n" % (posixpath.basename(cale), st.st_size, int(st.st_mtime))).encode("utf-8"))
 	return h.hexdigest()[:16]
 
 
 def continut(dosar=DOSAR_ENIGMA, pauza=None):
 	"""(textul fisierului, cate randuri) din lista de canale a receptorului; (None, 0) fara lamedb"""
-	return _Lot(dosar, pauza).continut()
-
-
-def _continut(dosar, pauza, semn):
 	for nume in LAMEDB:
 		cale = posixpath.join(dosar, nume)
 		if os.path.isfile(cale):
@@ -253,44 +234,9 @@ def _continut(dosar, pauza, semn):
 	else:
 		return None, 0
 	r = randuri(lista, din_buchete(dosar))
-	antet = [MARCA, "# amprenta: %s" % semn,
+	antet = [MARCA, "# amprenta: %s" % amprenta(dosar),
 		"# SID:CAID-uri|nume|tip|pozitie|furnizor; cel mult %d canale, intai cele din buchete" % RANDURI_MAXIM, ""]
 	return "\n".join(antet + r) + "\n", len(r)
-
-
-class _Lot:
-	"""O singura fotografie pentru o operatie; nimic pastrat intre apeluri.
-	La schimbare oprim restul lotului. Ce s-a publicat deja ramane coerent cu
-	amprenta lui, iar apelul urmator va regenera din lista noua."""
-	def __init__(self, dosar, pauza, destinatii=()):
-		self.dosar, self.pauza = dosar, pauza
-		self.produse = []
-		for destinatie, modul in destinatii:
-			if os.path.normcase(os.path.realpath(destinatie)) == os.path.normcase(os.path.realpath(dosar)):
-				x = prefix_familie(destinatie, modul)
-				if x:
-					self.produse.append(x + ".srvid2")
-		self.semn = None
-		self.rezultat = None
-		self.invalid = False
-
-	def verifica(self):
-		if self.invalid:
-			raise ValueError("lista schimbata in timpul lotului srvid")
-		semn = amprenta(self.dosar, self.produse)
-		if self.semn is None:
-			self.semn = semn
-		elif semn != self.semn:
-			self.invalid = True
-			raise ValueError("lista schimbata in timpul lotului srvid")
-		return semn
-
-	def continut(self):
-		self.verifica()
-		if self.rezultat is None:
-			self.rezultat = _continut(self.dosar, self.pauza, self.semn)
-			self.verifica()
-		return self.rezultat
 
 
 def _randuri_date(text):
@@ -334,12 +280,9 @@ def al_omului(dosar, x):
 def scrie(dosar, dosar_enigma=DOSAR_ENIGMA, pauza=None, modul=None):
 	"""Pune <x>.srvid2 in `dosar` (al modulului cu sufixul `modul`) cand se cuvine. Intoarce ('scris', n), ('la_zi', 0),
 	('al_omului', fisier), ('alt_modul', '') sau ('fara_lista', 0)."""
-	with _SCRIERE:
-		return _scrie(dosar, modul, _Lot(dosar_enigma, pauza, [(dosar, modul)]))
-
-
-def _ocroteste(dosar, x):
-	"""Fisierul personal are prioritate inclusiv daca apare in timpul generarii."""
+	x = prefix_familie(dosar, modul)
+	if x is None:
+		return "alt_modul", ""
 	cale = posixpath.join(dosar, x + ".srvid2")
 	motiv = al_omului(dosar, x)
 	if motiv:
@@ -350,16 +293,6 @@ def _ocroteste(dosar, x):
 					os.remove(cale)
 			except (IOError, OSError):
 				pass
-	return motiv
-
-
-def _scrie(dosar, modul, lot):
-	x = prefix_familie(dosar, modul)
-	if x is None:
-		return "alt_modul", ""
-	cale = posixpath.join(dosar, x + ".srvid2")
-	motiv = _ocroteste(dosar, x)
-	if motiv:
 		return "al_omului", motiv
 	vechi = ""
 	if os.path.isfile(cale):
@@ -368,39 +301,18 @@ def _scrie(dosar, modul, lot):
 		except (IOError, OSError):
 			vechi = ""
 	m = _AMPRENTA.search(vechi)
-	semn = lot.verifica()
-	if vechi.startswith(MARCA) and m and m.group(1) == semn:
+	if vechi.startswith(MARCA) and m and m.group(1) == amprenta(dosar_enigma):
 		return "la_zi", 0
-	try:
-		text, n = lot.continut()
-	except (IOError, OSError, ValueError):
-		# Chiar si o lista invalidata nu trebuie sa lase produsul vechi peste
-		# un srvid personal aparut intre timp, inclusiv in dosarul sursei.
-		motiv = _ocroteste(dosar, x)
-		if motiv:
-			return "al_omului", motiv
-		raise
+	text, n = continut(dosar_enigma, pauza)
 	if text is None or not n:
 		return "fara_lista", 0
 	if text == vechi:
 		return "la_zi", 0
-	fd, nou = tempfile.mkstemp(prefix=x + ".srvid2.hds-", dir=dosar)
-	try:
-		os.close(fd)
-		with io.open(nou, "w", encoding="utf-8", newline="\n") as f:
-			f.write(text)
-		os.chmod(nou, 0o644)
-		# Parsarea poate dura: fisierul personal aparut intre timp are prioritate.
-		motiv = _ocroteste(dosar, x)
-		if motiv:
-			return "al_omului", motiv
-		lot.verifica()
-		os.replace(nou, cale)
-	finally:
-		try:
-			os.remove(nou)
-		except OSError:
-			pass
+	nou = cale + ".hds-nou"
+	with io.open(nou, "w", encoding="utf-8", newline="\n") as f:
+		f.write(text)
+	os.chmod(nou, 0o644)
+	os.replace(nou, cale)
 	return "scris", n
 
 
@@ -426,18 +338,11 @@ def dosare_alese(H=None, sistem=None):
 
 def asigura(H=None, dosar_enigma=DOSAR_ENIGMA, pauza=None):
 	"""srvid2 in dosarul fiecarui modul ales; [(dosar, rezultat)]"""
-	with _SCRIERE:
-		return _asigura(H, dosar_enigma, pauza)
-
-
-def _asigura(H, dosar_enigma, pauza):
 	pauza = pauza or (lambda: time.sleep(PAUZA))
-	destinatii = dosare_alese(H)
-	lot = _Lot(dosar_enigma, pauza, destinatii)
 	rez = []
-	for dosar, modul in destinatii:
+	for dosar, modul in dosare_alese(H):
 		try:
-			r = _scrie(dosar, modul, lot)
+			r = scrie(dosar, dosar_enigma, pauza, modul)
 		except (IOError, OSError, ValueError) as e:
 			r = ("eroare", e.__class__.__name__)
 		rez.append((dosar, r))

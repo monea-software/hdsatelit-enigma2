@@ -11,11 +11,6 @@ from Tools.Directories import fileExists, resolveFilename, SCOPE_PLUGINS
 from Tools.HardwareInfo import HardwareInfo, getModelName
 
 SystemInfo = { }
-try:
-	from enigma import eFCCServiceManager
-	SystemInfo["FastChannelChange"] = eFCCServiceManager.getInstance().isAvailable()
-except (ImportError, AttributeError):
-	SystemInfo["FastChannelChange"] = False
 SystemInfo["HdsIrCodeSet"] = getModelName() in ("hd51", "ax51", "mutant51") and os.path.exists("/proc/stb/ir/rc/type")
 
 #FIXMEE...

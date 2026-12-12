@@ -771,9 +771,6 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 		self.showTvChannelList(True)
 
 	def showRadio(self, faraPornire=False):
-		alege = getattr(self, "_hdsAlegeListaRadioAudio", None)
-		if alege is not None:
-			alege()
 		# amandoua listele radio pornesc la deschidere config.radio.lastservice (ChannelSelectionRadio.onCreate, zap-ul
 		# din setModeRadio): postul de radio care merge acum (pornit din cautare, din web, din cifre) devine ultimul
 		# post, ca tasta RADIO sa nu-l schimbe; un canal TV nu il atinge.
@@ -795,8 +792,6 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 			self.session.openWithCallback(self.ChannelSelectionRadioClosed, ChannelSelectionRadio, self, faraPornire)
 
 	def ChannelSelectionRadioClosed(self, *arg):
-		if getattr(self, "session", None) is None or getattr(self, "_hdsListaAudioInchisa", False):
-			return
 		self.hdsListaRadioDeschisa = False
 		# chemat dupa Session.popCurrent, deci dupa ce bara a fost aratata din nou (daca se vedea la deschiderea listei)
 		self.hdsDupaListaRadio()

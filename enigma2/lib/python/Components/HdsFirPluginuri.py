@@ -83,7 +83,7 @@ def _jurnal(text):
 class Reteta(object):
 	"""Un ecran al unui plugin: pasii mutati pe firul de lucru si versiunile verificate."""
 
-	def __init__(self, plugin, modul, clasa, pasi, fisiere, amprente, principal=(), ajutatoare=(), callbacks=(), generatie=None, temporar=None, importuri_principale=(), reunite=(), metode_principale=(), prinde=None):
+	def __init__(self, plugin, modul, clasa, pasi, fisiere, amprente, principal=(), ajutatoare=(), callbacks=(), generatie=None, temporar=None, importuri_principale=(), reunite=()):
 		self.plugin = plugin            # numele dosarului pluginului (pentru jurnal)
 		self.modul = modul              # modulul ecranului, numele intreg
 		self.clasa = clasa
@@ -99,12 +99,6 @@ class Reteta(object):
 		self.temporar = temporar
 		self.importuri_principale = frozenset(importuri_principale)
 		self.reunite = frozenset(reunite)
-		# (submodul, clasa, (metode,)): metodele unei clase a pluginului (de pilda legatura lui cu enigma2) care, chemate
-		# de pe firul de lucru, ruleaza pe firul principal si se asteapta, ca functiile din `principal`
-		self.metode_principale = tuple(metode_principale)
-		# pasul pe care pluginul il cheama intr-un try/except (o exceptie numai scrisa in jurnal): textul cu %s pentru
-		# exceptie; pe firul de lucru exceptia se prinde si se scrie la fel, deci nu iese din ceasul nostru
-		self.prinde = prinde
 
 	@property
 	def pachet(self):
@@ -115,14 +109,6 @@ _JMX_FISIERE = ("globalfunctions.py", "downloads.py", "buildxml.py")
 _JMX_PRINCIPAL = (("globalfunctions", "refreshBouquets"),)
 
 RETETE = (
-	# Enumerarea metadatelor si asteptarea comenzii raman impreuna pe lucrator.
-	# Construirea randurilor native se intoarce pe UI, ca publicarea listei.
-	Reteta("Uninstaller", "Plugins.Extensions.Uninstaller.plugin", "Uninstaller",
-		pasi=("UploadList",), ajutatoare=("delay",), fisiere=("plugin.py",),
-		amprente={"806f3760de3b01fd": "76a74915e", "74ee3c9a9e6cba84": "76a74915e",
-			"472082be2bd7ab2f": "2e9e7461c", "cdee930dce91f287": "2e9e7461c",
-			"b2db9eff27b2a2b0": "fe3ca6f89", "c7ed813cd170b9f5": "fe3ca6f89"},
-		principal=(("plugin", "pakage_entry"),)),
 	Reteta("XStreamity", "Plugins.Extensions.XStreamity.liveplayer", "XStreamity_StreamPlayer",
 		pasi=("resizeImage",), fisiere=("liveplayer.py",),
 		amprente={"49b13aa96888e8d6": "8353ba3c1507"}, generatie="_picon_req_id", temporar="original"),
@@ -220,27 +206,6 @@ RETETE = (
 		pasi=('checkforNotif',), ajutatoare=('deloldRecords',), fisiere=('interface.py',),
 		amprente={'251763544e69fe02': 'public-4fc66d5f'}, principal=(('interface', 'getPage'),),
 		importuri_principale=('Screens.Standby',), reunite=('checkforNotif',)),
-	# THAMER 7 Channels 2.0.0 (github.com/thamerrahem7-cyber/THAMER7, pachetul enigma2-plugin-extensions-thamer7channels,
-	# THM0512A): Monitor.tick (eTimer la 60 s) cheama background_job la 10 minute dupa pornire, apoi la fiecare ora. Acolo
-	# engine.auto_repair -> remap.build_plan compara numele fiecarei intrari de buchet fara serviciu in lamedb cu toate
-	# serviciile de pe aceeasi pozitie (difflib, Python pur): cu lista NOVALER 31 SAT din Novaler Store (355 de astfel de
-	# intrari) ~40 de minute pe firul principal pe Hi3798MV200, la fel pe orice imagine cu acelasi Python; paznicul oprea
-	# interfata la 600 s (receptorul f638dfdb, 05.12.2026, de trei ori). Pasul intreg merge pe firul de lucru: citirea
-	# listelor, planul, scrierea buchetelor si a copiilor. Legatura pluginului cu enigma2 (E2Hooks: reincarcarea listelor
-	# prin eDVBDB, temporizatoarele, mesajele pe ecran, numele serviciilor, trimiterea prin twisted) si fetch_community
-	# (twisted) raman pe firul principal; services_job (o metoda a monitorului) trece prin obiectul inlocuitor al lui
-	# self, deci tot pe firul principal, ca in plugin. Exceptia pasului se scrie ca in tick, nu iese din ceasul nostru.
-	Reteta("THAMER7CM", "Plugins.Extensions.THAMER7CM.monitor", "Monitor",
-		pasi=("background_job",),
-		fisiere=("monitor.py", "e2.py", "core/__init__.py", "core/arabic.py", "core/backup.py", "core/bouquets.py",
-			"core/classifier.py", "core/community.py", "core/engine.py", "core/extras.py", "core/health.py", "core/i18n.py",
-			"core/lamedb.py", "core/matches.py", "core/nlcmd.py", "core/paths.py", "core/profiles.py", "core/qr.py",
-			"core/remap.py", "core/signal.py", "core/smart.py", "core/sorter.py", "core/store.py", "core/sync.py",
-			"core/updater.py", "core/vault.py"),
-		amprente={"5a2c632085db18da": "2.0.0"},
-		principal=(("e2", "fetch_community"),),
-		metode_principale=(("e2", "E2Hooks", ("reload", "fix_timers", "notify", "service_name", "report")),),
-		prinde="[THAMER7] background job failed: %s"),
 )
 
 
@@ -545,21 +510,6 @@ def verificaPasi(clasa, pasi):
 
 # ---------------------------------------------------------------- legarea
 
-_LIPSA = object()
-
-
-def _prinsa(orig, text):
-	"""Pasul pe care pluginul il cheama intr-un try/except care numai scrie: pe firul de lucru il prindem la fel."""
-	def prinsa(self, *a, **k):
-		try:
-			return orig(self, *a, **k)
-		except Exception as e:      # _Oprit (ecranul inchis) e BaseException: trece mai departe, ca pana acum
-			print(text % e)
-	prinsa.__name__ = getattr(orig, "__name__", "pas")
-	prinsa.__doc__ = getattr(orig, "__doc__", None)
-	return prinsa
-
-
 def lega(reteta, modul, radacina_fisiere=None):
 	"""Leaga reteta de modulul importat. -> versiunea legata, sau None (pluginul ramane cum e)."""
 	cheie = (reteta.modul, reteta.clasa)
@@ -591,30 +541,15 @@ def lega(reteta, modul, radacina_fisiere=None):
 			if not getattr(orig, "_hds_fir", None):
 				setattr(m, functie, _pePrincipalSiAsteapta(orig))
 				inlocuite.append((m, functie, orig))
-		for sub, nume_clasa, metode in reteta.metode_principale:
-			m = sys.modules.get(reteta.pachet + "." + sub)
-			if m is None:
-				__import__(reteta.pachet + "." + sub)
-				m = sys.modules[reteta.pachet + "." + sub]
-			c = getattr(m, nume_clasa)
-			for metoda in metode:
-				vechi = c.__dict__.get(metoda, _LIPSA)
-				orig = getattr(c, metoda)
-				if not getattr(orig, "_hds_fir", None):
-					setattr(c, metoda, _pePrincipalSiAsteapta(orig))
-					inlocuite.append((c, metoda, vechi))
 		for nume in reteta.pasi:
 			orig = clasa.__dict__[nume]
 			if getattr(orig, "_hds_fir", None):
 				continue
-			setattr(clasa, nume, _intrare(reteta, nume, _prinsa(orig, reteta.prinde) if reteta.prinde else orig))
+			setattr(clasa, nume, _intrare(reteta, nume, orig))
 			inlocuite.append((clasa, nume, orig))
 	except Exception as e:
 		for obiect, nume, orig in reversed(inlocuite):
-			if orig is _LIPSA:          # metoda mostenita: scoatem inlocuirea, ramane cea a clasei de baza
-				delattr(obiect, nume)
-			else:
-				setattr(obiect, nume, orig)
+			setattr(obiect, nume, orig)
 		_jurnal("%s %s %s: legarea a cazut (%r); ramane cum e" % (reteta.plugin, versiune, reteta.clasa, e))
 		return None
 	_legate[cheie] = versiune
@@ -698,8 +633,7 @@ def _dupaImport(nume, modul):
 	for r in RETETE:
 		if r.modul == nume:
 			try:
-				if lega(r, modul) and r.plugin == "Uninstaller":
-					_alegereDupaLista(modul.Uninstaller)
+				lega(r, modul)
 			except Exception as e:
 				_jurnal("%s: %r" % (r.plugin, e))
 	for l in LIMITE:
@@ -708,20 +642,6 @@ def _dupaImport(nume, modul):
 				limiteaza(l, modul)
 			except Exception as e:
 				_jurnal("%s: limita firelor: %r" % (l.plugin, e))
-
-
-def _alegereDupaLista(clasa):
-	"""Lista afisata poate fi cea veche cat se citeste cea noua. OK asteapta publicarea, EXIT ramane disponibil."""
-	orig = clasa.okClicked
-	if getattr(orig, "_hds_alegere", None) is not None:
-		return
-	def alege(self, *a, **k):
-		lucrator = self.__dict__.get("_hdsFirLucrator")
-		if lucrator is not None and (lucrator.fir is not None or lucrator.amanate or lucrator.inchis):
-			return None
-		return orig(self, *a, **k)
-	alege._hds_alegere = orig
-	clasa.okClicked = alege
 
 
 class _Incarcator(object):

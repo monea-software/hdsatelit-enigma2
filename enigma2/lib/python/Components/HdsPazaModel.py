@@ -181,14 +181,13 @@ REFUZ_NECITIT = "necitit"
 REFUZ_SUMA = "suma"
 REFUZ_SCHIMBAT = "schimbat"
 # Arhivele Vu+ 4K de pe site au nucleul in vuplus/<model>/kernel_auto.bin, nu in kernel.bin. Ambele instalari (de pe stick si
-# de pe internet) le recunosc; scriereVuplusPermisa admite numai modelul si locul confirmate. Nucleul se copiaza cu
+# de pe internet) le recunosc, dar cat SCRIERE_VUPLUS e False le opresc inainte de dosarul curat, cu REFUZ_VUPLUS: scrierea
+# din meniu pe Vu+ nu a fost inca probata pe un receptor Vu+. Cu poarta deschisa, nucleul se copiaza in dosarul curat cu
 # numele kernel.bin (programul de scriere ia drept nucleu orice nume care contine kernel si .bin), deci sumele, semnul fisierelor
 # si verificarea simularii raman cele de acum.
 REFUZ_VUPLUS = "vuplus"
 NUME_NUCLEU_VUPLUS = "kernel_auto.bin"
 SCRIERE_VUPLUS = False
-# Nu exista o deschidere globala. Fiecare arhiva trece poarta de model si planul locului pornit.
-MODELE_SCRIERE_VUPLUS = ("vuduo4k", "vuduo4kse", "vuduo4klite", "vusolo4k", "vuultimo4k", "vuuno4k", "vuuno4kse", "vuzero4k")
 
 # tipuri de placa din eticheta si un receptor cunoscut de acel tip (oe-alliance, u571.conf); numai pentru mesaj
 EXEMPLU_TIP = {"u571": "Amiko Viper 4K V40", "sf8008": "Octagon SF8008 4K UHD", "sf8008m": "Octagon SF8008 MINI 4K",
@@ -228,7 +227,6 @@ FAMILII = (FAMILIE_BROADCOM, "hisilicon")
 # Startup evidence only. Unknown values remain visible as warnings; package checks stay strict.
 # Values from our hardware profiles, not a guess based on a receiver name.
 TIPURI_CUNOSCUTE = frozenset("H9Combo H9Twin h9combo h9twin H9TwinSE H9ComboSE h9combose h9twinse "
-	"H9.2H.SE H9S.SE H9.S.SE H9.2S.SE H9SE H9SSE h9.2h.se h9s.se h9.s.se h9.2s.se h9se h9sse zgemmah92hse zgemmah9sse H9.2H H9.2S H9.S H9.T H9.SPLUS H9.S.PLUS H9 h9.2h h9.2s h9.s h9.t h9.splus h9.s.plus h9 zgemmah92h zgemmah92s zgemmah9s zgemmah9splus zgemmah9t "
 	"zgemmah9twinse zgemmah9combose dm7020hd dm8000 dm800se dm900 dm920 duo2 duo4k duo4kse gbmv200 "
 	"gigablue h7 H7 zgemmah7 sf4008 SF4008 h8 h8se h17 H17 h17combo H17Combo H17COMBO zgemmah17combo hd51 multiboxpro novaler4kpro "
 	"multiboxse novaler4kse osmini4k osmio4k osmio4kplus pulse4k pulse4kmini sf8008 sf8008m sh1 zgemmass "
@@ -249,9 +247,6 @@ ALIAS_MODELE = {"quad4kpro": "gbquad4kpro"}
 MODELE_PLACI = {
 	"h8": ("ZGEMMA H8.2H PLUS", "zgemma-h8-2h-plus"),
 	"h8se": ("ZGEMMA H8.2H SE", "zgemma-h8-2h-se"),
-	"gbx34k": ("GigaBlue UHD X3 4K", "gigablue-uhd-x3-4k"),
-	"gbquad4k": ("GigaBlue UHD QUAD 4K", "gigablue-uhd-quad-4k"),
-	"gbue4k": ("GigaBlue UHD UE 4K", "gigablue-uhd-ue-4k"),
 	"gbquad4kpro": ("GigaBlue UHD Quad 4K Pro", "gigablue-uhd-quad-4k-pro"),
 	"duo4kse": ("Vu+ Duo 4K SE", "vu-duo4k-se"),
 	"duo4k": ("Vu+ Duo 4K", "vu-duo4k"),
@@ -1619,137 +1614,6 @@ def verificaPachetLoc(text_marcaj, radacina=None, a=None):
 	return cod, text, marcaj
 
 
-def _partitieGptVuplus(nume, radacina=None):
-	"""Nume GPT unic pe eMMC, citit fara managerul de pornire (puntea poate avea unul mai vechi)."""
-	baza = _cale(radacina, "sys/class/block")
-	try:
-		gasite = []
-		for disc in os.listdir(baza):
-			if not re.fullmatch(r"mmcblk0p[1-9][0-9]*", disc):
-				continue
-			randuri = (_citesteText(os.path.join(baza, disc, "uevent"), 4096) or "").splitlines()
-			etichete = [r[len("PARTNAME="):] for r in randuri if r.startswith("PARTNAME=")]
-			if etichete == [nume]:
-				marime = (_citesteText(os.path.join(baza, disc, "size"), 64) or "").strip()
-				if marime.isdigit() and int(marime) > 0:
-					gasite.append("/dev/" + disc)
-		return gasite[0] if len(gasite) == 1 else ""
-	except OSError:
-		return ""
-
-
-def tintaVuplus(cmdline, reguli=None, radacina=None):
-	"""Plan propriu pentru locul pornit. Nu modifica pornirea si nu scrie locul Recovery kexec."""
-	r = citesteReguli(radacina) if reguli is None else reguli
-	masina = (r or {}).get("machinebuild")
-	if masina not in MODELE_SCRIERE_VUPLUS or not broadcom(r) or nand(r):
-		raise ValueError(textVuplus())
-	campuri = [c.split("=", 1) for c in (cmdline or "").split() if "=" in c]
-	if any(sum(k == c for k, _v in campuri) > 1 for c in ("root", "kernel", "rootsubdir", "kexec", "rootfstype", "chkroot")):
-		raise ValueError(textVuplus())
-	p = dict(campuri)
-	root, sub, kernel = p.get("root", ""), p.get("rootsubdir", ""), p.get("kernel", "")
-	if p.get("rootfstype", "ext4") != "ext4" or p.get("chkroot", "0") != "0" or p.get("kexec", "0") not in ("0", "1"):
-		raise ValueError(textVuplus())
-	kp, rp = (r or {}).get("kernel_part", ""), (r or {}).get("rootfs_part", "")
-	if not all(re.fullmatch(r"mmcblk0p[1-9][0-9]*", x) for x in (kp, rp)) or kp == rp:
-		raise ValueError(textVuplus())
-	if p.get("kexec") == "1":
-		m = re.fullmatch(r"(?:(%s)/)?linuxrootfs([1-9][0-9]?)" % re.escape(masina[2:]), sub)
-		if masina == "vuduo4klite" or not m or kernel.lstrip("/") not in ("", sub + "/zImage"):
-			raise ValueError(textVuplus())
-		usb = bool(re.fullmatch(r"/dev/sd[a-z][1-9][0-9]*", root))
-		if not usb and (m.group(1) or root != "/dev/" + rp):
-			raise ValueError(textVuplus())
-		loc = m.group(2)
-		args = "-r%s -k" % root[5:]
-		if m.group(1):
-			args += " -s%s/linuxrootfs" % m.group(1)
-		return {"fel": "kexec_usb" if usb else "kexec", "argumente": args + " -m" + loc,
-			"subdosar": sub, "radacina": root, "nucleu": "/oldroot_remount/%s/zImage" % sub, "loc": loc, "kernel_pornit": kernel}
-	loc = ""
-	if sub:
-		# Lite are opt nuclee separate, iar sistemele sunt subdosare pe userdata. GPT confirma perechea.
-		if masina != "vuduo4klite":
-			raise ValueError(textVuplus())
-		m = re.fullmatch(r"linuxrootfs([1-8])", sub)
-		if not m:
-			raise ValueError(textVuplus())
-		loc = m.group(1)
-		nucleu = _partitieGptVuplus("linuxkernel" + loc, radacina)
-		rad = _partitieGptVuplus("userdata", radacina)
-		if not nucleu or not rad or root != rad or kernel != nucleu or root == nucleu:
-			raise ValueError(textVuplus())
-	else:
-		nucleu = "/dev/" + kp
-		if masina == "vuduo4klite" or root != "/dev/" + rp or kernel not in ("", nucleu):
-			raise ValueError(textVuplus())
-	return {"fel": "memorie" if loc else "unic", "argumente": "-r%s -k%s%s" %
-		(root[5:], nucleu[5:], " -m" + loc if loc else ""), "subdosar": sub, "radacina": root, "nucleu": nucleu, "loc": loc,
-		"kernel_pornit": kernel}
-
-
-def scriereVuplusPermisa(text_marcaj, cmdline, radacina=None):
-	"""Admite numai imaginea proprie verificabila a aceluiasi model, pentru un plan cunoscut.
-	Sumele continutului, mediul, copia si simularea sunt obligatorii in apelanti, dupa extragere."""
-	try:
-		r = citesteReguli(radacina) or {}
-		m = cheiValori(text_marcaj or "")
-		if m.get("machinebuild") != r.get("machinebuild") or r.get("machinebuild") not in MODELE_SCRIERE_VUPLUS:
-			return False
-		cod, _text, _m = verificaPachetLoc(text_marcaj, radacina=radacina)
-		if cod != PACHET_BUN:
-			return False
-		t = tintaVuplus(cmdline, r, radacina)
-		if m.get("copie_completa") == "da":
-			return m.get("backup_boot") == "kexec-slot" and t["fel"] in ("kexec", "kexec_usb")
-		return not m.get("backup_boot")
-	except (ValueError, OSError, TypeError, KeyError):
-		return False
-
-
-def radacinaVuplusConfirmata(tinta, radacina=None):
-	"""Radacina montata chiar pe dispozitivul planului; un oaspete mutat de initramfs nu trece."""
-	import stat
-	try:
-		rad = os.stat(_cale(radacina, ""))
-		d = os.stat(_cale(radacina, tinta["radacina"].lstrip("/")))
-		if not stat.S_ISBLK(d.st_mode) or rad.st_dev != d.st_rdev:
-			return False
-		if tinta["nucleu"].startswith("/dev/"):
-			return stat.S_ISBLK(os.stat(_cale(radacina, tinta["nucleu"][1:])).st_mode)
-		return True
-	except (OSError, ValueError, KeyError):
-		return False
-
-
-def simulareVuplus(iesire, tinta):
-	"""Destinatii, mod si subdosar exact unice; succesul tiparit de program nu este o dovada."""
-	randuri = [r.strip().lower() for r in (iesire or "").splitlines()]
-	if any(x in "\n".join(randuri) for x in ("error", "not found", "missing", "no such file", "aborting", "flashing currently not running image", "flashing without rootsubdir check")):
-		return False
-	tinte = {"kernel": set(), "rootfs": set()}
-	for rand in randuri:
-		m = re.fullmatch(r"(?:found|using) cmdline (kernel|rootfs) device: (\S+)", rand)
-		if m:
-			tinte[m.group(1)].add(m.group(2))
-		m = re.fullmatch(r"using (\S+) as (kernel|rootfs) device", rand)
-		if m:
-			tinte[m.group(2)].add(m.group(1))
-	if tinte != {"kernel": {tinta["nucleu"].lower()}, "rootfs": {tinta["radacina"].lower()}}:
-		return False
-	for prefix, asteptate in (("current rootfs is:", {tinta["radacina"].lower()}),
-			("current kernel is:", {tinta["kernel_pornit"].lower()}), ("chkroot mode is:", {"0"}),
-			("current root sub dir is:", {tinta["subdosar"].lower()}),
-			("flashing multiboot partition ", {tinta["loc"]} if tinta["loc"] else set())):
-		if {r[len(prefix):].strip() for r in randuri if r.startswith(prefix)} != asteptate:
-			return False
-	moduri = {r[len("kexec mode is:"):].strip() for r in randuri if r.startswith("kexec mode is:")}
-	if tinta["fel"] in ("kexec", "kexec_usb"):
-		return moduri == {"1"}
-	return moduri in ({""}, {"0"})
-
-
 def textRefuz(cod, marcaj=None, a=None, nepotriviri=None, fisier=None):
 	"""Textul refuzului unui pachet; paragraful simplu se termina mereu cu „Nu s-a scris nimic pe receptor.”, iar
 	randurile tehnice (daca sunt) vin dupa un rand gol. `fisier`: un nume sau o lista de nume (la REFUZ_SUMA)."""
@@ -1800,14 +1664,15 @@ def scurtRefuz(cod):
 	if cod in (REFUZ_SUMA, REFUZ_SCHIMBAT):
 		return _("nu se poate instala: fișierele sunt stricate sau schimbate")
 	if cod == REFUZ_VUPLUS:
-		return _("verifică modelul și locul de instalare")
+		return _("nu se poate instala încă din meniu: arhivă în forma Vu+")
 	return _("nu se poate instala: receptorul nu se poate verifica")
 
 
 def textVuplus():
-	"""Refuz comun cand modelul, marcajul sau locul Vu+ nu pot fi confirmate."""
-	return _("Modelul sau locul de instalare nu a putut fi confirmat. Pornește imaginea din locul pe care vrei să îl "
-		"înlocuiești și verifică din nou. Pentru o copie completă veche, fă o copie nouă din Copia completă a imaginii.")
+	"""Ce i se spune omului la o arhiva in forma Vu+ (kernel_auto.bin; si copiile complete facute pe AX HD51 inainte de 0.7.7) cat
+	poarta SCRIERE_VUPLUS e inchisa (si pe internet, in HdsImagineOnline)"""
+	return _("Arhivele în forma Vu+ se vor instala din meniu într-o actualizare. Până atunci pune imaginea cu pașii de "
+		"pe pagina receptorului de pe site.")
 
 
 def randSusRefuz(cod):

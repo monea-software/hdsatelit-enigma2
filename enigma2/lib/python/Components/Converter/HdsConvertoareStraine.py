@@ -404,8 +404,7 @@ class NitroMSNWeather(Converter):
 		Converter.__init__(self, type)
 		self._modTema = type
 		if _nitroMeteo is None:
-			# HOT0312A: sursa imaginii, nu numele vechi (o tema il poate scrie peste sau il poate sterge odata cu ea)
-			from Components.Sources.HdsMSNWeather import MSNWeather as Sursa
+			from Components.Sources.MSNWeather import MSNWeather as Sursa
 			_nitroMeteo = Sursa()
 		self._vreme = _nitroMeteo
 		self.sources.append(self._vreme)

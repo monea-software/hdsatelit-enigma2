@@ -791,7 +791,7 @@ class HdsStartWizard(Screen, ConfigListScreen):
         Screen.__init__(self, session)
 
         # Componente grafice cerute de skin-ul Full HD
-        self["Title"] = StaticText(self.tr("title"))
+        self["Title"] = StaticText("Asistent Configurare HD Satelit")
         self["ScreenPath"] = StaticText("")
         self["StepCounter"] = Label("")
         self["StepTitle"] = Label("")

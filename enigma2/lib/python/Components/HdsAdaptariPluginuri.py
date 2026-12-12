@@ -699,10 +699,64 @@ def mizouRetea(modul):
 	_jurnal("Mizou1984Store: verificari de versiune pe lucrator:", numar)
 
 
-# IPAudioPro: nicio adaptare pe plugin (05.12.2026, QPP0512A). Pana atunci aici se invelea sessionstart-ul lui (ca sa puna la
-# loc alegerea Timeshift pe care o forteaza) si se rescria exemplul din /etc/enigma2/IPAudioPro.json. Licenta autorului (din
-# 02.12) nu da voie la modificari, iar regula e ca pluginurile altora nu le modificam; ramane numai _pregatesteIPaudio, care
-# pregateste imaginea (libswresample in proces) inainte de import, fara sa atinga pluginul.
+def _ipaudioExemplu(path="/etc/enigma2/IPAudioPro.json"):
+	"""Inlocuieste numai exemplul imposibil, fara a jurnaliza lista locala."""
+	import json
+	import os
+	import tempfile
+	try:
+		with open(path, "rb") as f:
+			before = f.read(256 * 1024 + 1)
+		if len(before) > 256 * 1024:
+			return False
+		data = json.loads(before.decode("utf-8"))
+		streams = data.get("Playlist", {}).get("streams", [])
+		changed = False
+		for stream in streams:
+			if isinstance(stream, dict) and stream.get("url") == "http://streams-link":
+				stream.update(name="FIP", display_name="FIP - AAC", url="https://icecast.radiofrance.fr/fip-hifi.aac")
+				changed = True
+		if not changed:
+			return False
+		fd, tmp = tempfile.mkstemp(prefix=".hds-ipaudio-", dir=os.path.dirname(path))
+		try:
+			os.chmod(tmp, os.stat(path).st_mode & 0o777)
+			with os.fdopen(fd, "w", encoding="utf-8") as f:
+				json.dump(data, f, ensure_ascii=False, indent=4)
+				f.write("\n")
+			with open(path, "rb") as f:
+				if f.read(256 * 1024 + 1) != before:
+					return False
+			os.replace(tmp, path)
+		finally:
+			if os.path.exists(tmp):
+				os.unlink(tmp)
+		return True
+	except (OSError, ValueError, TypeError, AttributeError):
+		return False
+
+
+def ipaudio(modul):
+	"""Autostart-ul extensiei pastreaza alegerea Timeshift facuta de utilizator."""
+	original = getattr(modul, "sessionstart", None)
+	if not callable(original) or getattr(original, "hdsTimeshiftPastrat", False):
+		return
+	def start(*args, **kwargs):
+		from Components.config import config
+		items = []
+		for section, name in (("timeshift", "skipreturntolive"), ("usage", "timeshift_skipreturntolive")):
+			el = getattr(getattr(config, section, None), name, None)
+			if el is not None:
+				items.append((el, el.value, getattr(el, "saved_value", None)))
+		try:
+			return original(*args, **kwargs)
+		finally:
+			for el, value, saved in items:
+				el.value = value
+				el.saved_value = saved
+			_ipaudioExemplu()
+	start.hdsTimeshiftPastrat = True
+	modul.sessionstart = start
 
 
 def ajutorPaginiObsidian(modul):
@@ -753,103 +807,14 @@ def lcd4linuxNumar(modul):
 					return valoare
 		except (ImportError, AttributeError, TypeError, RuntimeError):
 			pass
-		# LCN0412A (AS422, Duo2 cu 13.402 servicii): numaratoarea pluginului, cu acelasi rezultat, dintr-un index tinut minte
-		# (Components/HdsNumarCanalPlugin.py), nu din toate buchetele la fiecare apel; functia lui numai unde indexul nu merge
-		try:
-			from Components.HdsNumarCanalPlugin import numarCaInBuchete
-		except Exception:
-			return original(ref)
-		return numarCaInBuchete(ref, original)
+		return original(ref)
 
 	numar._hds_numar = True
 	modul.getNumber = numar
 
 
-# HLB0312A (HDD0312A, proba B2 pe .129): E2iPlayer bufereaza din fabrica live HLS (config.plugins.iptvplayer.
-# buforowanie_m3u8 = Da) si cere pentru buffer ~1,5 GB liberi in bufferingPath (sau in /tmp, unde il muta singur cand nu
-# vede disc); pe receptoarele fara disc, pornite din memoria interna, canalul nu porneste. Cu bufferul oprit canalul merge
-# direct (exteplayer3, sub 6 s). Adaptarea: numai cand omul n-a ales nimic (valoarea din fabrica) si locul bufferului nu are
-# BUFFER_HLS_MB liberi, bufferul HLS se opreste PENTRU ACEASTA PORNIRE (in memorie): nu se scrie in setari, iar daca
-# meniul pluginului salveaza fara ca omul sa fi schimbat randul, alegerea de sesiune nu devine preferinta. Descarcarile
-# si celelalte setari ale pluginului raman neatinse; cu disc potrivit, bufferul ramane.
-BUFFER_HLS_MB = 1536
-
-
-def _locLiberMb(cale):
-	"""MB liberi pe partitia cailor `cale` (primul parinte care exista; legaturile moarte se urca), None daca nu se stie"""
-	import os
-	cale = cale or "/"
-	while cale and not os.path.isdir(cale) and os.path.dirname(cale.rstrip("/")) != cale:
-		cale = os.path.dirname(cale.rstrip("/")) or "/"
-	try:
-		s = os.statvfs(cale)
-	except (OSError, AttributeError):
-		return None
-	return s.f_bavail * s.f_frsize // (1024 * 1024)
-
-
-def _exista(cale):
-	import os
-	return bool(cale) and os.path.isdir(cale)
-
-
-def e2iplayer(_modul, config=None, liber=None, exista=None):
-	"""E2iPlayer: live HLS direct, fara bufferul pe disc, cand nu e loc pentru el si omul n-a ales singur (HLB0312A)"""
-	if config is None:
-		from Components.config import config
-	liber = _locLiberMb if liber is None else liber
-	exista = _exista if exista is None else exista
-	try:
-		setari = config.plugins.iptvplayer
-		rand = setari.buforowanie_m3u8
-	except (AttributeError, KeyError):
-		_jurnal("E2iPlayer", "fara config.plugins.iptvplayer.buforowanie_m3u8; nimic schimbat")
-		return
-	if rand.saved_value is not None or rand.value is not True:
-		return          # omul a ales (Da sau Nu) sau bufferul e deja oprit
-
-	def valoare(nume, implicit):
-		try:
-			return getattr(setari, nume).value or implicit
-		except (AttributeError, KeyError):
-			return implicit
-	# locul in care bufereaza pluginul: bufferingPath cand dosarul exista (discul), altfel TmpDir (acolo il muta singur
-	# cand nu gaseste dosarul sau discul; /hdd mort pe receptoarele fara disc)
-	cale = valoare("bufferingPath", "")
-	efectiv = cale if exista(cale) else valoare("TmpDir", "/tmp/")
-	mb = liber(efectiv)
-	if mb is not None and mb >= BUFFER_HLS_MB:
-		return          # bufferul are loc: ramane cum l-a lasat pluginul
-	rand.value = False
-	rand.hdsSesiune = True
-
-	def schimbat(element):
-		if element.value is not False:
-			element.hdsSesiune = False
-	rand.addNotifier(schimbat, initial_call=False)
-	salveaza, renunta = rand.save, getattr(rand, "cancel", None)
-
-	def save():
-		if getattr(rand, "hdsSesiune", False) and rand.value is False:
-			rand.saved_value = None      # alegerea de sesiune nu devine preferinta omului
-			return
-		salveaza()
-	rand.save = save
-	if renunta is not None:
-		def cancel():
-			# EXIT din meniul pluginului reia valoarea salvata (din fabrica Da); alegerea de sesiune ramane
-			sesiune = getattr(rand, "hdsSesiune", False)
-			renunta()
-			if sesiune and rand.saved_value is None:
-				rand.value = False
-				rand.hdsSesiune = True
-		rand.cancel = cancel
-	_jurnal("E2iPlayer", "bufferul HLS oprit pentru aceasta pornire: %s cu %s MB liberi, trebuie %d" % (
-		efectiv, "?" if mb is None else mb, BUFFER_HLS_MB))
-
-
 ADAPTARI = {
-	("Extensions", "IPTVPlayer"): e2iplayer,
+	("Extensions", "IPaudioPro"): ipaudio,
 	("SystemPlugins", "ObsidianFHD"): ajutorPaginiObsidian,
 
 	("Extensions", "LCD4linux"): lcd4linuxNumar,

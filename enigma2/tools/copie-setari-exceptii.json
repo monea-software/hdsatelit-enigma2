@@ -132,7 +132,5 @@
   "/etc/network/if-pre-up.d/": "scripturile de retea ale pachetelor (vezi /etc/network/if-up.d/)",
   "/etc/network/if-post-down.d/": "scripturile de retea ale pachetelor (vezi /etc/network/if-up.d/)",
   "/var/lib/hdsatelit/extensii": "registrul executabilelor aduse de extensii si copia de dinaintea stergerii (HdsExtensiiLucru): starea pachetelor pe aceasta imagine, nu o alegere",
-  "/home/root/hds-asistenta-copii": "copiile fisierelor facute de asistenta inaintea unei scrieri (HdsAsistentaBroker), pentru punerea la loc; nu sunt setari",
-  "/var/lib/hds-componente-tema": "copia temporara a componentelor folosite de teme, facuta la schimbarea pachetelor (HdsComponenteTema) si golita dupa; se reface la fiecare actualizare, nu se transfera pe alta instalare",
-  "/var/lib/hds-componente-tema/": "copia temporara a componentelor folosite de teme, facuta la schimbarea pachetelor (HdsComponenteTema) si golita dupa; se reface la fiecare actualizare, nu se transfera pe alta instalare"
+  "/home/root/hds-asistenta-copii": "copiile fisierelor facute de asistenta inaintea unei scrieri (HdsAsistentaBroker), pentru punerea la loc; nu sunt setari"
 }

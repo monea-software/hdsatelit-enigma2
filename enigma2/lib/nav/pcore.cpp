@@ -38,11 +38,6 @@ RESULT pNavigation::stopService()
 	return m_core->stopService();
 }
 
-RESULT pNavigation::stopServiceForZap()
-{
-	return m_core->stopServiceForZap();
-}
-
 RESULT pNavigation::recordService(const eServiceReference &ref, ePtr<iRecordableService> &service, bool simulate)
 {
 	return m_core->recordService(ref, service, simulate);

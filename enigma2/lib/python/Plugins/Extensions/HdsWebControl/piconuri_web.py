@@ -39,23 +39,13 @@ def _arg(request, cheie, implicit=b""):
 	return request.args.get(cheie, [implicit])[0].decode("utf-8", "replace")
 
 
-def date(P=None, pornite=None, zone=None, sursa=None):
+def date(P=None, pornite=None):
 	P = P or _modul()
 	lista = P.locuri()
 	for l in lista:
 		l["liber_text"] = P.marime_text(l["liber"])
 	return {"result": True, "locuri": lista, "loc": P.loc_implicit(lista), "stare": P.Lucru.stare(),
-		"sursa": _sursa() if sursa is None else sursa, "pornite": _pornite() if pornite is None else pornite, "zone": _zone() if zone is None else zone}
-
-
-def _sursa():
-	from Components.HdsListaSetari import pictogrameSursa
-	return pictogrameSursa()
-
-
-def _zone():
-	from Components.HdsListaSetari import sigleContext
-	return dict((zona, sigleContext(zona)) for zona in ("bara", "lista"))
+		"pornite": _pornite() if pornite is None else pornite}
 
 
 def _pornite():
@@ -67,10 +57,14 @@ def _pornite():
 		return True
 
 
-def pune_pornite(da, context="general"):
+def pune_pornite(da):
 	"""Da/Nu pe setarea Siglele canalelor, ca primul rand al ecranului Sigle canale; se aplica pe loc (HdsPiconBare)."""
-	from Components.HdsListaSetari import salveazaSigle
-	return salveazaSigle(context, da)
+	from Components.config import config, configfile
+	el = config.usage.hds_piconuri
+	el.value = bool(da)
+	el.save()
+	configfile.save()
+	return bool(el.value)
 
 
 class _Stare(object):
@@ -99,8 +93,8 @@ def rute(baza, resource, modul=None, fabrica_ceas=None):
 	class DateResource(baza):
 		def render_GET(self, request):
 			try:
-				P, pornite, zone, sursa = m(), _pornite(), _zone(), _sursa()
-				return porneste_pe_fir(request, lambda: date(P, pornite, zone, sursa), [False], 30, fabrica_ceas)
+				P, pornite = m(), _pornite()
+				return porneste_pe_fir(request, lambda: date(P, pornite), [False], 30, fabrica_ceas)
 			except Exception as e:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % e, 500)
 
@@ -136,15 +130,7 @@ def rute(baza, resource, modul=None, fabrica_ceas=None):
 
 	class PorniteResource(_Post):
 		def fa(self, P, request):
-			context = _arg(request, b"zona", b"general")
-			if context == "sursa":
-				from Components.HdsListaSetari import salveazaPictogrameSursa
-				salveazaPictogrameSursa(_arg(request, b"da", b"0") == "1")
-				return {"result": True, "sursa": _sursa(), "pornite": _pornite(), "zone": _zone()}
-			if context not in ("bara", "lista", "general"):
-				raise P.Eroare(_t(N_("Zona siglelor nu este cunoscută.")))
-			pune_pornite(_arg(request, b"da", b"1") == "1", context)
-			return {"result": True, "sursa": _sursa(), "pornite": _pornite(), "zone": _zone()}
+			return {"result": True, "pornite": pune_pornite(_arg(request, b"da", b"1") == "1")}
 
 	class OpresteResource(_Post):
 		def fa(self, P, request):
@@ -201,9 +187,7 @@ def pagina(request):
 
 
 def pagina_text(stil, config):
-	from Components.HdsListaSetari import SURSA_PICTOGRAME_TITLU, SURSA_PICTOGRAME_AJUTOR
-	from html import escape
-	return _traducePagina(PAGINA).replace("__SURSA_TITLU__", escape(_t(SURSA_PICTOGRAME_TITLU))).replace("__SURSA_AJUTOR__", escape(_t(SURSA_PICTOGRAME_AJUTOR))).replace("__STIL_COMUN__", stil).replace("__CONFIG__", config)
+	return _traducePagina(PAGINA).replace("__STIL_COMUN__", stil).replace("__CONFIG__", config)
 
 
 PAGINA = """<!DOCTYPE html>
@@ -247,11 +231,7 @@ button[disabled]{opacity:.55;cursor:wait;}
 <div class="stare" id="stare" role="status" aria-live="polite">Se citește receptorul...</div>
 <div class="card">
  <label class="bifa"><input type="checkbox" id="pornite" checked> Siglele canalelor (piconuri)</label>
- <label class="bifa"><input type="checkbox" id="bara" checked> Sigle în bara canalului</label>
- <label class="bifa"><input type="checkbox" id="lista" checked> Sigle în lista de canale</label>
- <label class="bifa"><input type="checkbox" id="sursa"> __SURSA_TITLU__</label>
- <p>__SURSA_AJUTOR__</p>
- <p class="mic">Comanda generală include ghidul și afișajul receptorului. Bara și lista se aleg separat.</p>
+ <p class="mic">Se văd pe bare, în lista de canale și în ghid. Aceeași setare e în Setări generale.</p>
 </div>
 <div class="card">
  <label for="loc">Unde se pun siglele</label>
@@ -314,7 +294,7 @@ async function citeste(pastreaza){
   DATE=await cere("/api/picons");var ales=pastreaza&&loc()?loc():DATE.loc,s=el("loc");s.replaceChildren();
   DATE.locuri.forEach(function(l){var o=document.createElement("option");o.value=l.cale;
    o.textContent=l.nume+" ("+l.liber_text+" "+"liberi"+")";s.appendChild(o);});
-  s.value=ales;if(!s.value&&DATE.locuri.length){s.value=DATE.loc;}arataZone(DATE);arata();
+  s.value=ales;if(!s.value&&DATE.locuri.length){s.value=DATE.loc;}el("pornite").checked=DATE.pornite!==false;arata();
   urmareste(DATE.stare,!pastreaza);
  }catch(e){mesaj(eroare(e),"rau");}
 }
@@ -354,13 +334,11 @@ el("dezinstaleaza").addEventListener("click",async function(){
  try{var d=await cere("/api/picons-uninstall?loc="+encodeURIComponent(loc()),true);mesaj(d.message,"bun");citeste(true);}
  catch(e){mesaj(eroare(e),"rau");}
 });
-function arataZone(d){el("sursa").checked=!!d.sursa;el("pornite").checked=!!d.pornite;["bara","lista"].forEach(function(z){el(z).checked=!!d.zone[z];});}
-["pornite","bara","lista","sursa"].forEach(function(z){el(z).addEventListener("change",async function(){
- var c=el(z);["pornite","bara","lista","sursa"].forEach(function(i){el(i).disabled=true;});
- try{var d=await cere("/api/picons-running?zona="+(z==="pornite"?"general":z)+"&da="+(c.checked?"1":"0"),true);arataZone(d);}
+el("pornite").addEventListener("change",async function(){
+ var c=el("pornite");
+ try{var d=await cere("/api/picons-running?da="+(c.checked?"1":"0"),true);c.checked=!!d.pornite;}
  catch(e){c.checked=!c.checked;mesaj(eroare(e),"rau");}
- finally{["pornite","bara","lista","sursa"].forEach(function(i){el(i).disabled=false;});}
-});});
+});
 el("opreste").addEventListener("click",async function(){try{await cere("/api/picons-stop",true);}catch(e){}});
 citeste(false);
 </script>
@@ -376,8 +354,7 @@ TEXTE_PAGINA = {"html": (
 	N_("Sigle canale (piconuri)"),
 	N_("Pune pe receptor un set de sigle ales de tine, fără FTP. Imaginea nu are seturi proprii."),
 	N_("Se citește receptorul..."), N_("Unde se pun siglele"), N_("Numai canalele din lista mea"),
-	N_("Siglele canalelor (piconuri)"), N_("Sigle în bara canalului"), N_("Sigle în lista de canale"),
-	N_("Comanda generală include ghidul și afișajul receptorului. Bara și lista se aleg separat."),
+	N_("Siglele canalelor (piconuri)"), N_("Se văd pe bare, în lista de canale și în ghid. Aceeași setare e în Setări generale."),
 	N_("De la o adresă"), N_("Adresa arhivei (zip, tar.gz, tar.xz, ipk)"), N_("Instalează"),
 	N_("Din calculator"), N_("Arhiva cu sigle"), N_("Trimite și instalează"),
 	N_("Actualizează siglele (aceeași sursă)"), N_("Dezinstalează siglele puse aici"), N_("Oprește"),

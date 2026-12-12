@@ -95,42 +95,11 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			"showEventInfo": lambda: _calibration(self.session),
 		}, -2)
 		self.onClose.append(self.c.opresteComparatia)
-		self._hdrInchis = False
-		self.c.onHdrChanged.append(self._hdrSchimbat)
-		self.onClose.append(self._hdrInchide)
 		self.construieste()
 		if peFereastra:
 			# reopened after the window moved: the cursor stays on the "Fereastra" row (once, when first shown: at
 			# onLayoutFinish the list is still put back on its first row afterwards)
 			self.onShown.append(self._peFereastra)
-
-	def _hdrInchide(self):
-		self._hdrInchis = True
-		if self._hdrSchimbat in self.c.onHdrChanged:
-			self.c.onHdrChanged.remove(self._hdrSchimbat)
-
-	def _hdrSchimbat(self):
-		# O notificare deja copiata pentru livrare poate ajunge dupa inchidere.
-		if getattr(self, "_hdrInchis", True):
-			return
-		rand = self._rand()
-		pastreaza = rand[1] if rand is not None else None
-		vechi = self.hdr
-		alegeri = self.c.alegeriHdr()
-		if alegeri:
-			valoare = vechi.value if vechi is not None else config.hds_calitate.iesire_hdr.value
-			implicit = valoare if valoare in alegeri else "none"
-			perechi = [(v, M.numeIesireHdr(v)) for v in alegeri]
-			if vechi is None:
-				self.hdr = NoSave(ConfigSelection(default=implicit, choices=perechi))
-			else:
-				vechi.setChoices(perechi, default=implicit)
-				vechi.value = implicit
-		else:
-			self.hdr = None
-		if pastreaza is vechi and vechi is not None:
-			pastreaza = self.hdr if self.hdr is not None else config.hds_calitate.pornit
-		self.construieste(pastreaza=pastreaza)
 
 	# ---- randurile
 
@@ -312,13 +281,10 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 		self.close()
 
 	def _dupaHdr(self, pastrat, mesaj):
-		if getattr(self, "_hdrInchis", True):
-			return
 		if pastrat:
 			self.close()
 			return
-		if self.hdr is not None:
-			self.hdr.value = config.hds_calitate.iesire_hdr.value
+		self.hdr.value = config.hds_calitate.iesire_hdr.value
 		self.construieste(pastreaza=self.hdr)
 		self["nota"].setText(mesaj)
 

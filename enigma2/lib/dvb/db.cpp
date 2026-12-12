@@ -159,10 +159,7 @@ void eDVBService::genSortName()
 
 RESULT eDVBService::getName(const eServiceReference &ref, std::string &name)
 {
-	if ((m_flags & eDVBDB::hdsServiciuLipsa) && ref.type == eServiceReference::idDVB && ref.path.empty() &&
-		!(ref.flags & (eServiceReference::isDirectory | eServiceReference::isMarker | eServiceReference::isGroup)))
-		name = "<n/a>";
-	else if (!ref.name.empty())
+	if (!ref.name.empty())
 		name = ref.name; // use renamed service name..
 	else if (!m_service_name.empty())
 		name = m_service_name;
@@ -394,7 +391,7 @@ void eDVBDB::parseServiceData(ePtr<eDVBService> s, std::string str)
 		{
 			int val;
 			sscanf(v.c_str(), "%04x", &val);
-			s->m_ca.push_back((uint16_t)val);
+			s->m_ca.push_front((uint16_t)val);
 		}
 	}
 }
@@ -1676,45 +1673,6 @@ RESULT eDVBDB::removeService(const eServiceReference &ref)
 		}
 	}
 	return -1;
-}
-
-void eDVBDB::hdsFotografieServicii(std::map<eServiceReferenceDVB, ePtr<eDVBService> > &servicii) const
-{
-	servicii = m_services;
-}
-
-int eDVBDB::hdsMarcheazaLipsuri(const eDVBChannelID &chid, iDVBFrontendParameters *parametri,
-	const std::set<int> &prezente, const std::map<eServiceReferenceDVB, ePtr<eDVBService> > &vechiServicii)
-{
-	eDVBFrontendParametersSatellite sat, vechi;
-	std::map<eDVBChannelID, channel>::const_iterator canal = m_channels.find(chid);
-	int diferenta = 0;
-	if (!parametri || parametri->getDVBS(sat) || sat.orbital_position >= 3600 ||
-		(unsigned int)(chid.dvbnamespace.get() >> 16) != (unsigned int)sat.orbital_position ||
-		canal == m_channels.end() || !canal->second.m_frontendParameters ||
-		canal->second.m_frontendParameters->getDVBS(vechi) || sat.system != vechi.system ||
-		sat.t2mi_pid != vechi.t2mi_pid || sat.t2mi_plp_id != vechi.t2mi_plp_id ||
-		parametri->calculateDifference(canal->second.m_frontendParameters, diferenta, true) || diferenta >= 4000)
-		return 0;
-	int schimbate = 0;
-	for (std::map<eServiceReferenceDVB, ePtr<eDVBService> >::iterator s = m_services.begin(); s != m_services.end(); ++s)
-	{
-		eDVBChannelID id;
-		s->first.getChannelID(id);
-		if (!(id == chid) || s->first.type != eServiceReference::idDVB || !s->first.path.empty() ||
-			(s->first.flags & (eServiceReference::isDirectory | eServiceReference::isMarker | eServiceReference::isGroup)))
-			continue;
-		std::map<eServiceReferenceDVB, ePtr<eDVBService> >::const_iterator original = vechiServicii.find(s->first);
-		/* Importul sau adaugarea dupa pornirea cautarii nu devin absente dintr-o fotografie mai veche. */
-		if (original == vechiServicii.end() || static_cast<eDVBService*>(original->second) != static_cast<eDVBService*>(s->second)) continue;
-		int inainte = s->second->m_flags;
-		if (prezente.count(s->first.getServiceID().get()))
-			s->second->m_flags &= ~hdsServiciuLipsa;
-		else
-			s->second->m_flags |= hdsServiciuLipsa;
-		if (inainte != s->second->m_flags) ++schimbate;
-	}
-	return schimbate;
 }
 
 int eDVBDB::hdsCurataCanaleCautate(unsigned int orbpos, bool pastreazaSursele)

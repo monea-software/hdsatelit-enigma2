@@ -41,7 +41,7 @@ _NUME = {
 		'qatNxtEvnt', 'qatRunningText', 'xtraNxtEvnt',
 		'AXBlueEmptyEpg', 'AXBlueNextEvents', 'AXBluePrimeTime', 'AXBlueRunningText', 'AXBlueVolume',
 		'AnalogClockLCD', 'AudioIcon', 'Bhclock', 'ChannelNumber', 'CiModuleControl',
-		'AglarePosterX', 'Cover', 'EGPoster', 'MSNWeatherPixmap', 'MaggyRunningText', 'NextEpgInfo',
+		'Cover', 'EGPoster', 'MSNWeatherPixmap', 'MaggyRunningText', 'NextEpgInfo',
 		'NextEvents', 'NitroCI', 'NitroFHDRun', 'NitroPiconUni', 'NitroRoll',
 		'OAWeatherPixmap', 'PiconBg', 'PosterX', 'RatingIconLabel', 'Rectangle',
 		'RegularLabel', 'RunningText', 'SingleEpgList', 'VRunningText', 'VVolumeText',

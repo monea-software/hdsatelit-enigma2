@@ -127,12 +127,8 @@ originalele se pun la loc).
 FEREASTRA VIDEO: video/broadcast legat trimite pozitia si marimea lui ("fereastra x y l i", puncte CSS ale
 paginii de 1280x720) si setFullScreen ("ecran-intreg"). Cat aplicatia e pe ecran, imaginea canalului se muta in acel
 dreptunghi prin /proc/stb/vmpeg/0/dst_left|top|width|height (hex, 720x576, ca lib/gui/evideo.cpp) + dst_apply
-(fereastra_vmpeg, scrie_fereastra_video; masurat pe receptor: driverul o tine si dupa zap). Ecranul intreg se scrie ca
-dreptunghiul plin ECRAN_INTREG = 0/0/720/576 (YTV0412A, din AS435), nu 0/0/0/0: pe HiSilicon latimea sau inaltimea 0
-inseamna ecran intreg (masurat pe .122), dar pe Broadcom 4K (Vu+ Solo4K, filmul paginii pe dvbvideosink) 0/0/0/0 lasa
-filmul la marimea lui (720p mic, sus-stanga); 0/0/720/576 e tot ecranul pe toate familiile (sistemul de coordonate al
-driverelor, acelasi pe care il scrie evideo.cpp pentru o fereastra Pig cat tot ecranul). Imaginea revine OBLIGATORIU pe
-tot ecranul la: ascunderea aplicatiei, release(), setChannel(null),
+(fereastra_vmpeg, scrie_fereastra_video; masurat pe receptor: driverul o tine si dupa zap, iar o latime sau inaltime 0
+inseamna ecran intreg). Imaginea revine OBLIGATORIU pe tot ecranul la: ascunderea aplicatiei, release(), setChannel(null),
 un obiect ascuns sau prea mic, orice inchidere (EXIT, zap, cadere, standby, memorie, laOprit) si la pornirea enigma2,
 daca a ramas mica dupa o cadere a interfetei (porneste -> video_intreg_la_pornire).
 
@@ -326,17 +322,6 @@ DOSAR_CACHE = "/tmp/hds-hbbtv-cache"
 # cache-ul WebKit al aplicatiilor sta in /tmp (tmpfs, adica in memoria receptorului) si creste cu fiecare aplicatie
 # (82 MB dupa ~400 de aplicatii la parcurgerea satelitilor pe receptor): la pornirea unei aplicatii, peste atat se goleste
 CACHE_MAXIM_KB = 32 * 1024
-# HBQ0312A (PRB0212C, ZGEMMA H8.2H SE: o sesiune Rai 1 de ~4 minute a lasat 4,9 MB in DOSAR_DATE, pe flash, din care
-# 3,8 MB WAL-ul stocarii locale): datele aplicatiilor au plafon. La pornirea unei aplicatii, numai cu posesorul datelor
-# oprit (niciun proces cu `--date DOSAR_DATE` in linia de comanda), pe lucrator: WAL-urile mari se trec in bazele lor
-# (checkpoint SQLite, nimic sters); peste plafon, pe UI, dupa reverificarea navigatorului, intrarile cele mai mari se
-# desprind atomic (redenumire) si se sterg in fundal. Cookie-urile raman mereu (conectarile si acordurile aplicatiilor).
-DATE_MAXIM_KB = 8 * 1024
-DATE_MINIM_KB = 1024
-DATE_PARTE_DIN_LIBER = 10          # plafonul nu trece de a zecea parte din locul liber al partitiei (flash mic)
-WAL_MAXIM_KB = 256                 # WAL-urile mai mari se trec in baza la pornirea urmatoare
-DATE_NUMAR_MAXIM = 20000           # cel mult atatea fisiere socotite (lstat, fara a urma legaturile)
-DATE_PASTRATE = ("cookies.sqlite", "cookies.sqlite-wal", "cookies.sqlite-shm", "cookies.sqlite-journal")
 PRODUCATOR = "HD Satelit"
 
 
@@ -747,21 +732,13 @@ def fereastra_vmpeg(fereastra):
 	return left, top, max(1, right - left), max(1, bottom - top)
 
 
-# YTV0412A (AS435, Vu+ Solo4K 0.8.0, YouTube pentru televizor): ecranul intreg ca dreptunghi plin in coordonatele 720x576,
-# nu 0/0/0/0. Pe Broadcom 4K filmul paginii (dvbvideosink, 1280x720) statea cu 0/0/0/0 la marimea lui, sus-stanga; cu
-# 0/0/2d0/240 a umplut ecranul (confirmat de om). Pe HiSilicon (dst_apply -> showiframe, dreptunghiul scalat la ecranul
-# virtual) si pe MIPS (driverul aplica la scriere) 0/0/720/576 e tot ecranul, ca orice fereastra Pig plina din evideo.cpp.
-ECRAN_INTREG = (0, 0, 720, 576)
-
-
 def scrie_fereastra_video(f, cale=VMPEG):
-	"""(left, top, width, height) in 720x576, sau None = ecran intreg (ECRAN_INTREG, 0 0 720 576), in
-	cale/dst_left|top|width|height (hex, "%08x", ca lib/gui/evideo.cpp), apoi cale/dst_apply. False fara noduri (emulatorul)
-	sau cand scrierea cade."""
+	"""(left, top, width, height) in 720x576, sau None = ecran intreg (0 0 0 0), in cale/dst_left|top|width|height (hex,
+	"%08x", ca lib/gui/evideo.cpp), apoi cale/dst_apply. False fara noduri (emulatorul) sau cand scrierea cade."""
 	if not os.path.isdir(cale):
 		return False
 	try:
-		for nume, x in zip(("left", "top", "width", "height"), f or ECRAN_INTREG):
+		for nume, x in zip(("left", "top", "width", "height"), f or (0, 0, 0, 0)):
 			with open(os.path.join(cale, "dst_" + nume), "w", encoding="utf-8") as fisier:
 				fisier.write("%08x\n" % x)
 		with open(os.path.join(cale, "dst_apply"), "w", encoding="utf-8") as fisier:
@@ -787,8 +764,7 @@ def decodor_cu_imagine(cale=VMPEG):
 
 def video_intreg_la_pornire(cale=VMPEG):
 	"""La pornirea enigma2: o fereastra video lasata mica (o aplicatie HbbTV deschisa la o cadere a interfetei; driverul
-	o tine si peste repornirea enigma2) se pune pe tot ecranul. True daca a fost nevoie. 0/0 (scris de evideo.cpp) si
-	720x576 (ECRAN_INTREG, scris de noi) sunt deja ecran intreg."""
+	o tine si peste repornirea enigma2) se pune pe tot ecranul. True daca a fost nevoie."""
 	try:
 		marimi = []
 		for nume in ("width", "height"):
@@ -796,7 +772,7 @@ def video_intreg_la_pornire(cale=VMPEG):
 				marimi.append(int(fisier.read().strip() or "0", 16))
 	except (IOError, OSError, ValueError):
 		return False
-	if not any(marimi) or tuple(marimi) == ECRAN_INTREG[2:]:
+	if not any(marimi):
 		return False
 	_jurnal("fereastra video ramasa mica (%dx%d din 720x576) pusa pe tot ecranul" % tuple(marimi))
 	return scrie_fereastra_video(None, cale)
@@ -1064,199 +1040,6 @@ def curata_cache(dosar=DOSAR_CACHE, maxim_kb=CACHE_MAXIM_KB, sterge=True):
 			pass
 	_jurnal("cache-ul aplicatiilor HbbTV golit (peste %d kB)" % maxim_kb)
 	return total // 1024
-
-
-def plafonDate(liber_kb, maxim_kb=None, minim_kb=None):
-	"""plafonul datelor aplicatiilor, in kB: DATE_MAXIM_KB, dar nu peste a DATE_PARTE_DIN_LIBER-a parte din locul liber
-	al partitiei (flash mic) si nu sub DATE_MINIM_KB; locul liber necunoscut -> DATE_MAXIM_KB"""
-	maxim_kb = DATE_MAXIM_KB if maxim_kb is None else maxim_kb
-	minim_kb = DATE_MINIM_KB if minim_kb is None else minim_kb
-	if liber_kb is None:
-		return maxim_kb
-	return max(minim_kb, min(maxim_kb, int(liber_kb) // DATE_PARTE_DIN_LIBER))
-
-
-def locLiberKb(cale):
-	"""locul liber (kB) al partitiei pe care sta `cale` (sau primul ei parinte care exista), None daca nu se stie"""
-	while cale and not os.path.exists(cale) and os.path.dirname(cale) != cale:
-		cale = os.path.dirname(cale)
-	try:
-		s = os.statvfs(cale)
-	except (OSError, AttributeError):
-		return None
-	return s.f_bavail * s.f_frsize // 1024
-
-
-def marimiDate(dosar, limita=None, copii=False):
-	"""{intrarea de sus a dosarului: octeti}, socotiti cu lstat (o legatura simbolica e cat legatura, nu cat tinta ei,
-	si nu se intra in ea), cel mult `limita` fisiere (peste, restul nu se mai socoteste). copii=True: intrarile
-	dosarelor de sus apar fiecare, ca "dosar/intrare" (de pilda originile din storage), ca sa se desprinda numai cele
-	mari, nu toata stocarea. Pe lucrator."""
-	limita = DATE_NUMAR_MAXIM if limita is None else limita
-	if copii:
-		rez = {}
-		for nume, marime in marimiDate(dosar, limita).items():
-			cale = os.path.join(dosar, nume)
-			if os.path.isdir(cale) and not os.path.islink(cale):
-				interior = marimiDate(cale, limita)
-				rez.update((nume + "/" + c, m) for c, m in interior.items())
-				if not interior:
-					rez[nume] = marime
-			else:
-				rez[nume] = marime
-		return rez
-	rez, numar = {}, 0
-	try:
-		intrari = sorted(os.listdir(dosar))
-	except OSError:
-		return rez
-	for nume in intrari:
-		cale = os.path.join(dosar, nume)
-		try:
-			st = os.lstat(cale)
-		except OSError:
-			continue
-		total = st.st_size
-		if os.path.isdir(cale) and not os.path.islink(cale):
-			total = 0
-			for radacina, _dosare, fisiere in os.walk(cale):
-				for f in fisiere:
-					numar += 1
-					if numar > limita:
-						break
-					try:
-						total += os.lstat(os.path.join(radacina, f)).st_size
-					except OSError:
-						pass
-				if numar > limita:
-					break
-		rez[nume] = total
-		if numar > limita:
-			break
-	return rez
-
-
-# procesele motorului WPE care tin bazele deschise, fara `--date` in linia lor (procesul de retea scrie cookie-urile si
-# stocarea locala): cat traieste vreunul, datele nu se ating
-PROCESE_MOTOR = (b"WPENetworkProcess", b"WPEWebProcess", b"WPEGPUProcess")
-
-
-def posesorViu(dosar, proc="/proc"):
-	"""True cand un proces are in linia de comanda `--date <dosar>` (sau `--date=<dosar>`, cu sau fara / la coada):
-	navigatorul care tine bazele SQLite deschise, si cel care inca se inchide; sau cand traieste un proces al motorului
-	WPE (PROCESE_MOTOR), care tine bazele fara sa aiba dosarul in linie. Fara /proc nu se poate sti: True, deci nimic nu
-	se atinge."""
-	dosar = dosar.rstrip("/") or "/"
-	tinte = [b"\0--date\0" + d.encode("utf-8") + b"\0" for d in (dosar, dosar + "/")]
-	tinte += [b"\0--date=" + d.encode("utf-8") + b"\0" for d in (dosar, dosar + "/")]
-	try:
-		pids = [p for p in os.listdir(proc) if p.isdigit()]
-	except OSError:
-		return True
-	for pid in pids:
-		try:
-			with open(os.path.join(proc, pid, "cmdline"), "rb") as f:
-				linie = b"\0" + f.read(65536)
-		except (IOError, OSError):
-			continue
-		if any(t in linie for t in tinte):
-			return True
-		program = os.path.basename(linie[1:].split(b"\0", 1)[0])
-		if program.startswith(PROCESE_MOTOR):
-			return True
-	return False
-
-
-def treceWal(dosar, posesor=None, maxim_kb=None):
-	"""WAL-urile mai mari de `maxim_kb` din dosar trecute in bazele lor (PRAGMA wal_checkpoint(TRUNCATE)): datele raman,
-	WAL-ul se goleste. Numai cu posesorul oprit (verificat inainte de fiecare baza); fara legaturi simbolice. Pe lucrator,
-	niciodata pe UI. -> cate baze s-au trecut"""
-	posesor = posesorViu if posesor is None else posesor
-	maxim_kb = WAL_MAXIM_KB if maxim_kb is None else maxim_kb
-	try:
-		import sqlite3
-	except ImportError:
-		return 0
-	trecute = 0
-	for radacina, _dosare, fisiere in os.walk(dosar):
-		for nume in sorted(fisiere):
-			if not nume.endswith("-wal"):
-				continue
-			wal, baza = os.path.join(radacina, nume), os.path.join(radacina, nume[:-4])
-			try:
-				if os.path.islink(wal) or os.path.islink(baza) or not os.path.isfile(baza) or \
-						os.lstat(wal).st_size <= maxim_kb * 1024:
-					continue
-			except OSError:
-				continue
-			if posesor(dosar):
-				return trecute
-			try:
-				c = sqlite3.connect(baza, timeout=1.0, isolation_level=None)
-				try:
-					# (busy, pagini in WAL, pagini trecute): busy != 0 = alta conexiune o tine, nu s-a trecut
-					rand = c.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
-				finally:
-					c.close()
-				if rand and rand[0] == 0:
-					trecute += 1
-				else:
-					_jurnal("WAL-ul %s e tinut de alta conexiune, ramane" % nume)
-			except Exception as e:
-				_jurnal("WAL-ul %s nu s-a trecut in baza: %s" % (nume, type(e).__name__))
-	return trecute
-
-
-def pregatesteDate(dosar=None, posesor=None, liber_kb=None):
-	"""Pe lucrator, inaintea pornirii unei aplicatii: (kB acum, plafon kB, [intrari de desprins]). Cu posesorul viu nu se
-	face nimic. WAL-urile mari se trec in baze; peste plafon se aleg intrarile cele mai mari (fisierele de sus si intrarile
-	dosarelor de sus, de pilda cate o origine din stocare; niciodata DATE_PASTRATE), pana sub plafon. Desprinderea o face
-	desprindeDate, pe UI, dupa reverificarea navigatorului."""
-	dosar = DOSAR_DATE if dosar is None else dosar
-	posesor = posesorViu if posesor is None else posesor
-	marimi = marimiDate(dosar, copii=True)
-	plafon = plafonDate(locLiberKb(dosar) if liber_kb is None else liber_kb)
-	if not marimi or posesor(dosar):
-		return (sum(marimi.values()) // 1024, plafon, [])
-	if treceWal(dosar, posesor):
-		marimi = marimiDate(dosar, copii=True)
-	total = sum(marimi.values())
-	de_desprins = []
-	for nume, marime in sorted(marimi.items(), key=lambda x: (-x[1], x[0])):
-		if total <= plafon * 1024:
-			break
-		if nume in DATE_PASTRATE or nume.split("/", 1)[0] in DATE_PASTRATE:
-			continue
-		de_desprins.append(nume)
-		total -= marime
-	return (sum(marimi.values()) // 1024, plafon, de_desprins)
-
-
-def desprindeDate(dosar, nume, acasa=None):
-	"""Pe UI, cu navigatorul verificat oprit: intrarile `nume` din dosar ("x" sau "dosar/x") se muta (redenumire
-	atomica) intr-un dosar ascuns langa dosarul real (aceeasi partitie, si cand dosarul e o legatura spre alt suport),
-	sters in fundal ca si cache-ul vechi (legaturile ca legaturi, fara a le urma). Numai nume simple, cel mult o treapta;
-	DATE_PASTRATE niciodata. -> cate s-au mutat"""
-	def bun(n):
-		parti = n.split("/") if n else []
-		return (0 < len(parti) <= 2 and all(p and p not in (".", "..") for p in parti) and
-			parti[0] not in DATE_PASTRATE and n not in DATE_PASTRATE)
-	nume = [n for n in nume if bun(n)]
-	if not nume:
-		return 0
-	import tempfile
-	vechi = tempfile.mkdtemp(prefix=".hds-hbbtv-date-", dir=acasa or os.path.dirname(os.path.realpath(dosar)))
-	mutate = 0
-	for i, n in enumerate(nume):
-		try:
-			os.replace(os.path.join(dosar, n), os.path.join(vechi, "%d-%s" % (i, n.replace("/", "_"))))
-			mutate += 1
-		except OSError as e:
-			_jurnal("datele aplicatiilor HbbTV: %s nu s-a desprins: %s" % (n, type(e).__name__))
-	_cereStergereaCache(vechi)
-	if mutate:
-		_jurnal("datele aplicatiilor HbbTV peste plafon: %d intrari desprinse, se sterg in fundal" % mutate)
-	return mutate
 
 
 def _textCeas(cod, rez):
@@ -1931,13 +1714,7 @@ class Mediu(object):
 		return DOSAR_DATE, DOSAR_CACHE
 
 	def datePornire(self):
-		"""Numai citiri de sistem pe lucrator; cache-ul activ nu se sterge aici. HBQ0312A: tot aici se masoara datele
-		aplicatiilor si, cu navigatorul oprit, WAL-urile mari se trec in baze; ce trebuie desprins asteapta UI-ul."""
-		try:
-			self._datePeste = pregatesteDate(DOSAR_DATE)
-		except Exception as e:
-			_jurnal("datele aplicatiilor HbbTV nu s-au masurat: %s" % type(e).__name__)
-			self._datePeste = None
+		"""Numai citiri de sistem pe lucrator; cache-ul activ nu se sterge aici."""
 		return self.utilizator(), curata_cache(DOSAR_CACHE, CACHE_MAXIM_KB, sterge=False)
 
 	def dosarePornire(self, utilizator, marime):
@@ -1957,13 +1734,6 @@ class Mediu(object):
 					os.rmdir(vechi)
 				raise
 			_cereStergereaCache(vechi)
-		# HBQ0312A: datele peste plafon, alese pe lucrator; aici navigatorul tocmai a fost reverificat oprit
-		peste, self._datePeste = getattr(self, "_datePeste", None), None
-		if peste and peste[2]:
-			try:
-				desprindeDate(DOSAR_DATE, peste[2])
-			except OSError as e:
-				_jurnal("datele aplicatiilor HbbTV: %s" % type(e).__name__)
 		return self.dosare(utilizator, curata=False)
 
 	# ------------------------------------------------ starea pentru stratul H3

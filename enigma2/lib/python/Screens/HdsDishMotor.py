@@ -59,7 +59,7 @@ from Components import HdsGrade
 from Components import HdsMarireText as MT
 from Tools.ScaledSkin import LAYOUT_WIDTH, scaledSkin
 
-from enigma import eTimer, ePoint, eSize, getDesktop, RT_HALIGN_CENTER, RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER
+from enigma import eTimer, getDesktop, RT_HALIGN_CENTER, RT_HALIGN_LEFT, RT_HALIGN_RIGHT, RT_VALIGN_CENTER
 
 # cat de des se redeseneaza. Motorul merge cu ~0,5 grade pe secunda, deci 4 cadre pe secunda sunt deja line;
 # mai des ar incarca receptorul degeaba (masurat in emulator).
@@ -396,83 +396,6 @@ def deseneazaBara(panza, factor, procent, a_ajuns, secunde_trecute):
 	return n
 
 
-# MTC0312A (LinuxSat 164248, Azzurra, SF8008): etichetele de sub desen au trei randuri cand se stie satelitul („Fino a”,
-# gradele, numele satelitului), iar caseta temei (skin.xml, 420x96 la 1080) tine doua: numele satelitului se taia jos;
-# la Marimea textului 130 % se taiau si randurile de dedesubt (si casetele marite simetric se calcau cu 1-2 px). Panoul
-# creste in jos cat cere textul (numai creste, din geometria temei, oricare ar fi tema), ce e sub o eticheta crescuta
-# coboara cu ea, iar un rand care ar incepe peste cel de deasupra coboara pana sub el.
-ETICHETE_CARE_CRESC = ("plecare", "curent", "tinta", "ramas", "detaliu", "viteza")
-MARGINE_ECRAN = 8
-
-
-def asezareCrescuta(panou, cutii, cerute):
-	"""panou = (x, y, l, h); cutii = {cheie: (x, y, l, h)}, toate elementele panoului (coordonate in panou); cerute =
-	{cheie: inaltimea ceruta de text} pentru etichetele care pot creste. Etichetele cu acelasi y fac un rand si cresc
-	impreuna, cu cat cere cea mai inalta; un rand care ar incepe peste fundul celui de deasupra coboara pana sub el; un
-	element care incepe mai jos decat un rand coboara cat a coborat si a crescut randul; fundalul intreg (de la 0, cat
-	panoul) creste cu tot. -> (panou nou, {cheie: (x, y, l, h)}, cresterea totala)"""
-	crestere, inalt = {}, {}
-	for k, cerut in cerute.items():
-		x, y, l, h = cutii[k]
-		crestere[y] = max(crestere.get(y, 0), max(0, int(cerut) - h))
-		inalt[y] = max(inalt.get(y, 0), h)
-	coborat, dupa, total, fund = {}, [], 0, None
-	for ry in sorted(crestere):
-		y_nou = ry + total
-		if fund is not None and y_nou < fund:
-			total += fund - y_nou
-			y_nou = fund
-		coborat[ry] = total
-		total += crestere[ry]
-		fund = y_nou + inalt[ry] + crestere[ry]
-		dupa.append((ry, total))
-
-	def coborare(y):
-		rez = 0
-		for ry, t in dupa:
-			if ry < y:
-				rez = t
-		return rez
-	px, py, pl, ph = panou
-	nou = {}
-	for k, (x, y, l, h) in cutii.items():
-		if k in cerute:
-			nou[k] = (x, y + coborat[y], l, h + crestere[y])
-		elif y <= 0 and h >= ph:
-			nou[k] = (x, y, l, h + total)
-		else:
-			nou[k] = (x, y + coborare(y), l, h)
-	return (px, py, pl, ph + total), nou, total
-
-
-def pasRand(eticheta, text=""):
-	"""pasul unui rand al etichetei (fontul ei, dupa Marimea textului): doua randuri minus unul, masurat o singura data,
-	la asezare. calculateSize() da pana la marginea literelor ultimului rand, nu pasul randurilor."""
-	try:
-		eticheta.setText("Ag")
-		unu = eticheta.calculateSize().height()
-		eticheta.setText("Ag\nAg")
-		return max(0, eticheta.calculateSize().height() - unu)
-	except Exception:
-		return 0
-	finally:
-		try:
-			eticheta.setText(text)
-		except Exception:
-			pass
-
-
-def inaltimeRanduri(masurat, pas):
-	"""inaltimea in care incap intregi toate randurile unui text masurat `masurat` (calculateSize) cu pasul `pas`: randurile
-	intregi plus o optime de rand pentru coada literelor de pe ultimul rand; fara pas, cat s-a masurat"""
-	if masurat <= 0:
-		return 0
-	if pas <= 0:
-		return masurat
-	randuri = (masurat - 1) // pas + 1
-	return randuri * pas + pas // 8
-
-
 def _fontHds(nume):
 	"""fontul HD Satelit cu rolul `nume` sub un skin strain (skin.fontHds); cu HDSatelit ales, `nume`
 	"""
@@ -569,9 +492,6 @@ class HdsDishMotor(Screen):
 
 		config.usage.showdish.addNotifier(self._setareSchimbata, initial_call=False)
 		self.onClose.append(self._laInchidere)
-		self._asezare_baza = None
-		self._asezare_pusa = None
-		self.onLayoutFinish.append(self._bazaAsezarii)
 		self._setareSchimbata(config.usage.showdish)
 
 	# ------------------------------------------------------------------ pornire / oprire
@@ -805,61 +725,6 @@ class HdsDishMotor(Screen):
 		if istoric and len(viteza) + len(istoric) <= 90:
 			viteza = "%s   |   %s" % (viteza, istoric) if viteza else istoric
 		self._pune("viteza", viteza)
-		self._reaseaza()
-
-	# ------------------------------------------------------------------ asezarea (MTC0312A)
-
-	def _bazaAsezarii(self):
-		"""dupa aplicarea skinului (si a Marimii textului): geometria temei, de la care panoul numai creste"""
-		self._asezare_pusa = None
-		try:
-			cutii, etichete = {}, {}
-			elemente = [r.instance for r in self.renderer] + [w.instance for w in self.additionalWidgets]
-			elemente += [v.instance for v in self.values() if getattr(v, "instance", None) is not None]
-			for w in elemente:
-				if w is None or id(w) in cutii:
-					continue
-				p, s = w.position(), w.size()
-				cutii[id(w)] = (w, (p.x(), p.y(), s.width(), s.height()))
-			for r in self.renderer:
-				for nume in ETICHETE_CARE_CRESC:
-					if self.get(nume) is not None and getattr(r, "source", None) is self[nume] and r.instance is not None:
-						etichete[id(r.instance)] = (nume, pasRand(r.instance, self[nume].getText()))
-			p, s = self.instance.position(), self.instance.size()
-			self._asezare_baza = ((p.x(), p.y(), s.width(), s.height()), cutii, etichete,
-				getDesktop(0).size().height())
-		except Exception as e:
-			print("[HdsDishMotor] asezarea temei nu s-a citit: %r" % (e,))
-			self._asezare_baza = None
-		self._reaseaza()
-
-	def _reaseaza(self):
-		"""panoul creste in jos cat cer textele etichetelor (trei randuri cu numele satelitului, Marimea textului) si
-		revine la geometria temei cand textele incap; se misca numai cand se schimba ceva"""
-		baza = self._asezare_baza
-		if baza is None:
-			return
-		panou, cutii, etichete, inaltime_ecran = baza
-		try:
-			cerute = {}
-			for k, (nume, pas) in etichete.items():
-				cerute[k] = inaltimeRanduri(cutii[k][0].calculateSize().height(), pas) if self[nume].getText() else 0
-			nou_panou, noi, _total = asezareCrescuta(panou, dict((k, v[1]) for k, v in cutii.items()), cerute)
-			x, y, l, h = nou_panou
-			if y + h > inaltime_ecran - MARGINE_ECRAN:
-				y = max(MARGINE_ECRAN, inaltime_ecran - MARGINE_ECRAN - h)
-			semn = ((x, y, l, h), tuple(sorted(noi.items())))
-			if semn == self._asezare_pusa:
-				return
-			self._asezare_pusa = semn
-			for k, (cx, cy, cl, ch) in noi.items():
-				w = cutii[k][0]
-				w.move(ePoint(cx, cy))
-				w.resize(eSize(cl, ch))
-			self.instance.resize(eSize(l, h))
-			self.instance.move(ePoint(x, y))
-		except Exception as e:
-			print("[HdsDishMotor] asezarea panoului: %r" % (e,))
 
 	# ------------------------------------------------------------------ desenul
 
@@ -937,17 +802,14 @@ class HdsDishMotor(Screen):
 	def _bolta(self, stare, de_la, la, acum):
 		"""bolta intreaga pentru deseneazaRotirea (locul stabilit), sau None: geometria (HdsMotorStare.boltaVizibila) si
 		satelitii cu canale se iau o data pe miscare, unghiurile plecarii, tintei si pozitiei la fiecare cadru"""
-		# elevatia minima a desenului (setarea, 0.7.7) intra in cheie: schimbata, capetele se socotesc din nou.
-		# Si satelitii cu canale (HdsMotorStare.pozitiiCuCanale, lamedb citit de lucratorul lui, nu pe firul interfetei):
-		# cand vine lista sau se schimba, bolta se reface la cadrul urmator, fara asteptare (FSD0412A, MPC0412A).
-		cu_canale = pozitiiCuCanale()
-		cheie = (stare["slot"], stare["de_la_orbital"], stare["la_orbital"], stare.get("plecare_estimata_orbital", -1), elevatieDesen(),
-			cu_canale)
+		# elevatia minima a desenului (setarea, 0.7.7) intra in cheie: schimbata, capetele se socotesc din nou
+		cheie = (stare["slot"], stare["de_la_orbital"], stare["la_orbital"], stare.get("plecare_estimata_orbital", -1), elevatieDesen())
 		if getattr(self, "_bolta_cheie", None) != cheie:
 			self._bolta_cheie = cheie
 			b = boltaVizibila(stare["slot"])
 			self._bolta_baza = None
 			if b is not None:
+				cu_canale = pozitiiCuCanale()
 				sateliti = []
 				for orbital, grade in satelitiPeArc(stare["slot"]):
 					if orbital in cu_canale and orbital not in (stare["de_la_orbital"], stare["la_orbital"], stare.get("plecare_estimata_orbital", -1)):

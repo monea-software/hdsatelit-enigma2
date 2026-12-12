@@ -1568,32 +1568,13 @@ void eDVBChannel::hdsReincearcaAcordarea()
 	eDVBFrontendParametersSatellite sat;
 	eDVBFrontendParameters fara_motor;
 	const iDVBFrontendParameters *parametri = m_current_frontend_parameters;
-	bool antena_fixa = false;
 	if (!parametri->getDVBS(sat))
 	{
-		/* WEB0512A (TODO 05.12 12:42 AS470 si 04.12 14:20 AS427): "fara comanda de motor" (no_rotor_command_on_tune) numai
-		   cand satelitul are un LNB pe motor; pe o antena fixa semnul face canTune (sec.cpp) sa sara LNB-ul fara motor
-		   ("no rotor but no_rotor_command_on_tune is set.. ignore lnb"), iar prepare() intoarce -1 la fiecare reincercare
-		   ("reacordare refuzata, cod=-1" la 5/15/30/60 s). Fara motor nu exista nicio comanda de motor de trimis, deci
-		   parametrii acordarii de dinainte raman neschimbati. */
-		eDVBSatelliteEquipmentControl *sec = eDVBSatelliteEquipmentControl::getInstance();
-		/* aceeasi masca de tuner ca eDVBFrontend::prepare_sat (radacina FBC, altfel slotul): un motor pe ALT tuner nu conteaza */
-		eDVBFrontend &fe_acord = m_frontend->get();
-		int masca = 1 << (fe_acord.hdsFbcRootSlot >= 0 ? fe_acord.hdsFbcRootSlot : fe_acord.getSlotID());
-		if (!sec || sec->hdsSatelitCuMotor(sat.orbital_position, masca))
-		{
-			fara_motor.setDVBS(sat, true);
-			parametri = &fara_motor;
-		}
-		else
-			antena_fixa = true;
+		fara_motor.setDVBS(sat, true);
+		parametri = &fara_motor;
 	}
-	if (antena_fixa)
-		hdsjurnal::scrief("tuner", hdsjurnal::INFO, "recuperare", "slot=%d reiau acordarea aceluiasi transponder (antena fixa, fara motor)",
-			m_frontend->get().getSlotID());
-	else
-		hdsjurnal::scrief("tuner", hdsjurnal::INFO, "recuperare", "slot=%d reiau acordarea aceluiasi transponder, fara comanda de motor",
-			m_frontend->get().getSlotID());
+	hdsjurnal::scrief("tuner", hdsjurnal::INFO, "recuperare", "slot=%d reiau acordarea aceluiasi transponder, fara comanda de motor",
+		m_frontend->get().getSlotID());
 	int res = m_frontend->get().tune(*parametri);
 	if (res)
 	{

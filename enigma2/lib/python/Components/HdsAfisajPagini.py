@@ -52,10 +52,8 @@ CAMPURI = (("dosar_foto", N_("Dosarul fotografiilor")),
 	("tip_audio", N_("Sistemul audio")),
 	("gazda_audio", N_("Adresa sistemului audio")),
 	("cont_posta", N_("Cont de poștă IMAP")))
-# Liste, nu tupluri: ConfigSelection (choicesList din config.py) pune .type numai pentru list si dict; cu un tuplu, sub
-# python -O (cum ruleaza enigma2) assert-ul dispare, .type lipseste si salvarea ecranului afisajului cadea (AS519).
-ALEGERI_CAMPURI = {"tip_telefon": [("fritz", "FRITZ!Box"), ("ncid", "NCID")],
-	"tip_audio": [("sonos", "Sonos"), ("yamaha", "Yamaha MusicCast"), ("bluos", "BluOS / Bluesound")]}
+ALEGERI_CAMPURI = {"tip_telefon": (("fritz", "FRITZ!Box"), ("ncid", "NCID")),
+	"tip_audio": (("sonos", "Sonos"), ("yamaha", "Yamaha MusicCast"), ("bluos", "BluOS / Bluesound"))}
 TITLU = N_("Așezarea elementelor")
 EROARE = N_("Așezarea elementelor nu este validă.")
 ETICHETE = {"mod": N_("Modul"), "pagina": N_("Pagina"), "element": N_("Elementul"),

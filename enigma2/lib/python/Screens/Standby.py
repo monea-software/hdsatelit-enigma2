@@ -152,13 +152,6 @@ from Components.Task import job_manager
 
 inTryQuitMainloop = False
 
-# Importat inaintea meniurilor (mytest.py): aceeasi decizie ca in pagina web.
-try:
-	from Components import HdsDreamboxRecuperare
-	SystemInfo["HdsDreamboxRecuperare"] = HdsDreamboxRecuperare.stare()["disponibil"]
-except ImportError:
-	SystemInfo["HdsDreamboxRecuperare"] = False
-
 # HDSatelit: numele codurilor de iesire cerute de pluginurile altor imagini (TryQuitMainloop(session, QUIT_RESTART)); aceleasi valori
 # ca in tools/enigma2.sh.in (1 oprire, 2 repornirea receptorului, 3 repornirea interfetei)
 QUIT_SHUTDOWN = 1
@@ -336,8 +329,6 @@ class TryQuitMainloop(MessageBox):
 		self.retval=retvalue
 		self._ceasInstalare = None
 		if retvalue != 4 and _instalareInCurs():
-			if getattr(self, "_hdsRecuperare", None) is not None:
-				raise ValueError(_("Se instalează pachete software. Încearcă recuperarea după terminarea instalării."))
 			self.__asteaptaInstalarea(session, retvalue)
 			return
 		recordings = session.nav.getRecordings()
@@ -355,13 +346,8 @@ class TryQuitMainloop(MessageBox):
 				reason += "%s: %s (%d%%)\n" % (job.getStatustext(), job.name, int(100*job.progress/float(job.end)))
 			else:
 				reason += (_("%d jobs are running in the background!") % jobs) + '\n'
-		if reason or (getattr(self, "_hdsRecuperare", None) is not None and
-				not getattr(self, "_hdsRecuperareConfirmata", False)):
-			if getattr(self, "_hdsRecuperare", None) is not None:
-				MessageBox.__init__(self, session, reason + _("Repornești în modul de recuperare?") + "\n" +
-					_("Pentru revenire poate fi necesar accesul fizic la receptor."),
-					type=MessageBox.TYPE_YESNO, timeout=-1, default=False)
-			elif retvalue == 1:
+		if reason:
+			if retvalue == 1:
 				MessageBox.__init__(self, session, reason+_("Really shutdown now?"), type = MessageBox.TYPE_YESNO, timeout = timeout, default = default_yes)
 			elif retvalue == 2:
 				MessageBox.__init__(self, session, reason+_("Really reboot now?"), type = MessageBox.TYPE_YESNO, timeout = timeout, default = default_yes)
@@ -481,54 +467,6 @@ class TryQuitMainloop(MessageBox):
 	def __onHide(self):
 		global inTryQuitMainloop
 		inTryQuitMainloop = False
-
-
-class HdsRepornireRecuperare(TryQuitMainloop):
-	"""Repornire normala dupa confirmare si cererea nativa de recuperare."""
-
-	def __init__(self, session, cerere=None, confirmat=False):
-		from Components import HdsDreamboxRecuperare as R
-		self._hdsRecuperare = None
-		self._hdsRecuperareRefuz = False
-		self._hdsRecuperareConfirmata = bool(confirmat)
-		try:
-			if inTryQuitMainloop:
-				raise ValueError(_("Răspunde întâi întrebării de repornire de pe receptor."))
-			if _instalareInCurs():
-				raise ValueError(_("Se instalează pachete software. Încearcă recuperarea după terminarea instalării."))
-			self._hdsRecuperare = cerere if cerere is not None else R.rezerva()
-			TryQuitMainloop.__init__(self, session, QUIT_REBOOT, default_yes=False)
-			self.onClose.append(lambda: R.elibereaza(self._hdsRecuperare))
-		except Exception as e:
-			R.elibereaza(cerere if cerere is not None else self._hdsRecuperare)
-			self._hdsRecuperareRefuz = True
-			self.connected = False
-			MessageBox.__init__(self, session, str(e), type=MessageBox.TYPE_INFO)
-			self.skinName = "MessageBox"
-
-	def getRecordEvent(self, recservice, event):
-		# Sfarsitul unei inregistrari nu tine loc de Da pentru recuperare.
-		pass
-
-	def close(self, value):
-		from Components import HdsDreamboxRecuperare as R
-		if self._hdsRecuperareRefuz:
-			value = False
-		elif value:
-			try:
-				if _instalareInCurs():
-					raise ValueError(_("Se instalează pachete software. Încearcă recuperarea după terminarea instalării."))
-				value = R.pregateste(self._hdsRecuperare)
-			except Exception as e:
-				value = False
-				print("[HdsDreamboxRecuperare] boot_mode: %r" % e)
-				from Tools import Notifications
-				Notifications.AddPopup(_("Cererea de recuperare a eșuat. Receptorul nu repornește."),
-					MessageBox.TYPE_INFO, 10, "HdsDreamboxRecuperare")
-		if not value:
-			R.elibereaza(self._hdsRecuperare)
-		TryQuitMainloop.close(self, value)
-		self.connected = False
 
 
 # HDSatelit 0.8.0 (RBT0; Vu+ Duo 4K Lite, 3 blocaje pe 2 receptoare, STADIU-CEC9): un plugin chema `reboot` direct (in

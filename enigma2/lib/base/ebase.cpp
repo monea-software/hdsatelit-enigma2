@@ -6,7 +6,7 @@
 #include <errno.h>
 #include <string.h>
 #include <dlfcn.h>
-#include <lib/base/hdsstiva.h>
+#include <execinfo.h>
 
 #include <lib/base/eerror.h>
 #include <lib/base/elock.h>

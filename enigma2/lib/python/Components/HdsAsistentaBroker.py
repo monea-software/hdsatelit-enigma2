@@ -25,7 +25,7 @@ try:
 except NameError:
 	from gettext import gettext as _
 
-from Components.HdsAsistentaControl import mascheazaParole, MascaValoriCitate, mascheazaMac
+from Components.HdsAsistentaControl import mascheazaParole, MascaValoriCitate
 from Components.HdsProcFundal import nodOprit
 
 RASPUNS_MAX = 16 * 1024 * 1024      # Textul mare foloseste si citirea pe bucati existenta.
@@ -62,39 +62,12 @@ class Rezultat(object):
 
 # ---------------------------------------------------------------- filtre si plafoane
 
-def mascheaza(text, fisier_portal=False):
+def mascheaza(text):
 	"""Iesirea spre echipa: parolele si setarile cu jetoane, chei sau PIN-uri devin ***. In 0.7.8
 	si 0.7.9 pleca totul in clar (REGULA 0); pusa la loc in 0.8.0 (Eduard, 24.11.2026 11:39). Randurile modulelor de acces,
-	gazdele, porturile si MAC-urile receptorului raman; MAC-urile portalurilor IPTV devin 00:1A:79:**:**:** (MSM0512A,
-	HdsAsistentaControl.mascheazaMac). Trece aici orice raspuns text, al
-	oricarei operatii (ruleaza). fisier_portal: textul e al unui fisier de portaluri (_FISIERE_PORTAL), deci toate
-	MAC-urile lui, in afara celor ale receptorului, sunt de portal."""
-	text = text or ""
-	if fisier_portal:
-		text = mascheazaMac(text, fisier_portal=True)
-	return faraParolaLocala(mascheazaParole(text))
-
-
-# MSM0512A: fisierele portalurilor IPTV (EStalker, AJPanel > IPTV, alte pluginuri Stalker): orice MAC din ele, in afara
-# celor ale receptorului, e al unui portal, si fara alt semn in continut (op citeste si comanda dupa calea sau comanda
-# ceruta, prin _cuMacPortal in TABEL; op scrie dupa calea fisierului)
-_FISIERE_PORTAL = re.compile(r"(?i)stalker|e-portals|portal\.config|portals?\.(?:txt|json)")
-
-
-def _cuMacPortal(functie):
-	"""MSM0512A: op citeste si op comanda pe un fisier al portalurilor (_FISIERE_PORTAL in calea sau comanda ceruta): toate
-	MAC-urile raspunsului, in afara celor ale receptorului, se ascund ca MAC-uri de portal. mascheaza (ruleaza) vine dupa."""
-	def op(ctx, args):
-		rez = functie(ctx, args)
-		if rez.text and args and _FISIERE_PORTAL.search(str(args[0])):
-			rez.text = mascheazaMac(rez.text, fisier_portal=True)
-		return rez
-	op.__name__, op.__doc__ = functie.__name__, functie.__doc__
-	return op
-
-
-# un MAC citit mascat (00:1A:79:**:**:**) si scris inapoi ar pune stelute peste MAC-ul omului (op scrie)
-_MAC_MASCAT = re.compile(rb"(?i)\*\*(?::|-|%3a)\*\*(?::|-|%3a)\*\*")
+	gazdele, porturile si adresele MAC raman. Trece aici orice raspuns text, al
+	oricarei operatii (ruleaza)."""
+	return faraParolaLocala(mascheazaParole(text or ""))
 
 
 # Fisierele care sunt ele insele parole, fara eticheta dupa care sa se scoata valoarea: parola de acasa (hdsatelit-ssh),
@@ -283,14 +256,6 @@ def op_info(ctx, args):
 	parti.append("Disc:\n" + disc.strip())
 	parti.append("Temperaturi:\n" + _temperaturi(ctx))
 	parti.append("Ceas:\n" + _ceas(ctx))
-	# PZR0512A: paza rutei video nu mai sta pe ecranul asistentei (omul nu are ce face cu ea); echipa o afla aici
-	try:
-		from Components import HdsPazaRetea
-		paza = HdsPazaRetea.pentru_echipa()
-	except Exception:
-		paza = ""
-	if paza:
-		parti.append("Paza retelei:\n" + paza)
 	# ce operatii stie receptorul acesta (unealta echipei alege dupa ele, de pilda "concluzii" din 0.6.13)
 	parti.append("Operatii asistenta: " + " ".join(sorted(TABEL)))
 	return Rezultat(0, text="\n\n".join(p for p in parti if p))
@@ -977,10 +942,6 @@ def op_captura(ctx, args):
 	if isinstance(octeti, str):
 		# refuzul unelte (interfata nu e gata): textul lui
 		return Rezultat(1, text=octeti)
-	from Components.HdsAsistentaControl import CapturaEchipa
-	if not isinstance(octeti, CapturaEchipa):
-		from Components.HdsCapturi import N_, _t
-		return Rezultat(1, text=_t(N_("Captura pentru asistență nu a fost curățată local.")))
 	if len(octeti) > CAPTURA_MAX:
 		return Rezultat(1, text="(captura prea mare)")
 	from Components.HdsCapturi import felPoza, N_, _t
@@ -1991,13 +1952,6 @@ def op_comanda(ctx, args):
 	durata = time.monotonic() - inceput
 	cap = "(cod de iesire %s, %.1f s%s)" % (cod, durata, ", oprita la termenul de %d s" % termen if trecut else "")
 	if total > len(octeti):
-		# PRL0412A (04.12.2026, AS438): iesirea taiata la IESIRE_COMANDA_MAX se opreste la ultimul rand intreg (sau la ultimul
-		# spatiu): o adresa ramasa fara capat (http%3a//gazda/<u>/<parola>, fara id) nu mai are forma pe care o recunoaste
-		# masca si parola ar pleca in clar
-		capat = octeti.rfind(b"\n")
-		if capat < 0:
-			capat = max(octeti.rfind(b" "), octeti.rfind(b"\t"))
-		octeti = octeti[:capat + 1] if capat >= 0 else b""
 		cap += ("\n(iesirea are %d octeti: se arata primii %d; pentru restul, muta iesirea intr-un fisier, de pilda "
 			"> /media/hdd/iesire.txt, si citeste-l cu citeste pe bucati)" % (total, len(octeti)))
 	text = octeti.decode("utf-8", "replace").replace("\x00", " ")
@@ -2136,14 +2090,14 @@ def op_scrie(ctx, args):
 	try:
 		os.makedirs(os.path.dirname(plin), exist_ok=True)
 		exista = os.path.isfile(plin)
-		if exista and (b"***" in date or _MAC_MASCAT.search(date)):
-			# echipa citeste parolele ca *** si MAC-urile portalurilor ca **:**:** (mascheaza): un fisier citit, schimbat si
-			# scris inapoi ar pune stelutele peste parola sau MAC-ul omului. Un fisier fara ele poate avea *** in el.
+		if exista and b"***" in date:
+			# echipa citeste parolele ca *** (mascheaza): un fisier citit, schimbat si scris inapoi ar pune *** peste parola
+			# omului. Un fisier fara parole poate avea *** in el.
 			with open(plin, "rb") as f:
 				vechi = f.read(RASPUNS_MAX).decode("utf-8", "surrogateescape")
-			if mascheaza(vechi, bool(_FISIERE_PORTAL.search(real or cale))) != vechi:
-				return Rezultat(1, text="(nu am scris %s: textul are *** in locul unei parole sau al unui MAC din fisier; schimba "
-					"numai randul, cu op comanda, de pilda sed -i)" % real)
+			if mascheaza(vechi) != vechi:
+				return Rezultat(1, text="(nu am scris %s: textul are *** in locul unei parole din fisier; schimba numai randul, "
+					"cu op comanda, de pilda sed -i)" % real)
 		if exista:
 			try:
 				copie = _copieDeSiguranta(ctx, plin, real)
@@ -2221,7 +2175,7 @@ TABEL = {
 	"tsmux": op_tsmux,
 	"info": op_info,
 	"placa": op_placa,
-	"citeste": _cuMacPortal(op_citeste),
+	"citeste": op_citeste,
 	"pachete": op_pachete,
 	"retea": op_retea,
 	"tunere": op_tunere,
@@ -2250,7 +2204,7 @@ TABEL = {
 	"dezinstaleaza": op_dezinstaleaza,
 	"repara-actualizarea": op_repara_actualizarea,
 	"repara-buchetele": op_repara_buchetele,
-	"comanda": _cuMacPortal(op_comanda),
+	"comanda": op_comanda,
 	"scrie": op_scrie,
 }
 

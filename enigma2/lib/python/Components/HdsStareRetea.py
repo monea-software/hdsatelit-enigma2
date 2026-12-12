@@ -1050,13 +1050,10 @@ def internet(acum=None):
 	return None
 
 
-def diagnostic(asistenta=False):
-	"""Memory-only text shared by information, assistance and web. asistenta=True (ecranul si pagina web a asistentei,
-	PZR0512A): fara paza rutei video, cu care omul nu are ce face (TODO 05.12 08:36, AS462/AS439); echipa o vede in op info
-	(HdsPazaRetea.pentru_echipa), iar Informatii si pagina retelei o arata ca pana acum."""
+def diagnostic():
+	"""Memory-only text shared by information, assistance and web."""
 	from Components import HdsDiagnosticHttps, HdsPazaRetea
-	texte = (HdsDiagnosticHttps.mesaj(),) if asistenta else (HdsDiagnosticHttps.mesaj(), HdsPazaRetea.mesaj())
-	return "\n".join(t for t in texte if t)
+	return "\n".join(t for t in (HdsDiagnosticHttps.mesaj(), HdsPazaRetea.mesaj()) if t)
 
 
 def porneste(session=None):

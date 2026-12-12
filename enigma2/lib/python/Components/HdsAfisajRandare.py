@@ -13,7 +13,6 @@ import tempfile
 import threading
 from collections import OrderedDict
 from functools import lru_cache
-from weakref import ref
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -29,44 +28,14 @@ _CADRE = OrderedDict()
 _TEMP = None
 _LIVE = None
 _LACAT_CADRE = threading.RLock()
-_RESURSE_CADRU = threading.local()
-
-
-def _semnResursa(cale):
-	"""Identitate si versiune, inclusiv disparitia unei resurse optionale."""
-	try:
-		st = os.stat(cale)
-	except (OSError, ValueError):
-		return None
-	return (st.st_dev, st.st_ino, st.st_size, st.st_mode,
-		getattr(st, "st_mtime_ns", st.st_mtime), getattr(st, "st_ctime_ns", st.st_ctime))
-
-
-def _urmaresteResursa(cale):
-	semn = _semnResursa(cale)
-	resurse = getattr(_RESURSE_CADRU, "curent", None)
-	if resurse is not None:
-		if resurse[0].setdefault(cale, semn) != semn:
-			resurse[2] = False
-	return semn
-
-
-def _resurseValide(resurse):
-	return (resurse[2] and all(_semnResursa(cale) == semn for cale, semn in resurse[0].items())
-		and all(_(text) == tradus for text, tradus in resurse[1].items()))
 
 
 def _(text):
 	try:
 		import builtins
-		tradus = builtins._(text)
+		return builtins._(text)
 	except (AttributeError, ImportError):
-		tradus = text
-	resurse = getattr(_RESURSE_CADRU, "curent", None)
-	if resurse is not None:
-		if resurse[1].setdefault(text, tradus) != tradus:
-			resurse[2] = False
-	return tradus
+		return text
 
 
 def dosar():
@@ -76,14 +45,10 @@ def dosar():
 	return "/usr/share/enigma2/HDSatelit/afisaj-color"
 
 
-def manifest(marime):
-	cale = os.path.join(dosar(), "orbita", "%dx%d" % marime, "manifest.json")
-	return _manifest(cale, _urmaresteResursa(cale))
-
-
 @lru_cache(maxsize=3)
-def _manifest(cale, versiune):
-	with open(cale, encoding="utf-8") as f:
+def manifest(marime):
+	with open(os.path.join(dosar(), "orbita", "%dx%d" % marime,
+			"manifest.json"), encoding="utf-8") as f:
 		return json.load(f)["screens"]
 
 
@@ -162,66 +127,20 @@ def izoleazaUnitatea(text):
 	return _UNITATE.sub(lambda m: "⁦" + m.group(0) + "⁩", text)
 
 
-# Masuratorile si mastile sunt independente de fundal si de pozitia intreaga.
-# Argumentele Pillow (inclusiv ancora, limba, cerneala si fractiunea pozitiei)
-# raman in cheie. Referinta slaba nu tine deschis un font iesit din cache.
-_TEXT_FONT = OrderedDict()
-_TEXT_FONT_INTRARI = 512
-_TEXT_FONT_LIMITA = 2 * 1024 * 1024
-_TEXT_FONT_OCTETI = 0
-_LACAT_TEXT_FONT = threading.RLock()
-
-
-def _rezultatFont(f, operatie, text, a, k):
-	global _TEXT_FONT_OCTETI
-	text = vizual(text)[0]
-	metoda = getattr(ImageFont.FreeTypeFont, operatie)
-	# Textele neobisnuit de lungi si argumentele mutabile isi pastreaza calea
-	# Pillow, fara a pastra date nelimitate sau a schimba erorile sale.
-	if len(text) > 512:
-		return metoda(f, text, *a, **k)
-	cheie = (ref(f), operatie, text, a, tuple(sorted(k.items())))
-	try:
-		hash(cheie)
-	except TypeError:
-		return metoda(f, text, *a, **k)
-	with _LACAT_TEXT_FONT:
-		if cheie in _TEXT_FONT:
-			_TEXT_FONT.move_to_end(cheie)
-			return _TEXT_FONT[cheie][0]
-	rez = metoda(f, text, *a, **k)
-	octeti = 0
-	if operatie == "getmask2":
-		masca = rez[0]
-		octeti = masca.size[0] * masca.size[1] * (4 if masca.mode == "RGBA" else 1)
-	if octeti <= _TEXT_FONT_LIMITA:
-		with _LACAT_TEXT_FONT:
-			# Doua randari pot termina aceeasi masca simultan.
-			vechi = _TEXT_FONT.pop(cheie, None)
-			if vechi is not None:
-				_TEXT_FONT_OCTETI -= vechi[1]
-			_TEXT_FONT[cheie] = (rez, octeti)
-			_TEXT_FONT_OCTETI += octeti
-			while len(_TEXT_FONT) > _TEXT_FONT_INTRARI or _TEXT_FONT_OCTETI > _TEXT_FONT_LIMITA:
-				_cheie, vechi = _TEXT_FONT.popitem(last=False)
-				_TEXT_FONT_OCTETI -= vechi[1]
-	return rez
-
-
 class _Font(ImageFont.FreeTypeFont):
 	"""FreeTypeFont care masoara si deseneaza sirul vizual (vizual); restul randarii lucreaza cu textul logic."""
 
 	def getlength(self, text, *a, **k):
-		return _rezultatFont(self, "getlength", text, a, k)
+		return ImageFont.FreeTypeFont.getlength(self, vizual(text)[0], *a, **k)
 
 	def getbbox(self, text, *a, **k):
-		return _rezultatFont(self, "getbbox", text, a, k)
+		return ImageFont.FreeTypeFont.getbbox(self, vizual(text)[0], *a, **k)
 
 	def getmask(self, text, *a, **k):
 		return ImageFont.FreeTypeFont.getmask(self, vizual(text)[0], *a, **k)
 
 	def getmask2(self, text, *a, **k):
-		return _rezultatFont(self, "getmask2", text, a, k)
+		return ImageFont.FreeTypeFont.getmask2(self, vizual(text)[0], *a, **k)
 
 
 def _incarca(cale, marime):
@@ -270,11 +189,12 @@ def _marimeText(text, familie, size, latime, inaltime):
 
 
 def poza(cale):
-	return _poza(cale, _urmaresteResursa(cale))
+	st = os.stat(cale)
+	return _poza(cale, st.st_mtime_ns, st.st_size)
 
 
 @lru_cache(maxsize=48)
-def _poza(cale, versiune):
+def _poza(cale, versiune, marime):
 	with Image.open(cale) as im:
 		return im.convert("RGBA")
 
@@ -655,8 +575,6 @@ def _weather_icon(c, cod, box, original=""):
 	elif cod in (71, 73, 75, 77, 85, 86):
 		k = "zapada"
 	path = os.path.join(c.root, "vreme-" + k + ".png") if k else ""
-	if path:
-		_urmaresteResursa(path)
 	if path and os.path.isfile(path) and c.imagine(path, box, mareste=False):
 		return
 	if original:
@@ -1065,8 +983,6 @@ def randeazaPanou(scena, marime, audit=None):
 		caseta = Image.new("RGB", (lat, alt), stil.get("fundal", "#0C1828"))
 		fundal = calePanou(stil.get("imagine", ""))
 		if fundal:
-			_urmaresteResursa(stil["imagine"])
-			_urmaresteResursa(fundal)
 			try:
 				with Image.open(fundal) as sursa:
 					if sursa.width * sursa.height <= 20000000:
@@ -1078,7 +994,6 @@ def randeazaPanou(scena, marime, audit=None):
 		if id_ in ("picon", "fotografii", "imagine_internet", "coperta"):
 			cale = canal.get("sigla") if id_ == "picon" else date.get(id_)
 			if cale:
-				_urmaresteResursa(cale)
 				try:
 					with Image.open(cale) as sursa:
 						if sursa.width * sursa.height <= 20000000:
@@ -1254,25 +1169,17 @@ def cadru(scena, marime=(480, 320)):
 	"""PNG in memorie si un fisier temporar pentru incarcatorul nativ Enigma2."""
 	global _TEMP
 	marime = tuple(marime)
-	cheie = json.dumps([marime, scena, dosar()], sort_keys=True, ensure_ascii=False, default=str)
+	imagine = scena.get("imagine") or scena.get("canal", {}).get("sigla", "")
+	versiune = None
+	if imagine and os.path.isfile(imagine):
+		st = os.stat(imagine)
+		versiune = (st.st_mtime_ns, st.st_size)
+	cheie = json.dumps([marime, scena, versiune], sort_keys=True, ensure_ascii=False, default=str)
 	with _LACAT_CADRE:
-		retinut = _CADRE.get(cheie)
-	# Stat si traduceri numai pentru dependentele consultate efectiv la randare.
-	# Nici verificarea lor, nici citirea/decodarea resurselor nu tin lacatul.
-	if retinut is not None and _resurseValide(retinut[1]):
-		with _LACAT_CADRE:
-			if _CADRE.get(cheie) is retinut:
-				_CADRE.move_to_end(cheie)
-				return retinut[0]
-	resurse = [{}, {}, True]
-	anterior = getattr(_RESURSE_CADRU, "curent", None)
-	_RESURSE_CADRU.curent = resurse
-	try:
-		im = randeaza(scena, marime)
-	finally:
-		_RESURSE_CADRU.curent = anterior
-	# O resursa schimbata in timpul citirii nu certifica un hit ulterior.
-	resurse[2] = _resurseValide(resurse)
+		if cheie in _CADRE:
+			_CADRE.move_to_end(cheie)
+			return _CADRE[cheie]
+	im = randeaza(scena, marime)
 	b = io.BytesIO()
 	im.save(b, format="PNG", compress_level=1)
 	date = b.getvalue()
@@ -1287,15 +1194,10 @@ def cadru(scena, marime=(480, 320)):
 			with open(cale, "wb") as f:
 				f.write(date)
 		rez = (date, cale, hash_)
-		vechi = _CADRE.get(cheie)
-		_CADRE[cheie] = (rez, resurse)
-		_CADRE.move_to_end(cheie)
-		eliminate = [vechi[0]] if vechi is not None else []
+		_CADRE[cheie] = rez
 		while len(_CADRE) > 8:
 			_v, vechi = _CADRE.popitem(last=False)
-			eliminate.append(vechi[0])
-		for vechi in eliminate:
-			if vechi[1] != _LIVE and not any(c[0][1] == vechi[1] for c in _CADRE.values()):
+			if vechi[1] != _LIVE and not any(c[1] == vechi[1] for c in _CADRE.values()):
 				try:
 					os.unlink(vechi[1])
 				except OSError:
@@ -1308,7 +1210,7 @@ def pastreaza(cale):
 	global _LIVE
 	with _LACAT_CADRE:
 		vechi, _LIVE = _LIVE, cale
-		if vechi and vechi != cale and not any(c[0][1] == vechi for c in _CADRE.values()):
+		if vechi and vechi != cale and not any(c[1] == vechi for c in _CADRE.values()):
 			try:
 				os.unlink(vechi)
 			except OSError:

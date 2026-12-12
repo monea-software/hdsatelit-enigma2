@@ -240,16 +240,6 @@ class PluginDescriptor:
 			plugins.eroriDeschidere.pop(self.path or self.name, None)
 		except Exception:
 			print_exc()
-		# ADR0512A: adresele scrise gresit in fisierul pluginului (e-portals.txt al EStalker...) se corecteaza chiar acum,
-		# daca fisierul s-a schimbat (Components/HdsAdresa.py); la celelalte pluginuri nimic
-		try:
-			from Components import HdsAdresa
-			HdsAdresa.laDeschidere(self.path)
-		except Exception:
-			print_exc()
-		if getattr(self.fnc, '__module__', '').startswith('Plugins.Extensions.IPTVPlayer.'):
-			from Components.HdsPregatireExtensii import deschide
-			return deschide(self, session, servicelist, lambda: self(*args, **kw))
 		return self(*args, **kw)
 
 	def motivDeschidere(self):

@@ -37,8 +37,6 @@ def hds_fisier_buchet(cale):
 
 
 def _cauta_sigla_lista(sref, nume):
-	if HdsListaSetari is not None and not HdsListaSetari.sigleContext("lista"):
-		return ""
 	from Tools.PiconResolver import cauta_sigla_fundal as cauta_sigla
 	gasita = cauta_sigla(sref, nume=nume or None)
 	# 0.7.5 (LCS, tfrc LinuxSat 164126): cu Siglă pentru canalele fără siglă pornita, randul fara sigla primeste sigla
@@ -135,12 +133,8 @@ class ServiceList(HTMLComponent, GUIComponent):
 		self.hdsNumite = set()
 		self.hdsSigleCeas = None
 		self.hdsSigleStare = None
-		self.hdsSigleRapide = 0
-		self.hdsSigleReverifica = 0.0
 		self.hdsCuloriProgresTema = {}
 		self.hdsSigleCai = False
-		if HdsListaSetari is not None:
-			HdsListaSetari.inregistreazaListaSigle(self)
 		# ecranul listei de canale al imaginii (weakref), pus de Screens/ChannelSelection.py: da randurile in plus ale
 		# listei buchetelor (hdsRanduriBuchete); fara el (alte ecrane cu ServiceList) lista buchetelor e cea din fisier
 		self.hdsEcran = None
@@ -175,15 +169,6 @@ class ServiceList(HTMLComponent, GUIComponent):
 	if hasattr(eListboxServiceContent, "serviceStreamed"):
 		COLOR_ATTRIBUTES["colorServiceStreamed"] = eListboxServiceContent.serviceStreamed
 		COLOR_ATTRIBUTES["colorServiceStreamedSelected"] = eListboxServiceContent.serviceStreamedSelected
-	# culorile canalelor venite printr-un receptor de rezerva (tuner fallback): numai cu un nucleu care le deseneaza;
-	# altfel raman in ATRIBUTE_NEDESENATE (THM0512A)
-	for _atribut, _culoare in (("colorFallbackItem", "serviceItemFallback"),
-			("colorServiceSelectedFallback", "serviceSelectedFallback"),
-			("colorServiceDescriptionFallback", "serviceDescriptionColorFallback"),
-			("colorServiceDescriptionSelectedFallback", "serviceDescriptionColorSelectedFallback")):
-		if hasattr(eListboxServiceContent, _culoare):
-			COLOR_ATTRIBUTES[_atribut] = getattr(eListboxServiceContent, _culoare)
-	del _atribut, _culoare
 
 	def applySkinAttribute(self, attrib, value):
 		"""applies one list attribute; returns False when it belongs to the generic widget attributes"""
@@ -232,14 +217,8 @@ class ServiceList(HTMLComponent, GUIComponent):
 	# atribute ale skinurilor facute pentru mai multe imagini, pe care lista de aici nu le deseneaza: se primesc fara
 	# efect (eListbox nu le are; ajunse la el, jurnalul ar scrie 'attribute ... is not supported yet').
 	# colorServiceRecorded ajunge aici numai cu un nucleu fara eListboxServiceContent.serviceRecorded (vezi mai sus).
-	# THM0512A (Obsidian-FHD pe 87d60ab6, 06.12.2026): atributele de lista ale temelor facute pentru mai multe imagini, pe
-	# care lista de aici inca nu le aseaza (marginile, spatiul dintre coloane, latimea barei si a procentului, randul pe
-	# doua randuri si chenarul lui, golul dintre randuri, marginea randurilor de separare) si culorile Fallback fara
-	# nucleul care le stie: primite fara efect, ca jurnalul sa nu le mai scrie la fiecare deschidere a listei.
 	ATRIBUTE_NEDESENATE = frozenset(("colorServiceRecorded", "colorServiceStreamed", "colorServiceStreamedSelected",
-		"picServiceStreamed", "itemsDistances", "fieldMargins", "nonplayableMargins", "progressBarWidth",
-		"progressPercentWidth", "sidesMargin", "itemHeightTwoLine", "selectionPixmapLarge", "colorFallbackItem",
-		"colorServiceSelectedFallback", "colorServiceDescriptionFallback", "colorServiceDescriptionSelectedFallback"))
+		"picServiceStreamed"))
 
 	# ---- canalele care se inregistreaza acum
 	def hdsInregistrari(self):
@@ -531,7 +510,6 @@ class ServiceList(HTMLComponent, GUIComponent):
 	def selectionChanged(self):
 		if getattr(self, "hdsFiltrareVariante", False):
 			return
-		self.hdsSigleRapide = 20
 		self.hdsSigle()
 		for x in self.onSelectionChanged:
 			x()
@@ -542,55 +520,27 @@ class ServiceList(HTMLComponent, GUIComponent):
 			self.instance.invalidate()
 		if self.instance is None or not hasattr(self.l, "addPiconPath"):
 			return
-		pornite = False
 		try:
 			from Tools.PiconResolver import dosare_sigle, generatie_sigle, sigle_pornite, revizie_fundal
 			from Components import HdsIptvSigle as S
-			pornite = sigle_pornite()
-			if HdsListaSetari is not None:
-				pornite = pornite and HdsListaSetari.sigleContext("lista")
-			if pornite and not self.hdsSigleCai:
+			if not self.hdsSigleCai:
 				if hasattr(self.l, "setPiconResolver"):
 					self.l.setPiconResolver(_cauta_sigla_lista)
 				else:
 					for cale in dosare_sigle() + [S.dosar()]:
 						self.l.addPiconPath(cale)
 				self.hdsSigleCai = True
+			pornite = sigle_pornite()
 			self.l.setPiconsEnabled(pornite)
 			stare = (pornite, generatie_sigle(), S.generatie(), revizie_fundal())
-			acum = time.monotonic()
-			# Si lipsurile raman in memoria nativa. O data pe minut le cerem iar resolverului:
-			# TTL-ul sau reciteste in fundal si siglele puse pe disc fara notificare.
-			if stare != self.hdsSigleStare or (pornite and acum - self.hdsSigleReverifica >= 60):
+			if stare != self.hdsSigleStare:
 				self.hdsSigleStare = stare
-				self.hdsSigleReverifica = acum
 				self.l.invalidatePicons()
 			if not pornite or self.root is None:
 				return
 			S.cereReferinte(self.l.takePiconRequests().splitlines())
 		except Exception as e:
 			print("[ServiceList] siglele: %s" % type(e).__name__)
-		finally:
-			ceas = self.hdsSigleCeas
-			if ceas is not None and ceas.isActive():
-				ceas.start(100 if pornite and self.hdsSigleRapide > 0 else 1500, False)
-
-	def hdsSigleTic(self):
-		"""Numai ticurile consuma fereastra rapida; un callback intarziat nu reinvie lista."""
-		ceas = getattr(self, "hdsSigleCeas", None)
-		if ceas is None or not ceas.isActive() or self.instance is None:
-			return
-		self.hdsSigleRapide = max(0, self.hdsSigleRapide - 1)
-		self.hdsSigle()
-
-	def hdsOpresteSigle(self):
-		ceas = getattr(self, "hdsSigleCeas", None)
-		if ceas is not None:
-			ceas.stop()
-			if self.hdsSigleTic in ceas.callback:
-				ceas.callback.remove(self.hdsSigleTic)
-			self.hdsSigleCeas = None
-		self.hdsSigleRapide = 0
 
 	# ---- buchetul Favorite in lista tuturor buchetelor: numele lui implicit din fisier ("Favourites (TV)", textul
 	# englezesc pus de enigma2) se arata tradus, ca in titlul listei (ChannelSelection.getServiceName: "Favorite").
@@ -924,9 +874,8 @@ class ServiceList(HTMLComponent, GUIComponent):
 		if hasattr(self.l, "addPiconPath"):
 			from enigma import eTimer
 			self.hdsSigleCeas = eTimer()
-			self.hdsSigleCeas.callback.append(self.hdsSigleTic)
-			self.hdsSigleRapide = 20
-			self.hdsSigleCeas.start(100, False)
+			self.hdsSigleCeas.callback.append(self.hdsSigle)
+			self.hdsSigleCeas.start(1500, False)
 			self.hdsSigle()
 
 	def preWidgetRemove(self, instance):
@@ -936,23 +885,25 @@ class ServiceList(HTMLComponent, GUIComponent):
 		self.hdsLeagaInregistrarile(False)
 		self.hdsLeagaTransmise(False)
 		self.hdsLeagaDvbI(False)
-		self.hdsOpresteSigle()
+		if self.hdsSigleCeas is not None:
+			self.hdsSigleCeas.stop()
+			self.hdsSigleCeas = None
 		if hasattr(self.l, "setPiconResolver"):
 			self.l.setPiconResolver(None)
 		self.hdsSigleCai = False
-
-	def destroy(self):
-		self.hdsOpresteSigle()
-		GUIComponent.destroy(self)
 
 	def onShow(self):
 		GUIComponent.onShow(self)
 		if self.instance is not None:
 			self.setMode(self.mode)
 		if self.hdsSigleCeas is not None:
-			# Redeschiderea nu schimba discurile sau siglele; invalidarea vine de la resolver.
-			self.hdsSigleRapide = 20
-			self.hdsSigleCeas.start(100, False)
+			if time.monotonic() - getattr(self, "hdsSigleUltimulZap", -10.0) >= 5.0:
+				from Tools.PiconResolver import resetPiconPath
+				try:
+					resetPiconPath(lista_veche=True)
+				except TypeError:
+					resetPiconPath()
+			self.hdsSigleCeas.start(1500, False)
 			self.hdsSigle()
 
 	def onHide(self):
@@ -1050,8 +1001,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 		if self.hdsColoana is None or not hasattr(self.l, "setInfoColumn"):
 			return
 		start, maxim, font, inaltime, scara = self.hdsColoana
-		cheie = (self.root.toString() if self.root is not None else "", self.hdsColoana[:2], font.pointSize, inaltime, scara,
-			HdsListaSetari.sigleContext("lista") if HdsListaSetari is not None else True)
+		cheie = (self.root.toString() if self.root is not None else "", self.hdsColoana[:2], font.pointSize, inaltime, scara)
 		if cheie == self.hdsColoanaCheie:
 			return
 		self.hdsColoanaCheie = cheie
@@ -1063,7 +1013,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 			if getattr(self.l, "setPiconsEnabled", None) is not None:
 				try:
 					from Tools.PiconResolver import sigle_pornite
-					if sigle_pornite() and (HdsListaSetari is None or HdsListaSetari.sigleContext("lista")):
+					if sigle_pornite():
 						sigla = min(96 * scara // 100, inaltime * 2 * scara // 100) + 8
 				except ImportError:
 					pass
@@ -1099,8 +1049,6 @@ class ServiceList(HTMLComponent, GUIComponent):
 			if getattr(getattr(u, "hds_lista_tip", None), "value", False):
 				semne |= 8
 			l.setServiceTypeLabels(_("SD"), _("HD"), _("UHD"), _("Radio"), _("Serviciu date"))
-		if getattr(getattr(config.usage, "hds_lista_sursa_pictograme", None), "value", False):
-			semne |= 16
 		l.setServiceMarks(semne, "$", _("Satelit"), _("Cablu"), _("Terestru"))
 		# locurile adaugate de extensii: eticheta lor, dupa adresa canalului; aici, ca o extensie instalata acum sa se vada fara repornire
 		try:
@@ -1398,7 +1346,7 @@ class PiconLoader:
 	# Numele cerut la import; siglele se cauta prin mecanismul existent al imaginii.
 	def getPicon(self, service):
 		from Tools.PiconResolver import getPiconName, sigle_pornite
-		if not sigle_pornite() or (HdsListaSetari is not None and not HdsListaSetari.sigleContext("lista")):
+		if not sigle_pornite():
 			return None
 		cale = getPiconName(service)
 		return LoadPixmap(path=cale, cached=True) if cale else None

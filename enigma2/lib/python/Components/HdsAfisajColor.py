@@ -15,7 +15,7 @@ from Components import HdsAfisajCompat as K
 DOSAR = "/usr/share/enigma2/HDSatelit/afisaj-color"
 MODELE = {"vusolo4k": (480, 320, 32), "vuuno4kse": (400, 240, 32),
 	"vuduo4k": (480, 320, 32), "vuduo4kse": (480, 320, 32),
-	"gbquad4kpro": (400, 240, 16), "gbquad4k": (400, 240, 16), "gbue4k": (220, 176, 16),
+	"gbquad4kpro": (400, 240, 16),
 	# Dream lcd.ko (20200321): 400x240, BGR_565_LE, 192000 bytes per frame.
 	"dm900": (400, 240, 16), "dm920": (400, 240, 16),
 	"dm820": (96, 64, 16),
@@ -65,8 +65,7 @@ def detecteaza(radacina="/proc/stb/lcd", model=None):
 				x, y, b = [int(t, baza) for t in texte]
 			except ValueError:
 				continue
-			compact = ((model == "dm820" and (x, y, b) == (96, 64, 16)) or
-				(model == "gbue4k" and (x, y, b) == (220, 176, 16)))
+			compact = model == "dm820" and (x, y, b) == (96, 64, 16)
 			if compact or (320 <= x <= 1920 and 180 <= y <= 1080 and b in (16, 24, 32)):
 				return {"latime": x, "inaltime": y, "bpp": b}
 		return None

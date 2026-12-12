@@ -7,16 +7,6 @@ import threading
 import time
 from collections import OrderedDict
 
-
-
-def _(text):
-    """Traducerea mesajelor la folosire; uneltele PC pastreaza sursa."""
-    try:
-        from builtins import _ as translate
-    except ImportError:
-        return text
-    return translate(text)
-
 _lacat = threading.Lock()
 _incercate = OrderedDict()
 _ultima = -10.0
@@ -113,8 +103,8 @@ def adapteaza(modul):
 			if isinstance(r, tuple) and r and r[0]:
 				return r
 			if cautaRezerva(cale, titlu, scurt, lung):
-				return True, _('HD Satelit: afis gasit prin cautarea de rezerva')
-			return False, _('HD Satelit: cautarea nu a gasit un afis sigur')
+				return True, 'HD Satelit: afis gasit prin cautarea de rezerva'
+			return False, 'HD Satelit: cautarea nu a gasit un afis sigur'
 		finally:
 			local.activ = False
 			local.rezultat = None

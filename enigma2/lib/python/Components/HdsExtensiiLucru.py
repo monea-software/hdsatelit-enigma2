@@ -54,7 +54,6 @@ except ImportError:  # probe pe PC
 
 JURNAL_OPKG = P.DOSAR_JURNALE + '/hds-extensii.log'
 FARA_RASPUNS_S = 60              # dupa atata timp fara niciun rand de la opkg se poate opri lucrarea
-ASTEPTARE_JURNAL_S = 2           # EJL0412A: cat asteapta (pe un fir, nu pe interfata) randul de sfarsit pe disc
 
 # starea comuna a procesului: ultima descarcare a listei (automata sau ceruta), rezultatul ei, lucrarea curenta
 STARE = {'ultima_descarcare': 0, 'descarcare': None, 'lucrare': None}
@@ -134,8 +133,6 @@ TEXT_FARA_FISIERE = N_('Pune fișierul .ipk pe stick sau în /tmp prin FTP. '
 # pluginul din feedul Monea Software care adauga singur mai multe surse; randul despre el apare in Surse feeduri numai
 # cand pachetul chiar se poate lua (Eduard, 04.11.2026)
 PACHET_FEEDURI = 'enigma2-plugin-extensions-hdsfeeduri'
-PACHET_YOUTUBE = 'enigma2-hdsatelit-youtube'
-DESCRIERE_YOUTUBE = N_('YouTube fără cont, pe ecranul HD Satelit: recomandate, căutare, în direct.')
 # feedurile din fila Surse (0.6.6): toate sursele HD Satelit intr-un rand, feedul pluginurilor externe in altul
 FEED_HDS = 'hds'
 FEED_EXTERN = 'externe'
@@ -566,19 +563,6 @@ def folositDe(catalog, p):
 		if x is not p and x.instalat and p.nume in (x.depinde or ())), key=lambda t: t.lower())[:5]
 
 
-def _deschideYouTube(session):
-	# Acelasi ecran ca intrarea YouTube din meniul imaginii; import numai la OK.
-	from Screens.HdsYouTube import HdsYouTube
-	session.open(HdsYouTube)
-
-
-def descrierePachet(p, scurta=False):
-	"""Textul aplicatiei proprii, tradus la afisare, fara a schimba catalogul opkg."""
-	if p.nume == PACHET_YOUTUBE:
-		return _t(DESCRIERE_YOUTUBE)
-	return (p.subtitlu if scurta else p.descriere) or ''
-
-
 def deschidereFaraPlugin(catalog, p, plugins=None, meniuri=None, texte=True):
 	"""Ce face OK pe un pachet instalat care nu are rand in lista pluginurilor (pluginPentru da None), aceeasi pe televizor si
 	in web: {'fel': 'meniu', 'titlu', 'functie', 'drum'} (intrarea lui din meniu), {'fel': 'acces', 'drum'} (un modul de
@@ -586,8 +570,6 @@ def deschidereFaraPlugin(catalog, p, plugins=None, meniuri=None, texte=True):
 	texte=False (tastele si butoanele fiecarui rand): fara textul pachetului fara ecran, care cauta prin toate pachetele."""
 	if p is None or not p.instalat:
 		return None
-	if p.nume == PACHET_YOUTUBE:
-		return {'fel': 'meniu', 'titlu': 'YouTube', 'functie': _deschideYouTube, 'drum': ()}
 	if p.dosar_plugin:
 		m = intrareMeniu(p.dosar_plugin, plugins, meniuri)
 		if m is not None:
@@ -605,7 +587,7 @@ def textFaraEcran(catalog, p, rand=None):
 	"""textul ferestrei de la OK pe un pachet fara ecran (o biblioteca a altor pluginuri, ca MPHelp): ce e, cine il foloseste,
 	apoi descrierea din feed"""
 	text = rand or primulRandFaraEcran(catalog, p)
-	descriere = (descrierePachet(p) or descrierePachet(p, scurta=True)).strip()
+	descriere = (p.descriere or p.subtitlu or '').strip()
 	return (text + '\n\n' + descriere) if descriere else text
 
 
@@ -1529,7 +1511,7 @@ def descriereRand(catalog, fel, obj, extra):
 		else:
 			insigna = culoare = None
 		mic = [x for x in (textVersiuni(p), P.marime_text(p.marime or p.marime_instalat)) if x]
-		return (P.ICOANE.get(p.categorie, 'altele'), p.titlu, cuFunctieInclusa(p, cuSursa(sursaPachet(catalog, p)[0], descrierePachet(p, scurta=True))), insigna,
+		return (P.ICOANE.get(p.categorie, 'altele'), p.titlu, cuFunctieInclusa(p, cuSursa(sursaPachet(catalog, p)[0], p.subtitlu)), insigna,
 			culoare, ' · '.join(mic))
 	if fel == 'fisier':
 		f = obj
@@ -1677,7 +1659,7 @@ def detalii(catalog, fel, obj, extra):
 			rand.insert(1, (_t('Versiunea pluginului'), locala))
 		d['etichete'] = [a for a, b in rand if b]
 		d['valori'] = [b for a, b in rand if b]
-		text = descrierePachet(p)
+		text = p.descriere
 		if dinFeedulExtern(catalog, p):
 			text = (text + '\n' if text else '') + _t(NOTA_EXTERNE)
 		elif not hds and p.sursa:
@@ -2141,7 +2123,7 @@ def descrierePython2(catalog, fel, obj, extra=None):
 
 
 def planPython2Pachet(catalog, p, motiv=None):
-	return planPython2(catalog, p.titlu, descrierePachet(p, scurta=True), p.versiune, motiv or p.python2, p.nume, (),
+	return planPython2(catalog, p.titlu, p.subtitlu, p.versiune, motiv or p.python2, p.nume, (),
 		P.ICOANE.get(p.categorie, 'altele'))
 
 
@@ -2405,7 +2387,7 @@ def planInstalare(catalog, p, argumente=None, nota=None):
 		rand.append((_t('Se mai instalează'), ', '.join(d.titlu for d in dep[:3]) + (' ' + _t('și încă %d') % (len(dep) - 3) if len(dep) > 3 else '')))
 	if py2:
 		rand.append(randPython2(perechi, fara))
-	plan = {'fel': 'instaleaza', 'titlu': _t('Instalezi %s?') % p.titlu, 'nume': p.titlu, 'subtitlu': descrierePachet(p, scurta=True),
+	plan = {'fel': 'instaleaza', 'titlu': _t('Instalezi %s?') % p.titlu, 'nume': p.titlu, 'subtitlu': p.subtitlu,
 		'icoana': P.ICOANE.get(p.categorie, 'altele'), 'randuri': rand, 'nota': _nota(catalog, [p] + dep, nota),
 		'externe': surseExterne(catalog, [p] + dep), 'notaCuloare': culoareNota(catalog, [p] + dep),
 		'buton': N_('Instalează'), 'argumente': a,
@@ -2414,120 +2396,6 @@ def planInstalare(catalog, p, argumente=None, nota=None):
 		# ASF0312A: planul facut din catalog se poate reface din lista noua (Lucrare._planNou); planurile scrise de mana nu
 		'din_catalog': True}
 	_cuVerificare(catalog, plan, [p] + dep, 'install', [p.nume], argumente, optiuni)
-	if p.nume == 'hds-calibration-assets':
-		from Components import HdsCalibrareMedia
-		return HdsCalibrareMedia.placePlan(catalog, plan, [p] + dep)
-	return cuLocStick(catalog, plan, [p] + dep)
-
-
-def _stickAplicatii():
-	"""Components/HdsAplicatiiStick (stickul cu aplicatii si pachete, NAV8 / STK0512A)"""
-	return _vecin('HdsAplicatiiStick')
-
-
-# STK0512A: peste atatia MiB liberi dupa pachet si rezerva (eMMC, radacina pe stick) locul nu se mai socoteste deloc:
-# pachetele cele mai mari din feed (E2iPlayer 47 MiB desfacut, cu dependintele) incap oricum
-LOC_FARA_SOCOTEALA_MIB = 512
-
-
-def _numeDependinta(text):
-	"""'python3-core (>= 3.14)' -> 'python3-core'"""
-	return text.strip().split(' ', 1)[0].split('(', 1)[0].strip()
-
-
-def dependinteNoi(catalog, nume):
-	"""(octetii .ipk, numele) ai pachetelor `nume` si ai TUTUROR dependintelor lor neinstalate, din listele feedului (nu
-	numai cele din catalog: python3-*, bibliotecile, driverele). Instalate = baza opkg a radacinii si a stickului pus.
-	Dintre alternative (a | b) se ia prima instalata, altfel prima din liste. Pentru locul instalarii (STK0512A)."""
-	rad = getattr(catalog, 'radacina', None) or '/'
-	conf = catalog.configurare
-	index, ofera = {}, {}
-	dosar = P._cale(rad, conf.lists_dir)
-	for sursa, _adresa in conf.surse:
-		for s in P.citeste_strofe(os.path.join(dosar, sursa)):
-			n = s.get('package', '')
-			if not n or (conf.arhitecturi and s.get('architecture', '') not in conf.arhitecturi) or n in index:
-				continue
-			index[n] = (P._int(s.get('size')), [x for x in s.get('depends', '').split(',') if x.strip()])
-			for o in s.get('provides', '').split(','):
-				if o.strip():
-					ofera.setdefault(_numeDependinta(o), n)
-	instalate = set()
-	for s in P.citeste_strofe(P._cale(rad, conf.status_file)):
-		st = s.get('status', '').split()
-		if 'installed' in st and 'not-installed' not in st:
-			instalate.add(s.get('package', ''))
-			instalate.update(_numeDependinta(o) for o in s.get('provides', '').split(',') if o.strip())
-	try:
-		S = _stickAplicatii()
-		if S.gasesteStick(rad):
-			instalate.update(S.instalate(rad))
-	except Exception:
-		pass
-	total, noi, vazute, coada = 0, [], set(), list(nume)
-	while coada:
-		n = coada.pop(0)
-		if not n or n in vazute or n in instalate:
-			continue
-		vazute.add(n)
-		if n not in index:
-			# un nume virtual (Provides) sau ceva ce nu e in liste (opkg spune singur ce lipseste)
-			n = ofera.get(n, '')
-			if not n or n in instalate or n in noi:
-				continue
-		if n in noi:
-			continue
-		marime, dep = index[n]
-		noi.append(n)
-		total += marime
-		for d in dep:
-			alt = [_numeDependinta(x) for x in d.split('|') if x.strip()]
-			if any(a in instalate for a in alt):
-				continue
-			coada.append(next((a for a in alt if a in index or a in ofera), alt[0] if alt else ''))
-	return total, noi
-
-
-def cuLocStick(catalog, plan, pachete):
-	"""STK0512A (Eduard 05.12.2026 08:47): locul pachetului si al dependentelor lui noi (HdsAplicatiiStick.planPachet).
-	In memoria interna cand incape, ca pana acum (planul ramane neatins); altfel pe stickul ext4 legat sau pe primul stick
-	bun: --dest=hdsstick, tintele cu destinatia lor si randul „Locul instalării” in fereastra de confirmare; fara loc
-	nicaieri: (None, (mesaj, 'rau')), fara opkg. Stickul se leaga abia dupa confirmare (Lucrare._instaleaza)."""
-	rad = getattr(catalog, 'radacina', None) or '/'
-	try:
-		S = _stickAplicatii()
-		if any(S.pachetPeStickLipsa(x.nume, rad) for x in pachete[:1]):
-			# e deja pe stickul legat, care nu e pus: a doua copie in memoria interna ar ramane langa cea de pe stick
-			return None, (S.textPeStickLipsa(), 'rau')
-		nevoie = S.nevoiePachete(pachete)
-		liber = S.liberMib(P._cale(rad, '/'))
-		if liber < 0 or liber >= nevoie // 1048576 + 1 + S.REZERVA_INTERN_MIB + LOC_FARA_SOCOTEALA_MIB:
-			# loc mult (eMMC, radacina pe stick): fara socoteala dependintelor, nimic schimbat
-			return plan, None
-		marime, noi = dependinteNoi(catalog, [x.nume for x in pachete])
-		nevoie = max(nevoie, marime * S.FACTOR_DESFACUT)
-		# drivere/firmware (fisiere in /lib), modulele de acces (pornesc la inceput si copia setarilor nu urmeaza
-		# legaturile) si limbile (HdsLimbaRestaurare le cauta in memoria interna) raman interne cat incap
-		loc = S.planPachet(nevoie, rad, liber_intern=liber,
-			numai_intern=any(S.numaiIntern(n) or P.esteLimba(n) for n in noi + [x.nume for x in pachete]) or
-				any(getattr(x, 'categorie', '') == 'acces' for x in pachete))
-		if loc['unde'] == S.INTERN:
-			return plan, None
-		if loc['unde'] != S.STICK:
-			_jurnal('locul instalarii: %s, trebuie %d MiB, intern %d MiB, stick %s' % (loc['unde'], loc['trebuie_mib'],
-				loc['liber_intern_mib'], loc['punct'] or '-'))
-			return None, (S.textNuIncapePachet(loc), 'rau')
-		confirmat = S.locConfirmat(loc, nevoie, rad)
-	except Exception as e:
-		# INS2: o greseala la citirea locului nu opreste instalarea in memoria interna (purtarea de pana acum)
-		_jurnal('locul instalarii nu s-a putut citi: %s' % type(e).__name__)
-		return plan, None
-	a = list(plan['argumente'])
-	plan['argumente'] = a[:1] + ['--dest=hdsstick'] + a[1:]
-	for t in plan.get('tinte') or []:
-		t['destinatie'] = S.DEST
-	plan['loc_stick'] = confirmat
-	plan['randuri'].append((_t('Locul instalării'), S.textLocPachet(loc)))
 	return plan, None
 
 
@@ -2581,11 +2449,6 @@ def planActualizare(catalog, pachete, argumente=None, nota=None):
 	# numai teme: --force-overwrite, ca la instalare (o versiune noua poate aduce alt fisier al imaginii); amestecate cu
 	# alte extensii („Actualizează toate”): fara, ca optiunea sa nu ajunga la ele (o tema instalata tine deja fisierele ei)
 	optiuni = optiuniTema(pachete[0].nume, actualizare=True) if all(TS.eTema(p.nume) for p in pachete) else ()
-	# STK0512A: numai pachete de pe stick: --dest=hdsstick, ca si dependintele noi ale versiunii noi sa mearga pe stick
-	# (opkg 0.10.0 libsolv pune versiunea noua in destinatia celei vechi, dar o dependinta noua in destinatia implicita,
-	# adica memoria interna). Amestecate cu pachete din memoria interna: fara, fiecare ramane unde e.
-	if all(getattr(p, 'destinatie', '') == 'hdsstick' for p in pachete):
-		optiuni = tuple(optiuni) + ('--dest=hdsstick',)
 	a = (argumente or opkgArguments)('upgrade', [p.nume for p in pachete], optiuni)
 	if a is None:
 		return None, (_t('Un nume de extensie nu este valid. Nu se actualizează.'), 'rau')
@@ -2597,7 +2460,7 @@ def planActualizare(catalog, pachete, argumente=None, nota=None):
 			surse.append(s)
 	if len(pachete) == 1:
 		p = pachete[0]
-		titlu, nume, sub, ic = (_t('Actualizezi %s?') % p.titlu, p.titlu, descrierePachet(p, scurta=True),
+		titlu, nume, sub, ic = (_t('Actualizezi %s?') % p.titlu, p.titlu, p.subtitlu,
 			P.ICOANE.get(p.categorie, 'altele'))
 		rand = [(_t('Versiune'), _t('%s (acum %s)') % (p.versiune, p.versiune_instalata))]
 	else:
@@ -2649,7 +2512,7 @@ def planStergere(catalog, p, argumente=None):
 		note.append(_t('O poți instala din nou oricând, din același feed.'))
 	else:
 		note.append(_t('Nu se află în niciun feed, deci nu se va mai putea instala din nou de aici.'))
-	return {'fel': 'sterge', 'titlu': _t('Ștergi %s?') % p.titlu, 'nume': p.titlu, 'subtitlu': descrierePachet(p, scurta=True),
+	return {'fel': 'sterge', 'titlu': _t('Ștergi %s?') % p.titlu, 'nume': p.titlu, 'subtitlu': p.subtitlu,
 		'icoana': P.ICOANE.get(p.categorie, 'altele'), 'randuri': rand, 'nota': ' '.join(note), 'externe': [],
 		'buton': N_('Șterge'), 'argumente': a, 'repornire': p.categorie not in FARA_REPORNIRE_SCHIMBARE,
 		'implicitRenunta': True, 'pachete': [p.nume], 'tinte': [_tinta(p)]}, None
@@ -2710,26 +2573,11 @@ def rezultatePachete(plan, radacina='/'):
 			return [], plan.get('tinte') or []
 		pe_stick = S.instalate(radacina)
 	bune, rele = [], []
-	alta = []
 	for t in plan.get('tinte') or []:
 		if plan.get('fel') == 'sterge':
 			facut = t['nume'] not in (pe_stick if t.get('destinatie') == 'hdsstick' else inst)
 		else:
-			stare_tinta = pe_stick if t.get('destinatie') == 'hdsstick' else inst
-			facut = stare_tinta.get(t['nume']) == t['la'] if t['la'] else t['nume'] in stare_tinta
-			if not facut and t.get('destinatie') != 'hdsstick':
-				# STK0612A (AS543, 0.8.0: „cod -1 (opkg: 0; lucrare neverificata)” la modulele puse din Extensii): opkg a pus
-				# tinta in alta destinatie decat radacina (stickul, cand fisierul lui era destinatia implicita); e instalata,
-				# iar Lucrare o leaga si o muta in memoria interna (tinta['ajunsa_pe_stick'])
-				if not alta:
-					try:
-						Sx = _stickAplicatii()
-						alta.append(Sx.instalate(radacina) if Sx.gasesteStick(radacina) else {})
-					except Exception:
-						alta.append({})
-				facut = alta[0].get(t['nume']) == t['la'] if t['la'] else t['nume'] in alta[0]
-				if facut:
-					t['ajunsa_pe_stick'] = True
+			facut = inst.get(t['nume']) == t['la'] if t['la'] else t['nume'] in inst
 		(bune if facut else rele).append(t)
 	if S is not None and plan.get('fel') == 'sterge' and bune:
 		try:
@@ -4143,59 +3991,6 @@ def numaiEroriVechi(linii, vechi):
 	return True
 
 
-def _politicaPluginuri():
-	try:
-		from Components import HdsPluginPolicy
-	except ImportError:
-		import HdsPluginPolicy
-	return HdsPluginPolicy
-
-
-def semneazaScoase(bune, radacina='/'):
-	"""AS540 (asistentele 069577 si 482374, SF8008 0.8.0): dupa o stergere din Extensii (televizor sau pagina web),
-	semnul navigatorului scos de om (/etc/enigma2/hds-navigator-scos), pe care il citeste NAV10 (navigatorAutomat).
-	Postrm-ul lui hds-navigator 0.7.0-r50..r52 se oprea la "install -d" (comanda lipseste pe receptor; set -e) inainte de
-	semn, iar navigatorul revenea singur la pornirea interfetei sau la primul zap. [numele semnate acum]"""
-	pol = _politicaPluginuri()
-	rez = []
-	for t in bune or []:
-		if t.get('nume') == pol.NAVIGATOR and pol.rememberNavigatorRemoved(radacina):
-			rez.append(t['nume'])
-	return rez
-
-
-def numaiPostrmAcoperit(linii, nume):
-	"""AS540: opkg a iesit cu eroare numai din postrm-ul pachetelor `nume`, sterse deja (opkg scoate fisierele si starea
-	inainte de postrm), al caror rost il face imaginea (semneazaScoase). Orice alt rand de eroare: False."""
-	nume = set(nume or ())
-	if not nume:
-		return False
-	vazut = colectate = False
-	for linie in linii:
-		s = linie.strip()
-		if s.lower() == 'collected errors:':
-			colectate = True
-			continue
-		if not s:
-			continue
-		m = re.fullmatch(r'(?:\*\s*|error:\s*)?pkg_run_script: package [\"\x27]?([a-z0-9+.-]+)[\"\x27]? postrm script '
-			r'returned status [0-9]+\.?', s)
-		if m:
-			if m.group(1) not in nume:
-				return False
-			vazut = True
-			continue
-		# mesajul shell-ului din scriptul cazut: "//var/lib/opkg/info/hds-navigator.postrm: line 3: install: command not found"
-		m = re.match(r'\S*/var/lib/opkg/info/([a-z0-9+.-]+)\.postrm: ', s)
-		if m:
-			if m.group(1) not in nume:
-				return False
-			continue
-		if colectate or re.search(r"error|failed|cannot|can't|returned|fatal|not found", s, re.I):
-			return False
-	return vazut
-
-
 class Lucrare(object):
 	"""Un plan (planInstalare, planActualizare, planStergere, planFisier) de la pornirea opkg pana la rezultat.
 	Ascultatorii primesc ('jurnal', fel, text) la fiecare rand nou din jurnalul scurt si ('gata', cod) la sfarsit."""
@@ -4233,14 +4028,7 @@ class Lucrare(object):
 		self._opkgPornit = None
 		self._pregatire = False
 		self._finalizare = False
-		self._publicare = False         # EJL0412A: rezultatul final asteapta randul de sfarsit pe disc
 		self._eroareSiguranta = False
-		# CAL/CLB: fisierele calibrarii puse pe stick si acoperite de alt pachet (steag propriu; regula INS2 ramane)
-		self._eroareCalibrare = False
-		# STK0512A: postinst-urile pachetelor de pe stick, cazute inaintea legaturilor, terminate dupa ele (opkg configure)
-		self._stickReparat = False
-		self._stickInainte = None        # pachetele de pe stick inainte de opkg (None = nu se stie)
-		self._stickInAfara = []          # (pachet, cale) aduse acum pe stick, cu fisiere in afara /usr si /etc
 		self._configurate = set()
 		self._listeReluate = False      # ASF0312A: lista descarcata din nou dupa un 404 (o singura data)
 		self._listeMotiv = None         # 'vechi' (inainte de lucru) sau '404' (dupa un .ipk lipsa)
@@ -4398,16 +4186,6 @@ class Lucrare(object):
 			# nici planul vechi (ar trage pachetele imaginii pe bucati)
 			self._oprireFaraOpkg(eroare[0])
 			return
-		if plan is not None and self.plan.get('calibrare_loc'):
-			vechi, nou = self.plan['calibrare_loc'], plan.get('calibrare_loc', {})
-			if any(vechi.get(k) != nou.get(k) for k in ('unde', 'punct', 'identitate')):
-				self._oprireFaraOpkg(_t('Locul instalării s-a schimbat. Apasă din nou pe instalarea semnalelor de calibrare.'))
-				return
-		if plan is not None and (self.plan.get('loc_stick') or plan.get('loc_stick')):
-			# STK0512A: lista noua a ales alt loc (stick in loc de memoria interna, alt stick): nu ce a confirmat omul
-			if not _stickAplicatii().locLaFel(self.plan.get('loc_stick'), plan.get('loc_stick')):
-				self._oprireFaraOpkg(_t('Locul instalării s-a schimbat. Instalează din nou.'))
-				return
 		alte_argumente = plan is not None and plan.get('argumente') != self.plan.get('argumente')
 		if alte_argumente:
 			# alta comanda decat cea confirmata de om (alta destinatie, alte optiuni): planul vechi ramane
@@ -4425,8 +4203,7 @@ class Lucrare(object):
 			self._gata(codInainte)
 			return
 		if plan is not None:
-			for k in ('argumente', 'tinte', 'pachete', 'verifica', 'fisiere', 'catalog', 'teme', 'repornire', 'calibrare_loc',
-					'loc_stick'):
+			for k in ('argumente', 'tinte', 'pachete', 'verifica', 'fisiere', 'catalog', 'teme', 'repornire'):
 				if k in plan:
 					self.plan[k] = plan[k]
 				elif k in ('verifica', 'fisiere', 'catalog', 'teme'):
@@ -4437,25 +4214,19 @@ class Lucrare(object):
 
 	def _oprireFaraOpkg(self, text):
 		"""lucrarea se incheie fara opkg, cu `text` ca motiv (ca refuzurile verificarii)"""
-		if self._publicare or self.faza == 'gata':
-			return
 		fel, nume = self.plan.get('fel'), self.plan.get('nume', '')
 		scrieJurnal('planul refacut din lista noua nu se face aici: %s' % text, True)
 		self.etapa = None
-		self._finalizare = True
+		self.faza = 'gata'
 		self.cod = 'liste'
 		self._scrie('eroare', text)
 		texte = {'instaleaza': _t('%s nu a fost instalat.'), 'actualizeaza': _t('%s nu a fost actualizat.')}
-		rezultat = {'reusit': False, 'titlu': (texte.get(fel) or _t('%s: nu a reușit.')) % nume,
+		self.rezultat = {'reusit': False, 'titlu': (texte.get(fel) or _t('%s: nu a reușit.')) % nume,
 			'stare': text + '\n' + _t('Nu s-a instalat nimic.'), 'culoare': 'rau', 'butoane': [N_('Închide')], 'ales': 0,
 			'repornire': False, 'python2': False, 'inlocuitor': None, 'textInlocuitor': '', 'imagine_schimbata': False,
 			'cod_opkg': None, 'cod_efectiv': -1}
-
-		def publica():
-			self.faza = 'gata'
-			self.rezultat = rezultat
-			self._anunta('gata', self.cod)
-		self._dupaJurnal('---- cod liste', publica, False)
+		scrieJurnal('---- cod liste')
+		self._anunta('gata', self.cod)
 
 	def _ipaudioPregatit(self, cale):
 		from Components import HdsIPAudio
@@ -4481,27 +4252,6 @@ class Lucrare(object):
 			self._peFir(lambda: TS.pastreazaDinIpk(cale, radacina), lambda _r: self._instaleaza())
 			return
 		self._instaleaza()
-
-	def _dupaJurnal(self, linie, publica, sincron=True):
-		"""EJL0412A: randul de sfarsit (---- cod ...) intai pe disc, apoi starea 'gata', rezultatul si ascultatorii
-		(televizorul, pagina web). Inainte, ascultatorii aflau ca s-a terminat cand randul era numai pus in coada
-		scriitorului de fundal, deci hds-extensii.log citit atunci (Jurnalele sistemului, raportul, proba web) nu-l avea.
-		Asteptarea scriitorului ruleaza pe un fir (_peFir), nu pe firul enigma2, cel mult ASTEPTARE_JURNAL_S: un disc
-		blocat nu tine lucrarea, rezultatul se publica oricum."""
-		self._publicare = True
-		try:
-			scrieJurnal(linie, sincron)
-		except Exception as e:
-			_jurnal('randul de sfarsit: %s' % type(e).__name__)
-
-		def asteapta():
-			scriitor = getattr(P, '_scriitorJurnale', None)
-			return scriitor.asteapta(ASTEPTARE_JURNAL_S) if scriitor is not None else True
-
-		def dupa(_scris):
-			if self.faza != 'gata':       # o singura publicare, si daca ceasul mai bate o data
-				publica()
-		self._peFir(asteapta, dupa)
 
 	def _peFir(self, lucru, apoi):
 		"""lucru() pe un fir separat, apoi apoi(rezultat) pe firul enigma2 (un eTimer culege rezultatul, ca la
@@ -4585,33 +4335,6 @@ class Lucrare(object):
 		self._pregatire = True
 
 		def pregateste():
-			if self.plan.get('calibrare_loc'):
-				from Components import HdsCalibrareMedia
-				error = HdsCalibrareMedia.prepareInstall(self.plan, self.radacina)
-				if error:return error
-			if self.plan.get('loc_stick'):
-				# STK0512A: acelasi stick ca la confirmare, inca bun si cu loc; abia acum se leaga (destinatia opkg)
-				try:
-					eroare = _stickAplicatii().pregatestePachete(self.plan['loc_stick'], self.radacina)
-				except Exception as e:
-					scrieJurnal('stickul inainte de opkg: %s' % type(e).__name__, True)
-					eroare = _t('Stickul ales pentru instalare nu mai este pus sau nu mai poate fi scris. Pune-l la loc și instalează din nou.')
-				if eroare:
-					return eroare
-				scrieJurnal('instalare pe stick: %s' % self.plan['loc_stick'].get('punct'), True)
-			if any(t.get('destinatie') == 'hdsstick' for t in self.plan.get('tinte') or []):
-				# STK0612A: orice opkg spre stick (instalare, actualizare, stergere, calibrare) numai cu stickul montat,
-				# legatura stabila legatura si destinatia opkg pe calea reala a stickului; altfel opkg ar scrie in memoria
-				# interna (garda de loc)
-				eroare = _stickAplicatii().destinatieGata(self.radacina)
-				if eroare:
-					scrieJurnal('stickul inainte de opkg: destinatia nu e gata', True)
-					return eroare
-			if self.plan.get('loc_stick') or any(t.get('destinatie') == 'hdsstick' for t in self.plan.get('tinte') or []):
-				try:
-					self._stickInainte = set(_stickAplicatii().instalate(self.radacina))
-				except Exception:
-					self._stickInainte = None
 			try:
 				self.neconfigurateInainte = P.pachete_neconfigurate(self.radacina)
 			except Exception:
@@ -4638,14 +4361,6 @@ class Lucrare(object):
 
 		def porneste(_gata):
 			self._pregatire = False
-			if self.plan.get('calibrare_loc') and _gata is not True:
-				self._oprireFaraOpkg(_gata or _t('Nu s-a putut verifica locul pentru semnalele de calibrare. Încearcă din nou.'))
-				return
-			if (self.plan.get('loc_stick') or any(t.get('destinatie') == 'hdsstick' for t in self.plan.get('tinte') or [])) \
-					and _gata is not True:
-				# STK0612A: si actualizarea / stergerea de pe stick se opresc fara opkg cand garda stickului nu trece
-				self._oprireFaraOpkg(_gata or _t('Stickul ales pentru instalare nu mai este pus sau nu mai poate fi scris. Pune-l la loc și instalează din nou.'))
-				return
 			if self.oprit:
 				self._gata(-1)
 			else:
@@ -4756,70 +4471,56 @@ class Lucrare(object):
 
 	def _refuzPornire(self, cale, r):
 		"""un pachet descarcat ar inlocui pachetele Python de care porneste interfata: nu se instaleaza nimic, cache-ul golit"""
-		if self._publicare or self.faza == 'gata':
-			return
 		nume = r.get('pachet') if P.nume_valid(r.get('pachet') or '') else ''
 		titlu = (self.plan.get('titluri') or {}).get(nume) or (P.nume_scurt(nume) if nume else self.plan.get('nume', ''))
 		scrieJurnal('verificare: %s ar inlocui %s (%s %s, instalat %s, %s)' % (nume, r.get('inlocuit'), r.get('fel'),
 			r.get('fisier') or r.get('versiune') or '', r.get('instalata') or '', os.path.basename(cale)))
 		self.etapa = None
-		self._finalizare = True
+		self.faza = 'gata'
 		self.cod = 'pornire'
 		self._scrie('eroare', textPornire(titlu, r))
-		rezultat = {'reusit': False, 'titlu': _t(TITLU_PORNIRE) % titlu, 'stare': _t('Nu s-a instalat nimic.'),
+		self.rezultat = {'reusit': False, 'titlu': _t(TITLU_PORNIRE) % titlu, 'stare': _t('Nu s-a instalat nimic.'),
 			'culoare': 'rau', 'butoane': [N_('Închide')], 'ales': 0, 'repornire': False, 'python2': False,
 			'inlocuitor': None, 'textInlocuitor': ''}
-
-		def publica():
-			self.faza = 'gata'
-			self.rezultat = rezultat
-			try:
-				P.curata_cache(self.radacina)
-			except Exception as e:
-				_jurnal('cache opkg: %s' % e)
-			catalogVechi()
-			self._anunta('gata', self.cod)
-		self._dupaJurnal('---- cod pornire', publica, False)
+		scrieJurnal('---- cod pornire')
+		try:
+			P.curata_cache(self.radacina)
+		except Exception as e:
+			_jurnal('cache opkg: %s' % e)
+		catalogVechi()
+		self._anunta('gata', self.cod)
 
 	def _refuzAltPython(self, cale, v, alt):
 		"""un pachet descarcat are module .so numai pentru alt Python 3: nu se instaleaza nimic, cache-ul golit"""
-		if self._publicare or self.faza == 'gata':
-			return
 		control = P.citeste_control_ipk(cale)
 		nume = control.get('package', '') if P.nume_valid(control.get('package', '')) else ''
 		titlu = (self.plan.get('titluri') or {}).get(nume) or (P.nume_scurt(nume) if nume else self.plan.get('nume', ''))
 		scrieJurnal('verificare: %s facut pentru Python %s (%s, %s)' % (nume, alt, v.altpy[0] if v.altpy else '',
 			os.path.basename(cale)))
 		self.etapa = None
-		self._finalizare = True
+		self.faza = 'gata'
 		self.cod = 'altpython'
 		self._scrie('eroare', textAltPython(titlu, alt))
-		rezultat = {'reusit': False, 'titlu': _t(TITLU_ALT_PYTHON) % titlu, 'stare': _t('Nu s-a instalat nimic.'),
+		self.rezultat = {'reusit': False, 'titlu': _t(TITLU_ALT_PYTHON) % titlu, 'stare': _t('Nu s-a instalat nimic.'),
 			'culoare': 'rau', 'butoane': [N_('Închide')], 'ales': 0, 'repornire': False, 'python2': False,
 			'inlocuitor': None, 'textInlocuitor': ''}
-
-		def publica():
-			self.faza = 'gata'
-			self.rezultat = rezultat
-			try:
-				P.curata_cache(self.radacina)
-			except Exception as e:
-				_jurnal('cache opkg: %s' % e)
-			catalogVechi()
-			self._anunta('gata', self.cod)
-		self._dupaJurnal('---- cod altpython', publica, False)
+		scrieJurnal('---- cod altpython')
+		try:
+			P.curata_cache(self.radacina)
+		except Exception as e:
+			_jurnal('cache opkg: %s' % e)
+		catalogVechi()
+		self._anunta('gata', self.cod)
 
 	def _refuzPython2(self, cale, v):
 		"""un pachet descarcat e numai pentru Python 2: nu se instaleaza nimic; textele, inlocuitorul, cache-ul golit"""
-		if self._publicare or self.faza == 'gata':
-			return
 		control = P.citeste_control_ipk(cale)
 		nume = control.get('package', '') if P.nume_valid(control.get('package', '')) else ''
 		titlu = (self.plan.get('titluri') or {}).get(nume) or (P.nume_scurt(nume) if nume else self.plan.get('nume', ''))
 		inl, stare = inlocuitor(self.plan.get('catalog'), nume, v.dosare)
 		scrieJurnal('verificare: %s %s %s (%s)' % (nume, v.motiv[0], v.motiv[1], os.path.basename(cale)))
 		self.etapa = None
-		self._finalizare = True
+		self.faza = 'gata'
 		self.cod = 'python2'
 		for t in TEXT_PYTHON2:
 			self._scrie('eroare', _t(t))
@@ -4830,21 +4531,17 @@ class Lucrare(object):
 		if nota:
 			self._scrie('bun', nota)
 		instalabil = stare == 'instalabil'
-		rezultat = {'reusit': False, 'titlu': _t(TITLU_PYTHON2) % titlu, 'stare': _t('Nu s-a instalat nimic.'),
+		self.rezultat = {'reusit': False, 'titlu': _t(TITLU_PYTHON2) % titlu, 'stare': _t('Nu s-a instalat nimic.'),
 			'culoare': 'rau', 'butoane': [BUTON_INLOCUITOR, N_('Închide')] if instalabil else [N_('Închide')], 'ales': 0,
 			'repornire': False, 'python2': True, 'inlocuitor': inl.nume if instalabil else None,
 			'textInlocuitor': _t(BUTON_INLOCUITOR) if instalabil else ''}
-
-		def publica():
-			self.faza = 'gata'
-			self.rezultat = rezultat
-			try:
-				P.curata_cache(self.radacina)
-			except Exception as e:
-				_jurnal('cache opkg: %s' % e)
-			catalogVechi()
-			self._anunta('gata', self.cod)
-		self._dupaJurnal('---- cod python2', publica, False)
+		scrieJurnal('---- cod python2')
+		try:
+			P.curata_cache(self.radacina)
+		except Exception as e:
+			_jurnal('cache opkg: %s' % e)
+		catalogVechi()
+		self._anunta('gata', self.cod)
 
 	def _scrie(self, fel, text):
 		if not text or (self.jurnal and self.jurnal[-1] == (fel, text)):
@@ -4932,46 +4629,14 @@ class Lucrare(object):
 
 		def verifica():
 			inceput = time.monotonic()
-			if self.plan.get('calibrare_loc', {}).get('unde') == 'stick':
+			if self.plan.get('ipaudio') and cod == 0:
 				try:
-					from Components import HdsAplicatiiStick
-					conflicte = HdsAplicatiiStick.reconciliaza(self.radacina)['conflicte']
-					assets = 'usr/share/enigma2/hds-calibration'
-					acoperite = [p for p in conflicte if p == assets or p.startswith(assets + '/') or assets.startswith(p + '/')]
-					if acoperite:
-						self._eroareCalibrare = True
-						scrieJurnal('Calibrare: fisierele de pe stick sunt acoperite de alt pachet: %s' % ', '.join(acoperite[:5]), True)
+					from Components import HdsIPAudio
+					HdsIPAudio.pastreazaSetarile(self.radacina)
 				except Exception as e:
-					# INS2: rezultatul il da opkg; greseala verificarii stickului ramane numai in jurnal
-					scrieJurnal('Calibrare: verificarea stickului: %s' % type(e).__name__, True)
-			pe_stick = self.plan.get('fel') != 'sterge' and not self.plan.get('calibrare_loc') and (
-				self.plan.get('loc_stick') or any(t.get('destinatie') == 'hdsstick' for t in self.plan.get('tinte') or []))
-			if pe_stick:
-				# STK0512A: legaturile din /usr si /etc spre stick, ldconfig, apoi postinst-urile cazute fiindca au rulat
-				# inaintea legaturilor (opkg configure); si cand opkg a iesit cu eroare (postinst-ul cazut da cod 1)
-				try:
-					S = _stickAplicatii()
-					if S.gasesteStick(self.radacina):
-						r = S.dupaPachete(self.radacina)
-						self._stickReparat = bool(r['configurate']) and not r['nereusite']
-						if self._stickInainte is not None:
-							# fisierele unui pachet adus acum in afara /usr si /etc nu se leaga (/lib, /sbin: pornesc
-							# inainte de stick): pachetul nu merge de pe stick, iar lucrarea nu se raporteaza reusita
-							noi = set(S.instalate(self.radacina)) - self._stickInainte
-							self._stickInAfara = [x for x in r['in_afara'] if x[0] in noi]
-						scrieJurnal('stick: %d legaturi noi, configurate %s, nereusite %s, conflicte %s, fara legatura %s' % (
-							len(r['puse']), ','.join(r['configurate']) or '-', ','.join(r['nereusite']) or '-',
-							','.join(r['conflicte'][:5]) or '-', ','.join('%s:%s' % x for x in r['in_afara'][:5]) or '-'), True)
-				except Exception as e:
-					scrieJurnal('stick dupa opkg: %s' % type(e).__name__, True)
-			# IPAudioPro (plan['ipaudio']): pachetul autorului ramane neschimbat dupa opkg, fara nicio corectura pe fisierele lui
-			# (QPP0512A 05.12.2026; licenta lui si regula: pluginurile altora nu le modificam)
+					# INS2: instalarea facuta de opkg ramane reusita; corectura setarilor IPAudioPro numai in jurnal
+					scrieJurnal('IPAudioPro: verificarea setarilor: %s' % type(e).__name__, True)
 			if self.schimbat or cod == 0:
-				if self.plan.get('fel') != 'sterge':
-					try:
-						_vecin('HdsPregatireExtensii').dupaInstalare(self.radacina, self.plan.get('pachete') or [])
-					except Exception as eroare:
-						scrieJurnal('pregatire extensii: %s' % type(eroare).__name__)
 				# Restaurarea precede reincarcarea pluginurilor si nu citeste listele opkg pe UI.
 				try:
 					puse = TS.refa(self.radacina)
@@ -4990,42 +4655,17 @@ class Lucrare(object):
 			pas = time.monotonic()
 			bune, rele = rezultatePachete(self.plan, self.radacina)
 			scrieJurnal('rezultate pachete %.1f s' % (time.monotonic() - pas))
-			if self.plan.get('fel') == 'sterge' and bune:
-				# AS540: semnul navigatorului scos, si cand postrm-ul lui a cazut (receptoarele cu 0.7.0-r50..r52)
-				try:
-					semnate = semneazaScoase(bune, self.radacina)
-					if semnate:
-						scrieJurnal('scos de om, nu se mai pune singur la loc: %s' % ', '.join(semnate), True)
-				except Exception as e:
-					scrieJurnal('semnul pachetului scos: %s' % e, True)
 			try:
 				acum = P.pachete_neconfigurate(self.radacina)
 			except Exception:
 				acum = None
-			ajunse = [t['nume'] for t in bune if t.get('ajunsa_pe_stick')]
-			if ajunse:
-				# STK0612A: cerute in memoria interna, puse de opkg pe stick: legaturile, opkg configure, apoi cele care nu
-				# merg de pe stick (modulele de acces, limbile, driverele) trec in memoria interna, cand incap
-				try:
-					S = _stickAplicatii()
-					r = S.dupaPachete(self.radacina)
-					m = S.mutaInterne(self.radacina)
-					scrieJurnal('opkg a pus pe stick, nu in memoria interna: %s; legaturi noi %d; mutate in memoria interna: %s; '
-						'ramase pe stick: %s' % (', '.join(ajunse), len(r['puse']), ', '.join(m.get('mutate') or []) or '-',
-						', '.join('%s (%s)' % x for x in sorted((m.get('ramase') or {}).items())) or m.get('oprit') or '-'), True)
-				except Exception as e:
-					scrieJurnal('tinte ajunse pe stick: %s' % type(e).__name__, True)
 			scrieJurnal('verificare dupa opkg %.1f s' % (time.monotonic() - inceput))
 			return bune, rele, acum
 
 		self._peFir(verifica, lambda rez: self._gataVerificata(cod, rez))
 
 	def _gataVerificata(self, cod, verificare):
-		if self._publicare or self.faza == 'gata':
-			return                       # EJL0412A: o chemare tarzie nu reface rezultatul publicat
-		if self.plan.get('calibrare_loc'):
-			from Components import HdsCalibrareMedia
-			HdsCalibrareMedia.invalidateMedia()
+		self.faza = 'gata'
 		self.cod = cod
 		fel = self.plan.get('fel')
 		nume = self.plan.get('nume', '')
@@ -5035,12 +4675,6 @@ class Lucrare(object):
 			self.schimbat = True
 			inceput = time.monotonic()
 			trebuieRepornire = reincarcaPluginuri(self.plugins)
-			if fel != 'sterge':
-				try:
-					_vecin('HdsPregatireExtensii').pregateste(nou=True)
-					_vecin('HdsPregatireExtensii').porneste()
-				except Exception:
-					pass
 			scrieJurnal('reincarcare pluginuri %.1f s' % (time.monotonic() - inceput))
 		tinte = self.plan.get('tinte') or []
 		bune, rele, acum = verificare if verificare is not None else ([], tinte, None)
@@ -5058,28 +4692,7 @@ class Lucrare(object):
 				scrieJurnal(('opkg a iesit cu %s, dar toate pachetele cerute s-au facut: lucrarea e reusita; pachete '
 					'neconfigurate in receptor (de dinainte): %s' % (cod, ', '.join(acum) or 'niciunul')) if reusit else
 					'pachete ramase neconfigurate dupa lucrare (nu erau inainte): %s' % ', '.join(noi), True)
-		if not reusit and self._stickReparat and tinteFacute and not self.oprit:
-			# STK0512A: opkg a iesit cu eroare numai din postinst-urile rulate inaintea legaturilor de pe stick; dupa
-			# legaturi, opkg configure le-a terminat si toate pachetele cerute sunt instalate (baza opkg a stickului)
-			reusit = True
-			scrieJurnal('opkg a iesit cu %s din scripturile rulate inaintea legaturilor de pe stick; dupa opkg configure '
-				'toate pachetele cerute sunt instalate: lucrarea e reusita' % cod, True)
-		postrmAcoperit = False
-		if not reusit and fel == 'sterge' and cod != 0 and tinteFacute and self.schimbat and not self.oprit:
-			# AS540: hds-navigator 0.7.0-r50..r52 iese cu 255 numai din postrm (install lipsa pe receptor), dupa ce opkg l-a
-			# sters; semnul pe care il scria postrm-ul l-a pus semneazaScoase, deci stergerea ceruta s-a facut
-			acoperite = [t['nume'] for t in bune if t['nume'] == _politicaPluginuri().NAVIGATOR]
-			if numaiPostrmAcoperit(self.linii, acoperite):
-				reusit = postrmAcoperit = True
-				scrieJurnal('opkg a iesit cu %s numai din postrm-ul pachetului sters (%s); semnul l-a pus imaginea: lucrarea '
-					'e reusita' % (cod, ', '.join(acoperite)), True)
-		reusit = reusit and not self._eroareSiguranta and not self._eroareCalibrare
-		if self._stickInAfara:
-			reusit = False
-			pachet, cale = self._stickInAfara[0]
-			self._notaListe = _t('%s are fișiere de sistem (%s) care nu merg de pe stick: șterge-l din Extensii și pune-l când '
-				'are loc în memoria internă.') % (pachet, cale)
-			scrieJurnal('pe stick, cu fisiere fara legatura: %s' % ', '.join('%s:%s' % x for x in self._stickInAfara[:5]), True)
+		reusit = reusit and not self._eroareSiguranta
 		if tinte and (cod == 0 or self.schimbat):
 			# ce s-a facut si ce nu, pachet cu pachet, cu versiunea (0.6.6)
 			facut = {'instaleaza': N_('Instalat: %s'), 'actualizeaza': N_('Actualizat: %s'), 'sterge': N_('Șters: %s')}
@@ -5115,7 +4728,7 @@ class Lucrare(object):
 				scrieJurnal('codul %s, dar scriptul extensiei a scris o eroare: %s' % (cod, eroareScript), True)
 			elif cod == 0:
 				self._scrie('bun', _t('Terminat fără erori.'))
-			elif cod == 255 and not postrmAcoperit:
+			elif cod == 255:
 				self._scrie('bun', _t('Lucrarea cerută a fost verificată. opkg a raportat 255; existau deja pachete neconfigurate.'))
 			butoane = [N_('Închide')]
 			if trebuieRepornire and fel != 'sterge':
@@ -5162,7 +4775,7 @@ class Lucrare(object):
 		if self.imagineSchimbata:
 			butoane, ales = [N_('Repornește interfața')], 0
 			stare, culoare = _t(TEXT_IMAGINE_SCHIMBATA), 'chihlimbar'
-		rezultat = {'reusit': reusit, 'titlu': titlu, 'stare': stare, 'culoare': culoare, 'butoane': butoane,
+		self.rezultat = {'reusit': reusit, 'titlu': titlu, 'stare': stare, 'culoare': culoare, 'butoane': butoane,
 			'ales': ales, 'repornire': 'Repornește interfața' in butoane, 'imagine_schimbata': self.imagineSchimbata,
 			'cod_opkg': cod, 'cod_efectiv': 0 if reusit else (cod or -1)}
 		if self.imagineSchimbata:
@@ -5171,44 +4784,39 @@ class Lucrare(object):
 			# (Components/HdsActualizari.reporneste_dupa_extensii); fereastra de pe televizor nu-si mai porneste ceasul ei
 			try:
 				f = getattr(_A(), 'reporneste_dupa_extensii', None)
-				rezultat['repornire_singura'] = bool(f is not None and f())
+				self.rezultat['repornire_singura'] = bool(f is not None and f())
 			except Exception as e:
 				_jurnal('repornirea dupa programul imaginii schimbat: %s' % e)
 		if reusit and cod != 0:
-			linie = '---- cod 0 (opkg: %s; tintele cerute verificate)' % cod
+			scrieJurnal('---- cod 0 (opkg: %s; tintele cerute verificate)' % cod, True)
 		elif not reusit and cod == 0:
-			linie = '---- cod -1 (opkg: 0; lucrare neverificata)'
+			scrieJurnal('---- cod -1 (opkg: 0; lucrare neverificata)', True)
 		else:
-			linie = '---- cod %s' % cod
-
-		def publica():
-			self.faza = 'gata'
-			self.rezultat = rezultat
-			# 0.7.4: fisierul instalat din /tmp nu mai tine RAM (de pe stick sau disc ramane)
-			if reusit and fel == 'fisier' and stergeIpkDinTmp(self.plan.get('cale_fisier'), self.radacina):
-				scrieJurnal('fisierul instalat sters din /tmp: %s' % posixpath.basename(self.plan.get('cale_fisier')))
-			# pachetele descarcate de opkg nu mai trebuie (cache-ul e in RAM): sterse acum, nu la repornire (0.6.6)
-			if self.plan.get('ipaudio_cale'):
-				try:
-					os.unlink(self.plan.pop('ipaudio_cale'))
-				except OSError:
-					pass
+			scrieJurnal('---- cod %s' % cod, True)
+		# 0.7.4: fisierul instalat din /tmp nu mai tine RAM (de pe stick sau disc ramane)
+		if reusit and fel == 'fisier' and stergeIpkDinTmp(self.plan.get('cale_fisier'), self.radacina):
+			scrieJurnal('fisierul instalat sters din /tmp: %s' % posixpath.basename(self.plan.get('cale_fisier')))
+		# pachetele descarcate de opkg nu mai trebuie (cache-ul e in RAM): sterse acum, nu la repornire (0.6.6)
+		if self.plan.get('ipaudio_cale'):
 			try:
-				n = P.curata_cache()
-				if n:
-					scrieJurnal('cache opkg: %s pachete sterse' % n)
-			except Exception as e:
-				_jurnal('cache opkg: %s' % e)
-			catalogVechi()
-			self._anunta('gata', cod)
-			if self.schimbat and fel != 'sterge':
-				# 0.7.4: ce s-a instalat poate cere un port pe care il are alt serviciu (Components/HdsPorturi.py)
-				try:
-					from Components import HdsPorturi
-					HdsPorturi.dupa_schimbare()
-				except Exception:
-					pass
-		self._dupaJurnal(linie, publica)
+				os.unlink(self.plan.pop('ipaudio_cale'))
+			except OSError:
+				pass
+		try:
+			n = P.curata_cache()
+			if n:
+				scrieJurnal('cache opkg: %s pachete sterse' % n)
+		except Exception as e:
+			_jurnal('cache opkg: %s' % e)
+		catalogVechi()
+		self._anunta('gata', cod)
+		if self.schimbat and fel != 'sterge':
+			# 0.7.4: ce s-a instalat poate cere un port pe care il are alt serviciu (Components/HdsPorturi.py)
+			try:
+				from Components import HdsPorturi
+				HdsPorturi.dupa_schimbare()
+			except Exception:
+				pass
 
 
 def pornesteLucrarea(plan, plugins=None, din_web=True):

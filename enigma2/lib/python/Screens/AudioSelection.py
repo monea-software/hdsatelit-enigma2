@@ -240,7 +240,7 @@ class AudioSelection(Screen, ConfigListScreen):
 		self["key_blue"] = Boolean(False)
 		
 		ConfigListScreen.__init__(self, [])
-		self.infobar = infobar or getattr(self.session, "infobar", None)
+		self.infobar = infobar or self.session.infobar
 
 		self.__event_tracker = ServiceEventTracker(screen=self, eventmap=
 			{
@@ -534,9 +534,6 @@ class AudioSelection(Screen, ConfigListScreen):
 
 		self["config"].list = conflist
 		self["config"].l.setList(conflist)
-		# AS542: randurile noastre, ca obiecte: un plugin isi poate pune randuri printre ele (AudioDelayPatch pune Sync Delay
-		# inaintea lui Menu), iar tastele cauta randurile tinute minte dupa obiect, nu dupa pozitie
-		self._hdsRanduriImagine = list(conflist)
 
 		self["streams"].list = streams
 		self["streams"].setIndex(selectedidx)
@@ -545,14 +542,9 @@ class AudioSelection(Screen, ConfigListScreen):
 		self.fillList()
 
 	def getSubtitleList(self):
-		# Playerul extern poate oferi numai sunet. Lista apartine interfetei lui
-		# de subtitrari, nu unui alt serviciu gasit in sesiune.
-		getSubtitle = getattr(self.infobar, "getCurrentServiceSubtitle", None)
-		if not callable(getSubtitle):
-			return []
-		s = getSubtitle()
-		getList = getattr(s, "getSubtitleList", None)
-		return (getList() or []) if callable(getList) else []
+		s = self.infobar and self.infobar.getCurrentServiceSubtitle()
+		l = s and s.getSubtitleList() or [ ]
+		return l
 
 	def subtitlesEnabled(self):
 		# API1 (0.8.0): playerele pluginurilor (TVGardenPlayer) deschid lista de sunet fara subtitles_enabled: atunci subtitrarea
@@ -560,8 +552,6 @@ class AudioSelection(Screen, ConfigListScreen):
 		return getattr(self.infobar, "subtitles_enabled", False)
 
 	def enableSubtitle(self, subtitles):
-		if self.infobar is None:
-			return
 		if not hasattr(self.infobar, "subtitles_enabled"):
 			self.infobar.subtitles_enabled = False
 		if subtitles and self.infobar.subtitles_enabled and _aceeasiSubtitrare(getattr(self.infobar, "selected_subtitle", None), subtitles):
@@ -663,58 +653,11 @@ class AudioSelection(Screen, ConfigListScreen):
 		else:
 			p(session=self.session)
 
-	def _hdsPozitieAlNoastra(self, i):
-		"""AS542: pozitia in lista facuta de fillList a randului i din lista de acum; None cand randul e pus de un plugin.
-		Cand niciun rand al nostru nu se mai recunoaste (lista refacuta de altcineva), pozitia ramane i, ca inainte."""
-		lista = self["config"].getList() or []
-		ale_noastre = getattr(self, "_hdsRanduriImagine", None) or []
-		if not 0 <= i < len(lista):
-			return None
-		for j, rand in enumerate(ale_noastre):
-			if rand is lista[i]:
-				return j
-		if not any(rand is x for rand in ale_noastre for x in lista):
-			return i
-		return None
-
-	def _hdsPozitieAcum(self, j):
-		"""AS542: pozitia de acum a randului j din lista facuta de fillList (randurile puse de pluginuri o pot muta)."""
-		if j is None:
-			return None
-		lista = self["config"].getList() or []
-		ale_noastre = getattr(self, "_hdsRanduriImagine", None) or []
-		if 0 <= j < len(ale_noastre):
-			for i, rand in enumerate(lista):
-				if rand is ale_noastre[j]:
-					return i
-		return j
-
-	def _hdsFunctieRand(self, i):
-		"""AS542: functia unui rand pus in lista de un plugin, in felul altor imagini (getConfigListEntry(nume, element,
-		functie)); randurile noastre au numai numele si elementul."""
-		try:
-			rand = (self["config"].getList() or [])[i]
-		except (IndexError, TypeError):
-			return None
-		if len(rand) > 2 and callable(rand[2]):
-			return rand[2]
-		return None
-
-	def _hdsPrimaFunctie(self):
-		"""AS542: primul rand pus de un plugin cu functia lui, sau None."""
-		return next((i for i in range(len(self["config"].getList() or [])) if self._hdsFunctieRand(i) is not None), None)
-
 	def keyRight(self, config = False):
 		if config or self.focus == FOCUS_CONFIG:
-			i = self["config"].getCurrentIndex()
-			j = self._hdsPozitieAlNoastra(i)
-			p = getattr(self, "pluginRows", {}).get(j) if j is not None else None
-			f = self._hdsFunctieRand(i) if p is None else None
+			p = getattr(self, "pluginRows", {}).get(self["config"].getCurrentIndex())
 			if p is not None:
 				self.runPlugin(p)
-			elif f is not None:
-				# AS542: rand pus de un plugin cu functia lui (de pilda Sync Delay al AudioDelayPatch)
-				f()
 			elif self.hasConfigPart():
 				ConfigListScreen.keyRight(self)
 		if self.focus == FOCUS_STREAMS and self["streams"].count() and config == False:
@@ -733,20 +676,11 @@ class AudioSelection(Screen, ConfigListScreen):
 			self.colorkey(2)
 
 	def keyBlue(self):
-		# AS542: albastrul merge si fara rand albastru al imaginii, cand un plugin a pus in lista un rand cu functia lui
-		if self["key_blue"].getBoolean() or self._hdsPrimaFunctie() is not None:
+		if self["key_blue"].getBoolean():
 			self.colorkey(3)
 
 	def colorkey(self, idx):
-		lista = self["config"].getList() or []
-		row = self._hdsPozitieAcum(self.colorRows.get(idx))
-		if idx == 2 and not (row is not None and 0 <= row < len(lista) and len(lista[row]) > 1
-				and lista[row][1] is self.settings.menupage):
-			# AS542: randul Menu dupa element, cand pozitia tinuta minte nu mai e a lui
-			row = next((i for i, rand in enumerate(lista) if len(rand) > 1 and rand[1] is self.settings.menupage), row)
-		elif idx == 3 and row is None:
-			# AS542: fara rand albastru al imaginii, albastrul merge pe primul rand pus de un plugin cu functia lui
-			row = self._hdsPrimaFunctie()
+		row = self.colorRows.get(idx)
 		if row is None:
 			return
 		self["config"].setCurrentIndex(row)
@@ -799,14 +733,7 @@ class AudioSelection(Screen, ConfigListScreen):
 			cur = self["streams"].getCurrent()
 			if self.settings.menupage.getValue() == PAGE_AUDIO and cur[0] is not None:
 				self.changeAudio(cur[0])
-				# AS533: pistele adaugate de pluginuri (de pilda cheia "ext_0" a pistelor radio de pe internet) nu sunt numere:
-				# pista se schimba ca inainte, numai memorarea pe canal se sare (int("ext_0") inchidea interfata)
-				try:
-					pista = int(cur[0])
-				except (TypeError, ValueError):
-					pista = None
-				if pista is not None:
-					_tineMinte("noteazaAudio", self.session, pista)
+				_tineMinte("noteazaAudio", self.session, int(cur[0]))
 				self.__updatedInfo()
 			if self.settings.menupage.getValue() == PAGE_SUBTITLES and cur[0] == ALEGE_FISIER:
 				self.alegeFisier()

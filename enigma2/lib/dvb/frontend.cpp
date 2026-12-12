@@ -371,8 +371,6 @@ RESULT eDVBFrontendParameters::calculateDifference(const iDVBFrontendParameters 
 		else if (!hdsms::acelasiFlux(hdsms::cheie(sat.is_id, sat.pls_mode, sat.pls_code),
 				hdsms::cheie(osat.is_id, osat.pls_mode, osat.pls_code)))
 			diff = 1<<26;  // alt flux pe aceeasi frecventa: alt canal (impartirea tunerului, scanarea, stergerea din lamedb)
-		else if (!hdst2mi::aceeasiSelectie(sat.t2mi_plp_id, sat.t2mi_pid, osat.t2mi_plp_id, osat.t2mi_pid))
-			diff = 1<<26;  // alt multiplex: NIT-ul fara T2-MI nu inlocuieste acordul cu PLP/PID din lista
 		else if (exact && sat.fec != osat.fec && sat.fec != eDVBFrontendParametersSatellite::FEC_Auto && osat.fec != eDVBFrontendParametersSatellite::FEC_Auto)
 			diff = 1<<27;
 		else if (exact && sat.modulation != osat.modulation && sat.modulation != eDVBFrontendParametersSatellite::Modulation_Auto && osat.modulation != eDVBFrontendParametersSatellite::Modulation_Auto)
@@ -1017,21 +1015,6 @@ void eDVBFrontend::feEvent(int w)
 			}
 			else
 			{
-				/* DFE0312A (AS390, DM820 cu si2183, 10914H2500): dupa prima prindere driverul mai lasa in coada un eveniment
-				   fara LOCK (status 1); luat drept pierdere, eDVBChannel reacorda si imaginea vine abia dupa ~5 s. E vechi
-				   numai daca frontendul e prins si starea de acum (FE_READ_STATUS proaspat, fara blocare) e tot prinsa; o
-				   citire esuata, simularea sau o stare fara LOCK pastreaza purtarea de dinainte (pierdere reala, antena
-				   scoasa, drivere fara citirea de acum). Evenimentele urmatoare din coada se citesc mai departe.
-				   [DFE0312A-INCEPUT] */
-				int hds_err = 0;
-				bool hds_citit = m_state == stateLock && !m_simulate && m_fd >= 0;
-				unsigned int hds_acum = hds_citit ? hdsCitesteBrut(hdscitiri::STARE, true, hds_err) : 0;
-				if (hds_citit && !hds_err && (hds_acum & FE_HAS_LOCK)) /* [DFE0312A-SFARSIT] */
-				{
-					eDebug("(%d)fe event: status %x vechi, starea de acum %x e prinsa: fara stateLostLock", m_dvbid,
-						event.status, hds_acum);
-					continue;
-				}
 				eDebug("stateLostLock");
 				state = stateLostLock;
 				if (!m_rotor_mode)
@@ -1940,8 +1923,14 @@ void eDVBFrontend::getFrontendStatus(ePyObject dest)
 		PutToDict(dest, "tuner_bit_error_rate", readFrontendData(bitErrorRate));
 		PutToDict(dest, "tuner_signal_quality", readFrontendData(signalQuality));
 		int sigQualitydB = readFrontendData(signalQualitydB);
-		// Dictionarul public pastreaza campurile de semnal numerice si fara citire dB.
-		PutToDict(dest, "tuner_signal_quality_db", sigQualitydB == 0x12345678 ? 0 : sigQualitydB);
+		if (sigQualitydB == 0x12345678) // not support yet
+		{
+			ePyObject obj=Py_None;
+			Py_INCREF(obj);
+			PutToDict(dest, "tuner_signal_quality_db", obj);
+		}
+		else
+			PutToDict(dest, "tuner_signal_quality_db", sigQualitydB);
 		PutToDict(dest, "tuner_signal_power", readFrontendData(signalPower));
 		/* SEM 0.7.5: nivelul asa cum il da driverul, si fara semnal prins (numai pentru cautarea semnalului) */
 		PutToDict(dest, "tuner_signal_power_raw", hdsCiteste(signalPower, false));

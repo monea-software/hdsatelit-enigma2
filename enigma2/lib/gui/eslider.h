@@ -9,7 +9,6 @@ class eSlider: public eWidget
 {
 public:
 	eSlider(eWidget *parent);
-	~eSlider();
 	void setValue(int val);
 	void setStartEnd(int start, int end);
 	void setRange(int min, int max);
@@ -21,9 +20,6 @@ public:
 	static void setForegroundGradientEnabled(int enabled);
 	void setForegroundGradient(const gRGB &first, const gRGB &last, int vertical = 0);
 	void setForegroundGradient(const gRGB &first, const gRGB &middle, const gRGB &last, int vertical = 0);
-	/* Explicit opt-in of the image's own progress widgets. Other skins keep their gradients. */
-	enum { HdsProgressNone, HdsProgressEpg, HdsProgressSignal };
-	void setHdsProgressRole(int role);
 	void setPixmap(gPixmap *pixmap);
 	void setPixmap(ePtr<gPixmap> &pixmap);
 		/* HDSatelit 0.7.4: a picture under the bar (the track; scrollbarBackgroundPicture of the skins written for other
@@ -52,10 +48,6 @@ private:
 	gRGB m_foreground_color;
 	std::vector<gRGB> m_gradient;
 	int m_gradient_vertical;
-	struct HdsGradient;
-	HdsGradient *m_hds;
-	void prepareHdsGradient();
-	void paintHdsGradient(gPainter &painter, const eRect &filled);
 };
 
 #endif

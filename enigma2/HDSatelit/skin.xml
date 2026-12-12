@@ -352,7 +352,7 @@
 		<widget source="session.CurrentService" render="Label" position="1380,89" size="70,30" font="HdsBold;22" foregroundColor="white" backgroundColor="hdsRec" transparent="1" halign="center" valign="center" noWrap="1" zPosition="6">
 			<convert type="HdsInfo">Flag,rec</convert>
 		</widget>
-		<widget source="session.Event_Now" render="Progress" hdsProgressRole="epg" position="24,132" size="1728,6" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" zPosition="2">
+		<widget source="session.Event_Now" render="Progress" position="24,132" size="1728,6" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" zPosition="2">
 			<convert type="EventTime">Progress</convert>
 		</widget>
 		<!-- radio: RADIO aprins in locul rezolutiei (IsSD..IsUHD sunt false pe radio); sigla lipsa = picon_default neutru -->
@@ -393,12 +393,12 @@
 		<!-- randul tehnic: receptia (TechLeft,Short: fara numele satelitului si fara FEC, ca sa incapa langa cuvinte), SEMNAL si CALITATE cu barele lor (aceleasi cuvinte ca pe pagina 1 a celei de-a doua bare, traduse), imaginea si accesul; sistemul prin care se decripteaza acum sta intr-o caseta plina (HdsSignal AccessBox, dupa raspunsul camului), celelalte ca text simplu -->
 		<widget source="session.CurrentService" render="Label" position="24,190" size="568,32" font="HdsCond;24" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">BarLeft,Short,Retea,Fit=HdsCond:24:568</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="600,192" size="112,28" font="HdsBold;22" foregroundColor="hdsBrandLight" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Label,signal,Upper</convert></widget>
-		<widget source="session.CurrentService" render="Progress" hdsProgressRole="signal" position="716,202" size="60,8" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Signal</convert></widget>
+		<widget source="session.CurrentService" render="Progress" position="716,202" size="60,8" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Signal</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="780,190" size="58,30" font="HdsCond;24" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">Signal</convert></widget>
 		<!-- 0.7.5 (LCF, baderwabas): langa CALITATE, SNR-ul in dB cand placa da valoarea adevarata (HdsSignal QualityDb), altfel
 		     procentele; bara ramane in procente -->
 		<widget source="session.CurrentService" render="Label" position="848,192" size="130,28" font="HdsBold;22" foregroundColor="hdsGood" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Label,quality,Upper</convert></widget>
-		<widget source="session.CurrentService" render="Progress" hdsProgressRole="quality" position="982,202" size="60,8" foregroundColor="hdsGood" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Quality</convert></widget>
+		<widget source="session.CurrentService" render="Progress" position="982,202" size="60,8" foregroundColor="hdsGood" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Quality</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="1046,190" size="80,30" font="HdsCond;24" foregroundColor="hdsText" backgroundColor="hdsPanel" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">QualityDb</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="1130,190" size="262,32" font="HdsCond;26" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">TechRight,Short,NoAccess,Fit=HdsCond:26:262</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="1400,190" size="152,32" font="HdsCond;26" foregroundColor="hdsText2" backgroundColor="hdsPanel" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">AccessRest,Box,Max11</convert></widget>
@@ -3910,7 +3910,7 @@
 			<convert type="HdsInfo">Remaining</convert>
 		</widget>
 		<eLabel position="1104,704" size="640,6" backgroundColor="hdsTrack" zPosition="1" />
-		<widget source="Event" render="Progress" hdsProgressRole="epg" conditional="Event" position="1104,704" size="640,6" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" transparent="1" zPosition="2">
+		<widget source="Event" render="Progress" conditional="Event" position="1104,704" size="640,6" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" transparent="1" zPosition="2">
 			<convert type="EventTime">Progress</convert>
 		</widget>
 		<!-- TXT6 (Gpiupiu, forum 801 #3548): descrierea pe 4 randuri intregi de 38 px (HdsRegular 28), nu 3,95 cum era
@@ -4181,7 +4181,7 @@
 			<convert type="HdsInfo">Remaining</convert>
 		</widget>
 		<eLabel position="1104,704" size="640,6" backgroundColor="hdsTrack" zPosition="1" />
-		<widget source="Event" render="Progress" hdsProgressRole="epg" conditional="Event" position="1104,704" size="640,6" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" transparent="1" zPosition="2">
+		<widget source="Event" render="Progress" conditional="Event" position="1104,704" size="640,6" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" transparent="1" zPosition="2">
 			<convert type="EventTime">Progress</convert>
 		</widget>
 		<!-- TXT6 (Gpiupiu, forum 801 #3548): descrierea pe 4 randuri intregi de 38 px (HdsRegular 28), nu 3,95 cum era
@@ -4418,7 +4418,7 @@
 			<convert type="HdsInfo">Remaining</convert>
 		</widget>
 		<eLabel position="1272,688" size="624,6" backgroundColor="hdsTrack" zPosition="1" />
-		<widget source="Event" render="Progress" hdsProgressRole="epg" conditional="Event" position="1272,688" size="624,6" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" transparent="1" zPosition="2">
+		<widget source="Event" render="Progress" conditional="Event" position="1272,688" size="624,6" foregroundColor="hdsBrandLight" backgroundColor="hdsTrack" transparent="1" zPosition="2">
 			<convert type="EventTime">Progress</convert>
 		</widget>
 		<!-- TXT6: ca in lista obisnuita, 4 randuri intregi si derulare cand textul nu incape; transponderul sub ea -->
@@ -5805,11 +5805,11 @@
 		<eLabel position="1336,100" size="424,1" backgroundColor="hdsDivider" zPosition="1" />
 		<widget source="session.CurrentService" render="Label" position="36,108" size="260,34" font="HdsBold;22" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Label,quality,Upper</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="36,140" size="384,80" font="HdsBold;64" foregroundColor="hdsText" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">Quality</convert></widget>
-		<widget source="session.CurrentService" render="Progress" hdsProgressRole="quality" position="36,236" size="384,20" foregroundColor="hdsGood" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Quality</convert></widget>
+		<widget source="session.CurrentService" render="Progress" position="36,236" size="384,20" foregroundColor="hdsGood" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Quality</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="36,258" size="384,30" font="HdsCond;22" foregroundColor="hdsGood" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">SnrHonest</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="476,108" size="260,34" font="HdsBold;22" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsInfo">Label,signal,Upper</convert></widget>
 		<widget source="session.CurrentService" render="Label" position="476,140" size="384,80" font="HdsBold;64" foregroundColor="hdsBrandLight" backgroundColor="hdsPanelDialog" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">Signal</convert></widget>
-		<widget source="session.CurrentService" render="Progress" hdsProgressRole="signal" position="476,236" size="384,20" foregroundColor="hdsBrand" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Signal</convert></widget>
+		<widget source="session.CurrentService" render="Progress" position="476,236" size="384,20" foregroundColor="hdsBrand" backgroundColor="hdsTrack" zPosition="2"><convert type="HdsSignal">Signal</convert></widget>
 		<widget source="session.CurrentService" render="FixedLabel" position="17,101" size="422,194" backgroundColor="hdsPanelDialog" zPosition="3"><convert type="HdsInfo">IsFile</convert><convert type="ConditionalShowHide" /></widget>
 		<widget source="session.CurrentService" render="FixedLabel" position="457,101" size="422,194" backgroundColor="hdsPanelDialog" zPosition="3"><convert type="HdsInfo">IsFile</convert><convert type="ConditionalShowHide" /></widget>
 		<widget source="session.CurrentService" render="Label" position="916,108" size="384,34" font="HdsBold;22" foregroundColor="hdsLabel" backgroundColor="hdsPanelDialog" transparent="1" valign="center" noWrap="1" zPosition="2"><convert type="HdsSignal">SnrLabel,Upper</convert></widget>

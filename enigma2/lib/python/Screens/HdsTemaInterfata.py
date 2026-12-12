@@ -81,7 +81,7 @@ class HdsTemaInterfata(Screen):
 		self.skinName = ["HdsTemaInterfata"]
 		self.setTitle(_("Tema interfeței"))
 		self["subtitlu"] = Label(_("Alege cum arată meniurile pe televizor"))
-		self["indiciu"] = Label(_("INFO: rând ECM compact"))
+		self["indiciu"] = Label(_("Stânga/dreapta: tema. MENU: Clasic."))
 		for t in T.TEME:
 			self["nume_" + t] = Label(_(T.NUME[t]))
 			self["stare_" + t] = Label("")
@@ -96,7 +96,6 @@ class HdsTemaInterfata(Screen):
 		self["key_yellow"] = Label(_("La următoarea pornire"))
 		self["key_blue"] = Label(_("Vremea"))
 		actiuni = {
-			"info": self.ecmCompact,
 			"ok": self.aplica,
 			"green": self.aplica,
 			"cancel": self.close,
@@ -112,7 +111,7 @@ class HdsTemaInterfata(Screen):
 		for nume in ("up", "down", "upRepeated", "downRepeated", "leftRepeated", "rightRepeated", "upUp", "downUp",
 				"leftUp", "rightUp"):
 			actiuni[nume] = self.nimic
-		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions", "InfoActions"], actiuni, -1)
+		self["actiuni"] = ActionMap(["OkCancelActions", "ColorActions", "DirectionActions", "MenuActions"], actiuni, -1)
 		self.cursor = T.aleasa()
 		self.onLayoutFinish.append(self.arata)
 		getattr(self, "onLayoutFinish", []).append(self._descrieriMarite)
@@ -169,24 +168,6 @@ class HdsTemaInterfata(Screen):
 	def vremea(self):
 		from Screens.HdsVremea import HdsVremea
 		self.session.open(HdsVremea)
-
-	def ecmCompact(self):
-		from Components import HdsEcmTema as E
-		from Screens.ChoiceBox import ChoiceBox
-		self.session.openWithCallback(self._ecmAles, ChoiceBox, title=_("Rând ECM compact"),
-			list=[(_("Nu"), False), (_("Da"), True)], selection=1 if E.compact() else 0)
-
-	def _ecmAles(self, alegere):
-		if alegere is None:
-			return
-		from Components import HdsEcmTema as E
-		try:
-			E.alegeCompact(alegere[1])
-		except Exception:
-			self["mesaj"].setText(_("Alegerea ECM nu a putut fi salvată."))
-			return
-		self["mesaj"].setText(_("Rând ECM compact: %s. Punctele … indică informații păstrate în pagina Acces din a doua bară.")
-			% (_("Da") if E.compact() else _("Nu")))
 
 	def _muta(self, pas):
 		"""tema vecina (Stanga / Dreapta), fara sa treaca de la un capat la altul"""

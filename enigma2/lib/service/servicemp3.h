@@ -359,8 +359,6 @@ private:
 	std::string m_ttx_limba;
 	int m_ttx_activ;		/* the number of the page shown, -1 none */
 	void teletextPackets();
-	/* Reperul complet al bufferului: numai parserele PES pierd epoca PTS33. */
-	pts_t m_ttx_parser_pts = -1, m_dvb_parser_pts = -1;
 	void teletextPage(const eDVBTeletextSubtitlePage &p);
 	void teletextOff();
 	static void gstElementAdded(GstBin *bin, GstBin *sub, GstElement *element, gpointer user_data);

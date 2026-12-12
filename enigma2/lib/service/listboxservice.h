@@ -158,17 +158,12 @@ public:
 	std::string takePiconRequests();
 		/* marks at the right end of a DVB service row, when the row has no other label (complex mode): markCrypted, the
 		   text `crypted` on a scrambled service (CAIDs known in lamedb or the dxIsScrambledPMT flag of the scan), and
-		   markSource, where the service comes from by its in-memory channel transport (satellite, cable, terrestrial).
-		   An absent/unknown transport has no source label; ATSC antenna/cable use the corresponding existing labels. The texts
+		   markSource, where the service comes from by its namespace (`satellite`, `cable`, `terrestrial`). The texts
 		   are given translated from Python (Components/ServiceList.py, config.usage.hds_semne_lista); 0 = no marks */
 		/* HDSatelit 0.7.5 (LCS): markCaSystem = the name of the conditional access system (Viaccess, Nagravision, ...,
 		   from the CAIDs in lamedb) instead of `crypted`, when known; markServiceType = SD, HD, UHD, Radio or Data by the
-		   service type of a playable DVB reference, texts given translated with setServiceTypeLabels (config.usage.hds_lista_*).
-		   HEVC type 0x1F alone does not determine HD/UHD, so its resolution label stays empty. */
-	/* markSourceIcon replaces a visible source label with an own procedural symbol. */
-	enum { markCrypted = 1, markSource = 2, markCaSystem = 4, markServiceType = 8, markSourceIcon = 16 };
-	/* Shared in-memory transport classification: 0 unknown, 1 satellite, 2 cable, 3 terrestrial. */
-	static int serviceSource(const eServiceReference &ref);
+		   service type of the reference, texts given translated with setServiceTypeLabels (config.usage.hds_lista_*) */
+	enum { markCrypted = 1, markSource = 2, markCaSystem = 4, markServiceType = 8 };
 	void setServiceMarks(int marks, const std::string &crypted, const std::string &satellite, const std::string &cable,
 		const std::string &terrestrial);
 	void setServiceTypeLabels(const std::string &sd, const std::string &hd, const std::string &uhd,

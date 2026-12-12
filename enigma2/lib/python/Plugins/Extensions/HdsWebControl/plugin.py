@@ -862,39 +862,6 @@ def _grabRamasInViata():
 	return HdsCapturi.grabRamasInViata()
 
 
-def _ruleazaCaptura(comanda, timeout_s, asteptare_oprire_s=2):
-	"""Pe firul de lucru: o captura costisitoare are o rezerva mica, in acelasi buget.
-	Procesul ramas in driver opreste si rezerva, prin paza comuna tuturor capturilor.
-	"""
-	latime = int(comanda[comanda.index("-r") + 1]) if "-r" in comanda else None
-	rezerva = "-p" in comanda or latime is None or latime > 640
-	termen = time.monotonic() + timeout_s
-	stare, rezultat = _ruleazaGrab(comanda, min(4, timeout_s / 2.0) if rezerva else timeout_s, asteptare_oprire_s)
-	if stare != "timeout" or not rezerva or _grabRamasInViata():
-		return stare, rezultat
-	ramas = termen - time.monotonic()
-	if ramas <= 0:
-		return stare, rezultat
-	# Pastram modul (all/video/osd), schimbam numai codarea si latimea. MIME si numele descarcarii
-	# se aleg mai jos dupa octetii primiti, inclusiv cand cererea initiala a fost PNG.
-	redusa = []
-	i = 0
-	while i < len(comanda):
-		opt = comanda[i]
-		if opt in ("-j", "-r"):
-			i += 2
-			continue
-		if opt != "-p":
-			redusa.append(opt)
-		i += 1
-	redusa += ["-j", "70", "-r", str(min(latime or 640, 640))]
-	_jurnal("screenshot: captura lenta, incercare JPG de cel mult 640 in %.1f s" % ramas)
-	stare, rezultat = _ruleazaGrab(redusa, ramas, asteptare_oprire_s)
-	if stare == "ok" and rezultat.returncode == 0:
-		rezultat.hdsRedusa = min(latime or 640, 640)
-	return stare, rezultat
-
-
 class _AsteptareCaptura(object):
 	"""Aduce rezultatul capturii pe firul enigma2 printr-un pipe propriu.
 	Un eTimer verifica rezultatul si termenul. Raspunde o singura data.
@@ -1857,7 +1824,7 @@ function descarcaCaptura(mod){
     var optiuni = {cache: "no-store", credentials: "same-origin"};
     if(opritor){ optiuni.signal = opritor.signal; }
     fetch(adresa("/api/screenshot?format=jpg&quality=95&mode=" + mod + "&download=1&_=" + Date.now()), optiuni).then(function(r){
-      if(r.status === 503 && r.headers.get("x-hds-captura-termen") !== "1" && incercari < 10){
+      if(r.status === 503 && incercari < 10){
         // 503: e in curs captura pentru caseta; se reincearca dupa ea
         incercari++;
         if(ceas){ clearTimeout(ceas); }
@@ -2239,7 +2206,6 @@ _PAGINA_PROGRAMATORI = """<!DOCTYPE html>
   <li><code>GET /api/receiver-settings</code>: ecranele de setări din meniu; cu <code>id=&lt;cheie&gt;</code>, rândurile lor (aceleași ca pe televizor, cu alegerile)</li>
   <li><code>GET /api/search-settings?q=&lt;text&gt;</code>: „Caută în meniu”: meniurile și setările care au textul în nume (fără diacritice), cu drumul din meniu, valoarea de acum și pagina web</li>
   <li><code>POST /api/search-settings-tv?cheie=&lt;cheie&gt;</code>: deschide pe televizor un rezultat al căutării, cu rândul găsit ales</li>
-  <li><code>POST /api/search-settings-fix?cheie=a:&lt;id&gt;</code>: „Repară” la un răspuns rapid al căutării (numai reparațiile pe care imaginea le are deja)</li>
   <li><code>POST /api/settings-set?id=&lt;cheie&gt;&amp;r&lt;N&gt;=&lt;valoare&gt;</code>: schimbă și salvează rândurile trimise (o valoare greșită nu schimbă nimic; la o alegere multiplă, ca vitezele de derulare, alegerile despărțite prin virgulă, de pildă <code>r20=2,8,16</code>; gol = nicio alegere)</li>
   <li><code>GET /api/information?pagina=despre|receptor|tunere|memorie|stocare|retea|hdmi</code>: ecranele „System Information”, cu aceleași texte ca pe televizor</li>
   <li><code>GET /api/channels-bouquets?fila=tv|radio</code>: listele de ales și lista pe care stă televizorul</li>
@@ -3297,14 +3263,14 @@ def _construiesteResurse():
 		firul enigma2 prin _AsteptareCaptura (pipe propriu in reactor, plus un eTimer ca plasa de siguranta si termen),
 		nu prin reactor.callLater sau callFromThread (vezi _AsteptareCaptura).
 		Raspunsuri: 200 cu imaginea; 400 format sau mode gresit; 500 fara grab sau eroare interna; 502 grab a esuat;
-		503 o captura e deja in curs, grab nu s-a oprit sau captura a depasit termenul (cu Retry-After).
-		Bariera `_captura_in_curs` se ridica la fiecare raspuns."""
+		503 o captura e deja in curs sau un grab oprit cu kill() n-a iesit inca; 504 grab n-a terminat in TIMEOUT_S sau
+		rezultatul n-a ajuns in TERMEN_S. Bariera `_captura_in_curs` se ridica la fiecare raspuns."""
 		isLeaf = True
 
 		LATIME_MAXIMA = 3840  # cf. `grab -h`: "resize to a fixed width, maximum: 1920, 3840 on e2egl/UHD boxes"
-		TIMEOUT_S = 8  # buget comun: captura ceruta, apoi JPG mic daca prima e prea lenta
+		TIMEOUT_S = 8  # o captura reala dureaza sub 1 s; dupa 8 s procesul grab e oprit
 		ASTEPTARE_OPRIRE_S = 2  # dupa kill(), cat mai asteapta firul iesirea procesului (marginit si in starea D)
-		TERMEN_S = TIMEOUT_S + ASTEPTARE_OPRIRE_S + 2  # include oprirea procesului si livrarea rezultatului
+		TERMEN_S = TIMEOUT_S + ASTEPTARE_OPRIRE_S + 2  # pe firul enigma2: fara rezultat dupa atat, 504 si bariera ridicata
 		CEAS_MS = 250  # plasa de siguranta: verificarea rezultatului daca trezirea prin pipe n-ar veni
 
 		def _poarta(self, request):
@@ -3431,9 +3397,7 @@ def _construiesteResurse():
 					if stare == "lipsa":
 						_eroareJson(500, "unealta 'grab' nu e disponibila pe acest sistem")
 					elif stare == "timeout":
-						request.setHeader(b"retry-after", b"2")
-						request.setHeader(b"x-hds-captura-termen", b"1")
-						_eroareJson(503, _t("Captura nu s-a putut face la timp. Reîncearcă peste câteva secunde."))
+						_eroareJson(504, "captura a durat prea mult (peste %ds)" % timeout_s)
 					elif stare in ("ramas", "ocupat"):
 						request.setHeader(b"retry-after", b"5" if stare == "ramas" else b"1")
 						_eroareJson(503, _("A previous screenshot is still running. Please try again shortly."))
@@ -3450,8 +3414,6 @@ def _construiesteResurse():
 						request.setHeader(b"cache-control", b"no-store")
 						if motiv:
 							request.setHeader(b"x-hds-captura", ("osd-" + motiv).encode("ascii"))
-						if getattr(rezultat, "hdsRedusa", False):
-							request.setHeader(b"x-hds-captura-redusa", ("jpg-%d" % rezultat.hdsRedusa).encode("ascii"))
 						if video_pazit:
 							CS.tine(cheie_pastrare, rezultat.stdout, tip_continut)
 						if descarcare:
@@ -3476,17 +3438,15 @@ def _construiesteResurse():
 			def _laTermen():
 				global _captura_in_curs
 				_captura_in_curs = False  # o cerere fara rezultat nu tine bariera pana la repornire
-				_jurnal("screenshot: niciun rezultat in %d s, raspuns 503" % termen_s)
+				_jurnal("screenshot: niciun rezultat in %d s, raspuns 504" % termen_s)
 				try:
-					request.setHeader(b"retry-after", b"2")
-					request.setHeader(b"x-hds-captura-termen", b"1")
-					_eroareJson(503, _t("Captura nu s-a putut face la timp. Reîncearcă peste câteva secunde."))
+					_eroareJson(504, "captura nu a venit in %d s" % termen_s)
 					request.finish()
 				except Exception as eroare:
 					_jurnal("screenshot: nu am putut trimite raspunsul (client plecat?): %s" % eroare)
 
 			def _lucru():
-				return _ruleazaCaptura(comanda, timeout_s, asteptare_oprire_s)
+				return _ruleazaGrab(comanda, timeout_s, asteptare_oprire_s)
 
 			_captura_in_curs = True
 			if video_pazit:
@@ -4001,7 +3961,7 @@ def _construiesteResurse():
 	# Perechea ecranului „Caută setări” de pe televizor (Screens/HdsCautaSetari.py): acelasi index
 	# (Components/HdsCautaSetari.py), legaturile spre paginile web si „Deschide pe televizor” cu randul ales.
 	_CAUTA_SETARI, _CAUTA_SETARI_PAGINA = _ruteAmanate(
-		'cauta_setari_web', (b'search-settings', b'search-settings-tv', b'search-settings-fix'),
+		'cauta_setari_web', (b'search-settings', b'search-settings-tv'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	# ---------------------------------------------------------------- Ecranul de pornire, Ce e nou
 	# (ecran_pornire_web.py, jurnal_web.py: aceleasi date ca ecranele de pe televizor)
@@ -4256,9 +4216,6 @@ def _construiesteResurse():
 		'telecomenzi_web', (b'remotes', b'remotes-capture', b'remotes-pairing', b'remotes-change', b'remotes-export'),
 		lambda modul: modul.rute(HdsJsonResource, resource), resource)
 	_MENIU, _MENIU_PAGINA = meniu_web.rute(HdsJsonResource, resource)
-	_RECUPERARE, _RECUPERARE_PAGINA = _ruteAmanate(
-		'recuperare_web', (b'dreambox-recovery', b'dreambox-recovery-execute'),
-		lambda modul: modul.rute(HdsJsonResource, resource, sesiune=lambda: _sesiune), resource)
 	_SETARI, _SETARI_PAGINA = _ruteAmanate(
 		'setari_web', (b'receiver-settings', b'settings-set', b'theme-web', b'theme-web-set', b'settings-opened', b'settings-opened-command'),
 		lambda modul: modul.rute(HdsJsonResource, resource, chei=meniu_web.cheiSetup), resource)
@@ -4308,7 +4265,7 @@ def _construiesteResurse():
 	# ---------------------------------------------------------------- lista de canale (canale_web.py)
 	# Alegerea si pornirea canalului pe televizor, cu buchetele, cautarea si filtrele de pe televizor.
 	_CANALE, _CANALE_PAGINA = _ruteAmanate(
-		'canale_web', (b'channels-bouquets', b'channels-repair-bouquets', b'channels-bouquet-repair-status', b'channels-list', b'channels-epg', b'channels-now', b'channels-history', b'channels-history-start', b'channels-start', b'channels-export', b'channels-favourite', b'channels-startup', b'channels-rename-bouquet', b'channels-stream-relay', b'channels-window-iptv', b'channels-window-iptv-change', b'channels-satellite-direct', b'channels-satellite-direct-change', b'channels-logo'),
+		'canale_web', (b'channels-bouquets', b'channels-repair-bouquets', b'channels-bouquet-repair-status', b'channels-list', b'channels-epg', b'channels-now', b'channels-history', b'channels-history-start', b'channels-start', b'channels-export', b'channels-favourite', b'channels-startup', b'channels-rename-bouquet', b'channels-stream-relay', b'channels-window-iptv', b'channels-window-iptv-change', b'channels-logo'),
 		lambda modul: modul.rute(HdsJsonResource, resource, NOT_DONE_YET), resource)
 	_IPTV_CLASIC, _IPTV_CLASIC_PAGINA = _ruteAmanate(
 		'iptv_clasic_web', (b'iptv-classic-list', b'iptv-classic-change', b'iptv-classic-logo'),
@@ -4637,7 +4594,7 @@ def _construiesteResurse():
 			for nume_ruta, resursa in _IMAGINE_ONLINE.items():
 				self.putChild(nume_ruta, resursa)
 			# limbile, telecomenzile, meniul, setarile din setup.xml, informatiile
-			for rute_lot in (_LIMBI, _LIMBA_INTERFATA, _STOCARE, _MONTARE, _LOCURI_RETEA, _TELECOMENZI, _MENIU, _RECUPERARE, _SETARI, _INFORMATII, _CANALE, _IPTV_CLASIC, _EDITOR_CANALE, _TEMPORIZATOARE, _SUBTITRARI_FILM, _FILME, _DESCARCARE, _RADIO, _PAZA_MODEL, _ACTUALIZARE, _ACTUALIZARI, _PARTEA_DOUA, _LICENTE, _OCR_LIMBI, _EGALIZATOR, _ACCES_SSH, _TERMINAL, _DABT2, _STANDBY_TV, _CULEGERE_CANALE, _CAUTA_SETARI, _NAVIGATOR, _APLICATII_TV, _OARBA):
+			for rute_lot in (_LIMBI, _LIMBA_INTERFATA, _STOCARE, _MONTARE, _LOCURI_RETEA, _TELECOMENZI, _MENIU, _SETARI, _INFORMATII, _CANALE, _IPTV_CLASIC, _EDITOR_CANALE, _TEMPORIZATOARE, _SUBTITRARI_FILM, _FILME, _DESCARCARE, _RADIO, _PAZA_MODEL, _ACTUALIZARE, _ACTUALIZARI, _PARTEA_DOUA, _LICENTE, _OCR_LIMBI, _EGALIZATOR, _ACCES_SSH, _TERMINAL, _DABT2, _STANDBY_TV, _CULEGERE_CANALE, _CAUTA_SETARI, _NAVIGATOR, _APLICATII_TV, _OARBA):
 				for nume_ruta, resursa in rute_lot.items():
 					self.putChild(nume_ruta, resursa)
 			self.putChild(b"portal", _PORTAL[b"portal"])
@@ -4769,7 +4726,6 @@ def _construiesteResurse():
 			self.putChild(b"remotes", _TELECOMENZI_PAGINA)
 			self.putChild(b"remote-tv", _TELECOMANDA_TV_PAGINA)
 			self.putChild(b"menu", _MENIU_PAGINA)
-			self.putChild(b"dreambox-recovery", _RECUPERARE_PAGINA)
 			# MNH: aceeasi pagina, deschisa pe fila Aranjeaza (ordinea si ascunderea intrarilor din meniu)
 			self.putChild(b"menus", _MENIU_PAGINA)
 			self.putChild(b"settings", _SETARI_PAGINA)
@@ -5630,8 +5586,6 @@ TEXTE_PAGINA = {
 			"au textul în nume (fără diacritice), cu drumul din meniu, valoarea de acum și pagina web"),
 		N_("<code>POST /api/search-settings-tv?cheie=&lt;cheie&gt;</code>: deschide pe televizor un "
 			"rezultat al căutării, cu rândul găsit ales"),
-		N_("<code>POST /api/search-settings-fix?cheie=a:&lt;id&gt;</code>: „Repară” la un răspuns rapid al "
-			"căutării (numai reparațiile pe care imaginea le are deja)"),
 		N_("<code>POST /api/settings-set?id=&lt;cheie&gt;&amp;r&lt;N&gt;=&lt;valoare&gt;</code>: schimbă "
 			"și salvează rândurile trimise (o valoare greșită nu schimbă nimic; la o alegere multiplă, ca "
 			"vitezele de derulare, alegerile despărțite prin virgulă, de pildă <code>r20=2,8,16</code>; gol "

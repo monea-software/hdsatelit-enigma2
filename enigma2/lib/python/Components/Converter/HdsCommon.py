@@ -17,7 +17,6 @@ from __future__ import absolute_import
 import os
 import sys
 import json
-from threading import local as _thread_local
 from time import time as _time_now
 
 try:
@@ -1678,7 +1677,6 @@ class Snap(object):
 
 
 _snap = [None]
-_page_readings = _thread_local()
 
 
 def snapshot(source, what):
@@ -1688,23 +1686,6 @@ def snapshot(source, what):
 	`what is` + aceeasi sursa inseamna acelasi moment. Nu se tine niciun obiect enigma2
 	(serviciul nu ramane viu dupa schimbare), doar valori Python.
 	"""
-	lot = getattr(_page_readings, "lot", None)
-	if lot is not None:
-		if what is None or what is lot[0]:
-			# Numai valori Python, cel mult 16 surse, numai in apelul sincron al paginii.
-			# Sursa se tine aici doar pana la finally, ca id-ul ei sa nu fie refolosit.
-			key = id(source)
-			entry = lot[1].get(key)
-			if entry is not None and entry[0] is source:
-				return entry[1]
-			s = Snap()
-			s.what, s.src, s.f = lot[0], key, {}
-			if len(lot[1]) >= 16:
-				lot[1].clear()
-			lot[1][key] = (source, s)
-			return s
-		# Un eveniment nou intrat in timpul desenarii invalideaza citirile lotului.
-		lot[1].clear()
 	s = _snap[0]
 	if what is not None and s is not None and s.what is what and s.src == id(source):
 		return s
@@ -2321,56 +2302,6 @@ def page_unsubscribe(conv):
 		pass
 
 
-def _page_targets(pages):
-	targets = {}
-	for page in pages:
-		d = _page_subs.get(page)
-		if d is not None:
-			try:
-				for key, conv in list(d.items()):
-					targets[key] = conv
-			except Exception:
-				pass
-	return targets
-
-
-def _page_notify(targets, what=None):
-	"""Lot sincron: contractul vechi _on_page() ramane valabil, Reader imparte valorile.
-	Refresh-ul explicit se transmite mereu; numai page_set identic este deja oprit."""
-	if not targets:
-		return
-	previous = getattr(_page_readings, "lot", None)
-	if previous is not None:
-		previous[1].clear()
-	lot = [what, {}]
-	_page_readings.lot = lot
-	try:
-		refresh_lang()
-		# Contract optional cu memoria pe tura GUI. Doua schimbari pot avea acelasi
-		# t0 pe un ceas cu rezolutie mica; noul lot trebuie sa vada serviciul actual.
-		mod = sys.modules.get("Components.Converter.HdsInfo")
-		clear = getattr(mod, "golesteCitiriPagina", None)
-		if clear is not None:
-			try:
-				clear()
-			except Exception as e:
-				log_once("page readings", e)
-		for conv in list(targets.values()):
-			try:
-				fn = getattr(conv, "_on_refresh", None) if what is not None else None
-				if fn is not None:
-					fn(what)
-				else:
-					conv._on_page()
-			except Exception as e:
-				log_once("page refresh" if what is not None else "page notify", e)
-	finally:
-		lot[1].clear()
-		if previous is not None:
-			previous[1].clear()
-		_page_readings.lot = previous
-
-
 def page_set(active, valid=None):
 	"""Schimba pagina activa (si lista paginilor valide); anunta doar convertoarele atinse. Intoarce True daca s-a schimbat ceva.
 	La schimbarea paginii (tasta sau rotire) numaratoarea rotirii o ia de la capat: pagina aleasa sta o perioada intreaga."""
@@ -2390,7 +2321,21 @@ def page_set(active, valid=None):
 	if active != old:
 		_pages["t0"] = _now()
 		_pages["slot"] = 0
-	_page_notify(_page_targets((0, old, active)))
+	targets = {}
+	for p in (0, old, active):
+		d = _page_subs.get(p)
+		if d is None:
+			continue
+		try:
+			for k, conv in list(d.items()):
+				targets[k] = conv
+		except Exception:
+			pass
+	for conv in list(targets.values()):
+		try:
+			conv._on_page()
+		except Exception as e:
+			log_once("page notify", e)
 	return True
 
 
@@ -2513,16 +2458,13 @@ def page_start(r):
 def page_stop():
 	"""Ecranul se ascunde: inapoi la prima pagina din ordine, ca la urmatoarea deschidere sa se vada intai ea. Cererea
 	de redeschidere nu se sterge aici (ecranul deschis din bara o ascunde)."""
-	era_vazut = _pages["shown"]
 	_pages["shown"] = False
 	_pages["slot"] = 0
 	sel_reset()
 	epg_reset()
 	ca_reset()
 	valid = _pages["valid"]
-	if not page_set(valid[0] if valid else 1) and era_vazut:
-		# Chiar si ghidul ramas activ trebuie golit cand ecranul dispare.
-		_page_notify(_page_targets((0, _pages["active"])))
+	page_set(valid[0] if valid else 1)
 
 
 def page_tick(r, dirty=False):
@@ -2580,8 +2522,23 @@ def page_refresh(page=None):
 		return False
 	page = _pages["active"] if page is None else page
 	what = (-1, "hds_refresh", _now())
-	targets = _page_targets((page,))
-	_page_notify(targets, what)
+	targets = {}
+	d = _page_subs.get(page)
+	if d is not None:
+		try:
+			for k, conv in list(d.items()):
+				targets[k] = conv
+		except Exception:
+			pass
+	for conv in list(targets.values()):
+		try:
+			fn = getattr(conv, "_on_refresh", None)
+			if fn is not None:
+				fn(what)
+			else:
+				conv._on_page()
+		except Exception as e:
+			log_once("page refresh", e)
 	return bool(targets)
 
 
@@ -5445,26 +5402,6 @@ def ecm_system_name(caid, d=None):
 	return u"0x%04X" % caid
 
 
-def ecm_display_name(caid, d=None):
-	"""Prezentarea compacta nu schimba numele si campurile din detaliile tehnice."""
-	from Components.HdsEcmTema import compact
-	name = ecm_system_name(caid, d)
-	if compact():
-		return {0x01: "SECA", 0x05: "VIA", 0x06: "IRDETO", 0x09: "NDS",
-			0x0B: "CONAX", 0x0D: "CW", 0x18: "NAGRA"}.get(caid >> 8, name)
-	return name
-
-
-def ecm_display_systems(text):
-	"""Numai nume de sisteme deja separate de metadatele ori sursa ECM."""
-	from Components.HdsEcmTema import compact
-	if not compact():
-		return text
-	for caid in (0x0100, 0x0500, 0x0600, 0x0900, 0x0B00, 0x0D00, 0x1800):
-		text = text.replace(caid_name(caid), ecm_display_name(caid))
-	return text
-
-
 def ecm_rows(r, cititor=True):
 	"""Randurile „de la CAM” pentru pagina 4, numai cand camul decripteaza acum canalul: sistemul si CAID-ul, PID-ul
 	ECM si furnizorul, timpul ECM si pasii, protocolul si locul (local / prin retea)."""
@@ -5549,34 +5486,24 @@ def optiune_usage(nume, implicit):
 		return implicit
 
 
-def ecm_line(r, cititor=True, campuri=False):
-	"""Cu alegerea pornita, sistemele si CAID-urile PMT raman vizibile si fara ECM valid (ECM: --).
-	Numai un ECM valid adauga timpul, protocolul si detaliile permise de ecm_sursa; PMT-ul nu dovedeste decriptarea."""
-	def rezultat(parts):
-		return parts if campuri else join(parts)
+def ecm_line(r, cititor=True):
+	"""Randul ECM din bara canalului, cat camul decripteaza acum canalul si alegerea e pornita: sistemul, CAID-ul,
+	timpul ECM si protocolul (aceleasi date ca pagina 4, intr-un rand), plus hop-urile si eticheta cititorului cu
+	alegerea „Arată hop-urile și cititorul” (ecm_sursa). Gol altfel."""
 	ci = ci_bar_line(r)
 	if ci:
-		return rezultat([ecm_display_systems(ci)])
+		return ci
 	if not optiune_usage("hds_bara_ecm", False):
-		return rezultat([])
+		return u""
 	caid = ecm_active(r)
 	if caid <= 0:
 		# no ECM for this service: a CI module proven by the CAM field (memory only)
 		dec = decodor_memorie(r)
 		if dec.get("kind") == "ci":
-			return rezultat([decodor_nume(dec), ecm_display_systems(dec.get("system", u""))])
-		# PMT-ul descrie sistemele oferite de canal, chiar daca ECM-ul lipseste sau nu mai este valabil.
-		if r.kind() not in DVB_KINDS_ALL:
-			return rezultat([])
-		caids = sorted(set(c for c in r.caids() if 0 < c <= 0xFFFF))
-		if not caids and r.acces() != "criptat":
-			return rezultat([])
-		ids = u", ".join(u"%04X" % c for c in caids[:2])
-		if len(caids) > 2:
-			ids += u" +%d" % (len(caids) - 2)
-		return rezultat([ecm_display_systems(access_head(r)), (u"CAID " + ids) if ids else u"", _("ECM: --")])
+			return join([decodor_nume(dec), dec.get("system", u"")])
+		return u""
 	d = ecm_info()
-	parts = [ecm_display_name(caid, d), u"CAID %04X" % caid]
+	parts = [ecm_system_name(caid, d), u"CAID %04X" % caid]
 	if d.get("ms", -1) >= 0:
 		parts.append(u"%d ms" % d["ms"])
 	if d.get("protocol"):
@@ -5590,7 +5517,7 @@ def ecm_line(r, cititor=True, campuri=False):
 		parts.append(src["server"])
 	# who decodes: from memory only (the ECM snapshot read just above, the CAM field result)
 	parts.append(decodor_nume(decodor_memorie(r)))
-	return rezultat(parts)
+	return join(parts)
 
 
 DEBIT_KINDS = ("s", "c", "t", "a")
@@ -5791,7 +5718,7 @@ def active_system_short(r):
 	caid = ecm_active(r)
 	if caid <= 0:
 		return u""
-	return ecm_display_name(caid)
+	return caid_name(caid) or (u"0x%04X" % caid)
 
 
 # ---------------------------------------------------------------- pagina 6: procesorul si reteaua

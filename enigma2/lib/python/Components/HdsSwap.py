@@ -385,8 +385,6 @@ def activeaza(punct, gata=None, consola=None, hm=None, chmod=None, lstat=None):
 	_incepe(ACTIVEAZA, punct, gata)
 
 	def dupaSwapon(_date, cod, _extra=None):
-		if cod == 0:
-			tine(cale)
 		_termina(LUCRU_GATA if cod == 0 else LUCRU_EROARE, "swapon", cod)
 
 	def dupaMkswap(_date, cod, _extra=None):
@@ -433,9 +431,6 @@ def opreste(punct, gata=None, consola=None, hm=None):
 	_incepe(OPRESTE, punct, gata)
 
 	def dupaSwapoff(_date, cod, _extra=None):
-		if cod == 0:
-			# STK0612A: descriptorul tinut deschis spre fisier se inchide, altfel ar opri demontarea curata a discului
-			elibereaza(caleSwap(punct))
 		_termina(LUCRU_GATA if cod == 0 else LUCRU_EROARE, "swapoff", cod)
 
 	cons.ePopen(("swapoff", "swapoff", caleSwap(punct)), dupaSwapoff)
@@ -530,7 +525,6 @@ def pornesteSingur(ruleaza=None, cale_swaps=None, radacina=None, cale_mounts=Non
 		except Exception as eroare:
 			cod, text = -1, str(eroare)
 		if cod == 0:
-			tine(swap, cale_mounts)
 			return dict(urma, stare="pornit", swap=swap, fel=FEL_PARTITIE if estePartitie(swap) else FEL_FISIER,
 				erori=erori)
 		erori.append("swapon %s: %s %s" % (swap, cod, (text or "").strip()[:120]))
@@ -650,7 +644,6 @@ def faSingur(ruleaza=None, cale_mounts=None, radacina=None):
 				break
 		else:
 			print("[HdsSwap] swap facut singur: %s" % cale)
-			tine(cale, cale_mounts)
 			return {"swap": cale}
 	return {"erori": erori or ["niciun disc extern cu loc"]}
 
@@ -685,11 +678,8 @@ def trebuieSwapAcum(cale_swaps=None):
 
 
 def laStick(device, stare):
-	"""hotplugNotifier: "1" = stick sau disc bagat, inainte de montare; altfel scos (STK0612A: swapoff pe swap-ul de pe el)"""
-	if stare != "1":
-		laScoatere(device)
-		return
-	if not trebuieSwapAcum():
+	"""hotplugNotifier: "1" = stick sau disc bagat, inainte de montare"""
+	if stare != "1" or not trebuieSwapAcum():
 		return
 	try:
 		from enigma import eTimer
@@ -725,11 +715,6 @@ def porneste():
 	interfetei. Pe firul enigma2 numai un ceas; nimic pe ecran, rezultatul in jurnal. NAV10: ascultatorul stickurilor
 	(laStick) se pune la fiecare pornire a interfetei."""
 	_legaHotplug()
-	try:
-		# STK0612A: swap-urile pe fisier deja pornite (inainte de o repornire a interfetei) au iar descriptorul lor
-		tineActive()
-	except Exception as e:
-		print("[HdsSwap] descriptorii swap-urilor: %r" % (e,))
 	if os.path.exists(CALE_SEMN_PORNIRE):
 		print("[HdsSwap] pornirea singura s-a facut deja la aceasta pornire a receptorului")
 		return
@@ -772,182 +757,3 @@ def _dupaIncercare(rez, eroare):
 			f.write("%s\n" % (rez or {}).get("stare", "eroare"))
 	except OSError as e:
 		print("[HdsSwap] semnul pornirii: %s" % e)
-
-
-# ------------------------------------------------------------------ STK0612A: stickul scos cu swap-ul pornit pe el
-# AS543 (06.12.2026, Vu+ Solo2 0.8.0): swap-ul facut singur pe /run/media/<eticheta>-sda1/swapfile.hds a ramas pornit dupa
-# ce omul a scos stickul, cu 258 de „Write-error on swap-device” (paginile scrise acolo se pierd, procesele lor cad). Sistemul
-# demonteaza stickul lenes (umount -l, udev sau Harddisk), iar dupa aceea calea din /proc/swaps nu mai duce la fisier
-# („/swapfile.hds”), deci swapoff pe ea nu mai merge. De aceea: dupa fiecare swapon pe un fisier, un descriptor deschis
-# spre el (tine); la scoaterea discului (hotplug, laScoatere) swapoff pe /proc/self/fd/N, care duce la acelasi fisier si
-# dupa demontare, pe un fir (interfata nu asteapta), apoi alt loc pentru swap, ca la pornire. O partitie de swap de pe un
-# disc scos nu se mai poate opri (dispozitivul nu se mai deschide): se incearca, iar raspunsul ramane in jurnal.
-
-_tinute = {}  # calea fisierului de swap -> {"fd": descriptor deschis, "disp": partitia pe care sta (sda1)}
-_PARTITIE_NUME_RX = re.compile(r"^(sd[a-z]+)([0-9]*)$")
-_scoatere = {"in_lucru": set(), "lucrari": []}
-
-
-def _dispozitivPentru(cale, cale_mounts=None):
-	"""Partitia (sda1) pe care sta fisierul `cale`: punctul de montare cel mai lung din /proc/mounts care il contine, numai
-	pentru dispozitivele /dev/sd*; "" altfel."""
-	ales, disp = "", ""
-	cale = cale.replace(os.sep, "/")
-	try:
-		with open(cale_mounts or CALE_MOUNTS, encoding="utf-8", errors="surrogateescape") as f:
-			for linie in f:
-				p = linie.split()
-				if len(p) < 2:
-					continue
-				punct = _decodeaza(p[1]).replace(os.sep, "/").rstrip("/") or "/"
-				if (cale == punct or cale.startswith(punct.rstrip("/") + "/")) and len(punct) >= len(ales):
-					ales, disp = punct, (p[0][5:] if estePartitie(p[0]) else "")
-	except OSError:
-		pass
-	return disp
-
-
-def tine(cale, cale_mounts=None):
-	"""Dupa swapon pe un fisier: un descriptor deschis spre el (fara mostenire in procesele copil), ca swapoff sa poata
-	gasi fisierul si dupa ce discul a fost scos si demontat lenes. Partitiile nu (dispozitivul scos nu se mai deschide)."""
-	if not cale or estePartitie(cale) or _neluat(cale) or cale in _tinute:
-		return False
-	try:
-		fd = os.open(cale, os.O_RDONLY | getattr(os, "O_CLOEXEC", 0))
-	except OSError as e:
-		print("[HdsSwap] descriptorul pentru %s: %s" % (cale, e))
-		return False
-	_tinute[cale] = {"fd": fd, "disp": _dispozitivPentru(cale, cale_mounts)}
-	return True
-
-
-def elibereaza(cale):
-	info = _tinute.pop(cale, None)
-	if info is not None:
-		try:
-			os.close(info["fd"])
-		except OSError:
-			pass
-
-
-def tineActive(cale_swaps=None, cale_mounts=None):
-	"""La pornirea interfetei: descriptorii pentru swap-urile pe fisier pornite deja (calea lor inca duce la fisier)"""
-	for cale in swapuriActive(cale_swaps):
-		if not estePartitie(cale) and not _neluat(cale) and os.path.isfile(cale):
-			tine(cale, cale_mounts)
-
-
-def _eDinDisc(nume, device):
-	"""partitia `nume` (sda1) e chiar `device` sau o partitie a discului `device` (sda)"""
-	if not nume or not device:
-		return False
-	if nume == device:
-		return True
-	m = _PARTITIE_NUME_RX.match(nume)
-	return bool(m and m.group(1) == device and m.group(2))
-
-
-def _exista(nume):
-	return os.path.exists("/sys/class/block/" + nume)
-
-
-def swapuriScoase(device, active=None, exista=None, cale_mounts=None):
-	"""Swap-urile de oprit cand discul sau partitia `device` (sda, sda1) a fost scoasa: [{"cale", "swapoff"}], cu
-	"swapoff" calea de dat lui swapoff (pentru fisierele tinute, /proc/self/fd/N). Si cele al caror disc nu mai exista."""
-	exista = exista or _exista
-	active = swapuriActive() if active is None else active
-	rez, vazute = [], set()
-	for cale, info in sorted(_tinute.items()):
-		disp = info.get("disp") or ""
-		if disp and (_eDinDisc(disp, device) or not exista(disp)):
-			rez.append({"cale": cale, "swapoff": "/proc/self/fd/%d" % info["fd"]})
-			vazute.add(cale)
-	for cale in active:
-		if cale in vazute or _neluat(cale):
-			continue
-		if estePartitie(cale):
-			nume = cale[5:]
-			if _eDinDisc(nume, device) or not exista(nume):
-				rez.append({"cale": cale, "swapoff": cale})
-		elif os.path.isfile(cale):
-			disp = _dispozitivPentru(cale, cale_mounts)
-			if disp and (_eDinDisc(disp, device) or not exista(disp)):
-				rez.append({"cale": cale, "swapoff": cale})
-	return rez
-
-
-def _swapoff(cale):
-	"""swapoff(2) chiar din procesul interfetei (/proc/self/fd/N e al ei), prin libc; fara ctypes, comanda swapoff cu
-	/proc/<pid>/fd/N. (cod, text)"""
-	try:
-		import ctypes
-		import ctypes.util
-		libc = ctypes.CDLL(ctypes.util.find_library("c") or None, use_errno=True)
-		if libc.swapoff(cale.encode("utf-8", "surrogateescape")) == 0:
-			return 0, ""
-		e = ctypes.get_errno()
-		return e or -1, os.strerror(e) if e else "?"
-	except (ImportError, OSError, AttributeError) as eroare:
-		cale = cale.replace("/proc/self/", "/proc/%d/" % os.getpid())
-		try:
-			return _ruleaza(["swapoff", cale])
-		except Exception as e:
-			return -1, "%s; %s" % (eroare, e)
-
-
-def opresteScoase(tinte, swapoff=None):
-	"""Pe firul de lucru: swapoff pe fiecare (swapuriScoase), apoi descriptorul inchis. [{"cale", "cod", "text"}]"""
-	swapoff = swapoff or _swapoff
-	rez = []
-	for t in tinte:
-		try:
-			cod, text = swapoff(t["swapoff"])
-		except Exception as e:
-			cod, text = -1, str(e)
-		rez.append({"cale": t["cale"], "cod": cod, "text": (text or "").strip()[:120]})
-		# descriptorul ramane cand swapoff a cazut altfel decat „nu e swap” (EINVAL): ramane calea de reincercare
-		if t["cale"] in _tinute and cod in (0, 22):
-			elibereaza(t["cale"])
-	return rez
-
-
-def _scoateSiAlege(tinte):
-	rez = {"oprite": opresteScoase(tinte)}
-	# ca la pornire: pe un receptor cu memorie putina, alt disc cu loc primeste swap-ul (sau nimic, fara mesaj nou)
-	if trebuieSwapAcum():
-		rez["nou"] = pornesteSingur()
-	return rez
-
-
-def laScoatere(device):
-	"""hotplug: discul sau partitia `device` a fost scoasa. Swap-ul de pe ea se opreste imediat, pe un fir (fara sa
-	astepte interfata), apoi swap-ul trece pe alt disc daca receptorul are nevoie."""
-	try:
-		# Hotplug anunta si partitia (sda1), si discul (sda): un swap se opreste o singura data
-		tinte = [t for t in swapuriScoase(device) if t["cale"] not in _scoatere["in_lucru"]]
-	except Exception as e:
-		print("[HdsSwap] stick scos: %r" % (e,))
-		return
-	if not tinte:
-		return
-	print("[HdsSwap] %s scos: opresc swap-ul %s" % (device, ", ".join(t["cale"] for t in tinte)))
-	_scoatere["in_lucru"].update(t["cale"] for t in tinte)
-	lucru = {}
-
-	def gata(rez, eroare):
-		global _revizie_inventar
-		print("[HdsSwap] stick scos, swap: %s" % (eroare or rez))
-		for t in tinte:
-			_scoatere["in_lucru"].discard(t["cale"])
-		if lucru.get("l") in _scoatere["lucrari"]:
-			_scoatere["lucrari"].remove(lucru["l"])
-		_inventar["semn"] = None
-		_revizie_inventar += 1
-	try:
-		from Components.HdsImportSurse import Lucrare
-		# Lucrare cere sa fie tinuta in viata pana la sfarsit (eTimer-ul ei)
-		lucru["l"] = Lucrare(lambda: _scoateSiAlege(tinte), gata)
-		_scoatere["lucrari"].append(lucru["l"])
-	except Exception as e:
-		print("[HdsSwap] firul pentru swapoff: %r" % (e,))
-		gata(_scoateSiAlege(tinte), None)

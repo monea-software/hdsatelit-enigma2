@@ -1,7 +1,6 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-"""Unde stau fisierele unei imagini inainte de ofgwrite: se primeste doar un disc USB (/dev/sd*) sau RAM (tmpfs) si, numai
-pentru „Imagine nouă” de pe internet, locul intern sigur (vezi LOCUL INTERN).
+"""Unde stau fisierele unei imagini inainte de ofgwrite: se primeste doar un disc USB (/dev/sd*) sau RAM (tmpfs).
 Fara importuri enigma, ca sa se poata testa pe PC.
 
 ofgwrite -r a citit arhiva din /root, adica de pe mmcblk0p10, chiar partitia pe care o rescria;
@@ -153,251 +152,12 @@ def _peLocKexecInAfara(reala, dispozitivReal, punct, cmdline, realpath, stat, mo
 	return not inLoculPornit(reala, punct, stat)
 
 
-# LOCUL INTERN (MIG0312A, 03.12.2026: „Imagine nouă” sa nu mai ceara obligatoriu un stick, unde se
-# poate sigur). Pe memoriile eMMC cu pornire multipla, partitia numita „userdata” (in blkdevparts din /proc/cmdline sau in
-# tabela GPT) tine locurile linuxrootfsN si loc liber care nu e al niciunui loc. ofgwrite 5.0.4 (9ef59e0, acelasi pe toate
-# bazele de la 0.7.0; peticele noastre nu ating stergerea) scrie un loc cu subdosar stergand NUMAI
-# /oldroot_remount/linuxrootfsN/ (flash_unpack_rootfs, cand /proc/cmdline are rootsubdir= si nu s-a cerut scrierea fara
-# verificarea subdosarului), iar o partitie care nu e nici nucleul, nici sistemul locului scris nu o atinge deloc. Deci,
-# fara stick, arhiva, copia setarilor si scriere.json pot sta in <userdata intreaga>/hdsatelit/, in doua forme:
-#   „aceeasi”: userdata e chiar partitia sistemului pornit (SF8008 si inruditele, GB Trio 4K): root=<userdata>
-#              rootsubdir=linuxrootfsN, fara kexec; folderul sta in afara dosarului locului pornit (dupa inod, ca la locul
-#              kexec de pe stick), iar <punct>/linuxrootfsN e chiar / (punctul e partitia intreaga, nu un dosar legat);
-#   „alta”:    userdata e alta partitie decat sistemul si nucleul pornite (AX HD51 / Mut@nt HD51 din locul 1), sau data
-#              din schema GPT kernel/rootfs/data (DM900/DM920). Numele GPT se confirma pe discul pornit.
-# Partitia se monteaza a doua oara, intreaga, in PUNCT_LOC_INTERN: sub /media, pe care ofgwrite o muta intreaga in radacina
-# noua; dupa mutare peticul oprire-fara-arhiva opreste totul inainte de stergere daca arhiva nu se mai vede. Nu intra: o
-# partitie fara rolul de date confirmat, kexec (Vu+ 4K), NAND, o singura partitie de sistem (Amiko Viper 4K V20). RAM-ul nu se
-# foloseste pentru imagine: pe SF8008 (.134, 03.12) /var/volatile are 458 MiB si MemAvailable 326 MiB cu interfata
-# pornita, iar arhiva si pachetul scos cer de doua ori ~257 MiB; copia si scriere.json trebuie oricum sa treaca de repornire.
-PERMIS_INTERN = "intern-sigur"
-PUNCT_LOC_INTERN = "/media/hds-loc-intern"
-SYS_CLASS_BLOCK = "/sys/class/block"
-_MMC_PARTITIE_RX = re.compile(r"^/dev/(mmcblk[0-9]{1,2})p([0-9]{1,3})$")
-_SUBDOSAR_LOC_RX = re.compile(r"^linuxrootfs[1-9]$")
-_NUME_BLK_RX = re.compile(r"\(([^)]*)\)")
-
-
-def _campuriCmdline(text):
-	"""{cheie: valoare} din /proc/cmdline; None cand o cheie a locului apare de doua ori (linie neclara)."""
-	p = {}
-	for cuvant in (text or "").split():
-		if "=" not in cuvant:
-			continue
-		cheie, valoare = cuvant.split("=", 1)
-		if cheie in p and cheie in ("kexec", "root", "rootsubdir", "kernel", "blkdevparts"):
-			return None
-		p[cheie] = valoare
-	return p
-
-
-def _numeDinBlkdevparts(blkdevparts, disc):
-	"""[nume partitie 1, 2, ...] ale discului `disc` din blkdevparts=mmcblk0:1M(boot),...,-(userdata); [] fara el."""
-	for parte in (blkdevparts or "").split(";"):
-		if ":" not in parte:
-			continue
-		d, lista = parte.split(":", 1)
-		if d == disc:
-			return [m.group(1) for m in (_NUME_BLK_RX.search(x) for x in lista.split(",")) if m]
-	return []
-
-
-def _numeGpt(nume, sysBlock=SYS_CLASS_BLOCK):
-	"""PARTNAME din /sys/class/block/<nume>/uevent (tabela GPT); "" cand lipseste."""
-	try:
-		with open(posixpath.join(sysBlock, nume, "uevent"), encoding="utf-8", errors="replace") as f:
-			for rand in f:
-				if rand.startswith("PARTNAME="):
-					return rand.strip().split("=", 1)[1]
-	except Exception:
-		pass
-	return ""
-
-
-def partitiiGptPeDisc(disc, sysBlock=SYS_CLASS_BLOCK):
-	"""{nume dispozitiv: PARTNAME} numai de pe discul cerut; si sysfs vechi, fara class/block.
-	Pe nucleele fara PARTNAME, blkid citeste numai aceste partitii, fara cache sau cautarea altor discuri.
-	Probele cu sysfs propriu nu citesc dispozitivele calculatorului."""
-	if not re.fullmatch(r"mmcblk[0-9]{1,2}", disc):
-		return {}
-	vechi = posixpath.join(posixpath.dirname(posixpath.dirname(sysBlock)), "block", disc)
-	try:
-		nume = os.listdir(sysBlock)
-	except OSError:
-		try:
-			nume = os.listdir(vechi)
-		except OSError:
-			return {}
-	nume = sorted(n for n in nume if re.fullmatch(re.escape(disc) + r"p[1-9][0-9]{0,2}", n))
-	if not nume or len(nume) > 64:
-		return {}
-	rez = {}
-	for n in nume:
-		eticheta = _numeGpt(n, sysBlock)
-		if not eticheta:
-			eticheta = _numeGpt(n, vechi)
-		rez[n] = eticheta
-	if sysBlock == SYS_CLASS_BLOCK and any(not n for n in rez.values()):
-		try:
-			date = subprocess.check_output(["blkid", "-c", "/dev/null", "-o", "export"] +
-				["/dev/" + n for n in nume], stderr=subprocess.DEVNULL, timeout=5).decode("utf-8", "replace")
-			for bloc in date.split("\n\n"):
-				campuri = dict(r.split("=", 1) for r in bloc.splitlines() if "=" in r)
-				n = campuri.get("DEVNAME", "")[5:] if campuri.get("DEVNAME", "").startswith("/dev/") else ""
-				if n in rez and not rez[n]:
-					rez[n] = campuri.get("PARTLABEL", "")
-		except (OSError, ValueError, subprocess.SubprocessError):
-			pass
-	return rez
-
-
-def _unicaGpt(partitii, eticheta):
-	gasite = ["/dev/" + n for n, v in partitii.items() if v == eticheta]
-	return gasite[0] if len(gasite) == 1 else ""
-
-
-def _userdataPeDisc(campuri, disc, sysBlock=SYS_CLASS_BLOCK, gpt=None):
-	"""/dev/<disc>pN pentru partitia numita exact „userdata” a discului, din blkdevparts sau din GPT; "" cand nu e una
-	singura."""
-	nume = _numeDinBlkdevparts(campuri.get("blkdevparts", ""), disc)
-	gasite = ["/dev/%sp%d" % (disc, i + 1) for i, n in enumerate(nume) if n == "userdata"]
-	if not nume:
-		return _unicaGpt(partitiiGptPeDisc(disc, sysBlock) if gpt is None else gpt, "userdata")
-	return gasite[0] if len(gasite) == 1 else ""
-
-
-def locIntern(cmdline=None, sysBlock=SYS_CLASS_BLOCK):
-	"""Locul intern sigur al receptorului (vezi LOCUL INTERN): {"dispozitiv": /dev/mmcblkXpN (userdata/data), "fel": "aceeasi" sau
-	"alta", "subdosar": linuxrootfsN sau ""}; None cand nu exista (kexec, radacina in afara eMMC, fara userdata, userdata
-	chiar nucleul, linie de comanda neclara) sau la orice eroare."""
-	try:
-		campuri = _campuriCmdline(_citesteCmdline() if cmdline is None else cmdline)
-		if campuri is None or "kexec" in campuri:
-			return None
-		root, kernel, sub = campuri.get("root", ""), campuri.get("kernel", ""), campuri.get("rootsubdir", "")
-		m = _MMC_PARTITIE_RX.match(root)
-		if not m:
-			return None
-		if "blkdevparts" in campuri and not _numeDinBlkdevparts(campuri["blkdevparts"], m.group(1)):
-			return None
-		# O singura citire pe apel, fara cache: numele folosite provin din aceeasi tabela.
-		gpt = partitiiGptPeDisc(m.group(1), sysBlock) if not campuri.get("blkdevparts") else {}
-		userdata = _userdataPeDisc(campuri, m.group(1), sysBlock, gpt)
-		if not userdata and not campuri.get("blkdevparts") and not sub:
-			# DM900/DM920: librecovery creeaza kernel p1, rootfs p2, data p3.
-			# Jurnalele confirma /data ext4 separat; nu presupunem rolul dupa numarul partitiei.
-			prefix = "/dev/" + m.group(1) + "p"
-			if (root == prefix + "2" and kernel in ("", prefix + "1") and
-					_unicaGpt(gpt, "kernel") == prefix + "1" and _unicaGpt(gpt, "rootfs") == root and
-					_unicaGpt(gpt, "data") == prefix + "3"):
-				return {"dispozitiv": prefix + "3", "fel": "alta", "subdosar": ""}
-		if not userdata or userdata == kernel:
-			return None
-		if userdata == root:
-			if not _SUBDOSAR_LOC_RX.match(sub):
-				return None
-			return {"dispozitiv": userdata, "fel": "aceeasi", "subdosar": sub}
-		if sub:
-			# HD51 locul 1: linuxrootfs1 este in p3 linuxrootfs, userdata separata in p8.
-			if (campuri.get("blkdevparts") or sub != "linuxrootfs1" or
-					_unicaGpt(gpt, "linuxrootfs") != root or _unicaGpt(gpt, "linuxkernel") != kernel):
-				return None
-		return {"dispozitiv": userdata, "fel": "alta", "subdosar": ""}
-	except Exception:
-		return None
-
-
-def _acelasiDispozitiv(a, b, realpath=os.path.realpath):
-	try:
-		return bool(a) and bool(b) and (a == b or posixpath.normpath(realpath(a)) == posixpath.normpath(realpath(b)))
-	except Exception:
-		return False
-
-
-def _peLocIntern(reala, dispozitivReal, punct, peRadacina, cmdline, realpath, stat, montari, montare, sysBlock):
-	"""True cand `reala` sta in locul intern sigur (vezi LOCUL INTERN). peRadacina: folderul are acelasi st_dev ca /."""
-	li = locIntern(cmdline, sysBlock)
-	if not li or punct == "/" or not _acelasiDispozitiv(dispozitivReal, li["dispozitiv"], realpath):
-		return False
-	if li["fel"] == "alta":
-		# Partitia ext4 intreaga are inodul radacinii 2. Un bind al unui subdosar ar pune copia
-		# in alt loc decat cel cautat la prima pornire, chiar daca dispozitivul este cel bun.
-		try:
-			return not peRadacina and montare[2] == "ext4" and stat(punct).st_ino == 2
-		except (OSError, AttributeError):
-			return False
-	if not peRadacina:
-		return False
-	loc = posixpath.join(punct, li["subdosar"])
-	try:
-		if posixpath.normpath(realpath(loc)) != loc:
-			return False
-		if montari is not None and montareaCaii(loc, montari) != montare:
-			return False
-		if _cheie(stat(loc)) != _cheie(stat("/")) or _cheie(stat("/"))[1] is None:
-			return False
-	except Exception:
-		return False
-	return not inLoculPornit(reala, punct, stat)
-
-
-def monteazaLocIntern(li, punct=PUNCT_LOC_INTERN, textMontari=None, ruleaza=subprocess.call, realpath=os.path.realpath):
-	"""Monteaza partitia locului intern (intreaga) in `punct`, daca nu e deja acolo. (punct, None) sau (None, motiv). Nu
-	monteaza peste altceva."""
-	try:
-		if not li:
-			return None, "fara loc intern"
-		if textMontari is None:
-			with open("/proc/mounts", encoding="utf-8", errors="surrogateescape") as f:
-				textMontari = f.read()
-		for dispozitiv, p, tip in citesteMontari(textMontari):
-			if posixpath.normpath(p) == punct:
-				if _acelasiDispozitiv(dispozitiv, li["dispozitiv"], realpath):
-					if tip != "ext4" or os.stat(punct).st_ino != 2:
-						return None, "montarea nu e partitia intreaga"
-					return punct, None
-				return None, "punctul e ocupat de %s" % dispozitiv
-		os.makedirs(punct, exist_ok=True)
-		if ruleaza(["/bin/mount", "-t", "ext4", "-o", "rw,noatime", li["dispozitiv"], punct], stdin=subprocess.DEVNULL,
-				stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
-			try:
-				os.rmdir(punct)
-			except OSError:
-				pass
-			return None, "montarea a cazut"
-		return punct, None
-	except Exception as e:
-		return None, "montarea: %s" % e.__class__.__name__
-
-
-def demonteazaLocIntern(punct=PUNCT_LOC_INTERN, textMontari=None, ruleaza=subprocess.call):
-	"""Demonteaza locul intern (numai punctul nostru); True cand nu mai e montat."""
-	try:
-		if textMontari is None:
-			with open("/proc/mounts", encoding="utf-8", errors="surrogateescape") as f:
-				textMontari = f.read()
-		if not any(posixpath.normpath(p) == punct for _d, p, _t in citesteMontari(textMontari)):
-			return True
-		if ruleaza(["/bin/umount", punct], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-				stderr=subprocess.DEVNULL) != 0:
-			return False
-		try:
-			os.rmdir(punct)
-		except OSError:
-			pass
-		return True
-	except Exception:
-		return False
-
-
-def verificaMediuScriere(cale, textMontari=None, realpath=os.path.realpath, stat=os.stat, cmdline=None,
-		sysBlock=SYS_CLASS_BLOCK, cuLocIntern=False):
+def verificaMediuScriere(cale, textMontari=None, realpath=os.path.realpath, stat=os.stat, cmdline=None):
 	"""(permis, motiv, dispozitiv, punct_montare) pentru folderul cu kernel.bin si rootfs.tar.bz2.
 	Refuza tot ce sta pe eMMC, pe dispozitivul radacinii sau pe ceva necunoscut; orice eroare inseamna refuz.
 	kernel.bin si rootfs.tar.bz2 trebuie sa stea pe aceeasi montare ca folderul: o legatura spre /root nu trece.
-	Exceptiile: locul kexec de pe stick, cu folderul in afara dosarului locului (vezi LOCUL KEXEC DE PE STICK), si locul
-	intern sigur (vezi LOCUL INTERN, PERMIS_INTERN), numai cand il cere apelantul (cuLocIntern: „Imagine nouă” de pe
-	internet; ecranul „Imagine nouă de pe stick” ramane cum era); `cmdline` (/proc/cmdline) si `sysBlock` le dau probele."""
+	Singura exceptie la „dispozitivul radacinii”: locul kexec de pe stick, cu folderul in afara dosarului locului
+	(vezi LOCUL KEXEC DE PE STICK; `cmdline`: /proc/cmdline, dat de probe)."""
 	try:
 		reala = posixpath.normpath(realpath(cale))
 		if not reala.startswith("/"):
@@ -416,29 +176,20 @@ def verificaMediuScriere(cale, textMontari=None, realpath=os.path.realpath, stat
 		if dispozitiv.startswith("/dev/"):
 			dispozitivReal = posixpath.normpath(realpath(dispozitiv))
 		peLocKexec = False
-		peLocIntern = False
 		if devFolder == devRadacina:
-			if _peLocKexecInAfara(reala, dispozitivReal, punct, cmdline, realpath, stat, montari, montare):
-				peLocKexec = True
-			elif cuLocIntern and \
-					_peLocIntern(reala, dispozitivReal, punct, True, cmdline, realpath, stat, montari, montare, sysBlock):
-				peLocIntern = True
-			else:
+			if not _peLocKexecInAfara(reala, dispozitivReal, punct, cmdline, realpath, stat, montari, montare):
 				return False, REFUZ_INTERN, dispozitiv, punct
-		elif cuLocIntern and dispozitivReal.startswith("/dev/mmcblk") and \
-				_peLocIntern(reala, dispozitivReal, punct, False, cmdline, realpath, stat, montari, montare, sysBlock):
-			peLocIntern = True
+			peLocKexec = True
 		if punct == "/":
 			return False, REFUZ_INTERN, dispozitiv, punct
 		for d in (dispozitiv, dispozitivReal):
-			if (d.startswith("/dev/mmcblk") and not peLocIntern) or d == "/dev/root":
+			if d.startswith("/dev/mmcblk") or d == "/dev/root":
 				return False, REFUZ_INTERN, dispozitiv, punct
 		for nume in FISIERE_IMAGINE:
 			fisier = posixpath.join(reala, nume)
 			fisierReal = posixpath.normpath(realpath(fisier))
 			montareFisier = montareaCaii(fisierReal, montari)
-			if (peLocKexec or peLocIntern) and fisierReal != fisier and montareFisier == montare and \
-					inLoculPornit(fisierReal, punct, stat):
+			if peLocKexec and fisierReal != fisier and montareFisier == montare and inLoculPornit(fisierReal, punct, stat):
 				# o legatura din folderul bun spre un fisier din dosarul locului pornit: acolo se sterge intai
 				return False, REFUZ_INTERN, dispozitiv, punct
 			if fisierReal == fisier and montareFisier == montare:
@@ -447,8 +198,6 @@ def verificaMediuScriere(cale, textMontari=None, realpath=os.path.realpath, stat
 			if montareFisier != montare or devFisier != devFolder:
 				motiv = REFUZ_INTERN if devFisier == devRadacina else REFUZ_NECUNOSCUT
 				return False, motiv, montareFisier[0], montareFisier[1]
-		if peLocIntern:
-			return True, PERMIS_INTERN, dispozitiv, punct
 		if tip == "tmpfs":
 			return True, PERMIS_RAM, dispozitiv, punct
 		if _USB_RX.match(dispozitivReal):

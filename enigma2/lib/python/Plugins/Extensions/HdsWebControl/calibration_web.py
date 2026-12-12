@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Same calibration patterns in web preview and fullscreen receiver OSD."""
 import html
-import hashlib
 
 
 def N_(text):
@@ -12,9 +11,7 @@ def N_(text):
 LABELS = {"TITLE": N_("Display calibration"), "SHOW": N_("Show on receiver"), "CLOSE": N_("Close on receiver"),
 	"NOTE": N_("The browser preview is scaled and can show different colours. Judge the fullscreen receiver pattern on the display."),
 	"COLOUR": N_("Colour"), "DELAY": N_("Audio delay (ms)"), "SAVE": N_("Save"),
-	"PCM": N_("PCM"), "BITSTREAM": N_("Bitstream"),
-	"INSTALL": N_("Instalează semnalele de calibrare"),
-	"MISSING": N_("Lipsesc semnale video. Le poți instala din feed; locul liber este verificat înainte de instalare.")}
+	"PCM": N_("PCM"), "BITSTREAM": N_("Bitstream")}
 TEXTE_PAGINA = {"html": (), "js": ()}
 
 
@@ -42,7 +39,6 @@ def state():
 	from Screens import HdsCalibrare as S
 	active = S.ACTIVE
 	media = _media()
-	if media.MEDIA:media.requestMedia()
 	keys = [p[0] for p in media.MEDIA]
 	patterns = []
 	for key, title, help in _model().PATTERNS+media.MEDIA:
@@ -51,7 +47,6 @@ def state():
 		patterns.append([key, _c()._t(title), _c()._t(help), native])
 	return {"result": True, "patterns": patterns,
 		"delays": media.delayState(),
-		"assets_missing": bool(media.MEDIA) and media.assetsMissing(), "installation": media.installationState() if media.MEDIA else None,
 		"active": active is not None, "key": active.key if active else "ebu", "variant": active.variant if active else 0,
 		"width": active.width if active else 1280, "height": active.height if active else 720}
 
@@ -105,87 +100,19 @@ def rute(baza, resource):
 	class Media(baza):
 		def render_GET(self, request):
 			key = _c().argumente(request, ("key",), 32).get("key", "")
-			from twisted.web.server import NOT_DONE_YET
-			alive = [True]
-			def ready(result):
-				if not alive[0]:return
-				path = result.get("path")
-				if not path:
-					request.write(self._eroare(request, _c()._t("Calibration video unavailable for this output mode."), 404))
-					request.finish()
-					return
-				from twisted.web.static import File
-				response = File(path).render_GET(request)
-				if response is not NOT_DONE_YET:
-					request.write(response);request.finish()
-			cancel = _media().requestMedia(ready, key)
-			def gone(failure):
-				alive[0] = False
-				cancel()
-				return None
-			if hasattr(request, "notifyFinish"):request.notifyFinish().addErrback(gone)
-			return NOT_DONE_YET
+			path = _media().mediaPath(key)
+			if not path:return self._eroare(request, _c()._t("Calibration video unavailable for this output mode."), 404)
+			from twisted.web.static import File
+			return File(path).render_GET(request)
 	class Delay(baza):
 		schimbaCeva = True
 		def render_POST(self, request):
 			return self._raspunde(request, delay(_c().argumente(request, ("kind", "value", "save"), 32)))
-	class Install(baza):
-		schimbaCeva = True
-		_target = None
-		_epoch = 0
-		def render_POST(self, request):
-			self._epoch += 1
-			epoch = self._epoch
-			from . import extensii_web as E
-			from twisted.internet.defer import Deferred
-			from twisted.web.server import NOT_DONE_YET
-			args = _c().argumente(request, ("pas", "cod"), 128)
-			M = E.Mediu()
-			if args.get("pas") == "renunta":
-				if self._target:E._comun().uita("calibration-install", self._target)
-				self._target = None
-				return self._raspunde(request, E._doiPasi(request, args, "calibration-install", _media().PACKAGE, "", "", None, None))
-			refusal = E._inceput(request, M)
-			if refusal:return self._raspunde(request, refusal)
-			done = Deferred()
-			alive = [True]
-			def ready(result):
-				if not alive[0]:return None
-				if epoch != self._epoch:return E._comun().codGresit()
-				plan, error = result
-				if error:return E._refuzPlan(error)
-				# The browser code must authorize this exact destination and package versions.
-				identity = repr((plan.get("calibrare_loc"), plan.get("argumente"), plan.get("tinte")))
-				target = _media().PACKAGE + ":" + hashlib.sha256(identity.encode("utf-8")).hexdigest()
-				if args.get("pas") == "intreaba":
-					if self._target:E._comun().uita("calibration-install", self._target)
-					self._target = target
-				elif target != self._target:
-					if self._target:E._comun().uita("calibration-install", self._target)
-					self._target = None
-					return E._comun().codGresit()
-				return E._pornestePlan(request, args, M,
-					plan["catalog_calibrare"], "calibration-install", target, plan)
-			def send(data):
-				if not alive[0]:return
-				try:
-					request.write(self._raspunde(request, data))
-					request.finish()
-				except Exception:pass
-			done.addCallback(ready).addCallback(send)
-			done.addErrback(lambda failure: send({"result": False, "message": _c()._t("Nu s-a putut pregăti instalarea semnalelor de calibrare. Încearcă din nou.")}))
-			cancel = _media().requestInstallPlan(done.callback)
-			def gone(failure):
-				alive[0] = False
-				if cancel:cancel()
-				return None
-			if hasattr(request, "notifyFinish"):request.notifyFinish().addErrback(gone)
-			return NOT_DONE_YET
 	class Page(resource.Resource):
 		isLeaf = True
 		def render_GET(self, request):return _c().pagina(request, page)
 	return {b"calibration": State(), b"calibration-show": Show(), b"calibration-preview": Preview(),
-		b"calibration-media": Media(), b"calibration-delay": Delay(), b"calibration-install": Install()}, {b"calibration": Page()}
+		b"calibration-media": Media(), b"calibration-delay": Delay()}, {b"calibration": Page()}
 
 
 def page(style, config):
@@ -199,11 +126,10 @@ PAGE = '''<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport"
 <title>__TITLE__</title><style>__STYLE__ main{max-width:1100px;margin:auto} img{width:100%;background:black} button,select{margin:8px}</style></head>
 <body><main><h1>__TITLE__</h1><select id="test"></select><label>__COLOUR__ <input id="variant" type="number" min="0" max="4" value="0"></label>
 <button id="show">__SHOW__</button><button id="close">__CLOSE__</button><p id="help"></p><p>__NOTE__</p>
-<div id="assets"><p>__MISSING__</p><button id="installAssets">__INSTALL__</button></div><p id="installProgress" role="status"></p>
 <img id="preview" alt=""><video id="videoPreview" style="width:100%;display:none" controls loop muted playsinline></video>
 <fieldset><legend>__DELAY__</legend><label>__PCM__ <input id="pcm" type="number" min="-1000" max="1000" step="5"></label>
 <label>__BITSTREAM__ <input id="bitstream" type="number" min="-1000" max="1000" step="5"></label><button id="saveDelay">__SAVE__</button></fieldset>
-<p id="message" role="status"></p><p id="mesaj" role="status"></p><div id="confirmare" class="card ascuns"></div></main><script>__SCRIPT__
+<p id="message" role="status"></p></main><script>__SCRIPT__
 var patterns=[], stateNow=null;
 function preview(){var k=document.getElementById('test').value,v=document.getElementById('variant').value;
  var p=patterns.find(function(p){return p[0]===k;})||[], video=document.getElementById('videoPreview');
@@ -211,12 +137,7 @@ function preview(){var k=document.getElementById('test').value,v=document.getEle
  if(p[3]){video.src=adresa('/api/calibration-media?key='+encodeURIComponent(k));}
  else {video.pause();video.removeAttribute('src');video.load();document.getElementById('preview').src=adresa('/api/calibration-preview?key='+encodeURIComponent(k)+'&variant='+encodeURIComponent(v));}
  document.getElementById('help').textContent=p[2]||'';}
-function updateDelays(d){var wasMissing=stateNow&&stateNow.assets_missing;stateNow=d;patterns=d.patterns||patterns;
- document.getElementById('assets').hidden=!d.assets_missing;var job=d.installation||{};
- document.getElementById('installAssets').disabled=!!job.busy;
- document.getElementById('installProgress').textContent=[job.title,job.message].filter(Boolean).join(' ');
- if(wasMissing&&!d.assets_missing){preview();}
- ['pcm','bitstream'].forEach(function(k){var e=document.getElementById(k),s=(d.delays||{})[k]||{};
+function updateDelays(d){stateNow=d;['pcm','bitstream'].forEach(function(k){var e=document.getElementById(k),s=(d.delays||{})[k]||{};
  e.disabled=!d.active||!s.available;if(document.activeElement!==e){e.value=s.value||0;}});document.getElementById('saveDelay').disabled=!d.active;}
 function apply(close){var q=new URLSearchParams({key:document.getElementById('test').value,variant:document.getElementById('variant').value,close:close?'1':'0'});
  return cerere('/api/calibration-show','POST',q)
@@ -230,6 +151,5 @@ document.getElementById('test').onchange=preview;document.getElementById('varian
 document.getElementById('show').onclick=function(){apply(false);};document.getElementById('close').onclick=function(){apply(true);};
 ['pcm','bitstream'].forEach(function(k){document.getElementById(k).onchange=function(){changeDelay(k,false);};});
 document.getElementById('saveDelay').onclick=function(){['pcm','bitstream'].forEach(function(k){if(!document.getElementById(k).disabled){changeDelay(k,true);}});};
-document.getElementById('installAssets').onclick=function(){cuConfirmare('/api/calibration-install',new URLSearchParams(),function(d){document.getElementById('message').textContent=d.message||'';});};
 setInterval(function(){if(!document.hidden){cerere('/api/calibration').then(updateDelays).catch(nimicNuRaspunde);}},2000);
 </script></body></html>'''

@@ -189,7 +189,7 @@ def setariDisponibile():
 		from Components.HdsAfisajStapan import TITLU
 		comune = (("stapan_afisaj", TITLU, A.alegeriStapanAfisaj),) + comune
 	if getattr(A, "monocromDisponibil", lambda: False)():
-		comune = comune + (("mono_hds", N_("Tema HD Satelit pe afișajul monocrom"), A.alegeriMonocrom),)
+		comune = comune + (("mono_hds", "Tema HD Satelit pe afișajul monocrom", A.alegeriMonocrom),)
 	if getattr(A, "colorConfigurabil", A.esteColor)():
 		return comune + tuple((k, e, getattr(A, a)) for k, e, a in SETARI_COLOR) + leduri
 	return comune + leduri

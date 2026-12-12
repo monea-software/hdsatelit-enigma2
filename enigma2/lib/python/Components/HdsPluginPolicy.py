@@ -14,9 +14,6 @@ OPTIONAL = {
 }
 DIRECTORY = '/usr/lib/enigma2/python/Plugins/'
 REGISTRY = '/etc/enigma2/hds-pluginuri-eliminate.json'
-# AS540: the web browser removed by the user stays removed (NAV10 marker; the hds-navigator postinst deletes it)
-NAVIGATOR = 'hds-navigator'
-NAVIGATOR_REMOVED = '/etc/enigma2/hds-navigator-scos'
 NAME = re.compile(r'^enigma2-plugin-(?:extensions|systemplugins|skins|picons|settings|drivers|display)-[a-z0-9][a-z0-9+.\-]{0,100}\Z')
 PROTECTED = frozenset(('enigma2-plugin-extensions-pictureplayer', 'enigma2-plugin-systemplugins-hotplug', 'enigma2-plugin-systemplugins-videomode',
 	'enigma2-plugin-systemplugins-skinselector', 'enigma2-plugin-extensions-hdswebcontrol',
@@ -53,8 +50,7 @@ def option(name, rad='/'):
 		try:
 			from Components.config import config
 			return bool(getattr(config.usage, name).value)
-		except (AttributeError, ImportError, KeyError):
-			# AS540: ConfigSubsection.__getattr__ da KeyError pentru o cheie lipsa (actualizarea o citeste acum din "/")
+		except (AttributeError, ImportError):
 			pass
 	try:
 		with open(path(rad, '/etc/enigma2/settings'), encoding='utf-8') as f:
@@ -90,31 +86,10 @@ def present(rad, rel):
 	return any(os.path.isfile(path(rad, DIRECTORY + rel + '/plugin' + suffix)) for suffix in ('.py', '.pyc', '.pyo', '.so'))
 
 
-def navigatorRemoved(rad='/'):
-	"""AS540: the user removed hds-navigator (NAVIGATOR_REMOVED, written by the package postrm and by the extension
-	manager); HdsLimbaRestaurare.navigatorAutomat reads the same file"""
-	return os.path.isfile(path(rad, NAVIGATOR_REMOVED))
-
-
-def rememberNavigatorRemoved(rad='/'):
-	"""AS540: hds-navigator removed from the extension manager (TV or web). The postrm of 0.7.0-r50..r52 stopped at
-	"install -d" (no install command on the receiver, set -e) before writing the marker, so NAV10 put the browser back
-	at the next GUI start or zap. True when written now."""
-	p = path(rad, NAVIGATOR_REMOVED)
-	if os.path.isfile(p):
-		return False
-	os.makedirs(os.path.dirname(p), exist_ok=True)
-	with open(p, 'a'):
-		pass
-	return True
-
-
 def recommendationOptions(rad='/'):
-	# AS540: the browser the user removed is not brought back as a recommendation of an updated package (hdsatelit-base
-	# recommends hds-navigator); an explicit choice, so without the hds_pluginuri_pastreaza option
-	names = {NAVIGATOR} if navigatorRemoved(rad) else set()
-	if option('hds_pluginuri_pastreaza', rad):
-		names |= removed(rad) | {n for n, rel in OPTIONAL.items() if not present(rad, rel)}
+	if not option('hds_pluginuri_pastreaza', rad):
+		return []
+	names = removed(rad) | {n for n, rel in OPTIONAL.items() if not present(rad, rel)}
 	return ['--add-ignore-recommends=' + n for n in sorted(names)]
 
 

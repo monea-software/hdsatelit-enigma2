@@ -526,12 +526,7 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 		if A.opkg_ocupat(rad) or _actualizare_in_lucru(A):
 			return amanat()
 		if pe_stick:
-			# STK0612A: garda chiar inainte de opkg: stickul montat, legatura stabila legatura (nu dosar), destinatia opkg
-			# calea reala a stickului; altfel nimic (AS543: o instalare pornita singura scria in memoria interna)
-			oprit = S.destinatieGata(rad)
-			if oprit:
-				print("[HdsLimbaRestaurare] pe stick nu se instaleaza acum: %s" % oprit)
-				return amanat()
+			S.puneDestinatiaOpkg(rad, True)
 			_r()._ruleaza(comanda + ["install", "-d", S.DEST] + cai, 1800)
 			S.dupaInstalare(rad)
 		else:
@@ -849,30 +844,6 @@ def _pastreazaPornirea(limba):
 	# Numai fisiere si legaturi pe disc, fara acces la arborele config.
 	pastreaza(limba=limba)
 	_stick().repara()
-	_mutaInterne()
-
-
-def _mutaInterne():
-	"""STK0612A (AS543): pachetele ajunse pe stick din 0.8.0 care nu merg de acolo (modulele de acces si bibliotecile lor,
-	limbile, ajutorul, OCR-ul, partile imaginii) trec singure in memoria interna cand incap; pe firul pornirii, numai cand nu
-	lucreaza alt opkg si nici actualizarea. Nu arunca."""
-	try:
-		A = _actualizari()
-		if A.opkg_ocupat("/") or _actualizare_in_lucru(A):
-			return None
-	except Exception as e:
-		print("[HdsLimbaRestaurare] mutarea in memoria interna: %r" % (e,))
-		return None
-	try:
-		try:
-			from Components.HdsPluginuriImagine import pacheteImagine
-			imagine = pacheteImagine("/")
-		except Exception:
-			imagine = ()
-		return _stick().mutaInterne(None, imagine)
-	except Exception as e:
-		print("[HdsLimbaRestaurare] mutarea in memoria interna: %r" % (e,))
-		return None
 
 
 def _dupaPastrare(rez, eroare):

@@ -265,7 +265,6 @@ class IpkgComponent:
 		self._decoder = None
 		# HDSatelit 0.7.5: what opkg remove leaves behind (.pyc, __pycache__) is cleaned at the end, before EVENT_DONE
 		self._pycRamase = None
-		self._componenteTema = None
 		self._inventarToken = 0
 		self._inventar = None
 		self._inventarCeas = None
@@ -324,8 +323,7 @@ class IpkgComponent:
 		self._execute(program, arguments, [])
 
 	def _execute(self, program, arguments, prefix):
-		if arguments[0] == 'remove' or (arguments[0] in ('install', 'upgrade') and
-			os.path.isdir('/usr/lib/enigma2/python/Components')):
+		if arguments[0] == 'remove':
 			# Lista fisierelor trebuie citita inainte de stergere, dar nu pe UI.
 			self._startPyc(program, list(arguments), list(prefix))
 			return
@@ -342,13 +340,6 @@ class IpkgComponent:
 			try:
 				_pastreazaComune(arguments)
 				rezultat['pyc'] = _pycInainte(arguments)
-				if not any(o in arguments for o in ('--noaction', '--download-only')) and self._componenteTema is None:
-					from Components.HdsComponenteTema import salveaza, restaureaza
-					rezultat['tema'] = salveaza()
-					if self._asteptare is not stare:
-						restaureaza(rezultat.pop('tema', None))
-			except Exception as e:
-				rezultat['eroare'] = type(e).__name__
 			finally:
 				rezultat['gata'] = True
 		try:
@@ -430,11 +421,6 @@ class IpkgComponent:
 				a['ceas'].start(20, True)
 				return
 			self._cancelWait()
-			if a['rezultat'].get('eroare'):
-				print('[Ipkg] theme components could not be saved:', a['rezultat']['eroare'])
-				self._termina(-1)
-				return
-			self._componenteTema = a['rezultat'].get('tema') or self._componenteTema
 			self._executePregatit(a['program'], a['argumente'], a['prefix'], a['rezultat'].get('pyc'))
 			return
 		S = _surse()
@@ -617,24 +603,6 @@ class IpkgComponent:
 	def _termina(self, retval):
 		if getattr(self, '_finalFundal', None) is not None:
 			return
-		if self._componenteTema is not None:
-			precedent = getattr(self, '_functieFinalFundal', None)
-			def puneComponente():
-				from Components.HdsComponenteTema import restaureaza
-				stare, self._pycRamase = self._pycRamase, None
-				if stare:
-					_pycDupa(stare)
-				copie, self._componenteTema = self._componenteTema, None
-				try:
-					puse = restaureaza(copie)
-				except Exception:
-					print('[Ipkg] theme component copy kept for recovery:', copie)
-					raise
-				if puse:
-					print('[Ipkg] theme components restored:', ', '.join(puse))
-				if precedent is not None:
-					precedent()
-			self._functieFinalFundal = puneComponente
 		functie, self._functieFinalFundal = getattr(self, '_functieFinalFundal', None), None
 		if functie is not None:
 			# Folosit de descarcarea listelor: niciun EVENT_DONE inaintea pazei semnaturii.

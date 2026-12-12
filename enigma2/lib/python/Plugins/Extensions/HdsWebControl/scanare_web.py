@@ -612,8 +612,7 @@ def _campuriSatelit(S, fel, v):
 			[{"cod": str(p), "text": nume or S.text_pozitie(p)} for p, nume in sateliti],
 			[p for p in alese if p in [str(x) for x in pozitii]])
 		campuri.append(camp)
-	if (fel in ("transponder", "satelit", "manual", "operator", "mai_multi") and hasattr(S, "GOLIRE")
-			and S.permite_golire(fel, v.get("operator"))):
+	if fel in ("transponder", "satelit", "manual", "operator", "mai_multi") and hasattr(S, "GOLIRE"):
 		camp = _camp("golire", _t("Golire înainte de căutare"), "lista", _optiuni(S.GOLIRE), str(v.get("golire", "no")))
 		_valoareInLista(camp)
 		v["golire"] = camp["valoare"]
@@ -930,9 +929,6 @@ def _citesteDialog(dlg):
 	except AttributeError:
 		gata = False                # starea se pune abia la pornirea cautarii (CScan.doRun)
 	st["gata"] = gata
-	if getattr(cscan, "hdsOperatorCriteriu", None) is not None:
-		st["operator"] = cscan.hdsOperatorCriteriu.get("id", "")
-		st["incompleta"] = bool(gata and not (getattr(cscan, "hdsOperatorStare", None) or {}).get("complet"))
 	st["confirm_result"] = bool(gata and getattr(cscan, "confirmResults", False) and not cscan.confirmResolved)
 	st["keep_label"] = _t("Keep and play")
 	st["dab_dupa_terestru"] = bool(gata and getattr(dlg, "hdsDabDupaTerestru", lambda: False)())
@@ -1346,8 +1342,6 @@ def porneste(scaner, fel, cerere=None, confirmat=False):
 			from enigma import eDVBFrontendParametersSatellite
 			lista = [{"transponders": [M.in_parametri(eDVBFrontendParametersSatellite, tp) for tp in rez["transpondere"]],
 				"feid": rez["slot"], "flags": rez["flags"], "hds_fel": "satelit/%s" % fel}]   # felul, pentru /api/scan-latest
-			if "hds_operator" in rez:
-				lista[0]["hds_operator"] = rez["hds_operator"]
 			# cu motor, mai multi sateliti pe rand: cate o trecere pe satelit, ca pe televizor (ScanerMaiMultiSateliti)
 			if fel == "mai_multi" and hasattr(M, "treceri_pe_satelit") and M.roteste(M._nimmanager(), rez["slot"]):
 				treceri = M.treceri_pe_satelit(lista[0]["transponders"], rez["slot"], rez["flags"], lista[0]["hds_fel"])

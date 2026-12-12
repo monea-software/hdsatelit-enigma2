@@ -54,7 +54,6 @@
 import os
 import sys
 import time
-import threading
 
 from Components.DishMath import orbitalToDegrees
 from Components import HdsMotorViteza as V
@@ -200,102 +199,25 @@ def desenDinSpate():
 # (acelasi calcul ca nucleul, DishMath). O limita a motorului pusa din "Rotirea antenei", cu pozitia stiuta (HdsMotorComenzi,
 # jurnalul limitelor), se marcheaza pe bolta; satelitii de dincolo de ea sau de sub orizont sunt "in afara".
 CALE_LAMEDB = "/etc/enigma2/lamedb"
-class _PozitiiLamedb:
-	"""Un singur cititor de fisiere, fara acces la enigma sau la obiectele interfetei.
+_pozitii_lamedb = {"cheie": None, "pozitii": frozenset()}
 
-	GUI cere verificarea si primeste ultimul snapshot imutabil. Nicio operatie
-	de disc si nicio asteptare dupa cititor nu se fac in cere(), in afara de
-	cererea exacta (asteapta > 0) a listelor de scanare, care asteapta o
-	verificare pornita dupa ea, cel mult asteapta secunde (FSD0412A).
-	"""
-	def __init__(self, interval=1.0):
-		self._conditie = threading.Condition()
-		self._fir = None
-		self._inchis = False
-		self._cale = None
-		self._generatie = 0
-		self._cerut = False
-		self._ocupat = False
-		self._urmatoarea = 0.0
-		self._interval = interval
-		self._cheie = None
-		self._pozitii = frozenset()
-		# cererile exacte: numarul ultimei cereri si al ultimei acoperite de o verificare terminata
-		self._exacte = 0
-		self._acoperite = 0
 
-	def cere(self, cale, asteapta=0):
-		with self._conditie:
-			if self._inchis:
-				return frozenset()
-			if cale != self._cale:
-				self._cale = cale
-				self._generatie += 1
-				self._cheie = None
-				self._pozitii = frozenset()
-				self._cerut = True
-			elif not self._ocupat and time.monotonic() >= self._urmatoarea:
-				self._cerut = True
-			numar = None
-			if asteapta and asteapta > 0:
-				# Lista de scanare vrea fisierul de acum: o verificare noua, chiar daca cea curenta
-				# a inceput inainte de cerere, fara intervalul dintre verificari.
-				self._exacte += 1
-				numar = self._exacte
-				self._cerut = True
-			if self._fir is None:
-				self._fir = threading.Thread(target=self._lucreaza, name="hds-pozitii-lamedb", daemon=True)
-				self._fir.start()
-			if self._cerut:
-				# Pe aceeasi conditie asteapta si cererile exacte: notify() ar putea trezi una din ele
-				# in locul lucratorului.
-				self._conditie.notify_all()
-			if numar is not None:
-				termen = time.monotonic() + asteapta
-				while self._acoperite < numar and not self._inchis:
-					ramas = termen - time.monotonic()
-					if ramas <= 0:
-						break
-					self._conditie.wait(ramas)
-				if self._inchis:
-					return frozenset()
-			return self._pozitii
-
-	def close(self):
-		"""Anuleaza publicarea unui rezultat tardiv, fara join pe firul GUI."""
-		with self._conditie:
-			self._inchis = True
-			self._generatie += 1
-			self._conditie.notify_all()
-
-	@staticmethod
-	def _amprenta(st):
-		# Inlocuirea atomica poate pastra data si marimea. Identitatea si ctime
-		# deosebesc noul fisier; nanosecundele prind si modificarile rapide.
-		return (st.st_dev, st.st_ino, st.st_size,
-			getattr(st, "st_mtime_ns", st.st_mtime),
-			getattr(st, "st_ctime_ns", st.st_ctime))
-
-	def _citeste(self, cale, cheie):
-		inainte = self._amprenta(os.stat(cale))
-		if inainte == cheie:
-			return cheie, None
-		pozitii = set()
+def pozitiiCuCanale(cale=None):
+	"""Pozitiile orbitale (0..3599) care au transpondere in lista de canale (lamedb 4 sau 5), citite din nou numai cand
+	fisierul se schimba. Pe bolta intreaga se deseneaza numai satelitii folositi, nu tot satellites.xml."""
+	cale = cale or CALE_LAMEDB
+	try:
+		st = os.stat(cale)
+		cheie = (cale, st.st_mtime, st.st_size)
+	except OSError:
+		return frozenset()
+	if _pozitii_lamedb["cheie"] == cheie:
+		return _pozitii_lamedb["pozitii"]
+	pozitii = set()
+	try:
 		with open(cale, encoding="utf-8", errors="replace") as f:
-			deschis = self._amprenta(os.fstat(f.fileno()))
-			# Compara ctime pe aceeasi sursa: stat si fstat pot folosi
-			# semantici diferite pentru el pe platforma probelor PC.
-			if deschis[:-1] != inainte[:-1]:
-				raise OSError("lamedb schimbat la deschidere")
 			in_transpondere = False
-			for numar, rand in enumerate(f):
-				# Cedeaza periodic GIL-ul si verifica anularea, inclusiv pe liste
-				# mari. Nu tine lacatul in timpul citirii sau parcurgerii.
-				if numar % 128 == 0:
-					time.sleep(0)
-					with self._conditie:
-						if self._inchis or cale != self._cale:
-							raise OSError("citire lamedb anulata")
+			for rand in f:
 				rand = rand.strip()
 				if rand == "transponders":
 					in_transpondere = True
@@ -312,58 +234,10 @@ class _PozitiiLamedb:
 					continue
 				if 0 <= orbital < 3600:
 					pozitii.add(orbital)
-			if self._amprenta(os.fstat(f.fileno())) != deschis:
-				raise OSError("lamedb schimbat la citire")
-		if self._amprenta(os.stat(cale)) != inainte:
-			raise OSError("lamedb inlocuit la citire")
-		return inainte, frozenset(pozitii)
-
-	def _lucreaza(self):
-		while True:
-			with self._conditie:
-				while not self._cerut and not self._inchis:
-					self._conditie.wait()
-				if self._inchis:
-					return
-				cale, generatie, cheie = self._cale, self._generatie, self._cheie
-				acopera = self._exacte
-				self._cerut = False
-				self._ocupat = True
-			try:
-				noua_cheie, pozitii = self._citeste(cale, cheie)
-			except (IOError, OSError):
-				# Pastreaza ultimul rezultat bun, dar nu memora esecul drept
-				# lista goala valida. Urmatoarea cerere va reincerca automat.
-				noua_cheie, pozitii = None, None
-			with self._conditie:
-				self._ocupat = False
-				if not self._inchis and generatie == self._generatie:
-					self._cheie = noua_cheie
-					if pozitii is not None and pozitii != self._pozitii:
-						self._pozitii = pozitii
-					self._urmatoarea = time.monotonic() + self._interval
-					# Si o eroare de citire raspunde cererii exacte: primeste ultimul rezultat bun (sau
-					# nimic, la un fisier care lipseste), ca inainte.
-					if acopera > self._acoperite:
-						self._acoperite = acopera
-						self._conditie.notify_all()
-
-
-_pozitii_lamedb = _PozitiiLamedb()
-
-
-def pozitiiCuCanale(cale=None, asteapta=0):
-	"""Snapshot imutabil al pozitiilor cu transpondere (lamedb 4/5).
-
-	Verificarea si citirea se pregatesc intr-un singur lucrator. Pana la prima
-	citire se intoarce un snapshot gol provizoriu; apelurile ulterioare primesc
-	ultima generatie completa. Obiectele native raman pe firul apelantului.
-	Desenul rotirii (TV, web) nu asteapta niciodata: se redeseneaza singur cand
-	vine snapshotul. asteapta > 0 (numai listele de scanare, care bifeaza o data,
-	la deschidere): rezultatul unei verificari pornite dupa cerere, cel mult
-	asteapta secunde; altfel ultimul snapshot bun.
-	"""
-	return _pozitii_lamedb.cere(cale or CALE_LAMEDB, asteapta)
+	except (IOError, OSError):
+		pass
+	_pozitii_lamedb["cheie"], _pozitii_lamedb["pozitii"] = cheie, frozenset(pozitii)
+	return _pozitii_lamedb["pozitii"]
 
 
 # Limitele practice (0.7.7, SCN; dorinelu, forum 795 #2676, Berlin, antena de 90 cm: "prinde pana pe la 56E si 30V"): cu

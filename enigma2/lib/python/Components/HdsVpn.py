@@ -5224,9 +5224,6 @@ LUCRARE_REPORNESTE = "reporneste"
 LUCRARE_REPORNESTE_ACUM = "reporneste-acum"
 LUCRARE_VITEZA = "viteza"
 LUCRARE_DNS = "dns"
-# WARP (44a992925): Screens/HdsVpn.py si HdsWebControl/vpn_web.py pornesc lucrarea cu numele asta; lipsea, iar Da la WARP
-# oprea interfata cu AttributeError (AS458, tamiciav7, 05.12.2026). Textul ramane cel implicit din textLucrare.
-LUCRARE_ADAUGA = "adauga"
 
 
 def _jobPorneste():

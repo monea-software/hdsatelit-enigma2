@@ -1,10 +1,7 @@
 /* Modificat de moneasoftware.com si hdsatelit.com, 2026 */
 #include <lib/nav/core.h>
-#include <lib/service/servicefcc.h>
 #include <lib/base/eerror.h>
 #include <lib/python/python.h>
-
-eNavigation *eNavigation::instance = 0;
 
 void eNavigation::serviceEvent(iPlayableService* service, int event)
 {
@@ -30,16 +27,10 @@ RESULT eNavigation::playService(const eServiceReference &service)
 {
 	if (m_video_target < 0 || m_video_target > 3)
 		return -1;
-	stopServiceForZap();
+	stopService();
 	
 	ASSERT(m_servicehandler);
-	RESULT res = 0;
-	eFCCServiceManager *fcc = eFCCServiceManager::getInstance();
-	if (m_video_target || !fcc->takePrepared(service, m_runningService))
-	{
-		fcc->cleanupFCCService();
-		res = m_servicehandler->play(service, m_runningService);
-	}
+	RESULT res = m_servicehandler->play(service, m_runningService);
 	if (m_runningService)
 	{
 		if (m_video_target && m_runningService->setTarget(m_video_target))
@@ -73,10 +64,6 @@ RESULT eNavigation::getCurrentService(ePtr<iPlayableService> &service)
 
 RESULT eNavigation::stopService(void)
 {
-	/* Standby/player exit gives background tuners back. A zap keeps predictions
-	 * until takePrepared decides whether the next channel is already ready. */
-	if (!m_video_target && !m_fcc_zapping)
-		eFCCServiceManager::getInstance()->cleanupFCCService();
 		/* check if there is a running service... */
 	if (!m_runningService)
 		return 1;
@@ -93,18 +80,8 @@ RESULT eNavigation::stopService(void)
 	return 0;
 }
 
-RESULT eNavigation::stopServiceForZap()
-{
-	bool wasZapping = m_fcc_zapping;
-	m_fcc_zapping = true;
-	int r = stopService();
-	m_fcc_zapping = wasZapping;
-	return r;
-}
-
 RESULT eNavigation::recordService(const eServiceReference &ref, ePtr<iRecordableService> &service, bool simulate)
 {
-	if (!simulate) eFCCServiceManager::getInstance()->cleanupFCCService();
 	ASSERT(m_servicehandler);
 	RESULT res = m_servicehandler->record(ref, service);
 	/* EPG (0.7.7, asistenta 058499): inregistrarea simulata reusita nu mai scrie randul (EPGImport verifica asa fiecare
@@ -184,15 +161,10 @@ eNavigation::eNavigation(iServiceHandler *serviceHandler, int video_target): m_v
 {
 	ASSERT(serviceHandler);
 	m_servicehandler = serviceHandler;
-	if (m_video_target == 0 && !instance)
-		instance = this;
 }
 
 eNavigation::~eNavigation()
 {
-	/* Withdraw before stopService can dispatch callbacks into native clients. */
-	if (instance == this)
-		instance = 0;
 	stopService();
 }
 

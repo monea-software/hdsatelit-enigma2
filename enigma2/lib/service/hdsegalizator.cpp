@@ -1592,7 +1592,6 @@ void eHdsEgalizatorMotor::deschideSesiunea(const Sursa &cerut)
 #endif
 }
 
-#if HAVE_GSTREAMER /* chemata numai din ramurile GStreamer (deschideSesiunea, deschideFlux) */
 /* iesirea: ALSA pentru posturi si pentru proba in timp real (iesirea „alsa”), altfel fisierul WAV al probei. La esec a chemat
    esec() si intoarce false. */
 bool eHdsEgalizatorMotor::deschideIesirea(Sesiune *s, const Sursa &sursa, const Sursa &cerut, std::string &placa)
@@ -1641,7 +1640,6 @@ bool eHdsEgalizatorMotor::deschideIesirea(Sesiune *s, const Sursa &sursa, const 
 	}
 	return true;
 }
-#endif
 
 void eHdsEgalizatorMotor::reiaMasurile()
 {
@@ -1659,7 +1657,6 @@ void eHdsEgalizatorMotor::reiaMasurile()
 		m_ultime_fir[i] = 0;
 }
 
-#if HAVE_GSTREAMER /* chemata numai din ramura GStreamer a lui deschideSesiunea */
 /* un post de pe internet: numai iesirea si lantul; decodeaza playbin-ul serviciului, iar mostrele vin prin mostreFlux */
 void eHdsEgalizatorMotor::deschideFlux(Sesiune *s, const Sursa &cerut)
 {
@@ -1688,7 +1685,6 @@ void eHdsEgalizatorMotor::deschideFlux(Sesiune *s, const Sursa &cerut)
 	}
 	eDebug("[HdsEgalizator] pornit: flux online, iesirea %s", s->pcm ? placa.c_str() : s->sursa.wav.c_str());
 }
-#endif
 
 void eHdsEgalizatorMotor::inchideSesiunea()
 {

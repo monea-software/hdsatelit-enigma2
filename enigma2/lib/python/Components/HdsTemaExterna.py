@@ -76,7 +76,7 @@ CONVERTOARE_NOASTRE = frozenset(("eCryptoInfo", "qatAccess", "qatEcmInfo", "qatS
 # RunningText nu e aici: imaginea il are ca fisier (Components/Renderer/RunningText.py), cu optiunile lui
 RANDATOARE_NOASTRE = frozenset(("qatRunningText", "qatNxtEvnt", "ChannelNumber", "CiModuleControl", "NextEpgInfo", "NextEvents", "PiconBg", "Rectangle", "RegularLabel",
 	"VRunningText", "VVolumeText", "VideoSize", "VolumeText", "Volume2Text", "Cover", "AudioIcon", "SingleEpgList", "AnalogClockLCD", "RatingIconLabel", "Bhclock",
-	"xtraPoster", "xtraNextEvents", "xtraNxtEvnt", "xtraBanner", "xtraBackdrop", "xtraParental", "xtraStar", "xtraStar2", "OAWeatherPixmap", "MSNWeatherPixmap", "AXBlueEmptyEpg", "AXBlueNextEvents", "AXBluePrimeTime", "AXBlueRunningText", "AXBlueVolume", "NitroFHDRun", "NitroCI", "NitroRoll", "NitroPiconUni", "MaggyRunningText", "EGPoster", "PosterX", "AglarePosterX"))
+	"xtraPoster", "xtraNextEvents", "xtraNxtEvnt", "xtraBanner", "xtraBackdrop", "xtraParental", "xtraStar", "xtraStar2", "OAWeatherPixmap", "MSNWeatherPixmap", "AXBlueEmptyEpg", "AXBlueNextEvents", "AXBluePrimeTime", "AXBlueRunningText", "AXBlueVolume", "NitroFHDRun", "NitroCI", "NitroRoll", "NitroPiconUni", "MaggyRunningText", "EGPoster", "PosterX"))
 MODULE_NOASTRE = {"Converter": ("HdsConvertoareStraine", CONVERTOARE_NOASTRE), "Renderer": ("HdsRandatoareStraine", RANDATOARE_NOASTRE)}
 # importuri scrise pentru Python 2 in fisierele aduse de teme ("from Poll import Poll")
 IMPORTURI_VECHI = {"Poll": "Components.Converter.Poll", "Converter": "Components.Converter.Converter", "Renderer": "Components.Renderer.Renderer"}

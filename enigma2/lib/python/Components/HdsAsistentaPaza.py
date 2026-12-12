@@ -9,20 +9,13 @@ import time
 
 LOG = "/home/root/logs/hds-blocaj-asistenta.txt"
 LIMIT = 120.0
-# ASF0612A (AS536, 06.12.2026): the diagnostic alone left the request thread stuck for 30 minutes. The session thread now
-# beats (bataie) at every loop turn, after every poll and after every operation; when it has not beaten for
-# THREAD_LIMIT seconds outside an operation and outside a bounded HTTP call, the session starts a replacement thread on
-# the same session (same id, secret, last seq, state file). At most REPLACE_MAX replacements per session.
-THREAD_LIMIT = 150.0
-REPLACE_MAX = 5
 
 
 class Paza(object):
 	def __init__(self, session, clock=None):
 		self.session = session
 		self.clock = clock or time.monotonic
-		self.last_poll = self.last_ui = self.beat = self.clock()
-		self.replaced = 0
+		self.last_poll = self.last_ui = self.clock()
 		self.http = 0
 		self.operation = ""
 		self.reported = False
@@ -45,12 +38,8 @@ class Paza(object):
 	def ui(self):
 		self.last_ui = self.clock()
 
-	def bataie(self):
-		self.beat = self.clock()
-
 	def poll(self, code):
 		self.http = code
-		self.beat = self.clock()
 		if 200 <= code < 300:
 			self.last_poll = self.clock()
 			self.reported = False
@@ -58,7 +47,7 @@ class Paza(object):
 	def start(self):
 		if self.thread is not None:
 			return
-		self.last_poll = self.beat = self.clock()
+		self.last_poll = self.clock()
 		def run():
 			while not self.session._stop.wait(10):
 				try:
@@ -71,12 +60,6 @@ class Paza(object):
 	def step(self):
 		if self.session._stop.is_set() or self.session.stare != "conectat" or self.operation == "intrebare":
 			return False
-		reported = self.report()
-		# after the diagnostic, so its file shows where the old thread is stuck
-		self.replace()
-		return reported
-
-	def report(self):
 		age = self.clock() - self.last_poll
 		if age < LIMIT or self.reported or self.count >= 3:
 			return False
@@ -84,25 +67,6 @@ class Paza(object):
 		self.count += 1
 		self.write(age)
 		self.send()
-		return True
-
-	def replace(self):
-		"""Starts a replacement session thread when the current one has not beaten for THREAD_LIMIT seconds outside an
-		operation (operations have their own deadline, Sesiune._ruleazaCuTermen) and outside an HTTP call that is still
-		within its own deadline (Sesiune._ocupatRetea)."""
-		if self.operation or self.replaced >= REPLACE_MAX:
-			return False
-		age = self.clock() - self.beat
-		if age < THREAD_LIMIT:
-			return False
-		busy = getattr(self.session, "_ocupatRetea", None)
-		swap = getattr(self.session, "_inlocuiesteFirul", None)
-		if swap is None or (busy is not None and busy()):
-			return False
-		if not swap(age):
-			return False
-		self.replaced += 1
-		self.beat = self.clock()
 		return True
 
 	def write(self, age):

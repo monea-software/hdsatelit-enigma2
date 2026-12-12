@@ -7,7 +7,6 @@ from os import path
 from sys import modules
 from glob import glob
 from traceback import print_exc
-from weakref import WeakKeyDictionary
 
 profile("LOAD:enigma_skin")
 from enigma import eSize, ePoint, gFont, eWindow, eLabel, ePixmap, eWindowStyleManager, \
@@ -87,7 +86,6 @@ class SkinError(Exception):
 dom_skins = [ ]
 _surseSkin = {}
 _xmlAfisaj = set()
-_afisajeSkin = WeakKeyDictionary()
 # HDSatelit 0.7.7 (CPP, 16.11.2026): _caiPoze si _uitaCaiPoze definite inaintea lui loadSkin. TSR (fb7a51fda) le cheama in
 # loadSkin, care ruleaza la importul modulului (randurile cu loadSkin(...) de mai jos); definite mai jos, dadeau NameError si
 # interfata nu pornea (nicio tema). Ce tin minte: vezi comentariul de langa resolveSkinImage.
@@ -95,9 +93,6 @@ _caiPoze = {}
 
 def _uitaCaiPoze():
 	_caiPoze.clear()
-	_afisajeSkin.clear()
-	# Aceleasi puncte de incarcare/reincarcare invalideaza si XML-ul incorporat.
-	_uitaCaiPoze._xmlEcrane = {}
 
 def _citesteXml(filename):
 	# HDSatelit: si fisierele temelor cu randuri salvate in codarea veche a limbii, nu in UTF-8 (MERCUS-FHD, forum 1342):
@@ -243,13 +238,7 @@ class _EcraneDom(object):
 		return self._toate()[nume]
 
 	def __contains__(self, nume):
-		if nume in _ecraneScrise:
-			return True
-		for _cale, radacina in dom_skins:
-			for element in radacina:
-				if element.tag == 'screen' and element.get('name') and element.get('name') == nume:
-					return True
-		return False
+		return nume in self._toate()
 
 	def __iter__(self):
 		return iter(self._toate())
@@ -480,13 +469,8 @@ def afisajExternActiv():
 			return "" if nume == AFISAJ_HDS else nume
 		if not nume or nume in ("HDSatelit/skin.xml", "HDSatelit/skin_pro.xml", TEMA_FUNDAL_FISIER, "skin_default.xml"):
 			continue
-		# Metadatele XML se cauta o data; radacinile scoase nu raman in cache.
-		extern = _afisajeSkin.get(radacina)
-		if extern is None:
-			extern = (radacina.find("screen[@id='1']") is not None or
-				radacina.find("screen[@id='2']") is not None)
-			_afisajeSkin[radacina] = extern
-		if extern:
+		if any(
+			e.get("id") in ("1", "2") for e in radacina.findall("screen")):
 			return nume
 	return ""
 
@@ -991,7 +975,7 @@ _RX_GROSIME = re.compile(r'\b(border_width|borderWidth)(\s*=\s*)(\d+)')
 class ScaraEcran(object):
 	"""cum se schimba valorile unui ecran scris pentru `baza` cand se arata pe `ecran` (amandoua (latime, inaltime));
 	`culori` (nume -> valoare) si `fonturi` (nume -> nume) se pun in locul celor din skin, cand nu sunt None"""
-	def __init__(self, baza, ecran, culori = None, fonturi = None, pozePregatite = False):
+	def __init__(self, baza, ecran, culori = None, fonturi = None):
 		self.baza = (int(baza[0]), int(baza[1]))
 		self.ecran = (int(ecran[0]), int(ecran[1]))
 		self.sx = (self.ecran[0], self.baza[0])
@@ -1001,7 +985,6 @@ class ScaraEcran(object):
 		self.scaleaza = self.baza != self.ecran
 		self.culori = culori or None
 		self.fonturi = fonturi or None
-		self.pozePregatite = pozePregatite
 
 	def __repr__(self):
 		return "ScaraEcran(%dx%d -> %dx%d%s%s)" % (self.baza + self.ecran + (self.culori and ", culori" or "",
@@ -1132,18 +1115,9 @@ class ScaraEcran(object):
 		"""lista (atribut, valoare) a unui element -> lista noua, cu valorile schimbate; o valoare care nu se poate
 		schimba ramane cum e (un rand in jurnal)"""
 		rez = [ ]
-		# Unele pluginuri aleg deja pozele pentru rezolutia reala, dar declara geometria pe alta grila.
-		# Nu le mai marim o data: poza ar fi taiata de widget. Un pixel acopera rotunjirea dintre trepte.
-		tinta = None
-		if self.pozePregatite and self.sx[0] > self.sx[1] and self.sy[0] > self.sy[1]:
-			marime = rezolutieAtribut(dict(lista).get("size"))
-			if marime:
-				tinta = tuple(_marime(v, f) for v, f in zip(marime, (self.sx, self.sy)))
 		for (atribut, v) in lista:
 			try:
-				poza = marimeImagine(v.partition('#')[0]) if tinta and atribut in ("pixmap", "backgroundPixmap", "selectionPixmap") else None
-				if not (poza and all(abs(m - t) <= 1 for m, t in zip(poza, tinta))):
-					v = self.valoare(atribut, v)
+				v = self.valoare(atribut, v)
 			except Exception as e:
 				skinNotice("%s=\"%s\" nu s-a scalat (%s)" % (atribut, v, e))
 			rez.append((atribut, v))
@@ -1357,7 +1331,7 @@ def fereastraPlugin(element, skin_path, desktop, modul):
 	if "position" not in element.attrib and (baza != ecran or tinta != ecran):
 		pozitie = ["center", "center"]
 	if baza != tinta:
-		scara = ScaraEcran(baza, tinta, pozePregatite=True)
+		scara = ScaraEcran(baza, tinta)
 		pozitie = scara.pereche(",".join(pozitie))
 	else:
 		scara, pozitie = None, ",".join(pozitie)
@@ -1574,7 +1548,7 @@ def _hds_scaleaza(marime):
 	return max(1, (marime * _hds_fontscale_procent) // 100)
 
 
-def parseFont(s, scale=((1, 1), (1, 1))):
+def parseFont(s, scale):
 	if not s:
 		return gFont("Regular", _hds_scaleaza(20))
 	if ';' in s:
@@ -2975,30 +2949,6 @@ def readSourceWidget(screen, widget, name, skin_path_prefix, scara = None, strai
 		renderer.skinAttributes = scara.atribute(attributes)
 	screen.renderer.append(renderer)
 
-def _xmlEcranIncorporat(text, style_id):
-	"""Cel mult 32 XML-uri statice, de pana la 32768 caractere si 512 noduri.
-	Arborele retinut nu iese din cache: fiecare ecran primeste o copie profunda.
-	Panourile, scara si toate obiectele ecranului se construiesc apoi ca inainte.
-	"""
-	if not isinstance(text, (str, bytes)) or len(text) > 32768:
-		return xml.etree.ElementTree.fromstring(text)
-	from copy import deepcopy
-	memorie = getattr(_uitaCaiPoze, '_xmlEcrane', None)
-	if memorie is None:
-		memorie = _uitaCaiPoze._xmlEcrane = {}
-	cheie = (text, style_id, config.skin.primary_skin.value, skinPornit)
-	radacina = memorie.get(cheie)
-	if radacina is None:
-		radacina = xml.etree.ElementTree.fromstring(text)
-		for i, _nod in enumerate(radacina.iter()):
-			if i >= 512:
-				return radacina
-		if len(memorie) >= 32:
-			memorie.pop(next(iter(memorie)))
-		memorie[cheie] = radacina
-	return deepcopy(radacina)
-
-
 def readSkin(screen, skin, names, desktop):
 	if not isinstance(names, list):
 		names = [names]
@@ -3082,7 +3032,7 @@ def readSkin(screen, skin, names, desktop):
 			skin_tuple = (skin_tuple,)
 		for sskin in skin_tuple:
 			try:
-				parsedSkin = _xmlEcranIncorporat(sskin, style_id)
+				parsedSkin = xml.etree.ElementTree.fromstring(sskin)
 			except Exception as e:
 				skinWarning("%s: embedded skin is not valid XML (%s)" % (name, e))
 				continue
@@ -3177,10 +3127,6 @@ def readSkin(screen, skin, names, desktop):
 					raise SkinError("component '%s' not found" % wname)
 				attributes = screen[wname].skinAttributes = [ ]
 				collectAttributes(attributes, widget, prefix, ignore=('name', 'conditional', 'excludes', 'objectTypes'))
-				# Pixmapurile mutate din codul pluginului folosesc aceeasi grila ca XML-ul acestui widget.
-				if getattr(screen[wname], "GUI_WIDGET", None) is ePixmap:
-					screen[wname].hdsScaraPixmap = sc if pluginStrain and sc is not None and sc.scaleaza else None
-					screen[wname].hdsMarimePixmap = widget.get("size")
 				# FUR: lista de setari din ecranul temei sau al unui plugin (sub o tema straina) ia ce nu are din stilul
 				# ferestrei, ca in OE-Alliance: fonturile din <configList> si randul centrat pe verticala
 				completare = []

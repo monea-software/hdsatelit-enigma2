@@ -176,7 +176,7 @@ def openList(session, files):
 		session.openWithCallback(
 			execute,
 			ChoiceBox,
-			title = _("Alege aplicația pentru redare..."),
+			title = "The following viewers were found...",
 			list = choices
 		)
 		return True

@@ -8,7 +8,7 @@ hds_lib_service_AM_CXXFLAGS = $(GSTREAMER_CFLAGS)
 noinst_LIBRARIES += lib/service/libenigma_service.a
 
 lib_service_libenigma_service_a_SOURCES = \
-	lib/service/event.cpp lib/service/listboxservice.cpp lib/service/service.cpp lib/service/servicedvb.cpp lib/service/servicefcc.cpp \
+	lib/service/event.cpp lib/service/listboxservice.cpp lib/service/service.cpp lib/service/servicedvb.cpp \
 	lib/service/hdsegalizator.cpp lib/service/hdsfluxhttp.cpp lib/service/hdsjurnalzap.cpp \
 	lib/service/servicedvbrecord.cpp lib/service/servicedvbsoftdecoder.cpp lib/service/servicefs.cpp \
 	lib/service/servicem2ts.cpp
@@ -16,7 +16,7 @@ lib_service_libenigma_service_a_SOURCES = \
 hds_lib_service_serviceincludedir = $(pkgincludedir)/lib/service
 hds_lib_service_serviceinclude_HEADERS = \
 	lib/service/event.h lib/service/iservice.h lib/service/iservicescrambled.h lib/service/listboxservice.h \
-	lib/service/service.h lib/service/servicedvb.h lib/service/servicefcc.h lib/service/hdsfccdriver.h lib/service/hdsegalizator.h \
+	lib/service/service.h lib/service/servicedvb.h lib/service/hdsegalizator.h \
 	lib/service/hdssoftwarevideo.h lib/service/hdssoftwarevideomode.h lib/service/hdsfluxhttp.h \
 	lib/service/hdsjurnalzap.h lib/service/hdsreleut2.h lib/service/hdssoftcsapornire.h \
 	lib/service/hdsegalizator_dsp.h lib/service/hdsegalizator_flux.h lib/service/hdssubtitrareceas.h \

@@ -531,169 +531,24 @@ class Urmaritor(object):
 		self.fisier = None
 		self.oprit = False
 		self.alte = []
-		self._reactor = None
-		self._fir = None
-		self._trezire = None
-		self._anulare = None
-		self._oprire = None
-		self._emitator = None
 
 	def inregistreaza(self):
-		"""Pregateste legatura cu firul principal, fara deschiderea fisierului pe GUI."""
-		if self._reactor is not None or self.oprit:
-			return
-		import threading
-		from twisted.internet import reactor
-		self.ident = threading.main_thread().ident
-		self._trezire = threading.Event()
-		self._anulare = threading.Event()
-		self._oprire = reactor.addSystemEventTrigger("before", "shutdown", self.opreste)
-		self._reactor = reactor
+		"""faulthandler pe SEMNAL, cu fisierul lui (din firul principal, la pornire); numai stiva firului care primeste
+		semnalul: citirea celorlalte fire din manerul de semnal poate opri procesul cat ele ruleaza cod Python"""
+		import faulthandler
+		import signal
+		self.semnal = int(signal.SIGRTMIN) + SEMNAL_PESTE_RTMIN
+		self.fisier = open(FISIER_STIVE, "w")
+		faulthandler.register(self.semnal, file=self.fisier, all_threads=False, chain=False)
 
 	def porneste(self):
-		"""Un singur lucrator pregateste fisierul si apoi masoara, dupa inregistrare."""
-		if self._fir is not None or self.oprit:
-			return
-		self.inregistreaza()
 		import threading
-		self._fir = threading.Thread(target=self._pregateste_si_ruleaza, name="hds-procesor-raport", daemon=True)
-		try:
-			self._fir.start()
-		except Exception:
-			self.opreste()
-			self._scoate_oprirea()
-			raise
-
-	def opreste(self):
-		"""Nu asteapta discul sau culegerea pe firul principal."""
-		self.oprit = True
-		if self._trezire is not None:
-			self._trezire.set()
-			self._anulare.set()
-
-	def _scoate_oprirea(self):
-		if self._oprire is not None:
-			oprire = self._oprire
-			self._oprire = None
-			try:
-				self._reactor.removeSystemEventTrigger(oprire)
-			except ValueError:
-				# Twisted a consumat deja callback-ul cand a inceput shutdown.
-				pass
-
-	def _activeaza(self, semnal, fd, handler):
-		"""Pe principal; descriptorul intreg evita fileno/flush facute de register pe un fisier."""
-		if self.oprit:
-			return
-		try:
-			# Numai firul care primeste semnalul, fara citirea nesigura a tuturor firelor.
-			handler.register(semnal, file=fd, all_threads=False, chain=False)
-			self.semnal = semnal
-		except Exception as e:
-			self.oprit = True
-			# Acopera si un runtime care a instalat partial handlerul inainte de eroare.
-			try:
-				handler.unregister(semnal)
-			except Exception:
-				# Pastram descriptorul daca handlerul nu poate fi scos.
-				self.semnal = semnal
-			print("[HdsProcesorRaport] inregistrarea: %s" % e)
-		finally:
-			self._trezire.set()
-
-	def _pregateste_si_ruleaza(self):
-		try:
-			import faulthandler
-			import signal
-			semnal = int(signal.SIGRTMIN) + SEMNAL_PESTE_RTMIN
-			if self.oprit:
-				return
-			self.fisier = open(FISIER_STIVE, "w")
-			self.fisier.flush()
-			fd = self.fisier.fileno()
-			if not self.oprit:
-				self._reactor.callFromThread(self._activeaza, semnal, fd, faulthandler)
-			self._trezire.wait()
-			if not self.oprit and self.semnal is not None:
-				self._bucla()
-		except Exception as e:
-			print("[HdsProcesorRaport] pregatirea sau masurarea: %s" % e)
-		finally:
-			self.oprit = True
-			# Pastram proprietatea emitatorului si dupa o eroare de masurare.
-			# Numai oprirea confirmata permite scoaterea handlerului si inchiderea.
-			try:
-				self._opreste_emitator()
-				if self.semnal is not None:
-					faulthandler.unregister(self.semnal)
-					self.semnal = None
-				if self.fisier is not None:
-					self.fisier.close()
-					self.fisier = None
-			except Exception as e:
-				print("[HdsProcesorRaport] eliberarea: %s" % e)
-			self._reactor.callFromThread(self._scoate_oprirea)
-
-	def _opreste_emitator(self):
-		"""Pe acelasi worker: nicio eliberare cat copilul mai poate trimite semnale."""
-		p = self._emitator
-		if p is None:
-			return
-		import builtins
-		_ = getattr(builtins, "_", lambda text: text)
-		eroare = None
-		diagnosticate = set()
-		while self._emitator is not None:
-			mort = False
-			try:
-				mort = p.poll() is not None
-			except Exception as e:
-				if not isinstance(e, InterruptedError):
-					eroare = eroare or e
-					if "poll" not in diagnosticate:
-						print("[HdsProcesorRaport] " + (_("Starea emițătorului de semnale: %s") % e))
-						diagnosticate.add("poll")
-			if not mort:
-				try:
-					p.kill()
-				except Exception as e:
-					if not isinstance(e, InterruptedError):
-						eroare = eroare or e
-						if "kill" not in diagnosticate:
-							print("[HdsProcesorRaport] " + (_("Oprirea emițătorului de semnale: %s") % e))
-							diagnosticate.add("kill")
-			try:
-				p.wait()
-			except InterruptedError:
-				pass
-			except ChildProcessError:
-				# ECHILD: copilul detinut a fost deja cules, nu mai poate emite.
-				self._emitator = None
-			except Exception as e:
-				eroare = eroare or e
-				if "wait" not in diagnosticate:
-					print("[HdsProcesorRaport] " + (_("Așteptarea emițătorului de semnale: %s") % e))
-					diagnosticate.add("wait")
-				if mort:
-					# poll a confirmat deja terminarea/culegerea copilului.
-					self._emitator = None
-			else:
-				self._emitator = None
-			if self._emitator is not None:
-				# Anularea este deja semnalata: Event.wait pe ea ar invarti bucla.
-				# Nu pornim alt fir/proces si nu inundam jurnalul la erori persistente.
-				time.sleep(0.25)
-		if eroare is not None:
-			raise eroare
+		self.ident = threading.main_thread().ident
+		threading.Thread(target=self._bucla, name="hds-procesor-raport", daemon=True).start()
 
 	def _bucla(self):
 		while not self.oprit:
-			if self._anulare is None:
-				time.sleep(PAS_S)
-			elif self._anulare.wait(PAS_S):
-				return
-			if self.oprit:
-				return
+			time.sleep(PAS_S)
 			v = fir_din_stat(_citeste("/proc/%d/task/%d/stat" % (self.pid, self.pid), 4096))
 			if not v:
 				continue
@@ -717,14 +572,13 @@ class Urmaritor(object):
 			pas_us / 1000000.0))
 		p = subprocess.Popen(["/bin/sh", "-c", cmd], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
 			stderr=subprocess.DEVNULL, close_fds=True)
-		self._emitator = p
+		self.alte = []
+		limita = time.monotonic() + FEREASTRA_S * 6
+		pauza = float(FEREASTRA_S) / ESANTIOANE
+		exclus = (self.ident, threading.get_ident())
 		try:
-			self.alte = []
-			limita = time.monotonic() + FEREASTRA_S * 6
-			pauza = float(FEREASTRA_S) / ESANTIOANE
-			exclus = (self.ident, threading.get_ident())
 			# cat trimite procesul semnalele, din firul raportului luam si stivele celorlalte fire Python (STV)
-			while not self.oprit and p.poll() is None and time.monotonic() < limita:
+			while p.poll() is None and time.monotonic() < limita:
 				if len(self.alte) < MAX_ESANTIOANE_ALTE:
 					try:
 						self.alte.append(esantion_alte_fire(exclus=exclus))
@@ -732,8 +586,10 @@ class Urmaritor(object):
 						print("[HdsProcesorRaport] stivele celorlalte fire: %s" % e)
 						self.alte = [[] for _ in range(MAX_ESANTIOANE_ALTE)]
 				time.sleep(pauza)
-		finally:
-			self._opreste_emitator()
+		except Exception:
+			p.kill()
+		if p.poll() is None:
+			p.kill()
 
 	def culege_si_trimite(self):
 		import subprocess
@@ -773,5 +629,5 @@ def porneste():
 		return
 	u = Urmaritor()
 	u.inregistreaza()
-	_urmaritor = u
 	u.porneste()
+	_urmaritor = u
