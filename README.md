@@ -16,7 +16,7 @@ Imaginea gata construită și pașii de instalare de pe stick: https://stb.hdsat
 | `skin/usr/` | skinul HDSatelit (rețeta `hdsatelit-skin`) |
 
 Sunt fișierele din care s-a construit versiunea 0.8.0. Arborele git al dosarului `enigma2/` este
-`782d1a1ea1cb1f6884c6074b72e6aafd1589095b`, același cu cel construit (`git rev-parse HEAD:enigma2`). Aceasta este revizia sursei pentru Actualizarea 6 a versiunii 0.8.0, etichetată `v0.8.0-s4`. Etichetele anterioare păstrează sursele versiunilor publicate. Stratul reunește rețetele finale pentru cele 25 de modele; comenzile de mai jos folosesc V20 ca exemplu.
+`782d1a1ea1cb1f6884c6074b72e6aafd1589095b`, același cu cel construit (`git rev-parse HEAD:enigma2`). Aceasta este revizia sursei pentru Actualizarea 6 a versiunii 0.8.0, etichetată `v0.8.0-s4b`. Etichetele anterioare păstrează sursele versiunilor publicate. Stratul reunește rețetele finale pentru cele 25 de modele; comenzile de mai jos folosesc V20 ca exemplu.
 
 ## Construirea
 
@@ -139,7 +139,7 @@ https://stb.hdsatelit.com/receptoare/amiko-viper-4k-v20/
 | `skin/usr/` | the HDSatelit skin (recipe `hdsatelit-skin`) |
 
 These are the files version 0.8.0 was built from. The git tree of the `enigma2/` folder is `782d1a1ea1cb1f6884c6074b72e6aafd1589095b`,
-the same as the one that was built (`git rev-parse HEAD:enigma2`). This is the source revision for Update 6 of version 0.8.0, tagged `v0.8.0-s4`. Previous tags preserve the sources of published versions. The layer combines the final recipes for all 25 models; the commands below use V20 as an example.
+the same as the one that was built (`git rev-parse HEAD:enigma2`). This is the source revision for Update 6 of version 0.8.0, tagged `v0.8.0-s4b`. Previous tags preserve the sources of published versions. The layer combines the final recipes for all 25 models; the commands below use V20 as an example.
 
 ## Building
 
@@ -242,3 +242,35 @@ with Dream Multimedia or with the receiver manufacturer.
 ## Contact
 
 contact@hdsatelit.com
+
+
+## Completarea sursei / Source completion
+
+`v0.8.0-s4b` completează `v0.8.0-s4`, care rămâne neschimbată. Tabelul arată hash-urile de arbore Git ale noii etichete.
+`v0.8.0-s4b` completes `v0.8.0-s4`, which remains unchanged. The table shows Git tree hashes of the new tag.
+
+Fișierul `po/enigma2.pot` este restaurat octet cu octet din sursa originală de referință.
+`po/enigma2.pot` is restored byte for byte from the original reference source.
+
+<!-- HDS-MODELE:inceput -->
+
+## Modele si variante publicate / Published models and variants
+
+| Cheie / Key | Masina / Machine | Eticheta / Tag | Imagine / Image | Strat / Layer |
+|---|---|---|---|---|
+
+<!-- HDS-MODELE:sfarsit -->
+
+<!-- HDS-ARBORI:inceput -->
+
+## Arbori publicati / Published trees
+
+| Dosar / Directory | Arbore git / Git tree |
+|---|---|
+| `enigma2` | `782d1a1ea1cb1f6884c6074b72e6aafd1589095b` |
+| `meta-local` | `b7a37ef5b22be1c4ba548e090e683619e36f17b5` |
+| `skin/usr` | `21a96348fb15f73f17323fa3f8ba2631f5933d99` |
+
+`git rev-parse HEAD:enigma2`
+
+<!-- HDS-ARBORI:sfarsit -->
