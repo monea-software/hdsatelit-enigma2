@@ -18,10 +18,6 @@
 import os
 import sys
 import time
-import json
-import hashlib
-import tempfile
-import threading
 
 # peste cat timp o citire a semnalului e socotita prea lunga pentru bucla principala (atunci nu mai citim)
 CITIRE_SEMNAL_MAX_S = 0.05
@@ -394,320 +390,24 @@ def _s2(slot):
 		return False
 
 
-class _ListaTp(list):
-	"""Transponderele unui satelit; `prinse` = cate dintre primele au prins semnal pe acest receptor."""
-	prinse = 0
-
-
-def _prinseDeAici(orbital):
-	"""(tsid, onid) ale transponderelor satelitului care au prins semnal pe acest receptor (istoricul semnalului);
-	multime goala cand istoricul nu stie nimic."""
-	try:
-		from Components import HdsIstoricSemnal as I
-		gasite = set()
-		for cheie, _valoare in I.istoric().transpondere_pe_pozitie(orbital):
-			_ns, tsid, onid = (int(x, 16) for x in cheie.split(":"))
-			gasite.add((tsid, onid))
-		return gasite
-	except Exception as e:
-		jurnal("istoricul semnalului pentru %s nu se poate citi: %r" % (orbital, e))
-		return set()
-
-
 def transpondereBune(orbital, slot=None):
-	"""transponderele satelitului pe care nucleul le primeste (aceeasi filtrare ca la scanare si la Gasire semnal);
-	cele care au prins semnal pe acest receptor stau primele (lista are `prinse` = cate sunt)"""
+	"""transponderele satelitului pe care nucleul le primeste (aceeasi filtrare ca la scanare si la Gasire semnal)"""
 	try:
 		lista, _sarite = _gasire().transpondere(orbital, s2=_s2(slot) if slot is not None else True)
 	except Exception as e:
 		jurnal("transponderele pentru %s nu se pot citi: %r" % (orbital, e))
 		return []
-	prinse = _prinseDeAici(orbital)
-	cu_semnal = [e["tp"] for e in lista if (e.get("tsid", -1), e.get("onid", -1)) in prinse]
-	celelalte = [e["tp"] for e in lista if (e.get("tsid", -1), e.get("onid", -1)) not in prinse]
-	rez = _ListaTp(cu_semnal + celelalte)
-	rez.prinse = len(cu_semnal)
-	return rez
-
-
-# Referintele locale sunt numai candidati la acord, niciodata dovada pozitiei antenei.
-REFERINTE_DISC_MAX = 256
-REFERINTE_SAT_MAX = 64
-REFERINTE_VARSTA_S = 90 * 86400
-BAZA_MAX_OCTETI = 16 * 1024 * 1024
-BAZA_MAX_TP = 16384
-
-
-def transponderReferinta(tp, orbital, slot=None):
-	"""Copie stricta a parametrilor acceptati de acord; None pentru date straine/incompatibile."""
-	try:
-		campuri = ("frequency", "symbol_rate", "polarisation", "fec", "inversion", "orbital_position",
-			"system", "modulation", "rolloff", "pilot")
-		if not isinstance(tp, dict) or any(type(tp.get(k)) is not int for k in campuri):
-			return None
-		d = {k: tp[k] for k in campuri}
-		if not 0 <= orbital < 3600 or d["orbital_position"] != orbital:
-			return None
-		if not 0 < d["frequency"] <= 100000000 or not 0 < d["symbol_rate"] <= 100000000:
-			return None
-		if d["inversion"] not in (0, 1, 2) or d["rolloff"] not in (0, 1, 2) or d["pilot"] not in (0, 1, 2):
-			return None
-		for k in ("is_id", "pls_mode", "pls_code"):
-			if k in tp:
-				if type(tp[k]) is not int:
-					return None
-				d[k] = tp[k]
-		if not -1 <= d.get("is_id", -1) <= 255 or d.get("pls_mode", 1) not in (0, 1, 2) or not 0 <= d.get("pls_code", 0) <= 262143:
-			return None
-		r = _gasire()._reguli()
-		if r.motiv_refuz(d):
-			return None
-		if slot is not None:
-			if d["system"] != 0 and not _s2(slot):
-				return None
-			if r.cere_tuner_multistream(d) and not _gasire()._poate_flux(_nimmanager(), slot):
-				return None
-			from Components import HdsLimiteTuner
-			minim, maxim = HdsLimiteTuner.limite_sr(slot, orbital)
-			if (minim is not None and d["symbol_rate"] < minim) or (maxim is not None and d["symbol_rate"] > maxim):
-				return None
-		return d
-	except Exception:
-		return None
-
-
-def amprentaReferinte(slot):
-	"""Setarile curente ale tunerului/LNB-urilor, fara citire de disc si fara a le salva in fisier."""
-	def valori(c):
-		if hasattr(c, "dict"):
-			return {str(k): valori(v) for k, v in c.dict().items()}
-		return c.value
-	try:
-		text = json.dumps([valori(_nims()[slot]), _s2(slot)], sort_keys=True, default=str)
-		return hashlib.sha256(text.encode("utf-8")).hexdigest()
-	except Exception:
-		return ""
-
-
-def _citesteLimitat(cale, limita):
-	with open(cale, "r", encoding="utf-8", errors="replace") as f:
-		text = f.read(limita + 1)
-	if len(text) > limita:
-		raise ValueError("fisier prea mare")
-	return text
-
-
-def _bazaReferinte(director):
-	"""Formatul Dreambox lamedb /3/ si /4/ (lib/dvb/hdsmultistream.h), numai pe worker.
-	Buchetele dau prioritate transponderului unui serviciu existent; o referinta lipsa nu inventeaza parametri.
-	"""
-	text = _citesteLimitat(os.path.join(director, "lamedb"), BAZA_MAX_OCTETI)
-	randuri = text.splitlines()
-	if not randuri or randuri[0].strip() not in ("eDVB services /3/", "eDVB services /4/"):
-		return {}
-	v3 = "/3/" in randuri[0]
-	transpondere, servicii, preferate = {}, set(), set()
-	sectiune, cheie, i = "", None, 1
-	while i < len(randuri):
-		s = randuri[i].strip()
-		i += 1
-		if s in ("transponders", "services", "end"):
-			sectiune, cheie = s, None
-			continue
-		try:
-			if sectiune == "transponders":
-				if s == "/":
-					cheie = None
-				elif s.startswith("s ") and cheie is not None:
-					a = [int(x) for x in s[2:].split(":")]
-					if len(a) < 6 or len(a) > 16:
-						continue
-					if v3:
-						a.insert(6, 0)
-					orb = a[4] + 3600 if a[4] < 0 else a[4]
-					if not 0 <= orb < 3600 or cheie[0] >> 16 != orb:
-						continue
-					tp = dict(zip(("frequency", "symbol_rate", "polarisation", "fec", "orbital_position", "inversion"), a[:6]))
-					tp["orbital_position"] = orb
-					for j, k, implicit in ((7,"system",0),(8,"modulation",1),(9,"rolloff",0),(10,"pilot",2)):
-						tp[k] = a[j] if len(a) > j else implicit
-					if len(a) >= 14:
-						tp.update(is_id=a[11], pls_code=a[12], pls_mode=a[13])
-					# T2-MI nu dovedeste satelitul prin simplul lock al purtatoarei.
-					if len(a) > 14 and a[14] >= 0:
-						continue
-					if len(transpondere) < BAZA_MAX_TP:
-						transpondere[cheie] = tp
-				else:
-					v = tuple(int(x,16) for x in s.split(":"))
-					cheie = v if len(v) == 3 else None
-			elif sectiune == "services":
-				a = s.split(":")
-				if len(a) >= 5:
-					servicii.add(tuple(int(x,16) for x in a[:4]))
-					i += 2  # numele si furnizorul nu sunt referinte
-		except (ValueError, IndexError):
-			cheie = None
-	# Limite comune tuturor buchetelor, inclusiv listele IPTV mari.
-	buget = 4 * 1024 * 1024
-	nr_fisiere = 0
-	for nume in sorted(os.listdir(director)):
-		if not (nume.startswith("userbouquet.") and nume.endswith((".tv", ".radio"))):
-			continue
-		if buget <= 0 or nr_fisiere >= 128:
-			break
-		nr_fisiere += 1
-		limita = min(buget, 1024*1024)
-		buget -= limita
-		try:
-			text_b = _citesteLimitat(os.path.join(director,nume), limita)
-			buget += limita - len(text_b)
-			for s in text_b.splitlines():
-				if not s.startswith("#SERVICE "):
-					continue
-				a = s[9:].strip().split(":")
-				if len(a) < 11 or a[0] != "1" or int(a[1],16) != 0 or any(a[10:]):
-					continue
-				v = tuple(int(a[j],16) for j in (3,6,4,5))
-				if v in servicii:
-					preferate.add(v[1:])
-		except (OSError, ValueError):
-			continue
-	rez = {}
-	for key, tp in sorted(transpondere.items(), key=lambda e: e[0] not in preferate):
-		lista = rez.setdefault(tp["orbital_position"], [])
-		if len(lista) < 512:
-			lista.append(tp)
-	return rez
-
-
-class ReferinteLocale(object):
-	"""Un singur worker pentru baza locala si fisierul separat al referintelor cu lock.
-	GUI citeste fotografii inlocuite atomic; workerul nu atinge enigma, config sau obiectele pozitiei.
-	"""
-	def __init__(self, director):
-		self.director = director
-		self.cale = os.path.join(director, "hds-motor-referinte.json")
-		self.baza, self.invatate = {}, []
-		self.ocupat, self.citit = False, False
-		self.pregatire = True
-		self.pornita_la = acum()
-		self._lacat = threading.Lock()
-		self._de_scris = []
-		self._urmatoarea = 0
-		self._stampilat = None
-		self.cere(force=True)
-
-	def cere(self, force=False, referinta=None):
-		with self._lacat:
-			if referinta is not None:
-				self._de_scris.append(referinta)
-				self._de_scris = self._de_scris[-REFERINTE_DISC_MAX:]
-			if self.ocupat or (not force and referinta is None and acum() < self._urmatoarea):
-				return
-			self.ocupat = True
-			self.pregatire = True
-			self.pornita_la = acum()
-			self._urmatoarea = acum() + 30
-		threading.Thread(target=self._lucreaza, name="hds-motor-referinte", daemon=True).start()
-
-	def _curate(self, randuri):
-		acum_s, alese, numere, sateliti = acumPerete(), [], {}, set()
-		for r in randuri[:REFERINTE_DISC_MAX * 2]:
-			try:
-				slot, sat, ora, semn, tp = (r[k] for k in ("slot","sat","ora","amprenta","tp"))
-				if type(slot) is not int or not 0 <= slot < 32 or type(sat) is not int or not 0 <= sat < 3600:
-					continue
-				if type(ora) not in (int,float) or not 0 <= acum_s - ora <= REFERINTE_VARSTA_S:
-					continue
-				if not isinstance(semn,str) or len(semn) != 64 or any(c not in "0123456789abcdef" for c in semn):
-					continue
-				if not isinstance(tp,dict) or len(tp) > 13 or any(type(v) is not int for v in tp.values()):
-					continue
-				k = slot,sat
-				if numere.get(k,0) >= 4 or (sat not in sateliti and len(sateliti) >= REFERINTE_SAT_MAX):
-					continue
-				if any(x["slot"] == slot and x["sat"] == sat and x["tp"] == tp for x in alese):
-					continue
-				numere[k] = numere.get(k,0)+1
-				sateliti.add(sat)
-				alese.append(dict(slot=slot,sat=sat,ora=ora,amprenta=semn,tp=dict(tp)))
-				if len(alese) >= REFERINTE_DISC_MAX:
-					break
-			except (KeyError,TypeError,ValueError):
-				continue
-		return alese
-
-	def _scrie(self, randuri):
-		fd, nou = tempfile.mkstemp(prefix=".hds-motor-ref-", suffix=".nou", dir=self.director)
-		try:
-			with os.fdopen(fd,"w",encoding="utf-8") as f:
-				json.dump({"versiune":1,"referinte":randuri},f,sort_keys=True)
-				f.flush()
-				os.fsync(f.fileno())
-			os.replace(nou,self.cale)
-		finally:
-			if os.path.exists(nou):
-				os.unlink(nou)
-
-	def _stampila(self):
-		cai = ["lamedb"] + sorted(n for n in os.listdir(self.director) if n.startswith("userbouquet.") and n.endswith((".tv",".radio")))[:128]
-		stampila = []
-		for nume in cai:
-			try:
-				s = os.stat(os.path.join(self.director,nume))
-				stampila.append((nume,s.st_mtime_ns,s.st_size,s.st_ino))
-			except OSError:
-				stampila.append((nume,None))
-		return stampila
-
-	def _lucreaza(self):
-		try:
-			if not self.citit:
-				try:
-					d = json.loads(_citesteLimitat(self.cale,256*1024))
-					if d.get("versiune") == 1 and isinstance(d.get("referinte"),list):
-						self.invatate = self._curate(d["referinte"])
-				except (OSError,ValueError,TypeError,AttributeError):
-					pass
-			try:
-				stampila = self._stampila()
-				if stampila != self._stampilat:
-					baza = _bazaReferinte(self.director)
-					if stampila == self._stampila():
-						self.baza = baza
-						self._stampilat = stampila
-					else:
-						self._urmatoarea = 0  # schimbare in timpul citirii: reluare la bataia urmatoare
-			except (OSError,ValueError):
-				self.baza = {}
-			self.citit = True
-			self.pregatire = False
-			while True:
-				with self._lacat:
-					randuri, self._de_scris = self._de_scris, []
-					if not randuri:
-						self.ocupat = False
-						return
-				self.invatate = self._curate(list(reversed(randuri)) + self.invatate)
-				self._scrie(self.invatate)
-		except Exception as e:
-			jurnal("referintele motorului nu pot fi pastrate: %r" % (e,))
-			self.pregatire = False
-			with self._lacat:
-				self.ocupat = False
+	return [e["tp"] for e in lista]
 
 
 def alegeTransponder(bune):
-	"""transponderul de referinta: intai unul care a prins semnal pe acest receptor (daca istoricul stie), apoi unul
-	DVB-S cu rata mare (prinde cel mai usor), altfel primul"""
+	"""transponderul de referinta: intai unul DVB-S cu rata mare (prinde cel mai usor), altfel primul"""
 	if not bune:
 		return None
-	candidati = list(bune)[:getattr(bune, "prinse", 0)] or bune
-	for tp in candidati:
+	for tp in bune:
 		if tp.get("system") == 0 and tp.get("symbol_rate", 0) >= 20000000:
 			return tp
-	return candidati[0]
+	return bune[0]
 
 
 def transponderText(tp):
@@ -815,14 +515,13 @@ def tunerLaAltcineva():
 
 def _acordFaraMotor(frontend, tp):
 	"""acordul pe frontendul unui canal brut FARA comanda de motor: nucleul pune comutatoarele, tensiunea si tonul, dar
-	nu trimite comanda de motor (setDVBS(parm, True), sec.cpp:497-498); aceleasi campuri (HdsGasireSemnal.copie_tp: cele
-	10 ale nucleului si fluxul unui transponder multistream) si aceeasi conversie (ScanerSatelit.in_parametri) ca
-	HdsGasireSemnal.acordeaza. Intoarce codul nucleului (0 = pornit); arunca
+	nu trimite comanda de motor (setDVBS(parm, True), sec.cpp:497-498); aceleasi campuri (CAMPURI_NUCLEU) si aceeasi
+	conversie (ScanerSatelit.in_parametri) ca HdsGasireSemnal.acordeaza. Intoarce codul nucleului (0 = pornit); arunca
 	la o greseala."""
 	from enigma import eDVBFrontendParametersSatellite, eDVBFrontendParameters
 	from Screens.ScanerSatelit import in_parametri
 	g = _gasire()
-	parm = in_parametri(eDVBFrontendParametersSatellite, g.copie_tp(tp))
+	parm = in_parametri(eDVBFrontendParametersSatellite, dict((k, tp[k]) for k in g.CAMPURI_NUCLEU))
 	fp = eDVBFrontendParameters()
 	fp.setDVBS(parm, True)
 	cod = frontend.tune(fp)
@@ -875,7 +574,7 @@ class TunerMotor(object):
 	def acorda(self, tp, fara_motor):
 		"""Acordul cu motorul (fara_motor=False) e HdsGasireSemnal.acordeaza. Varianta fara comanda de motor
 		(nucleul pune comutatoarele, tensiunea si tonul, dar nu trimite comanda de motor, sec.cpp:497-498) nu exista
-		acolo; se face aici cu aceleasi campuri (copie_tp) si aceeasi conversie (ScanerSatelit.in_parametri),
+		acolo; se face aici cu aceleasi campuri (CAMPURI_NUCLEU) si aceeasi conversie (ScanerSatelit.in_parametri),
 		schimband numai setDVBS(parm, True). Intoarce True daca nucleul a primit acordul: pe drumul bun tune() pune
 		starea TUNING pe loc (frontend.cpp:2529-2533); pe eroare intoarce un cod si starea ramane cea de dinainte."""
 		if self.frontend is None or not tp:
@@ -928,11 +627,7 @@ class TunerMotor(object):
 			calitate = _gasire().la_suta(d.get("tuner_signal_quality"))
 		except Exception:
 			calitate = None
-		try:
-			putere = _gasire().la_suta(d.get("tuner_signal_power"))
-		except Exception:
-			putere = None
-		return {"prins": prins, "calitate": calitate if prins else None, "putere": putere, "citit": True}
+		return {"prins": prins, "calitate": calitate if prins else None, "citit": True}
 
 	def elibereaza(self, reda_canalul=True, la_standby=False):
 		"""Tunerul dat inapoi (nucleul inchide frontendul dupa 3 s, dvb.h:41-47). Cat e deschis ecranul Standby programul

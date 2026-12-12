@@ -44,10 +44,8 @@ DOSAR = "/tmp/hds-decodor"
 CALE_SOCKET = DOSAR + "/sock"
 DISPOZITIVE = ("/dev/dvb/adapter0/video0", "/dev/dvb/adapter0/audio0")
 RAND_MAXIM = 64
-ACK_DEADLINE_S = 5.0  # Same deadline as the WebKit decoder loan peer; a late success is no longer usable.
 TAMPON_MAXIM = 4 * RAND_MAXIM
 CERE, FEREASTRA, GATA, INCHIS = "cere", "fereastra", "gata", "inchis"
-OPRIRE_DISPONIBILA = "oprire-disponibila"
 # NAV11: cat asteapta ia_inapoi ca procesele ramase cu dispozitivele sa le inchida singure (fara niciun semnal: procesul
 # web n-are tratare de SIGTERM, deci orice semnal e la fel de necurat ca SIGKILL), si pasul verificarii. Fara procese
 # ramase nu se asteapta deloc (cazul obisnuit: "gata" vine dupa inchiderea dispozitivelor).
@@ -77,36 +75,6 @@ SEMN_QUIRK = b"HDS_DECODOR"          # numele variabilei citite de quirk-ul hdsd
 CALE_ENV = "/usr/bin/env"
 _cache_video = {}
 _in_cautare = set()
-_recuperare = None
-
-
-def recupereazaLaPornire(uid):
-	"""Curatarea proceselor ramase si biblioteca mare, pe un singur lucrator."""
-	global _recuperare
-	if _recuperare is not None:
-		return
-	cerere = {"gata": False, "eroare": None}
-	_recuperare = cerere
-	def lucru():
-		try:
-			ia_inapoi(uid)
-			webkit_cu_video()
-		except Exception as eroare:
-			cerere["eroare"] = type(eroare).__name__
-			_jurnal("recuperarea la pornire: %s" % cerere["eroare"])
-		finally:
-			cerere["gata"] = True
-	try:
-		import _thread
-		_thread.start_new_thread(lucru, ())
-	except Exception as eroare:
-		# Nu lansam navigatorul peste o recuperare care nu a putut porni.
-		cerere.update(gata=True, eroare=type(eroare).__name__)
-		_jurnal("recuperarea la pornire: %s" % cerere["eroare"])
-
-
-def recuperareGata():
-	return _recuperare is None or (_recuperare["gata"] and _recuperare["eroare"] is None)
 
 
 def _jurnal(text):
@@ -116,23 +84,19 @@ def _jurnal(text):
 def webkit_cu_video(cale=BIBLIOTECA_WEBKIT, env=CALE_ENV, numai_stiut=False):
 	"""True numai cand WebKit-ul instalat are quirk-ul hdsdvb (video HTML5 pe placa) si /usr/bin/env exista. Fara ele
 	imprumutul nu porneste deloc, deci imaginile cu WebKit-ul fara video pornesc navigatorul HbbTV ca pana acum. Cautarea
-	in biblioteca (~60 MB, citita pe bucati; ~0,9 s pe Viper 4K V20) se face o data pentru fiecare fisier (dispozitiv, inod, marime,
+	in biblioteca (~60 MB, mmap; ~0,9 s pe Viper 4K V20) se face o data pentru fiecare fisier (dispozitiv, inod, marime,
 	data), pe un fir separat la pornirea enigma2 (cauta_in_fundal). numai_stiut=True (firul enigma2): fara cautare; cat
 	raspunsul nu e stiut inca (cautarea de la pornire nu s-a terminat, sau biblioteca s-a schimbat de atunci) intoarce None,
 	NU False: cine porneste navigatorul il trateaza ca pe True (serverul imprumutului si mediul quirk-ului, sau sink-urile
 	placii scoase), fiindca pe un WebKit fara video ele nu schimba nimic, iar pe unul cu video lipsa lor ar lasa filmul sa
 	scrie in video0/audio0 fara imprumut (navigatorul aplicatiilor e root)."""
+	import mmap
 	try:
 		if not os.path.exists(env):
 			return False
 		reala = os.path.realpath(cale)
 		st = os.stat(reala)
 		cheie = (reala, st.st_dev, st.st_ino, st.st_size, int(st.st_mtime))
-		if cheie not in _cache_video:
-			stiut = _raspunsTmp(cheie)
-			if stiut is not None:
-				_cache_video.clear()
-				_cache_video[cheie] = stiut
 		if cheie not in _cache_video and numai_stiut:
 			# cautarea de la pornire inca merge, sau alt fisier decat cel cautat atunci (actualizare, montare peste el):
 			# cautarea pleaca pe firul ei (o singura data pe fisier), urmatoarea aplicatie are raspunsul
@@ -140,67 +104,18 @@ def webkit_cu_video(cale=BIBLIOTECA_WEBKIT, env=CALE_ENV, numai_stiut=False):
 				cauta_in_fundal(cale, env)
 			return None
 		if cheie not in _cache_video:
-			gasit = _cautaInFisier(reala, SEMN_QUIRK)
+			with open(reala, "rb") as f:
+				m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+				try:
+					gasit = m.find(SEMN_QUIRK) >= 0
+				finally:
+					m.close()
 			_cache_video.clear()
 			_cache_video[cheie] = gasit
-			_tineMinteTmp(cheie, gasit)
 		return _cache_video[cheie]
 	except (OSError, ValueError) as e:
 		_jurnal("WebKit: %s" % e)
 		return False
-
-
-# PRF0312B (03.12.2026): cautarea se facea cu mmap.find, care tine lacatul global Python pe toata biblioteca (~60 MB, cu
-# citirea paginilor de pe disc): pe ZGEMMA H8.2H Plus firul interfetei a stat ~2,6 s in pornirea modulelor (24 de mostre
-# ale firului principal, toate la intrarea intr-o functie, asteptand lacatul). Acum fisierul se citeste pe bucati: read lasa
-# lacatul cat asteapta discul, find pe o bucata il tine cateva milisecunde. Raspunsul se tine minte si in RAM (/tmp, pierdut
-# la repornirea receptorului), pentru acelasi fisier (cale, dispozitiv, inod, marime, data), deci o repornire a interfetei
-# nu mai citeste biblioteca deloc. Rezultatul e acelasi ca inainte.
-CACHE_VIDEO_TMP = "/tmp/hds-webkit-video"
-BUCATA_CAUTARE = 1 << 20
-
-
-def _cautaInFisier(cale, semn, bucata=BUCATA_CAUTARE):
-	"""True cand semn apare in fisier (si peste granita dintre doua bucati)."""
-	n = len(semn)
-	coada = b""
-	with open(cale, "rb") as f:
-		while True:
-			date = f.read(bucata)
-			if not date:
-				return False
-			if date.find(semn) >= 0 or (coada and (coada + date[:n - 1]).find(semn) >= 0):
-				return True
-			coada = date[-(n - 1):] if n > 1 else b""
-
-
-def _cheieText(cheie):
-	return "%s %d %d %d %d" % cheie
-
-
-def _raspunsTmp(cheie, cale=None):
-	"""Raspunsul tinut minte in /tmp pentru acelasi fisier, sau None (si pentru un fisier stricat: atunci se cauta iar)."""
-	try:
-		with open(cale or CACHE_VIDEO_TMP, "rb") as f:
-			rand = f.read(4096).decode("utf-8", "surrogateescape").split("\n")
-	except (IOError, OSError, ValueError):
-		return None
-	if len(rand) >= 2 and rand[0] == _cheieText(cheie) and rand[1] in ("0", "1"):
-		return rand[1] == "1"
-	return None
-
-
-def _tineMinteTmp(cheie, gasit, cale=None):
-	cale = cale or CACHE_VIDEO_TMP
-	try:
-		with open(cale + ".nou", "wb") as f:
-			f.write(("%s\n%d\n" % (_cheieText(cheie), 1 if gasit else 0)).encode("utf-8", "surrogateescape"))
-		os.replace(cale + ".nou", cale)
-	except (IOError, OSError, TypeError, ValueError):
-		try:
-			os.remove(cale + ".nou")
-		except OSError:
-			pass
 
 
 def cauta_in_fundal(cale=BIBLIOTECA_WEBKIT, env=CALE_ENV):
@@ -240,7 +155,7 @@ def citeste_rand(rand):
 	if not isinstance(rand, str) or len(rand) > RAND_MAXIM:
 		return None
 	p = rand.strip().split(" ")
-	if p == [CERE] or p == [GATA] or p == [OPRIRE_DISPONIBILA]:
+	if p == [CERE] or p == [GATA]:
 		return p[0], ()
 	if len(p) == 5 and p[0] == FEREASTRA and all(x for x in p[1:]):
 		return FEREASTRA, tuple(p[1:])
@@ -408,7 +323,6 @@ class Server(object):
 		self._c = self._nc = None
 		self._buf = b""
 		self.imprumutat = False
-		self.poate_opri = False
 		self._refuz_spus = None         # HBW1: ultimul refuz scris in jurnal (o data pe motiv schimbat)
 
 	def _refuz(self, motiv, text):
@@ -462,13 +376,10 @@ class Server(object):
 				pass
 
 	def _scrie(self, conexiune, text):
-		if conexiune is None:
-			return False
-		date = (text + "\n").encode("ascii")
 		try:
-			return conexiune.send(date) == len(date)
+			conexiune.send((text + "\n").encode("ascii"))
 		except (OSError, socket.error):
-			return False
+			pass
 
 	def _laConectare(self, *_):
 		try:
@@ -522,22 +433,6 @@ class Server(object):
 				break
 		return self.imprumutat
 
-	def cere_oprire(self):
-		"""Ask the borrower to stop its pipelines before the launcher exits. Never releases the loan here."""
-		self.citeste_ramase()
-		if not self.imprumutat or self._c is None or not self.poate_opri:
-			return False
-		try:
-			# The socket is nonblocking; this short command is sent once, before any exit command.
-			if self._c.send(b"opreste\n") != 8:
-				_jurnal("oprirea decodorului: comanda incompleta")
-				return False
-		except (OSError, socket.error):
-			_jurnal("oprirea decodorului: legatura nu primeste comanda")
-			return False
-		_jurnal("oprirea curata a filmului ceruta; astept gata")
-		return True
-
 	def _comanda(self, rand):
 		c = citeste_rand(rand)
 		if c is None:
@@ -549,28 +444,16 @@ class Server(object):
 				self._refuz("imprumutat", "decodorul e deja dat pe aceasta legatura")
 				self._scrie(self._c, "nu ocupat")
 				return
-			inceput = time.monotonic()
 			r = self.a.laDecodorCere()
-			durata = time.monotonic() - inceput
-			if durata >= 1.0:
-				_jurnal("decoder loan preparation: %d ms" % int(round(durata * 1000)))
 			if r is True:
 				self.imprumutat = True
 				self._refuz_spus = None
-				if durata >= ACK_DEADLINE_S:
-					_jurnal("decoder loan preparation exceeded the peer deadline; returning the decoder")
-					self._inchideClientul()
-					return
-				if not self._scrie(self._c, "ok"):
-					_jurnal("decoder loan acknowledgement was not delivered; closing the loan")
-					self._inchideClientul()
+				self._scrie(self._c, "ok")
 			else:
 				self._scrie(self._c, "nu %s" % (r if isinstance(r, str) and r.isalpha() else "refuzat"))
 		elif cmd == FEREASTRA:
 			if self.imprumutat:
 				self.a.laDecodorFereastra(arg)
-		elif cmd == OPRIRE_DISPONIBILA:
-			self.poate_opri = self.imprumutat
 		elif cmd == GATA:
 			self._inchideClientul()
 
@@ -586,7 +469,6 @@ class Server(object):
 				pass
 		era = self.imprumutat
 		self.imprumutat = False
-		self.poate_opri = False
 		self._refuz_spus = None
 		self._buf = b""
 		if era and anunta:

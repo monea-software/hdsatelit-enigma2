@@ -11,7 +11,7 @@ Stanga/Dreapta trec cate o pagina, OK deschide ecranul cu cursorul pe randul gas
 EXIT inchide ecranul, MENU inchide si meniurile de sub el. La intoarcerea dintr-un ecran deschis de aici rezultatele raman,
 cu valorile citite din nou. Rezultatele vin pe masura ce scrii (cautarea cel mult o data la AMANARE_MS: o litera noua o
 amana pe cea care astepta). Ultimul text cautat ramane pana la repornirea interfetei.
-Indexul, regulile si deschiderea sunt in Components/HdsCautaSetari.py (aceleasi si pentru pagina web /search-settings).
+Indexul, regulile si deschiderea sunt in Components/HdsCautaSetari.py (aceleasi si pentru pagina web /cauta-setari).
 Lista de rezultate nu e transparenta (ca la cautarea de canale): pe receptor un element transparent redesenat la fiecare
 litera face clipire neagra.
 """
@@ -203,40 +203,18 @@ class HdsCautaSetari(Screen, HelpableScreen):
 			self.latime = r.instance.size().width()
 		except Exception:
 			pass
+		try:
+			self.index = C.index()
+		except Exception as e:
+			_jurnal('indexul: %s' % e)
+			self.index = C.Index([])
 		self._arataText()
 		self._cauta()
-
-	def _indexPregatit(self, idx, eroare=None):
-		if self.inchis:
-			return
-		if eroare is not None:
-			_jurnal('indexul: %s' % eroare)
-			self['gol'].setText(_('Meniul nu a putut fi citit. Încearcă din nou.'))
-			self['gol'].show()
-			return
-		self.index = idx
-		self._arataText()
-		self._afiseazaRezultate()
 
 	def _textCautat(self):
 		return self.text + self.inAsteptare
 
 	def _cauta(self):
-		if self.inchis:
-			return
-		anuleaza = getattr(self, '_indexAnuleaza', None)
-		if anuleaza is not None:
-			anuleaza()
-		self.index = None
-		self.rezultate = []
-		self['rezultate'].setList([])
-		self['numar'].setText('')
-		self['descriere'].setText('')
-		self['gol'].setText(_('Se pregătește meniul...'))
-		self['gol'].show()
-		self._indexAnuleaza = C.pregatesteIndex(self._indexPregatit)
-
-	def _afiseazaRezultate(self):
 		"""Rezultatele pentru textul de acum; lista se reface numai cand s-au schimbat."""
 		if self.index is None or self.inchis:
 			return
@@ -258,13 +236,6 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		else:
 			self['gol'].setText('')
 			self['gol'].hide()
-		cheie = getattr(self, '_pastreazaCheie', None)
-		self._pastreazaCheie = None
-		if cheie:
-			for nr, intrare in enumerate(rezultate):
-				if intrare.cheie == cheie:
-					self['rezultate'].moveToIndex(nr)
-					break
 		self._laSelectie()
 
 	def _cautaAmanat(self):
@@ -319,8 +290,6 @@ class HdsCautaSetari(Screen, HelpableScreen):
 	# ------------------------------------------------------------ deschiderea
 
 	def keyOk(self):
-		if self.index is None:
-			return
 		self.sms.nextKey()
 		self.text += self.inAsteptare
 		self.inAsteptare = ''
@@ -344,9 +313,12 @@ class HdsCautaSetari(Screen, HelpableScreen):
 		if not self.deschis:
 			self.deschis = True        # prima pornire: lista e abia facuta (_pregateste)
 			return
-		curenta = self._curenta()
-		self._pastreazaCheie = curenta.cheie if curenta is not None else None
-		self._cauta()
+		if self.rezultate and self.index is not None:
+			# valorile se citesc din nou (setarea s-a putut schimba in ecranul deschis); cursorul ramane pe loc
+			i = self['rezultate'].getSelectionIndex()
+			self['rezultate'].setList([(x,) for x in self.rezultate])
+			self['rezultate'].moveToIndex(i)
+			self._laSelectie()
 
 	def _modAscii(self):
 		try:
@@ -359,9 +331,6 @@ class HdsCautaSetari(Screen, HelpableScreen):
 
 	def _laInchidere(self):
 		self.inchis = True
-		anuleaza = getattr(self, '_indexAnuleaza', None)
-		if anuleaza is not None:
-			anuleaza()
 		if self.ceasText is not None:
 			self.ceasText.stop()
 		self.sms.nextKey()

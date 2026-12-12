@@ -5,7 +5,7 @@
 # HdsDabUsb.py: intrarea „Radio DAB+ prin USB” din Scanare. Cu pluginul DabTerestru instalat se deschide direct ecranul lui. Fara el se
 # deschide ecranul de aici: starea stickului si, cu un singur OK, pregatirea (descarca si instaleaza programul de receptie). La sfarsitul
 # instalarii ecranul se inlocuieste singur cu al pluginului, fara repornire.
-# Tot lucrul e in Components/HdsDabUsb.py, acelasi cu al paginii web /dab-terrestrial; aici se arata numai starea, de doua ori pe secunda.
+# Tot lucrul e in Components/HdsDabUsb.py, acelasi cu al paginii web /dab-terestru; aici se arata numai starea, de doua ori pe secunda.
 from enigma import eTimer
 
 from Components import HdsDabUsb as D
@@ -59,20 +59,17 @@ def _ecranPlugin():
 		return None
 
 
-def HdsDabUsb(session, *argumente, cauta=False):
+def HdsDabUsb(session, *argumente):
 	"""Ce deschide meniul: ecranul pluginului, daca e, altfel pregatirea."""
 	ecran = _ecranPlugin()
-	if ecran is not None:
-		return ecran(session, cauta=cauta) if getattr(ecran, "HDS_CONTINUA", False) else ecran(session)
-	return HdsDabUsbPregatire(session, cauta=cauta)
+	return ecran(session) if ecran is not None else HdsDabUsbPregatire(session)
 
 
 class HdsDabUsbPregatire(Screen):
 	ALLOW_SUSPEND = True
 
-	def __init__(self, session, cauta=False):
+	def __init__(self, session):
 		Screen.__init__(self, session)
-		self.cauta_dupa_instalare = cauta
 		self.skin = scaledSkin(SKIN.format(fRegular=_nume_font("Regular"), fBold=_nume_font("Bold")), 1920)
 		self["titlu"] = Label(_("Radio DAB+ prin USB"))
 		self["stickBara"] = Label("")
@@ -139,10 +136,7 @@ class HdsDabUsbPregatire(Screen):
 			return
 		self.deschis = True
 		self.tCeas.stop()
-		if getattr(ecran, "HDS_CONTINUA", False):
-			self.session.openWithCallback(self.close, ecran, cauta=self.cauta_dupa_instalare)
-		else:
-			self.session.openWithCallback(self.close, ecran)
+		self.session.openWithCallback(self.close, ecran)
 
 	def keyOk(self):
 		P = D.pregatire()

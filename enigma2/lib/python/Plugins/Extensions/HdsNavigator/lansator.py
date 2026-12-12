@@ -31,7 +31,7 @@
 # Stilul chenarului (0.2.7): culoarea, forma, grosimea si pulsul alese de om pleaca la pornire ca
 # --chenar-culoare/-forma/-grosime/-puls, numai cele care difera de fabrica (cu setarile din fabrica linia de comanda e
 # cea de dinainte), iar cat navigatorul e deschis cu comanda "chenar <0|1> <culoare> <forma> <grosime> <puls>"
-# (schimbaChenar: dupa Setari navigator din meniul navigatorului si dupa pagina web /browser); raspunsul "CHENAR ...".
+# (schimbaChenar: dupa Setari navigator din meniul navigatorului si dupa pagina web /navigator); raspunsul "CHENAR ...".
 #
 # Fara ecran de tip framebuffer (emulatorul SDL: fbClass.getInstance() e None) nu se pune niciun lacat; lansatorul
 # deseneaza in memorie, iar toate tastele trec prin legatura de mai sus.
@@ -92,11 +92,6 @@ import threading
 import time
 
 CALE_LANSATOR = "/usr/bin/hds-navigator"
-
-
-def decodorChromium(program):
-	# The package writes this marker only after installing the native decoder renderer.
-	return program == "/usr/bin/hds-chromium" and os.path.isfile("/usr/lib/hdsatelit-browser/DECODOR-PLACA")
 # libjpeg-turbo, pe care e construit WebKit; ldconfig (rulat de scripturile de instalare ale pachetelor, de pilda la o
 # actualizare prin opkg) poate lega libjpeg.so.62 de libjpeg9b.so a producatorului (acelasi SONAME, alta versiune), iar
 # navigatorul cade la prima poza JPEG (HbbTV pe SAT.1 Gold). enigma2.sh pune legatura la loc la fiecare
@@ -129,55 +124,6 @@ def jpegBun(dosar=DOSAR_BIBLIOTECI):
 	except Exception as e:
 		_jurnal("libjpeg.so.62: %s" % e.__class__.__name__)
 		return False
-
-
-# YTV0412A (AS435, Vu+ Solo4K 0.8.0, YouTube pentru televizor ramas la "Chargement"): pagina alegea VP9 fiindca WebKit il
-# stie prin decodorul din procesor, dar placa n-are VP9 si decodarea in procesor cadea. Codecurile pe care decodorul placii
-# nu le ia se afla din sablonul caps al sink-ului dvbvideosink (sirul construit cu #ifdef pentru fiecare placa, acelasi la
-# care quirk-ul hdsdvb al WebKit-ului opreste decodebin3), nu dintr-o lista de modele: pe pachetele construite (04.12.2026)
-# VP9 lipseste pe Vu+ Solo4K, Vu+ Duo2 si ZGEMMA H8.2H Plus (si pe Vu+ Solo SE, dupa OE-Alliance), AV1 pe toate. Lista
-# ajunge in pagina ca window.hdsCodecuriFaraPlaca, prin scriptul --script (pus de hds-navigator inaintea lui
-# hds-video-fallback.js), iar hds-video-fallback.js le refuza pe paginile YouTube. Sink lipsa sau sablon negasit: None,
-# nimic schimbat.
-CALE_SINK_VIDEO = "/usr/lib/gstreamer-1.0/libgstdvbvideosink.so"
-SABLON_SINK = b"video/mpeg, mpegversion"        # inceputul sablonului caps al dvbvideosink
-CODECURI_PAGINA = (("vp9", b"video/x-vp9"), ("av1", b"video/x-av1"))
-CALE_SCRIPT_PAGINA = "/tmp/hds-navigator-script.js"
-_codecuri_placa = {}
-
-
-def codecuriFaraPlaca(cale=None):
-	"""Numele din CODECURI_PAGINA pe care sablonul dvbvideosink nu le are (["vp9", "av1"] pe Vu+ Solo4K, ["av1"] pe
-	SF8008), sau None fara sink ori fara sablon. Fisierul se citeste o data (cheia: calea, marimea si data lui)."""
-	cale = cale or CALE_SINK_VIDEO
-	try:
-		st = os.stat(cale)
-		cheie = (cale, st.st_size, int(st.st_mtime))
-		if cheie not in _codecuri_placa:
-			with open(cale, "rb") as f:
-				date = f.read()
-			sabloane = []
-			i = date.find(SABLON_SINK)
-			while i >= 0:
-				j = date.find(b"\0", i)
-				j = len(date) if j < 0 else j
-				sabloane.append(date[i:j])
-				i = date.find(SABLON_SINK, j)
-			fara = [nume for nume, caps in CODECURI_PAGINA if not any(caps in s for s in sabloane)] if sabloane else None
-			_codecuri_placa.clear()
-			_codecuri_placa[cheie] = fara
-		return _codecuri_placa[cheie]
-	except (IOError, OSError) as e:
-		if os.path.exists(cale):
-			_jurnal("codecurile placii: %s" % e.__class__.__name__)
-		return None
-
-
-def scriptCodecuri(fara, script_aplicatie=""):
-	"""Textul scriptului --script: randul cu codecurile refuzate pe YouTube, apoi scriptul aplicatiei (harta tastelor)."""
-	return "window.hdsCodecuriFaraPlaca = %s;\n%s" % (json.dumps(list(fara)), script_aplicatie or "")
-
-
 PREFIX = "HDS-NAV "
 PARTI_LINIE = ("app", "canal", "config", "programe", "taste")   # partile starii HbbTV puse pe linia de comanda
 
@@ -192,23 +138,29 @@ JURNAL_ERORI = "/home/root/logs/hds-navigator.log"
 JURNAL_OCTETI_MAX = 32 * 1024
 JURNAL_RANDURI_ERORI = 40
 JURNAL_RANDURI_STARI = 20
+JURNAL_RAND_MAX = 1000
 JURNAL_PE_PORNIRE = 30
 _jurnal_scrise = [0]
 # Erorile paginii in modul HbbTV (0.7.5; HbbTV TVP „Trwa wczytywanie”, forum 1148, asistenta 937119): randurile
 # „hds-navigator: pagina: ...” (exceptiile JavaScript, promisiunile respinse, console.error, scripturile care nu s-au
 # incarcat) se scriu in jurnalul erorilor si cand aplicatia merge mai departe sau se inchide normal (EXIT), nu numai la o
-# oprire cu eroare: la ERORI_PAGINA_DUPA_MS dupa prima eroare nescrisa (randurile venite deodata intra in acelasi bloc),
-# fara plafon de blocuri cat merge aplicatia, plus cele ramase la inchidere. Asa asistenta le vede cat
+# oprire cu eroare: la ERORI_PAGINA_DUPA_MS dupa ultima eroare venita (randurile venite deodata intra in acelasi bloc),
+# cel mult ERORI_PAGINA_BLOCURI blocuri cat merge aplicatia, plus cele ramase la inchidere. Asa asistenta le vede cat
 # aplicatia e inca pe ecran. Blocul spune si aplicatia (schema, gazda si calea adresei de pornire, fara parametri).
 PREFIX_EROARE_PAGINA = "hds-navigator: pagina: "
 ERORI_PAGINA_DUPA_MS = 3000
+ERORI_PAGINA_BLOCURI = 3
+# HBT2 (0.8.0): dupa primele ERORI_PAGINA_BLOCURI blocuri ale unei aplicatii jurnalul nu mai tace pana la inchidere:
+# erorile urmatoare se scriu cate un bloc la ERORI_PAGINA_RAR_MS de la prima eroare nescrisa (o aplicatie care cade
+# abia la a patra apasare, cum cadea filmul din hub-ul TVP GO, nu se putea lamuri prin asistenta).
+ERORI_PAGINA_RAR_MS = 30000
 # HBT2 (0.8.0): dintr-o rafala mai lunga decat JURNAL_RANDURI_ERORI raman primele ERORI_PAGINA_PRIMELE randuri (prima
 # eroare e de obicei cauza; pana in 0.7.9 ramaneau numai ultimele) si ultimele, cu un rand care spune cate lipsesc.
 ERORI_PAGINA_PRIMELE = 10
 # Blocurile cu erorile paginii au numaratoarea lor, separata de JURNAL_PE_PORNIRE (bugetul caderilor ramane neatins).
 # HBT2 (0.8.0): numaratoarea nu mai opreste scrierea (pana in 0.7.9: cel mult 12 blocuri de la pornirea enigma2, dupa care
 # jurnalul paginii tacea pana la repornirea interfetei, chiar in mijlocul unei asistente); marimea jurnalului e tinuta
-# de rotire (JURNAL_OCTETI_MAX), cu scriere la interval fix cat timp vin mesaje.
+# de rotire (JURNAL_OCTETI_MAX), iar blocurile unei aplicatii de ERORI_PAGINA_BLOCURI si ERORI_PAGINA_RAR_MS.
 _jurnal_pagina_scrise = [0]
 
 _RE_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
@@ -225,13 +177,14 @@ _RE_FEL = re.compile(r"^[A-Z][A-Z0-9-]{0,23}$")
 _RE_ARG = re.compile(r"^(?:-?[0-9]{1,7}|[a-z][a-z0-9-]{0,23})$")
 
 
-def curata_rand(rand, maxim=None):
-	"""PRL1 inaintea jurnalizarii si a trunchierii: parole, PIN-uri, chei si jetoane ascunse;
-	gazda, portul, codul HTTP, utilizatorul, MAC-ul si e-mailul raman pentru diagnostic."""
-	from Components.HdsAsistentaControl import mascheazaParole
-	r = mascheazaParole(rand if isinstance(rand, str) else str(rand))
-	r = _RE_CONTROL.sub(" ", r).strip()
-	return r if maxim is None else r[:maxim]
+def curata_rand(rand, maxim=JURNAL_RAND_MAX):
+	"""Un rand pentru jurnalul erorilor. AS231 (0.8.0, Regula 0: fara mascare pana la 1.0): adresele,
+	e-mailurile, IP-urile, jetoanele si sirurile lungi raman, ca asistenta sa vada ce cerere a cazut. Se ascunde numai
+	valoarea dupa pass.../parola (exceptia parolelor, PRL1); caracterele de control devin spatii; cel mult
+	maxim."""
+	r = _RE_CONTROL.sub(" ", rand if isinstance(rand, str) else str(rand)).strip()
+	r = _RE_PAROLA.sub(lambda m: m.group(1) + m.group(2) + "<ascuns>", r)
+	return r[:maxim]
 
 
 def aplicatie_scurta(adresa, maxim=120):
@@ -254,12 +207,9 @@ def textAsistenta(n=None, acum=None):
 	if n is None or n.stare == OPRIT:
 		return ""
 	durata = int((acum if acum is not None else time.time()) - n._pornit_la) if n._pornit_la else 0
-	jurnale = "/home/root/logs/hds-interfata.log"
-	if os.path.isfile(JURNAL_ERORI):
-		jurnale += "; erorile paginii: " + JURNAL_ERORI
-	return ("Navigator deschis peste ecran: mod=%s, stare=%s, de %d s, aplicatia=%s, desen=%s, pid=%s; jurnal: %s"
+	return ("Navigator deschis peste ecran: mod=%s, stare=%s, de %d s, aplicatia=%s, desen=%s, pid=%s; erorile paginii: %s"
 		% (n.mod, n.stare, max(0, durata), aplicatie_scurta(n.adresa) if n.mod == MOD_HBBTV else "-", n.desen or "-",
-		n._pid or "-", jurnale))
+		n._pid or "-", JURNAL_ERORI))
 
 
 def stare_scurta(rand):
@@ -418,13 +368,14 @@ ASCUNS = "ascuns"            # o fereastra a enigma2 e peste navigator
 OPRIRE = "oprire"
 
 # ferestrele pe care le cere pagina (nu tastele navigatorului)
-FERESTRE_PAGINA = ("tastatura", "adresa", "autentificare", "dialog", "alegere", "asistenta", "video")
+FERESTRE_PAGINA = ("tastatura", "adresa", "autentificare", "dialog", "alegere", "asistenta")
 
 # flagurile enigma2 pentru taste (eActionMap): apasare, ridicare, repetare, lunga, ASCII
 _VALOARE_TASTA = {0: 1, 1: 0, 2: 2}
 
 # mouse-ul (vezi antetul): codurile tastelor trimise lansatorului si cat ramane indicatorul pornit fara mouse
-# cat ramane sageata mouse-ului fara mouse, ca sa nu acopere filmul in timpul unei pauze de citit
+# cat ramane sageata mouse-ului fara mouse: lansatorul arata la fiecare pornire a indicatorului cateva secunde textul lui
+# de ajutor, deci nu prea des (dupa o pauza de citit), dar nici sageata uitata peste film
 MOUSE_ASCUNDE_MS = 8000
 MOUSE_ROTITA_MAXIM = 3      # cel mult atatea sageti la o rotire (ca in Components/HdsMouseEcran, TASTE_ROTITA)
 _KEY_OK, _KEY_UP, _KEY_DOWN, _KEY_LEFT, _KEY_RIGHT, _KEY_BACK = 352, 103, 108, 105, 106, 158
@@ -459,7 +410,6 @@ def _felDispozitiv(cale):
 		os.close(fd)
 
 _activ = [None]
-_evacuare_pagina = [None]
 
 
 def activ():
@@ -533,50 +483,6 @@ def _campMeminfo(nume, cale="/proc/meminfo"):
 	return 0
 
 
-_meminfoLacat = threading.Lock()
-_meminfoCitit = {}
-_meminfoOcupat = False
-
-
-def meminfoFundal(cale="/proc/meminfo"):
-	"""O singura citire comuna pentru RAM si swap; ultima fotografie, None la inceput."""
-	global _meminfoOcupat
-	acum = time.monotonic()
-	with _meminfoLacat:
-		vechi = _meminfoCitit.get(cale)
-		if vechi is not None and 0 <= acum - vechi[0] < 1.0:
-			return vechi[1]
-		if _meminfoOcupat:
-			return vechi[1] if vechi is not None else None
-		_meminfoOcupat = True
-	def lucru():
-		global _meminfoOcupat
-		date = {}
-		try:
-			with open(cale) as f:
-				for rand in f.read(65536).splitlines():
-					cheie, sep, valoare = rand.partition(":")
-					if sep and cheie in ("MemAvailable", "SwapFree", "SwapTotal"):
-						try:
-							date[cheie] = int(valoare.split()[0])
-						except (ValueError, IndexError):
-							pass
-		except (IOError, OSError):
-			pass
-		with _meminfoLacat:
-			if cale not in _meminfoCitit and len(_meminfoCitit) >= 4:
-				_meminfoCitit.pop(next(iter(_meminfoCitit)))
-			_meminfoCitit[cale] = (time.monotonic(), date)
-			_meminfoOcupat = False
-	try:
-		import _thread
-		_thread.start_new_thread(lucru, ())
-	except Exception:
-		with _meminfoLacat:
-			_meminfoOcupat = False
-	return vechi[1] if vechi is not None else None
-
-
 def swapLiberKb(cale="/proc/meminfo"):
 	"""NAV10: SwapFree in kB (0 fara swap)."""
 	return _campMeminfo("SwapFree", cale)
@@ -595,10 +501,7 @@ def anuntaMemoriePutina():
 	o data pe pornirea interfetei ca un stick ii da receptorului memoria de schimb (Components.HdsSwap.anuntaStick)."""
 	if _anunt_memorie[0]:
 		return
-	mem = meminfoFundal()
-	if mem is None:
-		return
-	if mem.get("SwapTotal", 0) > 0:
+	if swapTotalKb() > 0:
 		# swap-ul e deja pornit: un stick in plus n-ar schimba nimic, deci fara anunt
 		_jurnal("memorie putina, dar swap-ul e pornit: fara anunt")
 		return
@@ -637,14 +540,6 @@ def cereInstalareaNavigatorului():
 
 class Mediu(object):
 	"""Legatura cu enigma2 si cu sistemul; la probele de pe PC se inlocuieste."""
-
-	def youtube_mips(self):
-		"""Profilul nou numai pe MIPS si cu un lansator care il recunoaste."""
-		import platform
-		if not platform.machine().lower().startswith("mips"):
-			return False
-		from Components.HdsAplicatii import optiuniProgram
-		return "youtube-mips" in optiuniProgram(CALE_LANSATOR)
 
 	def container(self):
 		from enigma import eConsoleAppContainer
@@ -738,16 +633,22 @@ class Mediu(object):
 		return faraMouse(cai)
 
 	def memorie_libera_kb(self):
-		mem = meminfoFundal()
-		return mem.get("MemAvailable") if mem is not None else None
+		try:
+			with open("/proc/meminfo") as f:
+				for rand in f:
+					if rand.startswith("MemAvailable:"):
+						return int(rand.split()[1])
+		except (IOError, OSError, ValueError, IndexError):
+			pass
+		return None
 
 	def memorie_cu_swap_kb(self):
-		"""MemAvailable si SwapFree din aceeasi fotografie; None pana la prima citire."""
+		"""NAV10: memorie_libera_kb (MemAvailable) + SwapFree, in kB, pentru pragurile de pornire; None fara MemAvailable."""
 		ram = self.memorie_libera_kb()
 		return None if ram is None else ram + self.swap_liber_kb()
 
 	def swap_liber_kb(self):
-		return (meminfoFundal() or {}).get("SwapFree", 0)
+		return swapLiberKb()
 
 	def anunta_memorie_putina(self):
 		anuntaMemoriePutina()
@@ -773,25 +674,6 @@ class Mediu(object):
 
 	def exista(self, cale):
 		return os.path.exists(cale)
-
-	def script_pagina(self, script_aplicatie=None):
-		"""YTV0412A: CALE_SCRIPT_PAGINA scris cu window.hdsCodecuriFaraPlaca si, dupa el, scriptul aplicatiei (daca are);
-		None cand placa ia toate codecurile din CODECURI_PAGINA, cand nu se stie, sau la o eroare (atunci ramane scriptul
-		aplicatiei, ca pana acum)."""
-		fara = codecuriFaraPlaca()
-		if not fara:
-			return None
-		text = ""
-		try:
-			if script_aplicatie:
-				with open(script_aplicatie, encoding="utf-8") as f:
-					text = f.read()
-			with open(CALE_SCRIPT_PAGINA, "w", encoding="utf-8") as f:
-				f.write(scriptCodecuri(fara, text))
-		except (IOError, OSError, ValueError) as e:
-			_jurnal("scriptul paginii: %s" % e.__class__.__name__)
-			return None
-		return CALE_SCRIPT_PAGINA
 
 	def semnal(self, pid, sig):
 		try:
@@ -967,10 +849,7 @@ def rezumatTimpi(timpi, desen=""):
 	for fel in sorted(timpi):
 		v = sorted(timpi[fel])
 		if v:
-			if fel == "tasta-fara-cadru":
-				parti.append("%s: %d" % (fel, len(v)))
-			else:
-				parti.append("%s: %d, mediana %d ms, cel mai mult %d ms" % (fel, len(v), v[len(v) // 2], v[-1]))
+			parti.append("%s: %d, mediana %d ms, cel mai mult %d ms" % (fel, len(v), v[len(v) // 2], v[-1]))
 	return "raspunsul la taste (desen %s): %s" % (desen or "?", "; ".join(parti) if parti else "nicio tasta masurata")
 
 
@@ -1021,20 +900,15 @@ class Navigator(object):
 		self._erori = collections.deque(maxlen=JURNAL_RANDURI_ERORI)   # iesirea de erori, curatata (jurnalul erorilor)
 		self._erori_pagina = []     # modul HbbTV: erorile paginii venite si nescrise inca (ERORI_PAGINA_DUPA_MS)
 		self._blocuri_pagina = 0    # cate blocuri cu erorile paginii s-au scris cat merge aplicatia
-		self._erori_pagina_programat = False   # a fixed flush deadline is active for queued messages
+		self._erori_pagina_rar = False   # ceasul rar (ERORI_PAGINA_RAR_MS) e pornit pentru erorile nescrise
 		self._erori_pagina_sarite = 0    # randurile din mijlocul unei rafale, nepastrate (ERORI_PAGINA_PRIMELE)
 		self._stari = collections.deque(maxlen=JURNAL_RANDURI_STARI)   # ultimele randuri HDS-NAV, scurtate
 		self.eroare_incarcare = None
-		self.acces_site = None
 		self._c = None
 		self._pid = None
-		self._video_pagina = None
-		self._limita_memorie_mb = 0
-		self._paza_memorie = None
 		self._tampon = ""
 		self._tampon_err = ""
 		self._decodoare = {}        # un decodor UTF-8 pe teava (iesirea si erorile vin ca octeti, vezi _text)
-		self._masca_erori = None
 		self._fb_blocat = False
 		self._rc_blocat = False
 		self._osd_plin = False      # stratul grafic pus pe tot ecranul peste marginile omului (_osdPlin)
@@ -1045,19 +919,16 @@ class Navigator(object):
 		self._asteptat = None       # raspunsul cerut de noi cat navigatorul e ascuns (adresa de acum)
 		self._aratat_anuntat = False
 		self._motiv = None
-		self._capabilitati = set()
 		self._pornit_la = None
 		self._ceas_pornire = self.m.ceas_nou(self._termenPornire)
 		self._ceas_incarcare = self.m.ceas_nou(self._termenIncarcare)
 		self._ceas_viu = self.m.ceas_nou(self._termenViu)
-		self._ceas_memorie = self.m.ceas_nou(self._verificaMemorie)
 		self._ceas_ascuns = self.m.ceas_nou(self._termenAscuns)
 		self._ceas_oprire = self.m.ceas_nou(self._treaptaOprire)
 		self._ceas_erori_pagina = self.m.ceas_nou(self._scrieEroriPagina)
 		self._ceas_mouse = self.m.ceas_nou(self._mouseGata)
 		self._treapta = 0
 		self._astept_film = False   # NAV11: oprirea asteapta ca filmul sa dea inapoi decodorul (decodorEliberat)
-		self._iesire_dupa_film = False
 		self.fortat_cu_film = False  # NAV11: SIGKILL cat filmul tinea decodorul (citit de ecran in laOprit)
 		self._paze = set()
 		self._paza_pornire = False
@@ -1070,18 +941,11 @@ class Navigator(object):
 		latime, inaltime = self.m.marime_ecran()
 		hbbtv = self.mod == MOD_HBBTV
 		aplicatie = self.mod == MOD_APLICATIE
-		youtube_mips = False
-		if aplicatie and self.aplicatie.get("id") == "youtube" and self.program() == CALE_LANSATOR:
-			from urllib.parse import urlsplit
-			u = urlsplit(self.adresa)
-			pagina_tv = u.scheme == "https" and u.hostname in ("youtube.com", "www.youtube.com") and u.path.rstrip("/") == "/tv"
-			verifica = getattr(self.m, "youtube_mips", None)
-			youtube_mips = pagina_tv and (latime, inaltime) in ((1920, 1080), (1280, 720)) and bool(verifica and verifica())
 		margini = []
 		self._zona = (0, 0, latime, inaltime)
 		if hbbtv or aplicatie:
-			latime_css = latime // 2 if youtube_mips else LATIME_CSS
-			scara = latime / float(latime_css)
+			latime_css = LATIME_CSS
+			scara = latime / float(LATIME_CSS)
 		else:
 			# in interiorul marginilor temei, cu latimea unui PC (vezi MARGINE_X_1080, SCARA_PAGINA_1080)
 			k = latime / 1920.0
@@ -1100,20 +964,12 @@ class Navigator(object):
 		inaltime_css = int(round(inaltime / scara))
 		a = ["--latime", str(latime_css), "--inaltime", str(inaltime_css), "--scara", "%.4f" % scara,
 			"--ascuns", "--oom", "1000", "--limba", self.m.limba()] + margini
-		if youtube_mips:
-			a += ["--youtube-mips", "--marire-la-copiere"]
 		if self.m.fb() is not None and self.m.exista("/dev/fb0"):
 			a += ["--fb", "/dev/fb0"]
 			# in modurile HbbTV si aplicatie telecomanda ramane a enigma2: fara dispozitive de intrare, deci fara EVIOCGRAB
 			for i in [] if (hbbtv or aplicatie) else self.m.intrari():
 				a += ["--intrare", i]
 		s = self.setari or {}
-		if hbbtv and s.get("hbbtv_cadre_reduse", False) and self.program() == CALE_LANSATOR:
-			a.append("--hbbtv-cadre-reduse")
-		if s.get("bara_fara_animatie", True) and self.program() == CALE_LANSATOR:
-			a.append("--bara-fara-animatie")
-		if s.get("spatial_ecran", False) and not hbbtv and not aplicatie and self.program() == CALE_LANSATOR:
-			a.append("--spatial-ecran")
 		if not _gl_cazut[0] and gl_cazut_pe_disc():
 			_gl_cazut[0] = True             # cazut inainte de prima pagina la o pornire de dinainte (FISIER_GL_CAZUT)
 			_jurnal("desenul pe procesor: GL a cazut la o pornire de dinainte (%s)" % FISIER_GL_CAZUT)
@@ -1137,8 +993,7 @@ class Navigator(object):
 			a += ["--marire", "%.2f" % (int(marire) / 100.0)]
 		mem = self.m.memorie_libera_kb()
 		if mem:
-			self._limita_memorie_mb = max(150, min(400, int(mem / 1024 * 0.6)))
-			a += ["--memorie-mb", str(self._limita_memorie_mb)]
+			a += ["--memorie-mb", str(max(150, min(400, int(mem / 1024 * 0.6))))]
 		if self.mod == MOD_CAM:
 			gazda = self.cam.get("gazda") or "127.0.0.1"
 			port = int(self.cam.get("port") or 0)
@@ -1177,37 +1032,13 @@ class Navigator(object):
 				a += ["--date", self.dosar_date]
 			if self.dosar_cache:
 				a += ["--cache", self.dosar_cache]
-			if s.get("cache_disc", False) and self.program() == CALE_LANSATOR:
-				a.append("--cache-sur-disc")
-			if not hbbtv and self.program() == CALE_LANSATOR:
-				self._scriptPagina(a)
 		a.append(self.adresa)
 		return a
-
-	def _scriptPagina(self, a):
-		"""YTV0412A: in modul obisnuit si in aplicatii (hds-video-fallback.js e pus numai in afara HbbTV) scriptul --script
-		devine CALE_SCRIPT_PAGINA (window.hdsCodecuriFaraPlaca, apoi scriptul aplicatiei, daca avea); hds-navigator ia un
-		singur --script. Fara lista (placa ia tot, mediul probelor fara script_pagina): argumentele raman cum erau."""
-		f = getattr(self.m, "script_pagina", None)
-		if f is None:
-			return
-		i = a.index("--script") if "--script" in a[:-1] else -1
-		cale = f(a[i + 1] if i >= 0 else None)
-		if not cale:
-			return
-		if i >= 0:
-			a[i + 1] = cale
-		else:
-			a += ["--script", cale]
 
 	def porneste(self, _verificat=False):
 		"""Porneste procesul. False (si laOprit cu motivul) daca nu se poate. O aplicatie HbbTV pornita automat si inca
 		nevazuta lasa locul altui navigator (cedeaza). Asistenta nu opreste pornirea (nici modul modulului de acces):
 		echipa nu vede ecranul cat navigatorul e deschis."""
-		if _evacuare_pagina[0] is not None:
-			_evacuare_pagina[0]()
-		if self.stare == OPRIT:
-			self._exit_inapoi = False
 		if activ() is not None and activ() is not self and self.mod != MOD_HBBTV:
 			cedeaza()
 		if activ() is not None and activ() is not self:
@@ -1251,7 +1082,6 @@ class Navigator(object):
 		except Exception:
 			self._pid = None
 		_jurnal("pornit (mod %s, pid %s)" % (self.mod, self._pid))
-		self._pornestePazaMemorie()
 		self._ascultaVolum(True)
 		self._ceas_pornire.start(TERMEN_PORNIRE_S * 1000, True)
 		self._ceas_viu.start(termen_viu_s() * 1000, True)
@@ -1273,14 +1103,9 @@ class Navigator(object):
 		cale = ""
 		if self.mod != MOD_HBBTV:
 			aplicatie = getattr(self, "aplicatie", None) or {}
-			program = aplicatie.get("program", CALE_LANSATOR)
-			if self.mod == MOD_APLICATIE and program != CALE_LANSATOR:
-				if not decodorChromium(program):
-					return []
-				from Components import HdsDecodorWeb
-				# Share only the validated socket, without WebKit-specific environment switches.
-				return HdsDecodorWeb.mediu_navigator(_text(aplicatie.get("decodor")))[:2]
-			if self.mod in (MOD_APLICATIE, MOD_OBISNUIT):
+			if self.mod == MOD_APLICATIE and aplicatie.get("program", CALE_LANSATOR) != CALE_LANSATOR:
+				return []                    # alt motor (Chromium): nu e WebKit-ul imaginii
+			if self.mod == MOD_APLICATIE:
 				cale = _text(aplicatie.get("decodor"))
 		else:
 			cale = _text(self.hbbtv.get("decodor"))
@@ -1305,16 +1130,6 @@ class Navigator(object):
 	def _scrie(self, rand):
 		if self._c is not None and self.stare != OPRIT:
 			self._c.write(rand + "\n")
-
-	def anuntAsistenta(self, text):
-		if self.stare != ARATAT or self._c is None or "anunt-asistenta" not in self._capabilitati:
-			return False
-		try:
-			self._scrie("anunt-asistenta " + b64(text))
-		except (IOError, RuntimeError):
-			_jurnal("mesajul asistentei asteapta: procesul paginii nu mai primeste comenzi")
-			return False
-		return True
 
 	def url(self, adresa):
 		adresa = _text(adresa)
@@ -1434,7 +1249,7 @@ class Navigator(object):
 
 	def _mouseIndicator(self, x, y):
 		if not self._mouse_indicator and not self.cu_indicator:
-			self._scrie("indicator 1 mouse")
+			self._scrie("indicator 1")
 			self._mouse_indicator = True
 		self._scrie("indicator-la %d %d" % self._punctPagina(x, y))
 		if self._mouse_indicator:
@@ -1527,24 +1342,19 @@ class Navigator(object):
 		tampon = self._tampon_err + self._text(text, "erori")
 		for rand in tampon.split("\n")[:-1]:
 			if rand.strip():
-				curat = self._curataEroare(rand + "\n").rstrip("\r\n")
-				self._erori.append(curat)
+				self._erori.append(curata_rand(rand))
 				if self.mod == MOD_HBBTV and rand.startswith(PREFIX_EROARE_PAGINA):
-					self._erori_pagina.append(curat[len(PREFIX_EROARE_PAGINA):])
+					self._erori_pagina.append(curata_rand(rand[len(PREFIX_EROARE_PAGINA):]))
 					if len(self._erori_pagina) > JURNAL_RANDURI_ERORI:
 						del self._erori_pagina[ERORI_PAGINA_PRIMELE]
 						self._erori_pagina_sarite += 1
-					if not self._erori_pagina_programat:
-						# Fixed deadline from the first queued message: continuous logs cannot postpone the flush.
-						self._erori_pagina_programat = True
+					if self._blocuri_pagina < ERORI_PAGINA_BLOCURI:
 						self._ceas_erori_pagina.start(ERORI_PAGINA_DUPA_MS, True)
+					elif not self._erori_pagina_rar:
+						# HBT2: dupa primele blocuri, cate unul la ERORI_PAGINA_RAR_MS de la prima eroare nescrisa
+						self._erori_pagina_rar = True
+						self._ceas_erori_pagina.start(ERORI_PAGINA_RAR_MS, True)
 		self._tampon_err = self._randuri(tampon)
-
-	def _curataEroare(self, rand):
-		if self._masca_erori is None:
-			from Components.HdsAsistentaControl import MascaValoriCitate
-			self._masca_erori = MascaValoriCitate()
-		return curata_rand(self._masca_erori.aplica(rand))
 
 	def _randuri(self, tampon):
 		if isinstance(tampon, bytes):
@@ -1564,12 +1374,6 @@ class Navigator(object):
 			self._ceas_viu.start(termen_viu_s() * 1000, True)
 		cuv = rand.split(" ")
 		fel = cuv[0]
-		if fel == "ACCES-SITE":
-			if len(cuv) == 4 and cuv[1].isdigit() and 100 <= int(cuv[1]) <= 599 and \
-					cuv[2] in ("site", "cloudflare", "bitninja") and cuv[3] in ("0", "1"):
-				self.acces_site = {"http": int(cuv[1]), "serviciu": cuv[2], "verificare": cuv[3] == "1"}
-				_jurnal("acces site: HTTP %s, %s, verificare=%s" % tuple(cuv[1:]))
-			return
 		if fel == "ASISTENTA" and len(cuv) == 3 and cuv[1].isdigit():
 			identificator = cuv[1]
 			adresa = din_b64(cuv[2])
@@ -1609,17 +1413,9 @@ class Navigator(object):
 		if fel == "REPORNIRE":
 			_jurnal("repornire pe procesor")
 			return
-		if fel == "CAPABILITATI":
-			self._capabilitati.update(cuv[1:])
-			return
 		if fel in ("COMPUNERE", "MARGINI", "PRIORITATE"):
 			# 0.7.4: compunerea pe placa grafica (texturemapper), marginile paginii, prioritatea mai mica pe procesor
 			_jurnal("%s: %s" % (fel.lower(), " ".join(cuv[1:3])[:30]))
-			return
-		if fel == "PAN":
-			# NOV0212A (0.8.0): "PAN da <motiv>" la pornire si "PAN gata <cereri> <erori>" la iesire (sau "PAN oprit N"),
-			# numai pe driverul ecranului care arata pagina abia dupa FBIOPAN_DISPLAY (Novaler Multibox)
-			_jurnal("pan: %s" % " ".join(cuv[1:4])[:40])
 			return
 		if fel == "PROGRES" and len(cuv) > 1 and cuv[1].isdigit():
 			p = int(cuv[1])
@@ -1638,9 +1434,6 @@ class Navigator(object):
 			self._primaPagina()
 			return
 		if fel == "INCARCARE":
-			if self._video_pagina is not None:
-				self._video_pagina.close()
-			self.acces_site = None
 			if self.stare in (ARATAT, ASCUNS):
 				f = getattr(self.a, "laIncarcare", None)
 				if f is not None:
@@ -1655,11 +1448,6 @@ class Navigator(object):
 			elif self.mod == MOD_HBBTV and self.stare in (ARATAT, ASCUNS):
 				# o aplicatie pornita din alta (createApplication) nu s-a incarcat
 				self.a.laHbbtv("eroare-incarcare", [self.eroare_incarcare])
-			return
-		if fel == "RESURSA-EROARE" and len(cuv) == 5:
-			if cuv[1] in ("http", "dns", "retea", "politica", "alta") and cuv[2].isdigit():
-				# The native process sends no URL, path, query or server error text.
-				_jurnal("resursa HbbTV refuzata: %s cod=%s gazda=%s tip=%s" % tuple(cuv[1:5]))
 			return
 		if fel == "HBBTV" and len(cuv) > 1:
 			if cuv[1] == "strat":
@@ -1688,9 +1476,6 @@ class Navigator(object):
 			self._motiv = "memorie-pagina" if len(cuv) > 1 and cuv[1] == "memorie" else self._motiv
 			_jurnal("eroare: %s" % " ".join(cuv[1:3]))
 			return
-		if fel == "REPAUS":
-			self._repaus = len(cuv) == 2 and cuv[1] == "1"
-			return
 		if fel == "ARATAT":
 			return
 		if fel == "ASCUNS":
@@ -1702,9 +1487,6 @@ class Navigator(object):
 			return
 		if fel == "INDICATOR" and len(cuv) > 1:
 			self.cu_indicator = cuv[1] == "1"
-			if not self.cu_indicator:
-				self._mouse_indicator = False
-				self._ceas_mouse.stop()
 			return
 		if fel == "INDICATOR-LA":
 			return
@@ -1717,13 +1499,6 @@ class Navigator(object):
 				lista.append(int(cuv[2]))
 			return
 		if fel == "TIMP":
-			if cuv[1:] == ["tasta-fara-cadru"]:
-				lista = self.timpi.setdefault("tasta-fara-cadru", [])
-				if len(lista) < 5000:
-					lista.append(0)
-			return
-		if fel == "MARIRE-LA-COPIERE":
-			_jurnal("MARIRE-LA-COPIERE %s" % " ".join(cuv[1:3])[:30])
 			return
 		if fel == "MARIRE" and len(cuv) > 1 and cuv[1].isdigit():
 			self.marire = int(cuv[1])
@@ -1757,40 +1532,6 @@ class Navigator(object):
 			self._cere("tastatura", {"fel": arg[0] if arg else "text", "valoare": din_b64(arg[1] if len(arg) > 1 else "")})
 		elif fel == "adresa":
 			self._cere("adresa", {"adresa": din_b64(arg[0] if arg else "")})
-		elif fel == "video-pagina" and len(arg) == 2 and arg[0].isdigit():
-			try:
-				request = json.loads(din_b64(arg[1]))
-				if not isinstance(request, dict):
-					self._scrie("video-releu %s %s" % (arg[0], jsonB64({})))
-					return
-				if self._video_pagina is None:
-					from Components.HdsWebVideoRelay import BrowserRelay
-					from twisted.internet import reactor
-					self._video_pagina = BrowserRelay(reactor.callFromThread)
-				def answer(data):
-					if data.get('url') and data.get('height') == 576:
-						data['message'] = _('Memoria disponibilă este redusă. Redarea prin procesor a fost aleasă automat la %dp.') % 576
-					self._scrie("video-releu %s %s" % (arg[0], jsonB64(data)))
-				action = request.get('action')
-				if action == 'prepare':
-					self._video_pagina.prepare(request.get('url'), answer)
-				elif action == 'status':
-					data = self._video_pagina.status()
-					if data.get('code'):
-						text = _('Imaginea acestui canal este prea mare pentru memoria receptorului și nu poate fi decodată de procesor.') if data.get('memory') else _('Decodarea imaginii prin procesor s-a oprit pe acest canal.')
-						data['message'] = text
-					answer(data)
-				elif action == 'close':
-					self._video_pagina.close()
-					answer({})
-				else:
-					answer({})
-			except (ValueError, TypeError, ImportError):
-				self._scrie("video-releu %s %s" % (arg[0], jsonB64({})))
-		elif fel == "video":
-			url = din_b64(arg[0] if arg else "")
-			if isinstance(url, str) and len(url) <= 16384 and url.startswith(("https://", "http://")) and not any(c in url for c in "\r\n"):
-				self._cere("video", {"adresa": url})
 		elif fel == "autentificare":
 			self._cere("autentificare", {"gazda": din_b64(arg[0] if arg else ""), "din_nou": len(arg) > 1 and arg[1] == "1"})
 		elif fel == "dialog":
@@ -1923,23 +1664,6 @@ class Navigator(object):
 		if self._mouse_indicator and cod in _SAGETI and flag == 0:
 			self._mouseOpreste()      # sagetile telecomenzii merg iar pe selectie, nu pe sageata mouse-ului
 		if self.mod == MOD_APLICATIE:
-			if cod == 401 and self.aplicatie.get("taste") == "tv":
-				from Components.HdsAplicatii import indicatorTv
-				if indicatorTv() and self.program() == CALE_LANSATOR:
-					if flag == 0:
-						self.indicator()
-					return 1
-			if self.aplicatie.get("taste") == "tv":
-				from Components.HdsAplicatii import exitInapoi
-				if cod == 174 and exitInapoi():
-					if flag == 0:
-						self._exit_cod = 174 if getattr(self, "_exit_inapoi", False) else 1
-						self._exit_inapoi = True
-					elif flag not in (1,):
-						return 1
-					cod = getattr(self, "_exit_cod", 1)
-				elif flag == 0 and cod not in (115, 114, 113):
-					self._exit_inapoi = False
 			fel, cod_nou = tastaAplicatie(self.aplicatie.get("taste"), cod)
 			if fel == "enigma2":
 				return 0      # volumul si sunetul oprit raman la enigma2
@@ -2063,40 +1787,10 @@ class Navigator(object):
 				return
 			self._omoara()
 
-	def _pornestePazaMemorie(self):
-		self._oprestePazaMemorie()
-		if self.program() != CALE_LANSATOR or not self._pid or not self._limita_memorie_mb:
-			return
-		try:
-			from .memorie import Paza
-			paza = Paza(self._pid, self._limita_memorie_mb)
-			if paza.porneste():
-				self._paza_memorie = paza
-				self._ceas_memorie.start(1000, False)
-		except Exception as e:
-			_jurnal("paza memoriei paginii: %s" % type(e).__name__)
-
-	def _oprestePazaMemorie(self):
-		self._ceas_memorie.stop()
-		paza, self._paza_memorie = self._paza_memorie, None
-		if paza is not None:
-			paza.opreste()
-
-	def _verificaMemorie(self):
-		paza = self._paza_memorie
-		if self.stare in (OPRIT, OPRIRE) or paza is None or paza.depasire is None:
-			return
-		pid, kib, limita = paza.depasire
-		_jurnal("pagina depaseste memoria: pid=%d rss+swap=%d KiB limita=%d KiB (3 citiri)" % (pid, kib, limita))
-		self._motiv = "memorie-pagina"
-		self.opreste()
-
 	# ------------------------------------------------------------ oprirea
 
 	def opreste(self):
 		"""Oprirea ceruta de noi: „iesire”, apoi SIGTERM, apoi SIGKILL pe grup."""
-		self._exit_inapoi = False
-		self._oprestePazaMemorie()
 		self._paza_pornire = False
 		for ceas in self._paze:
 			ceas.stop()
@@ -2114,24 +1808,15 @@ class Navigator(object):
 			# stratul golit pe loc ("ascunde" goleste ce a desenat navigatorul), nu abia dupa oprirea WebKit: imaginea
 			# canalului, pusa inainte pe tot ecranul de ascultator (HdsHbbtvPornire.inchide), se vede imediat
 			self._scrie_mereu("ascunde")
+		self._scrie_mereu("iesire")
 		self._treapta = 1
 		self._astept_film = False
-		self._iesire_dupa_film = False
 		if self._filmTinut():
 			# NAV11: filmul paginii e pe decodorul placii: niciun semnal pana nu-l da inapoi (decodorEliberat)
 			self._astept_film = True
-			f = getattr(self.a, "laDecodorOpreste", None)
-			if f is not None:
-				try:
-					self._iesire_dupa_film = bool(f())
-				except Exception as e:
-					_jurnal("cererea opririi filmului: %s" % e)
-			if not self._iesire_dupa_film:
-				self._scrie_mereu("iesire")
 			_jurnal("filmul tine decodorul: astept sa-l elibereze (cel mult %d s)" % OPRIRE_FILM_S)
 			self._ceas_oprire.start(OPRIRE_FILM_S * 1000, True)
 			return
-		self._scrie_mereu("iesire")
 		self._ceas_oprire.start(OPRIRE_SIGTERM_S * 1000, True)
 
 	def _filmTinut(self):
@@ -2151,9 +1836,6 @@ class Navigator(object):
 		if self.stare != OPRIRE or not self._astept_film:
 			return
 		self._astept_film = False
-		if self._iesire_dupa_film:
-			self._iesire_dupa_film = False
-			self._scrie_mereu("iesire")
 		_jurnal("decodorul eliberat de film; iesirea continua")
 		self._ceas_oprire.start(OPRIRE_SIGTERM_S * 1000, True)
 
@@ -2178,12 +1860,6 @@ class Navigator(object):
 
 	def _treaptaOprire(self):
 		if self.stare != OPRIRE:
-			return
-		if self._iesire_dupa_film:
-			self._iesire_dupa_film = False
-			self._scrie_mereu("iesire")
-			_jurnal("oprirea filmului fara confirmare; cer iesirea navigatorului inaintea semnalelor")
-			self._ceas_oprire.start(OPRIRE_FILM_S * 1000, True)
 			return
 		if self._treapta == 1 and self._pid:
 			self._astept_film = False
@@ -2219,8 +1895,6 @@ class Navigator(object):
 		self._inchis(-9)
 
 	def _desprinde(self):
-		if self._video_pagina is not None:
-			self._video_pagina.close()
 		c = self._c
 		if c is None:
 			return
@@ -2233,7 +1907,6 @@ class Navigator(object):
 	def _inchis(self, cod):
 		if self.stare == OPRIT:
 			return
-		self._oprestePazaMemorie()
 		for ceas in self._paze:
 			ceas.stop()
 		self._paze.clear()
@@ -2263,7 +1936,7 @@ class Navigator(object):
 		"""Modul HbbTV: erorile paginii venite si nescrise inca, un bloc in jurnalul erorilor (ora, aplicatia, starea sau
 		codul de iesire, randurile). Chemata de ceas (cat merge aplicatia) si la inchiderea obisnuita. Nu arunca."""
 		try:
-			self._erori_pagina_programat = False
+			self._erori_pagina_rar = False
 			if not self._erori_pagina:
 				return
 			randuri, self._erori_pagina = self._erori_pagina, []
@@ -2289,7 +1962,7 @@ class Navigator(object):
 		try:
 			rest = self._tampon_err.strip()
 			if rest:
-				self._erori.append(self._curataEroare(rest))
+				self._erori.append(curata_rand(rest))
 				self._tampon_err = ""
 			f = getattr(self.m, "jurnal_erori", None)
 			if f is None:
@@ -2310,15 +1983,4 @@ class Navigator(object):
 	def stareWeb(self):
 		"""Pentru interfata web: fara adrese si fara texte."""
 		return {"stare": self.stare, "mod": self.mod, "desen": self.desen, "rezerva": self.rezerva,
-			"camp": self.camp, "marire": self.marire, "indicator": self.cu_indicator, "acces_site": self.acces_site}
-
-
-def textAccesSite(acces):
-	if not acces:
-		return ""
-	code = acces.get("http", 0)
-	if acces.get("verificare"):
-		return _traducere("Site-ul cere o verificare în pagina deschisă (HTTP %d).") % code
-	if code in (403, 429):
-		return _traducere("Serverul site-ului refuză sau limitează accesul (HTTP %d). Rezultatul este păstrat pentru Asistență.") % code
-	return _traducere("Răspunsul serverului: HTTP %d.") % code
+			"camp": self.camp, "marire": self.marire, "indicator": self.cu_indicator}

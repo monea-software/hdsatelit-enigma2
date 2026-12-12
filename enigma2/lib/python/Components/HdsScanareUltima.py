@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsScanareUltima.py - rezultatul ultimei scanari de servicii: ce transpondere s-au incercat (cu semnal sau fara) si
-# TOATE serviciile citite din SDT pe ele, vechi si noi. Il da ruta GET /api/scan-latest a interfetei web
+# TOATE serviciile citite din SDT pe ele, vechi si noi. Il da ruta GET /api/scanare-ultima a interfetei web
 # (Plugins/Extensions/HdsWebControl/scanare_web.py).
 #
 # De ce: lamedb pastreaza si serviciile care nu mai sunt transmise, deci din el nu se vede ce a gasit o scanare. Nucleul
@@ -12,7 +12,7 @@
 # ating de aici.
 #
 # Cine trece pe aici: orice scanare deschisa in Screens/ServiceScan.py (dupa satelit, manuala, dupa operator, mai multi
-# sateliti, cablu, terestru, din telecomanda sau din web prin /api/scan-start). Scanarea detaliata (canal cu
+# sateliti, cablu, terestru, din telecomanda sau din web prin /api/scanare-porneste). Scanarea detaliata (canal cu
 # canal, Components/HdsCulegereTotala.py) si scanarea DAB+ / DVB-T2 prin satelit nu citesc SDT-ul prin nucleu, deci nu
 # schimba rezultatul de aici.
 #
@@ -49,13 +49,11 @@ import os
 import time
 
 FISIER = "/tmp/hds-scanare-ultima.json"
-SERVICII_MEMORATE = 12000
 
 SISTEM_SATELIT, SISTEM_CABLU, SISTEM_TERESTRU = 0, 1, 2      # iDVBFrontend.feSatellite / feCable / feTerrestrial
 POLARIZARI = {0: "H", 1: "V", 2: "L", 3: "R"}                 # eDVBFrontendParametersSatellite.Polarisation_*
 SCAN_ONLY_FREE = 64                                            # eComponentScan.scanOnlyFree
-SISTEM_ATSC = 3                                              # iDVBFrontend.feATSC (ATS0312A, tunerele ATSC pe USB)
-SISTEME = {SISTEM_SATELIT: "satelit", SISTEM_CABLU: "cablu", SISTEM_TERESTRU: "terestru", SISTEM_ATSC: "atsc"}
+SISTEME = {SISTEM_SATELIT: "satelit", SISTEM_CABLU: "cablu", SISTEM_TERESTRU: "terestru"}
 # modulatia cablului in nucleu (eDVBFrontendParametersCable.Modulation_*); in descriptorul NIT 0 = nedefinit
 MOD_CABLU = {0: "auto", 1: "QAM16", 2: "QAM32", 3: "QAM64", 4: "QAM128", 5: "QAM256"}
 MOD_SATELIT = {0: "auto", 1: "QPSK", 2: "8PSK", 3: "16QAM"}  # modulation_type din descriptorul 0x43
@@ -100,12 +98,9 @@ def transponder(t):
 		"poz": None, "f_khz": frecventa, "pol": None, "sr": None, "semnal": bool(acordat)}
 	if sistem == SISTEM_SATELIT:
 		rez.update(poz=_int(poz), pol=POLARIZARI.get(_int(pol, -1)), sr=_int(sr) // 1000)
-		if len(t) >= 15 and _int(t[14], -1) in (0, 1):
-			rez['sistem_sat'] = _int(t[14], -1)
 	elif sistem == SISTEM_CABLU:
 		rez["sr"] = _int(sr) // 1000
-	elif sistem in (SISTEM_TERESTRU, SISTEM_ATSC):
-		# terestrul si ATSC vin in Hz
+	elif sistem == SISTEM_TERESTRU:
 		rez["f_khz"] = frecventa // 1000
 	if len(t) >= 14:
 		nit_tsid, nit_onid, nid, mod = (_int(x, -1) for x in t[10:14])
@@ -247,8 +242,6 @@ def _pozitii(lista_scanare, rulate):
 				p = "cablu"
 			elif fel.endswith("Terrestrial"):
 				p = "terestru"
-			elif fel.endswith("ATSC"):
-				p = "atsc"
 			else:
 				continue
 			if p is not None and p not in pozitii:
@@ -303,13 +296,11 @@ class Scanare(object):
 		self.stare = "in_curs"
 		self.treceri = {}            # numarul trecerii -> (transpondere, servicii, eroare, retele)
 		self.rulate = 1
-		self._serviciiPregatite = {}
 
 	def trecere(self, numar, transpondere, servicii, eroare=None, retele=None):
 		"""Ce a citit trecerea `numar` (randurile nucleului). O trecere reluata (fereastra ascunsa si aratata din nou)
 		isi inlocuieste randurile, nu le dubleaza. `retele`: getNetworks, None la un nucleu fara el."""
 		self.treceri[numar] = (list(transpondere or []), list(servicii or []), eroare, list(retele or []))
-		self._serviciiPregatite.pop(numar, None)
 		self.rulate = max(self.rulate, numar + 1)
 
 	def corp(self):
@@ -328,22 +319,12 @@ class Scanare(object):
 					transpondere.append(transponder(t))
 				except Exception as e:
 					_jurnal("transponder sarit: %r" % (e,))
-			memorate = self._serviciiPregatite.get(numar)
-			if memorate is None or memorate[0] is not svs:
-				pregatite = []
-				for s in svs:
-					try:
-						pregatite.append(serviciu(s))
-					except Exception as e:
-						_jurnal("serviciu sarit: %r" % (e,))
-				# Limita este pe intreaga scanare, nu pe fiecare pozitie.
-				if len(pregatite) + sum(len(v[1]) for v in self._serviciiPregatite.values()) <= SERVICII_MEMORATE:
-					self._serviciiPregatite[numar] = (svs, pregatite)
-			else:
-				pregatite = memorate[1]
-			for din_sdt, date in pregatite:
-				rand = dict(date)
-				rand["caid"] = list(date["caid"])
+			for s in svs:
+				try:
+					din_sdt, rand = serviciu(s)
+				except Exception as e:
+					_jurnal("serviciu sarit: %r" % (e,))
+					continue
 				if din_sdt and rand["cheie"] not in vazute:
 					vazute.add(rand["cheie"])
 					servicii.append(rand)

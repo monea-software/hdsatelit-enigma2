@@ -193,9 +193,9 @@ class Plafon(object):
 
 	def _amprenta(self):
 		parti = []
-		for slot, _orbitali, loc in _intrariMotor():
+		for slot, _nume in T.tunereCuMotor():
 			model = V.calibrare().model(slot)
-			parti.append((slot, loc, round(model["t0"], 2),
+			parti.append((slot, T.coordonateUsalsNumere(slot), round(model["t0"], 2),
 				round(model["viteza"]["est"], 3), round(model["viteza"]["vest"], 3)))
 		return tuple(parti)
 
@@ -271,8 +271,9 @@ def valoriModel():
 	"""[(slot, viteza spre est, viteza spre vest (miimi de grad de motor pe secunda), marginea de vest, marginea de est
 	(zecimi de grad de motor; 0, 0 = locul nu se stie))] pentru tunerele cu motor"""
 	valori = []
-	for slot, _orbitali, loc in _intrariMotor():
+	for slot, _nume in T.tunereCuMotor():
 		model = V.calibrare().model(slot)
+		loc = T.coordonateUsalsNumere(slot)
 		m = _marginiLoc(loc[0], loc[1]) if loc is not None else None
 		arc = (int(round(m[0] * 10)), int(round(m[1] * 10))) if m is not None else (0, 0)
 		valori.append((slot, int(round(model["viteza"]["est"] * 1000)), int(round(model["viteza"]["vest"] * 1000)),
@@ -374,36 +375,9 @@ def _amprentaTranspondere():
 	recitirea satellites.xml)"""
 	nm = _nimmanager()
 	parti = [id(getattr(nm, "transponders", None)) if nm is not None else None]
-	parti.extend(_intrariMotor())
+	for slot, _nume in T.tunereCuMotor():
+		parti.append((slot, tuple(o for o, _n in T.sateliti(slot)), T.coordonateUsalsNumere(slot)))
 	return tuple(parti)
-
-
-# ------------------------------------------------------------------ intrarile amprentelor, tinute intre reconfigurari (PRF0212C)
-# Pe .129 (profilul firului principal in repaus) bataia de 2 s a pozitiei motorului facea de fiecare data cele trei
-# amprente de mai sus din setarile tunerelor: lista satelitilor motorului (NimManager.getRotorSatListForNim, care citeste
-# LNB-ul fiecarui satelit din satellites.xml in modul avansat), tunerele cu motor si locul antenei, adica ~60 % din
-# timpul bataii. Ele se schimba numai cand nucleul primeste alte setari: SecConfigure.update (dupa salvarea setarilor
-# tunerelor, a locului antenei, a LNB-ului) anunta reconfigurat() prin Components/HdsMotorPozitie, iar satellites.xml
-# recitit da alt obiect NimManager.transponders. Cheia: generatia reconfigurarilor, acel obiect si locul stabilit sau nu.
-_generatie = [0]
-_intrari = [None, ()]   # (cheia, intrarile)
-
-
-def reconfigurat():
-	"""din SecConfigure.update (Components/HdsMotorPozitie.inainteDeReconfigurare / dupaReconfigurare): setarile tunerelor
-	din nucleu s-au schimbat, intrarile amprentelor se fac din nou la urmatoarea bataie"""
-	_generatie[0] += 1
-
-
-def _intrariMotor():
-	"""((slot, (orbitalii satelitilor motorului), (latitudine, longitudine) sau None), ...) pentru tunerele cu motor"""
-	nm = _nimmanager()
-	cheie = (_generatie[0], id(getattr(nm, "transponders", None)) if nm is not None else None, T._locStabilit())
-	if _intrari[0] != cheie:
-		_intrari[1] = tuple((slot, tuple(o for o, _n in T.sateliti(slot)), T.coordonateUsalsNumere(slot))
-			for slot, _nume in T.tunereCuMotor())
-		_intrari[0] = cheie
-	return _intrari[1]
 
 
 class TranspondereNucleu(object):

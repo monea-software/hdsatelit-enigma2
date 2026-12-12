@@ -266,9 +266,6 @@ class choicesList(object): # XXX: we might want a better name for this
 		return len(self.choices) or 1
 
 	def __getitem__(self, index):
-		if not self.choices:
-			# Aceeasi alegere virtuala ca la lungime, iteratie si default.
-			return [""][index]
 		if self.type == choicesList.LIST_TYPE_LIST:
 			ret = self.choices[index]
 			if isinstance(ret, tuple):
@@ -366,11 +363,8 @@ class ConfigSelection(ConfigElement):
 
 	def setChoices(self, choices, default = None):
 		self.choices = choicesList(choices)
-		self._descr = None
 
-		if default is not None and default not in self.choices:
-			default = self.fromstring(self.tostring(default))
-		if default is None or default not in self.choices:
+		if default is None:
 			default = self.choices.default()
 		self.default = default
 
@@ -1767,16 +1761,14 @@ class Config(ConfigSubsection):
 		ConfigSubsection.__init__(self)
 
 	def pickle_this(self, prefix, topickle, result):
-		# Fotografia saved_value este deja completa; aici nu modificam dictionarele.
-		# Retinem prefixul comun separat, fara un nume sau rand nou per setare.
-		prefix = prefix + '.'
-		for key, val in topickle.items():
+		for (key, val) in list(topickle.items()):
+			name = '.'.join((prefix, key))
 			if isinstance(val, dict):
-				self.pickle_this(prefix + key, val, result)
+				self.pickle_this(name, val, result)
+			elif isinstance(val, tuple):
+				result += [name, '=', val[0], '\n']
 			else:
-				if isinstance(val, tuple):
-					val = val[0]
-				result.extend((prefix, key, '=', val, '\n'))
+				result += [name, '=', val, '\n']
 
 	def pickle(self):
 		result = []
@@ -1886,7 +1878,6 @@ _discScrieri = threading.Lock()
 _firScrieri = threading.local()
 _tranzactieSetari = None
 _scrieriActive = 0
-_scrieriFundal = 0
 
 
 def _amanaScriereSetari(filename, canal=False):
@@ -1904,23 +1895,17 @@ class TranzactieSetari:
 		global _tranzactieSetari
 		self.cereri = {}
 		with _stareScrieri:
-			if _tranzactieSetari is not None or _scrieriActive > globals().get("_scrieriFundal", 0):
+			if _tranzactieSetari is not None or _scrieriActive:
 				raise RuntimeError("Settings writer busy")
 			_tranzactieSetari = self
 
 	def ruleaza(self, functie, *args):
 		precedent = getattr(_firScrieri, "tranzactie", None)
-		if precedent is self:
+		_firScrieri.tranzactie = self
+		try:
 			return functie(*args)
-		# Rezervarea poate urma unei salvari de meniu. Numai lucratorul asteapta discul;
-		# profilul sau schimbul HDD nu este refuzat pentru o scriere deja pornita de interfata.
-		# Orice fotografie de disc si revenirea ei trebuie facute inauntrul acestui apel.
-		with _discScrieri:
-			_firScrieri.tranzactie = self
-			try:
-				return functie(*args)
-			finally:
-				_firScrieri.tranzactie = precedent
+		finally:
+			_firScrieri.tranzactie = precedent
 
 	def preia(self):
 		# Called only on main, after profile commit or memory rollback.
@@ -2060,10 +2045,6 @@ class ConfigFile:
 
 	def save(self):
 #		config.save()
-		# Salvarea ceruta explicit (inclusiv la iesire) asteapta scrierea deja pornita.
-		fundal = getattr(self, "_salvareFundal", None)
-		if fundal is not None:
-			fundal["terminat"].wait()
 		if _amanaScriereSetari(self.CONFIG_FILE):
 			self._scris = None
 			self._semnScris = None
@@ -2080,114 +2061,6 @@ class ConfigFile:
 		if text is not None:
 			self._scris = text
 			self._semnScris = self._semnFisier(self.CONFIG_FILE)
-
-	def saveInBackground(self, pastreazaCanal=False):
-		"""Salvarea din meniu: fotografia valorilor pe interfata, numai octeti pe lucrator.
-		Scrierile simultane se strang intr-una; save() ramane bariera sincrona la iesire.
-		Rezerva scrierii impiedica o tranzactie de profil sa intre peste ea."""
-		global _scrieriActive, _scrieriFundal
-		if _amanaScriereSetari(self.CONFIG_FILE, canal=pastreazaCanal):
-			self._scris = self._semnScris = None
-			return False
-		text = config.pickle()
-		if pastreazaCanal and self._scris is not None:
-			text = _canalDinBaza(text, self._scris)
-		with _stareScrieri:
-			fundal = getattr(self, "_salvareFundal", None)
-			if fundal is not None:
-				fundal["cerere"] = (text, pastreazaCanal)
-				return True
-			if _tranzactieSetari is not None:
-				_tranzactieSetari.cereri[self.CONFIG_FILE] = _tranzactieSetari.cereri.get(self.CONFIG_FILE, True) and pastreazaCanal
-				return False
-			if not _discScrieri.acquire(False):
-				self._reincearcaFundal(pastreazaCanal)
-				return False
-			fundal = {"cerere": (text, pastreazaCanal), "terminat": threading.Event()}
-			self._salvareFundal = fundal
-			_scrieriActive += 1
-			_scrieriFundal += 1
-		try:
-			import _thread
-			_thread.start_new_thread(self._scrieFundal, (fundal,))
-		except Exception:
-			with _stareScrieri:
-				self._salvareFundal = None
-				_scrieriActive -= 1
-				_scrieriFundal -= 1
-				_discScrieri.release()
-				fundal["terminat"].set()
-			self._eroareScriere = True
-			self._reincearcaFundal(pastreazaCanal)
-			return False
-		return True
-
-	def _reincearcaFundal(self, canal=False):
-		try:
-			self._retryCanal = getattr(self, "_retryCanal", True) and canal
-			ceas = getattr(self, "_ceasScriereFundal", None)
-			if ceas is None:
-				from enigma import eTimer
-				ceas = self._ceasScriereFundal = eTimer()
-				ceas.callback.append(self._reiaScriereFundal)
-			if not ceas.isActive():
-				ceas.start(250, True)
-		except Exception:
-			self._eroareScriere = True
-
-	def _reiaScriereFundal(self):
-		canal, self._retryCanal = getattr(self, "_retryCanal", False), True
-		self.saveInBackground(pastreazaCanal=canal)
-
-	def _scrieFundal(self, fundal):
-		global _scrieriActive, _scrieriFundal
-		try:
-			while True:
-				with _stareScrieri:
-					cerere, fundal["cerere"] = fundal["cerere"], None
-				if cerere is not None:
-					text, canal = cerere
-					egalCitit = False
-					if canal:
-						try:
-							inainte = self._semnFisier(self.CONFIG_FILE)
-							with open(self.CONFIG_FILE, "rb") as f:
-								baza = f.read().decode("utf-8", "surrogateescape")
-						except FileNotFoundError:
-							baza = ""
-						text = _canalDinBaza(text, baza)
-					semn = self._semnFisier(self.CONFIG_FILE)
-					if canal:
-						egalCitit = (semn is not None and semn == inainte and text == baza)
-					bine = egalCitit or (text == self._scris and semn is not None and semn == self._semnScris)
-					if not bine:
-						bine = _scrieSigurDirect(self.CONFIG_FILE, _octetiSetari(text))
-					self._eroareScriere = not bine
-					if bine:
-						self._scris = text
-						self._semnScris = self._semnFisier(self.CONFIG_FILE)
-						self._verificatFundal = text
-					else:
-						self._verificatFundal = None
-						print("Config: Couldn't write settings in background; retry on next save")
-				with _stareScrieri:
-					if fundal["cerere"] is None:
-						self._salvareFundal = None
-						_scrieriActive -= 1
-						_scrieriFundal -= 1
-						_discScrieri.release()
-						fundal["terminat"].set()
-						return
-		except Exception:
-			self._eroareScriere = True
-			self._verificatFundal = None
-			with _stareScrieri:
-				self._salvareFundal = None
-				_scrieriActive -= 1
-				_scrieriFundal -= 1
-				_discScrieri.release()
-				fundal["terminat"].set()
-			print("Config: Background settings write failed; retry on next save")
 
 	def salveazaSchimbarile(self):
 		"""HDSatelit: the settings saved since the last write (element.save(): a menu confirmed with OK or Green, the

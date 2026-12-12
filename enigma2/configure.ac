@@ -12,7 +12,7 @@ AC_SYS_LARGEFILE
 
 AC_PROG_CC
 AC_PROG_CXX
-MM_AX_CXX_COMPILE_STDCXX([20], [noext], [mandatory])
+MM_AX_CXX_COMPILE_STDCXX([17], [noext], [mandatory])
 m4_ifdef([LT_INIT], [LT_INIT], [AC_PROG_LIBTOOL])
 AC_CONFIG_MACRO_DIR([m4])
 
@@ -38,7 +38,7 @@ AM_CONDITIONAL(HAVE_FAKE_GIT_DIR, test -f "$srcdir/.git/last_commit_info")
 
 dnl libcrypto (OpenSSL 3): CI+ in lib/dvb_ci (din sursele GPL enigma2 (OE-Alliance), commitul
 dnl 29d951a6ec2e019680741efdad5ca7e7902b20e4); fara certificatele aparatului in /etc/ciplus modulele lucreaza ca CI simplu
-PKG_CHECK_MODULES(BASE, [freetype2 fribidi libdvbsi++ libpng libxml-2.0 sigc++-3.0 libcrypto libwebp])
+PKG_CHECK_MODULES(BASE, [freetype2 fribidi libdvbsi++ libpng libxml-2.0 sigc++-3.0 libcrypto])
 
 AC_ARG_WITH(gstreamer,
 	AS_HELP_STRING([--with-gstreamer],[media playback with GStreamer 1.0, yes or no]),
@@ -81,8 +81,6 @@ dnl which puts them on the separate picture player: source MEMORY would rebuild 
 dnl "nobox" is the PC build. Any other value, or no value, defines nothing. --with-libhiaccel is only for HiSilicon
 dnl boxes and the PC build, so together with any other value, or no value, configure stops: a HiSilicon image built
 dnl without this path has no sound on radio channels.
-dnl Novaler Multibox 4K, 4K SE and 4K PRO (multibox, multiboxse, multiboxpro: Hi3798MV200, meta-maxytec, no libreader)
-dnl are HiSilicon boards like h8se; without this entry they were built on the generic path.
 AC_ARG_WITH(boxtype,
 	AS_HELP_STRING([--with-boxtype=NAME],[machine name (MACHINE), used to select the HiSilicon decoder path; nobox for a PC build]),
 	[BOXTYPE="$withval"],[BOXTYPE="none"])
@@ -90,15 +88,8 @@ dnl Only these boards install the model-specific remote module and key map.
 AM_CONDITIONAL(HDS_ZGEMMA, test "$BOXTYPE" = "h8" || test "$BOXTYPE" = "h8se")
 AC_MSG_CHECKING([whether boxtype $BOXTYPE uses the HiSilicon still picture path])
 case "$BOXTYPE" in
-dnl Zgemma H9.2H SE / H9S SE, H9 COMBO / H9 TWIN, H9 TWIN SE (h9se, h9combo, h9combose: Hi3798MV200, meta-airdigital, no
-dnl libreader) are HiSilicon boards like h8se; without this entry they were built on the generic path (ZGA0412A, 04.12.2026).
-	h9se|h9combo|h9combose|\
-dnl AB-COM PULSe 4K and PULSe 4K MINI (pulse4k, pulse4kmini: Hi3798MV200, meta-abcom, no libreader) are HiSilicon boards
-dnl like h9se and h8se; without this entry they were built on the generic path (PUB0512C, 05.12.2026).
-	pulse4k|pulse4kmini|\
 	u5|u5pvr|u51|u52|u54|u55|u56|u57|u571|u41|u42|u43|u45|u53|u532|u533|\
-	sf8008|sf8008m|sx988|ip8|ustym4kpro|ustym4kottpremium|ustym4ks2ottx|gbmv200|beyonwizv2|viper4k|dagsmv200|og2ott4k|og2s4k|sfx6008|sx88v2|h8|h8se|\
-	multibox|multiboxse|multiboxpro)
+	sf8008|sf8008m|sx988|ip8|ustym4kpro|ustym4kottpremium|ustym4ks2ottx|gbmv200|beyonwizv2|viper4k|dagsmv200|og2ott4k|og2s4k|sfx6008|sx88v2|h8|h8se)
 		AC_DEFINE([HAVE_HISILICON],[1],[Define to 1 on HiSilicon boxes where video0 and audio0 share one player])
 		hds_hisilicon=yes
 		AC_MSG_RESULT([yes])
@@ -112,8 +103,7 @@ dnl like h9se and h8se; without this entry they were built on the generic path (
 esac
 
 dnl The boards on which the platform daemon is libreader (Octagon SF8008 4K UHD, SF8008 MINI 4K, the first Amiko Viper
-dnl 4K, Uclan Ustym 4K PRO, GigaBlue UHD TRIO 4K: machine gbmv200, the same showiframe archive; Octagon SX88V2 and SX988:
-dnl machines sx88v2 and sx988, their showiframe archives have the same sha256 as the SF8008 one). Their showiframe is a plain program: it selects source MEMORY on video0, writes the picture and exits without
+dnl 4K, Uclan Ustym 4K PRO, GigaBlue UHD TRIO 4K: machine gbmv200, the same showiframe archive). Their showiframe is a plain program: it selects source MEMORY on video0, writes the picture and exits without
 dnl selecting the demux again, so video0 stays on MEMORY after the backdrop. The images made for these boards select the
 dnl demux source when a decoder is opened (lib/dvb/decoder.cpp). The Viper 4K V20, V30 and V40 (u5/u4, where showiframe
 dnl is the daemon and one source serves all decoders) and every other machine define nothing.
@@ -192,16 +182,10 @@ case "$BOXTYPE" in
 		;;
 esac
 
-case "$BOXTYPE" in
-	dm7080|dm820|dm900|dm920)
-		AC_DEFINE([HAVE_HDS_DREAM_CADRU],[1],[Replace the retained frame when stopping the main Dream decoder])
-		;;
-esac
-
 AC_MSG_CHECKING([whether boxtype $BOXTYPE is a board with libreader])
 case "$BOXTYPE" in
-	viper4k|sf8008|sf8008m|ustym4kpro|gbmv200|sx88v2|sx988)
-		AC_DEFINE([HAVE_HISILICON_LIBREADER],[1],[Define to 1 on the HiSilicon boards with libreader (viper4k, sf8008, sf8008m, ustym4kpro, gbmv200, sx88v2, sx988): a decoder selects the demux source when it is opened])
+	viper4k|sf8008|sf8008m|ustym4kpro|gbmv200)
+		AC_DEFINE([HAVE_HISILICON_LIBREADER],[1],[Define to 1 on the HiSilicon boards with libreader (viper4k, sf8008, sf8008m, ustym4kpro, gbmv200): a decoder selects the demux source when it is opened])
 		AC_MSG_RESULT([yes])
 		;;
 	*)
@@ -243,13 +227,78 @@ AC_SUBST(ENIGMA2_CFLAGS)
 
 CPPFLAGS="$CPPFLAGS $PYTHON_CPPFLAGS"
 CFLAGS="$CFLAGS $DEBUG_CFLAGS -Wall"
-# Keep the locked reference-count fallback and compatibility APIs visible as warnings.
-# volatile reference counts predate C++20; OpenSSL/shared_ptr APIs remain ABI compatible.
-CXXFLAGS="$CXXFLAGS $DEBUG_CFLAGS -Wall -Werror -Wno-error=cpp -Wno-error=volatile -Wno-error=deprecated-declarations $BASE_CFLAGS $GSTREAMER_CFLAGS $ENIGMA2_CFLAGS $PTHREAD_CFLAGS"
+CXXFLAGS="$CXXFLAGS $DEBUG_CFLAGS -Wall $BASE_CFLAGS $GSTREAMER_CFLAGS $ENIGMA2_CFLAGS $PTHREAD_CFLAGS"
 
 AC_CONFIG_FILES([
 Makefile
+data/Makefile
+data/fonts/Makefile
+data/hds-bara-pornire/Makefile
+data/countries/Makefile
+data/defaults/Makefile
+data/defaults/Dream/Makefile
+data/defaults/Dream/hdbouquets/Makefile
+data/defaults/Dream/sdbouquets/Makefile
+data/extensions/Makefile
+data/keymaps/Makefile
+data/skin_default/Makefile
+data/skin_default/menu/Makefile
+data/skin_default/icons/Makefile
+data/skin_default/buttons/Makefile
+data/skin_default/spinner/Makefile
+include/Makefile
+lib/Makefile
+lib/actions/Makefile
+lib/base/Makefile
 lib/base/eenv.cpp
+lib/driver/Makefile
+lib/dvb/Makefile
+lib/dvb/lowlevel/Makefile
+lib/dvb_ci/Makefile
+lib/gdi/Makefile
+lib/gui/Makefile
+lib/mmi/Makefile
+lib/nav/Makefile
+lib/python/Makefile
+lib/python/Components/Makefile
+lib/python/Components/Addons/Makefile
+lib/python/Components/Converter/Makefile
+lib/python/Components/Renderer/Makefile
+lib/python/Components/Sources/Makefile
+lib/python/Hds/Makefile
+lib/python/Hds/DabT2/Makefile
+lib/python/Hds/DabT2/t2/bin/Makefile
+lib/python/Screens/Makefile
+lib/python/Plugins/Makefile
+lib/python/Plugins/Extensions/Makefile
+lib/python/Plugins/Extensions/MediaPlayer/Makefile
+lib/python/Plugins/Extensions/MediaPlayer/meta/Makefile
+lib/python/Plugins/Extensions/MediaScanner/Makefile
+lib/python/Plugins/Extensions/MediaScanner/meta/Makefile
+lib/python/Plugins/Extensions/PicturePlayer/Makefile
+lib/python/Plugins/Extensions/PicturePlayer/meta/Makefile
+lib/python/Plugins/Extensions/PicturePlayer/data/Makefile
+lib/python/Plugins/Extensions/HdsImportSetari/Makefile
+lib/python/Plugins/Extensions/HdsLcdTv/Makefile
+lib/python/Plugins/Extensions/HdsWebControl/Makefile
+lib/python/Components/HdsSubtitrariInternet/Makefile
+lib/python/Components/HdsSubtitrariInternet/surse/Makefile
+lib/python/Plugins/Extensions/HdsCutListEditor/Makefile
+lib/python/Plugins/Extensions/HdsNavigator/Makefile
+lib/python/Plugins/SystemPlugins/DiseqcTester/Makefile
+lib/python/Plugins/SystemPlugins/DiseqcTester/meta/Makefile
+lib/python/Plugins/SystemPlugins/Hotplug/Makefile
+lib/python/Plugins/SystemPlugins/HdsDvbI/Makefile
+lib/python/Plugins/SystemPlugins/Satfinder/Makefile
+lib/python/Plugins/SystemPlugins/Makefile
+lib/python/Plugins/SystemPlugins/SkinSelector/Makefile
+lib/python/Plugins/SystemPlugins/SkinSelector/meta/Makefile
+lib/python/Tools/Makefile
+lib/service/Makefile
+lib/components/Makefile
+po/Makefile
+main/Makefile
+tools/Makefile
 tools/enigma2.sh
 tools/hds-rezerva.sh
 tools/hds-raport.sh

@@ -134,8 +134,6 @@ def cerere(metoda, adresa, antete=None, parametri=None, corp_json=None, maxim=MA
 		raspuns = e
 		cod = e.code
 	except (URLError, ssl.SSLError, OSError) as e:
-		from Components import HdsDiagnosticHttps
-		HdsDiagnosticHttps.noteaza([(adresa, False, e)])
 		motiv = getattr(e, "reason", e)
 		ceas = _mesajCeas(e)
 		if ceas:
@@ -143,8 +141,6 @@ def cerere(metoda, adresa, antete=None, parametri=None, corp_json=None, maxim=MA
 			eroare.ceas = True
 			raise eroare
 		raise EroareRetea(_t("Receptorul nu a putut ajunge la %s (%s).") % (urlsplit(adresa).netloc, motiv))
-	from Components import HdsDiagnosticHttps
-	HdsDiagnosticHttps.noteaza([(adresa, True, None)])
 	try:
 		corp = raspuns.read(maxim + 1)
 	except (OSError, ValueError) as e:

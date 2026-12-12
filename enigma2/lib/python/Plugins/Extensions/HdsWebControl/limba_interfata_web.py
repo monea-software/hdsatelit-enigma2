@@ -12,9 +12,9 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/language-interface                        limba de acum si lista limbilor (codul, numele de pe televizor)
-#   POST /api/language-interface-set?limba=ro_RO     schimba limba meniurilor si o salveaza
-#   GET  /language-interface                            pagina
+#   GET  /api/limba-interfata                        limba de acum si lista limbilor (codul, numele de pe televizor)
+#   POST /api/limba-interfata-seteaza?limba=ro_RO     schimba limba meniurilor si o salveaza
+#   GET  /limba-interfata                            pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (activateLanguage cheama notificarile limbii, care
 # schimba textele din memorie). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau limba lor (Lg),
@@ -127,56 +127,18 @@ def _limbi(Lg, cfg, nume, pe_stick=None):
 	return rez
 
 
-def _steaguri(coduri):
-    import base64
-    import re
-    try:
-        from Tools.Directories import resolveFilename, SCOPE_CURRENT_SKIN
-    except ImportError:
-        return {}
-    rez = {}
-    for cod in coduri:
-        tara = cod.rsplit("_", 1)[-1].lower()
-        if not re.fullmatch("[a-z]{1,3}(?:-[a-z]{2})?", tara):
-            continue
-        try:
-            with open(resolveFilename(SCOPE_CURRENT_SKIN, "countries/" + tara + ".png"), "rb") as f:
-                date = f.read(32769)
-            if len(date) <= 32768:
-                rez[cod] = "data:image/png;base64," + base64.b64encode(date).decode("ascii")
-        except (OSError, TypeError):
-            pass
-    return rez
-
-
 def stare(Lg=None, cfg=None, nume=None, pe_stick=None):
-	"""Pentru GET /api/language-interface."""
+	"""Pentru GET /api/limba-interfata."""
 	Lg, cfg, nume = _limba(Lg), _config(cfg), _nume(nume)
-	el = cfg.osd.language
-	rez = {"result": True, "activa": Lg.getActiveLanguage() or cfg.osd.language.value,
-		"aleasa": getattr(el, "saved_value", el.value) or getattr(el, "default", el.value),
-		"limbi": _limbi(Lg, cfg, nume, pe_stick),
-		"steaguri": _steaguri([c for c, d in _listaCuStick(Lg)])}
-	try:
-		from Components.HdsLimbiFeed import optiuni
-		rez["optiuni"] = optiuni()
-	except ImportError:
-		pass
-	return rez
+	return {"result": True, "activa": Lg.getActiveLanguage() or cfg.osd.language.value,
+		"limbi": _limbi(Lg, cfg, nume, pe_stick)}
 
 
 def seteaza(argumente, Lg=None, cfg=None, nume=None, configfile=None, cere=None, pe_stick=None):
-	"""POST /api/language-interface-set?limba=<cod>: numai un cod din lista; aceeasi schimbare ca OK pe televizor. O
+	"""POST /api/limba-interfata-seteaza?limba=<cod>: numai un cod din lista; aceeasi schimbare ca OK pe televizor. O
 	limba din feed (fara catalog) se salveaza la fel, iar receptorul o descarca singur, pe loc (cere)."""
 	Lg, cfg, nume = _limba(Lg), _config(cfg), _nume(nume)
 	cod = argumente.get("limba", "")
-	if any(c in argumente for c in ("hds_limbi_feed", "hds_limbi_completari")):
-		# Cererea optiunilor este separata de schimbarea limbii.
-		from Components.HdsLimbiFeed import salveaza
-		salveaza(argumente)
-		rez = stare(Lg, cfg, nume, pe_stick)
-		rez["message"] = _t("Setările limbilor au fost salvate.")
-		return rez
 	coduri = [c for c, n in Lg.getLanguageList()]
 	if not cod:
 		rez = stare(Lg, cfg, nume, pe_stick)
@@ -207,7 +169,6 @@ def seteaza(argumente, Lg=None, cfg=None, nume=None, configfile=None, cere=None,
 		sufix = " " + _eticheta(pe_stick)
 		rez.update({"result": True, "message": _textSeDescarca(ales[:-len(sufix)] if ales.endswith(sufix) else ales)})
 		return rez
-	(cere or _cereDescarcarea)()
 	rez.update({"result": True, "message": _t("Limba meniurilor este acum: %s. Ecranele deschise deja pe televizor "
 		"se schimbă la următoarea deschidere.") % ales})
 	return rez
@@ -219,7 +180,7 @@ def argumente(request):
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
 		if isinstance(cheie, bytes):
 			cheie = cheie.decode("utf-8", "replace")
-		if cheie not in ("limba", "hds_limbi_feed", "hds_limbi_completari"):
+		if cheie != "limba":
 			continue
 		v = (valori or [b""])[0]
 		if isinstance(v, bytes):
@@ -232,7 +193,7 @@ def rute(baza, resource, Lg=None, cfg=None, nume=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/language-interface: numai citire."""
+		"""GET /api/limba-interfata: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -253,30 +214,27 @@ def rute(baza, resource, Lg=None, cfg=None, nume=None):
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /language-interface: pagina „Limba meniurilor”."""
+		"""GET /limba-interfata: pagina „Limba meniurilor”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"language-interface": StareResource(),
-		b"language-interface-set": SeteazaResource(),
+		b"limba-interfata": StareResource(),
+		b"limba-interfata-seteaza": SeteazaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /languages si /clock."""
+	"""Aceeasi poarta ca /limbi si /ceas."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
 		request.setHeader(b"content-type", b"text/plain; charset=utf-8")
 		return _t("Acces permis doar din rețeaua locală.").encode("utf-8")
 	P._anteteHtml(request)
-	request.setHeader(b"content-security-policy",
-		b"default-src 'self'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-		b"frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	if P.PARAM_JETON in request.args and P._jetonValid(request):
 		config_pagina = P._configPanou("", P._jetonConfigurat(), "")
 	else:
@@ -310,7 +268,7 @@ PAGINA = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Limba meniurilor</title>
 <style>__STIL_COMUN__
-  main{max-width:1100px;margin:0 auto;}
+  main{max-width:820px;margin:0 auto;}
   h1{font-size:1.25rem;margin:0 0 14px;}
   h2{font-size:.95rem;margin:0 0 10px;color:var(--text-slab);text-transform:uppercase;letter-spacing:.04em;}
   .card{background:var(--panou);border:1px solid var(--bordura);border-radius:10px;padding:16px;margin:0 0 12px;}
@@ -326,11 +284,6 @@ PAGINA = """<!DOCTYPE html>
   .mesaj{margin:10px 0 0;line-height:1.45;font-size:.92rem;min-height:1.3em;}
   .eroare{color:#ffb4a8;}
   .ascuns{display:none;}
-  #grilaLimbi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
-  #grilaLimbi label{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--bordura);border-radius:8px;overflow-wrap:anywhere;}
-  #grilaLimbi label:has(input:checked){background:var(--verde);color:white;}
-  #grilaLimbi img{width:36px;height:24px;object-fit:contain;}
-  #grilaLimbi.trei{grid-template-columns:repeat(3,minmax(0,1fr));}
   @media (max-width:560px){ .rand{grid-template-columns:1fr;} }
 </style>
 </head>
@@ -342,14 +295,9 @@ PAGINA = """<!DOCTYPE html>
   <section class="card">
     <h2>Limba de pe televizor</h2>
     <p class="acum" id="acum"></p>
-    <select id="limba" class="ascuns" aria-hidden="true" tabindex="-1"></select>
-    <div id="grilaLimbi" role="radiogroup" aria-label="Limba meniurilor"></div>
-	<p><a href="/part-two">Partea a doua pe stick</a></p>
+    <div class="rand"><label for="limba">Limba meniurilor</label><select id="limba"></select></div>
+	<p><a href="/partea-doua">Partea a doua pe stick</a></p>
     <div class="butoane"><button type="button" class="verde" id="salveaza">Salvează</button></div>
-    <div class="rand"><label for="hds_limbi_feed">Descarcă automat limba aleasă</label><select id="hds_limbi_feed"><option value="1">Da</option><option value="0">Nu</option></select></div>
-    <div class="rand"><label for="hds_limbi_completari">Descarcă ajutorul și modelul OCR al limbii</label><select id="hds_limbi_completari"><option value="1">Da</option><option value="0">Nu</option></select></div>
-    <button type="button" id="salveaza-optiuni">Salvează setările limbilor</button>
-    <p><a href="/extensions">Extensii: instalarea și ștergerea limbilor</a></p>
     <p class="nota">Limba se schimbă pe loc, fără repornire. Ce se deschide pe televizor de acum apare în limba nouă; ecranele deschise deja se schimbă la următoarea deschidere. Paginile interfeței web se schimbă la următoarea încărcare.</p>
   </section>
   <p class="mesaj" id="mesaj"></p>
@@ -385,35 +333,16 @@ function numeActiv(d){
 }
 function arata(d, cuAlegere){
   DATE = d;
-  if(!OPTIUNI_SCHIMBATE && d.optiuni){
-    ["hds_limbi_feed", "hds_limbi_completari"].forEach(function(c){ $(c).value = d.optiuni[c] ? "1" : "0"; });
-  }
   $("acum").textContent = "Acum: " + numeActiv(d) + ".";
   if(cuAlegere || !SCHIMBAT){
     var sel = $("limba"); sel.textContent = "";
     (d.limbi || []).forEach(function(a){ var o = document.createElement("option"); o.value = a[0]; o.textContent = a[1]; sel.appendChild(o); });
-    var ales = d.aleasa || d.activa;
-    sel.value = ales;
-    var grila = $("grilaLimbi"); grila.textContent = "";
-    (d.limbi || []).forEach(function(a){
-      var label = document.createElement("label"), input = document.createElement("input");
-      input.type = "radio"; input.name = "limbaGrila"; input.value = a[0]; input.checked = a[0] === ales;
-      input.addEventListener("change", function(){ sel.value = input.value; SCHIMBAT = true; });
-      label.appendChild(input);
-      if((d.steaguri || {})[a[0]]){ var img = document.createElement("img"); img.src = d.steaguri[a[0]]; img.alt = ""; label.appendChild(img); }
-      var text = document.createElement("span"); text.textContent = a[1]; label.appendChild(text); grila.appendChild(label);
-    });
-    coloaneLimbi();
+    sel.value = d.activa;
     SCHIMBAT = false;
   }
 }
-function coloaneLimbi(){
-  var g = $("grilaLimbi");
-  g.classList.toggle("trei", g.children.length > 40 && g.clientWidth >= 840);
-}
-window.addEventListener("resize", coloaneLimbi);
 function citeste(cuAlegere){
-  return cerere("/api/language-interface").then(function(d){
+  return cerere("/api/limba-interfata").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi limba."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d, cuAlegere);
@@ -424,20 +353,9 @@ $("salveaza").addEventListener("click", function(){
   var q = new URLSearchParams();
   q.set("limba", $("limba").value);
   mesaj("Se trimite...");
-  cerere("/api/language-interface-set", "POST", q).then(function(d){
+  cerere("/api/limba-interfata-seteaza", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     if(d.limbi){ arata(d, true); }
-  }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
-});
-var OPTIUNI_SCHIMBATE = false;
-["hds_limbi_feed", "hds_limbi_completari"].forEach(function(c){
-  $(c).addEventListener("change", function(){ OPTIUNI_SCHIMBATE = true; });
-});
-$("salveaza-optiuni").addEventListener("click", function(){
-  var q = new URLSearchParams();
-  ["hds_limbi_feed", "hds_limbi_completari"].forEach(function(c){ q.set(c, $(c).value); });
-  cerere("/api/language-interface-set", "POST", q).then(function(d){
-    mesaj(d.message, !d.result); if(d.result){ OPTIUNI_SCHIMBATE = false; }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
 citeste(true);
@@ -458,11 +376,6 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
-		N_("Descarcă automat limba aleasă"),
-		N_("Descarcă ajutorul și modelul OCR al limbii"),
-		N_("Salvează setările limbilor"),
-		N_("Extensii: instalarea și ștergerea limbilor"),
-		N_("Da"), N_("Nu"),
 		N_("Partea a doua pe stick"),
 		N_("Limba meniurilor"),
 		N_("Se citește limba de acum..."),

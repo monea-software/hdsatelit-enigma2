@@ -38,7 +38,7 @@ public:
 	RESULT getName(const eServiceReference &ref, std::string &name);
 	int getLength(const eServiceReference &ref);
 	RESULT getEvent(const eServiceReference &ref, ePtr<eServiceEvent> &SWIG_OUTPUT, time_t start_time);
-	int isPlayable(const eServiceReference &ref, const eServiceReference &ignore, bool simulate=false) override { return 1; }
+	int isPlayable(const eServiceReference &ref, const eServiceReference &ignore) { return 1; }
 	int getInfo(const eServiceReference &ref, int w);
 	std::string getInfoString(const eServiceReference &ref,int w);
 	PyObject *getInfoObject(const eServiceReference &r, int what);
@@ -174,7 +174,7 @@ eM2TSFile::eM2TSFile(const char *filename, bool cached)
 	if (!m_cached)
 		m_fd = ::open(filename, O_RDONLY | O_LARGEFILE);
 	else
-		m_file = ::fopen(filename, "rb");
+		m_file = ::fopen64(filename, "rb");
 	if (valid())
 		m_current_offset = m_length = lseek_internal(0, SEEK_END);
 }

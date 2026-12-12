@@ -6,7 +6,7 @@
 # pluginurile), facuta de receptor pe un stick sau un disc USB, intr-un fisier care se pune inapoi cu instalarea de pe
 # stick a imaginii (Meniu > Setari > Software & Firmware > Imagine noua de pe stick, Screens/HdsSoftwareUpdate.py).
 # Cerut de JAKITAKI (Satedu p=68457, 08.11.2026, si forumul nostru 768 #1572, 10.11.2026): „Full Backup” fara plugin
-# separat. Ecranul: Screens/HdsCopieImagine.py; perechea web: HdsWebControl/copie_imagine_web.py (/image-backup).
+# separat. Ecranul: Screens/HdsCopieImagine.py; perechea web: HdsWebControl/copie_imagine_web.py (/copie-imagine).
 #
 # FORMA = a imaginilor noastre de pe site pentru acelasi model (hdsatelit-image.bb, hds_marcaj_model_zip): un zip
 # <nume>_mmc.zip cu e2/update/imageversion (un rand), e2/update/kernel.bin, e2/update/rootfs.tar.bz2 si
@@ -54,8 +54,8 @@
 # numai nucleul si sistemul. Pana in 0.7.6 orice Broadcom primea forma Vu+ (vuplus/<masina>, kernel_auto.bin), pe care
 # nici instalarea din meniu, nici incarcatorul acestor receptoare nu o citesc. Un Broadcom fara forma cunoscuta in
 # DOSARE_MODEL nu are copie (NU_FORMA), cu textul modelelor fara copie: o arhiva fara dosarul bun nu s-ar putea pune inapoi.
-# NAND Vu+ Solo SE, Solo2, Duo2 si Zero: HdsCopieNand face root_cfe_auto.bin UBI si kernel_cfe_auto.bin gzip/ELF,
-# numai cand montarea si geometria curenta corespund profilului placii. NeoBoot (/.multinfo) ramane separat.
+# NU inca: stocare=nand (Vu+ Solo SE, Solo2, Duo2, Zero: copia ar cere mkfs.ubifs/ubinize/nanddump, care nu sunt in
+# imagine) si NeoBoot (/.multinfo: nucleul e un fisier al lui, pe care nu il stim gasi).
 # Vu+ 4K cu pornirea multipla kexec (OE-Alliance kexec-multiboot; din 0.8.0, marci70, LinuxSat 164248 #973647, Ultimo 4K
 # locul 2): orice loc porneste prin nucleul kexec din partitia nucleului (mmcblk0p1 pe Solo/Uno/Ultimo 4K), deci
 # /proc/cmdline are mereu kexec=1, iar nucleul imaginii pornite e FISIERUL kernel= din STARTUP_N, socotit de la radacina
@@ -160,18 +160,7 @@ FORMA_VUPLUS = {"fel": "vuplus", "subcale": "vuplus/%s", "kernel": "kernel_auto.
 # Broadcom pe eMMC care nu e Vu+ (machinebuild -> dosarul din zip): IMAGEDIR din reteta imaginii, acelasi dosar ca in
 # arhiva de pe site (hdsatelit-0.7.6-ax51-*.zip: hd51/, hdsatelit-0.7.4-gbquad4kpro-*.zip: gigablue/quad4kpro/); forma
 # FORMA_EMMC, numai cu alt dosar. Un model nou se adauga aici dupa arhiva lui de pe site (proba test_cpf_* o cere).
-DOSARE_MODEL = {"ax51": "hd51", "gbquad4kpro": "gigablue/quad4kpro", "dm900": "dm900", "dm920": "dm920",
-	# Zgemma (PUB0512C, 05.12.2026; JAKITAKI, H7S): H7 si H17 COMBO sunt Broadcom pe eMMC, cu arhiva de pe site in
-	# zgemma/h7/ si zgemma/h17/ (IMAGEDIR din hdsatelit-image.bb, kernel.bin si rootfs.tar.bz2 ca la AX HD51); familia H9
-	# (HiSilicon, dar cu familie=broadcom in marcaj pentru ramura garzii) are dosarul meniului de recuperare (IMAGEDIR h9se,
-	# h9combo, h9combose). Copia pune in el kernel.bin (nucleul uImage al locului pornit), pe care instalarea de pe stick il
-	# gaseste in orice dosar, ca la celelalte modele.
-	"zgemmah7": "zgemma/h7", "zgemmah17combo": "zgemma/h17", "zgemmah92hse": "h9se", "zgemmah9combo": "h9combo",
-	"zgemmah9twinse": "h9combose",
-	# GigaBlue UHD X3 4K (RZC0612A, 06.12.2026; publicat pe site pe 05.12): arhiva hdsatelit-0.8.0-gbx34k-*.zip are
-	# gigablue/x34k/{kernel.bin (zImage), rootfs.tar.bz2, imageversion, hdsatelit-model} plus fisierele de pornire ale
-	# producatorului (boot, gpt, rescue, splash), care nu intra in copie, ca la Quad 4K Pro; IMAGEDIR:gbx34k din reteta
-	"gbx34k": "gigablue/x34k"}
+DOSARE_MODEL = {"ax51": "hd51", "gbquad4kpro": "gigablue/quad4kpro", "dm900": "dm900", "dm920": "dm920"}
 
 PAS_NUCLEU, PAS_SISTEM, PAS_VERIFICARE = 1, 2, 3
 PASI = 3
@@ -228,9 +217,6 @@ def textReguli(radacina=None):
 def forma(reguli):
 	"""Forma copiei pentru regulile date: FORMA_EMMC pe HiSilicon; pe Broadcom FORMA_EMMC cu dosarul arhivei de pe site
 	(DOSARE_MODEL) sau FORMA_VUPLUS cu dosarul modelului (Vu+ 4K); None pe un Broadcom fara forma cunoscuta."""
-	if P.nand(reguli):
-		from Components import HdsCopieNand
-		return HdsCopieNand.forma(reguli)
 	if not P.broadcom(reguli):
 		return FORMA_EMMC
 	masina = (reguli or {}).get("machinebuild", "")
@@ -361,12 +347,7 @@ def suport(radacina=None):
 	if not reguli:
 		return False, NU_REGULI
 	if P.nand(reguli):
-		try:
-			from Components import HdsCopieNand
-			HdsCopieNand.plan(reguli, radacina)
-		except (ImportError, OSError, ValueError):
-			return False, NU_NAND
-		return True, ""
+		return False, NU_NAND
 	if forma(reguli) is None:
 		return False, NU_FORMA
 	cmdline = _citesteText(_cale(radacina, "proc/cmdline"), 4096) or ""
@@ -412,10 +393,6 @@ def dispozitivNucleu(reguli, cmdline):
 	altfel, numai cand cmdline nu are kernel=, kernel_part= din reguli. "" cand kernel= nu numeste o partitie, cand
 	regulile nu au o partitie eMMC si cand, fara kernel=, pornirea nu e din locul de baza al regulilor: root= altul decat
 	/dev/<rootfs_part> sau rootsubdir= altul decat linuxrootfs1 (atunci kernel_part ar fi nucleul altui loc)."""
-	if (reguli or {}).get("machine") in ("osmio4k", "osmio4kplus", "osmini4k"):
-		from Tools.BlockDevices import nativeImagePair
-		pereche = nativeImagePair(cmdline, reguli)
-		return pereche[0][5:] if pereche else ""
 	are, kp = nucleuDinCmdline(cmdline)
 	if are:
 		return kp
@@ -508,92 +485,10 @@ def _gb(octeti):
 	return "%.1f GB" % (octeti / 1e9)
 
 
-_ultimaMontare = -30.0
-
-
-def cautaPartitii(radacina=None, manager=None, acum=None):
-	"""Reia montarea normala, fara formatare sau schimbarea locurilor alese."""
-	global _ultimaMontare
-	acum = time.monotonic() if acum is None else acum
-	if acum - _ultimaMontare < 30:
-		return
-	if manager is None:
-		if radacina is not None:
-			return
-		try:
-			from Components.Harddisk import harddiskmanager as manager
-		except ImportError:
-			return
-	from Components import HdsMontareDiscuri as M
-	_ultimaMontare = acum
-	montate = {os.path.basename(d) for d, p, t in montari(radacina)}
-	text = _citesteText(_cale(radacina, "proc/partitions")) or ""
-	for rand in text.splitlines():
-		date = rand.split()
-		if len(date) != 4 or not re.fullmatch(r"sd[a-z]+[0-9]+", date[3]):
-			continue
-		dev = date[3]
-		if dev in montate or dev in M._demontate:
-			continue
-		if not manager.knownPartition(dev):
-			manager.addHotplugPartition(dev)
-	manager.mountPending()
-
-
-def locEstimat():
-	"""Numara pe fir numai imaginea de acum, fara discuri sau alte locuri de pornire."""
-	try:
-		from Components.HdsStocareDisc import cere
-		def numara():
-			exclus = {os.path.realpath(p) for d, p, t in montari() if p != "/"}
-			exclus.update(("/proc", "/sys", "/dev", "/tmp"))
-			exclus.update(_swapuri())
-			exclus.update(locuriKexecVecine("/", _citesteText("/proc/cmdline")))
-			octeti, _intrari = numaraRadacina("/", exclus)
-			return NUCLEU_MAXIM + int(octeti * RAPORT_LOC) + REZERVA_LOC
-		rez = cere("copie-loc-estimat", numara, termen=15, varsta=300)
-		return rez["valoare"] if rez["stare"] == "gata" else 0
-	except ImportError:
-		return 0
-
-
-def _radacinaInDosar(punct, radacina=None):
-	"""AS366 (02.12.2026, Vu+ Duo 4K SE pornit de pe stick): True cand / e locul kexec Vu+ (rootsubdir=) de pe chiar
-	partitia montata pe `punct` (imaginea pornita de pe stick, singurul stick fiind al ei): dosarul locului vazut sub
-	`punct` e chiar / (acelasi st_dev si st_ino), iar `punct` e alt dosar decat /, deci zip-ul scris in `punct` sta in
-	afara arborelui legat cu mount --bind / si nu intra in copie. Fara rootsubdir= (Recovery, memoria interna) sau cand
-	`punct` e chiar /, False: montarea se sare ca inainte.
-	0.8.0 (HDD0312A): fara rootsubdir= (ZGEMMA pornit de pe stick: initramfs-ul citeste STARTUP singur, /proc/cmdline ramane
-	root=ubi0:rootfs) subdosarul locului se ia din campul root al lui / din /proc/self/mountinfo (HdsStocare.subdosarRadacina);
-	partitia stickului e atunci montata a doua oara pe un nume din /media (Harddisk.addSystemDisk)."""
-	sub = _subdosarKexec(_citesteText(_cale(radacina, "proc/cmdline"), 4096) or "")
-	if not sub:
-		try:
-			from Components.HdsStocare import subdosarRadacina
-			sub = subdosarRadacina(_citesteText(_cale(radacina, "proc/self/mountinfo"), 65536) or "")
-		except ImportError:
-			sub = ""
-	if not sub:
-		return False
-	try:
-		loc = os.stat(os.path.join(punct, sub))
-		rad = os.stat("/")
-		sus = os.stat(punct)
-	except OSError:
-		return False
-	return (loc.st_dev, loc.st_ino) == (rad.st_dev, rad.st_ino) and (sus.st_dev, sus.st_ino) != (rad.st_dev, rad.st_ino)
-
-
 def medii(radacina=None, root_dev=None):
 	"""Stickurile si discurile USB pe care se poate scrie: [{"id": punctul, "nume": text, "liber": octeti}]. Numai
-	/dev/sd* (ca paznicul instalarii, Tools/MediuImagine), niciodata memoria interna sau dispozitivul radacinii (afara de
-	partitia intreaga a stickului de pe care porneste locul kexec Vu+, _radacinaInDosar, AS366); un dispozitiv montat de
-	doua ori apare o data."""
-	try:
-		cautaPartitii(radacina)
-	except Exception as eroare:
-		print("[HdsCopieImagine] cautarea partitiilor: %s" % eroare)
-	necesar = locEstimat()
+	/dev/sd* (ca paznicul instalarii, Tools/MediuImagine), niciodata memoria interna sau dispozitivul radacinii; un
+	dispozitiv montat de doua ori apare o data."""
 	if root_dev is None:
 		try:
 			root_dev = os.stat("/").st_dev
@@ -602,12 +497,10 @@ def medii(radacina=None, root_dev=None):
 	vazute = set()
 	rez = []
 	for dispozitiv, punct, _tip in montari(radacina):
-		if dispozitiv.startswith("/dev/") and not _USB_RX.match(dispozitiv):
-			dispozitiv = os.path.realpath(dispozitiv)
 		if not _USB_RX.match(dispozitiv) or dispozitiv in vazute or punct == "/":
 			continue
 		try:
-			if root_dev is not None and os.stat(punct).st_dev == root_dev and not _radacinaInDosar(punct, radacina):
+			if root_dev is not None and os.stat(punct).st_dev == root_dev:
 				continue
 		except OSError:
 			continue
@@ -615,36 +508,9 @@ def medii(radacina=None, root_dev=None):
 			continue
 		vazute.add(dispozitiv)
 		liber = _octetiLiberi(punct)
-		try:
-			total = shutil.disk_usage(punct).total
-		except OSError:
-			total = 0
-		text = _("%s (%s total, %s liberi)") % (_nume(punct), _gb(total), _gb(liber))
-		if necesar:
-			text += _("; necesari aproximativ %s") % _gb(necesar)
-			if liber < necesar:
-				text += _("; nu este loc suficient pe acest disc")
-		rez.append({"id": punct, "nume": text, "liber": liber, "total": total, "necesar_estimat": necesar,
+		rez.append({"id": punct, "nume": _("%s (%s liberi)") % (_nume(punct), _gb(liber)), "liber": liber,
 			"dispozitiv": dispozitiv})
 	return rez
-
-
-def textPartitii(radacina=None):
-	montate = {os.path.realpath(d) for d, p, t in montari(radacina)}
-	text = _citesteText(_cale(radacina, "proc/partitions")) or ""
-	rez = []
-	for rand in text.splitlines():
-		date = rand.split()
-		if len(date) != 4 or not re.fullmatch(r"sd[a-z]+[0-9]+", date[3]):
-			continue
-		if os.path.realpath("/dev/" + date[3]) in montate:
-			continue
-		try:
-			marime = int(date[2]) * 1024
-		except ValueError:
-			continue
-		rez.append("%s (%s)" % (date[3], _gb(marime)))
-	return _("Partiții încă nemontate: %s. Le verific în fundal. Locurile se pot vedea și în Montarea discurilor.") % ", ".join(rez) if rez else ""
 
 
 def mediuImplicit(lista):
@@ -652,103 +518,17 @@ def mediuImplicit(lista):
 	return max(lista, key=lambda m: m["liber"]) if lista else None
 
 
-def mediuAles(lista, ales):
-	"""Pastreaza alegerea cu loc; un disc plin cedeaza automat altuia suficient."""
-	curent = next((m for m in lista if m["id"] == ales), None)
-	bun = [m for m in lista if m.get("liber", 0) >= m.get("necesar_estimat", 0)]
-	if curent is not None and (curent in bun or not bun):
-		return curent
-	return mediuImplicit(bun or lista)
-
-
 def _swapuri(radacina=None):
 	text = _citesteText(_cale(radacina, "proc/swaps"), 8192) or ""
 	return set(r.split()[0] for r in text.splitlines()[1:] if r.split())
 
 
-def backupName():
-	try:
-		from Components.config import config
-		return bool(config.usage.hds_backup_english_name.value)
-	except (ImportError, AttributeError, KeyError):
-		return False
-
-
-def setBackupName(value):
-	from Components.config import config, configfile
-	config.usage.hds_backup_english_name.value = bool(value)
-	config.usage.hds_backup_english_name.save()
-	configfile.save()
-
-
-def numeCopie(versiune, masina, acum=None, backup=None):
+def numeCopie(versiune, masina, acum=None):
 	"""„hdsatelit-0.7.4-viper4kv20-copie-20261111-1930”: aceeasi forma ca imaginile de pe site (instalarea scoate din
 	el versiunea si data), cu „copie” in nume."""
 	t = time.localtime(acum if acum is not None else time.time())
 	nume = "%s%s-%s%s%s" % (PREFIX, versiune or "0", masina or "receptor", CUVANT_COPIE, time.strftime("%Y%m%d-%H%M", t))
-	if backupName() if backup is None else backup:
-		nume = "backup_" + nume.replace(CUVANT_COPIE, "-")
 	return _NUME_RX.sub("", nume)
-
-
-_COPIE_EXISTENTA_RX = re.compile(
-	r"(?:backup_)?hdsatelit-[A-Za-z0-9_.+-]+-\d{8}-\d{4}(?:-loc[0-9]+)?(?:_mmc|_usb)\.zip(?:\.partial)?\Z")
-
-
-def copiiExistente(punct):
-	"""Copiile facute de aceasta functie, gasite in radacina locului `punct` (nume dupa numeCopie; numai fisiere obisnuite):
-	[{"nume", "cale", "marime", "data"}], cele mai noi intai. Un fisier cu alt nume nu intra niciodata."""
-	rez = []
-	try:
-		nume = os.listdir(punct)
-	except OSError:
-		return rez
-	for n in nume:
-		if not _COPIE_EXISTENTA_RX.match(n):
-			continue
-		cale = os.path.join(punct, n)
-		try:
-			if os.path.islink(cale) or not os.path.isfile(cale):
-				continue
-			st = os.stat(cale)
-		except OSError:
-			continue
-		rez.append({"nume": n, "cale": cale, "marime": st.st_size, "data": st.st_mtime})
-	rez.sort(key=lambda c: (-c["data"], c["nume"]))
-	return rez
-
-
-def textCopii(punct):
-	"""Randul „copii facute aici”, ca utilizatorul sa stie unde sunt (ecran si web); "" cand nu e niciuna."""
-	lista = copiiExistente(punct)
-	if not lista:
-		return ""
-	return _("Copii făcute aici: %d, ocupă %s (%s).") % (
-		len(lista), _gb(sum(c["marime"] for c in lista)), ", ".join(c["nume"] for c in lista[:5]) + (", ..." if len(lista) > 5 else ""))
-
-
-def stergeCopii(punct):
-	"""Sterge copiile din `punct` (numai cele cu numele din copiiExistente). (ok, text) pentru ecran si web."""
-	with _lacat:
-		if _stare["lucreaza"]:
-			return False, _("Copia se face acum. Așteaptă să se termine.")
-	if not any(m["id"] == punct for m in medii()):
-		return False, _("Alege un stick sau un disc USB din listă.")
-	lista = copiiExistente(punct)
-	if not lista:
-		return False, _("Nu e nicio copie făcută aici.")
-	sterse, octeti = 0, 0
-	for c in lista:
-		try:
-			os.remove(c["cale"])
-		except OSError:
-			continue
-		sterse += 1
-		octeti += c["marime"]
-	_fsyncDosar(punct)
-	if not sterse:
-		return False, _("Copiile nu s-au putut șterge. Verifică dacă stickul e doar pentru citire.")
-	return True, _("Copii șterse: %d, eliberați %s. Poți face acum o copie nouă.") % (sterse, _gb(octeti))
 
 
 def marcaj(text_reguli, versiune_imagine, sume):
@@ -790,19 +570,11 @@ class _CititorFix(object):
 	"""Citeste exact `marime` octeti dintr-un fisier: daca fisierul s-a scurtat, restul e zero; daca a crescut, se taie.
 	Numara octetii in progres."""
 
-	def __init__(self, f, marime, progres, oprit, strict=False):
+	def __init__(self, f, marime, progres, oprit):
 		self._f = f
-		self._strict = strict
-		self._identity = self._stat() if strict else None
-		if strict and self._identity[0] != marime:
-			raise EroareCopie(_('Source files changed during backup. Stop other operations on that slot and try again.'))
 		self._rest = marime
 		self._progres = progres
 		self._oprit = oprit
-
-	def _stat(self):
-		s = os.fstat(self._f.fileno())
-		return s.st_size, s.st_mtime_ns, s.st_ino, s.st_dev
 
 	def read(self, n=-1):
 		if self._oprit is not None and self._oprit():
@@ -812,8 +584,6 @@ class _CititorFix(object):
 		if n <= 0:
 			return b""
 		date = self._f.read(n)
-		if self._strict and (len(date) < n or self._stat() != self._identity):
-			raise EroareCopie(_('Source files changed during backup. Stop other operations on that slot and try again.'))
 		if len(date) < n:
 			date += b"\0" * (n - len(date))
 		self._rest -= n
@@ -855,7 +625,7 @@ def _tai(radacina_arhivei, dosar, dosare, exclus=()):
 	dosare[:] = [d for d in dosare if baza + "/" + d not in GOALE and os.path.join(dosar, d) not in exclus]
 
 
-def scrieArhiva(tar, radacina_arhivei, progres=None, oprit=None, exclus=(), strict=False):
+def scrieArhiva(tar, radacina_arhivei, progres=None, oprit=None, exclus=()):
 	"""Toata radacina in `tar`, in ordinea dosarelor: „.” intai, apoi fiecare dosar cu intrarile lui. Intoarce
 	(numele „./...” vazute dintre OBLIGATORII, numarul fisierelor sarite)."""
 	vazute = set()
@@ -880,12 +650,10 @@ def scrieArhiva(tar, radacina_arhivei, progres=None, oprit=None, exclus=(), stri
 			try:
 				f = open(cale, "rb")
 			except OSError:
-				if strict or arc in OBLIGATORII:
-					raise EroareCopie(_('A source file could not be read. Check the source disk and try again.'))
 				sarite += 1
 				return
 			with f:
-				tar.addfile(info, _CititorFix(f, info.size, progres, oprit, strict))
+				tar.addfile(info, _CititorFix(f, info.size, progres, oprit))
 		else:
 			tar.addfile(info)
 
@@ -966,7 +734,7 @@ def _scoateDinMemorie(cale):
 
 
 def scrieZip(f, nucleu, radacina_arhivei, text_reguli, versiune_imagine, octeti, progres=None, oprit=None, exclus=(),
-		verificaLoc=None, fel=None, strict=False):
+		verificaLoc=None, fel=None):
 	"""Zip-ul copiei in obiectul-fisier `f` (fisierul de pe stick; in proba de pe receptorul de proba, fara stick, iesirea ssh spre PC):
 	imageversion, kernel.bin, rootfs.tar.bz2 (tar GNU -> bz2, cu SHA-256 din mers) si marcajul. Intoarce numarul
 	fisierelor sarite; EroareCopie cand lipsesc fisierele de pornire."""
@@ -982,7 +750,7 @@ def scrieZip(f, nucleu, radacina_arhivei, text_reguli, versiune_imagine, octeti,
 			scriitor = _ScriitorBz2(dest, verificaLoc)
 			with tarfile.open(fileobj=scriitor, mode="w|", format=tarfile.GNU_FORMAT) as tar:
 				tar.copybufsize = BLOC  # bucati de 1 MiB: mai putine treceri prin Python, interfata ramane vie
-				vazute, sarite = scrieArhiva(tar, radacina_arhivei, progres, oprit, exclus, strict)
+				vazute, sarite = scrieArhiva(tar, radacina_arhivei, progres, oprit, exclus)
 			scriitor.termina()
 		lipsa = [n[2:] for n in OBLIGATORII if n not in vazute]
 		if lipsa:
@@ -992,7 +760,7 @@ def scrieZip(f, nucleu, radacina_arhivei, text_reguli, versiune_imagine, octeti,
 	return sarite
 
 
-def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=None, amprenta=None, acum=None, sursa=None):
+def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=None, amprenta=None, acum=None):
 	"""Copia completa pe `punct`. `progres` (dict comun cu ecranul): pas, total, gata, inceput. `oprit()` = True opreste.
 	`radacina` / `radacina_arhivei` / `amprenta`: numai pentru probele de pe PC (fara ele: receptorul, cu legarea
 	radacinii). Intoarce {"cale", "nume", "marime", "secunde", "sarite"}; ridica EroareCopie sau Oprita."""
@@ -1009,24 +777,10 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 	ok, motiv = suport(radacina)
 	if not ok:
 		raise EroareCopie(textSuport(motiv))
-	if P.nand(P.citesteReguli(radacina)):
-		from Components import HdsCopieNand
-		if sursa:
-			raise EroareCopie(textSuport(NU_LOC))
-		try:
-			return HdsCopieNand.copie(__import__(__name__, fromlist=['faCopia']), punct, radacina=radacina,
-				radacina_arhivei=radacina_arhivei, amprenta=amprenta, progres=progres, oprit=oprit, acum=acum)
-		except (OSError, ValueError) as error:
-			print('[HdsCopieImagine] NAND: %s' % (str(error) if isinstance(error, HdsCopieNand.NandInvalida) else type(error).__name__))
-			raise EroareCopie(_("Sistemul nu s-a putut pregăti pentru copiere, deci copia nu se poate face.")) from error
 	text_reguli = textReguli(radacina)
 	reguli = P.citesteReguli(radacina)
-	versiune = (sursa.get("name") if sursa else None) or P.versiuneAcum(radacina) or reguli.get("version", "")
-	if sursa:
-		text_reguli += "\nbackup_source_slot=%s\nbackup_source_name=%s\n" % (sursa["slot"], sursa["name"])
+	versiune = P.versiuneAcum(radacina) or reguli.get("version", "")
 	nume = numeCopie(versiune, reguli.get("machinebuild", ""), acum)
-	if sursa:
-		nume += "-loc" + sursa["slot"]
 	fel = forma(reguli)
 	if not os.path.isdir(punct):
 		raise EroareCopie(_("Stickul ales nu mai este în receptor."))
@@ -1036,12 +790,8 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 	# pasul 1: nucleul
 	pas(PAS_NUCLEU)
 	cmdline = _citesteText(_cale(radacina, "proc/cmdline"), 4096) or ""
-	kexec = bool(sursa["kexec"]) if sursa else _kexec(cmdline)
-	if sursa:
-		cmdline = sursa["cmdline"]
-		radacina_arhivei = sursa["root"]
-		nucleu = citesteNucleuFisier(sursa["kernel"]) if sursa["kernel_file"] else citesteNucleu(sursa["kernel"])
-	elif kexec:
+	kexec = _kexec(cmdline)
+	if kexec:
 		# Vu+ 4K kexec: fisierul nucleului locului (partitia nucleului e a nucleului kexec)
 		nucleu = citesteNucleuFisier(nucleuLocKexec(radacina, cmdline))
 	else:
@@ -1049,9 +799,6 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 		if not kp:
 			raise EroareCopie(_("Nucleul receptorului nu se poate citi, deci copia nu se poate face."))
 		nucleu = citesteNucleu(_cale(radacina, "dev/" + kp))
-	kexec_slot = bool(kexec and re.fullmatch(r"(?:[a-z0-9_-]+/)?linuxrootfs[1-9]", _subdosarKexec(cmdline)))
-	if kexec_slot:
-		text_reguli += "\nbackup_boot=kexec-slot\n"
 	verificaOprit()
 
 	legat = False
@@ -1083,7 +830,7 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 		try:
 			with open(cale_lucru, "wb") as f:
 				sarite = scrieZip(f, nucleu, radacina_arhivei, text_reguli, nume, octeti, progres, oprit, exclus,
-					verificaLoc, fel, strict=bool(sursa))
+					verificaLoc, fel)
 		except OSError as eroare:
 			raise EroareCopie(_("Scrierea pe stick a căzut (%s). Verifică stickul și încearcă din nou.") % (
 				eroare.strerror or eroare.__class__.__name__))
@@ -1111,7 +858,7 @@ def faCopia(punct, progres=None, oprit=None, radacina=None, radacina_arhivei=Non
 		_sterge(cale_lucru)
 		raise
 	return {"cale": cale_zip, "nume": os.path.basename(cale_zip), "marime": os.path.getsize(cale_zip),
-		"secunde": time.time() - inceput, "sarite": sarite, "fel": fel["fel"], "kexec": kexec, "kexec_slot": kexec_slot}
+		"secunde": time.time() - inceput, "sarite": sarite, "fel": fel["fel"], "kexec": kexec}
 
 
 def _fsyncDosar(punct):
@@ -1152,11 +899,10 @@ def verifica(cale_zip, radacina=None, amprenta=None, progres=None, oprit=None, l
 	cu .fisier = FISIER_STRICAT (structura, marcajul, sumele) sau FISIER_INTREG (numai receptorul)."""
 	fel = fel or FORMA_EMMC
 	sc = fel["subcale"]
-	rootfs = fel.get("rootfs", NUME_ROOTFS)
 	try:
 		with zipfile.ZipFile(cale_zip) as z:
 			nume = set(z.namelist())
-			for n in (NUME_VERSIUNE, fel["kernel"], rootfs, NUME_MARCAJ) + tuple(p[0] for p in fel["in_plus"]):
+			for n in (NUME_VERSIUNE, fel["kernel"], NUME_ROOTFS, NUME_MARCAJ) + tuple(p[0] for p in fel["in_plus"]):
 				if sc + "/" + n not in nume:
 					raise EroareCopie(_("Copia de pe stick nu e întreagă (lipsește %s).") % n, FISIER_STRICAT)
 			text_marcaj = z.read(sc + "/" + NUME_MARCAJ).decode("utf-8", "replace")
@@ -1164,7 +910,7 @@ def verifica(cale_zip, radacina=None, amprenta=None, progres=None, oprit=None, l
 			if not P.reguliValide(m, cu_sume=True):
 				raise EroareCopie(_("Instalarea nu ar primi copia: %s") % P.textRefuz(P.REFUZ_MARCAJ_STRICAT),
 					FISIER_STRICAT)
-			intrari = [z.getinfo(sc + "/" + fel["kernel"]), z.getinfo(sc + "/" + rootfs)]
+			intrari = [z.getinfo(sc + "/" + fel["kernel"]), z.getinfo(sc + "/" + NUME_ROOTFS)]
 			total = sum(i.file_size for i in intrari)
 			if la_inceput is not None:
 				la_inceput(total)
@@ -1250,26 +996,7 @@ def textKexec():
 		"înlocuiește pornirea multiplă (celelalte locuri nu mai pornesc).")
 
 
-def textRestaurareKexec():
-	return _("Păstrează fișierul ZIP întreg pe un disc USB extern. Din locul Kexec pe care vrei să-l înlocuiești, deschide "
-		"Meniu > Setări > Software și firmware > Imagine nouă de pe stick și alege fișierul ZIP. Se înlocuiește numai locul pornit; "
-		"Recovery și celelalte locuri se păstrează. Copiile vechi fără marcajul locului Kexec trebuie verificate separat.")
-
-
-def _salvataIn(r):
-	"""Unde a ramas copia: stickul sau discul, ca s-o gaseasca si peste doua zile."""
-	cale = r.get("cale")
-	return " " + _("Salvată pe stick sau disc, în %s.") % os.path.dirname(cale) if cale else ""
-
-
 def textGata(r):
-	return _textGataFaraLoc(r) + _salvataIn(r)
-
-
-def _textGataFaraLoc(r):
-	if r.get("fel") == "vuplus" and r.get("kexec_slot"):
-		return _("Copia e gata: %s (%d MB), făcută în %s.") % (r["nume"],
-			(r["marime"] + 1024 * 1024 - 1) // (1024 * 1024), _textDurata(r["secunde"])) + " " + textRestaurareKexec()
 	if r.get("fel") == "vuplus":
 		text = _("Copia e gata: %s (%d MB), făcută în %s. Se pune înapoi ca imaginea Vu+ de pe site: dezarhivezi fișierul "
 			"pe un stick FAT32 (dosarul vuplus ajunge în rădăcina stickului), oprești receptorul, pui stickul și îl pornești."
@@ -1289,11 +1016,8 @@ def textPunere(radacina=None):
 	"""Cum se pune inapoi copia, numai pe Vu+ (pe celelalte, si pe Broadcom cu forma arhivei de pe site, ramane randul fix
 	al ecranului si al paginii web: Imagine noua de pe stick)."""
 	f = forma(P.citesteReguli(radacina))
-	if not f or f["fel"] not in (FORMA_VUPLUS["fel"], "vuplus-nand"):
+	if not f or f["fel"] != FORMA_VUPLUS["fel"]:
 		return ""
-	cmdline = _citesteText(_cale(radacina, "proc/cmdline"), 4096)
-	if _kexec(cmdline) and re.fullmatch(r"(?:[a-z0-9_-]+/)?linuxrootfs[1-9]", _subdosarKexec(cmdline)):
-		return textRestaurareKexec()
 	text = _("Pe Vu+ copia se pune înapoi ca imaginea de pe site: dezarhivezi fișierul pe un stick FAT32, oprești "
 		"receptorul, pui stickul și îl pornești.")
 	if _kexec(_citesteText(_cale(radacina, "proc/cmdline"), 4096)):
@@ -1306,22 +1030,14 @@ def textParole():
 	return _("Copia are și parolele (Wi-Fi, interfața web, modulele de acces), deci păstrează stickul ca pe o cheie.")
 
 
-def _ruleaza(punct, loc=""):
+def _ruleaza(punct):
 	r = None
 	try:
 		try:
 			os.nice(10)  # pe Linux numai acest fir: interfata ramane vie
 		except OSError:
 			pass
-		if loc:
-			from Components.HdsCopieLoc import source
-			try:
-				with source(loc) as origin:
-					rez = faCopia(punct, _stare["progres"], lambda: _stare["oprit"], sursa=origin)
-			except ValueError as error:
-				raise EroareCopie(_(str(error)))
-		else:
-			rez = faCopia(punct, _stare["progres"], lambda: _stare["oprit"])
+		rez = faCopia(punct, _stare["progres"], lambda: _stare["oprit"])
 		r = {"ok": True, "mesaj": textGata(rez), "nume": rez["nume"], "marime": rez["marime"], "fel": rez.get("fel")}
 	except Oprita:
 		r = {"ok": False, "mesaj": _("Copia a fost oprită. Fișierul început s-a șters; pe receptor nu s-a schimbat nimic.")}
@@ -1374,20 +1090,8 @@ def _verificaSfarsit():
 		mesajTelevizor(_stare["rezultat"])
 
 
-def locuriCopie():
-	from Components.HdsCopieLoc import enabled, slots
-	result = dict(slots.read(), enabled=enabled())
-	result['current'] = _('Running image')
-	result['rows'] = [dict(r, label=_('Slot %(slot)s: %(name)s') % {'slot': r['id'], 'name': r['name']}) for r in result['rows']]
-	return result
-
-
-def porneste(punct, loc=""):
+def porneste(punct):
 	"""(True, text) cand copia a pornit pe firul ei; (False, motiv) altfel."""
-	if loc:
-		from Components.HdsCopieLoc import enabled
-		if not enabled():
-			return False, _("Enable backups of other slots in OSD preferences first.")
 	ok, motiv = suport()
 	if not ok:
 		return False, textSuport(motiv)
@@ -1397,8 +1101,8 @@ def porneste(punct, loc=""):
 		if _stare["lucreaza"]:
 			return False, _("Copia se face deja.")
 		_stare.update({"lucreaza": True, "oprit": False, "progres": {"pas": PAS_NUCLEU, "inceput": time.time()},
-			"mediu": punct, "loc": loc, "rezultat": None, "inceput": time.time()})
-	fir = threading.Thread(target=_ruleaza, args=(punct, loc), name="HdsCopieImagine")
+			"mediu": punct, "rezultat": None, "inceput": time.time()})
+	fir = threading.Thread(target=_ruleaza, args=(punct,), name="HdsCopieImagine")
 	fir.daemon = True
 	fir.start()
 	_pornesteCeasul()
@@ -1421,7 +1125,7 @@ def stare():
 		mediu = _stare["mediu"]
 		oprit = _stare["oprit"]
 	return {"lucreaza": lucreaza, "oprit": oprit, "pas": progres.get("pas") or 0, "pasi": PASI,
-		"text": textPas(progres) if lucreaza else "", "mediu": mediu, "loc": _stare.get("loc", ""), "rezultat": rezultat}
+		"text": textPas(progres) if lucreaza else "", "mediu": mediu, "rezultat": rezultat}
 
 
 def mesajTelevizor(r):

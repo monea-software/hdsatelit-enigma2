@@ -27,12 +27,6 @@ Ce pune (de ce, cine il cere):
   noastre. Lista are numai clientii din retea: releele receptorului (Stream Relay pentru televizor, DAB+, DVB-T2) sunt
   felul in care televizorul reda acele canale, nu clienti (OE-Alliance le numara si pe ele, de pe 127.0.0.1). La coada,
   telefoanele cu un canal transcodat pe 8002 (Vu+ cu codor), cu semnul 1 al codorului, ca la OE-Alliance.
-- iPlayableServicePtr.setQpipMode(value, audio) (05.12.2026, QPP0512A): pluginurile de sunet extern peste canalul de
-  satelit (Alkuds/IPAudioPlus, IPAudio) elibereaza sunetul serviciului redat cu setQpipMode(False, False) si il iau inapoi
-  cu setQpipMode(False, True); fara metoda refuzau sunetul extern („This image could not release satellite audio”).
-  La serviciul DVB merge prin getInfoObject(sHdsServiceAudioOff / sHdsServiceAudioOn) (lib/service/servicedvb.cpp,
-  hdsCedeazaSunetul): decodorul placii fara PID de sunet, audio0 inchis, imaginea si timeshift-ul raman. value (modul
-  QPiP al altor receptoare) nu schimba nimic aici; la celelalte servicii (filme, IPTV) nu face nimic, ca acolo.
 """
 
 _PROC_VMPEG = "/proc/stb/vmpeg/0/"
@@ -124,15 +118,6 @@ def _clientiTranscodare():
 	transcodare (HdsWebControl/flux_transcodare_web.py) cand e una singura, altfel goala. 1 = cu codorul, ca la OE-Alliance.
 	Ca acestea sa se numere ca inainte in HdsCommon.stream_clients (care le citea din /proc cat lipsea eStreamServer)."""
 	import sys
-	m = sys.modules.get(_TRANSCODARE)
-	sesiuni = list(getattr(m, "_SESIUNI", None) or []) if m is not None else []
-	if not sesiuni:
-		# transtreamproxy uses the board's encoder. Without it there cannot be
-		# an encoded stream; do not scan both TCP tables from every GUI poll.
-		# Keep a live session authoritative even while device nodes disappear.
-		import os
-		if not (os.path.isdir("/proc/stb/encoder/0") or os.path.exists("/dev/bcm_enc0")):
-			return []
 	rez = []
 	for cale in _PROC_TCP:
 		text = _citeste(cale)
@@ -150,6 +135,8 @@ def _clientiTranscodare():
 			if client.startswith("127.") or client == "::1":
 				continue
 			rez.append(client)
+	m = sys.modules.get(_TRANSCODARE)
+	sesiuni = list(getattr(m, "_SESIUNI", None) or []) if m is not None else []
 	ref = str(getattr(sesiuni[0], "ref", "") or "") if len(sesiuni) == 1 else ""
 	return [(client, ref, 1) for client in rez]
 
@@ -226,23 +213,6 @@ def _listbox(eListbox):
 		eListbox.getCurrentPage = getCurrentPage
 
 
-def _faSetQpipMode(iServiceInformation):
-	"""setQpipMode(value, audio=True) pentru iPlayableServicePtr; None cand nucleul n-are comenzile (nu se pune)."""
-	oprit = getattr(iServiceInformation, "sHdsServiceAudioOff", None)
-	pornit = getattr(iServiceInformation, "sHdsServiceAudioOn", None)
-	if oprit is None or pornit is None:
-		return None
-
-	def setQpipMode(self, value=False, audio=True):
-		"""Sunetul serviciului redat: audio=False il da altui program (decodorul placii fara PID de sunet, imaginea ramane),
-		audio=True il ia inapoi, pe pista de dinainte. value nu schimba nimic. Intoarce None, ca in interfata comuna."""
-		info = self.info()
-		if info is not None:
-			info.getInfoObject(pornit if audio else oprit)
-
-	return setQpipMode
-
-
 # felurile inregistrarilor, cu aceleasi numere ca in interfata comuna (biti)
 _FELURI_INREGISTRARE = (
 	("isRealRecording", 0x01), ("isStreaming", 0x02), ("isPseudoRecording", 0x04), ("isUnknownRecording", 0x08),
@@ -300,14 +270,6 @@ def aplica(g):
 			if not hasattr(c, nume):
 				setattr(c, nume, numar)
 				puse.append(clasa + "." + nume)
-
-	iPlayableServicePtr = g.get("iPlayableServicePtr")
-	iServiceInformation = g.get("iServiceInformation")
-	if iPlayableServicePtr is not None and iServiceInformation is not None and not hasattr(iPlayableServicePtr, "setQpipMode"):
-		metoda = _faSetQpipMode(iServiceInformation)
-		if metoda is not None:
-			setattr(iPlayableServicePtr, "setQpipMode", metoda)
-			puse.append("iPlayableServicePtr.setQpipMode")
 
 	eDVBDB = g.get("eDVBDB")
 	if eDVBDB is not None:

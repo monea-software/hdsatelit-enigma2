@@ -3,7 +3,6 @@
 #include <lib/base/estring.h>
 #include <lib/python/python.h>
 #include <lib/service/service.h>
-#include <lib/service/hdssoftwarevideomode.h>
 #include <lib/base/init_num.h>
 #include <lib/base/init.h>
 #include <lib/python/python.h>
@@ -136,7 +135,7 @@ DEFINE_REF(eServiceCenter);
 
 RESULT eServiceCenter::play(const eServiceReference &ref, ePtr<iPlayableService> &ptr)
 {
-	std::map<int,ePtr<iServiceHandler> >::iterator i = handler.find(hdsVideoHandler(ref.type, ref.getData(7)));
+	std::map<int,ePtr<iServiceHandler> >::iterator i = handler.find(ref.type);
 	if (i == handler.end())
 	{
 		ptr = 0;

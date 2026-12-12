@@ -33,7 +33,6 @@ public:
 		   has a "client area", which is implemented as a child
 		   widget. eWindow overrides this, for example. */
 	virtual eWidget *child() { return this; }
-	eWidget *getParent() const { return m_parent; }
 
 	void show();
 	void hide();
@@ -55,7 +54,6 @@ public:
 	void setBackgroundGradient(const gRGB &startcolor, const gRGB &midcolor, const gRGB &endcolor, int direction, int alphablend);
 	void clearBackgroundGradient();
 	void setCornerRadius(int radius);
-	void setCornerRadius(int radius, int edges);
 	int getCornerRadius() const { return m_corner_radius; }
 		/* HDSatelit: which corners the radius rounds (RADIUS_*, cornerRadius="20;top"); the others stay square */
 	void setCornerEdges(int edges);
@@ -142,9 +140,6 @@ private:
 	std::vector<gRGB> m_background_gradient;	/* empty, 2 or 3 colours */
 	int m_gradient_vertical, m_gradient_alphablend;
 	void paintBackgroundGradient(gPainter &painter);
-		/* HDSatelit (THM0112B): the edge pixels of the rounded corners of a root window blended with what is under
-		   the window there (lib/gui/ewidget.cpp) */
-	void hdsSubColturi(gPainter &painter);
 	int m_widget_border_width;
 	int m_widget_alphablend;
 	gRGB m_widget_border_color;

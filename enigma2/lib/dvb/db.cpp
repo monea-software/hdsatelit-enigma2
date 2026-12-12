@@ -11,7 +11,6 @@
 #include <lib/dvb/hdslistetext.h>
 #include <lib/dvb/hdsmultistream.h>
 #include <lib/dvb/hdsterestru.h>
-#include <lib/dvb/hdsatsc.h>
 #include <lib/dvb/epgcache.h>
 #include <lib/base/eenv.h>
 #include <lib/base/eerror.h>
@@ -159,10 +158,7 @@ void eDVBService::genSortName()
 
 RESULT eDVBService::getName(const eServiceReference &ref, std::string &name)
 {
-	if ((m_flags & eDVBDB::hdsServiciuLipsa) && ref.type == eServiceReference::idDVB && ref.path.empty() &&
-		!(ref.flags & (eServiceReference::isDirectory | eServiceReference::isMarker | eServiceReference::isGroup)))
-		name = "<n/a>";
-	else if (!ref.name.empty())
+	if (!ref.name.empty())
 		name = ref.name; // use renamed service name..
 	else if (!m_service_name.empty())
 		name = m_service_name;
@@ -394,7 +390,7 @@ void eDVBDB::parseServiceData(ePtr<eDVBService> s, std::string str)
 		{
 			int val;
 			sscanf(v.c_str(), "%04x", &val);
-			s->m_ca.push_back((uint16_t)val);
+			s->m_ca.push_front((uint16_t)val);
 		}
 	}
 }
@@ -544,19 +540,6 @@ void eDVBDB::loadServicelist(const char *file)
 				cab.modulation = modulation;
 				feparm->setDVBC(cab);
 				feparm->setFlags(flags);
-			} else if (line[1]=='a')
-			{
-				// ATSC: frecventa:inversare:modulatie:steaguri:sistem (lib/dvb/hdsatsc.h, forma listelor OE-Alliance);
-				// pana la 0.8.0 randul era sarit si transponderul ramanea fara date
-				eDVBFrontendParametersATSC atsc;
-				hdsatsc::LinieAtsc l;
-				hdsatsc::citesteLinieAtsc(line+3, l);
-				atsc.frequency = l.frequency;
-				atsc.inversion = l.inversion;
-				atsc.modulation = l.modulation;
-				atsc.system = l.system;
-				feparm->setATSC(atsc);
-				feparm->setFlags(l.flags);
 			}
 		}
 		addChannelToList(channelid, feparm);
@@ -644,7 +627,6 @@ void eDVBDB::saveServicelist(const char *file)
 		eDVBFrontendParametersSatellite sat;
 		eDVBFrontendParametersTerrestrial ter;
 		eDVBFrontendParametersCable cab;
-		eDVBFrontendParametersATSC atsc;
 		unsigned int flags;  // flagOnlyFree yet..
 		ch.m_frontendParameters->getFlags(flags);
 		if (!ch.m_frontendParameters->getDVBS(sat))
@@ -695,18 +677,6 @@ void eDVBDB::saveServicelist(const char *file)
 		{
 			fprintf(f, "\tc %d:%d:%d:%d:%d:%d\n",
 				cab.frequency, cab.symbol_rate, cab.inversion, cab.modulation, cab.fec_inner, flags);
-		}
-		else if (!ch.m_frontendParameters->getATSC(atsc))
-		{
-			hdsatsc::LinieAtsc l;
-			l.frequency = atsc.frequency;
-			l.inversion = atsc.inversion;
-			l.modulation = atsc.modulation;
-			l.flags = flags;
-			l.system = atsc.system;
-			char rand[96];
-			hdsatsc::scrieLinieAtsc(rand, sizeof(rand), l);
-			fprintf(f, "\ta %s\n", rand);
 		}
 		fprintf(f, "/\n");
 		channels++;
@@ -1678,91 +1648,6 @@ RESULT eDVBDB::removeService(const eServiceReference &ref)
 	return -1;
 }
 
-void eDVBDB::hdsFotografieServicii(std::map<eServiceReferenceDVB, ePtr<eDVBService> > &servicii) const
-{
-	servicii = m_services;
-}
-
-int eDVBDB::hdsMarcheazaLipsuri(const eDVBChannelID &chid, iDVBFrontendParameters *parametri,
-	const std::set<int> &prezente, const std::map<eServiceReferenceDVB, ePtr<eDVBService> > &vechiServicii)
-{
-	eDVBFrontendParametersSatellite sat, vechi;
-	std::map<eDVBChannelID, channel>::const_iterator canal = m_channels.find(chid);
-	int diferenta = 0;
-	if (!parametri || parametri->getDVBS(sat) || sat.orbital_position >= 3600 ||
-		(unsigned int)(chid.dvbnamespace.get() >> 16) != (unsigned int)sat.orbital_position ||
-		canal == m_channels.end() || !canal->second.m_frontendParameters ||
-		canal->second.m_frontendParameters->getDVBS(vechi) || sat.system != vechi.system ||
-		sat.t2mi_pid != vechi.t2mi_pid || sat.t2mi_plp_id != vechi.t2mi_plp_id ||
-		parametri->calculateDifference(canal->second.m_frontendParameters, diferenta, true) || diferenta >= 4000)
-		return 0;
-	int schimbate = 0;
-	for (std::map<eServiceReferenceDVB, ePtr<eDVBService> >::iterator s = m_services.begin(); s != m_services.end(); ++s)
-	{
-		eDVBChannelID id;
-		s->first.getChannelID(id);
-		if (!(id == chid) || s->first.type != eServiceReference::idDVB || !s->first.path.empty() ||
-			(s->first.flags & (eServiceReference::isDirectory | eServiceReference::isMarker | eServiceReference::isGroup)))
-			continue;
-		std::map<eServiceReferenceDVB, ePtr<eDVBService> >::const_iterator original = vechiServicii.find(s->first);
-		/* Importul sau adaugarea dupa pornirea cautarii nu devin absente dintr-o fotografie mai veche. */
-		if (original == vechiServicii.end() || static_cast<eDVBService*>(original->second) != static_cast<eDVBService*>(s->second)) continue;
-		int inainte = s->second->m_flags;
-		if (prezente.count(s->first.getServiceID().get()))
-			s->second->m_flags &= ~hdsServiciuLipsa;
-		else
-			s->second->m_flags |= hdsServiciuLipsa;
-		if (inainte != s->second->m_flags) ++schimbate;
-	}
-	return schimbate;
-}
-
-int eDVBDB::hdsCurataCanaleCautate(unsigned int orbpos, bool pastreazaSursele)
-{
-	if (orbpos >= 3600)
-		return 0;
-	/* Si serviciile ramase fara transponder in baze vechi apartin numai pozitiei alese. */
-	for (std::map<eServiceReferenceDVB, ePtr<eDVBService> >::iterator s = m_services.begin(); s != m_services.end();)
-	{
-		unsigned int ns = s->first.getDVBNamespace().get();
-		eDVBChannelID chid;
-		s->first.getChannelID(chid);
-		if ((ns >> 16) == orbpos && (!pastreazaSursele || !(ns & 0xffff)) && m_channels.find(chid) == m_channels.end())
-			m_services.erase(s++);
-		else
-			++s;
-	}
-	int scoase = 0;
-	for (std::map<std::string, eBouquet>::iterator b = m_bouquets.begin(); b != m_bouquets.end(); ++b)
-	{
-		bool schimbat = false;
-		for (std::list<eServiceReference>::iterator r = b->second.m_services.begin(); r != b->second.m_services.end();)
-		{
-			if (r->type != eServiceReference::idDVB || !r->path.empty() ||
-				(r->flags & (eServiceReference::isDirectory | eServiceReference::isMarker)))
-			{
-				++r;
-				continue;
-			}
-			const eServiceReferenceDVB &ref = static_cast<const eServiceReferenceDVB &>(*r);
-			unsigned int ns = ref.getDVBNamespace().get();
-			if ((ns >> 16) == orbpos && (!pastreazaSursele || !(ns & 0xffff)) && m_services.find(ref) == m_services.end())
-			{
-				r = b->second.m_services.erase(r);
-				schimbat = true;
-				++scoase;
-			}
-			else
-				++r;
-		}
-		if (schimbat)
-			b->second.flushChanges();
-	}
-	if (scoase)
-		hdsRenumberPending = true;
-	return scoase;
-}
-
 RESULT eDVBDB::removeServices(int dvb_namespace, int tsid, int onid, unsigned int orb_pos)
 {
 	return removeServices(eDVBChannelID(eDVBNamespace(dvb_namespace), eTransportStreamID(tsid), eOriginalNetworkID(onid)), orb_pos);
@@ -1795,14 +1680,10 @@ RESULT eDVBDB::removeServices(eDVBChannelID chid, unsigned int orbpos)
 				;
 			else if ( system == iDVBFrontend::feTerrestrial && chid.dvbnamespace.get() == (int)0xEEEE0000 )
 				;
-			// ATSC: numai semnul "toate canalele ATSC"; 0xEEEE0000 / 0xFFFF0000 raman ale terestrului si cablului
-			else if ( system == iDVBFrontend::feATSC && chid.dvbnamespace.get() == (int)hdsatsc::HDS_ATSC_TOATE )
-				;
 			else if ( chid.dvbnamespace != ch.dvbnamespace )
 				remove=false;
 		}
-		// fara spatiu de nume (stergerea unui satelit) canalele de cablu, terestre si ATSC raman
-		else if ( system == iDVBFrontend::feCable || system == iDVBFrontend::feTerrestrial || system == iDVBFrontend::feATSC )
+		else if ( system == iDVBFrontend::feCable || system == iDVBFrontend::feTerrestrial )
 			remove=false;
 		if ( remove && chid.original_network_id != eOnid && chid.original_network_id != ch.original_network_id )
 			remove=false;
@@ -1933,8 +1814,6 @@ RESULT eDVBDB::removeFlags(unsigned int flagmask, eDVBChannelID chid, unsigned i
 			if (system == iDVBFrontend::feCable && chid.dvbnamespace.get() == (int)0xFFFF0000)
 				;
 			else if (system == iDVBFrontend::feTerrestrial && chid.dvbnamespace.get() == (int)0xEEEE0000)
-				;
-			else if (system == iDVBFrontend::feATSC && chid.dvbnamespace.get() == (int)hdsatsc::HDS_ATSC_TOATE)
 				;
 			else if ( chid.dvbnamespace != ch.dvbnamespace )
 				remove=false;
@@ -2198,15 +2077,14 @@ RESULT eDVBDBQuery::getNextResult(eServiceReferenceDVB &ref)
 }
 
 eDVBDBBouquetQuery::eDVBDBBouquetQuery(eDVBDB *db, const eServiceReference &source, eDVBChannelQuery *query)
-	:eDVBDBQueryBase(db, source, query),
-	m_snapshot(db->m_bouquets[query->m_bouquet_name].m_services), m_cursor(m_snapshot.begin())
+	:eDVBDBQueryBase(db, source, query), m_cursor(db->m_bouquets[query->m_bouquet_name].m_services.begin())
 {
 }
 
 RESULT eDVBDBBouquetQuery::getNextResult(eServiceReferenceDVB &ref)
 {
-	/* A query may outlive a reload or an edit of its source bouquet. */
-	std::list<eServiceReference> &list = m_snapshot;
+	eBouquet &bouquet = m_db->m_bouquets[m_query->m_bouquet_name];
+	std::list<eServiceReference> &list = bouquet.m_services;
 	while (m_cursor != list.end())
 	{
 		ref = *((eServiceReferenceDVB*)&(*m_cursor));

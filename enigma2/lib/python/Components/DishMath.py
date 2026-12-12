@@ -6,7 +6,6 @@
 # lib/dvb/sec.cpp, so a motor gets the same command from our screens as from enigma2 on a channel change.
 # Command bytes: Eutelsat DiSEqC bus functional specification 4.2. No enigma imports: tested on a PC.
 import math
-from functools import lru_cache
 
 FRAMING = 0xE0          # command from master, no reply, first transmission
 ADDRESS = 0x31          # polar / azimuth positioner
@@ -38,7 +37,6 @@ def orbitalToDegrees(orbital_position):
 	return value / 10.0 if value <= 1800 else (value - 3600) / 10.0
 
 
-@lru_cache(maxsize=128)
 def _siteVectors(sat_lon, site_lat, site_lon):
 	lat = math.radians(site_lat)
 	sin_lat, cos_lat = math.sin(lat), math.cos(lat)
@@ -186,17 +184,6 @@ def gotoAngle(sat_lon, site_lat, site_lon):
 def toHex(command):
 	"""format for eDVBDiseqcCommand.setCommandString"""
 	return "".join("%02X" % byte for byte in command)
-
-
-def gotoMotorAngle(degrees):
-	"""An explicit motor angle, east positive, encoded in the existing GotoX format."""
-	degrees = float(str(degrees).strip().replace(',', '.'))
-	if not math.isfinite(degrees) or not -90 <= degrees <= 90:
-		raise ValueError('motor angle must be between -90 and 90 degrees')
-	tenths = roundHalfAway(abs(degrees) * 10)
-	value = ((tenths // 10) << 4) | GOTOX_TABLE[tenths % 10]
-	value |= 0xD000 if degrees < 0 else 0xE000
-	return [FRAMING, ADDRESS, GOTO_ANGLE, value >> 8, value & 0xFF]
 
 
 ALLOWED = {HALT: 3, LIMITS_OFF: 3, LIMIT_EAST: 3, LIMIT_WEST: 3, DRIVE_EAST: 4, DRIVE_WEST: 4, STORE: 4, GOTO: 4, GOTO_ANGLE: 5}

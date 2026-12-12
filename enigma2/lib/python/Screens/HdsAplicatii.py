@@ -16,7 +16,7 @@
 # instalarea, actualizarea si stergerea trec prin fereastra Extensiilor (Screens/HdsExtensii.HdsExtensiiActiune:
 # confirmarea cu sursa, versiunea si marimea, apoi progresul), cu planurile din Components/HdsExtensiiLucru.
 # Lista, ordinea, ascunderea si mutarea in grila sunt in Components/HdsAplicatii.py (probele de pe PC); perechea web
-# e /tv-apps (HdsWebControl/aplicatii_tv_web.py), cu aceleasi carduri si aceleasi setari.
+# e /aplicatii-tv (HdsWebControl/aplicatii_tv_web.py), cu aceleasi carduri si aceleasi setari.
 # Skinul: blocul HdsAplicatii din tema aleasa, altfel cel de mai jos, facut dupa marimea ecranului (1920x1080 sau
 # 1280x720), numai cu fontul „Regular” (merge cu orice tema) si culori scrise direct (ale temei Clasic).
 
@@ -87,7 +87,7 @@ def skinAplicatii(latime, inaltime):
 		# poza cardului (cand exista) peste culoare, cu numele pe o banda intunecata jos
 		w.append('<widget name="poza%d" position="%d,%d" size="%d,%d" alphatest="blend" zPosition="3" />' % (k, cx, cy, cl, ch))
 		w.append('<widget name="nume%d" position="%d,%d" size="%d,%d" font="Regular;%d" halign="center" valign="center" '
-			'noWrap="1" foregroundColor="#00ffffff" backgroundColor="#00151c2c" zPosition="4" />'
+			'noWrap="1" foregroundColor="#00ffffff" backgroundColor="#40000000" zPosition="4" />'
 			% (k, cx, cy + ch - y(52), cl, y(52), y(32)))
 		w.append('<widget name="stare%d" position="%d,%d" size="%d,%d" font="Regular;%d" halign="center" valign="center" '
 			'noWrap="1" foregroundColor="#00a8b3c7" backgroundColor="%s" transparent="1" zPosition="2" />'

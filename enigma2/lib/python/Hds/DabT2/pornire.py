@@ -216,9 +216,7 @@ def cere_tunerul(text, ref_purtator):
     if not t.strip():
         return False
     if '%3a//' in t.lower() or '://' in t:
-        from . import straine
-        # Un decapsulator local poate cere alt purtator prin 8001. Cedam tunerul.
-        return straine.adresa_decapsulator(t) is not None
+        return False
     parti = t.split(':')
     if len(parti) < 10:
         return True
@@ -313,7 +311,6 @@ class Controlor(object):
         self._timer_paza = None
         self._paza_abateri = 0
         self._la_invatat = None
-        self._scriere_invatare = None
         self._ref_inainte = None
         self._invata_prin_8001 = False   # invatarea curenta trece prin 8001 (repunerea asteapta eliberarea)
         self._lista = None
@@ -572,7 +569,7 @@ class Controlor(object):
         # lamedb.hds-tmp pot lasa lamedb trunchiat
         return _sub_zavor(self._reface_buchete)
 
-    def reface_in_fundal(self, la_gata=None):
+    def reface_in_fundal(self):
         """Dupa o lista noua (descarcarea zilnica): lista citita din nou, buchetul si purtatorii scrisi in fundal, sub
         zavorul scrierilor; reincarcarile enigma2 vin in firul principal (_servicii_scrise), numai daca s-a schimbat
         ceva."""
@@ -580,20 +577,12 @@ class Controlor(object):
         active = self.feeduri_active()
 
         def scrie():
-            rez = buchete.reface(self.profil, lista, reincarca=False)
+            rez = {'buchete': bool(buchete.reface(self.profil, lista, reincarca=False).get('schimbat'))}
             from . import lamedb
-            rez['lamedb'] = lamedb.actualizeaza(lista, reincarca=False, active=active, tip=self.profil.tip)
+            rez['lamedb'] = bool(lamedb.actualizeaza(lista, reincarca=False, active=active,
+                                                     tip=self.profil.tip).get('schimbat'))
             return rez
-
-        def gata(ok, rez):
-            if ok:
-                self._servicii_scrise(True, {'buchete': bool(rez.get('schimbat')),
-                                            'lamedb': bool((rez.get('lamedb') or {}).get('schimbat'))})
-            else:
-                self._servicii_scrise(False, rez)
-            if la_gata is not None:
-                la_gata(ok, rez)
-        return self.fundal_disc.lanseaza(_sub_zavor, gata, scrie)
+        self.fundal_disc.lanseaza(_sub_zavor, self._servicii_scrise, scrie)
 
     def _reface_buchete(self):
         rez = buchete.reface(self.profil, self.lista())
@@ -667,11 +656,11 @@ class Controlor(object):
         noastra (releul T2, acelasi program), daca feed-ul (pozitie, frecventa +-2 MHz, polarizare, PID, PLP) e in lista;
         altfel None. Pe placile al caror driver nu decapsuleaza T2-MI (straine.driver_decapsuleaza_t2mi) un feed care
         lipseste din lista se face singur din lamedb (straine.feed_din_t2mi, pus in scanate.json); acolo unde driverul
-        decapsuleaza, canalul merge direct chiar daca feed-ul exista in catalog (frontend.cpp trimite PID-ul si PLP-ul).
+        decapsuleaza, canalul fara feed in lista merge direct (frontend.cpp trimite PID-ul si PLP-ul driverului).
         Tunere amestecate (straine.tunere_amestecate: unul cu T2-MI in driver, altul fara): direct numai cand enigma2 il
         poate porni acum (_t2mi_direct_acum: frontend.cpp il da numai tunerului cu T2-MI, deci acela e liber si prinde
-        satelitul), altfel prin releu, pe orice tuner. nav: Navigation (canalul de acum se socoteste liber, zap-ul il
-        inlocuieste). Din alt fir alegerea pentru tunere amestecate se amana in firul principal."""
+        satelitul), altfel prin releu, pe orice tuner; un feed facut asa (id lista_...) nu tine canalul pe releu cand
+        tunerul cu T2-MI s-a eliberat. nav: Navigation (canalul de acum se socoteste liber, zap-ul il inlocuieste)."""
         x = self._t2mi_strain(text, doar_din_memorie)
         if x is None:
             return None
@@ -679,19 +668,25 @@ class Controlor(object):
         from . import straine
         pol = 'HVLR'[t['pol'] & 3]
         desc = '%d %d %s, PID %d, PLP %d' % (t['poz'], t['khz'] // 1000, pol, t['pid'], t['plp'])
-        if straine.driver_decapsuleaza_t2mi():
-            amestecate = straine.tunere_amestecate()
-            if not amestecate or (not doar_din_memorie and self._t2mi_direct_acum(text, nav)):
-                if not doar_din_memorie:
-                    jurnal.noteaza(self.et, 'canal T2-MI (%s): %smerge direct, PID si PLP din lista de canale' %
-                                   (desc, 'tunerul cu T2-MI e liber, ' if amestecate else ''))
-                return None
         ref = self._ref_t2mi_in_lista(parti, t, tip, sid, tsid, onid)
         if ref is not None:
+            if (not doar_din_memorie and str(self._feed_t2mi_in_lista(t).get('id') or '').startswith('lista_')
+                    and straine.tunere_amestecate() and self._t2mi_direct_acum(text, nav)):
+                jurnal.noteaza(self.et, 'canal T2-MI din alta lista (%s): tunerul cu T2-MI in driver e liber si prinde '
+                               'satelitul, merge direct (nu prin feed-ul facut din lamedb)' % desc)
+                return None
             return ref
         if doar_din_memorie:
             return None
         if straine.driver_decapsuleaza_t2mi():
+            if not straine.tunere_amestecate():
+                jurnal.noteaza(self.et, 'canal T2-MI din alta lista (%s) fara feed in lista noastra; driverul decapsuleaza '
+                               'T2-MI, merge direct' % desc)
+                return None
+            if self._t2mi_direct_acum(text, nav):
+                jurnal.noteaza(self.et, 'canal T2-MI din alta lista (%s) fara feed in lista noastra; tunere amestecate, '
+                               'cel cu T2-MI in driver e liber si prinde satelitul: merge direct' % desc)
+                return None
             jurnal.noteaza(self.et, 'canal T2-MI din alta lista (%s): tunere amestecate, cel cu T2-MI in driver e ocupat '
                            'sau nu prinde satelitul, prin releul nostru' % desc)
         facut = straine.feed_din_t2mi(t)
@@ -763,34 +758,25 @@ class Controlor(object):
         """Feed-ul din lista noastra pentru transponderul T2-MI t (pozitie, frecventa +-2 MHz, polarizare, flux, PID,
         PLP); altfel {}."""
         pol = 'HVLR'[t['pol'] & 3]
-        gasite = []
         for tp in self.lista().get('transpondere', []):
             try:
                 if (int(tp.get('pozitie')) != t['poz'] or tp.get('pol') != pol
                         or abs(int(tp.get('frecventa')) - t['khz']) > 2000):
                     continue
-                p = tuner.parametri(tp)
-                if p['is_id'] != t['is_id']:
+                if t['is_id'] >= 0 and tp.get('is_id') is not None and int(tp.get('is_id')) != t['is_id']:
                     continue
             except (TypeError, ValueError):
                 continue
             for f in tp.get('feeduri', []):
                 if (f.get('tip') == 't2' and str(f.get('fel') or '') == 't2mi' and f.get('pid') == t['pid']
                         and int(f.get('plp') or 0) == t['plp']):
-                    gasite.append(f)
-        return gasite[0] if len(gasite) == 1 else {}
+                    return f
+        return {}
 
     def _ref_din_lista_altei_imagini(self, text):
         """Post DAB+ (4115 dab://, dabstreamer pe 5237) sau DVB-T2 (decapsulator pe 9999) din lista altei imagini ->
         referinta noastra pentru acelasi post (straine.py), daca feed-ul e in lista noastra; altfel None."""
-        # Un serviciu DVB obisnuit nu are adresa la campul 10. Nu incarca
-        # recunoasterea listelor externe la fiecare prima acordare DVB.
-        parti = str(text or '').split(':')
-        if len(parti) < 11 or not parti[10]:
-            return None
         from . import straine
-        if self.profil.tip == 't2' and straine.decapsulator_local(text):
-            return None
         if not straine.pare_strain(text, self.profil.tip):
             return None
         if self.profil.tip == 'dab':
@@ -1147,9 +1133,6 @@ class Controlor(object):
     def _arma_verificarea(self, text, repunere=False):
         """text None: imagine fara extensii de zap; serviciul nou se afla la verificare. repunere: canalul de dinainte
         de „Caută posturile din flux” (rezultatul ajunge si in /dabt2)."""
-        from . import straine
-        if straine.adresa_decapsulator(text):
-            return                       # playerul HTTP nu expune tunerul decapsulatorului
         if not repunere:
             self._noteaza_repunerea(self._verificare, 'depasit')   # alt canal decat cel repus: nu mai e urmarit
         try:
@@ -1776,17 +1759,6 @@ class Controlor(object):
             return
         self._opreste_timer(self._timer_asteptare)
         self._releu_gata = True
-        if self.mod == 'invata':
-            if self._scriere_invatare is not None:
-                return
-            token = self._scriere_invatare = object()
-            def salvate(ok, numar):
-                if self._scriere_invatare is not token or self.mod != 'invata':
-                    return
-                self._scriere_invatare = None
-                self._invatare_gata(ok, numar if ok else _('Programele au fost citite, dar nu au putut fi salvate. Incearca din nou.'))
-            self._memoreaza_servicii(servicii, salvate)
-            return
         self._memoreaza_servicii(servicii)
         self._ascunde()
         self._web_gata()
@@ -1794,6 +1766,9 @@ class Controlor(object):
             self.stare = 'canta'
             self._scrie_receptie(fortat=True)
             self._porneste_paza()
+            return
+        if self.mod == 'invata':
+            self._invatare_gata(True, len(servicii))
             return
         self._porneste_playerul()
 
@@ -1993,7 +1968,7 @@ class Controlor(object):
                 # pornire, aceeasi fraza ca la cautare; canalul ramane pornit (cheia poate veni din modulul de acces).
                 self._criptat_spus = True
                 nume = self.feed.get('nume') or self.feed.get('id') if self.feed else ''
-                jurnal.noteaza_criptat(self.et, nume)
+                jurnal.noteaza(self.et, 'fluxul pornit e criptat si nu iese nimic: %s' % nume)
                 self._popup(_('Fluxul %s e criptat si nu se poate desface.') % nume)
             if self.stare == 'canta' and self.fundal.in_curs() == 0 and acum - self._stare_la >= PAZA_STARE_S:
                 self._stare_la = acum
@@ -2240,40 +2215,26 @@ class Controlor(object):
             return
         self._memoreaza_servicii(servicii)
 
-    def _memoreaza_servicii(self, servicii, dupa_salvare=None):
+    def _memoreaza_servicii(self, servicii):
         """Serviciile invatate, buchetul si purtatorii se scriu in fundal; reincarcarile enigma2 vin in firul
         principal, doar daca s-a schimbat ceva."""
         try:
             fid = buchete._curata_id(self.feed.get('id'))
-            def scrise(ok, rez):
-                self._servicii_scrise(ok, rez)
-                if ok:
-                    self._servicii_cache[fid] = buchete._servicii_curate(self.profil, servicii)[:500]
-                if dupa_salvare:
-                    dupa_salvare(ok and bool(rez.get('servicii')) if ok else False,
-                                  rez.get('servicii', 0) if ok else 0)
-            if not self.fundal_disc.lanseaza(_sub_zavor, scrise, self._scrie_servicii, fid, servicii,
-                                            self.lista(), self.feeduri_active() | set([fid])):
-                if dupa_salvare:
-                    dupa_salvare(False, 0)
+            self._servicii_cache[fid] = list(servicii)[:500]
+            self.fundal_disc.lanseaza(_sub_zavor, self._servicii_scrise, self._scrie_servicii, fid, servicii,
+                                      self.lista(),
+                                      self.feeduri_active() | set([fid]))
         except Exception:
             jurnal.eroare(self.et, 'memorarea serviciilor')
-            if dupa_salvare:
-                dupa_salvare(False, 0)
 
     def _scrie_servicii(self, fid, servicii, lista, active):
         """In firul de fundal: doar fisiere, nimic din enigma2."""
-        rez = {'buchete': False, 'lamedb': False, 'servicii': 0}
-        buchete.salveaza_servicii(self.profil, fid, servicii)
-        memorate = (buchete.citeste_servicii(self.profil).get(fid) or {}).get('servicii') or []
-        curate = buchete._servicii_curate(self.profil, servicii)
-        if not curate or memorate != curate:
-            raise IOError('serviciile citite nu sunt confirmate pe disc')
-        rez['servicii'] = len(memorate)
-        rez['buchete'] = bool(buchete.reface(self.profil, lista, reincarca=False).get('schimbat'))
-        from . import lamedb
-        rez['lamedb'] = bool(lamedb.actualizeaza(lista, reincarca=False, active=active,
-                                                 tip=self.profil.tip).get('schimbat'))
+        rez = {'buchete': False, 'lamedb': False}
+        if buchete.salveaza_servicii(self.profil, fid, servicii):
+            rez['buchete'] = bool(buchete.reface(self.profil, lista, reincarca=False).get('schimbat'))
+            from . import lamedb
+            rez['lamedb'] = bool(lamedb.actualizeaza(lista, reincarca=False, active=active,
+                                                     tip=self.profil.tip).get('schimbat'))
         return rez
 
     def _servicii_scrise(self, ok, rez):
@@ -2377,7 +2338,6 @@ class Controlor(object):
         self.rotire = False           # randul de stare (TV, /dabt2, bataia) nu mai spune ca antena se roteste
         self.stare = 'oprit'
         self.mod = None
-        self._scriere_invatare = None
         self.feed = None
         self.tp = None
         self._playref = None

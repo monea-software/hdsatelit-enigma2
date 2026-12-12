@@ -17,7 +17,7 @@
 #   un rand in caseta de detalii; un stick pus de nucleu pe numai citire are un rand de reparat: un singur OK, verificarea existenta;
 # - numai cu un mesaj (`mesaj` = (text, detaliu)): ce a ales receptorul in fundal (Components/HdsLocInregistrari
 #   .anuntaScurt), cu randul „Închide”; se inchide singur dupa MESAJ_FUNDAL_S, fara nicio citire.
-# Numai sagetile si OK. Logica si textele sunt in Components/HdsLocInregistrari.py (aceleasi in pagina web /storage):
+# Numai sagetile si OK. Logica si textele sunt in Components/HdsLocInregistrari.py (aceleasi in pagina web /stocare):
 # citirea discurilor si pregatirea discului ales merg pe fire, ecranul le culege dintr-un eTimer. Un disc pus sau scos
 # cat timp ecranul e deschis se vede pe loc (harddiskmanager.on_partition_list_change).
 #
@@ -563,13 +563,13 @@ class HdsLocInregistrari(Screen):
 			self._mesajNou(_("Numele nu se poate schimba acum."))
 			return
 		index = next((i for i, a in enumerate(alegeri) if a[1] == info.get("valoare", "")), 0)
-		self.session.openWithCallback(lambda alegere: self._numeMediaAles(dispozitiv, alegere, info.get("oferta", "")), ChoiceBox,
+		self.session.openWithCallback(lambda alegere: self._numeMediaAles(dispozitiv, alegere), ChoiceBox,
 			title=_("Numele în /media pentru „%s”") % rand["nume"], list=alegeri, selection=index)
 
-	def _numeMediaAles(self, dispozitiv, alegere=None, oferta=None):
+	def _numeMediaAles(self, dispozitiv, alegere=None):
 		if alegere is None:
 			return
-		rez = L.alegeNumeMedia(dispozitiv, alegere[1], **({"oferta": oferta} if oferta is not None else {}))
+		rez = L.alegeNumeMedia(dispozitiv, alegere[1])
 		if rez.get("in_lucru"):
 			self._urmaresteNumele = True
 			self._ceas.start(PAS_MS, True)

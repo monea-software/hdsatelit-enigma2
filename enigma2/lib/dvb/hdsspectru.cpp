@@ -1603,6 +1603,7 @@ void Aac::energie(const CanalAac &c, int parte, Acum &a)
 				a.adauga(parte, k, x.linii, f * (double)v * v);
 		}
 	}
+	int w0 = 0;
 	for (int g = 0; g < x.nrGrupe; g++)
 	{
 		for (int s = 0; s < x.maxSfb; s++)
@@ -1621,6 +1622,7 @@ void Aac::energie(const CanalAac &c, int parte, Acum &a)
 			for (int k = x.benzi[s]; k < x.benzi[s + 1]; k++)
 				a.adauga(parte, k, x.linii, en);
 		}
+		w0 += x.lungGrup[g];
 	}
 }
 

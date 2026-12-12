@@ -151,19 +151,13 @@ def scrie_index(d, index):
 def copii(d=None):
 	"""Lista copiilor, dupa numele canalului: [{"ref", "nume", "data", "pagini", "subpagini", "octeti", "fisier"}]."""
 	d = d or dosar()
-	for incercare in range(2):
-		index = citeste_index(d)
-		lista = []
-		lipsa = False
-		for ref, c in index["copii"].items():
-			if os.path.isfile(os.path.join(d, c.get("fisier", ""))):
-				e = dict(c)
-				e["ref"] = ref
-				lista.append(e)
-			else:
-				lipsa = True
-		if not lipsa:
-			break
+	index = citeste_index(d)
+	lista = []
+	for ref, c in index["copii"].items():
+		if os.path.isfile(os.path.join(d, c.get("fisier", ""))):
+			e = dict(c)
+			e["ref"] = ref
+			lista.append(e)
 	lista.sort(key=lambda e: (e.get("nume", "").lower(), -e.get("data", 0)))
 	return lista
 
@@ -175,18 +169,17 @@ def copia(ref, d=None):
 	return None
 
 
-def margineste(d, index, max_octeti, sterge_fisiere=True):
+def margineste(d, index, max_octeti):
 	"""Pleaca copiile cele mai vechi pana cand toate incap in spatiul ales. -> referintele sterse."""
 	sterse = []
 	copii_dupa_data = sorted(index["copii"].items(), key=lambda kv: kv[1].get("data", 0))
 	total = sum(c.get("octeti", 0) for _, c in copii_dupa_data)
 	while total > max_octeti and len(copii_dupa_data) > 1:
 		ref, c = copii_dupa_data.pop(0)
-		if sterge_fisiere:
-			try:
-				os.remove(os.path.join(d, c.get("fisier", "")))
-			except OSError:
-				pass
+		try:
+			os.remove(os.path.join(d, c.get("fisier", "")))
+		except OSError:
+			pass
 		total -= c.get("octeti", 0)
 		del index["copii"][ref]
 		sterse.append(ref)
@@ -200,70 +193,7 @@ def _max_octeti():
 		return int(SPATIU_IMPLICIT_MB) * 1024 * 1024
 
 
-import threading
-_lacatCopii = threading.RLock()
-
-
 def salveaza(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None):
-	with _lacatCopii:
-		return _salveaza(ref, nume, nucleu, d, acum, max_octeti)
-
-
-def _aceiasiOcteti(cale, date):
-	try:
-		with open(cale, "rb") as f:
-			return f.read(len(date) + 1) == date
-	except OSError:
-		return False
-
-
-def _identitateDosar(d):
-	s = os.stat(d)
-	return s.st_dev, s.st_ino
-
-
-def _curataCopii(d, index):
-	"""Numai payloaduri proprii neindexate, inclusiv o generatie ramasa dupa o intrerupere."""
-	folosite = {c.get("fisier") for c in index["copii"].values()}
-	try:
-		for nume in os.listdir(d):
-			parti = nume[:-4].split("-") if nume.endswith(".ttx") else []
-			propriu = (len(parti) in (1, 2) and len(parti[0]) == 16
-				and (len(parti) == 1 or len(parti[1]) == 64)
-				and all(c in "0123456789abcdef" for p in parti for c in p))
-			if propriu and nume not in folosite:
-				try:
-					os.remove(os.path.join(d, nume))
-				except OSError:
-					pass
-	except OSError:
-		pass
-
-
-def _salveaza(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None):
-	n = nucleu if nucleu is not None else _nucleu()
-	if n is None or not ref:
-		return None
-	pid, pagini, subpagini = n.stare()[:3]
-	if pid <= 0 or subpagini <= 0:
-		return None
-	d = d or dosar()
-	# Pe receptor, descriptorul tine toate operatiile pe acelasi director chiar daca montarea dispare
-	# sau calea este preluata de alt mediu intre scrierea payloadului si confirmarea indexului.
-	if os.name == "posix":
-		try:
-			os.makedirs(d, exist_ok=True)
-			fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY)
-		except OSError:
-			return None
-		try:
-			return _salveazaInDosar(ref, nume, n, "/proc/self/fd/%d" % fd, acum, max_octeti)
-		finally:
-			os.close(fd)
-	return _salveazaInDosar(ref, nume, n, d, acum, max_octeti)
-
-
-def _salveazaInDosar(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None):
 	"""Copia paginilor de acum ale canalului (nucleul viu) -> {"ref", "nume", "data", ...} sau None (fara pagini)."""
 	n = nucleu if nucleu is not None else _nucleu()
 	if n is None or not ref:
@@ -275,47 +205,19 @@ def _salveazaInDosar(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None)
 	d = d or dosar()
 	try:
 		os.makedirs(d, exist_ok=True)
-		mediu = _identitateDosar(d)
 	except OSError:
 		return None
-	index = citeste_index(d)
-	confirmate = {c.get("fisier") for c in index["copii"].values()}
-	veche = index["copii"].get(ref) or {}
-	fisier_vechi = veche.get("fisier", "")
-	identica = bool(fisier_vechi) and _aceiasiOcteti(os.path.join(d, fisier_vechi), date)
-	# Generatia noua nu suprascrie fisierul indicat de index. Indexul este punctul de confirmare.
-	fisier = fisier_vechi if identica else "%s-%s.ttx" % (nume_fisier(ref)[:-4], hashlib.sha256(date).hexdigest())
+	fisier = nume_fisier(ref)
 	info = {"nume": nume or "", "data": int(acum if acum is not None else time.time()), "pagini": pagini,
 		"subpagini": subpagini, "octeti": len(date), "fisier": fisier, "pid": pid}
-	# data ramane ultima verificare, pentru TV, web, regula celor 6 ore si eliminarea copiilor vechi.
-	info["data_continut"] = veche.get("data_continut", veche.get("data", info["data"])) if identica else info["data"]
 	try:
-		if _identitateDosar(d) != mediu:
-			return None
-		if not identica and not _aceiasiOcteti(os.path.join(d, fisier), date):
-			_scrie_atomic(os.path.join(d, fisier), date)
-		if _identitateDosar(d) != mediu or not os.path.isfile(os.path.join(d, fisier)):
-			return None
+		_scrie_atomic(os.path.join(d, fisier), date)
+		index = citeste_index(d)
 		index["copii"][ref] = info
-		# Nu stergem nimic din indexul vechi pana cand cel nou este scris cu succes.
-		margineste(d, index, max_octeti if max_octeti is not None else _max_octeti(), sterge_fisiere=False)
+		margineste(d, index, max_octeti if max_octeti is not None else _max_octeti())
 		scrie_index(d, index)
 	except OSError:
 		# discul nu se poate scrie: fara copie, iar interfata (copia automata ruleaza din urmaritor) merge mai departe
-		# Nu pastram un payload nou neconfirmat cand mediul este inca acelasi.
-		try:
-			if fisier not in confirmate and _identitateDosar(d) == mediu:
-				os.remove(os.path.join(d, fisier))
-		except OSError:
-			pass
-		return None
-	try:
-		if _identitateDosar(d) != mediu:
-			return None
-	except OSError:
-		return None
-	_curataCopii(d, index)
-	if ref not in index["copii"]:
 		return None
 	rez = dict(info)
 	rez["ref"] = ref
@@ -323,11 +225,6 @@ def _salveazaInDosar(ref, nume, nucleu=None, d=None, acum=None, max_octeti=None)
 
 
 def sterge(ref, d=None):
-	with _lacatCopii:
-		return _sterge(ref, d)
-
-
-def _sterge(ref, d=None):
 	d = d or dosar()
 	index = citeste_index(d)
 	c = index["copii"].pop(ref, None)
@@ -346,38 +243,26 @@ def _sterge(ref, d=None):
 
 def octeti_copie(ref, d=None):
 	"""Copia necomprimata (formatul nucleului) sau None."""
-	c, date = _citesteCopia(ref, d)
-	return date
-
-
-def _citesteCopia(ref, d=None):
-	"""Octetii si metadatele aceleiasi generatii, fara asteptarea lucratorului care scrie."""
 	d = d or dosar()
-	for incercare in range(2):
-		c = citeste_index(d)["copii"].get(ref)
-		if not c:
-			return None, None
-		try:
-			with open(os.path.join(d, c["fisier"]), "rb") as f:
-				date = zlib.decompress(f.read())
-			info = dict(c)
-			info["ref"] = ref
-			return info, date
-		except (IOError, OSError, KeyError, zlib.error):
-			# Generatia citita din index poate tocmai sa fi fost inlocuita si curatata.
-			pass
-	return None, None
+	c = citeste_index(d)["copii"].get(ref)
+	if not c:
+		return None
+	try:
+		with open(os.path.join(d, c["fisier"]), "rb") as f:
+			return zlib.decompress(f.read())
+	except (IOError, OSError, KeyError, zlib.error):
+		return None
 
 
 def incarca(ref, loc=0, d=None, nucleu=None):
 	"""Copia canalului in nucleu (locul 0 televizorul, 1 pagina web), fara tuner. -> informatiile copiei sau None."""
-	info, date = _citesteCopia(ref, d)
+	date = octeti_copie(ref, d)
 	n = nucleu if nucleu is not None else _nucleu(False, loc)
 	if date is None or n is None:
 		return None
 	if n.incarca(date) < 0:
 		return None
-	return info
+	return copia(ref, d)
 
 
 def data_text(secunde):
@@ -431,8 +316,6 @@ class Urmaritor(object):
 		self.complet = False
 		self.reimprospatare = None      # {"ref", "inapoi", "inceput", "gata"}
 		self.timer = None
-		self._copieInCurs = None
-		self._decizieCopie = None
 
 	def _n(self):
 		return self.nucleu if self.nucleu is not None else _nucleu()
@@ -461,7 +344,6 @@ class Urmaritor(object):
 
 	def pas(self, ref=None, nume=None):
 		"""Chemat la 5 s (sau din probe cu ref si nume date)."""
-		explicit = ref is not None
 		if ref is None:
 			ref, nume = self._ref_acum()
 		acum = self.ceas()
@@ -474,19 +356,12 @@ class Urmaritor(object):
 			self.treceri = {}
 			self.salvat = False
 			self.complet = False
-		salvata = None
-		copiere = self._copieInCurs
-		if copiere is not None and copiere["gata"]:
-			self._copieInCurs = None
-			if copiere["vizita"] == (self.ref, self.inceput):
-				salvata = copiere["rezultat"]
-				self.salvat = salvata is not None
 		st = n.stare() if n is not None else (-1, 0, 0)
 		pid, subpagini = st[0], st[2]
 		if pid <= 0 or not ref_salvabila(ref):
 			self.complet = False
 			self.pagini = self.subpagini = 0
-			return self._reimprospatare_pas(acum, salvata)
+			return self._reimprospatare_pas(acum, None)
 		self.subpagini = subpagini
 		r = self.reimprospatare
 		if (self.salvat and self.complet and subpagini > 0 and st[1] == self.pagini
@@ -496,52 +371,21 @@ class Urmaritor(object):
 			# se uita omul la canal) nu mai schimba nimic, fiindca trecerile numai cresc. Se numara din nou cand numarul
 			# paginilor din nucleu se schimba (o pagina noua face caruselul necomplet pana vine a doua oara) si la o
 			# reimprospatare pe acelasi canal (salvat = False).
-			return self._reimprospatare_pas(acum, salvata)
+			return self._reimprospatare_pas(acum, None)
 		pagini = self._numara_treceri(n, acum)
 		self.pagini = len(pagini)
 		self.complet = subpagini > 0 and acum - self.inceput >= PE_CANAL_MIN_S and (
 			self._toate_primite_de_doua_ori(pagini) or acum - self.ultima_crestere >= FARA_PAGINI_NOI_S)
+		salvata = None
 		if self.complet and not self.salvat:
 			r = self.reimprospatare
 			fortat = r is not None and r["ref"] == ref and not r.get("gata")
-			necesara = True if fortat else (self._automat_trebuie(ref, acum) if explicit else self._automatInFundal(ref, acum))
-			if necesara is None:
-				return self._reimprospatare_pas(acum, salvata)
-			if necesara:
-				if explicit:
-					salvata = salveaza(ref, self.nume, n, acum=acum)
-					self.salvat = salvata is not None
-				elif self._copieInCurs is None:
-					self._copiazaInFundal(n, acum)
+			if fortat or self._automat_trebuie(ref, acum):
+				salvata = salveaza(ref, self.nume, n, acum=acum)
+				self.salvat = salvata is not None
 			else:
 				self.salvat = True       # nimic de facut pe vizita asta (copia e proaspata sau copia automata e oprita)
 		return self._reimprospatare_pas(acum, salvata)
-
-	def _copiazaInFundal(self, n, acum):
-		# Nucleul se atinge numai aici, pe interfata. Lucratorul primeste o fotografie independenta.
-		stare = tuple(n.stare()[:3])
-		date = bytes(n.exporta())
-		limita = _max_octeti()
-		ref, nume = self.ref, self.nume
-		copiere = {"vizita": (ref, self.inceput), "gata": False, "rezultat": None}
-		self._copieInCurs = copiere
-		def scrie():
-			try:
-				class Fotografie:
-					def stare(self):
-						return stare
-					def exporta(self):
-						return date
-				copiere["rezultat"] = salveaza(ref, nume, Fotografie(), acum=acum, max_octeti=limita)
-			except Exception as e:
-				print("[HdsTeletextCopie] copia in fundal: %s" % type(e).__name__)
-			finally:
-				copiere["gata"] = True
-		try:
-			import _thread
-			_thread.start_new_thread(scrie, ())
-		except Exception:
-			self._copieInCurs = None
 
 	def _numara_treceri(self, n, acum):
 		"""Paginile de acum; pentru fiecare, de cate ori a venit: versiunea ei (lib/dvb/hdsteletext.cpp, versiunePagina)
@@ -580,38 +424,6 @@ class Urmaritor(object):
 			pass
 		c = citeste_index(dosar())["copii"].get(ref)
 		return c is None or acum - c.get("data", 0) >= VARSTA_MAX_S
-
-	def _automatInFundal(self, ref, acum):
-		"""Citirea indexului nu ocupa ceasul UI; o decizie veche nu atinge canalul nou."""
-		vizita = (ref, self.inceput)
-		stare = self._decizieCopie
-		if stare is not None:
-			if not stare['gata']:
-				return None
-			self._decizieCopie = None
-			if stare['vizita'] == vizita:
-				return stare['necesara']
-		try:
-			if not setari().copie_automata.value:
-				return False
-		except Exception:
-			pass
-		stare = {'vizita': vizita, 'gata': False, 'necesara': True}
-		self._decizieCopie = stare
-		def citeste():
-			try:
-				c = citeste_index(dosar())['copii'].get(ref)
-				stare['necesara'] = c is None or acum - c.get('data', 0) >= VARSTA_MAX_S
-			except Exception as e:
-				print('[HdsTeletextCopie] indexul in fundal: %s' % type(e).__name__)
-			finally:
-				stare['gata'] = True
-		try:
-			import _thread
-			_thread.start_new_thread(citeste, ())
-		except Exception:
-			self._decizieCopie = None
-		return None
 
 	# ------------------------------------------------------------ reimprospatarea
 

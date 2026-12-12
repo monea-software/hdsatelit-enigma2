@@ -111,9 +111,6 @@ def plan(ecran):
 			toate += reguli(getattr(r.source, "converter_arguments", ""))
 	if not toate:
 		return []
-	harta = {}
-	for x, y, l, i, x2, l2 in toate:
-		harta.setdefault((x, y, l, i), (x2, l2))
 	n, d = _scara(ecran)
 	rez = []
 	for o in _obiecte(ecran):
@@ -126,10 +123,10 @@ def plan(ecran):
 		poz, mar = _numere(a.get("position")), _numere(a.get("size"))
 		if poz is None or mar is None:
 			continue
-		regula = harta.get(poz + mar)
-		if regula is not None:
-			x2, l2 = regula
-			rez.append((o, (poz[0] * n // d, mar[0] * n // d), (x2 * n // d, l2 * n // d)))
+		for x, y, l, i, x2, l2 in toate:
+			if poz == (x, y) and mar == (l, i):
+				rez.append((o, (x * n // d, l * n // d), (x2 * n // d, l2 * n // d)))
+				break
 	return rez
 
 

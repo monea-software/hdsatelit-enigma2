@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsLocInregistrari.py: locul inregistrarilor si discurile conectate. O singura logica pentru ecranul de pe televizor
-# (Screens/HdsLocInregistrari.py) si pentru pagina web /storage (Plugins/Extensions/HdsWebControl/stocare_web.py).
+# (Screens/HdsLocInregistrari.py) si pentru pagina web /stocare (Plugins/Extensions/HdsWebControl/stocare_web.py).
 #
 # - candidati(): partitiile montate pe care se poate inregistra, din harddiskmanager.getMountedPartitions(), fara
 #   radacina, fara ce sta in RAM si fara partajari de retea (statvfs pe o partajare cazuta poate bloca un fir la
@@ -214,18 +214,11 @@ def _stocare():
 
 
 def marime(octeti):
-	"""Decimal units, like the physical capacity beside the recording device."""
+	"""4,3 GB / 734 MB, ca in navigatorul de fisiere."""
 	if octeti is None:
 		return ""
-	n = max(0, float(octeti))
-	for unit in ("B", "kB", "MB", "GB", "TB"):
-		if n < 1000 or unit == "TB":
-			break
-		n /= 1000.0
-	if unit == "B":
-		return "%d B" % n
-	from Components.HdsGrade import numar
-	return "%s %s" % (numar(n, 1), unit)
+	from Components import HdsNavigator
+	return HdsNavigator.formatSize(octeti)
 
 
 def _cuPunct(fraza):
@@ -365,7 +358,7 @@ def numeMedia(dispozitiv, hm=None):
 _numeLucru = None
 
 
-def alegeNumeMedia(dispozitiv, nume, hm=None, oferta=None):
+def alegeNumeMedia(dispozitiv, nume, hm=None):
 	"""Salveaza alegerea prin managerul de discuri; el verifica numele si folosirea discului."""
 	global _numeLucru
 	from Components import HdsStocareDisc
@@ -376,12 +369,10 @@ def alegeNumeMedia(dispozitiv, nume, hm=None, oferta=None):
 		manager_dat = hm is not None
 		if hm is None:
 			from Components.Harddisk import harddiskmanager as hm
-		_numeLucru = {"dispozitiv": dispozitiv, "nume": nume, "hm": hm, "oferta": oferta, "id": time.monotonic()}
+		_numeLucru = {"dispozitiv": dispozitiv, "nume": nume, "hm": hm, "id": time.monotonic()}
 		pana = _numeLucru["id"] + TERMEN_IO_S
-		optiuni = {"oferta": oferta} if oferta is not None else {}
-		if not manager_dat:
-			optiuni["valid"] = lambda: time.monotonic() < pana
-		salveaza = lambda: hm.setMediaName(dispozitiv, nume, **optiuni)
+		salveaza = (lambda: hm.setMediaName(dispozitiv, nume)) if manager_dat else (
+			lambda: hm.setMediaName(dispozitiv, nume, valid=lambda: time.monotonic() < pana))
 		HdsStocareDisc.cere(("nume-media-salveaza", _numeLucru["id"]), salveaza,
 			termen=TERMEN_IO_S, varsta=3600)
 		return stareNumeMedia()
@@ -405,8 +396,7 @@ def stareNumeMedia():
 		return {"result": False, "message": _("Discul nu răspunde."), "in_lucru": False,
 			"dispozitiv": l["dispozitiv"]}
 	valoare = rez["valoare"]
-	if valoare.get("result") and l["dispozitiv"] in _numeInfo and (l.get("oferta") is None or
-		_numeInfo[l["dispozitiv"]].get("oferta") == l["oferta"]):
+	if valoare.get("result") and l["dispozitiv"] in _numeInfo:
 		info = dict(_numeInfo[l["dispozitiv"]])
 		info.update(valoare=l["nume"], amanat=bool(valoare.get("amanat")), mesaj=valoare.get("message") or "")
 		_numeInfo[l["dispozitiv"]] = info
@@ -653,8 +643,6 @@ def _candidatiPeFir(hm=None, tabel=None, realpath=None, citeste=None, uuid=None)
 			"tip": felDisc(dispozitiv, amovibil),
 			"legatura": legatura(dispozitiv, citeste=citeste) if dispozitiv else "",
 			"imagine": bool(getattr(p, "system_disk", False)),
-			# HDD0312A: stickul de pe care porneste un ZGEMMA tine /media/hdd numai ca rezerva; in decizie e un disc obisnuit
-			"rezerva": bool(getattr(p, "fallback", False)),
 			"eroare_montare": dict((getattr(hm, "mount_errors", None) or {}).get(dispozitiv) or {}),
 		})
 	return rez
@@ -675,11 +663,7 @@ def _necititePeFir(hm=None, fel_fs=None):
 	asteptare = getattr(hm, "pending", None) or {}
 	ocupate = set(getattr(hm, "busy", None) or {}) | set(getattr(hm, "mount_timers", None) or {})
 	for dispozitiv in sorted(asteptare.keys()):
-		if discul(dispozitiv) == getattr(hm, "system_disk", None):
-			continue
 		p = asteptare[dispozitiv]
-		if discul(dispozitiv) == getattr(hm, "system_disk", None) or getattr(p, "system_disk", False):
-			continue
 		if not getattr(p, "usb", False) or getattr(p, "has_partitions", False) or getattr(p, "is_cdrom", False):
 			continue
 		if dispozitiv in ocupate:
@@ -1459,8 +1443,7 @@ def decizie(stare, retinut="", scop=SCOP_INREGISTRARE):
 	# un loc din retea (id "retea:...") se ia singur numai cand e cel tinut minte (ales anume de om): altfel un NAS cu
 	# mult loc liber ar castiga mereu, si cand serverul e stins la ora inregistrarii; la intrebare apare dupa discuri
 	locale = [d for d in buni if not str(d.get("id") or "").startswith("retea:")]
-	# HDD0312A: nu si stickul ZGEMMA (rezerva): un disc adevarat langa el nu pierde in fata lui fara intrebare
-	pornire = [d for d in locale if d.get("imagine") and not d.get("rezerva")]
+	pornire = [d for d in locale if d.get("imagine")]
 	if pornire:
 		# fara intrebare: e discul mare de pe care porneste imaginea, fara limita de 4 GB a unui stick FAT32
 		rez.update(fel=DEC_DISC, disc=pornire[0], de_ce=DE_CE_PORNIRE)
@@ -1738,9 +1721,6 @@ def alegeInFundal(cale, scop=SCOP_TEMPORIZATOR, arata=True, ceas=None, acum=None
 	singur (cel tinut minte, singurul bun sau, la un temporizator, cel cu cel mai mult loc liber) se pregateste (pe un
 	fir) si primeste setarile, apoi un mesaj scurt. Pentru intrebare si pentru „niciun disc”, ecranul „Locul
 	înregistrărilor” in notificari, daca `arata`. Una singura deodata: False daca alta e in curs sau nu a putut porni."""
-	montare = sys.modules.get("Components.HdsMontareDiscuri")
-	if montare is not None and montare.schimbPeCale(cale or ""):
-		return False
 	acum = time.time() if acum is None else acum
 	if _fundal["pas"] is not None and 0 <= acum - _fundal["timp"] < TERMEN_FUNDAL_S:
 		return False

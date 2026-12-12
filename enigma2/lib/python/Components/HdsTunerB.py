@@ -544,17 +544,9 @@ def incearca_proba1(de_om=False):
 	return ""
 
 
-# fluxul unui transponder multistream (HdsGasireSemnal.CAMPURI_FLUX): transponderele din HdsGasireSemnal.transpondere il
-# au numai cand il cer, deci aici se scrie numai atunci, dupa cele 10 campuri ale nucleului
-_CAMPURI_FLUX = ("is_id", "pls_mode", "pls_code")
-
-
 def _tp_text(tp):
-	"""Transponderul probei in setare: cele 10 campuri ale nucleului si, la un transponder multistream, fluxul (13
-	numere); un transponder obisnuit se scrie ca pana acum."""
 	from Components import HdsGasireSemnal as G
-	campuri = G.CAMPURI_NUCLEU + (_CAMPURI_FLUX if all(tp.get(k) is not None for k in _CAMPURI_FLUX) else ())
-	return ",".join(str(int(tp[k])) for k in campuri)
+	return ",".join(str(int(tp[k])) for k in G.CAMPURI_NUCLEU)
 
 
 def _tp_din_text(text):
@@ -563,10 +555,9 @@ def _tp_din_text(text):
 		valori = [int(x) for x in (text or "").split(",")]
 	except ValueError:
 		return None
-	for campuri in (G.CAMPURI_NUCLEU, G.CAMPURI_NUCLEU + _CAMPURI_FLUX):
-		if len(valori) == len(campuri):
-			return dict(zip(campuri, valori))
-	return None
+	if len(valori) != len(G.CAMPURI_NUCLEU):
+		return None
+	return dict(zip(G.CAMPURI_NUCLEU, valori))
 
 
 def incearca_proba2():

@@ -21,12 +21,8 @@
 # tarilor; OK pe "Serverul" arata atunci numai serverele tarii alese, iar STANGA/DREAPTA pe el merg prin toate
 # serverele, in ordinea tarilor. Cu o singura tara ecranul ramane ca inainte.
 # "Reporneste VPN-ul" (numai cu VPN-ul pornit) face legatura din nou, cu acelasi server; "Testeaza viteza" descarca cel
-# mult 10 secunde de la un server public de test (prin VPN, cand e pornit) si arata rezultatul. "Test DNS" (VPN0112A,
-# BernhardC) arata pe ce interfata pleaca cererile DNS (prin tunel sau pe langa el) si cate nume gasesc serverele; cand
-# ocolesc tunelul cu VPN-ul pornit, intreaba daca sa foloseasca DNS-ul tunelului (randul "Foloseste DNS-ul tunelului",
-# Da/Nu, Nu din fabrica; lipseste in modul navigator, unde DNS-ul navigatorului e mereu al tunelului). Sub lista,
-# explicatia randului ales si rezultatul ultimei comenzi. VERDE porneste sau opreste VPN-ul, GALBEN afla adresa vazuta
-# pe internet.
+# mult 10 secunde de la un server public de test (prin VPN, cand e pornit) si arata rezultatul. Sub lista, explicatia randului ales si
+# rezultatul ultimei comenzi. VERDE porneste sau opreste VPN-ul, GALBEN afla adresa vazuta pe internet.
 #
 # Toata logica e in Components/HdsVpn.py (aceeasi in pagina web /vpn): ecranul citeste stare() la fiecare CITIRE_MS si
 # porneste lucrarile (pornire, oprire, stick, adresa, instalare) pe firul lor; rezultatul il ia din stare() la citirea
@@ -141,11 +137,11 @@ def skinRezerva(latime, inaltime, procent=None):
 	<screen name="HdsVpn" position="center,center" size="%(pl)d,%(ph)d" flags="wfNoBorder" backgroundColor="#00101828" title="VPN">
 		<eLabel position="0,0" size="%(pl)d,%(linie)d" backgroundColor="#00ffffff" zPosition="1" />
 		<widget source="titlu" render="Label" position="%(titlu)s" size="%(titlu_m)s" font="Regular;%(titlu_f)d" valign="center" foregroundColor="#00f2f4f8" backgroundColor="#00101828" transparent="1" zPosition="1" />
-		<widget source="stare_bun" render="RunningText" options="movetype=swimming,direction=left,step=1,steptime=40,startdelay=2000" position="%(stare)s" size="%(stare_m)s" font="Regular;%(stare_f)d" valign="center" foregroundColor="%(c_bun)s" backgroundColor="#00101828" transparent="1" zPosition="1" />
-		<widget source="stare_chihlimbar" render="RunningText" options="movetype=swimming,direction=left,step=1,steptime=40,startdelay=2000" position="%(stare)s" size="%(stare_m)s" font="Regular;%(stare_f)d" valign="center" foregroundColor="%(c_chihlimbar)s" backgroundColor="#00101828" transparent="1" zPosition="1" />
-		<widget source="stare_rau" render="RunningText" options="movetype=swimming,direction=left,step=1,steptime=40,startdelay=2000" position="%(stare)s" size="%(stare_m)s" font="Regular;%(stare_f)d" valign="center" foregroundColor="%(c_rau)s" backgroundColor="#00101828" transparent="1" zPosition="1" />
-		<widget source="stare_slab" render="RunningText" options="movetype=swimming,direction=left,step=1,steptime=40,startdelay=2000" position="%(stare)s" size="%(stare_m)s" font="Regular;%(stare_f)d" valign="center" foregroundColor="%(c_slab)s" backgroundColor="#00101828" transparent="1" zPosition="1" />
-		<widget source="detalii" render="RunningText" options="movetype=swimming,direction=top,wrap=1,step=1,steptime=40,startdelay=2000" position="%(detalii)s" size="%(detalii_m)s" font="Regular;%(detalii_f)d" valign="top" foregroundColor="#00c9d2e3" backgroundColor="#00101828" transparent="1" zPosition="1" />
+		<widget source="stare_bun" render="Label" position="%(stare)s" size="%(stare_m)s" font="Regular;%(stare_f)d" valign="center" foregroundColor="%(c_bun)s" backgroundColor="#00101828" transparent="1" zPosition="1" />
+		<widget source="stare_chihlimbar" render="Label" position="%(stare)s" size="%(stare_m)s" font="Regular;%(stare_f)d" valign="center" foregroundColor="%(c_chihlimbar)s" backgroundColor="#00101828" transparent="1" zPosition="1" />
+		<widget source="stare_rau" render="Label" position="%(stare)s" size="%(stare_m)s" font="Regular;%(stare_f)d" valign="center" foregroundColor="%(c_rau)s" backgroundColor="#00101828" transparent="1" zPosition="1" />
+		<widget source="stare_slab" render="Label" position="%(stare)s" size="%(stare_m)s" font="Regular;%(stare_f)d" valign="center" foregroundColor="%(c_slab)s" backgroundColor="#00101828" transparent="1" zPosition="1" />
+		<widget source="detalii" render="Label" position="%(detalii)s" size="%(detalii_m)s" font="Regular;%(detalii_f)d" valign="top" foregroundColor="#00c9d2e3" backgroundColor="#00101828" transparent="1" zPosition="1" />
 		<widget name="list" position="%(list)s" size="%(list_m)s" itemHeight="%(li)d" font="Regular;%(list_f)d" foregroundColor="#00f2f4f8" backgroundColor="#00101828" backgroundColorSelected="#00374ea1" foregroundColorSelected="#00ffffff" transparent="1" scrollbarMode="showOnDemand" textOffset="%(lo)d,0" zPosition="2" />
 		<widget source="rand" render="Label" position="%(rand)s" size="%(rand_m)s" font="Regular;%(rand_f)d" valign="top" foregroundColor="#00f5b83d" backgroundColor="#00101828" transparent="1" zPosition="1" />
 		<widget source="mesaj" render="Label" position="%(mesaj)s" size="%(mesaj_m)s" font="Regular;%(mesaj_f)d" valign="top" foregroundColor="#00f2f4f8" backgroundColor="#00101828" transparent="1" zPosition="1" />
@@ -159,7 +155,6 @@ def skinRezerva(latime, inaltime, procent=None):
 COMUTA = "comuta"
 ADAUGA = "adauga"
 FARA_FISIERE = "fara_fisiere"
-WARP = "warp"
 DATE_ACCES = "date_acces"
 CERTIFICAT = "certificat"
 INSTALEAZA = "instaleaza"
@@ -175,17 +170,13 @@ IP = "ip"
 TARA = "tara"
 REPORNESTE = "reporneste"
 VITEZA = "viteza"
-DNS_TEST = "dns_test"
-DNS_TUNEL = "dns_tunel"
-FIXEAZA = "fixeaza_gazde"
-REFUZURI = "refuzuri"
 STERGE = "sterge"
 STERGE_TOATE = "sterge_toate"
 STERGE_CONT = "sterge_cont"
 INCHIDE = "inchide"
 # randurile care pornesc o lucrare (cat merge alta, OK spune intai sa astepti)
-CU_LUCRARE = (COMUTA, INSTALEAZA, STICK, IP, ADAUGA, REPORNESTE, VITEZA, WARP, DNS_TEST)
-CU_SAGETI = (FURNIZOR, TARA, SERVER, MOD, OPRIRE, LA_PORNIRE, ICONITA_BARA, DNS_TUNEL, FIXEAZA)
+CU_LUCRARE = (COMUTA, INSTALEAZA, STICK, IP, ADAUGA, REPORNESTE, VITEZA)
+CU_SAGETI = (FURNIZOR, TARA, SERVER, MOD, OPRIRE, LA_PORNIRE, ICONITA_BARA)
 
 
 def _da(v):
@@ -234,12 +225,9 @@ def randuri(s):
 	else:
 		r.append((_("VPN: oprit"), COMUTA, _("OK pornește VPN-ul cu serverul ales.")))
 	r.append(("%s: %s" % (_("Furnizorul"), V.textFurnizor(s["furnizor"])), FURNIZOR, V.textCumIeiFisierele(s["furnizor"])))
-	r.append((_("NordVPN recommended servers"), "nord", _("Countries and server load; refresh in the background.")))
 	# ecranul furnizorilor fara fisiere (Screens/HdsVpnFurnizor.py): contul si tara, receptorul face restul
 	r.append((_("Alege furnizorul (fără fișiere)"), FARA_FISIERE,
 		_("NordVPN, Surfshark, PIA, Mullvad: scrii contul și alegi țara; receptorul face restul.")))
-	r.append((_("Create a Cloudflare WARP profile"), WARP,
-		_("Create a WireGuard profile after accepting Cloudflare's service terms. The VPN stays off until you start it.")))
 	tari = tariMai(s)
 	if tari:
 		cod = taraAleasa(s)
@@ -250,8 +238,6 @@ def randuri(s):
 	if s["profil"]:
 		r.append(("%s: %s" % (_("Serverul"), s["profil"]["titlu"]), SERVER,
 			_("STÂNGA/DREAPTA: serverul de alături. OK: lista serverelor (%d).") % len(serverePeTara(s))))
-		r.append((_("Save this server as a favourite: %s") % _da(s.get("favorit_curent")), "favorit_curent",
-			_("OK adds or removes the selected server from favourites. Saved servers are marked with *.")))
 	else:
 		r.append((_("Serverul: niciunul ales"), SERVER, _("OK: lista serverelor (%d). Fără servere, importă întâi fișierele.")
 			% s["nr_profiluri"]))
@@ -273,10 +259,6 @@ def randuri(s):
 		"recunoaște singur. Din telefon, în interfața web.") + " " +
 		_("Fișierul WireGuard (.conf) are totul înăuntru: nu cere cont, nume, parolă sau token.")))
 	r.append(("%s: %s" % (_("Ce trece prin VPN"), V.textMod(s["mod"])), MOD, textExplicatieMod(s)))
-	# AS344: numai in modul ales (adresele alese sunt ale lui)
-	if s["mod"] == "ales":
-		r.append(("%s: %s" % (_("Fixează adresele site-urilor alese"), _da(s.get("fixeaza_gazde"))), FIXEAZA,
-			V.textExplicatieFixeaza()))
 	# in modul navigator oprirea totala e mereu (navigatorul n-are alta iesire decat tunelul), deci randul lipseste
 	if s["mod"] != "navigator":
 		r.append(("%s: %s" % (_("Oprire totală la căderea VPN-ului"), _da(s["oprire_totala"])), OPRIRE,
@@ -288,17 +270,6 @@ def randuri(s):
 	r.append(("%s: %s" % (_("Testează viteza"), V.textViteza(v, scurt=True)) if v else _("Testează viteza"), VITEZA,
 		V.textViteza(v) if v else _("Descarcă cel mult 10 secunde de la un server public de test și arată viteza. "
 			"Cu VPN-ul pornit, viteza se măsoară prin VPN.")))
-	# AS344: canalele refuzate de sursa si drumul pe care au fost incercate; OK arata lista intreaga
-	if s.get("refuzuri"):
-		r.append(("%s: %d" % (_("Canale refuzate"), len(s["refuzuri"])), REFUZURI,
-			"; ".join(V.textRefuzuri(s["refuzuri"])[:2]) + ". " + V.textSfatRefuzuri()))
-	d = s.get("dns")
-	r.append(("%s: %s" % (_("Test DNS"), V.textDns(d, scurt=True)) if d else _("Test DNS"), DNS_TEST,
-		V.textDns(d) if d else V.textExplicatieTestDns()))
-	# in modul navigator DNS-ul navigatorului e mereu al tunelului (NETNS), iar restul receptorului merge direct
-	if s["mod"] != "navigator":
-		r.append(("%s: %s" % (_("Folosește DNS-ul tunelului"), _da(s.get("dns_tunel"))), DNS_TUNEL,
-			V.textExplicatieDnsTunel()))
 	if s["profil"]:
 		r.append((_("Șterge serverul ales"), STERGE, _("Șterge de pe receptor fișierul serverului %s.") % s["profil"]["titlu"]))
 	if s["nr_profiluri"]:
@@ -306,12 +277,6 @@ def randuri(s):
 			_("Șterge de pe receptor toate fișierele importate pentru acest furnizor.")))
 	r.append(("%s: %s" % (_("Iconița VPN în bara canalului"), _da(s.get("iconita_bara", False))), ICONITA_BARA,
 		_("Verde când VPN-ul este conectat, roșu când nu este conectat. Oprită din fabrică.")))
-	r.append((_("Prefer favourite and measured servers: %s") % _da(s.get("recomandate")), "recomandate",
-		_("No keeps the current server order. Yes shows favourites first within each country, then lower ping and load.")))
-	r.append((_("Refresh server ping and load"), "masoara",
-		_("Measures up to 32 servers in the background, starting with the selected country. This does not change the connection.")))
-	r.append((_("Keep the WireGuard tunnel: %s") % _da(s.get("pastreaza_tunel")), "pastreaza_tunel",
-		_("Switch endpoints only when the key, tunnel addresses and routes match. Otherwise keep the current connection. No uses the current reconnect behaviour.")))
 	if fel == "openvpn" and s["cont"]:
 		r.append((_("Șterge numele și parola"), STERGE_CONT, _("Șterge de pe receptor numele și parola contului.")))
 	r.append((_("Închide"), INCHIDE, ""))
@@ -341,11 +306,6 @@ class HdsVpn(Screen):
 		self["key_green"] = StaticText(_("Pornește"))
 		self["key_yellow"] = StaticText(_("Adresa IP"))
 		self._randuri = []
-		from Components import HdsVpnNord
-		HdsVpnNord.opened()
-		self._citireFundal = None
-		self._citireInchisa = False
-		self._citireCeruta = False
 		self._stare = None
 		self._vazuta = None
 		self._mesajPana = 0
@@ -372,7 +332,7 @@ class HdsVpn(Screen):
 		self._ceas = eTimer()
 		self._ceas.callback.append(self._citeste)
 		self.onLayoutFinish.append(self._porneste)
-		self.onClose.append(self._opresteCitirea)
+		self.onClose.append(self._ceas.stop)
 
 	def _anuleazaCaptura(self):
 		self._capturaApasata = None
@@ -415,34 +375,12 @@ class HdsVpn(Screen):
 
 	# ------------------------------------------------------------------ citirea
 
-	def _opresteCitirea(self):
-		self._citireInchisa = True
-		self._ceas.stop()
-		if self._citireFundal is not None:
-			self._citireFundal.opreste()
-
 	def _citeste(self):
 		self._ceas.stop()
-		if self._citireInchisa:
-			return
-		if self._citireFundal is None:
-			from Hds.DabT2.fundal import Fundal
-			self._citireFundal = Fundal("vpn-stare")
-		if self._citireFundal.in_curs():
-			self._citireCeruta = True
-			return
-		self._citireCeruta = False
-		if not self._citireFundal.lanseaza(V.stare, self._citita):
-			self._ceas.start(CITIRE_MS * 3, True)
-
-	def _citita(self, ok, s):
-		if self._citireInchisa:
-			return
-		if self._citireCeruta:
-			self._citeste()
-			return
-		if not ok:
-			print("[HdsVpn] starea: citire esuata")
+		try:
+			s = V.stare()
+		except Exception as eroare:
+			print("[HdsVpn] starea: %r" % (eroare,))
 			self._ceas.start(CITIRE_MS * 3, True)
 			return
 		self._stare = s
@@ -450,7 +388,7 @@ class HdsVpn(Screen):
 		text = V.textLegatura(s)
 		for k in CULORI_STARE:
 			self["stare_" + k].setText(text if k == culoare else "")
-		self["detalii"].setText("\n".join(V.textDetalii(s)))
+		self["detalii"].setText("\n".join(V.textDetalii(s)[:3]))
 		pornit = s["pornit"] or s["legatura"] in ("conectat", "se_conecteaza", "blocat")
 		self["key_green"].setText(_("Oprește") if pornit else _("Pornește"))
 		self._puneRanduri(randuri(s))
@@ -500,14 +438,6 @@ class HdsVpn(Screen):
 			self._mesaj(ultima["mesaj"])
 			if ultima["nume"] == V.LUCRARE_STICK and ultima["reusit"]:
 				self._dupaAdaugare = True
-			# testul DNS a gasit DNS-ul pe langa tunel: o singura intrebare, Da porneste "Foloseste DNS-ul tunelului"
-			# numai dupa un test pornit de pe acest ecran (nu din pagina web) si cu ecranul VPN deasupra
-			if ultima["nume"] == V.LUCRARE_DNS and getattr(self, "_asteptDns", False):
-				self._asteptDns = False
-				if (self._stare or {}).get("dns_propune") and self._deasupra():
-					self.session.openWithCallback(lambda da: da and self._schimba(dns_tunel=True), MessageBox,
-						_("DNS-ul ocolește tunelul VPN. Folosești DNS-ul tunelului cât VPN-ul e pornit?"),
-						MessageBox.TYPE_YESNO, default=True)
 			# dupa Adauga VPN de pe stick: daca serverul ales cere nume, parola sau cheie, tastatura vine singura
 			if ultima["nume"] == V.LUCRARE_STICK and getattr(self, "_asteptCampuri", False):
 				self._asteptCampuri = False
@@ -517,13 +447,6 @@ class HdsVpn(Screen):
 			self._mesajPana = 0
 			self["mesaj"].setText("")
 		self._randAles()
-
-	def _deasupra(self):
-		"""Ecranul VPN e cel de sus (nicio alta fereastra deschisa peste el)."""
-		try:
-			return self.session.current_dialog is self
-		except Exception:
-			return True
 
 	def _mesaj(self, text):
 		self["mesaj"].setText(text or "")
@@ -579,10 +502,6 @@ class HdsVpn(Screen):
 			self._schimba(la_pornire=not s["la_pornire"])
 		elif a == ICONITA_BARA:
 			self._schimba(iconita_bara=not s.get("iconita_bara", False))
-		elif a == DNS_TUNEL:
-			self._schimba(dns_tunel=not s.get("dns_tunel", False))
-		elif a == FIXEAZA:
-			self._schimba(fixeaza_gazde=not s.get("fixeaza_gazde", False))
 
 	def _schimba(self, **schimbari):
 		try:
@@ -611,9 +530,6 @@ class HdsVpn(Screen):
 		elif a == INSTALEAZA:
 			self._intreaba(_("Instalezi programele VPN din feedul de extensii HD Satelit? Durează câteva minute."),
 				lambda da: da and self._lucrare(lambda: V.pornesteInstalarea(s["fel"])))
-		elif a == "nord":
-			from Screens.HdsVpnNord import HdsVpnNord
-			self.session.open(HdsVpnNord)
 		elif a == FURNIZOR:
 			chei = s.get("furnizori") or list(V.FURNIZORI)
 			lista = [(V.textFurnizor(f), f) for f in chei]
@@ -628,28 +544,17 @@ class HdsVpn(Screen):
 				selection=coduri.index(cod) if cod in coduri else 0)
 		elif a == REPORNESTE:
 			self._lucrare(V.pornesteRepornirea)
-		elif a in ("recomandate", "favorit_curent", "pastreaza_tunel"):
-			self._schimba(**{a: not s.get(a, False)})
-		elif a == "masoara":
-			self._schimba(masoara=True)
 		elif a == VITEZA:
 			self._lucrare(V.pornesteViteza)
-		elif a == DNS_TEST:
-			self._asteptDns = True
-			self._lucrare(V.pornesteDns)
 		elif a == SERVER:
 			servere = serverePeTara(s)
 			if not servere:
 				self._mesaj(_("Nu sunt servere pentru acest furnizor. Importă întâi fișierele."))
 				return
-			lista = [(p.get("eticheta", p["titlu"]), p["id"]) for p in servere]
+			lista = [(p["titlu"], p["id"]) for p in servere]
 			ids = [p["id"] for p in servere]
 			ales = ids.index(s["profil"]["id"]) if (s["profil"] and s["profil"]["id"] in ids) else 0
 			self.session.openWithCallback(self._serverAles, ChoiceBox, title=_("Serverul"), list=lista, selection=ales)
-		elif a == REFUZURI:
-			from Screens.TextBox import TextBox
-			self.session.open(TextBox, text="\n".join(V.textRefuzuri(s.get("refuzuri")) + ["", V.textSfatRefuzuri()]),
-				title=_("Canale refuzate"))
 		elif a == "configurare":
 			from Screens.TextBox import TextBox
 			self.session.open(TextBox, text=s.get("configurare_text", ""), title=_("Configurarea serverului"))
@@ -660,10 +565,6 @@ class HdsVpn(Screen):
 		elif a == FARA_FISIERE:
 			from .HdsVpnFurnizor import HdsVpnFurnizor
 			self.session.openWithCallback(lambda *x: self._citeste(), HdsVpnFurnizor, s["furnizor"])
-		elif a == WARP:
-			from Components import HdsWarp
-			self._intreaba(_(HdsWarp.CONSENT), lambda da: da and self._lucrare(
-				lambda: V.LUCRARI.porneste(V.LUCRARE_ADAUGA, HdsWarp.prepare, True)))
 		elif a == ADAUGA:
 			lista = [(_("De pe stick sau disc"), "stick"), (_("Scriu datele de mână"), "mana")]
 			self.session.openWithCallback(self._adaugaAles, ChoiceBox, title=_("Adaugă VPN"), list=lista)
@@ -672,7 +573,7 @@ class HdsVpn(Screen):
 		elif a == CERTIFICAT:
 			self._intreaba(_("Ai încredere în certificatul serverului? Alege Da numai dacă serverul e al tău sau al "
 				"firmei tale."), self._confirmaCertificat)
-		elif a in (MOD, OPRIRE, LA_PORNIRE, ICONITA_BARA, DNS_TUNEL, FIXEAZA):
+		elif a in (MOD, OPRIRE, LA_PORNIRE, ICONITA_BARA):
 			self._sageata(1)
 		elif a == IP:
 			self.galben()

@@ -14,8 +14,7 @@ def _cached(x):
 	if cod not in language.lang:
 		# limba salvata e ascunsa (Components/Language.py, LIMBI_COMPLETE): textele limbii in care sunt meniurile
 		cod = language.getLanguage()
-	text = LANG_TEXT.get(cod, {}).get(x, "")
-	return text + "\n<  >  ^  v    OK" if x == "T1" else text
+	return LANG_TEXT.get(cod, {}).get(x, "")
 
 from Screens.Rc import Rc
 
@@ -44,7 +43,6 @@ class LanguageSelection(Screen):
 		self["description"] = Label(_cached("T1"))
 
 		self.updateList()
-		self.onLayoutFinish.append(self._aseazaGrila)
 		self.onLayoutFinish.append(self.selectActiveLanguage)
 
 		self["actions"] = ActionMap(["OkCancelActions"], 
@@ -52,11 +50,6 @@ class LanguageSelection(Screen):
 			"ok": self.save,
 			"cancel": self.cancel,
 		}, -1)
-
-	def _aseazaGrila(self):
-		for converter in self["languages"].downstream_elements:
-			if hasattr(converter, "_fitRows"):
-				converter._fitRows()
 
 	def selectActiveLanguage(self):
 		activeLanguage = language.getActiveLanguage()
@@ -131,15 +124,12 @@ class LanguageSelection(Screen):
 		# ca pagina web (limba_interfata_web): alegerea ramane si dupa o oprire fara iesire curata
 		from Components.config import configfile
 		configfile.save()
-		if lang in language.lang:
-			from Components import HdsLimbaRestaurare
-			HdsLimbaRestaurare.cereAcum(self.session, spus=True)
 		print("ok")
 
 	def updateList(self):
 		first_time = not self.list
 
-		languageList = language.getLanguageList(suplimentare=True)
+		languageList = language.getLanguageList(suplimentare=not isinstance(self, LanguageWizard))
 		if not languageList: # no language available => display only english
 			list = [ LanguageEntryComponent("en", _cached("en_EN"), "en_EN") ]
 		else:
@@ -180,8 +170,6 @@ class LanguageWizard(LanguageSelection, Rc):
 		self.clearSelectedKeys()
 		self.selectKey("UP")
 		self.selectKey("DOWN")
-		self.selectKey("LEFT")
-		self.selectKey("RIGHT")
 		
 	def changed(self):
 		self.run(justlocal = True)

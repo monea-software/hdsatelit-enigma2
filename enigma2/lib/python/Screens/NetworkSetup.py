@@ -6,7 +6,7 @@ from Screens.Standby import *
 from Screens.VirtualKeyBoard import VirtualKeyBoard
 from Screens.HelpMenu import HelpableScreen
 from Components.Network import iNetwork
-# the logic of these screens is shared with the web interface (/network, /dns): Components/HdsRetea.py
+# the logic of these screens is shared with the web interface (/retea, /dns): Components/HdsRetea.py
 from Components import HdsRetea
 from Components.Sources.StaticText import StaticText
 from Components.Sources.Boolean import Boolean
@@ -38,7 +38,7 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 		self.wlan_errortext = _("No working wireless network adapter found.\nPlease verify that you have attached a compatible WLAN device and your network is configured correctly.")
 		self.lan_errortext = _("No working local network adapter found.\nPlease verify that you have attached a network cable and your network is configured correctly.")
 		self.oktext = _("Press OK on your remote control to continue.")
-		self.edittext = _("OK/Verde: continuă. MENU: setările plăcii.")
+		self.edittext = _("Press OK to edit the settings.")
 		self.defaulttext = _("Press yellow to set this interface as default interface.")
 		self.restartLanRef = None
 		
@@ -65,8 +65,6 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 			{
 			"yellow": (self.setDefaultInterface, [_("Set interface as default Interface"),_("* Only available if more than one interface is active.")] ),
 			})
-		self["AdapterSettingsActions"] = HelpableActionMap(self, "MenuActions",
-			{"menu": (self.openAdapterSettings, _("Setările plăcii"))})
 
 		self.adapters = [(iNetwork.getFriendlyAdapterName(x),x) for x in HdsRetea.adaptoare(iNetwork)]
 		self.placiCitite = None
@@ -193,29 +191,7 @@ class NetworkAdapterSelection(Screen,HelpableScreen):
 			return
 		selection = self["list"].getCurrent()
 		if selection is not None:
-			self.hdsOpenAdapter(selection[0])
-
-	def openAdapterSettings(self):
-		if self.citesteAdaptoare:
-			return
-		selection = self["list"].getCurrent()
-		if selection is not None:
 			self.session.openWithCallback(self.AdapterSetupClosed, AdapterSetupConfiguration, selection[0])
-
-	def hdsOpenAdapter(self, iface):
-		# Detectia este cea comuna Wi-Fi, inclusiv pentru placile fara nume wlan.
-		try:
-			from Components import WlanTools
-			if WlanTools.getWlanDriver(iface):
-				from Screens.WlanSetup import WlanScanScreen
-				self.session.openWithCallback(self.AdapterSetupClosed, WlanScanScreen, iface)
-				return
-		except Exception:
-			from traceback import print_exc
-			print_exc()
-			self.session.open(MessageBox, _("Lista rețelelor Wi-Fi nu poate fi deschisă. Încearcă din nou sau apasă MENU pentru setările plăcii."), type=MessageBox.TYPE_ERROR, timeout=10)
-			return
-		self.session.openWithCallback(self.AdapterSetupClosed, AdapterSetupConfiguration, iface)
 
 	def AdapterSetupClosed(self, *ret):
 		self.refaStarea()
@@ -1010,8 +986,6 @@ class AdapterSetupConfiguration(Screen, HelpableScreen):
 			self.session.open(MessageBox, _("Finished restarting your network"), type = MessageBox.TYPE_INFO, timeout = 10, default = False)
 
 	def dataAvail(self,data):
-		if "statuspic" not in self:
-			return
 		self.LinkState = HdsRetea.legaturaEthtool(data)
 		if self.LinkState == True:
 			iNetwork.checkNetworkState(self.checkNetworkCB)
@@ -1035,8 +1009,6 @@ class AdapterSetupConfiguration(Screen, HelpableScreen):
 			iStatus.stopWlanConsole()
 
 	def getInfoCB(self,data,status):
-		if "statuspic" not in self:
-			return
 		self.LinkState = None
 		if data is not None:
 			if data is True:
@@ -1050,8 +1022,6 @@ class AdapterSetupConfiguration(Screen, HelpableScreen):
 						iNetwork.checkNetworkState(self.checkNetworkCB)
 
 	def checkNetworkCB(self,data):
-		if "statuspic" not in self:
-			return
 		if iNetwork.getAdapterAttribute(self.iface, "up") is True:
 			if self.LinkState is True:
 				if data <= 2:
@@ -1200,8 +1170,6 @@ class NetworkAdapterTest(Screen):
 			self["AdapterInfo_Text"].setForegroundColorNum(1)
 			
 	def runTest(self):
-		if "IP" not in self:
-			return
 		next = self.nextstep
 		if next == 0:
 			self.doStep1()
@@ -1403,7 +1371,7 @@ class NetworkAdapterTest(Screen):
 				from Plugins.SystemPlugins.WirelessLan.Wlan import iStatus
 			except:
 				# the image has no WirelessLan plugin: the WiFi link comes from wpa_supplicant, like the status bar of
-				# the adapter menu and the network test of the web page /network (before, WiFi was always "disconnected")
+				# the adapter menu and the network test of the web page /retea (before, WiFi was always "disconnected")
 				self.wlanLinkState(iface)
 			else:
 				iStatus.getDataForInterface(self.iface,self.getInfoCB)
@@ -1422,8 +1390,6 @@ class NetworkAdapterTest(Screen):
 		self.wlanControl.status(lambda status: self.showLinkState(status.get("wpa_state") == "COMPLETED"))
 
 	def showLinkState(self, connected):
-		if "Network" not in self:
-			return
 		if connected:
 			self["Network"].setForegroundColorNum(2)
 			self["Network"].setText(_("connected"))
@@ -1438,9 +1404,6 @@ class NetworkAdapterTest(Screen):
 		self.showLinkState(HdsRetea.legaturaEthtool(data) is True)
 
 	def NetworkStatedataAvail(self,data):
-		# A console result already queued may arrive after Screen cleared its widgets.
-		if "IP" not in self:
-			return
 		if HdsRetea.confirmat(data):
 			self["IP"].setForegroundColorNum(2)
 			self["IP"].setText(_("confirmed"))
@@ -1455,8 +1418,6 @@ class NetworkAdapterTest(Screen):
 		self.nextStepTimer.start(3000)		
 		
 	def DNSLookupdataAvail(self,data):
-		if "DNS" not in self:
-			return
 		if HdsRetea.confirmat(data):
 			self["DNS"].setForegroundColorNum(2)
 			self["DNS"].setText(_("confirmed"))
@@ -1480,8 +1441,6 @@ class NetworkAdapterTest(Screen):
 		self.activebutton = 6
 
 	def getInfoCB(self,data,status):
-		if "Network" not in self:
-			return
 		if data is not None:
 			if data is True:
 				if status is not None:
@@ -1499,7 +1458,6 @@ class NetworkAdapterTest(Screen):
 	def cleanup(self):
 		iNetwork.stopLinkStateConsole()
 		iNetwork.stopDNSConsole()
-		iNetwork.stopPingConsole()
 		try:
 			from Plugins.SystemPlugins.WirelessLan.Wlan import iStatus
 		except ImportError:

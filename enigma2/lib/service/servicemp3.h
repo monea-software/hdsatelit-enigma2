@@ -10,7 +10,6 @@
 #include <deque>
 #include <mutex>
 #include <gst/gst.h>
-#include <lib/service/hdsfluxurma.h>
 /* for subtitles */
 #include <lib/gui/esubtitle.h>
 #include <lib/service/hdssubimagini.h>
@@ -359,8 +358,6 @@ private:
 	std::string m_ttx_limba;
 	int m_ttx_activ;		/* the number of the page shown, -1 none */
 	void teletextPackets();
-	/* Reperul complet al bufferului: numai parserele PES pierd epoca PTS33. */
-	pts_t m_ttx_parser_pts = -1, m_dvb_parser_pts = -1;
 	void teletextPage(const eDVBTeletextSubtitlePage &p);
 	void teletextOff();
 	static void gstElementAdded(GstBin *bin, GstBin *sub, GstElement *element, gpointer user_data);
@@ -440,7 +437,6 @@ private:
 	   inside the step is sent when the step ends, by the timer */
 	ePtr<eTimer> m_hds_info_timer;
 	long long m_hds_info_ultim_ms;	/* steady clock of the last evUpdatedInfo sent from the tags, -1 = none yet */
-	hdsfluxurma::Cronologie m_hds_flux_urma;
 	void hdsInfoDinEtichete();
 	void hdsInfoAmanat();
 	std::string m_useragent;

@@ -46,12 +46,10 @@ void ePixmap::setPixmap(ePtr<gPixmap> &pixmap)
 void ePixmap::setPixmapFromFile(const char *filename)
 {
 	loadPNG(m_pixmap, filename);
-	if (!m_pixmap)
-		loadJPG(m_pixmap, filename);
 	
 	if (!m_pixmap)
 	{
-		eDebug("ePixmap::setPixmapFromFile: image decoding failed");
+		eDebug("ePixmap::setPixmapFromFile: loadPNG failed");
 		return;
 	}
 	

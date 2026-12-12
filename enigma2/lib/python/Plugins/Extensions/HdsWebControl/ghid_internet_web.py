@@ -2,12 +2,12 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Pagina web "Ghidul TV din internet", http://hdsatelit.local/guide-internet: perechea ecranului Screens/HdsGhidInternet.py
+# Pagina web "Ghidul TV din internet", http://hdsatelit.local/ghid-internet: perechea ecranului Screens/HdsGhidInternet.py
 # (regula din 24.09.2026). Aceeasi tara, aceleasi surse, acelasi buton: EPG Import instalat daca lipseste, sursele tarii
 # bifate, importul pornit acum si zilnic. Logica: Components/HdsGhidInternet.py.
 #
-#   GET  /api/guide-internet                  starea (tara, sursele, programarea, ce se lucreaza)
-#   POST /api/guide-internet-start?tara=   un pas (tara: codul din lista tarilor cu surse)
+#   GET  /api/ghid-internet                  starea (tara, sursele, programarea, ce se lucreaza)
+#   POST /api/ghid-internet-porneste?tara=   un pas (tara: codul din lista tarilor cu surse)
 #
 # Rusia, Ucraina, Belarus, Kazahstan (GTR): sursele dupa satelitii de la tunere; pagina arata satelitii (pe_satelit,
 # sateliti), ca ecranul.
@@ -32,12 +32,11 @@ def _arg(request, cheie, implicit=b""):
 def date(s):
 	"""starea pentru pagina, fara nimic din afara ei"""
 	return {"result": True, "tara": s["tara"], "nume": s["nume"], "sigur": s["sigur"], "are_sursa": s["are_sursa"],
-		"multiple": s.get("multiple", False), "countries": s.get("countries", []),
 		"candidati": s["candidati"], "tari": s["tari"], "instalat": s["instalat"],
 		"surse": [" ".join(d.split()) for d in s["surse_tarii"]], "bifate": len(s["bifate"]),
 		"pe_satelit": s.get("pe_satelit", False), "sateliti": s.get("sateliti", []),
 		"programat": s["programat"], "ora": s["ora"], "ultimul": s["ultimul"], "faza": s["faza"], "mesaj": s["mesaj"],
-		"in_lucru": s["in_lucru"], "plin": _G().textPlin(s.get("refuzate", 0)), "regionale": s.get("regionale", {})}
+		"in_lucru": s["in_lucru"], "plin": _G().textPlin(s.get("refuzate", 0))}
 
 
 def rute(baza, resource):
@@ -63,10 +62,7 @@ def rute(baza, resource):
 					return self._eroare(request, _t(G.TEXT_FARA_SURSA) % G.numeTara(tara) if tara else _t(G.TEXT_NECUNOSCUTA), 400)
 				from Screens.InfoBar import InfoBar
 				sesiune = InfoBar.instance.session if InfoBar.instance else None
-				if b"multiple" in request.args:
-					G.seteazaTari(_arg(request, b"countries").split(',') if _arg(request, b"countries") else [],
-						_arg(request, b"multiple") == "1")
-				text = G.descarcaAcum(sesiune) if _arg(request, b"download") == "1" else G.porneste(tara, sesiune)
+				text = G.porneste(tara, sesiune)
 				if text:
 					return self._eroare(request, text, 409)
 				return self._raspunde(request, {"result": True})
@@ -80,7 +76,7 @@ def rute(baza, resource):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"guide-internet": DateResource(), b"guide-internet-start": PornesteResource()}, PaginaResource()
+	return {b"ghid-internet": DateResource(), b"ghid-internet-porneste": PornesteResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -126,9 +122,7 @@ button:focus-visible,select:focus-visible{outline:3px solid var(--accent);outlin
  <label for="tara" class="slab">Țara</label>
  <select id="tara"></select>
  <button type="button" id="porneste" class="principal">Pornește</button>
- <button type="button" id="download">Download now</button>
 </div>
-<div class="panou"><label><input type="checkbox" id="multiple">TV guide from multiple countries</label><div id="countries"></div></div>
 <div class="stare" id="stare" role="status" aria-live="polite" hidden></div>
 </main>
 <script>
@@ -159,7 +153,6 @@ function deseneaza(){
  if(S.programat&&S.bifate){rand(i,"Importul se face zilnic la "+S.ora+".",true);}
  if(S.ultimul){rand(i,"Ultimul import: "+S.ultimul,true);}
  if(S.plin){rand(i,S.plin,true);}
- Object.keys(S.regionale||{}).sort().forEach(function(name){var n=S.regionale[name];rand(i,name+(n?": "+n+" emisiuni din grila oficială.":": nu am putut citi acum ore complete pentru import. Ghidul existent se păstrează."),true);});
  var sel=el("tara");
  if(!sel.options.length){
   var primele=S.candidati.filter(function(c){return c.are;}).map(function(c){return c.cod;});
@@ -167,29 +160,16 @@ function deseneaza(){
   lista.forEach(function(t){var o=document.createElement("option");o.value=t.cod;o.textContent=t.nume;sel.appendChild(o);});
   ALES=S.tara&&S.are_sursa?S.tara:(primele[0]||"");
   if(ALES){sel.value=ALES;}
-  el("multiple").checked=!!S.multiple;
-  S.tari.forEach(function(t){var label=document.createElement("label"),check=document.createElement("input");
-   check.type="checkbox";check.value=t.cod;check.checked=(S.countries||[]).indexOf(t.cod)>=0;
-   label.appendChild(check);label.appendChild(document.createTextNode(t.nume+" "));el("countries").appendChild(label);});
  }
  el("porneste").disabled=S.in_lucru;
- el("download").disabled=S.in_lucru||!S.bifate;
- el("countries").hidden=!el("multiple").checked;
  el("porneste").textContent=S.programat&&S.bifate?"Pornește din nou":"Pornește";
  if(S.mesaj){mesaj(S.mesaj,S.faza==="eroare");}
 }
-async function citeste(){try{S=await cere("/api/guide-internet");deseneaza();}catch(e){mesaj(eroare(e),true);}}
+async function citeste(){try{S=await cere("/api/ghid-internet");deseneaza();}catch(e){mesaj(eroare(e),true);}}
 el("porneste").addEventListener("click",async function(){
  var t=el("tara").value;if(!t){mesaj("Alege țara ta.",true);return;}
  el("porneste").disabled=true;mesaj("Se pornește...",false);
- var countries=Array.from(el("countries").querySelectorAll("input:checked")).map(function(c){return c.value;});
- try{await cere("/api/guide-internet-start?tara="+encodeURIComponent(t)+"&multiple="+(el("multiple").checked?"1":"0")+"&countries="+encodeURIComponent(countries.join(",")),true);}catch(e){mesaj(eroare(e),true);}
- citeste();
-});
-el("multiple").addEventListener("change",function(){el("countries").hidden=!this.checked;});
-el("download").addEventListener("click",async function(){
- this.disabled=true;
- try{await cere("/api/guide-internet-start?tara="+encodeURIComponent(el("tara").value)+"&download=1",true);}catch(e){mesaj(eroare(e),true);}
+ try{await cere("/api/ghid-internet-porneste?tara="+encodeURIComponent(t),true);}catch(e){mesaj(eroare(e),true);}
  citeste();
 });
 citeste();
@@ -207,7 +187,7 @@ def N_(text):
 TEXTE_PAGINA = {"html": (
 	N_("Ghidul TV din internet"),
 	N_("Programul canalelor din internet, pentru țara ta, cu un singur buton: EPG Import se instalează dacă lipsește, se bifează sursele țării, iar importul pornește acum și apoi zilnic."),
-	N_("Țara"), N_("Pornește"), N_("Download now"), N_("TV guide from multiple countries"),
+	N_("Țara"), N_("Pornește"),
 	), "js": (
 	N_("Receptorul a răspuns neașteptat."), N_("Nu am putut termina. Încearcă din nou."),
 	N_("Receptorul nu răspunde. Verifică legătura și încearcă din nou."),

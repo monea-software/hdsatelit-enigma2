@@ -19,7 +19,7 @@
 # pornire, favorite, profil).
 #
 # Modul cam (0.2.8): butonul Albastru din „Module de acces condiționat” (Screens/CamSetup.py) si
-# „Deschide pe televizor” din paginile web /conditional-access si /browser. Cand pagina camului cere utilizator si
+# „Deschide pe televizor” din paginile web /acces-conditionat si /navigator. Cand pagina camului cere utilizator si
 # parola, prima data raspunde ecranul, cu datele citite pe receptor (intrare_cam.py), fara nicio fereastra; daca nu se
 # gasesc sau nu merg, le scrie omul in tastatura. Fara cam pornit sau fara pagina web: numai mesajul (fara codul QR).
 #
@@ -54,7 +54,7 @@ UID_NAVIGATOR_APLICATIE = 0
 
 TERMEN_CAUTARE_S = 10      # cautarea interfetei camului (HdsInterfeteCam: cel mult 8 s)
 PAS_CAUTARE_MS = 250
-# modul cam: motivele pentru care nu se arata codul QR spre /interfaces-cam (nu ruleaza niciun cam, camul n-are pagina
+# modul cam: motivele pentru care nu se arata codul QR spre /interfete-cam (nu ruleaza niciun cam, camul n-are pagina
 # web): acolo n-ar fi nimic de deschis, deci ramane numai mesajul, pe ecranul de progres (OK sau EXIT il inchid)
 MOTIVE_FARA_REZERVA = ("fara-cam", "fara-web")
 
@@ -205,8 +205,7 @@ def moduleVechi(eroare, module=None):
 def setariCurente():
 	c = S.initConfig()
 	s = {"marire": c.marire.value, "font_minim": c.font_minim.value, "desen": c.desen.value,
-		"chenar": bool(c.chenar.value), "cache_disc": bool(c.cache_disc.value), "spatial_ecran": bool(c.spatial_ecran.value),
-		"bara_fara_animatie": bool(c.bara_fara_animatie.value)}
+		"chenar": bool(c.chenar.value)}
 	s.update(S.setariChenar(c))   # stilul chenarului
 	return s
 
@@ -377,12 +376,8 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 				os.makedirs(S.DOSAR_DATE, 0o700)
 		except OSError as e:
 			print("[HdsNavigator] dosarul profilului: %s" % e)
-		aplicatie = {}
-		cale_decodor = self._decodorPorneste(L.CALE_LANSATOR)
-		if cale_decodor:
-			aplicatie["decodor"] = cale_decodor
 		self.nav = L.Navigator(self, L.MOD_OBISNUIT, adresa, setari=setariCurente(),
-			dosar_date=S.DOSAR_DATE, dosar_cache=S.DOSAR_CACHE, aplicatie=aplicatie)
+			dosar_date=S.DOSAR_DATE, dosar_cache=S.DOSAR_CACHE)
 		self.nav.porneste()
 
 	# ------------------------------------------------ aplicatia (meniul „Aplicații”)
@@ -390,9 +385,6 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 	def _pornesteAplicatie(self):
 		from Components import HdsAplicatii as A
 		s = self.aplicatie
-		from . import pagina_pastrata as P
-		if P.preia(self):
-			return
 		motor, program = A.program(s)
 		date, cache = A.dosareProfil(s["id"])
 		try:
@@ -405,28 +397,13 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 		aplicatie = {"program": program, "argumente": A.argumenteAplicatie(s, A.optiuniProgram(program),
 			agent_tv=agent.value if agent is not None else A.AGENT_IMPLICIT),
 			"taste": s.get("taste") or "tv"}
-		if program == L.CALE_LANSATOR or L.decodorChromium(program):
-			cale_decodor = self._decodorPorneste(program)
+		if program == L.CALE_LANSATOR:
+			cale_decodor = self._decodorPorneste()
 			if cale_decodor:
 				aplicatie["decodor"] = cale_decodor
 		self.nav = L.Navigator(self, L.MOD_APLICATIE, s["url"], setari=setariCurente(), dosar_date=date,
 			dosar_cache=cache, aplicatie=aplicatie)
-		self._opresteIptvAplicatie()
 		self.nav.porneste()
-
-	def _opresteIptvAplicatie(self):
-		"""Aplicatia poate elibera canalul IPTV inainte de primul film; referinta ramane pana la iesire."""
-		if not S.initConfig().opreste_iptv.value:
-			return
-		m = getattr(self, "_dec_mediu", None)
-		if m is None or getattr(self, "_dec_ref", None) is not None:
-			return
-		ref = m.ref_curent() or ""
-		parti = ref.split(":", 10)
-		if len(parti) != 11 or not parti[10].lower().startswith(("http%3a", "https%3a", "rtsp%3a", "rtmp%3a", "http:", "https:", "rtsp:", "rtmp:")):
-			return
-		self._dec_ref = m.opreste_serviciu() or ""
-		print("[HdsNavigator] canalul IPTV oprit la deschiderea aplicatiei")
 
 	# ------------------------------------------------ Ascultator
 
@@ -524,16 +501,6 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 		from Components.HdsAsistentaControl import TEXT_OPRESTE_INTERFATA
 		self.session.openWithCallback(lambda *a: self.nav and self.nav.reia(), MessageBox,
 			_(TEXT_OPRESTE_INTERFATA), MessageBox.TYPE_INFO)
-
-	def _cerere_video(self, date):
-		url = date.get("adresa", "")
-		if not isinstance(url, str) or len(url) > 16384 or not url.startswith(("https://", "http://")) or any(c in url for c in "\r\n"):
-			self.nav.reia()
-			return
-		from Screens.InfoBar import MoviePlayer
-		from enigma import eServiceReference
-		self.session.openWithCallback(lambda *args: self.nav and self.nav.reia(),
-			MoviePlayer, eServiceReference(4097, 0, url))
 
 	def _cerere_tastatura(self, date):
 		fel = date.get("fel")
@@ -686,8 +653,6 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 			(_("Setări navigator"), "setari"),
 			(_("Închide navigatorul"), "inchide"),
 		]
-		if self.nav is not None and self.nav.acces_site:
-			lista.insert(-1, (_("Accesul la site"), "acces_site"))
 		selectie = len(lista) - 1 if intrebare else 0
 		titlu = _("Închizi navigatorul?") if intrebare else _("Navigator web")
 		self.session.openWithCallback(self._dupaMeniu, ChoiceBox, title=titlu, list=lista, selection=selectie)
@@ -698,7 +663,7 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 	def _cerere_iesire(self, date):
 		# 0.7.4 (Eduard, 12.11.2026): EXIT (de pe orice pagina) si Inapoi de pe prima pagina inchid navigatorul pe loc,
 		# fara intrebare; meniul ramane pe MENU
-		self._esciAplicatie()
+		self.nav.opreste()
 
 	def _cerere_inchide(self, date):
 		self.nav.opreste()
@@ -721,10 +686,6 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 		if nav is None:
 			return
 		cheie = ales[1] if ales else "pagina"
-		if cheie == "acces_site":
-			self.session.openWithCallback(lambda *_a: nav.reia() if self.nav is nav else None,
-				MessageBox, L.textAccesSite(nav.acces_site), MessageBox.TYPE_INFO)
-			return
 		if cheie == "inchide":
 			nav.opreste()
 			return
@@ -804,49 +765,12 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 	def renunta(self):
 		if self.nav is not None and self.nav.stare != L.OPRIT:
 			self._pas(_("Se închide navigatorul..."), -1)
-			self._esciAplicatie()
+			self.nav.opreste()
 			return
 		self.close()
 
-	def _esciAplicatie(self):
-		from . import pagina_pastrata as P
-		if getattr(self, '_pastreaza_in_curs', False):
-			return
-		if not P.poate(self):
-			self.nav.opreste()
-			return
-		self._pastreaza_in_curs = True
-		self._pas_pastrare = 0
-		self._ceas_pastrare = eTimer()
-		self._ceas_pastrare.callback.append(self._verificaPastrarea)
-		self.nav._repaus = False
-		def ascuns():
-			self.nav._scrie('repaus 1')
-			self._ceas_pastrare.start(100, False)
-		self.nav.ascunde(ascuns)
-
-	def _verificaPastrarea(self):
-		from . import pagina_pastrata as P
-		self._pas_pastrare += 1
-		nav = self.nav
-		if nav is None or nav.stare in (L.OPRIT, L.OPRIRE):
-			self._ceas_pastrare.stop()
-			return
-		if getattr(nav, '_repaus', False) and not self.laDecodorTinut():
-			from Components import HdsDecodorWeb as D
-			if not D.tinute_de_altii() and P.poate(self):
-				self._ceas_pastrare.stop()
-				P.Pagina(self)
-				self.close()
-				return
-		if self._pas_pastrare >= 50:
-			self._ceas_pastrare.stop()
-			nav.opreste()
-
 	def _laInchidere(self):
 		self.inchis = True
-		if getattr(self, "_ceas_pastrare", None) is not None:
-			self._ceas_pastrare.stop()
 		self.ceas.stop()
 		self.cautare = None
 		if self.nav is not None and self.nav.stare != L.OPRIT:
@@ -871,7 +795,7 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 	# in HbbTV, aplicatiile pornesc navigatorul ca root (fara --utilizator): serverul primeste legatura procesului root, iar
 	# grupul dispozitivelor nu se schimba (root le poate deschide oricum). Fara WebKit-ul cu video serverul nu porneste.
 
-	def _decodorPorneste(self, program=None):
+	def _decodorPorneste(self):
 		"""Serverul imprumutului pentru aplicatia de acum -> calea socketului (pentru mediul navigatorului) sau None."""
 		self._dec_imprumutat = False
 		self._dec_ref = None
@@ -883,7 +807,7 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 			self._dec_mediu = H.Mediu(self.session)
 			# None (raspunsul nu e stiut inca, de pilda in prima secunda dupa pornirea enigma2) porneste serverul: pe un
 			# WebKit fara video nu-l cere nimeni, iar pe unul cu video filmul aplicatiei ar ramane altfel fara decodor
-			if not L.decodorChromium(program) and D.webkit_cu_video(numai_stiut=True) is False:
+			if D.webkit_cu_video(numai_stiut=True) is False:
 				return None
 			s = D.Server(self, self._dec_mediu._notificator, UID_NAVIGATOR_APLICATIE)
 			cale = s.porneste()
@@ -917,10 +841,6 @@ class HdsNavigatorEcran(Screen, L.Ascultator):
 			f()
 		except Exception as e:
 			print("[HdsNavigator] decodorul, citirea ramasa: %s" % e)
-
-	def laDecodorOpreste(self):
-		s = getattr(self, "_dec_server", None)
-		return s.cere_oprire() if s is not None else False
 
 	def laDecodorTinut(self):
 		"""lansator.Ascultator (NAV11): True cat filmul aplicatiei tine decodorul; intai se citeste ce a ramas pe socket."""
@@ -1031,7 +951,6 @@ def decodorInapoi(m, s, ref, tinut, fortat):
 		elif ref:
 			print("[HdsNavigator] canalul de dinainte porneste din nou")
 			m.porneste_serviciu(ref)
-			verificaSemnalDupa(m, ref)
 	except Exception as e:
 		print("[HdsNavigator] decodorul inapoi: %s" % e)
 
@@ -1079,9 +998,6 @@ class IesireAmanata(L.Ascultator):
 			f()
 
 	# lansator.Ascultator
-	def laDecodorOpreste(self):
-		return self.s.cere_oprire() if self.s is not None else False
-
 	def laDecodorTinut(self):
 		self._citeste()
 		return self.tinut
@@ -1166,176 +1082,21 @@ class CanalDupaEliberare(object):
 			print("[HdsNavigator] decodorul liber dupa %.1f s: canalul de dinainte porneste din nou" % trecut)
 		try:
 			self.m.porneste_serviciu(self.ref)
-			verificaSemnalDupa(self.m, self.ref)
 		except Exception as e:
 			print("[HdsNavigator] canalul dupa oprirea fortata: %s" % e)
-
-
-# ---------------------------------------------------------------- WEB0512A: semnalul canalului dupa iesirea din navigator
-
-# AS470 (05.12, Novaler 4K PRO): dupa iesirea din navigator canalul de satelit a pornit fara semnal, iar reincercarile tunerului
-# au fost refuzate (cod -1, reparat in lib/dvb/dvb.cpp: antena fixa); numai un zap pe alt canal si inapoi l-a adus (semnal in
-# 461 ms). Aici: la SEMNAL_DUPA_S de la pornirea canalului se citeste starea tunerului. Prins, canal schimbat intre timp sau
-# canal fara tuner (IPTV, fisier): nimic. Tunerul FAILED/LOSTLOCK si motorul oprit: o singura data, canalul se opreste si
-# porneste din nou dupa SEMNAL_ZAP_PAUZA_MS, ca zap-ul omului (canalul pastrat in memorie de enigma2 3 s dupa oprire e
-# eliberat, deci acordarea se face pe un canal nou, nu pe cel cazut). Fiecare pas lasa un rand [HdsNavigator] in jurnal.
-SEMNAL_DUPA_S = 7            # prima reincercare a tunerului e la 5 s (eDVBChannel::hdsPlanificaReacordare) si prinde in ~1 s
-SEMNAL_PAS_S = 2.5           # tunerul inca cauta (TUNING, motorul se misca): citesc din nou, pana la SEMNAL_MAXIM_S
-SEMNAL_MAXIM_S = 25
-SEMNAL_ZAP_PAUZA_MS = 3500   # eDVBResourceManager elibereaza canalul pastrat dupa 3000 ms
-SEMNAL_DUPA_ZAP_S = 6
-CAUTA = "cauta"              # starea_tunerului: acordarea e in curs
-_verificari_semnal = []      # ceasurile traiesc dupa inchiderea ecranului
-
-
-def starea_tunerului(nav=None):
-	"""True (prins), False (FAILED/LOSTLOCK, motorul oprit), CAUTA (TUNING/IDLE sau motorul se misca), None (fara tuner,
-	necunoscut)."""
-	try:
-		if nav is None:
-			import NavigationInstance
-			nav = NavigationInstance.instance
-		service = nav.getCurrentService() if nav is not None else None
-		fe = service.frontendInfo() if service is not None else None
-		d = fe.getFrontendStatus() if fe is not None else None
-	except Exception:
-		return None
-	if not d:
-		return None
-	stare = str(d.get("tuner_state") or "").upper()
-	if stare == "LOCKED" or d.get("tuner_locked"):
-		return True
-	if stare in ("TUNING", "IDLE"):
-		return CAUTA
-	if stare not in ("FAILED", "LOSTLOCK"):
-		return None
-	try:
-		from enigma import eDVBSatelliteEquipmentControl
-		sec = eDVBSatelliteEquipmentControl.getInstance()
-		if sec is not None and sec.isRotorMoving():
-			return CAUTA
-	except Exception:
-		pass
-	return False
-
-
-class VerificareSemnal(object):
-	"""Semnalul canalului ref dupa iesirea din navigator (WEB0512A). ceas_nou si stare se inlocuiesc la probele de pe PC."""
-
-	def __init__(self, mediu, ref, ceas_nou=None, stare=None):
-		self.m = mediu
-		self.ref = ref
-		self.stare = stare or (lambda: starea_tunerului(getattr(getattr(mediu, "session", None), "nav", None)))
-		self.ceas = (ceas_nou or CanalDupaEliberare._ceasEnigma)(self._pas)
-		self.etapa = "prima"
-		self.gata = False
-		self.trecut = 0.0          # secunde de la pornirea canalului, socotite din pasii ceasului
-
-	def porneste(self):
-		# o singura verificare odata: o iesire noua din navigator o inlocuieste pe cea veche (fara doua zap-uri suprapuse)
-		for v in list(_verificari_semnal):
-			v._termina()
-		_verificari_semnal.append(self)
-		self.trecut = float(SEMNAL_DUPA_S)
-		self.ceas.start(SEMNAL_DUPA_S * 1000, True)
-		return self
-
-	def _ecranul(self):
-		"""Ecranul din varf acum (session.current_dialog), ca sa stim daca omul a deschis ceva intre oprire si pornire."""
-		return getattr(getattr(self.m, "session", None), "current_dialog", None)
-
-	def _termina(self):
-		self.gata = True
-		self.ceas.stop()
-		if self in _verificari_semnal:
-			_verificari_semnal.remove(self)
-
-	def _acelasi_canal(self):
-		try:
-			acum = getattr(self.m, "ref_curent", lambda: None)()
-		except Exception:
-			return False
-		return acum == self.ref
-
-	def _pas(self):
-		if self.gata:
-			return
-		if self.etapa == "prima":
-			if not self._acelasi_canal():
-				print("[HdsNavigator] semnalul dupa iesire: alt canal ales intre timp, nu verific")
-				return self._termina()
-			s = self.stare()
-			if s == CAUTA:
-				# reincercarea tunerului (la ~5 s dupa caderea primei acordari) poate fi chiar acum in curs; altfel motorul
-				if self.trecut + SEMNAL_PAS_S <= SEMNAL_MAXIM_S:
-					self.trecut += SEMNAL_PAS_S
-					self.ceas.start(int(SEMNAL_PAS_S * 1000), True)
-					return
-				print("[HdsNavigator] semnalul dupa iesire: tunerul cauta inca dupa %d s, nu schimb nimic" % SEMNAL_MAXIM_S)
-				return self._termina()
-			if s is None:
-				print("[HdsNavigator] semnalul dupa iesire: canal fara tuner (IPTV, fisier) sau stare necunoscuta, nu schimb nimic")
-				return self._termina()
-			if s:
-				print("[HdsNavigator] semnalul dupa iesire: tunerul a prins canalul in %.1f s" % self.trecut)
-				return self._termina()
-			print("[HdsNavigator] semnalul dupa iesire: fara semnal la %.1f s, canalul reporneste o data (ca un zap)" % self.trecut)
-			self.ecran = self._ecranul()
-			try:
-				self.m.opreste_serviciu()
-			except Exception as e:
-				print("[HdsNavigator] semnalul dupa iesire, oprirea canalului: %s" % e)
-				return self._termina()
-			self.etapa = "zap"
-			self.ceas.start(SEMNAL_ZAP_PAUZA_MS, True)
-		elif self.etapa == "zap":
-			try:
-				acum = getattr(self.m, "ref_curent", lambda: None)()
-			except Exception:
-				acum = None
-			if acum:
-				print("[HdsNavigator] semnalul dupa iesire: un canal ruleaza deja (ales intre timp), nu-l schimb")
-				return self._termina()
-			if self._ecranul() is not getattr(self, "ecran", None):
-				# in pauza omul a deschis altceva (navigatorul din nou, Media Center, asteptarea, un meniu): nu pornesc canalul
-				# peste el; canalul porneste cum hotaraste ecranul acela la iesire
-				print("[HdsNavigator] semnalul dupa iesire: alt ecran deschis in pauza, nu pornesc canalul peste el")
-				return self._termina()
-			try:
-				self.m.porneste_serviciu(self.ref)
-			except Exception as e:
-				print("[HdsNavigator] semnalul dupa iesire, pornirea canalului: %s" % e)
-				return self._termina()
-			self.etapa = "dupa"
-			self.ceas.start(SEMNAL_DUPA_ZAP_S * 1000, True)
-		else:
-			s = self.stare() if self._acelasi_canal() else None
-			print("[HdsNavigator] semnalul dupa iesire, dupa repornire: %s" %
-				("tunerul a prins canalul" if s is True else "tot fara semnal" if s is False else
-				"tunerul cauta inca" if s == CAUTA else "stare necunoscuta"))
-			self._termina()
-
-
-def verificaSemnalDupa(m, ref):
-	"""Porneste verificarea semnalului canalului de dinainte (WEB0512A); nicio greseala de aici nu opreste iesirea."""
-	try:
-		return VerificareSemnal(m, ref).porneste()
-	except Exception as e:
-		print("[HdsNavigator] semnalul dupa iesire: %s" % e)
-		return None
 
 
 # ---------------------------------------------------------------- rezerva: codul QR spre interfata web
 
 def adresaPaginiiCam():
-	"""http://<receptor>:<port>/interfaces-cam, sau None fara retea."""
+	"""http://<receptor>:<port>/interfete-cam, sau None fara retea."""
 	try:
 		from Plugins.Extensions.HdsWebControl.plugin import adresaWeb
 		baza = adresaWeb()
 	except Exception as e:
 		print("[HdsNavigator] adresa interfetei web: %s" % e)
 		baza = None
-	return baza + "/interfaces-cam" if baza else None
+	return baza + "/interfete-cam" if baza else None
 
 
 class HdsNavigatorRezerva(Screen):
@@ -1490,12 +1251,7 @@ class HdsNavigatorSetari(Screen, ConfigListScreen):
 			getConfigListEntry(_(S.ETICHETE["marire"]), self.c.marire, "marire"),
 			getConfigListEntry(_(S.ETICHETE["font_minim"]), self.c.font_minim, "font_minim"),
 			getConfigListEntry(_(S.ETICHETE["desen"]), self.c.desen, "desen"),
-			getConfigListEntry(_(S.ETICHETE["cache_disc"]), self.c.cache_disc, "cache_disc"),
-			getConfigListEntry(_(S.ETICHETE["pastreaza_youtube"]), self.c.pastreaza_youtube, "pastreaza_youtube"),
-			getConfigListEntry(_(S.ETICHETE["spatial_ecran"]), self.c.spatial_ecran, "spatial_ecran"),
-			getConfigListEntry(_(S.ETICHETE["bara_fara_animatie"]), self.c.bara_fara_animatie, "bara_fara_animatie"),
 			getConfigListEntry(_(S.ETICHETE["agent_tv"]), self.c.agent_tv, "agent_tv"),
-			getConfigListEntry(_(S.ETICHETE["opreste_iptv"]), self.c.opreste_iptv, "opreste_iptv"),
 			getConfigListEntry(_(S.ETICHETE["chenar"]), self.c.chenar, "chenar"),
 		] + [
 			getConfigListEntry(_(S.ETICHETE[k]), getattr(self.c, k), k) for k in S.randuriChenar(self.c)
@@ -1601,7 +1357,7 @@ class HdsNavigatorSetari(Screen, ConfigListScreen):
 
 	def salveaza(self):
 		for x in (self.c.pagina_pornire, self.c.chenar, self.c.marire, self.c.font_minim, self.c.desen, self.c.hbbtv_semn,
-				self.c.hbbtv_autostart, self.c.hbbtv_virtual, self.c.hbbtv, self.c.hbbtv_clar, self.c.cache_disc, self.c.pastreaza_youtube, self.c.spatial_ecran, self.c.bara_fara_animatie, self.c.hbbtv_cadre_reduse):
+				self.c.hbbtv_autostart, self.c.hbbtv, self.c.hbbtv_clar):
 			x.save()
 		for x in self._stil():
 			x.save()
@@ -1618,7 +1374,7 @@ class HdsNavigatorSetari(Screen, ConfigListScreen):
 	def keyCancel(self):
 		self._faraNotificari()   # renuntarea pune valorile vechi: lista nu se mai face din nou
 		for x in (self.c.pagina_pornire, self.c.chenar, self.c.marire, self.c.font_minim, self.c.desen, self.c.hbbtv_semn,
-				self.c.hbbtv_autostart, self.c.hbbtv_virtual, self.c.hbbtv, self.c.hbbtv_clar, self.c.cache_disc, self.c.pastreaza_youtube, self.c.spatial_ecran, self.c.bara_fara_animatie, self.c.hbbtv_cadre_reduse):
+				self.c.hbbtv_autostart, self.c.hbbtv, self.c.hbbtv_clar):
 			x.cancel()
 		for x in self._stil():
 			x.cancel()

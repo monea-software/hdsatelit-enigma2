@@ -4,7 +4,7 @@
 #
 # HdsForumReceptor.py: forumul receptorului pe televizor (Meniu > Setari > Beta tester > Forumul receptorului) si
 # capturile de ecran. Logica: Components/HdsForumReceptor.py (forumul) si Components/HdsCapturi.py (capturile); in
-# interfata web aceleasi lucruri la /forum-receiver.
+# interfata web aceleasi lucruri la /forum-receptor.
 #
 # - HdsForum: subiectul modelului, ultimele mesaje, cel mai nou jos; fiecare mesaj pe un card (autorul, insigna, ora,
 #   textul in limba receptorului, "Tradus din …", pozele mici). OK deschide mesajul, Galben (sau Sus pe primul mesaj)
@@ -361,16 +361,6 @@ class _Descarcari(object):
 
 
 def _tastaturaNume(ecran, dupa):
-	from Screens.ChoiceBox import ChoiceBox
-	def ales(item):
-		if not item: return
-		if item[1]=='cont': ecran.session.open(HdsForumCont)
-		else: _tastaturaNumePublic(ecran,dupa)
-	ecran.session.openWithCallback(ales,ChoiceBox,title=_("Forumul receptorului"),list=[
-		(_("Numele tău pe forum"),'nume'),(_("Contul meu HD Satelit"),'cont')])
-
-
-def _tastaturaNumePublic(ecran, dupa):
 	"""MENU: 'Numele tău pe forum', tastatura de pe ecran cu numele de acum; OK salveaza (schimbaNume pe un fir)."""
 	from Screens.VirtualKeyBoard import VirtualKeyBoard
 
@@ -382,62 +372,6 @@ def _tastaturaNumePublic(ecran, dupa):
 			return
 		dupa(F.schimbaNume(text))
 	ecran.session.openWithCallback(gata, VirtualKeyBoard, title=_("Numele tău pe forum"), text=F.numePublic())
-
-
-from Components.ConfigList import ConfigListScreen
-
-
-class HdsForumCont(Screen,ConfigListScreen):
-	skin = '''<screen name="HdsForumCont" resolution="1920,1080" position="center,center" size="1400,650" title="Contul meu HD Satelit">
-        <widget name="config" position="30,30" size="1340,260" scrollbarMode="showOnDemand" />
-        <widget name="stare" position="30,315" size="1340,205" font="Regular;26" />
-        <widget name="key_red" position="30,570" size="400,45" font="Regular;24" />
-        <widget name="key_green" position="460,570" size="400,45" font="Regular;24" />
-        <widget name="key_blue" position="900,570" size="460,45" font="Regular;24" />
-        </screen>'''
-
-	def __init__(self,session):
-		from Components.config import ConfigYesNo,ConfigText,ConfigPassword,getConfigListEntry
-		from enigma import eTimer
-		Screen.__init__(self,session)
-		state=F.contStare()
-		self.activ=ConfigYesNo(default=state['activ'])
-		self.nume=ConfigText(default='',fixed_size=False)
-		self.parola=ConfigPassword(default='',fixed_size=False)
-		ConfigListScreen.__init__(self,[getConfigListEntry(_("Scrie cu contul meu"),self.activ),
-			getConfigListEntry(_("Numele contului"),self.nume),getConfigListEntry(_("Parola"),self.parola)],session=session)
-		self['stare']=Label(_("Parola se verifică o singură dată pe site. Receptorul păstrează un jeton pe care îl poți scoate din cont. :)"))
-		self['key_red']=Button(_("Înapoi")); self['key_green']=Button(_("Salvează")); self['key_blue']=Button(_("Deconectează contul"))
-		self['contActiuni']=ActionMap(['OkCancelActions','ColorActions'],{'cancel':self.iesire,'red':self.iesire,'green':self.salveaza,'blue':self.deconecteaza},-2)
-		self.lucrare=None
-		self.ceas=eTimer(); self.ceas.callback.append(self.verifica)
-		self.onClose.append(self.inchide)
-
-	def iesire(self):
-		if self.lucrare is None: self.close()
-
-	def porneste(self,work):
-		self.lucrare=work; self['stare'].setText(_("Se verifică legătura cu contul...")); self.ceas.start(250,False)
-
-	def salveaza(self):
-		if self.lucrare is not None: return
-		secret=self.parola.value; self.parola.value=''
-		if self.activ.value and secret:
-			self.porneste(F.contComanda('conecteaza',self.nume.value,secret))
-		else: self.porneste(F.contComanda('activeaza',activ=self.activ.value))
-
-	def deconecteaza(self):
-		if self.lucrare is None:
-			self.parola.value=''; self.porneste(F.contComanda('deconecteaza'))
-
-	def verifica(self):
-		if self.lucrare is None or not self.lucrare.gata: return
-		self.ceas.stop(); work,self.lucrare=self.lucrare,None
-		self.activ.value=F.contStare()['activ']
-		self['stare'].setText(_("Gata :) Alegerea a fost păstrată.") if work.reusit else work.mesaj)
-
-	def inchide(self):
-		self.ceas.stop(); self.parola.value=''
 
 
 # ------------------------------------------------------------------ forumul
@@ -628,9 +562,6 @@ class HdsForum(Screen):
 				self["gol"].setText(c.mesaj)
 			return
 		self._arata(c.rezultat, vechi=self._fel_citire == "vechi")
-		if getattr(c, "cod_jeton", "") == "cheie":
-			self["stare"].setText(F.textEroare("cheie"))
-			self["banda_jos"].setText(_("VERDE: refă înscrierea"))
 
 	def _arata(self, rezultat, vechi=False):
 		rezultat = rezultat if isinstance(rezultat, dict) else {}
@@ -828,28 +759,12 @@ class HdsForum(Screen):
 			self.verde(rezultat.get("text") or "")
 
 	def verde(self, text=""):
-		if F.profilDeRefacut():
-			self.session.openWithCallback(self._dupaReinscriere, MessageBox, _(F.INTREBARE_REINSCRIERE),
-				MessageBox.TYPE_YESNO, default=False)
-			return
 		if self.tester:
 			self.session.openWithCallback(self._dupaScriere, HdsForumScrie, text if isinstance(text, str) else "",
 				self.subiect.get("titlu") or "")
 			return
 		from Screens.HdsBetaTester import HdsBetaAcord
 		self.session.openWithCallback(self._dupaAcord, HdsBetaAcord)
-
-	def _dupaReinscriere(self, da):
-		if not da or self._inchis or (getattr(self, "_reinscriere", None) is not None and not self._reinscriere.gata):
-			return
-		self._reinscriere = F.reinscrieProfilFundal(self._profilRefacut)
-
-	def _profilRefacut(self, l):
-		if self._inchis:
-			return
-		self["stare"].setText(l.mesaj)
-		if l.reusit:
-			self._citeste()
 
 	def _dupaAcord(self, *_r):
 		if not F.poateScrie():
@@ -1305,7 +1220,7 @@ class HdsForumScrie(Screen):
 			_punePixmap(self["poza%d" % cheie[1]], ptr, self["loc%d" % cheie[1]])
 
 	def _ocupat(self):
-		return self._trimitere is not None or (getattr(self, "_reinscriere", None) is not None and not self._reinscriere.gata)
+		return self._trimitere is not None
 
 	# ------------------------------------------------------------ tastele
 
@@ -1410,37 +1325,11 @@ class HdsForumScrie(Screen):
 			self.close(l.rezultat)
 			return
 		self["stare"].setText(l.mesaj)
-		if l.cod == "cheie":
-			self._intreabaReinscriere()
 
 	def _dupaJeton(self, l):
+		# fara mesaj pe ecran: la trimitere jetonul se cere din nou
 		if l.reusit:
 			self._arata()
-		elif l.cod == "cheie":
-			self["stare"].setText(l.mesaj)
-			self._intreabaReinscriere()
-
-	def _intreabaReinscriere(self):
-		if getattr(self, "_intrebareProfil", False) or not F.profilDeRefacut():
-			return
-		self._intrebareProfil = True
-		self.session.openWithCallback(self._dupaReinscriere, MessageBox, _(F.INTREBARE_REINSCRIERE),
-			MessageBox.TYPE_YESNO, default=False)
-
-	def _dupaReinscriere(self, da):
-		self._intrebareProfil = False
-		if not da or self._inchis or (getattr(self, "_reinscriere", None) is not None and not self._reinscriere.gata):
-			return
-		self._reinscriere = F.reinscrieProfilFundal(self._profilRefacut)
-
-	def _profilRefacut(self, l):
-		if self._inchis:
-			return
-		self["stare"].setText(l.mesaj)
-		if l.reusit:
-			# Textul si pozele raman in acest editor; numai identitatea se pregateste din nou.
-			self._jeton = F.cereJetonul()
-			self._ceas.start(PAS_MS, False)
 
 	def schimbaNumele(self):
 		if self._ocupat() or self._nume is not None or not F.poateScrie():

@@ -10,9 +10,6 @@ class Canvas(Renderer):
 		Renderer.__init__(self)
 		self.sequence = None
 		self.draw_count = 0
-		# HDSatelit: panzele transparente se golesc la fiecare secventa noua (altfel raman urmele cadrului vechi); cele
-		# opace pastreaza desenul, fiindca golirea le-ar face transparente la fiecare cadru (vizualizatorul radio parea incadrat)
-		self.goleste_secventa = False
 
 	def pull_updates(self):
 		if self.instance is None:
@@ -27,8 +24,6 @@ class Canvas(Renderer):
 		if list[0] != self.sequence:
 			self.sequence = list[0]
 			self.draw_count = 0
-			if self.goleste_secventa:
-				self.instance.clear(gRGB(0xff000000))
 
 		self.draw(list[1][self.draw_count:])
 		self.draw_count = len(list[1])
@@ -68,8 +63,5 @@ class Canvas(Renderer):
 		for (attrib, value) in self.skinAttributes:
 			if attrib == "size":
 				self.instance.setSize(parseSize(value))
-				self.instance.clear(gRGB(0xff000000))
-			elif attrib in ("transparent", "alphatest") and value not in ("0", "off"):
-				self.goleste_secventa = True
 
 		self.pull_updates()

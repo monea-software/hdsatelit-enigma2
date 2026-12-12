@@ -10,16 +10,16 @@
 # Components/HdsForumReceptor.py (forumul) si Components/HdsCapturi.py (capturile).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/forum-receiver                      starea locala: inscris, numele, limitele
-#   POST /api/forum-receiver-execute?fa=<ce>           citeste (inainte=), trimite (text=, poze=loc/nume,...), nume (nume=)
-#   GET  /api/forum-receiver-job?n=<nr>       rezultatul unei lucrari pornite aici (forum, captura, poza urcata)
-#   GET  /api/forum-receiver-photo?p=<id>          o poza a unui mesaj, adusa de receptor de pe forum
-#   GET  /api/captures                             locurile si capturile, cele mai noi primele
-#   GET  /api/capture-photo?nume=&loc=             o captura (numai prin HdsCapturi.cale: lista alba a numelor)
-#   POST /api/capture-execute                          captura de acum, pe un fir
-#   POST /api/capture-upload                        poza de pe calculator, octeti bruti (application/octet-stream)
-#   POST /api/capture-delete?capturi=loc/nume,..  stergerea, in doi pasi (pas=intreaba, apoi cod=)
-#   GET  /forum-receiver                          pagina
+#   GET  /api/forum-receptor                      starea locala: inscris, numele, limitele
+#   POST /api/forum-receptor-fa?fa=<ce>           citeste (inainte=), trimite (text=, poze=loc/nume,...), nume (nume=)
+#   GET  /api/forum-receptor-lucrare?n=<nr>       rezultatul unei lucrari pornite aici (forum, captura, poza urcata)
+#   GET  /api/forum-receptor-poza?p=<id>          o poza a unui mesaj, adusa de receptor de pe forum
+#   GET  /api/capturi                             locurile si capturile, cele mai noi primele
+#   GET  /api/captura-poza?nume=&loc=             o captura (numai prin HdsCapturi.cale: lista alba a numelor)
+#   POST /api/captura-fa                          captura de acum, pe un fir
+#   POST /api/captura-urca                        poza de pe calculator, octeti bruti (application/octet-stream)
+#   POST /api/captura-sterge?capturi=loc/nume,..  stergerea, in doi pasi (pas=intreaba, apoi cod=)
+#   GET  /forum-receptor                          pagina
 #
 # POZELE FORUMULUI: CSP-ul paginilor (plugin._anteteHtml) are img-src 'self', deci pozele de pe forum vin prin receptor.
 # Id-ul unei poze il face receptorul numai pentru adresele primite in raspunsul forumului si trecute de
@@ -28,11 +28,11 @@
 # iar pagina mai incearca.
 #
 # CORPUL CERERILOR: 64 KB peste tot (plugin.MAX_CORP_CERERE), deci textul unui mesaj are in pagina cel mult TEXT_MAX_WEB
-# semne (o litera cu diacritic, codata in formular, are 6 octeti). Poza urcata are limita ei, numai pe /api/capture-upload
+# semne (o litera cu diacritic, codata in formular, are 6 octeti). Poza urcata are limita ei, numai pe /api/captura-urca
 # (plugin.MAX_CORP_CAPTURA).
 #
 # FIRELE: render_* ruleaza pe firul enigma2; tot ce asteapta (forumul, grab, scrierea pe stick) merge pe fire, iar
-# pagina intreaba de rezultat (/api/forum-receiver-job). Fisierul nu importa nimic din enigma2 la incarcare:
+# pagina intreaba de rezultat (/api/forum-receptor-lucrare). Fisierul nu importa nimic din enigma2 la incarcare:
 # probele de pe PC dau modulele lor (F, C, B).
 
 import hashlib
@@ -42,7 +42,7 @@ import re
 import threading
 import time
 
-CAMPURI_FA = ("fa", "inainte", "text", "poze", "nume", "parola", "activ")
+CAMPURI_FA = ("fa", "inainte", "text", "poze", "nume")
 TEXT_MAX_WEB = 8000
 POZE_MAX = 4
 URCARE_MAX = 4 * 1024 * 1024
@@ -135,7 +135,7 @@ class _Fir(threading.Thread):
 
 
 def _lucrare(fel, l):
-	"""Tine lucrarea `l` (fir pornit) si intoarce numarul ei pentru /api/forum-receiver-job."""
+	"""Tine lucrarea `l` (fir pornit) si intoarce numarul ei pentru /api/forum-receptor-lucrare."""
 	with _lacat:
 		while len(_LUCRARI) >= MAX_LUCRARI:
 			_LUCRARI.pop(min(_LUCRARI))
@@ -258,7 +258,7 @@ def fir(r, F=None):
 
 
 def pozaForum(arg, F=None):
-	"""GET /api/forum-receiver-photo?p=<id> -> ("fisier", cale, tip) sau ("json", corp, cod)."""
+	"""GET /api/forum-receptor-poza?p=<id> -> ("fisier", cale, tip) sau ("json", corp, cod)."""
 	F = _f(F)
 	p = arg.get("p", "")
 	if not _ID_POZA.match(p):
@@ -298,19 +298,16 @@ def tipPoza(cale):
 # ------------------------------------------------------------------ starea, comenzile forumului
 
 def stare(F=None):
-	"""GET /api/forum-receiver."""
+	"""GET /api/forum-receptor."""
 	F = _f(F)
 	inscris = bool(F.poateScrie())
 	rez = {"result": True, "inscris": inscris, "poze_max": POZE_MAX, "text_max": textMax(F),
 		"urcare_max": URCARE_MAX, "latime_max": LATIME_MAX}
-	rez["reface_profil"] = bool(getattr(F, "profilDeRefacut", lambda: False)())
 	if inscris:
 		try:
 			rez["nume"] = F.numePublic() or ""
 		except Exception:
 			rez["nume"] = ""
-		if hasattr(F,'contStare'):
-			rez['cont']=F.contStare()
 	return rez
 
 
@@ -334,15 +331,9 @@ def _perechi(text, C):
 
 
 def fa(arg, F=None, C=None, B=None):
-	"""POST /api/forum-receiver-execute."""
+	"""POST /api/forum-receptor-fa."""
 	F = _f(F)
 	ce = arg.get("fa", "")
-	if ce == "reinscrie":
-		return _lucrare("reinscrie", F.reinscrieProfilFundal())
-	if ce in ('cont-conecteaza','cont-deconecteaza','cont-activeaza'):
-		if not F.poateScrie():
-			return {'result':False,'message':_t('Ca să scrii pe forum, devino beta tester.')}
-		return _lucrare('cont',F.contComanda(ce[5:],nume=arg.get('nume',''),parola=arg.get('parola',''),activ=arg.get('activ')=='1'))
 	if ce == "citeste":
 		try:
 			inainte = int(arg.get("inainte") or 0)
@@ -385,7 +376,7 @@ def _rezultatCaptura(l):
 
 
 def lucrare(arg, F=None, C=None):
-	"""GET /api/forum-receiver-job?n= -> {gata, result, message, ...}."""
+	"""GET /api/forum-receptor-lucrare?n= -> {gata, result, message, ...}."""
 	try:
 		n = int(arg.get("n", "0"))
 	except ValueError:
@@ -400,8 +391,7 @@ def lucrare(arg, F=None, C=None):
 	# lucrarea terminata ramane (pana o scot cele mai noi, MAX_LUCRARI): o captura ceruta din doua navigatoare deodata
 	# are acelasi numar, iar al doilea afla si el rezultatul
 	if not l.reusit:
-		return {"result": False, "gata": True, "message": l.mesaj or _t("Nu s-a putut face."),
-			"reface_profil": getattr(l, "cod", "") == "cheie"}
+		return {"result": False, "gata": True, "message": l.mesaj or _t("Nu s-a putut face.")}
 	if fel in ("citeste", "citeste-vechi"):
 		F = _f(F)
 		if fel == "citeste":
@@ -413,7 +403,6 @@ def lucrare(arg, F=None, C=None):
 		rez.update({"result": True, "gata": True, "message": ""})
 		cod_jeton = getattr(l, "cod_jeton", "")
 		rez["nota_jeton"] = F.textEroare(cod_jeton) if cod_jeton else ""
-		rez["reface_profil"] = cod_jeton == "cheie"
 		return rez
 	if fel == "trimite":
 		r = l.rezultat if isinstance(l.rezultat, dict) else {}
@@ -425,11 +414,6 @@ def lucrare(arg, F=None, C=None):
 	if fel == "nume":
 		r = l.rezultat if isinstance(l.rezultat, dict) else {}
 		return {"result": True, "gata": True, "nume": _sir(r.get("nume"), 80), "message": _t("Numele e salvat.")}
-	if fel == "reinscrie":
-		return {"result": True, "gata": True, "message": l.mesaj}
-	if fel == 'cont':
-		r=l.rezultat if isinstance(l.rezultat,dict) else {}
-		return {'result':True,'gata':True,'nume':_sir(r.get('nume'),100),'activ':r.get('activ') is True,'message':_t('Gata :) Alegerea a fost păstrată.')}
 	r = _rezultatCaptura(l)
 	if fel == "captura":
 		try:
@@ -452,7 +436,7 @@ def _locuri(C):
 
 
 def capturi(C=None, acum=None):
-	"""GET /api/captures: locurile (cu numarul capturilor), capturile (cele mai noi primele) si locul cu cea mai noua."""
+	"""GET /api/capturi: locurile (cu numarul capturilor), capturile (cele mai noi primele) si locul cu cea mai noua."""
 	C = _c(C)
 	locuri = _locuri(C)
 	lista = []
@@ -469,7 +453,7 @@ def capturi(C=None, acum=None):
 
 
 def pozaCaptura(arg, C=None):
-	"""GET /api/capture-photo -> ("fisier", cale, tip) sau ("json", corp, cod). Calea vine NUMAI din HdsCapturi.cale."""
+	"""GET /api/captura-poza -> ("fisier", cale, tip) sau ("json", corp, cod). Calea vine NUMAI din HdsCapturi.cale."""
 	cale = _c(C).cale(arg.get("nume", ""), arg.get("loc", ""))
 	if not cale:
 		return "json", {"result": False, "message": _t("Captura nu mai există.")}, 404
@@ -477,7 +461,7 @@ def pozaCaptura(arg, C=None):
 
 
 def capturaFa(C=None):
-	"""POST /api/capture-execute: captura pe un fir (paza imaginii se citeste aici, pe firul enigma2)."""
+	"""POST /api/captura-fa: captura pe un fir (paza imaginii se citeste aici, pe firul enigma2)."""
 	C = _c(C)
 	motiv = C.motivRefuzCaptura()
 	if motiv:
@@ -497,7 +481,7 @@ def _felPoza(octeti):
 
 
 def capturaUrca(octeti, C=None):
-	"""POST /api/capture-upload: poza (deja micsorata de pagina) pusa intre capturi, pe un fir -> (corp, cod)."""
+	"""POST /api/captura-urca: poza (deja micsorata de pagina) pusa intre capturi, pe un fir -> (corp, cod)."""
 	C = _c(C)
 	if not octeti:
 		return {"result": False, "message": _t("Alege o poză.")}, 400
@@ -516,7 +500,7 @@ def capturaUrca(octeti, C=None):
 
 
 def sterge(arg, C=None, mc=None):
-	"""POST /api/capture-delete?capturi=loc/nume,...: pas=intreaba (intrebarea si codul), apoi cod= (stergerea)."""
+	"""POST /api/captura-sterge?capturi=loc/nume,...: pas=intreaba (intrebarea si codul), apoi cod= (stergerea)."""
 	C = _c(C)
 	mc = mc or _mc()
 	perechi, eroare = _perechi(arg.get("capturi", ""), C)
@@ -660,15 +644,15 @@ def rute(baza, resource, F=None, C=None, B=None, mc=None):
 			return _m().pagina(request, pagina_text)
 
 	api = {
-		b"forum-receiver": StareResource(),
-		b"forum-receiver-execute": FaResource(),
-		b"forum-receiver-job": LucrareResource(),
-		b"forum-receiver-photo": PozaForumResource(),
-		b"captures": CapturiResource(),
-		b"capture-photo": CapturaPozaResource(),
-		b"capture-execute": CapturaFaResource(),
-		b"capture-upload": CapturaUrcaResource(),
-		b"capture-delete": CapturaStergeResource(),
+		b"forum-receptor": StareResource(),
+		b"forum-receptor-fa": FaResource(),
+		b"forum-receptor-lucrare": LucrareResource(),
+		b"forum-receptor-poza": PozaForumResource(),
+		b"capturi": CapturiResource(),
+		b"captura-poza": CapturaPozaResource(),
+		b"captura-fa": CapturaFaResource(),
+		b"captura-urca": CapturaUrcaResource(),
+		b"captura-sterge": CapturaStergeResource(),
 	}
 	return api, PaginaResource()
 
@@ -805,11 +789,6 @@ __STIL_PAGINI__
     <div id="mesaje" aria-live="polite"></div>
   </section>
   <aside class="laturi">
-    <div id="profilRefuzat" class="cutie ascuns">
-      <p>Cheia profilului nu corespunde înscrierii. Poate lipsi din copia setărilor. Poți reface înscrierea; mesajele tale sunt păstrate.</p>
-      <button type="button" id="reinscrie">Refă înscrierea</button>
-      <p class="mesaj" id="mesajProfil"></p>
-    </div>
     <div id="vizitator" class="cutie vizitator ascuns">
       <h2>Scrie și tu pe forum</h2>
       <p>Aici scriu beta testerii acestui receptor. Ca să scrii și tu, devino beta tester.</p>
@@ -831,16 +810,6 @@ __STIL_PAGINI__
       <h2><label for="nume">Numele tău pe forum</label></h2>
       <div class="nume-forum"><input type="text" id="nume" maxlength="40" autocomplete="nickname"><button type="button" id="salveazaNume">Salvează</button></div>
       <p class="mesaj" id="mesajNume"></p>
-      <h2>Contul meu HD Satelit</h2>
-      <p>Parola se verifică o singură dată pe site. Receptorul păstrează un jeton pe care îl poți scoate din cont. :)</p>
-      <label>Scrie cu contul meu <select id="contActiv"><option value="0">Nu</option><option value="1">Da</option></select></label>
-      <button type="button" id="contSalveaza">Salvează alegerea</button>
-      <label>Numele contului <input id="contNume" maxlength="320" autocomplete="username"></label>
-      <label>Parola <input id="contParola" type="password" maxlength="1024" autocomplete="current-password"></label>
-      <button type="button" id="contConecteaza">Conectează contul</button>
-      <button type="button" id="contDeconecteaza">Deconectează contul</button>
-      <p><a href="https://stb.hdsatelit.com/forum/cont/receptoare/" target="_blank" rel="noopener">Receptoarele din cont</a></p>
-      <p class="mesaj" id="mesajCont"></p>
     </div>
   </aside>
 </div>
@@ -871,10 +840,10 @@ var PENTRU = "scrie";
 function el(eticheta, clasa, text){ var e = document.createElement(eticheta); if(clasa){ e.className = clasa; } if(text){ e.textContent = text; } return e; }
 function spune(id, text, eroare){ var m = $(id); if(!m){ mesaj(text, eroare); return; } m.textContent = text || ""; m.classList.toggle("eroare", !!eroare); }
 function cheie(a){ return a.loc + "/" + a.nume; }
-function urlCaptura(a){ return adresa("/api/capture-photo?nume=" + encodeURIComponent(a.nume) + "&loc=" + encodeURIComponent(a.loc)); }
+function urlCaptura(a){ return adresa("/api/captura-poza?nume=" + encodeURIComponent(a.nume) + "&loc=" + encodeURIComponent(a.loc)); }
 function lucrare(n, pas, dupa, unde){
   setTimeout(function(){
-    cerere("/api/forum-receiver-job?n=" + n).then(function(d){
+    cerere("/api/forum-receptor-lucrare?n=" + n).then(function(d){
       if(!d.gata){
         if(d.pas && unde){ spune(unde, d.pas); }
         if(pas < 900){ lucrare(n, pas + 1, dupa, unde); return; }
@@ -891,12 +860,10 @@ function porneste(cale, q, dupa, unde){
   }).catch(function(){ dupa({result: false, message: "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."}); });
 }
 function citesteStarea(){
-  cerere("/api/forum-receiver").then(function(d){
+  cerere("/api/forum-receptor").then(function(d){
     if(!d.result){ spune("subiect", d.message || "Receptorul nu a putut citi starea.", true); return; }
     var primaScriere = !STARE;
     STARE = d;
-    $("profilRefuzat").classList.toggle("ascuns", !d.reface_profil);
-    if(d.cont){ $("contActiv").value=d.cont.activ?"1":"0"; spune("mesajCont",d.cont.nume||""); }
     $("vizitator").classList.toggle("ascuns", d.inscris);
     $("scrie").classList.toggle("ascuns", !d.inscris);
     $("numeCutie").classList.toggle("ascuns", !d.inscris);
@@ -921,7 +888,7 @@ function citesteFir(inainte, deLaCapat){
   var q = new URLSearchParams(); q.set("fa", "citeste");
   if(inainte){ q.set("inainte", String(inainte)); }
   if(inainte){ spune("numar", "Se citește forumul..."); }
-  porneste("/api/forum-receiver-execute", q, function(d){
+  porneste("/api/forum-receptor-fa", q, function(d){
     if(!inainte){ CITESC = false; }
     if(!d.result){ spune(MESAJE.length ? "numar" : "subiect", d.message || "Forumul nu se poate citi acum.", true); return; }
     arataSubiectul(d.subiect || {});
@@ -931,7 +898,6 @@ function citesteFir(inainte, deLaCapat){
     if(inainte || deLaCapat || MESAJE.length === (d.mesaje || []).length){ VECHI = !!d.mai_vechi; }
     if(STARE && STARE.inscris && d.nume){ arataNumele(d.nume); }
     if(d.nota_jeton){ spune("mesajScrie", d.nota_jeton, true); }
-    $("profilRefuzat").classList.toggle("ascuns", !d.reface_profil);
     arataMesajele();
     if(primul){ var e = $("m" + primul); if(e){ e.scrollIntoView({block: "start"}); } }
     else if(PRIMA && MESAJE.length){ PRIMA = false; var u = $("m" + MESAJE[MESAJE.length - 1].nr); if(u){ u.scrollIntoView({block: "end"}); } }
@@ -980,7 +946,7 @@ function blocMesaj(m){
   return b;
 }
 function pozaForum(id){
-  var a = el("a", ""); a.href = adresa("/api/forum-receiver-photo?p=" + encodeURIComponent(id)); a.target = "_blank"; a.rel = "noopener";
+  var a = el("a", ""); a.href = adresa("/api/forum-receptor-poza?p=" + encodeURIComponent(id)); a.target = "_blank"; a.rel = "noopener";
   var i = el("img", ""); i.alt = "Poza din mesaj"; i.loading = "lazy"; i.decoding = "async";
   var incercari = 0;
   i.addEventListener("error", function(){
@@ -1017,48 +983,24 @@ $("trimite").addEventListener("click", function(){
   if(text.length < 2){ spune("mesajScrie", "Scrie întâi mesajul.", true); $("text").focus(); return; }
   var q = new URLSearchParams(); q.set("fa", "trimite"); q.set("text", text); q.set("poze", ATASATE.map(cheie).join(","));
   var b = $("trimite"); b.disabled = true; spune("mesajScrie", "Se trimite...");
-  porneste("/api/forum-receiver-execute", q, function(d){
+  porneste("/api/forum-receptor-fa", q, function(d){
     b.disabled = false; spune("mesajScrie", d.message, !d.result);
-    if(d.reface_profil){ $("profilRefuzat").classList.remove("ascuns"); }
     if(d.result){ $("text").value = ""; ATASATE = []; arataAtasate(); citesteFir(0, false); }
   }, "mesajScrie");
-});
-$("reinscrie").addEventListener("click", function(){
-  if(!window.confirm("Refaci înscrierea cu un profil nou? Mesajele scrise și cele netrimise sunt păstrate. Va trebui să alegi din nou numele public și să legi contul de forum, dacă îl foloseai.")){ return; }
-  var b = $("reinscrie"); b.disabled = true;
-  var q = new URLSearchParams(); q.set("fa", "reinscrie");
-  porneste("/api/forum-receiver-execute", q, function(d){
-    b.disabled = false; spune("mesajProfil", d.message, !d.result);
-    if(d.result){ $("profilRefuzat").classList.add("ascuns"); citesteStarea(false); }
-  }, "mesajProfil");
 });
 $("salveazaNume").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("fa", "nume"); q.set("nume", $("nume").value.trim());
   var b = $("salveazaNume"); b.disabled = true; spune("mesajNume", "Se trimite...");
-  porneste("/api/forum-receiver-execute", q, function(d){
+  porneste("/api/forum-receptor-fa", q, function(d){
     b.disabled = false; spune("mesajNume", d.message, !d.result);
     if(d.result){ $("nume").blur(); arataNumele(d.nume || $("nume").value.trim()); citesteFir(0, true); }
   }, "mesajNume");
 });
 $("nume").addEventListener("keydown", function(ev){ if(ev.key === "Enter"){ $("salveazaNume").click(); } });
-function contFa(ce){
-  var q=new URLSearchParams(); q.set("fa","cont-"+ce);
-  q.set("nume",$("contNume").value); q.set("activ",$("contActiv").value);
-  if(ce==="conecteaza"){q.set("parola",$("contParola").value);$("contParola").value="";}
-  ["contConecteaza","contSalveaza","contDeconecteaza"].forEach(function(id){$(id).disabled=true;});
-  porneste("/api/forum-receiver-execute",q,function(d){
-    ["contConecteaza","contSalveaza","contDeconecteaza"].forEach(function(id){$(id).disabled=false;});
-    spune("mesajCont",d.result?"Gata :)":d.message,!d.result);
-    if(d.result){citesteStarea();citesteFir(0,true);}
-  },"mesajCont");
-}
-$("contConecteaza").addEventListener("click",function(){contFa("conecteaza");});
-$("contSalveaza").addEventListener("click",function(){contFa("activeaza");});
-$("contDeconecteaza").addEventListener("click",function(){contFa("deconecteaza");});
 $("maiVechi").addEventListener("click", function(){ if(MESAJE.length){ citesteFir(MESAJE[0].nr, false); } });
 function faCaptura(unde, dupa){
   spune(unde, "Se face captura...");
-  porneste("/api/capture-execute", new URLSearchParams(), function(d){
+  porneste("/api/captura-fa", new URLSearchParams(), function(d){
     spune(unde, d.message, !d.result);
     if(d.result && d.nume){ dupa(d); }
   }, unde);
@@ -1090,7 +1032,7 @@ function urca(f, pentru){
     var antete = {"Content-Type": "application/octet-stream"};
     if(CFG.csrf){ antete["X-HDS-CSRF"] = CFG.csrf; }
     spune(unde, "Se trimite...");
-    return fetch(adresa("/api/capture-upload"), {method: "POST", body: b, cache: "no-store", credentials: "same-origin", headers: antete}).then(function(r){
+    return fetch(adresa("/api/captura-urca"), {method: "POST", body: b, cache: "no-store", credentials: "same-origin", headers: antete}).then(function(r){
       if(r.status === 413){ return {result: false, message: "Poza e prea mare."}; }
       return r.json().catch(function(){ return {result: false, message: "Receptorul a răspuns neașteptat (HTTP " + r.status + ")."}; });
     }).then(function(d){
@@ -1116,7 +1058,7 @@ function inchideGaleria(){
   $("alege").focus();
 }
 function citesteCapturi(prima){
-  return cerere("/api/captures").then(function(d){
+  return cerere("/api/capturi").then(function(d){
     if(!d.result){ spune("mesajGalerie", d.message, true); return; }
     GAL.locuri = d.locuri || []; GAL.capturi = d.capturi || [];
     if(prima || !GAL.loc){ GAL.loc = d.loc_nou; }
@@ -1172,7 +1114,7 @@ $("gAdauga").addEventListener("click", function(){ ATASATE = GAL.alese.slice(); 
 $("galerie").addEventListener("keydown", function(ev){ if(ev.key === "Escape"){ inchideGaleria(); } });
 $("gSterge").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("capturi", GAL.alese.map(cheie).join(",")); q.set("pas", "intreaba");
-  cerere("/api/capture-delete", "POST", q).then(function(d){
+  cerere("/api/captura-sterge", "POST", q).then(function(d){
     if(!d.result || !d.confirmare){ spune("mesajGalerie", d.message, !d.result); return; }
     var c = d.confirmare, cutie = $("intrebare"); cutie.textContent = "";
     cutie.appendChild(el("p", "", c.intrebare));
@@ -1182,11 +1124,11 @@ $("gSterge").addEventListener("click", function(){
     da.addEventListener("click", function(){
       var q2 = new URLSearchParams(); q2.set("capturi", q.get("capturi")); q2.set("cod", c.cod);
       cutie.classList.add("ascuns");
-      cerere("/api/capture-delete", "POST", q2).then(function(r){ spune("mesajGalerie", r.message, !r.result); if(r.result){ GAL.alese = []; } citesteCapturi(false); }).catch(nimicNuRaspunde);
+      cerere("/api/captura-sterge", "POST", q2).then(function(r){ spune("mesajGalerie", r.message, !r.result); if(r.result){ GAL.alese = []; } citesteCapturi(false); }).catch(nimicNuRaspunde);
     });
     nu.addEventListener("click", function(){
       var q3 = new URLSearchParams(); q3.set("capturi", q.get("capturi")); q3.set("pas", "renunta");
-      cutie.classList.add("ascuns"); cerere("/api/capture-delete", "POST", q3).catch(function(){});
+      cutie.classList.add("ascuns"); cerere("/api/captura-sterge", "POST", q3).catch(function(){});
     });
     b.appendChild(da); b.appendChild(nu); cutie.appendChild(b);
     cutie.classList.remove("ascuns"); nu.focus();
@@ -1205,17 +1147,6 @@ setInterval(function(){ if(STARE && !document.hidden && !CITESC){ citesteFir(0, 
 # nou sau schimbat in sablon se scrie si aici (proba textelor paginilor web il cere).
 TEXTE_PAGINA = {
 	"html": (
-		N_('Contul meu HD Satelit'),
-		N_('Parola se verifică o singură dată pe site. Receptorul păstrează un jeton pe care îl poți scoate din cont. :)'),
-		N_('Scrie cu contul meu'),
-		N_('Nu'),
-		N_('Da'),
-		N_('Salvează alegerea'),
-		N_('Numele contului'),
-		N_('Parola'),
-		N_('Conectează contul'),
-		N_('Deconectează contul'),
-		N_('Receptoarele din cont'),
 		N_("Forumul receptorului"),
 		N_("Se citește forumul..."),
 		N_("Mesajele"),
@@ -1237,15 +1168,12 @@ TEXTE_PAGINA = {
 		N_("Încarcă de pe calculator"),
 		N_("Șterge"),
 		N_("Renunță"),
-		N_("Cheia profilului nu corespunde înscrierii. Poate lipsi din copia setărilor. Poți reface înscrierea; mesajele tale sunt păstrate."),
-		N_("Refă înscrierea"),
 		N_("Adaugă la mesaj"),
 		N_("Același forum e pe televizor: __DRUM_MENIU__, Forumul receptorului."),
 		N_("Scrie mesajul tău..."),
 		N_("Mesajul"),
 	),
 	"js": (
-		N_("Refaci înscrierea cu un profil nou? Mesajele scrise și cele netrimise sunt păstrate. Va trebui să alegi din nou numele public și să legi contul de forum, dacă îl foloseai."),
 		N_("Receptorul nu a terminat la timp. Încearcă din nou."),
 		N_("Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."),
 		N_("Receptorul nu a putut citi starea."),

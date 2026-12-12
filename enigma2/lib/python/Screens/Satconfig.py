@@ -10,7 +10,6 @@ from Components.config import getConfigListEntry, config, ConfigNothing, ConfigS
 	ConfigSatlist
 from Components.Sources.List import List
 from Components.Sources.StaticText import StaticText
-from Components.Label import Label
 from Components.HdsCursorLista import pune_randurile
 from Screens.MessageBox import MessageBox
 from Screens.ChoiceBox import ChoiceBox
@@ -138,10 +137,6 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			return
 		self.createConfigMode()
 		self.list = [ ]
-		from Components import HdsProbaPorturi
-		proba = HdsProbaPorturi.text(self.slotid)
-		if proba:
-			self.list.append(getConfigListEntry(proba, ConfigNothing()))
 
 		self.multiType = None
 		self.configMode = None
@@ -288,14 +283,6 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 			if self.nimConfig.configMode.value == "enabled":
 				self.list.append(getConfigListEntry(_("Terrestrial provider"), self.nimConfig.terrestrial))
 				self.list.append(getConfigListEntry(_("Enable 5V for active antenna"), self.nimConfig.terrestrial_5V))
-		elif self.nim.isCompatible("ATSC"):
-			# ATS0312A: tunerul ATSC (stick USB): pornit / nimic conectat; cautarea (si lista din atsc.xml) o face
-			# Scanare > ATSC, la fel si in web (/scan/atsc)
-			self.configMode = getConfigListEntry(_("Configuration Mode"), self.nimConfig.configMode)
-			self.list.append(self.configMode)
-			self.have_advanced = False
-			if self.nimConfig.configMode.value == "enabled":
-				self.list.append(getConfigListEntry(_("Canalele se caută din Scanare > ATSC."), ConfigNothing()))
 		else:
 			self.have_advanced = False
 		if self.nim.isCompatible("DVB-S"):
@@ -480,10 +467,6 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		return scrie(lat, lon)
 
 	def keySave(self):
-		from Components.NimManager import hdsFbcOcupat
-		if hdsFbcOcupat():
-			self.session.open(MessageBox, _('Oprește redarea și înregistrările FBC înainte de schimbarea tunerelor.'), MessageBox.TYPE_ERROR)
-			return
 		if getattr(nimmanager, "hdsContractTunerActiv", False):
 			return
 		from Components.NimManager import hdsEroareFbc
@@ -502,11 +485,6 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		old_configured_sats = nimmanager.getConfiguredSats()
 		preferat_salvat = config.usage.frontend_priority.saved_value
 		self.run()
-		try:
-			from Components import HdsProbaPorturi
-			HdsProbaPorturi.dupaSalvare(self.session, self.slotid)
-		except Exception as e:
-			print('[Satconfig] port check: %s' % type(e).__name__)
 		if config.usage.frontend_priority.saved_value != preferat_salvat:
 			from Components.NimManager import hdsAplicaTunerPreferat
 			hdsAplicaTunerPreferat()
@@ -584,12 +562,6 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		self.onClose.append(self.hdsReiaCanalul)
 
 		ConfigListScreen.__init__(self, self.list)
-		self["description"] = Label("")
-		self.hdsDescriereActiva = True
-		self["config"].onSelectionChanged.append(self.hdsDescriereRand)
-		self.onChangedEntry.append(self.hdsDescriereRand)
-		self.onLayoutFinish.append(self.hdsDescriereRand)
-		self.onClose.append(self.hdsElibereazaDescriere)
 
 		self["key_red"] = StaticText(_("Cancel"))
 		self["key_green"] = StaticText(_("Save"))
@@ -611,26 +583,6 @@ class NimSetup(Screen, ConfigListScreen, ServiceStopScreen):
 		self.nimConfig = self.nim.config
 		self.createConfigMode()
 		self.createSetup()
-
-	def hdsDescriereRand(self):
-		"""Descrierea existenta a randului, altfel numele si valoarea efectiv selectata."""
-		if not self.hdsDescriereActiva:
-			return
-		rand = self["config"].getCurrent()
-		text = ""
-		if rand:
-			if len(rand) > 2 and isinstance(rand[2], str) and rand[2]:
-				text = rand[2]
-			elif len(rand) > 1:
-				valoare = rand[1].getText()
-				text = "%s: %s" % (rand[0], valoare) if valoare else str(rand[0])
-		self["description"].setText(text)
-
-	def hdsElibereazaDescriere(self):
-		self.hdsDescriereActiva = False
-		for notificari in (self["config"].onSelectionChanged, self.onChangedEntry, self.onLayoutFinish):
-			if self.hdsDescriereRand in notificari:
-				notificari.remove(self.hdsDescriereRand)
 
 	def keyLeft(self):
 		self.hdsSchimbaRand(ConfigListScreen.keyLeft)
@@ -816,7 +768,7 @@ def textNim(x):
 				text = _("simple")
 		elif nimConfig.configMode.value == "advanced":
 			text = _("advanced")
-	elif x.isCompatible("DVB-T") or x.isCompatible("DVB-C") or x.isCompatible("ATSC"):
+	elif x.isCompatible("DVB-T") or x.isCompatible("DVB-C"):
 		if nimConfig.configMode.value == "nothing":
 			text = _("nothing connected")
 		elif nimConfig.configMode.value == "enabled":
@@ -836,7 +788,7 @@ def textNim(x):
 class NimSelection(Screen):
 	def __init__(self, session):
 		Screen.__init__(self, session)
-		self.setTitle(_("Tuner configuration"))
+		self.setTitle(_("Choose Tuner"))
 		
 		self.list = [None] * nimmanager.getSlotCount()
 		self["nimlist"] = List(self.list)
@@ -904,8 +856,6 @@ class NimSelection(Screen):
 				print("[Satconfig] tunerul de rezerva: %s" % e)
 		if self.__class__ is NimSelection:
 			from Components import HdsTunerAspect
-			help_text = (_("Yes: enter antenna coordinates manually. OK: details.") if HdsTunerAspect.clasic()
-				else _("No: choose the antenna location by country and town. OK: details."))
-			self.list.append(("hds_tuner_aspect", _("Classic tuner setup"), help_text, None))
+			self.list.append(("hds_tuner_aspect", _("Așezare clasică"), _("Da") if HdsTunerAspect.clasic() else _("Nu"), None))
 		# la intoarcerea din setarile unui tuner cursorul ramane pe tunerul lui (cheia: slotul), nu pe primul
 		pune_randurile(self["nimlist"], self.list, cheie=0)

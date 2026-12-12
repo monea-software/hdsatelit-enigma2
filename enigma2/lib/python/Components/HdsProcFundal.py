@@ -19,11 +19,8 @@
 # Fisierul nu importa nimic din enigma2.
 
 import os
-import _thread
-import struct
 import threading
 import time
-import types
 
 ASTEPTARE_S = 0.2
 TIMP_S = 1.0
@@ -39,16 +36,7 @@ VIDEO_OPRITE_HISILICON = ("alpha", "zapmode")
 
 _STARE = {"fir": None, "pornit_t": 0.0, "blocat": False, "cale": ""}
 _CITITE = {}
-_CITITE_LA = {}
-_CERERI_MEMO = {}
-MEMORARE_S = 1.0
-MAX_CERERI_MEMO = 32
-MAX_CITITE_MEMO = 256
 _LACAT = threading.Lock()
-_TREZESTE = threading.Event()
-_lucratorPornit = False
-_cerereLucrator = None
-_generatiiPeriodice = {}
 
 
 def _jurnal(text):
@@ -131,214 +119,17 @@ def _citestePermis(functie, argumente):
 	return functie(*argumente)
 
 
-def _citesteInFir(cheie, functie, argumente, primita=None):
-	while True:
-		t0 = time.monotonic()
-		try:
-			date = _citestePermis(functie, argumente)
-		except Exception:
-			date = None
-		durata = time.monotonic() - t0
-		if durata > TIMP_S:
-			_jurnal("citirea lui %s a durat %.1f s" % (argumente[0] if argumente else "?", durata))
-		with _LACAT:
-			if primita is not None:
-				primita._rezultat = date
-				primita = None
-			if type(cheie[2]) is tuple:
-				if cheie not in _CITITE and len(_CITITE) >= MAX_CITITE_MEMO:
-					veche = next(iter(_CITITE))
-					_CITITE.pop(veche, None)
-					_CITITE_LA.pop(veche, None)
-				_CITITE[cheie] = date
-				_CITITE_LA[cheie] = time.monotonic()
-			_STARE["blocat"] = False
-			if not _CERERI_MEMO:
-				return
-			cheie = next(iter(_CERERI_MEMO))
-			functie, argumente = _CERERI_MEMO.pop(cheie)
-			_STARE.update(cheie=cheie, cale=str(argumente[0]), pornit_t=time.monotonic())
-
-
-class _CitireRapida:
-	"""O cerere a lucratorului unic, fara confirmarea Thread.start pe interfata."""
-	def __init__(self, cheie, functie, argumente):
-		global _lucratorPornit, _cerereLucrator
-		self._gata = threading.Event()
-		self._rezultat = None
-		self._argumente = (cheie, functie, argumente)
-		if not _lucratorPornit:
-			_thread.start_new_thread(_buclaCitiri, ())
-			_lucratorPornit = True
-		_cerereLucrator = self
-		_TREZESTE.set()
-
-	def _ruleaza(self):
-		try:
-			_citesteInFir(*self._argumente, primita=self)
-		finally:
-			self._argumente = None
-			self._gata.set()
-
-	def is_alive(self):
-		return not self._gata.is_set()
-
-	def join(self, secunde=None):
-		self._gata.wait(secunde)
-
-
-def _buclaCitiri():
-	global _cerereLucrator
-	# Un singur fir inregistrat in threading, pastrat cat traieste procesul.
-	threading.current_thread().name = "HdsProcFundal"
-	while True:
-		_TREZESTE.wait()
-		with _LACAT:
-			cerere, _cerereLucrator = _cerereLucrator, None
-			_TREZESTE.clear()
-		if cerere is not None:
-			try:
-				cerere._ruleaza()
-			except Exception as eroare:
-				_jurnal("citirea pe fir: %s" % type(eroare).__name__)
-
-
-def citesteMemorat(functie, cale, *argumente):
-	"""Citiri repetate ale convertoarelor: ultimul rezultat, fara start/join asteptat.
-	Numai driverul are acest contract. Restul si apelantii de pe lucrator raman sincroni."""
-	if not eDriver(cale) or not _peFirulPrincipal():
-		return citeste(functie, cale, *argumente)
-	return _memorat(functie, cale, argumente)
-
-
-def citestePeriodic(functie, cale, *argumente):
-	"""Apelantii care revin periodic primesc ultima fotografie, fara asteptare initiala."""
-	if not _peFirulPrincipal():
-		return _citestePermis(functie, (cale,) + argumente)
-	modul = getattr(functie, '__module__', '')
-	return _memorat(functie, cale, argumente, _generatiiPeriodice.get(modul, 0))
-
-
-def invalideazaPeriodic(modul):
-	"""Un zap nou nu poate primi rezultatul unei citiri incepute pe canalul vechi."""
-	with _LACAT:
-		_generatiiPeriodice[modul] = _generatiiPeriodice.get(modul, 0) + 1
-		for tabela in (_CITITE, _CITITE_LA, _CERERI_MEMO):
-			for cheie in list(tabela):
-				if len(cheie) == 4 and cheie[0] == modul:
-					tabela.pop(cheie, None)
-
-
-class _IdentitateCititor:
-	# Referintele tari impiedica refolosirea unui id cat timp cheia este in cache.
-	# Nu apelam __hash__/__eq__ ale unui callable furnizat de apelant.
-	def __init__(self, functie):
-		if type(functie) is types.MethodType:
-			self.obiect, self.functie = functie.__self__, functie.__func__
-		else:
-			self.obiect, self.functie = None, functie
-
-	def __hash__(self):
-		return hash((id(self.obiect), id(self.functie)))
-
-	def __eq__(self, alta):
-		return type(alta) is _IdentitateCititor and self.obiect is alta.obiect and self.functie is alta.functie
-
-
-def _fotografieArgumente(argumente):
-	"""Cheie si copie pentru valori simple, list/tuple/dict/bytearray exacte.
-	Ordinea dict si aliasurile containerelor sunt observabile de cititor, deci intra
-	in cheie. Tipurile arbitrare, ciclurile si cererile peste 4096 valori/32 niveluri
-	sau 64 KiB nu au un contract de copie sigur: TypeError intern, fara hookuri
-	__hash__, __deepcopy__ sau repr ale apelantului pe interfata. Contractul sincron
-	al celorlalte apeluri nu trece prin acest ajutor.
-	"""
-	copiate, active = {}, set()
-	buget = [4096, 65536]
-
-	def copiaza(valoare, nivel=0):
-		buget[0] -= 1
-		if buget[0] < 0 or nivel > 32:
-			raise TypeError
-		tip = type(valoare)
-		if tip in (str, bytes, bytearray):
-			buget[1] -= len(valoare) * (4 if tip is str else 1)
-		elif tip is int:
-			buget[1] -= (valoare.bit_length() + 7) // 8
-		if buget[1] < 0:
-			raise TypeError
-		if tip in (type(None), bool, int, str, bytes):
-			return (tip, valoare), valoare
-		# NaN nu are egalitate de valoare; identitatea unei chei NaN din dict
-		# schimba rezultatul cautarii. Folosim ruta fara memorare.
-		if tip in (float, complex) and valoare != valoare:
-			raise TypeError
-		if tip is float:
-			return (tip, struct.pack('!d', valoare)), valoare
-		if tip is complex:
-			return (tip, struct.pack('!dd', valoare.real, valoare.imag)), valoare
-		if tip not in (list, tuple, dict, bytearray):
-			raise TypeError(tip)
-		ident = id(valoare)
-		if ident in active:
-			raise TypeError
-		if ident in copiate:
-			numar, copie = copiate[ident]
-			return ('ref', numar), copie
-		numar = len(copiate)
-		copiate[ident] = (numar, None)
-		active.add(ident)
-		if tip is bytearray:
-			continut = bytes(valoare)
-			copie = bytearray(continut)
-		elif tip is dict:
-			perechi = [(copiaza(k, nivel + 1), copiaza(v, nivel + 1)) for k, v in valoare.items()]
-			continut = tuple((k[0], v[0]) for k, v in perechi)
-			copie = dict((k[1], v[1]) for k, v in perechi)
-		else:
-			elemente = [copiaza(v, nivel + 1) for v in valoare]
-			continut = tuple(v[0] for v in elemente)
-			copie = tip(v[1] for v in elemente)
-		active.remove(ident)
-		copiate[ident] = (numar, copie)
-		return (tip, numar, continut), copie
-
-	return copiaza(argumente)
-
-
-def _pregatesteCererea(functie, cale, argumente):
-	toate = (cale,) + tuple(argumente)
+def _citesteInFir(cheie, functie, argumente):
+	t0 = time.monotonic()
 	try:
-		identitate, copie = _fotografieArgumente(toate)
-	except TypeError:
-		# Compatibilitate pentru obiectele fara contract de copie: imprumutul vechi,
-		# dar cerere unica, niciodata rezultat in cache sau deduplicare dupa cale.
-		# Numai citeste poate primi rezultatul propriei asteptari plafonate; apelantii
-		# periodici au nevoie de valori simple pentru o fotografie reutilizabila.
-		identitate, copie = object(), toate
-	return (getattr(functie, '__module__', ''), _IdentitateCititor(functie), identitate), copie
-
-
-def _memorat(functie, cale, argumente, generatie=None):
-	cheie, toate = _pregatesteCererea(functie, cale, argumente)
-	if generatie is not None:
-		cheie += (generatie,)
+		date = _citestePermis(functie, argumente)
+	except Exception:
+		date = None
+	durata = time.monotonic() - t0
 	with _LACAT:
-		_verificaFirulSubLacat()
-		acum = time.monotonic()
-		if cheie in _CITITE_LA and 0 <= acum - _CITITE_LA[cheie] < MEMORARE_S:
-			return _CITITE.get(cheie)
-		fir = _STARE["fir"]
-		if fir is None or not fir.is_alive():
-			_CERERI_MEMO.pop(cheie, None)
-			try:
-				_STARE.update(pornit_t=acum, cale=str(cale), cheie=cheie)
-				_STARE["fir"] = _CitireRapida(cheie, functie, toate)
-			except Exception:
-				_STARE.update(fir=None, blocat=False)
-		elif cheie != _STARE.get("cheie") and len(_CERERI_MEMO) < MAX_CERERI_MEMO:
-			_CERERI_MEMO[cheie] = (functie, toate)
-		return _CITITE.get(cheie)
+		_CITITE[cheie] = date
+	if durata > TIMP_S:
+		_jurnal("citirea lui %s a durat %.1f s" % (argumente[0] if argumente else "?", durata))
 
 
 def citeste(functie, cale, *argumente):
@@ -349,7 +140,11 @@ def citeste(functie, cale, *argumente):
 		return functie(*toate)
 	if not _peFirulPrincipal():
 		return _citestePermis(functie, toate)
-	cheie, toate = _pregatesteCererea(functie, cale, argumente)
+	try:
+		cheie = (getattr(functie, "__module__", ""), getattr(functie, "__name__", ""), toate)
+		hash(cheie)
+	except TypeError:
+		cheie = (getattr(functie, "__name__", ""), str(cale))
 	nou = None
 	with _LACAT:
 		_verificaFirulSubLacat()
@@ -357,9 +152,10 @@ def citeste(functie, cale, *argumente):
 			fir = _STARE["fir"]
 			if fir is None or not fir.is_alive():
 				try:
-					nou = _CitireRapida(cheie, functie, toate)
+					nou = threading.Thread(target=_citesteInFir, args=(cheie, functie, toate), name="HdsProcFundal")
+					nou.daemon = True
 					_STARE["fir"], _STARE["pornit_t"], _STARE["cale"] = nou, time.monotonic(), str(cale)
-					_STARE["cheie"] = cheie
+					nou.start()
 				except Exception:
 					_STARE.update({"fir": None, "pornit_t": 0.0, "blocat": False, "cale": ""})
 					nou = None
@@ -368,4 +164,4 @@ def citeste(functie, cale, *argumente):
 		nou.join(ASTEPTARE_S)
 		_verificaFirul()
 	with _LACAT:
-		return nou._rezultat if nou is not None and type(cheie[2]) is not tuple else _CITITE.get(cheie)
+		return _CITITE.get(cheie)

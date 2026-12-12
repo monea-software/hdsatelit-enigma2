@@ -3,43 +3,7 @@ from xml.sax import make_parser
 from xml.sax.handler import ContentHandler
 
 from os import environ, unlink, symlink
-from os.path import isfile
-from functools import lru_cache
 import time
-
-
-@lru_cache(maxsize=1)
-def _zoneInstalate():
-	try:
-		from zoneinfo import available_timezones
-		zone = available_timezones()
-		if zone:
-			return tuple(sorted(zone))
-	except (ImportError, OSError):
-		pass
-	zone = set()
-	try:
-		with open("/usr/share/zoneinfo/zone.tab", encoding="utf-8") as fisier:
-			for rand in fisier:
-				campuri = rand.split()
-				if rand.startswith("#") or len(campuri) < 3:
-					continue
-				zona = campuri[2]
-				if not zona.startswith("/") and all(parte not in ("", ".", "..") for parte in zona.split("/")) and isfile("/usr/share/zoneinfo/" + zona):
-					zone.add(zona)
-	except (OSError, UnicodeError):
-		pass
-	return tuple(sorted(zone))
-
-
-class _ListaFusuri(list):
-	"""Lista istorica si cautare a zonelor IANA reale dupa aria geografica."""
-	def get(self, arie, implicit=None):
-		disponibile = _zoneInstalate()
-		zone = sorted({zona for zona in (disponibile or (z for n, z in self))
-			if zona.partition("/")[0] == arie})
-		return zone if zone else implicit
-
 
 class Timezones:
 	class parseTimezones(ContentHandler):
@@ -52,7 +16,7 @@ class Timezones:
 				self.timezones.append((attrs.get('name',""), attrs.get('zone',"")))
 	
 	def __init__(self):
-		self.timezones = _ListaFusuri()
+		self.timezones = []
 		
 		self.readTimezonesFromFile()
 
@@ -67,7 +31,7 @@ class Timezones:
 			pass
 		
 		if len(self.timezones) == 0:
-			self.timezones.append(("UTC", "UTC"))
+			self.timezones = [("UTC", "UTC")]
 		
 	def activateTimezone(self, index):
 		if len(self.timezones) <= index:

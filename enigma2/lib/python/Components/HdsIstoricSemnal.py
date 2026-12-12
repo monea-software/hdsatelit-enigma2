@@ -6,7 +6,7 @@ primului si a ultimului semnal prins de acest receptor, in cate zile s-a prins s
 
 Folosit de "Actualizeaza pistele" (Components/HdsPisteCanale.py: intrebarea pentru pozitiile pe care receptorul nu a
 prins niciodata semnal), de ecranul motorului (Screens/HdsDishMotor.py: ultimul semnal pe pozitia tinta), de lista
-satelitilor si de pagina web (/api/history-signal, HdsWebControl/istoric_semnal_web.py).
+satelitilor si de pagina web (/api/istoric-semnal, HdsWebControl/istoric_semnal_web.py).
 
 FISIERUL: /etc/enigma2/hds_istoric_semnal.json, numai ASCII:
   {"fel": "hds-istoric-semnal", "v": 1, "scris": <secunde>,
@@ -239,7 +239,6 @@ class Istoric(object):
 		self.termen_nou = None       # cand trebuie scrisa prima prindere
 		self._lacat = threading.Lock()
 		self._lacatCitire = threading.Lock()
-		self._citirePornita = False
 		self.scrieri = 0
 		self.esecuri = 0             # scrieri cazute la rand (ESECURI_MAX = numai citire)
 
@@ -260,20 +259,11 @@ class Istoric(object):
 	def incarca_in_fundal(self):
 		"""La pornire: citirea pe un fir (un istoric mare, de mii de transpondere, cere cateva zecimi de secunda pe
 		receptor), ca prima notare de pe firul interfetei sa-l gaseasca gata."""
-		if self.incarcat or self._citirePornita:
+		if self.incarcat:
 			return
-		self._citirePornita = True
-		def citeste():
-			try:
-				self.incarca()
-			finally:
-				self._citirePornita = False
-		try:
-			import _thread
-			_thread.start_new_thread(citeste, ())
-		except RuntimeError:
-			self._citirePornita = False
-			_jurnal("citirea istoricului asteapta un fir disponibil")
+		t = threading.Thread(target=self.incarca, name="hds-istoric-semnal-citire")
+		t.daemon = True
+		t.start()
 
 	def _incarca(self):
 		try:
@@ -897,7 +887,6 @@ class Urmaritor(object):
 		# pe_nav=False: evenimentele vin de la culegere (Components/HdsCulegereCanale.Culegere._eveniment), ca pe
 		# navigatie sa ramana un singur ascultator
 		self.pe_nav = pe_nav
-		self._prag_ref, self._prag_tp = None, None
 		if pe_nav:
 			self.nav.event.append(self._eveniment)
 
@@ -907,7 +896,6 @@ class Urmaritor(object):
 	def _eveniment(self, ev):
 		try:
 			if ev == getattr(self.ev, "evTunedIn", None):
-				self._prag_ref, self._prag_tp = None, None
 				self.ceas.start(VERIFICARE_MS, True)
 			elif ev == getattr(self.ev, "evEnd", None) or ev == getattr(self.ev, "evTuneFailed", None):
 				self.ceas.stop()
@@ -920,7 +908,6 @@ class Urmaritor(object):
 			service = self.nav.getCurrentService()
 			fe = service.frontendInfo() if service is not None else None
 			d = fe.getFrontendStatus() if fe is not None else None
-			self._noteazaPrag(ref, fe, d)
 			prins, cal, snr = calitate_din_stare(d)
 			if prins and ref is not None:
 				self.ist.noteaza_ref(ref.toString(), cal, snr)
@@ -929,20 +916,6 @@ class Urmaritor(object):
 				self.ceasScriere.start(int(ramas * 1000) + 500, True)
 		except Exception as e:
 			_jurnal("verificare: %s" % e)
-
-	def _noteazaPrag(self, ref, fe, d):
-		try:
-			# Aceeasi masuratoare, fara alta citire a driverului: pragul observat pe programul privit.
-			if ref is not None and fe is not None and hasattr(fe, "getTransponderData"):
-				if self._prag_ref != ref.toString():
-					self._prag_ref = ref.toString()
-					self._prag_tp = fe.getTransponderData(True)
-				from Components.HdsRezervaSemnal import store, key
-				if key(self._prag_tp):
-					store().sample(("live", id(self)), self._prag_tp, d, moving=_seMisca())
-					self.ceas.start(VERIFICARE_MS, True)
-		except Exception as e:
-			_jurnal("pragul observat: %s" % e)
 
 	def _scrie(self):
 		try:
@@ -958,16 +931,6 @@ class Urmaritor(object):
 				self.nav.event.remove(self._eveniment)
 			except ValueError:
 				pass
-
-
-def _seMisca():
-	"""motorul antenei se misca acum (HdsMotorStare.seMisca: fara textele starii cand nimic nu se misca; o imagine fara
-	ea: stareMotor, ca inainte)"""
-	from Components import HdsMotorStare as M
-	f = getattr(M, "seMisca", None)
-	if f is not None:
-		return f()
-	return bool(M.stareMotor().get("se_misca"))
 
 
 _URMARITOR = {"u": None}

@@ -60,13 +60,11 @@ void deschidereCazuta(int slot, int dvbid, int err);
 void acordareSat(Stare &s, int slot, const eDVBFrontendParametersSatellite &p, int reacordare);
 void acordareCablu(Stare &s, int slot, const eDVBFrontendParametersCable &p, int reacordare);
 void acordareTerestru(Stare &s, int slot, const eDVBFrontendParametersTerrestrial &p, int reacordare);
-void acordareAtsc(Stare &s, int slot, const eDVBFrontendParametersATSC &p, int reacordare);
 
 /* textul parametrilor (si pentru randurile de esec ale zap-ului si ale scanarii) */
 void textSat(char *buf, size_t n, const eDVBFrontendParametersSatellite &p);
 void textCablu(char *buf, size_t n, const eDVBFrontendParametersCable &p);
 void textTerestru(char *buf, size_t n, const eDVBFrontendParametersTerrestrial &p);
-void textAtsc(char *buf, size_t n, const eDVBFrontendParametersATSC &p);
 
 /* secventa SEC, pe masura ce se executa (tuneLoopInt) */
 void tensiune(Stare &s, int voltaj);
@@ -80,7 +78,7 @@ void toneburst(Stare &s, int b);
    (status = bitii FE_READ_STATUS, < 0 necunoscuti; nivel = FE_READ_SIGNAL_STRENGTH, 0..65535, < 0 necunoscut), semnal
    pierdut, parametri refuzati de driver */
 void prins(Stare &s, int slot, int snr_db100);
-void faraSemnal(Stare &s, int slot, int status, int nivel = -1, int eroare_stare = 0);
+void faraSemnal(Stare &s, int slot, int status, int nivel = -1);
 void pierdut(Stare &s, int slot);
 void refuzat(Stare &s, int slot, const char *apel, int err);
 /* la prinderea unei acordari a cautarii (0.8.0, lib/dvb/hdsscanreguli.h): frecventa intermediara ceruta si cea citita de la

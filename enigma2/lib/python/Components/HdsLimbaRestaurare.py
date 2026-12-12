@@ -34,8 +34,7 @@ CALE = "etc/enigma2/hds-limba-restaurare.json"
 PREFIX_PO = "enigma2-hdsatelit-po-"
 AJUTOR = "hdsatelit-ajutor"
 # recunoasterea textului: programul (cu tesseract si leptonica, ca dependinte) si modelele celor 8 limbi
-OCR = ("hds-ocr", "hds-ocr-modele-lista")
-_MODELE_OCR = set()
+OCR = ("hds-ocr", "hds-ocr-modele")
 BINAR_OCR = "usr/bin/hds-ocr"
 # navigatorul web (NVM, 0.7.7; Eduard 15.11.2026 23:10-23:12: navigatorul si pe Vu+ Solo SE si pe celelalte receptoare MIPS):
 # pe receptoarele unde nu e in imagine (memoria interna mica: Solo SE, Solo2, Zero, Zgemma Star S) omul il cere din meniul
@@ -81,7 +80,6 @@ _CERERI = {"ocr": False, "navigator": False}
 # functiile chemate pe firul interfetei dupa ce navigatorul s-a instalat (ecranul Aplicatii isi reface grila)
 _DUPA_NAVIGATOR = []
 _SESIUNE = [None]
-_CERUTA_LIMBA = [False]
 # fisierele de pe stick citite deja, (cale, marime, mtime): nu se mai citesc pana la bagarea unui stick
 _FOLOSITE = set()
 _STICK = {"ceas": None, "a_doua": False, "legatura": None}
@@ -103,19 +101,6 @@ def _modul(nume):
 
 def _actualizari():
 	return _modul("HdsActualizari")
-
-
-def _politica():
-	try:
-		return _modul("HdsLimbiFeed")
-	except ImportError:
-		# Modulele incarcate dupa cale in probele pe PC.
-		import importlib.util
-		spec = importlib.util.spec_from_file_location("HdsLimbiFeed",
-			os.path.join(os.path.dirname(__file__), "HdsLimbiFeed.py"))
-		m = importlib.util.module_from_spec(spec)
-		spec.loader.exec_module(m)
-		return m
 
 
 def _r():
@@ -225,8 +210,6 @@ def pastreaza(rad="/", limba=None):
 	date = stare(rad)
 	if limba is not None:
 		date["limba"] = limba
-	if PREFIX_PO + _cod(date["limba"]) not in date["pachete"]:
-		_politica().pastreazaCatalog(rad, date["limba"])
 	return pregateste(rad, date)
 
 
@@ -246,28 +229,20 @@ def lipsa(rad="/", limba=None, ocr=False, navigator=False):
 	(traducerea subtitrarilor din imagine o cere), recunoasterea textului; cand navigator e adevarat (omul l-a cerut din
 	Aplicatii), navigatorul web."""
 	date = citeste(rad)
-	limba = _limba(rad) if limba is None else limba
+	limba = limba or _limba(rad)
 	inst = _instalate(rad)
 	nav = [n for n in NAVIGATOR if n not in inst] if navigator and navigatorLipsa(rad) else []
-	ocr_lipsa = [n for n in OCR if n not in inst] if (
-		ocr and not os.access(_c(rad, BINAR_OCR), os.X_OK) and not _peStick(rad)) else []
 	if not _LIMBA.fullmatch(limba):
-		return sorted(set(nav + ocr_lipsa))
+		return nav
 	cod = _cod(limba)
 	po = PREFIX_PO + cod
-	automata = _politica().optiuni(rad)["hds_limbi_feed"]
-	rez = [po] if automata and po not in inst and (
-		not os.path.isfile(_catalog(rad, limba)) or _politica().separate(rad)) else []
-	# Cererile vechi de ajutor raman valabile dupa restaurarea setarilor.
+	rez = [po] if po not in inst and not os.path.isfile(_catalog(rad, limba)) else []
+	# Ajutorul pe limbi se cere numai daca omul il avea deja.
 	for n in (date or {}).get("pachete", []):
 		if n in (AJUTOR, AJUTOR + "-" + cod) and n not in inst:
 			rez.append(n)
-	if automata and _politica().optiuni(rad)["hds_limbi_completari"]:
-		rez += [n for n in _politica().completari(limba) if n not in inst]
-	rez += ocr_lipsa
-	# UNI0212B: modelele OCR cerute separat (ocr adevarat) raman, ca in unire-083; LMB1 nu le cere la schimbarea limbii
-	if ocr:
-		rez += [n for n in _MODELE_OCR if n not in inst]
+	if ocr and not os.access(_c(rad, BINAR_OCR), os.X_OK) and not _peStick(rad):
+		rez += [n for n in OCR if n not in inst]
 	return sorted(set(rez + nav))
 
 
@@ -371,7 +346,7 @@ def _desfacut(strofa, marime):
 		return LOC_FACTOR * marime
 
 
-def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None):
+def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False):
 	"""Aceeasi semnatura si aceleasi fisiere verificate ca la actualizari, cu dependintele din indexurile semnate.
 	Intoarce {"puse": [...], "finale": [...] (nu se mai incearca pana la pornirea urmatoare), "amanat": True cand
 	merita reincercat (fara retea, opkg ocupat), "loc": (trebuie, liber) in octeti cand n-a incaput, "stick": motivul
@@ -412,8 +387,7 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 		if not baza:
 			return stick_rau("baza receptorului nu se știe")
 	conf = P.citesteConf(rad)
-	# LMB1: limba ceruta merge direct in flash, cu verificarea locului de mai jos.
-	pe_stick = conf and P.radacinaNand(rad) and P.idLegat(rad) and not _politica().optiuni(rad)["hds_limbi_feed"]
+	pe_stick = conf and P.radacinaNand(rad) and P.idLegat(rad)
 	lacat = P.ocupaOperatia(rad)
 	if lacat is None:
 		return amanat()
@@ -456,10 +430,6 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 			feed = P.feedSemnat(A, adresa, server, surse, pc, credentiale, deschide)
 		except (OSError, ValueError) as e:
 			return stick_rau(e) if stick else amanat()
-		# Numai completarile limbii alese care chiar exista in indexul semnat al modelului.
-		# Se cer separat de OCR-ul complet (care ar aduce toate cele opt modele).
-		# Ajutorul si modelul OCR sunt optionale: lipsa lor in feed nu refuza catalogul.
-		# lipsa() a cerut deja numai completarile limbii salvate.
 		absente = [n for n in pachete if n not in feed]
 		if stick:
 			# ce nu e in fisier asteapta internetul (nu e final)
@@ -472,8 +442,6 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 				rez["stick"] = "fișierul nu are pachetele cerute"
 			return rez
 		inst = dict(A.instalate(rad, pc))
-		if verifica_feed is not None and not verifica_feed(feed, inst, A):
-			return refuzat('setul de pachete cerut nu este complet in feed')
 		if reinstaleaza:
 			# EPF1: un ecran sters din galerie poate avea inca intrarea opkg.
 			for nume in pachete:
@@ -526,12 +494,7 @@ def _instaleaza(rad, pachete, sursa=None, reinstaleaza=False, verifica_feed=None
 		if A.opkg_ocupat(rad) or _actualizare_in_lucru(A):
 			return amanat()
 		if pe_stick:
-			# STK0612A: garda chiar inainte de opkg: stickul montat, legatura stabila legatura (nu dosar), destinatia opkg
-			# calea reala a stickului; altfel nimic (AS543: o instalare pornita singura scria in memoria interna)
-			oprit = S.destinatieGata(rad)
-			if oprit:
-				print("[HdsLimbaRestaurare] pe stick nu se instaleaza acum: %s" % oprit)
-				return amanat()
+			S.puneDestinatiaOpkg(rad, True)
 			_r()._ruleaza(comanda + ["install", "-d", S.DEST] + cai, 1800)
 			S.dupaInstalare(rad)
 		else:
@@ -599,24 +562,12 @@ def instaleazaDinStick(pachete, rad="/"):
 
 
 def _aleasa():
-	# Cursorul din lista schimba valoarea temporara. Se descarca numai alegerea salvata.
-	return _politica().aleasa()
-
-
-def _asteaptaAlegerea():
-	try:
-		from Components.config import config
-		return bool(config.misc.firstrun.value) and not _CERUTA_LIMBA[0]
-	except (ImportError, AttributeError, KeyError):
-		return False
+	from Components.config import config
+	return config.osd.language.value
 
 
 def _activeaza():
 	from Components.Language import language
-	try:
-		_politica().restaureazaCatalog()
-	except OSError as e:
-		print("[HdsLimbaRestaurare] catalogul pastrat asteapta: %s" % e)
 	aleasa = _aleasa()
 	language.getLanguageList()
 	if aleasa in language.lang and language.getActiveLanguage() != aleasa:
@@ -663,7 +614,7 @@ def _parti(limba, cerute):
 	parti = []
 	if any(n.startswith(PREFIX_PO) for n in cerute):
 		parti.append(_t("limba %s") % numeLimba(limba))
-	if any(n in OCR or n.startswith("hds-ocr-modele-") for n in cerute):
+	if any(n in OCR for n in cerute):
 		parti.append(_t("recunoașterea textului pentru subtitrări"))
 	if any(n in NAVIGATOR for n in cerute):
 		parti.append(_t("navigatorul web"))
@@ -685,14 +636,11 @@ def _probabilLipsa(limba, ocr, rad="/", navigator=False):
 	"""Firul interfetei, fara opkg: ce pare sa lipseasca (catalogul limbii, programul OCR, navigatorul), afara de cele
 	refuzate"""
 	rez = []
-	if _politica().optiuni(rad)["hds_limbi_feed"] and limba and _LIMBA.fullmatch(limba) and not os.path.isfile(_catalog(rad, limba)) \
+	if limba and _LIMBA.fullmatch(limba) and not os.path.isfile(_catalog(rad, limba)) \
 			and PREFIX_PO + _cod(limba) not in _FINALE:
 		rez.append(PREFIX_PO + _cod(limba))
 	if ocr and not os.access(_c(rad, BINAR_OCR), os.X_OK) and not (set(OCR) & _FINALE):
 		rez += list(OCR)
-	if ocr:
-		rez += [n for n in _MODELE_OCR if n not in _FINALE and not os.path.isfile(
-			_c(rad, "usr/share/hds-ocr/tessdata/" + n[len("hds-ocr-modele-"):].replace("-", "_") + ".traineddata"))]
 	if navigator and navigatorLipsa(rad) and not (set(NAVIGATOR) & _FINALE):
 		rez += list(NAVIGATOR)
 	return rez
@@ -728,8 +676,7 @@ class _Ceas:
 		from Components.HdsImportSurse import Lucrare
 		if self.lucrare is not None:
 			return
-		# Inainte de confirmarea asistentului nu aduce OCR/ajutor pentru limba provizorie.
-		aleasa = "" if _asteaptaAlegerea() else _aleasa()
+		aleasa = _aleasa()
 		ocr = _ocrCerut()
 		nav = bool(_CERERI["navigator"])
 		self._anunta(aleasa, ocr, nav)
@@ -772,12 +719,12 @@ class _Ceas:
 			if self.din_nou:
 				self.din_nou = False
 				self.ceas.start(100, True)
-			elif eroare or not rez or rez.get("stare") == "amanat" or _asteaptaAlegerea():
+			elif eroare or not rez or rez.get("stare") == "amanat":
 				self.ceas.start(REPEDE_MS if time.time() < self.repede_pana else REINCERCARE_MS, True)
 
 	def _dupa(self, rez):
 		puse = rez.get("puse") or []
-		if any(n in OCR or n.startswith("hds-ocr-modele-") for n in puse):
+		if set(OCR) & set(puse):
 			try:
 				from Components import HdsOcrSubtitrari
 				HdsOcrSubtitrari.dupaInstalare()
@@ -842,43 +789,6 @@ class _Ceas:
 
 
 _CEAS = []
-_PORNIRE = []
-
-
-def _pastreazaPornirea(limba):
-	# Numai fisiere si legaturi pe disc, fara acces la arborele config.
-	pastreaza(limba=limba)
-	_stick().repara()
-	_mutaInterne()
-
-
-def _mutaInterne():
-	"""STK0612A (AS543): pachetele ajunse pe stick din 0.8.0 care nu merg de acolo (modulele de acces si bibliotecile lor,
-	limbile, ajutorul, OCR-ul, partile imaginii) trec singure in memoria interna cand incap; pe firul pornirii, numai cand nu
-	lucreaza alt opkg si nici actualizarea. Nu arunca."""
-	try:
-		A = _actualizari()
-		if A.opkg_ocupat("/") or _actualizare_in_lucru(A):
-			return None
-	except Exception as e:
-		print("[HdsLimbaRestaurare] mutarea in memoria interna: %r" % (e,))
-		return None
-	try:
-		try:
-			from Components.HdsPluginuriImagine import pacheteImagine
-			imagine = pacheteImagine("/")
-		except Exception:
-			imagine = ()
-		return _stick().mutaInterne(None, imagine)
-	except Exception as e:
-		print("[HdsLimbaRestaurare] mutarea in memoria interna: %r" % (e,))
-		return None
-
-
-def _dupaPastrare(rez, eroare):
-	_PORNIRE[:] = []
-	if eroare:
-		print("[HdsLimbaRestaurare] pastrarea limbii la pornire: %s" % eroare)
 
 
 def porneste(session=None, rezultat_copie=None):
@@ -887,18 +797,15 @@ def porneste(session=None, rezultat_copie=None):
 	if session is not None:
 		_SESIUNE[0] = session
 	aleasa = _aleasa()
-	if not _PORNIRE:
-		from Components.HdsImportSurse import Lucrare
-		_PORNIRE.append(Lucrare(lambda: _pastreazaPornirea(aleasa), _dupaPastrare))
+	pastreaza(limba=aleasa)
+	# NAV8: aplicatiile de pe stick legate iar la pornirea interfetei (stickul poate fi montat altundeva decat data trecuta)
+	_stick().repara()
 	_legaHotplug()
 	if not _CEAS:
 		# limba aleasa fara catalog (actualizare din meniu pe o baza veche, copie pusa pe imaginea mica): des, de la inceput
 		_CEAS.append(_Ceas(repede=not os.path.isfile(_catalog("/", aleasa))))
 	# NAV10: navigatorul care lipseste vine singur la prima incercare a ceasului (dupa ce reteaua e sus)
 	navigatorAutomat()
-	# NAND mic: setul FFmpeg complet vine prin acelasi instalator semnat.
-	from Components import HdsCodecuriFeed
-	HdsCodecuriFeed.porneste()
 
 
 def cereAcum(session=None, spus=False):
@@ -908,29 +815,12 @@ def cereAcum(session=None, spus=False):
 	if session is not None:
 		_SESIUNE[0] = session
 	aleasa = _aleasa()
-	_CERUTA_LIMBA[0] = True
-	# Alegerea este deja salvata in config.osd.language de meniu, asistent sau web.
-	# Fara citirea intregii stari opkg pe firul interfetei.
 	_FINALE.discard(PREFIX_PO + _cod(aleasa))
-	_FINALE.difference_update(_politica().completari(aleasa))
 	if not _CEAS:
 		_CEAS.append(_Ceas(repede=True))
 	if spus:
 		_CEAS[0].anuntat = _parti(aleasa, [PREFIX_PO + _cod(aleasa)])
 	_CEAS[0].grabeste()
-
-
-def cereModelOcr(model):
-	"""Cerere deduplicata pentru limba pistei; acelasi instalator semnat ca la limba interfetei."""
-	if not isinstance(model, str) or not re.fullmatch(r"[a-z]{3}(?:_[a-z]{3,4})?", model):
-		return False
-	pachet = "hds-ocr-modele-" + model.replace("_", "-")
-	if pachet in _MODELE_OCR or pachet in _FINALE:
-		return False
-	_MODELE_OCR.add(pachet)
-	_CERERI["ocr"] = True
-	_porneste_sau_grabeste()
-	return True
 
 
 def cereOcr():
@@ -1036,8 +926,6 @@ def navigatorAutomat(rad="/", grabeste=False):
 	cheama la pornirea interfetei si la fiecare stick pus. Anuntul de inceput si mesajul de sfarsit le da _Ceas, ca la
 	cererea omului. True cand s-a cerut instalarea."""
 	try:
-		if os.path.exists(_c(rad, "/etc/enigma2/hds-navigator-scos")):
-			return False
 		if not navigatorLipsa(rad) or _CERERI["navigator"] or set(NAVIGATOR) & _FINALE:
 			return False
 		S = _stick()

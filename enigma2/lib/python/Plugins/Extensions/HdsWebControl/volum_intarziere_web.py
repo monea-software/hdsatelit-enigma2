@@ -20,19 +20,19 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/volume-delay                       setarile, placa, canalul si pista de acum
-#   POST /api/volume-delay-set?pas=1..10&afisare=1..10&mut=0..10&loc=dreapta|mijloc&numar=da|nu&canal=da|nu&egal=oprit|usor|puternic&hdmi=0..500&optic=0..500
+#   GET  /api/volum-intarziere                       setarile, placa, canalul si pista de acum
+#   POST /api/volum-intarziere-seteaza?pas=1..10&afisare=1..10&mut=0..10&loc=dreapta|mijloc&numar=da|nu&canal=da|nu&egal=oprit|usor|puternic&hdmi=0..500&optic=0..500
 #                                 &pista=-250..250&uita=volume
 #                                 (egal pe Broadcom: oprit si iesirile driverului, hdmi|spdif|dac)
 #                                                oricare dintre ele; toate verificate inainte de orice schimbare
-#   GET  /volume-delay                           pagina
+#   GET  /volum-intarziere                           pagina
 # Nu se schimba nimic cat e deschis pe televizor ecranul „Volum și întârziere” sau ecranul AUDIO.
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; citirile sunt un fisier mic din /proc, scrierile cel mult
 # cateva comenzi in /proc/msp/sound0. Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul
 # lor (S = Components.HdsSetariSunet), config-ul, SystemInfo, sesiunea si fisierul de setari.
 
-ARGUMENTE = ("pas", "pas_lung", "afisare", "mut", "loc", "numar", "canal", "egal", "hdmi", "optic", "ac3", "pcm", "pista", "uita")
+ARGUMENTE = ("pas", "pas_lung", "afisare", "mut", "loc", "numar", "canal", "egal", "hdmi", "optic", "pista", "uita")
 MAX_VALOARE = 12
 ECRANE_OCUPATE = ("AudioSelection",)
 SETUP_OCUPAT = "hds_setari_sunet"
@@ -104,8 +104,6 @@ def ocupat(sesiune):
 
 def _element(cfg, atribut):
 	try:
-		if atribut.startswith("av."):
-			return getattr(cfg.av, atribut[3:])
 		return getattr(cfg.hds_setari_sunet, atribut)
 	except Exception:
 		return None
@@ -136,7 +134,7 @@ def _rand(cheie, element, eticheta, descriere):
 
 
 def stare(S=None, cfg=None, sesiune=None, si=None):
-	"""Pentru GET /api/volume-delay."""
+	"""Pentru GET /api/volum-intarziere."""
 	S = _s(S)
 	cfg = _cfg(cfg)
 	si = _sistem(si)
@@ -178,7 +176,7 @@ def _valoareNoua(cheie, el, text, S):
 
 
 def seteaza(argumente, S=None, cfg=None, sesiune=None, configfile=None, si=None):
-	"""POST /api/volume-delay-set. Toate valorile primite trebuie sa fie bune, altfel nu se schimba nimic."""
+	"""POST /api/volum-intarziere-seteaza. Toate valorile primite trebuie sa fie bune, altfel nu se schimba nimic."""
 	S = _s(S)
 	cfg = _cfg(cfg)
 	si = _sistem(si)
@@ -261,7 +259,7 @@ def rute(baza, resource, sesiune=None, S=None, cfg=None, configfile=None, si=Non
 			return None
 
 	class StareResource(baza):
-		"""GET /api/volume-delay: numai citire."""
+		"""GET /api/volum-intarziere: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -282,21 +280,21 @@ def rute(baza, resource, sesiune=None, S=None, cfg=None, configfile=None, si=Non
 			return self.render_POST(request)   # numai cu ?token= (scripturi); din browser poarta cere POST
 
 	class PaginaResource(resource.Resource):
-		"""GET /volume-delay: pagina „Volum și întârziere”."""
+		"""GET /volum-intarziere: pagina „Volum și întârziere”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"volume-delay": StareResource(),
-		b"volume-delay-set": SeteazaResource(),
+		b"volum-intarziere": StareResource(),
+		b"volum-intarziere-seteaza": SeteazaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /audio, /languages si /video."""
+	"""Aceeasi poarta ca /sunet, /limbi si /video."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
 		request.setResponseCode(403)
@@ -451,7 +449,7 @@ function arata(d){
   if(d.ocupat){ mesaj(d.ocupat, true); }
 }
 function citeste(){
-  return cerere("/api/volume-delay").then(function(d){
+  return cerere("/api/volum-intarziere").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi setările sunetului."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -459,7 +457,7 @@ function citeste(){
 }
 function trimite(q){
   mesaj("Se trimite...");
-  return cerere("/api/volume-delay-set", "POST", q).then(function(d){
+  return cerere("/api/volum-intarziere-seteaza", "POST", q).then(function(d){
     mesaj(d.message, !d.result);
     if(d.randuri){ schimbat = false; arata(d); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });

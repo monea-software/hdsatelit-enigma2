@@ -311,7 +311,6 @@ def inainteDeReconfigurare(sloturi):
 	"""din SecConfigure.update(), inainte de sec.clear(): perechile (pozitie, comanda) stiute acum de nucleu, {slot: pereche}.
 	clear() (sec.cpp) le pune pe -1 fara nicio urma, iar urmatorul zap pleca cu plecarea nestiuta: comanda spre satelitul
 	pe care antena era deja si "Antena se roteste" pe tot timpul arcului (17.10, dupa iesirea din meniul antenei)."""
-	_reconfigurat()
 	try:
 		return pozitie().perechiNucleu(sloturi)
 	except Exception as e:
@@ -319,19 +318,8 @@ def inainteDeReconfigurare(sloturi):
 		return {}
 
 
-def _reconfigurat():
-	"""PRF0212C: amprentele plafonului, ale modelului si ale transponderelor (Components/HdsMotorPlafon) se fac din nou
-	numai dupa o reconfigurare a tunerelor, nu la fiecare bataie"""
-	try:
-		from Components import HdsMotorPlafon
-		HdsMotorPlafon.reconfigurat()
-	except Exception as e:
-		T.jurnal("plafonul motorului dupa reconfigurarea tunerelor: %r" % (e,))
-
-
 def dupaReconfigurare(perechi):
 	"""din SecConfigure.update(), la sfarsit: perechile luate de inainteDeReconfigurare inapoi in nucleu"""
-	_reconfigurat()
 	if not perechi:
 		return
 	try:
@@ -500,8 +488,6 @@ class PozitieMotor(object):
 		# intai) si programul notat ultima data pe fiecare slot (o data pe program)
 		self._invatate = {}
 		self._invatat_program = {}
-		self._locale = T.ReferinteLocale(os.path.dirname(fisier) or ".")
-		self._amprente_ref = {}
 		# readucerea: sirul de acum pe fiecare slot, mutarea pornita de ultima incercare (tinta, ora in ms) si motivul
 		# opririi spus ultima data in jurnal
 		self._readuceri = {}
@@ -670,7 +656,6 @@ class PozitieMotor(object):
 			self._t.start(BATAIE_MS, True)
 
 	def _bate(self):
-		self._locale.cere()
 		sec = T.controlSec()
 		if sec is None:
 			return
@@ -722,46 +707,23 @@ class PozitieMotor(object):
 		except Exception:
 			return
 		if tp and tp.get("orbital_position") == orbital:
-			self._invataTp(orbital, tp, slot=slot)
+			self._invataTp(orbital, tp)
 
-	def _invataTp(self, orbital, tp, slot=None):
-		if slot is not None:
-			self._verificaAmprentaReferinte(slot)
+	def _invataTp(self, orbital, tp):
 		lista = [x for x in self._invatate.get(orbital, []) if not _acelasiTp(x, tp)]
 		self._invatate[orbital] = ([dict(tp)] + lista)[:REFERINTE_TINUTE]
-		# Apelantii ajung aici numai dupa lock: program blocat cu motorul oprit, sau verificare prinsa.
-		# Nicio pozitie si nicio comanda nu intra in fisierul separat al referintelor.
-		if slot is not None:
-			curat = T.transponderReferinta(tp, orbital, slot)
-			semn = self._amprente_ref.get(slot)
-			if curat and semn:
-				self._locale.cere(referinta=dict(slot=slot,sat=orbital,tp=curat,ora=T.acumPerete(),amprenta=semn))
-
-	def _verificaAmprentaReferinte(self, slot):
-		semn = T.amprentaReferinte(slot)
-		vechi = self._amprente_ref.get(slot)
-		if vechi is not None and vechi != semn:
-			self._invatate.clear()
-			self._invatat_program.clear()
-		self._amprente_ref[slot] = semn
-		return semn
 
 	def _referinte(self, slot, sat, tp_canal):
 		"""cel mult REFERINTE_MAX transpondere ale satelitului de incercat, fara cel al canalului: intai cele prinse cel
 		mai recent, apoi din lista satelitului, in ordinea ocolirii (orizontale, DVB-S cu rata mare)"""
 		if REFERINTE_MAX <= 0:
 			return []
-		semn = self._verificaAmprentaReferinte(slot)
-		self._locale.cere()
-		baza_locala = self._locale.baza
 		# un transponder care are un geaman pe alt satelit al motorului (aceeasi polarizare, frecventa si rata) s-ar
 		# prinde si cu antena oprita acolo: nu dovedeste nimic, deci nu e referinta. Listele celorlalti sateliti se
 		# citesc o singura data, numai cand chiar e de judecat un transponder (bucla principala nu are voie sa stea)
 		vecini = []
 
 		def bun(tp, alese):
-			if tp.get("orbital_position") != sat:
-				return False
 			if (tp_canal and _acelasiTp(tp, tp_canal)) or any(_acelasiTp(tp, x) for x in alese):
 				return False
 			cheie = _cheieTp(sat, tp)
@@ -769,53 +731,20 @@ class PozitieMotor(object):
 					self._esecuri_ref.get(cheie, 0) >= REFERINTA_ESECURI_MOARTA)):
 				return False
 			if not vecini:
-				vecine = _transpondereVecine(slot, sat)
-				# Si catalogul vecin poate fi gol: un geaman din lamedb ramane ambiguu.
-				for orbital, _nume in T.sateliti(slot):
-					if orbital == sat:
-						continue
-					for x in baza_locala.get(orbital, ()):
-						try:
-							vecine.setdefault((int(x["polarisation"]), int(x["frequency"])//1000), []).append(
-								(int(x["frequency"]), int(x["symbol_rate"])))
-						except (KeyError,TypeError,ValueError):
-							continue
-				vecini.append(vecine)
+				vecini.append(_transpondereVecine(slot, sat))
 			return not _areGeaman(tp, vecini[0])
 		alese = []
-		for x in self._invatate.get(sat, []):
-			tp = T.transponderReferinta(x, sat, slot)
-			if tp and bun(tp, alese):
+		for tp in self._invatate.get(sat, []):
+			if bun(tp, alese):
 				alese.append(tp)
 				if len(alese) >= REFERINTE_MAX:
 					return alese
-		for r in self._locale.invatate:
-			if r["slot"] != slot or r["sat"] != sat or not semn or r["amprenta"] != semn or not 0 <= T.acumPerete() - r["ora"] <= T.REFERINTE_VARSTA_S:
-				continue
-			tp = T.transponderReferinta(r["tp"], sat, slot)
-			if tp and bun(tp, alese):
-				alese.append(tp)
-				if len(alese) >= REFERINTE_MAX:
-					return alese
-		for x in sorted(T.transpondereBune(sat, slot) or [], key=_ordineReferinta):
-			tp = T.transponderReferinta(x, sat, slot)
-			if tp and bun(tp, alese):
+		for tp in sorted(T.transpondereBune(sat, slot) or [], key=_ordineReferinta):
+			if bun(tp, alese):
 				alese.append(tp)
 				if len(alese) >= REFERINTE_MAX:
 					break
-		if len(alese) < REFERINTE_MAX:
-			for x in sorted(baza_locala.get(sat, ()), key=_ordineReferinta):
-				tp = T.transponderReferinta(x, sat, slot)
-				if tp and bun(tp, alese):
-					alese.append(tp)
-					if len(alese) >= REFERINTE_MAX:
-						break
 		return alese
-
-	def _asteaptaReferinte(self):
-		# Prima citire de disc nu inseamna catalog gol. Se reincearca la bataia obisnuita, cel mult cat o
-		# prindere de referinta; un disc blocat nu suspenda readucerea fara limita.
-		return REFERINTE_MAX > 0 and self._locale.pregatire and T.acum() - self._locale.pornita_la < VERIFICARE_PRINDERE_S
 
 	def _dupaZap(self, slot, orbital, program, acum):
 		"""True cand pierderea incepe la un zap fara mutarea antenei, de pe un canal blocat pe acelasi satelit: ultima
@@ -920,8 +849,6 @@ class PozitieMotor(object):
 			return
 		if p.get("zap_la") is not None and acum - p["zap_la"] < ZAP_PRINDERE_S:
 			return
-		if self._asteaptaReferinte():
-			return
 		del self.plasa[slot]
 		if self._plasaLaVerificare(sec, slot):
 			return
@@ -987,8 +914,6 @@ class PozitieMotor(object):
 			return   # judecata deja
 		if sosire == 1 and oprit_de < SOSIRE_ASTEPTARE_MS:
 			return   # semnalul mai poate veni (nucleul acordeaza din nou dupa oprire); se judeca mai tarziu
-		if sosire == 1 and not (pe_slot and semnal) and self._asteaptaReferinte():
-			return
 		self._judecate[slot] = (la, cmd, pornire)
 		r = self._reluare
 		a_reluarii = r is not None and r["slot"] == slot and r["la"] == la and r["pornita_la"] is not None and \
@@ -1344,8 +1269,6 @@ class PozitieMotor(object):
 		return None
 
 	def _incearca(self, sec, slot, e, acum):
-		if e["fel"] == "televizor" and self._asteaptaReferinte():
-			return
 		if getattr(sec, "hdsReaduceAntena", None) is None:
 			self._readucere_lipsa = True
 			T.jurnal("nucleul nu are hdsReaduceAntena; antena nu se readuce dupa pierderea semnalului")
@@ -2068,7 +1991,7 @@ class PozitieMotor(object):
 		e["urmatoarea_la"] = acum + pas
 		e["ultima"] = {"faza": "verificare_prins", "tp_text": text, "dupa_ms": dupa_ms}
 		e.pop("dupa_sosire", None)
-		self._invataTp(e["sat"], tp, slot=slot)
+		self._invataTp(e["sat"], tp)
 		T.jurnal("tunerul %s: verificarea %d a prins %s dupa %.1f s: antena e pe %s, transponderul canalului nu emite acum; "
 			"nicio rotire, programul porneste iar; urmatoarea verificare peste %d s" % (T.numeTuner(slot), v["n"], text,
 			dupa_ms / 1000.0, _gradeText(e["sat"]), pas))
@@ -2583,8 +2506,7 @@ def _transponderOcolire(bune):
 	"""transponderul ocolirii: intai unul orizontal (18 V tot drumul: motorul merge pe 18 V si semnalul vine cand antena
 	ajunge; pe unul vertical nucleul tine 18 V cat drumul cel mai lung, apoi trece pe 13 V), DVB-S cu rata mare cand se
 	poate (T.alegeTransponder); fara orizontale, cel ales ca la Mergi la satelit"""
-	orizontale = T._ListaTp(tp for tp in bune or [] if tp.get("polarisation") == 0)
-	orizontale.prinse = sum(1 for tp in list(bune or [])[:getattr(bune, "prinse", 0)] if tp.get("polarisation") == 0)
+	orizontale = [tp for tp in bune or [] if tp.get("polarisation") == 0]
 	return T.alegeTransponder(orizontale) or T.alegeTransponder(bune)
 
 

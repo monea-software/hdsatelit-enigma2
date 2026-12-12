@@ -5,7 +5,7 @@
 # HDSatelit 0.7.5: ecranul „Montarea discurilor” (Meniu > Înregistrări și stocare). Pe fiecare rand un stick, un hard disk
 # USB/SATA sau un card SD, cu locul lui din /media. OK deschide o singura lista: locurile de montare (Automat, /media/hdd,
 # /media/usb, /media/usb2.., /media/mmc, numele etichetei), apoi „Demontează” sau „Montează la loc”. Nimic de confirmat:
-# alegerea se aplica pe loc si ramane si dupa repornire. Logica (si pagina web /mount-disks) e in
+# alegerea se aplica pe loc si ramane si dupa repornire. Logica (si pagina web /montare-discuri) e in
 # Components/HdsMontareDiscuri.py; citirea discurilor merge pe un fir, cu termen (HarddiskSetup.HdsDiscCitire).
 # 0.7.8 (MDP): discul de pe care porneste imaginea are randul Discul de pornire, fara alegeri; OK si nota de jos spun
 # de ce ramane montat si unde se salveaza inregistrarile.
@@ -145,8 +145,6 @@ class HdsMontareDiscuri(Screen):
 			if valoare == r["ales"]:
 				eticheta += "  " + _("(ales acum)")
 			alegeri.append((eticheta, (M.LOC, valoare)))
-		if r.get("schimb_hdd"):
-			alegeri.append((M.textSchimbHdd(r), (M.SCHIMB_HDD, None)))
 		if r["poate_demonta"]:
 			alegeri.append((_("Demontează (poți scoate discul în siguranță)"), (M.DEMONTARE, None)))
 		if r["poate_monta"]:
@@ -160,7 +158,7 @@ class HdsMontareDiscuri(Screen):
 		if not ales:
 			return
 		fel, nume = ales[1]
-		bun, mesaj = M.porneste(fel, r["dispozitiv"], nume, **({"oferta": r.get("oferta", "")} if fel == M.LOC else {}))
+		bun, mesaj = M.porneste(fel, r["dispozitiv"], nume)
 		if not bun:
 			self.session.open(MessageBox, mesaj, MessageBox.TYPE_ERROR)
 			return

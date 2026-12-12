@@ -20,7 +20,7 @@
 # imaginii; inainte se face copia de siguranta (HdsEditorSateliti.scrie). Fara nimic de adaugat nu se scrie nimic.
 # Fara intrebare (regula 1f): nu se pierde nimic si nu e nimic de hotarat; satelitii fara canale si fara tuner NU se
 # pun singuri (omul poate vrea o lista scurta): pentru ei e randul "Pune la loc satelitii din imagine" din editorul de
-# canale (TV, Avansat) si butonul din pagina web /channel-editor (Mod avansat, Sateliți).
+# canale (TV, Avansat) si butonul din pagina web /editor-canale (Mod avansat, Sateliți).
 #
 # LISTA IMAGINII: tuxbox-common pune numai /etc/tuxbox/satellites.xml (restul sunt legaturi), deci o lista straina scrisa
 # acolo o pierdea. Din 0.7.5 reteta pune si o copie, COPIE_IMAGINE, pe care n-o atinge nicio lista de canale. Pana la
@@ -38,7 +38,7 @@
 # data (fara STARE) toate transponderele imaginii sunt noi: listele vechi primesc ce le lipseste o data. Fara intrebare
 # (regula 1f): se adauga numai, la satelitii omului, cu copie de siguranta; satelitii si transponderele lui raman.
 # Pentru cine vrea lista imaginii intreaga, in locul celei a lui: "Inapoi la lista imaginii" (editorul de canale de
-# pe televizor, Avansat, cu intrebare; pagina web /channel-editor, Sateliți, se scrie la "Salvează satellites.xml"),
+# pe televizor, Avansat, cu intrebare; pagina web /editor-canale, Sateliți, se scrie la "Salvează satellites.xml"),
 # cu copia de siguranta a listei omului.
 #
 # SATELITII STERSI NU MAI REVIN (0.7.7, 16.11.2026, SAT; forum 1588 lme, cererea lui Eduard 06:32 "A sters, nu mai
@@ -66,20 +66,12 @@
 # cele de la tunere: o stergere veche nu revine. Fara intrebare (regula 1f): nu se pierde nimic si nu e nimic de ales.
 # Ordinea citirilor, cea mai ieftina intai: settings, lamedb numai cu motor, lista imaginii numai cand lipseste ceva.
 #
-# SVG0412A: un satelit prezent, golit de o lista externa, primeste transponderele canonice chiar cu STARE calda.
-# STARE continua sa apere stergerile individuale la satelitii partiali. Pentru golirea deliberata, editorul nu are
-# marker: acceptam conservator numai replay-ul exact al stergerilor din ultima copie de siguranta. Amprentele
-# elementelor goale astfel recunoscute raman in STARE.goi, inclusiv dupa rotirea copiilor. Ele expira cand elementul
-# se schimba sau nu mai este gol. Octeti externi identici cu rezultatul editorului nu se pot deosebi de intentia lui.
-# Nici copia, nici acest XML nu sunt dovezi de receptie sau de pozitie a antenei.
-#
 # Nimic de aici nu ridica exceptii spre NimManager (e chemat din NimManager.__init__, la pornirea enigma2).
 # Nimic din enigma2 la incarcare: modulul se probeaza pe PC.
 
 import os
 import re
 import zlib
-import tempfile
 
 try:
 	from Components import HdsEditorCanaleDate as D
@@ -87,7 +79,6 @@ except ImportError:  # pe PC, in probe
 	import HdsEditorCanaleDate as D
 
 COPIE_IMAGINE = "/usr/share/hdsatelit/satellites-imagine.xml"
-SATBASE_IMAGINE = "/usr/share/tuxbox/satbase.xml"
 LAMEDB = "/etc/enigma2/lamedb"
 LAMEDB5 = "/etc/enigma2/lamedb5"
 SETARI = "/etc/enigma2/settings"
@@ -432,7 +423,7 @@ def cale_imagine(activ=None, copie=None):
 	(lista straina pusa in /etc/enigma2). None cand nu e niciuna (lista straina a scris chiar peste /etc/tuxbox, pe o
 	imagine fara copie)."""
 	activ = activ or D.cale_sateliti()
-	for c in ((copie,) if copie else (SATBASE_IMAGINE, COPIE_IMAGINE, D.SATELITI)):
+	for c in ((copie,) if copie else (COPIE_IMAGINE, D.SATELITI)):
 		if c and os.access(c, os.R_OK) and not _acelasi(c, activ):
 			return c
 	return None
@@ -531,7 +522,7 @@ def identitati(sateliti):
 	return rez
 
 
-def adauga_transpondere_noi(sateliti, imagine, cunoscute, goi=()):
+def adauga_transpondere_noi(sateliti, imagine, cunoscute):
 	"""Transponderele din `imagine` care nu sunt in `cunoscute` (identitati), puse la satelitii pe care `sateliti` ii
 	are deja (numai cele care lipsesc dupa regula dublurilor). -> [(pozitie, frecventa kHz, polarizare)] puse"""
 	puse = []
@@ -541,203 +532,21 @@ def adauga_transpondere_noi(sateliti, imagine, cunoscute, goi=()):
 			continue
 		for tp in si.transpondere:
 			i = tp._identitate()
-			if i is None or ((p,) + i in cunoscute and p not in goi):
+			if i is None or (p,) + i in cunoscute:
 				continue
 			if sateliti.adauga_transponder_din(p, tp) is not None:
 				puse.append((p, i[1], i[0]))
 	return puse
 
 
-def _pozitii_goale(cale):
-	"""Citire fara arbore de obiecte, cu validarea XML inclusiv pe calea SXE calda."""
-	from xml.parsers import expat
-	parser = expat.ParserCreate()
-	adancime, sat, goi = [0], [None, None, False], set()
-	def inceput(tag, atr):
-		adancime[0] += 1
-		if tag == "sat" and adancime[0] == 2:
-			sat[:] = [_poz(atr.get("position")), adancime[0], False]
-		elif tag == "transponder" and sat[1] is not None and adancime[0] == sat[1] + 1:
-			sat[2] = True
-	def sfarsit(tag):
-		if tag == "sat" and adancime[0] == sat[1]:
-			if sat[0] is not None and not sat[2]:
-				goi.add(sat[0])
-			sat[:] = [None, None, False]
-		adancime[0] -= 1
-	def refuza_dtd(*args):
-		raise ValueError("DTD in lista satelitilor")
-	parser.StartElementHandler, parser.EndElementHandler = inceput, sfarsit
-	parser.StartDoctypeDeclHandler = refuza_dtd
-	with open(cale, "rb") as stream:
-		parser.ParseFile(stream)
-	return goi
-
-
-def _goi_de_completat(cale, stare, goi):
-	"""Exceptia conservatoare pentru golirea din editor, fara a intercepta scrierile lui.
-	O copie oarecare nu ajunge: stergerea prin API-ul real trebuie sa reproduca elementul gol octet cu octet.
-	Retinem numai elementele goale recunoscute astfel; alte schimbari independente nu le anuleaza preferinta.
-	"""
-	import hashlib
-	import json
-	S = _S()
-	marker = stare + ".goi"
-	try:
-		with open(marker, "rb") as stream:
-			saved = json.loads(stream.read(512 * 1024))
-		vechi = saved.get("goi", {}) if saved.get("versiune") == 1 else {}
-		if not isinstance(vechi, dict):
-			vechi = {}
-	except (OSError, ValueError, AttributeError):
-		vechi = {}
-	if not goi and not vechi:
-		return set(), None
-	sateliti = S.citeste(cale)
-	# Lista poate fi rescrisa intre parsarea rapida si aceasta citire.
-	goi = {s.poz for s in sateliti.lista if s.poz in goi and not s.transpondere}
-	def semn(sat, lista):
-		parti = []
-		sat._text(parti, lista.codare)
-		return hashlib.sha256("".join(parti).encode(lista.codare, lista._erori)).hexdigest()
-	amprente = {str(p): semn(sateliti.gaseste(p), sateliti) for p in goi}
-	pastrate = {p: amprente[p] for p in amprente if vechi.get(p) == amprente[p]}
-	if goi - set(int(p) for p in pastrate):
-		copii = S.lista_copii(S.dosar_copii(cale))
-		if copii:
-			try:
-				inainte = S.citeste(copii[0][1])
-				for p in goi:
-					s = inainte.gaseste(p)
-					if s is not None and s.transpondere:
-						for cheie, _tp in list(s.chei()):
-							inainte.sterge_transponder(p, cheie)
-						if semn(s, inainte) == amprente[str(p)]:
-							pastrate[str(p)] = amprente[str(p)]
-			except (S.Eroare, OSError):
-				pass
-	if pastrate != vechi:
-		# Daca dovada nu poate fi pastrata, nu riscam sa anulam preferinta la pornirea urmatoare.
-		S._scrie_sigur(marker, json.dumps({"versiune": 1, "goi": pastrate}, sort_keys=True).encode("ascii"))
-	return goi - set(int(p) for p in pastrate), sateliti._original
-
-
-def _fec1_cheie(position, values):
-	"""Only the three old image rows; never infer a correction from frequency alone."""
-	try:
-		if int(position) % 3600 != 3550:
-			return None
-		expected = {"frequency": 12564000, "symbol_rate": 35300000, "polarization": 1,
-			"system": 1, "modulation": 2, "pls_mode": 1, "pls_code": 131070}
-		if any(int(values.get(k, -999)) != v for k, v in expected.items()):
-			return None
-		isi = int(values.get("is_id", -1))
-		if isi in (1, 3, 5) and int(values.get("t2mi_plp_id", -1)) == -1:
-			return str(isi)
-	except (TypeError, ValueError):
-		pass
-	return None
-
-
-def _fec1_lamedb(data, streams):
-	"""Change just the FEC field, preserving every other byte of lamedb 3/4/5."""
-	version = re.match(br"eDVB services /([345])/", data)
-	if not version:
-		return data
-	v = int(version.group(1))
-	pattern = (br"(?m)^(t:[^,\r\n]+,s:)([-0-9:]+)" if v == 5 else
-		br"(?m)^([ \t]+s )([-0-9:]+)")
-	def replace(match):
-		parts = match.group(2).split(b":")
-		offset = 0 if v == 3 else 1
-		try:
-			if len(parts) < 13 + offset or int(parts[3]) != 3:
-				return match.group(0)
-			values = dict(zip(("frequency", "symbol_rate", "polarization"), parts[:3]))
-			for key, index in (("system", 6), ("modulation", 7), ("is_id", 10), ("pls_code", 11), ("pls_mode", 12)):
-				values[key] = parts[index + offset]
-			if len(parts) > 13 + offset:
-				values["t2mi_plp_id"] = parts[13 + offset]
-			if _fec1_cheie(parts[4], values) not in streams:
-				return match.group(0)
-		except (ValueError, IndexError):
-			return match.group(0)
-		parts[3] = b"2"
-		return match.group(1) + b":".join(parts)
-	if v in (3, 4):
-		body, separator, tail = data.partition(b"\nend")
-		return re.sub(pattern, replace, body) + separator + tail
-	return re.sub(pattern, replace, data)
-
-
-def migreaza_fec1(cale, copie, lamedb=None, stare=None):
-	"""One-shot old image FEC migration, independent of the v1 identity-only merge state.
-	Persist the old/new image FECs, including on receivers upgraded from .hds3.
-	A later user change is never applied again. Backup or write failure leaves no marker.
-	"""
-	import json
-	import stat
-	S = _S()
-	marker = (stare or cale_stare(cale)) + ".fec1"
-	try:
-		with open(marker, "r") as stream:
-			saved = json.load(stream)
-		if saved.get("version") == 1 and saved.get("image_fec") == 2 and saved.get("streams") == ["1", "3", "5"]:
-			return False
-	except (OSError, ValueError, AttributeError):
-		pass
-	image = S.citeste(copie)
-	sat = image.gaseste(3550)
-	streams = set()
-	if sat is not None:
-		for tp in sat.transpondere:
-			key = _fec1_cheie(3550, dict(tp.atribute))
-			if key is not None and tp.get("fec_inner") == "2":
-				streams.add(key)
-	if streams != set(("1", "3", "5")):
-		return False  # The installed image must first contain the confirmed correction.
-	user = S.citeste(cale)
-	sat = user.gaseste(3550)
-	changed = False
-	if sat is not None:
-		for tp in sat.transpondere:
-			if _fec1_cheie(3550, dict(tp.atribute)) in streams and tp.get("fec_inner") == "3":
-				tp._pune("fec_inner", "2")
-				changed = True
-	if changed:
-		S.scrie(user, cale)
-	db_changed = False
-	db = lamedb or LAMEDB
-	for path in (db, os.path.join(os.path.dirname(db), "lamedb5")):
-		data = _citeste_octeti(path)
-		if data is None:
-			continue
-		updated = _fec1_lamedb(data, streams)
-		if updated == data:
-			continue
-		backup = path + ".hds-fec1.bak"
-		if not os.path.exists(backup):
-			S._scrie_sigur(backup, data, stat.S_IMODE(os.stat(path).st_mode))
-		if _citeste_octeti(path) != data:
-			raise IOError("channel database changed during FEC migration")
-		S._scrie_sigur(path, updated, stat.S_IMODE(os.stat(path).st_mode))
-		db_changed = True
-	os.makedirs(os.path.dirname(marker), exist_ok=True)
-	S._scrie_sigur(marker, json.dumps({"version": 1, "position": 3550, "frequency": 12564000,
-		"symbol_rate": 35300000, "old_fec": 3, "image_fec": 2, "streams": sorted(streams)}).encode("ascii"))
-	if changed or db_changed:
-		_jurnal("FEC 5W: old image rows migrated once; XML/database backups preserved")
-	return db_changed
-
-
-def uneste_la_pornire(cale=None, copie=None, lamedb=None, setari=SETARI, stare=None, detalii=False, la_baza_schimbata=None):
+def uneste_la_pornire(cale=None, copie=None, lamedb=None, setari=SETARI, stare=None, detalii=False):
 	"""Din NimManager.readTransponders, inainte de eDVBDB.readSatellites: satelitii omului primesc transponderele noi ale
 	listei imaginii (unire, o singura scriere, cu copie de siguranta). Din 0.8.0 (KGW9) se pun la loc din lista imaginii
 	si satelitii folositi (porturile/LNB-urile active din `setari`; cu un tuner pe motor si pozitiile cu canale din
 	`lamedb`) care lipsesc si nu sunt sterse de om (STERSE); un satelit sters de om ramane lipsa (vezi antetul). Nu ridica
 	niciodata. -> pozitiile satelitilor pusi; cu detalii=True (pozitiile, transpondere puse: [(poz, kHz, pol)])"""
 	try:
-		puse, tp = _uneste(cale, copie, lamedb, setari, stare, la_baza_schimbata)
+		puse, tp = _uneste(cale, copie, lamedb, setari, stare)
 	except Exception as e:
 		_jurnal("unirea cu lista imaginii nu a mers: %r" % (e,))
 		puse, tp = [], []
@@ -778,9 +587,8 @@ def _folosite_lipsa(are, cale_im, setari, lamedb):
 	return folosite - are - sterse
 
 
-def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
+def _uneste(cale, copie, lamedb, setari, stare=None):
 	cale = cale or D.cale_sateliti()
-	pregateste_lista(cale, copie)
 	if not os.access(cale, os.R_OK):
 		return [], []                     # fara fisier nucleul nu are sateliti oricum; nu e cazul unei liste scurtate
 	are = D.citeste_sateliti(cale)       # repede: numai etichetele <sat>
@@ -789,23 +597,17 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 	cale_im = cale_imagine(cale, copie)
 	if cale_im is None:
 		return [], []
-	stare = stare or cale_stare(cale)
-	goi, vazut_goi = _goi_de_completat(cale, stare, _pozitii_goale(cale))
-	try:
-		if migreaza_fec1(cale, cale_im, lamedb, stare) and la_baza_schimbata is not None:
-			la_baza_schimbata()
-	except Exception as error:
-		_jurnal("FEC migration postponed: %s" % type(error).__name__)
 	# KGW9 (0.8.0): satelitii folositi care lipsesc si nu sunt stersi de om se pun la loc (vezi antetul)
 	sat_lipsa = _folosite_lipsa(set(are), cale_im, setari, lamedb)
 	if sat_lipsa:
 		# numai ce are lista imaginii (citirea ieftina, etichetele <sat>): altfel nimic de pus si nicio citire intreaga
 		sat_lipsa &= set(D.citeste_sateliti(cale_im))
 	# transponderele noi: numai cand copia imaginii s-a schimbat de la unirea de dinainte (primul rand din STARE)
+	stare = stare or cale_stare(cale)
 	semn = _semn(cale_im)
 	cap = _citeste_stare(stare, intreaga=False)
 	tp_de_vazut = cap is None or not semn or cap["semn"] != semn
-	if not sat_lipsa and not tp_de_vazut and not goi:
+	if not sat_lipsa and not tp_de_vazut:
 		return [], []
 	vechi = None
 	date_im = crc = None
@@ -818,7 +620,7 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 		if vechi is not None and vechi["crc"] == crc:
 			_scrie_stare(stare, semn, crc, vechi["ids"])   # acelasi cuprins, alta ora (pachetul pus din nou)
 			tp_de_vazut = False
-			if not sat_lipsa and not goi:
+			if not sat_lipsa:
 				return [], []
 	S = _S()
 	if tp_de_vazut:
@@ -839,17 +641,8 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 		sateliti = S.citeste(cale)
 	except S.Eroare:
 		return [], []
-	if S._bine_format(sateliti._original) is False or S._bine_format(imagine._original) is False:
-		return [], []
-	# Clasificarea intentiei apartine exact fotografiei citite, nu altei liste instalate/salvate intre timp.
-	if vazut_goi != sateliti._original:
-		goi = set()
-	else:
-		goi &= {s.poz for s in sateliti.lista if not s.transpondere}
 	puse = adauga_din(sateliti, imagine, sat_lipsa) if sat_lipsa else []
-	# Calea calda repara numai satelitii goi; lista partiala isi pastreaza identitatile sterse.
-	cunoscute = ((vechi or {}).get("ids") or set()) if tp_de_vazut else identitati(imagine)
-	tp = adauga_transpondere_noi(sateliti, imagine, cunoscute, goi) if tp_de_vazut or goi else []
+	tp = adauga_transpondere_noi(sateliti, imagine, (vechi or {}).get("ids") or set()) if tp_de_vazut else []
 	copia = None
 	if puse or tp:
 		copia = S.scrie(sateliti, cale)  # Eroare: STARE ramane veche, se incearca din nou la urmatoarea pornire
@@ -862,42 +655,6 @@ def _uneste(cale, copie, lamedb, setari, stare=None, la_baza_schimbata=None):
 		_jurnal("%s: %d transpondere noi din lista imaginii (%s); copia: %s" %
 			(cale, len(tp), ", ".join("%d:%d:%d" % x for x in tp[:20]) + (" ..." if len(tp) > 20 else ""), copia))
 	return puse, tp
-
-
-def pregateste_lista(cale=None, copie=None):
-	"""First boot after the package stopped owning /etc: never replace an existing user list."""
-	cale = cale or D.cale_sateliti()
-	if os.path.lexists(cale):
-		return False
-	source = copie or SATBASE_IMAGINE
-	temporary = None
-	try:
-		data = _citeste_octeti(source)
-		if not data or not _S().Sateliti(data, source).lista:
-			return False
-		folder = os.path.dirname(os.path.abspath(cale))
-		os.makedirs(folder, exist_ok=True)
-		fd, temporary = tempfile.mkstemp(prefix=".hds-satbase-", dir=folder)
-		with os.fdopen(fd, "wb") as stream:
-			stream.write(data)
-			stream.flush()
-			os.fsync(stream.fileno())
-		os.chmod(temporary, 0o644)
-		# Atomic publication without replacing a list created meanwhile.
-		os.link(temporary, cale)
-		_jurnal("lista SatBase initiala pregatita; listele existente raman ale utilizatorului")
-		return True
-	except FileExistsError:
-		return False
-	except Exception as error:
-		_jurnal("lista initiala nu s-a putut pregati: %s" % type(error).__name__)
-		return False
-	finally:
-		if temporary:
-			try:
-				os.unlink(temporary)
-			except OSError:
-				pass
 
 
 def diferita_de_imagine(cale=None, copie=None, sateliti=None):

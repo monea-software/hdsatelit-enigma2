@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsPiconInstalare.py: siglele canalelor (piconurile) puse pe receptor din telecomanda sau din web, fara FTP si fara SSH
-# (cererea dorinelu, forumul 795 #2463 si #2474; 0.7.5). Ecranul: Screens/HdsPiconuri.py; pagina web: /picons
+# (cererea dorinelu, forumul 795 #2463 si #2474; 0.7.5). Ecranul: Screens/HdsPiconuri.py; pagina web: /piconuri
 # (Plugins/Extensions/HdsWebControl/piconuri_web.py).
 #
 # SURSA o alege omul: o adresa scrisa de el (arhiva zip, tar, tar.gz, tar.bz2, tar.xz sau pachet ipk), o arhiva sau un
@@ -602,27 +602,13 @@ def _instaleaza(src, dosar, numai_lista, servicii, progres, oprire, sursa, fel):
 		raise Eroare(_t("În arhivă nu e nicio siglă (fișiere .png)."))
 	plan = {}                                   # nume de scris -> cheie
 	if numai_lista:
-		servicii = list(servicii if servicii is not None else servicii_receptor())
-		dorite = nume_dorite(servicii)
+		dorite = nume_dorite(servicii if servicii is not None else servicii_receptor())
 		if not dorite:
 			raise Eroare(_t("Lista ta de canale e goală. Caută întâi canalele sau scoate bifa Numai canalele din lista mea."))
 		for baza, (_s, cheie) in src.pnguri.items():
 			nume = dorite.get(baza[:-4].lower())
 			if nume is not None:
 				plan.setdefault(nume + ".png", cheie)
-		# O sigla dupa nume se leaga de fiecare referinta exacta a acelui canal.
-		# Niciun catalog de satelit nu stabileste identitatea unui canal de cablu.
-		R = _resolver()
-		dupa_nume = dict((baza[:-4].lower(), cheie) for baza, (_s, cheie) in src.pnguri.items())
-		for ref, nume in servicii:
-			referinte = R.nume_sigle(normalizeaza_ref(ref))
-			if not referinte or any(r + ".png" in plan for r in referinte):
-				continue
-			for nume_cautat in R.nume_cautate_canal(nume or ""):
-				cheie = dupa_nume.get(nume_cautat.lower())
-				if cheie is not None:
-					plan.setdefault(referinte[0] + ".png", cheie)
-					break
 		if not plan:
 			raise Eroare(_t("Arhiva are %d sigle, dar niciuna nu se potrivește cu canalele din lista ta.") % len(src.pnguri))
 	else:
@@ -805,7 +791,7 @@ def instaleaza_din_adresa(adresa, dosar, numai_lista=True, servicii=None, progre
 		shutil.rmtree(temp, ignore_errors=True)
 
 
-# arhiva trimisa din calculator (pagina web /picons): pe bucati, scrisa in fisierul temporar al locului ales
+# arhiva trimisa din calculator (pagina web /piconuri): pe bucati, scrisa in fisierul temporar al locului ales
 MAX_BUCATA = 4 * 1024 * 1024
 
 

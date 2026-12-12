@@ -19,7 +19,7 @@
 #   intrarea in standby si o data la SALVARE_ORE ore (eEPGCache.requestSave, pe firul ghidului). Nu la fiecare minut:
 #   o scriere are cativa MB (masurat pe receptor: 602112 o si 6873088 o).
 # 0.7.5 (EPS, 13.11.2026): LOCUL ALES DE OM. Setarea „Unde se păstrează ghidul TV” (config.misc.hds_epg_loc, in setup.xml
-# usage, deci si in web la /settings?id=usage): „intern” (CALE, implicit) sau punctul de montare al unui stick sau disc din /media
+# usage, deci si in web la /setari?id=usage): „intern” (CALE, implicit) sau punctul de montare al unui stick sau disc din /media
 # (<montare>/epg.dat). Cauza cererii: EPGImport-ul cu „Path DB EPG” scrie alegerea numai in config.plugins.epgimport.pathdb, pe
 # care nu-l citeste nimeni, si opreste /home in alegere; config.misc.epgcache_filename nu se schimba niciodata. Acum:
 # - la Salvare (Setup, web) ghidul se muta: copie sigura (.nou, fsync, replace) pe locul nou, setCacheFile, requestSave, cel
@@ -386,111 +386,6 @@ def _sterge_ramas(tinta):
 		_jurnal("ghidul ramas in memoria interna: %s" % e)
 
 
-_aplicare_in_curs = False
-_aplicare_ceruta = None
-
-
-def _pregateste_aplicarea(loc, actuala, motiv):
-	"""Numai disc: verificare, migrare si copiere. Niciun obiect enigma2 pe lucrator."""
-	tinta, problema = cale_pentru(loc)
-	fel = "nimic"
-	if tinta != actuala:
-		if actuala is None:
-			muta_vechiul(tinta, CALE_VECHE)
-			if tinta != CALE:
-				muta_vechiul(tinta, CALE)
-				_sterge_ramas(tinta)
-			fel = "initial"
-		elif motiv == "alegere" or (tinta != CALE and not fisier_citibil(tinta)):
-			mutat = _copiaza_sigur(actuala, tinta)
-			if mutat:
-				try:
-					os.remove(actuala)
-				except OSError as e:
-					_jurnal("cel vechi ramane: %s" % e)
-			fel = "mutat"
-		elif tinta != CALE:
-			_sterge_ramas(tinta)
-			fel = "revenit"
-		else:
-			fel = "intern"
-	return loc, tinta, problema, fel, motiv
-
-
-def _aplica_citirea(date):
-	loc, tinta, problema, fel, motiv = date
-	cache = _cache()
-	if inchis():
-		return _stare["cale"]
-	actuala = _stare["cale"]
-	_oglindeste(tinta)
-	if problema:
-		if _stare["anuntat"] != loc:
-			if not (actuala is None and problema == "lipsa" and _amana_anuntul()):
-				_stare["anuntat"] = loc
-				_anunta(problema)
-	else:
-		_stare["anuntat"] = None
-	if fel == "nimic":
-		return tinta
-	if cache is not None:
-		cache.setCacheFile(tinta)
-		if fel in ("mutat", "intern"):
-			cache.requestSave()
-		elif fel in ("revenit", "initial"):
-			# La prima citire pe fir, incarcarea automata poate fi deja trecuta.
-			cerere = getattr(cache, "load", None) or getattr(cache, "loadLater", None)
-			if cerere is not None:
-				cerere()
-	_stare["cale"] = tinta
-	_jurnal("ghidul: %s (%s)" % (tinta, motiv))
-	return tinta
-
-
-def _aplica_pe_fir(reactor, loc, motiv):
-	global _aplicare_in_curs, _aplicare_ceruta
-	if _aplicare_ceruta == (loc, "alegere"):
-		motiv = "alegere"
-	_aplicare_ceruta = (loc, motiv)
-	if _aplicare_in_curs or inchis():
-		return
-	_aplicare_in_curs = True
-	_aplicare_ceruta = None
-	actuala = _stare["cale"]
-
-	def gata(date, eroare):
-		global _aplicare_in_curs, _aplicare_ceruta
-		try:
-			if not inchis():
-				if eroare is None:
-					_aplica_citirea(date)
-				else:
-					_jurnal("locul ghidului: %r" % (eroare,))
-					if hasattr(reactor, "callLater"):
-						reactor.callLater(3, aplica)
-		finally:
-			_aplicare_in_curs = False
-		urmatoarea = _aplicare_ceruta
-		_aplicare_ceruta = None
-		if urmatoarea is not None and not inchis():
-			_aplica_pe_fir(reactor, *urmatoarea)
-
-	def lucru():
-		date = eroare = None
-		try:
-			if not inchis():
-				date = _pregateste_aplicarea(loc, actuala, motiv)
-		except Exception as e:
-			eroare = e
-		reactor.callFromThread(gata, date, eroare)
-
-	try:
-		reactor.callInThread(lucru)
-	except Exception as e:
-		_aplicare_in_curs = False
-		_jurnal("locul ghidului pe fir: %r" % (e,))
-
-
 def aplica(motiv="auto"):
 	"""Pune ghidul pe locul ales (config.misc.hds_epg_loc), daca se poate, altfel pe CALE. motiv: "alegere" (omul a
 	salvat: ghidul din memorie se muta acolo) sau "auto" (pornire, disc pus sau scos, ceas, standby). -> calea efectiva."""
@@ -502,14 +397,6 @@ def aplica(motiv="auto"):
 		loc = config.misc.hds_epg_loc.value
 	except Exception:
 		loc = INTERN
-	if MONTARI == "/proc/mounts" and cache is not None:
-		try:
-			from twisted.internet import reactor
-		except ImportError:
-			pass
-		else:
-			_aplica_pe_fir(reactor, loc, motiv)
-			return _stare["cale"] or CALE
 	tinta, problema = cale_pentru(loc)
 	actuala = _stare["cale"]
 	_oglindeste(tinta)
@@ -571,9 +458,7 @@ def _reimprospateaza(lista=None, nume=None):
 	try:
 		from Components.config import config
 		el = config.misc.hds_epg_loc
-		# Alegerea salvata a fost restaurata de creeaza_setarea. Aici conteaza
-		# valoarea curenta, inclusiv "intern" ales cat inventarul era pe fir.
-		pastrat = el.value
+		pastrat = el.value if el.value != INTERN else el.saved_value
 		el.setChoices(alegeri(pastrat, lista=lista, nume=nume), default=INTERN)
 		if pastrat and el.value != pastrat:
 			el.value = pastrat
@@ -593,91 +478,36 @@ def _citeste_alegerile():
 	return lista, dict((punct, _nume_disc(punct)) for punct, _ro in lista)
 
 
-_inventar_lacat = threading.Lock()
-_inventar_cerut = threading.Event()
-_inventar_generatie = 0
-_inventar_pornit = False
-
-
-def _opreste_inventarul():
-	# Trezeste lucratorul in repaus; o citire deja intrata in sistem nu se
-	# asteapta la iesire, iar rezultatul ei nu mai poate ajunge in configurare.
-	_inventar_cerut.set()
-
-
-_la_oprire.append(_opreste_inventarul)
-
-
-def _pune_inventarul(generatie, date, eroare):
-	if inchis() or generatie != _inventar_generatie:
-		return
-	if eroare is not None:
-		_jurnal("alegerile: %r" % (eroare,))
-	else:
-		_reimprospateaza(*date)
-
-
-def _citeste_inventarul(reactor):
-	"""Un singur lucrator dedicat, fara asteptare dupa UI sau scrierea ghidului."""
-	global _inventar_pornit
-	try:
-		while True:
-			_inventar_cerut.wait()
-			with _inventar_lacat:
-				if inchis():
-					return
-				generatie = _inventar_generatie
-				_inventar_cerut.clear()
-			date = eroare = None
-			try:
-				date = _citeste_alegerile()
-			except Exception as e:
-				eroare = e
-			if not inchis():
-				try:
-					reactor.callFromThread(_pune_inventarul, generatie, date, eroare)
-				except Exception as e:
-					_jurnal("livrarea alegerilor: %r" % (e,))
-			date = eroare = None
-	finally:
-		with _inventar_lacat:
-			_inventar_pornit = False
-
-
 def _reimprospateaza_pe_fir():
-	global _inventar_generatie, _inventar_pornit
-	if inchis():
-		return
-	if threading.current_thread() is not threading.main_thread():
-		try:
-			from twisted.internet import reactor
-			reactor.callFromThread(_reimprospateaza_pe_fir)
-		except ImportError:
-			pass
-		return
-	# Radacina temporara a CLI/probelor ramane sincrona. Pe sistemul real
-	# nici macar verificarea existentei montarilor nu se face pe UI.
-	if MONTARI != "/proc/mounts":
+	# numai pe receptor (montarile adevarate); probele de pe PC (MONTARI pus pe un fisier) vad alegerile pe loc, ca inainte
+	if MONTARI != "/proc/mounts" or not os.path.exists(MONTARI):
 		_reimprospateaza()
 		return
 	try:
 		from twisted.internet import reactor
 	except ImportError:
+		_reimprospateaza()
 		return
-	with _inventar_lacat:
-		if inchis():
-			return
-		_inventar_generatie += 1
-		_inventar_cerut.set()
-		if _inventar_pornit:
-			return
-		_inventar_pornit = True
+
+	def pune(lista, nume):
+		if not inchis():
+			_reimprospateaza(lista, nume)
+
+	def lucru():
 		try:
-			import _thread
-			_thread.start_new_thread(_citeste_inventarul, (reactor,))
+			lista, nume = _citeste_alegerile()
 		except Exception as e:
-			_inventar_pornit = False
-			_jurnal("alegerile pe fir: %r" % (e,))
+			_jurnal("alegerile: %r" % (e,))
+			return
+		if not inchis():
+			reactor.callFromThread(pune, lista, nume)
+	try:
+		t = threading.Thread(target=lucru, name="HdsEpgAlegeri")
+		t.daemon = True
+		t.start()
+	except Exception as e:
+		_jurnal("alegerile pe fir: %r" % (e,))
+		_reimprospateaza()
 
 
 def _cand_salveaza(el):
@@ -697,23 +527,20 @@ def creeaza_setarea(cale_ghid=None):
 			ConfigSelection.save(self)
 			_cand_salveaza(self)
 
-	# Montarile reale vin dupa pornire, pe lucrator. ConfigSelection pastreaza
-	# valoarea salvata chiar daca discul ei nu a aparut inca.
-	lista_initiala = [] if MONTARI == "/proc/mounts" else None
-	el = AlegereLocGhid(default=INTERN, choices=alegeri(cu_nume=False, lista=lista_initiala))
+	el = AlegereLocGhid(default=INTERN, choices=alegeri(cu_nume=False))
 	# salvata si cand e „intern”: fara valoare salvata = setarea n-a existat inca (numai atunci se ia calea veche)
 	el.save_forced = True
 	config.misc.hds_epg_loc = el
 	salvat = el.saved_value
 	if salvat and el.value != salvat:
-		el.setChoices(alegeri(salvat, cu_nume=False, lista=lista_initiala), default=INTERN)
+		el.setChoices(alegeri(salvat, cu_nume=False), default=INTERN)
 		el.value = salvat
 	if not salvat and cale_ghid is not None:
 		vechi = cale_ghid.value
 		if vechi and vechi not in (CALE, CALE_VECHE):
 			loc = loc_din_cale(vechi)
 			if loc != INTERN:
-				el.setChoices(alegeri(loc, cu_nume=False, lista=lista_initiala), default=INTERN)
+				el.setChoices(alegeri(loc, cu_nume=False), default=INTERN)
 				el.value = loc
 				ConfigSelection.save(el)
 				_jurnal("calea aleasa inainte (%s) trece in setare: %s" % (vechi, loc))
@@ -721,10 +548,7 @@ def creeaza_setarea(cale_ghid=None):
 		# locul il tine setarea noastra; epgcache_filename arata calea efectiva. ConfigText nu anunta la .value = ..., deci
 		# schimbarea unui plugin se vede la save() (si o anulare il pune la loc, pe calea efectiva salvata de _oglindeste)
 		cale_ghid.callNotifiersOnSaveAndCancel = True
-	if lista_initiala is not None:
-		_oglindeste(CALE)
-	else:
-		_oglindeste(cale_pentru(el.value)[0])
+	_oglindeste(cale_pentru(el.value)[0])
 	return el
 
 
@@ -795,13 +619,13 @@ def _la_disc(*argumente):
 	_cache()
 	if inchis():
 		return
-	_reimprospateaza_pe_fir()
+	_reimprospateaza()
 	_verifica()
 	try:
 		from enigma import eTimer
 		if _stare["verificare"] is None:
 			t = eTimer()
-			t.callback.append(lambda: (_reimprospateaza_pe_fir(), _verifica()))
+			t.callback.append(lambda: (_reimprospateaza(), _verifica()))
 			_stare["verificare"] = t
 		_stare["verificare"].start(3000, True)
 	except Exception:

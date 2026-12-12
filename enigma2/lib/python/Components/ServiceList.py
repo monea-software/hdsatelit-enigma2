@@ -17,7 +17,6 @@ except ImportError as e:
 	print("[ServiceList] HdsListaSetari: %s" % e)
 
 import os
-import time
 
 
 def N_(text):
@@ -37,9 +36,7 @@ def hds_fisier_buchet(cale):
 
 
 def _cauta_sigla_lista(sref, nume):
-	if HdsListaSetari is not None and not HdsListaSetari.sigleContext("lista"):
-		return ""
-	from Tools.PiconResolver import cauta_sigla_fundal as cauta_sigla
+	from Tools.PiconResolver import cauta_sigla
 	gasita = cauta_sigla(sref, nume=nume or None)
 	# 0.7.5 (LCS, tfrc LinuxSat 164126): cu Siglă pentru canalele fără siglă pornita, randul fara sigla primeste sigla
 	# lipsei, deci acelasi loc ca celelalte, iar numele sta in rand cu ele (nucleul lasa locul numai cand are o imagine)
@@ -135,12 +132,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 		self.hdsNumite = set()
 		self.hdsSigleCeas = None
 		self.hdsSigleStare = None
-		self.hdsSigleRapide = 0
-		self.hdsSigleReverifica = 0.0
-		self.hdsCuloriProgresTema = {}
 		self.hdsSigleCai = False
-		if HdsListaSetari is not None:
-			HdsListaSetari.inregistreazaListaSigle(self)
 		# ecranul listei de canale al imaginii (weakref), pus de Screens/ChannelSelection.py: da randurile in plus ale
 		# listei buchetelor (hdsRanduriBuchete); fara el (alte ecrane cu ServiceList) lista buchetelor e cea din fisier
 		self.hdsEcran = None
@@ -175,21 +167,10 @@ class ServiceList(HTMLComponent, GUIComponent):
 	if hasattr(eListboxServiceContent, "serviceStreamed"):
 		COLOR_ATTRIBUTES["colorServiceStreamed"] = eListboxServiceContent.serviceStreamed
 		COLOR_ATTRIBUTES["colorServiceStreamedSelected"] = eListboxServiceContent.serviceStreamedSelected
-	# culorile canalelor venite printr-un receptor de rezerva (tuner fallback): numai cu un nucleu care le deseneaza;
-	# altfel raman in ATRIBUTE_NEDESENATE (THM0512A)
-	for _atribut, _culoare in (("colorFallbackItem", "serviceItemFallback"),
-			("colorServiceSelectedFallback", "serviceSelectedFallback"),
-			("colorServiceDescriptionFallback", "serviceDescriptionColorFallback"),
-			("colorServiceDescriptionSelectedFallback", "serviceDescriptionColorSelectedFallback")):
-		if hasattr(eListboxServiceContent, _culoare):
-			COLOR_ATTRIBUTES[_atribut] = getattr(eListboxServiceContent, _culoare)
-	del _atribut, _culoare
 
 	def applySkinAttribute(self, attrib, value):
 		"""applies one list attribute; returns False when it belongs to the generic widget attributes"""
 		if attrib in self.COLOR_ATTRIBUTES:
-			if attrib in ("colorEventProgressbar", "colorEventProgressbarSelected"):
-				self.hdsCuloriProgresTema[attrib] = parseColor(value)
 			self.l.setColor(self.COLOR_ATTRIBUTES[attrib], parseColor(value))
 		elif attrib == "picServiceEventProgressbar":
 			pic = LoadPixmap(resolveFilename(SCOPE_CURRENT_SKIN, value))
@@ -217,29 +198,11 @@ class ServiceList(HTMLComponent, GUIComponent):
 			return False
 		return True
 
-	def hdsCuloareProgres(self):
-		"""Aceeasi culoare pentru bara si procent; tema ramane alegerea din fabrica."""
-		aleasa = getattr(getattr(config.usage, "hds_lista_culoare_progres", None), "value", "tema")
-		if aleasa not in ("tema", "fca311", "ffffff", "4fd18b", "9fb4ff", "ff6b5e", "f1c40f"):
-			aleasa = "tema"
-		for atribut in ("colorEventProgressbar", "colorEventProgressbarSelected"):
-			culoare = self.hdsCuloriProgresTema.get(atribut)
-			if aleasa != "tema":
-				culoare = parseColor("#00" + aleasa)
-			if culoare is not None:
-				self.l.setColor(self.COLOR_ATTRIBUTES[atribut], culoare)
-
 	# atribute ale skinurilor facute pentru mai multe imagini, pe care lista de aici nu le deseneaza: se primesc fara
 	# efect (eListbox nu le are; ajunse la el, jurnalul ar scrie 'attribute ... is not supported yet').
 	# colorServiceRecorded ajunge aici numai cu un nucleu fara eListboxServiceContent.serviceRecorded (vezi mai sus).
-	# THM0512A (Obsidian-FHD pe 87d60ab6, 06.12.2026): atributele de lista ale temelor facute pentru mai multe imagini, pe
-	# care lista de aici inca nu le aseaza (marginile, spatiul dintre coloane, latimea barei si a procentului, randul pe
-	# doua randuri si chenarul lui, golul dintre randuri, marginea randurilor de separare) si culorile Fallback fara
-	# nucleul care le stie: primite fara efect, ca jurnalul sa nu le mai scrie la fiecare deschidere a listei.
 	ATRIBUTE_NEDESENATE = frozenset(("colorServiceRecorded", "colorServiceStreamed", "colorServiceStreamedSelected",
-		"picServiceStreamed", "itemsDistances", "fieldMargins", "nonplayableMargins", "progressBarWidth",
-		"progressPercentWidth", "sidesMargin", "itemHeightTwoLine", "selectionPixmapLarge", "colorFallbackItem",
-		"colorServiceSelectedFallback", "colorServiceDescriptionFallback", "colorServiceDescriptionSelectedFallback"))
+		"picServiceStreamed"))
 
 	# ---- canalele care se inregistreaza acum
 	def hdsInregistrari(self):
@@ -322,98 +285,17 @@ class ServiceList(HTMLComponent, GUIComponent):
 	ETICHETE_STARI_DVBI = {"oprit_tara": N_("oprit în țara ta"), "adresa_moarta": N_("adresă moartă"),
 		"nu_raspunde": N_("nu răspunde"), "drm": N_("protejat (DRM)")}
 
-
-	def _hdsOprestePasi(self, nume=None):
-		pasi = getattr(self, "_hdsPasi", {})
-		for k in list(pasi) if nume is None else [nume]:
-			vechi = pasi.pop(k, None)
-			if vechi is not None:
-				vechi[0].stop()
-				vechi[0].callback[:] = []
-				vechi[1].close()
-
-	def _hdsPornestePasi(self, nume, pasi):
-		"""Cel mult 32 intrari sau 8 ms intre doua reveniri la bucla interfetei."""
-		from enigma import eTimer
-		from time import monotonic
-		self._hdsOprestePasi(nume)
-		if not hasattr(self, "_hdsPasi"):
-			self._hdsPasi = {}
-		ceas = eTimer()
-		lucrare = (ceas, pasi)
-		self._hdsPasi[nume] = lucrare
-		root, lista, widget = self.root, self.l, self.instance
-
-		def pas():
-			if self._hdsPasi.get(nume) is not lucrare:
-				return
-			if self.root is not root or self.l is not lista or self.instance is not widget:
-				self._hdsOprestePasi(nume)
-				return
-			inceput = monotonic()
-			try:
-				for _ in range(32):
-					next(pasi)
-					if monotonic() - inceput >= 0.008:
-						break
-			except StopIteration:
-				self._hdsOprestePasi(nume)
-				return
-			except Exception as e:
-				self._hdsOprestePasi(nume)
-				print("[ServiceList] %s: %s" % (nume, e))
-				return
-			ceas.start(1, True)
-		ceas.callback.append(pas)
-		pas()
-
 	def hdsEticheteDvbI(self):
-		self._hdsPornestePasi("etichete", self._hdsEticheteDvbIPasi())
-
-	def hdsNumeleFurnizorilor(self):
-		self._hdsPornestePasi("furnizori", self._hdsNumeleFurnizorilorPasi())
-
-	def _hdsDateDvbIPasi(self, iptv=False):
-		"""Importul si citirea starii sunt pure; o singura citire activa pe lista."""
-		import _thread
-		lectura = getattr(self, "_hdsDvbILectura", None)
-		if lectura is None:
-			lectura = self._hdsDvbILectura = {"activ": False, "rezultat": None}
-		cerere = object()
-		gol = (None, None, {}, None, None) if iptv else (None, {}, set())
-		while True:
-			rezultat = lectura["rezultat"]
-			if rezultat is not None and rezultat[0] is cerere:
-				if rezultat[2] is not None:
-					print("[ServiceList] datele DVB-I: %s" % rezultat[2])
-				return rezultat[1]
-			if not lectura["activ"]:
-				lectura["activ"] = True
-				def citeste():
-					try:
-						if iptv:
-							from Components import HdsIptvSurse as I, HdsIptv4K as K
-							date = (I, K, I.nefunctionale(), I.porniri() if I.optiune("timp_pornire") else None, K.rezultate() or None)
-						else:
-							from Components import HdsDvbIDate as DD
-							date = (DD, DD.legaturi(), set(c.get("url", "") for c in DD.canale()))
-						lectura["rezultat"] = (cerere, date, None)
-					except Exception as e:
-						lectura["rezultat"] = (cerere, gol, e)
-					finally:
-						lectura["activ"] = False
-				try:
-					_thread.start_new_thread(citeste, ())
-				except Exception as e:
-					lectura["rezultat"] = (cerere, gol, e)
-					lectura["activ"] = False
-			yield
-
-	def _hdsEticheteDvbIPasi(self):
 		l = self.l
 		if not hasattr(l, "setRefLabel") or self.root is None:
 			return
-		DD, legaturi, urluri = yield from self._hdsDateDvbIPasi()
+		try:
+			from Components import HdsDvbIDate as DD
+			legaturi = DD.legaturi()
+			urluri = set(c.get("url", "") for c in DD.canale())
+		except Exception as e:
+			print("[ServiceList] etichetele DVB-I: %s" % e)
+			legaturi, urluri = {}, set()
 		noi = {}
 		# canalele de internet care n-au pornit ultima data (Components/HdsIptvSurse.py, un fisier mic): numai in buchete
 		# plus timpul de pornire al celor care merg si ce trimit de fapt canalele „4K” verificate (0.7.5, fiecare cu Da/Nu)
@@ -421,7 +303,11 @@ class ServiceList(HTMLComponent, GUIComponent):
 		timpi = verificate = None
 		try:
 			if "FROM BOUQUET" in self.root.getPath():
-				I, K, semne, timpi, verificate = yield from self._hdsDateDvbIPasi(iptv=True)
+				from Components import HdsIptvSurse as I
+				semne = I.nefunctionale()
+				timpi = I.porniri() if I.optiune("timp_pornire") else None
+				from Components import HdsIptv4K as K
+				verificate = K.rezultate() or None
 		except Exception as e:
 			print("[ServiceList] semnele IPTV: %s" % e)
 		if legaturi or urluri or semne or timpi or verificate:
@@ -432,9 +318,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 				if not s.valid():
 					break
 				randuri.append(s)
-				yield
 			for s in randuri + list(self.hdsAdaugate):
-				yield
 				if s.flags & (eServiceReference.isMarker | eServiceReference.isDirectory):
 					continue
 				if s.type == 1 and legaturi:
@@ -442,13 +326,13 @@ class ServiceList(HTMLComponent, GUIComponent):
 					cheie = "%X:%X:%X:%X" % (s.getUnsignedData(1), s.getUnsignedData(2), s.getUnsignedData(3), ns & 0xFFFF0000)
 					if cheie in legaturi:
 						noi[s.toString()] = (s, "DVB-I")
-				elif s.type == 4097 and semne and I.eNefunctional(s.getPath(), semne=semne):
-					motiv, codec = I.motivNefunctional(s.getPath(), semne=semne)
+				elif s.type == 4097 and semne and I.eNefunctional(s.getPath()):
+					motiv, codec = I.motivNefunctional(s.getPath())
 					text = _("n-a pornit: %s") % _(I.MOTIVE[motiv]) if motiv else _("IPTV: n-a pornit")
 					noi[s.toString()] = (s, text + (" (%s)" % codec if codec else ""))
 				elif s.type == 4097 and (timpi or verificate) and I.desparteCale(s.getPath())[0] is not None:
-					eticheta = K.eticheta(s.getPath(), verificate=verificate) if verificate else ""
-					tp = I.timpPornire(s.getPath(), timpi=timpi) if timpi else None
+					eticheta = K.eticheta(s.getPath()) if verificate else ""
+					tp = I.timpPornire(s.getPath()) if timpi else None
 					if tp is not None:
 						eticheta = (eticheta + " · " if eticheta else "") + (_("~%s s") % ("%.1f" % tp).replace(".", ","))
 					if eticheta:
@@ -456,13 +340,11 @@ class ServiceList(HTMLComponent, GUIComponent):
 				elif s.type == 4097 and urluri:
 					url = s.getPath()
 					if url in urluri:
-						stare, cod_http, _ora = DD.stareUrl(url)
+						stare = DD.stareUrl(url)[0]
 						# DVI2: oprit pentru tara, cu tara listei cand se stie ("merge doar în Germania")
-						tara = DD.doarIn(url, stare=stare, cod=cod_http) if stare == "oprit_tara" and hasattr(DD, "doarIn") else ""
+						tara = DD.doarIn(url, stare=stare) if stare == "oprit_tara" and hasattr(DD, "doarIn") else ""
 						if tara:
 							noi[s.toString()] = (s, _(DD.T_DOAR_IN) % tara)
-						elif DD.accesRefuzat(url, cod_http):
-							noi[s.toString()] = (s, _(DD.T_ACCES_REFUZAT))
 						elif stare in self.ETICHETE_STARI_DVBI:
 							noi[s.toString()] = (s, _(self.ETICHETE_STARI_DVBI[stare]))
 		vechi = self.hdsEticheteDate
@@ -531,66 +413,35 @@ class ServiceList(HTMLComponent, GUIComponent):
 	def selectionChanged(self):
 		if getattr(self, "hdsFiltrareVariante", False):
 			return
-		self.hdsSigleRapide = 20
 		self.hdsSigle()
 		for x in self.onSelectionChanged:
 			x()
 
 	def hdsSigle(self):
 		"""Piconurile locale din randuri; numai viewportul cere sigle IPTV pe worker."""
-		if self.instance is not None and self.hdsSablon is not None:
-			self.instance.invalidate()
 		if self.instance is None or not hasattr(self.l, "addPiconPath"):
 			return
-		pornite = False
 		try:
-			from Tools.PiconResolver import dosare_sigle, generatie_sigle, sigle_pornite, revizie_fundal
+			from Tools.PiconResolver import dosare_sigle, generatie_sigle, sigle_pornite
 			from Components import HdsIptvSigle as S
-			pornite = sigle_pornite()
-			if HdsListaSetari is not None:
-				pornite = pornite and HdsListaSetari.sigleContext("lista")
-			if pornite and not self.hdsSigleCai:
+			if not self.hdsSigleCai:
 				if hasattr(self.l, "setPiconResolver"):
 					self.l.setPiconResolver(_cauta_sigla_lista)
 				else:
 					for cale in dosare_sigle() + [S.dosar()]:
 						self.l.addPiconPath(cale)
 				self.hdsSigleCai = True
+			pornite = sigle_pornite()
 			self.l.setPiconsEnabled(pornite)
-			stare = (pornite, generatie_sigle(), S.generatie(), revizie_fundal())
-			acum = time.monotonic()
-			# Si lipsurile raman in memoria nativa. O data pe minut le cerem iar resolverului:
-			# TTL-ul sau reciteste in fundal si siglele puse pe disc fara notificare.
-			if stare != self.hdsSigleStare or (pornite and acum - self.hdsSigleReverifica >= 60):
+			stare = (pornite, generatie_sigle(), S.generatie())
+			if stare != self.hdsSigleStare:
 				self.hdsSigleStare = stare
-				self.hdsSigleReverifica = acum
 				self.l.invalidatePicons()
 			if not pornite or self.root is None:
 				return
 			S.cereReferinte(self.l.takePiconRequests().splitlines())
 		except Exception as e:
 			print("[ServiceList] siglele: %s" % type(e).__name__)
-		finally:
-			ceas = self.hdsSigleCeas
-			if ceas is not None and ceas.isActive():
-				ceas.start(100 if pornite and self.hdsSigleRapide > 0 else 1500, False)
-
-	def hdsSigleTic(self):
-		"""Numai ticurile consuma fereastra rapida; un callback intarziat nu reinvie lista."""
-		ceas = getattr(self, "hdsSigleCeas", None)
-		if ceas is None or not ceas.isActive() or self.instance is None:
-			return
-		self.hdsSigleRapide = max(0, self.hdsSigleRapide - 1)
-		self.hdsSigle()
-
-	def hdsOpresteSigle(self):
-		ceas = getattr(self, "hdsSigleCeas", None)
-		if ceas is not None:
-			ceas.stop()
-			if self.hdsSigleTic in ceas.callback:
-				ceas.callback.remove(self.hdsSigleTic)
-			self.hdsSigleCeas = None
-		self.hdsSigleRapide = 0
 
 	# ---- buchetul Favorite in lista tuturor buchetelor: numele lui implicit din fisier ("Favourites (TV)", textul
 	# englezesc pus de enigma2) se arata tradus, ca in titlul listei (ChannelSelection.getServiceName: "Favorite").
@@ -667,7 +518,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 	# furnizor" (Components/HdsFurnizori.py), apoi lista se sorteaza pentru om: furnizorii dupa nume, transponderele de la
 	# vest la est, la urma cele fara furnizor. Numai numele randului: drumul lui ((provider == "...")) ramane al nucleului.
 
-	def _hdsNumeleFurnizorilorPasi(self):
+	def hdsNumeleFurnizorilor(self):
 		root = self.root
 		if root is None or self.instance is None or "FROM PROVIDERS" not in (root.getPath() or ""):
 			return
@@ -688,18 +539,14 @@ class ServiceList(HTMLComponent, GUIComponent):
 					s = eServiceReference(s.toString())
 					s.setName(aratat)
 				randuri.append((HdsFurnizori.cheie_ordine(nume, aratat), s))
-				yield
 			if not randuri:
 				return
 			randuri.sort(key=lambda x: x[0])
 			# cursorul pe primul rand (FillFinished), ca la o lista noua; intoarcerea dintr-un furnizor il pune apoi pe el
-			acum = self.getCurrent()
 			self.l.setRoot(root, True)
 			for _cheie, s in randuri:
 				self.l.addService(s)
 			self.l.FillFinished()
-			if acum is not None and acum.valid():
-				self.l.setCurrent(acum)
 		except Exception as e:
 			print("[ServiceList] numele furnizorilor: %s" % e)
 
@@ -715,28 +562,18 @@ class ServiceList(HTMLComponent, GUIComponent):
 		cale = root.getPath() or ""
 		return bool(cale) and "FROM " not in cale and "ORDER BY" in cale
 
-	def hdsVarianteUnice(self, ascunse_gata=None):
-		if getattr(self, "_hdsVarianteAsteapta", None) is not None:
-			self._hdsAnuleazaVariante()
+	def hdsVarianteUnice(self):
 		root = self.root
-		if self.instance is None or (ascunse_gata is None and not self.hdsListaDinLamedb(root)):
+		if self.instance is None or not self.hdsListaDinLamedb(root):
 			return
 		try:
 			from Components import HdsVarianteCanal
 		except ImportError:
 			return
 		try:
-			if ascunse_gata is None:
-				lista = eServiceCenter.getInstance().list(root)
-				texte = (lista.getContent("S", False) or []) if lista is not None else []
-				try:
-					cauta = getattr(HdsVarianteCanal, "ascunseGata", HdsVarianteCanal.ascunse)
-					ascunse = cauta(texte)
-				except HdsVarianteCanal.VarianteInLucru:
-					self._hdsAmanaVariante(texte)
-					return
-			else:
-				ascunse = ascunse_gata
+			lista = eServiceCenter.getInstance().list(root)
+			texte = (lista.getContent("S", False) or []) if lista is not None else []
+			ascunse = HdsVarianteCanal.ascunse(texte)
 			if not ascunse:
 				return
 			l = self.l
@@ -772,55 +609,15 @@ class ServiceList(HTMLComponent, GUIComponent):
 		except Exception as e:
 			print("[ServiceList] variantele: %s" % e)
 
-	def _hdsAnuleazaVariante(self):
-		self._hdsVarianteAsteapta = None
-		ceas = getattr(self, "_hdsVarianteCeas", None)
-		if ceas is not None:
-			ceas.stop()
-
-	def _hdsAmanaVariante(self, texte):
-		if getattr(self, "_hdsVarianteCeas", None) is None:
-			from enigma import eTimer
-			self._hdsVarianteCeas = eTimer()
-			self._hdsVarianteCeas.callback.append(self._hdsReiaVariante)
-		self._hdsVarianteAsteapta = (self.root, self.instance, tuple(texte))
-		self._hdsVarianteCeas.start(100, True)
-
-	def _hdsReiaVariante(self):
-		cerere = getattr(self, "_hdsVarianteAsteapta", None)
-		self._hdsVarianteAsteapta = None
-		if not cerere or self.instance is None or self.instance is not cerere[1] or self.root is not cerere[0]:
-			return
-		from Components import HdsVarianteCanal as V
-		try:
-			ascunse = V.ascunseGata(cerere[2])
-		except V.VarianteInLucru:
-			self._hdsAmanaVariante(cerere[2])
-			return
-		except Exception as eroare:
-			print("[ServiceList] variantele: %s" % eroare)
-			return
-		curent = self.getCurrent()
-		self.hdsVarianteUnice(ascunse_gata=ascunse)
-		if curent is not None and curent.valid():
-			self.setCurrent(curent)
-
 	def hdsFaraVariante(self, refs):
 		"""Canalele unui bloc pus din Python (lista "Sateliți", ChannelSelection.hdsCanaleLoc) fara variantele ascunse;
 		locul lor se tine in hdsAscunse."""
-		if getattr(self, "_hdsVarianteAsteapta", None) is not None:
-			self._hdsAnuleazaVariante()
 		if not refs:
 			return refs
 		try:
 			from Components import HdsVarianteCanal
 			texte = [r.toCompareString() for r in refs]
-			try:
-				cauta = getattr(HdsVarianteCanal, "ascunseGata", HdsVarianteCanal.ascunse)
-				ascunse = cauta(texte)
-			except HdsVarianteCanal.VarianteInLucru:
-				self._hdsAmanaVariante(texte)
-				return refs
+			ascunse = HdsVarianteCanal.ascunse(texte)
 		except Exception as e:
 			print("[ServiceList] variantele: %s" % e)
 			return refs
@@ -924,35 +721,36 @@ class ServiceList(HTMLComponent, GUIComponent):
 		if hasattr(self.l, "addPiconPath"):
 			from enigma import eTimer
 			self.hdsSigleCeas = eTimer()
-			self.hdsSigleCeas.callback.append(self.hdsSigleTic)
-			self.hdsSigleRapide = 20
-			self.hdsSigleCeas.start(100, False)
+			self.hdsSigleCeas.callback.append(self.hdsSigle)
+			self.hdsSigleCeas.start(1500, False)
 			self.hdsSigle()
 
 	def preWidgetRemove(self, instance):
-		self._hdsOprestePasi()
 		instance.setContent(None)
 		instance.selectionChanged.get().remove(self.selectionChanged)
 		self.hdsLeagaInregistrarile(False)
 		self.hdsLeagaTransmise(False)
 		self.hdsLeagaDvbI(False)
-		self.hdsOpresteSigle()
+		if self.hdsSigleCeas is not None:
+			self.hdsSigleCeas.stop()
+			self.hdsSigleCeas = None
 		if hasattr(self.l, "setPiconResolver"):
 			self.l.setPiconResolver(None)
 		self.hdsSigleCai = False
-
-	def destroy(self):
-		self.hdsOpresteSigle()
-		GUIComponent.destroy(self)
 
 	def onShow(self):
 		GUIComponent.onShow(self)
 		if self.instance is not None:
 			self.setMode(self.mode)
 		if self.hdsSigleCeas is not None:
-			# Redeschiderea nu schimba discurile sau siglele; invalidarea vine de la resolver.
-			self.hdsSigleRapide = 20
-			self.hdsSigleCeas.start(100, False)
+			from Tools.PiconResolver import resetPiconPath
+			# OPT1 (0.8.0): siglele se cauta din nou, dar dosarele de sigle se refac pe firul de fundal; pana atunci cele de
+			# dinainte (deschiderea listei nu schimba discurile; hotplug-ul le uita singur, ca inainte)
+			try:
+				resetPiconPath(lista_veche=True)
+			except TypeError:  # un PiconResolver vechi, fara argument
+				resetPiconPath()
+			self.hdsSigleCeas.start(1500, False)
 			self.hdsSigle()
 
 	def onHide(self):
@@ -962,10 +760,6 @@ class ServiceList(HTMLComponent, GUIComponent):
 
 	def getRoot(self):
 		return self.root
-
-	def getList(self):
-		"""Referintele randurilor, in ordinea afisata, fara schimbarea selectiei."""
-		return self.l.getList()
 
 	def getRootServices(self):
 		serviceHandler = eServiceCenter.getInstance()
@@ -988,7 +782,6 @@ class ServiceList(HTMLComponent, GUIComponent):
 		self.l.setHideNumberMarker(value)
 
 	def setPlayableIgnoreService(self, ref):
-		self.hdsSigleUltimulZap = time.monotonic()
 		self.l.setIgnoreService(ref)
 
 	def resetRoot(self):
@@ -1000,7 +793,6 @@ class ServiceList(HTMLComponent, GUIComponent):
 		self.moveToIndex(index)
 
 	def setRoot(self, root, justSet=False):
-		self._hdsOprestePasi()
 		self.root = root
 		self.hdsAdaugate = []
 		if hasattr(self.l, "invalidatePicons"):
@@ -1019,63 +811,7 @@ class ServiceList(HTMLComponent, GUIComponent):
 			self.hdsNumite = set()
 		self.hdsEticheteDvbI()
 		self.hdsSemne()
-		# aceeasi radacina poate veni cu alt continut (buchet editat, buchete reincarcate): se masoara din nou
-		self.hdsColoanaCheie = None
-		self.hdsColoanaInfo()
 		self.selectionChanged()
-
-	# LAN0112A: coloana emisiunii (setMode o pune in hdsColoana cand 'Program pe coloana separata' e Da)
-	hdsColoana = None
-	hdsColoanaCheie = None
-
-	def hdsNumeRadacina(self):
-		"""Numele canalelor din lista deschisa, fara dosare si marcaje (acelea folosesc toata latimea randului)."""
-		if self.root is None:
-			return []
-		lista = eServiceCenter.getInstance().list(self.root)
-		rez = []
-		for ref, nume in (lista.getContent("SN", True) if lista is not None else None) or []:
-			try:
-				if int(str(ref).split(":")[1]) & (eServiceReference.isMarker | eServiceReference.isDirectory):
-					continue
-			except (ValueError, IndexError):
-				continue
-			if nume:
-				rez.append(nume)
-		return rez
-
-	def hdsColoanaInfo(self):
-		"""Coloana emisiunii imediat dupa cel mai lung nume al listei deschise, masurat cu fontul numelui, cel mult la 45%
-		(Components/HdsListaSetari.coloanaProgram). Se masoara o data pe radacina si pe marime."""
-		if self.hdsColoana is None or not hasattr(self.l, "setInfoColumn"):
-			return
-		start, maxim, font, inaltime, scara = self.hdsColoana
-		cheie = (self.root.toString() if self.root is not None else "", self.hdsColoana[:2], font.pointSize, inaltime, scara,
-			HdsListaSetari.sigleContext("lista") if HdsListaSetari is not None else True)
-		if cheie == self.hdsColoanaCheie:
-			return
-		self.hdsColoanaCheie = cheie
-		x = maxim
-		try:
-			from enigma import eLabel, eSize
-			# locul siglei din rand, ca in nucleu (listboxservice.cpp, celServiceName): slot + 8
-			sigla = 0
-			if getattr(self.l, "setPiconsEnabled", None) is not None:
-				try:
-					from Tools.PiconResolver import sigle_pornite
-					if sigle_pornite() and (HdsListaSetari is None or HdsListaSetari.sigleContext("lista")):
-						sigla = min(96 * scara // 100, inaltime * 2 * scara // 100) + 8
-				except ImportError:
-					pass
-
-			def masoara(text):
-				return eLabel.calculateTextSize(font, text, eSize(4000, max(1, inaltime)), True).width()
-			if HdsListaSetari is not None:
-				x = HdsListaSetari.coloanaProgram(start + sigla, maxim, self.hdsNumeRadacina(), masoara, max(12, font.pointSize // 2))
-		except Exception as e:
-			print("[ServiceList] coloana emisiunii: %s" % e)
-		self.hdsColoanaX = x
-		self.l.setInfoColumn(x)
 
 	# semnele din dreapta randului (config.usage.hds_semne_lista): valoarea setarii -> bitii nucleului
 	SEMNE = {"ambele": 3, "codat": 1, "sursa": 2, "niciunul": 0}
@@ -1099,8 +835,6 @@ class ServiceList(HTMLComponent, GUIComponent):
 			if getattr(getattr(u, "hds_lista_tip", None), "value", False):
 				semne |= 8
 			l.setServiceTypeLabels(_("SD"), _("HD"), _("UHD"), _("Radio"), _("Serviciu date"))
-		if getattr(getattr(config.usage, "hds_lista_sursa_pictograme", None), "value", False):
-			semne |= 16
 		l.setServiceMarks(semne, "$", _("Satelit"), _("Cablu"), _("Terestru"))
 		# locurile adaugate de extensii: eticheta lor, dupa adresa canalului; aici, ca o extensie instalata acum sa se vada fara repornire
 		try:
@@ -1183,30 +917,29 @@ class ServiceList(HTMLComponent, GUIComponent):
 		latime = self.instance.size().width()
 		inaltime_lista = getattr(self, "hdsDimensiuneTema", (latime, None))[1]
 		randuri = getattr(getattr(config.usage, "hds_randuri_lista", None), "value", "tema")
-		aspect = getattr(getattr(config.usage, "hds_aspect_lista", None), "value", "obisnuit")
-		doua = aspect in ("doua_randuri", "mare_doua_randuri", "mediu_doua_randuri")
+		doua = getattr(getattr(config.usage, "hds_aspect_lista", None), "value", "obisnuit") in (
+			"doua_randuri", "mare_doua_randuri")
 		font_nume, font_info, font_numar = self.ServiceNameFont, self.ServiceInfoFont, self.ServiceNumberFont
 		inaltime = self.ItemHeight
 		if doua:
-			# LAN0112A: 'Lista medie, două rânduri' are randul de 1,5 ori randul temei (mai multe canale pe pagina)
-			inaltime = inaltime * 3 // 2 if aspect == "mediu_doua_randuri" else inaltime * 2
+			inaltime *= 2
 		# HDSatelit 0.7.5: marimea textului (config.usage.hds_marime_text_lista), 10% pe pas fata de tema: 100 la
-		# „După temă”, 70..200 la -3..+10
+		# „După temă”, 70..170 la -3..+7
 		marime = getattr(getattr(config.usage, "hds_marime_text_lista", None), "value", "tema")
 		try:
-			procent = 100 if marime == "tema" else min(200, max(70, 100 + 10 * int(marime)))
+			procent = 100 if marime == "tema" else min(170, max(70, 100 + 10 * int(marime)))
 		except ValueError:
 			procent = 100
 		u = config.usage
 
 		# 0.7.5 (LCS, Ozgur e-mailul 6323): numele, descrierea si bara de progres cu marimea lor, separat de textul listei
-		# (Ca textul listei = procentul de mai sus; altfel 10% pe pas, 70..200)
+		# (Ca textul listei = procentul de mai sus; altfel 10% pe pas, 70..170)
 		def _procent(nume):
 			v = getattr(getattr(u, nume, None), "value", "text")
 			if v in (None, "", "text"):
 				return procent
 			try:
-				return min(200, max(70, 100 + 10 * int(v)))
+				return min(170, max(70, 100 + 10 * int(v)))
 			except (TypeError, ValueError):
 				return procent
 		p_nume, p_info, p_bara = _procent("hds_lista_marime_nume"), _procent("hds_lista_marime_info"), _procent("hds_lista_marime_bara")
@@ -1263,7 +996,6 @@ class ServiceList(HTMLComponent, GUIComponent):
 			"hds_lista_progres_forma", None), "value", "bara") == "procent")
 		if hasattr(self.l, "setProgressPercent"):
 			self.l.setProgressPercent(ca_procent)
-		self.hdsCuloareProgres()
 		latime_bara = font_info.pointSize * 5 // 2 + 8 if ca_procent else 52 * p_bara // 100
 		bara = min(latime_bara, max(0, latime - inceput - 10)) if progres else 0
 		if hasattr(self.l, "setProgressbarHeight"):
@@ -1273,33 +1005,19 @@ class ServiceList(HTMLComponent, GUIComponent):
 		if mode != self.MODE_NORMAL:
 			self.l.setElementFont(self.l.celServiceNumber, font_numar)
 			self.l.setElementPosition(self.l.celServiceNumber, eRect(0, 0, nr, inaltime))
-		centrat = getattr(getattr(u, "hds_lista_nume_centrat", None), "value", False)
-		if hasattr(self.l, "setNameCentered"):
-			self.l.setNameCentered(bool(centrat))
 		self.l.setElementFont(self.l.celServiceName, font_nume)
 		latime_nume = max(0, latime - inceput - (bara + 10 if dreapta else 0))
 		self.l.setElementPosition(self.l.celServiceName, eRect(inceput, 0, latime_nume, inaltime))
 		self.l.setElementFont(self.l.celServiceInfo, font_info)
 		# 0.7.5 (LCS, Ozgur): marimea siglelor din lista si coloana emisiunii, cu nucleul nou
-		scara_sigle = 100
 		if hasattr(self.l, "setPiconScale"):
 			marimi = {"mica": 70, "tema": 100, "mare": 130, "foarte_mare": 160}
-			scara_sigle = marimi.get(getattr(getattr(u, "hds_lista_marime_sigle", None), "value", "tema"), 100)
-			self.l.setPiconScale(scara_sigle)
-		self.hdsColoana = None
+			self.l.setPiconScale(marimi.get(getattr(getattr(u, "hds_lista_marime_sigle", None), "value", "tema"), 100))
 		if hasattr(self.l, "setInfoColumn"):
-			# emisiunea cel mult de la 45% din locul numelui (dupa bara din stanga, cand e acolo); 0 = imediat dupa nume
+			# emisiunea de la 45% din locul numelui (dupa bara din stanga, cand e acolo); 0 = imediat dupa nume
 			start = inceput + (bara + 10 if bara and not dreapta else 0)
 			coloane = getattr(getattr(u, "hds_lista_coloane", None), "value", False)
-			maxim = start + max(0, inceput + latime_nume - start) * 45 // 100
-			if coloane:
-				# LAN0112A: dupa cel mai lung nume al listei deschise, cu fontul numelui (hdsColoanaInfo, la fiecare radacina)
-				self.l.setInfoColumn(maxim)
-				self.hdsColoana = (start, maxim, font_nume, inaltime, scara_sigle)
-				self.hdsColoanaCheie = None
-				self.hdsColoanaInfo()
-			else:
-				self.l.setInfoColumn(maxim if centrat else 0)
+			self.l.setInfoColumn(start + max(0, inceput + latime_nume - start) * 45 // 100 if coloane else 0)
 		self.hdsDouaRanduri = None
 		if doua:
 			from Components.HdsAspectLista import sablonDouaRanduri
@@ -1398,15 +1116,7 @@ class PiconLoader:
 	# Numele cerut la import; siglele se cauta prin mecanismul existent al imaginii.
 	def getPicon(self, service):
 		from Tools.PiconResolver import getPiconName, sigle_pornite
-		if not sigle_pornite() or (HdsListaSetari is not None and not HdsListaSetari.sigleContext("lista")):
+		if not sigle_pornite():
 			return None
 		cale = getPiconName(service)
 		return LoadPixmap(path=cale, cached=True) if cale else None
-
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
-try:
-	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
-except ImportError:
-	pass
-else:
-	_hdsLeagaMasuratori(globals(), ['ServiceList.setMode', 'ServiceList.hdsSigle'])

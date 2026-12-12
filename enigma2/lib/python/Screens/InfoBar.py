@@ -28,26 +28,6 @@ from Components.ServiceEventTracker import ServiceEventTracker, InfoBarBase
 profile("LOAD:HelpableScreen")
 from Screens.HelpMenu import HelpableScreen
 
-
-def setAudioTrack(service):
-	"""Alegerea sunetului ceruta de playerele externe, prin preferintele imaginii."""
-	if service is None:
-		return
-	try:
-		from Components import HdsPisteLimbi as P
-		from NavigationInstance import instance as nav
-		if nav is not None and nav.getCurrentService() == service:
-			from types import SimpleNamespace
-			P.aplicaAudio(SimpleNamespace(nav=nav))
-			return
-		piste, curenta = P.pisteAudio(service)
-		if piste:
-			index, _motiv = P.alegePistaAudio(piste, P.preferinteAudio(), P.limbaReceptor(), curenta, None, P.preferaAC3())
-			if index is not None and index != curenta:
-				service.audioTracks().selectTrack(index)
-	except Exception as e:
-		print("[InfoBar] alegerea sunetului playerului: %s" % type(e).__name__)
-
 # HDSatelit (tastele Viper): tastele telecomenzii Viper care n-aveau nicio actiune in imagine (EPG,
 # Mplay, Timer, Portal, FAV si doua din cele trei taste cu desen de ecran) primesc una aici. Contextele sunt folosite
 # numai de bara (HdsInfobarActions) si de playerul inregistrarilor (MoviePlayerActions), ca sa nu apara
@@ -99,13 +79,6 @@ def hdsTeletextSauMesaj(ecran):
 def hdsHbbtvRosu(ecran):
 	"""ROSU pe televizorul live: aplicatia HbbTV a canalului (Components/HdsHbbtvPornire.py). Fara aplicatie de
 	pornit, 0: tasta merge mai departe, ca inainte."""
-	# Browserul unui plugin care s-a inregistrat foloseste acelasi buton rosu.
-	tratat = False
-	for activare in tuple(getattr(ecran, "onHBBTVActivation", ())):
-		if activare() is not False:
-			tratat = True
-	if tratat:
-		return 1
 	try:
 		from Components import HdsHbbtvPornire
 	except ImportError as e:
@@ -316,12 +289,6 @@ def hdsFaActiuneaLunga(ecran, actiune):
 		hdsPortalSauMesaj(ecran)
 	elif actiune == "channellist":
 		ecran.openServiceList()
-	elif actiune == "search_channels":
-		ecran.openServiceList()
-		ecran.servicelist.hdsCautare()
-	elif actiune == "dish_motor":
-		from Screens.HdsDishMotor import HdsDishMotor
-		ecran.session.open(HdsDishMotor)
 	elif actiune == "favourites":
 		ecran.hdsFavorite()
 	elif actiune == "current_transponder":
@@ -339,8 +306,6 @@ def hdsFaActiuneaLunga(ecran, actiune):
 		# lista canalelor recente (Screens/HdsIstoricCanale.py); OK porneste canalul ales
 		from Screens.HdsIstoricCanale import HdsIstoricCanale
 		ecran.session.open(HdsIstoricCanale, ecran)
-	elif actiune == "infobar":
-		ecran.doShow()
 	elif actiune == "infobar_fixed":
 		# prima bara fixa pe ecran pana la a doua apasare (InfoBarShowHide.hdsComutaBaraFixa, CR4 0.7.8)
 		ecran.hdsComutaBaraFixa()
@@ -452,9 +417,6 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 
 	def __init__(self, session):
 		Screen.__init__(self, session)
-		self.onHBBTVActivation = []
-		from Components.Sources.HbbtvApplication import HbbtvApplication
-		self["HbbtvApplication"] = HbbtvApplication(session.nav)
 		self["actions"] = HelpableActionMap(self, "InfobarActions",
 			{
 				"showMovies": (self.showMovies, _("Play recorded movies...")),
@@ -536,11 +498,6 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 			print("[InfoBar] iconita VPN: %s" % e)
 
 		self.current_begin_time=0
-		try:
-			from Screens.HdsCeasPermanent import LegaturaCeas
-			self.hdsCeasPermanent = LegaturaCeas(self)
-		except Exception as e:
-			print("[InfoBar] permanent clock: %s" % e)
 		self.hdsRefEmisiune = None
 		self.hdsRefLaListaRadio = None
 		# intrarea in standby (Screens/Standby.py creste config.misc.standbyCounter) uita inceputul emisiunii tinut minte:
@@ -553,15 +510,6 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 		getattr(self, "onLayoutFinish", []).append(self.hdsOreleMarite)
 		getattr(self, "onLayoutFinish", []).append(self.hdsEtichetaRosu)
 		self.onShow.append(self.hdsEtichetaRosu)
-		self.hdsPozitieBara = None
-		self.onShow.append(self.hdsAseazaBara)
-		self.onLayoutFinish.append(self.hdsAseazaBara)
-		from Screens.HdsPoster import LeagaPoster
-		def evenimentPoster():
-			service = self.session.nav.getCurrentService()
-			info = service.info() if service else None
-			return info.getEvent(0) if info else None
-		self.hdsPoster = LeagaPoster(self, evenimentPoster)
 		self.hdsUrmaritorEticheta = ServiceEventTracker(screen=self, eventmap={
 			iPlayableService.evUpdatedInfo: self.hdsEtichetaRosu,
 			iPlayableService.evUpdatedEventInfo: self.hdsEtichetaRosu,
@@ -771,9 +719,6 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 		self.showTvChannelList(True)
 
 	def showRadio(self, faraPornire=False):
-		alege = getattr(self, "_hdsAlegeListaRadioAudio", None)
-		if alege is not None:
-			alege()
 		# amandoua listele radio pornesc la deschidere config.radio.lastservice (ChannelSelectionRadio.onCreate, zap-ul
 		# din setModeRadio): postul de radio care merge acum (pornit din cautare, din web, din cifre) devine ultimul
 		# post, ca tasta RADIO sa nu-l schimbe; un canal TV nu il atinge.
@@ -795,8 +740,6 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 			self.session.openWithCallback(self.ChannelSelectionRadioClosed, ChannelSelectionRadio, self, faraPornire)
 
 	def ChannelSelectionRadioClosed(self, *arg):
-		if getattr(self, "session", None) is None or getattr(self, "_hdsListaAudioInchisa", False):
-			return
 		self.hdsListaRadioDeschisa = False
 		# chemat dupa Session.popCurrent, deci dupa ce bara a fost aratata din nou (daca se vedea la deschiderea listei)
 		self.hdsDupaListaRadio()
@@ -905,10 +848,7 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 		return not self.timeshift_enabled and (self._hdsTastePrivitActive() or self._hdsFluxInDirect())
 
 	def hdsActiuneTasta(self, buton, config=None):
-		from Components.HdsTasteRapide import actiune_efectiva, asezare_neutrino, scurtatura_privire
-		shortcut = scurtatura_privire(buton, config) if self.hdsAsezarePrivitActiva() else None
-		if shortcut is not None:
-			return shortcut
+		from Components.HdsTasteRapide import actiune_efectiva, asezare_neutrino
 		return actiune_efectiva(buton, config,
 			aplica_asezare=asezare_neutrino(config) and self.hdsAsezarePrivitActiva())
 
@@ -972,23 +912,8 @@ class InfoBar(InfoBarBase, InfoBarShowHide,
 		if actiune != "none":
 			self.hdsPornesteTastaLunga("green", actiune)
 
-	def hdsAseazaBara(self):
-		if self.instance is None:
-			return
-		from enigma import ePoint, getDesktop
-		p = self.instance.position()
-		if self.hdsPozitieBara is None:
-			self.hdsPozitieBara = (p.x(), p.y())
-		x, y = self.hdsPozitieBara
-		if getattr(getattr(config.usage, "hds_bara_sus", None), "value", False):
-			y = max(12, getDesktop(0).size().height() // 25)
-		self.instance.move(ePoint(x, y))
-
 	def hdsEtichetaRosu(self):
 		"""Eticheta de inregistrare a skinului urmeaza sensul real al tastei."""
-		poster = getattr(self, "hdsPoster", None)
-		if poster:
-			poster.schimba()
 		from Components.HdsTasteRapide import sens_tasta, text_actiune
 		actiune = sens_tasta("live", "red", hbbtv=hdsHbbtvDisponibil(self))
 		if actiune == "default":
@@ -1061,7 +986,7 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 	ENABLE_RESUME_SUPPORT = True
 	ALLOW_SUSPEND = True
 		
-	def __init__(self, session, service, lastservice=None):
+	def __init__(self, session, service):
 		Screen.__init__(self, session)
 		
 		# HDSatelit (tastele Viper): EPG = detaliile emisiunii inregistrate, cele doua taste cu desen de
@@ -1086,14 +1011,11 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 				InfoBarPlugins, InfoBarPiP, InfoBarFilmRefuz, InfoBarScreenSaver:
 			x.__init__(self)
 
-		from Screens.PVRState import leagaStareaPlayerului
-		leagaStareaPlayerului(self)
-
 		# 0.2.6: editorul de marcaje (Plugins/Extensions/HdsCutListEditor) e al
 		# playerului, nu o extensie: un rand in lista tastei albastre, numai cand ce merge are marcaje (cue sheet)
 		self.addExtension((self.hdsNumeEditorMarcaje, self.hdsEditorMarcaje, self.hdsAreMarcaje))
 
-		self.lastservice = lastservice if lastservice is not None else session.nav.getCurrentlyPlayingServiceReference()
+		self.lastservice = session.nav.getCurrentlyPlayingServiceReference()
 		# filmul acestui player: o adresa de retea data de un plugin (YouTube in direct, un film IPTV) nu e un canal
 		# pornit peste film (hdsVerificaCanalul)
 		self.hdsRefFilm = service
@@ -1274,11 +1196,3 @@ class MoviePlayer(InfoBarBase, InfoBarShowHide, \
 			self.returning = False
 		elif self.returning:
 			self.close()
-
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
-try:
-	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
-except ImportError:
-	pass
-else:
-	_hdsLeagaMasuratori(globals(), ['InfoBar.__init__'])

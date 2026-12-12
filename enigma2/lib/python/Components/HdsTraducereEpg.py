@@ -21,7 +21,7 @@
 #   Components/Converter/HdsCommon.py, HdsInfo pagina ghidului din a doua bara (randurile vazute, emisiunea aleasa)
 #   Components/EpgList.py                      randurile vazute ale ghidului (lista le construieste numai pe ele)
 #   Screens/EventView.py, Screens/SecondInfoBar.py  detaliile emisiunii (titlu, descrierea scurta si lunga)
-#   HdsWebControl/ghid_web.py                  pagina /guide; canale_web.py numai din memorie (fara cereri noi)
+#   HdsWebControl/ghid_web.py                  pagina /ghid; canale_web.py numai din memorie (fara cereri noi)
 # Fiecare apel text() intoarce pe loc traducerea din memorie sau originalul (desenarea nu asteapta niciodata); textul
 # lipsa pleaca la traducere, iar cand vine, cine l-a cerut e chemat (metoda hdsTraducereEpg) si se redeseneaza: textul
 # original e inlocuit cu traducerea, fara ecran gol.
@@ -70,8 +70,6 @@
 # „Tradu bara de jos”), cei care au desenat texte traduse se deseneaza din nou (oprit = originalul pe loc). Celelalte
 # setari (serviciul rasfoit cu stanga/dreapta in ecranul setarilor) nu redeseneaza nimic, ca sa nu plece cereri spre
 # un serviciu doar trecut in revista.
-# Schimbarea efectiva a limbii tinta redeseneaza si descrierile deja afisate; bucatile netrimise in limba veche
-# sunt retrase. Un rezultat deja plecat ramane in memoria limbii lui si nu inlocuieste textul limbii active.
 #
 # API: activ(bara=False), text(fel, original, cine=None, bara=False), traducere(fel, original, cine=None, bara=False)
 #   -> (text, stare), dinMemorie(fel, original), titluBara(original), poartaDeschisa(bara), arataOriginal(da),
@@ -304,8 +302,7 @@ def mediiExterne():
 	„bind” ale unui dosar intern nu sunt medii externe si nu se ating (nici os.stat)."""
 	try:
 		from Components import HdsImportSurse
-		# AS366: si stickul sau discul de pe care porneste imaginea (fara el, pornita de pe stick, totul ramanea in RAM)
-		return [m["punct"] for m in HdsImportSurse.medii(discul_pornirii=True) if m.get("fel") in ("stick", "disc")]
+		return [m["punct"] for m in HdsImportSurse.medii() if m.get("fel") in ("stick", "disc")]
 	except Exception as e:
 		_jurnal("mediile externe nu s-au putut citi: %s" % e.__class__.__name__)
 		return []
@@ -504,9 +501,8 @@ class _Bucata(object):
 		self.amp = amprenta(text)
 		self.cheie = (tinta, self.amp)
 		self.cerut = acum
-		self.cine = set()			# (id, fel) ale celor care il asteapta; gol = nimeni nu-l mai vrea
+		self.cine = set()			# id-urile celor care il asteapta (convertoare, liste); gol = nimeni nu-l mai vrea
 		self.liber = False			# cerut de cineva fara identitate (lista ghidului, web): pleaca oricum
-		self.bara = set()            # proprietarii care o cer ca titlu al barei
 
 
 class TraducatorEpg(object):
@@ -529,7 +525,7 @@ class TraducatorEpg(object):
 		self.refuzuri = {}					# serviciu -> refuzuri ale cheii la rand (T.durataBlocarii)
 		self.original = False
 		self._asteapta = weakref.WeakValueDictionary()	# id -> obiect care asteapta o traducere
-		self._ale = {}						# (id, fel) -> bucatile campului curent al consumatorului
+		self._ale = {}						# id -> cheia ultimei bucati cerute de el (inlocuita = scoasa din coada)
 		self._afisori = weakref.WeakValueDictionary()	# cine a desenat o traducere (la schimbarea originalului)
 		self._ultima_cerere = 0.0
 		self._medii = medii
@@ -540,8 +536,6 @@ class TraducatorEpg(object):
 		self._scrie_in_lucru = False
 		self._scrie_cazut = False			# scrierea de pe fir a cazut (stickul scos): se cauta alt mediu
 		self._disc_fir = False				# firul care citeste fisierul lucreaza (sub lacat)
-		self._disc_cereri = OrderedDict()
-		self._disc_ruta_gata = None
 		self._disc_gata = None				# intrarile citite de fir, de luat pe firul enigma2 (sub lacat)
 		self._disc_rest = []				# intrarile citite, inca neadaugate in memorie (firul enigma2)
 		self._disc_citite = 0
@@ -552,7 +546,6 @@ class TraducatorEpg(object):
 		self._deja = set()
 		self._lant_memo = (-100.0, None)	# (cand, lantul): citit cel mult o data la LANT_S pe firul enigma2
 		self._lant_fir = []					# lantul dat firului (calculat pe firul enigma2)
-		self._tinta_folosita = None
 		self.puneContorulLaZero()
 		self.trezire = T.Trezire(self.proceseaza) if cu_trezire else None
 
@@ -596,24 +589,11 @@ class TraducatorEpg(object):
 
 	def setariSchimbate(self, element=None):
 		self._lant_memo = (-100.0, None)
-		limba_noua = None
-		try:
-			if element is T.initConfig().limba and self._tinta_folosita is not None:
-				tinta = T.limbaTinta()
-				if tinta != self._tinta_folosita:
-					limba_noua = tinta
-		except (KeyError, AttributeError):
-			pass
 		with self.lacat:
 			self.blocat.clear()
 			self.caderi.clear()
 			self.refuzuri.clear()
-			# Oprirea ghidului nu lasa descrierile deja in coada sa consume cota.
-			for k, b in list(self.coada.items()):
-				if not self._poartaDeschisa(bool(b.bara)) or (limba_noua and b.tinta != limba_noua):
-					del self.coada[k]
-					self.contor["sarite"] += 1
-		if self._esteComutator(element) or limba_noua:
+		if self._esteComutator(element):
 			# un comutator: ce e pe ecran tradus se deseneaza din nou (oprit = originalul pe loc)
 			self._cheama(list(self._afisori.values()))
 
@@ -625,15 +605,10 @@ class TraducatorEpg(object):
 		self._cheama(list(self._afisori.values()) + list(self._asteapta.values()))
 
 	# ------------------------------------------------------------------ memoria pe disc
-	def _incarcaDisc(self, fundal=False):
+	def _incarcaDisc(self):
 		if not self._cu_disc or (self._disc is not None and (self._disc or self._acum() - self._disc_cautat < CAUTA_MEDIU_S)):
 			return
-		if self._disc_incarcare:
-			return
 		self._disc_cautat = self._acum()
-		if fundal:
-			self._pornesteCitirea(None)
-			return
 		cale = caleDisc(self._medii, self.NUME_FISIER)
 		gasit_acum = self._disc is None
 		self._disc = cale or ""
@@ -657,33 +632,27 @@ class TraducatorEpg(object):
 
 		def citeste():
 			intrari = []
-			ruta = cale
 			try:
-				if ruta is None:
-					ruta = caleDisc(self._medii, self.NUME_FISIER) or ""
-				if ruta and os.path.isfile(ruta) and os.path.getsize(ruta) <= DISC_OCTETI * 2:
-					with io.open(ruta, "rb") as f:
+				if os.path.isfile(cale) and os.path.getsize(cale) <= DISC_OCTETI * 2:
+					with io.open(cale, "rb") as f:
 						intrari = intrariDisc(f)
 			except Exception as e:
 				_jurnal("memoria %s nu s-a citit: %s" % (self.ETICHETA, e.__class__.__name__))
 			with self.lacat:
-				if cale is None:
-					self._disc_ruta_gata = [ruta or ""]
 				self._disc_gata = intrari
 				self._disc_fir = False
 			if self.trezire is not None:
 				self.trezire.trezeste()
 
+		t = threading.Thread(target=citeste, name="HdsTraducereEpgCitire")
+		t.daemon = True
 		try:
-			import _thread
-			_thread.start_new_thread(citeste, ())
+			t.start()
 		except Exception as e:
 			_jurnal("memoria %s nu se poate citi: %s" % (self.ETICHETA, e.__class__.__name__))
 			with self.lacat:
 				self._disc_fir = False
 			self._disc_incarcare = False
-			if cale is None:
-				self._disc = ""
 			return
 		if self.trezire is not None:
 			self.trezire.cereCeas(True)
@@ -704,15 +673,7 @@ class TraducatorEpg(object):
 		nou (textele lipsa pot fi acum in memorie, altfel pleaca la traducere)"""
 		with self.lacat:
 			gata, self._disc_gata = self._disc_gata, None
-			ruta, self._disc_ruta_gata = self._disc_ruta_gata, None
 			citeste = self._disc_fir
-		if ruta is not None:
-			prima = self._disc is None
-			self._disc = ruta[0]
-			if self._disc:
-				self._pornesteCeasDisc()
-			elif prima:
-				_jurnal("fara mediu extern: memoria %s numai in RAM" % self.ETICHETA)
 		if gata is not None:
 			self._disc_rest = list(gata) + self._disc_rest
 			self._disc_citite += len(gata)
@@ -726,9 +687,6 @@ class TraducatorEpg(object):
 			self._disc_incarcare = False
 			_jurnal("memoria %s: %d traduceri citite de pe mediul extern" % (self.ETICHETA, self._disc_citite))
 			self._disc_citite = 0
-			cereri, self._disc_cereri = self._disc_cereri, OrderedDict()
-			for (fel, original, bara), inlocuieste in cereri.items():
-				self.traducere(fel, original, inlocuieste=inlocuieste, bara=bara)
 			self._cheama(list(self._afisori.values()) + list(self._asteapta.values()))
 
 	def _pornesteCeasDisc(self):
@@ -802,31 +760,23 @@ class TraducatorEpg(object):
 
 	def traducere(self, fel, original, cine=None, cere=True, lant=None, inlocuieste=True, bara=False):
 		"""-> (textul de desenat, stare): traducerea din memorie (STARE_TRADUS), originalul cat se traduce
-		(STARE_LUCRU), originalul fara traducere (STARE_ORIGINAL = original cerut sau fara lucru disponibil, STARE_OPRIT = functia
+		(STARE_LUCRU), originalul fara traducere (STARE_ORIGINAL = omul a cerut originalul, STARE_OPRIT = functia
 		oprita, STARE_DEJA = deja in limba tinta sau intors neschimbat). cine: obiectul care se redeseneaza (metoda
-		hdsTraducereEpg) cand vine traducerea; inlocuieste=True: cine arata un singur text de fiecare fel deodata, deci
-		ce ceruse inainte in acel camp si n-a plecat inca nu mai pleaca; False pentru liste cu mai multe emisiuni.
+		hdsTraducereEpg) cand vine traducerea; inlocuieste=True: cine arata un singur text deodata (un convertor), deci
+		ce ceruse inainte si n-a plecat inca nu mai pleaca; False pentru cine arata mai multe (liste, detalii, pagini).
 		cere=False: numai memoria, nicio cerere noua. bara=True: titlul vine de pe bara de jos (poartaDeschisa); se
 		ia in seama numai pentru fel „titlu”."""
-		if cine is not None and inlocuieste:
-			# Identitatea este campul, nu numai ecranul. Chiar si un camp gol,
-			# oprit sau gasit in memorie retrage cererea veche a acelui camp.
-			chei = [(c["tinta"], amprenta(b)) for c in (lant or self._lantAcum(bara and fel == "titlu"))[:1]
-				for b, dupa in bucati(normalizeaza(original))]
-			with self.lacat:
-				self._inlocuieste((id(cine), fel), chei)
 		if not original:
 			return original, STARE_OPRIT
 		if lant is None:
 			lant = self._lantAcum(bara and fel == "titlu")
 		if not lant:
 			return original, STARE_OPRIT
-		self._incarcaDisc(fundal=True)
+		self._incarcaDisc()
 		text = normalizeaza(original)
 		if not text or not areLitere(text):
 			return original, STARE_DEJA
 		tinta = lant[0]["tinta"]
-		self._tinta_folosita = tinta
 		if limbaProbabila(text) == tinta:
 			if text not in self._deja and len(self._deja) < 5000:
 				self._deja.add(text)
@@ -856,25 +806,10 @@ class TraducatorEpg(object):
 			self._afisori[id(cine)] = cine
 		if self.original:
 			return original, STARE_ORIGINAL
-		if cere:
-			if not self._asteaptaDiscul():
-				self._lant_fir = lant
-				with self.lacat:
-					libere = [c for c in lant if self._liber(c["serviciu"], self._acum())]
-				ts = T._INSTANTA[0]
-				disponibil = any(ts is None or ts.serviciuLiber(c["serviciu"]) for c in libere)
-				if not disponibil:
-					return original, STARE_ORIGINAL
-				self._cere(lipsa, tinta, cine, inlocuieste, fel, bara and fel == "titlu")
-			elif cine is None:
-				# Cererea fara afisor nu are un callback care sa revina dupa disc.
-				cheie = (fel, original, bara)
-				self._disc_cereri[cheie] = inlocuieste
-				while len(self._disc_cereri) > self.MAX_COADA:
-					self._disc_cereri.popitem(last=False)
-		with self.lacat:
-			in_lucru = any((tinta, amprenta(b)) in self.coada or (tinta, amprenta(b)) in self.in_zbor for b in lipsa)
-		return original, STARE_LUCRU if in_lucru or (cere and self._asteaptaDiscul()) else STARE_ORIGINAL
+		if cere and not self._asteaptaDiscul():			# cat se citeste fisierul, textul poate fi acolo
+			self._lant_fir = lant
+			self._cere(lipsa, tinta, cine, inlocuieste)
+		return original, STARE_LUCRU
 
 	def text(self, fel, original, cine=None, inlocuieste=True, bara=False):
 		return self.traducere(fel, original, cine, inlocuieste=inlocuieste, bara=bara)[0]
@@ -883,26 +818,9 @@ class TraducatorEpg(object):
 		"""traducerea numai din memorie (fara cerere noua), sau originalul"""
 		return self.traducere(fel, original, None, cere=False)[0]
 
-	def _inlocuieste(self, cid, chei):
-		"""Sub lacat: retrage numai bucatile campului inlocuit, pastrand ceilalti consumatori si celelalte campuri."""
-		for k in self._ale.get(cid, ()):
-			if k in chei:
-				continue
-			b = self.coada.get(k)
-			if b is not None:
-				b.cine.discard(cid)
-				b.bara.discard(cid)
-				if not b.cine and not b.liber:
-					del self.coada[k]
-					self.contor["sarite"] += 1
-		self._ale[cid] = tuple(chei)
-		if len(self._ale) > MAX_CINE:
-			for x in [x for x in self._ale if x[0] not in self._asteapta]:
-				self._ale.pop(x, None)
-
-	def _cere(self, texte, tinta, cine, inlocuieste=True, fel=None, bara=False):
+	def _cere(self, texte, tinta, cine, inlocuieste=True):
 		acum = self._acum()
-		cid = (id(cine), fel) if cine is not None and inlocuieste else None
+		cid = id(cine) if cine is not None and inlocuieste else None
 		chei = []
 		with self.lacat:
 			for t in texte:
@@ -914,18 +832,26 @@ class TraducatorEpg(object):
 				vechi = self.coada.pop(k, None)
 				if vechi is not None:
 					b.cine, b.liber = vechi.cine, vechi.liber
-					b.bara = vechi.bara
-				if bara:
-					b.bara.add(cid)
-				elif cid is not None:
-					b.bara.discard(cid)
 				if cid is None:
 					b.liber = True
 				else:
 					b.cine.add(cid)
 				self.coada[k] = b
 			if cid is not None:
-				self._inlocuieste(cid, chei)
+				# ce ceruse inainte acelasi convertor si nu mai e pe ecran nu mai pleaca
+				for k in self._ale.get(cid, ()):
+					if k in chei:
+						continue
+					b = self.coada.get(k)
+					if b is not None:
+						b.cine.discard(cid)
+						if not b.cine and not b.liber:
+							del self.coada[k]
+							self.contor["sarite"] += 1
+				self._ale[cid] = tuple(chei)
+				if len(self._ale) > MAX_CINE:
+					for x in [x for x in self._ale if x not in self._asteapta]:
+						self._ale.pop(x, None)
 			if cine is not None:
 				self._asteapta[id(cine)] = cine
 			while len(self.coada) > self.MAX_COADA:
@@ -1039,9 +965,6 @@ class TraducatorEpg(object):
 			inceput = self._acum()
 			try:
 				rez = T.traduceAcum(cfg, texte, "", tinta, (), TERMEN_S, self._trimite, fel=self.FEL)
-				if not isinstance(rez, (list, tuple)) or len(rez) != len(lot) or any(
-						not isinstance(tr, (type(u""), type(""))) or not tr.strip() for tr in rez):
-					raise T.EroareTraducere(T.E_RASPUNS, u"")
 			except T.EroareTraducere as e:
 				eroare = e
 			except Exception as e:
@@ -1083,7 +1006,7 @@ class TraducatorEpg(object):
 				self._numaraEroarea(c, e)
 			if rez is not None and cfg is not None:
 				self._reusita(lot, cfg, rez, ms)
-			chemati.extend(self._asteptatori(lot))
+				chemati.extend(self._asteptatori(lot))
 		if chemati:
 			self._cheama(chemati)
 		if gol and not self._disc_incarcare and self.trezire is not None:
@@ -1098,7 +1021,8 @@ class TraducatorEpg(object):
 				gata = not self.coada and not self.fir and not self._disc_fir
 			if gata and not self._disc_incarcare:
 				break
-			self.proceseaza()
+			if gata:
+				self.proceseaza()
 			time.sleep(0.01)
 		self.proceseaza()
 
@@ -1107,7 +1031,7 @@ class TraducatorEpg(object):
 		ecranele ascunse care au acelasi text, cerut de altul, il iau din memorie)"""
 		ids = set()
 		for b in lot:
-			ids.update(cid[0] for cid in b.cine)
+			ids.update(b.cine)
 		rez = []
 		for cid in ids:
 			o = self._asteapta.get(cid)

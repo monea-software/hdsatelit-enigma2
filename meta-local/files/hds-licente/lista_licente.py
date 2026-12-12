@@ -70,12 +70,9 @@ PREFIXE_PERMISIVE = ("MIT", "BSD-", "Apache-", "PSF-", "Python-", "ZPL-", "AFL-"
 PREFIXE_SLABE = ("LGPL-", "MPL-", "EPL-", "CDDL-", "GFDL-", "EUPL-", "CPL-")
 # licentele Microsoft cu copyleft pe fisier (sursa se da sub aceeasi licenta): socotite ca LGPL/MPL, deci sursa lor
 # se pastreaza la construire
-# MPEG-H requires its complete source and license to accompany redistribution.
-SLABE = set(["MS-PL", "MS-RL", "GCR-docs", "Fraunhofer-FDK-MPEG-H"])
+SLABE = set(["MS-PL", "MS-RL", "GCR-docs"])
 EXCEPTII = set(["GCC-exception-3.1"])
-# FLT0512A (05.12.2026): NPOSL-3.0 / OSL-3.0 (Open Software License, copyleft puternic, aprobat OSI): LCD4Linux (LCD3011A,
-# NPOSL-3.0, cu sursa arhivata ca la GPL) ramane in imaginea Vu+ Duo2, unde il cere configuratia masinii
-PREFIXE_COPYLEFT = ("GPL-", "AGPL-", "OSL-", "NPOSL-")
+PREFIXE_COPYLEFT = ("GPL-", "AGPL-")
 
 # fisiere din dosarul unei retete care nu sunt texte de licenta: datele retetei si inlocuitorii pusi de OE pentru
 # licentele inchise
@@ -88,8 +85,7 @@ def clasa_licenta(lic):
 	if " WITH " in lic:
 		baza, exceptie = lic.split(" WITH ", 1)
 		return clasa_licenta(baza) if exceptie in EXCEPTII else "necunoscuta"
-	lic = {"LicenseRef-Proprietary": "Proprietary", "LicenseRef-PD": "PD",
-		"LicenseRef-Fraunhofer-FDK-MPEG-H": "Fraunhofer-FDK-MPEG-H"}.get(lic, lic)
+	lic = {"LicenseRef-Proprietary": "Proprietary", "LicenseRef-PD": "PD"}.get(lic, lic)
 	if lic in ("CLOSED", "Proprietary") or lic.startswith("Proprietary") or lic.startswith("Commercial"):
 		return "inchisa"
 	if lic.startswith("Firmware") or lic.startswith("LICENCE.") or lic.startswith("LicenseRef-Firmware"):
@@ -275,7 +271,7 @@ def texte_reteta(dosar):
 
 
 # limbile imaginii (po/*.po): textele componentelor si ale fonturilor sunt in toate
-LIMBI = ("cs", "de", "en", "es", "fr", "hu", "it", "nl", "pl", "pt", "ro", "ru", "tr", "uk")
+LIMBI = ("cs", "de", "en", "es", "fr", "hu", "it", "nl", "pl", "pt", "ro", "ru", "tr")
 
 
 def _text_limba(valoare):
@@ -484,18 +480,6 @@ def construieste(license_manifest, licente_dir, arhitecturi, instalate, radacina
 	componente = []
 	fonturi = []
 	for c in date_comp.get("componente", []):
-		if c.get("pachet") == "libavcodec":
-			marcaj = os.path.join(radacina, "usr/share/hdsatelit/ffmpeg-varianta")
-			if os.path.isfile(marcaj):
-				with io.open(marcaj, "r", encoding="ascii") as f:
-					varianta = f.read(32).strip()
-				if varianta == "mic":
-					if not isinstance(c.get("varianta_nand_mica"), dict):
-						erori.append("FFmpeg mic: lipseste descrierea componentei")
-					else:
-						c = dict(c, **c["varianta_nand_mica"])
-				elif varianta != "complet":
-					erori.append("FFmpeg: marcajul variantei este necunoscut")
 		pachet, sare = pachet_pe_masina(c, masina_oe, erori, originale, instalate)
 		if sare:
 			continue

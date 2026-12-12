@@ -1,7 +1,6 @@
 # Modificat de moneasoftware.com si hdsatelit.com, 2026
 # the implementation here is a bit crappy.
 import time
-import threading
 from .Directories import resolveFilename, SCOPE_CONFIG
 
 PERCENTAGE_START = 50
@@ -13,39 +12,6 @@ profile_data = {}
 _bara = [None]
 total_time = 1
 profile_file = None
-_progres = None
-_semnalProgres = threading.Event()
-_firProgres = None
-_inchisProgres = False
-
-
-def _scrieProgres():
-	while True:
-		_semnalProgres.wait()
-		_semnalProgres.clear()
-		if _inchisProgres:
-			return
-		valoare = _progres
-		try:
-			with open("/proc/progress", "w") as f:
-				f.write("%d \n" % valoare)
-		except OSError:
-			pass
-
-
-def _cereProgres(valoare):
-	global _progres, _firProgres
-	if _inchisProgres:
-		return
-	_progres = valoare
-	if _firProgres is None:
-		try:
-			t = threading.Thread(target=_scrieProgres, name="HdsProgresPornire", daemon=True)
-			t.start()
-			_firProgres = t
-		except Exception:
-			return
-	_semnalProgres.set()
 
 try:
 	profile_old = open(resolveFilename(SCOPE_CONFIG, "profile"), "r").readlines()
@@ -82,12 +48,13 @@ def profile(id):
 		if id in profile_data:
 			t = profile_data[id]
 			perc = t * (PERCENTAGE_END - PERCENTAGE_START) / total_time + PERCENTAGE_START
-			_cereProgres(perc)
+			try:
+				open("/proc/progress", "w").write("%d \n" % perc)
+			except IOError:
+				pass
 
 def profile_final():
-	global profile_file, _inchisProgres
-	_inchisProgres = True
-	_semnalProgres.set()
+	global profile_file
 	if profile_file is not None:
 		profile_file.close()
 		profile_file = None

@@ -962,6 +962,9 @@ void gDC::incrementSpinner()
 {
 	ASSERT(m_spinner_saved);
 	
+	static int blub;
+	blub++;
+
 #if 0
 	int i;
 	

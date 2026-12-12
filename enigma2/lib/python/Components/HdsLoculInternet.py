@@ -7,8 +7,7 @@
 #
 # Pana la 0.7.9 locul gasit era numai o propunere: omul alegea "Afla locul dupa internet" si raspundea Da la o
 # intrebare (locul dupa adresa e aproximativ, uneori orasul furnizorului). Din 0.8.0 (LOC2: implicit cat timp e
-# internet, inactiv numai fara internet) e locul implicit. Cu motor configurat, rezultatul ramane o propunere
-# pana la confirmarea explicita pe ecran sau in pagina web; fara motor automatizarea ramane:
+# internet, inactiv numai fara internet) e locul implicit, fara nicio intrebare:
 #   - cat HdsLocul.automat() (omul nu a ales singur un oras sau coordonate), locul se afla singur la fiecare pornire
 #     (laPornire, din Components/SetupDevices.py: acelasi raspuns ca fusul orar, Components/HdsFusTara.py, deci nicio
 #     cerere in plus cand fusul a intrebat deja), dupa primul NTP reusit daca la pornire nu a mers (dupaNtp) si la
@@ -82,8 +81,6 @@ def _t(text):
 
 
 OPTIUNE = N_("Află locul după internet")
-INTREBARE_MOTOR = N_("Loc aproximativ după internet: %(loc)s (%(coordonate)s). Pentru antena cu motor trebuie locul exact; orașul furnizorului poate fi departe de casă. Folosești aceste coordonate pentru antenă?")
-TEXT_MOTOR = N_("Pe antena cu motor, confirmă locul aproximativ după internet sau scrie coordonatele exacte ale antenei.")
 CAUT = N_("Caut locul după adresa de internet a receptorului...")
 MESAJ_FARA_RETEA = N_("Receptorul nu are internet acum, deci locul nu se poate afla singur. Alege țara și orașul din listă.")
 MESAJ_NU_RASPUNDE = N_("Serverul HD Satelit nu a răspuns sau nu poate da locul acum. Alege țara și orașul din listă.")
@@ -571,8 +568,6 @@ def textSursa(rez):
 def textFel():
 	"""ce face locul de acum: se afla singur dupa internet sau l-a ales omul"""
 	try:
-		if _locul().areMotor():
-			return _t(TEXT_MOTOR)
 		return _t(TEXT_AUTOMAT) if _locul().automat() else _t(TEXT_ALES) % _t(OPTIUNE)
 	except Exception:
 		return ""
@@ -615,12 +610,10 @@ def laFel(rez, L=None):
 		st.get("tara") == rez["tara"] and st.get("oras") == rez["oras"]
 
 
-def aplica(rez, actualizeaza_sec=True, L=None, confirmat=False):
-	"""Locul gasit devine locul antenei; pe motor, numai dupa confirmare. Pe firul enigma2.
+def aplica(rez, actualizeaza_sec=True, L=None):
+	"""Locul gasit devine locul antenei (HdsLocul.seteaza, sursa internet), fara intrebare. Pe firul enigma2.
 	-> (True, "") (scris sau deja acelasi) sau (False, motivul pentru om: antena se roteste, o inregistrare...)"""
 	L = L or _locul()
-	if getattr(L, "areMotor", lambda: False)() and not confirmat:
-		return False, intrebareMotor(rez)
 	if laFel(rez, L):
 		jurnal("locul dupa internet ramane %s" % textLoc(rez))
 		return True, ""
@@ -631,21 +624,10 @@ def aplica(rez, actualizeaza_sec=True, L=None, confirmat=False):
 	return ok, text
 
 
-def intrebareMotor(rez):
-	return _t(INTREBARE_MOTOR) % {"loc": textLoc(rez), "coordonate": textCoordonate(rez)}
-
-
-def _alegerea(L=None):
-	"""Fotografia alegerii, inclusiv rescrierea manuala a aceluiasi loc."""
-	L = L or _locul()
-	st = L.stare()
-	return (getattr(L, "revizie", lambda: 0)(), L.automat(), st.get("stabilit"),
-		st.get("lat"), st.get("lon"), st.get("tara"), st.get("oras"), st.get("sursa"))
-
-
 class Cautare(object):
-	"""Cautarea comuna TV/web. Cu scrie=True, rezultatul ajunge pe firul principal:
-	pe motor propune coordonatele, fara motor le aplica. Confirmarea este legata de semn si de alegerea initiala."""
+	"""Starea cautarii, aceeasi pentru televizor si pentru pagina web. porneste() nu asteapta; stare() se cheama de pe
+	un ceas. Cu porneste(scrie=True) locul gasit se scrie singur, pe firul enigma2 (aplica), inainte ca stare() sa spuna
+	"gasit"; "scris" si "mesaj_scris" spun ce a iesit."""
 
 	def __init__(self, cauta_=None, retea_=None, fir=None, ceas=None, pe_fir=None, aplica_=None):
 		self._cauta = cauta_ or cauta
@@ -659,36 +641,25 @@ class Cautare(object):
 		self._inceput = None
 		self._scrie = False
 		self._actualizeaza_sec = True
-		self._laCerere = False
-		self._alegere = None
 		self._pune(NIMIC)
 
-	def _pune(self, stare, rezultat=None, mesaj="", scris=None, mesaj_scris="", confirmare=False):
+	def _pune(self, stare, rezultat=None, mesaj="", scris=None, mesaj_scris=""):
 		self._stare = stare
 		self._rezultat = rezultat
 		self._mesaj = mesaj
 		self._scris = scris
 		self._mesajScris = mesaj_scris
-		self._confirmare = confirmare
-		self._semn = (semn(rezultat) + "-%d" % self._generatie) if rezultat is not None else ""
+		self._semn = semn(rezultat) if rezultat is not None else ""
 		# orasul din tabel pe care se deschide lista (o singura data, cand se afla locul)
 		self._lista = pentruLista(rezultat) if rezultat is not None else ("", "")
 		self._cand = self._ceas() if rezultat is not None else None
 
-	def porneste(self, scrie=False, actualizeaza_sec=True, la_cerere=False):
+	def porneste(self, scrie=False, actualizeaza_sec=True):
 		"""True: o cautare a pornit (sau era deja in curs). False: receptorul nu are ruta spre internet, deci nu pleaca
-		nicio cerere; stare() spune de ce. Cu `scrie`, locul se aplica automat numai fara motor."""
+		nicio cerere; stare() spune de ce. Cu `scrie`, locul gasit devine locul antenei fara intrebare."""
 		with self._zavor:
-			if self._confirmare and self._alegere == _alegerea() and self._cand is not None and \
-					0 <= self._ceas() - self._cand <= VALABIL_S:
-				return True
 			if self._stare == LUCREAZA:
 				self._scrie = self._scrie or scrie
-				self._laCerere = self._laCerere or la_cerere
-				if la_cerere:
-					# O apasare noua poate urma unei alegeri manuale; reutilizam reteaua,
-					# dar propunerea apartine acum acestei cereri explicite.
-					self._alegere = _alegerea()
 				return True
 		if not self._retea():
 			with self._zavor:
@@ -700,8 +671,6 @@ class Cautare(object):
 			generatie = self._generatie
 			self._scrie = scrie
 			self._actualizeaza_sec = actualizeaza_sec
-			self._laCerere = la_cerere
-			self._alegere = _alegerea()
 			self._pune(LUCREAZA, mesaj=_t(CAUT))
 			self._inceput = self._ceas()
 		self._fir(lambda: self._lucreaza(generatie))
@@ -729,13 +698,9 @@ class Cautare(object):
 				self._pune(EROARE, mesaj=x)
 
 	def _scrieSiPune(self, generatie, rez, actualizeaza_sec):
-		# Verificarea precede orice efect, inclusiv un callback asteptat pe firul principal.
-		with self._zavor:
-			if generatie != self._generatie:
-				return
 		# omul a ales singur un oras sau coordonatele cat se cauta (raspunsul poate veni dupa ~12 s): alegerea lui ramane
 		try:
-			automat = self._alegere == _alegerea() and (self._laCerere or _locul().automat())
+			automat = _locul().automat()
 		except Exception:
 			automat = False
 		if not automat:
@@ -743,11 +708,6 @@ class Cautare(object):
 			with self._zavor:
 				if generatie == self._generatie:
 					self._pune(GASIT, rezultat=rez, scris=None)
-			return
-		if _locul().areMotor():
-			with self._zavor:
-				if generatie == self._generatie:
-					self._pune(GASIT, rezultat=rez, confirmare=True)
 			return
 		try:
 			ok, text = self._aplica(rez, actualizeaza_sec=actualizeaza_sec)
@@ -757,27 +717,7 @@ class Cautare(object):
 		with self._zavor:
 			if generatie != self._generatie:
 				return
-			if ok:
-				self._alegere = _alegerea()
 			self._pune(GASIT, rezultat=rez, scris=bool(ok), mesaj_scris=text or "")
-
-	def propune(self, rez):
-		"""Rezultatul comun de la pornire, fara scriere sau cerere noua de retea."""
-		with self._zavor:
-			if self._stare == LUCREAZA or (self._confirmare and self._alegere == _alegerea()):
-				return
-			self._generatie += 1
-			self._alegere = _alegerea()
-			self._pune(GASIT, rezultat=rez, confirmare=True)
-
-	def renunta(self, semn_):
-		"""Refuzul propunerii nu scrie nici modul, nici coordonatele si invalideaza confirmarile vechi."""
-		with self._zavor:
-			if not semn_ or semn_ != self._semn or not self._confirmare:
-				return False
-			self._generatie += 1
-			self._pune(NIMIC)
-		return True
 
 	def stare(self):
 		"""{"stare", "mesaj", "semn", "gasit": {...} sau None, "scris": True/False/None, "mesaj_scris"}: o copie, buna de
@@ -791,11 +731,7 @@ class Cautare(object):
 				self._pune(EROARE, mesaj=_t(MESAJ_NU_RASPUNDE))
 			st, rez, mesaj, s, lista = self._stare, self._rezultat, self._mesaj, self._semn, self._lista
 			scris, mesaj_scris = self._scris, self._mesajScris
-			confirmare = self._confirmare and self._alegere == _alegerea() and \
-				self._cand is not None and 0 <= self._ceas() - self._cand <= VALABIL_S
 		d = {"stare": st, "mesaj": mesaj, "semn": s, "gasit": None, "scris": scris, "mesaj_scris": mesaj_scris}
-		d["confirmare"] = bool(confirmare)
-		d["intrebare"] = intrebareMotor(rez) if confirmare else ""
 		if st == GASIT and rez is not None:
 			# tara_lista si oras_lista: unde se deschide lista (orasul gasit poate lipsi din tabel)
 			d["gasit"] = {"oras": rez["oras"], "tara": rez["tara"], "tara_nume": numeTara(rez),
@@ -805,30 +741,17 @@ class Cautare(object):
 		return d
 
 	def foloseste(self, semn_=None, actualizeaza_sec=True):
-		"""Confirmarea explicita a locului gasit (HdsLocul.seteaza, sursa internet). Cu `semn_`,
+		"""Locul gasit devine locul antenei (HdsLocul.seteaza, sursa internet). Cu `semn_` (pagina web de pana la 0.8.0),
 		numai daca e chiar locul aratat si nu a trecut VALABIL_S. -> (True, "") sau (False, motivul)."""
 		with self._zavor:
 			st, rez, s, cand = self._stare, self._rezultat, self._semn, self._cand
-			alegere, scris = self._alegere, self._scris
 		if st != GASIT or rez is None or (semn_ is not None and semn_ != s):
 			return False, _t(MESAJ_EXPIRAT)
 		acum = self._ceas()
 		if cand is not None and not 0 <= acum - cand <= VALABIL_S:
 			return False, _t(MESAJ_EXPIRAT)
-		if alegere != _alegerea():
-			return False, _t(MESAJ_EXPIRAT)
-		if scris:
-			return True, ""
-		ok, text = aplica(rez, actualizeaza_sec=actualizeaza_sec, confirmat=True)
-		if ok:
-			# Pe motor, numai coordonatele confirmate intra in configuratie.
-			if not _locul().areMotor():
-				_locul().alegeInternet()
-			with self._zavor:
-				self._confirmare = False
-				self._scris, self._mesajScris = True, ""
-				self._alegere = _alegerea()
-		return ok, text
+		_locul().alegeInternet()
+		return aplica(rez, actualizeaza_sec=actualizeaza_sec)
 
 
 CAUTARE = Cautare()
@@ -887,26 +810,23 @@ def _dinRaspuns(raspuns):
 		return None
 
 
-def _scrieLaPornire(rez, ramase, L=None, mai_tarziu=None, alegere=None):
+def _scrieLaPornire(rez, ramase, L=None, mai_tarziu=None):
 	"""pe firul enigma2: locul gasit, daca locul e tot cel dupa internet; cat antena se roteste sau merge o
 	inregistrare, inca o incercare peste PAUZA_REINCERCARE_S (de cel mult REINCERCARI ori)"""
 	L = L or _locul()
-	if not L.automat() or (alegere is not None and alegere != _alegerea(L)):
+	if not L.automat():
 		jurnal("locul l-a ales omul intre timp: ramane")
-		return False
-	if getattr(L, "areMotor", lambda: False)():
-		CAUTARE.propune(rez)
 		return False
 	ok, text = aplica(rez, L=L)
 	if ok:
 		return True
 	jurnal("locul dupa internet nu s-a scris acum (%s)" % text)
 	if ramase > 0:
-		(mai_tarziu or _maiTarziu)(PAUZA_REINCERCARE_S, lambda: _scrieLaPornire(rez, ramase - 1, L, mai_tarziu, alegere))
+		(mai_tarziu or _maiTarziu)(PAUZA_REINCERCARE_S, lambda: _scrieLaPornire(rez, ramase - 1, L, mai_tarziu))
 	return False
 
 
-def _lucreazaPornire(raspuns_=None, pe_fir=None, mai_tarziu=None, alegere=None):
+def _lucreazaPornire(raspuns_=None, pe_fir=None, mai_tarziu=None):
 	try:
 		rez = _dinRaspuns((raspuns_ or _raspunsPornire)())
 	except Exception as e:
@@ -919,7 +839,7 @@ def _lucreazaPornire(raspuns_=None, pe_fir=None, mai_tarziu=None, alegere=None):
 		return False
 	with _ZAVOR_PORNIRE:
 		_PORNIRE["facut"] = True
-	(pe_fir or _peFirulPrincipal)(lambda: _scrieLaPornire(rez, REINCERCARI, mai_tarziu=mai_tarziu, alegere=alegere))
+	(pe_fir or _peFirulPrincipal)(lambda: _scrieLaPornire(rez, REINCERCARI, mai_tarziu=mai_tarziu))
 	return True
 
 
@@ -934,8 +854,7 @@ def porneste(fir=None, L=None, **k):
 		if _PORNIRE["lucreaza"]:
 			return False
 		_PORNIRE["lucreaza"] = True
-	alegere = _alegerea(L)
-	(fir or _firDaemon)(lambda: _lucreazaPornire(alegere=alegere, **k))
+	(fir or _firDaemon)(lambda: _lucreazaPornire(**k))
 	return True
 
 

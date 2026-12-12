@@ -58,7 +58,6 @@ class CamInfo(Screen):
 		<widget name="text" position="40,30" size="880,480" font="Regular;22" />
 		<widget source="key_red" render="Label" position="40,540" size="200,35" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#9f1313" transparent="0" />
 		<widget source="key_green" render="Label" position="260,540" size="200,35" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#1f771f" transparent="0" />
-		<widget source="key_yellow" render="Label" position="480,540" size="440,35" zPosition="1" font="Regular;20" halign="center" valign="center" backgroundColor="#a08000" transparent="0" />
 	</screen>
 	"""
 
@@ -78,7 +77,6 @@ class CamInfo(Screen):
 		self["text"] = ScrollLabel("")
 		self["key_red"] = StaticText(_("Închide"))
 		self["key_green"] = StaticText(_("Actualizează"))
-		self["key_yellow"] = StaticText(_("Repornește"))
 
 		self["actions"] = ActionMap(["WizardActions", "ColorActions"],
 		{
@@ -86,7 +84,7 @@ class CamInfo(Screen):
 			"back": self.close,
 			"red": self.close,
 			"green": self.refresh,
-			"yellow": self.repornesteModulul,
+			"yellow": self.nimic,
 			"blue": self.nimic,
 			"up": self.paginaSus,
 			"down": self.paginaJos,
@@ -108,10 +106,6 @@ class CamInfo(Screen):
 
 	def nimic(self):
 		pass
-
-	def repornesteModulul(self):
-		from Components.HdsRepornireModul import deschide
-		deschide(self)
 
 	def paginaSus(self):
 		self.pagina = max(0, self.pagina - 1)
@@ -218,16 +212,13 @@ class CamInfo(Screen):
 			return
 		cheie = (self.daemon_name, self.daemon_pid)
 		if cheie != w["cheie"]:
-			w.update(cheie=cheie, cautata=False, interfata=None, rezultat=None, oprit=False, dvbapi=[])
+			w.update(cheie=cheie, cautata=False, interfata=None, rezultat=None, oprit=False)
 		if w["oprit"] or (w["cautata"] and not w["interfata"]):
 			return
 		lucru = {"cheie": cheie, "cautata": w["cautata"], "interfata": w["interfata"], "rezultat": None, "gata": False}
 
 		def citeste():
 			try:
-				from Components import HdsModuleAcces
-				lucru["dvbapi"] = [x["mesaj"] for x in HdsModuleAcces.fara_dvbapi()
-					if x["sufix"] == cheie[0]]
 				from Components import HdsJurnalModul
 				if not lucru["cautata"]:
 					lucru["interfata"] = HdsJurnalModul.interfata_pentru(cheie[0], cheie[1])
@@ -259,7 +250,6 @@ class CamInfo(Screen):
 		if lucru["cheie"] != w["cheie"]:
 			return
 		rez = lucru["rezultat"]
-		w["dvbapi"] = lucru.get("dvbapi", [])
 		w.update(cautata=True, interfata=lucru["interfata"], rezultat=rez)
 		if rez and rez.get("eroare") == "parola":
 			w["oprit"] = True    # failban: fara alte incercari pana la redeschidere
@@ -286,7 +276,6 @@ class CamInfo(Screen):
 	def scrie(self):
 		lines = self.randuriProces()
 		if self.daemon_name is not None:
-			lines += self.web.get("dvbapi", [])
 			lines.append("")
 			lines += self.randuriEcm()
 			web = self.randuriWeb()

@@ -9,26 +9,22 @@
 # setari pe care le arata acum meniul receptorului (level=, requires=, conditional=), cautate in limba meniului si in
 # romana, fara diacritice si fara majuscule. La fiecare rezultat: drumul din meniu, valoarea de acum (numai la setarile
 # simple: Da / Nu, alegeri, numere), descrierea, si
-# - pagina web potrivita: un rand din setup.xml duce la pagina generica /settings?id=<cheie>&setare=<setarea> (pagina il
-#   alege si il arata); o intrare, la pagina ei (web= din menu.xml) sau la /settings?id=<cheie> pentru un <setup>; un
-#   rand al ecranelor noastre, la pagina ecranului (web=); un meniu fara pagina, la /menu;
+# - pagina web potrivita: un rand din setup.xml duce la pagina generica /setari?id=<cheie>&setare=<setarea> (pagina il
+#   alege si il arata); o intrare, la pagina ei (web= din menu.xml) sau la /setari?id=<cheie> pentru un <setup>; un
+#   rand al ecranelor noastre, la pagina ecranului (web=); un meniu fara pagina, la /meniu;
 # - „Deschide pe televizor”: ecranul se deschide pe televizor cu cursorul pe rand (Components/HdsCautaSetari.deschide).
 #   Cererea trimite numai cheia rezultatului din index; modulul, ecranul si setarea vin din index, adica din fisierele
 #   imaginii, nu din retea. Nu se deschid din web intrarile <code>, oprirea si repornirea receptorului si extensiile
-#   (ca la /menu); pentru ele ramane telecomanda.
-# Campul „Caută în meniu” e si in capul panoului, al paginii /menu si al paginii /settings (trimite la pagina aceasta).
+#   (ca la /meniu); pentru ele ramane telecomanda.
+# Campul „Caută în meniu” e si in capul panoului, al paginii /meniu si al paginii /setari (trimite la pagina aceasta).
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/search-settings?q=<text>                 rezultatele (cel mult 60, cele mai potrivite intai)
-#   POST /api/search-settings-tv?cheie=<cheie>  deschide rezultatul pe televizor
-#   POST /api/search-settings-fix?cheie=a:<id>  CAU0512A: „Repara” la un raspuns pentru o problema deasa
-#                                               (Components/HdsCautaRaspunsuri.repara: numai reparatiile imaginii)
-#   GET  /search-settings                              pagina (?q=<text> cauta pe loc)
-# Raspunsurile la problemele dese (fel „raspuns”) au in plus: textul cu starea de acum, butonul „Repara” cand e ceva de
-# reparat, „Deschide pe televizor” si pagina web ale tintei lor si legatura la pagina de ajutor (/help#p=<cheie>).
+#   GET  /api/cauta-setari?q=<text>                 rezultatele (cel mult 60, cele mai potrivite intai)
+#   POST /api/cauta-setari-televizor?cheie=<cheie>  deschide rezultatul pe televizor
+#   GET  /cauta-setari                              pagina (?q=<text> cauta pe loc)
 #
-# FIRUL: render_GET / render_POST asteapta pregatirea XML pe lucratorul comun cu TV;
-# publicarea indexului si raspunsul HTTP raman pe firul enigma2/reactor.
+# FIRUL: render_GET / render_POST ruleaza pe firul enigma2; indexul se face o data si se reface numai cand se schimba
+# ceva din ce il face (limba, nivelul, fisierele, SystemInfo).
 
 MAX_TEXT = 60
 MAX_CHEIE = 200
@@ -61,44 +57,20 @@ def _sw():
 def _paginaWeb(i):
 	"""Pagina web a rezultatului (vezi capul fisierului), sau "" cand ecranul n-are pereche decat pe televizor."""
 	from urllib.parse import quote
-	if i.fel == "raspuns":
-		t = (i.date or {}).get("tinta")
-		return _paginaWeb(t) if t is not None else ""
 	if i.fel == "rand" and i.setup:
-		return "/settings?id=%s&setare=%s" % (quote(i.setup, safe=""), quote(i.setare, safe=""))
+		return "/setari?id=%s&setare=%s" % (quote(i.setup, safe=""), quote(i.setare, safe=""))
 	if i.web:
 		return i.web
 	if i.fel == "intrare" and i.setup:
-		return "/settings?id=%s" % quote(i.setup, safe="")
+		return "/setari?id=%s" % quote(i.setup, safe="")
 	if i.fel == "grup":
-		return "/menu"
+		return "/meniu"
 	return ""
-
-
-def _raspuns(i, C, config):
-	"""Campurile in plus ale unui raspuns la o problema deasa (CAU0512A)."""
-	from Components import HdsCautaRaspunsuri as R
-	r = i.date["raspuns"]
-	s = R.stare(r, config)
-	t = R.tinta(i)
-	merge = bool(t is not None and C.poateDeschide(t)[0])
-	ajutor = "/help#p=%s" % r["ajutor"] if R.paginaAjutor(r) is not None else ""
-	return {"ajutor": s["text"], "repara": s["repara"], "tinta": t.cheie if merge else "",
-		"tinta_titlu": t.titlu if t is not None else "", "pagina_ajutor": ajutor, "televizor": merge}
 
 
 def rezultat(i, C, config=None):
 	merge, _fel = C.poateDeschide(i)
 	web = _paginaWeb(i)
-	if i.fel == "raspuns":
-		rez = {"cheie": i.cheie, "fel": i.fel, "titlu": i.titlu, "drum": i.drumText(_t), "valoare": "", "web": web,
-			"motiv": ""}
-		try:
-			rez.update(_raspuns(i, C, config))
-		except Exception as eroare:
-			_jurnal("raspunsul %s: %s" % (i.cheie, eroare))
-			rez.update({"ajutor": i.ajutor, "repara": "", "tinta": "", "televizor": False})
-		return rez
 	return {
 		"cheie": i.cheie,
 		"fel": i.fel,
@@ -113,22 +85,20 @@ def rezultat(i, C, config=None):
 	}
 
 
-def cauta(text, config=None, SystemInfo=None, idx=None):
-	"""GET /api/search-settings?q=: {"result", "text", "numar", "rezultate"}."""
+def cauta(text, config=None, SystemInfo=None):
+	"""GET /api/cauta-setari?q=: {"result", "text", "numar", "rezultate"}."""
 	C = _C()
 	text = (text or "")[:MAX_TEXT]
-	if idx is None:
-		idx = C.index(config=config, SystemInfo=SystemInfo)
+	idx = C.index(config=config, SystemInfo=SystemInfo)
 	rez = [rezultat(i, C, config) for i in idx.cauta(text)]
 	return {"result": True, "text": text, "numar": len(rez), "rezultate": rez,
-		"in_lucru": bool(getattr(idx, '_pluginuri', False) and C._LECTURA_PLUGIN is not None)}
+		"in_lucru": C._LECTURA_PLUGIN is not None}
 
 
-def deschide(cheie, sesiune=None, config=None, SystemInfo=None, laRezultat=None, idx=None):
-	"""POST /api/search-settings-tv?cheie=: deschide pe televizor un rezultat din indexul de acum."""
+def deschide(cheie, sesiune=None, config=None, SystemInfo=None, laRezultat=None):
+	"""POST /api/cauta-setari-televizor?cheie=: deschide pe televizor un rezultat din indexul de acum."""
 	C = _C()
-	if idx is None:
-		idx = C.index(config=config, SystemInfo=SystemInfo)
+	idx = C.index(config=config, SystemInfo=SystemInfo)
 	i = idx.dupaCheie((cheie or "")[:MAX_CHEIE])
 	if i is None:
 		return {"result": False, "message": _t("Rezultatul nu mai e în meniu. Caută din nou.")}
@@ -159,19 +129,6 @@ def deschide(cheie, sesiune=None, config=None, SystemInfo=None, laRezultat=None,
 	return {"result": True, "message": _t("S-a deschis pe televizor: %s.") % i.nume}
 
 
-def repara(cheie, config=None, SystemInfo=None, idx=None):
-	"""POST /api/search-settings-fix?cheie=a:<id>: „Repara” la un raspuns din indexul de acum."""
-	C = _C()
-	if idx is None:
-		idx = C.index(config=config, SystemInfo=SystemInfo)
-	i = idx.dupaCheie((cheie or "")[:MAX_CHEIE])
-	if i is None or i.fel != "raspuns":
-		return {"result": False, "message": _t("Rezultatul nu mai e în meniu. Caută din nou.")}
-	from Components import HdsCautaRaspunsuri as R
-	ok, mesaj = R.repara(i.date["raspuns"], config)
-	return {"result": bool(ok), "message": mesaj}
-
-
 def argumente(request):
 	rez = {}
 	for cheie, valori in (getattr(request, "args", None) or {}).items():
@@ -187,40 +144,10 @@ def argumente(request):
 
 
 def rute(baza, resource):
-	def dupaIndex(obiect, request, functie):
-		imediate = []
-		asteapta = [False]
-		def gata(idx, eroare):
-			if getattr(request, "_disconnected", False):
-				return
-			rezultat = (obiect._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
-				if eroare is not None else functie(idx))
-			if not asteapta[0]:
-				imediate.append(rezultat)
-			else:
-				from twisted.web.server import NOT_DONE_YET
-				if rezultat != NOT_DONE_YET:
-					request.write(rezultat)
-					request.finish()
-		anuleaza = _C().pregatesteIndex(gata)
-		if imediate:
-			return imediate[0]
-		asteapta[0] = True
-		try:
-			request.notifyFinish().addErrback(anuleaza)
-		except Exception:
-			anuleaza()
-			raise
-		from twisted.web.server import NOT_DONE_YET
-		return NOT_DONE_YET
-
 	class CautaResource(baza):
 		def render_GET(self, request):
-			return dupaIndex(self, request, lambda idx: self._cautaPregatit(request, idx))
-
-		def _cautaPregatit(self, request, idx):
 			try:
-				return self._raspunde(request, cauta(argumente(request).get("q", ""), idx=idx))
+				return self._raspunde(request, cauta(argumente(request).get("q", "")))
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
@@ -228,15 +155,12 @@ def rute(baza, resource):
 		schimbaCeva = True
 
 		def render_POST(self, request):
-			return dupaIndex(self, request, lambda idx: self._deschidePregatit(request, idx))
-
-		def _deschidePregatit(self, request, idx):
 			try:
 				def gata(rez):
 					if not getattr(request, "_disconnected", False):
 						request.write(self._raspunde(request, rez))
 						request.finish()
-				rez = deschide(argumente(request).get("cheie", ""), laRezultat=gata, idx=idx)
+				rez = deschide(argumente(request).get("cheie", ""), laRezultat=gata)
 				if isinstance(rez, _C().DeschiderePlugin):
 					from twisted.web.server import NOT_DONE_YET
 					try:
@@ -252,26 +176,13 @@ def rute(baza, resource):
 		def render_GET(self, request):
 			return self.render_POST(request)
 
-	class ReparaResource(baza):
-		schimbaCeva = True
-
-		def render_POST(self, request):
-			return dupaIndex(self, request, lambda idx: self._reparaPregatit(request, idx))
-
-		def _reparaPregatit(self, request, idx):
-			try:
-				return self._raspunde(request, repara(argumente(request).get("cheie", ""), idx=idx))
-			except Exception as eroare:
-				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
-
 	class PaginaResource(resource.Resource):
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
-	api = {b"search-settings": CautaResource(), b"search-settings-tv": TelevizorResource(),
-		b"search-settings-fix": ReparaResource()}
+	api = {b"cauta-setari": CautaResource(), b"cauta-setari-televizor": TelevizorResource()}
 	return api, PaginaResource()
 
 
@@ -316,8 +227,6 @@ PAGINA = """<!DOCTYPE html>
   .rezultat .ajutor{color:var(--text-slab);font-size:.82rem;line-height:1.4;margin:6px 0 0;}
   .rezultat .actiuni{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:8px 0 0;}
   .rezultat .motiv{color:var(--text-slab);font-size:.8rem;}
-  .rezultat.raspuns{border-color:#5b7bd5;}
-  button.repara{background:#2f5d3a;border-color:#46b06a;}
   button{min-height:40px;padding:6px 12px;border-radius:8px;border:1px solid var(--bordura);background:#242a33;color:var(--text);font:inherit;font-size:.85rem;cursor:pointer;}
   .nota{color:var(--text-slab);font-size:.85rem;margin:10px 0 0;line-height:1.45;}
   .mesaj{margin:8px 0;line-height:1.45;font-size:.92rem;min-height:1.3em;}
@@ -327,10 +236,10 @@ PAGINA = """<!DOCTYPE html>
 <body>
 <main>
 <h1>Caută în meniu</h1>
-<form class="cauta" id="forma" action="/search-settings" method="get" role="search">
+<form class="cauta" id="forma" action="/cauta-setari" method="get" role="search">
   <input type="search" id="text" name="q" maxlength="60" placeholder="Scrie un cuvânt, de exemplu subtitrări" aria-label="Caută în meniu" autocomplete="off" autofocus>
 </form>
-<div class="stare"><span id="numar"></span><a id="meniu" href="/menu">Tot meniul receptorului</a></div>
+<div class="stare"><span id="numar"></span><a id="meniu" href="/meniu">Tot meniul receptorului</a></div>
 <p class="mesaj" id="mesaj">Scrie câteva litere din numele meniului sau al setării.</p>
 <div id="rezultate"></div>
 <p class="nota">Aceleași rezultate ca pe televizor, la „Caută în meniu”, primul rând din orice pagină a meniului: meniurile și setările pe care le arată acum receptorul. Literele mari și diacriticele nu contează. La fiecare rezultat: pagina lui din interfața web, dacă are, sau „Deschide pe televizor”, cu rândul găsit deja ales.</p>
@@ -360,15 +269,10 @@ function element(tag, clasa, text){ var e = document.createElement(tag); if(clas
 function deschide(cheie){
   var q = new URLSearchParams(); q.set("cheie", cheie);
   mesaj("Se deschide pe televizor...");
-  cerere("/api/search-settings-tv", "POST", q).then(function(d){ mesaj(d.message, !d.result); }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
-}
-function repara(cheie){
-  var q = new URLSearchParams(); q.set("cheie", cheie);
-  mesaj("Se repară pe receptor...");
-  cerere("/api/search-settings-fix", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.result){ setTimeout(cauta, 1500); } }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
+  cerere("/api/cauta-setari-televizor", "POST", q).then(function(d){ mesaj(d.message, !d.result); }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 function rezultat(r){
-  var div = element("div", "rezultat" + (r.fel === "raspuns" ? " raspuns" : ""));
+  var div = element("div", "rezultat");
   var cap = element("div", "cap");
   cap.appendChild(element("span", "titlu", r.titlu));
   if(r.valoare){ cap.appendChild(element("span", "valoare", r.valoare)); }
@@ -376,10 +280,8 @@ function rezultat(r){
   div.appendChild(element("div", "drum", r.drum));
   if(r.ajutor){ div.appendChild(element("p", "ajutor", r.ajutor)); }
   var a = element("div", "actiuni");
-  if(r.repara){ var p = element("button", "repara", r.repara); p.type = "button"; p.addEventListener("click", function(){ repara(r.cheie); }); a.appendChild(p); }
   if(r.web){ var l = element("a", "", "Pagina web"); l.href = adresa(r.web); a.appendChild(l); }
-  if(r.pagina_ajutor){ var h = element("a", "", "Pagina de ajutor"); h.href = adresa(r.pagina_ajutor); a.appendChild(h); }
-  if(r.televizor){ var b = element("button", "", "Deschide pe televizor"); b.type = "button"; b.addEventListener("click", function(){ deschide(r.tinta || r.cheie); }); a.appendChild(b); }
+  if(r.televizor){ var b = element("button", "", "Deschide pe televizor"); b.type = "button"; b.addEventListener("click", function(){ deschide(r.cheie); }); a.appendChild(b); }
   else if(r.motiv){ a.appendChild(element("span", "motiv", r.motiv)); }
   div.appendChild(a);
   return div;
@@ -395,7 +297,7 @@ function cauta(){
   var nr = ++numarCerere;
   try { history.replaceState(null, "", adresa(location.pathname + (text ? "?q=" + encodeURIComponent(text) : ""))); } catch(e) {}
   if(!text){ $("rezultate").textContent = ""; $("numar").textContent = ""; mesaj("Scrie câteva litere din numele meniului sau al setării."); return; }
-  cerere("/api/search-settings?q=" + encodeURIComponent(text)).then(function(d){
+  cerere("/api/cauta-setari?q=" + encodeURIComponent(text)).then(function(d){
     if(nr !== numarCerere){ return; }
     if(!d.result){ mesaj(d.message, true); return; }
     arata(d);
@@ -404,7 +306,7 @@ function cauta(){
 }
 $("text").addEventListener("input", function(){ clearTimeout(ceas); ceas = setTimeout(cauta, 200); });
 $("forma").addEventListener("submit", function(ev){ ev.preventDefault(); clearTimeout(ceas); cauta(); });
-$("meniu").href = adresa("/menu");
+$("meniu").href = adresa("/meniu");
 var inceput = new URLSearchParams(location.search).get("q") || "";
 if(inceput){ $("text").value = inceput.slice(0, 60); cauta(); }
 </script>
@@ -439,8 +341,6 @@ TEXTE_PAGINA = {
 		N_("Receptorul nu răspunde."),
 		N_("Pagina web"),
 		N_("Deschide pe televizor"),
-		N_("Se repară pe receptor..."),
-		N_("Pagina de ajutor"),
 		N_("Rezultate:"),
 		N_("Nimic din meniu nu se potrivește. Încearcă un alt cuvânt sau mai puține litere."),
 		N_("Scrie câteva litere din numele meniului sau al setării."),

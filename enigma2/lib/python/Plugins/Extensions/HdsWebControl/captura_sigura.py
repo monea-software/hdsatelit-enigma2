@@ -54,8 +54,6 @@ def _laEveniment(eveniment):
 		from enigma import iPlayableService
 		if eveniment == iPlayableService.evStart:
 			_STARE["zap"] = time.monotonic()
-			_STARE["pastrata"] = None
-			_STARE["ultima_video"] = 0.0
 	except Exception:
 		pass
 
@@ -72,11 +70,7 @@ def asculta():
 			nav.event.append(_laEveniment)
 			_STARE["ascult"] = True
 			if _STARE["zap"] is None:
-				acum = time.monotonic()
-				pornit = getattr(nav, "hdsServiciuPornitLa", None)
-				# Navigatia urmareste serviciul si inaintea primei capturi.
-				# Un import tarziu nu inseamna o noua schimbare de canal.
-				_STARE["zap"] = pornit if isinstance(pornit, (int, float)) and 0 <= pornit <= acum else acum
+				_STARE["zap"] = time.monotonic()
 	except Exception:
 		pass
 

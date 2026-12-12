@@ -15,7 +15,7 @@ eListbox::eListbox(eWidget *parent) :
 	m_scrollbar_radius(0), m_scrollbar_offset(-1), m_native_keys(true),
 	m_content_changed(false), m_content_width(-1), m_enabled_wrap_around(false), m_top(0), m_selected(0), m_itemheight(25),
 	m_items_per_page(0), m_orientation(orVertical), m_itemwidth(0), m_item_alignment(itemAlignLeftTop), m_spacing(0, 0),
-	m_have_spacing_color(false), m_separator_size(0), m_cols(1), m_rows(0), m_pitch_x(0), m_pitch_y(0), m_origin_x(0), m_origin_y(0), m_item_w(0), m_scroll_margin(0), m_redraw_on_selection(true), m_selection_enabled(1), m_scrollbar(NULL), m_style(),
+	m_cols(1), m_rows(0), m_pitch_x(0), m_pitch_y(0), m_origin_x(0), m_origin_y(0), m_item_w(0), m_have_spacing_color(false), m_separator_size(0), m_scroll_margin(0), m_redraw_on_selection(true), m_selection_enabled(1), m_scrollbar(NULL), m_style(),
 	m_derulare(this)
 {
 //	setContent(new eListboxStringContent());
@@ -255,18 +255,6 @@ bool eListbox::paintItemBackground(gPainter &painter, eWindowStyle &style, const
 		}
 		else
 			forma.culoare_pictor = 2;	/* the background colour of the painter */
-		/* the border of the selected row: the whole row in the colour of the border, then the row itself inside it */
-		int b = selected ? s.m_item_border_width_selected : 0;
-		if (b > 0 && rect.width() > 4 * b && rect.height() > 4 * b)
-		{
-			gDesenNetezit chenar = forma;
-			chenar.gradient.clear();
-			chenar.culoare_pictor = 0;
-			chenar.culoare = s.m_item_border_color_selected;
-			painter.desenNetezit(chenar);
-			forma.x0 += b; forma.y0 += b; forma.x1 -= b; forma.y1 -= b;
-			forma.raza = forma.raza > b ? forma.raza - b : 0;
-		}
 		painter.desenNetezit(forma);
 	}
 	/* the colours of the text, as the list contents set them before their clear */
@@ -1061,25 +1049,6 @@ void eListbox::setForegroundColorSelected(gRGB &col)
 {
 	m_style.m_foreground_color_selected = col;
 	m_style.m_foreground_color_selected_set = 1;
-}
-
-void eListbox::setValueColor(gRGB &col)
-{
-	m_style.m_value_color = col;
-	m_style.m_value_color_set = 1;
-	invalidate();
-}
-
-void eListbox::setItemBorderWidthSelected(int width)
-{
-	m_style.m_item_border_width_selected = width > 0 ? width : 0;
-	invalidate();
-}
-
-void eListbox::setItemBorderColorSelected(gRGB &col)
-{
-	m_style.m_item_border_color_selected = col;
-	invalidate();
 }
 
 void eListbox::setFont(gFont *font)

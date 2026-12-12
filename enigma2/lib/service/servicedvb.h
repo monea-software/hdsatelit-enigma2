@@ -66,8 +66,8 @@ private:
 	eDVBServiceList(const eServiceReference &parent);
 	ePtr<iDVBChannelListQuery> m_query;
 	
-	bool m_editing;
-	eBouquet *editableBouquet();
+		/* for editing purposes. WARNING: lifetime issue! */
+	eBouquet *m_bouquet;
 };
 
 inline int eDVBServiceList::compareLessEqual(const eServiceReference &a, const eServiceReference &b)
@@ -212,7 +212,6 @@ protected:
 	
 	ePtr<iTSMPEGDecoder> m_decoder;
 	int m_is_primary;
-	int m_hds_video_target;
 	int m_have_video_pid;
 	int m_tune_state;
 	
@@ -227,7 +226,7 @@ protected:
 		/* events */
 	void gotNewEvent();
 	
-	virtual void serviceEvent(int event);
+	void serviceEvent(int event);
 	void hdsInfoLiveReady();
 	void hdsEtapaZap(int etapa, long long t);
 	void serviceEventTimeshift(int event);
@@ -243,7 +242,6 @@ protected:
 	ePtr<eHdsFluxHttp> m_hds_http;
 	int m_first_program_info;
 	bool m_hds_amana_gui, m_hds_seekable_amana;
-	bool m_hds_tuned_amana;
 	
 	std::string m_timeshift_file, m_timeshift_file_next;
 	int m_timeshift_fd;
@@ -254,10 +252,6 @@ protected:
 		/* egalizatorul din procesor (lib/service/hdsegalizator.h): sunetul serviciului trece prin procesor, iar poza
 		   radio se trimite o data pe serviciu, fiindca fara pista pornita pe placa decodorul nu o mai arata singur */
 	bool m_hds_sunet_procesor, m_hds_poza_radio;
-		/* sunetul dat altui program (setQpipMode al pluginurilor, getInfoObject sHdsServiceAudioOff/On): selectAudioStream
-		   lasa decodorul placii fara PID de sunet si egalizatorul fara sunet; ramane peste reluarile PMT si timeshift */
-	bool m_hds_sunet_cedat;
-	void hdsCedeazaSunetul(bool cedat);
 	void hdsReaplicaSunetul();
 	void hdsPozaRadio(int vpid);
 		/* The previous online radio releases ALSA/audio0 on its worker. Keep decoder commands on the main loop,
@@ -283,12 +277,6 @@ protected:
 	void hdsCeasImagine();
 		/* jurnalul schimbarii de canal (lib/service/hdsjurnalzap.h) */
 	hdsjzap::Zap m_hds_zap;
-	long long m_soft_cw_after_ms = 0;
-	ePtr<eTimer> m_hds_ca_start_timer;
-	bool m_hds_ca_start_armed = false, m_hds_ca_start_checked = false, m_hds_ca_start_done = false;
-	pts_t m_hds_ca_start_pts = 0;
-	void hdsArmCaStartup(bool crypted);
-	void hdsCaStartup();
 	RESULT setFastForward_internal(int ratio, bool final_seek=false);
 		/* the decoder of a recording or of the timeshift buffer paused (true) or playing (false): told to the playback
 		   channel (iDVBPVRChannel::setPlaybackPaused) */
@@ -304,9 +292,7 @@ protected:
 	void resetTimeshift(int start);
 	void switchToTimeshift();
 
-	virtual void updateDecoder(bool sendSeekableStateChanged=false);
-	virtual void decoderCreated() {}
-	virtual void acquireDecodeDemux(eDVBServicePMTHandler &handler) { handler.getDecodeDemux(m_decode_demux); }
+	void updateDecoder(bool sendSeekableStateChanged=false);
 
 		/* SoftCSA (lib/dvb/csasession.h, lib/service/servicedvbsoftdecoder.h): a CSA-ALT service of the main window,
 		   descrambled in software. The session is made at the first PMT with a VideoGuard ECM, when software

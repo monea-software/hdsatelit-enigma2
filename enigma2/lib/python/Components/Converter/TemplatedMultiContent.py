@@ -8,7 +8,7 @@ class TemplatedMultiContent(StringList):
 		from Components.HdsMarireText import procent
 		# Capture the screen's text size once; theme adapters supply absolute geometry.
 		self._textPercent = procent()
-		from enigma import eListboxPythonMultiContent, gFont, RT_HALIGN_LEFT, RT_HALIGN_CENTER, RT_HALIGN_RIGHT, RT_VALIGN_TOP, RT_VALIGN_CENTER, RT_VALIGN_BOTTOM, RT_WRAP, BT_SCALE
+		from enigma import eListboxPythonMultiContent, gFont, RT_HALIGN_LEFT, RT_HALIGN_CENTER, RT_HALIGN_RIGHT, RT_VALIGN_TOP, RT_VALIGN_CENTER, RT_VALIGN_BOTTOM, RT_WRAP
 		from Components.MultiContent import MultiContentEntryText, MultiContentEntryPixmap, MultiContentEntryPixmapAlphaTest, MultiContentEntryPixmapAlphaBlend, MultiContentTemplateColor, MultiContentEntryProgress
 		l = locals()
 		del l["self"] # cleanup locals a bit
@@ -55,7 +55,7 @@ class TemplatedMultiContent(StringList):
 
 	def _fitRows(self):
 		# The widget exists on show, after its skin size has been applied.
-		if not self.content or not self.source:
+		if getattr(self, "_textPercent", 100) <= 100 or not self.content or not self.source:
 			return
 		from enigma import eListbox, eSize
 		for renderer in self.downstream_elements:

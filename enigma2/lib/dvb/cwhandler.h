@@ -9,8 +9,6 @@
 #include <mutex>
 #include <atomic>  // for m_running
 #include <vector>
-#include <memory>
-#include <lib/dvb/hdsdvbapistream.h>
 #include <pthread.h>
 #include <stdint.h>
 
@@ -39,9 +37,8 @@ public:
 	 * @param serviceId Softcam's internal service ID (from CA_SET_DESCR msgid)
 	 * @param engine The CSA engine to set keys on
 	 * @param ecm_mode Current ecm_mode for key setting
-	 * @param replay_after_ms Earliest reusable CW for a new live zap (CLOCK_MONOTONIC); 0 keeps shared playback
 	 */
-	void registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, uint8_t ecm_mode, int64_t replay_after_ms = 0);
+	void registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, uint8_t ecm_mode);
 
 	/**
 	 * Unregister a specific engine (called from CSASession destructor)
@@ -69,7 +66,6 @@ public:
 	 * @param client_fd The fd that was given to ePMTClient
 	 */
 	void removeConnection(int client_fd);
-	bool acceptsCw(int client_fd, uint32_t serviceId);
 
 private:
 	eDVBCWHandler();
@@ -82,7 +78,6 @@ private:
 	struct CwTarget {
 		eDVBCSAEngine* engine;
 		uint8_t ecm_mode;
-		int64_t replay_after_ms;
 	};
 	std::multimap<uint32_t, CwTarget> m_targets;
 
@@ -93,10 +88,8 @@ private:
 	struct LastCw {
 		uint8_t cw[2][8];
 		int64_t when_ms[2];  // CLOCK_MONOTONIC, 0 = none
-		uint64_t connection = 0;
 	};
 	std::map<uint32_t, LastCw> m_last_cw;
-	std::map<uint32_t, uint64_t> m_sources;
 	static const int64_t LAST_CW_MAX_AGE_MS = 20000;
 	std::mutex m_targets_mutex;
 
@@ -105,15 +98,8 @@ private:
 		int softcam_fd;   // Original softcam socket
 		int proxy_fd;     // Our end of socketpair (proxy_fd ↔ client_fd)
 		int client_fd;    // ePMTClient's end of socketpair
-		uint64_t serial;
-		bool removed = false;
-		int protocol = -1;
-		std::vector<uint8_t> input;
-		hdsdvbapi::Output toClient, toSoftcam;
-		int64_t clientProgress = 0, softcamProgress = 0;
 	};
-	std::vector<std::shared_ptr<Connection>> m_connections;
-	uint64_t m_nextConnection = 0;
+	std::vector<Connection> m_connections;
 	std::mutex m_connections_mutex;
 
 	// Pipe for waking up poll() when connections change
@@ -126,8 +112,7 @@ private:
 	void threadLoop();
 
 	// Protocol parsing for CW interception
-	bool processCwFromRawPacket(Connection &conn, const uint8_t* data, int len);
-	void forgetConnection(uint64_t serial);
+	void processCwFromRawPacket(const uint8_t* data, int len);
 };
 
 #endif // __dvbcwhandler_h

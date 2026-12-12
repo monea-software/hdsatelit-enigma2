@@ -12,7 +12,7 @@ def InitSetupDevices():
 	config.timezone = ConfigSubsection();
 	config.timezone.val = ConfigSelection(default = timezones.getDefaultTimezone(), choices = timezones.getTimezoneList())
 	config.timezone.val.addNotifier(timezoneNotifier)
-	# Nu = fusul ales de om (ecranul Data si ora sau pagina web /clock): nu se mai schimba dupa internet
+	# Nu = fusul ales de om (ecranul Data si ora sau pagina web /ceas): nu se mai schimba dupa internet
 	config.timezone.automat = ConfigYesNo(default = True)
 
 
@@ -29,9 +29,6 @@ def InitSetupDevices():
 	config.osd = ConfigSubsection()
 	# Before the first wizard, use English unless a language was saved already.
 	config.osd.language = ConfigText(default = "en_EN");
-	from Components.HdsLimbiFeed import initConfig as initLimbiFeed
-	initLimbiFeed()
-	language.getLanguageList()
 	# limba asistentului de la prima pornire dupa tara (Components/HdsLimbaTara.py): aici, cand randul din settings
 	# tocmai a fost citit (inaintea lui HdsCopieSetari.fixeaza_setari, care il scrie la fiecare pornire); la prima pornire
 	# fara limba aleasa de om, tara se cauta pe un fir, fara sa intarzie pornirea

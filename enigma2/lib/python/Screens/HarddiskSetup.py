@@ -53,7 +53,7 @@ class HdsDiscCitire(Screen):
 
 # HDSatelit: lista (hard diskurile si stick-urile USB), intrebarea (ce se pierde, cine foloseste discul acum) si
 # lucrarea (formatarea cu ext4 sau, pe un stick, FAT32 ori ext4, FAT32 primul; verificarea fiecarei partitii) trec prin
-# Components/HdsDiscuri.py, aceeasi logica ca pagina web /disks. Lucrarea merge pe un fir separat, iar ecranul de
+# Components/HdsDiscuri.py, aceeasi logica ca pagina web /discuri. Lucrarea merge pe un fir separat, iar ecranul de
 # asteptare intreaba starea: interfata ramane vie (inregistrarile, evenimentele discului), iar televizorul si pagina nu
 # pornesc doua lucrari deodata. Pe televizor omul alege dupa avertisment (inregistrare in curs sau aproape, timeshift,
 # fisier deschis); swap-ul pornit pe disc opreste lucrarea, fiindca discul nu s-ar putea demonta.
@@ -324,16 +324,16 @@ class HarddiskSetup(Screen):
 		if not alegere:
 			return
 		device, info = alegere[1]
-		self.session.openWithCallback(lambda alegere: self.montareAleasa(alegere, device, info.get("oferta", "")), ChoiceBox,
+		self.montare_device = device
+		self.session.openWithCallback(self.montareAleasa, ChoiceBox,
 			title=_("Punct de montare la următoarea montare"), list=[(text, val) for val, text in info["alegeri"]])
 
-	def montareAleasa(self, alegere, device=None, oferta=None):
+	def montareAleasa(self, alegere):
 		if not alegere:
 			return
 		from Components.Harddisk import harddiskmanager
 		pana = time.monotonic() + 3
-		self.citeste(lambda: harddiskmanager.setMediaName(device if device is not None else self.montare_device, alegere[1],
-			oferta=oferta, valid=lambda: time.monotonic() < pana),
+		self.citeste(lambda: harddiskmanager.setMediaName(self.montare_device, alegere[1], valid=lambda: time.monotonic() < pana),
 			lambda rez: self.session.open(MessageBox, rez["message"],
 				MessageBox.TYPE_INFO if rez["result"] else MessageBox.TYPE_ERROR))
 
@@ -399,7 +399,7 @@ class HarddiskSelection(Screen):
 		# titlul din bara de sus: textul intrarii din meniu
 		self.setTitle(_("Format Hard Drive"))
 
-		# hard diskurile si stick-urile USB (Components/HdsDiscuri.discuriOferite, ca pagina web /disks)
+		# hard diskurile si stick-urile USB (Components/HdsDiscuri.discuriOferite, ca pagina web /discuri)
 		self["hddlist"] = MenuList([(_("Se citesc datele discului..."), 0)])
 		# ca la HarddiskSetup: citirea (alta fereastra) porneste cand ecranul e in executie, nu din onLayoutFinish
 		self.onFirstExecBegin.append(self.citesteLista)

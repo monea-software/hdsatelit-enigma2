@@ -249,13 +249,11 @@ class Reglaje(object):
 		return bine
 
 
-_STARE = {"reglaje": None, "timer": None, "citire": False, "inchis": False, "provizoriu": None}
+_STARE = {"reglaje": None, "timer": None}
 
 
 def reglaje():
 	if _STARE["reglaje"] is None:
-		if _STARE["citire"]:
-			return _STARE["provizoriu"]
 		_STARE["reglaje"] = Reglaje()
 	return _STARE["reglaje"]
 
@@ -384,9 +382,9 @@ def dupaModVideo():
 	_STARE["timer"].start(INTARZIERE_MOD_MS, True)
 
 
-def _publicaPornirea(r):
+def porneste():
 	"""La pornirea interfetei: citirea placii (inaintea oricarei scrieri), SystemInfo, setarile, reglajele salvate."""
-	_STARE["reglaje"] = r
+	r = reglaje()
 	try:
 		from Components.SystemInfo import SystemInfo
 		SystemInfo["HdsReglajeImagine"] = r.oferit
@@ -402,47 +400,6 @@ def _publicaPornirea(r):
 		_jurnal("Caută setări: %s" % e)
 	aplicaSalvate()
 	return r
-
-
-def porneste():
-	"""Citirea initiala a nodurilor driverului nu tine firul interfetei."""
-	if _STARE["reglaje"] is not None:
-		return _publicaPornirea(_STARE["reglaje"])
-	if _STARE["citire"]:
-		return _STARE["provizoriu"]
-	try:
-		from twisted.internet import reactor
-	except ImportError:
-		return _publicaPornirea(reglaje())
-	provizoriu = Reglaje.__new__(Reglaje)
-	provizoriu.radacina, provizoriu.cale_pq, provizoriu.cale_fabrica = RADACINA, CALE_PQ, CALE_FABRICA
-	provizoriu.fabrica, provizoriu.scris, provizoriu.eroare, provizoriu.oferit = {}, {}, None, False
-	_STARE.update(citire=True, provizoriu=provizoriu)
-
-	def gata(r, eroare):
-		_STARE["citire"] = False
-		if _STARE["inchis"]:
-			return
-		if eroare is not None:
-			_jurnal("citirea placii: %s" % type(eroare).__name__)
-			return
-		_publicaPornirea(r)
-
-	def lucru():
-		r = eroare = None
-		try:
-			r = Reglaje()
-		except Exception as e:
-			eroare = e
-		reactor.callFromThread(gata, r, eroare)
-
-	try:
-		reactor.addSystemEventTrigger("before", "shutdown", lambda: _STARE.update(inchis=True))
-		reactor.callInThread(lucru)
-	except Exception as e:
-		_STARE["citire"] = False
-		_jurnal("citirea placii pe fir: %s" % type(e).__name__)
-	return provizoriu
 
 
 # randurile ecranului pentru „Caută setări” (Components/HdsCautaSetari.inregistreaza): textul, setarea, cuvinte

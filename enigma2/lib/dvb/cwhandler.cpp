@@ -73,8 +73,8 @@ eDVBCWHandler::~eDVBCWHandler()
 		std::lock_guard<std::mutex> lock(m_connections_mutex);
 		for (auto& conn : m_connections)
 		{
-			if (conn->softcam_fd >= 0) ::close(conn->softcam_fd);
-			if (conn->proxy_fd >= 0) ::close(conn->proxy_fd);
+			if (conn.softcam_fd >= 0) ::close(conn.softcam_fd);
+			if (conn.proxy_fd >= 0) ::close(conn.proxy_fd);
 			// client_fd is owned by ePMTClient
 		}
 		m_connections.clear();
@@ -86,7 +86,7 @@ eDVBCWHandler::~eDVBCWHandler()
 	eDebug("[eDVBCWHandler] Stopped");
 }
 
-void eDVBCWHandler::registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, uint8_t ecm_mode, int64_t replay_after_ms)
+void eDVBCWHandler::registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, uint8_t ecm_mode)
 {
 	std::lock_guard<std::mutex> lock(m_targets_mutex);
 
@@ -107,11 +107,7 @@ void eDVBCWHandler::registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, ui
 	CwTarget target;
 	target.engine = engine;
 	target.ecm_mode = ecm_mode;
-	// An existing live/recording engine proves that this subscription continues.
-	// A returning live zap must not feed words from its previous visit to the decoder.
-	target.replay_after_ms = range.first == range.second ? replay_after_ms : 0;
 	m_targets.insert({serviceId, target});
-	engine->allowInitialWait();
 	eDebug("[eDVBCWHandler] Registered engine for serviceId %u, ecm_mode=0x%02X", serviceId, ecm_mode);
 
 	// HDSatelit: the control words already received for this service, at once
@@ -121,8 +117,7 @@ void eDVBCWHandler::registerEngine(uint32_t serviceId, eDVBCSAEngine* engine, ui
 		int64_t now = monotonicMs();
 		for (int parity = 0; parity < 2; ++parity)
 		{
-			if (last->second.when_ms[parity] && last->second.when_ms[parity] >= target.replay_after_ms &&
-				now - last->second.when_ms[parity] < LAST_CW_MAX_AGE_MS)
+			if (last->second.when_ms[parity] && now - last->second.when_ms[parity] < LAST_CW_MAX_AGE_MS)
 			{
 				engine->setKey(parity, ecm_mode, last->second.cw[parity]);
 				eDebug("[eDVBCWHandler] last control word of serviceId %u given (parity %d)", serviceId, parity);
@@ -159,12 +154,6 @@ void eDVBCWHandler::updateEcmMode(uint32_t serviceId, eDVBCSAEngine* engine, uin
 			{
 				eDebug("[eDVBCWHandler] Updated ecm_mode for serviceId %u to 0x%02X", serviceId, ecm_mode);
 				it->second.ecm_mode = ecm_mode;
-				auto last = m_last_cw.find(serviceId);
-				if (last != m_last_cw.end())
-					for (int parity = 0; parity < 2; ++parity)
-						if (last->second.when_ms[parity] && last->second.when_ms[parity] >= it->second.replay_after_ms &&
-							monotonicMs() - last->second.when_ms[parity] < LAST_CW_MAX_AGE_MS)
-							engine->setKey(parity, ecm_mode, last->second.cw[parity]);
 			}
 			return;
 		}
@@ -185,13 +174,13 @@ int eDVBCWHandler::addConnection(int softcam_fd)
 	if (flags >= 0)
 		fcntl(softcam_fd, F_SETFL, flags | O_NONBLOCK);
 
-	auto conn = std::make_shared<Connection>();
-	conn->softcam_fd = softcam_fd;
-	conn->proxy_fd = pair[0];
-	conn->client_fd = pair[1];
+	Connection conn;
+	conn.softcam_fd = softcam_fd;
+	conn.proxy_fd = pair[0];  // our end
+	conn.client_fd = pair[1]; // ePMTClient's end
+
 	{
 		std::lock_guard<std::mutex> lock(m_connections_mutex);
-		conn->serial = ++m_nextConnection;
 		m_connections.push_back(conn);
 	}
 
@@ -206,41 +195,21 @@ int eDVBCWHandler::addConnection(int softcam_fd)
 void eDVBCWHandler::removeConnection(int client_fd)
 {
 	std::lock_guard<std::mutex> lock(m_connections_mutex);
-	for (auto &conn : m_connections)
-		if (conn->client_fd == client_fd)
+	for (auto it = m_connections.begin(); it != m_connections.end(); ++it)
+	{
+		if (it->client_fd == client_fd)
 		{
-			conn->removed = true;
-			forgetConnection(conn->serial);
-		}
-	char c = 'w';
-	ssize_t ret __attribute__((unused)) = ::write(m_wake_pipe[1], &c, 1);
-}
+			eDebug("[eDVBCWHandler] Removing connection: softcam_fd=%d, client_fd=%d", it->softcam_fd, client_fd);
+			if (it->softcam_fd >= 0) ::close(it->softcam_fd);
+			if (it->proxy_fd >= 0) ::close(it->proxy_fd);
+			m_connections.erase(it);
 
-bool eDVBCWHandler::acceptsCw(int client_fd, uint32_t serviceId)
-{
-	std::lock_guard<std::mutex> lock(m_connections_mutex);
-	for (const auto &conn : m_connections)
-		if (conn->client_fd == client_fd && !conn->removed)
-		{
-			std::lock_guard<std::mutex> targets(m_targets_mutex);
-			auto source = m_sources.find(serviceId);
-			return source != m_sources.end() && source->second == conn->serial;
+			// Wake up poll loop
+			char c = 'w';
+			ssize_t ret __attribute__((unused)) = ::write(m_wake_pipe[1], &c, 1);
+			return;
 		}
-	return false;
-}
-
-void eDVBCWHandler::forgetConnection(uint64_t serial)
-{
-	std::lock_guard<std::mutex> lock(m_targets_mutex);
-	for (auto it = m_sources.begin(); it != m_sources.end(); )
-		if (it->second == serial)
-		{
-			auto range = m_targets.equal_range(it->first);
-			for (auto target = range.first; target != range.second; ++target) target->second.engine->clearKeys();
-			m_last_cw.erase(it->first);
-			it = m_sources.erase(it);
-		}
-		else ++it;
+	}
 }
 
 void* eDVBCWHandler::threadFunc(void* arg)
@@ -251,112 +220,252 @@ void* eDVBCWHandler::threadFunc(void* arg)
 
 void eDVBCWHandler::threadLoop()
 {
-	uint8_t buf[4096];
+	char buf[4096];
+
 	while (m_running)
 	{
-		std::vector<std::shared_ptr<Connection>> snapshot;
-		std::vector<pollfd> pfds;
-		pfds.push_back({m_wake_pipe[0], POLLIN, 0});
+		// Build poll fd list
+		std::vector<struct pollfd> pfds;
+		std::vector<Connection> conns_snapshot;
+
 		{
 			std::lock_guard<std::mutex> lock(m_connections_mutex);
-			snapshot = m_connections;
-			for (const auto &c : snapshot)
-			{
-				pfds.push_back({c->softcam_fd, short(POLLIN | (c->toSoftcam.size() ? POLLOUT : 0)), 0});
-				pfds.push_back({c->proxy_fd, short(POLLIN | (c->toClient.size() ? POLLOUT : 0)), 0});
-			}
+			conns_snapshot = m_connections;
 		}
-		int ret = ::poll(pfds.data(), pfds.size(), 250);
-		if (ret < 0) { if (errno == EINTR) continue; break; }
-		if (pfds[0].revents & POLLIN)
-			while (::read(m_wake_pipe[0], buf, sizeof(buf)) > 0) {}
-		for (size_t i = 0; i < snapshot.size(); ++i)
+
+		// Wake pipe
+		struct pollfd wpfd;
+		wpfd.fd = m_wake_pipe[0];
+		wpfd.events = POLLIN;
+		wpfd.revents = 0;
+		pfds.push_back(wpfd);
+
+		// For each connection: poll softcam_fd and proxy_fd
+		for (const auto& conn : conns_snapshot)
 		{
-			auto &c = *snapshot[i];
-			// Only this thread closes proxy descriptors. A snapshot cannot use a recycled fd.
-			std::lock_guard<std::mutex> lock(m_connections_mutex);
-			bool dead = c.removed;
-			for (int direction = 0; direction < 2 && !dead; ++direction)
+			struct pollfd pfd;
+
+			pfd.fd = conn.softcam_fd;
+			pfd.events = POLLIN;
+			pfd.revents = 0;
+			pfds.push_back(pfd);
+
+			pfd.fd = conn.proxy_fd;
+			pfd.events = POLLIN;
+			pfd.revents = 0;
+			pfds.push_back(pfd);
+		}
+
+		int ret = poll(pfds.data(), pfds.size(), 1000);
+		if (ret < 0)
+		{
+			if (errno == EINTR)
+				continue;
+			eWarning("[eDVBCWHandler] poll error: %m");
+			break;
+		}
+
+		if (ret == 0)
+			continue;
+
+		// Check wake pipe
+		if (pfds[0].revents & POLLIN)
+		{
+			// Drain pipe
+			while (::read(m_wake_pipe[0], buf, sizeof(buf)) > 0);
+		}
+
+		// Process connections
+		for (size_t i = 0; i < conns_snapshot.size(); i++)
+		{
+			int softcam_idx = 1 + i * 2;
+			int proxy_idx = 2 + i * 2;
+			const Connection& conn = conns_snapshot[i];
+
+			// Softcam → proxy_fd (and intercept CWs)
+			bool softcam_disconnected = false;
+			if (pfds[softcam_idx].revents & POLLIN)
 			{
-				short events = pfds[1 + i * 2 + direction].revents;
-				int source = direction ? c.proxy_fd : c.softcam_fd;
-				int destination = direction ? c.softcam_fd : c.proxy_fd;
-				auto &queue = direction ? c.toSoftcam : c.toClient;
-				auto &progress = direction ? c.softcamProgress : c.clientProgress;
-				if (events & POLLIN)
+				ssize_t n = ::read(conn.softcam_fd, buf, sizeof(buf));
+				if (n > 0)
 				{
-					ssize_t n;
-					do { n = ::read(source, buf, sizeof(buf)); } while (n < 0 && errno == EINTR);
-					if (n > 0)
+					// Intercept CW packets before forwarding
+					processCwFromRawPacket((const uint8_t*)buf, n);
+					// Forward everything to ePMTClient via socketpair
+					ssize_t written = 0;
+					while (written < n)
 					{
-						if (!direction && !processCwFromRawPacket(c, buf, n)) dead = true;
-						if (!queue.size()) progress = monotonicMs();
-						if (!queue.append(buf, n)) dead = true;
+						ssize_t w = ::write(conn.proxy_fd, buf + written, n - written);
+						if (w < 0)
+						{
+							if (errno == EAGAIN || errno == EINTR)
+							{
+								// Socketpair buffer full (MainLoop not reading) - drop this chunk
+								// CWs were already intercepted and setKey() called
+								eDebug("[eDVBCWHandler] Socketpair buffer full, dropping %zd bytes (CWs already processed)", n - written);
+								break;
+							}
+							break; // Error
+						}
+						written += w;
 					}
-					else if (!n || (errno != EAGAIN && errno != EWOULDBLOCK)) dead = true;
 				}
-				if (!dead && queue.size())
+				else if (n == 0)
 				{
-					size_t before = queue.size();
-					if (queue.flush(destination) < 0) dead = true;
-					if (queue.size() < before) progress = monotonicMs();
-					if (queue.size() && monotonicMs() - progress >= 5000) dead = true;
+					// EOF - softcam closed the connection
+					eDebug("[eDVBCWHandler] Softcam EOF on fd %d", conn.softcam_fd);
+					softcam_disconnected = true;
 				}
-				if (events & (POLLHUP | POLLERR | POLLNVAL)) dead = true;
+				else if (errno != EINTR && errno != EAGAIN)
+				{
+					eDebug("[eDVBCWHandler] Softcam read error on fd %d: %m", conn.softcam_fd);
+					softcam_disconnected = true;
+				}
 			}
-			if (dead)
+
+			// Handle softcam disconnect
+			if (softcam_disconnected || (pfds[softcam_idx].revents & (POLLHUP | POLLERR)))
 			{
-				forgetConnection(c.serial);
-				::close(c.softcam_fd); ::close(c.proxy_fd);
+				eDebug("[eDVBCWHandler] Softcam disconnected on fd %d", conn.softcam_fd);
+				// Close proxy_fd so ePMTClient gets connectionLost
+				std::lock_guard<std::mutex> lock(m_connections_mutex);
 				for (auto it = m_connections.begin(); it != m_connections.end(); ++it)
-					if (it->get() == &c) { m_connections.erase(it); break; }
+				{
+					if (it->softcam_fd == conn.softcam_fd)
+					{
+						::close(it->softcam_fd);
+						::close(it->proxy_fd);
+						m_connections.erase(it);
+						break;
+					}
+				}
+				continue;
+			}
+
+			// proxy_fd → softcam (CAPMT writes from ePMTClient)
+			bool proxy_disconnected = false;
+			if (pfds[proxy_idx].revents & POLLIN)
+			{
+				ssize_t n = ::read(conn.proxy_fd, buf, sizeof(buf));
+				if (n > 0)
+				{
+					ssize_t written = 0;
+					while (written < n)
+					{
+						ssize_t w = ::write(conn.softcam_fd, buf + written, n - written);
+						if (w < 0)
+						{
+							if (errno == EAGAIN || errno == EINTR)
+							{
+								// Brief spin-wait for softcam to catch up (small CAPMT packets)
+								usleep(1000);
+								continue;
+							}
+							break; // Error
+						}
+						written += w;
+					}
+				}
+				else if (n == 0)
+				{
+					eDebug("[eDVBCWHandler] ePMTClient EOF on proxy_fd %d", conn.proxy_fd);
+					proxy_disconnected = true;
+				}
+				else if (errno != EINTR && errno != EAGAIN)
+				{
+					eDebug("[eDVBCWHandler] ePMTClient read error on proxy_fd %d: %m", conn.proxy_fd);
+					proxy_disconnected = true;
+				}
+			}
+
+			// Handle ePMTClient disconnect
+			if (proxy_disconnected || (pfds[proxy_idx].revents & (POLLHUP | POLLERR)))
+			{
+				eDebug("[eDVBCWHandler] ePMTClient disconnected on proxy_fd %d", conn.proxy_fd);
+				std::lock_guard<std::mutex> lock(m_connections_mutex);
+				for (auto it = m_connections.begin(); it != m_connections.end(); ++it)
+				{
+					if (it->proxy_fd == conn.proxy_fd)
+					{
+						::close(it->softcam_fd);
+						::close(it->proxy_fd);
+						m_connections.erase(it);
+						break;
+					}
+				}
 			}
 		}
 	}
 }
 
-bool eDVBCWHandler::processCwFromRawPacket(Connection &conn, const uint8_t *data, int len)
+void eDVBCWHandler::processCwFromRawPacket(const uint8_t* data, int len)
 {
-	conn.input.insert(conn.input.end(), data, data + len);
-	size_t consumed = 0;
-	while (consumed < conn.input.size())
+	/*
+	 * Softcam Protocol 3 packet format:
+	 * [0xA5] [msgid: 4 bytes] [tag: 4 bytes] [data...]
+	 *
+	 * CA_SET_DESCR tag: 0x40 0x10 0x6F 0x86
+	 * CA_SET_DESCR data: 1 byte padding + ca_descr_t (16 bytes) = 17 bytes
+	 *
+	 * Total CA_SET_DESCR packet: 1 + 4 + 4 + 17 = 26 bytes
+	 *
+	 * ca_descr_t: { uint32_t index, uint32_t parity, uint8_t cw[8] }
+	 *
+	 * Note: No residual buffering needed - Unix domain sockets deliver
+	 * small packets atomically, and ePMTClient handles reassembly for
+	 * all packet types via its state machine on the socketpair end.
+	 */
+	static const uint8_t CW_TAG[] = { 0x40, 0x10, 0x6F, 0x86 };
+	static const int CW_PACKET_SIZE = 26; // 0xA5 + 4 msgid + 4 tag + 17 data
+
+	int pos = 0;
+	while (pos <= len - CW_PACKET_SIZE)
 	{
-		const uint8_t *frame = conn.input.data() + consumed;
-		size_t header = 0;
-		uint32_t tag = 0;
-		int size = hdsdvbapi::frameSize(frame, conn.input.size() - consumed, conn.protocol, header, tag);
-		if (!size) break;
-		if (size < 0)
+		// Find next 0xA5 frame start
+		if (data[pos] != 0xA5)
 		{
-			eDebug("[eDVBCWHandler] unsupported or malformed frame, reconnecting without scanning payload");
-			return false;
+			pos++;
+			continue;
 		}
-		if (tag == 0xFFFF0002)
-			conn.protocol = std::min(3, (frame[header] << 8) | frame[header + 1]);
-		if (tag == 0x40106F86 && header == 9 && conn.protocol >= 3)
+
+		// Check if this is a CA_SET_DESCR packet
+		// Tag is at offset 5 (after 0xA5 + 4 byte msgid)
+		if (memcmp(&data[pos + 5], CW_TAG, 4) != 0)
 		{
-			uint32_t serviceId = hdsdvbapi::word(frame + 1);
-			uint32_t parity = hdsdvbapi::word(frame + header + 5);
-			const uint8_t *cw = frame + header + 9;
-			if (parity < 2)
+			// Not a CW packet - skip past this frame start
+			pos++;
+			continue;
+		}
+
+		// Extract serviceId from msgid (bytes 1-4, big-endian)
+		uint32_t serviceId;
+		memcpy(&serviceId, &data[pos + 1], 4);
+		serviceId = ntohl(serviceId);
+
+		// Extract ca_descr_t from data (offset 10 = 1+4+4+1 padding)
+		ca_descr_t descr;
+		memcpy(&descr, &data[pos + 10], sizeof(ca_descr_t));
+		descr.index = ntohl(descr.index);
+		descr.parity = ntohl(descr.parity);
+
+		// Deliver CW to all engines registered for this serviceId (Live + Timeshift)
+		{
+			std::lock_guard<std::mutex> lock(m_targets_mutex);
+			if (descr.parity < 2)
 			{
-				std::lock_guard<std::mutex> lock(m_targets_mutex);
-				if (!serviceId || (m_sources.size() >= 1024 && !m_sources.count(serviceId))) return false;
-				auto source = m_sources.emplace(serviceId, conn.serial).first;
-				if (source->second == conn.serial)
-				{
-					LastCw &last = m_last_cw[serviceId];
-					last.connection = conn.serial;
-					memcpy(last.cw[parity], cw, 8);
-					last.when_ms[parity] = monotonicMs();
-					auto range = m_targets.equal_range(serviceId);
-					for (auto it = range.first; it != range.second; ++it)
-						it->second.engine->setKey(parity, it->second.ecm_mode, cw);
-				}
+				LastCw &last = m_last_cw[serviceId];
+				memcpy(last.cw[descr.parity], descr.cw, 8);
+				last.when_ms[descr.parity] = monotonicMs();
+			}
+			auto range = m_targets.equal_range(serviceId);
+			for (auto it = range.first; it != range.second; ++it)
+			{
+				it->second.engine->setKey(descr.parity, it->second.ecm_mode, descr.cw);
+				eDebug("[eDVBCWHandler] CW set: parity=%d, hasEven=%d, hasOdd=%d",
+					descr.parity, it->second.engine->hasEvenKey(), it->second.engine->hasOddKey());
 			}
 		}
-		consumed += size;
+
+		pos += CW_PACKET_SIZE;
 	}
-	conn.input.erase(conn.input.begin(), conn.input.begin() + consumed);
-	return conn.input.size() <= 2048;
 }

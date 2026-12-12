@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsProcesor.py: modul de lucru al procesorului (plafonul de frecventa), paza de caldura si citirile pentru ecranul
-# „Procesor” (Screens/HdsProcesor.py), pagina web /cpu (HdsWebControl/procesor_web.py), „Informatii” si bara.
+# „Procesor” (Screens/HdsProcesor.py), pagina web /procesor (HdsWebControl/procesor_web.py), „Informatii” si bara.
 #
 # Ce se schimba: numai scaling_max_freq din politica cpufreq (o singura politica pentru toate nucleele pe Hi3798MV200).
 # Guvernorul (interactive, cu valorile puse de scriptul fabricantului) ramane cum e: el alege treapta dupa sarcina, sub
@@ -1095,15 +1095,10 @@ class Procesor(object):
 		self.stare["pornit_la"] = self.ceas()
 		self.gata.clear()
 		self.pornit = True
-		from Tools.HdsFirFundal import FirFundal
-		fir = FirFundal(target=self._bucla, name="hds-procesor")
+		fir = threading.Thread(target=self._bucla, name="hds-procesor")
+		fir.daemon = True
 		self.fir = fir
-		try:
-			fir.start()
-		except Exception:
-			self.fir = None
-			self.pornit = False
-			raise
+		fir.start()
 
 	def _bucla(self):
 		self.pas()
@@ -1424,20 +1419,20 @@ def _clasaSetare():
 	return ConfigModProcesor
 
 
-def initConfig(alegeri=None, disp=None):
+def initConfig():
 	"""config.hds_procesor.mod si SystemInfo["HdsProcesor"] (randul din setup.xml si intrarea din meniu)."""
 	from Components.config import config
 	if "hds_procesor" in config.content.items:
 		return
 	from Components.config import ConfigSubsection
 	config.hds_procesor = ConfigSubsection()
-	config.hds_procesor.mod = _clasaSetare()(default=IMPLICIT, choices=alegeriMod() if alegeri is None else alegeri)
+	config.hds_procesor.mod = _clasaSetare()(default=IMPLICIT, choices=alegeriMod())
 	element = config.hds_procesor.mod
 	element.callNotifiersOnSaveAndCancel = True
 	element.addNotifier(_laSchimbareMod, initial_call=False)
 	try:
 		from Components.SystemInfo import SystemInfo
-		SystemInfo["HdsProcesor"] = disponibil() if disp is None else disp
+		SystemInfo["HdsProcesor"] = disponibil()
 	except Exception as e:
 		_jurnal("SystemInfo: %r" % (e,))
 
@@ -1500,40 +1495,6 @@ def citire(max_varsta=1.0):
 		d = citireNoua(_citire["stat"], stat)
 		_citire.update({"t": acum, "d": d, "stat": stat})
 		return d
-
-
-_citireFundalLacat = threading.Lock()
-_citireFundalOcupat = False
-
-
-def citireFundal(max_varsta=1.0):
-	"""Indicatorii primesc ultima masuratoare; discul si /proc raman pe lucrator."""
-	global _citireFundalOcupat
-	acum = monotonic()
-	val = _citire["d"]
-	if val is not None and 0 <= acum - _citire["t"] < max_varsta:
-		return val
-	with _citireFundalLacat:
-		porneste = not _citireFundalOcupat
-		if porneste:
-			_citireFundalOcupat = True
-	if porneste:
-		def lucru():
-			global _citireFundalOcupat
-			try:
-				citire(0)
-			except Exception as e:
-				_jurnal("citirea pe fir: %s" % type(e).__name__)
-			finally:
-				with _citireFundalLacat:
-					_citireFundalOcupat = False
-		try:
-			import _thread
-			_thread.start_new_thread(lucru, ())
-		except Exception:
-			with _citireFundalLacat:
-				_citireFundalOcupat = False
-	return val if val is not None else {"mod": procesor().mod, "disponibil": None, "se_citeste": True}
 
 
 def citireNoua(stat_inainte=None, stat_acum=None):
@@ -1694,8 +1655,7 @@ def randuriInformatii(d=None):
 		rez.append((_("Modul procesorului"), numeMod(d.get("mod"))))
 		rez.append((_("Frecvența setată"), textFrecventaSetata(d, True)))
 		rez.append((_("Frecvența de acum"), textFrecventa(d.get("frecventa_khz"))))
-	if d.get("temperatura") is not None:
-		rez.append((_("Temperatura"), textTemperatura(d["temperatura"])))
+	rez.append((_("Temperatura"), textTemperatura(d.get("temperatura"))))
 	if d.get("tensiune_mv"):
 		rez.append((_("Tensiunea"), textTensiune(d.get("tensiune_mv"))))
 	if d.get("folosit_procent") is not None:
@@ -1768,13 +1728,13 @@ class InformatiiVii(object):
 	def text(self, inainte, dupa, d=None):
 		"""Din populate(): tine randurile celelalte si intoarce textul intreg."""
 		self.inainte, self.dupa, self.gata = list(inainte), list(dupa), True
-		return textInformatii(self.inainte, self.dupa, citireFundal() if d is None else d)
+		return textInformatii(self.inainte, self.dupa, d)
 
 	def improspateaza(self):
 		if not self.gata:
 			return
 		try:
-			textFaraSalt(self.ecran[self.nume_text], textInformatii(self.inainte, self.dupa, citireFundal(1.0)))
+			textFaraSalt(self.ecran[self.nume_text], textInformatii(self.inainte, self.dupa, citire(1.0)))
 		except Exception as e:
 			_jurnal("informatiile: %r" % (e,))
 
@@ -2283,71 +2243,18 @@ def _arataMesaj(text):
 		_jurnal("mesajul: %r" % (e,))
 
 
-_pornireFundal = None
-
-
-def _pregatestePornire():
-	global _pornireFundal
-	if _pornireFundal is not None or procesor().pornit:
-		return
-	from enigma import eTimer
-	job = {"gata": False, "p": procesor(), "ceas": eTimer()}
-	_pornireFundal = job
-	def gata():
-		global _pornireFundal
-		if _pornireFundal is not job:
-			return
-		if not job["gata"]:
-			job["ceas"].start(100, True)
-			return
-		_pornireFundal = None
-		if "eroare" in job:
-			_jurnal("pregatirea pazei: %s" % type(job["eroare"]).__name__)
-			return
-		initConfig(alegeri=job["alegeri"], disp=job["disp"])
-		if job["disp"]:
-			_pornestePregatit(job["p"], job["necurat"])
-	def lucru():
-		try:
-			job["disp"] = disponibil()
-			job["necurat"] = False
-			if job["disp"]:
-				job["p"].pregateste()
-				job["necurat"] = job["p"].verificaProba()
-			job["alegeri"] = alegeriMod()
-		except Exception as e:
-			job["eroare"] = e
-		finally:
-			job["gata"] = True
-	job["ceas"].callback.append(gata)
-	try:
-		import _thread
-		_thread.start_new_thread(lucru, ())
-	except Exception as e:
-		_pornireFundal = None
-		_jurnal("pornirea pregatirii: %s" % type(e).__name__)
-		return
-	job["ceas"].start(100, True)
-
-
-def porneste(pe_fir=False):
-	"""Din mytest.py: pregatirea citirilor pe lucrator, apoi configuratia si ceasul pe interfata."""
-	if pe_fir:
-		return _pregatestePornire()
+def porneste():
+	"""Din mytest.py, dupa pornirea sesiunii: setarea, pregatirea, verificarea pornirii trecute si firul pazei."""
 	initConfig()
+	from Components.config import config
 	if not disponibil():
 		_jurnal("cpufreq lipseste sau nu se poate scrie: nimic de pazit")
 		return
 	p = procesor()
 	p.pregateste()
-	_pornestePregatit(p, p.verificaProba())
-
-
-def _pornestePregatit(p, necurat):
-	from Components.config import config
 	element = config.hds_procesor.mod
 	salvat = element.saved_value if element.saved_value is not None else element.value
-	if necurat and salvat in MODURI_ACCELERATE:
+	if p.verificaProba() and salvat in MODURI_ACCELERATE:
 		# numai un mod care accelereaza trece pe normal; un mod ales dupa (racoros, normal) ramane al omului
 		_jurnal("doua porniri la rand incheiate necurat cu procesorul accelerat: modul trece pe normal")
 		jurnalDisc("doua porniri incheiate necurat cu procesorul accelerat: modul trece pe normal")
@@ -2374,10 +2281,6 @@ def _pornestePregatit(p, necurat):
 
 def laOprire():
 	"""Din mytest.py, la iesirea din enigma2."""
-	global _pornireFundal
-	job, _pornireFundal = _pornireFundal, None
-	if job is not None:
-		job["ceas"].stop()
 	for ceas in _ceas_mesaje:
 		try:
 			ceas.stop()
@@ -2386,11 +2289,3 @@ def laOprire():
 	del _ceas_mesaje[:]
 	if _unic[0] is not None and _unic[0].pornit:
 		_unic[0].laOprire()
-
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
-try:
-	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
-except ImportError:
-	pass
-else:
-	_hdsLeagaMasuratori(globals(), ['_citeste_direct'])

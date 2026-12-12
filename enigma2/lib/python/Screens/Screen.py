@@ -10,15 +10,6 @@ from Components.GUIComponent import GUIComponent
 profile("LOAD:eRCInput")
 from enigma import eRCInput
 
-
-def _apelEcran(functie):
-	try:
-		from Components.HdsApelLent import cheama
-	except ImportError:
-		return functie()
-	return cheama(functie)
-
-
 class Screen(dict, GUISkin):
 
 	SUSPEND_NONE, SUSPEND_STOPS, SUSPEND_PAUSES = list(range(3))
@@ -31,12 +22,9 @@ class Screen(dict, GUISkin):
 	# si iese, in loc de AttributeError (care opreste enigma2 din ceasul firului)
 	inchis = True
 	_inchis = True
-	# Dupa doClose atributele instantei dispar; raspunsurile intarziate pot verifica starea.
-	closing = True
 
 	def __init__(self, session, parent = None, mandatoryWidgets = None, enableHelp = False):
 		dict.__init__(self)
-		self.closing = False
 		self.skinName = self.__class__.__name__
 		self.session = session
 		self.parent = parent
@@ -121,13 +109,7 @@ class Screen(dict, GUISkin):
 			single = self.onFirstExecBegin
 			self.onFirstExecBegin = []
 			for x in self.onExecBegin + single:
-				try:
-					_apelEcran(x)
-				except Exception:
-					from Components.HdsPluginExtern import ascultatorCazut
-					if not ascultatorCazut(x):
-						raise
-					return
+				x()
 				if not self.stand_alone and self.session.current_dialog != self:
 					return
 
@@ -143,7 +125,7 @@ class Screen(dict, GUISkin):
 			self.execing = True
 	
 			for x in self.onShown:
-				_apelEcran(x)
+				x()
 	
 	def execEnd(self):
 		active_components = self.active_components
@@ -159,7 +141,6 @@ class Screen(dict, GUISkin):
 	
 	# never call this directly - it will be called from the session!
 	def doClose(self):
-		self.closing = True
 		self.hide()
 		for x in self.onClose:
 			x()

@@ -30,7 +30,6 @@ public:
 	void setIgnoreService( const eServiceReference &service );
 	void setRoot(const eServiceReference &ref, bool justSet=false);
 	void getCurrent(eServiceReference &ref);
-	PyObject *getList();
 	
 	int getNextBeginningWithChar(char c);
 	int getPrevMarkerPos();
@@ -158,17 +157,12 @@ public:
 	std::string takePiconRequests();
 		/* marks at the right end of a DVB service row, when the row has no other label (complex mode): markCrypted, the
 		   text `crypted` on a scrambled service (CAIDs known in lamedb or the dxIsScrambledPMT flag of the scan), and
-		   markSource, where the service comes from by its in-memory channel transport (satellite, cable, terrestrial).
-		   An absent/unknown transport has no source label; ATSC antenna/cable use the corresponding existing labels. The texts
+		   markSource, where the service comes from by its namespace (`satellite`, `cable`, `terrestrial`). The texts
 		   are given translated from Python (Components/ServiceList.py, config.usage.hds_semne_lista); 0 = no marks */
 		/* HDSatelit 0.7.5 (LCS): markCaSystem = the name of the conditional access system (Viaccess, Nagravision, ...,
 		   from the CAIDs in lamedb) instead of `crypted`, when known; markServiceType = SD, HD, UHD, Radio or Data by the
-		   service type of a playable DVB reference, texts given translated with setServiceTypeLabels (config.usage.hds_lista_*).
-		   HEVC type 0x1F alone does not determine HD/UHD, so its resolution label stays empty. */
-	/* markSourceIcon replaces a visible source label with an own procedural symbol. */
-	enum { markCrypted = 1, markSource = 2, markCaSystem = 4, markServiceType = 8, markSourceIcon = 16 };
-	/* Shared in-memory transport classification: 0 unknown, 1 satellite, 2 cable, 3 terrestrial. */
-	static int serviceSource(const eServiceReference &ref);
+		   service type of the reference, texts given translated with setServiceTypeLabels (config.usage.hds_lista_*) */
+	enum { markCrypted = 1, markSource = 2, markCaSystem = 4, markServiceType = 8 };
 	void setServiceMarks(int marks, const std::string &crypted, const std::string &satellite, const std::string &cable,
 		const std::string &terrestrial);
 	void setServiceTypeLabels(const std::string &sd, const std::string &hd, const std::string &uhd,
@@ -177,7 +171,6 @@ public:
 		   the picons in percent of their usual place (70..160); the column where the event begins on every row (0 =
 		   right after the name, as before) */
 	void setProgressPercent(bool percent);
-	void setNameCentered(bool centered);
 	void setPiconScale(int percent);
 	void setInfoColumn(int x);
 		/* the width of the name column from the start of the name (other images; -1 or 0 = no column) */
@@ -265,7 +258,6 @@ private:
 	std::string m_mark_crypted, m_mark_satellite, m_mark_cable, m_mark_terrestrial;
 	std::string m_type_sd, m_type_hd, m_type_uhd, m_type_radio, m_type_data;
 	bool m_progress_percent;
-	bool m_name_centered;
 	int m_picon_scale, m_info_column, m_column_width;
 	std::string serviceTypeLabel(const eServiceReference &ref) const;
 	std::string serviceMarks(const eServiceReference &ref) const;

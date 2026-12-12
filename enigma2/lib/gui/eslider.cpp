@@ -2,18 +2,8 @@
 #include <lib/gui/eslider.h>
 #include <lib/gdi/desennetezit.h>
 #include <algorithm>
-#include <cmath>
-#include <cstring>
 
 bool eSlider::m_gradient_enabled = true;
-
-struct eSlider::HdsGradient
-{
-	int role;
-	ePtr<gPixmap> ramp;
-	gDesenNetezit parts[3];
-	HdsGradient(int value): role(value) {}
-};
 
 void eSlider::setForegroundGradientEnabled(int enabled)
 {
@@ -22,15 +12,10 @@ void eSlider::setForegroundGradientEnabled(int enabled)
 }
 
 eSlider::eSlider(eWidget *parent)
-	:eWidget(parent), m_have_border_color(false), m_have_foreground_color(false), m_is_scrollbar(false), m_have_start(false),
+	:eWidget(parent), m_have_border_color(false), m_have_foreground_color(false), m_have_start(false),
 	m_min(0), m_max(100), m_value(0), m_start(0), m_orientation(orHorizontal),
-	m_orientation_swapped(0), m_border_width(0), m_gradient_vertical(0), m_hds(0)
+	m_orientation_swapped(0), m_border_width(0), m_gradient_vertical(0), m_is_scrollbar(false)
 {
-}
-
-eSlider::~eSlider()
-{
-	delete m_hds;
 }
 
 void eSlider::setBackgroundPixmap(ePtr<gPixmap> &pixmap)
@@ -60,8 +45,6 @@ void eSlider::setForegroundColor(const gRGB &color)
 {
 	m_foreground_color = color;
 	m_have_foreground_color = true;
-	if (m_hds)
-		prepareHdsGradient();
 	invalidate();
 }
 
@@ -85,120 +68,6 @@ void eSlider::setForegroundGradient(const gRGB &first, const gRGB &middle, const
 {
 	setForegroundGradient(first, last, vertical);
 	m_gradient.insert(m_gradient.begin() + 1, middle);
-}
-
-void eSlider::setHdsProgressRole(int role)
-{
-	if (role == HdsProgressEpg || role == HdsProgressSignal)
-	{
-		if (!m_hds)
-			m_hds = new HdsGradient(role);
-		else
-			m_hds->role = role;
-	}
-	else
-	{
-		delete m_hds;
-		m_hds = 0;
-	}
-	prepareHdsGradient();
-	invalidate();
-}
-
-void eSlider::prepareHdsGradient()
-{
-	if (!m_hds)
-		return;
-	m_hds->ramp = 0;
-	const bool vertical = m_orientation == orVertical;
-	const int length = vertical ? size().height() : size().width();
-	/* Identity colours of the default theme, with the original foreground transparency. */
-	const int alpha = m_have_foreground_color ? m_foreground_color.a : 0;
-	const gRGB colours[4] = { gRGB(79, 209, 139, alpha), gRGB(241, 196, 15, alpha),
-		gRGB(245, 144, 45, alpha), gRGB(255, 107, 94, alpha) };
-	const bool reverse = (m_hds->role == HdsProgressSignal) != (m_orientation_swapped != 0);
-	const float span = length > 1 ? (length - 1) / 3.0f : 0.0f;
-	for (int i = 0; i < 3; ++i)
-	{
-		gDesenNetezit &part = m_hds->parts[i];
-		part.forma = gDesenNetezit::dreptunghi;
-		part.gradient.resize(2);
-		part.gradient[0] = colours[reverse ? 3 - i : i];
-		part.gradient[1] = colours[reverse ? 2 - i : i + 1];
-		part.gradient_vertical = vertical;
-		part.gradient_lungime = span + 1.0f;
-	}
-	/* Bound the optional cache. Oversized widgets still use the same clipped drawing below. */
-	/* gPixmap's legacy alpha blend differs from the shape rasteriser on translucent destinations.
-	   Keep those rare foregrounds on the shape path, including their straight alpha. */
-	if (alpha || size().width() <= 0 || size().height() <= 0 ||
-		(long long)size().width() * size().height() > 2097152)
-		return;
-	m_hds->ramp = new gPixmap(size(), 32);
-	if (!m_hds->ramp->surface || !m_hds->ramp->surface->data)
-	{
-		m_hds->ramp = 0;
-		return;
-	}
-	std::memset(m_hds->ramp->surface->data, 0, m_hds->ramp->surface->stride * size().height());
-	for (int i = 0; i < 3; ++i)
-	{
-		gDesenNetezit &part = m_hds->parts[i];
-		part.x0 = part.y0 = 0;
-		part.x1 = size().width(); part.y1 = size().height();
-		part.raza = 0;
-		part.gradient_decalaj = -i * span;
-		const int begin = length <= 1 ? (i ? length : 0) : (int)std::ceil(i * span);
-		const int end = length <= 1 || i == 2 ? length : (int)std::ceil((i + 1) * span);
-		if (end > begin)
-		{
-			const eRect clip = vertical ? eRect(0, begin, size().width(), end - begin) :
-				eRect(begin, 0, end - begin, size().height());
-			deseneazaNetezit(m_hds->ramp->surface, gRegion(clip), ePoint(0, 0), part);
-		}
-	}
-}
-
-void eSlider::paintHdsGradient(gPainter &painter, const eRect &filled)
-{
-	if (filled.empty())
-		return;  // an empty blit clip means the whole pixmap
-	const bool vertical = m_orientation == orVertical;
-	const int length = vertical ? size().height() : size().width();
-	const float span = length > 1 ? (length - 1) / 3.0f : 0.0f;
-	const float radius = std::min((float)getCornerRadius(), std::min(filled.width(), filled.height()) / 2.0f);
-	const int cap = (int)std::ceil(radius);
-	eRect body = vertical ? eRect(filled.left(), filled.top() + cap, filled.width(), filled.height() - 2 * cap) :
-		eRect(filled.left() + cap, filled.top(), filled.width() - 2 * cap, filled.height());
-	gRegion edges(filled);
-	if (m_hds->ramp && !body.empty())
-	{
-		painter.blit(m_hds->ramp, ePoint(0, 0), body, gPainter::BT_ALPHABLEND);
-		edges = edges - gRegion(body);
-	}
-	if (m_hds->ramp && !cap)
-		return;
-	/* Only the small rounded ends need rasterising again. The long ramp is immutable between resizes. */
-	for (int i = 0; i < 3; ++i)
-	{
-		const int begin = length <= 1 ? (i ? length : 0) : (int)std::ceil(i * span);
-		const int end = length <= 1 || i == 2 ? length : (int)std::ceil((i + 1) * span);
-		if (end <= begin)
-			continue;
-		const eRect segment = vertical ? eRect(0, begin, size().width(), end - begin) :
-			eRect(begin, 0, end - begin, size().height());
-		const gRegion clip = edges & gRegion(segment);
-		if (clip.empty())
-			continue;
-		gDesenNetezit &part = m_hds->parts[i];
-		part.x0 = filled.left(); part.y0 = filled.top();
-		part.x1 = filled.right(); part.y1 = filled.bottom();
-		part.raza = radius;
-		part.gradient_decalaj = (vertical ? filled.top() : filled.left()) - i * span;
-		painter.clip(clip);
-		painter.desenNetezit(part);
-		painter.clippop();
-	}
 }
 
 int eSlider::event(int event, void *data, void *data2)
@@ -235,12 +104,14 @@ int eSlider::event(int event, void *data, void *data2)
 			painter.setForegroundColor(style_fg);
 		
 		bool degrade = m_gradient_enabled && !m_gradient.empty();
-		if (!m_pixmap && m_hds && m_gradient_enabled)
-			paintHdsGradient(painter, m_currently_filled.extends);
-		else if (!m_pixmap && (degrade || getCornerRadius()))
+		if (!m_pixmap && (degrade || getCornerRadius()))
 		{
-			/* Round the filled part while keeping the colour interval anchored to the entire bar. */
-			const eRect r = m_currently_filled.extends;
+			/* Cu degrade, culorile se intind pe toata bara si se vede numai partea umpluta (semnalul slab ramane
+			   rosu): forma e toata bara, iar partea umpluta e taierea. Desenul netezit leaga degradeul de forma,
+			   nu de taiere. */
+			const eRect r = degrade ? eRect(ePoint(0, 0), s) : m_currently_filled.extends;
+			if (degrade)
+				painter.clip(m_currently_filled);
 			gDesenNetezit forma;
 			forma.forma = gDesenNetezit::dreptunghi;
 			forma.x0 = r.left(); forma.y0 = r.top(); forma.x1 = r.right(); forma.y1 = r.bottom();
@@ -249,12 +120,9 @@ int eSlider::event(int event, void *data, void *data2)
 			if (m_gradient_enabled)
 				forma.gradient = m_gradient;
 			forma.gradient_vertical = m_gradient_vertical;
-			if (degrade)
-			{
-				forma.gradient_lungime = m_gradient_vertical ? s.height() : s.width();
-				forma.gradient_decalaj = m_gradient_vertical ? r.top() : r.left();
-			}
 			painter.desenNetezit(forma);
+			if (degrade)
+				painter.clippop();
 		}
 		else if (!m_pixmap)
 			painter.fill(m_currently_filled);
@@ -309,7 +177,7 @@ int eSlider::event(int event, void *data, void *data2)
 		else
 			m_currently_filled = eRect(0, start_pix, size().width(), num_pix);
 
-		if (m_hds || !m_gradient.empty() || getCornerRadius())
+		if (!m_gradient.empty() || getCornerRadius())
 		{
 			/* Culorile si capatul rotunjit se schimba si in zona ramasa plina. */
 			invalidate(old_currently_filled | m_currently_filled);
@@ -325,8 +193,6 @@ int eSlider::event(int event, void *data, void *data2)
 	}
 	case evtChangedSize:
 		eWidget::event(event, data, data2);
-		if (m_hds)
-			prepareHdsGradient();
 		return this->event(evtChangedSlider);
 	default:
 		return eWidget::event(event, data, data2);
@@ -351,8 +217,6 @@ void eSlider::setOrientation(int orientation, int swapped)
 {
 	m_orientation = orientation;
 	m_orientation_swapped = swapped;
-	if (m_hds)
-		prepareHdsGradient();
 	event(evtChangedSlider);
 }
 

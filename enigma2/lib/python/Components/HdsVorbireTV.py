@@ -13,18 +13,10 @@ _proba = {"text": "", "lucreaza": False, "pana": 0}
 _pagini = {}
 LIPSA_S = 10		# seconds the missing-key message stays on the TV
 LIPSA_DIN_NOU_S = 600.0	# and again after this long while the key is still missing (or after speech is turned on again)
-MODEL_S = 15		# seconds the "model turned off in your account" message stays on the TV (it carries the exact step)
-_model_aratat = set()	# (epoch of the settings, service, model) already told on the TV: once, again after a key or setting change
 # A reader that gets no sound right after a zap is tried again: some drivers give nothing to a PES filter opened while
 # the decoder starts (ZGEMMA H8.2H Plus), and a slow internet stream may need more than the reader waits (measured:
-# 8 s to PLAYING). After the short retries, keep trying at a low rate on the same channel.
+# 8 s to PLAYING). Pauses before each new try; after the last one the channel is left alone until the next zap.
 PAUZE_REINCERCARE = (2.0, 4.0, 8.0)
-PAUZA_RECUPERARE = 60.0
-# PRF0112C: the 100 ms step ran on the main loop even with speech off (factory default): config lookups, the bar, the
-# subtitle widget hidden again ten times a second. Off, the step runs every PAS_OPRIT_MS; turning speech on (the setting
-# notifier) or a key check from the web page wakes it at once, back to PAS_MS.
-PAS_MS = 100
-PAS_OPRIT_MS = 2000
 
 
 def textCurent(v):
@@ -60,7 +52,6 @@ def incearca():
 	_proba.update(text="", lucreaza=True, pana=time.monotonic() + 30)
 	v.proba_pana = time.monotonic() + 15
 	v.doar_proba = v.lucrator is None
-	v.trezeste()
 	v.pasSigur()
 	return True
 
@@ -91,17 +82,9 @@ def stare():
 		"text": textCurent(v), "motiv": v.motiv if v else "oprit",
 		"intarziere": round(v.intarziere, 1) if v else 0,
 		"indiciu": bool(v and v.lucrator and time.monotonic() - v.pornit_la < 8),
-		"proba": {"text": _proba["text"] if time.monotonic() < _proba["pana"] else "", "lucreaza": _proba["lucreaza"]}, "confidentialitate": V.confidentialitate(), "configurare": "/translation-configuration",
+		"proba": {"text": _proba["text"] if time.monotonic() < _proba["pana"] else "", "lucreaza": _proba["lucreaza"]}, "confidentialitate": V.confidentialitate(), "configurare": "/traducere-configurare",
 		"sursa": "post" if v and getattr(v, "post_activ", False) else "vorbire",
-		"chei": {c["serviciu"]: bool(c.get("cheie")) for c in cfg.get("recunoastere", [])},
-		"modele_oprite": V.modeleOprite()}, **V.stareSalvare())
-
-
-def textModel(cu_alt=True):
-	"""AS461: the message for a service whose model is turned off in the user's account (the step included), and with
-	cu_alt who listens meanwhile (another service with a key); "" when no model is off"""
-	m = V.modelOpritAcum()
-	return V.textModelOprit(m[0], m[1], m[2] if cu_alt else None) if m else ""
+		"chei": {c["serviciu"]: bool(c.get("cheie")) for c in cfg.get("recunoastere", [])}}, **V.stareSalvare())
 
 
 def date(cale=""):
@@ -184,8 +167,6 @@ def pagina(texte, legatura=None):
 
 
 def mesaj(motiv):
-	if motiv == "model":
-		return textModel(cu_alt=False) or mesaj("serviciu")
 	return {"ascult": _t("Ascult sunetul canalului."), "cheie": _t("Pune întâi cheia: deschide configurarea de mai jos."),
 		"post": _t("Subtitrarea postului are prioritate."),
 		"sunet": _t("Sunetul nu este disponibil pentru această probă."),
@@ -223,30 +204,7 @@ class Legatura(object):
 		infobar.onClose.append(self.inchide)
 		infobar.session.nav.record_event.append(self.laInregistrare)
 		V._traducere().puneLegatura()
-		self.pas_ms = PAS_MS
-		try:
-			V.initConfig().pornit.addNotifier(self.laPornire, initial_call=False)
-		except Exception:
-			pass
-		self.timer.start(self.pas_ms)
-
-	def trezeste(self):
-		"""The normal step again (speech turned on, a key check): at once, every PAS_MS."""
-		timer = getattr(self, "timer", None)
-		if timer is not None and getattr(self, "pas_ms", PAS_MS) != PAS_MS:
-			self.pas_ms = PAS_MS
-			timer.start(PAS_MS)
-
-	def laPornire(self, element):
-		if element.value:
-			self.trezeste()
-
-	def rar(self):
-		"""Speech off and no key check running: the step every PAS_OPRIT_MS (nothing to read or show)."""
-		timer = getattr(self, "timer", None)
-		if timer is not None and getattr(self, "pas_ms", PAS_MS) != PAS_OPRIT_MS:
-			self.pas_ms = PAS_OPRIT_MS
-			timer.start(PAS_OPRIT_MS)
+		self.timer.start(100)
 
 	def laInregistrare(self, *args):
 		self.suspenda()
@@ -257,10 +215,6 @@ class Legatura(object):
 		self.timer.stop()
 		from Components.config import config
 		config.misc.standbyCounter.removeNotifier(self.opreste)
-		try:
-			V.initConfig().pornit.removeNotifier(self.laPornire)
-		except Exception:
-			pass
 		events = self.owner.session.nav.record_event
 		if self.laInregistrare in events:
 			events.remove(self.laInregistrare)
@@ -339,26 +293,8 @@ class Legatura(object):
 				pass
 		try:
 			self.mesajLipsa()
-			self.mesajModel()
 		except Exception as e:
 			self.jurnalSunet("message", "%s: %s" % (e.__class__.__name__, str(e)[:120]))
-
-	def mesajModel(self):
-		# AS461: the service refused with the model turned off in the user's account (Groq: Whisper blocked at the
-		# organization level; the key is good). Told once on the TV with the exact step, while the person watches (as
-		# the missing-key message), also when another service listens meanwhile; again after a key or setting change.
-		oprite = V.modeleOprite()
-		if not oprite or getattr(self.owner.session, "current_dialog", self.owner) is not self.owner:
-			return
-		serv = sorted(oprite)[0]
-		semn = (V._epoca_modele[0], serv, oprite[serv])
-		if semn in _model_aratat:
-			return
-		_model_aratat.add(semn)
-		from Tools import Notifications
-		from Screens.MessageBox import MessageBox
-		Notifications.AddPopup(textModel(), MessageBox.TYPE_INFO, MODEL_S, "HdsVorbireModel")
-		V._jurnal("model turned off message shown: %s %s" % (serv, oprite[serv]))
 
 	def suspenda(self):
 		if not getattr(self, "suspendat", False):
@@ -386,10 +322,7 @@ class Legatura(object):
 				self.canal_prioritate = None
 				self.lipsa_dupa = 0
 				self.anulat = self.esec = None
-				if not proba and not _proba["pana"]:
-					self.rar()
 			return
-		self.trezeste()
 		viteza = getattr(self.owner, "seekstate", None)
 		if isinstance(viteza, tuple) and viteza[:3] != (0, 0, 0):
 			self.suspenda()
@@ -429,9 +362,10 @@ class Legatura(object):
 			self.opreste()
 			self.motiv = "sunet"
 			return
+		pid = RD.pid_audio(service)
+		demux = RD.demux_serviciu(service)
 		epoch = None
-		fisier_dvb = canal.startswith("1:") and ref.getPath().startswith("/")
-		if fisier_dvb:
+		if canal.startswith("1:") and ref.getPath().startswith("/"):
 			from enigma import iServiceInformation
 			cod = getattr(iServiceInformation, "sHdsSpeechDvb", None)
 			d = service.info().getInfoObject(cod) if cod is not None else None
@@ -459,7 +393,7 @@ class Legatura(object):
 				self.origine_nativa = (canal, self.owner.subtitles_enabled, getattr(self.owner, "selected_subtitle", None))
 			self.nativ_ok = True
 			self.cfg_nativa = cfg
-			piste = P.subtitrari(service, doar_tupluri=True)
+			piste = P.subtitrari(service)
 			acum = time.monotonic()
 			vazute = self.piste_vazute
 			curenta = getattr(self.owner, "selected_subtitle", None)
@@ -484,11 +418,6 @@ class Legatura(object):
 				self.pista_la = acum
 			if not vorbire:
 				return
-		# PID-ul si demuxul sunt necesare numai cand se preia sunetul. Epoca unui
-		# fisier DVB ramane verificata si cat subtitrarea nativa are prioritate.
-		pid = RD.pid_audio(service)
-		if not fisier_dvb:
-			demux = RD.demux_serviciu(service)
 		online = caleAudio(canal, ref.getPath(), pid, demux)
 		nou = (canal, pid, demux, s.serviciu.value, tinta, cfg["recunoastere"], cfg["traducere"])
 		esec = getattr(self, "esec", None)
@@ -549,12 +478,6 @@ class Legatura(object):
 			self.epoch = epoch
 		if not proba:
 			self.nativ_ok = True
-		if self.cititor and not self.cititor.motiv:
-			for nume, fir in (("recognition", self.lucrator.fir), ("audio", self.cititor.fir)):
-				if getattr(fir, "ident", None) is not None and not fir.is_alive():
-					self.cititor.motiv = "sunet"
-					self.cititor.detaliu = "%s worker stopped; retrying" % nume
-					break
 		if self.cititor and self.cititor.motiv:
 			detaliu = getattr(self.cititor, "detaliu", "") or self.cititor.motiv
 			if isinstance(self.cititor, V.CititorPlayer) and getattr(self, "tap_stat", None):
@@ -563,9 +486,8 @@ class Legatura(object):
 			self.bifat = self.semn
 			self.opreste()
 			n = esec[1] + 1 if esec and esec[0] == canal else 1
-			if not proba:
-				pauza = PAUZE_REINCERCARE[n - 1] if n <= len(PAUZE_REINCERCARE) else PAUZA_RECUPERARE
-				self.esec = (canal, min(n, len(PAUZE_REINCERCARE) + 1), time.monotonic() + pauza)
+			if not proba and n <= len(PAUZE_REINCERCARE):
+				self.esec = (canal, n, time.monotonic() + PAUZE_REINCERCARE[n - 1])
 			else:
 				self.anulat = canal
 			self.motiv = "sunet"
@@ -589,8 +511,8 @@ class Legatura(object):
 						self.opreste()
 						return
 				self.afiseaza(text, delay)
-			elif serv in ("serviciu", "model"):
-				self.motiv = serv
+			elif serv == "serviciu":
+				self.motiv = "serviciu"
 		if self.text and time.monotonic() >= self.expira:
 			self.sterge()
 

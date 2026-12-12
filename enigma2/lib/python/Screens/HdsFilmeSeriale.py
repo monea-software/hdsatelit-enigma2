@@ -214,7 +214,7 @@ class _Postere(object):
 		# in cap "de neales", iar moveSelection (STANGA/DREAPTA intre episoadele serialului, HdsSerialPagina._muta) se
 		# intorcea pe loc; randurile ecranului principal mutau cu moveToIndex, de aceea acolo mergea.
 		e = [True,
-			MultiContentEntryRectangle(pos=(0, 0), size=(self.l, self.h), backgroundColor=C_FOND,
+			MultiContentEntryRectangle(pos=(0, 0), size=(self.l, self.ph + 2 * y0), backgroundColor=C_FOND,
 				backgroundColorSelected=C_ALES),
 			self._text(pos=(px0, y0), size=(self.pl, self.ph), font=1, flags=RT_HALIGN_CENTER | RT_VALIGN_CENTER | RT_WRAP,
 				text=t.get("nume", ""), color=C_TEXT2, color_sel=C_TEXT, backcolor=C_PANOU, backcolor_sel=C_PANOU)]
@@ -230,8 +230,7 @@ class _Postere(object):
 			h = MT.inaltimeCod(int(40 * s))
 			y = y0 + self.ph - (int(14 * s) + h if MT.marit() else int(54 * s))
 			e.append(self._text(pos=(px0 + int(12 * s), y), size=(self.pl - int(24 * s), h),
-				font=1, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=t.get("nume", ""), color=C_TEXT, color_sel=C_TEXT,
-				backcolor=C_PANOU, backcolor_sel=C_PANOU))
+				font=1, flags=RT_HALIGN_LEFT | RT_VALIGN_CENTER, text=t.get("nume", ""), color=C_TEXT, color_sel=C_TEXT))
 		if progres > 0:
 			e.append(MultiContentEntryProgress(pos=(px0, y0 + self.ph - int(8 * s)), size=(self.pl, int(8 * s)),
 				percent=int(progres * 100), borderWidth=0, foreColor=C_VERDE if progres >= 1 else C_ALES,
@@ -241,8 +240,7 @@ class _Postere(object):
 			# cu marginea posterului de o parte si de alta: titlurile vecine nu se mai lipesc intr-un singur sir (FSV, 15.11.2026);
 			# cel ales, daca nu incape, deruleaza (lista orizontala)
 			e.append(self._text(pos=(x0, self.ph + 2 * y0 + int(4 * s)), size=(self.l - 2 * x0, self.h - self.ph - 2 * y0 - int(4 * s)),
-				font=0, flags=RT_HALIGN_CENTER | RT_VALIGN_TOP | RT_WRAP, text=sub or t.get("nume", ""), color=C_TEXT2, color_sel=C_TEXT,
-				backcolor=C_FOND, backcolor_sel=C_ALES))
+				font=0, flags=RT_HALIGN_CENTER | RT_VALIGN_TOP | RT_WRAP, text=sub or t.get("nume", ""), color=C_TEXT2, color_sel=C_TEXT))
 		if px:
 			del e[2]
 			self.cuPoza.add(id(t))
@@ -367,15 +365,9 @@ class HdsFilmeSeriale(Screen):
 	def _pregateste(self):
 		w = self["rand0"].instance.size().width()
 		self.scara = w / 1744.0
-		self._postereMari = V.activ("postere_mari")
-		if self._postereMari:
-			from enigma import eSize
-			self["rand0"].instance.resize(eSize(w, int(540 * self.scara)))
-			self["rand1"].hide()
-			self["eticheta1"].hide()
 		for n in ("rand0", "rand1"):
 			self[n].instance.setSelectionEnable(False)
-		self.desen = [_Postere(self["rand0"], int(170 * self.scara), int((540 if self._postereMari else 300) * self.scara), self.scara),
+		self.desen = [_Postere(self["rand0"], int(170 * self.scara), int(300 * self.scara), self.scara),
 			_Postere(self["rand1"], int(170 * self.scara), int(300 * self.scara), self.scara)]
 		self._formaRand = [None, None]
 		f = self["file"].l
@@ -607,8 +599,6 @@ class HdsFilmeSeriale(Screen):
 		if r2 is not None:
 			self._cereRand(r2)
 		for n, d in enumerate(self.desen):
-			if n and getattr(self, "_postereMari", False):
-				continue
 			r = self._randVazut(n)
 			self["eticheta%d" % n].setText(r.titlu if r else "")
 			self._forma(n, d, r is not None and r.fel == "continua")
@@ -633,7 +623,7 @@ class HdsFilmeSeriale(Screen):
 		self._formaRand[n] = lat
 		s = self.scara
 		d.lat = lat
-		d.l = int((300 if lat else 1744 / 6 if getattr(self, "_postereMari", False) else 170) * s)
+		d.l = int((300 if lat else 170) * s)
 		d._marimi()
 		self["rand%d" % n].instance.setItemWidth(d.l)
 
@@ -756,9 +746,6 @@ class HdsFilmeSeriale(Screen):
 		if self.ales == -2 or self.src is None:
 			if self.src is None and self.grupa in ("emby", "jellyfin"):
 				self._adaugaServer(self.grupa)
-			elif self.src is None and self.grupa == "iptv":
-				from Screens.IptvSetup import IptvAlege
-				self.session.openWithCallback(self._iptvFel, IptvAlege)
 			elif self.src is not None:
 				self.ales = 0 if self.randuri else -1
 				self._arata()
@@ -906,18 +893,6 @@ class HdsFilmeSeriale(Screen):
 		else:
 			self._pornesteTip()
 		self._arata()
-
-	def _iptvFel(self, fel=None):
-		if not fel:
-			return
-		from Screens.IptvSetup import IptvDateAcces, IptvSetup
-		if fel == "demo":
-			self.session.openWithCallback(self._iptvInchis, IptvSetup)
-		else:
-			self.session.openWithCallback(self._iptvInchis, IptvDateAcces, fel)
-
-	def _iptvInchis(self, *args):
-		self._reiaSursele()
 
 	# ------------------------------------------------------------ adaugarea serverului Emby / Jellyfin
 

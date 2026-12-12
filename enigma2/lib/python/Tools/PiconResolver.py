@@ -5,38 +5,10 @@
 # Pentru sablonul picon se cauta numai picon, pe discurile montate si in locurile fixe.
 # Un alt set se cauta numai cand rendererul lui cere explicit dosarul respectiv.
 from collections import OrderedDict
-from threading import Event, Lock, RLock
+from threading import Lock, RLock
 from Tools.Directories import fileExists, eEnv
 import os
 import time
-import sys
-
-
-class _LucratorSigle:
-	"""Pornire fara asteptarea GIL-ului noului fir; terminarea se poate astepta numai din afara desenarii."""
-	def __init__(self, target, args=()):
-		self._gata = Event()
-		self._target, self._args = target, args
-
-	def start(self):
-		import _thread
-		try:
-			_thread.start_new_thread(self._ruleaza, ())
-		except Exception:
-			self._gata.set()
-			raise
-
-	def _ruleaza(self):
-		try:
-			self._target(*self._args)
-		finally:
-			self._gata.set()
-
-	def is_alive(self):
-		return not self._gata.is_set()
-
-	def join(self, timeout=None):
-		self._gata.wait(timeout)
 
 
 def sigle_pornite():
@@ -61,21 +33,6 @@ DOSARE_SIGLE = ("picon",)
 
 # Pluginurile primesc aici cai complete, fara sablonul folosit de clasa Picon.
 searchPaths = tuple(cale % "picon" for cale in CAI_SIGLE)
-_cai_pluginuri = []
-
-
-def adaugaCaleSigle(cale):
-	"""Un plugin isi anunta dosarul de sigle, fara sa modifice dosarele imaginii."""
-	cale = os.fspath(cale)
-	if not isinstance(cale, str) or not cale or not os.path.isabs(cale):
-		return False
-	cale = os.path.join(os.path.normpath(cale), "")
-	with _zavor:
-		if cale in _cai_pluginuri:
-			return False
-		_cai_pluginuri.append(cale)
-		resetPiconPath()
-	return True
 
 # tipurile de referinta ale fluxurilor care poarta si partea DVB (SID, TSID, ONID, namespace)
 TIPURI_FLUX = ("4097", "5001", "5002", "5003", "8193", "8739")
@@ -295,9 +252,6 @@ def _cai_sigle(dosar):
 	retea = _montari_retea()
 	altele = [c % dosar for c in CAI_SIGLE]
 	altele.extend(os.path.join(m, dosar, "") for m in montari)
-	if dosar == "picon":
-		with _zavor:
-			altele.extend(_cai_pluginuri)
 	locale, de_retea = [], []
 	for cale in altele:
 		(de_retea if _e_retea(cale, retea) else locale).append(cale)
@@ -335,46 +289,21 @@ def _reface(dosar):
 					_cautari.clear()
 					_index.clear()
 					_index_cerut.clear()
-				return True
 	except Exception as e:
 		print("[PiconResolver] dosarele de sigle: %s" % e)
-	return False
 
 
-def _reface_pregatit(dosar):
-	"""Firul pregatirii de la pornire: un resetPiconPath venit cat lucra (ServiceList.onShow, plugin) arunca rezultatul,
-	deci se reia, cel mult de 3 ori, pana ramane o lista pentru cine cere prima sigla."""
-	for _ in range(3):
-		if _reface(dosar):
-			return
-		with _zavor:
-			if dosar in _dosare:
-				return
-
-
-def _porneste_refacerea(dosar, tinta=None):
+def _porneste_refacerea(dosar):
+	import threading
 	with _zavor:
 		fir = _fire_sigle.get(dosar)
 		if fir is not None and fir.is_alive():
 			return False
-		fir = _LucratorSigle(target=tinta or _reface, args=(dosar,))
+		fir = threading.Thread(target=_reface, args=(dosar,), name="HdsDosareSigle")
+		fir.daemon = True
 		_fire_sigle[dosar] = fir
 	fir.start()
 	return True
-
-
-def pregateste_sigle(dosar="picon"):
-	"""JRZ0112D (e8bb06f6, 41aacdae; SF8008 si 12 modele, 0.8.0): prima lista a dosarelor de sigle se facea pe firul
-	interfetei, la prima sigla ceruta din Screen.execBegin (isdir pe fiecare disc si montare, secunde pe un disc adormit sau
-	cu usb lent). Pornita din mytest imediat dupa tema, lista se face pe firul de fundal; cine cere sigla gaseste lista gata
-	(sau face ea lista, ca pana acum, daca firul nu a terminat). Nu asteapta si nu atinge discul pe firul apelantului."""
-	with _zavor:
-		if dosar in _dosare or dosar in _vechi:
-			return False
-	try:
-		return _porneste_refacerea(dosar, _reface_pregatit)
-	except Exception:
-		return False
 
 
 def dosare_sigle(dosar="picon"):
@@ -410,33 +339,12 @@ def getPiconPath(context=None):
 	return dosare[0] if dosare else ""
 
 
-# ASF0312A (03.12.2026; dupa Actualizarea 3, Vu+ Solo SE si Octagon SF8008, confirmat de doi testeri): siglele din lista de
-# canale apareau la 1-2 s dupa FIECARE deschidere. Lista cheama resetPiconPath(lista_veche=True) la fiecare deschidere
-# (ServiceList.onShow), iar generatia crestea de fiecare data: rezultatele lucratorului (cauta_sigla_fundal, din JR7) si
-# indexul din memorie, legate de generatie, nu mai erau bune, deci lista se desena fara sigle pana la ticul urmator
-# (1,5 s). Alte imagini OE-Alliance nu uita siglele la deschiderea listei (numai la schimbarea setarilor siglelor). Acum, la
-# deschidere, generatia ramane: siglele stiute se arata pe loc, iar ce s-ar fi putut schimba se verifica din nou in fundal
-# (dosarele, indexul si cautarile mai vechi decat deschiderea); generatia creste numai cand lista dosarelor iese alta
-# (_reface) sau la un reset obisnuit (hotplug, pluginuri, instalarea siglelor). O sigla schimbata pe disc apare la ticul
-# urmator, ca inainte; una neschimbata nu mai dispare deloc.
-_reverifica = [0.0]     # ceasul (monotonic) ultimei deschideri a listei: cautarile si indexul mai vechi se reverifica
-# numarul deschiderilor listei (scris numai de firul interfetei), intra in revizie_fundal: lista isi goleste cache-ul de
-# imagini (ServiceList.hdsSigle -> invalidatePicons) si cere iar siglele, care vin pe loc din rezultatele de pana acum, iar
-# cererile pornesc reverificarea; fara el o sigla pusa pe disc intre doua deschideri nu ar mai fi ceruta deloc
-_deschideri = [0]
-
-
 def resetPiconPath(lista_veche=False):
 	"""Uita dosarele si rezultatele, inclusiv lipsurile, pentru toate ecranele. `lista_veche` (OPT1): dosarele de pana acum
-	raman de folosit cat le reface firul de fundal (fara disc pe firul care cere sigla), iar rezultatele raman de aratat cat
-	se reverifica (ASF0312A, mai sus)."""
+	raman de folosit cat le reface firul de fundal (fara disc pe firul care cere sigla)."""
 	global _generatie
 	with _zavor:
-		if lista_veche:
-			_reverifica[0] = time.monotonic()
-			_deschideri[0] += 1
-		else:
-			_generatie += 1
+		_generatie += 1
 		# OPT1: cu lista_veche (deschiderea listei de canale, fara schimbare de discuri) lista de acum ramane de folosit cat o
 		# reface firul de fundal (sus, la _vechi); altfel (hotplug, pluginurile, instalarea siglelor) ca inainte
 		_vechi.clear()
@@ -445,10 +353,8 @@ def resetPiconPath(lista_veche=False):
 				_vechi[d] = list(e[1])
 		_dosare.clear()
 		_cautari.clear()
-		# indexul se reciteste la prima lipsa de dupa (fara pauza): discurile s-au schimbat. La deschiderea listei (ASF0312A)
-		# indexul de acum ramane de folosit cat se reciteste in fundal (cere_index il vede mai vechi decat _reverifica)
-		if not lista_veche:
-			_index.clear()
+		# indexul se reciteste la prima lipsa de dupa (fara pauza): discurile s-au schimbat
+		_index.clear()
 		_index_cerut.clear()
 
 
@@ -461,7 +367,6 @@ def resetPiconPath(lista_veche=False):
 _index = {}             # dosar -> (generatie, ceas, [tabela nume normalizat -> cale, ...], toate dosarele aflate)
 _fire_index = {}        # dosar -> firul care citeste indexul
 _index_cerut = {}       # dosar -> ceasul ultimei porniri a firului
-_citiri_index = {}      # ultima citire inceputa; una mai veche nu publica peste ea
 _zavor_index = Lock()   # numai acquire(False): firul interfetei nu asteapta niciodata
 _revizie_index = [0]    # creste cand un index publicat difera de cel dinainte
 VIATA_INDEXULUI = 60    # secunde; dupa atat indexul se reciteste in fundal, la urmatoarea cerere
@@ -489,15 +394,11 @@ def _citeste_index(dosar):
 	"""Pe firul de fundal: listeaza dosarele de sigle LOCALE si publica indexul, daca discurile nu s-au schimbat intre timp.
 	Dosarele de pe montari de retea nu intra in index: acolo ramane numai cautarea exacta de pe HEAD."""
 	try:
-		citire = _citiri_index.get(dosar, 0) + 1
-		_citiri_index[dosar] = citire
 		generatie = _generatie
 		dosare = dosare_sigle(dosar)
 		retea = _montari_retea()
 		tabele = []
 		for cale in dosare:
-			if _e_retea(cale, retea):
-				continue
 			# dosarul insusi poate fi o legatura spre o montare de retea: conteaza calea lui reala
 			radacina = os.path.realpath(cale)
 			if _e_retea(cale, retea) or _e_retea(radacina, retea):
@@ -515,11 +416,10 @@ def _citeste_index(dosar):
 				if extensie.lower() == ".png" and baza:
 					tabela.setdefault(_normalizat(baza), cale + n)
 			tabele.append(tabela)
-		if generatie != _generatie or _citiri_index.get(dosar) != citire:
+		if generatie != _generatie:
 			return
 		vechi = _index.get(dosar)
-		fisiere = frozenset(cale for tabela in tabele for cale in tabela.values())
-		_index[dosar] = (generatie, time.monotonic(), tabele, tuple(dosare), fisiere)
+		_index[dosar] = (generatie, time.monotonic(), tabele, tuple(dosare))
 		if vechi is None or vechi[2] != tabele:
 			_revizie_index[0] += 1
 	except Exception as e:
@@ -535,7 +435,7 @@ def cere_index(dosar="picon"):
 	e = _index.get(dosar)
 	# dosarele aflate intre timp (de pilda o montare de retea gasita in fundal) cer recitirea indexului
 	d = _dosare.get(dosar)
-	if (e is not None and e[0] == _generatie and 0 <= acum - e[1] < VIATA_INDEXULUI and e[1] > _reverifica[0]
+	if (e is not None and e[0] == _generatie and 0 <= acum - e[1] < VIATA_INDEXULUI
 			and (d is None or tuple(d[1]) == e[3])):
 		return False
 	ultima = _index_cerut.get(dosar)
@@ -544,9 +444,11 @@ def cere_index(dosar="picon"):
 	if not _zavor_index.acquire(False):
 		return False
 	try:
-		if dosar in _fire_index and _fire_index[dosar].is_alive():
+		if dosar in _fire_index:
 			return False
-		fir = _LucratorSigle(target=_citeste_index, args=(dosar,))
+		import threading
+		fir = threading.Thread(target=_citeste_index, args=(dosar,), name="HdsIndexSigle")
+		fir.daemon = True
 		_fire_index[dosar] = fir
 		_index_cerut[dosar] = acum
 	finally:
@@ -579,13 +481,6 @@ def sigla_din_index(sref, dosar="picon", nume=None):
 			if cale:
 				return cale
 	return ""
-
-
-def fisier_memorat(cale, dosar="picon"):
-	"""Numai un rezultat pozitiv recent; o cale necunoscuta ramane de verificat."""
-	e = _index.get(dosar)
-	return bool(e is not None and len(e) > 4 and e[0] == _generatie
-		and 0 <= time.monotonic() - e[1] < 2.0 and cale in e[4])
 
 
 def nume_memorat(sref, dosar="picon"):
@@ -684,7 +579,7 @@ def _sigla_extensiei(sref, dosar):
 	if dosar == "picon":
 		try:
 			from Components import HdsIptvSigle
-			return HdsIptvSigle.cautaFundal(sref)
+			return HdsIptvSigle.cauta(sref)
 		except Exception:
 			pass
 	return ""
@@ -698,116 +593,6 @@ def getPiconName(serviceRef):
 	if not isinstance(serviceRef, str):
 		serviceRef = serviceRef.toString() if hasattr(serviceRef, "toString") else str(serviceRef)
 	return cauta_sigla(serviceRef) or ""
-
-
-# Rezultatele pentru desen se cer fara niciun stat pe firul interfetei.
-_cereri_fundal = OrderedDict()
-_rezultate_fundal = OrderedDict()
-_nume_fundal = OrderedDict()
-_fir_fundal = False
-_zavor_fundal = Lock()
-_revizie_fundal = 0
-
-
-def revizie_fundal():
-	return _revizie_fundal + _deschideri[0]
-
-
-def _generatie_fundal():
-	sigle = sys.modules.get("Components.HdsIptvSigle")
-	return (_generatie, sigle.generatie() if sigle is not None else 0)
-
-
-def _lucreaza_fundal(semn):
-	global _fir_fundal, _revizie_fundal
-	try:
-		while True:
-			with _zavor_fundal:
-				if not _cereri_fundal:
-					_fir_fundal = False
-					return
-				cheie, generatie = _cereri_fundal.popitem(last=False)
-			if generatie != _generatie_fundal():
-				continue
-			sref, dosar, nume, fisier = cheie
-			try:
-				if fisier:
-					png = next((c + fisier + ".png" for c in dosare_sigle(dosar)
-						if fileExists(c + fisier + ".png")), "")
-				else:
-					png = _cauta_locala(sref, dosar, nume)
-					if not png:
-						png = sigla_din_index(sref, dosar, nume)
-						# ASF0312A: indexul poate fi cel de dinaintea redeschiderii listei, inca nerecitit; pe lucrator se
-						# poate verifica discul, ca o sigla stearsa sa nu ramana gasita
-						if png and not fileExists(png):
-							png = ""
-					png = png or _sigla_extensiei(sref, dosar)
-				with _zavor_fundal:
-					if generatie == _generatie_fundal():
-						vechi = _rezultate_fundal.get(cheie)
-						_rezultate_fundal[cheie] = (generatie, time.monotonic(), png)
-						_rezultate_fundal.move_to_end(cheie)
-						while len(_rezultate_fundal) > MAX_CAUTARI:
-							_rezultate_fundal.popitem(last=False)
-						if vechi is None or vechi[0] != generatie or vechi[2] != png:
-							_revizie_fundal += 1
-			except Exception as e:
-				print("[PiconResolver] cautarea in fundal: %s" % type(e).__name__)
-	finally:
-		with _zavor_fundal:
-			if _fir_fundal is semn:
-				_fir_fundal = False
-
-
-def cauta_sigla_fundal(sref, dosar="picon", nume=None, fisier=None):
-	"""Ultima potrivire, iar la prima cerere text gol pana la cautare. Numai octeti si cai pe lucrator.
-	Numele canalului se afla aici, pe firul Enigma2, niciodata pe lucrator. `fisier` cere un nume fix, ca picon_default."""
-	global _fir_fundal
-	if hasattr(sref, "toString"):
-		sref = sref.toString()
-	if nume is None and not fisier:
-		cheie_nume = (str(sref or ""), dosar)
-		mem_nume = _nume_fundal.get(cheie_nume)
-		if mem_nume is not None and 0 <= time.monotonic() - mem_nume[0] < VIATA_CAUTARII:
-			nume = mem_nume[1]
-		else:
-			campuri = str(sref or "").split(":", 10)
-			# info() al unei inregistrari ar citi .meta pe NAS; referinta DVB ramane in memorie.
-			nume = "" if len(campuri) > 10 and campuri[10].startswith("/") else nume_canal(sref)
-			_nume_fundal[cheie_nume] = (time.monotonic(), nume)
-			_nume_fundal.move_to_end(cheie_nume)
-			while len(_nume_fundal) > MAX_CAUTARI:
-				_nume_fundal.popitem(last=False)
-	cheie = (str(sref or ""), dosar, nume, fisier)
-	acum, generatie = time.monotonic(), _generatie_fundal()
-	# Indexul local are propriul lucrator. Continua si cand cautarea exacta asteapta un NAS.
-	if not fisier:
-		cere_index(dosar)
-	if not _zavor_fundal.acquire(False):
-		return ""
-	try:
-		mem = _rezultate_fundal.get(cheie)
-		png = mem[2] if mem is not None and mem[0] == generatie else ""
-		if not png and not fisier:
-			png = sigla_din_index(sref, dosar, nume)
-		if mem is not None and mem[0] == generatie and 0 <= acum - mem[1] < VIATA_CAUTARII and mem[1] > _reverifica[0]:
-			return png
-		_cereri_fundal[cheie] = generatie
-		_cereri_fundal.move_to_end(cheie)
-		while len(_cereri_fundal) > MAX_CAUTARI:
-			_cereri_fundal.popitem(last=False)
-		if not _fir_fundal:
-			# Thread.start asteapta prima executie a firului nou; aici nu asteptam GIL-ul lui.
-			import _thread
-			_fir_fundal = object()
-			try:
-				_thread.start_new_thread(_lucreaza_fundal, (_fir_fundal,))
-			except Exception:
-				_fir_fundal = False
-		return png
-	finally:
-		_zavor_fundal.release()
 
 
 class PiconResolver:

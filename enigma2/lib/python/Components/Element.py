@@ -15,16 +15,6 @@ def reportElementError(element):
 	print("[Element] error in %s (the receiver keeps working):" % key[0])
 	print_exc()
 
-def notifyChanged(element):
-	"""Observatori de tema fara conexiune la lantul randatoarelor sau cursor."""
-	callbacks = getattr(element, "onChanged", ())
-	if isinstance(callbacks, (list, tuple)):
-		for callback in tuple(callbacks):
-			try:
-				callback()
-			except Exception:
-				reportElementError(getattr(callback, "__self__", element))
-
 # down                       up
 # Render Converter Converter Source
 
@@ -64,7 +54,6 @@ class Element(object):
 		self.source = None
 		self.__suspended = True
 		self.cache = None
-		self.onChanged = []
 
 	def connectDownstream(self, downstream):
 		self.downstream_elements.append(downstream)
@@ -115,7 +104,6 @@ class Element(object):
 				element.changed(*args, **kwargs)
 			except Exception:
 				reportElementError(element)
-		notifyChanged(self)
 		self.cache = None
 
 	def setSuspend(self, suspended):
@@ -147,11 +135,3 @@ class Element(object):
 
 	def destroy(self):
 		pass
-
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
-try:
-	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
-except ImportError:
-	pass
-else:
-	_hdsLeagaMasuratori(globals(), ['Element.__init__', 'Element.changed'])

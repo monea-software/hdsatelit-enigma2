@@ -1,7 +1,5 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
-RDEPENDS:${PN}:append = "${HDS_XBOX_IN_IMAGINE}"
-PR:append = "${@'.1' if d.getVar('HDS_XBOX_DISPONIBIL') == '1' else ''}"
 #
 # Octagon SF8008 (masina sf8008, lotul imagine-060-sf8008): nucleul lui (linux-octagon 4.4.35, defconfig sf8008 din
 # meta-octagon) are CONFIG_TUN=y, adica driverul tun e in nucleu, nu modul; pachetul kernel-module-tun nu se face pe
@@ -188,8 +186,6 @@ RDEPENDS:${PN}:append:multiboxpro = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-mo
 # Novaler Multibox 4K SE (MNS, 12.11.2026; masina multiboxse, linux-maxytec 4.4.35): toate modulele din cele doua liste
 # sunt =m in linux-maxytec-4.4.35/multiboxse/defconfig (OE-Alliance 6.0; identic cu multiboxpro), plus CONFIG_MT7601U=m
 RDEPENDS:${PN}:append:multiboxse = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
-# Novaler Multibox 4K (ALF, 16.11.2026; masina multibox): defconfig-ul linux-maxytec-4.4.35/multibox e identic cu multiboxse
-RDEPENDS:${PN}:append:multibox = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
 # AB-COM PULSe 4K si PULSe 4K MINI (MPU, 12.11.2026; linux-abcom 4.4.35): toate modulele din cele doua liste sunt =m in
 # linux-abcom-4.4.35/pulse4k/defconfig (acelasi fisier si la pulse4kmini, OE-Alliance 6.0), plus CONFIG_MT7601U=m
 RDEPENDS:${PN}:append:pulse4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
@@ -197,8 +193,6 @@ RDEPENDS:${PN}:append:pulse4kmini = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-mo
 # Zgemma H9 TWIN SE si H9 COMBO SE (MHS, 12.11.2026; masina h9combose): linux-airdigital-4.4.35/h9combose/defconfig e
 # identic cu cel h9combo (diff gol), deci aceleasi liste ca la h9combo
 RDEPENDS:${PN}:append:h9combose = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
-# Zgemma H9.2H SE si H9S SE (V12 13.11, adus pe A5 de ZGA0412A; masina h9se): defconfig-ul h9se e identic cu h9combose
-RDEPENDS:${PN}:append:h9se = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
 # AX HD51 (MHD, 12.11.2026; masina hd51, MACHINEBUILD ax51, linux-gfutures 4.10.12): toate modulele din cele doua liste sunt
 # =m in linux-gfutures-4.10.12/hd51/defconfig (OE-Alliance 6.0), plus CONFIG_MT7601U=m, deci mt7601u din nucleu, ca pe
 # viper4k. CONFIG_MTD_NAND_NANDSIM lipseste din defconfig: fara kernel-module-nandsim (ar opri constructia).
@@ -219,13 +213,13 @@ RDEPENDS:${PN}:append:osmio4k = " enigma2-plugin-drivers-network-usb-qca6174 wla
 # mt7601u), fara CONFIG_MTD_NAND_NANDSIM
 RDEPENDS:${PN}:append:zgemmah17combo = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
 # Dreambox DM900 si DM920 (MDM dm900 wifi, 12.11.2026; linux-dreambox-3.14/dm900/defconfig si dm920/defconfig, OE-Alliance
-# 6.0, la fel in afara de numele masinii): r8152 = CONFIG_USB_RTL8152, asix = CONFIG_USB_NET_AX8817X.
-# The DM920 kernel append enables ath9k-htc; DM900 still excludes it.
+# 6.0, la fel in afara de numele masinii): toate modulele din cele doua liste sunt =m (r8152 = CONFIG_USB_RTL8152, asix =
+# CONFIG_USB_NET_AX8817X), in afara de ath9k-htc (CONFIG_ATH9K_HTC nesetat), scos mai jos ca sa nu opreasca constructia.
 # Fara mt7601u (lipseste din nucleu; driverul din afara e in hdsatelit-drivere-feed). HDS_WIFI_VANDUTE: mai jos (DM9).
 RDEPENDS:${PN}:append:dm900 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:append:dm920 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
 RDEPENDS:${PN}:remove:dm900 = "kernel-module-ath9k-htc"
-PR:append:dm920 = ".ath1"
+RDEPENDS:${PN}:remove:dm920 = "kernel-module-ath9k-htc"
 # Vu+ Solo SE (NAND 256 MB, nucleu 3.13.5 fara rtl8192cu): nimic.
 # Cine actualizeaza din meniu primeste driverele numai prin pachetul de grup: actualizarea ia numai pachetele instalate
 # cu versiune noua (HdsActualizari.planul), iar opkg aduce apoi dependintele lui noi din feed. Deci PR-ul lui
@@ -240,7 +234,6 @@ PR:append:gbx34k = ".1"
 PR:append:h9combo = ".1"
 PR:append:multiboxpro = ".1"
 PR:append:multiboxse = ".1"
-PR:append:multibox = ".1"
 PR:append:pulse4k = ".1"
 PR:append:pulse4kmini = ".1"
 PR:append:h9combose = ".1"
@@ -268,8 +261,8 @@ PR:append:vuduo4klite = ".1"
 # (Components/HdsLimbaRestaurare.py, ceriOcr). Pe hdsflashmic era deja scoasa (mai sus).
 RDEPENDS:${PN}:remove = "hds-ocr hds-ocr-modele"
 
-# 0.7.4: pachetul real â€ženigma2â€ť 2.7+hds1 (hds-enigma2-compat.bb) pentru pluginurile scrise pentru alte imagini, in imagine si
-# prin actualizare; Provides-ul enigma2 din enigma2-hdsatelit e scos (vezi reteta). Cerut pe numele retetei, nu pe â€ženigma2â€ť,
+# 0.7.4: pachetul real „enigma2” 2.7+hds1 (hds-enigma2-compat.bb) pentru pluginurile scrise pentru alte imagini, in imagine si
+# prin actualizare; Provides-ul enigma2 din enigma2-hdsatelit e scos (vezi reteta). Cerut pe numele retetei, nu pe „enigma2”,
 # ca nicio alta reteta numita enigma2 sa nu poata intra. Revizia creste pe toate masinile (.2), ca receptoarele cu 0.7.3 sa ia
 # noul hdsatelit-base (si deci pachetul) la actualizare, in aceeasi tranzactie cu enigma2-hdsatelit.
 RDEPENDS:${PN}:append = " hds-enigma2-compat"
@@ -278,7 +271,7 @@ RDEPENDS:${PN}:append = " hds-enigma2-compat"
 # openssl3-compat, venite dupa acele constructii. Pentru 0.7.3 -> 0.7.4 nu schimba nimic (tot mai nou).
 PR:append = ".3"
 
-# 0.7.4 (Eduard, 11.11.2026 18:56: â€žil pui in imagineâ€ť): openssl3-compat (recipes-local/openssl3-compat: libssl3 si libcrypto3,
+# 0.7.4 (Eduard, 11.11.2026 18:56: „il pui in imagine”): openssl3-compat (recipes-local/openssl3-compat: libssl3 si libcrypto3,
 # numai bibliotecile OpenSSL 3.5.9, ~4,3 MB instalati pe ARM, fara fisiere comune cu OpenSSL 4 al imaginii) pe toate masinile,
 # pentru modulele si pluginurile altora facute pe OpenSSL 3 (OSCam-ul lui Levi45 si preinst-ul lui, care cauta libssl3 si
 # libcrypto3 in /var/lib/opkg/status; forumul nostru 768 #1564, STADIU-P3-LIBSSL3.md). Cerut aici, deci vine si prin
@@ -287,7 +280,7 @@ PR:append = ".3"
 # tranzactie (culegerea feedului 0.7.4 trebuie sa ia hdsatelit-base cu --cu, ca pe hds-enigma2-compat).
 RDEPENDS:${PN}:append = " openssl3-compat"
 
-# 0.7.4 (Eduard, 11.11.2026: â€ždecodarea sunetului in software pentru orice receptor care nu poate decoda hardwareâ€ť): sunetul DAB+
+# 0.7.4 (Eduard, 11.11.2026: „decodarea sunetului in software pentru orice receptor care nu poate decoda hardware”): sunetul DAB+
 # (AAC cu cadre de 960, HE-AAC) decodat de releul DAB in receptor pe placile care nu-l stiu (Vu+ Broadcom); libfaad2 si twolame
 # (~0,38 MB) numai pe aceste masini. Pe HiSilicon decodeaza placa (Hds/DabT2/sunet_software.py, agentul DA).
 RDEPENDS:${PN}:append:vuuno4kse = " libfaad2 twolame"
@@ -321,7 +314,7 @@ RDEPENDS:${PN}:append:vuzero = " libfaad2 twolame"
 # firmware-ul (13 KB, recipes-local/firmware-rtl8188eu) intra acolo unde intra driverele Wi-Fi USB.
 HDS_WIFI_USB:append = " firmware-rtl8188eu"
 
-# 0.7.4 (agentul WD2, 12.11.2026; Eduard 04:40, â€žBothâ€ť): omul care are NUMAI un stick Wi-Fi si niciun cablu nu putea lua
+# 0.7.4 (agentul WD2, 12.11.2026; Eduard 04:40, „Both”): omul care are NUMAI un stick Wi-Fi si niciun cablu nu putea lua
 # driverul din feed (n-are internet fara el). Driverele stickurilor Wi-Fi 5 (AC) cele mai vandute stau deci in imagine;
 # restul raman in feed (hdsatelit-drivere-feed), instalate singure la conectare cand receptorul are internet.
 # Ales dupa ID-ul USB din modulele construite (tabela data/hds-drivere-pachete.json), nu dupa numele din cutie (acelasi nume
@@ -359,11 +352,9 @@ RDEPENDS:${PN}:append:gbx34k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:h9combo = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:multiboxpro = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:multiboxse = " ${HDS_WIFI_VANDUTE} rt8821cu"
-RDEPENDS:${PN}:append:multibox = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:pulse4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:pulse4kmini = " ${HDS_WIFI_VANDUTE} rt8821cu"
 RDEPENDS:${PN}:append:h9combose = " ${HDS_WIFI_VANDUTE} rt8821cu"
-RDEPENDS:${PN}:append:h9se = " ${HDS_WIFI_VANDUTE} rt8821cu"
 # AX HD51 (MHD): rtl8821au, rtl88x2bu si rtl88xxau se construiesc pe 4.10.12 (imaginea publica OE-Alliance 6.0 pentru ax51
 # are 8812au, 8821au si 8822bu din aceleasi retete, comparatia din STADIU-MHD.md); rt8821cu de probat la constructie
 RDEPENDS:${PN}:append:ax51 = " ${HDS_WIFI_VANDUTE} rt8821cu"
@@ -504,9 +495,8 @@ PR:append:vuduo4klite = ".1"
 # The board provides its internal adapter driver and firmware.
 RDEPENDS:${PN}:append:gbquad4kpro = " bluez5 gigablue-aic8800-driver"
 
-# H8 NAND: recunoasterea textului nu e ceruta de pachetul de grup (ca pe celelalte masini, mai sus); intra in imagine prin
-# completari (HDS_COMPLETARI_PACHETE, FLT0512A 05.12.2026: si pe NAND-ul H8, unde e loc; classes/hds-zgemma-nand.bbclass).
-# NAV9 (0.8.0, Eduard 26.11 22:02 si 22:08: â€žorice imagine are si navigator webkit inclusâ€ť; 0.8.0 nu iese pe ZGEMMA fara
+# H8 NAND: lasam loc pentru setari. Recunoasterea textului ramane in feed.
+# NAV9 (0.8.0, Eduard 26.11 22:02 si 22:08: „orice imagine are si navigator webkit inclus”; 0.8.0 nu iese pe ZGEMMA fara
 # navigator si HbbTV): navigatorul (WPE WebKit, si HbbTV-ul, care e tot el) intra in imagine si pe H8.2H Plus si pe H8.2H SE.
 # Pe h8 cere furnizorul EGL din conf/distro/hdsatelit.conf (libglvnd); pe h8se EGL e Mali-ul producatorului. Locul: radacina
 # UBIFS de 444 MB (comprimata) avea ~210 MB liberi pe 0.7.8 (.129); WebKit + ICU sunt ~90 MB desfacute, mai putin pe UBIFS.
@@ -541,44 +531,3 @@ PR:append:h8 = ".1"
 # pentru cortexa15hf-neon-vfpv4 sunt cele ale Vu+ 4K. Revizia urca pe h8se; blocul sta la coada fisierului.
 RDEPENDS:${PN}:append:h8se = " libfaad2 gstreamer1.0-plugins-bad-faad"
 PR:append:h8se = ".1"
-
-# H7: acelasi defconfig ca H17, verificat din nou pentru portul V13.
-RDEPENDS:${PN}:append:zgemmah7 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB} kernel-module-mt7601u firmware-mt7601u"
-PR:append:zgemmah7 = ".1"
-RDEPENDS:${PN}:append:zgemmah7 = " libfaad2 twolame"
-RDEPENDS:${PN}:append:zgemmah7 = " ${HDS_WIFI_VANDUTE} rt8821cu"
-RDEPENDS:${PN}:append:zgemmah7 = " gstreamer1.0-plugins-bad-faad"
-PR:append = ".td8b1"
-PR:append = ".1"
-
-RDEPENDS:${PN}:append = " hdsatelit-bluetooth-usb"
-PR:append = ".bt1"
-
-# H8 compressed swap modules are installed without enabling a swap device.
-RRECOMMENDS:${PN}:append:h8 = " kernel-module-zram kernel-module-zsmalloc"
-
-# Qviart DUAL 4K UHD (dagsmv200, V11): nucleul linux-dags 4.4.35 are CONFIG_TUN=m si aceleasi drivere Wi-Fi in nucleu
-# ca Ustym (MT7601U=m, defconfig dagsmv200), deci aceeasi lista; imaginea OE-Alliance a masinii are si ea rtl8192eu.
-RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_WIFI_OCTAGON} firmware-rtk8822cbtusb"
-RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
-PR:append:dagsmv200 = ".1"
-RDEPENDS:${PN}:append:dagsmv200 = " ${HDS_WIFI_VANDUTE}"
-
-# GigaBlue UHD QUAD 4K si UE 4K: platforma Broadcom legacy.
-RDEPENDS:${PN}:append:gbquad4k = " kernel-module-nandsim"
-RDEPENDS:${PN}:append:gbue4k = " kernel-module-nandsim"
-RDEPENDS:${PN}:append:gbquad4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
-RDEPENDS:${PN}:append:gbue4k = " ${HDS_WIFI_USB} ${HDS_RETEA_USB}"
-PR:append:gbquad4k = ".1"
-PR:append:gbue4k = ".1"
-RDEPENDS:${PN}:append:gbquad4k = " libfaad2 twolame"
-RDEPENDS:${PN}:append:gbue4k = " libfaad2 twolame"
-RDEPENDS:${PN}:append:gbquad4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
-RDEPENDS:${PN}:append:gbue4k = " ${HDS_WIFI_VANDUTE} rt8821cu"
-RDEPENDS:${PN}:append:gbquad4k = " gstreamer1.0-plugins-bad-faad"
-RDEPENDS:${PN}:append:gbue4k = " gstreamer1.0-plugins-bad-faad"
-
-# Adaptoare seriale USB, module prezente in ambele configuratii de nucleu.
-RDEPENDS:${PN}:append:gbx34k = " ${HDS_SERIAL_USB}"
-RDEPENDS:${PN}:append:gbquad4k = " ${HDS_SERIAL_USB}"
-RDEPENDS:${PN}:append:gbue4k = " ${HDS_SERIAL_USB}"

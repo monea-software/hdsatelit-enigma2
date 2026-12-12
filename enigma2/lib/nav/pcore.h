@@ -14,11 +14,10 @@ public:
 	PSignal1<void, int> m_event;
 	PSignal2<void, ePtr<iRecordableService>&, int> m_record_event;
 
-	pNavigation(int video_target=0);
+	pNavigation();
 	
 	RESULT playService(const eServiceReference &service);
 	RESULT stopService();
-	RESULT stopServiceForZap();
 	RESULT pause(int p);
 	SWIG_VOID(RESULT) getCurrentService(ePtr<iPlayableService> &SWIG_OUTPUT);
 

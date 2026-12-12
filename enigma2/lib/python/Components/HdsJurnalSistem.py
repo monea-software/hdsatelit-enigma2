@@ -35,7 +35,6 @@ _reconectari = {}
 _discuri = {}
 _avertizat_liber = {}
 _paza_cazuta = [False]
-_citire_retea_cazuta = [False]
 
 
 def _citeste(cale, implicit=""):
@@ -84,12 +83,8 @@ def stareRetea(sys_net="/sys/class/net"):
 	stare = {}
 	try:
 		ifaces = sorted(os.listdir(sys_net))
-	except OSError as e:
-		if not _citire_retea_cazuta[0]:
-			HdsJurnal.avert("retea", "citire", "lista interfetelor necitita (errno %s); pastrez starea anterioara" % e.errno)
-		_citire_retea_cazuta[0] = True
-		return None
-	_citire_retea_cazuta[0] = False
+	except OSError:
+		return stare
 	for i in ifaces:
 		if i == "lo" or i.startswith(("sit", "ip6tnl", "tun", "dummy")):
 			continue
@@ -128,16 +123,10 @@ def _text_iface(i, s):
 
 def verificaReteaua(stare=None):
 	stare = stareRetea() if stare is None else stare
-	if stare is None:
-		return
 	for i, s in stare.items():
 		v = _retea.get(i)
 		if v is None:
-			if i in _reconectari:
-				_reconectari[i] += 1
-				HdsJurnal.info("retea", "legatura", "%s (interfata reaparuta; reconectarea %d)" % (_text_iface(i, s), _reconectari[i]))
-			else:
-				HdsJurnal.info("retea", "legatura", _text_iface(i, s) + " (la pornire)")
+			HdsJurnal.info("retea", "legatura", _text_iface(i, s) + " (la pornire)")
 		elif v["sus"] != s["sus"]:
 			if s["sus"]:
 				_reconectari[i] = _reconectari.get(i, 0) + 1
@@ -158,11 +147,7 @@ def verificaReteaua(stare=None):
 		_retea[i] = s
 	for i in list(_retea):
 		if i not in stare:
-			if _retea[i]["sus"]:
-				HdsJurnal.avert("retea", "legatura", "%s interfata disparuta" % i)
-			else:
-				HdsJurnal.info("retea", "legatura", "%s interfata disparuta (era fara legatura)" % i)
-			_reconectari.setdefault(i, 0)
+			HdsJurnal.avert("retea", "legatura", "%s interfata disparuta" % i)
 			del _retea[i]
 
 
@@ -207,12 +192,11 @@ def verificaDiscurile(stare=None, acum=None):
 		if punct not in _discuri:
 			HdsJurnal.info("discuri", "montare", "%s montat: %s %s, %s, liber %s" % (nume, d["dispozitiv"], d["fs"],
 				_gb(d["total"]), _gb(d["liber"])))
-		# ISO are continut fix: zero spatiu de adaugat fisiere nu inseamna un disc umplut.
-		if d["fs"] != "iso9660" and d["total"] and d["liber"] * 100 < d["total"] * PRAG_LIBER_PROCENTE:
+		if d["total"] and d["liber"] * 100 < d["total"] * PRAG_LIBER_PROCENTE:
 			if punct not in _avertizat_liber or acum - _avertizat_liber[punct] >= 3600:
 				_avertizat_liber[punct] = acum
 				HdsJurnal.avert("discuri", "spatiu", "%s aproape plin: liber %s din %s" % (nume, _gb(d["liber"]),
-					_gb(d["total"])) + " | %s %s" % (d["dispozitiv"], d["fs"]))
+					_gb(d["total"])))
 		_discuri[punct] = d
 	for punct in list(_discuri):
 		if punct not in stare:
@@ -244,9 +228,6 @@ TEXT_ANUNT_SPATIU = N_("Memoria internă a receptorului e aproape plină: mai su
 TEXT_ANUNT_OCUPA = N_("Ocupă cel mai mult: %s.")
 TEXT_ANUNT_STERGE = N_("Șterge ce nu mai folosești (pluginurile din Meniu > Extensii, sigle sau fișiere vechi), ca receptorul să meargă bine.")
 _spatiu_intern = {"zi": None, "de_aratat": None, "text": None, "avertizat": 0}
-_spatiu_partajat = {"cand": None, "text": ""}
-TEXT_PARTAJAT = N_("Storage on %s is shared with other multiboot slots and their userdata directories. The percentage includes all of them.")
-TEXT_LOCURI_PARTAJATE = N_("Largest multiboot directories: %s.")
 
 
 def _t(text):
@@ -281,76 +262,6 @@ def _marimeDosar(cale, maxim=200000):
 	return total
 
 
-def spatiuPartajat(mountinfo, marime=None):
-	"""Read existing mounts only. Never mount, unmount or remove another image.
-
-	The root field in mountinfo identifies rootsubdir even with /dev/root or
-	UUID in the boot command. Only a whole-filesystem mount with the same
-	major/minor number can expose the directories beside the running image.
-	"""
-	monturi = []
-	for line in mountinfo.splitlines():
-		parts = line.split()
-		if len(parts) < 10 or '-' not in parts[6:]:
-			continue
-		sep = parts.index('-', 6)
-		if sep + 2 >= len(parts):
-			continue
-		decode = lambda s: re.sub(r'\\([0-7]{3})', lambda m: chr(int(m.group(1), 8)), s)
-		monturi.append((parts[2], decode(parts[3]), decode(parts[4]), decode(parts[sep + 2])))
-	root = next((m for m in monturi if m[2] == '/'), None)
-	if not root or not re.fullmatch(r'/(?:[A-Za-z0-9_-]+/)?linuxrootfs[0-9]+', root[1]):
-		return None
-	rez = {'partitie': root[3], 'loc': root[1].lstrip('/'), 'locuri': []}
-	whole = next((m[2] for m in monturi if m[0] == root[0] and m[1] == '/' and m[2] != '/'), None)
-	if not whole:
-		return rez
-	base = os.path.join(whole, os.path.dirname(rez['loc']))
-	if os.path.islink(base):
-		return rez
-	try:
-		for name in os.listdir(base):
-			if not re.fullmatch(r'(?:linuxrootfs[0-9]+|userdata[0-9]*)', name):
-				continue
-			path = os.path.join(base, name)
-			if os.path.islink(path) or os.path.ismount(path) or not os.path.isdir(path):
-				continue
-			rez['locuri'].append((name, (marime or _marimeDosar)(path)))
-	except OSError:
-		pass
-	rez['locuri'].sort(key=lambda x: (-x[1], x[0]))
-	return rez
-
-
-def textSpatiuPartajat(date):
-	if not date:
-		return ''
-	text = _t(TEXT_PARTAJAT) % date['partitie']
-	locuri = ['%s %s' % (n, _mb(o)) for n, o in date['locuri'][:3] if o >= 1000000]
-	if locuri:
-		text += ' ' + _t(TEXT_LOCURI_PARTAJATE) % ', '.join(locuri)
-	return text
-
-
-def verificaSpatiuPartajat(acum=None):
-	"""Worker-only directory inspection, cached for the receiver and web screens."""
-	acum = time.time() if acum is None else acum
-	if _spatiu_partajat['cand'] is not None and 0 <= acum - _spatiu_partajat['cand'] < 3600:
-		return _spatiu_partajat['text']
-	try:
-		with open('/proc/self/mountinfo', encoding='utf-8') as f:
-			text = textSpatiuPartajat(spatiuPartajat(f.read()))
-	except OSError:
-		text = ''
-	_spatiu_partajat.update(cand=acum, text=text)
-	return text
-
-
-def anuntSpatiuPartajat():
-	"""No filesystem access on the UI thread."""
-	return _spatiu_partajat['text']
-
-
 def textAnuntSpatiu(liber, total, locuri):
 	"""locuri = [(nume tradus, octeti)], cele mai mari intai."""
 	text = _t(TEXT_ANUNT_SPATIU) % (_mb(liber), _mb(total))
@@ -372,7 +283,6 @@ def verificaMemoriaInterna(acum=None, statvfs=None, marime=None, punct="/"):
 		liber = st.f_bavail * st.f_frsize
 	except (OSError, AttributeError):
 		return None
-	partajat = verificaSpatiuPartajat(acum)
 	if not total or (liber * 100 >= total * PRAG_LIBER_PROCENTE and liber >= LIBER_MINIM_MB * 1000000):
 		_spatiu_intern["text"] = None
 		_spatiu_intern["de_aratat"] = None
@@ -388,8 +298,6 @@ def verificaMemoriaInterna(acum=None, statvfs=None, marime=None, punct="/"):
 		locuri[nume] = locuri.get(nume, 0) + marime(cale)
 	ordonate = sorted(((_t(n), o) for n, o in locuri.items()), key=lambda x: -x[1])
 	text = textAnuntSpatiu(liber, total, ordonate)
-	if partajat:
-		text += ' ' + partajat
 	if _spatiu_intern["zi"] == zi:
 		# azi a fost deja pe ecran (locul s-a eliberat si s-a umplut iar): numai banda din web
 		_spatiu_intern["text"] = text
@@ -432,8 +340,7 @@ def _tic():
 	stare = None
 	try:
 		stare = stareRetea()
-		if stare is not None:
-			verificaReteaua(stare)
+		verificaReteaua(stare)
 	except Exception:
 		pass
 	# paznicul Wi-Fi (Components/HdsPazaWifi.py): o placa Wi-Fi USB ramasa fara legatura isi porneste cipul din nou; cu

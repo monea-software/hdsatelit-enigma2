@@ -78,8 +78,7 @@ def _sigur():
 
 def _ora(t):
 	try:
-		from Tools.HdsFormatOra import textOra
-		return textOra("%H:%M", time.localtime(t))
+		return time.strftime("%H:%M", time.localtime(t))
 	except (ValueError, TypeError, OverflowError, OSError):
 		return "--:--"
 

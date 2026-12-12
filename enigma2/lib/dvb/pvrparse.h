@@ -4,8 +4,6 @@
 #include <lib/dvb/idvb.h>
 #include <map>
 #include <set>
-#include <chrono>
-#include <mutex>
 
 	/* This module parses TS data and collects valuable information  */
 	/* about it, like PTS<->offset correlations and sequence starts. */
@@ -75,7 +73,6 @@ class eMPEGStreamParserTS
 {
 public:
 	eMPEGStreamParserTS(eMPEGStreamInformation &streaminfo);
-	~eMPEGStreamParserTS();
 	void parseData(off_t offset, const void *data, unsigned int len);
 	void setPid(int pid, int streamtype);
 	int getLastPTS(pts_t &last_pts);
@@ -90,14 +87,6 @@ private:
 	int m_skip;
 	int m_last_pts_valid;
 	pts_t m_last_pts;
-	/* setPid poate veni din interfata cat timp firul de inregistrare parseaza. */
-	std::mutex m_parse_lock;
-	/* Diagnosticul apartine acestui parser si se incheie la fiecare setPid. */
-	bool m_broken_startcode_seen;
-	unsigned long long m_broken_startcode_repeated;
-	std::chrono::steady_clock::time_point m_broken_startcode_reported;
-	void reportBrokenStartcode(unsigned int scrambling);
-	void flushBrokenStartcodes(const char *reason);
 };
 
 #endif

@@ -1,0 +1,11 @@
+{
+  "imagine": "a1cb8819c86beb9f79facd92f28fbd9f0066f21d",
+  "fisiere": [
+    {
+      "cale": "po/enigma2.pot",
+      "mod": "100644",
+      "sha256": "0077876efc558099bcc1a570af3413817e507b544b37b6595d9aaebdaa96012f",
+      "metoda": "Regenerat din SI cu regulile po/Makefile.am (xgettext Python + xml2po.py + msguniq --no-location); xgettext (GNU gettext-tools) 0.23.2; POT-Creation-Date fixata la data comiterii SI. Nu este prezentat drept artefact istoric."
+    }
+  ]
+}

@@ -7,32 +7,11 @@ except Exception as e:
 	print("[mytest] pastrarea exceptiei:", e)
 
 import eConsoleImpl
-try:
-	from Tools import HdsImportPregatit
-	HdsImportPregatit.instaleaza()
-except Exception as e:
-	print("[mytest] pregatirea citirilor de module:", type(e).__name__)
-try:
-	from Tools import HdsImportDate
-	HdsImportDate.pregateste()
-except Exception as e:
-	print("[mytest] pregatirea datelor: %s" % type(e).__name__)
-try:
-	from Components import HdsProcPluginInterfata
-	HdsProcPluginInterfata.instaleaza()
-except Exception as e:
-	print("[mytest] termenul comenzilor de stare: %s" % type(e).__name__)
-
 import eBaseImpl
 import enigma
 enigma.eTimer = eBaseImpl.eTimer
 enigma.eSocketNotifier = eBaseImpl.eSocketNotifier
 enigma.eConsoleAppContainer = eConsoleImpl.eConsoleAppContainer
-try:
-	from Tools import HdsPornirePython
-	HdsPornirePython.porneste(enigma.eTimer)
-except Exception as e:
-	print("[mytest] intervalul Python la pornire:", type(e).__name__)
 # Jurnalul obisnuit al interfetei ramane pe receptor, cu scrieri grupate.
 try:
 	from Tools import HdsJurnalInterfata
@@ -47,14 +26,6 @@ try:
 	HdsEnigmaCompat.completeaza(enigma)
 except Exception as e:
 	print("[mytest] numele enigma pentru pluginuri:", e)
-
-# HDSatelit: o comanda a unui plugin care opreste interfata (killall -9 enigma2) lasa inainte semnul repornirii cerute, cu
-# pluginul care a dat-o: tools/enigma2.sh scrie atunci „oprita la cerere”, nu „s-a oprit neasteptat” (Components/HdsRepornireCeruta.py)
-try:
-	from Components import HdsRepornireCeruta
-	HdsRepornireCeruta.instaleaza(enigma)
-except Exception as e:
-	print("[mytest] repornirile cerute de pluginuri:", e)
 
 # HDSatelit: stivele Python in /tmp/enigma2-stive.txt, cerute de hds-watchdog inainte de SIGTERM-ul unei interfete care nu
 # mai raspunde (si la o pornire fara nicio bataie); copia ramane in /home/root/logs (enigma2-stive-*.txt): un blocaj lasa
@@ -177,11 +148,7 @@ InitFallbackFiles()
 
 profile("config.misc")
 
-# REP0112A (F4): fundalul radio. Din fabrica, ca in 0.8.0: radio.mvi al temei curente. Cu "Fundalul radio din fișierul
-# comun" pe Da (data/setup.xml, OSD Preferences, si in web /settings?id=usage): /usr/share/enigma2/radio.mvi, pe care il
-# poate inlocui utilizatorul (TDN9). Schimbarea se aplica pe loc (HdsGalerieSigle.aplicaRadio, mai jos).
-config.misc.hds_radio_comun = ConfigYesNo(default=False)
-config.misc.radiopic = ConfigText(default="/usr/share/enigma2/radio.mvi" if config.misc.hds_radio_comun.value else resolveFilename(SCOPE_CURRENT_SKIN, "radio.mvi"))
+config.misc.radiopic = ConfigText(default = resolveFilename(SCOPE_CURRENT_SKIN, "radio.mvi"))
 config.misc.isNextRecordTimerAfterEventActionAuto = ConfigYesNo(default=False)
 config.misc.useTransponderTime = ConfigYesNo(default=True)
 config.misc.startCounter = ConfigInteger(default=0) # number of e2 starts...
@@ -376,104 +343,28 @@ class Session:
 			if HdsAnimatiiFerestre is not None:
 				HdsAnimatiiFerestre.dupaInchidere()
 
-	def processDelayHds(self, numaiCallbackuri=False):
-		if not numaiCallbackuri:
-			# Parintele este cel de sub dialogul inchis. La reluare poate inchide
-			# chiar el sau poate deschide un copil, inainte de primirea rezultatului.
-			parinti = tuple(d[0] for d in reversed(self.dialog_stack))
-			inchis = self.current_dialog
-			# HDSatelit 0.7.7 (DLG): un ecran ajuns de doua ori in stiva (deschis inainte de garda din execDialog, de un plugin)
-			# n-are callback la a doua inchidere: era AttributeError si interfata se oprea. Se trece mai departe, cu rand in jurnal,
-			# iar popCurrent aduce ecranul de dedesubt, ca la o inchidere obisnuita.
-			callback = getattr(self.current_dialog, "callback", None)
+	def processDelayHds(self):
+		# HDSatelit 0.7.7 (DLG): un ecran ajuns de doua ori in stiva (deschis inainte de garda din execDialog, de un plugin)
+		# n-are callback la a doua inchidere: era AttributeError si interfata se oprea. Se trece mai departe, cu rand in jurnal,
+		# iar popCurrent aduce ecranul de dedesubt, ca la o inchidere obisnuita.
+		callback = getattr(self.current_dialog, "callback", None)
 
-			retval = getattr(self.current_dialog, "returnValue", ())
+		retval = getattr(self.current_dialog, "returnValue", ())
 
-			if self.current_dialog is None:
-				print("[Session] inchidere fara ecran curent")
-			elif self.current_dialog.isTmp:
-				self.current_dialog.doClose()
-				del self.current_dialog
-			elif hasattr(self.current_dialog, "callback"):
-				del self.current_dialog.callback
-			else:
-				print("[Session] %s inchis a doua oara (era de doua ori in stiva), merg la ecranul de dedesubt" % self.current_dialog.__class__.__name__)
+		if self.current_dialog is None:
+			print("[Session] inchidere fara ecran curent")
+		elif self.current_dialog.isTmp:
+			self.current_dialog.doClose()
+#			dump(self.current_dialog)
+			del self.current_dialog
+		elif hasattr(self.current_dialog, "callback"):
+			del self.current_dialog.callback
+		else:
+			print("[Session] %s inchis a doua oara (era de doua ori in stiva), merg la ecranul de dedesubt" % self.current_dialog.__class__.__name__)
 
-			if callback is not None:
-				# Numai un callback legat explicit de un Screen ii apartine.
-				# O continuare generica poate supravietui notificarii de dedesubt.
-				from functools import partial
-				functie = callback
-				for _ in range(8):
-					if isinstance(functie, partial):
-						functie = functie.func
-					elif isinstance(functie, boundFunction):
-						functie = functie.fnc
-					else:
-						break
-				proprietar = getattr(functie, "__self__", None)
-				legat = proprietar is not None and isinstance(proprietar, Screen) and (proprietar is inchis or
-					any(proprietar is p for p in parinti))
-				if not legat:
-					proprietar = None
-				if not hasattr(self, "_hdsCallbackuriAmanate"):
-					self._hdsCallbackuriAmanate = []
-				self._hdsCallbackuriAmanate.append((parinti, callback, retval, proprietar))
-			inchidereInainte = getattr(self, "_hdsInchidereInCurs", False)
-			self._hdsInchidereInCurs = True
-			try:
-				self.popCurrent()
-			finally:
-				self._hdsInchidereInCurs = inchidereInainte
-		# Coada este a sesiunii, fara ceas separat: reluarea modalitatii o goleste.
-		# Un parinte suspendat nu blocheaza rezultatele copilului aflat deasupra.
-		if getattr(self, "_hdsInchidereInCurs", False) or getattr(self, "_hdsPredareCallbackuri", False):
-			return
-		cereri = getattr(self, "_hdsCallbackuriAmanate", [])
-		self._hdsPredareCallbackuri = True
-		try:
-			while cereri:
-				for i, (parinti, callback, retval, proprietar) in enumerate(cereri):
-					if proprietar is not None and proprietar is not self.current_dialog and not any(
-						d[0] is proprietar for d in self.dialog_stack):
-						del cereri[i]
-						break
-					parinte = next((p for p in parinti if p is self.current_dialog or
-						any(d[0] is p for d in self.dialog_stack)), None)
-					if parinte is not None and parinte is not self.current_dialog:
-						continue
-					if parinte is None:
-						if self.current_dialog is not None:
-							continue
-					elif not self.in_exec or self.delay_timer.isActive():
-						continue
-					del cereri[i]
-					# Invocarea ramane in processDelayHds: adaptoarele callbackurilor
-					# compilate folosesc cadrul lui pentru identificarea apelantului.
-					from Tools.HdsRezultatDialog import argumente
-					callback(*argumente(callback, retval))
-					break
-				else:
-					break
-		finally:
-			self._hdsPredareCallbackuri = False
-
-	def hdsPregatesteRezumat(self, c, summary=None):
-		"""Micul ecran al listei permanente poate fi pregatit ascuns, cand interfata este in repaus."""
-		summary = summary or c.createSummary() or SimpleSummary
-		nume = getattr(c, "skinName", ())
-		semn = (summary, tuple(nume) if isinstance(nume, list) else nume,
-			getattr(c, "skinSummary", None), c.__dict__.get("skin_summary"), self.summary_desktop)
-		vechi = getattr(c, "_hdsRezumat", None)
-		if vechi is not None and getattr(c, "_hdsRezumatSemn", None) != semn:
-			c._hdsRezumat = None
-			vechi.doClose()
-			vechi = None
-		if vechi is None:
-			vechi = self.instantiateSummaryDialog(summary, c)
-			vechi.hide()
-			c._hdsRezumat, c._hdsRezumatSemn = vechi, semn
-		return vechi
+		self.popCurrent()
+		if callback is not None:
+			callback(*retval)
 
 	def execBegin(self, first=True, do_show = True):
 		assert not self.in_exec 
@@ -485,9 +376,7 @@ class Session:
 		if first:
 			self.pushSummary()
 			summary = c.createSummary() or SimpleSummary
-			# Lista permanenta isi pastreaza si micul ecran dintre deschideri.
-			pastreaza = getattr(c, "hdsPastreazaRezumat", False)
-			self.summary = self.hdsPregatesteRezumat(c, summary) if pastreaza else self.instantiateSummaryDialog(summary, c)
+			self.summary = self.instantiateSummaryDialog(summary, c)
 			self.summary.show()
 			c.addSummary(self.summary)
 
@@ -495,10 +384,8 @@ class Session:
 		c.execBegin()
 
 		# when execBegin opened a new dialog, don't bother showing the old one.
-		if c == self.current_dialog and self.in_exec and do_show:
+		if c == self.current_dialog and do_show:
 			c.show()
-		if getattr(self, "_hdsCallbackuriAmanate", None):
-			self.processDelayHds(True)
 
 	def execEnd(self, last=True):
 		assert self.in_exec
@@ -510,9 +397,6 @@ class Session:
 
 		if last:
 			self.current_dialog.removeSummary(self.summary)
-			if getattr(self.current_dialog, "_hdsRezumat", None) is self.summary and self.summary is not None:
-				self.summary.hide()
-				self.summary = None
 			self.popSummary()
 
 	def handleScreenCrash(self, screen, error, tb_str):
@@ -810,11 +694,6 @@ class Session:
 		# gain focus again (for a short time), thus triggering
 		# the onExec, which opens the dialog again, closing the loop.
 		assert screen == self.current_dialog
-		# Cererile unei activari incheiate nu mai apartin unei eventuale
-		# redeschideri a aceluiasi ecran permanent.
-		cereri = getattr(self, "_hdsCallbackuriAmanate", None)
-		if cereri:
-			cereri[:] = [c for c in cereri if c[3] is not screen]
 
 		self.current_dialog.returnValue = retval
 		self.delay_timer.start(0, 1)
@@ -954,86 +833,7 @@ def _pasIesire(nume):
 	except Exception:
 		pass
 
-def _hdsPornesteStocareRetea():
-	"""Modulul locurilor de retea nu creeaza obiecte native la import."""
-	from twisted.internet import reactor
-	from importlib import import_module
-	stare = {"oprit": False}
-
-	def gata(modul):
-		if not stare["oprit"]:
-			try:
-				modul.laPornire()
-			except Exception as e:
-				print("[mytest] locurile din retea: %s" % type(e).__name__)
-
-	def lucru():
-		try:
-			modul = import_module("Components.HdsStocareRetea")
-		except Exception as e:
-			print("[mytest] importul locurilor din retea: %s" % type(e).__name__)
-			return
-		reactor.callFromThread(gata, modul)
-
-	reactor.addSystemEventTrigger("before", "shutdown", lambda: stare.update(oprit=True))
-	reactor.callInThread(lucru)
-
-
-def _hdsPornesteVpn():
-	"""Citirea procesului si a starii VPN foloseste zavorul lucrarilor de retea."""
-	from twisted.internet import reactor
-	from importlib import import_module
-	from time import sleep
-	stare = {"oprit": False}
-
-	def lucru():
-		try:
-			if stare["oprit"]:
-				return
-			HdsVpn = import_module("Components.HdsVpn")
-			while not stare["oprit"]:
-				with HdsVpn._LACAT_RETEA:
-					if stare["oprit"]:
-						return
-					if not HdsVpn.LUCRARI.stare()["lucreaza"]:
-						HdsVpn.porneste()
-						return
-				sleep(0.2)
-		except Exception as e:
-			print("[mytest] pornirea VPN pe fir: %s" % type(e).__name__)
-
-	reactor.addSystemEventTrigger("before", "shutdown", lambda: stare.update(oprit=True))
-	reactor.callInThread(lucru)
-
-
-def _hdsAmanat(nume_modul, functie, *argumente):
-	"""PRF0312A: pornirea unui modul dupa poarta pornirii (importul si chemarea, pe firul interfetei), eroarea in jurnal."""
-	def porneste():
-		try:
-			from importlib import import_module
-			getattr(import_module(nume_modul), functie)(*argumente)
-		except Exception as e:
-			print("[mytest] %s.%s: %s" % (nume_modul, functie, e))
-	return porneste
-
-
 def runScreenTest():
-	try:
-		import sys
-		from Components import HdsCodPregatit
-		from Components import HdsDateFundal
-		HdsDateFundal.interfataPornita = True
-		HdsCodPregatit.porneste(sys.modules['skin'].dom_skins)
-		from Components import HdsPregatireExtensii
-		HdsPregatireExtensii.porneste()
-	except Exception as eroare:
-		print('[mytest] pregatirea codului ecranelor: %s' % type(eroare).__name__)
-	try:
-		from Components import HdsPornireMultipla
-		HdsPornireMultipla.reiaPornireIntrerupta()
-	except Exception as e:
-		print("[mytest] revenirea STARTUP:", e)
-
 	config.misc.startCounter.value += 1
 	# Queue the startup warning after the main map has recovered.
 	keymapWarning = keymapparser.recoveryMessage(_)
@@ -1073,33 +873,12 @@ def runScreenTest():
 		Notifications.AddPopup(text, MessageBox.TYPE_WARNING, 20, "skin_warnings")
 
 	profile("Init:Session")
-	try:
-		from Components.VolumeControl import pregatesteSunet
-		pregatesteSunet()
-	except Exception as e:
-		print("[mytest] volumul salvat inaintea primului canal:", e)
 	nav = Navigation(config.misc.isNextRecordTimerAfterEventActionAuto.value)
 	session = Session(desktop = getDesktop(0), summary_desktop = getDesktop(1), navigation = nav)
 	from Components import HdsJurnalAfisaj
 	HdsJurnalAfisaj.leagaSesiune(session)
 
 	CiHandler.setSession(session)
-
-	# PRF0312A (03.12.2026): poarta pornirii (Components/HdsDateFundal.py). Pornirile de mai jos care nu trebuie la primul
-	# ecran si nici pentru API-ul web trec prin HdsDateFundal.dupaPornire: ruleaza in ordine, cate una, dupa ce bara canalului
-	# e facuta si bucla merge la timp; firele grele asteapta aceeasi poarta. Pe .129 firele de fundal luau lacatul Python
-	# in primul minut si API-ul raspundea abia la 78-104 s. Orice eroare deschide poarta.
-	try:
-		from Components import HdsDateFundal as _poarta
-		_poarta.pornestePaza(session)
-		_dupaPornire = _poarta.dupaPornire
-	except Exception as e:
-		print("[mytest] poarta pornirii:", e)
-		def _dupaPornire(functie, nume=None):
-			functie()
-	# PRF0312A (recenzia REV-PRF0312A, G3): variantele canalelor primele in coada, ca lista de canale deschisa imediat dupa
-	# poarta sa aiba deja numerele pregatite pe firul lor
-	_dupaPornire(_hdsAmanat("Components.HdsVarianteCanal", "porneste"), "HdsVarianteCanal")
 
 	# HDSatelit: DAB+ si DVB-T2 din satelit (Hds/DabT2/imagine.py): extensiile de zap si de inregistrare in
 	# Navigation, captura pe tasta. Releele pornesc abia la zap pe un post al nostru; pornirea receptorului nu
@@ -1119,15 +898,6 @@ def runScreenTest():
 		if _esteFisier("/etc/enigma2/whitelist_streamrelay") or config.misc.hds_streamrelay_icam.value:
 			from Components import HdsStreamRelay
 			HdsStreamRelay.porneste()
-		else:
-			# SCB0112A (01.12.2026): paza buclei SoftCSA si fara releu (Components/HdsStreamRelay.py, PazaBuclei), numai pe
-			# receptoarele fara HiSilicon, unde bucla scrie in dvr pe drumul obisnuit (Vu+ Duo 4K Lite: nimic luat de
-			# dvr); pe HiSilicon modulul ramane neincarcat, ca inainte
-			from os.path import isdir as _esteDosar
-			if (config.misc.hds_softcsa_flux_local.value and _esteFisier("/usr/share/hdsatelit/softcsa")
-					and not _esteDosar("/proc/hisi")):
-				from Components import HdsStreamRelay
-				HdsStreamRelay.pornestePaza(nav)
 	except Exception as e:
 		print("[mytest] Stream Relay:", e)
 
@@ -1138,14 +908,6 @@ def runScreenTest():
 		HdsIptvLucru.porneste()
 	except Exception as e:
 		print("[mytest] IPTV:", e)
-
-	# FCS0412A: schimbarea rapida a canalului (Components/HdsFcc.py), numai pe receptoarele cu /dev/fccN; cu setarea pe Nu
-	# (din fabrica) nu atinge nimic. Pornirea receptorului nu depinde de ea: orice eroare ramane doar in jurnal.
-	try:
-		from Components import HdsFcc
-		HdsFcc.porneste(session)
-	except Exception as e:
-		print("[mytest] FCC:", e)
 
 	# HDSatelit: copia setarilor (Components/HdsCopieSetari.py). Dupa o punere la loc facuta de enigma2.sh, mesajul scurt
 	# cu ce s-a pus intra in coada de notificari INAINTEA lui „Ce e nou” (coada se deschide in ordine): cand reteaua din
@@ -1218,8 +980,11 @@ def runScreenTest():
 		print("[mytest] bataia pentru paznic:", e)
 	# HDSatelit: semnul „$" din lista de canale ia si ce stie baza canalelor (Components/HdsSemneBaza.py): o trecere la
 	# 30 s dupa pornire, steagul 1024 pe canalele codate in baza. Pornirea nu depinde de ea.
-	# PRF0312A: dupa poarta pornirii (firul lui citeste toata lista de canale)
-	_dupaPornire(_hdsAmanat("Components.HdsSemneBaza", "porneste"), "HdsSemneBaza")
+	try:
+		from Components import HdsSemneBaza
+		HdsSemneBaza.porneste()
+	except Exception as e:
+		print("[mytest] semnele din baza canalelor:", e)
 	# HDSatelit: al doilea tuner de satelit porneste singur daca are semnal (Components/HdsTunerB.py): o proba in fundal
 	# la 90 s dupa pornire, a doua in standby; nimic pe ecran. Fara al doilea tuner sau cu el ales de om nu face nimic.
 	try:
@@ -1242,7 +1007,11 @@ def runScreenTest():
 	except Exception as e:
 		print("[mytest] FBC fara sincronizare:", e)
 	# HDSatelit: „Jurnal detaliat” (Components/HdsJurnale.py): enigma2-debug.log tinut sub 8 MB (un stat() la 5 minute).
-	_dupaPornire(_hdsAmanat("Components.HdsJurnale", "porneste"), "HdsJurnale")
+	try:
+		from Components import HdsJurnale
+		HdsJurnale.porneste()
+	except Exception as e:
+		print("[mytest] paza jurnalului detaliat:", e)
 	# HDSatelit: ZGEMMA H8 cu imagini pe stick (Components/HdsPornireStick.py): o pornire "o data" ramasa de dinainte se
 	# pune la loc (STARTUP de obicei), pe un fir, la 15 s. Pe celelalte receptoare nu face nimic.
 	try:
@@ -1280,13 +1049,6 @@ def runScreenTest():
 		HdsPluginuriExterne.porneste()
 	except Exception as e:
 		print("[mytest] feedul pluginurilor externe:", e)
-	# HDSatelit (ADR0512A): adresele scrise gresit in fisierele pluginurilor straine (e-portals.txt al EStalker,
-	# playlists.txt) se corecteaza singure, pe un fir al lor (Components/HdsAdresa.py)
-	try:
-		from Components import HdsAdresa
-		HdsAdresa.pornestePaznic()
-	except Exception as e:
-		print("[mytest] corectarea adreselor:", e)
 	# HDSatelit: actualizarile prin pachete (Components/HdsActualizari.py): config-ul si verificarea zilnica (la 5
 	# minute dupa pornire, apoi o data pe zi; numai anunta, nu instaleaza nimic). Pornirea nu depinde de ea.
 	try:
@@ -1313,7 +1075,8 @@ def runScreenTest():
 	try:
 		from Components.SystemInfo import SystemInfo as infoSistem   # alt nume: runScreenTest nu are SystemInfo local
 		if infoSistem.get("HdsVpn"):
-			_hdsPornesteVpn()
+			from Components import HdsVpn
+			HdsVpn.porneste()
 	except Exception as e:
 		print("[mytest] VPN-ul:", e)
 	# HDSatelit: Asistenta de la distanta (Components/HdsAsistenta.py, Screens/HdsAsistentaSemn.py): oprita din
@@ -1321,8 +1084,7 @@ def runScreenTest():
 	# e disponibila), pregateste semnul de pe ecran si reia o sesiune ramasa dupa o repornire a interfetei (fisierul
 	# de stare exista numai daca omul a pornit asistenta in aceasta pornire). Pornirea nu depinde de ea.
 	try:
-		from Components.HdsMasuraTema import importaLaPornire
-		_asist = importaLaPornire("Components.HdsAsistenta")
+		from Components import HdsAsistenta as _asist
 		from Components.SystemInfo import SystemInfo as infoSistem
 		infoSistem["HdsAsistenta"] = _asist.disponibil()
 		from Screens import HdsAsistentaSemn
@@ -1332,18 +1094,25 @@ def runScreenTest():
 	# HDSatelit: modul procesorului si paza de caldura (Components/HdsProcesor.py); fara cpufreq nu face nimic
 	try:
 		from Components import HdsProcesor
-		HdsProcesor.porneste(pe_fir=True)
+		HdsProcesor.porneste()
 	except Exception as e:
 		print("[mytest] procesorul:", e)
 	# HDSatelit: raportul de procesor (Components/HdsProcesorRaport.py): firul principal peste 80% dintr-un nucleu
 	# neintrerupt 2 minute -> o fereastra de 10 s culeasa si trimisa singura prin canalul rapoartelor de pornire, o data
 	# pe pornire; omul nu face nimic. Un fir care masoara la 10 s; pornirea nu depinde de el.
-	# PRF0312A: dupa poarta (in pornire firul principal e oricum ocupat; raportul numara de acolo)
-	_dupaPornire(_hdsAmanat("Components.HdsProcesorRaport", "porneste"), "HdsProcesorRaport")
+	try:
+		from Components import HdsProcesorRaport
+		HdsProcesorRaport.porneste()
+	except Exception as e:
+		print("[mytest] raportul de procesor:", e)
 	# HDSatelit: locurile din retea (Components/HdsStocareRetea.py): numai cele la care omul a ales "Montat si dupa
 	# repornire" se monteaza in fundal, la 30 s dupa pornire, intr-un proces copil cu termen; nimic altceva nu se cauta
 	# si nu se monteaza singur. Pornirea nu depinde de ele.
-	_dupaPornire(_hdsPornesteStocareRetea, "HdsStocareRetea")
+	try:
+		from Components import HdsStocareRetea
+		HdsStocareRetea.laPornire()
+	except Exception as e:
+		print("[mytest] locurile din retea:", e)
 	# HDSatelit: afisajul din fata (4 cifre): lista de rotire, mesajele scurte si asteptarea (Components/HdsAfisaj.py); fara afisaj
 	# nu face nimic
 	try:
@@ -1381,8 +1150,7 @@ def runScreenTest():
 	# HDSatelit: the Bluetooth headset chosen for the film and IPTV sound (Components/HdsBluetoothSunet.py, BTF1) is
 	# linked again after a restart, on its own thread; nothing at all while the option is No
 	try:
-		from Components.HdsMasuraTema import importaLaPornire
-		HdsBluetoothSunet = importaLaPornire("Components.HdsBluetoothSunet")
+		from Components import HdsBluetoothSunet
 		HdsBluetoothSunet.porneste()
 	except Exception as e:
 		print("[mytest] sunetul in casca Bluetooth:", e)
@@ -1393,11 +1161,6 @@ def runScreenTest():
 		HdsCalitateImagine.porneste(session)
 	except Exception as e:
 		print("[mytest] calitatea imaginii:", e)
-	try:
-		from Components import HdsVideoContinut
-		HdsVideoContinut.porneste(session)
-	except Exception as e:
-		print("[mytest] content video settings:", e)
 	# HDSatelit (PQ2, 0.8.0): luminozitatea, contrastul, culorile si zgomotul pe placile fara /proc/msp/pq, prin
 	# /proc/stb/vmpeg/0/pep_* (Components/HdsReglajeImagine.py): valorile din fabrica citite inaintea oricarei scrieri,
 	# apoi numai reglajele salvate altfel; fara nimic salvat nu se scrie nimic
@@ -1493,11 +1256,6 @@ def runScreenTest():
 		else:
 			session.open(screen, *args)
 		if screen is Screens.InfoBar.InfoBar:
-			try:
-				from Components import HdsPornireMultipla
-				HdsPornireMultipla.pornesteRecuperare(session)
-			except Exception as e:
-				print("[mytest] intrebarea Recovery:", e)
 			# HDSatelit 0.7.6 (ASF, asistenta 222923): ferestrele deschise de pluginuri la sessionstart, ramase sub InfoBar,
 			# se aduc deasupra cand InfoBar e ecranul de sus (Components/HdsDeschidereAmanata.py)
 			if HdsDeschidereAmanata is not None:
@@ -1523,21 +1281,28 @@ def runScreenTest():
 	try:
 		if HdsBetaTester is not None:
 			HdsBetaTester.porneste(session)
-		try:
-			from Components import HdsSatbaseContributii
-			HdsSatbaseContributii.porneste()
-		except Exception as error:
-			print("[mytest] SatBase: %s" % error)
 	except Exception as e:
 		print("[mytest] beta tester:", e)
 	# HDSatelit: jurnalele retelei si ale discurilor (Components/HdsJurnalSistem.py): numai schimbarile, la 30 s
-	_dupaPornire(_hdsAmanat("Components.HdsJurnalSistem", "porneste"), "HdsJurnalSistem")
-	# HDSatelit 0.7.7 (VAR, asistenta 888733): variantele canalelor (Components/HdsVarianteCanal.py) se citesc pe un fir si din
-	# nou dupa fiecare scriere a lamedb, nu pe firul interfetei la deschiderea listei de canale. PRF0312A: pornirea e prima in
-	# coada portii (mai sus), nu aici: firul trece prin toate canalele (31552 pe .129) chiar cat se face primul ecran.
+	try:
+		from Components import HdsJurnalSistem
+		HdsJurnalSistem.porneste()
+	except Exception as e:
+		print("[mytest] jurnalele retelei si discurilor:", e)
+	# HDSatelit 0.7.7 (VAR, asistenta 888733): variantele canalelor (Components/HdsVarianteCanal.py) se citesc pe un fir la un
+	# minut dupa pornire si din nou dupa fiecare scriere a lamedb, nu pe firul interfetei la deschiderea listei de canale
+	try:
+		from Components import HdsVarianteCanal
+		HdsVarianteCanal.porneste()
+	except Exception as e:
+		print("[mytest] variantele canalelor:", e)
 	# HDSatelit: rapoartele erorilor din pluginurile externe ramase netrimise (Components/HdsPluginExtern): reincercate
 	# la 15 minute, pe un fir; numai cand coada are ceva
-	_dupaPornire(_hdsAmanat("Components.HdsPluginExtern", "porneste"), "HdsPluginExtern")
+	try:
+		from Components import HdsPluginExtern
+		HdsPluginExtern.porneste()
+	except Exception as e:
+		print("[mytest] rapoartele pluginurilor externe:", e)
 	# HDSatelit: pluginurile cazute la pornire fiindca le lipsea un modul Python din feedul nostru il primesc acum, in fundal, cu un
 	# mesaj mic (Components/HdsModuleLipsa.py), dupa ce interfata a pornit
 	try:
@@ -1545,16 +1310,14 @@ def runScreenTest():
 		HdsModuleLipsa.porneste(session)
 	except Exception as e:
 		print("[mytest] modulele lipsa ale pluginurilor:", e)
-	_dupaPornire(_hdsAmanat("Components.HdsGhidInternet", "pornesteImportAles", session), "HdsGhidInternet")
-	try:
-		from Components import HdsPycCompat
-		HdsPycCompat.porneste(session)
-	except Exception as e:
-		print("[mytest] adaptarea bytecode:", e)
 	# HDSatelit 0.7.4: paznicul porturilor (Components/HdsPorturi.py): la un minut dupa pornire (modulul de acces a pornit
 	# si si-a deschis porturile), daca doua servicii cer acelasi port sau un port al receptorului, o intrebare cu
 	# "Schimbă portul" si "Nu acum". Pornirea receptorului nu depinde de el.
-	_dupaPornire(_hdsAmanat("Components.HdsPorturi", "porneste", session), "HdsPorturi")
+	try:
+		from Components import HdsPorturi
+		HdsPorturi.porneste(session)
+	except Exception as e:
+		print("[mytest] paznicul porturilor:", e)
 	# HDSatelit 0.7.7 (OSD, LinuxSat 164182): oprirea automata dupa atatea ore fara nicio tasta, aleasa o data in ecranul
 	# Sleep Timer sau in web (Components/HdsOprireAutomata.py); oprita din fabrica, fara ea nu se leaga nimic.
 	try:
@@ -1563,23 +1326,12 @@ def runScreenTest():
 	except Exception as e:
 		print("[mytest] oprirea automata:", e)
 
-	try:
-		from Components import HdsCuratenieAutomata
-		HdsCuratenieAutomata.porneste(session)
-	except Exception as e:
-		print("[mytest] curatenia automata:", e)
-
 	runNextScreen(session, screensToRun)
 
 	profile("Init:VolumeControl")
 	vol = VolumeControl(session)
 	profile("Init:PowerKey")
 	power = PowerKey(session)
-	try:
-		from Components import HdsStandbyDupaCurent
-		HdsStandbyDupaCurent.porneste(session)
-	except Exception as e:
-		print('[mytest] standby dupa revenirea alimentarii: %s' % type(e).__name__)
 
 	# we need session.scart to access it from within menu.xml
 	session.scart = AutoScartControl(session)
@@ -1664,11 +1416,6 @@ def runScreenTest():
 	try:
 		if HdsBetaTester is not None:
 			HdsBetaTester.opreste()
-		try:
-			from Components import HdsSatbaseContributii
-			HdsSatbaseContributii.opreste()
-		except Exception as error:
-			print("[mytest] SatBase stop: %s" % error)
 	except Exception as e:
 		print("[mytest] beta tester la oprire:", e)
 	_pasIesire("beta tester")
@@ -1736,11 +1483,6 @@ def runScreenTest():
 	profile("configfile.save")
 	configfile.save()
 	_pasIesire("setarile")
-	try:
-		from Components import HdsStandbyTv as _standbyFinal
-		_standbyFinal.incheieOprirea()
-	except Exception as e:
-		print('[mytest] final shutdown display: %s' % type(e).__name__)
 
 	return 0
 
@@ -1765,23 +1507,15 @@ try:
 except Exception as e:
 	print("[mytest] bara de pornire:", e)
 skin.loadSkinData(getDesktop(0))
-# JRZ0112D (e8bb06f6, 41aacdae): lista dosarelor de sigle se face pe fundal, nu la prima sigla ceruta din firul interfetei
-try:
-	from Tools import PiconResolver
-	PiconResolver.pregateste_sigle()
-except Exception as e:
-	print("[mytest] lista dosarelor de sigle:", type(e).__name__)
 
 # HDSatelit: skinul a schimbat rezolutia OSD-ului si a sters semnatura: se deseneaza din nou, iar la primul pas al
 # buclei principale locul ei se redeseneaza. Ecranul de pornire ales se pune din nou daca o actualizare l-a
 # inlocuit, iar ecranele sterse de om din galerie se sterg din nou (pe un fir separat). Pornirea nu depinde de ele.
 # 0.7.7 (OSD, e-mailul 6416): intai „Enigma2 pornește...” in coltul din dreapta jos (desenul lui poate sterge capsula,
 # deci semnatura vine dupa); pleaca odata cu semnatura, la primul pas al buclei.
-# HOT0212A (TDN0112S nr 217): cu alegerea pornita, si steagul limbii alese, deasupra semnaturii; pleaca la fel.
 try:
 	from Components import HdsSemnaturaPornire
 	HdsSemnaturaPornire.arataColt()
-	HdsSemnaturaPornire.arataSteag()
 	HdsSemnaturaPornire.arata()
 	HdsSemnaturaPornire.ascundeLaPrimulDesen()
 except Exception as e:
@@ -1793,25 +1527,10 @@ except Exception as e:
 try:
 	from Components import HdsEcranePornire
 	from Components import HdsGalerieSigle
-	def _hdsFundalRadio(element=None):
-		try:
-			HdsGalerieSigle.aplicaRadio(config.misc.radiopic, config.misc.hds_radio_comun.value,
-				resolveFilename(SCOPE_CURRENT_SKIN, "radio.mvi"))
-		except Exception as e:
-			print("[mytest] fundalul radio:", e)
-	_hdsFundalRadio()
-	config.misc.hds_radio_comun.addNotifier(_hdsFundalRadio, initial_call=False)
+	HdsGalerieSigle.configureRadio(config.misc.radiopic.value)
 	HdsEcranePornire.verificaLaPornire()
 except Exception as e:
 	print("[mytest] ecranul de pornire:", e)
-
-# Perechile restaurate se aduc local, pe lucrator, fara reasociere.
-try:
-	import threading as _hds_bt_threading
-	from Components import HdsBluetoothRestaurare as _hds_bt_restore
-	_hds_bt_threading.Thread(target=_hds_bt_restore.importa, daemon=True).start()
-except Exception:
-	print("[mytest] restored_pairing_start_failed")
 
 profile("InputDevice")
 import Components.InputDevice
@@ -1820,11 +1539,6 @@ Components.InputDevice.InitInputDevices()
 # HDSatelit: telecomenzile asociate (ecranul Telecomenzi) se pun in eRCMapper la pornire. Un fisier
 # de asocieri stricat se muta deoparte cu un rand in jurnal; telecomanda receptorului merge oricum.
 profile("HdsTelecomenzi")
-try:
-	from Components.HdsTelecomandaIR import controller as _hds_ir_controller
-	_hds_ir_controller().startup()
-except Exception as _hds_ir_error:
-	print("[HdsTelecomandaIR] startup: %s" % _hds_ir_error.__class__.__name__)
 try:
 	from Components.HdsTelecomenziDate import porneste as _porneste_telecomenzi
 	_porneste_telecomenzi()

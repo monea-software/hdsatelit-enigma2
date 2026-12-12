@@ -4,18 +4,18 @@
 #
 # reglaje_imagine_web.py (PQ2, 0.8.0): „Calitatea imaginii” in interfata web pe placile fara /proc/msp/pq, perechea
 # ecranului Screens/HdsCalitateImagine.HdsReglajeImagine (luminozitate, contrast, culori, claritate, zgomot prin
-# /proc/stb/vmpeg/0/pep_*). Pagina sta tot la /picture-quality: calitate_imagine_web.pagina o da pe aceasta cand
+# /proc/stb/vmpeg/0/pep_*). Pagina sta tot la /calitate-imagine: calitate_imagine_web.pagina o da pe aceasta cand
 # placa nu are blocul HiSilicon si are reglajele pep_*. Rutele le adauga calitate_imagine_web.rute (plugin.py neatins).
 #
 # O SINGURA LOGICA: Components/HdsReglajeImagine.py; aici numai argumentele, verificarea lor si pagina.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST si antetul CSRF al panoului):
-#   GET  /api/adjustments-image             reglajele placii: cheia, numele, descrierea, valoarea salvata, cea din
+#   GET  /api/reglaje-imagine             reglajele placii: cheia, numele, descrierea, valoarea salvata, cea din
 #                                         fabrica, pozitiile cu textul lor
-#   POST /api/adjustments-image-set     <cheie>=<pozitie> pentru unul sau mai multe reglaje; incearca=1: se vad pe loc
+#   POST /api/reglaje-imagine-seteaza     <cheie>=<pozitie> pentru unul sau mai multe reglaje; incearca=1: se vad pe loc
 #                                         fara sa se salveze; renunta=1: inapoi la cele salvate. O valoare gresita nu
 #                                         schimba nimic.
-#   POST /api/adjustments-image-defaults   toate reglajele la valorile din fabrica, salvate
+#   POST /api/reglaje-imagine-implicite   toate reglajele la valorile din fabrica, salvate
 #
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (R).
 
@@ -51,7 +51,7 @@ def oferit(R=None):
 
 
 def stare(R=None):
-	"""Pentru GET /api/adjustments-image."""
+	"""Pentru GET /api/reglaje-imagine."""
 	R = _r(R)
 	r = R.reglaje()
 	rez = {"result": True, "oferit": bool(r.oferit), "reglaje": [], "eroare": r.eroare or ""}
@@ -74,7 +74,7 @@ def _cuMesaj(rez, reusit, mesaj):
 
 
 def seteaza(argumente, R=None):
-	"""POST /api/adjustments-image-set."""
+	"""POST /api/reglaje-imagine-seteaza."""
 	R = _r(R)
 	r = R.reglaje()
 	if not r.oferit:
@@ -110,7 +110,7 @@ def seteaza(argumente, R=None):
 
 
 def implicite(argumente, R=None):
-	"""POST /api/adjustments-image-defaults."""
+	"""POST /api/reglaje-imagine-implicite."""
 	R = _r(R)
 	if not R.reglaje().oferit:
 		return _cuMesaj(stare(R), False, _t("Receptorul acesta nu are reglaje pentru imagine."))
@@ -170,15 +170,14 @@ def rute(baza, R=None):
 			return implicite(a, R=R)
 
 	return {
-		b"adjustments-image": StareResource(),
-		b"adjustments-image-set": SeteazaResource(),
-		b"adjustments-image-defaults": ImpliciteResource(),
+		b"reglaje-imagine": StareResource(),
+		b"reglaje-imagine-seteaza": SeteazaResource(),
+		b"reglaje-imagine-implicite": ImpliciteResource(),
 	}
 
 
 # etichetele fixe ale paginii: __T_<CHEIE>__ in PAGINA, traduse si scapate pentru HTML
 ETICHETE = {
-	"CALIBRATION": N_("Test image"),
 	"TITLU": N_("Calitatea imaginii"),
 	"INCARCARE": N_("Se citesc reglajele..."),
 	"REGLAJE": N_("Reglaje"),
@@ -249,7 +248,6 @@ PAGINA = """<!DOCTYPE html>
 <body>
 <main>
 <h1>__T_TITLU__</h1>
-<p><a class="buton" href="/calibration">__T_CALIBRATION__</a></p>
 <p class="mesaj" id="incarcare">__T_INCARCARE__</p>
 <div id="continut" class="ascuns">
   <section class="card">
@@ -310,13 +308,13 @@ function trimite(cale, v){
 function schimbare(){
   mesaj(""); SCHIMBAT = true; $("nepastrat").textContent = TXT.nepastrat;
   clearTimeout(CEAS);
-  CEAS = setTimeout(function(){ var v = valori(); v.incearca = "1"; trimite("/api/adjustments-image-set", v).then(function(d){ if(!d.result){ mesaj(d.message, true); } }); }, 200);
+  CEAS = setTimeout(function(){ var v = valori(); v.incearca = "1"; trimite("/api/reglaje-imagine-seteaza", v).then(function(d){ if(!d.result){ mesaj(d.message, true); } }); }, 200);
 }
 function dupa(d){ mesaj(d.message, !d.result); if(d.result){ construieste(d); } }
-$("pastreaza").addEventListener("click", function(){ trimite("/api/adjustments-image-set", valori()).then(dupa); });
-$("renunta").addEventListener("click", function(){ trimite("/api/adjustments-image-set", {renunta: "1"}).then(dupa); });
-$("implicite").addEventListener("click", function(){ if(!confirm(TXT.confirma)){ return; } trimite("/api/adjustments-image-defaults", {}).then(dupa); });
-cerere("/api/adjustments-image").then(function(d){
+$("pastreaza").addEventListener("click", function(){ trimite("/api/reglaje-imagine-seteaza", valori()).then(dupa); });
+$("renunta").addEventListener("click", function(){ trimite("/api/reglaje-imagine-seteaza", {renunta: "1"}).then(dupa); });
+$("implicite").addEventListener("click", function(){ if(!confirm(TXT.confirma)){ return; } trimite("/api/reglaje-imagine-implicite", {}).then(dupa); });
+cerere("/api/reglaje-imagine").then(function(d){
   if(!d.result){ $("incarcare").textContent = d.message || TXT.necitit; return; }
   if(!d.oferit){ $("incarcare").textContent = TXT.lipsa; return; }
   D = d; $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns"); construieste(d);

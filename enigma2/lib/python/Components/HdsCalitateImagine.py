@@ -40,16 +40,10 @@
 # (alegeriHdr) il citesc oricum pe loc.
 # Inainte, cele doua citiri pe firul enigma2 (prin HdsProcFundal, cel mult 0,2 s fiecare) au tinut ascultatorul
 # 56-611 ms pe receptorul de proba.
-# In sesiunea interfetei, capabilitatea, televizorul si modul sunt pregatite impreuna pe un singur lucrator.
-# Navigation amana prima redare pana la predarea fotografiei pe UI. La eroare ramane iesirea deja a driverului,
-# redarea continua si verificarea se reia. Schimbarea modului invalideaza fotografia; recitirea TV ramane dupa liniste.
-# Instantele autonome, fara integrarea sesiunii, pastreaza citirea sincrona.
 #
 # Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC il incarca fara receptor.
 
 import os
-import errno
-import _thread
 import re
 import threading
 import time
@@ -509,14 +503,10 @@ def initConfig():
 	config.hds_calitate.iesire_hdr = ConfigSelection(default=HDR_IMPLICIT, choices=list(IESIRI_HDR))
 	# where the TV screen sits: wide at the bottom (factory) or small in the top left corner (FAA7MED, forum 588 #3888)
 	config.hds_calitate.fereastra = ConfigSelection(default=FEREASTRA_JOS, choices=list(FERESTRE))
-	# Perechile text sunt identice la toate profilurile. Fiecare element isi
-	# pastreaza lista editabila, fara a recrea mii de perechi la pornire.
-	culori = [(str(v), str(v)) for v in VALORI]
-	module = [(str(v), N_("Oprit") if v == 0 else str(v)) for v in VALORI]
 	for profil in PROFILURI:
 		clasa = profil.split("_")[0]
 		for cheie in PE_CLASA[clasa]:
-			alegeri = list(module if REGLAJ[cheie][3] == MODUL else culori)
+			alegeri = [(str(v), N_("Oprit") if (v == 0 and REGLAJ[cheie][3] == MODUL) else str(v)) for v in VALORI]
 			setattr(config.hds_calitate, "%s_%s" % (profil, cheie),
 				ConfigSelection(default=str(FABRICA), choices=alegeri))
 
@@ -562,7 +552,7 @@ class Calitate(object):
 	"""Starea pentru un enigma2 pornit. driver = Driver/DriverSimulat (probele dau altul); citeste/scrie = functiile
 	pentru fisierele HDR (probele dau altele); ceas = time.monotonic; timer = fabrica de eTimer."""
 
-	def __init__(self, driver=None, simulare=False, citeste=None, scrie=None, ceas=None, timer=None, asincron=False):
+	def __init__(self, driver=None, simulare=False, citeste=None, scrie=None, ceas=None, timer=None):
 		self.simulare = simulare
 		self.driver = driver if driver is not None else (DriverSimulat() if simulare else Driver())
 		self.citesteFisier = citeste or _citesteText
@@ -593,28 +583,7 @@ class Calitate(object):
 		self.firTv = False          # firul care citeste televizorul dupa zap-uri merge
 		self.ultimulZap = 0.0       # ceasul (monoton) al ultimului evStart
 		self.tvCitit = 0.0          # ceasul ultimei citiri a televizorului
-		# Fabrica sesiunii activeaza pregatirea pe UI; instantele autonome isi
-		# pastreaza contractul sincron (fara navigatie sau bucla de evenimente).
-		self.hdrAsincron = asincron and timer is not None and not simulare
-		self.timerHdr = None
-		self.timerTv = None
-		self.onHdrChanged = []     # notificari pe firul interfetei, dupa fotografia completa
-		self._hdrGeneratie = 0
-		self._hdrPregatit = False
-		self._hdrFir = False
-		self._hdrRezultat = None
-		self._hdrOprit = False
-		self._hdrCerere = None
-		self._hdrExtensii = None
-		self._hdrNotificatori = []
-		self._hdrCulori = None
-		self._hdrNav = None
-		self._hdrReincearcaLa = 0.0
-		self._hdrEroare = False
-		# Detectia cere numai prezenta sectiunii, nu valorile fiecarui profil.
-		# Analiza completa ramane la citesteStarea, cand valorile sunt folosite.
-		text = None if self.simulare else self.driver.citeste()
-		self.oferit = self.simulare or bool(text and "Algorithm Information" in text)
+		self.oferit = self.simulare or citestePq(self.driver.citeste()) is not None
 
 	# ---- ce exista
 
@@ -622,32 +591,23 @@ class Calitate(object):
 		"""Fisierul HDR al programului platformei, fara lista de alegeri (cu lista, randul e in Setari > Video)."""
 		if self.simulare:
 			return True
-		if self.hdrAsincron:
-			self.pregatesteHdr()
-			return self.oferitHdr
 		if self.oferitHdr is None:
 			self.oferitHdr = (os.path.exists(CALE_HDR) and not os.path.exists(CALE_HDR_ALEGERI)
 				and os.path.exists(CALE_DISP))
 		return self.oferitHdr
 
 	def tv(self):
-		"""Fotografia televizorului in sesiune; citire directa pentru instantele autonome."""
+		"""Ce declara televizorul, citit acum (si tinut minte pentru evStart)."""
 		if self.simulare:
 			return {"stiut": True, "hdr10": True, "hlg": True}
-		if self.hdrAsincron:
-			self.pregatesteHdr()
-			return dict(self.tvMinte or {"stiut": False, "hdr10": False, "hlg": False})
 		self.tvMinte = televizorHdr(self.citesteFisier(CALE_DISP), self.citesteFisier(CALE_SINK))
 		self.tvCitit = self.ceas()
 		return self.tvMinte
 
 	def modVideo(self):
-		"""Modul video din aceeasi fotografie HDR; citire directa pentru instantele autonome."""
+		"""Modul video, citit acum (si tinut minte pentru evStart)."""
 		if self.simulare:
 			return "1080p50"
-		if self.hdrAsincron:
-			self.pregatesteHdr()
-			return self.modMinte
 		self.modMinte = (self.citesteFisier(CALE_MOD_VIDEO) or "").strip()
 		return self.modMinte
 
@@ -659,139 +619,6 @@ class Calitate(object):
 		if not (tv.get("hdr10") or tv.get("hlg")):
 			return []
 		return alegeriHdr(tv)
-
-	def invalideazaHdr(self, *argumente):
-		"""Mod video nou sau televizor schimbat: nu publica o citire inceputa inaintea evenimentului."""
-		if self._hdrOprit or not self.hdrAsincron:
-			return
-		self._hdrGeneratie += 1
-		self._hdrPregatit = False
-		self._hdrReincearcaLa = 0.0
-		self._hdrEroare = False
-		# Notificatorul config precede scrierea modului. Citirea incepe la urmatorul tic.
-		self._pornesteTimer("timerHdr", 0.025, self._preiaHdr)
-
-	def pregatesteHdr(self):
-		"""O singura citire in fundal; nici asteptare, nici rezerva sincrona pe interfata."""
-		if (self._hdrOprit or not self.hdrAsincron or self._hdrPregatit or self._hdrFir
-				or self.ceas() < self._hdrReincearcaLa):
-			return
-		generatie, oferit = self._hdrGeneratie, self.oferitHdr
-		self._hdrFir = True
-		self._pornesteTimer("timerHdr", 0.025, self._preiaHdr)
-
-		def lucru():
-			try:
-				def exista(cale):
-					try:
-						os.stat(cale)
-						return True
-					except OSError as e:
-						if e.errno in (errno.ENOENT, errno.ENOTDIR):
-							return False
-						raise
-				if oferit is None:
-					oferit_nou = exista(CALE_HDR) and not exista(CALE_HDR_ALEGERI) and exista(CALE_DISP)
-				else:
-					oferit_nou = oferit
-				tv, mod, culori = None, None, False
-				if oferit_nou:
-					disp, sink = self.citesteFisier(CALE_DISP), self.citesteFisier(CALE_SINK)
-					mod = self.citesteFisier(CALE_MOD_VIDEO)
-					if mod is None or not mod.strip() or (disp is None and sink is None):
-						raise IOError("date HDR indisponibile")
-					tv, mod = televizorHdr(disp, sink), mod.strip()
-					try:
-						culori = exista(CALE_CULORI)
-					except OSError:
-						culori = False  # nod optional; nu opreste iesirea HDR sau prima redare
-				rezultat = (oferit_nou, tv, mod, culori)
-			except Exception as e:
-				rezultat = None
-				_jurnal("pregatirea HDR: %s" % e)
-			# Numai cutia postala; starea si scrierile apartin interfetei.
-			self._hdrRezultat = (generatie, rezultat)
-		try:
-			_thread.start_new_thread(lucru, ())
-		except Exception as e:
-			self._hdrRezultat = (generatie, None)
-			_jurnal("pornirea pregatirii HDR: %s" % e)
-
-	def _preiaHdr(self):
-		if self._hdrOprit:
-			return
-		if self._hdrNav is not None and getattr(self._hdrNav, "_hdsShuttingDown", False):
-			self.opresteHdr()
-			return
-		if self._hdrRezultat is None:
-			if not self._hdrFir:
-				self.pregatesteHdr()
-			else:
-				self._pornesteTimer("timerHdr", 0.025, self._preiaHdr)
-			return
-		generatie, rezultat = self._hdrRezultat
-		self._hdrRezultat, self._hdrFir = None, False
-		if generatie != self._hdrGeneratie:
-			self.pregatesteHdr()
-			return
-		if rezultat is None:
-			# Necunoscut nu inseamna lipsa HDR. La eroare pastram iesirea driverului,
-			# lasam redarea sa continue si reincercam; fara blocarea tuturor canalelor.
-			self._hdrEroare = True
-			self._hdrReincearcaLa = self.ceas() + 1
-			self._pornesteTimer("timerHdr", 1, self._preiaHdr)
-			self._reiaRedareaHdr()
-			return
-		self._hdrEroare = False
-		self.oferitHdr, self.tvMinte, self.modMinte, self._hdrCulori = rezultat
-		self.tvCitit = self.ceas()
-		self._hdrPregatit = True
-		self.scrieHdr(forteaza=self.hdrScris is None)
-		if self.oferitHdr:
-			self._pornesteTimer("timerTv", LINISTE_TV_S, self.citesteTvMaiTarziu)
-		for functie in tuple(self.onHdrChanged):
-			try:
-				functie()
-			except Exception as e:
-				_jurnal("notificarea HDR: %s" % e)
-		self._reiaRedareaHdr()
-
-	def _reiaRedareaHdr(self):
-		cerere, self._hdrCerere = self._hdrCerere, None
-		if cerere is not None:
-			nav, ref, generatie_zap, original = cerere
-			if (getattr(nav, "pnav", None) is not None and not getattr(nav, "_hdsShuttingDown", False)
-					and nav.hdsGeneratieZap == generatie_zap
-					and nav.getCurrentlyPlayingServiceReference() == ref):
-				nav.playService(original if original is not None else ref, forceRestart=True)
-
-	def inainteDeRedare(self, nav, ref, event=None, infobar=None):
-		"""Bariera comuna Navigation: primul player asteapta fotografia si scrierea HDR, fara blocarea UI."""
-		if self._hdrOprit:
-			return ref
-		if self._hdrEroare:
-			self.pregatesteHdr()
-			return ref
-		if not self._hdrPregatit:
-			self._hdrCerere = (nav, ref, nav.hdsGeneratieZap, getattr(nav, "originalPlayingServiceReference", None))
-			self.pregatesteHdr()
-			return ref, True
-		self.scrieHdr()
-		return ref
-
-	def opresteHdr(self):
-		"""O citire tarzie nu mai publica si nu reporneste un serviciu dupa oprire."""
-		self._hdrOprit = True
-		self._hdrGeneratie += 1
-		self._hdrCerere = None
-		self._opresteTimer("timerHdr")
-		self._opresteTimer("timerTv")
-		if self._hdrExtensii is not None and self.inainteDeRedare in self._hdrExtensii:
-			self._hdrExtensii.remove(self.inainteDeRedare)
-		for element in self._hdrNotificatori:
-			element.removeNotifier(self.invalideazaHdr)
-		self._hdrNotificatori = []
-		self.onHdrChanged[:] = []
 
 	# ---- profilul de acum
 
@@ -948,9 +775,6 @@ class Calitate(object):
 	def scrieHdr(self, forteaza=False, alegere=None, tv=None, mod=None):
 		"""Textul pentru televizorul si modul video de acum, scris numai cand difera de ultimul (sau forteaza). tv/mod
 		dati (cei tinuti minte, la evStart; cei cititi pe fir) = fara nicio citire; altfel cititi acum."""
-		if self.hdrAsincron and (self._hdrOprit or not self._hdrPregatit):
-			self.pregatesteHdr()
-			return self.hdrScris
 		if not self.hdrOferit():
 			return None
 		if alegere is None:
@@ -977,9 +801,7 @@ class Calitate(object):
 		"""BT.2020 pe HDMI cat iese HDR10/HLG, BT.709 inapoi la SDR (numai daca l-am schimbat noi)."""
 		culori = culoriPentru(text)
 		dorit = culori or (CULORI_SDR if self.culoriScrise == CULORI_HDR else None)
-		if dorit is None or dorit == self.culoriScrise:
-			return
-		if not (self._hdrCulori if self.hdrAsincron else os.path.exists(CALE_CULORI)):
+		if dorit is None or dorit == self.culoriScrise or not os.path.exists(CALE_CULORI):
 			return
 		if self.simulare:
 			_jurnal("simulare: %s = %s" % (CALE_CULORI, dorit))
@@ -1010,15 +832,9 @@ class Calitate(object):
 		return True
 
 	def hdrLaZap(self):
-		"""In sesiune, evStart foloseste fotografia pregatita inaintea playerului; nicio citire pe UI.
-		Instantele autonome citesc modul direct. Televizorul se reciteste dupa LINISTE_TV_S fara zap."""
-		if self.hdrAsincron:
-			self.ultimulZap = self.ceas()
-			self.pregatesteHdr()
-			if self._hdrPregatit:
-				self.scrieHdr()
-				self.citesteTvMaiTarziu()
-			return self.hdrScris
+		"""La evStart, inaintea acordarii: modul video citit acum (/proc/stb, direct si ieftin: o alegere noua in
+		Setari > Video reporneste canalul si trebuie sa se vada pe loc), televizorul din ce e tinut minte (nicio citire
+		din /proc/msp langa zap); televizorul se citeste din nou pe un fir, dupa LINISTE_TV_S fara zap."""
 		if not self.hdrOferit():
 			return None
 		from Components.config import config
@@ -1035,14 +851,6 @@ class Calitate(object):
 		de dinainte e mai veche de INTERVAL_TV_S, citeste televizorul si scrie un text nou (alt televizor) pe loc.
 		Pe SF8008-ul de probe citirea pe fir langa zap (0,2 s dupa evStart) a intarziat comanda catre tuner (7 din 22
 		de zap-uri cu ~200 ms in plus): driverul nu suporta citirile din /proc/msp in timpul zap-ului."""
-		if self.hdrAsincron:
-			# Refoloseste cititorul unic si predarea pe UI, fara scrieri pe lucrator.
-			if (self.ceas() - self.tvCitit >= INTERVAL_TV_S
-					and self.ceas() - self.ultimulZap >= LINISTE_TV_S and not self._hdrFir):
-				self.invalideazaHdr()
-			elif not self._hdrOprit:
-				self._pornesteTimer("timerTv", LINISTE_TV_S, self.citesteTvMaiTarziu)
-			return
 		if self.firTv:
 			return
 		self.firTv = True
@@ -1162,7 +970,7 @@ def _faCalitate():
 		timer = _Timer if eTimer is not None else None
 	except ImportError:
 		timer = None
-	return Calitate(simulare=simulare, timer=timer, asincron=True)
+	return Calitate(simulare=simulare, timer=timer)
 
 
 def disponibil():
@@ -1203,28 +1011,8 @@ def porneste(session):
 		HdsCautaSetari.inregistreaza("hds_calitate_imagine", RANDURI_CAUTARE)
 	except Exception as e:
 		_jurnal("Caută setări: %s" % e)
+	c.scrieHdr(forteaza=True)
 	nav = getattr(session, "nav", None)
-	if c.hdrAsincron:
-		c._hdrNav = nav
-		if nav is not None:
-			from Navigation import Navigation
-			c._hdrExtensii = Navigation.playServiceExtensions
-			if c.inainteDeRedare not in c._hdrExtensii:
-				c._hdrExtensii.insert(0, c.inainteDeRedare)
-		from Components.config import config
-		for nume in ("hds_videomode", "hds_videorate_by_channel"):
-			element = getattr(getattr(config, "av", None), nume, None)
-			if element is not None and hasattr(element, "addNotifier") and element not in c._hdrNotificatori:
-				element.addNotifier(c.invalideazaHdr, initial_call=False)
-				c._hdrNotificatori.append(element)
-		try:
-			from twisted.internet import reactor
-			reactor.addSystemEventTrigger("before", "shutdown", c.opresteHdr)
-		except ImportError:
-			pass
-		c.pregatesteHdr()
-	else:
-		c.scrieHdr(forteaza=True)
 	if nav is not None:
 		def eveniment(ev):
 			try:
@@ -1327,11 +1115,3 @@ def anuleaza():
 	c = calitate()
 	c.opresteComparatia()
 	c.renunta()
-
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
-try:
-	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
-except ImportError:
-	pass
-else:
-	_hdsLeagaMasuratori(globals(), ['_citesteText_direct', '_scrieText', 'porneste'])

@@ -362,50 +362,8 @@ def _scrieNod(cale, text):
 def setdvbCiDelay(configElement):
 	_scrieNod("/proc/stb/tsmux/rmx_delay", configElement.value)
 
-def _citesteNod(cale):
-	"""Valoarea unui nod /proc: "yes" / "no" (si forma cu paranteze patrate, [no] yes), sau None cand nu se poate citi."""
-	try:
-		with open(cale) as fisier:
-			text = fisier.read().strip()
-	except (IOError, OSError):
-		return None
-	for parte in text.split():
-		if parte.startswith("[") and parte.endswith("]"):
-			return parte[1:-1]
-	return text
-
-# RPR1 (MSG1, mesajul de tester 16): dupa repornire „Relevant PIDs Routing” se aprinde singur. La pornire driverul poate
-# sa nu fi creat inca nodul, sau modulul CI il readuce la valoarea lui; valoarea omului se scrie din nou, de cel mult
-# RPR_INCERCARI ori la RPR_PAUZA_MS, pana ramane, si fiecare corectie e scrisa in jurnal cu ceea ce s-a citit.
-RPR_INCERCARI = 24
-RPR_PAUZA_MS = 5000
-_rprTimere = {}
-
-def _rprVerifica(slot, cale, dorit, ramase):
-	curent = _citesteNod(cale)
-	if curent != dorit:
-		print("[Ci] relevant_pids_routing slot %d: nodul arata %r, valoarea omului e %r; o scriu din nou" % (slot, curent, dorit))
-		_scrieNod(cale, dorit)
-	if ramase <= 0:
-		_rprTimere.pop(slot, None)
-		return
-	ceas = eTimer()
-	ceas.callback.append(lambda: _rprVerifica(slot, cale, dorit, ramase - 1))
-	_rprTimere[slot] = ceas
-	ceas.start(RPR_PAUZA_MS, True)
-
 def setRelevantPidsRouting(configElement):
-	slot = configElement.slotid
-	cale = "/proc/stb/tsmux/ci%d_relevant_pids_routing" % slot
-	dorit = "yes" if configElement.value else "no"
-	vechi = _rprTimere.pop(slot, None)
-	if vechi is not None:
-		try:
-			vechi.stop()
-		except Exception:
-			pass
-	_scrieNod(cale, dorit)
-	_rprVerifica(slot, cale, dorit, RPR_INCERCARI)
+	_scrieNod("/proc/stb/tsmux/ci%d_relevant_pids_routing" % configElement.slotid, "yes" if configElement.value else "no")
 
 def _debitAlegeri(slot):
 	alegeri = [("no", _("Normal")), ("yes", _("High"))]
@@ -560,7 +518,7 @@ class MMIDialog(Screen):
 	def __init__(self, session, slotid, action, handler = eDVBCI_UI.getInstance(), wait_text = _("wait for ci..."), screen_data = None):
 		Screen.__init__(self, session)
 
-		print("[HdsCi] MMI open slot=%d action=%s" % (slotid + 1, action))
+		print("MMIDialog with action" + str(action))
 
 		self.mmiclosed = False
 		self.tag = None
@@ -723,8 +681,6 @@ class MMIDialog(Screen):
 		self.timer.stop()
 		if not screen:
 			return
-		# Only routing metadata; menu text and PIN requests can contain personal data.
-		print("[HdsCi] MMI screen slot=%d kind=%s rows=%d" % (self.slotid + 1, screen[0][0], len(screen)))
 		if not dinHandler and raspundeCuPinPastrat(self.slotid, screen, self.handler):
 			self.showWait()
 			return
@@ -781,30 +737,6 @@ def _inStandby():
 	except Exception:
 		return False
 
-_ocupateAnuntate = set()
-
-
-def reiaSlotul(slot):
-	ui = eDVBCI_UI.getInstance()
-	ui.setEnabled(slot, False)
-	ui.setEnabled(slot, True)
-
-
-def anuntaSlotOcupat(slot):
-	if eDVBCI_UI.getInstance().getState(slot) != 4:
-		_ocupateAnuntate.discard(slot)
-		return
-	if slot in _ocupateAnuntate:
-		return
-	_ocupateAnuntate.add(slot)
-	from Components import HdsCiOcupat
-	HdsCiOcupat.query(slot)
-	from Tools import Notifications
-	from Screens.MessageBox import MessageBox
-	Notifications.AddPopup(_("Another program is using CI slot %d. Open Common Interface to see the program and stop it.") % (slot + 1),
-		MessageBox.TYPE_INFO, 15, id="CiOcupat%d" % slot)
-
-
 class CiMessageHandler:
 	def __init__(self):
 		self.session = None
@@ -823,7 +755,6 @@ class CiMessageHandler:
 		self.session = session
 
 	def ciStateChanged(self, slot):
-		anuntaSlotOcupat(slot)
 		# cheia CI+ refuzata de driver (starea 3): mesajul pe ecran, si cu ecranul CI deschis
 		anuntaCheieRefuzata(slot)
 		# certificatele CI+ lipsa, gasite in alta imagine sau pe stick: o intrebare Da/Nu o data pe pornire; o greseala aici
@@ -966,12 +897,6 @@ class CiSelection(Screen):
 		if state == 3:
 			# slotul oprit: nucleul nu mai vorbeste cu modulul, deci restul randurilor n-ar face nimic
 			return
-		if state == 4:
-			self.list.append((_("Retry the CI slot"), ConfigNothing(), 1, slot))
-			self.list.append((_("Another program is using this CI slot. See the program and stop it."), ConfigNothing(), "ocupat", slot))
-			from Components import HdsCiOcupat
-			HdsCiOcupat.query(slot)
-			return
 		if not self.ciplushelper():
 			self.list.append( (_("Reset"), ConfigNothing(), 0, slot) )
 			self.list.append( (_("Init"), ConfigNothing(), 1, slot) )
@@ -986,8 +911,7 @@ class CiSelection(Screen):
 			self.list.append( (appname, ConfigNothing(), 2, slot) )
 		# alocarile tin de slot, nu de modul: se pot schimba si cu modulul in initializare (un CI+ care
 		# nu s-a autentificat ramane „init module”) sau scos; regulile se folosesc cand modulul e gata
-		if getattr(getattr(config, "usage", None), "hds_ci_alocari_meniu", None) is None or config.usage.hds_ci_alocari_meniu.value:
-			self.list.append((_("Alocă canale modulului"), ConfigNothing(), "alocare", slot))
+		self.list.append((_("Alocă canale modulului"), ConfigNothing(), "alocare", slot))
 
 		setari = config.ci[slot]
 		self.list.append((_("Păstrează codul PIN"), setari.use_static_pin, None, slot))
@@ -1024,7 +948,7 @@ class CiSelection(Screen):
 		if stare == CIPLUS_CHEIE_REFUZATA:
 			return ciplusTextCheieRefuzata()
 		if stare == 2:
-			return _("CI+: autentificat; redarea canalului se verifică separat")
+			return _("CI+: autentificat, descifrare CI+")
 		if stare == 1:
 			return _("CI+: autentificare în curs")
 		return _("CI+: certificatele sunt puse; modulul lucrează ca CI simplu")
@@ -1045,11 +969,9 @@ class CiSelection(Screen):
 		self.selectionChanged()
 
 	def ciStateChanged(self, slot):
-		if self.dlg and self.dlg.slotid == slot:
+		if self.dlg:
 			self.dlg.ciStateChanged()
 		else:
-			if self.dlg:
-				print("[HdsCi] MMI event slot=%d deferred while slot=%d is open" % (slot + 1, self.dlg.slotid + 1))
 			state = eDVBCI_UI.getInstance().getState(slot)
 			if self.state.get(slot) != state:
 				#print "something happens"
@@ -1069,8 +991,6 @@ class CiSelection(Screen):
 				self.keyConfigEntry(KEY_RIGHT)
 			elif slot is None:
 				return
-			elif action == "ocupat":
-				self._alegeOcupant(slot)
 			elif action == 0:		#reset
 				eDVBCI_UI.getInstance().setReset(slot)
 				# ca in OE-Alliance: autentificarea CI+ tinuta minte se sterge la Reset
@@ -1138,27 +1058,6 @@ class CiSelection(Screen):
 		_pinTrimisLa.pop(slot, None)
 		self.updateState()
 		self["text"].setText(_("Codul PIN a fost păstrat."))
-
-	def _alegeOcupant(self, slot, incercare=0):
-		from Components import HdsCiOcupat
-		state = HdsCiOcupat.query(slot)
-		if not state["ready"] and incercare < 12:
-			ceas = eTimer()
-			ceas.callback.append(lambda: self._alegeOcupant(slot, incercare + 1))
-			self._ocupat_ceas = ceas
-			self.onClose.append(ceas.stop)
-			ceas.start(250, True)
-			return
-		from Screens.ChoiceBox import ChoiceBox
-		choices = [(_("Stop %s (PID %d) and reopen the CI slot") % (row["name"], row["pid"]), row) for row in state["rows"]]
-		if not choices:
-			reiaSlotul(slot)
-			return
-		def selected(choice):
-			if choice:
-				row = choice[1]
-				HdsCiOcupat.recover(slot, row["pid"], row["start"], lambda: reiaSlotul(slot))
-		self.session.openWithCallback(selected, ChoiceBox, title=_("Program using the CI slot"), list=choices)
 
 	def keySave(self):
 		"""VERDE: toate setarile din lista (comune si ale sloturilor) pastrate si scrise pe disc, apoi ecranul se inchide."""

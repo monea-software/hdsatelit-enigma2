@@ -15,7 +15,6 @@ import time
 import threading
 import io
 import tarfile
-import copy
 
 def _blocuri():
 	"""Tools.BlockDevices (0.8.0, MNT1: caile din sysfs si pe nucleele vechi), si cand fisierul ruleaza singur (python3
@@ -47,12 +46,7 @@ CONF = "etc/hdsatelit-partea-doua.conf"
 DOSAR_NAND = "etc/hdsatelit-partea-doua"
 FISIER_ID = "id"
 FISIER_LEGATURI = "legaturi"
-# STK0512A (05.12.2026): opkg ia drept destinatie implicita PRIMA destinatie citita din /etc/opkg/*.conf (in ordine
-# alfabetica); „hdsatelit-partea-doua.conf” venea inaintea lui opkg.conf (`dest root /`), deci cat partea a doua era montata
-# orice `opkg install` fara -d punea pachetele pe stick, fara legaturi. Numele de acum vine dupa opkg.conf; cel vechi se
-# scoate cand se scrie sau se scoate destinatia.
-OPKG_CONF = "etc/opkg/zz-hdsatelit-partea-doua.conf"
-OPKG_CONF_VECHI = "etc/opkg/hdsatelit-partea-doua.conf"
+OPKG_CONF = "etc/opkg/hdsatelit-partea-doua.conf"
 STARE = "tmp/hdsatelit-partea-doua.stare"
 FISIER = "hdsatelit-partea-doua.img"
 DEST = "partea2"
@@ -301,9 +295,6 @@ def esteMontat(radacina=None, conf=None):
 
 def puneDestinatiaOpkg(radacina, conf, pornita):
 	"""Destinatia opkg numai cat fisierul e montat; altfel o scoate (opkg nu are unde scrie in NAND)"""
-	vechi = _cale(radacina, OPKG_CONF_VECHI)
-	if os.path.lexists(vechi):
-		os.remove(vechi)
 	cale = _cale(radacina, OPKG_CONF)
 	if pornita:
 		return _scrieDacaAltfel(cale, "# HD Satelit: partea a doua a imaginii, pe stick (numai cat e montata)\n"
@@ -1031,28 +1022,22 @@ class Lucrare:
 		self.lacat = threading.Lock()
 
 	def porneste(self, punct=None, ident=None):
-		# Rezervarea nu citeste discul. UUID-ul vazut nu se deduce din starea noua.
-		if punct and not ident:
-			return False
 		with self.lacat:
-			if self.ocupat:
+			A = _actualizari()
+			if self.ocupat or A.opkg_ocupat() or getattr(A.actualizari, "faza", "liber") != "liber":
 				return False
-			self.ocupat, self.bine, self.mesaj = True, None, ""
+			if A.actualizari.repornire:
+				self.mesaj = _t("Reporneste interfata dupa actualizarea bazei.")
+				return False
+			if punct and not alegereDisponibila(stare(), punct, ident):
+				self.mesaj = _t("Stickul ales nu mai este disponibil sau nu are loc.")
+				return False
+			self.ocupat, self.bine = True, None
 		def progres(text):
 			self.mesaj = _t(text)
 		def lucru():
 			try:
-				A = _actualizari()
-				if A.opkg_ocupat() or getattr(A.actualizari, "faza", "liber") != "liber" or A.actualizari.repornire:
-					self.bine, self.mesaj = False, _t("Alta operatie este in lucru sau interfata trebuie repornita.")
-					return
-				_identStickuri.clear()
-				d = stare()
-				if (punct and not alegereDisponibila(d, punct, ident)) or (not punct and not (d.get("descris") and d.get("nand") and d.get("legat") and d.get("montat"))):
-					self.bine, self.mesaj = False, _t("Stickul ales nu mai este disponibil sau nu are loc.")
-					return
 				if punct:
-					_identStickuri.clear()
 					ok, mesaj = pregateste(punct, progres=progres, ident=ident)
 					if not ok:
 						self.bine, self.mesaj = False, mesaj
@@ -1067,150 +1052,23 @@ class Lucrare:
 			except Exception as e:
 				self.bine, self.mesaj = False, _t("Operatia s-a oprit: %s") % e
 			finally:
-				invalideazaStarea()
-				with self.lacat:
-					self.ocupat = False
-		try:
-			_inventar.comanda(lucru)
-		except Exception:
-			with self.lacat:
 				self.ocupat = False
-			return False
+		threading.Thread(target=lucru, name="hds-partea-doua", daemon=True).start()
 		return True
 
 
 lucrare = Lucrare()
 
 
-class Inventar:
-	"""Un singur lucrator pentru inventar si comenzi TV/web; fara callbackuri GUI.
-
-	Lacatul protejeaza numai fotografiile mici si cererile, niciodata I/O.
-	Invalidarea arunca rezultatul unei citiri incepute in generatia anterioara.
-	"""
-	PROASPAT_S = 10.0
-
-	def __init__(self):
-		self._cond = threading.Condition()
-		self._fir = None
-		self._oprit = False
-		self._generatie = 0
-		self._date = None
-		self._refuzuri = {}
-		self._pana = 0
-		self._cerut = False
-		self._comanda = None
-		self._hotplug = False
-
-	def _porneste(self):
-		if self._fir is None:
-			fir = threading.Thread(target=self._lucru, name="hds-partea-doua-stare", daemon=True)
-			fir.start()
-			self._fir = fir
-
-	def invalideaza(self, *args):
-		with self._cond:
-			self._generatie += 1
-			self._date = None
-			self._pana = 0
-			self._cerut = True
-			self._cond.notify_all()
-
-	def hotplug(self):
-		# Harddisk este deja initializat de sesiune. Nu-l importam pe calea web.
-		m = sys.modules.get("Components.Harddisk")
-		lista = getattr(getattr(m, "harddiskmanager", None), "on_partition_list_change", None)
-		if not self._hotplug and lista is not None:
-			lista.append(self.invalideaza)
-			self._hotplug = True
-
-	def citeste(self):
-		with self._cond:
-			if self._date is None or time.monotonic() >= self._pana:
-				self._cerut = True
-				self._porneste()
-				self._cond.notify_all()
-				return {"in_pregatire": True, "candidati": []}
-			return copy.deepcopy(self._date)
-
-	def comanda(self, functie):
-		with self._cond:
-			if self._comanda is not None:
-				raise RuntimeError("comanda deja rezervata")
-			self._generatie += 1
-			self._date = None
-			self._comanda = functie
-			self._porneste()
-			self._cond.notify_all()
-
-	def oferta(self):
-		# Numai lucratorul ofertei asteapta, nici GUI si nici reactorul.
-		with self._cond:
-			while True:
-				d = self.citeste()
-				if not d.get("in_pregatire"):
-					refuzate = dict(self._refuzuri)
-					break
-				self._cond.wait()
-		d["candidati"] = [c for c in d.get("candidati", [])
-			if trebuieIntrebat(dict(d, candidati=[c]), refuzate.get(c.get("ident"), 0))]
-		return d
-
-	def _lucru(self):
-		while True:
-			with self._cond:
-				while not self._cerut and self._comanda is None and not self._oprit:
-					self._cond.wait()
-				if self._oprit:
-					return
-				comanda, self._comanda = self._comanda, None
-				generatie = self._generatie
-				self._cerut = False
-			if comanda is not None:
-				comanda()
-				continue
-			try:
-				# Un stick schimbat fara tic intermediar la acelasi punct cere UUID nou.
-				_identStickuri.clear()
-				d = stare()
-				r = refuzuri()
-				d["in_pregatire"] = False
-			except Exception:
-				d = {"in_pregatire": False, "eroare_citire": True, "candidati": []}
-				r = {}
-			with self._cond:
-				if generatie == self._generatie:
-					self._date, self._refuzuri = d, r
-					self._pana = time.monotonic() + self.PROASPAT_S
-					# Ticurilor din timpul aceleiasi citiri le ajunge acest rezultat.
-					self._cerut = False
-				self._cond.notify_all()
-
-
-_inventar = Inventar()
-
-
-def invalideazaStarea():
-	_inventar.invalideaza()
-
-
-def ofertaFundal():
-	return _inventar.oferta()
-
-
 def starePublica():
-	_inventar.hotplug()
-	d = _inventar.citeste()
+	d = stare()
 	d.update(ocupat=lucrare.ocupat, mesaj=_t(lucrare.mesaj), bine=lucrare.bine, limita=_t(MESAJ_LIMITA))
 	d["stick_unic"] = candidatUnic(d)
 	d["actiune_unic"] = (_t("Folosește stickul %s") % d["stick_unic"]["punct"]) if d["stick_unic"] else ""
 	d["explicatie_stick"] = _t(MESAJ_STICK_NECESAR) if d.get("descris") else ""
 	if d.get("legat") and not d.get("montat"):
 		d["mesaj"] = _t(MESAJ_LIPSA)
-	if d.get("in_pregatire") or d.get("eroare_citire"):
-		d["mesaj"] = (d["mesaj"] if lucrare.ocupat and d["mesaj"] else _t("Se pregătește starea părții a doua...")) if d.get("in_pregatire") else _t("Starea părții a doua nu a putut fi citită. Încearcă recitirea.")
-		d["limita"] = ""
-	elif not d.get("descris"):
+	if not d.get("descris"):
 		d["mesaj"] = _t("Partea a doua se foloseste numai cu imaginea de baza in memoria interna mica.")
 		d["limita"] = ""
 	return d

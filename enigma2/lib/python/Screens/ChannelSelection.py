@@ -5,7 +5,6 @@ import weakref
 from Tools.Profile import profile
 
 from .Screen import Screen
-from Components.HdsListaCuVideo import ListaCuVideo
 from Components.Button import Button
 from Components.ServiceList import ServiceList
 from Components.ActionMap import NumberActionMap, ActionMap, HelpableActionMap
@@ -115,31 +114,6 @@ OFF = 0
 EDIT_BOUQUET = 1
 EDIT_ALTERNATIVES = 2
 
-def hdsSetareSatelitDirect():
-	"""Setare locala listei; ConfigSubsection incarca si valoarea salvata anterior."""
-	el = getattr(config.usage, "hds_satelit_direct", None)
-	if el is None:
-		from Components.config import ConfigYesNo
-		el = config.usage.hds_satelit_direct = ConfigYesNo(default=False)
-	return el
-
-
-def hdsSatelitDirect():
-	try:
-		return bool(hdsSetareSatelitDirect().value)
-	except ImportError:
-		return False
-
-
-def hdsDosarCanaleSatelit(ref):
-	"""Numai dosarul DVB Canale al unui satelit, nu furnizori, relee sau alte surse."""
-	if ref is None or not ref.valid() or not ref.flags & eServiceReference.isDirectory:
-		return False
-	cale = ref.getPath()
-	return (0 <= ref.getUnsignedData(4) >> 16 < 3600 and hds_e_loc_de_satelit(cale)
-		and "FROM" not in cale and hds_fel_extra(cale) is None)
-
-
 def primaMare(text):
 	"""Randul meniului listei cu prima litera mare: traducerile vechi ale randurilor incep cu litera mica in multe limbi
 	(ro, en, fr, es, ru, tr...), iar randurile noi ale imaginii cu mare. In turca i mic devine I cu punct."""
@@ -225,7 +199,7 @@ class ChannelContextMenu(Screen):
 				if inBouquetRootList:
 					menu.append(ChoiceEntryComponent(text = (_("Creează buchet nou"), self.hdsBuchetNou)))
 					# 0.7.6 (RBC, Pete29871 LinuxSat 164155): buchetul de sub cursor redenumit direct, fara drumul prin
-					# Editor (Components/HdsRedenumireBuchet.py, aceeasi functie ca editorul; in web: /channels)
+					# Editor (Components/HdsRedenumireBuchet.py, aceeasi functie ca editorul; in web: /canale)
 					if hds_buchet_de_redenumit(current):
 						menu.append(ChoiceEntryComponent(text = (_("Redenumește buchetul"), self.hdsRedenumesteBuchet)))
 				menu.append(ChoiceEntryComponent(text = (_("Editor"), self.hdsEditor)))
@@ -242,7 +216,7 @@ class ChannelContextMenu(Screen):
 				except Exception as e:
 					print("[ChannelContextMenu] arhiva: %s" % type(e).__name__)
 			# 0.7.5 (LCS, orion_bilo, peretele LinuxSat 7480): canalul de pornire ales cu o apasare, pe canalul de sub cursor
-			# (Components/HdsListaSetari.py; in web: /channels); pe canalul ales deja, randul il scoate
+			# (Components/HdsListaSetari.py; in web: /canale); pe canalul ales deja, randul il scoate
 			if current.valid() and not current.flags & (eServiceReference.isDirectory | eServiceReference.isMarker):
 				try:
 					from Components.HdsListaSetari import e_canal_pornire
@@ -253,14 +227,11 @@ class ChannelContextMenu(Screen):
 				except Exception as e:
 					print("[ChannelContextMenu] canalul de pornire: %s" % type(e).__name__)
 				# 0.8.0 (FX1, AS203): the channel under the cursor renamed directly, without the way through the Editor
-				menu.append(ChoiceEntryComponent(text = (_("Channel reference and picon"), self.hdsReferintaCanal)))
-				# (Components/HdsRedenumireCanal.py, the editor's functions; web: /channel-editor)
+				# (Components/HdsRedenumireCanal.py, the editor's functions; web: /editor-canale)
 				if hds_editor_disponibil():
 					menu.append(ChoiceEntryComponent(text = (_("Redenumește canalul"), self.hdsRedenumesteCanal)))
 			# 0.7.5 (LCS, Ozgur e-mailul 6323): tot aspectul listei intr-un ecran, la vedere (data/setup.xml hds_lista_canale)
 			menu.append(ChoiceEntryComponent(text = (_("Setări"), self.hdsSetari)))
-			menu.append(ChoiceEntryComponent(text = (_("Deschide direct canalele satelitului: %s") %
-				(_("Da") if hdsSatelitDirect() else _("Nu")), self.hdsAlegeSatelitDirect)))
 
 		if not (current_sel_path or current_sel_flags & (eServiceReference.isDirectory|eServiceReference.isMarker)):
 			append_when_current_valid(current, menu, (_("show transponder info"), self.showServiceInformations), level = 2)
@@ -345,7 +316,7 @@ class ChannelContextMenu(Screen):
 						append_when_current_valid(current, menu, (_("abort alternatives edit"), self.bouquetMarkAbort), level = 0)
 
 		self.hdsMeniuAvansat = []
-		if csel.bouquet_mark_edit == OFF and not csel.movemode and not config.usage.hds_lista_actiuni_directe.value:
+		if csel.bouquet_mark_edit == OFF and not csel.movemode:
 			# Operatiile vechi raman disponibile impreuna; Editor este drumul principal.
 			operatii = (self.toggleMoveMode, self.showMarkerInputBox, self.bouquetMarkStart,
 				self.editAlternativeServices, self.showAlternativeServices, self.removeAlternativeServices,
@@ -364,9 +335,6 @@ class ChannelContextMenu(Screen):
 		menu.append(ChoiceEntryComponent(text = (primaMare(_("back")), self.cancelClick)))
 		self.hdsMeniuPrincipal = menu
 		self["menu"] = ChoiceList(menu)
-		# Sursele cerute de temele meniului. Numai albastru are aici o actiune colorata.
-		for culoare in ("red", "green", "yellow", "blue"):
-			self["key_" + culoare] = StaticText(_("Picture in Picture") if culoare == "blue" and self.pipAvailable else "")
 
 	def hdsAvansat(self):
 		self.hdsIndexPrincipal = self["menu"].getSelectedIndex()
@@ -428,17 +396,6 @@ class ChannelContextMenu(Screen):
 		from Screens.Setup import Setup
 		self.session.openWithCallback(lambda *a: self.close(False), Setup, "hds_lista_canale")
 
-	def hdsAlegeSatelitDirect(self):
-		from Screens.ChoiceBox import ChoiceBox
-		def ales(rand):
-			if rand is not None:
-				el = hdsSetareSatelitDirect()
-				el.value = rand[1]
-				el.save()
-				self.close(False)
-		self.session.openWithCallback(ales, ChoiceBox, title=_("Deschide direct canalele satelitului"),
-			list=[(_("Nu"), False), (_("Da"), True)], selection=1 if hdsSatelitDirect() else 0)
-
 	def hdsPornire(self, ref_text):
 		"""0.7.5 (LCS): receptorul porneste de acum pe canalul `ref_text` ("" = inapoi la ultimul canal urmarit)."""
 		from Components.HdsListaSetari import alege_canal_pornire
@@ -459,17 +416,6 @@ class ChannelContextMenu(Screen):
 
 	def showServiceInformations(self):
 		self.session.open( ServiceInfo, self.csel.getCurrentSelection() )
-
-	def hdsReferintaCanal(self):
-		from Tools.PiconResolver import nume_sigle
-		ref = self.csel.getCurrentSelection()
-		if not ref or not ref.valid() or ref.flags & (eServiceReference.isDirectory | eServiceReference.isMarker):
-			return
-		# The DVB fields identify the logo; an IPTV URL can contain credentials.
-		text = ":".join(ref.toString().split(":")[:10]) + ":"
-		nume = nume_sigle(text)
-		self.session.open(MessageBox, _("Channel reference: %s") % text + "\n\n" +
-			(_("Picon filename: %s") % (nume[0] + ".png") if nume else ""), MessageBox.TYPE_INFO)
 
 	def showBouquetInputBox(self):
 		self.session.openWithCallback(self.bouquetInputCallback, InputBox, title=_("Please enter a name for the new bouquet"), text="bouquetname", maxSize=False, visible_width = 56, type=Input.TEXT)
@@ -637,7 +583,6 @@ class ChannelContextMenu(Screen):
 
 class SelectionEventInfo:
 	def __init__(self):
-		from Components import HdsListaSetari
 		self["ServiceEvent"] = ServiceEvent()
 		self["Service"] = ServiceEvent()
 		self["Event"] = ServiceEvent()
@@ -649,10 +594,6 @@ class SelectionEventInfo:
 		self.timer = eTimer()
 		self.timer.callback.append(self.updateEventInfo)
 		self.onShown.append(self.updateEventInfo)
-		for el in (config.usage.hds_lista_rand_tehnic, config.usage.hds_lista_panou_stanga):
-			el.addNotifier(self.hdsPanouAlegere, initial_call=False)
-		self.onClose.append(self.hdsInchidePanouAlegere)
-		self.hdsPastreazaRezumat = True
 
 	def __selectionChanged(self):
 		if self.execing:
@@ -666,125 +607,11 @@ class SelectionEventInfo:
 		self["ServiceEvent"].newService(panou)
 		self["Service"].newService(panou)
 		self["Event"].newService(panou)
-		panou_epg = getattr(self, "_hdsComponenteTema", {}).get("epglist")
-		if panou_epg is not None:
-			panou_epg.setService(cur)
 		self.hdsPuneTransponderul(cur)
 		if getattr(self, "hdsCapPornit", False):
 			self.hdsPuneFelul(cur)
 		if getattr(self, "hdsFavPornit", False):
 			self.hdsFavEticheta(cur)
-		self.hdsPanouAlegere()
-
-	def hdsInchidePanouAlegere(self):
-		for el in (config.usage.hds_lista_rand_tehnic, config.usage.hds_lista_panou_stanga):
-			el.removeNotifier(self.hdsPanouAlegere)
-		self.__dict__.pop("_hdsPanouGeometrie", None)
-		self.__dict__.pop("_hdsPanouAplicat", None)
-		self.__dict__.pop("_hdsPanouSemn", None)
-		self.__dict__.pop("_hdsPanouRapidSemn", None)
-		self.__dict__.pop("_hdsPanouMonitor", None)
-		rezumat = self.__dict__.pop("_hdsRezumat", None)
-		if rezumat is not None:
-			rezumat.doClose()
-
-	def hdsPanouAlegere(self, element=None):
-		"""Reface panoul numai la schimbarea optiunilor, a widgeturilor sau a geometriei temei."""
-		from enigma import ePoint, eSize
-		tehnic = config.usage.hds_lista_rand_tehnic.value
-		stanga = config.usage.hds_lista_panou_stanga.value
-		renderere = tuple((r, getattr(r, "instance", None)) for r in getattr(self, "renderer", ()))
-		lista = getattr(getattr(self, "servicelist", None), "instance", None)
-		lista_box = None
-		if lista is not None and stanga and not tehnic:
-			p, size = lista.position(), lista.size()
-			lista_box = (p.x(), size.width())
-		fereastra = getattr(self, "instance", None)
-		dimensiune = None
-		if fereastra is not None:
-			size = fereastra.size()
-			dimensiune = (size.width(), size.height())
-		rapid = (tehnic, stanga, renderere, lista_box, dimensiune)
-		if self.__dict__.get("_hdsPanouRapidSemn") == rapid:
-			# Fara deplasare, numai descrierile si randul tehnic cer rearanjare.
-			# Cu deplasare, tema poate muta orice widget peste marginea panoului.
-			for r in self.__dict__.get("_hdsPanouMonitor", ()):
-				inst = r.instance
-				p, size = inst.position(), inst.size()
-				if self._hdsPanouAplicat.get(r) != (inst, (p.x(), p.y(), size.width(), size.height())):
-					break
-			else:
-				return
-		geometrie = self.__dict__.setdefault("_hdsPanouGeometrie", {})
-		aplicat = self.__dict__.setdefault("_hdsPanouAplicat", {})
-		actual = {}
-		for renderer, inst in renderere:
-			if inst is not None:
-				p, size = inst.position(), inst.size()
-				box = (p.x(), p.y(), size.width(), size.height())
-				actual[renderer] = (inst, box)
-				vechi = aplicat.get(renderer)
-				if vechi is None or vechi[0] is not inst:
-					geometrie[renderer] = box
-				elif vechi[1] != box:
-					# Tema poate schimba numai latimea unui panou deja mutat/extins de noi.
-					geometrie[renderer] = tuple(v if v != ultim else baza
-						for v, ultim, baza in zip(box, vechi[1], geometrie[renderer]))
-		for renderer in list(geometrie):
-			if renderer not in actual:
-				del geometrie[renderer]
-				aplicat.pop(renderer, None)
-		semn = (tehnic, stanga, tuple(actual.items()), lista_box)
-		if self.__dict__.get("_hdsPanouSemn") == semn:
-			self._hdsPanouRapidSemn = rapid
-			return
-		descrieri, tehnice = [], []
-		for renderer, (inst, box) in actual.items():
-			# Aceeasi referinta hraneste si pictograma: optiunea randului tehnic priveste textul.
-			referinta_text = not any(c.__name__ == "Picon" for c in type(renderer).__mro__)
-			source, seen, desc, tech = renderer, set(), False, False
-			while source is not None and id(source) not in seen:
-				seen.add(id(source))
-				arg = getattr(source, "converter_arguments", "")
-				name = type(source).__name__
-				desc |= name == "EventName" and arg in ("FullDescription", "ExtendedDescription")
-				tech |= source is self.get("hdsTpAles") or (referinta_text and name == "ServiceName" and arg == "Reference")
-				source = getattr(source, "source", None)
-			if desc:
-				descrieri.append(renderer)
-			if tech:
-				tehnice.append(renderer)
-		if not descrieri:
-			self._hdsPanouSemn = semn
-			self._hdsPanouRapidSemn = rapid
-			self._hdsPanouMonitor = ()
-			return
-		left = min(geometrie[r][0] for r in descrieri)
-		shift = 0
-		if lista_box is not None:
-			shift = min(32, max(0, left - lista_box[0] - lista_box[1] - 8))
-		for renderer, (x, y, w, h) in list(geometrie.items()):
-			inst = getattr(renderer, "instance", None)
-			if inst is None:
-				continue
-			nx = x - shift if x >= left else x
-			if actual[renderer][1][:2] != (nx, y):
-				inst.move(ePoint(nx, y))
-			if renderer in tehnice:
-				(renderer.show if tehnic else renderer.hide)()
-			if renderer in descrieri:
-				bottom = max([y + h] + [geometrie[r][1] + geometrie[r][3] for r in tehnice
-					if abs(geometrie[r][0] - x) <= 64 and geometrie[r][1] >= y + h])
-				h = h if tehnic else bottom - y
-				if actual[renderer][1][2:] != (w, h):
-					inst.resize(eSize(w, h))
-				layout = getattr(renderer, "_layout", None)
-				if layout is not None:
-					layout()
-			aplicat[renderer] = (inst, (nx, y, w, h))
-		self._hdsPanouSemn = (tehnic, stanga, tuple((r, aplicat[r]) for r in actual), lista_box)
-		self._hdsPanouRapidSemn = rapid
-		self._hdsPanouMonitor = tuple(actual) if shift else tuple(dict.fromkeys(descrieri + tehnice))
 
 	def hdsPuneTransponderul(self, ref):
 		"""Randul transponderului canalului ales (sursa hdsTpAles); o eroare lasa randul gol, lista merge mai departe."""
@@ -802,20 +629,10 @@ class SelectionEventInfo:
 
 class ChannelSelectionEPG:
 	def __init__(self):
-		# INFO (si EPG, aceeasi actiune in keymap.xml) trece prin infoKeyPressed, numele din OE-Alliance pe care il leaga
-		# pluginurile de ghid ale temelor (AIFury / FuryEPG: "ChannelSelection has no attribute infoKeyPressed", Wlad,
-		# forumul 948, TODO 16.11 FUR). Metoda se cauta la fiecare apasare, ca o legare facuta de plugin dupa deschiderea
-		# listei sa se vada; fara plugin, INFO deschide ghidul canalului, ca pana acum.
 		self["ChannelSelectEPGActions"] = ActionMap(["ChannelSelectEPGActions"],
 			{
-				"showEPGList": self.hdsTastaGhid,
+				"showEPGList": self.showEPGList,
 			})
-
-	def hdsTastaGhid(self):
-		self.infoKeyPressed()
-
-	def infoKeyPressed(self):
-		self.showEPGList()
 
 	def showEPGList(self):
 		hdsCapLaLista(self)
@@ -879,7 +696,7 @@ class ChannelSelectionEdit:
 
 	def getMutableList(self, root=eServiceReference()):
 		from Components import HdsReparaBuchete as R
-		if R.lucreaza():
+		if R._LUCRU is not None:
 			return None
 		if not self.mutableList is None:
 			return self.mutableList
@@ -921,7 +738,7 @@ class ChannelSelectionEdit:
 
 	def addAlternativeServices(self):
 		from Components import HdsReparaBuchete as R
-		if R.lucreaza():
+		if R._LUCRU is not None:
 			return
 		cur_service = ServiceReference(self.getCurrentSelection())
 		root = self.getRoot()
@@ -957,7 +774,7 @@ class ChannelSelectionEdit:
 
 	def addBouquet(self, bName, services):
 		from Components import HdsReparaBuchete as R
-		if R.lucreaza():
+		if R._LUCRU is not None:
 			return
 		serviceHandler = eServiceCenter.getInstance()
 		mutableBouquetList = serviceHandler.list(self.bouquet_root).startEdit()
@@ -1003,7 +820,7 @@ class ChannelSelectionEdit:
 
 	def removeAlternativeServices(self):
 		from Components import HdsReparaBuchete as R
-		if R.lucreaza():
+		if R._LUCRU is not None:
 			return
 		cur_service = ServiceReference(self.getCurrentSelection())
 		root = self.getRoot()
@@ -1026,7 +843,7 @@ class ChannelSelectionEdit:
 
 	def removeBouquet(self):
 		from Components import HdsReparaBuchete as R
-		if R.lucreaza():
+		if R._LUCRU is not None:
 			return
 		if self.hdsDezleagaBuchet(sterge=True):
 			return
@@ -1057,7 +874,7 @@ class ChannelSelectionEdit:
 #  multiple marked entry stuff ( edit mode, later multiepg selection )
 	def startMarkedEdit(self, type):
 		from Components import HdsReparaBuchete as R
-		if R.lucreaza():
+		if R._LUCRU is not None:
 			return
 		self.savedPath = self.servicePath[:]
 		if type == EDIT_ALTERNATIVES:
@@ -1195,7 +1012,7 @@ class ChannelSelectionEdit:
 				self.bouquetNumOffsetCache = { }
 		else:
 			from Components import HdsReparaBuchete as R
-			if R.lucreaza():
+			if R._LUCRU is not None:
 				return
 			self.mutableList = self.getMutableList()
 			self.movemode = True
@@ -1348,13 +1165,6 @@ def hds_numar_canale(serviceHandler, ref):
 	se numara, ca in OE-Alliance). O singura lista din C++ (getContent "S": referintele ca text, al doilea camp e flags), nu un
 	apel getNext/valid/flags pe fiecare canal: la buchetele mari de internet (zeci de mii de randuri) bucla veche tinea firul
 	interfetei 10 s (raportul 2136)."""
-	try:
-		from enigma import hdsNumarCanale
-		n = hdsNumarCanale(ref)
-		if n >= 0:
-			return n
-	except Exception:
-		pass
 	lista = serviceHandler.list(ref)
 	if lista is None:
 		return 0
@@ -1402,8 +1212,7 @@ def hds_stare_numerotare_la_zi(cache):
 
 # HDSatelit 0.7.6 (LP2): metodele eDVBDB care schimba buchetele din memorie: reincarcarea si apelurile interfetei comune a
 # pluginurilor (lib/dvb/db.h: addOrUpdateBouquet, appendServicesToBouquet, removeBouquet schimba buchetele fara reloadBouquets)
-HDS_SCHIMBA_BUCHETELE = ("reloadBouquets", "loadBouquet", "addOrUpdateBouquet", "appendServicesToBouquet", "removeBouquet",
-	"reloadServicelist", "loadServicelist")
+HDS_SCHIMBA_BUCHETELE = ("reloadBouquets", "loadBouquet", "addOrUpdateBouquet", "appendServicesToBouquet", "removeBouquet")
 
 
 def hds_numara_reincarcarile(clasa, nume=HDS_SCHIMBA_BUCHETELE):
@@ -1671,9 +1480,6 @@ HDS_SEMN_INCHIS = "+"
 HDS_SEMN_DESCHIS = u"\u2212"
 # primul rand al listei pe sateliti: un marcaj cu nume (nu se intra in el si nucleul nu il citeste niciodata ca lista)
 HDS_REF_TOATE = "1:64:0:0:0:0:0:0:0:0:"
-# PRF0212C: dupa atat de la facerea listei, radacina ei se pune in repaus (ChannelSelection.hdsPregatesteLista): dupa API,
-# indexul canalelor (~150 s pe .129) si ghidul IPTV din copie; la 60 s cadea in fereastra pornirii (API3 87 s fata de 66)
-HDS_PREGATIRE_LISTA_MS = 300000
 # randul unei pozitii numai cu radio in lista TV: tot un marcaj cu nume, unul pe pozitie (nu se intra in el)
 HDS_REF_NUMAI_RADIO = "1:64:%X:0:0:0:0:0:0:0:"
 HDS_LAMEDB = "/etc/enigma2/lamedb"
@@ -2118,57 +1924,12 @@ def hdsEtichetaBuchete():
 	return _("Buchete") if config.usage.multibouquet.value else _("Favourites")
 
 
-class ChannelSelectionBase(ListaCuVideo, Screen):
-	hdsListeOptionale = ("epglist",)
-
-	def hdsPregatesteComponenteTema(self, nume):
-		cerute = set(nume).intersection(("epglist", "searchchar"))
-		proprii = getattr(self, "_hdsComponenteTema", None)
-		if proprii is None and not cerute:
-			return
-		if proprii is None:
-			proprii = self._hdsComponenteTema = {}
-		for cheie, componenta in list(proprii.items()):
-			if cheie not in cerute or self.get(cheie) is not componenta:
-				if componenta.instance is not None:
-					componenta.GUIdelete()
-				componenta.destroy()
-				if self.get(cheie) is componenta:
-					del self[cheie]
-				del proprii[cheie]
-		if cerute:
-			from Components.HdsPanouGhidTema import ListaGhidTema, LiteraCautareTema
-			for cheie, fabrica in (("epglist", ListaGhidTema), ("searchchar", LiteraCautareTema)):
-				if cheie in cerute and cheie not in self:
-					componenta = self[cheie] = proprii[cheie] = fabrica()
-					if cheie == "epglist":
-						componenta.setService(self.getCurrentSelection())
-
-	def hdsLiteraTema(self, litera):
-		componenta = getattr(self, "_hdsComponenteTema", {}).get("searchchar")
-		if componenta is not None:
-			componenta.alege(litera)
+class ChannelSelectionBase(Screen):
 	# numele cerut de pluginuri: zap-ul in fereastra PiP
 	dopipzap = False
 
-	def setTitle(self, title, showPath=True):
-		Screen.setTitle(self, title, showPath)
-		sursa = self.get("screen_path")
-		if sursa is not None:
-			nume = []
-			if showPath:
-				for ref in (getattr(self, "servicePath", None) or ())[-12:]:
-					try:
-						text = self.getServiceName(ref)
-					except Exception:
-						continue
-					if text and (not nume or text != nume[-1]):
-						nume.append(text)
-			sursa.setText(" / ".join(nume))
-
 	def __init__(self, session):
 		Screen.__init__(self, session)
-		self["screen_path"] = StaticText("")
 		self.setTitle(_("Channel Selection"))
 
 		self["key_red"] = Button(_("All"))
@@ -2222,7 +1983,6 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		# lista unei retele (hdsReteaLaZi): hdsGeneratieRetea = versiunea fisierului retelelor de la umplere; cat lista e
 		# in fata, fisierul se priveste la fiecare HDS_VEGHE_RETEA_MS (o scanare noua, un fisier pus de mana)
 		self.hdsGeneratieRetea = None
-		self.hdsGeneratieBuchet = getattr(hds_stare_numerotare_la_zi, "versiune", 0)
 		self.hdsCeasRetea = eTimer()
 		self.hdsCeasRetea.callback.append(self.hdsVegheRetea)
 		self.onExecBegin.append(self.hdsPornesteVeghea)
@@ -2252,8 +2012,6 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		self.recallBouquetMode()
 
 	def getBouquetNumOffset(self, bouquet):
-		if getattr(config.usage, "alternative_number_mode", None) and config.usage.alternative_number_mode.value:
-			return 0
 		# fara grupa (lista goala, scanare in curs): pluginurile afisajului, ca VFDControl, cer totusi numarul
 		if bouquet is None or not config.usage.multibouquet.value:
 			return 0
@@ -2275,12 +2033,6 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		InfoBarGenerics.zapToNumber si fereastra cifrelor (hdsCanalDupaNumar), cu numerotarea din bouquetNumOffsetCache (aceeasi
 		ca numerele din lista). -> (referinta sau None, buchetul sau None)."""
 		serviceHandler = eServiceCenter.getInstance()
-		if getattr(config.usage, "alternative_number_mode", None) and config.usage.alternative_number_mode.value:
-			root = self.getRoot()
-			if root is None:
-				return None, None
-			ref, _rest = hds_canal_in_buchet(serviceHandler, root, numar)
-			return ref, root
 		if not config.usage.multibouquet.value:
 			ref, _rest = hds_canal_in_buchet(serviceHandler, self.bouquet_root, numar)
 			return ref, self.bouquet_root
@@ -2509,14 +2261,10 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 				return True
 		return False
 
-	def showSatellites(self, changeMode=False):
+	def showSatellites(self):
 		"""Tasta VERDE si pastila „Sateliți” din capul listei: lista clasica a satelitilor, toti inchisi (si cel al
 		canalului de acum), cu cursorul pe randul satelitului canalului de acum; OK deschide unul. Deschiderea listei
-		si intoarcerea dintr-un dosar raman cu satelitul canalului de acum deschis (hdsArataSateliti).
-		changeMode: argumentul din OE-Alliance (acolo, pe lista satelitilor deja deschisa, schimba forma randurilor).
-		Pluginurile scrise pentru OE-Alliance il trimit (FreeChannels, FreeChannelsUi: showSatellites(self, changeMode));
-		fara el cadeau cu TypeError (ASF0312A, 03.12.2026, un tester cu SF8008). Lista noastra are o singura forma: a doua apasare pe
-		lista satelitilor deschisa le inchide pe toate, ca mai sus, deci argumentul se primeste si atat."""
+		si intoarcerea dintr-un dosar raman cu satelitul canalului de acum deschis (hdsArataSateliti)."""
 		self.hdsArataSateliti(inchise=True)
 
 	def hdsArataSateliti(self, inchise=False):
@@ -2724,24 +2472,10 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		"""Locurile acestei liste (TV sau radio), cu pozitia lor. O extensie dezinstalata isi pierde aici randul si buchetele."""
 		try:
 			from Components import HdsLocuriLista as L
-			L.pregateste(getattr(self, "hdsLocuriActualizate", None))
 			return [(HDS_POZ_LOC + i, d) for i, d in enumerate(L.locuri(self.hdsModLoc())[:HDS_LOCURI_MAX])]
 		except Exception as e:
 			print("[ChannelSelection] locurile extensiilor: %s" % e)
 			return [ ]
-
-	def hdsLocuriActualizate(self):
-		"""Fotografia registrului a sosit; aceeasi radacina si acelasi cursor raman in fata."""
-		if not self.execing or getattr(self, "movemode", False) or getattr(self, "bouquet_mark_edit", OFF) != OFF:
-			return
-		cursor = self.getCurrentSelection()
-		self.servicelist.hdsSemne()
-		if self.hdsPeRadacinaSateliti():
-			self.hdsRefaSateliti(cursor=cursor)
-		elif self.hdsPeListaBuchetelor():
-			self.setRoot(self.getRoot())
-			if cursor is not None and cursor.valid():
-				self.setCurrentSelection(cursor)
 
 	def hdsAnteteLocuri(self):
 		# o problema a unei extensii nu strica lista: se reface la fiecare deschidere
@@ -2762,7 +2496,6 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 	def hdsSemnLocuri(self):
 		try:
 			from Components import HdsLocuriLista as L
-			L.pregateste(getattr(self, "hdsLocuriActualizate", None))
 			return L.semnatura(self.hdsModLoc())
 		except Exception:
 			return None
@@ -3216,10 +2949,6 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		poz = self.hdsLocAntet(cur)
 		if poz is None:
 			return False
-		if hdsSatelitDirect() and hdsDosarCanaleSatelit(cur):
-			if not self.pathChangeDisabled:
-				self.enterPath(cur)
-			return True
 		if poz == HDS_POZ_IPTV and not self.hdsIptvAreSurse():
 			self.hdsDeschideIptv()
 			return True
@@ -3325,11 +3054,6 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 	def hdsPeRadacinaSateliti(self):
 		return len(self.servicePath) == 1 and self.servicePath[0] == eServiceReference(self.hdsSatelitiRefStr())
 
-	def hdsPeSatelitDirect(self, cale=None):
-		cale = self.servicePath if cale is None else cale
-		return (len(cale) == 2 and cale[0] == eServiceReference(self.hdsSatelitiRefStr())
-			and hdsDosarCanaleSatelit(cale[1]) and hdsSatelitDirect())
-
 	def hdsAreCanale(self, ref):
 		try:
 			return hds_lista_are_canale(eServiceCenter.getInstance(), ref)
@@ -3361,9 +3085,7 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		# un loc din „Sateliți” tinut minte de lista dinainte („Sateliți;<satelit> - Canale;”, si furnizorii
 		# sau canalele noi ale satelitului) deschide lista pe grupe, cu locul canalului deschis; dosarele DAB+ / DVB-T2
 		# din satelit si "Transponder curent" raman drumuri pe doua niveluri
-		direct = self.hdsPeSatelitDirect([eServiceReference(c) for c in cale]) if cale else False
-		if cale is None or eServiceReference(cale[-1]) == sateliti or (not direct and
-				(eServiceReference(cale[0]) == sateliti and any(hds_e_loc_de_satelit(eServiceReference(c).getPath()) for c in cale[1:]))):
+		if cale is None or eServiceReference(cale[-1]) == sateliti or 				(eServiceReference(cale[0]) == sateliti and any(hds_e_loc_de_satelit(eServiceReference(c).getPath()) for c in cale[1:])):
 			if cale is None:
 				print("[ChannelSelection] locul tinut minte e gol, lipseste sau nu are canale: deschid Sateliti")
 			self.hdsDeschideSateliti()
@@ -3548,14 +3270,12 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 			return
 		unichar = self.numericalTextInput.getKey(number)
 		if len(unichar.encode("utf-8")) == 1:
-			self.hdsLiteraTema(unichar)
 			self.servicelist.moveToChar(unichar)
 
 	def keyAsciiCode(self):
 		hdsCapLaLista(self)
 		unichar = chr(getPrevAsciiCode())
 		if len(unichar.encode("utf-8")) == 1:
-			self.hdsLiteraTema(unichar)
 			self.servicelist.moveToChar(unichar)
 
 	def getRoot(self):
@@ -3625,7 +3345,7 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 
 	def hdsCifreLaNumar(self):
 		"""0.7.8 (NUM1, tamiciav7, LinuxSat 232449 #501006, Octagon SF8008 0.7.7): config.usage.hds_lista_cifre_numar
-		(Components/HdsListaSetari, Setari lista de canale si web /settings?id=hds_lista_canale). Da: cifrele din lista duc
+		(Components/HdsListaSetari, Setari lista de canale si web /setari?id=hds_lista_canale). Da: cifrele din lista duc
 		cursorul la canalul cu acel numar (aceeasi numerotare ca in lista si ca pe bara). Nu (din fabrica, ca pana acum):
 		cifrele sar la prima litera a tastei (NumericalTextInput). La mutarea unui canal cifrele raman ca pana acum."""
 		s = getattr(config.usage, "hds_lista_cifre_numar", None)
@@ -3695,8 +3415,6 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 					return True
 			if not config.usage.multibouquet.value:
 				return hds_numar_canale(serviceHandler, self.bouquet_root) >= prag
-			if getattr(config.usage, "alternative_number_mode", None) and config.usage.alternative_number_mode.value:
-				return root is not None and hds_numar_canale(serviceHandler, root) >= prag
 			stare = hds_stare_numerotare(self.bouquetNumOffsetCache, serviceHandler, self.bouquet_root)
 			while stare["n"] < prag and stare["i"] < len(stare["buchete"]):
 				hds_numara_urmatorul(self.bouquetNumOffsetCache, serviceHandler, stare)
@@ -3751,9 +3469,6 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		(config.usage.hds_exit_lista, Components/HdsTasteRapide.py; Setări listă de canale si Butoane colorate și taste
 		rapide, pe TV si in web) EXIT inchide lista direct, din orice nivel, ca in OE-Alliance; urcarea ramane pe tasta 0.
 		In mutare si in editare harta editarii ia EXIT inainte (ChannelSelectionEditActionMap), deci acolo nimic nou."""
-		direct = getattr(self, "hdsPeSatelitDirect", None)
-		if direct is not None and direct() and self.hdsInapoi():
-			return
 		if sens_tasta("channel_list", "exit", config=config) != "close_list":
 			urca_iptv = getattr(self, "hdsUrcaDinIptv", None)
 			if urca_iptv is not None and urca_iptv():
@@ -4585,29 +4300,7 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 			HdsReparaBuchete.cerere()
 		except Exception:
 			pass
-		self.hdsBuchetLaZi()
 		self.hdsCeasRetea.start(self.HDS_VEGHE_RETEA_MS, False)
-
-	def hdsBuchetLaZi(self):
-		"""Dupa import/editare din web, buchetul deja deschis primeste continutul nou.
-		Numaratoarea si continutul au memorii diferite. Reface numai la versiune
-		noua, pastreaza canalul ales si amana cat utilizatorul editeaza randuri.
-		"""
-		versiune = getattr(hds_stare_numerotare_la_zi, "versiune", 0)
-		if getattr(self, "hdsGeneratieBuchet", versiune) == versiune:
-			return False
-		if getattr(self, "movemode", False) or getattr(self, "bouquet_mark_edit", OFF) != OFF:
-			return False
-		lista = self.servicelist
-		root = lista.getRoot()
-		# Retelele si radacina Sateliti au propriul constructor al continutului.
-		if root is not None and "FROM BOUQUET" in root.toString():
-			curent = lista.getCurrent()
-			lista.resetRoot()
-			if curent is not None and curent.valid():
-				lista.setCurrent(curent)
-		self.hdsGeneratieBuchet = versiune
-		return True
 
 	def hdsVegheRetea(self):
 		"""Ceasul listei: cat lista e in fata, lista retelei se umple din nou cand fisierul retelelor s-a schimbat; cu
@@ -4615,7 +4308,6 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		if not self.execing:
 			self.hdsCeasRetea.stop()
 			return
-		self.hdsBuchetLaZi()
 		self.hdsReteaLaZi()
 		try:
 			from Components import HdsVarianteCanal as V
@@ -4743,7 +4435,7 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 
 	def hdsArataDosareleInBuchete(self):
 		"""0.7.7 (OBU): setarea "Afișează IPTV și alte liste în Buchete" din Setări listă de canale
-		(config.usage.hds_lista_dosare_buchete, Components/HdsListaSetari.py; in web /settings?id=hds_lista_canale).
+		(config.usage.hds_lista_dosare_buchete, Components/HdsListaSetari.py; in web /setari?id=hds_lista_canale).
 		Da (din fabrica, ca in 0.7.4): lista buchetelor are si dosarul IPTV, dosarele locurilor extensiilor si randurile
 		"Toate canalele", "După satelit", "După furnizor". Nu: numai buchetele (cererea unui tester, forumul 768 #2186);
 		IPTV si locurile raman in "Sateliți", grupele pe pastilele capului si pe tastele colorate."""
@@ -4755,7 +4447,7 @@ class ChannelSelectionBase(ListaCuVideo, Screen):
 		(Components/ServiceList.hdsNumeleBuchetelor), numai cu "Afișează IPTV și alte liste în Buchete" = Nu
 		(hdsArataDosareleInBuchete): radacina "IPTV" si radacinile locurilor adaugate de extensii
 		(Components/HdsLocuriLista.py). Ele sunt locuri in "Sateliți" (antetul IPTV, antetele locurilor), cu grupele sub
-		ele, deci aici dublau fila (cererea unui tester, forumul 768 #2186; pagina web /channels nu are atunci lista IPTV in
+		ele, deci aici dublau fila (cererea unui tester, forumul 768 #2186; pagina web /canale nu are atunci lista IPTV in
 		caseta). Raman legate din index, ca nucleul sa le incarce. Cu Da (din fabrica) nu se ascunde nimic: dupa ce isi pune
 		o lista .m3u, omul o cauta in lista buchetelor (FAV), ca in celelalte imagini Enigma2 (forumul 683 #2961).
 		Aceleasi conditii ca randurile in plus: numai listele imaginii, cu "mai multe buchete", nu in mutare sau in
@@ -5227,10 +4919,6 @@ class ChannelSelection(ChannelSelectionBase, ChannelSelectionEdit, ChannelSelect
 		self.lastChannelRootTimer = eTimer()
 		self.lastChannelRootTimer.callback.append(self.__onCreate)
 		self.lastChannelRootTimer.start(100,True)
-		# PRF0212C: lista primeste radacina si se umple in repaus, dupa pornire, nu la prima tasta (hdsPregatesteLista)
-		self.hdsPregatireTimer = eTimer()
-		self.hdsPregatireTimer.callback.append(self.hdsPregatesteLista)
-		self.hdsPregatireTimer.start(HDS_PREGATIRE_LISTA_MS, True)
 
 		self.history_tv = [ ]
 		self.history_radio = [ ]
@@ -5279,24 +4967,6 @@ class ChannelSelection(ChannelSelectionBase, ChannelSelectionEdit, ChannelSelect
 			self.setModeRadio()
 		else:
 			self.setModeTv()
-
-	def hdsPregatesteLista(self):
-		"""PRF0212C: la pornirea pe „ultimul canal” lista nu are radacina pana la prima folosire (hdsAsiguraRadacina), deci
-		prima tasta umplea lista pe sateliti cu tot ce cere (masurat pe .129: prima deschidere 1,14-1,25 s, urmatoarele
-		0,26-0,50 s). Ca in imaginile OE-Alliance, unde lista se umple la pornire, radacina se pune aici, o data, in repaus,
-		la HDS_PREGATIRE_LISTA_MS dupa facerea ecranului (dupa pornire, index si ghid); nimic daca lista e deja
-		deschisa sau a primit modul intre timp."""
-		try:
-			if getattr(self, "execing", False) or getattr(self, "hdsModPus", False):
-				return
-			inceput = time.time()
-			self.hdsAsiguraRadacina()
-			pregateste = getattr(self.session, "hdsPregatesteRezumat", None)
-			if pregateste is not None:
-				pregateste(self)
-			print("[ChannelSelection] lista pregatita in repaus: %d ms" % ((time.time() - inceput) * 1000))
-		except Exception as e:
-			print("[ChannelSelection] pregatirea listei: %s: %s" % (type(e).__name__, e))
 
 	def hdsLaDeschidere(self):
 		# o grupa ceruta de om chiar acum (FAV, tastele colorate de pe bara): lista ei, nu cautarea redeschisa
@@ -5539,15 +5209,17 @@ class ChannelSelection(ChannelSelectionBase, ChannelSelectionEdit, ChannelSelect
 			if not root or not (root.flags & eServiceReference.isGroup):
 				if self.hdsPrevizualizeaza(ref):
 					return
-				if self.zap(ref=ref) is False:
-					return
+				previzualizat = self.hdsPrevOriginal is not None and \
+					self.session.nav.getCurrentlyPlayingServiceReference() == ref
+				self.zap()
+				self.hdsConfirmaPrevizualizarea(previzualizat)
 				self.asciiOff()
 				# un post de radio (si cel care merge deja) apare pe tot ecranul, cu ecranul radio
 				hds_ecran_radio_dupa_ok()
 				self.close(ref)
 
 	# OKP6 (21.11.2026, yazoo, forum 1936, Vu+ Zero4K): "OK previzualizeaza canalul in lista de canale"
-	# (config.usage.hds_ok_previzualizare, Nu din fabrica; Setari lista de canale, in web /settings?id=hds_lista_canale).
+	# (config.usage.hds_ok_previzualizare, Nu din fabrica; Setari lista de canale, in web /setari?id=hds_lista_canale).
 	# Da: OK scurt porneste canalul ales cu zap(preview_zap=True), lista ramane deschisa; al doilea OK pe canalul care
 	# merge sau OK lung il face canal curent (ultimul canal, istoric) si inchide lista; EXIT care inchide lista intoarce
 	# canalul de dinainte. Controlul parental si conflictele cu inregistrarile raman ale lui playService, ca la orice zap.
@@ -5574,7 +5246,7 @@ class ChannelSelection(ChannelSelectionBase, ChannelSelectionEdit, ChannelSelect
 			return False
 		if self.hdsPrevOriginal is None:
 			self.hdsPrevOriginal = curent if curent is not None else eServiceReference()
-		self.zap(preview_zap=True, ref=ref)
+		self.zap(preview_zap=True)
 		return True
 
 	def hdsConfirmaPrevizualizarea(self, previzualizat):
@@ -5638,37 +5310,30 @@ class ChannelSelection(ChannelSelectionBase, ChannelSelectionEdit, ChannelSelect
 			# canal nu il porneste din nou
 			nref = ref
 		schimbat = False
-		acceptat = True
 		cazut = getattr(self.session.nav, "hdsAcordareCazuta", None)
 		if nref is not None and nref.valid() and (ref is None or ref != nref):
 			self.hdsIntraInSatelitulCanalului(nref)
 			self.new_service_played = True
 			if doPlay and checkParentalControl:
-				acceptat = self.session.nav.playService(nref) != 1
+				self.session.nav.playService(nref)
 			elif doPlay:
-				acceptat = self.session.nav.playService(nref, checkParentalControl=False) != 1
-			schimbat = acceptat
+				self.session.nav.playService(nref, checkParentalControl=False)
+			if not preview_zap:
+				self.saveRoot()
+				self.saveChannel(nref)
+				config.servicelist.lastmode.save()
+				self.addToHistory(nref)
+			schimbat = True
 		elif nref is not None and nref.valid() and doPlay and cazut is not None and cazut() is True:
 			# canalul care ruleaza, dar acordarea lui a cazut (tuner ocupat, fara semnal): OK pe el il porneste din nou
 			# (Navigation._hdsReiaCazut); ultimul canal si istoricul raman cum erau
 			if checkParentalControl:
-				acceptat = self.session.nav.playService(nref) != 1
+				self.session.nav.playService(nref)
 			else:
-				acceptat = self.session.nav.playService(nref, checkParentalControl=False) != 1
-			schimbat = acceptat
-		if acceptat and not preview_zap and nref is not None and nref.valid():
-			# OK confirma si canalul pornit deja de scanare sau de previzualizare.
-			# Acelasi zap din web finalizeaza previzualizarea, fara revenire la EXIT.
-			self.saveRoot()
-			if ref is None or ref != nref or getattr(self, "hdsPrevOriginal", None) is not None or self.lastservice.value != nref.toString():
-				self.saveChannel(nref)
-				config.servicelist.lastmode.save()
-				self.addToHistory(nref)
-			self.hdsPrevOriginal = None
+				self.session.nav.playService(nref, checkParentalControl=False)
+			schimbat = True
 		if recordingHandoff is not None and hasattr(recordingHandoff, "finish"):
 			recordingHandoff.finish(schimbat)
-		if not acceptat:
-			return False
 
 	def hdsZapInPip(self, nref, checkParentalControl=True):
 		"""zap(enable_pipzap=True) cu lista pusa pe PiP: canalul porneste in fereastra mica; ecranul mare, ultimul canal si
@@ -6346,8 +6011,8 @@ class SimpleChannelSelection(ChannelSelectionBase, SelectionEventInfo):
 		ChannelSelectionBase.showAllServices(self)
 		self.hdsListaCeruta()
 
-	def showSatellites(self, changeMode=False):
-		ChannelSelectionBase.showSatellites(self, changeMode)
+	def showSatellites(self):
+		ChannelSelectionBase.showSatellites(self)
 		self.hdsListaCeruta()
 
 	def showProviders(self):
@@ -6393,11 +6058,3 @@ class ChannelSelectionSetup(object):
 	@staticmethod
 	def updateSettings(session, force=False):
 		return None
-
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
-try:
-	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
-except ImportError:
-	pass
-else:
-	_hdsLeagaMasuratori(globals(), ['ChannelSelection.__init__'])

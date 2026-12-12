@@ -7,7 +7,7 @@
 # Trei randuri intr-o fereastra de alegere obisnuita (ChoiceBox, deci tema si tastele ei); OK alege, apoi intrebarea
 # „Repornești interfața acum?”: Da reporneste pe calea sigura (TryQuitMainloop 3), Nu pastreaza pentru urmatoarea
 # pornire. Automată (0.7.7, SK2) = 2K numai pe televizoarele 4K (iesirea 2160p), altfel 1080p; randul ales spune ce
-# foloseste acum. Daca 2K nu porneste, interfata revine singura la 1080p si omul afla de ce. In web: /theme-tv
+# foloseste acum. Daca 2K nu porneste, interfata revine singura la 1080p si omul afla de ce. In web: /tema-tv
 # (tema_tv_web.py).
 
 from Screens.ChoiceBox import ChoiceBox
@@ -26,7 +26,7 @@ class HdsRezolutieTv(ChoiceBox):
 		ales = R.aleasa()
 		# randul de sus al ferestrei are loc de o singura propozitie (proba pe receptorul de probe): ce face Automată, sau
 		# motivul intoarcerii pe 1080p, cand e
-		text = _("Dungi în 2K? Alege Automată sau interfața 1080p.") if R.notaScalare() else _(R.DESCRIERE[R.RAUTO])
+		text = _(R.DESCRIERE[R.RAUTO])
 		refuz = R.citesteRefuz()
 		if refuz:
 			text = R.textRefuz(refuz, _)
@@ -40,7 +40,7 @@ class HdsRezolutieTv(ChoiceBox):
 			self.close(None)
 			return
 		self.session.openWithCallback(self._reporneste, MessageBox,
-			_(mesaj) + ("\n" + _(R.notaScalare()) if R.notaScalare() else "") + "\n" + _("Repornești interfața acum?"), MessageBox.TYPE_YESNO)
+			_(mesaj) + "\n" + _("Repornești interfața acum?"), MessageBox.TYPE_YESNO)
 
 	def _reporneste(self, da):
 		if da:

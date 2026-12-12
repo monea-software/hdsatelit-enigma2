@@ -33,7 +33,7 @@ _NUME_ARG = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 # cel mult atatea argumente la o operatie si atatea semne intr-un argument (dincolo oricum nu trece niciun tipar); un
 # argument poate cere in catalog o margine proprie ("max_semne"), dar niciodata peste MAX_SEMNE_ARG_LUNG (textul
 # concluziilor echipei)
-MAX_ARGUMENTE = 7     # flux: POZITIE FRECVENTA POL RATA ISI PLS COD (multistream, TEH0212A)
+MAX_ARGUMENTE = 4
 MAX_SEMNE_ARG = 256
 MAX_SEMNE_ARG_LUNG = 16384
 
@@ -47,7 +47,6 @@ def N_(text):
 
 # aceleasi texte ca in catalog.json (grupuri si descrierea fiecarei operatii), ca sa fie traduse in cele 13 limbi
 TEXTE_CATALOG = (
-	N_("Observe video PTS for a few seconds and report pauses longer than 150 ms"),
 	N_("legăturile tunerelor, valorile și alegerile driverului, numai citire"),
 	N_('pune la loc buchetele care lipsesc din listă și curăță descrierile orfane, cu copie de siguranță'),
 	N_("Informații"), N_("Semnal"), N_("Jurnale"), N_("Setări"), N_("Probe"),

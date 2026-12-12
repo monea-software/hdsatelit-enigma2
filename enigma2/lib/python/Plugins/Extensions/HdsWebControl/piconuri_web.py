@@ -2,21 +2,21 @@
 # Copyright (C) 2026 moneasoftware.com (Monea Eduard) & hdsatelit.com (HD Satelit)
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# Pagina web "Sigle canale (piconuri)", http://hdsatelit.local/picons: perechea ecranului Screens/HdsPiconuri.py, cu
+# Pagina web "Sigle canale (piconuri)", http://hdsatelit.local/piconuri: perechea ecranului Screens/HdsPiconuri.py, cu
 # aceleasi functii (Components/HdsPiconInstalare.py) si acelasi lucru pe fir (o singura instalare odata, vazuta si pe
 # televizor). Omul scrie adresa unei arhive sau trimite o arhiva din calculator; locul si bifa "Numai canalele din lista
 # mea" ca pe televizor; actualizarea si dezinstalarea. Imaginea nu propune nicio sursa.
 #
-#   GET  /api/picons                                    locurile, locul ales singur, starea lucrului
-#   GET  /api/picons-state                              numai starea lucrului (cererea de la o secunda)
-#   POST /api/picons-address?adresa=&loc=&numai=1        porneste instalarea de la adresa
-#   POST /api/picons-upload?id=&pozitie=&total=&nume=&loc=&numai=1   o bucata a arhivei, octeti bruti in corp
+#   GET  /api/piconuri                                    locurile, locul ales singur, starea lucrului
+#   GET  /api/piconuri-stare                              numai starea lucrului (cererea de la o secunda)
+#   POST /api/piconuri-adresa?adresa=&loc=&numai=1        porneste instalarea de la adresa
+#   POST /api/piconuri-urca?id=&pozitie=&total=&nume=&loc=&numai=1   o bucata a arhivei, octeti bruti in corp
 #                                                         (cel mult HdsPiconInstalare.MAX_BUCATA; limita corpului o pune
 #                                                         _CerereHds din plugin.py, CALE_URCARE_PICON); ultima porneste
-#   POST /api/picons-update?loc=                  aceeasi sursa, acelasi loc
-#   POST /api/picons-uninstall?loc=                 numai siglele puse de noi
-#   POST /api/picons-stop                            opreste instalarea
-#   POST /api/picons-running?da=1|0                     setarea Da/Nu Siglele canalelor (config.usage.hds_piconuri),
+#   POST /api/piconuri-actualizeaza?loc=                  aceeasi sursa, acelasi loc
+#   POST /api/piconuri-dezinstaleaza?loc=                 numai siglele puse de noi
+#   POST /api/piconuri-opreste                            opreste instalarea
+#   POST /api/piconuri-pornite?da=1|0                     setarea Da/Nu Siglele canalelor (config.usage.hds_piconuri),
 #                                                         primul rand si in ecranul de pe televizor (0.7.5, LCF, dorinelu 795)
 # Locul vine numai din lista locurilor (loc_permis): pagina nu poate scrie in alta cale.
 
@@ -39,23 +39,12 @@ def _arg(request, cheie, implicit=b""):
 	return request.args.get(cheie, [implicit])[0].decode("utf-8", "replace")
 
 
-def date(P=None, pornite=None, zone=None, sursa=None):
+def date(P=None):
 	P = P or _modul()
 	lista = P.locuri()
 	for l in lista:
 		l["liber_text"] = P.marime_text(l["liber"])
-	return {"result": True, "locuri": lista, "loc": P.loc_implicit(lista), "stare": P.Lucru.stare(),
-		"sursa": _sursa() if sursa is None else sursa, "pornite": _pornite() if pornite is None else pornite, "zone": _zone() if zone is None else zone}
-
-
-def _sursa():
-	from Components.HdsListaSetari import pictogrameSursa
-	return pictogrameSursa()
-
-
-def _zone():
-	from Components.HdsListaSetari import sigleContext
-	return dict((zona, sigleContext(zona)) for zona in ("bara", "lista"))
+	return {"result": True, "locuri": lista, "loc": P.loc_implicit(lista), "stare": P.Lucru.stare(), "pornite": _pornite()}
 
 
 def _pornite():
@@ -67,10 +56,14 @@ def _pornite():
 		return True
 
 
-def pune_pornite(da, context="general"):
+def pune_pornite(da):
 	"""Da/Nu pe setarea Siglele canalelor, ca primul rand al ecranului Sigle canale; se aplica pe loc (HdsPiconBare)."""
-	from Components.HdsListaSetari import salveazaSigle
-	return salveazaSigle(context, da)
+	from Components.config import config, configfile
+	el = config.usage.hds_piconuri
+	el.value = bool(da)
+	el.save()
+	configfile.save()
+	return bool(el.value)
 
 
 class _Stare(object):
@@ -99,8 +92,7 @@ def rute(baza, resource, modul=None, fabrica_ceas=None):
 	class DateResource(baza):
 		def render_GET(self, request):
 			try:
-				P, pornite, zone, sursa = m(), _pornite(), _zone(), _sursa()
-				return porneste_pe_fir(request, lambda: date(P, pornite, zone, sursa), [False], 30, fabrica_ceas)
+				return self._raspunde(request, date(m()))
 			except Exception as e:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % e, 500)
 
@@ -136,15 +128,7 @@ def rute(baza, resource, modul=None, fabrica_ceas=None):
 
 	class PorniteResource(_Post):
 		def fa(self, P, request):
-			context = _arg(request, b"zona", b"general")
-			if context == "sursa":
-				from Components.HdsListaSetari import salveazaPictogrameSursa
-				salveazaPictogrameSursa(_arg(request, b"da", b"0") == "1")
-				return {"result": True, "sursa": _sursa(), "pornite": _pornite(), "zone": _zone()}
-			if context not in ("bara", "lista", "general"):
-				raise P.Eroare(_t(N_("Zona siglelor nu este cunoscută.")))
-			pune_pornite(_arg(request, b"da", b"1") == "1", context)
-			return {"result": True, "sursa": _sursa(), "pornite": _pornite(), "zone": _zone()}
+			return {"result": True, "pornite": pune_pornite(_arg(request, b"da", b"1") == "1")}
 
 	class OpresteResource(_Post):
 		def fa(self, P, request):
@@ -190,9 +174,9 @@ def rute(baza, resource, modul=None, fabrica_ceas=None):
 		def render_GET(self, request):
 			return pagina(request)
 
-	return {b"picons": DateResource(), b"picons-state": StareResource(), b"picons-address": AdresaResource(), b"picons-upload": UrcaResource(),
-		b"picons-update": ActualizeazaResource(), b"picons-uninstall": DezinstaleazaResource(),
-		b"picons-stop": OpresteResource(), b"picons-running": PorniteResource()}, PaginaResource()
+	return {b"piconuri": DateResource(), b"piconuri-stare": StareResource(), b"piconuri-adresa": AdresaResource(), b"piconuri-urca": UrcaResource(),
+		b"piconuri-actualizeaza": ActualizeazaResource(), b"piconuri-dezinstaleaza": DezinstaleazaResource(),
+		b"piconuri-opreste": OpresteResource(), b"piconuri-pornite": PorniteResource()}, PaginaResource()
 
 
 def pagina(request):
@@ -201,9 +185,7 @@ def pagina(request):
 
 
 def pagina_text(stil, config):
-	from Components.HdsListaSetari import SURSA_PICTOGRAME_TITLU, SURSA_PICTOGRAME_AJUTOR
-	from html import escape
-	return _traducePagina(PAGINA).replace("__SURSA_TITLU__", escape(_t(SURSA_PICTOGRAME_TITLU))).replace("__SURSA_AJUTOR__", escape(_t(SURSA_PICTOGRAME_AJUTOR))).replace("__STIL_COMUN__", stil).replace("__CONFIG__", config)
+	return _traducePagina(PAGINA).replace("__STIL_COMUN__", stil).replace("__CONFIG__", config)
 
 
 PAGINA = """<!DOCTYPE html>
@@ -247,11 +229,7 @@ button[disabled]{opacity:.55;cursor:wait;}
 <div class="stare" id="stare" role="status" aria-live="polite">Se citește receptorul...</div>
 <div class="card">
  <label class="bifa"><input type="checkbox" id="pornite" checked> Siglele canalelor (piconuri)</label>
- <label class="bifa"><input type="checkbox" id="bara" checked> Sigle în bara canalului</label>
- <label class="bifa"><input type="checkbox" id="lista" checked> Sigle în lista de canale</label>
- <label class="bifa"><input type="checkbox" id="sursa"> __SURSA_TITLU__</label>
- <p>__SURSA_AJUTOR__</p>
- <p class="mic">Comanda generală include ghidul și afișajul receptorului. Bara și lista se aleg separat.</p>
+ <p class="mic">Se văd pe bare, în lista de canale și în ghid. Aceeași setare e în Setări generale.</p>
 </div>
 <div class="card">
  <label for="loc">Unde se pun siglele</label>
@@ -311,16 +289,16 @@ function arata(){
 }
 async function citeste(pastreaza){
  try{
-  DATE=await cere("/api/picons");var ales=pastreaza&&loc()?loc():DATE.loc,s=el("loc");s.replaceChildren();
+  DATE=await cere("/api/piconuri");var ales=pastreaza&&loc()?loc():DATE.loc,s=el("loc");s.replaceChildren();
   DATE.locuri.forEach(function(l){var o=document.createElement("option");o.value=l.cale;
    o.textContent=l.nume+" ("+l.liber_text+" "+"liberi"+")";s.appendChild(o);});
-  s.value=ales;if(!s.value&&DATE.locuri.length){s.value=DATE.loc;}arataZone(DATE);arata();
+  s.value=ales;if(!s.value&&DATE.locuri.length){s.value=DATE.loc;}el("pornite").checked=DATE.pornite!==false;arata();
   urmareste(DATE.stare,!pastreaza);
  }catch(e){mesaj(eroare(e),"rau");}
 }
 function urmareste(st,prima){
  if(st.ocupat){blocheaza(true);mesaj(st.text);clearTimeout(CEAS);CEAS=setTimeout(async function(){
-   try{var d=await cere("/api/picons-state");urmareste(d.stare,false);}catch(e){CEAS=setTimeout(function(){urmareste(st,false);},2000);}
+   try{var d=await cere("/api/piconuri-stare");urmareste(d.stare,false);}catch(e){CEAS=setTimeout(function(){urmareste(st,false);},2000);}
   },1000);return;}
  var era=OCUPAT;blocheaza(false);
  if(era&&!prima){mesaj(st.text,st.eroare?"rau":"bun");citeste(true);}
@@ -329,7 +307,7 @@ function urmareste(st,prima){
 el("loc").addEventListener("change",arata);
 el("instaleaza").addEventListener("click",async function(){
  var a=el("adresa").value.trim();if(!a){mesaj("Scrie întâi adresa arhivei.","rau");return;}
- try{var d=await cere("/api/picons-address?adresa="+encodeURIComponent(a)+"&loc="+encodeURIComponent(loc())+"&numai="+numai(),true);
+ try{var d=await cere("/api/piconuri-adresa?adresa="+encodeURIComponent(a)+"&loc="+encodeURIComponent(loc())+"&numai="+numai(),true);
   OCUPAT=true;urmareste(d.stare,false);}catch(e){mesaj(eroare(e),"rau");}
 });
 el("trimite").addEventListener("click",async function(){
@@ -339,29 +317,27 @@ el("trimite").addEventListener("click",async function(){
  try{
   while(p<f.size){
    var sf=Math.min(f.size,p+b);mesaj("Se trimite arhiva:"+" "+Math.round(p*100/f.size)+"%");
-   d=await cere("/api/picons-upload?id="+id+"&pozitie="+p+"&total="+f.size+"&nume="+encodeURIComponent(f.name)+
+   d=await cere("/api/piconuri-urca?id="+id+"&pozitie="+p+"&total="+f.size+"&nume="+encodeURIComponent(f.name)+
     "&loc="+encodeURIComponent(loc())+"&numai="+numai(),true,f.slice(p,sf));p=sf;
   }
   OCUPAT=true;urmareste(d.stare,false);
  }catch(e){blocheaza(false);mesaj(eroare(e),"rau");}
 });
 el("actualizeaza").addEventListener("click",async function(){
- try{var d=await cere("/api/picons-update?loc="+encodeURIComponent(loc()),true);OCUPAT=true;urmareste(d.stare,false);}
+ try{var d=await cere("/api/piconuri-actualizeaza?loc="+encodeURIComponent(loc()),true);OCUPAT=true;urmareste(d.stare,false);}
  catch(e){mesaj(eroare(e),"rau");}
 });
 el("dezinstaleaza").addEventListener("click",async function(){
  if(!confirm("Ștergi siglele puse de aici? Siglele tale de dinainte rămân.")){return;}
- try{var d=await cere("/api/picons-uninstall?loc="+encodeURIComponent(loc()),true);mesaj(d.message,"bun");citeste(true);}
+ try{var d=await cere("/api/piconuri-dezinstaleaza?loc="+encodeURIComponent(loc()),true);mesaj(d.message,"bun");citeste(true);}
  catch(e){mesaj(eroare(e),"rau");}
 });
-function arataZone(d){el("sursa").checked=!!d.sursa;el("pornite").checked=!!d.pornite;["bara","lista"].forEach(function(z){el(z).checked=!!d.zone[z];});}
-["pornite","bara","lista","sursa"].forEach(function(z){el(z).addEventListener("change",async function(){
- var c=el(z);["pornite","bara","lista","sursa"].forEach(function(i){el(i).disabled=true;});
- try{var d=await cere("/api/picons-running?zona="+(z==="pornite"?"general":z)+"&da="+(c.checked?"1":"0"),true);arataZone(d);}
+el("pornite").addEventListener("change",async function(){
+ var c=el("pornite");
+ try{var d=await cere("/api/piconuri-pornite?da="+(c.checked?"1":"0"),true);c.checked=!!d.pornite;}
  catch(e){c.checked=!c.checked;mesaj(eroare(e),"rau");}
- finally{["pornite","bara","lista","sursa"].forEach(function(i){el(i).disabled=false;});}
-});});
-el("opreste").addEventListener("click",async function(){try{await cere("/api/picons-stop",true);}catch(e){}});
+});
+el("opreste").addEventListener("click",async function(){try{await cere("/api/piconuri-opreste",true);}catch(e){}});
 citeste(false);
 </script>
 </body>
@@ -376,8 +352,7 @@ TEXTE_PAGINA = {"html": (
 	N_("Sigle canale (piconuri)"),
 	N_("Pune pe receptor un set de sigle ales de tine, fără FTP. Imaginea nu are seturi proprii."),
 	N_("Se citește receptorul..."), N_("Unde se pun siglele"), N_("Numai canalele din lista mea"),
-	N_("Siglele canalelor (piconuri)"), N_("Sigle în bara canalului"), N_("Sigle în lista de canale"),
-	N_("Comanda generală include ghidul și afișajul receptorului. Bara și lista se aleg separat."),
+	N_("Siglele canalelor (piconuri)"), N_("Se văd pe bare, în lista de canale și în ghid. Aceeași setare e în Setări generale."),
 	N_("De la o adresă"), N_("Adresa arhivei (zip, tar.gz, tar.xz, ipk)"), N_("Instalează"),
 	N_("Din calculator"), N_("Arhiva cu sigle"), N_("Trimite și instalează"),
 	N_("Actualizează siglele (aceeași sursă)"), N_("Dezinstalează siglele puse aici"), N_("Oprește"),

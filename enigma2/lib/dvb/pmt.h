@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 #include <lib/base/buffer.h>
-#include <lib/base/filepush.h>
 #include <lib/dvb/idvb.h>
 #include <lib/dvb/dvb.h>
 #include <lib/dvb/idemux.h>
@@ -46,9 +45,6 @@ class eDVBCAService: public sigc::trackable
 	ePtr<eSocketNotifier> m_sn;
 	eServiceReferenceDVB m_service;
 	uint8_t m_used_demux[32];
-	std::map<const void*, uint32_t> m_access_uses;
-	uint32_t m_previous_usage = 0;
-	uint32_t usageMask() const;
 	unsigned int m_prev_build_hash;
 
 	int m_sock, m_clilen; 
@@ -76,18 +72,15 @@ class eDVBCAService: public sigc::trackable
 	~eDVBCAService();
 public:
 	static void registerChannelCallback(eDVBResourceManager *res_mgr);
-	static RESULT register_service( const eServiceReferenceDVB &ref, int demux_nums[2], eDVBCAService *&caservice, const void *owner = nullptr, uint32_t usage = 1 );
-	static RESULT unregister_service( const eServiceReferenceDVB &ref, int demux_nums[2], eTable<ProgramMapSection> *ptr, const void *owner = nullptr );
+	static RESULT register_service( const eServiceReferenceDVB &ref, int demux_nums[2], eDVBCAService *&caservice );
+	static RESULT unregister_service( const eServiceReferenceDVB &ref, int demux_nums[2], eTable<ProgramMapSection> *ptr );
 	void buildCAPMT(eTable<ProgramMapSection> *ptr);
-	bool replaceDecodeDemux(const void *owner, int data, int before, int after);
-	bool retryLiveStartup(const void *owner);
 	sigc::signal<void(long long)> caPmtTrimis;
 
 		/* for eDVBCAHandler (lib/dvb/cahandler.cpp): the CA PMT with the protocol 3 header (0xA5, message id), the list
 		   management and the command changed only in the copy written */
 	int writeCAPMTObject(ePMTClient *client, int list_management = -1, int cmd_id = -1);
 	void notifyCapmtSent();
-	static void notifyCapmtDelivered(uint32_t id);
 	int getCAPMTVersion() const { return m_version; }
 	uint32_t getId() const { return m_id; }
 	std::string toString() const { return m_service.toString(); }
@@ -117,9 +110,6 @@ class eDVBServicePMTHandler: public sigc::trackable
 
 	eUsePtr<iDVBChannel> m_channel;
 	eUsePtr<iDVBPVRChannel> m_pvr_channel;
-	ePtr<iTsSource> m_pvr_init_source;
-	std::shared_ptr<eFilePushStartup> m_pvr_init;
-	void clearPvrInit();
 	ePtr<eDVBResourceManager> m_resourceManager;
 	ePtr<iDVBDemux> m_demux, m_pvr_demux_tmp;
 
@@ -139,15 +129,7 @@ class eDVBServicePMTHandler: public sigc::trackable
 		   m_hds_pmt_devreme = acel PID pana la primul PAT, altfel -1 (PMT-ul porneste dupa PAT, ca inainte) */
 	int m_hds_pmt_devreme;
 	void pornesteTabele(bool rapid);
-		/* HDSatelit (0.8.0, PMT0412A): PAT-ul transponderului fara SID-ul serviciului (sau gol, forumul nostru 800: 13E
-		   11895 V, TSID 1074): PMT-ul se citeste de pe PID-ul tinut minte (cPMTPID, lamedb c:19), cu setarea
-		   config.usage.hds_pmt_din_memorie. m_hds_pmt_rezerva = PID-ul pe care merge filtrul PMT asa, altfel -1; o
-		   actualizare a PAT-ului tot fara SID nu-l mai reporneste. pidPmtRezerva(): PID-ul tinut minte bun de folosit, sau -1. */
-	int m_hds_pmt_rezerva;
-	int pidPmtRezerva();
-	void hdsPmtSosit(int error);
 	
-	uint32_t m_access_usage = 1;
 	int m_use_decode_demux;
 	uint8_t m_decode_demux_num;
 	ePtr<eTimer> m_no_pat_entry_delay;
@@ -334,7 +316,6 @@ public:
 	int getProgramInfo(program &program);
 	int getDataDemux(ePtr<iDVBDemux> &demux);
 	int getDecodeDemux(ePtr<iDVBDemux> &demux);
-	int getFCCDecodeDemux(ePtr<iDVBDemux> &demux);
 	/* HD Satelit (CI+, lib/dvb_ci/hdscica.h): numarul CA al demuxului decodorului, daca a fost deja aflat (-1 altfel); nu cere demux */
 	int getDecodeDemuxNum() { return m_decode_demux_num == 0xFF ? -1 : (int)m_decode_demux_num; }
 	PyObject *getCaIds(bool pair=false); // caid / ecmpid pair
@@ -347,23 +328,14 @@ public:
 	void resetCachedProgram() { m_have_cached_program = false; }
 		/* citirea AIT-ului HbbTV (oprita din oficiu); se cere inainte de tune / tuneExt */
 	void setAITReading(bool on) { m_ait_wanted = on; }
-	/* A prepared service already has its PMT when it becomes the visible channel. */
-	void refreshAITReading() { updateAIT(); }
 		/* CA PMT-ul din memorie (vezi m_ca_din_memorie); oprit din oficiu, se cere inainte de tune / tuneExt */
 	void setCaDinMemorie(bool on) { m_ca_din_memorie = on; }
-#ifndef SWIG
-	/* The SoftCSA receiver is registered before this request; let the CAM
-	   work while the recorder and the hardware decoder are being prepared. */
-	void startCachedCa() { trimiteCaDinMemorie(); }
-#endif
 		/* fara inscriere la modulul de acces si la CI (vezi m_decodare_mai_tarziu); se cere inainte de tune / tuneExt */
 	void setDecodareMaiTarziu(bool on) { m_decodare_mai_tarziu = on; }
 	bool decodareMaiTarziu() const { return m_decodare_mai_tarziu; }
 		/* the channel uses of this handler give way to a zap: a network stream that stops when the live service needs
 		   the tuner (lib/dvb/hdscedare.h); before or after tune */
 	void setYieldsToZap(bool yields);
-	void setAccessUsage(uint32_t mask) { m_access_usage = mask; }
-	bool retryCaStartup();
 		/* {"pid", "versiune", "aplicatii": [...]} pentru Python (iServiceInformation::sHBBTVAit), textele ca octeti */
 	PyObject *getHbbtvInfo();
 	void sendEventNoPatEntry();

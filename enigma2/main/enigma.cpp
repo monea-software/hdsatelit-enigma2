@@ -2,7 +2,6 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <stdio.h>
-#include <cstring>
 #include <sys/types.h>
 #include <sys/ioctl.h>
 #include <libsig_comp.h>
@@ -223,21 +222,6 @@ int exit_code;
 
 int main(int argc, char **argv)
 {
-	if (argc == 2 && !strcmp(argv[1], "--hds-smoke"))
-	{
-		const char *expected = getenv("HDS_SMOKE_EXPECTED_REV");
-		if (!expected || strlen(enigma2_rev) < 10 || strncmp(expected, enigma2_rev, strlen(enigma2_rev)))
-		{
-			fprintf(stderr, "HDS-SMOKE: source revision mismatch\n");
-			return 1;
-		}
-		setenv("PYTHONDONTWRITEBYTECODE", "1", 1);
-		ePython python;
-		if (PyRun_SimpleString("from Tools.HdsSmoke import run\nassert run() == 0\n") != 0)
-			return 1;
-		printf("HDS-SMOKE BUN %s\n", enigma2_rev);
-		return 0;
-	}
 #ifdef MEMLEAK_CHECK
 	atexit(DumpUnfreed);
 #endif
@@ -454,19 +438,8 @@ void dump_malloc_stats(void)
 #if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
 	struct mallinfo2 mi = mallinfo2(); /* mallinfo is deprecated and overflows past 2 GB */
 	eDebug("MALLOC: %zu total", mi.uordblks);
-#elif defined(__GLIBC__)
+#else
 	struct mallinfo mi = mallinfo();
 	eDebug("MALLOC: %d total", mi.uordblks);
-#else
-	/* HDSatelit (SPK0512B): musl n-are mallinfo; aici memoria de date a procesului (/proc/self/statm, campul 6) */
-	long pagini = 0, date = 0;
-	FILE *f = fopen("/proc/self/statm", "r");
-	if (f)
-	{
-		if (fscanf(f, "%ld %*s %*s %*s %*s %ld", &pagini, &date) != 2)
-			date = 0;
-		fclose(f);
-	}
-	eDebug("MALLOC: %ld total (statm data)", date * sysconf(_SC_PAGESIZE));
 #endif
 }

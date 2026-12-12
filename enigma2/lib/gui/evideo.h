@@ -2,7 +2,6 @@
 #define __lib_gui_evideo_h
 
 #include <lib/gui/elabel.h>
-#include <lib/base/ebase.h>
 
 class eVideoWidget: public eLabel
 {
@@ -10,8 +9,6 @@ class eVideoWidget: public eLabel
 	int m_state;
 	eRect m_user_rect;
 	int m_decoder;
-	ePtr<eTimer> m_position_retry_timer;
-	int m_position_retry_count;
 public:
 	eVideoWidget(eWidget *parent);
 	~eVideoWidget();
@@ -20,7 +17,6 @@ public:
 protected:
 	int event(int event, void *data=0, void *data2=0);
 	void updatePosition(int disable = 0);
-	void retryPosition();
 };
 
 #endif

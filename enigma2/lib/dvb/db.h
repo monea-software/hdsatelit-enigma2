@@ -32,23 +32,16 @@ class eDVBDB: public iDVBChannelList
 	~eDVBDB();
 #endif
 public:
-	/* Bit privat HDS (0x40000000), persistat in f: din lamedb; numele si identitatea raman pentru regasire. */
-	enum { hdsServiciuLipsa = 1073741824 };
 // iDVBChannelList
 	RESULT removeFlags(unsigned int flagmask, int dvb_namespace=-1, int tsid=-1, int onid=-1, unsigned int orb_pos=0xFFFFFFFF);
 	RESULT removeServices(int dvb_namespace=-1, int tsid=-1, int onid=-1, unsigned int orb_pos=0xFFFFFFFF);
 	RESULT removeService(const eServiceReference &service);
-	/* Dupa inlocuirea canalelor unui satelit: scoate numai referintele DVB disparute din buchete. */
-	int hdsCurataCanaleCautate(unsigned int orbpos, bool pastreazaSursele = false);
 	RESULT addFlag(const eServiceReference &service, unsigned int flagmask);
 	RESULT removeFlag(const eServiceReference &service, unsigned int flagmask);
 	PyObject *readSatellites(SWIG_PYOBJECT(ePyObject) sat_list, SWIG_PYOBJECT(ePyObject) sat_dict, SWIG_PYOBJECT(ePyObject) tp_dict);
 	PyObject *readTerrestrials(SWIG_PYOBJECT(ePyObject) ter_list, SWIG_PYOBJECT(ePyObject) tp_dict);
 	PyObject *readCables(SWIG_PYOBJECT(ePyObject) cab_list, SWIG_PYOBJECT(ePyObject) tp_dict);
 #ifndef SWIG
-	void hdsFotografieServicii(std::map<eServiceReferenceDVB, ePtr<eDVBService> > &servicii) const;
-	int hdsMarcheazaLipsuri(const eDVBChannelID &chid, iDVBFrontendParameters *parametri,
-		const std::set<int> &prezente, const std::map<eServiceReferenceDVB, ePtr<eDVBService> > &vechi);
 	RESULT removeFlags(unsigned int flagmask, eDVBChannelID chid, unsigned int orb_pos);
 	RESULT removeServices(eDVBChannelID chid, unsigned int orb_pos);
 	RESULT removeServices(iDVBFrontendParameters *feparm);
@@ -121,7 +114,6 @@ public:
 
 class eDVBDBBouquetQuery: public eDVBDBQueryBase
 {
-	std::list<eServiceReference> m_snapshot;
 	std::list<eServiceReference>::iterator m_cursor;
 public:
 	eDVBDBBouquetQuery(eDVBDB *db, const eServiceReference &source, eDVBChannelQuery *query);

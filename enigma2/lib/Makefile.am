@@ -1,2 +1,1 @@
-# Copyright (C) 2026 moneasoftware.com & hdsatelit.com
-# Fragmentele se includ numai din Makefile.am de la radacina.
+SUBDIRS = actions base components dvb dvb_ci gdi service driver nav gui python mmi

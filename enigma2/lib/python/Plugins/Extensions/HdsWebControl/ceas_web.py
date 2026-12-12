@@ -11,17 +11,16 @@
 #
 # Rute (poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; ce schimba
 # ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/clock                                    ora receptorului, setarile cu alegerile lor si starea
-#   POST /api/clock-set?sursa=..&server=..&fus=..  schimba si salveaza (oricare dintre ele); fus_automat=1|0: fusul
+#   GET  /api/ceas                                    ora receptorului, setarile cu alegerile lor si starea
+#   POST /api/ceas-seteaza?sursa=..&server=..&fus=..  schimba si salveaza (oricare dintre ele); fus_automat=1|0: fusul
 #                                                     dupa internet (Components/HdsFusTara.py); un fus ales il trece pe 0
-#   POST /api/clock-sync                      o sincronizare prin Internet acum
-#   GET  /clock                                        pagina
+#   POST /api/ceas-sincronizeaza                      o sincronizare prin Internet acum
+#   GET  /ceas                                        pagina
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2; apelurile sunt scurte (NTP porneste un proces separat si
 # nu se asteapta dupa el). Fisierul nu importa nimic din enigma2 la incarcare: probele de pe PC dau modulul lor (C).
 
 import time
-from Tools.HdsFormatOra import ora12, textOra
 
 def _t(text):
 	"""Traducerea enigma2 (functia _ din builtins), sau textul insusi daca nu exista (probele de pe PC)."""
@@ -41,14 +40,13 @@ def _c(C=None):
 
 
 def stare(C=None, acum=None):
-	"""Pentru GET /api/clock."""
+	"""Pentru GET /api/ceas."""
 	C = _c(C)
 	acum = time.time() if acum is None else acum
 	s = C.stare()
 	return {
 		"result": True,
-		"ora": textOra("%d.%m.%Y %H:%M:%S", time.localtime(acum)),
-		"ora_12": ora12(),
+		"ora": time.strftime("%d.%m.%Y %H:%M:%S", time.localtime(acum)),
 		"ora_utc": int(acum),
 		"fus": C.fusCurent(),
 		"fusuri": C.fusuri(),
@@ -59,9 +57,7 @@ def stare(C=None, acum=None):
 		"sursa": s["mod"],
 		"surse": [[m, C.textMod(m)] for m in C.MODURI],
 		"server": s["server"],
-		"server_tara": bool(s.get("server_tara", False)),
-		"server_efectiv": s.get("server_efectiv", s["server"]),
-		"servere": [[v, _t(t)] for (v, t) in C.SERVERE],
+		"servere": [[v, t] for (v, t) in C.SERVERE],
 		"in_curs": s["in_curs"],
 		"confirmata": s["confirmata"],
 		# starea orei, ca pe ecranul „Data si ora” (provizorie, salvata, sigura si de unde)
@@ -75,27 +71,17 @@ def stare(C=None, acum=None):
 
 
 def seteaza(argumente, C=None):
-	"""POST /api/clock-set: o valoare straina nu schimba nimic (nici celelalte trimise odata cu ea)."""
+	"""POST /api/ceas-seteaza: o valoare straina nu schimba nimic (nici celelalte trimise odata cu ea)."""
 	C = _c(C)
 	sursa = argumente.get("sursa")
 	server = argumente.get("server")
 	fus = argumente.get("fus")
 	fus_automat = argumente.get("fus_automat")
-	server_tara = argumente.get("server_tara")
-	ora_12 = argumente.get("ora_12")
-	if sursa is None and server is None and fus is None and fus_automat is None and server_tara is None and ora_12 is None:
+	if sursa is None and server is None and fus is None and fus_automat is None:
 		rez = stare(C)
 		rez.update({"result": False, "message": _t("Nu s-a trimis nimic de schimbat (sursa, server sau fus).")})
 		return rez
 	extra = {}
-	if ora_12 is not None:
-		if ora_12 not in ("0", "1"):
-			return {"result": False, "message": _t("Alegerea pentru ceasul de 12 ore nu este validă.")}
-		extra["ora_12"] = ora_12 == "1"
-	if server_tara is not None:
-		if server_tara not in ("0", "1"):
-			return {"result": False, "message": _t("Invalid choice for the regional NTP server.")}
-		extra["server_tara"] = server_tara == "1"
 	if fus_automat is not None:
 		# numai 1 sau 0; altceva ajunge ca text si e refuzat de HdsCeas.seteaza (fara nicio schimbare)
 		extra["fus_automat"] = {"1": True, "0": False}.get(fus_automat, fus_automat)
@@ -106,7 +92,7 @@ def seteaza(argumente, C=None):
 
 
 def sincronizeaza(C=None):
-	"""POST /api/clock-sync."""
+	"""POST /api/ceas-sincronizeaza."""
 	C = _c(C)
 	pornit, mesaj = C.sincronizeazaAcum()
 	rez = stare(C)
@@ -133,7 +119,7 @@ def rute(baza, resource, C=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class StareResource(baza):
-		"""GET /api/clock: numai citire."""
+		"""GET /api/ceas: numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -165,22 +151,22 @@ def rute(baza, resource, C=None):
 			return sincronizeaza(C)
 
 	class PaginaResource(resource.Resource):
-		"""GET /clock: pagina „Data și ora”."""
+		"""GET /ceas: pagina „Data și ora”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"clock": StareResource(),
-		b"clock-set": SeteazaResource(),
-		b"clock-sync": SincronizeazaResource(),
+		b"ceas": StareResource(),
+		b"ceas-seteaza": SeteazaResource(),
+		b"ceas-sincronizeaza": SincronizeazaResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /acceleration: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser neconectat
+	"""Aceeasi poarta ca /accel: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser neconectat
 	primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
@@ -251,7 +237,6 @@ PAGINA = """<!DOCTYPE html>
     <p class="nota" id="ultimaText"></p>
   </section>
   <section class="card">
-    <div class="rand"><label for="ora12">Ceas de 12 ore, cu AM/PM</label><select id="ora12"></select></div>
     <div class="rand">
       <label for="fus">Fus orar</label>
       <select id="fus"></select>
@@ -265,11 +250,6 @@ PAGINA = """<!DOCTYPE html>
       <label for="sursa">Sursa orei</label>
       <select id="sursa"></select>
     </div>
-    <div class="rand" id="randServerTara">
-      <label for="serverTara">NTP server for my country</label>
-      <select id="serverTara"></select>
-    </div>
-    <p class="nota" id="serverEfectiv"></p>
     <div class="rand" id="randServer">
       <label for="server">Server NTP</label>
       <select id="server"></select>
@@ -311,17 +291,11 @@ function umple(sel, alegeri, ales){
   sel.value = ales;
 }
 function arata(d){
-  if(document.activeElement !== $("ora12")){ umple($("ora12"), d.fus_automat_alegeri || [], d.ora_12 ? "1" : "0"); }
-  document.documentElement.setAttribute("data-ora12", d.ora_12 ? "1" : "0");
   if(document.activeElement !== $("fus")){ umple($("fus"), d.fusuri || [], d.fus); }
   if(document.activeElement !== $("fusAuto")){ umple($("fusAuto"), d.fus_automat_alegeri || [], d.fus_automat ? "1" : "0"); }
   $("fusText").textContent = d.fus_text || "";
   if(document.activeElement !== $("sursa")){ umple($("sursa"), d.surse || [], d.sursa); }
   if(document.activeElement !== $("server")){ umple($("server"), d.servere || [], d.server); }
-	  if(document.activeElement !== $("serverTara")){ umple($("serverTara"), d.fus_automat_alegeri || [], d.server_tara ? "1" : "0"); }
-	  $("serverEfectiv").textContent = d.server_efectiv || d.server || "";
-	  $("server").disabled = !!d.server_tara;
-	  $("randServerTara").classList.toggle("ascuns", d.sursa === "dvb");
   $("randServer").classList.toggle("ascuns", d.sursa === "dvb");
   $("sincronizeaza").disabled = d.sursa === "dvb" || d.in_curs;
   $("sursaText").textContent = d.sursa_text || "";
@@ -330,7 +304,7 @@ function arata(d){
   $("ora").textContent = d.ora;
 }
 function citeste(){
-  return cerere("/api/clock").then(function(d){
+  return cerere("/api/ceas").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi ora."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     arata(d);
@@ -339,18 +313,16 @@ function citeste(){
 function trimite(cheie, valoare){
   var q = new URLSearchParams(); q.set(cheie, valoare);
   mesaj("Se salvează...");
-  cerere("/api/clock-set", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.fusuri){ arata(d); } })
+  cerere("/api/ceas-seteaza", "POST", q).then(function(d){ mesaj(d.message, !d.result); if(d.fusuri){ arata(d); } })
     .catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 }
 $("fus").addEventListener("change", function(){ trimite("fus", $("fus").value); });
-$("ora12").addEventListener("change", function(){ trimite("ora_12", $("ora12").value); });
 $("fusAuto").addEventListener("change", function(){ trimite("fus_automat", $("fusAuto").value); });
 $("sursa").addEventListener("change", function(){ trimite("sursa", $("sursa").value); });
 $("server").addEventListener("change", function(){ trimite("server", $("server").value); });
-$("serverTara").addEventListener("change", function(){ trimite("server_tara", $("serverTara").value); });
 $("sincronizeaza").addEventListener("click", function(){
   mesaj("Se sincronizează...");
-  cerere("/api/clock-sync", "POST", new URLSearchParams()).then(function(d){
+  cerere("/api/ceas-sincronizeaza", "POST", new URLSearchParams()).then(function(d){
     mesaj(d.message, !d.result); if(d.fusuri){ arata(d); }
   }).catch(function(){ mesaj("Receptorul nu răspunde.", true); });
 });
@@ -373,13 +345,11 @@ def N_(text):
 TEXTE_PAGINA = {
 	"html": (
 		N_("Data și ora"),
-		N_("Ceas de 12 ore, cu AM/PM"),
 		N_("Se citește ora receptorului..."),
 		N_("Fus orar"),
 		N_("Fus orar după internet"),
 		N_("Sursa orei"),
 		N_("Server NTP"),
-		N_("NTP server for my country"),
 		N_("Sincronizează acum"),
 		N_("Receptorul nu are ceas propriu cu baterie: la pornire ora vine din ultima oră salvată, apoi se "
 			"ia din Internet (NTP) și, până reușește, din transponderul canalului. Ora de la un singur "

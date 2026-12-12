@@ -16,12 +16,12 @@
 #
 # Rute (toate prin poarta comuna a HdsJsonResource: reteaua locala, apoi ?token= sau cookie-ul browserului asociat;
 # ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF al panoului):
-#   GET  /api/tracks                          listele si starea
-#   POST /api/track-audio?index=N
-#   POST /api/subtitle?id=<fel-pid-pagina-magazin> sau ?id=oprit
-#   POST /api/channel-audio?n=0|1|2            stanga, stereo, dreapta
+#   GET  /api/piste                          listele si starea
+#   POST /api/pista-audio?index=N
+#   POST /api/subtitrare?id=<fel-pid-pagina-magazin> sau ?id=oprit
+#   POST /api/canal-audio?n=0|1|2            stanga, stereo, dreapta
 #   POST /api/downmix?tip=ac3|dts&pornit=0|1
-#   GET  /tracks                              pagina
+#   GET  /piste                              pagina
 # Teletextul si HbbTV nu se deschid din web (sunt ecrane pe televizor); pagina spune doar daca exista.
 #
 # FIRUL: render_GET / render_POST ruleaza pe firul enigma2 (reactorul e bucla enigma2), apelurile sunt scurte si
@@ -58,8 +58,12 @@ def _serviciu():
 	except Exception:
 		service = None
 	try:
-		from Components.HdsPisteLimbi import infobarActiv
-		prop = infobarActiv()
+		# la o inregistrare, ecranul din fata e MoviePlayer, cu subtitrarile lui (InfoBarSubtitleSupport)
+		from Screens.InfoBar import InfoBar
+		prop = InfoBar.instance
+		fata = prop.session.current_dialog if prop is not None else None
+		if fata is not None and fata is not prop and hasattr(fata, "subtitle_window") and hasattr(fata, "secondInfoBarScreen"):
+			prop = fata
 	except Exception:
 		prop = None
 	return service, prop
@@ -81,7 +85,7 @@ def id_subtitrare(e):
 
 
 def stare(C=None, service=None, prop=None, cu_serviciu=True):
-	"""Listele si starea, pentru GET /api/tracks."""
+	"""Listele si starea, pentru GET /api/piste."""
 	C = _hc(C)
 	if cu_serviciu:
 		service, prop = _serviciu()
@@ -247,7 +251,7 @@ def rute(baza, resource, C=None):
 	"""Resursele: ({nume: resursa de sub /api}, resursa paginii). `baza` e HdsJsonResource din plugin.py."""
 
 	class PisteResource(baza):
-		"""GET /api/tracks: listele si starea. Numai citire."""
+		"""GET /api/piste: listele si starea. Numai citire."""
 
 		def render_GET(self, request):
 			try:
@@ -287,24 +291,24 @@ def rute(baza, resource, C=None):
 			return alege_downmix(a.get("tip", ""), a.get("pornit", ""), C)
 
 	class PaginaResource(resource.Resource):
-		"""GET /tracks: pagina „Sunet și subtitrări”."""
+		"""GET /piste: pagina „Sunet și subtitrări”."""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return pagina(request)
 
 	api = {
-		b"tracks": PisteResource(),
-		b"track-audio": PistaAudioResource(),
-		b"subtitle": SubtitrareResource(),
-		b"channel-audio": CanalAudioResource(),
+		b"piste": PisteResource(),
+		b"pista-audio": PistaAudioResource(),
+		b"subtitrare": SubtitrareResource(),
+		b"canal-audio": CanalAudioResource(),
 		b"downmix": DownmixResource(),
 	}
 	return api, PaginaResource()
 
 
 def pagina(request):
-	"""Aceeasi poarta ca /scan: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
+	"""Aceeasi poarta ca /scanare: reteaua locala, apoi ?token= sau cookie-ul browserului asociat; un browser
 	neconectat primeste pagina de asociere. Pagina schimba ceva pe receptor, deci cu cookie primeste tokenul CSRF."""
 	from . import plugin as P
 	if not P._esteAdresaLocala(P._adresaClient(request)):
@@ -356,7 +360,7 @@ PAGINA = """<!DOCTYPE html>
   <section class="card"><h2>Subtitrări</h2><div class="lista" id="subtitrari"></div></section>
   <section class="card" id="card-alte"><h2>Alte alegeri</h2><div class="lista" id="alte"></div>
     <p class="nota" id="info"></p></section>
-  <p class="nota ascuns" id="film">Acum rulează un film din fișier: fișierele de subtitrare de lângă el, întârzierea și codarea sunt în pagina <a id="spreFilm" href="/subtitles-movie">Subtitrările filmului</a>.</p>
+  <p class="nota ascuns" id="film">Acum rulează un film din fișier: fișierele de subtitrare de lângă el, întârzierea și codarea sunt în pagina <a id="spreFilm" href="/subtitrari-film">Subtitrările filmului</a>.</p>
   <p class="nota">Alegerea făcută aici e aceeași cu cea din afișajul detaliat de pe televizor (tasta OK de două ori, apoi pagina „Video, audio”) și rămâne ținută minte pentru canalul acesta.</p>
   <p class="mesaj" id="mesaj"></p>
 </div>
@@ -406,15 +410,15 @@ function deseneaza(d){
   d.audio.forEach(function(p){
     var t = [p.codec, p.limba, p.pid > 0 ? "PID " + p.pid : ""].filter(Boolean).join(" · ");
     buton(a, t || ("Pista " + (p.index + 1)), p.pornita, function(){
-      var q = new URLSearchParams(); q.set("index", p.index); trimite("/api/track-audio", q);
+      var q = new URLSearchParams(); q.set("index", p.index); trimite("/api/pista-audio", q);
     });
   });
   buton(s, "Fără subtitrări", d.fara_subtitrari, function(){
-    var q = new URLSearchParams(); q.set("id", "oprit"); trimite("/api/subtitle", q);
+    var q = new URLSearchParams(); q.set("id", "oprit"); trimite("/api/subtitrare", q);
   });
   d.subtitrari.forEach(function(p){
     buton(s, p.text || p.id, p.pornita, function(){
-      var q = new URLSearchParams(); q.set("id", p.pornita ? "oprit" : p.id); trimite("/api/subtitle", q);
+      var q = new URLSearchParams(); q.set("id", p.pornita ? "oprit" : p.id); trimite("/api/subtitrare", q);
     });
     if(p.nu_vine){ var n = document.createElement("p"); n.className = "nota"; n.textContent = p.nu_vine; s.appendChild(n); }
   });
@@ -423,7 +427,7 @@ function deseneaza(d){
     alte++;
     CANALE.forEach(function(nume, i){
       buton(x, "Canal audio: " + nume, d.canal_audio === i, function(){
-        var q = new URLSearchParams(); q.set("n", i); trimite("/api/channel-audio", q);
+        var q = new URLSearchParams(); q.set("n", i); trimite("/api/canal-audio", q);
       });
     });
   }
@@ -439,16 +443,16 @@ function deseneaza(d){
   $("info").textContent = "HbbTV semnalat: " + hb + " · Teletext: " + (d.teletext ? "da" : "nu");
 }
 function citeste(){
-  cerere("/api/tracks").then(function(d){
+  cerere("/api/piste").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi canalul."; return; }
     deseneaza(d);
   }).catch(function(){ $("incarcare").textContent = "Receptorul nu răspunde. Verifică dacă e pornit și în aceeași rețea."; });
   // cat merge un film din fisier, legatura spre pagina lui (subtitrari_film_web.py)
-  cerere("/api/subtitles-movie").then(function(d){
+  cerere("/api/subtitrari-film").then(function(d){
     $("film").classList.toggle("ascuns", !(d && d.film));
   }).catch(function(){});
 }
-$("spreFilm").href = adresa("/subtitles-movie");
+$("spreFilm").href = adresa("/subtitrari-film");
 citeste();
 setInterval(function(){ if(!document.hidden){ citeste(); } }, 5000);
 </script>
@@ -473,7 +477,7 @@ TEXTE_PAGINA = {
 		N_("Subtitrări"),
 		N_("Alte alegeri"),
 		N_("Acum rulează un film din fișier: fișierele de subtitrare de lângă el, întârzierea și codarea "
-			"sunt în pagina <a id=\"spreFilm\" href=\"/subtitles-movie\">Subtitrările filmului</a>."),
+			"sunt în pagina <a id=\"spreFilm\" href=\"/subtitrari-film\">Subtitrările filmului</a>."),
 		N_("Alegerea făcută aici e aceeași cu cea din afișajul detaliat de pe televizor (tasta OK de două "
 			"ori, apoi pagina „Video, audio”) și rămâne ținută minte pentru canalul acesta."),
 	),

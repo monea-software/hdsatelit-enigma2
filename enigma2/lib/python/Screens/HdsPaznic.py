@@ -8,12 +8,10 @@
 #   - „Repornește interfața când nu mai răspunde” (config.hds_paznic.interfata, implicit Da);
 #   - „Așteaptă înainte de repornire” (config.hds_paznic.asteptare, 1, 2 sau 5 minute, implicit 2);
 #   - "Elibereaza memoria decodorului in standby" (config.hds_paznic.repornire_noapte, implicit Da; repornirea
-#     nevazuta in standby din Components/HdsMemorieDriver.py);
-#   - "Reporneste fortat cand oprirea se agata" (config.hds_paznic.repornire_fortata, implicit Da; AVH0112A: daca oprirea
-#     sau repornirea receptorului nu se termina in 2 minute, /etc/init.d/hds-oprire-paza il reporneste sau il stinge fortat).
+#     nevazuta in standby din Components/HdsMemorieDriver.py).
 # Paznicul placii (60 s) si oprirea la un blocaj de nucleu raman mereu pornite. In timpul unei scanari, al citirii
 # pistelor sau al unei rotiri de antena paznicul asteapta (semnul „ocupat”).
-# Aceleasi setari si aceeasi stare in interfata web: /watchdog (HdsWebControl/paznic_web.py).
+# Aceleasi setari si aceeasi stare in interfata web: /paznic (HdsWebControl/paznic_web.py).
 
 import time
 
@@ -114,8 +112,6 @@ class HdsPaznic(Screen, ConfigListScreen):
 			self.list.append(getConfigListEntry(_("Așteaptă înainte de repornire"), config.hds_paznic.asteptare))
 		self.list.append(getConfigListEntry(_("Eliberează memoria decodorului în standby"),
 			config.hds_paznic.repornire_noapte))
-		self.list.append(getConfigListEntry(_("Repornește forțat când oprirea se agață"),
-			config.hds_paznic.repornire_fortata))
 		self["config"].list = self.list
 		self["config"].setList(self.list)
 
@@ -135,7 +131,6 @@ class HdsPaznic(Screen, ConfigListScreen):
 
 	def keySave(self):
 		# toate, si cand randul asteptarii e ascuns; paznicul le citeste din settings, deci salvarea pe disc conteaza
-		config.hds_paznic.repornire_fortata.save()
 		config.hds_paznic.repornire_noapte.save()
 		config.hds_paznic.interfata.save()
 		config.hds_paznic.asteptare.save()
@@ -146,5 +141,4 @@ class HdsPaznic(Screen, ConfigListScreen):
 		config.hds_paznic.interfata.cancel()
 		config.hds_paznic.asteptare.cancel()
 		config.hds_paznic.repornire_noapte.cancel()
-		config.hds_paznic.repornire_fortata.cancel()
 		self.close()

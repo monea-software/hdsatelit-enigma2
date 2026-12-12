@@ -4,7 +4,7 @@
 #
 # HdsCopieSetari.py: copia setarilor receptorului pe un stick sau un disc si punerea ei la loc, de mana sau singura
 # la prima pornire dupa scrierea unei imagini noi. O singura logica pentru ecranul „Copia setărilor”
-# (Screens/HdsCopieSetari.py), pentru pagina web /settings-backup (Plugins/Extensions/HdsWebControl/copie_setari_web.py) si
+# (Screens/HdsCopieSetari.py), pentru pagina web /copie-setari (Plugins/Extensions/HdsWebControl/copie_setari_web.py) si
 # pentru tools/enigma2.sh.in, care ruleaza fisierul ca program („python3 ... HdsCopieSetari.py pornire”) inainte de
 # enigma2. La incarcare nu se importa nimic din enigma2 (probele de pe PC si enigma2.sh il folosesc direct).
 #
@@ -34,8 +34,6 @@
 #                             scris cand e ceva;
 #   parola-locala.json        alegerea parolei din casa si bifele; numai cand e pusa, textul si hash-ul root (0600).
 #                             Numai pe acelasi receptor; restul lui /etc/shadow nu intra in copie;
-#   profil-tester.json        id-ul inscrierii si cheia home/root/hds-beta/cheie (0600), numai pe acelasi receptor;
-#                             perechea se verifica fata de settings, cheia se pune inaintea id-ului;
 #   acces-conditionat.tar.gz  modulele de acces conditionat instalate, gasite dupa conventia pachetelor (fisiere in
 #                             /usr/<fel>s sau un script /etc/init.d/<fel>.<x>, felurile dupa forma: feluri_acces):
 #                             pachetul .ipk daca e pe receptor, altfel fisierele lui dupa lista opkg
@@ -135,11 +133,6 @@ FIS_MASINA = "machine-id"
 FIS_CHEI = "authorized_keys"
 FIS_SISTEM = "sistem.json"
 FIS_PAROLA = "parola-locala.json"
-# Perechea inscrierii: id-ul din settings si cheia din afara /etc/enigma2.
-FIS_PROFIL_TESTER = "profil-tester.json"
-CHEIE_PROFIL_TESTER = "home/root/hds-beta/cheie"
-ID_PROFIL_TESTER = "config.hds_beta.id"
-MAX_PROFIL_TESTER = 1024
 # Cheile gazdei SSH (TODO 09.11 05:05): actualizarile din feed le pastreaza (dropbear_%.bbappend, hdsatelit-ssh r5), dar o
 # imagine noua (flash, alt loc de pornire) porneste cu /etc/dropbear gol si dropbear face chei noi; oricine intrase prin SSH
 # primea "REMOTE HOST IDENTIFICATION HAS CHANGED". DSS nu: e scos din dropbear 2026. Valorile nu intra in jurnale.
@@ -169,7 +162,7 @@ FISIERE_CIPLUS = tuple(DOSAR_CIPLUS + "/" + n for n in ("param", "root.pem", "cu
 MAX_FISIER_CIPLUS = 64 * 1024
 # o imagine mai veche sare randul md5 al unui fisier pe care nu-l stie (citeste_descriere): copia ramane buna acolo
 FISIERE_COPIE = (ARH_SETARI, ARH_RETEA, ARH_ACCES, ARH_PLUGINURI, FIS_MASINA, FIS_CHEI, FIS_SISTEM, FIS_PAROLA,
-	ARH_CHEI_GAZDA, ARH_CHEI_MODULE, ARH_CIPLUS, FIS_PROFIL_TESTER)
+	ARH_CHEI_GAZDA, ARH_CHEI_MODULE, ARH_CIPLUS)
 SETTINGS_COPIE = "etc/enigma2/settings-fara-token"
 
 DOSAR_RESTAURARE = "home/root/hds-restaurare"
@@ -183,7 +176,7 @@ JETON = "config.plugins.hdswebcontrol.token"
 # ca in trusa: din setarile de acum raman modul video ales dupa flash si versiunea vazuta in „Ce e nou”; nu trec din
 # copie depanarea si comutatorul accelerarii 2D (accelerarea porneste dupa flash, oprirea automata ramane), nici setarea
 # IPv6 (urmeaza semnul /etc/hds-ipv6-pornit al receptorului, Components/HdsIpv6.py; dupa flash IPv6 e oprit)
-PASTREZ = ("config.av.hds_videomode", "config.hdsatelit.jurnal.ultimaVazuta", "config.usage.hds_import_copii")
+PASTREZ = ("config.av.hds_videomode", "config.hdsatelit.jurnal.ultimaVazuta")
 SCOT = ("config.crash.enabledebug", "config.usage.hds_accel_2d", "config.usage.hds_ipv6")
 CHEI_SCOASE_DIN_COPIE = (JETON, "config.crash.enabledebug")
 # semnele trecerilor o singura data ale lui Hds/DabT2/imagine.py (SEMN_PORT, SEMN_PORT_FORMA, SEMN_MARCAJE), sub
@@ -196,7 +189,6 @@ SEMNE_O_DATA = ("hdsdab/port-8898", "hdsdab/port-8898-ts", "hdsdab/marcaje-mux",
 # Plugins/Extensions/HdsWebControl/aplicatii_web.py, 0600) raman dupa o versiune noua pe acelasi receptor (aplicatiile
 # din afara casei nu trebuie scrise din nou), dar nu trec pe altul.
 FISIERE_PROPRII = ("hdswebcontrol-browsere.json", "hdswebcontrol-aplicatii.json", "hds-motor-pozitie.json",
-	"hds-youtube-account.json", "hds-youtube-oauth-client.json", "hds-forum-cont.json", "traducere-aparat",
 	"timers.xml", "hdsatelit/traducere-chei.bin", "hdsatelit/subtitrari-conturi.bin", "hds-disc-hdd",
 	"hds-procesor.probat", "hds-motor-viteza.json", "hdsatelit/retea-parole.bin")
 # semnele imaginii care au in nume felul unui modul de acces conditionat: Niciunul ales de om pentru un fel
@@ -321,119 +313,6 @@ CAMPURI_CONTROL = ("Package", "Version", "Architecture", "Maintainer", "Depends"
 SCRIPTURI_OPKG = ("preinst", "postinst", "prerm", "postrm")
 META_ACCES = "hds-copie/"
 PACHETE_ACCES = META_ACCES + "pachete.json"
-DOSAR_PANOURI = "etc/hdsatelit/module-panou.d/"
-PANOURI_MAXIM = 32
-TIPAR_PROGRAM_PANOU = re.compile(r"usr/(?:bin|sbin|softcams|cams)/[A-Za-z0-9_.+-]{1,80}")
-PROGRAME_SISTEM_PANOU = ("busybox", "enigma2", "python", "python3", "sh", "bash", "opkg", "init")
-SCRIPTURI_SISTEM_PANOU = ("rc", "rcS", "enigma2", "networking", "mountall", "reboot", "halt", "bootmisc")
-# HOT0212A (TDN0112S nr 196, b): manifestul scris de imagine pentru un modul pornit de alt program, gasit dupa proces
-# (_module_din_procese). Se deosebeste prin id; validatorul nu primeste campuri noi, ca o copie noua sa se poata pune si
-# pe o imagine cu motorul TDR6 de pana acum.
-PREFIX_PANOU_IMAGINE = "imagine-"
-MAX_SCRIPT_PROCES = 64 * 1024
-MAX_CONFIG_PANOU = 128
-
-
-def _manifest_panou(date):
-	"""A panel declares its complete installation without exposing configuration contents."""
-	if len(date) > 16384:
-		raise ValueError("panel manifest size")
-	p = json.loads(date.decode("utf-8"))
-	if not isinstance(p, dict) or set(p) - {"format", "id", "program", "script", "config", "porneste"}:
-		raise ValueError("panel manifest fields")
-	if p.get("format") != 1 or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", str(p.get("id", ""))):
-		raise ValueError("panel identity")
-	program, script, config = p.get("program"), p.get("script"), p.get("config", [])
-	if not isinstance(program, str) or not TIPAR_PROGRAM_PANOU.fullmatch(program):
-		raise ValueError("panel program")
-	if os.path.basename(program) in PROGRAME_SISTEM_PANOU:
-		raise ValueError("panel program kind")
-	if p["id"] in ("ssh", "dropbear", "enigma2", "network", "init.d", "hdsatelit", "opkg"):
-		raise ValueError("panel reserved identity")
-	if not isinstance(script, str) or not re.fullmatch(r"etc/init\.d/[A-Za-z0-9][A-Za-z0-9_.+-]{0,79}", script):
-		raise ValueError("panel service")
-	if os.path.basename(script) in SCRIPTURI_SISTEM_PANOU:
-		raise ValueError("panel system service")
-	# HOT0212A (Regula 0): lista poate fi goala (modulul fara „-c”, sau toate fisierele declarate lipsesc acum): fisierele din
-	# etc/tuxbox/config intra oricum in copie, iar programul si scriptul se pun la loc impreuna
-	if not isinstance(config, list) or len(config) > MAX_CONFIG_PANOU or len(set(config)) != len(config):
-		raise ValueError("panel configuration list")
-	for name in config:
-		if not isinstance(name, str) or _normalizat(name) != name or not name.startswith((DOSAR_CONFIG_ACCES, "etc/" + p["id"] + "/", "usr/keys/", "var/keys/")):
-			raise ValueError("panel configuration path")
-	if type(p.get("porneste", False)) is not bool:
-		raise ValueError("panel start choice")
-	return dict(p, config=config, porneste=p.get("porneste", False))
-
-
-def _fisiere_panou(p):
-	return [DOSAR_PANOURI + p["id"] + ".json", p["program"], p["script"]] + p["config"]
-
-
-def _text_manifest(p):
-	"""Manifestul panoului ca octeti (forma 1), cu cheile in aceeasi ordine mereu."""
-	return json.dumps({"format": 1, "id": p["id"], "program": p["program"], "script": p["script"],
-		"config": list(p["config"]), "porneste": bool(p.get("porneste", False))}, sort_keys=True).encode("utf-8")
-
-
-def _fisier_panou_bun(rad, rel):
-	file = _c(rad, rel)
-	return os.path.isfile(file) and os.path.realpath(file) == os.path.abspath(file)
-
-
-def _panouri_copie(rad, manifeste=None):
-	"""The panel installations on disk. Discovery never runs a panel.
-	HOT0212A (Regula 0, TDN0112S nr 196 c): a wrong or incomplete manifest no longer stops the whole backup. A manifest
-	that cannot be read is skipped, a panel whose program or start script is missing is skipped, and a declared
-	configuration file that is missing is left out; each case is logged. A panel kept with a shorter list gets its
-	corrected manifest in `manifeste` ({rel: bytes}), so the archive declares exactly the files it holds."""
-	d = _c(rad, DOSAR_PANOURI.rstrip("/"))
-	if not os.path.isdir(d):
-		return []
-	panouri = []
-	for name in sorted(os.listdir(d)):
-		if not name.endswith(".json"):
-			continue
-		if len(panouri) >= PANOURI_MAXIM:
-			_jurnal("panel manifests: only the first %d are backed up" % PANOURI_MAXIM)
-			break
-		try:
-			p = _manifest_panou(_citeste_mic(os.path.join(d, name), 16384) or b"")
-		except (ValueError, TypeError, UnicodeDecodeError) as eroare:
-			_jurnal("panel manifest %s skipped: %s" % (name, eroare))
-			continue
-		if name != p["id"] + ".json":
-			_jurnal("panel manifest %s skipped: the file name is not its id" % name)
-			continue
-		if not _fisier_panou_bun(rad, p["program"]) or not _fisier_panou_bun(rad, p["script"]):
-			_jurnal("panel %s skipped: its program or start script is missing" % p["id"])
-			continue
-		config = [rel for rel in p["config"] if _fisier_panou_bun(rad, rel)]
-		if config != p["config"]:
-			_jurnal("panel %s: %d declared configuration files are missing and stay out of the backup"
-				% (p["id"], len(p["config"]) - len(config)))
-			p = dict(p, config=config)
-			if manifeste is not None:
-				manifeste[DOSAR_PANOURI + p["id"] + ".json"] = _text_manifest(p)
-		panouri.append(p)
-	return panouri
-
-
-def _panouri_arhiva(membri):
-	panouri = []
-	files = {n: (m, data) for n, m, data in membri}
-	for name, m, data in membri:
-		if name.startswith(DOSAR_PANOURI) and not m.isdir():
-			if not m.isreg() or data is None:
-				raise ValueError("panel manifest type")
-			p = _manifest_panou(data)
-			if name != DOSAR_PANOURI + p["id"] + ".json" or len(panouri) >= 32:
-				raise ValueError("panel manifest filename")
-			for rel in _fisiere_panou(p):
-				if rel not in files or not files[rel][0].isreg() or files[rel][1] is None:
-					raise ValueError("incomplete panel archive")
-			panouri.append(p)
-	return panouri
 
 ANTET_LAMEDB = "eDVB services /4/"
 
@@ -780,9 +659,6 @@ def _medii_de_proba():
 
 def nume_mediu(mediu):
 	fel = mediu.get("fel")
-	if fel == "intern":
-		# MIG0312A: locul intern al scrierii fara stick (partitia userdata, in afara locului scris)
-		return _("Memoria receptorului (copia de la instalarea fără stick)")
 	nume = mediu.get("eticheta") or mediu.get("punct") or ""
 	try:
 		from Components.Harddisk import storagePathName
@@ -803,97 +679,16 @@ def nume_mediu(mediu):
 	return text
 
 
-# LOCUL INTERN (MIG0312A, 03.12.2026): „Imagine nouă” fara stick pune copia si scriere.json in partitia userdata a memoriei,
-# in afara locului scris (Tools/MediuImagine, LOCUL INTERN), montata intreaga in punctul ei (/media/hds-loc-intern). La
-# prima pornire a imaginii scrise copia se cauta si acolo: pornire() monteaza locul cand e nevoie (prima pornire, sau o
-# cerere ori o restaurare intrerupta care arata acolo), iar medii() il da, la coada, cat e montat. Fara scriere.json acolo,
-# locul nu ramane montat dupa pornire(), ca o copie mai veche din memorie sa nu fie aleasa singura. HDS_LOC_INTERN (numai
-# probele): punctul fals sub HDS_RADACINA conteaza montat cand exista, iar montarea si demontarea nu ruleaza.
-
-def _mediu_imagine():
-	try:
-		from Tools import MediuImagine as M
-	except ImportError:
-		return None
-	return M if hasattr(M, "locIntern") and hasattr(M, "monteazaLocIntern") else None
-
-
-def punct_intern(rad=None):
-	"""Punctul locului intern (sub radacina probelor, cand e alta), sau None fara MediuImagine nou."""
-	M = _mediu_imagine()
-	if M is None:
-		return None
-	rad = radacina(rad)
-	return M.PUNCT_LOC_INTERN if rad == "/" else _c(rad, M.PUNCT_LOC_INTERN.lstrip("/"))
-
-
-def loc_intern_montat(rad=None):
-	"""Punctul locului intern daca e montat acum, altfel None."""
-	p = punct_intern(rad)
-	if not p:
-		return None
-	if os.environ.get("HDS_LOC_INTERN"):
-		return p if os.path.isdir(p) else None
-	try:
-		with open("/proc/mounts", "r", encoding="utf-8", errors="surrogateescape") as f:
-			for rand in f:
-				c = rand.split()
-				if len(c) >= 2 and c[1].replace("\\040", " ") == p:
-					return p
-	except (OSError, IOError):
-		pass
-	return None
-
-
-def _are_scriere(punct):
-	return bool(punct) and os.path.isfile(os.path.join(punct, "hdsatelit", "imagine-noua", "scriere.json"))
-
-
-def monteaza_loc_intern(rad=None):
-	"""Monteaza locul intern, cand receptorul il are; punctul sau None. Nu arunca."""
-	rad = radacina(rad)
-	M = _mediu_imagine()
-	if M is None:
-		return None
-	if os.environ.get("HDS_LOC_INTERN"):
-		return loc_intern_montat(rad)
-	try:
-		cmdline = (_citeste_mic(_c(rad, "proc/cmdline"), 8192) or b"").decode("utf-8", "surrogateescape")
-		li = M.locIntern(cmdline=cmdline, sysBlock=_c(rad, "sys/class/block"))
-		if not li:
-			return None
-		punct, motiv = M.monteazaLocIntern(li, punct=punct_intern(rad))
-		if not punct:
-			_jurnal("locul intern din memorie nu s-a montat: %s" % motiv)
-		return punct
-	except Exception as eroare:
-		_jurnal("locul intern din memorie: %s" % eroare.__class__.__name__)
-		return None
-
-
-def demonteaza_loc_intern(rad=None):
-	"""Scoate montarea locului intern (numai a noastra). Nu arunca."""
-	M = _mediu_imagine()
-	if M is None or os.environ.get("HDS_LOC_INTERN"):
-		return
-	try:
-		M.demonteazaLocIntern(punct=punct_intern(rad))
-	except Exception as eroare:
-		_jurnal("demontarea locului intern: %s" % eroare.__class__.__name__)
-
-
 def medii(rad=None, cale_mounts=None):
 	"""Unde se poate face o copie: stickurile si discurile montate (HdsImportSurse.medii: dupa /proc/mounts), fara
 	memoria interna. Stickul de actualizare intai, apoi celelalte stickuri, apoi discurile. Fiecare:
-	{"id" (punctul de montare), "punct", "fel", "eticheta", "actualizare", "nume"}. La coada, cat e montat, locul intern
-	al scrierii fara stick (MIG0312A, fel „intern”)."""
+	{"id" (punctul de montare), "punct", "fel", "eticheta", "actualizare", "nume"}."""
 	rad = radacina(rad)
 	lista = _medii_de_proba()
 	if not lista and not os.environ.get("HDS_COPIE_MEDII"):
 		try:
 			from Components import HdsImportSurse
-			# AS366: si partitia intreaga a stickului sau discului de pe care porneste imaginea (locul Vu+ de pe stick)
-			lista = HdsImportSurse.medii(cale_mounts or HdsImportSurse.CALE_MOUNTS, discul_pornirii=True)
+			lista = HdsImportSurse.medii(cale_mounts or HdsImportSurse.CALE_MOUNTS)
 		except Exception as eroare:
 			_jurnal("mediile: %s" % eroare.__class__.__name__)
 			lista = []
@@ -908,11 +703,6 @@ def medii(rad=None, cale_mounts=None):
 		m["nume"] = nume_mediu(m)
 		rez.append(m)
 	rez.sort(key=lambda m: (0 if m["actualizare"] else 1, 0 if m["fel"] == "stick" else 1))
-	intern = loc_intern_montat(rad)
-	if intern and os.path.isdir(intern) and intern not in [m["punct"] for m in rez]:
-		m = {"punct": intern, "dispozitiv": "", "fel": "intern", "eticheta": "", "actualizare": False, "id": intern}
-		m["nume"] = nume_mediu(m)
-		rez.append(m)
 	return rez
 
 
@@ -924,12 +714,8 @@ def mediu_dupa_id(id_mediu, lista):
 
 
 def mediu_implicit(lista):
-	"""Stickul de actualizare daca e bagat (de pe el se face flash-ul), altfel primul stick, altfel discul. Niciodata locul
-	intern al scrierii fara stick (MIG0312A): e montat numai cat tine scrierea sau prima pornire."""
-	for m in lista or []:
-		if m.get("fel") != "intern":
-			return m
-	return None
+	"""Stickul de actualizare daca e bagat (de pe el se face flash-ul), altfel primul stick, altfel discul."""
+	return lista[0] if lista else None
 
 
 # ---------------------------------------------------------------- facerea copiei
@@ -953,12 +739,10 @@ def _exclus_setari(rel):
 	"""Membrii lui etc/enigma2 care nu intra in copie, pe fiecare nume din cale (ca --exclude din copie-de-mana.sh, dar
 	numele de module se recunosc dupa regula generala _nume_de_modul, mai larga decat cele doua nume ale scriptului).
 	Semnele imaginii cu felul in nume (SEMNE_ALEGERE_MODUL) si buchetele omului (TIPAR_BUCHET) intra."""
-	if rel.startswith(".hds-google-") and "/" not in rel:
-		return True
 	if semn_alegere_modul(rel) or TIPAR_BUCHET.match(rel):
 		return False
 	for nume in rel.split("/"):
-		if nume.startswith("settings") or nume in (".hds-setari-din-copie", ".hds-fat-referinte"):
+		if nume.startswith("settings") or nume == ".hds-setari-din-copie":
 			return True
 		if nume.endswith(".nou") or re.search(r"\.nou\.[0-9]+$", nume):
 			return True
@@ -1175,19 +959,15 @@ def _e_fisier_de_acces(rel, feluri):
 	return bool(m and m.group(1) in feluri and m.group(2) != SUFIX_GOL_ACCES)
 
 
-def module_acces(rad=None, sistem=None):
+def module_acces(rad=None):
 	"""Ce intra in copia modulelor de acces conditionat: {"pachete": [{"nume", "versiune", "arhitectura", "fisiere",
-	"info", "strofa", "ipk"}], "libere": [rel], "config": [rel], "legaturi": [rel], "feluri": [fel],
-	"manifeste": {rel: octeti}}. "manifeste" = manifestele de panou scrise de imagine numai in arhiva (HOT0212A: ale
-	modulelor pornite de alt program si cele potrivite fisierelor gasite). `sistem`: citirea lui /proc (probele dau unul
-	fals); fara el, HdsModuleAcces.SistemAcces pe radacina `rad`. Numai citire."""
+	"info", "strofa", "ipk"}], "libere": [rel], "config": [rel], "legaturi": [rel], "feluri": [fel]}. Numai citire."""
 	rad = radacina(rad)
 	feluri = feluri_acces(rad)
-	rez = {"pachete": [], "libere": [], "config": [], "legaturi": [], "feluri": feluri, "manifeste": {}}
+	rez = {"pachete": [], "libere": [], "config": [], "legaturi": [], "feluri": feluri}
 	info = _c(rad, "var/lib/opkg/info")
 	strofe = _strofe_status(rad)
 	ale_pachetelor = set()
-	toate_pachetele = set()
 	try:
 		liste = sorted(n for n in os.listdir(info) if n.endswith(".list"))
 	except OSError:
@@ -1197,7 +977,6 @@ def module_acces(rad=None, sistem=None):
 		if not TIPAR_PACHET.match(pachet):
 			continue
 		fisiere = _lista_opkg(os.path.join(info, n))
-		toate_pachetele.update(fisiere)
 		if not any(_e_fisier_de_acces(f, feluri) for f in fisiere):
 			continue
 		strofa = strofe.get(pachet, "")
@@ -1257,148 +1036,7 @@ def module_acces(rad=None, sistem=None):
 				cale = os.path.join(dosar, n)
 				if os.path.isfile(cale) and not os.path.islink(cale):
 					rez["config"].append(rel_dosar + "/" + n)
-	for panel in _panouri_copie(rad, rez["manifeste"]):
-		rez["libere"].extend(n for n in _fisiere_panou(panel) if n not in rez["libere"] and n not in rez["config"])
-	_module_din_procese(rad, rez, toate_pachetele, sistem)
 	return rez
-
-
-# ---------------------------------------------------------------- modulul pornit de alt program (HOT0212A, nr 196 b)
-# Un panou poate pune un modul fara opkg si fara manifest: programul in /usr/bin, scriptul din /etc/init.d cu orice nume,
-# configurarea intr-un dosar dat cu „-c”. Cat modulul ruleaza, imaginea il recunoaste dupa proces (acelasi semn ca ecranul
-# Module de acces: HdsModuleAcces.pornite_de_alt_program) si scrie pentru el un manifest de panou NUMAI in arhiva copiei
-# (id „imagine-<program>”), nu pe receptor. Punerea la loc il trateaza ca pe orice panou (motorul TDR6): programul,
-# scriptul, configurarea si manifestul impreuna, pe aceeasi baza; pornirea cu alegerea existenta. Nimic nu se porneste,
-# nu se opreste si nu se trimite procesului; se citesc numai /proc/<pid>/exe si /proc/<pid>/cmdline.
-
-def _hm():
-	try:
-		from Components import HdsModuleAcces as M
-	except ImportError:  # probe pe PC: modulul incarcat singur, din dosarul Components
-		import HdsModuleAcces as M
-	return M
-
-
-def _dosar_din_argumente(argumente):
-	"""Dosarul configurarii din linia de comanda (-c DOSAR, -cDOSAR, --config-dir DOSAR, --config-dir=DOSAR), relativ
-	la radacina, sau „”."""
-	dosar = ""
-	for i, a in enumerate(argumente):
-		if a in ("-c", "--config-dir") and i + 1 < len(argumente):
-			dosar = argumente[i + 1]
-		elif a.startswith("--config-dir="):
-			dosar = a.split("=", 1)[1]
-		elif a.startswith("-c") and not a.startswith("--") and len(a) > 2:
-			dosar = a[2:]
-	if not dosar.startswith("/"):
-		return ""
-	return _normalizat(dosar.strip().strip("/")) or ""
-
-
-def _script_care_porneste(rad, exe, ocupate):
-	"""Scriptul din etc/init.d care porneste programul `exe`: intai unul care scrie calea intreaga, apoi unul care scrie
-	numele programului ca un cuvant. Legaturile, scripturile deja in copie si cele ale sistemului nu intra. „” fara."""
-	initd = _c(rad, "etc/init.d")
-	try:
-		nume = sorted(os.listdir(initd))
-	except OSError:
-		return ""
-	cuvant = re.compile(r"(?<![\w.-])%s(?![\w.-])" % re.escape(exe.rsplit("/", 1)[-1]))
-	dupa_nume = ""
-	for n in nume:
-		rel = "etc/init.d/" + n
-		cale = _c(rad, rel)
-		if rel in ocupate or n in SCRIPTURI_SISTEM_PANOU or os.path.islink(cale) or not os.path.isfile(cale):
-			continue
-		if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,79}", n):
-			continue
-		text = (_citeste_mic(cale, MAX_SCRIPT_PROCES) or b"").decode("utf-8", "replace")
-		if exe in text:
-			return rel
-		if not dupa_nume and cuvant.search(text):
-			dupa_nume = rel
-	return dupa_nume
-
-
-def _fisiere_config_proces(rad, dosar):
-	"""Fisierele obisnuite din dosarul configurarii (fara legaturi), cel mult MAX_CONFIG_PANOU, numai in locurile pe care
-	manifestul de panou le primeste (etc/tuxbox/config, usr/keys, var/keys)."""
-	rez = []
-	if not dosar or not (dosar + "/").startswith((DOSAR_CONFIG_ACCES, "usr/keys/", "var/keys/")):
-		if dosar:
-			_jurnal("module started by another program: configuration directory /%s is not backed up with it" % dosar)
-		return rez
-	baza = _c(rad, dosar)
-	if not os.path.isdir(baza) or os.path.islink(baza):
-		return rez
-	for d, dosare, fisiere in os.walk(baza):
-		dosare[:] = sorted(x for x in dosare if not os.path.islink(os.path.join(d, x)))
-		for n in sorted(fisiere):
-			cale = os.path.join(d, n)
-			rel = _normalizat(os.path.relpath(cale, _c(rad, "")).replace("\\", "/"))
-			if rel and os.path.isfile(cale) and not os.path.islink(cale):
-				rez.append(rel)
-				if len(rez) >= MAX_CONFIG_PANOU:
-					return sorted(rez)
-	return sorted(rez)
-
-
-def _module_din_procese(rad, rez, toate_pachetele, sistem=None):
-	"""Adauga in `rez` (rezultatul lui module_acces) modulele pornite de alt program, cu programul pe receptor si nepus
-	de opkg: fisierele in rez["libere"], manifestul facut de imagine in rez["manifeste"]. Nu arunca."""
-	try:
-		M = _hm()
-		sistem = sistem or M.SistemAcces(radacina=rad)
-		alte = M.pornite_de_alt_program(sistem, M.feluri_de_aratat(sistem, pregateste=False), descriptori=False)
-	except Exception as eroare:
-		_jurnal("modules started by another program: %s" % textEroare(eroare))
-		return
-	iduri = set(n.rsplit("/", 1)[-1][:-5] for n in rez["manifeste"])
-	d = _c(rad, DOSAR_PANOURI.rstrip("/"))
-	try:
-		iduri.update(n[:-5] for n in os.listdir(d) if n.endswith(".json"))
-	except OSError:
-		pass
-	for a in alte:
-		try:
-			exe = sistem.legatura("/proc/%d/exe" % a["pids"][0])
-			text = sistem.citeste("/proc/%d/cmdline" % a["pids"][0], 8192)
-		except (OSError, IOError, ValueError, IndexError):
-			continue
-		program = _normalizat(exe.lstrip("/")) or ""
-		if exe.endswith(" (deleted)") or not program:
-			continue
-		if program in toate_pachetele or program in rez["libere"]:
-			continue
-		if not TIPAR_PROGRAM_PANOU.fullmatch(program) or program.rsplit("/", 1)[-1] in PROGRAME_SISTEM_PANOU \
-				or not _fisier_panou_bun(rad, program):
-			_jurnal("module started by another program: %s is not backed up (not a program file in /usr/bin, /usr/sbin, "
-				"/usr/softcams or /usr/cams of the receiver)" % exe)
-			continue
-		script = _script_care_porneste(rad, exe, set(rez["libere"]))
-		if not script:
-			_jurnal("module started by another program: no script in /etc/init.d starts %s" % exe)
-			continue
-		baza = re.sub(r"[^a-z0-9_-]+", "-", program.rsplit("/", 1)[-1].lower()).strip("-_") or "modul"
-		ident = (PREFIX_PANOU_IMAGINE + baza)[:44]
-		nr = 1
-		while ident in iduri:
-			nr += 1
-			ident = "%s-%d" % ((PREFIX_PANOU_IMAGINE + baza)[:40], nr)
-		p = {"id": ident, "program": program, "script": script, "porneste": True,
-			"config": _fisiere_config_proces(rad, _dosar_din_argumente([x for x in text.split("\x00") if x]))}
-		date = _text_manifest(p)
-		try:
-			_manifest_panou(date)
-		except (ValueError, TypeError) as eroare:
-			_jurnal("module started by another program: %s not backed up: %s" % (exe, eroare))
-			continue
-		iduri.add(ident)
-		rel = DOSAR_PANOURI + ident + ".json"
-		rez["manifeste"][rel] = date
-		rez["libere"].extend(n for n in _fisiere_panou(p) if n != rel and n not in rez["libere"] and n not in rez["config"])
-		_jurnal("module started by another program backed up as panel %s: %s, %s, %d configuration files"
-			% (ident, program, script, len(p["config"])))
 
 
 def _citeste_legatura(cale):
@@ -1445,7 +1083,7 @@ def _gaseste_ipk(rad, p):
 
 def _scrie_acces(rad, cale, module):
 	"""acces-conditionat.tar.gz: (numarul fisierelor, numarul pachetelor) sau (0, 0) daca nu e nimic de pus."""
-	if not (module["pachete"] or module["libere"] or module["config"] or module.get("manifeste")):
+	if not (module["pachete"] or module["libere"] or module["config"]):
 		return 0, 0
 	feluri = module["feluri"] if "feluri" in module else feluri_acces(rad)
 	f, tf = _deschide_tar_scriere(cale)
@@ -1462,11 +1100,6 @@ def _scrie_acces(rad, cale, module):
 				n += 1
 			meta.append(intrare)
 		_adauga_date(tf, PACHETE_ACCES, json.dumps(meta, ensure_ascii=True, indent=1).encode("ascii"))
-		# HOT0212A: manifestele de panou scrise de imagine (module_acces) intra din memorie, in locul celor de pe disc
-		for rel in sorted(module.get("manifeste") or {}):
-			_adauga_date(tf, rel, module["manifeste"][rel])
-			vazute.add(rel)
-			n += 1
 		toate = []
 		for p in module["pachete"]:
 			toate.extend(p["fisiere"])
@@ -2216,18 +1849,6 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 	chei_module = fisiere_chei_module(rad)
 	pluginuri = _pluginuri_de_pus(rad, module)
 	try:
-		from Components.HdsPluginPolicy import snapshot, option
-	except ImportError:
-		from HdsPluginPolicy import snapshot, option
-	pluginuri_exacte = None
-	if option("hds_pluginuri_exacte", rad):
-		try:
-			pluginuri_exacte = snapshot(rad, _reinstalare().instalate(rad))
-		except Exception as error:
-			_jurnal("exact plugin snapshot: %s" % error)
-			mesaje.append(_("The exact plugin selection could not be saved. The backup was not created."))
-			return rez
-	try:
 		meta_pluginuri, surse_pluginuri = _date_pluginuri(rad, pluginuri, punct, reface_pachete)
 	except Exception as eroare:
 		_jurnal("inventarul pluginurilor: %s" % textEroare(eroare))
@@ -2267,10 +1888,6 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 		# canalele, listele, fisierele hds si settings fara jeton
 		if text_setari is None:
 			text_setari = _text_settings_de_pe_disc(rad)
-		profil_tester = _profil_tester_de_pe_disc(rad, text_setari)
-		if profil_tester is not None:
-			_scrie_atomic(os.path.join(part, FIS_PROFIL_TESTER),
-				json.dumps(profil_tester, ensure_ascii=True).encode("ascii"), 0o600)
 		cale = os.path.join(part, ARH_SETARI)
 		f, tf = _deschide_tar_scriere(cale)
 		nr = 0
@@ -2382,8 +1999,6 @@ def _fa_copia(punct, text_setari=None, fel="manuala", rad=None, acum=None, refac
 			# pluginurile puse de om, ca dupa o imagine noua sa fie puse din nou din feeduri (Components/HdsReinstalare.py)
 			"pluginuri=%s" % ",".join(pluginuri),
 		]
-		if pluginuri_exacte is not None:
-			randuri.append("pluginuri_exacte=" + ",".join(pluginuri_exacte))
 		randuri += ["md5 %s %s" % (n, h) for n, h in md5]
 		_scrie_atomic(os.path.join(part, DESCRIERE), ("\n".join(randuri) + "\n").encode("ascii", "replace"))
 		_sincronizeaza()
@@ -3015,15 +2630,6 @@ def citeste_descriere(dosar):
 	d["versiune"] = re.sub(r"[^0-9A-Za-z.]", "", d.get("versiune", ""))[:16]
 	d["fel"] = "automata" if d.get("fel") == "automata" else "manuala"
 	d["are"] = [a for a in d.get("are", "").split(",") if a]
-	if 'pluginuri_exacte' in d:
-		try:
-			from Components.HdsPluginPolicy import removable
-		except ImportError:
-			from HdsPluginPolicy import removable
-		names = d['pluginuri_exacte'].split(',') if d['pluginuri_exacte'] else []
-		if len(names) > 200 or not all(removable(n) for n in names):
-			return None
-		d['pluginuri_exacte'] = sorted(set(names))
 	d["pluginuri"] = [n for n in d.get("pluginuri", "").split(",") if TIPAR_PACHET.match(n)
 		and n.startswith("enigma2-plugin-")][:200]
 	return d
@@ -3155,51 +2761,6 @@ def cerere_in_asteptare(rad=None):
 
 # ---------------------------------------------------------------- verificarea copiei
 
-def _profil_tester_valid(profil):
-	return (isinstance(profil, dict) and set(profil) == {"id", "cheie"} and
-		isinstance(profil["id"], str) and re.fullmatch(r"[0-9a-f]{32}", profil["id"]) and
-		isinstance(profil["cheie"], str) and re.fullmatch(r"[0-9a-f]{64}", profil["cheie"]))
-
-
-def _profil_tester_de_pe_disc(rad, settings):
-	identificator = dict(_perechi(settings or "")).get(ID_PROFIL_TESTER, "")
-	if not re.fullmatch(r"[0-9a-f]{32}", identificator):
-		return None
-	cale = _c(rad, CHEIE_PROFIL_TESTER)
-	if not os.path.lexists(cale):
-		# Copiile vechi pot avea deja un id fara cheie. Nu inventam una in timpul copiei.
-		return None
-	if not _fara_legaturi(rad, CHEIE_PROFIL_TESTER) or not os.path.isfile(cale):
-		raise ValueError("profile key path")
-	date = _citeste_mic(cale, 130)
-	if date is None or len(date) > 129:
-		raise IOError("profile key read")
-	profil = {"id": identificator, "cheie": date.decode("ascii").strip()}
-	if not _profil_tester_valid(profil):
-		raise ValueError("profile key format")
-	return profil
-
-
-def _profil_tester_din_copie(dosar, d):
-	if FIS_PROFIL_TESTER not in d["md5"]:
-		return None
-	date = _citeste_mic(os.path.join(dosar, FIS_PROFIL_TESTER), MAX_PROFIL_TESTER + 1)
-	try:
-		profil = json.loads(date.decode("ascii")) if date else None
-	except (ValueError, UnicodeError):
-		profil = None
-	if not _profil_tester_valid(profil):
-		raise ValueError("profile backup format")
-	settings = []
-	def citeste(nume, membru, date):
-		if nume == SETTINGS_COPIE and membru.isreg():
-			settings.append(date.decode("utf-8", "surrogateescape"))
-	eroare = _parcurge(os.path.join(dosar, ARH_SETARI), _permis_setari, citeste)
-	if eroare or len(settings) != 1 or dict(_perechi(settings[0])).get(ID_PROFIL_TESTER) != profil["id"]:
-		raise ValueError("profile backup identity")
-	return profil
-
-
 def _normalizat(nume):
 	if not nume or nume.startswith("/") or "\\" in nume or any(ord(ch) < 32 for ch in nume):
 		return None
@@ -3219,7 +2780,7 @@ def verifica_copia(dosar, d=None):
 		if not os.path.isfile(cale) or os.path.islink(cale):
 			return Nota.N_("lipsește %s din copie", n)
 		maxim = {ARH_RETEA: MAX_RETEA, FIS_MASINA: 64, FIS_CHEI: MAX_CHEI, FIS_SISTEM: MAX_SISTEM,
-			FIS_PAROLA: MAX_PAROLA_COPIE, FIS_PROFIL_TESTER: MAX_PROFIL_TESTER, ARH_CHEI_GAZDA: 8 * MAX_CHEIE_GAZDA,
+			FIS_PAROLA: MAX_PAROLA_COPIE, ARH_CHEI_GAZDA: 8 * MAX_CHEIE_GAZDA,
 			ARH_CIPLUS: 8 * MAX_FISIER_CIPLUS}.get(n, MAX_ARHIVA)
 		if os.path.getsize(cale) > maxim:
 			return Nota.N_("%s e prea mare", n)
@@ -3237,10 +2798,6 @@ def verifica_punerea(dosar, d=None):
 	motiv = verifica_copia(dosar, d)
 	if motiv:
 		return motiv
-	try:
-		_profil_tester_din_copie(dosar, d)
-	except (ValueError, UnicodeError):
-		return Nota.N_("Profilul de tester din copie nu corespunde înscrierii.")
 	eroare = _parcurge(os.path.join(dosar, ARH_SETARI), _permis_setari)
 	if eroare:
 		return eroare
@@ -3344,7 +2901,6 @@ def _permis_acces(feluri):
 			return _legatura_buna(nume, m.linkname, feluri)
 		s = TIPAR_SCRIPT_ACCES.match(nume)
 		return ((bool(programe) and nume.startswith(programe)) or nume.startswith(DOSAR_CONFIG_ACCES)
-			or nume.startswith(("etc/", "usr/keys/", "var/keys/"))
 			or (s is not None and s.group(1) in feluri) or nume.startswith(META_ACCES)
 			or nume.startswith("var/lib/opkg/info/")
 			or (nume.startswith(DOSARE_PACHET_PERMISE) and not nume.startswith(DOSARE_PACHET_OPRITE)))
@@ -3370,20 +2926,11 @@ def _verifica_acces(membri):
 	pachete = _pachete_din_meta(membri)
 	if pachete is None:
 		return None, Nota.N_("lista pachetelor din copie nu e bună")
-	try:
-		panouri = _panouri_arhiva(membri)
-	except (ValueError, TypeError, UnicodeDecodeError):
-		return None, Nota.N_("copia modulelor are un fișier necunoscut")
-	de_panou = set(n for p in panouri for n in _fisiere_panou(p))
 	nume_pachete = set(p["nume"] for p in pachete)
 	ale_pachetelor = _fisierele_pachetelor(membri, nume_pachete)
 	for nume, m, _date in membri:
 		if m.isdir():
 			continue
-		if nume in de_panou:
-			continue
-		if (nume.startswith("etc/") and not nume.startswith(DOSAR_CONFIG_ACCES) and not TIPAR_SCRIPT_ACCES.match(nume) and not m.issym()) or nume.startswith(("usr/keys/", "var/keys/")):
-			return None, Nota.N_("copia modulelor are un fișier necunoscut")
 		mm = re.match(r"^var/lib/opkg/info/(.+)\.([a-z0-9]+)$", nume)
 		if nume.startswith("var/lib/opkg/info/"):
 			if not mm or mm.group(1) not in nume_pachete or mm.group(2) not in SUFIXE_INFO_OPKG:
@@ -3520,11 +3067,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		return rez
 	acest = _e_acest_receptor(d, amprenta_aici(rad), model_aici(rad))
 	rez["acest"] = acest
-	try:
-		profil_tester = _profil_tester_din_copie(dosar, d) if acest else None
-	except (ValueError, UnicodeError):
-		note.append(Nota.N_("Profilul de tester din copie nu corespunde înscrierii."))
-		return rez
 	if not acest:
 		_jurnal("copia e de pe alt receptor (amprenta sau modelul difera): pun numai canalele, fara setari, fara retea "
 			"si fara fisierele receptorului")
@@ -3534,15 +3076,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		_jurnal("arhiva canalelor refuzata, nu scriu nimic")
 		note.append(Nota.N_("Arhiva canalelor din copie nu e bună (%s); nu s-a pus nimic la loc.", eroare))
 		return rez
-	from Components import HdsImportCopii as copii
-	filtrate = {}
-	if copii.activ(rad):
-		try:
-			filtrate = copii.arhiva(arh_setari)
-		except (OSError, ValueError, tarfile.TarError) as e:
-			_jurnal("filtrul importului: %s" % type(e).__name__)
-			note.append(Nota.N_("The channel list could not be filtered. Nothing was restored."))
-			return rez
 	meta_pluginuri = []
 	if ARH_PLUGINURI in d["md5"]:
 		# o arhiva a pluginurilor cu cai sau legaturi nepermise e semnul unei copii stricate sau facute de altcineva: nu se
@@ -3597,7 +3130,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 	S = os.path.join(E, "settings")
 	canale = _Pregatire()     # etc/enigma2 si instantaneul setarilor
 	rest = _Pregatire()       # reteaua, machine-id, cheile: mutate dupa setari
-	profil = _Pregatire()     # cheia profilului trebuie sa ajunga inaintea id-ului
 	stare_canale = {"n": 0, "settings": None}
 	retea_puse = []
 	masina = False
@@ -3622,11 +3154,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		return rez
 
 	def pune_membru(nume, m, date):
-		rel_filtru = nume.removeprefix("etc/enigma2/")
-		if rel_filtru in filtrate:
-			date = filtrate[rel_filtru]
-			if date is None:
-				return
 		if m.isdir():
 			if nume.startswith("etc/enigma2/") and not _exclus_setari(nume[len("etc/enigma2/"):]):
 				if not _fara_legaturi(rad, nume):
@@ -3676,15 +3203,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		if acest and settings_copie is not None:
 			acum_text = _text_settings_de_pe_disc(rad)
 			unit = unire_setari(acum_text, settings_copie)
-			if profil_tester is not None:
-				if dict(_perechi(unit)).get(ID_PROFIL_TESTER) != profil_tester["id"]:
-					raise ValueError("profile restore identity")
-				if not _fara_legaturi(rad, CHEIE_PROFIL_TESTER) or not _fara_legaturi(rad, CHEIE_PROFIL_TESTER + ".hds-nou"):
-					raise IOError("profile key target")
-				tinta = _c(rad, CHEIE_PROFIL_TESTER)
-				os.makedirs(os.path.dirname(tinta), mode=0o700, exist_ok=True)
-				os.chmod(os.path.dirname(tinta), 0o700)
-				profil.scrie(tinta, profil_tester["cheie"].encode("ascii"), 0o600)
 			asteptate = len(set(k for k, _v in _perechi(settings_copie) if k not in SCOT and k != JETON))
 			nn = unit.count("\n")
 			if nn < asteptate:
@@ -3814,7 +3332,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 	except Exception as eroare:
 		canale.curata()
 		rest.curata()
-		profil.curata()
 		_jurnal("pregatirea a cazut (%s), nu scriu nimic" % eroare.__class__.__name__)
 		note.append(Nota.N_("Copia nu s-a putut pregăti pe receptor (memoria plină sau copia stricată); nu s-a pus nimic "
 			"la loc."))
@@ -3832,9 +3349,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 				_jurnal("DAB+: semnul %s scos; trecerea lui se face din nou la pornirea care urmeaza, si peste buchetele "
 					"copiei" % s)
 		if nou_settings is not None:
-			# Enigma2 e oprit; intentia durabila reia perechea dupa o intrerupere.
-			profil.muta()
-			_sincronizeaza()
 			# semnul garzii inaintea setarilor: o cadere de curent intre ele nu lasa setari unite fara garda
 			A = _uptime()
 			B = _boot_id(rad)
@@ -3915,7 +3429,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 		canale.curata()
 		rest.curata()
 		_jurnal("mutarea s-a oprit (%s)" % eroare.__class__.__name__)
-		profil.curata()
 		note.append(Nota.N_("Punerea la loc s-a întrerupt. Se reia la pornirea următoare."))
 		return rez
 	if acest and stare_canale["settings"] is not None:
@@ -3968,8 +3481,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 			_jurnal("coada pluginurilor: %s" % eroare.__class__.__name__)
 			note.append(Nota.N_("Pluginurile nu au putut fi pregătite. Se reia la pornirea următoare."))
 			return rez
-	if d.get('pluginuri_exacte') is not None:
-		_reinstalare().adauga_exacta(rad, d['pluginuri_exacte'])
 	try:
 		nota = _reinstalare().nota_coada(rad)
 		if nota:
@@ -3979,11 +3490,6 @@ def pune_la_loc(dosar, rad=None, motiv="cerere", porneste_modulele=None):
 	_sincronizeaza()
 	rez["ok"] = bool(pus)
 	rez["incheiata"] = True
-	try:
-		from Components import HdsBluetoothRestaurare
-		HdsBluetoothRestaurare.importa(rad or "/", fortat=True)
-	except ImportError:
-		pass
 	_jurnal("randuri lamedb: %d; chei settings: %d" % (_numara_randuri(os.path.join(E, "lamedb")), _numara_chei(S)))
 	try:
 		if acest:
@@ -4107,11 +3613,6 @@ def _pune_acces(rad, membri, pachete, porneste_modulele, baza_alta=False):
 	nici .ipk-ul vechi, nici programele, scripturile sau informatiile opkg ale lui nu se pun."""
 	if baza_alta:
 		return _pune_acces_alta_baza(rad, membri, pachete)
-	panouri = _panouri_arhiva(membri)
-	de_panou = set(n for p in panouri for n in _fisiere_panou(p))
-	for name in de_panou:
-		if os.path.realpath(_c(rad, name)) != os.path.abspath(_c(rad, name)):
-			raise ValueError("panel restore symlink")
 	note = []
 	pus = 0
 	feluri = feluri_acces(rad)
@@ -4180,8 +3681,7 @@ def _pune_acces(rad, membri, pachete, porneste_modulele, baza_alta=False):
 			continue
 		e_program = bool(programe) and nume.startswith(programe)
 		s = TIPAR_SCRIPT_ACCES.match(nume)
-		# Instalarea declarata de panou revine intreaga la copia verificata, inclusiv programul si scriptul.
-		suprascrie = (e_program or nume in de_panou or nume.startswith(DOSAR_CONFIG_ACCES)
+		suprascrie = (e_program or nume.startswith(DOSAR_CONFIG_ACCES)
 			or (s is not None and s.group(1) in feluri) or nume.startswith("var/lib/opkg/info/"))
 		if os.path.lexists(tinta) and (not suprascrie or os.path.islink(tinta) or os.path.isdir(tinta)):
 			sarite += 1
@@ -4295,7 +3795,6 @@ def _porneste_modulul(rad):
 	script <fel>.<x> care nu e cel gol."""
 	import subprocess
 	feluri = feluri_acces(rad)
-	pornite = set()
 	for fel in feluri:
 		legatura = _c(rad, "etc/init.d/" + fel)
 		tinta = _citeste_legatura(legatura)
@@ -4303,21 +3802,11 @@ def _porneste_modulul(rad):
 			continue
 		script = _c(rad, "etc/init.d/" + tinta)
 		if os.path.isfile(script) and os.access(script, os.X_OK):
-			pornite.add("etc/init.d/" + tinta)
 			try:
 				subprocess.run([script, "start"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
 					start_new_session=True)
 			except Exception:
 				pass
-
-	for p in _panouri_copie(rad):
-		if not p["porneste"] or p["script"] in pornite:
-			continue
-		pornite.add(p["script"])
-		try:
-			subprocess.run([_c(rad, p["script"]), "start"], timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-		except (OSError, subprocess.SubprocessError) as error:
-			_jurnal("panel start: %s" % type(error).__name__)
 
 
 # ---------------------------------------------------------------- pornirea (din enigma2.sh)
@@ -4581,56 +4070,15 @@ def repara_regula_ssh(rad=None):
 	return pornita
 
 
-def _arata_spre_intern(rad, d):
-	"""True cand o cerere sau o restaurare intrerupta arata o copie din locul intern (MIG0312A)."""
-	p = punct_intern(rad)
-	if not p:
-		return False
-	for nume in (CERERE, SEMN_INCEPUT):
-		date = (_citeste_mic(os.path.join(d, nume), MAX_DESCRIERE) or b"").decode("utf-8", "surrogateescape")
-		if p + "/" in date:
-			return True
-	return False
-
-
-def _cere_locul_intern(rad, d):
-	"""True cand pornire() are nevoie de locul intern (MIG0312A): prima pornire a imaginii (semnul ei lipseste), sau o
-	cerere ori o restaurare intrerupta care arata o copie de acolo."""
-	if not punct_intern(rad):
-		return False
-	return not os.path.exists(os.path.join(d, SEMN_PRIMA)) or _arata_spre_intern(rad, d)
-
-
 def pornire(rad=None, asteapta=True):
 	"""Chemata din enigma2.sh inainte de enigma2: cererea din meniu sau web, altfel prima pornire a imaginii.
-	Intoarce 0 mereu (pornirea receptorului nu depinde de copie). Locul intern al scrierii fara stick (MIG0312A) se
-	monteaza numai cand e nevoie si ramane montat numai cand are un scriere.json (il verifica interfata, HdsImagineOnline)."""
+	Intoarce 0 mereu (pornirea receptorului nu depinde de copie)."""
 	rad = radacina(rad)
 	d = dosar_restaurare(rad)
 	try:
 		os.makedirs(d, exist_ok=True)
 	except OSError:
 		return 0
-	intern = None
-	try:
-		if _cere_locul_intern(rad, d):
-			intern = monteaza_loc_intern(rad)
-			if intern and not _are_scriere(intern) and not _arata_spre_intern(rad, d):
-				# nicio scriere fara stick de verificat: o copie mai veche de acolo nu se alege singura la prima pornire
-				demonteaza_loc_intern(rad)
-				intern = None
-			elif intern:
-				_jurnal("locul intern din memorie montat in %s (scrierea fara stick)" % intern)
-	except Exception as eroare:
-		_jurnal("locul intern din memorie: %s" % eroare.__class__.__name__)
-	try:
-		return _pornire(rad, d, asteapta)
-	finally:
-		if intern and not _are_scriere(intern):
-			demonteaza_loc_intern(rad)
-
-
-def _pornire(rad, d, asteapta):
 	if _reia_restaurarea(rad, asteapta):
 		return 0
 	cerere = os.path.join(d, CERERE)

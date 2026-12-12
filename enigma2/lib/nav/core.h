@@ -12,8 +12,6 @@ class eNavigation: public iObject, public sigc::trackable
 {
 	DECLARE_REF(eNavigation);
 	ePtr<iServiceHandler> m_servicehandler;
-	int m_video_target;
-	bool m_fcc_zapping = false;
 
 	ePtr<iPlayableService> m_runningService;
 	sigc::signal<void(int)> m_event;
@@ -26,8 +24,6 @@ class eNavigation: public iObject, public sigc::trackable
 	sigc::signal<void(ePtr<iRecordableService>, int)> m_record_event;
 	void recordEvent(iRecordableService* service, int event);
 public:
-	/* Non-owning access to the primary video navigation. */
-	static eNavigation *instance;
 	
 	RESULT playService(const eServiceReference &service);
 	RESULT connectEvent(const sigc::slot<void(int)> &event, ePtr<eConnection> &connection);
@@ -35,14 +31,13 @@ public:
 /*	int connectServiceEvent(const sigc::slot<void(iPlayableService*, int)> &event, ePtr<eConnection> &connection); */
 	RESULT getCurrentService(ePtr<iPlayableService> &service);
 	RESULT stopService(void);
-	RESULT stopServiceForZap();
 	
 	RESULT recordService(const eServiceReference &ref, ePtr<iRecordableService> &service, bool simulate=false);
 	RESULT stopRecordService(ePtr<iRecordableService> &service);
 	PyObject *getRecordings(bool simulate=false);
 	
 	RESULT pause(int p);
-	eNavigation(iServiceHandler *serviceHandler, int video_target=0);
+	eNavigation(iServiceHandler *serviceHandler);
 	virtual ~eNavigation();
 };
 

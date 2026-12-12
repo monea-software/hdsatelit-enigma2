@@ -423,52 +423,21 @@ def _rezultat(fisiere, raspuns, director=DIRECTOR):
 		_jurnal("editorul de canale e deschis: intrebarea ramane pentru pornirea urmatoare")
 
 
-PAS_RELUARE_MS = 10000
-RELUARI_MAX = 12
-# [reluari, ceasul]: la nivel de modul, ca eTimer-ul reluarii sa nu fie strans de colector (altfel il tine numai cercul
-# ceas -> recupereaza -> ceas, dupa ce coada portii a lasat functia)
-_RELUARI = [0, None]
-
-
 def porneste(session, director=DIRECTOR):
 	"""Porneste recuperarea automata si paza, fara citirea buchetelor in interfata."""
 	pornestePaza(director)
-
-	def recupereaza():
-		try:
-			try:
-				from Components import HdsReparaBuchete
-			except ImportError:
-				import HdsReparaBuchete
-			try:
-				pornita = HdsReparaBuchete.cerere(director)
-			except ImportError:
-				# Fara Enigma2 (uneltele PC), acelasi motor sincron.
-				HdsReparaBuchete.repara(director)
-				return
-			if pornita is False:
-				# rezervarea listei e luata (paza buchetelor, editorul de canale, un import): inca o data peste
-				# PAS_RELUARE_MS, de cel mult RELUARI_MAX ori; inainte cererea venea la pornire, cand n-o tinea nimeni
-				_RELUARI[0] += 1
-				if _RELUARI[0] <= RELUARI_MAX:
-					_jurnal("recuperarea buchetelor: lista e ocupata, reiau peste %d s" % (PAS_RELUARE_MS // 1000))
-					from enigma import eTimer
-					if _RELUARI[1] is None:
-						_RELUARI[1] = eTimer()
-						_RELUARI[1].callback.append(recupereaza)
-					_RELUARI[1].start(PAS_RELUARE_MS, True)
-				else:
-					_jurnal("recuperarea buchetelor: lista a ramas ocupata, ramane pentru pornirea urmatoare")
-		except Exception as e:
-			_jurnal("recuperarea buchetelor: %s" % type(e).__name__)
-	# PRF0312A (03.12.2026): pe .129 (821 de fisiere in /etc/enigma2) firul recuperarii trecea prin toate numele si
-	# buchetele chiar cat se facea primul ecran (2428 de verificari de nume, lacatul Python luat tot timpul). Acum porneste
-	# dupa poarta pornirii (Components/HdsDateFundal.py); intrebarea lui vine oricum dupa celelalte mesaje de pornire.
 	try:
-		from Components import HdsDateFundal
-		HdsDateFundal.dupaPornire(recupereaza, "HdsReparaBuchete")
-	except ImportError:
-		recupereaza()
+		try:
+			from Components import HdsReparaBuchete
+		except ImportError:
+			import HdsReparaBuchete
+		try:
+			HdsReparaBuchete.cerere(director)
+		except ImportError:
+			# Fara Enigma2 (uneltele PC), acelasi motor sincron.
+			HdsReparaBuchete.repara(director)
+	except Exception as e:
+		_jurnal("recuperarea buchetelor: %s" % type(e).__name__)
 	return False
 
 
@@ -696,12 +665,6 @@ def _ocupat():
 		return False
 
 
-def _privirePaza(director, acum, ultima, omul):
-	omul = omul or editorul_a_salvat_dupa(ultima, director)
-	rezultat, puse = pazeste(director, acum, omul)
-	return acum, rezultat, puse
-
-
 def laMinut():
 	"""Ceasul pazei: asteapta cat lucreaza importul sau editorul (si tine minte ca omul a lucrat), apoi pazeste."""
 	director = _PAZA["director"]
@@ -710,14 +673,8 @@ def laMinut():
 			_PAZA["omul"] = True
 			return ""
 		acum = time.time()
-		return _incheiePaza(_privirePaza(director, acum, _PAZA["ultima"], _PAZA["omul"]))
-	except Exception as e:
-		return _eroarePaza(e)
-
-
-def _incheiePaza(privire):
-	acum, rezultat, puse = privire
-	try:
+		omul = _PAZA["omul"] or editorul_a_salvat_dupa(_PAZA["ultima"], director)
+		rezultat, puse = pazeste(director, acum, omul)
 		_PAZA["erori"] = 0
 		if rezultat == "asteapta":
 			return rezultat
@@ -735,75 +692,11 @@ def _incheiePaza(privire):
 				_opresteCeasul("alt program rescrie lista in fiecare minut")
 		return rezultat
 	except Exception as e:
-		return _eroarePaza(e)
-
-
-def _eroarePaza(e):
-	_jurnal("paza buchetelor imaginii: %s" % e)
-	_PAZA["erori"] += 1
-	if _PAZA["erori"] >= MAX_LA_RAND:
-		_opresteCeasul("erori la rand")
-	return ""
-
-
-def laMinutFundal():
-	"""O singura privire de disc; rezultatul si reincarcarea raman pe interfata."""
-	if _PAZA.get("lucru") is not None:
+		_jurnal("paza buchetelor imaginii: %s" % e)
+		_PAZA["erori"] += 1
+		if _PAZA["erori"] >= MAX_LA_RAND:
+			_opresteCeasul("erori la rand")
 		return ""
-	from Components import HdsReparaBuchete
-	if _ocupat() or HdsReparaBuchete._editor_ocupat():
-		_PAZA["omul"] = True
-		return ""
-	try:
-		from Components import HdsImportSurse
-		from enigma import eTimer
-		import _thread
-		if not HdsImportSurse.ocupa():
-			_PAZA["omul"] = True
-			return ""
-		cutie = []
-		_PAZA["lucru"] = cutie
-		_PAZA["rezervare"] = HdsImportSurse
-		args = (_PAZA["director"], time.time(), _PAZA["ultima"], _PAZA["omul"])
-
-		def lucru():
-			try:
-				cutie.append((True, _privirePaza(*args)))
-			except Exception as eroare:
-				cutie.append((False, eroare))
-
-		ceas = eTimer()
-		_PAZA["preluare"] = ceas
-		ceas.callback.append(_preiaPaza)
-		ceas.start(100, False)
-		_thread.start_new_thread(lucru, ())
-	except Exception as eroare:
-		_elibereazaPaza()
-		_eroarePaza(eroare)
-	return ""
-
-
-def _elibereazaPaza():
-	ceas = _PAZA.pop("preluare", None)
-	try:
-		if ceas is not None:
-			ceas.stop()
-	finally:
-		rezervare = _PAZA.pop("rezervare", None)
-		if rezervare is not None:
-			rezervare.elibereaza()
-		_PAZA["lucru"] = None
-
-
-def _preiaPaza():
-	cutie = _PAZA.get("lucru")
-	if not cutie:
-		return ""
-	ok, rezultat = cutie[0]
-	try:
-		return _incheiePaza(rezultat) if ok else _eroarePaza(rezultat)
-	finally:
-		_elibereazaPaza()
 
 
 def _opresteCeasul(motiv):
@@ -826,7 +719,7 @@ def pornestePaza(director=DIRECTOR):
 		return
 	try:
 		_PAZA["ceas"] = eTimer()
-		_PAZA["ceas"].callback.append(laMinutFundal)
+		_PAZA["ceas"].callback.append(laMinut)
 		_PAZA["ceas"].start(PAS_PAZA_S * 1000, False)
 	except Exception as e:
 		_jurnal("ceasul pazei: %s" % e)

@@ -30,13 +30,11 @@ def rute(baza, resource, P=None):
 			punct = (request.args.get(b"punct") or [b""])[0].decode("utf-8", "replace")
 			ident = (request.args.get(b"ident") or [b""])[0].decode("utf-8", "replace") or None
 			d = P.starePublica()
-			if d.get("in_pregatire") or not d.get("descris"):
+			if not d.get("descris"):
 				return self._raspunde(request, {"result": False, "message": _t("Alege un stick disponibil.")})
 			if d.get("montat"):
-				if punct or ident:
-					return self._raspunde(request, {"result": False, "message": _t("Stickul ales nu mai este disponibil sau nu are loc.")})
 				punct, ident = None, None
-			elif not ident or not P.alegereDisponibila(d, punct, ident):
+			elif not P.alegereDisponibila(d, punct, ident):
 				return self._raspunde(request, {"result": False, "message": _t("Stickul ales nu mai este disponibil sau nu are loc.")})
 			ok = P.lucrare.porneste(punct, ident=ident)
 			return self._raspunde(request, dict(P.starePublica(), result=ok,
@@ -47,7 +45,7 @@ def rute(baza, resource, P=None):
 		def render_GET(self, request):
 			from .meniu_comun_web import pagina
 			return pagina(request, pagina_text)
-	return {b"part-two": Stare(), b"part-two-start": Porneste()}, Pagina()
+	return {b"partea-doua": Stare(), b"partea-doua-porneste": Porneste()}, Pagina()
 
 
 def pagina_text(stil, configurare):
@@ -85,7 +83,7 @@ function arata(d){
   $("porneste").disabled=trimitere || !!d.ocupat || !d.descris || (!d.montat && (!!d.legat || !(d.candidati || []).length));
   $("porneste").textContent=d.ocupat ? "Asteapta..." : (d.montat ? "Actualizeaza partea a doua" : (d.actiune_unic || "Instaleaza pe stick"));
 }
-function citeste(){cerere("/api/part-two").then(arata).catch(nimicNuRaspunde);}
+function citeste(){cerere("/api/partea-doua").then(arata).catch(nimicNuRaspunde);}
 $("porneste").addEventListener("click",function(){
   if(!ultima || $("porneste").disabled){return;}
   var q=new URLSearchParams();
@@ -97,7 +95,7 @@ $("porneste").addEventListener("click",function(){
   }
   trimitere=true;
   $("porneste").disabled=true;
-  cerere("/api/part-two-start","POST",q).then(function(d){trimitere=false;mesaj(d.message,!d.result);citeste();}).catch(function(e){trimitere=false;nimicNuRaspunde(e);citeste();});
+  cerere("/api/partea-doua-porneste","POST",q).then(function(d){trimitere=false;mesaj(d.message,!d.result);citeste();}).catch(function(e){trimitere=false;nimicNuRaspunde(e);citeste();});
 });
 citeste();setInterval(citeste,3000);
 </script></body></html>"""

@@ -11,32 +11,31 @@
 # extensii pe televizor), din aceeasi logica: Components/HdsExtensiiLucru.py (randurile, planurile, sursele, lucrarea
 # opkg, cate una odata pentru televizor si pagina) si Components/HdsPachete.py (datele din fisierele opkg). Ce schimba
 # pachetele sau sursele se face in doi pasi (intrebarea cu acelasi sens ca pe televizor, apoi codul), numai din
-# browserul conectat. Actualizarile imaginii sunt in /updates (actualizari_web.py): aici numai legatura.
+# browserul conectat. Actualizarile imaginii sunt in /actualizari (actualizari_web.py): aici numai legatura.
 #
 # Rute (poarta comuna a HdsJsonResource; ce schimba ceva cere, cu cookie, POST, aceeasi origine si antetul CSRF):
-#   GET  /api/extensions?fila=<id>&cauta=<text>          filele, randurile filei, lista, cautarea fisierelor, lucrarea
-#   POST /api/extensions-install?pachet=<nume>         pas=intreaba -> intrebarea; cod=<cod> -> opkg install
-#   POST /api/extensions-update?pachet=<nume>|tot=1 la fel, opkg upgrade (tot: fila Actualizari)
-#   POST /api/extensions-delete?pachet=<nume>             la fel, opkg remove --autoremove
-#   POST /api/extensions-delete-copy?cale=<dosar>        copia dubla a unui plugin (fara pachet), dintr-o apasare (TEH0212A)
-#   POST /api/extensions-file?cale=<cale>               la fel, opkg install <fisier>; numai un fisier gasit la cautare
-#   POST /api/extensions-source-add?nume=..&adresa=..   la fel; apoi se descarca lista
-#   POST /api/extensions-source-delete?nume=<nume>         la fel; numai sursele adaugate de utilizator
-#   POST /api/extensions-source-find?pachet=<nume>         sursa deschisa a unui plugin (0.6.6): marimea si locul, pe un
-#                                                       fir; starea vine in GET /api/extensions ("sursa")
-#   POST /api/extensions-source-download?pachet=<nume>     in doi pasi (intrebarea cu marimea si locul), apoi descarcarea
+#   GET  /api/extensii?fila=<id>&cauta=<text>          filele, randurile filei, lista, cautarea fisierelor, lucrarea
+#   POST /api/extensii-instaleaza?pachet=<nume>         pas=intreaba -> intrebarea; cod=<cod> -> opkg install
+#   POST /api/extensii-actualizeaza?pachet=<nume>|tot=1 la fel, opkg upgrade (tot: fila Actualizari)
+#   POST /api/extensii-sterge?pachet=<nume>             la fel, opkg remove --autoremove
+#   POST /api/extensii-fisier?cale=<cale>               la fel, opkg install <fisier>; numai un fisier gasit la cautare
+#   POST /api/extensii-sursa-adauga?nume=..&adresa=..   la fel; apoi se descarca lista
+#   POST /api/extensii-sursa-sterge?nume=<nume>         la fel; numai sursele adaugate de utilizator
+#   POST /api/extensii-sursa-afla?pachet=<nume>         sursa deschisa a unui plugin (0.6.6): marimea si locul, pe un
+#                                                       fir; starea vine in GET /api/extensii ("sursa")
+#   POST /api/extensii-sursa-descarca?pachet=<nume>     in doi pasi (intrebarea cu marimea si locul), apoi descarcarea
 #                                                       pe stick sau disc (Components/HdsSursaPachet.py)
-#   POST /api/extensions-source-stop                    opreste descarcarea sursei (fisierul partial se sterge)
-#   GET  /api/extensions-source-file                     arhiva descarcata ultima, data browserului
-#   POST /api/extensions-restart                       la fel; repornirea interfetei (TryQuitMainloop 3)
-#   POST /api/extensions-stop                          la fel; opreste opkg numai dupa un minut fara raspuns
-#   POST /api/extensions-download-list                   opkg update
-#   POST /api/extensions-search-files?retea=0|1          cauta fisiere .ipk pe stick, disc, memorie (sau in retea)
-#   POST /api/extensions-upload?nume=<nume>.ipk             fisier din browser in /tmp, cel mult 16 MiB, octeti bruti
-#   POST /api/extensions-open?plugin=<n>&nume=<nume>  extensia instalata se deschide pe televizor (ca OK)
-#   POST /api/extensions-order?pas=sus|jos|inceput|ascunde&id=<Extensions/Dosar>   muta sau ascunde un plugin in Instalate
-#   POST /api/extensions-order?pas=arata                 arata din nou pluginurile ascunse (ca MENU pe televizor, 0.7.5)
-#   GET  /extensions                                      pagina
+#   POST /api/extensii-sursa-opreste                    opreste descarcarea sursei (fisierul partial se sterge)
+#   GET  /api/extensii-sursa-fisier                     arhiva descarcata ultima, data browserului
+#   POST /api/extensii-reporneste                       la fel; repornirea interfetei (TryQuitMainloop 3)
+#   POST /api/extensii-opreste                          la fel; opreste opkg numai dupa un minut fara raspuns
+#   POST /api/extensii-descarca-lista                   opkg update
+#   POST /api/extensii-cauta-fisiere?retea=0|1          cauta fisiere .ipk pe stick, disc, memorie (sau in retea)
+#   POST /api/extensii-urca?nume=<nume>.ipk             fisier din browser in /tmp, cel mult 16 MiB, octeti bruti
+#   POST /api/extensii-deschide?plugin=<n>&nume=<nume>  extensia instalata se deschide pe televizor (ca OK)
+#   POST /api/extensii-ordine?pas=sus|jos|inceput|ascunde&id=<Extensions/Dosar>   muta sau ascunde un plugin in Instalate
+#   POST /api/extensii-ordine?pas=arata                 arata din nou pluginurile ascunse (ca MENU pe televizor, 0.7.5)
+#   GET  /extensii                                      pagina
 #
 # FIRUL: totul ruleaza pe firul enigma2 si e scurt; singurul lucru lung, citirea catalogului (fisierele opkg, cu
 # surse externe pot fi mai multi MB), se face pe un fir separat (meniu_comun_web.peFir), iar catalogul se tine minte in
@@ -303,10 +302,7 @@ def _actiuni(L, catalog, fel, obj, extra, pluginuri):
 			rez.append({"f": "reporneste", "text": _t(verde), "principal": True})
 		elif verde == "Actualizează":
 			rez.append({"f": "actualizeaza", "text": _t(verde), "pachet": extra.nume, "principal": True})
-		if rosu == "Delete the copy":
-			# TEH0212A: copia dubla a unui plugin, stearsa dintr-o apasare, ca rosu pe televizor
-			rez.append({"f": "sterge-copia", "text": _t(rosu), "cale": obj["path"], "rosu": True})
-		elif rosu:
+		if rosu:
 			rez.append({"f": "sterge", "text": _t(rosu), "pachet": extra.nume, "rosu": True})
 	elif fel == "pachet":
 		if verde == "Repornește interfața":
@@ -326,7 +322,7 @@ def _actiuni(L, catalog, fel, obj, extra, pluginuri):
 					"nume": pl.name or ""})
 			elif (L.deschidereFaraPlugin(catalog, obj, texte=False) or {}).get("fel") == "acces":
 				# modulul de acces: pagina modulelor (pornire, oprire, repornire), perechea ecranului de pe televizor
-				rez.append({"f": "pagina", "text": _t("Module de acces"), "href": "/conditional-access", "principal": True})
+				rez.append({"f": "pagina", "text": _t("Module de acces"), "href": "/acces-conditionat", "principal": True})
 			else:
 				# intrarea pluginului din meniu (fara rand in lista pluginurilor), pe televizor
 				rez.append({"f": "deschide-pachet", "text": _t("Deschide pe televizor"), "pachet": obj.nume})
@@ -388,7 +384,7 @@ def _rand(M, catalog, fel, obj, extra, pluginuri):
 	d = L.detalii(catalog, fel, obj, extra)
 	return {"fel": fel, "cheie": _cheie(fel, obj, pluginuri), "titlu": P._curat(titlu, 200),
 		"subtitlu": P._curat(sub, 300), "insigna": insigna or "", "culoare": culoare or "", "mic": mic or "",
-		"icoana": "/api/extensions?" + urlencode({"icoana": _cheie(fel, obj, pluginuri),
+		"icoana": "/api/extensii?" + urlencode({"icoana": _cheie(fel, obj, pluginuri),
 			"nume": P._curat(titlu, 120)}) if fel in ("plugin", "indisponibil") or
 			(fel == "pachet" and obj.instalat) else "",
 		"detalii": {"insigna": d["insigna"], "culoare": d["culoare"],
@@ -465,11 +461,11 @@ def datePrincipale(M):
 	return {"pluginuri": M.pluginuri(), "mod_sigur": M.textModSigur(), "opkg": bool(M.program()),
 		"sortare_az": O.sortareExtensii(M.L),
 		"restart": bool(getattr(plugins, "restartRequired", False)),
-		"avertismente": [[str(n), M.P._curat(str(e), 160)] for n, e in M.L.I.avertismentePluginuri(plugins)[:6]]}
+		"avertismente": [[str(n), M.P._curat(str(e), 160)] for n, e in list(getattr(plugins, "warnings", None) or [])[:6]]}
 
 
 def stare(arg, M, catalog, date=None):
-	"""Corpul lui GET /api/extensions"""
+	"""Corpul lui GET /api/extensii"""
 	L, P = M.L, M.P
 	date = date or datePrincipale(M)
 	pluginuri = date["pluginuri"]
@@ -547,7 +543,6 @@ def stare(arg, M, catalog, date=None):
 		"toate": len(toate), "text_toate": _t("Actualizează toate (%d)") % len(toate) if len(toate) >= 2 else "",
 		"cautare_fisiere": cf,
 		"max_ipk": MAX_IPK,
-		"ipk_dosare": bool(_dosare() and _dosare().enabled()),
 		"lucrare": lucrare,
 		"sursa": sursa,
 		"lucreaza": descarcare or cf["in_curs"] or cf["retea_in_curs"] or bool(lucrare and lucrare["faza"] == "lucru") or
@@ -627,7 +622,7 @@ def _textGol(fila, cauta, surse, cf, L):
 				if cf["lent"] else "")
 		return _t(L.TEXT_FARA_FISIERE)
 	if not surse:
-		return _t("No extension source is configured. Add one from Extension sources.")
+		return _t("Niciun feed. Adaugă unul din Surse feeduri.")
 	return _t("Nimic aici.")
 
 
@@ -790,23 +785,6 @@ def sterge(arg, request, M):
 	return _pornestePlan(request, arg, M, catalog, "extensii-sterge", nume, plan)
 
 
-def stergeCopia(arg, request, M):
-	"""POST /api/extensions-delete-copy?cale=<dosarul pluginului>: copia dubla a unui plugin, pusa de un panou peste un
-	plugin care e al unui pachet (TEH0212A, Components/HdsPluginDublu), stearsa dintr-o apasare, ca rosu pe televizor.
-	Se sterge numai un dosar care chiar e copie dubla (verificat din nou acolo)."""
-	from Components import HdsPluginDublu
-	ok, text = HdsPluginDublu.sterge(arg.get("cale", ""), M.plugins)
-	return {"result": ok, "message": text}
-
-
-def _dosare():
-	try:
-		from Components import HdsIpkDosare
-		return HdsIpkDosare
-	except ImportError:
-		return None
-
-
 def fisier(arg, request, M):
 	cale = arg.get("cale", "")
 	if arg.get("pas") == "renunta":
@@ -821,42 +799,15 @@ def fisier(arg, request, M):
 			f = x
 			break
 	if f is None:
-		d = _dosare()
-		if d and d.enabled():
-			f = d.browser.file(cale)
-	if f is None:
 		return _refuz(_t("Fișierul nu mai este în lista găsită. Caută din nou."))
 	catalog = _catalog(M)
-	generatie = M.P._generatie_strofe
-	from twisted.internet.threads import deferToThread
-	from copy import copy
-	fisier_lucru = copy(f)
-	inchisa = [False]
-	if hasattr(request, 'notifyFinish'):
-		def inchide(esec):
-			inchisa[0] = True
-		request.notifyFinish().addErrback(inchide)
-
-	def gata(rezultat):
-		if inchisa[0] or getattr(request, 'finished', False):
-			return {'result': False}
-		r = _inceput(request, M)
-		if r:
-			return r
-		if generatie != M.P._generatie_strofe or catalog is not _catalog(M):
-			return _refuz(_t("Lista extensiilor s-a schimbat. Reîncarcă pagina."))
-		plan, eroare = rezultat
-		if plan is None:
-			return _refuzPlan(eroare)
-		if plan.get("fel") == "python2":
-			return _refuzPython2(M.L, plan)
-		return _pornestePlan(request, arg, M, catalog, "extensii-fisier", cale, plan)
-
-	def eroare(esec):
-		print("[HdsWebControl] verificarea fisierului: %s" % type(getattr(esec, 'value', esec)).__name__)
-		return _refuz(_t("Fișierul nu a putut fi verificat."))
-
-	return deferToThread(M.L.planFisier, fisier_lucru, catalog=catalog).addCallback(gata).addErrback(eroare)
+	plan, eroare = M.L.planFisier(f, catalog=catalog)
+	if plan is None:
+		# 0.7.6 (EX2): un fisier care cere o imagine mai noua: mesajul si butonul spre Actualizare software
+		return _refuzPlan(eroare)
+	if plan.get("fel") == "python2":
+		return _refuzPython2(M.L, plan)
+	return _pornestePlan(request, arg, M, catalog, "extensii-fisier", cale, plan)
 
 
 def _numeIpk(nume):
@@ -919,7 +870,7 @@ def sursaAdauga(arg, request, M):
 	if not nume:
 		return _refuz(_t("Numele feedului nu poate fi gol."))
 	catalog = _catalog(M)
-	motiv = P.verifica_sursa(nume, adresa, catalog.configurare.nume_surse(), noua=True)
+	motiv = P.verifica_sursa(nume, adresa, catalog.configurare.nume_surse())
 	if motiv:
 		return _refuz(motiv)
 
@@ -1009,7 +960,7 @@ def descarcaLista(arg, request, M):
 		return _refuz(_t("Așteaptă să se termine instalarea."))
 	catalog = _catalog(M)
 	if not catalog.configurare.surse:
-		return _refuz(_t("No extension source is configured. Add one from Extension sources."))
+		return _refuz(_t("Niciun feed. Adaugă unul din Surse feeduri."))
 	if not M.program():
 		return _refuz(_t("Instalarea extensiilor nu este disponibilă în această imagine."))
 	L.pornesteDescarcarea()
@@ -1023,7 +974,7 @@ def _pachetCuSursa(M, catalog, nume):
 
 def sursaAfla(arg, request, M):
 	"""butonul Descarcă sursa (0.6.6): porneste aflarea marimii si a locului, pe un fir (ca pe televizor); pagina
-	citeste starea din GET /api/extensions si, la intrebare, cere /api/extensions-source-download"""
+	citeste starea din GET /api/extensii si, la intrebare, cere /api/extensii-sursa-descarca"""
 	S = M.S
 	if S.in_lucru():
 		return _refuz(_t("Se descarcă deja o sursă. Așteaptă să se termine."))
@@ -1123,11 +1074,9 @@ def deschide(arg, request, M):
 	plugin = pluginuri[i]
 	avertismente = len(getattr(M.plugins, "warnings", None) or [])
 	try:
-		rezultat = plugin.deschide(s, M.L.listaCanale())
+		plugin.deschide(s, M.L.listaCanale())
 	except Exception as eroare:
 		return _refuz(_t("Extensia %s nu a putut porni: %s") % (plugin.name, M.P._curat(str(eroare), 200)))
-	if getattr(rezultat, "in_pregatire", False):
-		return {"result": True, "pending": True, "message": _t("E2iPlayer se pregătește... Mesajul este pe receptor.")}
 	if len(getattr(M.plugins, "warnings", None) or []) > avertismente:
 		motiv = M.L.motivDeschidere(plugin)
 		return _refuz("%s: %s" % (plugin.name, motiv) if motiv else _t("Extensia %s nu a putut porni. Mesajul e pe televizor.") % plugin.name)
@@ -1168,7 +1117,7 @@ def rute(baza, resource, mediu=None):
 		return mediu if mediu is not None else Mediu()
 
 	class StareResource(baza):
-		"""GET /api/extensions: numai citire; catalogul se citeste pe un fir separat cand s-a schimbat"""
+		"""GET /api/extensii: numai citire; catalogul se citeste pe un fir separat cand s-a schimbat"""
 
 		def render_GET(self, request):
 			try:
@@ -1201,16 +1150,6 @@ def rute(baza, resource, mediu=None):
 				return m.peFir(request, lucru, _INCARCARE, 60)
 			except Exception as eroare:
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
-
-	class DosarResource(baza):
-		def render_GET(self, request):
-			d = _dosare()
-			if not d or not d.enabled():
-				return self._raspunde(request, {'result': False, 'message': _t('Enable folder browsing in OSD preferences first.')})
-			r = dict(d.browser.request(argumente(request).get('cale', '')))
-			if r.get('message'):
-				r['message'] = _t(r['message'])
-			return self._raspunde(request, r)
 
 	class ActiuneResource(baza):
 		schimbaCeva = True
@@ -1270,7 +1209,7 @@ def rute(baza, resource, mediu=None):
 		return r
 
 	class SursaFisierResource(baza):
-		"""GET /api/extensions-source-file: arhiva sursei descarcata ultima pe stick sau disc, data browserului (numai
+		"""GET /api/extensii-sursa-fisier: arhiva sursei descarcata ultima pe stick sau disc, data browserului (numai
 		fisierul descarcarii curente, nicio alta cale); trimisa pe bucati (FileSender), fara sa tina firul enigma2"""
 
 		def render_GET(self, request):
@@ -1301,35 +1240,33 @@ def rute(baza, resource, mediu=None):
 				return self._eroare(request, _t("Eroare pe receptor: %s") % eroare, 500)
 
 	class PaginaResource(resource.Resource):
-		"""GET /extensions"""
+		"""GET /extensii"""
 		isLeaf = True
 
 		def render_GET(self, request):
 			return _comun().pagina(request, pagina_text)
 
 	api = {
-		b"extensions": StareResource(),
-		b"extensii-dosar": DosarResource(),
-		b"extensions-install": actiune(instaleaza),
-		b"extensions-update": actiune(actualizeaza),
-		b"extensions-delete": actiune(sterge),
-		b"extensions-delete-copy": actiune(stergeCopia),
-		b"extensions-file": actiune(fisier),
-		b"extensions-upload": UrcaResource(),
-		b"extensions-source-add": actiune(sursaAdauga),
-		b"extensions-source-delete": actiune(sursaSterge),
-		b"extensions-restart": actiune(reporneste),
-		b"extensions-stop": actiune(opreste),
-		b"extensions-download-list": actiune(descarcaLista),
-		b"extensions-search-files": actiune(cautaFisiere),
-		b"extensions-open": actiune(deschide),
-		b"extensions-order": actiune(ordine),
-		b"extensions-source-find": actiune(sursaAfla),
-		b"extensions-source-download": actiune(sursaDescarca),
-		b"extensions-source-stop": actiune(sursaOpreste),
-		b"extensions-source-file": SursaFisierResource(),
+		b"extensii": StareResource(),
+		b"extensii-instaleaza": actiune(instaleaza),
+		b"extensii-actualizeaza": actiune(actualizeaza),
+		b"extensii-sterge": actiune(sterge),
+		b"extensii-fisier": actiune(fisier),
+		b"extensii-urca": UrcaResource(),
+		b"extensii-sursa-adauga": actiune(sursaAdauga),
+		b"extensii-sursa-sterge": actiune(sursaSterge),
+		b"extensii-reporneste": actiune(reporneste),
+		b"extensii-opreste": actiune(opreste),
+		b"extensii-descarca-lista": actiune(descarcaLista),
+		b"extensii-cauta-fisiere": actiune(cautaFisiere),
+		b"extensii-deschide": actiune(deschide),
+		b"extensii-ordine": actiune(ordine),
+		b"extensii-sursa-afla": actiune(sursaAfla),
+		b"extensii-sursa-descarca": actiune(sursaDescarca),
+		b"extensii-sursa-opreste": actiune(sursaOpreste),
+		b"extensii-sursa-fisier": SursaFisierResource(),
 	}
-	return api, {b"extensions": PaginaResource()}
+	return api, {b"extensii": PaginaResource()}
 
 
 def pagina_text(stil, config_pagina):
@@ -1374,8 +1311,8 @@ __STIL_PAGINI__
 <body>
 <main>
 <h1>Plugins</h1>
-<p><a href="/settings?deschis=1">Setările deschise pe televizor</a></p>
-<p class="nota">Extensiile de pe receptor și din feeduri. Fișierele .ipk de pe stick, disc, din /tmp sau din rețea. Actualizările imaginii sunt în pagina <a href="/updates" id="legaturaActualizari">Actualizare software</a>.</p>
+<p><a href="/setari?deschis=1">Setările deschise pe televizor</a></p>
+<p class="nota">Extensiile de pe receptor și din feeduri. Fișierele .ipk de pe stick, disc, din /tmp sau din rețea. Actualizările imaginii sunt în pagina <a href="/actualizari" id="legaturaActualizari">Actualizare software</a>.</p>
 <p class="mesaj" id="incarcare">Se citește lista...</p>
 <div id="continut" class="ascuns">
   <section class="card">
@@ -1411,7 +1348,7 @@ __STIL_PAGINI__
   </section>
   <p class="butoane"><button type="button" id="instaleazaIpk">Instalează fișiere .ipk</button></p>
   <nav class="butoane file" id="file" aria-label="File"></nav>
-  <p class="butoane"><button type="button" id="surseFeed">Extension sources</button> <button type="button" id="adaugaFeed" class="ascuns">Adaugă feed</button></p>
+  <p class="butoane"><button type="button" id="surseFeed">Surse feeduri</button> <button type="button" id="adaugaFeed" class="ascuns">Adaugă feed</button></p>
   <form class="cautare" id="formCauta">
     <input type="search" id="cauta" maxlength="40" placeholder="Caută o extensie după nume" aria-label="Caută o extensie după nume">
     <button type="submit">Caută</button>
@@ -1419,8 +1356,6 @@ __STIL_PAGINI__
   </form>
   <section class="card ascuns" id="fisiere">
     <h2>Fișiere .ipk</h2>
-    <button type="button" id="ipkBrowse" class="ascuns">Browse folders</button>
-    <p id="ipkPath"></p><div id="ipkFolders" class="butoane"></div>
     <p><label for="ipkFisier">Încarcă un fișier .ipk din browser</label> <input type="file" id="ipkFisier" accept=".ipk"></p>
     <p class="nota">Cel mult 16 MiB. Fișierul se salvează în /tmp și apare în lista de mai jos.</p>
     <p class="nota" id="fisiereText"></p>
@@ -1449,17 +1384,11 @@ __STIL_PAGINI__
 __SCRIPT_COMUN__
 var DOSARE = {};
 var D = null, FILA = "instalate", CAUTA = "", FILA_DINAINTE = "instalate", DESCHIS = "", REDAT = "", CEAS = null, CERERE = 0, SURSA = "", LISTA_CERUTA = false, FEED = "", FEL = "", URCAT = "", URCA = false;
-var FISIER_DIN_MANAGER = new URLSearchParams(window.location.search).get("fisier") || "";
-if(FISIER_DIN_MANAGER){FILA="fisiere";URCAT=FISIER_DIN_MANAGER;}
-else {
-  CAUTA = (new URLSearchParams(window.location.search).get("cauta") || "").replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 40);
-  if(CAUTA){ FILA="cautare"; $("cauta").value=CAUTA; }
-}
 function el(tip, clasa, text){ var e = document.createElement(tip); if(clasa){ e.className = clasa; } if(text !== undefined && text !== null){ e.textContent = text; } return e; }
 function programeaza(ms){ if(CEAS){ clearTimeout(CEAS); CEAS = null; } if(ms){ CEAS = setTimeout(citeste, ms); } }
 function citeste(){
   var nr = ++CERERE; programeaza(0);
-  var q = "/api/extensions?fila=" + encodeURIComponent(FILA) + (CAUTA ? "&cauta=" + encodeURIComponent(CAUTA) : "") +
+  var q = "/api/extensii?fila=" + encodeURIComponent(FILA) + (CAUTA ? "&cauta=" + encodeURIComponent(CAUTA) : "") +
     (FEED ? "&feed=" + encodeURIComponent(FEED) : "") + (FEL ? "&fel=" + encodeURIComponent(FEL) : "");
   return cerere(q).then(function(d){
     if(nr !== CERERE){ return; }
@@ -1476,10 +1405,10 @@ function trimite(cale, q, tacut, gata){
   if(!tacut){ mesaj("Se trimite..."); }
   return cerere(cale, "POST", q).then(function(d){ if(!tacut || !d.result){ mesaj(d.message, !d.result); } citeste(); return d; }).catch(function(){ nimicNuRaspunde(); }).then(function(d){ if(gata){ gata(d); } });
 }
-$("instaleazaIpk").addEventListener("click", function(){ FILA = "fisiere"; CAUTA = ""; $("cauta").value = ""; DESCHIS = ""; citeste(); if(D && D.ipk_dosare){ ipkFolder(""); } });
+$("instaleazaIpk").addEventListener("click", function(){ FILA = "fisiere"; CAUTA = ""; $("cauta").value = ""; DESCHIS = ""; citeste(); });
 var INLOCUITOR = "";
 function arataInlocuitor(x){ INLOCUITOR = x && x.inlocuitor ? x.inlocuitor : ""; $("inlocuitorBara").classList.toggle("ascuns", !INLOCUITOR); if(INLOCUITOR){ $("inlocuitor").textContent = x.text; } }
-function instaleazaInlocuitor(nume){ arataInlocuitor(null); var q = new URLSearchParams(); q.set("pachet", nume); cuConfirmare("/api/extensions-install", q, dupa); }
+function instaleazaInlocuitor(nume){ arataInlocuitor(null); var q = new URLSearchParams(); q.set("pachet", nume); cuConfirmare("/api/extensii-instaleaza", q, dupa); }
 var IMAGINE = "";
 function arataImagine(x){ IMAGINE = x && x.legatura ? x.legatura : ""; $("imagineBara").classList.toggle("ascuns", !IMAGINE); if(IMAGINE){ $("imagine").textContent = x.text; } }
 function dupa(d){ arataInlocuitor(d && d.python2); arataImagine(d && d.imagine); citeste(); }
@@ -1531,10 +1460,10 @@ function arataSursa(d){
   $("sursaBara").value = s.procent || 0;
   var a = $("sursaFisier");
   a.classList.toggle("ascuns", !s.fisier_web);
-  if(s.fisier_web){ a.href = adresa("/api/extensions-source-file"); a.textContent = s.text_fisier; }
+  if(s.fisier_web){ a.href = adresa("/api/extensii-sursa-fisier"); a.textContent = s.text_fisier; }
   $("sursaOpreste").classList.toggle("ascuns", s.faza !== "lucru");
   $("sursaOpreste").textContent = s.text_opreste;
-  if(s.faza === "intrebare" && SURSA){ var q = new URLSearchParams(); q.set("pachet", SURSA); SURSA = ""; cuConfirmare("/api/extensions-source-download", q, dupa); }
+  if(s.faza === "intrebare" && SURSA){ var q = new URLSearchParams(); q.set("pachet", SURSA); SURSA = ""; cuConfirmare("/api/extensii-sursa-descarca", q, dupa); }
   else if(s.faza !== "marime"){ SURSA = ""; }
 }
 function arataFile(d){
@@ -1548,28 +1477,7 @@ function arataFile(d){
   $("iesi").classList.toggle("ascuns", !d.cauta);
   $("adaugaFeed").classList.toggle("ascuns", d.fila !== "surse");
 }
-var FOLDER_REQUEST = 0;
-function ipkFolder(path){
-  var nr = ++FOLDER_REQUEST;
-  $("ipkPath").textContent = "Reading folder...";
-  cerere("/api/extensii-dosar?cale=" + encodeURIComponent(path), "GET").then(function(d){
-    if(nr !== FOLDER_REQUEST){ return; }
-    if(d.pending){ setTimeout(function(){ if(nr === FOLDER_REQUEST){ ipkFolder(path); } }, 250); return; }
-    $("ipkFolders").textContent = "";
-    if(!d.result){ $("ipkPath").textContent = d.message; return; }
-    $("ipkPath").textContent = (d.path || "Choose a disk") + (d.truncated ? " · Only the first 2000 entries and 300 IPK files are shown." : "");
-    var rows = d.rows.slice();
-    if(d.parent !== null){ rows.unshift(["dir", "Back", d.parent]); }
-    rows.forEach(function(r){
-      var b = el("button", "", (r[0] === "dir" ? "[+] " : "") + r[1]); b.type = "button";
-      b.addEventListener("click", function(){ if(r[0] === "dir"){ ipkFolder(r[2]); } else { var q = new URLSearchParams(); q.set("cale", r[2]); cuConfirmare("/api/extensions-file", q, dupa); } });
-      $("ipkFolders").appendChild(b);
-    });
-  }).catch(nimicNuRaspunde);
-}
-$("ipkBrowse").addEventListener("click", function(){ ipkFolder(""); });
 function arataFisiere(d){
-  $("ipkBrowse").classList.toggle("ascuns", !d.ipk_dosare);
   var c = $("fisiere"), cf = d.cautare_fisiere;
   c.classList.toggle("ascuns", d.fila !== "fisiere");
   if(d.fila !== "fisiere"){ return; }
@@ -1637,7 +1545,7 @@ function arataRanduri(d){
     });
     select.addEventListener("change", function(){
       var q = new URLSearchParams(); q.set("pas", select.value); select.disabled = true;
-      trimite("/api/extensions-order", q, false, function(rez){
+      trimite("/api/extensii-ordine", q, false, function(rez){
         select.disabled = false;
         if(!rez || !rez.result){ select.value = d.sortare_az.da ? "sortare-da" : "sortare-nu"; }
       });
@@ -1646,12 +1554,12 @@ function arataRanduri(d){
   }
   if((d.fila === "actualizari" || d.fila === "instalate") && d.tot.length){
     var bt = el("button", "principal", "Actualizează toate"); bt.type = "button";
-    bt.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("tot", "1"); cuConfirmare("/api/extensions-update", q, dupa); });
+    bt.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("tot", "1"); cuConfirmare("/api/extensii-actualizeaza", q, dupa); });
     var bb = el("div", "butoane"); bb.appendChild(bt); c.appendChild(bb);
   }
   if(d.text_arata){
     var ba = el("button", null, d.text_arata); ba.type = "button";
-    ba.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("pas", "arata"); trimite("/api/extensions-order", q); });
+    ba.addEventListener("click", function(){ var q = new URLSearchParams(); q.set("pas", "arata"); trimite("/api/extensii-ordine", q); });
     var bba = el("div", "butoane"); bba.appendChild(ba); c.appendChild(bba);
   }
   if(!d.randuri.length){
@@ -1707,38 +1615,37 @@ function arataRanduri(d){
 function arata(d){ arataStare(d); arataLucrarea(d); arataSursa(d); arataFile(d); arataFisiere(d); arataRanduri(d); REDAT = DESCHIS; }
 function actiune(a){
   var q = new URLSearchParams();
-  if(a.f === "instaleaza" || a.f === "actualizeaza" || a.f === "sterge"){ q.set("pachet", a.pachet); cuConfirmare(({"instaleaza":"/api/extensions-install","actualizeaza":"/api/extensions-update","sterge":"/api/extensions-delete"})[a.f], q, dupa); }
-  else if(a.f === "fisier"){ q.set("cale", a.cale); cuConfirmare("/api/extensions-file", q, dupa); }
-  else if(a.f === "sterge-copia"){ q.set("cale", a.cale); DESCHIS = ""; trimite("/api/extensions-delete-copy", q); }
-  else if(a.f === "reporneste"){ cuConfirmare("/api/extensions-restart", q, dupaRepornire); }
-  else if(a.f === "sursa-sterge"){ q.set("nume", a.nume); cuConfirmare("/api/extensions-source-delete", q, dupa); }
-  else if(a.f === "deschide"){ q.set("plugin", String(a.plugin)); q.set("nume", a.nume); trimite("/api/extensions-open", q); }
-  else if(a.f === "deschide-pachet"){ q.set("pachet", a.pachet); trimite("/api/extensions-open", q); }
+  if(a.f === "instaleaza" || a.f === "actualizeaza" || a.f === "sterge"){ q.set("pachet", a.pachet); cuConfirmare("/api/extensii-" + a.f, q, dupa); }
+  else if(a.f === "fisier"){ q.set("cale", a.cale); cuConfirmare("/api/extensii-fisier", q, dupa); }
+  else if(a.f === "reporneste"){ cuConfirmare("/api/extensii-reporneste", q, dupaRepornire); }
+  else if(a.f === "sursa-sterge"){ q.set("nume", a.nume); cuConfirmare("/api/extensii-sursa-sterge", q, dupa); }
+  else if(a.f === "deschide"){ q.set("plugin", String(a.plugin)); q.set("nume", a.nume); trimite("/api/extensii-deschide", q); }
+  else if(a.f === "deschide-pachet"){ q.set("pachet", a.pachet); trimite("/api/extensii-deschide", q); }
   else if(a.f === "oglinda"){
     if(a.pachet){ q.set("pachet", a.pachet); }else{ q.set("plugin", String(a.plugin)); q.set("nume", a.nume); }
-    trimite("/api/extensions-open", q, false, function(d){ if(d && d.result){ location.href = adresa("/settings?deschis=1"); } });
+    trimite("/api/extensii-deschide", q, false, function(d){ if(d && d.result){ location.href = adresa("/setari?deschis=1"); } });
   }
-  else if(a.f === "ordine"){ q.set("pas", a.pas); q.set("id", a.id); if(a.pas === "ascunde"){ DESCHIS = ""; } trimite("/api/extensions-order", q); }
+  else if(a.f === "ordine"){ q.set("pas", a.pas); q.set("id", a.id); if(a.pas === "ascunde"){ DESCHIS = ""; } trimite("/api/extensii-ordine", q); }
   else if(a.f === "pagina"){ location.href = a.href; }
-  else if(a.f === "descarca"){ LISTA_CERUTA = true; trimite("/api/extensions-download-list", q); }
-  else if(a.f === "sursa"){ q.set("pachet", a.pachet); SURSA = a.pachet; trimite("/api/extensions-source-find", q); }
+  else if(a.f === "descarca"){ LISTA_CERUTA = true; trimite("/api/extensii-descarca-lista", q); }
+  else if(a.f === "sursa"){ q.set("pachet", a.pachet); SURSA = a.pachet; trimite("/api/extensii-sursa-afla", q); }
   else if(a.f === "pluginsurse"){ $("cauta").value = a.nume; CAUTA = a.nume; FILA = "cautare"; DESCHIS = ""; citeste(); }
   else if(a.f === "adauga"){ $("formSursa").classList.remove("ascuns"); $("formSursa").scrollIntoView({block: "center"}); $("sursaNume").focus(); }
 }
 function dupaRepornire(d){ if(d && d.result){ setTimeout(function(){ location.reload(); }, 20000); } else { citeste(); } }
 $("adaugaFeed").addEventListener("click", function(){ $("formSursa").classList.remove("ascuns"); $("formSursa").scrollIntoView({block: "center"}); });
 $("surseFeed").addEventListener("click", function(){ FILA = FILA === "surse" ? "instalate" : "surse"; DESCHIS = ""; $("formSursa").classList.add("ascuns"); citeste(); });
-$("descarca").addEventListener("click", function(){ LISTA_CERUTA = true; trimite("/api/extensions-download-list", new URLSearchParams()); });
-$("toate").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("tot", "1"); cuConfirmare("/api/extensions-update", q, dupa); });
-$("reporneste").addEventListener("click", function(){ cuConfirmare("/api/extensions-restart", new URLSearchParams(), dupaRepornire); });
-$("lucrareReporneste").addEventListener("click", function(){ cuConfirmare("/api/extensions-restart", new URLSearchParams(), dupaRepornire); });
+$("descarca").addEventListener("click", function(){ LISTA_CERUTA = true; trimite("/api/extensii-descarca-lista", new URLSearchParams()); });
+$("toate").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("tot", "1"); cuConfirmare("/api/extensii-actualizeaza", q, dupa); });
+$("reporneste").addEventListener("click", function(){ cuConfirmare("/api/extensii-reporneste", new URLSearchParams(), dupaRepornire); });
+$("lucrareReporneste").addEventListener("click", function(){ cuConfirmare("/api/extensii-reporneste", new URLSearchParams(), dupaRepornire); });
 $("lucrareInlocuitor").addEventListener("click", function(){ var n = $("lucrareInlocuitor").dataset.pachet; if(n){ instaleazaInlocuitor(n); } });
 $("inlocuitor").addEventListener("click", function(){ if(INLOCUITOR){ instaleazaInlocuitor(INLOCUITOR); } });
 $("imagine").addEventListener("click", function(){ if(IMAGINE){ location.href = IMAGINE; } });
-$("opreste").addEventListener("click", function(){ cuConfirmare("/api/extensions-stop", new URLSearchParams(), dupa); });
-$("sursaOpreste").addEventListener("click", function(){ trimite("/api/extensions-source-stop", new URLSearchParams()); });
-$("cautaFisiere").addEventListener("click", function(){ trimite("/api/extensions-search-files", new URLSearchParams()); });
-$("cautaRetea").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("retea", "1"); trimite("/api/extensions-search-files", q); });
+$("opreste").addEventListener("click", function(){ cuConfirmare("/api/extensii-opreste", new URLSearchParams(), dupa); });
+$("sursaOpreste").addEventListener("click", function(){ trimite("/api/extensii-sursa-opreste", new URLSearchParams()); });
+$("cautaFisiere").addEventListener("click", function(){ trimite("/api/extensii-cauta-fisiere", new URLSearchParams()); });
+$("cautaRetea").addEventListener("click", function(){ var q = new URLSearchParams(); q.set("retea", "1"); trimite("/api/extensii-cauta-fisiere", q); });
 $("ipkFisier").addEventListener("change", function(){
   var camp = this, f = camp.files && camp.files[0];
   if(!f || URCA){ return; }
@@ -1747,7 +1654,7 @@ $("ipkFisier").addEventListener("change", function(){
   URCA = true; camp.disabled = true; mesaj("Se încarcă fișierul...");
   var antete = {"Content-Type": "application/octet-stream"};
   if(CFG.csrf){ antete["X-HDS-CSRF"] = CFG.csrf; }
-  fetch(adresa("/api/extensions-upload?nume=" + encodeURIComponent(f.name)), {method: "POST", body: f, cache: "no-store", credentials: "same-origin", headers: antete})
+  fetch(adresa("/api/extensii-urca?nume=" + encodeURIComponent(f.name)), {method: "POST", body: f, cache: "no-store", credentials: "same-origin", headers: antete})
     .then(function(r){
       if(r.status === 401 && !CFG.jeton){ location.replace("/"); throw new Error("browser deconectat"); }
       if(r.status === 413){ return {result: false, message: "Fișierul .ipk trebuie să aibă între 1 octet și 16 MiB."}; }
@@ -1769,10 +1676,10 @@ function iesiDinCautare(){ CAUTA = ""; $("cauta").value = ""; FILA = FILA_DINAIN
 $("iesi").addEventListener("click", iesiDinCautare);
 $("sursaAdauga").addEventListener("click", function(){
   var q = new URLSearchParams(); q.set("nume", $("sursaNume").value); q.set("adresa", $("sursaAdresa").value.trim());
-  cuConfirmare("/api/extensions-source-add", q, function(d){ if(d.result && !d.confirmare){ $("formSursa").classList.add("ascuns"); } citeste(); });
+  cuConfirmare("/api/extensii-sursa-adauga", q, function(d){ if(d.result && !d.confirmare){ $("formSursa").classList.add("ascuns"); } citeste(); });
 });
 $("sursaRenunta").addEventListener("click", function(){ $("formSursa").classList.add("ascuns"); });
-$("legaturaActualizari").href = adresa("/updates");
+$("legaturaActualizari").href = adresa("/actualizari");
 citeste();
 </script>
 </body>
@@ -1790,12 +1697,11 @@ def N_(text):
 
 TEXTE_PAGINA = {
 	"html": (
-		N_("Browse folders"),
 		N_("Setările deschise pe televizor"),
 		N_("Instalează fișiere .ipk"),
 		N_("Plugins"),
 		N_("Extensiile de pe receptor și din feeduri. Fișierele .ipk de pe stick, disc, din /tmp sau din rețea. "
-			"Actualizările imaginii sunt în pagina <a href=\"/updates\" "
+			"Actualizările imaginii sunt în pagina <a href=\"/actualizari\" "
 			"id=\"legaturaActualizari\">Actualizare software</a>."),
 		N_("Se citește lista..."),
 		N_("Lista extensiilor"),
@@ -1810,7 +1716,7 @@ TEXTE_PAGINA = {
 		N_("Cel mult 16 MiB. Fișierul se salvează în /tmp și apare în lista de mai jos."),
 		N_("Caută din nou"),
 		N_("Caută și în rețea"),
-		N_("Extension sources"),
+		N_("Surse feeduri"),
 		N_("Adaugă feed"),
 		N_("Numele feedului (litere mici, cifre și -)"),
 		N_("Adresa (http:// sau https://)"),
@@ -1822,8 +1728,6 @@ TEXTE_PAGINA = {
 		N_("Caută o extensie după nume"),
 	),
 	"js": (
-		N_("Reading folder..."), N_("Choose a disk"), N_("Back"),
-		N_(" · Only the first 2000 entries and 300 IPK files are shown."),
 		N_("Deschide și arată aici"),
 		N_("Se citește lista..."),
 		N_("Receptorul nu a putut citi lista."),

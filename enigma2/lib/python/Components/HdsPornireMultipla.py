@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsPornireMultipla.py: Porneste alte imagini (Meniu > Standby si repornire), fara ecran. Il folosesc ecranul de pe
-# receptor (Screens/HdsPornireMultipla.py) si pagina web /power (HdsWebControl/alimentare_web.py, cardul flash),
+# receptor (Screens/HdsPornireMultipla.py) si pagina web /alimentare (HdsWebControl/alimentare_web.py, cardul flash),
 # deci amandoua arata aceleasi imagini si scriu la fel.
 # Kexec deja instalat se citeste din STARTUP si initramfs, iar schema GPT din
 # numele reale boot/kernelN/rootfsN. Nu exista o lista inchisa de modele.
@@ -27,16 +27,10 @@
 #   cu aceeasi tabela ca in linia de comanda de acum;
 # - pe card sau stick, forma stiuta: boot usb0.sdaK 'root=/dev/sdaM [rootfstype=ext4] kernel=/dev/sdaK rootwait ...', fara
 #   rootsubdir, acelasi blkdevparts. Linux nu deosebeste aici cardul de stick (amandoua sunt /dev/sd*), deci textele spun
-#   "card sau stick". Numele sda e scris in STARTUP_N, iar la pornire discurile isi pot schimba numele. Cu un singur disc
-#   sd*, chiar sda, alegerea copiaza STARTUP_N ca pana acum. Cu mai multe discuri (MBT0412A, 04.12.2026: Hizqeel forum
-#   683, airforce, AS162, AS364: „cannot be selected: multiple drives connected”, imaginile de pe card nu se mai puteau
-#   porni din lista noastra, desi celelalte imagini le pornesc) locul se alege si el: cand nucleul locului rezolva
-#   root=UUID= (initramfs-ul NewMB OE-Alliance, dovedit cu nucleuCuUuid, sau nucleul pornit acum cu /dev/.newMB-uuid) si
-#   UUID-ul partitiei e unic, STARTUP primeste aceeasi linie cu root=UUID=<uuid> in loc de root=/dev/sdXN (_radacinaStabila,
-#   _cuRadacina), deci radacina nu mai depinde de ordinea discurilor; altfel copia exacta, ca la celelalte imagini, iar
-#   intrebarea de dinainte spune ce face omul daca nu porneste (AVERTISMENT_DISCURI). PARTUUID= nu se scrie: /init-ul
-#   NewMB nu il stie si ar porni locul 1 din memorie. Nucleul (usb0.sdaK) il citeste tot incarcatorul, dupa numele lui;
-#   cu mai multe discuri asta ramane nemasurat pe un receptor;
+#   "card sau stick". Numele sda e scris in STARTUP_N, iar la pornire discurile isi pot schimba numele. De aceea locul se
+#   alege numai cand /proc/partitions (arata numai discurile cu suport) are un singur disc sd* si el e chiar sda. Cu mai
+#   multe discuri locul se arata, dar nu se alege: nici faptul ca imaginea de acum a pornit de pe sda nu dovedeste ca
+#   nucleul imaginii alese va gasi discurile in aceeasi ordine;
 # - cu nucleu intern, sistemul poate sta pe o partitie USB ext4, in linuxrootfsN;
 #   tinta si kernel trebuie sa numeasca aceeasi partitie interna;
 # - root=UUID se rezolva fara cache si trebuie sa fie unic. Suportul UUID se dovedeste prin nucleul locului, nu printr-un
@@ -85,19 +79,6 @@
 # Din fiecare loc se arata un singur fisier: cel cu modul din linia de comanda de acum (boxmode=N), altfel STARTUP_<loc>;
 # un loc care are numai fisierul celuilalt mod nu se arata (alegerea lui ar schimba pe ascuns impartirea memoriei).
 #
-# Maxytec / Novaler Multibox 4K, SE si PRO (masinile multibox, multiboxse, multiboxpro; NOV0212A, 02.12.2026, MAHDI-DZ,
-# asistenta 034682: „Repornește în altă imagine” arata 0 locuri): partitia bootoptions (FAT, montata la /boot) are de la
-# producator STARTUP_LINUX_1..8, STARTUP_ANDROID*, STARTUP_RECOVERY, STARTUP_ONCE si bootmenu.conf, iar fiecare
-# STARTUP_LINUX_<loc> are DOUA randuri: „bootcmd=setenv bootargs $(bootargs) $(bootargs_common); mmc read 0 0x1000000
-# <sector> <numar>; bootm 0x1000000; run bootcmd_fallback” si „bootargs=root=/dev/mmcblk0p23 rootsubdir=linuxrootfs<loc>
-# rootfstype=ext4 kernel=/dev/mmcblk0p19..22” (locurile 1-4 in userdata; 5 in e2tv, cu nucleul din linuxkernel1; 6-8 pe un
-# disc USB, root=UUID=... rootwait, tot cu nucleul din linuxkernel1). blkdevparts nu e in fisier (il da bootargs-ul
-# producatorului) si se ia din linia de comanda de acum. Forma se recunoaste dupa continut (citesteStartup), nu dupa
-# model: locul e bun numai daca sectorul din „mmc read” e chiar inceputul partitiei din kernel= (linuxkernelK in
-# blkdevparts) si numarul de sectoare incape in ea (verificaFastboot / _nucleuFastboot). Alegerea copiaza fisierul locului
-# peste STARTUP, ca la celelalte scheme bootoptions. Recuperarea foloseste STARTUP_ONCE al producatorului;
-# Android ramane o alegere persistenta din STARTUP_ANDROID, numai cand partitia boot are antetul Android.
-#
 # Citirea listei poate monta multe partitii, deci ecranul si pagina web o fac pe un fir separat. Alegerea verifica din nou
 # numai locul ales (locuri(numai=...)), deci ramane scurta pe firul enigma2.
 #
@@ -105,18 +86,11 @@
 # `monteaza` (montarea partitiilor).
 
 import os
-import json
-import base64
-import hashlib
-import threading
 import re
 import stat
 import struct
 import subprocess
 import zlib
-import threading
-
-_kexec_actualizare_lock = threading.Lock()
 
 FISIER_STARTUP = "STARTUP"
 RECOVERY = "STARTUP_RECOVERY"
@@ -129,13 +103,6 @@ O_DATA = "STARTUP_ONCE"
 # urmatoare revine in imaginea de acum. Nu se scrie nimic altceva (bootargs, loader si celelalte partitii raman neatinse).
 LOC_INCARCATOR = "incarcator"
 FORMA_INCARCATOR = re.compile(br"^boot to recovery menu\r?\n?$")
-FORMA_RECOVERY_FASTBOOT = re.compile(
-	br"bootcmd=(?:setenv vfd_msg rcvy; *)?(?:setenv notee y; *)?"
-	br"setenv bootargs \$\(bootargs_common\); *mmc read 0 (0x[0-9a-fA-F]+) (0x[0-9a-fA-F]+) "
-	br"(0x[0-9a-fA-F]+); *bootm (0x[0-9a-fA-F]+)\r?\n?")
-FORMA_ANDROID_FASTBOOT = re.compile(
-	r"(?:setenv vfd_msg andr; *)?setenv bootargs \$\(bootargs\) \$\(bootargs_common\); *"
-	r"run bootcmd_android; *run bootcmd_fallback")
 LOC_RECOVERY = "0"
 COPIE = "STARTUP.hds-inainte"
 NOU = "STARTUP.hds-nou"
@@ -149,16 +116,10 @@ TINTA_GPT_SUBDOSAR = re.compile(r"emmcflash0\.linuxkernel([1-9][0-9]?)?:?")
 # STARTUP_<loc> si STARTUP_LINUX_<loc>_BOXMODE_<mod> (clasa hdemmc OE-Alliance, AX HD51)
 NUME_STARTUP = re.compile(r"^STARTUP_([0-9]+)$", re.I)
 NUME_STARTUP_MOD = re.compile(r"^STARTUP_LINUX_([0-9]+)_BOXMODE_([0-9]+)$", re.I)
-# Maxytec / Novaler Multibox (vezi antetul): STARTUP_LINUX_<loc> fara mod, cu forma fastboot a producatorului
-NUME_STARTUP_LINUX = re.compile(r"^STARTUP_LINUX_([0-9]+)$", re.I)
-FORMA_FASTBOOT = re.compile(r"bootcmd=([ -~]*)\r?\nbootargs=([ -~]*)\r?\n?")
-MMC_CITIRE = re.compile(r"\bmmc read 0 0x([0-9a-fA-F]{1,8}) 0x([0-9a-fA-F]{1,8}) 0x([0-9a-fA-F]{1,8}) *;")
-TINTA_FASTBOOT = "fastboot"
-RADACINA_MINIMA = 64 * 1024 * 1024   # o partitie de sistem mai mica nu poate tine o imagine
 MOD_CMDLINE = re.compile(r"\bboxmode=([0-9]{1,3})\b")
 TINTA_DISC = re.compile(r"^usb0\.sda([1-9][0-9]*)$")
 PARTITIE_SDA = re.compile(r"^/dev/sda[1-9][0-9]*$")
-PARTITIE_SCOASA = re.compile(r"^/dev/((?:sd[a-z]+|mmcblk[0-9]+p)[1-9][0-9]*)$")
+PARTITIE_SCOASA = re.compile(r"^/dev/((?:sd[a-z]+|mmcblk[1-9][0-9]*p)[1-9][0-9]*)$")
 UUID_DISC = re.compile(r"^UUID=([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$")
 # PARTUUID: GPT (ca un UUID) sau MBR (semnatura discului si numarul partitiei).
 PARTUUID_DISC = re.compile(r"^PARTUUID=([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|[0-9a-fA-F]{8}-[0-9a-fA-F]{2})$")
@@ -246,13 +207,8 @@ NOTA_CAZUT_ALEGE = N_("O poți alege din nou din listă.")
 NOTA_CAZUT_RECOVERY_USB = N_("La ultima pornire, un disc USB avea fișierul STARTUP_RECOVERY, deci receptorul a trecut pe "
 	"locul %(acum)s. Scoate fișierul sau discul, apoi alege din nou imaginea.")
 INTREBARE = N_("Receptorul repornește în imaginea %s. Continui?")
-# MBT0412A: un loc de pe card sau stick ales cu mai multe discuri puse (randul are "discuri"); se pune dupa INTREBARE, pe
-# receptor si in web
-AVERTISMENT_DISCURI = N_("Dacă nu pornește, scoate celelalte discuri și repornește receptorul.")
 BUTON = N_("Pornește")
 DEJA = N_("Aceasta e imaginea pornită acum.")
-PASTREAZA = N_("Keep this image selected")
-PASTRATA = N_("This image remains selected. No restart is needed.")
 REFUZ = N_("Imaginea din locul %s nu poate porni (lipsește nucleul sau sistemul), deci nu o aleg.")
 REFUZ_DISCURI = N_("Sunt mai multe discuri puse în receptor, iar la pornire numele lor se pot încurca și receptorul n-ar "
 	"mai porni. Scoate discurile de care nu ai nevoie, apoi alege din nou.")
@@ -299,10 +255,6 @@ def parametri(text):
 		if semn and k not in p:
 			p[k] = v
 	return p
-
-
-def _mmcIntern(dispozitiv, radacina=None):
-	return _blocuri().isInternalMmcPartition(dispozitiv, radacina)
 
 
 def partitii(blkdevparts):
@@ -363,36 +315,20 @@ def citesteStartup(date):
 		text = date.decode("ascii")
 	except UnicodeDecodeError:
 		return None
-	# Some bootloaders store the boot command inside a literal setenv assignment.
-	outer = re.fullmatch(r'setenv STARTUP "(boot [^"\r\n]+)"\n?', text)
-	if outer:
-		text = outer.group(1)
 	m = LINIE.match(text)
-	mmc = None
 	if m:
 		tinta, argumente = m.group(1), m.group(2)
 	elif re.fullmatch(r"[A-Za-z0-9_./:=,+ -]+\n?", text):
 		# Incarcatorul kexec citeste direct parametrii din STARTUP.
 		tinta, argumente = "", text.strip()
 	else:
-		# Maxytec / Novaler Multibox: „bootcmd=...” si „bootargs=...” (antetul); tinta e numai un semn (nu e a altei scheme)
-		f = FORMA_FASTBOOT.fullmatch(text)
-		if not f:
-			return None
-		citiri = MMC_CITIRE.findall(f.group(1))
-		if len(citiri) == 1:
-			mmc = tuple(int(x, 16) for x in citiri[0])
-		tinta, argumente = TINTA_FASTBOOT, f.group(2).strip()
+		return None
 	chei = [c.split("=", 1)[0] for c in argumente.split() if "=" in c]
 	sensibile = ("root", "kernel", "rootsubdir", "rootfstype", "blkdevparts",
 		"userdataroot", "userdatasubdir", "initrd")
 	repetate = any(chei.count(k) > 1 for k in sensibile)
-	st = {"tinta": tinta, "argumente": argumente,
+	return {"tinta": tinta, "argumente": argumente,
 		"p": parametri(argumente), "repetate": repetate}
-	if tinta == TINTA_FASTBOOT:
-		st["forma"] = "fastboot"
-		st["mmc"] = mmc      # (adresa, sectorul, numarul de sectoare) din singurul „mmc read”, sau None
-	return st
 
 
 def _subKexec(sub):
@@ -416,7 +352,7 @@ def _parametriKexec(st, radacina=None):
 	if p.get("rootfstype", "ext4") != "ext4" or p.get("initrd", "/STARTUP.cpio.gz").lstrip("/") != "STARTUP.cpio.gz":
 		return None
 	ref = p.get("root", "")
-	dev = ref if _mmcIntern(ref, radacina) else _radacinaDisc(ref, radacina)
+	dev = ref if re.fullmatch(r"/dev/mmcblk0p[1-9][0-9]*", ref) else _radacinaDisc(ref, radacina)
 	if not dev:
 		return None
 	return dev, sub
@@ -433,8 +369,8 @@ def _aceeasiPartitie(a, b, radacina=None):
 		return False
 	if a == b:
 		return True
-	da = a if _mmcIntern(a, radacina) else _radacinaDisc(a, radacina)
-	db = b if _mmcIntern(b, radacina) else _radacinaDisc(b, radacina)
+	da = a if a.startswith("/dev/mmcblk0p") else _radacinaDisc(a, radacina)
+	db = b if b.startswith("/dev/mmcblk0p") else _radacinaDisc(b, radacina)
 	return bool(da) and da == db
 
 
@@ -470,7 +406,7 @@ def _dosarKexec(radacina=None):
 	for rand in _text(_cale(radacina, "proc/mounts")).splitlines():
 		c = rand.split()
 		if (len(c) < 4 or c[1] not in ("/boot", "/") or c[2] != "ext4" or "rw" not in c[3].split(",") or
-			not _mmcIntern(c[0], radacina)):
+			not re.fullmatch(r"/dev/mmcblk0p[1-9][0-9]*", c[0])):
 			continue
 		if c[1] == "/" and sub_curent:
 			continue
@@ -521,58 +457,10 @@ def verificaEmmc(st, cmd):
 	return k, nucleu, marime, rad, p["rootsubdir"]
 
 
-def _partitieDupaDispozitiv(blkdevparts, dispozitiv):
-	"""(nume, inceputul in octeti, marimea in octeti sau None) pentru /dev/<disc>pN din blkdevparts; None cand nu e acolo."""
-	disc, lista = partitii(blkdevparts)
-	m = re.fullmatch(r"/dev/%sp([1-9][0-9]*)" % re.escape(disc or "-"), dispozitiv or "")
-	if not m or int(m.group(1)) > len(lista):
-		return None
-	inceput = 0
-	for nume, marime in lista[:int(m.group(1)) - 1]:
-		if marime is None:
-			return None
-		inceput += marime
-	nume, marime = lista[int(m.group(1)) - 1]
-	return nume, inceput, marime
-
-
-def _nucleuFastboot(st, cmd):
-	"""Forma Maxytec / Novaler (antetul): partitia din kernel= e linuxkernelK in blkdevparts-ul de acum, iar singurul
-	„mmc read” din bootcmd citeste chiar de la inceputul ei cel mult cat are -> (dispozitivul, marimea, K); None altfel."""
-	if not st or st.get("forma") != "fastboot" or st.get("repetate") or not st.get("mmc"):
-		return None
-	info = _partitieDupaDispozitiv(cmd.get("blkdevparts", ""), st["p"].get("kernel", ""))
-	if not info or not re.fullmatch(r"linuxkernel[1-9]", info[0]) or info[2] is None:
-		return None
-	_adresa, sector, numar = st["mmc"]
-	if sector * 512 != info[1] or numar <= 0 or numar * 512 > info[2]:
-		return None
-	# marimea data nucleului: cat citeste incarcatorul (numar de sectoare), nu toata partitia
-	return st["p"]["kernel"], min(numar * 512, info[2]), info[0][len("linuxkernel"):]
-
-
-def verificaFastboot(st, cmd, radacina=None):
-	"""Locul Maxytec / Novaler cu sistemul in memorie: nucleul dupa _nucleuFastboot, root= o partitie interna din
-	blkdevparts (nu un nucleu, nu una mai mica decat RADACINA_MINIMA: userdata la locurile 1-4, e2tv la 5), rootsubdir
-	linuxrootfsN, ext4 -> (K, dispozitivul nucleului, marimea lui, dispozitivul radacinii, subdosarul); None altfel. Locurile
-	cu root= pe disc (UUID) le face verificaDisc."""
-	nucleu = _nucleuFastboot(st, cmd)
-	if not nucleu:
-		return None
-	p = st["p"]
-	if p.get("rootfstype", "ext4") != "ext4" or not SUBDOSAR_DISC.fullmatch(p.get("rootsubdir", "")):
-		return None
-	rad = p.get("root", "")
-	info = _partitieDupaDispozitiv(cmd.get("blkdevparts", ""), rad)
-	if not info or info[0].startswith("linuxkernel") or (info[2] is not None and info[2] < RADACINA_MINIMA):
-		return None
-	return nucleu[2], nucleu[0], nucleu[1], rad, p["rootsubdir"]
-
-
 def _radacinaDisc(referinta, radacina=None):
 	"""Partitia externa numita direct sau printr-un UUID sau PARTUUID unic, fara cache. Numele sdX de acum nu conteaza:
 	UUID-ul si PARTUUID-ul raman aceleasi oricum s-ar numi discul la pornire."""
-	if PARTITIE_SCOASA.fullmatch(referinta) and not _mmcIntern(referinta, radacina):
+	if PARTITIE_SCOASA.fullmatch(referinta):
 		return referinta
 	m = UUID_DISC.fullmatch(referinta)
 	cheie, fals = "UUID", "dev/uuid/"
@@ -601,7 +489,7 @@ def _radacinaDisc(referinta, radacina=None):
 			gasite = date.decode("ascii").split()
 		except (OSError, ValueError, subprocess.SubprocessError):
 			return ""
-	return gasite[0] if len(gasite) == 1 and PARTITIE_SCOASA.fullmatch(gasite[0]) and not _mmcIntern(gasite[0], radacina) else ""
+	return gasite[0] if len(gasite) == 1 and PARTITIE_SCOASA.fullmatch(gasite[0]) else ""
 
 
 def _dispozitiveFaraNand():
@@ -631,74 +519,9 @@ def _uuidDovedit(st, cmd, radacina):
 		os.path.exists(_cale(radacina, "dev/.newMB-uuid"))):
 		return True
 	nucleu = p.get("kernel", "")
-	# MBT0412A: si nucleul de pe card sau stick al formei usb0.sdaK (kernel= e chiar partitia din tinta)
-	if not PARTITIE_NUCLEU.fullmatch(nucleu) and not (nucleu and nucleu == _nucleuTinta(st)):
+	if not PARTITIE_NUCLEU.fullmatch(nucleu):
 		return False
 	return nucleuCuUuid(_cale(radacina, nucleu), _marimePartitie(nucleu, radacina))
-
-
-def _uuidUnic(dev, radacina=None):
-	"""UUID-ul sistemului de fisiere de pe partitia externa `dev` (litere mici), numai cand nicio alta partitie nu il are
-	(partitiile clonate au acelasi UUID, iar /init-ul NewMB refuza atunci pornirea); "" altfel. Numai citire (blkid)."""
-	if not PARTITIE_SCOASA.fullmatch(dev or ""):
-		return ""
-	if radacina:
-		uuid = _text(_cale(radacina, "dev/uuid/" + dev[5:])).strip().lower()
-	else:
-		try:
-			uuid = subprocess.check_output(["blkid", "-c", "/dev/null", "-s", "UUID", "-o", "value", dev],
-				stderr=subprocess.DEVNULL, timeout=5).decode("ascii").strip().lower()
-		except (OSError, ValueError, subprocess.SubprocessError):
-			return ""
-	if not UUID_DISC.fullmatch("UUID=" + uuid):
-		return ""
-	return uuid if _radacinaDisc("UUID=" + uuid, radacina) == dev else ""
-
-
-def _radacinaStabila(cmd, nucleu, marime, dev, radacina=None):
-	"""MBT0412A: "UUID=<uuid>" pentru un loc scris cu numele sdXN (sau mmcblkNpM), cand se dovedeste ca nucleul locului il
-	gaseste dupa UUID oricum s-ar numi discurile la pornire: UUID-ul partitiei e unic (_uuidUnic), iar nucleul e cel pornit
-	acum cu radacina UUID= sau cu /dev/.newMB-uuid, ori contine el insusi initramfs-ul NewMB (nucleuCuUuid). "" altfel:
-	atunci alegerea copiaza STARTUP_N exact, ca celelalte imagini."""
-	uuid = _uuidUnic(dev, radacina)
-	if not uuid or not nucleu:
-		# in jurnal: de ce alegerea a copiat STARTUP_N cu numele discului (blkid fara raspuns, UUID clonat sau lipsa)
-		_log("mai multe discuri, %s: fara UUID unic, deci copia exacta a locului" % dev)
-		return ""
-	acum = nucleu == cmd.get("kernel") and (bool(UUID_DISC.fullmatch(cmd.get("root", ""))) or
-		os.path.exists(_cale(radacina, "dev/.newMB-uuid")))
-	if not acum and not nucleuCuUuid(_cale(radacina, nucleu), marime):
-		_log("mai multe discuri, %s: nucleul %s nu dovedeste root=UUID=, deci copia exacta a locului" % (dev, nucleu))
-		return ""
-	return "UUID=" + uuid
-
-
-# root= ca parametru intreg: la inceput, dupa spatiu, dupa ghilimeaua formei `boot TINTA '...'` sau dupa „bootargs=”
-# (Maxytec / Novaler); nu prinde userdataroot=
-_ROOT_IN_STARTUP = re.compile(r"(?<![^ '=])root=([^ '\r\n]+)")
-
-
-def _cuRadacina(date, ref):
-	"""Octetii STARTUP_N cu root= schimbat in `ref`, restul octet cu octet la fel; None cand root= nu apare exact o data sau
-	cand fisierul nou nu se citeste ca acelasi loc (aceeasi tinta, aceiasi parametri afara de root=)."""
-	try:
-		text = date.decode("ascii")
-	except (AttributeError, UnicodeDecodeError):
-		return None
-	gasite = list(_ROOT_IN_STARTUP.finditer(text))
-	if len(gasite) != 1:
-		return None
-	m = gasite[0]
-	nou = (text[:m.start(1)] + ref + text[m.end(1):]).encode("ascii")
-	vechi, st = citesteStartup(date), citesteStartup(nou)
-	if not vechi or not st or vechi.get("repetate") or st.get("repetate") or st["tinta"] != vechi["tinta"]:
-		return None
-	if st["p"].get("root") != ref:
-		return None
-	fara = lambda p: dict((k, v) for k, v in p.items() if k != "root")
-	if fara(st["p"]) != fara(vechi["p"]):
-		return None
-	return nou
 
 
 def verificaDisc(st, cmd, radacina=None, cuUuid=True):
@@ -708,15 +531,6 @@ def verificaDisc(st, cmd, radacina=None, cuUuid=True):
 	if not st or st.get("repetate"):
 		return None
 	p = st["p"]
-	if st.get("forma") == "fastboot":
-		# Maxytec / Novaler: nucleul intern (linuxkernelK, _nucleuFastboot) si sistemul pe disc in linuxrootfsN
-		if p.get("rootfstype", "ext4") != "ext4" or "rootwait" not in st["argumente"].split():
-			return None
-		nucleu = _nucleuFastboot(st, cmd)
-		rad = _radacinaDisc(p.get("root", ""), radacina)
-		if not nucleu or not rad or not SUBDOSAR_DISC.fullmatch(p.get("rootsubdir", "")):
-			return None
-		return (nucleu[0], rad) if not cuUuid or _uuidDovedit(st, cmd, radacina) else None
 	blk = p.get("blkdevparts", "")
 	if not blk or blk != cmd.get("blkdevparts"):
 		return None
@@ -739,19 +553,12 @@ def verificaDisc(st, cmd, radacina=None, cuUuid=True):
 		return None
 	nucleu = "/dev/sda" + m.group(1)
 	rad = p.get("root", "")
-	# MBT0412A: si root=UUID= (scris de alta imagine, ori de noi la o alegere cu mai multe discuri): partitia gasita dupa
-	# UUID (unic), cu nucleul locului dovedit (_uuidDovedit; AS437 a vazut ca forma accepta pana acum numai /dev/sdaM)
-	cu_uuid = bool(UUID_DISC.fullmatch(rad))
-	if cu_uuid:
-		rad = _radacinaDisc(rad, radacina)
-	if p.get("kernel") != nucleu or not rad or (not cu_uuid and not PARTITIE_SDA.match(rad)) or rad == nucleu:
+	if p.get("kernel") != nucleu or not PARTITIE_SDA.match(rad) or rad == nucleu:
 		return None
 	if "rootsubdir" in p:
 		return None
 	date = p.get("userdataroot")
-	if date is not None and not PARTITIE_SDA.match(date) and not UUID_DISC.fullmatch(date):
-		return None
-	if cu_uuid and cuUuid and not _uuidDovedit(st, cmd, radacina):
+	if date is not None and not PARTITIE_SDA.match(date):
 		return None
 	return nucleu, rad
 
@@ -766,7 +573,7 @@ def discuriScoase(radacina=None):
 			continue
 		if re.match(r"^sd[a-z]+$", c[3]):
 			discuri.append(c[3])
-		elif PARTITIE_SCOASA.match("/dev/" + c[3]) and not _mmcIntern("/dev/" + c[3], radacina):
+		elif PARTITIE_SCOASA.match("/dev/" + c[3]):
 			partitii_[c[3]] = int(c[2]) * 1024
 	return sorted(discuri), partitii_
 
@@ -980,7 +787,7 @@ def _partitieNume(nume, radacina=None):
 		partitii_ = B.sysBlockNames(None, None, dosar, vechi)
 	except OSError:
 		partitii_ = []
-	emmc = sorted(part for part in partitii_ if _mmcIntern("/dev/" + part, radacina))
+	emmc = sorted(part for part in partitii_ if re.fullmatch(r"mmcblk0p[1-9][0-9]*", part))
 	for part in emmc:
 		if _cheiValori(_text(B.sysBlockPath(part, None, dosar, vechi) + "/uevent")).get("PARTNAME") == nume:
 			gasite.append("/dev/" + part)
@@ -992,7 +799,7 @@ def _partitieNume(nume, radacina=None):
 				"PARTLABEL=" + nume, "-o", "device"] + ["/dev/" + p for p in emmc],
 				stderr=subprocess.DEVNULL, timeout=5)
 			gasite = [dev for dev in date.decode("ascii").split()
-				if _mmcIntern(dev, radacina)]
+				if re.fullmatch(r"/dev/mmcblk0p[1-9][0-9]*", dev)]
 		except (OSError, ValueError, subprocess.SubprocessError):
 			pass
 	return gasite[0] if len(gasite) == 1 else ""
@@ -1024,8 +831,7 @@ def _gptSubdosare(radacina=None):
 		return False
 	primul = _partitieNume("linuxkernel1", radacina) or (
 		_partitieNume("linuxkernel", radacina) and _partitieNume("linuxrootfs", radacina))
-	separate = _partitieNume("kernel1", radacina) and _partitieNume("rootfs1", radacina)
-	return bool(_partitieNume("boot", radacina) and ((primul and _partitieNume("userdata", radacina)) or separate))
+	return bool(_partitieNume("boot", radacina) and primul and _partitieNume("userdata", radacina))
 
 
 def verificaGptSubdosar(st, cmd, radacina=None):
@@ -1058,26 +864,6 @@ def verificaGptSubdosar(st, cmd, radacina=None):
 	return (k, nucleu, marime, rad, p["rootsubdir"]) if marime else None
 
 
-def locGptPornit(cmdline, radacina=None):
-	"""Read-only confirmation of the running subdirectory slot against unique GPT partition names."""
-	campuri = [v.split("=", 1) for v in (cmdline or "").split() if "=" in v]
-	if any(sum(k == c for k, _v in campuri) > 1 for c in ("root", "kernel", "rootsubdir", "rootfstype", "kexec")):
-		return None
-	p = dict(campuri)
-	if p.get("kexec") == "1" or p.get("blkdevparts"):
-		return None
-	m = re.fullmatch(r"linuxrootfs([1-8])", p.get("rootsubdir", ""))
-	if not m:
-		return None
-	k = m.group(1)
-	for tinta in (["emmcflash0.linuxkernel" + k + ":", "emmcflash0.linuxkernel"] if k == "1" else
-			["emmcflash0.linuxkernel" + k + ":"]):
-		loc = verificaGptSubdosar({"tinta": tinta, "p": p}, p, radacina or "/")
-		if loc:
-			return loc
-	return None
-
-
 def _verificaNativ(st, cmd, radacina=None):
 	"""Schema bootoptions existenta, kernelN/rootfsN numite in GPT sau linuxkernelK cu userdata/linuxrootfsK numite in
 	GPT (GigaBlue UHD Quad 4K Pro)."""
@@ -1087,9 +873,6 @@ def _verificaNativ(st, cmd, radacina=None):
 	gpt = verificaGptSubdosar(st, cmd, radacina)
 	if gpt:
 		return gpt
-	fastboot = verificaFastboot(st, cmd, radacina)
-	if fastboot:
-		return fastboot
 	if not st or st.get("repetate") or st["p"].get("rootsubdir"):
 		return None
 	m = re.fullmatch(r"emmcflash0\.kernel([1-9][0-9]*):?", st["tinta"])
@@ -1164,14 +947,13 @@ def startupuri(dosar, radacina=None):
 	"""[(N, numele fisierului, octetii)], un fisier pentru fiecare loc N, in ordinea numerelor: STARTUP_<N> sau
 	STARTUP_LINUX_<N>_BOXMODE_<mod> (AX HD51). Cu fisiere pe moduri: cel cu modul din linia de comanda de acum
 	(fara boxmode in linia de comanda: modul 1, cel din fabrica); altfel STARTUP_<N>; un loc numai cu alt mod nu intra.
-	STARTUP_LINUX_<N> fara mod (Maxytec / Novaler Multibox, vezi antetul) numai pentru un loc fara cele doua de mai sus.
 	STARTUP_RECOVERY, STARTUP_ONCE, STARTUP_ANDROID si numele cu DISABLE nu sunt locuri."""
 	try:
 		nume = os.listdir(dosar)
 	except OSError:
 		return []
 	mod = None
-	simple, pe_mod, linux, cu_mod = {}, {}, {}, set()
+	simple, pe_mod = {}, {}
 	for n in nume:
 		if "DISABLE" in n.upper():
 			continue
@@ -1181,21 +963,13 @@ def startupuri(dosar, radacina=None):
 			continue
 		m = NUME_STARTUP_MOD.match(n)
 		if m:
-			cu_mod.add(str(int(m.group(1))))
 			if mod is None:
 				mod = modPornire(radacina) or "1"
 			if str(int(m.group(2))) == mod:
 				pe_mod.setdefault(str(int(m.group(1))), n)
-			continue
-		m = NUME_STARTUP_LINUX.match(n)
-		if m:
-			linux.setdefault(str(int(m.group(1))), n)
-	# un loc cu fisiere pe moduri (AX HD51) nu ia STARTUP_LINUX_<N> fara mod: locul numai cu alt mod ramane ascuns
-	for loc in cu_mod:
-		linux.pop(loc, None)
 	rez = []
-	for loc in set(simple) | set(pe_mod) | set(linux):
-		n = pe_mod.get(loc) or simple.get(loc) or linux[loc]
+	for loc in set(simple) | set(pe_mod):
+		n = pe_mod.get(loc) or simple[loc]
 		date = _citeste(os.path.join(dosar, n), MAXIM_STARTUP + 1)
 		if date is not None:
 			rez.append((loc, n, date))
@@ -1257,7 +1031,7 @@ def _nucleuTinta(st):
 	return "/dev/sda" + m.group(1) if m else ""
 
 
-def locPornit(cmd, fisiere, radacina=None):
+def locPornit(cmd, fisiere):
 	"""Din ce loc sunt nucleul si sistemul pornite acum. `cmd`: parametrii liniei de comanda (parametri()), `fisiere`:
 	startupuriCitite(). -> {"nucleu": [N, ...] locurile care folosesc partitia din kernel= (prin tinta usb0.sdaK sau prin
 	kernel=), "sistem": [N, ...] locurile cu acelasi root= si rootsubdir=, "loc": locul pornit sau "" (toate locurile care
@@ -1274,13 +1048,7 @@ def locPornit(cmd, fisiere, radacina=None):
 			continue
 		p, incarcat = st["p"], _nucleuTinta(st)
 		are_nucleu = bool(nucleu_acum) and nucleu_acum in (p.get("kernel"), incarcat)
-		# MBT0412A: pornit cu root=UUID= (alegerea cu mai multe discuri) dintr-un STARTUP_N scris cu numele discului:
-		# aceeasi partitie (blkid, numai citire), nu acelasi text
-		radacina_loc = p.get("root", "")
-		acelasi = radacina_loc == rad_acum or (bool(radacina_loc) and
-			bool(re.match(r"^(?:PART)?UUID=", rad_acum) or re.match(r"^(?:PART)?UUID=", radacina_loc)) and
-			_aceeasiPartitie(radacina_loc, rad_acum, radacina))
-		are_sistem = bool(rad_acum) and acelasi and p.get("rootsubdir", "") == sub_acum
+		are_sistem = bool(rad_acum) and p.get("root") == rad_acum and p.get("rootsubdir", "") == sub_acum
 		if are_nucleu:
 			nucleu.append(n)
 		if are_sistem:
@@ -1355,20 +1123,6 @@ def _rand(n, nume_fisier, date, imagine, acum=False, alegere=False, strica=False
 		"fisier": nume_fisier, "date": date}
 
 
-def sablonFabrica(n):
-	"""(tinta, radacina) din sablonul fabricii pentru locul de pe card sau stick `n`, sau None. Fabrica pune pe receptor
-	STARTUP_5 si mai departe cu cate doua partitii pe loc, nucleul si radacina: 5 -> sda1/sda2, 6 -> sda3/sda4,
-	7 -> sda5/sda6 ... 24 -> sda39/sda40 (AS388, ustym4kpro 0.8.0: sabloanele 7-24 din 05.11.2025 aratau ca imagini fara
-	nume pe un card cu o singura partitie NTFS). Un loc cu partitiile lui prezente se citeste ca orice alt loc."""
-	try:
-		k = int(n)
-	except (TypeError, ValueError):
-		return None
-	if not 5 <= k <= 99:
-		return None
-	return ("usb0.sda%d" % (2 * k - 9), "/dev/sda%d" % (2 * k - 8))
-
-
 def _locDisc(n, nume_fisier, date, st, cmd, discuri, partitii_, montate, radacina, monteaza, oriunde=None, ascunse=None):
 	"""Randul unui loc care nu e din memorie (card, stick sau o forma necunoscuta); None cand locul e gol sau discul lui nu
 	e pus (STARTUP_5 si STARTUP_6 ale fabricii stau pe orice receptor, si fara disc). `ascunse`: {loc: de ce nu apare},
@@ -1384,8 +1138,8 @@ def _locDisc(n, nume_fisier, date, st, cmd, discuri, partitii_, montate, radacin
 		p.get("kernel") == cmd.get("kernel") and
 		p.get("rootsubdir") == cmd.get("rootsubdir")):
 		return _rand(n, nume_fisier, date, numeImagine(_cale(radacina, "/")), acum=True)
-	# Numai sabloanele goale ale fabricii pot lipsi fara explicatie (SDV0312A: si 7..24, nu numai 5 si 6).
-	sablon = sablonFabrica(n)
+	# Numai cele doua sabloane goale ale fabricii pot lipsi fara explicatie.
+	sablon = {"5": ("usb0.sda1", "/dev/sda2"), "6": ("usb0.sda3", "/dev/sda4")}.get(n)
 	fabrica = (st and sablon == (st["tinta"], ref) and "rootsubdir" not in p and
 		bool(verificaDisc(st, cmd, radacina)))
 	if not dev or dev[5:] not in partitii_:
@@ -1430,23 +1184,16 @@ def _locDisc(n, nume_fisier, date, st, cmd, discuri, partitii_, montate, radacin
 			return _rand(n, nume_fisier, date, imagine, motiv=motiv)
 		nucleu, _rad = forma
 		marime = partitii_.get(nucleu[5:])
-		if nucleu.startswith("/dev/mmcblk0p") and st.get("forma") == "fastboot":
-			marime = (_nucleuFastboot(st, cmd) or (nucleu, None, ""))[1]
-		elif nucleu.startswith("/dev/mmcblk0p"):
+		if nucleu.startswith("/dev/mmcblk0p"):
 			_m, marime = dispozitivPartitie(p["blkdevparts"], st["tinta"].split(".")[1])
 		bun = radacinaValida(sistem) and nucleuValid(_cale(radacina, nucleu), marime)
 		if not nucleu.startswith("/dev/mmcblk0p") and nucleu[5:] not in partitii_:
 			bun = False
 		# UUID nu depinde de ordinea discurilor. Numele sd* da, ca la forma veche.
 		unul = bool(UUID_DISC.fullmatch(ref)) or discuri == ["sda"] and dev.startswith("/dev/sda")
-		# MBT0412A: cu mai multe discuri (sau cu un singur disc care nu e sda) locul scris cu nume se alege si el, ca la
-		# celelalte imagini; alege() scrie root=UUID= cand nucleul locului il stie (_radacinaStabila), altfel copia exacta,
-		# iar intrebarea primeste AVERTISMENT_DISCURI. Numai nucleul si marimea lui raman in rand, pentru alege().
-		rand = _rand(n, nume_fisier, date, imagine, alegere=bool(bun), strica=not bun)
+		rand = _rand(n, nume_fisier, date, imagine, alegere=bool(bun and unul), strica=not bun,
+			motiv=MOTIV_DISCURI if bun and not unul else "")
 		rand["radacina"] = dev
-		if bun and not unul:
-			rand["discuri"] = True
-			rand["nucleu"], rand["marime_nucleu"] = nucleu, marime
 		return rand
 	finally:
 		if demonteaza:
@@ -1483,16 +1230,14 @@ def _locKexec(n, fisier, date, cmd, montate, radacina, monteaza, oriunde=None):
 			return None
 		acum = _acumKexec(st, cmd, radacina)
 		bun = radacinaValida(sistem) and _nucleuKexec(nucleu)
-		extern = not _mmcIntern(dev, radacina)
+		extern = not dev.startswith("/dev/mmcblk0p")
 		# UUID= si PARTUUID= le cauta initramfs-ul kexec cu blkid, in ambele etape: ordinea discurilor nu conteaza. Un
-		# nume /dev/sdXN scris direct depinde de ea: cu un singur disc, chiar sda, copia exacta; cu mai multe (MBT0412A)
-		# locul se alege si el, iar alege() scrie root=UUID=<uuid> cand UUID-ul partitiei e unic, altfel copia exacta, cu
-		# AVERTISMENT_DISCURI in intrebare.
+		# nume /dev/sdXN scris direct depinde de ea, deci se alege numai cu un singur disc, chiar sda.
 		stabil = bool(UUID_DISC.fullmatch(st["p"]["root"]) or PARTUUID_DISC.fullmatch(st["p"]["root"]))
 		sigur = not extern or stabil or (dev.startswith("/dev/sda") and semnDiscuri(radacina) == ("sda",))
 		return {"loc": n, "fel": "kexec", "imagine": numeImagine(sistem), "acum": acum,
-			"alegere": bool(bun and not acum), "strica": not bun,
-			"motiv": "", "extern": extern, "discuri": bool(bun and not sigur),
+			"alegere": bool(bun and sigur and not acum), "strica": not bun,
+			"motiv": MOTIV_DISCURI if bun and not sigur else "", "extern": extern,
 			"fisier": fisier, "date": date, "radacina": dev}
 	finally:
 		if demonteaza:
@@ -1551,12 +1296,6 @@ def _locAles(date, fisiere):
 		if d == date:
 			return str(n)
 	st = citesteStartup(date)
-	# MBT0412A: alegerea cu mai multe discuri scrie STARTUP_N cu root=UUID= in loc de numele discului
-	radacina_scrisa = (st or {}).get("p", {}).get("root", "")
-	if UUID_DISC.fullmatch(radacina_scrisa):
-		for n, _f, d in fisiere:
-			if _cuRadacina(d, radacina_scrisa) == date:
-				return str(n)
 	if not st or st["tinta"] or st.get("repetate"):
 		return ""
 	p = st["p"]
@@ -1629,12 +1368,8 @@ def locuri(radacina=None, monteaza=None, numai=None):
 		# Recovery (locul 0) numai la kexec: acolo e o imagine in radacina flash; la bootoptions e meniul fabricii.
 		fisiere = _sabloane(boot) if kexec else startupuri(boot, radacina)
 		o_data = kexec and os.path.lexists(os.path.join(boot, O_DATA))
-		incarcator = None if kexec or numai is not None else _incarcatorDin(boot, radacina)
-		android = None if kexec or numai not in (None, "0", 0) else _androidFastboot(boot, cmd, radacina)
+		incarcator = None if kexec or numai is not None else _incarcatorDin(boot)
 		pornire = _pornireKexec(boot, fisiere, cmd) if kexec and numai is None else None
-		# MBT0412A: STARTUP de acum, numai pentru jurnalul listei (AS437: „its boot slot cannot be found” nu se putea
-		# lamuri fara el)
-		activ = None if kexec or numai is not None else _citeste(os.path.join(boot, FISIER_STARTUP), MAXIM_STARTUP + 1)
 	finally:
 		if demonteazaBoot:
 			demonteazaBoot()
@@ -1661,9 +1396,6 @@ def locuri(radacina=None, monteaza=None, numai=None):
 		if numai is None:
 			rez["pornire"] = pornire
 			rez["cazut"] = pornireCazuta(rez, pornire)
-			if rez['cazut']:
-				for l in rez['locuri']:
-					l['pastreaza'] = bool(l.get('acum') and not l.get('strica') and not l.get('motiv'))
 			_jurnalLista(rez, cmd, montate, ascunse, [n for n, _f, _d in fisiere], radacina)
 		return rez
 	emmc, altele = [], []
@@ -1690,77 +1422,22 @@ def locuri(radacina=None, monteaza=None, numai=None):
 				rez["locuri"].append(l)
 	_locuriEmmc(rez, emmc, cmd, montate, radacina, monteaza)
 	rez["locuri"].sort(key=lambda l: int(l["loc"]))
-	if android:
-		rez["locuri"].append(android)
 	if pe_stick and numai is None and not any(l["acum"] for l in rez["locuri"]):
 		rez["locuri"].insert(0, {"loc": "", "fel": "stick", "imagine": numeImagine(_cale(radacina, "/")),
 			"acum": True, "alegere": False, "fara_loc": True})
 	if numai is None:
-		_jurnalLista(rez, cmd, montate, ascunse, [n for n, _f, _d in fisiere], radacina, activ=_startupActiv(activ, fisiere))
+		_jurnalLista(rez, cmd, montate, ascunse, [n for n, _f, _d in fisiere], radacina)
 		if incarcator:
 			# randul de la coada listei; nu e un loc (nu intra in "locuri", deci nici in alegerea locurilor)
 			rez["incarcator"] = incarcator
 	return rez
 
 
-def _placaFastboot(cmd, radacina=None):
-	"""Schema interna a producatorului, nu un fisier STARTUP de pe un disc oarecare."""
-	disc, lista = partitii(cmd.get("blkdevparts", ""))
-	if disc != "mmcblk0" or len(lista) != 23 or not _mmcIntern("/dev/mmcblk0p4", radacina):
-		return False
-	if len({nume for nume, _marime in lista}) != len(lista):
-		return False
-	return all(lista[n - 1][0] == nume for n, nume in ((3, "recovery"), (4, "bootoptions"),
-		(10, "boot"), (13, "system"), (19, "linuxkernel1"), (20, "linuxkernel2"),
-		(21, "linuxkernel3"), (22, "linuxkernel4"), (23, "userdata")))
-
-
-def _recuperareFastboot(date, cmd, radacina=None):
-	if not date or not _placaFastboot(cmd, radacina):
-		return False
-	m = FORMA_RECOVERY_FASTBOOT.fullmatch(date)
-	if not m:
-		return False
-	adresa, sector, numar, pornire = (int(x, 16) for x in m.groups())
-	info = _partitieDupaDispozitiv(cmd.get("blkdevparts", ""), "/dev/mmcblk0p3")
-	return bool(info and info[2] and adresa == pornire == 0x1000000 and sector * 512 == info[1]
-		and numar * 512 == info[2])
-
-
-def _androidFastboot(boot, cmd, radacina=None):
-	if not _placaFastboot(cmd, radacina):
-		return None
-	date = _citeste(os.path.join(boot, "STARTUP_ANDROID"), MAXIM_STARTUP + 1)
-	st = citesteStartup(date)
-	if not st or st.get("forma") != "fastboot" or st.get("repetate"):
-		return None
-	text = date.decode("ascii")
-	m = FORMA_FASTBOOT.fullmatch(text)
-	if not m or not FORMA_ANDROID_FASTBOOT.fullmatch(m.group(1)):
-		return None
-	p = st["p"]
-	chei = [b.split("=", 1)[0] for b in st["argumente"].split()]
-	permise = {"androidboot.hardware", "androidboot.serialno", "androidboot.selinux", "hbcomp", "androidboot.dtbo_idx"}
-	if len(chei) != len(set(chei)) or set(chei) - permise or any("=" not in b for b in st["argumente"].split()):
-		return None
-	if p.get("androidboot.selinux") != "disabled" or p.get("androidboot.hardware", "bigfish") != "bigfish":
-		return None
-	if p.get("hbcomp", "/dev/block/mmcblk0p13") != "/dev/block/mmcblk0p13":
-		return None
-	if not re.fullmatch(r"[A-Za-z0-9]{1,64}", p.get("androidboot.serialno", "0")) or not re.fullmatch(
-		r"[0-9]{1,3}", p.get("androidboot.dtbo_idx", "0")):
-		return None
-	if _citeste(_cale(radacina, "dev/mmcblk0p10"), 8) != b"ANDROID!":
-		return None
-	return _rand("0", "STARTUP_ANDROID", date, ANDROID, alegere=True) | {"fel": "android-fastboot"}
-
-
-def _incarcatorDin(boot, radacina=None):
+def _incarcatorDin(boot):
 	"""Randul "Porneste in incarcator" din partitia bootoptions deschisa, sau None cand STARTUP_RECOVERY lipseste sau nu
 	are forma producatorului."""
 	date = _citeste(os.path.join(boot, RECOVERY), MAXIM_STARTUP + 1)
-	if date is None or not (FORMA_INCARCATOR.match(date) or
-		_recuperareFastboot(date, parametri(linieComanda(radacina)), radacina)):
+	if date is None or not FORMA_INCARCATOR.match(date):
 		return None
 	return {"loc": LOC_INCARCATOR, "fel": "incarcator", "imagine": _(RAND_INCARCATOR), "acum": False, "alegere": True,
 		"fisier": RECOVERY, "date": date}
@@ -1768,7 +1445,7 @@ def _incarcatorDin(boot, radacina=None):
 
 # ------------------------------------------------------------------ jurnalul listei (USI, 16.11.2026)
 # Wlad (forum 948 #2869, Viper 4K V10, 0.7.6): „MultiBoot vede stickul, dar nu imaginile de pe el”; din cod si surse nu se
-# vede de ce (STADIU-USI, partea 5). Fiecare citire intreaga a listei (ecranul si /power, pe firul lor) scrie o data,
+# vede de ce (STADIU-USI, partea 5). Fiecare citire intreaga a listei (ecranul si /alimentare, pe firul lor) scrie o data,
 # in RAM, ce a hotarat pentru fiecare STARTUP_N si de ce, cu partitiile citite si discul pornirii; raportul receptorului
 # (tools/hds-raport.sh) il adauga, deci orice raport il are. Cand toate locurile unei partitii montate sunt ascunse ca goale
 # si in dosarul citit nu e niciun linuxrootfs* (s-a citit alt dosar decat partitia), receptorul trimite singur, o data pe
@@ -1818,26 +1495,7 @@ def partitiiCuToateAscunse(rez, ascunse):
 	return sorted(dev for dev, p in pe_partitie.items() if not p["are"])
 
 
-def _startupActiv(activ, fisiere):
-	"""Randul de jurnal pentru STARTUP de acum (bootoptions): parametrii de pornire si locul cu aceiasi octeti (sau acelasi
-	loc cu root=UUID=, scris de alegerea cu mai multe discuri); None fara fisier."""
-	if not activ:
-		return None
-	st = citesteStartup(activ.replace(b"\r", b"").rstrip() + b"\n")
-	if not st:
-		return "STARTUP de acum: forma necunoscuta (%d octeti)" % len(activ)
-	ales = ""
-	for n, _f, d in fisiere:
-		if d == activ or (UUID_DISC.fullmatch(st["p"].get("root", "")) and _cuRadacina(d, st["p"]["root"]) == activ):
-			ales = str(n)
-			break
-	p = st["p"]
-	return "STARTUP de acum: tinta=%s root=%s kernel=%s rootsubdir=%s, %s" % (st["tinta"] or "-",
-		p.get("root", ""), p.get("kernel", ""),
-		p.get("rootsubdir", ""), ("la fel ca STARTUP_%s" % ales) if ales else "niciun STARTUP_N la fel")
-
-
-def _jurnalLista(rez, cmd, montate, ascunse, numere, radacina=None, activ=None):
+def _jurnalLista(rez, cmd, montate, ascunse, numere, radacina=None):
 	"""O data pe citirea intreaga a listei: hotararile in RAM (FISIER_LISTA) si, la nevoie, raportul automat (o data pe
 	pornire, SEMN_RAPORT in RAM). Orice eroare ramane aici: lista nu se opreste din cauza jurnalului."""
 	rele = []
@@ -1847,8 +1505,6 @@ def _jurnalLista(rez, cmd, montate, ascunse, numere, radacina=None, activ=None):
 				if k in cmd),
 			"discul pornirii (HdsStocare.discRadacina): %s" % radacinaExterna(),
 			"/dev/.newMB-uuid: %s" % ("da" if os.path.exists(_cale(radacina, "dev/.newMB-uuid")) else "nu")]
-		if activ:
-			randuri.append(activ)
 		randuri += ["montata: %s -> %s" % (d, m) for d, m in sorted(montate.items())]
 		dupa_loc = dict((str(l.get("loc")), l) for l in rez.get("locuri", []))
 		for n in numere:
@@ -1860,8 +1516,6 @@ def _jurnalLista(rez, cmd, montate, ascunse, numere, radacina=None, activ=None):
 					parti.append("motiv=%s" % l["motiv"])
 				if l.get("radacina"):
 					parti.append("partitia=%s" % l["radacina"])
-				if l.get("discuri"):
-					parti.append("mai multe discuri: la alegere root=UUID= daca nucleul il stie, altfel copia exacta")
 			else:
 				a = ascunse.get(n) or {"de_ce": "gol in memorie sau alta forma"}
 				parti = ["loc %s: ascuns" % n, a["de_ce"]] + ["%s=%s" % (k, a[k]) for k in
@@ -1918,12 +1572,6 @@ def _locuriEmmc(rez, emmc, cmd, montate, radacina, monteaza):
 					montari[rad] = (monteaza or _monteazaReal)(dispozitiv, "ext4", OPTIUNI_CITIRE)
 			dosar_rad = montari[rad][0]
 			if not dosar_rad:
-				# Maxytec: alta partitie decat userdata (e2tv a locului 5), care nu se monteaza = loc gol, nu eroare;
-				# userdata care nu se monteaza ramane eroare (si cand pornirea de acum e din locul 5 sau de pe disc)
-				info = _partitieDupaDispozitiv(cmd.get("blkdevparts", ""), rad)
-				if (info and info[0] != "userdata" and rad != cmd.get("root") and
-						(citesteStartup(date) or {}).get("forma") == "fastboot"):
-					continue
 				rez["eroare"] = True
 				continue
 			sistem = os.path.join(dosar_rad, sub)
@@ -2010,16 +1658,6 @@ def nota(stare):
 	return " ".join(text)
 
 
-def intrebare(l, tradu=None):
-	"""Intrebarea de dinainte de repornirea in locul `l` (rand din locuri() sau din publice()): INTREBARE, plus
-	AVERTISMENT_DISCURI cand locul e ales cu mai multe discuri puse (MBT0412A). `tradu`: traducerea paginii web."""
-	t = tradu or _
-	text = t(INTREBARE) % l["imagine"]
-	if l.get("discuri"):
-		text += " " + t(AVERTISMENT_DISCURI)
-	return text
-
-
 def textRefuz(l):
 	"""De ce nu se alege locul `l`: textul de pe ecran, la OK, si din web."""
 	if l.get("motiv") == MOTIV_DISCURI:
@@ -2036,8 +1674,7 @@ def publice(stare):
 	return {"pe_stick": stare.get("pe_stick", False), "eroare": stare.get("eroare", False),
 		"mai_multe_discuri": maiMulteDiscuri(stare),
 		"locuri": [{"loc": l["loc"], "imagine": l["imagine"], "acum": l["acum"], "alegere": l["alegere"],
-			"pastreaza": bool(l.get('pastreaza')),
-			"fel": l["fel"], "strica": bool(l.get("strica")), "discuri": bool(l.get("discuri")),
+			"fel": l["fel"], "strica": bool(l.get("strica")),
 			"refuz": "" if l["acum"] or l["alegere"] or not (l.get("strica") or l.get("motiv")) else textRefuz(l)}
 			for l in stare.get("locuri", [])],
 		"randuri": randuri(stare), "nota": nota(stare),
@@ -2089,69 +1726,6 @@ def _restaureazaStartup(boot, vechi):
 
 
 # ------------------------------------------------------------------ Qviart DUAL 4K: partitia flag
-
-
-SEMN_ALEGERE = "var/run/hds-startup-in-asteptare.json"
-
-
-def _semnAlegere(vechi, nou, radacina=None):
-	"""Jurnal in RAM, inainte de scriere: revenim numai daca interfata reporneste in aceeasi pornire Linux."""
-	boot_id = _text(_cale(radacina, "proc/sys/kernel/random/boot_id"), 80).strip()
-	if not re.fullmatch(r"[0-9a-fA-F-]{36}", boot_id):
-		_log("revenire STARTUP: boot_id indisponibil")
-		return True
-	cale = _cale(radacina, SEMN_ALEGERE)
-	date = {"boot_id": boot_id, "cmdline": linieComanda(radacina),
-		"vechi": base64.b64encode(vechi).decode("ascii"), "nou": base64.b64encode(nou).decode("ascii")}
-	try:
-		os.makedirs(os.path.dirname(cale), exist_ok=True)
-		with open(cale + ".nou", "w") as f:
-			json.dump(date, f)
-			f.flush()
-			os.fsync(f.fileno())
-		os.replace(cale + ".nou", cale)
-		return True
-	except (OSError, ValueError) as e:
-		_log("revenire STARTUP: %r" % e)
-		return False
-
-
-def reiaPornireIntrerupta(radacina=None, monteaza=None):
-	"""Restabileste alegerea dinaintea unei iesiri cazute. Nu atinge o alegere scrisa intre timp de alt program."""
-	cale = _cale(radacina, SEMN_ALEGERE)
-	if not os.path.exists(cale):
-		return False
-	boot, demonteaza = None, None
-	try:
-		date = json.loads(_text(cale, 20000))
-		if not isinstance(date, dict):
-			raise ValueError("invalid STARTUP journal")
-		if (date.get("boot_id") != _text(_cale(radacina, "proc/sys/kernel/random/boot_id"), 80).strip() or
-			date.get("cmdline") != linieComanda(radacina)):
-			os.unlink(cale)
-			return False
-		vechi = base64.b64decode(date["vechi"], validate=True)
-		nou = base64.b64decode(date["nou"], validate=True)
-		if not nou or len(nou) > MAXIM_STARTUP or len(vechi) > MAXIM_STARTUP:
-			raise ValueError("invalid STARTUP journal")
-		boot, demonteaza = _deschideBoot(radacina, monteaza)
-		if not boot:
-			return False
-		if _citeste(os.path.join(boot, FISIER_STARTUP), MAXIM_STARTUP + 1) != nou:
-			os.unlink(cale)
-			return False
-		if not _restaureazaStartup(boot, vechi):
-			return False
-		os.unlink(cale)
-		_log("STARTUP pus inapoi dupa iesirea intrerupta in aceeasi pornire")
-		return True
-	except (OSError, ValueError, KeyError, TypeError) as e:
-		_log("reluarea pornirii: %r" % e)
-		return False
-	finally:
-		if demonteaza:
-			demonteaza()
-
 
 def _dual(radacina=None):
 	"""(linia de comanda, dispozitivul partitiei flag) pe Qviart DUAL 4K: MACHINEBUILD=dual si OEM=dags in linia de
@@ -2294,7 +1868,7 @@ def _inapoiFlag(radacina=None):
 	return ok
 
 
-def alege(loc, radacina=None, monteaza=None, asteptat=None, revenire=False):
+def alege(loc, radacina=None, monteaza=None, asteptat=None):
 	"""Scrie STARTUP din STARTUP_<loc> dupa o verificare din nou a locului. (True, imaginea) sau (False, motivul)."""
 	stare = locuri(radacina, monteaza, numai=loc)
 	gasit = [l for l in stare["locuri"] if l["loc"] == str(loc)]
@@ -2304,12 +1878,8 @@ def alege(loc, radacina=None, monteaza=None, asteptat=None, revenire=False):
 	if asteptat is not None and (l.get("date"), l["imagine"]) != asteptat:
 		return False, _(NEGASIT)
 	if l["acum"]:
-		stare = locuri(radacina, monteaza)
-		curente = [x for x in stare['locuri'] if x['loc'] == str(loc) and x.get('pastreaza')]
-		if not curente or curente[0].get('date') != l.get('date'):
-			return False, _(DEJA)
-		l = curente[0]
-	if not l["alegere"] and not l.get('pastreaza'):
+		return False, _(DEJA)
+	if not l["alegere"]:
 		return False, textRefuz(l)
 	if l["fel"] == "flag":
 		return _alegeFlag(l, radacina)
@@ -2321,28 +1891,20 @@ def alege(loc, radacina=None, monteaza=None, asteptat=None, revenire=False):
 		st, cmd = citesteStartup(date), parametri(linieComanda(radacina))
 		if date != l["date"]:
 			return False, _(EROARE)
-		scris = date   # MBT0412A: STARTUP_N exact, sau cu root=UUID= (_radacinaStabila) cand sunt mai multe discuri
-		if l["fel"] == "android-fastboot":
-			if not _androidFastboot(boot, cmd, radacina):
-				return False, _(EROARE)
-		elif l["fel"] == "emmc":
+		if l["fel"] == "emmc":
 			if not _verificaNativ(st, cmd, radacina):
 				return False, _(EROARE)
 		elif l["fel"] == "kexec":
 			nou = _locKexec(str(loc), l["fisier"], date, cmd,
 				_montate(radacina), radacina, monteaza)
-			valida_acum = bool(nou and l.get('pastreaza') and nou.get('acum') and not nou.get('strica') and not nou.get('motiv'))
-			if (not nou or not (nou["alegere"] or valida_acum) or nou.get("radacina") != l.get("radacina") or
+			if (not nou or not nou["alegere"] or nou.get("radacina") != l.get("radacina") or
 				nou["imagine"] != l["imagine"]):
 				return False, textRefuz(nou) if nou else _(NEGASIT)
-			if nou.get("discuri"):
-				# initramfs-ul kexec cauta UUID= cu blkid; kernel= e socotit de la radacina partitiei, deci ramane bun
-				uuid = _uuidUnic(nou["radacina"], radacina)
-				scris = (_cuRadacina(date, "UUID=" + uuid) if uuid else None) or date
-				if scris == date:
-					_log("mai multe discuri, %s: fara UUID unic, deci copia exacta a locului" % nou["radacina"])
 		elif not verificaDisc(st, cmd, radacina):
 			return False, _(EROARE)
+		elif (not UUID_DISC.fullmatch(st["p"].get("root", "")) and
+			semnDiscuri(radacina) != ("sda",)):
+			return False, _(REFUZ_DISCURI)
 		if l["fel"] == "stick":
 			# Discul poate fi scos sau UUID-ul poate indica alt suport intre citire
 			# si alegere. Recitim si sistemul, nu doar forma STARTUP.
@@ -2353,20 +1915,14 @@ def alege(loc, radacina=None, monteaza=None, asteptat=None, revenire=False):
 				return False, textRefuz(nou) if nou else _(NEGASIT)
 			if nou.get("radacina") != l.get("radacina") or nou["imagine"] != l["imagine"]:
 				return False, _(EROARE)
-			if nou.get("discuri"):
-				ref = _radacinaStabila(cmd, nou.get("nucleu", ""), nou.get("marime_nucleu"), nou["radacina"], radacina)
-				scris = (_cuRadacina(date, ref) if ref else None) or date
 		vechi = _citeste(os.path.join(boot, FISIER_STARTUP), MAXIM_STARTUP + 1)
 		vechi = ABSENT if vechi is None else vechi
 		if not _scrieAtomic(boot, COPIE, vechi):
 			return False, _(EROARE)
-		if revenire and not _semnAlegere(vechi, scris, radacina):
-			return False, _(EROARE)
-		if not _scrieAtomic(boot, FISIER_STARTUP, scris):
+		if not _scrieAtomic(boot, FISIER_STARTUP, date):
 			_restaureazaStartup(boot, vechi)
 			return False, _(EROARE)
-		_log("STARTUP = %s (%s)%s" % (l["fisier"], l["imagine"], "" if scris == date else
-			", cu root=UUID= in loc de numele discului (mai multe discuri)"))
+		_log("STARTUP = %s (%s)" % (l["fisier"], l["imagine"]))
 		return True, l["imagine"]
 	except (IOError, OSError) as e:
 		_log("scrierea: %r" % e)
@@ -2403,20 +1959,14 @@ def reporneste(sesiune, loc, dupa_ms=0, fabrica_ceas=None, radacina=None, montea
 	"""Scrie alegerea, apoi TryQuitMainloop(2) pe receptor (dupa `dupa_ms`). Daca omul spune Nu la intrebarea de pe
 	ecran (o inregistrare, o lucrare), fereastra se inchide cu apel inapoi si STARTUP se pune la loc; la Da enigma2 iese
 	si apelul nu mai vine. (True, imaginea) sau (False, motivul)."""
-	if sesiune is None or _alegereFundal:
+	if sesiune is None:
 		return False, _(EROARE)
-	stare = locuri(radacina, monteaza, numai=loc)
-	curenta = any(l['loc'] == str(loc) and l.get('acum') for l in stare.get('locuri', ()))
-	ok, text = alege(loc, radacina, monteaza, asteptat=asteptat, revenire=not curenta)
+	ok, text = alege(loc, radacina, monteaza) if asteptat is None else alege(loc, radacina, monteaza, asteptat=asteptat)
 	if not ok:
 		return ok, text
-	if curenta:
-		return True, _(PASTRATA)
-	return _repornesteAles(sesiune, text, dupa_ms, fabrica_ceas, Standby,
-		lambda *_a: inapoi(radacina, monteaza))
 
-
-def _repornesteAles(sesiune, text, dupa_ms, fabrica_ceas, Standby, renuntat):
+	def renuntat(*_a):
+		inapoi(radacina, monteaza)
 
 	def acum():
 		try:
@@ -2426,7 +1976,7 @@ def _repornesteAles(sesiune, text, dupa_ms, fabrica_ceas, Standby, renuntat):
 			sesiune.openWithCallback(renuntat, S.TryQuitMainloop, 2)
 		except Exception as e:
 			_log("repornirea: %r" % e)
-			renuntat()
+			inapoi(radacina, monteaza)
 
 	if dupa_ms <= 0:
 		acum()
@@ -2434,75 +1984,6 @@ def _repornesteAles(sesiune, text, dupa_ms, fabrica_ceas, Standby, renuntat):
 		from Components import HdsAlimentare
 		HdsAlimentare.programeaza(acum, dupa_ms, fabrica_ceas, nume="pornire-multipla")
 	return True, text
-
-
-_alegereFundal = {}
-
-
-def repornesteFundal(sesiune, loc, dupa_ms=0, fabrica_ceas=None, radacina=None, monteaza=None,
-		Standby=None, asteptat=None, rezultat=None, fir=None, interfata=None):
-	"""Aceeasi alegere si repornire; scrierea si anularea pe lucrator, rezultatul pe interfata."""
-	if sesiune is None or _alegereFundal or _OPERATIE.get("lucreaza"):
-		return False, _(EROARE)
-	fir, interfata = fir or _pePeFir, interfata or _peInterfata
-	_alegereFundal["ocupat"] = True
-
-	def anunta(ok, text):
-		if rezultat is not None:
-			rezultat(ok, text)
-
-	def pusLaLoc(ok):
-		_alegereFundal.clear()
-		if not ok:
-			anunta(False, _(EROARE))
-
-	def renuntat(*_a):
-		def pune():
-			try:
-				ok = inapoi(radacina, monteaza)
-			except Exception as exc:
-				_log("alegerea inapoi: %r" % exc)
-				ok = False
-			interfata(pusLaLoc, ok)
-		try:
-			fir(pune)
-		except Exception:
-			pusLaLoc(False)
-
-	def gata(ok, text, curenta):
-		if not ok:
-			_alegereFundal.clear()
-			anunta(False, text)
-			return
-		if curenta:
-			_alegereFundal.clear()
-			anunta(True, _(PASTRATA))
-			return
-		try:
-			_repornesteAles(sesiune, text, dupa_ms, fabrica_ceas, Standby, renuntat)
-		except Exception:
-			renuntat()
-			anunta(False, _(EROARE))
-			return
-		anunta(True, text)
-
-	def lucreaza():
-		curenta = False
-		try:
-			stare = locuri(radacina, monteaza, numai=loc)
-			curenta = any(l['loc'] == str(loc) and l.get('acum') for l in stare.get('locuri', ()))
-			ok, text = alege(loc, radacina, monteaza, asteptat=asteptat, revenire=not curenta)
-		except Exception as exc:
-			_log("alegerea: %r" % exc)
-			ok, text = False, _(EROARE)
-		interfata(gata, ok, text, curenta)
-
-	try:
-		fir(lucreaza)
-	except Exception:
-		_alegereFundal.clear()
-		return False, _(EROARE)
-	return True, ""
 
 # ------------------------------------------------------------------ pornirea in incarcator (BLD5)
 # Runda 2: scrierea si punerea la loc ruleaza pe un fir (montare, fsync, sync nu tin interfata), rezultatul vine inapoi
@@ -2583,7 +2064,7 @@ def _alegeIncarcator(radacina, monteaza, asteptat):
 	try:
 		if boot == _dosarKexec(radacina):
 			return False, _(FARA_INCARCATOR), None
-		l = _incarcatorDin(boot, radacina)
+		l = _incarcatorDin(boot)
 		if not l:
 			return False, _(FARA_INCARCATOR), None
 		if asteptat is not None and l["date"] != asteptat:
@@ -2647,8 +2128,10 @@ def inapoiIncarcator(vechi, scris, radacina=None, monteaza=None):
 
 
 def _pePeFir(lucru):
-	import _thread
-	_thread.start_new_thread(lucru, ())
+	import threading
+	t = threading.Thread(target=lucru, name="HdsPornireIncarcator")
+	t.daemon = True
+	t.start()
 
 
 def _peInterfata(functie, *argumente):
@@ -2663,7 +2146,7 @@ def pornesteIncarcator(sesiune, dupa_ms=0, fabrica_ceas=None, radacina=None, mon
 	fir. Intoarce imediat (True, text) cand a pornit lucrul, (False, motivul) altfel. `fir` si `interfata`: pentru probe."""
 	if sesiune is None:
 		return False, _(EROARE)
-	if _OPERATIE.get("lucreaza") or _alegereFundal:
+	if _OPERATIE.get("lucreaza"):
 		return False, _(GATA_DEJA_INCARCATOR)
 	fir = fir or _pePeFir
 	interfata = interfata or _peInterfata
@@ -2757,17 +2240,10 @@ KEXEC_PLACI = {   # placa BOLT -> (masina, partitia nucleului, partitia radacini
 KEXEC_NUCLEU = "usr/bin/kernel_auto.bin"
 KEXEC_INITRD = "usr/bin/STARTUP.cpio.gz"
 KEXEC_MODEL = "usr/share/kexec-multiboot/model"
-KEXEC_MANIFEST = 'usr/share/kexec-multiboot/payload.json'
-KEXEC_FARA_MANIFEST = N_('Pachetul încărcătorului nu are manifestul verificat pentru acest model. Actualizează pachetul modelului.')
-KEXEC_ACTUALIZARE = N_('Actualizează încărcătorul Kexec')
-KEXEC_ACT_DESPRE = N_('Se actualizează doar încărcătorul din partiția nucleului. Se păstrează o copie verificată a încărcătorului vechi. Recovery, șabloanele STARTUP și imaginile se păstrează.')
-KEXEC_ACT_INTREBARE = N_('Actualizez încărcătorul Kexec din partiția nucleului? Nu opri receptorul în timpul scrierii. Continui?')
 KEXEC_PACHET = "kexec-multiboot-%s"
 KEXEC_COPIE = "zImage"
-KEXEC_GAZDA_MANIFEST = "STARTUP.hds-kexec-gazda.json"
-_kexecLucrare = _kexec_actualizare_lock
 # Fisierul-semn pus de tester: pana la prima proba pe un Vu+ 4K adevarat intrarea (meniul Putere, cardul din
-# /power) apare numai cu el sau cu pachetul masinii instalat deja (KXH 15.11.2026).
+# /alimentare) apare numai cu el sau cu pachetul masinii instalat deja (KXH 15.11.2026).
 KEXEC_SEMN_PROBA = "etc/enigma2/hds-kexec-proba"
 KEXEC_MARGINE = 4 * 1024 * 1024        # loc ramas liber in / dupa copii
 KEXEC_NUCLEU_MAXIM = 64 * 1024 * 1024  # nicio partitie de nucleu Vu+ 4K nu e mai mare
@@ -2790,7 +2266,6 @@ KEXEC_DESCARC = N_("Descarc fișierele pornirii multiple...")
 KEXEC_SCRIU = N_("Instalez pornirea multiplă. Nu opri receptorul...")
 KEXEC_GATA = N_("Pornirea multiplă Kexec e instalată. Receptorul repornește.")
 KEXEC_DEJA = N_("Pornirea multiplă Kexec e deja instalată pe acest receptor.")
-KEXEC_RAMAS = N_("Kexec startup files are present, but this boot is not using Kexec. Restart into Kexec or restore the loader before installing again. The installation is stopped to protect the existing images.")
 KEXEC_NU_FLASH = N_("Receptorul nu pornește acum direct din memoria lui, deci nu instalez pornirea multiplă.")
 KEXEC_NU_VU = N_("Pornirea multiplă Kexec se instalează numai pe receptoarele Vu+ 4K.")
 KEXEC_FARA_PACHET = N_("Nu am putut descărca fișierele pornirii multiple. Verifică internetul și încearcă din nou.")
@@ -2801,114 +2276,6 @@ KEXEC_LOC = N_("Nu e destul loc liber în memoria receptorului pentru copia nucl
 KEXEC_EROARE = N_("Instalarea nu a reușit. Receptorul rămâne cum era.")
 KEXEC_NEREPUS = N_("Scrierea nucleului a eșuat și nucleul vechi nu s-a putut pune la loc. Nu reporni receptorul: pune "
 	"imaginea Vu+ pe un stick USB și pornește receptorul de pe el.")
-
-KEXEC_SCOATE = N_("Dezinstalează Kexec")
-KEXEC_SCOATE_INTREBARE = N_("Dezinstalez Kexec și refac pornirea directă în imaginea Recovery? Celelalte imagini rămân pe disc, dar intrările lor de pornire sunt scoase. Nu opri receptorul. Continui?")
-KEXEC_SCOATE_GATA = N_("Kexec este dezinstalat. Nucleul Recovery este verificat în partiție. Poți reporni receptorul.")
-KEXEC_SCOATE_REFUZ = N_("Nu am o copie verificată a nucleului acestui receptor. Nu dezinstalez Kexec. Pornește imaginea Recovery sau cere asistență.")
-KEXEC_SCOATE_EROARE = N_("Nu am terminat dezinstalarea. Copia nucleului și intrările de pornire sunt păstrate. Nu reporni receptorul; cere asistență.")
-
-
-def _kexecDateGazda(radacina=None):
-    placa = kexecPlaca(radacina)
-    if placa is None:
-        return None
-    masina, nucleu, rad = placa
-    cmd = parametri(linieComanda(radacina))
-    recovery = (cmd.get("kexec") == "1" and cmd.get("root") == "/dev/" + rad and
-        cmd.get("rootsubdir") == "linuxrootfs0" and cmd.get("kernel") == "/zImage")
-    if not recovery and not _kexecDinFlash(rad, radacina):
-        return None
-    # Recovery este radacina flash insasi; nu scriem din linuxrootfs1..N sau USB.
-    mounts = [c.split() for c in _text(_cale(radacina,"proc/mounts")).splitlines()]
-    if not any(len(c)>=4 and c[1]=="/" and c[0] in ("/dev/"+rad,"/dev/root") and
-            c[2]=="ext4" and "rw" in c[3].split(",") for c in mounts):
-        return None
-    dosar = _cale(radacina,"/")
-    meta = os.path.join(dosar,KEXEC_GAZDA_MANIFEST)
-    copie = os.path.join(dosar,KEXEC_COPIE)
-    if os.path.islink(meta) or os.path.islink(copie):
-        return None
-    try:
-        m=json.loads(_citeste(meta,4097).decode("utf-8"))
-        size=_marimePartitie("/dev/"+nucleu,radacina)
-        if (m.get("v")!=1 or m.get("masina")!=masina or m.get("nucleu")!=nucleu or m.get("rad")!=rad or
-            not size or size > KEXEC_NUCLEU_MAXIM or m.get("marime")!=size or os.path.getsize(copie)!=size or
-            not re.match(r"^[0-9a-f]{64}$",m.get("sha256","")) or
-            not re.match(r"^[0-9a-f]{64}$",m.get("incarcator_sha256",""))):
-            return None
-        return dosar,m
-    except (ValueError,TypeError,AttributeError,OSError):
-        return None
-
-
-def kexecDezinstalabil(radacina=None):
-    return _kexecDateGazda(radacina) is not None
-
-
-def kexecDezinstaleaza(radacina=None):
-    """Restaurare cu readback inainte de scoaterea STARTUP. Repetabila dupa o oprire intre cei doi pasi."""
-    if not _kexecLucrare.acquire(False):
-        return False,_(KEXEC_SCOATE_EROARE)
-    try:
-        gazda = _kexecDateGazda(radacina)
-        if gazda is None:
-            _log("kexec dezinstalare refuz: gazda sau manifest neconfirmat; placa=%r cmd=%r" % (kexecPlaca(radacina), {k:v for k,v in parametri(linieComanda(radacina)).items() if k in ("root","rootsubdir","kernel","kexec")}))
-            return False,_(KEXEC_SCOATE_REFUZ)
-        dosar,m=gazda
-        dispozitiv=_cale(radacina,"dev/"+m["nucleu"])
-        copie=os.path.join(dosar,KEXEC_COPIE)
-        if os.path.islink(dispozitiv) or not _kexecDispozitiv(dispozitiv,radacina) or not _nucleuKexec(copie):
-            _log("kexec dezinstalare refuz: dispozitiv sau antet zImage nevalid")
-            return False,_(KEXEC_SCOATE_REFUZ)
-        vechi=_citeste(copie,m["marime"]+1)
-        acum=_citeste(dispozitiv,m["marime"])
-        if not vechi or len(vechi)!=m["marime"] or hashlib.sha256(vechi).hexdigest()!=m["sha256"]:
-            _log("kexec dezinstalare refuz: copia gazdei este taiata sau sha256 difera de instalare")
-            return False,_(KEXEC_SCOATE_REFUZ)
-        if not acum or len(acum)!=m["marime"] or hashlib.sha256(acum).hexdigest() not in (m["sha256"],m["incarcator_sha256"]):
-            _log("kexec dezinstalare refuz: partitia nucleului difera de incarcatorul instalat si de gazda")
-            return False,_(KEXEC_SCOATE_REFUZ)
-        # Fotografia fisierelor permite refacerea intrarilor daca o stergere esueaza. Nu atingem imaginile.
-        fisiere={}
-        for name in os.listdir(dosar):
-            if not name.startswith("STARTUP") or name==KEXEC_GAZDA_MANIFEST:
-                continue
-            f=os.path.join(dosar,name)
-            if os.path.islink(f) or not os.path.isfile(f) or os.path.getsize(f)>KEXEC_NUCLEU_MAXIM:
-                return False,_(KEXEC_SCOATE_REFUZ)
-            fisiere[name]=_citeste(f,KEXEC_NUCLEU_MAXIM+1)
-            if fisiere[name] is None:
-                return False,_(KEXEC_SCOATE_REFUZ)
-        try:
-            # Fsync + citire completa. Daca esueaza, incarcatorul se pune inapoi, iar STARTUP ramane.
-            if not _kexecScriePartitie(dispozitiv,vechi):
-                raise OSError("kernel readback")
-        except OSError as eroare:
-            _log("kexec dezinstalare: restaurare nucleu esuata "+type(eroare).__name__)
-            try:
-                if not _kexecScriePartitie(dispozitiv,acum):
-                    _log("kexec dezinstalare: revenirea incarcatorului nu este confirmata")
-            except OSError:
-                _log("kexec dezinstalare: revenirea incarcatorului a esuat")
-            return False,_(KEXEC_SCOATE_EROARE)
-        try:
-            for name in fisiere:
-                os.unlink(os.path.join(dosar,name))
-            if hasattr(os,"sync"): os.sync()
-            os.unlink(os.path.join(dosar,KEXEC_GAZDA_MANIFEST))
-            if hasattr(os,"sync"): os.sync()
-        except OSError as eroare:
-            _log("kexec dezinstalare: scoatere STARTUP esuata "+type(eroare).__name__)
-            # Nucleul original este deja verificat. Pastram manifestul pentru reluare; refacem intrarile sterse.
-            for name,data in fisiere.items():
-                try: _kexecScrieFisier(os.path.join(dosar,name),data)
-                except OSError: _log("kexec dezinstalare: intrare nerestaurata "+name)
-            return False,_(KEXEC_SCOATE_EROARE)
-        _log("kexec dezinstalat: masina=%s nucleu=%s sha256=%s" % (m["masina"],m["nucleu"],m["sha256"]))
-        return True,_(KEXEC_SCOATE_GATA)
-    finally:
-        _kexecLucrare.release()
 
 
 def kexecPlaca(radacina=None):
@@ -2949,21 +2316,14 @@ def kexecStare(radacina=None):
 	rez = {"vu4k": True, "instalabil": False, "masina": masina, "pachet": KEXEC_PACHET % masina, "fisiere": False,
 		"motiv": ""}
 	if _kexecPusDeja(radacina):
-		activ = parametri(linieComanda(radacina)).get("kexec") == "1" or _dosarKexec(radacina)
-		rez["motiv"] = KEXEC_DEJA if activ else KEXEC_RAMAS
+		rez["motiv"] = KEXEC_DEJA
 	elif not _kexecDinFlash(rad, radacina):
 		rez["motiv"] = KEXEC_NU_FLASH
 	else:
 		rez["instalabil"] = True
 	rez["fisiere"] = (_text(_cale(radacina, KEXEC_MODEL), 64).strip() == masina and
 		os.path.isfile(_cale(radacina, KEXEC_NUCLEU)) and os.path.isfile(_cale(radacina, KEXEC_INITRD)))
-	rez["dezinstalabil"] = kexecDezinstalabil(radacina)
 	rez["aratat"] = rez["instalabil"] and (rez["fisiere"] or os.path.isfile(_cale(radacina, KEXEC_SEMN_PROBA)))
-	rez['actualizare'] = bool(parametri(linieComanda(radacina)).get('kexec') == '1' and _dosarKexec(radacina))
-	if rez['actualizare']:
-		rez['aratat'] = bool(rez['fisiere'] or os.path.isfile(_cale(radacina, KEXEC_SEMN_PROBA)))
-		rez['fisiere'] = rez['fisiere'] and _kexecManifest(radacina, masina) is not None
-	rez["aratat"] = bool(rez["aratat"] or rez["dezinstalabil"])
 	return rez
 
 
@@ -2987,7 +2347,7 @@ def kexecComandaPachet(masina):
 def _kexecDispozitiv(cale, radacina):
 	"""Partitia nucleului e un dispozitiv bloc (pe PC, in probe, un fisier obisnuit sub `radacina`)."""
 	try:
-		m = os.lstat(cale).st_mode
+		m = os.stat(cale).st_mode
 	except OSError:
 		return False
 	return stat.S_ISBLK(m) or (radacina is not None and stat.S_ISREG(m))
@@ -3009,109 +2369,13 @@ def _kexecScriePartitie(cale, date):
 		os.lseek(fd, 0, os.SEEK_SET)
 		scris = 0
 		while scris < len(date):
-			n = os.write(fd, date[scris:])
-			if n <= 0:
-				raise IOError('kernel write made no progress')
-			scris += n
+			scris += os.write(fd, date[scris:])
 		os.fsync(fd)
 	finally:
 		os.close(fd)
 	if hasattr(os, "sync"):
 		os.sync()
 	return _citeste(cale, len(date)) == date
-
-
-def _kexecManifest(radacina, masina):
-	try:
-		p = _cale(radacina, KEXEC_MANIFEST)
-		if os.path.islink(p): return None
-		d = json.loads(_text(p, 2048))
-		if d.get('v') != 1 or d.get('model') != masina or not re.fullmatch('[0-9a-f]{40}', d.get('revision', '')):
-			return None
-		for k in ('kernel_sha256', 'initrd_sha256'):
-			if not re.fullmatch('[0-9a-f]{64}', d.get(k, '')): return None
-		return d
-	except (OSError, ValueError, TypeError, AttributeError):
-		return None
-
-
-def kexecActualizeaza(radacina=None):
-	if not _kexec_actualizare_lock.acquire(False):
-		return False, _('Încărcătorul Kexec se actualizează deja. Așteaptă terminarea.')
-	try:
-		return _kexecActualizeaza(radacina)
-	finally:
-		_kexec_actualizare_lock.release()
-
-
-def _kexecActualizeaza(radacina=None):
-	"""Worker-only loader transaction. No Recovery, startup or slot writes."""
-	import hashlib
-	import tempfile
-	try:
-		st = kexecStare(radacina)
-		if not st.get('actualizare') or not st['aratat']:
-			return False, _('Actualizarea cere un receptor pornit cu Kexec și pachetul modelului său.')
-		masina, kernel, _root = kexecPlaca(radacina)
-		manifest = _kexecManifest(radacina, masina)
-		if manifest is None:
-			return False, _(KEXEC_FARA_MANIFEST)
-		dosar = _dosarKexec(radacina)
-		nou = _citeste(_cale(radacina, KEXEC_NUCLEU), KEXEC_NUCLEU_MAXIM + 1)
-		initrd = _citeste(os.path.join(dosar, 'STARTUP.cpio.gz'), KEXEC_NUCLEU_MAXIM + 1)
-		if (not nou or hashlib.sha256(nou).hexdigest() != manifest['kernel_sha256']
-			or not initrd or hashlib.sha256(initrd).hexdigest() != manifest['initrd_sha256']
-			or not _nucleuKexec(_cale(radacina, KEXEC_NUCLEU))):
-			return False, _('Fișierele încărcătorului nu corespund manifestului sau etapei de pornire instalate. Nu s-a scris nimic.')
-		tinta = _cale(radacina, 'dev/' + kernel)
-		marime = _marimePartitie('/dev/' + kernel, radacina)
-		if (not marime or marime > KEXEC_NUCLEU_MAXIM or len(nou) > marime or
-			not _kexecDispozitiv(tinta, radacina) or not _nucleuKexec(tinta, marime)):
-			return False, _(KEXEC_NUCLEU_NECUNOSCUT)
-		vechi = _citeste(tinta, marime)
-		if len(vechi) != marime: return False, _(KEXEC_NUCLEU_NECUNOSCUT)
-		if vechi[:len(nou)] == nou:
-			return True, _('Încărcătorul Kexec corespunde deja pachetului verificat.')
-		copii = os.path.join(dosar, 'hds-kexec-copii')
-		if os.path.islink(copii): raise IOError('backup directory is a link')
-		os.makedirs(copii, mode=0o700, exist_ok=True)
-		nume = hashlib.sha256(vechi).hexdigest() + '.bin'
-		backup = os.path.join(copii, nume)
-		fd, temporar = tempfile.mkstemp(prefix='.loader-', dir=copii)
-		try:
-			with os.fdopen(fd, 'wb') as f:
-				f.write(vechi); f.flush(); os.fsync(f.fileno())
-			os.replace(temporar, backup)
-			if os.name != 'nt':
-				dirfd = os.open(copii, os.O_RDONLY | os.O_DIRECTORY)
-				try: os.fsync(dirfd)
-				finally: os.close(dirfd)
-		finally:
-			if os.path.exists(temporar): os.unlink(temporar)
-		if _citeste(backup, marime + 1) != vechi: raise IOError('backup verification failed')
-
-		gazda = _kexecDateGazda(radacina)
-		meta = os.path.join(gazda[0], KEXEC_GAZDA_MANIFEST) if gazda else None
-		meta_vechi = _citeste(meta, 4097) if meta else None
-		if meta:
-			meta_nu = dict(gazda[1])
-			meta_nu['incarcator_sha256'] = hashlib.sha256(nou + vechi[len(nou):]).hexdigest()
-		try:
-			if not _kexecScriePartitie(tinta, nou): raise IOError('loader verification failed')
-			if meta and not _kexecScrieFisier(meta, json.dumps(meta_nu, sort_keys=True).encode('ascii')):
-				raise IOError('host manifest verification failed')
-		except Exception as e:
-			_log('kexec upgrade write failed: %s' % type(e).__name__)
-			try:
-				if not _kexecScriePartitie(tinta, vechi): raise IOError('rollback verification failed')
-				if meta and not _kexecScrieFisier(meta, meta_vechi): raise IOError('host manifest rollback failed')
-			except Exception:
-				return False, _('Încărcătorul nu s-a putut restabili. Nu reporni receptorul. Copia verificată este în %s.') % backup
-			return False, _('Actualizarea a eșuat. Încărcătorul anterior a fost restabilit și verificat.')
-		return True, _('Încărcătorul Kexec a fost actualizat și verificat. Se va folosi la următoarea repornire.')
-	except Exception as e:
-		_log('kexec upgrade preflight failed: %s' % type(e).__name__)
-		return False, _('Actualizarea încărcătorului nu s-a putut pregăti. Nu s-a scris partiția nucleului.')
 
 
 def kexecInstaleaza(radacina=None):
@@ -3148,12 +2412,6 @@ def kexecInstaleaza(radacina=None):
 			puse.append(nume)
 			if not _kexecScrieFisier(os.path.join(dosar, nume), date):
 				raise IOError("%s nu se citeste inapoi la fel" % nume)
-		manifest = {"v":1,"masina":masina,"nucleu":nucleu,"rad":rad,"marime":marime,
-			"sha256":hashlib.sha256(vechi).hexdigest(),
-			"incarcator_sha256":hashlib.sha256(nou+vechi[len(nou):]).hexdigest()}
-		puse.append(KEXEC_GAZDA_MANIFEST)
-		if not _kexecScrieFisier(os.path.join(dosar,KEXEC_GAZDA_MANIFEST),json.dumps(manifest,sort_keys=True).encode("ascii")):
-			raise OSError("manifest readback")
 		for nume, sablon in KEXEC_SABLOANE:
 			puse.append(nume)
 			if not _scrieAtomic(dosar, nume, (sablon % {"rad": rad} + "\n").encode("ascii")):
@@ -3186,70 +2444,3 @@ def kexecInstaleaza(radacina=None):
 		return False, _(KEXEC_EROARE)
 	_log("kexec instalat pe %s: %s in %s (%d o), nucleul vechi in /%s" % (masina, KEXEC_NUCLEU, nucleu, len(nou), KEXEC_COPIE))
 	return True, _(KEXEC_GATA)
-
-
-_RECUPERARE_PORNITA = False
-
-
-def tintaDupaRecovery(stare):
-	"""Numai un loc recunoscut si disponibil dupa o cadere kexec dovedita, niciodata STARTUP_ONCE."""
-	cazut = stare.get("cazut") or {}
-	if not cazut.get("alege") or stare.get("o_data") or cazut.get("acum") != "0":
-		return None
-	for loc in stare.get("locuri", ()):
-		if loc.get("loc") == cazut.get("loc") and loc.get("alegere") and not loc.get("acum"):
-			return loc
-	return None
-
-
-def pornesteRecuperare(sesiune, activ=None, radacina=None, monteaza=None, fir=None, interfata=None, notifica=None):
-	"""Intrebare optionala, o singura data pe pornire Linux. Lista se citeste pe fir, fara a opri interfata."""
-	global _RECUPERARE_PORNITA
-	if activ is None:
-		from Components.HdsStandbyTv import initConfig
-		initConfig()
-		from Components.config import config
-		activ = config.hds_standby.intreaba_dupa_recovery.value
-	if not activ or sesiune is None or _RECUPERARE_PORNITA:
-		return False
-	_RECUPERARE_PORNITA = True
-	fir, interfata = fir or _pePeFir, interfata or _peInterfata
-
-	def arata(loc):
-		from Screens.MessageBox import MessageBox
-		def gata(ok, text):
-			if not ok:
-				sesiune.open(MessageBox, text, type=MessageBox.TYPE_ERROR)
-		def raspuns(da):
-			if da:
-				ok, text = repornesteFundal(sesiune, loc["loc"], radacina=radacina, monteaza=monteaza,
-					asteptat=(loc.get("date"), loc["imagine"]), rezultat=gata, fir=fir, interfata=interfata)
-				if not ok:
-					gata(False, text)
-		f = notifica
-		if f is None:
-			from Tools.Notifications import AddNotificationWithCallback
-			f = AddNotificationWithCallback
-		f(raspuns, MessageBox, _("The last start fell back to Recovery. Restart in the selected image (slot %s)?") %
-			loc["loc"], type=MessageBox.TYPE_YESNO, default=False)
-
-	def citeste():
-		try:
-			loc = tintaDupaRecovery(locuri(radacina, monteaza))
-			if loc is None:
-				return
-			boot_id = _text(_cale(radacina, "proc/sys/kernel/random/boot_id"), 80).strip()
-			if not re.fullmatch(r"[0-9a-fA-F-]{36}", boot_id):
-				return
-			cale = _cale(radacina, "var/run/hds-recovery-intrebat")
-			if _text(cale, 80).strip() == boot_id:
-				return
-			os.makedirs(os.path.dirname(cale), exist_ok=True)
-			with open(cale, "w") as f:
-				f.write(boot_id)
-			interfata(arata, loc)
-		except Exception as e:
-			_log("intrebarea Recovery: %r" % e)
-
-	fir(citeste)
-	return True

@@ -51,7 +51,6 @@ is usually caused by not marking PSignals as immutable.
 #include <lib/service/iservice.h>
 #include <lib/service/service.h>
 #include <lib/service/servicedvb.h>
-#include <lib/service/servicefcc.h>
 #include <lib/gdi/fb.h>
 #include <lib/gdi/font.h>
 #include <lib/gdi/gpixmap.h>
@@ -331,15 +330,11 @@ hds_AsCharPtr(PyObject *obj, char **cptr, int *alloc)
 %include <lib/base/eerror.h>
 
 %immutable eSocketNotifier::activated;
-%immutable eHdsAccesEvents::changed;
-%immutable eHdsAccesEvents::lost;
 %include <lib/base/ebase.h>
 %include <lib/base/smartptr.h>
 %include <lib/service/event.h>
 %include <lib/service/iservice.h>
 %include <lib/service/service.h>
-%immutable eFCCServiceManager::m_fcc_event;
-%include <lib/service/servicefcc.h>
 
 // TODO: embed these...
 %immutable ePicLoad::PictureData;
@@ -444,7 +439,6 @@ HDS_CONSTRUCTOR_INTREGI(eSize, 2)
 %include <lib/dvb_ci/dvbci.h>
 %include <lib/dvb_ci/dvbci_ui.h>
 %include <lib/dvb/db.h>
-%include <lib/dvb/cahandler.h>
 %include <lib/python/python.h>
 %include <lib/gdi/picload.h>
 /**************  eptr  **************/

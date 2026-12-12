@@ -22,22 +22,18 @@
 # EXT-X-KEY / EXT-X-SESSION-KEY METHOD=SAMPLE-AES(-CTR) si KEYFORMAT de DRM (Widevine, PlayReady, FairPlay, urn:uuid:)
 # da starea DRM, ascunsa din buchet ca celelalte stari care nu merg (canalul ramane in starea DVB-I si in pagina web,
 # cu motivul). AES-128 (HLS cu cheie simpla) merge cu GStreamer: ramane MERGE. Ce nu se poate citi ramane MERGE.
-# La HLS se citeste si lista media a primei variante, fara segmente video sau chei.
+# O lista HLS principala (numai EXT-X-STREAM-INF) nu are de obicei cheia: lista media nu se mai cere (TODO).
 from __future__ import absolute_import, unicode_literals
 
 import re
-import socket
-import ssl
-import time
-import zlib
 
 try:
 	from urllib.request import Request, urlopen
 	from urllib.error import HTTPError, URLError
-	from urllib.parse import urlsplit, urljoin
+	from urllib.parse import urlsplit
 except ImportError:  # Python 2
 	from urllib2 import Request, urlopen, HTTPError, URLError
-	from urlparse import urlsplit, urljoin
+	from urlparse import urlsplit
 
 MERGE = "merge"
 OPRIT_TARA = "oprit_tara"
@@ -52,8 +48,7 @@ CODURI_MOARTA = (404, 410)
 # "oprit pentru tara" NU mai ascunde canalul, fiindca omul il poate porni cu VPN-ul; ramane in buchet cu eticheta lui
 # ("oprit în țara ta" sau "merge doar în <țara listei>": Components/ServiceList, pagina web). La fel DRM: canalul ramane,
 # cu eticheta "protejat (DRM)" si mesajul de la pornire (DRM1, HdsFilmRedare "Canal protejat (DRM)"); licenta lor e
-# PlayReady (DRM2): contra cost si numai pentru producatorii de receptoare, deci imaginea nu le poate reda (DRL0412A,
-# mesajul spune de ce: HdsFilmRedare.TXT_DRM_LICENTA).
+# PlayReady (DRM2), deci se vor putea reda mai tarziu.
 STARI_ASCUNSE = (ADRESA_MOARTA, NU_RASPUNDE)
 # adresele care nu sunt canale (EPG2)
 CLIP = "clip"
@@ -132,116 +127,30 @@ def protejat(octeti):
 	return False
 
 
-def _listaMedia(octeti, baza):
-	"""Prima varianta HLS, relativa la URL-ul de dupa redirectare; None pentru lista media."""
-	text = _text(octeti).lstrip(u"\ufeff \t\r\n")
-	if not text.startswith("#EXTM3U"):
-		return None
-	asteapta = False
-	for rand in text.splitlines():
-		rand = rand.strip()
-		if rand.startswith("#EXT-X-STREAM-INF:"):
-			asteapta = True
-		elif asteapta and rand and not rand.startswith("#"):
-			adresa = urljoin(baza, rand)
-			return adresa if urlsplit(adresa).scheme.lower() in ("http", "https") else ""
-	return "" if asteapta else None
-
-
-def _motivRetea(eroare):
-	motiv = getattr(eroare, 'reason', eroare)
-	if isinstance(motiv, socket.timeout):
-		return 'timeout'
-	if isinstance(motiv, socket.gaierror):
-		return 'dns'
-	if isinstance(motiv, ssl.SSLError):
-		return 'tls'
-	if isinstance(motiv, ValueError):
-		return 'invalid'
-	return 'network'
-
-
-def incearca(url, termen=8, deschide=None, diagnostic=None):
+def incearca(url, termen=8, deschide=None):
 	"""(stare, cod) pentru adresa fluxului; cod 0 cand nu s-a primit niciun raspuns HTTP. 'deschide' inlocuieste
 	urlopen in teste. Nu arunca."""
-	inceput_proba = time.monotonic()
-	def raspunde(stare, cod, motiv):
-		if isinstance(diagnostic, dict):
-			diagnostic.clear()
-			diagnostic.update(motiv=motiv, ms=max(0, min(86400000, int((time.monotonic() - inceput_proba) * 1000))))
-		return stare, cod
 	if not url or not (url.startswith("http://") or url.startswith("https://")):
-		return raspunde(NU_RASPUNDE, 0, 'url')
+		return NU_RASPUNDE, 0
 	deschide = deschide or urlopen
 	try:
-		pana = time.monotonic() + max(0, float(termen))
-		vazute = set()
-		for _nivel in range(3):
-			ramas = pana - time.monotonic()
-			if url in vazute or ramas <= 0:
-				return raspunde(NU_RASPUNDE, 0, 'loop' if url in vazute else 'deadline')
-			vazute.add(url)
-			cerere = Request(url, headers={"User-Agent": "HDSatelit", "Range": "bytes=0-%d" % (CITITI - 1), "Accept-Encoding": "identity"})
-			r = deschide(cerere, timeout=ramas)
-			try:
-				cod = int(getattr(r, "status", None) or r.getcode())
-				if stareDinCod(cod) != MERGE:
-					return raspunde(stareDinCod(cod), cod, 'http')
-				inceput = r.read(CITITI)
-				headere = getattr(r, "headers", {})
-				compresie = (headere.get("Content-Encoding", "") or "").strip().lower()
-				if compresie in ("gzip", "x-gzip", "deflate"):
-					try:
-						inceput = zlib.decompressobj(31 if compresie != "deflate" else 15).decompress(inceput, CITITI)
-					except zlib.error:
-						return raspunde(NU_RASPUNDE, cod, 'compression')
-					if not inceput:
-						return raspunde(NU_RASPUNDE, cod, 'compression')
-				elif compresie not in ("", "identity"):
-					return raspunde(NU_RASPUNDE, cod, 'compression')
-				baza = r.geturl() if hasattr(r, "geturl") else url
-			finally:
-				r.close()
-			stare = stareDinCod(cod)
-			if stare != MERGE:
-				return raspunde(stare, cod, 'http')
-			if protejat(inceput):
-				return raspunde(DRM, cod, 'drm')
-			urmatoarea = _listaMedia(inceput, baza)
-			if urmatoarea is None:
-				return raspunde(stare, cod, 'ok')
-			if not urmatoarea:
-				return raspunde(NU_RASPUNDE, 0, 'manifest')
-			url = urmatoarea
-		return raspunde(NU_RASPUNDE, 0, 'depth')
+		cerere = Request(url, headers={"User-Agent": "HDSatelit", "Range": "bytes=0-%d" % (CITITI - 1)})
+		r = deschide(cerere, timeout=termen)
+		try:
+			cod = int(getattr(r, "status", None) or r.getcode())
+			inceput = r.read(CITITI)
+		finally:
+			r.close()
+		stare = stareDinCod(cod)
+		if stare == MERGE and protejat(inceput):
+			return DRM, cod
+		return stare, cod
 	except HTTPError as e:
-		return raspunde(stareDinCod(int(e.code)), int(e.code), 'http')
-	except (URLError, IOError, ValueError, OSError) as e:
-		return raspunde(NU_RASPUNDE, 0, _motivRetea(e))
+		return stareDinCod(int(e.code)), int(e.code)
+	except (URLError, IOError, ValueError, OSError):
+		return NU_RASPUNDE, 0
 	except Exception:
-		return raspunde(NU_RASPUNDE, 0, 'internal')
-
-
-def incearcaDetaliat(url, termen=8, deschide=None):
-	"""Acelasi verdict, cu motiv finit si durata, fara adresa sau textul exceptiei."""
-	diagnostic = {}
-	stare, cod = incearca(url, termen=termen, deschide=deschide, diagnostic=diagnostic)
-	return stare, cod, diagnostic
-
-
-def textDiagnostic(pozitie, stare, cod, diagnostic):
-	"""Pozitia din lista locala identifica proba fara a trimite URL, nume sau identificatori."""
-	stare = stare if stare in (MERGE, OPRIT_TARA, ADRESA_MOARTA, NU_RASPUNDE, DRM) else NU_RASPUNDE
-	motiv = diagnostic.get('motiv') if isinstance(diagnostic, dict) else None
-	motiv = motiv if motiv in ('ok', 'url', 'http', 'drm', 'timeout', 'dns', 'tls', 'network', 'invalid',
-		'loop', 'deadline', 'compression', 'manifest', 'depth', 'internal') else 'other'
-	try:
-		cod = max(0, min(599, int(cod)))
-		pozitie = max(0, min(1000000, int(pozitie)))
-		ms = max(0, min(86400000, int(diagnostic.get('ms', 0))))
-	except (AttributeError, TypeError, ValueError, OverflowError):
-		cod, pozitie, ms = 0, 0, 0
-	return '[HdsDvbI] proba canal_in_lista=%d stare=%s http=%d motiv=%s ms=%d' % (pozitie, stare, cod, motiv, ms)
+		return NU_RASPUNDE, 0
 
 
 def incearcaToate(servicii, termen=8, deschide=None, opreste=None):

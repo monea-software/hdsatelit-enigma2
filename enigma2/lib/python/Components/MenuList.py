@@ -7,88 +7,33 @@ from enigma import eListboxPythonStringContent, eListbox
 class MenuList(HTMLComponent, GUIComponent):
 	def __init__(self, list, enableWrapAround=False, content=eListboxPythonStringContent):
 		GUIComponent.__init__(self)
-		self.onSelectionChanged = [ ]
-		self._hdsSelectionToken = object()
-		self._hdsSelectionWidget = None
-		self._hdsSelectionCallback = None
-		self._hdsSelectionCreating = False
-		self._hdsSelectionPending = 0
-		self.enableWrapAround = enableWrapAround
 		self.list = list
 		self.l = content()
 		self.l.setList(self.list)
+		self.onSelectionChanged = [ ]
+		self.enableWrapAround = enableWrapAround
 
 	def getCurrent(self):
 		return self.l.getCurrentSelection()
 
 	GUI_WIDGET = eListbox
 
-	def GUIcreate(self, parent):
-		# Subclasele pot incheia asezarea selectiei dupa postWidgetCreate al bazei.
-		self._hdsSelectionCreating = True
-		try:
-			GUIComponent.GUIcreate(self, parent)
-		finally:
-			if "_hdsSelectionCreating" in self.__dict__:
-				self._hdsSelectionCreating = False
-		token = self.__dict__.get("_hdsSelectionToken")
-		if token is None:
-			return
-		pending = self._hdsSelectionPending
-		self._hdsSelectionPending = 0
-		for unused in range(pending):
-			if self.__dict__.get("_hdsSelectionToken") is not token:
-				break
-			self.selectionChanged()
-
 	def postWidgetCreate(self, instance):
+		instance.setContent(self.l)
+		instance.selectionChanged.get().append(self.selectionChanged)
 		if self.enableWrapAround:
-			instance.setWrapAround(True)
+			self.instance.setWrapAround(True)
 		if hasattr(instance, "setScrollMargin"):
 			from Components.Renderer.Listbox import margineDerulare  # aici, nu la incarcare: ConfigList se incarca si fara GUI
 			instance.setScrollMargin(margineDerulare())
-		self._hdsSelectionToken = object()
-		token = self._hdsSelectionToken
-		self._hdsSelectionWidget = instance
-		# Prima rama pastreaza numele recunoscut de tratarea erorilor selectiei.
-		def selectionChanged():
-			if self.__dict__.get("_hdsSelectionToken") is not token:
-				return
-			if self._hdsSelectionCreating:
-				self._hdsSelectionPending += 1
-			else:
-				self.selectionChanged()
-		self._hdsSelectionCallback = selectionChanged
-		instance.selectionChanged.get().append(selectionChanged)
-		# Atasarea poate notifica imediat, inclusiv inchiderea dintr-un ascultator.
-		instance.setContent(self.l)
 
 	def preWidgetRemove(self, instance):
-		self._hdsSelectionToken = None
-		self._hdsSelectionWidget = None
-		self._hdsSelectionPending = 0
-		callback = self._hdsSelectionCallback
-		self._hdsSelectionCallback = None
-		instance.selectionChanged.get().remove(callback)
 		instance.setContent(None)
-
-	def destroy(self):
-		instance = self.__dict__.get("_hdsSelectionWidget")
-		if instance is not None:
-			MenuList.preWidgetRemove(self, instance)
-		GUIComponent.destroy(self)
+		instance.selectionChanged.get().remove(self.selectionChanged)
 
 	def selectionChanged(self):
-		token = self.__dict__.get("_hdsSelectionToken")
-		if token is None:
-			return
-		listeners = self.onSelectionChanged
-		for f in tuple(listeners):
-			# O demontare, recreare sau distrugere opreste notificarea veche.
-			if self.__dict__.get("_hdsSelectionToken") is not token or self.__dict__.get("onSelectionChanged") is not listeners:
-				break
-			if f in listeners:
-				f()
+		for f in self.onSelectionChanged:
+			f()
 
 	def getSelectionIndex(self):
 		return self.l.getCurrentSelectionIndex()
@@ -201,11 +146,3 @@ class MenuList(HTMLComponent, GUIComponent):
 		harta lor NavigationActions. La noi lista nativa nu se poate dezlega din Python; harta NavigationActions se leaga
 		inaintea ei (Components/ActionMap.py), deci aici ramane numai alegerea."""
 		self.navigareAutomata = bool(enabled)
-
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
-try:
-	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
-except ImportError:
-	pass
-else:
-	_hdsLeagaMasuratori(globals(), ['MenuList.postWidgetCreate'])

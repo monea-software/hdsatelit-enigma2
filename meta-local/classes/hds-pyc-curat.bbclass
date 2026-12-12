@@ -28,7 +28,6 @@ PACKAGESPLITFUNCS += "hds_pyc_curat"
 
 python hds_pyc_curat() {
     import os
-    import fnmatch
 
     pkgdest = d.getVar('PKGDEST')
     sarite = (d.getVar('HDS_PYC_CURAT_SARITE') or '').split()
@@ -39,15 +38,8 @@ python hds_pyc_curat() {
         if not os.path.isdir(radacina):
             continue
         perechi = []
-        tema = False
         for dosar, dosare, fisiere in os.walk(radacina):
             dosare[:] = [x for x in dosare if x != '__pycache__']
-            rel = '/' + os.path.relpath(dosar, radacina).replace(os.sep, '/')
-            if rel.endswith(('/enigma2/python/Components/Converter', '/enigma2/python/Components/Renderer')):
-                tema = True
-            if rel.startswith(('/usr/share/enigma2', '/etc/enigma2')) and any(
-                    fnmatch.fnmatchcase(n, 'skin*.xml') for n in fisiere):
-                tema = True
             nume = sorted(f[:-3] for f in fisiere if f.endswith('.py') and len(f) > 3)
             if not nume:
                 continue
@@ -58,33 +50,6 @@ python hds_pyc_curat() {
                 bb.note('hds-pyc-curat: %s: nume cu caractere speciale in %s, sarit' % (pkg, rel))
                 continue
             perechi.append((rel, nume))
-        if tema:
-            # Hooks ale imaginii, inclusiv pentru teme care au numai XML in noua versiune.
-            # Nicio schimbare in fisierele sau scripturile autorului.
-            helper = (d.getVar('libdir') or '/usr/lib') + '/enigma2/python/Components/HdsComponenteTema.py'
-            for etapa, actiune in (('preinst', 'inainte'), ('prerm', 'inainte'), ('postinst', 'dupa'), ('postrm', 'dupa')):
-                comanda = '/usr/bin/python3 %s %s %s' % (helper, actiune, pkg)
-                if actiune == 'inainte':
-                    executa = '%s || exit 1' % comanda
-                else:
-                    # Se executa si dupa un exit al scriptului original, dupa orice curatenie.
-                    executa = "trap 'hds_rc=$?; trap - EXIT; %s || { hds_rc=$?; exit \"$hds_rc\"; }; exit \"$hds_rc\"' EXIT" % comanda
-                bloc_tema = '\n# HD Satelit: componentele cerute de XML-urile temelor raman instalate\n'
-                # postrm upgrade ruleaza INAINTE ca opkg sa scoata fisierele vechi.
-                # Copia ramane pana la postinst-ul noii versiuni.
-                conditie = ' && [ "$1" != "upgrade" ]' if etapa == 'postrm' else ''
-                bloc_tema += 'if [ -z "$D" ]%s && [ -f "%s" ]; then\n    %s\nfi\n' % (conditie, helper, executa)
-                cheie = 'pkg_%s:%s' % (etapa, pkg)
-                vechi = d.getVar(cheie) or ''
-                if vechi.startswith('#!'):
-                    prim, _, rest = vechi.partition('\n')
-                else:
-                    prim, rest = '#!/bin/sh', vechi
-                # Trapul autorului ramane in subshell; nu il inlocuieste pe cel
-                # al imaginii. exit si set -e isi pastreaza efectul si codul.
-                corp = '(\n:\n' + rest + '\n)\n' if actiune == 'dupa' else rest
-                nou = prim + '\n' + bloc_tema + corp
-                d.setVar(cheie, nou)
         if not perechi:
             continue
         # cele mai adanci dosare intai: un subdosar sters lasa parintele gol

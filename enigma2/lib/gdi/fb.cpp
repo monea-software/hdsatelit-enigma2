@@ -177,21 +177,8 @@ int fbClass::showConsole(int state)
 
 int fbClass::SetMode(unsigned int nxRes, unsigned int nyRes, unsigned int nbpp)
 {
-	if (!nxRes || !nyRes || (nbpp != 16 && nbpp != 32))
-		return -1;
 	screeninfo.xres_virtual=screeninfo.xres=nxRes;
 	screeninfo.yres_virtual=(screeninfo.yres=nyRes)*2;
-#ifdef HAVE_DREAMBOX_ION
-	// Keep the reservation made before mmap when the initial visible mode is SD.
-	// Shrinking it can replace the physical pages while ION surfaces still use them.
-	if (m_dream_on)
-	{
-		if (screeninfo.xres_virtual < HDS_DREAM_X)
-			screeninfo.xres_virtual = HDS_DREAM_X;
-		if (screeninfo.yres_virtual < HDS_DREAM_Y * 2)
-			screeninfo.yres_virtual = HDS_DREAM_Y * 2;
-	}
-#endif
 	screeninfo.height=0;
 	screeninfo.width=0;
 	screeninfo.xoffset=screeninfo.yoffset=0;
@@ -226,10 +213,6 @@ int fbClass::SetMode(unsigned int nxRes, unsigned int nyRes, unsigned int nbpp)
 	{
 		// try single buffering
 		screeninfo.yres_virtual=screeninfo.yres=nyRes;
-#ifdef HAVE_DREAMBOX_ION
-		if (m_dream_on && screeninfo.yres_virtual < HDS_DREAM_Y)
-			screeninfo.yres_virtual = HDS_DREAM_Y;
-#endif
 		
 		if (ioctl(fd, FBIOPUT_VSCREENINFO, &screeninfo)<0)
 		{
@@ -246,10 +229,12 @@ int fbClass::SetMode(unsigned int nxRes, unsigned int nyRes, unsigned int nbpp)
 	} else
 		eDebug(" - double buffering available!");
 	
+	m_number_of_pages = screeninfo.yres_virtual / nyRes;
+	
 	if (ioctl(fd, FBIOGET_VSCREENINFO, &screeninfo)<0)
 		eFatal("[fb] nu pot citi modul ecranului dupa SetMode");
 	
-	if ((screeninfo.xres!=nxRes) || (screeninfo.yres!=nyRes) || (screeninfo.bits_per_pixel!=nbpp))
+	if ((screeninfo.xres!=nxRes) && (screeninfo.yres!=nyRes) && (screeninfo.bits_per_pixel!=nbpp))
 	{
 		eDebug("SetMode failed: wanted: %dx%dx%d, got %dx%dx%d",
 			nxRes, nyRes, nbpp,
@@ -258,7 +243,6 @@ int fbClass::SetMode(unsigned int nxRes, unsigned int nyRes, unsigned int nbpp)
 	xRes=screeninfo.xres;
 	yRes=screeninfo.yres;
 	bpp=screeninfo.bits_per_pixel;
-	m_number_of_pages = yRes ? screeninfo.yres_virtual / yRes : 1;
 	fb_fix_screeninfo fix;
 	if (ioctl(fd, FBIOGET_FSCREENINFO, &fix)<0)
 	{
@@ -272,7 +256,7 @@ int fbClass::SetMode(unsigned int nxRes, unsigned int nyRes, unsigned int nbpp)
 	verificaMemoria(fix);
 	const unsigned long long bytes = (unsigned long long)stride * yRes;
 	memset(lfb, 0, bytes < (unsigned int)available ? (size_t)bytes : (size_t)available);
-	return (xRes == nxRes && yRes == nyRes && bpp == nbpp) ? 0 : -1;
+	return 0;
 }
 
 void fbClass::verificaMemoria(const fb_fix_screeninfo &fix)

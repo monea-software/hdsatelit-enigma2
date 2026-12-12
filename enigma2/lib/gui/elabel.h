@@ -88,15 +88,6 @@ public:
 	void clearForegroundColor();
 	
 	eSize calculateSize();
-	/* Aceeasi masurare, refolosita numai pentru starea nativa identica.
-	   Nu retine widgeturi/fonturi; cel mult 256 rezultate si 256 KiB de text
-	   si familie in chei, plus metadatele finite ale intrarilor. */
-	eSize calculateSizeCached();
-#ifndef SWIG
-	static void clearSizeCache();
-	static void getSizeCacheStats(unsigned long &hits, unsigned long &misses,
-		unsigned int &entries, unsigned int &bytes);
-#endif
 		/* HDSatelit 0.7.4, the call of the plugins written for other images (eLabel.calculateTextSize(font, text,
 		   eSize(w, h)[, nowrap])): the size of a text in a font inside targetSize, wrapped unless nowrap, without a
 		   label (nothing is drawn or invalidated) */

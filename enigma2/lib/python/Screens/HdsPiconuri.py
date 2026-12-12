@@ -7,7 +7,7 @@
 # disc (o arhiva sau un dosar). Totul dintr-o privire: locul (cu spatiul liber, ales singur), bifa "Numai canalele din
 # lista mea" (din fabrica da), apoi o tasta. Actualizarea (aceeasi sursa) si dezinstalarea (numai ce am pus noi), tot cu
 # o tasta; numai dezinstalarea cere confirmare. Logica si lucrul pe fir: Components/HdsPiconInstalare.py; pagina web:
-# /picons (HdsWebControl/piconuri_web.py), aceleasi functii.
+# /piconuri (HdsWebControl/piconuri_web.py), aceleasi functii.
 import os
 
 from .Screen import Screen
@@ -63,7 +63,6 @@ ARHIVE = r"(?i)^.*\.(zip|tar|tgz|gz|xz|txz|bz2|tbz2|ipk)$"
 # randurile ecranului; PORNIT (0.7.5, LCF, dorinelu forumul 795 #2479): setarea Da/Nu Siglele canalelor
 # (config.usage.hds_piconuri), primul rand, ca sa fie unde omul cauta siglele, nu numai jos in Setari generale
 LOC, NUMAI_LISTA, ADRESA, STICK, ACTUALIZARE, DEZINSTALARE, PORNIT = range(7)
-BARA, LISTA, SURSA = 7, 8, 9
 
 
 def _pornite():
@@ -119,12 +118,8 @@ class HdsPiconuri(Screen):
 		Screen.__init__(self, session)
 		self.skinName = ["HdsPiconuri"]
 		self.setTitle(_("Sigle canale (piconuri)"))
-		self.locuri = []
-		self.loc = None
-		self._jurnale, self._previzualizari = {}, {}
-		self._citireLocuri = None
-		self._recitesteLocuri = False
-		self._inchis = False
+		self.locuri = P.locuri()
+		self.loc = P.loc_implicit(self.locuri)
 		self.numaiLista = True
 		self.adresa = ""
 		self.randuri = []
@@ -152,82 +147,12 @@ class HdsPiconuri(Screen):
 		self.ceas = eTimer()
 		self.ceas.callback.append(self.urmareste)
 		self.onClose.append(self.ceas.stop)
-		self.ceasLocuri = eTimer()
-		self.ceasLocuri.callback.append(self._vedeLocuri)
-		self.onClose.append(self._inchideLocuri)
-		self.onLayoutFinish.append(self._cereLocuri)
-		self["list"].onSelectionChanged.append(self._ajutorSursa)
-		from Components.HdsListaSetari import inregistreazaEcranSigle
-		inregistreazaEcranSigle(self)
+		self.onLayoutFinish.append(self.umple)
+		j = P.citeste_jurnal(self.loc)
+		if j and j.get("fel") == "adresa":
+			self.adresa = j.get("sursa", "")
 		if P.Lucru.ocupat:
 			self.ceas.start(500, False)
-
-	def _inchideLocuri(self):
-		self._inchis = True
-		self.ceasLocuri.stop()
-
-	def _cereLocuri(self, proaspete=False):
-		if self._inchis:
-			return
-		if self._citireLocuri is not None:
-			self._recitesteLocuri = self._recitesteLocuri or proaspete
-			return
-		rez = self._citireLocuri = {}
-		def citeste():
-			try:
-				lista = P.locuri(proaspete=proaspete)
-				jurnale, imagini = {}, {}
-				for loc in lista:
-					cale = loc["cale"]
-					j = jurnale[cale] = P.citeste_jurnal(cale)
-					nume = list((j or {}).get("fisiere", []))[:4]
-					if len(nume) < 4:
-						try:
-							for n in sorted(os.listdir(cale)):
-								if len(nume) >= 4:
-									break
-								if n.lower().endswith(".png") and not n.startswith("picon_default") and n not in nume:
-									nume.append(n)
-						except OSError:
-							pass
-					imagini[cale] = nume
-				rez.update(locuri=lista, jurnale=jurnale, imagini=imagini)
-			except Exception as exc:
-				rez["eroare"] = type(exc).__name__
-			rez["gata"] = True
-		try:
-			import _thread
-			_thread.start_new_thread(citeste, ())
-		except Exception as exc:
-			rez.update(eroare=type(exc).__name__, gata=True)
-		self.ceasLocuri.start(50, False)
-
-	def _vedeLocuri(self):
-		rez = self._citireLocuri
-		if self._inchis:
-			return
-		if rez is None:
-			self._cereLocuri()
-			return
-		if not rez.get("gata"):
-			return
-		self.ceasLocuri.stop()
-		self._citireLocuri = None
-		if "eroare" in rez:
-			print("[HdsPiconuri] citirea locurilor: %s" % rez["eroare"])
-			self.ceasLocuri.start(2000, True)
-			return
-		prima = self.loc is None
-		self.locuri, self._jurnale, self._previzualizari = rez["locuri"], rez["jurnale"], rez["imagini"]
-		if prima:
-			self.loc = P.loc_implicit(self.locuri)
-			j = self._jurnale.get(self.loc)
-			if j and j.get("fel") == "adresa":
-				self.adresa = j.get("sursa", "")
-		self.umple()
-		if self._recitesteLocuri:
-			self._recitesteLocuri = False
-			self._cereLocuri(proaspete=True)
 
 	def locAles(self):
 		for l in self.locuri:
@@ -237,13 +162,10 @@ class HdsPiconuri(Screen):
 
 	def umple(self):
 		l = self.locAles()
-		j = self._jurnale.get(self.loc)
+		j = P.citeste_jurnal(self.loc)
 		loc = "%s  (%s %s)" % (l["nume"], P.marime_text(l["liber"]), _("liberi")) if l else self.loc
 		self.randuri = [
 			(PORNIT, "%s: %s" % (_("Siglele canalelor (piconuri)"), _("Da") if _pornite() else _("Nu"))),
-			(BARA, "%s: %s" % (_("Sigle în bara canalului"), _("Da") if self.sigleZona("bara") else _("Nu"))),
-			(LISTA, "%s: %s" % (_("Sigle în lista de canale"), _("Da") if self.sigleZona("lista") else _("Nu"))),
-			(SURSA, self._randSursa()),
 			(LOC, _("Locul: %s") % loc),
 			(NUMAI_LISTA, _("Numai canalele din lista mea: %s") % (_("Da") if self.numaiLista else _("Nu"))),
 			(ADRESA, _("Instalează de la o adresă")),
@@ -260,34 +182,18 @@ class HdsPiconuri(Screen):
 		self.arataStarea()
 		self.arataSigle(j)
 
-	def _randSursa(self):
-		from Components.HdsListaSetari import SURSA_PICTOGRAME_TITLU, pictogrameSursa
-		return "%s: %s" % (_(SURSA_PICTOGRAME_TITLU), _("Da") if pictogrameSursa() else _("Nu"))
-
-	def _ajutorSursa(self):
-		from Components.HdsListaSetari import SURSA_PICTOGRAME_AJUTOR
-		i = self["list"].getSelectedIndex()
-		if 0 <= i < len(self.randuri) and self.randuri[i][0] == SURSA:
-			self["detalii"].setText(_(SURSA_PICTOGRAME_AJUTOR))
-		else:
-			self.arataStarea()
-
-	def actualizeazaAlegeriSigle(self):
-		"""Reflecta inclusiv schimbarea din web, fara recitirea previzualizarilor."""
-		if not self.randuri:
-			return
-		texte = {PORNIT: _("Siglele canalelor (piconuri)"),
-			BARA: _("Sigle în bara canalului"), LISTA: _("Sigle în lista de canale")}
-		zone = {PORNIT: "general", BARA: "bara", LISTA: "lista"}
-		self.randuri = [(f, "%s: %s" % (texte[f], _("Da") if self.sigleZona(zone[f]) else _("Nu")))
-			if f in zone else (f, self._randSursa() if f == SURSA else t) for f, t in self.randuri]
-		poz = self["list"].getSelectedIndex()
-		self["list"].setList([t for f, t in self.randuri])
-		self["list"].moveToIndex(poz)
-
 	def arataSigle(self, j):
 		"""Cel mult 4 sigle din locul ales (intai cele puse de aici), ca previzualizare."""
-		nume = self._previzualizari.get(self.loc, [])
+		nume = [n for n in (j or {}).get("fisiere", [])][:4]
+		if len(nume) < 4:
+			try:
+				for n in sorted(os.listdir(self.loc)):
+					if len(nume) >= 4:
+						break
+					if n.lower().endswith(".png") and not n.startswith("picon_default") and n not in nume:
+						nume.append(n)
+			except OSError:
+				pass
 		self["titluSigle"].setText(_("Previzualizare") if nume else _("Încă nicio siglă aici"))
 		from Tools.LoadPixmap import LoadPixmap
 		for i in range(4):
@@ -315,7 +221,7 @@ class HdsPiconuri(Screen):
 			self["detalii"].setText(s["text"])
 			return
 		l = self.locAles()
-		j = self._jurnale.get(self.loc)
+		j = P.citeste_jurnal(self.loc)
 		parti = []
 		if not _pornite():
 			parti.append(_("Siglele sunt oprite. OK pe primul rând le pornește."))
@@ -333,17 +239,8 @@ class HdsPiconuri(Screen):
 			self.fa(self.randuri[i][0])
 
 	def fa(self, fel):
-		if fel == SURSA:
-			from Components.HdsListaSetari import salveazaPictogrameSursa, pictogrameSursa
-			salveazaPictogrameSursa(not pictogrameSursa())
-			return
 		if fel == PORNIT:
 			self.schimbaPornirea()
-			return
-		if fel in (BARA, LISTA):
-			self.schimbaPornirea("bara" if fel == BARA else "lista")
-			return
-		if self._citireLocuri is not None or self.loc is None:
 			return
 		if P.Lucru.ocupat:
 			self.session.open(MessageBox, _("Se instalează deja. Așteaptă să se termine."), MessageBox.TYPE_INFO, timeout=5)
@@ -362,23 +259,22 @@ class HdsPiconuri(Screen):
 		elif fel == STICK:
 			self.session.openWithCallback(self.caleAleasa, HdsPiconuriAlege)
 		elif fel == ACTUALIZARE:
-			if self._jurnale.get(self.loc):
+			if P.citeste_jurnal(self.loc):
 				self.porneste(P.actualizeaza, self.loc)
 		elif fel == DEZINSTALARE:
-			if self._jurnale.get(self.loc):
+			if P.citeste_jurnal(self.loc):
 				self.session.openWithCallback(self.dezinstaleaza, MessageBox,
 					_("Ștergi siglele puse din acest ecran? Siglele tale de dinainte rămân."), MessageBox.TYPE_YESNO,
 					default=False)
 
-	def sigleZona(self, context):
-		from Components.HdsListaSetari import sigleContext
-		return sigleContext(context)
-
-	def schimbaPornirea(self, context="general"):
-		"""Aceeasi salvare ca in pagina web, cu aplicare imediata."""
+	def schimbaPornirea(self):
+		"""Da/Nu pe setarea Siglele canalelor; HdsPiconBare o aplica pe loc pe bare si in lista (notificatorul ei)."""
 		try:
-			from Components.HdsListaSetari import salveazaSigle
-			salveazaSigle(context, not self.sigleZona(context))
+			from Components.config import config, configfile
+			el = config.usage.hds_piconuri
+			el.value = not el.value
+			el.save()
+			configfile.save()
 		except Exception as eroare:
 			print("[HdsPiconuri] setarea siglelor: %s" % eroare)
 		self.umple()
@@ -405,7 +301,8 @@ class HdsPiconuri(Screen):
 			mesaj = _("Am șters %d sigle.") % n
 		except P.Eroare as e:
 			mesaj = str(e)
-		self._cereLocuri(proaspete=True)
+		self.locuri = P.locuri()
+		self.umple()
 		self.session.open(MessageBox, mesaj, MessageBox.TYPE_INFO, timeout=8)
 
 	def porneste(self, functie, *argumente):
@@ -423,6 +320,7 @@ class HdsPiconuri(Screen):
 		self.ceas.stop()
 		if self.eraOcupat:
 			self.eraOcupat = False
-			self._cereLocuri(proaspete=True)
+			self.locuri = P.locuri()
+			self.umple()
 			self.session.open(MessageBox, s["text"], MessageBox.TYPE_ERROR if s["eroare"] else MessageBox.TYPE_INFO,
 				timeout=10)

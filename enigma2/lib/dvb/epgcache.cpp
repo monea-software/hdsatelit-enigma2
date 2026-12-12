@@ -268,11 +268,11 @@ void eventData::save(FILE *f)
 
 eEPGCache* eEPGCache::instance;
 pthread_mutex_t eEPGCache::cache_lock=
-	HDS_MUTEX_RECURSIV;
+	PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 pthread_mutex_t eEPGCache::channel_map_lock=
-	HDS_MUTEX_RECURSIV;
+	PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 pthread_mutex_t eEPGCache::import_lock=
-	HDS_MUTEX_RECURSIV;
+	PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 
 DEFINE_REF(eEPGCache)
 
@@ -1601,7 +1601,7 @@ void eEPGCache::flushData(const uniqueEPGKey & s)
 		singleLock m(channel_map_lock);
 		for (channelMapIterator it(m_knownChannels.begin()); it != m_knownChannels.end(); ++it)
 			if (it->second->state >= 0) // inainte de DVBChannelRunning cititoarele nu exista
-				it->second->hdsStartEPG();
+				it->second->startEPG();
 	}
 	eDebug("[EPGC] %i bytes for cache used", eventData::CacheSize);
 }
@@ -1720,21 +1720,6 @@ void eEPGCache::gotMessage( const Message &msg )
 				m_knownChannels.find(msg.channel);
 			if ( channel != m_knownChannels.end() )
 				channel->second->abortEPG();
-			break;
-		}
-		case Message::hds_satelit:
-		{
-			/* ESD0312A: oprit -> cititoarele DVB pornite se opresc (abortEPG, ghidul primit ramane); pornit -> pornesc
-			   din nou pe canalele care ruleaza: cititoarele exista (DVBChannelRunning) si nu citesc acum. Nu dupa state,
-			   care ramane -1 dupa abortEPG */
-			singleLock s(channel_map_lock);
-			for (channelMapIterator it(m_knownChannels.begin()); it != m_knownChannels.end(); ++it)
-			{
-				if (!msg.avail)
-					it->second->abortEPG();
-				else if (it->second->m_NowNextReader && !it->second->isRunning)
-					it->second->startEPG();
-			}
 			break;
 		}
 		case Message::quit:
@@ -2078,7 +2063,7 @@ void eEPGCache::save()
 	eDebug("[EPGC] store epg to realpath '%s'", buf);
 
 	struct statfs s;
-	off_t tmp;
+	off64_t tmp;
 	if (statfs(buf, &s) < 0) {
 		eDebug("[EPGC] statfs '%s' failed in save (%m)", buf);
 		free(buf);
@@ -2200,7 +2185,7 @@ eEPGCache::channel_data::channel_data(eEPGCache *ml)
 #ifdef ENABLE_MHW_EPG
 	CONNECT(m_MHWTimeoutTimer->timeout, eEPGCache::channel_data::MHWTimeout);
 #endif
-	CONNECT(zapTimer->timeout, eEPGCache::channel_data::hdsStartEPG);
+	CONNECT(zapTimer->timeout, eEPGCache::channel_data::startEPG);
 	CONNECT(abortTimer->timeout, eEPGCache::channel_data::abortNonAvail);
 #ifdef ENABLE_PRIVATE_EPG
 	CONNECT(startPrivateTimer->timeout, eEPGCache::channel_data::startPrivateReader);
@@ -2212,7 +2197,7 @@ bool eEPGCache::channel_data::finishEPG()
 {
 	if (!isRunning)  // epg ready
 	{
-		eDebug("[EPGC] stop caching events(%lld)", static_cast<long long>(::time(0)));
+		eDebug("[EPGC] stop caching events(%ld)", ::time(0));
 		zapTimer->start(UPDATE_INTERVAL, 1);
 		eDebug("[EPGC] next update in %i min", UPDATE_INTERVAL / 60000);
 		for (unsigned int i=0; i < sizeof(seenSections)/sizeof(tidMap); ++i)
@@ -2230,32 +2215,9 @@ bool eEPGCache::channel_data::finishEPG()
 	return false;
 }
 
-std::atomic<bool> eEPGCache::m_hds_epg_satelit(true);
-
-void eEPGCache::hdsEpgSatelit(bool da)
-{
-	if (m_hds_epg_satelit.exchange(da) == da)
-		return;
-	eDebug("[EPGC] EPG din satelit %s", da ? "pornit" : "oprit");
-	messages.send(Message(Message::hds_satelit, da));
-}
-
-/* ESD0312A: pornirea cititoarelor DVB trece pe aici (ceasul zap-ului, golirea ghidului); startEPG ramane corp cu corp
-   fluxul DVB de dinainte (test_compat_epg_071). Cu EPG din satelit oprit nicio sectiune DVB nu se citeste; ghidul primit
-   si cel importat raman. */
-void eEPGCache::channel_data::hdsStartEPG()
-{
-	if (!eEPGCache::hdsEpgSatelitPornit())
-	{
-		eDebug("[EPGC] EPG din satelit oprit: cititoarele DVB nu pornesc");
-		return;
-	}
-	startEPG();
-}
-
 void eEPGCache::channel_data::startEPG()
 {
-	eDebug("[EPGC] start caching events(%lld)", static_cast<long long>(::time(0)));
+	eDebug("[EPGC] start caching events(%ld)", ::time(0));
 	state=0;
 	haveData=0;
 	for (unsigned int i=0; i < sizeof(seenSections)/sizeof(tidMap); ++i)
@@ -2520,7 +2482,7 @@ void eEPGCache::channel_data::readData( const __u8 *data)
 				break;
 			default: eDebugNoNewLine("unknown");break;
 		}
-		eDebug(" finished(%lld)", static_cast<long long>(::time(0)));
+		eDebug(" finished(%ld)", ::time(0));
 		if ( reader )
 			reader->stop();
 		isRunning &= ~source;
@@ -4002,8 +3964,6 @@ void eEPGCache::privateSectionRead(const uniqueEPGKey &current_service, const __
 
 void eEPGCache::channel_data::startPrivateReader()
 {
-	if (!eEPGCache::hdsEpgSatelitPornit())
-		return; /* ESD0312A: EPG din satelit oprit, deci si EPG-ul privat al furnizorului */
 	eDVBSectionFilterMask mask;
 	memset(&mask, 0, sizeof(mask));
 	mask.pid = m_PrivatePid;
@@ -4468,8 +4428,8 @@ void eEPGCache::channel_data::readMHWData(const __u8 *data)
 				return;	// Continue reading of the current table.
 		}
 	}
-	eDebug("[EPGC] mhw finished(%lld) %zu summaries not found",
-		static_cast<long long>(::time(0)),
+	eDebug("[EPGC] mhw finished(%ld) %d summaries not found",
+		::time(0),
 		m_program_ids.size());
 	// Summaries have been read, titles that have summaries have been stored.
 	// Now store titles that do not have summaries.
@@ -4783,8 +4743,8 @@ start_summary:
 			// Now store titles that do not have summaries.
 			for (std::map<__u32, mhw_title_t>::iterator itTitle(m_titles.begin()); itTitle != m_titles.end(); itTitle++)
 				storeTitle( itTitle, "", data );
-			eDebug("[EPGC] mhw2 finished(%lld) %zu summaries not found",
-				static_cast<long long>(::time(0)),
+			eDebug("[EPGC] mhw2 finished(%ld) %d summaries not found",
+				::time(0),
 				m_program_ids.size());
 		}
 	}

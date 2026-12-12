@@ -44,58 +44,6 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <errno.h>
-#ifdef HAVE_HDS_DREAM_CADRU
-#include <lib/dvb/hdsdreamcadru.h>
-#include <lib/base/eenv.h>
-#include <fstream>
-#include <chrono>
-#include <thread>
-#include <poll.h>
-
-static void hdsInchideCadrul(int fd)
-{
-	static const std::vector<unsigned char> pachet = [] {
-		std::ifstream f(eEnv::resolve("${datadir}/enigma2/black.mvi"), std::ios::binary | std::ios::ate);
-		if (!f || f.tellg() < 8 || f.tellg() > 131072)
-			return std::vector<unsigned char>();
-		std::vector<unsigned char> cadru(static_cast<size_t>(f.tellg()));
-		f.seekg(0);
-		if (!f.read(reinterpret_cast<char *>(cadru.data()), cadru.size()))
-			return std::vector<unsigned char>();
-		return hdsdreamcadru::pachet(cadru);
-	}();
-	int flags = fcntl(fd, F_GETFL);
-	if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0)
-	{
-		eWarning("[HdsVideo] retained_frame flags failed (%m)");
-		return;
-	}
-	struct Operatii {
-		int fd;
-		bool comanda(unsigned long cod, int argument) { return ::ioctl(fd, cod, argument) == 0; }
-		bool scrie(const std::vector<unsigned char> &date) {
-			size_t poz = 0;
-			auto limita = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
-			while (poz < date.size() && std::chrono::steady_clock::now() < limita) {
-				ssize_t n = ::write(fd, date.data() + poz, date.size() - poz);
-				if (n > 0) poz += n;
-				else if (n < 0 && errno == EINTR) continue;
-				else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-					pollfd gata = {fd, POLLOUT, 0};
-					::poll(&gata, 1, 10);
-				} else return false;
-			}
-			return poz == date.size();
-		}
-		void asteapta() { std::this_thread::sleep_for(std::chrono::milliseconds(150)); }
-	} op = {fd};
-	bool bun = hdsdreamcadru::inlocuieste(pachet, op);
-	if (fcntl(fd, F_SETFL, flags) < 0)
-		eWarning("[HdsVideo] retained_frame restore_flags failed (%m)");
-	if (!bun)
-		eWarning("[HdsVideo] retained_frame replacement failed");
-}
-#endif
 
 	/* these are quite new... */
 #ifndef AUDIO_GET_PTS
@@ -556,13 +504,7 @@ int eDVBVideo::setPid(int pid)
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
 	pes.output   = DMX_OUT_DECODER;
-	pes.pes_type = m_dev ? DMX_PES_VIDEO1 : DMX_PES_VIDEO0;
-#if HAVE_DVB_API_VERSION >= 3
-	if (m_dev == 2)
-		pes.pes_type = DMX_PES_VIDEO2;
-	else if (m_dev == 3)
-		pes.pes_type = DMX_PES_VIDEO3;
-#endif
+	pes.pes_type = m_dev ? DMX_PES_VIDEO1 : DMX_PES_VIDEO0; /* FIXME */
 	pes.flags    = 0;
 	eDebugNoNewLine("DMX_SET_PES_FILTER(0x%02x) - video - ", pid);
 	if (::ioctl(m_fd_demux, DMX_SET_PES_FILTER, &pes) < 0)
@@ -613,7 +555,6 @@ int eDVBVideo::stopPid()
 #else
 int eDVBVideo::startPid(int pid, int type)
 {
-	if (m_fcc_video) return 0;
 	int streamtype = VIDEO_STREAMTYPE_MPEG2;
 
 	if ((m_fd < 0) || (m_fd_demux < 0))
@@ -655,13 +596,8 @@ int eDVBVideo::startPid(int pid, int type)
 	eDebugNoNewLine("VIDEO_SET_STREAMTYPE %d - ", streamtype);
 	if (::ioctl(m_fd, VIDEO_SET_STREAMTYPE, streamtype) < 0)
 	{
-		const int err = errno;
-		hdsjdecodor::eroare("video", m_dev, "VIDEO_SET_STREAMTYPE", err, hdsjdecodor::numeVideo(type));
-		errno = err;
+		hdsjdecodor::eroare("video", m_dev, "VIDEO_SET_STREAMTYPE", errno, hdsjdecodor::numeVideo(type));
 		eDebug("failed (%m)");
-		/* Unele drivere recunosc singure codecul si nu implementeaza acest ioctl. */
-		if (err != ENOTTY && err != EOPNOTSUPP)
-			return -err;
 	}
 	else
 		eDebug("ok");
@@ -669,45 +605,29 @@ int eDVBVideo::startPid(int pid, int type)
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
 	pes.output   = DMX_OUT_DECODER;
-	pes.pes_type = m_dev ? DMX_PES_VIDEO1 : DMX_PES_VIDEO0;
-#if HAVE_DVB_API_VERSION >= 3
-	if (m_dev == 2)
-		pes.pes_type = DMX_PES_VIDEO2;
-	else if (m_dev == 3)
-		pes.pes_type = DMX_PES_VIDEO3;
-#endif
+	pes.pes_type = m_dev ? DMX_PES_VIDEO1 : DMX_PES_VIDEO0; /* FIXME */
 	pes.flags    = 0;
 	eDebugNoNewLine("DMX_SET_PES_FILTER(0x%02x) - video - ", pid);
 	if (::ioctl(m_fd_demux, DMX_SET_PES_FILTER, &pes) < 0)
 	{
-		const int err = errno;
-		hdsjdecodor::eroare("video", m_dev, "DMX_SET_PES_FILTER", err);
-		errno = err;
+		hdsjdecodor::eroare("video", m_dev, "DMX_SET_PES_FILTER", errno);
 		eDebug("failed (%m)");
-		return -err;
+		return -errno;
 	}
 	eDebug("ok");
 	eDebugNoNewLine("DEMUX_START - video - ");
 	if (::ioctl(m_fd_demux, DMX_START) < 0)
 	{
-		const int err = errno;
-		hdsjdecodor::eroare("video", m_dev, "DMX_START", err);
-		errno = err;
 		eDebug("failed (%m)");
-		return -err;
+		return -errno;
 	}
 	eDebug("ok");
 	freeze();  // why freeze here?!? this is a problem when only a pid change is requested... because of the unfreeze logic in Decoder::setState
 	eDebugNoNewLine("VIDEO_PLAY - ");
 	if (::ioctl(m_fd, VIDEO_PLAY) < 0)
 	{
-		const int err = errno;
-		hdsjdecodor::eroare("video", m_dev, "VIDEO_PLAY", err);
-		errno = err;
+		hdsjdecodor::eroare("video", m_dev, "VIDEO_PLAY", errno);
 		eDebug("failed (%m)");
-		/* Filtrul pornit nu ramane activ dupa o pornire video refuzata. */
-		::ioctl(m_fd_demux, DMX_STOP);
-		return -err;
 	}
 	else
 		eDebug("ok");
@@ -717,7 +637,6 @@ int eDVBVideo::startPid(int pid, int type)
 
 void eDVBVideo::stop()
 {
-	if (m_fcc_video) return;
 #if HAVE_DVB_API_VERSION > 2
 	eDebugNoNewLine("DEMUX_STOP - video - ");
 	if (::ioctl(m_fd_demux, DMX_STOP) < 0)
@@ -730,10 +649,6 @@ void eDVBVideo::stop()
 		eDebug("failed (%m)");
 	else
 		eDebug("ok");
-#ifdef HAVE_HDS_DREAM_CADRU
-	if (m_fd >= 0 && m_dev == 0 && m_demux && m_demux->adapter == 0)
-		hdsInchideCadrul(m_fd);
-#endif
 #if HAVE_HISILICON_LIBREADER
 	if (m_hds_aspect_timer)
 		m_hds_aspect_timer->stop();
@@ -1081,13 +996,7 @@ int eDVBPCR::startPid(int pid)
 	pes.pid      = pid;
 	pes.input    = DMX_IN_FRONTEND;
 	pes.output   = DMX_OUT_DECODER;
-	pes.pes_type = m_dev ? DMX_PES_PCR1 : DMX_PES_PCR0;
-#if HAVE_DVB_API_VERSION >= 3
-	if (m_dev == 2)
-		pes.pes_type = DMX_PES_PCR2;
-	else if (m_dev == 3)
-		pes.pes_type = DMX_PES_PCR3;
-#endif
+	pes.pes_type = m_dev ? DMX_PES_PCR1 : DMX_PES_PCR0; /* FIXME */
 	pes.flags    = 0;
 	eDebugNoNewLine("DMX_SET_PES_FILTER(0x%02x) - pcr - ", pid);
 	if (::ioctl(m_fd_demux, DMX_SET_PES_FILTER, &pes) < 0)
@@ -1187,7 +1096,6 @@ DEFINE_REF(eTSMPEGDecoder);
 int eTSMPEGDecoder::setState()
 {
 	int res = 0;
-	bool video_failed = false;
 
 	int noaudio = (m_state != statePlay) && (m_state != statePause);
 	int nott = noaudio; /* actually same conditions */
@@ -1324,13 +1232,9 @@ int eTSMPEGDecoder::setState()
 				hisiPictureOwner->finishShowSinglePic();
 #endif
 			m_video = new eDVBVideo(m_demux, m_decoder);
-			m_video->setFCCVideo(m_fcc_video);
 			m_video->connectEvent(sigc::mem_fun(*this, &eTSMPEGDecoder::video_event), m_video_event_conn);
 			if (m_video->startPid(m_vpid, m_vtype))
-			{
 				res = -1;
-				video_failed = true;
-			}
 		}
 		m_changed &= ~changeVideo;
 	}
@@ -1369,7 +1273,7 @@ int eTSMPEGDecoder::setState()
 				/* [stateSlowMotion] =           */ {1, m_ff_sm_ratio, 0}
 			};
 		int *s = state_table[m_state];
-		if (changed & (changeState|changeVideo) && m_video && !video_failed)
+		if (changed & (changeState|changeVideo) && m_video)
 		{
 			m_video->setSlowMotion(s[1]);
 			m_video->setFastForward(s[2]);
@@ -1399,9 +1303,6 @@ int eTSMPEGDecoder::setState()
 #endif
 		showSinglePic(m_radio_pic.c_str());
 
-	/* Urmatoarea aplicare reincearca video; nu poate declara pregatit un decodor refuzat anterior. */
-	if (video_failed)
-		m_changed |= changeVideo;
 	return res;
 }
 

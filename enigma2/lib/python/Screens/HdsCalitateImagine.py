@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsCalitateImagine.py: ecranul „Calitatea imaginii”. Meniu > Setări > Video & Display Settings, langa setarile video.
-# Logica e in Components/HdsCalitateImagine.py (aceeasi ca in pagina web /picture-quality).
+# Logica e in Components/HdsCalitateImagine.py (aceeasi ca in pagina web /calitate-imagine).
 #
 # Ecranul sta in partea de jos a televizorului, ca imaginea de deasupra sa se vada cat se regleaza. Randurile:
 # - „Reglajele după canal” (Da / Nu): Nu = imaginea ca din fabrica;
@@ -84,7 +84,7 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			self["config"].onSelectionChanged.append(self.arata)
 		except AttributeError:
 			pass
-		self["actions"] = ActionMap(["SetupActions", "ColorActions", "InfobarEPGActions"], {
+		self["actions"] = ActionMap(["SetupActions", "ColorActions"], {
 			"ok": self.keySave,
 			"save": self.keySave,
 			"green": self.keySave,
@@ -92,45 +92,13 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			"red": self.keyCancel,
 			"yellow": self.keyImplicite,
 			"blue": self.keyComparatie,
-			"showEventInfo": lambda: _calibration(self.session),
 		}, -2)
 		self.onClose.append(self.c.opresteComparatia)
-		self._hdrInchis = False
-		self.c.onHdrChanged.append(self._hdrSchimbat)
-		self.onClose.append(self._hdrInchide)
 		self.construieste()
 		if peFereastra:
 			# reopened after the window moved: the cursor stays on the "Fereastra" row (once, when first shown: at
 			# onLayoutFinish the list is still put back on its first row afterwards)
 			self.onShown.append(self._peFereastra)
-
-	def _hdrInchide(self):
-		self._hdrInchis = True
-		if self._hdrSchimbat in self.c.onHdrChanged:
-			self.c.onHdrChanged.remove(self._hdrSchimbat)
-
-	def _hdrSchimbat(self):
-		# O notificare deja copiata pentru livrare poate ajunge dupa inchidere.
-		if getattr(self, "_hdrInchis", True):
-			return
-		rand = self._rand()
-		pastreaza = rand[1] if rand is not None else None
-		vechi = self.hdr
-		alegeri = self.c.alegeriHdr()
-		if alegeri:
-			valoare = vechi.value if vechi is not None else config.hds_calitate.iesire_hdr.value
-			implicit = valoare if valoare in alegeri else "none"
-			perechi = [(v, M.numeIesireHdr(v)) for v in alegeri]
-			if vechi is None:
-				self.hdr = NoSave(ConfigSelection(default=implicit, choices=perechi))
-			else:
-				vechi.setChoices(perechi, default=implicit)
-				vechi.value = implicit
-		else:
-			self.hdr = None
-		if pastreaza is vechi and vechi is not None:
-			pastreaza = self.hdr if self.hdr is not None else config.hds_calitate.pornit
-		self.construieste(pastreaza=pastreaza)
 
 	# ---- randurile
 
@@ -186,7 +154,7 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 			text = ""
 		self["descriere"].setText(text)
 		self["nota"].setText(self._nota(cheie))
-		self["key_blue"].setText(_("Comparație") if self._comparatiePosibila(cheie) else _("Test image"))
+		self["key_blue"].setText(_("Comparație") if self._comparatiePosibila(cheie) else "")
 
 	def _nota(self, cheie):
 		if not config.hds_calitate.pornit.value:
@@ -227,8 +195,8 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 		self.arata()
 
 	def _mutaFereastra(self):
-		"""The window place is saved at once. The screen opens in the other layout, above this hidden screen;
-		When it closes, this one closes too. Closing then opening would fail: Session.close ends execution at once
+		"""The window place is saved at once and the screen opens again in the other layout, on top of this one (hidden);
+		when it closes, this one closes too. Close-then-open in the same call would fail: Session.close ends exec at once
 		and the pop comes later, so Session.open raises "modal open are allowed only from a screen which is modal!".
 		Unsaved adjustments stay in memory (the new screen shows them and keeps the preview)."""
 		from Components.config import configfile
@@ -294,8 +262,6 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 				return
 		if self._comparatiePosibila(cheie):
 			self.c.pornesteComparatia(cheie)
-		else:
-			_calibration(self.session)
 		self.arata()
 
 	def keySave(self):
@@ -312,13 +278,10 @@ class HdsCalitateImagine(Screen, ConfigListScreen):
 		self.close()
 
 	def _dupaHdr(self, pastrat, mesaj):
-		if getattr(self, "_hdrInchis", True):
-			return
 		if pastrat:
 			self.close()
 			return
-		if self.hdr is not None:
-			self.hdr.value = config.hds_calitate.iesire_hdr.value
+		self.hdr.value = config.hds_calitate.iesire_hdr.value
 		self.construieste(pastreaza=self.hdr)
 		self["nota"].setText(mesaj)
 
@@ -367,16 +330,13 @@ class HdsReglajeImagine(Screen, ConfigListScreen):
 			self["config"].onSelectionChanged.append(self.arata)
 		except AttributeError:
 			pass
-		self["key_blue"].setText(_("Test image"))
-		self["actions"] = ActionMap(["SetupActions", "ColorActions", "InfobarEPGActions"], {
+		self["actions"] = ActionMap(["SetupActions", "ColorActions"], {
 			"ok": self.keySave,
 			"save": self.keySave,
 			"green": self.keySave,
 			"cancel": self.keyCancel,
 			"red": self.keyCancel,
 			"yellow": self.keyImplicite,
-			"blue": lambda: _calibration(self.session),
-			"showEventInfo": lambda: _calibration(self.session),
 		}, -2)
 		self["config"].list = [getConfigListEntry(_(R.REGLAJ[c][4]), R.element(c)) for c in R.reglaje().chei()]
 		self.arata()
@@ -444,8 +404,3 @@ class HdsReglajeImagine(Screen, ConfigListScreen):
 	def keyCancel(self):
 		self.R.anuleaza()
 		self.close()
-
-
-def _calibration(session):
-	from Screens.HdsCalibrare import HdsCalibrare
-	session.open(HdsCalibrare)

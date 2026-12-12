@@ -44,25 +44,8 @@ say() {
 
 # 0 daca exista exact ruta blackhole spre $1/32 in tabela principala
 has_blackhole() {
-    guard_route=$("$IP" -4 route show exact "$1"/32 2>/dev/null) || return 1
-    case "$guard_route" in
-        *'
-'*) return 1 ;;
-    esac
-    case "$guard_route" in
-        "blackhole $1"|"blackhole $1/32"|"blackhole $1 "*|"blackhole $1/32 "*) return 0 ;;
-    esac
-    return 1
-}
-
-# Ask the kernel in this process's namespace as well: a policy rule can bypass the main table.
-effective_blackhole() {
-    has_blackhole "$1" || return 1
-    guard_answer=$(LC_ALL=C "$IP" -4 route get "$1" 2>&1)
-    guard_rc=$?
-    [ "$guard_rc" -eq 2 ] || return 1
-    case "$guard_answer" in
-        "RTNETLINK answers: Invalid argument"|"RTNETLINK answers: Network is unreachable") return 0 ;;
+    case "$($IP -4 route show exact "$1"/32 2>/dev/null)" in
+        blackhole*) return 0 ;;
     esac
     return 1
 }
@@ -89,10 +72,10 @@ case "$1" in
     status)
         rc=0
         for a in $GUARD_IPS; do
-            if effective_blackhole "$a"; then
-                echo "blackhole $a: pusa [kernel-route-lookup]"
+            if has_blackhole "$a"; then
+                echo "blackhole $a: pusa"
             else
-                echo "blackhole $a: LIPSESTE SAU NU ESTE EFECTIVA"
+                echo "blackhole $a: LIPSESTE"
                 rc=1
             fi
         done

@@ -6,7 +6,7 @@ pe receptor (127.0.0.1). Doar in imaginea HDSatelit.
 
 Il folosesc ecranul Informații despre decriptare (Screens/CamInfo.py, deschis din OK > Despre decriptare pe modulul
 care ruleaza, din INFO si din meniu) si pagina web Acces condiționat (HdsWebControl/acces_conditionat_web.py, ruta
-/api/conditional-access-log), ca pe televizor sa se vada dintr-o privire, fara navigator, ce arata pagina modulului.
+/api/acces-conditionat-jurnal), ca pe televizor sa se vada dintr-o privire, fara navigator, ce arata pagina modulului.
 
 De unde: API-ul interfetei web a modulelor din familia OSCam (OSCam, OSCam-emu, -smod, Retuned: /oscamapi; NCam:
 /ncamapi), adica:
@@ -206,9 +206,6 @@ def jurnal_din_xml(text, randuri=RANDURI_JURNAL):
 	if not m:
 		return None
 	continut = m.group(1)
-	# Campurile de chei raman locale, inclusiv in API-ul care afiseaza jurnalul.
-	continut = re.sub(r"(?i)(\bcw[01]?[ \t]*[=:][ \t]*)(?:[0-9a-f]{2}[ \t]*){8,32}(?![0-9a-f])",
-		r"\1***", continut)
 	if FARA_ISTORIC in continut:
 		return None
 	rez = []

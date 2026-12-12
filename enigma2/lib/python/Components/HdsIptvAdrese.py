@@ -217,20 +217,6 @@ def antete(sursa_id, cheie):
 	return a
 
 
-def sursaOficiala(sid, cheie):
-	"""Called only by the relay worker; disabled keeps the original source and imports untouched."""
-	try:
-		from Components.config import config
-		if not config.usage.hds_iptv_surse_oficiale.value:
-			return None
-	except (ImportError, AttributeError):
-		return None
-	from Components import HdsSurseOficiale as P
-	channel = _coloane(sid).get(cheie)
-	url = P.rezolva(channel[1]) if channel and len(channel) > 1 else None
-	return (url, P.antete()) if url else None
-
-
 class _Masura(object):
 	"""Ce se stie despre fluxul de acum. Scrie firul fluxului; citeste firul enigma2 (valori simple, fara lacat)."""
 
@@ -625,15 +611,13 @@ def _citesteViu(raspuns, tampon, legatura, tinta_fn, a, m, plecat):
 		tampon.inchide()
 
 
-def _locHls(sid, cheie, url, sublista=False, public=False):
+def _locHls(sid, cheie, url, sublista=False):
 	if not I.fluxBun(url) or not url.lower().startswith(("http://", "https://")):
 		raise C.EroareIptv(C.E_ADRESA)
-	jeton = hashlib.sha256((sid + "/" + cheie + "|" + url + ("|public" if public else "")).encode("utf-8")).hexdigest()[:24]
+	jeton = hashlib.sha256((sid + "/" + cheie + "|" + url).encode("utf-8")).hexdigest()[:24]
 	tabel, maxim = (_hlsListe, MAX_JETOANE_LISTE) if sublista else (_hls, MAX_JETOANE)
 	with _lacat:
 		tabel[jeton] = (sid, cheie, url, time.monotonic())
-		if public:
-			tabel[jeton] += (True,)
 		tabel.move_to_end(jeton)
 		while len(tabel) > maxim:
 			tabel.popitem(last=False)
@@ -648,13 +632,13 @@ def _jetonHls(jeton):
 			v = tabel.get(jeton)
 			if v is not None:
 				if tabel is _hlsListe and time.monotonic() - v[3] <= 24 * 3600:
-					v = tabel[jeton] = v[:3] + (time.monotonic(),) + v[4:]
+					v = tabel[jeton] = v[:3] + (time.monotonic(),)
 				tabel.move_to_end(jeton)
 				return v
 	return None
 
 
-def _listaHls(text, baza, sid, cheie, public=False):
+def _listaHls(text, baza, sid, cheie):
 	# lista principala (variante, piste): adresele ei sunt sub-liste, cu jetoanele lor separate
 	principala = "#EXT-X-STREAM-INF" in text or "#EXT-X-MEDIA:" in text
 	if principala:
@@ -668,9 +652,9 @@ def _listaHls(text, baza, sid, cheie, public=False):
 	rez = []
 	for rand in text.splitlines():
 		if rand.startswith("#"):
-			rand = re.sub(r'URI="([^"\r\n]+)"', lambda m: 'URI="%s"' % _locHls(sid, cheie, urljoin(baza, m.group(1)), principala, public), rand)
+			rand = re.sub(r'URI="([^"\r\n]+)"', lambda m: 'URI="%s"' % _locHls(sid, cheie, urljoin(baza, m.group(1)), principala), rand)
 		elif rand.strip():
-			rand = _locHls(sid, cheie, urljoin(baza, rand.strip()), principala, public)
+			rand = _locHls(sid, cheie, urljoin(baza, rand.strip()), principala)
 		rez.append(rand)
 	return ("\n".join(rez) + "\n").encode("utf-8")
 
@@ -707,8 +691,6 @@ class _Cerere(BaseHTTPRequestHandler):
 			if not v or v[:2] != h.group(1, 2) or time.monotonic() - v[3] > 24 * 3600:
 				self._raspunde(404)
 				return
-			if len(v) > 4 and v[4]:
-				return self._direct(v[2], v[0], v[1], public=True)
 			return self._direct(v[2], v[0], v[1])
 		md = _MEDIA.match(cale) if m is None else None
 		if md:
@@ -744,12 +726,6 @@ class _Cerere(BaseHTTPRequestHandler):
 		"""Cererea unui canal: legatura noua, cea veche a sursei se inchide, apoi flux viu prin tampon sau direct (film, lista HLS)."""
 		global _masura, _deschise_omului
 		s = I.sursa(sid, _sursele())
-		if s is None and I.cheieBuna(cheie) and not proba and self.command != "HEAD":
-			_masura = _Masura(sid, cheie)
-			_masura.motiv = "adresa"
-			_masura.eroare_sursa = True
-			from Components import HdsIptvLucru as L
-			L.eroareRedare(sid, I.T_SURSA_LIPSA, al_sursei=False)
 		if s is None or not I.cheieBuna(cheie):
 			self._raspunde(404)
 			return
@@ -773,20 +749,11 @@ class _Cerere(BaseHTTPRequestHandler):
 		raspuns = None
 		try:
 			a = antete(sid, cheie_flux)
-			public_url = None
-			self._public = False
-			if not proba:
-				alternative = sursaOficiala(sid, cheie_flux)
-				if alternative:
-					public_url, a = alternative
-					self._public = True
-					if not cap:
-						_jurnalReleu(m, "public-source-ready action24")
 			if self.headers.get("Range"):
 				a["Range"] = self.headers["Range"][:128]
 
 			def tinta_fn():
-				return public_url or adresa(sid, cheie_flux, activa=lambda: not legatura.inchisa)
+				return adresa(sid, cheie_flux, activa=lambda: not legatura.inchisa)
 			inceput = time.monotonic()
 			raspuns = _deschideCuAsteptare(tinta_fn, a, legatura, "HEAD" if cap else None, a_inchis,
 				film=not cap and esteFilm(cheie_flux, "Range" in a))
@@ -902,7 +869,7 @@ class _Cerere(BaseHTTPRequestHandler):
 			if not b:
 				break
 			bucati.append(b)
-		return _listaHls(b"".join(bucati).decode("utf-8-sig"), f.geturl(), sid, cheie, public=getattr(self, "_public", False))
+		return _listaHls(b"".join(bucati).decode("utf-8-sig"), f.geturl(), sid, cheie)
 
 	def _copiaza(self, f, m):
 		masura = m
@@ -916,15 +883,10 @@ class _Cerere(BaseHTTPRequestHandler):
 					masura.pts0 = primulPts(b)
 			self.wfile.write(b)
 
-	def _direct(self, tinta, sid, cheie, public=False):
+	def _direct(self, tinta, sid, cheie):
 		"""O cerere dintr-o lista HLS (lista secundara, segment, cheie): direct, fara tampon; socotita la fluxul canalului."""
 		try:
-			self._public = public
-			if public:
-				from Components.HdsSurseOficiale import antete as antetePublice
-				a = antetePublice()
-			else:
-				a = antete(sid, cheie)
+			a = antete(sid, cheie)
 			if self.headers.get("Range"):
 				a["Range"] = self.headers["Range"][:128]
 			termen = TERMEN_TRANSCODARE_S if sid in ALTE_SURSE else TERMEN_CITIRE_S

@@ -11,7 +11,7 @@
 # interfete web (nota de licenta din capul lui plugin.py).
 # Logica e a imaginii: buchetele si continutul lor din canale_web.py, pornirea
 # canalului si tastele din plugin.py (zapReferinta, _trimiteTasta), temporizatoarele prin Components/HdsTemporizare.py
-# si Components/HdsInregistrariProgramate.py (aceleasi reguli ca pagina /timers), captura prin
+# si Components/HdsInregistrariProgramate.py (aceleasi reguli ca pagina /temporizatoare), captura prin
 # ScreenshotResource, siglele din caile lui Renderer/Picon.py, citite pe firul pentru fisiere al listei de canale.
 #
 # Versiunea raportata (e2webifversion, webifver) e VERSIUNE_WEBIF, numai cifre: Kodi ramane pe setul clasic /web/*, iar
@@ -50,7 +50,7 @@
 # 5. DIN AFARA CASEI (cu Acces din afara casei pornit) si din casa, dintr-un browser, cu alt nume in Host:
 #    HTTP Basic, utilizatorul oricare (aplicatiile au root scris), parola = parola pentru aplicatii (12 litere si
 #    cifre in grupe de 4, facuta pe receptor, separata de parola root, aratata pe televizor in ecranul interfetei web
-#    si in /settings),
+#    si in /setari),
 #    sau cheia pentru scripturi (?token= merge si el); din casa merge si parola omului, cand e pusa. Fara antet: 401
 #    cu provocarea WWW-Authenticate (Kodi, VLC, libcurl trimit parola numai dupa ea). O cerere care arata a browser
 #    (User-Agent cu „Mozilla/”) primeste 401 fara provocare: browserul nu arata fereastra de parola, deci nici nu o
@@ -60,9 +60,7 @@
 #    Host strain dintr-un browser cere parola fiindca o pagina re-legata prin DNS (DNS rebinding) trimite Host-ul ei, iar
 #    Origin / Referer sunt tot ale ei (paza fata de internet, nevazuta de aplicatii);
 # 6. comenzile (canal, taste, volum, standby, mesaj, temporizatoare) sunt sub aceeasi bariera; oprirea completa si
-#    repornirea receptorului (powerstate 1, 2) se fac de aici cu optiunea 'Allow power off and receiver restart from
-#    apps' (config.usage.hds_powerstate_aplicatii, TDN0112S / TODO 15.11 10:05 MI2, Regula 0; Da din fabrica din 02.12.2026)
-#    se fac ca pe 8081, pe calea meniului (TryQuitMainloop 1 sau 2). Repornirea interfetei (powerstate 3) da, din
+#    repornirea receptorului (powerstate 1, 2) nu se fac de aici deloc. Repornirea interfetei (powerstate 3) da, din
 #    0.7.6, ca pe portul 8081: pluginurile si uneltele care o cer pe portul 80 credeau ca s-a facut (TODO 13.11 11:02);
 #    se face pe calea meniului (TryQuitMainloop 3, cu intrebarea de pe televizor la o inregistrare in curs).
 # 6b. COMENZILE DINTR-UN BROWSER (din 0.7.7): din casa, fara parola pusa de om (punctele 4 si 4b), rutele care schimba
@@ -237,7 +235,7 @@ MAX_VAZUTE = 20
 PORT_FLUX = 8001
 # Adresele semnate pot depasi 4000 de caractere; pastram prelucrarea plafonata.
 MAX_REF = 8192
-# powerstate 3: TryQuitMainloop dupa atatea milisecunde, ca raspunsul catre aplicatie sa plece inainte (ca /power)
+# powerstate 3: TryQuitMainloop dupa atatea milisecunde, ca raspunsul catre aplicatie sa plece inainte (ca /alimentare)
 DUPA_REPORNIRE_MS = 1500
 MAX_ARG = 2048
 MAX_NUME = 200
@@ -464,37 +462,20 @@ def _refuz(request, eroare):
 
 def _ora(t):
 	try:
-		from Tools.HdsFormatOra import textOra
-		return textOra("%H:%M", time.localtime(int(t)))
+		return time.strftime("%H:%M", time.localtime(int(t)))
 	except (ValueError, OverflowError, OSError):
 		return ""
 
 
 # ---------------------------------------------------------------- referintele
 
-_campuriMemo = {}
-
-
 def _campuri(ref):
-	memoreaza = isinstance(ref, str) and len(ref) <= MAX_REF
-	if memoreaza and ref in _campuriMemo:
-		rez = _campuriMemo[ref]
-	else:
-		rez = _campuriMemorate(ref)
-		if memoreaza:
-			if len(_campuriMemo) >= 2048:
-				_campuriMemo.clear()
-			_campuriMemo[ref] = rez
-	return (list(rez[0]), rez[1]) if rez is not None else None
-
-
-def _campuriMemorate(ref):
 	"""([tip, steaguri, 8 campuri], calea) din referinta; numele, dupa cale (al 12-lea camp), nu intra."""
 	parti = (ref or "").split(":")
 	if len(parti) < 11:
 		return None
 	try:
-		return tuple([int(parti[0]), int(parti[1])] + [int(p or "0", 16) for p in parti[2:10]]), parti[10]
+		return [int(parti[0]), int(parti[1])] + [int(p or "0", 16) for p in parti[2:10]], parti[10]
 	except ValueError:
 		return None
 
@@ -1107,22 +1088,12 @@ class _Furnizor(object):
 	def nume(self, ref):
 		return self._cm().nume(ref)
 
-	# PRF0312B (03.12.2026): canalul de acum si numele lui direct (acelasi cod ca furnizorul din canale_web), fara importul
-	# lui canale_web: prima cerere /web/getcurrent dupa pornire il importa numai pentru ele (~0,7 s pe firul interfetei pe
-	# ZGEMMA H8.2H Plus, chiar cand interfata raspunde prima data). Listele si siglele raman prin canale_web.
 	def ref_acum(self):
-		import NavigationInstance
-		nav = NavigationInstance.instance
-		if nav is None:
-			return None
-		ref = nav.getCurrentlyPlayingServiceReference()
-		return ref.toString() if ref is not None else None
+		return self._cm().ref_acum()
 
 	def nume_serviciu(self, ref):
 		try:
-			from ServiceReference import ServiceReference
-			from enigma import eServiceReference
-			return ServiceReference(eServiceReference(ref)).getServiceName()
+			return self._cm().nume_serviciu(ref)
 		except Exception:
 			return ""
 
@@ -1261,7 +1232,7 @@ class _Furnizor(object):
 
 	def repornesteInterfata(self):
 		"""powerstate 3 (0.7.6, TODO 13.11 11:02): repornirea interfetei, ca Meniu > Standby si repornire > Reporneste
-		interfata si ca pagina /power (Components/HdsAlimentare.deschide: TryQuitMainloop 3 peste DUPA_REPORNIRE_MS,
+		interfata si ca pagina /alimentare (Components/HdsAlimentare.deschide: TryQuitMainloop 3 peste DUPA_REPORNIRE_MS,
 		ca raspunsul sa plece inainte). Intoarce (facut, intreaba): intreaba = True cand televizorul cere intai Da (o
 		inregistrare in curs sau aproape, o lucrare in fundal); facut = False cand o intrebare de oprire sau repornire
 		asteapta deja pe televizor sau nu e sesiune."""
@@ -1273,23 +1244,6 @@ class _Furnizor(object):
 		sesiune = meniu_comun_web.sesiune()
 		intreaba = HdsAlimentare.vaIntreba(sesiune)
 		if not HdsAlimentare.deschide(sesiune, "interfata", dupa_ms=DUPA_REPORNIRE_MS):
-			return False, False
-		return True, bool(intreaba)
-
-	def opresteSauReporneste(self, ce):
-		"""powerstate 1 si 2 cu optiunea 'Allow power off and receiver restart from apps' pe Da (TDN0112S): ca repornirea
-		interfetei, pe calea meniului (Components/HdsAlimentare.deschide: TryQuitMainloop 1 = 'oprire', 2 = 'receptor', cu
-		intrebarea de pe televizor la o inregistrare in curs). Intoarce (facut, intreaba), ca repornesteInterfata."""
-		import Screens.Standby
-		from Components import HdsAlimentare
-		from . import meniu_comun_web
-		if ce not in ("oprire", "receptor"):
-			return False, False
-		if getattr(Screens.Standby, "inTryQuitMainloop", False):
-			return False, True
-		sesiune = meniu_comun_web.sesiune()
-		intreaba = HdsAlimentare.vaIntreba(sesiune)
-		if not HdsAlimentare.deschide(sesiune, ce, dupa_ms=DUPA_REPORNIRE_MS):
 			return False, False
 		return True, bool(intreaba)
 
@@ -1347,27 +1301,23 @@ class _Furnizor(object):
 		return bool(nav is not None and nav.RecordTimer.isRecording())
 
 	def semnal(self):
-		"""Aceeasi fotografie a tunerului ca pe bara, inclusiv purtatorul unui releu."""
+		"""Procentele barelor de pe televizor (radio_web.semnal_panou) si, din tuner, dB si BER."""
 		import NavigationInstance
-		from Components.Converter import HdsCommon as C
-		from Components.HdsRadioDate import ref_curenta
 		from . import radio_web
-		rez = {"snr": None, "agc": None, "db": None, "ber": 0, "tip": "", "numar": 0}
+		rez = {"snr": None, "agc": None, "db": None, "ber": 0, "tip": ""}
 		nav = NavigationInstance.instance
 		if nav is None:
 			return rez
+		s = radio_web.semnal_panou(nav) or {}
+		rez["snr"], rez["agc"] = s.get("calitate"), s.get("putere")
 		try:
 			serv = nav.getCurrentService()
-			_ref, sref = ref_curenta(radio_web._CuNav(nav))
-			st = C.frontend_status(serv, sref, ("quality", "power", "ber", "number")) or {}
-			rez["snr"], rez["agc"] = C.percent16(st.get("quality")), C.percent16(st.get("power"))
-			rez["ber"] = max(0, C.ival(st, "ber"))
-			rez["numar"] = max(0, C.ival(st, "number"))
-			fe = C.fe_pentru(serv, sref)
-			const_db = C._fe_const("signalQualitydB")
-			db = fe.getFrontendInfo(const_db) if fe is not None and const_db is not None else None
+			fe = serv.frontendInfo() if serv is not None else None
+			st = (fe.getFrontendStatus() if fe is not None else None) or {}
+			db = st.get("tuner_signal_quality_db")
 			if isinstance(db, int) and 0 <= db < 0x12345678:
 				rez["db"] = db / 100.0
+			rez["ber"] = int(st.get("tuner_bit_error_rate") or 0)
 			fd = (fe.getFrontendData() if fe is not None else None) or {}
 			rez["tip"] = str(fd.get("tuner_type") or "")
 		except Exception as eroare:
@@ -1843,7 +1793,7 @@ def h_signal(c):
 	db = s.get("db")
 	if c.fel == "api":
 		return _json(c.r, {"result": True, "snr": snr, "snr_db": round(db, 2) if db is not None else 0, "agc": agc,
-			"ber": int(s.get("ber") or 0), "tunernumber": int(s.get("numar") or 0), "tunertype": s.get("tip") or ""})
+			"ber": int(s.get("ber") or 0), "tunernumber": 0, "tunertype": s.get("tip") or ""})
 	return _xml(c.r, "e2frontendstatus", [
 		("e2snrdb", "%.2f dB" % (db or 0.0)),
 		("e2snr", "%d %%" % snr),
@@ -1962,7 +1912,7 @@ def h_zap(c):
 	if not bun:
 		return _comanda(c, False, _t("Canalul nu a pornit."))
 	nume = curat(c.M.nume_serviciu(text)) or text
-	return _comanda(c, True, _t("Pornește pe receptor: %s") % nume)
+	return _comanda(c, True, _t("Pornește pe televizor: %s") % nume)
 
 
 def h_remotecontrol(c):
@@ -2052,33 +2002,6 @@ def _repornesteInterfata(M):
 	return True, _t("Interfața repornește...")
 
 
-def _powerstatePermis():
-	"""optiunea 'Allow power off and receiver restart from apps' pusa pe Da (numai True adevarat; orice altceva = Nu)"""
-	try:
-		from Components.config import config
-		return config.usage.hds_powerstate_aplicatii.value is True
-	except Exception:
-		return False
-
-
-def _opresteSauReporneste(M, stare):
-	"""(bun, text) pentru powerstate 1 (oprirea completa) si 2 (repornirea receptorului). Din fabrica refuzate, ca pana
-	acum; cu optiunea pe Da, pe calea meniului, ca repornirea interfetei (furnizorul fara metoda refuza ca inainte)."""
-	f = getattr(M, "opresteSauReporneste", None)
-	if f is None or not _powerstatePermis():
-		return False, _t("Oprirea completă și repornirea nu se fac din aplicații. Folosește telecomanda.")
-	facut, intreaba = f("oprire" if stare == 1 else "receptor")
-	if not facut:
-		if intreaba:
-			return False, _t("Pe televizor așteaptă deja o întrebare de oprire sau de repornire. Răspunde acolo.")
-		return False, _t("Interfața web nu are încă legătura cu ecranul receptorului. Așteaptă pornirea completă a "
-			"receptorului sau repornește-l, apoi încearcă din nou.")
-	if intreaba:
-		return True, _t("Pe televizor se cere o confirmare: o înregistrare e în curs sau începe curând, sau lucrează ceva "
-			"în fundal. Se face numai dacă răspunzi Da acolo.")
-	return True, (_t("The receiver is turning off...") if stare == 1 else _t("The receiver is restarting..."))
-
-
 def h_powerstate(c):
 	"""Standby-ul din aplicatii. Intrarea se face pe loc cand InfoBar e deasupra (notificarea deschide ecranul Standby
 	in acelasi apel); cu o fereastra deschisa pe televizor (un meniu, lista de canale, "Ce e nou") ea sta in coada pana
@@ -2119,7 +2042,7 @@ def h_powerstate(c):
 		elif stare == 3:
 			bun, text = _repornesteInterfata(M)
 		elif stare in (1, 2):
-			bun, text = _opresteSauReporneste(M, stare)
+			bun, text = False, _t("Oprirea completă și repornirea nu se fac din aplicații. Folosește telecomanda.")
 		else:
 			bun, text = False, _t("Starea cerută nu e cunoscută.")
 	except Exception as eroare:
@@ -2143,7 +2066,7 @@ def h_powerstate(c):
 
 def trimiteMesaj(M, text, tip=1, timeout=-1):
 	"""Mesajul pe televizor, pentru aplicatii (h_message: /api/message, /web/message) si pentru caseta Mesaj pe
-	televizor din panou (plugin.py, POST /api/message-tv): textul curatat (cel mult MAX_MESAJ semne, randurile
+	televizor din panou (plugin.py, POST /api/mesaj-televizor): textul curatat (cel mult MAX_MESAJ semne, randurile
 	raman), tipul 1/2/3 (altul: 1), timeout in secunde (cel mult o ora; altfel fereastra ramane pana la OK), cel mult
 	un mesaj la PAUZA_MESAJ_S pentru toti, apoi fereastra din Notifications. -> (bun, textul raspunsului)."""
 	text = curat(text, MAX_MESAJ, randuri=True)
@@ -2809,7 +2732,7 @@ def _campuriTemporizator(c, t=None):
 
 
 def _suprapuse(lista, M):
-	"""Acelasi text ca pagina /timers (temporizatoare_web._mesajSuprapunere): cu ce se suprapune (primul din
+	"""Acelasi text ca pagina /temporizatoare (temporizatoare_web._mesajSuprapunere): cu ce se suprapune (primul din
 	lista e chiar temporizatorul nou) sau, cand e singur, ca niciun tuner nu poate prinde canalul la ora aleasa."""
 	from . import temporizatoare_web
 	try:
@@ -4411,16 +4334,16 @@ def rute(resource, NOT_DONE_YET, L, M=None):
 	}
 
 
-# ---------------------------------------------------------------- setarile (ecranul de pe televizor si /settings)
+# ---------------------------------------------------------------- setarile (ecranul de pe televizor si /setari)
 
 def stareSetari(activ, afara=False):
-	"""Pentru GET /api/interface-web: cele doua setari si aplicatiile vazute. Parola pentru aplicatii NU: e ascunsa
-	(puncte) si o da numai POST /api/interface-web-secrets?ce=parola, la butonul "Arată" (plugin.py)."""
+	"""Pentru GET /api/interfata-web: cele doua setari si aplicatiile vazute. Parola pentru aplicatii NU: e ascunsa
+	(puncte) si o da numai POST /api/interfata-web-secrete?ce=parola, la butonul "Arată" (plugin.py)."""
 	return {"aplicatii": bool(activ), "aplicatii_afara": bool(afara), "aplicatii_vazute": vazute() if activ else []}
 
 
 def seteaza(cheie, text, aplicatii, afara, salveaza, cod_acasa=False):
-	"""POST /api/interface-web-set?aplicatii=0|1 sau ?aplicatii_afara=0|1 (`cheie`). `aplicatii` si `afara` sunt
+	"""POST /api/interfata-web-seteaza?aplicatii=0|1 sau ?aplicatii_afara=0|1 (`cheie`). `aplicatii` si `afara` sunt
 	config.plugins.hdswebcontrol.aplicatii si .aplicatii_afara, `salveaza` scrie setarile pe disc. `cod_acasa`: omul
 	si-a pus parola din reteaua de acasa pentru interfata web (atunci aplicatiile o cer si din casa, mesajul o spune)."""
 	element = afara if cheie == "aplicatii_afara" else aplicatii
@@ -4455,7 +4378,7 @@ def seteaza(cheie, text, aplicatii, afara, salveaza, cod_acasa=False):
 
 
 def parolaNouaWeb(activ, afara=False):
-	"""POST /api/interface-web-set?parola_aplicatii_noua=1. Raspunsul nu are parola noua (o arata butonul "Arată")."""
+	"""POST /api/interfata-web-seteaza?parola_aplicatii_noua=1. Raspunsul nu are parola noua (o arata butonul "Arată")."""
 	parolaNoua()
 	rez = {"result": True, "message": _t("Parola nouă pentru aplicații e făcută. O vezi cu butonul Arată; scrie-o în "
 		"aplicațiile pe care le folosești din afara casei.")}

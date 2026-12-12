@@ -4,7 +4,7 @@
 #
 # HdsSetariSunet.py: volumul si intarzierea sunetului, prin driverul original al placii de sunet.
 # Pe televizor: Meniu > Audio & Sound Tracks > „Volum și întârziere” (data/setup.xml, hds_setari_sunet); intarzierea
-# pistei de acum si in ecranul AUDIO (Screens/AudioSelection.py). In web: /volume-delay (volum_intarziere_web.py). Toate
+# pistei de acum si in ecranul AUDIO (Screens/AudioSelection.py). In web: /volum-intarziere (volum_intarziere_web.py). Toate
 # folosesc numai functiile de aici.
 #
 # Ce face (verificat pe binarele receptorului):
@@ -46,7 +46,6 @@ import json
 import os
 import re
 import time
-import _thread
 
 PLACA = "proc/msp/sound0"
 MAX_OCTETI_PLACA = 65536
@@ -96,8 +95,7 @@ INCERCARI_NAVIGARE = 90
 _STARE = {"memorie": None, "pornit": False, "nav": None, "ceas_nav": None, "incercari": 0, "ceas": None,
 	"verificari": [], "volum_initial": False, "mut_initial": False, "ceas_volum": None, "ceas_scriere": None,
 	"avc_scris": None, "erori": {}, "standby_legat": False,
-	"placa_de_verificat": False, "avl": [], "radio": None, "citire_radio": None,
-	"ceas_radio": None, "radio_cerut": False}
+	"placa_de_verificat": False, "avl": []}
 
 
 def N_(text):
@@ -152,10 +150,6 @@ RANDURI = (
 	("optic", "intarziere_optic", N_("Întârzierea sunetului pe optic"),
 		N_("La fel, pentru bara de sunet sau amplificatorul legat la ieșirea optică a receptorului."),
 		"HdsSunetIntarziere"),
-	("ac3", "av.generalAC3delay", N_("AC3 audio delay (ms)"),
-		N_("Adjust sound timing when voices do not match lip movements."), "HdsIntarziereGenerala"),
-	("pcm", "av.generalPCMdelay", N_("PCM audio delay (ms)"),
-		N_("Adjust sound timing when voices do not match lip movements."), "HdsIntarziereGenerala"),
 )
 LOC_VOLUM = (("dreapta", N_("Sus în dreapta")), ("mijloc", N_("La mijloc")))
 LOC_VOLUM_IMPLICIT = "dreapta"
@@ -621,7 +615,6 @@ def initConfig():
 		c.intarziere_optic = ConfigSelection(choices=alegeriIntarziere(), default="0")
 	_STARE["avl"] = list(iesiri)
 	SystemInfo["HdsSunetIntarziere"] = areIntarziere()
-	SystemInfo["HdsIntarziereGenerala"] = bool(SystemInfo.get("CanAC3Delay")) and not SystemInfo["HdsSunetIntarziere"]
 	SystemInfo["HdsSunetAvc"] = areAvc()
 	SystemInfo["HdsSunetAvl"] = bool(iesiri)
 
@@ -1047,53 +1040,11 @@ def laSchimbareaPistei():
 
 def _sincronRadio():
 	"""Radioul care nu porneste cu sincronul placii pe PCR (placile cu libreader): Components/HdsSincronRadio.py."""
-	_STARE["radio_cerut"] = True
-	try:
-		if _STARE["radio"] is not None:
-			HdsSincronRadio = _STARE["radio"]
-			HdsSincronRadio.incepe(_STARE["nav"])
-			return
-		if _STARE["citire_radio"] is not None:
-			return
-		if _STARE["ceas_radio"] is None:
-			from enigma import eTimer
-			_STARE["ceas_radio"] = eTimer()
-			_STARE["ceas_radio"].callback.append(_preiaSincronRadio)
-		cerere = {"gata": False}
-		_STARE["citire_radio"] = cerere
-		try:
-			_thread.start_new_thread(_incarcaSincronRadio, (cerere,))
-		except Exception:
-			_STARE["citire_radio"] = None
-			raise
-		_STARE["ceas_radio"].start(50, False)
-	except Exception as e:
-		_jurnal("sincronul radioului: %s" % e)
-
-
-def _incarcaSincronRadio(cerere):
-	"""Numai importul pe lucrator: citirea modulului poate astepta discul cateva secunde."""
 	try:
 		from Components import HdsSincronRadio
-		cerere["modul"] = HdsSincronRadio
+		HdsSincronRadio.incepe(_STARE["nav"])
 	except Exception as e:
-		cerere["eroare"] = str(e)
-	finally:
-		cerere["gata"] = True
-
-
-def _preiaSincronRadio():
-	"""Ceasul UI foloseste ultima navigare; un import terminat dupa standby nu porneste radioul."""
-	cerere = _STARE["citire_radio"]
-	if cerere is None or not cerere["gata"]:
-		return
-	_STARE["ceas_radio"].stop()
-	_STARE["citire_radio"] = None
-	_STARE["radio"] = cerere.get("modul")
-	if cerere.get("eroare"):
-		_jurnal("sincronul radioului: %s" % cerere["eroare"])
-	elif _STARE["radio_cerut"]:
-		_sincronRadio()
+		_jurnal("sincronul radioului: %s" % e)
 
 
 # ---------------------------------------------------------------- evenimentele
@@ -1152,16 +1103,14 @@ def _laSchimbareaIesirii(el):
 
 
 def _laStandby(el):
-	_STARE["radio_cerut"] = False
 	try:
 		from Components import HdsJurnalZapAudio
 		HdsJurnalZapAudio.inchide()
 	except Exception:
 		pass
 	try:
-		if _STARE["radio"] is not None:
-			HdsSincronRadio = _STARE["radio"]
-			HdsSincronRadio.opreste()
+		from Components import HdsSincronRadio
+		HdsSincronRadio.opreste()
 	except Exception:
 		pass
 	try:

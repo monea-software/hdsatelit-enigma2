@@ -65,9 +65,6 @@ class Navigation:
 	# le cheama variabila locala `simulate` spune daca e doar o verificare.
 	playServiceExtensions = []
 	recordServiceExtensions = []
-	# Fabrica optionala pentru inregistrari oferite de imagine, inaintea fabricii native.
-	# f(nav, ref, simulate) -> serviciu sau None. Simularea creeaza numai un maner rece.
-	recordServiceFactories = []
 	# playServiceUltima: f(nav, playref, event, infobar), ca extensiile, chemata ULTIMA, numai cand nicio extensie n-a
 	# schimbat referinta si n-a luat-o asincron (transmisia in browser, releele DAB+ / DVB-T2 si fluxurile 8001 cerute din
 	# retea si-au lasat deja tunerul in extensiile lor). O pune numai tunerul de rezerva din retea
@@ -116,7 +113,6 @@ class Navigation:
 		self.pnav.m_event.get().append(self.dispatchEvent)
 		self.pnav.m_record_event.get().append(self.dispatchRecordEvent)
 		self.event = [ ]
-		self._hdsGeneratiiEveniment = []   # IRC0512A: generatiile trimiterilor in curs (hdsGeneratieEveniment)
 		self.record_event = [ ]
 		self.currentlyPlayingServiceReference = None
 		self.currentlyPlayingService = None
@@ -151,27 +147,12 @@ class Navigation:
 			if self._tamponAmana():
 				return
 		elif i in _EV_SERVICIU_NOU:
-			self.hdsServiciuPornitLa = _monoton() if i == iPlayableService.evStart else None
 			# alt serviciu (sau niciunul): evBuffering amanat al celui vechi nu mai ajunge, iar primul al celui nou trece pe loc
 			if self._tamponAmanat:
 				self._tamponCeas.stop()
 				self._tamponAmanat = False
 			self._tamponLa = None
-		# IRC0512A: generatia zap-ului de la inceputul trimiterii (hdsGeneratieEveniment). Un ascultator poate porni alt serviciu
-		# chiar in timpul ei (playService imbricat): evEnd si evStart ale serviciului nou se trimit inauntru, iar ascultatorii de
-		# dupa el primesc evenimentul serviciului de dinainte. Stiva, fiindca trimiterile se imbrica; scoasa si cand cineva arunca.
-		stiva = getattr(self, "_hdsGeneratiiEveniment", None)
-		if stiva is None:
-			stiva = []
-			try:
-				self._hdsGeneratiiEveniment = stiva
-			except AttributeError:
-				pass
-		stiva.append(getattr(self, "hdsGeneratieZap", 0))
-		try:
-			self._dispatch(i)
-		finally:
-			stiva.pop()
+		self._dispatch(i)
 
 	def _tamponAmana(self):
 		"""True cand evBuffering asteapta (RAR_TAMPON_S); unul singur ajunge la sfarsitul ferestrei, cu starea de atunci."""
@@ -195,18 +176,7 @@ class Navigation:
 	def _tamponDupa(self):
 		self._tamponAmanat = False
 		self._tamponLa = _monoton()
-		stiva = getattr(self, "_hdsGeneratiiEveniment", None)
-		if stiva is None:
-			stiva = []
-			try:
-				self._hdsGeneratiiEveniment = stiva
-			except AttributeError:
-				pass
-		stiva.append(getattr(self, "hdsGeneratieZap", 0))
-		try:
-			self._dispatch(_EV_TAMPON)
-		finally:
-			stiva.pop()
+		self._dispatch(_EV_TAMPON)
 
 	def _dispatch(self, i):
 		# hdsCazutLa dupa evenimentul serviciului redat. La un canal pornit pe un tuner ocupat (allocate Channel: res -6)
@@ -217,13 +187,6 @@ class Navigation:
 			self.hdsCazutLa = _monoton()
 		elif i in (getattr(P, "evTunedIn", None), getattr(P, "evUpdatedInfo", None), getattr(P, "evEnd", None)):
 			self.hdsCazutLa = None
-		if i == getattr(P, "evTuneFailed", None) or (getattr(self, "hdsReincercareAcordare", None) is not None and
-				i in (getattr(P, "evEnd", None), getattr(P, "evUpdatedInfo", None))):
-			try:
-				from Components.HdsReincercareAcordare import eveniment
-				eveniment(self, i)
-			except Exception as e:
-				print("[Navigation] recuperarea acordarii:", e)
 		m = _masura
 		# un plugin extern cazut intr-un ascultator nu mai opreste ceilalti ascultatori (HdsPluginExtern.ascultatorCazut)
 		if m is not None and m.activ():
@@ -257,16 +220,6 @@ class Navigation:
 		for x in self.record_event:
 			x(rec_service, event)
 
-	def hdsGeneratieEveniment(self):
-		"""Generatia zap-ului (hdsGeneratieZap) de la inceputul trimiterii evenimentului care ajunge acum la ascultatori, sau None
-		in afara unei trimiteri (ceasuri, apeluri directe). Nucleul arunca evenimentele unui serviciu oprit (lib/nav/core.cpp),
-		dar un ascultator care porneste alt serviciu chiar in timpul trimiterii (un plugin care, la sfarsitul adresei de trecere
-		a unui canal, porneste adresa reala) lasa ascultatorilor de dupa el evenimentul vechi, cand se reda deja serviciul nou.
-		Un ascultator care tine minte generatia la care a pornit urmarirea serviciului (la evStart) recunoaste asa evenimentul
-		serviciului de dinainte: generatia trimiterii lui e mai mica (Components/HdsIptvReconectare.py, IRC0512A)."""
-		stiva = getattr(self, "_hdsGeneratiiEveniment", None)
-		return stiva[-1] if stiva else None
-
 	def hdsAcordareCazuta(self):
 		"""True cand acordarea serviciului redat a cazut si redarea n-a pornit (hdsCazutLa): lista de canale porneste
 		atunci din nou canalul ales chiar daca e cel care ruleaza (Screens/ChannelSelection.zap)."""
@@ -287,8 +240,7 @@ class Navigation:
 
 	def playService(self, ref, checkParentalControl = True, forceRestart = False, adjust = True):
 		# O repetare cat resolverul lucreaza nu porneste aceeasi cerere de doua ori.
-		cerere = getattr(self, "_hdsChannelZapCerere", None)
-		if ref and not forceRestart and cerere is not None and ref == cerere:
+		if ref and not forceRestart and ref == getattr(self, "_hdsChannelZapCerere", None):
 			return 0
 		self._hdsChannelZapCerere = None
 		runner = getattr(self, "_hdsChannelZapRunner", None)
@@ -365,18 +317,10 @@ class Navigation:
 		if extensii:
 			playref, asincron = self._extensiiZap(playref)
 			if asincron or (generatie is not None and generatie != self.hdsGeneratieZap):
-				try:
-					from enigma import eFCCServiceManager
-					eFCCServiceManager.getInstance().cleanupFCCService()
-				except (ImportError, AttributeError):
-					pass
 				return 0
 		if self.pnav:
 			t = _monoton()
 			self.hdsCazutLa = None      # o acordare noua; evTuneFailed de acum il pune din nou
-			# evStart poate veni din apelul nativ; veghea trebuie sa cunoasca
-			# pagina originala si cand playerul primeste un manifest local.
-			self._hdsChannelZapRedirectionat = (ref, playref) if redirectionat else None
 			rez = self.pnav.playService(playref)
 			if _masura is not None:
 				_masura.pas("pnav.playService", t, _monoton() - t)
@@ -389,7 +333,6 @@ class Navigation:
 				return 0
 		if extensii:
 			self.currentlyPlayingServiceReference = None
-		self._hdsChannelZapRedirectionat = None
 		return 1
 
 	def _pluginuriChannelZap(self, ref, service):
@@ -404,20 +347,13 @@ class Navigation:
 		# a altor imagini, YT-DLP://) o rezolva numai imaginea (Components/HdsReleuVideo, yt-dlp pe acest fir): fara a doua
 		# extragere cu acelasi yt-dlp in YTDLPWrapper (resolverele ruleaza toate, castiga primul rezultat)
 		try:
-			cale = service.getPath()
-			if cale:
-				from Components import HdsReleuVideo
-				if HdsReleuVideo.esteLink(cale):
-					functii = [HdsReleuVideo.zap]
+			from Components import HdsReleuVideo
+			if HdsReleuVideo.esteLink(service.getPath()):
+				functii = [HdsReleuVideo.zap]
 		except Exception as e:
 			print("[Navigation] HdsReleuVideo: %s" % e.__class__.__name__)
 		if not functii:
 			return None
-		# La esec, prefixul unei pagini nu trebuie trimis ca protocol catre player.
-		try:
-			streamlink = HdsReleuVideo.esteLink(service.getPath())
-		except (NameError, AttributeError):
-			streamlink = False
 		from Components.HdsEnigmaCompat import ChannelZapRunner
 		runner = getattr(self, "_hdsChannelZapRunner", None)
 		if runner is None:
@@ -431,8 +367,6 @@ class Navigation:
 			if generatie != self.hdsGeneratieZap or not self.pnav:
 				return 0
 			self._hdsChannelZapCerere = None
-			if streamlink and not url:
-				return 1
 			nou = service
 			if url:
 				try:
@@ -516,7 +450,7 @@ class Navigation:
 		-> (playref, asincron)."""
 		self.hdsRefDinainteDeZap = self.currentlyPlayingServiceReference
 		t = _monoton()
-		getattr(self.pnav, "stopServiceForZap", self.pnav.stopService)()
+		self.pnav.stopService()
 		if _masura is not None:
 			_masura.pas("oprire", t, _monoton() - t)
 		self.hdsCazutLa = None
@@ -569,14 +503,6 @@ class Navigation:
 
 	# numele din celelalte imagini; aici un grup nu se tine separat de serviciul redat
 	def getCurrentlyPlayingServiceOrGroup(self):
-		pereche = getattr(self, "_hdsChannelZapRedirectionat", None)
-		if pereche and self.currentlyPlayingServiceReference == pereche[1]:
-			try:
-				from Components import HdsReleuVideo
-				if HdsReleuVideo.esteLink(pereche[0].getPath()):
-					return pereche[0]
-			except (ImportError, AttributeError):
-				pass
 		return self.currentlyPlayingServiceReference
 
 	# AS257 (27.11.2026): extensiile scrise pentru OE-Alliance citesc atributul currentlyPlayingServiceOrGroup (SlowZap 2.7 a
@@ -616,20 +542,6 @@ class Navigation:
 		if ref:
 			if ref.flags & eServiceReference.isGroup:
 				ref = self.celMaiBunDinGrup(ref, eServiceReference(), simulate, True)
-			for factory in tuple(getattr(Navigation, "recordServiceFactories", ())):
-				try:
-					service = factory(self, ref, simulate) if ref else None
-				except Exception as error:
-					print("[Navigation] fabrica de inregistrare a esuat: %s" % type(error).__name__)
-					continue
-				if service is not None:
-					if not hasattr(self, "_hdsRecordServices"):
-						from weakref import WeakSet
-						self._hdsRecordServices = WeakSet()
-					self._hdsRecordServices.add(service)
-					if simulate:
-						_simulate.noteaza(True)
-					return service
 			if ref and Navigation.recordServiceExtensions:
 				ref = self._extensiiInregistrare(ref, simulate)
 			service = ref and self.pnav and self.pnav.recordService(ref, simulate)
@@ -656,22 +568,11 @@ class Navigation:
 		return ref
 
 	def stopRecordService(self, service):
-		owned = getattr(self, "_hdsRecordServices", ())
-		if any(item is service for item in owned):
-			ret = service.stop()
-			owned.discard(service)
-			return ret
 		ret = self.pnav and self.pnav.stopRecordService(service)
 		return ret
 
 	def getRecordings(self, simulate=False):
-		native = self.pnav and self.pnav.getRecordings(simulate)
-		owned = []
-		for service in tuple(getattr(self, "_hdsRecordServices", ())):
-			active = (service.simulated and not service.done) if simulate else service.isRunning()
-			if active:
-				owned.append(service)
-		return list(native or ()) + owned if owned else native
+		return self.pnav and self.pnav.getRecordings(simulate)
 
 	def getCurrentService(self):
 		if not self.currentlyPlayingService:
@@ -697,10 +598,7 @@ class Navigation:
 		return self.pnav and self.pnav.pause(p)
 
 	def shutdown(self):
-		self._hdsShuttingDown = True
 		self.RecordTimer.shutdown()
-		for service in tuple(getattr(self, "_hdsRecordServices", ())):
-			service.stop()
 		self.ServiceHandler = None
 		self.pnav = None
 

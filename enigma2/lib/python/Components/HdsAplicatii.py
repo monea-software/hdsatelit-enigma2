@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # HdsAplicatii: meniul „Aplicații” (0.7.5), ca pe televizoarele smart: o grila de carduri; fiecare card e o aplicatie.
-# Ecranul e Screens/HdsAplicatii.py, perechea web HdsWebControl/aplicatii_tv_web.py (/tv-apps). Aici stau partile
+# Ecranul e Screens/HdsAplicatii.py, perechea web HdsWebControl/aplicatii_tv_web.py (/aplicatii-tv). Aici stau partile
 # fara ecran (lista, ordinea, ascunderea, mutarea in grila, harta tastelor, linia de comanda), ca probele de pe PC sa
 # le foloseasca direct. Modulul nu importa nimic din enigma2 la incarcare.
 #
@@ -20,10 +20,7 @@
 #   taste     harta tastelor (HARTI_TASTE), tradusa de enigma2 inainte sa ajunga la navigator;
 #   motor     "wpe" (hds-navigator, in imagine) sau "chromium" (hds-chromium, pachetul separat, cand exista);
 #             preferinta catalogului din fabrica. Omul poate alege alt browser pentru scurtaturi.
-#   motor_obligatoriu: motor cerut de catalog; DRM Widevine cere Chromium, afara de cardurile cu "motor": "wpe" cand
-#             navigatorul nostru are biblioteca EME (OCDM_WPE; WEB0512A, Netflix);
-#   abateri   "0" = navigatorul nostru porneste cu --fara-abateri-site (WebKit nu mai schimba agentul pe unele site-uri,
-#             de pilda Firefox pe www.netflix.com); gol = abaterile WebKit raman, ca pana acum (WEB0512A);
+#   motor_obligatoriu: motor cerut de catalog; DRM Widevine cere intotdeauna Chromium.
 #   culoare   fondul cardului (#RRGGBB); poster = imagine optionala in DOSAR_POSTERE/<id>.png.
 # Numai servicii legale, fara DRM comercial: fara Widevine/PlayReady nu se pot reda, deci nu primesc card.
 #
@@ -181,31 +178,20 @@ SCURTATURI_IMAGINE = (
 AGENT_CHROME_PC = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 "
 	"Safari/537.36")
 SCURTATURI_DRM = (
-	# WEB0512A (05.12.2026, TODO 05.12 12:42, AS470/AS463): Netflix porneste in navigatorul nostru (motorul wpe, filmul pe
-	# decodorul placii, ca WVN1) acolo unde WebKit are biblioteca EME (OCDM_WPE); altfel ramane HD Satelit Browser.
-	# netflix-fara-vp9.js (pus de hds-navigator r52) cere H.264 in locul VP9/AV1. Pagina Netflix are nevoie de libsoup cu
-	# toate cadrele zstd (libsoup .hds1), iar filmele de garda GNF0312A din WebKit; amandoua vin cu seria WebKit rara, de
-	# aceea cardul ramane ascuns ("vizibil": "0") pana atunci.
 	{"id": "netflix", "titlu": "Netflix", "url": "https://www.netflix.com/browse", "drm": "widevine", "vizibil": "0",
 		"descriere": N_("Contul tău Netflix, în navigatorul HD Satelit Browser, cu modulul Widevine. Cel mult 720p."),
-		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "wpe", "script": "netflix-fara-vp9.js", "culoare": "#B20710"},
+		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "culoare": "#B20710"},
 	{"id": "disney-plus", "titlu": "Disney+", "url": "https://www.disneyplus.com/", "drm": "widevine", "vizibil": "0",
 		"descriere": N_("Contul tău Disney+, în navigatorul HD Satelit Browser, cu modulul Widevine. Cel mult 720p."),
 		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "culoare": "#0B2C6B"},
 	{"id": "hbo-max", "titlu": "HBO Max", "url": "https://play.hbomax.com/", "drm": "widevine", "vizibil": "0",
 		"descriere": N_("Contul tău HBO Max, în navigatorul HD Satelit Browser, cu modulul Widevine. Cel mult 720p."),
 		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "culoare": "#2A1B7A"},
-	{"id": "skyshowtime", "titlu": "SkyShowtime", "url": "https://www.skyshowtime.com/", "drm": "widevine", "vizibil": "0",
-		"descriere": N_("Your SkyShowtime account in HD Satelit Browser with Widevine."),
-		"agent": AGENT_CHROME_PC, "taste": "pagina", "motor": "chromium", "culoare": "#185D73"},
 )
 # Modulul Widevine si instalatorul lui (coordonatorul, 13.11.2026 09:30): O SINGURA cale, comuna pentru HD Satelit Browser
 # (--widevine-cdm-path) si Media Center (legatura din dosarul lui cdm, facuta de pachetul KOD); instalatorul e
 # Components/HdsWidevine.instaleaza(session, gata=None) (licenta Google aratata si acceptata, apoi descarcarea; il scrie KOD).
 WIDEVINE_CAI = ("/home/root/.local/share/widevine/libwidevinecdm.so",)
-# WVN1/WEB0512A: biblioteca EME a navigatorului nostru (pachetul libocdm1, adus de WebKit-ul cu EME pe ARM). Unde exista,
-# cardurile Widevine cu "motor": "wpe" pornesc in hds-navigator, fara HD Satelit Browser.
-OCDM_WPE = "/usr/lib/libocdm.so.1"
 INSTALATOR_WIDEVINE = "Components.HdsWidevine:instaleaza"     # functie(session, gata) care arata licenta si descarca
 VIZIBILE = DOSAR_PACHETE + "/vizibile.json"                    # {"netflix": true, ...} pus de un pachet din feed
 CERE_WIDEVINE = "widevine"     # starea cardului: serviciul cere modulul, care lipseste
@@ -251,7 +237,7 @@ TEXT_FARA_VIDEO = N_("Filmele nu pornesc încă: redarea video vine cu actualiza
 _ID_BUN = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 _CULOARE_BUNA = re.compile(r"^#[0-9a-fA-F]{6}$")
 CAMPURI = ("id", "titlu", "descriere", "url", "agent", "adaos", "script", "taste", "motor", "motor_obligatoriu", "culoare", "drm", "vizibil",
-	"dupa", "abateri")
+	"dupa")
 
 
 def scurtaturaBuna(s):
@@ -284,7 +270,6 @@ def scurtaturaBuna(s):
 	if r["drm"] not in ("", "widevine"):
 		return None
 	r["vizibil"] = "0" if r["vizibil"] == "0" else "1"
-	r["abateri"] = "0" if r["abateri"] == "0" else ""
 	if r["script"] and ("/" in r["script"] or r["script"].startswith(".")):
 		r["script"] = ""   # numai un nume de fisier din dosarul scripturilor, nu o cale
 	return r
@@ -346,15 +331,6 @@ TEXTE_STARE = {
 }
 
 MAGAZIN_IMAGINE = (
-	{
-		"id": "iptv",
-		"fel": FEL_IMAGINE,
-		"titlu": N_("IPTV (M3U / Stalker / Xtream)"),
-		"titlu_tradus": "1",
-		"descriere": N_("Add or manage your internet TV playlists and accounts."),
-		"pornire": "Screens.IptvSetup:deschideDinAplicatii",
-		"culoare": "#237B67",
-	},
 	# 0.7.8 (CR3, Eduard 16.11.2026 16:25 si 18.11.2026: "nu gasesc meniul cu filme si seriale"): ecranul imaginii
 	# Screens/HdsFilmeSeriale (pana acum numai in Setari > Surse de pe internet) ca aplicatie; merge si fara navigator
 	# (Vu+ Solo SE). Titlul si descrierea sunt cele ale intrarii din meniu (deja traduse).
@@ -376,24 +352,6 @@ MAGAZIN_IMAGINE = (
 		"pornire": "Plugins.Extensions.HdsNavigator.plugin:deschideNavigator",
 		"program": "/usr/bin/hds-navigator",
 		"culoare": "#2D5BA8",
-	},
-	# NSF0512A (Eduard 05.12.2026 13:23: navigatorul pe receptoarele slabe, „sa mearga din receptoarele lor”, fara server):
-	# navigatorul web mic (NetSurf pe framebuffer: pachetul netsurf-fb si pluginul HdsNavigatorMic, in feedul tuturor
-	# arhitecturilor). Pe receptoarele fara navigatorul mare cardul se propune (Disponibil, OK il instaleaza); unde exista
-	# /usr/bin/hds-navigator (fara_program) se arata numai dupa ce omul il instaleaza din Extensii (Eduard 05.12 22:09: doua
-	# carduri, cel mic in plus). Cardul „Navigator web” de mai sus ramane neschimbat (pe MIPS OK tot il instaleaza pe cel
-	# mare pe stick, NAV8). Pachetul pune si el cardul in DOSAR_PACHETE (navigator-mic.json), pentru imaginile fara randul.
-	{
-		"id": "navigator-mic",
-		"fel": FEL_PACHET,
-		"titlu": N_("Navigator web mic"),
-		"titlu_tradus": "1",
-		"descriere": N_("Pagini web simple, direct pe receptor: săgețile mută săgeata, OK deschide, VERDE scrii adresa, EXIT ieși."),
-		"pachet": "enigma2-plugin-extensions-hdsnavigatormic",
-		"dosar": "Extensions/HdsNavigatorMic",
-		"pornire": "Plugins.Extensions.HdsNavigatorMic.plugin:porneste",
-		"fara_program": "/usr/bin/hds-navigator",
-		"culoare": "#3A6EA5",
 	},
 	{
 		"id": "hdsatelit-browser",
@@ -464,7 +422,7 @@ def magazinBun(s):
 		return None
 	r = {}
 	for k in ("id", "titlu", "descriere", "culoare", "fel", "pachet", "dosar", "pornire", "poza", "program", "titlu_tradus",
-			"dupa", "vizibil", "fara_program"):
+			"dupa", "vizibil"):
 		v = s.get(k, "")
 		if v is None:
 			v = ""
@@ -509,19 +467,10 @@ def stareMagazin(a, catalog=None, exista=os.path.exists):
 	receptor programul cu care pornesc (program(): motorul lor sau navigatorul imaginii); fara niciunul (Vu+ Solo SE si
 	celelalte MIPS, unde navigatorul nu e in imagine, SNV 0.7.6) nu se arata, ca intrarea din meniu. Cardul navigatorului
 	fara program ramane vazut, cu CERE_NAVIGATOR (OK il instaleaza din feed) sau NU_INCAPE (NVM 0.7.7).
-	`catalog`: Components/HdsPachete.Catalog (None cat nu e citit: atunci numai ce se vede pe disc).
-	fara_program (NSF0512A; Eduard 05.12 22:09): cand programul acela exista (navigatorul mic langa navigatorul mare) cardul
-	nu se mai propune ca Disponibil, dar se arata daca pachetul e instalat (din Extensii), langa cardul celui mare."""
+	`catalog`: Components/HdsPachete.Catalog (None cat nu e citit: atunci numai ce se vede pe disc)."""
 	f = fel(a)
 	if a.get("vizibil") == "0" and not vizibilePrinFeed().get(a.get("id")):
 		return None
-	numai_instalat = bool(a.get("fara_program") and exista(a["fara_program"]))
-	pachet = pachetDinCatalog(a, catalog)
-	if a.get("id") in ("navigator", "youtube") and pachet is not None:
-		if pachet.instalat:
-			return ACTUALIZARE if pachet.actualizare else INSTALAT
-		if a.get("id") == "youtube" and pachet.se_poate_instala:
-			return DISPONIBIL
 	if a.get("id") == "youtube" and youtubeNativ(exista):
 		# YTN9 (0.8.0, Eduard 26.11 21:50): YouTube nativ (Screens/HdsYouTube) nu cere navigatorul, deci cardul se arata
 		# si pe receptoarele fara navigator (ZGEMMA H8, Vu+ Solo SE si celelalte MIPS)
@@ -530,8 +479,8 @@ def stareMagazin(a, catalog=None, exista=os.path.exists):
 		if not exista(program(a, exista)[1]):
 			return None
 		if a.get("drm") == "widevine":
-			if motorObligatoriu(a, exista) == "chromium" and not exista(PROGRAME["chromium"]):
-				return None          # WPE fara biblioteca EME nu are Widevine: fara HD Satelit Browser nu se arata
+			if not exista(PROGRAME["chromium"]):
+				return None          # WPE nu are Widevine: fara HD Satelit Browser nu se arata
 			if not widevinePrezent(exista):
 				return CERE_WIDEVINE
 		return INSTALAT
@@ -557,8 +506,6 @@ def stareMagazin(a, catalog=None, exista=os.path.exists):
 		instalat = pluginInstalat(a, exista)
 	if instalat:
 		return INSTALAT
-	if numai_instalat:
-		return None
 	if p is not None and p.se_poate_instala:
 		return DISPONIBIL
 	return None
@@ -679,15 +626,8 @@ TEXT_NAVIGATOR_FARA_INSTALATOR = N_("Navigatorul web nu se poate instala din ace
 TEXT_NAVIGATOR_PORNIT = N_("Se instalează navigatorul web. Durează câteva minute; un mesaj îți spune când e gata.")
 
 
-PACHETE_GESTIONABILE = {"navigator": "hds-navigator", "youtube": "enigma2-hdsatelit-youtube"}
-
-
-def numePachet(a):
-	return PACHETE_GESTIONABILE.get(a.get("id"), a.get("pachet") or "")
-
-
 def pachetDinCatalog(a, catalog):
-	return catalog.pachete.get(numePachet(a)) if catalog is not None else None
+	return catalog.pachete.get(a.get("pachet") or "") if catalog is not None else None
 
 
 def pozaPentru(a, exista=os.path.exists):
@@ -712,13 +652,6 @@ def actiuni(a, stare_):
 		return ["instaleaza-widevine"]
 	if stare_ in (CERE_NAVIGATOR, NU_INCAPE):
 		return ["instaleaza-navigator"]
-	if a.get("gestionabil") and a.get("id") in PACHETE_GESTIONABILE:
-		if stare_ == DISPONIBIL:
-			return ["instaleaza"]
-		if stare_ == ACTUALIZARE:
-			return ["porneste", "actualizeaza", "dezinstaleaza"]
-		if stare_ == INSTALAT:
-			return ["porneste", "dezinstaleaza"]
 	if f != FEL_PACHET:
 		return ["porneste"]
 	if stare_ == DISPONIBIL:
@@ -883,24 +816,6 @@ def tastaPentruNavigator(harta, cod):
 	return "navigator", cod
 
 
-def exitInapoi():
-	"""Opt-in back-then-close behavior, shared by TV apps using the browser."""
-	try:
-		from Components.config import config
-		return bool(config.usage.hds_aplicatii_exit_inapoi.value)
-	except (ImportError, AttributeError):
-		return False
-
-
-def indicatorTv():
-	"""Alegerea comuna pentru indicatorul navigatorului in aplicatiile TV."""
-	try:
-		from Components.config import config
-		return bool(config.usage.hds_aplicatii_indicator_tv.value)
-	except (ImportError, AttributeError):
-		return False
-
-
 _optiuni_program = {}
 
 
@@ -917,9 +832,6 @@ def optiuniProgram(cale, citeste=None):
 		"script": (b"\x00script\x00", b"harta tastelor unei aplicatii"),
 		# hds-navigator r10 (YTB): filmele aplicatiilor pornesc si cu sunet (tastele vin de la enigma2, nu ca gesturi)
 		"autoplay": (b"\x00autoplay\x00", b"Filmele paginii pornesc si cu sunet"),
-		"youtube-mips": (b"\x00youtube-mips\x00", b"Profilul YouTube TV pentru MIPS"),
-		# hds-navigator r52 (WEB0512A): fara abaterile WebKit pe site-uri (agentul cardului ramane si pe netflix.com)
-		"fara-abateri-site": (b"\x00fara-abateri-site\x00", b"Fara abaterile WebKit"),
 		# hds-chromium (CRM): dosarul modulului Widevine; fara optiune ia singur WIDEVINE_CAI (coordonatorul 09:46)
 		"widevine-cdm-path": (b"\x00widevine-cdm-path\x00",)}
 	# Lansatorul nostru Chromium este un script Python; optiunile sunt intre ghilimele.
@@ -945,20 +857,16 @@ def optiuniProgram(cale, citeste=None):
 	return _optiuni_program[cale]
 
 
-def motorObligatoriu(a, exista=None):
-	"""Cerinta catalogului are prioritate fata de preferintele omului. Widevine: HD Satelit Browser, afara de cardurile cu
-	"motor": "wpe" (WEB0512A, Netflix) cand navigatorul nostru are biblioteca EME (OCDM_WPE)."""
+def motorObligatoriu(a):
+	"""Cerinta catalogului are prioritate fata de preferintele omului."""
 	if a.get("drm") == "widevine":
-		exista = exista or os.path.exists
-		if a.get("motor") == "wpe" and exista(OCDM_WPE) and exista(PROGRAME["wpe"]):
-			return "wpe"
 		return "chromium"
 	return a.get("motor_obligatoriu") if a.get("motor_obligatoriu") in PROGRAME else ""
 
 
 def program(scurtatura, exista=os.path.exists):
 	"""Cerinta, exceptia aplicatiei, alegerea generala, apoi rezerva instalata."""
-	obligatoriu = motorObligatoriu(scurtatura, exista)
+	obligatoriu = motorObligatoriu(scurtatura)
 	if obligatoriu:
 		return obligatoriu, PROGRAME[obligatoriu]
 	try:
@@ -1043,7 +951,7 @@ def salveazaBrowser(motor, id_=None):
 def notaBrowser(a, traducere=None):
 	t = traducere or (lambda s: s)
 	m = motorObligatoriu(a)
-	if a.get("drm") == "widevine" and m == "chromium":
+	if a.get("drm") == "widevine":
 		return t(N_("Folosește HD Satelit Browser: redarea protejată cere Widevine."))
 	if m:
 		return t(N_("Folosește %s: aplicația cere acest browser.")) % t(numeBrowser(m))
@@ -1054,7 +962,7 @@ DOSAR_SCRIPTURI = "/usr/share/hds-navigator/aplicatii"
 
 # Agentul televizorului pentru aplicatiile cu agent "tv" (YouTube; Eduard, 31.10.2026 14:35-14:38: „pui agent de LG sau
 # Samsung cum face toată lumea”, o setare in setarile navigatorului, lista intr-un fisier din feed). Setarea e
-# config.plugins.hdsnavigator.agent_tv (HdsNavigator/setari.py), pe televizor si in /browser. „implicit” = agentul
+# config.plugins.hdsnavigator.agent_tv (HdsNavigator/setari.py), pe televizor si in /navigator. „implicit” = agentul
 # navigatorului cu adaosul scurtaturii (probat pe receptorul de probe, 13.11.2026). LG si Samsung: probate pe PC (WebKit, 13.11.2026:
 # interfata TV si Escape = inapoi); doi agenti de tip Chrome fara semn de televizor (Hisense, RDK) au fost trimisi la
 # youtube.com pentru PC, de aceea lista se poate schimba fara imagine noua: un pachet din feed pune FISIER_AGENTI
@@ -1124,8 +1032,6 @@ def argumenteAplicatie(scurtatura, optiuni, exista=os.path.exists, agent_tv=AGEN
 			a += ["--script", cale]
 	if "autoplay" in optiuni:
 		a.append("--autoplay")
-	if scurtatura.get("abateri") == "0" and "fara-abateri-site" in optiuni:
-		a.append("--fara-abateri-site")
 	if scurtatura.get("drm") == "widevine" and "widevine-cdm-path" in optiuni:
 		a += ["--widevine-cdm-path", WIDEVINE_CAI[0].rsplit("/", 1)[0]]
 	return a
@@ -1196,13 +1102,12 @@ def initConfig(config=None):
 	"""config.plugins.hdsaplicatii: ordinea si cele ascunse (siruri de id-uri), create o singura data."""
 	if _config[0] is not None:
 		return _config[0]
-	from Components.config import ConfigSubsection, ConfigText, ConfigYesNo
+	from Components.config import ConfigSubsection, ConfigText
 	if config is None:
 		from Components.config import config
 	c = ConfigSubsection()
 	c.ordine = ConfigText(default="", fixed_size=False)
 	c.ascunse = ConfigText(default="", fixed_size=False)
-	c.iptv = ConfigYesNo(default=False)
 	# Valoarea goala pastreaza alegerea veche a catalogului pana alege omul.
 	c.browser = ConfigText(default="", fixed_size=False)
 	c.browser_aplicatii = ConfigText(default="{}", fixed_size=False)
@@ -1218,15 +1123,9 @@ def listaPentruOm(cu_ascunse=False, catalog=None, exista=os.path.exists):
 	lista = ordonate(toate(), c.ordine.value) if cu_ascunse else vizibile(toate(), c.ordine.value, c.ascunse.value)
 	r = []
 	for a in lista:
-		if a["id"] == "iptv" and not cu_ascunse and not c.iptv.value:
-			continue
 		s = stareMagazin(a, catalog, exista)
 		if s is not None:
 			a = dict(a, stare=s)
-			if a.get("id") in PACHETE_GESTIONABILE:
-				p = pachetDinCatalog(a, catalog)
-				a["gestionabil"] = p is not None
-				a["pachet"] = numePachet(a)
 			r.append(a)
 	return r
 
@@ -1262,17 +1161,11 @@ def schimbaSiSalveaza(id_, vecin):
 
 def ascundeSiSalveaza(id_, da=True):
 	c = initConfig()
-	if id_ == "iptv":
-		c.iptv.value = not da
-		c.iptv.save()
-		return
 	c.ascunse.value = ascunde(c.ascunse.value, id_, da)
 	c.ascunse.save()
 
 
 def esteAscunsa(id_):
-	if id_ == "iptv":
-		return not initConfig().iptv.value
 	return id_ in listaId(initConfig().ascunse.value)
 
 
@@ -1280,5 +1173,3 @@ def arataToate():
 	c = initConfig()
 	c.ascunse.value = ""
 	c.ascunse.save()
-	c.iptv.value = True
-	c.iptv.save()

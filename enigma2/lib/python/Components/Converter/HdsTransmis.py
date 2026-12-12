@@ -100,11 +100,3 @@ class HdsTransmis(Converter):
 			except Exception:
 				pass
 		Converter.destroy(self)
-
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
-try:
-	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
-except ImportError:
-	pass
-else:
-	_hdsLeagaMasuratori(globals(), ['_manager'])

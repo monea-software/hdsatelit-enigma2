@@ -19,9 +19,7 @@
 # 4K: interfata Kodi ramane 1080p (HIFB/Mali fix, peticele 0020/0033); video-ul merge pe decodorul receptorului la
 # rezolutia lui, iesirea HDMI e cea pusa la pornirea Kodi (pluginul o trece pe 2160p cand televizorul o prefera).
 FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
-inherit python3native
 SRC_URI:append = " file://media-center"
-SRC_URI:append = " file://hds-artwork.py"
 # Mali-450 clips subtitle glyphs placed exactly on the near plane. Keep the
 # fix local to HiSilicon; ordinary GUI depths and other platforms stay intact.
 SRC_URI:append = "${@' file://hds-mali-subtitle-depth.patch' if d.getVar('HISI_STB') == '1' else ''}"
@@ -38,7 +36,6 @@ RRECOMMENDS:${PN}:remove = " \
 "
 
 do_install:append() {
-    ${PYTHON} ${UNPACKDIR}/hds-artwork.py ${D}${datadir}/kodi/addons/skin.estuary
     mc=${UNPACKDIR}/media-center
     for f in splash.jpg vendor_logo.png vendor_icon.png icon256x256.png; do
         install -m 0644 $mc/media/$f ${D}${datadir}/kodi/media/$f
@@ -93,28 +90,9 @@ do_install:append() {
     fi
 }
 
-RDEPENDS:${PN} += "media-center-ffmpeg python3-modules libx11-compose-data"
+RDEPENDS:${PN} += "media-center-ffmpeg"
 # libass (subtitrarile) cere conversia „macintosh” la numele fonturilor: fara ea „iconv_open() for macintosh -> UTF-8
 # failed” la fiecare redare (proba a doua pe receptorul de probe)
 RDEPENDS:${PN} += "glibc-gconv-macintosh"
 
-PR:append = ".hds7"
-
-# TD8B: CEC apartine interfetei receptorului; adaptorul Kodi nu se deschide din fabrica.
-# Schimbam numai implicitul pachetului, niciodata profilul deja ales de utilizator.
-python hds_kodi_cec_implicit() {
-    import os
-    import xml.etree.ElementTree as ET
-    cale = os.path.join(d.getVar('D'), d.getVar('datadir').lstrip('/'), 'kodi/system/peripherals.xml')
-    arbore = ET.parse(cale)
-    setari = arbore.findall("./peripheral[@bus='cec']/setting[@key='enabled']")
-    if len(setari) != 1:
-        bb.fatal('Media Center: implicitul adaptorului CEC nu poate fi identificat')
-    setari[0].set('value', '0')
-    arbore.write(cale, encoding='utf-8', xml_declaration=True)
-    if ET.parse(cale).find("./peripheral[@bus='cec']/setting[@key='enabled']").get('value') != '0':
-        bb.fatal('Media Center: implicitul CEC nu s-a salvat')
-}
-do_install[postfuncs] += "hds_kodi_cec_implicit"
-PR:append = ".td8b1"
-PR:append = ".tdn0112a1"
+PR:append = ".hds5"

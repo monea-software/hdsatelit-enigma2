@@ -235,14 +235,7 @@ class _Directory:
                 info = self.info(name)
                 if stat.S_ISDIR(info.st_mode):
                     raise FisiereError("atomic_unavailable", _("Sistemul nu oferă mutare atomică fără suprascriere pentru dosare. Copiază dosarul și verifică rezultatul înainte de ștergere."), 409)
-                try:
-                    os.link(name, target_name, src_dir_fd=self.fd, dst_dir_fd=target.fd, follow_symlinks=False)
-                except OSError as exc:
-                    # FAT has no hard links. Let operate() use its exclusive-copy
-                    # path rather than an overwriting rename on older kernels.
-                    if exc.errno in (errno.EPERM, errno.ENOTSUP, errno.EOPNOTSUPP):
-                        raise OSError(errno.ENOTSUP, os.strerror(errno.ENOTSUP)) from exc
-                    raise
+                os.link(name, target_name, src_dir_fd=self.fd, dst_dir_fd=target.fd, follow_symlinks=False)
                 self.unlink(name)
                 return
             os.replace(name, target_name, src_dir_fd=self.fd, dst_dir_fd=target.fd)
@@ -444,7 +437,7 @@ class FisiereCore:
             pass
 
     @_api
-    def list_directory(self, path, offset=0, limit=100, _all=False):
+    def list_directory(self, path, offset=0, limit=100):
         requested_path = clean_path(path)
         path = self.resolve_path(requested_path)
         try:
@@ -488,8 +481,8 @@ class FisiereCore:
         self._audit("list", [path])
         return {"path": path, "requested_path": requested_path,
                 "parent": posixpath.dirname(path) if path != "/" else None,
-                "entries": entries if _all else entries[offset:offset + limit], "total": total,
-                "offset": offset, "limit": limit, "has_more": False if _all else offset + limit < total}
+                "entries": entries[offset:offset + limit], "total": total,
+                "offset": offset, "limit": limit, "has_more": offset + limit < total}
 
     def _paths(self, items):
         if not isinstance(items, (list, tuple)) or not items or len(items) > MAX_ITEMS:
@@ -1180,21 +1173,13 @@ class FisiereCore:
 
     def _default_shortcuts(self):
         recording = self.recordings_path() if callable(self.recordings_path) else self.recordings_path
-        satellites = "/etc/tuxbox/satellites.xml"
-        try:
-            if os.path.isfile("/etc/enigma2/satellites.xml") and os.access("/etc/enigma2/satellites.xml", os.R_OK):
-                with open("/etc/enigma2/satellites.xml", "rb"):
-                    pass
-                satellites = "/etc/enigma2/satellites.xml"
-        except OSError:
-            pass
         entries = [
             ("extensions", _("Pluginuri"), "/usr/lib/enigma2/python/Plugins/Extensions"),
             ("systemplugins", _("Pluginuri de sistem"), "/usr/lib/enigma2/python/Plugins/SystemPlugins"),
             ("tuxbox", _("Configurări module de acces"), "/etc/tuxbox/config"),
             ("softcams", _("Programele modulelor"), "/usr/softcams"),
-            # Preferatul trebuie sa poata fi deschis pentru citire; altfel ramane rezerva nucleului.
-            ("satellites", _("satellites.xml"), satellites),
+            # fisierul citit de nucleu: /etc/enigma2/satellites.xml cand exista (lib/dvb/db.cpp), altfel /etc/tuxbox
+            ("satellites", _("satellites.xml"), "/etc/enigma2/satellites.xml" if os.path.isfile("/etc/enigma2/satellites.xml") else "/etc/tuxbox/satellites.xml"),
             ("enigma2", _("Lista de canale și setările"), "/etc/enigma2"),
             ("skins", _("Teme"), "/usr/share/enigma2"),
             ("logs", _("Jurnale"), "/home/root/logs"),

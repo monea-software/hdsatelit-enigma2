@@ -51,8 +51,7 @@ class FrontendInfo(Source, PerServiceBase):
 			return None
 
 	def destroy(self):
-		# Only a navigation-backed source registered service events; destroy may be called twice.
-		if getattr(self, "navcore", None) is not None:
+		if not self.frontend_source and not self.service_source:
 			PerServiceBase.destroy(self)
 		Source.destroy(self)
 

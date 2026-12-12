@@ -4,7 +4,7 @@
 #
 # HdsInformatiiCanal: randurile ecranului Informatii despre canal (Screens/ServiceInfo.py, Meniu > Informatii despre
 # sistem > Channel Information, cele patru pagini de pe tastele colorate: Rosu Serviciu, Verde PID-uri, Galben
-# Multiplex, Albastru Stare tuner), facute o singura data pentru ecran si pentru pagina web /channel-information
+# Multiplex, Albastru Stare tuner), facute o singura data pentru ecran si pentru pagina web /informatii-canal
 # (HdsWebControl/canal_info_web.py). Aceleasi surse (iServiceInformation al canalului de acum, frontendInfo, datele
 # transponderului din lista de canale) si aceeasi formatare (hex si zecimal, MHz, kS/s, procente).
 #
@@ -64,7 +64,7 @@ def valoare(info, what):
 	if v == -2:
 		v = info.getInfoString(what)
 	elif v == -1:
-		v = _("Not available")
+		v = _("N/A")
 	return v
 
 
@@ -117,7 +117,7 @@ def numeSiReferinta(ref, ServiceReference):
 	"""(numele, referinta text) canalului de acum; fara canal, N/A."""
 	if ref:
 		return ServiceReference(ref).getServiceName(), ref.toString()
-	return _("Not available"), _("Not available")
+	return _("N/A"), _("N/A")
 
 
 def randuriServiciu(info, I, nume, refstr):
@@ -147,13 +147,6 @@ def randuriServiciu(info, I, nume, refstr):
 			(_("Aspect ratio"), aspect, TYPE_TEXT),
 			(_("Namespace"), valoare(info, I.sNamespace), TYPE_VALUE_HEX, 8),
 			(_("Service reference"), refstr, TYPE_TEXT))
-	try:
-		from Components import HdsDiagnosticAcces
-		diagnostic = HdsDiagnosticAcces.text(refstr, _)
-		if diagnostic:
-			Labels += ((_("Accesul canalului"), diagnostic, TYPE_TEXT),)
-	except ImportError:
-		pass
 	return list(Labels)
 
 
@@ -204,14 +197,14 @@ def _mhz(freq, satelit):
 			return "%d %s" % (freq // 1000, _("MHz"))
 		if freq > 0:
 			return "%d %s" % (freq, _("MHz"))
-		return _("Not available")
+		return _("N/A")
 	if freq > 1000000:
 		return "%d %s" % (freq // 1000000, _("MHz"))
 	if freq > 1000:
 		return "%d %s" % (freq // 1000, _("MHz"))
 	if freq > 0:
 		return "%d %s" % (freq, _("MHz"))
-	return _("Not available")
+	return _("N/A")
 
 
 def _ksps(sr):
@@ -219,42 +212,16 @@ def _ksps(sr):
 		return "%d kS/s" % (sr // 1000)
 	if sr > 0:
 		return "%d kS/s" % sr
-	return _("Not available")
-
-
-def protocolFlux(refstr):
-	"""Tipul manifestului din calea URL, fara sa expuna adresa sau parametrii ei."""
-	from urllib.parse import unquote, urlsplit
-	text = str(refstr or "")
-	if not text.lower().startswith(("http://", "https://")):
-		parti = text.split(":", 10)
-		if len(parti) < 11:
-			return None
-		# Referinta codifica separat URL-ul si titlul; ':' delimiteaza campul.
-		text = unquote(parti[10].split(":", 1)[0])
-	try:
-		url = urlsplit(text)
-	except ValueError:
-		return None
-	if url.scheme.lower() not in ("http", "https"):
-		return None
-	# Decodam numai calea URI, dupa separarea autoritatii, query-ului si fragmentului.
-	cale = unquote(url.path).lower()
-	if cale.endswith(".mpd"):
-		return _("MPEG-DASH")
-	if cale.endswith(".m3u8"):
-		return _("HLS")
-	return _("HTTP / MPEG-TS Stream")
+	return _("N/A")
 
 
 def randuriTransponder(frontendDataOrg, refstr, rec_info, ConvertToHumanReadable):
 	"""Randurile multiplexului (si ale ecranului deschis cu o referinta, din lista de canale)."""
 	Labels = []
 	if not frontendDataOrg or not frontendDataOrg.get("tuner_type"):
-		protocol = protocolFlux(refstr)
-		if protocol or refstr.startswith("4097:") or "://" in refstr:
+		if refstr.startswith("4097:") or "://" in refstr:
 			Labels.append((_("Tip transmisiune"), _("IPTV / Flux Rețea IP"), TYPE_TEXT))
-			Labels.append((_("Protocol"), protocol or _("HTTP / MPEG-TS Stream"), TYPE_TEXT))
+			Labels.append((_("Protocol"), _("HTTP / MPEG-TS Stream"), TYPE_TEXT))
 			Labels.append((_("Decodare"), _("Redare software prin decodor intern"), TYPE_TEXT))
 			Labels.append((_("Referință serviciu"), refstr, TYPE_TEXT))
 		else:
@@ -289,13 +256,13 @@ def randuriTransponder(frontendDataOrg, refstr, rec_info, ConvertToHumanReadable
 	if ttype == "DVB-S":
 		system_str = tp.get("system", "DVB-S")
 		Labels.append((_("Tip transmisie"), _("Satelit (%s)") % system_str, TYPE_TEXT))
-		Labels.append((_("Satelit / Poziție"), tp.get("orbital_position", _("Not available")), TYPE_TEXT))
+		Labels.append((_("Satelit / Poziție"), tp.get("orbital_position", _("N/A")), TYPE_TEXT))
 		Labels.extend(randuriRetea(refstr, cuNumar=False))
 		Labels.append((_("Frecvență"), _mhz(tp.get("frequency", 0), True), TYPE_TEXT))
 		Labels.append((_("Rată simboluri (SR)"), _ksps(tp.get("symbol_rate", 0)), TYPE_TEXT))
-		Labels.append((_("Polarizare"), tp.get("polarization", _("Not available")), TYPE_TEXT))
-		Labels.append((_("Modulație"), tp.get("modulation", _("Not available")), TYPE_TEXT))
-		Labels.append((_("FEC"), tp.get("fec_inner", _("Not available")), TYPE_TEXT))
+		Labels.append((_("Polarizare"), tp.get("polarization", _("N/A")), TYPE_TEXT))
+		Labels.append((_("Modulație"), tp.get("modulation", _("N/A")), TYPE_TEXT))
+		Labels.append((_("FEC"), tp.get("fec_inner", _("N/A")), TYPE_TEXT))
 		Labels.append((_("Inversiune"), tp.get("inversion", _("Auto")), TYPE_TEXT))
 		if system_str == "DVB-S2":
 			if "rolloff" in tp:
@@ -307,8 +274,8 @@ def randuriTransponder(frontendDataOrg, refstr, rec_info, ConvertToHumanReadable
 		Labels.extend(randuriRetea(refstr, cuNumar=False))
 		Labels.append((_("Frecvență"), _mhz(tp.get("frequency", 0), False), TYPE_TEXT))
 		Labels.append((_("Rată simboluri (SR)"), _ksps(tp.get("symbol_rate", 0)), TYPE_TEXT))
-		Labels.append((_("Modulație"), tp.get("modulation", _("Not available")), TYPE_TEXT))
-		Labels.append((_("FEC"), tp.get("fec_inner", _("Not available")), TYPE_TEXT))
+		Labels.append((_("Modulație"), tp.get("modulation", _("N/A")), TYPE_TEXT))
+		Labels.append((_("FEC"), tp.get("fec_inner", _("N/A")), TYPE_TEXT))
 		Labels.append((_("Inversiune"), tp.get("inversion", _("Auto")), TYPE_TEXT))
 	elif ttype == "DVB-T":
 		# sistemul si PLP-ul spuse de tuner (Tools/Transponder.py: "DVB-T" sau "DVB-T2")
@@ -318,27 +285,13 @@ def randuriTransponder(frontendDataOrg, refstr, rec_info, ConvertToHumanReadable
 		Labels.append((_("Frecvență"), _mhz(tp.get("frequency", 0), False), TYPE_TEXT))
 		if sistem == "DVB-T2":
 			Labels.append(("PLP", tp.get("plp_id", _("Auto")), TYPE_TEXT))
-		Labels.append((_("Lățime bandă"), tp.get("bandwidth", _("Not available")), TYPE_TEXT))
-		Labels.append((_("Constelație"), tp.get("constellation", _("Not available")), TYPE_TEXT))
-		Labels.append((_("Mod transmisie"), tp.get("transmission_mode", _("Not available")), TYPE_TEXT))
-		Labels.append((_("Interval gardă"), tp.get("guard_interval", _("Not available")), TYPE_TEXT))
-		Labels.append((_("Code rate HP"), tp.get("code_rate_hp", _("Not available")), TYPE_TEXT))
-		Labels.append((_("Code rate LP"), tp.get("code_rate_lp", _("Not available")), TYPE_TEXT))
+		Labels.append((_("Lățime bandă"), tp.get("bandwidth", _("N/A")), TYPE_TEXT))
+		Labels.append((_("Constelație"), tp.get("constellation", _("N/A")), TYPE_TEXT))
+		Labels.append((_("Mod transmisie"), tp.get("transmission_mode", _("N/A")), TYPE_TEXT))
+		Labels.append((_("Interval gardă"), tp.get("guard_interval", _("N/A")), TYPE_TEXT))
+		Labels.append((_("Code rate HP"), tp.get("code_rate_hp", _("N/A")), TYPE_TEXT))
+		Labels.append((_("Code rate LP"), tp.get("code_rate_lp", _("N/A")), TYPE_TEXT))
 		Labels.append((_("Inversiune"), tp.get("inversion", _("Auto")), TYPE_TEXT))
-	elif ttype == "ATSC":
-		# ATS0312A: tunerele ATSC pe USB (Tools/Transponder.py: modulatia, sistemul si canalul RF)
-		Labels.append((_("Tip transmisie"), "ATSC (%s)" % tp.get("system", "ATSC"), TYPE_TEXT))
-		Labels.extend(randuriRetea(refstr, cuNumar=False))
-		Labels.append((_("Frecvență"), _mhz(tp.get("frequency", 0), False), TYPE_TEXT))
-		if tp.get("channel"):
-			Labels.append((_("Canal RF"), tp.get("channel"), TYPE_TEXT))
-		Labels.append((_("Modulație"), tp.get("modulation", _("Not available")), TYPE_TEXT))
-		Labels.append((_("Inversiune"), tp.get("inversion", _("Auto")), TYPE_TEXT))
-	# LAN0112A (Lanus, 01.12.2026: 'In questa pagina puoi fare visualizzare Referente 1_19_0_820000_0...'): referinta
-	# serviciului si la canalele din satelit, cablu si terestru, ca la canalele de internet de mai sus; pe receptor si in web.
-	# Primul rand: pagina are mai multe randuri decat incap (la DVB-S2 12), iar la coada ar fi cerut derularea.
-	if refstr:
-		Labels.insert(0, (_("Referință serviciu"), refstr, TYPE_TEXT))
 	return Labels
 
 

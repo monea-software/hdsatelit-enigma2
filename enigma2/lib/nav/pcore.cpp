@@ -6,13 +6,13 @@
 
 DEFINE_REF(pNavigation);
 
-pNavigation::pNavigation(int video_target)
+pNavigation::pNavigation()
 {
 	ePtr<iServiceHandler> service_center;
 	eServiceCenter::getInstance(service_center);
 
 	ASSERT(service_center);
-	m_core = new eNavigation(service_center, video_target);
+	m_core = new eNavigation(service_center);
 	
 	m_core->connectEvent(sigc::mem_fun(*this, &pNavigation::navEvent), m_nav_event_connection);
 	m_core->connectRecordEvent(sigc::mem_fun(*this, &pNavigation::navRecordEvent), m_nav_record_event_connection);
@@ -36,11 +36,6 @@ RESULT pNavigation::pause(int p)
 RESULT pNavigation::stopService()
 {
 	return m_core->stopService();
-}
-
-RESULT pNavigation::stopServiceForZap()
-{
-	return m_core->stopServiceForZap();
 }
 
 RESULT pNavigation::recordService(const eServiceReference &ref, ePtr<iRecordableService> &service, bool simulate)

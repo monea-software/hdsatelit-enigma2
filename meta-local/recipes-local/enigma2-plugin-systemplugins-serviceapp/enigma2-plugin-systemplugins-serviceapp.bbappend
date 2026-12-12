@@ -19,18 +19,7 @@ SRC_URI = "git://github.com/oe-mirrors/serviceapp.git;branch=sig3;protocol=https
            file://0003-serviceapp-hds-fara-listdir-pe-flux.patch \
            file://0004-serviceapp-hds-exteplayer3-reconectare.patch \
            file://0005-serviceapp-hds-piste-fara-intrebari-repetate.patch \
-           file://0006-serviceapp-hds-hls-audio-separat.patch \
-           file://0007-serviceapp-hds-uri-live.patch \
            "
-# TDR3B: variante HLS cu port, ../, query si gazda relativa; seek refuzat fara durata pozitiva.
-# 04.12.2026 (SVA0412A, dovedit de SLT0412A): cu 0007, evStart vine inaintea playerului si ServiceApp nu trimitea niciodata
-# evSeekableStatusChanged, deci InfoBarSeek lasa tastele de salt, << >>, PAUZA si PLAY moarte tot filmul (MoviePlayer,
-# MediaPlayer, MediaPlayer2). 0007 intreaba acum lungimea dupa pornirea playerului (250 ms 10 s, apoi 2 s pana la ~1 min) si
-# trimite evSeekableStatusChanged cand e pozitiva; un flux in direct ramane nederulabil. PR r20; proba PC:
-# teste/test_sva0412a_serviceapp_derulabil_080.py.
-# 29.11.2026 (HLS3, AS283, Vu+ Solo 4K 0.8.0): un master cu un grup AUDIO extern referit ramane intreg pentru
-# exteplayer3/gstplayer, inclusiv cand inlocuiesc servicemp3. Playerul alege video si audio asociat, cu toate limbile.
-# Exploratorul continua sa aleaga variantele fara audio extern. PR r15; probe PC: test_jrn_hls3_audio_separat_080.py.
 # 28.11.2026 (EXP1, asistenta 827822, SF8008 0.7.9): 0005 = listele de piste (sunet, subtitrari) nu se mai cer playerului la
 # fiecare intrebare (o lista mai noua de 5 s se da din ce a trimis playerul singur), iar getterii scriu in jurnal numai cand se
 # schimba raspunsul: hds-interfata.log nu mai primeste sute de randuri pe secunda pe IPTV si firul principal nu mai asteapta
@@ -62,14 +51,7 @@ RDEPENDS:${PN}:remove = "enigma2"
 # (meta-local/recipes-local/enigma2-hdsatelit, blocul NVK/SVA) cere interfetei pornite actualizarea rapida (tema si restul
 # setului din feedul semnat, apoi repornirea interfetei). Orice reteta care cere enigma2-hdsatelit cu versiune se sprijina
 # pe acelasi bloc (proba teste/test_sva_extensii_trag_imaginea_075.py).
-# Keep the package built for this ABI newer than incompatible packages without an epoch.
-PE = "1"
-# Rebuilds for a new Enigma2 ABI must also upgrade an installed package with the same upstream revision.
-PKGV = "${PV}+hds${DISTRO_VERSION}"
-# 04.12.2026 (UNI0412C, la unirea in stratul r10): r20 e publicat pe feed din ramura sva0412a-strat; seria r10 il
-# reface cu alta amprenta, deci PR r21, ca opkg sa vada o versiune mai noua decat r20 de pe feed.
-PR = "r21"
-# The ABI generation also covers rebuilds from the public source repository.
-RDEPENDS:${PN}:append = " enigma2-hdsatelit (>= 0.8.0+git57) gstplayer"
+PR = "r12"
+RDEPENDS:${PN}:append = " enigma2-hdsatelit (>= ${DISTRO_VERSION}) gstplayer"
 CXXFLAGS:remove = "-std=c++11"
 PACKAGE_ARCH = "${MACHINE_ARCH}"

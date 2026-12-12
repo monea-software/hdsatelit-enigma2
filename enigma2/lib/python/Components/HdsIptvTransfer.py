@@ -22,7 +22,6 @@ from contextlib import contextmanager
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
 from Components import HdsIptvSurse as I
-from Components import HdsAdresa as A   # ADR0512A: adresele scrise gresit („http//gazda/c/”) se corecteaza singure
 
 MAX_FISIER = 4 * 1024 * 1024
 MAX_PLAYLIST = 64 * 1024 * 1024
@@ -134,7 +133,6 @@ def _adresa(url, nume=''):
 	# Limita precede orice despartire sau decodare a parametrilor.
 	if not I.textBun(url, I.MAX_ADRESA):
 		return 'nu', T_PROTOCOL
-	url = A.corecteaza(url, adauga_schema=False)
 	if '://' not in url:
 		url = 'http://' + url
 	try:
@@ -391,9 +389,6 @@ def _citeste(text, nume=''):
 	if _semnContainer(text, nume):
 		return dict(rez, eroare=T_DETERIORATA)
 	text = text.lstrip('\ufeff')
-	# ADR0512A: „http//gazda/c/”, „htp://”, „HTTP://” din lista lipita sau din fisier, corectate pe loc; altfel adresa nu se
-	# vedea, iar MAC-urile de sub ea ajungeau la portalul de dinainte (ca in EStalker, AS446)
-	text = A.corecteazaInText(text)
 	if sum(1 for _ in islice(re.finditer(r'\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]', text), MAX_RANDURI)) >= MAX_RANDURI:
 		raise _Limita()
 	for tipar in (_LABEL, _MAC, _URL):

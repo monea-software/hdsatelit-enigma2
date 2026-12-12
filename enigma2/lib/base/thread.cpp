@@ -54,7 +54,7 @@ int eThread::runAsync(int prio, int policy)
 	if (prio || policy)
 	{
 		struct sched_param p;
-		p.sched_priority=prio;
+		p.__sched_priority=prio;
 		pthread_attr_setschedpolicy(&attr, policy);
 		pthread_attr_setschedparam(&attr, &p);
 	}
@@ -68,8 +68,6 @@ int eThread::runAsync(int prio, int policy)
 	{
 		pthread_attr_destroy(&attr);
 		m_alive = 0;
-		the_thread = 0;
-		hasStarted(); /* release sync() also when there is no worker to initialize it */
 		eDebug("couldn't create new thread");
 		return -1;
 	}

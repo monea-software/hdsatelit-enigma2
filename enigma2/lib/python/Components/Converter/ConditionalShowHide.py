@@ -70,7 +70,7 @@ class ConditionalShowHide(Converter, object):
 			else:
 				self.stopBlinking()
 		else:
-			downstream.visible = vis
+			downstream.visible = self.calcVisibility()
 
 	def destroy(self):
 		if self.timer:

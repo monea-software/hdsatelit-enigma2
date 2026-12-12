@@ -10,14 +10,12 @@ import json
 import os
 import re
 import tempfile
-import threading
 from collections import OrderedDict
 from functools import lru_cache
-from weakref import ref
 
 from PIL import Image, ImageDraw, ImageFont
 
-MARIMI = ((96, 64), (400, 240), (480, 320), (800, 480))
+MARIMI = ((400, 240), (480, 320), (800, 480))
 T, S, C, G, R = "#DCE9F4", "#A5B9CE", "#42DDE5", "#F2BD68", "#FF7D8D"
 # Temele mari (alese la „Tema afișajului”): literele cele mai mari care incap, citite de la cativa metri.
 TEME_MARI = ("picon_mare", "text_mare", "ora_urmatoarea", "picon_ora", "picon_emisiune", "picon_ora_emisiune")
@@ -28,45 +26,14 @@ UNUL_DIN_DOUA = 0.85     # un rand ramane un rand cat timp e macar atat de mare 
 _CADRE = OrderedDict()
 _TEMP = None
 _LIVE = None
-_LACAT_CADRE = threading.RLock()
-_RESURSE_CADRU = threading.local()
-
-
-def _semnResursa(cale):
-	"""Identitate si versiune, inclusiv disparitia unei resurse optionale."""
-	try:
-		st = os.stat(cale)
-	except (OSError, ValueError):
-		return None
-	return (st.st_dev, st.st_ino, st.st_size, st.st_mode,
-		getattr(st, "st_mtime_ns", st.st_mtime), getattr(st, "st_ctime_ns", st.st_ctime))
-
-
-def _urmaresteResursa(cale):
-	semn = _semnResursa(cale)
-	resurse = getattr(_RESURSE_CADRU, "curent", None)
-	if resurse is not None:
-		if resurse[0].setdefault(cale, semn) != semn:
-			resurse[2] = False
-	return semn
-
-
-def _resurseValide(resurse):
-	return (resurse[2] and all(_semnResursa(cale) == semn for cale, semn in resurse[0].items())
-		and all(_(text) == tradus for text, tradus in resurse[1].items()))
 
 
 def _(text):
 	try:
 		import builtins
-		tradus = builtins._(text)
+		return builtins._(text)
 	except (AttributeError, ImportError):
-		tradus = text
-	resurse = getattr(_RESURSE_CADRU, "curent", None)
-	if resurse is not None:
-		if resurse[1].setdefault(text, tradus) != tradus:
-			resurse[2] = False
-	return tradus
+		return text
 
 
 def dosar():
@@ -76,14 +43,10 @@ def dosar():
 	return "/usr/share/enigma2/HDSatelit/afisaj-color"
 
 
-def manifest(marime):
-	cale = os.path.join(dosar(), "orbita", "%dx%d" % marime, "manifest.json")
-	return _manifest(cale, _urmaresteResursa(cale))
-
-
 @lru_cache(maxsize=3)
-def _manifest(cale, versiune):
-	with open(cale, encoding="utf-8") as f:
+def manifest(marime):
+	with open(os.path.join(dosar(), "orbita", "%dx%d" % marime,
+			"manifest.json"), encoding="utf-8") as f:
 		return json.load(f)["screens"]
 
 
@@ -162,66 +125,20 @@ def izoleazaUnitatea(text):
 	return _UNITATE.sub(lambda m: "⁦" + m.group(0) + "⁩", text)
 
 
-# Masuratorile si mastile sunt independente de fundal si de pozitia intreaga.
-# Argumentele Pillow (inclusiv ancora, limba, cerneala si fractiunea pozitiei)
-# raman in cheie. Referinta slaba nu tine deschis un font iesit din cache.
-_TEXT_FONT = OrderedDict()
-_TEXT_FONT_INTRARI = 512
-_TEXT_FONT_LIMITA = 2 * 1024 * 1024
-_TEXT_FONT_OCTETI = 0
-_LACAT_TEXT_FONT = threading.RLock()
-
-
-def _rezultatFont(f, operatie, text, a, k):
-	global _TEXT_FONT_OCTETI
-	text = vizual(text)[0]
-	metoda = getattr(ImageFont.FreeTypeFont, operatie)
-	# Textele neobisnuit de lungi si argumentele mutabile isi pastreaza calea
-	# Pillow, fara a pastra date nelimitate sau a schimba erorile sale.
-	if len(text) > 512:
-		return metoda(f, text, *a, **k)
-	cheie = (ref(f), operatie, text, a, tuple(sorted(k.items())))
-	try:
-		hash(cheie)
-	except TypeError:
-		return metoda(f, text, *a, **k)
-	with _LACAT_TEXT_FONT:
-		if cheie in _TEXT_FONT:
-			_TEXT_FONT.move_to_end(cheie)
-			return _TEXT_FONT[cheie][0]
-	rez = metoda(f, text, *a, **k)
-	octeti = 0
-	if operatie == "getmask2":
-		masca = rez[0]
-		octeti = masca.size[0] * masca.size[1] * (4 if masca.mode == "RGBA" else 1)
-	if octeti <= _TEXT_FONT_LIMITA:
-		with _LACAT_TEXT_FONT:
-			# Doua randari pot termina aceeasi masca simultan.
-			vechi = _TEXT_FONT.pop(cheie, None)
-			if vechi is not None:
-				_TEXT_FONT_OCTETI -= vechi[1]
-			_TEXT_FONT[cheie] = (rez, octeti)
-			_TEXT_FONT_OCTETI += octeti
-			while len(_TEXT_FONT) > _TEXT_FONT_INTRARI or _TEXT_FONT_OCTETI > _TEXT_FONT_LIMITA:
-				_cheie, vechi = _TEXT_FONT.popitem(last=False)
-				_TEXT_FONT_OCTETI -= vechi[1]
-	return rez
-
-
 class _Font(ImageFont.FreeTypeFont):
 	"""FreeTypeFont care masoara si deseneaza sirul vizual (vizual); restul randarii lucreaza cu textul logic."""
 
 	def getlength(self, text, *a, **k):
-		return _rezultatFont(self, "getlength", text, a, k)
+		return ImageFont.FreeTypeFont.getlength(self, vizual(text)[0], *a, **k)
 
 	def getbbox(self, text, *a, **k):
-		return _rezultatFont(self, "getbbox", text, a, k)
+		return ImageFont.FreeTypeFont.getbbox(self, vizual(text)[0], *a, **k)
 
 	def getmask(self, text, *a, **k):
 		return ImageFont.FreeTypeFont.getmask(self, vizual(text)[0], *a, **k)
 
 	def getmask2(self, text, *a, **k):
-		return _rezultatFont(self, "getmask2", text, a, k)
+		return ImageFont.FreeTypeFont.getmask2(self, vizual(text)[0], *a, **k)
 
 
 def _incarca(cale, marime):
@@ -270,11 +187,12 @@ def _marimeText(text, familie, size, latime, inaltime):
 
 
 def poza(cale):
-	return _poza(cale, _urmaresteResursa(cale))
+	st = os.stat(cale)
+	return _poza(cale, st.st_mtime_ns, st.st_size)
 
 
 @lru_cache(maxsize=48)
-def _poza(cale, versiune):
+def _poza(cale, versiune, marime):
 	with Image.open(cale) as im:
 		return im.convert("RGBA")
 
@@ -655,8 +573,6 @@ def _weather_icon(c, cod, box, original=""):
 	elif cod in (71, 73, 75, 77, 85, 86):
 		k = "zapada"
 	path = os.path.join(c.root, "vreme-" + k + ".png") if k else ""
-	if path:
-		_urmaresteResursa(path)
 	if path and os.path.isfile(path) and c.imagine(path, box, mareste=False):
 		return
 	if original:
@@ -840,44 +756,10 @@ def _temaPicon(c, tema, m, sus, lat, jos, ceasul):
 		_baraEmisiune(c, (m, jos - hb, lat, hb))
 
 
-def _compact(scena):
-	# A native layout for the small color panel. No large-screen resources are required.
-	im = Image.new("RGB", (96, 64), "black")
-	if scena.get("stins"):
-		return im
-	draw = ImageDraw.Draw(im)
-	def rand(text, y, size, culoare):
-		text = " ".join(str(text or "").split())
-		f = font(_familie(text, "condensed"), size)
-		text = _scurt(text, f, 92)
-		b = f.getbbox(text)
-		x = max(2, (96 - int(f.getlength(text))) // 2)
-		draw.text((x, y - b[1]), text, font=f, fill=culoare)
-	ceas = scena.get("ceas") or "--:--"
-	canal = scena.get("canal") or {}
-	rand(ceas, 2, 24, T)
-	rand(canal.get("nume") or scena.get("titlu") or "HD Satelit", 30, 12, C)
-	epg = canal.get("emisiune") or {}
-	detaliu = epg.get("titlu") if canal else scena.get("valoare")
-	rand(detaliu or scena.get("detaliu") or scena.get("data"), 46, 10, T)
-	progres = scena.get("progres")
-	if isinstance(progres, (int, float)) and 0 <= progres <= 1:
-		draw.rectangle((2, 61, 93, 63), fill=PISTA_BARA)
-		if progres > 0:
-			draw.rectangle((2, 61, 2 + int(91 * progres), 63), fill=C)
-	if scena.get("inregistrari"):
-		draw.rectangle((91, 2, 95, 6), fill=R)
-	return im
-
-
 def randeaza(scena, marime=(480, 320), audit=None):
 	marime = tuple(marime)
-	if scena.get("pagina") == "panou":
-		return randeazaPanou(scena, marime, audit)
 	if marime not in MARIMI:
 		raise ValueError("Rezolutie fara compozitie nativa: %s" % (marime,))
-	if marime == (96, 64):
-		return _compact(scena)
 	s = scena
 	w, h = marime
 	if s.get("stins"):
@@ -1023,293 +905,48 @@ def randeaza(scena, marime=(480, 320), audit=None):
 	return c.im.convert("RGB")
 
 
-def randeazaPanou(scena, marime, audit=None):
-	"""Casete independente, decupate inainte de lipire; acelasi desen pe toate iesirile."""
-	from PIL import ImageOps
-	import math
-	import datetime
-	from Components.HdsAfisajDate import calePanou
-	w, h = marime
-	if not (32 <= w <= 1920 and 32 <= h <= 1920 and w * h <= 2073600):
-		raise ValueError("Rezolutie nevalida")
-	im = Image.new("RGB", marime, "#0C1828")
-	date = scena.get("panou") or {}
-	canal = date.get("canal") or {}
-	curent, apoi = canal.get("emisiune") or {}, canal.get("urmatoarea") or {}
-	film = date.get("redare") or {}
-	texte = dict(date, canal=canal.get("nume", ""), acum=curent.get("titlu", ""),
-		apoi=apoi.get("titlu", ""), inregistrari=" · ".join(str(v) for v in
-			(date.get("inregistrari", 0), date.get("nume_inregistrare"),
-			(date.get("programare") or {}).get("nume")) if v is not None and v != ""),
-		redare="%s  %s / %s" % (canal.get("nume", ""),
-			"%d:%02d" % divmod(int(film.get("poz", 0)), 60), "%d:%02d" % divmod(int(film.get("lung", 0)), 60)))
-	texte["agenda"] = "\n".join((datetime.datetime.fromtimestamp(v["ora"]).strftime("%d.%m" if v.get("zi") else "%d.%m %H:%M") + " " + v["titlu"]) for v in (date.get("agenda") or [])[:3])
-	texte["posta"] = (_("Mesaje necitite") + ": " + str(date["posta"])) if date.get("posta") is not None and date.get("posta") != "" else ""
-	for e in scena.get("elemente", []):
-		if not e["da"]:
-			continue
-		id_ = e["id"]
-		if id_ in ("fotografii", "text_fisier", "text_internet", "analogic", "luna", "agenda", "imagine_internet", "coperta", "statie_meteo", "telefon", "posta", "audio") and scena.get("optiuni", {}).get("panou_" + id_) != "da":
-			continue
-		x, y = round(e["x"] * w / 100), round(e["y"] * h / 100)
-		lat, alt = max(1, round(e["w"] * w / 100)), max(1, round(e["h"] * h / 100))
-		lat, alt = min(lat, w - x), min(alt, h - y)
-		if lat <= 0 or alt <= 0:
-			continue
-		stil = e.get("stil") or {}
-		rotire = stil.get("rotire", 0)
-		final = lat, alt
-		if rotire in (90, 270):
-			lat, alt = alt, lat
-		culoare = stil.get("culoare", C if id_ == "ora" else T)
-		caseta = Image.new("RGB", (lat, alt), stil.get("fundal", "#0C1828"))
-		fundal = calePanou(stil.get("imagine", ""))
-		if fundal:
-			_urmaresteResursa(stil["imagine"])
-			_urmaresteResursa(fundal)
-			try:
-				with Image.open(fundal) as sursa:
-					if sursa.width * sursa.height <= 20000000:
-						sursa.draft("RGB", (lat, alt))
-						caseta.paste(ImageOps.fit(ImageOps.exif_transpose(sursa).convert("RGB"), (lat, alt)))
-			except (OSError, ValueError, Image.DecompressionBombError):
-				pass
-		d = ImageDraw.Draw(caseta)
-		if id_ in ("picon", "fotografii", "imagine_internet", "coperta"):
-			cale = canal.get("sigla") if id_ == "picon" else date.get(id_)
-			if cale:
-				_urmaresteResursa(cale)
-				try:
-					with Image.open(cale) as sursa:
-						if sursa.width * sursa.height <= 20000000:
-							sursa.draft("RGB", (lat, alt))
-							p = ImageOps.contain(ImageOps.exif_transpose(sursa).convert("RGB"), (lat, alt))
-							caseta.paste(p, ((lat - p.width) // 2, (alt - p.height) // 2))
-				except (OSError, ValueError, Image.DecompressionBombError):
-					pass
-		elif id_ == "analogic":
-			ora = date.get("analogic")
-			if ora:
-				cx, cy = lat / 2, alt / 2
-				r = max(1, min(lat, alt) / 2 - 2)
-				d.ellipse((cx-r, cy-r, cx+r, cy+r), outline=culoare, width=max(1, round(r/30)))
-				for i in range(12):
-					a = i * math.pi / 6
-					d.line((cx+.86*r*math.sin(a),cy-.86*r*math.cos(a),cx+.96*r*math.sin(a),cy-.96*r*math.cos(a)),fill=culoare,width=max(1,round(r/40)))
-				for fractie, lungime, grosime in (((ora["ora"] % 12 + ora["minut"] / 60) / 12, .55, .045), (ora["minut"] / 60, .82, .025)):
-					a = fractie * 2 * math.pi
-					d.line((cx, cy, cx+lungime*r*math.sin(a), cy-lungime*r*math.cos(a)), fill=culoare, width=max(1,round(r*grosime)))
-		elif id_ == "luna":
-			luna = date.get("luna")
-			if luna:
-				r = max(1, min(lat, alt) / 2 - 2);cx, cy=lat/2,alt/2
-				d.ellipse((cx-r,cy-r,cx+r,cy+r),fill="#263448")
-				faza=luna["faza"];c=math.cos(faza*2*math.pi)
-				for yy in range(max(0,int(cy-r)),min(alt,int(cy+r)+1)):
-					m=r*math.sqrt(max(0,1-((yy-cy)/r)**2))
-					x1,x2=(cx+c*m,cx+m) if faza<.5 else (cx-m,cx-c*m)
-					if x2>x1:d.line((x1,yy,x2,yy),fill=culoare)
-		elif id_ == "progres":
-			v = film.get("poz", 0) / film["lung"] if film.get("lung", 0) > 0 else curent.get("progres")
-			d.rectangle((0, 0, lat - 1, alt - 1), fill=PISTA_BARA)
-			if isinstance(v, (int, float)) and v > 0:
-				d.rectangle((0, 0, min(lat - 1, int(lat * v)), alt - 1), fill=stil.get("culoare", C))
-		elif id_ == "calendar":
-			cal = date.get("calendar") or {}
-			sapt = cal.get("saptamani") or []
-			if sapt:
-				f = font("sans", max(1, min(lat // 19, alt // (len(sapt) + 3))))
-				d.text((1, 0), "%s %s" % (cal.get("luna", ""), cal.get("an", "")), font=f, fill=stil.get("culoare", C))
-				for rand, valori in enumerate([cal.get("zile", [])] + sapt):
-					for col, v in enumerate(valori):
-						if not v:
-							continue
-						px, py = col * lat // 7, (rand + 1) * alt // (len(sapt) + 2)
-						d.text((px, py), str(v), font=f, fill=stil.get("culoare", G if v == cal.get("azi") else T))
-		else:
-			text = str(texte.get(id_) or "")
-			maxim = max(1, min(alt, stil.get("font", 0) or alt))
-			familie = _familie(text, "sans")
-			jos, sus = 1, maxim
-			while jos < sus:
-				size = (jos + sus + 1) // 2
-				f = font(familie, size)
-				linii = _randuri(text, f, lat, 3)
-				if linii is not None and len(linii) * (size * 1.3) <= alt and all(f.getlength(r) <= lat for r in linii):
-					jos = size
-				else:
-					sus = size - 1
-			size = jos
-			f = font(familie, size)
-			linii = _randuri(text, f, lat, 3) or [_scurt(text, f, lat)]
-			for i, rand in enumerate(linii):
-				b = f.getbbox(rand)
-				liber = max(0, lat - f.getlength(rand))
-				px = 0 if stil.get("aliniere") == "left" else liber if stil.get("aliniere") == "right" else liber / 2
-				py = i * size * 1.3 - b[1]
-				d.text((px, py), rand, font=f, fill=culoare)
-		if rotire:
-			caseta = caseta.rotate(-rotire, expand=True)
-		im.paste(caseta, (x, y))
-		if audit is not None:
-			audit.append(dict(element=id_, box=[x, y, *final]))
-	return im
-
-
-def randeazaTableta(scena, marime, audit=None):
-	"""Acelasi continut color, cu litere rasterizate direct la marimea tabletei."""
-	w, h = marime
-	if not (160 <= w <= 1920 and 160 <= h <= 1920 and w * h <= 2073600):
-		raise ValueError("Rezolutie nevalida")
-	if scena.get("pagina") == "panou":
-		return randeazaPanou(scena, marime, audit)
-	c = Compozitie.__new__(Compozitie)
-	c.s, c.marime, c.audit = scena, marime, []
-	c.im = Image.new("RGBA", marime, "#0C1828")
-	# Numai fondul decorativ se adapteaza. Niciun text nu vine din cadrul LCD.
-	try:
-		from PIL import ImageOps
-		e = manifest((800, 480))[_sablon(scena, 800)]
-		fond = e.get("background_no_picon", e["background"])
-		c.im = ImageOps.fit(poza(os.path.join(dosar(), "orbita", "800x480", fond)), marime).convert("RGBA")
-	except (OSError, KeyError, ValueError):
-		pass
-	c.d = ImageDraw.Draw(c.im)
-	if scena.get("stins"):
-		return Image.new("RGB", marime, "black")
-	m, portret = max(8, round(min(w, h) * .035)), h > w
-	lat = w - 2 * m
-	p = scena.get("pagina", "generic")
-	ch = scena.get("canal") or {}
-	tema = scena.get("tema", "orbita")
-	ceas = scena.get("ceas", "--:--")
-	def text(t, x, y, ww, hh, color=T, linii=1, principal=False):
-		return c.mare(t, (x, y, ww, hh), maxim=hh, minim=max(8, int(hh * .20)),
-			linii=linii, color=color, principal=principal)
-	def rand(t, sus, alt, color=T, linii=1, principal=False):
-		return text(t, m, h*sus, lat, h*alt, color, linii, principal)
-	def bara(v, sus=.91):
-		if v is None or not scena.get("bara", True):
-			return
-		v = max(0, min(1, v))
-		y, hh = round(h*sus), max(4, round(h*.025))
-		c.d.rounded_rectangle((m, y, w-m, y+hh), radius=hh//2, fill=PISTA_BARA)
-		if v > 0:
-			c.d.rounded_rectangle((m, y, max(m+hh, m+round(lat*v)), y+hh), radius=hh//2, fill=C)
-	if p in ("asteptare", "ceas", "ceas_vreme"):
-		rand("HD Satelit", .04, .10, C)
-		rand(scena.get("valoare") or ceas, .22, .39, C, principal=True)
-		rand(" · ".join(v for v in (scena.get("ziua"), scena.get("data")) if v), .68, .13)
-		rand(scena.get("detaliu") or (scena.get("vreme") or {}).get("temperatura_text", ""), .85, .09, G)
-	elif p == "personaj":
-		rand("HD Satelit", .02, .10, C)
-		c.imagine(scena.get("imagine"), (m, h*.14, lat, h*.72))
-		rand(ceas, .88, .09, C)
-	elif p in ("canal", "tema_mare", "picon"):
-		e, urm = ch.get("emisiune") or {}, ch.get("urmatoarea") or {}
-		if tema == "text_mare":
-			rand(ceas, .05, .40, C, principal=True)
-			rand(ch.get("nume"), .50, .40, linii=2)
-		elif tema == "ora_urmatoarea":
-			rand(ceas, .04, .38, C, principal=True)
-			rand(_("Urmează") + " " + (urm.get("interval") or ""), .47, .12, G)
-			rand(urm.get("titlu") or e.get("titlu"), .62, .28, linii=3)
-		else:
-			rand(ceas, .015, .13, C, principal=True)
-			rand(ch.get("nume") or "HD Satelit", .16, .15, linii=2)
-			arata_epg = tema not in ("picon_ora", "picon_mare") and scena.get("picon_mode") != "singur"
-			if portret:
-				c.imagine(ch.get("sigla"), (m, h*.33, lat, h*(.27 if arata_epg else .50)))
-				if arata_epg:
-					rand(e.get("titlu"), .64, .12, linii=2)
-					rand(urm.get("titlu"), .80, .07, S, linii=2)
-			else:
-				c.imagine(ch.get("sigla"), (m, h*.34, lat*(.34 if arata_epg else 1), h*.51))
-				if arata_epg:
-					text(e.get("titlu"), w*.39, h*.35, w*.57, h*.25, linii=3)
-					text(urm.get("titlu"), w*.39, h*.66, w*.57, h*.16, S, 2)
-			if arata_epg:
-				bara(e.get("progres"))
-	elif p == "vreme":
-		v = scena.get("vreme") or {}
-		rand(v.get("oras") or scena.get("titlu"), .03, .14)
-		rand(v.get("temperatura_text"), .23, .36, C, principal=True)
-		rand(v.get("stare") or scena.get("detaliu"), .64, .14, G, 2)
-		rand(ceas, .84, .12, C)
-	else:
-		rand(scena.get("titlu") or "HD Satelit", .03, .16, C, 2)
-		rand(scena.get("valoare"), .25, .35, R if p in ("inregistrare_esuata", "lipsa_semnal") else T, 3, True)
-		rand(scena.get("detaliu"), .65, .18, G, 3)
-		bara(scena.get("progres"))
-	if scena.get("inregistrari"):
-		text("REC", w*.82, h*.01, w*.15, h*.07, R)
-	if scena.get("mut"):
-		text(_("MUT"), m, h*.01, w*.15, h*.07, G)
-	if audit is not None:
-		audit.extend(c.audit)
-	return c.im.convert("RGB")
-
-
 def cadru(scena, marime=(480, 320)):
 	"""PNG in memorie si un fisier temporar pentru incarcatorul nativ Enigma2."""
 	global _TEMP
 	marime = tuple(marime)
-	cheie = json.dumps([marime, scena, dosar()], sort_keys=True, ensure_ascii=False, default=str)
-	with _LACAT_CADRE:
-		retinut = _CADRE.get(cheie)
-	# Stat si traduceri numai pentru dependentele consultate efectiv la randare.
-	# Nici verificarea lor, nici citirea/decodarea resurselor nu tin lacatul.
-	if retinut is not None and _resurseValide(retinut[1]):
-		with _LACAT_CADRE:
-			if _CADRE.get(cheie) is retinut:
-				_CADRE.move_to_end(cheie)
-				return retinut[0]
-	resurse = [{}, {}, True]
-	anterior = getattr(_RESURSE_CADRU, "curent", None)
-	_RESURSE_CADRU.curent = resurse
-	try:
-		im = randeaza(scena, marime)
-	finally:
-		_RESURSE_CADRU.curent = anterior
-	# O resursa schimbata in timpul citirii nu certifica un hit ulterior.
-	resurse[2] = _resurseValide(resurse)
+	imagine = scena.get("imagine") or scena.get("canal", {}).get("sigla", "")
+	versiune = None
+	if imagine and os.path.isfile(imagine):
+		st = os.stat(imagine)
+		versiune = (st.st_mtime_ns, st.st_size)
+	cheie = json.dumps([marime, scena, versiune], sort_keys=True, ensure_ascii=False, default=str)
+	if cheie in _CADRE:
+		_CADRE.move_to_end(cheie)
+		return _CADRE[cheie]
+	im = randeaza(scena, marime)
 	b = io.BytesIO()
 	im.save(b, format="PNG", compress_level=1)
 	date = b.getvalue()
 	hash_ = hashlib.sha256(date).hexdigest()
-	# Numai memoria si fisierele temporare locale sunt sub lacat. Citirea
-	# imaginilor, fonturilor si randarea PIL de mai sus nu tin lacatul.
-	with _LACAT_CADRE:
-		if _TEMP is None:
-			_TEMP = tempfile.TemporaryDirectory(prefix="hds-afisaj-")
-		cale = os.path.join(_TEMP.name, hash_ + ".png")
-		if not os.path.exists(cale):
-			with open(cale, "wb") as f:
-				f.write(date)
-		rez = (date, cale, hash_)
-		vechi = _CADRE.get(cheie)
-		_CADRE[cheie] = (rez, resurse)
-		_CADRE.move_to_end(cheie)
-		eliminate = [vechi[0]] if vechi is not None else []
-		while len(_CADRE) > 8:
-			_v, vechi = _CADRE.popitem(last=False)
-			eliminate.append(vechi[0])
-		for vechi in eliminate:
-			if vechi[1] != _LIVE and not any(c[0][1] == vechi[1] for c in _CADRE.values()):
-				try:
-					os.unlink(vechi[1])
-				except OSError:
-					pass
+	if _TEMP is None:
+		_TEMP = tempfile.TemporaryDirectory(prefix="hds-afisaj-")
+	cale = os.path.join(_TEMP.name, hash_ + ".png")
+	if not os.path.exists(cale):
+		with open(cale, "wb") as f:
+			f.write(date)
+	rez = (date, cale, hash_)
+	_CADRE[cheie] = rez
+	while len(_CADRE) > 8:
+		_v, vechi = _CADRE.popitem(last=False)
+		if vechi[1] != _LIVE and not any(c[1] == vechi[1] for c in _CADRE.values()):
+			try:
+				os.unlink(vechi[1])
+			except OSError:
+				pass
 	return rez
 
 
 def pastreaza(cale):
 	"""Cadrul LCD ramane disponibil cand meniul cere multe previzualizari."""
 	global _LIVE
-	with _LACAT_CADRE:
-		vechi, _LIVE = _LIVE, cale
-		if vechi and vechi != cale and not any(c[0][1] == vechi for c in _CADRE.values()):
-			try:
-				os.unlink(vechi)
-			except OSError:
-				pass
+	vechi, _LIVE = _LIVE, cale
+	if vechi and vechi != cale and not any(c[1] == vechi for c in _CADRE.values()):
+		try:
+			os.unlink(vechi)
+		except OSError:
+			pass

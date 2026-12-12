@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Ecranul Sport azi (MENU > Sport azi): meciurile, cursele si galele de azi din ghid, cu ora si canalul. OK pe o emisiune
 care a inceput = canalul pe televizor; pe una care incepe mai tarziu = informatiile ei (Verde = Inregistreaza, TEXT =
-Despre film). Galben = numai cele in direct. Logica: Components/HdsSportAzi.py; pagina web: /sports-today."""
+Despre film). Galben = numai cele in direct. Logica: Components/HdsSportAzi.py; pagina web: /sport-azi."""
 from Components.ActionMap import ActionMap
 from Components.Label import Label
 from Components.MenuList import MenuList
@@ -26,9 +26,6 @@ class HdsSportAzi(Screen):
 		self.setTitle(_("Sport azi"))
 		self._randuri = []
 		self._numaiDirect = False
-		self._sportLucrare = None
-		self._inchis = False
-		self.onClose.append(self._inchideSport)
 		self["lista"] = MenuList([])
 		self["detalii"] = Label("")
 		self["key_red"] = Label(_("Înapoi"))
@@ -43,26 +40,12 @@ class HdsSportAzi(Screen):
 		self.onLayoutFinish.append(self._incarca)
 
 	def _incarca(self):
-		if self._inchis or self._sportLucrare is not None:
-			return
 		try:
-			self._sportLucrare = S.cereSport(self._sportGata)
+			self._randuri = S.sportAzi()
 		except Exception as e:
 			print("[HdsSportAzi] %s" % e)
-			self._sportGata([], type(e).__name__)
-
-	def _sportGata(self, randuri, eroare):
-		self._sportLucrare = None
-		if self._inchis:
-			return
-		self._randuri = randuri or []
+			self._randuri = []
 		self._arata()
-
-	def _inchideSport(self):
-		self._inchis = True
-		if self._sportLucrare is not None:
-			self._sportLucrare.opreste()
-		self._sportLucrare = None
 
 	def _arata(self):
 		randuri = [r for r in self._randuri if r["direct"] or not self._numaiDirect]

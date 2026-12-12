@@ -12,7 +12,6 @@ class eDVBFrontendParameters: public iDVBFrontendParameters
 		eDVBFrontendParametersSatellite sat;
 		eDVBFrontendParametersCable cable;
 		eDVBFrontendParametersTerrestrial terrestrial;
-		eDVBFrontendParametersATSC atsc;
 	};
 	int m_type;
 	int m_flags;
@@ -26,12 +25,10 @@ public:
 	SWIG_VOID(RESULT) getDVBS(eDVBFrontendParametersSatellite &SWIG_OUTPUT) const;
 	SWIG_VOID(RESULT) getDVBC(eDVBFrontendParametersCable &SWIG_OUTPUT) const;
 	SWIG_VOID(RESULT) getDVBT(eDVBFrontendParametersTerrestrial &SWIG_OUTPUT) const;
-	SWIG_VOID(RESULT) getATSC(eDVBFrontendParametersATSC &SWIG_OUTPUT) const;
 
 	RESULT setDVBS(const eDVBFrontendParametersSatellite &p, bool no_rotor_command_on_tune=false);
 	RESULT setDVBC(const eDVBFrontendParametersCable &p);
 	RESULT setDVBT(const eDVBFrontendParametersTerrestrial &p);
-	RESULT setATSC(const eDVBFrontendParametersATSC &p);
 	SWIG_VOID(RESULT) getFlags(unsigned int &SWIG_NAMED_OUTPUT(flags)) const { flags = m_flags; return 0; }
 	RESULT setFlags(unsigned int flags) { m_flags = flags; return 0; }
 #ifndef SWIG
@@ -116,7 +113,6 @@ private:
 		eDVBFrontendParametersSatellite sat;
 		eDVBFrontendParametersCable cab;
 		eDVBFrontendParametersTerrestrial ter;
-		eDVBFrontendParametersATSC atsc;
 	} oparm;
 
 	int m_state;
@@ -124,11 +120,6 @@ private:
 	ePtr<eSocketNotifier> m_sn;
 	int m_tuning;
 	ePtr<eTimer> m_timeout, m_tuneTimer;
-	ePtr<eTimer> m_hds_usb_recovery;
-	bool m_hds_usb_removed = false;
-	std::string m_hds_usb_identity;
-	void hdsUsbRemoved();
-	void hdsUsbRecover();
 
 	eSecCommandList m_sec_sequence;
 
@@ -164,7 +155,6 @@ private:
 	/* XBS8: de unde a venit calitatea si contoarele erorilor cand driverul da numai statistici DVBv5
 	   (lib/dvb/hdsstatdvb5.h) */
 	hdsstat::Stare m_hds_stat;
-	bool m_hds_mn88472;
 	unsigned int hdsCitesteBrut(int fel, bool direct, int &err);
 	int hdsCiteste(int type, bool direct);
 
@@ -211,7 +201,6 @@ public:
 	RESULT prepare_sat(const eDVBFrontendParametersSatellite &, unsigned int timeout);
 	RESULT prepare_cable(const eDVBFrontendParametersCable &);
 	RESULT prepare_terrestrial(const eDVBFrontendParametersTerrestrial &);
-	RESULT prepare_atsc(const eDVBFrontendParametersATSC &);
 	RESULT connectStateChange(const sigc::slot<void(iDVBFrontend*)> &stateChange, ePtr<eConnection> &connection);
 	RESULT getState(int &state);
 	RESULT setTone(int tone);
@@ -221,10 +210,6 @@ public:
 	RESULT hdsSendDiseqc(const eDVBDiseqcCommand &diseqc, const hdsurma::Acordare *acordare);
 	hdsurma::Acordare &hdsAcordare() { return m_hds_acordare; }
 	const TimpiZap &hdsTimpiZap() const { return m_hds_timpi_zap; }
-	bool hdsComandaAcceptata() const { return !m_hds_fara_prindere; }
-	int m_hds_reincercare_s = 0;
-	RESULT hdsReiaScanarea(const iDVBFrontendParameters &parametri);
-	bool hdsPlsRootNativ(const eDVBFrontendParametersSatellite &sat) const;
 	/* HDSatelit (0.7.4, viteza zap): false cand exista /tmp/hds-zap-vechi; atunci zap-ul merge ca in 0.7.3 (secventa SEC
 	   numai prin ceas, PMT-ul numai dupa PAT). Pentru masurarea inainte/dupa pe aceeasi imagine; fisierul nu-l pune nimeni
 	   din imagine. */
@@ -237,7 +222,6 @@ public:
 	RESULT sendToneburst(int burst);
 	RESULT setSEC(iDVBSatelliteEquipmentControl *sec);
 	RESULT setSecSequence(eSecCommandList &list);
-	int hdsMotorPasViu(bool east, int steps);
 	RESULT getData(int num, long &data);
 	RESULT setData(int num, long val);
 
@@ -248,9 +232,6 @@ public:
 
 	int isCompatibleWith(ePtr<iDVBFrontendParameters> &feparm);
 	int getDVBID() { return m_dvbid; }
-	int hdsFbcAutoMask = 0;
-	int hdsFbcRootSlot = -1;
-	void hdsFbcLeaseStop();
 	int getSlotID() { return m_slotid; }
 	bool setSlotInfo(ePyObject obj); // get a tuple (slotid, slotdescr)
 	void setHdsTipuriAlese(int masca) { m_hds_tipuri_alese = masca < 0 ? -1 : masca; }

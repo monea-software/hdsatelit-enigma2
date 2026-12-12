@@ -1,6 +1,6 @@
 {
   "versiune": 1,
-  "actualizat": "2026-12-04",
+  "actualizat": "2026-11-25",
   "unitati": {
     "frecventa": "kHz (12687000 = 12687 MHz; jumatatile de MHz se pastreaza, ex. 12031500)",
     "rata": "kSymb/s (27500 = 27500000 simboluri/s)",
@@ -11,7 +11,7 @@
     "motor": "Pozitia ramane bruta 0..3599 si pentru motor: NU se traduce in numere negative. /etc/tuxbox/satellites.xml scrie vestul cu minus (position=\"-50\" pentru 5,0 vest), dar lib/dvb/db.cpp (randurile 825-832) il aduce la 3600 + x cand il citeste, deci NimManager si SEC-ul lucreaza numai cu 0..3599, iar lib/dvb/sec.cpp (randul 506) calculeaza unghiul USALS din abs(orbital_position) / 10: un -50 trimis nucleului ar insemna 5,0 grade EST si antena ar pleca in partea cealalta. Antena se duce singura pe pozitia ceruta, la acord. Nota de dinainte (24.09.2026), care cerea traducerea in -50, era gresita."
   },
   "feluri": {
-    "tv": "televiziune: FastScan cand exista PID; altfel NIT pentru descoperire si selectie explicita SDT/BAT. Date insuficiente: rezultat incomplet.",
+    "tv": "televiziune obisnuita: transponderul de pornire, apoi scanare de retea pe NIT",
     "t2mi": "DVB-T2 prin satelit: acordare pe transponderul purtator, apoi detectorul nostru (Hds/DabT2); nu e o scanare DVB obisnuita",
     "dab": "DAB+ prin satelit: la fel ca t2mi, prin HdsComun; ascultarea trece prin HdsDab"
   },
@@ -38,12 +38,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "Operator activ: digi.ro/servicii/televiziune/satelit (citit 24.09.2026). Transponderul, doua surse care se potrivesc pe toate cele sase campuri: scanarile noastre de pe satbase.hdsatelit.com (pozitia 0,8 vest, actualizat 02.07.2026) si satellites.xml al proiectului liber enigma2 (GPL), randul 1378: 12687000 / 27500000 / pol 0 / fec 3 / system 0 / modulation 1. Rezerva, acelasi satelit: 11862 H 28000 7/8 DVB-S.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "Operator activ: digi.ro/servicii/televiziune/satelit (citit 24.09.2026). Transponderul, doua surse care se potrivesc pe toate cele sase campuri: scanarile noastre de pe satbase.hdsatelit.com (pozitia 0,8 vest, actualizat 02.07.2026) si satellites.xml al proiectului liber enigma2 (GPL), randul 1378: 12687000 / 27500000 / pol 0 / fec 3 / system 0 / modulation 1. Rezerva, acelasi satelit: 11862 H 28000 7/8 DVB-S."
     },
     {
       "id": "focussat_ro",
@@ -64,12 +59,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "Operator activ: focussat.ro/despre-noi (citit 24.09.2026), plus comunicatul primit de noi in septembrie 2026. Transponderul, doua surse: scanarile noastre satbase.hdsatelit.com/sateliti/0-8w si satellites.xml (GPL) randul 1353: 11958000 / 28000000 / pol 1 / fec 5 / system 0 / modulation 1. Nepotrivire lamurita: SatBase scrie 'DVB-S2' langa 11958, dar FEC 7/8 nu exista in DVB-S2, deci sistemul corect e DVB-S. Atentie: mux comun al grupului M7, scanarea de retea aduce si canalele surorilor din Ungaria/Cehia/Slovacia; se filtreaza pe urma la buchet.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "Operator activ: focussat.ro/despre-noi (citit 24.09.2026), plus comunicatul primit de noi in septembrie 2026. Transponderul, doua surse: scanarile noastre satbase.hdsatelit.com/sateliti/0-8w si satellites.xml (GPL) randul 1353: 11958000 / 28000000 / pol 1 / fec 5 / system 0 / modulation 1. Nepotrivire lamurita: SatBase scrie 'DVB-S2' langa 11958, dar FEC 7/8 nu exista in DVB-S2, deci sistemul corect e DVB-S. Atentie: mux comun al grupului M7, scanarea de retea aduce si canalele surorilor din Ungaria/Cehia/Slovacia; se filtreaza pe urma la buchet."
     },
     {
       "id": "orangetv_ro",
@@ -90,12 +80,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "MUTARE DE POZITIE: orange.ro/tv/abonament-tv-satelit/satelit (citit 24.09.2026) spune ca serviciul merge 'acum pe noua platforma Hellasat 39.1 Est', migrare incheiata la 30.04.2023. Orange NU mai e pe 0,8 vest. Confirmat de articolul nostru din 18.08.2022 (hdsatelit.com/2022/08/orange-romania-se-muta-de-pe-satelitul.html). Transponderul, trei surse: scanarea noastra satbase.hdsatelit.com/sateliti/39e (pe 12328 V 30000 3/4 DVB-S2 8PSK sunt si Orange Info si Orange Sport 1 HD), satindex.de fisa Orange Info (22.08.2026, 12329 V - 1 MHz e rotunjire) si satellites.xml (GPL), blocul 39 est.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "MUTARE DE POZITIE: orange.ro/tv/abonament-tv-satelit/satelit (citit 24.09.2026) spune ca serviciul merge 'acum pe noua platforma Hellasat 39.1 Est', migrare incheiata la 30.04.2023. Orange NU mai e pe 0,8 vest. Confirmat de articolul nostru din 18.08.2022 (hdsatelit.com/2022/08/orange-romania-se-muta-de-pe-satelitul.html). Transponderul, trei surse: scanarea noastra satbase.hdsatelit.com/sateliti/39e (pe 12328 V 30000 3/4 DVB-S2 8PSK sunt si Orange Info si Orange Sport 1 HD), satindex.de fisa Orange Info (22.08.2026, 12329 V - 1 MHz e rotunjire) si satellites.xml (GPL), blocul 39 est."
     },
     {
       "id": "skylink",
@@ -166,12 +151,7 @@
       },
       "fel": "tv",
       "incredere": "probabil",
-      "sursa": "PAGINA OPERATORULUI: telly.cz/podpora/satelitni-tv/tech-parametry-kanalu-2, primul transponder din tabel (ST-TP1): 12053 MHz, orizontal, FEC 3/4, SR 30000, 8PSK. Sistemul DVB-S2 NU e scris pe pagina, e dedus: 8PSK nu exista in DVB-S. Telly isi scrie pozitia '1W'; gruparea 0,8 vest (3592) e cea folosita de satellites.xml pentru tot grupul Thor/Intelsat 10-02. LIPSESTE: o a doua sursa independenta pentru sistem.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "PAGINA OPERATORULUI: telly.cz/podpora/satelitni-tv/tech-parametry-kanalu-2, primul transponder din tabel (ST-TP1): 12053 MHz, orizontal, FEC 3/4, SR 30000, 8PSK. Sistemul DVB-S2 NU e scris pe pagina, e dedus: 8PSK nu exista in DVB-S. Telly isi scrie pozitia '1W'; gruparea 0,8 vest (3592) e cea folosita de satellites.xml pentru tot grupul Thor/Intelsat 10-02. LIPSESTE: o a doua sursa independenta pentru sistem."
     },
     {
       "id": "direct_one_hu",
@@ -217,12 +197,7 @@
       },
       "fel": "tv",
       "incredere": "probabil",
-      "sursa": "REGULATOR, sursa primara pentru frecventa si polarizare: NMHH (autoritatea maghiara), nmhh.hu/dokumentum/217222 (actualizat 22.11.2023), tabelul 7 pagina 23: pozitia '0,8 NYUGAT', printre transponderele pachetului 'Digi' e si 11766 V. Rata si FEC-ul NU sunt in documentul NMHH (nu are acele coloane); sunt luate din lista oficiala Direct One, de pe aceeasi pozitie orbitala, care da pentru 11766 MHz/V 'QPSK-28000-7/8'. Serviciul e activ in 2026 (one.hu, oferta '2026. aprilis 01-tol visszavonasig'). LIPSESTE: o lista de frecvente publicata de One.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "REGULATOR, sursa primara pentru frecventa si polarizare: NMHH (autoritatea maghiara), nmhh.hu/dokumentum/217222 (actualizat 22.11.2023), tabelul 7 pagina 23: pozitia '0,8 NYUGAT', printre transponderele pachetului 'Digi' e si 11766 V. Rata si FEC-ul NU sunt in documentul NMHH (nu are acele coloane); sunt luate din lista oficiala Direct One, de pe aceeasi pozitie orbitala, care da pentru 11766 MHz/V 'QPSK-28000-7/8'. Serviciul e activ in 2026 (one.hu, oferta '2026. aprilis 01-tol visszavonasig'). LIPSESTE: o lista de frecvente publicata de One."
     },
     {
       "id": "polsat_box_pl",
@@ -243,12 +218,7 @@
       },
       "fel": "tv",
       "incredere": "probabil",
-      "sursa": "Doua surse care se potrivesc, niciuna nu e pagina operatorului: presa de specialitate poloneza SatKurier (satkurier.pl/news/234203, primul canal din lista: 11,158 V 27500 3/4 DVB-S2/8PSK, Hot Bird 13E) si documentul de parametri nc+ pentru module CAM CI+ (eltech.net.pl/files/5114/7195/5619, randul 8: TV4 HD, ONID 113, TSID 13200, 11158 V, 27500, 8PSK, DVB-S2, 3/4). Reteaua are ONID 113, deci scanarea de retea de aici aduce numai canalele Polsat Box, nu si Canal+. VERIFICAT si ca operatorul nu publica singur parametrii (bok.polsatbox.pl/article/297 si manualul decodorului 4K nu dau niciun transponder). LIPSESTE: confirmare pe un sit al operatorului.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "Doua surse care se potrivesc, niciuna nu e pagina operatorului: presa de specialitate poloneza SatKurier (satkurier.pl/news/234203, primul canal din lista: 11,158 V 27500 3/4 DVB-S2/8PSK, Hot Bird 13E) si documentul de parametri nc+ pentru module CAM CI+ (eltech.net.pl/files/5114/7195/5619, randul 8: TV4 HD, ONID 113, TSID 13200, 11158 V, 27500, 8PSK, DVB-S2, 3/4). Reteaua are ONID 113, deci scanarea de retea de aici aduce numai canalele Polsat Box, nu si Canal+. VERIFICAT si ca operatorul nu publica singur parametrii (bok.polsatbox.pl/article/297 si manualul decodorului 4K nu dau niciun transponder). LIPSESTE: confirmare pe un sit al operatorului."
     },
     {
       "id": "canal_plus_pl",
@@ -269,12 +239,7 @@
       },
       "fel": "tv",
       "incredere": "probabil",
-      "sursa": "Documentul de parametri al operatorului nc+ (eltech.net.pl/files/5114/7195/5619, creat 24.06.2016), randul 9: CANAL+ HD, SID 13040, Hot Bird 13.0E, ONID 318, TSID 400, 11278 V, 27500, 8PSK, DVB-S2, 3/4. Confirmare recenta ca transponderul e inca al platformei: wirtualnemedia.pl, 'Parametry dla platformy Canal+ / TVN to: 11.278 GHz, pol. V; 11.508 GHz, pol. V'. Rand separat de Polsat Box fiindca e alta retea (ONID 318). LIPSESTE: o confirmare recenta a ratei si a FEC-ului, documentul de baza e din 2016.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "Documentul de parametri al operatorului nc+ (eltech.net.pl/files/5114/7195/5619, creat 24.06.2016), randul 9: CANAL+ HD, SID 13040, Hot Bird 13.0E, ONID 318, TSID 400, 11278 V, 27500, 8PSK, DVB-S2, 3/4. Confirmare recenta ca transponderul e inca al platformei: wirtualnemedia.pl, 'Parametry dla platformy Canal+ / TVN to: 11.278 GHz, pol. V; 11.508 GHz, pol. V'. Rand separat de Polsat Box fiindca e alta retea (ONID 318). LIPSESTE: o confirmare recenta a ratei si a FEC-ului, documentul de baza e din 2016."
     },
     {
       "id": "eon_sat",
@@ -300,12 +265,7 @@
       },
       "fel": "tv",
       "incredere": "probabil",
-      "sursa": "Pozitia orbitala e SIGURA (datele noastre din cercetarea noastra despre T2-MI au Eutelsat 16A la pozitia 160, si la fel satellites.xml). Transponderul vine DOAR de pe forum: Radio TV Forum, firul 'EON SAT (ex Total TV) - opsta tema' (rtvforum.net), parametrii pentru acordare manuala: Eutelsat 16, DVB-S QPSK, 11262, orizontal, SR 30000, FEC 2/3; aceiasi parametri circula si la instalatori autorizati (aksel.rs). VERIFICAT: niciun sit al operatorului (totaltv.tv, eon.tv, sbb-eon.rs) nu publica parametrii. Varianta intalnita pe acelasi forum, de verificat: 11303 H 30000 2/3 DVB-S2 8PSK.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "Pozitia orbitala e SIGURA (datele noastre din cercetarea noastra despre T2-MI au Eutelsat 16A la pozitia 160, si la fel satellites.xml). Transponderul vine DOAR de pe forum: Radio TV Forum, firul 'EON SAT (ex Total TV) - opsta tema' (rtvforum.net), parametrii pentru acordare manuala: Eutelsat 16, DVB-S QPSK, 11262, orizontal, SR 30000, FEC 2/3; aceiasi parametri circula si la instalatori autorizati (aksel.rs). VERIFICAT: niciun sit al operatorului (totaltv.tv, eon.tv, sbb-eon.rs) nu publica parametrii. Varianta intalnita pe acelasi forum, de verificat: 11303 H 30000 2/3 DVB-S2 8PSK."
     },
     {
       "id": "sky_uk",
@@ -326,12 +286,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "AutoBouquetsMaker (plugin liber pentru enigma2), providers/sat_282_sky_uk.xml: 11778000, polarization 1, fec_inner 2, system 0, modulation 1, tsid 2004, onid 2. Confirmat de ghidurile publice de configurare a receptoarelor Sky, unde 11778 V 27,5 2/3 e chiar 'Default Transponder' din fabrica (satandpcguy.com, marinesatellitesystems.com). ACELASI transponder ca sky_irl - e intentionat, sunt doua servicii pe acelasi mux de pornire.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "AutoBouquetsMaker (plugin liber pentru enigma2), providers/sat_282_sky_uk.xml: 11778000, polarization 1, fec_inner 2, system 0, modulation 1, tsid 2004, onid 2. Confirmat de ghidurile publice de configurare a receptoarelor Sky, unde 11778 V 27,5 2/3 e chiar 'Default Transponder' din fabrica (satandpcguy.com, marinesatellitesystems.com). ACELASI transponder ca sky_irl - e intentionat, sunt doua servicii pe acelasi mux de pornire."
     },
     {
       "id": "sky_irl",
@@ -352,12 +307,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "AutoBouquetsMaker, sat_282_sky_irl.xml: elementul transponder e identic cu cel din sat_282_sky_uk.xml (acelasi tsid 2004, onid 2), plus aceleasi ghiduri Sky. Difera doar tara din lista, nu transponderul de pornire. Nu am gasit o pagina proprie Sky Irlanda cu frecventa.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "AutoBouquetsMaker, sat_282_sky_irl.xml: elementul transponder e identic cu cel din sat_282_sky_uk.xml (acelasi tsid 2004, onid 2), plus aceleasi ghiduri Sky. Difera doar tara din lista, nu transponderul de pornire. Nu am gasit o pagina proprie Sky Irlanda cu frecventa."
     },
     {
       "id": "freesat",
@@ -378,16 +328,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "AutoBouquetsMaker, sat_282_freesat.xml: 11426000, polarization 0, fec_inner 2, system 0, modulation 1, tsid 2315, onid 59, cu sdt_pid si bat_pid 0xbba (tabelele proprii Freesat). Confirmat de fisa publica a transponderului (en.satexpat.com/tp/28.2e/11426H): 11426 H, 27500, 2/3. Se mai vede rotunjit ca 11427/11428 H, e acelasi transponder.",
-      "selectie": {
-        "mod": "bat",
-        "buchete": [
-          272
-        ],
-        "bat_pid": 3002,
-        "complet": true,
-        "sursa": "https://github.com/oe-alliance/AutoBouquetsMaker/blob/master/AutoBouquetsMaker/providers/sat_282_freesat.xml; bouquet 0x110, PID 0xbba. Toate regiunile buchetului; fara interpretarea descriptorilor privati. Fara lista DVB 0x41 rezultatul ramane incomplet."
-      }
+      "sursa": "AutoBouquetsMaker, sat_282_freesat.xml: 11426000, polarization 0, fec_inner 2, system 0, modulation 1, tsid 2315, onid 59, cu sdt_pid si bat_pid 0xbba (tabelele proprii Freesat). Confirmat de fisa publica a transponderului (en.satexpat.com/tp/28.2e/11426H): 11426 H, 27500, 2/3. Se mai vede rotunjit ca 11427/11428 H, e acelasi transponder."
     },
     {
       "id": "sky_de",
@@ -409,15 +350,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "AutoBouquetsMaker, sat_192_sky_deutschland.xml: 12031500, polarization 0, fec_inner 9, system 1, modulation 1, tsid 4, onid 133. Confirmat de satindex.de/frequenz/12032: 12032 MHz, H, 27500, FEC 9/10, DVB-S2, QPSK, reteaua BetaDigital. ATENTIE la jumatatea de MHz: frecventa reala e 12031,5 MHz, scrisa aici 12031500 kHz. Cine o trece printr-un camp de MHz intregi o rotunjeste la 12032 si pierde 500 kHz (la SR 27500 tunerul tot prinde, dar valoarea corecta e cea de aici).",
-      "selectie": {
-        "mod": "sdt",
-        "onid": [
-          133
-        ],
-        "complet": false,
-        "sursa": "https://github.com/oe-alliance/AutoBouquetsMaker/blob/master/AutoBouquetsMaker/providers/sat_192_sky_deutschland.xml; ONID al retelei Sky, nu lista completa Sky Q. Serviciile partajate pe alte ONID necesita lista operatorului."
-      }
+      "sursa": "AutoBouquetsMaker, sat_192_sky_deutschland.xml: 12031500, polarization 0, fec_inner 9, system 1, modulation 1, tsid 4, onid 133. Confirmat de satindex.de/frequenz/12032: 12032 MHz, H, 27500, FEC 9/10, DVB-S2, QPSK, reteaua BetaDigital. ATENTIE la jumatatea de MHz: frecventa reala e 12031,5 MHz, scrisa aici 12031500 kHz. Cine o trece printr-un camp de MHz intregi o rotunjeste la 12032 si pierde 500 kHz (la SR 27500 tunerul tot prinde, dar valoarea corecta e cea de aici)."
     },
     {
       "id": "hd_plus",
@@ -438,12 +371,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "AutoBouquetsMaker, sat_0192_hd+.xml: 10773000, polarization 0, fec_inner 3, system 1, modulation 2, tsid 1053, onid 1. Confirmat de satindex.de/paytv/hdplus: transponderul 53, 10773 MHz, H, 22000, FEC 3/4, DVB-S2, 8PSK.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "AutoBouquetsMaker, sat_0192_hd+.xml: 10773000, polarization 0, fec_inner 3, system 1, modulation 2, tsid 1053, onid 1. Confirmat de satindex.de/paytv/hdplus: transponderul 53, 10773 MHz, H, 22000, FEC 3/4, DVB-S2, 8PSK."
     },
     {
       "id": "sky_it",
@@ -464,12 +392,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "AutoBouquetsMaker, sat_130_sky_italy.xml: 11881000, polarization 1, fec_inner 3, system 0, modulation 1, tsid 5800, onid 64511. Confirmat de o discutie tehnica publica unde 11881 V 27500 3/4 (TP 58) e numit explicit frecventa de pornire a receptoarelor Sky Italia (digital-forum.it, firul 211446). Nota: in decembrie 2024 Sky Italia a trecut de pe Hotbird 13E pe Hotbird 13F, dar pozitia orbitala ramane 13 est, deci pentru noi nu se schimba nimic.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "AutoBouquetsMaker, sat_130_sky_italy.xml: 11881000, polarization 1, fec_inner 3, system 0, modulation 1, tsid 5800, onid 64511. Confirmat de o discutie tehnica publica unde 11881 V 27500 3/4 (TP 58) e numit explicit frecventa de pornire a receptoarelor Sky Italia (digital-forum.it, firul 211446). Nota: in decembrie 2024 Sky Italia a trecut de pe Hotbird 13E pe Hotbird 13F, dar pozitia orbitala ramane 13 est, deci pentru noi nu se schimba nimic."
     },
     {
       "id": "tivusat",
@@ -490,12 +413,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "AutoBouquetsMaker, sat_130_tivusat.xml: 10992000, polarization 1, fec_inner 2, system 0, modulation 1, tsid 12400, onid 318, protocol lcn2 (numerotarea proprie Tivusat). Confirmat de lista publica de frecvente canalisat.it/frequenze, unde 10992 V 27500 2/3 e data ca 'Home Frequency' a platformei.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "AutoBouquetsMaker, sat_130_tivusat.xml: 10992000, polarization 1, fec_inner 2, system 0, modulation 1, tsid 12400, onid 318, protocol lcn2 (numerotarea proprie Tivusat). Confirmat de lista publica de frecvente canalisat.it/frequenze, unde 10992 V 27500 2/3 e data ca 'Home Frequency' a platformei."
     },
     {
       "id": "tntsat",
@@ -516,16 +434,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "AutoBouquetsMaker, sat_192_tntsat.xml: 11856000, polarization 1, fec_inner 2, system 1, modulation 2, bat_pid 0x11, tsid 1072, onid 1. Confirmat de satexpat.com/tp/19.2e/11856V: 'Transpondeur principal de TNT Sat', TP 1072, 11856 V 29700 2/3 DVB-S2 8PSK, folosit la cautarea implicita a decodoarelor (a inlocuit vechiul 11856 27500). ACELASI transponder ca canal_plus_fr - e intentionat.",
-      "selectie": {
-        "mod": "bat",
-        "buchete": [
-          49167
-        ],
-        "bat_pid": 17,
-        "complet": true,
-        "sursa": "https://github.com/oe-alliance/AutoBouquetsMaker/blob/master/AutoBouquetsMaker/providers/sat_192_tntsat.xml; bouquet 0xc00f. Apartenenta este acceptata numai din service_list_descriptor DVB 0x41 al BAT complet."
-      }
+      "sursa": "AutoBouquetsMaker, sat_192_tntsat.xml: 11856000, polarization 1, fec_inner 2, system 1, modulation 2, bat_pid 0x11, tsid 1072, onid 1. Confirmat de satexpat.com/tp/19.2e/11856V: 'Transpondeur principal de TNT Sat', TP 1072, 11856 V 29700 2/3 DVB-S2 8PSK, folosit la cautarea implicita a decodoarelor (a inlocuit vechiul 11856 27500). ACELASI transponder ca canal_plus_fr - e intentionat."
     },
     {
       "id": "canal_plus_fr",
@@ -546,16 +455,7 @@
       },
       "fel": "tv",
       "incredere": "probabil",
-      "sursa": "AutoBouquetsMaker, sat_192_canalsat.xml: elementul transponder e identic cu cel din sat_192_tntsat.xml (acelasi tsid 1072, onid 1, acelasi bat_pid 0x11); ambele platforme isi iau lista din aceleasi tabele BAT de la 19,2 est. LIPSESTE: o sursa proprie a operatorului.",
-      "selectie": {
-        "mod": "bat",
-        "buchete": [
-          49153
-        ],
-        "bat_pid": 17,
-        "complet": true,
-        "sursa": "https://github.com/oe-alliance/AutoBouquetsMaker/blob/master/AutoBouquetsMaker/providers/sat_192_canalsat.xml; bouquet 0xc001. Apartenenta este acceptata numai din service_list_descriptor DVB 0x41 al BAT complet."
-      }
+      "sursa": "AutoBouquetsMaker, sat_192_canalsat.xml: elementul transponder e identic cu cel din sat_192_tntsat.xml (acelasi tsid 1072, onid 1, acelasi bat_pid 0x11); ambele platforme isi iau lista din aceleasi tabele BAT de la 19,2 est. LIPSESTE: o sursa proprie a operatorului."
     },
     {
       "id": "fransat",
@@ -576,12 +476,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "SURSA PRIMARA, documentul operatorului: 'PLAN DE FREQUENCES FRANSAT', fransat.fr/wp-content/uploads/2022/06/plan-frequences-fransat-06-juillet.pdf, pagina 3, repetorul B02: 10 971 MHz, VERTICALE, DVB-S2 8PSK PILOT ON, FEC 2/3, 29,95 MSps, NID 1375, TSID 20600. Confirmat de AutoBouquetsMaker, sat_3550_fransat.xml (acelasi tsid 20600, onid 1375, fec_inner 2, system 1, modulation 2), care scrie frecventa rotunjita 10972; s-a luat 10971, valoarea operatorului. Emisia are pilotul pornit. Alternativa: repetorul D06, 11554 V, 29950, 3/4, TSID 20300. DE VERIFICAT inainte de lansare: planul publicat e din 06.07.2022, mai nou nu s-a gasit pe fransat.fr.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "SURSA PRIMARA, documentul operatorului: 'PLAN DE FREQUENCES FRANSAT', fransat.fr/wp-content/uploads/2022/06/plan-frequences-fransat-06-juillet.pdf, pagina 3, repetorul B02: 10 971 MHz, VERTICALE, DVB-S2 8PSK PILOT ON, FEC 2/3, 29,95 MSps, NID 1375, TSID 20600. Confirmat de AutoBouquetsMaker, sat_3550_fransat.xml (acelasi tsid 20600, onid 1375, fec_inner 2, system 1, modulation 2), care scrie frecventa rotunjita 10972; s-a luat 10971, valoarea operatorului. Emisia are pilotul pornit. Alternativa: repetorul D06, 11554 V, 29950, 3/4, TSID 20300. DE VERIFICAT inainte de lansare: planul publicat e din 06.07.2022, mai nou nu s-a gasit pe fransat.fr."
     },
     {
       "id": "movistar_plus",
@@ -602,12 +497,7 @@
       },
       "fel": "tv",
       "incredere": "sigur",
-      "sursa": "AutoBouquetsMaker, sat_192_movistar_plus_esp.xml: 10847000, polarization 1, fec_inner 4 (= 5/6), system 0, modulation 1, bat_pid 0x11, tsid 1058, onid 1. Confirmat de fisa publica a transponderului, cu acelasi numar de flux TP 1058 (canalesparabolica.com/tp/19.2e/10847V): 10847 MHz, V, 22000, FEC 5/6, DVB-S, QPSK. Platforma emite in continuare prin satelit (lista de canale actualizata in septembrie 2026).",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "AutoBouquetsMaker, sat_192_movistar_plus_esp.xml: 10847000, polarization 1, fec_inner 4 (= 5/6), system 0, modulation 1, bat_pid 0x11, tsid 1058, onid 1. Confirmat de fisa publica a transponderului, cu acelasi numar de flux TP 1058 (canalesparabolica.com/tp/19.2e/10847V): 10847 MHz, V, 22000, FEC 5/6, DVB-S, QPSK. Platforma emite in continuare prin satelit (lista de canale actualizata in septembrie 2026)."
     },
     {
       "id": "aragon_tv_es",
@@ -627,16 +517,11 @@
           "mod": "gold",
           "cod": 174526
         },
-        "flux": -1
+        "flux": 0
       },
       "fel": "tv",
       "incredere": "probabil",
-      "sursa": "Verificat 29.11.2026: https://kingofsat.fr/sat-hispasat1e (21.11.2026) si https://www.lyngsat.com/muxes/Hispasat-30W-5_Europe_11330-H.html. 11329.50/11330 H, DVB-S2 8PSK, SR 9140, FEC 3/4, PLS Gold 174526 = Root 242965. Transport Stream, SIS, CCM: fara selectie ISI, fara T2-MI sau GSE. Aragon TV HD SID 10162 si radiourile Zaragoza 10161, Huesca 10165, Teruel 10166; ONID 8916, TSID 1001. Receptia pe tunerul 45308X ramane de verificat cu alternativa Root nativa.",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "LyngSat Hispasat-30W-5 (actualizat 25.10.2026): 11330 H tp 128, DVB-S2 8PSK, SR 9140, FEC 3/4, PLS Gold 174526, Aragón TV (MPEG-4 HD) si trei radiouri Aragón Radio, fara criptare scrisa, ONID-TID 8916-1001. NEPOTRIVIRE: lista abertis-dtt.github.io (sat_data.json, 13.10.2026) scrie 11329.50 H, QPSK, SR 9142, fara PLS, ONID 8916, TSID 1001. Ales LyngSat (mai nou si cu PLS). Lipseste masurarea pe receptor: 30W se prinde in Gorj (11222/11302/11347/11382 H in lista scanata), dar transponderul multistream nu a fost acordat inca. Nu e un flux Abertis (acelea sunt aproape toate criptate BISS). Fluxul (is_id) 0 scris de noi, nu de surse (transponder cu un singur flux si cod PLS): pe HiSilicon PLS se aplica numai cu is_id >= 0, ca la hellas_sat_dtt_cy (39E 11760 H, dovedit pe receptor cu 0)."
     },
     {
       "id": "cmm_tv_es",
@@ -660,12 +545,7 @@
       },
       "fel": "tv",
       "incredere": "probabil",
-      "sursa": "Doua surse la fel: LyngSat Hispasat-30W-6 (actualizat 25.10.2026): 11491 V tp 199, DVB-S2 8PSK, SR 7522, FEC 8/9, PLS Gold 79463, Telecom CLM, CMM TV (MPEG-4 HD) si sase radiouri Radio Castilla-La Mancha, fara criptare scrisa; abertis-dtt.github.io (sat_data.json, 13.10.2026): 11491.00 V DVB-S2/8PSK PLS Gold 79463, 7522 8/9, MAUT-CLM TDT, fara criptare. Lipseste masurarea pe receptor (transponderul multistream nu a fost acordat inca). Fluxul (is_id) 0 scris de noi, nu de surse (transponder cu un singur flux si cod PLS): pe HiSilicon PLS se aplica numai cu is_id >= 0, ca la hellas_sat_dtt_cy (39E 11760 H, dovedit pe receptor cu 0).",
-      "selectie": {
-        "mod": "necunoscut",
-        "complet": false,
-        "sursa": "Identificatorii de apartenenta nu sunt inca dovediti in catalog; nu se accepta satelitul intreg."
-      }
+      "sursa": "Doua surse la fel: LyngSat Hispasat-30W-6 (actualizat 25.10.2026): 11491 V tp 199, DVB-S2 8PSK, SR 7522, FEC 8/9, PLS Gold 79463, Telecom CLM, CMM TV (MPEG-4 HD) si sase radiouri Radio Castilla-La Mancha, fara criptare scrisa; abertis-dtt.github.io (sat_data.json, 13.10.2026): 11491.00 V DVB-S2/8PSK PLS Gold 79463, 7522 8/9, MAUT-CLM TDT, fara criptare. Lipseste masurarea pe receptor (transponderul multistream nu a fost acordat inca). Fluxul (is_id) 0 scris de noi, nu de surse (transponder cu un singur flux si cod PLS): pe HiSilicon PLS se aplica numai cu is_id >= 0, ca la hellas_sat_dtt_cy (39E 11760 H, dovedit pe receptor cu 0)."
     },
     {
       "id": "hd_austria",

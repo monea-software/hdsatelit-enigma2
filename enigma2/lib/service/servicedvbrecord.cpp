@@ -250,13 +250,9 @@ int eDVBServiceRecord::doPrepare()
 		/* HDSatelit (urma motorului): cine a cerut acordarea si pentru ce canal; o inregistrare intr-o teava a procesului
 		   e transmisia spre browser sau un flux local (Components/HdsTransmisie.py, Hds/DabT2/server8001.py) */
 		std::string hds_ref = m_ref.toString();
-		const bool hds_teava = m_filename.compare(0, 14, "/proc/self/fd/") == 0;
 		const char *hds_cine = m_streaming ? "flux (streamserver)"
-			: (hds_teava ? "inregistrare intr-o teava (transmisie)" : "inregistrare");
+			: (m_filename.compare(0, 14, "/proc/self/fd/") == 0 ? "inregistrare intr-o teava (transmisie)" : "inregistrare");
 		hdsurma::Motiv hds_motiv(hds_cine, hds_ref.c_str());
-		// Serverul8001 si transmisia folosesc inregistratorul intr-o teava, fara prepareStreaming.
-		// Rolul CA este flux; modul inregistratorului si descifrarea lui raman aceleasi.
-		m_service_handler.setAccessUsage((m_streaming || hds_teava) ? (1u << 7) : (1u << 1));
 		return m_service_handler.tune(m_ref, 0, 0, m_simulate);
 	}
 	return 0;

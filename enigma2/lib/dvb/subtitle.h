@@ -106,7 +106,7 @@ struct eDVBSubtitleRegion
 struct eDVBSubtitlePage
 {
 	std::list<eDVBSubtitleRegion> m_regions;
-	pts_t m_show_time = 0;
+	pts_t m_show_time;
 	eSize m_display_size;
 };
 

@@ -4,98 +4,6 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/ioctl.h>
-#include <map>
-#include <algorithm>
-#include <string.h>
-
-namespace
-{
-	std::mutex startup_lock;
-	std::map<iTsSource *, std::weak_ptr<eFilePushStartup> > startups;
-}
-
-std::shared_ptr<eFilePushStartup> eFilePushStartup::attach(iTsSource *source)
-{
-	std::lock_guard<std::mutex> lock(startup_lock);
-	std::shared_ptr<eFilePushStartup> result(new eFilePushStartup);
-	startups[source] = result;
-	return result;
-}
-
-std::shared_ptr<eFilePushStartup> eFilePushStartup::find(iTsSource *source)
-{
-	std::lock_guard<std::mutex> lock(startup_lock);
-	auto entry = startups.find(source);
-	return entry == startups.end() ? std::shared_ptr<eFilePushStartup>() : entry->second.lock();
-}
-
-void eFilePushStartup::detach(iTsSource *source)
-{
-	std::lock_guard<std::mutex> lock(startup_lock);
-	startups.erase(source);
-}
-
-void eFilePushStartup::advance(int phase, int pid)
-{
-	std::lock_guard<std::mutex> lock(m_lock);
-	if (m_phase >= 0 && phase > m_phase)
-	{
-		m_phase = phase;
-		m_pid = pid;
-		m_deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(TIMEOUT_MS);
-	}
-	m_changed.notify_all();
-}
-
-void eFilePushStartup::cancel()
-{
-	std::lock_guard<std::mutex> lock(m_lock);
-	m_phase = -2;
-	m_changed.notify_all();
-}
-
-int eFilePushStartup::phase()
-{
-	std::lock_guard<std::mutex> lock(m_lock);
-	if (m_phase >= 0 && m_phase < ready && std::chrono::steady_clock::now() >= m_deadline)
-		m_phase = -1;
-	return m_phase;
-}
-
-int eFilePushStartup::wait(int previous, bool eof)
-{
-	std::unique_lock<std::mutex> lock(m_lock);
-	/* At EOF a timeshift file may gain the missing table. Recheck that offset
-	   without rewinding, under the same deadline; stop/phase changes wake early. */
-	auto until = m_deadline;
-	if (eof)
-		until = std::min(until, std::chrono::steady_clock::now() + std::chrono::milliseconds(100));
-	m_changed.wait_until(lock, until, [this, previous] { return m_phase != previous; });
-	if (m_phase == previous && std::chrono::steady_clock::now() >= m_deadline)
-		m_phase = -1;
-	return m_phase;
-}
-
-int eFilePushStartup::tables(unsigned char *buffer, int length, int blocksize)
-{
-	std::lock_guard<std::mutex> lock(m_lock);
-	int kept = 0;
-	/* Probe only PSI. Queuing PES before the decoder exists would show the end
-	   of a small clip before its replayed beginning. No useful payload is queued. */
-	if (blocksize != 188)
-		return 0;
-	for (int at = 0; at + 188 <= length; at += 188)
-	{
-		int pid = ((buffer[at + 1] & 0x1f) << 8) | buffer[at + 2];
-		if (buffer[at] == 0x47 && (pid == 0 || pid == m_pid))
-		{
-			if (kept != at)
-				memmove(buffer + kept, buffer + at, 188);
-			kept += 188;
-		}
-	}
-	return kept;
-}
 #if HAVE_HISILICON
 #else
 /* the end of a file played into the dvr (Broadcom and the others; HiSilicon keeps its own playback path) */
@@ -375,13 +283,6 @@ struct genericLoop
 	unsigned long reads, gathers, eagain, eoverflow, errors, writes, loop_full, loop_slow, loop_retries;
 	int64_t write_us, write_max_us, filter_us, filter_max_us;
 	int last_errno;
-	/* SCB0112A (01.12.2026, Vu+ Duo 4K Lite, asistenta AS345): the dvr refused every write of the loop for 18 minutes
-	   (writes=0, loop_full = reads) and the .stat could not say how. Each refused write is counted by its answer: 0
-	   bytes, EAGAIN/EWOULDBLOCK, EBUSY, ENOMEM. refused_report: a whole part was dropped and the dvr has taken nothing
-	   since the thread started (the thread tells eDVBSoftDecoder, which can change the source of the playback demux);
-	   accepted_report: the first write taken after such a report. */
-	unsigned long refused_zero, refused_eagain, refused_ebusy, refused_enomem;
-	bool refused_report, accepted_report, reported;
 	char path[64];
 
 	void begin()
@@ -399,17 +300,16 @@ struct genericLoop
 			return;
 		saved_us = now;
 		int64_t run = now - start_us;
-		char text[1280];
+		char text[1024];
 		int n = snprintf(text, sizeof(text),
 			"target=dvr\npath=generic\nrunning=%d\nseconds=%.1f\nbytes=%llu\nmbit_s=%.2f\nreads=%lu\ngathers=%lu\n"
 			"eagain=%lu\neoverflow=%lu\nread_errors=%lu\nlast_errno=%d\nresync=%llu\nwrites=%lu\nwrite_ms=%lld\n"
 			"write_max_ms=%.1f\nloop_full=%lu\nloop_dropped=%llu\nloop_slow=%lu\nloop_retries=%lu\nfilter_ms=%lld\n"
-			"filter_max_ms=%.1f\nfilter_pct=%.1f\nrefused_zero=%lu\nrefused_eagain=%lu\nrefused_ebusy=%lu\n"
-			"refused_enomem=%lu\n",
+			"filter_max_ms=%.1f\nfilter_pct=%.1f\n",
 			final ? 0 : 1, run / 1e6, bytes, run > 0 ? bytes * 8.0 / run : 0.0, reads, gathers, eagain, eoverflow, errors,
 			last_errno, resync, writes, (long long)(write_us / 1000), write_max_us / 1000.0, loop_full, loop_dropped,
 			loop_slow, loop_retries, (long long)(filter_us / 1000), filter_max_us / 1000.0,
-			run > 0 ? filter_us * 100.0 / run : 0.0, refused_zero, refused_eagain, refused_ebusy, refused_enomem);
+			run > 0 ? filter_us * 100.0 / run : 0.0);
 		if (n <= 0 || n >= (int)sizeof(text))
 			return;
 		char tmp[80];
@@ -551,8 +451,6 @@ struct genericLoop
 			int64_t t = loopNowUs();
 			if (w > 0)
 			{
-				if (!writes && reported)
-					accepted_report = true; /* the first write taken after the dvr refused everything */
 				writes++;
 				write_us += t - w0;
 				if (t - w0 > write_max_us)
@@ -567,22 +465,12 @@ struct genericLoop
 				continue; /* stop(): the loop condition looks at stop */
 			if (w == 0 || err == EAGAIN || err == EWOULDBLOCK || err == EBUSY || err == ENOMEM)
 			{
-				if (w == 0)
-					refused_zero++;
-				else if (err == EBUSY)
-					refused_ebusy++;
-				else if (err == ENOMEM)
-					refused_enomem++;
-				else
-					refused_eagain++;
 				if (!refused_us)
 					refused_us = t;
 				if (t - refused_us >= LOOP_DROP_MS * 1000LL)
 				{
 					loop_full++;
 					loop_dropped += len - done;
-					if (!writes)
-						refused_report = reported = true; /* nothing taken since the start: not a slow decoder */
 					break;
 				}
 				loop_retries++;
@@ -611,14 +499,6 @@ void eFilePushThread::thread()
 	size_t current_span_remaining = 0;
 	
 	size_t written_since_last_sync = 0;
-	/* Save the first scatter/gather span, including a resume position selected by
-	   the caller. Probe bytes are replayed only after a filter/decoder transition,
-	   with no PES queued before that. A seek calls stop/flush and cancels this handshake. */
-	std::shared_ptr<eFilePushStartup> startup = m_startup;
-	int startup_phase = eFilePushStartup::waiting;
-	off_t startup_offset = 0;
-	size_t startup_span = 0;
-	bool startup_span_saved = false;
 #if HAVE_HISILICON
 	bool hisi_gather = true; /* the last read of a descriptor source did not fill the buffer */
 	bool hisi_small = true;   /* ... and it brought less than HISI_FULL_READ (or nothing) */
@@ -664,34 +544,6 @@ void eFilePushThread::thread()
 		/* m_stop must be evaluated after each syscall. */
 	while (!m_stop)
 	{
-		if (startup)
-		{
-			int phase = startup->phase();
-			if (phase == eFilePushStartup::waiting)
-				phase = startup->wait(phase);
-			if (phase < 0)
-			{
-				if (phase == -1 && !m_stop)
-				{
-					eWarning("[eFilePushThread] playback tables did not progress for %d ms", eFilePushStartup::TIMEOUT_MS);
-					sendEvent(evtReadError);
-				}
-				break;
-			}
-			if (startup_span_saved && (phase != startup_phase))
-			{
-				m_current_position = startup_offset;
-				current_span_offset = startup_offset;
-				current_span_remaining = startup_span;
-				bytes_read = 0;
-				flush();
-			}
-			startup_phase = phase;
-			if (phase == eFilePushStartup::ready)
-				startup.reset();
-			if (m_stop)
-				break;
-		}
 #if HAVE_HISILICON
 		if (hisi_dvr_full)
 		{
@@ -775,24 +627,6 @@ void eFilePushThread::thread()
 					break;
 				}
 				m_buf_start = m_buf_end; /* written, or dropped when the dvr had no room */
-				/* SCB0112A: the dvr has taken nothing since the start (each second while that lasts), or took the first
-				   part after that; eDVBSoftDecoder decides (iDVBTSRecorder::eventDvrRefused / eventDvrAccepted) */
-				if (loop_state.refused_report)
-				{
-					loop_state.refused_report = false;
-					if (loop_state.loop_full <= 3 || loop_state.loop_full % 60 == 0) /* not a line every second */
-						eWarning("[eFilePushThread] SoftCSA loop: the dvr has taken nothing for %lu s (refused: 0 bytes "
-							"%lu, EAGAIN %lu, EBUSY %lu, ENOMEM %lu)", loop_state.loop_full, loop_state.refused_zero,
-							loop_state.refused_eagain, loop_state.refused_ebusy, loop_state.refused_enomem);
-					sendEvent(evtDvrRefused);
-				}
-				if (loop_state.accepted_report)
-				{
-					loop_state.accepted_report = false;
-					eDebug("[eFilePushThread] SoftCSA loop: the dvr takes the stream now, after %lu refused parts",
-						loop_state.loop_full);
-					sendEvent(evtDvrAccepted);
-				}
 				continue;
 			}
 			int w = write(m_fd_dest, m_buffer + m_buf_start, m_buf_end - m_buf_start);
@@ -863,12 +697,6 @@ void eFilePushThread::thread()
 			ASSERT(!(current_span_remaining % m_blocksize));
 			m_current_position = current_span_offset;
 			bytes_read = 0;
-		}
-		if (startup && !startup_span_saved)
-		{
-			startup_offset = m_current_position;
-			startup_span = current_span_remaining;
-			startup_span_saved = true;
 		}
 
 		size_t maxread = READ_SIZE;
@@ -1060,11 +888,6 @@ void eFilePushThread::thread()
 
 		if (m_buf_end == 0)
 		{
-			if (startup)
-			{
-				startup->wait(startup_phase, true);
-				continue;
-			}
 				/* on EOF, try COMMITting once. */
 			if (m_send_pvr_commit)
 			{
@@ -1119,8 +942,6 @@ void eFilePushThread::thread()
 			bytes_read += m_buf_end;
 			if (m_sg)
 				current_span_remaining -= m_buf_end;
-			if (startup)
-				m_buf_end = startup->tables(m_buffer, m_buf_end, m_blocksize);
 		}
 //		printf("FILEPUSH: read %d bytes\n", m_buf_end);
 	}
@@ -1159,7 +980,6 @@ int eFilePushThread::start(const char *file, int fd_dest)
 void eFilePushThread::start(ePtr<iTsSource> &source, int fd_dest)
 {
 	m_source = source;
-	m_startup = m_sg && !m_dvr_loop ? eFilePushStartup::find(source.operator->()) : std::shared_ptr<eFilePushStartup>();
 	m_fd_dest = fd_dest;
 	m_current_position = 0;
 	resume();
@@ -1167,21 +987,15 @@ void eFilePushThread::start(ePtr<iTsSource> &source, int fd_dest)
 
 void eFilePushThread::stop()
 {
-	if (m_startup)
-		m_startup->cancel();
 		/* if we aren't running, don't bother stopping. */
 	if (!sync())
-	{
-		m_startup.reset();
 		return;
-	}
 
 	m_stop = 1;
 
 	eDebug("stopping thread."); /* just do it ONCE. it won't help to do this more than once. */
 	sendSignal(SIGUSR1);
 	kill(0);
-	m_startup.reset();
 }
 
 void eFilePushThread::pause()

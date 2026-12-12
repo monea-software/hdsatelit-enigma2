@@ -186,10 +186,7 @@
         {"nume": "pozitie", "tipar": "^[0-9]{1,3}([.,][0-9])?[EeWw]$", "cerut": false},
         {"nume": "frecventa", "tipar": "^[0-9]{4,5}$", "cerut": false},
         {"nume": "pol", "tipar": "^[HVLRhvlr]$", "cerut": false},
-        {"nume": "rata", "tipar": "^([0-9]{3,6}|-)$", "cerut": false},
-        {"nume": "isi", "tipar": "^([0-9]{1,3}|-)$", "cerut": false},
-        {"nume": "pls", "tipar": "^([Rr][Oo][Oo][Tt]|[Gg][Oo][Ll][Dd]|[Cc][Oo][Mm][Bb][Oo])$", "cerut": false},
-        {"nume": "cod_pls", "tipar": "^[0-9]{1,6}$", "cerut": false}
+        {"nume": "rata", "tipar": "^[0-9]{3,6}$", "cerut": false}
       ]
     },
     {
@@ -199,16 +196,6 @@
       "text": "transponderele din lista ta, cu numele canalelor",
       "args": [
         {"nume": "namespace", "tipar": "^[0-9a-fA-F]{1,8}$", "cerut": false}
-      ]
-    },
-    {
-      "op": "imagine-vie",
-      "grup": "Probe",
-      "fel": "proba",
-      "text": "Observe video PTS for a few seconds and report pauses longer than 150 ms",
-      "args": [
-        {"nume": "secunde", "tipar": "^(?:[1-9]|10)$", "cerut": false},
-        {"nume": "dupa", "tipar": "^(?:[0-9]|10)$", "cerut": false}
       ]
     },
     {

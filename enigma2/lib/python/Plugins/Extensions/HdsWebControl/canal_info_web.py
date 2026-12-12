@@ -15,8 +15,8 @@
 # (N/A si randurile goale); pagina spune in plus ca receptorul e in standby.
 #
 # Rute (poarta comuna a HdsJsonResource):
-#   GET  /api/channel-information    cele patru pagini: {"pagini": [{"id", "randuri": [[eticheta, valoare]]}], ...}
-#   GET  /channel-information        pagina
+#   GET  /api/informatii-canal    cele patru pagini: {"pagini": [{"id", "randuri": [[eticheta, valoare]]}], ...}
+#   GET  /informatii-canal        pagina
 #
 # FIRUL: pe firul enigma2, scurt (informatiile serviciului de acum si starea tunerului, ca ecranul). Fisierul nu
 # importa nimic din enigma2 la incarcare: probele de pe PC dau navigatia, serviciul si tunerele lor.
@@ -176,18 +176,15 @@ def randuriDecodor(service, ref, tip_text, C=None):
 		sursa.service, sursa.serviceref = service, ref
 		d = C.decodor_memorie(C.Reader(sursa, None))
 		nume, sistem = C.decodor_nume(d), d.get("system", "")
-		caids = d.get("caids") or []
 		return ([(_t("Decodează acum"), nume, tip_text)] if nume else []) + \
-			([(_t("Sistem de codare"), sistem, tip_text)] if nume and sistem else []) + \
-			([("CAID" if len(caids) == 1 else _t("CAID-uri posibile"),
-				", ".join("%04X" % c for c in caids), tip_text)] if nume and caids else [])
+			([(_t("Sistem de codare"), sistem, tip_text)] if nume and sistem else [])
 	except Exception as eroare:
 		_jurnal("decodorul: %r" % eroare)
 		return []
 
 
 def stare(mediu=None, H=None):
-	"""GET /api/channel-information: cele patru pagini ale ecranului, pentru canalul de acum."""
+	"""GET /api/informatii-canal: cele patru pagini ale ecranului, pentru canalul de acum."""
 	H = _h(H)
 	m = (mediu or Mediu()).completeaza()
 	nav = m.nav
@@ -247,7 +244,7 @@ def rute(baza, resource, mediu=None, H=None):
 		def render_GET(self, request):
 			return _M().pagina(request, pagina_text, False)
 
-	return {b"channel-information": StareResource()}, {b"channel-information": PaginaResource()}
+	return {b"informatii-canal": StareResource()}, {b"informatii-canal": PaginaResource()}
 
 
 def pagina_text(stil, config_pagina):
@@ -327,7 +324,7 @@ function arataPagina(p){
 }
 function citeste(){
   if(document.hidden){ return; }
-  cerere("/api/channel-information").then(function(d){
+  cerere("/api/informatii-canal").then(function(d){
     if(!d.result){ $("incarcare").textContent = d.message || "Receptorul nu a putut citi informațiile."; return; }
     $("incarcare").classList.add("ascuns"); $("continut").classList.remove("ascuns");
     $("standby").classList.toggle("ascuns", !d.standby);

@@ -25,7 +25,7 @@ from Tools.Directories import fileExists, SCOPE_SKIN_IMAGE, SCOPE_CURRENT_SKIN, 
 from Tools.PiconResolver import (CAI_SIGLE, RADACINI_MEDIA, DOSARE_SIGLE,
 	searchPaths, TIPURI_FLUX, TIPURI_RADIO, sigle_pornite, nume_sigle,
 	nume_dupa_canal, nume_cautate_canal, nume_canal, generatie_sigle,
-	dosare_sigle, getPiconPath, resetPiconPath, cauta_sigla_fundal as cauta_sigla, getPiconName as _getPiconName)
+	dosare_sigle, getPiconPath, resetPiconPath, cauta_sigla, getPiconName as _getPiconName)
 from Tools import PiconResolver as _PiconResolver
 try:
 	from Tools.PiconResolver import revizie_index, sigla_din_index, cere_index, nume_memorat
@@ -39,52 +39,16 @@ lastPiconPath = None
 piconPathCache = {}
 
 
-class PiconLocator:
-	"""Adapteaza contractul OE-Alliance la cautarea comuna a imaginii."""
-	def addSearchPath(self, path):
-		return _PiconResolver.adaugaCaleSigle(path)
-
-	@property
-	def searchPaths(self):
-		return dosare_sigle("picon")
-
-	def getPiconName(self, serviceName):
-		return _getPiconName(serviceName)
-
-
-piconLocator = PiconLocator()
-
-
-def invalidateListPicons():
-	"""Listele vad generatia noua la urmatorul tic, fara mutarea cursorului."""
-	piconPathCache.clear()
-	resetPiconPath()
-
-
 def getPiconName(serviceName, mode=None):
-	if not _contextPornit(mode):
-		return ""
 	return _getPiconName(serviceName)
 
 
 def getChannelSelectionPiconName(serviceName):
-	return getPiconName(serviceName, "channelselection")
-
-
-def _contextPornit(mode):
-	if mode not in ("infobar", "channelselection"):
-		return sigle_pornite()
-	try:
-		from Components.HdsListaSetari import sigleContext
-		return sigleContext("bara" if mode == "infobar" else "lista")
-	except ImportError:
-		return sigle_pornite()
+	return _getPiconName(serviceName)
 
 
 def findPicon(serviceName, mode=None):
 	"""calea siglei cu numele de fisier dat (fara .png), din dosarele de sigle; sir gol cand nu e"""
-	if not _contextPornit(mode):
-		return ""
 	for path in dosare_sigle("picon"):
 		pngname = path + serviceName + ".png"
 		if fileExists(pngname):
@@ -127,23 +91,6 @@ def _implicita_om_din_index(dosar):
 	return ""
 
 
-# PRF0212A (02.12.2026): imaginea implicita a temei (picon_default.png, picon_default_tv/radio.png) aflata o singura data
-# pentru toate casetele, nu de fiecare caseta noua: ecranul de rezumat facut la fiecare deschidere a listei de canale o
-# cauta din nou pe disc (resolveFilename + fileExists, ~5 % din deschiderea listei pe ZGEMMA H8.2H Plus .129, profil la
-# 5 ms). {cheie: cale}; cheia are tema si scara ei (o tema sau o marime de ecran schimbata da alta cheie). Siglele omului
-# (default_om) raman pe caseta, cu indexul lor din memorie, ca inainte.
-_IMPLICITE_TEMA = {}
-
-
-def _cheieTema(nume):
-	try:
-		import skin
-		scara = getattr(skin, "_scaraHds", [None])
-		return (nume, getattr(skin, "currentPrimarySkin", None), id(scara[0]) if scara else None)
-	except Exception:
-		return (nume, None, None)
-
-
 def _anunta(r):
 	"""Sigla s-a aratat sau s-a ascuns: vecinii ei (Components/HdsPiconBare) la locul lor."""
 	try:
@@ -162,7 +109,6 @@ class Picon(Renderer):
 		self.nameCache = { }
 		self.pngname = ""
 		self.perType = False
-		self.hdsContext = "general"
 		# vecini: textul atributului de skin (Components/HdsPiconBare); hdsAre: se vede acum o sigla in caseta (gasita
 		# pentru canal sau picon_default al omului); hdsAdevarata: sigla gasita pentru canal (ticul indexului o cauta
 		# cat timp e False); hdsImplicitaOm: imaginea data de implicita() vine din dosarele de sigle ale omului
@@ -196,67 +142,25 @@ class Picon(Renderer):
 			else:
 				attribs.append((attrib,value))
 		self.skinAttributes = attribs
-		# Desktopul LCD are prioritate fata de numele rendererului. Un derivat folosit
-		# pe bara televizorului urmeaza bara, nu numele clasei sale.
-		clase = {c.__name__ for c in type(parent).__mro__}
-		try:
-			lcd = desktop.getStyleID() != 0
-		except (AttributeError, TypeError):
-			lcd = False
-		mod = getattr(self, "mode", "")
-		if lcd:
-			self.hdsContext = "general"
-		elif mod == "channelselection" or "ChannelSelectionBase" in clase:
-			self.hdsContext = "lista"
-		elif mod == "infobar" or self.vecini or any(n.startswith("InfoBar") for n in clase):
-			self.hdsContext = "bara"
-		else:
-			self.hdsContext = "general"
 		rez = Renderer.applySkin(self, desktop, parent)
 		# sigla potrivita in caseta (blitScale), oricat de mare e fisierul
 		try:
 			self.instance.setScale(1)
 		except Exception as e:
 			print("[Picon] potrivirea in caseta: %s" % e)
-		if getattr(self, "source", None) is not None:
-			self.changed((self.CHANGED_DEFAULT,))
 		return rez
-
-	def hdsSiglePornite(self):
-		if not sigle_pornite():
-			return False
-		try:
-			from Components.HdsListaSetari import sigleContext
-			return sigleContext(self.hdsContext)
-		except ImportError:
-			return True
 
 	GUI_WIDGET = ePixmap
 
 	def changed(self, what):
 		if self.instance:
-			pornite = self.hdsSiglePornite()
-			if not pornite and self.hdsSigleCeas is not None:
-				self.hdsSigleCeas.stop()
-			if not pornite and sigle_pornite() and self.hdsContext in ("bara", "lista"):
-				self.hdsSref = ""
-				self.hdsAdevarata = self.hdsImplicitaOm = False
-				self.instance.hide()
-				if self.hdsAre:
-					self.hdsAre = False
-					_anunta(self)
-				return
-			if pornite and getattr(self, "suspended", False):
-				return
-			if pornite and self.hdsContext in ("bara", "lista") and getattr(self, "visible", True):
-				self.instance.show()
 			pngname = ""
 			sref = ""
 			self.hdsSref = ""
 			if what[0] != self.CHANGED_CLEAR:
 				sref = self.source.text or ""
 				self.hdsSref = sref
-				if pornite:
+				if sigle_pornite():
 					try:
 						from Components import HdsIptvSigle
 						HdsIptvSigle.cereReferinte([sref])
@@ -264,7 +168,7 @@ class Picon(Renderer):
 							from enigma import eTimer
 							self.hdsSigleCeas = eTimer()
 							self.hdsSigleCeas.callback.append(self.hdsSigleTic)
-						self.hdsSigleCeas.start(1500, False)
+							self.hdsSigleCeas.start(1500, False)
 					except Exception:
 						pass
 					pngname = cauta_sigla(sref, self.path)
@@ -273,12 +177,6 @@ class Picon(Renderer):
 			if pngname == "": # no picon for service found
 				pngname = self.implicita(sref)
 				are = self.hdsImplicitaOm
-				# Pe discul rapid rezultatul poate sosi in timpul pregatirii imaginii implicite.
-				if sref and pornite:
-					gata = cauta_sigla(sref, self.path)
-					if gata:
-						pngname, are = gata, True
-						self.hdsAdevarata = True
 			if self.pngname != pngname:
 				if pngname.lower().endswith(".jpg"):
 					from enigma import loadJPG
@@ -299,16 +197,13 @@ class Picon(Renderer):
 					_anunta(self)
 
 	def hdsSigleTic(self):
-		if not self.hdsSiglePornite() or getattr(self, "suspended", False):
-			return
 		try:
 			from Components import HdsIptvSigle
-			generatie = (generatie_sigle(), HdsIptvSigle.generatie(), _PiconResolver.revizie_fundal())
+			generatie = (generatie_sigle(), HdsIptvSigle.generatie())
 			if generatie != self.hdsSigleGeneratie:
-				veche = self.hdsSigleGeneratie
 				self.hdsSigleGeneratie = generatie
-				if isinstance(veche, tuple) and veche[:2] != generatie[:2]:
-					self.nameCache.clear()
+				self.nameCache.clear()
+				self.pngname = ""
 				self.changed((self.CHANGED_DEFAULT,))
 				return
 		except Exception:
@@ -320,7 +215,7 @@ class Picon(Renderer):
 		canalului. Numai memorie: fara cautare, fara fileExists, fara changed(); se incarca o singura data sigla gasita
 		(indexul are numai dosare locale)."""
 		try:
-			if self.hdsAdevarata or not self.instance or not self.hdsSref or sigla_din_index is None or not self.hdsSiglePornite():
+			if self.hdsAdevarata or not self.instance or not self.hdsSref or sigla_din_index is None or not sigle_pornite():
 				return
 			revizie = revizie_index()
 			if revizie != self.hdsIndexRevizie:
@@ -354,9 +249,9 @@ class Picon(Renderer):
 
 	def onShow(self):
 		Renderer.onShow(self)
-		if self.hdsSigleCeas is not None and self.hdsSiglePornite():
+		if self.hdsSigleCeas is not None:
 			self.hdsSigleCeas.start(1500, False)
-		self.changed((self.CHANGED_DEFAULT,))
+		self.hdsSigleTic()
 
 	def onHide(self):
 		Renderer.onHide(self)
@@ -378,18 +273,14 @@ class Picon(Renderer):
 			cheie = "default_" + fel
 			png = self.nameCache.get(cheie)
 			if png is None:
-				tema = _cheieTema(cheie)
-				png = _IMPLICITE_TEMA.get(tema)
-				if png is None:
-					tmp = resolveFilename(SCOPE_CURRENT_SKIN, "picon_default_%s.png" % fel)
-					png = tmp if fileExists(tmp) else ""
-					_IMPLICITE_TEMA[tema] = png
+				tmp = resolveFilename(SCOPE_CURRENT_SKIN, "picon_default_%s.png" % fel)
+				png = tmp if fileExists(tmp) else ""
 				self.nameCache[cheie] = png
 			if png:
 				return png
-		if self.hdsSiglePornite():
+		if sigle_pornite():
 			pngname = self.nameCache.get("default_om")
-			if not pngname:
+			if pngname is None:
 				pngname = self.findPicon("picon_default")
 				self.nameCache["default_om"] = pngname
 			if not pngname:
@@ -402,10 +293,6 @@ class Picon(Renderer):
 				self.hdsImplicitaOm = True
 				return pngname
 		pngname = self.nameCache.get("default", "")
-		if pngname == "":
-			pngname = _IMPLICITE_TEMA.get(_cheieTema("default"), "")
-			if pngname:
-				self.nameCache["default"] = pngname
 		if pngname == "": # no default yet in cache..
 			tmp = resolveFilename(SCOPE_CURRENT_SKIN, "picon_default.png")
 			if fileExists(tmp):
@@ -419,16 +306,11 @@ class Picon(Renderer):
 			else:
 				pngname = resolveFilename(SCOPE_SKIN_IMAGE, "skin_default/picon_default.png")
 			self.nameCache["default"] = pngname
-			_IMPLICITE_TEMA[_cheieTema("default")] = pngname
 		return pngname
 
 	def findPicon(self, serviceName):
-		return _PiconResolver.cauta_sigla_fundal("", self.path, fisier=serviceName)
-
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
-try:
-	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
-except ImportError:
-	pass
-else:
-	_hdsLeagaMasuratori(globals(), ['Picon.__init__'])
+		for path in dosare_sigle(self.path):
+			pngname = path + serviceName + ".png"
+			if fileExists(pngname):
+				return pngname
+		return ""

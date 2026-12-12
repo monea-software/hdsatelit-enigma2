@@ -11,7 +11,7 @@ from enigma import eListboxPythonMultiContent, eListbox, iServiceInformation, eS
 from Tools.Transponder import ConvertToHumanReadable
 import os
 # HDSatelit: randurile celor patru pagini (Serviciu, PID-uri, Multiplex, Stare tuner) si formatarea lor stau in
-# Components/HdsInformatiiCanal.py, aceleasi pentru acest ecran si pentru pagina web /channel-information
+# Components/HdsInformatiiCanal.py, aceleasi pentru acest ecran si pentru pagina web /informatii-canal
 # (Plugins/Extensions/HdsWebControl/canal_info_web.py). Aici raman desenul listei, getReceiverConnectionInfo si numele
 # receptorului, date componentei ca argumente.
 from Components import HdsInformatiiCanal as H
@@ -183,7 +183,7 @@ class ServiceInfo(Screen):
 	def __init__(self, session, serviceref=None):
 		Screen.__init__(self, session)
 		self.skinName = ["ServiceInfo", "ServiceInfoSimple"]
-		self.setTitle(_("Channel Information"))
+		self.setTitle(_("Service info"))
 
 		self["actions"] = ActionMap(["OkCancelActions", "ColorActions"],
 		{
@@ -202,7 +202,6 @@ class ServiceInfo(Screen):
 			directii[s + "Up"] = self._nimic
 		self["directii"] = ActionMap(["DirectionActions"], directii, -1)
 
-		self.serviceref = serviceref
 		if serviceref:
 			self.type = TYPE_TRANSPONDER_INFO
 			self["red"] = Label()
@@ -266,8 +265,7 @@ class ServiceInfo(Screen):
 		self.fillList(Labels)
 
 	def getTransponderLabels(self, frontendDataOrg):
-		# LAN0112A: deschis din lista de canale (MENU > informatiile canalului), referinta e a canalului ales, nu a celui redat
-		ref = getattr(self, "serviceref", None) or self.session.nav.getCurrentlyPlayingServiceReference()
+		ref = self.session.nav.getCurrentlyPlayingServiceReference()
 		refstr = ref.toString() if ref else ""
 		return H.randuriTransponder(frontendDataOrg, refstr, getReceiverConnectionInfo(), ConvertToHumanReadable)
 

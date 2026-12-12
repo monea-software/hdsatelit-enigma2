@@ -29,39 +29,6 @@ _DECAPSULATOR = re.compile(r'^https?://' + _GAZDE + r':9999/(.+)$', re.I)
 _DABSTREAMER = re.compile(r'^https?://[^/:]+:%d/(.+)$' % PORT_DABSTREAMER, re.I)
 
 
-def adresa_decapsulator(text):
-    """Gazda locala ceruta explicit de URL-ul 9999, fara disc sau retea."""
-    parti = str(text or '').split(':')
-    if len(parti) < 11:
-        return None
-    m = re.match(r'^https?://(0\.0\.0\.0|localhost|127\.0\.0\.[12]):9999/', _fara_cod(parti[10]), re.I)
-    return m.group(1).lower() if m else None
-
-
-def decapsulator_local(text, radacina='/'):
-    """URL-ul explicit 9999 ramane al utilizatorului cat exista un listener pe adresa lui.
-
-    Citim numai tabela TCP a nucleului, fara conectare HTTP sau configurari.
-    Nu presupunem ca un port deschis dovedeste identitatea vreunui feed.
-    """
-    import os
-    gazda = adresa_decapsulator(text)
-    if not gazda:
-        return False
-    adresa = '0200007F' if gazda == '127.0.0.2' else '0100007F'
-    try:
-        with open(os.path.join(radacina, 'proc/net/tcp')) as f:
-            for rand in f:
-                c = rand.split()
-                if len(c) > 3 and c[3] == '0A':
-                    ip, _, port = c[1].partition(':')
-                    if port.upper() == '270F' and ip.upper() in ('00000000', adresa):
-                        return True
-    except (IOError, OSError):
-        pass
-    return False
-
-
 def _int16(v):
     try:
         return int(v, 16)
@@ -169,8 +136,6 @@ def t2_din_ref(text, lista, servicii):
     apoi cele de pe stb). None altfel.
     Without an exact match, the forms that do not carry the real multiplex ids (TSID 0x3157 + ONID = T2-MI PID, or
     TSID = MHz + ONID = orbital position) are matched by PID / frequency / position and SID (_t2_dupa_forma)."""
-    if decapsulator_local(text):
-        return None
     parti = str(text or '').split(':')
     if len(parti) < 11 or parti[0] not in ('1', '4097', '5001', '5002'):
         return None
@@ -185,19 +150,12 @@ def t2_din_ref(text, lista, servicii):
     if not sid:
         return None
     nume = ':'.join(parti[11:])
-    feeduri = _t2_cu_identitate(_feeduri_t2(lista, servicii), m.group(1), _int16(parti[6]),
-                              onid if tsid == TSID_DECAPSULATOR else None)
+    feeduri = _feeduri_t2(lista, servicii)
     # 1. exact SID/TSID/ONID among the learned programs (receiver, then stb), then those shipped in the list
-    exacte = []
     for f, _tp, posturi in feeduri:
         for s in posturi:
             if _ids(s) == (sid, tsid, onid):
-                exacte.append(f)
-                break
-    if exacte:
-        if len(exacte) != 1:
-            return None
-        return exacte[0], {'sid': sid, 'tsid': tsid, 'onid': onid, 'tip': tip or 1, 'nume': nume}
+                return f, {'sid': sid, 'tsid': tsid, 'onid': onid, 'tip': tip or 1, 'nume': nume}
     # 2. lists built for other decapsulators do not carry the real TSID/ONID of the T2 multiplex:
     #    TSID 0x3157 + ONID = T2-MI PID (ciefp form), the frequency often in the path (krrt/12285krrt801);
     #    TSID = frequency in MHz + ONID = orbital position (krrt/12285krrt800 as 1:0:1:3:2FFD:EB:...).
@@ -210,38 +168,6 @@ def t2_din_ref(text, lista, servicii):
 
 TSID_DECAPSULATOR = 0x3157
 _MHZ_IN_CALE = re.compile(r'(?<!\d)(\d{4,5})(?!\d)')
-
-
-def _t2_cu_identitate(feeduri, cale, ns=None, pid_hint=None):
-    """Constrangerile explicite din URL/referinta preced SID-ul si numele."""
-    cale_frecventa = re.sub(r'(?:mis|plp|pid)[_-]?\d+', '', cale, flags=re.I)
-    frecvente = [int(x) for x in _MHZ_IN_CALE.findall(cale_frecventa)
-                 if int(x) != pid_hint and (10698 <= int(x) <= 12752 or 3398 <= int(x) <= 4202)]
-    campuri = {}
-    for cheie in ('mis', 'plp', 'pid'):
-        valori = set(int(x) for x in re.findall(cheie + r'[_-]?(\d+)(?!\d)', cale, re.I))
-        if len(valori) > 1:
-            return []
-        if valori:
-            campuri[cheie] = valori.pop()
-    poz = (ns >> 16) & 0xFFFF if ns and 0 < (ns >> 16) < 3600 else None
-    rez = []
-    for f, tp, posturi in feeduri:
-        try:
-            if poz is not None and int(tp.get('pozitie')) != poz:
-                continue
-            if frecvente and not any(_aproape(tp, mhz) for mhz in frecvente):
-                continue
-            if 'mis' in campuri and _int_sau(tp.get('is_id')) != campuri['mis']:
-                continue
-            if 'plp' in campuri and int(f.get('plp') or 0) != campuri['plp']:
-                continue
-            if 'pid' in campuri and _int_sau(f.get('pid')) != campuri['pid']:
-                continue
-        except (TypeError, ValueError):
-            continue
-        rez.append((f, tp, posturi))
-    return rez
 
 
 def _ids(s):
@@ -340,10 +266,7 @@ def _t2_dupa_forma(feeduri, cale, sid, tsid, onid, nume):
             # MHz/position form: no PID, and two multiplexes of one transponder can share SIDs; without a name the
             # SID proves nothing
             ramase.append((f, posturi))
-    bune = potrivite + fara_nume
-    if len(bune) > 1:
-        return None
-    for f, s in bune:
+    for f, s in potrivite + fara_nume:
         return f, (int(s.get('tsid')), int(s.get('onid')), _int_sau(s.get('tip')))
     if len(ramase) != 1:
         if len(cand) != 1:

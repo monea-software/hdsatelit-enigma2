@@ -64,7 +64,7 @@ def listePredefinite(plugin=None):
 
 def implicit():
 	return {"activ": "da", "interval_refresh": INTERVAL_IMPLICIT, "url_uri": [], "predefinite": [], "tara": "",
-		"regiune": "", "liste_oprite": [], "liste_puse": [], "rezerva": "da", "toate_tarile": "da", "liste_proba": "da", "rtl_italia": "nu", "mediaset_locale": "nu", "liste_publice": "nu"}
+		"regiune": "", "liste_oprite": [], "liste_puse": [], "rezerva": "da", "toate_tarile": "da", "liste_proba": "da"}
 
 
 def taraReceptorului():
@@ -139,21 +139,12 @@ def citeste(cale=None, tara_receptorului=None):
 					config["rezerva"] = val.lower()
 				elif cheie == "toate_tarile":
 					config["toate_tarile"] = val.lower()
-				elif cheie == "liste_publice":
-					config["liste_publice"] = val.lower()
-				elif cheie == "rtl_italia":
-					config["rtl_italia"] = val.lower()
-				elif cheie == "mediaset_locale":
-					config["mediaset_locale"] = val.lower()
 				elif cheie == "liste_proba":
 					config["liste_proba"] = val.lower()
 	except (IOError, OSError) as eroare:
 		print("[HdsDvbISetari] citirea %s: %s" % (cale, eroare))
 	if not scrisa:
 		_cuTaraReceptorului(config, tara_receptorului)
-	from Components import HdsDvbIItalia as Italia
-	for cheie in ("url_uri", "liste_oprite", "liste_puse"):
-		config[cheie] = list(dict.fromkeys(Italia.adresaActuala(a) for a in config.get(cheie, [])))
 	if cale == CALE_CONFIG:
 		_memoreaza(config)
 	return config
@@ -196,7 +187,6 @@ def _scrie(config, cale=None, plugin=None):
 		linii.append("url = %s" % url)
 	linii += [
 		"# tara = codul tarii (3 litere, ca DEU) din registrele DVB-I; listele ei se iau singure",
-		"# ITA: Italia Internet este lista inclusa in imagine; lista nationala retrasa nu se mai descarca.",
 		"tara = %s" % config.get("tara", ""),
 		"# regiune = regiunea din lista (numerotarea canalelor dupa tabelul ei)",
 		"regiune = %s" % config.get("regiune", ""),
@@ -206,10 +196,6 @@ def _scrie(config, cale=None, plugin=None):
 		"toate_tarile = %s" % config.get("toate_tarile", "da"),
 		"# liste_proba = da / nu: si listele de proba ale registrelor, din toate tarile (DVI2)",
 		"liste_proba = %s" % config.get("liste_proba", "da"),
-		"rtl_italia = %s" % ("da" if rtlItaliaPornit(config) else "nu"),
-		"mediaset_locale = %s" % ("da" if mediasetLocalePornit(config) else "nu"),
-
-		"liste_publice = %s" % ("da" if publicePornit(config) else "nu"),
 		"# lista_oprita / lista_pusa = listele tarii scoase sau adaugate de mana (cate un rand)",
 	]
 	for url in config.get("liste_oprite", []):
@@ -252,9 +238,9 @@ def numarListe(config, registru=None):
 	return len(adreseDeDescarcat(config, registru))
 
 
-def textStare(config, registru=None):
+def textStare(config):
 	"""Randul de stare de pe televizor: "DVB-I: ACTIV | Liste: 2"."""
-	return _("DVB-I: %s | Liste: %d") % (_("ACTIV") if esteActiv(config) else _("INACTIV"), numarListe(config, registru))
+	return _("DVB-I: %s | Liste: %d") % (_("ACTIV") if esteActiv(config) else _("INACTIV"), numarListe(config))
 
 
 def comutaActiv(config):
@@ -279,8 +265,6 @@ def urlBun(url):
 	"""O adresa proprie: http:// sau https://, fara spatii si fara caractere de control (fisierul are un rand pe adresa)."""
 	if not url or len(url) > MAX_URL:
 		return False
-	if url in ("hds:italia-internet", "hds:rtl-italia", "hds:mediaset-locale"):
-		return True
 	if not url.startswith(("http://", "https://")):
 		return False
 	return not any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url)
@@ -289,9 +273,6 @@ def urlBun(url):
 def adaugaUrl(config, url):
 	"""Albastru pe televizor (Adauga URL). -> (reusit, mesaj)."""
 	url = (url or "").strip()
-	# ADR0512A: „http//gazda/lista”, „htp://”, „gazda/lista” fara schema se corecteaza singure (Components/HdsAdresa.py)
-	from Components import HdsAdresa
-	url = HdsAdresa.pentruCamp(url, urlBun)
 	if not urlBun(url):
 		# 0.6.2: "adresa" (text deja tradus), ca pagina web; urlBun refuza si spatiile
 		return False, _("Adresa trebuie să înceapă cu http:// sau https:// și să nu aibă spații sau semne speciale.")
@@ -330,7 +311,7 @@ def _registru(registru=None):
 	if registru is not None:
 		return registru
 	from Components import HdsDvbIRegistru
-	return HdsDvbIRegistru.cuListeLocale(HdsDvbIRegistru.incarca())
+	return HdsDvbIRegistru.incarca()
 
 
 def _R():
@@ -486,29 +467,6 @@ def comutaProba(config):
 	config["liste_proba"] = "nu" if probaPornit(config) else "da"
 
 
-def rtlItaliaPornit(config):
-	return str(config.get("rtl_italia", "nu")).lower() in ("da", "yes", "1", "true")
-
-
-def comutaRtlItalia(config):
-	config["rtl_italia"] = "nu" if rtlItaliaPornit(config) else "da"
-
-
-def mediasetLocalePornit(config):
-	return str(config.get('mediaset_locale', 'nu')).lower() in ('da', 'yes', '1', 'true')
-
-
-def comutaMediasetLocale(config):
-	config['mediaset_locale'] = 'nu' if mediasetLocalePornit(config) else 'da'
-
-def publicePornit(config):
-	return str(config.get("liste_publice", "nu")).lower() in ("da", "yes", "1", "true")
-
-
-def comutaPublice(config):
-	config["liste_publice"] = "nu" if publicePornit(config) else "da"
-
-
 def listeleAltorTari(config, registru=None):
 	"""[{"adresa", "lista", "furnizor", "tara", "proba"}]: listele din registre care nu sunt ale tarii alese (si nici
 	scoase de om; DVI2: si cele de proba, cat liste_proba e pornit), cu tara grupei (prima tara tinta; "" = fara tara),
@@ -520,8 +478,6 @@ def listeleAltorTari(config, registru=None):
 	cu_proba = probaPornit(config)
 	rez = []
 	for l in _registru(registru).get("liste", []):
-		if l.get("suplimentara") and not publicePornit(config):
-			continue
 		if (l.get("proba") and not cu_proba) or l["adresa"] in oprite:
 			continue
 		tinte = [t.upper() for t in l.get("tari", [])]
@@ -550,14 +506,9 @@ def grupeAdrese(config, registru=None):
 	return rez
 
 
-def tariDinRegistre(registru=None, config=None):
-	"""[(cod, cate liste, cate nu sunt de proba)] din raspunsul tinut minte al registrelor. REP0112A (G6): cu "Include
-	listele publice suplimentare DVB-I" pe Nu (din fabrica; si fara config) numai listele care nu sunt suplimentare, aceeasi
-	regula ca listeleTarii si adreseDeDescarcat: tarile si numerele sunt ale listelor folosite, ca in 0.8.0"""
-	liste = _registru(registru).get("liste", [])
-	if not publicePornit(config if config is not None else implicit()):
-		liste = [l for l in liste if not l.get("suplimentara")]
-	return _R().tari(liste)
+def tariDinRegistre(registru=None):
+	"""[(cod, cate liste, cate nu sunt de proba)] din raspunsul tinut minte al registrelor"""
+	return _R().tari(_registru(registru).get("liste", []))
 
 
 def seteazaTara(config, tara):
@@ -591,8 +542,6 @@ def listeleTarii(config, registru=None):
 	cu_proba = probaPornit(config)
 	rez = []
 	for l in liste:
-		if l.get("suplimentara") and not publicePornit(config):
-			continue
 		proba = bool(l.get("proba"))
 		# DVI2: cu liste_proba pornit (din fabrica) si cele de proba sunt alese pana le scoate omul; oprit, ca inainte:
 		# numai cele puse de mana (lista_pusa)
@@ -634,13 +583,7 @@ def adreseDeDescarcat(config, registru=None, plugin=None):
 			rez += [l["adresa"] for l in listeleAltorTari(config, registru)]
 		except Exception as eroare:
 			print("[HdsDvbISetari] listele celorlalte tari: %s" % eroare)
-	if config.get("tara") == "ITA" and rtlItaliaPornit(config):
-		from Components import HdsDvbIItalia as Italia
-		if Italia.ADRESA not in rez:
-			rez.append(Italia.RTL_ADRESA)
 	bifate = set(config.get("predefinite", []))
-	if config.get('tara') == 'ITA' and mediasetLocalePornit(config):
-		rez.append('hds:mediaset-locale')
 	rez += [a for c, _d, a, _t in listePredefinite(plugin) if c in bifate]
 	rez += list(config.get("url_uri", []))
 	vazute = set()
@@ -718,16 +661,16 @@ def cheieNume(text):
 	return ("".join(c for c in t if not unicodedata.combining(c)).lower(), text or "")
 
 
-def tariOrdonate(registru=None, config=None):
-	"""[(cod, nume, cate liste, cate nu sunt de proba)] in ordinea numelui (in limba aleasa); config ca la tariDinRegistre"""
-	rez = [(cod, numeTara(cod), n, reale) for cod, n, reale in tariDinRegistre(registru, config)]
+def tariOrdonate(registru=None):
+	"""[(cod, nume, cate liste, cate nu sunt de proba)] in ordinea numelui (in limba aleasa)"""
+	rez = [(cod, numeTara(cod), n, reale) for cod, n, reale in tariDinRegistre(registru)]
 	rez.sort(key=lambda x: cheieNume(x[1]))
 	return rez
 
 
 def tariVecine(config, pas, registru=None):
 	"""tara de dinainte (pas -1) sau de dupa (pas +1) in ordinea numelor; dupa ultima vine "nicio tara" ("")"""
-	coduri = [""] + [c for c, _n, _a, _b in tariOrdonate(registru, config)]
+	coduri = [""] + [c for c, _n, _a, _b in tariOrdonate(registru)]
 	tara = config.get("tara", "")
 	i = coduri.index(tara) if tara in coduri else 0
 	return coduri[(i + pas) % len(coduri)]
@@ -813,18 +756,6 @@ def rezumatEcran(config, registru=None, stare=None, reincarcare=None, acum=None)
 		return "slab", _("DVB-I oprit"), _("Listele nu se mai descarcă. Pornește DVB-I din Adrese puse de mână (avansat).")
 	if reincarcare.get("in_curs"):
 		return "chihlimbar", _("Se reîncarcă listele DVB-I..."), _("Listele se descarcă acum de pe internet.")
-	if tara == "ITA":
-		from Components import HdsDvbIItalia as Italia
-		alte_italiene = [l for l in listeleTarii(config, registru) if l["adresa"] != Italia.ADRESA and not l["proba"]]
-		if not alte_italiene and Italia.ADRESA in adreseDeDescarcat(config, registru):
-			return "chihlimbar", Italia.NUME, _(Italia.MESAJ)
-	ale_tarii = set(l["adresa"] for l in listeleTarii(config, registru) if l["aleasa"]) if tara else set()
-	rezultate_tara = dict((l.get("adresa"), l) for l in liste if l.get("adresa") in ale_tarii)
-	if ale_tarii and ale_tarii == set(rezultate_tara) and all(
-			not l.get("ok") and l.get("cod") in (404, 410) for l in rezultate_tara.values()):
-		return "chihlimbar", _("Your country currently has no public DVB-I list"), _(
-			"All selected lists for this country have been removed from their servers (HTTP 404/410). "
-			"The receiver checks again automatically. Previously saved channels are kept.")
 	if not tara and not adreseDeDescarcat(config, registru):
 		return "slab", _("Nicio țară aleasă"), _("Alege țara: listele ei de canale se iau singure din registrele DVB-I și se actualizează din oră în oră.")
 	if tara and not adreseDeDescarcat(config, registru):
@@ -859,7 +790,7 @@ def textIncercari(rez, incercare=None):
 	text = _("Canalele încercate din casă: merg %d, oprite pentru țara ta %d, adrese moarte %d, fără răspuns %d") % (
 		rez.get("merge", 0), rez.get("oprit_tara", 0), rez.get("adresa_moarta", 0), rez.get("nu_raspunde", 0))
 	if rez.get("drm"):
-		# DRM1: criptate cu DRM (Components/HdsDvbIIncercare.DRM); raman in lista de canale cu eticheta lor (DVI2)
+		# DRM1: criptate cu DRM (Components/HdsDvbIIncercare.DRM), ascunse din lista de canale
 		text += ". " + _("Protejate (DRM), pe care receptorul nu le poate decripta: %d") % rez["drm"]
 	return text
 
@@ -880,15 +811,15 @@ def numarAscunse(stare=None):
 def textAscunse(stare=None):
 	"""EPG2: fraza din explicatia randului incercarilor: canalele care nu merg din casa nu apar in lista de canale pana
 	merg din nou, clipurile si imaginile de proba nu intra deloc; cu numerele de acum. DVI2 (Eduard 26.11.2026 17:34-17:36,
-	"nu ascunzi nimic"): cele oprite pentru tara (se pornesc cu VPN-ul) si cele cu DRM raman in lista, cu eticheta lor.
-	DRL0412A: si de ce cele cu DRM nu se pot reda (TEXT_DRM_LICENTA, scurt; mesajul de la pornire are explicatia intreaga)"""
+	"nu ascunzi nimic"): cele oprite pentru tara (se pornesc cu VPN-ul) si cele cu DRM (PlayReady, se vor putea reda mai
+	tarziu, DRM2) raman in lista, cu eticheta lor"""
 	ascunse, scoase = numarAscunse(stare)
 	text = _("Canalele blocate pentru țara ta și cele protejate (DRM) rămân în lista de canale, cu eticheta lor: pe cele "
 		"blocate le poți porni cu VPN-ul. Cele cu adresă moartă sau fără răspuns nu apar până merg din nou; clipurile și "
 		"imaginile de probă din liste nu intră deloc.")
 	if ascunse or scoase:
 		text += " " + _("Acum ascunse: %d, scoase: %d.") % (ascunse, scoase)
-	return text + " " + _(TEXT_DRM_LICENTA)
+	return text
 
 
 def textFaraRegistre(raspuns):
@@ -917,10 +848,6 @@ def canaleLista(stare, adresa):
 # pagina web spun la fiecare lista de cand nu raspunde si cand se incearca din nou. Datele vin din aceeasi stare ca a
 # pluginului (pluginul._surse()): o a doua citire a fisierului ar ramane in urma, pentru ca starea se citeste o data.
 TEXT_SEMN_NU_RASPUNDE = N_("nu răspunde")
-# DRL0412A: de ce canalele protejate nu se pot reda, scurt, in explicatia randului
-# incercarilor (textAscunse) si in nota paginii web /dvb-i (HdsWebControl/internet_web.py); explicatia intreaga e in
-# mesajul de la pornirea canalului (Components/HdsFilmRedare.TXT_DRM_LICENTA)
-TEXT_DRM_LICENTA = N_("Canalele protejate (DRM) nu se pot reda pe receptor: de obicei, licența lor PlayReady este contra cost și se dă numai producătorilor de receptoare.")
 
 
 def _surse(plugin=None):
@@ -999,16 +926,6 @@ R_LISTA = "lista"
 R_REZERVA = "rezerva"
 R_TOATE = "toate_tarile"
 R_PROBA = "liste_proba"
-R_RTL = "rtl_italia"
-R_MEDIASET = 'mediaset_locale'
-TEXT_MEDIASET = N_('Include Mediaset din listele mele')
-AJUTOR_MEDIASET = N_('Da: folosește cele patru canale Mediaset publice deja existente în listele receptorului. Nu adaugă conturi, parole sau adrese de mână. Este o completare locală, separată de lista națională DVB-I.')
-
-R_PUBLIC = "liste_publice"
-TEXT_PUBLIC = N_("Include listele publice suplimentare DVB-I")
-AJUTOR_PUBLIC = N_("Adaugă listele publicate în registrul DVB, inclusiv 3Cat, radiourile Get Me Radio și listele de demonstrație disponibile. Siglele vin direct de la sursele din liste. Disponibilitatea canalelor depinde de furnizor și de țară.")
-TEXT_RTL = N_("Include și canalele RTL Italia")
-AJUTOR_RTL = N_("Adaugă în buchetul DVB-I cele nouă canale RTL din surse oficiale de internet, când țara aleasă este Italia. Sunt o completare, separată de lista națională DVB-I; dacă Italia Internet este deja aleasă, canalele apar o singură dată.")
 R_INCERCARI = "incercari"
 R_AVANSAT = "avansat"
 R_INCHIDE = "inchide"
@@ -1034,9 +951,6 @@ def randuriSetari(config, registru=None, stare=None, rez=None, incercare=None, s
 		elif l["proba"]:
 			text += " (%s)" % _("listă de probă")
 		expl = _("OK scoate sau pune lista. Furnizor: %s.") % (l["furnizor"] or "?")
-		if l["adresa"] == "hds:italia-internet":
-			from Components import HdsDvbIItalia as Italia
-			expl += " " + _(Italia.MESAJ)
 		if l["proba"]:
 			expl += " " + _("Listă de probă a registrului: canalele ei pot să nu meargă.")
 		nu = textNuRaspunde(l["adresa"], surse, acum) if l["aleasa"] and surse is not None else ""
@@ -1044,11 +958,6 @@ def randuriSetari(config, registru=None, stare=None, rez=None, incercare=None, s
 			text += " · %s" % _(TEXT_SEMN_NU_RASPUNDE)
 			expl = "%s %s" % (nu, expl)
 		r.append((text, R_LISTA, l["adresa"], expl, bool(l["aleasa"])))
-	if config.get("tara") == "ITA":
-		r.append(('%s: %s' % (_(TEXT_MEDIASET), _('da') if mediasetLocalePornit(config) else _('nu')),
-			R_MEDIASET, None, _(AJUTOR_MEDIASET), None))
-		r.append(("%s: %s" % (_(TEXT_RTL), _("da") if rtlItaliaPornit(config) else _("nu")),
-			R_RTL, None, _(AJUTOR_RTL), None))
 	alte = listeleAltorTari(config, registru) if config.get("tara") and toateTarilePornit(config) else []
 	n_alte = len(alte)
 	text = "%s %s" % (_("Liste din toate țările:"), (_("da") + (" · %s %d" % (_("liste:"), n_alte) if n_alte else ""))
@@ -1067,8 +976,6 @@ def randuriSetari(config, registru=None, stare=None, rez=None, incercare=None, s
 	if nu_alte:
 		text += " · %s %d" % (_(TEXT_SEMN_NU_RASPUNDE) + ":", len(nu_alte))
 		expl += " " + " ".join(nu_alte)
-	r.append(("%s: %s" % (_(TEXT_PUBLIC), _("da") if publicePornit(config) else _("nu")),
-		R_PUBLIC, None, _(AJUTOR_PUBLIC), None))
 	r.append((text, R_TOATE, None, expl, None))
 	r.append(("%s %s" % (_("Și listele de probă:"), _("da") if probaPornit(config) else _("nu")), R_PROBA, None,
 		_("OK pornește sau oprește. Listele de probă ale registrelor, din toate țările, intră și ele: canalele lor pot să "
@@ -1076,7 +983,7 @@ def randuriSetari(config, registru=None, stare=None, rez=None, incercare=None, s
 	r.append(("%s %s" % (_("Trecere singură pe internet când satelitul nu se recepționează:"),
 		_("da") if rezervaPornita(config) else _("nu")), R_REZERVA, None,
 		_("Când satelitul unui canal nu se recepționează, imaginea vine singură de pe internet, dacă lista are canalul; se întoarce pe satelit când semnalul revine.") + " " +
-		_("The same option is in Menu > Settings > Channel list settings: \"When a channel fails to start, automatically switch to the station's DVB-I source\". It is enabled by default and independent of switching to another channel with the same name."), None))
+		_("Aceeași alegere se găsește în Meniu > Setări > Setări listă de canale: „Când canalul nu pornește, treci singur pe sursa DVB-I a postului”. Este pornită din fabrică și independentă de trecerea pe alt canal cu același nume."), None))
 	r.append((textIncercari(rez or {}, incercare), R_INCERCARI, None,
 		_("OK încearcă din nou toate canalele, din casa ta. Cele oprite pentru țara ta se pot vedea cu VPN-ul receptorului pornit.")
 		+ " " + textAscunse(stare), None))

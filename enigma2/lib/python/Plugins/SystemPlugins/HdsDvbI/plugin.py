@@ -61,16 +61,6 @@ USER_AGENT           = 'HDSatelit/%s DVB-I/1.0 (hdsatelit.com)' % VERSIUNE
 TIMP_FETCH           = 15.0
 MAX_LISTA            = 4 * 1024 * 1024
 INTERVAL_REFRESH_SEC = 3600   # 1 ora
-# PRF0212A (02.12.2026, ZGEMMA H8.2H Plus .129): prima reincarcare de dupa pornire astepta numai 10 s, deci firul ei lua
-# 23-50 % din procesor (si lacatul Python) chiar cat interfata isi construia ecranele (30-90 s de la pornirea ei); API-ul
-# web venea la 83-90 s. Acum: cel putin PRIMA_MIN_S, apoi pana spune sessionstart ca interfata e gata (_INTERFATA_GATA:
-# bara canalului facuta, un canal pornit sau standby, bucla principala la timp de LA_RAND ori la rand), dar nu mai mult de
-# PRIMA_MAX_S (receptor fara canale, interfata care nu ajunge la bara). Lista si canalele DVB-I raman cele de dinainte
-# pana atunci, ca intre doua reincarcari.
-PRIMA_MIN_S = 10
-PRIMA_MAX_S = 300
-PAS_ASTEPTARE_S = 2
-_INTERFATA_GATA = [False]
 
 # Namespace-uri DVB-I (ETSI TS 103 669)
 _NS = [
@@ -115,7 +105,6 @@ _FARA_LISTE = [False]
 # DVJ (15.11.2026): textul erorii ultimei descarcari nereusite (_fetch nu mai scrie el in jurnal: listele care nu
 # raspund le noteaza Components/HdsDvbISurse, un rand la prima cadere si cel mult unul pe zi, cu pauza crescatoare)
 _ULTIMA_EROARE_FETCH = [None]
-_ULTIMO_COD_FETCH = [None]
 
 
 def N_(text):
@@ -144,32 +133,18 @@ def _mesaj_ceas(eroare):
 def _fetch(url):
     """Descarca URL-ul listei DVB-I. -> bytes sau None la eroare (textul ei in _ULTIMA_EROARE_FETCH)."""
     _ULTIMA_EROARE_FETCH[0] = None
-    _ULTIMO_COD_FETCH[0] = None
-    from Components import HdsDvbIItalia as Italia
-    if url == Italia.MEDIASET_ADRESA:
-        return Italia.mediasetXml()
-    if url == Italia.RTL_ADRESA:
-        return Italia.listaXml(numai_rtl=True)
-    if url in (Italia.ADRESA, Italia.VECHIE):
-        return Italia.listaXml()
     try:
         req = Request(url, headers={
             'User-Agent': USER_AGENT,
             'Accept': 'application/xml, text/xml, */*',
         })
         r = urlopen(req, timeout=TIMP_FETCH)
-        try:
-            date = r.read(MAX_LISTA + 1)
-        finally:
-            r.close()
+        date = r.read(MAX_LISTA + 1)
         if len(date) > MAX_LISTA:
             _ULTIMA_EROARE_FETCH[0] = 'lista prea mare'
             return None
         return date
     except (HTTPError, URLError, Exception) as e:
-        if isinstance(e, HTTPError):
-            _ULTIMO_COD_FETCH[0] = e.code
-            e.close()
         _ULTIMA_EROARE_FETCH[0] = str(e) or e.__class__.__name__
         ceas = _mesaj_ceas(e)
         if ceas:
@@ -265,7 +240,7 @@ def _areDoctypeSuspect(xml_bytes):
     return b'<!doctype' in prefix or b'<!entity' in prefix
 
 
-def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None, sigle=None):
+def _parseaza_servicii(xml_bytes, url_baza=''):
     """Parseaza XML DVB-I -> lista de (id_stabil, nume, url_flux, tip) unde tip: 'tv'/'radio'."""
     servicii = []
     if _areDoctypeSuspect(xml_bytes):
@@ -336,19 +311,6 @@ def _parseaza_servicii(xml_bytes, url_baza='', aplicatii=None, sigle=None):
         id_folosite.add(id_serviciu)
 
         servicii.append((id_serviciu, nume, url_flux, tip))
-        if sigle is not None:
-            from Components.HdsDvbISigle import din_element as sigla_din_element
-            sigla = sigla_din_element(el_svc, el_inst, url_baza)
-            if sigla:
-                sigle.setdefault(url_flux, sigla)
-        if aplicatii is not None:
-            try:
-                from Components.HdsDvbIHbbtv import din_element
-                linked = din_element(el_svc, el_inst, url_baza)
-                if linked:
-                    aplicatii.setdefault(url_flux, linked)
-            except ImportError:
-                pass
 
     return servicii
 
@@ -389,7 +351,7 @@ def ref_serviciu(idx, url_flux, tip='tv'):
 _SARITE_LUNGI = [0]
 
 
-def _genereaza_bouquet(servicii_tv, servicii_radio, nume_tv='DVB-I TV', lungime_max=LUNGIME_RAND_MAX):
+def _genereaza_bouquet(servicii_tv, servicii_radio, nume_tv='DVB-I TV'):
     """Genereaza continutul fisierelor bouquet pentru enigma2. Randurile #SERVICE mai lungi decat LUNGIME_RAND_MAX
     nu intra (le-ar strica citirea nucleului); cate au ramas afara sta in _SARITE_LUNGI."""
     _SARITE_LUNGI[0] = 0
@@ -403,7 +365,7 @@ def _genereaza_bouquet(servicii_tv, servicii_radio, nume_tv='DVB-I TV', lungime_
                 rez.append('#DESCRIPTION %s' % _linie_sigura(nume))
                 continue
             rand = '#SERVICE %s' % ref_serviciu(idx, url_flux, tip)
-            if len(rand.encode('utf-8')) > lungime_max:
+            if len(rand.encode('utf-8')) > LUNGIME_RAND_MAX:
                 _SARITE_LUNGI[0] += 1
                 continue
             rez.append(rand)
@@ -648,17 +610,12 @@ class HdsDvbIManager(object):
         registru = None
         if config.get('tara') and R is not None:
             registru = R.incarca()
-            lipseste_public = S.publicePornit(config) and not any(
-                r.get('adresa') == 'https://competition-csr.dvb-i.tv/api/query'
-                for r in registru.get('registre', []))
-            if R.deIntrebat(registru) or lipseste_public:
+            if R.deIntrebat(registru):
                 nou = R.intreabaToate()
                 if nou.get('liste'):
                     R.salveaza(nou)
                     registru = nou
             self._registru_raspuns = bool((registru or {}).get('liste'))
-        if R is not None:
-            registru = R.cuListeLocale(registru)
         # DVI2: listele de proba ale registrelor (nu dau trecerea singura pe internet)
         self._proba = set(l.get('adresa') for l in (registru or {}).get('liste', []) if l.get('proba'))
         # TODO 1883: tara fiecarei adrese, pentru marcajele grupelor din buchet ({} cu toate_tarile oprit)
@@ -699,8 +656,6 @@ class HdsDvbIManager(object):
         regiune = config.get('regiune', '')
         tara_aleasa = (config.get('tara') or '').upper()
         tv_all, radio_all = [], []
-        aplicatii = {}
-        sigle = {}
         urluri_puse = {}
         id_folosite = set()
         # EPG2: clipurile si imaginile de proba (nu sunt canale), numarate o data pe adresa
@@ -724,10 +679,7 @@ class HdsDvbIManager(object):
                 info['pauza_pana'] = int(sarite[url])
                 info['eroare'] = SU.eroare(url)
                 continue
-            _ULTIMO_COD_FETCH[0] = None
             date = _fetch(url)
-            if _ULTIMO_COD_FETCH[0] is not None:
-                info['cod'] = _ULTIMO_COD_FETCH[0]
             rezultate.append((url, bool(date), _ULTIMA_EROARE_FETCH[0]))
             if not date:
                 info['eroare'] = _ULTIMA_EROARE_FETCH[0] or ''
@@ -737,7 +689,7 @@ class HdsDvbIManager(object):
             descarcate += 1
             info['ok'] = True
             info['nume'] = _numeLista(date)
-            servicii = _parseaza_servicii(date, url, aplicatii, sigle)
+            servicii = _parseaza_servicii(date, url)
             lcn = {}
             if L is not None:
                 try:
@@ -800,7 +752,7 @@ class HdsDvbIManager(object):
 
         self._ultim = {'tv': tv_all, 'radio': radio_all, 'urluri_puse': urluri_puse, 'url_uri': url_uri,
                        'liste_info': liste_info, 'legaturi': legaturi_brute, 'grupe': dict(self._grupe),
-                       'scoase': scoase, 'hbbtv': aplicatii, 'sigle': sigle}
+                       'scoase': scoase}
         self._scrieBuchetele(self._ultim)
 
     def _scrieBuchetele(self, u, numai_buchetele=False):
@@ -820,8 +772,7 @@ class HdsDvbIManager(object):
         radio_all = [x for x in u['radio'] if x[2] not in ascunse]
         urluri_puse, url_uri, grupe = u['urluri_puse'], u['url_uri'], u['grupe']
         bouquet_tv, bouquet_radio = _genereaza_bouquet(_cuMarcaje(tv_all, urluri_puse, url_uri, grupe),
-            _cuMarcaje(radio_all, urluri_puse, url_uri, grupe), _numeBuchet(),
-            lungime_max=4096 if _setari().publicePornit(self._config) else LUNGIME_RAND_MAX)
+            _cuMarcaje(radio_all, urluri_puse, url_uri, grupe), _numeBuchet())
 
         # Scrie fisierele bouquet si le leaga in bouquets.tv / bouquets.radio; cel scos de om din lista de canale nu
         # se mai scrie si nu se mai leaga (_scoasa)
@@ -839,8 +790,7 @@ class HdsDvbIManager(object):
             _adauga_in_bouquets_master(master, cale, nume)
 
         _scrieStare(u['liste_info'], (u['tv'], u['radio'], urluri_puse), u['legaturi'], ascunse=ascunse,
-            in_plus={'scoase': dict(u.get('scoase') or {}), 'hbbtv': dict(u.get('hbbtv') or {}),
-                     'sigle': dict(u.get('sigle') or {})})
+            in_plus={'scoase': dict(u.get('scoase') or {})})
         self._ascunse = set(ascunse)
         print(_textBuchet(len(tv_all), len(radio_all), u.get('scoase') or {}, ascunse))
 
@@ -856,8 +806,10 @@ class HdsDvbIManager(object):
             try:
                 from enigma import eDVBDB
                 db = eDVBDB.getInstance()
-                # Aici se scriu numai buchete cu referinte de internet, niciodata lamedb.
-                # Recitirea lamedb ar bloca inutil si ar atinge lista DVB neschimbata.
+                if not numai_buchetele:
+                    db.reloadServicelist()
+                # DVB-I: reloadServicelist citeste numai lamedb; buchetul scris acum intra in lista numai
+                # cu reloadBouquets (inainte aparea abia dupa o repornire)
                 db.reloadBouquets()
                 print('[HdsDvbI] lista reincarcata: %d TV, %d Radio' % (len(tv_all), len(radio_all)))
             except Exception as e:
@@ -901,34 +853,28 @@ class HdsDvbIManager(object):
             ascunsa = getattr(I, 'ascunsa', lambda st: False)
             # DRM1: un "merge" notat de o imagine care nu se uita in manifest dupa DRM se reia acum, nu peste 6 ore
             veche = getattr(D, 'incercareVeche', lambda url: False)
-            for pozitie, c in enumerate(D.canale(), 1):
+            for c in D.canale():
                 st, _cod, ora = D.stareUrl(c.get('url', ''))
                 if numai is not None:
                     if st in numai:
-                        de_incercat.append((pozitie, c))
+                        de_incercat.append(c)
                 elif forteaza or not st or acum - ora > (INCERCARE_ASCUNSE_S if ascunsa(st) else INCERCARE_S) \
                         or acum < ora or (st == 'merge' and veche(c.get('url', ''))):
-                    de_incercat.append((pozitie, c))
+                    de_incercat.append(c)
             _INCERCARE.update(in_curs=True, facute=0, total=len(de_incercat), ora=acum)
             rezultate = {}
             # EPG2: "nu raspunde" (cod 0) spune ceva despre canal numai daca reteaua mergea: pana la primul raspuns HTTP
             # (oricare, si 403 sau 404) nimic nu se scrie, iar o incercare fara niciun raspuns (reteaua cazuta, routerul
             # repornit, VPN-ul abia oprit) lasa starile cum erau, deci nu goleste buchetul
             raspuns_http = False
-            for pozitie, c in de_incercat:
+            for c in de_incercat:
                 if not self._activ:
                     break
                 if time.time() - acum > TERMEN_INCERCARI_S:
                     print('[HdsDvbI] incercarea canalelor: termenul de %d s s-a terminat dupa %d din %d; restul la '
                           'urmatoarea' % (TERMEN_INCERCARI_S, _INCERCARE['facute'], len(de_incercat)))
                     break
-                detaliat = getattr(I, 'incearcaDetaliat', None)
-                if callable(detaliat):
-                    st, cod, diagnostic = detaliat(c['url'], termen=TERMEN_CANAL_S)
-                    rezultate[c['url']] = (st, cod)
-                    print(I.textDiagnostic(pozitie, st, cod, diagnostic))
-                else:
-                    rezultate[c['url']] = I.incearca(c['url'], termen=TERMEN_CANAL_S)
+                rezultate[c['url']] = I.incearca(c['url'], termen=TERMEN_CANAL_S)
                 raspuns_http = raspuns_http or bool(rezultate[c['url']][1])
                 _INCERCARE['facute'] += 1
                 if len(rezultate) >= 10 and raspuns_http:
@@ -984,13 +930,8 @@ class HdsDvbIManager(object):
             return
 
         def _bucla():
-            # Prima incarcare dupa ce interfata e gata (PRF0212A, vezi PRIMA_MIN_S), nu dupa 10 s
-            asteptat = 0
-            time.sleep(PRIMA_MIN_S)
-            asteptat += PRIMA_MIN_S
-            while self._activ and not _INTERFATA_GATA[0] and asteptat < PRIMA_MAX_S:
-                time.sleep(PAS_ASTEPTARE_S)
-                asteptat += PAS_ASTEPTARE_S
+            # Prima incarcare dupa 10 secunde (enigma2 sa termine initializarea)
+            time.sleep(10)
             urmatoarea = 0
             while self._activ:
                 if time.time() >= urmatoarea:
@@ -1184,10 +1125,6 @@ def _scrieStare(liste_info, canale, legaturi_brute, pastreaza_canalele=False, in
     if pastreaza_canalele and isinstance(vechi.get('scoase'), dict):
         # EPG2: cand toate listele cad, canalele raman, deci si ce s-a scos din ele
         stare['scoase'] = dict(vechi['scoase'])
-    if pastreaza_canalele and isinstance(vechi.get('hbbtv'), dict):
-        stare['hbbtv'] = dict(vechi['hbbtv'])
-    if pastreaza_canalele and isinstance(vechi.get('sigle'), dict):
-        stare['sigle'] = dict(vechi['sigle'])
     stare.update(in_plus or {})
     if canale is not None:
         tv_all, radio_all, urluri_puse = canale
@@ -1209,7 +1146,6 @@ def _scrieStare(liste_info, canale, legaturi_brute, pastreaza_canalele=False, in
                                  'lista': liste_info[index_lista]['adresa'], 'sat': '',
                                  'ref': ref_serviciu(idx, url_flux, tip), 'ascuns': ascunse.get(url_flux, ''),
                                  'tara': liste_info[index_lista].get('tara', '')})
-            lista_canale[-1]['logo'] = stare.get('sigle', {}).get(url_flux, '')
             id_dupa_lista_nume.setdefault((index_lista, nume), lista_canale[-1])
         dupa_url = dict((c['url'], c) for c in lista_canale)
         legaturi = {}
@@ -1362,38 +1298,12 @@ def incearca_acum(forteaza=True, numai=None):
 
 # ---------------------------------------------------------------- instanta globala
 _manager = None
-_sesiune_date = [None]
-_paznic_date = [None]
-
-
-def _dupaCitireaStarii():
-    """Fotografia este deja publicata pe principal; reface si primele verdicturi necunoscute."""
-    sesiune = _sesiune_date[0]
-    if sesiune is not None:
-        try:
-            from enigma import iPlayableService
-            sesiune.screen['CurrentService'].serviceEvent(iPlayableService.evUpdatedInfo)
-        except Exception as eroare:
-            print('[HdsDvbI] afisajul dupa citire: %s' % eroare)
-        paznic = _paznic_date[0]
-        if paznic is not None:
-            # Diagnosticul manual memoreaza referinta chiar daca fotografia inca lipsea.
-            paznic.dvbi_vazut = ''
-            try:
-                paznic.bate()
-            except Exception as eroare:
-                print('[HdsDvbI] diagnosticul dupa citire: %s' % eroare)
-    _anuntaSchimbarea()
 
 
 def autostart(reason, **kwargs):
     """Apelata de enigma2 la pornire (reason=0) si oprire (reason=1)."""
     global _manager
     if reason == 0:   # pornire
-        D = _date()
-        if D is not None:
-            from twisted.internet import reactor
-            D.pornesteCitirea(reactor.callFromThread, _dupaCitireaStarii)
         _manager = HdsDvbIManager()
         if _manager.activ:
             if _asiguraBuchetul():
@@ -1403,126 +1313,18 @@ def autostart(reason, **kwargs):
                 except Exception as e:
                     print('[HdsDvbI] reloadBouquets la pornire: %s' % e)
             _manager.porneste_refresh_periodic()
-    elif reason == 1:  # oprire
-        _sesiune_date[0] = None
-        _paznic_date[0] = None
-        D = _date()
-        if D is not None:
-            D.opresteCitirea()
-        if _manager:
-            _manager.opreste()
-
-
-class _PazaInterfetei(object):
-    """PRF0212A: spune firului de reincarcare cand e gata interfata (_INTERFATA_GATA). La fiecare PAS_ASTEPTARE_S, pe firul
-    enigma2: bara canalului exista, un canal e pornit (sau receptorul e in standby), iar ceasul a venit la timp (sub
-    INTARZIERE_MAX_S fata de pas, nici tarziu, nici in rafala) de LA_RAND ori la rand (10 s), adica firul principal nu mai
-    construieste ecrane. Apoi se opreste. Masurat pe .129: fara limita de jos, semnul venea la ~53 s, imediat dupa blocajul
-    de ~19 s al ecranelor, cu 11 s inaintea API-ului web, si cu 2, si cu 5 batai (bataile recuperate vin in rafala)."""
-    INTARZIERE_MAX_S = 0.5
-    LA_RAND = 5
-
-    def __init__(self, session, ceas=None, gata=None, timer=None):
-        self.session = session
-        self.ceas = ceas or time.monotonic
-        self.gata = gata or self._gataImplicit
-        self.la_rand = 0
-        self.ultima = None
-        if timer is None:
-            from enigma import eTimer
-            timer = eTimer()
-        self.timer = timer
-        self.timer.callback.append(self.tic)
-        self.comuna_vazuta = False
-
-    def porneste(self):
-        self.ultima = self.ceas()
-        self.timer.start(int(PAS_ASTEPTARE_S * 1000), False)
-        return self
-
-    def _treciPePoartaComuna(self):
-        """PRF0312A (03.12.2026): la primul tic (sessionstart vine inaintea pazei comune din mytest.py), daca poarta comuna a
-        pornirii (Components/HdsDateFundal.py, aceeasi regula) merge, prima reincarcare intra in coada ei, la rand cu
-        celelalte porniri amanate, nu deodata cu ele; paza aceasta se opreste. Fara poarta comuna, ca inainte."""
-        self.comuna_vazuta = True
-        try:
-            from Components import HdsDateFundal
-            if not HdsDateFundal._stare.get("pornita") or HdsDateFundal._poarta.is_set():
-                return False
-            self.timer.stop()
-            HdsDateFundal.dupaPornire(lambda: _INTERFATA_GATA.__setitem__(0, True), "DVB-I")
-            return True
-        except Exception:
-            return False
-
-    def _gataImplicit(self):
-        try:
-            from Screens.InfoBar import InfoBar
-            if InfoBar.instance is None:
-                return False
-        except Exception:
-            return False
-        try:
-            from Screens import Standby
-            if Standby.inStandby is not None:
-                return True
-        except Exception:
-            pass
-        try:
-            return self.session.nav.getCurrentlyPlayingServiceReference() is not None
-        except Exception:
-            return False
-
-    def tic(self):
-        if not self.comuna_vazuta and self._treciPePoartaComuna():
-            return
-        acum = self.ceas()
-        # la timp = nici tarziu, nici prea devreme: dupa un blocaj, un ceas periodic care recupereaza bataile pierdute le da
-        # una dupa alta, la ~0 s (masurat pe .129: semnul venea imediat dupa blocajul de ~19 s si cu 2, si cu 5 batai)
-        pas = acum - self.ultima if self.ultima is not None else None
-        la_timp = pas is not None and (PAS_ASTEPTARE_S - self.INTARZIERE_MAX_S <= pas <= PAS_ASTEPTARE_S +
-            self.INTARZIERE_MAX_S)
-        self.ultima = acum
-        if _INTERFATA_GATA[0]:
-            self.timer.stop()
-            return
-        if la_timp and self.gata():
-            self.la_rand += 1
-        else:
-            self.la_rand = 0
-        if self.la_rand >= self.LA_RAND:
-            _INTERFATA_GATA[0] = True
-            self.timer.stop()
-            print('[HdsDvbI] interfata e gata: prima reincarcare a listelor poate porni')
-
-
-_paza_interfetei = [None]
+    elif reason == 1 and _manager:  # oprire
+        _manager.opreste()
 
 
 def sessionstart(reason, session=None, **kwargs):
     """La pornirea sesiunii: trecerea singura pe internet cand satelitul nu se receptioneaza si mesajul
     pentru canalele oprite pe tara (Components/HdsDvbIRezerva.py; bataia ei pe firul enigma2)."""
-    if reason != 0:
-        _sesiune_date[0] = None
-        _paznic_date[0] = None
+    if reason != 0 or session is None:
         return
-    if session is None:
-        return
-    _sesiune_date[0] = session
-    try:
-        if _paza_interfetei[0] is None and not _INTERFATA_GATA[0]:
-            _paza_interfetei[0] = _PazaInterfetei(session).porneste()
-    except Exception as e:
-        _INTERFATA_GATA[0] = True
-        print('[HdsDvbI] paza interfetei: %s' % e)
-    try:
-        from Components import HdsSoftwareVideo
-        HdsSoftwareVideo.watch(session)
-    except Exception as error:
-        print('[HdsCodecs] external player bridge: %s' % type(error).__name__)
     try:
         from Components import HdsDvbIRezerva
-        _paznic_date[0] = HdsDvbIRezerva.porneste(session)
+        HdsDvbIRezerva.porneste(session)
     except Exception as e:
         print('[HdsDvbI] trecerea pe internet nu a pornit: %s' % e)
 

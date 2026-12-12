@@ -15,40 +15,6 @@ import sys
 
 _MODULE = {"Components.Converter": "HdsConvertoareStraine", "Components.Renderer": "HdsRandatoareStraine"}
 _BAZE = {"Components.Converter": ("Components.Converter.Converter", "Converter"), "Components.Renderer": ("Components.Renderer.Renderer", "Renderer")}
-# Inventarul claselor proprii, fara importul modulelor care le implementeaza.
-# Un nume absent nu trebuie sa incarce toate convertoarele sau randatoarele.
-_NUME = {
-	'Components.Converter': frozenset((
-		'ExtraInfo', 'MMTemp', 'eCryptoInfo', 'qatAccess', 'qatEcmInfo', 'qatReceiverInfo', 'qatRouteInfo', 'qatServiceInfoEX', 'qatServiceName2',
-		'AXBlueBlinkingClock', 'AXBlueCPUInfo', 'AXBlueCryptInfo', 'AXBlueEmuInfo', 'AXBluePrimeTime',
-		'AXBlueReceiverInfo', 'AXBlueRefString', 'AXBlueSTBinfo', 'AXBlueServiceInfo', 'AXBlueServiceName',
-		'AXBlueServiceNameEventNobile', 'AglareServiceInfoEX', 'AnalogClock', 'ClientsStreaming', 'ClockToText',
-		'ConditionalShowHide', 'ConfigEntryTestVisible', 'ConverterRotator', 'CpuUsage', 'CryptoInfo',
-		'E2MDBEventInfo', 'EMCClockToText', 'EventInfo', 'EventName', 'EventName2',
-		'EventTime', 'ExtendedServiceInfo', 'FhromaExtra', 'FrontendInfo', 'HddSleepingState',
-		'HddState', 'LayoutInfo', 'MSNWeather', 'MXRouteInfo', 'MaggyEventName',
-		'MetrixHDChannelCryptoInfo', 'MetrixHDRefString', 'MovieInfo', 'MovieReference', 'NitroAccess',
-		'NitroBase', 'NitroCPU', 'NitroExtra', 'NitroFHDReceiverInfo', 'NitroMSNWeather',
-		'NitroSpace', 'NitroTemp', 'OAWeather', 'PaxCaidDisplay', 'PaxRefString',
-		'PinguServiceInfo', 'PliExtraInfo', 'PumServiceInfos', 'RaedQuickServName2', 'RdsInfo',
-		'ReceiverInfo', 'RotorPosition', 'RouteInfo', 'SCServicePosition', 'ServiceInfo',
-		'ServiceInfoEX', 'ServiceName', 'ServiceName2', 'ServiceOrbitalPosition', 'StreamInfo',
-		'TemplatedMultiContent', 'TextCase', 'TransponderInfo', 'TunerInfo', 'VAudioInfo',
-		'VNetSpeedInfo', 'VServiceInfo', 'YWeather', 'pCaidInfo2', 'pliCaidDisplay',
-		'xtraInfo',
-	)),
-	'Components.Renderer': frozenset((
-		'qatNxtEvnt', 'qatRunningText', 'xtraNxtEvnt',
-		'AXBlueEmptyEpg', 'AXBlueNextEvents', 'AXBluePrimeTime', 'AXBlueRunningText', 'AXBlueVolume',
-		'AnalogClockLCD', 'AudioIcon', 'Bhclock', 'ChannelNumber', 'CiModuleControl',
-		'AglarePosterX', 'Cover', 'EGPoster', 'MSNWeatherPixmap', 'MaggyRunningText', 'NextEpgInfo',
-		'NextEvents', 'NitroCI', 'NitroFHDRun', 'NitroPiconUni', 'NitroRoll',
-		'OAWeatherPixmap', 'PiconBg', 'PosterX', 'RatingIconLabel', 'Rectangle',
-		'RegularLabel', 'RunningText', 'SingleEpgList', 'VRunningText', 'VVolumeText',
-		'VideoSize', 'Volume2Text', 'VolumeText', 'xtraBackdrop', 'xtraBanner',
-		'xtraNextEvents', 'xtraParental', 'xtraPoster', 'xtraStar', 'xtraStar2',
-	)),
-}
 # pachetele al caror modul nu s-a putut incarca: nu se mai incearca (pluginurile intreaba des nume care nu exista)
 _CAZUTE = set()
 
@@ -56,18 +22,17 @@ _CAZUTE = set()
 def clasaNoastra(pachet, nume):
 	"""Clasa data de modulul nostru pentru pachet.nume, sau None (nume strain, ascuns sau modulul nu se poate incarca)."""
 	modul = _MODULE.get(pachet)
-	if (modul is None or pachet in _CAZUTE or not nume or not nume[0].isalpha() or nume == modul or nume.startswith("Hds")
-			or (pachet in _NUME and nume not in _NUME[pachet])):
+	if modul is None or pachet in _CAZUTE or not nume or not nume[0].isalpha() or nume == modul or nume.startswith("Hds"):
 		return None
 	import importlib
 	try:
 		sursa = importlib.import_module(pachet + "." + modul)
 		baza = getattr(importlib.import_module(_BAZE[pachet][0]), _BAZE[pachet][1])
-		clasa = getattr(sursa, nume, None)
 	except Exception as e:
 		_CAZUTE.add(pachet)
 		print("[Components] %s.%s: %s (numele OE-Alliance fara fisier nu se mai cauta)" % (pachet, nume, e))
 		return None
+	clasa = sursa.__dict__.get(nume)
 	if isinstance(clasa, type) and issubclass(clasa, baza) and clasa.__module__ == sursa.__name__:
 		return clasa
 	return None

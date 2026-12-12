@@ -16,9 +16,6 @@ def _execApplet(cod, g, l):
 	"""Codul din skin (applet). Sub o tema externa scrisa pentru Python 2 (pozitii cu "/", deci numere cu virgula, pe
 	care ePoint si eSize nu le primesc: "argument 1 of type 'int'") ePoint si eSize rotunjesc, cat ruleaza codul.
 	Pe temele noastre codul ruleaza exact ca pana acum."""
-	if callable(cod):
-		cod()
-		return
 	try:
 		from skin import altSkinActiv
 		extern = altSkinActiv()
@@ -50,12 +47,8 @@ class GUISkin:
 		self.desktop = None
 
 	def createGUIScreen(self, parent, desktop, updateonly = False):
-		vazute = set()
 		for val in self.renderer:
 			if isinstance(val, GUIComponent):
-				if id(val) in vazute:
-					continue
-				vazute.add(id(val))
 				try:
 					if not updateonly:
 						val.GUIcreate(parent)
@@ -69,9 +62,6 @@ class GUISkin:
 		for key in self:
 			val = self[key]
 			if isinstance(val, GUIComponent):
-				if id(val) in vazute:
-					continue
-				vazute.add(id(val))
 				if not updateonly:
 					val.GUIcreate(parent)
 				depr = val.deprecationInfo
@@ -116,12 +106,6 @@ class GUISkin:
 				from Components.HdsMarireText import potrivesteInaltimile, potrivesteEticheteleFixe
 				potrivesteInaltimile(self)
 				potrivesteEticheteleFixe(self)
-		except Exception:
-			print_exc()
-
-		try:
-			from Components.HdsRepornireModul import instaleaza
-			instaleaza(self)
 		except Exception:
 			print_exc()
 
@@ -172,16 +156,11 @@ class GUISkin:
 	screenTitle = ""
 
 	def setTitle(self, title):
-		if "Title" not in self:
-			return
 		self.screenTitle = title
-		instance = getattr(self, "instance", None)
-		if instance is not None:
-			instance.setTitle(title)
+		if self.instance:
+			self.instance.setTitle(title)
 		self["Title"].text = title
-		summaries = getattr(self, "summaries", None)
-		if summaries is not None:
-			summaries.setTitle(title)
+		self.summaries.setTitle(title)
 
 	def getTitle(self):
 		return self["Title"].text
@@ -229,26 +208,3 @@ class GUISkin:
 
 		applyAllAttributes(self.instance, self.desktop, self.skinAttributes, self.scale)
 		self.createGUIScreen(self.instance, self.desktop)
-
-
-try:
-	from Components.HdsMasuraTema import masoaraTema as _masoaraTema
-except ImportError:
-	pass
-else:
-	GUISkin.applySkin = _masoaraTema(GUISkin.applySkin)
-
-try:
-	from Tools.HdsCautareTema import peEcran as _peEcran
-except ImportError:
-	pass
-else:
-	GUISkin.applySkin = _peEcran(GUISkin.applySkin)
-
-# Duratele de pornire separa asteptarea de CPU, fara texte sau argumente private.
-try:
-	from Components.HdsMasuraTema import instaleazaMasuratori as _hdsLeagaMasuratori
-except ImportError:
-	pass
-else:
-	_hdsLeagaMasuratori(globals(), ['GUISkin.createGUIScreen'])

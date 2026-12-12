@@ -33,7 +33,7 @@
 # allarch.bbclass pune PACKAGE_ARCH = "all" la RecipePreFinalise cu setVar, care sterge si suprascrierile pe masina
 # (probat 14.11 01:16-01:29: PACKAGE_ARCH:<masina> tot _all.ipk), deci nici RDEPENDS:<masina> n-ar fi sigur. Il publicam
 # numai in feedul masinilor de mai sus; pe altele nu e in tabela, iar opkg s-ar opri curat (modulele lipsesc).
-PR = "r1.hds5"
+PR = "r1.hds4"
 RRECOMMENDS:${PN}:remove = "firmware-mn8847x firmware-dvb-usb-dib0700-1.20 firmware-dvb-usb-dibusb-5.0.0.11 \
     firmware-dvb-usb-dibusb-6.0.0.8 firmware-dvb-usb-dibusb-an2235-01 firmware-xc3028-v27 firmware-xc3028l-v36"
 # firmware-mn8847x ramane in :remove numai ca sa nu fie si recomandat, si cerut (vine mai jos, in RDEPENDS).
@@ -44,6 +44,3 @@ HDS_DIB0700_DEP = "kernel-module-dvb-usb-dib0700 kernel-module-dib7000p kernel-m
     firmware-mn8847x"
 RDEPENDS:${PN}:append = " ${HDS_DIB0700_DEP}"
 RRECOMMENDS:${PN}:append = " kernel-module-tda18250"
-
-# XC2028 poate fi inclus in nucleu; firmware-ul ramane obligatoriu pentru placile lui.
-RDEPENDS:${PN}:append = " firmware-hds-tunere-usb"

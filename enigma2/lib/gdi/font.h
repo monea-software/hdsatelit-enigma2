@@ -9,7 +9,6 @@
 #include FT_CACHE_H
 #include FT_CACHE_IMAGE_H
 #include FT_CACHE_SMALL_BITMAPS_H
-#include <lib/gdi/hdsfontbitmap.h>
 typedef FTC_ImageCache FTC_Image_Cache;
 typedef FTC_ImageTypeRec FTC_Image_Desc;
 typedef FTC_SBitCache FTC_SBit_Cache;
@@ -53,7 +52,7 @@ class fontRenderClass
 	FTC_SBit_Cache	 sbitsCache;				/* the glyph small bitmaps cache	 */
 
 	FTC_FaceID getFaceID(const std::string &face);
-	FT_Error getGlyphBitmap(FTC_Image_Desc *font, FT_ULong glyph_index, HdsFontBitmap *sbit);
+	FT_Error getGlyphBitmap(FTC_Image_Desc *font, FT_ULong glyph_index, FTC_SBit *sbit);
 	static fontRenderClass *instance;
 #else
 	fontRenderClass();
@@ -63,9 +62,6 @@ public:
 	float getLineHeight(const gFont& font);
 	static fontRenderClass *getInstance();
 #ifndef SWIG
-	/* Se schimba la orice modificare a fonturilor folosite de masurare. Numai pentru C++ (elabel.cpp): sub SWIG,
-	   unsigned long long aduce SWIG_From_unsigned_SS_long_SS_long, care nu se compileaza cu PyLong_FromLong din python.h. */
-	static unsigned long long getFontGeneration();
 	std::string AddFont(const std::string &filename, const std::string &name, int scale, int renderflags = 0);
 	FT_Error FTC_Face_Requester(FTC_FaceID	face_id, FT_Face* aface);
 	int getFont(ePtr<Font> &font, const std::string &face, int size, int tabwidth=-1);
@@ -116,14 +112,11 @@ class eTextPara: public iObject
 	DECLARE_REF(eTextPara);
 	ePtr<Font> current_font, replacement_font, fallback_font;
 	FT_Face current_face, replacement_face, fallback_face;
-	ePtr<Font> emoji_font;
-	FT_Face emoji_face;
 	int use_kerning;
 	int previous;
 	static std::string replacement_facename;
 	/* HDSatelit: the third font, after the font of the text and the Replacement font, only for symbols (font.cpp) */
 	static std::string fallback_facename;
-	static std::string emoji_facename;
 	static std::set<int> forced_replaces;
 
 	eRect area;
@@ -140,7 +133,6 @@ class eTextPara: public iObject
 	void newLine(int flags);
 	void setFont(Font *font, Font *replacement_font);
 	bool hdsFallbackFace();
-	bool hdsEmojiFace();
 	eRect boundBox;
 	void calc_bbox();
 	int bboxValid;
@@ -148,17 +140,15 @@ class eTextPara: public iObject
 public:
 	eTextPara(eRect area, ePoint start=ePoint(-1, -1))
 		:current_font(0), replacement_font(0), fallback_font(0), current_face(0), replacement_face(0), fallback_face(0)
-		,emoji_font(0), emoji_face(0)
 		,area(area), cursor(start), maximum(0, 0), left(start.x()), charCount(0)
 		,doTopBottomReordering(false), bboxValid(0)
 	{
 	}
 	virtual ~eTextPara();
 	
-	static void setReplacementFont(std::string font);
-	static void setFallbackFont(std::string font);
-	static void setEmojiFont(std::string font);
-	static void forceReplacementGlyph(int unicode);
+	static void setReplacementFont(std::string font) { replacement_facename=font; }
+	static void setFallbackFont(std::string font) { fallback_facename=font; }
+	static void forceReplacementGlyph(int unicode) { forced_replaces.insert(unicode); }
 	/* HDSatelit: how many of the code points have no glyph in the font `face` nor in the replacement font, nor in the
 	   fallback font: the ones renderString leaves out (-1: no such font). own = true (the subtitles): a letter only the
 	   fallback font has counts as missing too, so the chosen font must write the text whole by itself (symbols excepted) */
@@ -221,7 +211,7 @@ public:
 	FTC_ScalerRec scaler;
 	FTC_Image_Desc font;
 	fontRenderClass *renderer;
-	FT_Error getGlyphBitmap(FT_ULong glyph_index, HdsFontBitmap *sbit);
+	FT_Error getGlyphBitmap(FT_ULong glyph_index, FTC_SBit *sbit);
 	FT_Face face;
 	FT_Size size;
 	
