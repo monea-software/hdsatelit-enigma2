@@ -24,6 +24,6 @@ hds_dm500hd_final() {
     ${PYTHON} ${HDS_DM500HD_SIZE} seal \
         ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}_web.zip \
         ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}.rootfs.jffs2 \
-        ${WORKDIR}/dm500hd-boot-size.json ${WORKDIR}/dm500hd-model \
+        ${WORKDIR}/dm500hd-boot-size.json ${WORKDIR}/dm500hd-model ${DISTRO_VERSION} \
         || bbfatal "DM500HD: arhiva NFI a pornirii mici sau marimea ei nu trece verificarea"
 }

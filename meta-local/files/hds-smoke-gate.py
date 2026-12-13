@@ -46,6 +46,13 @@ NAND_CAP_HEAD = (b'# HD Satelit, DM500HD varianta B (tot sistemul in memoria int
                  b'exec(_hds_c, globals())\n'
                  b'del _hds_c\n')
 NFI_SECTOR, NFI_DATA, NFI_MAX = 528, 512, 64 * 1024 * 1024 * 528 // 512 + 4096
+# SER1212A (12.12.2026): geometria NFI vine din octetul 31 al antetului. 0 = placile V1 cu NAND de 64 MB (DM800SE/DM500HD
+# nand-mica): sectoare 512+16, radacina JFFS2 cu hds/sistem.sqsh. 1 = DM800SE V2 (files/hds-dm800sev2-nfi.py, livrarea _web.zip):
+# pagini 2048+64, radacina UBI, NAND de 1 GiB. Alt octet sau alta forma a radacinii decat a geometriei ei = refuz.
+NFI_GEOMETRII = {0: (NFI_SECTOR, NFI_DATA, NFI_MAX, 'jffs2'),
+                 1: (2112, 2048, 1024 * 1024 * 1024 * 2112 // 2048 + 4096, 'ubi')}
+# Timpul maxim al extractoarelor (ubireader pe radacina UBI de 307 MB a DM520: 20 s in containerul oe-build, SER1212A).
+EXTRACTOR_TIMEOUT = 180
 
 
 def entry_name(name, directory):
@@ -149,10 +156,11 @@ def jffs2_diagnostics_fatal(completed):
 
 
 def nfi_root_partition(archive, info, target):
-    """Scrie in `target` partitia a treia (radacina JFFS2) a unui .nfi (antet NFI2 + masina, lungime BE32, tabel cu trei
-    capete, apoi trei partitii de sectoare 512+16, ca in hds-dm500hd-size.py); orice abatere de la forma opreste poarta."""
+    """Scrie in `target` partitia a treia (radacina) a unui .nfi (antet NFI2 + masina + octetul geometriei, lungime BE32, tabel
+    cu trei capete, apoi trei partitii de sectoare/pagini cu OOB, ca in hds-dm500hd-size.py si hds-dm800sev2-nfi.py) si intoarce
+    felul radacinii cerut de geometrie ('jffs2' sau 'ubi'); orice abatere de la forma opreste poarta."""
     import struct
-    if not 32 < info.file_size <= NFI_MAX:
+    if not 32 < info.file_size <= max(item[2] for item in NFI_GEOMETRII.values()):
         raise ValueError('NFI cu marime imposibila')
     with archive.open(info) as stream:
         def read_exact(count):
@@ -161,8 +169,13 @@ def nfi_root_partition(archive, info, target):
                 raise ValueError('NFI trunchiat')
             return data
         header = read_exact(32)
-        if header[:4] != b'NFI2' or not re.fullmatch(rb'[a-z0-9]{3,24}\x00*', header[4:]) or not header[4:5].strip(b'\x00'):
-            raise ValueError('antetul NFI nu este NFI2 cu numele unei masini')
+        name = header[4:31].rstrip(b'\x00')
+        if (header[:4] != b'NFI2' or not re.fullmatch(rb'[a-z0-9]{3,24}', name) or header[4:31] != name.ljust(27, b'\x00')
+                or header[31] not in NFI_GEOMETRII):
+            raise ValueError('antetul NFI nu este NFI2 cu numele unei masini si o geometrie cunoscuta')
+        sector, data_size, maximum, root_kind = NFI_GEOMETRII[header[31]]
+        if info.file_size > maximum:
+            raise ValueError('NFI cu marime imposibila')
         total, table = struct.unpack('>2I', read_exact(8))
         ends = struct.unpack('>3I', read_exact(12))
         if total != info.file_size - 36 or table != 12 or not 0 < ends[0] < ends[1] < ends[2]:
@@ -170,26 +183,61 @@ def nfi_root_partition(archive, info, target):
         with open(target, 'wb') as out:
             for index in range(3):
                 length = struct.unpack('>I', read_exact(4))[0]
-                if not length or length % NFI_SECTOR:
+                if not length or length % sector:
                     raise ValueError('lungime NFI gresita pentru partitia %d' % index)
                 remaining = length
                 while remaining:
-                    raw = read_exact(min(remaining, NFI_SECTOR * 2048))
+                    raw = read_exact(min(remaining, sector * 2048))
                     remaining -= len(raw)
                     if index == 2:
-                        out.write(b''.join(raw[i:i + NFI_DATA] for i in range(0, len(raw), NFI_SECTOR)))
+                        out.write(b''.join(raw[i:i + data_size] for i in range(0, len(raw), sector)))
         if stream.read(1):
             raise ValueError('date suplimentare dupa partitiile NFI')
+    return root_kind
 
 
-def nfi_entries(archive, info, jffs2_reader='jefferson', unsquashfs='unsquashfs'):
-    """NFI (hdsnfi): radacina JFFS2 -> hds/sistem.sqsh (squashfs xz cu radacina imaginii) -> aceleasi intrari ca la tar."""
+def nand_root_entries(image, is_ubi, base, ubi_reader='ubireader_extract_files', jffs2_reader='jefferson'):
+    """Radacina NAND (UBI sau JFFS2) despachetata in `base`/extras; exact o radacina cu marcajul sursei -> intrarile proprii."""
+    output = base / 'extras'
+    command = ([str(ubi_reader), '-o', str(output), str(image)] if is_ubi else
+               [str(jffs2_reader), str(image), '-d', str(output)])
+    completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True)
+    # Erorile extractorului pot fi tiparite si cu iesire zero.
+    diagnostics = completed.stdout + completed.stderr
+    if is_ubi:
+        # Tipurile speciale nu sunt intrari Python. Fara root pot
+        # lipsi numai aceste noduri, niciodata surse/directoare.
+        diagnostics = re.sub(rb'^.*\bWarn:\s+(?:DEV|FIFO|SOCK) Fail:.*$', b'', diagnostics, flags=re.M)
+    if not is_ubi:
+        # jefferson tipareste cate o linie „writing S_ISREG cale” pe intrare; numele fisierelor (pam_warn.so,
+        # error.pyc) nu sunt erori. Restul iesirii (avertizari, erori de CRC) ramane verificat.
+        diagnostics = re.sub(rb'^writing S_IS[A-Z]+ .*$', b'', diagnostics, flags=re.M)
+    if re.search(rb'\b(?:error|warn|failed|corrupt)\b|crc.*(?:mismatch|does not match)', diagnostics, re.I):
+        raise ValueError('extractorul NAND a raportat date neconcludente')
+    marks = list(output.rglob('enigma-source'))
+    roots = [mark.parents[3] for mark in marks if mark.as_posix().endswith('/' + SOURCE_MARK)]
+    if len(roots) != 1 or not roots[0].resolve().is_relative_to(base):
+        raise ValueError('extractia NAND nu are o singura radacina a imaginii')
+    return root_entries(roots[0])
+
+
+def nfi_entries(archive, info, jffs2_reader='jefferson', unsquashfs='unsquashfs', ubi_reader='ubireader_extract_files'):
+    """NFI V1 (hdsnfi): radacina JFFS2 -> hds/sistem.sqsh (squashfs xz cu radacina imaginii) -> aceleasi intrari ca la tar.
+    NFI V2 (DM800SE V2): radacina UBI -> aceeasi cale ca rootfs.ubi din arhivele obisnuite."""
     with tempfile.TemporaryDirectory(prefix='hds-smoke-nfi-') as temporary:
         base = Path(temporary).resolve()
-        image, output, system = base / 'root.jffs2', base / 'jffs2', base / 'system'
-        nfi_root_partition(archive, info, image)
+        image, output, system = base / 'root.img', base / 'jffs2', base / 'system'
+        root_kind = nfi_root_partition(archive, info, image)
+        with image.open('rb') as stream:
+            magic = stream.read(4)
+        if root_kind == 'ubi':
+            if magic != b'UBI#':
+                raise ValueError('radacina NFI V2 nu incepe cu UBI#')
+            return nand_root_entries(image, True, base, ubi_reader, jffs2_reader)
+        if magic[:2] not in (b'\x85\x19', b'\x19\x85'):
+            raise ValueError('radacina NFI V1 nu este JFFS2')
         completed = subprocess.run([str(jffs2_reader), str(image), '-d', str(output)],
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180, check=True)
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True)
         if jffs2_diagnostics_fatal(completed):
             raise ValueError('extractorul JFFS2 a raportat date neconcludente')
         image.unlink()
@@ -198,7 +246,7 @@ def nfi_entries(archive, info, jffs2_reader='jefferson', unsquashfs='unsquashfs'
             raise ValueError('radacina din NFI nu are un singur hds/sistem.sqsh')
         wanted = [SOURCE_MARK, PACKAGE_STATUS] + [PLUGIN_BASE + directory for directory in OWN_PLUGINS]
         listed = subprocess.run([str(unsquashfs), '-no-progress', '-ll', str(squashes[0])],
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180, check=True).stdout
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True).stdout
         names = {line.split(b' squashfs-root', 1)[1].decode().lstrip('/') for line in listed.splitlines()
                  if b' squashfs-root' in line}
         wanted = [name for name in wanted if name in names]
@@ -206,7 +254,7 @@ def nfi_entries(archive, info, jffs2_reader='jefferson', unsquashfs='unsquashfs'
             raise ValueError('sistem.sqsh din NFI nu are marcajul sursei')
         # extractie fara root: nodurile de dispozitiv nu se creeaza, de aceea se cer numai caile cautate
         subprocess.run([str(unsquashfs), '-no-progress', '-no-xattrs', '-f', '-d', str(system), str(squashes[0])] + wanted,
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180, check=True)
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True)
         return root_entries(system.resolve())
 
 
@@ -237,13 +285,15 @@ def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader
     """Citeste numai intrarile proprii, in flux, fara extragere pe disc."""
     rows = {}
     with zipfile.ZipFile(artifact) as archive:
-        tar_names = ('rootfs.tar.bz2', 'rootfs.tar.gz', 'rootfs.tar.xz', 'rootfs.tar')
+        # SER1212A (12.12.2026): Dreambox One si Two livreaza <masina>/rootfs-one.tar.bz2 si rootfs-two.tar.bz2 (numele fixe ale
+        # placilor, ca in proba_nucleu_dream.py); numai aceste doua nume exacte, tot un singur payload pe arhiva.
+        tar_names = ('rootfs.tar.bz2', 'rootfs.tar.gz', 'rootfs.tar.xz', 'rootfs.tar', 'rootfs-one.tar.bz2', 'rootfs-two.tar.bz2')
         ubi_names = ('rootfs.ubi', 'rootfs.ubifs', 'root_cfe_auto.bin', 'rootfs.bin')
         jffs2_names = ('rootfs.jffs2', 'root_cfe_auto.jffs2', 'e2jffs2.img')  # e2jffs2.img: Spark (GI S8120), arhiva USB
         payloads = [info for info in archive.infolist() if info.filename.rsplit('/', 1)[-1] in tar_names + ubi_names + jffs2_names]
         nfis = [info for info in archive.infolist() if '/' not in info.filename and info.filename.endswith('.nfi')]
         if not payloads and len(nfis) == 1:
-            return nfi_entries(archive, nfis[0], jffs2_reader, unsquashfs), nfis[0].filename
+            return nfi_entries(archive, nfis[0], jffs2_reader, unsquashfs, ubi_reader), nfis[0].filename
         if len(payloads) != 1 or nfis:
             raise ValueError('arhiva nu are un singur rootfs verificabil')
         payload_name = payloads[0].filename.rsplit('/', 1)[-1]
@@ -251,7 +301,7 @@ def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader
             is_ubi = payload_name in ubi_names
             with tempfile.TemporaryDirectory(prefix='hds-smoke-nand-') as temporary:
                 base = Path(temporary)
-                image, output = base / ('rootfs.ubi' if is_ubi else 'rootfs.jffs2'), base / 'extras'
+                image = base / ('rootfs.ubi' if is_ubi else 'rootfs.jffs2')
                 with archive.open(payloads[0]) as stream, image.open('wb') as target:
                     header = stream.read(4)
                     if ((is_ubi and header not in (b'UBI#', b'\x31\x18\x10\x06'))
@@ -260,27 +310,7 @@ def archive_entries(artifact, ubi_reader='ubireader_extract_files', jffs2_reader
                     target.write(header)
                     for block in iter(lambda: stream.read(1024 * 1024), b''):
                         target.write(block)
-                command = ([str(ubi_reader), '-o', str(output), str(image)] if is_ubi else
-                           [str(jffs2_reader), str(image), '-d', str(output)])
-                completed = subprocess.run(command,
-                                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180, check=True)
-                # Erorile extractorului pot fi tiparite si cu iesire zero.
-                diagnostics = completed.stdout + completed.stderr
-                if is_ubi:
-                    # Tipurile speciale nu sunt intrari Python. Fara root pot
-                    # lipsi numai aceste noduri, niciodata surse/directoare.
-                    diagnostics = re.sub(rb'^.*\bWarn:\s+(?:DEV|FIFO|SOCK) Fail:.*$', b'', diagnostics, flags=re.M)
-                if not is_ubi:
-                    # jefferson tipareste cate o linie „writing S_ISREG cale” pe intrare; numele fisierelor (pam_warn.so,
-                    # error.pyc) nu sunt erori. Restul iesirii (avertizari, erori de CRC) ramane verificat.
-                    diagnostics = re.sub(rb'^writing S_IS[A-Z]+ .*$', b'', diagnostics, flags=re.M)
-                if re.search(rb'\b(?:error|warn|failed|corrupt)\b|crc.*(?:mismatch|does not match)', diagnostics, re.I):
-                    raise ValueError('extractorul NAND a raportat date neconcludente')
-                marks = list(output.rglob('enigma-source'))
-                roots = [mark.parents[3] for mark in marks if mark.as_posix().endswith('/' + SOURCE_MARK)]
-                if len(roots) != 1 or not roots[0].resolve().is_relative_to(base):
-                    raise ValueError('extractia NAND nu are o singura radacina a imaginii')
-                rows = root_entries(roots[0])
+                rows = nand_root_entries(image, is_ubi, base, ubi_reader, jffs2_reader)
             return rows, payloads[0].filename
         ancestors = {str(parent) for name in (SOURCE_MARK, PACKAGE_STATUS) for parent in PurePosixPath(name).parents}
         for directory in OWN_PLUGINS:
