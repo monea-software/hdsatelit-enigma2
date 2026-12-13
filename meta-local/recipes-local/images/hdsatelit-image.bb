@@ -257,8 +257,14 @@ HDS_VENDOR_PACHETE_INCHISE[dm800sev2] = "dreambox-dvb-modules-dm800sev2 tpmd wdo
 HDS_VENDOR_PACHETE_INCHISE[vusolo2] = "vuplus-dvb-proxy-vusolo2 vuplus-libgles-vusolo2 vuplus-platform-util-vusolo2"
 HDS_VENDOR_PACHETE_INCHISE[vuzero] = "vuplus-dvb-modules-vuzero vuplus-pau"
 HDS_VENDOR_PACHETE_INCHISE[vusolo] = "vuplus-dvb-modules-vusolo"
-HDS_VENDOR_REQUIRED_PACKAGES = "${@d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE', d.getVar('MACHINEBUILD') or '') or ''}"
-HDS_VENDOR_CATALOG = "${@'%s/%s.json' % (d.getVar('HDS_VENDOR_DIR'), d.getVar('MACHINEBUILD')) if d.getVar('HDS_VENDOR_REQUIRED_PACKAGES') else ''}"
+# Varianta usb a lui Vu+ Solo SE (VSU1312B, 13.12.2026): completarile sunt in imagine (HDS_COMPLETARI_IN_IMAGINE), deci
+# hdsatelit-drivere-feed aduce si tunerele Vu+ Turbo/Turbo2 (HDS_DF_TURBO), pe care imaginea NAND nu le are. Catalogul ei e
+# separat, files/hds-vendor/usb/<MACHINEBUILD>.json (acelasi model; fa-catalog-vendor.py --varianta usb), ca poarta NAND sa nu
+# ceara pachete absente; fa-imagine-070-model.sh il alege la fel (usb/<model>.json cand varianta e usb si fisierul exista).
+HDS_VENDOR_PACHETE_INCHISE_USB[vusolose] = "firmware-mn8847x vuplus-dvb-proxy-vusolose vuplus-libgles-vusolose vuplus-pau vuplus-platform-util-vusolose vuplus-tuner-turbo vuplus-tuner-turbo2"
+HDS_VENDOR_SUBDIR = "${@'usb/' if d.getVar('HDS_VARIANTA') == 'usb' and d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE_USB', d.getVar('MACHINEBUILD') or '') else ''}"
+HDS_VENDOR_REQUIRED_PACKAGES = "${@(d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE_USB', d.getVar('MACHINEBUILD') or '') if d.getVar('HDS_VENDOR_SUBDIR') else d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE', d.getVar('MACHINEBUILD') or '')) or ''}"
+HDS_VENDOR_CATALOG = "${@'%s/%s%s.json' % (d.getVar('HDS_VENDOR_DIR'), d.getVar('HDS_VENDOR_SUBDIR'), d.getVar('MACHINEBUILD')) if d.getVar('HDS_VENDOR_REQUIRED_PACKAGES') else ''}"
 
 # Completarile in imagine (0.7.5, 13.11.2026; STADIU-CPL.md): radacina creste cu 78-87 MiB (SF8008 0.7.4: 497,9 + 78,1 MiB).
 # Clasele HiSilicon ale producatorilor (octagon-hisi.inc, uclan-hisi.inc, amiko-hisi.inc, gigablue-mv200.inc: 624288 KB;

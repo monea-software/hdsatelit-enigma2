@@ -21,6 +21,7 @@
 #    incape, JFFS2 cu optiunile BSP), poarta de 52 MiB din 60, buildimage (.nfi), apoi ${IMAGE_NAME}_nand.zip cu .nfi si
 #    imageversion, scris direct in DEPLOY_DIR_IMAGE (portile smoke/vendor din do_image_complete il cauta acolo inaintea
 #    copierii sstate) si sigilat de files/hds-dm500hd-size.py (marcajul modelului + proba de marime legata de NFI).
+#    Inainte de squashfs: `fisiere` (randurile fisier ale listei) si `compacteaza` (DNM1312A: .mo si .pyc, fara pierderi).
 #
 # Caile (puse de recipes-dm500hd/images/hdsatelit-image.bbappend cu THISDIR): HDS_NAND_MICA_UNEALTA, HDS_NAND_MICA_LISTA,
 # HDS_NAND_MICA_INIT, HDS_DM500HD_SIZE, HDS_DM500HD_MODEL.
@@ -111,6 +112,10 @@ IMAGE_CMD:hdsnfi () {
 	# nu in ROOTFS_POSTPROCESS, ca sa taie dupa orice fisier facut la sfarsitul rootfs-ului; o cale fara potrivire opreste.
 	$P ${HDS_NAND_MICA_UNEALTA} fisiere ${IMAGE_ROOTFS} ${HDS_NAND_MICA_LISTA} --raport ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}.nand-mica-fisiere.json \
 		|| bbfatal "DM500HD nand-mica: fisierele din lista nu s-au taiat (vezi jurnalul)"
+	# DNM1312A (13.12.2026): cataloagele .mo fara intrarile identice si .pyc-urile din usr/lib fara coloane, cu python3-native
+	# de aceeasi versiune (numarul magic e verificat); aceeasi purtare, -2,3 MiB in squashfs la DM800SE 0.8.1
+	$P ${HDS_NAND_MICA_UNEALTA} compacteaza ${IMAGE_ROOTFS} --raport ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}.nand-mica-compacte.json \
+		|| bbfatal "DM500HD nand-mica: compactarea cataloagelor si a .pyc-urilor a cazut (vezi jurnalul)"
 	$P ${HDS_NAND_MICA_UNEALTA} root ${IMAGE_ROOTFS} $W/etapa ${IMGDEPLOYDIR}/${IMAGE_NAME}.rootfs.jffs2 \
 		--init ${HDS_NAND_MICA_INIT} --mksquashfs mksquashfs --mkfs mkfs.jffs2 --blocuri-kib ${HDS_NAND_MICA_BLOCURI} \
 		--versiune "${DISTRO_NAME}-${DISTRO_VERSION}.${BUILD_VERSION}" --raport ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}.nand-mica.json \
@@ -131,7 +136,7 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     z.write(sys.argv[4], "imageversion")' ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}_nand.zip $W/${IMAGE_NAME}.nfi ${IMAGE_NAME}.nfi $W/imageversion \
 		|| bbfatal "DM500HD nand-mica: arhiva nu s-a facut"
 	grep -v '^#' ${HDS_DM500HD_MODEL} > $W/model
-	$P $S seal ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}_nand.zip ${IMGDEPLOYDIR}/${IMAGE_NAME}.rootfs.jffs2 $W/boot-size.json $W/model \
+	$P $S seal ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}_nand.zip ${IMGDEPLOYDIR}/${IMAGE_NAME}.rootfs.jffs2 $W/boot-size.json $W/model ${DISTRO_VERSION} \
 		> ${DEPLOY_DIR_IMAGE}/${IMAGE_NAME}_nand.zip.hds-flash-size.json \
 		|| bbfatal "DM500HD nand-mica: arhiva NFI sau marimea ei nu trece verificarea"
 	rm -f $W/${IMAGE_NAME}.nfi $W/boot.jffs2

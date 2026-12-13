@@ -169,7 +169,7 @@
    "source_sha256": "eb64e3870e8db000abe6dcb122428eb424cbdea0db5c3569465a0c0f6a17ee61",
    "source": "3798mv200-tntfs-20200528.zip",
    "recipe": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-tntfs-3798mv200.bb",
-   "version": "1.0-r0.hds1",
+   "version": "1.0-r0.hds2",
    "version_inputs": [
     {
      "path": "meta-oe-alliance/meta-brands/meta-maxytec/recipes-bsp/maxytec-tntfs-3798mv200.bb",
@@ -177,7 +177,7 @@
     },
     {
      "path": "recipes-local/maxytec-tntfs/maxytec-tntfs-3798mv200.bbappend",
-     "sha256": "31e043c39527e519069c5fbf567c03547903923832c690c8025e7577816417ee"
+     "sha256": "89d03683fc8954b8b3966024b5184a8e3f8193cf45ec1b9fa4725df2ed1745a9"
     }
    ],
    "version_source": "parser BitBake fara sarcini; de verificat cu manifestul primei constructii"
