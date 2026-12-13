@@ -21,8 +21,6 @@ Unealta e folosita LA FEL de reteta (classes/hds-nand-mica.bbclass) si de proba 
                                    cale) gasesc in radacina tot ce importa; un import lipsa = enigma2 nu porneste
   pyc RADACINA                     (cu python3 -X no_debug_ranges de aceeasi versiune) reface .pyc-urile enigma2 din .py,
                                    fara tabelele de coloane: -3,6 MiB in squashfs
-  compacteaza RADACINA             (cu Python-ul de aceeasi versiune) DNM1312A: cataloagele .mo fara intrarile identice si toate
-                                   .pyc-urile din usr/lib fara coloane in tabela de pozitii; purtarea ramane aceeasi
   fara-py RADACINA [LISTA]         (cu acelasi Python) inlocuieste sursa .py de langa .pyc (enigma2) cu un cap de 8 randuri
                                    care ruleaza .pyc-ul (CAP_PY), ca incarcarea dupa cale si scripturile sa mearga
   etapa RADACINA ETAPA ...         face continutul partitiei root: busybox + biblioteci + init + hds/sistem.sqsh
@@ -710,213 +708,6 @@ def _pyc_e_cap(cale):
 	return '_hds_m' in c.co_names and '_hds_c' in c.co_names
 
 
-# ---------------------------------------------------------------- compactarea fara pierderi (DNM1312A)
-# DNM1312A (13.12.2026): 0.8.1 crescuse radacina JFFS2 a DM800SE la 52,96 MiB (poarta 52). Doua micsorari care nu schimba
-# nimic din ce face receptorul, masurate pe radacina esuata (squashfs xz 1 MiB): .pyc-urile fara coloane -1,76 MiB,
-# cataloagele fara intrarile identice -0,54 MiB. Ruleaza in IMAGE_CMD, dupa `fisiere`, inainte de squashfs.
-
-def _varint(v, out):
-	while v >= 64:
-		out.append(64 | (v & 63))
-		v >>= 6
-	out.append(v)
-
-
-def _citeste_varint(b, i):
-	r = s = 0
-	while True:
-		x = b[i]
-		i += 1
-		r |= (x & 63) << s
-		s += 6
-		if not x & 64:
-			return r, i
-
-
-def _citeste_svarint(b, i):
-	v, i = _citeste_varint(b, i)
-	return (-(v >> 1) if v & 1 else v >> 1), i
-
-
-def linii_pozitii(tab, prima):
-	"""[(unitati de cod, rand sau None)] din tabela de pozitii a unui cod Python 3.11+ (co_linetable, formatul din
-	Objects/locations.md: 0-9 scurt, 10-12 un rand, 13 fara coloane, 14 lung, 15 fara pozitie)"""
-	rez, rand, i = [], prima, 0
-	while i < len(tab):
-		x = tab[i]
-		i += 1
-		if not x & 0x80:
-			raise ValueError('tabela de pozitii stricata')
-		cod, n = (x >> 3) & 15, (x & 7) + 1
-		if cod == 15:
-			rez.append((n, None))
-			continue
-		if cod == 14:
-			d, i = _citeste_svarint(tab, i)
-			rand += d
-			for _ in range(3):
-				_, i = _citeste_varint(tab, i)
-		elif cod == 13:
-			d, i = _citeste_svarint(tab, i)
-			rand += d
-		elif cod >= 10:
-			rand += cod - 10
-			i += 2
-		else:
-			i += 1
-		rez.append((n, rand))
-	return rez
-
-
-def tabela_fara_coloane(intrari, prima):
-	"""tabela cu aceleasi randuri, fara coloane (forma 13, ca -X no_debug_ranges), unind unitatile vecine de pe acelasi rand"""
-	unite = []
-	for n, r in intrari:
-		if unite and unite[-1][1] == r:
-			unite[-1][0] += n
-		else:
-			unite.append([n, r])
-	out, rand = bytearray(), prima
-	for n, r in unite:
-		while n > 0:
-			k = min(n, 8)
-			n -= k
-			if r is None:
-				out.append(0x80 | (15 << 3) | (k - 1))
-			else:
-				out.append(0x80 | (13 << 3) | (k - 1))
-				d = r - rand
-				_varint(((-d) << 1) | 1 if d < 0 else d << 1, out)
-				rand = r
-	return bytes(out)
-
-
-def cod_fara_coloane(co):
-	"""acelasi cod (instructiuni, constante, nume, docstringuri, randuri) fara coloanele din urmele erorilor; verificat
-	pe fiecare cod: co_lines() identic si acelasi rand pentru fiecare instructiune"""
-	import types
-	consts = tuple(cod_fara_coloane(c) if isinstance(c, types.CodeType) else c for c in co.co_consts)
-	nou = co.replace(co_linetable=tabela_fara_coloane(linii_pozitii(co.co_linetable, co.co_firstlineno),
-		co.co_firstlineno), co_consts=consts)
-	if list(nou.co_lines()) != list(co.co_lines()) or \
-			[p[0] for p in nou.co_positions()] != [p[0] for p in co.co_positions()]:
-		raise ValueError('randurile s-ar schimba in %s (%s)' % (co.co_name, co.co_filename))
-	return nou
-
-
-def pyc_compacte(rad):
-	"""toate .pyc-urile din usr/lib (biblioteca Python fara sursa, site-packages, enigma2): corpul pastrat, antetul de 16
-	octeti pastrat, tabela de pozitii fara coloane. Numai cu Python-ul de aceeasi versiune (acelasi numar magic): altfel
-	marshal n-ar citi corect."""
-	import importlib.util
-	import marshal
-	n = inainte = dupa = 0
-	magic_rau = []
-	for d, ds, fs in os.walk(os.path.join(rad, 'usr', 'lib')):
-		ds.sort()
-		for f in sorted(fs):
-			p = os.path.join(d, f)
-			if not f.endswith('.pyc') or os.path.islink(p):
-				continue
-			with open(p, 'rb') as h:
-				date = h.read()
-			if date[:4] != importlib.util.MAGIC_NUMBER:
-				magic_rau.append(os.path.relpath(p, rad))
-				continue
-			nou = date[:16] + marshal.dumps(cod_fara_coloane(marshal.loads(date[16:])))
-			inainte += len(date)
-			if len(nou) < len(date):
-				st = os.stat(p)
-				with open(p + '.dnm', 'wb') as h:
-					h.write(nou)
-				os.chmod(p + '.dnm', stat.S_IMODE(st.st_mode))
-				os.replace(p + '.dnm', p)
-				n += 1
-			dupa += min(len(nou), len(date))
-	if magic_rau:
-		raise ValueError('%d .pyc au alt numar magic decat Python-ul de constructie %s (de pilda %s)' % (
-			len(magic_rau), sys.version.split()[0], magic_rau[0]))
-	return {'pyc_compactate': n, 'octeti_inainte': inainte, 'octeti_dupa': dupa, 'python': sys.version.split()[0]}
-
-
-def _mo_intrari(date):
-	"""[(cheie, traducere)] in ordinea din fisier; None daca nu e un .mo simplu (revizia 0, little endian)"""
-	if len(date) < 28 or struct.unpack('<I', date[:4])[0] != 0x950412de or struct.unpack('<I', date[4:8])[0] != 0:
-		return None
-	n, o1, o2 = struct.unpack('<3I', date[8:20])
-	rez = []
-	for i in range(n):
-		l1, p1 = struct.unpack('<2I', date[o1 + 8 * i:o1 + 8 * i + 8])
-		l2, p2 = struct.unpack('<2I', date[o2 + 8 * i:o2 + 8 * i + 8])
-		rez.append((date[p1:p1 + l1], date[p2:p2 + l2]))
-	return rez
-
-
-def _mo_scrie(intrari):
-	"""un .mo revizia 0 fara tabela de dispersie (gettext din Python si din libc cauta binar in cheile sortate)"""
-	n = len(intrari)
-	ok = 28 + 16 * n
-	chei, val, tk, tv = bytearray(), bytearray(), [], []
-	for k, v in intrari:
-		tk.append(struct.pack('<2I', len(k), ok + len(chei)))
-		chei += k + b'\0'
-	ov = ok + len(chei)
-	for k, v in intrari:
-		tv.append(struct.pack('<2I', len(v), ov + len(val)))
-		val += v + b'\0'
-	return struct.pack('<7I', 0x950412de, 0, n, 28, 28 + 8 * n, 0, 0) + b''.join(tk) + b''.join(tv) + bytes(chei) + bytes(val)
-
-
-def mo_fara_identice(cale):
-	"""scoate din catalog intrarile simple a caror traducere e chiar textul (gettext da oricum textul cand nu-l gaseste:
-	in ro.mo al imaginii 15.314 din 17.913, textele fiind scrise in romana). Raman antetul, formele de plural si
-	contextele. Verificat: pentru fiecare cheie veche, catalogul nou da aceeasi traducere."""
-	import gettext
-	import io
-	with open(cale, 'rb') as h:
-		date = h.read()
-	intrari = _mo_intrari(date)
-	if intrari is None:
-		return None
-	pastrate = [(k, v) for k, v in intrari if not (k and k == v and b'\0' not in k and b'\x04' not in k)]
-	if len(pastrate) == len(intrari):
-		return 0
-	nou = _mo_scrie(pastrate)
-	vechi_t = gettext.GNUTranslations(io.BytesIO(date))
-	nou_t = gettext.GNUTranslations(io.BytesIO(nou))
-	if vechi_t._info != nou_t._info:
-		raise ValueError('antetul catalogului s-ar schimba: %s' % cale)
-	for k, v in vechi_t._catalog.items():
-		if nou_t._catalog.get(k, k if isinstance(k, str) else None) != v:
-			raise ValueError('traducerea s-ar schimba in %s: %r' % (cale, k))
-	if set(nou_t._catalog) - set(vechi_t._catalog):
-		raise ValueError('chei noi in %s' % cale)
-	st = os.stat(cale)
-	with open(cale + '.dnm', 'wb') as h:
-		h.write(nou)
-	os.chmod(cale + '.dnm', stat.S_IMODE(st.st_mode))
-	os.replace(cale + '.dnm', cale)
-	return len(date) - len(nou)
-
-
-def compacteaza(rad):
-	"""DNM1312A: .mo fara intrarile identice + .pyc fara coloane (fara nicio schimbare de purtare)"""
-	import glob
-	mo, octeti_mo = {}, 0
-	# numai cataloagele enigma2, cate unul pe limba: un catalog de plugin (RadioOnline, DabTerestru) cauta in enigma2.mo ce
-	# nu are, iar Tools/HdsLocaleCompat leaga in lant mai multe cataloage ale aceleiasi limbi (pt_BR -> pt); acolo o intrare
-	# identica scoasa ar lasa sa treaca traducerea din catalogul urmator
-	for p in sorted(glob.glob(os.path.join(rad, 'usr/share/enigma2/po/*/LC_MESSAGES/enigma2.mo'))):
-		if not os.path.islink(p):
-			c = mo_fara_identice(p)
-			if c:
-				mo[os.path.relpath(p, rad).replace(os.sep, '/')] = c
-				octeti_mo += c
-	rez = {'mo': mo, 'octeti_mo': octeti_mo}
-	rez.update(pyc_compacte(rad))
-	return rez
-
-
 # ---------------------------------------------------------------- partitia root
 
 def _elf_dinamic(cale):
@@ -1115,8 +906,6 @@ def main(argv=None):
 	a.add_argument('--fara-cerere', action='store_true', help='o cale fara potrivire nu opreste')
 	a = sp.add_parser('pyc')
 	a.add_argument('radacina')
-	a = sp.add_parser('compacteaza')
-	a.add_argument('radacina')
 	a = sp.add_parser('tine')
 	a.add_argument('radacina')
 	a = sp.add_parser('etapa')
@@ -1160,8 +949,6 @@ def main(argv=None):
 			rez = fisiere(x.radacina, x.lista, not x.fara_cerere)
 		elif x.cmd == 'pyc':
 			rez = pyc_fara_coloane(x.radacina)
-		elif x.cmd == 'compacteaza':
-			rez = compacteaza(x.radacina)
 		elif x.cmd == 'tine':
 			rez = tine(x.radacina)
 		elif x.cmd == 'etapa':

@@ -250,51 +250,65 @@ contact@hdsatelit.com
 | Cheie / Key | Masina / Machine | Eticheta / Tag | Imagine / Image | Strat / Layer |
 |---|---|---|---|---|
 | `ax51` | `ax51` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `dagsmv200` | `dagsmv200` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `dagsmv200` | `dagsmv200` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `dm500hd` | `dm500hd` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
 | `dm500hd-nand` | `dm500hd-nand` | `v0.8.1-dm500hd-nand` | `918694ffb307` | `5703f7863651` |
-| `dm520` | `dm520` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `dm520` | `dm520` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `dm800` | `dm800` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
 | `dm800se` | `dm800se` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
 | `dm800se-nand` | `dm800se-nand` | `v0.8.1-dm800se-nand` | `918694ffb307` | `5703f7863651` |
 | `dm800sev2` | `dm800sev2` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
-| `dm900` | `dm900` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `dm920` | `dm920` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `dm900` | `dm900` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `dm920` | `dm920` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `dreamone` | `dreamone` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
 | `dreamtwo` | `dreamtwo` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
+| `et1x000` | `et1x000` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `gb7252` | `gb7252` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `gb72604` | `gb72604` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `gbmv200` | `gbmv200` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `gbquad4kpro` | `gbquad4kpro` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `gbtrio4k` | `gbtrio4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `gbx34k` | `gbx34k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `gi11000` | `gi11000` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `gis8120` | `gis8120` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
+| `h17` | `h17` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `h7` | `h7` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `h8` | `h8` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `h8se` | `h8se` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `h9combo` | `h9combo` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `h9combose` | `h9combose` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `h9se` | `h9se` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `hd51` | `hd51` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `mutant51` | `mutant51` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `novaler4k` | `novaler4k` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
 | `novaler4kpro` | `novaler4kpro` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
 | `novaler4kse` | `novaler4kse` | `v0.8.1-strat-d1e19236a021` | `918694ffb307` | `d1e19236a021` |
 | `protek4kx2` | `protek4kx2` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `pulse4k` | `pulse4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `pulse4kmini` | `pulse4kmini` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `pulse4k` | `pulse4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `pulse4kmini` | `pulse4kmini` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `sf8008` | `sf8008` | `v0.8.1` | `918694ffb307` | `5703f7863651` |
-| `sf8008m` | `sf8008m` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `ustym4kpro` | `ustym4kpro` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `viper4k` | `viper4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `sf8008m` | `sf8008m` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `u57` | `u57` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `u571` | `u571` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `ustym4kpro` | `ustym4kpro` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `viper4k` | `viper4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `viper4kv20` | `viper4kv20` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `viper4kv30` | `viper4kv30` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `viper4kv40` | `viper4kv40` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vuduo2` | `vuduo2` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vuduo4k` | `vuduo4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vuduo4klite` | `vuduo4klite` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vuduo4kse` | `vuduo4kse` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vusolo` | `vusolo` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vusolo2` | `vusolo2` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vusolo4k` | `vusolo4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vusolose` | `vusolose` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuduo2` | `vuduo2` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuduo4k` | `vuduo4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuduo4klite` | `vuduo4klite` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuduo4kse` | `vuduo4kse` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vusolo` | `vusolo` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vusolo2` | `vusolo2` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vusolo4k` | `vusolo4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vusolose` | `vusolose` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `vusolose-usb` | `vusolose-usb` | `v0.8.1-strat-9fb5733e046c` | `918694ffb307` | `9fb5733e046c` |
-| `vuultimo4k` | `vuultimo4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vuuno4k` | `vuuno4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
-| `vuuno4kse` | `vuuno4kse` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuultimo4k` | `vuultimo4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuuno4k` | `vuuno4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuuno4kse` | `vuuno4kse` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `vuzero` | `vuzero` | `v0.8.1-strat-a68fa8887758` | `918694ffb307` | `a68fa8887758` |
-| `vuzero4k` | `vuzero4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `vuzero4k` | `vuzero4k` | `v0.8.1-a36-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `zgemmah17combo` | `zgemmah17combo` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `zgemmah7` | `zgemmah7` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `zgemmah82hplus` | `zgemmah82hplus` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
@@ -312,7 +326,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `0381b9e4b468afd96ca9b39f9e1a18704d8957e1` |
-| `meta-local` | `12f44c7265865f9e0eb5ccc72f039fb0a2c77208` |
+| `meta-local` | `fffe26b4d2277bf42a14bf9ec45da9fdf9ba474e` |
 | `skin/usr` | `abcf89438625fd44d947bd112175365242c6dba0` |
 
 `git rev-parse HEAD:enigma2`

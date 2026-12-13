@@ -48,16 +48,6 @@ scot shared-mime-info ofgwrite hdsatelit-partea-doua hdsatelit-fonturi-emoji vup
 scot eudev-hwdb
 fisier etc/udev/hwdb.bin usr/lib/girepository-1.0 usr/share/alsa/ucm usr/share/alsa/ucm2 usr/lib/python3.14/pydoc_data
 
-# DNM1312A (13.12.2026): 0.8.1 a crescut radacina JFFS2 a dm800se-nand la 52,96 MiB (codul enigma2 +4,7 MiB, curl si libcurl,
-# cataloagele ro/en; VZM1212A/crestere.md). Fara sa scoatem functii: perechile 2K ale pictogramelor temei (HDSatelit/2k, luate
-# numai cu tema la 2560x1440, adica pe iesirea 2160p, pe care DM800SE si DM500HD n-o au; lipsa lor e prevazuta in skin.py,
-# imagine2k intoarce None si poza de 1080p se foloseste ca pana acum) si fisierele de proba si de constructie ale Python
-# (turtledemo si turtle fara tkinter, __phello__/__hello__ ale testelor, antigravity, this, config-3.14 cu Makefile-ul de
-# constructie). Restul castigului vine din `compacteaza` (cataloagele fara intrarile identice, .pyc-urile fara coloane).
-fisier usr/share/enigma2/HDSatelit/2k usr/lib/python3.14/turtledemo usr/lib/python3.14/turtle.pyc usr/lib/python3.14/__phello__
-fisier usr/lib/python3.14/__hello__.pyc usr/lib/python3.14/antigravity.pyc usr/lib/python3.14/this.pyc
-fisier usr/lib/python3.14/config-3.14-mipsel-linux-gnu
-
 # pachetele care pot ramane cu dependinte taiate mai sus (paza din `scoate` opreste constructia la oricare altul):
 # meta-pachetele imaginii si enigma2-hdsatelit (bibliotecile lui Python le pazeste `importuri` la fiecare constructie)
 taiere-permisa hdsatelit-base packagegroup-* enigma2-hdsatelit

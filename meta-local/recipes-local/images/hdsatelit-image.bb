@@ -187,7 +187,6 @@ inherit hds-zgemma-nand
 inherit hds-ext4-inoduri
 inherit image
 inherit hds-usb-image
-inherit python3-dir
 HDS_SMOKE_TOOL := "${THISDIR}/../../files/hds-smoke-gate.py"
 inherit hds-smoke
 HDS_VENDOR_TOOL := "${THISDIR}/../../files/hds-vendor-gate.py"
@@ -257,14 +256,8 @@ HDS_VENDOR_PACHETE_INCHISE[dm800sev2] = "dreambox-dvb-modules-dm800sev2 tpmd wdo
 HDS_VENDOR_PACHETE_INCHISE[vusolo2] = "vuplus-dvb-proxy-vusolo2 vuplus-libgles-vusolo2 vuplus-platform-util-vusolo2"
 HDS_VENDOR_PACHETE_INCHISE[vuzero] = "vuplus-dvb-modules-vuzero vuplus-pau"
 HDS_VENDOR_PACHETE_INCHISE[vusolo] = "vuplus-dvb-modules-vusolo"
-# Varianta usb a lui Vu+ Solo SE (VSU1312B, 13.12.2026): completarile sunt in imagine (HDS_COMPLETARI_IN_IMAGINE), deci
-# hdsatelit-drivere-feed aduce si tunerele Vu+ Turbo/Turbo2 (HDS_DF_TURBO), pe care imaginea NAND nu le are. Catalogul ei e
-# separat, files/hds-vendor/usb/<MACHINEBUILD>.json (acelasi model; fa-catalog-vendor.py --varianta usb), ca poarta NAND sa nu
-# ceara pachete absente; fa-imagine-070-model.sh il alege la fel (usb/<model>.json cand varianta e usb si fisierul exista).
-HDS_VENDOR_PACHETE_INCHISE_USB[vusolose] = "firmware-mn8847x vuplus-dvb-proxy-vusolose vuplus-libgles-vusolose vuplus-pau vuplus-platform-util-vusolose vuplus-tuner-turbo vuplus-tuner-turbo2"
-HDS_VENDOR_SUBDIR = "${@'usb/' if d.getVar('HDS_VARIANTA') == 'usb' and d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE_USB', d.getVar('MACHINEBUILD') or '') else ''}"
-HDS_VENDOR_REQUIRED_PACKAGES = "${@(d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE_USB', d.getVar('MACHINEBUILD') or '') if d.getVar('HDS_VENDOR_SUBDIR') else d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE', d.getVar('MACHINEBUILD') or '')) or ''}"
-HDS_VENDOR_CATALOG = "${@'%s/%s%s.json' % (d.getVar('HDS_VENDOR_DIR'), d.getVar('HDS_VENDOR_SUBDIR'), d.getVar('MACHINEBUILD')) if d.getVar('HDS_VENDOR_REQUIRED_PACKAGES') else ''}"
+HDS_VENDOR_REQUIRED_PACKAGES = "${@d.getVarFlag('HDS_VENDOR_PACHETE_INCHISE', d.getVar('MACHINEBUILD') or '') or ''}"
+HDS_VENDOR_CATALOG = "${@'%s/%s.json' % (d.getVar('HDS_VENDOR_DIR'), d.getVar('MACHINEBUILD')) if d.getVar('HDS_VENDOR_REQUIRED_PACKAGES') else ''}"
 
 # Completarile in imagine (0.7.5, 13.11.2026; STADIU-CPL.md): radacina creste cu 78-87 MiB (SF8008 0.7.4: 497,9 + 78,1 MiB).
 # Clasele HiSilicon ale producatorilor (octagon-hisi.inc, uclan-hisi.inc, amiko-hisi.inc, gigablue-mv200.inc: 624288 KB;
@@ -1644,18 +1637,6 @@ IMAGE_CMD:ubi:prepend:vuzero = "install -m 0644 ${HDS_SPLASH_VUPLUS} ${DEPLOY_DI
 #   nucleul Solo SE (linux-vuplus 3.13.5, defconfig_proxy) are CONFIG_UBIFS_FS_ZLIB=y. MKFS_EXTRA intra in MKUBIFS_ARGS
 #   (vuplus.inc). Fara zstd: nucleul 3.13.5 nu il stie.
 MKFS_EXTRA:hdsflashmic = "-x zlib"
-# Pe NAND mic pastram sursele si compilatele, fara coloanele suplimentare din
-# urmele Python. Instructiunile, docstringurile si numerele randurilor raman.
-HDS_PYC_COMPACTE_TOOL := "${THISDIR}/files/hds-pyc-compacte.py"
-do_image[file-checksums] += "${HDS_PYC_COMPACTE_TOOL}:True"
-do_image[depends] += "${@'python3-native:do_populate_sysroot' if 'hdsflashmic' in (d.getVar('OVERRIDES') or '').split(':') else ''}"
-IMAGE_PREPROCESS_COMMAND:prepend:hdsflashmic = "hds_compacte_compilate; "
-python hds_compacte_compilate () {
-    import subprocess
-    subprocess.check_call([d.getVar('STAGING_BINDIR_NATIVE') + '/python3-native/python3',
-        '-X', 'no_debug_ranges', d.getVar('HDS_PYC_COMPACTE_TOOL'),
-        d.getVar('IMAGE_ROOTFS'), d.getVar('PYTHON_BASEVERSION')])
-}
 # Vu+ Duo2 (V22): aceeasi compresie zlib (defconfig_proxy vuduo2: CONFIG_UBIFS_FS_ZLIB=y); pragul de 400 MiB e socotit cu ea
 MKFS_EXTRA:vuduo2 = "-x zlib"
 # Zgemma Star S (MSS): sh1.conf da MKUBIFS_ARGS intreg, fara ${MKFS_EXTRA}; nucleul linux-airdigital 4.10.12 (defconfig sh1)
