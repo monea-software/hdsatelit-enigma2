@@ -196,12 +196,27 @@ def nfi_root_partition(archive, info, target):
     return root_kind
 
 
+def run_extractor(command):
+    """DNS1312A (13.12.2026): extractorii (jefferson, ubireader, unsquashfs) pornesc in afara lui pseudo. hds_smoke_final ruleaza in
+    do_image_complete, care e `fakeroot`; pseudo urmareste numai PSEUDO_INCLUDE_PATHS (/proc si dosarele imaginii din WORKDIR),
+    nu /tmp, dar raspunde geteuid() == 0. unsquashfs se credea root si facea chown real pe /tmp/hds-smoke-nfi-*/system ->
+    EPERM -> cod 2 (v081-dm800se-nand-r3, 11:17). Cu PSEUDO_UNLOAD=1 (ca rootfs-postcommands `PSEUDO_UNLOAD=1 id -u` si
+    emulatorul de mai jos) ruleaza ca utilizatorul real, ca pe PC; orice alta eroare de scriere ramane cadere, cu stderr-ul ei."""
+    try:
+        return subprocess.run(command, env=dict(os.environ, PSEUDO_UNLOAD='1'), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              timeout=EXTRACTOR_TIMEOUT, check=True)
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or b'').decode('utf-8', 'replace').strip().splitlines()
+        raise ValueError('%s a iesit cu codul %d (%d randuri de eroare): %s' % (
+            Path(str(command[0])).name, error.returncode, len(detail), ' | '.join(detail[:3])[:600])) from None
+
+
 def nand_root_entries(image, is_ubi, base, ubi_reader='ubireader_extract_files', jffs2_reader='jefferson'):
     """Radacina NAND (UBI sau JFFS2) despachetata in `base`/extras; exact o radacina cu marcajul sursei -> intrarile proprii."""
     output = base / 'extras'
     command = ([str(ubi_reader), '-o', str(output), str(image)] if is_ubi else
                [str(jffs2_reader), str(image), '-d', str(output)])
-    completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True)
+    completed = run_extractor(command)
     # Erorile extractorului pot fi tiparite si cu iesire zero.
     diagnostics = completed.stdout + completed.stderr
     if is_ubi:
@@ -236,8 +251,7 @@ def nfi_entries(archive, info, jffs2_reader='jefferson', unsquashfs='unsquashfs'
             return nand_root_entries(image, True, base, ubi_reader, jffs2_reader)
         if magic[:2] not in (b'\x85\x19', b'\x19\x85'):
             raise ValueError('radacina NFI V1 nu este JFFS2')
-        completed = subprocess.run([str(jffs2_reader), str(image), '-d', str(output)],
-                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True)
+        completed = run_extractor([str(jffs2_reader), str(image), '-d', str(output)])
         if jffs2_diagnostics_fatal(completed):
             raise ValueError('extractorul JFFS2 a raportat date neconcludente')
         image.unlink()
@@ -245,16 +259,14 @@ def nfi_entries(archive, info, jffs2_reader='jefferson', unsquashfs='unsquashfs'
         if len(squashes) != 1 or squashes[0].is_symlink() or not squashes[0].resolve().is_relative_to(base):
             raise ValueError('radacina din NFI nu are un singur hds/sistem.sqsh')
         wanted = [SOURCE_MARK, PACKAGE_STATUS] + [PLUGIN_BASE + directory for directory in OWN_PLUGINS]
-        listed = subprocess.run([str(unsquashfs), '-no-progress', '-ll', str(squashes[0])],
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True).stdout
+        listed = run_extractor([str(unsquashfs), '-no-progress', '-ll', str(squashes[0])]).stdout
         names = {line.split(b' squashfs-root', 1)[1].decode().lstrip('/') for line in listed.splitlines()
                  if b' squashfs-root' in line}
         wanted = [name for name in wanted if name in names]
         if SOURCE_MARK not in wanted:
             raise ValueError('sistem.sqsh din NFI nu are marcajul sursei')
         # extractie fara root: nodurile de dispozitiv nu se creeaza, de aceea se cer numai caile cautate
-        subprocess.run([str(unsquashfs), '-no-progress', '-no-xattrs', '-f', '-d', str(system), str(squashes[0])] + wanted,
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=EXTRACTOR_TIMEOUT, check=True)
+        run_extractor([str(unsquashfs), '-no-progress', '-no-xattrs', '-f', '-d', str(system), str(squashes[0])] + wanted)
         return root_entries(system.resolve())
 
 

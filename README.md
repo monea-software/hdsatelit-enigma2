@@ -272,6 +272,7 @@ contact@hdsatelit.com
 | `protek4kx2` | `protek4kx2` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `pulse4k` | `pulse4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `pulse4kmini` | `pulse4kmini` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
+| `sf8008` | `sf8008` | `v0.8.1` | `918694ffb307` | `5703f7863651` |
 | `sf8008m` | `sf8008m` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `ustym4kpro` | `ustym4kpro` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
 | `viper4k` | `viper4k` | `v0.8.1-strat-6505bb976ba0` | `918694ffb307` | `6505bb976ba0` |
@@ -309,7 +310,7 @@ contact@hdsatelit.com
 | Dosar / Directory | Arbore git / Git tree |
 |---|---|
 | `enigma2` | `0381b9e4b468afd96ca9b39f9e1a18704d8957e1` |
-| `meta-local` | `119ddb0f56ba204ead2a7779e55b7234737b078a` |
+| `meta-local` | `12f44c7265865f9e0eb5ccc72f039fb0a2c77208` |
 | `skin/usr` | `abcf89438625fd44d947bd112175365242c6dba0` |
 
 `git rev-parse HEAD:enigma2`
